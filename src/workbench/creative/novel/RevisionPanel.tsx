@@ -153,12 +153,9 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
     retryTimer.current = window.setTimeout(() => setSelectedId(targetId), 0);
   }
 
-  function gotoIssueReview(issue?: NovelReviewIssue) {
-    if (issue && navigateTo) {
-      navigateTo({ moduleId: "review", issueId: issue.id });
-      return;
-    }
-    if (issue) onNotice("info", "当前入口只能打开审校模块，请在轮次中选择该问题。");
+  function gotoIssueReview(issue: NovelReviewIssue) {
+    if (navigateTo) return navigateTo({ moduleId: "review", issueId: issue.id });
+    onNotice("info", "当前入口只能打开审校模块，请在轮次中选择该问题。");
     void switchModule("review");
   }
 
@@ -356,13 +353,15 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
           <WorkspacePanel
             className="novel-rev-rail"
             title={`审校问题（${chapterIssues.length}）`}
-            actions={
-              chapterIssues.length > 0 ? (
-                <button type="button" className="novel-rev-link" onClick={() => gotoIssueReview()}>
-                  打开审校
-                </button>
-              ) : undefined
-            }
+            actions={chapterIssues.length > 0 && (
+              <button type="button" className="novel-rev-link" onClick={() => void switchModule("review")}>打开审校</button>
+            )}
+            toolbar={!archived && navigateTo && chapterId && chapters.some((chapter) => chapter.id === chapterId) && (
+              <button type="button" className="novel-rev-link" disabled={list?.chapter.id !== chapterId || busy || previewLoading}
+                onClick={() => navigateTo({ moduleId: "review", newRoundChapterId: chapterId })}>
+                新建本章审校
+              </button>
+            )}
             bodyClassName="novel-rev-rail-body"
           >
             {chapterIssues.length === 0 ? (

@@ -117,6 +117,7 @@ export type ManuscriptReturnTarget =
   | { moduleId: "threads"; threadId: string };
 
 export type CreativeNavigationTarget =
+  | { moduleId: "review"; newRoundChapterId: string }
   | ManuscriptIssueReturnTarget
   | ArcNodeReturnTarget
   | PresentationReturnTarget

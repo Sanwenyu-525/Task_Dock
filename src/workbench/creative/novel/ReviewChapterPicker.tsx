@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 export { NovelChapterPicker as ReviewChapterPicker } from "./NovelChapterPicker";
-import { buildChapterOptions, type VolumeLabelSource } from "./chapterLabels";
+import { buildTimelineChapterOptions, type VolumeLabelSource } from "./chapterLabels";
 import { roundScopeText, type NovelReviewIssue, type NovelReviewRound } from "./revisionsReview";
 import type { NovelChapterSummary } from "./types";
 import type { NovelScenePlan } from "./timelineScene";
@@ -11,7 +11,7 @@ export function useReviewChapterOptions(
   volumes: readonly VolumeLabelSource[],
   issues: readonly NovelReviewIssue[],
 ) {
-  const chapterOptions = useMemo(() => buildChapterOptions(chapters, volumes)
+  const chapterOptions = useMemo(() => buildTimelineChapterOptions(chapters, volumes)
     .map(chapter => ({ value: chapter.id, label: chapter.label })), [chapters, volumes]);
   const chapterLabels = useMemo(() => new Map(chapterOptions.map(option => [option.value, option.label])), [chapterOptions]);
   const chapterFilterOptions = useMemo(() => {

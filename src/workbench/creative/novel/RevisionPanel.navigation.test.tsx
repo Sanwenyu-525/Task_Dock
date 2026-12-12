@@ -31,6 +31,18 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("修订跨模块导航", () => {
+  it("无审校问题时按所选章发起审校，归档后隐藏创建入口", async () => {
+    const navigateTo = vi.fn();
+    api.novelReviewSnapshot.mockResolvedValue(snapshotOf([], []));
+    const view = render(<RevisionPanel {...props()} navigateTo={navigateTo} />);
+    const entry = await screen.findByRole<HTMLButtonElement>("button", { name: "新建本章审校" });
+    await waitFor(() => expect(entry.disabled).toBe(false));
+    fireEvent.click(entry);
+    expect(navigateTo).toHaveBeenCalledExactlyOnceWith({ moduleId: "review", newRoundChapterId: "ch1" });
+    view.rerender(<RevisionPanel {...props()} archived navigateTo={navigateTo} />);
+    expect(screen.queryByRole("button", { name: "新建本章审校" })).toBeNull();
+  });
+
   it("正文定位请求等待章节加载并按 ID 进入同名章节的版本页", async () => {
     let resolve!: (value: unknown) => void;
     api.novelChapterList.mockReturnValue(new Promise((done) => { resolve = done; }));

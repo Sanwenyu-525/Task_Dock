@@ -48,6 +48,34 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+const fromVersion = () => ({ id: "start-round", createdAt: Date.now(),
+  target: { moduleId: "review" as const, newRoundChapterId: "ch2" } });
+
+it("从版本页进入时区分同卷同名章节，确认前不写入，确认后仅创建指定章节的轮次", async () => {
+  api.novelChapterList.mockResolvedValue({ chapters: chapters.map(row => ({ ...row, volumeId: "v2" })), volumes });
+  const p = props({ navigationRequest: fromVersion(), onNavigationConsumed: vi.fn() });
+  render(<ReviewPanel {...p} />);
+  const picker = await screen.findByRole<HTMLInputElement>("combobox", { name: "审校章节" });
+  expect(picker.value).toContain("目录第 2 项");
+  expect(screen.getByLabelText<HTMLInputElement>("轮次名称").value).toContain("第十二章 归来");
+  expect(p.onNavigationConsumed).toHaveBeenCalledExactlyOnceWith("start-round");
+  expect(api.novelReviewRoundSave).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "创建轮次" }));
+  await waitFor(() => expect(api.novelReviewRoundSave).toHaveBeenCalledExactlyOnceWith("p1",
+    expect.objectContaining({ scopeKind: "chapter", scopeChapterId: "ch2", status: "planned" }), null, undefined));
+  expect(api.novelReviewIssueSave).not.toHaveBeenCalled();
+});
+
+it.each([true, false])("归档或章节已删除时不打开错误范围的草稿（归档 %s）", async archived => {
+  if (!archived) api.novelChapterList.mockResolvedValue({ chapters: chapters.slice(0, 1), volumes });
+  const p = props({ archived, navigationRequest: fromVersion(), onNavigationConsumed: vi.fn() });
+  render(<ReviewPanel {...p} />);
+  await waitFor(() => expect(p.onNavigationConsumed).toHaveBeenCalledWith("start-round"));
+  expect(p.onNotice).toHaveBeenCalledWith("info", expect.stringContaining(archived ? "归档" : "找不到"));
+  expect(screen.queryByLabelText("轮次名称")).toBeNull();
+  expect(api.novelReviewRoundSave).not.toHaveBeenCalled();
+});
+
 async function newIssue() {
   fireEvent.click(await screen.findByRole("button", { name: "记录问题" }));
   fireEvent.change(screen.getByLabelText("问题标题"), { target: { value: "核对归来时间" } });

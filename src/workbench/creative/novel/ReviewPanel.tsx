@@ -28,6 +28,7 @@ import {
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
 import { novelManuscriptRevisionList } from "./ipc";
+import { useReviewNavigation } from "./useReviewNavigation";
 import { useReviewData } from "./useReviewData";
 import { useReviewActions, type ReviewDeletionConfirmation } from "./useReviewActions";
 import { ReviewIssueDetail, SeverityIcon, STATUS_TONE, stamp } from "./ReviewIssueDetail";
@@ -146,7 +147,6 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
   const [pendingIssueReveal, setPendingIssueReveal] = useState<string | null>(null);
 
   const revSeqRef = useRef(0);
-  const consumedNavigationRef = useRef<string | null>(null);
   useEffect(() => {
     revSeqRef.current += 1;
     setSelectedRoundId(null); setSelectedIssueId(null);
@@ -370,13 +370,13 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
     setSeverityFilter(""); setSourceFilter(""); setChapterFilter(""); setKeyword("");
   }
 
-  function startNewRound() {
+  function startNewRound(draft = emptyRoundDraft()) {
     if (busy || !data.current()) return;
     if (roundEditing || issueEditing) { setActionError("请先保存或取消当前草稿"); return; }
     setRoundBase(null);
     setSelectedRoundId(null);
     setRoundEditing(true);
-    setRoundDraft(emptyRoundDraft());
+    setRoundDraft(draft);
     setRoundErrors({});
     setActionError(null);
   }
@@ -464,30 +464,11 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
   const issueMissing = Boolean(issueBase && !snapshot?.issues.some(row => row.id === issueBase.id));
   const parentMissing = issueEditing && !rounds.some(row => row.id === issueDraft.roundId);
 
-  useEffect(() => {
-    const request = navigationRequest;
-    if (!request || request.target.moduleId !== "review" || consumedNavigationRef.current === request.id) return;
-    const consume = () => {
-      consumedNavigationRef.current = request.id;
-      onNavigationConsumed?.(request.id);
-    };
-    if (Date.now() - request.createdAt >= 20_000) {
-      onNotice("info", "审校问题定位请求已过期，请重新打开该问题。");
-      consume();
-      return;
-    }
-    if (loading || !snapshot || loadError || !data.current()) return;
-    if (roundEditing || issueEditing || busy) {
-      onNotice("info", "当前审校草稿已保留，请先保存或取消，再重新打开目标问题。");
-      consume();
-      return;
-    }
-    const issueId = request.target.issueId;
-    const issue = snapshot.issues.find((row) => row.id === issueId && row.projectId === projectId);
-    const round = issue && rounds.find((row) => row.id === issue.roundId && row.projectId === projectId);
-    if (!issue || !round) {
-      onNotice("info", "目标审校问题或所属轮次已不存在，无法定位。");
-    } else {
+  useReviewNavigation({
+    projectId, archived, navigationRequest, onNavigationConsumed, onNotice, snapshot, chapters, chapterLabels,
+    ready: !loading && !loadError && data.current(), blocked: roundEditing || issueEditing || busy,
+    onNewRound: startNewRound,
+    onIssue: (issue, round) => {
       clearIssueFilters();
       setSelectedRoundId(round.id);
       setRoundDraft(roundDraftFrom(round));
@@ -495,10 +476,8 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
       setIssueDraft(issueDraftFrom(issue));
       setActionError(null);
       setPendingIssueReveal(issue.id);
-    }
-    consume();
-  }, [navigationRequest, loading, snapshot, loadError, data.current, projectId, rounds,
-    roundEditing, issueEditing, busy, clearIssueFilters, onNotice, onNavigationConsumed, setActionError]);
+    },
+  });
 
   const summary = snapshot?.summary;
   const risks = summary ? reviewRiskNotes(summary) : [];
@@ -586,9 +565,9 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                 title="审校轮次"
                 subtitle="范围决定问题可挂到哪些章节 / 场景"
                 actions={
-                  rounds.length > 0 ? (
+                  rounds.length > 0 && !roundEditing ? (
                     <>
-                      {selectedRound && !roundEditing && (
+                      {selectedRound && (
                         <button
                           type="button"
                           className="novel-btn"
@@ -602,7 +581,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                         type="button"
                         className="novel-btn novel-btn-primary"
                         disabled={archived || busy || loading}
-                        onClick={startNewRound}
+                        onClick={() => startNewRound()}
                       >
                         <Plus size={13} aria-hidden="true" /> 新建轮次
                       </button>
@@ -611,7 +590,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                 }
                 bodyClassName="novel-rv-rounds-body"
               >
-                {rounds.length === 0 ? (
+                {rounds.length === 0 && roundEditing ? null : rounds.length === 0 ? (
                   <EmptyState
                     size="md"
                     title="还没有审校轮次"
@@ -621,7 +600,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                         type="button"
                         className="novel-btn novel-btn-primary"
                         disabled={archived || busy || loading}
-                        onClick={startNewRound}
+                        onClick={() => startNewRound()}
                       >
                         <Plus size={13} aria-hidden="true" /> 新建轮次
                       </button>
@@ -664,6 +643,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                     <Field label="轮次名称" htmlFor="review-round-name">
                       <input
                         id="review-round-name"
+                        autoFocus={!roundBase && Boolean(roundDraft.scopeChapterId)}
                         className="novel-input"
                         value={roundDraft.name}
                         maxLength={160}
@@ -925,8 +905,10 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                 {!selectedRound ? (
                   <WorkspaceState
                     kind="no-selection"
-                    title="先选择一个审校轮次"
-                    hint="轮次范围限制问题可绑定的章节或场景。"
+                    title={roundEditing ? "创建轮次后即可记录问题" : "先选择一个审校轮次"}
+                    hint={roundEditing && roundDraft.scopeKind === "chapter" && roundDraft.scopeChapterId
+                      ? `审校章节：${chapterLabels.get(roundDraft.scopeChapterId) ?? "章节已不可用"}`
+                      : "轮次范围限制问题可绑定的章节或场景。"}
                   />
                 ) : visibleIssues.length === 0 ? (
                   roundIssues.length === 0 ? (
@@ -1303,9 +1285,9 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                 ) : (
                   <WorkspaceState
                     kind="no-selection"
-                    title="选择一条问题查看详情"
+                    title={roundEditing && !roundBase ? "问题详情" : "选择一条问题查看详情"}
                     hint={
-                      selectedRound
+                      selectedRound || roundEditing
                         ? "问题证据、建议与状态历史会显示在这里；修改正文仍需在正文页确认。"
                         : "先选择左侧审校轮次，再从问题列表选择一条问题。"
                     }
