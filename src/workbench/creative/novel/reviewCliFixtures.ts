@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import type { CreativeModuleProps } from "../types";
-import type { NovelReviewIssue, NovelReviewRound } from "./revisionsReview";
+import { issueIsOpen, type NovelReviewIssue, type NovelReviewRound } from "./revisionsReview";
 
 export const round: NovelReviewRound = {
   revision: 1,
@@ -82,9 +82,9 @@ export function snapshotOf(rounds: NovelReviewRound[], issues: NovelReviewIssue[
       rounds: rounds.length,
       activeRounds: rounds.filter((item) => item.status === "active").length,
       issues: issues.length,
-      unresolved: issues.filter((item) => item.status !== "fixed").length,
+      unresolved: issues.filter(issueIsOpen).length,
       fixed: issues.filter((item) => item.status === "fixed").length,
-      high: issues.filter((item) => item.severity === "high").length,
+      high: issues.filter(item => item.severity === "high" || item.severity === "critical").length,
       stale: issues.filter(item => item.locationState === "stale").length,
     },
   };

@@ -370,7 +370,7 @@
   overflow-wrap: anywhere;
 }
 
-.novel-review-issue-meta {
+.novel-review-risk-nav, .novel-review-issue-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

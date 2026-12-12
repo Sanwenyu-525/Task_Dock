@@ -381,9 +381,12 @@ export function hasErrors(errors: Record<string, string | undefined>): boolean {
 }
 
 /** 审校摘要中优先展示的风险项；数量为 0 时不生成空提示。 */
-export function reviewRiskNotes(summary: NovelReviewSummary): string[] {
+export function reviewRiskNotes(summary: NovelReviewSummary, highOpenCount?: number): string[] {
   const notes: string[] = [];
-  if (summary.high > 0) notes.push(`高/严重问题 ${summary.high} 条`);
+  if (summary.high > 0) {
+    const detail = highOpenCount == null ? "" : `（未关闭 ${highOpenCount} 条）`;
+    notes.push(`高/严重问题 ${summary.high} 条${detail}`);
+  }
   if (summary.stale > 0) notes.push(`定位失效 ${summary.stale} 条`);
   if (summary.unresolved > 0) notes.push(`未关闭 ${summary.unresolved} 条`);
   return notes;

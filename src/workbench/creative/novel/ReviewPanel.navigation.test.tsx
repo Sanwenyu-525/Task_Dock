@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CreativeNavigationRequest } from "../types";
 import { issue, props, round, snapshotOf } from "./reviewCliFixtures";
+import { reviewRiskTargets } from "./reviewRiskTargets";
 import type { NovelReviewSnapshot } from "./revisionsReview";
 
 const api = vi.hoisted(() => ({
@@ -33,6 +34,51 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("审校问题一次性定位", () => {
+  it("高风险按未关闭、严重程度排序，同级沿用轮次顺序，排除其他项目与缺失轮次", () => {
+    const second = { ...round, id: "r2", roundNo: 2 };
+    const snapshot = snapshotOf([round, second, { ...round, id: "foreign", projectId: "p2" }], [
+      issue({ id: "later", roundId: second.id }),
+      issue({ id: "ignored", status: "wont_fix", severity: "critical" }),
+      issue({ id: "earlier" }), issue({ id: "urgent", roundId: second.id, severity: "critical" }),
+      issue({ id: "false", status: "false_positive" }), issue({ id: "other", projectId: "p2" }),
+      issue({ id: "missing", roundId: "deleted" }), issue({ id: "wrong", roundId: "foreign" }),
+    ]);
+    const { high, highOpenCount } = reviewRiskTargets(snapshot, "p1");
+    expect(high.map(target => target.issue.id)).toEqual(["urgent", "earlier", "later", "ignored", "false"]);
+    expect(highOpenCount).toBe(3);
+  });
+
+  it("从空搜索跨轮次查看高风险，重叠的失效问题可切换导航，草稿期间锁定", async () => {
+    const second = { ...round, id: "r2", roundNo: 2, name: "第二轮" };
+    api.novelReviewSnapshot.mockResolvedValue(snapshotOf([round, second], [
+      issue({ severity: "medium" }),
+      issue({ id: "fixed", title: "已校对", severity: "critical", status: "fixed", locationState: "stale" }),
+      issue({ id: "high", title: "人物动机" }),
+      issue({ id: "urgent", title: "时间矛盾", roundId: second.id, severity: "critical", locationState: "stale" }),
+    ]));
+    render(<ReviewPanel {...props()} />);
+    const jump = await screen.findByRole("button", { name: "查看高风险问题" });
+    fireEvent.click(screen.getByRole("button", { name: `审校轮次 ${round.name}` }));
+    const search = screen.getByLabelText<HTMLInputElement>("搜索问题标题、描述或证据");
+    fireEvent.change(search, { target: { value: "不匹配" } });
+    fireEvent.click(jump);
+    expect(search.value).toBe("");
+    expect(screen.getByText(/高\/严重问题 3 条（未关闭 2 条）/)).toBeTruthy();
+    expect(screen.getByText("高风险问题 1 / 3 · 第 2 轮")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "时间矛盾" }));
+    const next = screen.getByRole<HTMLButtonElement>("button", { name: "下一条高风险问题" });
+    fireEvent.click(next);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "人物动机" }));
+    fireEvent.click(next);
+    expect(next.disabled).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "已校对" }));
+    fireEvent.click(screen.getByRole("button", { name: "查看失效定位" }));
+    expect(screen.getByText("失效定位 1 / 2 · 第 1 轮")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "编辑问题" }));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "查看高风险问题" }).disabled).toBe(true);
+    expect(api.novelReviewIssueSave).not.toHaveBeenCalled();
+  });
+
   it("按轮次跨越状态与搜索筛选定位失效项，聚焦原问题并保留已修复状态", async () => {
     const second = { ...round, id: "r2", roundNo: 2, name: "第二次校对" };
     const third = { ...round, id: "r3", roundNo: 3, name: "第三次校对" };
