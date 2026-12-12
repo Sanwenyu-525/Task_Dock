@@ -3,11 +3,14 @@ import type { WorkspaceModuleId } from "../workspace/workspaceProfiles";
 import type { CreativeNavigationRequest, CreativeNavigationTarget, ManuscriptReturnTarget } from "./creative/types";
 
 type ProjectScope = { id: string | null };
+type ManuscriptOrigin = { projectId: string; chapterId: string; target: ManuscriptReturnTarget };
+export type ManuscriptObjectActions = Partial<Omit<ReturnType<typeof manuscriptObjectNavigation>, "issueReturn">>;
 
 /** 从本章进入其他对象时保留可返回的来源，换章后不携带上一个对象。 */
 export function manuscriptObjectNavigation(projectId: string,
-  source: { projectId: string; chapterId: string; target: ManuscriptReturnTarget } | null,
-  navigate: (target: CreativeNavigationTarget) => void) {
+  source: ManuscriptOrigin | null,
+  navigate: (target: CreativeNavigationTarget) => void,
+  setOrigin?: (origin: ManuscriptOrigin) => void) {
   const origin = source?.projectId === projectId ? source : null;
   const returnTarget = origin?.target.moduleId === "review"
     ? { moduleId: "review" as const, issueId: origin.target.issueId } : origin?.target;
@@ -17,6 +20,9 @@ export function manuscriptObjectNavigation(projectId: string,
     onOpenThreadLink: (fromChapterId: string, threadLinkId: string) => navigate({ moduleId: "threads", threadLinkId, fromChapterId }),
     onOpenOutlineNode: (fromChapterId: string, outlineNodeId: string) => navigate({ moduleId: "storyPlanning", outlineNodeId, fromChapterId }),
     onOpenReviewIssue: (issueId: string) => navigate({ moduleId: "review", issueId }),
+    // 正文内定位只更新返回对象，不切模块、重载章节或重复应用选区。
+    onLocateReviewIssue: setOrigin && ((chapterId: string, issueId: string) =>
+      setOrigin({ projectId, chapterId, target: { moduleId: "review", issueId } })),
     onOpenRevisions: (chapterId: string) => navigate({ moduleId: "revisions", chapterId,
       ...(origin?.chapterId === chapterId ? { returnTo: returnTarget } : {}) }),
     issueReturn: origin && returnTarget ? { ...origin, onReturn: () => navigate(returnTarget) } : undefined,

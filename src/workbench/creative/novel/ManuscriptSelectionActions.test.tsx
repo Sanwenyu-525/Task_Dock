@@ -8,7 +8,7 @@ import { ManuscriptSelectionActions } from "./ManuscriptSelectionActions";
 
 const api = vi.hoisted(() => ({
   read: vi.fn(), load: vi.fn(), create: vi.fn(), save: vi.fn(),
-  flush: vi.fn(), notify: vi.fn(), resume: vi.fn(), open: vi.fn(),
+  flush: vi.fn(), notify: vi.fn(), resume: vi.fn(), open: vi.fn(), locate: vi.fn(),
 }));
 vi.mock("../../../lib/bridge", () => ({ novelChapterGet: api.read }));
 vi.mock("./reviewIpc", () => ({
@@ -23,7 +23,7 @@ function Writer({ draft = content, readOnly = false, id = chapter.id, emptyGuide
   return <>
     <ManuscriptSelectionActions key={id} chapter={{ ...chapter, id }} editor={editor} draft={draft}
       disabled={false} readOnly={readOnly} emptyGuide={emptyGuide} flush={{ current: api.flush }} onNotice={api.notify}
-      onResume={api.resume} onOpenIssue={api.open} />
+      onResume={api.resume} onOpenIssue={api.open} onLocateIssue={api.locate} />
     <textarea aria-label="正文" ref={editor} defaultValue={draft} readOnly={readOnly} />
   </>;
 }
@@ -236,4 +236,72 @@ it("保存冲突留在本章，换章后迟到的保存成功不得跳回上一�
   await act(async () => finish(true));
   expect(api.open).not.toHaveBeenCalled();
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+const locateLabel = "定位原文 灯的颜色不一致 · " + round.name;
+
+it("定位只查当前草稿，保留 Unicode 选区并绑定返回问题，不为查找读库或提交正文", async () => {
+  api.load.mockResolvedValueOnce({ rounds: [round], issues: [
+    issue({ evidence: quote.replace("\n", "\r\n") }),
+    issue({ id: "empty", title: "无原句", evidence: "  " }),
+  ] });
+  render(<Writer draft={"尚未保存" + content} />);
+  fireEvent.click(button("本章问题"));
+  const locate = await screen.findByRole("button", { name: locateLabel });
+  expect(screen.getAllByRole("button", { name: /^定位原文 / })).toHaveLength(1);
+  fireEvent.click(locate);
+  expect(api.resume).toHaveBeenCalledWith({ start: 6, end: 6 + quote.length, text: quote });
+  expect(api.locate).toHaveBeenCalledWith(chapter.id, "issue-1");
+  expect(api.flush).not.toHaveBeenCalled();
+  expect(api.read).not.toHaveBeenCalled();
+  expect(api.open).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("重复原句由作者分页选择，末页单项也不会自动定位，归档书仍可查找", async () => {
+  api.load.mockResolvedValueOnce({ rounds: [round], issues: [issue({ evidence: "甲甲" })] });
+  render(<Writer draft={"甲".repeat(22)} readOnly />);
+  fireEvent.click(button("本章问题"));
+  fireEvent.click(await screen.findByRole("button", { name: locateLabel }));
+  fireEvent.click(button("下一页"));
+  expect(api.resume).not.toHaveBeenCalled();
+  expect(api.locate).not.toHaveBeenCalled();
+  fireEvent.click(button("定位第 21 处"));
+  expect(api.resume).toHaveBeenCalledWith({ start: 20, end: 22, text: "甲甲" });
+  expect(api.save).not.toHaveBeenCalled();
+});
+
+it("待选择时正文变化，旧偏移即使仍命中相同字样也须重新查找", async () => {
+  api.load.mockResolvedValueOnce({ rounds: [round], issues: [issue({ evidence: "甲" })] });
+  const view = render(<Writer draft="甲甲" />);
+  fireEvent.click(button("本章问题"));
+  fireEvent.click(await screen.findByRole("button", { name: locateLabel }));
+  view.rerender(<Writer draft="甲甲乙" />);
+  editor().value = "甲甲乙";
+  fireEvent.click(button("定位第 2 处"));
+  expect(screen.getByRole("alert").textContent).toContain("正文已变化");
+  expect(api.resume).not.toHaveBeenCalled();
+  expect(api.locate).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(button(locateLabel));
+  fireEvent.click(button(locateLabel));
+  fireEvent.click(button("定位第 2 处"));
+  expect(api.resume).toHaveBeenCalledWith({ start: 1, end: 2, text: "甲" });
+});
+
+it("找不到原句时可返回原筛选并恢复焦点，也能打开问题详情", async () => {
+  api.load.mockResolvedValueOnce({ rounds: [round], issues: [issue({ evidence: "旧稿原句", status: "fixed" })] });
+  render(<Writer />);
+  fireEvent.click(button("本章问题"));
+  fireEvent.click(await screen.findByText("查看全部"));
+  fireEvent.change(screen.getByLabelText("搜索本章问题"), { target: { value: "旧稿" } });
+  fireEvent.click(button(locateLabel));
+  expect(screen.getByText(/当前正文中未找到这段原文/)).toBeTruthy();
+  fireEvent.click(button("返回问题列表"));
+  expect(screen.getByDisplayValue("旧稿")).toBeTruthy();
+  expect(document.activeElement).toBe(button(locateLabel));
+  expect(api.resume).not.toHaveBeenCalled();
+  fireEvent.click(button(locateLabel));
+  fireEvent.click(button("查看问题详情"));
+  await waitFor(() => expect(api.open).toHaveBeenCalledWith("issue-1"));
+  expect(api.locate).not.toHaveBeenCalled();
 });

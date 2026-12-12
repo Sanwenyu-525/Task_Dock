@@ -39,11 +39,33 @@
 }
 
 .novel-manuscript-issues-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   max-block-size: 54vh;
   overflow-y: auto;
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+.novel-manuscript-issues-list li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.novel-manuscript-issues .novel-text-search-quote {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.novel-manuscript-issues .novel-text-search-quote mark {
+  white-space: pre-wrap;
+}
+
+.novel-manuscript-issues-locate {
+  margin-inline: var(--space-2);
 }
 
 .novel-manuscript-issues-list li + li {

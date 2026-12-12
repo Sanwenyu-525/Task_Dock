@@ -64,7 +64,8 @@ import {
   type NovelChapterSummary,
   type NovelVolume,
 } from "../lib/bridge";
-import { ChapterContextPanel, type ChapterContextPanelProps } from "./creative/novel/ChapterContextPanel";
+import { ChapterContextPanel } from "./creative/novel/ChapterContextPanel";
+import type { ManuscriptObjectActions } from "./useWorkspaceCreativeNavigation";
 import { ChapterResearchHistory, ChapterResearchPanel } from "./creative/novel/ChapterResearchPanel";
 import { chapterResearchWriter } from "./creative/novel/chapterResearchManuscript";
 import { useManuscriptWritingFocus } from "./creative/novel/useManuscriptWritingFocus";
@@ -142,7 +143,7 @@ type DeleteTarget =
   | { kind: "chapter"; chapter: NovelChapterSummary }
   | { kind: "volume"; volume: NovelVolume };
 
-export interface NovelManuscriptPanelProps extends Pick<ChapterContextPanelProps, "onOpenEntity" | "onOpenOutlineNode"> {
+export interface NovelManuscriptPanelProps extends ManuscriptObjectActions {
   projectId: string;
   archived: boolean;
   onNotice: (kind: NoticeKind, text: string) => void;
@@ -161,9 +162,6 @@ export interface NovelManuscriptPanelProps extends Pick<ChapterContextPanelProps
   onInitialChapterApplied?: () => void;
   /** 交给壳层执行离开前落盘，并定位故事规划的大纲页。 */
   onOpenOutline?: () => void;
-  onOpenThreadLink?: (chapterId: string, linkId: string) => void;
-  onOpenRevisions?: (chapterId: string) => void;
-  onOpenReviewIssue?: (issueId: string) => void;
   issueReturn?: ManuscriptIssueReturn;
   /**
    * 壳层沉浸模式：进入时自动收起目录与资料栏，退出时恢复进入前状态。
@@ -208,7 +206,7 @@ export default function NovelManuscriptPanel({
   onOpenOutline,
   onOpenEntity, onOpenThreadLink, onOpenOutlineNode,
   onOpenRevisions,
-  onOpenReviewIssue,
+  onOpenReviewIssue, onLocateReviewIssue,
   issueReturn,
   immersiveMode = false,
 }: NovelManuscriptPanelProps) {
@@ -2259,7 +2257,8 @@ export default function NovelManuscriptPanel({
                   {chapterReady && chapter && (
                     <ManuscriptSelectionActions emptyGuide={emptyGuide} key={`${projectId}:${selectedId}`} chapter={{ ...chapter, title: inspectorChapterLabel }}
                       editor={textareaRef} draft={draft} readOnly={archived} disabled={narrowLayout && inspectorOpen}
-                      flush={flushRef} onNotice={onNotice} onResume={requestWritingFocus} onOpenIssue={onOpenReviewIssue} />
+                      flush={flushRef} onNotice={onNotice} onResume={requestWritingFocus}
+                      onOpenIssue={onOpenReviewIssue} onLocateIssue={onLocateReviewIssue} />
                   )}
                   <ManuscriptCrossModuleActions
                     chapterId={selectedId}

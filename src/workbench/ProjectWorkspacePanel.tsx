@@ -1394,7 +1394,7 @@ export default function ProjectWorkspacePanel({
           initialChapterId={pendingManuscriptChapterId}
           onInitialChapterApplied={() => setPendingManuscriptChapterId(null)}
           onOpenOutline={openStoryOutline}
-          {...manuscriptObjectNavigation(project.id, manuscriptIssueReturn, navigateToCreative)}
+          {...manuscriptObjectNavigation(project.id, manuscriptIssueReturn, navigateToCreative, setManuscriptIssueReturn)}
           immersiveMode={immersiveMode}
         />
       )}

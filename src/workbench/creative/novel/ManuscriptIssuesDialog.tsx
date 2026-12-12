@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Dialog, EmptyState, SearchField, StatusBadge } from "../../../components/ui";
 import {
   issueIsOpen, issueLocationLabel, REVIEW_ISSUE_SEVERITY_LABELS, REVIEW_ISSUE_STATUS_LABELS,
@@ -8,7 +8,7 @@ import {
 import "./reviewReferenceList.css";
 
 export function ManuscriptIssuesDialog({
-  chapterTitle, issues, loading, error, onRetry, onClose, onOpen, opening, readOnly,
+  chapterTitle, issues, loading, error, onRetry, onClose, onOpen, onLocate, lookup, opening, readOnly,
 }: {
   chapterTitle: string;
   issues: NovelReviewIssue[];
@@ -17,11 +17,14 @@ export function ManuscriptIssuesDialog({
   onRetry: () => void;
   onClose: () => void;
   onOpen: (issueId: string) => void;
+  onLocate?: (issue: NovelReviewIssue) => void;
+  lookup?: ReactNode;
   opening: boolean;
   readOnly: boolean;
 }) {
   const [onlyOpen, setOnlyOpen] = useState(true);
   const [query, setQuery] = useState("");
+  const restoreFocus = useRef<string | null>(null);
   const keyword = query.trim().toLowerCase();
   const openIssues = issues.filter(issueIsOpen);
   const scoped = onlyOpen ? openIssues : issues;
@@ -39,12 +42,12 @@ export function ManuscriptIssuesDialog({
       <button type="button" className="btn" disabled={opening} onClick={onClose}>返回正文</button>
     </>}>
     <strong className="novel-manuscript-issues-text" data-tip={chapterTitle}>{chapterTitle}</strong>
+    {!loading && error && issues.length > 0 && <div role="alert" className="novel-manuscript-issues-stale">{error}</div>}
     {loading ? <EmptyState size="sm" role="status" title="正在读取本章问题…" />
       : error && !issues.length ? <EmptyState size="sm" role="alert" title="无法读取本章问题" hint={error} />
       : !issues.length ? <EmptyState size="sm" role="status" title="本章暂无审校问题"
         hint={readOnly ? undefined : "返回正文，选中文字后点击「记问题」。"} />
-      : <>
-        {error && <div role="alert" className="novel-manuscript-issues-stale">{error}</div>}
+      : lookup || <>
         <div className="novel-manuscript-issues-tools">
           {[true, false].map(open => <button type="button" key={String(open)}
             className={`novel-filter-chip${onlyOpen === open ? " is-active" : ""}`}
@@ -70,7 +73,7 @@ export function ManuscriptIssuesDialog({
                 <span>
                   <strong className="novel-manuscript-issues-text" data-tip={issue.title}>{issue.title}</strong>
                   <span>审校轮次 · {issue.roundName}</span>
-                  {issue.evidence && <span className="novel-manuscript-issues-text">“{issue.evidence}”</span>}
+                  {issue.evidence.trim() && <span className="novel-manuscript-issues-text">“{issue.evidence}”</span>}
                   {issue.locationState === "stale" && <span className="novel-manuscript-issues-stale">
                     {issueLocationLabel(issue)}
                   </span>}
@@ -79,6 +82,17 @@ export function ManuscriptIssuesDialog({
                   {REVIEW_ISSUE_STATUS_LABELS[issue.status]} <ChevronRight size={14} aria-hidden="true" />
                 </span>
               </button>
+              {onLocate && issue.evidence.trim() && <button type="button" className="btn sm novel-manuscript-issues-locate"
+                aria-label={`定位原文 ${issue.title} · ${issue.roundName}`}
+                ref={button => {
+                  if (button && restoreFocus.current === issue.id) {
+                    restoreFocus.current = null;
+                    button.focus();
+                  }
+                }}
+                disabled={opening} onClick={() => { restoreFocus.current = issue.id; onLocate(issue); }}>
+                定位原文
+              </button>}
             </li>)}
           </ul>}
       </>}

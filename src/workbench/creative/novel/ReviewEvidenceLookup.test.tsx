@@ -63,6 +63,20 @@ it("只在点击时读取当前章节，唯一匹配只传版本和位置，原�
   expect(go.mock.calls).toEqual([[{ moduleId: "revisions", chapterId: "ch1", returnTo: back }], [back]]);
 });
 
+it("正文内定位只替换返回问题，同章版本页沿用该问题，换章不继承", () => {
+  const go = vi.fn(), setOrigin = vi.fn();
+  const source = { projectId: "p1", chapterId: "ch1", target: origin };
+  manuscriptObjectNavigation("p1", source, go, setOrigin).onLocateReviewIssue?.("ch1", "issue-2");
+  expect(go).not.toHaveBeenCalled();
+  const target = { moduleId: "review", issueId: "issue-2" };
+  expect(setOrigin).toHaveBeenCalledExactlyOnceWith({ projectId: "p1", chapterId: "ch1", target });
+  const actions = manuscriptObjectNavigation("p1", setOrigin.mock.calls[0][0], go);
+  actions.onOpenRevisions("ch1");
+  actions.onOpenRevisions("ch2");
+  expect(go.mock.calls).toEqual([[{ moduleId: "revisions", chapterId: "ch1", returnTo: target }],
+    [{ moduleId: "revisions", chapterId: "ch2" }]]);
+});
+
 it("重复原句先选择上下文，翻到第二页仍按全章偏移定位", async () => {
   const props = fixture();
   const text = Array.from({ length: 22 }, (_, i) => `场景${i + 1}：${evidence}`).join("\n");

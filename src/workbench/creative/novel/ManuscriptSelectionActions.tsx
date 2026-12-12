@@ -7,6 +7,8 @@ import type { ChapterResearchAnchor } from "./chapterResearchManuscript";
 import { ManuscriptChapterFind } from "./ManuscriptChapterFind";
 import { ManuscriptIssuesDialog } from "./ManuscriptIssuesDialog";
 import { ManuscriptReviewDialog } from "./ManuscriptReviewDialog";
+import { ReviewEvidenceMatches } from "./ReviewEvidenceLookup";
+import { findReviewEvidence, type ReviewEvidenceMatch } from "./reviewEvidenceLocation";
 import { novelReviewIssueSave, novelReviewRoundSave, novelReviewSnapshot } from "./reviewIpc";
 import {
   canCreateIssue, compareReviewIssues, REVIEW_OPERATION_KINDS, type NovelReviewIssue, type NovelReviewIssueDraft,
@@ -27,6 +29,7 @@ interface Props {
   onNotice: (kind: "error" | "info", message: string) => void;
   onResume: (anchor?: ChapterResearchAnchor) => void;
   onOpenIssue?: (issueId: string) => void;
+  onLocateIssue?: (chapterId: string, issueId: string) => void;
 }
 
 type Selection = { anchor: ChapterResearchAnchor; manuscript: string; chapter: Chapter };
@@ -59,9 +62,10 @@ export function ManuscriptSelectionActions(props: Props) {
     {onOpenIssue && <button type="button" className="ws-btn" disabled={disabled}
       data-tip="查看各轮次关联到本章的审校问题" onClick={() => setShowIssues(true)}>本章问题</button>}
     {showIssues && onOpenIssue && <ChapterIssues chapter={chapter} readOnly={readOnly}
-      flush={props.flush} onOpenIssue={onOpenIssue} onClose={() => {
+      editor={editor} draft={draft} onLocateIssue={emptyGuide ? undefined : props.onLocateIssue}
+      flush={props.flush} onOpenIssue={onOpenIssue} onClose={anchor => {
         setShowIssues(false);
-        if (editor.current) onResume();
+        if (editor.current) onResume(anchor);
       }} />}
     {selection && <ReviewSelection {...props} selection={selection} onClose={() => {
       setSelection(null);
@@ -71,8 +75,9 @@ export function ManuscriptSelectionActions(props: Props) {
 }
 
 /** 只在作者打开列表时读取。切书、换章或关窗都会卸载列表，废弃在途请求。 */
-function ChapterIssues({ chapter, readOnly, flush, onOpenIssue, onClose }: Pick<Props, "chapter" | "readOnly" | "flush"> & {
-  onOpenIssue: (id: string) => void; onClose: () => void;
+function ChapterIssues({ chapter, readOnly, flush, editor, draft, onLocateIssue, onOpenIssue, onClose }:
+  Pick<Props, "chapter" | "readOnly" | "flush" | "editor" | "draft" | "onLocateIssue"> & {
+  onOpenIssue: (id: string) => void; onClose: Props["onResume"];
 }) {
   const { projectId, id } = chapter;
   const [issues, setIssues] = useState<NovelReviewIssue[]>([]);
@@ -80,6 +85,9 @@ function ChapterIssues({ chapter, readOnly, flush, onOpenIssue, onClose }: Pick<
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
   const [opening, setOpening] = useState(false);
+  const [lookup, setLookup] = useState<{
+    issue: NovelReviewIssue; text: string; found: ReturnType<typeof findReviewEvidence>;
+  } | null>(null);
   const active = useRef(false);
   const refresh = () => setAttempt(n => n + 1);
   useProjectOperationRefresh(projectId, REVIEW_OPERATION_KINDS, refresh, loading || opening);
@@ -88,6 +96,7 @@ function ChapterIssues({ chapter, readOnly, flush, onOpenIssue, onClose }: Pick<
     let current = true;
     active.current = true;
     setLoading(true);
+    setLookup(null);
     setError("");
     void novelReviewSnapshot(projectId).then(snapshot => {
       if (!current) return;
@@ -116,8 +125,45 @@ function ChapterIssues({ chapter, readOnly, flush, onOpenIssue, onClose }: Pick<
     }
   }
 
+  // 使用眼前的草稿，不能为定位而读回或覆盖尚未保存的编辑。
+  function locate(issue: NovelReviewIssue, text: string, match: ReviewEvidenceMatch) {
+    if (opening || loading) return;
+    if (!onLocateIssue || editor.current?.value !== text || draft.replace(/\r\n?/g, "\n") !== text) {
+      setLookup(null);
+      setError("正文已变化，请重新定位原文。");
+      return;
+    }
+    onLocateIssue(id, issue.id);
+    onClose({ start: match.start, end: match.end, text: text.slice(match.start, match.end) });
+  }
+
+  function find(issue: NovelReviewIssue) {
+    setError("");
+    const text = draft.replace(/\r\n?/g, "\n");
+    const found = findReviewEvidence(text, issue.evidence);
+    if (found.matches.length === 1) locate(issue, text, found.matches[0]);
+    else setLookup({ issue, text, found });
+  }
+
   return <ManuscriptIssuesDialog chapterTitle={chapter.title} issues={issues} readOnly={readOnly}
-    loading={loading} error={error} onRetry={refresh} onClose={onClose} onOpen={open} opening={opening} />;
+    loading={loading} error={error} onRetry={refresh} onClose={() => onClose()} onOpen={open} opening={opening}
+    onLocate={onLocateIssue ? find : undefined}
+    lookup={lookup && <div className="novel-review-reference-content">
+      <strong className="novel-manuscript-issues-text">{lookup.issue.title} · {lookup.issue.roundName}</strong>
+      <div className="novel-form-actions">
+        <button type="button" className="btn sm" autoFocus disabled={opening}
+          onClick={() => { setLookup(null); setError(""); }}>返回问题列表</button>
+        <button type="button" className="btn sm" disabled={opening}
+          onClick={() => open(lookup.issue.id)}>查看问题详情</button>
+      </div>
+      {lookup.found.matches.length ? <ReviewEvidenceMatches found={lookup.found} evidence={lookup.issue.evidence}
+        onPage={found => setLookup({ ...lookup, found })}
+        onLocate={match => locate(lookup.issue, lookup.text, match)} />
+        : <>
+          <span role="status">当前正文中未找到这段原文。原文可能已修改，请核对问题证据。</span>
+          <p className="novel-review-evidence-quote">{lookup.issue.evidence}</p>
+        </>}
+    </div>} />;
 }
 
 function eligible(round: NovelReviewRound, chapter: Chapter) {

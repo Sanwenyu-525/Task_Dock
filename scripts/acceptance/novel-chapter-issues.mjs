@@ -47,6 +47,8 @@ export async function verifyChapterIssues({ driver, query, openManuscript, butto
     assert(await list.evaluate(el => el.scrollHeight > el.clientHeight && el.scrollWidth <= el.clientWidth + 1));
     const starts = await rows().locator('strong').evaluateAll(titles => titles.map(el => el.getBoundingClientRect().left));
     assert.equal(new Set(starts).size, 1, '不同严重度的问题标题应左对齐');
+    const ends = await rows().evaluateAll(items => items.map(el => el.getBoundingClientRect().right));
+    assert.equal(new Set(ends).size, 1, '有无原文定位按钮都应保持问题列对齐');
     assert(await dialog().evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     await page().screenshot({ path: path.join(driver.runDir, 'chapter-issues-960.png') });
     await button(dialog(), '返回正文').click();
@@ -91,5 +93,73 @@ export async function verifyChapterIssues({ driver, query, openManuscript, butto
     assert.equal(await editor().inputValue(), original);
     assert.equal(chapter(), original);
     return { total: 16, closed: 1, preserved: true };
+  });
+
+  const revised = '潮汐簿和名册中的称呼已经统一。';
+  const revisedIssue = '复核改稿后的用字';
+  const locate = title => button(dialog(), '定位原文 ' + title + ' · ' + roundName);
+  const selected = async start => until(() => editor().evaluate((el, at) => document.activeElement === el &&
+    el.selectionStart === at.start && el.value.slice(el.selectionStart, el.selectionEnd) === at.revised &&
+    el.scrollTop > 0, { start, revised }), '选中指定的原文并将焦点还给编辑器');
+  await driver.step('原句已改时不跳转，返回本章问题仍保留全部筛选、搜索与键盘焦点', async () => {
+    await button(page(), '本章问题').click();
+    await button(dialog(), '全部 16').click();
+    await search().fill(issueName);
+    await locate(issueName).press('Enter');
+    await visible(dialog().getByText(/当前正文中未找到这段原文/));
+    await visible(dialog().getByText(quote, { exact: true }));
+    assert.equal(await editor().inputValue(), original);
+    await button(dialog(), '返回问题列表').click();
+    assert.equal(await search().inputValue(), issueName);
+    assert.equal(await button(dialog(), '全部 16').getAttribute('aria-pressed'), 'true');
+    assert(await locate(issueName).evaluate(el => document.activeElement === el));
+    await dialog().screenshot({ path: path.join(driver.runDir, 'locate-issue-names.png') });
+    return { missing: true, filtersRestored: true, focusRestored: true };
+  });
+
+  await driver.step('从本章问题直接选中唯一原文，返回审校指向新定位的问题', async () => {
+    await search().fill(revisedIssue);
+    const revisedId = await rows().first().getAttribute('data-issue-id');
+    assert(revisedId && revisedId !== issueId);
+    assert.equal(original.indexOf(revised), original.lastIndexOf(revised));
+    await locate(revisedIssue).click();
+    await dialog().waitFor({ state: 'hidden' });
+    await selected(original.lastIndexOf(revised));
+    assert.equal(chapter(), original);
+    await button(page(), '返回审校问题').click();
+    await visible(detail().getByRole('heading', { name: revisedIssue, exact: true }));
+    await visible(detail().getByText(revised, { exact: true }));
+    await button(detail(), '打开关联正文').click();
+    await visible(editor());
+    return { revisedId, start: original.lastIndexOf(revised), returnedToLocatedIssue: true };
+  });
+
+  await driver.step('重复原文按上下文选第二处，重载后恢复选区与返回入口，保留原问题状态', async () => {
+    await editor().press('Control+End');
+    const extra = '\n第二份勘误记录\n' + revised;
+    await page().keyboard.insertText(extra);
+    await button(page(), '本章问题').click();
+    await locate(revisedIssue).click();
+    const choices = dialog().getByRole('group', { name: '证据匹配位置' });
+    await visible(choices);
+    assert.equal(await choices.getByRole('button', { name: /^定位第/ }).count(), 2);
+    const second = button(choices, '定位第 2 处');
+    assert((await second.textContent()).includes('第二份勘误记录'));
+    assert(await dialog().evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    assert(await choices.locator('ul').evaluate(el => el.scrollHeight <= el.clientHeight + 1),
+      '两处短摘录在窄窗应可同时阅读');
+    await page().screenshot({ path: path.join(driver.runDir, 'locate-issue-context-960.png') });
+    await second.click();
+    const start = (original + extra).lastIndexOf(revised);
+    await selected(start);
+    await until(() => chapter() === original + extra, '重复原文完整保存');
+    await page().reload({ waitUntil: 'domcontentloaded' });
+    await visible(editor());
+    assert.deepEqual(await editor().evaluate(el => [el.selectionStart, el.selectionEnd]), [start, start + revised.length]);
+    await visible(button(page(), '返回审校问题'));
+    assert.equal(query('SELECT status FROM novel_review_issues WHERE project_id=? AND title=?', revisedIssue)[0].status, 'open');
+    await editor().fill(original);
+    await until(() => chapter() === original, '恢复副本的测试原稿');
+    return { start, resumed: true, unchangedStatus: true, restored: true };
   });
 }
