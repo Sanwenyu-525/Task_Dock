@@ -1,9 +1,10 @@
-import { useLayoutEffect, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { novelChapterGet } from "../../../lib/bridge";
 import type { ChapterResearchRecord } from "./chapterResearchIpc";
 import { focusResearchManuscript, type ChapterResearchAnchor } from "./chapterResearchManuscript";
 import { textSearchAnchor } from "./NovelTextSearchAnchor";
 import { novelTextSearchSource, type NovelTextSearchHit } from "./NovelTextSearchIpc";
+import type { ManuscriptIssueReturn } from "./ManuscriptChapterNavigation";
 
 interface FocusRequest {
   projectId: string;
@@ -17,11 +18,13 @@ interface WritingFocusScope {
   projectId: string;
   selectedId: string | null;
   chapterReady: boolean;
+  issueReturn?: ManuscriptIssueReturn;
   drawerActive: boolean;
   textarea: RefObject<HTMLTextAreaElement | null>;
   currentProject: RefObject<string>;
   currentChapter: RefObject<string | null>;
   draft: RefObject<string>;
+  persisted: RefObject<string>;
   hash: RefObject<string | null>;
   flush: RefObject<() => Promise<boolean>>;
   mounted: RefObject<boolean>;
@@ -33,6 +36,34 @@ interface WritingFocusScope {
 
 export function useManuscriptWritingFocus(scope: WritingFocusScope) {
   const [request, setRequest] = useState<FocusRequest | null>(null);
+  const origin = scope.issueReturn?.target;
+  const pendingEvidence = useRef(origin?.moduleId === "review" ? origin.evidenceLocation : undefined);
+
+  // 仅在审校明确发起查找时覆盖一次停笔位置。换章、改稿或返回版本页后不再抢焦点。
+  useLayoutEffect(() => {
+    const location = pendingEvidence.current;
+    if (!location) return;
+    if (origin?.moduleId !== "review" || location !== origin.evidenceLocation ||
+      location.projectId !== scope.projectId || scope.issueReturn?.chapterId !== location.chapterId ||
+      (scope.selectedId && scope.selectedId !== location.chapterId)) {
+      pendingEvidence.current = undefined;
+      return;
+    }
+    if (!scope.chapterReady || scope.selectedId !== location.chapterId) return;
+    const input = scope.textarea.current;
+    if (scope.drawerActive || !input) { scope.engageEditor(); return; }
+    pendingEvidence.current = undefined;
+    const { contentHash, start, end } = location;
+    if (!contentHash || contentHash !== scope.hash.current || scope.draft.current !== scope.persisted.current ||
+      input.value !== scope.draft.current.replace(/\r\n?/g, "\n") ||
+      !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= end || end > input.value.length) {
+      input.setSelectionRange(input.selectionStart, input.selectionStart);
+      scope.onChanged("正文已变化，未定位原证据。请返回审校问题重新查找。");
+      return;
+    }
+    focusResearchManuscript(input, { start, end, text: input.value.slice(start, end) });
+    scope.rememberPosition(input);
+  }, [scope, origin]);
 
   function requestWritingFocus(anchor?: ChapterResearchAnchor) {
     if (!scope.selectedId) return;

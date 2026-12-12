@@ -26,7 +26,7 @@ function fixture() {
   const scope = {
     projectId: "book", selectedId: "previous", chapterReady: true, drawerActive: false,
     textarea: { current: input }, currentProject: { current: "book" }, currentChapter: { current: "previous" },
-    draft: { current: searchContent }, hash: { current: searchHit.contentHash },
+    draft: { current: searchContent }, persisted: { current: searchContent }, hash: { current: searchHit.contentHash },
     flush: { current: vi.fn().mockResolvedValue(true) }, mounted: { current: true },
     selectChapter: vi.fn(), engageEditor: vi.fn(), rememberPosition: vi.fn(), onChanged: vi.fn(),
   };
@@ -38,6 +38,50 @@ const entry: ChapterResearchRecord = {
   contentSha256: "saved", anchor: { start: 4, end: 7, text: "🌊潮" }, noteId: "note", linkId: "link",
   noteTitle: "笔记", noteRevision: 1, sourceExcerpts: ["潮位"], appliedText: "退潮", sourceAvailable: true, createdAt: "",
 };
+
+function reviewEntry() {
+  const { input, scope } = fixture();
+  const issueReturn = {
+    chapterId: scope.selectedId, onReturn: vi.fn(),
+    target: { moduleId: "review" as const, issueId: "issue", evidenceLocation: {
+      chapterId: scope.selectedId, projectId: scope.projectId, contentHash: searchHit.contentHash, start: 3, end: 6,
+    } },
+  };
+  return { input, scope: { ...scope, issueReturn } };
+}
+
+it("审校查找等正文就绪且抽屉收起后选中原文，仅消费一次", () => {
+  const { input, scope } = reviewEntry();
+  const { rerender } = renderHook(state => useManuscriptWritingFocus(state), {
+    initialProps: { ...scope, chapterReady: false },
+  });
+  expect(scope.rememberPosition).not.toHaveBeenCalled();
+  rerender({ ...scope, drawerActive: true });
+  expect(scope.engageEditor).toHaveBeenCalledOnce();
+  rerender(scope);
+  expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe("🌊潮");
+  input.setSelectionRange(0, 0);
+  rerender({ ...scope, selectedId: "other" });
+  rerender(scope);
+  expect(input.selectionEnd).toBe(0);
+  expect(scope.rememberPosition).toHaveBeenCalledOnce();
+});
+
+it.each(["hash", "draft", "textarea", "bounds"] as const)("审校证据打开时拒绝不一致的 %s，不保留可能误改的旧选区", reason => {
+  const { input, scope } = reviewEntry();
+  input.setSelectionRange(1, 3);
+  if (reason === "hash") scope.hash.current = "new-hash";
+  if (reason === "draft") {
+    scope.draft.current += "待存稿";
+    input.value = scope.draft.current;
+  }
+  if (reason === "textarea") input.value += "改写";
+  if (reason === "bounds") scope.issueReturn.target.evidenceLocation.end = input.value.length + 1;
+  renderHook(() => useManuscriptWritingFocus(scope));
+  expect(input.selectionStart).toBe(input.selectionEnd);
+  expect(scope.onChanged).toHaveBeenCalledWith(expect.stringContaining("未定位原证据"));
+  expect(scope.rememberPosition).not.toHaveBeenCalled();
+});
 const manuscript = { id: entry.chapterId, projectId: "book", content: "🌊潮\r\n🌊潮", contentSha256: "saved" };
 
 it("从全书调研记录定位后一个同文选段，按 textarea 的 UTF-16 和换行核对", async () => {

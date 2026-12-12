@@ -99,7 +99,7 @@ type ParticipantEventTarget = { moduleId: "timeline"; eventId: string; returnTo?
 type ArcNodeReturnTarget = { moduleId: "characterArcs"; arcId: string; nodeId: string; fromChapterId: string };
 
 export type ManuscriptIssueReturnTarget =
-  | { moduleId: "review"; issueId: string }
+  | { moduleId: "review"; issueId: string; evidenceLocation?: import("./novel/reviewEvidenceLocation").ReviewEvidenceLocation }
   | ContinuityFindingTarget;
 
 /** 从正文回到具体的叙事呈现，连同原事件一起核对归属。 */

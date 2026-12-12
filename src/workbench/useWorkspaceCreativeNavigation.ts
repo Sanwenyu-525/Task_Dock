@@ -9,6 +9,8 @@ export function manuscriptObjectNavigation(projectId: string,
   source: { projectId: string; chapterId: string; target: ManuscriptReturnTarget } | null,
   navigate: (target: CreativeNavigationTarget) => void) {
   const origin = source?.projectId === projectId ? source : null;
+  const returnTarget = origin?.target.moduleId === "review"
+    ? { moduleId: "review" as const, issueId: origin.target.issueId } : origin?.target;
   return {
     onOpenEntity: (fromChapterId: string, type: "character" | "worldview", id: string) => navigate(type === "character"
       ? { moduleId: "characters", characterId: id, fromChapterId } : { moduleId: "worldview", entryId: id, fromChapterId }),
@@ -16,8 +18,8 @@ export function manuscriptObjectNavigation(projectId: string,
     onOpenOutlineNode: (fromChapterId: string, outlineNodeId: string) => navigate({ moduleId: "storyPlanning", outlineNodeId, fromChapterId }),
     onOpenReviewIssue: (issueId: string) => navigate({ moduleId: "review", issueId }),
     onOpenRevisions: (chapterId: string) => navigate({ moduleId: "revisions", chapterId,
-      ...(origin?.chapterId === chapterId ? { returnTo: origin.target } : {}) }),
-    issueReturn: origin ? { ...origin, onReturn: () => navigate(origin.target) } : undefined,
+      ...(origin?.chapterId === chapterId ? { returnTo: returnTarget } : {}) }),
+    issueReturn: origin && returnTarget ? { ...origin, onReturn: () => navigate(returnTarget) } : undefined,
   };
 }
 

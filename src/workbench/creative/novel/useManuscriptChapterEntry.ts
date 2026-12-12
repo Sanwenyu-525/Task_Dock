@@ -24,6 +24,13 @@ export function useManuscriptChapterEntry(projectId: string, entry: Entry) {
     if (requested) {
       applied.current = true;
       const chapter = chapters.find(row => row.id === requested && row.projectId === projectId);
+      if (!chapter && issueReturn?.chapterId === requested && issueReturn.target.moduleId === "review" &&
+        issueReturn.target.evidenceLocation) {
+        onInitialChapterApplied?.();
+        onNotice("info", "证据关联章已不在当前目录，已返回审校问题。");
+        issueReturn.onReturn();
+        return;
+      }
       if (!chapter && issueReturn?.chapterId === requested &&
         (issueReturn.target.moduleId === "storyPlanning" || issueReturn.target.moduleId === "publish")) {
         onInitialChapterApplied?.();

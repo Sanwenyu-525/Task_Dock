@@ -63,18 +63,100 @@ export async function verifyReviewExcerpt({ driver, query, openManuscript, butto
     return { issueId, chapterId: target.id, excerptMatched: true, extraVersions: 0 };
   }, saved);
 
-  await driver.step('查看已登记问题，按关联回到原章，继续改稿后仍可核对原证据', async () => {
+  const findQuote = () => button(detail(), '在正文查找').click();
+  const backToIssue = async () => {
+    await button(page(), '返回审校问题').click();
+    await visible(detail().getByRole('heading', { name: issueName, exact: true }));
+  };
+  const confirmSelection = async start => {
+    await visible(editor());
+    await until(() => editor().evaluate((el, expected) => document.activeElement === el &&
+      el.selectionStart === expected.start && el.value.slice(el.selectionStart, el.selectionEnd) === expected.quote &&
+      el.scrollTop > 0, { start, quote }), '已覆盖章首停笔位置，选中指定原句');
+  };
+  await driver.step('原停笔位置在章首，审校证据唯一时直接选中章末原文', async () => {
     await button(saved(), '查看审校问题').click();
     await visible(detail().getByRole('heading', { name: issueName, exact: true }));
     await visible(detail().getByText(quote, { exact: true }));
     await button(detail(), '打开关联正文').click();
     await visible(editor());
     assert.equal(await editor().inputValue(), before);
+    await editor().press('Control+Home');
+    assert.equal(await editor().evaluate(el => el.selectionEnd), 0);
+    await backToIssue();
+    await findQuote();
+    const start = before.indexOf(quote);
+    await confirmSelection(start);
+    assert.equal(chapter(), before);
+    return { issueId, start, selected: true };
+  }, editor);
+
+  const matches = () => detail().getByRole('group', { name: '证据匹配位置' });
+  await driver.step('同章两处证据时展示上下文，明确选择第二处才跳转', async () => {
     await editor().press('Control+End');
-    await editor().press('Shift+Home');
+    const extra = '\n次日口述记录\n' + quote;
+    await page().keyboard.insertText(extra);
+    await editor().press('Control+Home');
+    await backToIssue();
+    await findQuote();
+    await visible(matches());
+    assert((await button(matches(), '定位第 2 处').textContent()).includes('次日口述记录'));
+    await matches().screenshot({ path: path.join(driver.runDir, 'review-evidence-choices.png') });
+    await button(matches(), '定位第 2 处').click();
+    const second = (before + extra).lastIndexOf(quote);
+    await confirmSelection(second);
+    assert.equal(chapter(), before + extra);
+    return { first: before.indexOf(quote), second };
+  }, editor);
+
+  await driver.step('高频原句按页核对，超过 200 处仍能定位最后一处', async () => {
+    await editor().press('Control+End');
+    await page().keyboard.insertText(Array.from({ length: 199 }, (_, i) => '\n记录' + (i + 3) + '\n' + quote).join(''));
+    await editor().press('Control+Home');
+    await backToIssue();
+    await findQuote();
+    await visible(matches());
+    for (let i = 0; i < 10; i++) {
+      assert.equal(await matches().getByRole('button', { name: /^定位第/ }).count(), 20);
+      await button(matches(), '下一页').click();
+    }
+    assert.equal(await matches().getByRole('button', { name: /^定位第/ }).count(), 1);
+    assert(await button(matches(), '下一页').isDisabled());
+    await button(matches(), '上一页').click();
+    await visible(button(matches(), '定位第 200 处'));
+    await button(matches(), '下一页').click();
+    const last = chapter().lastIndexOf(quote);
+    await button(matches(), '定位第 201 处').click();
+    await confirmSelection(last);
+    return { page: 11, occurrence: 201, last };
+  });
+
+  await driver.step('列出匹配后另一编辑者保存了正文，旧位置不得覆盖现行稿或选中旧文字', async () => {
+    await editor().press('Control+Home');
+    await backToIssue();
+    await findQuote();
+    await visible(matches());
+    const updated = '另一编辑者在章首增加的段落。\n' + chapter();
+    await driver.rpc(page(), 'novel_chapter_save_content', { id: target.id, content: updated });
+    await button(matches(), '定位第 2 处').click();
+    await visible(editor());
+    await visible(page().getByText(/正文已变化，未定位原证据/));
+    assert.equal(await editor().inputValue(), updated);
+    assert(await editor().evaluate(el => el.selectionStart === el.selectionEnd));
+    assert.equal(findIssues()[0].evidence, quote);
+    return { rejectedStalePosition: true, originalEvidence: true };
+  });
+
+  await driver.step('恢复测试原稿后按证据改写，证据不再命中时保留原问题和普通打开入口', async () => {
+    await editor().fill(before);
+    await backToIssue();
+    await findQuote();
+    await confirmSelection(before.indexOf(quote));
     await page().keyboard.insertText('潮汐簿和名册中的称呼已经统一。');
-    await button(page(), '返回审校问题').click();
-    await visible(detail().getByRole('heading', { name: issueName, exact: true }));
+    await backToIssue();
+    await findQuote();
+    await visible(detail().getByText(/当前正文中未找到这段证据/));
+    await visible(button(detail(), '打开关联正文'));
     await visible(detail().getByText(quote, { exact: true }));
     assert.equal(chapter(), before.slice(0, -quote.length) + '潮汐簿和名册中的称呼已经统一。');
     assert.equal(findIssues()[0].status, 'open');

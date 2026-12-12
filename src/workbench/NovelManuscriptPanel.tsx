@@ -338,9 +338,9 @@ export default function NovelManuscriptPanel({
   selectedRef.current = selectedId;
   draftRef.current = draft;
   const { requestWritingFocus, openTextSearchHit, openResearchRecord } = useManuscriptWritingFocus({
-    projectId, selectedId, chapterReady, drawerActive: narrowLayout && inspectorOpen,
+    projectId, selectedId, chapterReady, issueReturn, drawerActive: narrowLayout && inspectorOpen,
     textarea: textareaRef, currentProject: projectRef, currentChapter: selectedRef,
-    draft: draftRef, hash: shaRef, flush: flushRef, mounted: mountedRef,
+    draft: draftRef, persisted: savedRef, hash: shaRef, flush: flushRef, mounted: mountedRef,
     selectChapter: setSelectedId, rememberPosition,
     engageEditor: () => {
       if (narrowLayout && inspectorOpen) setInspectorIntent({ open: false, source: "manual" });

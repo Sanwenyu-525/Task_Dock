@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, CircleAlert, Info, ShieldAlert } from "lucide-react";
 import type { CreativeModuleProps } from "../types";
 import { ChapterBriefReferences } from "./ChapterBriefReferences";
+import { ReviewEvidenceLookup } from "./ReviewEvidenceLookup";
 import { ReviewIssueBetaReadSource } from "./ReviewIssueBetaReadSource";
 import { ReviewIssueContinuitySource } from "./ReviewIssueContinuitySource";
 import type {
@@ -64,6 +65,7 @@ type Props = {
 /** 深链始终定位；手动选择只在审校内部滚动区裁切标题时定位。 */
 export function ReviewIssueDetail({ projectId, navigateTo, issue, chapterLabel, history, hasManuscriptChapter, reveal, onRevealed, workflow }: Props) {
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const canLocate = hasManuscriptChapter && projectId === issue.projectId && Boolean(navigateTo);
   useLayoutEffect(() => {
     if (!reveal) return;
     const title = titleRef.current;
@@ -113,7 +115,7 @@ export function ReviewIssueDetail({ projectId, navigateTo, issue, chapterLabel, 
       {!hasManuscriptChapter ? (
         <p className="novel-meta">未找到可用的关联章节，无法打开对应正文。</p>
       ) : issue.locationState === "stale" ? (
-        <p className="novel-meta">证据来自历史正文，仅打开当前章节；请重新核对位置，确认后再更新问题状态。</p>
+        <p className="novel-meta">证据来自历史正文，请在当前章节重新核对位置，确认后再更新问题状态。</p>
       ) : null}
       <div className="novel-review-issue-meta">
         <span className={`novel-rv-sev is-${issue.severity}`}>
@@ -154,10 +156,11 @@ export function ReviewIssueDetail({ projectId, navigateTo, issue, chapterLabel, 
         <p className="novel-meta">这条问题还没有补充描述。</p>
       )}
       {issue.evidence && (
-        <div className="novel-rv-evidence">
-          <span className="novel-rv-evidence-label">证据</span>
-          <p>{issue.evidence}</p>
-        </div>
+        <ReviewEvidenceLookup
+          key={JSON.stringify([projectId, issue.id, issue.revision, issue.chapterId, issue.evidence, canLocate])}
+          projectId={projectId} issue={issue}
+          navigateTo={canLocate ? navigateTo : undefined}
+        />
       )}
       {issue.suggestedAction && (
         <div className="novel-rv-action">
