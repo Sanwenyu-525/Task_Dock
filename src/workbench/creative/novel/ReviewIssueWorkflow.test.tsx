@@ -12,6 +12,30 @@ vi.mock("./reviewWorkflowIpc", () => api);
 let current: ReviewWorkflowSnapshot;
 const props = () => ({ projectId: "p1", issue: issue(), archived: false, blocked: false,
   navigateTo: vi.fn(), onOpenManuscript: vi.fn(), onActivityChange: vi.fn(), onChanged: vi.fn() });
+
+it("改稿后仍可只读对比问题绑定快照和当前正文，返回定位原问题", async () => {
+  const p = { ...props(), archived: true, manuscriptChapterId: "ch1",
+    issue: issue({ revisionId: "issue-version", revisionNo: 3, locationState: "stale" }) };
+  const view = render(<ReviewIssueWorkflow {...p} />);
+  const compare = { name: "对比第 3 版与当前正文" };
+  fireEvent.click(await screen.findByRole("button", compare));
+  expect(p.navigateTo).toHaveBeenCalledExactlyOnceWith({
+    moduleId: "revisions", chapterId: "ch1", comparison: { beforeId: "issue-version", afterId: null },
+    returnTo: { moduleId: "review", issueId: p.issue.id },
+  });
+  view.rerender(<ReviewIssueWorkflow {...p} navigationBlocked />);
+  expect(screen.getByRole<HTMLButtonElement>("button", compare).disabled).toBe(true);
+  view.rerender(<ReviewIssueWorkflow {...p} manuscriptChapterId="other" />);
+  expect(screen.queryByRole("button", compare)).toBeNull();
+  view.rerender(<ReviewIssueWorkflow {...p} issue={{ ...p.issue, projectId: "other" }} />);
+  expect(screen.queryByRole("button", compare)).toBeNull();
+  view.rerender(<ReviewIssueWorkflow {...p} issue={{ ...p.issue, revisionNo: null }} />);
+  expect(screen.getByText(/绑定版本信息缺失/)).toBeTruthy();
+  expect(screen.queryByRole("button", compare)).toBeNull();
+  view.rerender(<ReviewIssueWorkflow {...p} issue={issue()} />);
+  expect(screen.queryByRole("button", compare)).toBeNull();
+  expect(api.novelReviewWorkflowStart).not.toHaveBeenCalled();
+});
 beforeEach(() => {
   vi.resetAllMocks(); current = workflowSnapshot();
   api.novelReviewWorkflowSnapshot.mockImplementation(async () => current);
@@ -38,6 +62,16 @@ beforeEach(() => {
   });
 });
 afterEach(cleanup);
+
+it("正在填写修订记录时不能从绑定版本离开", async () => {
+  const p = props();
+  render(<ReviewIssueWorkflow {...p} manuscriptChapterId="ch1" issue={issue({ revisionId: "r1", revisionNo: 1 })} />);
+  await open("开始修订", "开始这条问题的修订");
+  const compare = screen.getByRole<HTMLButtonElement>("button", { name: "对比第 1 版与当前正文", hidden: true });
+  expect(compare.disabled).toBe(true);
+  fireEvent.click(compare);
+  expect(p.navigateTo).not.toHaveBeenCalled();
+});
 
 async function open(name: string, title: string) {
   const button = await screen.findByRole<HTMLButtonElement>("button", { name });
