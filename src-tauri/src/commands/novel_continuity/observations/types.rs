@@ -11,7 +11,7 @@ impl ContinuityObservationRule {
     /// 未命中时冻结的是上次命中的原证据，实际执行的版本单独保存在 baseline.rules。
     pub(super) fn covers_evidence(&self, id: &str, version: i64, not_matched: bool) -> bool {
         self.id == id && (self.version == version ||
-            (not_matched && id == interval_time::RULE && self.version == 2 && version == 1))
+            (not_matched && matches!(id, interval_time::RULE | interval_time::ORDER_RULE) && self.version == 2 && version == 1))
     }
 }
 

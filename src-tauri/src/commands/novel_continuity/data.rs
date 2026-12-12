@@ -71,27 +71,6 @@ pub(crate) fn short_excerpt(value: &str) -> String {
     }
 }
 
-pub(crate) fn parse_time_key(value: &str) -> Option<NaiveDate> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    let date_part = trimmed
-        .split('T')
-        .next()
-        .unwrap_or(trimmed)
-        .split(' ')
-        .next()
-        .unwrap_or(trimmed)
-        .replace('/', "-");
-    for format in ["%Y-%m-%d", "%Y-%m", "%Y"] {
-        if let Ok(date) = NaiveDate::parse_from_str(&date_part, format) {
-            return Some(date);
-        }
-    }
-    None
-}
-
 pub(crate) fn fingerprint(rule_id: &str, target_type: &str, target_id: &str, key: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(rule_id.as_bytes());

@@ -92,3 +92,32 @@ it("首屏失败可重试，旧数据无分次记录与 AI 建议均有准确说
   expect(screen.getByText(/AI 建议，需人工核实/)).toBeTruthy();
   expect(screen.queryByText("再次发现已处理的问题")).toBeNull();
 });
+
+it.each([
+  { version: 2, role: "to_event", complete: true },
+  { version: 1, role: "to_event", complete: false },
+  { version: 2, role: "unknown", complete: false },
+  { version: 2, role: "", complete: false },
+])("硬性顺序历史只按当次版本和完整角色展示方向，保留原值 v$version / $role", async ({ version, role, complete }) => {
+  const ruleId = "timeline.hard_order_violation";
+  const event = { ...finding().evidence[0], refType: "timeline_event", label: "当时的事件" };
+  const evidence = [
+    { ...event, id: "rel", refType: "timeline_relation", refId: "rel1", label: "硬约束关系", role: "relation", excerpt: "after" },
+    { ...event, id: "from", refId: "ev1", role: "from_event", excerpt: "2025-12" },
+    ...(role ? [{ ...event, id: "to", refId: "ev2", role, excerpt: "2026-01" }] : []),
+  ];
+  list.mockResolvedValue(observationPage([observation({ snapshot: { ...observation().snapshot, ruleId, ruleVersion: version,
+    targetType: event.refType, targetId: "ev2", evidence } })]));
+  render(<ContinuityObservationHistory finding={finding({ ruleId, ruleVersion: 2 })} />);
+  expand();
+  expand((await screen.findByText(/第 2 次/)).textContent!);
+  const card = within(screen.getByRole("article", { name: "硬性顺序证据" }));
+  expect(Boolean(card.queryByText("起点事件必须晚于终点事件"))).toBe(complete);
+  expect(card.getByText("2025-12")).toBeTruthy();
+  expect(Boolean(card.queryByText("2026-01"))).toBe(Boolean(role));
+  if (!complete) {
+    expect(card.getByText("after")).toBeTruthy();
+    expect(card.queryByText("开始时间")).toBeNull();
+  }
+  expect(card.queryByRole("button")).toBeNull();
+});

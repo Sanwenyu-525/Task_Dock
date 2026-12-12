@@ -170,7 +170,7 @@ fn timeline_rules_report_interval_and_hard_order_conflicts() {
     );
     insert_relation(&db, &project.id, &later, &earlier, "before", true);
     db.with_conn(|conn| {
-        conn.execute("UPDATE novel_timeline_events SET time_precision='day' WHERE id=?1", [&interval])?;
+        conn.execute("UPDATE novel_timeline_events SET time_precision='day' WHERE id IN (?1,?2,?3)", params![interval, later, earlier])?;
         Ok(())
     }).unwrap();
     insert_presentation(&db, &project.id, &earlier, &chapter, None);
@@ -191,6 +191,7 @@ fn timeline_rules_report_interval_and_hard_order_conflicts() {
     assert!(interval_finding.evidence.iter().any(|e| e.role == "interval_end" && e.excerpt == "2026-02-01"));
     let order = find_by_rule(&snapshot, "timeline.hard_order_violation");
     assert_eq!(order.status, "new");
+    assert_eq!(order.rule_version, 2);
     assert!(order.explanation.contains("城门开战"));
     assert!(order
         .evidence
@@ -333,4 +334,44 @@ fn ai_import_is_a_suggestion_and_does_not_touch_facts() {
             .len(),
         1
     );
+}
+
+#[test]
+fn hard_order_respects_both_clocks_and_relation_direction() {
+    let db = memdb();
+    let project = novel_project(&db, "交接顺序");
+    let from = insert_event(&db, &project.id, "值守", "absolute", "", "", None, None);
+    let to = insert_event(&db, &project.id, "值守", "interval", "", "", None, None);
+    insert_relation(&db, &project.id, &from, &to, "after", true);
+    for (a, b, pa, pb, calendar, conflict) in [
+        ("2026-01-01 10:00", "2026-01-01 08:00", "minute", "minute", "", false),
+        ("2026-01-01 08:00", "2026-01-01 10:00", "minute", "minute", "", true),
+        ("2026-01-01 08:00", "2026-01-01 10:00", "day", "minute", "", false),
+        ("2026-01-01 08:00", "2026-01-01 10:00", "minute", "day", "", false),
+        ("2026-01-02T00:10+08:00", "2026-01-01T18:30Z", "minute", "minute", "ISO", true),
+        ("2026-01-01T08:00:00+08:00", "2026-01-01T00:00:00Z", "instant", "instant", "", true),
+        ("2026-01-01", "2026-01-02", "day", "unknown", "", false),
+        ("2026-01-01", "2026-01-02", "day", "day", "雾港历", false),
+        ("2026年1月", "2026/02", "month", "month", "公历", true),
+        ("2026-01-01T08:00Z", "2026-01-02 10:00", "minute", "minute", "", false),
+    ] {
+        db.with_conn(|conn| {
+            for (id, start, precision, cal) in [(&from, a, pa, ""), (&to, b, pb, calendar)] {
+                conn.execute(
+                    "UPDATE novel_timeline_events SET start_value=?2,time_precision=?3,calendar_ref=?4 WHERE id=?1",
+                    params![id, start, precision, cal],
+                )?;
+            }
+            Ok(())
+        }).unwrap();
+        let rule = interval_time::ORDER_RULE;
+        continuity_run_impl(&db, &project.id, "book", None, vec![rule.into()]).unwrap();
+        let snapshot = continuity_snapshot_impl(&db, &project.id).unwrap();
+        let active = snapshot.findings.iter().find(|f| f.rule_id == rule && f.status != "stale");
+        assert_eq!(active.is_some(), conflict, "{a} {pa} / {b} {pb} {calendar}");
+        if let Some(f) = active {
+            assert!(f.evidence.iter().any(|e| e.role == "from_event" && e.excerpt == a));
+            assert!(f.evidence.iter().any(|e| e.role == "to_event" && e.excerpt == b));
+        }
+    }
 }

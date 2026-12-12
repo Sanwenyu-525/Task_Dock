@@ -240,8 +240,8 @@ pub(crate) fn build_candidates(data: &ContinuityData, selected: &[&RuleDef]) -> 
         }
     }
 
-    if selected_ids.contains("timeline.hard_order_violation") {
-        let rule = rule_def("timeline.hard_order_violation").unwrap();
+    if selected_ids.contains(interval_time::ORDER_RULE) {
+        let rule = rule_def(interval_time::ORDER_RULE).unwrap();
         for relation in &data.relations {
             if !relation.hard_constraint
                 || !matches!(relation.relation_type.as_str(), "before" | "after")
@@ -259,30 +259,17 @@ pub(crate) fn build_candidates(data: &ContinuityData, selected: &[&RuleDef]) -> 
             {
                 continue;
             }
-            let Some(from_start) = parse_time_key(&from.start_value) else {
-                continue;
-            };
-            let Some(to_start) = parse_time_key(&to.start_value) else {
-                continue;
-            };
-            let violated = if relation.relation_type == "before" {
-                from_start >= to_start
+            let (earlier, later) = if relation.relation_type == "before" {
+                (from, to)
             } else {
-                from_start <= to_start
+                (to, from)
             };
-            if !violated {
+            if !interval_time::violates_order(earlier, later) {
                 continue;
             }
             out.push(candidate(
                 rule,
-                format!(
-                    "硬约束「{}」与事件绝对时间冲突",
-                    match relation.relation_type.as_str() {
-                        "before" => "发生于之前",
-                        "after" => "发生于之后",
-                        _ => "顺序",
-                    }
-                ),
+                format!("时间冲突：「{}」应早于「{}」", earlier.title, later.title),
                 format!(
                     "关系要求「{}」{}「{}」，但起始时间分别为「{}」和「{}」，与硬约束方向不一致。",
                     from.title,

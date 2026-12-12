@@ -142,3 +142,11 @@ fn interval_upgrade_allows_prior_evidence_only_for_a_non_match() {
     assert!(!v2.covers_evidence(interval_time::RULE, 3, true));
     assert!(!v2.covers_evidence("timeline.hard_order_violation", 1, true));
 }
+
+#[test]
+fn order_upgrade_keeps_only_unmatched_prior_evidence() {
+    let v2 = ContinuityObservationRule { id: interval_time::ORDER_RULE.into(), version: 2 };
+    assert!(v2.covers_evidence(interval_time::ORDER_RULE, 1, true));
+    assert!(!v2.covers_evidence(interval_time::ORDER_RULE, 1, false));
+    assert!(!v2.covers_evidence(interval_time::RULE, 1, true));
+}

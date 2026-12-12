@@ -81,13 +81,13 @@ pub(crate) const RULE_DEFS: &[RuleDef] = &[
         description: "按登记精度比较公历起止时间。只有结束确定早于开始才报告；带偏移的时刻换算后比较。",
     },
     RuleDef {
-        id: "timeline.hard_order_violation",
-        version: 1,
+        id: interval_time::ORDER_RULE,
+        version: 2,
         title: "硬约束顺序与绝对时间冲突",
         source: "deterministic",
         severity: "high",
         confidence: 0.95,
-        description: "hard_constraint 的 before/after 关系与两端可解析的绝对时间方向相反或相等。",
+        description: "按登记精度核对早于、晚于硬约束。仅在公历起始时间明确反向或指向同一精确时刻时报告。",
     },
     RuleDef {
         id: "scene.event_location_conflict",

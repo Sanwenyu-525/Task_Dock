@@ -11,7 +11,6 @@
 //! ## 兼容
 //! v112 只追加四表与索引，不修改 v58/v59/v95/v102/v103/v106/v107 已发布迁移。
 
-use chrono::NaiveDate;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

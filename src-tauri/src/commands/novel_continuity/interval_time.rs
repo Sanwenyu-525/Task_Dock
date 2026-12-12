@@ -4,6 +4,7 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 pub(super) const RULE: &str = "timeline.interval_end_before_start";
+pub(super) const ORDER_RULE: &str = "timeline.hard_order_violation";
 static NUMERIC: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^([0-9]{4})(?:[-/]([0-9]{1,2})(?:[-/]([0-9]{1,2}))?)?$").unwrap()
 });
@@ -29,6 +30,7 @@ struct Range {
     first: NaiveDateTime,
     until: NaiveDateTime,
     zoned: bool,
+    exact: bool,
 }
 
 fn offset_seconds(zone: &str) -> Option<i64> {
@@ -121,15 +123,16 @@ fn range(text: &str, precision: Grain) -> Option<Range> {
         first: first.checked_sub_signed(shift)?,
         until: until.checked_sub_signed(shift)?,
         zoned: offset.is_some(),
+        exact: grain == Grain::Instant,
     })
 }
 
-pub(super) fn is_reversed(start: &str, end: &str, precision: &str, calendar: &str) -> bool {
+fn registered_range(text: &str, precision: &str, calendar: &str) -> Option<Range> {
     if !matches!(
         calendar.trim().to_ascii_lowercase().as_str(),
         "" | "公历" | "阳历" | "格里高利历" | "gregorian" | "iso" | "iso8601" | "iso 8601"
     ) {
-        return false;
+        return None;
     }
     let grain = match precision {
         "year" => Grain::Year,
@@ -138,9 +141,33 @@ pub(super) fn is_reversed(start: &str, end: &str, precision: &str, calendar: &st
         "hour" => Grain::Hour,
         "minute" => Grain::Minute,
         "instant" => Grain::Instant,
-        _ => return false,
+        _ => return None,
     };
-    match (range(start, grain), range(end, grain)) {
+    range(text, grain)
+}
+
+pub(super) fn violates_order(earlier: &super::EventInfo, later: &super::EventInfo) -> bool {
+    let start = |event: &super::EventInfo| {
+        registered_range(&event.start_value, &event.time_precision, &event.calendar_ref)
+    };
+    match (start(earlier), start(later)) {
+        (Some(a), Some(b)) if a.zoned == b.zoned => {
+            // 严格先后排除同一时刻。日期或分钟重叠时仍可能存在合法顺序。
+            if a.exact && b.exact {
+                a.first >= b.first
+            } else {
+                b.until <= a.first
+            }
+        }
+        _ => false,
+    }
+}
+
+pub(super) fn is_reversed(start: &str, end: &str, precision: &str, calendar: &str) -> bool {
+    match (
+        registered_range(start, precision, calendar),
+        registered_range(end, precision, calendar),
+    ) {
         (Some(start), Some(end)) => start.zoned == end.zoned && end.until <= start.first,
         _ => false,
     }

@@ -19,13 +19,21 @@ fn canonical(value: Value) -> Value {
 /// 只对既有八条规则真实读取的结构字段取指纹，不持久化整个结构。
 pub(super) fn structure_hash(data: &ContinuityData, rules: &[ContinuityObservationRule]) -> AppResult<String> {
     let mut normalized = canonical(serde_json::to_value(data)?);
-    // 只有区间规则 v2 依赖精度和历法。其他规则沿用原有指纹，旧观察仍可复核。
+    // 仅为依赖精度和历法的 v2 规则补充时钟字段。其他规则沿用原有指纹，旧观察仍可复核。
     if rules.iter().any(|rule| rule.id == interval_time::RULE && rule.version >= 2) {
         let clocks: std::collections::BTreeMap<_, _> = data.events.iter()
             .filter(|(_, event)| event.time_kind == "interval")
             .map(|(id, event)| (id, (&event.time_precision, &event.calendar_ref)))
             .collect();
         normalized["interval_clocks"] = serde_json::to_value(clocks)?;
+    }
+    if rules.iter().any(|rule| rule.id == interval_time::ORDER_RULE && rule.version >= 2) {
+        let clocks: std::collections::BTreeMap<_, _> = data.relations.iter()
+            .filter(|r| r.hard_constraint && matches!(r.relation_type.as_str(), "before" | "after"))
+            .flat_map(|r| [&r.from_event_id, &r.to_event_id])
+            .filter_map(|id| data.events.get(id).map(|e| (id, (&e.time_precision, &e.calendar_ref))))
+            .collect();
+        normalized["order_clocks"] = serde_json::to_value(clocks)?;
     }
     // 仅这些外层集合无序；scene_event_links 的二元组内部仍保留方向。
     for field in [

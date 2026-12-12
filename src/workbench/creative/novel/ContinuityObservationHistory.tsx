@@ -4,7 +4,8 @@ import { CONTINUITY_SCOPE_LABELS, continuitySourceLabel, continuityStatusLabel, 
   type NovelContinuityObservationSummary } from "./continuity";
 import { novelContinuityObservationsList } from "./continuityIpc";
 import { errorText } from "./shared";
-import { ContinuityIntervalEvidence, partitionIntervalEvidence } from "./ContinuityIntervalEvidence";
+import { ContinuityIntervalEvidence } from "./ContinuityIntervalEvidence";
+import { ContinuityOrderEvidence, partitionTimelineEvidence } from "./ContinuityOrderEvidence";
 import "./continuityObservations.css";
 
 function resultText(item: Pick<NovelContinuityObservationSummary, "outcome" | "repeatedAfterResolution">) {
@@ -16,7 +17,7 @@ function coverageText(coverage: NovelContinuityObservationSummary["coverage"]) {
 
 function ObservationEntry({ item }: { item: NovelContinuityObservation }) {
   const { snapshot, baseline } = item;
-  const { interval, other } = partitionIntervalEvidence(snapshot);
+  const { interval, order, other } = partitionTimelineEvidence(snapshot);
   const checkedRule = baseline.rules.find(rule => rule.id === snapshot.ruleId);
   return <details className="novel-revision-preview">
     <summary>第 {item.sequence} 次 · {resultText(item)} · {stampText(item.createdAt)}</summary>
@@ -34,6 +35,7 @@ function ObservationEntry({ item }: { item: NovelContinuityObservation }) {
       {item.outcome === "not_matched" && <p className="novel-meta">本轮未再次匹配规则；下面保留的问题和证据供历史对照。</p>}
       <h5>检查时保留的证据</h5>
       {interval.length > 0 && <ContinuityIntervalEvidence finding={snapshot} items={interval} />}
+      {order.length > 0 && <ContinuityOrderEvidence items={order} version={snapshot.ruleVersion} />}
       {snapshot.evidence.length ? other.map(evidence => <article className="novel-cnt-evidence-card" key={evidence.id}>
         <header><span className="novel-badge">{evidenceTypeLabel(evidence.refType)}</span><span>{evidence.label || evidence.refId}</span></header>
         <p>{evidence.excerpt || "当次未保存摘录。"}</p>

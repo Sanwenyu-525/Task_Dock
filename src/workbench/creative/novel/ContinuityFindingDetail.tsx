@@ -11,7 +11,8 @@ import { ContinuityObjectLink, ContinuityObjectNavigation } from "./ContinuityOb
 import { ContinuityReviewLink } from "./ContinuityReviewLink";
 import { ContinuityFindingRecord } from "./ContinuityFindingRecord";
 import { ContinuityObservationHistory } from "./ContinuityObservationHistory";
-import { ContinuityIntervalEvidence, partitionIntervalEvidence } from "./ContinuityIntervalEvidence";
+import { ContinuityIntervalEvidence } from "./ContinuityIntervalEvidence";
+import { ContinuityOrderEvidence, partitionTimelineEvidence } from "./ContinuityOrderEvidence";
 
 const SEVERITY_TONE: Record<ContinuitySeverity, string> = { high: "is-danger", medium: "is-warn", low: "is-muted" };
 
@@ -82,7 +83,8 @@ export function ContinuityFindingDetail({ finding, filtered, archived, busy, onS
 
   const chapterRefs = refsOf(finding, ["chapter"], finding.scopeChapterTitle);
   const sceneRefs = refsOf(finding, ["scene"], finding.scopeSceneTitle);
-  const { interval: intervalEvidence, other: otherEvidence } = partitionIntervalEvidence(finding);
+  const { interval: intervalEvidence, order, other: otherEvidence } = partitionTimelineEvidence(finding);
+  const targetInCard = intervalEvidence.length > 0 || order.some(item => item.refType === finding.targetType && item.refId === finding.targetId);
   const timelineEvidence = otherEvidence.filter(
     (item) => item.refType === "timeline_event" || item.refType === "timeline_relation",
   );
@@ -167,7 +169,7 @@ export function ContinuityFindingDetail({ finding, filtered, archived, busy, onS
         <span>目标</span>
         <strong>{finding.targetLabel || finding.targetId}</strong>
         <span className="novel-meta">{evidenceTypeLabel(finding.targetType)}</span>
-        {intervalEvidence.length === 0 && <ContinuityObjectLink refType={finding.targetType} refId={finding.targetId} />}
+        {!targetInCard && <ContinuityObjectLink refType={finding.targetType} refId={finding.targetId} />}
       </section>
 
       <section className="novel-cnt-section" aria-label="关联正文">
@@ -187,6 +189,7 @@ export function ContinuityFindingDetail({ finding, filtered, archived, busy, onS
           <span className="novel-meta">证据（{finding.evidence.length}）</span>
         </header>
         {intervalEvidence.length > 0 && <ContinuityIntervalEvidence finding={finding} items={intervalEvidence} openEvent />}
+        {order.length > 0 && <ContinuityOrderEvidence items={order} version={finding.ruleVersion} openObjects />}
         {finding.evidence.length === 0 && (
           <WorkspaceState
             kind="no-data"
@@ -220,7 +223,7 @@ export function ContinuityFindingDetail({ finding, filtered, archived, busy, onS
         )}
       </section>
 
-      {(timelineEvidence.length > 0 || intervalEvidence.length === 0) && <section className="novel-cnt-section" aria-label="时间与状态分析">
+      {(timelineEvidence.length > 0 || (intervalEvidence.length === 0 && order.length === 0)) && <section className="novel-cnt-section" aria-label="时间与状态分析">
         <header className="novel-cnt-section-head">
           <h4>时间与状态分析</h4>
         </header>

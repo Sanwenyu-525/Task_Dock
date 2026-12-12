@@ -184,3 +184,33 @@ it("旧项目快照晚到不会替换新项目的对象路由", async () => {
   fireEvent.click(within(screen.getByRole("region", { name: "发现目标" })).getByRole("button", { name: "打开线索" }));
   expect(p.navigateTo).toHaveBeenCalledWith({ moduleId: "threads", threadId: "t2", returnTo: { moduleId: "continuity", findingId: "finding-p2" } });
 });
+
+it.each([["before", "早于"], ["after", "晚于"]])("硬约束 %s 按角色区分同名事件，三个入口各自返回同一问题", async (direction, label) => {
+  const event = { ...finding().evidence[0], refType: "timeline_event", label: "归城" };
+  const from = { ...event, id: "from", refId: "ev1", role: "from_event", excerpt: "2026-06-12T00:30:00+08:00" };
+  const to = { ...event, id: "to", refId: "ev2", role: "to_event", excerpt: "2026-06-11T16:30:00Z" };
+  const relation = { ...event, id: "rel", refType: "timeline_relation", refId: "rel1", label: "硬约束关系", role: "relation", excerpt: direction };
+  const original = finding({ ruleId: "timeline.hard_order_violation", ruleVersion: 2, targetType: to.refType, targetId: to.refId,
+    targetLabel: to.label, evidence: [to, relation, from] });
+  api.novelTimelineSnapshot.mockResolvedValue({ ...timelineData(),
+    events: [from, to].map(item => ({ id: item.refId, projectId: "p1", title: "现在的名称" })),
+    relations: [{ id: relation.refId, projectId: "p1", fromEventId: from.refId, toEventId: to.refId }] });
+  api.novelContinuitySnapshot.mockResolvedValue(snapshot([original]));
+  const p = props({ navigateTo: vi.fn() });
+  render(<ContinuityPanel {...p} />);
+  const card = within(await screen.findByRole("article", { name: "硬性顺序证据" }));
+  expect(card.getByText(`起点事件必须${label}终点事件`)).toBeTruthy();
+  const returnTo = { moduleId: "continuity", findingId: original.id };
+  fireEvent.click(await card.findByRole("button", { name: "打开时间关系" }));
+  expect(p.navigateTo).toHaveBeenLastCalledWith({ moduleId: "timeline", relationId: relation.refId, returnTo });
+  for (const [role, item] of [["起点事件", from], ["终点事件", to]] as const) {
+    const group = within(card.getByRole("group", { name: role }));
+    expect(group.getByText(`${role} · 归城`)).toBeTruthy();
+    expect(group.getByText("开始时间")).toBeTruthy();
+    expect(group.getByText(item.excerpt)).toBeTruthy();
+    fireEvent.click(group.getByRole("button", { name: "打开时间线事件" }));
+    expect(p.navigateTo).toHaveBeenLastCalledWith({ moduleId: "timeline", eventId: item.refId, returnTo });
+  }
+  expect(screen.getAllByRole("button", { name: "打开时间线事件" })).toHaveLength(2);
+  expect(screen.getAllByRole("button", { name: "打开时间关系" })).toHaveLength(1);
+});
