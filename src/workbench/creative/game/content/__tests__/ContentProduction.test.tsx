@@ -135,7 +135,7 @@ describe("Game content production", () => {
       ),
     );
 
-    fireEvent.click(screen.getAllByLabelText("移除工程实现引用")[0]);
+    fireEvent.click((await screen.findAllByLabelText("移除工程实现引用"))[0]);
     await waitFor(() =>
       expect(api.gameContentImplementationDelete).toHaveBeenCalledWith("r1"),
     );
