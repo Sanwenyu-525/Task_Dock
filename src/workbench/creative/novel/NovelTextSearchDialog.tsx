@@ -19,10 +19,19 @@ const SCOPES = [
 ] as const;
 const KIND_LABEL = { chapter: "正文", note: "关联笔记", document: "知识文档", external: "外部文件" };
 
+interface SearchReturn {
+  query: string;
+  manuscriptFilter?: NovelTextSearchManuscriptFilter;
+  page: NovelTextSearchPage;
+  hitIndex: number;
+}
+
 export interface NovelTextSearchDialogProps {
   projectId: string;
   open: boolean;
   onClose: () => void;
+  resume?: SearchReturn;
+  onLocated?: (result: SearchReturn) => void;
   onOpenTextSearchHit?: (hit: NovelTextSearchHit, signal?: AbortSignal) => Promise<boolean>;
   flushBeforeSearch?: () => Promise<boolean>;
   manuscriptDirectory?: { volumes: readonly NovelVolume[]; chapters: readonly NovelChapterSummary[] };
@@ -31,24 +40,26 @@ export interface NovelTextSearchDialogProps {
 }
 
 /** 关闭、切书时卸载查询状态并作废异步请求，不保留旧书的命中或原文。 */
-export function NovelTextSearchDialog({ open, ...props }: NovelTextSearchDialogProps) {
-  return open ? <TextSearchDialog key={props.projectId} {...props} /> : null;
+export function NovelTextSearchDialog({ open, resume, ...props }: NovelTextSearchDialogProps) {
+  return open ? <TextSearchDialog key={props.projectId} {...props}
+    resume={resume?.page.projectId === props.projectId && props.initialScope !== "external" ? resume : undefined} /> : null;
 }
 
-function TextSearchDialog({ projectId, onClose, onOpenTextSearchHit, flushBeforeSearch, manuscriptDirectory,
+function TextSearchDialog({ projectId, onClose, resume, onLocated, onOpenTextSearchHit, flushBeforeSearch, manuscriptDirectory,
   initialScope = "all", onOpenExternalSources }: Omit<NovelTextSearchDialogProps, "open">) {
   const queryId = useId();
   const scopeId = useId();
   const hintId = useId();
-  const [query, setQuery] = useState("");
-  const [scope, setScope] = useState<NovelTextSearchScope>(initialScope);
-  const [manuscriptFilter, setManuscriptFilter] = useState<NovelTextSearchManuscriptFilter>();
+  const [query, setQuery] = useState(resume?.query ?? "");
+  const [scope, setScope] = useState<NovelTextSearchScope>(resume?.page.scope ?? initialScope);
+  const [manuscriptFilter, setManuscriptFilter] = useState(resume?.manuscriptFilter);
   const [externalRootId, setExternalRootId] = useState<string>();
   const externalRoots = useNovelTextSearchRoots(projectId, scope === "external");
   const filterInvalid = scope === "manuscript" && !manuscriptFilterAvailable(projectId, manuscriptDirectory, manuscriptFilter)
     || scope === "external" && (externalRoots.status !== "ready" || !externalRoots.roots.length
       || !!externalRootId && !externalRoots.roots.some(root => root.id === externalRootId));
-  const [page, setPage] = useState<NovelTextSearchPage | null>(null);
+  const [page, setPage] = useState<NovelTextSearchPage | null>(resume?.page ?? null);
+  const [lastHit, setLastHit] = useState(resume?.hitIndex);
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState("");
@@ -78,6 +89,7 @@ function TextSearchDialog({ projectId, onClose, onOpenTextSearchHit, flushBefore
     setBusy(false);
     setOpening(false);
     setPage(null);
+    setLastHit(undefined);
     setPreview(null);
     setError("");
   }
@@ -89,7 +101,7 @@ function TextSearchDialog({ projectId, onClose, onOpenTextSearchHit, flushBefore
     searchLock.current = true;
     setBusy(true);
     setError("");
-    if (!more) { ++sourceRequest.current; setPreview(null); setPage(null); }
+    if (!more) { ++sourceRequest.current; setPreview(null); setPage(null); setLastHit(undefined); }
     try {
       if (!more && scope !== "external" && flushBeforeSearch && !await flushBeforeSearch()) {
         throw new Error("当前正文尚未保存，请先处理保存失败或冲突，再重新搜索。");
@@ -109,8 +121,9 @@ function TextSearchDialog({ projectId, onClose, onOpenTextSearchHit, flushBefore
     }
   }
 
-  async function openHit(hit: NovelTextSearchHit, origin: HTMLButtonElement) {
-    if (openLock.current) return;
+  async function openHit(hitIndex: number, origin: HTMLButtonElement) {
+    if (!page || openLock.current) return;
+    const hit = page.hits[hitIndex];
     const generation = ++sourceRequest.current;
     const controller = new AbortController();
     openingController.current = controller;
@@ -124,7 +137,9 @@ function TextSearchDialog({ projectId, onClose, onOpenTextSearchHit, flushBefore
         if (!onOpenTextSearchHit || !await onOpenTextSearchHit(hit, controller.signal)) {
           throw new Error("未能定位正文。请检查保存状态；正文有变化时，请重新搜索。");
         }
-        if (generation === sourceRequest.current) onClose();
+        if (generation !== sourceRequest.current) return;
+        if (onLocated) onLocated({ query, manuscriptFilter, page, hitIndex });
+        else onClose();
       } else {
         const source = await novelTextSearchSource(projectId, hit);
         if (generation !== sourceRequest.current) return;
@@ -152,12 +167,14 @@ function TextSearchDialog({ projectId, onClose, onOpenTextSearchHit, flushBefore
   const anchor = preview && textSearchAnchor(preview.source.content, preview.source.contentHash, preview.hit);
   return <Dialog open title="全文搜索" ariaLabel="小说全文搜索" size="lg" onClose={onClose}>
     <div className="novel-text-search">
-      <p className="novel-meta" id={hintId}>“全部”搜索已保存的正文、关联笔记和知识文档；选择“外部文件”可直接搜索本书启用目录中的 TXT / Markdown 原文。</p>
+      <p className="novel-meta" id={hintId}>{lastHit !== undefined
+        ? `上次搜索结果 · 第 ${lastHit + 1} 处，正文有变化时请重新搜索。`
+        : "“全部”搜索已保存的正文、关联笔记和知识文档；选择“外部文件”可直接搜索本书启用目录中的 TXT / Markdown 原文。"}</p>
       <form className="novel-text-search-form" role="search" aria-label="本书全文搜索" onSubmit={submit}>
         <div className="novel-text-search-query">
           <label htmlFor={queryId}>搜索词</label>
           <input id={queryId} className="ws-input" type="search" value={query} autoComplete="off"
-            aria-describedby={hintId} placeholder="输入要查找的原文" data-autofocus
+            aria-describedby={hintId} placeholder="输入要查找的原文" data-autofocus={lastHit === undefined || undefined}
             disabled={opening} onChange={(event) => { resetResults(); setQuery(event.target.value); }} />
         </div>
         <div className="novel-text-search-scope">
@@ -168,7 +185,7 @@ function TextSearchDialog({ projectId, onClose, onOpenTextSearchHit, flushBefore
             }} />
         </div>
         <button type="submit" className="ws-btn ws-btn-primary" disabled={!query.trim() || busy || opening || filterInvalid}>
-          <Search size={14} aria-hidden="true" />{busy ? "正在搜索…" : "搜索"}
+          <Search size={14} aria-hidden="true" />{busy ? "正在搜索…" : lastHit !== undefined ? "重新搜索" : "搜索"}
         </button>
         {scope === "manuscript" && (manuscriptDirectory || manuscriptFilter) && <ManuscriptFilter
           projectId={projectId} directory={manuscriptDirectory} value={manuscriptFilter} disabled={opening}
@@ -192,11 +209,14 @@ function TextSearchDialog({ projectId, onClose, onOpenTextSearchHit, flushBefore
               ? "试试更短的原句或本书全部启用目录；新增或变更文件后，请先到外部资料重新扫描。"
               : "试试更短的原句，或把搜索范围改为全部。"} />}
           <ol className="novel-text-search-list" role="list" aria-label="全文搜索结果">
-            {page.hits.map((hit) => <li key={`${hit.kind}:${hit.id}:${hit.startScalar}:${hit.endScalar}`}>
-              <button type="button" className="novel-text-search-hit" disabled={opening}
+            {page.hits.map((hit, index) => <li key={`${hit.kind}:${hit.id}:${hit.startScalar}:${hit.endScalar}`}>
+              <button type="button" className="novel-text-search-hit" disabled={opening || busy}
+                aria-current={index === lastHit || undefined} data-autofocus={index === lastHit || undefined}
+                aria-describedby={index === lastHit ? hintId : undefined}
                 aria-label={hit.kind === "external" ? `查看外部原文 ${externalSearchLocation(hit)}`
                   : `${hit.kind === "chapter" ? "定位正文" : "查看资料原文"} ${hit.title}`}
-                onClick={(event) => void openHit(hit, event.currentTarget)}>
+                onClick={(event) => void openHit(index, event.currentTarget)}>
+                {index === lastHit && <strong className="novel-text-search-action">上次定位</strong>}
                 <span className="novel-text-search-path">{KIND_LABEL[hit.kind]}{hit.kind === "chapter"
                   ? ` · ${hit.volumeTitle || "未分卷"}` : hit.kind === "external"
                     ? ` · ${hit.sourceRootName || "外部目录"}` : hit.volumeTitle ? ` · ${hit.volumeTitle}` : ""}</span>

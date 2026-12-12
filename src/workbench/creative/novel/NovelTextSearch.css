@@ -82,6 +82,11 @@
   background: var(--color-bg-hover);
 }
 
+.novel-text-search-hit[aria-current="true"] {
+  border-color: var(--color-border-focus);
+  background: var(--color-bg-selected);
+}
+
 .novel-text-search-hit:focus-visible {
   outline: var(--space-1) solid var(--color-border-focus);
   outline-offset: calc(var(--space-1) * -1);
@@ -114,7 +119,8 @@
   color: var(--color-brand-text);
 }
 
-.novel-text-search-action {
+.novel-text-search-action,
+.novel-text-search-return {
   color: var(--color-brand-text);
 }
 

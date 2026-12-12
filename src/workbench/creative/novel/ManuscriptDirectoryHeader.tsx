@@ -1,4 +1,4 @@
-import { FolderOpen, PanelLeftClose, Search } from "lucide-react";
+import { FolderOpen, PanelLeftClose, Search, SearchCheck } from "lucide-react";
 import { useMemo, useState, type Ref } from "react";
 import type { NovelChapterSummary, NovelVolume } from "../../../lib/bridge";
 import { NovelSourcesDialog, type NovelSourcesDialogProps } from "./NovelSourcesDialog";
@@ -22,7 +22,11 @@ interface Props {
 }
 
 /** 卷章目录标题、统计和操作。 */
-export function ManuscriptDirectoryHeader({
+export function ManuscriptDirectoryHeader(props: Props) {
+  return <DirectoryHeader key={props.projectId} {...props} />;
+}
+
+function DirectoryHeader({
   projectId,
   archived,
   totalWords,
@@ -38,6 +42,8 @@ export function ManuscriptDirectoryHeader({
   flushBeforeSearch,
 }: Props) {
   const [dialog, setDialog] = useState<"sources" | "search" | "external-search" | null>(null);
+  const [lastSearch, setLastSearch] = useState<NovelTextSearchDialogProps["resume"]>();
+  const SearchIcon = lastSearch ? SearchCheck : Search;
   const manuscriptDirectory = useMemo(() => ({ volumes, chapters }), [volumes, chapters]);
 
   return (
@@ -50,8 +56,9 @@ export function ManuscriptDirectoryHeader({
           </span>
         </div>
         <button type="button" className="ws-btn ws-btn-quiet" aria-label="全文搜索"
-          data-tip="搜索正文、本书资料和外部原件" onClick={() => setDialog("search")}>
-          <Search size={15} aria-hidden="true" />
+          aria-description={lastSearch ? "返回上次搜索结果" : undefined}
+          data-tip={lastSearch ? "返回上次搜索结果" : "搜索正文、本书资料和外部原件"} onClick={() => setDialog("search")}>
+          <SearchIcon className={lastSearch ? "novel-text-search-return" : undefined} size={15} aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -89,8 +96,19 @@ export function ManuscriptDirectoryHeader({
       <NovelTextSearchDialog key={`${projectId}:text-search`} open={dialog === "search" || dialog === "external-search"} projectId={projectId}
         manuscriptDirectory={manuscriptDirectory}
         initialScope={dialog === "external-search" ? "external" : "all"}
-        onOpenExternalSources={() => setDialog("sources")}
-        onClose={() => setDialog(null)} onOpenTextSearchHit={onOpenTextSearchHit} flushBeforeSearch={flushBeforeSearch} />
+        resume={dialog === "search" ? lastSearch : undefined}
+        onLocated={dialog === "search" ? (result) => {
+          setLastSearch(result);
+          setDialog(null);
+        } : undefined}
+        onOpenExternalSources={() => {
+          if (dialog === "search") setLastSearch(undefined);
+          setDialog("sources");
+        }}
+        onClose={() => {
+          if (dialog === "search") setLastSearch(undefined);
+          setDialog(null);
+        }} onOpenTextSearchHit={onOpenTextSearchHit} flushBeforeSearch={flushBeforeSearch} />
     </>
   );
 }

@@ -60,6 +60,12 @@ export async function verifyNovelTextSearch({ driver, project, query, openManusc
     const input = textarea();
     await input.press('Control+End');
     await page().keyboard.insertText(`\n🌧️${marker}`);
+    await show();
+    assert.equal(await field().inputValue(), phrase);
+    await result(target.title).click();
+    await visible(dialog().getByRole('alert'));
+    assert.match(await dialog().getByRole('alert').textContent(), /重新搜索/);
+    assert((await input.inputValue()).endsWith(marker), '旧命中不得覆盖刚写的内容');
     await search(marker);
     await visible(result(target.title));
     await result(target.title).click();
@@ -75,7 +81,10 @@ export async function verifyNovelTextSearch({ driver, project, query, openManusc
     await openManuscript();
     await visible(textarea());
     await until(async () => JSON.stringify(await position()) === JSON.stringify(first), '正常重开保持命中后的选区和位置');
-    return { ...restart, start: first.start, end: first.end, scrollTop: first.scrollTop };
+    await show();
+    assert.equal(await field().inputValue(), '', '重开程序仅恢复正文位置，不保存搜索记录');
+    await button(dialog(), '关闭').click();
+    return { ...restart, start: first.start, end: first.end, scrollTop: first.scrollTop, staleHitRejected: true, searchCleared: true };
   }, textarea);
 
   await driver.step('当前书的笔记按原文命中，未关联笔记不出现', async () => {
@@ -211,6 +220,51 @@ export async function verifyNovelTextSearch({ driver, project, query, openManusc
       await until(() => page().evaluate((width) => innerWidth === width, previousViewport.width), '恢复标准验收窗口');
     }
   }, dialog);
+
+  await driver.step('从第二页定位正文后返回，保留整卷筛选、已加载的结果和命中位置', async () => {
+    const items = () => results().getByRole('button');
+    const labels = () => results().locator('.novel-text-search-quote').allTextContents();
+    const before = await labels();
+    const index = before.length - 3;
+    assert(index >= 30, '目标须在第二页');
+    const range = await directoryFilter().inputValue();
+    const title = await items().nth(index).locator('strong').first().textContent();
+    const nextTitle = await items().nth(index + 1).locator('strong').first().textContent();
+    await items().nth(index).click();
+    await dialog().waitFor({ state: 'hidden' });
+    const selection = (chapter, previous) => until(() =>
+      page().getByRole('textbox', { name: chapter + '正文', exact: true }).evaluate((node, prev) =>
+        document.activeElement === node && node.value.slice(node.selectionStart, node.selectionEnd) === '的' &&
+        node.selectionStart !== prev && { start: node.selectionStart }, previous), '定位高频词的指定位置');
+    const first = await selection(title);
+    await button(page(), '全文搜索').screenshot({ path: path.join(driver.runDir, 'search-return-entry.png') });
+    await show();
+    assert.equal(await field().inputValue(), '的');
+    assert.equal(await directoryFilter().inputValue(), range);
+    assert.deepEqual(await labels(), before);
+    const current = results().locator('[aria-current="true"]');
+    assert.equal(await current.count(), 1);
+    assert.equal(await items().nth(index).getAttribute('aria-current'), 'true');
+    await until(() => current.evaluate((node) => {
+      const rect = node.getBoundingClientRect();
+      const list = node.closest('ol').getBoundingClientRect();
+      return document.activeElement === node && rect.top >= Math.max(0, list.top) - 1 &&
+        rect.bottom <= Math.min(innerHeight, list.bottom) + 1;
+    }), '原命中获得焦点并完整滚入可见区域');
+    await dialog().screenshot({ path: path.join(driver.runDir, 'search-return.png') });
+    await items().nth(index + 1).click();
+    await dialog().waitFor({ state: 'hidden' });
+    const next = await selection(nextTitle, title === nextTitle ? first.start : undefined);
+    await show();
+    assert.equal(await items().nth(index + 1).getAttribute('aria-current'), 'true');
+    await close();
+    await show();
+    assert.equal(await field().inputValue(), '');
+    assert.equal(await results().count(), 0);
+    await enterManuscriptSearch();
+    return { restored: before.length, hit: index + 1, nextHit: index + 2, sameChapter: title === nextTitle,
+      selectedOffsets: [first.start, next.start], clearedOnClose: true };
+  });
 
   await driver.step('同章号同名时按卷辨认，点击只定位选定那一章', async () => {
     const [left] = anchors;
