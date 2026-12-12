@@ -258,7 +258,6 @@ export default function ProjectWorkspacePanel({
   const [pendingManuscriptChapterId, setPendingManuscriptChapterId] = useState<string | null>(
     null,
   );
-  const [manuscriptIssueReturn, setManuscriptIssueReturn] = useProjectManuscriptIssueReturn(selectedId);
   const [storyPlanningEntry, setStoryPlanningEntry] = useState<{ projectId: string; initialTab: "outline" } | null>(null);
   const [moduleSaveFailed, setModuleSaveFailed] = useState(false);
   /** 非正文模块有未保存表单时的离开确认文案；null = 未在询问。 */
@@ -338,6 +337,7 @@ export default function ProjectWorkspacePanel({
     const requested = localModule ?? ctx.layout.activeModule;
     return modules.some((m) => m.id === requested) ? requested : modules[0]?.id ?? "overview";
   }, [localModule, ctx.layout.activeModule, modules]);
+  const [manuscriptIssueReturn, setManuscriptIssueReturn, clearManuscriptOrigin] = useProjectManuscriptIssueReturn(selectedId, activeModule === "manuscript");
   const activeModuleLabel =
     modules.find((module) => module.id === activeModule)?.label ?? activeModule;
   /** 被项目布局隐藏的模块数（只用于展示，不参与导航派生）。 */
@@ -580,7 +580,7 @@ export default function ProjectWorkspacePanel({
         const result = await context.saveModule(m);
         if (!mountedRef.current) return false;
         if (moduleClickSeqRef.current !== seq) return false;
-        if (m !== "manuscript") setManuscriptIssueReturn(null);
+        if (m !== "manuscript") clearManuscriptOrigin();
         if (result === "failed") {
           setModuleSaveFailed(true);
           onNotice("error", "模块位置未保存：下次打开会回到上次成功保存的模块");
@@ -602,7 +602,7 @@ export default function ProjectWorkspacePanel({
         return false;
       }
     },
-    [activeModule, confirmModuleLeave, context, onNotice],
+    [activeModule, confirmModuleLeave, context, onNotice, clearManuscriptOrigin],
   );
 
   const visualBackHere = visualBack?.projectId === selectedId ? visualBack : null;

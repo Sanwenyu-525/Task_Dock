@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CreativeModuleProps, ManuscriptReturnTarget } from "../types";
 import type { RevisionData } from "./useRevisionData";
+import { readManuscriptResume } from "./useManuscriptResume";
 
 type ManuscriptIssueReturnContext = {
   projectId: string;
@@ -9,11 +10,53 @@ type ManuscriptIssueReturnContext = {
   fromComparison?: boolean;
 };
 
-/** 壳层保留当前问题的正文入口；切项目时丢弃，模块清理由导航事务决定。 */
-export function useProjectManuscriptIssueReturn(projectId: string | null) {
+const REVIEW_RETURN = "taskdock.novel.manuscript.reviewReturn";
+
+function takeReviewReturn(projectId: string): ManuscriptIssueReturnContext | null {
+  try {
+    const raw = window.sessionStorage.getItem(REVIEW_RETURN);
+    if (!raw) return null;
+    window.sessionStorage.removeItem(REVIEW_RETURN);
+    const saved = JSON.parse(raw);
+    if (saved?.projectId !== projectId || typeof saved.chapterId !== "string" || !saved.chapterId ||
+      typeof saved.issueId !== "string" || !saved.issueId.trim() ||
+      readManuscriptResume(projectId)?.chapterId !== saved.chapterId) return null;
+    return { projectId, chapterId: saved.chapterId, target: { moduleId: "review", issueId: saved.issueId } };
+  } catch {
+    return null;
+  }
+}
+
+/** 仅给同一窗口的正文重载保留问题入口，选区仍由停笔位置恢复，不重放证据定位。 */
+export function useProjectManuscriptIssueReturn(projectId: string | null, manuscriptActive = false) {
   const [issueReturn, setIssueReturn] = useState<ManuscriptIssueReturnContext | null>(null);
-  useEffect(() => { setIssueReturn(null); }, [projectId]);
-  return [issueReturn, setIssueReturn] as const;
+  const previousProject = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (previousProject.current === projectId) return;
+    previousProject.current = projectId;
+    setIssueReturn(projectId ? takeReviewReturn(projectId) : null);
+  }, [projectId]);
+
+  useLayoutEffect(() => {
+    if (!manuscriptActive || !projectId || issueReturn?.projectId !== projectId || issueReturn.target.moduleId !== "review") return;
+    const { chapterId, target: { issueId } } = issueReturn;
+    const preserve = () => {
+      if (readManuscriptResume(projectId)?.chapterId !== chapterId) return;
+      try {
+        window.sessionStorage.setItem(REVIEW_RETURN, JSON.stringify({ projectId, chapterId, issueId }));
+      } catch {
+        // 会话存储不可用不阻断正常编辑和离开。
+      }
+    };
+    window.addEventListener("pagehide", preserve);
+    return () => window.removeEventListener("pagehide", preserve);
+  }, [projectId, manuscriptActive, issueReturn]);
+
+  // 旧模块保存完成时，新问题可能已在等待离开确认；只清理切换发起时的来源。
+  const clearOrigin = useCallback(() => {
+    setIssueReturn(current => current === issueReturn ? null : current);
+  }, [issueReturn]);
+  return [issueReturn, setIssueReturn, clearOrigin] as const;
 }
 
 type Options = Pick<CreativeModuleProps, "projectId" | "navigationRequest" | "onNavigationConsumed" | "onNotice"> & {

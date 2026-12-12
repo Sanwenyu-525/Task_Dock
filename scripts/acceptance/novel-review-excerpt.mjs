@@ -109,6 +109,29 @@ export async function verifyReviewExcerpt({ driver, query, openManuscript, butto
     return { first: before.indexOf(quote), second };
   }, editor);
 
+  await driver.step('重载同一工作台后保留审校返回入口，停笔位置不被旧证据覆盖', async () => {
+    const current = await editor().inputValue();
+    await visible(button(page(), '返回审校问题'));
+    await editor().press('Control+Home');
+    await editor().press('ArrowRight');
+    await editor().press('Shift+ArrowRight');
+    const range = () => editor().evaluate(el => [el.selectionStart, el.selectionEnd]);
+    assert.deepEqual(await range(), [1, 2]);
+    await page().reload({ waitUntil: 'domcontentloaded' });
+    await visible(editor());
+    assert.equal(await editor().inputValue(), current);
+    assert.deepEqual(await range(), [1, 2]);
+    await visible(button(page(), '返回审校问题'));
+    await page().screenshot({ path: path.join(driver.runDir, 'review-return-reloaded.png') });
+    await backToIssue();
+    await visible(detail().getByText(quote, { exact: true }));
+    assert.equal(findIssues()[0].id, issueId);
+    await findQuote();
+    await button(matches(), '定位第 2 处').click();
+    await confirmSelection(current.lastIndexOf(quote));
+    return { issueId, resumed: [1, 2], relocated: current.lastIndexOf(quote) };
+  });
+
   await driver.step('高频原句按页核对，超过 200 处仍能定位最后一处', async () => {
     await editor().press('Control+End');
     await page().keyboard.insertText(Array.from({ length: 199 }, (_, i) => '\n记录' + (i + 3) + '\n' + quote).join(''));
