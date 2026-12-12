@@ -8,6 +8,9 @@ import {
   type NovelReviewSnapshot,
 } from "./revisionsReview";
 
+const labels = { stale: "失效定位", high: "高风险问题", open: "未关闭问题" };
+type RiskGroup = keyof typeof labels;
+
 interface ReviewRiskSummaryProps {
   snapshot: NovelReviewSnapshot;
   projectId: string;
@@ -19,25 +22,28 @@ interface ReviewRiskSummaryProps {
 export function ReviewRiskSummary({
   snapshot, projectId, selectedIssueId, blocked, onLocate,
 }: ReviewRiskSummaryProps) {
-  const { stale, high, highOpenCount } = useMemo(
+  const { stale, high, open, highOpenCount } = useMemo(
     () => reviewRiskTargets(snapshot, projectId), [projectId, snapshot],
   );
-  const [highTarget, setHighTarget] = useState<{ projectId: string; issueId: string } | null>(null);
+  const [navigation, setNavigation] = useState<{
+    projectId: string; issueId: string; group: RiskGroup;
+  } | null>(null);
   const risks = reviewRiskNotes(snapshot.summary, high.length === snapshot.summary.high ? highOpenCount : undefined);
   if (!risks.length) return null;
-  // 自动选中的问题不进入高风险导航，保留从优先级最高的一条开始查看的入口。
-  const highIndex = highTarget?.projectId === projectId && highTarget.issueId === selectedIssueId
-    ? high.findIndex(({ issue }) => issue.id === selectedIssueId) : -1;
-  const viewingHigh = highIndex >= 0;
-  const targets = viewingHigh ? high : stale;
-  const label = viewingHigh ? "高风险问题" : "失效定位";
-  const index = viewingHigh ? highIndex : stale.findIndex(({ issue }) => issue.id === selectedIssueId);
+  const groups = { stale, high, open };
+  // 同一问题可能属于多组，沿用用户点击的入口。自动选中时只延续原有的失效定位导航。
+  const group = navigation?.projectId === projectId && navigation.issueId === selectedIssueId
+    && groups[navigation.group].some(({ issue }) => issue.id === selectedIssueId)
+    ? navigation.group : "stale";
+  const targets = groups[group];
+  const label = labels[group];
+  const index = targets.findIndex(({ issue }) => issue.id === selectedIssueId);
   const paging = index >= 0 && targets.length > 1;
 
-  function locate(position: number, useHigh = viewingHigh) {
-    const target = (useHigh ? high : stale)[position];
+  function locate(position: number, destination = group) {
+    const target = groups[destination][position];
     if (blocked || !target) return;
-    setHighTarget(useHigh ? { projectId, issueId: target.issue.id } : null);
+    setNavigation({ projectId, issueId: target.issue.id, group: destination });
     onLocate(target.issue, target.round);
   }
 
@@ -45,18 +51,14 @@ export function ReviewRiskSummary({
     <div className="novel-review-risks" role="status">
       <AlertTriangle size={14} aria-hidden="true" />
       <span>{risks.join(" · ")}</span>
-      {(stale.length > 0 || high.length > 0) && (
+      {(stale.length > 0 || high.length > 0 || open.length > 0) && (
         <div className="novel-review-risk-nav" role="group" aria-label={index >= 0 ? label : "审校问题定位"}>
-          {stale.length > 0 && (viewingHigh || !paging) && (
-            <button type="button" className="novel-btn-ghost" disabled={blocked} onClick={() => locate(0, false)}>
-              查看失效定位
-            </button>
-          )}
-          {high.length > 0 && (!viewingHigh || !paging) && (
-            <button type="button" className="novel-btn-ghost" disabled={blocked} onClick={() => locate(0, true)}>
-              查看高风险问题
-            </button>
-          )}
+          {(["stale", "high", "open"] as const).map(key =>
+            groups[key].length > 0 && (key !== group || !paging) && (
+              <button key={key} type="button" className="novel-btn-ghost" disabled={blocked} onClick={() => locate(0, key)}>
+                查看{labels[key]}
+              </button>
+            ))}
           {index >= 0 && <span>{label} {index + 1} / {targets.length} · 第 {targets[index].round.roundNo} 轮</span>}
           {paging && (
             <>

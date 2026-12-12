@@ -34,6 +34,32 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("审校问题一次性定位", () => {
+  it("跨轮次逐项查看未关闭问题，按严重程度覆盖普通和低风险，跳过已关闭项", async () => {
+    const second = { ...round, id: "r2", roundNo: 2, name: "第二轮" };
+    api.novelReviewSnapshot.mockResolvedValue(snapshotOf([round, second], [
+      issue({ id: "low", severity: "low", title: "段落空格" }),
+      issue({ id: "fixed", status: "fixed", severity: "critical" }),
+      issue({ id: "medium", severity: "medium", title: "港区标识", status: "accepted" }),
+      issue({ id: "urgent", severity: "critical", roundId: second.id, title: "潮汐时间", locationState: "stale" }),
+      issue({ id: "ignored", status: "wont_fix" }), issue({ id: "false", status: "false_positive" }),
+    ]));
+    render(<ReviewPanel {...props()} />);
+    await screen.findByRole("heading", { name: "港区标识" });
+    fireEvent.click(screen.getByRole("button", { name: "查看未关闭问题" }));
+    expect(screen.getByText("未关闭问题 1 / 3 · 第 2 轮")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "潮汐时间" }));
+    const next = screen.getByRole<HTMLButtonElement>("button", { name: "下一条未关闭问题" });
+    fireEvent.click(next);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "港区标识" }));
+    fireEvent.click(next);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "段落空格" }));
+    expect(next.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "上一条未关闭问题" }));
+    fireEvent.click(screen.getByRole("button", { name: "编辑问题" }));
+    expect(next.disabled).toBe(true);
+    expect(screen.getByLabelText<HTMLInputElement>("问题标题").value).toBe("港区标识");
+  });
+
   it("高风险按未关闭、严重程度排序，同级沿用轮次顺序，排除其他项目与缺失轮次", () => {
     const second = { ...round, id: "r2", roundNo: 2 };
     const snapshot = snapshotOf([round, second, { ...round, id: "foreign", projectId: "p2" }], [
@@ -88,7 +114,7 @@ describe("审校问题一次性定位", () => {
     ]));
     render(<ReviewPanel {...props({ archived: true })} />);
     const jump = await screen.findByRole("button", { name: "查看失效定位" });
-    const search = screen.getByLabelText<HTMLInputElement>("搜索问题标题、描述或证据");
+    const search = await screen.findByLabelText<HTMLInputElement>("搜索问题标题、描述或证据");
     fireEvent.change(search, { target: { value: "不匹配" } });
     fireEvent.click(jump);
     expect(search.value).toBe("");
@@ -109,6 +135,7 @@ describe("审校问题一次性定位", () => {
     api.novelReviewSnapshot.mockResolvedValue(snapshotOf([round], [issue({ locationState: "stale" })]));
     render(<ReviewPanel {...props()} />);
     const jump = await screen.findByRole<HTMLButtonElement>("button", { name: "查看失效定位" });
+    await screen.findByRole("heading", { name: "灯的颜色不一致" });
     fireEvent.click(jump);
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "灯的颜色不一致" }));
     fireEvent.click(screen.getByRole("button", { name: "编辑问题" }));
@@ -304,6 +331,7 @@ describe("审校问题修稿链路", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "保存问题" }));
     await waitFor(() => expect(p.onNotice).toHaveBeenCalledWith("ok", expect.stringContaining(fixed.title)));
+    expect(screen.queryByRole("button", { name: "查看未关闭问题" })).toBeNull();
     expect(api.novelReviewIssueSave).toHaveBeenCalledWith("p1", expect.objectContaining({ status: "fixed", statusReason: reason }), "issue-1", 1);
     expect(screen.getByRole("button", { name: "审校问题 灯的颜色不一致" })).toBeTruthy();
     expect((screen.getByLabelText("搜索问题标题、描述或证据") as HTMLInputElement).value).toBe("灯的颜色");
