@@ -1,7 +1,7 @@
 interface:
   display_name: "Task Dock 产品体验审查"
-  short_description: "沿真实任务审查工作空间体验，精修页面样式并对照改前改后的画面"
-  default_prompt: "使用 $taskdock-ux-review 审查这个页面，核实我提到的现象，主动查找同页其他视觉和操作问题，说明证据与覆盖范围。"
+  short_description: "从真实任务和隐藏状态检查整页体验，精修布局与样式并复查"
+  default_prompt: "使用 $taskdock-ux-review 审查这个页面，核实我提到的现象，结合实际画面、源码和测试查找其他设计与交互问题，说明证据及覆盖范围。"
 
 policy:
   allow_implicit_invocation: true
