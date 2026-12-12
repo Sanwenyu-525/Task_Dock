@@ -32,10 +32,13 @@ it.each(["available", "stale", "missing", "untrusted", "blocked"] as const)("显
 
 it.each(["untrusted", "blocked"] as const)("原执行回执 %s 时保留失败原因并引导重新执行", (status) => {
   const onExecute = vi.fn();
-  const receipt = { ...check(status), source: "execution_receipt", reason: "原执行没有通过 SHA-256 校验" };
+  const receipt = { ...check(status), source: "execution_receipt", reason: "原执行没有通过 SHA-256 校验",
+    originalSha256: status === "blocked" ? "" : original };
   render(<ArtifactEvidence projectId="project" runId="run" check={receipt} readonly={false} onExecute={onExecute} />);
   expect(screen.getByText("执行未通过")).toBeTruthy();
   expect(screen.getByText(receipt.reason)).toBeTruthy();
+  expect(screen.getByText(status === "blocked" ? "未取得原始摘要" : original)).toBeTruthy();
+  expect(screen.getByText("未取得当前摘要")).toBeTruthy();
   expect(screen.queryByText("路径不可信")).toBeNull();
   expect(screen.queryByText(/路径超出授权项目目录/)).toBeNull();
   expect(screen.queryByText(/排除占用或读取条件后/)).toBeNull();

@@ -80,7 +80,7 @@ pub(super) fn binding_in_conn(
     Ok(conn
         .query_row(
             "SELECT e.execution_id, r.build_id, p.root_path, b.artifact_path, e.artifact_path,
-                COALESCE(e.actual_sha256,q.expected_sha256), e.result, e.reason
+                COALESCE(e.actual_sha256,''), e.result, e.reason
          FROM game_test_runs r
          JOIN game_test_execution_receipts e ON e.project_id=r.project_id AND e.run_id=r.id
          JOIN game_test_execution_requests q ON q.project_id=r.project_id AND q.id=e.execution_id

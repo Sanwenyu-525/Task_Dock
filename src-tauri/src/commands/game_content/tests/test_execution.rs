@@ -224,6 +224,15 @@ fn manual_create_cannot_claim_automated_or_imported_and_skips_need_reasons() {
 #[test]
 fn wrong_checksum_fails_and_missing_artifact_blocks_with_a_reason() {
     let f = Fixture::new();
+    let evidence = |run: &str| {
+        f.db.with_read(|conn| {
+            game_test_fact_get_in_conn(conn, &f.project, &format!("object_run:{run}"))
+        })
+        .unwrap()
+        .unwrap()
+        .artifact_check
+        .unwrap()
+    };
     let mut input = f.input("wrong");
     input.expected_sha256 = "0".repeat(64);
     f.db.with_transaction(|c| game_test_execution_request_in_conn(c, input, "local"))
@@ -233,7 +242,8 @@ fn wrong_checksum_fails_and_missing_artifact_blocks_with_a_reason() {
         .receipt
         .unwrap();
     assert_eq!(receipt.result, "failed");
-    assert!(receipt.actual_sha256.is_some());
+    assert_eq!(receipt.actual_sha256.as_deref(), Some(f.sha.as_str()));
+    assert_eq!(evidence(&receipt.run_id).original_sha256, f.sha);
     assert!(matches!(
         recheck_artifact_evidence(&f.db, &f.project, &receipt.run_id),
         Err(AppError::Conflict(_))
@@ -247,6 +257,11 @@ fn wrong_checksum_fails_and_missing_artifact_blocks_with_a_reason() {
     assert_eq!(receipt.result, "blocked");
     assert!(!receipt.reason.is_empty());
     assert!(receipt.actual_sha256.is_none());
+    let check = evidence(&receipt.run_id);
+    assert_eq!(check.status, "blocked");
+    assert_eq!(check.source, "execution_receipt");
+    assert!(check.original_sha256.is_empty());
+    assert!(check.current_sha256.is_none());
     assert!(matches!(
         recheck_artifact_evidence(&f.db, &f.project, &receipt.run_id),
         Err(AppError::Conflict(_))

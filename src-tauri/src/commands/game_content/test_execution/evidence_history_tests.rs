@@ -138,6 +138,27 @@ fn history_requires_same_project_receipt_and_original_digest() {
 }
 
 #[test]
+fn a_request_digest_cannot_substitute_for_an_unreadable_artifact_in_history() {
+    let f = Fixture::new();
+    f.request("unreadable");
+    std::fs::remove_file(f.root.join("candidate.bin")).unwrap();
+    let receipt = game_test_execution_run_impl(&f.db, &f.project, "unreadable")
+        .unwrap()
+        .receipt
+        .unwrap();
+    assert_eq!(receipt.result, "blocked");
+    f.db.with_transaction(|conn| {
+        assert!(matches!(
+            record_check_in_conn(conn, &f.project, &receipt.run_id, &check(&f)),
+            Err(AppError::NotFound(_))
+        ));
+        assert!(latest_check_in_conn(conn, &f.project, &receipt.run_id)?.is_none());
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
 fn derived_status_without_an_observation_id_or_time_does_not_create_history() {
     let f = Fixture::new();
     let run = run(&f, "history-no-observation");

@@ -40,12 +40,13 @@ fn receipt_binding(
 ) -> AppResult<Option<(String, String)>> {
     Ok(conn
         .query_row(
-            "SELECT q.id,COALESCE(e.actual_sha256,q.expected_sha256)
+            "SELECT q.id,e.actual_sha256
              FROM game_test_execution_receipts e
              JOIN game_test_execution_requests q ON q.id=e.execution_id AND q.project_id=e.project_id
              JOIN game_test_runs r ON r.id=e.run_id AND r.project_id=e.project_id
              WHERE e.project_id=?1 AND e.run_id=?2 AND e.executor_id=?3
                AND q.status='completed' AND r.source='automated'
+               AND e.result='passed' AND r.result='passed' AND e.actual_sha256=q.expected_sha256
                AND r.case_id=q.case_id AND r.case_revision=q.case_revision
                AND r.design_version_id=q.design_version_id AND r.build_id=q.build_id",
             params![project, run, EXECUTOR_ID],
