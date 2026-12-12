@@ -1,11 +1,14 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import { compareExports } from "./compareExports";
 import { ExportComparison } from "./ExportComparison";
 import type { NovelExportDetail } from "./exportIpc";
+import { novelManuscriptRevisionDiff } from "./manuscriptIpc";
+import type { NovelRevisionDiff } from "./manuscriptTypes";
 
-afterEach(cleanup);
+vi.mock("./manuscriptIpc", () => ({ novelManuscriptRevisionDiff: vi.fn() }));
+afterEach(() => { cleanup(); vi.resetAllMocks(); });
 function edition(id: string, ids: string[], projectId = "book"): NovelExportDetail {
   return {
     record: { id, projectId, fileName: "书.txt", projectName: "书", filePath: "", relativePath: "",
@@ -59,3 +62,61 @@ it("基准跨历史页保留，切稿重置差异页，项目变化清除基准"
   view.rerender(<ExportComparison detail={edition("foreign", ["a"], "other-book")} />);
   expect(screen.queryByRole("region", { name: "交付稿对比" })).toBeNull();
 });
+
+function compareTwoChapters() {
+  const base = edition("base", ["a", "b", "c"]);
+  const selected = edition("next", ["a", "b", "d"]);
+  for (const row of selected.chapters) {
+    row.revisionId = row.chapterId + "-2";
+    row.revisionNo = 2;
+    row.contentSha256 += "-new";
+  }
+  const view = render(<ExportComparison detail={base} />);
+  fireEvent.click(screen.getByRole("button", { name: "设为对比基准" }));
+  view.rerender(<ExportComparison detail={selected} />);
+  return { base, selected };
+}
+
+function difference(id: string): NovelRevisionDiff {
+  return {
+    from: { revisionId: id + "-1", revisionNo: 1, contentSha256: id, wordCount: 1, charCount: 1, label: "原稿" },
+    to: { revisionId: id + "-2", revisionNo: 2, contentSha256: id + "-new", wordCount: 1, charCount: 1, label: "改稿" },
+    stats: { added: 0, removed: 0, changed: 1, equal: 0 },
+    lines: [{ kind: "changed", oldLine: 1, newLine: 1, oldText: id + "原稿", newText: id + "改稿" }],
+  };
+}
+
+it("只按需读取共同改稿章的两个历史版本，切换同名章后丢弃旧响应", async () => {
+  let finish!: (value: NovelRevisionDiff) => void;
+  const request = vi.mocked(novelManuscriptRevisionDiff);
+  request.mockReturnValueOnce(new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce(difference("b"));
+  compareTwoChapters();
+  expect(request).not.toHaveBeenCalled();
+  const buttons = screen.getAllByRole("button", { name: /^查看正文差异/ });
+  expect(buttons).toHaveLength(2);
+  fireEvent.click(buttons[0]);
+  expect(request).toHaveBeenCalledWith("book", "a", "a-1", "a-2");
+  fireEvent.click(buttons[1]);
+  expect(request).toHaveBeenCalledWith("book", "b", "b-1", "b-2");
+  const lines = await screen.findByRole("list", { name: "正文差异" });
+  await act(async () => finish(difference("a")));
+  expect(lines.textContent).toMatch(/b原稿.*b改稿/);
+  expect(screen.queryByText(/a改稿/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^收起正文差异/ }));
+  expect(screen.queryByRole("list", { name: "正文差异" })).toBeNull();
+});
+
+it.each([{ contentSha256: "wrong" }, { revisionNo: 3 }, { revisionId: null, revisionNo: null }])(
+  "选中稿端点错误时拒绝显示差异，重试仍读取历史版本 %j", async mismatch => {
+    const invalid = difference("a");
+    Object.assign(invalid.to, mismatch);
+    const request = vi.mocked(novelManuscriptRevisionDiff).mockResolvedValueOnce(invalid)
+      .mockRejectedValueOnce(new Error("快照已删除"));
+    compareTwoChapters();
+    fireEvent.click(screen.getAllByRole("button", { name: /^查看正文差异/ })[0]);
+    expect((await screen.findByRole("alert")).textContent).toContain("不匹配");
+    fireEvent.click(screen.getByRole("button", { name: "重试对比" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("快照已删除");
+    expect(request).toHaveBeenLastCalledWith("book", "a", "a-1", "a-2");
+    expect(screen.queryByRole("list", { name: "正文差异" })).toBeNull();
+  });

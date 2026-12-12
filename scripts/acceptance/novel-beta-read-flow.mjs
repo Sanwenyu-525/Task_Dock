@@ -245,6 +245,28 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     return { chapterId, feedbackId: feedback(deferredTitle).id, screenshot: await capture("whole-return") };
   });
 
+  await check("正文继续改写后，交付差异仍只显示两次实际导出的文字", async () => {
+    await button("收起试读反馈", exportPanel()).click();
+    await button("设为对比基准", exportPanel()).click();
+    await chooseExport(latestOrdinal);
+    const panel = exportPanel().getByRole("region", { name: "交付稿对比" });
+    await panel.getByRole("button", { name: /^查看正文差异/ }).click();
+    const diff = panel.getByRole("region", { name: "两份交付稿正文差异" });
+    await visible(diff.getByText("他听到回声，认出了铜钟。", { exact: false }));
+    await visible(diff.getByText("他听见三短一长的钟鸣，想起昨晚在泵房见过的铜钟。", { exact: false }));
+    const text = await diff.innerText();
+    assert.match(text, /基准稿 v1.*选中稿 v2/);
+    assert.doesNotMatch(text, /渡船的名字|最后一班渡船|河对岸传来回声/);
+    assert.equal(manuscript(chapterId), wholeRevision);
+    const screenshot = await capture("historical-lines");
+    await panel.getByRole("button", { name: /^收起正文差异/ }).click();
+    assert.equal(await diff.count(), 0);
+    await button("结束对比", panel).click();
+    await chooseExport(oldOrdinal);
+    await button("试读反馈", exportPanel()).click();
+    return { chapterId, oldOrdinal, latestOrdinal, screenshot };
+  });
+
   await check("按原话和标题找回反馈，无匹配时不提供旧反馈的转换入口", async () => {
     const search = betaRead().getByLabel("搜索反馈标题或原文", { exact: true });
     await search.fill("尚未看到铜钟");

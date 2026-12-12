@@ -1,7 +1,8 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatLocalizedDateTime } from "../../../i18n/format";
 import { revealInScroller } from "../../../lib/revealInScroller";
 import { compareExports } from "./compareExports";
+import { DeliveryTextDiff } from "./DeliveryTextDiff";
 import type { NovelExportDetail } from "./exportIpc";
 
 const PAGE_SIZE = 100;
@@ -48,6 +49,32 @@ export function ExportComparison({ detail, ordinal }: { detail: NovelExportDetai
 
 function ComparisonResults({ base, current }: { base: NovelExportDetail; current: NovelExportDetail }) {
   const [page, setPage] = useState(0);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const contentId = useId();
+  const list = useRef<HTMLUListElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const root = list.current;
+    const target = content.current;
+    if (!root || !target) return;
+    // 异步结果可能比整个列表高，优先保留收起按钮和差异开头。
+    const reveal = () => {
+      const box = root.getBoundingClientRect();
+      const rect = target.getBoundingClientRect();
+      const offset = rect.top - box.top;
+      if (offset < 0) root.scrollTop += offset;
+      else if (rect.bottom > box.bottom) root.scrollTop += Math.min(offset, rect.bottom - box.bottom);
+    };
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [expandedId]);
+  function changePage(next: number) {
+    setExpandedId(null);
+    setPage(next);
+  }
   const { changes, modified, onlyBefore, onlyAfter, unchanged } = useMemo(
     () => compareExports(base, current), [base, current],
   );
@@ -59,17 +86,30 @@ function ComparisonResults({ base, current }: { base: NovelExportDetail; current
     {pageCount > 1 && <nav className="novel-text-export-tools" aria-label="交付差异分页">
       <span className="novel-meta" role="status">共 {changes.length} 项差异 · 第 {page + 1} / {pageCount} 页</span>
       <button type="button" className="novel-btn-ghost" aria-label="交付差异上一页"
-        disabled={!page} onClick={() => setPage(page - 1)}>上一页</button>
+        disabled={!page} onClick={() => changePage(page - 1)}>上一页</button>
       <button type="button" className="novel-btn-ghost" aria-label="交付差异下一页"
-        disabled={page + 1 >= pageCount} onClick={() => setPage(page + 1)}>下一页</button>
+        disabled={page + 1 >= pageCount} onClick={() => changePage(page + 1)}>下一页</button>
     </nav>}
-    <ul key={page} className="novel-text-export-versions" aria-label="交付差异"
+    <ul key={page} ref={list} className="novel-text-export-versions" aria-label="交付差异"
       tabIndex={0} data-paged={pageCount > 1 || undefined}>
-      {changes.slice(start, start + PAGE_SIZE).map(({ before, after, labels }) =>
-        <li key={after?.chapterId ?? before?.chapterId}>
+      {changes.slice(start, start + PAGE_SIZE).map(({ before, after, labels }) => {
+        const expanded = expandedId === after?.chapterId;
+        const action = expanded ? "收起正文差异" : "查看正文差异";
+        return <li key={after?.chapterId ?? before?.chapterId}>
           <span>{before && chapterLabel(before)}{before && after && " → "}{after && chapterLabel(after)}</span>
           <strong>{labels.join("、")}</strong>
-        </li>)}
+          {before?.contentSha256 && after?.contentSha256 && before.contentSha256 !== after.contentSha256 &&
+            <div className="novel-text-export-diff" ref={expanded ? content : null}>
+              <button type="button" className="novel-btn-ghost" aria-expanded={expanded}
+                aria-controls={expanded ? contentId : undefined}
+                aria-label={`${action}：稿内第 ${after.position + 1} 项 · ${after.chapterTitle}`}
+                onClick={() => setExpandedId(expanded ? null : after.chapterId)}>{action}</button>
+              {expanded && <div id={contentId}>
+                <DeliveryTextDiff key={after.chapterId} projectId={current.record.projectId} before={before} after={after} />
+              </div>}
+            </div>}
+        </li>;
+      })}
     </ul>
   </>;
 }
