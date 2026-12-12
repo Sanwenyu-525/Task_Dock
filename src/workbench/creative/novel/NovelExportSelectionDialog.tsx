@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { Checkbox, Dialog } from "../../../components/ui";
 import { matchesChapterSearch, normalizeChapterSearch } from "./chapterTitleSearch";
 import { novelChapterList, novelVolumeList } from "./ipc";
+import type { NovelExportDetail } from "./exportIpc";
 import { errorText } from "./shared";
 import type { NovelChapterSummary } from "./types";
 import { readNovelDirectory } from "./readNovelDirectory";
@@ -11,8 +12,9 @@ type Volume = Awaited<ReturnType<typeof novelVolumeList>>["volumes"][number];
 const PAGE_SIZE = 100;
 
 /** 仅读取摘要；卷顺序沿用后端目录，点击顺序不改变交付顺序。 */
-export function NovelExportSelectionDialog({ projectId, open, busy, error, onClose, onExport }: {
+export function NovelExportSelectionDialog({ projectId, open, busy, error, repeatFrom, onClose, onExport }: {
   projectId: string; open: boolean; busy: boolean; error: string;
+  repeatFrom?: NovelExportDetail;
   onClose: () => void; onExport: (chapterIds: string[]) => Promise<boolean>;
 }) {
   const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
@@ -24,19 +26,29 @@ export function NovelExportSelectionDialog({ projectId, open, busy, error, onClo
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState("");
   const [selectedOnly, setSelectedOnly] = useState(false);
+  const [confirmedMissing, setConfirmedMissing] = useState(false);
+  const source = repeatFrom?.record.projectId === projectId && repeatFrom.record.scopeKind === "selection"
+    ? repeatFrom : undefined;
+  const missing = useMemo(() => {
+    if (!source) return [];
+    const current = new Set(chapters.map(row => row.id));
+    return source.chapters.filter(row => !current.has(row.chapterId));
+  }, [chapters, source]);
   const formId = useId();
 
   useEffect(() => {
     if (!open) return;
     let active = true;
-    setLoading(true); setLoadError(""); setSelected(new Set()); setPage(0); setSearch(""); setSelectedOnly(false);
+    setLoading(true); setLoadError(""); setPage(0); setSearch("");
+    setConfirmedMissing(false); setSelectedOnly(Boolean(source));
+    setSelected(new Set(source?.chapters.map(row => row.chapterId)));
     void readNovelDirectory(projectId, novelChapterList, novelVolumeList, () => active).then(directory => {
       if (!active) return;
       setVolumes(directory.volumes); setChapters(directory.chapters);
     }).catch(cause => { if (active) setLoadError(errorText(cause)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [open, projectId, refresh]);
+  }, [open, projectId, refresh, source]);
 
   const chosen = useMemo(() => chapters.filter(row => selected.has(row.id)), [chapters, selected]);
   const selectionTooLarge = useMemo(() =>
@@ -49,7 +61,7 @@ export function NovelExportSelectionDialog({ projectId, open, busy, error, onClo
   const displayed = selectedOnly ? chosen : matchingChapters;
   const currentPage = Math.min(page, Math.max(0, Math.ceil(displayed.length / PAGE_SIZE) - 1));
   const visible = displayed.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
-  const disabled = busy || loading || selectionTooLarge || Boolean(loadError);
+  const disabled = busy || loading || selectionTooLarge || Boolean(loadError) || (missing.length > 0 && !confirmedMissing);
   const toggle = (id: string, checked: boolean) => setSelected(old => {
     const next = new Set(old);
     if (checked) next.add(id); else next.delete(id);
@@ -66,12 +78,22 @@ export function NovelExportSelectionDialog({ projectId, open, busy, error, onClo
     </div>}>
     <form id={formId} aria-label="确认选章交付" className="novel-export-selection"
       onSubmit={event => { event.preventDefault(); if (!disabled && chosen.length) void onExport(chosen.map(row => row.id)); }}>
-      <p>只导出勾选章节的已保存正文，按卷章目录顺序排列；空章会保留标题。未保存的编辑不会进入交付稿。</p>
+      {source
+        ? <p>沿用「{source.record.fileName}」的选章范围，按当前目录和已保存正文生成新文件。原稿保留，可返回章节目录调整选择。</p>
+        : <p>只导出勾选章节的已保存正文，按卷章目录顺序排列；空章会保留标题。未保存的编辑不会进入交付稿。</p>}
       {loading && <p role="status">正在读取卷章目录…</p>}
       {loadError && <p role="alert">{loadError} <button type="button" className="novel-pub-link"
         onClick={() => setRefresh(n => n + 1)}>重试读取目录</button></p>}
       {error && <p role="alert">{error} 当前选择已保留，可重试导出。</p>}
       {!loading && !loadError && <>
+        {missing.length > 0 && <>
+          <p role="alert">原稿中有 {missing.length} 章已不在当前目录，未自动替换。</p>
+          <ul className="novel-export-missing" aria-label="缺失的原稿章节" tabIndex={0}>
+            {missing.map(row => <li key={row.chapterId}>{row.volumeTitle || "未分卷"} / {row.chapterTitle}</li>)}
+          </ul>
+          <Checkbox checked={confirmedMissing} disabled={busy} onChange={setConfirmedMissing}
+            label="已确认缺失章节，仅导出本次勾选的章节" />
+        </>}
         {!selectedOnly && chapters.length > 0 && <label className="novel-export-selection-search">
           <span className="novel-meta">搜索卷名或章节名</span>
           <input type="search" className="ws-input" value={search} disabled={busy}

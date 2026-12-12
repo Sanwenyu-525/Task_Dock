@@ -29,7 +29,7 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [selecting, setSelecting] = useState(false);
+  const [selectionDraft, setSelectionDraft] = useState<{ repeatFrom?: NovelExportDetail } | null>(null);
   const [betaReadEntry, setBetaReadEntry] = useState<{ exportId: string; feedbackId?: string; readingChapterId?: string } | null>(null);
   const lock = useRef(false);
   const selection = useRef(0);
@@ -72,7 +72,7 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
       setDetail(result);
       setOffset(0);
       setExpanded(true);
-      setSelecting(false);
+      setSelectionDraft(null);
       reload();
       onExported();
       setMessage(`已导出 ${result.record.chapterCount} 章`);
@@ -140,10 +140,11 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
         <button type="button" className="novel-btn" disabled={archived || !hasChapters || busy}
           onClick={() => void create()}>{busy ? "正在导出…" : "导出全书 TXT"}</button>
         <button type="button" className="novel-btn-ghost" disabled={archived || !hasChapters || busy || !chapterSelectionAvailable}
-          onClick={() => { setError(""); setSelecting(true); }}>选择章节导出</button>
+          onClick={() => { setError(""); setSelectionDraft({}); }}>选择章节导出</button>
       </div>}>
-      <NovelExportSelectionDialog projectId={projectId} open={selecting} busy={busy} error={error}
-        onClose={() => { setSelecting(false); setError(""); }} onExport={create} />
+      <NovelExportSelectionDialog projectId={projectId} open={!!selectionDraft} busy={busy} error={error}
+        repeatFrom={selectionDraft?.repeatFrom}
+        onClose={() => { setSelectionDraft(null); setError(""); }} onExport={create} />
       {history && !chapterSelectionAvailable && <p className="novel-meta">当前桌面后端还不支持选章导出。</p>}
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}
@@ -179,6 +180,12 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
         {record && detail && <section aria-label="导出详情" className="novel-text-export-detail">
           <h4>{record.fileName}</h4>
           <p data-testid="novel-export-scope">交付范围：{record.scopeKind === "selection" ? "选章" : "全书"} · {record.chapterCount} 章</p>
+          {record.scopeKind === "selection" && chapterSelectionAvailable && !archived &&
+            <div className="novel-text-export-tools">
+              <button type="button" className="novel-btn-ghost" disabled={busy || !hasChapters}
+                onClick={() => { setError(""); setSelectionDraft({ repeatFrom: detail }); }}>沿用选章导出新稿</button>
+              <span className="novel-meta">先核对本次范围，再按当前正文导出。</span>
+            </div>}
           <p className="novel-text-export-path">{record.filePath}</p>
           {record.fileExists ? <div className="novel-text-export-tools">
             <button type="button" className="novel-btn-ghost"

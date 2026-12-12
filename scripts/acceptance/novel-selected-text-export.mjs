@@ -56,7 +56,7 @@ export async function verifySelectedTextExport({
   const source = (title) => readDb("SELECT id,chapter_id,body,issue_id FROM novel_beta_read_feedback WHERE project_id=? AND title=?", projectId, title);
   const capture = async (label) => {
     const screenshot = `selected-export-${label}.png`;
-    await workspace.screenshot({ path: path.join(runDir, screenshot) });
+    await workspace.screenshot({ path: path.join(runDir, screenshot), animations: "disabled" });
     return screenshot;
   };
   const openExportPanel = async () => {
@@ -78,8 +78,12 @@ export async function verifySelectedTextExport({
   };
   const openPicker = async (name) => {
     const trigger = betaRead().getByRole("combobox", { name, exact: true });
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.click({ trial: true });
     await trigger.click();
-    return workspace.getByRole("listbox", { name, exact: true });
+    const listbox = workspace.getByRole("listbox", { name, exact: true });
+    await visible(listbox.getByRole("option").first());
+    return listbox;
   };
 
   const checkFile = (detail, chapterList, scopeKind) => {
@@ -190,6 +194,39 @@ export async function verifySelectedTextExport({
     return { selected: checked, full: wholeBook };
   });
 
+  let repeatedId;
+  const revised = included.map(row => row.id === featured.id ? { ...row, body: changedBody } : row);
+  await check("沿用历史选章生成新稿，保留空章和原稿，排除同名章", async () => {
+    const total = (await list()).total;
+    await openRecord(desktop.record.id);
+    await button("沿用选章导出新稿", details()).click();
+    const dialog = workspace.getByRole("dialog", { name: "选择章节导出", exact: true });
+    await visible(dialog.getByText("待交付清单（按卷章目录顺序）", { exact: true }));
+    assert.deepEqual(await dialog.locator("[data-export-chapter-id]").evaluateAll(rows => rows.map(row => row.dataset.exportChapterId)),
+      included.map(row => row.id));
+    assert.equal(await dialog.getByRole("checkbox", { checked: true }).count(), included.length);
+    const screenshot = await capture("repeat");
+    await button("取消", dialog).click();
+    assert.equal((await list()).total, total);
+    await button("选择章节导出", panel()).click();
+    await visible(dialog.locator("[data-export-chapter-id]").first());
+    assert.equal(await dialog.getByRole("checkbox", { checked: true }).count(), 0);
+    await button("取消", dialog).click();
+    await button("沿用选章导出新稿", details()).click();
+    await button("导出所选章节 TXT", dialog).click();
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal((await list()).total, total + 1);
+    repeatedId = latest().id;
+    const repeated = await get(repeatedId);
+    const checked = checkFile(repeated, revised, "selection");
+    assert.notEqual(repeated.record.filePath, desktop.record.filePath);
+    assert.equal(repeated.chapters.find(row => row.chapterId === featured.id).revisionNo, 2);
+    assert.deepEqual(repeated.chapters.filter(row => row.chapterId !== featured.id).map(row => row.revisionId),
+      desktop.chapters.filter(row => row.chapterId !== featured.id).map(row => row.revisionId));
+    checkFile(await get(desktop.record.id), included, "selection");
+    return { ...checked, repeatedId, screenshot };
+  });
+
   await check("以实际发出的选章稿登记试读，反馈只能给稿本内章节，审校引用旧版", async () => {
     await openRecord(desktop.record.id);
     await button("试读反馈", panel()).click();
@@ -234,6 +271,7 @@ export async function verifySelectedTextExport({
     const projects = workspace.getByRole("region", { name: "工作空间项目" });
     await projects.getByRole("button", { name: new RegExp(projectName) }).click({ timeout: 90000 });
     await openExportPanel();
+    checkFile(await get(repeatedId), revised, "selection");
     await openRecord(desktop.record.id);
     checkFile(await get(desktop.record.id), included, "selection");
     await button("试读反馈", panel()).click();
@@ -242,5 +280,27 @@ export async function verifySelectedTextExport({
     assert.equal(source(feedbackTitle).id, feedbackId);
     assert.equal(source(feedbackTitle).issue_id, issueId);
     return { exportId: desktop.record.id, feedbackId, issueId, previousPid: restart.previousPid, pid: restart.pid, screenshot: await capture("reopened") };
+  });
+
+  await check("原选章缺失时须确认剩余范围，旧文件与反馈仍可核对", async () => {
+    const blank = included.find(row => row.body === "");
+    await invoke(workspace, "novel_chapter_delete", { id: blank.id });
+    await button("沿用选章导出新稿", details()).click();
+    const dialog = workspace.getByRole("dialog", { name: "选择章节导出", exact: true });
+    const submit = button("导出所选章节 TXT", dialog);
+    await visible(dialog.getByText(/留白/).first());
+    assert(await submit.isDisabled());
+    const confirm = dialog.getByRole("checkbox", { name: /确认/ });
+    const screenshot = await capture("repeat-missing");
+    await dialog.getByText("已确认缺失章节，仅导出本次勾选的章节", { exact: true }).click();
+    assert(await confirm.isChecked());
+    await submit.click();
+    await dialog.waitFor({ state: "hidden" });
+    const adjusted = await get(latest().id);
+    const checked = checkFile(adjusted, revised.filter(row => row.id !== blank.id), "selection");
+    assert.equal(hash(readFileSync(desktop.record.filePath)), desktop.record.contentSha256);
+    assert.equal(source(feedbackTitle).id, feedbackId);
+    assert.equal(source(feedbackTitle).issue_id, issueId);
+    return { ...checked, screenshot };
   });
 }

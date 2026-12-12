@@ -9,6 +9,13 @@
 .novel-export-selection p {
   margin: 0;
 }
+.novel-export-missing {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  max-block-size: calc(var(--control-height) * 4);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
 .novel-export-selection fieldset {
   margin: 0;
   padding: var(--space-3);
