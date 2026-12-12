@@ -21,6 +21,19 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it.each([[0, "planned"], [10, "drafting"]] as const)("补写章纲按 %i 字预填，放弃不写入且不会自动重开", (wordCount, status) => {
+  const initialChapter = { id: "c1", projectId: "p1", volumeId: null, title: "归港", wordCount,
+    sortOrder: 2, createdAt: "t", updatedAt: "t" };
+  const h = renderHook(() => useOutlineEditor({ ...props, initialChapter }));
+  expect(h.result.current.draft).toMatchObject({ title: "归港", summary: "", targetChapterId: "c1", status, nodeKind: "chapter_ref" });
+  expect(h.result.current.dirty).toBe(true);
+  act(() => h.result.current.discardOutlineEdits());
+  h.rerender();
+  expect(h.result.current.selectedId).toBe(a.id);
+  expect(h.result.current.dirty).toBe(false);
+  expect(api.novelOutlineNodeSave).not.toHaveBeenCalled();
+});
+
 it("只改关联也标记草稿，节点与关联一次原子提交并锁定页签", async () => {
   const h = renderHook(() => useOutlineEditor(props));
   act(() => h.result.current.setPlotlineIds(["plot"]));

@@ -61,6 +61,7 @@ export function OutlineBriefBoard({
   onOpenScene,
   refreshing,
   initialNodeId,
+  initialChapter,
   onNodeOpened,
 }: {
   projectId: string;
@@ -81,13 +82,14 @@ export function OutlineBriefBoard({
   onOpenScene?: (sceneId: string, nodeId: string) => void;
   refreshing?: boolean;
   initialNodeId?: string | null;
+  initialChapter?: NovelChapterSummary | null;
   onNodeOpened?: () => void;
 }) {
   const [refsDirty, setRefsDirty] = useState(false);
   const { nodes, selected, selectedId, creating, draft, setDraft, plotlineIds, setPlotlineIds,
     errors, saving, saveError, deleteTarget, cancelDelete, select, startNew, save, moveNode,
     reorder, askDelete, confirmDelete, discardOutlineEdits, createChapter, dirty, conflict, missingVersion } =
-    useOutlineEditor({ projectId, snapshot, archived, refresh, onNotice });
+    useOutlineEditor({ projectId, snapshot, initialChapter, archived, refresh, onNotice });
   const blocked = archived || saving || missingVersion || refsDirty;
   const actionBlocked = blocked || dirty || conflict;
   const formBlocked = archived || saving || refsDirty;
@@ -104,6 +106,11 @@ export function OutlineBriefBoard({
   const heading = useRef<HTMLHeadingElement>(null);
   const treePane = useRef<HTMLDivElement>(null);
   useEffect(() => { onDirtyChange?.(dirty || saving || refsDirty); }, [dirty, saving, refsDirty, onDirtyChange]);
+  useEffect(() => {
+    if (!initialChapter) return;
+    heading.current?.focus();
+    onNodeOpened?.();
+  }, [initialChapter, onNodeOpened]);
   useEffect(() => {
     if (!initialNodeId || saving || dirty || refsDirty || conflict) return;
     const target = nodes.find((node) => node.id === initialNodeId);

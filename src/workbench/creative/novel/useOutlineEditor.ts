@@ -5,6 +5,7 @@ import { novelOutlineNodeSave, novelOutlineNodeMove, novelOutlineNodeDelete, nov
 import { canMoveOutlineNode, validateOutlineNodeDraft, type NovelOutlineNode, type OutlineNodeDraft, type NovelStoryPlanningSnapshot, type FieldErrors } from "./storyPlanning";
 import { novelOutlineChapterCreate, type OutlineDeleteImpact } from "./outlineIpc";
 import { errorText } from "./shared";
+import type { NovelChapterSummary } from "./types";
 
 type Session = { id: string | null; creating: boolean; draft: OutlineNodeDraft; baseline: OutlineNodeDraft; ids: string[]; baselineIds: string[]; revision: number | undefined };
 function nodeDraft(row: NovelOutlineNode): OutlineNodeDraft {
@@ -22,15 +23,24 @@ function sessionFor(row: NovelOutlineNode | undefined, snapshot: NovelStoryPlann
   const ids = snapshot.nodePlotlines.filter((link) => link.nodeId === row.id).map((link) => link.plotlineId);
   return { id: row.id, creating: false, draft, baseline: draft, ids, baselineIds: ids, revision: snapshot.outlineRevision };
 }
-export function useOutlineEditor({ projectId, snapshot, archived, refresh, onNotice, onDirtyChange }: {
-  projectId: string; snapshot: NovelStoryPlanningSnapshot; archived: boolean;
+function newSession(nodes: NovelOutlineNode[], revision: number | undefined, parentId: string | null, chapter?: NovelChapterSummary): Session {
+  const baseline: OutlineNodeDraft = { parentId, nodeKind: "beat", title: "", summary: "", status: "planned", targetChapterId: null, sortOrder: nodes.filter((node) => node.parentId === parentId).length };
+  const draft: OutlineNodeDraft = chapter ? {
+    ...baseline, nodeKind: "chapter_ref", title: chapter.title, targetChapterId: chapter.id,
+    status: chapter.wordCount > 0 ? "drafting" : "planned",
+  } : baseline;
+  return { id: null, creating: true, draft, baseline, ids: [], baselineIds: [], revision };
+}
+export function useOutlineEditor({ projectId, snapshot, initialChapter, archived, refresh, onNotice, onDirtyChange }: {
+  projectId: string; snapshot: NovelStoryPlanningSnapshot; initialChapter?: NovelChapterSummary | null; archived: boolean;
   refresh: () => Promise<void>; onNotice: CreativeModuleProps["onNotice"];
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
   const nodes = useMemo(() => snapshot.nodes.filter((node) => !deletedIds.has(node.id)), [snapshot.nodes, deletedIds]);
   const revision = snapshot.outlineRevision;
-  const [session, setSession] = useState(() => sessionFor(nodes[0], snapshot));
+  const [session, setSession] = useState(() => initialChapter && !archived && initialChapter.projectId === projectId
+    ? newSession(nodes, revision, null, initialChapter) : sessionFor(nodes[0], snapshot));
   const [errors, setErrors] = useState<FieldErrors<keyof OutlineNodeDraft>>({});
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -61,8 +71,7 @@ export function useOutlineEditor({ projectId, snapshot, archived, refresh, onNot
   }
   function startNew(parentId: string | null) {
     if (blocked || latest.current.dirty || conflict) return;
-    const draft: OutlineNodeDraft = { parentId, nodeKind: "beat", title: "", summary: "", status: "planned", targetChapterId: null, sortOrder: nodes.filter((node) => node.parentId === parentId).length };
-    setSession({ id: null, creating: true, draft, baseline: draft, ids: [], baselineIds: [], revision }); setErrors({}); setSaveError(null);
+    setSession(newSession(nodes, revision, parentId)); setErrors({}); setSaveError(null);
   }
   function discardOutlineEdits() {
     if (pending.current || behind) return;

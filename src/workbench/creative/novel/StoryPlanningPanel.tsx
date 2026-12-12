@@ -17,6 +17,7 @@ import { OutlineBriefImpact } from "./OutlineBriefImpact";
 import { OutlineProgressPanel } from "./OutlineProgressPanel";
 import { PlotlineBoard } from "./PlotlineBoard";
 import { BriefForm } from "./StoryBriefForm";
+import type { NovelChapterSummary } from "./types";
 import { useStoryPlanningData } from "./useStoryPlanningData";
 import { useContinuityObjectNavigation } from "./useContinuityObjectNavigation";
 import "./storyPlanning.css";
@@ -54,6 +55,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
   const [outlineDirty, setOutlineDirty] = useState(false);
   const [tab, setTab] = useState<PlanningTab>(initialTab);
   const [outlineNodeId, setOutlineNodeId] = useState<string | null>(null);
+  const [initialChapter, setInitialChapter] = useState<NovelChapterSummary | null>(null);
   const [sourceChapter, setSourceChapter] = useState<{ nodeId: string; chapterId: string } | null>(null);
   const [plotlineId, setPlotlineId] = useState<string | null>(null);
   const [sourcePlotline, setSourcePlotline] = useState<{ nodeId: string; plotlineId: string } | null>(null);
@@ -63,6 +65,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
     setBriefDirty(false);
     setPlotlineDirty(false); setOutlineDirty(false);
     setOutlineNodeId(null);
+    setInitialChapter(null);
     setSourceChapter(null);
     setPlotlineId(null);
     setSourcePlotline(null);
@@ -222,7 +225,8 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
                 }) : undefined}
                 refreshing={loading || Boolean(loadError)}
                 initialNodeId={outlineNodeId}
-                onNodeOpened={() => setOutlineNodeId(null)}
+                initialChapter={initialChapter}
+                onNodeOpened={() => { setOutlineNodeId(null); setInitialChapter(null); }}
               />}
             </div>
           )}
@@ -244,7 +248,15 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
           {tab === "progress" && (
             <div id="sp-panel-progress" role="tabpanel" aria-labelledby="sp-tab-progress">
               <OutlineProgressPanel key={projectId} projectId={projectId} snapshot={snapshot}
-                blocked={tabsLocked || loading} archived={archived} refreshPlanning={refresh}
+                blocked={tabsLocked || loading || staleRefreshFailed} archived={archived} refreshPlanning={refresh}
+                onPlanChapter={pagingError || archived ? undefined : chapterId => {
+                  const chapter = chapters.find(row => row.id === chapterId && row.projectId === projectId);
+                  if (!chapter || snapshot.nodes.some(row => row.status !== "dropped" && row.targetChapterId === chapterId)) {
+                    onNotice("info", "章节或大纲关联已变化，请刷新进度对照。");
+                    return;
+                  }
+                  setOutlineNodeId(null); setInitialChapter(chapter); setTab("outline");
+                }}
                 onOpenNode={(nodeId) => {
                   if (tabsLocked || loading) return;
                   setOutlineNodeId(nodeId || null); setTab("outline");

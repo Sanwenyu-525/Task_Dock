@@ -2,6 +2,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ novelStoryPlanningSnapshot: vi.fn(), novelChapterList: vi.fn(), novelVolumeList: vi.fn() }));
+const progress = vi.hoisted(() => vi.fn());
+vi.mock("../../../hooks/useMainUiVisible", () => ({ useFullViewVisible: () => true }));
+vi.mock("./outlineProgressIpc", () => ({ novelOutlineProgressRead: progress }));
 const create = vi.hoisted(() => vi.fn());
 vi.mock("./ipc", () => api);
 vi.mock("./outlineIpc", () => ({ novelOutlineChapterCreate: create }));
@@ -21,6 +24,29 @@ beforeEach(() => {
   });
 });
 afterEach(() => { cleanup(); localStorage.clear(); });
+
+it("补写草稿绑定选中章节，放弃后重新打开大纲不会恢复已放弃的草稿", async () => {
+  progress.mockResolvedValue({ projectId: "p1", outlineRevision: 3, nodes: [], volumes: [], chapters: [chapter] });
+  api.novelChapterList.mockResolvedValue({ chapters: [chapter] });
+  render(<StoryPlanningPanel {...props} initialTab="progress" />);
+  fireEvent.click(await screen.findByRole("button", { name: "补写章纲：" + chapter.title }));
+  expect(screen.getByRole<HTMLInputElement>("combobox", { name: "目标章节" }).value).toContain(chapter.title);
+  expect(screen.getByRole<HTMLButtonElement>("tab", { name: "进度对照" }).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "放弃修改" }));
+  fireEvent.click(screen.getByRole("tab", { name: "进度对照" }));
+  fireEvent.click(screen.getByRole("tab", { name: "大纲" }));
+  expect(screen.queryByRole("button", { name: "创建节点" })).toBeNull();
+  expect(create).not.toHaveBeenCalled();
+});
+
+it("进度中的章已不在当前目录时留在对照，不跳到其他节点", async () => {
+  progress.mockResolvedValue({ projectId: "p1", outlineRevision: 3, nodes: [], volumes: [], chapters: [chapter] });
+  render(<StoryPlanningPanel {...props} initialTab="progress" />);
+  fireEvent.click(await screen.findByRole("button", { name: "补写章纲：" + chapter.title }));
+  expect(props.onNotice).toHaveBeenCalledWith("info", expect.stringContaining("刷新进度对照"));
+  expect(screen.getByRole("tab", { name: "进度对照" }).getAttribute("aria-selected")).toBe("true");
+  expect(create).not.toHaveBeenCalled();
+});
 
 it("正文入口指定大纲页；从保存章纲创建后刷新关联并精确导航，导航时无脏表单", async () => {
   const open = vi.fn(() => expect(dirtyModuleGuard()).toBeNull());

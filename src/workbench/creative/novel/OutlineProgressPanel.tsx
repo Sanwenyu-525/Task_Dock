@@ -9,12 +9,13 @@ import { errorText } from "./shared";
 import "./outlineProgress.css";
 
 const PAGE_SIZE = 50;
-export function OutlineProgressPanel({ projectId, snapshot, blocked, archived, onOpenNode, openManuscriptChapter, refreshPlanning }: {
+export function OutlineProgressPanel({ projectId, snapshot, blocked, archived, onOpenNode, onPlanChapter, openManuscriptChapter, refreshPlanning }: {
   projectId: string;
   snapshot: NovelStoryPlanningSnapshot;
   blocked: boolean;
   archived: boolean;
   onOpenNode: (nodeId: string) => void;
+  onPlanChapter?: (chapterId: string) => void;
   openManuscriptChapter?: (chapterId: string | null) => void;
   refreshPlanning: () => Promise<void>;
 }) {
@@ -108,7 +109,8 @@ export function OutlineProgressPanel({ projectId, snapshot, blocked, archived, o
       <p className="novel-meta" role="status">符合筛选 {filtered.length} 项，当前显示 {filtered.length ? activePage * PAGE_SIZE + 1 : 0}–{Math.min((activePage + 1) * PAGE_SIZE, filtered.length)} 项。</p>
       {filtered.length > 0 ? <ul ref={resultsRef} className="outline-progress-list" aria-label="进度对照结果" tabIndex={-1}>
         {filtered.slice(activePage * PAGE_SIZE, (activePage + 1) * PAGE_SIZE).map((row) => <ProgressRow key={row.id} row={row}
-          blocked={jumpBlocked} onOpenNode={onOpenNode} openManuscriptChapter={openManuscriptChapter} />)}
+          blocked={jumpBlocked} onOpenNode={onOpenNode} onPlanChapter={archived ? undefined : onPlanChapter}
+          openManuscriptChapter={openManuscriptChapter} />)}
       </ul> : <WorkspaceState kind={progress.rows.length ? "no-results" : "no-data"} title={progress.rows.length ? "没有符合筛选条件的记录" : "还没有章节计划或正文"}
         hint={progress.rows.length ? "可清除筛选，或更换章号、标题和分卷。" : "在大纲中创建章节引用，或进入正文建立章节后，这里会显示对照。"}
         action={progress.rows.length ? <button type="button" className="novel-btn-ghost" onClick={resetFilters}>清除进度筛选</button>
@@ -125,10 +127,11 @@ export function OutlineProgressPanel({ projectId, snapshot, blocked, archived, o
   </section>;
 }
 
-function ProgressRow({ row, blocked, onOpenNode, openManuscriptChapter }: {
+function ProgressRow({ row, blocked, onOpenNode, onPlanChapter, openManuscriptChapter }: {
   row: OutlineProgressRow;
   blocked: boolean;
   onOpenNode: (nodeId: string) => void;
+  onPlanChapter?: (chapterId: string) => void;
   openManuscriptChapter?: (chapterId: string | null) => void;
 }) {
   const title = row.node?.title ?? row.chapter!.title;
@@ -144,11 +147,13 @@ function ProgressRow({ row, blocked, onOpenNode, openManuscriptChapter }: {
       <p><strong>{OUTLINE_PROGRESS_LABELS[row.kind]}</strong>{row.chapter
         ? ` · ${chapterPath} · ${row.chapter.wordCount.toLocaleString()} 字`
         : " · 可在大纲中绑定已有章节或新建章节"}</p>
-      {row.droppedNodes.length > 0 && <p className="novel-meta">仅关联已舍弃计划：{row.droppedNodes.map((node) => node.title).join("、")}。恢复或重新关联后才计入当前计划。</p>}
+      {row.droppedNodes.length > 0 && <p className="novel-meta">仅关联已舍弃计划：{row.droppedNodes.map((node) => node.title).join("、")}。{onPlanChapter ? "补写章纲会新建计划，不会恢复已舍弃的计划。" : "恢复或重新关联后才计入当前计划。"}</p>}
       {row.issues.map((issue) => <p key={issue} className="outline-progress-issue">待核对：{issue}</p>)}
     </div>
     <div className="outline-progress-actions">
       {row.node && <button type="button" className="novel-btn-ghost" disabled={blocked} onClick={() => onOpenNode(row.node!.id)} aria-label={`查看大纲节点：${row.node.title}`}><ListTree size={14} />查看大纲</button>}
+      {row.kind === "unplanned" && row.chapter && onPlanChapter && <button type="button" className="novel-btn-ghost" disabled={blocked}
+        onClick={() => onPlanChapter(row.chapter!.id)} aria-description={chapterPath ?? undefined} aria-label={`补写章纲：${row.chapter.title}`}><ListTree size={14} />补写章纲</button>}
       {row.chapter && openManuscriptChapter && <button type="button" className="novel-btn-ghost" disabled={blocked} onClick={() => openManuscriptChapter(row.chapter!.id)} aria-description={chapterPath ?? undefined} aria-label={`查看正文：${row.chapter.title}`}><BookOpenText size={14} />查看正文</button>}
       {row.droppedNodes.map((node) => <button key={node.id} type="button" className="novel-btn-ghost" disabled={blocked} onClick={() => onOpenNode(node.id)} aria-label={`查看已舍弃大纲节点：${node.title}`}>查看舍弃计划</button>)}
     </div>
