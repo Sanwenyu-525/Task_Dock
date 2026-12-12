@@ -26,7 +26,7 @@ export function ReviewWorkflowHistory({ issueId, entries, navigateTo, blocked }:
         {context.assigneeLabel && <p className="novel-meta">作者记录的处理人：{context.assigneeLabel}</p>}
         <p className="novel-meta">实际操作记录：{context.actorLabel}（{context.actorKind}）</p>
         {before && <p>修订前：{before.chapterTitle} · 第 {before.revisionNo} 版{!entry.beforeAvailable && "（快照已不可用）"}</p>}
-        {after && <p>复核时：{after.chapterTitle} · 第 {after.revisionNo} 版{!entry.afterAvailable ? "（快照已不可用）" : !entry.afterMatchesCurrent ? "（当前正文已变化）" : "（与当前正文一致）"}</p>}
+        {after && <p>复核时：{after.chapterTitle} · 第 {after.revisionNo} 版{!entry.afterAvailable ? "（快照已不可用）" : !entry.afterMatchesCurrent ? "（未匹配当前正文）" : "（与当前正文一致）"}</p>}
         {context.continuityObservation && <section aria-label="本次人工结论引用的规则复查">
           <h5>引用的连续性规则复查</h5>
           <p>第 {context.continuityObservation.sequence} 次 · {context.continuityObservation.outcome === "not_matched" ? "未再发现" : "发现问题"} · {stampText(context.continuityObservation.createdAt)}</p>

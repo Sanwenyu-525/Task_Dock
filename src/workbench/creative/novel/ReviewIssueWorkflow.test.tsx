@@ -63,6 +63,36 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("复核后改稿可从归档问题对比通过稿，绑定相同快照时只保留一个入口", async () => {
+  current = workflowSnapshot({ issueStatus: "fixed", verificationState: "stale", currentCycleNo: 1,
+    entries: [workflowEntry("manual_review_passed", { afterMatchesCurrent: false })] });
+  const p = { ...props(), archived: true, issue: issue({ status: "fixed", revisionId: "after-2", revisionNo: 2 }) };
+  const view = render(<ReviewIssueWorkflow {...p} navigationBlocked />);
+  const compare = await screen.findByRole<HTMLButtonElement>("button", { name: "查看复核通过后的改动" });
+  expect(compare.disabled).toBe(true);
+  expect(screen.getByText(/上次复核通过的是第 2 版（也是问题绑定版）/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "对比第 2 版与当前正文" })).toBeNull();
+  view.rerender(<ReviewIssueWorkflow {...p} />);
+  fireEvent.click(compare);
+  expect(p.navigateTo).toHaveBeenCalledExactlyOnceWith({ moduleId: "revisions", chapterId: "ch1",
+    comparison: { beforeId: "after-2", afterId: null }, returnTo: { moduleId: "review", issueId: "issue-1" } });
+  expect(api.novelReviewWorkflowReopen).not.toHaveBeenCalled();
+});
+
+it.each(["正文相同", "通过稿缺失", "章节改绑", "其他轮次", "记录已更新"])("%s 时不把复核过期解释为正文改动", async reason => {
+  const entry = workflowEntry("manual_review_passed", { afterAvailable: reason !== "通过稿缺失", afterMatchesCurrent: reason === "正文相同" });
+  current = workflowSnapshot({ issueStatus: "fixed", verificationState: "stale",
+    currentCycleNo: reason === "其他轮次" ? 2 : 1, issueRevision: reason === "记录已更新" ? 2 : 1,
+    currentEvidence: { ...(reason === "正文相同" ? workflowAfter : workflowBefore), willCreateSnapshot: false },
+    entries: [entry] });
+  render(<ReviewIssueWorkflow {...props()} issue={issue({ status: "fixed" })}
+    manuscriptChapterId={reason === "章节改绑" ? "other" : "ch1"} />);
+  await screen.findByText("原复核需重新核对");
+  if (reason === "章节改绑") expect(screen.getByText(/未匹配当前正文/)).toBeTruthy();
+  expect(screen.queryByText(/当前正文已有改动/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "查看复核通过后的改动" })).toBeNull();
+});
+
 it("重新修订只取活动轮次的开始记录，基准与绑定版相同时只展示一个对比入口", async () => {
   const start = workflowEntry("revision_started");
   const before = { ...workflowBefore, revisionId: "second-start", revisionNo: 4 };

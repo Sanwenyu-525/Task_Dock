@@ -1,7 +1,7 @@
 import type { CreativeModuleProps } from "../types";
 import type { NovelReviewIssue } from "./revisionsReview";
 import type { ReviewWorkflowActionResult, ReviewVerificationState } from "./reviewWorkflowIpc";
-import { activeRevisionBaseline } from "./reviewWorkflowComparison";
+import { activeRevisionBaseline, changedSinceApproval } from "./reviewWorkflowComparison";
 import { ReviewWorkflowDialog } from "./ReviewWorkflowDialog";
 import { ReviewWorkflowHistory } from "./ReviewWorkflowHistory";
 import { useReviewWorkflow, workflowAllows } from "./useReviewWorkflow";
@@ -11,7 +11,7 @@ const STATES: Record<ReviewVerificationState, { label: string; tone: string; des
   in_progress: { label: "修订中，待人工复核", tone: "is-accent", description: "修订前版本已保留。修改正文后，请回到这条问题记录人工核对结论。" },
   failed: { label: "人工复核未通过", tone: "is-warn", description: "未通过结论和当时正文版本已留痕，问题仍在修改中；可以继续修改正文后再次复核。" },
   passed: { label: "人工复核通过", tone: "is-ok", description: "问题已按人工结论关闭，修订前后版本与复核记录均已保留。" },
-  stale: { label: "正文已变化，原复核需重新核对", tone: "is-warn", description: "历史人工结论仍保留，但不能代表当前正文。可查看当时差异，或重新打开问题开展新一轮修订。" },
+  stale: { label: "原复核需重新核对", tone: "is-warn", description: "历史人工结论仍保留。可查看复核记录，或重新打开问题开展新一轮修订。" },
   manual_fixed: { label: "手工标记已修复", tone: "is-muted", description: "这条问题没有人工复核凭证，不能视为复核通过；需要留下修订与复核证据时，请重新打开问题。" },
 };
 type Props = {
@@ -45,9 +45,10 @@ function ReviewIssueWorkflowContent(props: Props) {
   const hasBinding = issue.projectId === props.projectId && !!availableChapterId
     && availableChapterId === issue.chapterId && !!beforeId && beforeId.trim() !== "";
   const hasVersion = issue.revisionNo != null && Number.isInteger(issue.revisionNo) && issue.revisionNo > 0;
-  const baseline = navigateTo && issue.projectId === props.projectId && !readError && !committed
-    ? activeRevisionBaseline(snapshot, issue, availableChapterId) : null;
-  const sameBinding = baseline !== null && baseline.revisionId === beforeId;
+  const comparisonSnapshot = navigateTo && issue.projectId === props.projectId && !readError && !committed ? snapshot : null;
+  const baseline = activeRevisionBaseline(comparisonSnapshot, issue, availableChapterId);
+  const approved = changedSinceApproval(comparisonSnapshot, issue, availableChapterId);
+  const sameBinding = !!beforeId && (baseline?.revisionId === beforeId || approved?.revisionId === beforeId);
   const compareCurrent = (chapterId: string, beforeId: string) => navigateTo?.({
     moduleId: "revisions", chapterId, comparison: { beforeId, afterId: null },
     returnTo: { moduleId: "review", issueId: issue.id },
@@ -68,6 +69,7 @@ function ReviewIssueWorkflowContent(props: Props) {
     {committed && <p role="status">本次操作已保存，正在等待最新记录；请重新读取核验，不必重复提交。</p>}
     {archived && <p className="novel-meta">项目已归档，修订与复核只读，历史版本和人工结论仍可查看。</p>}
     {baseline && <p className="novel-meta">第 {snapshot?.activeCycleNo} 轮修订基准为第 {baseline.revisionNo} 版{sameBinding && "（也是问题绑定版）"}，可与当前正文对比。</p>}
+    {approved && <p className="novel-meta">上次复核通过的是第 {approved.revisionNo} 版{sameBinding && "（也是问题绑定版）"}，当前正文已有改动。</p>}
     {navigateTo && hasBinding && !sameBinding && !hasVersion && <p className="novel-meta">绑定版本信息缺失，无法与当前正文对比。</p>}
     <div className="novel-form-actions">
       {canStart && <button type="button" className="novel-btn novel-btn-primary" disabled={disabled} onClick={() => workflow.open("start")}>开始修订</button>}
@@ -79,6 +81,8 @@ function ReviewIssueWorkflowContent(props: Props) {
       </button>}
       {baseline && <button type="button" className="novel-btn" disabled={navigationDisabled}
         onClick={() => compareCurrent(baseline.chapterId, baseline.revisionId)}>查看本轮修订差异</button>}
+      {approved && <button type="button" className="novel-btn" disabled={navigationDisabled}
+        onClick={() => compareCurrent(approved.chapterId, approved.revisionId)}>查看复核通过后的改动</button>}
       {canReview && <button type="button" className="novel-btn novel-btn-primary" disabled={disabled} onClick={() => workflow.open("manual_review")}>记录复核</button>}
       {canReopen && !canReview && <button type="button" className="novel-btn" disabled={disabled} onClick={() => workflow.open("reopen")}>重新打开问题</button>}
       <button type="button" className="novel-btn-ghost" disabled={working || loading || Boolean(form)} onClick={() => void workflow.refresh()}>重新读取修订记录</button>
