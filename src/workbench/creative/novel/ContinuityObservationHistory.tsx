@@ -9,6 +9,7 @@ import { errorText } from "./shared";
 import { ContinuityIntervalEvidence } from "./ContinuityIntervalEvidence";
 import { ContinuityOrderEvidence, partitionTimelineEvidence } from "./ContinuityOrderEvidence";
 import { ContinuityChapterComparison } from "./ContinuityChapterComparison";
+import type { SaveContinuityCheckpoint } from "./useContinuityCheckpoint";
 import "./continuityObservations.css";
 
 function resultText(item: Pick<NovelContinuityObservationSummary, "outcome" | "repeatedAfterResolution">) {
@@ -48,8 +49,8 @@ function historicalName(kind: "chapter" | "scene", id: string | null, names: Dir
 type CompareChapter = (chapterId: string, observationId: string, revisionId: string) => void;
 type OpenCurrentChapter = (chapterId: string, observationId: string) => void;
 
-function ObservationEntry({ item, chapters, scenes, onCompare, onOpenCurrentChapter, reveal }: {
-  reveal?: boolean; onCompare?: CompareChapter;
+function ObservationEntry({ item, chapters, scenes, onCompare, onSaveBeforeEdit, onOpenCurrentChapter, reveal }: {
+  reveal?: boolean; onCompare?: CompareChapter; onSaveBeforeEdit?: SaveContinuityCheckpoint;
   item: NovelContinuityObservation; chapters?: Directory; scenes?: Directory; onOpenCurrentChapter?: OpenCurrentChapter;
 }) {
   const summary = useRef<HTMLElement>(null);
@@ -102,6 +103,8 @@ function ObservationEntry({ item, chapters, scenes, onCompare, onOpenCurrentChap
             : "检查时章节已不可用"}</span>
           {current && chapter.available && chapter.contentSha256 && onCompare &&
             <ContinuityChapterComparison projectId={item.projectId} chapterId={chapter.chapterId}
+              onSaveBeforeEdit={onSaveBeforeEdit
+                ? currentRequest => onSaveBeforeEdit(item, chapter, currentRequest) : undefined}
               contentSha256={chapter.contentSha256} onCompare={id => onCompare(chapter.chapterId, item.id, id)} />}
           {current && onOpenCurrentChapter && <button type="button" className="novel-btn"
             aria-description={`${current.title || "未命名章节"}${current.suffix}`}
@@ -133,8 +136,8 @@ function checkedPage(page: NovelContinuityObservationPage, projectId: string, fi
 }
 
 /** 展开时才读取历史；分页失败保留已有证据，换问题或刷新后旧响应失效。 */
-export function ContinuityObservationHistory({ finding, chapters, scenes, onCompare, onOpenCurrentChapter, revealObservationId }: {
-  revealObservationId?: string; onCompare?: CompareChapter;
+export function ContinuityObservationHistory({ finding, chapters, scenes, onCompare, onSaveBeforeEdit, onOpenCurrentChapter, revealObservationId }: {
+  revealObservationId?: string; onCompare?: CompareChapter; onSaveBeforeEdit?: SaveContinuityCheckpoint;
   finding: NovelContinuityFinding; chapters?: NovelChapterSummary[]; scenes?: NovelScenePlan[];
   onOpenCurrentChapter?: OpenCurrentChapter;
 }) {
@@ -203,7 +206,7 @@ export function ContinuityObservationHistory({ finding, chapters, scenes, onComp
           <button type="button" className="novel-btn novel-btn-ghost" onClick={() => setFocusedId(undefined)}>查看全部检查记录</button>
         </div>}
         {page.items.map(item => <ObservationEntry reveal={item.id === focusedId} key={item.id} item={item} chapters={chapterNames} scenes={sceneNames}
-          onCompare={onCompare} onOpenCurrentChapter={onOpenCurrentChapter} />)}
+          onCompare={onCompare} onSaveBeforeEdit={onSaveBeforeEdit} onOpenCurrentChapter={onOpenCurrentChapter} />)}
         {page.loading && <p className="novel-meta" role="status">正在读取检查记录…</p>}
         {!page.loading && !page.error && !page.items.length && <p className="novel-meta">还没有保存分次记录；以前的状态历史仍在下方保留。</p>}
         {!focusedId && page.items.length > 0 && <p className="novel-meta">已加载 {page.items.length} / {page.total} 次记录</p>}

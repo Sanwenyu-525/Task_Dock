@@ -589,7 +589,7 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
                   onReasonChange={changeReason}
                   onDiscardReason={() => setReasonDraft(null)}
                   writeBlocked={missing}
-                  onAction={updateFinding}
+                  onAction={updateFinding} onNotice={onNotice}
                   onDelete={(finding) => void previewDelete(finding)}
                   chapters={chapters}
                   scenes={scenes}

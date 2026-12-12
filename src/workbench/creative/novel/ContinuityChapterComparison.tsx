@@ -1,26 +1,47 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { novelManuscriptRevisionList } from "./manuscriptIpc";
 import { errorText } from "./shared";
 
-export function ContinuityChapterComparison({ projectId, chapterId, contentSha256, onCompare }: {
+type Action = "compare" | "save";
+
+export function ContinuityChapterComparison({ projectId, chapterId, contentSha256, onCompare, onSaveBeforeEdit }: {
   projectId: string; chapterId: string; contentSha256: string; onCompare: (revisionId: string) => void;
+  onSaveBeforeEdit?: (current: () => boolean) => Promise<string>;
 }) {
-  const request = useRef(0);
-  const [busy, setBusy] = useState(false);
+  const hintId = useId();
+  const canSave = Boolean(onSaveBeforeEdit);
+  const request = useRef<{ action: Action } | null>(null);
+  const [busy, setBusy] = useState<Action | null>(null);
   const [message, setMessage] = useState("");
   useLayoutEffect(() => {
-    setBusy(false);
+    setBusy(null);
     setMessage("");
-    return () => { request.current += 1; };
+    return () => { request.current = null; };
   }, [projectId, chapterId, contentSha256]);
 
-  async function compare() {
-    const token = ++request.current;
-    setBusy(true);
+  useLayoutEffect(() => {
+    if (!canSave && request.current?.action === "save") {
+      request.current = null;
+      setBusy(null);
+    }
+  }, [canSave]);
+
+  async function run(action: Action) {
+    if (request.current) return;
+    const token = { action };
+    const current = () => token === request.current;
+    request.current = token;
+    setBusy(action);
     setMessage("");
     try {
+      if (action === "save") {
+        if (!onSaveBeforeEdit) return;
+        const result = await onSaveBeforeEdit(current);
+        if (current()) setMessage(result);
+        return;
+      }
       const { chapter, revisions } = await novelManuscriptRevisionList(projectId, chapterId);
-      if (token !== request.current) return;
+      if (!current()) return;
       if (chapter.id !== chapterId) throw new Error("返回的章节与所选章节不一致");
       if (chapter.contentSha256 === contentSha256) {
         setMessage("当前正文与检查时一致。");
@@ -34,16 +55,26 @@ export function ContinuityChapterComparison({ projectId, chapterId, contentSha25
       }
       onCompare(snapshot.id);
     } catch (cause) {
-      if (token === request.current) setMessage(`对比失败：${errorText(cause)}。请重试。`);
+      if (current()) setMessage(action === "save" ? errorText(cause) : `对比失败：${errorText(cause)}。请重试。`);
     } finally {
-      if (token === request.current) setBusy(false);
+      if (current()) {
+        request.current = null;
+        setBusy(null);
+      }
     }
   }
 
   return <>
-    <button type="button" className="novel-btn novel-btn-ghost" disabled={busy} onClick={compare}>
-      {busy ? "正在查找快照…" : "与当前正文对比"}
+    <button type="button" className="novel-btn-ghost" disabled={busy !== null} onClick={() => run("compare")}>
+      {busy === "compare" ? "正在查找快照…" : "与当前正文对比"}
     </button>
+    {onSaveBeforeEdit && <>
+      <button type="button" className="novel-btn-ghost" disabled={busy !== null}
+        aria-describedby={hintId} onClick={() => run("save")}>
+        {busy === "save" ? "正在留版…" : "留版并打开正文"}
+      </button>
+      <p id={hintId} className="novel-meta novel-cnt-save-hint">仅当正文与检查时一致才留版，已有相同快照时直接复用。</p>
+    </>}
     {message && <p className="novel-meta" role="status">{message}</p>}
   </>;
 }

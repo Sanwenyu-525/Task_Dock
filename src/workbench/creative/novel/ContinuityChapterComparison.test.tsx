@@ -11,6 +11,36 @@ afterEach(() => { cleanup(); list.mockReset(); });
 const props = { projectId: "p1", chapterId: "ch1", contentSha256: "snapshot-hash" };
 const compare = () => fireEvent.click(screen.getByRole("button", { name: "与当前正文对比" }));
 
+it("留版中防重复、互斥对比，撤销写权限时使原请求失效", async () => {
+  let finish!: (message: string) => void;
+  const save = vi.fn((_current: () => boolean) => new Promise<string>(resolve => { finish = resolve; }));
+  const onCompare = vi.fn();
+  const view = render(<ContinuityChapterComparison {...props} onCompare={onCompare} onSaveBeforeEdit={save} />);
+  const button = screen.getByRole("button", { name: "留版并打开正文" });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  compare();
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(list).not.toHaveBeenCalled();
+  const active = save.mock.calls[0][0];
+  expect(active()).toBe(true);
+  view.rerender(<ContinuityChapterComparison {...props} onCompare={onCompare} />);
+  expect(active()).toBe(false);
+  await act(async () => finish("已保存"));
+  expect(screen.queryByText("已保存")).toBeNull();
+});
+
+it("留版冲突可见且允许显式重试", async () => {
+  const save = vi.fn().mockRejectedValueOnce(new Error("正文已变化")).mockResolvedValueOnce("已复用快照 v4");
+  render(<ContinuityChapterComparison {...props} onCompare={vi.fn()} onSaveBeforeEdit={save} />);
+  const button = screen.getByRole("button", { name: "留版并打开正文" });
+  fireEvent.click(button);
+  await screen.findByText("正文已变化");
+  fireEvent.click(button);
+  await screen.findByText("已复用快照 v4");
+  expect(save).toHaveBeenCalledTimes(2);
+});
+
 it("仅点击后查询，排除异项目、异章和同修订号异内容的快照，允许重新查询", async () => {
   const onCompare = vi.fn();
   const unrelated = [

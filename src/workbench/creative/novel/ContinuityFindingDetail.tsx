@@ -10,6 +10,7 @@ import type { ContinuityFindingTarget, CreativeModuleProps } from "../types";
 import { ContinuityObjectLink, ContinuityObjectNavigation } from "./ContinuityObjectNavigation";
 import { ContinuityReviewLink } from "./ContinuityReviewLink";
 import { ContinuityFindingRecord } from "./ContinuityFindingRecord";
+import { useContinuityCheckpoint } from "./useContinuityCheckpoint";
 import { ContinuityObservationHistory } from "./ContinuityObservationHistory";
 import { ContinuityIntervalEvidence } from "./ContinuityIntervalEvidence";
 import { ContinuityOrderEvidence, partitionTimelineEvidence } from "./ContinuityOrderEvidence";
@@ -55,10 +56,12 @@ interface DetailProps {
   onRevealed: () => void;
   navigateTo?: CreativeModuleProps["navigateTo"];
   refreshKey: unknown;
+  onNotice: CreativeModuleProps["onNotice"];
   onReviewBusyChange?: (busy: boolean) => void;
 }
 
-export function ContinuityFindingDetail({ finding, filtered, archived, busy, onSelect, onAction, onDelete, reason, onReasonChange, onDiscardReason, writeBlocked, chapters, scenes, onOpenChapter, navigationUnavailable, reveal, onRevealed, navigateTo, refreshKey, onReviewBusyChange }: DetailProps) {
+export function ContinuityFindingDetail({ finding, filtered, archived, busy, onSelect, onAction, onDelete, reason, onReasonChange, onDiscardReason, writeBlocked, chapters, scenes, onOpenChapter, navigationUnavailable, reveal, onRevealed, navigateTo, refreshKey, onReviewBusyChange, onNotice }: DetailProps) {
+  const saveBeforeEdit = useContinuityCheckpoint(finding.projectId, finding.id, archived, onNotice, onOpenChapter);
   const titleRef = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     if (!reveal) return;
@@ -165,6 +168,7 @@ export function ContinuityFindingDetail({ finding, filtered, archived, busy, onS
       <p className="novel-cnt-explanation">{finding.explanation}</p>
       <ContinuityObservationHistory key={`${finding.projectId}:${finding.id}`} finding={finding}
         revealObservationId={reveal?.observationId}
+        onSaveBeforeEdit={!busy && !writeBlocked && !navigationUnavailable && !reason.length ? saveBeforeEdit : undefined}
         onCompare={!busy && !writeBlocked && !navigationUnavailable && navigateTo
           ? (chapterId, observationId, revisionId) => navigateTo({
               moduleId: "revisions", chapterId, comparison: { beforeId: revisionId, afterId: null },
