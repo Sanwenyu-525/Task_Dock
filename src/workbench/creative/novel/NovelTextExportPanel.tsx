@@ -28,7 +28,7 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [selecting, setSelecting] = useState(false);
-  const [betaReadEntry, setBetaReadEntry] = useState<{ exportId: string; feedbackId?: string } | null>(null);
+  const [betaReadEntry, setBetaReadEntry] = useState<{ exportId: string; feedbackId?: string; readingChapterId?: string } | null>(null);
   const lock = useRef(false);
   const selection = useRef(0);
   const consumedNavigation = useRef<string | null>(null);
@@ -84,7 +84,7 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
     }
   };
 
-  const read = useCallback(async (id: string, feedbackId?: string) => {
+  const read = useCallback(async (id: string, feedbackId?: string, readingChapterId?: string) => {
     if (!(await canChangeExport()) || lock.current) return;
     const request = ++selection.current;
     setReadingId(id);
@@ -97,7 +97,7 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
       const result = await novelExportGet(projectId, id);
       if (request === selection.current) {
         setDetail(result);
-        if (feedbackId) setBetaReadEntry({ exportId: id, feedbackId });
+        if (feedbackId) setBetaReadEntry({ exportId: id, feedbackId, readingChapterId });
       }
     } catch (cause) {
       if (request === selection.current) setError(errorText(cause));
@@ -110,7 +110,7 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
     if (navigationRequest?.target.moduleId !== "publish" || consumedNavigation.current === navigationRequest.id) return;
     consumedNavigation.current = navigationRequest.id;
     const target = navigationRequest.target;
-    if (Date.now() - navigationRequest.createdAt < 20_000) void read(target.exportId, target.betaReadFeedbackId);
+    if (Date.now() - navigationRequest.createdAt < 20_000) void read(target.exportId, target.betaReadFeedbackId, target.readingChapterId);
     else setError("试读反馈定位已过期，请从审校问题再次打开。");
     onNavigationConsumed?.(navigationRequest.id);
   }, [navigationRequest, onNavigationConsumed, read]);
@@ -193,8 +193,9 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
             }}>{betaReadOpen ? "收起试读反馈" : "试读反馈"}</button>
           {betaReadOpen && <NovelBetaReadPanel key={record.id} projectId={projectId} archived={archived}
             exportDetail={detail} initialFeedbackId={betaReadEntry?.feedbackId}
+            initialReadingChapterId={betaReadEntry?.readingChapterId}
             onOpenManuscript={navigateTo ? (chapterId, betaReadFeedbackId) => navigateTo({
-              moduleId: "manuscript", chapterId, returnTo: { moduleId: "publish", exportId: record.id, betaReadFeedbackId },
+              moduleId: "manuscript", chapterId, returnTo: { moduleId: "publish", exportId: record.id, betaReadFeedbackId, readingChapterId: chapterId },
             }) : undefined}
             onOpenIssue={navigateTo ? (issueId) => navigateTo({ moduleId: "review", issueId }) : undefined} />}
           <h4>本次交付的实际章节与版本</h4>

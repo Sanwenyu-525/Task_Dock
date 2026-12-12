@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { Select } from "../../../components/ui";
 import { novelBetaReadOriginalGet, type BetaReadOriginal } from "./betaReadIpc";
 import { matchesChapterSearch, normalizeChapterSearch } from "./chapterTitleSearch";
@@ -14,11 +14,13 @@ type Props = {
   exportId?: string;
   chapters?: NovelExportDetail["chapters"];
   defaultOpen?: boolean;
+  initialReadingChapterId?: string;
+  renderChapterAction?: (chapterId: string) => ReactNode;
 };
 const CHAPTER_PAGE_SIZE = 100;
 
 /** 只按试读轮次和交付清单读取原稿，不能跳到现稿或合章目标。 */
-export function BetaReadOriginalReader({ projectId, roundId, chapterId, exportId, chapters, defaultOpen = false }: Props) {
+export function BetaReadOriginalReader({ projectId, roundId, chapterId, exportId, chapters, defaultOpen = false, initialReadingChapterId, renderChapterAction }: Props) {
   const [expanded, setExpanded] = useState(defaultOpen);
   const contentId = useId();
   useEffect(() => { if (defaultOpen) setExpanded(true); }, [defaultOpen]);
@@ -30,7 +32,8 @@ export function BetaReadOriginalReader({ projectId, roundId, chapterId, exportId
       {chapterId ? <OriginalContent key={JSON.stringify([projectId, roundId, chapterId])}
         projectId={projectId} roundId={roundId} chapterId={chapterId} />
         : chapters ? <OriginalChapterReader key={JSON.stringify([projectId, roundId])}
-          projectId={projectId} roundId={roundId} chapters={chapters} />
+          projectId={projectId} roundId={roundId} chapters={chapters}
+          initialReadingChapterId={initialReadingChapterId} renderChapterAction={renderChapterAction} />
           : exportId ? <OriginalEditionContent key={JSON.stringify([projectId, roundId, exportId])}
             projectId={projectId} roundId={roundId} exportId={exportId} />
             : <p className="novel-meta">没有可读取的交付章节，请返回本次导出记录核对清单。</p>}
@@ -38,10 +41,12 @@ export function BetaReadOriginalReader({ projectId, roundId, chapterId, exportId
   </div>;
 }
 
-function OriginalChapterReader({ projectId, roundId, chapters }: Pick<Props, "projectId" | "roundId"> & { chapters: NovelExportDetail["chapters"] }) {
-  const [selectedId, setSelectedId] = useState(chapters[0]?.chapterId ?? "");
+function OriginalChapterReader({ projectId, roundId, chapters, initialReadingChapterId, renderChapterAction }:
+  Pick<Props, "projectId" | "roundId" | "initialReadingChapterId" | "renderChapterAction"> & { chapters: NovelExportDetail["chapters"] }) {
+  const initialIndex = Math.max(0, chapters.findIndex(row => row.chapterId === initialReadingChapterId));
+  const [selectedId, setSelectedId] = useState(chapters[initialIndex]?.chapterId ?? "");
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(Math.floor(initialIndex / CHAPTER_PAGE_SIZE));
   const searchId = useId();
   const query = normalizeChapterSearch(search);
   const matching = query ? chapters.filter(row => matchesChapterSearch(row.chapterTitle, query)
@@ -68,7 +73,7 @@ function OriginalChapterReader({ projectId, roundId, chapters }: Pick<Props, "pr
       <button type="button" className="novel-btn-ghost" disabled={currentPage + 1 >= pageCount}
         onClick={() => setPage(currentPage + 1)}>下一页交付章节</button>
     </div>}
-    <OriginalContent key={JSON.stringify([projectId, roundId, targetId])} projectId={projectId} roundId={roundId} chapterId={targetId} />
+    <OriginalContent key={JSON.stringify([projectId, roundId, targetId])} projectId={projectId} roundId={roundId} chapterId={targetId} renderChapterAction={renderChapterAction} />
   </>;
 }
 
@@ -93,7 +98,7 @@ function OriginalEditionContent({ projectId, roundId, exportId }: Pick<Props, "p
     : <p className="novel-meta">正在读取交付清单…</p>;
 }
 
-function OriginalContent({ projectId, roundId, chapterId }: Pick<Props, "projectId" | "roundId"> & { chapterId: string }) {
+function OriginalContent({ projectId, roundId, chapterId, renderChapterAction }: Pick<Props, "projectId" | "roundId" | "renderChapterAction"> & { chapterId: string }) {
   const [original, setOriginal] = useState<BetaReadOriginal | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -118,6 +123,7 @@ function OriginalContent({ projectId, roundId, chapterId }: Pick<Props, "project
       ? `原章现名：${original.currentChapterTitle || "未命名章节"}。` : "原章仍在当前正文目录中。"}以下是交付原稿，当前正文可能已修改。</p>}
     {original.chapterState === "merged" && <p>原章已合章并冻结。原反馈仍属于这份交付原稿，不能再转为新审校问题，也不会自动关联到合章后的章节。</p>}
     {original.chapterState === "deleted" && <p>原章已删除。原反馈仍保留，不能再转为新审校问题；以下仅用于核对当时交付的内容。</p>}
+    {original.chapterState === "active" && original.chapterId === chapterId && original.roundId === roundId && renderChapterAction?.(chapterId)}
     <BetaReadOriginalComparison projectId={projectId} original={original} />
     {original.content === null ? <>
       <p>{original.unavailableReason || "当时交付的正文已不可读取，原反馈和交付版本信息仍保留。"}</p>

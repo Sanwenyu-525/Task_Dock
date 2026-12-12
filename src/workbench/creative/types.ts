@@ -107,7 +107,7 @@ type PresentationReturnTarget = {
   moduleId: "timeline"; eventId: string; presentationId: string; relationId?: never; returnTo?: TimelineOrigin;
 };
 
-type BetaReadReturnTarget = { moduleId: "publish"; exportId: string; betaReadFeedbackId: string };
+type BetaReadReturnTarget = { moduleId: "publish"; exportId: string; betaReadFeedbackId: string; readingChapterId?: string };
 
 export type ManuscriptReturnTarget =
   | BetaReadReturnTarget

@@ -181,6 +181,30 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     return { chapterId, feedbackId, oldExportId };
   });
 
+  const wholeRevision = revised + "\n远处，最后一班渡船靠了岸。";
+  await check("整稿反馈选读第二卷同名章，修稿后返回原反馈与所选交付章", async () => {
+    await betaRead().getByRole("button", { name: new RegExp(deferredTitle) }).click();
+    const whole = betaRead().getByRole("region", { name: `试读反馈：${deferredTitle}`, exact: true });
+    assert.equal(await button("打开选读章节正文", whole).count(), 0);
+    await button("阅读当时交付原稿", whole).click();
+    await visible(whole.getByText("河对岸传来回声。", { exact: true }));
+    await select("交付原稿章节", /第二卷 \/ 回声 · v1$/);
+    await visible(whole.getByText("他听到回声，认出了铜钟。", { exact: true }));
+    await button("打开选读章节正文", whole).click();
+    const editor = workspace.getByRole("textbox", { name: chapterTitle + "正文", exact: true });
+    await visible(editor);
+    assert.equal(await editor.inputValue(), revised);
+    await editor.fill(wholeRevision);
+    await button("返回试读反馈").click();
+    await visible(whole.getByText("他听到回声，认出了铜钟。", { exact: true }));
+    assert((await whole.getByRole("combobox", { name: "交付原稿章节" }).innerText()).includes("第二卷"));
+    assert.equal(manuscript(chapterId), wholeRevision);
+    assert.equal(manuscript(otherChapterId), "河对岸传来回声。");
+    assert.equal(feedback(deferredTitle).chapter_id, null);
+    assert.equal(feedback(deferredTitle).issue_id, null);
+    return { chapterId, feedbackId: feedback(deferredTitle).id, screenshot: await capture("whole-return") };
+  });
+
   await check("按原话和标题找回反馈，无匹配时不提供旧反馈的转换入口", async () => {
     const search = betaRead().getByLabel("搜索反馈标题或原文", { exact: true });
     await search.fill("尚未看到铜钟");
@@ -370,7 +394,8 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     await projects.getByRole("button", { name: new RegExp(projectName) }).click({ timeout: 90000 });
     await openOldExport();
     const results = await lookup(readerName);
-    assert.equal(manuscript(chapterId), revised);
+    assert.equal(manuscript(chapterId), wholeRevision);
+    assert.equal(feedback(deferredTitle).chapter_id, null);
     assert.equal(manuscript(otherChapterId), "河对岸传来回声。");
     await select("跨读者审校关联状态", /^已关联$/);
     assert.equal(await results.getByRole("button").count(), 1);
