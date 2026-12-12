@@ -6,6 +6,7 @@ import { revealWithinScroller } from "../../../lib/revealInScroller";
 import { BetaReadReviewRoundDialog } from "./BetaReadReviewRoundDialog";
 import { BetaReadOriginalReader } from "./BetaReadOriginalReader";
 import { BetaReadFeedbackLookup } from "./BetaReadFeedbackLookup";
+import { BetaReadIssueDecision } from "./BetaReadIssueDecision";
 import { BetaReadFeedbackFilter, feedbackLinkState, type FeedbackFilter } from "./BetaReadFeedbackFilter";
 import {
   novelBetaReadFeedbackConvert, novelBetaReadFeedbackCreate, novelBetaReadRoundCreate, novelBetaReadSnapshot,
@@ -268,10 +269,17 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
           <p className="novel-beta-read-body">{selected.body}</p>
           <BetaReadOriginalReader key={selected.id} projectId={projectId} roundId={selected.roundId}
             chapterId={selected.chapterId} chapters={exportDetail.chapters} defaultOpen={!selected.sourceAvailable} />
-          {selected.issueId ? <div className="novel-beta-read-actions">
+          {selected.issueId ? <div className="novel-beta-read-convert">
             <p>{selected.issueAvailable ? `已关联审校问题${linkedIssue ? `：${linkedIssue.title}（${REVIEW_ISSUE_STATUS_LABELS[linkedIssue.status]}）` : ""}` : "关联审校问题已不可用，原始反馈仍保留。"}</p>
-            {selected.issueAvailable && onOpenIssue && <button type="button" className="novel-btn-ghost" disabled={busy}
-              onClick={() => onOpenIssue(selected.issueId!)}>打开关联审校问题</button>}
+            {selected.issueAvailable && <>
+              {reviewError && <p role="alert">审校处理记录读取失败：{reviewError}</p>}
+              {linkedIssue && review && <BetaReadIssueDecision issue={linkedIssue} history={review.history} />}
+              <div className="novel-beta-read-actions">
+                {onOpenIssue && <button type="button" className="novel-btn-ghost" disabled={busy}
+                  onClick={() => onOpenIssue(selected.issueId!)}>打开关联审校问题</button>}
+                <button type="button" className="novel-pub-link" disabled={busy || loading} onClick={() => void reload()}>刷新处理记录</button>
+              </div>
+            </>}
           </div> : <div className="novel-beta-read-convert">
             <h4>转为审校问题</h4>
             {!selected.sourceAvailable && <p>此反馈的原章或原版本已不能用于新审校问题。原始反馈仍保留，可在上方核对交付原稿及原章状态。</p>}

@@ -270,16 +270,30 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     return { feedbackId, issueId, screenshot };
   });
 
-  await check("从反馈打开同一审校问题，能看原版本并返回同一原始反馈", async () => {
+  const decision = "保留钟声伏笔，下一章会交代识别依据。";
+  await check("从反馈打开原版审校问题，记录不修改的原因并返回核对", async () => {
+    assert.equal(await detail().getByText(/最近处理/).count(), 0);
     await button("打开关联审校问题", detail()).click();
     const review = workspace.locator(".novel-rv-detail");
     await visible(review.getByRole("heading", { name: feedbackTitle, exact: true }));
     await visible(review.getByText(/回声.*导出时版本 v1/));
     const reviewScreenshot = await capture("source");
+    await button("编辑问题", review).click();
+    const status = review.getByRole("combobox", { name: "问题状态", exact: true });
+    await status.scrollIntoViewIfNeeded();
+    await status.click({ trial: true });
+    await status.click();
+    await workspace.getByRole("option", { name: "不修改", exact: true }).click();
+    await review.locator("#review-issue-status-reason").fill(decision);
+    await button("保存问题", review).click();
+    await visible(review.getByText(decision, { exact: false }));
+    assert.equal(issue(issueId).status, "wont_fix");
     await button("查看试读反馈", review).click();
     await visible(detail());
     await until(() => detail().evaluate((node) => node === document.activeElement), "只有匹配的历史反馈取得焦点");
     await visible(detail().getByText(originalFeedback, { exact: true }));
+    await visible(detail().getByText(decision, { exact: true }));
+    await visible(detail().getByText(/已关联审校问题.*不修改/));
     return { issueId, feedbackId, screenshots: [reviewScreenshot, await capture("returned")] };
   });
 
@@ -294,6 +308,7 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     assert.equal(await results.getByRole("button").count(), 1);
     await results.getByRole("button", { name: new RegExp(feedbackTitle) }).click();
     await visible(detail().getByText(originalFeedback, { exact: true }));
+    await visible(detail().getByText(decision, { exact: true }));
     await visible(betaRead().getByRole("button", { name: new RegExp(deferredTitle) }));
     assert.equal(feedback().id, feedbackId);
     assert.equal(feedback().issue_id, issueId);

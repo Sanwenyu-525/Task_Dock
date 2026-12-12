@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { dirtyModuleGuard } from "../../../lib/moduleGuard";
 import { NovelBetaReadPanel } from "./NovelBetaReadPanel";
+import { issue } from "./reviewCliFixtures";
 import * as api from "./betaReadIpc";
 import type { BetaReadFeedback, BetaReadRound } from "./betaReadIpc";
 import type { NovelExportDetail } from "./exportIpc";
@@ -58,6 +59,41 @@ beforeEach(() => {
   ], truncated: false });
 });
 afterEach(cleanup);
+
+it("归档反馈重试读取处理记录，只展示同项目同问题的最新处理原因", async () => {
+  const linked = issue({ projectId: "p", status: "wont_fix" });
+  const entry = { id: "1", projectId: "p", issueId: linked.id, changedAt: original.createdAt,
+    fromStatus: "open", toStatus: "wont_fix", reason: "旧结论" };
+  vi.mocked(api.novelBetaReadSnapshot).mockResolvedValue({ rounds: [readerRound],
+    feedback: [{ ...original, issueId: linked.id, issueAvailable: true }] });
+  vi.mocked(novelReviewSnapshot).mockRejectedValueOnce(new Error("暂不可用")).mockResolvedValue({
+    ...reviews(), issues: [linked], history: [
+      entry, { ...entry, id: "2", fromStatus: "wont_fix", toStatus: "open", reason: "重新确认" },
+      { ...entry, id: "3", reason: "保留伏笔" }, { ...entry, id: "4", projectId: "other" },
+      { ...entry, id: "5", issueId: "other" },
+    ],
+  });
+  render(<NovelBetaReadPanel {...props} archived />);
+  expect(await screen.findByText(/审校处理记录读取失败/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "刷新处理记录" }));
+  expect(await screen.findByText("保留伏笔")).toBeTruthy();
+  expect(screen.queryByText("旧结论")).toBeNull();
+  expect(screen.getByText(/希望补充铺垫/)).toBeTruthy();
+  expect(screen.getByText(/最近处理/)).toBeTruthy();
+});
+
+it("历史与现状不符时不向前借用旧原因", async () => {
+  const linked = issue({ projectId: "p", status: "fixed" });
+  const entry = { id: "1", projectId: "p", issueId: linked.id, changedAt: original.createdAt,
+    fromStatus: "in_progress", toStatus: "fixed", reason: "已解决" };
+  vi.mocked(api.novelBetaReadSnapshot).mockResolvedValue({ rounds: [readerRound],
+    feedback: [{ ...original, issueId: linked.id, issueAvailable: true }] });
+  vi.mocked(novelReviewSnapshot).mockResolvedValue({ ...reviews(), issues: [linked],
+    history: [entry, { ...entry, id: "2", toStatus: "open", reason: "重新打开" }] });
+  render(<NovelBetaReadPanel {...props} />);
+  await screen.findByText(/已关联审校问题.*已修复/);
+  expect(screen.queryByText(/最近处理|已解决|重新打开/)).toBeNull();
+});
 
 it("失效关联独立于未关联，切换读者或跨读者打开时解除原筛选", async () => {
   const second = { ...readerRound, id: "second", reader: "阿青" };
