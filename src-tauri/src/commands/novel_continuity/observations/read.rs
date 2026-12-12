@@ -16,6 +16,7 @@ struct StoredObservation {
     created_at: String,
     finding_available: bool,
     run_available: bool,
+    run_scope_name: Option<String>,
 }
 
 pub fn read_continuity_observation_in_conn(
@@ -29,15 +30,20 @@ pub fn read_continuity_observation_in_conn(
          o.sequence,o.outcome,o.repeated_after_resolution,o.snapshot_json,b.baseline_json,
          b.created_by,o.created_at,
          EXISTS(SELECT 1 FROM novel_continuity_findings f WHERE f.project_id=o.project_id AND f.id=o.finding_id),
-         EXISTS(SELECT 1 FROM novel_continuity_runs r WHERE r.project_id=o.project_id AND r.id=o.run_id)
+         r.id IS NOT NULL,
+         CASE WHEN b.run_id=o.run_id AND r.scope_kind=json_extract(b.baseline_json,'$.scopeKind')
+                   AND r.scope_id IS json_extract(b.baseline_json,'$.scopeId')
+              THEN NULLIF(TRIM(r.scope_name),'') END
          FROM novel_continuity_observations o JOIN novel_continuity_check_baselines b
-         ON b.id=o.baseline_id AND b.project_id=o.project_id WHERE o.project_id=?1 AND o.id=?2",
+         ON b.id=o.baseline_id AND b.project_id=o.project_id
+         LEFT JOIN novel_continuity_runs r ON r.project_id=o.project_id AND r.id=o.run_id
+         WHERE o.project_id=?1 AND o.id=?2",
         params![project, id], |row| Ok(StoredObservation {
             id: row.get(0)?, project_id: row.get(1)?, finding_id: row.get(2)?, finding_revision: row.get(3)?,
             run_id: row.get(4)?, baseline_id: row.get(5)?, sequence: row.get(6)?, outcome: row.get(7)?,
             repeated: row.get(8)?, snapshot: row.get(9)?, baseline: row.get(10)?,
             created_by: row.get(11)?, created_at: row.get(12)?, finding_available: row.get(13)?,
-            run_available: row.get(14)?,
+            run_available: row.get(14)?, run_scope_name: row.get(15)?,
         }),
     ).optional()?.ok_or_else(|| AppError::NotFound("连续性观察不存在或不属于当前项目".into()))?;
     let snapshot: ContinuityObservationFinding = serde_json::from_str(&stored.snapshot)
@@ -70,6 +76,7 @@ pub fn read_continuity_observation_in_conn(
         repeated_after_resolution: stored.repeated,
         finding_available: stored.finding_available,
         run_available: stored.run_available,
+        run_scope_name: stored.run_scope_name,
         snapshot,
         baseline,
         created_by: stored.created_by,

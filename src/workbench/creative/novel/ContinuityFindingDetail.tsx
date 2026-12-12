@@ -163,7 +163,8 @@ export function ContinuityFindingDetail({ finding, filtered, archived, busy, onS
       </div>
 
       <p className="novel-cnt-explanation">{finding.explanation}</p>
-      <ContinuityObservationHistory key={`${finding.projectId}:${finding.id}`} finding={finding} />
+      <ContinuityObservationHistory key={`${finding.projectId}:${finding.id}`} finding={finding}
+        chapters={navigationUnavailable ? undefined : chapters} scenes={navigationUnavailable ? undefined : scenes} />
 
       <section className="novel-continuity-target" aria-label="发现目标">
         <span>目标</span>

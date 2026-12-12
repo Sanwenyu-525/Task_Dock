@@ -153,6 +153,7 @@ export interface NovelContinuityObservation extends Omit<NovelContinuityObservat
   baselineId: string;
   findingAvailable: boolean;
   runAvailable: boolean;
+  runScopeName?: string | null;
   snapshot: Pick<NovelContinuityFinding, "id" | "ruleId" | "ruleVersion" | "ruleTitle" | "source" | "severity" |
     "confidence" | "title" | "explanation" | "targetType" | "targetId" | "targetLabel" | "scopeChapterId" |
     "scopeSceneId" | "status" | "statusReason" | "fingerprint" | "evidence">;

@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CONTINUITY_SCOPE_LABELS, continuitySourceLabel, continuityStatusLabel, evidenceTypeLabel, stampText,
   type NovelContinuityFinding, type NovelContinuityObservation, type NovelContinuityObservationPage,
   type NovelContinuityObservationSummary } from "./continuity";
 import { novelContinuityObservationsList } from "./continuityIpc";
+import type { NovelChapterSummary } from "./types";
+import type { NovelScenePlan } from "./timelineScene";
 import { errorText } from "./shared";
 import { ContinuityIntervalEvidence } from "./ContinuityIntervalEvidence";
 import { ContinuityOrderEvidence, partitionTimelineEvidence } from "./ContinuityOrderEvidence";
@@ -15,19 +17,51 @@ function coverageText(coverage: NovelContinuityObservationSummary["coverage"]) {
   return coverage === "ai_suggestion" ? "AI 建议，需人工核实" : "结构规则检查";
 }
 
-function ObservationEntry({ item }: { item: NovelContinuityObservation }) {
+type Directory = Map<string, { title: string; suffix: string }>;
+
+function currentNames(rows: (NovelChapterSummary | NovelScenePlan)[] | undefined, projectId: string) {
+  if (!rows) return;
+  const groups = new Map<string, string[]>();
+  for (const row of rows) {
+    if (row.projectId !== projectId) continue;
+    const title = row.title.trim();
+    if (!groups.has(title)) groups.set(title, []);
+    groups.get(title)!.push(row.id);
+  }
+  const names: Directory = new Map();
+  for (const [title, ids] of groups) {
+    ids.forEach((id, i) => names.set(id, { title, suffix: ids.length > 1 ? `（同名 ${i + 1}/${ids.length}）` : "" }));
+  }
+  return names;
+}
+
+function historicalName(kind: "chapter" | "scene", id: string | null, names: Directory | undefined, original?: string) {
+  const label = CONTINUITY_SCOPE_LABELS[kind];
+  const current = id ? names?.get(id) : undefined;
+  const then = original ? `检查时：${original}` : "当时名称未知";
+  if (!current) return `${then} · ${names ? `当前目录未找到该${label}` : "当前目录未加载"}`;
+  if (original === current.title && !current.suffix) return then;
+  return `${then} · 现名：${current.title || `未命名${label}`}${current.suffix}`;
+}
+
+function ObservationEntry({ item, chapters, scenes }: { item: NovelContinuityObservation; chapters?: Directory; scenes?: Directory }) {
   const { snapshot, baseline } = item;
+  const { scopeKind, scopeId } = baseline;
+  const original = item.runAvailable && scopeId ? item.runScopeName?.trim() : undefined;
+  const scope = scopeKind === "book" ? "全书" : `${CONTINUITY_SCOPE_LABELS[scopeKind]} · ${historicalName(
+    scopeKind, scopeId, scopeKind === "chapter" ? chapters : scenes, original,
+  )}`;
   const { interval, order, other } = partitionTimelineEvidence(snapshot);
   const checkedRule = baseline.rules.find(rule => rule.id === snapshot.ruleId);
   return <details className="novel-revision-preview">
-    <summary>第 {item.sequence} 次 · {resultText(item)} · {stampText(item.createdAt)}</summary>
+    <summary>第 {item.sequence} 次 · {resultText(item)} · {stampText(item.createdAt)} · {CONTINUITY_SCOPE_LABELS[scopeKind]}{original && `《${original}》`}</summary>
     <div className="novel-cnt-info-list">
       <p><strong>{snapshot.title}</strong></p>
       {item.outcome === "not_matched" && checkedRule && checkedRule.version !== snapshot.ruleVersion &&
         <p className="novel-meta">本轮按 v{checkedRule.version} 检查，未再检出。下方保留上次命中时的 v{snapshot.ruleVersion} 证据。</p>}
       <p>{snapshot.explanation}</p>
       <p className="novel-meta">{continuitySourceLabel(snapshot.source)} · {coverageText(baseline.coverage)} · {snapshot.ruleTitle} v{snapshot.ruleVersion}</p>
-      <p className="novel-meta">检查范围：{CONTINUITY_SCOPE_LABELS[baseline.scopeKind] ?? baseline.scopeKind}{baseline.scopeId ? ` · ${baseline.scopeId}` : ""}</p>
+      <p className="novel-meta novel-cnt-observation-scope">检查范围：{scope}</p>
       <p className="novel-meta">当时目标：{snapshot.targetLabel || snapshot.targetId}</p>
       <p className="novel-meta">当时人工状态：{continuityStatusLabel(snapshot.status)} · {snapshot.statusReason || "未填写处理备注"}</p>
       {!item.runAvailable && <p className="novel-meta">原检查运行记录已删除，当次证据仍保留。</p>}
@@ -41,11 +75,24 @@ function ObservationEntry({ item }: { item: NovelContinuityObservation }) {
         <p>{evidence.excerpt || "当次未保存摘录。"}</p>
       </article>) : <p className="novel-meta">当次没有保存证据条目。</p>}
       <h5>检查时的正文版本</h5>
-      {baseline.chapters.length ? <ul>{baseline.chapters.map(chapter => <li key={chapter.chapterId}>
-        章节 {chapter.chapterId} · {chapter.available
+      {baseline.chapters.length ? <ul className="novel-cnt-version-list" aria-label="检查时的正文版本">{baseline.chapters.map(chapter => {
+        const current = chapters?.get(chapter.chapterId);
+        const name = scopeKind === "chapter" && scopeId === chapter.chapterId
+          ? original || historicalName("chapter", chapter.chapterId, chapters)
+          : current ? `当前章名：${current.title || "未命名章节"}${current.suffix}`
+            : chapters ? "当前目录未找到该章节" : "当前目录未加载";
+        return <li key={chapter.chapterId}>{name} · {chapter.available
           ? chapter.revision == null ? "当时未记录修订号" : `当时修订号 ${chapter.revision}`
-          : "检查时章节已不可用"}
-      </li>)}</ul> : <p className="novel-meta">此轮没有关联的章节正文版本。</p>}
+          : "检查时章节已不可用"}</li>;
+      })}</ul> : <p className="novel-meta">此轮没有关联的章节正文版本。</p>}
+      <details className="novel-revision-preview">
+        <summary>查看原始标识</summary>
+        <div className="novel-cnt-info-list novel-meta">
+          <p>运行标识：{item.runId}</p>
+          {scopeKind !== "book" && scopeId && <p>范围标识：{scopeId}</p>}
+          {baseline.chapters.map((chapter, index) => <p key={chapter.chapterId}>正文版本第 {index + 1} 项：{chapter.chapterId}</p>)}
+        </div>
+      </details>
       <p className="novel-meta">以上是检查时保留的版本和证据，不代表当前正文，也不会替换当前正文。</p>
     </div>
   </details>;
@@ -63,12 +110,16 @@ function checkedPage(page: NovelContinuityObservationPage, projectId: string, fi
 }
 
 /** 展开时才读取历史；分页失败保留已有证据，换问题或刷新后旧响应失效。 */
-export function ContinuityObservationHistory({ finding }: { finding: NovelContinuityFinding }) {
+export function ContinuityObservationHistory({ finding, chapters, scenes }: {
+  finding: NovelContinuityFinding; chapters?: NovelChapterSummary[]; scenes?: NovelScenePlan[];
+}) {
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [page, setPage] = useState<PageState>(empty);
   const request = useRef(0), pending = useRef(false);
   const { projectId, id: findingId, latestObservation: latest } = finding;
+  const chapterNames = useMemo(() => open ? currentNames(chapters, projectId) : undefined, [open, chapters, projectId]);
+  const sceneNames = useMemo(() => open ? currentNames(scenes, projectId) : undefined, [open, scenes, projectId]);
   useEffect(() => {
     const token = ++request.current;
     if (!open) { pending.current = false; return; }
@@ -109,7 +160,7 @@ export function ContinuityObservationHistory({ finding }: { finding: NovelContin
     <details className="novel-revision-preview" onToggle={event => setOpen(event.currentTarget.open)}>
       <summary>查看历次检查与旧证据</summary>
       {open && <div aria-busy={page.loading}>
-        {page.items.map(item => <ObservationEntry key={item.id} item={item} />)}
+        {page.items.map(item => <ObservationEntry key={item.id} item={item} chapters={chapterNames} scenes={sceneNames} />)}
         {page.loading && <p className="novel-meta" role="status">正在读取检查记录…</p>}
         {!page.loading && !page.error && !page.items.length && <p className="novel-meta">还没有保存分次记录；以前的状态历史仍在下方保留。</p>}
         {page.items.length > 0 && <p className="novel-meta">已加载 {page.items.length} / {page.total} 次记录</p>}

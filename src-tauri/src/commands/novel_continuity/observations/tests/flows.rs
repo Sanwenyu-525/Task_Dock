@@ -199,6 +199,7 @@ fn observations_survive_real_run_pruning_and_finding_deletion() {
         f.db.with_read(|conn| read_continuity_observation_in_conn(conn, &f.project, &first.id))
             .unwrap();
     assert!(!retained.run_available);
+    assert!(retained.run_scope_name.is_none());
     assert!(retained.finding_available);
     assert_eq!(
         serde_json::to_value(&retained.snapshot.evidence).unwrap(),
@@ -211,4 +212,24 @@ fn observations_survive_real_run_pruning_and_finding_deletion() {
             .unwrap();
     assert!(!retained.finding_available);
     assert_eq!(f.page().total, 2);
+}
+
+#[test]
+fn observation_uses_original_run_scope_only_when_the_range_matches() {
+    let f = Fixture::new();
+    continuity_run_impl(&f.db, &f.project, "chapter", Some(&f.chapter), vec![RULE.into()]).unwrap();
+    let first = f.page().items.remove(0);
+    assert_eq!(first.run_scope_name.as_deref(), Some("第一章"));
+    f.db.with_conn(|conn| {
+        conn.execute("UPDATE novel_chapters SET title='改名后' WHERE id=?1", [&f.chapter])?;
+        Ok(())
+    }).unwrap();
+    assert_eq!(f.page().items[0].run_scope_name.as_deref(), Some("第一章"));
+    f.db.with_conn(|conn| {
+        conn.execute("UPDATE novel_continuity_runs SET scope_id='other' WHERE id=?1", [&first.run_id])?;
+        Ok(())
+    }).unwrap();
+    let changed = f.page().items.remove(0);
+    assert!(changed.run_available);
+    assert!(changed.run_scope_name.is_none());
 }

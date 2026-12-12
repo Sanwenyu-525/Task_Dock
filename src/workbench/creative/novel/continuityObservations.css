@@ -7,3 +7,15 @@
 .novel-cnt-observations li {
   overflow-wrap: anywhere;
 }
+
+.novel-cnt-version-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.novel-cnt-version-list li + li {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}

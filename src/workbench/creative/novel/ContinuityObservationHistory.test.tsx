@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ContinuityObservationHistory } from "./ContinuityObservationHistory";
 import { finding } from "./continuityCliFixtures";
+import { reviewChapter } from "./continuityReviewFixtures";
+import { emptySceneDraft } from "./timelineScene";
 import { latestObservation, observation, observationPage } from "./continuityObservationFixtures";
 import type { NovelContinuityObservationPage } from "./continuity";
 
@@ -27,9 +29,72 @@ it("首屏只展示复查摘要，展开后才读取当次证据、范围和历�
   expect(list).toHaveBeenCalledWith({ projectId: "p1", findingId: "f1" });
   expand(screen.getByText(/第 2 次/).textContent!);
   expect(screen.getByText("旧证据：人物仍在城外")).toBeTruthy();
-  expect(screen.getByText("检查范围：章节 · ch-old")).toBeTruthy();
+  expect(screen.getByText("检查范围：章节 · 当时名称未知 · 当前目录未加载")).toBeTruthy();
   expect(screen.getByText(/当时修订号 7/)).toBeTruthy();
   expect(screen.getByText(/不代表当前正文/)).toBeTruthy();
+});
+
+const chapter = { ...reviewChapter, id: "ch-old", title: "新章" };
+
+it("检查范围和对应正文同时保留原名与修订号，现名只查同项目", async () => {
+  list.mockResolvedValue(observationPage([observation({ runScopeName: "旧章" })]));
+  render(<ContinuityObservationHistory finding={finding()} chapters={[{ ...chapter, projectId: "other", title: "别书" }, chapter]} />);
+  expand();
+  expand((await screen.findByText(/第 2 次/)).textContent!);
+  expect(screen.getByText(/第 2 次.*章节《旧章》/)).toBeTruthy();
+  expect(screen.getByText("检查范围：章节 · 检查时：旧章 · 现名：新章")).toBeTruthy();
+  expect(screen.getByRole("listitem").textContent).toBe("旧章 · 当时修订号 7");
+  expect(screen.queryByText(/别书/)).toBeNull();
+  expand("查看原始标识");
+  expect(screen.getByText("范围标识：ch-old")).toBeTruthy();
+});
+
+it("原运行已删除时忽略残留旧名，不从其他项目补当前名称", async () => {
+  list.mockResolvedValue(observationPage([observation({ runAvailable: false, runScopeName: "残留" })]));
+  render(<ContinuityObservationHistory finding={finding()} chapters={[{ ...chapter, projectId: "other" }]} />);
+  expand();
+  expand((await screen.findByText(/第 2 次/)).textContent!);
+  expect(screen.getByText("检查范围：章节 · 当时名称未知 · 当前目录未找到该章节")).toBeTruthy();
+  expect(screen.queryByText(/残留|新章/)).toBeNull();
+  expect(screen.getByRole("listitem").textContent).toContain("当前目录未找到该章节 · 当时修订号 7");
+});
+
+it("旧记录缺少范围名时仅标注现名，不反推当时章名", async () => {
+  render(<ContinuityObservationHistory finding={finding()} chapters={[chapter]} />);
+  expand();
+  expand((await screen.findByText(/第 2 次/)).textContent!);
+  expect(screen.getByText("检查范围：章节 · 当时名称未知 · 现名：新章")).toBeTruthy();
+  expect(screen.getByRole("listitem").textContent).toBe("当时名称未知 · 现名：新章 · 当时修订号 7");
+});
+
+it("场景当时名称不会用于章节，长现名和目录缺失分别展示", async () => {
+  const scene = { ...emptySceneDraft(chapter.id), id: "s1", projectId: "p1", title: "夜".repeat(100), createdAt: "", updatedAt: "" };
+  const baseline = { ...observation().baseline, scopeKind: "scene" as const, scopeId: scene.id };
+  list.mockResolvedValue(observationPage([observation({ baseline, runScopeName: "暮色" })]));
+  const view = render(<ContinuityObservationHistory finding={finding()} chapters={[chapter]} scenes={[{ ...scene, projectId: "other", title: "错名" }, scene]} />);
+  expand();
+  expand((await screen.findByText(/第 2 次/)).textContent!);
+  expect(screen.getByText(`检查范围：场景 · 检查时：暮色 · 现名：${scene.title}`)).toBeTruthy();
+  expect(screen.getByRole("listitem").textContent).toBe("当前章名：新章 · 当时修订号 7");
+  view.rerender(<ContinuityObservationHistory finding={finding()} chapters={[chapter]} scenes={[]} />);
+  expect(screen.getByText("检查范围：场景 · 检查时：暮色 · 当前目录未找到该场景")).toBeTruthy();
+});
+
+it("全书不附范围标识，同名章节可区分，保留当时不可用状态", async () => {
+  const baseline = { ...observation().baseline, scopeKind: "book" as const, scopeId: null, chapters: [
+    ...observation().baseline.chapters, { chapterId: "ch2", available: false, revision: null, contentSha256: null },
+  ] };
+  list.mockResolvedValue(observationPage([observation({ baseline, runScopeName: "全书" })]));
+  render(<ContinuityObservationHistory finding={finding()} chapters={[chapter, { ...chapter, id: "ch2" }]} />);
+  expand();
+  expand((await screen.findByText(/第 2 次/)).textContent!);
+  expect(screen.getByText("检查范围：全书")).toBeTruthy();
+  const versions = screen.getByRole("list", { name: "检查时的正文版本" });
+  expect(within(versions).getByText("当前章名：新章（同名 1/2） · 当时修订号 7")).toBeTruthy();
+  expect(within(versions).getByText("当前章名：新章（同名 2/2） · 检查时章节已不可用")).toBeTruthy();
+  expand("查看原始标识");
+  expect(screen.queryByText(/范围标识/)).toBeNull();
+  expect(screen.getByText(/第 2 项：ch2/)).toBeTruthy();
 });
 
 it.each(["matched", "not_matched"] as const)("复查历史保留旧合并摘录，并区分实际复查版本：%s", async outcome => {

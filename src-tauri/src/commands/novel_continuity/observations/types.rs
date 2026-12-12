@@ -112,6 +112,7 @@ pub struct NovelContinuityObservation {
     pub repeated_after_resolution: bool,
     pub finding_available: bool,
     pub run_available: bool,
+    pub run_scope_name: Option<String>,
     pub snapshot: ContinuityObservationFinding,
     pub baseline: ContinuityObservationBaseline,
     pub created_by: String,
