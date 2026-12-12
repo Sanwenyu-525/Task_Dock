@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Select, WorkspacePanel } from "../../../components/ui";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { SearchField, Select, WorkspacePanel } from "../../../components/ui";
 import { formatLocalizedDateTime } from "../../../i18n/format";
 import { useModuleGuard } from "../../../lib/moduleGuard";
+import { revealWithinScroller } from "../../../lib/revealInScroller";
 import { BetaReadReviewRoundDialog } from "./BetaReadReviewRoundDialog";
 import { BetaReadOriginalReader } from "./BetaReadOriginalReader";
 import {
@@ -21,6 +22,11 @@ import "./novelBetaRead.css";
 type ExportChapter = NovelExportDetail["chapters"][number];
 const chapterLabel = (chapter: ExportChapter) =>
   `稿内第 ${chapter.position + 1} 项 · ${chapter.volumeTitle || "未分卷"} / ${chapter.chapterTitle} · v${chapter.revisionNo}`;
+
+function filterFeedback(rows: BetaReadFeedback[], query: string) {
+  const term = query.trim().toLowerCase();
+  return term ? rows.filter(row => row.title.toLowerCase().includes(term) || row.body.toLowerCase().includes(term)) : rows;
+}
 
 function eligibleRound(round: NovelReviewRound, feedback: BetaReadFeedback, chapters: NovelChapterSummary[], projectId: string) {
   if (round.projectId !== projectId || !round.scopeValid || !["planned", "active"].includes(round.status)) return false;
@@ -49,6 +55,7 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
   const [reader, setReader] = useState("");
   const [roundId, setRoundId] = useState("");
   const [feedbackId, setFeedbackId] = useState("");
+  const [feedbackQuery, setFeedbackQuery] = useState("");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [chapterId, setChapterId] = useState("");
@@ -62,6 +69,7 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
   const alive = useRef(true);
   const request = useRef(0);
   const detailRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const consumedTarget = useRef("");
   const exportId = exportDetail.record.id;
   const draftDirty = Boolean(title || body || chapterId);
@@ -69,7 +77,8 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
   const rounds = snapshot?.rounds.filter(row => row.projectId === projectId && row.exportId === exportId) ?? [];
   const selectedRoundId = rounds.some(row => row.id === roundId) ? roundId : rounds[0]?.id ?? "";
   const feedback = snapshot?.feedback.filter(row => row.projectId === projectId && row.roundId === selectedRoundId) ?? [];
-  const selected = feedback.find(row => row.id === feedbackId) ?? feedback[0];
+  const matches = filterFeedback(feedback, feedbackQuery);
+  const selected = matches.find(row => row.id === feedbackId) ?? matches[0];
   const eligible = selected ? review?.rounds.filter(row => eligibleRound(row, selected, chapters, projectId)) ?? [] : [];
   const selectedReviewRoundId = eligible.some(row => row.id === reviewRoundId) ? reviewRoundId : eligible[0]?.id ?? "";
   const linkedIssue = selected?.issueId ? review?.issues.find(row => row.id === selected.issueId && row.projectId === projectId) : undefined;
@@ -108,7 +117,7 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
     } else if (dirty || busy) {
       setActionError("未保存内容已保留，请先保存或清空，再重新打开目标反馈。");
     } else {
-      setRoundId(targetRound.id); setFeedbackId(target.id); setFocusId(target.id);
+      setRoundId(targetRound.id); showFeedback(target.id);
     }
   }, [initialFeedbackId, snapshot, loading, loadError, projectId, rounds, dirty, busy]);
 
@@ -118,6 +127,23 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
     detailRef.current?.scrollIntoView({ block: "nearest" });
     setFocusId("");
   }, [focusId, selected?.id]);
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    revealWithinScroller(list, list?.querySelector<HTMLElement>('[aria-pressed="true"]'));
+  }, [feedbackQuery, selected?.id, matches.length]);
+
+  function showFeedback(id: string) {
+    setFeedbackQuery(""); setFeedbackId(id); setReviewRoundId(""); setFocusId(id);
+  }
+
+  function searchFeedback(query: string) {
+    setFeedbackQuery(query);
+    const results = filterFeedback(feedback, query);
+    const next = results.find(row => row.id === feedbackId) ?? results[0];
+    if (next) setFeedbackId(next.id);
+    if (next?.id !== selected?.id) setReviewRoundId("");
+  }
 
   const clearFeedbackDraft = () => { setTitle(""); setBody(""); setChapterId(""); };
   useModuleGuard({ id: `novel-beta-read:${projectId}:${exportId}`, label: "试读登记与反馈草稿", dirty: dirty || busy,
@@ -135,13 +161,13 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
     const result = await novelBetaReadRoundCreate(projectId, exportId, reader.trim());
     if (!alive.current) return;
     setSnapshot(old => old && { ...old, rounds: [...old.rounds, result] });
-    setReader(""); setRoundId(result.id); setFeedbackId(""); setMessage(`已登记 ${result.reader} 的试读副本`);
+    setReader(""); setRoundId(result.id); showFeedback(""); setMessage(`已登记 ${result.reader} 的试读副本`);
   });
   const saveFeedback = () => write(async () => {
     const result = await novelBetaReadFeedbackCreate(projectId, selectedRoundId, chapterId || null, title.trim(), body);
     if (!alive.current) return;
     setSnapshot(old => old && { ...old, feedback: [...old.feedback, result] });
-    clearFeedbackDraft(); setFeedbackId(result.id); setFocusId(result.id); setMessage("原始试读反馈已保存");
+    clearFeedbackDraft(); showFeedback(result.id); setMessage("原始试读反馈已保存");
   });
 
   const createReviewRound = (draft: NovelReviewRoundDraft) => {
@@ -190,7 +216,7 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
     {!!rounds.length && <>
       <Field label="试读读者"><Select ariaLabel="试读读者" value={selectedRoundId} disabled={busy || draftDirty}
         options={rounds.map(row => ({ value: row.id, label: `${row.reader} · 登记时间 ${formatLocalizedDateTime(row.createdAt)}` }))}
-        onChange={id => { setRoundId(id); setFeedbackId(""); setReviewRoundId(""); }} block /></Field>
+        onChange={id => { setRoundId(id); showFeedback(""); }} block /></Field>
       <form className="novel-beta-read-form" aria-label="记录原始试读反馈" onSubmit={event => { event.preventDefault(); void saveFeedback(); }}>
         <h4>记录原始反馈</h4>
         <Field label="反馈标题（必填）"><input className="novel-input" value={title} disabled={disabled}
@@ -207,10 +233,13 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
         </div>
       </form>
       <div className="novel-beta-read-saved">
-        <h4>已保存反馈（{feedback.length}）</h4>
+        <h4 aria-live="polite">已保存反馈（{feedbackQuery.trim() && `${matches.length} / `}{feedback.length}）</h4>
+        {!!feedback.length && <SearchField value={feedbackQuery} onChange={searchFeedback} disabled={busy || roundDialog}
+          ariaLabel="搜索反馈标题或原文" placeholder="搜索反馈标题或原文" clearLabel="清空反馈搜索" />}
         {!feedback.length && <p>还没有记录这位读者的反馈。</p>}
-        {!!feedback.length && <ul className="novel-beta-read-list" aria-label="已保存的试读反馈">{feedback.map(row => <li key={row.id}>
-          <button type="button" className="novel-beta-read-item" aria-pressed={selected?.id === row.id}
+        {!!feedback.length && !matches.length && <p>没有匹配的反馈，请更换关键词或清空搜索。</p>}
+        {!!matches.length && <ul ref={listRef} className="novel-beta-read-list" aria-label="已保存的试读反馈">{matches.map(row => <li key={row.id}>
+          <button type="button" className="novel-beta-read-item" aria-pressed={selected?.id === row.id} disabled={busy}
             onClick={() => { setFeedbackId(row.id); setReviewRoundId(""); setFocusId(row.id); }}>
             <strong>{row.title}</strong><span>{row.issueId ? row.issueAvailable ? "已关联审校问题" : "关联问题已不可用" : "待转为审校问题"}</span>
           </button>

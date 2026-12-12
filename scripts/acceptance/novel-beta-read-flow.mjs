@@ -113,6 +113,43 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     return { exportId: oldExportId, feedbackId, screenshot: await capture("captured") };
   });
 
+  await check("按原话和标题找回反馈，无匹配时不提供旧反馈的转换入口", async () => {
+    const search = betaRead().getByLabel("搜索反馈标题或原文", { exact: true });
+    await search.fill("尚未看到铜钟");
+    await visible(detail().getByText(originalFeedback, { exact: true }));
+    assert.equal(await betaRead().getByRole("button", { name: new RegExp(deferredTitle) }).count(), 0);
+    const screenshot = await capture("search");
+    await search.fill("不存在的读者意见");
+    assert.equal(await betaRead().locator(".novel-beta-read-detail").count(), 0);
+    assert.equal(await button("转为审校问题", betaRead()).count(), 0);
+    await search.fill(deferredTitle);
+    await visible(betaRead().getByRole("region", { name: `试读反馈：${deferredTitle}`, exact: true }));
+    await button("清空反馈搜索", betaRead()).click();
+    assert.equal(await search.inputValue(), "");
+    await visible(betaRead().getByRole("button", { name: new RegExp(feedbackTitle) }));
+    assert.equal(feedback().body, originalFeedback);
+    return { feedbackId, screenshot };
+  });
+
+  await check("清空搜索后长列表仍显示刚找到的反馈", async () => {
+    for (let i = 1; i <= 8; i++) await saveFeedback(`节奏建议第${i}条`, "稍后核对节奏。");
+    const list = betaRead().getByRole("list", { name: "已保存的试读反馈" });
+    const last = await list.getByRole("button").last().locator("strong").innerText();
+    const search = betaRead().getByLabel("搜索反馈标题或原文", { exact: true });
+    await search.fill(last);
+    await visible(betaRead().getByRole("region", { name: `试读反馈：${last}`, exact: true }));
+    await button("清空反馈搜索", betaRead()).click();
+    const selected = list.getByRole("button", { pressed: true });
+    assert.equal(await selected.locator("strong").innerText(), last);
+    assert(await selected.evaluate(row => {
+      const list = row.closest("ul");
+      const bounds = list.getBoundingClientRect();
+      const rect = row.getBoundingClientRect();
+      return list.scrollHeight > list.clientHeight && rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1;
+    }), "选中的反馈应在长列表可视区内");
+    return { count: await list.getByRole("button").count(), screenshot: await capture("search-cleared") };
+  });
+
   await check("版本删除预览保护试读 v1，并定位到需要该版本的原反馈", async () => {
     await previewOldRevisionDeletion();
     const dialog = workspace.getByRole("dialog", { name: "暂时不能删除这个快照", exact: true });

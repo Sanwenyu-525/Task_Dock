@@ -59,6 +59,52 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("搜索同名反馈原文只转换命中的记录，空结果不保留旧详情或丢失草稿", async () => {
+  const second = { ...original, id: "other", body: "港口时刻有误" };
+  vi.mocked(api.novelBetaReadSnapshot).mockResolvedValue({ rounds: [readerRound], feedback: [original, second] });
+  render(<NovelBetaReadPanel {...props} />);
+  const search = await screen.findByLabelText("搜索反馈标题或原文");
+  const draft = screen.getByRole<HTMLInputElement>("textbox", { name: "反馈标题（必填）" });
+  fireEvent.change(draft, { target: { value: "待核对" } });
+  fireEvent.change(search, { target: { value: "不匹配" } });
+  expect(screen.queryByRole("region", { name: /^试读反馈：/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "转为审校问题" })).toBeNull();
+  fireEvent.change(search, { target: { value: "  港口  " } });
+  expect(screen.getByText(second.body)).toBeTruthy();
+  expect(draft.value).toBe("待核对");
+  fireEvent.click(screen.getByRole("button", { name: "清空未保存反馈" }));
+  fireEvent.click(screen.getByRole("button", { name: "转为审校问题" }));
+  await waitFor(() => expect(api.novelBetaReadFeedbackConvert).toHaveBeenCalledWith("p", second.id, bookRound.id));
+});
+
+it("归档项目从审校回查时解除遮挡筛选并聚焦原反馈", async () => {
+  const second = { ...original, id: "other", title: "港口时刻" };
+  vi.mocked(api.novelBetaReadSnapshot).mockResolvedValue({ rounds: [readerRound], feedback: [original, second] });
+  const view = render(<NovelBetaReadPanel {...props} archived />);
+  const search = await screen.findByLabelText<HTMLInputElement>("搜索反馈标题或原文");
+  fireEvent.change(search, { target: { value: second.title } });
+  expect(screen.getByRole("region", { name: "试读反馈：港口时刻" })).toBeTruthy();
+  view.rerender(<NovelBetaReadPanel {...props} archived initialFeedbackId={original.id} />);
+  expect(await screen.findByRole("region", { name: "试读反馈：转折生硬" })).toBe(document.activeElement);
+  expect(search.value).toBe("");
+});
+
+it("切换读者时清空搜索，结果只来自当前登记", async () => {
+  const other = { ...readerRound, id: "reader-2", reader: "阿青" };
+  vi.mocked(api.novelBetaReadSnapshot).mockResolvedValue({
+    rounds: [readerRound, other],
+    feedback: [original, { ...original, roundId: other.id, id: "other", title: "人物太多" }],
+  });
+  render(<NovelBetaReadPanel {...props} />);
+  const search = await screen.findByLabelText<HTMLInputElement>("搜索反馈标题或原文");
+  fireEvent.change(search, { target: { value: "人物太多" } });
+  expect(screen.queryByRole("region", { name: /^试读反馈：/ })).toBeNull();
+  fireEvent.click(screen.getByRole("combobox", { name: "试读读者" }));
+  fireEvent.click(screen.getByRole("option", { name: /阿青/ }));
+  expect(search.value).toBe("");
+  expect(screen.getByRole("region", { name: "试读反馈：人物太多" })).toBeTruthy();
+});
+
 it("反馈空值判断忽略空白，但提交和展示保留原话的缩进与首尾换行", async () => {
   const body = "\n  第一段保留缩进。\n\n\t第二段保留制表符和尾部空格。  \n";
   vi.mocked(api.novelBetaReadFeedbackCreate).mockImplementation(async (projectId, roundId, chapterId, title, value) => ({
@@ -69,6 +115,8 @@ it("反馈空值判断忽略空白，但提交和展示保留原话的缩进与�
   const title = screen.getByRole("textbox", { name: "反馈标题（必填）" });
   const input = screen.getByRole("textbox", { name: "反馈原文（必填）" });
   const save = screen.getByRole("button", { name: "保存原始反馈" }) as HTMLButtonElement;
+  const search = screen.getByLabelText<HTMLInputElement>("搜索反馈标题或原文");
+  fireEvent.change(search, { target: { value: "旧筛选" } });
   fireEvent.change(title, { target: { value: "  保留读者原话  " } });
   fireEvent.change(input, { target: { value: " \n\t " } });
   expect(save.disabled).toBe(true);
@@ -79,6 +127,7 @@ it("反馈空值判断忽略空白，但提交和展示保留原话的缩进与�
   expect(save.disabled).toBe(false);
   fireEvent.click(save);
   const detail = await screen.findByRole("region", { name: "试读反馈：保留读者原话" });
+  expect(search.value).toBe("");
   expect(api.novelBetaReadFeedbackCreate).toHaveBeenCalledExactlyOnceWith("p", "reader-1", null, "保留读者原话", body);
   expect(detail.querySelector(".novel-beta-read-body")?.textContent).toBe(body);
   expect((input as HTMLTextAreaElement).value).toBe("");

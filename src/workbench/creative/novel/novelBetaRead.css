@@ -30,6 +30,8 @@
   justify-self: start;
 }
 .novel-beta-read-list {
+  max-block-size: calc(var(--control-height) * 7);
+  overflow: auto;
   list-style: none;
   padding: 0;
   margin: 0;
@@ -67,6 +69,9 @@
 .novel-beta-read-item:focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 2px;
+}
+.novel-beta-read-item:focus-visible {
+  outline-offset: -2px;
 }
 .novel-beta-read-body {
   white-space: pre-wrap;
