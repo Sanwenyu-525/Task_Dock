@@ -2261,7 +2261,7 @@ export default function NovelManuscriptPanel({
                 <ManuscriptChapterPosition {...chapterPosition} title={chapter?.title ?? "（章节已删除）"} />
                 <div className="novel-msx-head-right">
                   {chapterReady && !emptyGuide && (
-                    <ManuscriptChapterFind key={selectedId} editor={textareaRef} draft={draft}
+                    <ManuscriptChapterFind key={`${projectId}:${selectedId}`} editor={textareaRef} draft={draft} readOnly={archived}
                       disabled={narrowLayout && inspectorOpen} />
                   )}
                   <ManuscriptCrossModuleActions

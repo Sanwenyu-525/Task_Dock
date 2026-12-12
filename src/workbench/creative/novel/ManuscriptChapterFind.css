@@ -8,7 +8,8 @@
   max-inline-size: 100%;
 }
 
-.novel-msx-find > .ui-search {
+.novel-msx-find > .ui-search,
+.novel-msx-replace > .ui-search {
   flex: 1 1 12em;
   inline-size: 12em;
   min-block-size: var(--msx-tool-height);
@@ -24,4 +25,25 @@
   font-variant-numeric: tabular-nums;
   text-align: center;
   min-inline-size: 4em;
+}
+
+.novel-msx-replace {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex: 0 0 100%;
+  min-inline-size: 0;
+  contain: inline-size;
+}
+
+.novel-msx-replace > span {
+  flex: 1 1 8em;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+}
+
+.novel-msx-replace > .ws-btn {
+  flex: none;
+  min-block-size: var(--msx-tool-height);
 }

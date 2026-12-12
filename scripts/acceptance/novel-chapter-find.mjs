@@ -96,4 +96,68 @@ export async function verifyChapterFind({ driver, query, openManuscript, button,
     assert.equal(await bar().count(), 0);
     return { ...restart, width: 960, restored: true, findClosed: true };
   }, editor);
+
+  const replacement = () => bar().getByRole('textbox', { name: '替换为' });
+  const replace = () => button(bar(), '替换此处');
+  await driver.step('本章逐处替换只改选中位置，新词包含旧词时仍前进，Ctrl+Z 可撤销', async () => {
+    await editor().press('Control+f');
+    await visible(find());
+    assert.equal(await find().inputValue(), word);
+    await button(bar(), '展开替换').click();
+    await visible(replacement());
+    assert(await replace().isDisabled());
+    await replacement().fill(word);
+    assert(await replace().isDisabled());
+    const longer = word + '船长';
+    await replacement().fill(longer);
+    await replacement().press('Enter');
+    const revised = expected.replace(word, longer);
+    assert.equal(await editor().inputValue(), revised);
+    await selected(word, revised.lastIndexOf(word));
+    await visible(bar().getByText('已替换 1 处', { exact: true }));
+    await until(() => saved() === revised, '替换后的草稿已保存，其他内容保持原样');
+    await page().screenshot({ path: path.join(driver.runDir, 'chapter-replace.png') });
+    await editor().press('Control+z');
+    await until(() => saved() === expected, '撤销的正文与替换前逐字一致');
+    assert.equal(await bar().getByText('已替换 1 处', { exact: true }).count(), 0);
+    assert.equal(await editor().inputValue(), expected);
+    return { oneChanged: true, advanced: true, undoneAfterSave: true };
+  });
+
+  await driver.step('窄窗复用替换词，逐条改写到章末，撤销一次仅恢复最后一处，重开核对全文', async () => {
+    await page().setViewportSize({ width: 960, height: 780 });
+    await until(() => page().evaluate(() => innerWidth === 960), '切换为窄窗');
+    await editor().press('Control+Home');
+    await until(() => replace().isDisabled(), '未选中任何命中时禁用替换');
+    await editor().press('F3');
+    await selected(word, expected.indexOf(word));
+    const literal = '阿舟$&';
+    await replacement().fill(literal);
+    assert(await bar().evaluate(node => {
+      const bounds = node.closest('header').getBoundingClientRect();
+      return [...node.querySelectorAll('input, button:not([aria-hidden=true])')].every(item => {
+        const rect = item.getBoundingClientRect();
+        return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 &&
+          item.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+      });
+    }));
+    await page().screenshot({ path: path.join(driver.runDir, 'chapter-replace-960.png') });
+    await replace().click();
+    const firstChange = expected.replace(word, () => literal);
+    await selected(word, firstChange.lastIndexOf(word));
+    assert.equal(await editor().inputValue(), firstChange);
+    assert.equal(await replacement().inputValue(), literal);
+    await replace().click();
+    assert.equal(await editor().inputValue(), firstChange.replace(word, () => literal));
+    assert(await replace().isDisabled());
+    await visible(bar().getByText('已替换 1 处', { exact: true }));
+    await editor().press('Control+z');
+    await until(() => saved() === firstChange, '只撤销最后一处，保留前一处替换');
+    const restart = await driver.restart();
+    await openManuscript();
+    await visible(editor());
+    assert.equal(await editor().inputValue(), firstChange);
+    assert.equal(await bar().count(), 0);
+    return { ...restart, width: 960, isolatedUndo: true, restored: true };
+  });
 }
