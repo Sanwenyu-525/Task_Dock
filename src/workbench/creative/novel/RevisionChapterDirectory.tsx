@@ -55,7 +55,7 @@ export function RevisionChapterDirectory<V extends { id: string; title: string; 
     });
   }
   return <WorkspacePanel className="novel-rev-tree" title="章节列表" subtitle="按卷归组；选中章节查看本章快照"
-    toolbar={<SearchField value={query} onChange={onQuery} ariaLabel="搜索章节" placeholder="搜索卷名或章节名" size="compact" />}
+    toolbar={<SearchField value={query} onChange={onQuery} ariaLabel="搜索章节" placeholder="卷章名 全书12 卷内3" size="compact" />}
     bodyClassName="novel-rev-tree-body">
     <ManuscriptDirectoryPagination page={directory.page} pageCount={directory.pageCount} selectedPage={directory.selectedPage}
       onChange={directory.setPage} disabled={false} />

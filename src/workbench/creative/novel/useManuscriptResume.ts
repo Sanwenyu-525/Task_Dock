@@ -32,14 +32,15 @@ export function useManuscriptResume(
   ready: boolean,
   textareaRef: RefObject<HTMLTextAreaElement | null>,
   focusRequested = false,
+  emptyGuide = false,
 ) {
   const focused = useRef(false);
-  const rememberPosition = useCallback((textarea: HTMLTextAreaElement) => {
+  const rememberPosition = useCallback((textarea: HTMLTextAreaElement | null) => {
     if (!chapterId || !ready) return;
     try {
       window.localStorage.setItem(KEY_PREFIX + projectId, JSON.stringify({
-        chapterId, start: textarea.selectionStart, end: textarea.selectionEnd,
-        direction: textarea.selectionDirection, scrollTop: Math.max(0, textarea.scrollTop),
+        chapterId, start: textarea?.selectionStart ?? 0, end: textarea?.selectionEnd ?? 0,
+        direction: textarea?.selectionDirection ?? "none", scrollTop: Math.max(0, textarea?.scrollTop ?? 0),
       } satisfies ManuscriptResume));
     } catch {
       // 本机位置记忆不可用时不阻断输入或正文保存。
@@ -48,7 +49,10 @@ export function useManuscriptResume(
 
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
-    if (!ready || !chapterId || !textarea) return;
+    if (!ready || !chapterId) return;
+    // 空章引导替代了输入框，仍需按原章 ID 恢复目录位置。
+    if (emptyGuide) { rememberPosition(null); return; }
+    if (!textarea) return;
     if (focusRequested && !focused.current) {
       focused.current = true;
       textarea.focus({ preventScroll: true });
@@ -62,7 +66,7 @@ export function useManuscriptResume(
     rememberPosition(textarea);
     // 切章、离开正文或关闭时，在 DOM 拆除前记录最终位置。
     return () => rememberPosition(textarea);
-  }, [projectId, chapterId, ready, rememberPosition, textareaRef, focusRequested]);
+  }, [projectId, chapterId, ready, rememberPosition, textareaRef, focusRequested, emptyGuide]);
 
   return rememberPosition;
 }

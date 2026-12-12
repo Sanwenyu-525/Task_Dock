@@ -44,16 +44,29 @@ export function useManuscriptDirectory<V extends DirectoryVolume>(
   const orderedChapters = useMemo(() => [
     ...sortedVolumes.flatMap(volume => chaptersOf(volume.id)), ...unfiledChapters,
   ], [sortedVolumes, chaptersOf, unfiledChapters]);
+  const bookIndexes = useMemo(() => new Map(orderedChapters.map((row, index) => [row.id, index])), [orderedChapters]);
   const normalizedQuery = normalizeChapterSearch(query);
   const treeFiltering = normalizedQuery.length > 0;
   const groups = useMemo(() => {
     const all = sortedVolumes.map(volume => ({ volume: volume as V | null, rows: chaptersOf(volume.id) }));
     if (unfiledChapters.length) all.push({ volume: null, rows: unfiledChapters });
     if (!normalizedQuery) return all;
+    // 仅显式位置查询使用目录顺序。裸数字仍按作者写在标题里的章号搜索。
+    const position = /^(全书|卷内)\s*(?:第\s*)?(\d+)\s*章?$/.exec(normalizedQuery);
+    if (position) {
+      const index = Number(position[2]) - 1;
+      const target = orderedChapters[index];
+      return all.flatMap(({ volume, rows }) => {
+        const row = position[1] === "全书"
+          ? (target && target.volumeId === (volume?.id ?? null) ? target : undefined)
+          : (volume ? rows[index] : undefined);
+        return row ? [{ volume, rows: [row] }] : [];
+      });
+    }
     return all.map(group => ({ ...group, rows: group.volume && matchesChapterSearch(group.volume.title, normalizedQuery)
       ? group.rows : group.rows.filter(row => matchesChapterSearch(row.title, normalizedQuery)) }))
       .filter(group => group.rows.length || (group.volume && matchesChapterSearch(group.volume.title, normalizedQuery)));
-  }, [sortedVolumes, chaptersOf, unfiledChapters, normalizedQuery]);
+  }, [sortedVolumes, chaptersOf, unfiledChapters, normalizedQuery, orderedChapters]);
   // 卷头也占一个名额，避免大量空卷或折叠卷绕过 DOM 上限。
   const windows = useMemo(() => {
     let offset = 0;
@@ -100,7 +113,7 @@ export function useManuscriptDirectory<V extends DirectoryVolume>(
       Math.max(0, (page + 1) * PAGE_SIZE - group.start - 1),
     ) }));
   return {
-    sortedVolumes, chaptersOf, unfiledChapters, chapterIndexes, orderedChapters,
+    sortedVolumes, chaptersOf, unfiledChapters, chapterIndexes, orderedChapters, bookIndexes,
     treeFiltering, treeNoResults: treeFiltering && !groups.length,
     currentTreeTitle: chapters.find(row => row.id === selectedId)?.title ?? null,
     currentTreeHidden: treeFiltering && selectedId !== null && !groups.some(group => group.rows.some(row => row.id === selectedId)),

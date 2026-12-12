@@ -3,6 +3,27 @@ import { act, renderHook } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { useManuscriptDirectory } from "./useManuscriptDirectory";
 
+it("全书和卷内位置使用完整目录，题面编号、筛选、未分卷不改变原序", () => {
+  const volumes = ["甲", "乙"].map((title, i) => ({ id: title, title, sortOrder: i }));
+  const chapters = [
+    { id: "c", volumeId: null, title: "番外" },
+    { id: "b", volumeId: "乙", title: "第九章 归航" },
+    { id: "a", volumeId: "甲", title: "第二章 灯塔" },
+  ].map(row => ({ ...row, projectId: "p", sortOrder: 0, createdAt: "", updatedAt: "", wordCount: 0 }));
+  const { result, rerender } = renderHook((query: string) =>
+    useManuscriptDirectory("p", volumes, chapters, "b", query, new Set(["乙"])), { initialProps: "全书第 二 章" });
+  const ids = () => result.current.pageGroups.flatMap(group => group.rows.map(row => row.id));
+  expect(ids()).toEqual(["b"]);
+  rerender("卷内１");
+  expect(ids()).toEqual(["a", "b"]);
+  rerender("全书3");
+  expect(ids()).toEqual(["c"]);
+  rerender("2");
+  expect(ids()).toEqual(["a"]);
+  rerender("卷内第 2 章");
+  expect(ids()).toEqual([]);
+});
+
 it("大量空卷也受展示额度限制，最后卷可通过搜索找到", () => {
   const volumes = Array.from({ length: 5001 }, (_, index) => ({
     id: `v${index}`, projectId: "p", title: `卷 ${index}`, sortOrder: index, createdAt: "t", updatedAt: "t",

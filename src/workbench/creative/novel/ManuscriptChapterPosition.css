@@ -1,0 +1,41 @@
+.novel-msx-root .novel-msx-breadcrumb {
+  container: chapter-position / inline-size;
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
+.novel-msx-breadcrumb .novel-msx-breadcrumb-path.novel-msx-ordinals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  max-inline-size: 55%;
+}
+
+.novel-msx-breadcrumb .manuscript-editor-title {
+  flex: 1 1 0;
+}
+
+.novel-msx-breadcrumb[data-dual="true"] .novel-msx-breadcrumb-path:first-child:not(.novel-msx-ordinals) {
+  max-inline-size: 22%;
+}
+
+/* 顶栏右侧工具占宽可变，按路径自身的剩余宽度给标题独立一行。 */
+@container chapter-position (max-width: 30em) {
+  .novel-msx-breadcrumb[data-dual="true"] .novel-msx-title-sep {
+    display: none;
+  }
+
+  .novel-msx-breadcrumb[data-dual="true"] .manuscript-editor-title {
+    flex-basis: 100%;
+  }
+}
+
+@container chapter-position (max-width: 20em) {
+  .novel-msx-breadcrumb .novel-msx-title-sep {
+    display: none;
+  }
+
+  .novel-msx-breadcrumb .manuscript-editor-title {
+    flex-basis: 100%;
+  }
+}

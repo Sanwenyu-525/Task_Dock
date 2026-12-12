@@ -37,6 +37,21 @@ it("关闭重开恢复最后章节、选区和正文滚动，位置记忆不另�
   expect(api.novelChapterSaveContent).not.toHaveBeenCalled();
 });
 
+it("目录点选空白章后，即使未开始写作也能恢复该章，不保存空正文", async () => {
+  api.novelChapterGet.mockImplementation(async (id: string) => ({
+    chapter: id === second.id ? { ...second, content: "" } : { ...first, content: "第一章内容" },
+  }));
+  const view = render(<NovelManuscriptPanel {...props} />);
+  await screen.findByLabelText("第一章正文");
+  fireEvent.click(screen.getByRole("button", { name: second.title }));
+  await screen.findByRole("button", { name: "开始写这一章" });
+  view.unmount();
+  expect(readManuscriptResume("p1")).toEqual({ chapterId: "c2", start: 0, end: 0, direction: "none", scrollTop: 0 });
+  render(<NovelManuscriptPanel {...props} />);
+  expect((await screen.findByLabelText<HTMLTextAreaElement>("第二章正文")).value).toBe("");
+  expect(api.novelChapterSaveContent).not.toHaveBeenCalled();
+});
+
 it("章纲创建的空白章直接进入可键入正文，输入不会落到旧章", async () => {
   api.novelChapterGet.mockResolvedValue({ chapter: { ...second, content: "" } });
   render(<NovelManuscriptPanel {...props} initialChapterId="c2" />);

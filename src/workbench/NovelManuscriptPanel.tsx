@@ -46,6 +46,7 @@ import type { ManuscriptChapterMergeResult } from "./creative/novel/manuscriptCh
 import type { ManuscriptChapterMoveResult } from "./creative/novel/manuscriptChapterMoveIpc";
 import type { ManuscriptVolumeReorderResult } from "./creative/novel/manuscriptVolumeReorderIpc";
 import { useManuscriptChapterDrag } from "./creative/novel/useManuscriptChapterDrag";
+import { ManuscriptChapterPosition } from "./creative/novel/ManuscriptChapterPosition";
 import { useManuscriptDirectory } from "./creative/novel/useManuscriptDirectory";
 import { ManuscriptDirectoryPagination } from "./creative/novel/ManuscriptDirectoryPagination";
 import { readNovelDirectory } from "./creative/novel/readNovelDirectory";
@@ -287,7 +288,7 @@ export default function NovelManuscriptPanel({
   const [readingWidth, setReadingWidth] = useState<"comfort" | "wide">("comfort");
   /**
    * 卷章目录的本地搜索（导航层过滤，不新增 IPC、不读正文）。
-   * 只过滤卷名 / 章节名；不改变真实排序、不改变当前章节，也不参与保存决策。
+   * 按卷名、章节名或明确的全书 / 卷内位置筛选；不改变真实排序、不改变当前章节，也不参与保存决策。
    */
   const [treeQuery, setTreeQuery] = useState("");
   // 空白章节先显示写作引导，主动开始写作才挂载 textarea。
@@ -297,7 +298,8 @@ export default function NovelManuscriptPanel({
     initialChapterId, onInitialChapterApplied, issueReturn, onNotice,
   });
   const chapterReady = chapter?.id === selectedId && chapter?.projectId === projectId && !chapterLoading;
-  const rememberPosition = useManuscriptResume(projectId, selectedId, chapterReady && (Boolean(draft.trim()) || editorEngaged), textareaRef, initialFocusRef.current);
+  const emptyGuide = draft.length === 0 && !archived && !editorEngaged;
+  const rememberPosition = useManuscriptResume(projectId, selectedId, chapterReady, textareaRef, initialFocusRef.current, emptyGuide);
   const treeScrollRef = useRef<HTMLDivElement | null>(null);
   const workbenchFrameRef = useRef<HTMLDivElement | null>(null);
   const previousFrameWidth = useRef<number | null>(null);
@@ -1064,17 +1066,14 @@ export default function NovelManuscriptPanel({
     }
   }, [onNotice]);
 
-  const { sortedVolumes, unfiledChapters, chaptersOf, chapterIndexes, orderedChapters,
+  const { sortedVolumes, unfiledChapters, chaptersOf, chapterIndexes, orderedChapters, bookIndexes,
     treeFiltering, treeNoResults, currentTreeTitle, currentTreeHidden,
     pageGroups, page: directoryPage, pageCount: directoryPageCount, selectedPage: selectedDirectoryPage, setPage: setDirectoryPage,
   } = useManuscriptDirectory(projectId, volumes, chapters, selectedId, treeQuery, collapsedVolumes);
   useEffect(() => {
     if (treeScrollRef.current) treeScrollRef.current.scrollTop = 0;
   }, [directoryPage]);
-  const orderedIndex = useMemo(
-    () => orderedChapters.findIndex((c) => c.id === selectedId),
-    [orderedChapters, selectedId],
-  );
+  const orderedIndex = selectedId ? bookIndexes.get(selectedId) ?? -1 : -1;
   const prevChapter = orderedIndex > 0 ? orderedChapters[orderedIndex - 1] : null;
   const nextChapter =
     orderedIndex >= 0 && orderedIndex < orderedChapters.length - 1
@@ -1100,22 +1099,11 @@ export default function NovelManuscriptPanel({
   );
   const currentWordCount = chapterLoading ? (chapter?.wordCount ?? 0) : countWords(draft);
 
-  // 章节位置和章名共用一条页头；原始标题仍用于编辑、保存及辅助技术。
-  const chapterPath = useMemo(() => {
-    if (!selectedId) return null;
-    const item = chapters.find((c) => c.id === selectedId);
-    if (!item) return null;
-    const volumeTitle = item.volumeId
-      ? (volumes.find((v) => v.id === item.volumeId)?.title ?? "")
-      : "未分卷";
-    const bucket = item.volumeId ? chaptersOf(item.volumeId) : unfiledChapters;
-    const index = bucket.findIndex((c) => c.id === item.id);
-    return { volumeTitle, ordinal: index >= 0 ? index + 1 : null };
-  }, [selectedId, chapters, volumes, chaptersOf, unfiledChapters]);
-  const chapterHeaderTitle = chapter?.title ?? "";
-  // 只有位置信息已经给出章序号时，才去掉明显分隔的重复前缀；不改原始标题。
-  const visibleChapterTitle = chapterPath?.ordinal == null ? chapterHeaderTitle
-    : chapterHeaderTitle.replace(/^第\s*(?:\d+|[零〇一二三四五六七八九十百千两]+)\s*章[\s:：、·—-]+(?=\S)/u, "");
+  const positionedChapter = orderedChapters[orderedIndex];
+  const volumeOrdinal = positionedChapter?.volumeId ? chapterIndexes.get(positionedChapter.id) : undefined;
+  const positionVolume = useMemo(() => positionedChapter?.volumeId
+    ? volumes.find(row => row.id === positionedChapter.volumeId)?.title || "未命名卷" : "",
+  [volumes, positionedChapter?.volumeId]);
 
   // 章节显示名：与章节选择器同一口径（卷名 / 章名），未分卷显式标注。
   const inspectorChapterLabel = useMemo(() => {
@@ -1551,6 +1539,10 @@ export default function NovelManuscriptPanel({
       dropTarget?.id === item.id && !isDragging ? (dropTarget.after ? "after" : "before") : null;
     const bucketRows = item.volumeId === null ? unfiledChapters : chaptersOf(item.volumeId);
     const bucketIndex = chapterIndexes.get(item.id) ?? -1;
+    const bookIndex = bookIndexes.get(item.id);
+    const displayIndex = item.volumeId === null ? bookIndex ?? -1 : bucketIndex;
+    const position = bookIndex == null ? "" : item.volumeId && bucketIndex >= 0
+      ? `卷内第 ${bucketIndex + 1} 章 · 全书第 ${bookIndex + 1} 章` : `全书第 ${bookIndex + 1} 章`;
     const canDrag = !searching && !archived && !busy && !chapterLoading;
     const chapterMenuItems = manuscriptChapterDirectoryMenu({
       archived, rows: bucketRows, index: bucketIndex, canMerge: chapters.length > 1,
@@ -1604,7 +1596,7 @@ export default function NovelManuscriptPanel({
               )}
               {!searching && (
                 <span className="manuscript-chapter-index" aria-hidden="true">
-                  {bucketIndex >= 0 ? bucketIndex + 1 : "·"}
+                  {displayIndex >= 0 ? displayIndex + 1 : "·"}
                 </span>
               )}
               <button
@@ -1612,7 +1604,8 @@ export default function NovelManuscriptPanel({
                 className="manuscript-chapter-title"
                 onClick={() => void selectChapter(item.id)}
                 aria-current={isSelected ? "true" : undefined}
-                data-tip={item.title}
+                aria-description={position || undefined}
+                data-tip={position ? `${item.title} · ${position}` : item.title}
               >
                 {item.title}
               </button>
@@ -2113,7 +2106,7 @@ export default function NovelManuscriptPanel({
                   type="search"
                   className="ws-input"
                   value={treeQuery}
-                  placeholder="搜索卷名或章节名"
+                  placeholder="卷章名 全书12 卷内3"
                   aria-label="搜索卷名或章节名"
                   onChange={(e) => setTreeQuery(e.target.value)}
                 />
@@ -2271,35 +2264,13 @@ export default function NovelManuscriptPanel({
           {selectedId && !chapterLoading && (
             <>
               <header className="manuscript-editor-head">
-                <nav className="novel-msx-breadcrumb" aria-label="章节位置">
-                  {chapterPath ? (
-                    <>
-                      <span className="novel-msx-breadcrumb-path">{chapterPath.volumeTitle}</span>
-                      {chapterPath.ordinal !== null && (
-                        <>
-                          <span className="novel-msx-breadcrumb-sep" aria-hidden="true">
-                            /
-                          </span>
-                          <span className="novel-msx-breadcrumb-path">
-                            第 {chapterPath.ordinal} 章
-                          </span>
-                        </>
-                      )}
-                      {chapter && (
-                        <>
-                          <span className="novel-msx-breadcrumb-sep" aria-hidden="true">/</span>
-                          <h2 className="manuscript-editor-title" aria-label={chapterHeaderTitle} data-tip={chapterHeaderTitle}>
-                            {visibleChapterTitle}
-                          </h2>
-                        </>
-                      )}
-                    </>
-                  ) : (
-                    <h2 className="manuscript-editor-title" data-tip={chapter?.title}>
-                      {chapter?.title ?? "（章节已删除）"}
-                    </h2>
-                  )}
-                </nav>
+                <ManuscriptChapterPosition
+                  volumeTitle={positionVolume}
+                  unfiled={positionedChapter?.volumeId === null}
+                  volumeOrdinal={volumeOrdinal == null ? null : volumeOrdinal + 1}
+                  bookOrdinal={orderedIndex < 0 ? null : orderedIndex + 1}
+                  title={chapter?.title ?? "（章节已删除）"}
+                />
                 <div className="novel-msx-head-right">
                   <ManuscriptCrossModuleActions
                     chapterId={selectedId}
@@ -2397,7 +2368,7 @@ export default function NovelManuscriptPanel({
                   </div>
                 </div>
               )}
-              {draft.length === 0 && !archived && !editorEngaged ? (
+              {emptyGuide ? (
                 <EmptyState
                   size="fill"
                   className="manuscript-blank-chapter"
