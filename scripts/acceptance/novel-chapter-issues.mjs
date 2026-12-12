@@ -162,4 +162,79 @@ export async function verifyChapterIssues({ driver, query, openManuscript, butto
     await until(() => chapter() === original, '恢复副本的测试原稿');
     return { start, resumed: true, unchangedStatus: true, restored: true };
   });
+
+  const group = () => page().getByRole('group', { name: '本章逐条核对', exact: true });
+  const control = name => button(group(), name);
+  const keyword = '逐条核对';
+  const firstText = '水尺指向子夜。';
+  const secondText = '纸页沾了雾水。';
+  const repeated = '港钟响过两次。';
+  const sample = original + '\n' + [firstText, secondText, repeated, '次日的记录', repeated].join('\n');
+  const edited = sample.replace(firstText, '改稿后水尺指向黎明。');
+  const checkSelection = async (text, start) => until(() => editor().evaluate((el, expected) =>
+    document.activeElement === el && el.selectionStart === expected.start &&
+    el.value.slice(el.selectionStart, el.selectionEnd) === expected.text, { start, text }), '本章逐条核对选区');
+  let ids;
+  await driver.step('按筛选跨轮核对，改写第一处后按新稿位置定位第二条，回列表保留搜索与当前行', async () => {
+    const round = await call('novel_review_round_save', { draft: { name: '终校' } });
+    const add = (suffix, evidence, severity, roundId = round.id) => call('novel_review_issue_save', { draft: {
+      roundId, chapterId: target.id, title: keyword + suffix, evidence, severity,
+    } });
+    const first = await add(' · 水尺时刻', firstText, 'critical');
+    const second = await add(' · 纸页的水迹与雨雾到达码头的前后顺序', secondText, 'high', duplicate.roundId);
+    const third = await add(' · 空证据', '', 'medium');
+    const fourth = await add(' · 两处钟声', repeated, 'low');
+    ids = [first.id, second.id, third.id, fourth.id];
+    assert.notEqual(first.roundId, second.roundId);
+    await editor().fill(sample);
+    await button(page(), '本章问题').click();
+    await search().fill(keyword);
+    assert.deepEqual(await rows().evaluateAll(items => items.map(el => el.dataset.issueId)), ids);
+    await button(dialog(), '定位原文 ' + first.title + ' · 终校').click();
+    await checkSelection(firstText, sample.indexOf(firstText));
+    assert(await control('上一条本章问题').isDisabled());
+    await page().keyboard.insertText('改稿后水尺指向黎明。');
+    await control('下一条本章问题').click();
+    await checkSelection(secondText, edited.indexOf(secondText));
+    assert((await control('本章问题').textContent()).includes('2/4'));
+    assert(await group().evaluate(el => el.getBoundingClientRect().right <= innerWidth &&
+      el.scrollWidth <= el.clientWidth + 1 && el.parentElement.scrollWidth <= el.parentElement.clientWidth + 1));
+    await page().screenshot({ path: path.join(driver.runDir, 'issue-stepper-960.png') });
+    await control('本章问题').click();
+    await visible(search());
+    assert.equal(await search().inputValue(), keyword);
+    assert.equal(await rows().nth(1).getAttribute('aria-current'), 'true');
+    const active = button(dialog(), '定位原文 ' + second.title + ' · ' + secondRound);
+    await until(() => active.evaluate(el => el === document.activeElement), '本章问题恢复到第二条');
+    await dialog().screenshot({ path: path.join(driver.runDir, 'issue-stepper-list.png') });
+    await button(dialog(), '返回正文').click();
+    await checkSelection(secondText, edited.indexOf(secondText));
+    return { filtered: ids.length, acrossRounds: true, shifted: edited.indexOf(secondText) - sample.indexOf(secondText) };
+  });
+
+  await driver.step('已改原句与无证据问题都不误选，遇到重复原文可继续选择，结束核对不改状态', async () => {
+    await control('上一条本章问题').click();
+    await visible(dialog().getByText(/当前正文中未找到这段原文/));
+    await button(dialog(), '返回正文').click();
+    await checkSelection(secondText, edited.indexOf(secondText));
+    await control('下一条本章问题').click();
+    await visible(dialog().getByText(/这条问题没有原文证据/));
+    await button(dialog(), '下一条问题').click();
+    await button(dialog(), '定位第 2 处').click();
+    await checkSelection(repeated, edited.lastIndexOf(repeated));
+    assert(await control('下一条本章问题').isDisabled());
+    assert((await control('本章问题').textContent()).includes('4/4'));
+    await control('结束本章核对').click();
+    await group().waitFor({ state: 'hidden' });
+    await checkSelection(repeated, edited.lastIndexOf(repeated));
+    await button(page(), '本章问题').click();
+    assert.equal(await search().inputValue(), '');
+    await button(dialog(), '返回正文').click();
+    await until(() => chapter() === edited, '只保留作者手动改写的原文');
+    const statuses = query('SELECT status FROM novel_review_issues WHERE project_id=? AND id IN (?,?,?,?)', ...ids);
+    assert.deepEqual(statuses.map(row => row.status), Array(4).fill('open'));
+    await editor().fill(original);
+    await until(() => chapter() === original, '恢复隔离副本的测试原稿');
+    return { last: edited.lastIndexOf(repeated), unchangedStatuses: statuses.length, filtersCleared: true };
+  });
 }

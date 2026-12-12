@@ -111,3 +111,34 @@
   gap: var(--space-1);
   white-space: nowrap;
 }
+
+.novel-manuscript-issue-stepper {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.novel-manuscript-issue-stepper > .ws-btn {
+  inline-size: 16em;
+  min-inline-size: 0;
+  min-block-size: var(--msx-tool-height);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.novel-manuscript-issue-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.novel-manuscript-issue-stepper > .icon-btn {
+  inline-size: var(--msx-tool-height);
+  block-size: var(--msx-tool-height);
+}
+
+.novel-manuscript-issue-stepper > .icon-btn:disabled {
+  color: var(--btn-disabled-text);
+  background: transparent;
+  cursor: not-allowed;
+}

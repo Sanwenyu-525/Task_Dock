@@ -1,11 +1,12 @@
 import { MessageSquarePlus } from "lucide-react";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import { novelChapterGet, type NovelChapter } from "../../../lib/bridge";
 import { useModuleGuard } from "../../../lib/moduleGuard";
 import type { ChapterResearchAnchor } from "./chapterResearchManuscript";
 import { ManuscriptChapterFind } from "./ManuscriptChapterFind";
-import { ManuscriptIssuesDialog } from "./ManuscriptIssuesDialog";
+import { chapterIssueResults, ManuscriptIssuesDialog, type IssueFilter } from "./ManuscriptIssuesDialog";
+import { IssueStepButtons, ManuscriptIssueStepper } from "./ManuscriptIssueStepper";
 import { ManuscriptReviewDialog } from "./ManuscriptReviewDialog";
 import { ReviewEvidenceMatches } from "./ReviewEvidenceLookup";
 import { findReviewEvidence, type ReviewEvidenceMatch } from "./reviewEvidenceLocation";
@@ -59,14 +60,11 @@ export function ManuscriptSelectionActions(props: Props) {
       data-tip="把选中的正文记为审校问题" onMouseDown={event => event.preventDefault()} onClick={capture}>
       <MessageSquarePlus size={13} aria-hidden="true" />记问题
     </button>}
-    {onOpenIssue && <button type="button" className="ws-btn" disabled={disabled}
+    {onOpenIssue && !showIssues && <button type="button" className="ws-btn" disabled={disabled}
       data-tip="查看各轮次关联到本章的审校问题" onClick={() => setShowIssues(true)}>本章问题</button>}
-    {showIssues && onOpenIssue && <ChapterIssues chapter={chapter} readOnly={readOnly}
+    {showIssues && onOpenIssue && <ChapterIssues chapter={chapter} readOnly={readOnly} disabled={disabled}
       editor={editor} draft={draft} onLocateIssue={emptyGuide ? undefined : props.onLocateIssue}
-      flush={props.flush} onOpenIssue={onOpenIssue} onClose={anchor => {
-        setShowIssues(false);
-        if (editor.current) onResume(anchor);
-      }} />}
+      flush={props.flush} onOpenIssue={onOpenIssue} onResume={onResume} onEnd={() => setShowIssues(false)} />}
     {selection && <ReviewSelection {...props} selection={selection} onClose={() => {
       setSelection(null);
       onResume(editor.current?.value === selection.manuscript ? selection.anchor : undefined);
@@ -74,10 +72,10 @@ export function ManuscriptSelectionActions(props: Props) {
   </>;
 }
 
-/** 只在作者打开列表时读取。切书、换章或关窗都会卸载列表，废弃在途请求。 */
-function ChapterIssues({ chapter, readOnly, flush, editor, draft, onLocateIssue, onOpenIssue, onClose }:
-  Pick<Props, "chapter" | "readOnly" | "flush" | "editor" | "draft" | "onLocateIssue"> & {
-  onOpenIssue: (id: string) => void; onClose: Props["onResume"];
+/** 首次打开时读取，定位后在本章内继续核对。结束、切书或换章即卸载。 */
+function ChapterIssues({ chapter, readOnly, disabled, flush, editor, draft, onLocateIssue, onOpenIssue, onResume, onEnd }:
+  Pick<Props, "chapter" | "readOnly" | "disabled" | "flush" | "editor" | "draft" | "onLocateIssue" | "onResume"> & {
+  onOpenIssue: (id: string) => void; onEnd: () => void;
 }) {
   const { projectId, id } = chapter;
   const [issues, setIssues] = useState<NovelReviewIssue[]>([]);
@@ -85,12 +83,23 @@ function ChapterIssues({ chapter, readOnly, flush, editor, draft, onLocateIssue,
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
   const [opening, setOpening] = useState(false);
+  const [showing, setShowing] = useState(true);
+  const [cursor, setCursor] = useState<{ id: string; filter: IssueFilter } | null>(null);
   const [lookup, setLookup] = useState<{
-    issue: NovelReviewIssue; text: string; found: ReturnType<typeof findReviewEvidence>;
+    issue: NovelReviewIssue; text: string; filter: IssueFilter; found: ReturnType<typeof findReviewEvidence>;
   } | null>(null);
+  const current = lookup?.issue.id ?? cursor?.id;
+  const filter = lookup?.filter ?? cursor?.filter;
+  const sequence = useMemo(() => filter ? chapterIssueResults(issues, filter).results : [], [issues, filter]);
+  const index = useMemo(() => sequence.findIndex(row => row.id === current), [sequence, current]);
   const active = useRef(false);
   const refresh = () => setAttempt(n => n + 1);
   useProjectOperationRefresh(projectId, REVIEW_OPERATION_KINDS, refresh, loading || opening);
+
+  // 外部关闭、移章或删除问题后，不能用原序号指向另一条，也不应再后台读取。
+  useEffect(() => {
+    if (!showing && !loading && (index < 0 || !onLocateIssue)) onEnd();
+  }, [showing, loading, index, onLocateIssue, onEnd]);
 
   useEffect(() => {
     let current = true;
@@ -126,27 +135,54 @@ function ChapterIssues({ chapter, readOnly, flush, editor, draft, onLocateIssue,
   }
 
   // 使用眼前的草稿，不能为定位而读回或覆盖尚未保存的编辑。
-  function locate(issue: NovelReviewIssue, text: string, match: ReviewEvidenceMatch) {
-    if (opening || loading) return;
+  function locate(issue: NovelReviewIssue, text: string, match: ReviewEvidenceMatch, filter: IssueFilter) {
+    if (opening || loading || disabled) return;
     if (!onLocateIssue || editor.current?.value !== text || draft.replace(/\r\n?/g, "\n") !== text) {
       setLookup(null);
+      setShowing(true);
       setError("正文已变化，请重新定位原文。");
       return;
     }
     onLocateIssue(id, issue.id);
-    onClose({ start: match.start, end: match.end, text: text.slice(match.start, match.end) });
+    setLookup(null);
+    setCursor({ id: issue.id, filter });
+    setShowing(false);
+    onResume({ start: match.start, end: match.end, text: text.slice(match.start, match.end) });
   }
 
-  function find(issue: NovelReviewIssue) {
+  function find(issue: NovelReviewIssue, filter: IssueFilter) {
     setError("");
     const text = draft.replace(/\r\n?/g, "\n");
     const found = findReviewEvidence(text, issue.evidence);
-    if (found.matches.length === 1) locate(issue, text, found.matches[0]);
-    else setLookup({ issue, text, found });
+    if (found.matches.length === 1) locate(issue, text, found.matches[0], filter);
+    else {
+      setLookup({ issue, text, filter, found });
+      setShowing(true);
+    }
+  }
+
+  function step(issueId: string) {
+    const target = sequence.find(row => row.id === issueId);
+    if (target && filter && !opening && !loading && !disabled) find(target, filter);
+  }
+
+  function close(end = false) {
+    if (end || !cursor) onEnd();
+    else { setShowing(false); setLookup(null); setError(""); }
+    if (editor.current) onResume();
+  }
+
+  if (!showing) {
+    const show = () => { setLoading(true); setShowing(true); refresh(); };
+    if (index < 0 || !onLocateIssue) return null;
+    return <ManuscriptIssueStepper current={sequence[index]} index={index} total={sequence.length}
+      previous={sequence[index - 1] ?? null} next={sequence[index + 1] ?? null}
+      disabled={disabled || loading} onSelect={step} onShow={show} onEnd={() => close(true)} />;
   }
 
   return <ManuscriptIssuesDialog chapterTitle={chapter.title} issues={issues} readOnly={readOnly}
-    loading={loading} error={error} onRetry={refresh} onClose={() => onClose()} onOpen={open} opening={opening}
+    loading={loading} error={error} onRetry={refresh} onClose={() => close()} onOpen={open} opening={opening}
+    resume={lookup ? { id: lookup.issue.id, filter: lookup.filter } : cursor}
     onLocate={onLocateIssue ? find : undefined}
     lookup={lookup && <div className="novel-review-reference-content">
       <strong className="novel-manuscript-issues-text">{lookup.issue.title} · {lookup.issue.roundName}</strong>
@@ -155,10 +191,13 @@ function ChapterIssues({ chapter, readOnly, flush, editor, draft, onLocateIssue,
           onClick={() => { setLookup(null); setError(""); }}>返回问题列表</button>
         <button type="button" className="btn sm" disabled={opening}
           onClick={() => open(lookup.issue.id)}>查看问题详情</button>
+        {index >= 0 && sequence.length > 1 && <IssueStepButtons showLabels disabled={opening || disabled}
+          previous={sequence[index - 1] ?? null} next={sequence[index + 1] ?? null} onSelect={step} />}
       </div>
       {lookup.found.matches.length ? <ReviewEvidenceMatches found={lookup.found} evidence={lookup.issue.evidence}
         onPage={found => setLookup({ ...lookup, found })}
-        onLocate={match => locate(lookup.issue, lookup.text, match)} />
+        onLocate={match => locate(lookup.issue, lookup.text, match, lookup.filter)} />
+        : !lookup.issue.evidence.trim() ? <span role="status">这条问题没有原文证据，可查看问题详情。</span>
         : <>
           <span role="status">当前正文中未找到这段原文。原文可能已修改，请核对问题证据。</span>
           <p className="novel-review-evidence-quote">{lookup.issue.evidence}</p>

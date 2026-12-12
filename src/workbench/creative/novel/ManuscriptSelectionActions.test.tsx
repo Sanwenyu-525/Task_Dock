@@ -305,3 +305,82 @@ it("找不到原句时可返回原筛选并恢复焦点，也能打开问题详�
   await waitFor(() => expect(api.open).toHaveBeenCalledWith("issue-1"));
   expect(api.locate).not.toHaveBeenCalled();
 });
+
+it("定位后按原筛选跨轮逐条核对，重新按当前草稿算偏移，首尾停止且退出不改变问题", async () => {
+  const other = { ...round, id: "round-2", name: "二校" };
+  api.load.mockResolvedValue({ rounds: [round, other], issues: [
+    issue({ title: "核灯 · 蓝", evidence: "蓝", severity: "critical" }),
+    issue({ id: "skip", title: "检查地名", evidence: "港口" }),
+    issue({ id: "green", title: "核灯 · 绿", evidence: "绿", severity: "low",
+      roundId: other.id, roundName: other.name, status: "fixed" }),
+  ] });
+  const view = render(<Writer draft="蓝，港口，绿" />);
+  fireEvent.click(button("本章问题"));
+  fireEvent.click(await screen.findByText("全部 3"));
+  fireEvent.change(screen.getByLabelText("搜索本章问题"), { target: { value: "核灯" } });
+  fireEvent.click(button("定位原文 核灯 · 蓝 · " + round.name));
+  expect(button("上一条本章问题")).toHaveProperty("disabled", true);
+  expect(button("本章问题").textContent).toContain("1/2");
+  const changed = "灯光已改，港口，绿";
+  view.rerender(<Writer draft={changed} />);
+  editor().value = changed;
+  fireEvent.click(button("下一条本章问题"));
+  expect(api.resume).toHaveBeenLastCalledWith({ start: changed.length - 1, end: changed.length, text: "绿" });
+  expect(api.locate).toHaveBeenLastCalledWith("ch1", "green");
+  expect(button("下一条本章问题")).toHaveProperty("disabled", true);
+  expect(api.load).toHaveBeenCalledOnce();
+  fireEvent.click(button("本章问题"));
+  await screen.findByDisplayValue("核灯");
+  expect(button("全部 3").getAttribute("aria-pressed")).toBe("true");
+  expect(button("打开问题 核灯 · 绿 · 二校").getAttribute("aria-current")).toBe("true");
+  expect(document.activeElement).toBe(button("定位原文 核灯 · 绿 · 二校"));
+  fireEvent.click(button("返回正文"));
+  fireEvent.click(button("上一条本章问题"));
+  expect(screen.getByText(/当前正文中未找到这段原文/)).toBeTruthy();
+  fireEvent.click(button("返回正文"));
+  expect(api.locate).toHaveBeenCalledTimes(2);
+  expect(button("本章问题").textContent).toContain("2/2");
+  fireEvent.click(button("结束本章核对"));
+  expect(screen.queryByRole("group", { name: "本章逐条核对" })).toBeNull();
+  fireEvent.click(button("本章问题"));
+  await screen.findByText("未关闭 2");
+  expect(screen.getByLabelText("搜索本章问题")).toHaveProperty("value", "");
+  expect(api.flush).not.toHaveBeenCalled();
+  expect(api.save).not.toHaveBeenCalled();
+});
+
+it("无原文与重复证据不替作者选择，明确定位后更新返回对象，换章即退出", async () => {
+  api.load.mockResolvedValue({ rounds: [round], issues: [
+    issue({ evidence: "甲" }), issue({ id: "none", evidence: "", title: "无原文" }),
+    issue({ id: "many", evidence: "乙", title: "多处" }),
+  ] });
+  const view = render(<Writer draft="甲乙乙" />);
+  fireEvent.click(button("本章问题"));
+  fireEvent.click(await screen.findByRole("button", { name: locateLabel }));
+  fireEvent.click(button("下一条本章问题"));
+  expect(screen.getByText(/没有原文证据/)).toBeTruthy();
+  fireEvent.click(button("下一条问题"));
+  expect(api.locate).toHaveBeenCalledOnce();
+  fireEvent.click(button("定位第 2 处"));
+  expect(api.locate).toHaveBeenLastCalledWith("ch1", "many");
+  expect(api.resume).toHaveBeenLastCalledWith({ start: 2, end: 3, text: "乙" });
+  expect(button("本章问题").textContent).toContain("3/3");
+  view.rerender(<Writer id="ch2" draft="甲乙乙" />);
+  expect(screen.queryByRole("button", { name: "上一条本章问题" })).toBeNull();
+  expect(api.load).toHaveBeenCalledOnce();
+});
+
+it("重读时当前问题已关闭，不把原序号交给另一条，也不再次选中正文", async () => {
+  const rest = issue({ id: "other", evidence: "乙", title: "另一个问题" });
+  api.load.mockResolvedValueOnce({ rounds: [round], issues: [issue({ evidence: "甲" }), rest] })
+    .mockResolvedValueOnce({ rounds: [round], issues: [issue({ evidence: "甲", status: "fixed" }), rest] });
+  render(<Writer draft="甲乙" />);
+  fireEvent.click(button("本章问题"));
+  fireEvent.click(await screen.findByRole("button", { name: locateLabel }));
+  fireEvent.click(button("本章问题"));
+  await screen.findByText("另一个问题");
+  expect(screen.queryByRole("button", { current: true })).toBeNull();
+  fireEvent.click(button("返回正文"));
+  expect(screen.queryByRole("group", { name: "本章逐条核对" })).toBeNull();
+  expect(api.locate).toHaveBeenCalledOnce();
+});

@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog, EmptyState, SearchField, StatusBadge } from "../../../components/ui";
 import {
   issueIsOpen, issueLocationLabel, REVIEW_ISSUE_SEVERITY_LABELS, REVIEW_ISSUE_STATUS_LABELS,
@@ -7,8 +7,20 @@ import {
 } from "./revisionsReview";
 import "./reviewReferenceList.css";
 
+export type IssueFilter = { onlyOpen: boolean; query: string };
+
+export function chapterIssueResults(issues: NovelReviewIssue[], { onlyOpen, query }: IssueFilter) {
+  const keyword = query.trim().toLowerCase();
+  const openIssues = issues.filter(issueIsOpen);
+  const scoped = onlyOpen ? openIssues : issues;
+  const results = keyword ? scoped.filter(issue =>
+    [issue.title, issue.roundName, issue.evidence, issue.description, issue.suggestedAction]
+      .some(text => text.toLowerCase().includes(keyword))) : scoped;
+  return { openIssues, scoped, results };
+}
+
 export function ManuscriptIssuesDialog({
-  chapterTitle, issues, loading, error, onRetry, onClose, onOpen, onLocate, lookup, opening, readOnly,
+  chapterTitle, issues, loading, error, onRetry, onClose, onOpen, onLocate, lookup, opening, readOnly, resume,
 }: {
   chapterTitle: string;
   issues: NovelReviewIssue[];
@@ -17,20 +29,27 @@ export function ManuscriptIssuesDialog({
   onRetry: () => void;
   onClose: () => void;
   onOpen: (issueId: string) => void;
-  onLocate?: (issue: NovelReviewIssue) => void;
+  onLocate?: (issue: NovelReviewIssue, filter: IssueFilter) => void;
+  resume?: { id: string; filter: IssueFilter } | null;
   lookup?: ReactNode;
   opening: boolean;
   readOnly: boolean;
 }) {
-  const [onlyOpen, setOnlyOpen] = useState(true);
-  const [query, setQuery] = useState("");
-  const restoreFocus = useRef<string | null>(null);
+  const [onlyOpen, setOnlyOpen] = useState(resume?.filter.onlyOpen ?? true);
+  const [query, setQuery] = useState(resume?.filter.query ?? "");
+  const restoreFocus = useRef(resume?.id);
+  useLayoutEffect(() => {
+    if (lookup) restoreFocus.current = resume?.id;
+  }, [lookup, resume?.id]);
   const keyword = query.trim().toLowerCase();
-  const openIssues = issues.filter(issueIsOpen);
-  const scoped = onlyOpen ? openIssues : issues;
-  const results = keyword ? scoped.filter(issue =>
-    [issue.title, issue.roundName, issue.evidence, issue.description, issue.suggestedAction]
-      .some(text => text.toLowerCase().includes(keyword))) : scoped;
+  const { openIssues, scoped, results } = chapterIssueResults(issues, { onlyOpen, query });
+
+  function focusRow(button: HTMLButtonElement | null, id: string) {
+    if (button && restoreFocus.current === id) {
+      restoreFocus.current = undefined;
+      button.focus();
+    }
+  }
 
   return <Dialog open title="本章问题" size="lg" panelClassName="novel-manuscript-issues"
     onClose={() => { if (!opening) onClose(); }} dismissOnScrim={!opening}
@@ -64,7 +83,9 @@ export function ManuscriptIssuesDialog({
             hint={onlyOpen ? "试试切换到「全部」，或清除搜索。" : "请更换关键词或清除搜索。"} />
           : <ul className="novel-manuscript-issues-list" key={`${onlyOpen}:${keyword}`}>
             {results.map(issue => <li key={issue.id}>
-              <button type="button" className="novel-review-issue-row" data-issue-id={issue.id}
+              <button type="button" className={`novel-review-issue-row${issue.id === resume?.id ? " is-selected" : ""}`}
+                data-issue-id={issue.id} aria-current={issue.id === resume?.id ? "true" : undefined}
+                ref={button => { if (!onLocate || !issue.evidence.trim()) focusRow(button, issue.id); }}
                 aria-label={`打开问题 ${issue.title} · ${issue.roundName}`}
                 disabled={opening} onClick={() => onOpen(issue.id)}>
                 <StatusBadge tone={issue.severity === "critical" || issue.severity === "high" ? "danger" : "neutral"}>
@@ -84,13 +105,8 @@ export function ManuscriptIssuesDialog({
               </button>
               {onLocate && issue.evidence.trim() && <button type="button" className="btn sm novel-manuscript-issues-locate"
                 aria-label={`定位原文 ${issue.title} · ${issue.roundName}`}
-                ref={button => {
-                  if (button && restoreFocus.current === issue.id) {
-                    restoreFocus.current = null;
-                    button.focus();
-                  }
-                }}
-                disabled={opening} onClick={() => { restoreFocus.current = issue.id; onLocate(issue); }}>
+                ref={button => focusRow(button, issue.id)}
+                disabled={opening} onClick={() => { restoreFocus.current = issue.id; onLocate(issue, { onlyOpen, query }); }}>
                 定位原文
               </button>}
             </li>)}
