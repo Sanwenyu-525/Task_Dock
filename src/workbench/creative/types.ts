@@ -107,7 +107,10 @@ type PresentationReturnTarget = {
   moduleId: "timeline"; eventId: string; presentationId: string; relationId?: never; returnTo?: TimelineOrigin;
 };
 
+type BetaReadReturnTarget = { moduleId: "publish"; exportId: string; betaReadFeedbackId: string };
+
 export type ManuscriptReturnTarget =
+  | BetaReadReturnTarget
   | OutlineNodeTarget
   | OutlineProgressTarget
   | ManuscriptIssueReturnTarget
@@ -123,7 +126,7 @@ export type CreativeNavigationTarget =
   | PresentationReturnTarget
   | { moduleId: "revisions"; chapterId: string; returnTo?: ManuscriptReturnTarget;
       comparison?: { beforeId: string; afterId: string | null } }
-  | { moduleId: "publish"; exportId: string; betaReadFeedbackId: string }
+  | BetaReadReturnTarget
   | { moduleId: "manuscript"; chapterId: string; returnTo: ManuscriptReturnTarget }
   | ({ moduleId: "threads"; returnTo?: ContinuityFindingTarget } & (
       | { threadId: string; threadLinkId?: never }

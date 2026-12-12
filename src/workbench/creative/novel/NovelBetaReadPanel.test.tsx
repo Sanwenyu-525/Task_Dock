@@ -42,7 +42,7 @@ const bookRound: NovelReviewRound = {
 function reviews(rounds = [bookRound]): NovelReviewSnapshot {
   return { rounds, issues: [], history: [], summary: { rounds: rounds.length, activeRounds: 1, issues: 0, unresolved: 0, fixed: 0, high: 0, stale: 0 } };
 }
-const props = { projectId: "p", exportDetail: edition, archived: false, onOpenIssue: vi.fn() };
+const props = { projectId: "p", exportDetail: edition, archived: false, onOpenIssue: vi.fn(), onOpenManuscript: vi.fn() };
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(api.novelBetaReadSnapshot).mockResolvedValue({ rounds: [readerRound], feedback: [original] });
@@ -144,6 +144,8 @@ it.each([false, true])("跨读者只检索本次交付并按 ID 打开重名意�
   expect(local.value).toBe("");
   expect(screen.queryByLabelText("搜索读者、反馈标题或原文")).toBeNull();
   expect(screen.getByText(target.body)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "打开当前正文" }));
+  expect(props.onOpenManuscript).toHaveBeenCalledExactlyOnceWith("c2", target.id);
   if (!archived) {
     fireEvent.click(screen.getByRole("button", { name: "转为审校问题" }));
     await waitFor(() => expect(api.novelBetaReadFeedbackConvert).toHaveBeenCalledWith("p", target.id, bookRound.id));
@@ -163,6 +165,7 @@ it("搜索同名反馈原文只转换命中的记录，空结果不保留旧详�
   fireEvent.change(search, { target: { value: "  港口  " } });
   expect(screen.getByText(second.body)).toBeTruthy();
   expect(draft.value).toBe("待核对");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "打开当前正文" }).disabled).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "清空未保存反馈" }));
   fireEvent.click(screen.getByRole("button", { name: "转为审校问题" }));
   await waitFor(() => expect(api.novelBetaReadFeedbackConvert).toHaveBeenCalledWith("p", second.id, bookRound.id));
@@ -444,10 +447,12 @@ it("原章删除后从原反馈直读交付正文，转换和新建轮次仍禁�
     chapterTitle: "同名", revisionId: "v8", revisionNo: 8, contentSha256: "hash2", chapterState: "deleted",
     currentChapterTitle: null, mergedTargetChapterId: null, content: "删除前交付正文", readFrom: "export_file", unavailableReason: null });
   vi.mocked(novelReviewSnapshot).mockResolvedValue(reviews([]));
+  vi.mocked(novelChapterList).mockResolvedValue({ chapters: [], truncated: false });
   render(<NovelBetaReadPanel {...props} initialFeedbackId="feedback-1" />);
   const detail = await screen.findByRole("region", { name: "试读反馈：转折生硬" });
   expect(await within(detail).findByText("删除前交付正文")).toBeTruthy();
   expect(detail.textContent).toContain("原章已删除");
+  expect(within(detail).queryByRole("button", { name: "打开当前正文" })).toBeNull();
   expect(within(detail).getByRole<HTMLButtonElement>("button", { name: "转为审校问题" }).disabled).toBe(true);
   expect(within(detail).getByRole<HTMLButtonElement>("button", { name: "新建审校轮次" }).disabled).toBe(true);
   expect(screen.queryByText(/创建一个轮次后，可以继续处理这条反馈/)).toBeNull();

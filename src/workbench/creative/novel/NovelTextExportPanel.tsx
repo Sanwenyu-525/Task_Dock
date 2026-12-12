@@ -193,6 +193,9 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
             }}>{betaReadOpen ? "收起试读反馈" : "试读反馈"}</button>
           {betaReadOpen && <NovelBetaReadPanel key={record.id} projectId={projectId} archived={archived}
             exportDetail={detail} initialFeedbackId={betaReadEntry?.feedbackId}
+            onOpenManuscript={navigateTo ? (chapterId, betaReadFeedbackId) => navigateTo({
+              moduleId: "manuscript", chapterId, returnTo: { moduleId: "publish", exportId: record.id, betaReadFeedbackId },
+            }) : undefined}
             onOpenIssue={navigateTo ? (issueId) => navigateTo({ moduleId: "review", issueId }) : undefined} />}
           <h4>本次交付的实际章节与版本</h4>
           <p className="novel-meta">稿内序号表示这份交付稿的排列位置；卷名、原章名与版本均保存自导出时。</p>

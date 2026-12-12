@@ -24,9 +24,10 @@ export function useManuscriptChapterEntry(projectId: string, entry: Entry) {
     if (requested) {
       applied.current = true;
       const chapter = chapters.find(row => row.id === requested && row.projectId === projectId);
-      if (!chapter && issueReturn?.chapterId === requested && issueReturn.target.moduleId === "storyPlanning") {
+      if (!chapter && issueReturn?.chapterId === requested &&
+        (issueReturn.target.moduleId === "storyPlanning" || issueReturn.target.moduleId === "publish")) {
         onInitialChapterApplied?.();
-        onNotice("info", "progress" in issueReturn.target
+        onNotice("info", issueReturn.target.moduleId === "publish" ? "原章已不在当前目录，已返回试读反馈。" : "progress" in issueReturn.target
           ? "当前目录已找不到该章节，已返回进度对照。"
           : "当前目录已找不到大纲关联的章节，已返回来源节点。");
         issueReturn.onReturn();

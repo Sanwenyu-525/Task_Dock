@@ -42,12 +42,13 @@ function eligibleRound(round: NovelReviewRound, feedback: BetaReadFeedback, chap
 }
 
 /** 父层确认离开草稿后，按 projectId/exportId 挂载对应的不可变导出版本。 */
-export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialFeedbackId, onOpenIssue }: {
+export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialFeedbackId, onOpenIssue, onOpenManuscript }: {
   projectId: string;
   exportDetail: NovelExportDetail;
   archived: boolean;
   initialFeedbackId?: string;
   onOpenIssue?: (issueId: string) => void;
+  onOpenManuscript?: (chapterId: string, feedbackId: string) => void;
 }) {
   const [snapshot, setSnapshot] = useState<BetaReadSnapshot | null>(null);
   const [review, setReview] = useState<NovelReviewSnapshot | null>(null);
@@ -90,6 +91,9 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
   const selectedReviewRoundId = eligible.some(row => row.id === reviewRoundId) ? reviewRoundId : eligible[0]?.id ?? "";
   const linkedIssue = selected?.issueId ? review?.issues.find(row => row.id === selected.issueId && row.projectId === projectId) : undefined;
   const manifestChapter = selected?.chapterId ? exportDetail.chapters.find(row => row.chapterId === selected.chapterId) : undefined;
+  const manuscriptSource = onOpenManuscript && exportDetail.record.projectId === projectId ? manifestChapter : undefined;
+  const currentChapter = manuscriptSource
+    ? chapters.find(row => row.projectId === projectId && row.id === manuscriptSource.chapterId) : undefined;
 
   const reload = useCallback(async () => {
     const current = ++request.current;
@@ -267,6 +271,18 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
           <h4>{selected.title}</h4><p className="novel-meta">记录时间 {formatLocalizedDateTime(selected.createdAt)}</p>
           <p>{!selected.chapterId ? "整份交付稿反馈" : manifestChapter ? chapterLabel(manifestChapter) : "此章节不在当前导出清单中"}</p>
           <p className="novel-beta-read-body">{selected.body}</p>
+          {onOpenManuscript && manuscriptSource && currentChapter && <div className="novel-beta-read-actions">
+            {currentChapter.title !== manuscriptSource.chapterTitle && <span className="novel-meta">现章名：{currentChapter.title}</span>}
+            <button type="button" className="novel-btn-ghost" disabled={dirty || busy || loading || Boolean(loadError)}
+              onClick={() => onOpenManuscript(currentChapter.id, selected.id)}>打开当前正文</button>
+            {dirty && !busy && <span className="novel-meta">请先保存或清空试读草稿。</span>}
+          </div>}
+          {manuscriptSource && !currentChapter && !loading && !loadError && (chapterError
+            ? <div className="novel-beta-read-actions">
+              {selected.issueId && <span role="alert">当前章节读取失败：{chapterError}</span>}
+              <button type="button" className="novel-pub-link" disabled={busy} onClick={() => void reload()}>重试读取当前章节</button>
+            </div>
+            : <p className="novel-meta">原章已不在当前目录中，无法打开当前正文。</p>)}
           <BetaReadOriginalReader key={selected.id} projectId={projectId} roundId={selected.roundId}
             chapterId={selected.chapterId} chapters={exportDetail.chapters} defaultOpen={!selected.sourceAvailable} />
           {selected.issueId ? <div className="novel-beta-read-convert">

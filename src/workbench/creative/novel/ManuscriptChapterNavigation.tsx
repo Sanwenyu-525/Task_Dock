@@ -54,7 +54,7 @@ export function ManuscriptCrossModuleActions({
         <button type="button" className="ws-btn" disabled={disabled} onMouseDown={keepEditorFocused} onClick={issueReturn.onReturn}>
           {issueReturn.target.moduleId === "storyPlanning" && "progress" in issueReturn.target
             ? "返回进度对照"
-            : { storyPlanning: "返回大纲节点", review: "返回审校问题", continuity: "返回连续性问题", threads: "返回伏笔与线索", scenePlanning: "返回场景规划", timeline: "返回叙事呈现", characterArcs: "返回弧光节点" }[issueReturn.target.moduleId]}
+            : { publish: "返回试读反馈", storyPlanning: "返回大纲节点", review: "返回审校问题", continuity: "返回连续性问题", threads: "返回伏笔与线索", scenePlanning: "返回场景规划", timeline: "返回叙事呈现", characterArcs: "返回弧光节点" }[issueReturn.target.moduleId]}
         </button>
       )}
       {currentBook && <BookResearchResources projectId={currentBook.id} projectName={currentBook.name}

@@ -117,6 +117,7 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
 
   await check("试读原稿对比同名章现稿，未改章一致，改稿章显示交付 v1 与现稿差异", async () => {
     const whole = betaRead().getByRole("region", { name: `试读反馈：${deferredTitle}`, exact: true });
+    assert.equal(await button("打开当前正文", whole).count(), 0);
     const comparison = scope => scope.getByRole("region", { name: "交付原稿与当前正文对比", exact: true });
     await button("阅读当时交付原稿", whole).click();
     await visible(whole.getByText("河对岸传来回声。", { exact: true }));
@@ -143,6 +144,41 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     assert.equal(await original.innerText(), "他听到回声，认出了铜钟。");
     await button("收起当时交付原稿", detail()).click();
     return { chapterId, otherChapterId, oldRevisionId, screenshot };
+  });
+
+  const revised = "他听见三短一长的钟鸣，想起昨晚在泵房见过的铜钟。\n钟身上还刻着渡船的名字。";
+  const manuscript = id => readDb("SELECT content FROM novel_chapters WHERE project_id=? AND id=?", projectId, id).content;
+  await check("章级反馈直达现稿，改后立即返回原反馈并核对交付版本", async () => {
+    await button("打开当前正文", detail()).click();
+    const editor = workspace.getByRole("textbox", { name: chapterTitle + "正文", exact: true });
+    await visible(editor);
+    assert.equal(await editor.inputValue(), "他听见三短一长的钟鸣，想起昨晚在泵房见过的铜钟。");
+    await editor.fill(revised);
+    await button("返回试读反馈").click();
+    await visible(detail().getByText(originalFeedback, { exact: true }));
+    await until(() => detail().evaluate(node => node === document.activeElement), "返回原反馈并聚焦");
+    assert.equal(manuscript(chapterId), revised);
+    assert.equal(manuscript(otherChapterId), "河对岸传来回声。");
+    assert.equal(feedback().issue_id, null);
+    await button("阅读当时交付原稿", detail()).click();
+    await visible(detail().getByText("他听到回声，认出了铜钟。", { exact: true }));
+    await button("与当前正文对比", detail()).click();
+    await visible(detail().getByText(/钟身上还刻着渡船的名字/));
+    const screenshot = await capture("manuscript-return");
+    await button("收起当时交付原稿", detail()).click();
+    return { chapterId, feedbackId, oldExportId, screenshot };
+  });
+
+  await check("从正文查看版本后直接返回同一条试读反馈", async () => {
+    await button("打开当前正文", detail()).click();
+    await visible(button("返回试读反馈"));
+    await button("版本与差异").click();
+    await visible(button("第 1 版快照"));
+    await visible(button("第 2 版快照"));
+    await button("返回试读反馈").click();
+    await visible(detail().getByText(originalFeedback, { exact: true }));
+    assert.equal(manuscript(chapterId), revised);
+    return { chapterId, feedbackId, oldExportId };
   });
 
   await check("按原话和标题找回反馈，无匹配时不提供旧反馈的转换入口", async () => {
@@ -334,6 +370,8 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     await projects.getByRole("button", { name: new RegExp(projectName) }).click({ timeout: 90000 });
     await openOldExport();
     const results = await lookup(readerName);
+    assert.equal(manuscript(chapterId), revised);
+    assert.equal(manuscript(otherChapterId), "河对岸传来回声。");
     await select("跨读者审校关联状态", /^已关联$/);
     assert.equal(await results.getByRole("button").count(), 1);
     await results.getByRole("button", { name: new RegExp(feedbackTitle) }).click();
