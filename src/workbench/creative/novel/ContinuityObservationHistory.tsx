@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CONTINUITY_SCOPE_LABELS, continuitySourceLabel, continuityStatusLabel, evidenceTypeLabel, stampText,
   type NovelContinuityFinding, type NovelContinuityObservation, type NovelContinuityObservationPage,
   type NovelContinuityObservationSummary } from "./continuity";
-import { novelContinuityObservationsList } from "./continuityIpc";
+import { novelContinuityObservationGet, novelContinuityObservationsList } from "./continuityIpc";
 import type { NovelChapterSummary } from "./types";
 import type { NovelScenePlan } from "./timelineScene";
 import { errorText } from "./shared";
@@ -44,7 +44,20 @@ function historicalName(kind: "chapter" | "scene", id: string | null, names: Dir
   return `${then} · 现名：${current.title || `未命名${label}`}${current.suffix}`;
 }
 
-function ObservationEntry({ item, chapters, scenes }: { item: NovelContinuityObservation; chapters?: Directory; scenes?: Directory }) {
+type OpenCurrentChapter = (chapterId: string, observationId: string) => void;
+
+function ObservationEntry({ item, chapters, scenes, onOpenCurrentChapter, reveal }: {
+  reveal?: boolean;
+  item: NovelContinuityObservation; chapters?: Directory; scenes?: Directory; onOpenCurrentChapter?: OpenCurrentChapter;
+}) {
+  const summary = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const node = summary.current;
+    if (!reveal || !node || !(node.parentElement instanceof HTMLDetailsElement)) return;
+    node.parentElement.open = true;
+    node.focus({ preventScroll: true });
+    node.scrollIntoView?.({ block: "center" });
+  }, [reveal, item.id]);
   const { snapshot, baseline } = item;
   const { scopeKind, scopeId } = baseline;
   const original = item.runAvailable && scopeId ? item.runScopeName?.trim() : undefined;
@@ -54,7 +67,7 @@ function ObservationEntry({ item, chapters, scenes }: { item: NovelContinuityObs
   const { interval, order, other } = partitionTimelineEvidence(snapshot);
   const checkedRule = baseline.rules.find(rule => rule.id === snapshot.ruleId);
   return <details className="novel-revision-preview">
-    <summary>第 {item.sequence} 次 · {resultText(item)} · {stampText(item.createdAt)} · {CONTINUITY_SCOPE_LABELS[scopeKind]}{original && `《${original}》`}</summary>
+    <summary ref={summary}>第 {item.sequence} 次 · {resultText(item)} · {stampText(item.createdAt)} · {CONTINUITY_SCOPE_LABELS[scopeKind]}{original && `《${original}》`}</summary>
     <div className="novel-cnt-info-list">
       <p><strong>{snapshot.title}</strong></p>
       {item.outcome === "not_matched" && checkedRule && checkedRule.version !== snapshot.ruleVersion &&
@@ -81,9 +94,14 @@ function ObservationEntry({ item, chapters, scenes }: { item: NovelContinuityObs
           ? original || historicalName("chapter", chapter.chapterId, chapters)
           : current ? `当前章名：${current.title || "未命名章节"}${current.suffix}`
             : chapters ? "当前目录未找到该章节" : "当前目录未加载";
-        return <li key={chapter.chapterId}>{name} · {chapter.available
-          ? chapter.revision == null ? "当时未记录修订号" : `当时修订号 ${chapter.revision}`
-          : "检查时章节已不可用"}</li>;
+        return <li key={chapter.chapterId}>
+          <span>{name} · {chapter.available
+            ? chapter.revision == null ? "当时未记录修订号" : `当时修订号 ${chapter.revision}`
+            : "检查时章节已不可用"}</span>
+          {current && onOpenCurrentChapter && <button type="button" className="novel-btn"
+            aria-description={`${current.title || "未命名章节"}${current.suffix}`}
+            onClick={() => onOpenCurrentChapter(chapter.chapterId, item.id)}>打开当前正文</button>}
+        </li>;
       })}</ul> : <p className="novel-meta">此轮没有关联的章节正文版本。</p>}
       <details className="novel-revision-preview">
         <summary>查看原始标识</summary>
@@ -110,10 +128,18 @@ function checkedPage(page: NovelContinuityObservationPage, projectId: string, fi
 }
 
 /** 展开时才读取历史；分页失败保留已有证据，换问题或刷新后旧响应失效。 */
-export function ContinuityObservationHistory({ finding, chapters, scenes }: {
+export function ContinuityObservationHistory({ finding, chapters, scenes, onOpenCurrentChapter, revealObservationId }: {
+  revealObservationId?: string;
   finding: NovelContinuityFinding; chapters?: NovelChapterSummary[]; scenes?: NovelScenePlan[];
+  onOpenCurrentChapter?: OpenCurrentChapter;
 }) {
   const [open, setOpen] = useState(false);
+  const [focusedId, setFocusedId] = useState<string>();
+  useEffect(() => {
+    if (!revealObservationId) return;
+    setFocusedId(revealObservationId);
+    setOpen(true);
+  }, [revealObservationId]);
   const [attempt, setAttempt] = useState(0);
   const [page, setPage] = useState<PageState>(empty);
   const request = useRef(0), pending = useRef(false);
@@ -125,14 +151,21 @@ export function ContinuityObservationHistory({ finding, chapters, scenes }: {
     if (!open) { pending.current = false; return; }
     pending.current = true;
     setPage({ ...empty, loading: true });
-    void novelContinuityObservationsList({ projectId, findingId }).then(value => {
+    // 直接按 ID 取回离开时的记录，期间新增复查不会改变返回位置。
+    const load = focusedId
+      ? novelContinuityObservationGet(projectId, focusedId).then(item => {
+          if (item.id !== focusedId) throw new Error("未找到离开时的复查记录。");
+          return { items: [item], offset: 0, limit: 1, total: 1, hasMore: false };
+        })
+      : novelContinuityObservationsList({ projectId, findingId });
+    void load.then(value => {
       const result = checkedPage(value, projectId, findingId, 0);
       if (request.current === token) setPage({ items: result.items, total: result.total, nextOffset: result.offset + result.items.length, hasMore: result.hasMore, loading: false, error: "" });
     }).catch(cause => {
       if (request.current === token) setPage({ ...empty, error: errorText(cause) });
     }).finally(() => { if (request.current === token) pending.current = false; });
     return () => { request.current += 1; pending.current = false; };
-  }, [open, projectId, findingId, finding.revision, latest?.id, attempt]);
+  }, [open, focusedId, projectId, findingId, finding.revision, latest?.id, attempt]);
 
   async function loadMore() {
     if (pending.current || !open) return;
@@ -157,13 +190,18 @@ export function ContinuityObservationHistory({ finding, chapters, scenes }: {
       <p className="novel-meta">{stampText(latest.createdAt)} · {coverageText(latest.coverage)}</p>
       <p className="novel-meta">当前人工状态：{continuityStatusLabel(finding.status)}。检查结果不会自动改变人工处理记录。</p>
     </div> : <p className="novel-meta">尚无分次检查记录；原问题与人工处理历史保留。</p>}
-    <details className="novel-revision-preview" onToggle={event => setOpen(event.currentTarget.open)}>
+    <details className="novel-revision-preview" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
       <summary>查看历次检查与旧证据</summary>
       {open && <div aria-busy={page.loading}>
-        {page.items.map(item => <ObservationEntry key={item.id} item={item} chapters={chapterNames} scenes={sceneNames} />)}
+        {focusedId && <div className="novel-cnt-history-return">
+          <span className="novel-meta">从正文返回 · 仅显示出发时的记录</span>
+          <button type="button" className="novel-btn novel-btn-ghost" onClick={() => setFocusedId(undefined)}>查看全部检查记录</button>
+        </div>}
+        {page.items.map(item => <ObservationEntry reveal={item.id === focusedId} key={item.id} item={item} chapters={chapterNames} scenes={sceneNames}
+          onOpenCurrentChapter={onOpenCurrentChapter} />)}
         {page.loading && <p className="novel-meta" role="status">正在读取检查记录…</p>}
         {!page.loading && !page.error && !page.items.length && <p className="novel-meta">还没有保存分次记录；以前的状态历史仍在下方保留。</p>}
-        {page.items.length > 0 && <p className="novel-meta">已加载 {page.items.length} / {page.total} 次记录</p>}
+        {!focusedId && page.items.length > 0 && <p className="novel-meta">已加载 {page.items.length} / {page.total} 次记录</p>}
         {page.error && <div className="novel-load-error" role="alert">
           <span>检查记录读取失败：{page.error}</span>
           <button type="button" className="novel-btn" disabled={page.loading} onClick={() => page.items.length ? void loadMore() : setAttempt(value => value + 1)}>重试读取记录</button>

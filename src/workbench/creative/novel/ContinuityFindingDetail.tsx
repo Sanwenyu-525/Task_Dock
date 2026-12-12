@@ -6,7 +6,7 @@ import { confidenceText, continuitySeverityLabel, continuitySourceLabel,
   type ContinuitySeverity, type ContinuityStatus, type NovelContinuityEvidence, type NovelContinuityFinding } from "./continuity";
 import type { NovelChapterSummary } from "./types";
 import type { NovelScenePlan } from "./timelineScene";
-import type { CreativeModuleProps } from "../types";
+import type { ContinuityFindingTarget, CreativeModuleProps } from "../types";
 import { ContinuityObjectLink, ContinuityObjectNavigation } from "./ContinuityObjectNavigation";
 import { ContinuityReviewLink } from "./ContinuityReviewLink";
 import { ContinuityFindingRecord } from "./ContinuityFindingRecord";
@@ -49,9 +49,9 @@ interface DetailProps {
   onDelete: (finding: NovelContinuityFinding) => void;
   chapters: NovelChapterSummary[];
   scenes: NovelScenePlan[];
-  onOpenChapter?: (chapterId: string) => void;
+  onOpenChapter?: (chapterId: string, observationId?: string) => void;
   navigationUnavailable?: string;
-  reveal: boolean;
+  reveal: ContinuityFindingTarget | null;
   onRevealed: () => void;
   navigateTo?: CreativeModuleProps["navigateTo"];
   refreshKey: unknown;
@@ -164,6 +164,8 @@ export function ContinuityFindingDetail({ finding, filtered, archived, busy, onS
 
       <p className="novel-cnt-explanation">{finding.explanation}</p>
       <ContinuityObservationHistory key={`${finding.projectId}:${finding.id}`} finding={finding}
+        revealObservationId={reveal?.observationId}
+        onOpenCurrentChapter={busy || writeBlocked || navigationUnavailable ? undefined : onOpenChapter}
         chapters={navigationUnavailable ? undefined : chapters} scenes={navigationUnavailable ? undefined : scenes} />
 
       <section className="novel-continuity-target" aria-label="发现目标">

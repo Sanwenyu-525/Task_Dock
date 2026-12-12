@@ -2,6 +2,15 @@
   padding: var(--space-2-5);
 }
 
+.novel-cnt-history-return {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+}
+
 .novel-cnt-observations summary,
 .novel-cnt-observations p,
 .novel-cnt-observations li {
@@ -12,6 +21,20 @@
   list-style: none;
   padding: 0;
   margin: 0;
+  max-height: 16rem;
+  overflow: auto;
+}
+
+.novel-cnt-version-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.novel-cnt-version-list li > span {
+  flex: 1 1 14em;
+  min-width: 0;
 }
 
 .novel-cnt-version-list li + li {

@@ -27,7 +27,7 @@ import {
   WorkspaceState,
   type SelectOption,
 } from "../../../components/ui";
-import type { CreativeModuleProps } from "../types";
+import type { ContinuityFindingTarget, CreativeModuleProps } from "../types";
 import { useContinuityData } from "./useContinuityData";
 import { useContinuityActions } from "./useContinuityActions";
 import type { ContinuityFindingDeletePreview } from "./continuityIpc";
@@ -96,7 +96,7 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
   const [selectedRules, setSelectedRules] = useState<string[]>([]);
   const [filter, setFilter] = useState<ContinuityFilter>("open");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [pendingReveal, setPendingReveal] = useState<string | null>(null);
+  const [pendingReveal, setPendingReveal] = useState<ContinuityFindingTarget | null>(null);
   const consumedNavigationRef = useRef<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ContinuityFindingDeletePreview | null>(null);
   const rulesInitializedRef = useRef(false);
@@ -179,7 +179,7 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
     if (!finding) onNotice("info", "目标连续性问题已不存在，无法定位。");
     else {
       if (!filtered.some(row => row.id === finding.id)) setFilter("all");
-      setSelectedId(finding.id); setPendingReveal(finding.id); setActionError(null);
+      setSelectedId(finding.id); setPendingReveal(request.target); setActionError(null);
       const scene = finding.scopeValid !== false && scenes.find(row => row.id === finding.scopeSceneId && row.projectId === projectId);
       const chapter = finding.scopeValid !== false && chapters.find(row => row.id === finding.scopeChapterId && row.projectId === projectId);
       const restoredKind: ContinuityScope = scene ? "scene" : chapter ? "chapter" : "book";
@@ -193,9 +193,9 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
     consume();
   }, [navigationRequest, onNavigationConsumed, onNotice, loading, snapshot, loadError, data.current, projectId,
     reasonDirty, busy, filtered, scenes, chapters, lastCompletedRun, setActionError]);
-  function openChapter(chapterId: string) {
+  function openChapter(chapterId: string, observationId?: string) {
     if (busy || !data.current() || !selected || missing || auxError || loadError) return;
-    navigateTo?.({ moduleId: "manuscript", chapterId, returnTo: { moduleId: "continuity", findingId: selected.id } });
+    navigateTo?.({ moduleId: "manuscript", chapterId, returnTo: { moduleId: "continuity", findingId: selected.id, observationId } });
   }
   function changeReason(value: string) {
     if (busy || !data.current() || !selected) return;
@@ -595,7 +595,7 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
                   scenes={scenes}
                   onOpenChapter={navigateTo && !auxError && !loadError ? openChapter : undefined}
                   navigationUnavailable={auxError || loadError ? "关联资料读取失败，刷新核实当前章节与场景后再打开正文。" : undefined}
-                  reveal={pendingReveal === selected.id}
+                  reveal={pendingReveal?.findingId === selected.id ? pendingReveal : null}
                   onRevealed={() => setPendingReveal(null)}
                   navigateTo={loadError ? undefined : navigateTo}
                   refreshKey={snapshot}
