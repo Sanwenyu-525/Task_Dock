@@ -135,6 +135,15 @@
   line-height: var(--line-height-body);
 }
 
+/* 状态列保留对齐，徽标只包住文字，不铺满网格列。 */
+.ws-settings-repo-row > .ws-badge {
+  justify-self: start;
+}
+
+:is(.ws-settings-config-row, .ws-settings-security-row) > .ws-badge {
+  justify-self: end;
+}
+
 .ws-settings-inline-btn {
   flex: 0 0 auto;
   height: 26px;
@@ -426,5 +435,9 @@
   .ws-settings-security-row {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
+  }
+
+  :is(.ws-settings-config-row, .ws-settings-security-row) > .ws-badge {
+    justify-self: start;
   }
 }

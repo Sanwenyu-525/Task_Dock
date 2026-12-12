@@ -441,6 +441,36 @@ describe("ProjectSettingsPanel · 项目目标资料", () => {
 });
 
 describe("ProjectSettingsPanel · 成员与仓库目录", () => {
+  it("开发空间能力只用一层徽标，目录状态不冒充 Git 连接", () => {
+    const openFolder = vi.fn();
+    const devProjects = [
+      makeDevProject(),
+      makeDevProject({ id: "dev-2", name: "已移走", exists: false }),
+    ];
+    const { container } = render(<ProjectSettingsPanel {...props({
+      project: makeProject({ kind: "development" }),
+      profile: WORKSPACE_PROFILES.development,
+      devProjects,
+      openFolder,
+    })} />);
+
+    const disclosure = screen.getByRole("button", { name: /完整能力清单/ });
+    const badge = within(disclosure).getByText("4 项受限");
+    expect(badge.classList.contains("collapsible-badge")).toBe(true);
+    expect(badge.querySelector(".ws-badge")).toBeNull();
+    fireEvent.click(disclosure);
+    expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+
+    const [available, missing] = Array.from(container.querySelectorAll<HTMLElement>(".ws-settings-repo-row"));
+    expect(within(available).getByText("目录可用")).toBeTruthy();
+    expect(within(available).getByText("分支未读取")).toBeTruthy();
+    expect(within(missing).getByText("目录失效")).toBeTruthy();
+    expect(screen.queryByText("已连接")).toBeNull();
+    fireEvent.click(within(available).getByRole("button", { name: "打开目录" }));
+    expect(openFolder).toHaveBeenCalledWith(devProjects[0].rootPath);
+    expect((within(missing).getByRole("button", { name: "打开目录" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("不渲染虚构成员/角色/权限，只说明本机单用户模式", async () => {
     render(<ProjectSettingsPanel {...props()} />);
     await screen.findByText("写完第一卷");

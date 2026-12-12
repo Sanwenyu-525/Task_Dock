@@ -750,13 +750,11 @@ export default function ProjectSettingsPanel({
             title="完整能力清单"
             description={`共 ${capabilityStats.total} 项能力，按声明式清单逐项列出。`}
             badge={
-              capabilityStats.needsAttention > 0 ? (
-                <span className="ws-badge ws-badge-limited">
-                  {capabilityStats.needsAttention} 项需关注
-                </span>
-              ) : (
-                <span className="ws-badge ws-badge-available">全部可用</span>
-              )
+              capabilityStats.needsAttention === 0
+                ? "全部可用"
+                : capabilityStats.needsAttention === capabilityStats.limited
+                  ? `${capabilityStats.limited} 项受限`
+                  : `${capabilityStats.needsAttention} 项非完全可用`
             }
             defaultExpanded={false}
           >
@@ -858,12 +856,12 @@ export default function ProjectSettingsPanel({
                   </div>
                   <span
                     className="ws-settings-repo-branch"
-                    data-tip="分支与领先/落后需要新的只读接口，本轮未接入"
+                    data-tip="分支与 Worktree 状态请在「仓库与风险」查看"
                   >
                     <GitBranch size={12} aria-hidden="true" /> 分支未读取
                   </span>
                   <span className={`ws-badge ${repo.exists ? "ws-badge-available" : "ws-badge-limited"}`}>
-                    {repo.exists ? "已连接" : "目录失效"}
+                    {repo.exists ? "目录可用" : "目录失效"}
                   </span>
                   <button
                     type="button"
