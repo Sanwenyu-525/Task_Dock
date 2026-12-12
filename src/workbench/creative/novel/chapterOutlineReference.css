@@ -18,6 +18,13 @@
   overflow-wrap: anywhere;
 }
 
+.chapter-outline-reference .chapter-outline-open {
+  place-self: start;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .chapter-outline-summary {
   margin: 0;
   color: var(--text-secondary);

@@ -141,7 +141,7 @@ type DeleteTarget =
   | { kind: "chapter"; chapter: NovelChapterSummary }
   | { kind: "volume"; volume: NovelVolume };
 
-export interface NovelManuscriptPanelProps extends Pick<ChapterContextPanelProps, "onOpenEntity"> {
+export interface NovelManuscriptPanelProps extends Pick<ChapterContextPanelProps, "onOpenEntity" | "onOpenOutlineNode"> {
   projectId: string;
   archived: boolean;
   onNotice: (kind: NoticeKind, text: string) => void;
@@ -204,7 +204,7 @@ export default function NovelManuscriptPanel({
   initialChapterId,
   onInitialChapterApplied,
   onOpenOutline,
-  onOpenEntity, onOpenThreadLink,
+  onOpenEntity, onOpenThreadLink, onOpenOutlineNode,
   onOpenRevisions,
   issueReturn,
   immersiveMode = false,
@@ -2524,7 +2524,7 @@ export default function NovelManuscriptPanel({
               projectId={projectId}
               chapterId={selectedId}
               chapterLabel={inspectorChapterLabel}
-              onOpenEntity={onOpenEntity} onOpenThreadLink={onOpenThreadLink}
+              onOpenEntity={onOpenEntity} onOpenThreadLink={onOpenThreadLink} onOpenOutlineNode={onOpenOutlineNode}
               archived={archived}
               onNotice={onNotice}
               onCountsChange={setChapterCounts}

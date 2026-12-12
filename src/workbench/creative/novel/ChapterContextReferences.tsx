@@ -10,13 +10,15 @@ export interface ChapterContextReferencesProps {
   researchSection?: ReactNode;
   onResumeWriting?: () => void;
   onOpenThreadLink?: (chapterId: string, linkId: string) => void;
+  onOpenOutlineNode?: (chapterId: string, nodeId: string) => void;
 }
 
 export function ChapterContextReferences({ projectId, chapterId, active = true, researchSection,
-  onResumeWriting, onOpenThreadLink }: ChapterContextReferencesProps) {
+  onResumeWriting, onOpenThreadLink, onOpenOutlineNode }: ChapterContextReferencesProps) {
   if (!chapterId) return null;
   return <>
-    <ChapterOutlineReference projectId={projectId} chapterId={chapterId} active={active} onResumeWriting={onResumeWriting} />
+    <ChapterOutlineReference projectId={projectId} chapterId={chapterId} active={active}
+      onResumeWriting={onResumeWriting} onOpenOutlineNode={onOpenOutlineNode} />
     {researchSection}
     {active && onOpenThreadLink && <ChapterThreadReferences key={JSON.stringify(["threads", projectId, chapterId])}
       projectId={projectId} chapterId={chapterId} onOpen={onOpenThreadLink} />}

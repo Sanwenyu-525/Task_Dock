@@ -54,6 +54,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
   const [outlineDirty, setOutlineDirty] = useState(false);
   const [tab, setTab] = useState<PlanningTab>(initialTab);
   const [outlineNodeId, setOutlineNodeId] = useState<string | null>(null);
+  const [sourceChapter, setSourceChapter] = useState<{ nodeId: string; chapterId: string } | null>(null);
   const [plotlineId, setPlotlineId] = useState<string | null>(null);
   const [sourcePlotline, setSourcePlotline] = useState<{ nodeId: string; plotlineId: string } | null>(null);
   const { snapshot, chapters, volumes, volumeError, firstChapter, chapterOrderError, loading, loadError, load, refresh, readForNavigation } = useStoryPlanningData(projectId, onNotice);
@@ -62,6 +63,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
     setBriefDirty(false);
     setPlotlineDirty(false); setOutlineDirty(false);
     setOutlineNodeId(null);
+    setSourceChapter(null);
     setPlotlineId(null);
     setSourcePlotline(null);
   }, [projectId, initialTab]);
@@ -73,8 +75,12 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
     ready: Boolean(snapshot) && !loading && !loadError, blocked: tabsLocked, selectedId: null,
     locate: target => {
       setSourcePlotline(null);
-      if (target.outlineNodeId && snapshot?.nodes.some(row => row.id === target.outlineNodeId && row.projectId === projectId)) {
-        setOutlineNodeId(target.outlineNodeId); setTab("outline"); return target.outlineNodeId;
+      setSourceChapter(null);
+      if (target.outlineNodeId) {
+        const node = snapshot?.nodes.find(row => row.id === target.outlineNodeId && row.projectId === projectId);
+        if (!node || (target.fromChapterId && node.targetChapterId !== target.fromChapterId)) return null;
+        if (target.fromChapterId) setSourceChapter({ nodeId: node.id, chapterId: target.fromChapterId });
+        setOutlineNodeId(node.id); setTab("outline"); return node.id;
       }
       if (target.plotlineId && snapshot?.plotlines.some(row => row.id === target.plotlineId && row.projectId === projectId)) {
         setPlotlineId(target.plotlineId); setTab("plotlines"); return target.plotlineId;
@@ -155,7 +161,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
               disabled: tabsLocked && item.id !== tab,
             }))}
             activeId={tab}
-            onChange={(id) => { setSourcePlotline(null); setTab(id as PlanningTab); }}
+            onChange={(id) => { setSourcePlotline(null); setSourceChapter(null); setTab(id as PlanningTab); }}
             aria-label="故事规划子视图"
             idPrefix="sp"
           />
@@ -207,6 +213,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
                 onNotice={onNotice}
                 onGoPlotlines={() => setTab("plotlines")}
                 sourcePlotline={sourcePlotline}
+                sourceChapter={sourceChapter}
                 onOpenPlotline={(nodeId, lineId, current, returning) => void openPlanningLink(nodeId, lineId, "plotlines", current, returning)}
                 openManuscriptChapter={openManuscriptChapter}
                 navigateTo={navigateTo}

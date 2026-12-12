@@ -52,6 +52,7 @@ export function OutlineBriefBoard({
   onNotice,
   onGoPlotlines,
   sourcePlotline,
+  sourceChapter,
   onOpenPlotline,
   onDirtyChange,
   openManuscriptChapter,
@@ -71,6 +72,7 @@ export function OutlineBriefBoard({
   onNotice: CreativeModuleProps["onNotice"];
   onGoPlotlines: () => void;
   sourcePlotline?: { nodeId: string; plotlineId: string } | null;
+  sourceChapter?: { nodeId: string; chapterId: string } | null;
   onOpenPlotline?: (nodeId: string, plotlineId: string, isCurrent: () => boolean, returning?: boolean) => void;
   onDirtyChange?: (dirty: boolean) => void;
   openManuscriptChapter?: (chapterId: string | null) => void;
@@ -91,6 +93,7 @@ export function OutlineBriefBoard({
   const jumpBlocked = creating || saving || dirty || conflict || refsDirty || Boolean(deleteTarget);
   const guard = usePlanningLinkGuard(selectedId, jumpBlocked);
   const origin = selected && sourcePlotline?.nodeId === selected.id ? sourcePlotline : null;
+  const chapterOrigin = !creating && selected && sourceChapter?.nodeId === selected.id && navigateTo ? sourceChapter : null;
   const savedLines = useMemo(() => new Set(snapshot.nodePlotlines
     .filter(link => link.projectId === projectId && link.nodeId === selectedId)
     .map(link => link.plotlineId)), [projectId, selectedId, snapshot.nodePlotlines]);
@@ -285,6 +288,9 @@ export function OutlineBriefBoard({
                     ? <button type="button" className="novel-btn-ghost" disabled={jumpBlocked}
                         onClick={() => onOpenPlotline(origin.nodeId, origin.plotlineId, guard(), true)}>返回来源剧情线</button>
                     : <span className="novel-meta" role="status">来源剧情线已删除。</span>)}
+                  {chapterOrigin && <button type="button" className="novel-btn-ghost" disabled={jumpBlocked || refreshing}
+                    onClick={() => navigateTo?.({ moduleId: "manuscript", chapterId: chapterOrigin.chapterId,
+                      returnTo: { moduleId: "storyPlanning", outlineNodeId: chapterOrigin.nodeId } })}>返回来源正文</button>}
                 </div>
                 <Field label="标题" htmlFor="outline-title">
                   <input
@@ -348,7 +354,8 @@ export function OutlineBriefBoard({
                     onChange={(event) => setDraft({ ...draft, summary: event.target.value })}
                   />
                 </Field>
-                {!creating && <OutlineChapterAction node={selected} projectId={projectId} chapters={chapters} volumes={volumes} volumeError={volumeError}
+                {!creating && (!chapterOrigin || selected?.targetChapterId !== chapterOrigin.chapterId) &&
+                  <OutlineChapterAction node={selected} projectId={projectId} chapters={chapters} volumes={volumes} volumeError={volumeError}
                   archived={archived} blocked={saving || dirty || conflict || missingVersion || refsDirty}
                   dirty={dirty} saving={saving} onCreate={createChapter}
                   onOpen={navigateTo && selected ? chapterId => navigateTo({

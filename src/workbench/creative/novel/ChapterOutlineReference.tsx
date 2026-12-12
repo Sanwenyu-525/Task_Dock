@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 import { BriefAdoptionHistory } from "./BriefAdoptionHistory";
 import { ChapterBriefReferences } from "./ChapterBriefReferences";
@@ -12,14 +12,15 @@ interface ChapterOutlineReferenceProps {
   chapterId: string;
   active: boolean;
   onResumeWriting?: () => void;
+  onOpenOutlineNode?: (chapterId: string, nodeId: string) => void;
 }
 
 /** 按章隔离参考视图，查阅大纲和企划来源时保留当前正文草稿。 */
 export function ChapterOutlineReference(props: ChapterOutlineReferenceProps) {
-  return <ChapterOutlineReferenceContent key={`${props.projectId}/${props.chapterId}`} {...props} />;
+  return <ChapterOutlineReferenceContent key={JSON.stringify([props.projectId, props.chapterId])} {...props} />;
 }
 
-function ChapterOutlineReferenceContent({ projectId, chapterId, active, onResumeWriting }: ChapterOutlineReferenceProps) {
+function ChapterOutlineReferenceContent({ projectId, chapterId, active, onResumeWriting, onOpenOutlineNode }: ChapterOutlineReferenceProps) {
   const contentId = useId();
   const [expanded, setExpanded] = useState(false);
   const [nodes, setNodes] = useState<NovelOutlineNode[] | null>(null);
@@ -36,7 +37,7 @@ function ChapterOutlineReferenceContent({ projectId, chapterId, active, onResume
     void novelStoryPlanningSnapshot(projectId).then((snapshot) => {
       if (cancelled) return;
       loadedRevision.current = reload;
-      setNodes(snapshot.nodes.filter((node) => node.targetChapterId === chapterId)
+      setNodes(snapshot.nodes.filter((node) => node.projectId === projectId && node.targetChapterId === chapterId)
         .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)));
       setLoading(false);
     }).catch((cause: unknown) => {
@@ -48,6 +49,8 @@ function ChapterOutlineReferenceContent({ projectId, chapterId, active, onResume
     return () => { cancelled = true; };
   }, [projectId, chapterId, active, expanded, reload]);
 
+  const openNode = expanded && active && !loading && !error ? onOpenOutlineNode : undefined;
+  const outlineOrder = useMemo(() => new Map(nodes?.map((node, index) => [node.id, index + 1])), [nodes]);
   return (
     <section className="chapter-context-group chapter-outline-reference" aria-label="本章大纲参考">
       <header className="chapter-context-group-head">
@@ -82,15 +85,19 @@ function ChapterOutlineReferenceContent({ projectId, chapterId, active, onResume
           </p>
         )}
         {nodes?.length === 0 && <p className="chapter-context-hint">本章尚未关联大纲节点，可在故事规划的大纲中关联章节；也可以直接写正文。</p>}
-        {nodes?.map((node) => (
+        {nodes?.map((node, index) => (
           <article className="chapter-outline-node" key={node.id}>
             <h5>{node.title}</h5>
             <p className="chapter-context-hint">{OUTLINE_NODE_KIND_LABELS[node.nodeKind]} · {OUTLINE_NODE_STATUS_LABELS[node.status]}</p>
+            {openNode && <button type="button" className="ws-btn ws-btn-quiet chapter-outline-open"
+              data-outline-node-id={node.id} aria-label={`查看大纲节点 ${index + 1}「${node.title}」`}
+              onClick={() => openNode(chapterId, node.id)}>查看大纲节点 {index + 1}<ChevronRight size={12} aria-hidden="true" /></button>}
             <p className="chapter-outline-summary">{node.summary.trim() ? node.summary : "此节点尚未填写大纲摘要。"}</p>
           </article>
         ))}
         {expanded && active && nodes && nodes.length > 0 &&
-          <ChapterBriefReferences projectId={projectId} chapterId={chapterId} mode="writing" />}
+          <ChapterBriefReferences key={reload} projectId={projectId} chapterId={chapterId} mode="writing"
+            outlineOrder={outlineOrder} onOpenOutlineNode={openNode} />}
       </div>
     </section>
   );

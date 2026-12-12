@@ -171,7 +171,7 @@ export function ChapterContextPanel({
   active = true,
   onResumeWriting,
   researchSection,
-  onOpenEntity, onOpenThreadLink,
+  onOpenEntity, onOpenThreadLink, onOpenOutlineNode,
 }: ChapterContextPanelProps) {
   // 渲染期推进作用域，让异步回调在 effect 之前也能判断自己是否过期。
   const scopeRef = useRef<PanelScope>({
@@ -835,7 +835,7 @@ export function ChapterContextPanel({
       )}
 
       <ChapterContextReferences projectId={projectId} chapterId={scope.chapterId} active={active}
-        researchSection={researchSection} onResumeWriting={onResumeWriting} onOpenThreadLink={onOpenThreadLink} />
+        researchSection={researchSection} onResumeWriting={onResumeWriting} onOpenThreadLink={onOpenThreadLink} onOpenOutlineNode={onOpenOutlineNode} />
 
       {refsError && (
         <LoadError

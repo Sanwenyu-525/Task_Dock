@@ -13,6 +13,7 @@ export function manuscriptObjectNavigation(projectId: string,
     onOpenEntity: (fromChapterId: string, type: "character" | "worldview", id: string) => navigate(type === "character"
       ? { moduleId: "characters", characterId: id, fromChapterId } : { moduleId: "worldview", entryId: id, fromChapterId }),
     onOpenThreadLink: (fromChapterId: string, threadLinkId: string) => navigate({ moduleId: "threads", threadLinkId, fromChapterId }),
+    onOpenOutlineNode: (fromChapterId: string, outlineNodeId: string) => navigate({ moduleId: "storyPlanning", outlineNodeId, fromChapterId }),
     onOpenRevisions: (chapterId: string) => navigate({ moduleId: "revisions", chapterId,
       ...(origin?.chapterId === chapterId ? { returnTo: origin.target } : {}) }),
     issueReturn: origin ? { ...origin, onReturn: () => navigate(origin.target) } : undefined,

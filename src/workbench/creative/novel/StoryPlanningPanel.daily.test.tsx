@@ -64,6 +64,37 @@ it("多个节点引用同章时，查看正文并返回后定位实际来源子�
   expect(screen.getByLabelText<HTMLInputElement>("标题").disabled).toBe(true);
 });
 
+it("从本章资料定位情节节点，未保存时保护修改，返回按原章 ID", async () => {
+  const navigateTo = vi.fn();
+  const source = { ...node, nodeKind: "beat", targetChapterId: chapter.id };
+  api.novelStoryPlanningSnapshot.mockResolvedValue({ ...snapshot, nodes: [source] });
+  api.novelChapterList.mockResolvedValue({ chapters: [chapter] });
+  render(<StoryPlanningPanel {...props} navigateTo={navigateTo} initialTab="brief"
+    navigationRequest={{ id: "from-writing", createdAt: Date.now(), target: {
+      moduleId: "storyPlanning", outlineNodeId: source.id, fromChapterId: chapter.id,
+    } }} />);
+  const back = await screen.findByRole("button", { name: "返回来源正文" });
+  fireEvent.change(screen.getByLabelText("标题"), { target: { value: "未保存的标题" } });
+  expect(back.hasAttribute("disabled")).toBe(true);
+  fireEvent.change(screen.getByLabelText("标题"), { target: { value: source.title } });
+  fireEvent.click(back);
+  expect(navigateTo).toHaveBeenCalledExactlyOnceWith({ moduleId: "manuscript", chapterId: chapter.id,
+    returnTo: { moduleId: "storyPlanning", outlineNodeId: source.id } });
+});
+
+it("资料栏打开途中大纲已改绑，不能跳到其他章节的节点", async () => {
+  const consumed = vi.fn();
+  api.novelStoryPlanningSnapshot.mockResolvedValue({ ...snapshot, nodes: [{ ...node, targetChapterId: "other" }] });
+  render(<StoryPlanningPanel {...props} navigateTo={vi.fn()} initialTab="brief" onNavigationConsumed={consumed}
+    navigationRequest={{ id: "changed", createdAt: Date.now(), target: {
+      moduleId: "storyPlanning", outlineNodeId: node.id, fromChapterId: chapter.id,
+    } }} />);
+  await waitFor(() => expect(consumed).toHaveBeenCalledWith("changed"));
+  expect(screen.queryByRole("button", { name: "返回来源正文" })).toBeNull();
+  expect(screen.queryByLabelText("标题")).toBeNull();
+  expect(props.onNotice).toHaveBeenCalledWith("info", expect.stringContaining("找不到"));
+});
+
 it("章纲有未保存修改时禁止建章并说明原因", async () => {
   render(<StoryPlanningPanel {...props} />);
   const title = await screen.findByLabelText("标题");
