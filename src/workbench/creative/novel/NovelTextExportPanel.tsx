@@ -4,6 +4,7 @@ import { formatLocalizedDateTime } from "../../../i18n/format";
 import type { CreativeModuleProps } from "../types";
 import { novelExportCreate, novelExportGet, novelExportList, novelExportOpen } from "./exportIpc";
 import type { NovelExportDetail } from "./exportIpc";
+import { ExportChapterManifest } from "./ExportChapterManifest";
 import { NovelBetaReadPanel } from "./NovelBetaReadPanel";
 import { NovelExportSelectionDialog } from "./NovelExportSelectionDialog";
 import { errorText } from "./shared";
@@ -198,14 +199,7 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
               moduleId: "manuscript", chapterId, returnTo: { moduleId: "publish", exportId: record.id, betaReadFeedbackId, readingChapterId: chapterId },
             }) : undefined}
             onOpenIssue={navigateTo ? (issueId) => navigateTo({ moduleId: "review", issueId }) : undefined} />}
-          <h4>本次交付的实际章节与版本</h4>
-          <p className="novel-meta">稿内序号表示这份交付稿的排列位置；卷名、原章名与版本均保存自导出时。</p>
-          <ol className="novel-text-export-versions" aria-label="本次交付的实际章节与版本">
-            {detail.chapters.map(chapter => <li key={chapter.chapterId} data-export-manifest-chapter-id={chapter.chapterId}>
-              <span>稿内第 {chapter.position + 1} 项 · {chapter.volumeTitle || "未分卷"} / {chapter.chapterTitle}{!chapter.wordCount && " · 空章（0 字）"}</span>
-              <strong>v{chapter.revisionNo}</strong>
-            </li>)}
-          </ol>
+          <ExportChapterManifest key={record.id} chapters={detail.chapters} />
         </section>}
       </div>}
     </WorkspacePanel>

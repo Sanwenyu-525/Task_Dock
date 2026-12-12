@@ -18,6 +18,17 @@
   padding: 0;
   list-style: none;
 }
+.novel-text-export-versions {
+  --manifest-height: min(40vh, 24rem);
+  max-block-size: var(--manifest-height);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}
+/* 长稿切换到不足一页的末页时，保持外层详情的滚动位置。 */
+.novel-text-export-versions[data-paged] {
+  block-size: var(--manifest-height);
+}
 .novel-text-export-item,
 .novel-text-export-versions li {
   display: flex;

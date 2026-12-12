@@ -12,7 +12,8 @@ import {
   novelBetaReadFeedbackConvert, novelBetaReadFeedbackCreate, novelBetaReadRoundCreate, novelBetaReadSnapshot,
   type BetaReadFeedback, type BetaReadSnapshot,
 } from "./betaReadIpc";
-import { matchesChapterSearch, normalizeChapterSearch } from "./chapterTitleSearch";
+import { normalizeChapterSearch } from "./chapterTitleSearch";
+import { matchesExportChapter } from "./exportChapterSearch";
 import type { NovelExportDetail } from "./exportIpc";
 import { novelChapterList } from "./ipc";
 import { readNovelChapterPages } from "./readNovelDirectory";
@@ -30,12 +31,7 @@ const chapterLabel = (chapter: ExportChapter) =>
 
 function matchesFeedbackChapter({ chapter, label }: SelectOption & { chapter?: ExportChapter }, search: string) {
   const query = normalizeChapterSearch(search);
-  if (!chapter) return label.includes(query);
-  const position = /^稿内\s*第\s*(\d+)\s*项$/.exec(query);
-  if (position) return chapter.position + 1 === Number(position[1]);
-  return (/^\d+$/.test(query) && chapter.position + 1 === Number(query))
-    || matchesChapterSearch(chapter.chapterTitle, query)
-    || matchesChapterSearch(chapter.volumeTitle || "未分卷", query);
+  return chapter ? matchesExportChapter(chapter, query) : label.includes(query);
 }
 
 function filterFeedback(rows: BetaReadFeedback[], query: string, filter: FeedbackFilter) {
