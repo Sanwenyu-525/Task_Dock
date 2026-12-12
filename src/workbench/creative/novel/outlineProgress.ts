@@ -1,4 +1,4 @@
-import { matchesChapterSearch, normalizeChapterSearch } from "./chapterTitleSearch";
+import { CHAPTER_POSITION_QUERY, matchesChapterSearch, normalizeChapterSearch } from "./chapterTitleSearch";
 import type { OutlineProgressChapter, OutlineProgressNode, OutlineProgressSnapshot } from "./outlineProgressIpc";
 
 export const OUTLINE_PROGRESS_LABELS = {
@@ -12,7 +12,7 @@ export interface OutlineProgressRow {
   id: string;
   kind: OutlineProgressKind;
   node: OutlineProgressNode | null;
-  chapter: OutlineProgressChapter | null;
+  chapter: (OutlineProgressChapter & { bookNumber: number; volumeNumber: number | null }) | null;
   path: string[];
   droppedNodes: OutlineProgressNode[];
   issues: string[];
@@ -21,8 +21,14 @@ export interface OutlineProgressRow {
 /** 保留作者状态，只根据快照计算对照；结构节点和舍弃计划不计为待建章。 */
 export function deriveOutlineProgress(snapshot: OutlineProgressSnapshot) {
   const nodeById = new Map(snapshot.nodes.map((node) => [node.id, node]));
-  const chapterById = new Map(snapshot.chapters.map((chapter) => [chapter.id, chapter]));
-  const chapterOrder = new Map(snapshot.chapters.map((chapter, index) => [chapter.id, index]));
+  // 快照已按出版顺序排列。先给实际章编号，再展开同章的多个计划。
+  const volumeCounts = new Map<string, number>();
+  const chapterById = new Map(snapshot.chapters.map((chapter, index) => {
+    const id = chapter.volumeId;
+    const volumeNumber = id === null ? null : (volumeCounts.get(id) ?? 0) + 1;
+    if (id !== null && volumeNumber !== null) volumeCounts.set(id, volumeNumber);
+    return [chapter.id, { ...chapter, bookNumber: index + 1, volumeNumber }];
+  }));
   const active = snapshot.nodes.filter((node) => node.status !== "dropped"
     && (node.nodeKind === "chapter_ref" || node.targetChapterId !== null));
   const referenced = new Set(active.map((node) => node.targetChapterId).filter((id) => id !== null));
@@ -53,14 +59,13 @@ export function deriveOutlineProgress(snapshot: OutlineProgressSnapshot) {
     const dropped = droppedByChapter.get(node.targetChapterId) ?? [];
     dropped.push(node); droppedByChapter.set(node.targetChapterId, dropped);
   });
-  for (const chapter of snapshot.chapters) {
+  for (const chapter of chapterById.values()) {
     if (referenced.has(chapter.id)) continue;
     const droppedNodes = droppedByChapter.get(chapter.id) ?? [];
     rows.push({ id: `chapter:${chapter.id}`, kind: "unplanned", node: null, chapter, path: [], droppedNodes, issues: [] });
   }
   // 已有章按作品卷章顺序；尚未绑定的章纲保留大纲快照顺序并排在其后。
-  rows.sort((a, b) => (a.chapter ? chapterOrder.get(a.chapter.id)! : Infinity)
-    - (b.chapter ? chapterOrder.get(b.chapter.id)! : Infinity));
+  rows.sort((a, b) => (a.chapter?.bookNumber ?? Infinity) - (b.chapter?.bookNumber ?? Infinity));
   const counts = { unbound: 0, empty: 0, written: 0, unplanned: 0 };
   rows.forEach((row) => { counts[row.kind] += 1; });
   return {
@@ -80,6 +85,7 @@ export function filterOutlineProgress(rows: OutlineProgressRow[], filters: {
   query: string; kind: OutlineProgressKind | "all"; volume: string; onlyIssues: boolean;
 }) {
   const query = normalizeChapterSearch(filters.query);
+  const position = CHAPTER_POSITION_QUERY.exec(query);
   return rows.filter((row) => {
     if (filters.kind !== "all" && row.kind !== filters.kind) return false;
     if (filters.onlyIssues && row.issues.length === 0) return false;
@@ -88,6 +94,7 @@ export function filterOutlineProgress(rows: OutlineProgressRow[], filters: {
         if (filters.volume !== "unbound") return false;
       } else if (filters.volume !== (row.chapter.volumeId === null ? "unfiled" : `volume:${row.chapter.volumeId}`)) return false;
     }
+    if (position) return (position[1] === "全书" ? row.chapter?.bookNumber : row.chapter?.volumeNumber) === Number(position[2]);
     return !query || [row.node?.title, row.chapter?.title, row.chapter?.volumeTitle, ...row.path,
       ...row.droppedNodes.map((node) => node.title)].some((text) => Boolean(text && matchesChapterSearch(text, query)));
   });

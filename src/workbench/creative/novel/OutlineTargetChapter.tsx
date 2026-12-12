@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Combobox } from "../../../components/ui";
-import { matchesChapterSearch, normalizeChapterSearch } from "./chapterTitleSearch";
+import { CHAPTER_POSITION_QUERY, matchesChapterSearch, normalizeChapterSearch } from "./chapterTitleSearch";
 import { Field } from "./shared";
 import type { NovelChapterSummary } from "./types";
 import { useManuscriptDirectory } from "./useManuscriptDirectory";
@@ -42,7 +42,7 @@ export function OutlineTargetChapter({ projectId, volumes, chapters, volumeError
         const key = normalizeChapterSearch(query);
         const row = positions.get(option.value);
         if (!row) return option.label.includes(key);
-        const position = /^(全书|卷内)\s*(?:第\s*)?(\d+)\s*章?$/.exec(key);
+        const position = CHAPTER_POSITION_QUERY.exec(key);
         if (position) return (position[1] === "全书" ? row.book : row.local) === Number(position[2]);
         return matchesChapterSearch(row.title, key) || matchesChapterSearch(row.volume, key);
       }} />

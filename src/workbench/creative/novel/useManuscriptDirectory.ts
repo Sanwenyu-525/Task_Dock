@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NovelChapterSummary } from "./types";
-import { matchesChapterSearch, normalizeChapterSearch } from "./chapterTitleSearch";
+import { CHAPTER_POSITION_QUERY, matchesChapterSearch, normalizeChapterSearch } from "./chapterTitleSearch";
 
 const PAGE_SIZE = 100;
 const EMPTY_ROWS: NovelChapterSummary[] = [];
@@ -51,8 +51,7 @@ export function useManuscriptDirectory<V extends DirectoryVolume>(
     const all = sortedVolumes.map(volume => ({ volume: volume as V | null, rows: chaptersOf(volume.id) }));
     if (unfiledChapters.length) all.push({ volume: null, rows: unfiledChapters });
     if (!normalizedQuery) return all;
-    // 仅显式位置查询使用目录顺序。裸数字仍按作者写在标题里的章号搜索。
-    const position = /^(全书|卷内)\s*(?:第\s*)?(\d+)\s*章?$/.exec(normalizedQuery);
+    const position = CHAPTER_POSITION_QUERY.exec(normalizedQuery);
     if (position) {
       const index = Number(position[2]) - 1;
       const target = orderedChapters[index];

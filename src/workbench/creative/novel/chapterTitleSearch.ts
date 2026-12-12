@@ -25,6 +25,9 @@ export function normalizeChapterSearch(text: string): string {
   );
 }
 
+/** 仅显式位置查询使用目录顺序，裸数字仍匹配作者写在标题里的章号。 */
+export const CHAPTER_POSITION_QUERY = /^(全书|卷内)\s*(?:第\s*)?(\d+)\s*章?$/;
+
 export function matchesChapterSearch(title: string, normalizedQuery: string): boolean {
   const normalizedTitle = normalizeChapterSearch(title);
   if (!/^\d+$/.test(normalizedQuery)) return normalizedTitle.includes(normalizedQuery);

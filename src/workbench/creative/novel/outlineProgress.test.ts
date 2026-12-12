@@ -67,6 +67,23 @@ describe("大纲计划与正文事实对照", () => {
     expect(filterOutlineProgress(result.rows, { ...filters, query: "", volume: "unfiled" }).map((row) => row.chapter!.id)).toEqual(["c12"]);
   });
 
+  it("章序按实际章节确定，多节点、筛选和未分卷不改变位置", () => {
+    const { rows } = deriveOutlineProgress(snapshot({ nodes: [
+      node("a", { targetChapterId: "c1" }), node("b", { targetChapterId: "c1" }),
+      node("unbound", { title: "全书2" }),
+    ] }));
+    const find = (query: string, volume = "all") => filterOutlineProgress(rows, {
+      query, volume, kind: "all", onlyIssues: false,
+    }).map(row => row.id);
+    expect(find("全书1")).toEqual(["node:a", "node:b"]);
+    expect(find("全书第２章")).toEqual(["chapter:c2"]);
+    expect(find("卷内第二章", "volume:v1")).toEqual(["chapter:c2"]);
+    expect(find("全书3", "unfiled")).toEqual(["chapter:c12"]);
+    expect(find("卷内1", "unfiled")).toEqual([]);
+    expect(find("3")).toEqual([]);
+    expect(find("12")).toEqual(["chapter:c12"]);
+  });
+
   it("有环父链不挂死；待建章计划可单独筛选", () => {
     const result = deriveOutlineProgress(snapshot({ nodes: [node("a", { parentId: "b" }), node("b", { parentId: "a", nodeKind: "arc" })] }));
     const rows = filterOutlineProgress(result.rows, { kind: "unbound", volume: "unbound", onlyIssues: false, query: "" });

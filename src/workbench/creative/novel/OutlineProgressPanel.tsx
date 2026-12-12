@@ -92,7 +92,7 @@ export function OutlineProgressPanel({ projectId, snapshot, blocked, archived, o
       </div>
       <div role="search" className="outline-progress-filters" aria-label="筛选进度对照">
         <div className="outline-progress-field"><span>搜索章号、标题或大纲路径</span>
-          <SearchField value={query} onChange={setQuery} ariaLabel="搜索进度对照" placeholder="如：第十二章 / 12 / 节点标题" />
+          <SearchField value={query} onChange={setQuery} ariaLabel="搜索进度对照" placeholder="如：全书12 / 卷内1 / 第十二章" />
         </div>
         <label className="outline-progress-field"><span>分卷</span>
           <Select value={volume} options={volumeOptions} onChange={setVolume} ariaLabel="进度对照分卷" block />
@@ -132,20 +132,24 @@ function ProgressRow({ row, blocked, onOpenNode, openManuscriptChapter }: {
   openManuscriptChapter?: (chapterId: string | null) => void;
 }) {
   const title = row.node?.title ?? row.chapter!.title;
+  const chapterPath = row.chapter && [
+    `全书${row.chapter.bookNumber}`, row.chapter.volumeTitle ?? "未分卷",
+    row.chapter.volumeNumber !== null && `卷内${row.chapter.volumeNumber}`, row.node && row.chapter.title,
+  ].filter(Boolean).join(" / ");
   return <li className="outline-progress-row" data-testid={row.id}>
     <div className="outline-progress-copy">
       {row.path.length > 0 && <p className="novel-meta">{row.path.join(" / ")}</p>}
       <h3>{title}</h3>
-      <p className="novel-meta">{row.node ? `${OUTLINE_NODE_KIND_LABELS[row.node.nodeKind]} · 计划标记：${OUTLINE_NODE_STATUS_LABELS[row.node.status]}` : "当前没有有效大纲关联"}</p>
+      {row.node && <p className="novel-meta">{`${OUTLINE_NODE_KIND_LABELS[row.node.nodeKind]} · 计划标记：${OUTLINE_NODE_STATUS_LABELS[row.node.status]}`}</p>}
       <p><strong>{OUTLINE_PROGRESS_LABELS[row.kind]}</strong>{row.chapter
-        ? ` · ${row.chapter.volumeTitle ?? "未分卷"} / ${row.chapter.title} · ${row.chapter.wordCount.toLocaleString()} 字`
+        ? ` · ${chapterPath} · ${row.chapter.wordCount.toLocaleString()} 字`
         : " · 可在大纲中绑定已有章节或新建章节"}</p>
       {row.droppedNodes.length > 0 && <p className="novel-meta">仅关联已舍弃计划：{row.droppedNodes.map((node) => node.title).join("、")}。恢复或重新关联后才计入当前计划。</p>}
       {row.issues.map((issue) => <p key={issue} className="outline-progress-issue">待核对：{issue}</p>)}
     </div>
     <div className="outline-progress-actions">
       {row.node && <button type="button" className="novel-btn-ghost" disabled={blocked} onClick={() => onOpenNode(row.node!.id)} aria-label={`查看大纲节点：${row.node.title}`}><ListTree size={14} />查看大纲</button>}
-      {row.chapter && openManuscriptChapter && <button type="button" className="novel-btn-ghost" disabled={blocked} onClick={() => openManuscriptChapter(row.chapter!.id)} aria-label={`查看正文：${row.chapter.title}`}><BookOpenText size={14} />查看正文</button>}
+      {row.chapter && openManuscriptChapter && <button type="button" className="novel-btn-ghost" disabled={blocked} onClick={() => openManuscriptChapter(row.chapter!.id)} aria-description={chapterPath ?? undefined} aria-label={`查看正文：${row.chapter.title}`}><BookOpenText size={14} />查看正文</button>}
       {row.droppedNodes.map((node) => <button key={node.id} type="button" className="novel-btn-ghost" disabled={blocked} onClick={() => onOpenNode(node.id)} aria-label={`查看已舍弃大纲节点：${node.title}`}>查看舍弃计划</button>)}
     </div>
   </li>;
