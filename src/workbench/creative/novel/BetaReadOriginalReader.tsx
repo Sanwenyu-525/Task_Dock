@@ -4,6 +4,7 @@ import { novelBetaReadOriginalGet, type BetaReadOriginal } from "./betaReadIpc";
 import { matchesChapterSearch, normalizeChapterSearch } from "./chapterTitleSearch";
 import { novelExportGet, type NovelExportDetail } from "./exportIpc";
 import { errorText, Field } from "./shared";
+import { BetaReadOriginalComparison } from "./BetaReadOriginalComparison";
 import "./novelBetaRead.css";
 
 type Props = {
@@ -117,6 +118,7 @@ function OriginalContent({ projectId, roundId, chapterId }: Pick<Props, "project
       ? `原章现名：${original.currentChapterTitle || "未命名章节"}。` : "原章仍在当前正文目录中。"}以下是交付原稿，当前正文可能已修改。</p>}
     {original.chapterState === "merged" && <p>原章已合章并冻结。原反馈仍属于这份交付原稿，不能再转为新审校问题，也不会自动关联到合章后的章节。</p>}
     {original.chapterState === "deleted" && <p>原章已删除。原反馈仍保留，不能再转为新审校问题；以下仅用于核对当时交付的内容。</p>}
+    <BetaReadOriginalComparison projectId={projectId} original={original} />
     {original.content === null ? <>
       <p>{original.unavailableReason || "当时交付的正文已不可读取，原反馈和交付版本信息仍保留。"}</p>
       <button type="button" className="novel-btn-ghost" onClick={() => setAttempt(value => value + 1)}>重试读取交付原稿</button>

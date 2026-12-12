@@ -98,3 +98,19 @@
   max-block-size: calc(var(--control-height) * 10);
   overflow: auto;
 }
+.novel-beta-comparison {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.novel-beta-comparison li + li {
+  margin-block-start: var(--space-2);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+.novel-beta-comparison span {
+  display: inline-block;
+  margin-inline-end: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}

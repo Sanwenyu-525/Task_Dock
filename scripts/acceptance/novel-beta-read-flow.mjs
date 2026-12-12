@@ -115,6 +115,36 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     return { exportId: oldExportId, feedbackId, screenshot: await capture("captured") };
   });
 
+  await check("试读原稿对比同名章现稿，未改章一致，改稿章显示交付 v1 与现稿差异", async () => {
+    const whole = betaRead().getByRole("region", { name: `试读反馈：${deferredTitle}`, exact: true });
+    const comparison = scope => scope.getByRole("region", { name: "交付原稿与当前正文对比", exact: true });
+    await button("阅读当时交付原稿", whole).click();
+    await visible(whole.getByText("河对岸传来回声。", { exact: true }));
+    await button("与当前正文对比", whole).click();
+    await visible(comparison(whole).getByText("内容一致", { exact: false }));
+    await betaRead().getByRole("button", { name: new RegExp(feedbackTitle) }).click();
+    await button("阅读当时交付原稿", detail()).click();
+    const original = detail().getByRole("article", { name: "交付原稿正文" });
+    await visible(original);
+    assert.equal(await original.innerText(), "他听到回声，认出了铜钟。");
+    await button("与当前正文对比", detail()).click();
+    const diff = comparison(detail());
+    await visible(diff.getByText(/交付时版本 v1.*当前已保存正文/));
+    await visible(diff.getByText(/他听到回声，认出了铜钟。/));
+    await visible(diff.getByText(/他听见三短一长的钟鸣，想起昨晚在泵房见过的铜钟。/));
+    assert(!(await diff.innerText()).includes("河对岸传来回声。"));
+    assert(await diff.evaluate(el => {
+      const bounds = el.getBoundingClientRect();
+      return bounds.top >= 0 && bounds.bottom <= window.innerHeight;
+    }), "点击后对比结果应可见");
+    const screenshot = await capture("comparison");
+    await button("收起对比", detail()).click();
+    assert.equal(await diff.count(), 0);
+    assert.equal(await original.innerText(), "他听到回声，认出了铜钟。");
+    await button("收起当时交付原稿", detail()).click();
+    return { chapterId, otherChapterId, oldRevisionId, screenshot };
+  });
+
   await check("按原话和标题找回反馈，无匹配时不提供旧反馈的转换入口", async () => {
     const search = betaRead().getByLabel("搜索反馈标题或原文", { exact: true });
     await search.fill("尚未看到铜钟");
