@@ -35,18 +35,13 @@ import {
   FolderTree,
   LayoutGrid,
   LayoutPanelTop,
-  Maximize2,
-  Minimize2,
   MoreHorizontal,
   Plus,
   Rows2,
-  Save,
   Square,
   Columns3,
   FolderOpen,
   FolderSearch,
-  Search,
-  Files,
   Redo2,
   Undo2,
   PenLine,
@@ -59,7 +54,7 @@ import {
   Eye,
 } from "lucide-react";
 
-import DropdownMenu, { type DropdownMenuItem } from "../ui/DropdownMenu";
+import DropdownMenu from "../ui/DropdownMenu";
 import SplitButton from "../ui/SplitButton";
 import { Dialog } from "../ui/Dialog";
 import Popover from "../ui/Popover";
@@ -136,6 +131,7 @@ import { usePanelEvents } from "./panel/usePanelEvents";
 import { usePanelPreview } from "./panel/usePanelPreview";
 import { usePanelInspector } from "./panel/usePanelInspector";
 import { usePanelLayoutActions } from "./panel/usePanelLayoutActions";
+import { usePanelMoreMenu } from "./panel/usePanelMoreMenu";
 import { usePanelOpenFolder } from "./panel/usePanelOpenFolder";
 import type { OpenFolderMode } from "./panel/panelTypes";
 import type { PanelTransferDeps } from "./panel/panelTransferTypes";
@@ -766,91 +762,37 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     }
   }
 
-  const moreItems: DropdownMenuItem[] = [
-    {
-      // 窄内容区工具栏按钮被收纳后，预览检查器仍可从更多菜单开关。
-      key: "previewPane",
-      label: previewPaneOpen ? t("fw.inspector.hide") : t("fw.inspector.show"),
-      icon: <Eye size={13} />,
-      onSelect: togglePreviewPane,
-    },
-    {
-      key: "editLayout",
-      label: layoutEditMode ? t("fw.layout.exitEdit") : t("fw.layout.edit"),
-      icon: layoutEditMode ? <Check size={13} /> : <PenLine size={13} />,
-      onSelect: () => store.getState().setLayoutEditMode(!layoutEditMode),
-    },
-    {
-      // 窄内容区工具栏按钮被收纳后，模板抽屉仍可从这里打开（功能不丢）。
-      key: "templates",
-      label: t("fw.toolbar.templates"),
-      icon: <LayoutPanelTop size={13} />,
-      onSelect: () => {
-        setDrawerAnchor("more");
-        setLayoutOpen((v) => !v);
-      },
-    },
-    {
-      key: "saveLayout",
-      label: t("fw.toolbar.saveLayout"),
-      icon: <Save size={13} />,
-      onSelect: () => setSaveTemplateOpen(true),
-    },
-    {
-      key: "undo",
-      label: t("fw.layout.undo"),
-      icon: <Undo2 size={13} />,
-      disabled: undoCount === 0,
-      onSelect: () => {
-        if (!store.getState().undoLayout()) showToast(t("fw.layout.nothingToUndo"), { kind: "info" });
-      },
-    },
-    {
-      key: "redo",
-      label: t("fw.layout.redo"),
-      icon: <Redo2 size={13} />,
-      disabled: redoCount === 0,
-      onSelect: () => {
-        if (!store.getState().redoLayout()) showToast(t("fw.layout.nothingToRedo"), { kind: "info" });
-      },
-    },
-    { key: "sep-history", separator: true },
-    {
-      key: "path",
-      label: t("fw.layout.openByPath"),
-      icon: <FolderSearch size={13} />,
-      onSelect: () => {
-        setFolderPath("");
-        setPickError(null);
-        setOpenFolder({ paneId: activePaneId, mode: "newTab" });
-      },
-    },
-    { key: "maximize", label: maximizedPaneId ? t("fw.layout.restoreMax") : t("fw.layout.maximize"), icon: maximizedPaneId ? <Minimize2 size={13} /> : <Maximize2 size={13} />, disabled: paneCount <= 1, onSelect: () => store.getState().toggleMaximize(activePaneId) },
-    { key: "closeOthers", label: t("fw.layout.closeOthers"), disabled: paneCount <= 1, onSelect: () => closeOtherPanes(activePaneId) },
-    {
-      // 空窗格批量清理：至少留一个窗格由 store 内部保证；无可清理时禁用。
-      key: "closeEmptyPanes",
-      label: t("fw.layout.closeEmptyPanes"),
-      disabled: emptyPaneCount < 1 || paneCount <= 1,
-      onSelect: () => {
-        const n = store.getState().closeAllEmptyPanes();
-        if (n > 0) showToast(t("fw.layout.closeEmptyPanesDone", { count: n }), { kind: "success" });
-      },
-    },
-    { key: "sep-tools", separator: true },
-    { key: "workspaceSearch", label: t("fw.search.workspace"), icon: <Search size={13} />, onSelect: () => setWorkspaceSearchOpen(true) },
-    { key: "duplicates", label: t("fw.duplicates.find"), icon: <Files size={13} />, onSelect: () => setDuplicateOpen(true) },
-    { key: "reset", label: t("fw.layout.resetDefault"), onSelect: () => applyLayoutPreset("single") },
-    { key: "refreshAll", label: t("fw.layout.refreshAll"), onSelect: () => invalidateDirs(paneIds(tree).map((id) => panes[id]?.tabs.find((x) => x.tabId === panes[id]?.activeTabId)?.path ?? "").filter(Boolean)) },
-  ];
-
-  /** 模板菜单项：与快捷按钮、抽屉共用同一应用前确认入口（setTemplatePending）。 */
-  const templateMenuItem = (tpl: { id: string; name: string }): DropdownMenuItem => ({
-    key: tpl.id,
-    label: tpl.name,
-    icon: <LayoutGrid size={13} />,
-    onSelect: () => setTemplatePending({ id: tpl.id, name: tpl.name }),
+  // 更多菜单与模板菜单项装配集中在 hook（动作仍由本组件注入）。
+  const { moreItems, templateMenuItem } = usePanelMoreMenu({
+    t,
+    showToast,
+    store,
+    previewPaneOpen,
+    layoutEditMode,
+    undoCount,
+    redoCount,
+    maximizedPaneId,
+    activePaneId,
+    paneCount,
+    emptyPaneCount,
+    tree,
+    panes,
+    togglePreviewPane,
+    setDrawerAnchor,
+    setLayoutOpen,
+    setSaveTemplateOpen,
+    setFolderPath,
+    setPickError,
+    setOpenFolder,
+    setWorkspaceSearchOpen,
+    setDuplicateOpen,
+    setTemplatePending,
+    applyLayoutPreset,
+    closeOtherPanes,
+    invalidateDirs,
+    paneIds,
   });
+
 
   if (!hydrated) {
     return <div className="fw-root fw-root-boot" role="status" aria-label={t("nav.loading")} />;
