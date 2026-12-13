@@ -47,7 +47,7 @@ import {
 import { FW_EVENT, type FwEventDetailMap } from "../../lib/filesWorkspace/events";
 import FileEditorDialog, { type FileEditorRequest, type FileEditorTarget } from "./editor/FileEditorDialog";
 import { fileEditKind } from "./editor/fileEditKind";
-import { moveBetweenGroupRows, type FileEntryGroup } from "../../lib/filesWorkspace/fileGroups";
+import { type FileEntryGroup } from "../../lib/filesWorkspace/fileGroups";
 import {
   basename,
   breadcrumbSegments,
@@ -60,12 +60,8 @@ import {
 } from "../../lib/filesWorkspace/pathUtils";
 import { revisionKey, revisionOf } from "../../lib/filesWorkspace/previewRevision";
 import { buildPreviewSelection } from "../../lib/filesWorkspace/previewSelection";
-import {
-  moveFocusIndex,
-} from "../../lib/filesWorkspace/marqueeSelection";
 import { primeVolumeKeys } from "../../lib/filesWorkspace/volumeCache";
 import {
-  isFwDragging,
   validateFileDrop,
   getFwDragState,
   getFwClipboard,
@@ -84,7 +80,6 @@ import {
 } from "../../lib/filesWorkspace/previewLayout";
 import { useFilesWorkspaceStore, type FolderTab } from "../../store/useFilesWorkspaceStore";
 import { useUiStore } from "../../store/useUiStore";
-import { hasOverlay } from "../../lib/overlayStack";
 import { type FileMenuSource, type NewFileTemplate } from "./fileContextMenu";
 
 import {
@@ -119,6 +114,7 @@ import { usePaneFileDelete } from "./pane/usePaneFileDelete";
 import { usePaneAddressSubmit } from "./pane/usePaneAddressSubmit";
 import { usePaneSelectionActions } from "./pane/usePaneSelectionActions";
 import { usePanePointerSelection } from "./pane/usePanePointerSelection";
+import { usePaneKeyboardFocus } from "./pane/usePaneKeyboardFocus";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -866,91 +862,21 @@ export default function FilePane({
   });
 
   // ── 键盘焦点与范围选择（活动窗格；不抢占输入框/对话框）───────────────
-  useEffect(() => {
-    if (!pageActive || layoutEditMode) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || hasOverlay("dialog")) return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target instanceof HTMLElement &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.closest('[role="menu"]') ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-      if (store.getState().activePaneId !== paneId || isFwDragging()) return;
-      const key = e.key;
-      if (key === "Enter" && target instanceof Element && target.closest('button, a[href], [role="button"]')) return;
-      if (key === "Escape") {
-        // 全局 Escape 已负责清空选区；这里同步退出 roving focus，
-        // 避免无选择时仍残留一圈「像已选中」的键盘焦点轮廓。
-        setFocusedPath(null);
-        return;
-      }
-      if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Enter"].includes(key)) {
-        return;
-      }
-      if (!visibleEntries.length) return;
-      const currentPath =
-        focusedPath ??
-        selection?.anchor ??
-        selectedPaths[0] ??
-        null;
-      let currentIndex = currentPath
-        ? visibleEntries.findIndex((entry) => joinPath(dirPath, entry.name) === currentPath)
-        : -1;
-      if (currentIndex < 0) currentIndex = 0;
-      const view = tab?.viewMode ?? "list";
-
-      if (key === "Enter") {
-        const entry = visibleEntries[currentIndex];
-        if (!entry) return;
-        e.preventDefault();
-        setFocusedPath(joinPath(dirPath, entry.name));
-        onEntryActivate(entry);
-        return;
-      }
-
-      const nextIndex = groupedGridRows && (key === "ArrowUp" || key === "ArrowDown")
-        ? moveBetweenGroupRows(groupedGridRows, currentIndex, key === "ArrowDown" ? 1 : -1)
-        : moveFocusIndex(currentIndex, key, visibleEntries.length, view, gridCols);
-      const next = visibleEntries[nextIndex];
-      if (!next) return;
-      e.preventDefault();
-      const nextPath = joinPath(dirPath, next.name);
-      setFocusedPath(nextPath);
-      // Ctrl+方向只移动焦点；Shift+方向扩展选择；普通方向替换为单选。
-      if (e.shiftKey && !(e.ctrlKey || e.metaKey)) {
-        const anchor = selection?.anchor ?? currentPath ?? nextPath;
-        let anchorIndex = visibleEntries.findIndex((entry) => joinPath(dirPath, entry.name) === anchor);
-        if (anchorIndex < 0) anchorIndex = currentIndex;
-        const [lo, hi] = anchorIndex < nextIndex ? [anchorIndex, nextIndex] : [nextIndex, anchorIndex];
-        const range = visibleEntries.slice(lo, hi + 1).map((entry) => joinPath(dirPath, entry.name));
-        store.getState().setSelection(paneId, range, anchor);
-      } else if (!(e.ctrlKey || e.metaKey)) {
-        store.getState().setSelection(paneId, [nextPath], nextPath);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [
+  usePaneKeyboardFocus({
     pageActive,
     layoutEditMode,
     paneId,
     focusedPath,
-    selection?.anchor,
+    selectionAnchor: selection?.anchor,
     selectedPaths,
     visibleEntries,
     groupedGridRows,
     dirPath,
-    tab?.viewMode,
+    viewMode: tab?.viewMode ?? "list",
     gridCols,
-    store,
+    setFocusedPath,
     onEntryActivate,
-  ]);
+  });
 
   // ── 文件操作 ────────────────────────────────────────────────────────
   const {
