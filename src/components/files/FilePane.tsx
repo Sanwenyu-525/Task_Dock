@@ -50,7 +50,7 @@ import {
 } from "lucide-react";
 
 import DropdownMenu from "../ui/DropdownMenu";
-import { ConfirmDialog, Dialog } from "../ui/Dialog";
+import { Dialog } from "../ui/Dialog";
 import Spinner from "../ui/Spinner";
 import FileList from "./FileList";
 import FileArchiveDialog from "./FileArchiveDialog";
@@ -173,6 +173,8 @@ import {
 } from "./pane/paneTypes";
 import { DropPreview, EditHandle, FreeMenu, sameVisibleOrder } from "./pane/paneWidgets";
 import { derivePaneEntries } from "./pane/paneDerive";
+import PaneCreateDialog from "./pane/PaneCreateDialog";
+import PaneDeleteConfirm from "./pane/PaneDeleteConfirm";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -3705,64 +3707,25 @@ export default function FilePane({
       <FileArchiveDialog {...archive.dialog} />
 
       {/* 新建 / 重命名对话框 */}
-      <Dialog
-        open={dialog?.kind === "newDir" || dialog?.kind === "newFile" || dialog?.kind === "rename"}
-        onClose={() => { if (!dialogBusyRef.current) setDialog(null); }}
-        title={
-          dialog?.kind === "newDir"
-            ? t("fw.menu.newFolder")
-            : dialog?.kind === "newFile"
-              ? t("fw.menu.newFile")
-              : t("fw.menu.rename")
-        }
-        size="sm"
-        ariaLabel={dialog?.kind === "rename" ? t("fw.menu.rename") : t("fw.dialog.createTitle")}
-        footer={
-          <>
-            <button type="button" className="btn primary" disabled={dialogBusy || !dialogInput.trim()} onClick={() => void submitDialog()}>
-              {t("common.confirm")}
-            </button>
-            <button type="button" className="btn" disabled={dialogBusy} onClick={() => setDialog(null)}>
-              {t("common.cancel")}
-            </button>
-          </>
-        }
-      >
-        <label className="fw-dialog-field">
-          <span>{dialog?.kind === "rename" ? t("fw.dialog.newName") : t("fw.dialog.name")}</span>
-          <input
-            ref={dialogNameRef}
-            className="ws-input"
-            value={dialogInput}
-            disabled={dialogBusy}
-            aria-invalid={Boolean(dialogError)}
-            autoFocus
-            data-autofocus
-            onChange={(e) => { setDialogInput(e.target.value); setDialogError(null); }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.nativeEvent.isComposing) void submitDialog();
-            }}
-          />
-        </label>
-        {dialogError && <p className="fw-pick-error" role="alert">{dialogError}</p>}
-      </Dialog>
+      <PaneCreateDialog
+        dialog={dialog}
+        input={dialogInput}
+        error={dialogError}
+        busy={dialogBusy}
+        nameRef={dialogNameRef}
+        onInput={(value) => {
+          setDialogInput(value);
+          setDialogError(null);
+        }}
+        onSubmit={() => void submitDialog()}
+        onClose={() => {
+          if (!dialogBusyRef.current) setDialog(null);
+        }}
+      />
 
       {/* 删除确认（回收站 / Shift 或菜单永久删除独立确认） */}
-      <ConfirmDialog
-        open={dialog?.kind === "delete"}
-        title={
-          dialog?.permanent
-            ? t("fw.dialog.deletePermanentTitle", { count: dialog?.paths?.length ?? 0 })
-            : t("fw.dialog.deleteTitle", { count: dialog?.paths?.length ?? 0 })
-        }
-        detail={dialog?.deletePreview ? (
-          <>
-            <strong>{basename(dialog.paths?.[0] ?? "")}</strong><br />
-            {t("fw.dialog.deleteBody")}
-          </>
-        ) : dialog?.permanent ? t("fw.dialog.deletePermanentBody") : t("fw.dialog.deleteBody")}
-        confirmLabel={dialog?.permanent ? t("fw.dialog.deletePermanentConfirm") : t("fw.dialog.deleteConfirm")}
-        danger
+      <PaneDeleteConfirm
+        dialog={dialog}
         onCancel={() => setDialog(null)}
         onConfirm={() => {
           const paths = [...(dialog?.paths ?? [])];
