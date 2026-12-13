@@ -23,7 +23,6 @@ import {
 import DropdownMenu from "../ui/DropdownMenu";
 import Spinner from "../ui/Spinner";
 import FileList from "./FileList";
-import FileArchiveDialog from "./FileArchiveDialog";
 import { useFileArchiveActions } from "./useFileArchiveActions";
 import { useWindowsNewMenu } from "./useWindowsNewMenu";
 import { useLocale } from "../../hooks/useLocale";
@@ -44,7 +43,7 @@ import {
   paneFilterActive,
 } from "../../lib/filesWorkspace/paneSearch";
 import { FW_EVENT, type FwEventDetailMap } from "../../lib/filesWorkspace/events";
-import FileEditorDialog, { type FileEditorRequest, type FileEditorTarget } from "./editor/FileEditorDialog";
+import { type FileEditorRequest, type FileEditorTarget } from "./editor/FileEditorDialog";
 import { fileEditKind } from "./editor/fileEditKind";
 import { type FileEntryGroup } from "../../lib/filesWorkspace/fileGroups";
 import {
@@ -55,6 +54,7 @@ import {
   normalizePath,
   pickCrumbView,
   parentOf,
+  pathKey,
   samePath,
 } from "../../lib/filesWorkspace/pathUtils";
 import { revisionKey, revisionOf } from "../../lib/filesWorkspace/previewRevision";
@@ -86,8 +86,6 @@ import {
 } from "./pane/paneTypes";
 import { DropPreview, EditHandle, FreeMenu, sameVisibleOrder } from "./pane/paneWidgets";
 import { derivePaneEntries } from "./pane/paneDerive";
-import PaneCreateDialog from "./pane/PaneCreateDialog";
-import PaneDeleteConfirm from "./pane/PaneDeleteConfirm";
 import PaneAddressBar from "./pane/PaneAddressBar";
 import PaneToolbar from "./pane/PaneToolbar";
 import PaneHeader, { PaneClosePrompt } from "./pane/PaneHeader";
@@ -113,8 +111,7 @@ import { usePaneKeyboardFocus } from "./pane/usePaneKeyboardFocus";
 import { useSystemClipboardExport } from "./pane/useSystemClipboardExport";
 import { createPaneZoneResolver } from "./pane/paneDropZone";
 import PaneBlankSection from "./pane/PaneBlankSection";
-import PanePropsDialog from "./pane/PanePropsDialog";
-import PaneSelectionDialog from "./pane/PaneSelectionDialog";
+import PaneDialogs from "./pane/PaneDialogs";
 
 
 export default function FilePane({
@@ -544,17 +541,22 @@ export default function FilePane({
     ],
   );
   useLayoutEffect(() => {
-    if (!pageActive || !visiblePathSet || !selection) return;
+    // 列表尚未就绪（切换目录/隐藏设置的首帧、分页首屏）不能把「暂不可见」当成「已删除」；
+    // 等可见集有真实来源后再裁。过滤生效时必须用匹配后的目录状态（searchDirState）。
+    const listingReady = filterActive
+      ? Boolean(searchDirState?.listing)
+      : Boolean(dirState?.listing);
+    if (!pageActive || !selection || !listingReady) return;
     const current = store.getState().selection[paneId];
     if (!current) return;
-    const kept = current.paths.filter((path) => visiblePathSet.has(path));
-    const anchor = current.anchor && visiblePathSet.has(current.anchor) ? current.anchor : kept[0] ?? null;
+    const kept = current.paths.filter((path) => visiblePathSet.has(pathKey(path)));
+    const anchor = current.anchor && visiblePathSet.has(pathKey(current.anchor)) ? current.anchor : kept[0] ?? null;
     if (kept.length !== current.paths.length || anchor !== current.anchor) {
       store.getState().setSelection(paneId, kept, anchor);
     }
-  }, [pageActive, paneId, selection, store, visiblePathSet]);
+  }, [pageActive, paneId, selection, store, visiblePathSet, filterActive, searchDirState?.listing, dirState?.listing]);
   useLayoutEffect(() => {
-    if (!pageActive || !visiblePaths || layoutEditMode) return;
+    if (!pageActive || layoutEditMode) return;
     const select = (event: Event) => {
       const detail = (event as CustomEvent<FwEventDetailMap["selectAllVisible"]>).detail;
       const state = store.getState();
@@ -586,19 +588,21 @@ export default function FilePane({
     const keys = new Set(collapsed);
     if (!keys.delete(group.key)) {
       keys.add(group.key);
-      const hidden = new Set(group.entries.map((entry) => joinPath(dirPath, entry.name)));
+      const hidden = new Set(group.entries.map((entry) => pathKey(joinPath(dirPath, entry.name))));
       const current = store.getState().selection[paneId];
-      if (current?.paths.some((path) => hidden.has(path))) {
-        const remaining = current.paths.filter((path) => !hidden.has(path));
+      if (current?.paths.some((path) => hidden.has(pathKey(path)))) {
+        const remaining = current.paths.filter((path) => !hidden.has(pathKey(path)));
         const anchor = current.anchor;
-        store.getState().setSelection(paneId, remaining, anchor && !hidden.has(anchor) ? anchor : remaining[0]);
+        store.getState().setSelection(paneId, remaining, anchor && !hidden.has(pathKey(anchor)) ? anchor : remaining[0]);
       }
-      if (focusedPath && hidden.has(focusedPath)) setFocusedPath(null);
+      if (focusedPath && hidden.has(pathKey(focusedPath))) setFocusedPath(null);
     }
     setFoldedGroups({ scope: groupScope, keys });
   };
 
   const selectedSet = useMemo(() => new Set(selection?.paths ?? []), [selection?.paths]);
+  /** 选区比较键集合（normalize + 小写）：路径命中统一走这里，避免大小写差异漏判。 */
+  const selectedKeys = useMemo(() => new Set([...selectedSet].map(pathKey)), [selectedSet]);
   const selectedPaths = useMemo(
     // 按路径分量比较：`D:\Projects\A` 不能把兄弟目录 `D:\Projects\AB` 的选中项算进来。
     () => (selection?.paths ?? []).filter((p) => isSameOrChildPath(dirPath, p)),
@@ -664,8 +668,8 @@ export default function FilePane({
   /** 当前目录内被选中的真实条目，用于多选摘要。 */
   const selectedEntries = useMemo(() => {
     const listing = dirState?.listing ?? [];
-    return listing.filter((entry) => selectedSet.has(joinPath(dirPath, entry.name)));
-  }, [dirState?.listing, selectedSet, dirPath]);
+    return listing.filter((entry) => selectedKeys.has(pathKey(joinPath(dirPath, entry.name))));
+  }, [dirState?.listing, selectedKeys, dirPath]);
 
   const editEntry = selectedPaths.length === 1
     ? selectedEntries[0] ?? visibleEntries.find((entry) => samePath(joinPath(dirPath, entry.name), selectedPaths[0]))
@@ -769,7 +773,7 @@ export default function FilePane({
     dirPath,
     layoutEditMode,
     selectedPaths,
-    selectedSet,
+    selectedSet: selectedKeys,
     computeZone,
     onHoverZone,
   });
@@ -1547,65 +1551,37 @@ export default function FilePane({
         />
       )}
 
-      {editorRequest && (
-        <FileEditorDialog
-          request={editorRequest}
-          onClose={() => setEditorRequest(null)}
-          onSaved={(path) => {
-            const dir = parentOf(path);
-            if (dir) invalidateDirs([dir]);
-          }}
-        />
-      )}
-
-      <FileArchiveDialog {...archive.dialog} />
-
-      {/* 新建 / 重命名对话框 */}
-      <PaneCreateDialog
+      <PaneDialogs
+        editorRequest={editorRequest}
+        onCloseEditor={() => setEditorRequest(null)}
+        onEditorSaved={(path) => {
+          const dir = parentOf(path);
+          if (dir) invalidateDirs([dir]);
+        }}
+        archiveDialog={archive.dialog}
         dialog={dialog}
-        input={dialogInput}
-        error={dialogError}
-        busy={dialogBusy}
-        nameRef={dialogNameRef}
-        onInput={(value) => {
+        dialogInput={dialogInput}
+        dialogError={dialogError}
+        dialogBusy={dialogBusy}
+        dialogNameRef={dialogNameRef}
+        onDialogInput={(value) => {
           setDialogInput(value);
           setDialogError(null);
         }}
-        onSubmit={() => void submitDialog()}
-        onClose={() => {
+        onDialogSubmit={() => void submitDialog()}
+        onDialogClose={() => {
           if (!dialogBusyRef.current) setDialog(null);
         }}
-      />
-
-      {/* 删除确认（回收站 / Shift 或菜单永久删除独立确认） */}
-      <PaneDeleteConfirm
-        dialog={dialog}
-        onCancel={() => setDialog(null)}
-        onConfirm={() => {
-          const paths = [...(dialog?.paths ?? [])];
-          const permanent = dialog?.permanent === true;
-          setDialog(null);
-          if (!paths.length || dialog?.deleteScope !== deleteScope) return;
-          const result = doDelete(paths, permanent);
-          dialog.deletePreview?.onJobStarted(result);
-        }}
-      />
-
-      {closePaneDialog}
-
-      {/* 属性 */}
-      <PanePropsDialog
-        open={propsData !== null}
+        deleteScope={deleteScope}
+        doDelete={doDelete}
+        setDialog={setDialog}
+        closePaneDialog={closePaneDialog}
         propsData={propsData}
+        onCloseProps={closeProps}
         pageActive={pageActive}
-        onClose={closeProps}
-      />
-
-      {/* 多选摘要：数量、总大小、文件/文件夹与类型分布；不逐项读取磁盘。 */}
-      <PaneSelectionDialog
-        open={selectionInfoOpen}
-        summary={selectionSummary}
-        onClose={() => setSelectionInfoOpen(false)}
+        selectionInfoOpen={selectionInfoOpen}
+        selectionSummary={selectionSummary}
+        onCloseSelectionInfo={() => setSelectionInfoOpen(false)}
       />
     </section>
   );
