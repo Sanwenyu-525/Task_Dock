@@ -22,9 +22,7 @@ import type { FsEntry } from "../../lib/bridge";
 import {
   applyBoundaryDrag,
   applyTrailResize,
-  DEFAULT_COL_WIDTHS,
   DEFAULT_TRAIL_GHOST,
-  effectiveColWidth,
   trailPadFor,
   type ColWidths,
   type ListBoundary,
@@ -48,127 +46,46 @@ import { useLocale } from "../../hooks/useLocale";
 import { peekThumbnail, requestThumbnail } from "./preview/thumbnails";
 import { useFilesWorkspaceStore, type GridSize, type SortField } from "../../store/useFilesWorkspaceStore";
 
-const LIST_ROW_H = 26;
-const GROUP_ROW_H = 32;
-export { LIST_ROW_H };
-/** 吸顶表头高度（与 .fw-list-head CSS 高度一致；虚拟化 headOffset 按此计入）。 */
-const LIST_HEAD_H = 26;
-/** 表头可拖拽的列边界（分隔线随光标移动，两侧列互补增减，其余列不动）。 */
-const RESIZABLE_BOUNDARIES: readonly ListBoundary[] = ["name-time", "time-size", "size-type"];
-/** 可拖拽目标：列边界，或行尾留白那条竖线（它同时是列区右边界，拖它按列最小宽度级联压缩）。 */
-type ResizeTarget = ListBoundary | "trail";
+import {
+  BODY_PAD_X,
+  BOTTOM_PAD,
+  COLUMN_LABELS,
+  DEFAULT_GRID_SIZE,
+  GROUP_ROW_H,
+  GRID_METRICS,
+  LIST_HEAD_H,
+  LIST_ROW_H,
+  RESIZABLE_BOUNDARIES,
+  TOP_PAD,
+  TRAIL_PAD,
+  gridLayout,
+  naturalColWidths,
+  pruneDefaultColWidths,
+  type GridLayout,
+  type GridMetrics,
+  type ResizeTarget,
+} from "./listMetrics";
+import {
+  activeSessions,
+  findAnchorIndex,
+  rememberScroll,
+  resolveSessionKey,
+  scrollCache,
+} from "./listScrollCache";
 
-/**
- * 行尾线压缩前的自然列宽（完整三列）：已有持久化基线优先，否则取当前有效宽度
- * （包含默认值）。回拖时以此为上限，避免把最右列涨到 MAX 而不是它原来的宽度。
- */
-function naturalColWidths(widths: ColWidths): ColWidths {
-  return {
-    time: effectiveColWidth(widths, "time"),
-    size: effectiveColWidth(widths, "size"),
-    type: effectiveColWidth(widths, "type"),
-  };
-}
+// 拆分后仍从本文件导出：测试与调用方按原路径取几何常量与滚动缓存工具。
+export {
+  BOTTOM_PAD,
+  DEFAULT_GRID_SIZE,
+  GRID_METRICS,
+  LIST_ROW_H,
+  TOP_PAD,
+  TRAIL_PAD,
+  gridLayout,
+} from "./listMetrics";
+export type { GridLayout, GridMetrics } from "./listMetrics";
+export { __resetScrollCache, __scrollCacheForTest, pruneScrollSessions } from "./listScrollCache";
 
-/** 只保留「改过」的列：等于 CSS 默认宽度的键删除（持久化仍遵守旧口径）。 */
-function pruneDefaultColWidths(widths: ColWidths): ColWidths {
-  const out: ColWidths = { ...widths };
-  for (const col of ["time", "size", "type"] as const) {
-    if (out[col] === DEFAULT_COL_WIDTHS[col]) delete out[col];
-  }
-  return out;
-}
-
-/** 表头列名（去「按」字）。语言包本次被其他任务占用，暂以代码内双语映射承载，待空闲后挪入 i18n。 */
-const COLUMN_LABELS: Record<"name" | "time" | "size" | "type", { zh: string; en: string }> = {
-  name: { zh: "名称", en: "Name" },
-  time: { zh: "修改日期", en: "Date modified" },
-  size: { zh: "大小", en: "Size" },
-  type: { zh: "类型", en: "Type" },
-};
-export interface GridMetrics {
-  /** 卡片宽高（px）；虚拟滚动、框选几何与 CSS 内联尺寸共用同一值。 */
-  width: number;
-  height: number;
-  gap: number;
-  /** 图片/视频缩略图显示尺寸（卡片主体）。 */
-  thumb: number;
-  /** 向缩略图缓存请求的像素尺寸（略大于显示尺寸，避免高分屏发虚）。 */
-  thumbRequest: number;
-  /** 普通文档/音频的图标容器尺寸：比媒体缩略图小，但仍给两行文件名留空间。 */
-  docThumb: number;
-  /** 文件夹图形主体的固定较大视觉区域（§15.4：明显大于文档图标容器）。 */
-  folderThumb: number;
-  /** 缩略图缺失时的类型图标尺寸。 */
-  icon: number;
-  /** 文件名行字号。 */
-  fontSize: number;
-}
-
-/**
- * 三档网格卡片。文档卡片不再复用媒体的大方形缩略图区：把普通文档的图标容器
- * 收紧到 56/76/104，卡片高度同步下降；图片/视频仍使用 64/88/144 的缩略图主体；
- * 文件夹图形主体固定使用较大视觉区域（64/88/144）+ 卡片强调色底以示区分。
- * 所有数值同时参与行高、列数、滚动高度、框选与拖拽命中，不能只改 CSS。
- */
-export const GRID_METRICS: Record<GridSize, GridMetrics> = {
-  small: { width: 104, height: 110, gap: 8, thumb: 64, thumbRequest: 88, docThumb: 56, folderThumb: 64, icon: 28, fontSize: 11 },
-  medium: { width: 144, height: 140, gap: 10, thumb: 88, thumbRequest: 120, docThumb: 76, folderThumb: 88, icon: 42, fontSize: 12 },
-  large: { width: 208, height: 196, gap: 12, thumb: 144, thumbRequest: 192, docThumb: 104, folderThumb: 144, icon: 62, fontSize: 13 },
-};
-
-export const DEFAULT_GRID_SIZE: GridSize = "medium";
-/**
- * 滚动容器内容盒左右内边距。镜像 files.css 的 `.fw-body { padding: 0 var(--space-1-5) }`
- * （Token 值 6px）；改这里必须同步改 CSS，两处是同一语义的唯一两份声明。
- */
-const BODY_PAD_X = 6;
-/**
- * 内容顶部起始留白（2026-11-29 验收补充，与 BOTTOM_PAD 成对）：计入虚拟化换算——
- * 首行视觉起点下移、可见行范围、锚点恢复（+TOP_PAD）、框选内容坐标同源换算，
- * 不用滚动容器 CSS padding 假装，避免虚拟化计算失真。
- */
-export const TOP_PAD = 12;
-/**
- * 内容末尾结束留白（features §15.5）：计入虚拟化内容高度（rows*rowH+TOP_PAD+BOTTOM_PAD），
- * 不用滚动容器 CSS padding 假装，避免虚拟化换算失真。
- */
-export const BOTTOM_PAD = 14;
-/**
- * 列表行尾部空白带**默认**宽度（2026-11-29 验收补充，同日多轮调整）：行右预留带
- * （类型列右缘到滚动条）的 pointer 语义等同目录空白处——右键开目录菜单、按下不选中行、
- * 点击清空选择。44px = 删除按钮左隙 10 + 按钮 18 + 行右缘纯空白 16（`--fw-trail-ghost`）。
- * 用户拖动表头最后一条竖线后，实际宽度由 `trailPadFor(trailGhost)` 给出（本常量仅为默认值）。
- */
-export const TRAIL_PAD = 44;
-
-/** 网格行的几何解：列数 + 行内左右对称内边距 + 首列起点（框选/命中几何共用）。 */
-export interface GridLayout {
-  cols: number;
-  /** 行内联 `padding: 0 rowPadX px` 的两侧对称值；左右内间距只有这一个来源。 */
-  rowPadX: number;
-  /** 首列起点到滚动容器边框盒左缘的距离（marquee gridPaddingX 用同一值）。 */
-  gridPaddingX: number;
-}
-
-/**
- * 网格对称几何（响应式验收：左右内间距必须一致）。
- * 列数按容器宽取整后，余数不再全部落在右侧：把「容器宽 − 左右基础内边距 −
- * 已用宽度」对半分到行的左右 padding（floor 差 ≤1px 落在一侧）。
- * 列数/尺寸只来自 GRID_METRICS + 本函数；没有额外的隐藏增量，
- * 框选命中（gridPaddingX）与行内联样式共用同一结果。
- */
-export function gridLayout(contentWidth: number, grid: GridMetrics): GridLayout {
-  if (contentWidth <= 0) {
-    // jsdom/隐藏容器占位：2 列，行内边距 0，首列起点=基础内边距（无第二来源）。
-    return { cols: 2, rowPadX: 0, gridPaddingX: BODY_PAD_X };
-  }
-  const per = Math.max(1, Math.floor((contentWidth - BODY_PAD_X * 2 + grid.gap) / (grid.width + grid.gap)));
-  const used = per * grid.width + (per - 1) * grid.gap;
-  const free = Math.max(0, contentWidth - BODY_PAD_X * 2 - used);
-  const rowPadX = Math.floor(free / 2);
-  return { cols: per, rowPadX, gridPaddingX: BODY_PAD_X + rowPadX };
-}
 /** 鼠标移动超过该距离才从「空白点击」升级为框选，避免手抖误清空/误选。 */
 const MARQUEE_THRESHOLD_PX = 5;
 const MARQUEE_AUTO_SCROLL_MAX = 14;
@@ -208,120 +125,9 @@ interface MarqueeViewportRect {
   height: number;
 }
 
-type ListViewMode = "list" | "grid";
-
 // ── 缩略图（并发 ≤3 + 有界缓存）───────────────────────────────────────
 // 实现已抽到 `preview/thumbnails.ts`，与漫剧等其它面板共用同一队列与缓存；
 // 这里只保留渲染侧的使用。
-
-// ── 滚动位置会话缓存（会话内内存，不落库）───────────────────────────────
-// 归属键 = 稳定标签 tabId：分栏交换、双栏↔四宫格、最大化/恢复导致窗格重挂载后，
-// 同一标签的浏览位置不丢；两个标签打开同一路径时位置互不覆盖。拿不到标签上下文
-// （孤立挂载/测试）时退回目录路径兜底。缓存有界 LRU，活跃标签受保护不被驱逐。
-
-interface ScrollEntry {
-  /** 视口内首个可见条目的文件名（锚点文件）；空目录为空串。 */
-  anchorName: string;
-  /** 锚点行相对视口顶部的像素偏移（含吸顶表头之外的半行/滚过距离）。 */
-  anchorOffset: number;
-  viewMode: ListViewMode;
-  seq: number;
-}
-
-const scrollCache = new Map<string, ScrollEntry>();
-const SCROLL_CACHE_MAX = 200;
-/** 当前挂载中的会话键：LRU 驱逐不得淘汰正在浏览的标签。 */
-const activeSessions = new Set<string>();
-let scrollSeq = 0;
-
-/**
- * 锚点索引（架构 §2.5.2）：「名称→索引」映射 O(1) 精确定位，不再假设数组按名称
- * 有序（文件夹优先/修改日期/大小/类型排序下二分查找会失配）；锚点文件被删除/过滤时
- * 按当前排序取名称最近邻（同距优先后继，与旧插入位语义一致），候选索引钳制到界内。
- */
-function findAnchorIndex(entries: FsEntry[], anchorName: string): number {
-  if (!entries.length) return -1;
-  const indexByName = new Map(entries.map((e, i) => [e.name, i] as const));
-  const exact = anchorName ? indexByName.get(anchorName) : undefined;
-  if (exact !== undefined) return exact;
-  // localeCompare 的返回值只有符号意义（-1/0/1），不表达名称距离：
-  // 最近邻按比较序找「名称小于锚点的最大前驱」与「大于锚点的最小后继」，
-  // 同存时优先后继（与旧插入位语义一致），再钳制到界内。
-  let predecessor = -1;
-  let successor = -1;
-  for (let i = 0; i < entries.length; i += 1) {
-    const name = entries[i].name;
-    const cmp = name.localeCompare(anchorName, "zh-CN", { numeric: true });
-    if (cmp < 0) {
-      if (predecessor < 0 || name.localeCompare(entries[predecessor].name, "zh-CN", { numeric: true }) > 0) {
-        predecessor = i;
-      }
-    } else if (cmp > 0) {
-      if (successor < 0 || name.localeCompare(entries[successor].name, "zh-CN", { numeric: true }) < 0) {
-        successor = i;
-      }
-    }
-  }
-  const candidate = successor >= 0 ? successor : predecessor >= 0 ? predecessor : 0;
-  return Math.min(Math.max(candidate, 0), entries.length - 1);
-}
-
-function resolveSessionKey(
-  el: HTMLElement | null,
-  fallbackPath: string,
-  prop?: string,
-): string {
-  if (prop) return `tab:${prop}`;
-  const paneEl = el?.closest?.("[data-fw-pane-id]");
-  if (paneEl) {
-    const paneId = paneEl.getAttribute("data-fw-pane-id");
-    const pane = paneId ? useFilesWorkspaceStore.getState().panes[paneId] : undefined;
-    const tabId = pane?.tabs.find((t) => t.tabId === pane.activeTabId)?.tabId;
-    if (tabId) return `tab:${tabId}`;
-  }
-  return `path:${fallbackPath}`;
-}
-
-function rememberScroll(key: string, entry: Omit<ScrollEntry, "seq">): void {
-  if (!Number.isFinite(entry.anchorOffset)) return;
-  scrollCache.set(key, { ...entry, seq: ++scrollSeq });
-  if (scrollCache.size > SCROLL_CACHE_MAX) {
-    // 优先淘汰非活跃会话中最久未访问者；活跃标签位置受保护，不被容量回收丢掉。
-    let oldest: string | undefined;
-    let oldestSeq = Number.POSITIVE_INFINITY;
-    for (const [k, entry] of scrollCache) {
-      if (activeSessions.has(k)) continue;
-      if (entry.seq < oldestSeq) {
-        oldestSeq = entry.seq;
-        oldest = k;
-      }
-    }
-    if (oldest === undefined) oldest = scrollCache.keys().next().value;
-    if (oldest !== undefined) scrollCache.delete(oldest);
-  }
-}
-
-/** 标签关闭/移出后由面板层调用：释放已不在任何窗格或收纳中的会话缓存。 */
-export function pruneScrollSessions(liveTabIds: ReadonlySet<string>): void {
-  for (const key of scrollCache.keys()) {
-    if (!key.startsWith("tab:")) continue;
-    if (!liveTabIds.has(key.slice("tab:".length))) scrollCache.delete(key);
-  }
-}
-
-/** 测试用：清空会话缓存与活跃登记。 */
-export function __resetScrollCache(): void {
-  scrollCache.clear();
-  activeSessions.clear();
-}
-
-/** 测试用：暴露缓存内部句柄，验证 LRU 有界与活跃保护（不进入产品 API）。 */
-export const __scrollCacheForTest = {
-  remember: rememberScroll,
-  cache: scrollCache,
-  active: activeSessions,
-  max: SCROLL_CACHE_MAX,
-};
 
 /** category 属于可出缩略图的类型（图片/视频）；失败回落图标。 */
 function thumbCapable(category: string): boolean {
