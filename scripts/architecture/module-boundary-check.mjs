@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 //! TaskDock 模块边界检查（Phase 2）。
-//! 检查 features/* 是否只从 index.ts 公开出口被跨模块 import，以及 lib/domain 层纯净性。
+//! 只检查 src/features 内显式指向其他 features 子路径的导入。
 //! 报告模式：退出码恒 0。
 //!
 //!   node scripts/architecture/module-boundary-check.mjs [--json]
@@ -60,12 +60,14 @@ function main() {
     }
   }
 
-  const result = { generatedAt: new Date().toISOString(), featureFiles: files.length, violations };
+  const coverage = files.length ? "src/features" : "not-applicable";
+  const result = { generatedAt: new Date().toISOString(), coverage, featureFiles: files.length, violations };
   if (argv.json) process.stdout.write(JSON.stringify(result, null, 2) + "\n");
   else {
     process.stdout.write(`\n模块边界检查 · features 文件 ${files.length} · 违规 ${violations.length}\n`);
     for (const v of violations) process.stdout.write(`   - ${v.from}:${v.line} → ${v.to} — ${v.detail}\n`);
-    if (!violations.length) process.stdout.write("   （features/ 目录当前为空或未发现跨模块私有访问）\n");
+    if (!files.length) process.stdout.write("   未覆盖：src/features 下无可检查的源码。现有分层请查 arch:guard。\n");
+    else if (!violations.length) process.stdout.write("   src/features 范围内未发现跨模块私有访问。\n");
     process.stdout.write("报告模式：不阻断构建。\n");
   }
 }

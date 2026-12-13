@@ -158,3 +158,16 @@
 - 第二轮：研发管理列表/看板/关系图/路线图/版本与壳层页头、模块导航响应式；把质量页的页头/工具栏/状态表达抽为可复用结构。
 - 把 [PAGE_UI_CHECKLIST.md](../../ui-governance/PAGE_UI_CHECKLIST.md) 作为后续页面的准入清单；`styles:guard` 暂不引入截图比对平台。
 - 本轮改动未暂存、未提交，等待用户确认后再按精确路径提交。
+
+## 8. 2026-12-10 独立复验（第一轮收口）
+
+- 起点重读 main@f974906，工作树存在其他代理在途改动，目标文件无暂存改动。保留 LifecycleWorkspace.tsx、LifecycleViews.tsx、lifecycle.css、lifecycleQualityRelease.css、docs/README.md 的差异，并保留 LifecycleDelivery.test.tsx 原有两条版本用例。
+- 本轮修复仅为 LifecycleQualityView.tsx 与 LifecycleDelivery.test.tsx：第三卡以「有当前快照记录 / 已读功能」表达覆盖，并展开未登记、待复验及有记录三类，明确不是通过率；只读空态保留可查说明，移除创建指引与创建按钮，可写空态原入口仍可点击。未改后端、数据库和 append-only 人工验收规则；未更新全局审计的五个 E4 入口。
+- 历史 141 项通过和后来的 ProjectManagement 阻断保留在上文。**本轮实跑**：`node node_modules/vitest/vitest.mjs run --maxWorkers=1 src/workbench/creative/development/lifecycle/LifecycleDelivery.test.tsx` 18/18，退出 0；同命令改为整个 lifecycle 目录为 14 套 145/145、退出 0，先前不能导入的 LifecycleWorkspace 测试在本次执行通过。
+- `npm run typecheck` 退出 0，未再出现前次 ProjectManagement 类型阻断。`node scripts/styles-guard.mjs --files src/workbench/creative/development/lifecycle/lifecycleQualityRelease.css,src/workbench/creative/development/lifecycle/lifecycle.css` 精确检查两个文件，退出 0。
+- `npm run docs:check` 报告模式退出 0，实际仍有 3 条移动迁移 HEAD / 工作区版本差异；不将报告退出 0 写作通过，不改移动端。
+- 本轮隔离 Windows WebView2：首次样板创建因独立数据库外键错误中止（exit 1）；改用只写当前隔离运行库的最小种子。第二次在真实质量页验证统计名称与范围，在 1440×900、1280×720、960×640、900×620 的 WebView2 视口上完成明暗 × 两套预设共 16 组测量，质量区域无横向溢出，保留新截图。该次随后于 900×620 的人工验收筛选选项定位超时（exit 1），不能整体算原生通过。真实窗口尺寸（DWM 外框）不由视口测量证明。
+- 本轮日志、启动回执、截图与测量目录 tmp/acceptance/quality-closeout-20261210；第二次原始运行 native/run-20261210T000905-249736Z。不引用历史截图为本轮结果。
+
+- 第三次仅复验交互（native/run-20261210T001158-695498Z，driver exit 0，源码未变）：1440×900 下键盘打开筛选，确认筛选空态独立、清除后恢复；进入真实功能验收详情隐藏质量筛选并可返回；切换到可写空项目能看到创建入口，切换到归档空项目仍有解释、只读标识且没有创建入口。两次视觉/交互运行合起来不是完整全平台通过。
+- **本轮结论：CONDITIONAL PASS。** 两项修复通过本轮组件与真实 WebView2 验证。未证明 900×620 鼠标筛选路径、四个实际 OS 窗体外框、真实库中已有当前快照记录、或各视觉组合下的证据/历史/表单完整重放（已有同轮组件覆盖，不等同真机）。工程类型/样式通过，文档全局门禁仍有范围外 3 项。停止新页面改造，等待独立验收。

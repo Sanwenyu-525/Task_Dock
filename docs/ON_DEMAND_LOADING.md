@@ -148,7 +148,7 @@ unregistered → registered → loading → loaded → activating → active
 | `page:workflows` | 工作流 | heavy | keep | hover | 挂载时加载 |
 | `page:history` | 历史 | standard | **release** | hover | 可见时刷新；筛选会随实例释放重置 |
 | `page:roadmap` | 规划中心 | heavy | keep | hover | 挂载时加载 |
-| `page:capability` | 能力中心 | heavy | **release** | hover | 只读知识列表 |
+| `page:capability` | 能力中心 | heavy | keep | hover | 离开时仅保留有未保存修改的项目上下文和配方编辑器，停止运行观察。返回时显示最近访问的草稿，知识搜索定位优先。无草稿时释放全部子页，再次进入默认打开知识库 |
 | `page:settings` | 设置 | heavy | keep | hover | 表单草稿必须保活；手机同步分区仅在可见时轮询 |
 | `page:help` | 帮助 | light | **release** | hover | 只读 |
 | `page:diagnostics` | 诊断中心 | standard | **release** | hover | 本页含加载运行态视图 |

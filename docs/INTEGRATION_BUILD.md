@@ -190,6 +190,19 @@ npm run integrate -- build --snapshot snap-02 --platform desktop --dry-run   # �
 | `web` | `frontend-dist` | `npm run build:raw`（tsc + vite） | `dist/`（目录摘要 + 文件清单摘要） |
 | `android` | `apk-release` | `npm --prefix apps/mobile run build:android` | `apk/release/*.apk` |
 
+**按实际改动确定验收平台（2026-12-12）**
+
+- `batch plan` 读取交付起点到提交之间、声明范围内的实际改动。新快照记入 `changedPaths`，包含
+  `--allow-extra-paths` 显式放行的路径。旧快照沿用 `paths` 和 `extraPaths`，缺失时只从同一交付补充。
+  无起点或无法读取差异时按声明计划。没有可识别路径时沿用旧规则，模块名含 `mobile` 或 `android`
+  的归 Android，其他归桌面与 Web。
+- 各路径取并集。`apps/mobile/` 对应 Android，`src-tauri/` 对应桌面，`src/`、`public/`、
+  根目录的 `index.html`、`package.json`、`package-lock.json`、`tsconfig.json` 和 `vite.config.ts`
+  对应桌面与 Web。伴随的文档不扩展平台。只改 Rust 的任务不能用 Web 验收，同时改 Rust 和手机要分别核对桌面与 Android。
+- `ready`、`newTasks` 保留所有可合批任务和当前平台的 `applicable` 标记，`acceptanceScope` 只列适用任务。
+  `services/` 的改动在计划、构建及覆盖记录中另列为 `serviceTasks`，需单独提供服务检查证据。
+  纯服务任务不计入这三端的验收，混合任务仍按客户端改动安排对应平台。工具没有服务构建配置。
+
 构建要点：
 
 - **独立干净构建工作区**：`<仓库父目录>/<仓库名>-integration-build` 以 detached HEAD 执行
@@ -246,10 +259,11 @@ npm run integrate -- build --snapshot snap-02 --platform desktop --dry-run   # �
   "reuseKey": "<commit>|desktop|release-nsis-msi|<arch>|<inputsDigest>", "inputsDigest": "<64 位>", "arch": "x64",
   "status": "succeeded", "exitCode": 0, "startedAt": "...", "finishedAt": "...", "durationMs": 123456,
   "tasks": [{ "id": "files-rescan", "commit": "...", "module": "资源管理器", "owner": "agent-a",
-              "paths": ["src/..."], "extraPaths": [] }],
+              "paths": ["src/..."], "changedPaths": ["src/..."], "extraPaths": [] }],
   "snapshotChain": ["snap-01", "snap-02"],
-  "includedTasks": [{ "id": "files-rescan", "commit": "...", "module": "资源管理器", "owner": "agent-a" }],
-  "plannedAcceptance": 2, "resource": { "freeMemMB": 1024, "totalMemMB": 16384, "cpuCount": 16 },
+  "includedTasks": [{ "id": "files-rescan", "commit": "...", "module": "资源管理器", "owner": "agent-a",
+                      "paths": ["src/..."], "changedPaths": ["src/..."], "extraPaths": [] }],
+  "plannedAcceptance": 1, "serviceTasks": [], "resource": { "freeMemMB": 1024, "totalMemMB": 16384, "cpuCount": 16 },
   "failureClass": null, "failureHint": null,
   "command": ["npm", "run", "tauri:raw", "--", "build"],
   "cwd": "<仓库父目录>/<仓库名>-integration-build", "targetDir": "<target-integration>",
@@ -265,6 +279,8 @@ npm run integrate -- build --snapshot snap-02 --platform desktop --dry-run   # �
 `failureClass`；这些是 CLI/JSON 指标，不新增构建看板 UI。重复构建避免次数只统计实际 `reuse-hits`
 事件，不把“理论上少构建”写成已节省。
 
+`plannedAcceptance` 按本平台适用的累计任务计数。覆盖率用这些任务中已有 `pass` 或 `fail` 的数量
+除以适用任务数，零适用时记为 0。历史记录保留，重算时排除不适用的验收。覆盖率只衡量验收是否完成。
 
 `dirty` 是构建前后的实际测量结果，不是常量；失败构建同样写 `status=failed`、`exitCode`、
 `reason` 与日志尾部/路径，失败也是证据。`--command` 构建会写 `experimental=true`，只用于测试，
@@ -288,8 +304,9 @@ npm run integrate -- accept --build b02-desktop-r1 --task tasks-filter --status 
   基于该 `buildId` 做首次（`kind=first`）或回归（`kind=regression`）验收。典型案例：S1 的 A/B/C
   可在包含 A–E 的 S2 安装包上验收/回归；但 S2 之后又返工、尚未进入 S2 的提交必须拒绝。
 - `pass` / `fail` 还要求：构建 `status=succeeded`、`dirty=false`、有平台可用产物；任务处于
-  `verifying` 或 `accept-passed`（后者用于新版本回归）；平台必须适用（移动端任务不能用桌面/Web
-  构建验收，反之亦然）。失败构建、零产物构建不能写 `pass`/`fail`；
+  `verifying` 或 `accept-passed`，且构建平台满足 §5 中的路径规则。失败构建、零产物构建不能写 `pass`/`fail`；
+- 任务状态沿用现有流程。`verifying` 不保证当前构建适用于该任务，`accept-passed` 仅代表具体构建的结论。
+  跨端任务应分别查看各平台的 `batch plan` 与对应 `buildId` 的验收记录，另核对服务检查证据。
 - `fail` 必须写原因；`blocked` / `not-run` 也要求任务处于可验收状态，但不改任务状态；
 - 验收必须落在运行证据上（通道与边界见 ACCEPTANCE_ROUTING.md），不能只凭源码或构建成功宣称通过；
 - 同一任务在旧构建上的通过记录只证明旧版本，**不会自动复制**成新构建通过；新版本需要独立记录。

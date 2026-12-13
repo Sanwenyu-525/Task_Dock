@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { agentBuildCommand, isAgentBuildBusy, tauriNeedsBuildSlot } from "./agent-build-command.mjs";
+import { agentBuildCommand, agentDevRuntimeCommand, agentDevWatcherCommand, isAgentBuildBusy, tauriNeedsBuildSlot } from "./agent-build-command.mjs";
 
 const scripts = path.dirname(fileURLToPath(import.meta.url));
 const windows = { skip: process.platform !== "win32", timeout: 90000 };
@@ -102,7 +102,7 @@ async function fixture(t) {
     });
     processChild.stderr.on("data", chunk => {
       output += chunk;
-      if (output.includes("Waiting for the shared heavy build slot")) resolveWaiting();
+      if (/Waiting for (the shared heavy build slot|this Dev session)/.test(output)) resolveWaiting();
     });
     const done = new Promise(resolve => {
       processChild.on("error", error => { clearTimeout(timer); rejectReady(error); rejectWaiting(error); resolve({ error }); });
@@ -125,7 +125,9 @@ async function fixture(t) {
     }
     return startProcess(process.execPath, [helper, ...args], options.env ? { env: options.env } : {});
   }
-  return { root, helper, env, run, start, lockName,
+  const tracked = ({ command, args }) => startProcess(command, args.map((arg) =>
+    arg === path.join(scripts, "with-agent-build.ps1") ? path.join(root, "scripts", "with-agent-build.ps1") : arg));
+  return { root, helper, env, run, start, lockName, startProcess, tracked,
     powershell: code => startProcess("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", code]),
     npm: args => run([npmCli, "--silent", "run", "cargo", "--", ...args]),
     startNpm: args => startProcess(process.execPath, [npmCli, "--silent", "run", "cargo", "--", ...args]),
@@ -166,6 +168,37 @@ test("升级时只等待 Task Dock 的旧 Dev 监听，等待中仍可取消", w
   assert.match(legacy.output, /Waiting for the running Task Dock Dev watcher/);
 });
 
+test("由新入口监督的 Dev watcher 不会被旧构建保护误判，退出后清除标记", windows, async t => {
+  const f = await fixture(t);
+  writeFileSync(path.join(f.root, "package.json"), JSON.stringify({ name: "task-dock" }));
+  const cli = path.join(f.root, "node_modules", "@tauri-apps", "cli", "tauri.js");
+  mkdirSync(path.dirname(cli), { recursive: true });
+  writeFileSync(cli, hold.replace('console.log("@@ready:")', 'console.log("@@ready:" + process.pid)'));
+  const watcher = f.tracked(agentDevWatcherCommand(process.execPath, [cli, "dev"]));
+  const pid = Number(await watcher.ready);
+  assert.ok(pid > 0);
+  const probe = path.join(f.root, "scripts", "probe-legacy-dev.ps1");
+  const markerPrefix = "Global\\TaskDock.AgentHeavyBuild";
+  writeFileSync(probe, readFileSync(path.join(scripts, "wait-legacy-dev.ps1"), "utf8").replaceAll(markerPrefix, f.lockName));
+  const quote = value => String(value).replaceAll("'", "''");
+  const check = f.powershell(
+    "$p=Get-Process -Id " + pid + "; " +
+    "$name='" + quote(f.lockName) + ".ManagedDev.'+$p.Id+'.'+$p.StartTime.ToFileTimeUtc(); " +
+    "function Get-CimInstance { [pscustomobject]@{CommandLine='node \x22" + quote(cli) + "\x22 dev';ProcessId=$p.Id;CreationDate=$p.StartTime} }; " +
+    "& '" + quote(probe) + "' -CheckCaller { throw 'managed watcher should not wait' }; " +
+    "$marker=[Threading.EventWaitHandle]::OpenExisting($name); $marker.Dispose(); [Console]::WriteLine($name)"
+  );
+  const result = await check.done;
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /ManagedDev\.\d+\.\d+/);
+  watcher.process.stdin.end("release\n");
+  assert.equal((await watcher.done).status, 19);
+  const markerName = result.output.trim();
+  const markerCheck = await f.powershell("$e=$null;if([Threading.EventWaitHandle]::TryOpenExisting('" + quote(markerName) +
+    "',[ref]$e)){$e.Dispose();exit 98};exit 0").done;
+  assert.equal(markerCheck.status, 0, markerCheck.output);
+});
+
 test("旧 PowerShell 调用和批处理入口仍可运行，同宿主重复调用不重复定义类型", windows, async t => {
   const f = await fixture(t);
   const wrapper = path.join(f.root, "scripts", "with-agent-build.ps1").replaceAll("'", "''");
@@ -201,6 +234,109 @@ test("后台与手动共用旧根锁，已等待手动先于后台，结束后�
   const stale = { ...f.env, TASKDOCK_AGENT_BUILD_CONTEXT: randomUUID().replaceAll("-", "") };
   const expired = f.run([f.helper, "exec", "cargo", "-e", "process.exit(11)"], { env: stale });
   assert.equal(expired.status, 11, expired.stderr);
+});
+
+test("开发运行期不占构建名额，也不被下一轮构建回收", windows, async t => {
+  const f = await fixture(t);
+  const holder = f.start(["exec", "cargo", "-e", hold]);
+  const context = await holder.ready;
+  const wrapper = path.join(f.root, "scripts", "with-agent-build.ps1");
+  const runtimeCode = 'console.log("@@ready:" + (process.env.TASKDOCK_AGENT_BUILD_CONTEXT ?? ""));'
+    + 'process.stdin.once("data",()=>process.exit(19));process.stdin.once("end",()=>process.exit(19));';
+  const encoded = Buffer.from('"-e" "' + runtimeCode.replaceAll('"', '\\"') + '"').toString("base64");
+  const runtime = f.powershell(`
+    $env:TASKDOCK_AGENT_BUILD_CONTEXT = '${context}'
+    & '${wrapper.replaceAll("'", "''")}' --dev-runtime --native-argv '${process.execPath.replaceAll("'", "''")}' ':${encoded}'
+    exit $LASTEXITCODE
+  `);
+  assert.equal(await runtime.ready, "");
+  holder.process.stdin.end("release\n");
+  assert.equal((await holder.done).status, 19);
+
+  const nextBuild = f.start(["exec", "cargo", "-e", hold]);
+  await nextBuild.ready;
+  assert.equal(runtime.process.exitCode, null, runtime.output());
+  runtime.process.stdin.end("release\n");
+  assert.equal((await runtime.done).status, 19);
+  nextBuild.process.stdin.end("release\n");
+  assert.equal((await nextBuild.done).status, 19);
+});
+
+test("热重载等待同会话的旧运行树，但不挡其他构建", windows, async t => {
+  const f = await fixture(t);
+  const session = randomUUID().replaceAll("-", "");
+  const runtime = agentDevRuntimeCommand(process.execPath, ["-e", hold], { devSession: session });
+  const oldRuntime = f.tracked(runtime);
+  await oldRuntime.ready;
+  const nextCompile = f.tracked(agentBuildCommand(process.execPath, ["-e", hold], { devSession: session }));
+  await Promise.race([
+    nextCompile.waiting,
+    nextCompile.ready.then(() => assert.fail("New build started before the Dev runtime drained.")),
+    delay(10000, null, { ref: false }).then(() => assert.fail("New build did not announce why it is waiting.")),
+  ]);
+  assert.equal(nextCompile.output().includes("@@ready:"), false, nextCompile.output());
+  assert.match(nextCompile.output(), /Waiting for this Dev session/);
+
+  const unrelated = f.start(["exec", "cargo", "-e", "process.exit(31)"]);
+  assert.equal((await unrelated.done).status, 31, unrelated.output());
+  oldRuntime.process.stdin.end("release\n");
+  assert.equal((await oldRuntime.done).status, 19);
+  await nextCompile.ready;
+  nextCompile.process.stdin.end("release\n");
+  assert.equal((await nextCompile.done).status, 19);
+});
+
+test("同会话的 runtime 监护进程强制退出后，不带旧子进程开始编译", windows, async t => {
+  const f = await fixture(t);
+  const devSession = randomUUID().replaceAll("-", "");
+  const code = `
+    const worker = require("node:child_process").spawn(process.execPath,
+      ["-e","setInterval(()=>{},1000)"], {stdio:"ignore"});
+    console.log("@@ready:" + worker.pid);
+    setInterval(()=>{},1000);
+  `;
+  const runtime = f.tracked(agentDevRuntimeCommand(process.execPath, ["-e", code], { devSession }));
+  const worker = Number(await runtime.ready);
+  assert.ok(worker > 0);
+  const next = f.tracked(agentBuildCommand(process.execPath, ["-e",
+    `try { process.kill(${worker},0); process.exit(98); } catch(e) { if(e.code!=="ESRCH") throw e; } process.exit(32);`,
+  ], { devSession }));
+  await Promise.race([
+    next.waiting,
+    next.done.then(({ status }) => assert.fail("New build exited before waiting: " + status)),
+    delay(10000, null, { ref: false }).then(() => assert.fail("New build did not wait for its Dev session.")),
+  ]);
+  runtime.process.kill();
+  assert.equal((await next.done).status, 32, next.output());
+  await runtime.done;
+});
+
+test("开发运行期在调用者退出后清理整个运行树", windows, async t => {
+  const f = await fixture(t);
+  const runtimeScript = path.join(f.root, "runtime.cjs");
+  writeFileSync(runtimeScript, `
+    const {spawn} = require("node:child_process");
+    const worker = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], {stdio:"ignore"});
+    console.log("@@ready:" + process.pid + "," + worker.pid);
+    setInterval(()=>{},1000);
+  `);
+  const wrapper = path.join(f.root, "scripts", "with-agent-build.ps1");
+  const encoded = Buffer.from('"' + runtimeScript + '"').toString("base64");
+  const driver = `
+    const {spawn} = require("node:child_process");
+    spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+      "-File", ${JSON.stringify(wrapper)}, "--dev-runtime", "--native-argv", process.execPath, ":${encoded}"],
+      {stdio:["ignore","inherit","inherit"], windowsHide:true});
+    process.stdin.once("data",()=>process.exit(31));
+    process.stdin.once("end",()=>process.exit(31));
+  `;
+  const parent = f.startProcess(process.execPath, ["-e", driver]);
+  const pids = (await parent.ready).split(",").map(Number);
+  assert.equal(pids.length, 2);
+  for (const pid of pids) assert.doesNotThrow(() => process.kill(pid, 0));
+  parent.process.stdin.end("release\n");
+  assert.equal((await parent.done).status, 31);
+  for (const pid of pids) assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
 });
 
 test("外层持锁允许子调用，并行兄弟仍互斥", windows, async t => {

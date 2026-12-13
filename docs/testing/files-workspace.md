@@ -2,6 +2,8 @@
 
 办公文件预览的回归覆盖检查器和空格打开的快速预览。用真实的 Word 97–2003 二进制文件与 OOXML 文档分别验证版式和正文回退，使用多工作表和多页演示验证内部导航。RTF 样本同时检查中文与段落。切换文件、关闭窗口、受密码保护、数据读取超限和文件损坏均应有独立断言。打包验证须检查 Worker 与 WASM 在离线状态下可加载。[格式与范围](../features/files-workspace.md#fw-preview-001-文件内容预览-p1--partial第一阶段已交付待正式构建原生验收)
 
+本地菜单第一批使用[逐项验收清单](../files-workspace/windows-native-operations/07-本地文件菜单测试与验收清单.md)。公共树的碰撞、斜向悬停、portal、焦点与极窄菜单分别见 `DropdownMenu.cascade`、`DropdownMenu.geometry` 和 `menuPointerIntent` 测试。文件域以 `FilePane.menuSafety` 覆盖命名、来源失效和菜单动作，以 `useMenuTransfer` 覆盖选择器取消、目标导航及预演后的复核。Windows 文件落盘、Explorer 接收文件对象及终端实际 CWD 须独立取证。[本轮实测记录](../acceptance/files-workspace.md#本地文件菜单第一批2026-12-05)
+
 > Windows Phase 1 当前复核（2026-12-04），基线 `main@ec779f3`：见 [独立验收报告](../files-workspace/windows-integration/02-Phase1修复与独立验收报告-20261204.md)。原 2026-12-03 文档并入、编译阻断及旧 Dev 结果为历史证据，不继承为当前结果；Dev 不替代 Release。
 
 - 日期：2026-11-18
@@ -26,7 +28,9 @@
 
 ---
 
-## 2. 现有测试资产（盘点）
+## 2. 2026-11-18 基线测试资产（历史盘点）
+
+本节及其缺口只描述基线当日，后续已有预演与其他实现不受旧表限制；2026-12-06 目录大小、卷详情和 ZIP 的资产与结果归属 §37。
 
 ### 2.1 前端领域层（`src/lib/filesWorkspace/`）
 
@@ -1349,6 +1353,7 @@ Rust 定向：`npm run cargo -- test --lib clipboard::platform`（`parse_hdrop`/
 - 背景：项目已有全局 toast 体系（`src/components/Toast.tsx` + `styles.css` 的
   `.toast`/`.toast-stack`，`useUiStore.showToast`：底部居中胶囊、info 4s / 交互 6s /
   错误警告 8s、悬停与聚焦暂停、可关闭）。上节自建的「5s 自动收起」属于重复实现，已删除。
+- 当前全局 Toast 定位以[操作结果 Toast](../ui-themes/08-interaction-spec.md#13-操作结果-toast)为准。此节保留 2026-11-29 的验收记录。
 - 变更：`OperationQueueBar` 在任务终态通过 `onNotice` → `showToast` 播报一次
   （`fw.queue.toastDone` / `fw.queue.toastCancelled`；`announcedRef` 按 id 去重，
   单次变更最多 3 条）；面板只保留进行中与失败/跳过/部分完成条目，全部成功时不渲染。
@@ -1683,7 +1688,7 @@ cargo test --manifest-path src-tauri/Cargo.toml fsops
 | FW-WIN-002 | Volume GUID 身份；多盘符/挂载点；容量不可读为 null；网络卷超时隔离；刷新去重 | `file_workspace/volume_catalog.rs`、`resource_cleanup/volumes.rs` Rust 单测（已编写，`cargo test --lib` 被其他任务编译错误阻断） | U 盘、光驱无介质、映射网络盘、目录挂载点 |
 | FW-WIN-003 | 卷标/类型/文件系统/容量/状态；缓存 stale；详情换行；刷新失败 | `placeDetail.test.ts`、`FilesWorkspacePanel.openFolder.test.tsx`（卷标/文件系统/类型/状态/容量，已执行） | 真实 Dev 对话框与 `fs_places` 原始 IPC；核对系统“此电脑” |
 | FW-WIN-004 | 仅 readonly/hidden/archive；未知位保留；受保护目录拒绝；逐项报告 | `fileAttributes.test.ts`、Rust 单测 | 真实文件属性页对照，部分失败场景 |
-| FW-WIN-005 | 预算、取消、reparse 跳过；`complete=false` 展示 | `folderSize.test.ts`、Rust 单测 | 大目录 + 取消 + 无权限子目录 |
+| FW-WIN-005 | 预算、取消、reparse 跳过；已扫描/部分结果展示 | `FolderSizeSummary.test.tsx`、`resource_cleanup/analysis` 与 `analysis_tasks` 单测（本轮见 §37） | 大目录 + 取消 + 无权限子目录 |
 | FW-VIEW-001 | 分组与排序分离；列顺序/宽度/可见性持久化；25k 虚拟化 | `fileGrouping.test.ts`、`FileList.columns.test.tsx` | 25k 目录滚动/分组切换 |
 | FW-CLIP-002 | 真实 CF_HDROP；无剪切标记；内部 Ctrl+C/X 不变；Explorer 粘贴 | `systemClipboard.test.ts`、Rust 单测 | 复制后在 Explorer 粘贴，核对文件 |
 | FW-NET-001 | UNC/盘符校验；凭据不落库；映射/断开状态；忙碌错误 | `networkDrives.test.ts`、Rust 单测 | 真实网络共享映射/断开；凭据提示 |
@@ -1881,6 +1886,241 @@ Release 构建；多显示器与 125%/150%/200% DPI；极窄窗格（< 320px）�
 `wt` / `pwsh` 在「未安装」机器上的真实缺失场景（本机两者均已安装，只能验证成功分支）。
 `FS_TERMINAL_NOT_INSTALLED` 分支由 Rust 单测 + 代码路径保证，未在真机触发。
 
+> 2026-12-05 R2 校正：本节 12 条 `PASS` 只覆盖 IPC 契约与命令分流；终端真实工作目录与
+> 地址栏真实交互均为 `NOT_RUN`，故 A1/A2 **不得**记完整 `DEV VERIFIED`。真实终端窗口与
+> 工作目录证据改由 §33 的 R2 原生通道补采，不能用本节历史结论替代。
+
 ## 32. Windows 原生操作 B1 测试记录（2026-12-05）
 
 `pathCopyText.test.ts` 验证 CRLF、多选、盘符/UNC 根、跨盘/共享、点段和长中文路径。实际 `FilePane` 组件测试覆盖剪贴板服务参数、整组禁用、分隔线键盘跳过和删除确认。详见 [本轮命令、退出码与证据](../files-workspace/windows-native-operations/evidence/b1-20261205/README.md)。组件测试不代表实机剪贴板。
+
+## 33. Windows 原生操作 R2 测试记录（2026-12-05）
+
+专项矩阵见 [`04-测试与验收矩阵.md` §13](../files-workspace/windows-native-operations/04-测试与验收矩阵.md#13-r2-定向验收矩阵2026-12-05)；
+原生证据目录 [`evidence/native-ops-r2-20261205/`](../files-workspace/windows-native-operations/evidence/native-ops-r2-20261205/README.md)。
+本节记录实际命令与退出码；未执行项必须写 `NOT_RUN`，环境阻塞写 `BLOCKED`。
+
+### 33.1 计划执行的自动化命令
+
+| 层 | 命令 | 覆盖 |
+| --- | --- | --- |
+| 纯函数 | `npx vitest run src/lib/filesWorkspace/addressInput.test.ts src/lib/filesWorkspace/folderPicker.test.ts` | ADR-R2 全部、`validateFolderPath` 六类结果 |
+| 组件 | `npx vitest run src/components/files/FilePane.addressBar.test.tsx` | NAV-R2 事务、作用域、取消、重试、多选禁用 |
+| 文件域回归 | `npm test -- --maxWorkers=2 src/components/files src/lib/filesWorkspace` | 不回归既有 1096 用例 |
+| Rust 终端 | `TASK_DOCK_TEST_MANIFEST=1 npm run cargo -- test --lib commands::file_workspace:: -- --test-threads=2` | TERM-R2-01..10、13 |
+| Rust 剪贴板 | `TASK_DOCK_TEST_MANIFEST=1 npm run cargo -- test --lib -- file_workspace::clipboard_export` | B2 定向 |
+| 类型 | `npm run typecheck` | TS |
+| Rust 编译 | `npm run cargo -- check --lib` | 后台命令注册 |
+| 样式 | `npm run styles:guard -- --files src/components/files/files.css` | 无新增字面值 |
+| 文档 | `npm run docs:check` | 报告与改前同集合 |
+
+### 33.2 结果
+
+| 层 | 命令 | 退出码 | 真实结果 / 日志 |
+| --- | --- | --- | --- |
+| 纯函数 | `npx vitest run src/lib/filesWorkspace/addressInput.test.ts src/lib/filesWorkspace/systemFileClipboard.test.ts` | 0 | **2 文件 / 43 passed**（盘符边界 `C:\`、`C:/` 允许；`C:`、`C:item`、`D:Windows` 拒绝；UNC/引号/白名单回归；平台能力 `Win32`/`Windows` 为真，`MacIntel`/`Linux`/`Darwin`/无 `navigator` 为假）；`vitest-b2.log` |
+| 组件 | `npx vitest run src/components/files/FilePane.contextMenuClose.test.tsx` | 0 | **26 passed**（`written` 部分成功、`unavailablePath`、`changed`、`busy`、`timeout`、`unsupported`、`writeFailed` 文案与 kind；非 Windows 不渲染入口且不影响复制路径；旧 `unavailable` 走兜底） |
+| 文件域回归 | `npm test -- --maxWorkers=2 src/components/files` | 1 | **60 文件 / 728 用例，725 passed / 3 failed**。失败全部来自其他 Agent 的在途改动：`FilePane.addressBar.test.tsx`（`fsProbeDirectory` 事务未在用例内完成）、`FilePane.browse.test.tsx`、`FilePane.systemActions.test.tsx`（`fsOpenTerminal` 新增 `terminalKind` 第二参数）；本任务未改这三个文件。日志 `vitest-filepane-dir.log` |
+| Rust 编译 | `npm run cargo -- check --lib` | 0 | 通过（100 条既有 warning） |
+| Rust 剪贴板 | `TASK_DOCK_TEST_MANIFEST=1 npm run cargo -- test --lib -- file_workspace::clipboard_export` | 见 §34.2 | 见 §34.2 |
+| 类型 | `npm run typecheck` | 1 | 3 条错误，全部在其他 Agent 文件：`WorkspaceFoldersDialog.tsx`（`pickReason.invalid` 不在 i18n key 联合）、`GitRiskPanel.tsx:566`（`branch`/`commits` 无交集）、`:755`（`ShieldCheck` 未导入）；本任务文件无 TS 错误。`typecheck.log` |
+| 样式 | `npm run styles:guard -- --files src/components/files/files.css` | 0 | 未改样式文件，不新增字面值 |
+| 文档 | `npm run docs:check` | 0（报告） | `Result: ERRORS (report mode exit 0)`，与改前同集合；`docs-check.log` |
+| 文档严格 | `npm run docs:check:strict` | 1 | 22 条，基线 19；新增 3 条均指向缺失的 `evidence/native-ops-r2-20261205/README.md`（其他 Agent 的 R2 文档），本任务未新增 broken link；`docs-check-strict.log` |
+| 架构 | `npm run arch:guard` | 0 | 报告模式，未阻断；`arch-guard.log` |
+
+A1/A2 地址栏与终端 R2 原生结果见 §33.4；B1 原生文本复制仍未执行，见 §33.4 的 `BLOCKED` 说明。
+
+### 33.3 B2 原生（Windows Dev）
+
+`scripts/acceptance-files-b2-final.mjs`：`PASS 10 / FAIL 0 / NOT_RUN 3`。详见
+[B2 证据 README](../files-workspace/windows-native-operations/evidence/b2-r2-20261205/README.md)。
+`NOT_RUN` 为：并发占用→`writeFailed`（Win11 允许并发打开剪贴板，不可重复）、部分成功
+（校验与写入同任务，外部删除无法稳定落窗）、非 Windows 隐藏入口（宿主限制）。
+
+### 33.4 A1/A2 地址栏与终端（R2 原生，2026-12-05）
+
+- 构建：HEAD `155ea46e370998c0451773aa6d13b1f8d00e0c52`；共享工作树存在他人在途的
+  `favicon.rs` 未闭合与未跟踪 `novel_sources/`，无法直接编译，因此在隔离源码副本中恢复这两处
+  到 HEAD、叠加本轮 `commands/file_workspace.rs` / `file_workspace/paths.rs` / `fs_probe_directory`
+  注册后编译；二进制 `task-dock-r2b.exe`（SHA-256
+  `A7B019A867DCBF53DC9AAF31FF8CFCB26C7BD08C5548B19AF8F4AFD8538C4273`）只用于本轮 Dev 验收，
+  不替代正式 `task-dock.exe`。
+- 原生脚本：`scripts/acceptance-files-native-ops-r2.mjs`，隔离 `TASK_DOCK_DATA_DIR` / WebView2；
+  真实 UI 输入路径、Ctrl+L、真实 shell 进程 PEB `CurrentDirectory` 读数
+  （`scripts/native-proc-cwd.ps1`），不以 IPC/进程存在/单测替代。证据目录
+  [`evidence/native-ops-r2-20261205/`](../files-workspace/windows-native-operations/evidence/native-ops-r2-20261205/README.md)。
+- 结果：`PASS 17 / FAIL 2 / NOT_RUN 1`（run `run-20261205-190055`）。
+  - PASS：输入路径打开真实目录；Ctrl+L 全选（0..120）；不存在路径保留输入/目录/历史且回退禁用；
+    含 `&`、`;`、反引号、`$(` 的合法路径导航；非法命令参数拒绝；cmd / powershell / pwsh 真实 CWD（中文、
+    空格、特殊字符）；第二标签、切回第一标签、向右分割、第二窗格、第一窗格均读到各自目录；
+    亮/暗主题截图；运行期 0 page/console error。
+  - `FAIL` / `BLOCKED`：`wt` 显式启动在本机无新 shell 进程（`wt.exe` 返回 0，无窗口），
+    空白处默认入口同因 WT 优先而无 CWD 证据。该两项是宿主 Windows Terminal 运行环境阻塞，
+    不是终端参数或 CWD 传参失败；不得据此宣告 WT 通过。
+  - `NOT_RUN`：窄窗格/高 DPI 原生截图（未改系统缩放与原生窗口尺寸；13/24 寸响应式仍由既有
+    UI 验收与组件测试覆盖，不冒充原生）。
+  - B1 原生文本复制：`BLOCKED`。验收时系统剪贴板被非文本内容占用，未获准覆盖；纯函数与组件
+    测试不能替代真实系统剪贴板。
+- 终端实现补充：`CreateProcessW` + `CREATE_NEW_CONSOLE` + 不设置 `STARTF_USESTDHANDLES`；
+  `Command::spawn` 仅加创建标志仍继承 GUI 应用 stdout，cmd 提示符写入 app.log 并退出。
+  Rust 定向 `file_workspace` 在加入控制台启动改写前为 98 passed；加入 `CreateProcessW` 后的完整
+  重跑未取得退出码（构建锁被他人在途编译占用，记 `NOT_RUN`）；新增引号/控制台标志单测源码已加入，
+  不以源码存在替代。
+
+## 34. B2 单任务执行槽与截止时间测试记录（2026-12-05）
+
+### 34.1 覆盖
+
+| 用例 | 断言 |
+|---|---|
+| `exports_mixed_unicode_paths_in_order_without_duplicates` | 中文/空格路径、文件+文件夹、重复项去重、顺序保持、`copied == requested` |
+| `invalid_selection_never_calls_the_writer` | 空选区、超上限、相对路径、失效路径、受保护目录、包含受保护目录的父目录：全部在写前拒绝，writer 不被调用 |
+| `lost_paths_and_clipboard_conflicts_are_not_reported_as_complete` | 平台复验丢失路径 → `copied < requested`；`SequenceChanged` → `changed`；`Unverifiable`/无文件对象/错误 → `writeFailed` |
+| `deadline_reports_timeout_and_keeps_the_slot_until_native_work_returns` | 50ms 截止对 150ms 工作 → `timeout`；立刻再请求 → `busy`（工作线程未结束）；返回后 → 新任务正常执行 |
+| `blocked_path_probe_inside_export_times_out_without_spawning_a_duplicate` | 注入 150ms 慢探测模拟网络共享，经真实 `export_paths_with_probe` → `timeout`；随后 `busy`；结束后释放 |
+
+### 34.2 执行结果
+
+`TASK_DOCK_TEST_MANIFEST=1 npm run cargo -- test --lib -- file_workspace::clipboard_export`
+
+- 退出码 **0**；`Finished test profile in 9m03s`；**5 passed / 0 failed**（过滤掉 3824 条既有用例）。
+- 实测：`export_paths` 中文/空格路径与顺序去重、六类校验拒绝、部分成功与 `changed`/`writeFailed`
+  映射、`50ms` 截止对 `150ms` 原生工作返回 `timeout` 且第二次请求 `busy`、慢探测模拟网络共享
+  同样 `timeout` 并在工作返回后可再次执行。
+- 日志：[`evidence/b2-r2-20261205/rust-clipboard-export-tests.log`](../files-workspace/windows-native-operations/evidence/b2-r2-20261205/rust-clipboard-export-tests.log)。
+- 说明：首次尝试（16:52）被其他 Agent 当时的 `terminal_tests` 编译错误阻塞，该文件于 16:53
+  更新后本轮重跑通过；阻塞期间的日志不作为结论。
+
+## 35. 检查器 Tab 行合并文档工具、搜索与编码元信息并排测试记录（2026-12-05）
+
+### 35.1 覆盖
+
+| 用例 | 断言 |
+|---|---|
+| `FilesWorkspacePanel.previewPane.test.tsx` →「预览 Tab 行合并文档工具」 | 工具栏渲染在 `.fw-preview-pane-tabs-tools` 内、内容区不再出现 `.fw-preview-toolbar`；`.fw-preview-pane-tablist` 仍是唯一 `role="tablist"`，方向键仍只切换「预览 / 详细信息」；`.fw-preview-text-status` 同时含 `.fw-preview-search` 与 `.fw-preview-text-meta`（含编码标签） |
+| `FileTextPreview.layout.test.tsx` | 检查器内工具栏无下边框、无内边距；状态行 `flex-wrap: wrap`；搜索输入区保底 120px；元信息 `white-space: nowrap`；规则不带 `!important` |
+| `FileTextPreview.test.tsx` | 文本预览既有行为不回归（分段渲染、搜索定位、复制、字号与换行、图片/PDF 预览不受影响） |
+
+### 35.2 执行结果
+
+- `npx vitest run src/components/files/preview/FileTextPreview.test.tsx
+  src/components/files/preview/FileTextPreview.layout.test.tsx
+  src/components/files/FilesWorkspacePanel.previewPane.test.tsx`：退出码 **0**，
+  3 个文件 **31 passed / 0 failed**。
+- `npm run typecheck`：本任务文件 0 错误。同期并存的两处
+  `src/components/files/FilesWorkspacePanel.previewPane.test.tsx`（`entryB.path` / `targetB` 未使用）
+  与 `src/workbench/creative/development/GitRiskPanel.tsx`（TS2367 / TS2304）属其他在途改动，未在本轮处理。
+- 静态走查（Chrome headless 加载真实 CSS 链路与检查器 DOM 克隆）：
+  `node tmp/acceptance/files-workspace/inspector-chrome-20261205/probe.mjs`
+  - 470 / 360 / 720px：`HEAD=58 TABS=33 TOOLBAR=28 STATUS=35 BODY_TOP=91`，正文起点 126px
+    （同结构旧版：360px 180px、404-720px 149px）；
+  - 280 / 320px：`TABS=61 STATUS=56 BODY_TOP=141`（页签行、状态行各两行），正文起点 197px；
+  - 全部宽度 `OVERFLOW_X=false`；图片预览无工具栏时 `TABS=29`、`BODY_TOP=87`。
+  - 截图证据（未入库，位于 `tmp/acceptance/files-workspace/inspector-chrome-20261205/`）：
+    `wide-470.png`、`pane-470.png`、`pane-360.png`、`pane-720.png`、`pane-320.png`、`pane-280.png`、`pane-image.png`。
+
+### 35.3 未执行
+
+- Dev 原生 WebView2 观感与深色主题、高 DPI（125/150/200%）折行复核：1420 端口的 `task-dock`
+  属其他隔离会话，未抢其窗口与数据，`PrintWindow` 对 WebView2 只得全黑图，release 构建亦未重建，
+  本轮无原生证据（记「未执行 / ENVIRONMENT CONTENTION」），以静态走查与单测为准。
+
+## 36. 快速预览双层导航与交接收尾（2026-12-05）
+
+- 先核对已有 stage shell/navigation rail、requestId、会话布局、统一 PDF 页码入口及资源释放链，再修复缺口；没有复制预览系统或覆盖既有并行实现。
+- 定向回归：`QuickPreviewDialog.*`、`FilesWorkspacePanel.previewPane`、`FilePane.previewSelection`、`previewSelection`、`previewKind`、`FilePdfPreview.navigation`、`keyboardOwnership`、`mediaLifecycle`、`FileImagePreview`、`FileTextPreview.layout`、`styles-dialog`，合计 **16 文件 / 275 用例通过**。精确命令与机器结果见 `tmp/acceptance/quick-preview-finish-20261205/final-tests.json` 和同目录 `report.md`。
+- 新增重点边界：PDF 首页/末页/单页溢出、失焦立即翻页、IME Enter、快速连按、旧 getPage/renderTask 晚到、复合控件和上层弹层；完整来源快照保留、目标缺失诊断、普通关闭与主动交接、来源关闭/换目录/删除、旧异步交接、等待中冻结导航，以及最大活动媒体 token 数为 1。
+- B 通道直接加载真实生产组件与 CSS，仅模拟 IPC，PDF/图片/合成音视频由浏览器解码。所需 14 类截图均已取证；另存单文件和缺目标截图。1920/1440/1366/1024/960 五档与 100/125/150% 的 CSS 视口/DPR 仿真矩阵 **15/15** 通过：头部 64–80px、轨道 40×40 或紧凑 32×32、轨道不侵入内容安全区、面板与底栏在视口内。
+- 运行态补验：PDF 150% 不选中适应模式；翻页回顶；混合文件加载/失败切换不改变外壳；真实键盘输入不同时改文件与页码；上层 Dialog 阻止穿透，Escape 一次关闭一层。
+- `styles:guard` 对明确受影响的 4 个 CSS/TSX 文件、以 HEAD 为基线通过；不使用空暂存区的默认结果充当样式验收。最终全局 typecheck 退出 2：同期 `GitRiskPanel.tsx` 的 TS2367/TS2304，以及 `threadIpc.test.ts:14` 的 TS2554 共三项错误；预览相关文件无类型错误。arch guard 处于报告模式，仍有已有层级/重复树/导入违规，退出 0 不等于违规清零。
+- **未执行**：真实 Tauri/WebView2 输入、系统 DPI 125/150%、原生媒体凭证与实际删除交接、安装包及 Release。B 通道、DPR 仿真和 DOM 测试均不能替代这些证据。
+- 本轮结论：**CONDITIONAL PASS（A/B 定向范围）**。证据目录 `tmp/acceptance/quick-preview-finish-20261205/`；没有正式 buildId，不升级整项文件预览为原生或 Release 通过。
+
+### 36.1 PDF 拖拽与 200% 缩放复查（2026-12-05）
+
+- 使用开启传统滚动条的 Chromium 和本地 PDF 夹具。修复前在 900 CSS px 高、1133–1151 CSS px 宽的 7 个采样点，200% 下横条反复显隐，画布在两组尺寸间往复切换。相同条件修复后，13 个采样宽度均收敛，渲染指示退出。
+- 17 页样本中通过输入和上一页按钮到达第 3 页。验证了 `3 / 17` 紧凑排版、回车和失焦提交、5 CSS px 双向滚动条、325% 时拖动沿两轴移动、移出舞台松手、滚动条仍可拖动、恢复适应宽度后无横向溢出。
+- 定向回归 6 文件、98 用例通过，覆盖 PDF 导航、滚动条出现时不重绘、真实视口变化只重绘一次、拖拽接线和预览回归。定向样式检查通过。全局 typecheck 仍受 `GitRiskPanel.tsx` 两处在途错误阻断。
+- 浏览器证据在 `tmp/acceptance/pdf-pan-zoom-20261205/`。替换的只有本地样本数据，PDF 画布与手势均由生产组件执行。此轮未执行原生 WebView2 或系统 DPI 操作。
+
+## 37. 磁盘、目录大小与 ZIP（2026-12-06）
+
+归档产物定位回归：在窗格搜索 `zip` 并筛选「压缩包」，分别执行「解压到同名文件夹」和「解压到…」。
+成功后目标目录中的实际产物行应可见且选中，按 Enter 进入后能看到文件内容。若任务期间修改搜索词或筛选，
+完成时保留新现场。覆盖 `FilePane.archiveEntries.test.tsx` 与 `useFileArchiveActions.test.tsx`。
+
+本轮复用统一卷目录、资源空间扫描和文件任务队列；以下是新增范围的检查要求，执行结果与未覆盖项见[验收记录](../acceptance/files-workspace.md#磁盘目录大小与-zip2026-12-06)。历史批次结果不计入本轮。
+
+| 范围 | 自动化重点 | 原生 Dev 必验 |
+|---|---|---|
+| 目录大小 | 本地路径、预算和取消；权限错误、重解析点与不完整统计；保护树及其别名拒绝/排除且不泄漏内容；换目录/选区/项目后旧结果不回填；资源页继续使用同一扫描引擎 | 中文目录、目录项数和已扫描文件大小与夹具一致；取消后终态与界面一致 |
+| 卷详情与系统动作 | 展示所有合法挂载点、容量未知不显示 0；不可用卷或非法挂载点不可执行动作、过期快照有说明；盘符根属性与挂载目录属性区分；刷新失败保留可解释状态 | 从正常打开文件夹入口展开卷详情；Explorer、驱动器属性指向所选卷；整卷容量与扫描文件合计分名 |
+| 网络驱动器 | 映射成功/取消/失败与重复提交；断开确认保留盘符/UNC、取消不执行、后端身份复核和非强制策略；超时仍持槽；完成后刷新与卷键失效 | Windows 原生映射/凭据界面；真实映射与断开须另用授权夹具验证，本轮不操作用户实际映射盘 |
+| ZIP 创建 | 中文及空格名、空目录、多选；保留原文件；无覆盖发布与重名保留两者；条目/深度/字节预算；取消和失败清理暂存 | 从右键和更多操作创建；确认到队列再到实际产物；ZIP 在系统工具中可读取 |
+| ZIP 解压 | 穿越/绝对路径/ADS/设备名、大小写别名、文件目录冲突、加密及链接拒绝；sourceVersion/expectedVersion 绑定、源变更拒绝；预校验后独占创建最终目录；预算与取消；按创建身份倒序清理及外来内容保留 | 预览与落盘相符；连续重名仍保留旧内容；运行中目录可能可见但不记完成；失败/取消及未清理数量和首个错误如实报告 |
+| 文件任务队列 | ZIP 使用既有权威任务与报告；排队、字节进度、取消/暂停及终态能力如实展示；上下文变化不改写新现场 | 完成/失败提示与报告、磁盘产物一致；不产生第二套队列或假取消 |
+
+实际扫描只合计可读取文件的逻辑字节数，不把它写成整卷已用容量或实际分配空间。UNC、USB/光驱/无盘符设备、原生窗口和 Release 证据必须独立记录。
+
+### 37.1 已执行的定向检查
+
+| 命令 | 结果 | 证据范围 |
+|---|---|---|
+| 联合 Vitest（下列完整命令） | 退出 0，15 文件 / 187 项通过 | 2026-12-06 18:53:58，76.12 秒；stdout/stderr 为 `tmp/acceptance/files-windows-tools-20261206/ui-final.log` |
+
+```powershell
+node node_modules/vitest/vitest.mjs run --maxWorkers=1 FilePane.archiveEntries.test.tsx useFileArchiveActions.test.tsx OperationQueueBar.test.tsx FilePane.menuSafety.test.tsx FilePane.systemActions.test.tsx FolderSizeSummary.test.tsx DiskSpaceAnalyzer.test.tsx OpenFolderLocations.drives.test.tsx folderLocationVolumes.test.ts FilesWorkspacePanel.openFolder.test.tsx fileJobs.test.ts operationQueue.test.ts FilesWorkspacePanel.hydration.test.tsx src/lib/filesWorkspace/persist.test.ts FilesWorkspacePanel.scope.test.tsx
+```
+
+该轮包含 ZIP `sourceVersion/expectedVersion` 身份绑定、真实菜单入口与解压确认、上下文失效、
+既有队列 completed/cancelled/failed/partial 和按需结果、扫描取消/保护排除、卷详情与网络入口。
+早期分组运行不再用作最终数字；上述日志是联合回归证据。
+该轮已包括产物回显修复、own settings echo、跨目录新选区、持久化和项目作用域。
+对应修复的单独机器证据为 `tmp/acceptance/files-windows-tools-20261206/selection-regression.json`（3 文件 / 31 项，`success=true`），与联合回归重叠，不累加；原生最终结果见 §37.2。
+
+该单独回归实际命令（退出 0）：
+
+```powershell
+npx vitest run src/components/files/FilePane.archiveEntries.test.tsx src/components/files/FilesWorkspacePanel.hydration.test.tsx src/lib/filesWorkspace/persist.test.ts --maxWorkers=1 --reporter=json --outputFile=tmp/acceptance/files-windows-tools-20261206/selection-regression.json
+```
+
+归档 CSS/Dialog/FilePane/QueueBar 明确文件范围的 `styles:guard` 命令输出通过；
+`node scripts/styles-guard.mjs --files src/components/files/folder-size-summary.css,src/components/files/FolderSizeSummary.tsx,src/components/resource/DiskSpaceAnalyzer.tsx --base HEAD`
+也通过。不把未执行的原生桌面或真实文件 I/O 算入上述结果。
+卷详情的 `node scripts/styles-guard.mjs --files src/components/files/files-locations.css,src/components/files/VolumeDetails.tsx,src/components/files/OpenFolderLocations.tsx`
+明确 3 文件范围检查通过。
+该次日志为 `output/playwright/drive-details-20261206/styles-guard.log`。探索浏览器截图因夹具样式链不完整，不作为视觉通过证据；修正夹具后未复跑。
+
+当前全仓类型检查仅被 `ComponentLibraryPanel.test.tsx:141` 的既有 TS2769 阻断，日志
+`tmp/acceptance/files-windows-tools-20261206/typecheck-final.log`；本轮未修改该文件。
+
+Rust 实际定向命令：
+
+```powershell
+node scripts/agent-build-command.mjs cargo test --locked --lib --jobs 1 -- file_workspace::archive:: fsops::archive:: commands::file_workspace_network:: resource_cleanup::analysis mapping_change_refresh --test-threads=1
+```
+
+结果为 `ENVIRONMENT BLOCKED`：`lib test` 编译失败，`novel_sources/tests/mod.rs:111` 缺少 `read_scan`，
+`shelf/url_download/proxy_fetch.rs:335–336` 的 `Upgraded` 不满足 AsyncRead/AsyncWrite，共 5 处错误。
+日志为 `tmp/acceptance/files-windows-tools-20261206/rust-tests.log`；本轮 Rust 单元未运行，不记通过。
+
+### 37.2 原生 Dev 命令与证据边界
+
+独立桌面驱动在当前 Dev EXE 上最终 12/12 通过；命令为：
+
+```powershell
+python scripts/acceptance/isolated_desktop.py -- node tmp/acceptance/files-windows-tools-20261206/driver.mjs --origin http://localhost:1422
+```
+
+驱动先校验 EXE 晚于相关 Rust 源码、Dev URL 与来源一致，并比对 Vite `?raw` 与当前磁盘源码；
+不使用旧二进制作本轮证明。结果写入该目录的 `native-*/results.json`，截图仅证明隔离 WebView2 内容。
+实际覆盖外部 Python ZIP、中文内容与空目录、连续同名四份、穿越和源替换拒绝、真实菜单/确认/队列/产物选中，
+CRC 损坏内容的失败回收和已有文件保留，以及目录扫描与卷详情。
+网络命令只验证非法根的早期拒绝，不操作真实映射。系统 Explorer/驱动器属性窗口、物理手感、
+扫描取消竞态与权限/重解析点/预算原生边界、Release 均不由此驱动证明。
+
+最终结果为 `tmp/acceptance/files-windows-tools-20261206/native-2026-12-06T11-35-40-694Z-8f042b/results.json`，
+12/12，通过的 EXE SHA-256 为 `942a3a47ca2e15d68241e0a651082dda065a85e76915f7dfcc6aaa62a1fa59bc`。
+运行前后均核对相关源码未漂移。早期 10/10 与后续同名改名/产物回显失败记录保留为历史；
+当前按直接预占最终目录和选区修正后的最终轮次判定，范围见[验收记录](../acceptance/files-workspace.md#磁盘目录大小与-zip2026-12-06)。

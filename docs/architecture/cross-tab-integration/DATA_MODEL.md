@@ -2,13 +2,11 @@
 
 ## 1. 迁移
 
-- 迁移号：**79**（`src-tauri/src/transfer/schema.rs::MIGRATION_79`），登记在
-  `db/mod.rs` 的 `MIGRATIONS` 末尾。
+- [迁移 v79](../../../src-tauri/src/transfer/schema.rs) 登记在 [迁移数组](../../../src-tauri/src/db/migrations/part_03.rs)。
 - 只新增表与索引，不改任何既有表；不做破坏性 DDL。
 - 失败回滚：`apply_migrations` 在单事务内执行，任一句失败整体回滚，`user_version` 保持
   迁移前值（既有机制，本系统不额外实现）。
-- 备份：四张表均登记进 `BACKUP_TABLES`（`extended=true`，`quick_policy=all`）；
-  `transfer_contents` 依赖 `transfer_items`，恢复顺序在其后。
+- [备份登记](../../../src-tauri/src/commands/backup/schema.rs) 将正文、条目与实体关联列为 `core / all`，批次列为 `core / recent`。Quick 对批次使用[最近记录上限](../../../src-tauri/src/commands/backup/schema/limits.rs)，按 rowid 倒序写出。先恢复 `transfer_contents`，再恢复 `transfer_items` 和 `transfer_batches`，`entity_links` 单独登记。查询上次待核对的目标目录按批次创建时间，不能依赖恢复后的物理行序。
 
 ## 2. 表结构
 
@@ -54,24 +52,25 @@ CREATE UNIQUE INDEX idx_transfer_items_dedupe
 | `body` | TEXT | 正文（≤512KB，超过拒绝加入并提示另存为文件） |
 | `created_at` | TEXT | UTC |
 
-正文单独存放的原因：列表查询不读取大字段；`transfer_items.content` 只保留短文本。
+条目表只内联短文本。列表按当前页的引用批量读取溢出正文，`transfer_get` 按条目读取。
 
 ### 2.3 `transfer_batches`
 
 | 列 | 类型 | 说明 |
 |---|---|---|
 | `id` | TEXT PK | UUID（前端展示与重试标识） |
-| `target_module` | TEXT | `files` `tasks` `projects` `planning` `knowledge` `shelf` `capture` |
-| `target_ref` | TEXT | 目标引用（目录路径 / 任务 id / 项目 id…） |
-| `operation` | TEXT | `write` `copy` `move` `create_task` `link` `import` |
+| `target_module` | TEXT | 当前批次执行支持 `files` |
+| `target_ref` | TEXT | 用户确认的目标目录 |
+| `operation` | TEXT | 包含移动时为 `move`，其余为 `copy`。实际文件任务种类看计划 |
 | `status` | TEXT | `pending` `running` `completed` `partial` `failed` `cancelled` |
 | `total` `ok` `failed` `skipped` | INTEGER | 计数（由结果汇总，不单独维护两套） |
 | `job_ids_json` | TEXT | fsops 任务 id 数组（文件类操作） |
-| `results_json` | TEXT | 逐条结果（有界：最多 200 条失败明细） |
+| `plan_json` | TEXT | 保存选项、条目 ID、文件匹配键与任务映射，提交后回填作业 ID。不复制文本或图片正文 |
+| `results_json` | TEXT | 最多 200 条明细，含成功、失败与跳过。一条多文件记录汇总为一项，合并文本仍按原条目计 |
 | `undo_kind` | TEXT | `none` `recycle` `unlink` |
-| `undo_payload_json` | TEXT | 撤销所需的最小信息（创建的目标路径 / 关联 id） |
-| `undo_state` | TEXT | `available` `used` `unavailable` |
-| `error_message` | TEXT | 批次级失败原因 |
+| `undo_payload_json` | TEXT | 新文件实际路径、对应条目与文件身份。旧记录只有预估路径时不执行撤销 |
+| `undo_state` | TEXT | `available` `partial` `used` `unavailable` |
+| `error_message` | TEXT | 批次进度或结果摘要 |
 | `created_at` / `updated_at` | TEXT | UTC |
 
 ### 2.4 `entity_links`（通用关联，仅用于没有归属表的实体对）
@@ -133,16 +132,10 @@ CREATE UNIQUE INDEX idx_transfer_items_dedupe
 
 ## 6. 生命周期与清理
 
-- `sent` 条目默认保留 7 天（`transfer_sent_retention_days`，设置项，默认 7，0=永久）；
-- `expired` 条目保留至用户删除或超过 30 天；
-- `pinned=1` 的条目**永不**自动清理；
-- 清理在写入路径上顺带执行（每次 `add/update/remove` 后最多删 200 行），不新增常驻定时器；
-- 批次记录保留最近 30 条，其余按 `created_at` 淘汰（不影响条目本身）。
+- 发送成功默认写入 7 天到期时间。`store::sweep` 可按指定天数清理已发送项、按 30 天清理过期项，并跳过固定项。未发现生产调用，不能据此保证定时清理。
+- 创建新批次时只清理超出最近 30 条的终态批次。待提交和运行中的批次保留，工作篮列表可触发对账。
 
 ## 7. 兼容与回退
 
-- 新表不参与既有查询，旧版本应用打开新库时忽略它们（SQLite 允许未知表）；
-- 回退到旧版应用：`user_version` 更高不会阻止启动（旧代码只应用版本号大于当前值的迁移，
-  没有迁移会跳过）；但旧版不会读取新表，工作篮内容暂不可见，数据不丢失；
-- 备份 manifest 的新 section 为 `transfer_*` / `entity_links`；旧备份恢复时缺失这些
-  section 视为空，不报错（`extended=true` 的通用行格式）。
+- 本轮复用 v79 已有列，无新迁移。旧计划缺少条目映射或作业回执时无法自动还原落点。对账遇到未知结果时保留文件，要求人工核对。
+- 回退前先停止发起新批次，核对在途与部分完成项，保留原库和目标文件。旧版可能无法识别新回执，不能用旧版重试或撤销来验证文件。整库版本兼容性按[数据库架构](../DATABASE_ARCHITECTURE.md)判断。

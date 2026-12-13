@@ -13,8 +13,8 @@
 
 1. **分层与入口**：UI 不直接访问数据库，React 不直接调用 Win32；业务 IPC 经 `src/lib/bridge.ts`，
    导航经 `src/lib/navigation.ts`。参数 camelCase，新增命令同步前端类型与 Rust 签名。
-2. **数据库与兼容**：只在 `src-tauri/src/db/mod.rs` 的 `MIGRATIONS` 末尾追加，不改已发布迁移；
-   新设置项同步 `db::Settings` / `ALLOWED_KEYS`，新表登记 `BACKUP_TABLES`。
+2. **数据库与兼容**：只在 [MIGRATIONS](../src-tauri/src/db/migrations.rs) 末尾追加，不改已发布迁移；
+   新设置项同步 `db::Settings` / `ALLOWED_KEYS`，新表登记 [BACKUP_TABLES](../src-tauri/src/commands/backup/schema.rs)。
    DB schema、备份 manifest 版本、命令签名与设置键是公开契约；变更说明兼容范围、迁移及旧数据/旧备份处理结果。
 3. **Agent 管线**：事件进入 `agents/pipeline.rs` 有界管线；waiting/failed/completed 不得合并或静默丢弃，
    过载返回可重试错误；`origin` 由服务端判定。禁止无界队列、同步阻塞写库及事务内广播。
@@ -470,8 +470,8 @@ Agent 逻辑不写入 UI，Adapter 只产生事件、不感知存储。
     把结构化 payload / 旧字符串 / `Error` 归一化为 `AppError`（`toString()` 返回可读
     文案，兼容既有 `String(e)`）；`legacy` 标记表示分类来自旧文案兜底，仅用于展示。
   - 用户反馈唯一入口 `src/lib/errorReport.ts`：`reportError` 负责「操作名 + 原因 +
-    下一步建议 + 可选重试」，复用现有 Toast 队列（按 `code + message` 2s 去重，
-    悬停显示错误码与详情）；`recordBackgroundError` 只归一化不弹窗，后台失败写入
+    下一步建议 + 可选重试」，复用现有 Toast 队列（合并当前或等待中的同类型、同文案、
+    同错误码、同详情的无操作提示，悬停显示错误码与详情）；`recordBackgroundError` 只归一化不弹窗，后台失败写入
     对应模块的内联错误状态。后台轮询失败禁止逐次 Toast。
   - 模块约定：读取失败 ≠ 空数据（任务/应用/Agent/工作流/设置页均显示真实错误 +
     重试，并保留旧数据标记「可能不是最新」）；写入成功但刷新失败必须分两阶段说明；
@@ -1668,7 +1668,7 @@ task_reminder_links        （v41 任务提醒联动：一任务一条；target_
 
 ### v0.5 备份与恢复架构（2026-10-30）
 
-**统一注册表**：`src-tauri/src/commands/backup.rs` 的 `BACKUP_TABLES` 声明全部用户业务表
+**统一注册表**：`src-tauri/src/commands/backup/schema.rs` 的 `BACKUP_TABLES` 声明全部用户业务表
 （v0.7 规划、v0.8 货架/工作流、v0.9 笔记/专注/任务完成事件以及 v39 语音包均在同一注册表中
 登记）、恢复顺序与外键依赖；`EXTENDED_TABLES` 标记剪贴板、工作现场、行动中心与语音包等
 v0.5 扩展表。新增迁移表若未登记，`backup_registry_covers_every_schema_table` 会直接失败，
@@ -1911,7 +1911,7 @@ v0.5 扩展表。新增迁移表若未登记，`backup_registry_covers_every_sch
 
 ## 手机配对与局域网连接（v0.16，2026-11-08）
 
-- 分层：`src-tauri/src/mobile_sync/`（配对会话/令牌/设备表）→ `server.rs`（hyper，
+- 分层：`src-tauri/src/mobile_sync/`（配对会话/令牌/设备表）→ [服务端路由](../src-tauri/src/mobile_sync/server/router.rs)（hyper，
   `/v1/health`、`/v1/pair`、`/v1/ping`，以及同步的 `/v1/changes`、`/v1/ops`）→
   `commands/mobile_sync.rs` → `src/lib/bridge.ts` → 左侧导航「手机互传」
   `MobileTransferPanel`（复用 `MobileSyncSection`）+ 全局 `MobilePairingDialog`。
@@ -1924,46 +1924,33 @@ v0.5 扩展表。新增迁移表若未登记，`backup_registry_covers_every_sch
   主管任务才绑定 `0.0.0.0:<port>`，关闭、端口变更或应用退出时监听循环在 2s 内退出。
 - 配对：一次性 6 位码 + 120s TTL + 最多 5 次尝试；成功后签发 256 位令牌，SQLite
   `mobile_devices`（迁移 v42）只存 SHA-256 哈希；撤销写 `revoked_at`，令牌立即失效。
-- 数据边界：配对轮只做配对与连通性探测，不传业务数据；同步在 v1/v1.1 单独实现（见下节），
-  传输为局域网 HTTP + 应用层加密，威胁模型与 TLS 计划见
-  [docs/mobile/06-pairing.md](mobile/06-pairing.md)、[docs/mobile/07-sync.md](mobile/07-sync.md)。
+- [配对](mobile/06-pairing.md)负责建立设备身份与连通性，业务数据由同步和文件互传各自处理。[局域网传输](mobile/12-transport-security.md)使用 TLS 和桌面端证书公钥指纹固定。
 - 兼容性：新增表 `mobile_devices` 已登记 `BACKUP_TABLES` 并按设备本地瞬时状态处理（备份只写
   空 section，不迁移令牌哈希）；新增设置键带默认值，旧库/旧备份无需迁移。
 
-## 手机同步（v1.1，2026-11-09）
+## 手机同步
 
-- 分层：`mobile_sync/sync.rs`（加密信封、任务/笔记/收集箱映射、pull/push 数据层）→
-  `server.rs`（`GET /v1/changes`、`POST /v1/ops`）→ SQLite v43/v44 `sync_changes` / `sync_ops`；
-  手机端 `src/lib/sync/{crypto,client,engine}.ts` + `src/db/sync.ts` + schema v4/v5。
+- 手机手动和前台自动同步共用 [syncNow](../apps/mobile/src/lib/sync/engine.ts)。桌面[请求处理器](../src-tauri/src/mobile_sync/server/sync.rs)将 `GET /v1/changes`、`POST /v1/ops` 交给[同步服务](../src-tauri/src/mobile_sync/sync.rs)。覆盖任务、笔记、收集箱和生活数据。
 - 变更日志：v43 触发器覆盖 `tasks`，v44 追加 `notes`（entity=`note`）与
   `quick_capture_items`（entity=`capture`）的 INSERT/UPDATE/DELETE；`seq` 既是同步游标也是
   记录版本，DELETE 写墓碑；升级时回填任务、笔记与 `inbox` 收集箱基线。
   `sync_changes` / `sync_ops` 属于本机瞬时状态，备份只写空 section、恢复忽略。
-- 传输：局域网 HTTP + 载荷加密（XSalsa20-Poly1305）。密钥由 `SHA-256(令牌)` 再做
-  `SHA-512("taskdock-sync-v1:" + hash)[0..32]` 派生；信封 `{v,n,d}`，明文内嵌 AAD
-  （方法 + 路径），跨端点重放解密失败；Bearer 鉴权与撤销语义不变。
-- 语义：pull 应用服务端变更（本地有未发送 outbox 时跳过）；push 按「实体 + 记录」合并
-  outbox，`base_rev` 与最新 `seq` 不一致返回冲突、不覆盖；`op_id` 幂等；push 后再 pull
-  回填 `server_rev`。笔记正文映射为 `body`（桌面列名 `content`），收集箱 handled/converted
-  在 pull 时映射为墓碑；手机端按条数/UTF-8 体积分批 push。冲突逐条选择「采用桌面端 / 保留本机」。
-- 范围：任务、收集箱、笔记三种实体已同步。后台/自动同步、字段级合并、笔记的任务/工作现场
-  关联同步、墓碑保留期清理未实现。详见 [docs/mobile/07-sync.md](mobile/07-sync.md)。
+- 手机 [同步数据层](../apps/mobile/src/db/sync.ts)只结算已发送快照中的 outbox 成员。未发修改导致首轮读回受阻时保留分页检查点，发出后再读回。生活数据沿用专用延后队列。冲突由用户选择，保留本机与采用桌面前需核对所选版本。协议、兼容边界和重放上限见[同步说明](mobile/07-sync.md)。
 
-## 手机文件互传（v1，2026-11-09）
+## 手机文件互传
 
-- 分层：`mobile_sync/files.rs`（记录、分块落盘、SHA-256、路径安全）→ `server.rs`
-  （`GET/POST /v1/files`、`/v1/files/{id}/chunk/{index}`、`.../complete`、`.../delete`）→
+- 分层：`mobile_sync/files.rs`（记录、分块落盘、SHA-256、路径安全）→ [文件请求处理器](../src-tauri/src/mobile_sync/server/file_handlers.rs)
+  （文件列表、旧创建入口、幂等创建 `POST /v1/files/uploads`、分块、完成与删除）→
   `commands/mobile_sync.rs`（offer/list/delete/reveal/open inbox）→ `bridge.ts` →
-  左侧导航「手机互传」页 `MobileTransferPanel`；手机端 `src/lib/sync/{files,fileIo}.ts` +
-  `FilesScreen`（入口：底部「设备」Tab → 文件互传）。
+  左侧导航「手机互传」页 `MobileTransferPanel`。手机端 `FilesScreen` 发起操作，前台任务协调器复用 `FileClient` 和 `fileIo`，将传输状态与接收 URI 写入手机 SQLite。
 - 存储：`data_dir/mobile_files/{outbox,inbox,tmp}`；SQLite v45 `mobile_files`
   （本机瞬时状态，不进备份）。单文件 200MB、分块 192KB，完成时校验大小/分块数/SHA-256，
-  原子改名到 `inbox/`；删除只允许 `mobile_files` 根目录内普通文件。
+  先持久化完成摘要，再改名到 `inbox/` 并提交 ready；启动按完成意图对账。删除只允许 `mobile_files` 根目录内普通文件。
 - 传输：与同步共用 Bearer 令牌与 XSalsa20-Poly1305 信封；分块 AAD 绑定文件 id 与序号，
   换文件/换序号/跨端点重放都会解密失败。`stored_path` 不下发给手机。
 - 手机端使用 `expo-file-system` 58 的 `File.pickFileAsync`、SAF 目录授权、
   `FileHandle` 分块读写与 `File.preview`，不新增原生依赖；接收目录 URI 存 kv。
-- 兼容性：新增表 `mobile_files` 已登记本机瞬时表；无新增设置键，旧库升级只追加迁移 v45。
+- 兼容性：桌面迁移 v132 建立设备内任务键唯一索引，手机迁移 v13 保存本机任务；旧协议仍使用原创建入口。outbox 目前为所有配对手机共享。
   详见 [docs/mobile/08-file-transfer.md](mobile/08-file-transfer.md)。
 
 ## 通用跨应用拖入（dragdrop/，2026-11-13）
@@ -2526,7 +2513,7 @@ notification / autostart / global-shortcut / 窗口几何/拖拽权限。业务 
   私密备忘）。与知识库/任务/生活记录的职责边界见
   [docs/features/secure-vault/README.md](features/secure-vault/README.md) §1。
 - **独立库**：数据存 `<数据目录>/secure-vault.db`，**不进** `task-dock.db`。原因：主库所有表
-  强制登记 `BACKUP_TABLES`（`commands/backup.rs` 的 `backup_registry_covers_every_schema_table`
+  强制登记 `BACKUP_TABLES`（[备份覆盖测试](../src-tauri/src/commands/backup/tests/part_04.rs) 的 `backup_registry_covers_every_schema_table`
   会 panic），主库设置进备份，无令牌 CLI 等同 UI 权限，全局搜索直接持主库读连接。库分离是
   物理隔离，不依赖调用方自律。
 - **加密**：AES-256-GCM；主密码经 Argon2id（64 MiB / t=3 / p=1）派生 KEK，解封装 32B 随机 DEK；

@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 |---|---|
 | 文档状态 | 生效（Phase 1，待评审） |
-| 最后更新 | 2026-11-19 |
+| 最后更新 | 2026-12-12（桌面命令定位与检查边界） |
 | 适用范围 | 桌面前端 ↔ Rust 后端 IPC；跨端同步 HTTP 协议 |
 | 上级 | [目标架构](TARGET_ARCHITECTURE.md) |
 | 事实依据 | [当前架构审计](CURRENT_STATE_AUDIT.md) §3.1 |
@@ -12,10 +12,19 @@
 
 ## 1. 现状事实
 
-- 前端统一出口 `src/lib/bridge.ts`：**2785 行、1028 个导出**（2026-11-19 契约分离后），命令/事件实现集中于此。
-- 纯类型契约已分离到 `src/lib/contracts/`：`models.ts`（434 个 DTO）、`navigation.ts`（4 个 nav 类型）；`bridge.ts` 以 `export * from "./contracts/models"` 与 `import type` 保持公开 API 不变。
-- 后端 `generate_handler!` 在 `lib.rs:1283` 注册 764 条命令；全库 803 个 `#[tauri::command]`（39 个差异待复核）。
-- 存在 4 条并行 IPC 出口：bridge（主）、`creative/ipc.ts`（受控例外）、`widgets/desktopBridge.ts`、`dragCursorSession.ts`/`windowFrame.ts`。
+在安装了项目依赖的仓库根，用[命令定位器](../../scripts/architecture/ipc-context.mjs)读取当前工作树。把示例替换成目标 IPC 名称。
+
+```powershell
+node scripts/architecture/ipc-context.mjs global_search
+node scripts/architecture/ipc-context.mjs --check
+node --test scripts/architecture/ipc-context.test.mjs
+```
+
+1. 先沿「调用 → 注册 → 同名函数」核对实际模块路径。常规业务先查 [bridge](../../src/lib/bridge.ts) 及 [DTO 出口](../../src/lib/contracts/models.ts)，已有领域桥接如 [globalSearchBridge](../../src/lib/globalSearchBridge.ts) 复用 `invokeCommand`。文档命中最多列五处，只作为检索线索。
+2. 注册由 [lib.rs](../../src-tauri/src/lib.rs) 的 `invoke_handler` 和[专业工作空间宏](../../src-tauri/src/production_workspace_commands.rs)共同组成。只查主列表会漏掉专业命令。同名函数需对照注册路径，不能仅凭名字推断绑定。
+3. `--check` 用 TypeScript 语法树检查 `src/` 中具名导入的 `invokeCommand`、`creativeInvoke`、Tauri `invoke` 及其别名。剔除测试、声明、生成文件和插件命令。重复注册、所识别的静态调用缺注册或注册宏格式不兼容时返回非零。动态调用单列计数，包装器转发、命名空间调用、条件编译及参数类型须另查。没有静态调用记录不等于可删除。
+4. 按命令核对参数、返回字段、事件和错误。[搜索契约测试](../../src/lib/globalSearchBridge.contract.test.ts)以 Rust 源码核对分类、参数名、返回字段及可空性，实际序列化和跳转用独立 Dev 实例复验。
+
 - 事件订阅 `listen` 遍布窗口入口与各 store。
 - 契约层约束：只放纯类型、不 import 业务模块（`navigation.ts` 反向 re-export 契约，单向依赖）。
 
@@ -72,7 +81,7 @@ function subscribeEvent<T>(
 
 | 出口 | 现状 | 目标 |
 |---|---|---|
-| `bridge.ts` | ✅ 类型契约已分离（2785 行）；函数仍集中 | 第二步：按域拆 `bridge/{clipboard,shelf,fs,...}.ts`，facade 保持；`contracts/models.ts` 按域拆 |
+| `bridge.ts` | `contracts/models.ts` 已按域重导出，函数仍集中 | 按真实调用链迁移到领域桥接，保留原有导出 |
 | `creative/ipc.ts` | 受控例外 | 补 CommandContracts + 注释理由；Phase 3 评估并入 |
 | `widgets/desktopBridge.ts` | 窗口/微件命令 | 归入 `platform/tauri/`，仍走统一契约 |
 | `dragCursorSession.ts` / `windowFrame.ts` | 直连 | 业务命令并 bridge，窗口几何归 platform |
@@ -84,7 +93,7 @@ function subscribeEvent<T>(
 - 参数 camelCase，Rust 侧 `rename_all = "camelCase"`；新增命令同步前端类型与 Rust 签名。
 - 命令层 thin：参数校验、DTO 转换、调用下层、返回结果；复杂编排下沉 Application。
 - 命令不记录敏感正文（剪贴板内容/图片/路径/密钥）。
-- 39 个未注册命令复核：死代码删除或补注册，记入审计报告。
+- 新增命令核对实际宿主、调用方和注册路径。测试宿主和生产宿主分开统计，禁止用宏总数减去注册数推断缺失项。
 - 事件载荷 `origin` 由服务端判定，客户端不可伪造（继承 agents 机制）。
 
 ## 6. 跨端同步协议（独立但相关）

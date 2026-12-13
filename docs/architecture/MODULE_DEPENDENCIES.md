@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 |---|---|
 | 文档状态 | 生效（Phase 1 依赖事实 + Phase 2 守卫基线） |
-| 最后更新 | 2026-11-19 |
+| 最后更新 | 2026-12-12（前端实际路径与检查覆盖） |
 | 适用范围 | 全项目模块依赖规则与例外 |
 | 上级 | [目标架构](TARGET_ARCHITECTURE.md) |
 | 自动化 | `scripts/architecture/architecture-rules.json`、`architecture-guard.mjs` |
@@ -13,6 +13,9 @@
 ## 1. 允许的依赖方向
 
 ### 前端
+
+下图表达目标约束。当前桌面页面仍以 `src/components`、`src/workbench`、`src/workspace` 为主。
+`arch:boundary` 仅匹配 `src/features` 内显式跨模块路径，零文件会显示 `not-applicable`。日常先用 `arch:guard` 查现有分层，结合 `arch:deps` 定位跨模块引用，静态值、按需加载和类型引用须分开看。
 
 ```
 app → features → shared / platform
@@ -56,15 +59,15 @@ theme → 无外部依赖
 | V2 | IPC 多出口 | `creative/ipc.ts`、`desktopBridge.ts`、`dragCursorSession.ts`、`windowFrame.ts` | 受控例外 + 收敛计划 |
 | V3 | 页面静态导入绕过 registry | `FullView.tsx:38,481` | 默认页例外，显式注释 |
 | V4 | 跨端 DTO 双份维护 | 移动端 `protocol.ts` vs 桌面 `mobile_sync/` | Phase 3 共享契约 |
-| V5 | store 间隐式耦合 | `useGlobalSearchStore:39-42` 等 | Phase 3 service 化 |
-| V6 | 平行源码树分叉 | `src-tauri/components/`、`src-tauri/boot/` | 未跟踪在途，只审计不删除 |
+| V5 | store 间隐式耦合 | `useGlobalSearchStore` 等 | [搜索编排](FRONTEND_ARCHITECTURE.md#4-状态管理规范)已转到 `src/services`，领域依赖仍在服务层，禁止反向导入搜索 store |
+| V6 | 平行源码树分叉 | `src-tauri/components/`、`src-tauri/boot/` | 存在已跟踪文件，桌面前端修改先查 `src/` 与实际 Vite 入口。用 `arch:dupes` 核对归属，不能仅凭同名删除 |
 | V7 | Command 直连 SQL | `tasks.rs`/`backup.rs`/`data.rs` 等 | Phase 3 Repository 化 |
 
 ## 3. 例外配置与渐进启用
 
 架构守卫采用三阶段（见 [QUALITY_GATES.md](../engineering/QUALITY_GATES.md)）：
 
-- **阶段一（当前）**：只报告违规，建立历史基线，不阻断构建。上述 V1–V7 记入基线例外。
+- **阶段一（当前）**：只报告违规，建立历史基线，不阻断构建。V1–V7 是审计记录。实际豁免以规则配置的路径、原因和退出条件为准。
 - **阶段二**：新代码禁止新增违规；已治理模块启用强制检查（按路径白名单）。
 - **阶段三**：逐模块清理历史违规，完成后升级为全局强制。
 

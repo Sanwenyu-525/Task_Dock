@@ -1,10 +1,9 @@
 # 功能规划目录（v0.7 起统一维护）
 
 > **唯一事实源**：[src/lib/featureCatalog.ts](../src/lib/featureCatalog.ts)。
-> 本文档与其同源；应用内入口为完整工作台左侧导航「**规划中心**」（Ctrl+9，Tab 身份仍为 `roadmap`）。
-> v0.7 起「规划中心」为双数据源：本目录（Task Dock 自身规划，只读）+ 用户自建项目
-> （SQLite `planning_*` 表，可创建/编辑/归档/删除，见 docs/ARCHITECTURE.md 数据模型）。
-> **用户项目不写回本目录与 featureCatalog.ts；两者互不影响。**
+> 在工作台按 Ctrl+9 打开「**路线图与协作**」（`roadmap`），选择「内置路线图」查看只读功能目录，或切换到「协作中心」。
+> 编辑用户项目计划请进入「工作空间 → 选择项目 → 项目管理 → 目标与计划」。开发项目的模块名为「研发管理」。
+> 用户项目计划保存在 SQLite 的 `planning_*` 表中，不写回本目录或 `featureCatalog.ts`。入口归属见 [ADR-0027](adr/0027-project-workspace-single-lifecycle-entry.md)。
 > 12 项核心功能使用固定 ID 并由自动化测试锁定数量（`featureCatalog.test.ts` / `featureRoadmapContract.test.ts`），
 > 防止遗漏或重命名。**「核心 12 项」是固定 ID 集合，不等于某个展示分区的条目数**。
 
@@ -55,9 +54,9 @@
 
 | 功能 | 状态 | 已具备 / 缺口摘要 |
 |---|---|---|
-| 统一大型工作台 `workbench.unified` | implemented | U0（2026-11-14）：胶囊 / 快捷工具面板 / 独立大型工作台三层职责；20 条路由；统一导航复用 navigationRegistry + navVisibility；workbench_layout 恢复路由/项目/右栏/分栏宽度；ModuleRunControl + useLifecycleStore 管理模块启停；workbenchOnly 与 workspaceProfiles 构成专业模块接入协议。20 路由验收为部分通过（Windows 原生通道未执行） |
-| 窗口形态与贴边胶囊 `workbench.shell` | implemented | 极简悬浮/快捷工具面板/独立完整工作台三形态（另保留紧凑模式旧版兼容）；四边贴边吸附用 SetWindowRgn 在「轨道」与「轨道∪面板」间切换，停靠期间窗口不动；分类胶囊轨道承载任务/收集箱/剪贴板/应用/规划中心，Agent 由顶部状态球直达；几何记忆与重启恢复、多显示器收敛、失败回滚与有界重试。真实吸附手感与多显示器/混合 DPI 桌面合成待原生真机验收 |
-| 规划中心（我的项目 + 内置路线图）`workbench.planning-center` | implemented | 双数据源严格隔离：内置目录只读 + 用户项目（planning_*）可编辑；用户项目 CRUD/归档/删除、总览/功能列表/看板/里程碑、状态/优先级/目标日期/进度；内置目录七分区筛选、搜索与详情；MCP 仅可写用户项目。用户项目暂无跨设备同步与导入导出 |
+| 统一大型工作台 `workbench.unified` | implemented | 所有完整业务页面在工作台打开，胶囊、提醒与微件提供快捷入口，见 [ADR-0033](adr/0033-retire-floating-panel.md)。导航复用 navigationRegistry 与 navVisibility，workbench_layout 恢复路由、项目、右栏与分栏宽度。ModuleRunControl 与 useLifecycleStore 管理模块启停，专业模块通过 workbenchOnly 与 workspaceProfiles 接入。2026-11-15 的 20 路由验收为部分通过（Windows 原生通道未执行） |
+| 窗口形态与贴边胶囊 `workbench.shell` | implemented | 四边贴边吸附用 SetWindowRgn 在「轨道」与「轨道∪面板」间切换，停靠期间窗口不动。胶囊可进入任务、收集箱、剪贴板、应用、路线图与协作及工作空间，Agent 由顶部状态球直达。支持几何记忆与重启恢复、多显示器收敛、失败回滚与有界重试。真实吸附手感与多显示器/混合 DPI 桌面合成待原生真机验收 |
+| 路线图与协作 `workbench.planning-center` | implemented | 内置路线图支持按分区筛选、搜索与查看详情。协作中心处理需求、Bug 和方案。用户项目的功能列表、看板与里程碑在项目工作空间维护，MCP 按显式授权访问项目数据。 |
 | 知识与 AI 能力中心 `capability.center` | implemented | 五个子页：知识库（引用/导入、索引、搜索、关联）、Skill（扫描/导入/风险标注、只读不执行）、外部 MCP（stdio、工具清单、高风险确认、调用日志）、上下文装配、能力配方；默认关闭或只读。PDF/DOCX 解析、向量嵌入、HTTP MCP、移动端编辑与云同步未实现（P2） |
 | 专业项目工作空间 `workbench.projects` | partial | 五种项目类型、项目 CRUD/归档、事项与阶段树、任务与暂存关联、开发型 Git/Agent 快照、独立窗口状态、三层入口；2026-11-17 新增 v69 项目级笔记/Agent 会话/产物关联后端与只读进度接口，同日接入布局编辑、进度卡与资源关联卡。缺口：跨设备项目同步、真实 Tauri 窗口下的布局/资源端到端验收、多显示器/DPI 真机走查 |
 | 多目录文件工作区 `workbench.files` | implemented | 递归分割树（12 窗格/深度 6/每窗格 12 标签）、自由打开目录与四方向分栏、布局持久化、标签管理、复制/移动/重命名/新建/删除（回收站与永久删除独立确认）、跨窗格拖拽、外部 OS 拖入复制语义、冲突整批一次决策、类型图标与缩略图、搜索排序；已接入多目录联合搜索、批量重命名、目录对比、快速预览与重复文件查找（大小预筛 + 显式哈希），复制/移动/批量重命名已转统一文件任务服务（逐条报告、条目间取消）。真实拖拽/回收站/缩略图与 4 万/10 万条压测待原生真机验收 |

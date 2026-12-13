@@ -1,7 +1,7 @@
 # Personal Hub · API 与通信协议 / 云端职责
 
 - 日期：2026-11-19
-- 阶段：P0 设计，**已按架构基线对齐**（**未实现 / 未真机测试**）
+- 本文包含已实现的配对与云端接口，以及待实现的远控会话与媒体协议。云端信令的测试范围见 §7。
 - 唯一架构事实源：[ARCHITECTURE_BASELINE_v1.0.md](ARCHITECTURE_BASELINE_v1.0.md)
 - 前置：[04-network-topology.md](04-network-topology.md)、[09-data-model.md](09-data-model.md)
 
@@ -11,18 +11,18 @@
 
 | 层 | 用途 | 安全 | 现状 |
 |---|---|---|---|
-| 配对面 | 邀请/配对/身份确认 | HTTPS + SPKI 固定 + 邀请签名 | 部分复用现有 `/v1/pair`（`mobile_sync`） |
-| 信令面 | 会话请求/设备发现/NAT 协调 | 签名 + 绑定 session/nonce/过期 | 待建设（轻量云端） |
+| 配对面 | Hub 邀请、申请与 PC 批准 | HTTPS、设备签名、一次性邀请 | 两端与控制平面已有实现；跨端完整验收待执行 |
+| 信令面 | 注册、在线状态与签名信令转发 | 已认证连接、签名与重放保护 | 云端网关和 TURN 凭证接口已有实现；端侧 WebRTC 待实现 |
 | 同步面 | 文件/任务数据 | TLS + SPKI + XSalsa20-Poly1305 + AAD | 有（现有 `/v1/changes` `/v1/ops` `/v1/files`） |
 | 媒体面 | 屏幕视频/音频 | DTLS-SRTP / 加密 DataChannel | 待建设（P6，依赖 P5 通过） |
 | 控制面 | 键鼠/触摸/剪贴板指令 | 加密 DataChannel + 序号 + 防重放 | 待建设（P6，依赖 P5 通过） |
 
 ---
 
-## 2. 配对面端点（部分复用现有）
+## 2. 配对面端点
 
-- `POST /v1/pair`（现有）—— 扩展携带设备公钥 + 身份签名。
-- 二维码 `taskdock://pair?...&tls=<SPKI指纹>`（现有）—— 扩展含 invitation_id/nonce/expires/signature。
+- 局域网文件同步使用 `POST /v1/pair` 和带桌面 SPKI 指纹的配对码，签发同步令牌。
+- Personal Hub 使用独立的签名邀请与 `/v1/pairing/request`、`/v1/pairing/decide`、`/v1/pairing/status`。PC 批准后设备获得配对与发现能力。实际端点见[云端服务接口](../../services/personal-hub-control-plane/README.md)。
 - 邀请一次性、5 分钟默认有效（[05](05-identity-and-pairing.md) §2）。
 
 ---

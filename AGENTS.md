@@ -54,6 +54,7 @@ Android 任务先读 [移动端规范](apps/mobile/AGENTS.md)。
 
 前端任务先读 [前端架构](docs/architecture/FRONTEND_ARCHITECTURE.md) 对应章节；UI 修改遵循其中 §5，
 复用统一组件、语义 Token 与弹层栈。弹层定位、响应式、样式守卫及页面加载规则按该文链接读取。
+用户确认的共同约束见 [全局 UI 规范](docs/ui-themes/21-style-component-governance.md#32-用户确认的全局-ui-规范2026-12-10) §3.2。改任一页面前核对复用、页签外框、目录层级、长列表内部滚动和真实验收，不只照单张截图添样式。
 Skill 仅按任务选用并实际读取，见 [Skill 路由](docs/AGENT_SKILL_ROUTING.md)；项目规范与已确认设计优先。
 
 - **UI/UX 以一线厂商成熟产品的体验质量为最低交付标准。** 新增或改动界面时，从正常入口走一遍典型任务，检验用户能否看懂当前情况、找到下一步操作并确认结果，同时检查布局与视觉细节。

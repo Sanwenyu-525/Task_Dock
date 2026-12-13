@@ -1048,6 +1048,106 @@ test("batch plan 只读、按 min-ready 合批，不创建快照/构建", () => 
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 
+test("跨端批次按实际改动取平台并集，服务检查独立列出", () => {
+  const { home, repo } = makeRepo();
+  try {
+    for (const [id, files] of [
+      ["app", ["apps/mobile/src/app.ts", "docs/mobile.md"]],
+      ["client", ["src/client.ts", "services/control/src/api.ts"]],
+      ["desktop", ["src-tauri/src/mobile_sync.rs"]],
+      ["frontend", ["src/app.txt"]],
+      ["mixed", ["apps/mobile/src/sync.ts", "src-tauri/src/sync.rs"]],
+      ["service", ["services/personal-hub-control-plane/src/app.ts", "docs/hub.md"]],
+      ["unknown", ["legacy/index.txt"]],
+    ]) {
+      const commit = commitFile(repo, Object.fromEntries(files.map((p) => [p, id + "\n"])), id);
+      // 声明覆盖了未改动文件，不能据此要求桌面/Web 验收。
+      addReadyTask(repo, id, id === "app" ? [...files, "src/other.txt"] : files, commit);
+    }
+    assert.equal(run(repo, ["task", "update", "--id", "desktop", "--module", "mobile sync"]).status, 0);
+    for (const [platform, expected] of [
+      ["desktop", ["client", "desktop", "frontend", "mixed", "unknown"]],
+      ["android", ["app", "mixed"]],
+      ["web", ["client", "frontend", "unknown"]],
+    ]) {
+      const plan = runJson(repo, ["batch", "plan", "--platform", platform, "--json"]).payload;
+      assert.deepEqual(plan.ready.filter((t) => t.applicable).map((t) => t.id), expected, platform);
+      assert.deepEqual(plan.acceptanceScope.map((t) => t.id), expected, platform);
+      assert.equal(plan.counts.plannedAcceptance, expected.length);
+      assert.deepEqual(plan.serviceTasks, ["client", "service"]);
+      assert.equal(plan.newTasks.length, 7);
+    }
+    assert.match(run(repo, ["batch", "plan"]).out, /服务.*单独.*service/);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test("跨端批次保留额外路径和旧构建的累计来源，单平台通过不覆盖另一端", () => {
+  const { home, repo, base } = makeRepo();
+  try {
+    const mixed = commitFile(repo, { "apps/mobile/src/sync.ts": "app\n", "src/app.txt": "web\n" }, "mixed");
+    addReadyTask(repo, "mixed", ["apps/mobile"], mixed);
+    const s1 = run(repo, ["snapshot", "create", "--tasks", "mixed", "--base", base, "--check", "none", "--allow-extra-paths"]);
+    assert.equal(s1.status, 0, s1.out);
+    const legacy = readSnapshot(repo, "snap-01");
+    assert.deepEqual(legacy.tasks[0].changedPaths.sort(), ["apps/mobile/src/sync.ts", "src/app.txt"]);
+    delete legacy.tasks[0].changedPaths;
+    writeJsonFile(join(repo, "tmp", "integration", "snapshots", "snap-01.json"), legacy);
+    const service = commitFile(repo, { "services/control/index.ts": "server\n" }, "service");
+    addReadyTask(repo, "service", ["services/control"], service);
+    assert.equal(run(repo, ["snapshot", "create", "--tasks", "service", "--check", "none"]).status, 0);
+    const plan = runJson(repo, ["batch", "plan", "--platform", "web", "--json"]).payload;
+    assert.deepEqual(plan.pendingAcceptance.map((t) => t.id), ["mixed"]);
+    assert.deepEqual(plan.serviceTasks, ["service"]);
+    const built = run(repo, ["build", "--snapshot", "snap-02", "--platform", "web", "--command", "node emit.mjs"]);
+    assert.equal(built.status, 0, built.out);
+    const dir = join(repo, "tmp", "integration", "builds", "b02-web-r1");
+    const build = readBuild(repo, "b02-web-r1");
+    assert.equal(build.plannedAcceptance, 1);
+    // 旧构建只有精简的累计清单，来源仍可从前一份快照取回。
+    build.includedTasks = build.includedTasks.map(({ id, commit, module, owner }) => ({ id, commit, module, owner }));
+    writeJsonFile(join(dir, "build.json"), build);
+    const accept = (id) => run(repo, ["accept", "--build", build.id, "--task", id, "--status", "pass"]);
+    assert.equal(accept("service").status, 2);
+    // 旧版误收的服务验收记录保留在磁盘，不得成为平台覆盖率的分子。
+    const old = join(dir, "acceptance", "service.json");
+    writeJsonFile(old, { task: "service", status: "pass", kind: "first" });
+    const accepted = accept("mixed");
+    assert.equal(accepted.status, 0, accepted.out);
+    assert.equal(existsSync(old), true);
+    const cov = JSON.parse(readFileSync(join(dir, "coverage.json"), "utf8"));
+    assert.equal(cov.includedTasks, 2);
+    assert.equal(cov.plannedAcceptance, 1);
+    assert.equal(cov.applicableTasks, 1);
+    assert.equal(cov.completedAcceptance, 1);
+    assert.equal(cov.coverageRate, 1);
+    assert.deepEqual(cov.serviceTasks, ["service"]);
+    const android = runJson(repo, ["batch", "plan", "--platform", "android", "--json"]).payload;
+    assert.deepEqual(android.pendingAcceptance.map((t) => t.id), ["mixed"]);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test("跨端批次兼容缺少路径的旧任务，保留模块名回退", () => {
+  const { home, repo, base } = makeRepo();
+  try {
+    const ledger = join(repo, "tmp", "integration");
+    const tasks = [
+      { id: "legacy", commit: base }, { id: "app", commit: base, module: "Android" }, { id: "resolved", commit: base },
+    ];
+    writeJsonFile(join(ledger, "snapshots", "snap-01.json"), { id: "snap-01", commit: base, tasks });
+    for (const t of tasks) {
+      const paths = t.id === "resolved" ? ["apps\\mobile"] : undefined;
+      writeJsonFile(join(ledger, "tasks", t.id + ".json"), { ...t, paths, status: "integrated" });
+    }
+    for (const [platform, expected] of [["web", ["legacy"]], ["android", ["app", "resolved"]]]) {
+      const plan = runJson(repo, ["batch", "plan", "--platform", platform, "--json"]).payload;
+      assert.deepEqual(plan.acceptanceScope.map((t) => t.id), expected);
+    }
+    const built = run(repo, ["build", "--snapshot", "snap-01", "--platform", "web", "--command", "node emit.mjs"]);
+    assert.equal(built.status, 0, built.out);
+    assert.equal(readBuild(repo, "b01-web-r1").plannedAcceptance, 1);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
 test("batch plan 标记同一路径冲突，冲突任务不进入可合批集合", () => {
   const { home, repo } = makeRepo();
   try {
@@ -1188,6 +1288,9 @@ test("移动端任务不能用桌面/Web 构建验收（平台独立合批）", 
     assert.match(r.out, /移动端|平台|桌面/);
     const task = JSON.parse(fsReadTask(repo, "mobile-alpha"));
     assert.equal(task.status, "verifying");
+    const coverage = JSON.parse(readFileSync(join(repo, "tmp", "integration", "builds", "b01-web-r1", "coverage.json"), "utf8"));
+    assert.equal(coverage.plannedAcceptance, 0);
+    assert.equal(coverage.coverageRate, 0);
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 

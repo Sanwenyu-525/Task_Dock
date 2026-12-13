@@ -6,7 +6,7 @@
 | 文档类型 | Architecture Decision Index |
 | 责任模块 | 全项目架构 |
 | 维护角色 | 架构治理负责人 |
-| 最后更新 | 2026-12-02 |
+| 最后更新 | 2026-12-06 |
 | 最后源码核对 | 未核对（本轮只核对 ADR 正文状态与索引路径） |
 | 核对基准 | 未核对（文档治理基线 `main@e06183d`；未重新验证 ADR 实现事实） |
 | 适用范围 | Shared |
@@ -66,6 +66,8 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0031](0031-development-lifecycle-trace-and-release.md) | 开发项目缺失关系采用领域外键，功能验收和软件版本保留历史快照 | **Proposed（实现中，架构批准待确认）** |
 | [0032](0032-cli-operation-wakeup.md) | Windows CLI 写入后唤醒桌面读取操作 | **Proposed（已实现，架构批准待确认）** |
 | [0033](0033-retire-floating-panel.md) | 完整业务入口统一到大型工作台，主窗承载胶囊、提醒与微件，原生验收隔离桌面 | Accepted（2026-12-05） |
+| [0034](0034-mobile-file-delivery.md) | 文件互传的任务身份、完成对账与定向投递兼容边界 | Proposed（可靠性部分已实施，定向投递与删除权限迁移待确认） |
+| [0035](0035-windows-mobile-tls-identity.md) | Windows 手机互传 TLS 身份按实例隔离签名密钥并管理其生命周期 | Accepted（2026-12-06） |
 | [0036](0036-game-project-production-lifecycle.md) | 游戏项目阶段证据、候选审批、渠道回执和运营反馈回流 | Proposed（已实施，独立架构批准待确认） |
 | [0037](0037-capability-assets-backup.md) | Full 携带知识与 Skill 受管原件，Quick 保留记录，外部来源在目标设备手动绑定 | Accepted（2026-12-06） |
 | [0038](0038-novel-authoring-lifecycle.md) | 小说选题、研究、企划、修订、交付与渠道反馈的领域交接 | Proposed（2026-12-06） |
@@ -74,6 +76,8 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0041](0041-windows-single-build-slot.md) | Windows 重型构建共享一路，等待中的手动 Dev 优先 | Accepted（2026-12-06） |
 | [0042](0042-knowledge-managed-delete.md) | 在业务删除事务中登记知识库托管副本，按文件恢复清理 | Proposed（2026-12-06） |
 | [0043](0043-windows-archive-publication.md) | Windows ZIP 文件按句柄发布，解压独占最终目录并按创建身份清理 | Proposed（实现已调整，独立架构批准待确认） |
+| [0044](0044-windows-new-menu.md) | 目录空白菜单通过 Windows 新建处理程序列出、执行本机注册项目 | Accepted（2026-12-06） |
+| [0045](0045-operation-ownership.md) | 工作篮、手机同步与控制面按发起对象校验异步结果，保留换机迁移边界 | Proposed（2026-12-12） |
 
 ## 战略草案决策（未正式 Accepted，待用户确认）
 

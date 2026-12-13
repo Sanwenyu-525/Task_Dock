@@ -5,7 +5,7 @@
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
-![Rust](https://img.shields.io/badge/Rust-1.85%2B-000000?logo=rust&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-1.90%2B-000000?logo=rust&logoColor=white)
 ![Windows](https://img.shields.io/badge/Platform-Windows-0078D4?logo=windows&logoColor=white)
 
 Task Dock 想解决的是桌面上的「切换成本」：记一件事要开一个 App，找文件要翻资源管理器，看 AI 干完没有要切到终端或另一个窗口。
@@ -58,7 +58,7 @@ Task Dock 想解决的是桌面上的「切换成本」：记一件事要开一�
 
 当前仅支持 **Windows x64**（开发与验收环境为 Windows 11）。仓库不托管安装包，请从源码运行或自行构建。
 
-需要 Node.js 20.19+ / 22.12+、Rust 1.85+、Visual Studio Build Tools（含 Windows SDK）；WebView2 在 Windows 11 上已自带。
+需要 Node.js 20.19+ / 22.12+、Rust 1.90+、Visual Studio Build Tools（含 Windows SDK）。Windows 11 已自带 WebView2。
 
 ```powershell
 npm install

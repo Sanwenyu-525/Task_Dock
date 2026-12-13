@@ -1,0 +1,26 @@
+name: 架构与接口契约
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: 架构、IPC 与文档检查器自测
+        run: node --test --test-concurrency=1 scripts/architecture/architecture-guard.test.mjs scripts/architecture/ipc-context.test.mjs scripts/docs-check.test.mjs
+      - name: 对照桌面命令与注册表
+        run: node scripts/architecture/ipc-context.mjs --check
+      - name: 搜索参数、分类与结果契约
+        run: npm test -- src/lib/globalSearchBridge.contract.test.ts

@@ -18,7 +18,7 @@ function windowsArgument(value) {
   return '"' + value.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/g, "$1$1") + '"';
 }
 
-export function agentBuildCommand(command, args, { platform = process.platform, manual = false } = {}) {
+export function agentBuildCommand(command, args, { platform = process.platform, manual = false, devSession } = {}) {
   if (platform !== "win32") return { command, args };
   // npm and npx are batch shims. Start their JS entry point to preserve literal arguments.
   const npm = /^(npm|npx)(?:\.cmd)?$/i.exec(path.win32.basename(command));
@@ -36,13 +36,29 @@ export function agentBuildCommand(command, args, { platform = process.platform, 
     command = process.execPath;
     args = [cli, ...args];
   }
+  return windowsTrackedCommand(command, args, manual ? ["--manual"] : [], devSession);
+}
+
+function windowsTrackedCommand(command, args, mode, devSession) {
+  if (devSession !== undefined && !/^[0-9a-f]{32}$/.test(devSession)) throw new Error("Invalid Dev session.");
+  const sessionArgs = devSession === undefined ? [] : ["--dev-session", devSession];
   const line = args.map(windowsArgument).join(" ");
   return {
     command: "powershell.exe",
     args: ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-      "-File", path.join(scriptsDir, "with-agent-build.ps1"), ...(manual ? ["--manual"] : []), "--native-argv",
+      "-File", path.join(scriptsDir, "with-agent-build.ps1"), ...mode, ...sessionArgs, "--native-argv",
       command, ":" + Buffer.from(line).toString("base64")],
   };
+}
+
+/** Internal: only launch the built Dev executable, from outside the build Job. */
+export function agentDevRuntimeCommand(executable, args, { devSession } = {}) {
+  return windowsTrackedCommand(executable, args, ["--dev-runtime"], devSession);
+}
+
+/** Internal: only register a Tauri watcher which invokes the managed cargo runner. */
+export function agentDevWatcherCommand(executable, args) {
+  return windowsTrackedCommand(executable, args, ["--dev-watcher"]);
 }
 
 function toolOptions(args) {

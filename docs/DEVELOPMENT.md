@@ -275,7 +275,7 @@ task_dock/
 ├── src-tauri/                  # Rust 后端
 │   ├── src/commands/           # 命令层（tasks/agents/navigation/settings/data/system/
 │   │                           #   actions/workspace/context/clipboard）
-│   ├── src/db/                 # SQLite + 迁移（当前 v9）+ 设置
+│   ├── src/db/                 # SQLite 连接、迁移与设置
 │   ├── src/agents/             # Agent 事件总线 + 有界管线 + 保留 + Adapter（只观测，不导航）
 │   ├── src/navigation/         # 统一导航（router/app_discovery/window_manager/
 │   │                           #   target_resolver/agent_navigation）
@@ -408,7 +408,7 @@ task_dock/
 | `focus_snooze_sedentary(minutes)` | 延后久坐提醒 |
 
 迁移版本：v24 任务完成事件、v25 快速笔记、v26 Agent 统计索引、**v27 专注会话与日聚合**、
-**v28 完成事件期次幂等索引**（最新版本以 `src-tauri/src/db/mod.rs` 的 `MIGRATIONS` 为准）。
+**v28 完成事件期次幂等索引**。后续版本见[数据库架构 §1.1](architecture/DATABASE_ARCHITECTURE.md)。
 
 ### 性能测试（需手动运行，不进入 CI）
 
@@ -439,7 +439,8 @@ npm run build && node scripts/make-preview.mjs && node scripts/render-perf.mjs
 - TypeScript：`strict` + `noUnusedLocals` + `noUnusedParameters`，提交前 `npm run build` 必须通过。
 - Rust：正常错误处理（`AppError` 统一出口），不 `unwrap` 用户输入；`cargo clippy` 建议通过。
 - 新增设置项必须同时加入：`db::Settings` 字段、`commands::settings::ALLOWED_KEYS` 白名单。
-- 新增数据库变更：只在 `MIGRATIONS` 末尾追加新版本 SQL，不修改已发布版本。
+- 桌面数据库变更只在 [`src-tauri/src/db/migrations.rs`](../src-tauri/src/db/migrations.rs) 的 `MIGRATIONS` 装配末尾追加新版本，不修改已发布迁移。
+  新表在 [`src-tauri/src/commands/backup/schema.rs`](../src-tauri/src/commands/backup/schema.rs) 的 `BACKUP_TABLES` 登记备份与恢复规则。
 - 新增 Agent 事件字段：同步更新 `AgentEvent`、`validate_event`、`docs/AGENT_ADAPTERS.md`。
 - 导航新增目标类型：同步 `NavigationTargetType`、`target_resolver::validate_input`、
   `router::execute_with_ctx` 分支与 `APP_NAVIGATION_MATRIX.md`；新增 Agent 跳转能力必须给证据标注。

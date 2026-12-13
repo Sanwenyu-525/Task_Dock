@@ -70,7 +70,7 @@ HTTP 状态映射：`VALIDATION→400`、`UNAUTHORIZED→401`、`FORBIDDEN→403
 | POST | `/api/v1/agents/handoffs/{id}/complete` | `handoffs.write` | 完成 |
 | POST | `/api/v1/agents/handoffs/{id}/reject` | `handoffs.write` | 拒绝（需 reason） |
 | GET | `/api/v1/agents/reports` | `handoffs.read` | 报告列表 |
-| POST | `/api/v1/agents/reports` | `handoffs.write` | 提交报告 |
+| POST | `/api/v1/agents/reports` | `handoffs.write` | 向指定交接追加工作报告，开发任务遵循[任务级领取与接续规则](handoff-protocol.md) |
 | GET | `/api/v1/agents/activity` | 任一 read | `agent_id`/`interface`/`since`/`limit` |
 | GET | `/api/v1/sync/status` | 任一 read | 工作空间/索引/冲突计数 |
 | POST | `/api/v1/sync/scan` | 对应 write | 扫描并导入（dry_run 可选） |

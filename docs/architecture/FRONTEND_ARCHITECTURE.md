@@ -35,18 +35,15 @@
 
 工作台首页的今日重点、最近任务及历史任务提醒将任务 ID 交给工作台内的导航处理器。它与跨窗口请求共用同一套任务回读、草稿确认和详情定位逻辑。任务已删除时保留原页并提示，其他读取错误保留具体原因。未保存编辑阻止跳转时，入口等待用户决定后的最终结果。历史提醒按关联对象区分同名记录。
 
-- 唯一主出口：`src/lib/bridge.ts`。组件、store、hooks 一律经它调后端命令。
-- 现有 4 条出口的收敛计划：
-  - `workbench/creative/ipc.ts`：保留为"受控例外"，但必须补 `CommandContracts` 类型 + 注释说明为何不进 bridge；Phase 3 评估并入。
-  - `lib/widgets/desktopBridge.ts`：窗口/微件命令，归入 `platform/tauri/`，仍经统一契约。
-  - `lib/dragCursorSession.ts`、`workbench/windowFrame.ts`：逐个评估，业务命令归并 bridge，窗口几何归并 platform。
+- 业务命令优先复用 `src/lib/bridge.ts` 或已有领域桥接。新增调用先按命令名核对[实际出口和收敛路线](IPC_ARCHITECTURE.md)，组件不自行包装原始 `invoke`。
 - 前端直连 Tauri API 的**合理例外**（无需封装）：窗口生命周期/几何（`getCurrentWindow`/`cursorPosition`/`currentMonitor`/`PhysicalPosition`）、应用元信息（`getVersion`）、文件 URL（`convertFileSrc`）、拖放 webview（`getCurrentWebview`）。这些是 UI 窗口行为，不强行塞进巨大适配器。
 - 统一契约目标：`invokeCommand<TCommand extends keyof CommandContracts>(command, args): Promise<result>`；`subscribeEvent<T>(event, handler): Promise<Unsubscribe>`。详见 [IPC_ARCHITECTURE.md](IPC_ARCHITECTURE.md)。
 
 ## 4. 状态管理规范
 
-- **Store 职责收敛**：`useFilesWorkspaceStore`(1480)、`useShelfStore`(1166)、`useNotesStore`(874)、`useClipboardStore`(846) 中的业务逻辑（数据获取、监听、持久化、领域规则）逐步下沉到 services，store 只留状态与简单 setter。
-- **Store 间耦合治理**：`useGlobalSearchStore` 组合 4 个 store 的模式改为独立检索 service 聚合数据；`usePlanningStore`/`useActionsStore`/`useAgentOnboardingStore`/`useHotkeysStore` 的跨 store 依赖改为事件或服务注入，避免隐式耦合。
+- **状态与编排**：[全局搜索](../global-search/README.md)由 store 管理输入、作用域、请求代际和一次性定位。`src/services/globalSearchCommands.ts` 负责命令来源和执行，`globalSearchNavigation.ts` 复用 `setTab` 的草稿确认。服务仍依赖已有领域 store，不将它们的状态复制到搜索模块。
+- **可见性**：`WorkbenchHome` 在首页激活时读取工作流和暂存统计，隐藏时停止整点计时和后续活动查询，丢弃迟到的统计。Agent 快照由宿主同步，首页仅在可见且缺快照时补读。首页的「今日重点详情」来自任务列表，与用户主动指定的「当前任务详情」分开。
+- **待收敛**：文件、暂存、笔记、剪贴板按用例逐步提取编排。规划、行动、Agent 引导和快捷键的跨 store 调用优先利用已有事件和服务。
 - **层次倒置修复**：`lib/errorReport.ts` 不得 import `store/useUiStore`；改为错误事件上抛，由 app 层决定如何提示。
 - 组件卸载后异步任务必须处理；避免重复请求、重复订阅、过期响应覆盖新状态。
 
@@ -58,6 +55,8 @@
 - 使用公共控件的窗口与组件库预览从 `src/windowControlStyles.ts` 引入主题、flat、Token 和控件结构。各窗口入口负责自己的骨架与专用样式。右键菜单和标签提示沿用轻量样式链。完整顺序由 [入口契约测试](../../src/styles-entry-contract.test.ts) 校验。
 - `html[data-preset|data-theme|data-material]` 三正交维度；组件 CSS 只引用语义变量。材质用实际生效值 `materialInfo.resolved`。
 - 新弹层接入 `src/lib/overlayStack.ts`，一次按键只关一层；图标按钮有 `aria-label`，提示用 `data-tip`。
+- 自绘窗口的最小化、最大化或还原和关闭按钮共用 `.window-chrome-controls`。窗口级遮罩出现时，仅这组按钮进入遮罩上方的窗口控件层。按钮保持原位，按钮之间的空隙和普通标题栏操作仍由遮罩拦截。鼠标点击窗口控件时保留模态内的输入焦点。Tab 循环由顶层对话框管理，Esc 优先关闭该对话框内部的弹层。工作台关闭仍交给原有的保存及退出流程。覆盖范围包括公共对话框、全局搜索的模态形态、图片灯箱、组件库全屏预览和覆盖整窗的抽屉。行内预览使用自己的 Portal 宿主。
+- 按 [ADR-0033](../adr/0033-retire-floating-panel.md)，当前业务入口为工作台。保留的 `TitleBar` 组件也遵循该窗口控件层约定，可用 [浏览器命中回归](../../src/components/ui/Dialog.windowControls.test.tsx) 验证。
 - 同一操作栏内，保存、创建或提交表单的按钮排在取消、关闭或放弃本次编辑的按钮之前。按 JSX 顺序布局，让视觉与 Tab 顺序一致。使用 `ConfirmDialog` 确认保存或提交时传 `confirmFirst`，其余确认框沿用默认顺序。
 - 不写原生 `<select>` 或裸 `z-index`，不绕过统一组件与弹层栈；控件提示不用 `title`。
 - 覆盖深/浅主题、两套视觉预设、DPI、遮挡、焦点/键盘/Escape；长文本截断或换行

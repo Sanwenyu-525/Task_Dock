@@ -33,6 +33,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 验收通道、原生边界、证据/报告格式 | [ACCEPTANCE_ROUTING](ACCEPTANCE_ROUTING.md) §2/§4/§6–9 |
 | 过去测过什么、缺口与失败 | [TESTING](TESTING.md) 按模块/日期检索；历史结果不代表当前通过 |
 | 模块职责、数据与安全 | [ARCHITECTURE 开发边界](ARCHITECTURE.md#开发边界) + 对应模块；有专题文档则优先读专题、再补总览交叉约束 |
+| 已知桌面命令名，找调用点、注册与实现 | 在仓库根运行 `node scripts/architecture/ipc-context.mjs global_search`，换成目标命令名。命中范围见 [IPC 架构 §1](architecture/IPC_ARCHITECTURE.md#1-现状事实) |
 | 数据库迁移、备份恢复、桌面/移动端 schema | [DATABASE_ARCHITECTURE](architecture/DATABASE_ARCHITECTURE.md)；版本与备份数量以正文核对基准为准 |
 | 为什么这样设计 | [ADR 索引](adr/README.md)；只读相关决策，Proposed 不等于 Accepted |
 | 选择开发/验收 Skill | [AGENT_SKILL_ROUTING](AGENT_SKILL_ROUTING.md) 对应任务；前端指南查询见 §6 |
@@ -44,9 +45,10 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 
 | 模块/任务 | 文档入口 |
 |---|---|
+| 全局搜索、命令与结果定位 | [搜索架构与作用域](global-search/README.md) §1、3、7、10。目录检索归文件工作区，小说正文检索归小说工作空间 |
 | 前端加载、UI 与样式约束 | [前端架构](architecture/FRONTEND_ARCHITECTURE.md) 对应章节，UI 规则见 §5；响应式验收口径见 [布局规范 §7](ui-responsive-layout.md#7-验证方式) |
 | 桌面视觉、Token、交互 | [UI 主题目录索引](ui-themes/README.md)：先读 [16 总览](ui-themes/16-style-and-component-inventory.md)，当前工程实现规范为 17–22；01/08/09/14/15 为设计意图、历史 API 与辅助规范，历史版本见目录索引的归档段 |
-| 组件库可视化与管理 | [专题索引](component-library/README.md)：README + 01–15（产品需求、现状审计与目标架构、数据模型与契约、UI 规范、安全与预览隔离、路线图与验收、Agent 只读检索、交互式预览、资产自动发现、工作台交互、V3 验收、V3.1 纠偏、V3.1.1 修复、V3.1.2 隔离与生命周期治理）；Active；P1 已实施、V3 资产工作台已实施、V3.1.2 定向修复已实施；Props 事实表仍以 [ui-themes/19](ui-themes/19-ui-component-library.md) 为准 |
+| 组件库可视化与管理 | [专题索引](component-library/README.md)涵盖桌面资产检索、React Web 项目接入、真实预览和逐条 AI 提示词。[自动发现规范](component-library/10-组件资产自动发现与索引规范.md)说明索引与快照维护方式，[工作台交互规范](component-library/11-组件库工作台交互与体验规范.md)说明预览、筛选与键盘交互。公共组件 Props 见 [ui-themes/19](ui-themes/19-ui-component-library.md)。 |
 | 页面产品化治理 | [全局页面普查与整改顺序](ui-governance/GLOBAL_PAGE_AUDIT.md)、[页面 UI 验收清单](ui-governance/PAGE_UI_CHECKLIST.md)；首个样板为开发空间「工作项 → 质量与验收」 |
 | 页面弹层定位 | [定位规范](architecture/ui/global-popup-positioning-standard.md)；[审计](architecture/ui/global-popup-positioning-audit.md) 记录实施分类 |
 | 页面按需加载、后台服务生命周期 | [ON_DEMAND_LOADING](ON_DEMAND_LOADING.md) |

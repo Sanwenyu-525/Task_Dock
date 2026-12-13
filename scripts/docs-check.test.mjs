@@ -1120,7 +1120,9 @@ test("governance: mobile HEAD and worktree migration sequences must agree", () =
       data.errors.some(
         (error) =>
           error.kind === "database_fact_mismatch" &&
-          error.field === "移动端迁移 HEAD/工作区版本序列",
+          error.field === "移动端迁移 HEAD/工作区版本序列" &&
+          error.file === "apps/mobile/src/db/schema.ts" &&
+          error.message === "HEAD 为 [1]，工作区为 [1,2]",
       ),
       true,
     );
@@ -1147,7 +1149,9 @@ test("governance: backup HEAD and worktree rule counts must agree", () => {
       data.errors.some(
         (error) =>
           error.kind === "database_fact_mismatch" &&
-          error.field === "备份规则 HEAD/工作区数量",
+          error.field === "备份规则 HEAD/工作区数量" &&
+          error.file === "src-tauri/src/commands/backup.rs" &&
+          error.message.startsWith("HEAD 为 1，工作区为 "),
       ),
       true,
     );

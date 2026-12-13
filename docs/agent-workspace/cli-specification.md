@@ -70,7 +70,7 @@ taskdock agent handoff accept <handoff_id> --base-revision N [--json]
 taskdock agent handoff reject <handoff_id> --base-revision N --reason <文本> [--json]
 taskdock agent handoff complete <handoff_id> --base-revision N [--json]
 taskdock agent report create --summary S --result completed|partial|blocked|failed
-                              [--handoff <id>] [--task-id <id>] [--json]
+                              --handoff <id> [--task-id <id>] [--json]
 taskdock agent report list [--agent <id>] [--handoff <id>] [--json]
 
 taskdock search <keyword> [--kind task|knowledge|decision|project] [--limit N] [--json]
@@ -87,6 +87,8 @@ taskdock sync resolve <conflict_id> --resolution db|file|dismiss [--json]
 > 与实现漂移，现已统一到上表的真实命令；旧写法保留**兼容别名**（`pull`→`scan`、`push`→`export`、
 > `list`→`registry`、`--action keep-db|keep-file|dismiss`→`--resolution db|file|dismiss`）。
 > 冲突解决方式与 UI / REST 完全一致：`db` / `file` / `dismiss`。
+
+针对开发项目的任务交接，先用 `agent handoff get` 确认目标和当前版本，领取后再用原交接 ID 追加工作报告。权限要求、任务互斥和兼容变化见[交接协议](handoff-protocol.md)第 8 节。
 
 ## 3.1 命令注册表与文档契约（v81）
 

@@ -1472,15 +1472,17 @@ function checkDatabaseFacts(rootDir, errors, warnings) {
     };
   }
 
-  const compare = (label, actual, expected, comparator = (a, b) => a === b) => {
+  const compare = (label, actual, expected, comparator = (a, b) => a === b, sourcePath) => {
     if (!comparator(actual, expected)) {
       errors.push({
         kind: "database_fact_mismatch",
-        file: DATABASE_DOC,
+        file: sourcePath ?? DATABASE_DOC,
         line: 1,
         column: 1,
         field: label,
-        message: `文档为 ${JSON.stringify(expected)}，源码为 ${JSON.stringify(actual)}`,
+        message: sourcePath
+          ? `HEAD 为 ${JSON.stringify(actual)}，工作区为 ${JSON.stringify(expected)}`
+          : `文档为 ${JSON.stringify(expected)}，源码为 ${JSON.stringify(actual)}`,
       });
       return false;
     }
@@ -1489,23 +1491,17 @@ function checkDatabaseFacts(rootDir, errors, warnings) {
 
   const listsEqual = (a, b) =>
     a.length === b.length && a.every((value, index) => value === b[index]);
+  // HEAD 与工作树之间的差异不能通过改文档消除，直接指向工作树的登记源。
+  const compareSources = (label, head, worktree, key, comparator) =>
+    compare(label, head[key], worktree[key], comparator, worktree.path);
 
   let mobileConsistent = null;
   if (mobileHead.status === "ok") {
     mobileConsistent = [
-      compare(
-        "移动端迁移 HEAD/工作区版本序列",
-        mobileHead.versions,
-        mobileWorktree.versions,
-        listsEqual,
-      ),
-      compare("移动端迁移 HEAD/工作区最新版本", mobileHead.latest, mobileWorktree.latest),
-      compare("移动端迁移 HEAD/工作区登记条目", mobileHead.entries, mobileWorktree.entries),
-      compare(
-        "移动端迁移 HEAD/工作区连续性",
-        mobileHead.contiguous,
-        mobileWorktree.contiguous,
-      ),
+      compareSources("移动端迁移 HEAD/工作区版本序列", mobileHead, mobileWorktree, "versions", listsEqual),
+      compareSources("移动端迁移 HEAD/工作区最新版本", mobileHead, mobileWorktree, "latest"),
+      compareSources("移动端迁移 HEAD/工作区登记条目", mobileHead, mobileWorktree, "entries"),
+      compareSources("移动端迁移 HEAD/工作区连续性", mobileHead, mobileWorktree, "contiguous"),
     ].every(Boolean);
   }
   if (mobileHead.status === "ok" && !mobileHead.contiguous) {
@@ -1532,8 +1528,8 @@ function checkDatabaseFacts(rootDir, errors, warnings) {
   let backupConsistent = null;
   if (backupHead.status === "ok") {
     backupConsistent = [
-      compare("备份规则 HEAD/工作区数量", backupHead.rules, backupWorktree.rules),
-      compare("备份规则 HEAD/工作区名称", backupHead.names, backupWorktree.names, listsEqual),
+      compareSources("备份规则 HEAD/工作区数量", backupHead, backupWorktree, "rules"),
+      compareSources("备份规则 HEAD/工作区名称", backupHead, backupWorktree, "names", listsEqual),
     ].every(Boolean);
   }
   if (backupHead.status === "ok" && backupHead.duplicates.length > 0) {

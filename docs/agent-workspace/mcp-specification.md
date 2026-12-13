@@ -37,7 +37,7 @@ MCP 客户端 ──stdio──▶ taskdock.exe --mcp-server ──HTTP 127.0.0.
 | `taskdock_create_handoff` | 写 | `handoffs.write` | 创建交接 |
 | `taskdock_get_handoff` | 读 | `handoffs.read` | 交接详情 |
 | `taskdock_list_handoffs` | 读 | `handoffs.read` | 待接收/进行中/已完成 |
-| `taskdock_submit_work_report` | 写 | `handoffs.write` | 工作报告 |
+| `taskdock_submit_work_report` | 写 | `handoffs.write` | 必填 `handoff_id` 和 `summary`，可附最多 50 项 `evidence` 数组。开发任务须[先领取再报告](handoff-protocol.md) |
 | `taskdock_complete_task` | 写 | `tasks.write` | 先读任务 JSON 的 `revision`，作为 `expected_revision` 提交 |
 | `taskdock_search` | 读 | `projects.read` + 对应 read 能力 | 跨任务/知识/决策检索 |
 | `taskdock_agent_registry` | 读 | `workspace.read` | 已注册 Agent、scope、最近访问 |

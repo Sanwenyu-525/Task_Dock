@@ -4,12 +4,12 @@
 
 ```json
 {
-  "handoff_id": "uuid",
+  "id": "uuid",
   "project_id": "",
-  "project_kind": "none|planning|workspace",
+  "project_kind": "none|project",
   "task_id": null,
-  "from_agent": "agent-a",
-  "to_agent": "agent-b",
+  "from_agent_id": "agent-a",
+  "to_agent_id": "agent-b",
   "status": "pending|accepted|rejected|completed|cancelled",
   "summary": "工作总结",
   "completed_items": [],
@@ -26,27 +26,28 @@
 
 字段约束：
 - `summary` ≤ 2000 字符；各数组 ≤ 50 项，单项 ≤ 500 字符；`files_changed` 只存相对路径。
-- `from_agent` 必须是当前身份（不可伪造）；`to_agent` 必须是已注册 `agent_id`（`assign_handoff_target`）。
-- 同一 `(from, to, task_id)` 存在未完成交接时，重复创建返回已存在的那条（幂等），不产生并行覆盖。
+- 发起方由服务端身份决定，接收方必须是未撤销的注册 Agent。历史 `project_kind=planning|workspace` 仍可读。解析归属时项目根优先于同名计划。
+- 通用创建允许多条待领取记录。开发任务的桌面指派额外校验活动交接和操作标识，详见第 8 节。
 
 ## 2. 状态机
 
 ```
 pending ──accept──▶ accepted ──complete──▶ completed
    │                    │
-   └──reject──▶ rejected└──cancel（创建方）──▶ cancelled
+   ├──reject──▶ rejected└──cancel──▶ cancelled
+   └──cancel───────────────────────▶ cancelled
 ```
 
-- 只有 `to_agent`（或被授予 `handoffs.write` 的同一身份）能 `accept/reject`。
-- `completed` 必须带 `report_id`（完成时提交工作报告）或显式 `summary`。
+- 领取、拒绝和完成由目标 Agent 或本机协调者操作，取消由发起方或本机协调者操作。
+- 完成交接只改变交接状态，不要求额外的报告 ID，不完成业务任务或签署人工验收。
 - 任何状态变更写 `agent_resource_revisions`（kind=handoff）+ 审计；`revision` +1。
-- 终态（completed/rejected/cancelled）不可再改状态，只能追加报告。
+- 终态（completed/rejected/cancelled）不可再改状态。开发任务交接进入终态后不能再追加报告。
 
 ## 3. 工作报告
 
 ```json
 {
-  "report_id": "uuid",
+  "id": "uuid",
   "handoff_id": "…",
   "project_id": "…",
   "task_id": "…",
@@ -66,18 +67,15 @@ pending ──accept──▶ accepted ──complete──▶ completed
 
 | 职责 | 实现 |
 |---|---|
-| `create_agent_handoff` | `handoff::create` |
-| `validate_handoff_payload` | `handoff::validate` |
-| `assign_handoff_target` | `handoff::assign`（校验注册身份是否存在/未撤销） |
-| `list_pending_handoffs` | `handoff::list(status=pending)` |
-| `get_handoff_details` | `handoff::get` |
-| `accept_handoff` / `reject_handoff` / `complete_handoff` | `handoff::set_status` |
-| `submit_agent_work_report` | `handoff::submit_report` |
-| `record_agent_activity` | `store::activity` |
+| 创建交接与校验接收方 | `handoff::create_handoff_guarded` |
+| 列表与详情 | `handoff::list_handoffs`、`handoff::get_handoff` |
+| 领取、拒绝、完成和取消 | `handoff::transition_guarded` |
+| 提交工作报告 | `handoff::create_report_guarded` |
+| 交接流转审计 | `store::write_activity` |
 
 ## 5. 多 Agent 冲突控制
 
-- 交接创建/接受/完成都要求 `base_revision`；不一致 → `CONFLICT` 并返回当前 revision。
+- 创建时没有旧交接版本。领取、拒绝、取消、完成必须传 `base_revision`，版本不一致返回 `CONFLICT`。
 - 一条交接同一时刻只属于一个 `to_agent`；转交需先 `cancel` 再新建（保留历史）。
 - 两个 Agent 同时 `accept`：后到者收到 409（首个成功者推进 revision）。
 - 交接与任务的关系是弱引用：任务被删除不删除交接（`task_id` 保留用于追溯）。
@@ -115,3 +113,16 @@ CLI `agent handoff list`、MCP `taskdock_list_handoffs` 与 REST
 兼容性：Breaking Change: No（已授权客户端的请求参数与响应结构不变；项目级发现由拒绝变为受限列表）。
 文件导入列表原先跳过鉴权的行为被修复；缺少读取授权的调用现在被拒绝。
 无数据库迁移，不改变交接状态迁移和写入权限。
+
+## 8. 开发项目的任务级领取与接续（2026-12-12）
+
+仅在交接同时绑定开发项目和任务时应用以下规则。底层沿用 `agent_handoffs`、`agent_work_reports`、资源版本和活动日志。无数据库迁移。
+
+- 项目必须可写，任务必须真实归属该项目。仅有归档来源计划时只读。已完成或已取消的任务不能派发和领取，已有交接仍可收尾。
+- 目标注册行须有效，具备 `project_rw`、该项目的授权及 `handoffs.read`、`handoffs.write`。写事务中重新检查注册行、身份、项目和授权。同名 Agent 不能替代原登记身份。
+- 同一项目下的同一任务至多允许一条交接新进入 `accepted`。在同一 IMMEDIATE 事务检查其他交接是否已被领取，再按交接版本更新并记审计。历史记录不自动合并。转交时先结束或取消旧交接，再创建新交接。
+- 报告须追加到已领取交接，作者为目标身份或本机协调者。未声明任务时按交接补齐，声明不一致则拒绝。受阻或失败后可以在同一交接追加新进展，原报告保留。业务 Task 状态、真实 Agent 轮次、交接状态、工作报告和人工验收结论独立。
+- 目标撤权、任务删除或最后一个项目归属解除时，原发起人或本机协调者仍可在可写项目按原交接 ID 和当前版本取消。桌面「Agent 共享 → 交接」支持按 ID 查找并二次确认取消。
+- 桌面 `development_lifecycle_write_task_execution` 用任务修订和操作 ID 防止过期提交或重试重复落库，指派时只允许没有活动交接的任务。外部 Agent 仍用原有 MCP、CLI 或 REST 服务，通用创建允许先有多份待领取交接，不提供桌面操作 ID 的重放语义。
+
+Breaking Change: Yes（限已有开发任务交接的写入条件）。需要先授予目标读写权限和项目权限，先领取再提交报告，已终结的交接需另建。请求字段及已有存储格式不变。新增桌面命令和取消操作为兼容扩展。

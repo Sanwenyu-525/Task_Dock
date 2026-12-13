@@ -3,10 +3,10 @@
 | 项目 | 内容 |
 |---|---|
 | 文档状态 | 生效（Phase 1，待评审） |
-| 最后更新 | 2026-12-05 |
+| 最后更新 | 2026-12-12 |
 | 适用范围 | Rust 后端 `src-tauri/src/` |
 | 上级 | [目标架构](TARGET_ARCHITECTURE.md) |
-| 事实依据 | [当前架构审计](CURRENT_STATE_AUDIT.md) §2.2/§3.2/§4.2/§4.3 |
+| 历史基线 | [当前架构审计](CURRENT_STATE_AUDIT.md) §2.2/§3.2/§4.2/§4.3 |
 
 ---
 
@@ -36,52 +36,56 @@
 
 ## 2. lib.rs 上帝文件拆分（P0）
 
-现状：2859 行，57 mod 声明，run() 约 1600 行，17 处 manage，764 条命令注册，托盘/窗口/事件/退出握手/CLI/单测混杂。
+[main.rs](../../src-tauri/src/main.rs) 分流无头子命令和桌面启动。[lib.rs](../../src-tauri/src/lib.rs) 的 `run()` 仍负责插件、状态、窗口事件和应用生命周期的装配。桌面命令在 `invoke_handler` 汇合，具体注册方式见 §4。
 
-目标拆分（全部 `pub(crate)` 内部重组，不改对外命令名与行为）：
+按 [ADR-0002](../adr/0002-modular-monolith-no-rewrite.md) 逐项迁移，内部模块使用 `pub(crate)`，保留公开入口、命令名和行为。
 
-| 目标模块 | 承接内容 | 现函数/行号 |
+| 目标模块 | 承接内容 | 当前定义 |
 |---|---|---|
-| `app/bootstrap.rs` | 插件注册、状态装配 | `lib.rs:583-615`、`660-1140` |
-| `app/commands.rs` | `generate_handler!` 唯一注册处 | `lib.rs:1283` |
-| `app/windows.rs` | 窗口创建、几何、restore | `lib.rs:370,621,2350` |
-| `app/tray.rs` | 托盘创建与刷新 | `lib.rs:212-306` |
-| `app/lifecycle.rs` | 启动意图、退出握手、on_window_event | `lib.rs:141-170,2193-2230,2378` |
-| `app/cli.rs` | `agentctl` | `lib.rs:2493` |
-| `lib.rs` | 仅保留 mod 声明 + `run()` 编排 | `lib.rs:572` |
+| `app/bootstrap.rs` | 插件注册、状态装配 | `run()` 的 `plugin`、`setup` 与 `manage` |
+| `app/commands.rs` | 集中装配命令处理器 | `run()` 的 `invoke_handler` 与[专业工作空间注册宏](../../src-tauri/src/production_workspace_commands.rs) |
+| `app/windows.rs` | 窗口创建、几何与恢复 | `restore_window`、[窗口布局](../../src-tauri/src/window_layout.rs)和[工作台窗口](../../src-tauri/src/project_workspace_window.rs) |
+| `app/tray.rs` | 托盘创建与刷新 | `setup_tray`、`refresh_tray` |
+| `app/lifecycle.rs` | 启动意图、窗口事件与退出握手 | `startup_intent_from_args`、`on_window_event`、`request_exit` 与[退出回执状态机](../../src-tauri/src/exit_handshake.rs) |
+| `app/cli.rs` | 管理子命令 | `agentctl`。独立的 [taskdock CLI](../../src-tauri/src/bin/taskdock.rs) 由 [Agent Access](../../src-tauri/src/agent_access/cli.rs) 处理 |
+| `lib.rs` | 保留模块声明和启动编排 | `run()` |
 
-迁移法：先建新模块并把函数体搬过去，`lib.rs` 保留薄包装；全部测试通过、无行为变化后再删包装。
+迁移时先将实现移入目标模块，`lib.rs` 保留薄包装。确认调用方已迁移、测试通过且行为不变后，再移除不再需要的包装。
 
 ## 3. db/mod.rs 与数据边界（P0）
 
-现状：7010 行；`MIGRATIONS: &[(i64,&str)]` 混合内联 SQL 与 `crate::*::MIGRATION_N` 外部常量；版本 v78；单写连接 + 3 只读连接，WAL；`with_read/with_conn/with_transaction` 被命令直接调用。
+[Db](../../src-tauri/src/db/mod.rs) 管理主写连接和只读连接池，[连接初始化](../../src-tauri/src/db/bootstrap.rs) 配置 WAL、外键、锁等待与只读限制。
 
-目标：
+- `with_read` 优先借用只读连接，池内连接全忙时等待。内存库或未能创建读连接时回退到主连接。多条查询需要共享同一快照时显式开启读事务，参见 [read_snapshot](../../src-tauri/src/agent_access/domains/policy.rs)。
+- [全局搜索](../../src-tauri/src/global_search/part_02.rs) 在一次 `with_read` 内顺序查询各分类，不跨分类持有读事务。`db::like_pattern` 为字面量包含匹配转义反斜杠、`%`、`_` 并添加两端的 `%`，SQL 用参数绑定并指定 `ESCAPE '\'`。空词、长度、分类和项目范围由调用方处理。
+- `with_conn` 串行访问当前实例的主连接，`with_transaction` 使用立即事务。长任务可经 `open_worker_connection` 取得独立连接。跨进程 CLI 和独立连接的写入仍受 SQLite 锁约束。
+
+保留 `Db` 公开 API，后续按职责拆分连接管理、迁移与仓储。目标结构如下。
 
 ```
 Db (保留公开 API 作为 Facade)
   ├── ConnectionManager      连接/读写池/WAL 配置（从 open/configure_writer 提取）
   ├── migrations/
-  │     v01.sql ... v78.sql   每版本一文件，include_str! 引用
+  │     按版本存放 SQL 文件，include_str! 引用
   └── repositories/
         tasks_repo.rs  clipboard_repo.rs  backup_repo.rs ...
         trait XxxRepository { ... }   Domain 定义 trait，此处实现
 ```
 
-**迁移红线（不可破坏）**：
-- `MIGRATIONS` 版本号 1→78、顺序、`user_version` 语义、表结构完全不变；
-- 文件化只改"SQL 文本从内联字符串变为 include_str! 文件"，不改 SQL 内容；
-- 备份表清单（143 张）可数据化为常量数组，但不删任何表；
-- 用隔离测试库做全版本迁移回放，验证备份与恢复；不碰生产库、不清用户数据。
+**迁移与备份兼容**
+
+- [迁移装配](../../src-tauri/src/db/migrations.rs) 的 `MigrationTable::as_slice` 依次合并分片和后续登记项。`apply_migrations` 将每步 SQL 与 `user_version` 更新置于同一事务。新迁移只追加到末尾，按 [ADR-0004](../adr/0004-migration-redline.md) 保留已发布版本、顺序和表结构，文件化时保留原 SQL。版本与登记口径见[数据库架构 §1.1](DATABASE_ARCHITECTURE.md#11-最小事实登记供-docs-check-机器核对)。
+- 新表在[备份清单](../../src-tauri/src/commands/backup/schema.rs)的 `BACKUP_TABLES` 声明策略。扩展表还要按依赖顺序加入 `EXTENDED_TABLES`，供[写出](../../src-tauri/src/commands/backup/write_bundle.rs)与[恢复](../../src-tauri/src/commands/data/restore.rs)遍历。恢复时逆序清理、正序插入。仅声明 `restore_order` 无法让扩展表进入归档。
+- 用隔离库回放迁移，检查[表覆盖](../../src-tauri/src/commands/backup/tests/part_04.rs)和[恢复依赖顺序](../../src-tauri/src/commands/backup/tests/restore_order.rs)，验证新旧备份以及 Full、Quick 的非空数据往返。受管原件与本机数据策略见 [ADR-0037](../adr/0037-capability-assets-backup.md)。
 
 Application Service 迁移优先关注任务、备份及数据管理，原始 SQL 计数见[架构审计](CURRENT_STATE_AUDIT.md)。任务完成的当前事务边界见 §1。后续需要拆分持久化层的用例按 Repository trait、具体实现、Command 接入的顺序迁移，并验证原有行为。
 
 ## 4. 命令层规范
 
-- `generate_handler!` 只在 `app/commands.rs` 出现一次。
-- 39 个未注册的 `#[tauri::command]`（803 宏 - 764 注册）需复核：死代码则删除，遗漏注册则补上，记入审计报告。
-- 命令命名参数 camelCase（前端），Rust 侧 `#[serde(rename_all = "camelCase")]`；新增命令同步前端类型与 Rust 签名。
-- 命令内不记录敏感正文（剪贴板/密钥/路径），错误经 `AppError` 统一映射。
+- [lib.rs](../../src-tauri/src/lib.rs) 将主命令列表传入 [`with_production_workspace_commands!`](../../src-tauri/src/production_workspace_commands.rs)，宏合并专业工作空间命令后调用 `tauri::generate_handler!`。新增命令只在所属列表登记一次。
+- 按 [IPC 架构 §1](IPC_ARCHITECTURE.md#1-现状事实) 从仓库根运行 `node scripts/architecture/ipc-context.mjs --check`，对照桌面 TypeScript 中可静态识别的命令名与上述两处 Rust 注册，检查缺失和重复注册。参数、返回值、动态分发和其他宏展开需另行核实。不能用命令属性数量与注册数之差推断遗漏或死代码。
+- 新增命令同步前端类型与 Rust 签名。前端顶层参数用 camelCase，嵌套 DTO 和返回值遵循各自的 serde 契约。例如 [globalSearch](../../src/lib/globalSearchBridge.ts) 传入 `limitPerCategory`，[结果](../../src-tauri/src/global_search/part_01.rs) 保留 `total_returned`。
+- 命令内不记录剪贴板正文、密钥或敏感路径，错误经 [AppError](../../src-tauri/src/error.rs) 统一映射。
 
 ## 5. 异步并发规范
 

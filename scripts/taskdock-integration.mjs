@@ -782,7 +782,15 @@ function snapshotAncestry(paths, snap) {
       else tasks.push(t);
     }
   }
-  return { chain, tasks };
+  return { chain, tasks: tasks.map((t) => withLegacyScope(paths, t)) };
+}
+
+// 旧快照可能没有路径。只允许同一交付补充范围，避免把返工的路径套在旧构建上。
+function withLegacyScope(paths, task) {
+  if (task.changedPaths?.length || task.paths?.length || !task.commit) return task;
+  const live = readJson(taskFile(paths, task.id));
+  if (live?.commit !== task.commit) return task;
+  return { ...task, paths: live.paths, module: task.module ?? live.module, extraPaths: task.extraPaths ?? live.extraPaths };
 }
 
 // 一个 build 实际包含的任务集合：优先使用构建记录里的累计清单；旧记录没有该字段时沿快照 base 链回算。
@@ -790,21 +798,46 @@ function includedTasksForBuild(paths, build) {
   const out = new Map();
   const snap = build.snapshot ? readJson(join(paths.snapshots, `${build.snapshot}.json`)) : null;
   if (snap) for (const t of snapshotAncestry(paths, snap).tasks) out.set(t.id, t);
-  for (const t of build.tasks ?? []) out.set(t.id, t);
-  for (const t of build.includedTasks ?? []) out.set(t.id, t);
-  return [...out.values()];
+  for (const t of [...(build.tasks ?? []), ...(build.includedTasks ?? [])]) {
+    // 旧 includedTasks 只有摘要，不能覆盖同一交付在快照中留下的路径。
+    const source = out.get(t.id);
+    out.set(t.id, source?.commit === t.commit ? { ...source, ...t } : t);
+  }
+  return [...out.values()].map((t) => withLegacyScope(paths, t));
 }
 
-// 平台适用性只用任务声明的写入范围和模块名做保守判断：移动端改动不能拿桌面/Web 产物验收。
-function isMobileTask(task) {
-  const module = String(task.module ?? "").toLowerCase();
-  return (task.paths ?? []).some((p) => String(p).replace(/\\/g, "/").startsWith("apps/mobile/")) ||
-    module.includes("mobile") || module.includes("android");
+// 就绪任务可能声明整个目录或额外文件。只读计划只计声明范围内的实际改动，
+// --allow-extra-paths 只有在生成快照后才生效。旧记录无起点时沿用声明。
+function readyTaskScope(ctx, task) {
+  if (!task.from) return task;
+  const changed = git(["diff", "--name-only", "--no-renames", "-z", `${task.from}..${task.commit}`, "--", ...task.paths], ctx.mainRoot);
+  if (changed.status !== 0) {
+    console.error(`警告：无法读取任务 ${task.id} 的改动，按声明范围计划验收`);
+    return task;
+  }
+  return { ...task, changedPaths: changed.stdout.split("\0").filter(Boolean) };
 }
 
+// 同一任务可同时涉及多个产物。文档等伴随路径不应增加平台，旧任务无可识别路径时保留模块名回退。
 function taskAppliesToPlatform(task, platform) {
-  if (platform === "android") return isMobileTask(task);
-  return !isMobileTask(task);
+  const scope = task.changedPaths?.length ? task.changedPaths : task.paths ?? [];
+  const paths = [...scope, ...(task.extraPaths ?? [])].map((p) => String(p).replace(/\\/g, "/"));
+  const under = (root) => paths.some((p) => pathCovered(root, p));
+  const service = under("services");
+  if (platform === "service") return service;
+  const mobile = under("apps/mobile");
+  const native = under("src-tauri");
+  const frontend = under("src") || under("public") ||
+    paths.some((p) => ["index.html", "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts"].includes(p));
+  if (!mobile && !native && !frontend && !service) {
+    return /mobile|android/i.test(task.module ?? "") ? platform === "android" : platform !== "android";
+  }
+  if (platform === "android") return mobile;
+  return frontend || (platform === "desktop" && native);
+}
+
+function serviceTaskIds(tasks) {
+  return [...new Set(tasks.filter((t) => taskAppliesToPlatform(t, "service")).map((t) => t.id))];
 }
 
 function hasTrustedCheck(task) {
@@ -859,6 +892,8 @@ function planTaskView(task, platform, extra = {}) {
     commit: task.commit,
     snapshot: task.snapshot,
     paths: task.paths ?? [],
+    changedPaths: task.changedPaths,
+    extraPaths: task.extraPaths ?? [],
     needs: task.needs ?? [],
     applicable: taskAppliesToPlatform(task, platform),
     ...extra,
@@ -892,10 +927,7 @@ function cmdBatch(sub, argv) {
       status: live.status,
       build: live.build,
       acceptance: live.acceptance,
-      module: live.module,
       owner: live.owner,
-      paths: live.paths ?? [],
-      extraPaths: live.extraPaths ?? [],
       needs: live.needs ?? [],
     } : t];
   }));
@@ -920,7 +952,9 @@ function cmdBatch(sub, argv) {
     if (blockers.length) readyBlocked.push({ id: t.id, reason: blockers.join("；") });
   }
   const blockedIds = new Set(readyBlocked.map((x) => x.id));
-  const eligibleReady = ready.filter((t) => !blockedIds.has(t.id));
+  const eligibleReady = ready.filter((t) => !blockedIds.has(t.id)).map((t) => readyTaskScope(ctx, t));
+  const applicableReady = eligibleReady.filter((t) => taskAppliesToPlatform(t, platform));
+  const serviceTasks = serviceTaskIds([...eligibleReady, ...cumulative.values()]);
 
   const latestUsable = latestSnap ? latestBuildFor(paths, { snapshot: latestSnap.id, platform, usableOnly: true }) : null;
   const latestAny = latestSnap ? latestBuildFor(paths, { snapshot: latestSnap.id, platform }) : null;
@@ -943,7 +977,7 @@ function cmdBatch(sub, argv) {
     eligibleReady.some((n) => pathsConflict(t, n) || (n.needs ?? []).includes(t.id) || (t.needs ?? []).includes(n.id)));
 
   const scopeMap = new Map();
-  for (const t of [...eligibleReady, ...pendingAcceptance, ...regression]) {
+  for (const t of [...applicableReady, ...pendingAcceptance, ...regression]) {
     if (!scopeMap.has(t.id)) scopeMap.set(t.id, planTaskView(t, platform));
   }
   const plannedAcceptance = [...scopeMap.values()];
@@ -955,7 +989,6 @@ function cmdBatch(sub, argv) {
     return { key, buildId: found?.id ?? null, available: Boolean(found) };
   })() : null;
 
-  const applicableReady = eligibleReady.filter((t) => taskAppliesToPlatform(t, platform));
   const newSnapshotPlanned = eligibleReady.length > 0;
   const nextId = newSnapshotPlanned ? nextSnapshotId(paths) : (latestSnap?.id ?? null);
   let build = false;
@@ -1009,6 +1042,7 @@ function cmdBatch(sub, argv) {
     pendingAcceptance: pendingAcceptance.map((t) => planTaskView(t, platform)),
     regression: regression.map((t) => planTaskView(t, platform)),
     acceptanceScope: plannedAcceptance,
+    serviceTasks,
     reuse: latestReuse,
     latestBuild: latestAny ? { id: latestAny.id, status: latestAny.status, usable: Boolean(latestUsable && latestUsable.id === latestAny.id) } : null,
     recommendation: {
@@ -1037,6 +1071,7 @@ function cmdBatch(sub, argv) {
   console.log(`  建议快照：${plan.recommendation.snapshot ?? "(无)"}；是否建议正式构建：${build ? "是" : "否"}`);
   console.log(`  原因：${reason}`);
   console.log(`  计划验收范围（${plannedAcceptance.length}）：${plannedAcceptance.map((t) => t.id).join(", ") || "(无)"}`);
+  if (serviceTasks.length) console.log(`  服务需单独验证，当前平台产物不覆盖：${serviceTasks.join(", ")}`);
   console.log("  只读：未写台账、未加锁、未切换工作区、未构建");
   return EXIT.ok;
 }
@@ -1941,6 +1976,7 @@ function cmdSnapshotCreateInner(args, ctx, paths) {
         commit: p.task.commit,
         from: p.task.from,
         paths: p.task.paths,
+        changedPaths: p.changed.flatMap((e) => e.paths),
         extraPaths: p.extraPaths,
       })),
       includedExtraPaths: plans.flatMap((p) => p.extraPaths.map((x) => `${p.task.id}: ${x}`)),
@@ -2309,6 +2345,19 @@ function recordReuseHit(paths, buildId, { snapshot, platform, mode }) {
   updateBuildCoverage(paths, buildId);
 }
 
+// 运行中、收尾及失败记录使用同一范围。保留所有交付来源，只对当前平台安排验收。
+function buildTaskScope(snap, ancestry, platform) {
+  const source = ({ id, commit, module, owner, paths = [], extraPaths = [], changedPaths }) =>
+    ({ id, commit, module, owner, paths, extraPaths, changedPaths });
+  return {
+    tasks: (snap.tasks ?? []).map(source),
+    snapshotChain: ancestry.chain.map((s) => s.id),
+    includedTasks: ancestry.tasks.map(source),
+    plannedAcceptance: ancestry.tasks.filter((t) => taskAppliesToPlatform(t, platform)).length,
+    serviceTasks: serviceTaskIds(ancestry.tasks),
+  };
+}
+
 // 轻量覆盖率记录：不新增数据库/服务，只写 build 目录下的 coverage.json。
 function updateBuildCoverage(paths, buildId) {
   const build = readJson(join(paths.builds, buildId, "build.json"));
@@ -2316,7 +2365,8 @@ function updateBuildCoverage(paths, buildId) {
   const release = acquireLock(paths, `coverage-${buildId}`, `coverage ${buildId}`, { waitMs: 10_000 });
   try {
     const included = includedTasksForBuild(paths, build);
-    const records = readJsonDir(join(paths.builds, buildId, "acceptance"));
+    const applicable = new Set(included.filter((t) => taskAppliesToPlatform(t, build.platform)).map((t) => t.id));
+    const records = readJsonDir(join(paths.builds, buildId, "acceptance")).filter((r) => applicable.has(r.task));
     const completed = records.filter((r) => r.status === "pass" || r.status === "fail");
     const first = records.filter((r) => r.kind === "first");
     const regression = records.filter((r) => r.kind === "regression");
@@ -2334,8 +2384,9 @@ function updateBuildCoverage(paths, buildId) {
       failureClass: build.failureClass ?? null,
       newTasks: (build.tasks ?? []).length,
       includedTasks: included.length,
-      applicableTasks: included.filter((t) => taskAppliesToPlatform(t, build.platform)).length,
-      plannedAcceptance: included.length,
+      applicableTasks: applicable.size,
+      plannedAcceptance: applicable.size,
+      serviceTasks: serviceTaskIds(included),
       completedAcceptance: completed.length,
       pass,
       fail,
@@ -2343,7 +2394,7 @@ function updateBuildCoverage(paths, buildId) {
       notRun,
       firstAcceptance: first.length,
       regressionAcceptance: regression.length,
-      coverageRate: included.length ? Number((completed.length / included.length).toFixed(4)) : 0,
+      coverageRate: applicable.size ? Number((completed.length / applicable.size).toFixed(4)) : 0,
       reuseHits,
       heavyBuildExecuted: true,
       durationMs: build.durationMs ?? null,
@@ -2493,13 +2544,7 @@ function cmdBuild(argv) {
       startedAt,
       finishedAt: null,
       durationMs: null,
-      tasks: (snap.tasks ?? []).map((t) => ({
-        id: t.id, commit: t.commit, module: t.module, owner: t.owner,
-        paths: t.paths ?? [], extraPaths: t.extraPaths ?? [],
-      })),
-      snapshotChain: ancestry.chain.map((s) => s.id),
-      includedTasks: ancestry.tasks.map((t) => ({ id: t.id, commit: t.commit, module: t.module, owner: t.owner })),
-      plannedAcceptance: ancestry.tasks.length,
+      ...buildTaskScope(snap, ancestry, platform),
       resource,
       command,
       cwd: wt,
@@ -2601,13 +2646,7 @@ function cmdBuild(argv) {
       startedAt,
       finishedAt: nowIso(),
       durationMs,
-      tasks: (snap.tasks ?? []).map((t) => ({
-        id: t.id, commit: t.commit, module: t.module, owner: t.owner,
-        paths: t.paths ?? [], extraPaths: t.extraPaths ?? [],
-      })),
-      snapshotChain: ancestry.chain.map((s) => s.id),
-      includedTasks: ancestry.tasks.map((t) => ({ id: t.id, commit: t.commit, module: t.module, owner: t.owner })),
-      plannedAcceptance: ancestry.tasks.length,
+      ...buildTaskScope(snap, ancestry, platform),
       resource,
       command,
       cwd: wt,
@@ -2638,6 +2677,7 @@ function cmdBuild(argv) {
     }
     markSnapshotTasks(paths, snap, buildId, "verifying", ancestry.tasks);
     console.log(`包含任务（累计）：${ancestry.tasks.map((t) => t.id).join(", ") || "(无)"}`);
+    if (record.serviceTasks.length) console.log(`服务需单独验证，当前平台产物不覆盖：${record.serviceTasks.join(", ")}`);
     console.log(`验收记录：npm run integrate -- accept --build ${buildId} --task <任务> --status pass`);
     return EXIT.ok;
   } catch (err) {
@@ -2661,13 +2701,7 @@ function cmdBuild(argv) {
         startedAt,
         finishedAt: nowIso(),
         durationMs: Date.now() - startedMs,
-        tasks: (snap.tasks ?? []).map((t) => ({
-          id: t.id, commit: t.commit, module: t.module, owner: t.owner,
-          paths: t.paths ?? [], extraPaths: t.extraPaths ?? [],
-        })),
-        snapshotChain: catchAncestry.chain.map((s) => s.id),
-        includedTasks: catchAncestry.tasks.map((t) => ({ id: t.id, commit: t.commit, module: t.module, owner: t.owner })),
-        plannedAcceptance: catchAncestry.tasks.length,
+        ...buildTaskScope(snap, catchAncestry, platform),
         resource,
         command,
         cwd: wt,
@@ -2742,9 +2776,9 @@ function cmdAccept(argv) {
       EXIT.rejected,
     );
   }
-  if (!taskAppliesToPlatform(task, build.platform)) {
+  if (!taskAppliesToPlatform(buildTask, build.platform)) {
     throw new Fail(
-      `任务 ${taskId} 是移动端/非桌面任务，不能用 ${build.platform} 构建 ${buildId} 的产物验收（平台独立合批）`,
+      `任务 ${taskId} 不适用 ${build.platform} 平台，不能用构建 ${buildId} 的产物验收`,
       EXIT.rejected,
     );
   }

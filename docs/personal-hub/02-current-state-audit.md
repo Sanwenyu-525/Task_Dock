@@ -4,6 +4,8 @@
 - 审计基线：`main` @ `7485d92`；工作树另有未跟踪目录（`.preview-pop/`、投屏验收证据等）属其他任务，未纳入
 - 方法：只读代码审计（Windows `src-tauri/`、Android `apps/mobile/`、文档体系、`Cargo.toml`、`AndroidManifest.xml`），结论均带证据路径
 
+本文保留阶段 0 的历史审计与当时的候选方案。2026-12-06 复核时，Windows/Android 设备身份、PC 批准配对、云端注册与信令均有实现。§1–5 中“无独立云端”等表述仅适用于原审计基线。现行能力矩阵和会话授权边界见 [Personal Hub 索引 §3](README.md#3-当前可用能力2026-12-06-源码核对)。
+
 > 本文回答规格第七节前置要求：「检查 TaskDock 当前目录、架构、Windows 端、Android 端和已有投屏实现，不能凭空假设现有代码。」
 
 ---

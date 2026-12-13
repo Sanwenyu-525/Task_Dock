@@ -58,7 +58,10 @@ function walk(dir, out = [], ignoreDirs = []) {
 }
 
 function globToRegex(glob) {
-  const escaped = glob.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*/g, "").replace(/\*/g, "[^/]*").replace(//g, ".*");
+  const escaped = glob.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*\/|\*\*|\*/g, (part) => {
+    if (part === "**/") return "(?:[^/]+/)*";
+    return part === "**" ? ".*" : "[^/]*";
+  });
   return new RegExp("^" + escaped + "$");
 }
 
@@ -66,8 +69,9 @@ function pathMatches(path, patterns) {
   return patterns.some((p) => globToRegex(p).test(path));
 }
 
-function isExempt(rel, rule) {
+function isExempt(rel, rule, target) {
   return (rule.exceptions || []).some((e) => {
+    if (e.target && e.target !== target) return false;
     if (e.path === "ALL") return true;
     if (e.path === rel) return true;
     // 环例外：e.path 含 "->" 时按环关键片段匹配（如 errors->diagnostics->bridge）
@@ -104,6 +108,25 @@ function collectImports(src) {
   return out;
 }
 
+// 保留源码行号和模块路径，忽略注释和模板里举例的 import。
+function moduleSource(src) {
+  const tokens = /"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|`(?:\\[\s\S]|[^`\\])*`|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g;
+  return src.replace(tokens, (s) => /^['"]/.test(s) ? s : s.replace(/[^\r\n]/g, " "));
+}
+
+// 只取静态值声明（默认、命名、命名空间和副作用导入，以及再导出），不含 import() 和 import/export type。
+function* staticImports(src) {
+  const re = /(?:^|;)[^\S\r\n]*(?:import|export)\b\s*(?:((?:[\w$]+\s*,\s*)?(?:\{[^{}]*\}|\*(?:\s+as\s+[\w$]+)?|[\w$]+))\s*\bfrom\s*)?["']([^"'\r\n]+)["']/gm;
+  for (const m of moduleSource(src).matchAll(re)) {
+    const clause = m[1];
+    if (clause?.startsWith("{")) {
+      const names = clause.slice(1, -1).split(",").map((part) => part.trim()).filter(Boolean);
+      if (names.every((name) => /^type\s+(?!as\b)/.test(name))) continue;
+    }
+    yield { spec: m[2], line: lineOf(src, m.index) };
+  }
+}
+
 function resolveRelative(fromRel, spec) {
   if (!spec.startsWith(".")) return null;
   const fromDir = fromRel.split("/").slice(0, -1);
@@ -117,8 +140,8 @@ function resolveRelative(fromRel, spec) {
 }
 
 // ---------- 规则实现 ----------
-function violation(rule, file, line, detail) {
-  return { rule: rule.id, name: rule.name, severity: rule.severity, file, line, detail, exempt: isExempt(file, rule) };
+function violation(rule, file, line, detail, target) {
+  return { rule: rule.id, name: rule.name, severity: rule.severity, file, line, detail, exempt: isExempt(file, rule, target) };
 }
 
 function runRule(rule, files, ctx) {
@@ -183,18 +206,24 @@ function runRule(rule, files, ctx) {
     const readme = join(ROOT, "README.md");
     if (existsSync(readme)) {
       const src = readSource(readme);
-      if (/迁移至\s*v33|v33/.test(src)) V.push(violation(rule, "README.md", 0, "README 写迁移 v33，源码实测 v78"));
-      if (/43\s*张|43 张/.test(src)) V.push(violation(rule, "README.md", 0, "README 写备份 43 表，源码实测 143"));
+      if (/v33(?!\d)/.test(src)) V.push(violation(rule, "README.md", 0, "README 含历史迁移版本 v33，请用 npm run docs:check:strict 核对数据库基准"));
+      if (/(?<!\d)43\s*张/.test(src)) V.push(violation(rule, "README.md", 0, "README 含历史备份数量 43 张，请用 npm run docs:check:strict 核对数据库基准"));
     }
   } else if (rule.check === "feature-registry") {
-    // 外壳/导航层静态 import 页面组件（简单启发式：import 路径指向 components/*Panel / *Workspace / *View）
-    const shellFiles = scoped.filter((f) => /(FullView|WorkbenchShell|App)\.tsx$/.test(relOf(f)));
+    // 已登记的页面不依赖命名；未登记页面保留后缀检查，排除公共控件、页面容器及工作篮。
+    const registry = "src/lib/featureRegistry.ts";
+    const loaders = moduleSource(readSource(join(ROOT, registry))).matchAll(/\bload\s*:\s*\(\s*\)\s*=>\s*import\s*\(\s*["']([^"']+)["']/g);
+    const pages = new Set(Array.from(loaders, (m) => resolveRelative(registry, m[1])?.replace(/\.tsx?$/, "")));
+    const shellFiles = scoped.filter((f) => /(?:FullView|WorkbenchShell|CapsuleRail|App)\.tsx$|\/(?:navigation|feature)Registry\.ts$/.test(relOf(f)));
     for (const f of shellFiles) {
-      const src = readSource(f);
-      for (const im of collectImports(src)) {
-        if (/(Panel|Workspace|View)["']$/.test(im.spec) && !im.spec.includes("feature")) {
-          V.push(violation(rule, relOf(f), im.line, `外壳静态 import 页面: ${im.spec}（应经 registry）`));
-        }
+      const rel = relOf(f);
+      for (const im of staticImports(readSource(f))) {
+        const target = resolveRelative(rel, im.spec)?.replace(/\.tsx?$/, "");
+        if (!target) continue;
+        const candidate = /^src\/(?:components|workbench|pages)\/.*(?:Panel|Workspace|View)$/.test(target)
+          && !/^src\/components\/(?:ui\/|feature\/|transfer\/TransferPanel$|(?:Full|Compact|Minimal|Deferred)View$)/.test(target);
+        if (!pages.has(target) && !candidate) continue;
+        V.push(violation(rule, rel, im.line, `外壳或导航静态 import 页面: ${im.spec}（应经 registry）`, target));
       }
     }
   } else if (rule.check === "ui-public-imports") {
@@ -231,8 +260,8 @@ function runRule(rule, files, ctx) {
       const rel = relOf(f);
       const key = rel.replace(/\.(ts|tsx)$/, "");
       const deps = [];
-      for (const im of collectImports(readSource(f))) {
-        const r = resolveRelative(rel, im.spec);
+      for (const im of staticImports(readSource(f))) {
+        const r = resolveRelative(rel, im.spec)?.replace(/\.tsx?$/, "");
         if (!r) continue;
         for (const cand of [r, r + "/index"]) {
           if (scoped.some((sf) => relOf(sf).replace(/\.(ts|tsx)$/, "") === cand)) deps.push(cand);

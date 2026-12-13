@@ -6,9 +6,9 @@
 | 文档类型 | Engineering Standard |
 | 责任模块 | 工程质量 / CI |
 | 维护角色 | 工程治理负责人 |
-| 最后更新 | 2026-11-29 |
-| 最后源码核对 | 2026-11-29 |
-| 核对基准 | `637458d`（工作树含本任务未提交改动；本次只核对相关门禁脚本与配置） |
+| 最后更新 | 2026-12-12 |
+| 最后源码核对 | 2026-12-12（§3、§5） |
+| 核对基准 | `99fa79f` 附近工作树，包含本次守卫、定位器和对应测试 |
 | 适用范围 | 全项目 CI/本地提交前检查 |
 | 事实依据 | `package.json`、`scripts/architecture/architecture-guard.mjs`、`scripts/architecture/architecture-rules.json`、`scripts/docs-check.mjs` |
 | 替代关系 | 无 |
@@ -59,18 +59,22 @@
 ### 阶段一：报告模式（当前，已落地）
 - 统计现状、建立基线、只报告违规、不阻断构建。
 - 基线：`tmp/acceptance/architecture-governance/baseline.json`（head 7485d92，25 违规 / 23 例外 / 2 有效）。
-- 现有 V1–V7 记入基线例外（见 MODULE_DEPENDENCIES.md §2）。
+- [历史 V1–V7](../architecture/MODULE_DEPENDENCIES.md#2-已观测的违规例外phase-0-基线) 记录基线问题，不自动豁免。
 - 使用命令：
 
 ```bash
 npm run arch:guard          # 报告模式（人类可读）
 npm run arch:guard:json     # 机器可读
 npm run arch:deps           # 依赖图 Mermaid
-npm run arch:boundary       # 模块边界检查
+npm run arch:boundary       # 仅 src/features，零文件属于未覆盖
 npm run arch:dupes          # 重复源码树检查
 node --test scripts/architecture/architecture-guard.test.mjs   # 守卫自测
+node scripts/architecture/ipc-context.mjs --check              # 桌面静态命令对照两处注册
+node --test scripts/architecture/ipc-context.test.mjs          # 定位器自测
 ```
 
+- `FEAT-001` 依据页面注册与页面路径检查外壳、导航和注册表的静态值依赖，默认页例外仅限 `FullView → TasksPanel`。`CIRC-001` 检查静态值依赖成环。两者均剔除动态加载和纯类型引用，使用启发式扫描，不能据此证明实际首包大小。`arch:deps` 仍展示包含类型和动态引用的宽口径关系。
+- [IPC 检查](../architecture/IPC_ARCHITECTURE.md#1-现状事实)是独立命令，需要已安装的项目依赖。[契约工作流](../../.github/workflows/architecture-contracts.yml)在 PR 和主干推送时运行检查器自测、静态注册对照及搜索参数和结果测试。增加其他命令时仍须跑对应领域测试。工作流配置与远端执行成功分开核验。
 - 规则与例外在 `scripts/architecture/architecture-rules.json`；每个例外必须有 `reason` 与 `exitWhen`（单测保证）。
 - 2026-11-29：诊断模式同步已绕过业务 bridge，移除对应旧环豁免并补防回归测试。
   重复源码检测自测使用临时 Git 仓库验证已跟踪/未跟踪两种状态，不要求真实仓库维持某种历史布局。
@@ -95,28 +99,19 @@ node --test scripts/architecture/architecture-guard.test.mjs   # 守卫自测
 
 ### 5.1 架构守卫的文档检查边界
 
-`architecture-guard.mjs` 的 `DOC-001` 规则**不是完整的文档质量检查**：
-
-- `doc-number-drift` 只读取根 `README.md`，只匹配两个历史数字（`v33` 和 `43 张`）。
-- 规则 `scope` 只有 `README.md`，并且配置了已知漂移例外；它不会检查 `docs/**` 的其他文档。
-- 默认 stage 为 `report`；报告模式只输出结果，不阻断构建，当前退出码为 0。
-- 因此不能用架构守卫证明文档链接、命令或架构事实全部一致。
-
-根 README 的过期数字由仓库根入口的维护任务修正；本轮文档治理不修改根 `README.md`，也不把其历史数字当作当前事实。
+`DOC-001` 只检查根 `README.md` 是否再次出现历史数字 `v33` 和 `43 张`。旧豁免已撤销，默认仍只报告。文档链接、命令作用域和数据库基准由下面的独立检查器核对。
 
 ### 5.2 独立的文档结构检查
 
-`scripts/docs-check.mjs`（`npm run docs:check` / `npm run docs:check:strict`）是独立的**只读**文档检查器，零第三方依赖：
+[文档检查器](../../scripts/docs-check.mjs)只读扫描根目录 `*.md` 和 `docs/**/*.md`。具体语法和检查边界见[文档治理规范 §11.1](DOCUMENTATION_GOVERNANCE.md#111-自动化检查能力与边界)。
 
-- 扫描 `docs/**/*.md` 与根目录 `*.md`（含 AGENTS、README、覆盖矩阵）的本地相对文件/目录链接；
-  目录必须有 `README.md`/`index.md` 入口，链接相对各文件解析；根入口不存在时不要求创建。
-- 忽略 HTTP(S)、`mailto:`、`tel:`、`data:`、`file://` 等非本地链接；跳过代码围栏和行内代码中的伪链接。
-- 从原文提取 `npm run <script>`，与根 `package.json` 及 `apps/mobile/package.json` 的 scripts 并集比对；明确标注“不存在”的命令不当作待执行命令。
-- 普通模式报告错误但退出 0；严格模式有当前文档错误时退出 1。
-- 已标记 `> 文档状态：Archived` 的历史归档文档中的失效链接计入 `historicalBrokenLinks`，作为 warning，不阻断当前门禁；这不是把历史报告升级为当前证据。
-- 不检查标题锚点、源码符号、数据库迁移版本、自动修复或自动改写文档。
+- 本地链接按文档所在目录解析。npm 脚本按文档所属项目、`cd` 和 `--prefix` 确定执行目录，分别核对根项目与移动端的脚本。
+- 本仓库还检查核心入口、指定文档元数据、ADR 索引与正文状态、历史提示词标识，并对照[数据库事实表 §1.1](../architecture/DATABASE_ARCHITECTURE.md)核对 HEAD 与工作树的桌面迁移、移动端迁移和备份登记。标题锚点只计数，源码符号与运行行为须另行验证。
+- 移动迁移或备份登记报告 `HEAD/工作区` 差异时，先核对报错指向的源码和在途改动。检查器将这类差异与文档值错误分开归因，两者均保留严格检查。
+- `npm run docs:check` 报告问题，常规检查错误仍退出 0。`npm run docs:check:strict` 遇到错误或待确认的命令作用域退出 1。两种模式遇到配置错误或致命异常均退出 2。
+- 已标记 `Archived` 的历史失效链接计入 `historicalBrokenLinks`，只告警。重新作为当前依据前须移除归档标记并修复链接。
 
-当前最低要求：核心文档与 `docs-check` 自身测试通过；严格模式在历史归档 warning 之外必须为 0 错误。若历史文档需要重新作为当前依据，必须先移除 Archived 标记并修复链接，不能继续依赖 warning 豁免。
+最低要求为核心文档与检查器自测通过，严格模式无错误、无待确认命令。
 
 ### 5.3 源码事实
 

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { execSync, execFileSync } from "node:child_process";
 
@@ -14,6 +14,110 @@ const ARCH = join(ROOT, "scripts", "architecture");
 function run(cmd) {
   return execSync(cmd, { cwd: ROOT, encoding: "utf8", maxBuffer: 10 * 1024 * 1024 });
 }
+
+function guardFixture(t, files) {
+  const root = mkdtempSync(join(tmpdir(), "taskdock-architecture-"));
+  t.after(() => {
+    assert.ok(root.startsWith(join(tmpdir(), "taskdock-architecture-")));
+    rmSync(root, { recursive: true, force: true });
+  });
+  for (const [name, src] of Object.entries(files)) {
+    const path = join(root, name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, src);
+  }
+  const out = execFileSync(process.execPath, [
+    join(ARCH, "architecture-guard.mjs"), "--config", join(ARCH, "architecture-rules.json"), "--json",
+  ], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  return Object.fromEntries(JSON.parse(out).results.map((r) => [r.rule, r]));
+}
+
+test("FEAT-001 识别外壳与导航的静态值导入，仅主窗默认页允许同步加载", (t) => {
+  const rules = guardFixture(t, {
+    "src/lib/featureRegistry.ts": [
+      'import Settings from "../components/settings/SettingsPanel";',
+      'const page = { load: () => import("../components/report/Dashboard") };',
+      '// load: () => import("../components/report/Summary")',
+    ].join("\n"),
+    "src/lib/navigationRegistry.ts": 'export { default as Report } from "../components/report/Dashboard";',
+    "src/components/capsule/CapsuleRail.tsx": 'import * as News from "../feature-news/NewsView";',
+    "src/App.tsx": 'import NewPanel from "./components/new/NewPanel.tsx";',
+    "src/components/FullView.tsx": [
+      'import TasksPanel from "./tasks/TasksPanel";',
+      'import FeatureView from "./feature/FeatureView";',
+      'import WorkspacePanel from "./ui/WorkspacePanel";',
+      'import type { Props } from "./life/LifePanel";',
+      'import { type Settings } from "./settings/SettingsPanel";',
+      'const lazy = () => import("./files/FilesWorkspacePanel");',
+      'type P = typeof import("./report/Dashboard");',
+      '// import OldPanel from "./old/OldPanel";',
+      '/*', 'import HiddenPanel from "./old/HiddenPanel";', '*/',
+      'import { type Data,', '  Page } from "./life/LifePanel";',
+      'import Summary from "./report/Summary";',
+      'const sample = `', 'import Tasks from "./tasks/TasksPanel";', '`;',
+    ].join("\n"),
+    "src/workbench/WorkbenchShell.tsx": [
+      'import TransferPanel from "../components/transfer/TransferPanel";',
+      'import TasksPanel from "../components/tasks/TasksPanel";',
+      "import './ProjectWorkspacePanel';",
+    ].join("\n"),
+    "src/capture/CaptureApp.tsx": 'import CaptureView from "./CaptureView";',
+    "src/components/Card.tsx": 'import LifePanel from "./life/LifePanel";',
+  });
+  const hits = rules["FEAT-001"].violations.map((v) => [v.file, v.line, v.exempt]);
+  assert.deepEqual(hits.sort(), [
+    ["src/App.tsx", 1, false],
+    ["src/components/FullView.tsx", 1, true],
+    ["src/components/FullView.tsx", 12, false],
+    ["src/components/capsule/CapsuleRail.tsx", 1, false],
+    ["src/lib/featureRegistry.ts", 1, false],
+    ["src/lib/navigationRegistry.ts", 1, false],
+    ["src/workbench/WorkbenchShell.tsx", 2, false],
+    ["src/workbench/WorkbenchShell.tsx", 3, false],
+  ].sort());
+});
+
+test("CIRC-001 只报告静态值依赖环，忽略动态加载、类型查询和纯类型声明", (t) => {
+  const rules = guardFixture(t, {
+    "src/lib/a.ts": 'import { b } from "./b.ts";',
+    "src/lib/b.ts": 'export * from "./a";',
+    "src/lib/c.ts": 'import d from "./d";',
+    "src/lib/d.ts": [
+      'import type { C } from "./c";',
+      'export type { C } from "./c";',
+      'import { type C, type D } from "./c";',
+      'type P = import("./c").Props;',
+      'const lazy = () => import("./c");',
+    ].join("\n"),
+  });
+  assert.deepEqual(rules["CIRC-001"].violations.map((v) => v.file), ["src/lib/a -> src/lib/b -> src/lib/a"]);
+});
+
+test("DOMAIN-001 的 **/ 同时覆盖顶层和深层 models，测试文件仍排除", (t) => {
+  const rules = guardFixture(t, {
+    "src/lib/models/top.ts": 'import React from "react";',
+    "src/lib/deep/path/models/one.ts": 'import { invoke } from "@tauri-apps/api/core";',
+    "src/lib/models/hidden.test.ts": 'import "expo";',
+    "src/lib/notmodels/hidden.ts": 'import "react";',
+  });
+  assert.deepEqual(rules["DOMAIN-001"].violations.map((v) => v.file).sort(), [
+    "src/lib/deep/path/models/one.ts", "src/lib/models/top.ts",
+  ]);
+});
+
+test("DOC-001 仅提醒根 README 历史数字，不冒充源码实测值", (t) => {
+  const finding = guardFixture(t, { "README.md": "迁移至 v33，备份 43 张表" })["DOC-001"];
+  assert.equal(finding.severity, "warn");
+  assert.equal(finding.active, 2);
+  for (const v of finding.violations) {
+    assert.match(v.detail, /npm run docs:check:strict/);
+    assert.doesNotMatch(v.detail, /源码实测|v78|143/);
+  }
+  assert.equal(guardFixture(t, {
+    "README.md": "迁移至 v330，备份 143 张表",
+    "docs/README.md": "迁移至 v33，备份 43 张表",
+  })["DOC-001"].total, 0);
+});
 
 test("规则配置结构合法", () => {
   const cfg = JSON.parse(readFileSync(join(ARCH, "architecture-rules.json"), "utf8"));
@@ -115,6 +219,11 @@ test("依赖图产出合法 JSON 与图结构", () => {
   assert.ok(data.graph && typeof data.graph === "object", "缺少 graph");
   assert.ok(data.moduleCount > 0, "模块数为 0");
   assert.ok(Array.isArray(data.cycles), "缺少 cycles");
+});
+
+test("模块边界按实际扫描量区分未覆盖和未命中", () => {
+  const data = JSON.parse(run("node scripts/architecture/module-boundary-check.mjs --json"));
+  assert.equal(data.coverage, data.featureFiles ? "src/features" : "not-applicable");
 });
 
 test("所有脚本为只读（不含写源码调用）", () => {

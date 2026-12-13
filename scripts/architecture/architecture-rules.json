@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "updated": "2026-11-28",
+  "updated": "2026-12-12",
   "description": "TaskDock 架构守卫规则。三阶段渐进启用：report(当前) -> staged -> enforced。每个例外必须有 reason 与 exitWhen。",
   "stage": "report",
   "roots": {
@@ -32,8 +32,9 @@
       "scope": ["src/**"],
       "exceptions": [
         {
-          "path": "src/components/tasks/TasksPanel.tsx",
-          "reason": "默认页 tasks 同步加载，既有有意例外（featureRegistry.ts 已注释）",
+          "path": "src/components/FullView.tsx",
+          "target": "src/components/tasks/TasksPanel",
+          "reason": "主窗口默认页 tasks 同步加载，既有有意例外（featureRegistry.ts 已注释）",
           "exitWhen": "默认页策略变更或改走 registry 时移除"
         }
       ]
@@ -167,16 +168,14 @@
     },
     {
       "id": "DOC-001",
-      "name": "文档关键数字与源码一致",
+      "name": "README 历史数据库数字提醒",
       "severity": "warn",
       "enabled": true,
       "stage": "report",
       "check": "doc-number-drift",
-      "description": "README 声称的迁移版本/备份表数应与源码一致",
+      "description": "仅提示根 README 中的历史迁移版本和备份表数，数据库基准由 npm run docs:check:strict 核对",
       "scope": ["README.md"],
-      "exceptions": [
-        { "path": "README.md", "reason": "已知漂移：v33 应为 v78，43 表应为 143（审计 §8），Phase 3 修正", "exitWhen": "README 更新后移除" }
-      ]
+      "exceptions": []
     },
     {
       "id": "CIRC-001",

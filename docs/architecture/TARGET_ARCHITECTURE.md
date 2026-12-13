@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 |---|---|
 | 文档状态 | 生效（Phase 1 架构方案，待评审） |
-| 最后更新 | 2026-11-19 |
+| 最后更新 | 2026-12-12（现有机制与增量迁移） |
 | 适用范围 | 全项目（桌面前端 / Rust 后端 / 移动端） |
 | 事实依据 | [当前架构审计](CURRENT_STATE_AUDIT.md) |
 | 相关文档 | [前端](FRONTEND_ARCHITECTURE.md)、[后端](BACKEND_ARCHITECTURE.md)、[移动端](MOBILE_ARCHITECTURE.md)、[模块依赖](MODULE_DEPENDENCIES.md) |
@@ -35,15 +35,15 @@ Platform 层    ← Win32 / Tauri / Android 原生 API 适配
 
 ## 2. 继承（不重复开发）的现有机制
 
-以下机制已存在且经审计确认有效，**目标架构继承并保护它们，不另起炉灶**：
+以下是各用例优先复用的机制。具体运行覆盖以对应批次的验证记录为准。
 
 | 机制 | 路径 | 处置 |
 |---|---|---|
 | 按需加载 | `featureRuntime.ts`、`featureRegistry.ts`、`FeatureView` | 保留；治理"唯一入口"一致性 |
 | 错误处理 | `src/lib/errors.ts` 的 `AppError` 理念 | 保留并统一为跨端契约 |
-| Zustand 领域 Store | `src/store/` 26 个 | 保留；逐步分离 store 中的业务逻辑 |
-| SQLite WAL + 只追加迁移 | `db/mod.rs` | 保留；MIGRATIONS 版本与顺序为红线 |
-| Tauri 多窗口独立 Capability | `capabilities/` 8 文件 | 保留；收敛主窗权限面 |
+| Zustand 领域 Store | `src/store/` | 保留；跨领域编排按用例提取，不复制各领域状态 |
+| SQLite WAL + 只追加迁移 | `db/mod.rs`、`db/migrations.rs` | 保留；MIGRATIONS 版本与顺序为红线 |
+| Tauri 多窗口独立 Capability | `src-tauri/capabilities/` | 保留；收敛主窗权限面 |
 | 移动端 domain/db/screens 分层 | `apps/mobile/src/` | 保留；作为分层正确参照 |
 | 有界 Agent 管线 | `agents/pipeline.rs` | 保留；修正持锁跨 await |
 | Integration Snapshot | `scripts/taskdock-integration.mjs` | 保留；2026-11-19 按用户要求删除构建调度器，快照构建直接执行 |
@@ -87,7 +87,7 @@ src/
 
 ### 3.2 迁移策略（不是一次性搬迁）
 
-- **当前代码保持原位**，通过 `index.ts` 出口与路径别名渐进迁移；先从 `lib/bridge.ts` 内部按域拆分开始，不动调用方。
+- 保持调用方使用的出口。先以[命令名核对实际调用链](IPC_ARCHITECTURE.md#1-现状事实)，再针对会重复出错的步骤做小范围迁移。[全局搜索](../global-search/README.md)已把命令执行、跳转从查询状态中分出，保留既有定位消费者。文件系统搜索和专业全文索引继续由各自领域维护。
 - **按需加载红线不变**：页面只能经 `featureRegistry` 登记（`load: () => import(...)` 静态字面量），由 `FeatureView` 首次可见加载。禁止 `React.lazy`；用 `featureRuntime` 的 `loadFeature/retryFeature`。
 - 页面隐藏必须停轮询/订阅（`useFullViewVisible`/`useWorkbenchPageActive`），不能只判 `document.hidden`。
 - 策略：`instance: "keep"`（有草稿/编辑态）vs `"release"`（只读工具）；`preload: "idle"` 只允许一个。
@@ -135,7 +135,7 @@ src-tauri/src/
 ### 4.2 关键约束
 
 - **命令层变薄**：Command 只做参数接收、必要校验、DTO 转换、调用 Application/Domain、返回结果。复杂编排下沉到 Application，SQL 下沉到 Repository。
-- **数据库红线**：`MIGRATIONS` 版本号与顺序、`user_version`、表结构完全不变；迁移 SQL 文件化只改"SQL 从哪里来"，不改"迁移是什么"。备份表清单（143 张）数据化但不删表。
+- **数据库红线**：拆文件时不改变已发布的迁移文本、编号、顺序、`user_version` 和表结构。新迁移只追加，同时核对[备份表清单、依赖与还原顺序](../../src-tauri/src/commands/backup/schema.rs)。当前数量在[数据库架构](DATABASE_ARCHITECTURE.md)维护。
 - **异步规范**：不跨 `.await` 持有同步锁；长阻塞操作用 `spawn_blocking`；有界队列 + 超时 + 可取消；任务退出与应用关闭有明确关系。
 - 具体规范见 [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) 与 `docs/ARCHITECTURE.md`。
 

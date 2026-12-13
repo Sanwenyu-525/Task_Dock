@@ -15,8 +15,24 @@ foreach ($watcher in $watchers) {
     try {
         # Keep the original process handle. A recycled PID must never prolong the wait.
         if ($process.HasExited -or [Math]::Abs(($process.StartTime - $watcher.CreationDate).TotalMilliseconds) -gt 1) { continue }
+        # The supervisor publishes this exact live process before starting it.
+        # Managed watchers acquire the build lock for compilation themselves.
+        $marker = $null
+        $key = "Global\TaskDock.AgentHeavyBuild.ManagedDev.$($process.Id).$($process.StartTime.ToFileTimeUtc())"
+        if ([System.Threading.EventWaitHandle]::TryOpenExisting($key, [ref]$marker)) {
+            $marker.Dispose()
+            continue
+        }
         [Console]::Error.WriteLine("Waiting for the running Task Dock Dev watcher (PID $($process.Id)) to exit.")
-        while (!$process.WaitForExit(250)) { & $CheckCaller }
+        while (!$process.WaitForExit(250)) {
+            & $CheckCaller
+            # Enumeration can see a just-created suspended watcher before its
+            # supervisor registers the marker but cannot see it running yet.
+            if ([System.Threading.EventWaitHandle]::TryOpenExisting($key, [ref]$marker)) {
+                $marker.Dispose()
+                break
+            }
+        }
     } finally {
         $process.Dispose()
     }
