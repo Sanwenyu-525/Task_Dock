@@ -10,6 +10,10 @@ import {
 import { useSettingsStore } from "../../../store/useSettingsStore";
 import { centerPopupInViewport } from "../../ui/positioning";
 
+/** 单个窗格的最小宽/高：拖拽分栏与布局工具共用同一套下限。 */
+export const MIN_PANE_W = 220;
+export const MIN_PANE_H = 140;
+
 /**
  * 检查器宽度的**硬上限**：同时受硬天花板（720）、「列表至少保留 340px」和
  * 「检查器最多占主体宽度 45%」三重约束。宽窗格不再允许检查器无限拉宽，
