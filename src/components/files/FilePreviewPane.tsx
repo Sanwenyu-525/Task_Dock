@@ -17,7 +17,6 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
   ClipboardCopy,
@@ -40,7 +39,6 @@ import { formatModified, formatSize } from "../../lib/filesWorkspace/fileMeta";
 import { basename } from "../../lib/filesWorkspace/pathUtils";
 import {
   PREVIEW_PANE_DEFAULT_WIDTH,
-  PREVIEW_PANE_MAX_WIDTH,
   PREVIEW_PANE_MIN_WIDTH,
 } from "../../lib/filesWorkspace/persist";
 import type { InspectorDirectoryOverview } from "../../lib/filesWorkspace/previewLayout";
@@ -51,6 +49,7 @@ import type {
 } from "../../lib/filesWorkspace/previewSelection";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { attributeLabel } from "./preview/previewAttributes";
+import usePreviewPaneWidth from "./preview/usePreviewPaneWidth";
 import { readCachedStat, statKey, writeCachedStat } from "./preview/previewStatCache";
 import FileInfoHeader from "./preview/FileInfoHeader";
 import FilePreviewContent from "./preview/FilePreviewContent";
@@ -107,12 +106,9 @@ export default function FilePreviewPane({
   /** Tab 行右端的工具栏宿主：文本预览把文档级工具 portal 到这里，省掉一整行。 */
   const [toolbarSlot, setToolbarSlot] = useState<HTMLDivElement | null>(null);
   const toolbarSlotRef = useCallback((node: HTMLDivElement | null) => setToolbarSlot(node), []);
-  const [draftWidth, setDraftWidth] = useState<number | null>(null);
-  const [dragging, setDragging] = useState(false);
   const [stat, setStat] = useState<FsStat | null>(null);
   const [statError, setStatError] = useState<string | null>(null);
   const [statAttempt, setStatAttempt] = useState(0);
-  const sessionRef = useRef<{ pointerId: number; done: boolean; cleanup: (commit: boolean) => void } | null>(null);
   const previewTabRef = useRef<HTMLButtonElement>(null);
   const detailsTabRef = useRef<HTMLButtonElement>(null);
 
@@ -166,7 +162,6 @@ export default function FilePreviewPane({
    * 不用 CSS `display:none` 假装停止，后台不存在仍在播放的媒体。
    */
   const contentSuspended = suspended || inactive;
-  const effectiveWidth = draftWidth ?? width;
 
   // 切换文件/文件夹回到预览页（详情页不会停留在上一个文件）。
   useEffect(() => {
@@ -205,83 +200,11 @@ export default function FilePreviewPane({
     };
   }, [tab, effectiveTarget, pageActive, statAttempt]);
 
-  // 上限同时受硬天花板和宿主给的可用宽度约束：拖到一半被渲染层再收窄会显得「拖不动」。
-  const ceiling = Math.max(
-    PREVIEW_PANE_MIN_WIDTH,
-    Math.min(PREVIEW_PANE_MAX_WIDTH, maxWidth ?? PREVIEW_PANE_MAX_WIDTH),
-  );
-  const clampWidth = useCallback(
-    (value: number) => Math.min(ceiling, Math.max(PREVIEW_PANE_MIN_WIDTH, Math.round(value))),
-    [ceiling],
-  );
-
-  // 拖拽会话：pointermove 只改本地草稿，终止时提交一次（不每次写设置）。
-  const beginResize = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
-    if (sessionRef.current) return;
-    event.preventDefault();
-    const pane = (event.currentTarget.parentElement as HTMLElement | null)?.querySelector<HTMLElement>(
-      ".fw-preview-pane",
-    );
-    const right = pane?.getBoundingClientRect().right ?? window.innerWidth;
-    const pointerId = event.pointerId;
-    let draft = clampWidth(width);
-    const handle = event.currentTarget;
-
-    const finish = (commit: boolean) => {
-      const session = sessionRef.current;
-      if (!session || session.done) return;
-      session.done = true;
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onCancel);
-      window.removeEventListener("blur", onBlur);
-      document.removeEventListener("visibilitychange", onVisibility);
-      document.body.classList.remove("ui-resizer-dragging");
-      delete document.body.dataset.resizeAxis;
-      handle.classList.remove("is-dragging");
-      sessionRef.current = null;
-      setDragging(false);
-      setDraftWidth(null);
-      if (commit) onCommitWidth(draft);
-    };
-    const onMove = (moveEvent: globalThis.PointerEvent) => {
-      if (moveEvent.pointerId !== pointerId) return;
-      draft = clampWidth(right - moveEvent.clientX);
-      setDraftWidth(draft);
-    };
-    const onUp = (upEvent: globalThis.PointerEvent) => {
-      if (upEvent.pointerId !== pointerId) return;
-      finish(true);
-    };
-    const onCancel = (cancelEvent: globalThis.PointerEvent) => {
-      if (cancelEvent.pointerId !== pointerId) return;
-      finish(true);
-    };
-    const onBlur = () => finish(true);
-    const onVisibility = () => {
-      if (document.visibilityState === "hidden") finish(true);
-    };
-
-    sessionRef.current = { pointerId, done: false, cleanup: finish };
-    document.body.classList.add("ui-resizer-dragging");
-    document.body.dataset.resizeAxis = "x";
-    handle.classList.add("is-dragging");
-    setDragging(true);
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onCancel);
-    window.addEventListener("blur", onBlur);
-    document.addEventListener("visibilitychange", onVisibility);
-  };
-
-  // 卸载即结束拖拽会话：不提交未完成的宽度，清掉整窗拖拽态。
-  useEffect(
-    () => () => {
-      sessionRef.current?.cleanup(false);
-    },
-    [],
-  );
+  const { effectiveWidth, ceiling, dragging, beginResize, clampWidth } = usePreviewPaneWidth({
+    width,
+    maxWidth,
+    onCommitWidth,
+  });
 
   const runAction = (action: () => Promise<unknown>) => {
     void action().catch((cause) => onNotice(errorMessage(cause), "error"));
