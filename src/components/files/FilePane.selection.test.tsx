@@ -742,3 +742,31 @@ describe("剪切状态（FW-FILE-004）", () => {
     expect(elapsed).toBeLessThan(3000);
   });
 });
+
+describe("选中态路径大小写归一化", () => {
+  it("过滤视图下用不同大小写选中同一文件：不被裁剪且行高亮", async () => {
+    await renderPane();
+    act(() => {
+      useFilesWorkspaceStore.getState().patchTab("pane-1", "t1", { search: "FILE-01" });
+    });
+    await waitFor(() => expect(screen.getByText("file-01.txt")).toBeTruthy());
+
+    const upper = `${DIR}\\FILE-01.TXT`;
+    act(() => {
+      useFilesWorkspaceStore.getState().setSelection("pane-1", [upper], upper);
+    });
+
+    await waitFor(() => {
+      // 选中后操作条也会出现文件名，按行节点取，避免命中两处文本。
+      const row = screen
+        .getAllByText("file-01.txt")
+        .map((el) => el.closest<HTMLElement>("[data-fw-path]"))
+        .find((el): el is HTMLElement => Boolean(el))!;
+      expect(row.getAttribute("aria-selected")).toBe("true");
+      expect(row.classList.contains("is-selected")).toBe(true);
+    });
+    // 存储保留调用方原始大小写，比较与裁剪走归一化键。
+    expect(selectionPaths()).toEqual([upper]);
+    expect(useFilesWorkspaceStore.getState().selection["pane-1"]?.anchor).toBe(upper);
+  });
+});

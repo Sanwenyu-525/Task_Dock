@@ -32,7 +32,7 @@ import {
 } from "../../lib/filesWorkspace/columnWidths";
 import { fileVisual, formatModified, formatSize, toneVar } from "../../lib/filesWorkspace/fileMeta";
 import { layoutFileGroups, type FileEntryGroup, type FileGroupRows, type FileGroupSection } from "../../lib/filesWorkspace/fileGroups";
-import { basename, joinPath } from "../../lib/filesWorkspace/pathUtils";
+import { basename, joinPath, pathKey } from "../../lib/filesWorkspace/pathUtils";
 import type { PersistedScrollAnchor } from "../../lib/filesWorkspace/persist";
 import {
   autoScrollVelocity,
@@ -700,6 +700,8 @@ export default function FileList({
   marqueeEnabled = true,
   children,
 }: FileListProps) {
+  // 选区命中按 Windows 路径语义（大小写不敏感）归一化，调用方按真实路径传集合即可。
+  const selectedKeys = useMemo(() => new Set([...selectedPaths].map(pathKey)), [selectedPaths]);
   const containerRef = useRef<HTMLDivElement>(null);
   /** 表头内容盒宽度 = 行内容盒宽度：行尾竖线级联的列区几何基准。 */
   const headRef = useRef<HTMLDivElement>(null);
@@ -1433,7 +1435,7 @@ export default function FileList({
           entry={entry}
           path={path}
           index={first}
-          selected={selectedPaths.has(path)}
+          selected={selectedKeys.has(pathKey(path))}
           active={activePath === path}
           cut={cutPaths?.has(path.toLowerCase()) ?? false}
           isDropTarget={dropTargetPath === path && entry.kind === "dir"}
@@ -1474,7 +1476,7 @@ export default function FileList({
               entry={entry}
               path={path}
               index={first + i}
-              selected={selectedPaths.has(path)}
+              selected={selectedKeys.has(pathKey(path))}
               active={activePath === path}
               cut={cutPaths?.has(path.toLowerCase()) ?? false}
               isDropTarget={dropTargetPath === path && entry.kind === "dir"}

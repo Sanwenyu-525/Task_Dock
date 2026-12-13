@@ -5,7 +5,7 @@
 import type { DirState, DirEntry } from "../../../lib/filesWorkspace/dirCache";
 import { groupFileEntries, layoutFileGroups, type FileEntryGroup } from "../../../lib/filesWorkspace/fileGroups";
 import { matchesPaneEntry, paneFilterActive, type PaneFilterInput } from "../../../lib/filesWorkspace/paneSearch";
-import { joinPath } from "../../../lib/filesWorkspace/pathUtils";
+import { joinPath, pathKey } from "../../../lib/filesWorkspace/pathUtils";
 import { sortDirEntries } from "../../../lib/filesWorkspace/sortDirEntries";
 import type { FileFilter, FolderTab } from "../../../store/useFilesWorkspaceStore";
 
@@ -46,7 +46,9 @@ export interface DerivedPaneEntries {
   groups: FileEntryGroup[] | undefined;
   groupSections: { group: FileEntryGroup; expanded: boolean }[] | undefined;
   visibleEntries: DirEntry[];
+  /** 过滤/分组生效时的当前可见条目路径；普通目录为 null（选区不裁剪）。 */
   visiblePaths: string[] | null;
+  /** 可见路径的比较键集合（normalize + 小写），供选区 O(1) 命中。 */
   visiblePathSet: Set<string> | null;
   groupedGridRows: ReturnType<typeof layoutFileGroups> | undefined;
 }
@@ -88,11 +90,13 @@ export function derivePaneEntries(input: DerivePaneEntriesInput): DerivedPaneEnt
   const visibleEntries = groupSections
     ? groupSections.flatMap(({ group, expanded }) => (expanded ? group.entries : []))
     : matchingEntries;
+  // 只在过滤/分组视图下给可见集：普通目录里的选区可能包含刚创建、尚未进入 listing 的产物，
+  // 无条件裁剪会把「解压后选中产物」这类流程清空。隐藏文件关闭时的清理由 Store 负责。
   const visiblePaths =
     filterActive || groupSections
       ? visibleEntries.map((entry) => joinPath(input.dirPath, entry.name))
       : null;
-  const visiblePathSet = visiblePaths && new Set(visiblePaths);
+  const visiblePathSet = visiblePaths && new Set(visiblePaths.map(pathKey));
   const groupedGridRows =
     groupSections && input.viewMode === "grid"
       ? layoutFileGroups(groupSections, input.gridCols, 1, 1)

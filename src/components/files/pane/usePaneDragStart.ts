@@ -10,7 +10,7 @@ import {
   updateFwHover,
   type FwDropZone,
 } from "../../../lib/filesWorkspace/interactions";
-import { joinPath } from "../../../lib/filesWorkspace/pathUtils";
+import { joinPath, pathKey, samePath } from "../../../lib/filesWorkspace/pathUtils";
 import { primeVolumeKeys } from "../../../lib/filesWorkspace/volumeCache";
 import type { FilePointerGesture } from "../../../lib/filesWorkspace/marqueeSelection";
 import { useFilesWorkspaceStore } from "../../../store/useFilesWorkspaceStore";
@@ -25,6 +25,7 @@ type UsePaneDragStartArgs = {
   dirPath: string;
   layoutEditMode: boolean;
   selectedPaths: string[];
+  /** 选区比较键集合（normalize + 小写）。 */
   selectedSet: Set<string>;
   computeZone: (x: number, y: number, kind: FwPayload["kind"]) => FwDropZone | null;
   onHoverZone: (zone: FwDropZone | null) => void;
@@ -121,7 +122,7 @@ export function usePaneDragStart({
         startFwDrag({ kind: "tabs", tabIds: [cand.tabId], fromPaneId: paneId, paths: [] }, e.clientX, e.clientY, e);
       } else if (cand.entry && !layoutEditMode) {
         const clicked = joinPath(dirPath, cand.entry.name);
-        const paths = selectedSet.has(clicked) && selectedPaths.length > 0 ? [...selectedPaths] : [clicked];
+        const paths = selectedSet.has(pathKey(clicked)) && selectedPaths.length > 0 ? [...selectedPaths] : [clicked];
         startFwDrag({ kind: "files", paths, fromPaneId: paneId }, e.clientX, e.clientY, e);
       }
     };
@@ -134,8 +135,10 @@ export function usePaneDragStart({
       gestureRef.current = "idle";
       if (pending) {
         const current = store.getState().selection[paneId]?.paths ?? [];
-        if (!current.includes(pending.path)) return;
-        const next = pending.action === "selectOnly" ? [pending.path] : current.filter((p) => p !== pending.path);
+        if (!current.some((path) => samePath(path, pending.path))) return;
+        const next = pending.action === "selectOnly"
+          ? [pending.path]
+          : current.filter((p) => !samePath(p, pending.path));
         store.getState().setSelection(paneId, next, next[0] ?? null);
       }
     };

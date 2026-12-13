@@ -600,9 +600,13 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
         if (t.tabId !== tabId) return t;
         const next = fn({ ...t });
         if (pane.activeTabId === tabId) {
+          // 会改变「选区是否仍可见」的开关才整组清选区：
+          // 路径 / 搜索 / 类型筛选、关闭「显示隐藏文件」（隐藏项会消失）。
+          // 打开隐藏文件只是扩大可见集，分组只重排，都不清选区；
+          // 折叠分组与过滤视图的精确裁剪由 FilePane 的 selection ⊆ visible 负责。
+          const hiddenTurnedOff = next.showHidden !== t.showHidden && !next.showHidden;
           scopeChanged = next.path !== t.path || next.search !== t.search ||
-            (next.filter ?? "all") !== (t.filter ?? "all") || next.showHidden !== t.showHidden ||
-            next.groupField !== t.groupField;
+            (next.filter ?? "all") !== (t.filter ?? "all") || hiddenTurnedOff;
         }
         // 滚动锚点只对当前目录有效：切到新目录必须丢弃，避免按旧文件锚到错误位置。
         if (next.path !== t.path) delete next.scroll;

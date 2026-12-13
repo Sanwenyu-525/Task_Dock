@@ -6,7 +6,7 @@ import {
   mergeMarqueeSelection,
   type MarqueeSelectionMode,
 } from "../../../lib/filesWorkspace/marqueeSelection";
-import { joinPath } from "../../../lib/filesWorkspace/pathUtils";
+import { joinPath, samePath } from "../../../lib/filesWorkspace/pathUtils";
 import type { UseLocaleResult } from "../../../hooks/useLocale";
 import { useFilesWorkspaceStore } from "../../../store/useFilesWorkspaceStore";
 import { useUiStore } from "../../../store/useUiStore";
@@ -51,6 +51,10 @@ export function usePanePointerSelection({
 }: UsePanePointerSelectionArgs) {
   const store = useFilesWorkspaceStore;
 
+  /** 选区路径比较（Windows 大小写不敏感），避免同一文件不同写法被当成两项。 */
+  const hasPath = (paths: readonly string[], path: string) =>
+    paths.some((candidate) => samePath(candidate, path));
+
   const onEntryPointerDown = (e: ReactPointerEvent, entry: FsEntry, _index: number) => {
     store.getState().setActivePane(paneId);
     const path = joinPath(dirPath, entry.name);
@@ -60,17 +64,18 @@ export function usePanePointerSelection({
     // 避免极短窗口内 selection 被其它 pointer 事件短暂清空后把整组选择折叠成单项。
     const stored = store.getState().selection[paneId]?.paths ?? [];
     const current = stored.length > 0 ? stored : selectedPaths;
-    if (e.ctrlKey || e.metaKey) {
-      if (current.includes(path)) {
+    // 只有左键才扩展/收敛选区：右键由菜单入口决定是否替换选区，中键不改选择。
+    if ((e.ctrlKey || e.metaKey) && e.button === 0) {
+      if (hasPath(current, path)) {
         // 已选项的 Ctrl 点击先不取消：若用户拖动则整组参与；真正点击（pointerup）时才移除。
-        if (e.button === 0) pendingClick.current = { path, pointerId: e.pointerId, action: "remove" };
+        pendingClick.current = { path, pointerId: e.pointerId, action: "remove" };
         return;
       }
       store.getState().setSelection(paneId, [...current, path], path);
-    } else if (e.shiftKey && current.length > 0) {
+    } else if (e.button === 0 && e.shiftKey && current.length > 0) {
       const anchor = selectionAnchor ?? current[0];
-      const aIdx = visibleEntries.findIndex((x) => joinPath(dirPath, x.name) === anchor);
-      const bIdx = visibleEntries.findIndex((x) => joinPath(dirPath, x.name) === path);
+      const aIdx = visibleEntries.findIndex((x) => samePath(joinPath(dirPath, x.name), anchor));
+      const bIdx = visibleEntries.findIndex((x) => samePath(joinPath(dirPath, x.name), path));
       if (aIdx >= 0 && bIdx >= 0) {
         const [lo, hi] = aIdx < bIdx ? [aIdx, bIdx] : [bIdx, aIdx];
         const range = visibleEntries.slice(lo, hi + 1).map((x) => joinPath(dirPath, x.name));
@@ -78,7 +83,7 @@ export function usePanePointerSelection({
         return;
       }
       store.getState().setSelection(paneId, [path], path);
-    } else if (!current.includes(path)) {
+    } else if (e.button === 0 && !hasPath(current, path)) {
       store.getState().setSelection(paneId, [path], path);
     } else if (e.button === 0 && current.length > 1) {
       pendingClick.current = { path, pointerId: e.pointerId, action: "selectOnly" };

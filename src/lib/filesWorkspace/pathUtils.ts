@@ -43,6 +43,14 @@ export function joinPath(parent: string, name: string): string {
   return `${p}\\${name}`;
 }
 
+/**
+ * 路径比较键：Windows 大小写不敏感，选区/可见集等 O(1) 命中一律走这个键，
+ * 避免同一路径不同大小写造成「已选但不亮」或被误裁。
+ */
+export function pathKey(raw: string): string {
+  return normalizePath(raw).toLowerCase();
+}
+
 /** Windows 路径相等（大小写不敏感、分隔符规范化）。 */
 export function samePath(a: string, b: string): boolean {
   return normalizePath(a).toLowerCase() === normalizePath(b).toLowerCase();

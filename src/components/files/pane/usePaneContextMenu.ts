@@ -91,7 +91,9 @@ export function usePaneContextMenu({
     e.stopPropagation();
     const path = joinPath(dirPath, entry.name);
     const current = store.getState().selection[paneId]?.paths ?? [];
-    if (!current.includes(path)) store.getState().setSelection(paneId, [path], path);
+    if (!current.some((candidate) => samePath(candidate, path))) {
+      store.getState().setSelection(paneId, [path], path);
+    }
     setFocusedPath(path);
     store.getState().setActivePane(paneId);
     probeSysFiles();

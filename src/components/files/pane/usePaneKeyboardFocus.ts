@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import type { FsEntry } from "../../../lib/bridge";
 import { moveBetweenGroupRows } from "../../../lib/filesWorkspace/fileGroups";
 import { moveFocusIndex } from "../../../lib/filesWorkspace/marqueeSelection";
-import { joinPath } from "../../../lib/filesWorkspace/pathUtils";
+import { joinPath, samePath } from "../../../lib/filesWorkspace/pathUtils";
 import { isFwDragging } from "../../../lib/filesWorkspace/interactions";
 import { hasOverlay } from "../../../lib/overlayStack";
 import { useFilesWorkspaceStore } from "../../../store/useFilesWorkspaceStore";
@@ -82,7 +82,7 @@ export function usePaneKeyboardFocus({
         selectedPaths[0] ??
         null;
       let currentIndex = currentPath
-        ? visibleEntries.findIndex((entry) => joinPath(dirPath, entry.name) === currentPath)
+        ? visibleEntries.findIndex((entry) => samePath(joinPath(dirPath, entry.name), currentPath))
         : -1;
       if (currentIndex < 0) currentIndex = 0;
 
@@ -106,7 +106,7 @@ export function usePaneKeyboardFocus({
       // Ctrl+方向只移动焦点；Shift+方向扩展选择；普通方向替换为单选。
       if (e.shiftKey && !(e.ctrlKey || e.metaKey)) {
         const anchor = selectionAnchor ?? currentPath ?? nextPath;
-        let anchorIndex = visibleEntries.findIndex((entry) => joinPath(dirPath, entry.name) === anchor);
+        let anchorIndex = visibleEntries.findIndex((entry) => samePath(joinPath(dirPath, entry.name), anchor));
         if (anchorIndex < 0) anchorIndex = currentIndex;
         const [lo, hi] = anchorIndex < nextIndex ? [anchorIndex, nextIndex] : [nextIndex, anchorIndex];
         const range = visibleEntries.slice(lo, hi + 1).map((entry) => joinPath(dirPath, entry.name));

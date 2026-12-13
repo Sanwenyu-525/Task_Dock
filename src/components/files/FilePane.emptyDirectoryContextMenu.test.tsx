@@ -398,7 +398,7 @@ describe("C 真实空目录（0 项）内容区右键", () => {
     expect(bridgeMocks.fsListDir.mock.calls.length).toBe(listCallsAfterRender);
   });
 
-  it("搜索无结果：同样走空白菜单，且不清搜索、不动已有选择", async () => {
+  it("搜索无结果：同样走空白菜单，且不清搜索、不伪造选择", async () => {
     const DIR = "D:\\r11-search";
     bridgeMocks.fsListDir.mockResolvedValue({
       path: DIR,
@@ -416,11 +416,8 @@ describe("C 真实空目录（0 项）内容区右键", () => {
     });
     const emptyBody = (await screen.findByText(NO_MATCH_TEXT)).closest(".fw-body-empty") as HTMLElement;
 
-    // 既有选择状态（搜索前选中的文件）不应被右键清掉。
-    const selected = `${DIR}\\alpha.txt`;
-    act(() => {
-      useFilesWorkspaceStore.getState().setSelection("pane-1", [selected], selected);
-    });
+    // 搜索按现行口径清空选区（批量操作不得作用于不可见文件）；右键空白不能再造出选择。
+    expect(useFilesWorkspaceStore.getState().selection["pane-1"]).toBeUndefined();
 
     const ev = createEvent.contextMenu(emptyBody, { clientX: 150, clientY: 160 });
     fireEvent(emptyBody, ev);
@@ -433,7 +430,7 @@ describe("C 真实空目录（0 项）内容区右键", () => {
 
     const tab = useFilesWorkspaceStore.getState().panes["pane-1"].tabs[0];
     expect(tab.search).toBe("没有这个文件");
-    expect(useFilesWorkspaceStore.getState().selection["pane-1"]?.paths).toEqual([selected]);
+    expect(useFilesWorkspaceStore.getState().selection["pane-1"]).toBeUndefined();
   });
 });
 

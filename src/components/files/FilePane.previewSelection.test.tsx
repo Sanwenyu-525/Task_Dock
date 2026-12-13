@@ -169,7 +169,7 @@ describe("真实 FilePane → 预览选择上报", () => {
     expect(request.entries).not.toBe(lastSnapshot()?.entries);
   });
 
-  it("筛选或隐藏设置改变来源列表时，即使当前目标不变也重新上报", async () => {
+  it("隐藏文件开关改变来源列表时保留目标并重新上报；搜索清空选区后重选恢复", async () => {
     bridgeMocks.fsListDir.mockImplementation(async (dir: string, showHidden: boolean) => {
       const listing = files(dir);
       return { ...listing, entries: [
@@ -181,10 +181,14 @@ describe("真实 FilePane → 预览选择上报", () => {
     clickRow("a.txt");
     act(() => useFilesWorkspaceStore.getState().patchTab("pane-1", "t1", { showHidden: true }));
     await waitFor(() => expect(lastSnapshot()?.entries.map((entry) => entry.name)).toContain("hidden.txt"));
+    // 显示隐藏文件只扩大可见集，已选中的 a.txt 仍可见，目标与选区都保留。
     expect(lastSnapshot()?.target?.path).toBe(`${DIR}\\a.txt`);
     act(() => useFilesWorkspaceStore.getState().patchTab("pane-1", "t1", { search: "a.txt" }));
     await waitFor(() => expect(lastSnapshot()?.entries.map((entry) => entry.name)).toEqual(["a.txt"]));
-    expect(lastSnapshot()?.target?.path).toBe(`${DIR}\\a.txt`);
+    // 搜索按现行口径清空选区（批量操作只作用于可见项），因此目标为空。
+    expect(lastSnapshot()?.target).toBeNull();
+    clickRow("a.txt");
+    await waitFor(() => expect(lastSnapshot()?.target?.path).toBe(`${DIR}\\a.txt`));
   });
 
   it("单选文件：上报路径 / 大小 / 版本（size + modifiedMs）", async () => {

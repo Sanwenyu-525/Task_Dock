@@ -10,6 +10,7 @@ import { copyText } from "../../../lib/clipboard";
 import { errorMessage } from "../../../lib/errors";
 import { FW_EVENT } from "../../../lib/filesWorkspace/events";
 import { setFwClipboard } from "../../../lib/filesWorkspace/interactions";
+import { samePath } from "../../../lib/filesWorkspace/pathUtils";
 import type { UseLocaleResult } from "../../../hooks/useLocale";
 import { useUiStore } from "../../../store/useUiStore";
 import type { FileMenuSource, FileMenuTransferTarget } from "../fileContextMenu";
@@ -143,7 +144,8 @@ export function usePaneSelectionActions({
     const onPreviewRequest = (event: Event) => {
       const detail = (event as CustomEvent<{ paneId?: string; path?: string }>).detail;
       if (!detail || detail.paneId !== paneId) return;
-      if (selectedPaths.length !== 1 || selectedPaths[0] !== detail.path) return;
+      const only = selectedPaths[0];
+      if (selectedPaths.length !== 1 || !only || !detail.path || !samePath(only, detail.path)) return;
       window.dispatchEvent(
         new CustomEvent(FW_EVENT.preview, {
           detail: {
