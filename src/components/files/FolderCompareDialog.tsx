@@ -1,35 +1,20 @@
 //! 文件夹对比：两层可解释差异 + 用户显式哈希 + 确认后才复制（默认不删除）。
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Checkbox, Dialog, Select } from "../ui";
+import { Dialog } from "../ui";
 import { useLocale } from "../../hooks/useLocale";
 import { useUiStore } from "../../store/useUiStore";
-import { fsHashFiles, type FsHashEntry, type FsOpReport } from "../../lib/bridge";
-import { formatSize } from "../../lib/filesWorkspace/fileMeta";
-import {
-  applyHashesByPath,
-  compareFolders,
-  hashTargets,
-  type CompareItem,
-  type CompareStatus,
-} from "../../lib/filesWorkspace/folderCompare";
+import type { FsOpReport } from "../../lib/bridge";
+import { useFolderCompareScan } from "./useFolderCompareScan";
+import FolderCompareConfirm from "./FolderCompareConfirm";
+import FolderCompareSummary from "./FolderCompareSummary";
+import FolderCompareTable from "./FolderCompareTable";
+import FolderCompareTargets from "./FolderCompareTargets";
+import type { CompareRequest, CopyPreview, CopySelection } from "./folderCompareTypes";
 import { errorMessage } from "../../lib/errors";
 import { previewFileOperation, shouldPreviewTransfer } from "../../lib/filesWorkspace/operationPreview";
 
-export interface CompareTarget {
-  paneId: string;
-  label: string;
-  dir: string;
-}
-
-export interface CompareRequest {
-  sourceDir: string;
-  sourceLabel: string;
-  targets: CompareTarget[];
-}
-
-type CopySelection = { leftToRight: string[]; rightToLeft: string[]; sourceDir: string; targetDir: string; targetPaneId: string };
-type CopyPreview = { selection: CopySelection; seq: number; items: number; files: number; dirs: number; bytes: number };
+export type { CompareRequest, CompareTarget, CopyPreview, CopySelection } from "./folderCompareTypes";
 
 interface Props {
   request: CompareRequest | null;
@@ -37,48 +22,38 @@ interface Props {
   onCopy: (paths: string[], targetDir: string) => Promise<FsOpReport | null>;
 }
 
-const STATUS_KEY = {
-  leftOnly: "fw.compare.status.leftOnly",
-  rightOnly: "fw.compare.status.rightOnly",
-  caseConflict: "fw.compare.status.caseConflict",
-  kindDiff: "fw.compare.status.kindDiff",
-  sizeDiff: "fw.compare.status.sizeDiff",
-  timeDiff: "fw.compare.status.timeDiff",
-  metadataUnknown: "fw.compare.status.metadataUnknown",
-  contentSame: "fw.compare.status.contentSame",
-  contentDiff: "fw.compare.status.contentDiff",
-  same: "fw.compare.status.same",
-  dirUnchecked: "fw.compare.status.dirUnchecked",
-  dirSame: "fw.compare.status.dirSame",
-  dirDiff: "fw.compare.status.dirDiff",
-  dirPartial: "fw.compare.status.dirPartial",
-} as const satisfies Record<CompareStatus, string>;
-
 export default function FolderCompareDialog({ request, onClose, onCopy }: Props) {
   const { t } = useLocale();
   const showToast = useUiStore((s) => s.showToast);
   const [targetPaneId, setTargetPaneId] = useState("");
-  const [scanLimit, setScanLimit] = useState<Awaited<ReturnType<typeof compareFolders>>["limit"]>(null);
-  const [complete, setComplete] = useState(true);
-  const [failedDirs, setFailedDirs] = useState(0);
   const [depth, setDepth] = useState("0");
-  const [progress, setProgress] = useState<{ dirsVisited: number; filesScanned: number } | null>(null);
-  const [items, setItems] = useState<CompareItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [hashRunning, setHashRunning] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<CopySelection | null>(null);
   const [copyPreview, setCopyPreview] = useState<CopyPreview | null>(null);
   const copyLock = useRef(false);
   const [copying, setCopying] = useState(false);
-
+  const {
+    items,
+    complete,
+    scanLimit,
+    failedDirs,
+    loading,
+    progress,
+    hashRunning,
+    counts,
+    hashedPairs,
+    seq: loadSeq,
+    bumpSeq,
+    abortScan,
+    reload,
+    runHash,
+    cancelScan,
+  } = useFolderCompareScan({ onIncomplete: () => setSelected(new Set()) });
   const target = request?.targets.find((item) => item.paneId === targetPaneId) ?? request?.targets[0] ?? null;
-  const loadSeq = useRef(0);
-  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!request) return;
-    loadSeq.current += 1;
+    bumpSeq();
     setTargetPaneId(request.targets[0]?.paneId ?? "");
     setDepth("0");
     setSelected(new Set());
@@ -88,93 +63,19 @@ export default function FolderCompareDialog({ request, onClose, onCopy }: Props)
   useEffect(() => {
     // 切换右侧目标时，旧目标的选中项与确认内容不能继续生效；同时让在途
     // 目录读取晚到的结果失效，避免旧结果覆盖新目标。
-    loadSeq.current += 1;
-    abortRef.current?.abort();
+    bumpSeq();
+    abortScan();
     setSelected(new Set());
     setConfirm(null);
   }, [target?.paneId]);
-
-  const reload = async () => {
-    if (!request || !target) return;
-    const seq = ++loadSeq.current;
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setLoading(true);
-    setHashRunning(false);
-    setProgress(null);
-    setFailedDirs(0);
-    try {
-      const result = await compareFolders(request.sourceDir, target.dir, {
-        maxDepth: Number(depth),
-        signal: controller.signal,
-        onProgress: (next) => {
-          if (seq === loadSeq.current && !controller.signal.aborted) setProgress(next);
-        },
-      });
-      if (seq !== loadSeq.current) return;
-      setItems(result.items);
-      setComplete(result.complete);
-      setScanLimit(result.limit);
-      setFailedDirs(result.failedDirs);
-      setSelected((current) => {
-        if (result.complete) return current;
-        // 结果不完整时，未加载的目录不能证明“仅一侧存在”，禁用所有差异选择。
-        return new Set();
-      });
-    } catch (e) {
-      if (seq !== loadSeq.current) return;
-      if ((e as { name?: string }).name !== "AbortError") {
-        showToast(errorMessage(e), { kind: "error" });
-        setItems([]);
-        setComplete(false);
-        setScanLimit(null);
-      }
-    } finally {
-      if (seq === loadSeq.current) {
-        setLoading(false);
-        abortRef.current = null;
-      }
-    }
-    return seq;
-  };
-
   useEffect(() => {
-    void reload();
+    void reload(request?.sourceDir ?? "", target?.dir ?? "", Number(depth));
     return () => {
-      loadSeq.current += 1;
-      abortRef.current?.abort();
+      bumpSeq();
+      abortScan();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request, target?.paneId, target?.dir, depth]);
-
-  const counts = useMemo(() => {
-    const result: Record<CompareStatus, number> = {
-      leftOnly: 0,
-      rightOnly: 0,
-      caseConflict: 0,
-      kindDiff: 0,
-      sizeDiff: 0,
-      timeDiff: 0,
-      metadataUnknown: 0,
-      contentSame: 0,
-      contentDiff: 0,
-      same: 0,
-      dirUnchecked: 0,
-      dirSame: 0,
-      dirDiff: 0,
-      dirPartial: 0,
-    };
-    for (const item of items) result[item.status] += 1;
-    return result;
-  }, [items]);
-
-  const hashedPairs = items.filter(
-    (item) =>
-      item.left?.kind === "file" &&
-      item.right?.kind === "file" &&
-      (item.status === "contentSame" || item.status === "contentDiff"),
-  ).length;
 
   const prepare = () => {
     if (!request || !target) return;
@@ -337,7 +238,7 @@ export default function FolderCompareDialog({ request, onClose, onCopy }: Props)
       if (failedNames.length === 0) {
         setConfirm(null);
         setSelected(new Set());
-        const refreshSeq = await reload();
+        const refreshSeq = await reload(request.sourceDir, target.dir, Number(depth));
         if (refreshSeq !== loadSeq.current) return;
         showToast(t("fw.compare.copyDone", { count: left.ok + right.ok }), { kind: "success" });
       } else {
@@ -348,7 +249,7 @@ export default function FolderCompareDialog({ request, onClose, onCopy }: Props)
           rightToLeft: right.failedNames,
         });
         setSelected(new Set(failedNames));
-        const refreshSeq = await reload();
+        const refreshSeq = await reload(request.sourceDir, target.dir, Number(depth));
         if (refreshSeq !== loadSeq.current) return;
         if (error) {
           showToast(t("fw.compare.copyFailed", { error }), { kind: "error" });
@@ -374,47 +275,6 @@ export default function FolderCompareDialog({ request, onClose, onCopy }: Props)
     }
   };
 
-  const runHash = async () => {
-    if (!request || !target || hashRunning || loading || !complete) return;
-    const targets = hashTargets(items, request.sourceDir, target.dir);
-    if (!targets.length) {
-      showToast(t("fw.compare.noHashTargets"), { kind: "info" });
-      return;
-    }
-    const seq = loadSeq.current;
-    setHashRunning(true);
-    try {
-      const hashes: FsHashEntry[] = [];
-      for (let index = 0; index < targets.length; index += 100) {
-        hashes.push(...(await fsHashFiles(targets.slice(index, index + 100))));
-        if (seq !== loadSeq.current) return;
-      }
-      const updated = applyHashesByPath(items, request.sourceDir, target.dir, hashes);
-      const verified = updated.filter((item, index) => items[index].canHash && !item.canHash).length;
-      const unverified = targets.length / 2 - verified;
-      setItems(updated);
-      if (unverified > 0) {
-        showToast(t("fw.compare.hashPartial", { verified, unverified }), { kind: "warning" });
-      } else {
-        showToast(t("fw.compare.hashDone", { count: verified }), { kind: "success" });
-      }
-    } catch (e) {
-      if (seq === loadSeq.current) showToast(errorMessage(e), { kind: "error" });
-    } finally {
-      if (seq === loadSeq.current) setHashRunning(false);
-    }
-  };
-
-  const cancelScan = () => {
-    loadSeq.current += 1;
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setLoading(false);
-    setComplete(false);
-    setScanLimit(null);
-    setItems([]);
-    showToast(t("fw.compare.cancelled"), { kind: "info" });
-  };
 
   const depthOptions = ["0", "1", "2", "3", "4"].map((value) => ({
     value,
@@ -437,7 +297,7 @@ export default function FolderCompareDialog({ request, onClose, onCopy }: Props)
               {t("fw.compare.cancelScan")}
             </button>
           )}
-          <button type="button" className="btn" disabled={hashRunning || loading || !complete} onClick={() => void runHash()}>
+          <button type="button" className="btn" disabled={hashRunning || loading || !complete} onClick={() => void runHash(request?.sourceDir ?? "", target?.dir ?? "")}>
             {hashRunning ? t("fw.compare.hashing") : t("fw.compare.hashAction")}
           </button>
           <button type="button" className="btn primary" disabled={!selected.size || copying || loading || !complete} onClick={prepare}>
@@ -449,151 +309,53 @@ export default function FolderCompareDialog({ request, onClose, onCopy }: Props)
         </>
       }
     >
-      <div className="fw-compare-panes">
-        <div className="fw-compare-pane">
-          <span className="fw-compare-label">{t("fw.compare.left")}</span>
-          <span className="fw-compare-name">{request.sourceLabel}</span>
-          <span className="fw-compare-path" title={request.sourceDir}>
-            {request.sourceDir}
-          </span>
-        </div>
-        <div className="fw-compare-pane">
-          <span className="fw-compare-label">{t("fw.compare.right")}</span>
-          <div className="fw-compare-targets">
-            {request.targets.map((item) => (
-              <button
-                key={item.paneId}
-                type="button"
-                className={`fw-compare-target${target?.paneId === item.paneId ? " is-active" : ""}`}
-                onClick={() => setTargetPaneId(item.paneId)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-          <div className="fw-compare-depth">
-            <span>{t("fw.compare.depth")}</span>
-            <Select
-              value={depth}
-              options={depthOptions}
-              onChange={setDepth}
-              ariaLabel={t("fw.compare.depth")}
-              size="sm"
-            />
-          </div>
-          <span className="fw-compare-path" title={target?.dir}>
-            {target?.dir}
-          </span>
-        </div>
-      </div>
+      <FolderCompareTargets
+        request={request}
+        target={target}
+        depth={depth}
+        depthOptions={depthOptions}
+        onSelectTarget={setTargetPaneId}
+        onDepthChange={setDepth}
+      />
 
-      <div className="fw-compare-stats" role="status">
-        {!loading && (["leftOnly", "rightOnly", "caseConflict", "kindDiff", "sizeDiff", "timeDiff", "metadataUnknown", "contentSame", "contentDiff", "same", "dirUnchecked", "dirSame", "dirDiff", "dirPartial"] as CompareStatus[]).map(
-          (status) =>
-            counts[status] > 0 && (
-              <span key={status} className={`fw-compare-stat is-${status}`}>
-                {t(STATUS_KEY[status])} {counts[status]}
-              </span>
-            ),
-        )}
-        {progress && loading && (
-          <span className="fw-compare-stat is-progress">
-            {t("fw.compare.progress", { dirs: progress.dirsVisited, files: progress.filesScanned })}
-          </span>
-        )}
-        {!loading && hashedPairs > 0 && (
-          <span className="fw-compare-stat is-hashed">{t("fw.compare.hashedPairs", { count: hashedPairs })}</span>
-        )}
-      </div>
+      <FolderCompareSummary
+        counts={counts}
+        loading={loading}
+        progress={progress}
+        hashedPairs={hashedPairs}
+        complete={complete}
+        scanLimit={scanLimit}
+        failedDirs={failedDirs}
+      />
 
-      {!complete && !loading && (
-        <p className="fw-template-hint fw-compare-incomplete" role="alert">
-          {t(scanLimit === "caseConflict" ? "fw.compare.caseConflict" : "fw.compare.incomplete")}
-          {failedDirs > 0 ? ` · ${t("fw.compare.failedDirs", { count: failedDirs })}` : ""}
-          {scanLimit === "budget" ? ` · ${t("fw.compare.truncated")}` : ""}
-        </p>
-      )}
-      <p className="fw-template-hint">{t("fw.compare.safeCopyHint")}</p>
-
-      {loading ? (
-        <p className="fw-compare-empty">{t("fw.compare.loading")}</p>
-      ) : items.length === 0 ? (
-        complete ? <p className="fw-compare-empty">{t("fw.compare.empty")}</p> : null
-      ) : (
-        <div className="fw-compare-table" role="table" aria-label={t("fw.compare.tableAria")}>
-          <div className="fw-compare-row is-head" role="row">
-            <span role="columnheader" aria-label={t("fw.compare.select")} />
-            <span role="columnheader">{t("fw.compare.columnName")}</span>
-            <span role="columnheader">{t("fw.compare.columnStatus")}</span>
-            <span role="columnheader">{t("fw.compare.columnLeft")}</span>
-            <span role="columnheader">{t("fw.compare.columnRight")}</span>
-          </div>
-          {items.map((item) => {
-            const selectable = complete && (item.status === "leftOnly" || item.status === "rightOnly");
-            return (
-              <div key={item.name} className={`fw-compare-row is-${item.status}`} role="row">
-                <span role="cell">
-                  {selectable ? (
-                    <Checkbox
-                      checked={selected.has(item.name)}
-                      ariaLabel={t("fw.compare.selectItem", { name: item.name })}
-                      onChange={(checked) =>
-                        setSelected((current) => {
-                          const next = new Set(current);
-                          if (checked) next.add(item.name);
-                          else next.delete(item.name);
-                          return next;
-                        })
-                      }
-                    />
-                  ) : null}
-                </span>
-                <span className="fw-compare-name-cell" role="cell" title={item.detail ?? item.name}>
-                  {item.name}
-                  {item.detail && item.detail !== item.name ? (
-                    <span className="fw-compare-detail"> · {item.detail}</span>
-                  ) : null}
-                </span>
-                <span className="fw-compare-status" role="cell">
-                  <span className={`fw-compare-dot is-${item.status}`} aria-hidden="true" />
-                  {t(STATUS_KEY[item.status])}
-                </span>
-                <span className="fw-compare-size" role="cell">
-                  {item.left ? formatSize(item.left.size) : "—"}
-                </span>
-                <span className="fw-compare-size" role="cell">
-                  {item.right ? formatSize(item.right.size) : "—"}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      <FolderCompareTable
+        loading={loading}
+        complete={complete}
+        items={items}
+        selected={selected}
+        onToggleItem={(name, checked) =>
+          setSelected((current) => {
+            const next = new Set(current);
+            if (checked) next.add(name);
+            else next.delete(name);
+            return next;
+          })
+        }
+      />
 
       {confirm && (
-        <div className="fw-compare-confirm" role="alert">
-          <p>
-            {t("fw.compare.confirmBody", {
-              left: confirm.leftToRight.length,
-              right: confirm.rightToLeft.length,
-            })}
-          </p>
-          {!copying && !loading && copySelectionChanged && <p>{t("fw.compare.copySelectionChanged")}</p>}
-          {approvedPreview && <p>{t("fw.opPreview.willCopy", {
-            items: approvedPreview.items,
-            files: approvedPreview.files,
-            dirs: approvedPreview.dirs,
-            size: formatSize(approvedPreview.bytes),
-          })}</p>}
-          <div className="fw-compare-confirm-actions">
-            <button type="button" className="btn primary" onClick={() => void executeCopy()} disabled={!matchesCopyContext || copying || loading || !complete || copySelectionChanged}>
-              {copying ? t("fw.compare.copying") : t(needsCopyPreview && !approvedPreview ? "fw.opPreview.title" : "fw.compare.confirmCopy")}
-            </button>
-            <button type="button" className="btn" onClick={() => setConfirm(null)} disabled={copying}>
-              {t("common.cancel")}
-            </button>
-          </div>
-        </div>
+        <FolderCompareConfirm
+          confirm={confirm}
+          copying={copying}
+          loading={loading}
+          complete={complete}
+          copySelectionChanged={copySelectionChanged}
+          approvedPreview={approvedPreview}
+          needsCopyPreview={needsCopyPreview}
+          matchesCopyContext={matchesCopyContext}
+          onExecuteCopy={() => void executeCopy()}
+          onCancel={() => setConfirm(null)}
+        />
       )}
     </Dialog>
   );
