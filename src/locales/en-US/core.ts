@@ -1,4 +1,5 @@
 export const messages = {
+  "ui.menu.back": "Back",
   "common.cancel": "Cancel",
   "common.confirm": "Confirm",
   "common.close": "Close",

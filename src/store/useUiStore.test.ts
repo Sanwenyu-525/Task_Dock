@@ -1,8 +1,8 @@
 //! Toast 队列策略测试：去重、容量上限、关键提示保留、清除。
 //!
 //! 验收点（通知系统整改 E）：
-//! - 同文案同类型 2s 内重复推送只保留一条，避免重复操作刷屏；
-//! - 队列超过上限时先挤掉最早的普通提示，错误/警告优先保留；
+//! - 显示中和等待中的相同反馈只保留一条；
+//! - 队列超过上限时优先替换等待中的普通提示；
 //! - 重要错误不会被后续普通成功提示覆盖；
 //! - showToast(null) 与 dismissToast 能清空队列，不留下幽灵提示。
 
@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 describe("useUiStore · Toast 队列", () => {
-  it("同文案同类型 2s 内去重，超过窗口后可再次入队", () => {
+  it("活跃队列内合并同文案同类型，关闭后允许再次提示", () => {
     useUiStore.getState().showToast("已复制", { kind: "success" });
     useUiStore.getState().showToast("已复制", { kind: "success" });
     expect(messages()).toEqual(["已复制"]);
@@ -47,17 +47,22 @@ describe("useUiStore · Toast 队列", () => {
 
     vi.advanceTimersByTime(2001);
     useUiStore.getState().showToast("已复制", { kind: "success" });
-    expect(messages()).toEqual(["已复制", "已复制", "已复制"]);
+    expect(messages()).toEqual(["已复制", "已复制"]);
+    const first = useUiStore.getState().toasts[0];
+    useUiStore.getState().dismissToast(first.id);
+    useUiStore.getState().showToast("已复制", { kind: "success" });
+    expect(useUiStore.getState().toasts.map((t) => t.kind)).toEqual(["error", "success"]);
   });
 
-  it("超过容量上限时挤掉最早的普通提示", () => {
+  it("超过容量上限时挤掉最早的等待项，保留当前提示", () => {
     for (let i = 0; i < TOAST_QUEUE_MAX + 2; i += 1) {
       vi.advanceTimersByTime(2001);
       useUiStore.getState().showToast(`提示 ${i}`, { kind: "info" });
     }
     const list = messages();
     expect(list).toHaveLength(TOAST_QUEUE_MAX);
-    expect(list[0]).toBe("提示 2");
+    expect(list[0]).toBe("提示 0");
+    expect(list[1]).toBe("提示 3");
     expect(list.at(-1)).toBe(`提示 ${TOAST_QUEUE_MAX + 1}`);
   });
 
@@ -75,6 +80,28 @@ describe("useUiStore · Toast 队列", () => {
     expect(list).toContain("保存失败");
     // 错误仍在队列中，且不会被普通成功覆盖为最新项
     expect(useUiStore.getState().toasts.some((t) => t.kind === "error")).toBe(true);
+  });
+
+  it("诊断不同保留，诊断相同即使排队两秒也只显示一次", () => {
+    const { showToast } = useUiStore.getState();
+    showToast("已保存");
+    showToast("同步失败", { kind: "error", code: "sync", detail: "设备 A" });
+    vi.advanceTimersByTime(3000);
+    showToast("同步失败", { kind: "error", code: "sync", detail: "设备 A" });
+    expect(messages()).toEqual(["已保存", "同步失败"]);
+    showToast("同步失败", { kind: "error", code: "sync", detail: "设备 B" });
+    expect(useUiStore.getState().toasts.map((t) => t.detail)).toEqual([undefined, "设备 A", "设备 B"]);
+  });
+
+  it("相同文案的两条撤销保留各自的回调以及队列位置", () => {
+    const { showToast } = useUiStore.getState();
+    const runA = vi.fn();
+    const runB = vi.fn();
+    showToast("当前");
+    showToast("条目已删除", { action: { label: "撤销", run: runA } });
+    showToast("条目已删除", { action: { label: "撤销", run: runB } });
+    showToast("其他操作成功");
+    expect(useUiStore.getState().toasts.map((t) => t.action?.run)).toEqual([undefined, runA, runB]);
   });
 
   it("showToast(null) 清空队列，dismissToast(id) 只移除对应一条", () => {

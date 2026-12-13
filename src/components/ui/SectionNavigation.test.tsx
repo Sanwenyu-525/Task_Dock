@@ -42,6 +42,39 @@ function renderNav(overrides?: {
 }
 
 describe("SectionNavigation", () => {
+  it("在启用的溢出轨道横滚，边缘和原生手势保持默认", () => {
+    const onSelect = vi.fn();
+    const { rerender } = render(<SectionNavigation items={ITEMS} activeId="overview" onSelect={onSelect}
+      aria-label="模块导航" wheelScroll />);
+    const nav = screen.getByRole("navigation");
+    Object.defineProperties(nav, {
+      clientWidth: { value: 100, configurable: true },
+      scrollWidth: { value: 200, configurable: true },
+    });
+    const wheel = (init: WheelEventInit) => fireEvent.wheel(nav, { cancelable: true, ...init });
+    expect(wheel({ deltaY: 40 })).toBe(false);
+    expect(nav.scrollLeft).toBe(40);
+    expect(wheel({ deltaY: 120 })).toBe(false);
+    expect(nav.scrollLeft).toBe(100);
+    expect(wheel({ deltaY: 40 })).toBe(true);
+    expect(wheel({ deltaY: -40, ctrlKey: true })).toBe(true);
+    expect(wheel({ deltaY: -40, shiftKey: true })).toBe(true);
+    expect(wheel({ deltaX: -40 })).toBe(true);
+    expect(nav.scrollLeft).toBe(100);
+    expect(wheel({ deltaY: -2, deltaMode: 1 })).toBe(false);
+    expect(nav.scrollLeft).toBe(68);
+    expect(wheel({ deltaY: 10, cancelable: false })).toBe(true);
+    expect(nav.scrollLeft).toBe(78);
+    Object.defineProperty(nav, "scrollWidth", { value: 100 });
+    expect(wheel({ deltaY: 5 })).toBe(true);
+    expect(onSelect).not.toHaveBeenCalled();
+    rerender(<SectionNavigation items={ITEMS} activeId="overview" onSelect={onSelect}
+      aria-label="模块导航" />);
+    Object.defineProperty(nav, "scrollWidth", { value: 200 });
+    expect(wheel({ deltaY: -30 })).toBe(true);
+    expect(nav.scrollLeft).toBe(78);
+  });
+
   it("渲染 nav 与全部导航项，选中项带 aria-current=page", () => {
     renderNav();
     const nav = screen.getByRole("navigation", { name: "工作空间模块" });

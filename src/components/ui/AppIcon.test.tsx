@@ -51,6 +51,33 @@ describe("AppIcon", () => {
     expect(img.style.background).toBe("");
   });
 
+  it("透明模式移除浅色图标底衬并保留原图轮廓", async () => {
+    vi.mocked(navAppIcon).mockResolvedValue({ url: LIGHT_PNG, light: true });
+    const { container } = render(<AppIcon appKey="plain-light-icon" name="ChatGPT" plain />);
+
+    await waitFor(() => expect(container.querySelector("img")).toBeTruthy());
+    const icon = container.querySelector(".app-icon") as HTMLElement;
+    const img = container.querySelector("img") as HTMLImageElement;
+    expect(icon.style.background).toBe("transparent");
+    expect(icon.style.boxShadow).toBe("none");
+    expect(icon.style.padding).toBe("2px");
+    expect(img.src).toContain("data:image/png;base64,AAAA");
+    expect(img.style.filter).toContain("drop-shadow");
+  });
+
+  it("透明模式的字母回退不加底色并使用主题前景色", async () => {
+    vi.mocked(navAppIcon).mockResolvedValue(null);
+    const { container } = render(<AppIcon appKey="plain-missing-icon" name="微信" plain />);
+
+    await waitFor(() => expect(navAppIcon).toHaveBeenCalled());
+    const icon = container.querySelector(".app-icon") as HTMLElement;
+    const letter = container.querySelector(".app-icon-letter") as HTMLElement;
+    expect(icon.style.background).toBe("transparent");
+    expect(icon.style.boxShadow).toBe("");
+    expect(letter.style.color).toBe("var(--color-text-primary)");
+    expect(letter.textContent).toBe("微");
+  });
+
   it("图标取不到时回退到统一的字母样式", async () => {
     vi.mocked(navAppIcon).mockResolvedValue(null);
     const { container } = render(<AppIcon appKey="missing-icon-c" name="微信" />);

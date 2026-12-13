@@ -7,8 +7,8 @@
  * - 英文大小写不敏感（WECHAT = wechat = WeChat）；
  * - 别名只做「补充可搜索词」，不覆盖展示名；别名按真实身份绑定（exe 文件名 / AUMID），
  *   不因共享单词把不同程序判成同一个；
- * - 搜索字段：显示名、别名、exe 文件名、应用身份、已保存目标的自定义名；
- * - 排序：展示名/自定义名完全匹配 → 前缀 → 包含 → 别名/exe/身份匹配。
+ * - 搜索字段：显示名、自定义名、常用别名和去除 .exe/.lnk 的文件名；不匹配内部身份或安装目录；
+ * - 排序：展示名/自定义名完全匹配 → 前缀 → 包含 → 常用别名 → 文件名。
  */
 
 export interface SearchableApp {
@@ -56,9 +56,9 @@ const ALIAS_RULES: AliasRule[] = [
 ];
 
 function exeStemOf(item: SearchableApp): string {
-  const raw = (item.exePath || item.identity || "").toLowerCase();
+  const raw = (item.exePath ?? "").toLowerCase();
   const file = raw.split(/[\\/]/).pop() ?? "";
-  return file.replace(/\.exe$/, "");
+  return file.replace(/\.(?:exe|lnk)$/, "");
 }
 
 function aliasesFor(item: SearchableApp): string[] {
@@ -68,7 +68,7 @@ function aliasesFor(item: SearchableApp): string[] {
   return ALIAS_RULES.filter((r) => r.match(exe, stem, display)).flatMap((r) => r.aliases);
 }
 
-/** 单条应用的匹配等级：0 完全匹配，1 前缀，2 包含，3 别名/文件名/身份。未命中返回 null。 */
+/** 单条应用的匹配等级：0 完全匹配，1 前缀，2 包含，3 常用别名，4 文件名。未命中返回 null。 */
 export function matchRank(item: SearchableApp, query: string): number | null {
   const q = query.trim().toLowerCase();
   if (!q) return 0;
@@ -80,11 +80,8 @@ export function matchRank(item: SearchableApp, query: string): number | null {
   if (names.some((n) => n.startsWith(q))) return 1;
   if (names.some((n) => n.includes(q))) return 2;
 
-  const stem = exeStemOf(item);
-  const identity = (item.identity ?? "").toLowerCase();
-  if (stem.includes(q) || identity.includes(q)) return 3;
-
   if (aliasesFor(item).some((a) => a.toLowerCase().includes(q))) return 3;
+  if (exeStemOf(item).includes(q)) return 4;
   return null;
 }
 

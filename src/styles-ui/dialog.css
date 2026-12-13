@@ -70,6 +70,24 @@
   flex-shrink: 0;
 }
 
+/* 内容型头部插槽（2026-12-05）：默认标题换成自定义内容时，关闭按钮仍留在同一行，
+   右侧附加信息（文件序号）不参与标题的伸缩。未传插槽的业务弹窗不受影响。 */
+.ui-dialog-head.is-custom {
+  align-items: flex-start;
+}
+
+.ui-dialog-head-slot {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ui-dialog-head-aside {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  min-height: 22px;
+}
+
 .ui-dialog-title {
   flex: 1;
   font-size: var(--font-size-secondary);

@@ -13,6 +13,7 @@ import systemSource from "../../src-tauri/src/commands/system.rs?raw";
 import tauriConfRaw from "../../src-tauri/tauri.conf.json?raw";
 import workbenchCss from "../workbench/workbench.css?raw";
 import projectPanelSource from "../workbench/ProjectWorkspacePanel.tsx?raw";
+import projectEmptySource from "../workbench/ProjectWorkspaceEmpty.tsx?raw";
 import buildStatusSource from "../workbench/WorkbenchBuildStatus.tsx?raw";
 import buildRsSource from "../../src-tauri/build.rs?raw";
 import globalSearchCss from "../components/global-search/global-search.css?raw";
@@ -187,10 +188,14 @@ describe("工作空间项目页宽度契约（2026-11-17 P0 回归）", () => {
   // 契约：必须显式 width:100%，并且空态内容有自己的 560–680 阅读宽。
   const projectBlock = cssBlock(workbenchCss, ".wb-project");
   const emptyBlock = cssBlock(workbenchCss, ".wb-project-empty .wb-empty-state");
+  // 校验默认阅读宽的实际值，避免把变量声明自身误当成 max-width 属性。
+  const defaultWidth = projectBlock.match(/--wb-project-max-width:\s*([^;]+);/)?.[1];
+  const resolveWidth = (block: string) =>
+    block.replaceAll("var(--wb-project-max-width)", defaultWidth ?? "");
 
   it("项目页显式占满可用宽度，再按 1440 封顶", () => {
     expect(projectBlock).toMatch(/width:\s*100%/);
-    expect(projectBlock).toMatch(/max-width:\s*1440px/);
+    expect(resolveWidth(projectBlock)).toMatch(/^\s*max-width:\s*1440px;/m);
     expect(projectBlock).toMatch(/margin-inline:\s*auto/);
     // width 必须先于 auto margin 生效；只有 auto margin 就是这次坍缩的触发器
     expect(projectBlock.indexOf("width: 100%")).toBeGreaterThan(-1);
@@ -200,13 +205,14 @@ describe("工作空间项目页宽度契约（2026-11-17 P0 回归）", () => {
   });
 
   it("通用 max-width:100% 护栏不得把 1440 阅读宽覆盖掉", () => {
-    expect(workbenchCss).toMatch(
-      /\.wb-route\s*>\s*\.wb-project\s*\{[^}]*max-width:\s*min\(1440px,\s*100%\)/,
+    expect(resolveWidth(cssBlock(workbenchCss, ".wb-route > .wb-project"))).toMatch(
+      /^\s*max-width:\s*min\(1440px,\s*100%\);/m,
     );
   });
 
   it("项目页确实使用 inline-size 容器，防守规则必须保留", () => {
-    expect(projectPanelSource).toContain("wb-project wb-project-empty ui-page-frame");
+    expect(projectPanelSource).toContain("<ProjectWorkspaceEmpty ");
+    expect(projectEmptySource).toContain("wb-project wb-project-empty ui-page-frame");
     // 沉浸模式（ADR-0013）把根 className 改成模板串，ui-page-frame 不能因此丢；
     // 修饰类 `wb-project-immersive` 只能由有效沉浸态追加。
     expect(projectPanelSource).toContain("`wb-project ui-page-frame${immersiveMode");

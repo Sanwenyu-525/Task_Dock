@@ -24,6 +24,7 @@ import { Copy, Minus, Square, X } from "lucide-react";
 import { useLocale } from "../hooks/useLocale";
 import { logEvent } from "../lib/diagnostics";
 import { errorMessage } from "../lib/errors";
+import { preserveModalFocus } from "../components/ui/windowChrome";
 import type { WorkbenchCloseState } from "./workbenchCloseGuard";
 
 /** 只声明本组件真正使用的方法，便于单测注入替身。 */
@@ -239,10 +240,11 @@ export default function WorkbenchWindowControls({
   return (
     // 整簇显式禁用拖动：按钮之间的间隙也不能触发窗口移动，否则误拖会盖掉点击。
     <div
-      className="wb-window-controls"
+      className="wb-window-controls window-chrome-controls"
       role="group"
       aria-label={t("workbench.windowControls")}
       data-tauri-drag-region="false"
+      onMouseDown={preserveModalFocus}
     >
       <button
         type="button"

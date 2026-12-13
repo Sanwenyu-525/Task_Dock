@@ -95,6 +95,18 @@ beforeEach(() => {
 
 afterEach(() => { cleanup(); __resetWindowHostForTests(); });
 
+describe("历史加载反馈", () => {
+  it("首次读取失败后显示可重试的错误，而不是永久加载", async () => {
+    bridge.notificationPage.mockRejectedValueOnce(new Error("inbox unavailable"));
+    render(<HistoryPanel />);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("inbox unavailable");
+    await userEvent.click(within(alert).getByRole("button", { name: "重试" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(bridge.notificationPage).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("历史提醒打开任务", () => {
   it("打开动作始终可见、传递 ID，保留展开及标已读语义", async () => {
     bridge.notificationPage.mockResolvedValue(notificationPageOf([notif("a"), { ...notif("b", "2026-10-29T11:00:00Z"), title: "提醒 a" }]));

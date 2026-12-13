@@ -474,6 +474,49 @@ describe("布局解析与模块顺序", () => {
     ).toEqual(["overview", "projectManagement", "visuals", "items", "git", "agents", "builds", "settings"]);
   });
 
+  it("旧开发布局缺少研发管理与设计画布时，各按追加规则补一次", () => {
+    const savedOrder = ["overview", "items", "git", "agents", "builds", "links", "settings"];
+    const { layout } = parseWorkspaceLayout(JSON.stringify({
+      version: 1,
+      moduleOrder: savedOrder,
+      hiddenModules: ["links"],
+      activeModule: "projectManagement",
+    }), dev);
+
+    expect(layout.moduleOrder).toEqual(savedOrder);
+    expect(layout.hiddenModules).toEqual(["links"]);
+    const modules = resolveModuleOrder(dev, layout);
+    expect(modules.map((module) => module.id)).toEqual([
+      "overview", "items", "git", "agents", "builds", "settings", "projectManagement", "visuals",
+    ]);
+    expect(modules.slice(-2).map((module) => module.label)).toEqual(["研发管理", "设计画布"]);
+    expect(resolveSafeActiveModule(dev, layout)).toBe("projectManagement");
+    expect(resolveSafeActiveModule(dev, withActiveModule(layout, "visuals"))).toBe("visuals");
+  });
+
+  it("旧开发布局含真实重复项及未知 ID 时，保留首次顺序与当前入口", () => {
+    const savedOrder = ["overview", "projectManagement", "visuals", "items", "git", "agents", "builds", "links", "settings"];
+    const now = parseWorkspaceLayout(JSON.stringify({
+      version: 1,
+      moduleOrder: [...savedOrder, "projectManagement", "visuals", "developmentLifecycle", "designCanvas"],
+      hiddenModules: [],
+      activeModule: "visuals",
+    }), dev).layout;
+
+    expect(now.moduleOrder).toEqual(savedOrder);
+    const modules = resolveModuleOrder(dev, now);
+    expect(modules.map((module) => module.id)).toEqual(savedOrder);
+    expect(modules.filter((module) => module.label === "研发管理")).toEqual([
+      { id: "projectManagement", label: "研发管理" },
+    ]);
+    expect(modules.filter((module) => module.label === "设计画布")).toEqual([
+      { id: "visuals", label: "设计画布" },
+    ]);
+    expect(resolveSafeActiveModule(dev, now)).toBe("visuals");
+    expect(resolveSafeActiveModule(dev, withActiveModule(now, "projectManagement"))).toBe("projectManagement");
+  });
+
+
   it("小说项目读取旧版布局：已有顺序/隐藏保留，缺失模块自动补齐", () => {
     // 旧项目从通用类型切换为小说后，layout_json 仍是旧格式（version=1，两项顺序）
     const legacy: WorkspaceLayoutConfig = {

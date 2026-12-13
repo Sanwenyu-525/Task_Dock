@@ -1,7 +1,7 @@
 //! 弹层基础设施：注册到全局 Escape 栈 + 焦点陷阱 + 焦点恢复。
 
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
-import { registerOverlay, type OverlayEntry, type OverlayKind } from "../../lib/overlayStack";
+import { overlayStack, registerOverlay, topDialogOverlay, type OverlayEntry, type OverlayKind } from "../../lib/overlayStack";
 
 /**
  * 预览宿主的 Portal 目标。生产页面为 null，弹层仍挂到 body/对话框遮罩；
@@ -81,6 +81,16 @@ export function focusableWithin(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE));
 }
 
+// 嵌套 Dialog 的遮罩可分别挂到 body。焦点已在栈顶对话框时，下层不能再抢首帧或拦截 Tab。
+function hasFocusInHigherDialog(panel: HTMLElement): boolean {
+  if (!panel.classList.contains("ui-dialog")) return false;
+  const mask = findOverlayPortal(panel);
+  const top = topDialogOverlay();
+  return !!mask && !!top?.root && !top.root.contains(panel)
+    && top.root.contains(document.activeElement)
+    && overlayStack().some(entry => entry.kind === "dialog" && entry.root === mask);
+}
+
 /**
  * 把 Tab 焦点圈在 root 内。返回卸载函数。
  * 打开时聚焦 initial / data-autofocus 标记元素；都没有时回落到 root 面板（tabIndex=-1）。
@@ -101,7 +111,7 @@ export function useFocusTrap(
     // rAF：等弹层内容完成布局后再移动焦点，避免落在未渲染的节点上
     const raf = requestAnimationFrame(() => {
       const rootEl = root.current;
-      if (!rootEl) return;
+      if (!rootEl || hasFocusInHigherDialog(rootEl)) return;
       const explicit = opts?.initial?.current ?? rootEl.querySelector<HTMLElement>("[data-autofocus]");
       const current = document.activeElement as HTMLElement | null;
       if (explicit) {
@@ -126,6 +136,9 @@ export function useFocusTrap(
       if (e.key !== "Tab") return;
       const rootEl = root.current;
       if (!rootEl) return;
+      // 多层对话框各有焦点守卫，底层不能抢走顶层的 Tab 焦点。
+      const dialog = topDialogOverlay()?.root;
+      if (dialog && !dialog.contains(rootEl)) return;
       const items = focusableWithin(rootEl);
       if (items.length === 0) {
         e.preventDefault();

@@ -7,6 +7,56 @@
 @layer base, theme, ui, menu;
 
 @layer ui {
+/* A fixed-height card with a dedicated content scroller. Header/summary stay outside the scroller. */
+.ui-list-card {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  block-size: var(--ui-list-card-size, 18rem);
+  min-block-size: 0;
+}
+.ui-list-card > :not(.ui-list-card-content) {
+  flex-shrink: 0;
+}
+.ui-list-card > .ui-list-card-content {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  align-content: start;
+  scrollbar-gutter: stable;
+}
+.ui-list-card-content:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
+}
+
+.ui-text-navigation {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-block-size: var(--space-6);
+  padding-inline: var(--space-1-5);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-brand-text);
+  font: inherit;
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ui-text-navigation > svg { flex: none; }
+.ui-text-navigation:dir(rtl) > svg { transform: scaleX(-1); }
+.ui-text-navigation:hover:not(:disabled) { background: var(--surface-hover); }
+.ui-text-navigation:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 1px;
+}
+.ui-text-navigation:disabled { color: var(--text-tertiary); cursor: default; }
+
 /* 读屏专用：视觉隐藏但保留在可访问性树中（页级 h1 等）。 */
 .sr-only {
   position: absolute;
@@ -57,6 +107,9 @@
   --input-line-height: 1.45;
   --input-height-sm: 30px;
   --input-caret-color: var(--accent);
+  --search-focus-border: transparent;
+  --search-focus-outline: 2px solid var(--accent);
+  --search-focus-offset: -1px;
 }
 }
 

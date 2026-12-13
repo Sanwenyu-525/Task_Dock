@@ -21,6 +21,7 @@ import { stylesUiCss as uiCss } from "./styles-ui-source";
 import themesCss from "./styles-themes.css?raw";
 import baseCss from "./styles.css?raw";
 import filesCss from "./components/files/files.css?raw";
+import fileBrowseCss from "./components/files/file-browse-controls.css?raw";
 
 const repo = process.cwd();
 const read = (path: string): string => readFileSync(join(repo, path), "utf8");
@@ -137,6 +138,20 @@ describe("焦点环：面板是焦点容器，不再画第三层同心边", () =
 });
 
 describe("大型弹窗：尺寸落在实际面板上，遮罩铺满窗口", () => {
+  it("预览局部布局保持固定计数宽度、可收缩舞台与渲染器滚动，窄窗不隐藏文件目录", () => {
+    expect(ruleBody(filesCss, ".fw-preview-file-index")).toContain("width: 16ch");
+    expect(ruleBody(filesCss, ".fw-preview-panel .ui-dialog-head")).toContain("min-height: calc(var(--space-8) * 2)");
+    for (const selector of [".fw-preview-stage", ".fw-preview-panel .ui-dialog-body"]) {
+      const rule = ruleBody(filesCss, selector);
+      expect(rule).toContain("min-height: 0");
+      expect(rule).not.toContain("overflow: hidden");
+    }
+    expect(ruleBody(fileBrowseCss, ".fw-file-browse-stage")).toContain("--fw-file-browse-rail-size: calc(var(--space-8) + var(--space-2))");
+    expect(stripComments(fileBrowseCss)).toMatch(/@media \(max-width: 900px\)\s*\{\s*\.fw-file-browse-stage\s*\{[^}]*--fw-file-browse-rail-size: var\(--space-8\)/);
+    expect(stripComments(filesCss)).not.toMatch(/\.fw-preview-panel \.ui-dialog-head \.fw-file-head-dir\s*\{[^}]*display: none/);
+    expect(ruleBody(filesCss, ".ui-dialog.fw-preview-panel.fw-preview-layout-compact")).toMatch(/(?:^|\n)\s*height:/);
+  });
+
   it("快速预览专用样式作用域是 .ui-dialog.fw-preview-panel，遮罩不带宽度", () => {
     const src = stripComments(filesCss);
     expect(src).toContain(".ui-dialog.fw-preview-panel {");

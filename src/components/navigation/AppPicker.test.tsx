@@ -168,7 +168,7 @@ function seedStores(opts?: { apps?: DiscoveredApp[]; targets?: NavTarget[]; link
     loadTaskLinks: vi.fn(async () => "ok" as const),
   });
   useAgentsStore.setState({ snapshot: { sources: [], instances: [], sessions: [], runs: [] } });
-  useUiStore.setState({ toast: null });
+  useUiStore.getState().dismissToast();
   useTasksStore.setState({ refresh: vi.fn(async () => {}) });
 }
 
@@ -195,6 +195,7 @@ function renderPicker(props?: { taskId?: string | null; standalone?: boolean }) 
 
 beforeEach(() => {
   vi.clearAllMocks();
+  useUiStore.getState().dismissToast();
 });
 
 afterEach(() => {
@@ -1674,6 +1675,6 @@ function seedStoresForCancel() {
     loadTaskLinks: vi.fn(async () => "ok" as const),
   });
   useAgentsStore.setState({ snapshot: { sources: [], instances: [], sessions: [], runs: [] } });
-  useUiStore.setState({ toast: null });
+  useUiStore.getState().dismissToast();
   useTasksStore.setState({ refresh: vi.fn(async () => {}) });
 }

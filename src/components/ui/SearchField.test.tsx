@@ -86,4 +86,20 @@ describe("SearchField", () => {
     rerender(<SearchField value="" onChange={() => {}} ariaLabel="紧凑搜索" />);
     expect(container.classList.contains("ui-search--compact")).toBe(false);
   });
+
+  it("尾随槽贴在容器最右，可读且不占输入区宽度", () => {
+    render(
+      <SearchField
+        value=""
+        onChange={() => {}}
+        ariaLabel="搜索网址"
+        trailing={<span>12 个网址</span>}
+      />,
+    );
+    const container = screen.getByRole("textbox", { name: "搜索网址" }).parentElement as HTMLElement;
+    const trailingHost = screen.getByText("12 个网址").parentElement as HTMLElement;
+    expect(trailingHost.classList.contains("ui-search-trailing")).toBe(true);
+    expect(container.lastElementChild).toBe(trailingHost);
+    expect(trailingHost.getAttribute("aria-hidden")).toBeNull();
+  });
 });

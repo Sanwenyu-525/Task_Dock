@@ -121,6 +121,8 @@ export const messages = {
   "nav.customize": "Customize navigation",
   "nav.loading": "Loading page",
   "nav.loadFailed": "Failed to load {label}",
+  "nav.reloadPage": "Reload page",
+  "nav.reloadRequiredHint": "This error cannot be retried in the current page. Save any unsaved work on other pages before reloading.",
   "nav.pendingCollection": "{label} ({count} pending captures)",
   "nav.labelWithCount": "{label} ({count})",
   "nav.listSeparator": ", ",

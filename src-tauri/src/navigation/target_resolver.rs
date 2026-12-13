@@ -50,6 +50,10 @@ pub struct NavTargetRow {
     pub bound_window_identity: Option<WindowMemory>,
     /// 仅 url 目标：指定浏览器（application 目标 id）；None = 跟随全局默认。
     pub browser_target_id: Option<String>,
+    /// 仅 url 目标：所属浏览器分区；None = 未分组（虚拟区域，不建真实分区行）。
+    pub browser_group_id: Option<String>,
+    /// 仅 url 目标：分区内手动排序位次；0 = 未手动排序（按名称兜底）。
+    pub browser_sort_order: i64,
 }
 
 /// 保存/更新目标的输入（target_type 决定校验哪些字段）。
@@ -124,7 +128,7 @@ pub struct NavLogRow {
     pub created_at: String,
 }
 
-const TARGET_COLS: &str = "id, display_name, target_type, app_key, exe_path, launch_args, working_dir, app_user_model_id, url, path, agent_source_id, agent_session_id, window_title_hint, icon, category, favorite, hidden, last_used_at, use_count, created_at, updated_at, shortcut_kind, bound_window_identity, browser_target_id";
+const TARGET_COLS: &str = "id, display_name, target_type, app_key, exe_path, launch_args, working_dir, app_user_model_id, url, path, agent_source_id, agent_session_id, window_title_hint, icon, category, favorite, hidden, last_used_at, use_count, created_at, updated_at, shortcut_kind, bound_window_identity, browser_target_id, browser_group_id, browser_sort_order";
 
 fn row_to_target(r: &rusqlite::Row<'_>) -> rusqlite::Result<NavTargetRow> {
     Ok(NavTargetRow {
@@ -162,6 +166,11 @@ fn row_to_target(r: &rusqlite::Row<'_>) -> rusqlite::Result<NavTargetRow> {
             .get::<_, Option<String>>(23)?
             .map(|id| id.trim().to_string())
             .filter(|id| !id.is_empty()),
+        browser_group_id: r
+            .get::<_, Option<String>>(24)?
+            .map(|id| id.trim().to_string())
+            .filter(|id| !id.is_empty()),
+        browser_sort_order: r.get::<_, i64>(25)?,
     })
 }
 
@@ -805,6 +814,55 @@ pub fn update_target(db: &Db, id: &str, patch: &TargetPatch) -> AppResult<()> {
             return Err(AppError::NotFound(format!("目标不存在: {}", id)));
         }
         Ok(())
+    })
+}
+
+/// 修改网址身份：只允许 url 目标。
+///
+/// 语义：
+/// - 保留原 `id`、分区、收藏、隐藏、历史使用记录与任务关联，不删除后重建；
+/// - `url` 与 `app_key` 同步更新（网址的稳定身份就是 URL 原文）；
+/// - 新 URL 与已有网址重复时返回 `Conflict`，不静默合并两条记录；
+/// - 不做任何域名归一或名称重写（用户名称保持不变）。
+pub fn update_url(db: &Db, id: &str, raw_url: &str) -> AppResult<NavTargetRow> {
+    validate_url(raw_url)?;
+    let url = raw_url.trim().to_string();
+    db.with_transaction(|conn| {
+        let row: Option<(String, String)> = conn
+            .query_row(
+                "SELECT target_type, url FROM navigation_targets WHERE id = ?1",
+                rusqlite::params![id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let Some((target_type, current_url)) = row else {
+            return Err(AppError::NotFound(format!("目标不存在: {id}")));
+        };
+        if target_type != "url" {
+            return Err(AppError::Validation("只有网址目标可以修改网址".into()));
+        }
+        if url == current_url.trim() {
+            return get_target_conn(conn, id)?
+                .ok_or_else(|| AppError::NotFound(format!("目标不存在: {id}")));
+        }
+        let duplicate: Option<String> = conn
+            .query_row(
+                "SELECT id FROM navigation_targets \
+                 WHERE target_type = 'url' AND app_key = ?1 AND id <> ?2",
+                rusqlite::params![url, id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(other) = duplicate {
+            return Err(AppError::Conflict(format!(
+                "该网址已存在（目标 {other}），请直接使用现有条目"
+            )));
+        }
+        conn.execute(
+            "UPDATE navigation_targets SET url = ?1, app_key = ?1, updated_at = ?2 WHERE id = ?3",
+            rusqlite::params![url, now_iso(), id],
+        )?;
+        get_target_conn(conn, id)?.ok_or_else(|| AppError::NotFound(format!("目标不存在: {id}")))
     })
 }
 

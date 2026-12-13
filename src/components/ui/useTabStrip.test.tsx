@@ -93,6 +93,22 @@ describe("useTabStrip", () => {
     expect(strip().style.getPropertyValue("--ui-tab-pill-x")).toBe("124px");
   });
 
+  it("只在已有选中项切换时开启滑动，没有选中项或停用后恢复时不滑入", () => {
+    const { rerender } = render(<Harness active={0} />);
+    expect(strip().dataset.tabMotion).toBeUndefined();
+    rerender(<Harness active={1} />);
+    expect(strip().dataset.tabMotion).toBe("slide");
+    rerender(<Harness active={null} />);
+    expect(strip().dataset.tabMotion).toBeUndefined();
+    rerender(<Harness active={2} />);
+    expect(strip().dataset.tabMotion).toBeUndefined();
+    rerender(<Harness active={1} />);
+    expect(strip().dataset.tabMotion).toBe("slide");
+    rerender(<Harness active={1} enabled={false} />);
+    rerender(<Harness active={1} />);
+    expect(strip().dataset.tabMotion).toBeUndefined();
+  });
+
   it("没有选中项时摘掉标记，指示条不显示", async () => {
     render(<Harness active={null} />);
     await waitFor(() => expect(strip().getAttribute("data-tab-pill")).toBeNull());

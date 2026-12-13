@@ -10,6 +10,8 @@ export interface AppIconProps {
   size?: number;
   /** URL / 文件夹等没有可执行文件的目标不需要请求图标。 */
   enabled?: boolean;
+  /** 透明展示原图或主题前景字母，不绘制底衬。 */
+  plain?: boolean;
   className?: string;
 }
 
@@ -78,6 +80,7 @@ export default function AppIcon({
   name,
   size = 26,
   enabled = true,
+  plain = false,
   className = "",
 }: AppIconProps) {
   const normalizedExe = exePath?.trim().toLowerCase() || undefined;
@@ -132,11 +135,11 @@ export default function AppIcon({
   const lightBoxStyle: CSSProperties | undefined = light
     ? {
         background:
-          "color-mix(in srgb, var(--text-primary, #22263c) 14%, transparent)",
+          plain ? "transparent" : "color-mix(in srgb, var(--text-primary, #22263c) 14%, transparent)",
         padding: lightPad,
         boxSizing: "border-box",
         boxShadow:
-          "inset 0 0 0 1px color-mix(in srgb, var(--text-primary, #22263c) 28%, transparent)",
+          plain ? "none" : "inset 0 0 0 1px color-mix(in srgb, var(--text-primary, #22263c) 28%, transparent)",
       }
     : undefined;
   return (
@@ -147,12 +150,17 @@ export default function AppIcon({
         height: size,
         borderRadius: Math.max(5, Math.round(size * 0.2)),
         fontSize: Math.max(10, Math.round(size * 0.46)),
-        background: icon ? "transparent" : `hsl(${hue} 58% 45%)`,
+        background: icon || plain ? "transparent" : `hsl(${hue} 58% 45%)`,
         ...lightBoxStyle,
       }}
       aria-hidden="true"
     >
-      {!icon && <span className="app-icon-letter">{initial}</span>}
+      {!icon && (
+        <span
+          className="app-icon-letter"
+          style={plain ? { color: "var(--color-text-primary)" } : undefined}
+        >{initial}</span>
+      )}
       {icon && (
         <img
           className="app-icon-img"

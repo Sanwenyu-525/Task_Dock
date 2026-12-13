@@ -292,6 +292,8 @@
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
+  width: var(--space-4);
+  justify-content: center;
   opacity: 0.85;
 }
 
@@ -322,6 +324,20 @@
   font-size: var(--font-size-micro);
   color: var(--menu-text-dim);
   flex-shrink: 0;
+}
+
+.ui-menu-check,
+.ui-menu-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--space-4);
+  color: var(--menu-text-dim);
+}
+
+.ui-menu-item.is-checked .ui-menu-check {
+  color: var(--menu-active-text);
 }
 
 /* ── 与既有样式类对接（保持旧布局尺寸） ─────────────────────── */

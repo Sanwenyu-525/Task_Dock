@@ -3,7 +3,7 @@
 //! 输入框本身就是焦点宿主，展开态用 `aria-activedescendant` 指向高亮项；
 //! 与 Select 共用同一套 Popover 定位与弹层栈，因此 Escape 语义一致。
 
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import type { Placement } from "@floating-ui/react";
 import Popover from "./Popover";
@@ -64,7 +64,8 @@ export default function Combobox<T extends string = string>({
     placement ?? (align === "center" ? "bottom" : `bottom-${align === "auto" ? "start" : align}`);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [activeIndex, setActiveIndex] = useState(-1);
+  // undefined 等待首次异步候选；已有高亮则按值跟踪，而不是借用相同下标。
+  const [activeValue, setActiveValue] = useState<T | null | undefined>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -76,16 +77,25 @@ export default function Combobox<T extends string = string>({
 
   const selected = options.find((o) => o.value === value) ?? null;
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+  const filterOptions = useCallback((search: string) => {
+    const q = search.trim().toLowerCase();
     if (!q) return options;
     if (filter) return options.filter((o) => filter(o, q));
     return options.filter((o) => o.label.toLowerCase().includes(q) || String(o.hint ?? "").toLowerCase().includes(q));
-  }, [options, query, filter]);
+  }, [options, filter]);
+  const filtered = useMemo(() => filterOptions(query), [filterOptions, query]);
+  const firstValue = filtered[0]?.value;
+  useEffect(() => {
+    if (open && firstValue !== undefined) {
+      setActiveValue((current) => current === undefined ? firstValue : current);
+    }
+  }, [open, firstValue]);
 
   const batched = pageSize !== undefined;
   const batchSize = batched ? Math.max(1, Math.floor(pageSize)) : filtered.length || 1;
-  const highlightedIndex = batched ? Math.min(activeIndex, filtered.length - 1) : activeIndex;
+  const highlightedValue = activeValue === undefined ? firstValue : activeValue;
+  const highlightedIndex = filtered.findIndex((option) => option.value === highlightedValue);
+  const highlight = (index: number) => setActiveValue(filtered[index]?.value ?? null);
   const batchStart = batched ? Math.floor(Math.max(0, highlightedIndex) / batchSize) * batchSize : 0;
   const batchEnd = Math.min(filtered.length, batchStart + batchSize);
   const visible = batched ? (open ? filtered.slice(batchStart, batchEnd) : []) : filtered;
@@ -100,8 +110,7 @@ export default function Combobox<T extends string = string>({
     // 展开时清空检索词：用户看到的是完整列表，输入即从第一项开始筛
     setQuery("");
     // 用完整 options 定位当前项（此时检索词尚未生效，filtered 不可靠）
-    const idx = options.findIndex((o) => o.value === value);
-    setActiveIndex(idx >= 0 ? idx : 0);
+    setActiveValue(selected?.value ?? options[0]?.value);
     setOpen(true);
   }
 
@@ -109,13 +118,13 @@ export default function Combobox<T extends string = string>({
     setOpen(false);
     if (searchOnly) {
       setQuery("");
-      setActiveIndex(-1);
+      setActiveValue(null);
     }
   }
 
   function clearQuery() {
     setQuery("");
-    setActiveIndex(-1);
+    setActiveValue(null);
     setOpen(false);
     inputRef.current?.focus();
   }
@@ -138,7 +147,7 @@ export default function Combobox<T extends string = string>({
           if (!searchOnly) openMenu();
           return;
         }
-        setActiveIndex(index => Math.min(filtered.length - 1, Math.min(index, filtered.length - 1) + 1));
+        highlight(Math.min(filtered.length - 1, highlightedIndex + 1));
         return;
       case "ArrowUp":
         e.preventDefault();
@@ -146,24 +155,24 @@ export default function Combobox<T extends string = string>({
           if (!searchOnly) openMenu();
           return;
         }
-        setActiveIndex(index => Math.max(0, Math.min(index, filtered.length - 1) - 1));
+        highlight(Math.max(0, highlightedIndex - 1));
         return;
       case "Enter":
-        if (open && highlightedIndex >= 0) {
+        if (open && (highlightedIndex >= 0 || activeValue != null)) {
           e.preventDefault();
-          commit(highlightedIndex);
+          if (highlightedIndex >= 0) commit(highlightedIndex);
         }
         return;
       case "Home":
         if (open) {
           e.preventDefault();
-          setActiveIndex(0);
+          highlight(0);
         }
         return;
       case "End":
         if (open) {
           e.preventDefault();
-          setActiveIndex(filtered.length - 1);
+          highlight(filtered.length - 1);
         }
         return;
       case "Tab":
@@ -207,7 +216,7 @@ export default function Combobox<T extends string = string>({
           onChange={(e) => {
             const next = e.target.value;
             setQuery(next);
-            setActiveIndex(0);
+            setActiveValue(filterOptions(next)[0]?.value);
             // 纯搜索模式：删空检索词就收起结果，回到初始搜索态
             setOpen(searchOnly ? next.trim().length > 0 : true);
           }}
@@ -279,7 +288,7 @@ export default function Combobox<T extends string = string>({
                 }`}
                 title={o.hint ? `${o.label} · ${o.hint}` : o.label}
                 onMouseDown={(e) => e.preventDefault()}
-                onMouseEnter={() => setActiveIndex(i)}
+                onMouseEnter={() => setActiveValue(o.value)}
                 onClick={() => commit(i)}
               >
                 {o.icon ? <span className="ui-option-icon">{o.icon}</span> : null}
@@ -293,9 +302,9 @@ export default function Combobox<T extends string = string>({
           {batched && filtered.length > batchSize && <div className="ui-listbox-empty">
             <p role="status">第 {batchStart + 1}–{batchEnd} 项 / 共 {filtered.length} 项；前面还有 {batchStart} 项，后面还有 {filtered.length - batchEnd} 项。可继续搜索。</p>
             <button type="button" className="btn ghost xs" tabIndex={-1} disabled={batchStart === 0}
-              onMouseDown={event => event.preventDefault()} onClick={() => setActiveIndex(Math.max(0, batchStart - batchSize))}>上一批</button>
+              onMouseDown={event => event.preventDefault()} onClick={() => highlight(Math.max(0, batchStart - batchSize))}>上一批</button>
             <button type="button" className="btn ghost xs" tabIndex={-1} disabled={batchEnd === filtered.length}
-              onMouseDown={event => event.preventDefault()} onClick={() => setActiveIndex(batchEnd)}>下一批</button>
+              onMouseDown={event => event.preventDefault()} onClick={() => highlight(batchEnd)}>下一批</button>
           </div>}
         </div>
       </Popover>

@@ -3,11 +3,9 @@
 //! 键盘：↑↓ 移动 · Enter/Space 触发 · Home/End 跳首尾 · Esc 只关本层 ·
 //! 字母键快速定位。禁用项不可触发，单选组用 menuitemradio + aria-checked。
 
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { Check } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import Popover, { type PopoverWidthMode } from "./Popover";
-import { scrollIntoViewIfNeeded } from "./overlay";
-import { useListNavigation } from "./useListNavigation";
+import DropdownMenuLevel, { type MenuTree } from "./DropdownMenuLevel";
 import type { PopupAlignment, PopupSide } from "./positioning";
 
 interface DropdownMenuItemBase {
@@ -19,6 +17,8 @@ interface DropdownMenuItemBase {
   danger?: boolean;
   /** 单选组：渲染为 menuitemradio 并带 aria-checked */
   radio?: boolean;
+  /** 独立开关：不属于互斥单选组。 */
+  checkbox?: boolean;
   checked?: boolean;
   onSelect?: () => void;
 }
@@ -27,6 +27,15 @@ interface DropdownMenuItemBase {
 export interface DropdownMenuActionItem extends DropdownMenuItemBase {
   separator?: false;
   label: string;
+  children?: never;
+}
+
+/** 子菜单父项只展开，不执行命令。 */
+export interface DropdownMenuSubmenuItem extends DropdownMenuItemBase {
+  separator?: false;
+  label: string;
+  children: ReadonlyArray<DropdownMenuItem>;
+  onSelect?: never;
 }
 
 /**
@@ -36,13 +45,11 @@ export interface DropdownMenuActionItem extends DropdownMenuItemBase {
 export interface DropdownMenuSeparatorItem extends DropdownMenuItemBase {
   separator: true;
   label?: never;
+  children?: never;
+  onSelect?: never;
 }
 
-export type DropdownMenuItem = DropdownMenuActionItem | DropdownMenuSeparatorItem;
-
-function navigationLabel(item: DropdownMenuItem) {
-  return item.disabled || item.separator ? undefined : item.label;
-}
+export type DropdownMenuItem = DropdownMenuActionItem | DropdownMenuSeparatorItem | DropdownMenuSubmenuItem;
 
 export interface DropdownMenuTriggerProps {
   ref: (el: HTMLElement | null) => void;
@@ -60,6 +67,8 @@ export interface DropdownMenuProps {
   /** 首选主方向与对齐（优先于 placement）：操作菜单默认 bottom-end（右缘对齐） */
   side?: PopupSide;
   alignment?: PopupAlignment;
+  /** 将 bottom/top-start 的横向起始边对齐到指定表面，例如卡片。 */
+  alignStartTo?: (trigger: HTMLElement) => HTMLElement | null;
   collisionPadding?: number;
   /** 菜单高度上限；不传时跟随本次可用高度（超出即滚动） */
   maxHeight?: number;
@@ -80,133 +89,109 @@ export interface DropdownMenuProps {
   className?: string;
   disabled?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** 右键菜单的真实来源；省略时记住打开前焦点，null 禁止主动恢复。 */
+  restoreFocusTo?: HTMLElement | null;
 }
 
 export default function DropdownMenu({
-  trigger,
-  items,
-  menuLabel,
-  placement = "bottom-end",
-  side,
-  alignment,
-  collisionPadding,
-  maxHeight,
-  flipToSide = true,
-  widthMode,
-  matchWidth = false,
-  menuMinWidth,
-  className,
-  disabled = false,
-  onOpenChange,
+  trigger, items, menuLabel, placement = "bottom-end", side, alignment, alignStartTo,
+  collisionPadding, maxHeight, flipToSide = true, widthMode, matchWidth = false,
+  menuMinWidth, className, disabled = false, onOpenChange, restoreFocusTo,
 }: DropdownMenuProps) {
   const [open, setOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(-1);
+  const [openPath, setOpenPath] = useState<string[]>([]);
+  const [focusRequest, setFocusRequest] = useState({ path: [] as string[], sequence: 0 });
   const anchorRef = useRef<HTMLElement | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const menuId = useId();
-  const navigation = useListNavigation(items, navigationLabel);
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const sourceRef = useRef<HTMLElement | null>(null);
+  const nodes = useRef(new Set<HTMLElement>());
+  const openRef = useRef(false);
 
-  function setOpenState(next: boolean) {
-    setOpen(next);
-    onOpenChange?.(next);
+  function dismiss(restore = false) {
+    if (!openRef.current) return;
+    openRef.current = false;
+    setOpen(false);
+    setOpenPath([]);
+    // 先归还再执行叶子命令，后续对话框的 autoFocus 不会被菜单 cleanup 抢回。
+    const source = restoreFocusTo === undefined ? sourceRef.current : restoreFocusTo;
+    if (restore && source?.isConnected) source.focus({ preventScroll: true });
+    onOpenChange?.(false);
   }
 
   function openMenu() {
-    const checked = items.findIndex((it) => it.checked);
-    const start = checked >= 0 && navigationLabel(items[checked]) !== undefined ? checked : navigation.first();
-    setActiveIndex(start);
-    setOpenState(true);
+    if (disabled || openRef.current) return;
+    sourceRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    openRef.current = true;
+    setOpenPath([]);
+    setFocusRequest((request) => ({ path: [], sequence: request.sequence + 1 }));
+    setOpen(true);
+    onOpenChange?.(true);
+  }
+
+  function isInside(event: Event) {
+    const path = event.composedPath();
+    return Array.from(nodes.current).some((node) => path.includes(node) ||
+      (event.target instanceof Node && node.contains(event.target)));
   }
 
   useEffect(() => {
     if (!open) return;
-    // 展开后把焦点交给菜单（role=menu 的焦点管理）
-    const raf = requestAnimationFrame(() => {
-      const target = menuRef.current?.querySelector<HTMLElement>(`#${menuId}-item-${activeIndex}`);
-      target?.focus();
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [open, activeIndex, menuId]);
+    const onVisibility = () => { if (document.hidden) dismiss(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  });
 
-  useEffect(() => {
-    if (!open) return;
-    const item = menuRef.current?.querySelector<HTMLElement>(`#${menuId}-item-${activeIndex}`);
-    scrollIntoViewIfNeeded(menuRef.current, item);
-  }, [open, activeIndex, menuId]);
+  useEffect(() => { if (disabled) dismiss(); }, [disabled]);
 
-  function step(from: number, dir: 1 | -1) {
-    if (!items[from] || navigationLabel(items[from]) === undefined) {
-      return dir === 1 ? navigation.first() : navigation.last();
-    }
-    return navigation.step(from, dir);
-  }
-
-  function activate(index: number) {
-    const item = items[index];
-    if (!item || item.disabled || item.separator) return;
-    setOpenState(false);
-    item.onSelect?.();
-  }
-
-  function onMenuKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
-    switch (e.key) {
-      case "ArrowDown":
-        e.preventDefault();
-        setActiveIndex((i) => step(i, 1));
-        return;
-      case "ArrowUp":
-        e.preventDefault();
-        setActiveIndex((i) => step(i, -1));
-        return;
-      case "Home":
-        e.preventDefault();
-        setActiveIndex(navigation.first());
-        return;
-      case "End":
-        e.preventDefault();
-        setActiveIndex(navigation.last());
-        return;
-      case "Enter":
-      case " ":
-        e.preventDefault();
-        activate(activeIndex);
-        return;
-      case "Tab":
-        setOpenState(false);
-        return;
-      default:
-        if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
-          setActiveIndex(navigation.typeahead(activeIndex, e.key));
-        }
-    }
-  }
+  const tree: MenuTree = {
+    openPath, focusRequest, nodes,
+    focus(path) {
+      setFocusRequest((request) => ({ path, sequence: request.sequence + 1 }));
+    },
+    expand(path, key, keyboard) {
+      const next = [...path, key];
+      setOpenPath(next);
+      if (keyboard) tree.focus(next);
+    },
+    close(depth, restore) {
+      const parent = openPath.slice(0, depth);
+      setOpenPath(parent);
+      if (restore) tree.focus(parent);
+    },
+    dismiss,
+    select(item) {
+      if (!openRef.current || item.disabled || item.separator || item.children) return;
+      const action = item.onSelect;
+      dismiss(true);
+      action?.();
+    },
+    collisionPadding, maxHeight, menuMinWidth,
+  };
 
   return (
     <>
       {trigger({
-        ref: (el) => {
-          anchorRef.current = el;
-        },
+        ref: (element) => { anchorRef.current = element; },
         expanded: open,
-        onClick: () => {
-          if (disabled) return;
-          if (open) setOpenState(false);
-          else openMenu();
-        },
-        onKeyDown: (e) => {
-          if (disabled) return;
-          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            e.preventDefault();
+        onClick: () => { if (!disabled) { if (open) dismiss(); else openMenu(); } },
+        onKeyDown: (event) => {
+          if (disabled || event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            event.stopPropagation();
             if (!open) openMenu();
-            else setActiveIndex((i) => step(i, e.key === "ArrowDown" ? 1 : -1));
+            else tree.focus([]);
           }
         },
       })}
-
       <Popover
         open={open}
-        onOpenChange={setOpenState}
+        onOpenChange={(next) => { if (!next) dismiss(); }}
         anchorRef={anchorRef}
+        alignStartTo={alignStartTo}
+        floatingRef={hostRef}
         placement={placement}
         side={side}
         alignment={alignment}
@@ -219,44 +204,11 @@ export default function DropdownMenu({
         className={`ui-menu-popover ${className ?? ""}`}
         role="menu"
         ariaLabel={menuLabel}
+        restoreFocus={false}
+        layer={null}
+        isInside={isInside}
       >
-        <div className="ui-menu" ref={menuRef} onKeyDown={onMenuKeyDown}>
-          {items.map((it, i) => {
-            if (it.separator) {
-              return <div key={it.key} className="ui-menu-sep" role="separator" aria-hidden="true" />;
-            }
-            return (
-              <button
-                key={it.key}
-                id={`${menuId}-item-${i}`}
-                type="button"
-                role={it.radio ? "menuitemradio" : "menuitem"}
-                aria-checked={it.radio ? !!it.checked : undefined}
-                aria-disabled={it.disabled || undefined}
-                tabIndex={i === activeIndex ? 0 : -1}
-                className={`ui-menu-item ${it.checked ? "is-checked" : ""} ${it.danger ? "is-danger" : ""} ${
-                  it.disabled ? "is-disabled" : ""
-                } ${i === activeIndex ? "is-active" : ""}`}
-                onMouseEnter={() => !it.disabled && setActiveIndex(i)}
-                onClick={() => activate(i)}
-              >
-                {it.icon ? <span className="ui-menu-icon">{it.icon}</span> : null}
-                <span className="ui-menu-text">
-                  <span className="ui-menu-label">{it.label}</span>
-                  {it.description ? <em className="ui-menu-desc">{it.description}</em> : null}
-                </span>
-                {/* 单选项勾选标记：与右键菜单统一「选中」视觉词汇（此前仅底色+字重） */}
-                {it.trailing ? (
-                  <span className="ui-menu-trailing">{it.trailing}</span>
-                ) : it.radio ? (
-                  <span className="ui-menu-trailing" aria-hidden="true">
-                    {it.checked ? <Check size={14} strokeWidth={2.5} /> : null}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
+        {open ? <DropdownMenuLevel items={items} path={[]} tree={tree} hostRef={hostRef} /> : null}
       </Popover>
     </>
   );

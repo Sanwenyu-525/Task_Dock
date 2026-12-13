@@ -62,6 +62,48 @@ describe("Combobox", () => {
     expect(await screen.findByRole("option", { name: /任务二/ })).toBeTruthy();
   });
 
+  it.each([undefined, 2])("候选更新按值保留高亮，不替用户选邻项（批大小=%s）", async (pageSize) => {
+    const onChange = vi.fn();
+    const [first, current] = OPTIONS;
+    const next = { value: "t3", label: "任务三" };
+    const box = (options: typeof OPTIONS) =>
+      <Combobox value={null} options={options} onChange={onChange} ariaLabel="关联任务" pageSize={pageSize} />;
+    const view = render(box([first, current, next]));
+    const input = screen.getByRole("combobox", { name: "关联任务" });
+    const highlighted = () => document.getElementById(input.getAttribute("aria-activedescendant") ?? "");
+
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    await waitFor(() => expect(highlighted()?.textContent).toBe("任务二"));
+
+    view.rerender(box([current, next]));
+    expect(highlighted()?.textContent).toBe("任务二");
+
+    view.rerender(box([next]));
+    expect(input.getAttribute("aria-activedescendant")).toBeNull();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(highlighted()?.textContent).toBe("任务三");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("t3");
+  });
+
+  it("异步搜索首次结果到达时，仍可直接按 Enter 选择第一项", () => {
+    const onChange = vi.fn();
+    const box = (options: typeof OPTIONS) =>
+      <Combobox browse={false} value={null} options={options} onChange={onChange} ariaLabel="搜索任务" />;
+    const view = render(box([]));
+    const input = screen.getByRole("combobox", { name: "搜索任务" });
+    fireEvent.change(input, { target: { value: "任务" } });
+    expect(input.getAttribute("aria-activedescendant")).toBeNull();
+
+    view.rerender(box(OPTIONS));
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("t1");
+  });
+
   it("browse=false 是纯搜索：无下拉箭头、空查询不展开、清空即收起", async () => {
     const { container } = render(
       <Combobox

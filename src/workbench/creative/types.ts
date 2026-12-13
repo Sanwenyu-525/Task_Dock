@@ -117,6 +117,8 @@ export type ManuscriptReturnTarget =
   | ArcNodeReturnTarget
   | PresentationReturnTarget
   | SceneTarget
+  | CharacterProfileTarget
+  | { moduleId: "worldview"; entryId: string; fromChapterId?: string }
   | { moduleId: "threads"; threadId: string };
 
 export type CreativeNavigationTarget =
@@ -181,6 +183,8 @@ export interface CreativeModuleProps {
   rootExists: boolean;
   /** 已关联的开发项目 ID（开发工作台跳转用，可能为空）。 */
   devProjectId: string | null;
+  /** undefined：独立模块；null：壳层提供位置但尚未挂载。 */
+  headerActionHost?: HTMLElement | null;
   /** 统一提示通道：成功/失败/信息都走壳层横幅，便于验收观察。 */
   onNotice: (kind: CreativeNoticeKind, text: string) => void;
   /** 请求壳层切到另一个模块（跨模块跳转必须走它，不自己改 state）。 */

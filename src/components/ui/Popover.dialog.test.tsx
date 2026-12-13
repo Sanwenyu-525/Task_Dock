@@ -77,6 +77,36 @@ afterEach(() => {
 });
 
 describe("对话框内的弹层挂载", () => {
+  it("两层独立遮罩中展开选择器，Esc 逐层返回并保留内层草稿", async () => {
+    function Planning() {
+      const [outer, setOuter] = useState(true);
+      const [inner, setInner] = useState(false);
+      return <Dialog open={outer} title="需求详情" onClose={() => setOuter(false)}>
+        <button type="button" onClick={() => setInner(true)}>规划为功能</button>
+        <Dialog open={inner} title="纳入功能规划" onClose={() => setInner(false)}>
+          <input aria-label="功能描述" />
+          <Select ariaLabel="已有功能" value="a" options={OPTIONS} onChange={() => {}} />
+        </Dialog>
+      </Dialog>;
+    }
+    const user = userEvent.setup();
+    render(<Planning />);
+    await user.click(screen.getByRole("button", { name: "规划为功能" }));
+    const draft = screen.getByLabelText("功能描述") as HTMLInputElement;
+    await user.type(draft, "保留复核人");
+    const select = screen.getByRole("combobox", { name: "已有功能" });
+    await user.click(select);
+    expect(screen.getByRole("listbox")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getAllByRole("dialog")).toHaveLength(2);
+    expect(document.activeElement).toBe(select);
+    expect(draft.value).toBe("保留复核人");
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog", { name: "需求详情" })).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "纳入功能规划" })).toBeNull();
+  });
+
   it("Select 弹层挂进对话框遮罩，而不是 document.body", async () => {
     const user = userEvent.setup();
     render(<Harness />);

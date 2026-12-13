@@ -58,6 +58,17 @@
   caret-color: var(--input-caret-color);
 }
 
+/* 内嵌文本输入共享 SearchField 的原生编辑区规则；只拉伸内部，不改外壳尺寸。 */
+:where(input.input-embedded, .search-box input, .quick-add-row input, .apps-search input, .clip-search input, .ui-combobox input, .cap-input input):is(:not([type]), [type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="password"]) {
+  align-self: stretch;
+}
+
+/* 文本输入用系统插入光标与 I 形指针；不覆盖只读/禁用或非文本控件。 */
+:where(input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="password"]), textarea):not(:disabled):not([readonly]) {
+  cursor: text;
+}
+
+
 /* ── 搜索输入（SearchField）───────────────────────────────────── */
 /* 容器继续沿用 .search-box 的表面与 :focus-within 高亮（含两套预设的
    玻璃/内凹样式），这里只补尺寸、字体、光标与清空按钮占位，避免再造
@@ -76,6 +87,9 @@
 
 .ui-search .ui-search-input {
   min-width: 0;
+  min-block-size: 0;
+  padding-block: 0;
+  /* Same native caret metrics as the document-preview search. */
   font-size: var(--input-font-size);
   line-height: var(--input-line-height);
   caret-color: var(--input-caret-color);
@@ -106,11 +120,6 @@
 .ui-search--compact {
   min-height: 26px;
   padding: 2px var(--space-1) 2px 7px;
-}
-
-.ui-search--compact .ui-search-input {
-  font-size: var(--input-font-size);
-  line-height: var(--input-line-height);
 }
 
 /* 胶囊面板变体：结构仍由 SearchField 提供，只把表面/尺寸映射到 `--cap-*`
@@ -146,6 +155,15 @@
 .ui-search .ui-search-clear.is-hidden {
   visibility: hidden;
   pointer-events: none;
+}
+
+/* 尾随槽（结果计数或辅助按钮）：贴容器最右，不随清空按钮出现/消失而移动；
+   宽度由内容决定，输入框仍独占剩余空间。 */
+.ui-search .ui-search-trailing {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 0;
 }
 
 /* ── 状态徽标（StatusBadge）──────────────────────────────────── */

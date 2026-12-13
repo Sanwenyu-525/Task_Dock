@@ -113,6 +113,7 @@ export const messages = {
   "resource.analysis.cachedNote":
     "结果来自本会话最近一次扫描（{seconds} 秒前），未重新读取磁盘；点「重新分析」可刷新。",
   "resource.analysis.skippedLinks": "{count} 个链接已跳过（不跟随）。",
+  "resource.analysis.excludedProtected": "已排除 Task Dock 应用数据目录；统计不包含其内部文件和大小。",
   "resource.analysis.folders": "子目录占用",
   "resource.analysis.rootFiles": "根目录文件",
   "resource.analysis.rootFilesMeta": "{files} 个文件 · {percent}",

@@ -3,7 +3,7 @@
 //! 边界：
 //! - 网络请求只走 `shelf::url_download`（SSRF 防护、DNS 钉扎、逐跳重定向、超时与字节上限）；
 //! - 只信任网站自身声明（`link rel="icon"` / `shortcut icon` / `apple-touch-icon`），
-//!   没有声明才回退 `/favicon.ico`；不依赖第三方公共图标服务；
+//!   声明候选失败才回退 `/favicon.ico`；不依赖第三方公共图标服务；
 //! - 只接受 PNG/JPEG/GIF/WebP/ICO/BMP，SVG/HTML 等内容一律拒绝（不渲染不可信文本）；
 //! - 缓存按 origin 共享，7 天有效期，手动刷新可强制绕过；删除网址后按引用清理。
 
@@ -229,7 +229,10 @@ fn normalize_ico(bytes: &[u8]) -> Option<(Vec<u8>, &'static str)> {
         if size == 0 || offset < directory_end {
             continue;
         }
-        let Some(data) = offset.checked_add(size).and_then(|end| bytes.get(offset..end)) else {
+        let Some(data) = offset
+            .checked_add(size)
+            .and_then(|end| bytes.get(offset..end))
+        else {
             continue;
         };
         let expected = (dimension(row[0]), dimension(row[1]));
@@ -278,12 +281,16 @@ pub fn extract_icon_candidates(html: &str, base: &reqwest::Url) -> Vec<reqwest::
         let is_apple = rel.contains("apple-touch-icon");
         let is_mask = rel.contains("mask-icon");
         // SVG 声明不进入候选：后端没有可信栅格化流程时保持拒绝策略。
-        if !href.trim().is_empty() && !is_mask && (is_icon || is_apple) {
+        let svg_type = attr_value(tag, "type")
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("image/svg+xml"));
+        if !href.trim().is_empty() && !is_mask && !svg_type && (is_icon || is_apple) {
             if let Some(url) = resolve_icon_url(&effective, &href) {
-                if is_icon {
-                    primary.push(url);
-                } else {
-                    apple.push(url);
+                if !url.path().to_ascii_lowercase().ends_with(".svg") {
+                    if is_icon {
+                        primary.push(url);
+                    } else {
+                        apple.push(url);
+                    }
                 }
             }
         }
@@ -517,15 +524,20 @@ pub fn fetch(cache_dir: &Path, raw_url: &str, force: bool) -> AppResult<WebsiteF
     }
 
     let started = Instant::now();
+    let mut download = url_download::FaviconDownload::new(
+        force,
+        started + std::time::Duration::from_secs(FAVICON_BUDGET_SECS),
+    );
     // HTML 抓取失败不直接失败：仍尝试同 origin 的 /favicon.ico（很多站点拒绝整页抓取）。
     // 使用 `get_prefix`：大页面只读 head 前缀，不再因整页超过上限而整包拒绝。
-    let html = url_download::get_prefix(
-        &url,
-        "text/html,application/xhtml+xml",
-        MAX_HTML_BYTES,
-        "网站",
-    )
-    .ok();
+    let html = download
+        .get_prefix(
+            &url,
+            "text/html,application/xhtml+xml",
+            MAX_HTML_BYTES,
+            "网站",
+        )
+        .ok();
     let base = html
         .as_ref()
         .map(|fetched| fetched.final_url.clone())
@@ -534,41 +546,75 @@ pub fn fetch(cache_dir: &Path, raw_url: &str, force: bool) -> AppResult<WebsiteF
         .as_ref()
         .map(|fetched| String::from_utf8_lossy(&fetched.bytes).into_owned());
 
-    let mut candidates: Vec<reqwest::Url> = html_text
-        .as_deref()
-        .map(|text| extract_icon_candidates(text, &base))
-        .unwrap_or_default();
+    let (bytes, mime, source_url) = discover_icon(
+        html_text.as_deref(),
+        &base,
+        started,
+        |url, accept, max_bytes, what| download.get(url, accept, max_bytes, what),
+    )?;
+    let fetched_at = write_cache(cache_dir, &origin, mime, &source_url, &bytes)
+        .unwrap_or_else(crate::agents::now_iso);
+    Ok(WebsiteFavicon {
+        data_url: data_url(mime, &bytes),
+        mime: mime.to_string(),
+        source_url,
+        fetched_at,
+        cached: false,
+    })
+}
 
-    // Web App Manifest：只在预算内抓一次清单，按尺寸挑选声明图标。
-    if let Some(text) = html_text.as_deref() {
-        if started.elapsed().as_secs() < FAVICON_BUDGET_SECS {
-            if let Some(manifest_url) = extract_manifest_url(text, &base) {
-                if let Ok(manifest) = url_download::get(
+fn discover_icon(
+    html_text: Option<&str>,
+    base: &reqwest::Url,
+    started: Instant,
+    mut get: impl FnMut(&reqwest::Url, &str, u64, &str) -> AppResult<url_download::Fetched>,
+) -> AppResult<(Vec<u8>, &'static str, String)> {
+    let candidates = html_text
+        .map(|text| extract_icon_candidates(text, base))
+        .unwrap_or_default();
+    let mut manifest_url = html_text.and_then(|text| extract_manifest_url(text, base));
+    // 根目录回退保留独立名额：前面的声明候选再多也不能把它挤出尝试列表。
+    let mut attempts: std::collections::VecDeque<_> =
+        plan_icon_attempts(candidates, base, MAX_CANDIDATES).into();
+    let mut seen = std::collections::HashSet::new();
+    let mut last_error: Option<String> = None;
+    let mut tried = 0usize;
+    while let Some(candidate) = attempts.pop_front() {
+        if started.elapsed().as_secs() >= FAVICON_BUDGET_SECS {
+            last_error = Some("图标发现超过总耗时预算".into());
+            break;
+        }
+        // 走到根回退前才按需读取一次 Manifest，避免清单超时抢占可用 HTML 图标的预算。
+        if attempts.is_empty() && tried < MAX_CANDIDATES - 1 {
+            if let Some(manifest_url) = manifest_url.take() {
+                if let Ok(manifest) = get(
                     &manifest_url,
                     "application/manifest+json,application/json",
                     MAX_MANIFEST_BYTES,
                     "网站图标清单",
                 ) {
-                    candidates.extend(parse_manifest_icons(
-                        &String::from_utf8_lossy(&manifest.bytes),
-                        &manifest.final_url,
-                    ));
+                    attempts = plan_icon_attempts(
+                        parse_manifest_icons(
+                            &String::from_utf8_lossy(&manifest.bytes),
+                            &manifest.final_url,
+                        ),
+                        base,
+                        MAX_CANDIDATES,
+                    )
+                    .into();
+                } else {
+                    attempts.push_back(candidate);
                 }
+                continue;
             }
         }
-    }
-
-    // 根目录回退保留独立名额：前面的声明候选再多也不能把它挤出尝试列表。
-    let attempts = plan_icon_attempts(candidates, &base, MAX_CANDIDATES);
-    let mut last_error: Option<String> = None;
-    let mut tried = 0usize;
-    for candidate in attempts {
-        if started.elapsed().as_secs() >= FAVICON_BUDGET_SECS {
-            last_error = Some("图标发现超过总耗时预算".into());
-            break;
+        if (!attempts.is_empty() && tried >= MAX_CANDIDATES - 1)
+            || !seen.insert(candidate.as_str().to_string())
+        {
+            continue;
         }
         tried += 1;
-        let fetched = match url_download::get(
+        let fetched = match get(
             &candidate,
             "image/*,image/x-icon;q=0.9,*/*;q=0.5",
             MAX_ICON_BYTES,
@@ -594,15 +640,7 @@ pub fn fetch(cache_dir: &Path, raw_url: &str, force: bool) -> AppResult<WebsiteF
             continue;
         }
         let source_url = fetched.final_url.as_str().to_string();
-        let fetched_at = write_cache(cache_dir, &origin, mime, &source_url, &bytes)
-            .unwrap_or_else(crate::agents::now_iso);
-        return Ok(WebsiteFavicon {
-            data_url: data_url(mime, &bytes),
-            mime: mime.to_string(),
-            source_url,
-            fetched_at,
-            cached: false,
-        });
+        return Ok((bytes, mime, source_url));
     }
 
     Err(AppError::Unavailable(format!(
@@ -656,255 +694,4 @@ pub fn cache_exists(cache_dir: &Path, raw_url: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn base() -> reqwest::Url {
-        reqwest::Url::parse("https://example.com/docs/page").unwrap()
-    }
-
-    #[test]
-    fn origin_normalizes_port_and_case() {
-        let url = reqwest::Url::parse("HTTPS://Example.COM/a/b?x=1").unwrap();
-        assert_eq!(origin_of(&url), "https://example.com:443");
-        let other = reqwest::Url::parse("https://example.com:8443/x").unwrap();
-        assert_eq!(origin_of(&other), "https://example.com:8443");
-    }
-
-    #[test]
-    fn extracts_icon_and_shortcut_icon() {
-        let html = r#"
-          <html><head>
-            <link rel="shortcut icon" href="/static/fav.ico">
-            <link rel="icon" type="image/png" href="icon.png">
-            <link rel="apple-touch-icon" href="//cdn.example.com/touch.png">
-          </head></html>
-        "#;
-        let urls = extract_icon_candidates(html, &base());
-        assert_eq!(urls[0].as_str(), "https://example.com/static/fav.ico");
-        assert_eq!(urls[1].as_str(), "https://example.com/docs/icon.png");
-        assert_eq!(urls[2].as_str(), "https://cdn.example.com/touch.png");
-    }
-
-    #[test]
-    fn skips_mask_icon_and_unsafe_schemes() {
-        let html = r#"
-          <link rel="mask-icon" href="/mask.svg">
-          <link rel="icon" href="javascript:alert(1)">
-          <link rel="icon" href="data:image/png;base64,AAA">
-        "#;
-        assert!(extract_icon_candidates(html, &base()).is_empty());
-    }
-
-    #[test]
-    fn handles_unquoted_and_uppercase_attributes() {
-        let html = r#"<LINK REL=icon HREF=/favicon.png>"#;
-        let urls = extract_icon_candidates(html, &base());
-        assert_eq!(urls[0].as_str(), "https://example.com/favicon.png");
-    }
-
-    #[test]
-    fn root_fallback_keeps_slot_after_many_declarations() {
-        let mut html = String::from("<html><head>");
-        for index in 0..8 {
-            html.push_str(&format!(
-                "<link rel=\"icon\" href=\"/icons/{index}.png\">"
-            ));
-        }
-        html.push_str("</head></html>");
-        let candidates = extract_icon_candidates(&html, &base());
-        assert_eq!(candidates.len(), 8, "提取阶段不应提前截断");
-
-        let attempts = plan_icon_attempts(candidates, &base(), MAX_CANDIDATES);
-        assert_eq!(attempts.len(), MAX_CANDIDATES);
-        assert_eq!(
-            attempts.last().unwrap().as_str(),
-            "https://example.com/favicon.ico",
-            "6 个声明全部失败时仍必须尝试根目录图标"
-        );
-        // 声明去重且不重复尝试根目录
-        let mut seen = std::collections::HashSet::new();
-        for url in &attempts {
-            assert!(seen.insert(url.as_str()), "候选不得重复: {url}");
-        }
-    }
-
-    #[test]
-    fn manifest_icons_are_sorted_and_skip_svg() {
-        let manifest = r#"{
-          "icons": [
-            {"src": "/icons/48.png", "sizes": "48x48", "type": "image/png"},
-            {"src": "/icons/192.png", "sizes": "192x192", "type": "image/png"},
-            {"src": "/icons/vector.svg", "sizes": "any", "type": "image/svg+xml"}
-          ]
-        }"#;
-        let urls = parse_manifest_icons(manifest, &base());
-        assert_eq!(urls.len(), 2);
-        assert_eq!(urls[0].as_str(), "https://example.com/icons/192.png");
-        assert_eq!(urls[1].as_str(), "https://example.com/icons/48.png");
-    }
-
-    #[test]
-    fn base_href_changes_relative_resolution() {
-        let html = r#"<html><head><base href="https://cdn.example.com/app/">
-          <link rel="icon" href="icon.png">
-        </head></html>"#;
-        let urls = extract_icon_candidates(html, &base());
-        assert_eq!(urls[0].as_str(), "https://cdn.example.com/app/icon.png");
-    }
-
-    #[test]
-    fn decode_validation_rejects_corrupt_magic_and_accepts_real_png() {
-        assert!(normalize_decodable_icon(&png(1, 1), "image/png").is_some());
-        // 魔数正确但 IHDR 被截断：必须拒绝，不能只靠前缀判定。
-        let corrupt = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0D\x49\x48\x44\x52";
-        assert!(normalize_decodable_icon(corrupt, "image/png").is_none());
-        // 现有测试里的假图片 `AAAA` 不是合法 PNG。
-        assert!(normalize_decodable_icon(b"AAAA", "image/png").is_none());
-    }
-
-    #[test]
-    fn ico_picks_largest_entry_and_extracts_png() {
-        let small = png(16, 16);
-        let large = png(32, 32);
-        let ico = ico_with_entries(&[(16, &small), (32, &large)]);
-        let (bytes, mime) = normalize_decodable_icon(&ico, "image/x-icon").expect("应选中最大 PNG");
-        assert_eq!(mime, "image/png");
-        assert_eq!(bytes, large);
-    }
-
-    #[test]
-    fn ico_skips_bad_entries_and_rejects_an_undecodable_container() {
-        let small = png(16, 16);
-        let broken_dib = [0u8; 8];
-        let broken_png = b"\x89PNG\r\n\x1a\n";
-        let ico = ico_with_entries(&[(16, &small), (32, &broken_dib), (48, broken_png)]);
-        assert_eq!(normalize_decodable_icon(&ico, "image/x-icon"), Some((small, "image/png")));
-        let ico = ico_with_entries(&[(32, &broken_dib), (48, broken_png)]);
-        assert!(normalize_decodable_icon(&ico, "image/x-icon").is_none());
-    }
-
-    #[test]
-    fn decode_rejects_truncated_bmp_and_oversize_png() {
-        let mut bmp = [0u8; 26];
-        bmp[..2].copy_from_slice(b"BM");
-        bmp[18] = 1;
-        bmp[22] = 1;
-        assert!(normalize_decodable_icon(&bmp, "image/bmp").is_none());
-        assert!(normalize_decodable_icon(&png(MAX_ICON_DIMENSION + 1, 1), "image/png").is_none());
-    }
-
-    fn png(width: u32, height: u32) -> Vec<u8> {
-        use image::ImageEncoder;
-        let mut bytes = Vec::new();
-        image::codecs::png::PngEncoder::new(&mut bytes)
-            .write_image(&vec![255; (width * height * 4) as usize], width, height, image::ExtendedColorType::Rgba8)
-            .unwrap();
-        bytes
-    }
-
-    fn ico_with_entries(entries: &[(u8, &[u8])]) -> Vec<u8> {
-        let mut ico = vec![0, 0, 1, 0];
-        ico.extend_from_slice(&(entries.len() as u16).to_le_bytes());
-        let mut offset = 6 + (16 * entries.len()) as u32;
-        for (size, data) in entries {
-            ico.extend_from_slice(&[*size, *size, 0, 0, 1, 0, 32, 0]);
-            ico.extend_from_slice(&(data.len() as u32).to_le_bytes());
-            ico.extend_from_slice(&offset.to_le_bytes());
-            offset += data.len() as u32;
-        }
-        for (_, data) in entries {
-            ico.extend_from_slice(data);
-        }
-        ico
-    }
-
-    #[test]
-    fn sniff_image_mime_rejects_markup_and_accepts_magic() {
-        assert_eq!(
-            sniff_image_mime(b"\x89PNG\r\n\x1a\nrest"),
-            Some("image/png")
-        );
-        assert_eq!(
-            sniff_image_mime(&[0xFF, 0xD8, 0xFF, 0x00]),
-            Some("image/jpeg")
-        );
-        assert_eq!(sniff_image_mime(b"GIF89a...."), Some("image/gif"));
-        assert_eq!(sniff_image_mime(&[0, 0, 1, 0, 1, 0]), Some("image/x-icon"));
-        assert_eq!(sniff_image_mime(b"<svg xmlns=\"...\">"), None);
-        assert_eq!(sniff_image_mime(b"<html><body>"), None);
-        assert_eq!(sniff_image_mime(b""), None);
-    }
-
-    #[test]
-    fn cache_roundtrip_and_ttl() {
-        let dir = std::env::temp_dir().join(format!("td-fav-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let origin = "https://example.com:443";
-        let bytes = b"\x89PNG\r\n\x1a\npayload";
-        let at = write_cache(
-            &dir,
-            origin,
-            "image/png",
-            "https://example.com/i.png",
-            bytes,
-        )
-        .expect("写缓存");
-        let hit = read_cache(&dir, origin).expect("应命中缓存");
-        assert_eq!(hit.fetched_at, at);
-        assert!(hit.cached);
-        assert!(hit.data_url.starts_with("data:image/png;base64,"));
-        // 过期 = 未命中
-        let (_, meta_path) = cache_paths(&dir, origin);
-        let mut meta: CacheMeta =
-            serde_json::from_str(&std::fs::read_to_string(&meta_path).unwrap()).unwrap();
-        meta.fetched_at = "2000-01-01T00:00:00+00:00".into();
-        std::fs::write(&meta_path, serde_json::to_string(&meta).unwrap()).unwrap();
-        assert!(read_cache(&dir, origin).is_none());
-        // 内容与 mime 不一致 = 未命中
-        meta.fetched_at = crate::agents::now_iso();
-        meta.mime = "image/jpeg".into();
-        std::fs::write(&meta_path, serde_json::to_string(&meta).unwrap()).unwrap();
-        assert!(read_cache(&dir, origin).is_none());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn cleanup_respects_other_urls_on_same_origin() {
-        let dir = std::env::temp_dir().join(format!("td-fav-clean-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let db = Db::open_in_memory().unwrap();
-        let now = crate::agents::now_iso();
-        // 两个同 origin 的网址
-        db.with_conn(|conn| {
-            for (id, url) in [
-                ("a", "https://example.com/a"),
-                ("b", "https://example.com/b"),
-            ] {
-                conn.execute(
-                    "INSERT INTO navigation_targets
-                       (id, display_name, target_type, app_key, url, created_at, updated_at)
-                     VALUES (?1, ?2, 'url', ?3, ?3, ?4, ?4)",
-                    rusqlite::params![id, id, url, now],
-                )?;
-            }
-            Ok::<_, crate::error::AppError>(())
-        })
-        .unwrap();
-        let bytes = b"\x89PNG\r\n\x1a\nx";
-        write_cache(&dir, "https://example.com:443", "image/png", "u", bytes).unwrap();
-        assert!(cache_exists(&dir, "https://example.com/a"));
-        // 还有一个同 origin 网址：不删
-        cleanup_after_url_delete(&db, &dir, "https://example.com/a");
-        assert!(cache_exists(&dir, "https://example.com/b"));
-        // 删除最后一个后清理
-        db.with_conn(|conn| {
-            conn.execute("DELETE FROM navigation_targets WHERE id = 'b'", [])?;
-            Ok::<_, crate::error::AppError>(())
-        })
-        .unwrap();
-        cleanup_after_url_delete(&db, &dir, "https://example.com/b");
-        assert!(!cache_exists(&dir, "https://example.com/b"));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
+mod tests;

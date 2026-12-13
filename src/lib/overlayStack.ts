@@ -78,24 +78,6 @@ export function overlayStack(): readonly OverlayEntry[] {
   return stack;
 }
 
-/**
- * 嵌套深度：被其它已注册层的 DOM 根节点包含 → 属于更内层。
- *
- * React 的 effect 是「子先于父」执行的，所以嵌套弹层的注册顺序是反的
- * （内层先注册、外层后注册）。只看注册顺序会让外层反超内层，
- * 于是「任务编辑器里再开关联目标弹窗」时 Escape 会关掉编辑器而不是弹窗。
- * 用 DOM 包含关系判断深度可以纠正这一点。
- */
-function nestingDepth(entry: OverlayEntry, all: readonly OverlayEntry[]): number {
-  if (!entry.root) return 0;
-  let depth = 0;
-  for (const other of all) {
-    if (other === entry) continue;
-    if (other.root && other.root !== entry.root && other.root.contains(entry.root)) depth += 1;
-  }
-  return depth;
-}
-
 /** entry 的 DOM 根是否位于 other 的根内部（即 entry 是 other 的子层）。 */
 function isNestedIn(entry: OverlayEntry, other: OverlayEntry): boolean {
   return Boolean(
@@ -103,24 +85,25 @@ function isNestedIn(entry: OverlayEntry, other: OverlayEntry): boolean {
   );
 }
 
-/** 最高优先级的层；同种类时取嵌套更深的（同深度取最后注册的那个）。 */
-export function topOverlay(): OverlayEntry | undefined {
-  // 先按 DOM 包含关系收敛出最内层：内层弹层总是先于外层关闭，即使种类优先级不同
-  // （对话框内的菜单 kind=menu 低于 kind=dialog，但它是对话框遮罩的子节点）。
-  const innermost = stack.filter((e) => !stack.some((o) => o !== e && isNestedIn(o, e)));
+function topmost(entries: readonly OverlayEntry[]): OverlayEntry | undefined {
   let best: OverlayEntry | undefined;
-  let bestPriority = -1;
-  let bestDepth = -1;
-  for (const e of innermost) {
-    const p = KIND_PRIORITY[e.kind];
-    const d = nestingDepth(e, innermost);
-    if (p > bestPriority || (p === bestPriority && d >= bestDepth)) {
-      best = e;
-      bestPriority = p;
-      bestDepth = d;
-    }
+  for (const entry of entries) {
+    // React 子 effect 先注册。DOM 包含关系让内层先于父层响应。
+    if (entries.some((other) => isNestedIn(other, entry))) continue;
+    if (!best || KIND_PRIORITY[entry.kind] >= KIND_PRIORITY[best.kind]) best = entry;
   }
   return best;
+}
+
+export function topDialogOverlay(): OverlayEntry | undefined {
+  return topmost(stack.filter((entry) => entry.kind === "dialog"));
+}
+
+/** 先选最上层对话框，再在其内部按 DOM 嵌套关系和种类分发。 */
+export function topOverlay(): OverlayEntry | undefined {
+  const dialog = topDialogOverlay();
+  if (!dialog) return topmost(stack);
+  return topmost(stack.filter((entry) => entry === dialog || isNestedIn(entry, dialog)));
 }
 
 export function hasOverlay(kind?: OverlayKind): boolean {

@@ -1,4 +1,4 @@
-//! 轻量 Toast 队列：info/success/warning/error 四态 + 可选操作按钮（如「撤销」）。
+//! 轻量 Toast 栈，独立显示操作反馈，支持四种状态及可选的操作按钮。
 //!
 //! 交互契约：
 //! - 点击正文不关闭（无操作意义的关闭容易被误触）；关闭只走关闭按钮；
@@ -17,6 +17,8 @@ const KIND_ICON = {
   error: AlertCircle,
 } as const;
 
+const EXIT_MS = 240;
+
 function durationFor(toast: ToastData): number {
   if (toast.action) return 6000;
   if (toast.kind === "error" || toast.kind === "warning") return 8000;
@@ -24,20 +26,28 @@ function durationFor(toast: ToastData): number {
 }
 
 function ToastItem({ toast, onDismiss }: { toast: ToastData; onDismiss: (id: number) => void }) {
-  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [exiting, setExiting] = useState(false);
+  const paused = !exiting && (hovered || focused);
+  const { id } = toast;
+  const duration = durationFor(toast);
 
   useEffect(() => {
     if (paused) return;
-    const t = window.setTimeout(() => onDismiss(toast.id), durationFor(toast));
-    return () => window.clearTimeout(t);
-  }, [paused, toast, onDismiss]);
+    const fade = window.setTimeout(() => setExiting(true), duration - EXIT_MS);
+    const dismiss = window.setTimeout(() => onDismiss(id), duration);
+    return () => {
+      window.clearTimeout(fade);
+      window.clearTimeout(dismiss);
+    };
+  }, [duration, id, onDismiss, paused]);
 
   const Icon = KIND_ICON[toast.kind] ?? Info;
-  // 悬停给出完整诊断：错误码 + 技术细节，正文保持简洁安全
-  const tip =
+  const diagnostic =
     toast.kind === "error" || toast.kind === "warning"
-      ? [toast.code, toast.message, toast.detail].filter(Boolean).join(" · ")
-      : undefined;
+      ? [toast.code, toast.detail].filter((value) => value && value !== toast.message)
+      : [];
 
   return (
     <div
@@ -45,14 +55,27 @@ function ToastItem({ toast, onDismiss }: { toast: ToastData; onDismiss: (id: num
       // 错误用 alert（立即播报），其余用 status；Toast 不是导航目标，不抢焦点
       role={toast.kind === "error" ? "alert" : "status"}
       aria-atomic="true"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
+      data-phase={exiting ? "exiting" : undefined}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+      }}
     >
       <Icon size={13} className="toast-icon" aria-hidden="true" />
-      {/* 单行省略避免撑破布局；错误文案可能很长，hover 时用 data-tip 给出完整内容以便诊断 */}
-      <span className="toast-message" data-tip={tip}>
+      <span
+        className="toast-message"
+        data-tip={diagnostic.join(" · ") || undefined}
+        onMouseEnter={(event) => {
+          const message = event.currentTarget;
+          const parts = message.scrollWidth > message.clientWidth + 1
+            ? [toast.message, ...diagnostic]
+            : diagnostic;
+          if (parts.length) message.dataset.tip = parts.join(" · ");
+          else delete message.dataset.tip;
+        }}
+      >
         {toast.message}
       </span>
       {toast.action && (
@@ -100,8 +123,8 @@ export default function Toast({ toasts: controlledToasts, onDismiss }: ToastProp
   if (list.length === 0) return null;
   return (
     <div className="toast-stack" role="region" aria-label="操作提示">
-      {list.map((t) => (
-        <ToastItem key={t.id} toast={t} onDismiss={dismiss} />
+      {list.map((toast) => (
+        <ToastItem key={toast.id} toast={toast} onDismiss={dismiss} />
       ))}
     </div>
   );

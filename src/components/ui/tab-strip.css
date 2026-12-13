@@ -41,6 +41,10 @@
   /* 首帧测量前不画，避免从左上角滑入。 */
   visibility: hidden;
   pointer-events: none;
+}
+
+/* Let the initial measured position paint immediately; only real tab switches enable motion. */
+:where([data-tab-motion="slide"]) > .ui-tab-pill {
   transition:
     transform 180ms cubic-bezier(0.2, 0, 0, 1),
     width 180ms cubic-bezier(0.2, 0, 0, 1),

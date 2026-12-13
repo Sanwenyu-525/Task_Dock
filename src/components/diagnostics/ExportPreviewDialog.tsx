@@ -112,9 +112,6 @@ export default function ExportPreviewDialog({
       title={t("diagnosticsCenter.exportPreview.title")}
       footer={
         <>
-          <button type="button" className="btn" onClick={onCancel} disabled={exporting}>
-            {t("diagnosticsCenter.exportPreview.cancel")}
-          </button>
           <button
             type="button"
             className="btn primary"
@@ -129,6 +126,9 @@ export default function ExportPreviewDialog({
                 ? t("diagnosticsCenter.exportPreview.busy")
                 : t("diagnosticsCenter.exportPreview.confirm")}
             </span>
+          </button>
+          <button type="button" className="btn" onClick={onCancel} disabled={exporting}>
+            {t("diagnosticsCenter.exportPreview.cancel")}
           </button>
         </>
       }

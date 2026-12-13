@@ -63,12 +63,18 @@ export function useTabStrip<T extends HTMLElement = HTMLDivElement>(
   }: TabStripOptions = {},
 ): TabStripHandle<T> {
   const stripRef = useRef<T | null>(null);
+  const lastPosition = useRef<{ strip: T; item: HTMLElement } | null>(null);
 
   useLayoutEffect(() => {
     const strip = stripRef.current;
     if (!strip) return;
-    if (!enabled) {
+    const clearGeometry = () => {
+      lastPosition.current = null;
       strip.removeAttribute("data-tab-pill");
+      strip.removeAttribute("data-tab-motion");
+    };
+    if (!enabled) {
+      clearGeometry();
       return;
     }
 
@@ -79,9 +85,14 @@ export function useTabStrip<T extends HTMLElement = HTMLDivElement>(
       frame = null;
       const active = strip.querySelector<HTMLElement>(activeSelector);
       if (!active) {
-        strip.removeAttribute("data-tab-pill");
+        clearGeometry();
         return;
       }
+      // The first visible position must not animate from the unmeasured 0×0 box.
+      const previous = lastPosition.current;
+      if (previous?.strip !== strip) strip.removeAttribute("data-tab-motion");
+      else if (previous.item !== active) strip.setAttribute("data-tab-motion", "slide");
+      lastPosition.current = { strip, item: active };
       applyGeometry(strip, active);
     };
 

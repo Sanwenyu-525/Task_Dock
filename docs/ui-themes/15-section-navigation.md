@@ -204,6 +204,72 @@ interface SectionNavigationProps {
 - **纵向导航**。Agent、微件、资源管理和沉浸工作空间用自己的侧栏规则。资源管理「概览」按冻结契约绘制。
 - **独立宿主**。主窗口与胶囊的拖动、固定和展开入口沿用宿主管理。Android 的原生 TabBar 由移动端主题管理。
 
+### 9.4 第二轮源码盘点（2026-12-07，main@6d1e2a6）
+
+用 `git grep --untracked -n -E 'ui-horizontal-tabs|<SectionTabs|<SectionNavigation|role=.tablist'` 核对桌面源码，按渲染入口登记，而不是看到 `role="tablist"` 就套页面样式。Tabs / Nav 指公共组件；共享 CSS 指保留自定义结构、直接接入 `.ui-horizontal-tabs`；局部列记录样式归属，不等同于覆盖选中外观。重复渲染分支共用一行时注明。
+
+| 页面 | 文件 / 组件 | 实际交互 | 外观 | 复用方式 | 局部样式与差异 | 处理 |
+|---|---|---|---|---|---|---|
+| 能力中心 | `src/components/capability/CapabilityCenterPanel.tsx` | 能力模块内容面板 | A | Tabs | 栏位布局 | 保留 |
+| Agent 接入 | `src/components/capability/AgentAccessSection.tsx` | 接入内容面板 | A | Tabs | - | 保留 |
+| 知识文档 | `src/components/capability/knowledge/DocDetailColumn.tsx` | 预览 / 诊断 / 关联面板 | A | Tabs | 栏位布局 | 保留 |
+| MCP 详情 | `src/components/capability/mcp/McpDetailPanel.tsx` | 服务详情面板 | A | Tabs | - | 保留 |
+| MCP 调试 | `src/components/capability/mcp/McpCallDebugger.tsx` | 表单 / JSON 切换 | C | 自定义 | mcp-mode-switch 局部样式 | 保留 |
+| Skill 紧凑栏 | `src/components/capability/SkillsSection.tsx` | 窄宽导航及进入详情后的焦点定位，group | A | 共享 CSS | skills.css 可见性；skillGuide.css 布局和状态细节 | 保留 |
+| Skill 详情 | `src/components/capability/skills/SkillDetailPane.tsx` | 说明 / 来源与风险等互斥详情；保留编辑离开门禁，group | A | 共享 CSS | skillGuide.css 布局和悬停 | 保留 |
+| 诊断中心 | `src/components/diagnostics/DiagnosticsCenterPanel.tsx` | 诊断内容面板 | A | Tabs | diag-tabs 布局 | 保留 |
+| 协作中心 | `src/components/collab/CollabPanel.tsx` | 协作内容面板 | A | Tabs | 工具栏布局 | 保留 |
+| 原型编辑 | `src/components/collab/editors/PrototypePageManager.tsx` | 编辑文档内部页面，不切工作台 | C | 自定义 | proto-page-tabs 局部选中面 | 保留 |
+| 收集与暂存 | `src/components/collection/CollectionPanel.tsx` | 收集箱 / 暂存 / 便笺内容面板 | A | Tabs | collection-tabs 布局 | 保留 |
+| 胶囊快速收集 | `src/components/capsule/InboxLite.tsx` | 快速收集 / 文件内容面板 | A | Tabs | 胶囊容器布局 | 保留 |
+| 胶囊筛选 | `src/components/capsule/PanelKit.tsx` | 同一面板按范围筛选 | C | 自定义 | cap-seg 局部分段 | 保留 |
+| 组件库 | `src/components/component-library/ComponentLibraryPanel.tsx` | 组件 / 工程索引 / 设计系统 | A | Tabs | cl-tabsbar 布局 | 保留 |
+| 组件库专注 | `src/components/component-library/FocusWorkbench.tsx` | 专注检查器面板 | A | Tabs | 检查器容器 | 保留 |
+| 组件库元数据 | `src/components/component-library/MetadataInspector.tsx` | 目录检查器详情面板 | A | Tabs | 检查器容器 | 保留 |
+| 组件库示例 | `src/components/component-library/preview/scenarios/navigation.tsx` | 两个真实公共组件示例，非业务页面 | A | Tabs + Nav | 演示容器 | 保留 |
+| 剪贴板侧栏 | `src/components/clipboard/ClipboardWorkspace.Sidebar.tsx` | 历史 / 分组主视图 | A | 共享 CSS + hook | 等宽、计数及滚动 | 保留 |
+| 剪贴板富文本详情 | `src/components/clipboard/ClipboardItemDetail.HtmlBlock.tsx` | 同一项目的富文本展示切换 | C | 自定义 | clip-view-tabs 局部选中面 | 保留 |
+| 剪贴板文本详情 | `src/components/clipboard/ClipboardItemDetail.TextBlock.tsx` | 同一项目的文本展示切换 | C | 自定义 | clip-view-tabs 局部选中面 | 保留 |
+| 文件工具栏：来源 | `src/components/files/FilesWorkspaceToolbar.tsx` | 文件 / 回收站内容面板 | A | 共享 CSS | files.css 不同项目上下文的尺寸 | 保留 |
+| 文件工具栏：项目范围 | `src/components/files/FilesWorkspaceToolbar.tsx` | 当前项目 / 全局文件，改变数据范围 | B | 自定义 | files.css 分段面和宽度预算 | 保留 |
+| 文件窗格目录 | `src/components/files/FilePane.tsx` | 多目录实例与关闭、拖动、溢出管理 | 文档标签 | 自定义 | files.css 文档标签样式，非页面轨道 | 保留 |
+| 文件详情 | `src/components/files/FilePreviewPane.tsx` | 属性 / 预览面板，邻接预览工具 | A | 共享 CSS | files.css 布局与工具容器 | 保留 |
+| 文件文本预览 | `src/components/files/preview/FileTextPreview.tsx` | 阅读 / 源码的显示模式 | C | 自定义 | 预览专用布局 | 保留 |
+| 传输 / 暂存盘 | `src/components/transfer/TransferPanel.tsx` | 同级传输内容面板 | A | 共享 CSS | transfer.css 轨道布局 | 保留 |
+| 手机互传 | `src/components/mobile/MobileTransferPanel.tsx` | 同级传输内容面板 | A | 共享 CSS | mobile-page.css 图文、窄窗和局部焦点声明 | 保留 |
+| 设置分类 | `src/components/settings/SettingsNavigation.tsx` | 窄窗为分类路由 group；宽窗为纵向侧栏 | A / 纵向 | 窄窗共享 CSS | settings-page.css 布局及悬停，保留纵向规则 | 保留 |
+| 保险箱 / 安全设置 | `src/components/vault/VaultPanel.tsx` | 安全设置下的同级面板 | A | 共享 CSS | vault-ui.css 轨道布局 | 保留 |
+| 保险箱 / 解锁 | `src/components/vault/VaultPanel.tsx` | 解锁方法互斥 | B | 自定义 | vault-ui.css 显式 segmented 隔离选中面 | 保留 |
+| 内部路线图 | `src/components/roadmap/PlanningCenterPanel.tsx` | 内置路线图 / 协作内容面板 | A | Tabs | 栏位布局 | 保留 |
+| 规划工作区 | `src/components/roadmap/PlanningWorkspace.tsx` | 嵌入与完整两条渲染路径的同级视图 | A | 共享 CSS | styles.css 轨道布局，保留外层操作 | 保留 |
+| 项目管理 | `src/workbench/ProjectManagementPanel.tsx` | 项目计划内容面板；内部规划视图模式另为分段控件 | A + C | Tabs + 自定义 | 项目管理布局，模式不铺页面底线 | 保留 |
+| 工作空间工作台 | `src/workbench/ProjectWorkspacePanel.tsx` | 一级模块与二级子模块 | A | Nav | 工作台布局，布局按钮独立于轨道 | 保留 |
+| 沉浸工作空间 | `src/workbench/WorkspaceNavigation.tsx` | 纵向模块列表及展开分组子项 | 纵向 | Nav | 保留展开层级及侧栏选中面 | 保留 |
+| Git 工作区 | `src/workbench/creative/development/GitRiskPanel.tsx` | 变更文件 / 分支与 Worktree；由 data-active 标记 | A | 共享 CSS | d1.css 布局；ARIA tablist 的按钮未声明 tab 角色，待协调 | 保留外观；语义待修 |
+| 开发事项模式 | `src/workbench/creative/development/ItemsPanel.tsx` | 同一批事项的看板 / 列表 | C | 自定义 + hook | d1.css 显式分段，不混用 Git 轨道 | 保留 |
+| 研发管理 | `src/workbench/creative/development/lifecycle/LifecycleWorkspace.tsx` | 工作项视图面板 | A | Tabs | lifecycle.css 宽度布局 | 保留 |
+| 游戏内容对象 | `src/workbench/creative/game/GameObjectWorkbench.tsx` | 对象内容、事项、反馈、验收与交接面板 | A | Tabs | 对象工作台容器 | 保留 |
+| 游戏阶段档案 | `src/workbench/creative/game/lifecycle/GameLifecyclePanel.tsx` | 阶段证据 / 决策历史 | A | Tabs | 档案容器 | 保留 |
+| 小说本章资料 | `src/workbench/creative/novel/ChapterContextPanel.tsx` | 按人物 / 地点等过滤同一批资料 | C | 自定义 | 章资料分段样式 | 保留 |
+| 小说人物弧光 | `src/workbench/creative/novel/CharacterArcPanel.tsx` | 人物弧光 / 关系阶段 | A | Tabs | 容器 | 保留 |
+| 小说场景详情 | `src/workbench/creative/novel/ScenePlanningPanel.tsx` | 场景信息 / 关联 | A | Tabs | 容器 | 保留 |
+| 小说设定图谱 | `src/workbench/creative/novel/SettingsGraphPanel.tsx` | 同一图谱的视图模式 | C | 自定义 | 图谱分段样式 | 保留 |
+| 小说故事规划 | `src/workbench/creative/novel/StoryPlanningPanel.tsx` | 规划内容面板，离开门禁与禁用保留 | A | Tabs | 容器 | 保留 |
+| 小说时间轴模式 | `src/workbench/creative/novel/TimelinePanel.tsx` | 时间轴的显示方式 | C | Tabs (segmented) | 无页面底线，保留选中块 | 保留 |
+| 小说时间轴详情 | `src/workbench/creative/novel/TimelinePanel.tsx` | 事件详情同级面板 | A | Tabs | 编辑离开保护 | 保留 |
+| Agent 侧栏 | `src/components/agents/AgentPanel.tsx` | 纵向模块导航 | 纵向 | 自定义 | 局部侧栏 | 保留 |
+| Agent 统计 | `src/components/agents/stats/AgentStatsView.tsx` | 时间范围和来源两组筛选 | C | 自定义 | 公共 seg-group | 保留 |
+| 全局搜索 | `src/components/global-search/GlobalSearchDialog.tsx` | 按类别过滤查询结果 | C | 自定义 | gs-cats 搜索筛选 | 保留 |
+| 便笺编辑器 | `src/components/notes/NoteEditor.tsx` | 查看 / 编辑的正文模式 | C | 自定义 | 公共 seg-group 与本地布局 | 保留 |
+| 便笺列表 | `src/components/notes/NotesPanel.tsx` | 过滤便笺集合 | C | 自定义 | 公共 seg-group 与本地布局 | 保留 |
+| 资源分类 | `src/components/resource/ResourceManagementPanel.Tabs.tsx` | 纵向资源类别，概览选中态冻结 | 纵向 | 自定义 | 冻结样式，不接横向 Token 覆盖 | 保留 |
+| 微件管理 | `src/components/widgets/WidgetsPanel.tsx` | 纵向管理面板 | 纵向 | 自定义 | 独立纵向选中面 | 保留 |
+
+不把 CSS 定义、`useTabStrip` 的使用示意及键盘命中选择器算作页面入口；组件库示例单独记为演示。根目录 `src/` 是当前 Vite 桌面入口；另扫描到的 `src-tauri/components/` 镜像不混入当前页面数量或本轮样式改造。Android 原生 TabBar 不使用该 CSS；保持原作用域。
+
+静态 CSS 守卫负责检查选择器、Token、透明选中面、两种底线实现、分段及焦点；组件测试负责语义、键盘与观察器驱动的重新定位，两者都不验证实际 CSS 计算值或桌面截图。实际运行按主题预设 × 明暗分别检查计算样式；七个入口、窄窗和长标签单独取证。缺少隔离当前 Dev 时明确记为未验证。本轮运行门禁、复现脚本及证据见[第二轮验收记录](evidence/horizontal-navigation-round2-20261207/README.md)。Git 工作区当前是带 `data-active` 的按钮组，但容器声明了 tablist，子按钮没有对应 tab role；不调整已有外观，不把该语义缺口算作通过。
+
+
 ## 10. 横向 tab 动画抽全局（2026-11-24）
 
 以下记录首次落地滑动指示条时的变体。当前页面导航和分段外观见 §3.4。
@@ -220,5 +286,27 @@ interface SectionNavigationProps {
 ADR 取舍：没有把指示条做成 `SectionTabs` 内部私有实现，而是独立 hook + CSS 双层，
 原因是后续 `clip-side-sections` 这类「轨道外观不同但动画要一致」的用例必须能复用，
 否则会重新长出第二套私有动画（本次之前的 `.clip-side-indicator` 就是例子）。
+
+## 11. 全局导航层级治理（2026-12-12）
+
+以[全局导航审计清单](23-global-navigation-audit.md)登记各模块归属、状态边界和待验证项。
+本节规定导航职责与整改准入；§9 是历史样式盘点，不作为最新业务层级和验收状态的依据。
+
+| 层级 | 判定 | 默认呈现 |
+|---|---|---|
+| 全局入口 | 切产品模块，拥有稳定注册 ID | 全局侧栏；不得与项目内导航做成一行同权控件 |
+| 业务导航 | 切业务对象、流程或职责边界 | 现有页面导航、工作空间模块条或侧栏；明确当前项目及领域 |
+| 局部切换 | 同域数据投影、范围、状态或编辑模式 | 工具栏中的轻量分段/选择器；空间不足时用可达的下拉或横向滚动 |
+| 业务操作 | 创建、导入、刷新、排序、搜索等命令 | 操作按钮、输入框、菜单；不使用页签表达命令 |
+| 对象详情 | 查看、编辑同一对象的局部内容 | 详情区、抽屉或独立页；允许有明确归属的局部标签，不成为父页面第二条主导航 |
+
+全局导航独立于当前页面计算；页面内原则上最多两层业务导航，不允许叠放三条同权横向轨道。
+跨域但同对象的局部面板不应被伪装为同一数据集的视图。同域但不同数据投影可以共用轻量切换入口，
+并不意味着接口、缓存、权限或数据依赖相同。不得通过隐藏入口、抹掉当前位置或合并真实业务边界来降层。
+
+- **语义与可达**：页面用 `SectionNavigation`，互斥内容面板用 `SectionTabs`；仅换外观时保持角色、键盘契约及面板关联 ID。分段选择保留其原有 Tab、单选或 pressed 语义，禁用项和焦点保持可辨。按内容优先级收缩；若轨道溢出，最后一项必须能经键盘及指针到达，焦点与选中项不能被裁切，不给页面引入横向溢出。
+- **状态与权限**：保持稳定路由、深链接、返回目标、项目及对象作用域、模块显隐顺序、未保存守卫和归档/权限门禁；业务导航和视图切换不要各造一套路由。公开导航与后端访问权限分开，不能以隐藏入口代替门禁。对刷新、返回、切项目分别声明哪些状态持久、哪些状态可重置；测试中验证异步旧响应不会覆盖新范围。
+- **视觉作用域**：业务页签选中外观按既有主题规范，保留已有适用的浅色白色选中设计；局部控件视觉弱于业务导航，不把白底或紫色底强制铺给所有轨道。横向下划线样式的**未选中悬停**上角圆、下角直，作用域仅为该类轨道；不套到选中项、纵向导航、segmented 或文件夹/目录选中面。悬停不能替代选中标记、键盘焦点或禁用状态。
+- **验收**：组件测试覆盖键盘、ARIA、状态和落点，不能替代 1280×800、1440×900、1920×1080 与紧凑窗口/侧栏折叠的开发态截图及实际布局；覆盖普通和沉浸宿主。未执行的检查明确记为未验证。
 
 

@@ -145,6 +145,8 @@ export default function HistoryPanel() {
   const [inboxTotal, setInboxTotal] = useState(0);
   const [hasNew, setHasNew] = useState(false);
   const [loadingMore, setLoadingMore] = useState<"events" | "notifications" | null>(null);
+  const requestSeq = useRef(0);
+  const [readError, setReadError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   const [sourceFilter, setSourceFilter] = useState("all");
@@ -179,14 +181,16 @@ export default function HistoryPanel() {
 
   const refresh = useCallback(
     async (mode: "replace" | "merge") => {
-      const key = queryKeyRef.current;
+      const key = queryKey;
+      const seq = ++requestSeq.current;
+      setReadError(null);
       try {
         const [np, ep, stats] = await Promise.all([
           notificationPage({ ...queryOpts, limit: PAGE }),
           listAgentEvents(PAGE, queryOpts),
           notificationInboxStats(),
         ]);
-        if (queryKeyRef.current !== key) return; // 筛选已变化，丢弃旧响应
+        if (seq !== requestSeq.current || queryKeyRef.current !== key) return; // 筛选已变化，丢弃旧响应
         setUnread(stats.unread);
         setInboxTotal(stats.total);
         setNotificationsTotal(np.filtered_total);
@@ -206,10 +210,11 @@ export default function HistoryPanel() {
         }
         setLoaded(true);
       } catch (err) {
-        showToast(`加载历史失败：${String(err)}`, { kind: "error" });
+        if (seq !== requestSeq.current || queryKeyRef.current !== key) return;
+        setReadError(String(err));
       }
     },
-    [applyFirstPages, queryOpts, showToast],
+    [applyFirstPages, queryKey, queryOpts],
   );
 
   // 页面活跃态（消费者门控）：完整面板不可见（停靠胶囊、极简/紧凑模式）时
@@ -437,6 +442,7 @@ export default function HistoryPanel() {
           {TIME_FILTERS.map((t) => (
             <button
               key={t.id}
+              aria-pressed={timeFilter === t.id}
               className={`seg-btn ${timeFilter === t.id ? "active" : ""}`}
               onClick={() => setTimeFilter(t.id)}
             >
@@ -462,6 +468,7 @@ export default function HistoryPanel() {
           ).map((k) => (
             <button
               key={k.id}
+              aria-pressed={kindFilter === k.id}
               className={`seg-btn ${kindFilter === k.id ? "active" : ""}`}
               onClick={() => setKindFilter(k.id)}
             >
@@ -500,7 +507,13 @@ export default function HistoryPanel() {
 
       {/* 时间轴：筛选条与「有新记录」提示固定，只有时间轴列表滚动 */}
       <div className="page-scroll history-timeline">
-        {!loaded && <div className="empty-hint">{tr("history.loading")}</div>}
+        {readError !== null && (
+          <div className="empty-hint error-text" role="alert">
+            {readError}{" "}
+            <button type="button" className="btn sm" onClick={() => void refresh(loaded ? "merge" : "replace")}>{tr("common.retry")}</button>
+          </div>
+        )}
+        {!loaded && readError === null && <div className="empty-hint" role="status">{tr("history.loading")}</div>}
         {loaded && total === 0 && (
           <EmptyState
             icon={<Inbox size={22} />}

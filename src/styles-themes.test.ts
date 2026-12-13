@@ -13,6 +13,7 @@
 // 也不需要给 tsconfig 加 @types/node。
 import { describe, expect, it } from "vitest";
 import themesCss from "./styles-themes.css?raw";
+import tokensCss from "./styles-tokens.css?raw";
 import { stylesUiCss as uiCss } from "./styles-ui-source";
 import appCss from "./styles.css?raw";
 import componentsCss from "./styles-components.css?raw";
@@ -417,11 +418,14 @@ describe("停靠态根窗口（胶囊模式）", () => {
 });
 
 describe("Toast 视觉锚点", () => {
-  it("队列中心落在窗口对角线交点上方 20% 视口高度（top 30% + 自身居中）", () => {
+  it("普通 Toast 以实际气泡中心对齐视口 50% / 20%，短窗保留边距", () => {
     const stack = /^\.toast-stack\s*\{([\s\S]*?)\}/m.exec(stripComments(appCss));
     expect(stack, "styles.css 缺少 .toast-stack").toBeTruthy();
-    expect(stack![1]).toMatch(/top:\s*30%/);
-    expect(stack![1]).toMatch(/transform:\s*translate\(-50%,\s*-50%\)/);
+    expect(stack![1]).toMatch(/left:\s*50%/);
+    expect(stack![1]).toMatch(/--toast-anchor-y:\s*20vh/);
+    expect(stack![1]).toMatch(/top:\s*var\(--toast-anchor-y\)/);
+    expect(stack![1]).toMatch(/transform:\s*translate\(-50%,\s*clamp\(/);
+    expect(stack![1]).toContain("100vh - var(--toast-anchor-y) - 100% - var(--toast-edge-gap)");
     // 旧的底部锚点必须移除，否则 top/bottom 同时生效会把队列拉满整个窗口
     expect(stack![1]).not.toMatch(/bottom:\s*\d/);
   });
@@ -1234,10 +1238,10 @@ describe("胶囊面板共享输入与添加入口", () => {
     expect(compactBox![1]).toMatch(/min-height:\s*26px/);
     expect(compactBox![1]).toMatch(/padding:\s*2px var\(--space-1\) 2px 7px/);
 
-    const compactInput = /\.ui-search--compact \.ui-search-input\s*\{([\s\S]*?)\}/.exec(uiCss);
-    expect(compactInput?.[1], "缺少 compact 搜索输入字号规则").toBeTruthy();
-    expect(compactInput![1]).toMatch(/font-size:\s*var\(--input-font-size\)/);
-    expect(compactInput![1]).not.toMatch(/--input-font-size-sm/);
+    const sharedInput = /\.ui-search \.ui-search-input\s*\{([^{}]*)\}/.exec(uiCss);
+    expect(sharedInput?.[1]).toMatch(/font-size:\s*var\(--input-font-size\)/);
+    expect(sharedInput?.[1]).toMatch(/line-height:\s*var\(--input-line-height\)/);
+    expect(uiCss).not.toMatch(/\.ui-search--compact \.ui-search-input\s*\{[^}]*font-size:/);
 
     const capsuleBox = /\.ui-search\.ui-search--capsule\s*\{([\s\S]*?)\}/.exec(uiCss);
     expect(capsuleBox?.[1], "缺少胶囊搜索容器规则").toBeTruthy();
@@ -1288,6 +1292,9 @@ describe("输入框光标可读性", () => {
     }
     // 令牌定义本身指向 accent（主题色），随预设/明暗联动。
     expect(uiCss).toMatch(/--input-caret-color:\s*var\(--accent\)/);
+    const themeCaretValues = [...stripComments(tokensCss).matchAll(/--input-caret-color:\s*([^;}]+)/g)]
+      .map(([, value]) => value.trim());
+    expect(themeCaretValues).toEqual(["var(--color-brand)", "var(--color-brand)"]);
   });
 });
 

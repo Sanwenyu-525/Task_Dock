@@ -26,6 +26,7 @@ import { attachDragCursorSession } from "../lib/dragCursorSession";
 import { PRESET_LABELS, VISUAL_PRESETS, resolveVisualPreset } from "../lib/theme";
 import { resolveWindowMode } from "../lib/windowMode";
 import DropdownMenu, { type DropdownMenuItem } from "./ui/DropdownMenu";
+import { preserveModalFocus } from "./ui/windowChrome";
 
 /**
  * 界面形态菜单项：顺序即产品概念优先级——快捷工具面板、极简悬浮在前，
@@ -367,12 +368,14 @@ export default function TitleBar({ inert = false }: { inert?: boolean }) {
             <Clipboard size={14} />
           </button>
         )}
-        <button className="icon-btn win-btn" data-tip="最小化" aria-label="最小化" onClick={() => getCurrentWindow().minimize()}>
-          <Minus size={14} />
-        </button>
-        <button className="icon-btn win-btn" data-tip={closeTip} aria-label="关闭窗口" onClick={requestClose}>
-          <X size={14} />
-        </button>
+        <div className="window-chrome-controls main-window-controls" onMouseDown={preserveModalFocus}>
+          <button type="button" className="icon-btn win-btn" data-tip="最小化" aria-label="最小化" onClick={() => getCurrentWindow().minimize()}>
+            <Minus size={14} />
+          </button>
+          <button type="button" className="icon-btn win-btn" data-tip={closeTip} aria-label="关闭窗口" onClick={requestClose}>
+            <X size={14} />
+          </button>
+        </div>
       </div>
     </div>
   );

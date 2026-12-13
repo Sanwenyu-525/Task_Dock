@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { VisualSourceFeature, WorkspaceVisualTarget } from "./workspaceVisualFocus";
 import type { Task } from "../lib/bridge";
 import { activeTabGuard } from "../lib/tabGuard";
 
@@ -107,15 +108,14 @@ export interface ToastData {
   code?: string;
   /** 可核验的技术细节（悬停可见），不进入正文 */
   detail?: string;
-  /** 入队时间戳：用于相同消息短时间去重 */
+  /** 入队时间戳 */
   at: number;
 }
 
-/** Toast 队列容量上限：超过时移除最早的普通提示（错误优先保留） */
+/** Toast 容量含当前显示项。溢出时优先替换等待中的普通提示。 */
 export const TOAST_QUEUE_MAX = 3;
 
-/** 相同根因（同错误码同文案）在该窗口内的重复推送直接忽略 */
-const TOAST_DEDUP_MS = 2000;
+let nextToastId = 0;
 
 /** 工具面板逐项粘贴意图有效期：导航被取消/页面异常时不会在很久以后突然弹层。 */
 export const CLIPBOARD_PASTE_REQUEST_TTL_MS = 15_000;
@@ -298,18 +298,13 @@ export const useUiStore = create<{
    * 携带项目根 workspaceProjectId 与 documentId；由 WorkbenchShell 消费并切换项目/路由，
    * VisualWorkbenchPanel 只负责定位那一个文档。
    */
-  workspaceVisualFocusRequest: {
+  workspaceVisualFocusRequest: (WorkspaceVisualTarget & {
     token: number;
-    workspaceProjectId: string;
-    documentId: string;
     expiresAt: number;
-  } | null;
-  requestWorkspaceVisualFocus: (workspaceProjectId: string, documentId: string) => void;
+  }) | null;
+  requestWorkspaceVisualFocus: (workspaceProjectId: string, documentId: string, sourceFeature?: VisualSourceFeature) => void;
   /** 取走一次性跳转意图并清除；没有、已消费或已过期时返回 null。 */
-  consumeWorkspaceVisualFocus: () => {
-    workspaceProjectId: string;
-    documentId: string;
-  } | null;
+  consumeWorkspaceVisualFocus: () => WorkspaceVisualTarget | null;
 }>((set, get) => ({
   tab: "tasks",
   // 收集箱/暂存架是同一视觉入口的两个子页：setTab 落到其中之一时同步子页状态，
@@ -399,36 +394,34 @@ export const useUiStore = create<{
       return;
     }
     const kind = opts?.kind ?? "info";
-    const now = Date.now();
     set((s) => {
-      // 相同根因去重：优先错误码 + 文案，避免轮询/重复点击刷屏
-      const dup = [...s.toasts].reverse().find((t) => {
-        if (opts?.action || t.action) return false;
-        const sameCode = opts?.code === t.code;
-        return t.message === msg && t.kind === kind && sameCode && now - t.at < TOAST_DEDUP_MS;
-      });
+      // 当前和待显示的通知共用去重规则。每项操作的回调可能对应不同对象。
+      const dup = !opts?.action && s.toasts.find((t) =>
+        !t.action && t.message === msg && t.kind === kind && t.code === opts?.code && t.detail === opts?.detail
+      );
       if (dup) {
-        return { toast: dup, toasts: s.toasts };
+        return s.toast === dup ? s : { toast: dup };
       }
       const next: ToastData = {
-        id: (s.toasts.at(-1)?.id ?? s.toast?.id ?? 0) + 1,
+        id: ++nextToastId,
         message: msg,
         kind,
         action: opts?.action,
         code: opts?.code,
         detail: opts?.detail,
-        at: now,
+        at: Date.now(),
       };
       let toasts = [...s.toasts, next];
-      // 队列有上限：先挤掉最早的普通提示，全是关键提示时才挤掉最早的
+      // 当前提示可能正被点击。等待队列优先保留撤销等操作以及错误和警告。
       if (toasts.length > TOAST_QUEUE_MAX) {
-        const victimIdx = toasts.findIndex(
-          (t) => t.kind !== "error" && t.kind !== "warning",
+        const ordinary = toasts.findIndex(
+          (t, i) => i > 0 && !t.action && t.kind !== "error" && t.kind !== "warning",
         );
-        const removeIdx = victimIdx >= 0 ? victimIdx : 0;
+        const waiting = ordinary >= 0 ? ordinary : toasts.findIndex((t, i) => i > 0 && !t.action);
+        const removeIdx = waiting >= 0 ? waiting : toasts.length - 1;
         toasts = toasts.filter((_, i) => i !== removeIdx);
       }
-      return { toast: next, toasts };
+      return { toast: toasts.at(-1) ?? null, toasts };
     });
   },
   dismissToast: (id) =>
@@ -534,12 +527,13 @@ export const useUiStore = create<{
     };
   },
   workspaceVisualFocusRequest: null,
-  requestWorkspaceVisualFocus: (workspaceProjectId, documentId) =>
+  requestWorkspaceVisualFocus: (workspaceProjectId, documentId, sourceFeature) =>
     set(() => ({
       workspaceVisualFocusRequest: {
         token: (workspaceVisualFocusToken += 1),
         workspaceProjectId,
         documentId,
+        ...(sourceFeature && { sourceFeature }),
         expiresAt: Date.now() + WORKSPACE_VISUAL_FOCUS_TTL_MS,
       },
     })),
@@ -551,6 +545,7 @@ export const useUiStore = create<{
     return {
       workspaceProjectId: request.workspaceProjectId,
       documentId: request.documentId,
+      ...(request.sourceFeature && { sourceFeature: request.sourceFeature }),
     };
   },
 }));

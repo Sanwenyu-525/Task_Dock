@@ -11,10 +11,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import type { ComponentProps } from "react";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -23,18 +25,21 @@ const h = vi.hoisted(() => ({
   tasks: [] as unknown[],
   stats: { pending: 4, overdue: 1 },
   workflows: [] as unknown[],
+  activeRunDetail: null,
+  loadWorkflows: vi.fn(async () => {}),
+  refreshActive: vi.fn(async () => {}),
   openWorkbench: vi.fn(),
 }));
 
 beforeEach(() => {
+  vi.clearAllMocks();
   h.tasks = [];
   h.workflows = [];
   h.openWorkbench.mockReset().mockResolvedValue({ ok: true, pending: false, status: "succeeded" });
 });
 
 vi.mock("../store/useTasksStore", () => ({
-  useTasksStore: (selector: (state: unknown) => unknown) =>
-    selector({ stats: h.stats, tasks: h.tasks }),
+  useTasksStore: (selector: (state: unknown) => unknown) => selector(h),
 }));
 vi.mock("../store/useAgentsStore", () => ({
   useAgentsStore: (selector: (state: unknown) => unknown) =>
@@ -49,13 +54,7 @@ vi.mock("../store/useAgentsStore", () => ({
     }),
 }));
 vi.mock("../store/useWorkflowsStore", () => ({
-  useWorkflowsStore: (selector: (state: unknown) => unknown) =>
-    selector({
-      workflows: h.workflows,
-      activeRunDetail: null,
-      loadWorkflows: vi.fn(() => Promise.resolve()),
-      refreshActive: vi.fn(() => Promise.resolve()),
-    }),
+  useWorkflowsStore: (selector: (state: unknown) => unknown) => selector(h),
 }));
 
 import WorkbenchHome from "./WorkbenchHome";
@@ -64,6 +63,8 @@ import * as bridge from "../lib/bridge";
 import type { WorkspaceProject } from "../lib/bridge";
 import { useShelfStore } from "../store/useShelfStore";
 import { TaskNavigationContext } from "./taskNavigation";
+import { WorkbenchPageActiveContext } from "../lib/windowHost";
+import { WorkbenchDetailHostProvider } from "./pageDetail";
 
 function project(overrides: Partial<WorkspaceProject> = {}): WorkspaceProject {
   return {
@@ -85,28 +86,29 @@ function project(overrides: Partial<WorkspaceProject> = {}): WorkspaceProject {
   };
 }
 
-function renderHome(overrides: {
-  onNavigate?: ReturnType<typeof vi.fn>;
-  onSelectProjectAndOpen?: ReturnType<typeof vi.fn>;
-  onCreateProject?: ReturnType<typeof vi.fn>;
-  onQuickAddTask?: ReturnType<typeof vi.fn>;
-  projects?: WorkspaceProject[];
-} = {}) {
-  return render(
-    <TaskNavigationContext.Provider value={(taskId) => {
-      const initial = h.openWorkbench({ tab: "tasks", taskId });
-      return { initial, settled: initial, acknowledge: () => {} };
-    }}>
-    <WorkbenchHome
-      projects={overrides.projects ?? []}
-      projectsLoading={false}
-      onNavigate={overrides.onNavigate ?? vi.fn()}
-      onSelectProjectAndOpen={overrides.onSelectProjectAndOpen ?? vi.fn()}
-      onCreateProject={overrides.onCreateProject ?? vi.fn()}
-      onQuickAddTask={overrides.onQuickAddTask ?? vi.fn()}
-    />
-    </TaskNavigationContext.Provider>,
+function renderHome({ active = true, ...overrides }: Partial<ComponentProps<typeof WorkbenchHome>> & { active?: boolean } = {}) {
+  const page = (visible: boolean) => (
+    <WorkbenchPageActiveContext.Provider value={visible}>
+      <TaskNavigationContext.Provider value={(taskId) => {
+        const initial = h.openWorkbench({ tab: "tasks", taskId });
+        return { initial, settled: initial, acknowledge: () => {} };
+      }}>
+        <WorkbenchDetailHostProvider host={document.body}>
+          <WorkbenchHome
+            projects={[]}
+            projectsLoading={false}
+            onNavigate={vi.fn()}
+            onSelectProjectAndOpen={vi.fn()}
+            onCreateProject={vi.fn()}
+            onQuickAddTask={vi.fn()}
+            {...overrides}
+          />
+        </WorkbenchDetailHostProvider>
+      </TaskNavigationContext.Provider>
+    </WorkbenchPageActiveContext.Provider>
   );
+  const view = render(page(active));
+  return (visible: boolean) => view.rerender(page(visible));
 }
 
 describe("WorkbenchHome", () => {
@@ -172,24 +174,55 @@ describe("WorkbenchHome", () => {
     expect(onSelectProjectAndOpen).toHaveBeenCalledWith("p1");
   });
 
-  it("快速操作宫格分别分发新建任务与新建项目", () => {
-    const onQuickAddTask = vi.fn();
-    const onCreateProject = vi.fn();
-    renderHome({ onQuickAddTask, onCreateProject });
+  it("首页右栏标明今日重点详情，区分全局当前任务和同页列表", () => {
+    h.tasks = [task({ due_at: "2026-01-01T00:00:00Z" })];
+    renderHome();
+    const detail = screen.getByRole("region", { name: "今日重点详情" });
+    expect(within(detail).getByText("示例任务")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "当前任务详情" })).toBeNull();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: /新建任务/ }));
-    expect(onQuickAddTask).toHaveBeenCalledTimes(1);
+  const counts = {
+    total: 3, file_count: 2, image_count: 1, folder_count: 0, link_count: 0, text_count: 0,
+    managed_bytes: 0, disk_bytes: 0, quota_mb: 0,
+  };
 
-    fireEvent.click(screen.getByRole("button", { name: /新建项目/ }));
-    expect(onCreateProject).toHaveBeenCalledTimes(1);
+  it("仅在进入首页时读工作流，快照变化不重读，离开后不再追查活动运行", async () => {
+    let finish!: () => void;
+    h.loadWorkflows.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const show = renderHome({ active: false });
+    expect(h.loadWorkflows).not.toHaveBeenCalled();
+    show(true);
+    show(true);
+    expect(h.loadWorkflows).toHaveBeenCalledTimes(1);
+    show(false);
+    await act(async () => finish());
+    expect(h.refreshActive).not.toHaveBeenCalled();
+    await act(async () => show(true));
+    expect(h.refreshActive).toHaveBeenCalledTimes(1);
+  });
+
+  it("资源概览随首页恢复重读，失败后恢复，旧请求不覆盖新计数", async () => {
+    let finish!: (value: typeof counts) => void;
+    const stats = vi.spyOn(bridge, "shelfStats")
+      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }))
+      .mockRejectedValueOnce(new Error("读取失败"))
+      .mockResolvedValueOnce(counts);
+    const show = renderHome({ active: false });
+    expect(stats).not.toHaveBeenCalled();
+    show(true);
+    show(false);
+    await act(async () => show(true));
+    expect(screen.getByText(/资源统计暂不可用/)).toBeTruthy();
+    show(false);
+    await act(async () => show(true));
+    await act(async () => finish({ ...counts, file_count: 0 }));
+    expect(screen.getByRole("button", { name: "文件 2" })).toBeTruthy();
   });
 
   it("资源概览五行打开对应实际暂存分类，计数为零也可访问", async () => {
     const onNavigate = vi.fn();
-    const stats = vi.spyOn(bridge, "shelfStats").mockResolvedValue({
-      total: 3, file_count: 2, image_count: 1, folder_count: 0, link_count: 0, text_count: 0,
-      managed_bytes: 0, disk_bytes: 0, quota_mb: 0,
-    });
+    vi.spyOn(bridge, "shelfStats").mockResolvedValue(counts);
     const shelfList = vi.spyOn(bridge, "shelfList").mockResolvedValue({ items: [], total: 0 });
     const original = useShelfStore.getState();
     try {
@@ -218,20 +251,20 @@ describe("WorkbenchHome", () => {
       expect(shelfList).toHaveBeenCalledTimes(5);
     } finally {
       useShelfStore.setState(original);
-      stats.mockRestore();
-      shelfList.mockRestore();
     }
   });
 
-  it("导航类宫格与面板「查看全部」走 onNavigate", () => {
-    const onNavigate = vi.fn();
-    renderHome({ onNavigate });
-
-    fireEvent.click(screen.getByRole("button", { name: /启动工作流/ }));
-    expect(onNavigate).toHaveBeenCalledWith("workflows");
-
-    fireEvent.click(screen.getByRole("button", { name: /创建 Agent/ }));
-    expect(onNavigate).toHaveBeenCalledWith("agents");
+  it.each([
+    ["新建任务", "onQuickAddTask", []],
+    ["新建项目", "onCreateProject", []],
+    ["查看工作流", "onNavigate", ["workflows"]],
+    ["查看 Agent", "onNavigate", ["agents"]],
+    ["打开暂存架", "onNavigate", ["shelf"]],
+  ] as const)("快速操作「%s」分发到 %s", (name, action, args) => {
+    const handler = vi.fn();
+    renderHome({ [action]: handler });
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(handler).toHaveBeenCalledExactlyOnceWith(...args);
   });
 });
 
@@ -435,17 +468,21 @@ describe("首页日期", () => {
     expect(HOME_SRC).not.toContain("toLocaleDateString");
   });
 
-  it("跨午夜后日期与「今日」判定都会更新，不用过期快照", () => {
+  it.each([false, true])("跨午夜后日期与「今日」判定更新，期间切出首页 %s", (leave) => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-24T23:59:00+08:00"));
     h.tasks = [
       task({ id: "t-tonight", title: "今晚交付", due_at: "2026-11-24T18:00:00+08:00" }),
     ];
-    renderHome();
+    const show = renderHome();
 
     const before = document.querySelector(".wb-home-date-text")?.textContent ?? "";
     expect(before).toContain("2026");
     expect(screen.getByText("今天")).toBeTruthy();
+    if (leave) {
+      show(false);
+      expect(vi.getTimerCount()).toBe(0);
+    }
 
     // 跨过午夜：系统时钟前进 2 分钟，同时触发到下一个整点的 timeout。
     act(() => {
@@ -453,6 +490,7 @@ describe("首页日期", () => {
       vi.advanceTimersByTime(90_000);
     });
 
+    if (leave) show(true);
     const after = document.querySelector(".wb-home-date-text")?.textContent ?? "";
     expect(after).not.toBe(before);
     expect(after).toContain("25");

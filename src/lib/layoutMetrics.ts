@@ -17,8 +17,8 @@ export const WINDOW_METRICS = {
     defaultHeight: 760,
     minWidth: 960,
     minHeight: 600,
-    /** 屏幕可用区不足时的布局下限；低于它直接等于可用区。 */
-    floorWidth: 720,
+    /** 桌面工作台宽度硬下限：960；低于 960 不属于支持与验收范围。 */
+    floorWidth: 960,
     floorHeight: 480,
   },
 } as const;
@@ -50,8 +50,8 @@ export const WINDOW_TIERS = {
  * 兜底规则复用——主窗没有 `.wb-content` 容器，容器查询不生效，只能用视口断点
  * 兜同一套换行。
  *
- * 可达性：Rust 侧 `clamp_floor` 在小屏可用区不足时跟随可用区（≥320 DIP），远程
- * 桌面/极小屏上工作台窗口可以落到 560 以下，因此这档是真实兜底，不是死代码。
+ * 可达性：工作台原生最小宽度固定 960 后，本兜底带不再作为工作台窗口级可达路径；
+ * 它仍由主窗（400×560）页头与窄视口预览复用，不能按工作台尺寸删除。
  */
 export const ULTRA_NARROW_WIDTH = 560 as const;
 

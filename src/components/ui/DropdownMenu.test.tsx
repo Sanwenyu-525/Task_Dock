@@ -44,7 +44,7 @@ function Harness({
     <DropdownMenu
       menuLabel="排序方式"
       disabled={disabled}
-      items={items.map((it) => ({ ...it, onSelect: () => onSelect?.(it.key) }))}
+      items={items.map((it) => it.separator || it.children ? it : ({ ...it, onSelect: () => onSelect?.(it.key) }))}
       trigger={(p) => (
         <button
           type="button"
@@ -275,7 +275,7 @@ describe("DropdownMenu 宽度策略", () => {
       <DropdownMenu
         menuLabel="排序方式"
         widthMode="exact-match"
-        items={BASIC.map((it) => ({ ...it, onSelect: () => undefined }))}
+        items={BASIC.map((it) => it.separator || it.children ? it : ({ ...it, onSelect: () => undefined }))}
         trigger={(p) => (
           <button type="button" ref={p.ref} aria-haspopup="menu" onClick={p.onClick}>
             排序

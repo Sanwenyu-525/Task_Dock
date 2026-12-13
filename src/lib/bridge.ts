@@ -283,6 +283,8 @@ import type {
   FsPlace,
   FsKnownFolder,
   FsVolumeCatalogResult,
+  FsArchivePreview,
+  FsArchiveResult,
   FsOpReport,
   FsStat,
   FsBatchRenameItem,
@@ -305,6 +307,7 @@ import type {
   KnowledgeBase,
   KnowledgeListScope,
   KnowledgeDocument,
+  KnowledgeSourceCheck,
   KnowledgeLink,
   KnowledgeDocumentDetail,
   KnowledgeBaseDetail,
@@ -313,6 +316,12 @@ import type {
   KnowledgeImportReport,
   KnowledgeSearchPage,
   KnowledgeDocumentChunkPage,
+  KnowledgeWikiPage,
+  KnowledgeWikiPageInput,
+  KnowledgeWikiPagePatch,
+  KnowledgeWikiPageList,
+  KnowledgeWikiPageDeleteResult,
+  KnowledgeWikiPageScope,
   SkillSummary,
   SkillDetail,
   SkillAdapterInfo,
@@ -596,8 +605,10 @@ export const resourceDiskUsage = () =>
   invoke<ResourceStorageBreakdown>("resource_disk_usage");
 
 
-export const resourceDiskAnalyze = (path: string) =>
-  invoke<ResourceDiskScanReport>("resource_disk_analyze", { path });
+export const resourceDiskAnalyze = (path: string, scanId?: string) =>
+  invoke<ResourceDiskScanReport>("resource_disk_analyze", { path, ...(scanId ? { scanId } : {}) });
+export const resourceDiskCancel = (scanId: string) =>
+  invoke<void>("resource_disk_cancel", { scanId });
 export const resourceMemoryCatalog = () =>
   invoke<ResourceMemoryCatalog>("resource_memory_catalog");
 /** 释放应用自身可回收缓存；返回每项实际释放量（不做系统级内存优化）。 */
@@ -1550,10 +1561,13 @@ export const planningListMilestones = (projectId: string) =>
   invoke<PlanningMilestone[]>("planning_list_milestones", { projectId });
 export const planningCreateMilestone = (projectId: string, input: PlanningMilestoneInput) =>
   invoke<PlanningMilestone>("planning_create_milestone", { projectId, input });
-export const planningUpdateMilestone = (id: string, patch: PlanningMilestonePatch) =>
-  invoke<PlanningMilestone>("planning_update_milestone", { id, patch });
-export const planningDeleteMilestone = (id: string) =>
-  invoke<void>("planning_delete_milestone", { id });
+export const planningUpdateMilestone = (id: string, patch: PlanningMilestonePatch, expectedRevision?: number) =>
+  invoke<PlanningMilestone>("planning_update_milestone", {
+    id,
+    patch: expectedRevision === undefined ? patch : { ...patch, expected_revision: expectedRevision },
+  });
+export const planningDeleteMilestone = (id: string, expectedRevision?: number) =>
+  invoke<void>("planning_delete_milestone", expectedRevision === undefined ? { id } : { id, expectedRevision });
 
 export const planningActivityPage = (
   projectId: string,
@@ -1656,7 +1670,7 @@ export const agentAccessHandoffDetail = (handoffId: string) =>
   invoke<AgentAccessData>("agent_access_handoff_detail", { handoffId });
 export const agentAccessHandoffTransition = (
   handoffId: string,
-  action: "accept" | "reject" | "complete",
+  action: "accept" | "reject" | "complete" | "cancel",
   baseRevision: number,
   reason?: string,
 ) =>
@@ -3008,14 +3022,42 @@ export const fsKnownFoldersList = () =>
 export const fsVolumeCatalogGet = (force = false) =>
   invoke<FsVolumeCatalogResult>("fs_volume_catalog_get", { force });
 
-export const fsVolumeCatalogRefresh = () =>
-  invoke<FsVolumeCatalogResult>("fs_volume_catalog_refresh");
+export const fsVolumeCatalogRefresh = (afterDriveChange = false) =>
+  afterDriveChange
+    ? invoke<FsVolumeCatalogResult>("fs_volume_catalog_refresh", { afterDriveChange })
+    : invoke<FsVolumeCatalogResult>("fs_volume_catalog_refresh");
+
+export const fsMapNetworkDrive = () =>
+  invoke<"completed" | "cancelled">("fs_map_network_drive");
+
+export const fsDisconnectNetworkDrive = (root: string, volumeId: string) =>
+  invoke<"completed" | "cancelled">("fs_disconnect_network_drive", { root, volumeId });
 
 export const fsCreateDir = (parent: string, name: string) =>
   invoke<string>("fs_create_dir", { parent, name });
 
 export const fsCreateFile = (parent: string, name: string) =>
   invoke<string>("fs_create_file", { parent, name });
+
+export const fsWindowsNewMenuList = (parent: string) =>
+  invoke<import("./contracts/models/file-workspace").WindowsNewMenuListing>("fs_windows_new_menu_list", { parent });
+
+export const fsWindowsNewMenuCreate = (session: string, id: number) =>
+  invoke<void>("fs_windows_new_menu_create", { session, id });
+
+export const fsWindowsNewMenuDismiss = (session: string) =>
+  invoke<void>("fs_windows_new_menu_dismiss", { session });
+
+export const fsPreviewZip = (path: string) => invoke<FsArchivePreview>("fs_archive_preview", { path });
+
+export const fsCompressJobStart = (paths: string[], operationId?: string) =>
+  invoke<FileJobSnapshot>("fs_compress_job_start", { paths, operationId });
+
+export const fsExtractJobStart = (path: string, targetParent: string | undefined, expectedVersion: string, operationId?: string) =>
+  invoke<FileJobSnapshot>("fs_extract_job_start", { path, targetParent, expectedVersion, operationId });
+
+export const fsArchiveJobResult = (jobId: string) =>
+  invoke<FsArchiveResult | null>("fs_archive_job_result", { jobId });
 
 export const fsRename = (path: string, newName: string) =>
   invoke<string>("fs_rename", { path, newName });
@@ -3104,10 +3146,10 @@ export const fsOpenWith = (path: string) => invoke<void>("fs_open_with", { path 
 /** Windows 原生属性页（与内部只读属性对话框区分）。 */
 export const fsShowProperties = (path: string) => invoke<void>("fs_show_properties", { path });
 
-/** 在终端中打开：目录直接打开；文件打开其父目录。 */
 /** 可显式选择的终端；不传时 Rust 侧保持「Windows Terminal 优先、CMD 回退」。 */
 export type FsTerminalKind = "cmd" | "powershell" | "pwsh" | "wt";
 
+/** 在终端中打开：目录直接打开；文件打开其父目录（可选终端类型）。 */
 export const fsOpenTerminal = (path: string, terminalKind?: FsTerminalKind) =>
   invoke<void>("fs_open_terminal", { path, ...(terminalKind ? { terminalKind } : {}) });
 
@@ -3177,6 +3219,9 @@ export const recycleEmpty = (volumes: string[] | null, operationId?: string) =>
 
 export const fsDeleteJobStart = (paths: string[], permanent: boolean, operationId?: string) =>
   invoke<FileJobSnapshot>("fs_delete_job_start", { paths, permanent, operationId });
+
+export const fsUndoDeleteJobStart = (jobId: string) =>
+  invoke<FileJobSnapshot>("fs_undo_delete_job_start", { jobId });
 
 /** 批量复制任务：立即返回任务快照，进度经 `recycle:job-progress` 推送。
  * `traceId` 可选诊断链路标识：只做诊断关联（异步 worker 显式传参），不参与鉴权。 */
@@ -3253,6 +3298,24 @@ export const capabilityKbList = (
 ) => invoke<KnowledgeBase[]>("capability_kb_list", { query, kind, scope, projectId });
 export const capabilityKbGet = (id: string, projectId?: string) =>
   invoke<KnowledgeBaseDetail>("capability_kb_get", { id, projectId });
+
+export const capabilityWikiPageCreate = (input: KnowledgeWikiPageInput, scope: KnowledgeWikiPageScope) =>
+  invoke<KnowledgeWikiPage>("capability_wiki_page_create", { ...scope, input });
+export const capabilityWikiPageGet = (pageId: string, scope: KnowledgeWikiPageScope) =>
+  invoke<KnowledgeWikiPage>("capability_wiki_page_get", { ...scope, pageId });
+export const capabilityWikiPageList = (
+  kbId: string,
+  scope: KnowledgeWikiPageScope,
+  page: { offset?: number; limit?: number } = {},
+) => invoke<KnowledgeWikiPageList>("capability_wiki_page_list", { ...scope, kbId, offset: page.offset, limit: page.limit });
+export const capabilityWikiPageUpdate = (
+  pageId: string,
+  input: KnowledgeWikiPagePatch,
+  scope: KnowledgeWikiPageScope,
+) => invoke<KnowledgeWikiPage>("capability_wiki_page_update", { ...scope, pageId, input });
+export const capabilityWikiPageDelete = (pageId: string, expectedRevision: number, scope: KnowledgeWikiPageScope) =>
+  invoke<KnowledgeWikiPageDeleteResult>("capability_wiki_page_delete", { ...scope, pageId, expectedRevision });
+
 export const capabilityKbCreate = (input: {
   name: string;
   description?: string;
@@ -3307,6 +3370,18 @@ export const capabilityDocumentCreateText = (kbId: string, title: string, conten
   invoke<KnowledgeImportReport>("capability_document_create_text", { kbId, title, content });
 export const capabilityDocumentReindex = (id: string) =>
   invoke<KnowledgeDocument>("capability_document_reindex", { id });
+/** 只读检查当前来源，不修改知识快照或索引。 */
+export const capabilityDocumentCheckSource = (docId: string, projectId?: string) =>
+  invoke<KnowledgeSourceCheck>("capability_document_check_source", { docId, projectId });
+/** 用户确认后更新；后端重新读取来源并校验确认时的两个版本。 */
+export const capabilityDocumentUpdateFromSource = (
+  docId: string,
+  expectedSourceHash: string,
+  expectedIndexedHash: string,
+  projectId?: string,
+) => invoke<KnowledgeDocument>("capability_document_update_from_source", {
+  docId, expectedSourceHash, expectedIndexedHash, projectId,
+});
 export const capabilityKbRebuild = (kbId: string) =>
   invoke<{ indexed: number; failed: number; skipped: number }>("capability_kb_rebuild", { kbId });
 export const capabilityDocumentDelete = (id: string) =>
@@ -3552,6 +3627,9 @@ export const projectHubPlanRestore = (projectId: string, planId: string, expecte
   invoke<ProjectPlanContainer>("project_hub_plan_restore", { projectId, planId, expectedProjectRevision, activate });
 export const projectHubPlanActivate = (projectId: string, planId: string, expectedProjectRevision: number) =>
   invoke<ProjectPlanContainer>("project_hub_plan_activate", { projectId, planId, expectedProjectRevision });
+/** 整体替换当前计划的关联目标（v165）；返回清洗后的目标 ID。 */
+export const projectHubPlanGoalsSet = (projectId: string, planId: string, expectedGoalIds: string[], goalIds: string[]) =>
+  invoke<string[]>("project_hub_plan_goals_set", { projectId, planId, expectedGoalIds, goalIds });
 
 export const projectHubCreateProject = (input: ProjectHubCreateInput) =>
   invoke<ProjectHubSnapshot>("project_hub_create_project", { input });

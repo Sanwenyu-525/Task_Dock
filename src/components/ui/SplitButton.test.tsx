@@ -26,7 +26,7 @@ describe("SplitButton", () => {
         icon={<span aria-hidden="true">＋</span>}
         quickAriaLabel="添加文件到暂存架"
         onQuickAction={quick}
-        menuItems={ITEMS.map((item) => ({ ...item, onSelect: () => select(item.key) }))}
+        menuItems={ITEMS.map((item) => item.separator || item.children ? item : ({ ...item, onSelect: () => select(item.key) }))}
         menuAriaLabel="更多添加方式"
         menuLabel="添加到暂存架"
       />,

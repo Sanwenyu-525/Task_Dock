@@ -53,6 +53,8 @@ export interface SectionNavigationProps<T extends string = string> {
    * `vertical` 用于沉浸模式的专属侧栏：纵向排列、`↑/↓` 移焦点、`←/→` 不劫持。
    */
   orientation?: SectionNavOrientation;
+  /** Let a plain vertical mouse wheel pan this horizontal module rail. */
+  wheelScroll?: boolean;
   className?: string;
   /** 供分组按钮 `aria-controls` 指向二级导航。 */
   id?: string;
@@ -64,12 +66,15 @@ export default function SectionNavigation<T extends string = string>({
   onSelect,
   size = "md",
   orientation = "horizontal",
+  wheelScroll = false,
   activeRole = "page",
   className,
   id,
   "aria-label": ariaLabel,
 }: SectionNavigationProps<T>) {
   const horizontal = orientation === "horizontal";
+  const activeIndex = items.findIndex((item) => item.id === activeId);
+  const verticalItems = horizontal ? undefined : items;
   const { stripRef: navRef, pillProps } = useTabStrip<HTMLElement>(activeId, {
     variant: "underline",
     activeSelector: '[aria-current="page"]',
@@ -83,7 +88,29 @@ export default function SectionNavigation<T extends string = string>({
     );
     if (horizontal) revealWithinScroller(navRef.current, active);
     else active?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [activeId, activeRole, horizontal, items, navRef]);
+  // An unchanged horizontal selection must not snap back on a parent refresh.
+  }, [activeId, activeIndex, activeRole, horizontal, verticalItems, navRef]);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!horizontal || !wheelScroll || !nav) return;
+    const onWheel = (event: WheelEvent) => {
+      // Preserve native horizontal gestures, Shift+wheel, and Ctrl+wheel zoom.
+      if (event.defaultPrevented || event.ctrlKey || event.shiftKey ||
+          !Number.isFinite(event.deltaY) || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      if (nav.scrollWidth <= nav.clientWidth + 1) return;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? nav.clientWidth : 1;
+      const max = nav.scrollWidth - nav.clientWidth;
+      const before = nav.scrollLeft;
+      const rtl = getComputedStyle(nav).direction === "rtl";
+      const target = Math.max(rtl ? -max : 0, Math.min(rtl ? 0 : max, before + event.deltaY * unit * (rtl ? -1 : 1)));
+      if (target === before) return;
+      nav.scrollLeft = target;
+      if (event.cancelable && nav.scrollLeft !== before) event.preventDefault();
+    };
+    nav.addEventListener("wheel", onWheel, { passive: false });
+    return () => nav.removeEventListener("wheel", onWheel);
+  }, [horizontal, navRef, wheelScroll]);
 
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLElement>) => {

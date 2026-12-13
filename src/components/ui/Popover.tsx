@@ -57,6 +57,8 @@ export interface PopoverProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   anchorRef: RefObject<HTMLElement | null>;
+  /** 上下展开时，横向起始边可跟随触发器所在的卡片，不改变关闭与焦点锚点。 */
+  alignStartTo?: (trigger: HTMLElement) => HTMLElement | null;
   children: ReactNode;
   /** 完整 placement 字符串（旧接口，仍然优先于组件默认值；被 side/alignment 覆盖） */
   placement?: Placement;
@@ -74,7 +76,8 @@ export interface PopoverProps {
   widthMode?: PopoverWidthMode;
   /** @deprecated 等价于 `widthMode="min-match"`；需要与按钮等宽请用 exact-match。 */
   matchWidth?: boolean;
-  offsetPx?: number;
+  /** 与锚点的主轴间距，可随碰撞翻转后的方向调整。 */
+  offsetPx?: number | ((placement: Placement) => number);
   /** 与窗口边缘的最小留白（默认 8） */
   collisionPadding?: number;
   /** 尺寸约束：min 会被收到 max 以内，绝不为满足最小宽度而越界 */
@@ -94,6 +97,8 @@ export interface PopoverProps {
   restoreFocus?: boolean;
   /** 点击浮层外部是否关闭（提示条必须为 false：它不接收指针事件） */
   dismissOnOutsidePress?: boolean;
+  /** 复合弹层的共享交互边界；仅增补自身与锚点，不改变普通弹层默认关闭规则。 */
+  isInside?: (event: Event) => boolean;
   /** 主方向放不下时是否允许翻到垂直侧边（默认 true）。
    *  提示条必须为 false：翻到侧边会把气泡放到锚点左侧/右侧之外，
    *  在胶囊这种 Win32 区域裁剪窗口里会被裁成一条白色碎片。 */
@@ -109,6 +114,7 @@ export default function Popover({
   open,
   onOpenChange,
   anchorRef,
+  alignStartTo,
   children,
   placement = "bottom-start",
   side,
@@ -131,6 +137,7 @@ export default function Popover({
   onKeyDown,
   restoreFocus = true,
   dismissOnOutsidePress = true,
+  isInside: isInsideTree,
   flipToSide = true,
   positionOverride = null,
   floatingRef,
@@ -143,7 +150,6 @@ export default function Popover({
   const resolvedWidthMode: PopoverWidthMode = widthMode ?? (matchWidth ? "min-match" : "content");
   const config = useMemo(
     () => ({
-      offset: offsetPx,
       collisionPadding,
       matchAnchorWidth: resolvedWidthMode === "min-match",
       exactAnchorWidth: resolvedWidthMode === "exact-match",
@@ -153,7 +159,6 @@ export default function Popover({
       allowFlip,
     }),
     [
-      offsetPx,
       collisionPadding,
       resolvedWidthMode,
       minWidth,
@@ -189,7 +194,16 @@ export default function Popover({
       });
     },
     middleware: [
-      offset(offsetPx),
+      offset(({ placement, rects }) => {
+        const mainAxis = typeof offsetPx === "function" ? offsetPx(placement) : offsetPx;
+        const trigger = anchorRef.current;
+        const surface = trigger && alignStartTo?.(trigger);
+        if (!trigger || !surface || !/^(bottom|top)-start$/.test(placement)) return mainAxis;
+        const box = surface.getBoundingClientRect();
+        const rtl = getComputedStyle(trigger).direction === "rtl";
+        const crossAxis = rtl ? rects.reference.x + rects.reference.width - box.right : box.left - rects.reference.x;
+        return { mainAxis, crossAxis };
+      }),
       ...(allowFlip
         ? [
             flip({
@@ -207,7 +221,8 @@ export default function Popover({
         apply({ availableWidth, availableHeight, elements }) {
           const el = elements.floating;
           const limits = constrainPopupSize({
-            anchorWidth: elements.reference.getBoundingClientRect().width,
+            anchorWidth: (anchorRef.current && alignStartTo?.(anchorRef.current))?.getBoundingClientRect().width
+              ?? elements.reference.getBoundingClientRect().width,
             availableWidth,
             availableHeight,
             config,
@@ -247,16 +262,16 @@ export default function Popover({
   // 文档级监听收不到事件；浮层本身与触发按钮内的交互不关闭。
   useEffect(() => {
     if (!open || !dismissOnOutsidePress) return;
-    const isInside = (target: EventTarget | null) =>
-      !!target &&
-      ((hostRef.current?.contains(target as Node) ?? false) ||
-        (anchorRef.current?.contains(target as Node) ?? false));
+    const isInside = (event: Event) =>
+      isInsideTree?.(event) || (!!event.target &&
+      ((hostRef.current?.contains(event.target as Node) ?? false) ||
+        (anchorRef.current?.contains(event.target as Node) ?? false)));
     const onPointerDown = (event: PointerEvent) => {
-      if (!isInside(event.target)) onOpenChange(false);
+      if (!isInside(event)) onOpenChange(false);
     };
     // 捕获阶段能拿到不冒泡的滚动事件；浮层内部列表滚动不关闭。
     const onScroll = (event: Event) => {
-      if (!isInside(event.target)) onOpenChange(false);
+      if (!isInside(event)) onOpenChange(false);
     };
     // 点击落在 WebView 之外时页面收不到指针事件，只能靠窗口失焦兜底。
     const onBlur = () => onOpenChange(false);
@@ -268,7 +283,7 @@ export default function Popover({
       document.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("blur", onBlur);
     };
-  }, [open, dismissOnOutsidePress, onOpenChange, anchorRef]);
+  }, [open, dismissOnOutsidePress, onOpenChange, anchorRef, isInsideTree]);
 
   // 关闭后焦点回到触发它的元素
   useFocusRestore(open && restoreFocus);

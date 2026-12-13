@@ -411,7 +411,7 @@ export function ProjectResourcesCard({
                 onChange={setNoteQuery}
                 ariaLabel="搜索笔记"
                 placeholder="搜索现有笔记…"
-                size="compact"
+                size="compact" className="size-sm"
               />
               <Select
                 ariaLabel="选择笔记"

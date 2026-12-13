@@ -186,7 +186,7 @@
    单卡最小宽度 300px，宽内容区封顶三列，避免超宽屏一排碎卡或一行一张巨卡。 */
 .ws-overview-grid {
   --ui-card-min: 300px;
-  gap: var(--ui-grid-gap, var(--layout-gap-comfort, var(--space-3)));
+  gap: var(--ui-grid-gap, var(--layout-gap, var(--space-3)));
 }
 @container ui-page (min-width: 1320px) {
   .ws-overview-grid {
@@ -221,6 +221,32 @@
 .ws-profile-icon { color: var(--ws-accent); }
 
 .ws-btn-quiet { padding: 5px 7px; }
+/* 与普通 Ghost 的反馈统一，原有布局、尺寸以及已选/危险等状态不变。 */
+.ws-btn.ws-btn-quiet:where(:not(
+  .ws-btn-primary, .ws-btn-danger, .active, .is-active, .is-selected, .is-open,
+  [aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-expanded="true"],
+  [data-active="true"], [data-state="open"], [data-state="active"], [data-state="checked"], [data-tone="danger"]
+)) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--btn-ghost-text);
+  box-shadow: none;
+
+  &:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--btn-ghost-face-hover);
+    border-color: transparent;
+    color: var(--color-text-primary);
+  }
+  &:active:not(:disabled, [aria-disabled="true"]) {
+    background: var(--color-bg-active);
+    border-color: transparent;
+  }
+  &:is(:disabled, [aria-disabled="true"]) {
+    background: var(--btn-disabled-face);
+    border-color: transparent;
+    color: var(--btn-disabled-text);
+  }
+}
 .ws-btn-danger { color: var(--ws-error); border-color: color-mix(in srgb, var(--ws-error) 45%, var(--ws-border)); }
 .ws-btn-danger:hover { background: color-mix(in srgb, var(--ws-error) 10%, var(--ws-surface)); }
 .ws-btn-primary .ws-spin { color: inherit; }
@@ -590,28 +616,28 @@
 .ws-tabs-spacer { flex: 1 1 auto; min-width: 8px; }
 .ws-layout-trigger { flex: none; }
 
-/* 正文页把布局操作留在导航同一行；窄窗只滚动导航轨，不截整个工具条。 */
-.ws-tabs.ws-tabs--manuscript {
+/* 写作工作台的布局操作保持同行；窄窗只滚动导航轨，不截整个工具条。 */
+.ws-tabs.ws-tabs--novel-writing {
   flex-wrap: nowrap;
   flex: 0 0 auto;
   margin-block-end: 0;
 }
 
-.ws-tabs--manuscript > .section-nav {
+.ws-tabs--novel-writing > .section-nav {
   flex: 0 1 auto;
   scrollbar-width: thin;
 }
 
-.ws-tabs--manuscript > .section-nav::-webkit-scrollbar {
+.ws-tabs--novel-writing > .section-nav::-webkit-scrollbar {
   display: initial;
 }
 
-.ws-tabs--manuscript > .section-nav > .section-nav-item {
+.ws-tabs--novel-writing > .section-nav > .section-nav-item {
   gap: var(--space-1);
   padding-inline: var(--space-1-5);
 }
 
-.ws-tabs--manuscript > .ws-tabs-spacer {
+.ws-tabs--novel-writing > .ws-tabs-spacer {
   min-width: 0;
 }
 

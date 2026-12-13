@@ -131,6 +131,31 @@ describe("排序：完全匹配 > 前缀 > 包含 > 别名", () => {
     expect(matchRank(alias, "微信")).toBe(3);
   });
 
+  it("单字符仍匹配真实名称，但不搜索安装路径、后缀或应用身份", () => {
+    const actual = app("X 工具");
+    const chrome = app("浏览器", {
+      exePath: "C:\\Extras\\chrome.exe", identity: "c:\\extras\\chrome.exe",
+    });
+    const note = app("记事本", {
+      exePath: "C:\\Tools\\notepad.exe", identity: "WindowsOpaque!Extra",
+    });
+    expect(searchApps([chrome, note, actual], "x")).toEqual([actual]);
+    expect(matchRank(chrome, "exe")).toBeNull();
+    expect(matchRank(chrome, "Extras")).toBeNull();
+    expect(matchRank(chrome, "C:\\Extras\\chrome.exe")).toBeNull();
+    expect(matchRank(note, "WindowsOpaque!Extra")).toBeNull();
+    expect(matchRank(app("快捷方式", { exePath: "C:/Tools/Helper.lnk" }), "lnk")).toBeNull();
+    expect(matchRank(app("快捷方式", { exePath: "C:/Tools/Helper.lnk" }), "helper")).toBe(4);
+  });
+
+  it("显示名、常用别名、程序文件名依次排序", () => {
+    const display = app("工具 Code");
+    const alias = app("编辑器", { exePath: "C:/Tools/Code.exe" });
+    const file = app("文件工具", { exePath: "C:/Tools/decode.exe" });
+    expect(searchApps([file, alias, display], "code")).toEqual([display, alias, file]);
+    expect([display, alias, file].map((item) => matchRank(item, "code"))).toEqual([2, 3, 4]);
+  });
+
   it("已保存自定义名参与匹配", () => {
     expect(matchRank(app("Code", { customName: "我的编辑器" }), "我的编辑器")).toBe(0);
   });

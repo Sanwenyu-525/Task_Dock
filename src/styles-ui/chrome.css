@@ -14,6 +14,7 @@
 .ui-horizontal-tabs:not([aria-orientation="vertical"], [data-tab-appearance="segmented"]) {
   --horizontal-tab-indicator-color: var(--color-brand);
   --horizontal-tab-indicator: 2px solid var(--horizontal-tab-indicator-color);
+  position: relative;
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -22,6 +23,7 @@
 
 .ui-horizontal-tabs:not([aria-orientation="vertical"], [data-tab-appearance="segmented"])
   > :is([role="tab"], [aria-pressed], [data-nav-item], [data-active]):not(:where([data-active-group="true"])) {
+  position: relative;
   background: transparent;
   border-color: transparent;
   box-shadow: none;
@@ -29,8 +31,13 @@
 }
 
 .ui-horizontal-tabs:not([aria-orientation="vertical"], [data-tab-appearance="segmented"])
-  > :is([role="tab"], [aria-pressed], [data-nav-item], [data-active]):hover:not(:where(:disabled, [aria-disabled="true"], [data-active-group="true"])) {
-  background: var(--surface-hover);
+  > :is([role="tab"], [aria-pressed], [data-nav-item], [data-active]):hover:not(:where(
+    :disabled, [aria-disabled="true"], [data-active-group="true"],
+    [aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], [data-active="true"]
+  )) {
+  border-end-start-radius: var(--horizontal-tab-hover-end-radius, 0px);
+  border-end-end-radius: var(--horizontal-tab-hover-end-radius, 0px);
+  background: color-mix(in srgb, var(--color-text-primary) 10%, var(--surface-hover));
   color: var(--color-text-primary);
 }
 
@@ -55,6 +62,17 @@
   outline-offset: -2px;
   box-shadow: none;
 }
+
+/* 轨道只画一条常显线，跨过按钮间隙；选中线仍由页签或滑块绘制。 */
+.ui-horizontal-tabs:not([aria-orientation="vertical"], [data-tab-appearance="segmented"])::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: var(--horizontal-tab-baseline-inset, 0px);
+  border-block-end: 1px solid var(--color-border-default);
+  pointer-events: none;
+}
+
 
 /* 已完成测量的轨道由 useTabStrip 绘制滑动线，其余页签直接绘制。 */
 .ui-horizontal-tabs:not(
@@ -95,6 +113,32 @@
    空白间隙保持默认箭头，避免误示可拖。按钮仍由全局 button 规则给 pointer。 */
 .titlebar-actions {
   cursor: default;
+}
+
+.main-window-controls {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+
+/* 每个 WebView 只在窗口级遮罩存在时启用。组件库行内预览的 Portal
+   不在 body 直属层，自身的遮罩不会启用窗口控件层。 */
+body:has(> :is(.ui-dialog-mask, .clip-lightbox, .shelf-lightbox, .cl-full),
+    .modal-mask, .context-layer, .clipboard-layer.link-mode, .wb-root > .clipboard-layer) {
+  --z-window-chrome: calc(var(--z-dialog) + 1);
+  --window-chrome-shell-isolation: auto;
+
+  .window-chrome-controls {
+    z-index: var(--z-window-chrome);
+    background: var(--color-bg-surface);
+    border-radius: var(--radius-sm);
+    pointer-events: none;
+  }
+
+  .window-chrome-controls > button {
+    pointer-events: auto;
+  }
 }
 
 /* 暂存架图片灯箱：舞台与图片可平移（styles.css 已给图片 grab），

@@ -128,11 +128,11 @@
     --space-1-5: 6px;
     --space-2-5: 10px;
     --space-3-5: 14px;
-    --page-pad-x: 20px;
+    --page-pad-x: 24px;
     --page-pad-y: 16px;
     --card-pad-x: 18px;
     --card-pad-y: 16px;
-    --card-gap: 16px;
+    --card-gap: 14px;
     --control-height: 32px;
 
     /* 圆角 / 阴影：卡片靠边框表达层级，阴影只给浮层 */
@@ -811,5 +811,13 @@
       --divider: #64748b;
       --field-border: #94a3b8;
     }
+  }
+}
+
+/* 窄窗页面留白：工作台正文由 `wb-content` 容器查询接管（16px），
+   主窗没有该容器，用视口兜底，避免 400 级面板继续吃桌面版 24px 留白。 */
+@media (max-width: 640px) {
+  :root {
+    --page-pad-x: 16px;
   }
 }

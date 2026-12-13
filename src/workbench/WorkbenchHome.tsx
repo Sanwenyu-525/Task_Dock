@@ -14,7 +14,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FocusEvent, MouseEvent } from "react";
 import {
-  ArrowRight,
   CalendarClock,
   CalendarDays,
   Clipboard,
@@ -35,6 +34,7 @@ import {
 } from "lucide-react";
 
 import AgentIcon, { type IconComponent } from "../components/ui/AgentIcon";
+import TextNavigationButton from "../components/ui/TextNavigationButton";
 import { useLocale } from "../hooks/useLocale";
 import { useTaskNavigation } from "../hooks/useTaskNavigation";
 import { useTasksStore } from "../store/useTasksStore";
@@ -46,6 +46,7 @@ import { formatLocalizedDate, formatLocalizedDateTime, formatLocalizedRelative }
 import { resolveWorkspaceProfile } from "../workspace/workspaceProfiles";
 import { shelfStats, type ShelfStats, type ShelfKind, type Task, type WorkspaceProject } from "../lib/bridge";
 import { clearTip, syncTruncatedTip } from "../lib/nameTip";
+import { useWorkbenchPageActive } from "../lib/windowHost";
 import type { WorkbenchRoute } from "../lib/workbenchLayout";
 import type { MessageKey } from "../i18n/messages";
 import { WorkbenchDetailFacts, WorkbenchPageDetail } from "./pageDetail";
@@ -121,24 +122,21 @@ function agentStatusTone(status: string): string {
  * 昨天的快照上。这里不轮询：只安排一个到下一个整点的 timeout，卸载即清除；
  * 每小时一次的重渲染对首页可忽略。
  */
-function useLocalNow(): Date {
+function useLocalNow(active: boolean): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    let timer: number | undefined;
+    if (!active) return;
+    let timer: number;
     const schedule = () => {
       const current = new Date();
-      const msToNextHour =
-        (60 - current.getMinutes()) * 60_000 -
-        current.getSeconds() * 1_000 -
-        current.getMilliseconds();
-      timer = window.setTimeout(() => {
-        setNow(new Date());
-        schedule();
-      }, Math.max(1_000, msToNextHour));
+      const next = new Date(current);
+      next.setMinutes(60, 0, 0);
+      setNow(current);
+      timer = window.setTimeout(schedule, next.getTime() - current.getTime());
     };
     schedule();
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [active]);
   return now;
 }
 
@@ -187,6 +185,7 @@ export default function WorkbenchHome({
   onQuickAddTask,
 }: Props) {
   const { t } = useLocale();
+  const active = useWorkbenchPageActive() ?? true;
   const { openTask, openingTaskId, feedback } = useTaskNavigation();
   const stats = useTasksStore((s) => s.stats);
   const tasks = useTasksStore((s) => s.tasks);
@@ -199,28 +198,29 @@ export default function WorkbenchHome({
   const refreshActive = useWorkflowsStore((s) => s.refreshActive);
   const actionFeed = useActionsStore((s) => s.feed?.items ?? null);
 
-  // 首页自己的消费者：快照/工作流只在需要时拉一次（不轮询、不复制后台调度）。
+  // Agent 快照由工作台实时同步，首页只在可见且缺少快照时补读。
+  const needsSnapshot = active && !snapshot;
   useEffect(() => {
-    if (!snapshot) void loadAgents();
-    void loadWorkflows().then(() => void refreshActive());
-  }, [snapshot, loadAgents, loadWorkflows, refreshActive]);
+    if (needsSnapshot) void loadAgents();
+  }, [needsSnapshot, loadAgents]);
 
-  // 资源概览：只读一次暂存架统计，不轮询；失败时如实显示不可用。
-  const [shelf, setShelf] = useState<ShelfStats | null>(null);
-  const [shelfFailed, setShelfFailed] = useState(false);
+  // 首页常驻。每次进入时刷新概览，离开后停止后续请求并丢弃迟到的统计。
+  const [shelf, setShelf] = useState<ShelfStats | "failed" | null>(null);
   useEffect(() => {
+    if (!active) return;
     let alive = true;
-    void shelfStats()
-      .then((value) => {
-        if (alive) setShelf(value);
-      })
-      .catch(() => {
-        if (alive) setShelfFailed(true);
-      });
+    setShelf(null);
+    void loadWorkflows().then(() => {
+      if (alive) void refreshActive();
+    });
+    void shelfStats().then(
+      (value) => { if (alive) setShelf(value); },
+      () => { if (alive) setShelf("failed"); },
+    );
     return () => {
       alive = false;
     };
-  }, []);
+  }, [active, loadWorkflows, refreshActive]);
 
   const agentSums = snapshot?.live_summary;
   const running =
@@ -230,7 +230,7 @@ export default function WorkbenchHome({
   const failed =
     agentSums?.failed ?? snapshot?.runs.filter((r) => r.status === "failed").length ?? 0;
 
-  const now = useLocalNow();
+  const now = useLocalNow(active);
   const hour = now.getHours();
   const greetingKey: MessageKey =
     hour < 12
@@ -342,7 +342,7 @@ export default function WorkbenchHome({
       )}
 
       <div className="wb-home-grid ui-adaptive-grid">
-        <section className="wb-panel wb-panel--focus" aria-labelledby="wb-home-focus">
+        <section className="wb-panel wb-panel--focus ui-list-card" aria-labelledby="wb-home-focus">
           <div className="wb-panel-head">
             <h3 id="wb-home-focus">
               <CalendarClock size={14} aria-hidden="true" /> {t("workbench.homeFocusTitle")}
@@ -352,7 +352,7 @@ export default function WorkbenchHome({
           {focusTasks.length === 0 ? (
             <p className="wb-muted">{t("workbench.homeFocusEmpty")}</p>
           ) : (
-            <ul className="wb-rowlist">
+            <ul className="wb-rowlist ui-list-card-content" tabIndex={0}>
               {focusTasks.map((task) => {
                 const chip = dueChip(task.due_at, now);
                 return (
@@ -381,21 +381,21 @@ export default function WorkbenchHome({
           )}
         </section>
 
-        <section className="wb-panel wb-panel--projects" aria-labelledby="wb-home-projects">
+        <section className="wb-panel wb-panel--projects ui-list-card" aria-labelledby="wb-home-projects">
           <div className="wb-panel-head">
             <h3 id="wb-home-projects">
               <LayoutDashboard size={14} aria-hidden="true" /> {t("workbench.projectsTitle")}
             </h3>
-            <button type="button" className="wb-panel-more" onClick={() => onNavigate("workspace")}>
-              {t("workbench.viewAll")} <ArrowRight size={11} aria-hidden="true" />
-            </button>
+            <TextNavigationButton className="wb-panel-more" onClick={() => onNavigate("workspace")}>
+              {t("workbench.viewAll")}
+            </TextNavigationButton>
           </div>
           {projectsLoading && <p className="wb-muted">{t("common.loading")}</p>}
           {!projectsLoading && projects.length === 0 && (
             <p className="wb-muted">{t("workbench.noProjects")}</p>
           )}
           {projects.length > 0 && (
-            <div className="wb-project-cards">
+            <div className="wb-project-cards ui-list-card-content" tabIndex={0}>
               {projects.slice(0, 6).map((project) => {
                 const profile = resolveWorkspaceProfile(project.kind);
                 return (
@@ -423,14 +423,14 @@ export default function WorkbenchHome({
           )}
         </section>
 
-        <section className="wb-panel wb-panel--agents" aria-labelledby="wb-home-agents">
+        <section className="wb-panel wb-panel--agents ui-list-card" aria-labelledby="wb-home-agents">
           <div className="wb-panel-head">
             <h3 id="wb-home-agents">
               <AgentIcon size={14} aria-hidden="true" /> {t("workbench.homeAgentsTitle")}
             </h3>
-            <button type="button" className="wb-panel-more" onClick={() => onNavigate("agents")}>
+            <TextNavigationButton className="wb-panel-more" onClick={() => onNavigate("agents")}>
               {t("workbench.viewAllAgents")}
-            </button>
+            </TextNavigationButton>
           </div>
           <p className="wb-muted">
             {t("workbench.stat.agents")} {running} · {t("workbench.agentWaiting")} {waiting} ·{" "}
@@ -439,7 +439,7 @@ export default function WorkbenchHome({
           {recentSessions.length === 0 ? (
             <p className="wb-muted">{t("workbench.homeAgentsEmpty")}</p>
           ) : (
-            <ul className="wb-rowlist">
+            <ul className="wb-rowlist ui-list-card-content" tabIndex={0}>
               {recentSessions.map((session) => (
                 <li key={session.id}>
                   <button
@@ -465,7 +465,7 @@ export default function WorkbenchHome({
           )}
         </section>
 
-        <section className="wb-panel wb-panel--recent" aria-labelledby="wb-home-recent">
+        <section className="wb-panel wb-panel--recent ui-list-card" aria-labelledby="wb-home-recent">
           <div className="wb-panel-head">
             <h3 id="wb-home-recent">
               <ListTodo size={14} aria-hidden="true" /> {t("workbench.homeRecentTitle")}
@@ -477,7 +477,7 @@ export default function WorkbenchHome({
           {recentTasks.length === 0 ? (
             <p className="wb-muted">{t("workbench.homeRecentEmpty")}</p>
           ) : (
-            <ul className="wb-rowlist">
+            <ul className="wb-rowlist ui-list-card-content" tabIndex={0}>
               {recentTasks.map((task) => (
                 <li key={task.id}>
                   <button
@@ -505,11 +505,11 @@ export default function WorkbenchHome({
             <h3 id="wb-home-resources">
               <HardDrive size={14} aria-hidden="true" /> {t("resource.overview.title")}
             </h3>
-            <button type="button" className="wb-panel-more" onClick={() => onNavigate("shelf")}>
+            <TextNavigationButton className="wb-panel-more" onClick={() => onNavigate("shelf")}>
               {t("nav.collection")}
-            </button>
+            </TextNavigationButton>
           </div>
-          {shelfFailed ? (
+          {shelf === "failed" ? (
             <p className="wb-muted">{t("workbench.homeResourcesUnavailable")}</p>
           ) : !shelf ? (
             <p className="wb-muted">{t("common.loading")}</p>
@@ -566,19 +566,19 @@ export default function WorkbenchHome({
           </div>
         </section>
 
-        <section className="wb-panel wb-panel--workflows" aria-labelledby="wb-home-workflows">
+        <section className="wb-panel wb-panel--workflows ui-list-card" aria-labelledby="wb-home-workflows">
           <div className="wb-panel-head">
             <h3 id="wb-home-workflows">
               <Workflow size={14} aria-hidden="true" /> {t("workbench.homeWorkflowTitle")}
             </h3>
-            <button type="button" className="wb-panel-more" onClick={() => onNavigate("workflows")}>
+            <TextNavigationButton className="wb-panel-more" onClick={() => onNavigate("workflows")}>
               {t("workbench.viewAll")}
-            </button>
+            </TextNavigationButton>
           </div>
           {!workflows || workflows.length === 0 ? (
             <p className="wb-muted">{t("workbench.homeWorkflowEmpty")}</p>
           ) : (
-            <div>
+            <div className="ui-list-card-content" tabIndex={0}>
               {activeWorkflow && (
                 <button
                   type="button"
@@ -646,11 +646,11 @@ export default function WorkbenchHome({
           中央已经展示了项目名与 Agent 汇总，这里不再重复。 */}
       {focusTask && (
         <WorkbenchPageDetail
-          title={t("workbench.contextCurrentTask")}
+          title={t("workbench.homeFocusDetails")}
           actions={
-            <button type="button" className="wb-panel-more" onClick={() => void openTask(focusTask.id)} disabled={openingTaskId === focusTask.id}>
-              {t("nav.tasks")} <ArrowRight size={11} aria-hidden="true" />
-            </button>
+            <TextNavigationButton className="wb-panel-more" onClick={() => void openTask(focusTask.id)} disabled={openingTaskId === focusTask.id}>
+              {t("nav.tasks")}
+            </TextNavigationButton>
           }
         >
           <p className="wb-detail-title">

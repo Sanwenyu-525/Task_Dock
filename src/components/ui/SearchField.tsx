@@ -1,10 +1,11 @@
-//! 搜索输入（公共组件）：搜索图标 + 内嵌输入 + 清空按钮。
+//! 搜索输入（公共组件）：搜索图标 + 内嵌输入 + 清空按钮（可选尾随槽）。
 //!
 //! 边界：
 //! - 只做输入交互与视觉，不负责过滤、请求、防抖、匹配算法或业务状态；
 //! - 容器复用 `.search-box` 的既有表面/焦点约定，输入挂 `.input-embedded`，
 //!   焦点环只由容器 `:focus-within` 表达，内层输入不再自绘；
 //! - 清空按钮始终占位，出现/消失不改变输入宽度；
+//! - `trailing` 贴右显示辅助信息或独立操作，不改变输入和清空按钮的语义；
 //! - Escape 只转发给调用方（页面可能需要在关闭搜索或阻止窗口级快捷键时自行处理），
 //!   中文输入法组合输入期间不转发按键，避免误清空。
 
@@ -36,6 +37,8 @@ export interface SearchFieldProps {
   disabled?: boolean;
   autoFocus?: boolean;
   size?: SearchFieldSize;
+  /** 尾随槽：贴右显示辅助信息或独立操作，清空按钮仍独立。 */
+  trailing?: ReactNode;
   className?: string;
   /** 需要主动聚焦输入框时由调用方传入；组件内部清空后也复用该引用 */
   inputRef?: RefObject<HTMLInputElement | null>;
@@ -53,6 +56,7 @@ export default function SearchField({
   disabled = false,
   autoFocus = false,
   size = "default",
+  trailing,
   className,
   inputRef,
 }: SearchFieldProps) {
@@ -114,6 +118,7 @@ export default function SearchField({
       >
         <X size={11} aria-hidden="true" />
       </button>
+      {trailing ? <span className="ui-search-trailing">{trailing}</span> : null}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 export const messages = {
+  "ui.menu.back": "返回",
   // ── 通用 ──
   "common.cancel": "取消",
   "common.confirm": "确认",

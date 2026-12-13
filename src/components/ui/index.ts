@@ -2,6 +2,7 @@
 //! 全部由 Token（--menu-* / --dialog-* / --control-*）驱动。
 
 export { default as Select, type SelectOption, type SelectProps } from "./Select";
+export { default as TextNavigationButton, type TextNavigationButtonProps } from "./TextNavigationButton";
 export {
   default as EmptyState,
   type EmptyStateProps,
@@ -55,6 +56,7 @@ export {
   default as CollapsibleSection,
   type CollapsibleSectionProps,
 } from "./CollapsibleSection";
+export { InlineDisclosure, type InlineDisclosureProps } from "./InlineDisclosure";
 export {
   default as SearchField,
   type SearchFieldProps,

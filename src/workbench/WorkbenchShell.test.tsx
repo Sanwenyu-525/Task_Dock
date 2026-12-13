@@ -13,6 +13,7 @@ const folderPicker = vi.hoisted(() => ({
 }));
 
 const workspacePanel = vi.hoisted(() => ({
+  receivedTarget: vi.fn<(projectId: string | undefined, documentId: string | undefined) => void>(),
   props: null as null | {
     project?: { id: string } | null;
     moduleRequest?: { module: string } | null;
@@ -95,6 +96,7 @@ vi.mock("../components/resource/ResourceManagementPanel", () => ({ default: () =
 vi.mock("./ProjectWorkspacePanel", () => ({
   default: (props: typeof workspacePanel.props) => {
     workspacePanel.props = props;
+    workspacePanel.receivedTarget(props?.project?.id, props?.visualDocumentRequest?.documentId);
     return null;
   },
 }));
@@ -199,6 +201,7 @@ beforeEach(() => {
     workspaceVisualFocusRequest: null,
   });
   workspacePanel.props = null;
+  workspacePanel.receivedTarget.mockClear();
   useGlobalSearchStore.setState({
     open: false,
     query: "",
@@ -1637,5 +1640,27 @@ describe("协作中心 → 工作空间可视化（P0-C）", () => {
     expect(workspacePanel.props?.moduleRequest?.module).toBe("visuals");
     expect(workspacePanel.props?.visualDocumentRequest?.documentId).toBe("DOC-9");
     expect(bridge.workspaceSetActiveProject).toHaveBeenCalledWith("WS-B");
+  });
+
+  it("未消费的设计画布定位在手动 A→B→A 切换后不向新项目传递或回到原项目重派", async () => {
+    bridge.workspaceProjectList.mockResolvedValue({ projects: PROJECTS.map(project => ({ ...project, kind: "development" })) });
+    render(<WorkbenchShell />);
+    const sourceFeature = { workspaceProjectId: "WS-A", planningProjectId: "plan-a", featureId: "feature-a" };
+    act(() => useUiStore.getState().requestWorkspaceVisualFocus("WS-A", "DOC-A", sourceFeature));
+    await waitFor(() => expect(workspacePanel.props?.visualDocumentRequest).toMatchObject({ documentId: "DOC-A", sourceFeature }));
+    expect(workspacePanel.props?.project?.id).toBe("WS-A");
+    // 模拟画布仍在载入，尚未回调 onVisualDocumentConsumed，用户先在顶栏改选。
+    for (const [projectId, title] of [["WS-B", "项目 B"], ["WS-A", "项目 A"]]) {
+      workspacePanel.receivedTarget.mockClear();
+      fireEvent.click(screen.getByRole("combobox", { name: "工作空间项目" }));
+      fireEvent.click(await screen.findByRole("option", { name: new RegExp(title) }));
+      await waitFor(() => expect(workspacePanel.props?.project?.id).toBe(projectId));
+      await waitFor(() => expect(bridge.workspaceSetActiveProject).toHaveBeenLastCalledWith(projectId));
+      const renders = workspacePanel.receivedTarget.mock.calls.filter(([root]) => root === projectId);
+      expect(renders.length).toBeGreaterThan(0);
+      expect(renders.every(([, documentId]) => documentId == null)).toBe(true);
+    }
+    act(() => useUiStore.getState().requestWorkspaceVisualFocus("WS-A", "DOC-NEW", sourceFeature));
+    await waitFor(() => expect(workspacePanel.props?.visualDocumentRequest).toMatchObject({ documentId: "DOC-NEW", sourceFeature }));
   });
 });

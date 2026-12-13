@@ -5,7 +5,7 @@
 //!   等于没有重试；
 //! - `lazy` 无法区分「代码已缓存」与「实例是否保留」，也无法上报加载耗时。
 //! 因此这里直接消费 `featureRuntime` 的 Promise 缓存：同一模块并发只 import 一次，
-//! 失败后点重试才真正重新请求（Vite/Tauri 本地资源的失败通常是磁盘/热更新瞬时问题）。
+//! 普通失败可在页内重试；已被浏览器记住的模块加载失败必须重新加载页面。
 //!
 //! 生命周期（与 docs/ON_DEMAND_LOADING.md §3 对应）：
 //! - 首次 `active` → `loadFeature`（loading → ready）；
@@ -30,6 +30,7 @@ import {
 } from "../../lib/featureRuntime";
 import { installFeatureRegistry } from "../../lib/featureRegistry";
 import { useLocale } from "../../hooks/useLocale";
+import { reloadFeaturePage, requiresPageReload } from "./featureLoadRecovery";
 
 // 前置条件：注册表必须已安装。窗口入口会显式安装一次（`main.tsx` /
 // `workspace/workspaceEntry.tsx`），这里再兜底一次——组件测试、按需渲染的子树都可能
@@ -45,6 +46,8 @@ export interface FeatureViewProps<P> {
   active: boolean;
   /** 失败提示用的可读名（已本地化）。 */
   label: string;
+  /** 可选的可见加载提示；默认仍保留无文字的占位。 */
+  loadingText?: string;
   /**
    * 渲染函数：只有代码就绪后才调用，参数是真实页面组件。
    * 用泛型参数声明页面 props，调用点仍然是类型安全的。
@@ -63,6 +66,7 @@ export default function FeatureView<P>({
   id,
   active,
   label,
+  loadingText,
   children,
   instance,
 }: FeatureViewProps<P>) {
@@ -71,7 +75,7 @@ export default function FeatureView<P>({
   const [status, setStatus] = useState<LoadStatus>(() =>
     peekFeatureModule(id) ? "ready" : "idle",
   );
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; reload: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
   // 首次激活前不渲染子树；激活过才进入「保活/释放」判定。
   const [visited, setVisited] = useState(active);
@@ -96,7 +100,7 @@ export default function FeatureView<P>({
       .catch((cause: unknown) => {
         if (!alive) return;
         setStatus("error");
-        setError(describe(cause));
+        setError({ message: describe(cause), reload: requiresPageReload(cause) });
       });
     return () => {
       alive = false;
@@ -141,18 +145,23 @@ export default function FeatureView<P>({
       <div className="panel-status" role="alert">
         <p className="panel-status-text">
           {t("nav.loadFailed", { label })}
-          {error ? `：${error}` : ""}
+          {error ? `：${error.message}` : ""}
+          {error?.reload && <><br />{t("nav.reloadRequiredHint")}</>}
         </p>
         <button
           type="button"
           className="btn sm"
           onClick={() => {
+            if (error?.reload) {
+              reloadFeaturePage();
+              return;
+            }
             setError(null);
             setStatus("idle");
             setAttempt((value) => value + 1);
           }}
         >
-          <RotateCcw size={12} aria-hidden="true" /> {t("common.retry")}
+          <RotateCcw size={12} aria-hidden="true" /> {t(error?.reload ? "nav.reloadPage" : "common.retry")}
         </button>
       </div>
     );
@@ -161,5 +170,12 @@ export default function FeatureView<P>({
   // 首次加载占位：不做持续动画（本地 chunk 通常 < 100ms，动画反而像卡顿）。
   // 加载中就切走时，children 内的 hidden 容器还没生成，必须在这里隐藏旧页占位。
   if (!active) return null;
+  if (loadingText) {
+    return (
+      <div className="panel-loading shell-boot" role="status">
+        <p className="shell-boot-text">{loadingText}</p>
+      </div>
+    );
+  }
   return <div className="panel-loading" role="status" aria-label={t("nav.loading")} />;
 }

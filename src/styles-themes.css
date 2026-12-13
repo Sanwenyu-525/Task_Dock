@@ -1849,6 +1849,11 @@
   background-clip: padding-box;
 }
 
+/* 标题栏存在时，允许控件簇在模态期间与 body Portal 参与同一层叠。 */
+.dock-window:has(.main-window-controls) {
+  isolation: var(--window-chrome-shell-isolation, isolate);
+}
+
 .dock-window::before {
   content: "";
   position: absolute;

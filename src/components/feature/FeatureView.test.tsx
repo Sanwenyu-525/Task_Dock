@@ -8,12 +8,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import FeatureView from "./FeatureView";
+import { reloadFeaturePage } from "./featureLoadRecovery";
 import {
   __resetFeatureRuntimeForTests,
   getFeatureSnapshot,
   registerFeature,
   type FeatureInstancePolicy,
 } from "../../lib/featureRuntime";
+
+vi.mock("./featureLoadRecovery", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./featureLoadRecovery")>()),
+  reloadFeaturePage: vi.fn(),
+}));
 
 function Hello() {
   return <div>PAGE_CONTENT</div>;
@@ -39,6 +45,7 @@ function renderView(options: {
 describe("FeatureView", () => {
   beforeEach(() => {
     __resetFeatureRuntimeForTests();
+    vi.mocked(reloadFeaturePage).mockClear();
   });
 
   afterEach(() => {
@@ -54,9 +61,37 @@ describe("FeatureView", () => {
 
     renderView({ id: "test:view" });
     // 本地 chunk 通常很快，但加载态必须在代码就绪前存在。
-    expect(screen.getByRole("status")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("");
     expect(await screen.findByText("PAGE_CONTENT")).toBeTruthy();
     expect(getFeatureSnapshot("test:view")?.state).toBe("active");
+  });
+
+  it("显式提供的加载提示可见，仅在当前页面等待代码时显示", async () => {
+    let resolve!: (module: { default: typeof Hello }) => void;
+    const load = vi.fn(() => new Promise<{ default: typeof Hello }>((done) => {
+      resolve = done;
+    }));
+    registerFeature({ id: "test:loading-text", label: "文件工作区", load });
+    const loadingText = "正在加载页面: 文件工作区";
+    const page = (active: boolean) => (
+      <FeatureView id="test:loading-text" active={active} label="文件工作区" loadingText={loadingText}>
+        {(Panel) => <Panel />}
+      </FeatureView>
+    );
+    const view = render(page(true));
+
+    expect(screen.getByRole("status").textContent).toBe(loadingText);
+    expect(screen.getByRole("status").hasAttribute("aria-label")).toBe(false);
+    view.rerender(page(false));
+    expect(screen.queryByText(loadingText)).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+    view.rerender(page(true));
+    expect(screen.getByText(loadingText)).toBeTruthy();
+
+    await act(async () => { resolve({ default: Hello }); });
+    expect(await screen.findByText("PAGE_CONTENT")).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(load).toHaveBeenCalledTimes(1);
   });
 
   it("加载失败给出原因与重试，重试后成功", async () => {
@@ -78,6 +113,27 @@ describe("FeatureView", () => {
     await userEvent.click(screen.getByRole("button"));
     expect(await screen.findByText("PAGE_CONTENT")).toBeTruthy();
     expect(attempts).toBe(2);
+    expect(reloadFeaturePage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    new SyntaxError("The requested module '/src/Feature.tsx?t=123' does not provide an export named 'AgentConsoleTasks'"),
+    new TypeError("Failed to fetch dynamically imported module: http://localhost/feature.js"),
+    Object.assign(new Error("Loading chunk 5 failed"), { name: "ChunkLoadError" }),
+  ])("模块加载错误需要明确点击才重新加载页面：$message", async (cause) => {
+    const load = vi.fn().mockRejectedValue(cause);
+    registerFeature({ id: "test:reload", label: "工作空间", load });
+    renderView({ id: "test:reload" });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(cause.message);
+    expect(alert.textContent).toContain("未保存");
+    expect(screen.queryByRole("button", { name: "重试" })).toBeNull();
+    expect(reloadFeaturePage).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "重新加载页面" }));
+    expect(reloadFeaturePage).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(1);
   });
 
   it("加载途中切页不把旧页占位留在新页，再进入复用在途请求", async () => {

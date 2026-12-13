@@ -150,7 +150,7 @@
      页面可按内容最小宽度覆盖单个变量（例如长文本页提高 --layout-card-min），
      但不得另建一套断点数字。 */
   --layout-gap-compact: 6px;
-  --layout-gap: 8px;
+  --layout-gap: 14px;
   --layout-gap-comfort: 12px;
   --layout-row-min: 34px;
   /* 卡片最小合理宽度：再窄就只剩类型标签与一行省略，失去预览价值。 */
@@ -175,7 +175,7 @@
   --layout-window-default-h: 760px;
   --layout-window-min-w: 960px;
   --layout-window-min-h: 600px;
-  --layout-window-floor-w: 720px;
+  --layout-window-floor-w: 960px;
   --layout-window-floor-h: 480px;
   /* 顶栏空间分配（窗口 chrome 专用；页面内容不要引用） */
   --layout-topbar-height: 56px;
@@ -330,6 +330,12 @@ textarea {
   outline: none;
   user-select: text;
   transition: border-color 0.12s;
+}
+
+/* Native text-entry defaults: size variants may still change layout and typography. */
+:where(input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="password"]), textarea) {
+  font-size: var(--input-font-size);
+  line-height: var(--input-line-height);
 }
 
 input:hover,
@@ -943,7 +949,8 @@ code {
   max-width: 560px;
   margin-inline: auto;
   overflow-y: auto;
-  padding: var(--space-2-5);
+  --tab-content-padding: var(--space-2-5);
+  padding: var(--tab-content-padding);
 }
 
 /* 页面槽位（主窗口完整面板）：稳定挂载 + 仅隐藏可见性。
@@ -4006,22 +4013,31 @@ code {
 
 /* ══ Toast ════════════════════════════════════════════════════ */
 
-/* 栈容器：队列化 Toast（容量上限见 useUiStore.TOAST_QUEUE_MAX）。
-   视觉锚点：窗口对角线交点（视口 50%）再上移 20% 视口高度 → top 30%。
-   translate 同时吃掉自身宽高的一半，队列整体的中心落在这个点：
-   单条居中于视觉中心上方，多条向上下对称展开，中心不随条数漂移。 */
+/* 单条仍以视口 50% / 20% 为中心；多条以最新提示所在的底边附近为锚，
+   旧提示向上叠放。空间不足时 clamp 将栈移回上下边界以内。 */
 .toast-stack {
+  --toast-anchor-y: 20vh;
+  --toast-stack-offset: -50%;
+  --toast-edge-gap: min(var(--space-2), 4vh);
   position: fixed;
   left: 50%;
-  top: 30%;
-  transform: translate(-50%, -50%);
+  top: var(--toast-anchor-y);
+  transform: translate(-50%, clamp(
+    calc(var(--toast-edge-gap) - var(--toast-anchor-y)),
+    var(--toast-stack-offset),
+    calc(100vh - var(--toast-anchor-y) - 100% - var(--toast-edge-gap))
+  ));
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   z-index: var(--z-toast);
-  max-width: 88%;
+  max-width: min(88%, 32rem);
   pointer-events: none;
+}
+
+.toast-stack:has(> .toast + .toast) {
+  --toast-stack-offset: calc(16px - 100%);
 }
 
 .toast-stack .toast {
@@ -4044,6 +4060,12 @@ code {
   animation: toast-in 0.16s var(--ease-out, ease);
 }
 
+:root:not([data-theme="dark"]) .toast {
+  background: var(--surface-overlay);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;
@@ -4055,8 +4077,18 @@ code {
   }
 }
 
+.toast[data-phase="exiting"] {
+  animation: toast-out 240ms ease-out forwards;
+}
+
+@keyframes toast-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .toast {
+  .toast,
+  .toast[data-phase="exiting"] {
     animation: none;
   }
 }
@@ -4070,19 +4102,14 @@ code {
   flex-shrink: 0;
 }
 
-/* Toast 是反色气泡：图标颜色不能直接用主题的状态色
-   （深色主题的浅绿配浅底会糊成一片），单独给一套。 */
-.toast.kind-success .toast-icon { color: #86efac; }
-.toast.kind-error .toast-icon { color: #fca5a5; }
-.toast.kind-warning .toast-icon { color: #fcd34d; }
-.toast.kind-info .toast-icon { color: #93c5fd; }
-
-:root[data-theme="dark"] .toast.kind-success .toast-icon { color: #047857; }
-:root[data-theme="dark"] .toast.kind-error .toast-icon { color: #dc2626; }
-:root[data-theme="dark"] .toast.kind-warning .toast-icon { color: #b45309; }
-:root[data-theme="dark"] .toast.kind-info .toast-icon { color: #2563eb; }
+/* 两种主题的 Toast 均是浅色表面，状态图标保持足够对比。 */
+.toast.kind-success .toast-icon { color: #047857; }
+.toast.kind-error .toast-icon { color: #dc2626; }
+.toast.kind-warning .toast-icon { color: #b45309; }
+.toast.kind-info .toast-icon { color: #2563eb; }
 
 .toast-message {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4109,11 +4136,11 @@ code {
   outline-offset: 1px;
 }
 
-:root[data-theme="dark"] .toast-action {
+.toast .toast-action {
   color: #4f46e5;
 }
 
-:root[data-theme="dark"] .toast-action:hover {
+.toast .toast-action:hover {
   background: rgba(0, 0, 0, 0.08);
 }
 
@@ -4143,7 +4170,7 @@ code {
 /* 胶囊停靠期：窗口被 Win32 区域裁成「轨道 +（展开时）面板」，默认的窗口几何锚点
    会有一部分落在透明区外被区域裁掉。这里把 Toast 收进面板可见区（不扩大窗口、
    不改区域）：横向按停靠边收拢（见下方 left 规则），纵向仍贴面板底边，不跟随
-   基准的「视觉中心」上移，避免在 440 高的面板里压住正在编辑的正文。
+   普通视口锚点，避免在 440 高的面板里压住正在编辑的正文。
    收起态可见区域只有 56px 宽的轨道，容不下文案；且收起态没有触发 Toast 的操作
    入口（复制/删除/保存都在面板内），因此收起时不绘制，展开后仍在队列中的提示
    会继续显示。 */

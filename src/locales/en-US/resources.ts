@@ -113,6 +113,7 @@ export const messages = {
   "resource.analysis.cachedNote":
     "Results are from the last scan in this session ({seconds}s ago); the disk was not re-read. Use \u201cAnalyze again\u201d to refresh.",
   "resource.analysis.skippedLinks": "{count} links skipped (not followed).",
+  "resource.analysis.excludedProtected": "Task Dock application data was excluded; its contents and sizes are not included.",
   "resource.analysis.folders": "Subfolders",
   "resource.analysis.rootFiles": "Files in this folder",
   "resource.analysis.rootFilesMeta": "{files} files \u00b7 {percent}",

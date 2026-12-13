@@ -111,6 +111,7 @@ import { useSettingsStore } from "../store/useSettingsStore";
 import { useAgentsStore } from "../store/useAgentsStore";
 import { installWorkbenchLiveSync } from "./workbenchLiveSync";
 import { useUiStore, type Tab, type TabSwitchResult } from "../store/useUiStore";
+import type { WorkspaceVisualTarget } from "../store/workspaceVisualFocus";
 import { useTransferStore } from "../store/useTransferStore";
 import TransferPanel from "../components/transfer/TransferPanel";
 import TransferDrawer from "../components/transfer/TransferDrawer";
@@ -194,6 +195,7 @@ import { formatBytes } from "../lib/clipboardUi";
 // 底部状态栏「包信息」：构建溯源与包标识独立成组件，外壳只负责摆放。
 import WorkbenchBuildStatus from "./WorkbenchBuildStatus";
 import { ProjectContextProvider } from "./ProjectContext";
+import { useWorkbenchSearch } from "./useWorkbenchSearch";
 import { createActiveProjectWriter, type ActiveProjectWriter } from "../workspace/activeProjectWriter";
 import {
   buildCreatePayload,
@@ -294,6 +296,7 @@ function RouteSlot<P = Record<string, never>>({
   feature,
   active,
   label,
+  loadingText,
   children,
 }: {
   id: string;
@@ -301,10 +304,11 @@ function RouteSlot<P = Record<string, never>>({
   feature: PageFeatureId;
   active: boolean;
   label: string;
+  loadingText?: string;
   children: (Panel: ComponentType<P>) => ReactNode;
 }) {
   return (
-    <FeatureView<P> id={feature} active={active} label={label}>
+    <FeatureView<P> id={feature} active={active} label={label} loadingText={loadingText}>
       {(Panel) => (
         <WorkbenchPageActiveContext.Provider value={active}>
           <div className={`tab-content tab-content-${id} wb-route`} hidden={!active}>
@@ -462,10 +466,7 @@ export default function WorkbenchShell() {
   const [projectsError, setProjectsError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** 协作中心一次性跳转：路由就绪后交给 VisualWorkbenchPanel 定位文档。 */
-  const [workspaceVisualTarget, setWorkspaceVisualTarget] = useState<{
-    token: number;
-    documentId: string;
-  } | null>(null);
+  const [workspaceVisualTarget, setWorkspaceVisualTarget] = useState<(WorkspaceVisualTarget & { token: number; projectIntent: number }) | null>(null);
   const visualFocusSeq = useRef(0);
   const [devProjects, setDevProjects] = useState<DevProject[]>([]);
   const selectedIdRef = useRef<string | null>(selectedId);
@@ -925,18 +926,6 @@ export default function WorkbenchShell() {
   /** 模式写入在途：按钮显示占用态，失败时给明确提示（不显示假成功）。 */
   const [presentationBusy, setPresentationBusy] = useState(false);
 
-  // 全局搜索的项目作用域跟随「有效沉浸态 + 选中项目」：沉浸时只搜当前
-  // Profile 的关联数据；离开 workspace 或清空项目自动回到全局搜索。
-  // 快捷键 Ctrl+Shift+F 在任何入口打开都读同一份状态，不依赖按钮路径。
-  useEffect(() => {
-    useGlobalSearchStore
-      .getState()
-      .setScopeProject(
-        effectiveImmersive ? selectedId : null,
-        effectiveImmersive ? selected?.name ?? null : null,
-      );
-  }, [effectiveImmersive, selectedId, selected?.name]);
-
   // 统一项目上下文（ADR-0010）：把 Shell 唯一持有的项目根状态透传给路由页面。
   // Provider 覆盖 <main> 内全部 RouteSlot 页面；Context 不复制状态、不写持久化。
   const projectContextValue = useMemo(
@@ -951,6 +940,10 @@ export default function WorkbenchShell() {
     }),
     [selectedId, selected, projects, projectsLoading, projectsError, selectProject, refreshProjects],
   );
+  useWorkbenchSearch(projectContextValue, {
+    scope: effectiveImmersive ? selected : null,
+    taskNavigationSeq, projectIntentSeq, workspaceLeaveGuardRef, atHome, setAtHome,
+  });
 
   // ── 导航操作 ────────────────────────────────────────────────────────
   const goRoute = useCallback(
@@ -984,12 +977,12 @@ export default function WorkbenchShell() {
     if (!request) return;
     const seq = ++visualFocusSeq.current;
     void (async () => {
-      const ok = await selectProject(request.workspaceProjectId);
-      if (!ok || seq !== visualFocusSeq.current) return;
-      moduleRequestSeq.current += 1;
-      const token = moduleRequestSeq.current;
+      const switched = selectProject(request.workspaceProjectId);
+      const projectIntent = projectIntentSeq.current;
+      if (!await switched || seq !== visualFocusSeq.current || projectIntent !== projectIntentSeq.current) return;
+      const token = ++moduleRequestSeq.current;
       setModuleRequest({ token, module: "visuals" });
-      setWorkspaceVisualTarget({ token, documentId: request.documentId });
+      setWorkspaceVisualTarget({ token, ...request, projectIntent });
       const result = goRoute("workspace");
       if (result === "blocked") {
         setModuleRequest(null);
@@ -3447,7 +3440,8 @@ export default function WorkbenchShell() {
                   registerProjectLeaveGuard={registerWorkspaceLeaveGuard}
                   registerCloseModule={registerCloseModule}
                   moduleRequest={moduleRequest}
-                  visualDocumentRequest={workspaceVisualTarget}
+                  visualDocumentRequest={workspaceVisualTarget?.workspaceProjectId === selectedId
+                    && workspaceVisualTarget.projectIntent === projectIntentSeq.current ? workspaceVisualTarget : null}
                   onVisualDocumentConsumed={(token) =>
                     setWorkspaceVisualTarget((current) =>
                       current?.token === token ? null : current,
@@ -3464,6 +3458,7 @@ export default function WorkbenchShell() {
               id="files"
               feature="page:files"
               active={route === "files"}
+              loadingText={`${t("nav.loading")}: ${t("nav.files")}`}
             >
               {(Panel) => <Panel project={selected} />}
             </RouteSlot>

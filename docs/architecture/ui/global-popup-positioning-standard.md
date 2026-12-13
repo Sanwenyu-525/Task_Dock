@@ -39,6 +39,7 @@
 | 全局搜索下拉 | bottom | start | `maxWidth=560`；面板随可用宽收缩 | `maxHeight=min(可用高, 520)` | 保留输入框 Portal 与 anchorRef；面板不得横向裁剪 |
 | 日期/时间选择器 | bottom | start | 日历固定宽（不匹配触发器） | 日历固定高 + 可用高收敛 | 保留日历尺寸与键盘网格 |
 | Tooltip | 依内容位置（默认 top） | center | 最大 240px | 自然高度，两行截断 | 避开窗口边缘；不抢焦点、不参与弹层栈 |
+| 默认 Toast | 固定视口 | 气泡中心 X=50%、Y=85% | 内容宽，最多视口 88% 与 32rem 中较小值 | 按气泡实高，短窗收敛至窗口内 | 操作反馈逐条显示，停靠胶囊仍贴面板底边 |
 | 右键菜单（指针） | 指针右下 | start | `minWidth` 按业务；`maxWidth = 可用宽` | `maxHeight = 可用高`（滚动） | 右/下空间不足向左/上翻转；四边收敛 |
 | 分割线比例菜单（指针特例） | 指针右下 | start | 内容宽 | 可用高 | **不抢焦点**：焦点留在分割线，方向键继续调比例 |
 | 模态窗口 | 视口 | center | 独立 | 独立 | 不属于锚定定位，走 `.ui-dialog-mask` |
@@ -299,6 +300,7 @@ centerPopupInViewport({ width, height }, viewport, padding)
 |---|---|---|
 | `ContextMenuApp`（`context-menu.html`） | 独立透明原生窗口；高度由 Rust `fit_context_menu` 收放并按锚点定位 | 只保证窗口内布局不溢出；不得改成 DOM Portal |
 | 投屏工具栏「更多」面板 | 独立 `toolbar.html` 窗口，菜单是窗口布局的一部分（side/compact/bottom 三种模式） | 由窗口尺寸与 CSS 约束；不改用页面 Popover |
+| 停靠胶囊的 Toast | Win32 区域只保留轨道和展开面板 | 保留展开面板底边锚点，折叠轨道隐藏 Toast |
 | 通知窗口 / Tab 提示窗口 | 原生独立窗口 | 不适用 |
 | `Dialog` / `ImageLightbox` / `ShelfImageLightbox` | 模态，视口居中，独立层叠上下文 | 走 `.ui-dialog-mask`，不接 `placement` |
 | `CollapsibleSection` 等内嵌展开 | 参与父容器布局与滚动 | 不 Portal |
@@ -320,7 +322,7 @@ centerPopupInViewport({ width, height }, viewport, padding)
    默认策略写在组件内；尺寸使用 `minWidth/maxWidth/maxHeight` 与 `constrainPopupSize`，不得用 CSS 最小宽压过最大宽。
 5. 所有弹层必须考虑窗口缩放与动态内容尺寸：不得关闭 `autoUpdate`；
    例外走 `positionOverride` 时必须在调用方补 `ResizeObserver`。
-   `positionOverride` / `flipToSide={false}` / `layer={null}` 仅提示条专用；`trapFocus={false}` 仅用于焦点需留原控件的场景。
+   提示条可用 `positionOverride`。指针菜单可用 `flipToSide={false}` 约束翻转轴。公共菜单树自行注册最深展开层处理 Escape，根菜单统管外部点击，树内 Popover 可用 `layer={null}` 避免重复注册。焦点应留在原控件时可用 `trapFocus={false}`。
 6. 不得为普通下拉重复引入定位依赖；`@floating-ui/react` 是唯一允许的库。
 7. 不得破坏弹层栈、焦点管理、键盘操作；新增菜单必须注册 `useOverlayLayer`。
 8. 特殊定位必须有明确业务理由、对应测试，并登记到 §11。

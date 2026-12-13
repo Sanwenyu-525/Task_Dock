@@ -14,6 +14,7 @@ export interface DialogProps {
   onClose: () => void;
   title: ReactNode;
   children?: ReactNode;
+  /** 按 DOM 顺序渲染；操作组的主操作在前，取消在组末，保持视觉与 Tab 顺序一致。 */
   footer?: ReactNode;
   size?: "sm" | "md" | "lg";
   className?: string;
@@ -23,6 +24,14 @@ export interface DialogProps {
   dismissOnScrim?: boolean;
   /** 面板上额外的 class（如任务编辑器的 modal） */
   panelClassName?: string;
+  /**
+   * 自定义头部内容：替换默认的标题文本，用于「身份 + 元数据」这类内容型弹窗。
+   * 关闭按钮、焦点陷阱、Escape 与 aria-label 仍由 Dialog 统一负责；
+   * 未传时行为与旧版完全一致。
+   */
+  header?: ReactNode;
+  /** 头部右侧附加信息（排在关闭按钮之前），例如文件序号。 */
+  headerAside?: ReactNode;
 }
 
 export function Dialog({
@@ -36,6 +45,8 @@ export function Dialog({
   ariaLabel,
   dismissOnScrim = true,
   panelClassName,
+  header,
+  headerAside,
 }: DialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   // 遮罩同时是对话框内弹层（Select/Combobox/DateTimePicker）的 Portal 宿主，
@@ -53,7 +64,10 @@ export function Dialog({
       ref={maskRef}
       className={`ui-dialog-mask ${className ?? ""}`}
       onMouseDown={(e) => {
-        if (dismissOnScrim && e.target === e.currentTarget) onClose();
+        if (e.target !== e.currentTarget) return;
+        // 遮罩按下时阻止浏览器把焦点移到 body，避免盖掉关闭后的焦点恢复。
+        e.preventDefault();
+        if (dismissOnScrim) onClose();
       }}
     >
       <div
@@ -64,8 +78,13 @@ export function Dialog({
         aria-label={ariaLabel ?? (typeof title === "string" ? title : undefined)}
         tabIndex={-1}
       >
-        <header className="ui-dialog-head">
-          <span className="ui-dialog-title">{title}</span>
+        <header className={`ui-dialog-head${header ? " is-custom" : ""}`}>
+          {header ? (
+            <div className="ui-dialog-head-slot">{header}</div>
+          ) : (
+            <span className="ui-dialog-title">{title}</span>
+          )}
+          {headerAside ? <div className="ui-dialog-head-aside">{headerAside}</div> : null}
           <button
             type="button"
             className="icon-btn sm"
@@ -89,7 +108,7 @@ export interface ConfirmDialogProps {
   detail?: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
-  /** 确认按钮用于保存或提交表单时，将它排在取消按钮之前。 */
+  /** @deprecated 仅兼容旧调用。确认始终在前、取消始终在后，此参数不再改变顺序。 */
   confirmFirst?: boolean;
   danger?: boolean;
   busy?: boolean;
@@ -104,7 +123,6 @@ export function ConfirmDialog({
   detail,
   confirmLabel = i18n("dialog.confirm"),
   cancelLabel = i18n("dialog.cancel"),
-  confirmFirst = false,
   danger = false,
   busy = false,
   onConfirm,
@@ -149,9 +167,9 @@ export function ConfirmDialog({
           {title}
         </span>
       }
-      footer={confirmFirst ? [confirmButton, cancelButton] : [cancelButton, confirmButton]}
+      footer={[confirmButton, cancelButton]}
     >
-      {detail ? <p className="ui-confirm-detail">{detail}</p> : null}
+      {detail ? <div className="ui-confirm-detail">{detail}</div> : null}
     </Dialog>
   );
 }

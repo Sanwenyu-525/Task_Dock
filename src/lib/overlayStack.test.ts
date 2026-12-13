@@ -146,6 +146,24 @@ describe("弹层栈 Escape 优先级", () => {
     expect(calls).toEqual(["confirm"]);
   });
 
+  it("顶层对话框内的菜单仍先于下层对话框收到 Escape", () => {
+    const lower = document.createElement("div");
+    const upper = document.createElement("div");
+    const menu = document.createElement("div");
+    upper.appendChild(menu);
+    document.body.append(lower, upper);
+
+    const calls: string[] = [];
+    registerOverlay({ kind: "dialog", root: lower, onEscape: () => calls.push("lower") });
+    registerOverlay({ kind: "dialog", root: upper, onEscape: () => calls.push("upper") });
+    registerOverlay({ kind: "menu", root: menu, onEscape: () => calls.push("menu") });
+
+    pressEscape();
+    pressEscape();
+    pressEscape();
+    expect(calls).toEqual(["menu", "upper", "lower"]);
+  });
+
   it("模态里的下拉弹层在模态之上：Escape 先关弹层，不关模态", () => {
     const calls: string[] = [];
     // 任务编辑器（modal）先注册，日期选择器（menu）后展开

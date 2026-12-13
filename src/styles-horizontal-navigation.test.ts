@@ -84,7 +84,7 @@ describe("横向页面导航外观", () => {
     const rules = postcss.parse(readFileSync(CHROME, "utf8")).nodes.filter((node) => node.type === "rule");
     const track = rules.find((rule) => rule.nodes.some((node) =>
       node.type === "decl" && node.prop === "--horizontal-tab-indicator"));
-    const active = rules.find((rule) => rule.selector.includes('[aria-selected="true"]') && !rule.selector.includes("::after"));
+    const active = rules.find((rule) => rule.selector.includes('[role="tab"][aria-selected="true"]') && !rule.selector.includes("::after"));
     const indicator = rules.find((rule) => rule.selector.includes("::after") && rule.selector.includes('[aria-selected="true"]'));
     const declarations = (rule?: Rule) => Object.fromEntries((rule?.nodes ?? [])
       .filter((node) => node.type === "decl").map((node) => [node.prop, node.value]));
@@ -104,6 +104,16 @@ describe("横向页面导航外观", () => {
       "box-shadow": "none",
       color: "var(--color-text-primary)",
       "font-weight": "var(--font-weight-semibold)",
+    });
+    const baseline = rules.find(rule => rule.selector.startsWith(".ui-horizontal-tabs") && rule.selector.endsWith("::before"));
+    expect(baseline?.selector).toContain('[aria-orientation="vertical"]');
+    expect(baseline?.selector).toContain('[data-tab-appearance="segmented"]');
+    expect(baseline?.selector).toBe(track?.selector + "::before");
+    expect(declarations(baseline)).toMatchObject({
+      "border-block-end": "1px solid var(--color-border-default)",
+      "inset-inline": "0",
+      "inset-block-end": "var(--horizontal-tab-baseline-inset, 0px)",
+      "pointer-events": "none",
     });
     expect(indicator?.selector).toContain('[data-tab-appearance="segmented"]');
     expect(indicator?.selector).toContain('[aria-orientation="vertical"]');
@@ -137,5 +147,57 @@ describe("横向页面导航外观", () => {
       return names.some((name) => css.includes("." + name)) ? navigationConflicts(css, file) : [];
     });
     expect(conflicts).toEqual([]);
+  });
+});
+
+
+describe("页面导航与分段选择的静态边界", () => {
+  const tokens = (rule: Rule) => Object.fromEntries(
+    rule.nodes.filter((node) => node.type === "decl").map((node) => [node.prop, node.value]),
+  );
+  const rulesIn = (path: string) =>
+    postcss.parse(readFileSync(path, "utf8")).nodes.filter((node) => node.type === "rule");
+
+  it("页面和内容页签共享透明选中面、全宽底线与独立键盘焦点轮廓", () => {
+    const rules = rulesIn(CHROME);
+    const active = rules.find((rule) =>
+      rule.selector.includes('[role="tab"][aria-selected="true"]') && !rule.selector.includes("::after"));
+    const line = rules.find((rule) => rule.selector.includes('[aria-selected="true"]') && rule.selector.includes("::after"));
+    const focus = rules.find((rule) => rule.selector.startsWith(".ui-horizontal-tabs") && rule.selector.includes(":focus-visible"));
+    expect(active).toBeDefined();
+    expect(line).toBeDefined();
+    expect(focus).toBeDefined();
+    for (const state of ['[role="tab"][aria-selected="true"]', '[aria-current="page"]']) {
+      expect(active!.selector).toContain(state);
+      expect(line!.selector).toContain(state);
+    }
+    expect(tokens(line!)).toMatchObject({
+      "inset-inline": "0", "border-block-end": "var(--horizontal-tab-indicator)",
+    });
+    expect(tokens(focus!)).toMatchObject({
+      outline: "2px solid var(--color-border-focus)", "outline-offset": "-2px", "box-shadow": "none",
+    });
+    expect(focus!.selector).toContain('[role="tab"]');
+    expect(focus!.selector).toContain("[data-nav-item]");
+    expect(tokens(focus!)).not.toHaveProperty("background");
+    expect(tokens(focus!)).not.toHaveProperty("border-block-end");
+  });
+
+  it("分段有测量前选中面和测量后的 accent 块，不借用页面底线", () => {
+    const sectional = rulesIn("src/components/ui/section-navigation.css");
+    const strip = rulesIn("src/components/ui/tab-strip.css");
+    const fallback = sectional.find((rule) =>
+      rule.selector.includes('[data-tab-appearance="segmented"]:not([data-tab-pill="ready"])'));
+    const accent = strip.find((rule) => rule.selector === '.ui-tab-pill[data-variant="accent"]');
+    const underline = strip.find((rule) => rule.selector === '.ui-tab-pill[data-variant="underline"]');
+    expect(fallback).toBeDefined();
+    expect(accent).toBeDefined();
+    expect(underline).toBeDefined();
+    expect(tokens(fallback!)).toMatchObject({ background: "var(--color-brand-subtle)" });
+    expect(tokens(accent!)).toMatchObject({ background: "var(--accent-soft)" });
+    expect(tokens(accent!)).not.toHaveProperty("border-block-end");
+    expect(tokens(underline!)).toMatchObject({ "border-block-end": "var(--horizontal-tab-indicator)" });
+    expect(sectional.filter((rule) =>
+      rule.selector.includes('[data-tab-appearance="segmented"]') && rule.selector.includes("::after"))).toEqual([]);
   });
 });

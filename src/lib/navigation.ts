@@ -5,8 +5,21 @@
 
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { invokeCommand as invoke, sanitizeForUser } from "./errors";
-import type { NavigationTargetType, NavTarget, TaskNavLink } from "./contracts/navigation";
-export type { NavigationTargetType, NavTarget, WindowMemory, TaskNavLink } from "./contracts/navigation";
+import type {
+  BrowserAssignReport,
+  BrowserGroup,
+  NavigationTargetType,
+  NavTarget,
+  TaskNavLink,
+} from "./contracts/navigation";
+export type {
+  NavigationTargetType,
+  NavTarget,
+  WindowMemory,
+  TaskNavLink,
+  BrowserGroup,
+  BrowserAssignReport,
+} from "./contracts/navigation";
 
 
 export interface NavigationResult {
@@ -251,6 +264,49 @@ export const navUpdateTarget = (id: string, patch: TargetPatch) =>
   invoke<void>("nav_update_target", { id, patch });
 export const navDeleteTarget = (id: string) =>
   invoke<void>("nav_delete_target", { id });
+
+// ── 浏览器分区（navigation 领域自己的实体）────────────────────────
+
+export const navBrowserGroupsList = () =>
+  invoke<BrowserGroup[]>("nav_browser_groups_list");
+
+export const navBrowserGroupCreate = (name: string) =>
+  invoke<BrowserGroup>("nav_browser_group_create", { name });
+
+export const navBrowserGroupRename = (id: string, name: string) =>
+  invoke<void>("nav_browser_group_rename", { id, name });
+
+export const navBrowserGroupUpdateAppearance = (
+  id: string,
+  iconKey: BrowserGroup["icon_key"],
+  colorToken: BrowserGroup["color_token"],
+) =>
+  invoke<void>("nav_browser_group_update_appearance", {
+    id,
+    iconKey,
+    colorToken,
+  });
+
+/** 删除分区：分区内网址回到未分组，不删除网址。 */
+export const navBrowserGroupDelete = (id: string) =>
+  invoke<void>("nav_browser_group_delete", { id });
+
+export const navBrowserGroupsReorder = (orderedIds: string[]) =>
+  invoke<void>("nav_browser_groups_reorder", { orderedIds });
+
+/** 批量归组：group_id=null 表示未分组；严格事务，任一成员非法整批回滚。 */
+export const navBrowserUrlsAssign = (targetIds: string[], groupId: string | null) =>
+  invoke<BrowserAssignReport>("nav_browser_urls_assign", { targetIds, groupId });
+
+/** 分区内网址排序；不接受跨分区移动。 */
+export const navBrowserUrlsReorder = (
+  groupId: string | null,
+  orderedIds: string[],
+) => invoke<void>("nav_browser_urls_reorder", { groupId, orderedIds });
+
+/** 修改网址身份：保留 id、分区、收藏、历史记录与任务关联。 */
+export const navUpdateUrl = (id: string, url: string) =>
+  invoke<NavTarget>("nav_update_url", { id, url });
 /** 把真实存在的 Agent 会话登记为可信目标（后端核验会话身份，前端不自造路径）。 */
 export const navSaveAgentSessionTarget = (
   sourceId: string,

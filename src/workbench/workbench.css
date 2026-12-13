@@ -575,8 +575,6 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   /* Design System v1（2026-11-20）：顶栏是不透明白面，不再用 92% 半透明
      叠在渐变窗口上——那会让顶栏与页面背景一起发虚、边界消失。 */
   background: var(--color-bg-surface);
-  container-type: inline-size;
-  container-name: wb-topbar;
 }
 
 /* 顶栏只承担「品牌 + 工作空间 + 全局动作」；路由标题由页面页头承担，
@@ -594,6 +592,17 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-topbar-context > .ui-select-trigger {
   flex: 1 1 auto;
   min-width: 0;
+}
+.wb-topbar-context .ui-select-hint {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.wb-topbar-context .ui-select-hint {
+  flex: none;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
 }
 
 .wb-topbar-actions {
@@ -624,6 +633,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
    颜色只走语义 Token，浅色/深色/各视觉预设自动适配；关闭的悬停反馈明确
    但不刺眼（危险色的低透明底 + 危险色图标）。 */
 .wb-window-controls {
+  position: relative;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -781,6 +791,12 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .tab-content-workspace {
   padding: var(--space-4) var(--layout-page-gutter);
 }
+
+/* 两个写作子页的内容高度不同，Windows 普通滚动条不能重新计算外框的中心。 */
+.wb-root:not([data-workspace-immersive="true"]) .tab-content-workspace:has(> .wb-project-novel-writing) {
+  scrollbar-gutter: stable both-edges;
+}
+
 
 /* 沉浸态工作空间（ADR-0013 / 2026-11-29 布局修复 / 2026-12-03 贴边）：
    本层不再承担整页滚动——否则 `.wb-project` 被内容撑高、专属侧栏跟着滚走。
@@ -1422,8 +1438,9 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
      flex 拉伸，宽度按 0 的固有尺寸计算，页面被压成 padding 宽度、文字逐字换行
      （1660 宽窗口实测 .wb-project = 0px）。与 `.wb-home` 保持同一写法：
      显式占满可用宽度，再由 max-width 封顶并居中。 */
+  --wb-project-max-width: 1440px;
   width: 100%;
-  max-width: 1440px;
+  max-width: var(--wb-project-max-width);
   margin-inline: auto;
   /* workspace.css 的 --ws-* 默认指向浅色纸张 token，嵌入工作台深色主题时
      若不覆盖，.ws-card 会变成白底 + 浅色文字（2026-11-15 深色实测不可读）。
@@ -1442,11 +1459,9 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   --ws-error: var(--status-error);
 }
 
-/* 小说正文页帧例外：统一停靠工作台在宽屏需要更多正文画布；上限 1600px，
-   仅作用于正文（manuscript）模块，小说概览、人物、世界观等仍沿用 1440px。
-   窄窗口由既有容器查询解除封顶。 */
-.wb-project.wb-project-novel-manuscript {
-  max-width: 1600px;
+/* 写作工作台的正文和场景共用同一个 1600px 页帧；其他导航分组仍按 1440px。 */
+.wb-project.wb-project-novel-writing {
+  --wb-project-max-width: 1600px;
 }
 
 /* 开发工作台分层构图（2026-11-15 第二轮）：
@@ -1901,9 +1916,9 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 }
 /* 仅在显示焦点环时隐藏原边框，鼠标聚焦时仍保留搜索框外圈。 */
 .wb-search-field:has(:focus-visible) {
-  border-color: transparent;
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
+  border-color: var(--search-focus-border);
+  outline: var(--search-focus-outline);
+  outline-offset: var(--search-focus-offset);
 }
 /* 关闭态：字段里的触发按钮（图标 + 占位 + 快捷键）。 */
 .wb-search-trigger {
@@ -2482,25 +2497,6 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
 }
-.wb-panel-more {
-  border: none;
-  background: none;
-  padding: 2px var(--space-1);
-  border-radius: var(--radius-xs);
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: var(--font-size-11-5);
-  cursor: pointer;
-}
-.wb-panel-more:hover {
-  background: var(--surface-hover);
-  color: var(--text-primary);
-}
-.wb-panel-more:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 /* 今日重点 / 最近任务 行 */
 .wb-rowlist {
   list-style: none;
@@ -2508,6 +2504,9 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   padding: 0;
   display: flex;
   flex-direction: column;
+}
+.wb-rowlist .wb-row {
+  border-radius: 0;
 }
 .wb-rowlist li + li {
   border-top: 1px solid var(--border-subtle);
@@ -2534,7 +2533,6 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-row:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-  border-radius: var(--radius-xs);
 }
 .wb-row-title {
   flex: 1 1 auto;
@@ -3261,15 +3259,9 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 }
 /* 项目页声明 1440 阅读宽（与首页一致），但上面的通用 max-width:100% 与
    .wb-project 同特异性且更靠后，会把封顶覆盖成「永远占满」。这里提高特异性
-   恢复 min(1440px, 100%)：宽屏不无限拉伸，窄窗仍以 100% 自适应。 */
+   恢复同一页帧宽度上限：宽屏不无限拉伸，窄窗仍以 100% 自适应。 */
 .wb-route > .wb-project {
-  max-width: min(1440px, 100%);
-}
-
-/* 小说正文页帧例外：与上方同特异性且更靠后，宽屏放宽到 1600px；
-   只命中正文模块，小说其他模块与其他工作空间保持 1440px。 */
-.wb-route > .wb-project.wb-project-novel-manuscript {
-  max-width: min(1600px, 100%);
+  max-width: min(var(--wb-project-max-width), 100%);
 }
 
 /* 正文精修专注写作：只在「小说项目 + 正文模块 + 沉浸态」成立时保留项目

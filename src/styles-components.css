@@ -33,7 +33,7 @@
      状态只改底色/边框/文字，不靠透明度表达禁用。 */
   .btn {
     min-height: var(--btn-height);
-    padding: 0 13px;
+    padding: 0 var(--space-3);
     gap: var(--space-1-5);
     border: 1px solid var(--btn-secondary-border);
     border-radius: var(--radius-control);
@@ -144,6 +144,33 @@
     border-color: var(--btn-disabled-border);
     color: var(--btn-disabled-text);
     box-shadow: none;
+  }
+
+  /* 仅弱化普通操作，保留主/危险按钮、切换选中态和菜单打开态的原有样式。 */
+  .btn.ghost:where(:not(
+    .primary, .danger, .danger-ghost, .active, .is-active, .is-selected, .is-open,
+    [aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-expanded="true"],
+    [data-active="true"], [data-state="open"], [data-state="active"], [data-state="checked"], [data-tone="danger"]
+  )) {
+    background: transparent;
+    border-color: transparent;
+    color: var(--btn-ghost-text);
+    box-shadow: none;
+
+    &:hover:not(:disabled, [aria-disabled="true"]) {
+      background: var(--btn-ghost-face-hover);
+      border-color: transparent;
+      color: var(--color-text-primary);
+    }
+    &:active:not(:disabled, [aria-disabled="true"]) {
+      background: var(--color-bg-active);
+      border-color: transparent;
+    }
+    &:is(:disabled, [aria-disabled="true"]) {
+      background: var(--btn-disabled-face);
+      border-color: transparent;
+      color: var(--btn-disabled-text);
+    }
   }
 
   /* 图标按钮：26 → 28，命中区与周边控件对齐；不加边框 */
@@ -312,7 +339,7 @@
 
   .chip {
     min-height: 24px;
-    padding: 0 9px;
+    padding: 0 var(--space-2);
     border: 1px solid var(--color-chip-border);
     border-radius: var(--radius-pill);
     background: var(--color-chip-bg);
@@ -359,11 +386,11 @@
 
      几何用局部变量覆盖，不再复制一套 padding：
        --ui-row-min-height（默认 32px）、--ui-row-gap（默认 --space-2）、
-       --ui-row-pad-x（默认 --space-2）
+       --ui-row-pad-x（默认 --space-2）、--ui-row-pad-y（默认 --space-1）
 
-     用法：<button class="ui-list-row" aria-selected={active}>…</button>
-     图标尺寸、字号、右侧计数这些页面私有视觉仍留在页面 CSS；本层只负责状态。
-     尚未迁移的旧行类保持原样，按页面逐个迁移，不要在这里加业务变体。 */
+     默认保留品牌选中态；data-selection-variant="neutral" 供不需要强调色的列表显式接入。
+     调用方继续按自身语义提供 aria-current 或 aria-selected；`.is-selected` 只控制视觉。
+     图标尺寸、字号、右侧计数这些页面私有视觉仍留在页面 CSS。 */
   .ui-list-row {
     position: relative;
     display: flex;
@@ -372,7 +399,7 @@
     width: 100%;
     min-width: 0;
     min-height: var(--ui-row-min-height, 32px);
-    padding: var(--space-1) var(--ui-row-pad-x, var(--space-2));
+    padding: var(--ui-row-pad-y, var(--space-1)) var(--ui-row-pad-x, var(--space-2));
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;
@@ -414,6 +441,24 @@
     box-shadow: var(--focus-ring);
   }
 
+  .ui-list-row[data-selection-variant="neutral"].is-selected,
+  .ui-list-row[data-selection-variant="neutral"].is-selected:is(:hover, :active):not(.is-disabled) {
+    background: var(--surface-sunken);
+    color: var(--text-primary);
+    font-weight: var(--font-weight-semibold, 600);
+    --ui-row-icon-color: var(--text-secondary);
+  }
+
+  .ui-list-row[data-selection-variant="neutral"].is-selected::before {
+    content: none;
+  }
+
+  .ui-list-row[data-selection-variant="neutral"]:focus-visible {
+    outline: 2px solid var(--text-secondary);
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+
   .ui-list-row.is-disabled {
     background: var(--color-bg-disabled);
     color: var(--color-text-disabled);
@@ -441,7 +486,7 @@
   .ui-page-header__main {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--space-2);
     flex: 1 1 auto;
     min-width: 0;
   }
@@ -530,7 +575,7 @@
   .workspace-panel__heading {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--space-2);
     flex: 1 1 auto;
     min-width: 0;
   }
@@ -586,9 +631,9 @@
   .ui-data-card {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--space-2);
     min-width: 0;
-    padding: var(--space-3) var(--space-3-5);
+    padding: var(--card-pad-y) var(--card-pad-x);
     border: 1px solid var(--color-border-default);
     border-radius: var(--radius-card);
     background: var(--color-bg-surface);
