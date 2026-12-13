@@ -34,6 +34,110 @@ fn register_relative(db: &Db, project_id: &str, path: &str) -> GameAsset {
 }
 
 #[test]
+fn ordinary_asset_edit_rejects_path_relocation_conflict_and_advances_timestamp() {
+    let db = memdb();
+    let dir = temp_dir("ordinary-asset-edit-token");
+    let project = make_game_project(&db, "普通资源编辑", Some(&dir));
+    let old_path = dir.join("old.glb");
+    let new_path = dir.join("new.glb");
+    std::fs::write(&old_path, "old").unwrap();
+    std::fs::write(&new_path, "new").unwrap();
+    let initial = register(&db, &project.id, &old_path);
+    let changed = game_asset_relocate_impl(
+        &db,
+        project.id.clone(),
+        initial.id.clone(),
+        new_path.to_string_lossy().into_owned(),
+        initial.updated_at.clone(),
+    )
+    .unwrap();
+    let compare_and_save = |token: &str, path: String| {
+        super::super::assets::game_asset_save_with_token_impl(
+            &db,
+            Some(initial.id.clone()),
+            project.id.clone(),
+            initial.kind.clone(),
+            "新名称".into(),
+            Some(path),
+            None,
+            Some(initial.note.clone()),
+            Some(token.into()),
+        )
+    };
+    assert!(matches!(
+        compare_and_save(&initial.updated_at, initial.path.clone()),
+        Err(AppError::Conflict(_))
+    ));
+    let rows = game_asset_list_impl(&db, &project.id).unwrap();
+    assert_eq!(rows[0].path, changed.path);
+    assert_eq!(rows[0].name, initial.name);
+    // A timestamp ahead of the system clock must still advance on a successful full-record write.
+    let future = "2099-01-01T00:00:00Z";
+    db.with_conn(|conn| {
+        conn.execute("UPDATE game_assets SET updated_at=?1 WHERE id=?2", params![future, initial.id])?;
+        Ok(())
+    })
+    .unwrap();
+    let saved = compare_and_save(future, changed.path.clone()).unwrap();
+    assert_eq!(saved.path, changed.path);
+    assert_eq!(saved.name, "新名称");
+    assert!(
+        chrono::DateTime::parse_from_rfc3339(&saved.updated_at).unwrap()
+            > chrono::DateTime::parse_from_rfc3339(future).unwrap()
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn ordinary_asset_edit_preserves_relative_reference_when_project_root_changes() {
+    let db = memdb();
+    let dir = temp_dir("ordinary-asset-edit-project-root");
+    let old_root = dir.join("old");
+    let new_root = dir.join("new");
+    std::fs::create_dir(&old_root).unwrap();
+    std::fs::create_dir(&new_root).unwrap();
+    std::fs::write(old_root.join("hero.glb"), "old").unwrap();
+    std::fs::write(new_root.join("hero.glb"), "replacement").unwrap();
+    let project = make_game_project(&db, "保留相对路径", Some(&old_root));
+    let raw = register_relative(&db, &project.id, "hero.glb");
+    let old_display = game_asset_list_impl(&db, &project.id).unwrap().remove(0);
+    assert!(Path::new(&old_display.path).ends_with(old_root.join("hero.glb")));
+    assert_ne!(raw.path, old_display.path);
+    db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE workspace_projects SET root_path=?1 WHERE id=?2",
+            params![new_root.to_string_lossy(), project.id],
+        )?;
+        Ok(())
+    }).unwrap();
+
+    let saved = super::super::assets::game_asset_save_with_token_impl(
+        &db,
+        Some(raw.id.clone()),
+        project.id.clone(),
+        raw.kind.clone(),
+        "只改名称".into(),
+        None,
+        None,
+        None,
+        Some(old_display.updated_at),
+    ).unwrap();
+    assert_eq!(saved.name, "只改名称");
+    assert_ne!(saved.path, old_display.path);
+    assert!(Path::new(&saved.path).ends_with(new_root.join("hero.glb")));
+    assert_eq!(saved.location, "inside");
+    assert!(saved.path_exists);
+    let stored = db.with_read(|conn| game_asset_get_in_conn(conn, &project.id, &raw.id))
+        .unwrap().unwrap();
+    assert_eq!(stored.path, "hero.glb");
+    assert_eq!(stored.relative_path, "hero.glb");
+    assert_eq!(stored.location, raw.location);
+    assert_eq!(stored.size_bytes, raw.size_bytes);
+    assert_eq!(stored.modified_at, raw.modified_at);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn asset_path_diagnostics_distinguish_files_missing_directories_and_external_files() {
     let db = memdb();
     let dir = temp_dir("path-status");

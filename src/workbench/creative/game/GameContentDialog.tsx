@@ -8,6 +8,7 @@ import {
   Select,
 } from "../../../components/ui";
 import { errorMessage } from "../../../lib/errors";
+import useImeComposition from "../../../hooks/useImeComposition";
 import {
   gameContentGet,
   gameContentList,
@@ -59,6 +60,7 @@ function ProjectGameContentDialog({
   const [typeFilter, setTypeFilter] = useState<GameContentObjectType | "">("");
   const [keyword, setKeyword] = useState("");
   const [query, setQuery] = useState("");
+  const searchIme = useImeComposition();
   const [listToken, setListToken] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(
     initialObjectId ?? null,
@@ -230,8 +232,11 @@ function ProjectGameContentDialog({
           placeholder="搜索名称、定位名或摘要"
           aria-label="搜索内容对象"
           onChange={(event) => setKeyword(event.target.value)}
+          onCompositionStart={searchIme.onCompositionStart}
+          onCompositionEnd={searchIme.onCompositionEnd}
           onKeyDown={(event) => {
-            if (event.key === "Enter") setQuery(keyword.trim());
+            if (event.key !== "Enter" || searchIme.isComposing(event)) return;
+            setQuery(keyword.trim());
           }}
         />
         <button

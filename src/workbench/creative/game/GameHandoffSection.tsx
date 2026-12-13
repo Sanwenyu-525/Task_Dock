@@ -75,12 +75,15 @@ export default function GameHandoffSection({
   items,
 }: GameHandoffSectionProps) {
   const [overview, setOverview] = useState<GameHandoffOverview | null>(null);
-  const [implementationRefs, setImplementationRefs] = useState<
-    GameContentImplementationRef[]
-  >([]);
-  const [implementationError, setImplementationError] = useState<string | null>(
-    null,
-  );
+  const [implementationAttempt, setImplementationAttempt] = useState(0);
+  const implementationRequest = useMemo(() => ({ projectId, objectId, implementationAttempt }),
+    [projectId, objectId, implementationAttempt]);
+  const [implementationRead, setImplementationRead] = useState<
+    { request: typeof implementationRequest; refs: GameContentImplementationRef[]; error: string | null } | null
+  >(null);
+  const currentImplementation = implementationRead?.request === implementationRequest ? implementationRead : null;
+  const implementationRefs = currentImplementation?.refs ?? [];
+  const implementationError = currentImplementation?.error ?? null;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -146,21 +149,20 @@ export default function GameHandoffSection({
 
   useEffect(() => {
     let cancelled = false;
-    setImplementationError(null);
+    const { projectId, objectId } = implementationRequest;
     gameContentImplementationList({ projectId, objectId, limit: 200 })
       .then((result) => {
-        if (!cancelled) setImplementationRefs(result.refs);
+        if (!cancelled) setImplementationRead({ request: implementationRequest, refs: result.refs, error: null });
       })
       .catch((cause) => {
         if (!cancelled) {
-          setImplementationRefs([]);
-          setImplementationError(errorMessage(cause));
+          setImplementationRead({ request: implementationRequest, refs: [], error: errorMessage(cause) });
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [objectId, projectId]);
+  }, [implementationRequest]);
 
   const selected = useMemo(() => {
     if (!overview) return null;
@@ -502,6 +504,8 @@ export default function GameHandoffSection({
           approvedVersions={approvedVersions}
           activeRefs={activeRefs}
           implementationError={implementationError}
+          implementationLoading={currentImplementation === null}
+          onRetryImplementation={() => setImplementationAttempt((value) => value + 1)}
           formError={formError}
           busy={busy}
           submitCreate={submitCreate}

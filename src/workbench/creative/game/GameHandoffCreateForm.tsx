@@ -15,6 +15,8 @@ interface GameHandoffCreateFormProps {
   approvedVersions: GameContentDesignVersion[];
   activeRefs: GameContentImplementationRef[];
   implementationError: string | null;
+  implementationLoading: boolean;
+  onRetryImplementation: () => void;
   formError: string | null;
   busy: boolean;
   submitCreate: () => Promise<void>;
@@ -29,6 +31,8 @@ export default function GameHandoffCreateForm({
   approvedVersions,
   activeRefs,
   implementationError,
+  implementationLoading,
+  onRetryImplementation,
   formError,
   busy,
   submitCreate,
@@ -197,10 +201,15 @@ export default function GameHandoffCreateForm({
 
           <div className="gc-handoff-refs">
             <h6>授权工程引用</h6>
-            {implementationError ? (
-              <p className="gc-acceptance-error" role="alert">
-                <AlertTriangle size={13} /> {implementationError}
-              </p>
+            {implementationLoading ? (
+              <p className="gc-muted" role="status">正在读取授权工程引用…</p>
+            ) : implementationError !== null ? (
+              <div className="gc-acceptance-error" role="alert">
+                <AlertTriangle size={13} /> 读取授权工程引用失败：{implementationError}
+                <button type="button" className="ws-btn ws-btn-quiet" onClick={onRetryImplementation} disabled={busy}>
+                  重试读取工程引用
+                </button>
+              </div>
             ) : activeRefs.length === 0 ? (
               <p className="gc-muted">
                 当前对象没有可用的实现引用；交接仍可创建，但 Agent 不应猜测文件路径。

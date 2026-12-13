@@ -45,6 +45,8 @@
   list-style: none;
   padding: 0;
   margin: var(--space-3) 0;
+  max-block-size: min(28rem, 55dvh);
+  overflow-y: auto;
 }
 .game-build-record {
   display: grid;

@@ -47,7 +47,11 @@ export default function ReleaseScopeDialog({
   const [offset, setOffset] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
-  const [lookupError, setLookupError] = useState("");
+  const [scopeReadError, setScopeReadError] = useState("");
+  const [buildLookupError, setBuildLookupError] = useState("");
+  const [objectLookupError, setObjectLookupError] = useState("");
+  const [buildAttempt, setBuildAttempt] = useState(0);
+  const [objectAttempt, setObjectAttempt] = useState(0);
   const [checkedError, setCheckedError] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -67,10 +71,10 @@ export default function ReleaseScopeDialog({
 
   useEffect(() => {
     let live = true;
-    setError("");
+    setScopeReadError("");
     listReleaseScopes(projectId).then((rows) => {
       if (live) setScopes(rows);
-    }, (cause) => { if (live) setError(errorMessage(cause)); });
+    }, (cause) => { if (live) setScopeReadError(errorMessage(cause)); });
     return () => { live = false; };
   }, [projectId, attempt]);
 
@@ -89,25 +93,32 @@ export default function ReleaseScopeDialog({
     if (!editing) return;
     let live = true;
     setBuilds(null);
-    setLookupError("");
+    setBuildLookupError("");
     gameBuildList(projectId).then((result) => {
       if (live) setBuilds(result.builds.filter((build) => build.status === "success"));
-    }, (cause) => { if (live) setLookupError(errorMessage(cause)); });
+    }, (cause) => { if (live) setBuildLookupError(errorMessage(cause)); });
     return () => { live = false; };
-  }, [projectId, editing, attempt]);
+  }, [projectId, editing, buildAttempt]);
 
   useEffect(() => {
     if (!editing) return;
     let live = true;
     setObjects(null);
+    setObjectLookupError("");
     gameContentList({ projectId, keyword: search, limit: PAGE, offset }).then((page) => {
-      if (live) setObjects({
+      if (!live) return;
+      if (offset > 0 && offset >= page.total) {
+        // A retry can see fewer results after external changes; do not publish an invalid page.
+        setOffset(Math.floor(Math.max(0, page.total - 1) / PAGE) * PAGE);
+        return;
+      }
+      setObjects({
         total: page.total,
         rows: page.objects.filter((row) => !["deprecated", "archived"].includes(row.lifecycleStatus)),
       });
-    }, (cause) => { if (live) setLookupError(errorMessage(cause)); });
+    }, (cause) => { if (live) setObjectLookupError(errorMessage(cause)); });
     return () => { live = false; };
-  }, [projectId, editing, search, offset, attempt]);
+  }, [projectId, editing, search, offset, objectAttempt]);
 
   function edit(scope?: ReleaseScope) {
     setHistory(null);
@@ -170,8 +181,10 @@ export default function ReleaseScopeDialog({
   const currentGate = latest && gate?.scopeId === latest.id && gate.scopeRevision === latest.revision ? gate : null;
 
   return <Dialog open title="发布范围" onClose={() => { if (!lock.current) onClose(); }} dismissOnScrim={false}>
-    {error && <p className="gl-error" role="alert">{error} <button className="ws-btn ws-btn-quiet"
-      onClick={() => setAttempt((value) => value + 1)}>重读范围</button></p>}
+    {scopeReadError && <p className="gl-error" role="alert">发布范围读取失败：{scopeReadError} <button type="button" className="ws-btn ws-btn-quiet"
+      onClick={() => setAttempt((value) => value + 1)}>重新读取发布范围</button></p>}
+    {error && <p className="gl-error" role="alert">{error} <button type="button" className="ws-btn ws-btn-quiet"
+      onClick={() => { setError(""); setAttempt((value) => value + 1); }}>重读范围</button></p>}
     {notice && <p role="status" className="gl-status">{notice}</p>}
     {draft ? <form className="gl-form" onSubmit={(event) => {
       event.preventDefault();
@@ -182,10 +195,12 @@ export default function ReleaseScopeDialog({
           <label>发行版本<input className="ws-input" required maxLength={100} value={draft.releaseVersion}
             readOnly={Boolean(draft.scopeId)}
             onChange={(event) => setDraft({ ...draft, releaseVersion: event.target.value })} /></label>
-          <div className="gl-field"><span>候选构建</span><Select ariaLabel="候选构建" value={draft.buildId}
-            options={[{ ...placeholder, label: builds ? "选择已成功构建" : "读取构建…" }, ...(builds ?? []).map((build) => ({
+          <div className="gl-field"><span>候选构建</span><Select ariaLabel="候选构建" value={draft.buildId} disabled={!builds}
+            options={[{ ...placeholder, label: buildLookupError ? "构建读取失败" : builds ? "选择已成功构建" : "读取构建…" }, ...(builds ?? []).map((build) => ({
               value: build.id, label: [build.target, build.config, build.builtAt].filter(Boolean).join(" · "),
-            }))]} onChange={(id) => setDraft({ ...draft, buildId: id })} /></div>
+            }))]} onChange={(id) => setDraft({ ...draft, buildId: id })} />
+            {buildLookupError && <p className="gl-error" role="alert">候选构建读取失败：{buildLookupError} <button type="button" className="ws-btn ws-btn-quiet"
+              onClick={() => setBuildAttempt((value) => value + 1)}>重新读取候选构建</button></p>}</div>
         </div>
         <p className="gl-muted">至少标记一个必需对象。保存时会为每个对象记录当前设计及同构建验收决定。</p>
         <ul className="gl-scope-members">
@@ -202,7 +217,7 @@ export default function ReleaseScopeDialog({
         <label>搜索发行对象<input type="search" className="ws-input" value={query}
           onChange={(event) => { setQuery(event.target.value); setOffset(0); }} /></label>
         <Select ariaLabel="纳入发行对象" value="" disabled={!objects}
-          options={[{ ...placeholder, label: objects ? "选择对象并纳入" : "读取对象…" },
+          options={[{ ...placeholder, label: objectLookupError ? "对象读取失败" : objects ? "选择对象并纳入" : "读取对象…" },
             ...(objects?.rows ?? []).filter((row) => !draft.items.some((item) => item.objectId === row.id))
               .map((row) => ({ value: row.id, label: row.name }))]}
           onChange={(id) => {
@@ -213,16 +228,16 @@ export default function ReleaseScopeDialog({
           <button className="ws-btn ws-btn-quiet" type="button" disabled={offset === 0} onClick={() => setOffset(offset - PAGE)}>上一页对象</button>
           <button className="ws-btn ws-btn-quiet" type="button" disabled={offset + PAGE >= objects.total} onClick={() => setOffset(offset + PAGE)}>下一页对象</button>
         </div>}
-        {lookupError && <p className="gl-error" role="alert">{lookupError} <button type="button" className="ws-btn ws-btn-quiet"
-          onClick={() => setAttempt((value) => value + 1)}>重试读取</button></p>}
+        {objectLookupError && <p className="gl-error" role="alert">发行对象读取失败：{objectLookupError} <button type="button" className="ws-btn ws-btn-quiet"
+          onClick={() => setObjectAttempt((value) => value + 1)}>重新读取发行对象</button></p>}
       </fieldset>
       <div className="gl-form-footer">
         <button className="ws-btn ws-btn-primary" disabled={busy || !validDraft || readOnly} type="submit">{busy ? "正在保存…" : "保存范围"}</button>
         <button className="ws-btn" disabled={busy} type="button" onClick={() => { setDraft(null); setError(""); }}>取消</button>
       </div>
     </form> : <>
-      {!scopes && !error && <WorkspaceState kind="loading" title="正在读取发布范围…" density="inline" />}
-      {scopes?.length === 0 && !error && <p className="gl-muted">还没有发布范围。创建范围后即可关联候选构建与本次发行对象。</p>}
+      {!scopes && !scopeReadError && <WorkspaceState kind="loading" title="正在读取发布范围…" density="inline" />}
+      {scopes?.length === 0 && !scopeReadError && <p className="gl-muted">还没有发布范围。创建范围后即可关联候选构建与本次发行对象。</p>}
       {scopes && scopes.length > 1 && <Select ariaLabel="选择发布范围" disabled={busy} value={latest?.id ?? ""}
         options={scopes.map((scope) => ({ value: scope.id, label: `${scope.releaseVersion} · 第 ${scope.iteration} 轮` }))}
         onChange={(id) => { setSelectedId(id); setHistory(null); setError(""); }} />}

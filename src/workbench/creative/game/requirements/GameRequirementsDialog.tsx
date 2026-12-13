@@ -44,23 +44,49 @@ function RequirementsWorkspace({ projectId, archived, onClose, onSwitchModule }:
   const alive = useRef(true);
   const lock = useRef(false);
   const detailSeq = useRef(0);
+  const createdSelection = useRef<string | null>(null);
+  const detailHeading = useRef<HTMLHeadingElement>(null);
+  const selectedRow = useRef<HTMLButtonElement>(null);
+  const filterInput = useRef<HTMLInputElement>(null);
+
+  function focusSelectedRequirement() {
+    const row = selectedRow.current;
+    if (row && !row.disabled) row.focus();
+    else filterInput.current?.focus();
+  }
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     let active = true;
     setLoading(true); setError("");
+    let redirecting = false;
     listRequirements(projectId, offset).then((page) => {
       if (!active) return;
-      setRows(page.requirements); setTotal(page.total); setReadOnly(page.readOnly);
-      setSelected((current) => page.requirements.some((row) => row.id === current) ? current : page.requirements[0]?.id ?? "");
+      setReadOnly(page.readOnly);
+      if (offset > 0 && offset >= page.total) {
+        // A refresh can follow external deletions. Do not publish an invalid page.
+        redirecting = true;
+        setOffset(Math.floor(Math.max(0, page.total - 1) / REQUIREMENT_PAGE_SIZE) * REQUIREMENT_PAGE_SIZE);
+        return;
+      }
+      setRows(page.requirements); setTotal(page.total);
+      const createdId = createdSelection.current;
+      createdSelection.current = null;
+      setSelected((current) => {
+        const preferredId = createdId ?? current;
+        return page.requirements.some((row) => row.id === preferredId) ? preferredId : page.requirements[0]?.id ?? "";
+      });
     }).catch((cause) => { if (active) setError(errorMessage(cause)); })
-      .finally(() => { if (active) setLoading(false); });
+      .finally(() => { if (active && !redirecting) setLoading(false); });
     return () => { active = false; };
   }, [projectId, offset, attempt]);
   useEffect(() => {
     const request = ++detailSeq.current;
     let active = true;
     setDetail(null); setDetailError("");
-    if (!selected) return () => { active = false; };
+    if (!selected) {
+      setDetailLoading(false);
+      return () => { active = false; };
+    }
     setDetailLoading(true);
     getRequirement(projectId, selected).then((next) => {
       if (active && request === detailSeq.current) setDetail(next);
@@ -68,7 +94,14 @@ function RequirementsWorkspace({ projectId, archived, onClose, onSwitchModule }:
       .finally(() => { if (active) setDetailLoading(false); });
     return () => { active = false; };
   }, [projectId, selected, attempt]);
-  const canWrite = !archived && !readOnly && !detail?.readOnly && !loading && !error;
+  const isReadOnly = archived || readOnly || detail?.readOnly === true;
+  const canWrite = !isReadOnly && !loading && !error;
+  useEffect(() => {
+    if (!isReadOnly || !picker) return;
+    setPicker(null);
+    // Read-only mode removes the opener, so the shared dialog cannot restore it.
+    detailHeading.current?.focus();
+  }, [isReadOnly, picker]);
   const reload = () => setAttempt((n) => n + 1);
   function accept(next: RequirementDetail) {
     if (next.requirement.projectId !== projectId) throw new Error("需求记录不属于当前项目");
@@ -85,11 +118,22 @@ function RequirementsWorkspace({ projectId, archived, onClose, onSwitchModule }:
     try {
       const next = editor === "new" ? await createRequirement(projectId, draft)
         : await updateRequirement(projectId, editor.id, editor.revision, draft);
-      accept(next);
-      if (alive.current) {
-        if (editor === "new") setTotal((n) => n + 1);
-        setEditor(null); setNotice(editor === "new" ? "玩家需求已创建，可以继续关联设计与交付依据。" : "需求已保存。");
+      if (!alive.current) return;
+      if (editor === "new") {
+        if (next.requirement.projectId !== projectId) throw new Error("需求记录不属于当前项目");
+        // 新记录的位置由服务端排序决定，不能插进当前页或只改总数。
+        createdSelection.current = next.requirement.id;
+        setReadOnly(next.readOnly);
+        setSelected("");
+        setQuery("");
+        setLoading(true);
+        setOffset(0);
+        reload();
+      } else {
+        accept(next);
       }
+      setEditor(null);
+      setNotice(editor === "new" ? "玩家需求已创建，可以继续关联设计与交付依据。" : "需求已保存。");
     } catch (cause) { if (alive.current) setEditError(errorMessage(cause)); }
     finally { lock.current = false; if (alive.current) setBusy(false); }
   }
@@ -117,7 +161,7 @@ function RequirementsWorkspace({ projectId, archived, onClose, onSwitchModule }:
         <RefreshCw size={14} /> 刷新需求</button>
       {canWrite && <button className="ws-btn ws-btn-primary" disabled={busy || !!editor} onClick={() => { setEditor("new"); setEditError(""); }}>
         <Plus size={14} /> 新建玩家需求</button>}</div></div>
-    {(archived || readOnly || detail?.readOnly) && <p className="gr-muted">项目已归档或停止运营，玩家需求与关联内容只读。</p>}
+    {isReadOnly && <p className="gr-muted">项目已归档或停止运营，玩家需求与关联内容只读。</p>}
     {notice && <p className="gr-success" role="status">{notice}</p>}
     {error && <p className="gr-error" role="alert">需求列表读取失败：{error}<button className="ws-btn" onClick={reload}>重新读取</button></p>}
     {editor ? <section aria-label={editor === "new" ? "新建玩家需求" : "编辑玩家需求"} className="gr-editor">
@@ -129,13 +173,18 @@ function RequirementsWorkspace({ projectId, archived, onClose, onSwitchModule }:
       {canWrite && <button className="ws-btn ws-btn-primary" onClick={() => setEditor("new")}>创建第一条玩家需求</button>}
     </div> : !error && <div className="gr-layout">
       <aside className="gr-list" aria-label="玩家需求清单">
-        <label className="gr-filter">筛选本页需求<input className="ws-input" value={query} placeholder="搜索标题、问题或目标"
+        <label className="gr-filter">筛选本页需求<input ref={filterInput} className="ws-input" value={query} placeholder="搜索标题、问题或目标"
           onChange={(event) => setQuery(event.target.value)} /></label>
         <span className="gr-muted">共 {total} 条需求</span>
-        {visible.map((row) => <button type="button" className="gr-list-row" key={row.id} aria-label={`查看需求：${row.title}`}
-          aria-pressed={selected === row.id} disabled={busy} onClick={() => { setSelected(row.id); setEditError(""); }}>
-          <strong>{row.title}</strong><span>{row.problem}</span></button>)}
-        {!visible.length && <p className="gr-muted">本页没有匹配的需求。</p>}
+        {!detailLoading && !detailError && current?.id === selected &&
+          <button type="button" className="ws-btn ws-btn-quiet gr-detail-jump"
+            onClick={() => detailHeading.current?.focus()}>跳到当前需求详情</button>}
+        {visible.length > 0 ? <div className="gr-results" role="group" aria-label="本页需求结果">
+          {visible.map((row) => <button type="button" className="gr-list-row" key={row.id} aria-label={`查看需求：${row.title}`}
+            ref={selected === row.id ? selectedRow : undefined}
+            aria-pressed={selected === row.id} disabled={busy} onClick={() => { setSelected(row.id); setEditError(""); }}>
+            <strong>{row.title}</strong><span>{row.problem}</span></button>)}
+        </div> : <p className="gr-muted">本页没有匹配的需求。</p>}
         {total > REQUIREMENT_PAGE_SIZE && <nav className="gr-actions" aria-label="玩家需求分页">
           <button className="ws-btn" disabled={!offset || busy} onClick={() => setOffset((n) => n - REQUIREMENT_PAGE_SIZE)}>上一页</button>
           <span>{offset + 1}–{Math.min(offset + REQUIREMENT_PAGE_SIZE, total)}</span>
@@ -145,7 +194,9 @@ function RequirementsWorkspace({ projectId, archived, onClose, onSwitchModule }:
       <section className="gr-detail" aria-label="玩家需求详情">
         {detailLoading ? <p role="status">正在读取需求详情…</p> : detailError ? <p className="gr-error" role="alert">
           {detailError}<button className="ws-btn" onClick={reload}>重新读取</button></p> : current && <>
-          <div className="gr-section-head"><h2>{current.title}</h2>{canWrite && <button className="ws-btn" disabled={busy}
+          <div className="gr-section-head"><h2 ref={detailHeading} tabIndex={-1}>{current.title}</h2>
+            <button type="button" className="ws-btn ws-btn-quiet gr-detail-return"
+              onClick={focusSelectedRequirement}>返回所选需求</button>{canWrite && <button className="ws-btn" disabled={busy}
             onClick={() => { setEditor(current); setEditError(""); }}>编辑需求</button>}</div>
           <p className="gr-muted">最近更新 {formatLocalizedDateTime(current.updatedAt)}</p>
           <dl className="gr-definition"><div><dt>玩家问题</dt><dd>{current.problem}</dd></div>
@@ -179,7 +230,7 @@ function RequirementsWorkspace({ projectId, archived, onClose, onSwitchModule }:
         </>}
       </section>
     </div>}
-    {picker && detail && <RequirementLinkPicker key={picker} projectId={projectId} kind={picker}
+    {!isReadOnly && picker && detail && <RequirementLinkPicker key={picker} projectId={projectId} kind={picker}
       linkedIds={detail.links.filter((link) => link.kind === picker).map((link) => link.targetId)} busy={busy || !canWrite}
       error={editError} onChoose={(targetId) => void changeLink(picker, targetId)} onClose={() => setPicker(null)} onCreateSource={() => openSource(picker)} />}
     {preview && <RequirementTargetDetail target={preview} onClose={() => setPreview(null)} />}

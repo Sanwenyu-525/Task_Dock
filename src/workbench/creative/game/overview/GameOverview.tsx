@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronRight, GitBranch, Layers, Link2, Milestone, RefreshCw } from "lucide-react";
 import type { WorkspaceProject } from "../../../../lib/bridge";
 import { errorMessage } from "../../../../lib/errors";
@@ -20,22 +20,45 @@ interface Props {
   onOpenDevWorkbench: () => void;
 }
 
+interface LifecycleViewState {
+  projectId: string;
+  stage: Lifecycle | null;
+  loading: boolean;
+  error: string | null;
+}
+
 export default function GameOverview({ project, ctx, onSwitchModule, onOpenItem, onOpenDevWorkbench }: Props) {
-  const [stage, setStage] = useState<Lifecycle | null>(null);
-  const [stageError, setStageError] = useState("");
+  const [lifecycle, setLifecycle] = useState<LifecycleViewState | null>(null);
+  const requestedRefresh = useRef(0);
   const [attempt, setAttempt] = useState(0);
   const [refreshKey, setRefreshKey] = useState(0);
   const [contentOpen, setContentOpen] = useState(false);
   const archived = project.status === "archived";
+  const projectId = project.id;
   useEffect(() => {
     let active = true;
-    setStageError("");
-    getLifecycle(project.id).then((data) => {
-      if (data.projectId !== project.id) throw new Error("研发阶段数据与当前项目不匹配");
-      if (active) setStage(data);
-    }).catch((err) => { if (active) setStageError(errorMessage(err)); });
+    const request = requestedRefresh.current;
+    const isCurrent = () => active && request === requestedRefresh.current;
+    setLifecycle((previous) => ({
+      projectId, stage: previous?.projectId === projectId ? previous.stage : null, loading: true, error: null,
+    }));
+    void getLifecycle(projectId).then((data) => {
+      if (!isCurrent()) return;
+      if (data.projectId !== projectId) throw new Error("研发阶段数据与当前项目不匹配");
+      setLifecycle({ projectId, stage: data, loading: false, error: null });
+    }).catch((err) => {
+      if (!isCurrent()) return;
+      setLifecycle((previous) => ({
+        projectId, stage: previous?.projectId === projectId ? previous.stage : null, loading: false, error: errorMessage(err),
+      }));
+    });
     return () => { active = false; };
-  }, [project.id, attempt, refreshKey]);
+  }, [projectId, attempt, refreshKey]);
+  // A render for a new project can happen before the previous effect is cleaned up.
+  // Only a snapshot explicitly owned by this project may contribute to its UI.
+  const current = lifecycle?.projectId === projectId ? lifecycle : null;
+  const stage = current?.stage ?? null;
+  const stageError = current?.error;
   const pending = stage?.gate.requirements.filter((requirement) => !requirement.met) ?? [];
   const completedLinks = ctx.links.filter((link) => link.status === "completed").length;
 
@@ -55,15 +78,16 @@ export default function GameOverview({ project, ctx, onSwitchModule, onOpenItem,
               ? <span>待补齐 <strong>{pending[0].label}</strong>{pending.length > 1 && ` 等 ${pending.length} 项`}</span>
               : stage.gate.ready && <span>阶段依据已齐备</span>}
           </div>
-        </> : !stageError && <p role="status">正在读取研发阶段…</p>}
+        </> : null}
+        {(!current || current.loading) && <p role="status">{stage ? "正在刷新研发阶段…" : "正在读取研发阶段…"}</p>}
         {stageError && <p role="alert">{stage ? "刷新失败，仍显示上次读取的阶段" : "阶段读取失败"}：{stageError} <button type="button" className="ws-btn ws-btn-quiet"
-          onClick={() => setAttempt((value) => value + 1)}>重试读取阶段</button></p>}
+          onClick={() => { requestedRefresh.current += 1; setAttempt((value) => value + 1); }}>重试读取阶段</button></p>}
       </div>
       <div className="go-stage-actions">
         <GameRequirementsEntry projectId={project.id} archived={archived} onSwitchModule={onSwitchModule} />
         <button type="button" className="ws-btn" onClick={() => onSwitchModule("gameLifecycle")}>查看研发生命周期 <ArrowRight size={14} /></button>
         <button type="button" className="ws-btn ws-btn-quiet" aria-label="刷新概览" data-tip="刷新概览"
-          onClick={() => { setRefreshKey((value) => value + 1); void ctx.reload(); }}><RefreshCw size={15} /></button>
+          onClick={() => { requestedRefresh.current += 1; setRefreshKey((value) => value + 1); void ctx.reload(); }}><RefreshCw size={15} /></button>
       </div>
     </section>
     <div className="go-columns">

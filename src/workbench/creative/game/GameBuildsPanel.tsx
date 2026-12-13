@@ -46,7 +46,7 @@ function ProjectBuildsPanel({ projectId, archived, onNotice }: CreativeModulePro
   const readIds = useRef({ builds: 0, tests: 0, items: 0 });
   const readonly = useRef(archived);
   readonly.current = archived;
-  const opener = useRef<HTMLElement | null>(null);
+  const opener = useRef<{ element: HTMLElement | null; kind: DeleteTarget["kind"] } | null>(null);
   const buildRefresh = useRef<HTMLButtonElement>(null);
   const testRefresh = useRef<HTMLButtonElement>(null);
   useModuleGuard({
@@ -63,12 +63,20 @@ function ProjectBuildsPanel({ projectId, archived, onNotice }: CreativeModulePro
     if (archived) { setBuildForm(null); setTestForm(null); setPendingDelete(null); }
   }, [archived]);
   useEffect(() => {
-    if (!saving && !buildForm && !testForm && opener.current) {
-      const target = opener.current.isConnected && !opener.current.hasAttribute("disabled") ? opener.current : buildRefresh.current;
-      target?.focus();
-      opener.current = null;
+    if (saving || buildForm || testForm || pendingDelete || !opener.current) return;
+    const { element, kind } = opener.current;
+    opener.current = null;
+    if (objectView) return;
+    // A save can finish after the user has moved to another still-connected control.
+    const active = document.activeElement;
+    if (active && active !== document.body && active !== document.documentElement && active !== element) return;
+    if (element?.isConnected && !element.hasAttribute("disabled")) {
+      element.focus();
+      return;
     }
-  }, [saving, buildForm, testForm]);
+    const fallback = kind === "test" ? testRefresh.current : buildRefresh.current;
+    if (fallback?.isConnected && !fallback.disabled) fallback.focus();
+  }, [saving, buildForm, testForm, pendingDelete, objectView]);
 
   const reloadBuilds = useCallback(async () => {
     const request = ++readIds.current.builds;
@@ -157,7 +165,10 @@ function ProjectBuildsPanel({ projectId, archived, onNotice }: CreativeModulePro
       await (target.kind === "build" ? api.gameBuildDelete(target.id) : api.gameTestDelete(target.id));
       if (!live.current) return;
       setPendingDelete(null);
-      opener.current = target.kind === "build" ? buildRefresh.current : testRefresh.current;
+      opener.current = {
+        element: target.kind === "build" ? buildRefresh.current : testRefresh.current,
+        kind: target.kind,
+      };
       onNotice("ok", target.kind === "build" ? "构建记录已删除" : "测试记录已删除");
       await Promise.all([reloadBuilds(), reloadTests()]);
     });
@@ -188,12 +199,12 @@ function ProjectBuildsPanel({ projectId, archived, onNotice }: CreativeModulePro
     <section className="ws-card" aria-label="构建记录" aria-busy={buildRead.loading}>
       <div className="game-build-toolbar"><h3 className="ws-subhead">构建记录{buildRead.loaded ? ` · ${builds.length} 条` : ""}</h3>
         <div className="game-build-actions"><button ref={buildRefresh} type="button" className="ws-btn ws-btn-quiet" disabled={busy} onClick={() => void reloadBuilds()} aria-label="刷新构建记录"><RefreshCw size={13} aria-hidden="true" />刷新</button>
-          {!archived && <button type="button" className="ws-btn" disabled={editing || itemRead.loading || !itemRead.loaded} onClick={(event) => { opener.current = event.currentTarget; setActionError(null); setTestForm(null); setBuildForm(buildDraft()); }}><Plus size={13} aria-hidden="true" />登记构建</button>}</div></div>
+          {!archived && <button type="button" className="ws-btn" disabled={editing || itemRead.loading || !itemRead.loaded} onClick={(event) => { opener.current = { element: event.currentTarget, kind: "build" }; setActionError(null); setTestForm(null); setBuildForm(buildDraft()); }}><Plus size={13} aria-hidden="true" />登记构建</button>}</div></div>
       {buildForm && !archived && <BuildEditor draft={buildForm} items={items} busy={saving} onChange={setBuildForm} onSave={() => void saveBuild()} onCancel={() => { setBuildForm(null); setActionError(null); }} />}
       {readStatus(buildRead, "构建记录", () => void reloadBuilds(), builds.length === 0)}
       {buildRead.loaded && <>
         {builds.length >= 500 && <p className="ws-meta">当前批次最多 500 条构建记录；计数不代表项目全部历史。</p>}
-        <ul className="game-build-list" role="list" aria-label="构建记录列表">{builds.slice(buildPage * PAGE_SIZE, (buildPage + 1) * PAGE_SIZE).map((build) => <li key={build.id} className="game-build-record" data-build-id={build.id}>
+        <ul className="game-build-list" role="list" tabIndex={0} aria-label="构建记录列表">{builds.slice(buildPage * PAGE_SIZE, (buildPage + 1) * PAGE_SIZE).map((build) => <li key={build.id} className="game-build-record" data-build-id={build.id}>
           <div><strong>{build.target}</strong><div className="game-build-meta"><span className="ws-meta">{[build.engine, build.config].filter(Boolean).join(" · ")}</span><span className="ws-badge ws-badge-soft">{buildStatusLabel(build.status)}</span><span className="ws-badge ws-badge-soft" data-testid="build-source">{buildSourceLabel(build.source)}</span><time className="ws-meta">{formatLocalizedDateTime(build.builtAt)}</time></div>
             {build.logSummary && <p className="ws-meta">{build.logSummary}</p>}
             {build.logPath && !build.logExists && <p className="ws-meta">日志文件已失效，请编辑记录更新路径。</p>}
@@ -202,7 +213,7 @@ function ProjectBuildsPanel({ projectId, archived, onNotice }: CreativeModulePro
           </div><div className="game-build-actions">
             {build.logPath && <button type="button" className="ws-btn ws-btn-quiet" aria-label={`打开日志：${build.target}`} data-log-exists={String(build.logExists)} disabled={!build.logExists} onClick={() => void openPath(build.logPath, "日志")}><FolderOpen size={13} aria-hidden="true" />日志</button>}
             {build.artifactPath && <button type="button" className="ws-btn ws-btn-quiet" aria-label={`打开产物：${build.target}`} data-artifact-exists={String(build.artifactExists)} disabled={!build.artifactExists} onClick={() => void openPath(build.artifactPath, "产物")}><FolderOpen size={13} aria-hidden="true" />产物</button>}
-            {!archived && <><button type="button" className="ws-btn ws-btn-quiet" disabled={editing || !itemRead.loaded} aria-label={`编辑构建记录：${build.target}`} onClick={(event) => { opener.current = event.currentTarget; setTestForm(null); setBuildForm(buildDraft(build)); setActionError(null); }}><Pencil size={13} aria-hidden="true" /></button>
+            {!archived && <><button type="button" className="ws-btn ws-btn-quiet" disabled={editing || !itemRead.loaded} aria-label={`编辑构建记录：${build.target}`} onClick={(event) => { opener.current = { element: event.currentTarget, kind: "build" }; setTestForm(null); setBuildForm(buildDraft(build)); setActionError(null); }}><Pencil size={13} aria-hidden="true" /></button>
               <button type="button" className="ws-btn ws-btn-quiet ws-btn-danger" disabled={editing} aria-label={`删除构建记录：${build.target}`} onClick={() => { setActionError(null); setPendingDelete({ kind: "build", id: build.id, title: build.target }); }}><Trash2 size={13} aria-hidden="true" /></button></>}
           </div></li>)}</ul>
         {builds.length > PAGE_SIZE && <nav className="game-build-pagination" aria-label="构建分页"><button type="button" className="ws-btn" disabled={busy || buildPage === 0} onClick={() => setBuildPage((n) => n - 1)}>上一页构建</button><span className="ws-meta">第 {buildPage + 1} / {Math.ceil(builds.length / PAGE_SIZE)} 页</span><button type="button" className="ws-btn" disabled={busy || (buildPage + 1) * PAGE_SIZE >= builds.length} onClick={() => setBuildPage((n) => n + 1)}>下一页构建</button></nav>}
@@ -211,11 +222,11 @@ function ProjectBuildsPanel({ projectId, archived, onNotice }: CreativeModulePro
     <section className="ws-card" aria-label="测试记录" aria-busy={testRead.loading}>
       <div className="game-build-toolbar"><h3 className="ws-subhead">测试记录{testRead.loaded ? ` · ${factState.total} 条` : ""}</h3><div className="game-build-actions">
         <button ref={testRefresh} type="button" className="ws-btn ws-btn-quiet" disabled={busy} onClick={() => void reloadTests()} aria-label="刷新测试记录"><RefreshCw size={13} aria-hidden="true" />刷新</button>
-        {!archived && <button type="button" className="ws-btn" disabled={editing || itemRead.loading || !itemRead.loaded || !buildRead.loaded} onClick={(event) => { opener.current = event.currentTarget; setBuildForm(null); setTestForm(testDraft()); setActionError(null); }}><Plus size={13} aria-hidden="true" />登记测试</button>}</div></div>
+        {!archived && <button type="button" className="ws-btn" disabled={editing || itemRead.loading || !itemRead.loaded || !buildRead.loaded} onClick={(event) => { opener.current = { element: event.currentTarget, kind: "test" }; setBuildForm(null); setTestForm(testDraft()); setActionError(null); }}><Plus size={13} aria-hidden="true" />登记测试</button>}</div></div>
       <p className="ws-meta">项目测试与对象用例运行共用一份事实列表；对象运行只追加，在所属对象中查看完整证据。</p>
       {testForm && !archived && <TestEditor draft={testForm} builds={builds} items={items} busy={saving} onChange={setTestForm} onSave={() => void saveTest()} onCancel={() => { setTestForm(null); setActionError(null); }} />}
       {readStatus(testRead, "测试记录", () => void reloadTests(), facts.length === 0)}
-      {testRead.loaded && <ul className="game-build-list" role="list" aria-label="测试事实列表">{facts.map((fact) => {
+      {testRead.loaded && facts.length > 0 && <ul className="game-build-list" role="list" tabIndex={0} aria-label="测试事实列表">{facts.map((fact) => {
         const record = fact.projectTest;
         return <li key={fact.factId} className="game-build-record" data-test-id={fact.recordId}>
           <div><strong>{fact.title}</strong>{fact.scope && <p className="ws-meta">{fact.scope}</p>}<div className="game-build-meta"><span className="ws-badge ws-badge-soft">{fact.artifactCheck || fact.trust === "controlled" ? "原执行：" : ""}{testResultLabel(fact.result)}</span><span className="ws-meta">{fact.recordKind === "object_run" ? "对象用例运行" : "项目测试"} · {sourceLabel(fact.source)} · {gameTestTrustLabel[fact.trust]}</span><time className="ws-meta">{formatLocalizedDateTime(fact.executedAt)}</time></div>
@@ -230,7 +241,7 @@ function ProjectBuildsPanel({ projectId, archived, onNotice }: CreativeModulePro
             {record && record.defectCount > 0 && <p className="ws-meta">缺陷 {record.defectCount}</p>}
           </div><div className="game-build-actions">
             {fact.recordKind === "object_run" && fact.objectId && <button type="button" className="ws-btn ws-btn-quiet" onClick={() => void openObject(fact.objectId!)}>查看对象测试与验收</button>}
-            {fact.recordKind === "project_test" && record && !archived && <><button type="button" className="ws-btn ws-btn-quiet" disabled={editing || !itemRead.loaded || !buildRead.loaded} aria-label={`编辑测试记录：${fact.title}`} onClick={(event) => { opener.current = event.currentTarget; setBuildForm(null); setTestForm(testDraft(record)); setActionError(null); }}><Pencil size={13} aria-hidden="true" /></button>
+            {fact.recordKind === "project_test" && record && !archived && <><button type="button" className="ws-btn ws-btn-quiet" disabled={editing || !itemRead.loaded || !buildRead.loaded} aria-label={`编辑测试记录：${fact.title}`} onClick={(event) => { opener.current = { element: event.currentTarget, kind: "test" }; setBuildForm(null); setTestForm(testDraft(record)); setActionError(null); }}><Pencil size={13} aria-hidden="true" /></button>
               <button type="button" className="ws-btn ws-btn-quiet ws-btn-danger" disabled={editing} aria-label={`删除测试记录：${fact.title}`} onClick={() => { setActionError(null); setPendingDelete({ kind: "test", id: fact.recordId, title: fact.title }); }}><Trash2 size={13} aria-hidden="true" /></button></>}
           </div></li>;
       })}</ul>}

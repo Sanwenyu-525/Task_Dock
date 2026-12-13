@@ -3,7 +3,7 @@
  */
 //! W5a 对象测试用例与运行区测试：空态、创建用例、运行追加、归档只读。
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -16,7 +16,20 @@ const api = vi.hoisted(() => ({
 
 vi.mock("./ipc", () => api);
 
+const executionApi = vi.hoisted(() => ({
+  createTestExecution: vi.fn(),
+  listTestExecutions: vi.fn(),
+  runTestExecution: vi.fn(),
+  setTestCaseAutomation: vi.fn(),
+}));
+vi.mock("./testExecutionApi", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./testExecutionApi")>(),
+  ...executionApi,
+}));
+
 import GameQualitySection from "./GameQualitySection";
+import GameTestExecutionDialog from "./GameTestExecutionDialog";
+import type { GameTestExecution } from "./testExecutionApi";
 import type {
   GameAsset,
   GameBuild,
@@ -177,6 +190,47 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+});
+
+it("回执重试成功前禁用创建并保留草稿，读取后复用匹配请求", async () => {
+  const sha = "a".repeat(64);
+  const existing: GameTestExecution = {
+    id: "execution-1", projectId: "p1", objectId: "o1", caseId: "c1", caseRevision: 2,
+    designVersionId: "v1", buildId: "b1", requestId: "request-1", actor: "local",
+    expectedSha256: sha, status: "requested", requestedAt: "2026-11-27T10:05:00+08:00",
+  };
+  let resolveRetry!: (rows: GameTestExecution[]) => void;
+  const retry = new Promise<GameTestExecution[]>((resolve) => { resolveRetry = resolve; });
+  executionApi.listTestExecutions
+    .mockResolvedValueOnce([])
+    .mockRejectedValueOnce(new Error("无法读取回执"))
+    .mockReturnValueOnce(retry)
+    .mockResolvedValue([existing]);
+  executionApi.setTestCaseAutomation.mockResolvedValueOnce(testCase({ revision: 2, automationKind: "artifact_sha256" }));
+
+  render(<GameTestExecutionDialog testCase={testCase()} builds={[{ ...build(), artifactPath: "game.exe", artifactExists: true }]}
+    readOnly={false} onClose={vi.fn()} onChanged={vi.fn()} />);
+  await screen.findByText("此用例还没有受控执行请求。");
+  fireEvent.click(screen.getByRole("button", { name: "授权本机校验" }));
+  const retryButton = await screen.findByRole("button", { name: "重读回执" });
+  fireEvent.click(screen.getByRole("combobox", { name: "待校验构建" }));
+  fireEvent.click(screen.getByRole("option", { name: /^Windows/ }));
+  const input = screen.getByRole<HTMLInputElement>("textbox", { name: "预期 SHA-256" });
+  fireEvent.change(input, { target: { value: sha } });
+  const create = screen.getByRole<HTMLButtonElement>("button", { name: "创建执行请求" });
+  expect(create.disabled).toBe(true);
+
+  fireEvent.click(retryButton);
+  expect(create.disabled).toBe(true);
+  expect(screen.queryByText("此用例还没有受控执行请求。")).toBeNull();
+  expect(input.value).toBe(sha);
+  expect(executionApi.createTestExecution).not.toHaveBeenCalled();
+
+  await act(async () => resolveRetry([existing]));
+  await waitFor(() => expect(create.disabled).toBe(false));
+  fireEvent.click(create);
+  expect(await screen.findByText("请求已登记，等待本机执行")).toBeTruthy();
+  expect(executionApi.createTestExecution).not.toHaveBeenCalled();
 });
 
 describe("GameQualitySection", () => {

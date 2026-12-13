@@ -53,6 +53,7 @@ pub(crate) fn validate_game_asset_relative_path(raw: &str) -> AppResult<String> 
 
 pub(crate) enum GameAssetPathPolicy {
     LocalFile,
+    PreserveExistingReference,
     ProjectRelativeReference,
 }
 
@@ -143,10 +144,39 @@ pub fn game_asset_save_impl(
     item_id: Option<String>,
     note: Option<String>,
 ) -> AppResult<GameAsset> {
+    game_asset_save_with_token_impl(db, id, project_id, kind, name, Some(path), item_id, note, None)
+}
+
+/// Desktop edits pass the optimistic timestamp from the displayed asset.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn game_asset_save_with_token_impl(
+    db: &Db,
+    id: Option<String>,
+    project_id: String,
+    kind: String,
+    name: String,
+    path: Option<String>,
+    item_id: Option<String>,
+    note: Option<String>,
+    expected_updated_at: Option<String>,
+) -> AppResult<GameAsset> {
     let (saved, root) = db.with_transaction(|conn| {
         let before = match id.as_deref().map(str::trim).filter(|id| !id.is_empty()) {
             Some(id) => game_asset_get_in_conn(conn, project_id.trim(), id)?,
             None => None,
+        };
+        if let Some(expected) = expected_updated_at.as_deref() {
+            ensure_game_project(conn, project_id.trim(), true)?;
+            let current = before.as_ref()
+                .ok_or_else(|| AppError::NotFound("当前项目中不存在该资源".into()))?;
+            if current.updated_at != expected {
+                return Err(AppError::Conflict("资源已被修改，请刷新后重新编辑".into()));
+            }
+        }
+        let (path, policy) = match path {
+            Some(path) => (path, GameAssetPathPolicy::LocalFile),
+            // The previously rendered absolute path may have been resolved against an older project root.
+            None => (String::new(), GameAssetPathPolicy::PreserveExistingReference),
         };
         let saved = game_asset_save_in_conn(
             conn,
@@ -157,7 +187,7 @@ pub fn game_asset_save_impl(
             path,
             item_id,
             note,
-            GameAssetPathPolicy::LocalFile,
+            policy,
         )?;
         crate::agent_access::domains::revision::note_ui_write(
             conn,
@@ -239,6 +269,13 @@ pub(crate) fn game_asset_save_in_conn(
                     )
                 }
             }
+            GameAssetPathPolicy::PreserveExistingReference => {
+                let asset_id = id.as_deref().map(str::trim).filter(|id| !id.is_empty())
+                    .ok_or_else(|| AppError::Validation("新建资源必须提供资源路径".into()))?;
+                let row = game_asset_get_in_conn(conn, &project_id, asset_id)?
+                    .ok_or_else(|| AppError::NotFound("当前项目中不存在该资源".into()))?;
+                (row.path, row.relative_path, row.location, row.size_bytes, row.modified_at)
+            }
             GameAssetPathPolicy::ProjectRelativeReference => {
                 let reference = validate_game_asset_relative_path(&path)?;
                 if let Some(id) = id.as_deref() {
@@ -285,19 +322,20 @@ pub(crate) fn game_asset_save_in_conn(
                 Ok::<String, AppError>(id)
             }
             Some(id) => {
-                let existing: Option<String> = conn
+                let existing: Option<(String, String)> = conn
                     .query_row(
-                        "SELECT project_id FROM game_assets WHERE id = ?1",
+                        "SELECT project_id, updated_at FROM game_assets WHERE id = ?1",
                         params![id],
-                        |r| r.get(0),
+                        |r| Ok((r.get(0)?, r.get(1)?)),
                     )
                     .optional()?;
-                let Some(existing_project) = existing else {
+                let Some((existing_project, previous_updated_at)) = existing else {
                     return Err(AppError::NotFound(format!("资源不存在: {id}")));
                 };
                 if existing_project != project_id {
                     return Err(AppError::Validation("资源所属项目不可变更".into()));
                 }
+                let updated_at = asset_paths::next_asset_update_token(&previous_updated_at)?;
                 conn.execute(
                     "UPDATE game_assets
                      SET kind = ?1, name = ?2, path = ?3, relative_path = ?4, location = ?5,
@@ -314,7 +352,7 @@ pub(crate) fn game_asset_save_in_conn(
                         modified_at,
                         item_id,
                         note,
-                        now,
+                        updated_at,
                         id
                     ],
                 )?;

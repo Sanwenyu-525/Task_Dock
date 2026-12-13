@@ -108,6 +108,21 @@ pub(crate) fn resolve_asset_path(
     }
 }
 
+/// 桌面编辑、Agent 更新与路径重新定位共用单调版本令牌。
+pub(super) fn next_asset_update_token(previous: &str) -> AppResult<String> {
+    let now = chrono::Utc::now();
+    if let Ok(previous) = chrono::DateTime::parse_from_rfc3339(previous) {
+        if previous >= now {
+            return previous
+                .with_timezone(&chrono::Utc)
+                .checked_add_signed(chrono::Duration::nanoseconds(1))
+                .map(|value| value.to_rfc3339())
+                .ok_or_else(|| AppError::Conflict("资源版本时间超出范围".into()));
+        }
+    }
+    Ok(now.to_rfc3339())
+}
+
 /// 只更新路径及文件元数据，保留资源身份、名称、类型、备注和已失效的事项弱引用。
 pub fn game_asset_relocate_impl(
     db: &Db,
@@ -156,14 +171,7 @@ pub fn game_asset_relocate_impl(
                 "资源或项目根目录已被修改，请刷新后重新定位".into(),
             ));
         }
-        // 即使系统时钟回拨，也必须让并发令牌发生变化。
-        let mut now = chrono::Utc::now();
-        if let Ok(previous) = chrono::DateTime::parse_from_rfc3339(&before.updated_at) {
-            if previous >= now {
-                now = previous.with_timezone(&chrono::Utc) + chrono::Duration::nanoseconds(1);
-            }
-        }
-        let updated_at = now.to_rfc3339();
+        let updated_at = next_asset_update_token(&before.updated_at)?;
         let stored_path = if validate_game_asset_relative_path(&before.path).is_ok()
             && location == "inside"
             && !relative_path.is_empty()

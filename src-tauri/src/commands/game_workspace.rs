@@ -256,12 +256,26 @@ pub fn game_asset_save(
     project_id: String,
     kind: String,
     name: String,
-    path: String,
+    path: Option<String>,
     item_id: Option<String>,
     note: Option<String>,
+    expected_updated_at: Option<String>,
 ) -> AppResult<GameAssetSaved> {
+    if id.is_none() && path.is_none() {
+        return Err(AppError::Validation("新建资源必须提供资源路径".into()));
+    }
+    let expected_updated_at = match (&id, expected_updated_at) {
+        (Some(id), Some(expected)) if !id.trim().is_empty() => {
+            Some(validate_text(&expected, "资源版本", 80, false)?)
+        }
+        (None, None) => None,
+        (Some(_), None) => return Err(AppError::Validation("更新资源必须提供资源版本".into())),
+        _ => return Err(AppError::Validation("新建资源不能指定旧资源版本".into())),
+    };
     Ok(GameAssetSaved {
-        asset: game_asset_save_impl(&db, id, project_id, kind, name, path, item_id, note)?,
+        asset: assets::game_asset_save_with_token_impl(
+            &db, id, project_id, kind, name, path, item_id, note, expected_updated_at,
+        )?,
     })
 }
 

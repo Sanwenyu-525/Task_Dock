@@ -179,6 +179,27 @@ describe("GameBuildsPanel", () => {
     expect(api.gameTestSave).toHaveBeenCalledWith(expect.objectContaining({ id: "t1", testedAt: testRecord.testedAt, summary: "3 项通过", defectCount: 0 }));
     await act(async () => request.resolve({ test: testRecord }));
   });
+  it.each([false, true])("测试编辑入口失效时在测试区回落，尊重主动转移的焦点（%s）", async (movesFocus) => {
+    render(<GameBuildsPanel {...baseProps} />);
+    await ready();
+    const refresh = deferred<{ facts: GameTestFact[]; total: number }>();
+    factsApi.gameTestFactList.mockReturnValueOnce(refresh.promise);
+    const opener = screen.getByRole("button", { name: "编辑测试记录：主流程回归" });
+    opener.focus();
+    fireEvent.click(opener);
+    const form = screen.getByRole("form", { name: "编辑测试记录" });
+    fireEvent.submit(form);
+    await waitFor(() => expect(factsApi.gameTestFactList).toHaveBeenCalledTimes(2));
+
+    const buildsList = screen.getByRole("list", { name: "构建记录列表" });
+    if (movesFocus) buildsList.focus();
+    await act(async () => refresh.resolve({ facts: [], total: 0 }));
+    expect(opener.isConnected).toBe(false);
+    expect(document.activeElement).toBe(
+      movesFocus ? buildsList : screen.getByRole("button", { name: "刷新测试记录" }),
+    );
+  });
+
   it("失败保存保留草稿与错误，校验拒绝负数缺陷", async () => {
     api.gameTestSave.mockRejectedValueOnce(new Error("保存失败"));
     render(<GameBuildsPanel {...baseProps} />);

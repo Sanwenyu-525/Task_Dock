@@ -1069,8 +1069,12 @@ export function validateGameContentParameterRows(
 
     const defaultValue = row.defaultValue.trim();
     if (!defaultValue) return `${label}参数默认值不能为空`;
-    if (type === "boolean" && defaultValue !== "true" && defaultValue !== "false") {
-      return `${label}布尔参数默认值只能是 true 或 false`;
+    if (type === "boolean") {
+      if (defaultValue !== "true" && defaultValue !== "false") {
+        return `${label}布尔参数默认值只能是 true 或 false`;
+      }
+      if (row.minValue.trim() || row.maxValue.trim()) return `${label}布尔参数不能设置最小值或最大值`;
+      continue;
     }
     if (type === "text") {
       if (row.minValue.trim() || row.maxValue.trim()) return `${label}文本参数不能设置最小值或最大值`;

@@ -28,10 +28,19 @@ export default function RequirementLinkPicker({ projectId, kind, linkedIds, busy
     const request = ++seq.current;
     let active = true;
     setLoading(true); setLoadError(""); setSelected("");
+    let redirecting = false;
     listRequirementTargets(projectId, kind, offset).then((page) => {
-      if (active && request === seq.current) { setTargets(page.targets); setTotal(page.total); }
-    }).catch((cause) => { if (active) setLoadError(errorMessage(cause)); })
-      .finally(() => { if (active) setLoading(false); });
+      if (!active || request !== seq.current) return;
+      if (offset > 0 && offset >= page.total) {
+        // After a refresh, do not publish an invalid page as a genuinely empty source.
+        redirecting = true;
+        setOffset(Math.floor(Math.max(0, page.total - 1) / REQUIREMENT_PAGE_SIZE) * REQUIREMENT_PAGE_SIZE);
+        return;
+      }
+      setTargets(page.targets);
+      setTotal(page.total);
+    }).catch((cause) => { if (active && request === seq.current) setLoadError(errorMessage(cause)); })
+      .finally(() => { if (active && request === seq.current && !redirecting) setLoading(false); });
     return () => { active = false; };
   }, [projectId, kind, offset, attempt]);
   return <Dialog open onClose={() => { if (!busy) onClose(); }} title={category.action} size="lg" dismissOnScrim={false}

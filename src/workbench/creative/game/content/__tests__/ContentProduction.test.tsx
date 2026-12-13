@@ -2,12 +2,13 @@
 import {
   api,
   baseProps,
+  asset,
   itemLink,
   implementationRef,
   openObjectView,
 } from "./fixtures";
 import GameContentDialog from "../../GameContentDialog";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 describe("Game content production", () => {
@@ -165,6 +166,52 @@ describe("Game content production", () => {
       assetId: "a1",
       role: "战斗配置",
     });
+  });
+
+  it("工程引用列表未知时保留草稿，重试后只允许新资源", async () => {
+    const second = { ...asset(), id: "a2", name: "战斗配置图" };
+    api.gameAssetList.mockResolvedValue({ assets: [asset(), second] });
+    render(<GameContentDialog {...baseProps} />);
+    await openObjectView("工程与事项");
+    const section = within(screen.getByRole("region", { name: "工程实现引用" }));
+    const picker = section.getByRole("combobox", { name: "实现资源" });
+    await waitFor(() => expect(picker.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(picker);
+    fireEvent.click(await screen.findByRole("option", { name: /闪避截图（图片）/ }));
+    const role = section.getByRole<HTMLInputElement>("textbox", { name: "实现角色" });
+    fireEvent.change(role, { target: { value: "保留原实现角色输入" } });
+    const submit = section.getByRole<HTMLButtonElement>("button", { name: "添加实现引用" });
+    expect(submit.disabled).toBe(false);
+
+    api.gameContentImplementationList.mockRejectedValueOnce(new Error("暂时无法读取引用"));
+    fireEvent.click(section.getByRole("button", { name: "刷新工程实现文件状态" }));
+    await section.findByText("暂时无法读取引用");
+    expect(picker.hasAttribute("disabled")).toBe(true);
+    expect(submit.disabled).toBe(true);
+    fireEvent.click(submit);
+    expect(api.gameContentImplementationCreate).not.toHaveBeenCalled();
+
+    const recovered = { refs: [implementationRef()], total: 1 };
+    let resolveRetry!: (value: typeof recovered) => void;
+    api.gameContentImplementationList.mockReturnValueOnce(new Promise<typeof recovered>((resolve) => {
+      resolveRetry = resolve;
+    }));
+    fireEvent.click(section.getByRole("button", { name: "重试" }));
+    expect(picker.hasAttribute("disabled")).toBe(true);
+    expect(submit.disabled).toBe(true);
+    expect(role.value).toBe("保留原实现角色输入");
+
+    await act(async () => resolveRetry(recovered));
+    expect(picker.textContent).toContain("闪避截图");
+    expect(submit.disabled).toBe(true);
+    fireEvent.click(picker);
+    const occupied = await screen.findByRole("option", { name: /闪避截图（图片）/ });
+    expect(occupied.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(screen.getByRole("option", { name: /战斗配置图（图片）/ }));
+    fireEvent.click(submit);
+    await waitFor(() => expect(api.gameContentImplementationCreate).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ assetId: "a2", role: "保留原实现角色输入" }),
+    ));
   });
 
   it("项目归档时工程实现区只读", async () => {

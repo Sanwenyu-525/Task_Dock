@@ -74,14 +74,16 @@ export default function GameProductionOverview({ ctx, onOpenItem, onOpenItems }:
             const title = item.title.trim();
             const showStage = stage && stage !== title && stage !== ITEM_STATUS_LABEL[item.status]
               && !title.startsWith(stage + "：") && !title.startsWith(stage + ":");
+            const statusId = `${headingId}-status-${item.id}`;
+            const stageId = `${headingId}-stage-${item.id}`;
             return (
               <li key={item.id}>
-                <button type="button" className="game-production-item" onClick={() => onOpenItem(item.id)} aria-label={`打开制作事项：${item.title}`}>
+                <button type="button" className="game-production-item" onClick={() => onOpenItem(item.id)} aria-label={`打开制作事项：${item.title}`} aria-describedby={showStage ? `${statusId} ${stageId}` : statusId}>
                   <span className="game-production-item-content">
                     <strong className="game-production-item-title" data-tip={item.title}>{item.title}</strong>
                     <span className="game-production-item-meta">
-                      <span className="game-production-item-status" data-status={item.status}>{ITEM_STATUS_LABEL[item.status]}</span>
-                      {showStage && <span className="game-production-item-stage">{stage}</span>}
+                      <span id={statusId} className="game-production-item-status" data-status={item.status}>{ITEM_STATUS_LABEL[item.status]}</span>
+                      {showStage && <span id={stageId} className="game-production-item-stage">{stage}</span>}
                     </span>
                   </span>
                   <ChevronRight size={14} aria-hidden="true" />

@@ -15,6 +15,7 @@ export function useGameAssetRegistry({ projectId, readonly, onNotice }: {
   const [assets, setAssets] = useState<GameAsset[]>([]);
   const [loading, setLoading] = useState(true);
   const [diagnosedAt, setDiagnosedAt] = useState<string | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<AssetEditorDraft | null>(null);
@@ -34,7 +35,7 @@ export function useGameAssetRegistry({ projectId, readonly, onNotice }: {
   const reload = useCallback(async () => {
     const request = ++readId.current;
     setLoading(true);
-    setError(null);
+    setReadError(null);
     try {
       const result = await api.gameAssetList(projectId);
       if (!live.current || request !== readId.current) return null;
@@ -42,7 +43,7 @@ export function useGameAssetRegistry({ projectId, readonly, onNotice }: {
       setDiagnosedAt(new Date().toISOString());
       return result.assets;
     } catch (e) {
-      if (live.current && request === readId.current) setError(errorMessage(e));
+      if (live.current && request === readId.current) setReadError(errorMessage(e));
       return null;
     } finally {
       if (live.current && request === readId.current) setLoading(false);
@@ -114,11 +115,19 @@ export function useGameAssetRegistry({ projectId, readonly, onNotice }: {
           if (!live.current) return;
           setAssets((rows) => rows.map((asset) => asset.id === result.asset.id ? result.asset : asset));
         } else {
-          await api.gameAssetSave({
+          const pathChanged = !current.asset || current.path.trim() !== current.asset.path.trim();
+          const result = await api.gameAssetSave({
             id: current.asset?.id ?? null, projectId,
-            kind: current.kind, name: current.name.trim(), path: current.path.trim(),
+            kind: current.kind, name: current.name.trim(), path: pathChanged ? current.path.trim() : null,
             itemId: current.itemId || null, note: current.note || null,
+            ...(current.asset ? { expectedUpdatedAt: current.asset.updatedAt } : {}),
           });
+          if (!live.current) return;
+          if (current.asset && result.asset.projectId === projectId && result.asset.id === current.asset.id) {
+            // Update only the saved row; reloading remains authoritative for the bounded batch.
+            setAssets((rows) => rows.map((asset) =>
+              asset.projectId === projectId && asset.id === result.asset.id ? result.asset : asset));
+          }
         }
       } catch (e) {
         if (live.current && normalizeError(e).code === "CONFLICT") {
@@ -141,8 +150,13 @@ export function useGameAssetRegistry({ projectId, readonly, onNotice }: {
       if (!live.current || !rows || readonlyRef.current) return;
       const latest = rows.find((asset) => asset.id === current.asset?.id);
       if (!latest) {
-        setDraft(null);
-        setError("该资源已不在当前批次中，请在列表核对后重新操作");
+        // 批次有上限，未返回不能证明已删除。保留冲突草稿并禁止旧版本提交。
+        setError("当前批次未找到该资源。未保存的改动已保留，可刷新重试或取消");
+        return;
+      }
+      if (current.mode !== "relocate") {
+        // Fresh list metadata must not re-authorize a stale full-record edit.
+        setError("已刷新当前登记。请先核对保留的草稿，再取消并从列表重新编辑，避免覆盖其他改动。");
         return;
       }
       setDraft({ ...current, asset: latest, conflict: false });
@@ -164,7 +178,7 @@ export function useGameAssetRegistry({ projectId, readonly, onNotice }: {
   }
 
   return {
-    assets, loading, diagnosedAt, error, busy, draft, setDraft, edit, save, pickFile,
+    assets, loading, diagnosedAt, readError, error, busy, draft, setDraft, edit, save, pickFile,
     refreshConflict, remove, openFile,
     refresh: () => run(async () => { await reload(); }, false),
     cancel: () => { if (!locked.current) { setDraft(null); setError(null); } },

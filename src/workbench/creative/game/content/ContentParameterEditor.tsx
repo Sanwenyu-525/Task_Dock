@@ -68,6 +68,7 @@ export default function ContentParameterEditor({
         <div className="gc-parameter-list">
           {rows.map((row, index) => {
             const label = `第 ${index + 1} 行`;
+            const supportsRange = row.valueType !== "boolean" && row.valueType !== "text";
             return (
               <div className="gc-parameter-row" key={index}>
                 <div className="gc-parameter-grid">
@@ -115,7 +116,7 @@ export default function ContentParameterEditor({
                       }
                     />
                   </label>
-                  {fields.slice(2).map(([key, title, maxLength]) => (
+                  {fields.slice(2).filter(([key]) => supportsRange || (key !== "minValue" && key !== "maxValue")).map(([key, title, maxLength]) => (
                     <label key={key}>
                       <span>{title}</span>
                       <input

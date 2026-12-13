@@ -13,14 +13,21 @@ interface Props {
   onChanged: () => void;
 }
 
-export default function GameTestExecutionDialog({ testCase: listedCase, builds, readOnly, onClose, onChanged }: Props) {
+export default function GameTestExecutionDialog(props: Props) {
+  const { projectId, objectId, id } = props.testCase;
+  return <ExecutionCaseDialog key={JSON.stringify([projectId, objectId, id])} {...props} />;
+}
+
+function ExecutionCaseDialog({ testCase: listedCase, builds, readOnly, onClose, onChanged }: Props) {
   const [savedCase, setSavedCase] = useState<GameContentTestCase | null>(null);
   const [rows, setRows] = useState<GameTestExecution[] | null>(null);
   const [buildId, setBuildId] = useState("");
   const [sha, setSha] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [loadError, setLoadError] = useState("");
+  const [historyRead, setHistoryRead] = useState<
+    { attempt: number; result: "ready" } | { attempt: number; result: "error"; message: string } | null
+  >(null);
   const [actionError, setActionError] = useState("");
   const [status, setStatus] = useState("");
   const [staleRequests, setStaleRequests] = useState(() => new Set<string>());
@@ -36,7 +43,11 @@ export default function GameTestExecutionDialog({ testCase: listedCase, builds, 
   const candidates = builds.filter((build) => build.status === "success" && build.artifactPath && build.artifactExists);
   const candidate = candidates.find((build) => build.id === buildId);
   const validSha = /^[a-f\d]{64}$/i.test(sha);
-  const canRequest = !readOnly && canAuthorize && authorized && candidate !== undefined && validSha && rows !== null && !loadError;
+  const currentRead = historyRead?.attempt === attempt ? historyRead : null;
+  const historyPending = currentRead === null;
+  const loadError = currentRead?.result === "error" ? currentRead.message : null;
+  const canRequest = !readOnly && canAuthorize && authorized && candidate !== undefined
+    && validSha && rows !== null && currentRead?.result === "ready";
 
   useEffect(() => {
     alive.current = true;
@@ -45,10 +56,13 @@ export default function GameTestExecutionDialog({ testCase: listedCase, builds, 
 
   useEffect(() => {
     let live = true;
-    setLoadError("");
     listTestExecutions(projectId, objectId).then((executions) => {
-      if (live) setRows(executions.filter((row) => row.caseId === caseId));
-    }, (cause) => { if (live) setLoadError(errorMessage(cause)); });
+      if (!live) return;
+      setRows(executions.filter((row) => row.caseId === caseId));
+      setHistoryRead({ attempt, result: "ready" });
+    }, (cause) => {
+      if (live) setHistoryRead({ attempt, result: "error", message: errorMessage(cause) });
+    });
     return () => { live = false; };
   }, [caseId, objectId, projectId, attempt]);
 
@@ -132,8 +146,9 @@ export default function GameTestExecutionDialog({ testCase: listedCase, builds, 
     <h4>执行请求与回执</h4>
     {loadError && <WorkspaceState kind="error" title="读取执行请求失败" hint={loadError}
       action={<button className="ws-btn" disabled={busy} onClick={() => setAttempt((value) => value + 1)}>重读回执</button>} density="inline" />}
-    {!rows ? !loadError && <WorkspaceState kind="loading" title="正在读取执行请求…" density="inline" /> :
-        rows.length === 0 ? <p className="gc-muted">此用例还没有受控执行请求。</p> :
+    {historyPending && <WorkspaceState kind="loading" title="正在读取执行请求…" density="inline" />}
+    {rows?.length && currentRead?.result !== "ready" ? <p className="gc-muted">以下为上次读取的记录。</p> : null}
+    {!rows?.length ? currentRead?.result === "ready" && <p className="gc-muted">此用例还没有受控执行请求。</p> :
           <ul className="gc-quality-run-history">{rows.map((row) => <li key={row.id}>
             <div className="gc-quality-run-head"><strong>{row.receipt ? testResultLabel(row.receipt.result) : staleRequests.has(row.id) ? "请求已失效" : "等待本机执行"}</strong>
               <span>{formatLocalizedDateTime(row.requestedAt)} · 修订 {row.caseRevision}</span></div>

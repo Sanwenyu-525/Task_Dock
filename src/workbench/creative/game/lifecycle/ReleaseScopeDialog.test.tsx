@@ -50,6 +50,83 @@ it("修订携带范围版本与轮次，防止旧页面覆写", async () => {
   expect(await screen.findByText("已保存 1.0.0 的范围修订 3")).toBeTruthy();
 });
 
+it.each([49, 0])("候选末页读取失败后总数变为 %i，重试回首页且保留范围草稿", async (total) => {
+  read.gameContentList
+    .mockResolvedValueOnce({ objects: [{ id: "old", name: "旧候选", lifecycleStatus: "active" }], total: 51 })
+    .mockRejectedValueOnce(new Error("末页暂时无法读取"))
+    .mockResolvedValueOnce({ objects: [], total })
+    .mockResolvedValueOnce({
+      objects: total > 0 ? [{ id: "fresh", name: "首页新候选", lifecycleStatus: "active" }] : [],
+      total,
+    });
+
+  render(<ReleaseScopeDialog {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "修订并重新绑定证据" }));
+  const required = screen.getByRole<HTMLInputElement>("checkbox", { name: "必需" });
+  fireEvent.click(required);
+  expect(required.checked).toBe(false);
+  fireEvent.click(await screen.findByRole("button", { name: "下一页对象" }));
+  fireEvent.click(await screen.findByRole("button", { name: "重新读取发行对象" }));
+
+  await waitFor(() => expect(read.gameContentList.mock.calls.map(([request]) => request.offset))
+    .toEqual([0, 50, 50, 0]));
+  const picker = screen.getByRole<HTMLButtonElement>("combobox", { name: "纳入发行对象" });
+  await waitFor(() => expect(picker.disabled).toBe(false));
+  expect(screen.queryByRole("button", { name: "上一页对象" })).toBeNull();
+  expect(screen.getByRole("button", { name: "移出 主关卡" })).toBeTruthy();
+  expect(required.checked).toBe(false);
+  expect(screen.getByRole("combobox", { name: "候选构建" }).textContent).toContain("Windows");
+  expect(api.saveReleaseScope).not.toHaveBeenCalled();
+
+  fireEvent.click(picker);
+  if (total > 0) {
+    expect(await screen.findByRole("option", { name: "首页新候选" })).toBeTruthy();
+  } else {
+    expect(await screen.findByRole("option", { name: "选择对象并纳入" })).toBeTruthy();
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+  }
+});
+
+it("对象搜索恢复只清自身错误，构建重试不刷新范围或对象", async () => {
+  read.gameBuildList.mockRejectedValueOnce(new Error("构建服务暂不可用"));
+  read.gameContentList
+    .mockRejectedValueOnce(new Error("对象搜索暂不可用"))
+    .mockResolvedValueOnce({ objects: [{ id: "o2", name: "恢复的候选", lifecycleStatus: "active" }], total: 1 });
+  render(<ReleaseScopeDialog {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "修订并重新绑定证据" }));
+  expect(await screen.findByText(/对象搜索暂不可用/)).toBeTruthy();
+  expect(await screen.findByText(/构建服务暂不可用/)).toBeTruthy();
+
+  fireEvent.change(screen.getByRole("searchbox", { name: "搜索发行对象" }), { target: { value: "恢复" } });
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("combobox", { name: "纳入发行对象" }).disabled).toBe(false));
+  expect(screen.queryByText(/对象搜索暂不可用/)).toBeNull();
+  expect(screen.getByText(/构建服务暂不可用/)).toBeTruthy();
+  expect(read.gameBuildList).toHaveBeenCalledTimes(1);
+  expect(api.listReleaseScopes).toHaveBeenCalledTimes(1);
+  expect(read.gameContentList).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "恢复" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "重新读取候选构建" }));
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "候选构建" }).textContent).toContain("Windows"));
+  expect(screen.queryByText(/构建服务暂不可用/)).toBeNull();
+  expect(screen.getByRole("button", { name: "移出 主关卡" })).toBeTruthy();
+  expect(read.gameBuildList).toHaveBeenCalledTimes(2);
+  expect(read.gameContentList).toHaveBeenCalledTimes(2);
+  expect(api.listReleaseScopes).toHaveBeenCalledTimes(1);
+  expect(api.saveReleaseScope).not.toHaveBeenCalled();
+});
+
+it("发布范围读取失败可单独重试，不误报加载或空范围", async () => {
+  api.listReleaseScopes.mockRejectedValueOnce(new Error("范围服务暂不可用"));
+  render(<ReleaseScopeDialog {...props} />);
+  expect(await screen.findByText(/范围服务暂不可用/)).toBeTruthy();
+  expect(screen.queryByText("正在读取发布范围…")).toBeNull();
+  expect(screen.queryByText(/还没有发布范围/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "重新读取发布范围" }));
+  expect(await screen.findByText("1.0.0 · 修订 2")).toBeTruthy();
+  expect(read.gameBuildList).not.toHaveBeenCalled();
+  expect(read.gameContentList).not.toHaveBeenCalled();
+});
+
 it("归档仍可查看旧快照和原修订，隐藏发布和改写入口", async () => {
   render(<ReleaseScopeDialog {...props} readOnly />);
   fireEvent.click(await screen.findByRole("button", { name: "上一修订" }));

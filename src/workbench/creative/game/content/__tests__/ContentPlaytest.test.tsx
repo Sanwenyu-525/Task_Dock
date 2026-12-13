@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { api, baseProps, playtestSession, openObjectView } from "./fixtures";
+import { api, baseProps, designVersion, object, playtestSession, openObjectView } from "./fixtures";
 import GameContentDialog from "../../GameContentDialog";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
@@ -62,6 +62,43 @@ describe("Game content playtest", () => {
       category: "feel",
       confidence: "medium",
     });
+  });
+
+  it("额外对象设计版本失败可独立重试，并保留试玩会话草稿", async () => {
+    const second = object({ id: "o2", name: "移动系统" });
+    const approved = designVersion(2, { objectId: second.id, status: "approved" });
+    let attempts = 0;
+    api.gameContentList.mockResolvedValue({ objects: [object(), second], total: 2 });
+    api.gameContentDesignVersionList.mockImplementation(async ({ objectId }) => {
+      if (objectId !== second.id) return { versions: [], total: 0 };
+      attempts += 1;
+      if (attempts === 1) throw new Error("暂时无法读取版本");
+      return { versions: [approved], total: 1 };
+    });
+    render(<GameContentDialog {...baseProps} />);
+    await openObjectView("试玩反馈");
+    fireEvent.click(await screen.findByTestId("playtest-new-session"));
+    const externalVersion = screen.getByLabelText<HTMLInputElement>("试玩外部版本");
+    fireEvent.change(externalVersion, { target: { value: "RC-02" } });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "关联对象 移动系统" }));
+
+    const retry = await screen.findByRole("button", { name: "重试读取 移动系统 设计版本" });
+    const targetCalls = api.gameContentList.mock.calls.length;
+    const buildCalls = api.gameBuildList.mock.calls.length;
+    fireEvent.click(retry);
+
+    await waitFor(() => expect(attempts).toBe(2));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "移动系统 设计版本" }).textContent).toContain("v2"));
+    expect(screen.queryByText(/暂时无法读取版本/)).toBeNull();
+    expect(externalVersion.value).toBe("RC-02");
+    expect(api.gameContentList).toHaveBeenCalledTimes(targetCalls);
+    expect(api.gameBuildList).toHaveBeenCalledTimes(buildCalls);
+
+    fireEvent.click(screen.getByRole("button", { name: "保存会话" }));
+    await waitFor(() => expect(api.gameContentPlaytestSessionCreate).toHaveBeenCalledWith(expect.objectContaining({
+      externalVersion: "RC-02",
+      objectLinks: expect.arrayContaining([{ objectId: second.id, designVersionId: approved.id }]),
+    })));
   });
 
   it("项目归档时试玩反馈只读", async () => {

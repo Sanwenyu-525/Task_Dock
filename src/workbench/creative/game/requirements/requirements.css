@@ -1,11 +1,13 @@
 .ui-dialog.gr-dialog { width: 100%; max-width: 1040px; }
-.gr-dialog .ui-dialog-body { min-height: 0; overscroll-behavior: contain; }
+.gr-dialog .ui-dialog-body { min-height: 0; overscroll-behavior: contain; container: gr-requirements / inline-size; }
 .gr-toolbar, .gr-section-head, .gr-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .gr-toolbar, .gr-section-head { justify-content: space-between; }
 .gr-toolbar { margin-bottom: var(--space-4); gap: var(--space-3); }
 .gr-toolbar p { flex: 1 1 45%; margin: 0; color: var(--color-text-secondary); }
 .gr-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-5); align-items: start; }
-.gr-list { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.gr-list, .gr-results { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.gr-list .gr-detail-jump, .gr-detail .gr-detail-return { display: none; }
+.gr-detail h2:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 2px; }
 .gr-list-row { display: flex; flex-direction: column; gap: var(--space-2); text-align: left; color: var(--color-text-primary); background: var(--color-bg-surface); border: 1px solid var(--color-border-default); border-radius: var(--radius-sm); padding: var(--space-3); cursor: pointer; overflow-wrap: anywhere; }
 .gr-list-row:hover { background: var(--color-bg-hover); }
 .gr-list-row:focus-visible, .gr-linked-title:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 2px; }
@@ -44,8 +46,17 @@
 .gr-target-row strong, .gr-target-row small { display: block; }
 .gr-target-row small { color: var(--color-text-secondary); margin-top: var(--space-1); }
 .gr-target-detail h3 { overflow-wrap: anywhere; }
-@media (max-width: 760px) {
+.gr-results {
+  max-block-size: min(28vh, 15rem);
+  overflow-y: auto;
+  padding: var(--space-2);
+  scroll-padding-block: var(--space-2);
+}
+.gr-results .gr-list-row { flex-shrink: 0; }
+@container gr-requirements (max-width: 760px) {
   .gr-layout { grid-template-columns: minmax(0, 1fr); }
   .gr-list { border-bottom: 1px solid var(--color-border-default); padding-bottom: var(--space-4); }
+  .gr-list .gr-detail-jump { display: inline-flex; align-self: flex-start; }
+  .gr-detail .gr-detail-return { display: inline-flex; }
   .gr-target-row { flex-wrap: wrap; }
 }

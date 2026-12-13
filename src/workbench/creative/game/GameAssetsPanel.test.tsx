@@ -3,7 +3,7 @@
  */
 //! 游戏「资源」模块测试（G1）：识别结果展示、事项统一入口、资源失效提示、归档只读、非游戏降级。
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -292,6 +292,122 @@ describe("GameAssetsPanel", () => {
     await screen.findByText("关卡设计");
     expect(screen.queryByText("事项（已删除）")).toBeNull();
     expect(screen.getByText("玩家贴图")).toBeTruthy();
+  });
+
+  it("关联事项读取失败不是删除，重试保留原关联和正在编辑的备注", async () => {
+    let rejectRead!: (reason: Error) => void;
+    api.workspaceItemList.mockReturnValueOnce(new Promise((_, reject) => { rejectRead = reject; }));
+    render(<GameAssetsPanel {...baseProps} />);
+    fireEvent.click((await screen.findAllByRole("button", { name: "编辑资源" }))[0]);
+    const form = within(screen.getByRole("form", { name: "资源登记表单" }));
+    const picker = form.getByRole<HTMLButtonElement>("combobox", { name: "关联制作事项" });
+    expect(picker.textContent).toContain("正在读取已关联事项");
+    expect(picker.disabled).toBe(true);
+    fireEvent.change(form.getByRole("textbox", { name: "备注" }), { target: { value: "未保存的备注" } });
+
+    rejectRead(new Error("事项暂时不可读取"));
+    await screen.findByText("制作事项读取失败");
+    expect(picker.textContent).toContain("已保留原关联（未核实）");
+    expect(screen.queryByText("事项（已删除）")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "重试读取事项" }));
+    await waitFor(() => expect(picker.textContent).toContain("关卡设计"));
+    expect(picker.disabled).toBe(false);
+    expect(form.getByRole<HTMLInputElement>("textbox", { name: "备注" }).value).toBe("未保存的备注");
+    fireEvent.click(form.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(api.gameAssetSave).toHaveBeenCalledWith(expect.objectContaining({ itemId: "it1", note: "未保存的备注" })));
+    expect(api.workspaceItemList).toHaveBeenCalledTimes(2);
+    expect(api.gameProjectDetect).toHaveBeenCalledTimes(1);
+  });
+
+  it("完整读取确认项目内找不到现有关联后才显示事项已删除", async () => {
+    api.workspaceItemList.mockResolvedValueOnce({ items: [] });
+    render(<GameAssetsPanel {...baseProps} />);
+    fireEvent.click((await screen.findAllByRole("button", { name: "编辑资源" }))[0]);
+    const picker = within(screen.getByRole("form", { name: "资源登记表单" }))
+      .getByRole<HTMLButtonElement>("combobox", { name: "关联制作事项" });
+    await waitFor(() => expect(picker.textContent).toContain("事项（已删除）"));
+    expect(picker.disabled).toBe(false);
+  });
+
+  it("引擎检测未完成也立即显示已读到的资源关联事项", async () => {
+    let finish!: (result: unknown) => void;
+    api.gameProjectDetect.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    try {
+      render(<GameAssetsPanel {...baseProps} />);
+      await screen.findByText("关卡设计");
+      expect(screen.queryByTestId("game-engine-badge")).toBeNull();
+    } finally {
+      finish({ detection: null, facts: null });
+    }
+    await screen.findByTestId("game-engine-badge");
+  });
+
+  it("制作事项未读完也显示引擎并可完成手动保存", async () => {
+    let finish!: (result: unknown) => void;
+    api.workspaceItemList.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    api.gameProjectFactsSave.mockResolvedValue({ facts: { detectionMethod: "manual" } });
+    try {
+      render(<GameAssetsPanel {...baseProps} />);
+      expect((await screen.findByTestId("game-engine-badge")).textContent).toContain("Godot");
+      const saveButton = screen.getByRole<HTMLButtonElement>("button", { name: "保存手动指定" });
+      fireEvent.click(saveButton);
+      await waitFor(() => {
+        expect(api.gameProjectDetect).toHaveBeenCalledTimes(2);
+        expect(saveButton.disabled).toBe(false);
+      });
+      expect(api.workspaceItemList).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText("关卡设计")).toBeNull();
+    } finally {
+      finish({ items: [item] });
+    }
+    await screen.findByText("关卡设计");
+  });
+
+  it("手动指定已保存时先显示保存结果，后续扫描失败不会恢复旧引擎", async () => {
+    render(<GameAssetsPanel {...baseProps} />);
+    expect((await screen.findByTestId("game-engine-badge")).textContent).toContain("Godot");
+
+    let rejectRefresh!: (error: Error) => void;
+    api.gameProjectDetect.mockImplementationOnce(() => new Promise((_, reject) => { rejectRefresh = reject; }));
+    api.gameProjectFactsSave.mockResolvedValue({
+      facts: {
+        id: "f1",
+        projectId: "p1",
+        engine: "unity",
+        detectionMethod: "manual",
+        engineVersion: "6000.0.1f1",
+        evidence: "用户手动指定",
+        createdAt: item.createdAt,
+        updatedAt: item.updatedAt,
+      },
+    });
+
+    fireEvent.click(screen.getByRole("combobox", { name: "手动指定引擎" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Unity" }));
+    fireEvent.change(screen.getByPlaceholderText("引擎版本（可选）"), { target: { value: "6000.0.1f1" } });
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "保存手动指定" });
+    fireEvent.click(save);
+
+    await waitFor(() => expect(api.gameProjectDetect).toHaveBeenCalledTimes(2));
+    expect(api.gameProjectFactsSave).toHaveBeenCalledWith({
+      projectId: "p1",
+      engine: "unity",
+      detectionMethod: "manual",
+      evidence: "用户手动指定",
+      engineVersion: "6000.0.1f1",
+    });
+    expect(screen.getByTestId("game-engine-badge").textContent).toBe("Unity");
+    expect(screen.getByTestId("game-facts-method").textContent).toBe("手动指定 · 6000.0.1f1");
+    expect(save.disabled).toBe(true);
+    expect(baseProps.onNotice).toHaveBeenCalledWith("ok", "已保存手动指定的引擎类型");
+
+    rejectRefresh(new Error("引擎重扫失败"));
+    expect(await screen.findByText("引擎重扫失败")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "重试" })).toBeTruthy();
+    expect(screen.getByTestId("game-engine-badge").textContent).toBe("Unity");
+    expect(screen.getByTestId("game-facts-method").textContent).toBe("手动指定 · 6000.0.1f1");
+    expect(save.disabled).toBe(false);
+    expect(api.workspaceItemList).toHaveBeenCalledTimes(1);
   });
 
   it("旧项目引擎保存完成不通知或刷新新项目", async () => {

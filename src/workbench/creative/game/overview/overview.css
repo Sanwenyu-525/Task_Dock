@@ -86,6 +86,15 @@
   .go-columns { grid-template-columns: minmax(0, 1fr); }
   .go-stage { padding: var(--space-4); }
 }
+/* 三个入口放不下一整行时，最后一个占满次行，不留下半格或错误的左侧分隔线。 */
+@container (460px < width < 43rem) {
+  .go-support { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .go-support-link:nth-child(3):last-child {
+    grid-column: 1 / -1;
+    border-inline-start: 0;
+    border-top: 1px solid var(--color-border-default);
+  }
+}
 @container (max-width: 460px) {
   .go-support { grid-template-columns: minmax(0, 1fr); }
   .go-support-link + .go-support-link { border-inline-start: 0; border-top: 1px solid var(--color-border-default); }

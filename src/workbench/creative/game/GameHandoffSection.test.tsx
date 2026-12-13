@@ -3,7 +3,7 @@
  */
 //! W6 交接区测试：装配交接、回执核验、自验拒绝、过期只读与取消。
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -265,6 +265,34 @@ describe("GameHandoffSection", () => {
     expect(payload.acceptanceCriteria).toEqual(["闪避可打断受击硬直"]);
     expect(payload.authorizedRefIds).toEqual(["ref-1"]);
     expect(await screen.findByText(/交接包已创建/)).toBeTruthy();
+  });
+
+  it("授权工程引用失败可以独立重试，等待期间不报告空且保留交接草稿", async () => {
+    const recovered = { refs: [implementationRef()], total: 1 };
+    let resolveRetry!: (value: typeof recovered) => void;
+    const retry = new Promise<typeof recovered>((resolve) => { resolveRetry = resolve; });
+    api.gameContentImplementationList
+      .mockRejectedValueOnce(new Error("暂时无法读取"))
+      .mockReturnValueOnce(retry);
+
+    render(<GameHandoffSection {...baseProps} />);
+    fireEvent.click(await screen.findByRole("button", { name: /新建交接包/ }));
+    const retryButton = await screen.findByRole("button", { name: "重试读取工程引用" });
+    const summary = screen.getByLabelText<HTMLTextAreaElement>("交接摘要 *");
+    fireEvent.change(summary, { target: { value: "保留交接草稿" } });
+
+    fireEvent.click(retryButton);
+    expect(await screen.findByText("正在读取授权工程引用…")).toBeTruthy();
+    expect(screen.queryByText(/当前对象没有可用的实现引用/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "重试读取工程引用" })).toBeNull();
+    expect(summary.value).toBe("保留交接草稿");
+
+    await act(async () => resolveRetry(recovered));
+    expect(await screen.findByRole("checkbox")).toBeTruthy();
+    expect(screen.queryByText(/暂时无法读取/)).toBeNull();
+    expect(summary.value).toBe("保留交接草稿");
+    expect(api.gameContentImplementationList).toHaveBeenCalledTimes(2);
+    expect(api.gameContentHandoffOverview).toHaveBeenCalledTimes(1);
   });
 
   it("交付回执必须换独立核验人，核验通过后提交正确结论", async () => {

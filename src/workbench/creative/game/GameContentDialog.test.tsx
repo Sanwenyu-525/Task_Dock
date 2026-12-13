@@ -6,6 +6,7 @@ import {
   detail,
 } from "./content/__tests__/fixtures";
 import GameContentDialog from "./GameContentDialog";
+import { validateGameContentParameterRows } from "./types";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -25,6 +26,27 @@ describe("Game content catalog", () => {
     expect(screen.getByTestId("game-content-total").textContent).toContain(
       "共 1 个对象",
     );
+  });
+
+  it("中文输入法确认候选不搜索，普通回车才提交已确认的文本", async () => {
+    render(<GameContentDialog {...baseProps} />);
+    await screen.findByText("战斗系统");
+    const input = screen.getByRole("searchbox", { name: "搜索内容对象" });
+    fireEvent.change(input, { target: { value: "zhandou" } });
+
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(api.gameContentList).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+    expect(api.gameContentList).toHaveBeenCalledTimes(1);
+    fireEvent.compositionStart(input);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(api.gameContentList).toHaveBeenCalledTimes(1);
+    fireEvent.compositionEnd(input, { data: "战斗" });
+
+    fireEvent.change(input, { target: { value: " 战斗 " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(api.gameContentList).toHaveBeenCalledTimes(2));
+    expect(api.gameContentList).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "战斗" }));
   });
 
   it("空目录展示空态与新建入口", async () => {
@@ -167,6 +189,76 @@ describe("Game content catalog", () => {
         },
       ],
     });
+  });
+
+  it.each([{ type: "布尔", value: "true" }, { type: "文本", value: "仅主机" }])(
+    "$type 参数不显示上下界，切回数值时不恢复旧范围",
+    async ({ type, value }) => {
+      api.gameContentList.mockResolvedValue({ objects: [], total: 0 });
+      render(<GameContentDialog {...baseProps} />);
+      fireEvent.click(await screen.findByText("新建对象"));
+      fireEvent.click(screen.getByLabelText("对象类型"));
+      fireEvent.click(await screen.findByText("机制"));
+      fireEvent.click(screen.getByText("添加参数"));
+
+      const min = "参数最小值 第 1 行";
+      const max = "参数最大值 第 1 行";
+      const defaultValue = screen.getByLabelText<HTMLInputElement>("参数默认值 第 1 行");
+      fireEvent.change(screen.getByLabelText(min), { target: { value: "2" } });
+      fireEvent.change(screen.getByLabelText(max), { target: { value: "20" } });
+      fireEvent.click(screen.getByLabelText("参数类型 第 1 行"));
+      fireEvent.click(await screen.findByRole("option", { name: type }));
+      expect(screen.queryByLabelText(min)).toBeNull();
+      expect(screen.queryByLabelText(max)).toBeNull();
+      fireEvent.change(defaultValue, { target: { value } });
+
+      fireEvent.click(screen.getByLabelText("参数类型 第 1 行"));
+      fireEvent.click(await screen.findByRole("option", { name: "数值" }));
+      expect(screen.getByLabelText<HTMLInputElement>(min).value).toBe("");
+      expect(screen.getByLabelText<HTMLInputElement>(max).value).toBe("");
+      expect(defaultValue.value).toBe(value);
+    },
+  );
+
+  it("创建机制时布尔 true 与 false 都作为原值提交", async () => {
+    api.gameContentList.mockResolvedValue({ objects: [], total: 0 });
+    render(<GameContentDialog {...baseProps} />);
+    fireEvent.click(await screen.findByText("新建对象"));
+    fireEvent.click(screen.getByLabelText("对象类型"));
+    fireEvent.click(await screen.findByText("机制"));
+    fireEvent.change(screen.getByLabelText("对象名称"), { target: { value: "开关联动" } });
+
+    for (const [index, value] of ["true", "false"].entries()) {
+      const row = `第 ${index + 1} 行`;
+      fireEvent.click(screen.getByText("添加参数"));
+      fireEvent.change(screen.getByLabelText(`参数 key ${row}`), { target: { value: `switch_${index}` } });
+      fireEvent.change(screen.getByLabelText(`参数显示名 ${row}`), { target: { value: `开关 ${index + 1}` } });
+      fireEvent.click(screen.getByLabelText(`参数类型 ${row}`));
+      fireEvent.click(await screen.findByRole("option", { name: "布尔" }));
+      fireEvent.change(screen.getByLabelText(`参数默认值 ${row}`), { target: { value } });
+    }
+
+    fireEvent.click(screen.getByText("创建对象"));
+    await waitFor(() => expect(api.gameContentSave).toHaveBeenCalledTimes(1));
+    expect(api.gameContentSave.mock.calls[0][0]).toMatchObject({
+      parameterRows: [
+        { valueType: "boolean", defaultValue: "true", unit: "", minValue: "", maxValue: "" },
+        { valueType: "boolean", defaultValue: "false", unit: "", minValue: "", maxValue: "" },
+      ],
+    });
+  });
+
+  it("布尔参数继续拒绝非布尔文本、范围与单位", () => {
+    const row = {
+      key: "enabled", displayName: "是否开启", valueType: "boolean" as const,
+      defaultValue: "true", unit: "", minValue: "", maxValue: "",
+      formula: "", designReason: "", verificationCriteria: "",
+    };
+    expect(validateGameContentParameterRows([{ ...row, defaultValue: "TRUE" }])).toContain("只能是 true 或 false");
+    expect(validateGameContentParameterRows([{ ...row, defaultValue: "0" }])).toContain("只能是 true 或 false");
+    expect(validateGameContentParameterRows([{ ...row, minValue: "0" }])).toContain("不能设置最小值或最大值");
+    expect(validateGameContentParameterRows([{ ...row, maxValue: "1" }])).toContain("不能设置最小值或最大值");
+    expect(validateGameContentParameterRows([{ ...row, unit: "s" }])).toContain("不能填写单位");
   });
 
   it("参数单位非法时前端阻止提交并保留输入", async () => {

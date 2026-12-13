@@ -6,7 +6,7 @@
 //! - 证据只引用已登记资源，不复制视频/截图；缺失只提示，不删除观察；
 //! - 归档项目/对象只读，写入口不渲染。
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -131,7 +131,11 @@ function observationLine(observation: GamePlaytestObservation): string {
     .join(" · ");
 }
 
-export default function GamePlaytestSection({
+export default function GamePlaytestSection(props: GamePlaytestSectionProps) {
+  return <PlaytestObjectScope key={JSON.stringify([props.projectId, props.objectId])} {...props} />;
+}
+
+function PlaytestObjectScope({
   projectId,
   objectId,
   objectName,
@@ -156,6 +160,10 @@ export default function GamePlaytestSection({
   >({});
   const [versionChoices, setVersionChoices] = useState<Record<string, string>>({});
   const [versionLoading, setVersionLoading] = useState<Record<string, boolean>>({});
+  const [versionErrors, setVersionErrors] = useState<Record<string, string | undefined>>({});
+  const versionRequests = useRef(new Map<string, symbol>());
+
+  useEffect(() => () => { versionRequests.current.clear(); }, []);
 
   const [sessionFormOpen, setSessionFormOpen] = useState(false);
   const [sessionDraft, setSessionDraft] = useState<SessionDraft>(() =>
@@ -249,7 +257,10 @@ export default function GamePlaytestSection({
   const loadVersionsForObject = useCallback(
     async (targetObjectId: string) => {
       if (targetObjectId === objectId && designVersions.length > 0) return;
-      if (versionsByObject[targetObjectId] !== undefined) return;
+      if (versionsByObject[targetObjectId] !== undefined || versionRequests.current.has(targetObjectId)) return;
+      const request = Symbol();
+      versionRequests.current.set(targetObjectId, request);
+      setVersionErrors((prev) => ({ ...prev, [targetObjectId]: undefined }));
       setVersionLoading((prev) => ({ ...prev, [targetObjectId]: true }));
       try {
         const result = await gameContentDesignVersionList({
@@ -258,6 +269,7 @@ export default function GamePlaytestSection({
           limit: 100,
           offset: 0,
         });
+        if (versionRequests.current.get(targetObjectId) !== request) return;
         setVersionsByObject((prev) => ({ ...prev, [targetObjectId]: result.versions }));
         setVersionChoices((prev) => {
           if (prev[targetObjectId] !== undefined) return prev;
@@ -265,9 +277,14 @@ export default function GamePlaytestSection({
           return approved ? { ...prev, [targetObjectId]: approved.id } : prev;
         });
       } catch (err) {
-        setTargetsError(errorMessage(err));
+        if (versionRequests.current.get(targetObjectId) === request) {
+          setVersionErrors((prev) => ({ ...prev, [targetObjectId]: errorMessage(err) }));
+        }
       } finally {
-        setVersionLoading((prev) => ({ ...prev, [targetObjectId]: false }));
+        if (versionRequests.current.get(targetObjectId) === request) {
+          versionRequests.current.delete(targetObjectId);
+          setVersionLoading((prev) => ({ ...prev, [targetObjectId]: false }));
+        }
       }
     },
     [designVersions.length, objectId, projectId, versionsByObject],
@@ -610,6 +627,7 @@ export default function GamePlaytestSection({
                 const object = candidates.find((row) => row.id === targetId);
                 const versions = versionsByObject[targetId] ?? [];
                 const versionBusy = versionLoading[targetId];
+                const versionError = versionErrors[targetId];
                 return (
                   <div key={targetId} className="gc-playtest-version-row">
                     <span>{object?.name ?? targetId}</span>
@@ -632,6 +650,14 @@ export default function GamePlaytestSection({
                         size="sm"
                       />
                     )}
+                    {versionError && <div className="gc-alert" role="alert">
+                      <span>读取设计版本失败：{versionError}</span>
+                      <button type="button" className="ws-btn ws-btn-quiet" disabled={busy}
+                        aria-label={`重试读取 ${object?.name ?? targetId} 设计版本`}
+                        onClick={() => void loadVersionsForObject(targetId)}>
+                        <RefreshCw size={13} /> 重试
+                      </button>
+                    </div>}
                   </div>
                 );
               })}

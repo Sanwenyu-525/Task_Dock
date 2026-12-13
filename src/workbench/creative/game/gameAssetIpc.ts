@@ -13,9 +13,11 @@ export function gameAssetSave(input: {
   projectId: string;
   kind: string;
   name: string;
-  path: string;
+  /** null preserves the stored reference rather than writing back the displayed path. */
+  path: string | null;
   itemId?: string | null;
   note?: string | null;
+  expectedUpdatedAt?: string;
 }) {
   return creativeInvoke<{ asset: GameAsset }>("game_asset_save", {
     id: input.id ?? null,
@@ -25,6 +27,7 @@ export function gameAssetSave(input: {
     path: input.path,
     itemId: input.itemId ?? null,
     note: input.note ?? null,
+    expectedUpdatedAt: input.expectedUpdatedAt ?? null,
   });
 }
 

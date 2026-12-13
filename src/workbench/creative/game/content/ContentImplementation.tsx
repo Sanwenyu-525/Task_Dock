@@ -21,6 +21,8 @@ import {
 } from "../types";
 import { implementationStatusText } from "./contentLabels";
 
+const EMPTY_IMPLEMENTATION_REFS: GameContentImplementationRef[] = [];
+
 export default function ContentImplementation({
   detail,
   readonly,
@@ -44,15 +46,18 @@ export default function ContentImplementation({
   const canWriteLinks =
     !readonly && detail.object.lifecycleStatus !== "archived";
   const [actionError, setActionError] = useState<string | null>(null);
-  const [implementationRefs, setImplementationRefs] = useState<
-    GameContentImplementationRef[]
-  >([]);
-  const [implementationTotal, setImplementationTotal] = useState(0);
-  const [implementationLoading, setImplementationLoading] = useState(true);
-  const [implementationError, setImplementationError] = useState<string | null>(
-    null,
-  );
   const [implementationToken, setImplementationToken] = useState(0);
+  const objectId = detail.object.id;
+  const implementationRequest = useMemo(() => ({ projectId, objectId, implementationToken }),
+    [projectId, objectId, implementationToken]);
+  const [implementationRead, setImplementationRead] = useState<
+    { request: typeof implementationRequest; refs: GameContentImplementationRef[]; total: number; error: string | null } | null
+  >(null);
+  const currentRead = implementationRead?.request === implementationRequest ? implementationRead : null;
+  const implementationLoading = currentRead === null;
+  const implementationError = currentRead?.error ?? null;
+  const implementationRefs = currentRead?.refs ?? EMPTY_IMPLEMENTATION_REFS;
+  const implementationTotal = currentRead?.total ?? 0;
   const [implementationKind, setImplementationKind] =
     useState<GameContentImplementationKind>("source");
   const [implementationAsset, setImplementationAsset] = useState("");
@@ -67,38 +72,24 @@ export default function ContentImplementation({
     [],
   );
   useEffect(() => {
-    if (!detail.object.id) {
-      setImplementationRefs([]);
-      setImplementationTotal(0);
-      setImplementationError(null);
-      return;
-    }
+    const { projectId, objectId } = implementationRequest;
+    if (!objectId) return;
     let cancelled = false;
-    setImplementationLoading(true);
-    setImplementationError(null);
-    gameContentImplementationList({
-      projectId,
-      objectId: detail.object.id,
-      limit: 100,
-    })
+    gameContentImplementationList({ projectId, objectId, limit: 100 })
       .then((res) => {
-        if (cancelled) return;
-        setImplementationRefs(res.refs);
-        setImplementationTotal(res.total);
+        if (!cancelled) {
+          setImplementationRead({ request: implementationRequest, refs: res.refs, total: res.total, error: null });
+        }
       })
       .catch((cause) => {
-        if (cancelled) return;
-        setImplementationRefs([]);
-        setImplementationTotal(0);
-        setImplementationError(errorMessage(cause));
-      })
-      .finally(() => {
-        if (!cancelled) setImplementationLoading(false);
+        if (!cancelled) {
+          setImplementationRead({ request: implementationRequest, refs: [], total: 0, error: errorMessage(cause) });
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [projectId, detail.object.id, implementationToken]);
+  }, [implementationRequest]);
 
   const implementationAssetOptions = useMemo(() => {
     const occupied = new Set([
@@ -119,12 +110,13 @@ export default function ContentImplementation({
     }));
   }, [assets, implementationRefs, links]);
 
+  const implementationPickerBlocked = implementationLoading || implementationError !== null
+    || linkTargetsLoading || Boolean(targetsError);
+  const canCreateImplementation = canWriteLinks && !implementationBusy && !implementationPickerBlocked
+    && implementationAssetOptions.some((option) => option.value === implementationAsset && !option.disabled);
+
   async function handleCreateImplementation() {
-    if (!implementationAsset) {
-      setActionError("请选择要声明为实现引用的已登记资源");
-      return;
-    }
-    if (implementationBusy) return;
+    if (!canCreateImplementation) return;
     setImplementationBusy(true);
     onBusyChange(true);
     setActionError(null);
@@ -327,7 +319,7 @@ export default function ContentImplementation({
             />
             <Select
               ariaLabel="实现资源"
-              disabled={linkTargetsLoading || Boolean(targetsError)}
+              disabled={implementationPickerBlocked}
               value={implementationAsset || null}
               options={implementationAssetOptions}
               placeholder="选择已登记资源"
@@ -346,12 +338,7 @@ export default function ContentImplementation({
               type="button"
               className="ws-btn"
               onClick={() => void handleCreateImplementation()}
-              disabled={
-                implementationBusy ||
-                !implementationAsset ||
-                linkTargetsLoading ||
-                Boolean(targetsError)
-              }
+              disabled={!canCreateImplementation}
             >
               添加实现引用
             </button>

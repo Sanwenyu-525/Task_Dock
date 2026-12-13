@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CreativeModuleProps } from "../../types";
 import GameLifecyclePanel from "./GameLifecyclePanel";
 import * as api from "./api";
 import type { Lifecycle } from "./api";
+import EvidenceReference from "./EvidenceReference";
+import { listRequirements } from "../requirements/api";
+import { gameTestFactList } from "../testFactApi";
 
 vi.mock("./api", async (load) => ({ ...(await load<typeof import("./api")>()), getLifecycle: vi.fn(), applyLifecycle: vi.fn(), getOlderActivity: vi.fn() }));
+vi.mock("../requirements/api", async (load) => ({ ...(await load<typeof import("../requirements/api")>()), listRequirements: vi.fn() }));
+vi.mock("../testFactApi", async (load) => ({ ...(await load<typeof import("../testFactApi")>()), gameTestFactList: vi.fn() }));
 vi.mock("../GameContentDialog", () => ({ default: ({ initialObjectId, initialView, onClose }: {
   initialObjectId?: string; initialView?: string; onClose: () => void;
 }) => <button onClick={onClose}>关闭 {initialObjectId} {initialView}</button> }));
@@ -17,7 +22,11 @@ const state: Lifecycle = { projectId: "forest", stage: "concept", iteration: 1, 
   stages: [{ id: "concept", label: "创意与立项" }, { id: "pre_production", label: "预制作与 GDD" }],
   gate: { nextStage: "pre_production", ready: false, reviewLabel: "批准阶段",
     requirements: [{ kind: "brief", label: "立项材料", met: false, reason: "登记核心体验", evidenceIds: [] }] }, evidence: [], activity: [] };
-beforeEach(() => { vi.resetAllMocks(); vi.mocked(api.getLifecycle).mockResolvedValue(state); });
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(api.getLifecycle).mockResolvedValue(state);
+  vi.mocked(listRequirements).mockResolvedValue({ requirements: [], total: 0, readOnly: false });
+});
 afterEach(cleanup);
 
 async function fillBrief() {
@@ -42,6 +51,140 @@ it("从具体缺项登记证据并使用服务端返回的评审状态", async (
   })));
   expect(await screen.findByText("证据已登记")).toBeTruthy();
   expect((approve as HTMLButtonElement).disabled).toBe(false);
+});
+
+it.each([49, 0])("证据候选末页重试后总数变为 %i，回首页且保留证据草稿", async (total) => {
+  const requirement = { id: "r2", projectId: "forest", title: "仍存在的玩家需求", problem: "", goal: "",
+    acceptanceCriteria: [], revision: 1, createdAt: "", updatedAt: "" };
+  const recovered = { requirements: total ? [requirement] : [], total, readOnly: false };
+  let complete!: (value: typeof recovered) => void;
+  const delayed = new Promise<typeof recovered>((resolve) => { complete = resolve; });
+  vi.mocked(listRequirements)
+    .mockResolvedValueOnce({ ...recovered, requirements: [requirement], total: 51 })
+    .mockRejectedValueOnce(new Error("末页读取失败"))
+    .mockResolvedValueOnce({ ...recovered, requirements: [] })
+    .mockReturnValueOnce(delayed);
+
+  render(<GameLifecyclePanel {...props} />);
+  const dialog = await fillBrief();
+  fireEvent.click(await dialog.findByRole("button", { name: "下一页需求" }));
+  expect(await dialog.findByText("末页读取失败")).toBeTruthy();
+  fireEvent.click(dialog.getByRole("button", { name: "重新读取" }));
+  await waitFor(() => expect(vi.mocked(listRequirements).mock.calls.map((args) => args[1])).toEqual([0, 50, 50, 0]));
+  const picker = dialog.getByRole<HTMLButtonElement>("combobox", { name: "关联玩家需求" });
+  expect(picker.disabled).toBe(true);
+  expect(picker.textContent).toContain("读取中…");
+  expect(dialog.queryByText("暂无可选记录")).toBeNull();
+
+  await act(async () => complete(recovered));
+  expect(picker.disabled).toBe(false);
+  expect(dialog.queryByRole("button", { name: "上一页需求" })).toBeNull();
+  expect(dialog.getByLabelText<HTMLInputElement>("标题").value).toBe("核心循环");
+  expect(dialog.getByLabelText<HTMLInputElement>("来源").value).toBe("设计会议");
+  expect(dialog.getByLabelText<HTMLTextAreaElement>("证据说明").value).toBe("按键避开障碍，完成三圈");
+  expect(api.applyLifecycle).not.toHaveBeenCalled();
+
+  if (total) {
+    fireEvent.click(picker);
+    expect(await screen.findByRole("option", { name: "仍存在的玩家需求" })).toBeTruthy();
+  } else {
+    expect(picker.textContent).toContain("暂无可选记录");
+  }
+});
+
+it("报告本页无合格测试，但仍按服务端事实总数允许翻页", async () => {
+  const failed = {
+    factId: "project_test:failed", recordKind: "project_test", recordId: "failed",
+    projectId: "forest", title: "失败测试", scope: "", result: "failed",
+    source: "manual", trust: "manual", environment: "", evidenceStatus: "reported", executedAt: "2026-12-06", buildId: "b1",
+  } as const;
+  vi.mocked(gameTestFactList)
+    .mockResolvedValueOnce({ facts: [failed], total: 51 })
+    .mockResolvedValueOnce({ facts: [{ ...failed, factId: "project_test:eligible", recordId: "eligible",
+      title: "下一页通过测试", result: "passed" }], total: 51 });
+  render(<EvidenceReference projectId="forest" kind="test" value="" onChange={vi.fn()} />);
+  expect(await screen.findByText("本页暂无符合条件的测试")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "下一页测试" }));
+  await waitFor(() => expect(vi.mocked(gameTestFactList).mock.calls.map(([request]) => request.offset)).toEqual([0, 50]));
+  const picker = screen.getByRole<HTMLButtonElement>("combobox", { name: "关联测试" });
+  await waitFor(() => expect(picker.disabled).toBe(false));
+  fireEvent.click(picker);
+  expect(await screen.findByRole("option", { name: /下一页通过测试/ })).toBeTruthy();
+});
+
+it("证据候选翻页不清除已选需求，提交仍关联原记录", async () => {
+  const requirement = { id: "original", projectId: "forest", title: "原选需求", problem: "", goal: "",
+    acceptanceCriteria: [], revision: 1, createdAt: "", updatedAt: "" };
+  vi.mocked(listRequirements)
+    .mockResolvedValueOnce({ requirements: [requirement], total: 51, readOnly: false })
+    .mockResolvedValueOnce({ requirements: [{ ...requirement, id: "other", title: "下一页需求项" }], total: 51, readOnly: false });
+  vi.mocked(api.applyLifecycle).mockResolvedValue({ ...state, revision: 1 });
+  render(<GameLifecyclePanel {...props} />);
+  const dialog = await fillBrief();
+  const picker = dialog.getByRole<HTMLButtonElement>("combobox", { name: "关联玩家需求" });
+  await waitFor(() => expect(picker.disabled).toBe(false));
+  fireEvent.click(picker);
+  fireEvent.click(await screen.findByRole("option", { name: "原选需求" }));
+  fireEvent.click(dialog.getByRole("button", { name: "下一页需求" }));
+  await waitFor(() => expect(picker.disabled).toBe(false));
+  expect(picker.textContent).toContain("原选需求");
+  fireEvent.click(picker);
+  expect(await screen.findByRole("option", { name: "下一页需求项" })).toBeTruthy();
+  fireEvent.keyDown(picker, { key: "Escape" });
+  fireEvent.click(dialog.getByRole("button", { name: "保存证据" }));
+  await waitFor(() => expect(api.applyLifecycle).toHaveBeenCalledWith("forest", 0, expect.objectContaining({
+    type: "record_evidence", referenceId: "original",
+  })));
+});
+
+it("浏览测试证据下一页失败后，保留原选项、重试并允许明确清除", async () => {
+  const selected = {
+    factId: "project_test:selected", recordKind: "project_test", recordId: "selected",
+    projectId: "forest", title: "已选测试", scope: "", result: "passed",
+    source: "manual", trust: "manual", environment: "", evidenceStatus: "reported", executedAt: "2026-12-06", buildId: "b1",
+  } as const;
+  vi.mocked(gameTestFactList)
+    .mockResolvedValueOnce({ facts: [selected], total: 51 })
+    .mockRejectedValueOnce(new Error("读取下一页测试失败"))
+    .mockResolvedValueOnce({ facts: [{ ...selected, factId: "project_test:other", recordId: "other", title: "另一项测试" }], total: 51 })
+    .mockResolvedValueOnce({ facts: [{ ...selected, title: "更新后的测试标题" }], total: 51 })
+    .mockResolvedValueOnce({ facts: [{ ...selected, result: "failed", title: "不合格的测试标题" }], total: 51 });
+  const onChange = vi.fn();
+  const pickerFor = (value: string) => <EvidenceReference projectId="forest" kind="test" value={value} onChange={onChange} />;
+  const { rerender } = render(pickerFor(""));
+  const picker = screen.getByRole<HTMLButtonElement>("combobox", { name: "关联测试" });
+  await waitFor(() => expect(picker.disabled).toBe(false));
+  fireEvent.click(picker);
+  fireEvent.click(await screen.findByRole("option", { name: /已选测试/ }));
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(selected.factId);
+  rerender(pickerFor(selected.factId));
+  onChange.mockClear();
+
+  fireEvent.click(screen.getByRole("button", { name: "下一页测试" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("读取下一页测试失败");
+  expect(picker.disabled).toBe(true);
+  expect(picker.textContent).toContain("已选测试");
+  expect(onChange).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "重新读取" }));
+  await waitFor(() => expect(picker.disabled).toBe(false));
+  expect(picker.textContent).toContain("已选测试");
+  expect(vi.mocked(gameTestFactList).mock.calls.map(([request]) => request.offset)).toEqual([0, 50, 50]);
+  expect(onChange).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "上一页测试" }));
+  await waitFor(() => expect(picker.textContent).toContain("更新后的测试标题"));
+  fireEvent.click(screen.getByRole("button", { name: "下一页测试" }));
+  await waitFor(() => expect(picker.disabled).toBe(false));
+  expect(picker.textContent).toContain("更新后的测试标题");
+  expect(picker.textContent).not.toContain("不合格的测试标题");
+  expect(onChange).not.toHaveBeenCalled();
+
+  fireEvent.click(picker);
+  fireEvent.click(await screen.findByRole("option", { name: "本页暂无符合条件的测试" }));
+  expect(onChange).toHaveBeenCalledExactlyOnceWith("");
+  rerender(pickerFor(""));
+  expect(picker.textContent).not.toContain("更新后的测试标题");
 });
 
 it("并发修改后保留草稿，操作者核对新版本后才能再次保存", async () => {

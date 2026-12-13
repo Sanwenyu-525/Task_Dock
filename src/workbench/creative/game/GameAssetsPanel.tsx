@@ -44,6 +44,7 @@ function GameAssetsPanelContent({
   const [items, setItems] = useState<WorkspaceItem[]>([]);
 
   const [itemsLoaded, setItemsLoaded] = useState(false);
+  const [itemsLoading, setItemsLoading] = useState(true);
   const [itemsError, setItemsError] = useState<string | null>(null);
   const [manualEngine, setManualEngine] = useState<GameEngine>("unknown");
   const [manualVersion, setManualVersion] = useState("");
@@ -53,36 +54,57 @@ function GameAssetsPanelContent({
   const locked = useRef(false);
   const readonlyRef = useRef(readonly);
   readonlyRef.current = readonly;
-  const readId = useRef(0);
+  const engineReadId = useRef(0);
+  const itemsReadId = useRef(0);
   const notice: CreativeModuleProps["onNotice"] = (...args) => { if (live.current) onNotice(...args); };
   useEffect(() => {
     live.current = true;
-    return () => { live.current = false; readId.current += 1; };
+    return () => {
+      live.current = false;
+      engineReadId.current += 1;
+      itemsReadId.current += 1;
+    };
   }, []);
 
-  const reload = useCallback(async () => {
-    const request = ++readId.current;
+  const reloadEngine = useCallback(async () => {
+    const request = ++engineReadId.current;
+    const isCurrent = () => live.current && request === engineReadId.current;
     setLoading(true);
     setError(null);
+    try {
+      const result = await api.gameProjectDetect(projectId);
+      if (!isCurrent()) return;
+      setDetection(result.detection);
+      setFacts(result.facts);
+    } catch (error) {
+      if (isCurrent()) setError(errorMessage(error));
+    } finally {
+      if (isCurrent()) setLoading(false);
+    }
+  }, [projectId]);
+
+  const reloadItems = useCallback(async () => {
+    const request = ++itemsReadId.current;
+    const isCurrent = () => live.current && request === itemsReadId.current;
+    setItemsLoading(true);
     setItemsError(null);
-    const [det, itemRes] = await Promise.allSettled([
-      api.gameProjectDetect(projectId), api.workspaceItemList(projectId),
-    ]);
-    if (!live.current || request !== readId.current) return;
-    if (det.status === "fulfilled") {
-      setDetection(det.value.detection);
-      setFacts(det.value.facts);
-    } else setError(errorMessage(det.reason));
-    if (itemRes.status === "fulfilled") {
-      setItems(itemRes.value.items);
+    try {
+      const result = await api.workspaceItemList(projectId);
+      if (!isCurrent()) return;
+      setItems(result.items);
       setItemsLoaded(true);
-    } else setItemsError(errorMessage(itemRes.reason));
-    setLoading(false);
+    } catch (error) {
+      if (isCurrent()) setItemsError(errorMessage(error));
+    } finally {
+      if (isCurrent()) setItemsLoading(false);
+    }
   }, [projectId]);
 
   useEffect(() => {
-    if (kind === "game") void reload();
-  }, [reload, kind]);
+    if (kind !== "game") return;
+    void reloadEngine();
+    void reloadItems();
+  }, [reloadEngine, reloadItems, kind]);
 
   async function runDetectAndPersist() {
     if (locked.current || readonlyRef.current) return;
@@ -115,7 +137,7 @@ function GameAssetsPanelContent({
           notice("ok", "已按真实文件特征识别引擎并保存");
         }
       }
-      if (live.current) await reload();
+      if (live.current) await reloadEngine();
     } catch (e) {
       notice("error", errorMessage(e));
     } finally {
@@ -129,15 +151,18 @@ function GameAssetsPanelContent({
     locked.current = true;
     setSaving(true);
     try {
-      await api.gameProjectFactsSave({
+      const saved = await api.gameProjectFactsSave({
         projectId,
         engine: manualEngine,
         detectionMethod: "manual",
         evidence: "用户手动指定",
         engineVersion: manualVersion || null,
       });
+      if (!live.current) return;
+      // Save is authoritative even if the follow-up filesystem scan fails.
+      setFacts(saved.facts);
       notice("ok", "已保存手动指定的引擎类型");
-      if (live.current) await reload();
+      await reloadEngine();
     } catch (e) {
       notice("error", errorMessage(e));
     } finally {
@@ -165,13 +190,14 @@ function GameAssetsPanelContent({
         <div className="ws-state" role="alert" data-tone="error">
           <AlertTriangle size={13} aria-hidden="true" />
           <span className="ws-flex">{error}</span>
-          <button type="button" className="ws-btn ws-btn-quiet" onClick={() => void reload()}>
+          <button type="button" className="ws-btn ws-btn-quiet" onClick={() => void reloadEngine()}>
             重试
           </button>
         </div>
       )}
 
-      <GameAssetRegistry projectId={projectId} readonly={readonly} items={items} itemsLoaded={itemsLoaded} onNotice={notice} />
+      <GameAssetRegistry projectId={projectId} readonly={readonly} items={items} itemsLoaded={itemsLoaded}
+        itemsLoading={itemsLoading} itemsError={itemsError} onRetryItems={reloadItems} onNotice={notice} />
 
       {/* 引擎识别 */}
       <section className="ws-card" aria-label="引擎识别">
@@ -260,9 +286,6 @@ function GameAssetsPanelContent({
       <section className="ws-card" aria-label="资源与制作事项">
         <h3 className="ws-subhead">资源与制作事项</h3>
         <p className="ws-meta">资源登记中可关联制作事项。事项的创建、编辑、分类与进度统一在制作事项中维护。</p>
-        {itemsError && <div className="ws-state" role="alert" data-tone="error">制作事项读取失败：{itemsError}
-          <button type="button" className="ws-btn ws-btn-quiet" onClick={() => void reload()}>重试读取事项</button>
-        </div>}
         <button type="button" className="ws-btn ws-btn-quiet" onClick={() => void switchModule("items")}>前往制作事项</button>
       </section>
 

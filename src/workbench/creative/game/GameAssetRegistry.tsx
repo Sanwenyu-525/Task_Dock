@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { AlertTriangle, Plus, RefreshCw } from "lucide-react";
 import Select from "../../../components/ui/Select";
 import { ConfirmDialog } from "../../../components/ui/Dialog";
+import WorkspaceState from "../../../components/ui/WorkspaceState";
 import type { WorkspaceItem } from "../../../lib/bridge";
 import { formatLocalizedDateTime } from "../../../i18n/format";
 import type { CreativeModuleProps } from "../types";
@@ -12,17 +13,21 @@ import { GameAssetEditor } from "./GameAssetEditor";
 import { GameAssetRow } from "./GameAssetRow";
 import "./game-assets.css";
 
-export function GameAssetRegistry({ projectId, readonly, items, itemsLoaded = false, onNotice }: {
+export function GameAssetRegistry({ projectId, readonly, items, itemsLoaded = false, itemsLoading = false, itemsError, onRetryItems, onNotice }: {
   projectId: string;
   readonly: boolean;
   items: WorkspaceItem[];
   itemsLoaded?: boolean;
+  itemsLoading?: boolean;
+  itemsError?: string | null;
+  onRetryItems?: () => void;
   onNotice: CreativeModuleProps["onNotice"];
 }) {
   const model = useGameAssetRegistry({ projectId, readonly, onNotice });
   const [kindFilter, setKindFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(0);
+  const [editorOpenSequence, setEditorOpenSequence] = useState(0);
   const [pendingDelete, setPendingDelete] = useState<GameAsset | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const refreshButton = useRef<HTMLButtonElement | null>(null);
@@ -35,6 +40,8 @@ export function GameAssetRegistry({ projectId, readonly, items, itemsLoaded = fa
     return (!kindFilter || asset.kind === kindFilter) && (!statusFilter || (statusFilter === "abnormal" ? status !== "available" : status === statusFilter));
   });
   const blocked = model.busy || model.loading || pendingDelete !== null;
+  const itemsCurrent = itemsLoaded && !itemsLoading && !itemsError;
+  const showSnapshot = !!model.diagnosedAt && (model.assets.length > 0 || (!model.loading && !model.readError));
   useEffect(() => { setPage(0); }, [kindFilter, statusFilter]);
   useEffect(() => {
     setPage((current) => Math.min(current, Math.max(0, Math.ceil(filtered.length / 50) - 1)));
@@ -49,6 +56,8 @@ export function GameAssetRegistry({ projectId, readonly, items, itemsLoaded = fa
   function edit(event: MouseEvent<HTMLButtonElement>, asset?: GameAsset, relocate = false) {
     opener.current = event.currentTarget;
     model.edit(asset, relocate);
+    // Explicit opens restart autofocus; draft updates keep the existing form and focus.
+    setEditorOpenSequence((current) => current + 1);
   }
   useEffect(() => {
     if (model.draft) editorWasOpen.current = true;
@@ -73,9 +82,9 @@ export function GameAssetRegistry({ projectId, readonly, items, itemsLoaded = fa
         </div>
       </div>
       <p className="ws-meta">只登记文件引用；路径变化后可逐行重新定位。</p>
-      {model.diagnosedAt && <>
+      {showSnapshot && model.diagnosedAt && <>
         <div className="game-asset-summary" role="status">
-          <span>当前批次 {model.assets.length} 条（最多 500 条）· 可用 {model.assets.length - abnormal} · 路径异常 {abnormal}</span>
+          <span>{model.readError ? "上次成功读取" : "当前批次"} {model.assets.length} 条（最多 500 条）· 可用 {model.assets.length - abnormal} · 路径异常 {abnormal}</span>
           <span className="ws-meta">检查于 {formatLocalizedDateTime(model.diagnosedAt)}</span>
         </div>
         {model.assets.length >= 500 && <p className="ws-meta">已达显示上限；本批次诊断不代表全部登记或项目全部文件。</p>}
@@ -86,18 +95,25 @@ export function GameAssetRegistry({ projectId, readonly, items, itemsLoaded = fa
           { value: "", label: "全部路径状态" }, { value: "abnormal", label: "仅路径异常" },
           ...Object.entries(ASSET_PATH_LABELS).map(([value, label]) => ({ value, label })),
         ]} onChange={setStatusFilter} />
-        {model.diagnosedAt && <span className="ws-meta">显示 {filtered.length} / {model.assets.length} 条</span>}
+        {showSnapshot && <span className="ws-meta">显示 {filtered.length} / {model.assets.length} 条</span>}
       </div>
-      {model.error && <div className="ws-state" role="alert" data-tone="error">
-        <AlertTriangle size={13} aria-hidden="true" /><span className="ws-flex">{model.error}</span>
+      {model.readError && <div className="ws-state" role="alert" data-tone="error">
+        <AlertTriangle size={13} aria-hidden="true" /><span className="ws-flex">资源登记读取失败：{model.readError}</span>
         {!model.draft?.conflict && <button type="button" className="ws-btn ws-btn-quiet" disabled={blocked} onClick={() => void model.refresh()}>重试读取</button>}
       </div>}
-      {model.draft && !readonly && <GameAssetEditor draft={model.draft} items={items} busy={blocked} onChange={model.setDraft} onSave={() => void model.save()} onPick={() => void model.pickFile()} onCancel={model.cancel} onRefreshConflict={() => void model.refreshConflict()} />}
-      {!model.diagnosedAt ? (model.loading && <div className="ws-empty">加载登记中…</div>) : model.assets.length === 0 ? (
+      {model.error && <div className="ws-state" role="alert" data-tone="error">
+        <AlertTriangle size={13} aria-hidden="true" /><span className="ws-flex">{model.error}</span>
+      </div>}
+      {itemsError && <WorkspaceState kind={itemsLoaded ? "stale-error" : "error"} density="inline"
+        title={itemsLoaded ? "制作事项刷新失败，保留上次读取的关联候选" : "制作事项读取失败"}
+        hint={itemsError} action={onRetryItems && <button type="button" className="ws-btn ws-btn-quiet" onClick={onRetryItems}>重试读取事项</button>} />}
+      {model.draft && !readonly && <GameAssetEditor key={editorOpenSequence} draft={model.draft} items={items} itemsCurrent={itemsCurrent} itemsLoading={itemsLoading}
+        busy={blocked} onChange={model.setDraft} onSave={() => void model.save()} onPick={() => void model.pickFile()} onCancel={model.cancel} onRefreshConflict={() => void model.refreshConflict()} />}
+      {!showSnapshot ? (model.loading && <div className="ws-empty">加载登记中…</div>) : model.assets.length === 0 ? (
         <div className="ws-empty">暂无登记资源；可贴图、模型、音频、场景等资产的路径引用。</div>
       ) : filtered.length === 0 ? <div className="ws-empty">当前筛选没有匹配的登记，可调整类型或路径状态。</div> : (
         <ul className="game-asset-list" role="list" aria-label="游戏资源登记列表">
-          {filtered.slice(page * 50, (page + 1) * 50).map((asset) => <GameAssetRow key={asset.id} asset={asset} linkedItem={asset.itemId ? itemById.get(asset.itemId) : undefined} itemsLoaded={itemsLoaded} readonly={readonly} busy={blocked} onEdit={(event) => edit(event, asset)} onRelocate={(event) => edit(event, asset, true)} onRemove={() => setPendingDelete(asset)} onOpen={() => void model.openFile(asset)} />)}
+          {filtered.slice(page * 50, (page + 1) * 50).map((asset) => <GameAssetRow key={asset.id} asset={asset} linkedItem={asset.itemId ? itemById.get(asset.itemId) : undefined} itemsLoaded={itemsCurrent} readonly={readonly} busy={blocked} onEdit={(event) => edit(event, asset)} onRelocate={(event) => edit(event, asset, true)} onRemove={() => setPendingDelete(asset)} onOpen={() => void model.openFile(asset)} />)}
         </ul>
       )}
       {filtered.length > 50 && <nav className="game-asset-summary" aria-label="资源分页">
