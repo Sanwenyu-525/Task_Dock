@@ -18,11 +18,13 @@
 import { create } from "zustand";
 import {
   navAllTaskLinks,
+  navBrowserGroupsList,
   navCancelScan,
   navListTargets,
   navScanApps,
   onNavScanBatch,
   type AppScanResult,
+  type BrowserGroup,
   type DiscoveredApp,
   type NavTarget,
   type TaskNavLink,
@@ -44,6 +46,7 @@ export type CancelScanOutcome = "accepted" | "finished" | "failed";
 let targetsSeq = 0;
 let linksSeq = 0;
 let scanSeq = 0;
+let browserGroupsSeq = 0;
 
 /** 当前在途扫描的请求身份（用于按 scan_id 取消）；无在途扫描时为 null。 */
 let activeScanId: string | null = null;
@@ -146,6 +149,11 @@ export const useNavigationStore = create<{
   targetsLoaded: boolean;
   /** 目标清单最近一次读取的错误；null = 无错误。失败时旧 targets 原样保留 */
   targetsError: string | null;
+  /** 浏览器分区（导航领域唯一权威读模型；左栏 / 看板 / 管理弹层共用） */
+  browserGroups: BrowserGroup[];
+  browserGroupsLoaded: boolean;
+  /** 分区读取失败原因；失败时旧分区列表保留 */
+  browserGroupsError: string | null;
   /** taskId → 关联目标（含实时运行状态） */
   linksByTask: Record<string, TaskNavLink[]>;
   /** 关联关系读取失败原因；失败时保留旧映射并标记「可能不是最新」 */
@@ -163,6 +171,8 @@ export const useNavigationStore = create<{
    */
   attachScanViewer: () => () => void;
   loadTargets: (force?: boolean) => Promise<RefreshOutcome>;
+  /** 重新读取浏览器分区（与目标清单独立请求序号，互不覆盖）。 */
+  loadBrowserGroups: () => Promise<RefreshOutcome>;
   loadTaskLinks: () => Promise<RefreshOutcome>;
 }>((set, get) => ({
   scan: null,
@@ -174,6 +184,9 @@ export const useNavigationStore = create<{
   targets: [],
   targetsLoaded: false,
   targetsError: null,
+  browserGroups: [],
+  browserGroupsLoaded: false,
+  browserGroupsError: null,
   linksByTask: {},
   linksError: null,
   picker: { open: false, taskId: null },
@@ -342,6 +355,21 @@ export const useNavigationStore = create<{
       // 读取失败必须可见：面板据此显示错误态 + 重试，
       // 不能静默保旧值（或空数组）伪装成「尚未配置应用」。
       set({ targetsError: errorMessage(e) });
+      return "error";
+    }
+  },
+
+  loadBrowserGroups: async () => {
+    // 与目标清单相同的代际契约：并发创建/删除/排序时旧响应不得覆盖新分区列表。
+    const seq = ++browserGroupsSeq;
+    try {
+      const browserGroups = await navBrowserGroupsList();
+      if (seq !== browserGroupsSeq) return "stale";
+      set({ browserGroups, browserGroupsLoaded: true, browserGroupsError: null });
+      return "ok";
+    } catch (e) {
+      if (seq !== browserGroupsSeq) return "stale";
+      set({ browserGroupsError: errorMessage(e) });
       return "error";
     }
   },

@@ -37,10 +37,35 @@ export interface ProjectHubGoal {
   sortOrder: number;
   /** 行级乐观并发版本（v126）：与项目根 / 计划 revision 独立。 */
   revision: number;
+  /** 优先级（v164）：P0 / P1 / P2，与规划功能同一口径。 */
+  priority: string;
+  /** 目标日期（v164）；null = 尚未设定，不用假日期占位。 */
+  targetDate: string | null;
+  /** 当前值（v164）；null = 尚未记录。 */
+  currentValue: number | null;
+  /**
+   * 关联的研发生命周期阶段 key（v164）：空串 = 不关联。
+   * 生命周期状态唯一事实来源仍是游戏生命周期活动，不在此复制。
+   */
+  lifecycleStageKey: string;
+  createdAt: string;
+  updatedAt: string;
+  /** 关联玩家需求 / 制作事项（弱引用；来源删除后 title 为 null）。 */
+  links: ProjectGoalLink[];
+}
+
+export interface ProjectGoalLink {
+  /** requirement（玩家需求）| item（制作事项） */
+  targetKind: "requirement" | "item" | string;
+  targetId: string;
+  /** 解析到的来源标题；null = 来源已删除或已脱离当前项目。 */
+  title: string | null;
+  createdAt: string;
 }
 
 export interface ProjectHubPhase {
   id: string;
+  revision: number;
   name: string;
   description: string;
   targetDate: string | null;
@@ -55,6 +80,7 @@ export interface ProjectHubPhase {
 
 export interface ProjectHubMilestone {
   id: string;
+  revision: number;
   name: string;
   description: string;
   targetDate: string | null;
@@ -148,6 +174,8 @@ export interface ProjectHubFeature {
 export interface ProjectHubSnapshot {
   project: ProjectHubProjectSummary;
   planId: string | null;
+  /** 当前计划关联的结构化目标 ID（v165）；旧快照可能缺省。 */
+  activePlanGoalIds?: string[];
   goals: ProjectHubGoal[];
   phases: ProjectHubPhase[];
   milestones: ProjectHubMilestone[];
@@ -332,6 +360,29 @@ export const PROJECT_GOAL_STATUSES: readonly ProjectGoalStatus[] = [
   "achieved",
   "dropped",
 ];
+/** 目标优先级（v164），与规划功能同一口径。 */
+export const PROJECT_GOAL_PRIORITIES = ["P0", "P1", "P2"] as const;
+/** 结构化的研发生命周期阶段（与后端 `game_lifecycle_activity.stage` 枚举一致）。 */
+export const GAME_LIFECYCLE_STAGES = [
+  "concept",
+  "pre_production",
+  "prototype",
+  "vertical_slice",
+  "alpha",
+  "beta",
+  "rc",
+  "release",
+] as const;
+export const GAME_LIFECYCLE_STAGE_LABELS: Record<string, string> = {
+  concept: "创意立项",
+  pre_production: "预制作",
+  prototype: "原型验证",
+  vertical_slice: "垂直切片",
+  alpha: "Alpha",
+  beta: "Beta",
+  rc: "RC",
+  release: "正式发行",
+};
 export const CAPABILITY_REQUIREMENT_STATUSES: readonly CapabilityRequirementStatus[] = [
   "open",
   "resolved",
@@ -373,11 +424,22 @@ export interface ProjectGoalInput {
   /** 父目标 ID；null / 省略 = 顶层目标。 */
   parentId?: string | null;
   sortOrder?: number | null;
+  /** 优先级（v164）；省略 = P1。 */
+  priority?: string;
+  targetDate?: string | null;
+  currentValue?: number | null;
+  /** 研发生命周期阶段 key；省略 / 空串 = 不关联。 */
+  lifecycleStageKey?: string;
+  /** 关联玩家需求（弱引用，创建时整体写入）。 */
+  requirementIds?: string[];
+  /** 关联制作事项（弱引用，创建时整体写入）。 */
+  itemIds?: string[];
 }
 
 /**
- * 目标补丁。字段省略 = 保持原值；`targetValue` / `parentId` 显式传 `null` = 清空。
- * `expectedRevision` 是行级版本令牌，不算字段。
+ * 目标补丁。字段省略 = 保持原值；`targetValue` / `parentId` / `targetDate` /
+ * `currentValue` 显式传 `null` = 清空。`expectedRevision` 是行级版本令牌，不算字段。
+ * `requirementIds` / `itemIds` 省略 = 保持；数组 = 整体替换（空数组 = 全部解除）。
  */
 export interface ProjectGoalPatch {
   expectedRevision: number;
@@ -390,6 +452,13 @@ export interface ProjectGoalPatch {
   status?: ProjectGoalStatus;
   parentId?: string | null;
   sortOrder?: number;
+  priority?: string;
+  targetDate?: string | null;
+  currentValue?: number | null;
+  /** 空串 = 取消阶段关联。 */
+  lifecycleStageKey?: string;
+  requirementIds?: string[];
+  itemIds?: string[];
 }
 
 /** 删除目标的结果：如实返回级联删除的子目标数量。 */

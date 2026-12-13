@@ -16,6 +16,22 @@ export type KnowledgeSourceMode = "reference" | "imported";
 
 export type KnowledgeDocStatus = "pending" | "indexed" | "failed";
 
+/** 来源健康独立于索引状态；检查结果只在当前界面会话保留。 */
+export type KnowledgeSourceStatus = "current" | "changed" | "missing" | "inaccessible" | "unsupported" | "unknown" | "standalone";
+
+export interface KnowledgeSourceCheck {
+  docId: string;
+  sourceKind: KnowledgeSourceKind;
+  sourceMode: KnowledgeSourceMode;
+  status: KnowledgeSourceStatus;
+  checkedAt: string;
+  indexedAt: string | null;
+  sourceHash: string | null;
+  indexedHash: string;
+  reasonCode: string;
+  reason: string;
+}
+
 export interface KnowledgeBase {
   id: string;
   name: string;
@@ -143,6 +159,57 @@ export interface KnowledgeDocumentChunkPage {
   offset: number;
   limit: number;
   hasMore: boolean;
+}
+
+export type KnowledgeWikiPageType = "source" | "entity" | "concept" | "topic" | "query";
+export type KnowledgeWikiPageStatus = "draft" | "published" | "archived";
+
+export type KnowledgeWikiPageScope =
+  | { scope: "project"; projectId: string }
+  | { scope: Exclude<KnowledgeListScope, "project">; projectId?: never };
+
+export interface KnowledgeWikiPage {
+  id: string;
+  kbId: string;
+  pageType: KnowledgeWikiPageType;
+  slug: string;
+  title: string;
+  summary: string;
+  content: string;
+  status: KnowledgeWikiPageStatus;
+  revision: number;
+  contentHash: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KnowledgeWikiPageInput {
+  kbId: string;
+  pageType: KnowledgeWikiPageType;
+  slug: string;
+  title: string;
+  summary?: string;
+  content?: string;
+  status?: KnowledgeWikiPageStatus;
+}
+
+export type KnowledgeWikiPagePatch = Partial<Omit<KnowledgeWikiPageInput, "kbId">> & {
+  expectedRevision: number;
+};
+
+export interface KnowledgeWikiPageList {
+  pages: Omit<KnowledgeWikiPage, "content">[];
+  total: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
+}
+
+export interface KnowledgeWikiPageDeleteResult {
+  pageId: string;
+  kbId: string;
+  deleted: true;
+  revision: number;
 }
 
 export interface SkillRiskNote {

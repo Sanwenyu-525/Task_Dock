@@ -2,6 +2,8 @@
 //!
 //! 约束：纯类型，不 import 业务模块；`navigation.ts` 仍对外 re-export 这些类型。
 
+import type { GroupColorToken, GroupIconKey } from "./models/grouping";
+
 export type NavigationTargetType =
   | "application"
   | "url"
@@ -37,6 +39,28 @@ export interface NavTarget {
   bound_window_identity?: WindowMemory | null;
   /** 仅 url 目标：指定浏览器（application 目标 id）；null = 跟随全局默认 */
   browser_target_id?: string | null;
+  /** 仅 url 目标：所属浏览器分区；null = 未分组（虚拟区域） */
+  browser_group_id?: string | null;
+  /** 仅 url 目标：分区内手动排序位次；0 = 未手动排序 */
+  browser_sort_order?: number;
+}
+
+/** 浏览器分区（`navigation` 领域自己的实体，与暂存架分区无关）。 */
+export interface BrowserGroup {
+  id: string;
+  name: string;
+  sort_order: number;
+  icon_key: GroupIconKey;
+  color_token: GroupColorToken;
+  /** 分区内未隐藏网址数量（与浏览器页可见口径一致）。 */
+  item_count: number;
+}
+
+/** 批量归组结果：moved=实际改变归属；unchanged=幂等命中。 */
+export interface BrowserAssignReport {
+  group_id: string | null;
+  moved: number;
+  unchanged: number;
 }
 
 export interface WindowMemory {

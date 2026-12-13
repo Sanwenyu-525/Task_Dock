@@ -129,7 +129,7 @@ export interface ShelfState {
     mode: "reference" | "managed",
     source: "picker" | "drag" | "manual",
     groupId?: string | null,
-  ) => Promise<{ added: number; failed: ShelfFailedEntry[] }>;
+  ) => Promise<{ added: number; failed: ShelfFailedEntry[]; addedIds?: string[] }>;
   addLink: (url: string, groupId?: string | null) => Promise<ShelfItem>;
   addText: (text: string, groupId?: string | null) => Promise<ShelfItem>;
   addFromClipboard: (
@@ -162,6 +162,7 @@ export interface ShelfState {
     groupId?: string | null,
   ) => Promise<{
     added: number;
+    addedIds?: string[];
     failed: ShelfFailedEntry[];
     failures: DragFailure[];
     skipped: number;
@@ -221,7 +222,7 @@ export interface ShelfState {
   scanDuplicates: (ids?: string[]) => Promise<ShelfDedupReport>;
   toggleSelect: (id: string) => void;
   /** 框选/范围选择：整体替换（去重保序）。 */
-  setSelection: (ids: string[]) => void;
+  setSelection: (ids: string[], visibleBoardItems?: readonly ShelfItem[]) => void;
   selectAll: () => void;
   clearSelection: () => void;
   setDetail: (id: string | null) => void;
@@ -797,7 +798,7 @@ export const useShelfStore = create<ShelfState>((set, get) => ({
 
     // 业务失败不抛给 UI：调用方按返回的 added/failed 展示逐条结果
     // （failed = [预检失败..., 后端失败...]，预检失败在前）。
-    return { added, failed: mergedFailed };
+    return { added, failed: mergedFailed, addedIds: report.added.map((item) => item.id) };
   },
 
   addLink: async (url, groupId) => {
@@ -995,6 +996,7 @@ export const useShelfStore = create<ShelfState>((set, get) => ({
 
     return {
       added,
+      addedIds: report.added.map((item) => item.id),
       failed: mergedFailed,
       failures,
       skipped: report.skipped,
@@ -1276,8 +1278,9 @@ export const useShelfStore = create<ShelfState>((set, get) => ({
         : [...s.selectedIds, id],
     })),
 
-  setSelection: (ids) => {
+  setSelection: (ids, visibleBoardItems = []) => {
     const loaded = new Set(get().items.map((item) => item.id));
+    for (const row of visibleBoardItems) loaded.add(row.id);
     set({
       selectedIds: [
         ...new Set(ids.filter((id) => Boolean(id) && loaded.has(id))),

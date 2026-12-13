@@ -14,6 +14,11 @@ export interface FsEntry {
   category: string;
 }
 
+export interface WindowsNewMenuListing {
+  session: string;
+  items: Array<{ id: number | null; label: string; disabled: boolean; iconDataUrl?: string }>;
+}
+
 export interface FsDirListing {
   path: string;
   entries: FsEntry[];
@@ -33,6 +38,8 @@ export interface FsDirListing {
    * 时为 true；遍历到末尾必为 false。
    */
   hasMore: boolean;
+  /** 本页读不到而跳过的条目数；旧后端可能不返回。与分页是否结束无关。 */
+  skippedUnreadable?: number;
 }
 
 export interface FsDirSignature {
@@ -128,6 +135,8 @@ export interface FsVolumeSnapshot {
   status: FsVolumeStatus;
   driveLetters: string[];
   mountPaths: string[];
+  /** Current GUID mount enumeration failed; reported aliases may still be verified. */
+  mountPathsErrorCode?: string;
   /** 不可读时为 null，禁止用 0 伪装空盘。 */
   totalBytes: number | null;
   availableBytes: number | null;
@@ -171,6 +180,21 @@ export interface FsOpReport {
   entries: FsEntryReport[];
 }
 
+/** 完整发布后的归档产物；路径只通过按需查询返回，不进入任务广播。 */
+export interface FsArchiveResult {
+  path: string;
+  entryCount: number;
+  totalBytes: number;
+}
+
+export interface FsArchivePreview {
+  entries: string[];
+  entryCount: number;
+  totalBytes: number;
+  /** 确认解压时回传，拒绝预览后被同名替换或改写的 ZIP。 */
+  sourceVersion: string;
+}
+
 export interface FsTransferDecision {
   source: string;
   strategy: "skip" | "rename" | "overwrite";
@@ -182,6 +206,8 @@ export interface FsStat {
   transferDecisionVersion?: number;
   path: string;
   exists: boolean;
+  /** Absent on successful items and when using an older backend. */
+  metadataError?: "notFound" | "permissionDenied" | "unreachable" | "unreadable";
   kind: "dir" | "file" | "link" | "missing";
   size: number | null;
   createdMs: number | null;
@@ -387,8 +413,9 @@ export interface FileJobEntry {
 
 export interface FileJobSnapshot {
   retryRequiresReview?: boolean;
+  canUndoDelete?: boolean;
   id: string;
-  /** 统一任务类型：复制/移动/重命名/删除/永久删除/恢复/永久删除回收站项/清空 */
+  /** 统一任务类型：复制/移动/重命名/删除/恢复/清空/压缩/解压。 */
   kind:
     | "copy"
     | "move"
@@ -398,7 +425,9 @@ export interface FileJobSnapshot {
     | "delete_duplicates"
     | "restore"
     | "purge"
-    | "empty";
+    | "empty"
+    | "compress"
+    | "extract";
   /**
    * pending | running | paused | cancelling | completed | partial | failed | cancelled
    * `pending` 表示已入队未开始（可安全取消）；`paused` 表示运行中任务已暂停，

@@ -198,6 +198,15 @@ export interface PlanningMilestone {
   name: string;
   description: string;
   target_date: string | null;
+  /**
+   * `phase` = 项目计划阶段（执行安排）；`milestone` = 阶段下的里程碑。
+   * 与研发生命周期阶段（concept…release）是两套对象，不得混用。
+   */
+  kind?: "phase" | "milestone" | string;
+  /** 里程碑所属计划阶段；null = 尚未归属阶段。 */
+  phase_id?: string | null;
+  /** 阶段开始日期（仅 phase 有意义）。 */
+  start_date?: string | null;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -209,13 +218,23 @@ export interface PlanningMilestoneInput {
   name: string;
   description?: string;
   target_date?: string | null;
+  /** 省略 = milestone（保持旧调用语义）。 */
+  kind?: "phase" | "milestone";
+  phase_id?: string | null;
+  start_date?: string | null;
 }
 
 export interface PlanningMilestonePatch {
+  /** 计划阶段/里程碑行版本，不是项目根或活跃计划版本。 */
+  expected_revision?: number;
   name?: string;
   description?: string;
   target_date?: string | null;
   sort_order?: number;
+  /** 三态：省略 = 保持；null = 解除归属；值 = 归属到该阶段。 */
+  phase_id?: string | null;
+  /** 三态：省略 = 保持；null = 清空；值 = 设置（仅阶段）。 */
+  start_date?: string | null;
 }
 
 export interface PlanningActivity {

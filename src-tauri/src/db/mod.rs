@@ -36,6 +36,20 @@ pub(crate) use migrations::MIGRATIONS;
 pub use settings::Settings;
 pub use settings_defaults::*;
 
+/// 参数绑定到 SQLite 的 LIKE 条件，配套 ESCAPE '\'。空词、裁剪和作用域由调用方决定。
+pub fn like_pattern(term: &str) -> String {
+    let mut pattern = String::with_capacity(term.len() + 2);
+    pattern.push('%');
+    for ch in term.chars() {
+        if matches!(ch, '\\' | '%' | '_') {
+            pattern.push('\\');
+        }
+        pattern.push(ch);
+    }
+    pattern.push('%');
+    pattern
+}
+
 pub struct Db {
     /// 唯一写连接：SQLite 单写者，写事务在它上面串行化。
     writer: Mutex<Connection>,

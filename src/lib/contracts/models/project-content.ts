@@ -127,6 +127,10 @@ export interface NovelChapterSummary {
   volumeId: string | null;
   title: string;
   wordCount: number;
+  /** 本章写作目标；旧快照未携带时按未设置处理。 */
+  targetWords?: number | null;
+  /** 目标独立于正文的并发版本；旧快照默认为 0。 */
+  goalRevision?: number;
   sortOrder: number;
   createdAt: string;
   updatedAt: string;

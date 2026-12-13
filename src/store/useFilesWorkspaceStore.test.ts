@@ -9,6 +9,7 @@ import {
   bindSettingsStore,
   FILE_WORKSPACE_SETTING_KEY,
   MAX_RECENT,
+  normalizePersisted,
   MAX_TEMPLATES,
   __flushFilesWorkspaceWrites,
   type FilesWorkspacePersisted,
@@ -58,6 +59,28 @@ describe("store hydrate / 快照", () => {
     expect(state().hydrated).toBe(true);
     const s = state();
     expect(s.panes[s.activePaneId].tabs).toHaveLength(0);
+  });
+
+  it("restores oversized history and keeps two parent navigations across reload", () => {
+    const tree = LAYOUT_PRESETS.single.build();
+    const [paneId] = paneIds(tree);
+    const initial = "D:\\book\\volume\\chapter";
+    const history = [...Array.from({ length: 65 }, (_, i) => `D:\\visit${i}`), initial];
+    const stateData = { tree, activePaneId: paneId, panes: [{ paneId, activeTabId: "t",
+      tabs: [{ tabId: "t", path: initial, history, historyIndex: 65 }] }] };
+    const normalized = normalizePersisted({ version: 1, states: { global: stateData } });
+    state().hydrate(normalized.states.global, "global");
+    const tab = () => state().panes[paneId].tabs[0];
+    expect(tab().path).toBe(initial);
+    state().navigate(paneId, "up");
+    state().navigate(paneId, "up");
+    expect(tab().history).toHaveLength(64);
+    state().hydrate(state().snapshot().stateData, "global");
+    expect(tab().path).toBe("D:\\book");
+    state().navigate(paneId, "back");
+    expect(tab().path).toBe("D:\\book\\volume");
+    state().navigate(paneId, "forward");
+    expect(tab().path).toBe("D:\\book");
   });
 
   it("持久化快照包含树与标签路径", () => {
@@ -603,6 +626,18 @@ describe("关闭空窗格", () => {
     expect(state().closeAllEmptyPanes()).toBe(0);
   });
 
+  it.each(["single", "all"] as const)("preserves the selection and anchor of the remaining pane (%s)", (mode) => {
+    const [keep, empty] = seedQuadWithEmpties();
+    const path = "D:\\a\\file.txt";
+    state().setSelection(keep, [path], path);
+    state().setSelection(empty, ["stale"], "stale");
+
+    if (mode === "single") expect(state().closeEmptyPane(empty)).toBe(true);
+    else expect(state().closeAllEmptyPanes()).toBe(3);
+
+    expect(state().selection).toEqual({ [keep]: { paths: [path], anchor: path } });
+  });
+
   it("全部为空时至少保留 activePaneId 对应窗格", () => {
     const tree = LAYOUT_PRESETS.leftRight.build();
     const ids = paneIds(tree);
@@ -761,6 +796,8 @@ describe("会话字段持久化与迁移", () => {
       gridSize: "large",
       sortField: "type",
       sortAsc: false,
+      groupField: "modified",
+      groupAsc: false,
       search: "q",
       filter: "doc",
       showHidden: true,
@@ -779,6 +816,8 @@ describe("会话字段持久化与迁移", () => {
     expect(persistedTab.gridSize).toBe("large");
     expect(persistedTab.sortField).toBe("type");
     expect(persistedTab.sortAsc).toBe(false);
+    expect(persistedTab.groupField).toBe("modified");
+    expect(persistedTab.groupAsc).toBe(false);
     expect(persistedTab.search).toBe("q");
     expect(persistedTab.filter).toBe("doc");
     expect(persistedTab.showHidden).toBe(true);
@@ -799,6 +838,8 @@ describe("会话字段持久化与迁移", () => {
     expect(restored.gridSize).toBe("large");
     expect(restored.sortField).toBe("type");
     expect(restored.sortAsc).toBe(false);
+    expect(restored.groupField).toBe("modified");
+    expect(restored.groupAsc).toBe(false);
     expect(restored.search).toBe("q");
     expect(restored.filter).toBe("doc");
     expect(restored.showHidden).toBe(true);

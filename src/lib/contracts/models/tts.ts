@@ -336,6 +336,10 @@ export interface ResourceDiskScanReport {
   skippedErrors: number;
   /** 达到条目/时间/深度上限，结果为已扫描部分。 */
   truncated: boolean;
+  /** 用户取消；保留取消前的部分统计。旧后端/夹具可能不含此字段。 */
+  cancelled?: boolean;
+  /** 已排除应用数据目录；不返回保护树的名称和规模。 */
+  excludedProtected?: number;
   elapsedMs: number;
   folders: ResourceDiskScanFolder[];
   files: ResourceDiskScanFile[];

@@ -17,6 +17,7 @@ export * from "./models/workspace";
 export * from "./models/planning";
 export * from "./models/shared-agents";
 export * from "./models/scenes";
+export * from "./models/grouping";
 export * from "./models/shelf";
 export * from "./models/file-ops";
 export * from "./models/workflows";

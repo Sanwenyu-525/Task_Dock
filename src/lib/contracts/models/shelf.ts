@@ -2,6 +2,8 @@
 //!
 //! 本文件只含类型，不放运行时代码；由 `models.ts` barrel 汇总，外部继续从 `contracts/models` 导入。
 
+import type { GroupColorToken, GroupIconKey } from "./grouping";
+
 /** 条目内容类型：file=普通文件 / folder=文件夹 / image=图片 / link=网页链接 / text=文本片段。 */
 export type ShelfKind = "file" | "folder" | "image" | "link" | "text";
 
@@ -47,9 +49,9 @@ export interface ShelfGroup {
   sort_order: number;
   item_count: number;
   /** 分区图标语义键（白名单由后端校验）。 */
-  icon_key: "folder" | "inbox" | "briefcase" | "image" | "link" | "star" | "archive" | "tag" | "bookmark";
+  icon_key: GroupIconKey;
   /** 分区颜色语义键，映射到主题 token，不持久化具体色值。 */
-  color_token: "neutral" | "accent" | "green" | "amber" | "red" | "blue";
+  color_token: GroupColorToken;
   /** 非文件夹条目数（文件 / 图片 / 链接 / 文本）。 */
   file_count: number;
   /** 文件夹条目数；文件夹固定显示在「固定文件夹」区。 */

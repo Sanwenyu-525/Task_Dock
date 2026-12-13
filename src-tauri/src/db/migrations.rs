@@ -197,12 +197,14 @@ impl MigrationTable {
                 table.push((155, crate::commands::novel_story_planning::brief_references::SCHEMA));
                 table.push((156, crate::commands::project_workspace::chapter_merge::CHAPTER_MERGE_SCHEMA));
                 table.push((157, include_str!("migrations/knowledge_pages.sql")));
-                table.push((158, include_str!("../commands/project_workspace/novel_chapter_goal/migration.sql")));
-                table.push((159, include_str!("../commands/novel_manuscript_recovery/migration.sql")));
+                table.push((158, crate::commands::project_workspace::novel_chapter_goal::MIGRATION_SQL));
+                table.push((159, crate::commands::novel_manuscript_recovery::MIGRATION_SQL));
                 table.push((160, include_str!("migrations/novel_faction_membership.sql")));
                 table.push((161, include_str!("../commands/game_content/test_execution/schema_case_history.sql")));
                 table.push((162, include_str!("migrations/novel_scene_preconditions.sql")));
                 table.push((163, include_str!("migrations/novel_scene_worldview_links.sql")));
+                table.push((164, crate::project_hub::schema::MIGRATION_164.1));
+                table.push((165, crate::project_hub::schema::MIGRATION_165.1));
                 table
             });
         TABLE.as_slice()

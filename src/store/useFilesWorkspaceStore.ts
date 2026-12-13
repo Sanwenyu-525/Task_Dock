@@ -45,6 +45,8 @@ import {
 } from "../lib/filesWorkspace/pathUtils";
 import {
   MAX_PINNED_DIRS,
+  MAX_TAB_HISTORY,
+  boundedTabHistory,
   MAX_RECENT,
   MAX_RECENT_DIRS,
   MAX_STASHED_TABS,
@@ -63,6 +65,7 @@ import {
   type PersistedTab,
 } from "../lib/filesWorkspace/persist";
 import { DEFAULT_TRAIL_GHOST, type ColWidths } from "../lib/filesWorkspace/columnWidths";
+import type { FileGroupField } from "../lib/filesWorkspace/fileGroups";
 import type { FolderRole, WorkspaceFolder, WorkspaceFolderPatch } from "../lib/filesWorkspace/contracts";
 import {
   fileWorkspaceFolderAdd,
@@ -112,6 +115,8 @@ export interface FolderTab {
   gridSize?: GridSize;
   sortField: SortField;
   sortAsc: boolean;
+  groupField?: FileGroupField;
+  groupAsc?: boolean;
   /** 当前目录内筛选（空 = 不筛选）。 */
   search: string;
   /** 文件类型快速筛选；每个标签独立（持久化随 panes 一起保存）。 */
@@ -219,9 +224,6 @@ function isFileFilter(value: unknown): value is FileFilter {
   return typeof value === "string" && FILE_FILTER_VALUES.includes(value as FileFilter);
 }
 
-/** 限制历史长度（与导航裁剪一致）。 */
-const MAX_TAB_HISTORY = 64;
-
 /**
  * 从持久化标签恢复完整会话：hydrate 与 applyTemplate 共用同一迁移规则。
  * - openedPath = persisted.openedPath ?? persisted.path（旧数据兜底）；
@@ -238,23 +240,21 @@ function restoreTab(persisted: PersistedTab): FolderTab {
     gridSize: persisted.gridSize ?? base.gridSize,
     sortField: isSortField(persisted.sortField) ? persisted.sortField : base.sortField,
     sortAsc: typeof persisted.sortAsc === "boolean" ? persisted.sortAsc : base.sortAsc,
+    groupField: persisted.groupField,
+    groupAsc: persisted.groupAsc,
     search: typeof persisted.search === "string" ? persisted.search : base.search,
     filter: isFileFilter(persisted.filter) ? persisted.filter : base.filter,
     showHidden: typeof persisted.showHidden === "boolean" ? persisted.showHidden : base.showHidden,
     scroll: persisted.scroll ? { ...persisted.scroll } : undefined,
   };
   const stored = Array.isArray(persisted.history)
-    ? persisted.history.map(normalizePath).filter(Boolean).slice(0, MAX_TAB_HISTORY)
+    ? persisted.history.map(normalizePath).filter(Boolean)
     : [];
   if (stored.length > 0) {
-    const rawIndex =
-      typeof persisted.historyIndex === "number" && Number.isInteger(persisted.historyIndex)
-        ? persisted.historyIndex
-        : stored.length - 1;
-    const index = Math.min(Math.max(rawIndex, 0), stored.length - 1);
-    tab.history = stored;
-    tab.historyIndex = index;
-    tab.path = stored[index];
+    const { history, historyIndex } = boundedTabHistory(stored, persisted.historyIndex);
+    tab.history = history;
+    tab.historyIndex = historyIndex;
+    tab.path = history[historyIndex];
   }
   return tab;
 }
@@ -271,6 +271,8 @@ function toPersistedTab(tab: FolderTab): PersistedTab {
     gridSize: tab.gridSize,
     sortField: tab.sortField,
     sortAsc: tab.sortAsc,
+    groupField: tab.groupField,
+    groupAsc: tab.groupAsc,
     search: tab.search,
     filter: tab.filter,
     showHidden: tab.showHidden,
@@ -507,7 +509,7 @@ function writeSnapshot(
     delete states[snapshot.stateKeyRef];
     states[snapshot.stateKeyRef] = snapshot.stateData;
     return { ...current, ...extra, states };
-  });
+  }, snapshot.stateKeyRef);
 }
 
 /** 立即执行一次待写快照（返回可等待的写入动作；无待写定时器也为显式写入）。 */
@@ -582,18 +584,34 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
     schedulePersist(get);
   };
 
+  const withoutSelection = (selection: FilesWorkspaceStore["selection"], paneId: string) => {
+    if (!selection[paneId]) return selection;
+    const next = { ...selection };
+    delete next[paneId];
+    return next;
+  };
+
   const mutateTab = (paneId: string, tabId: string, fn: (tab: FolderTab) => FolderTab) => {
     set((s) => {
       const pane = s.panes[paneId];
       if (!pane) return s;
+      let scopeChanged = false;
       const tabs = pane.tabs.map((t) => {
         if (t.tabId !== tabId) return t;
         const next = fn({ ...t });
+        if (pane.activeTabId === tabId) {
+          scopeChanged = next.path !== t.path || next.search !== t.search ||
+            (next.filter ?? "all") !== (t.filter ?? "all") || next.showHidden !== t.showHidden ||
+            next.groupField !== t.groupField;
+        }
         // 滚动锚点只对当前目录有效：切到新目录必须丢弃，避免按旧文件锚到错误位置。
         if (next.path !== t.path) delete next.scroll;
         return next;
       });
-      return { panes: { ...s.panes, [paneId]: { ...pane, tabs } } };
+      return {
+        panes: { ...s.panes, [paneId]: { ...pane, tabs } },
+        selection: scopeChanged ? withoutSelection(s.selection, paneId) : s.selection,
+      };
     });
     schedulePersist(get);
   };
@@ -1042,6 +1060,7 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
         if (!pane) return s;
         const nextRecent = dedupeDirs(s.recentDirs, path).slice(0, MAX_RECENT_DIRS);
         if (mode === "replace" && pane.activeTabId) {
+          const activePath = pane.tabs.find((t) => t.tabId === pane.activeTabId)?.path;
           // 同标签内导航（双击进入/面包屑/上级/路径跳转）：压入历史栈，
           // 丢弃前进分支（与浏览器语义一致），back/forward 依赖它。
           return {
@@ -1052,7 +1071,7 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
                 tabs: pane.tabs.map((t) => {
                   if (t.tabId !== pane.activeTabId) return t;
                   if (samePath(t.path, path)) return t;
-                  const history = [...t.history.slice(0, t.historyIndex + 1), path].slice(-64);
+                  const history = [...t.history.slice(0, t.historyIndex + 1), path].slice(-MAX_TAB_HISTORY);
                   return {
                     ...t,
                     path,
@@ -1065,6 +1084,7 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
             },
             activePaneId: paneId,
             recentDirs: nextRecent,
+            selection: activePath && samePath(activePath, path) ? s.selection : withoutSelection(s.selection, paneId),
           };
         }
         if (pane.tabs.length >= MAX_TABS_PER_PANE) return s;
@@ -1076,6 +1096,7 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
           },
           activePaneId: paneId,
           recentDirs: nextRecent,
+          selection: withoutSelection(s.selection, paneId),
         };
       });
       schedulePersist(get);
@@ -1113,7 +1134,7 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
       const parent = parentOf(tab.path);
       if (!parent || samePath(parent, tab.path)) return;
       mutateTab(paneId, tab.tabId, (t) => {
-        const history = [...t.history.slice(0, t.historyIndex + 1), parent];
+        const history = [...t.history.slice(0, t.historyIndex + 1), parent].slice(-MAX_TAB_HISTORY);
         return { ...t, path: parent, history, historyIndex: history.length - 1 };
       });
     },
@@ -1133,7 +1154,10 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
           pane.activeTabId === tabId
             ? (tabs[Math.max(0, pane.tabs.findIndex((t) => t.tabId === tabId) - 1)]?.tabId ?? null)
             : pane.activeTabId;
-        return { panes: { ...s.panes, [paneId]: { tabs, activeTabId } } };
+        return {
+          panes: { ...s.panes, [paneId]: { tabs, activeTabId } },
+          selection: pane.activeTabId !== activeTabId ? withoutSelection(s.selection, paneId) : s.selection,
+        };
       });
       schedulePersist(get);
     },
@@ -1142,7 +1166,11 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
       set((s) => {
         const pane = s.panes[paneId];
         if (!pane?.tabs.some((t) => t.tabId === tabId)) return s;
-        return { panes: { ...s.panes, [paneId]: { ...pane, activeTabId: tabId } }, activePaneId: paneId };
+        return {
+          panes: { ...s.panes, [paneId]: { ...pane, activeTabId: tabId } },
+          activePaneId: paneId,
+          selection: pane.activeTabId !== tabId ? withoutSelection(s.selection, paneId) : s.selection,
+        };
       });
       schedulePersist(get);
     },
@@ -1156,7 +1184,11 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
         const idx = pane.tabs.findIndex((t) => t.tabId === tabId);
         const tabs = [...pane.tabs];
         tabs.splice(idx + 1, 0, copy);
-        return { panes: { ...s.panes, [paneId]: { tabs, activeTabId: copy.tabId } }, activePaneId: paneId };
+        return {
+          panes: { ...s.panes, [paneId]: { tabs, activeTabId: copy.tabId } },
+          activePaneId: paneId,
+          selection: withoutSelection(s.selection, paneId),
+        };
       });
       schedulePersist(get);
     },
@@ -1295,7 +1327,7 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
         panes: ensurePaneState(s.panes, tree),
         activePaneId: remaining.includes(s.activePaneId) ? s.activePaneId : remaining[0],
         maximizedPaneId: s.maximizedPaneId && s.maximizedPaneId !== paneId ? s.maximizedPaneId : null,
-        selection: {},
+        selection: Object.fromEntries(Object.entries(s.selection).filter(([id]) => remaining.includes(id))),
       });
       schedulePersist(get);
       return true;
@@ -1328,7 +1360,7 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
         activePaneId: remaining.includes(s.activePaneId) ? s.activePaneId : remaining[0],
         maximizedPaneId:
           s.maximizedPaneId && !closing.includes(s.maximizedPaneId) ? s.maximizedPaneId : null,
-        selection: {},
+        selection: Object.fromEntries(Object.entries(s.selection).filter(([id]) => remaining.includes(id))),
       });
       schedulePersist(get);
       return closing.length;

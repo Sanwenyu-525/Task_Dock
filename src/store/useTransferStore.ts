@@ -9,6 +9,7 @@
 
 import { create } from "zustand";
 import * as client from "../lib/crossTab/transferClient";
+import { canBulkSelect } from "../lib/crossTab/transferSelection";
 import {
   DEFAULT_PANEL_STATE,
   getPanelMode,
@@ -25,7 +26,6 @@ import type {
   TransferAddResult,
   TransferBatch,
   TransferContext,
-  TransferCounts,
   TransferItem,
   TransferItemInput,
   TransferOptions,
@@ -47,7 +47,6 @@ export interface RemovedSnapshot {
 interface TransferStore {
   items: TransferItem[];
   total: number;
-  counts: TransferCounts;
   loading: boolean;
   error: string | null;
   /** 本窗口是否已完成首次加载：面板在 dock/drawer 之间切换时不再重复请求。 */
@@ -71,6 +70,7 @@ interface TransferStore {
   lastMessage: string | null;
 
   refresh: () => Promise<void>;
+  loadMore: () => Promise<void>;
   /** 首次加载：已加载过则直接返回（切换面板形态不重复请求后端）。 */
   ensureLoaded: () => Promise<void>;
   setSearch: (search: string) => void;
@@ -96,7 +96,7 @@ interface TransferStore {
   resizePanel: (width: number) => void;
   setPanelMode: (mode: PanelMode) => void;
 
-  send: (ids: string[], target: TransferTarget, options?: TransferOptions) => Promise<TransferBatch>;
+  send: (ids: string[], target: TransferTarget, options?: TransferOptions, previewKey?: string) => Promise<TransferBatch>;
   retry: () => Promise<TransferBatch | null>;
   /** 批次状态自动轮询放弃后，由用户手动重新开始（不清空 activeBatch）。 */
   retryBatchMonitor: () => void;
@@ -106,16 +106,9 @@ interface TransferStore {
   dismissBatch: () => void;
 }
 
-const EMPTY_COUNTS: TransferCounts = { total: 0, ready: 0, failed: 0, pinned: 0 };
+const PAGE_SIZE = 80;
+const MAX_REFRESH_SIZE = 200; // 与后端 MAX_LIST_LIMIT 一致，自动刷新只发一次请求。
 const TERMINAL = ["completed", "partial", "failed", "cancelled"];
-
-/** 列表展示顺序：固定优先，其次按 sort_order。 */
-function sortItems(items: TransferItem[]): TransferItem[] {
-  return [...items].sort((a, b) => {
-    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-    return a.sortOrder - b.sortOrder;
-  });
-}
 
 let refreshSeq = 0;
 let monitorTimer: number | null = null;
@@ -235,10 +228,44 @@ export const useTransferStore = create<TransferStore>()((set, get) => {
     }
   }
 
+  async function loadPage(append: boolean): Promise<void> {
+    const { filter, items, loading, total } = get();
+    if (append && (loading || items.length >= total)) return;
+    const seq = ++refreshSeq;
+    set({ loading: true, error: null });
+    try {
+      const page = await client.listItems({
+        trayOnly: true,
+        search: filter.search.trim() || undefined,
+        itemTypes: filter.itemTypes.length ? filter.itemTypes : undefined,
+        offset: append ? items.length : 0,
+        limit: append ? PAGE_SIZE : Math.min(MAX_REFRESH_SIZE, Math.max(PAGE_SIZE, items.length)),
+      });
+      if (seq !== refreshSeq) return;
+      // 以服务端稳定排序为准。跨窗口新增或固定条目可能导致相邻页重叠。
+      const rows = new Map((append ? get().items : []).map((item) => [item.id, item]));
+      for (const item of page.items) rows.set(item.id, item);
+      // 另一窗口插入、移除或重排后，原偏移可能漏行或不再前进。只从首屏重新定位一次。
+      if (append && (page.total !== total || (rows.size < total && rows.size === items.length))) {
+        return loadPage(false);
+      }
+      set((state) => ({
+        items: [...rows.values()], total: page.total, loading: false, loaded: true,
+        selection: state.selection.filter((id) => rows.has(id)),
+      }));
+    } catch (error) {
+      if (seq === refreshSeq) set({ loading: false, error: messageOf(error) });
+    }
+  }
+
+  function changeFilter(patch: Partial<TransferFilterState>) {
+    set({ filter: { ...get().filter, ...patch }, items: [], total: 0, selection: [], loaded: false });
+    void loadPage(false);
+  }
+
   return {
     items: [],
     total: 0,
-    counts: EMPTY_COUNTS,
     loading: false,
     error: null,
     loaded: false,
@@ -266,76 +293,34 @@ export const useTransferStore = create<TransferStore>()((set, get) => {
     busy: false,
     lastMessage: null,
 
-    refresh: async () => {
-      const seq = ++refreshSeq;
-      const { filter } = get();
-      set({ loading: true, error: null });
-      try {
-        const [page, counts] = await Promise.all([
-          client.listItems({
-            search: filter.search.trim() || undefined,
-            itemTypes: filter.itemTypes.length ? filter.itemTypes : undefined,
-            limit: 200,
-          }),
-          client.getCounts(),
-        ]);
-        if (seq !== refreshSeq) return;
-        const ids = new Set(page.items.map((item) => item.id));
-        set((state) => ({
-          items: sortItems(page.items),
-          total: page.total,
-          counts,
-          loading: false,
-          loaded: true,
-          selection: state.selection.filter((id) => ids.has(id)),
-        }));
-      } catch (error) {
-        if (seq !== refreshSeq) return;
-        set({ loading: false, error: error instanceof Error ? error.message : String(error) });
-      }
-    },
+    refresh: () => loadPage(false),
+    loadMore: () => loadPage(true),
 
     ensureLoaded: async () => {
       if (get().loaded || get().loading) return;
       await get().refresh();
     },
 
-    setSearch: (search) => {
-      set((state) => ({ filter: { ...state.filter, search } }));
-      void get().refresh();
-    },
+    setSearch: (search) => changeFilter({ search }),
+    setItemTypes: (itemTypes) => changeFilter({ itemTypes }),
 
-    setItemTypes: (itemTypes) => {
-      set((state) => ({ filter: { ...state.filter, itemTypes } }));
-      void get().refresh();
-    },
-
-    toggleSelection: (id) =>
-      set((state) => ({
-        selection: state.selection.includes(id)
-          ? state.selection.filter((x) => x !== id)
-          : [...state.selection, id],
-      })),
-
+    toggleSelection: (id) => get().selectItem(id, !get().selection.includes(id)),
     selectItem: (id, selected) =>
-      set((state) => ({
-        selection: selected
-          ? state.selection.includes(id)
-            ? state.selection
-            : [...state.selection, id]
-          : state.selection.filter((x) => x !== id),
-      })),
+      set((state) => {
+        if (selected && (state.selection.includes(id) || !state.items.some((item) => item.id === id))) return state;
+        return { selection: selected ? [...state.selection, id] : state.selection.filter((x) => x !== id) };
+      }),
 
     clearSelection: () => set({ selection: [] }),
 
     selectAllVisible: () =>
       set((state) => ({
-        selection: state.items.filter((item) => item.status !== "sent").map((item) => item.id),
+        selection: state.items.filter(canBulkSelect).map((item) => item.id),
       })),
 
     invertSelection: () =>
       set((state) => {
-        const selectable = state.items.filter((item) => item.status !== "sent").map((item) => item.id);
+        const selectable = state.items.filter(canBulkSelect).map((item) => item.id);
         const current = new Set(state.selection);
         return { selection: selectable.filter((id) => !current.has(id)) };
       }),
@@ -372,30 +357,32 @@ export const useTransferStore = create<TransferStore>()((set, get) => {
     undoRemove: async () => {
       const snapshot = get().lastRemoved;
       if (!snapshot || snapshot.items.length === 0) return 0;
-      const inputs: TransferItemInput[] = snapshot.items.map((item) => ({
-        id: item.id,
-        itemType: item.itemType,
-        sourceModule: item.sourceModule,
-        sourceId: item.sourceId,
-        title: item.title,
-        description: item.description,
-        content: item.content,
-        payload: item.payload,
-        pinned: item.pinned,
-      }));
-      const report = await client.addItems(inputs);
-      set((state) => {
-        // 等待恢复期间可能又删除了新条目；旧响应只能更新自己那份快照。
-        if (state.lastRemoved !== snapshot) return {};
-        const restored = new Set(report.items.map((item) => item.id));
-        // 部分失败时只移除明确恢复成功的 ID；去重返回其他 ID 时保守保留原快照。
-        const remaining = report.rejected.length
-          ? snapshot.items.filter((item) => !restored.has(item.id))
-          : [];
-        return { lastRemoved: remaining.length ? { ...snapshot, items: remaining } : null };
-      });
-      await get().refresh();
-      return report.items.length;
+      // 翻页后可移除超过 MAX_ADD_BATCH 的条目。每批成功才扣除已确认的恢复项。
+      const remaining = new Set(snapshot.items);
+      let count = 0;
+      const batchSize = 200;
+      try {
+        for (let i = 0; i < snapshot.items.length; i += batchSize) {
+          if (get().lastRemoved !== snapshot) break;
+          const part = snapshot.items.slice(i, i + batchSize);
+          const report = await client.addItems(part.map(({
+            id, itemType, sourceModule, sourceId, title, description, content, payload, pinned,
+          }) => ({ id, itemType, sourceModule, sourceId, title, description, content, payload, pinned })));
+          count += report.items.length;
+          const restored = new Set(report.items.map((item) => item.id));
+          for (const item of part) {
+            if (!report.rejected.length || restored.has(item.id)) remaining.delete(item);
+          }
+        }
+        return count;
+      } finally {
+        if (remaining.size < snapshot.items.length) {
+          if (get().lastRemoved === snapshot) {
+            set({ lastRemoved: remaining.size ? { ...snapshot, items: [...remaining] } : null });
+          }
+          await get().refresh();
+        }
+      }
     },
 
     dismissRemoved: () => set({ lastRemoved: null }),
@@ -464,10 +451,10 @@ export const useTransferStore = create<TransferStore>()((set, get) => {
       set({ panelMode: mode });
     },
 
-    send: async (ids, target, options = client.DEFAULT_OPTIONS) => {
+    send: async (ids, target, options = client.DEFAULT_OPTIONS, previewKey) => {
       set({ busy: true, lastMessage: null });
       try {
-        const batch = await client.executeTransfer(ids, target, options);
+        const batch = await client.executeTransfer(ids, target, options, undefined, previewKey);
         set({ activeBatch: batch, pending: { ids, target, options }, busy: false });
         startBatchMonitor(batch.id);
         return batch;
@@ -527,10 +514,11 @@ export const useTransferStore = create<TransferStore>()((set, get) => {
         void get().refresh();
         return;
       }
-      set({ activeBatch: { ...current, ...value } as TransferBatch });
-      if (value.status && TERMINAL.includes(value.status)) {
-        void refreshBatch(value.id);
-      }
+      const terminal = value.status && TERMINAL.includes(value.status);
+      if (!terminal && TERMINAL.includes(current.status)) return;
+      set({ activeBatch: { ...current, ...value } });
+      // 终态事件要作废同批次已发出的旧轮询，再由新一代监控回查落库结果。
+      if (terminal) startBatchMonitor(value.id);
     },
 
     dismissBatch: () => {
@@ -559,10 +547,15 @@ subscribePanelMode((next) => {
 /** 仅供测试重置。 */
 export function resetTransferPanelForTests(): void {
   stopMonitor();
+  refreshSeq += 1;
   useTransferStore.setState({
     panel: DEFAULT_PANEL_STATE,
     panelMode: "drawer",
     items: [],
+    total: 0,
+    filter: { search: "", itemTypes: [] },
+    loading: false,
+    error: null,
     selection: [],
     activeBatch: null,
     pending: null,
