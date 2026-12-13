@@ -106,9 +106,15 @@
 | `files/preview/FileTextPreview.tsx` | 645 | 365 | `TextPreviewToolbar`(211)、`TextPreviewSearchBlock`(82)、`TextPreviewMetaChips`(82)、`TextPreviewNotices`(52)、`TextPreviewBody`(96)、`useTextPreviewFontZoom`(63) |
 | `files/FilePreviewPane.tsx` | 735 | 304 | `preview/previewStatCache.ts`(44)、`preview/previewAttributes.ts`(24)、`preview/usePreviewPaneWidth.ts`(99)、`preview/PreviewPaneBody.tsx`(260)、`preview/previewPaneIds.ts`(7)、`preview/PreviewPaneHeader.tsx`(111)、`preview/PreviewPaneActions.tsx`(73) |
 | `files/FolderCompareDialog.tsx` | 600 | 362 | `folderCompareTypes.ts`(53)、`useFolderCompareScan.ts`(191)、`FolderCompareTargets`(59)、`FolderCompareTable`(72)、`FolderCompareSummary`(52)、`FolderCompareConfirm`(49) |
+| `files/QuickPreviewDialog.tsx` | 595 | 392 | `quickPreviewEntries.ts`(60)、`quickPreviewRevision.ts`(136)、`preview/QuickPreviewHeader`(44)、`preview/QuickPreviewFooter`(92)、`preview/QuickPreviewStaleBar`(30) |
+| `files/OperationQueueBar.tsx` | 516 | 296 | `operationQueueTones.ts`(47)、`OperationQueueJobList`(180)、`OperationQueueLocalList`(58) |
+| `files/preview/FilePdfPreview.tsx` | 464 | 370 | `preview/PdfPreviewToolbar`(145) |
+| `files/OpenFolderLocations.tsx` | 451 | 240 | `openFolderLocationText.ts`(69)、`useLocationQuery.ts`(47)、`DirRow`(68)、`LocationSection`(60) |
+| `files/BatchRenameDialog.tsx` | 404 | 256 | `BatchRenameFields`(90)、`BatchRenameResult`(59)、`BatchRenamePreviewTable`(57) |
+| `files/pane/PaneToolbar.tsx` | 422 | 278 | `PaneDensityMenu`(65)、`PaneSortMenu`(47)、`PaneNarrowMenu`(68)、`PaneMoreMenu`(82) |
 
-- **状态所有权**：扫描序号、在途 `AbortController`、条目与统计集中在 `useFolderCompareScan`；面板宽度草稿与拖拽会话集中在 `usePreviewPaneWidth`；预览面板自身不再持第二份事实源。
-- **公开契约**：`CompareTarget` / `CompareRequest` 等对外类型仍从 `FolderCompareDialog` 再导出；`__resetPreviewStatCacheForTests`、`previewPaneMaxWidth`、`gridLayout`、`__scrollCacheForTest`、`syncDoneMessage`、`highlightSource`、`parseMarkdown` 等具名导出全部保留，引用方 import 路径不变。
+- **状态所有权**：扫描序号、在途 `AbortController`、条目与统计集中在 `useFolderCompareScan`；面板宽度草稿与拖拽会话集中在 `usePreviewPaneWidth`；预览面板自身不再持第二份事实源。`BatchRenameFields` 的 `onChange` 只回补丁、`BatchRenameResult` 只按回执派生「未处理」、四个 `Pane*Menu` 各自读取 store 写 `patchTab`，父层不再透传菜单回调。
+- **公开契约**：`CompareTarget` / `CompareRequest` 等对外类型仍从 `FolderCompareDialog` 再导出；`PreviewRequest` / `PreviewRequestDetail` 仍从 `QuickPreviewDialog` 再导出，`createPreviewTokenTracker` 仍具名导出；`DirRow` 仍从 `OpenFolderLocations` 再导出；`__resetPreviewStatCacheForTests`、`previewPaneMaxWidth`、`gridLayout`、`__scrollCacheForTest`、`syncDoneMessage`、`highlightSource`、`parseMarkdown`、`OperationQueueBarProps` 等具名导出全部保留，引用方 import 路径不变。
 - **样式**：`files.css` 已分域；`preview.css`（1155 行）做过 8 域拆分并以 199 条规则、341 例证明等价，但 `styles:guard:all` 判其新增字面值（Token 表缺 1/2/3px，Token 化必然改像素），已回退，本簇样式暂不再切。
 - **验证口径**：`tsc --noEmit` 通过；`src/components/files` 全量 95 套 1401 例，除 1 例既存 `.fw-list-head` CSS 契约失败外全通过；每刀 `npm run size:guard:staged` 有效违规 0。
 
