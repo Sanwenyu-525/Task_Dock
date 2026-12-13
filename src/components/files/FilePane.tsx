@@ -162,6 +162,7 @@ import PaneSelectionActions from "./pane/PaneSelectionActions";
 import PaneNoticeBanners from "./pane/PaneNoticeBanners";
 import PaneEmptyDirectory from "./pane/PaneEmptyDirectory";
 import PaneFooterStatus from "./pane/PaneFooterStatus";
+import PaneTab from "./pane/PaneTab";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -2211,41 +2212,13 @@ export default function FilePane({
 
   /** 单个标签：正常窗格与空白标签态共用，保证 Tooltip 与关闭入口一致。 */
   const renderTab = (item: FolderTab) => (
-    <div
+    <PaneTab
       key={item.tabId}
-      role="tab"
-      aria-selected={item.tabId === pane.activeTabId}
-      data-fw-tab={item.tabId}
-      className={`fw-tab${item.tabId === pane.activeTabId ? " is-active" : ""}`}
-      onPointerDown={(e) => {
-        store.getState().setActiveTab(paneId, item.tabId);
-        beginDragCandidate(e, null, item.tabId);
-      }}
-      onDoubleClick={() => store.getState().duplicateTabInPane(paneId, item.tabId)}
-      onAuxClick={(e) => {
-        if (e.button === 1) store.getState().closeTab(paneId, item.tabId);
-      }}
-    >
-      <span
-        className="fw-tab-label"
-        // 提示条用全局 `.ui-tooltip`（`data-tip`）：「名称\n完整起始路径」两行。
-        // 不再挂原生 `title`——两者同时存在时会把浏览器默认提示叠在自定义气泡下方。
-        data-tip={`${tabTitle(item)}\n${item.openedPath}`}
-      >
-        {tabTitle(item)}
-      </span>
-      <button
-        type="button"
-        className="fw-tab-close"
-        aria-label={t("fw.tab.close", { name: tabTitle(item) })}
-        onClick={(e) => {
-          e.stopPropagation();
-          store.getState().closeTab(paneId, item.tabId);
-        }}
-      >
-        <X size={11} aria-hidden="true" />
-      </button>
-    </div>
+      paneId={paneId}
+      item={item}
+      active={item.tabId === pane.activeTabId}
+      onActivate={(e) => beginDragCandidate(e, null, item.tabId)}
+    />
   );
 
   const paneHeader = (
