@@ -19,8 +19,6 @@ import {
   FolderPlus,
 } from "lucide-react";
 
-import Spinner from "../ui/Spinner";
-import FileList from "./FileList";
 import { useFileArchiveActions } from "./useFileArchiveActions";
 import { useWindowsNewMenu } from "./useWindowsNewMenu";
 import { useLocale } from "../../hooks/useLocale";
@@ -30,7 +28,6 @@ import {
 } from "../../lib/filesWorkspace/addressInput";
 import {
   DIR_LOAD_LIMIT,
-  DIR_LOAD_MAX_ENTRIES,
   DIR_WATCH_PAGING_OVERLAP,
   loadMore,
   invalidateDirs,
@@ -59,7 +56,6 @@ import { revisionKey, revisionOf } from "../../lib/filesWorkspace/previewRevisio
 import { buildPreviewSelection } from "../../lib/filesWorkspace/previewSelection";
 import { primeVolumeKeys } from "../../lib/filesWorkspace/volumeCache";
 import {
-  getFwClipboard,
   useFwClipboard,
 } from "../../lib/filesWorkspace/interactions";
 import {
@@ -87,8 +83,6 @@ import { derivePaneEntries } from "./pane/paneDerive";
 import PaneAddressBar from "./pane/PaneAddressBar";
 import PaneToolbar from "./pane/PaneToolbar";
 import PaneHeader, { PaneClosePrompt } from "./pane/PaneHeader";
-import PaneNoticeBanners from "./pane/PaneNoticeBanners";
-import PaneEmptyDirectory from "./pane/PaneEmptyDirectory";
 import PaneFooterStatus from "./pane/PaneFooterStatus";
 import PaneTab from "./pane/PaneTab";
 import { usePaneDirectory } from "./pane/usePaneDirectory";
@@ -109,6 +103,7 @@ import { createPaneZoneResolver } from "./pane/paneDropZone";
 import PaneBlankSection from "./pane/PaneBlankSection";
 import PaneDialogs from "./pane/PaneDialogs";
 import PaneSelectionBar from "./pane/PaneSelectionBar";
+import PaneContentBody from "./pane/PaneContentBody";
 
 
 export default function FilePane({
@@ -1235,183 +1230,68 @@ export default function FilePane({
 
       {/* 窗格主体：文件列表（左）+ 内嵌检查器（右）。检查器属于本目录窗格，
           不再作为工作区右侧的独立列；只有活动窗格拿到检查器实例。 */}
-      <div className={`fw-pane-body${stackInspector ? " is-inspector-stacked" : ""}`} ref={bodyRef}>
-        <div className="fw-pane-content">
-          <PaneNoticeBanners
-            pagingStalled={Boolean(pagingStalled)}
-            onRefresh={() => void refreshActiveDir()}
-            searchRunning={searchRunning}
-            searchIncomplete={searchIncomplete}
-            searchFailed={searchFailed}
-            paneSearch={paneSearch}
-            locale={locale}
-            onRetrySearch={() => setPaneSearchRetry((value) => value + 1)}
-            onCancelSearch={clearFilters}
-            limitReached={Boolean(limitReached)}
-            loadedCount={dirState?.listing?.length ?? DIR_LOAD_MAX_ENTRIES}
-            onFocusSearch={() => searchInputRef.current?.focus()}
-            refreshError={refreshNote?.kind === "error" ? refreshNote.error : null}
-            onRetryRefresh={() => void refreshActiveDir()}
-          />
-
-          {/* 分页读取失败：列表保留已加载条目（与「确实没有结果」区分），提供重试。 */}
-          {refreshNote?.kind !== "error" &&
-            dirState?.listing &&
-            dirState.error &&
-            dirState.error !== PAGING_STALLED &&
-            dirState.error !== DIR_LOAD_LIMIT && (
-              <div className="fw-refresh-error" role="alert">
-                <span className="fw-refresh-error-text">
-                  {watchPagingOverlap
-                    ? locale.startsWith("zh")
-                      ? "分页刷新期间目录发生变化，已保留上次列表，请重新刷新目录。"
-                      : "The folder changed while refreshing its pages. The previous list was kept; refresh the folder to try again."
-                    : watchPagingInvalidated
-                      ? t("fw.refresh.failed", { error: dirState.error })
-                      : locale.startsWith("zh")
-                        ? `加载更多失败：${dirState.error}`
-                        : `Failed to load more: ${dirState.error}`}
-                </span>
-                <button
-                  type="button"
-                  className="btn sm"
-                  disabled={dirState.loading}
-                  onClick={() => {
-                    // 分页失败继续翻页；首页/刷新失败才重新拉第一页。
-                    if (dirState.hasMore && !watchPagingInvalidated) loadMore(dirPath, showHidden);
-                    else void refreshActiveDir();
-                  }}
-                >
-                  {t("common.retry")}
-                </button>
-              </div>
-            )}
-
-          {/* 内容区 */}
-          {dirError ? (
-            <div className="fw-body-error" role="alert">
-              <p>{dirState?.error === "DIR_MISSING"
-                ? t("fw.pane.dirMissing")
-                : t("fw.pane.dirReadFailed", { error: dirState?.error ?? "" })}</p>
-              <code className="fw-error-path">{dirPath}</code>
-              <div className="fw-error-actions">
-                <button type="button" className="btn sm" onClick={() => void refreshActiveDir()}>
-                  {t("common.retry")}
-                </button>
-                {parentOf(dirPath) && (
-                  <button
-                    type="button"
-                    className="btn sm"
-                    onClick={() => store.getState().openInPane(paneId, parentOf(dirPath)!, "replace")}
-                  >
-                    {t("fw.pane.goParent")}
-                  </button>
-                )}
-              </div>
-            </div>
-          ) : dirState?.loading && !dirState.listing ? (
-            <div className="fw-body-loading" role="status" aria-label={t("nav.loading")}>
-              <Spinner size={18} />
-            </div>
-          ) : matchingEntries.length === 0 ? (
-            // 真实空目录 / 搜索无结果与有文件的列表同属「目录内容区」：共用空白处右键
-            // 处理函数，不另建菜单状态；否则 WebView2 原生右键菜单会接管空白区域。
-            // 空态操作（features §15.6）：空目录给 新建文件夹/粘贴/刷新；
-            // 搜索无结果给「清空搜索」；筛选无结果给「清除筛选」（可同时出现）。
-            <PaneEmptyDirectory
-              onContextMenu={onBodyContextMenu}
-              filterActive={filterActive}
-              searchFailed={searchFailed}
-              searchRunning={searchRunning}
-              noMatchMayBeIncomplete={noMatchMayBeIncomplete}
-              usingStaleSearchListing={usingStaleSearchListing}
-              searchSettled={searchSettled}
-              scannedCount={paneSearch.scanned}
-              dirHasMore={Boolean(dirState?.hasMore)}
-              unfilteredCount={unfilteredCount}
-              locale={locale}
-              tabSearch={tab.search}
-              tabFilter={tab.filter}
-              clipboardReady={Boolean(fwClipboard && dirPath)}
-              onCreateFolder={() => createFromTemplate("folder")}
-              onPaste={() => {
-                const clip = getFwClipboard();
-                if (!clip || !dirPath) return;
-                // 与空白菜单「粘贴」同一链路：只交目标目录，执行统一在面板。
-                window.dispatchEvent(
-                  new CustomEvent(FW_EVENT.transferTo, { detail: { targetDir: dirPath } }),
-                );
-              }}
-              onRefresh={() => void refreshActiveDir()}
-              onCancelSearch={clearFilters}
-              onRetrySearch={() => setPaneSearchRetry((value) => value + 1)}
-              onClearSearch={() => store.getState().patchTab(paneId, tab.tabId, { search: "" })}
-              onClearFilter={() => store.getState().patchTab(paneId, tab.tabId, { filter: "all" })}
-              pagingEntry={pagingEntry}
-            />
-          ) : (
-            <FileList
-              entries={visibleEntries}
-              groupSections={groupSections}
-              onGroupToggle={toggleGroup}
-              dirPath={dirPath}
-              viewMode={tab.viewMode}
-              gridSize={tab.gridSize ?? "medium"}
-              sortField={tab.sortField}
-              sortAsc={tab.sortAsc}
-              onSortChange={(field) => {
-                // 表头一键排序：同列再次点击切换升降序；换列时名称/类型升序、日期/大小降序。
-                const nextAsc =
-                  tab.sortField === field
-                    ? !tab.sortAsc
-                    : field === "name" || field === "type";
-                store.getState().patchTab(paneId, tab.tabId, { sortField: field, sortAsc: nextAsc });
-              }}
-              sessionKey={tab.tabId}
-              savedDropPaths={savedDropPaths}
-              savedDropHighlightPaths={savedDropHighlightPaths}
-              centerSavedPath={receivedDrop?.createEpoch !== undefined}
-              initialScroll={tab.scroll}
-              onScrollAnchorChange={(anchor) => {
-                // 滚动回调可能晚于导航：只在标签仍停在同目录时写入，避免污染新目录。
-                const current = store
-                  .getState()
-                  .panes[paneId]?.tabs.find((item) => item.tabId === tab.tabId);
-                if (!current || !samePath(current.path, dirPath)) return;
-                store.getState().patchTab(paneId, tab.tabId, { scroll: anchor });
-              }}
-              selectedPaths={selectedSet}
-              activePath={focusedPath ?? (selectedPaths.length === 1 ? selectedPaths[0] : null)}
-              dropTargetPath={dropHint?.type === "folder" ? dropHint.path : null}
-              cutPaths={cutPaths ?? undefined}
-              thumbnails={tab.viewMode === "grid"}
-              thumbnailEpoch={thumbEpoch}
-              onEntryPointerDown={onEntryPointerDown}
-              onEntryActivate={onEntryActivate}
-              onEntryContextMenu={onEntryContextMenu}
-              onBodyPointerDown={onBodyPointerDown}
-              onBodyContextMenu={onBodyContextMenu}
-              onMarqueeChange={onMarqueeChange}
-              onBlankClick={onBlankClick}
-              // 行尾空白带等同目录空白处（TRAIL_PAD）：按下只切活动窗格（清空延到
-              // 空白点击），右键开目录空白菜单；与内容区空白共用同一事件路径。
-              onTrailPointerDown={(e) => onBodyPointerDown(e)}
-              onTrailContextMenu={(e) => openBlankContextMenu(e)}
-              onGridColsChange={setGridCols}
-              onEntryDelete={(entry) => {
-                // 行/卡片悬停删除与右键/键盘删除同一条链路：先确认，进回收站
-                // （fsDeleteJobStart(paths,false)），不绕过确认、不永久删除。
-                requestDelete([joinPath(dirPath, entry.name)], false);
-              }}
-              marqueeEnabled={!layoutEditMode}
-            >
-              {/* 超限目录翻页续拉（万级目录不再只能看前 8000 项）。 */}
-              {pagingEntry}
-            </FileList>
-          )}
-        </div>
-        {renderInspector ? renderInspector(bodyWidth, inspectorDirectory, stackInspector) : null}
-      </div>
+      <PaneContentBody
+        t={t}
+        paneId={paneId}
+        dirPath={dirPath}
+        tab={tab}
+        bodyRef={bodyRef}
+        stackInspector={stackInspector}
+        bodyWidth={bodyWidth}
+        renderInspector={renderInspector}
+        inspectorDirectory={inspectorDirectory}
+        dirState={dirState}
+        refreshNote={refreshNote}
+        pagingStalled={Boolean(pagingStalled)}
+        dirError={dirError}
+        searchRunning={searchRunning}
+        searchIncomplete={searchIncomplete}
+        searchFailed={searchFailed}
+        paneSearch={paneSearch}
+        locale={locale}
+        limitReached={Boolean(limitReached)}
+        onRefresh={() => void refreshActiveDir()}
+        onRetrySearch={() => setPaneSearchRetry((value) => value + 1)}
+        onCancelSearch={clearFilters}
+        onFocusSearch={() => searchInputRef.current?.focus()}
+        watchPagingOverlap={watchPagingOverlap}
+        watchPagingInvalidated={watchPagingInvalidated}
+        onRetryPagination={() => loadMore(dirPath, showHidden)}
+        filterActive={filterActive}
+        noMatchMayBeIncomplete={noMatchMayBeIncomplete}
+        usingStaleSearchListing={usingStaleSearchListing}
+        searchSettled={searchSettled}
+        unfilteredCount={unfilteredCount}
+        matchingEntries={matchingEntries}
+        visibleEntries={visibleEntries}
+        groupSections={groupSections}
+        onGroupToggle={toggleGroup}
+        onGridColsChange={setGridCols}
+        savedDropPaths={savedDropPaths}
+        savedDropHighlightPaths={savedDropHighlightPaths}
+        receivedDrop={receivedDrop}
+        focusedPath={focusedPath}
+        selectedPaths={selectedPaths}
+        selectedSet={selectedSet}
+        dropHint={dropHint}
+        cutPaths={cutPaths}
+        thumbEpoch={thumbEpoch}
+        clipboardReady={Boolean(fwClipboard && dirPath)}
+        onCreateFolder={() => createFromTemplate("folder")}
+        onClearSearch={() => store.getState().patchTab(paneId, tab.tabId, { search: "" })}
+        onClearFilter={() => store.getState().patchTab(paneId, tab.tabId, { filter: "all" })}
+        pagingEntry={pagingEntry}
+        layoutEditMode={layoutEditMode}
+        onEntryPointerDown={onEntryPointerDown}
+        onEntryActivate={onEntryActivate}
+        onEntryContextMenu={onEntryContextMenu}
+        onBodyPointerDown={onBodyPointerDown}
+        onBodyContextMenu={onBodyContextMenu}
+        onMarqueeChange={onMarqueeChange}
+        onBlankClick={onBlankClick}
+        openBlankContextMenu={openBlankContextMenu}
+        requestDelete={requestDelete}
+      />
 
       {/*
         选中操作条是 pane-body 与底部状态条之间的真实布局行：不绝对定位、不覆盖
