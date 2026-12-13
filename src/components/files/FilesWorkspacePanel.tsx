@@ -36,16 +36,11 @@ import {
   LayoutGrid,
   LayoutPanelTop,
   MoreHorizontal,
-  Plus,
   Rows2,
   Square,
   Columns3,
-  FolderOpen,
   FolderSearch,
-  Redo2,
-  Undo2,
   PenLine,
-  Check,
   AlertTriangle,
   ChevronDown,
   Copy,
@@ -57,7 +52,6 @@ import {
 import DropdownMenu from "../ui/DropdownMenu";
 import SplitButton from "../ui/SplitButton";
 import { Dialog } from "../ui/Dialog";
-import Popover from "../ui/Popover";
 import "./files.css";
 import { useLocale } from "../../hooks/useLocale";
 import { errorMessage } from "../../lib/errors";
@@ -78,7 +72,6 @@ import {
   loadAllDir,
 } from "../../lib/filesWorkspace/dirCache";
 import {
-  LAYOUT_PRESETS,
   paneIds,
 } from "../../lib/filesWorkspace/model";
 import {
@@ -96,7 +89,7 @@ import { resolvePathInputs } from "../../lib/crossTab/fileKinds";
 import { useUiStore } from "../../store/useUiStore";
 import { useWorkbenchPageActive } from "../../lib/windowHost";
 import type { OperationPreview, WorkspaceProject } from "../../lib/bridge";
-import { basename, samePath } from "../../lib/filesWorkspace/pathUtils";
+import { samePath } from "../../lib/filesWorkspace/pathUtils";
 import {
   type TransferConflict,
   type TransferEffect,
@@ -127,6 +120,7 @@ import { usePanelTransfer } from "./panel/usePanelTransfer";
 import { usePanelPasteOps } from "./panel/usePanelPasteOps";
 import { usePanelDragExport } from "./panel/usePanelDragExport";
 import { usePanelHydration } from "./panel/usePanelHydration";
+import { LayoutDrawer } from "./panel/LayoutDrawer";
 import { usePanelEvents } from "./panel/usePanelEvents";
 import { usePanelPreview } from "./panel/usePanelPreview";
 import { usePanelInspector } from "./panel/usePanelInspector";
@@ -1075,105 +1069,23 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       </div>
 
       {/* 布局抽屉（非侵入 Popover） */}
-      <Popover
+      <LayoutDrawer
         open={layoutOpen}
         onOpenChange={setLayoutOpen}
         anchorRef={drawerAnchorRef ?? layoutBtnRef}
         positionOverride={drawerPositionOverride}
-        placement="bottom-end"
-        className="fw-layout-pop"
-        role="dialog"
-      >
-        <div className="fw-layout-drawer" onPointerDown={(e) => e.stopPropagation()}>
-          <div className="fw-drawer-section">
-            <h3 className="fw-drawer-title">{t("fw.layout.presets")}</h3>
-            <p className="fw-drawer-hint">{t("fw.layout.presetsHint")}</p>
-            <div className="fw-preset-grid">
-              {Object.values(LAYOUT_PRESETS).map((preset) => (
-                <button key={preset.id} type="button" className="fw-preset-item" onClick={() => applyLayoutPreset(preset.id)}>
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="fw-drawer-section">
-            <h3 className="fw-drawer-title">{t("fw.layout.editSection")}</h3>
-            <p className="fw-drawer-hint">{t("fw.layout.editHint")}</p>
-            <div className="fw-drawer-actions">
-              <button
-                type="button"
-                className={`btn sm${layoutEditMode ? " primary" : ""}`}
-                onClick={() => store.getState().setLayoutEditMode(!layoutEditMode)}
-              >
-                {layoutEditMode ? <Check size={12} aria-hidden="true" /> : <PenLine size={12} aria-hidden="true" />}
-                {layoutEditMode ? t("fw.layout.exitEdit") : t("fw.layout.edit")}
-              </button>
-              <button type="button" className="btn sm" disabled={undoCount === 0} onClick={() => store.getState().undoLayout()}>
-                <Undo2 size={12} aria-hidden="true" />
-                {t("fw.layout.undo")}
-              </button>
-              <button type="button" className="btn sm" disabled={redoCount === 0} onClick={() => store.getState().redoLayout()}>
-                <Redo2 size={12} aria-hidden="true" />
-                {t("fw.layout.redo")}
-              </button>
-            </div>
-          </div>
-
-          {stashed.length > 0 && (
-            <div className="fw-drawer-section">
-              <h3 className="fw-drawer-title">
-                {t("fw.layout.stashTitle")} · {stashed.length}
-              </h3>
-              <p className="fw-drawer-hint">{t("fw.layout.stashHint")}</p>
-              <div className="fw-template-list">
-                {stashed.map((item) => (
-                  <button
-                    key={item.tabId}
-                    type="button"
-                    className="fw-template-item"
-                    title={item.path}
-                    onClick={() => {
-                      const ok = store.getState().restoreStashedTab(item.tabId);
-                      if (!ok) showToast(t("fw.layout.stashFull"), { kind: "warning" });
-                    }}
-                  >
-                    <FolderOpen size={13} aria-hidden="true" />
-                    <span className="fw-template-name">{basename(item.path) || item.path}</span>
-                    <span className="fw-stash-restore">{t("fw.layout.stashRestore")}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {persisted.templates.length > 0 && (
-            <div className="fw-drawer-section">
-              <h3 className="fw-drawer-title">{t("fw.layout.myTemplates")}</h3>
-              <p className="fw-drawer-hint">{t("fw.layout.templatesHint")}</p>
-              <div className="fw-template-list">
-                {persisted.templates.map((tpl) => (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    className="fw-template-item"
-                    onClick={() => setTemplatePending({ id: tpl.id, name: tpl.name })}
-                  >
-                    <LayoutGrid size={14} aria-hidden="true" />
-                    <span className="fw-template-name">{tpl.name}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          <div className="fw-drawer-foot">
-            <button type="button" className="btn sm primary" onClick={() => setSaveTemplateOpen(true)}>
-              <Plus size={12} aria-hidden="true" />
-              {t("fw.layout.saveCurrent")}
-            </button>
-          </div>
-        </div>
-      </Popover>
+        t={t}
+        store={store}
+        showToast={showToast}
+        layoutEditMode={layoutEditMode}
+        undoCount={undoCount}
+        redoCount={redoCount}
+        stashed={stashed}
+        persisted={persisted}
+        applyLayoutPreset={applyLayoutPreset}
+        setTemplatePending={setTemplatePending}
+        setSaveTemplateOpen={setSaveTemplateOpen}
+      />
 
       {/* 打开文件夹对话框：路径输入内嵌系统选择器为主操作，最近/固定/常用位置为辅 */}
       <Dialog
