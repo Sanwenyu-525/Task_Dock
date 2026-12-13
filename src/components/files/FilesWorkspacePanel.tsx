@@ -19,7 +19,6 @@ import {
 import {
   lazy,
   Suspense,
-  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -39,15 +38,7 @@ import {
   type FsOpReport,
 } from "../../lib/bridge";
 import { FW_EVENT } from "../../lib/filesWorkspace/events";
-import { paneFilterActive } from "../../lib/filesWorkspace/paneSearch";
-import {
-  DirLoadAbortedError,
-  DirLoadLimitError,
-  SELECT_ALL_MAX_ENTRIES,
-  getDirState,
-  invalidateDirs,
-  loadAllDir,
-} from "../../lib/filesWorkspace/dirCache";
+import { invalidateDirs } from "../../lib/filesWorkspace/dirCache";
 import {
   paneIds,
 } from "../../lib/filesWorkspace/model";
@@ -91,6 +82,7 @@ import { usePanelTransfer } from "./panel/usePanelTransfer";
 import { usePanelPasteOps } from "./panel/usePanelPasteOps";
 import { usePanelDragExport } from "./panel/usePanelDragExport";
 import { usePanelHydration } from "./panel/usePanelHydration";
+import { useSelectAllInDir, type SelectAllProgress } from "./panel/useSelectAllInDir";
 import { LayoutDrawer } from "./panel/LayoutDrawer";
 import { OpenFolderDialog } from "./panel/OpenFolderDialog";
 import { PanelDialogs } from "./panel/PanelDialogs";
@@ -215,12 +207,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
    * Ctrl+A 全选整个目录（含未加载分页）的进度。`loaded` 是已并入目录缓存的
    * 可见条目数；后端不提供总数，因此只展示真实已加载量，不伪造百分比。
    */
-  const [selectAllProgress, setSelectAllProgress] = useState<{
-    path: string;
-    loaded: number;
-    pages: number;
-    cancelling: boolean;
-  } | null>(null);
+  const [selectAllProgress, setSelectAllProgress] = useState<SelectAllProgress | null>(null);
   const selectAllAbortRef = useRef<AbortController | null>(null);
   const [workspaceSearchOpen, setWorkspaceSearchOpen] = useState(false);
   const [workspaceFoldersOpen, setWorkspaceFoldersOpen] = useState(false);
@@ -496,61 +483,12 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
    * 缓存与分页共用完整性和条数校验；需要读取时显示真实进度，超过上限则中止
    * 且不改变原选择。所有路径由 `joinPath` 生成，与 FileList 行键一致。
    */
-  const selectAllInDir = useCallback(
-    async (paneId: string, tabId: string, dirPath: string, showHidden: boolean) => {
-      if (!dirPath || selectAllAbortRef.current) return;
-      const cached = getDirState(dirPath, showHidden);
-
-      const controller = new AbortController();
-      const stateKey = store.getState().stateKey;
-      const stopWatching = store.subscribe((state) => {
-        const tab = state.panes[paneId]?.tabs.find((item) => item.tabId === tabId);
-        if (state.stateKey !== stateKey || state.activePaneId !== paneId ||
-            state.panes[paneId]?.activeTabId !== tabId || !tab ||
-            !samePath(tab.path, dirPath) || tab.showHidden !== showHidden || tab.groupField ||
-            paneFilterActive({ query: tab.search, filter: tab.filter ?? "all" })) controller.abort();
-      });
-      selectAllAbortRef.current = controller;
-      if (!cached.listing || cached.hasMore || cached.truncated || cached.loading || cached.error) {
-        setSelectAllProgress({
-          path: dirPath,
-          loaded: cached.listing?.length ?? 0,
-          pages: 0,
-          cancelling: false,
-        });
-      }
-      try {
-        const result = await loadAllDir(dirPath, showHidden, {
-          signal: controller.signal,
-          maxEntries: SELECT_ALL_MAX_ENTRIES,
-          onProgress: ({ loaded, pages }) =>
-            setSelectAllProgress((prev) =>
-              prev && !prev.cancelling
-                ? { ...prev, loaded, pages }
-                : prev,
-            ),
-        });
-        if (controller.signal.aborted) throw new DirLoadAbortedError();
-        store.getState().setSelection(paneId, result.paths, result.paths[0] ?? null);
-        showToast(t("fw.selectAll.done", { count: result.paths.length }), { kind: "success" });
-      } catch (error) {
-        if (error instanceof DirLoadAbortedError) {
-          showToast(t("fw.selectAll.cancelled"), { kind: "info" });
-        } else if (error instanceof DirLoadLimitError) {
-          showToast(t("fw.selectAll.limit", { max: error.maxEntries }), { kind: "warning" });
-        } else {
-          showToast(t("fw.selectAll.failed", { message: errorMessage(error) }), {
-            kind: "error",
-          });
-        }
-      } finally {
-        stopWatching();
-        if (selectAllAbortRef.current === controller) selectAllAbortRef.current = null;
-        setSelectAllProgress(null);
-      }
-    },
-    [showToast, store, t],
-  );
+  const selectAllInDir = useSelectAllInDir({
+    abortRef: selectAllAbortRef,
+    setProgress: setSelectAllProgress,
+    showToast,
+    t,
+  });
   useEffect(() => () => { selectAllAbortRef.current?.abort(); }, [pageActive, source, project?.id]);
 
   // 记录操作上下文的变更，连切走又切回也不复用旧请求。
