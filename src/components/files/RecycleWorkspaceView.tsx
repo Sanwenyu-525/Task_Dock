@@ -57,8 +57,6 @@ import {
   MAX_CACHED_PAGES,
   PAGE_SIZE,
   ROW_H,
-  formatDeleted,
-  jobProgressLabel,
   syncDoneMessage,
   type KindKey,
   type PurgeScope,
@@ -66,7 +64,10 @@ import {
 } from "./recycleMeta";
 import RecycleFreeMenu from "./RecycleFreeMenu";
 import RecycleStatsBar from "./RecycleStatsBar";
+import RecycleJobStatus from "./RecycleJobStatus";
+import RecycleListBody from "./RecycleListBody";
 import RecycleToolbar from "./RecycleToolbar";
+import RecycleDetailPanel from "./RecycleDetailPanel";
 
 // 公开契约：测试从本模块具名导入同步结论分级。
 export { syncDoneMessage };
@@ -690,6 +691,26 @@ export default function RecycleWorkspaceView({
     }
   };
 
+  /** 双击只在可恢复的条目上发起恢复：异常项必定失败，不给这种入口。 */
+  const onRowDoubleClick = (item: RecycleItem) => {
+    if (item.state === "present") askRestore([item.id]);
+  };
+
+  const onRowContextMenu = (e: ReactMouseEvent<HTMLDivElement>, item: RecycleItem, _index: number) => {
+    e.preventDefault();
+    if (!selectedIds.has(item.id)) commitSelection(new Set([item.id]), [item]);
+    openDetail(item);
+    setCtxMenu({ x: e.clientX, y: e.clientY, id: item.id });
+  };
+
+  /** 单行勾选：selectedMeta 与 selectedIds 必须同步，否则批量操作会漏掉该行。 */
+  const onToggleRow = (item: RecycleItem, checked: boolean) => {
+    const next = new Set(selectedIds);
+    if (checked) next.add(item.id);
+    else next.delete(item.id);
+    commitSelection(next, [item]);
+  };
+
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
     if (target.closest("input, textarea, [contenteditable='true']")) return;
@@ -797,189 +818,39 @@ export default function RecycleWorkspaceView({
         }}
       />
 
-      {/* 任务进度与结果 */}
-      {job && (
-        <div
-          className={`rc-job${
-            job.status === "failed"
-              ? " is-failed"
-              : job.status === "partial"
-                ? " is-warning"
-                : job.status === "cancelled"
-                  ? " is-cancelled"
-                  : ""
-          }`}
-          role="status"
-        >
-          <span className="rc-job-text" data-tip={isFileJobTerminal(job) ? job.message ?? undefined : undefined}>
-            {job.kind === "restore"
-              ? t("fw.recycle.jobRestore")
-              : job.kind === "purge"
-                ? t("fw.recycle.jobPurge")
-                : t("fw.recycle.jobEmpty")} ·{" "}
-            {jobTrackingLost ? t("fw.queue.jobLost") : jobProgressLabel(job, t)}
-            {/* 取消/部分完成/失败必须带出任务级说明：清空在启动后取消时，
-                「部分项目已永久删除」不能被读成「已回滚」。 */}
-            {isFileJobTerminal(job) && job.status !== "completed" && job.message
-              ? ` · ${job.message}`
-              : ""}
-          </span>
-          {job.indexPending ? (
-            <span className="rc-job-index" title={job.message ?? undefined}>
-              {t("fw.recycle.indexPending", { count: job.indexPending })}
-            </span>
-          ) : null}
-          {!jobTrackingLost && jobBusy && job.cancelable && !job.cancelRequested && job.status !== "cancelling" && (
-            <button type="button" className="btn sm" disabled={jobCancelBusy} onClick={() => void requestJobCancel()}>
-              {job.status === "pending" ? t("fw.recycle.cancelQueuedJob") : t("fw.recycle.cancelJob")}
-            </button>
-          )}
-          {job.failures.length > 0 && (
-            <span className="rc-job-failures" data-tip={job.failures.slice(0, 12).map((f) => `${f.label}: ${f.code ?? f.status}`).join("\n")}>
-              {t("fw.recycle.failures", { count: job.failures.length })}
-            </span>
-          )}
-        </div>
-      )}
+      <RecycleJobStatus
+        job={job}
+        jobTrackingLost={jobTrackingLost}
+        jobBusy={jobBusy}
+        jobCancelBusy={jobCancelBusy}
+        onCancel={() => void requestJobCancel()}
+      />
 
       {/* 列表 + 详情 */}
       <div className="rc-main">
-        <div className="rc-list-wrap">
-          <div className="rc-head" aria-hidden="true">
-            <span />
-            <span>{t("fw.recycle.colName")}</span>
-            <span>{t("fw.recycle.colPath")}</span>
-            <span className="rc-col-time">{t("fw.recycle.colDeleted")}</span>
-            <span className="rc-col-size">{t("fw.recycle.colSize")}</span>
-            <span className="rc-col-volume">{t("fw.recycle.colVolume")}</span>
-          </div>
-          <div
-            className="rc-scroll"
-            ref={scrollRef}
-            role="listbox"
-            aria-multiselectable="true"
-            aria-label={t("fw.recycle.listLabel")}
-            onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
-          >
-            <div className="rc-canvas" style={{ height: Math.max(total * ROW_H, ROW_H) }}>
-              {visibleRows.map(({ item, index }) => (
-                <div
-                  key={item.id}
-                  role="option"
-                  aria-selected={selectedIds.has(item.id)}
-                  className={`rc-row${selectedIds.has(item.id) ? " is-selected" : ""}${
-                    detailId === item.id ? " is-active" : ""
-                  }`}
-                  style={{ transform: `translateY(${index * ROW_H}px)` }}
-                  onClick={(e) => onRowClick(e, item, index)}
-                  onDoubleClick={() => {
-                    // 数据缺失/元数据损坏的条目不可能恢复：双击不得发起必失败的任务。
-                    if (item.state === "present") askRestore([item.id]);
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    if (!selectedIds.has(item.id)) commitSelection(new Set([item.id]), [item]);
-                    openDetail(item);
-                    setCtxMenu({ x: e.clientX, y: e.clientY, id: item.id });
-                  }}
-                >
-                  <span className="rc-cell-check" onClick={(e) => e.stopPropagation()}>
-                    <Checkbox
-                      checked={selectedIds.has(item.id)}
-                      ariaLabel={t("fw.recycle.selectItem", { name: item.name })}
-                      onChange={(checked) => {
-                        const next = new Set(selectedIds);
-                        if (checked) next.add(item.id);
-                        else next.delete(item.id);
-                        commitSelection(next, [item]);
-                      }}
-                    />
-                  </span>
-                  <span className={`rc-cell-name${item.isDir ? " is-dir" : ""}`} title={item.name}>
-                    {item.name}
-                  </span>
-                  <span className="rc-cell-path" title={item.originalPath}>
-                    {item.originalPath}
-                  </span>
-                  <span className="rc-cell-time">{formatDeleted(item.deletedMs)}</span>
-                  <span className="rc-cell-size">{item.isDir ? "—" : formatSize(item.size)}</span>
-                  <span className="rc-cell-volume">{item.volume}</span>
-                  {item.state !== "present" && (
-                    <span
-                      className="rc-cell-warn"
-                      data-tip={item.state === "missing_data" ? t("fw.recycle.missingData") : t("fw.recycle.unreadable")}
-                    >
-                      !
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-          {firstLoaded && total === 0 && (
-            <div className="rc-empty" role="status">
-              {loadError ?? emptyListText}
-            </div>
-          )}
-          {!firstLoaded && <div className="rc-empty" role="status">{t("fw.recycle.loading")}</div>}
-          {loadError && total > 0 && <div className="rc-error" role="alert">{loadError}</div>}
-        </div>
+        <RecycleListBody
+          total={total}
+          scrollRef={scrollRef}
+          rows={visibleRows}
+          selectedIds={selectedIds}
+          detailId={detailId}
+          firstLoaded={firstLoaded}
+          loadError={loadError}
+          emptyListText={emptyListText}
+          onRowClick={onRowClick}
+          onRowDoubleClick={onRowDoubleClick}
+          onRowContextMenu={onRowContextMenu}
+          onToggleRow={onToggleRow}
+          onScroll={setScrollTop}
+        />
 
-        {/* 详情：复用文件工作区右侧详情语言 */}
-        {detailItem && (
-          <aside className="rc-detail" aria-label={t("fw.recycle.detail")}>
-            <div className="rc-detail-head">
-              <span className="rc-detail-title" title={detailItem.name}>
-                {detailItem.name}
-              </span>
-              <button
-                type="button"
-                className="icon-btn sm"
-                aria-label={t("fw.recycle.closeDetail")}
-                onClick={closeDetail}
-              >
-                ×
-              </button>
-            </div>
-            <dl className="rc-detail-list">
-              <dt>{t("fw.recycle.detailType")}</dt>
-              <dd>{detailItem.isDir ? t("fw.recycle.kindFolder") : t("fw.recycle.kindFile")}</dd>
-              <dt>{t("fw.recycle.detailSize")}</dt>
-              <dd>{detailItem.isDir ? t("fw.recycle.unknown") : formatSize(detailItem.size)}</dd>
-              <dt>{t("fw.recycle.detailDeleted")}</dt>
-              <dd>{formatDeleted(detailItem.deletedMs)}</dd>
-              <dt>{t("fw.recycle.detailVolume")}</dt>
-              <dd>{detailItem.volume}</dd>
-              <dt>{t("fw.recycle.detailState")}</dt>
-              <dd>
-                {detailItem.state === "present"
-                  ? t("fw.recycle.statePresent")
-                  : detailItem.state === "missing_data"
-                    ? t("fw.recycle.missingData")
-                    : t("fw.recycle.unreadable")}
-              </dd>
-            </dl>
-            <div className="rc-detail-path-label">{t("fw.recycle.detailPath")}</div>
-            <div className="rc-detail-path">{detailItem.originalPath}</div>
-            {detailItem.anomaly && <div className="rc-detail-anomaly">{detailItem.anomaly}</div>}
-            {detailItem.state !== "present" && (
-              <div className="rc-detail-anomaly">{t("fw.recycle.indexOnlyHint")}</div>
-            )}
-            <div className="rc-detail-actions">
-              {/* 异常项无法恢复（数据已缺失），不提供必然失败的按钮。 */}
-              {detailItem.state === "present" && (
-                <button type="button" className="btn sm" disabled={actionsBusy} onClick={() => askRestore([detailItem.id])}>
-                  {t("fw.recycle.restore")}
-                </button>
-              )}
-              <button type="button" className="btn sm danger" disabled={actionsBusy} onClick={() => askPurge([detailItem.id])}>
-                {detailItem.state === "present"
-                  ? t("fw.recycle.purge")
-                  : t("fw.recycle.purgeIndexOnly")}
-              </button>
-            </div>
-          </aside>
-        )}
+        <RecycleDetailPanel
+          item={detailItem}
+          actionsBusy={actionsBusy}
+          onClose={closeDetail}
+          onRestoreOne={(id) => askRestore([id])}
+          onPurgeOne={(id) => askPurge([id])}
+        />
       </div>
 
       {/* 选中数量提示 */}
