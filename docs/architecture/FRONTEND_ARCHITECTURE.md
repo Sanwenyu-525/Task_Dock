@@ -93,6 +93,25 @@
 - **样式**：`files.css` 只做 `@import`，22 个域文件最大 472 行；读取该文件做断言的测试改走 `src/test/readCssSource.ts`（递归展开 `@import`）与 `src/test/filesCssSource.ts`。
 - **验证口径**：`tsc --noEmit` 通过；`FilePane` 22 套 277 例、`FilesWorkspacePanel` 11 套 214 例定向测试通过；`npx vite build` 通过；`npm run styles:guard:all` 无新增字面值；隔离桌面回归覆盖 960/1280/1600 × 明暗 6 组合与更多菜单、布局抽屉、来源切换，`consoleErrors` 为空。
 
+### 6.2 文件工作区簇续治结果（2026-12-14）
+
+同一簇继续按「一个文件一类职责」往下切，行为与公开契约不变：
+
+| 原文件 | 原行数 | 现主文件 | 拆出模块 |
+|---|---:|---:|---|
+| `files/FileList.tsx` | 1619 | 966 | `listMetrics.ts`(133)、`listScrollCache.ts`(121)、`listRows.tsx`(244)、`listFrame.ts`(13)、`listHeaderResize.ts`(280) |
+| `files/RecycleWorkspaceView.tsx` | 1410 | 911 | `recycleMeta.ts`(100)、`RecycleFreeMenu`(64)、`RecycleStatsBar`(75)、`RecycleToolbar`(165)、`RecycleJobStatus`(75)、`RecycleListBody`(116)、`RecycleDetailPanel`(85)、`RecycleDialogs`(218)、`RecycleSyncSummaryBar`(33) |
+| `files/preview/codeHighlight.ts` | 1062 | 75 | `codeHighlightTypes`(71)、`…Lang`(119)、`…Scan`(107)、`…Grammar`(167)、`…Code`(118)、`…Structured`(285)、`…KeyValue`(106)、`…Markdown`(96) |
+| `files/preview/markdownParse.ts` | 761 | 109 | `markdownTypes.ts`(70)、`markdownLines.ts`(21)、`markdownInline.ts`(271)、`markdownBlocks.ts`(339) |
+| `files/preview/FileTextPreview.tsx` | 645 | 365 | `TextPreviewToolbar`(211)、`TextPreviewSearchBlock`(82)、`TextPreviewMetaChips`(82)、`TextPreviewNotices`(52)、`TextPreviewBody`(96)、`useTextPreviewFontZoom`(63) |
+| `files/FilePreviewPane.tsx` | 735 | 304 | `preview/previewStatCache.ts`(44)、`preview/previewAttributes.ts`(24)、`preview/usePreviewPaneWidth.ts`(99)、`preview/PreviewPaneBody.tsx`(260)、`preview/previewPaneIds.ts`(7)、`preview/PreviewPaneHeader.tsx`(111)、`preview/PreviewPaneActions.tsx`(73) |
+| `files/FolderCompareDialog.tsx` | 600 | 362 | `folderCompareTypes.ts`(53)、`useFolderCompareScan.ts`(191)、`FolderCompareTargets`(59)、`FolderCompareTable`(72)、`FolderCompareSummary`(52)、`FolderCompareConfirm`(49) |
+
+- **状态所有权**：扫描序号、在途 `AbortController`、条目与统计集中在 `useFolderCompareScan`；面板宽度草稿与拖拽会话集中在 `usePreviewPaneWidth`；预览面板自身不再持第二份事实源。
+- **公开契约**：`CompareTarget` / `CompareRequest` 等对外类型仍从 `FolderCompareDialog` 再导出；`__resetPreviewStatCacheForTests`、`previewPaneMaxWidth`、`gridLayout`、`__scrollCacheForTest`、`syncDoneMessage`、`highlightSource`、`parseMarkdown` 等具名导出全部保留，引用方 import 路径不变。
+- **样式**：`files.css` 已分域；`preview.css`（1155 行）做过 8 域拆分并以 199 条规则、341 例证明等价，但 `styles:guard:all` 判其新增字面值（Token 表缺 1/2/3px，Token 化必然改像素），已回退，本簇样式暂不再切。
+- **验证口径**：`tsc --noEmit` 通过；`src/components/files` 全量 95 套 1401 例，除 1 例既存 `.fw-list-head` CSS 契约失败外全通过；每刀 `npm run size:guard:staged` 有效违规 0。
+
 ## 7. 测试要求
 
 - 组件测试用 `@testing-library/react`；service/domain 用纯 vitest。
