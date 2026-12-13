@@ -18,16 +18,6 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import {
-  ClipboardCopy,
-  ExternalLink,
-  FolderSearch,
-  Maximize2,
-  Pin,
-  PinOff,
-  Send,
-  X,
-} from "lucide-react";
 import { fsOpen, fsReveal, fsStat, shelfAddPaths, type FsStat } from "../../lib/bridge";
 import { useLocale } from "../../hooks/useLocale";
 import { copyText } from "../../lib/clipboard";
@@ -43,11 +33,12 @@ import type {
   PreviewSelectionSummary,
 } from "../../lib/filesWorkspace/previewSelection";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
-import { PANE_ID, PANEL_DETAILS_ID, PANEL_PREVIEW_ID, TAB_DETAILS_ID, TAB_PREVIEW_ID } from "./preview/previewPaneIds";
+import { PANE_ID, TAB_DETAILS_ID } from "./preview/previewPaneIds";
+import PreviewPaneActions from "./preview/PreviewPaneActions";
 import PreviewPaneBody from "./preview/PreviewPaneBody";
+import PreviewPaneHeader from "./preview/PreviewPaneHeader";
 import usePreviewPaneWidth from "./preview/usePreviewPaneWidth";
 import { readCachedStat, statKey, writeCachedStat } from "./preview/previewStatCache";
-import FileInfoHeader from "./preview/FileInfoHeader";
 import { PreviewToolbarSlotContext } from "./preview/previewToolbarSlot";
 export { __resetPreviewStatCacheForTests } from "./preview/previewStatCache";
 import { useUiStore } from "../../store/useUiStore";
@@ -269,151 +260,43 @@ export default function FilePreviewPane({
         data-open="true"
         data-active={contentSuspended ? "false" : "true"}
       >
-        <header className="fw-preview-pane-head">
-          <div className="fw-preview-pane-head-main">
-            {effectiveTarget ? (
-              <FileInfoHeader
-                entry={effectiveTarget.entry}
-                path={effectiveTarget.path}
-                variant="panel"
-              />
-            ) : (
-              <>
-                <span className="fw-preview-pane-title">{t("fw.inspector.title")}</span>
-                <span className="fw-preview-pane-subtitle">{t("fw.inspector.subtitle")}</span>
-              </>
-            )}
-          </div>
-          <div className="fw-preview-pane-head-actions">
-            {onOpenWindow && effectiveTarget && effectiveTarget.entry.kind !== "dir" ? (
-              <button
-                type="button"
-                className="icon-btn sm"
-                aria-label={t("fw.inspector.openWindow")}
-                data-tip={t("fw.inspector.openWindowTip")}
-                onClick={() => onOpenWindow(effectiveTarget)}
-              >
-                <Maximize2 size={13} aria-hidden="true" />
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="icon-btn sm"
-              aria-label={t("fw.inspector.close")}
-              data-tip={t("fw.inspector.close")}
-              onClick={onClose}
-            >
-              <X size={14} aria-hidden="true" />
-            </button>
-          </div>
-        </header>
-
-        {hasContent && !contentSuspended && (
-          <div className="fw-preview-pane-tabs">
-            <div
-              className="fw-preview-pane-tablist ui-horizontal-tabs"
-              role="tablist"
-              aria-label={t("fw.inspector.tabsAria")}
-              onKeyDown={onTabKeyDown}
-            >
-              <button
-                type="button"
-                role="tab"
-                id={TAB_PREVIEW_ID}
-                ref={previewTabRef}
-                aria-selected={tab === "preview"}
-                aria-controls={PANEL_PREVIEW_ID}
-                tabIndex={tab === "preview" ? 0 : -1}
-                className={`fw-preview-pane-tab${tab === "preview" ? " is-active" : ""}`}
-                onClick={() => selectTab("preview")}
-              >
-                {t("fw.inspector.tabPreview")}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id={TAB_DETAILS_ID}
-                ref={detailsTabRef}
-                aria-selected={tab === "details"}
-                aria-controls={PANEL_DETAILS_ID}
-                tabIndex={tab === "details" ? 0 : -1}
-                className={`fw-preview-pane-tab${tab === "details" ? " is-active" : ""}`}
-                onClick={() => selectTab("details")}
-              >
-                {t("fw.inspector.tabDetails")}
-              </button>
-            </div>
-            {/* 文本预览的文档级工具挂在这里（portal）：与 Tab 同排，不再单占一行。 */}
-            <div className="fw-preview-pane-tabs-tools" ref={toolbarSlotRef} />
-          </div>
-        )}
+        <PreviewPaneHeader
+          target={effectiveTarget}
+          tab={tab}
+          showTabs={hasContent && !contentSuspended}
+          onSelectTab={selectTab}
+          onTabKeyDown={onTabKeyDown}
+          previewTabRef={previewTabRef}
+          detailsTabRef={detailsTabRef}
+          onOpenWindow={onOpenWindow}
+          onClose={onClose}
+          toolbarSlotRef={toolbarSlotRef}
+        />
 
         <PreviewToolbarSlotContext.Provider value={toolbarSlot}>
           <div className="fw-preview-pane-body">{body}</div>
         </PreviewToolbarSlotContext.Provider>
 
         {hasContent && (
-          <footer className="fw-preview-pane-actions">
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => runAction(() => fsOpen(path))}
-              data-tip={t("fw.inspector.open")}
-            >
-              <ExternalLink size={12} aria-hidden="true" />
-              {t("fw.inspector.open")}
-            </button>
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => runAction(() => fsReveal(path))}
-              data-tip={t("fw.inspector.reveal")}
-            >
-              <FolderSearch size={12} aria-hidden="true" />
-              {t("fw.inspector.reveal")}
-            </button>
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() =>
-                runAction(async () => {
-                  const ok = await copyText(path);
-                  onNotice(ok ? t("fw.inspector.pathCopied") : t("fw.inspector.pathCopyFailed"), ok ? "success" : "error");
-                })
-              }
-              data-tip={t("fw.inspector.copyPath")}
-            >
-              <ClipboardCopy size={12} aria-hidden="true" />
-              {t("fw.inspector.copyPath")}
-            </button>
-            {isDir ? (
-              <button
-                type="button"
-                className="btn sm"
-                aria-pressed={pinned}
-                onClick={() => useFilesWorkspaceStore.getState().togglePinnedDir(path)}
-                data-tip={pinned ? t("fw.inspector.unpin") : t("fw.inspector.pin")}
-              >
-                {pinned ? <PinOff size={12} aria-hidden="true" /> : <Pin size={12} aria-hidden="true" />}
-                {pinned ? t("fw.inspector.unpin") : t("fw.inspector.pin")}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn sm"
-                onClick={() =>
-                  runAction(async () => {
-                    const result = await shelfAddPaths([path], "reference", "manual", null);
-                    showToast(t("fw.report.toShelf", { count: result.added.length }), { kind: "success" });
-                  })
-                }
-                data-tip={t("fw.inspector.toShelf")}
-              >
-                <Send size={12} aria-hidden="true" />
-                {t("fw.inspector.toShelf")}
-              </button>
-            )}
-          </footer>
+          <PreviewPaneActions
+            isDir={isDir}
+            pinned={pinned}
+            onOpen={() => runAction(() => fsOpen(path))}
+            onReveal={() => runAction(() => fsReveal(path))}
+            onCopyPath={() =>
+              runAction(async () => {
+                const ok = await copyText(path);
+                onNotice(ok ? t("fw.inspector.pathCopied") : t("fw.inspector.pathCopyFailed"), ok ? "success" : "error");
+              })
+            }
+            onTogglePin={() => useFilesWorkspaceStore.getState().togglePinnedDir(path)}
+            onToShelf={() =>
+              runAction(async () => {
+                const result = await shelfAddPaths([path], "reference", "manual", null);
+                showToast(t("fw.report.toShelf", { count: result.added.length }), { kind: "success" });
+              })
+            }
+          />
         )}
       </aside>
     </>
