@@ -74,12 +74,7 @@ import {
   type MarqueeSelectionMode,
 } from "../../lib/filesWorkspace/marqueeSelection";
 import { primeVolumeKeys } from "../../lib/filesWorkspace/volumeCache";
-import {
-  pickFolder,
-  validateFolderPath,
-  type PickFolderResult,
-} from "../../lib/filesWorkspace/folderPicker";
-import { MAX_TABS_PER_PANE } from "../../lib/filesWorkspace/model";
+import { validateFolderPath } from "../../lib/filesWorkspace/folderPicker";
 import {
   isFwDragging,
   validateFileDrop,
@@ -140,6 +135,7 @@ import { usePaneDragStart } from "./pane/usePaneDragStart";
 import { buildSelectionMoreMenu } from "./pane/paneSelectionMoreMenu";
 import { usePaneContextMenu } from "./pane/usePaneContextMenu";
 import { buildPaneMenuItems } from "./pane/paneContextMenuItems";
+import { usePaneFolderOpen } from "./pane/usePaneFolderOpen";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -346,13 +342,6 @@ export default function FilePane({
   }, [dirPath, dirState, latestDrop, savedDropPaths, showHidden]);
   const archive = useFileArchiveActions(projectIdentity, pageActive && !layoutEditMode, setFocusedPath);
   const [gridCols, setGridCols] = useState(1);
-  /** 关闭区域被容量阻止：列出待安置标签，让用户明确选择而不是静默丢弃。 */
-  const [closePrompt, setClosePrompt] = useState<{
-    tabs: FolderTab[];
-    unplaced: FolderTab[];
-    targetPaneId?: string;
-    capacity: number;
-  } | null>(null);
 
   const tabbarRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLElement>(null);
@@ -1537,126 +1526,25 @@ export default function FilePane({
   ]);
 
   // ── 打开文件夹（原生选择器 / 路径 / 最近 / 固定 / 项目根）──────────────
-  const reportPickFailure = (result: Extract<PickFolderResult, { status: "invalid" }>) => {
-    switch (result.reason) {
-      case "notFound":
-        showToast(t("fw.pick.notFound", { path: result.path }), { kind: "error" });
-        break;
-      case "notDir":
-        showToast(t("fw.pick.notDir", { path: result.path }), { kind: "error" });
-        break;
-      case "denied":
-        showToast(t("fw.pick.denied", { path: result.path }), { kind: "error" });
-        break;
-      case "unreachable":
-        showToast(t("fw.pick.unreachable", { path: result.path }), { kind: "error" });
-        break;
-      case "invalid":
-        showToast(t("fw.pick.invalidPath", { path: result.path }), { kind: "error" });
-        break;
-      default:
-        showToast(
-          t("fw.pick.unreadable", { path: result.path, error: result.message ?? "" }),
-          { kind: "error" },
-        );
-    }
-  };
-
-  const openIntoPane = (path: string, mode: "newTab" | "replace" = "newTab") => {
-    const ok = store.getState().openInPane(paneId, path, mode);
-    if (!ok) {
-      showToast(t("fw.pane.tabLimit", { max: MAX_TABS_PER_PANE }), { kind: "warning" });
-    }
-    return ok;
-  };
-
-  const openRecentDirectory = async (path: string) => {
-    const source = namingSource();
-    if (!source) return;
-    const request = ++recentNavigationRef.current;
-    const addressToken = addressEditTokenRef.current;
-    const result = await validateFolderPath(path);
-    if (request !== recentNavigationRef.current || addressToken !== addressEditTokenRef.current) return;
-    const current = namingSource();
-    if (!current || current.stateKey !== source.stateKey || current.tabId !== source.tabId
-      || !samePath(current.dir, source.dir)) return;
-    if (result.status === "invalid") {
-      reportPickFailure(result);
-    } else if (result.status === "ok") {
-      openIntoPane(result.path, "replace");
-    }
-  };
-
-  const browseAndOpen = async () => {
-    const initial = store.getState();
-    const sourcePane = initial.panes[paneId];
-    if (!menuAvailableRef.current || !sourcePane) return;
-    const sourceTabId = sourcePane.activeTabId;
-    const sourcePath = sourcePane.tabs.find((item) => item.tabId === sourceTabId)?.path ?? "";
-    cancelBrowseRef.current?.();
-
-    // 监听在途切换，而不只比较最终值：切走再切回也不能恢复旧选择。
-    const unsubscribe = store.subscribe((state) => {
-      const nextPane = state.panes[paneId];
-      const nextPath = nextPane?.tabs.find((item) => item.tabId === sourceTabId)?.path ?? "";
-      if (state.stateKey !== initial.stateKey || !nextPane ||
-          nextPane.activeTabId !== sourceTabId || nextPath !== sourcePath) {
-        cancel();
-      }
-    });
-    const cancel = () => {
-      unsubscribe();
-      if (cancelBrowseRef.current === cancel) cancelBrowseRef.current = null;
-    };
-    cancelBrowseRef.current = cancel;
-    let result: Awaited<ReturnType<typeof pickFolder>>;
-    try {
-      result = await pickFolder({
-        title: t("fw.dialog.openFolder"),
-        defaultPath: sourcePath || projectRoot || undefined,
-      });
-      if (cancelBrowseRef.current !== cancel) return;
-    } finally {
-      cancel();
-    }
-    if (result.status === "cancelled") return; // 取消：不改标签、不改布局
-    if (result.status === "invalid") {
-      reportPickFailure(result);
-      return;
-    }
-    openIntoPane(result.path, "newTab");
-  };
-
-  const requestClosePane = () => {
-    const result = store.getState().closePane(paneId);
-    if (result.status === "closed") return;
-    if (result.reason === "capacity" || result.reason === "structure") {
-      const s = store.getState();
-      setClosePrompt({
-        tabs: s.panes[paneId]?.tabs ?? [],
-        unplaced: result.tabs,
-        targetPaneId: result.targetPaneId,
-        capacity: result.capacity,
-      });
-      return;
-    }
-    showToast(
-      result.reason === "lastPane" ? t("fw.pane.closeLast") : t("fw.pane.closeFailed"),
-      { kind: "warning" },
-    );
-  };
-
-  const resolveClosePrompt = (mode: "stash" | "discard") => {
-    const result = store.getState().closePane(paneId, { mode });
-    setClosePrompt(null);
-    if (result.status === "closed") {
-      if (result.stashedTabs > 0) {
-        showToast(t("fw.pane.closeStashed", { count: result.stashedTabs }), { kind: "info" });
-      }
-      return;
-    }
-    showToast(t("fw.pane.closeFailed"), { kind: "error" });
-  };
+  const {
+    openIntoPane,
+    openRecentDirectory,
+    browseAndOpen,
+    requestClosePane,
+    resolveClosePrompt,
+    closePrompt,
+    dismissClosePrompt,
+  } = usePaneFolderOpen({
+    paneId,
+    t,
+    showToast,
+    namingSource,
+    projectRoot,
+    addressEditTokenRef,
+    recentNavigationRef,
+    cancelBrowseRef,
+    menuAvailableRef,
+  });
 
   // ── 右键菜单 ────────────────────────────────────────────────────────
   /**
@@ -1882,7 +1770,7 @@ export default function FilePane({
       prompt={closePrompt}
       onStash={() => resolveClosePrompt("stash")}
       onDiscard={() => resolveClosePrompt("discard")}
-      onCancel={() => setClosePrompt(null)}
+      onCancel={dismissClosePrompt}
     />
   );
 
