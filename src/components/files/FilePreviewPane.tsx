@@ -44,16 +44,18 @@ import {
   PREVIEW_PANE_MIN_WIDTH,
 } from "../../lib/filesWorkspace/persist";
 import type { InspectorDirectoryOverview } from "../../lib/filesWorkspace/previewLayout";
+import { revisionOf } from "../../lib/filesWorkspace/previewRevision";
 import type {
   FilePreviewTarget,
   PreviewSelectionSummary,
 } from "../../lib/filesWorkspace/previewSelection";
-import { revisionKey, revisionOf } from "../../lib/filesWorkspace/previewRevision";
-import type { MessageKey } from "../../locales/zh-CN";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
+import { attributeLabel } from "./preview/previewAttributes";
+import { readCachedStat, statKey, writeCachedStat } from "./preview/previewStatCache";
 import FileInfoHeader from "./preview/FileInfoHeader";
 import FilePreviewContent from "./preview/FilePreviewContent";
 import { PreviewToolbarSlotContext } from "./preview/previewToolbarSlot";
+export { __resetPreviewStatCacheForTests } from "./preview/previewStatCache";
 import { useUiStore } from "../../store/useUiStore";
 
 export interface FilePreviewPaneProps {
@@ -76,62 +78,6 @@ export interface FilePreviewPaneProps {
   onNotice: (message: string, kind?: "info" | "success" | "error") => void;
 }
 
-const STAT_CACHE_LIMIT = 32;
-
-/**
- * 详细信息缓存：**按路径 + 版本**（size / modifiedMs）缓存。
- * 同一路径被外部改写后版本变化 → 缓存键不同 → 重新 `fs_stat`，不会永久返回旧元数据。
- */
-const statCache = new Map<string, FsStat>();
-
-function statKey(target: FilePreviewTarget): string {
-  return revisionKey(target.revision);
-}
-
-function readCachedStat(key: string): FsStat | null {
-  const hit = statCache.get(key);
-  if (!hit) return null;
-  // 触碰即刷新 LRU 顺序。
-  statCache.delete(key);
-  statCache.set(key, hit);
-  return hit;
-}
-
-function writeCachedStat(key: string, stat: FsStat): void {
-  statCache.delete(key);
-  statCache.set(key, stat);
-  while (statCache.size > STAT_CACHE_LIMIT) {
-    const oldest = statCache.keys().next().value;
-    if (oldest === undefined) break;
-    statCache.delete(oldest);
-  }
-}
-
-/** 测试用：清空详细信息缓存（模块级缓存会跨用例共享）。 */
-export function __resetPreviewStatCacheForTests(): void {
-  statCache.clear();
-}
-
-const ATTRIBUTE_LABELS = {  readonly: "fw.props.attr.readonly",
-  hidden: "fw.props.attr.hidden",
-  system: "fw.props.attr.system",
-  directory: "fw.props.attr.directory",
-  archive: "fw.props.attr.archive",
-  reparse: "fw.props.attr.reparse",
-  compressed: "fw.props.attr.compressed",
-  encrypted: "fw.props.attr.encrypted",
-  offline: "fw.props.attr.offline",
-  sparse: "fw.props.attr.sparse",
-  temporary: "fw.props.attr.temporary",
-  normal: "fw.props.attr.normal",
-} as const;
-
-type AttributeCode = keyof typeof ATTRIBUTE_LABELS;
-
-function attributeLabel(code: string): MessageKey | null {
-  if (code in ATTRIBUTE_LABELS) return ATTRIBUTE_LABELS[code as AttributeCode];
-  return null;
-}
 
 /** 稳定 ID：工具栏按钮的 `aria-controls="fw-preview-pane"` 必须指向真实元素。 */
 const PANE_ID = "fw-preview-pane";
