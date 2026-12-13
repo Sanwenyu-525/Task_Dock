@@ -134,11 +134,11 @@ export const businessScenarios: Record<string, PreviewScenario[]> = {
       ...base,
       scenarioId: "stack",
       title: "四态 Toast 队列",
-      description: "真实 Toast 四态 + 操作按钮；Action 只记录演示反馈。",
+      description: "依次显示四种反馈。关闭当前提示可查看下一条，最后一条可演示操作按钮。",
       initialProps: { kind: "stack" },
       Adapter: ToastAdapter,
       expectedInteractions: [
-        { id: "close", label: "点击任一关闭按钮", kind: "click", observable: "演示操作：关闭 Toast" },
+        { id: "close", label: "关闭当前提示，显示下一条", kind: "click", observable: "演示操作：关闭 Toast" },
       ],
     },
   ],

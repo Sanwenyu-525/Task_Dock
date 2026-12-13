@@ -8,12 +8,15 @@ import { Boxes, LayoutGrid, Layers, List, Network, PanelRight, SlidersHorizontal
 import { getLocale, t, type MessageKey } from "../../i18n";
 import { type CatalogAsset } from "./catalogModel";
 import AssetInspector from "./AssetInspector";
+import { InspectorViews, useInspectorPrompt } from "./AssetActions";
 import { AssetCard, VirtualAssetGrid } from "./CatalogCards";
 import { TreeView, GroupView, ListView, type GroupBy, type SortState } from "./CatalogViews";
 import { statusKey } from "./catalogLabels";
 import CatalogSidebar, { facetLabel } from "./CatalogSidebar";
 import { commonFacets, FACETS, filterCatalog, prepareCatalog, type FacetKey, type FacetValues, type PurposeFilter } from "./catalogFilters";
+import { catalogNaturalOrder } from "./catalogSort";
 import { importExample } from "./assetPrompt";
+import { copyText } from "../../lib/clipboard";
 import { useInspectorDrawer } from "./useInspectorDrawer";
 import { EmptyState, SearchField, Select } from "../ui";
 import type { DropdownMenuItem } from "../ui/DropdownMenu";
@@ -31,21 +34,14 @@ export interface CatalogWorkbenchProps {
   copyNotice?: ReactNode;
 }
 
+const ENGINEERING_PAGE_SIZE = 50;
+
 const VIEWS: Array<{ id: CatalogView; label: MessageKey; icon: typeof LayoutGrid }> = [
   { id: "grid", label: "cl.view.grid", icon: LayoutGrid },
   { id: "list", label: "cl.view.list", icon: List },
   { id: "tree", label: "cl.view.tree", icon: Network },
   { id: "group", label: "cl.view.group", icon: Boxes },
 ];
-
-async function copyText(value: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(value);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 export default function CatalogWorkbench({
   assets: browseAssets,
@@ -59,6 +55,7 @@ export default function CatalogWorkbench({
 }: CatalogWorkbenchProps) {
   const [view, setView] = useState<CatalogView>(defaultView);
   const [query, setQuery] = useState("");
+  const [pageIndex, setPageIndex] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const [scrollResetKey, setScrollResetKey] = useState(0);
   const [moduleFilter, setModuleFilter] = useState("all");
@@ -88,6 +85,7 @@ export default function CatalogWorkbench({
     setFeatures([]);
     setFacets({});
     setModuleFilter("all");
+    setPageIndex(0);
     scrollTopsRef.current = { grid: 0, list: 0, tree: 0, group: 0 };
     groupScrolls.current = { module: 0, type: 0, layer: 0 };
     setScrollResetKey(key => key + 1);
@@ -95,7 +93,8 @@ export default function CatalogWorkbench({
 
   const needle = query.trim().toLocaleLowerCase();
   const assets = needle ? allAssets : browseAssets;
-  const resetCatalogScroll = () => {
+  const resetCatalogScroll = (resetPage = true) => {
+    if (resetPage) setPageIndex(0);
     scrollTopsRef.current = { grid: 0, list: 0, tree: 0, group: 0 };
     groupScrolls.current = { module: 0, type: 0, layer: 0 };
     drawer.workbenchRef.current?.querySelectorAll<HTMLElement>(".cl-catalog, .cl-catalog .cl-grid")
@@ -115,10 +114,34 @@ export default function CatalogWorkbench({
   const catalog = useMemo(() => filterCatalog(rows, needle, facets, moduleFilter, purpose, features),
     [rows, needle, facets, moduleFilter, purpose, features]);
   const filtered = catalog.filtered;
-  const gridAssets = useMemo(() => sortExplicit ? [...filtered].sort((a, b) => {
-    const result = a[sort.key].localeCompare(b[sort.key], undefined, { numeric: true });
+  const paged = scope === "engineering";
+  const ranked = Boolean(needle && !sortExplicit);
+  // Order the complete result once. Changing page or view must not re-sort or
+  // count the full catalog, and must not change page membership.
+  const orderedEngineering = useMemo(() => {
+    if (!paged || ranked) return filtered;
+    const value = (asset: CatalogAsset) => sort.key === "layer" ? t(statusKey("cl.asset.layer", asset.layer)) : asset[sort.key];
+    return [...filtered].sort((a, b) => {
+      const compared = catalogNaturalOrder(value(a), value(b));
+      return (sort.ascending ? compared : -compared) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key);
+    });
+  }, [filtered, paged, ranked, sort]);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / ENGINEERING_PAGE_SIZE));
+  const visiblePage = Math.min(pageIndex, pageCount - 1);
+  useEffect(() => {
+    if (pageIndex !== visiblePage) setPageIndex(visiblePage);
+  }, [pageIndex, visiblePage]);
+  const visibleAssets = useMemo(() => paged ? orderedEngineering.slice(
+    visiblePage * ENGINEERING_PAGE_SIZE, (visiblePage + 1) * ENGINEERING_PAGE_SIZE,
+  ) : filtered, [orderedEngineering, visiblePage, paged, filtered]);
+  const changePage = (index: number) => {
+    resetCatalogScroll(false);
+    setPageIndex(index);
+  };
+  const gridAssets = useMemo(() => paged ? visibleAssets : sortExplicit ? [...filtered].sort((a, b) => {
+    const result = catalogNaturalOrder(a[sort.key], b[sort.key]);
     return (sort.ascending ? result : -result) || a.name.localeCompare(b.name);
-  }) : filtered, [filtered, sort, sortExplicit]);
+  }) : filtered, [filtered, paged, sort, sortExplicit, visibleAssets]);
   const toggleFacet = (id: FacetKey, value: string) => {
     resetCatalogScroll();
     setFacets((current) => {
@@ -150,7 +173,13 @@ export default function CatalogWorkbench({
   }, [filtered, selectedKey]);
 
   const selected = filtered.find((asset) => asset.key === selectedKey) ?? null;
-  const drawer = useInspectorDrawer(Boolean(selected && inspectorOpen && !focused), () => setInspectorOpen(false));
+  const showingInspector = Boolean(selected && (inspectorOpen || focused));
+  const prompt = useInspectorPrompt(showingInspector ? selectedKey : null);
+  const closeInspector = () => {
+    setFocused(false);
+    setInspectorOpen(false);
+  };
+  const drawer = useInspectorDrawer(showingInspector, closeInspector, focused, prompt.active ? prompt.back : null);
   const filtersOpen = filterPreference ?? !drawer.compactCatalog;
   const hasFilters = purpose !== "all" || moduleFilter !== "all" || Object.values(facets).some(values => values?.length);
   const clearFilters = () => {
@@ -290,6 +319,15 @@ export default function CatalogWorkbench({
             inert={drawer.modal || undefined}
             hidden={focused}
           >
+        {paged && pageCount > 1 && (
+          <div className="cl-result-types" role="group" aria-label={t("cl.page.label")}>
+            <button type="button" className="btn sm cl-ghost" disabled={visiblePage === 0}
+              onClick={() => changePage(visiblePage - 1)}>{t("cl.page.previous")}</button>
+            <span role="status">{t("cl.page.status", { page: visiblePage + 1, pages: pageCount })}</span>
+            <button type="button" className="btn sm cl-ghost" disabled={visiblePage + 1 >= pageCount}
+              onClick={() => changePage(visiblePage + 1)}>{t("cl.page.next")}</button>
+          </div>
+        )}
         {needle && purpose === "all" && catalog.matches > 0 && (
           <div className="cl-result-types" role="group" aria-label={t("cl.search.types")}>
             {[...catalog.counts.type].filter(([, count]) => count > 0).map(([type, count]) => (
@@ -349,19 +387,19 @@ export default function CatalogWorkbench({
               )
             ) : view === "list" ? (
               <ListView
-                assets={filtered}
+                assets={visibleAssets}
                 selectedKey={selectedKey}
                 onOpen={openAsset}
                 scrollResetKey={scrollResetKey}
                 initialScrollTop={scrollTopsRef.current.list}
                 onScrollTopChange={(top) => { scrollTopsRef.current.list = top; }}
-                ranked={Boolean(needle && !sortExplicit)}
+                ranked={ranked}
                 sort={sort}
                 onSort={(key) => { resetCatalogScroll(); setSortExplicit(true); setSort((current) => ({ key, ascending: current.key === key ? !current.ascending : true })); }}
               />
             ) : view === "tree" ? (
               <TreeView
-                assets={filtered}
+                assets={visibleAssets}
                 selectedKey={selectedKey}
                 onOpen={openAsset}
                 scrollResetKey={scrollResetKey}
@@ -370,7 +408,7 @@ export default function CatalogWorkbench({
               />
             ) : (
               <GroupView
-                assets={filtered}
+                assets={visibleAssets}
                 selectedKey={selectedKey}
                 onOpen={openAsset}
                 scrollResetKey={scrollResetKey}
@@ -384,10 +422,10 @@ export default function CatalogWorkbench({
 
         {drawer.modal && (
           <button type="button" className="cl-inspector-scrim" aria-hidden="true" tabIndex={-1}
-            onMouseDown={(event) => event.preventDefault()} onClick={() => setInspectorOpen(false)} />
+            onMouseDown={(event) => event.preventDefault()} onClick={closeInspector} />
         )}
-        <aside ref={drawer.inspectorRef} tabIndex={-1} role={drawer.modal ? "dialog" : undefined} aria-modal={drawer.modal || undefined} id={inspectPanelId} className="cl-v32-inspector" aria-label={t("cl.view.inspectorToggle")} hidden={!inspectorOpen && !focused}>
-          {!focused && (
+        <aside ref={drawer.inspectorRef} tabIndex={-1} role={drawer.modal ? "dialog" : undefined} aria-modal={drawer.modal || undefined} id={inspectPanelId} className="cl-v32-inspector" aria-label={prompt.active?.heading ?? t("cl.view.inspectorToggle")} hidden={!inspectorOpen && !focused}>
+          {!focused && !prompt.active && (
             <div className="cl-dock-resize" role="separator" tabIndex={0} aria-orientation="vertical"
               aria-label={t("cl.focus.resizeInspector")} aria-valuemin={340} aria-valuemax={560} aria-valuenow={dockWidth}
               onPointerDown={startDockResize} onPointerMove={moveDockResize}
@@ -403,27 +441,29 @@ export default function CatalogWorkbench({
                 }
               }} />
           )}
-          {selected && (inspectorOpen || focused) ? (
-            <AssetInspector
-              key={selected.key}
-              loadDetail={loadDetail}
-              panelRef={drawer.inspectorRef}
-              asset={selected}
-              assets={filtered}
-              selectedKey={selected.key}
-              docked={!focused}
-              onSelect={(asset) => setSelectedKey(asset.key)}
-              onFocus={() => setFocused(true)}
-              onBack={() => {
-                if (focused) setFocused(false);
-                else setInspectorOpen(false);
-              }}
-              onCopy={(value, message) => void copy(value, message)}
-            />
-          ) : (
-            <EmptyState title={t("cl.view.inspectorEmpty")} icon={<PanelRight size={22} aria-hidden="true" />} size="sm" />
-          )}
-          {drawer.modal && copyNotice}
+          <InspectorViews prompt={prompt} onClose={closeInspector}>
+            {selected && showingInspector ? (
+              <AssetInspector
+                key={selected.key}
+                loadDetail={loadDetail}
+                panelRef={drawer.inspectorRef}
+                asset={selected}
+                assets={filtered}
+                selectedKey={selected.key}
+                docked={!focused}
+                onSelect={(asset) => setSelectedKey(asset.key)}
+                onFocus={() => setFocused(true)}
+                onBack={() => {
+                  if (focused) setFocused(false);
+                  else setInspectorOpen(false);
+                }}
+                onCopy={(value, message) => void copy(value, message)}
+              />
+            ) : (
+              <EmptyState title={t("cl.view.inspectorEmpty")} icon={<PanelRight size={22} aria-hidden="true" />} size="sm" />
+            )}
+            {drawer.modal && copyNotice}
+          </InspectorViews>
         </aside>
       </div>
       {!drawer.modal && copyNotice}

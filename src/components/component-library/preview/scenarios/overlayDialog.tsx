@@ -38,7 +38,6 @@ export function DialogAdapter({ props, log, setProp }: PreviewAdapterProps) {
   const body = (props.children as ReactNode) ?? <DemoNote>Dialog 的真实渲染：焦点陷阱、Escape 与遮罩都由公共弹层栈处理。</DemoNote>;
   const footer = (
     <>
-      <DemoButton onClick={() => update(false)}>取消</DemoButton>
       <DemoButton
         variant="primary"
         onClick={() => {
@@ -48,6 +47,7 @@ export function DialogAdapter({ props, log, setProp }: PreviewAdapterProps) {
       >
         确认
       </DemoButton>
+      <DemoButton onClick={() => update(false)}>取消</DemoButton>
     </>
   );
 

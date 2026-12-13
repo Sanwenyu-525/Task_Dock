@@ -74,6 +74,23 @@
   padding: 0;
 }
 
+.cl-preview-grid-motion {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: inherit;
+  color: color-mix(in srgb, var(--text-tertiary) 18%, transparent);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cl-preview-host[data-grid-moving] { background-image: none; }
+  .cl-preview-host[data-grid-moving] > .cl-preview-grid-motion { visibility: visible; }
+  .cl-preview-host[data-grid-moving] > .cl-preview-scroll { position: relative; }
+}
+
 /* Keep the theme-scoped Portal target outside the scroller. Safe centering
    keeps the beginning of an oversized preview reachable on each axis. */
 .cl-preview-scroll,
@@ -355,8 +372,22 @@
 }
 
 .cl-playground-fixed summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-1);
+  min-block-size: var(--input-height-sm);
+  padding: max(var(--space-1), calc((var(--input-height-sm) - 1lh) / 2)) var(--space-2);
+  border-radius: var(--radius-sm);
+  list-style: none;
+  line-height: 1.5;
   cursor: pointer;
 }
+
+.cl-playground-fixed summary::-webkit-details-marker { display: none; }
+.cl-playground-fixed summary:hover { background: var(--surface-hover); }
+.cl-playground-fixed summary svg { block-size: 1lh; }
+.cl-playground-fixed[open] summary svg { transform: rotate(90deg); }
 
 .cl-playground-fixed ul {
   margin: var(--space-2) 0 0;

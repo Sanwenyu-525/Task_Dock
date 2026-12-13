@@ -622,6 +622,12 @@
   background: var(--dialog-scrim);
 }
 
+/* 遮罩覆盖工作台内容壳的留白；抽屉仍按原来的内缩定位。 */
+.wb-route.tab-content .cl-root .cl-inspector-scrim {
+  inset: calc(0px - var(--tab-content-padding, 0px));
+}
+
+
 .cl-root .cl-workbench:not(.is-focus) .cl-v32-inspector[aria-modal="true"] {
   position: absolute;
   inset-block: var(--space-3);

@@ -1,0 +1,65 @@
+.cl-design-proposals {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--space-3);
+  padding-block-end: var(--space-4);
+  margin-block-end: var(--space-4);
+  border-block-end: 1px solid var(--color-border-subtle);
+}
+.cl-design-proposal-header,
+.cl-design-proposal-heading,
+.cl-design-proposal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+.cl-design-proposal-header,
+.cl-design-proposal-heading { justify-content: space-between; }
+.cl-design-proposals :is(h2, h3, p),
+.cl-design-proposal-card :is(h4, p) { margin: 0; }
+.cl-design-proposal-card h4,
+.cl-design-proposal-summary { overflow-wrap: anywhere; }
+.cl-design-proposal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+.cl-design-proposal-comparison { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.cl-design-proposal-card {
+  min-inline-size: 0;
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+}
+.cl-design-proposal-card[data-selected] { border-color: var(--color-border-focus); }
+.cl-design-proposal-media {
+  display: grid;
+  place-items: center;
+  min-inline-size: 0;
+  block-size: 12rem;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface-secondary);
+}
+.cl-design-proposal-media img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  object-fit: contain;
+}
+.cl-design-proposal-enlarged { block-size: min(65vh, 36rem); }
+.cl-proposal-image-state { display: grid; justify-items: center; gap: var(--space-2); text-align: center; }
+.cl-design-proposal-meta { color: var(--color-text-secondary); font-size: var(--font-size-secondary); }
+.cl-design-proposal-summary { white-space: pre-wrap; overflow: auto; max-block-size: 8rem; }
+.cl-design-proposal-actions label { display: inline-flex; align-items: center; gap: var(--space-1); }
+.cl-design-proposal-sessions { display: grid; max-block-size: 18rem; overflow: auto; list-style: none; padding: 0; margin: 0; }
+.cl-design-proposal-sessions li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-block: var(--space-2); border-block-end: 1px solid var(--color-border-subtle); }
+.cl-design-proposal-sessions li button { white-space: normal; overflow-wrap: anywhere; }

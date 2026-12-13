@@ -447,17 +447,13 @@ export default function WorkflowsPanel() {
           </p>
         ) : null}
 
-        {workflowsLoading && !workflows ? (
-          <p className="wf-empty-steps">
-            <Loader2 size={13} className="spin" aria-hidden="true" /> 加载中…
-          </p>
-        ) : null}
+
 
         <div className="wf-main">
           <aside className="wf-list-col" aria-label="工作流列表">
             <div className="wf-rail-head">
               <span>工作流</span>
-              <strong>{workflows?.length ?? 0}</strong>
+              <strong>{workflows?.length ?? "—"}</strong>
             </div>
             {workflows && workflows.length > 0 ? (
               <SearchField
@@ -475,7 +471,7 @@ export default function WorkflowsPanel() {
               <p className="wf-rail-empty">没有匹配的工作流。</p>
             ) : null}
             {filteredWorkflows && filteredWorkflows.length > 0 ? (
-              <div className="wf-rail-list" role="list">
+              <div className="wf-rail-list" role="group" aria-label="工作流列表">
                 {filteredWorkflows.map((w) => {
                   const last = lastRuns[w.id];
                   const selected = selectedId === w.id;
@@ -489,7 +485,7 @@ export default function WorkflowsPanel() {
                       data-workflow-id={w.id}
                     >
                       <span className="wf-rail-main">
-                        <span className="wf-rail-name">{w.name}</span>
+                        <span className="wf-rail-name" title={w.name}>{w.name}</span>
                         <span className="wf-rail-meta">
                           {w.step_count} 步
                           {last
@@ -522,11 +518,11 @@ export default function WorkflowsPanel() {
           <section className="wf-detail-col" aria-label="工作流详情">
             {!selectedSummary ? (
               <div className="wf-detail-empty">
-                {workflowsLoading && !workflows ? (
-                  <p className="wf-empty-steps">
+                {workflowsError && !workflows ? null : workflowsLoading && !workflows ? (
+                  <p className="wf-empty-steps" role="status">
                     <Loader2 size={13} className="spin" aria-hidden="true" /> 加载中…
                   </p>
-                ) : (
+                ) : workflows?.length === 0 ? (
                   <EmptyState
                     icon={<WorkflowIcon size={22} aria-hidden="true" />}
                     hint={
@@ -545,7 +541,7 @@ export default function WorkflowsPanel() {
                       </button>
                     }
                   />
-                )}
+                ) : null}
               </div>
             ) : (
               <article className="wf-detail-card" data-workflow-id={selectedSummary.id}>

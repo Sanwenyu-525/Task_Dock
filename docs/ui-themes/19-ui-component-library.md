@@ -66,6 +66,7 @@ flowchart TD
 | | `EmptyState` | ✓ | `EmptyStateProps` | 页面级空态，见 §3.D |
 | | `WorkspaceState` | ✓ | `WorkspaceStateProps` + `WorkspaceStateKind` | 状态分类 + 行内密度，见 §3.D |
 | | `CollapsibleSection` | ✓ | `CollapsibleSectionProps` | — |
+| | `InlineDisclosure` | ✓ | `InlineDisclosureProps` | — |
 | 页面结构 | `PageHeader` | ✓ | `PageHeaderProps` | 页面唯一主标题 + 主/次操作 |
 | | `WorkspacePanel` | ✓ | `WorkspacePanelProps` + `WorkspacePanelState` | 业务页面面板壳：标题/工具栏/三态 |
 | | `DataCard` | ✓ | `DataCardProps` + `DataCardTone` | 指标卡，见 §3.D |
@@ -166,7 +167,8 @@ flowchart TD
 #### Dialog / ConfirmDialog
 - 路径/导出：`src/components/ui/Dialog.tsx` · index ✓
 - 职责：模态弹窗与危险确认；遮罩吞点击，`useFocusTrap` 关焦点，关闭后焦点归还。
-- Props：`open`、`onClose`、`title`、`children`、`footer`、`size: "sm"|"md"|"lg"`、`className`、`ariaLabel`、`dismissOnScrim`（默认 true，危险确认应关）、`panelClassName`。`ConfirmDialog`：`open`、`title`、`detail`、`confirmLabel`、`cancelLabel`、`danger`、`busy`、`onConfirm`、`onCancel`。
+- Props：`open`、`onClose`、`title`、`children`、`footer`、`size: "sm"|"md"|"lg"`、`className`、`ariaLabel`、`dismissOnScrim`（默认 true，危险确认应关）、`panelClassName`、`header`（自定义头部内容，替换默认标题文本；关闭按钮、焦点陷阱、Escape 仍由 Dialog 负责）、`headerAside`（关闭按钮左侧的头部附加信息，如文件序号）。`ConfirmDialog`：`open`、`title`、`detail`、`confirmLabel`、`cancelLabel`、`danger`、`busy`、`onConfirm`、`onCancel`。
+- 头部插槽为向后兼容扩展（2026-12-05）：未传 `header` / `headerAside` 时 DOM 与样式保持旧版；调用方不得复制 Dialog 只为实现自定义头部，也不得移除 `aria-label`（视觉标题被替换时仍要显式传入）。
 - 适用：不可恢复删除、权限授权、严重风险确认、图片预览、命令面板。不适用：可返回的编辑流程（按 `08-interaction-spec.md` §2.5 用页面内二级视图）。
 - 重复实现：旧族 `.modal`（`AppPicker` / `WorkspaceLauncher`）仍存在，共用 `--dialog-*` 但未走 `Dialog`，属兼容现状；新代码不得再新增 `.modal` 变体。**[源码][测试]**
 
@@ -266,6 +268,11 @@ flowchart TD
 - Props：`title`、`icon`、`description`、`badge`、`actions`、`expanded`（受控优先）、`defaultExpanded`、`onExpandedChange`、`disabled`、`id`、`className`、`children`。
 - 持久化约定：组件不写 localStorage；跨会话记忆由调用方用 `src/lib/collapsibleState.ts`，键用稳定英文 ID。
 - 适用：设置分组、低频大区块渐进披露。不适用：单条列表项内联展开。
+
+#### InlineDisclosure
+- 从 `src/components/ui` 导入。单条记录的来源、说明、证据明细使用 `<InlineDisclosure title="查看来源">…</InlineDisclosure>`。整个功能分区仍用 `CollapsibleSection`。
+- `title` 放在按钮内，只传文本或非交互内容。按钮用 `aria-expanded` 和 `aria-controls` 关联正文，Enter 和空格均可切换。箭头使用公共 Chevron 动效与焦点样式。
+- 默认收起，可传 `defaultExpanded` 和 `className`。收起时正文保留挂载，隐藏的子控件退出 Tab 顺序。切换业务对象时由调用方按稳定对象 ID 设置 `key` 重置展开状态。见 `InlineDisclosure.test.tsx`。
 
 #### PageHeader / WorkspacePanel / DataCard
 - 路径/导出：`src/components/ui/PageHeader.tsx`、`WorkspacePanel.tsx`、`DataCard.tsx` · 均 index ✓

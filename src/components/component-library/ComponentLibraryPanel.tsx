@@ -13,6 +13,7 @@ import type { ComponentPropMeta } from "../../lib/componentLibrary/manifestTypes
 import { scannedToCatalog, tokenToCatalog, type CatalogAsset } from "./catalogModel";
 import { previewCoverage } from "./preview/assetScenes";
 import CatalogWorkbench from "./CatalogWorkbench";
+import ProposalPreviewPanel from "./ProposalPreviewPanel";
 import SourceScanButton from "./SourceScanButton";
 import {
   addComponentSource,
@@ -26,6 +27,7 @@ import {
 import { scanLocalProject, type ScanProgress } from "../../lib/componentLibrary/scanner";
 import { pickFolder } from "../../lib/filesWorkspace/folderPicker";
 import { useOptionalProjectContext } from "../../workbench/ProjectContext";
+import { useUiStore } from "../../store/useUiStore";
 import "./component-library.css";
 import { ConfirmDialog, Dialog } from "../ui/Dialog";
 import EmptyState from "../ui/EmptyState";
@@ -94,7 +96,9 @@ export function ScanBanner({ progress, onCancel }: { progress: ScanProgress; onC
 export default function ComponentLibraryPanel() {
   const projectCtx = useOptionalProjectContext();
   const projectId = projectCtx?.projectId ?? null;
-  const [tab, setTab] = useState<"components" | "engineering" | "design">("components");
+  type LibraryTab = "components" | "engineering" | "design" | "proposals";
+  const [tab, setTab] = useState<LibraryTab>("components");
+  const isProposalTab = tab === "proposals";
   const [sources, setSources] = useState<ExternalSourceSummary[]>([]);
   const [sourceId, setSourceId] = useState("builtin");
   const [external, setExternal] = useState<ExternalAssetMeta[]>([]);
@@ -417,13 +421,13 @@ export default function ComponentLibraryPanel() {
             <span><strong>{tokenCount.toLocaleString(getLocale())}</strong> {t("cl.kpi.tokens")}</span>
           </span>
         }
-        primary={
+        primary={!isProposalTab && (
           <button type="button" className="btn primary" onClick={() => void handleAddProject()} disabled={Boolean(scanning) || probing}>
             <FolderPlus size={15} aria-hidden="true" />
             {probing ? "正在探测技术栈…" : t("cl.action.addProject")}
           </button>
-        }
-        secondary={
+        )}
+        secondary={!isProposalTab && (
           <div className="cl-toolbar">
             <Select
               value={effectiveSourceId}
@@ -455,7 +459,7 @@ export default function ComponentLibraryPanel() {
               </button>
             ) : null}
           </div>
-        }
+        )}
       />
 
       <div className="cl-tabsbar">
@@ -464,14 +468,15 @@ export default function ComponentLibraryPanel() {
             { id: "components", label: t("cl.tab.all") },
             { id: "engineering", label: t("cl.tab.engineering") },
             { id: "design", label: t("cl.tab.tokens") },
+            { id: "proposals", label: t("cl.tab.proposals") },
           ]}
           activeId={tab}
-          onChange={(next) => setTab(next as "components" | "engineering" | "design")}
+          onChange={(next) => setTab(next as LibraryTab)}
           aria-label={t("cl.title")}
           idPrefix="cl-tabs"
           size="sm"
         />
-        {coverage && (
+        {!isProposalTab && coverage && (
           <details className="cl-preview-coverage cl-coverage-summary">
             <summary>
               <ChartNoAxesColumn size={15} aria-hidden="true" />
@@ -484,10 +489,10 @@ export default function ComponentLibraryPanel() {
           </details>
         )}
       </div>
-      {currentSource?.sourceKind === "local_project" && currentSource.rootPath === null && (
+      {!isProposalTab && currentSource?.sourceKind === "local_project" && currentSource.rootPath === null && (
         <p className="cl-notice cl-notice--warning" role="status">{t("cl.rebind.detached", { name: currentSource.name })}</p>
       )}
-      {currentSource && (
+      {!isProposalTab && currentSource && (
         <details className={scanProblem ? "cl-notice cl-notice--warning" : "cl-preview-coverage"}>
           <summary>{incomplete ? t("cl.scan.partialResult") : t("cl.scan.state." + currentSource.scanStatus as `cl.scan.state.${typeof currentSource.scanStatus}`)}{currentSource.lastScanAt && " · " + currentSource.lastScanAt}</summary>
           {scanProblem && currentSource.publishedStatus && <p>{t(currentSource.publishedStatus === "complete" ? "cl.scan.retained" : "cl.scan.firstPartial")}</p>}
@@ -498,7 +503,7 @@ export default function ComponentLibraryPanel() {
           {currentSource.lastError && <p>{currentSource.lastError}</p>}
         </details>
       )}
-      {scanning ? (
+      {!isProposalTab && scanning ? (
         <ScanBanner
           progress={scanning}
           onCancel={() => {
@@ -506,10 +511,12 @@ export default function ComponentLibraryPanel() {
           }}
         />
       ) : null}
-      {notice?.origin !== "copy" && noticeElement}
+      {!isProposalTab && notice?.origin !== "copy" && noticeElement}
 
       <div className="cl-tab-panel" id={`cl-tabs-panel-${tab}`} role="tabpanel" aria-labelledby={`cl-tabs-tab-${tab}`}>
-        {loading ? (
+        {tab === "proposals" ? (
+          <ProposalPreviewPanel key={JSON.stringify(projectId)} projectId={projectId} />
+        ) : loading ? (
           <EmptyState title={t("cl.state.loading")} size="sm" role="status" />
         ) : loadError ? (
           <EmptyState title={t("cl.state.loadError")} hint={loadError} size="sm" role="alert" />
@@ -537,7 +544,14 @@ export default function ComponentLibraryPanel() {
             partial={incomplete}
             scope={tab}
             defaultView={tab === "engineering" ? "list" : "grid"}
-            onNotice={(tone, text) => setNotice({ tone, text, origin: "copy" })}
+            onNotice={(tone, text) => {
+              if (tone === "success") {
+                useUiStore.getState().showToast(text, { kind: "success" });
+                setNotice((current) => current?.origin === "copy" ? null : current);
+              } else {
+                setNotice({ tone, text, origin: "copy" });
+              }
+            }}
             copyNotice={notice?.origin === "copy" && noticeElement}
           />
         )}

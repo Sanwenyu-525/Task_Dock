@@ -43,10 +43,10 @@ describe("用途与能力事实", () => {
     expect(featuresOf(combobox, "actions")).toEqual([]);
   });
 
-  it("菜单与选择分开，仅按已实现契约标记指针定位", () => {
+  it("菜单与选择分开，并区分子菜单和指针定位", () => {
     for (const name of ["DropdownMenu", "SplitButton"]) {
       expect(purposeOf(component(name))).toBe("actions");
-      expect(featuresOf(component(name), "actions")).toEqual([]);
+      expect(featuresOf(component(name), "actions")).toEqual(["submenu"]);
     }
     expect(purposeOf(component("PointerMenu"))).toBe("actions");
     expect(featuresOf(component("PointerMenu"), "actions")).toEqual(["pointer"]);
@@ -138,7 +138,7 @@ describe("样式正向状态与用途搜索", () => {
       expect(text).toContain("dropdown");
     }
     expect(purposeSearchText(component("Combobox"), "selection")).toContain("可搜索");
-    expect(purposeSearchText(component("PointerMenu"), "actions")).toContain("指针定位");
+    expect(purposeSearchText(component("DropdownMenu"), "actions")).toContain("级联菜单");
     expect(purposeSearchText(component("Dialog", "ConfirmDialog"), "feedback")).toContain("二次确认");
     expect(purposeSearchText(component("CollapsibleSection"), "layout")).toContain("collapse");
     expect(purposeSearchText(asset({ name: "DropdownMenu" }), "other")).not.toContain("下拉");

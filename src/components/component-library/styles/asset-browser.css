@@ -233,39 +233,82 @@
 .cl-root > .cl-notice[role="status"] { padding-block: var(--space-1); }
 
 .cl-root:has(> .cl-notice--success) { position: relative; }
-.cl-root > .cl-notice--success[role="status"],
-.cl-copy-notice[role="status"] {
+.cl-root > .cl-notice--success[role="status"] {
   position: absolute; inset-inline-end: var(--space-4); inset-block-end: var(--space-4);
   z-index: var(--z-toast); pointer-events: none; box-shadow: var(--shadow-sm);
   max-inline-size: calc(100% - var(--space-8));
 }
 .cl-copy-notice[role="alert"] { flex: none; }
 
-.cl-prompt-dialog .ui-dialog-title {
+/* 同一检查器、同一格。保留不可见详情的真实几何，避免滚动和预览量测被重置。 */
+.cl-inspector-views {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-block-size: 0;
   min-inline-size: 0;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
-.cl-prompt-dialog .ui-dialog-body {
+.cl-inspector-detail,
+.cl-prompt-view {
+  grid-area: 1 / 1;
   display: flex;
   flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+.cl-inspector-detail[inert] { visibility: hidden; }
+.cl-prompt-view {
+  container: cl-prompt / inline-size;
   gap: var(--space-3);
-  padding: var(--space-4);
+  padding: var(--space-3);
+}
+.cl-prompt-head {
+  display: grid;
+  flex: none;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.cl-prompt-head [data-prompt-back] { justify-self: start; min-inline-size: 0; max-inline-size: 100%; }
+.cl-prompt-head [data-prompt-back] svg { flex: none; }
+.cl-prompt-head [data-prompt-back] span,
+.cl-prompt-head strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-inline-size: 0;
+}
+.cl-prompt-head strong { max-inline-size: 40cqi; }
+.cl-prompt-head .icon-btn { justify-self: end; }
+@container cl-prompt (max-width: 520px) {
+  .cl-prompt-head { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .cl-prompt-head strong { max-inline-size: 45cqi; }
+}
+.cl-prompt-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-block-size: 48%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .cl-prompt-modes {
   display: flex;
   flex: none;
   flex-wrap: wrap;
   align-self: start;
+  max-inline-size: 100%;
   gap: var(--space-1);
   padding: var(--space-1);
   border-radius: var(--radius-control);
   background: var(--color-bg-surface-secondary);
 }
-.cl-prompt-modes [role="radio"] { min-block-size: var(--space-8); }
+.cl-prompt-modes [role="radio"] {
+  min-block-size: var(--space-8);
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .cl-prompt-modes [aria-checked="true"] {
   background: var(--color-bg-surface);
   color: var(--color-brand-text);
@@ -274,7 +317,8 @@
 }
 .cl-prompt-text {
   min-block-size: 0;
-  max-block-size: 55vh;
+  min-inline-size: 0;
+  flex: 1 1 0;
   overflow: auto;
   overscroll-behavior: contain;
   margin: 0;
@@ -291,12 +335,23 @@
   user-select: text;
 }
 .cl-prompt-text:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: -2px; }
-.cl-prompt-dialog .ui-dialog-foot > span {
-  margin-inline-end: auto;
+.cl-prompt-copy {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-2);
+  justify-content: flex-end;
   font-size: var(--font-size-caption);
 }
-.cl-prompt-dialog [role="status"] { color: var(--color-success); }
-.cl-prompt-dialog [role="alert"] { color: var(--color-error); }
+.cl-prompt-copy .btn { flex: none; }
+.cl-prompt-copy span { min-inline-size: 0; overflow-wrap: anywhere; }
+.cl-prompt-quality-hint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+.cl-prompt-copy [role="status"] { color: var(--color-success); }
+.cl-prompt-copy [role="alert"] { color: var(--color-error); }
 
 .cl-file-toolbar-sample { display: block; min-height: auto; overflow: auto; padding: var(--space-2); }
 .cl-file-toolbar-sample .fw-root { min-height: auto; height: auto; }

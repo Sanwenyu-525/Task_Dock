@@ -692,18 +692,18 @@ function ReactFocusWorkbench({
                   <section className="cl-inspector-section">
                     <h4>{t("cl.inspector.tab.states")}</h4>
                     <p className="cl-muted">场景、主题与尺寸与 Canvas/FullPreview 共用同一会话。</p>
-                    <label className="cl-preview-control">
+                    <div className="cl-preview-control">
                       <span>{t("cl.preview.scenarioAria")}</span>
                       <Select value={session.scenarioId} onChange={session.setScenario} options={scenarioOptions} ariaLabel={t("cl.preview.scenarioAria")} size="sm" block />
-                    </label>
-                    <label className="cl-preview-control">
+                    </div>
+                    <div className="cl-preview-control">
                       <span>{t("cl.preview.theme")}</span>
                       <Select value={session.theme} onChange={(value) => session.setTheme(value as PreviewThemeMode)} options={PREVIEW_THEME_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey as MessageKey) }))} ariaLabel={t("cl.preview.themeAria")} size="sm" block />
-                    </label>
-                    <label className="cl-preview-control">
+                    </div>
+                    <div className="cl-preview-control">
                       <span>{t("cl.preview.size")}</span>
                       <Select value={session.size} onChange={(value) => session.setSize(value as PreviewSize)} options={PREVIEW_SIZE_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey as MessageKey) }))} ariaLabel={t("cl.preview.sizeAria")} size="sm" block />
-                    </label>
+                    </div>
                     <div className="cl-inspector-actions">
                       <button type="button" className="btn sm cl-ghost" onClick={session.resetScenario}>
                         <RotateCcw size={13} aria-hidden="true" /> 重置场景

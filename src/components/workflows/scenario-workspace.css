@@ -28,7 +28,7 @@
    宽屏单卡由 --layout-card-max 封顶，不写死固定列数、不按窗口宽度断档。 */
 .scenario-cards {
   --ui-card-min: 300px;
-  gap: var(--layout-gap-comfort, var(--space-3));
+  gap: var(--layout-gap, var(--space-3));
 }
 
 .scenario-cards .scenario-card {

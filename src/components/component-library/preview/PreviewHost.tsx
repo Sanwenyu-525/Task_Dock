@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { createPortal } from "react-dom";
 
 import { OverlayPortalContext } from "../../ui/overlay";
+import PreviewGridMotion from "./PreviewGridMotion";
 import {
   appThemeAttributes,
   installPreviewThemeScope,
@@ -157,6 +158,7 @@ function ScopedHost({
       {...appThemeAttributes()}
       style={fit === "container" && !fillCanvas ? previewSizeStyle(size) : undefined}
     >
+      {fillCanvas ? <PreviewGridMotion key={effectiveTheme} /> : null}
       <div ref={setPortalHost} className="cl-preview-portal-host" />
       <OverlayPortalContext.Provider value={portalHost}>
         {fillCanvas ? <div className="cl-preview-scroll">{children}</div> : children}

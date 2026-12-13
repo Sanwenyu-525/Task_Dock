@@ -12,3 +12,4 @@ export function typeLabel(asset: CatalogAsset): string {
 export function previewLabel(asset: CatalogAsset): string {
   return t(statusKey("cl.asset.preview", asset.previewCapability));
 }
+

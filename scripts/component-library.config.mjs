@@ -30,7 +30,7 @@ export const COMPONENT_LIBRARY_CONFIG = {
   controlledPreviews: {
     "src/components/files/FilePaneMenu.tsx#FilePaneMenu": {
       capability: "interactive",
-      reason: "真实文件窗格菜单宿主，Adapter 注入演示菜单项，选择只改本实例状态和日志，无 IPC/文件/Store 操作",
+      reason: "真实文件窗格菜单宿主与菜单构造，动作只改内存场景，无 IPC/文件/Store 操作",
     },
     "src/components/files/FileList.tsx#FileList": {
       capability: "interactive",

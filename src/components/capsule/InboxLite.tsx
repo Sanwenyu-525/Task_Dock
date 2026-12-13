@@ -500,19 +500,19 @@ export default function InboxLite() {
               <div className="cap-confirm-actions">
                 <button
                   type="button"
-                  className="cap-mini"
-                  disabled={busyId === confirmDelete.id}
-                  onClick={() => setConfirmDelete(null)}
-                >
-                  {t("common.cancel")}
-                </button>
-                <button
-                  type="button"
                   className="cap-mini cap-confirm-danger"
                   disabled={busyId === confirmDelete.id}
                   onClick={() => void runAction(confirmDelete, "delete")}
                 >
                   {t("capsule.inbox.delete")}
+                </button>
+                <button
+                  type="button"
+                  className="cap-mini"
+                  disabled={busyId === confirmDelete.id}
+                  onClick={() => setConfirmDelete(null)}
+                >
+                  {t("common.cancel")}
                 </button>
               </div>
             </div>

@@ -23,3 +23,4 @@ export function previewCoverage(assets: CatalogAsset[]) {
   }
   return counts;
 }
+

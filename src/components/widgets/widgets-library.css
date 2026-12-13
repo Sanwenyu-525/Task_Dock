@@ -90,11 +90,6 @@
   line-height: 1.5;
   color: var(--text-tertiary);
   overflow-wrap: anywhere;
-  /* 长描述最多两行，超出省略，不把卡片撑高或撑破。 */
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
 }
 
 .widget-library-controls {

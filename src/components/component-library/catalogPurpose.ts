@@ -9,7 +9,7 @@ export type Purpose = typeof PURPOSES[number];
 
 export const purposeFeatures: Record<Purpose, readonly string[]> = {
   selection: ["single", "searchable"],
-  actions: ["pointer"],
+  actions: ["submenu", "pointer"],
   navigation: ["tabs", "grouped", "collapsible"],
   display: ["empty", "status"],
   feedback: ["confirm", "customFooter"],
@@ -35,8 +35,8 @@ const builtinPurposes: Record<string, ComponentPurpose> = {
   "src/components/ui/SearchField.tsx#SearchField": { purpose: "selection", aliases: "搜索输入 search field" },
   "src/components/ui/Toggle.tsx#Checkbox": { purpose: "selection", aliases: "复选框 checkbox" },
   "src/components/ui/Toggle.tsx#Switch": { purpose: "selection", aliases: "开关 switch toggle" },
-  "src/components/ui/DropdownMenu.tsx#DropdownMenu": { purpose: "actions", aliases: "下拉 下拉菜单 操作菜单 dropdown menu" },
-  "src/components/ui/SplitButton.tsx#SplitButton": { purpose: "actions", aliases: "分裂按钮 更多操作 split button dropdown menu" },
+  "src/components/ui/DropdownMenu.tsx#DropdownMenu": { purpose: "actions", features: ["submenu"], aliases: "下拉 下拉菜单 操作菜单 dropdown menu" },
+  "src/components/ui/SplitButton.tsx#SplitButton": { purpose: "actions", features: ["submenu"], aliases: "分裂按钮 更多操作 split button dropdown menu" },
   "src/components/ui/PointerMenu.tsx#PointerMenu": { purpose: "actions", features: ["pointer"], aliases: "右键菜单 上下文菜单 context menu" },
   "src/components/ui/SectionTabs.tsx#SectionTabs": { purpose: "navigation", features: ["tabs"] },
   "src/components/ui/SectionNavigation.tsx#SectionNavigation": { purpose: "navigation", aliases: "页面导航 page navigation" },
@@ -82,6 +82,7 @@ const purposeAliases: Record<Purpose, string> = {
 const featureAliases: Record<string, string> = {
   single: "单选 single select",
   searchable: "可输入搜索 可搜索 搜索选择 searchable search filter",
+  submenu: "支持子菜单 子菜单 级联菜单 多级菜单 submenu cascade nested menu",
   pointer: "按指针定位 指针定位 右键 上下文 pointer context menu",
   tabs: "页签切换 页签 标签页 面板切换 tabs tablist",
   grouped: "分组导航 分组 grouped groups",

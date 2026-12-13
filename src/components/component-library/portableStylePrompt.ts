@@ -1,6 +1,7 @@
 import { BUILTIN_CATALOG } from "../../lib/componentLibrary/builtinCatalog.generated";
 import type { DesignTokenMeta } from "../../lib/componentLibrary/manifestTypes";
 import type { CatalogAsset, CatalogToken } from "./catalogModel";
+import type { AssetPromptQuality } from "./promptRules";
 
 type VariableCall = { start: number; end: number; name: string; fallback?: string };
 let globalTokens: Map<string, DesignTokenMeta> | undefined;
@@ -163,7 +164,7 @@ function tokenRule(token: CatalogToken, selector: string, value: string): string
 }
 
 /** 提供给没有原项目源码的实现者；只依赖选中详情、轻目录与可选的内置主题快照。 */
-export function portableStylePrompt(asset: CatalogAsset, root?: Element | null): string[] {
+export function portableStylePrompt(asset: CatalogAsset, root?: Element | null, quality: AssetPromptQuality = 2): string[] {
   const lines: string[] = [];
   if (asset.style) {
     const style = asset.style;
@@ -174,11 +175,13 @@ export function portableStylePrompt(asset: CatalogAsset, root?: Element | null):
     lines.push("可迁移 CSS 契约：\n```css\n" + css + "\n```",
     "选择器使用结构：" + (style.selectors?.length ? style.selectors : [style.selector]).join("；") + "。保留后代、直接子级、同元素类、属性与伪类关系；可统一改名，并把所有规则放在目标组件的隔离容器下。媒体/容器/支持条件须保留原嵌套顺序。",
     `用途：${asset.description || "按资产名称和选择器所表达的界面职责实现。"}`);
-    if (style.states.length) lines.push("状态契约：" + style.states.join("、") + "。按对应伪类、属性或状态类触发，交付能切换这些状态的示例。");
+    if (style.states.length) lines.push((quality === 1 ? "已登记状态名称：" : "状态契约：") + style.states.join("、") + "。按对应伪类、属性或状态类触发，交付能切换这些状态的示例。");
     for (const [label, options] of [["变体", style.variants], ["尺寸", style.sizes]] as const) {
       if (options.length) lines.push(label + "：" + options.map(option => `${option.label} → ${option.className ? "." + option.className + "（加到主体元素）" : "基础样式"}`).join("；"));
     }
-    if (style.states.length || style.variants.length || style.sizes.length) lines.push("上述状态、变体或尺寸只有名称登记时，用目标主题补齐对应规则并说明补足项，不将基础声明假称为全部状态的原始样式。");
+    if (style.states.length || style.variants.length || style.sizes.length) lines.push(quality === 1
+      ? "只有名称登记的状态、变体或尺寸，不代表已核实原始样式。"
+      : "上述状态、变体或尺寸只有名称登记时，用目标主题补齐对应规则并说明补足项，不将基础声明假称为全部状态的原始样式。");
     if (style.demo.element && /^[a-z][a-z0-9-]*$/.test(style.demo.element) && /^\.[\w-]+$/.test(style.selector)) {
       const element = style.demo.element;
       const attributes = `class="${style.selector.slice(1)}"`;

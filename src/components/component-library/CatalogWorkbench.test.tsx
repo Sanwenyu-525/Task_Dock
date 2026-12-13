@@ -27,6 +27,46 @@ function scroll(element: HTMLElement, top: number) {
 beforeEach(() => { vi.mocked(copyText).mockReset().mockResolvedValue(true); });
 afterEach(cleanup);
 describe("CatalogWorkbench V3.1.3 browsers", () => {
+
+  it("paginates the full engineering result and keeps the page on view changes", () => {
+    const assets = Array.from({ length: 112 }, (_, index) => asset(index));
+    render(<CatalogWorkbench assets={assets} scope="engineering" defaultView="list" onNotice={vi.fn()} />);
+    const pager = () => screen.getByRole("group", { name: t("cl.page.label") });
+    expect(screen.getByText(t("cl.filter.count", { count: "112" }))).toBeTruthy();
+    expect((within(pager()).getByRole("button", { name: t("cl.page.previous") }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: assets[0].name })).toBeTruthy();
+
+    fireEvent.click(within(pager()).getByRole("button", { name: t("cl.page.next") }));
+    expect(screen.getByText(t("cl.page.status", { page: 2, pages: 3 }))).toBeTruthy();
+    expect(screen.getByRole("button", { name: assets[50].name })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: assets[0].name })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: t("cl.view.grid") }));
+    expect(screen.getByText(t("cl.page.status", { page: 2, pages: 3 }))).toBeTruthy();
+    fireEvent.click(within(pager()).getByRole("button", { name: t("cl.page.next") }));
+    expect((within(pager()).getByRole("button", { name: t("cl.page.next") }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(t("cl.page.status", { page: 3, pages: 3 }))).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: t("cl.view.list") }));
+    expect(screen.getByRole("button", { name: assets[100].name })).toBeTruthy();
+
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: t("cl.list.name") }));
+    expect(screen.getByText(t("cl.page.status", { page: 1, pages: 3 }))).toBeTruthy();
+    expect(screen.getByRole("button", { name: assets[111].name })).toBeTruthy();
+  });
+
+  it("searches the complete configured index, including items outside the current page", () => {
+    const assets = Array.from({ length: 112 }, (_, index) => asset(index));
+    const searchOnly = asset(9999);
+    render(<CatalogWorkbench assets={assets} allAssets={[...assets, searchOnly]} scope="engineering" defaultView="list" onNotice={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: t("cl.page.next") }));
+    const search = screen.getByRole("textbox", { name: t("cl.search.aria") });
+    fireEvent.change(search, { target: { value: "9999" } });
+    expect(screen.getByRole("button", { name: searchOnly.name })).toBeTruthy();
+    expect(screen.getByText(t("cl.filter.count", { count: "1" }))).toBeTruthy();
+    expect(screen.queryByRole("group", { name: t("cl.page.label") })).toBeNull();
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.getByText(t("cl.page.status", { page: 1, pages: 3 }))).toBeTruthy();
+  });
+
   it.each<CatalogView>(["grid", "list", "tree", "group"])("%s 分面变化从新结果起点开始，视图切回不恢复旧结果的位置", (view) => {
     const assets: CatalogAsset[] = Array.from({ length: 720 }, (_, index) => ({
       ...asset(index), reach: index % 2 === 0 ? "global" : "module",
@@ -139,13 +179,17 @@ describe("CatalogWorkbench V3.1.3 browsers", () => {
     expect(container.querySelector(".cl-focus-name")?.textContent).toBe(assets[1].name);
     expect(screen.getByText("(selected: boolean)")).toBeTruthy();
     await user.click(promptButton);
-    const dialog = await screen.findByRole("dialog", { name: t("cl.ai.title", { name: assets[1].name }) });
-    const prompt = dialog.querySelector("pre")!.textContent!;
+    const dialog = await screen.findByRole("region", { name: t("cl.ai.title", { name: assets[1].name }) });
+    const prompt = within(dialog).getByLabelText(t("cl.ai.body")).textContent!;
     expect(prompt).toContain("(selected: boolean)");
     expect(copyText).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole("button", { name: t("cl.ai.copyFull") }));
     expect(copyText).toHaveBeenCalledExactlyOnceWith(prompt);
     expect(await within(dialog).findByText(t("cl.ai.copied"))).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: t("cl.ai.backAsset", { name: assets[1].name }) }));
+    expect(screen.getByRole("button", { name: t("cl.ai.label") })).toBe(promptButton);
+    expect(document.activeElement).toBe(promptButton);
+    expect(screen.getByText("(selected: boolean)")).toBeTruthy();
     expect(loadDetail.mock.calls.map(([item]) => item.id)).toEqual([assets[0].id, assets[1].id, assets[1].id]);
   });
 
@@ -161,8 +205,8 @@ describe("CatalogWorkbench V3.1.3 browsers", () => {
     const trigger = screen.getByRole("button", { name: t("cl.ai.label") });
     trigger.focus();
     fireEvent.click(trigger);
-    const dialog = await screen.findByRole("dialog", { name: t("cl.ai.title", { name: assets[0].name }) });
-    const modes = within(dialog).getByRole("radiogroup");
+    const dialog = await screen.findByRole("region", { name: t("cl.ai.title", { name: assets[0].name }) });
+    const modes = within(dialog).getByRole("radiogroup", { name: t("cl.ai.purpose") });
     const reuse = within(modes).getByRole("radio", { name: t("cl.ai.reuse") });
     const portable = within(modes).getByRole("radio", { name: t("cl.ai.portable") });
     expect(portable.getAttribute("aria-checked")).toBe("true");
@@ -194,18 +238,59 @@ describe("CatalogWorkbench V3.1.3 browsers", () => {
     expect(copyText).toHaveBeenNthCalledWith(2, portablePrompt);
     expect(onNotice).not.toHaveBeenCalled();
     fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: t("cl.ai.title", { name: assets[0].name }) })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("region", { name: t("cl.ai.title", { name: assets[0].name }) })).toBeNull());
+    expect(document.activeElement).toBe(trigger);
     fireEvent.click(screen.getByRole("button", { name: t("cl.view.inspectorClose") }));
 
     fireEvent.click(list.getByRole("button", { name: assets[1].name }));
     fireEvent.click(screen.getByRole("button", { name: t("cl.ai.label") }));
-    const next = await screen.findByRole("dialog", { name: t("cl.ai.title", { name: assets[1].name }) });
+    const next = await screen.findByRole("region", { name: t("cl.ai.title", { name: assets[1].name }) });
     expect(within(next).getByRole("radio", { name: t("cl.ai.portable") }).getAttribute("aria-checked")).toBe("true");
     const current = next.querySelector("pre")!.textContent!;
     expect(current).toContain(assets[1].name);
     expect(current).toContain(assets[1].signature);
     expect(current).not.toContain(assets[0].signature);
     expect(copyText).toHaveBeenCalledTimes(2);
+  });
+
+  it("宽屏停靠不另建遮罩。切资产、关闭并重开期间复制锁有效，旧回执不写入新内容", async () => {
+    const previous = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1440 });
+    try {
+      const user = userEvent.setup();
+      let finish!: (ok: boolean) => void;
+      vi.mocked(copyText).mockImplementationOnce(() => new Promise<boolean>(resolve => { finish = resolve; }));
+      const { assets } = mount(2, "list");
+      const list = within(screen.getByRole("table"));
+      const openAi = () => user.click(screen.getByRole("button", { name: t("cl.ai.label") }));
+      await user.click(list.getByRole("button", { name: assets[0].name }));
+      await openAi();
+      const first = screen.getByRole("region", { name: t("cl.ai.title", { name: assets[0].name }) });
+      expect(first.closest(".cl-v32-inspector")).toBeTruthy();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.querySelector(".ui-dialog-mask, .cl-inspector-scrim")).toBeNull();
+      await user.click(within(first).getByRole("button", { name: t("cl.ai.copyFull") }));
+      const other = list.getByRole("button", { name: assets[1].name });
+      await user.click(other);
+      expect(first.isConnected).toBe(false);
+      await openAi();
+      const second = screen.getByRole("region", { name: t("cl.ai.title", { name: assets[1].name }) });
+      expect(within(second).getByLabelText(t("cl.ai.body")).textContent).toContain(assets[1].name);
+      expect(within(second).getByRole("button", { name: t("cl.ai.copyFull") })).toHaveProperty("disabled", true);
+      await user.click(within(second).getByRole("button", { name: t("dialog.close") }));
+      expect(document.activeElement).toBe(other);
+      expect(screen.queryByRole("button", { name: t("cl.ai.label") })).toBeNull();
+      await user.click(other);
+      await openAi();
+      const reopenedCopy = screen.getByRole("button", { name: t("cl.ai.copyFull") });
+      expect(reopenedCopy).toHaveProperty("disabled", true);
+      await act(async () => { finish(true); });
+      expect(reopenedCopy).toHaveProperty("disabled", false);
+      expect(screen.queryByText(t("cl.ai.copied"))).toBeNull();
+      expect(copyText).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: previous });
+    }
   });
 
   it("renders table headers and accessible sort direction, keeps full names and paths, and filters before sorting", () => {

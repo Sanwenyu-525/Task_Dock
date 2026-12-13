@@ -148,6 +148,9 @@ export function VirtualAssetGrid({
   const rowHeight = 262;
   const gap = 12;
   const columns = Math.max(1, Math.floor((viewport.width + gap) / (240 + gap)));
+  // Measure the track against the scrollport's content width, not the window.
+  // Only adjacent cards share a gap; neither outside edge gets a half-gap.
+  const stride = `((100% + ${gap}px) / ${columns})`;
   const rows = Math.ceil(assets.length / columns);
   const startRow = Math.max(0, Math.floor(viewport.top / (rowHeight + gap)) - 2);
   const visibleRows = Math.ceil(viewport.height / (rowHeight + gap)) + 4;
@@ -168,8 +171,8 @@ export function VirtualAssetGrid({
               className="cl-virtual-item"
               style={{
                 top: `${row * (rowHeight + gap)}px`,
-                left: `calc(${(column / columns) * 100}% + ${gap / 2}px)`,
-                width: `calc(${100 / columns}% - ${gap}px)`,
+                left: column === 0 ? 0 : `calc(${column} * ${stride})`,
+                width: `calc(${stride} - ${gap}px)`,
                 height: `${rowHeight}px`,
               }}
             >

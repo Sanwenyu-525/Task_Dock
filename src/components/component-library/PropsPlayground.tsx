@@ -3,6 +3,7 @@
 //! 只接受基础类型；函数、ReactNode、复杂对象保持只读，禁止通过输入框执行任意表达式。
 //! 数字控件在已知范围内提供 min/max/step，未知范围不伪造边界。
 
+import { ChevronRight } from "lucide-react";
 import { NumberInput, Select, Switch } from "../ui";
 import type { BuiltinComponentMeta, ComponentPropMeta } from "../../lib/componentLibrary/manifestTypes";
 import {
@@ -135,7 +136,8 @@ export default function PropsPlayground({
       {fixed.length > 0 ? (
         <details className="cl-playground-fixed">
           <summary>
-            由场景夹具提供（{fixed.length} 项）：函数、ReactNode、复杂对象不开放文本编辑
+            <ChevronRight size={14} aria-hidden="true" />
+            <span>由场景夹具提供（{fixed.length} 项）：函数、ReactNode、复杂对象不开放文本编辑</span>
           </summary>
           <ul>
             {fixed.map((prop) => (

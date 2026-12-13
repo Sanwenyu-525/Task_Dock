@@ -7,17 +7,24 @@ import { useFilesWorkspaceStore } from "../../../../store/useFilesWorkspaceStore
 
 afterEach(cleanup);
 describe("真实生产资产宿主", () => {
-  it.each([
-    [false, "打开 README.md 文件菜单", "复制示例文件", "copy"],
-    [true, "打开文件窗格空白菜单", "新建示例文件夹", "new-folder"],
-  ] as const)("文件菜单宿主注入演示项，blank=%s 的选择只写预览状态", async (blank, trigger, action, expected) => {
+  it("文件菜单使用生产菜单构造，动作只写预览日志", async () => {
     const before = useFilesWorkspaceStore.getState();
     const log = vi.fn();
-    render(<FilePaneMenuAdapter props={{ blank }} log={log} setProp={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: trigger }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: action }));
-    expect(log).toHaveBeenCalledWith(`预览内存操作：${expected}`);
-    expect(screen.getByRole("status").textContent).toBe(`已演示选择：${expected}`);
+    render(<FilePaneMenuAdapter props={{}} log={log} setProp={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "打开 README.md 文件菜单" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "复制（工作区内粘贴）" }));
+    expect(log).toHaveBeenCalledWith("预览内存操作：copy");
+    expect(useFilesWorkspaceStore.getState()).toBe(before);
+  });
+  it("预览没有删除回执，撤销入口禁用且不触碰正式工作区", async () => {
+    const before = useFilesWorkspaceStore.getState();
+    const log = vi.fn();
+    render(<FilePaneMenuAdapter props={{ blank: true }} log={log} setProp={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "打开文件窗格空白菜单" }));
+    const undo = await screen.findByRole("menuitem", { name: /撤销删除/ });
+    expect(undo.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(undo);
+    expect(log).not.toHaveBeenCalled();
     expect(useFilesWorkspaceStore.getState()).toBe(before);
   });
   it("真实可展开导航更新自己的选中态", () => {

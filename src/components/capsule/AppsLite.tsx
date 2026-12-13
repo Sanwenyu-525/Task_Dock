@@ -835,6 +835,14 @@ export default function AppsLite() {
           </p>
           <div className="cap-confirm-actions">
             <button
+              type="button"
+              className="cap-mini cap-confirm-danger"
+              onClick={() => void confirmDelete()}
+              disabled={deleteBusy || launchingIds.has(pendingDelete.id)}
+            >
+              {tr("capsule.apps.delete")}
+            </button>
+            <button
               ref={cancelRef}
               type="button"
               className="cap-mini"
@@ -842,14 +850,6 @@ export default function AppsLite() {
               disabled={deleteBusy}
             >
               {tr("common.cancel")}
-            </button>
-            <button
-              type="button"
-              className="cap-mini cap-confirm-danger"
-              onClick={() => void confirmDelete()}
-              disabled={deleteBusy || launchingIds.has(pendingDelete.id)}
-            >
-              {tr("capsule.apps.delete")}
             </button>
           </div>
         </div>
@@ -869,6 +869,14 @@ export default function AppsLite() {
           </p>
           <div className="cap-confirm-actions">
             <button
+              type="button"
+              className="cap-mini cap-confirm-danger"
+              onClick={() => void confirmKill()}
+              disabled={killBusy}
+            >
+              {tr("capsule.apps.kill")}
+            </button>
+            <button
               ref={killCancelRef}
               type="button"
               className="cap-mini"
@@ -876,14 +884,6 @@ export default function AppsLite() {
               disabled={killBusy}
             >
               {tr("common.cancel")}
-            </button>
-            <button
-              type="button"
-              className="cap-mini cap-confirm-danger"
-              onClick={() => void confirmKill()}
-              disabled={killBusy}
-            >
-              {tr("capsule.apps.kill")}
             </button>
           </div>
         </div>

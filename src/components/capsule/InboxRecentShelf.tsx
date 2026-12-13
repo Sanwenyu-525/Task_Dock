@@ -509,15 +509,6 @@ export default function InboxRecentShelf({
                     </span>
                     <span className="cap-shelf-recent-confirm-actions">
                       <button
-                        ref={confirmCancelRef}
-                        type="button"
-                        className="cap-mini"
-                        disabled={deleteBusy}
-                        onClick={() => setConfirmDelete(null)}
-                      >
-                        {t("common.cancel")}
-                      </button>
-                      <button
                         type="button"
                         className="cap-mini cap-confirm-danger"
                         disabled={deleteBusy}
@@ -527,6 +518,15 @@ export default function InboxRecentShelf({
                           <Loader2 size={11} className="spin" aria-hidden="true" />
                         ) : null}
                         {t("capsule.recentShelf.delete")}
+                      </button>
+                      <button
+                        ref={confirmCancelRef}
+                        type="button"
+                        className="cap-mini"
+                        disabled={deleteBusy}
+                        onClick={() => setConfirmDelete(null)}
+                      >
+                        {t("common.cancel")}
                       </button>
                     </span>
                   </div>

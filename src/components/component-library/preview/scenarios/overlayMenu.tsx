@@ -13,11 +13,25 @@ function DropdownAdapter({ props, log }: PreviewAdapterProps) {
   const disabled = Boolean(props.disabled);
   const radio = Boolean(props.radio);
   const [density, setDensity] = useState("standard");
-  const baseItems = (props.items as DropdownMenuItem[] | undefined) ?? demoMenuItems(log);
+  const [hidden, setHidden] = useState(false);
+  const baseItems: DropdownMenuItem[] = props.cascade ? [
+    { key: "view", label: "查看", children: [
+      ...demoRadioItems(log, density, setDensity),
+      { key: "view-separator", separator: true },
+      { key: "hidden", label: "显示隐藏文件", checkbox: true, checked: hidden,
+        onSelect: () => { setHidden(!hidden); log(hidden ? "隐藏文件已隐藏" : "隐藏文件已显示"); } },
+    ] },
+    { key: "new", label: "新建", children: [
+      { key: "folder", label: "文件夹", onSelect: () => log("新建文件夹已执行") },
+      { key: "document", label: "文档", children: [
+        { key: "markdown", label: "Markdown", onSelect: () => log("新建 Markdown 已执行") },
+      ] },
+    ] },
+  ] : (props.items as DropdownMenuItem[] | undefined) ?? demoMenuItems(log);
   const items: DropdownMenuItem[] = radio
     ? demoRadioItems(log, density, setDensity)
     : baseItems.map((item) =>
-        item.separator
+        item.separator || item.children
           ? item
           : {
               ...item,
@@ -64,7 +78,7 @@ function SplitButtonAdapter({ props, log }: PreviewAdapterProps) {
   const size = props.size === "md" ? "md" : "sm";
 
   const items: DropdownMenuItem[] = (props.menuItems as DropdownMenuItem[] | undefined)?.map((item) =>
-    item.separator
+    item.separator || item.children
       ? item
       : {
           ...item,
@@ -74,7 +88,7 @@ function SplitButtonAdapter({ props, log }: PreviewAdapterProps) {
           },
         },
   ) ?? demoMenuItems(log).map((item) =>
-    item.separator
+    item.separator || item.children
       ? item
       : {
           ...item,
@@ -124,6 +138,19 @@ const menuContext = ["theme", "portal", "overlay-stack", "locale"] as const;
 
 export const overlayMenuScenarios: Record<string, PreviewScenario[]> = {
   [PREVIEW_COMPONENT_ID.DropdownMenu]: [
+    {
+      scenarioId: "cascade",
+      title: "级联菜单",
+      description: "延迟悬停与三级展开，复选开关独立于单选；左右键及 Escape 逐层返回。",
+      initialProps: { menuLabel: "级联菜单", cascade: true },
+      Adapter: DropdownAdapter,
+      contextRequirements: [...menuContext],
+      expectedInteractions: [
+        { id: "open-submenu", label: "展开「查看」并选择「显示隐藏文件」", kind: "click", observable: "隐藏文件已显示" },
+        { id: "nested", label: "展开「新建」「文档」，选择「Markdown」", kind: "click", observable: "新建 Markdown 已执行" },
+      ],
+      mode: "interactive",
+    },
     {
       scenarioId: "default",
       title: "默认菜单",

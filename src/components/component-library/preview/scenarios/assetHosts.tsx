@@ -14,9 +14,9 @@ export const assetHostScenarios: Record<string, PreviewScenario[]> = {
   })),
   [PREVIEW_COMPONENT_ID.FilePaneMenu]: [false, true].map((blank) => ({
     scenarioId: blank ? "blank" : "file", title: blank ? "文件窗格空白菜单" : "文件窗格文件菜单",
-    description: "FilePane 实际复用的菜单宿主；菜单项由 Adapter 注入，选择仅更新本场景状态和日志，不代表完整文件菜单。",
+    description: "FilePane 实际使用的生产菜单宿主与生产菜单构造；仅演示菜单局部，所有动作写本实例日志。",
     initialProps: { blank }, Adapter: FileMenu,
     contextRequirements: ["theme", "locale", "portal", "overlay-stack", "host-state"], mode: "interactive",
-    expectedInteractions: [{ id: "select", label: blank ? "打开菜单并选择「新建示例文件夹」" : "打开菜单并选择「复制示例文件」", kind: "click", observable: blank ? "预览内存操作：new-folder" : "预览内存操作：copy" }],
+    expectedInteractions: [{ id: "open", label: "打开菜单并选择动作", kind: "click", observable: "预览内存操作" }],
   })),
 };

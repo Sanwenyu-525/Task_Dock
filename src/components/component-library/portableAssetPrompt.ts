@@ -1,6 +1,7 @@
 import type { CatalogAsset } from "./catalogModel";
 import type { PreviewSession } from "./preview/usePreviewSession";
 import { portableStylePrompt } from "./portableStylePrompt";
+import { acceptanceRules, promptHeader, promptQuality, registeredBehavior, targetInstructions, type AssetPromptOptions, type AssetPromptQuality } from "./promptRules";
 
 // Only copy plain fixture data. Omit callbacks, React elements and incomplete or oversized examples.
 function exampleValue(value: unknown, depth = 0): unknown {
@@ -17,7 +18,7 @@ function exampleValue(value: unknown, depth = 0): unknown {
   return entries.some(([, item]) => item === undefined) ? undefined : Object.fromEntries(entries);
 }
 
-function scenarioBrief(session: PreviewSession): string[] {
+function scenarioBrief(session: PreviewSession, quality: AssetPromptQuality): string[] {
   const examples: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(session.previewProps)) {
     const sample = exampleValue(value);
@@ -30,12 +31,12 @@ function scenarioBrief(session: PreviewSession): string[] {
       `- ${item.label} → ${item.observable}`).join("\n"));
   }
   const otherStates = session.scenarios.filter(item => item.scenarioId !== session.scenarioId);
-  if (otherStates.length) lines.push("其他已登记状态\n" + otherStates.map(item =>
+  if (quality >= 2 && otherStates.length) lines.push("其他已登记状态\n" + otherStates.map(item =>
     `- ${item.title}：${item.description}`).join("\n"));
   return lines;
 }
 
-function inputBrief(asset: CatalogAsset): string[] {
+function inputBrief(asset: CatalogAsset, quality: AssetPromptQuality): string[] {
   const contract = asset.builtin?.dataContract;
   const lines: string[] = [];
   if (contract?.declaration) {
@@ -47,6 +48,7 @@ function inputBrief(asset: CatalogAsset): string[] {
   }
   const details: string[] = [];
   for (const prop of asset.props) {
+    if (quality === 1 && !contract?.declaration && !prop.required) continue;
     const literal = prop.defaultValue?.trim();
     const defaultText = literal && /^(?:true|false|null|undefined|-?\d+(?:\.\d+)?|\[\]|\{\}|["'][^"'\n]*["'])$/.test(literal) ? "默认 " + literal : "";
     const notes = [defaultText, prop.description].filter(Boolean).join("，");
@@ -64,27 +66,27 @@ function inputBrief(asset: CatalogAsset): string[] {
 }
 
 export function portableAssetPrompt(asset: CatalogAsset, root: Element | null | undefined,
-  session: PreviewSession | undefined, appearance: string[]): string {
+  session: PreviewSession | undefined, appearance: string[], options?: AssetPromptOptions): string {
+  const quality = promptQuality(options);
   const kind = { "react-component": "界面组件", hook: "React Hook", style: "样式规则", "design-token": "设计变量" }[asset.assetType];
-  const lines = [`在目标项目中独立实现${kind} ${asset.name}。请依据以下规格，使用目标项目已有的技术栈和设计系统。`];
+  const lines = [promptHeader(quality), `在目标项目中独立实现${kind} ${asset.name}。采用需求方已确认的信息；未知项按后文标注处理。`, "来源与登记事实"];
   if (asset.style || asset.token) {
-    lines.push(...portableStylePrompt(asset, root));
+    lines.push(...portableStylePrompt(asset, root, quality));
   } else {
     if (asset.description) lines.push("用途\n" + asset.description);
     const view = asset.builtin?.portableView;
     if (view?.structure.length) lines.push("界面组成（包含按条件显示的元素）\n" + view.structure.join("、"));
     if (view?.actions.length) lines.push("控件与回调\n" + view.actions.map(action => "- " + action).join("\n"));
-    lines.push(...inputBrief(asset));
-    if (session) lines.push(...scenarioBrief(session));
+    lines.push(...inputBrief(asset, quality));
+    if (session) lines.push("场景登记（预期，不代表已测试）", ...scenarioBrief(session, quality));
     if (asset.assetType === "react-component" && !appearance.length) {
-      lines.push("视觉细节按目标项目的字号、间距、颜色与圆角规范实现。");
-    }
-    if (asset.assetType === "hook") {
-      lines.push("验收时从调用方传入示例参数，检查返回值及已说明的状态变化。未说明的业务规则和副作用由需求方补充。");
-    } else if (!session?.scenario.expectedInteractions.length) {
-      lines.push("验收时用目标项目的一组示例数据覆盖上述用途；有回调时记录触发动作和参数，检查页面反馈。");
+      lines.push("当前预览未采样外观；以下目标适配要求不是实测结果。");
     }
   }
-  if (appearance.length) lines.push("当前预览样本的外观（用于对照，可适配目标容器）\n" + appearance.join("\n"));
+  lines.push(...registeredBehavior(asset, quality));
+  if (appearance.length) lines.push("当前预览样本的外观（实测，仅此画布；可适配目标容器）\n" + appearance.join("\n"));
+  lines.push(quality === 1 ? "未验证与未知：未提供的信息不得当作源事实。"
+    : "未验证与未知：未登记的输入、业务行为和其他场景未核实；预期交互和局部实测都不等于全环境通过。");
+  lines.push(...targetInstructions(asset, "portable", options), ...acceptanceRules(asset, quality));
   return lines.join("\n\n");
 }

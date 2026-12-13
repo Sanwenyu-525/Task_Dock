@@ -10,6 +10,7 @@
 }
 
 .cl-workbench-toolbar {
+  --cl-toolbar-control-size: var(--input-height-sm);
   display: flex;
   flex: none;
   align-items: center;
@@ -19,9 +20,11 @@
 }
 
 .cl-view-switch {
-  display: inline-flex;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   align-items: center;
-  padding: var(--space-1);
+  padding: var(--space-0-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--color-bg-surface);
@@ -31,8 +34,10 @@
 .cl-view-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-1);
-  min-block-size: var(--space-6);
+  min-block-size: 0;
+  align-self: stretch;
   padding: 0 var(--space-2);
   border: 0;
   border-radius: calc(var(--radius-sm) - 2px);
@@ -54,6 +59,20 @@
   min-width: 0;
 }
 .cl-workbench-search > .ui-search { flex: 1 1 0; min-width: 0; }
+
+.cl-workbench-toolbar > :is(.cl-view-switch, .ui-select-trigger, .cl-filter-toggle, .cl-inspector-toggle),
+.cl-workbench-toolbar .cl-workbench-search > .ui-search {
+  box-sizing: border-box;
+  block-size: var(--cl-toolbar-control-size);
+  min-block-size: var(--cl-toolbar-control-size);
+}
+
+.cl-workbench-toolbar .cl-workbench-search > .ui-search { padding-block: 0; }
+.cl-workbench-toolbar .ui-search-input {
+  block-size: 100%;
+  min-block-size: 0;
+  padding-block: 0;
+}
 
 .cl-filterbar {
   display: none;
@@ -148,7 +167,10 @@
   cursor: pointer;
 }
 
-.cl-asset-row:hover { background: var(--surface-hover); color: var(--text-primary); }
+.cl-asset-row:not(.cl-asset-head, .is-selected):hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
 .cl-asset-row.is-selected { background: var(--color-brand-subtle); color: var(--color-brand-text); }
 .cl-asset-row-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .cl-asset-row-module, .cl-asset-row-layer, .cl-asset-row-preview { color: var(--text-tertiary); }
@@ -445,7 +467,12 @@
 .cl-inspector-section { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .cl-inspector-section h4 { margin: 0; font-size: 12px; }
 .cl-inspector-section h5 { margin: 0; font-size: 11px; color: var(--text-secondary); }
-.cl-inspector-section .cl-preview-control { max-width: 100%; }
+.cl-inspector-section .cl-preview-control {
+  display: grid;
+  grid-template-columns: min(36%, 7rem) minmax(0, 18rem);
+  gap: var(--space-2);
+}
+.cl-inspector-section .cl-preview-control > .ui-select-trigger { min-inline-size: 0; }
 .cl-inspector-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .cl-inspector-section .cl-code { max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
 .cl-inspector-section .cl-path { word-break: break-all; }
@@ -617,6 +644,12 @@
   height: 100%;
   white-space: nowrap;
 }
+.cl-asset-list .cl-virtual-row-item > .cl-asset-row {
+  width: calc(100% - var(--space-2));
+  height: calc(100% - var(--space-1));
+  margin: var(--space-0-5) auto;
+  border-radius: 0;
+}
 .cl-browser-scroll .cl-asset-row > span {
   display: block;
   min-width: 0;
@@ -644,7 +677,12 @@
   outline-offset: -2px;
 }
 /* Same fixed height as the virtual table's rowHeight to keep geometry stable. */
-.cl-browser-scroll[role="table"] { scroll-padding-block-start: 44px; }
+.cl-browser-scroll[role="table"] {
+  scroll-padding-block-start: 44px;
+  isolation: isolate;
+  padding: 0;
+}
+.cl-browser-scroll[role="table"] > .cl-virtual-rows-inner { z-index: 0; }
 .cl-browser-scroll .cl-asset-head {
   position: sticky;
   top: 0;
@@ -652,7 +690,7 @@
   height: 44px;
   border-bottom: 1px solid var(--border-subtle);
   border-radius: 0;
-  background: var(--surface-raised);
+  background: var(--color-bg-surface);
   cursor: default;
   font-weight: 600;
 }
@@ -681,6 +719,13 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 .cl-group-heading .cl-tree-toggle { font-weight: 600; }
+/* 悬停底色只在横向补到列表边缘，不改行宽、正文内距或选中样式。 */
+.cl-browser-scroll .cl-group-heading .cl-tree-toggle:hover {
+  border-radius: 0;
+  box-shadow:
+    calc(0px - var(--space-0-5)) 0 var(--surface-hover),
+    var(--space-0-5) 0 var(--surface-hover);
+}
 @container (max-width: 640px) {
   .cl-browser-scroll .cl-asset-row {
     grid-template-columns: minmax(0, 1fr) minmax(0, .4fr) minmax(0, .45fr);

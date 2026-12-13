@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, ChevronUp, FolderTree, Layers } from "lucide-react";
 import { t, type MessageKey } from "../../i18n";
 import { previewLabel, statusKey } from "./catalogLabels";
+import { catalogNaturalOrder } from "./catalogSort";
 import type { CatalogAsset } from "./catalogModel";
 import VirtualRows from "./VirtualRows";
 
@@ -66,7 +67,7 @@ export function ListView({ assets, selectedKey, onOpen, sort, onSort, ranked, in
 }) {
   const rows = useMemo(() => ranked ? assets : [...assets].sort((a, b) => {
     const value = (asset: CatalogAsset) => sort.key === "layer" ? t(statusKey("cl.asset.layer", asset.layer)) : asset[sort.key];
-    const compared = value(a).localeCompare(value(b), undefined, { numeric: true });
+    const compared = catalogNaturalOrder(value(a), value(b));
     return (sort.ascending ? compared : -compared) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key);
   }), [assets, sort, ranked]);
   return (

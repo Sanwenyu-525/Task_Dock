@@ -23,7 +23,10 @@ vi.mock("../../lib/clipboard", () => ({ copyText: vi.fn() }));
 import ComponentLibraryPanel from "./ComponentLibraryPanel";
 import { BUILTIN_MANIFEST } from "../../lib/componentLibrary/builtinManifest.generated";
 import { copyText } from "../../lib/clipboard";
+import { overlayStack } from "../../lib/overlayStack";
 import { getLocale } from "../../i18n";
+import { useUiStore } from "../../store/useUiStore";
+import Toast from "../Toast";
 
 beforeEach(() => {
   Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1440 });
@@ -58,6 +61,22 @@ async function chooseOption(trigger: HTMLElement, name: string) {
 }
 
 describe("ComponentLibraryPanel V3", () => {
+  it("方案预览为独立页签，不展示扫描源控件，返回后目录仍可用", async () => {
+    render(<ComponentLibraryPanel />);
+    const proposals = screen.getByRole("tab", { name: "方案预览" });
+    fireEvent.click(proposals);
+    const panel = screen.getByRole("tabpanel", { name: "方案预览" });
+    const samples = within(panel).getByRole("button", { name: "内置样例 · 非 AI" });
+    expect(samples.getAttribute("aria-expanded")).toBe("false");
+    expect(within(panel).queryAllByRole("article")).toHaveLength(0);
+    fireEvent.click(samples);
+    expect(samples.getAttribute("aria-expanded")).toBe("true");
+    expect(within(panel).getAllByRole("article")).toHaveLength(3);
+    expect(screen.queryByLabelText("搜索组件")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "全部资产" }));
+    expect(await screen.findByLabelText("搜索组件")).toBeTruthy();
+  });
+
   it("默认呈现全部资产、独立的类型与范围筛选，选择前留出目录宽度", async () => {
     render(<ComponentLibraryPanel />);
     await waitFor(() => expect(document.querySelector(".cl-workbench")).not.toBeNull());
@@ -72,7 +91,7 @@ describe("ComponentLibraryPanel V3", () => {
     expect(document.querySelector(".cl-v32-inspector")?.hasAttribute("hidden")).toBe(true);
     const count = BUILTIN_MANIFEST.assets.length + BUILTIN_MANIFEST.hooks.length + BUILTIN_MANIFEST.styleAssets.length + BUILTIN_MANIFEST.tokens.length;
     const resultCount = within(document.querySelector(".cl-workbench-search") as HTMLElement).getByRole("status");
-    await waitFor(() => expect(resultCount.textContent).toBe(`${count.toLocaleString(getLocale())} 个资产`));
+    await waitFor(() => expect(resultCount.textContent).toBe(`当前结果：${count.toLocaleString(getLocale())} 项`));
     expect(document.documentElement.dataset.theme).toBeUndefined();
   });
 
@@ -86,7 +105,7 @@ describe("ComponentLibraryPanel V3", () => {
       expect(cards.length).toBeGreaterThan(0);
       expect(cards[0].querySelector(".cl-card-name")?.textContent).toBe("WorkspacePanel");
     });
-    expect(within(document.querySelector(".cl-workbench-search") as HTMLElement).getByRole("status").textContent).toMatch(/^[\d,]+ 个资产$/);
+    expect(within(document.querySelector(".cl-workbench-search") as HTMLElement).getByRole("status").textContent).toMatch(/^当前结果：[\d,]+ 项$/);
   });
 
   it("在全量目录中切换列表、树形和分组视图", async () => {
@@ -174,11 +193,37 @@ describe("ComponentLibraryPanel V3", () => {
     fireEvent.change(search, { target: { value: "Select" } });
     await waitFor(() => expect(catalogCard("Select")).toBeTruthy());
     fireEvent.click(within(catalogCard("Select")).getByRole("button", { name: "组件操作" }));
-    expect(screen.getByRole("menuitem", { name: "复制 import" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "复制导入语句" })).toBeTruthy();
     fireEvent.click(screen.getByRole("menuitem", { name: "进入专注预览" }));
     await waitFor(() => expect(document.querySelector(".cl-workbench.is-focus")).not.toBeNull());
   });
 
+
+  it("状态页空白不打开下拉框，复制路径使用全局 Toast", async () => {
+    useUiStore.setState({ toast: null, toasts: [] });
+    try {
+      render(<><ComponentLibraryPanel /><Toast /></>);
+      fireEvent.change(screen.getByLabelText("搜索组件"), { target: { value: "Select" } });
+      await waitFor(() => expect(catalogCard("Select")).toBeTruthy());
+      fireEvent.click(catalogCard("Select").querySelector(".cl-card-hit")!);
+      fireEvent.click(await screen.findByRole("tab", { name: "状态" }));
+      const trigger = within(screen.getByRole("tabpanel", { name: "状态" })).getByRole("combobox", { name: "预览场景" });
+      expect(trigger.closest("label")).toBeNull();
+      fireEvent.click(trigger.closest(".cl-preview-control")!);
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      fireEvent.click(trigger);
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+      fireEvent.keyDown(trigger, { key: "Escape" });
+      fireEvent.click(screen.getByRole("tab", { name: "源码" }));
+      fireEvent.click(within(screen.getByRole("tabpanel", { name: "源码" })).getByRole("button", { name: "复制源码路径" }));
+      const message = await screen.findByText("已复制到剪贴板");
+      expect(message.closest(".toast-stack")).not.toBeNull();
+      expect(document.querySelector(".cl-copy-notice")).toBeNull();
+    } finally {
+      cleanup();
+      useUiStore.setState({ toast: null, toasts: [] });
+    }
+  });
 
   it("目录选中留在原页，Props 在右栏和专注模式之间保持", async () => {
     render(<ComponentLibraryPanel />);
@@ -269,7 +314,7 @@ describe("ComponentLibraryPanel V3", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Select 完整预览" })).toBeNull());
   });
 
-  it("在窄窗提示词对话框内反馈复制失败与重试，Esc 只关上层并归还焦点", async () => {
+  it("窄窗在同一检查器内反馈复制失败与重试，Esc 先返回详情，第二次才关抽屉", async () => {
     window.innerWidth = 960;
     vi.mocked(copyText).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     render(<ComponentLibraryPanel />);
@@ -277,11 +322,17 @@ describe("ComponentLibraryPanel V3", () => {
     fireEvent.click(catalogCard("SearchField").querySelector(".cl-card-hit")!);
     const drawer = await screen.findByRole("dialog", { name: "侧栏预览" });
     const trigger = await within(drawer).findByRole("button", { name: "查看 AI 提示词" });
+    const scrim = document.querySelector(".cl-inspector-scrim");
     trigger.focus();
     fireEvent.click(trigger);
-    const dialog = await screen.findByRole("dialog", { name: "SearchField 的 AI 提示词" });
+    const dialog = await screen.findByRole("dialog", { name: "SearchField · AI 提示词" });
+    expect(dialog).toBe(drawer);
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(document.querySelectorAll(".ui-dialog-mask, .cl-inspector-scrim")).toHaveLength(1);
+    expect(document.querySelector(".cl-inspector-scrim")).toBe(scrim);
+    expect(overlayStack().filter(entry => entry.root === drawer)).toHaveLength(1);
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
-    const prompt = dialog.querySelector("pre")!.textContent!;
+    const prompt = within(dialog).getByLabelText("提示词正文").textContent!;
     const copy = within(dialog).getByRole("button", { name: "复制全文" });
     expect(copyText).not.toHaveBeenCalled();
     copy.focus();
@@ -296,9 +347,61 @@ describe("ComponentLibraryPanel V3", () => {
     expect(copyText).toHaveBeenCalledTimes(2);
     expect(copyText).toHaveBeenNthCalledWith(2, prompt);
     fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "SearchField 的 AI 提示词" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "SearchField · AI 提示词" })).toBeNull());
     expect(screen.getByRole("dialog", { name: "侧栏预览" })).toBe(drawer);
     await waitFor(() => expect(document.activeElement).toBe(trigger));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.querySelector(".cl-inspector-scrim")).toBeNull();
+  });
+
+  it("Switch：提示词来回切换复用原详情、遮罩、滚动和组件状态；X 与遮罩直接关闭整个检查器", async () => {
+    window.innerWidth = 960;
+    render(<ComponentLibraryPanel />);
+    const search = await screen.findByLabelText("搜索组件");
+    fireEvent.change(search, { target: { value: "Switch" } });
+    const source = catalogCard("Switch").querySelector<HTMLElement>(".cl-card-hit")!;
+    source.focus();
+    fireEvent.click(source);
+    const drawer = await screen.findByRole("dialog", { name: "侧栏预览" });
+    const trigger = await within(drawer).findByRole("button", { name: "查看 AI 提示词" });
+    const original = drawer.querySelector<HTMLElement>(".cl-focus-workbench")!;
+    const scroller = original.querySelector<HTMLElement>(".cl-focus-workspace")!;
+    const canvas = original.querySelector<HTMLElement>(".cl-focus-canvas")!;
+    const control = await within(canvas).findByRole("switch", { name: "自动保存" });
+    expect(control).toHaveProperty("checked", true);
+    fireEvent.click(control);
+    expect(control).toHaveProperty("checked", false);
+    scroller.scrollTop = 149;
+    trigger.focus();
+    fireEvent.click(trigger);
+    const back = within(drawer).getByRole("button", { name: "返回 Switch 组件详情" });
+    expect(document.activeElement).toBe(back);
+    expect(screen.getByRole("dialog")).toBe(drawer);
+    expect(document.querySelectorAll(".ui-dialog-mask, .cl-inspector-scrim")).toHaveLength(1);
+    expect(original.closest("[inert]")).not.toBeNull();
+    expect(within(drawer).queryByRole("button", { name: "查看 AI 提示词" })).toBeNull();
+    fireEvent.click(within(drawer).getByRole("radio", { name: "项目内复用" }));
+    fireEvent.click(within(drawer).getByRole("radio", { name: "企业级组件" }));
+    fireEvent.click(back);
+    expect(document.activeElement).toBe(trigger);
+    expect(drawer.querySelector(".cl-focus-workbench")).toBe(original);
+    expect(scroller.scrollTop).toBe(149);
+    expect(original.closest("[inert]")).toBeNull();
+    expect(within(canvas).getByRole("switch", { name: "自动保存" })).toBe(control);
+    expect(control).toHaveProperty("checked", false);
+    fireEvent.click(trigger);
+    expect(within(drawer).getByRole("radio", { name: "生产可用" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(drawer).getByRole("button", { name: "关闭" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(source);
+    expect(search).toHaveProperty("value", "Switch");
+    fireEvent.click(source);
+    fireEvent.click(await screen.findByRole("button", { name: "查看 AI 提示词" }));
+    fireEvent.click(document.querySelector(".cl-inspector-scrim")!);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.querySelector(".ui-dialog-mask, .cl-inspector-scrim")).toBeNull();
+    expect(document.activeElement).toBe(source);
   });
 
   it("再次查看 AI 提示词时采集当前 Props，模式切换仅更新纯文本预览", async () => {
@@ -308,21 +411,30 @@ describe("ComponentLibraryPanel V3", () => {
     const placeholder = within(workbench).getByRole("textbox", { name: "placeholder" });
     const trigger = within(workbench).getByRole("button", { name: "查看 AI 提示词" });
     fireEvent.change(placeholder, { target: { value: "第一轮选择" } });
+    const tree = workbench.querySelector<HTMLElement>(".cl-focus-tree")!;
+    tree.scrollTop = 72;
     fireEvent.click(trigger);
-    const first = await screen.findByRole("dialog", { name: "Select 的 AI 提示词" });
+    const first = await screen.findByRole("region", { name: "Select · AI 提示词" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.querySelector(".ui-dialog-mask, .cl-inspector-scrim")).toBeNull();
     const firstPrompt = first.querySelector("pre")!.textContent!;
     expect(firstPrompt).toContain('"placeholder":"第一轮选择"');
     expect(firstPrompt).toContain('"options":[');
     expect(firstPrompt).toContain("交互验收");
-    fireEvent.click(within(first).getByRole("radio", { name: "项目内复用（需源码）" }));
+    fireEvent.click(within(first).getByRole("radio", { name: "项目内复用" }));
     expect(copyText).not.toHaveBeenCalled();
     fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Select 的 AI 提示词" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Select · AI 提示词" })).toBeNull());
+    expect(document.activeElement).toBe(trigger);
+    expect(within(workbench).getByRole("textbox", { name: "placeholder" })).toBe(placeholder);
+    expect(placeholder).toHaveProperty("value", "第一轮选择");
+    expect(workbench.querySelector(".cl-focus-tree")).toBe(tree);
+    expect(tree.scrollTop).toBe(72);
 
     fireEvent.change(placeholder, { target: { value: "第二轮 <选择>" } });
     fireEvent.click(trigger);
-    const reopened = await screen.findByRole("dialog", { name: "Select 的 AI 提示词" });
-    expect(within(reopened).getByRole("radio", { name: "通用实现（无需源码）" }).getAttribute("aria-checked")).toBe("true");
+    const reopened = await screen.findByRole("region", { name: "Select · AI 提示词" });
+    expect(within(reopened).getByRole("radio", { name: "通用实现" }).getAttribute("aria-checked")).toBe("true");
     const preview = reopened.querySelector("pre")!;
     const current = preview.textContent!;
     expect(current).toContain('"placeholder":"第二轮 <选择>"');
@@ -333,6 +445,9 @@ describe("ComponentLibraryPanel V3", () => {
     fireEvent.click(within(reopened).getByRole("button", { name: "复制全文" }));
     expect(await within(reopened).findByText("已复制 AI 提示词")).toBeTruthy();
     expect(copyText).toHaveBeenCalledExactlyOnceWith(current);
+    fireEvent.click(within(reopened).getByRole("button", { name: "关闭" }));
+    expect(document.querySelector(".cl-focus-workbench")).toBeNull();
+    expect((screen.getByLabelText("搜索组件") as HTMLInputElement).value).toBe("Select");
   });
 
   it("Props Playground：修改立即反映，恢复默认回到真实默认值", async () => {

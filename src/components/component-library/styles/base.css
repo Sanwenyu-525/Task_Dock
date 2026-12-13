@@ -13,6 +13,7 @@
 
 .cl-root > .ui-page-header {
   flex: 0 0 auto;
+  padding-block-end: var(--space-1);
 }
 
 .cl-tab-panel {
@@ -38,8 +39,6 @@
   justify-content: space-between;
   gap: var(--space-3);
   min-width: 0;
-  padding-block-end: var(--space-3);
-  border-block-end: 1px solid var(--color-border-default);
   flex-wrap: wrap;
 }
 
@@ -252,5 +251,5 @@
   grid-template-columns: repeat(auto-fill, minmax(208px, 1fr));
   gap: var(--space-3);
   align-content: start;
-  padding: 2px 2px var(--space-2);
+  padding-block: var(--space-0-5) var(--space-2);
 }

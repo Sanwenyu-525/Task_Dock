@@ -30,6 +30,7 @@ import { useUiStore } from "../../store/useUiStore";
 import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
 import WorkspaceSplit from "../../workbench/WorkspaceSplit";
 import { WorkbenchPageDetail, useWorkbenchDetailHost } from "../../workbench/pageDetail";
+import { isNavKey, nextNavIndex } from "../ui/sectionNavKeyboard";
 import { ConfirmDialog, Select, Switch, WidgetCardsIcon } from "../ui";
 import WidgetCard from "./WidgetCard";
 import WidgetLibrary from "./WidgetLibrary";
@@ -295,6 +296,18 @@ export default function WidgetsPanel({ sources = {} }: WidgetsPanelProps) {
                     key={key}
                     type="button"
                     role="tab"
+                    id={`widget-tab-${key}`}
+                    aria-controls="widget-tab-body"
+                    tabIndex={tab === key ? 0 : -1}
+                    onKeyDown={(event) => {
+                      if (!isNavKey(event.key)) return;
+                      const buttons = Array.from(event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+                      const target = buttons[nextNavIndex(event.key, buttons.indexOf(event.currentTarget), buttons.length)];
+                      if (!target) return;
+                      event.preventDefault();
+                      target.focus();
+                      target.click();
+                    }}
                     aria-selected={tab === key}
                     className={`widgets-tab ${tab === key ? "is-active" : ""}`}
                     onClick={() => setTab(key)}
@@ -387,7 +400,7 @@ export default function WidgetsPanel({ sources = {} }: WidgetsPanelProps) {
           </div>
         )}
 
-        <div id="widget-tab-body" role="tabpanel">
+        <div id="widget-tab-body" role="tabpanel" aria-labelledby={`widget-tab-${tab}`}>
           {tab === "library" && (
             <div id="widget-library-panel">
               <WidgetLibrary

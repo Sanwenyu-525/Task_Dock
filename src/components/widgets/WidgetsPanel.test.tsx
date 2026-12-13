@@ -818,6 +818,19 @@ describe("微件面板", () => {
     expect(grid!.classList.contains("ui-adaptive-grid")).toBe(true);
   });
 
+  it("微件导航上下键切换实际面板，Tab 只停靠当前项", () => {
+    render(<WidgetsPanel />);
+    const enabled = screen.getByRole("tab", { name: "已启用" });
+    const library = screen.getByRole("tab", { name: "微件库" });
+    fireEvent.keyDown(enabled, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(library);
+    expect(library.tabIndex).toBe(0);
+    expect(enabled.tabIndex).toBe(-1);
+    expect(screen.getByRole("tabpanel", { name: "微件库" }).id).toBe(library.getAttribute("aria-controls"));
+    fireEvent.keyDown(library, { key: "Home" });
+    expect(document.activeElement).toBe(enabled);
+  });
+
   it("微件库与布局设置使用各自语义图标", () => {
     render(<WidgetsPanel />);
 

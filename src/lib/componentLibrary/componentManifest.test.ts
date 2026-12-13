@@ -133,7 +133,7 @@ describe("内置组件 Manifest", () => {
     }
   });
   it("全 src 索引包含通知、分组、窗口与全局 Hook，局部样式和主题值可溯源", () => {
-    for (const path of ["src/notifications/NotificationCard.tsx", "src/components/shelf/ShelfGroupManager.tsx", "src/workspace/ProjectLayoutEditor.tsx"]) {
+    for (const path of ["src/notifications/NotificationCard.tsx", "src/grouping/GroupSection.tsx", "src/workspace/ProjectLayoutEditor.tsx"]) {
       expect(BUILTIN_MANIFEST.assets.some((asset) => asset.modulePath === path), path).toBe(true);
     }
     expect(BUILTIN_MANIFEST.hooks.some((hook) => String(hook.modulePath).startsWith("src/hooks/") && Boolean(hook.signature))).toBe(true);
