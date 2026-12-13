@@ -38,7 +38,6 @@ import FileArchiveDialog from "./FileArchiveDialog";
 import { useFileArchiveActions } from "./useFileArchiveActions";
 import { useUndoFileDelete } from "./useUndoFileDelete";
 import { useWindowsNewMenu } from "./useWindowsNewMenu";
-import DetailsSummary from "./DetailsSummary";
 import { useLocale } from "../../hooks/useLocale";
 import { errorMessage } from "../../lib/errors";
 import { copyText } from "../../lib/clipboard";
@@ -162,6 +161,7 @@ import PaneHeader, { PaneClosePrompt } from "./pane/PaneHeader";
 import PaneSelectionActions from "./pane/PaneSelectionActions";
 import PaneNoticeBanners from "./pane/PaneNoticeBanners";
 import PaneEmptyDirectory from "./pane/PaneEmptyDirectory";
+import PaneFooterStatus from "./pane/PaneFooterStatus";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -2796,39 +2796,21 @@ export default function FilePane({
         </div>
       )}
 
-      {/* 底部常驻摘要：条目计数在左，选中摘要紧随其后，同处一行以节省纵向空间。 */}
-      <div className="fw-pane-footer">
-        <div className="fw-pane-status">
-          <span className="fw-status-count">
-            {t("fw.status.items", { count: matchingEntries.length })}
-          </span>
-          {archive.status && <span className="fw-status-refresh" role="status">{t(`fw.archive.${archive.status}`)}</span>}
-          {refreshing && (
-            <span className="fw-status-refresh" role="status">
-              {t("fw.refresh.refreshing")}
-            </span>
-          )}
-          {!refreshing && refreshNote?.kind === "updated" && (
-            <span className="fw-status-refresh is-ok" role="status">
-              {t("fw.refresh.updated")}
-            </span>
-          )}
-          {dirState?.skippedUnreadable ? (
-            <span className="fw-status-truncated" role="status">{t("fw.status.unreadableEntries")}</span>
-          ) : dirState?.hasMore ? (
-            <span className="fw-status-truncated">{t("fw.status.truncated")}</span>
-          ) : null}
-        </div>
-        <DetailsSummary
-          entry={selectedEntries.length === 1 ? selectedEntries[0] : null}
-          summary={selectionSummary}
-          omitSelectedCount={selectedPaths.length > 0}
-          onOpenDetails={() => {
-            if (selectedPaths.length === 1) void openProps(selectedPaths[0]);
-            else if (selectedPaths.length > 1) setSelectionInfoOpen(true);
-          }}
-        />
-      </div>
+      <PaneFooterStatus
+        itemCountLabel={t("fw.status.items", { count: matchingEntries.length })}
+        archiveStatusLabel={archive.status ? t(`fw.archive.${archive.status}`) : null}
+        refreshingLabel={refreshing ? t("fw.refresh.refreshing") : null}
+        refreshUpdatedLabel={!refreshing && refreshNote?.kind === "updated" ? t("fw.refresh.updated") : null}
+        unreadableLabel={dirState?.skippedUnreadable ? t("fw.status.unreadableEntries") : null}
+        truncatedLabel={dirState?.hasMore ? t("fw.status.truncated") : null}
+        entry={selectedEntries.length === 1 ? selectedEntries[0] : null}
+        summary={selectionSummary}
+        selectedCount={selectedPaths.length}
+        onOpenDetails={() => {
+          if (selectedPaths.length === 1) void openProps(selectedPaths[0]);
+          else if (selectedPaths.length > 1) setSelectionInfoOpen(true);
+        }}
+      />
 
       {/* 应用内拖拽视觉提示层（细边框 + 半透明方向区 + 小标签） */}
       {dropHint && <DropPreview zone={dropHint} />}
