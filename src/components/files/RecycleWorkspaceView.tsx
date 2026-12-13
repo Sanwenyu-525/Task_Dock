@@ -18,7 +18,6 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
-  type ReactNode,
 } from "react";
 
 import {
@@ -49,159 +48,27 @@ import { normalizeError } from "../../lib/errors";
 import { startOperation } from "../../lib/diagnostics";
 import { formatModified, formatSize } from "../../lib/filesWorkspace/fileMeta";
 import { useLocale } from "../../hooks/useLocale";
-import type { MessageKey } from "../../i18n/messages";
 import { useUiStore } from "../../store/useUiStore";
 import { Checkbox, ConfirmDialog, Dialog, SearchField, Select } from "../ui";
-import PointerMenu from "../ui/PointerMenu";
 
 import "./recycle.css";
 
-const ROW_H = 30;
-const PAGE_SIZE = 400;
-const MAX_CACHED_PAGES = 6;
+import {
+  MAX_CACHED_PAGES,
+  PAGE_SIZE,
+  ROW_H,
+  SORT_OPTIONS,
+  formatDeleted,
+  jobProgressLabel,
+  syncDoneMessage,
+  type KindKey,
+  type PurgeScope,
+  type SortKey,
+} from "./recycleMeta";
+import RecycleFreeMenu from "./RecycleFreeMenu";
 
-/** 孤儿 `$R` 没有可解析的删除时间，用占位符而不是 1970 年伪装成真实数据。 */
-function formatDeleted(ms: number): string {
-  return ms > 0 ? formatModified(ms) : "—";
-}
-
-export interface SyncDoneMessage {
-  key: MessageKey;
-  params: Record<string, string | number>;
-  kind: "success" | "warning" | "error" | "info";
-}
-
-/**
- * `recycle:sync-done` 摘要 → 用户可见结论。
- *
- * 四种结果必须分开（旧实现无论成败都弹「同步完成」）：
- * - 取消：本轮没扫完，统计可能仍陈旧；
- * - 全部失败：索引没有任何有效更新，列表仍是旧数据；
- * - 部分失败：成功的卷已更新，失败卷保留旧数据 —— 必须点名卷与错误码，
- *   否则用户会把「部分」当成「全部」；
- * - 全部成功。
- */
-export function syncDoneMessage(
-  summary: Pick<RecycleSyncSummary, "cancelled" | "volumes" | "error">,
-): SyncDoneMessage {
-  const total = summary.volumes.length;
-  if (summary.cancelled) {
-    return { key: "fw.recycle.syncCancelled", params: { count: total }, kind: "info" };
-  }
-  const failed = summary.volumes.filter((volume) => volume.state !== "ok");
-  // 只点名前 3 个卷，避免 toast 被几十个卷名撑爆；总数单独给文案使用。
-  const detail = failed
-    .slice(0, 3)
-    .map((volume) => `${volume.volume}（${volume.errorCode ?? volume.state}）`)
-    .join("、");
-  if (total > 0 && failed.length === total) {
-    return {
-      key: "fw.recycle.syncFailed",
-      params: { detail: detail || (summary.error ?? ""), total: failed.length },
-      kind: "error",
-    };
-  }
-  if (failed.length > 0) {
-    return {
-      key: "fw.recycle.syncPartial",
-      params: { detail, total: failed.length },
-      kind: "warning",
-    };
-  }
-  return { key: "fw.recycle.syncDone", params: { count: total }, kind: "success" };
-}
-
-function jobProgressLabel(job: FileJobSnapshot, t: ReturnType<typeof useLocale>["t"]): string {
-  const { done, total, ok, failed, skipped } = job;
-  const remaining = Math.max(0, total - done);
-  switch (job.status) {
-    case "pending":
-      return t("fw.recycle.jobQueued");
-    case "paused":
-      return t("fw.queue.paused");
-    case "running":
-      return t("fw.recycle.jobRunning", { done, total, ok, failed });
-    case "cancelling":
-      return t("fw.recycle.jobCancelling", { ok, failed, remaining });
-    case "cancelled":
-      return t("fw.recycle.jobCancelledResult", { ok, failed, remaining });
-    case "partial":
-      return t("fw.recycle.jobFinishedPartial", { ok, failed, skipped });
-    case "failed":
-      return t("fw.recycle.jobFailedResult", { ok, failed });
-    case "completed":
-      return t("fw.recycle.jobFinished", { ok, failed, skipped });
-  }
-}
-
-type SortKey = "deleted" | "size" | "name" | "path" | "volume";
-type KindKey = "all" | "file" | "folder";
-
-/** 永久删除的实际语义：完整删除 / 只移出索引（异常项）/ 两者混合。 */
-type PurgeScope = "full" | "indexOnly" | "mixed";
-
-const SORT_OPTIONS: Array<{ value: SortKey; zh: string; en: string }> = [
-  { value: "deleted", zh: "删除时间", en: "Deleted" },
-  { value: "size", zh: "大小", en: "Size" },
-  { value: "name", zh: "文件名", en: "Name" },
-  { value: "path", zh: "原始路径", en: "Path" },
-  { value: "volume", zh: "磁盘", en: "Volume" },
-];
-
-/** 固定定位菜单：复用 DropdownMenu 的零尺寸触发器，避免自造浮层。 */
-function FreeMenu({
-  x,
-  y,
-  items,
-  menuLabel,
-  onClose,
-}: {
-  x: number;
-  y: number;
-  items: ReadonlyArray<{
-    key: string;
-    label: string;
-    icon?: ReactNode;
-    disabled?: boolean;
-    danger?: boolean;
-    onSelect?: () => void;
-  }>;
-  menuLabel: string;
-  onClose: () => void;
-}) {
-  // 指针定位、Portal、Escape（进弹层栈，绝不触发窗口级隐藏）、外部点击与焦点陷阱
-  // 全部交给 PointerMenu；本组件只保留回收站菜单的项渲染与动作顺序。
-  const firstEnabled = items.findIndex((item) => !item.disabled);
-  return (
-    <PointerMenu
-      open
-      x={x}
-      y={y}
-      label={menuLabel}
-      onClose={onClose}
-      className="rc-ctx-menu"
-      minWidth={140}
-    >
-      {items.map((item, index) => (
-        <button
-          key={item.key}
-          type="button"
-          role="menuitem"
-          className={`rc-ctx-item${item.danger ? " is-danger" : ""}`}
-          disabled={item.disabled}
-          {...(index === firstEnabled ? { "data-autofocus": true } : {})}
-          onClick={() => {
-            onClose();
-            item.onSelect?.();
-          }}
-        >
-          {item.icon}
-          <span>{item.label}</span>
-        </button>
-      ))}
-    </PointerMenu>
-  );
-}
+// 公开契约：测试从本模块具名导入同步结论分级。
+export { syncDoneMessage };
 
 export default function RecycleWorkspaceView({
   onInlineJobChange,
@@ -365,7 +232,6 @@ export default function RecycleWorkspaceView({
       if (jobRef.current?.id === current.id) setJobCancelBusy(false);
     }
   }, [applyJob, jobCancelBusy, showToast, t]);
-
 
   const isZh = locale.startsWith("zh");
   const numberOf = useMemo(() => new Intl.NumberFormat(locale), [locale]);
@@ -1220,7 +1086,7 @@ export default function RecycleWorkspaceView({
       )}
 
       {ctxMenu && (
-        <FreeMenu
+        <RecycleFreeMenu
           x={ctxMenu.x}
           y={ctxMenu.y}
           menuLabel={t("fw.recycle.menuLabel")}
