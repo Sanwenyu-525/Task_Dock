@@ -17,6 +17,7 @@ pub mod batches;
 pub mod context;
 pub mod execute;
 pub mod links;
+mod review;
 pub mod schema;
 pub mod store;
 
@@ -194,6 +195,9 @@ pub struct TransferFilter {
     pub search: Option<String>,
     #[serde(default)]
     pub pinned_only: bool,
+    /// 工作篮保留固定项，隐藏已发送的非固定历史。默认仍可查全部记录。
+    #[serde(default)]
+    pub tray_only: bool,
     #[serde(default)]
     pub limit: Option<u32>,
     #[serde(default)]
@@ -385,7 +389,18 @@ pub struct PreviewUnsupported {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReviewItem {
+    pub item_id: String,
+    pub title: String,
+    pub reason: String,
+    pub target: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TransferPreview {
+    pub preview_key: String,
+    pub review_items: Vec<ReviewItem>,
     pub target_module: String,
     pub target_ref: String,
     pub target_valid: bool,

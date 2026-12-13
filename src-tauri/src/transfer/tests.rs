@@ -43,13 +43,22 @@ fn add_dedupes_by_content_and_survives_send() {
     assert_eq!(second.items[0].id, first.items[0].id);
 
     let id = first.items[0].id.clone();
-    store::mark_sending(&db, std::slice::from_ref(&id)).unwrap();
-    store::mark_outcome(
-        &db,
-        &[(id.clone(), true, "OK".into(), String::new())],
-        "files|C:/tmp",
-        0,
-    )
+    db.with_transaction(|conn| {
+        super::batches::mark_sending(conn, std::slice::from_ref(&id), false)?;
+        store::mark_outcome(
+            conn,
+            &[super::BatchEntry {
+                item_id: id.clone(),
+                label: "测试".into(),
+                status: "sent".into(),
+                code: "OK".into(),
+                message: String::new(),
+                target: None,
+            }],
+            "files|C:/tmp",
+            0,
+        )
+    })
     .unwrap();
     assert_eq!(store::get(&db, &id).unwrap().status, "sent");
 
@@ -57,6 +66,45 @@ fn add_dedupes_by_content_and_survives_send() {
     let third = store::add_items(&db, vec![text_input("同一段内容")]).unwrap();
     assert_eq!(third.duplicates, 0);
     assert_ne!(third.items[0].id, id);
+}
+
+#[test]
+fn tray_filter_counts_visible_items_before_paging_without_hiding_pinned_history() {
+    let db = db();
+    let items = store::add_items(
+        &db,
+        vec![
+            text_input("旧回执"),
+            text_input("固定回执"),
+            text_input("新条目"),
+        ],
+    )
+    .unwrap()
+    .items;
+    db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE transfer_items SET status='sent', pinned=(id=?2) WHERE id IN (?1,?2)",
+            rusqlite::params![items[0].id, items[1].id],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(
+        store::list(&db, &TransferFilter::default()).unwrap().total,
+        3
+    );
+    let mut filter = TransferFilter {
+        tray_only: true,
+        limit: Some(1),
+        ..Default::default()
+    };
+    let first = store::list(&db, &filter).unwrap();
+    assert_eq!(first.total, 2);
+    assert_eq!(first.items[0].id, items[1].id);
+    filter.offset = Some(1);
+    let second = store::list(&db, &filter).unwrap();
+    assert_eq!(second.total, 2);
+    assert_eq!(second.items[0].id, items[2].id);
 }
 
 #[test]

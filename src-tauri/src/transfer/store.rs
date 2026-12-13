@@ -626,12 +626,11 @@ pub fn list(db: &Db, filter: &TransferFilter) -> AppResult<TransferPage> {
                 values.extend(valid);
             }
         }
-        if let Some(status) = filter.status.as_deref().filter(|s| !s.trim().is_empty()) {
-            if matches!(status, "ready" | "sending" | "sent" | "failed" | "expired") {
-                let idx = values.len() + 1;
-                wheres.push(format!("status = ?{idx}"));
-                values.push(Value::Text(status.to_string()));
-            }
+        if let Some(status @ ("ready" | "sending" | "sent" | "failed" | "expired")) =
+            filter.status.as_deref()
+        {
+            wheres.push(format!("status = ?{}", values.len() + 1));
+            values.push(Value::Text(status.to_string()));
         }
         if let Some(term) = filter
             .search
@@ -647,6 +646,9 @@ pub fn list(db: &Db, filter: &TransferFilter) -> AppResult<TransferPage> {
         }
         if filter.pinned_only {
             wheres.push("pinned = 1".into());
+        }
+        if filter.tray_only {
+            wheres.push("(status <> 'sent' OR pinned = 1)".into());
         }
         let where_sql = if wheres.is_empty() {
             String::new()
@@ -665,7 +667,7 @@ pub fn list(db: &Db, filter: &TransferFilter) -> AppResult<TransferPage> {
         let offset = filter.offset.unwrap_or(0) as i64;
         let sql = format!(
             "SELECT {COLUMNS}, content_ref FROM transfer_items{where_sql}
-             ORDER BY pinned DESC, sort_order ASC, created_at ASC LIMIT ?{} OFFSET ?{}",
+             ORDER BY pinned DESC, sort_order ASC, created_at ASC, rowid ASC LIMIT ?{} OFFSET ?{}",
             values.len() + 1,
             values.len() + 2
         );
@@ -708,6 +710,7 @@ pub fn update(db: &Db, id: &str, patch: &TransferItemPatch) -> AppResult<Transfe
     db.with_conn(|conn| {
         let tx = conn.unchecked_transaction()?;
         let mut item = load_one(&tx, id)?;
+        super::batches::ensure_editable(&tx, id)?;
         let mut content_changed = false;
         if let Some(title) = patch.title.as_deref() {
             item.title = truncate_chars(title.trim(), MAX_TITLE_CHARS);
@@ -809,6 +812,7 @@ pub fn remove(db: &Db, ids: &[String]) -> AppResult<usize> {
         let tx = conn.unchecked_transaction()?;
         let mut removed = 0usize;
         for id in ids {
+            super::batches::ensure_editable(&tx, id)?;
             removed += tx.execute("DELETE FROM transfer_items WHERE id = ?1", params![id])?;
         }
         tx.execute(
@@ -968,55 +972,51 @@ pub fn sweep(db: &Db, sent_retention_days: i64) -> AppResult<usize> {
     })
 }
 
-/// 批次终态：把条目更新为 sent / failed（真实结果，不以事件代替）。
-pub fn mark_outcome(
-    db: &Db,
-    outcomes: &[(String, bool, String, String)],
+/// 与批次共用写事务。用户已删除或已改变状态的条目不由旧批次重新认领。
+pub(super) fn mark_outcome(
+    conn: &Connection,
+    entries: &[super::BatchEntry],
     target_ref: &str,
     retention_days: i64,
 ) -> AppResult<()> {
-    db.with_conn(|conn| {
-        let tx = conn.unchecked_transaction()?;
-        let now = now_iso();
-        let sent_expiry = if retention_days > 0 {
-            Some((chrono::Utc::now() + chrono::Duration::days(retention_days)).to_rfc3339())
-        } else {
-            None
+    let now = now_iso();
+    let expiry = (retention_days > 0)
+        .then(|| (chrono::Utc::now() + chrono::Duration::days(retention_days)).to_rfc3339());
+    for entry in entries {
+        let status = match entry.status.as_str() {
+            "sent" => "sent",
+            "failed" => "failed",
+            _ => "ready",
         };
-        for (id, ok, code, message) in outcomes {
-            if *ok {
-                tx.execute(
-                    "UPDATE transfer_items SET status = 'sent', sent_at = ?2, updated_at = ?2,
-                     error_code = '', error_message = '', last_target = ?3, expires_at = ?4
-                     WHERE id = ?1",
-                    params![id, now, target_ref, sent_expiry],
-                )?;
-            } else {
-                tx.execute(
-                    "UPDATE transfer_items SET status = 'failed', updated_at = ?2,
-                     error_code = ?3, error_message = ?4 WHERE id = ?1",
-                    params![id, now, code, message],
-                )?;
-            }
+        let changed = conn.execute(
+            "UPDATE transfer_items SET status = ?2, updated_at = ?3,
+             error_code = CASE WHEN ?2 = 'sent' THEN '' ELSE ?4 END,
+             error_message = CASE WHEN ?2 = 'sent' THEN '' ELSE ?5 END,
+             sent_at = CASE WHEN ?2 = 'sent' THEN ?3 ELSE sent_at END,
+             last_target = CASE WHEN ?2 = 'sent' THEN ?6 ELSE last_target END,
+             expires_at = CASE WHEN ?2 = 'sent' THEN ?7 ELSE expires_at END
+             WHERE id = ?1 AND status = 'sending'",
+            params![
+                entry.item_id,
+                status,
+                now,
+                entry.code,
+                entry.message,
+                target_ref,
+                expiry
+            ],
+        )?;
+        if changed == 0
+            && conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM transfer_items WHERE id = ?1 AND status = 'sending')",
+                params![entry.item_id],
+                |r| r.get::<_, bool>(0),
+            )?
+        {
+            return Err(AppError::Conflict("条目状态未能保存".into()));
         }
-        tx.commit()?;
-        Ok(())
-    })
-}
-
-pub fn mark_sending(db: &Db, ids: &[String]) -> AppResult<()> {
-    db.with_conn(|conn| {
-        let tx = conn.unchecked_transaction()?;
-        let now = now_iso();
-        for id in ids {
-            tx.execute(
-                "UPDATE transfer_items SET status = 'sending', updated_at = ?2 WHERE id = ?1",
-                params![id, now],
-            )?;
-        }
-        tx.commit()?;
-        Ok(())
-    })
+    }
+    Ok(())
 }
 
 /// 完整正文（含溢出内容）：供执行层使用。

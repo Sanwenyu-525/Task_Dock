@@ -83,10 +83,11 @@ export const executeTransfer = (
   target: TransferTarget,
   options: TransferOptions = DEFAULT_OPTIONS,
   operationId?: string,
+  previewKey?: string,
 ) =>
   invokeCommand<TransferBatch>(
     "transfer_execute",
-    { ids, target, options, operationId },
+    { ids, target, options, operationId, previewKey },
     "transfer.execute",
   );
 

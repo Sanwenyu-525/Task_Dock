@@ -1162,6 +1162,14 @@ pub fn png_from_item(db: &Db, root: &Path, item_id: &str) -> Option<Vec<u8>> {
 
 pub use imp::ClipboardMonitor;
 
+/// 当前平台是否支持把文件对象（CF_HDROP）写入系统剪贴板。
+///
+/// 文件工作区的「复制到系统剪贴板」按它决定是否返回 `unsupported`；
+/// 前端另按宿主平台隐藏入口，两层互不替代。
+pub fn supports_file_export() -> bool {
+    imp::SUPPORTS_FILE_EXPORT
+}
+
 #[cfg(windows)]
 #[path = "platform/imp_windows/mod.rs"]
 mod imp;

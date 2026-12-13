@@ -3,38 +3,29 @@
 
 use super::*;
 
-/// 终态监控：轮询 `JobRegistry`（单一事实来源），完成即回写；最长 30 分钟。
-pub(crate) fn monitor(app: &AppHandle, batch_id: &str) {
-    for _ in 0..(30 * 60 * 2) {
-        std::thread::sleep(std::time::Duration::from_millis(500));
-        match refresh(app, batch_id) {
-            Ok(batch) => {
-                let _ = app.emit(BATCH_EVENT, &batch);
-                if matches!(
-                    batch.status.as_str(),
-                    "completed" | "partial" | "failed" | "cancelled"
-                ) {
-                    return;
-                }
-            }
-            Err(_) => return,
+/// 监控和前台查询共用收尾路径。等待上限只约束本线程，绝不代替文件任务裁决结果。
+pub(super) fn monitor(app: &AppHandle, batch_id: &str) {
+    if let Err(error) = refresh_with_budget(app, batch_id, std::time::Duration::from_secs(30 * 60))
+    {
+        tracing::warn!(code = error.code(), "工作篮批次对账未完成，可重新查询");
+    }
+}
+
+pub(super) fn retry_ids(entries: &[BatchEntry]) -> Vec<String> {
+    let mut ids = Vec::new();
+    for entry in entries {
+        if entry.status == "failed"
+            && entry.code != "FS_OP_CANCELLED"
+            && !crate::transfer::review::uncertain(&entry.code)
+            && !entries
+                .iter()
+                .any(|other| other.item_id == entry.item_id && other.status == "sent")
+            && !ids.contains(&entry.item_id)
+        {
+            ids.push(entry.item_id.clone());
         }
     }
-    if let Some(db) = app.try_state::<Arc<Db>>().map(|s| s.inner().clone()) {
-        let _ = batches::update(
-            &db,
-            batch_id,
-            BatchUpdate {
-                status: "failed",
-                ok: 0,
-                failed: 1,
-                skipped: 0,
-                entries: &[],
-                undo_state: None,
-                message: "发送超时：文件任务未在 30 分钟内结束",
-            },
-        );
-    }
+    ids
 }
 
 /// 失败重试：只重发该批次中真实失败的条目。
@@ -48,25 +39,24 @@ pub fn retry(
 ) -> AppResult<TransferBatch> {
     let db = app.state::<Arc<Db>>().inner().clone();
     let row = batches::load_row(&db, batch_id)?;
-    let entries: Vec<BatchEntry> = serde_json::from_str(&row.entries_json).unwrap_or_default();
-    let mut ids: Vec<String> = Vec::new();
-    for entry in entries.iter().filter(|e| e.status == "failed") {
-        if !ids.contains(&entry.item_id) {
-            ids.push(entry.item_id.clone());
-        }
+    if !fsops::is_terminal(&row.status) {
+        return Err(AppError::Conflict("批次尚未结束，请稍后再试".into()));
     }
+    let entries: Vec<BatchEntry> = serde_json::from_str(&row.entries_json)?;
+    let ids = retry_ids(&entries);
     if ids.is_empty() {
         return Err(AppError::Validation("该批次没有失败条目".into()));
     }
-    let plan: serde_json::Value =
-        serde_json::from_str(&row.plan_json).unwrap_or_else(|_| json!({}));
-    let stored: Option<TransferOptions> = plan
+    let plan: serde_json::Value = serde_json::from_str(&row.plan_json)?;
+    let stored = plan
         .get("options")
-        .and_then(|value| serde_json::from_value(value.clone()).ok());
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()?;
     let effective = stored.unwrap_or_else(|| options.clone());
     let target = TransferTarget {
         module: row.target_module.clone(),
         target_ref: row.target_ref.clone(),
     };
-    start(app, &ids, &target, &effective, None)
+    start_selected(app, &ids, &target, &effective, None, true, None)
 }

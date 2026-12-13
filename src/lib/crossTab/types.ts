@@ -88,6 +88,7 @@ export interface TransferFilter {
   status?: string;
   search?: string;
   pinnedOnly?: boolean;
+  trayOnly?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -153,6 +154,9 @@ export interface TargetValidation {
 }
 
 export interface TransferPreview {
+  /** 旧后端无此快照。确认时原样交回，不能沿用其他预览的值。 */
+  previewKey?: string;
+  reviewItems?: Array<{ itemId: string; title: string; reason: string; target: string | null }>;
   targetModule: string;
   targetRef: string;
   targetValid: boolean;

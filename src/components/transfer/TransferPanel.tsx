@@ -46,6 +46,7 @@ import { ADD_TO_TRAY_ACTION } from "../../lib/crossTab/modules/tray";
 import { executeAction, getAction, resolveAvailableActions } from "../../lib/crossTab/actionRegistry";
 import { openWorkbenchPageWithToast } from "../capsule/actions";
 import * as client from "../../lib/crossTab/transferClient";
+import { canBulkSelect, needsTransferReview } from "../../lib/crossTab/transferSelection";
 import type {
   TransferAddResult,
   TransferOptions,
@@ -56,6 +57,7 @@ import type { Notify } from "./ActionDispatcher";
 import SendToMenu from "./SendToMenu";
 import TargetPicker from "./TargetPicker";
 import TransferConfirmDialog from "./TransferConfirmDialog";
+import TransferBatchEntries from "./TransferBatchEntries";
 import "./transfer.css";
 
 const TARGET_KEY = "taskdock.transfer.target.v1";
@@ -161,7 +163,6 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
   const [clipLoading, setClipLoading] = useState(false);
   const [clipError, setClipError] = useState("");
   const [clipReload, setClipReload] = useState(0);
-  const [limit, setLimit] = useState(80);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [addReport, setAddReport] = useState<TransferAddResult | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
@@ -234,17 +235,13 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
     };
   }, [ownsInstance, tab, clipQuery, clipReload]);
 
-  const visible = useMemo(() => {
-    const rows = items.filter((item) => item.status !== "sent" || item.pinned);
-    return rows.slice(0, limit);
-  }, [items, limit]);
-
   const selectedCount = selection.length;
   const selectedItems = useMemo(
     () => items.filter((item) => selection.includes(item.id)),
     [items, selection],
   );
-  const allVisibleSelected = visible.length > 0 && visible.every((item) => selection.includes(item.id));
+  const selectable = items.filter(canBulkSelect);
+  const allVisibleSelected = selectable.length > 0 && selectable.every((item) => selection.includes(item.id));
   const allClipSelected = clipItems.length > 0 && clipItems.every((item) => clipSelected.includes(item.id));
 
   const selectedTextItems = useMemo(
@@ -440,7 +437,7 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
 
   // ── 拖拽：托盘内排序（真实接收端）+ 外部文本/链接投放 ────────────────
   function moveDraggedBefore(draggedId: string, targetId: string | null) {
-    const order = visible.map((item) => item.id).filter((id) => id !== draggedId);
+    const order = items.map((item) => item.id).filter((id) => id !== draggedId);
     const index = targetId ? order.indexOf(targetId) : order.length;
     order.splice(index < 0 ? order.length : index, 0, draggedId);
     void useTransferStore.getState().reorder(order);
@@ -698,6 +695,7 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
                 <input
                   type="checkbox"
                   checked={allVisibleSelected}
+                  disabled={selectable.length === 0}
                   aria-label={t("transfer.selectAll")}
                   onChange={(event) =>
                     event.target.checked
@@ -812,11 +810,11 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
           )}
 
           {error && <p className="tp-error">{error}</p>}
-          {loading && visible.length === 0 ? (
+          {loading && items.length === 0 ? (
             <div className="tp-empty">
               <Loader2 size={15} className="tp-spin" aria-hidden="true" /> {t("common.loading")}
             </div>
-          ) : visible.length === 0 ? (
+          ) : items.length === 0 ? (
             <div className="tp-empty">
               <Archive size={20} aria-hidden="true" />
               <p>{t("transfer.emptyTray")}</p>
@@ -836,7 +834,7 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
               }}
               onDrop={(event) => handleRowDrop(event, null)}
             >
-              {visible.map((item) => (
+              {items.map((item) => (
                 <li
                   key={item.id}
                   className={`tp-row${selection.includes(item.id) ? " is-selected" : ""}${
@@ -893,7 +891,10 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
                       </span>
                     )}
                   </button>
-                  <span className={`tp-status is-${item.status}`}>{t(`transfer.status.${item.status}` as never)}</span>
+                  <span className={`tp-status is-${item.status}`}>
+                    {needsTransferReview(item.errorCode) && item.status !== "sending"
+                      ? t("transfer.status.verify") : t(`transfer.status.${item.status}` as never)}
+                  </span>
                   <button
                     type="button"
                     className="icon-btn sm"
@@ -906,8 +907,13 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
               ))}
             </ul>
           )}
-          {visible.length < items.length && (
-            <button type="button" className="tp-load-more" onClick={() => setLimit((n) => Math.min(200, n + 80))}>
+          {items.length < total && (
+            <button
+              type="button"
+              className="tp-load-more"
+              disabled={loading}
+              onClick={() => void useTransferStore.getState().loadMore()}
+            >
               <ChevronDown size={13} aria-hidden="true" /> {t("transfer.loadMore")}
             </button>
           )}
@@ -947,7 +953,7 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
                 <Send size={12} aria-hidden="true" /> {t("transfer.sendToFiles")}
               </button>
             </div>
-            {selectedCount === 0 && visible.length > 0 && <p className="tp-hint">{t("transfer.emptySelectionHint")}</p>}
+            {selectedCount === 0 && items.length > 0 && <p className="tp-hint">{t("transfer.emptySelectionHint")}</p>}
           </footer>
         </>
       ) : (
@@ -1099,27 +1105,7 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
           </button>
         }
       >
-        {activeBatch && (
-          <div className="tp-report">
-            <ul className="tp-batch-entries">
-              {activeBatch.entries.map((entry, index) => (
-                <li key={`${entry.itemId}-${index}`} className={`is-${entry.status}`}>
-                  <span className="tp-batch-entry-label" data-tip={entry.label}>
-                    {entry.label}
-                  </span>
-                  <span className={`tp-status is-${entry.status === "sent" ? "sent" : entry.status === "skipped" ? "expired" : "failed"}`}>
-                    {entry.status === "sent"
-                      ? t("transfer.status.sent")
-                      : entry.status === "skipped"
-                        ? t("transfer.optionSkip")
-                        : t("transfer.status.failed")}
-                  </span>
-                  {entry.message && <span className="tp-batch-entry-msg">{entry.message}</span>}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        {activeBatch && <TransferBatchEntries entries={activeBatch.entries} />}
       </Dialog>
     </aside>
   );

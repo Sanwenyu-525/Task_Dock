@@ -248,3 +248,8 @@ fn reserved_windows_name_falls_back_to_safe_name() {
     assert_ne!(name, "CON.txt");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[path = "receipt_tests.rs"]
+mod receipt_tests;
+#[path = "reconciliation_tests.rs"]
+mod reconciliation_tests;

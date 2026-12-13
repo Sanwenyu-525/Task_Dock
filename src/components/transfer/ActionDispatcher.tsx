@@ -69,9 +69,6 @@ export function useActionDispatcher(notify: Notify): ActionDispatcherApi {
       size="sm"
       footer={
         <>
-          <button type="button" className="btn" onClick={() => setPending(null)}>
-            {t("common.cancel")}
-          </button>
           <button
             type="button"
             className="btn primary"
@@ -81,6 +78,9 @@ export function useActionDispatcher(notify: Notify): ActionDispatcherApi {
             }}
           >
             {t("common.confirm")}
+          </button>
+          <button type="button" className="btn" onClick={() => setPending(null)}>
+            {t("common.cancel")}
           </button>
         </>
       }

@@ -96,6 +96,7 @@ pub(crate) struct PlannedSkip {
 }
 
 pub(crate) struct Plan {
+    pub(crate) revisions: Vec<crate::transfer::review::Revision>,
     pub(crate) written: Vec<PlannedWrite>,
     pub(crate) skipped: Vec<PlannedSkip>,
     pub(crate) copies: Vec<PlannedPath>,
@@ -109,6 +110,7 @@ pub(crate) struct Plan {
 impl Plan {
     pub(crate) fn empty() -> Self {
         Self {
+            revisions: Vec::new(),
             written: Vec::new(),
             skipped: Vec::new(),
             copies: Vec::new(),

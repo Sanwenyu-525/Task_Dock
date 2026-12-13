@@ -44,6 +44,9 @@ pub fn preview(
     if ids.is_empty() {
         return Err(AppError::Validation("请先选择要发送的内容".into()));
     }
+    if ids.len() > MAX_ADD_BATCH {
+        return Err(AppError::Validation(format!("单批最多 {MAX_ADD_BATCH} 条")));
+    }
     options.validate()?;
     let validation = validate_target(target);
     db.with_conn(|conn| {
@@ -73,6 +76,8 @@ pub fn preview(
         };
         let planned_files = plan.written.len() + plan.copies.len() + plan.moves.len();
         Ok(TransferPreview {
+            preview_key: crate::transfer::review::key(&plan.revisions, target, options)?,
+            review_items: crate::transfer::review::required(conn, &items)?,
             target_module: target.module.clone(),
             target_ref: target.target_ref.clone(),
             target_valid: validation.valid,

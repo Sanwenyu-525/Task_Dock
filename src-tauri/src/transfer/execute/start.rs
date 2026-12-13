@@ -3,16 +3,185 @@
 
 use super::*;
 
-/// 提交真实任务：文本/图片写入 + 文件复制/移动，落库批次并启动终态监控。
-///
-/// 顺序保证：**先建批次 → 再提交任务 → 回填 jobIds**。任一任务提交失败都会取消
-/// 已提交的任务并把批次收尾为 failed，不留下用户看不见的后台文件操作。
+use std::collections::BTreeSet;
+use std::sync::Mutex;
+
+// 批次先于作业提交落库。只有本进程正在提交的 pending 批次需要等回填，
+// 重启遗留记录在下次查询时按结果未知处理，不会重新提交文件操作。
+static PREPARING: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+pub(super) struct PendingBatch(pub String);
+
+impl Drop for PendingBatch {
+    fn drop(&mut self) {
+        PREPARING
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.0);
+    }
+}
+
+pub(super) fn preparing(id: &str) -> bool {
+    PREPARING
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains(id)
+}
+
+pub(super) fn prepare_batch(
+    db: &Db,
+    plan: &Plan,
+    dir: &Path,
+    target: &TransferTarget,
+    options: &TransferOptions,
+    retry_only: bool,
+) -> AppResult<(PendingBatch, serde_json::Value)> {
+    if plan.copies.len() > fw::MAX_OP_PATHS || plan.moves.len() > fw::MAX_OP_PATHS {
+        return Err(AppError::Validation(format!(
+            "单个文件任务最多 {} 项",
+            fw::MAX_OP_PATHS
+        )));
+    }
+    // 只记录逐项回执的匹配键和工作篮 ID，不保存任务中的文本 / 图片正文。
+    let mut jobs = Vec::new();
+    let mut ids = Vec::new();
+    if !plan.written.is_empty() {
+        jobs.push(json!({
+            "kind": "write",
+            "items": plan.written.iter().map(|entry| {
+                ids.extend(entry.item_ids.iter().cloned());
+                json!({
+                    "itemIds": entry.item_ids,
+                    "target": dir.join(&entry.name).to_string_lossy(),
+                    "label": entry.label,
+                })
+            }).collect::<Vec<_>>(),
+        }));
+    }
+    for (kind, paths) in [("copy", &plan.copies), ("move", &plan.moves)] {
+        if !paths.is_empty() {
+            jobs.push(json!({
+                "kind": kind,
+                "items": paths.iter().map(|entry| {
+                    ids.push(entry.item_id.clone());
+                    json!({
+                        "itemIds": [&entry.item_id],
+                        "source": entry.path,
+                        "label": entry.label,
+                    })
+                }).collect::<Vec<_>>(),
+            }));
+        }
+    }
+    // 规划阶段已决定跳过的条目也要进入批次结果，用户才能看到「为什么没发」。
+    if !plan.skipped.is_empty() {
+        jobs.push(json!({
+            "jobId": "",
+            "kind": "skip",
+            "items": plan.skipped.iter().map(|entry| json!({
+                "itemIds": entry.item_ids.clone(),
+                "target": dir.join(&entry.name).to_string_lossy(),
+                "label": entry.label.clone(),
+                "reason": entry.reason.clone(),
+            })).collect::<Vec<_>>(),
+        }));
+    }
+
+    ids.sort_unstable();
+    ids.dedup();
+    let recorded = json!({
+        "jobs": jobs,
+        "missingSources": plan.unsupported.iter().filter(|e| ids.contains(&e.item_id))
+            .map(|e| &e.item_id).collect::<Vec<_>>(),
+        "targetDir": dir.to_string_lossy(),
+        "options": options,
+    });
+    let pending = PendingBatch(uuid::Uuid::new_v4().to_string());
+    PREPARING
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(pending.0.clone());
+    batches::create(
+        db,
+        NewBatch {
+            id: &pending.0,
+            target,
+            operation: if plan.moves.is_empty() {
+                "copy"
+            } else {
+                "move"
+            },
+            total: plan.units(),
+            plan: &recorded,
+            item_ids: &ids,
+            revisions: &plan.revisions,
+            retry_only,
+        },
+    )?;
+    Ok((pending, recorded))
+}
+
+pub(super) fn attach_submitted(
+    db: &Db,
+    id: &str,
+    recorded: &mut serde_json::Value,
+    job_ids: &[String],
+    submit_error: Option<&str>,
+) -> AppResult<()> {
+    let jobs = recorded["jobs"]
+        .as_array_mut()
+        .ok_or_else(|| AppError::Validation("批次缺少文件计划".into()))?;
+    let mut submitted = job_ids.iter();
+    for job in jobs.iter_mut().filter(|job| job["kind"] != "skip") {
+        if let Some(job_id) = submitted.next() {
+            job["jobId"] = json!(job_id);
+        } else if let Some(error) = submit_error {
+            job["submitError"] = json!(error);
+        } else {
+            return Err(AppError::Validation("批次缺少文件任务".into()));
+        }
+    }
+    batches::attach_jobs(db, id, job_ids, recorded)
+}
+
+pub(super) fn cancel_submitted(
+    registry: &fsops::JobRegistry,
+    batch_id: &str,
+    job_ids: &[String],
+    unattached: bool,
+) {
+    for id in job_ids {
+        if let Some(handle) = registry.get(id) {
+            if unattached {
+                handle
+                    .inner
+                    .unattached_batch
+                    .get_or_init(|| batch_id.to_string());
+            }
+            handle.cancel();
+        }
+    }
+}
+
 pub fn start(
     app: &AppHandle,
     ids: &[String],
     target: &TransferTarget,
     options: &TransferOptions,
     operation_id: Option<String>,
+    preview_key: Option<&str>,
+) -> AppResult<TransferBatch> {
+    start_selected(app, ids, target, options, operation_id, false, preview_key)
+}
+
+pub(super) fn start_selected(
+    app: &AppHandle,
+    ids: &[String],
+    target: &TransferTarget,
+    options: &TransferOptions,
+    operation_id: Option<String>,
+    retry_only: bool,
+    preview_key: Option<&str>,
 ) -> AppResult<TransferBatch> {
     if ids.is_empty() {
         return Err(AppError::Validation("请先选择要发送的内容".into()));
@@ -31,16 +200,21 @@ pub fn start(
 
     let db = app.state::<Arc<Db>>().inner().clone();
     let root = clipboard_root(app);
-    let (plan, _items) = db.with_conn(|conn| {
-        let items = store::load_items_in_conn(conn, ids)?;
-        if items.len() != ids.len() {
+    let plan = db.with_conn(|conn| {
+        let mut items = store::load_items_in_conn(conn, ids)?;
+        if retry_only {
+            items.retain(|item| item.status == "failed");
+            if items.is_empty() {
+                return Err(AppError::Validation("没有仍可重试的失败条目".into()));
+            }
+        } else if items.len() != ids.len() {
             return Err(AppError::Validation(
                 "部分条目已不存在，请刷新工作篮后重试".into(),
             ));
         }
-        let plan = build_plan(conn, &root, &items, &dir, options)?;
-        Ok((plan, items))
+        build_plan(conn, &root, &items, &dir, options)
     })?;
+    crate::transfer::review::check(&plan.revisions, target, options, preview_key)?;
     if plan.written.is_empty() && plan.copies.is_empty() && plan.moves.is_empty() {
         let reason = plan
             .skipped
@@ -51,84 +225,8 @@ pub fn start(
         return Err(AppError::Validation(format!("没有可发送的内容：{reason}")));
     }
 
-    let mut job_map: Vec<serde_json::Value> = Vec::new();
-    // 真正会执行的条目（被跳过的条目保持 ready，用户可改策略后重发）。
-    let mut all_item_ids: Vec<String> = Vec::new();
-    for entry in &plan.written {
-        all_item_ids.extend(entry.item_ids.clone());
-    }
-    for entry in plan.copies.iter().chain(plan.moves.iter()) {
-        all_item_ids.push(entry.item_id.clone());
-    }
-
-    // 撤销路径在规划阶段就能确定（新建/复制的目标文件名），不依赖任务提交结果：
-    // 先算清楚再建批次，避免「批次已建但 undo_payload 为空」。
-    let mut undo_paths: Vec<String> = Vec::new();
-    for entry in &plan.written {
-        undo_paths.push(dir.join(&entry.name).to_string_lossy().to_string());
-    }
-    if options.file_operation != "move" {
-        for entry in &plan.copies {
-            undo_paths.push(
-                dir.join(file_name_of(Path::new(&entry.path)))
-                    .to_string_lossy()
-                    .to_string(),
-            );
-        }
-    }
-
-    // 规划阶段已决定跳过的条目也要进入批次结果，用户才能看到「为什么没发」。
-    if !plan.skipped.is_empty() {
-        job_map.push(json!({
-            "jobId": "",
-            "kind": "skip",
-            "items": plan.skipped.iter().map(|entry| json!({
-                "itemIds": entry.item_ids.clone(),
-                "target": dir.join(&entry.name).to_string_lossy(),
-                "label": entry.label.clone(),
-                "reason": entry.reason.clone(),
-            })).collect::<Vec<_>>(),
-        }));
-    }
-
-    let total_units = plan.units();
-    let undo_state = if undo_paths.is_empty() {
-        "unavailable"
-    } else if plan.moves.is_empty() {
-        "available"
-    } else {
-        "partial"
-    };
-    // 先建批次（preparing）：后续任何提交失败都能被用户看到，而不是只有后台任务。
-    let batch_id = batches::create(
-        &db,
-        NewBatch {
-            target,
-            operation: if plan.moves.is_empty() {
-                "copy"
-            } else {
-                "move"
-            },
-            // 迁移 79 的状态白名单里没有 preparing：pending 表示「批次已建、任务未提交完」。
-            status: "pending",
-            total: total_units,
-            plan: json!({
-                "jobs": job_map,
-                "targetDir": dir.to_string_lossy(),
-                "options": options,
-            }),
-            job_ids: Vec::new(),
-            undo_kind: if undo_paths.is_empty() {
-                "none"
-            } else {
-                "recycle"
-            },
-            undo_payload: json!({ "paths": undo_paths }),
-            undo_state,
-            message: "正在准备文件任务",
-        },
-    )?;
-
+    let (pending, mut recorded) = prepare_batch(&db, &plan, &dir, target, options, retry_only)?;
+    let batch_id = pending.0.clone();
     let mut job_ids: Vec<String> = Vec::new();
     let mut submit_error: Option<String> = None;
 
@@ -168,7 +266,7 @@ pub fn start(
             }
             let paths: Vec<String> = list.iter().map(|p| p.path.clone()).collect();
             let started = if kind == "copy" {
-                fsops::start_copy(
+                fsops::start_transfer_copy(
                     app,
                     paths,
                     dir.to_string_lossy().to_string(),
@@ -176,7 +274,7 @@ pub fn start(
                     operation_id.clone(),
                 )
             } else {
-                fsops::start_move(
+                fsops::start_transfer_move(
                     app,
                     paths,
                     dir.to_string_lossy().to_string(),
@@ -196,38 +294,38 @@ pub fn start(
         }
     }
 
-    if let Some(error) = submit_error {
-        // 补偿：取消已提交的任务（pending 直接终止，running 在批次边界停止）。
-        let registry = app.state::<Arc<fsops::JobRegistry>>().inner().clone();
-        for job_id in &job_ids {
-            if let Some(handle) = registry.get(job_id) {
-                handle.cancel();
-            }
+    let attached = attach_submitted(
+        &db,
+        &batch_id,
+        &mut recorded,
+        &job_ids,
+        submit_error.as_deref(),
+    );
+    if submit_error.is_some() || attached.is_err() {
+        // 取消只是请求，已经完成的操作仍按真实逐项回执结算。
+        let registry = app.state::<Arc<fsops::JobRegistry>>();
+        cancel_submitted(&registry, &batch_id, &job_ids, attached.is_err());
+    }
+    drop(pending);
+    attached?;
+    let batch = if submit_error.is_some() {
+        refresh(app, &batch_id)?
+    } else {
+        batches::get(&db, &batch_id)?
+    };
+    if !fsops::is_terminal(&batch.status) {
+        let app = app.clone();
+        if std::thread::Builder::new()
+            .spawn(move || monitor(&app, &batch_id))
+            .is_err()
+        {
+            tracing::warn!("工作篮后台监控未能启动，仍可查询批次结果");
         }
-        let _ = batches::update(
-            &db,
-            &batch_id,
-            BatchUpdate {
-                status: "failed",
-                ok: 0,
-                failed: total_units.max(1),
-                skipped: 0,
-                entries: &[],
-                undo_state: Some("unavailable"),
-                message: &error,
-            },
-        );
-        let _ = tiers_emit(app, &db, &batch_id);
+    }
+    if let Some(error) = submit_error {
         return Err(AppError::Unavailable(format!(
-            "{error}（已取消已提交的任务）"
+            "{error}，请核对已提交任务的实际结果"
         )));
     }
-
-    batches::attach_jobs(&db, &batch_id, &job_ids, "running", "正在发送")?;
-    let _ = store::mark_sending(&db, &all_item_ids);
-    let batch = batches::get(&db, &batch_id)?;
-    let app_clone = app.clone();
-    let batch_clone = batch_id.clone();
-    std::thread::spawn(move || monitor(&app_clone, &batch_clone));
     Ok(batch)
 }

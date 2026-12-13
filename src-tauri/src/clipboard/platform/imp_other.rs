@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// 非 Windows 平台没有 CF_HDROP 语义。
+pub const SUPPORTS_FILE_EXPORT: bool = false;
+
 pub fn current_sequence() -> u32 {
     0
 }

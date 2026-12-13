@@ -3,7 +3,7 @@
 //! 边界：
 //! - **只读**：只读取目录项元数据（名称、大小、类型），不打开文件内容、不写入、不删除；
 //! - 不跟随符号链接 / reparse point（junction），避免把目录外的数据算进来或形成环；
-//! - 有硬上限（条目数 / 时间预算 / 递归深度），超限标记 `truncated`，结果按「已扫描部分」展示；
+//! - 条目/深度有硬上限；8 秒为协作预算，无法抢占单次系统 IO，超限显示已扫描部分；
 //! - 无法读取的目录计入 `skipped_errors`，链接计入 `skipped_links`，不静默当成 0；
 //! - 只接受本地盘符路径（`C:\...`）；网络/UNC 路径暂不支持，避免长时间阻塞。
 
@@ -11,10 +11,15 @@ use std::cmp::Reverse;
 use std::collections::{BinaryHeap, VecDeque};
 use std::fs::ReadDir;
 use std::path::{Path, PathBuf};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
+use super::{analysis_local_path::ensure_local_root, analysis_protection::ScanScope};
 use crate::error::{AppError, AppResult};
 
 /// 单次分析最多检查的文件系统条目数。
@@ -25,6 +30,8 @@ const TIME_BUDGET: Duration = Duration::from_secs(8);
 const MAX_DEPTH: usize = 40;
 /// 每个分支一轮最多执行的目录遍历步骤。
 const BRANCH_BATCH: usize = 16;
+/// 每个分支最多持有一个 ReadDir；限制同时打开的目录句柄。
+const MAX_ACTIVE_BRANCHES: usize = 64;
 /// 返回的直接子目录数量上限。
 const MAX_FOLDERS: usize = 40;
 /// 返回的最大文件数量上限。
@@ -69,6 +76,10 @@ pub struct DiskScanReport {
     pub skipped_errors: u64,
     /// 达到条目/时间/深度上限：结果为已扫描部分。
     pub truncated: bool,
+    /// 用户取消时保留已统计部分，不宣称完整。
+    pub cancelled: bool,
+    /// 排除的应用数据目录或其内部项；不包含这些树的名称、文件数和规模。
+    pub excluded_protected: u64,
     pub elapsed_ms: u64,
     /// 直接子目录，按占用降序。
     pub folders: Vec<DiskScanFolder>,
@@ -90,11 +101,20 @@ struct Walk {
     root_files_bytes: u64,
     root_files: u64,
     largest: BinaryHeap<Reverse<(u64, PathBuf)>>,
+    cancel: Option<Arc<AtomicBool>>,
+    scope: ScanScope,
+    excluded_protected: u64,
 }
 
 impl Walk {
     fn out_of_budget(&self) -> bool {
-        self.entries_left == 0 || self.started.elapsed() >= self.budget
+        self.entries_left == 0 || self.started.elapsed() >= self.budget || self.cancelled()
+    }
+
+    fn cancelled(&self) -> bool {
+        self.cancel
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Relaxed))
     }
 
     fn remember_file(&mut self, size: u64, path: &Path) {
@@ -114,21 +134,49 @@ pub fn scan(path: &Path) -> AppResult<DiskScanReport> {
     scan_with_limits(path, MAX_ENTRIES, TIME_BUDGET, MAX_DEPTH)
 }
 
+pub(super) fn scan_cancellable(
+    path: &Path,
+    cancel: Arc<AtomicBool>,
+    protected: &[PathBuf],
+) -> AppResult<DiskScanReport> {
+    scan_controlled(
+        path,
+        MAX_ENTRIES,
+        TIME_BUDGET,
+        MAX_DEPTH,
+        Some(cancel),
+        protected,
+    )
+}
+
 fn scan_with_limits(
     path: &Path,
     max_entries: usize,
     budget: Duration,
     max_depth: usize,
 ) -> AppResult<DiskScanReport> {
+    scan_controlled(path, max_entries, budget, max_depth, None, &[])
+}
+
+fn scan_controlled(
+    path: &Path,
+    max_entries: usize,
+    budget: Duration,
+    max_depth: usize,
+    cancel: Option<Arc<AtomicBool>>,
+    protected: &[PathBuf],
+) -> AppResult<DiskScanReport> {
+    let started = Instant::now();
     let normalized = normalize_path(path)?;
     let root = Path::new(&normalized);
+    ensure_local_root(root)?;
+    let scope = ScanScope::new(root, protected)?;
     let metadata = std::fs::symlink_metadata(root)
         .map_err(|_| AppError::NotFound("目录不存在或不可读取".into()))?;
     if !metadata.is_dir() || crate::shelf::is_reparse_point(&metadata) {
         return Err(AppError::Validation("只能分析普通目录".into()));
     }
 
-    let started = Instant::now();
     let mut walk = Walk {
         started,
         entries_left: max_entries,
@@ -143,6 +191,9 @@ fn scan_with_limits(
         root_files_bytes: 0,
         root_files: 0,
         largest: BinaryHeap::new(),
+        cancel,
+        scope,
+        excluded_protected: 0,
     };
 
     // 先列出根的直接子目录，保证空目录也能显示。
@@ -160,6 +211,10 @@ fn scan_with_limits(
                     continue;
                 };
                 let child = item.path();
+                if walk.scope.excludes(&child) {
+                    walk.excluded_protected += 1;
+                    continue;
+                }
                 let Ok(child_meta) = std::fs::symlink_metadata(&child) else {
                     walk.skipped_errors = walk.skipped_errors.saturating_add(1);
                     continue;
@@ -198,18 +253,25 @@ fn scan_with_limits(
     }
 
     let mut folders = Vec::with_capacity(branches.len());
+    let mut active: VecDeque<_> = branches
+        .drain(..branches.len().min(MAX_ACTIVE_BRANCHES))
+        .collect();
     while !walk.out_of_budget() {
-        let Some(mut branch) = branches.pop_front() else {
+        let Some(mut branch) = active.pop_front() else {
             break;
         };
         if branch.advance(&mut walk) {
-            branches.push_back(branch);
+            active.push_back(branch);
         } else {
             folders.push(branch.folder);
+            if let Some(next) = branches.pop_front() {
+                active.push_back(next);
+            }
         }
     }
-    if !branches.is_empty() {
+    if !active.is_empty() || !branches.is_empty() {
         walk.truncated = true;
+        folders.extend(active.into_iter().map(|branch| branch.folder));
         folders.extend(branches.into_iter().map(|branch| branch.folder));
     }
 
@@ -250,6 +312,8 @@ fn scan_with_limits(
         skipped_links: walk.skipped_links,
         skipped_errors: walk.skipped_errors,
         truncated: walk.truncated,
+        cancelled: walk.cancelled(),
+        excluded_protected: walk.excluded_protected,
         elapsed_ms: started.elapsed().as_millis() as u64,
         folders,
         files,
@@ -278,6 +342,10 @@ impl Branch {
                     walk.truncated = true;
                     continue;
                 }
+                if walk.scope.excludes_current_dir(&dir) {
+                    walk.excluded_protected += 1;
+                    continue;
+                }
                 // 排队期间目录可能已被替换，打开前重新检查链接属性。
                 let Ok(metadata) = std::fs::symlink_metadata(&dir) else {
                     walk.skipped_errors = walk.skipped_errors.saturating_add(1);
@@ -287,10 +355,12 @@ impl Branch {
                     walk.skipped_links = walk.skipped_links.saturating_add(1);
                     continue;
                 }
-                self.folder.bytes.get_or_insert(0);
-                self.folder.files.get_or_insert(0);
                 match std::fs::read_dir(dir) {
-                    Ok(entries) => self.current = Some((entries, depth)),
+                    Ok(entries) => {
+                        self.folder.bytes.get_or_insert(0);
+                        self.folder.files.get_or_insert(0);
+                        self.current = Some((entries, depth));
+                    }
                     Err(_) => walk.skipped_errors = walk.skipped_errors.saturating_add(1),
                 }
                 continue;
@@ -305,6 +375,10 @@ impl Branch {
                 continue;
             };
             let path = item.path();
+            if walk.scope.excludes(&path) {
+                walk.excluded_protected += 1;
+                continue;
+            }
             let Ok(metadata) = std::fs::symlink_metadata(&path) else {
                 walk.skipped_errors = walk.skipped_errors.saturating_add(1);
                 continue;
@@ -370,163 +444,4 @@ fn parent_display(root: &Path) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::fs;
-
-    fn temp_root(label: &str) -> PathBuf {
-        let root =
-            std::env::temp_dir().join(format!("td-analysis-{label}-{}", uuid::Uuid::new_v4()));
-        fs::create_dir_all(&root).unwrap();
-        root
-    }
-
-    #[test]
-    fn aggregates_direct_children_and_root_files() {
-        let root = temp_root("aggregate");
-        fs::create_dir_all(root.join("alpha")).unwrap();
-        fs::create_dir_all(root.join("beta/nested")).unwrap();
-        fs::write(root.join("alpha/a.bin"), vec![0u8; 100]).unwrap();
-        fs::write(root.join("alpha/b.bin"), vec![0u8; 100]).unwrap();
-        fs::write(root.join("beta/nested/c.bin"), vec![0u8; 50]).unwrap();
-        fs::write(root.join("root.txt"), vec![0u8; 10]).unwrap();
-
-        let report = scan(&root).unwrap();
-        assert_eq!(report.total_bytes, 260);
-        assert_eq!(report.total_files, 4);
-        assert_eq!(report.root_files_bytes, 10);
-        assert_eq!(report.root_files, 1);
-        assert_eq!(report.folders.len(), 2);
-        assert_eq!(report.folders[0].name, "alpha");
-        assert_eq!(report.folders[0].bytes, Some(200));
-        assert_eq!(report.folders[0].files, Some(2));
-        assert_eq!(report.folders[1].name, "beta");
-        assert_eq!(report.folders[1].bytes, Some(50));
-        assert!(!report.truncated);
-        assert_eq!(
-            report.parent.as_deref(),
-            Some(root.parent().unwrap().to_string_lossy().as_ref())
-        );
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn caps_largest_files_and_keeps_descending_order() {
-        let root = temp_root("largest");
-        // 35 个文件 → 只返回最大的 30 个（1..=35 中的 6..=35）。
-        for index in 1..=35u8 {
-            fs::write(
-                root.join(format!("f{index:02}.bin")),
-                vec![0u8; index as usize],
-            )
-            .unwrap();
-        }
-        let report = scan_with_limits(&root, 10_000, Duration::from_secs(5), 8).unwrap();
-        assert_eq!(report.files.len(), MAX_FILES);
-        assert_eq!(report.files.first().map(|f| f.bytes), Some(35));
-        assert_eq!(
-            report.files.last().map(|f| f.bytes),
-            Some(35 - (MAX_FILES as u64 - 1))
-        );
-        assert!(report
-            .files
-            .windows(2)
-            .all(|pair| pair[0].bytes >= pair[1].bytes));
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn zero_time_budget_marks_truncated() {
-        let root = temp_root("budget");
-        fs::create_dir_all(root.join("a")).unwrap();
-        fs::write(root.join("a/x.bin"), vec![0u8; 10]).unwrap();
-        let report = scan_with_limits(&root, 10_000, Duration::ZERO, 8).unwrap();
-        assert!(report.truncated, "零预算必须标记为不完整");
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn unscanned_folders_are_null_not_zero_and_sort_last() {
-        let root = temp_root("unscanned");
-        fs::create_dir_all(root.join("first")).unwrap();
-        fs::create_dir_all(root.join("second")).unwrap();
-        // 根目录列出 2 个子目录后预算耗尽：两个都应标记为未扫描。
-        let report = scan_with_limits(&root, 2, Duration::from_secs(5), 8).unwrap();
-        assert!(report.truncated);
-        assert_eq!(report.folders.len(), 2);
-        assert!(report.folders.iter().all(|folder| folder.bytes.is_none()));
-        assert!(report.folders.iter().all(|folder| folder.files.is_none()));
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn large_top_level_directories_share_the_scan_budget() {
-        let root = temp_root("fair-budget");
-        for name in ["alpha", "beta"] {
-            let child = root.join(name);
-            fs::create_dir(&child).unwrap();
-            for index in 0..32 {
-                fs::write(child.join(format!("{index:02}.bin")), b"x").unwrap();
-            }
-        }
-
-        let result = scan_with_limits(&root, 22, Duration::from_secs(5), 8);
-        fs::remove_dir_all(root).unwrap();
-        let report = result.unwrap();
-        assert!(report.truncated);
-        assert_eq!(report.total_files, 20);
-        assert_eq!(report.folders.len(), 2);
-        assert!(report
-            .folders
-            .iter()
-            .all(|folder| folder.files.unwrap_or(0) > 0));
-    }
-
-    #[test]
-    fn depth_limit_only_skips_the_overdeep_subtree() {
-        let root = temp_root("depth-budget");
-        fs::create_dir_all(root.join("alpha/deep/skipped")).unwrap();
-        fs::create_dir_all(root.join("beta")).unwrap();
-        fs::write(root.join("alpha/deep/skipped/hidden.bin"), b"x").unwrap();
-        fs::write(root.join("beta/visible.bin"), b"abc").unwrap();
-
-        let result = scan_with_limits(&root, 100, Duration::from_secs(5), 2);
-        fs::remove_dir_all(root).unwrap();
-        let report = result.unwrap();
-        assert!(report.truncated);
-        assert_eq!(report.total_bytes, 3);
-        assert_eq!(report.total_files, 1);
-        assert_eq!(report.folders[0].name, "beta");
-    }
-
-    #[test]
-    fn rejects_relative_paths_and_files() {
-        assert!(scan(Path::new("relative")).is_err());
-        let root = temp_root("file-root");
-        let file = root.join("x.bin");
-        fs::write(&file, b"x").unwrap();
-        assert!(scan(&file).is_err());
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn skips_symlinked_directories_instead_of_following_them() {
-        let root = temp_root("link");
-        let outside = temp_root("outside");
-        fs::write(outside.join("big.bin"), vec![0u8; 4096]).unwrap();
-        #[cfg(windows)]
-        {
-            // 无权限创建符号链接时跳过该断言（环境限制，不是代码缺陷）。
-            if std::os::windows::fs::symlink_dir(&outside, root.join("link")).is_err() {
-                fs::remove_dir_all(root).ok();
-                fs::remove_dir_all(outside).ok();
-                return;
-            }
-        }
-        let report = scan(&root).unwrap();
-        assert_eq!(report.total_bytes, 0, "不得统计链接指向的外部数据");
-        assert!(report.skipped_links >= 1);
-        fs::remove_dir_all(root).ok();
-        fs::remove_dir_all(outside).ok();
-    }
-}
+mod tests;

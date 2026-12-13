@@ -1244,6 +1244,10 @@
   color: var(--text-tertiary);
 }
 
+.clip-filter-pane > .clip-side-hint {
+  text-align: center;
+}
+
 /* 批量操作条在窄内容区允许换行：按钮再多也不横向溢出/被裁切 */
 .clipboard-page .clip-selectbar {
   flex-wrap: wrap;

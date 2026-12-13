@@ -229,6 +229,7 @@ mod tests {
                     status: "unknown",
                     drive_letters: vec!["C:".into()],
                     mount_paths: vec!["C:\\".into()],
+                    mount_paths_error_code: None,
                     total_bytes: Some(100),
                     available_bytes: Some(42),
                     capabilities: VolumeCapabilities {

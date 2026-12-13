@@ -8,6 +8,9 @@
 //! 不注册后台轮询、不结束任何进程、不读取命令行。
 
 mod analysis;
+mod analysis_local_path;
+mod analysis_protection;
+mod analysis_tasks;
 
 mod diagnostics;
 
@@ -22,6 +25,7 @@ mod user_junk;
 pub(crate) mod volumes;
 
 pub use analysis::{DiskScanFile, DiskScanFolder, DiskScanReport};
+pub use analysis_tasks::{analyze_disk_task, cancel_disk_analysis};
 
 pub use diagnostics::{CpuSampler, ProcessDiagnostics, SelfProcessSnapshot};
 

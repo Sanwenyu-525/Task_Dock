@@ -252,20 +252,7 @@ pub fn init_schema(conn: &Connection) -> AppResult<()> {
 
 fn like_pattern(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    // 转义 LIKE 元字符，避免用户输入 `%` 变成全表匹配。
-    let mut escaped = String::with_capacity(trimmed.len() + 2);
-    escaped.push('%');
-    for ch in trimmed.chars() {
-        if matches!(ch, '%' | '_' | '\\') {
-            escaped.push('\\');
-        }
-        escaped.push(ch);
-    }
-    escaped.push('%');
-    Some(escaped)
+    (!trimmed.is_empty()).then(|| crate::db::like_pattern(trimmed))
 }
 
 fn kind_clause(kind: &str) -> Option<&'static str> {

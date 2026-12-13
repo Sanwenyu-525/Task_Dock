@@ -6,13 +6,15 @@
 //! - 只有当前参数与快照完全一致时「确认发送」才可用；
 //! - 执行使用**快照参数**，不是当前表单状态；重新预览会重新校验目标目录。
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { Dialog, Select } from "../ui";
+import { Checkbox, Dialog, Select } from "../ui";
 import { errorMessage } from "../../lib/errors";
 import * as client from "../../lib/crossTab/transferClient";
 import {
   createSnapshot,
+  optionsKey,
+  selectionKey,
   snapshotMatches,
   type PreviewSnapshot,
 } from "../../lib/crossTab/previewSnapshot";
@@ -46,143 +48,133 @@ export default function TransferConfirmDialog({
   const [preview, setPreview] = useState<TransferPreview | null>(null);
   const [snapshot, setSnapshot] = useState<PreviewSnapshot | null>(null);
   const [previewError, setPreviewError] = useState("");
-  const [previewing, setPreviewing] = useState(false);
-  const [executing, setExecuting] = useState(false);
+  const [reviewed, setReviewed] = useState(false);
+  const [pending, setPending] = useState<"preview" | "confirm" | null>(null);
   const version = useRef(0);
-  const runSeq = useRef(0);
+  const activeRequest = useRef<symbol | null>(null);
 
-  const current = useMemo(
-    () => ({ ids, target: target ?? { module: "files", ref: "" }, options }),
-    [ids, target, options],
-  );
-  const fresh = snapshotMatches(snapshot, current);
+  const selected = selectionKey(ids);
+  const settings = optionsKey(options);
+  const targetRef = target?.ref.trim();
+  const fresh = !!target && snapshotMatches(snapshot, { ids, target, options });
+  const reviewItems = preview?.reviewItems ?? [];
+  const blocked = !preview?.targetValid || !fresh || !!pending || (reviewItems.length > 0 && !reviewed);
 
-  const runPreview = useCallback(async () => {
-    const request = ++runSeq.current;
-    if (!target || !target.ref.trim()) {
+  // 按快照的参数语义失效，避免父组件重建等值对象打断请求。关闭、卸载也要丢弃迟到的校验。
+  useLayoutEffect(() => {
+    setPending(null);
+    setReviewed(false);
+    setSnapshot(null);
+    if (!open) {
       setPreview(null);
-      setSnapshot(null);
-      setPreviewError(t("transfer.targetRequired"));
-      return;
+      setPreviewError("");
     }
-    if (ids.length === 0) {
-      setPreview(null);
-      setSnapshot(null);
-      setPreviewError(t("transfer.emptySelectionHint"));
-      return;
-    }
-    setPreviewing(true);
-    setPreviewError("");
-    try {
-      // 每次预览都重新校验目标：目录可能被删除/改名。
-      const validation = await client.validateTarget(target);
-      if (request !== runSeq.current) return;
-      if (!validation.valid) {
-        setPreview(null);
-        setSnapshot(null);
-        setPreviewError(validation.message || t("transfer.targetInvalid"));
-        return;
-      }
-      const result = await client.previewTransfer(ids, target, options);
-      if (request !== runSeq.current) return;
-      version.current += 1;
-      setPreview(result);
-      setSnapshot(createSnapshot({ ids, target, options }, version.current));
-    } catch (error) {
-      if (request !== runSeq.current) return;
-      setPreview(null);
-      setSnapshot(null);
-      setPreviewError(errorMessage(error));
-    } finally {
-      if (request === runSeq.current) setPreviewing(false);
-    }
-  }, [ids, options, t, target]);
+    return () => { activeRequest.current = null; };
+  }, [open, selected, settings, target?.module, targetRef]);
 
   useEffect(() => {
-    if (!open) {
-      runSeq.current += 1;
-      setPreview(null);
-      setSnapshot(null);
-      setPreviewError("");
-      setPreviewing(false);
-      setExecuting(false);
-      return;
-    }
-    void runPreview();
+    if (open) void run("preview");
     // 只在打开时自动预览一次；后续参数变化需要用户显式「更新预览」。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  async function confirm() {
-    if (!snapshot || !fresh) {
-      onNotify(t("transfer.previewStale"), "warning");
+  function dismiss() {
+    activeRequest.current = null;
+    setPending(null);
+    onClose();
+  }
+
+  async function run(action: "preview" | "confirm") {
+    if (!open || activeRequest.current) return;
+    if (action === "confirm" && blocked) {
+      if (!fresh) onNotify(t("transfer.previewStale"), "warning");
       return;
     }
-    // 执行前再校验一次目标（目录可能在预览后被删除）。
-    const targetToUse: TransferTarget = { module: snapshot.targetModule, ref: snapshot.targetRef };
-    const validation = await client.validateTarget(targetToUse);
-    if (!validation.valid) {
-      setPreview(null);
-      setSnapshot(null);
-      setPreviewError(validation.message || t("transfer.targetInvalid"));
-      onNotify(validation.message || t("transfer.targetInvalid"), "error");
-      return;
-    }
-    setExecuting(true);
+    const request = Symbol(action);
+    activeRequest.current = request;
+    setPending(action);
+    setPreviewError("");
+    if (action === "preview") setReviewed(false);
     try {
-      // 用快照参数执行，杜绝「预览 A、执行 B」。
-      const batch = await useTransferStore
-        .getState()
-        .send(snapshot.itemIds, targetToUse, snapshot.options);
+      if (!target || !targetRef) throw new Error(t("transfer.targetRequired"));
+      if (!ids.length) throw new Error(t("transfer.emptySelectionHint"));
+      const plan = action === "preview" ? createSnapshot({ ids, target, options }, ++version.current) : snapshot;
+      if (!plan) return;
+      const destination = { module: plan.targetModule, ref: plan.targetRef };
+      // 目录可能被删除或改名，预览与确认都要校验同一份规范化参数。
+      const validation = await client.validateTarget(destination);
+      if (activeRequest.current !== request) return;
+      if (!validation.valid) throw new Error(validation.message || t("transfer.targetInvalid"));
+      if (action === "preview") {
+        const result = await client.previewTransfer(plan.itemIds, destination, plan.options);
+        if (activeRequest.current !== request) return;
+        setPreview(result);
+        setSnapshot(plan);
+        return;
+      }
+      const batch = await useTransferStore.getState().send(plan.itemIds, destination, plan.options, preview?.previewKey);
+      if (activeRequest.current !== request) return;
       onNotify(t("transfer.started", { count: batch.total }), "success");
       onExecuted?.(batch);
       onClose();
     } catch (error) {
-      onNotify(errorMessage(error), "error");
+      if (activeRequest.current !== request) return;
+      const message = errorMessage(error);
+      setPreview(null);
+      setSnapshot(null);
+      setPreviewError(message);
+      if (action === "confirm") onNotify(message, "error");
     } finally {
-      setExecuting(false);
+      if (activeRequest.current === request) {
+        activeRequest.current = null;
+        setPending(null);
+      }
     }
   }
 
-  const blocked = !preview?.targetValid || !fresh || previewing || executing;
+  const previewing = pending === "preview";
 
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={dismiss}
       title={t("transfer.previewTitle")}
       size="md"
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button type="button" className="btn" disabled={previewing || !preview} onClick={() => void runPreview()}>
+          <button type="button" className="btn" disabled={!!pending} onClick={() => void run("preview")}>
             {previewing ? <Loader2 size={12} className="tp-spin" /> : null} {t("transfer.repreview")}
           </button>
           <button
             type="button"
             className="btn primary"
             disabled={blocked}
-            data-tip={!fresh ? t("transfer.previewStale") : undefined}
-            onClick={() => void confirm()}
+            data-tip={preview && !fresh ? t("transfer.previewStale") : undefined}
+            onClick={() => void run("confirm")}
           >
-            {executing ? <Loader2 size={12} className="tp-spin" /> : null} {t("transfer.confirmSend")}
+            {pending === "confirm" ? <Loader2 size={12} className="tp-spin" /> : null} {t("transfer.confirmSend")}
+          </button>
+          <button type="button" className="btn" onClick={dismiss}>
+            {t("common.cancel")}
           </button>
         </>
       }
     >
       {previewError ? (
-        <p className="tp-error">{previewError}</p>
+        <p className="tp-error" role="alert">{previewError}</p>
       ) : preview ? (
         <div className="tp-preview">
           <p className="tp-preview-target">
             {t("transfer.previewTarget")} <code>{preview.targetRef}</code>
           </p>
+          {!preview.targetValid && (
+            <p className="tp-error" role="alert">{preview.targetMessage || t("transfer.targetInvalid")}</p>
+          )}
           <div className="tp-preview-options">
             <label>
               <span>{t("transfer.optionTextFormat")}</span>
               <Select
+                disabled={!!pending}
                 value={options.textFormat}
                 options={[
                   { value: "txt", label: t("transfer.optionTxt") },
@@ -197,6 +189,7 @@ export default function TransferConfirmDialog({
             <label>
               <span>{t("transfer.optionTextMode")}</span>
               <Select
+                disabled={!!pending}
                 value={options.textMode}
                 options={[
                   { value: "separate", label: t("transfer.optionSeparate") },
@@ -211,6 +204,7 @@ export default function TransferConfirmDialog({
             <label>
               <span>{t("transfer.optionFileOperation")}</span>
               <Select
+                disabled={!!pending}
                 value={options.fileOperation}
                 options={[
                   { value: "copy", label: t("transfer.optionCopy") },
@@ -225,6 +219,7 @@ export default function TransferConfirmDialog({
             <label>
               <span>{t("transfer.optionUrlMode")}</span>
               <Select
+                disabled={!!pending}
                 value={options.urlMode}
                 options={[
                   { value: "url", label: t("transfer.optionUrlFile") },
@@ -239,6 +234,7 @@ export default function TransferConfirmDialog({
             <label>
               <span>{t("transfer.optionConflict")}</span>
               <Select
+                disabled={!!pending}
                 value={options.conflict}
                 options={[
                   { value: "rename", label: t("transfer.optionRename") },
@@ -255,6 +251,30 @@ export default function TransferConfirmDialog({
           <p className={`tp-preview-hint${fresh ? "" : " is-stale"}`} aria-live="polite">
             {fresh ? t("transfer.repreviewHint") : t("transfer.previewStale")}
           </p>
+          {reviewItems.length > 0 && (
+            <>
+              <p className="tp-preview-warn">{t("transfer.reviewNotice")}</p>
+              <ul className="tp-batch-entries" aria-label={t("transfer.reviewNotice")} tabIndex={0}>
+                {reviewItems.map((item) => (
+                  <li key={item.itemId}>
+                    <strong className="tp-preview-target">{item.title || t("transfer.untitled")}</strong>
+                    <span className="tp-batch-entry-msg">{item.reason}</span>
+                    <span className="tp-batch-entry-msg">
+                      {item.target
+                        ? <>{t("transfer.reviewTarget")} <code>{item.target}</code></>
+                        : t("transfer.reviewUnknown")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <Checkbox
+                checked={reviewed}
+                disabled={!!pending || !fresh || !preview.targetValid}
+                onChange={setReviewed}
+                label={t("transfer.reviewConfirm")}
+              />
+            </>
+          )}
           <div className="tp-preview-grid">
             <span>{t("transfer.previewText")}<b>{preview.counts.text + preview.counts.richtext}</b></span>
             <span>{t("transfer.previewImage")}<b>{preview.counts.image}</b></span>

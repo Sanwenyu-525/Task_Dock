@@ -19,15 +19,8 @@ export const TRANSFER_EVENTS = {
 
 export type TransferEventName = (typeof TRANSFER_EVENTS)[keyof typeof TRANSFER_EVENTS];
 
-/** 后端批次事件载荷。 */
-export interface BatchChangedPayload {
-  batchId: string;
-  status: string;
-  total: number;
-  ok: number;
-  failed: number;
-  skipped: number;
-}
+/** Rust 发出完整的 TransferBatch，标识为 id。 */
+export type BatchChangedPayload = import("./types").TransferBatch;
 
 type Handler = (payload: unknown) => void;
 

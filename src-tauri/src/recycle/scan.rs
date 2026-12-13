@@ -170,17 +170,30 @@ fn snapshot_dir(
     })
 }
 
+/// Shell 只验证配对条目。仍有未隐藏的孤立数据时不能把整卷索引清零；
+/// 与 scan_volume 一致，(0, 0) 墓碑仅屏蔽用户已从索引移除的孤儿。
+fn verify_empty_data(
+    snapshot: &DirSnapshot,
+    tombstones: &HashMap<String, (i64, i64)>,
+) -> AppResult<()> {
+    for key in snapshot.data_entries.keys() {
+        if snapshot.meta_files.contains_key(key) {
+            return Err(AppError::Conflict("回收站仍有条目，请重新同步".into()));
+        }
+        if tombstones.get(key) != Some(&(0, 0)) {
+            return Err(AppError::Conflict("回收站仍有缺少元数据的条目".into()));
+        }
+    }
+    Ok(())
+}
+
 /// 整卷清空成功后，把 Shell 留下的孤立元数据与清理索引一起提交。
 pub fn reconcile_empty(conn: &Connection, volume: &BinVolume) -> AppResult<()> {
     let snapshot = snapshot_dir(&volume.root, &AtomicBool::new(false), &|_| {})?;
-    if snapshot
-        .meta_files
-        .keys()
-        .any(|key| snapshot.data_entries.contains_key(key))
-    {
-        return Err(AppError::Conflict("回收站仍有条目，请重新同步".into()));
-    }
     let bin_root = volume.root.to_string_lossy();
+    if !snapshot.data_entries.is_empty() {
+        verify_empty_data(&snapshot, &index::tombstone_fingerprints(conn, &bin_root)?)?;
+    }
     let tx = conn.unchecked_transaction()?;
     {
         // 先为索引中已有的每条记录写墓碑：清空时这些 `$I`/`$R` 已被 Shell 删除，
@@ -667,6 +680,21 @@ pub fn build_items_for_test(dir: &Path, volume: &str) -> AppResult<Vec<IndexItem
 #[cfg(test)]
 mod perf_tests {
     use super::*;
+
+    #[test]
+    fn empty_snapshot_must_not_hide_unverified_orphan_payloads() {
+        let mut snapshot = DirSnapshot {
+            meta_files: HashMap::new(),
+            data_entries: HashMap::from([("lost".into(), false)]),
+        };
+        assert!(verify_empty_data(&snapshot, &HashMap::new()).is_err());
+        let hidden = HashMap::from([("lost".into(), (0, 0))]);
+        assert!(verify_empty_data(&snapshot, &hidden).is_ok());
+        snapshot.meta_files.insert("lost".into(), (12, 34));
+        assert!(verify_empty_data(&snapshot, &hidden).is_err());
+        snapshot.data_entries.clear();
+        assert!(verify_empty_data(&snapshot, &HashMap::new()).is_ok());
+    }
 
     #[test]
     fn empty_reconciliation_keeps_live_pairs_and_hides_only_residual_metadata() {

@@ -48,9 +48,9 @@
 }
 
 .tp-head {
-  position: relative;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: var(--space-1);
   padding: var(--space-2-5) var(--space-2-5) var(--space-2);
   border-bottom: 1px solid var(--border-subtle);
@@ -65,7 +65,7 @@
 }
 
 .tp-head-main {
-  justify-content: space-between;
+  flex-wrap: wrap;
 }
 
 .tp-title {
@@ -83,20 +83,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-.tp-head-actions {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-}
-
 .tp-context {
+  grid-column: 1 / -1;
   margin: 0;
   font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: calc(100% - 90px);
 }
 
 .tp-more {

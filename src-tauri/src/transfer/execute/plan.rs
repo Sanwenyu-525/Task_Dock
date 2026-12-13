@@ -11,6 +11,7 @@ pub(crate) fn build_plan(
     options: &TransferOptions,
 ) -> AppResult<Plan> {
     let mut plan = Plan::empty();
+    plan.revisions = items.iter().map(Into::into).collect();
     let mut names = NameBook::new();
     let conflict = fw::parse_conflict(&options.conflict)?;
     let merge_text = options.text_mode == "merge";

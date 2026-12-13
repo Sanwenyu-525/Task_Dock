@@ -1659,6 +1659,7 @@ mod tests {
             bytes_done: 0,
             bytes_total: 0,
             retry_requires_review: None,
+            can_undo_delete: None,
         }
     }
 

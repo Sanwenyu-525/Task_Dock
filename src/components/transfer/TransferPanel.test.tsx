@@ -174,6 +174,59 @@ beforeEach(() => {
 });
 
 describe("TransferPanel", () => {
+  it("重启后待核对的记录不标为待发送，允许逐项核对", async () => {
+    const user = userEvent.setup();
+    useTransferStore.setState({
+      items: [{ ...item, errorCode: "FS_OP_UNKNOWN", errorMessage: "请核对目标目录" }],
+      total: 1, loaded: true,
+    });
+    render(<TransferPanel variant="dock" onClose={() => undefined} />);
+    expect(await screen.findByText("待核对")).toBeTruthy();
+    expect((screen.getByRole("checkbox", { name: "全选当前列表" }) as HTMLInputElement).disabled).toBe(true);
+    await user.click(screen.getByRole("checkbox", { name: item.title }));
+    expect(useTransferStore.getState().selection).toEqual([item.id]);
+  });
+
+  it("待处理与加载更多按服务端可见总数，固定回执不影响全选", async () => {
+    const user = userEvent.setup();
+    const pinned = { ...item, id: "history", title: "固定回执", status: "sent", pinned: true };
+    const next = { ...item, id: "more", title: "下一页" };
+    useTransferStore.setState({ items: [pinned, item], total: 3, loaded: true });
+    listItems.mockResolvedValue({ items: [next], total: 3 });
+    render(<TransferPanel variant="dock" onClose={() => undefined} />);
+    const all = screen.getByRole("checkbox", { name: "全选当前列表" }) as HTMLInputElement;
+    await user.click(all);
+    expect(useTransferStore.getState().selection).toEqual([item.id]);
+    expect(all.checked).toBe(true);
+    await user.click(screen.getByRole("button", { name: "加载更多" }));
+    expect(await screen.findByText(next.title)).toBeTruthy();
+    expect(all.checked).toBe(false);
+    expect(useTransferStore.getState().selection).toEqual([item.id]);
+    expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
+  });
+
+  it("逐项结果显示真实改名落点，回执不明的文件提示核对且不开放重试", async () => {
+    const user = userEvent.setup();
+    const target = "D:\\样本\\报告 (2).txt";
+    useTransferStore.setState({
+      activeBatch: {
+        id: "batch", operation: "copy", targetModule: "files", targetRef: "D:\\样本",
+        status: "partial", total: 2, ok: 1, failed: 0, skipped: 1, jobIds: ["job"],
+        undoState: "partial", undoReason: "", message: "有文件需要核对", createdAt: "", updatedAt: "",
+        entries: [
+          { itemId: "a", label: "报告.txt", status: "sent", target, code: "OK", message: "" },
+          { itemId: "b", label: "数据.txt", status: "skipped", target: null, code: "FS_OP_UNKNOWN", message: "请核对目标目录" },
+        ],
+      },
+    });
+    render(<TransferPanel variant="dock" onClose={() => undefined} />);
+    expect(screen.queryByRole("button", { name: "重试失败项" })).toBeNull();
+    await user.click(await screen.findByRole("button", { name: "逐项结果" }));
+    expect(await screen.findByText(target)).toBeTruthy();
+    expect(screen.getByText("待核对")).toBeTruthy();
+    expect(screen.getByText("请核对目标目录")).toBeTruthy();
+  });
+
   it("渲染条目并展示发送目标", async () => {
     render(<TransferPanel variant="dock" onClose={() => undefined} />);
     expect(await screen.findByText("测试条目")).toBeTruthy();

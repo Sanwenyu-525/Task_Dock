@@ -132,6 +132,13 @@ impl RecycleService {
         scan::reconcile_empty(&conn, volume)
     }
 
+    /// 与清空成功时同样等待旧扫描提交。否则旧快照会把刚写入的 stale 改回 ok，
+    /// 收尾时 pending_reconcile 为空，连已登记的补扫也会被跳过。
+    pub(crate) fn mark_unverified_empty(&self, target: ReconcileTarget) -> usize {
+        let _gate = self.cache_gate.lock().unwrap_or_else(|e| e.into_inner());
+        self.mark_reconcile(&[target])
+    }
+
     /// 把若干卷标记为「缓存不可信，需要重新对账」。
     ///
     /// 只改状态、不删缓存：离线或损坏时仍要可浏览，但统计会如实呈现为 `stale`，
@@ -200,6 +207,10 @@ impl RecycleService {
             .load(Ordering::Relaxed)
             .max(self.last_finish_ms.load(Ordering::Relaxed));
         if self.running.load(Ordering::Relaxed) {
+            // 必须在与 finish_sync 共用的锁内登记，否则当前轮可能先收尾取走空标志。
+            if force {
+                self.follow_up.store(true, Ordering::SeqCst);
+            }
             return SyncAdmission::Running;
         }
         if !force && now - last_activity < SYNC_THROTTLE_MS {
@@ -244,15 +255,7 @@ impl RecycleService {
         let urgent = force || reconcile_pending;
         match self.reserve_sync(urgent, now) {
             SyncAdmission::Admitted => self.spawn_sync(app),
-            SyncAdmission::Throttled => self.sync_status(),
-            SyncAdmission::Running => {
-                // 已有扫描在跑：绝不并发启动第二个（否则旧快照会覆盖新状态）。
-                // 只登记「收尾后补扫」，让待对账卷在本轮结束后得到一次有效同步。
-                if urgent {
-                    self.follow_up.store(true, Ordering::SeqCst);
-                }
-                self.sync_status()
-            }
+            SyncAdmission::Throttled | SyncAdmission::Running => self.sync_status(),
         }
     }
 
@@ -552,13 +555,14 @@ mod tests {
         }]);
         assert_eq!(marked, 1, "标记 stale 必须真实落库");
         // 已有扫描在跑：本次不启动新扫描，只登记补扫。
+        assert_eq!(service.reserve_sync(false, 10_001), SyncAdmission::Running);
+        assert!(!service.take_follow_up(), "普通请求不得安排补扫");
         assert_eq!(service.reserve_sync(true, 10_001), SyncAdmission::Running);
-        service.follow_up.store(true, Ordering::SeqCst);
+        service.finish_sync(20_000, None);
         assert!(service.take_follow_up(), "补扫标记必须可被取走");
         assert!(!service.take_follow_up(), "补扫只执行一次，不形成轮询环");
         let pending = service.db.with_read(index::pending_reconcile).unwrap();
         assert_eq!(pending, vec![r"D:\$Recycle.Bin\S-1".to_string()]);
-        service.finish_sync(20_000, None);
         assert_eq!(service.reserve_sync(true, 20_001), SyncAdmission::Admitted);
     }
 
