@@ -118,7 +118,7 @@ import {
 import OperationQueueBar from "./OperationQueueBar";
 import BatchRenameDialog, { type BatchRenameRequest } from "./BatchRenameDialog";
 import FolderCompareDialog, { type CompareRequest } from "./FolderCompareDialog";
-import QuickPreviewDialog, { type PreviewRequest, type PreviewRequestDetail } from "./QuickPreviewDialog";
+import QuickPreviewDialog, { type PreviewRequest } from "./QuickPreviewDialog";
 import type { FileEditorTarget } from "./editor/FileEditorDialog";
 import { fileEditKind } from "./editor/fileEditKind";
 import FilePreviewPane from "./FilePreviewPane";
@@ -148,14 +148,15 @@ import { usePanelTransfer } from "./panel/usePanelTransfer";
 import { usePanelPasteOps } from "./panel/usePanelPasteOps";
 import { usePanelDragExport } from "./panel/usePanelDragExport";
 import { usePanelHydration } from "./panel/usePanelHydration";
+import { usePanelEvents } from "./panel/usePanelEvents";
+import type { OpenFolderMode } from "./panel/panelTypes";
 import type { PanelTransferDeps } from "./panel/panelTransferTypes";
 
 export { SplitWithDivider } from "./panel/SplitRender";
 
 // ── 主面板 ──────────────────────────────────────────────────────────────
 
-/** 「打开文件夹」的落点语义：当前新标签 / 替换当前目录 / 四方向新分栏。 */
-export type OpenFolderMode = "newTab" | "replace" | "left" | "right" | "top" | "bottom";
+export type { OpenFolderMode } from "./panel/panelTypes";
 
 interface PanelProps {
   project: WorkspaceProject | null;
@@ -415,96 +416,20 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   });
   void anchorTick;
 
-  // 「打开文件夹」事件（空窗格 / 标签栏 + / 窗格菜单）
-  useEffect(() => {
-    const onOpen = (e: Event) => {
-      const paneId = (e as CustomEvent<string>).detail;
-      setFolderPath("");
-      setPickError(null);
-      setOpenFolder({ paneId, mode: "newTab" });
-    };
-    window.addEventListener(FW_EVENT.openFolder, onOpen);
-    return () => window.removeEventListener(FW_EVENT.openFolder, onOpen);
-  }, []);
-
-  // 资源管理面板 / 其他入口：跳到回收站数据源（不新建窗口、不新增页面）。
-  useEffect(() => {
-    const onOpenRecycle = () => setSource("recycle");
-    window.addEventListener(FW_EVENT.openRecycle, onOpenRecycle);
-    return () => window.removeEventListener(FW_EVENT.openRecycle, onOpenRecycle);
-  }, []);
-
-  // 批量重命名：FilePane 右键/选中上下文只派发请求，对话框由面板统一持有。
-  useEffect(() => {
-    const onBatch = (e: Event) => {
-      const detail = (e as CustomEvent<BatchRenameRequest>).detail;
-      if (!detail?.paths || detail.paths.length < 2) return;
-      setBatchRenameRequest({ paneId: detail.paneId, paths: [...detail.paths] });
-    };
-    window.addEventListener(FW_EVENT.batchRename, onBatch);
-    return () => window.removeEventListener(FW_EVENT.batchRename, onBatch);
-  }, []);
-
-  // 文件夹对比：来源取当前目录（单选目录时取该目录），目标只列其他已打开窗格。
-  useEffect(() => {
-    const onCompare = (e: Event) => {
-      const detail = (e as CustomEvent<{ paneId: string; paths: string[] }>).detail;
-      if (!detail?.paneId) return;
-      void (async () => {
-        const s = store.getState();
-        const pane = s.panes[detail.paneId];
-        const tab = pane?.tabs.find((item) => item.tabId === pane.activeTabId);
-        if (!tab) return;
-        let sourceDir = tab.path;
-        let sourceLabel = tabTitle(tab);
-        if (detail.paths?.length === 1) {
-          try {
-            const [stat] = await fsStat([detail.paths[0]]);
-            if (stat?.exists && stat.kind === "dir") {
-              sourceDir = stat.path;
-              sourceLabel = basename(stat.path);
-            }
-          } catch {
-            // 选择项已失效时回退到当前目录，不阻断对比入口。
-          }
-        }
-        const targets = paneTargets.filter(
-          (item) => item.paneId !== detail.paneId && item.dir.toLocaleLowerCase() !== sourceDir.toLocaleLowerCase(),
-        );
-        if (!targets.length) {
-          showToast(t("fw.compare.noTarget"), { kind: "warning" });
-          return;
-        }
-        setCompareRequest({ sourceDir, sourceLabel, targets });
-      })();
-    };
-    window.addEventListener(FW_EVENT.compare, onCompare);
-    return () => window.removeEventListener(FW_EVENT.compare, onCompare);
-  }, [paneTargets, showToast, store, t]);
-
-  // 快速预览：FilePane 携带当前目录的可见文件列表，方向键可安全切换。
-  // 请求身份在这里生成（唯一容器）：每次用户发起预览都是新 identity，
-  // 关闭后重开同一文件不会复用上一次的浏览位置。
-  useEffect(() => {
-    const onPreview = (e: Event) => {
-      const detail = (e as CustomEvent<PreviewRequestDetail>).detail;
-      if (!detail?.path) return;
-      previewRequestSeq.current += 1;
-      setPreviewFromPanel(false);
-      const request = {
-        ...detail,
-        entries: (detail.entries ?? []).map((entry) => ({ ...entry })),
-        requestId: `fw-preview-${previewRequestSeq.current}-${Date.now()}`,
-      };
-      previewRequestRef.current = request;
-      setPreviewRequest(request);
-    };
-    window.addEventListener(FW_EVENT.preview, onPreview);
-    return () => {
-      window.removeEventListener(FW_EVENT.preview, onPreview);
-      previewRequestRef.current = null;
-    };
-  }, []);
+  // 面板级事件订阅集中在 hook：请求细节进、面板状态出。
+  usePanelEvents({
+    setFolderPath,
+    setPickError,
+    setOpenFolder,
+    setSource,
+    setBatchRenameRequest,
+    setCompareRequest,
+    setPreviewFromPanel,
+    setPreviewRequest,
+    paneTargets,
+    previewRequestSeq,
+    previewRequestRef,
+  });
 
   /**
    * 面板 → 独立预览弹窗：复用同一 `PreviewRequest` 契约与同一个弹窗容器，
