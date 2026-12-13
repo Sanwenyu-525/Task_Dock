@@ -26,7 +26,6 @@ import Spinner from "../ui/Spinner";
 import FileList from "./FileList";
 import FileArchiveDialog from "./FileArchiveDialog";
 import { useFileArchiveActions } from "./useFileArchiveActions";
-import { useUndoFileDelete } from "./useUndoFileDelete";
 import { useWindowsNewMenu } from "./useWindowsNewMenu";
 import { useLocale } from "../../hooks/useLocale";
 import { errorMessage } from "../../lib/errors";
@@ -38,8 +37,6 @@ import {
   TERMINAL_SUGGESTIONS,
   type TerminalKind,
 } from "../../lib/filesWorkspace/addressInput";
-import { isLogged, startOperation } from "../../lib/diagnostics";
-import { showDeleteJobOutcome } from "./fsOpFeedback";
 import {
   DIR_LOAD_LIMIT,
   DIR_LOAD_MAX_ENTRIES,
@@ -85,7 +82,6 @@ import {
   type FwDropZone,
 } from "../../lib/filesWorkspace/interactions";
 import {
-  fsDeleteJobStart,
   fsOpen,
   fsOpenTerminal,
   fsReveal,
@@ -95,7 +91,6 @@ import {
   type FsEntry,
   type FsStat,
 } from "../../lib/bridge";
-import { finishFileJob, registerFileJob } from "../../lib/filesWorkspace/fileJobs";
 import { summarizeSelection } from "../../lib/filesWorkspace/selectionSummary";
 import {
   shouldStackPreviewPane,
@@ -135,6 +130,7 @@ import { buildPaneMenuItems } from "./pane/paneContextMenuItems";
 import { usePaneFolderOpen } from "./pane/usePaneFolderOpen";
 import { usePaneSystemActions } from "./pane/usePaneSystemActions";
 import { submitPaneNameDialog } from "./pane/paneNameDialogSubmit";
+import { usePaneFileDelete } from "./pane/usePaneFileDelete";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -1049,84 +1045,24 @@ export default function FilePane({
   ]);
 
   // ── 文件操作 ────────────────────────────────────────────────────────
-  const refreshBoth = useCallback((targets: string[]) => {
-    useFilesWorkspaceStore.getState().notifyDirsChanged(targets);
-  }, []);
-
-  const deleteScope = JSON.stringify([store.getState().stateKey, projectIdentity, paneId, tab?.tabId, dirPath]);
-  const { remember: rememberUndoDelete, canUndo: canUndoDelete, undo: undoDelete } = useUndoFileDelete(
-    paneId, deleteScope, pageActive && !layoutEditMode, refreshBoth,
-  );
-
-  const requestDelete = useCallback((paths: string[], permanent: boolean, preview?: PendingOp["deletePreview"]) => {
-    if (!paths.length || !pageActive || layoutEditMode || !dirPath || (preview && !samePath(preview.dir, dirPath))) {
-      return false;
-    }
-    setDialog({ kind: "delete", paths: [...paths], permanent, deleteScope, deletePreview: preview });
-    return true;
-  }, [pageActive, layoutEditMode, dirPath, deleteScope]);
-  useEffect(() => {
-    if (!pageActive || layoutEditMode) return;
-    const onRequest = (event: Event) => {
-      const detail = (event as CustomEvent<FwEventDetailMap["requestDelete"]>).detail;
-      if (detail?.paneId !== paneId || store.getState().activePaneId !== paneId) return;
-      if (requestDelete(detail.paths, detail.permanent, detail.preview)) event.preventDefault();
-    };
-    window.addEventListener(FW_EVENT.requestDelete, onRequest);
-    return () => window.removeEventListener(FW_EVENT.requestDelete, onRequest);
-  }, [pageActive, layoutEditMode, paneId, requestDelete, store]);
-  useEffect(() => {
-    setDialog((value) => value?.kind === "delete" && (value.deleteScope !== deleteScope || !pageActive || layoutEditMode)
-      ? null : value);
-  }, [deleteScope, pageActive, layoutEditMode]);
-
-  const doDelete = useCallback(
-    async (paths: string[], permanent: boolean) => {
-      const op = startOperation("file", "workspace_delete", {
-        component: "文件工作区",
-        metadata: { count: paths.length },
-      });
-      try {
-        op.stage("job");
-        // 删除走统一任务服务：IPC 立即返回任务快照，进度/取消由
-        // `OperationQueueBar` 展示；这里等待终态只为刷新缓存与给出一句结果。
-        const job = await fsDeleteJobStart(paths, permanent, op.id);
-        registerFileJob(job);
-        // 删除任务必须等终态并读取逐项报告：没有报告就无法确认哪些路径真的成功，
-        // 因而绝不按「任务结束」清空整个选择集合。
-        const { job: final, report } = await finishFileJob(job.id);
-        refreshBoth(paths.map((p) => parentOf(p) ?? "").filter(Boolean));
-        const { outcome, succeeded } = showDeleteJobOutcome({
-          effect: permanent ? "deletePermanent" : "deleteRecycle",
-          job: final,
-          report,
-          requestedPaths: paths,
-          t,
-          showToast,
-        });
-        // 三个删除入口共用同一规则：只移除报告明确成功、且仍属于原请求的路径。
-        store.getState().removePathsFromSelections(succeeded);
-        if (!permanent && succeeded.length > 0) {
-          const directories = [...new Set(succeeded.map((path) => parentOf(path) ?? ""))].filter(Boolean);
-          if (directories.some((directory) => samePath(directory, dirPath))) rememberUndoDelete(final, directories);
-        }
-        if (outcome === "ok") {
-          op.success({ metadata: { total: job.total } });
-        } else {
-          op.fail(
-            { code: final?.failures[0]?.code ?? "FS_OP_CANCELLED", message: t("fw.queue.unfinished") },
-            { stage: "job", severity: "WARN" },
-          );
-        }
-        return succeeded;
-      } catch (e) {
-        if (!isLogged(e as object)) op.fail(e, { stage: "ipc" });
-        showToast(errorMessage(e), { kind: "error" });
-        return [];
-      }
-    },
-    [dirPath, refreshBoth, rememberUndoDelete, showToast, store, t],
-  );
+  const {
+    refreshBoth,
+    deleteScope,
+    requestDelete,
+    doDelete,
+    canUndoDelete,
+    undoDelete,
+  } = usePaneFileDelete({
+    paneId,
+    dirPath,
+    tabId: tab?.tabId ?? null,
+    projectIdentity,
+    pageActive,
+    layoutEditMode,
+    t,
+    showToast,
+    setDialog,
+  });
 
   const submitDialog = () =>
     submitPaneNameDialog({
