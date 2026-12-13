@@ -27,7 +27,6 @@ import FileArchiveDialog from "./FileArchiveDialog";
 import { useFileArchiveActions } from "./useFileArchiveActions";
 import { useWindowsNewMenu } from "./useWindowsNewMenu";
 import { useLocale } from "../../hooks/useLocale";
-import { exportPathsToSystemClipboard } from "../../lib/filesWorkspace/systemFileClipboard";
 import {
   terminalSuggestions,
   TERMINAL_SUGGESTIONS,
@@ -115,6 +114,7 @@ import { usePaneAddressSubmit } from "./pane/usePaneAddressSubmit";
 import { usePaneSelectionActions } from "./pane/usePaneSelectionActions";
 import { usePanePointerSelection } from "./pane/usePanePointerSelection";
 import { usePaneKeyboardFocus } from "./pane/usePaneKeyboardFocus";
+import { useSystemClipboardExport } from "./pane/useSystemClipboardExport";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -1035,55 +1035,7 @@ export default function FilePane({
     setFocusedPath,
   });
 
-  const exportingSystemFiles = useRef(false);
-  const exportSystemFiles = async (paths: string[]) => {
-    if (exportingSystemFiles.current) return;
-    exportingSystemFiles.current = true;
-    try {
-      const result = await exportPathsToSystemClipboard([...paths]);
-      switch (result.status) {
-        case "written":
-          if (result.copied < result.requested) {
-            showToast(t("fw.menu.copySystemFilesPartial", { count: result.copied, total: result.requested }), { kind: "warning" });
-          } else {
-            showToast(t("fw.menu.copySystemFilesDone", { count: result.copied }), { kind: "success" });
-          }
-          break;
-        case "tooMany":
-          showToast(t("fw.menu.copySystemFilesTooMany", { limit: result.limit }), { kind: "error" });
-          break;
-        case "protectedPath":
-          showToast(t("fw.menu.copySystemFilesProtected"), { kind: "error" });
-          break;
-        case "changed":
-          showToast(t("fw.menu.copySystemFilesChanged"), { kind: "error" });
-          break;
-        case "busy":
-          showToast(t("fw.menu.copySystemFilesBusy"), { kind: "warning" });
-          break;
-        case "timeout":
-          showToast(t("fw.menu.copySystemFilesTimeout"), { kind: "warning" });
-          break;
-        case "unsupported":
-          showToast(t("fw.menu.copySystemFilesUnsupported"), { kind: "warning" });
-          break;
-        case "writeFailed":
-          showToast(t("fw.menu.copySystemFilesWriteFailed"), { kind: "error" });
-          break;
-        case "invalidPath":
-        case "unavailablePath":
-        case "empty":
-          showToast(t("fw.menu.copySystemFilesSelectionChanged"), { kind: "error" });
-          break;
-        default:
-          showToast(t("fw.menu.copySystemFilesFailed"), { kind: "error" });
-      }
-    } catch {
-      showToast(t("fw.menu.copySystemFilesFailed"), { kind: "error" });
-    } finally {
-      exportingSystemFiles.current = false;
-    }
-  };
+  const { exportSystemFiles, exportingSystemFiles } = useSystemClipboardExport({ showToast, t });
 
   const windowsNewContext = pageActive && !layoutEditMode && menu && !menu.entry ? menu : null;
   const { items: windowsNewItems, status: windowsNewStatus } = useWindowsNewMenu(
