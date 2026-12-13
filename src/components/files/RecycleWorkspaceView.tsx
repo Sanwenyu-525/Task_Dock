@@ -49,7 +49,6 @@ import { startOperation } from "../../lib/diagnostics";
 import { formatModified, formatSize } from "../../lib/filesWorkspace/fileMeta";
 import { useLocale } from "../../hooks/useLocale";
 import { useUiStore } from "../../store/useUiStore";
-import { Checkbox, ConfirmDialog, Dialog } from "../ui";
 
 import "./recycle.css";
 
@@ -68,6 +67,8 @@ import RecycleJobStatus from "./RecycleJobStatus";
 import RecycleListBody from "./RecycleListBody";
 import RecycleToolbar from "./RecycleToolbar";
 import RecycleDetailPanel from "./RecycleDetailPanel";
+import RecycleDialogs, { type RecycleConfirm, type RestoreConflict } from "./RecycleDialogs";
+import RecycleSyncSummaryBar from "./RecycleSyncSummaryBar";
 
 // 公开契约：测试从本模块具名导入同步结论分级。
 export { syncDoneMessage };
@@ -134,13 +135,8 @@ export default function RecycleWorkspaceView({
   }, [inlineJobId, onInlineJobChange]);
   useEffect(() => () => onInlineJobChange?.(null), [onInlineJobChange]);
 
-  const [confirm, setConfirm] = useState<
-    | { kind: "restore"; ids: string[] }
-    | { kind: "purge"; ids: string[]; scope: PurgeScope }
-    | { kind: "empty" }
-    | null
-  >(null);
-  const [restoreConflict, setRestoreConflict] = useState<"skip" | "rename">("skip");
+  const [confirm, setConfirm] = useState<RecycleConfirm | null>(null);
+  const [restoreConflict, setRestoreConflict] = useState<RestoreConflict>("skip");
   const [emptyVolumes, setEmptyVolumes] = useState<Set<string>>(new Set());
   const [emptyAck, setEmptyAck] = useState(false);
 
@@ -887,168 +883,28 @@ export default function RecycleWorkspaceView({
         />
       )}
 
-      {/* 恢复确认：同名冲突策略必须显式选择 */}
-      <Dialog
-        open={confirm?.kind === "restore"}
+      <RecycleDialogs
+        confirm={confirm}
         onClose={() => setConfirm(null)}
-        title={t("fw.recycle.restoreTitle", { count: confirm?.kind === "restore" ? confirm.ids.length : 0 })}
-        size="sm"
-        footer={
-          <>
-            <button
-              type="button"
-              className="btn primary"
-              onClick={() => {
-                if (confirm?.kind !== "restore") return;
-                const ids = confirm.ids;
-                setConfirm(null);
-                void runRestore(ids, restoreConflict);
-              }}
-            >
-              {t("fw.recycle.restoreConfirm")}
-            </button>
-            <button type="button" className="btn" onClick={() => setConfirm(null)}>
-              {t("common.cancel")}
-            </button>
-          </>
-        }
-      >
-        <p className="rc-dialog-note">{t("fw.recycle.restoreBody")}</p>
-        <div className="rc-radio-list">
-          <label className="rc-radio">
-            <input
-              type="radio"
-              name="rc-conflict"
-              checked={restoreConflict === "skip"}
-              onChange={() => setRestoreConflict("skip")}
-            />
-            <span>
-              <strong>{t("fw.recycle.conflictSkip")}</strong>
-              <em>{t("fw.recycle.conflictSkipHint")}</em>
-            </span>
-          </label>
-          <label className="rc-radio">
-            <input
-              type="radio"
-              name="rc-conflict"
-              checked={restoreConflict === "rename"}
-              onChange={() => setRestoreConflict("rename")}
-            />
-            <span>
-              <strong>{t("fw.recycle.conflictRename")}</strong>
-              <em>{t("fw.recycle.conflictRenameHint")}</em>
-            </span>
-          </label>
-        </div>
-      </Dialog>
-
-      {/* 永久删除确认：异常项只移出索引，说明必须在操作前讲清 */}
-      <ConfirmDialog
-        open={confirm?.kind === "purge"}
-        title={
-          confirm?.kind === "purge" && confirm.scope === "indexOnly"
-            ? t("fw.recycle.purgeIndexOnlyTitle", { count: confirm.ids.length })
-            : t("fw.recycle.purgeTitle", { count: confirm?.kind === "purge" ? confirm.ids.length : 0 })
-        }
-        detail={
-          confirm?.kind === "purge" && confirm.scope === "indexOnly"
-            ? t("fw.recycle.purgeBodyIndexOnly")
-            : confirm?.kind === "purge" && confirm.scope === "mixed"
-              ? t("fw.recycle.purgeBodyMixed")
-              : t("fw.recycle.purgeBody")
-        }
-        confirmLabel={
-          confirm?.kind === "purge" && confirm.scope === "indexOnly"
-            ? t("fw.recycle.purgeIndexOnly")
-            : t("fw.recycle.purgeConfirm")
-        }
-        danger
-        onCancel={() => setConfirm(null)}
-        onConfirm={() => {
-          if (confirm?.kind !== "purge") return;
-          const ids = confirm.ids;
-          setConfirm(null);
-          void runPurge(ids);
-        }}
+        restoreConflict={restoreConflict}
+        onRestoreConflict={setRestoreConflict}
+        onRestore={runRestore}
+        onPurge={runPurge}
+        onEmpty={runEmpty}
+        actionsBusy={actionsBusy}
+        emptySelected={emptySelected}
+        emptyVolumes={emptyVolumes}
+        onChangeEmptyVolumes={setEmptyVolumes}
+        allVolumes={allVolumes}
+        emptyAck={emptyAck}
+        onEmptyAck={setEmptyAck}
+        emptyScopeText={emptyScopeText}
+        emptyItemCount={emptyItemCount}
+        emptyKnownBytes={emptyKnownBytes}
+        emptyScopeCaveat={emptyScopeCaveat}
       />
 
-      {/* 清空回收站：二次确认 + 逐卷选择 + 明确不可恢复 */}
-      <Dialog
-        open={confirm?.kind === "empty"}
-        onClose={() => setConfirm(null)}
-        title={t("fw.recycle.emptyTitle", { scope: emptyScopeText })}
-        size="sm"
-        footer={
-          <>
-            <button
-              type="button"
-              className="btn danger"
-              disabled={actionsBusy || !emptyAck || emptySelected.length === 0}
-              onClick={() => {
-                const volumes = emptySelected.map((v) => v.volume);
-                setConfirm(null);
-                void runEmpty(volumes);
-              }}
-            >
-              {t("fw.recycle.emptyConfirm")}
-            </button>
-            <button type="button" className="btn" onClick={() => setConfirm(null)}>
-              {t("common.cancel")}
-            </button>
-          </>
-        }
-      >
-        <p className="rc-dialog-note rc-danger-note">
-          {emptySelected.length === 0
-            ? t("fw.recycle.emptyBodyNone")
-            : t("fw.recycle.emptyBody", {
-                scope: emptyScopeText,
-                items: numberOf.format(emptyItemCount),
-                bytes: formatSize(emptyKnownBytes),
-              })}
-        </p>
-        {emptyScopeCaveat && <p className="rc-dialog-note">{emptyScopeCaveat}</p>}
-        <div className="rc-volume-list">
-          {allVolumes.map((v) => (
-            <Checkbox
-              key={v.volume}
-              checked={emptyVolumes.has(v.volume)}
-              disabled={v.items === 0}
-              ariaLabel={t("fw.recycle.volumeCheck", { volume: v.volume })}
-              onChange={(checked) => {
-                const next = new Set(emptyVolumes);
-                if (checked) next.add(v.volume);
-                else next.delete(v.volume);
-                setEmptyVolumes(next);
-              }}
-              label={`${v.volume} · ${t("fw.recycle.volumeSummary", {
-                items: v.items,
-                bytes: formatSize(v.knownBytes),
-              })}`}
-            />
-          ))}
-        </div>
-        <Checkbox
-          checked={emptyAck}
-          onChange={setEmptyAck}
-          ariaLabel={t("fw.recycle.emptyAck")}
-          label={t("fw.recycle.emptyAck")}
-        />
-      </Dialog>
-
-      {syncSummary && syncSummary.volumes.length > 0 && (
-        <div className="rc-sync-summary" role="status">
-          {syncSummary.volumes.map((v) => (
-            <span key={v.volume}>
-              {v.volume}: {v.items} · +{v.added} ~{v.updated} -{v.removed}
-              {v.errorCode ? ` · ${v.errorCode}` : ""}
-            </span>
-          ))}
-          <button type="button" className="btn sm" onClick={() => setSyncSummary(null)}>
-            {t("common.close")}
-          </button>
-        </div>
-      )}
+      <RecycleSyncSummaryBar summary={syncSummary} onClose={() => setSyncSummary(null)} />
     </div>
   );
 }
