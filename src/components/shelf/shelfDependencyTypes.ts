@@ -11,6 +11,7 @@ import type { PreviewRequest } from "../files/QuickPreviewDialog";
 import type { DirState } from "../../lib/filesWorkspace/dirCache";
 import type { searchPaneDirectory } from "../../lib/filesWorkspace/paneSearch";
 import type { RevealResult } from "../../lib/filesWorkspace/reveal";
+import type { ShelfSendToStatus as ContractShelfSendToStatus } from "../../lib/contracts/models/shelf";
 
 import type {
   ShelfDragOutResult,
@@ -146,9 +147,8 @@ export interface ShelfRuntimeSettings {
   shelf_retention_days: number;
 }
 
-export interface ShelfSendToStatus {
-  enabled: boolean;
-}
+/** UI 只消费「是否已启用」；完整形状（exe/command/stale）在 `lib/contracts/models/shelf.ts`。 */
+export type ShelfSendToStatus = Pick<ContractShelfSendToStatus, "enabled">;
 
 export interface ShelfSystemProvider {
   /** 收集规则是否可编辑；预览为 false，菜单项禁用。 */

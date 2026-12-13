@@ -16,6 +16,7 @@
 
 import { create } from "zustand";
 
+import type { NoteSummary as ContractNoteSummary } from "../lib/contracts/models/project-content";
 import { listTasks, workspaceList } from "../lib/bridge";
 import { errorMessage, invokeCommand, normalizeError } from "../lib/errors";
 
@@ -27,19 +28,8 @@ export const NOTES_PAGE_SIZE = 50;
 /** @deprecated 兼容既有导入；新代码用 NOTES_PAGE_SIZE。 */
 export const LIST_LIMIT = NOTES_PAGE_SIZE;
 
-export interface NoteSummary {
-  id: string;
-  title: string;
-  excerpt: string;
-  pinned: boolean;
-  favorite: boolean;
-  task_id: string | null;
-  workspace_id: string | null;
-  source_capture_id: string | null;
-  revision: number;
-  created_at: string;
-  updated_at: string;
-  content_chars: number;
+/** 笔记列表项：基础字段来自契约层，store 只额外补两个可选派生字段。 */
+export interface NoteSummary extends ContractNoteSummary {
   category_id?: string | null;
   tags?: string[];
 }

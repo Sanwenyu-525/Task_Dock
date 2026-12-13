@@ -1,5 +1,7 @@
 //! 小说 B2 前端领域模型（与 Rust `novel_workspace.rs` 序列化字段一一对应，camelCase）。
 
+import type { NovelChapterSummary as ContractNovelChapterSummary } from "../../../lib/contracts/models/project-content";
+
 /** 人物状态白名单（与后端 CHARACTER_STATUSES 一致）。 */
 export type CharacterStatus = "unknown" | "active" | "missing" | "dead";
 
@@ -92,6 +94,9 @@ export interface NovelCharacter {
   background: string;
   motivation: string;
   faction: string;
+  /** 稳定势力关联；null 为明确未关联，缺省表示旧适配器未提供。 */
+  factionEntryId?: string | null;
+  factionEntryName?: string | null;
   status: CharacterStatus;
   notes: string;
   tags: string[];
@@ -191,17 +196,9 @@ export const EMPTY_CHAPTER_REF_COUNTS: ChapterRefCounts = {
   otherWorldview: 0,
 };
 
-/** 章节摘要（复用 v58 `novel_chapter_list`，引用选择器用；不含正文）。 */
-export interface NovelChapterSummary {
-  id: string;
-  projectId: string;
-  volumeId: string | null;
-  title: string;
-  wordCount: number;
-  sortOrder: number;
-  createdAt: string;
-  updatedAt: string;
-}
+/** 章节摘要（复用 v58 `novel_chapter_list`，引用选择器用；不含正文）。
+ *  字段形状由契约层 `contracts/models/project-content.ts` 定义；本域不再另抄一份。 */
+export type NovelChapterSummary = ContractNovelChapterSummary;
 
 /** 人物表单草稿（编辑中状态，未保存不落库）。 */
 export interface CharacterDraft {
@@ -212,6 +209,9 @@ export interface CharacterDraft {
   background: string;
   motivation: string;
   faction: string;
+  /** undefined 保留旧调用语义；null 明确解除关联。名称只供表单回显。 */
+  factionEntryId?: string | null;
+  factionEntryName?: string | null;
   status: CharacterStatus;
   notes: string;
   tags: string[];

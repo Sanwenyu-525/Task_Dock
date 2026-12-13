@@ -1,6 +1,8 @@
 //! 通知窗口数据契约：与后端 notification_window.rs::NotificationCardPayload
 //! （serde camelCase）一一对应。未知 kind 归一化为 generic，不崩窗口。
 
+import type { ReminderLinkKind as ContractReminderLinkKind } from "../lib/contracts/models/workspace";
+
 /** 六种状态模板 + 提醒/摘要复用同一骨架。 */
 export type NotificationKind =
   | "agent_running"
@@ -67,8 +69,9 @@ export interface DetailRow {
   warning?: boolean;
 }
 
-/** 任务提醒联动的目标类型（与后端 task_reminder_links.target_kind 对应）。 */
-export type ReminderLinkKind = "workspace" | "scene";
+/** 任务提醒联动的目标类型（与后端 task_reminder_links.target_kind 对应）。
+ *  枚举本体在 `lib/contracts/models/workspace.ts`，此处只做别名，不再另立一套。 */
+export type ReminderLinkKind = ContractReminderLinkKind;
 
 /** 动作标识：与 NotificationActions 的处理分支一一对应。
  *  open_scene / open_workspace 是提醒联动动作，点击才执行，绝不自动启动。 */

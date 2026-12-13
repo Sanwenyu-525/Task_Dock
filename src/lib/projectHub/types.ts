@@ -10,6 +10,8 @@
  * - 进度与能力准备度只返回结构化结果，不在这里做任何 UI 文案。
  */
 
+import type { DeliverableStatus as ContractDeliverableStatus } from "../contracts/models/project-hub";
+
 /** 五种工作模式，与 `workspace_projects.kind` 一致。 */
 export type ProjectKind = "novel" | "game" | "ai_comic" | "general" | "development";
 
@@ -56,7 +58,8 @@ export type ConstraintKind = "deadline" | "budget" | "scope" | "platform" | "qua
 
 export type SolutionKind = "learn" | "resource" | "alternative" | "descope" | "accept";
 
-export type DeliverableStatus = "planned" | "produced" | "accepted" | "rejected";
+/** 交付物状态：复用后端 `project_hub` 契约枚举，禁止本地另立一套。 */
+export type DeliverableStatus = ContractDeliverableStatus;
 
 /** 带来源的字段值。 */
 export interface Provenanced<T> {

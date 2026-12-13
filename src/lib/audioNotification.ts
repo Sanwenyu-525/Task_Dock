@@ -19,6 +19,7 @@
 import { useEffect } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import type { Settings, TtsSynthesisReport, VoiceClip, VoiceEventKind } from "./bridge";
+import type { AudioEventItem as ContractAudioEventItem } from "./contracts/models/tts";
 import { onAudioEvent, ttsSynthesize, voiceAssetPath, voiceResolveClip } from "./bridge";
 import { logEvent } from "./diagnostics";
 import { useSettingsStore } from "../store/useSettingsStore";
@@ -32,12 +33,8 @@ export type AudioEventKind =
   | "task_due"
   | "reminder";
 
-export interface AudioEventItem {
-  eventId: string;
-  kind: string;
-  sourceName?: string | null;
-  taskTitle?: string | null;
-}
+/** 音频事件条目：形状由 TTS 契约层定义（`contracts/models/tts.ts`），此处只做别名。 */
+export type AudioEventItem = ContractAudioEventItem;
 
 /** 与 Rust `audio::FIXED_PHRASES` 保持一致；只有这些文本允许持久化。 */
 export const FIXED_PHRASES = [
