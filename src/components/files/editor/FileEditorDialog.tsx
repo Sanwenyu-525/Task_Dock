@@ -1,7 +1,8 @@
 //! 文件编辑会话：有序导航、完整读写、保存冲突与统一未保存保护。预览不持有编辑状态。
 
 import { useEffect, useId, useRef, useState } from "react";
-import { AlertTriangle, FilePenLine, Loader2, Save } from "lucide-react";
+import { AlertTriangle, FilePenLine, Save } from "lucide-react";
+import Spinner from "../../ui/Spinner";
 import { Dialog } from "../../ui/Dialog";
 import { errorMessage } from "../../../lib/errors";
 import { syncTruncatedTip } from "../../../lib/nameTip";
@@ -230,7 +231,7 @@ function EditorSession({ request, files, index, autoFocus, onNavigate, onClose, 
           <span className="fw-editor-shortcut">{shortcutHint}</span>
           <button type="button" className="btn primary" onClick={() => void save()}
             disabled={!ready || !dirty || saving || loaded?.file.readonly || conflict || needsReload}>
-            {saving ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}
+            {saving ? <Spinner size={14} aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}
             {t("fw.editor.save")}
           </button>
           <button type="button" className="btn" onClick={requestClose} disabled={saving}>{t("dialog.close")}</button>

@@ -14,8 +14,6 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
   type MouseEvent as ReactMouseEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
 } from "react";
 import {
   ArrowLeft,
@@ -25,7 +23,6 @@ import {
   ArrowUpDown,
   ChevronDown,
   ChevronRight,
-  GripVertical,
   List as ListIcon,
   LayoutGrid,
   Plus,
@@ -54,8 +51,8 @@ import {
 
 import DropdownMenu from "../ui/DropdownMenu";
 import { ConfirmDialog, Dialog } from "../ui/Dialog";
+import Spinner from "../ui/Spinner";
 import FileList from "./FileList";
-import FilePaneMenu from "./FilePaneMenu";
 import FileArchiveDialog from "./FileArchiveDialog";
 import { useFileArchiveActions } from "./useFileArchiveActions";
 import { useUndoFileDelete } from "./useUndoFileDelete";
@@ -86,23 +83,19 @@ import {
   subscribeDir,
   getDirState,
   PAGING_STALLED,
-  type DirEntry,
   type DirState,
 } from "../../lib/filesWorkspace/dirCache";
 import {
-  matchesPaneEntry,
   paneFilterActive,
   searchPaneDirectory,
-  type PaneFilterInput,
 } from "../../lib/filesWorkspace/paneSearch";
-import { sortDirEntries } from "../../lib/filesWorkspace/sortDirEntries";
 import { FileSearchSessionController } from "../../lib/filesWorkspace/fileSearchSession";
 import { FW_EVENT, type FwEventDetailMap } from "../../lib/filesWorkspace/events";
 import FileEditorDialog, { type FileEditorRequest, type FileEditorTarget } from "./editor/FileEditorDialog";
 import { fileEditKind } from "./editor/fileEditKind";
 import { invalidateThumbnailDir } from "./preview/thumbnails";
 import { formatSize, CATEGORY_LABEL } from "../../lib/filesWorkspace/fileMeta";
-import { groupFileEntries, layoutFileGroups, moveBetweenGroupRows, type FileEntryGroup } from "../../lib/filesWorkspace/fileGroups";
+import { moveBetweenGroupRows, type FileEntryGroup } from "../../lib/filesWorkspace/fileGroups";
 import {
   basename,
   breadcrumbSegments,
@@ -114,11 +107,7 @@ import {
   samePath,
 } from "../../lib/filesWorkspace/pathUtils";
 import { revisionKey, revisionOf } from "../../lib/filesWorkspace/previewRevision";
-import { filterTransferablePaths } from "../../lib/filesWorkspace/transfer";
-import {
-  buildPreviewSelection,
-  type PreviewSelectionSnapshot,
-} from "../../lib/filesWorkspace/previewSelection";
+import { buildPreviewSelection } from "../../lib/filesWorkspace/previewSelection";
 import {
   mergeMarqueeSelection,
   moveFocusIndex,
@@ -129,10 +118,9 @@ import { primeVolumeKeys } from "../../lib/filesWorkspace/volumeCache";
 import {
   pickFolder,
   validateFolderPath,
-  type FolderInvalidReason,
   type PickFolderResult,
 } from "../../lib/filesWorkspace/folderPicker";
-import { MAX_TABS_PER_PANE, pathToPane } from "../../lib/filesWorkspace/model";
+import { MAX_TABS_PER_PANE } from "../../lib/filesWorkspace/model";
 import {
   isFwDragging,
   startFwDrag,
@@ -174,315 +162,22 @@ import { useUiStore } from "../../store/useUiStore";
 import { hasOverlay } from "../../lib/overlayStack";
 import { buildFileContextMenu, type FileMenuContext, type FileMenuSource, type FileMenuTransferTarget, type NewFileTemplate } from "./fileContextMenu";
 
-const POLL_INTERVAL_MS = 4000;
-const DRAG_THRESHOLD_PX = 6;
+import {
+  ADDRESS_ERROR_KEYS,
+  ATTRIBUTE_LABEL_KEYS,
+  DRAG_THRESHOLD_PX,
+  IDLE_PANE_SEARCH,
+  POLL_INTERVAL_MS,
+  SELECTION_CATEGORY_LABEL_KEYS,
+  mapFolderReason,
+  type AddressError,
+  type PaneSearchUiState,
+  type PendingOp,
+  type Props,
+} from "./pane/paneTypes";
+import { DropPreview, EditHandle, FreeMenu, sameVisibleOrder } from "./pane/paneWidgets";
+import { derivePaneEntries } from "./pane/paneDerive";
 
-/** 窗格完整目录搜索的 UI 状态：running 时先显示已加载部分的命中与扫描进度。 */
-interface PaneSearchUiState {
-  requestKey: string | null;
-  status: "idle" | "running" | "completed" | "failed";
-  entries: DirEntry[];
-  scanned: number;
-  hitCount: number;
-  truncated: boolean;
-  failedDirs: number;
-  error: string | null;
-}
-
-const IDLE_PANE_SEARCH: PaneSearchUiState = {
-  requestKey: null,
-  status: "idle",
-  entries: [],
-  scanned: 0,
-  hitCount: 0,
-  truncated: false,
-  failedDirs: 0,
-  error: null,
-};
-
-/** Windows 属性代码 → i18n 键；未知代码原样展示（后端只返回稳定代码）。 */
-const ATTRIBUTE_LABEL_KEYS = {
-  readonly: "fw.props.attr.readonly",
-  hidden: "fw.props.attr.hidden",
-  system: "fw.props.attr.system",
-  directory: "fw.props.attr.directory",
-  archive: "fw.props.attr.archive",
-  reparse: "fw.props.attr.reparse",
-  compressed: "fw.props.attr.compressed",
-  encrypted: "fw.props.attr.encrypted",
-  offline: "fw.props.attr.offline",
-  sparse: "fw.props.attr.sparse",
-  temporary: "fw.props.attr.temporary",
-  normal: "fw.props.attr.normal",
-} as const;
-
-const SELECTION_CATEGORY_LABEL_KEYS = {
-  folder: "fw.filter.folder",
-  image: "fw.filter.image",
-  video: "fw.filter.video",
-  audio: "fw.filter.audio",
-  text: "fw.props.category.text",
-  doc: "fw.filter.doc",
-  sheet: "fw.filter.sheet",
-  slide: "fw.filter.slide",
-  archive: "fw.filter.archive",
-  code: "fw.filter.code",
-  data: "fw.props.category.data",
-  program: "fw.props.category.program",
-  link: "fw.props.category.link",
-  other: "fw.inspector.kindFile",
-} as const;
-
-interface Props {
-  paneId: string;
-  active: boolean;
-  /** 整页是否可见（路由激活）：轮询只在可见时进行。 */
-  pageActive: boolean;
-  /** 本窗格解析出的拖拽落点变化（供中心/边缘/文件夹行高亮）。 */
-  onHoverZone: (zone: FwDropZone | null) => void;
-  dropHint: FwDropZone | null;
-  /** 布局编辑模式：只允许区域拖拽（交换位置），暂停文件/标签拖拽。 */
-  layoutEditMode: boolean;
-  /** 当前项目根目录（空窗格「从当前项目打开」用；无项目时为 null）。 */
-  projectRoot?: string | null;
-  /** 独立于 global 布局 stateKey 的当前项目身份。 */
-  projectId?: string | null;
-  /**
-   * 活动窗格的选择变化 → 右侧预览检查器。
-   * 只上报「选中了什么」，不读文件内容；非活动窗格不回调（避免旧窗格覆盖新选择）。
-   */
-  onPreviewSelectionChange?: (selection: PreviewSelectionSnapshot) => void;
-  /**
-   * 目录内嵌检查器插槽：只有**活动窗格**会拿到渲染器（R14.2 起检查器嵌在目录窗格内，
-   * 不再是工作区右侧的独立列）；同一时刻仍然只有这一个检查器实例。
-   * 入参是窗格主体的实测宽度（px），用于内联宽度钳制；`stacked` 表示窄窗格底部内嵌，
-   * 此时不消费持久化像素宽度，也不渲染横向 resizer。
-   */
-  renderInspector?: (
-    availableWidth: number,
-    directory?: InspectorDirectoryOverview,
-    stacked?: boolean,
-  ) => ReactNode;
-}
-
-interface PendingOp {
-  kind: "newDir" | "newFile" | "rename" | "delete";
-  path?: string;
-  /** 删除确认的选区快照：菜单项执行后 menu 关闭、menuSelection 归零，必须在此固化目标。 */
-  paths?: string[];
-  permanent?: boolean;
-  deleteScope?: string;
-  deletePreview?: FwEventDetailMap["requestDelete"]["preview"];
-  /** 命名事务固定来源；切到其他窗格不改变写入目录。 */
-  source?: FileMenuSource;
-  projectIdentity?: string;
-}
-
-/** 目录校验原因 → 地址栏行内错误。 */
-function mapFolderReason(reason: FolderInvalidReason): AddressError {
-  switch (reason) {
-    case "notFound":
-      return "not-found";
-    case "notDir":
-      return "not-dir";
-    case "denied":
-      return "denied";
-    case "unreachable":
-      return "unreachable";
-    case "invalid":
-      return "invalid-path";
-    case "unreadable":
-    case "error":
-      return "unreadable";
-  }
-}
-
-/** 地址栏行内错误：分类器格式原因 + 目录可用性探测结果（R2）。 */
-type AddressError =
-  | "unsupported-command"
-  | "invalid-path"
-  | "device-namespace"
-  | "too-long"
-  | "not-found"
-  | "not-dir"
-  | "denied"
-  | "unreachable"
-  | "unreadable"
-  | "open-failed";
-
-/** 校验失败原因 → 行内文案 key（`t()` 需要字面量联合）。 */
-const ADDRESS_ERROR_KEYS = {
-  "unsupported-command": "fw.address.error.unsupportedCommand",
-  "invalid-path": "fw.address.error.invalidPath",
-  "device-namespace": "fw.address.error.deviceNamespace",
-  "too-long": "fw.address.error.tooLong",
-  "not-found": "fw.address.error.notFound",
-  "not-dir": "fw.address.error.notDir",
-  denied: "fw.address.error.denied",
-  unreachable: "fw.address.error.unreachable",
-  unreadable: "fw.address.error.unreadable",
-  "open-failed": "fw.address.error.invalidPath",
-} as const;
-
-/** 自由定位菜单：复用 DropdownMenu 基元，用零尺寸固定定位触发器自动展开。 */
-const FreeMenu = FilePaneMenu;
-
-/**
- * 布局编辑模式的区域把手：拖动交换位置（指针），方向键微调最近一层分割比例（键盘）。
- * 只在编辑模式渲染——普通浏览模式没有整窗格拖拽，杜绝“移动整个窗格（0 个标签）”。
- */
-function EditHandle({
-  paneId,
-  onPointerDown,
-}: {
-  paneId: string;
-  onPointerDown: (e: ReactPointerEvent) => void;
-}) {
-  const { t } = useLocale();
-  const nudge = (direction: "left" | "right" | "up" | "down") => {
-    const path = pathToPane(useFilesWorkspaceStore.getState().tree, paneId);
-    if (!path || path.length === 0) return;
-    const horizontal = direction === "left" || direction === "right";
-    const split = [...path].reverse().find((node) => node.direction === (horizontal ? "horizontal" : "vertical"));
-    if (!split) return;
-    const delta = direction === "left" || direction === "up" ? -0.02 : 0.02;
-    const next = Math.min(0.85, Math.max(0.15, split.ratio + delta));
-    useFilesWorkspaceStore.getState().updateRatio(split.id, next);
-  };
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.altKey || e.ctrlKey || e.metaKey) return;
-    const map = {
-      ArrowLeft: "left",
-      ArrowRight: "right",
-      ArrowUp: "up",
-      ArrowDown: "down",
-    } as const;
-    const direction = map[e.key as keyof typeof map];
-    if (!direction) return;
-    e.preventDefault();
-    nudge(direction);
-  };
-  return (
-    <div
-      className="fw-edit-handle"
-      role="button"
-      tabIndex={0}
-      aria-label={t("fw.edit.dragTip")}
-      data-tip={t("fw.edit.dragTip")}
-      onPointerDown={onPointerDown}
-      onKeyDown={onKeyDown}
-    >
-      <GripVertical size={13} aria-hidden="true" />
-      <span>{t("fw.edit.dragShort")}</span>
-    </div>
-  );
-}
-
-/**
- * 拖拽落点预览：细边框 + 半透明方向区域 + 小标签，替代原先 5px 紫色粗条。
- * 预览只表达「松手会发生什么」，不遮挡目录内容（方向区最多 38% 且半透明）。
- */
-function DropPreview({ zone }: { zone: FwDropZone }) {
-  const { t } = useLocale();
-  // 拖拽过程中 Ctrl/Shift 变化不改变落点，但会改变语义；订阅快照让标签即时刷新。
-  const [drag, setDrag] = useState(() => getFwDragState());
-  useEffect(() => subscribeFwDrag(setDrag), []);
-  if (zone.type === "edge") {
-    const label =
-      zone.edge === "left"
-        ? t("fw.drag.splitLeft")
-        : zone.edge === "right"
-          ? t("fw.drag.splitRight")
-          : zone.edge === "top"
-            ? t("fw.drag.splitTop")
-            : t("fw.drag.splitBottom");
-    return (
-      <div className={`fw-drop-preview fw-drop-${zone.edge}`} aria-hidden="true">
-        <span className="fw-drop-shade" />
-        <span className="fw-drop-label">{label}</span>
-      </div>
-    );
-  }
-  if (zone.type === "pane-swap") {
-    return (
-      <div className="fw-drop-preview fw-drop-swap" aria-hidden="true">
-        <span className="fw-drop-label">
-          <ArrowLeftRight size={12} aria-hidden="true" />
-          {t("fw.drag.swapHint")}
-        </span>
-      </div>
-    );
-  }
-  if (zone.type === "center") {
-    if (zone.addressBar) return null;
-    const st = drag;
-    if (st.payload?.kind === "files") {
-      const accepted = filterTransferablePaths(st.payload.paths, zone.dir);
-      if (!accepted.length) {
-        return (
-          <div className="fw-drop-preview fw-drop-center is-invalid" aria-hidden="true">
-            <span className="fw-drop-label">{t("fw.quick.alreadyHere")}</span>
-          </div>
-        );
-      }
-      return (
-        <div className="fw-drop-preview fw-drop-center" aria-hidden="true">
-          <span className="fw-drop-label">
-            {st.effect === "copy"
-              ? t("fw.drag.copyHereCount", {
-                  count: accepted.length,
-                  target: basename(zone.dir),
-                })
-              : t("fw.drag.moveHereCount", {
-                  count: accepted.length,
-                  target: basename(zone.dir),
-                })}
-          </span>
-        </div>
-      );
-    }
-    return (
-      <div className="fw-drop-preview fw-drop-center" aria-hidden="true">
-        <span className="fw-drop-label">{t("fw.drag.mergeHint")}</span>
-      </div>
-    );
-  }
-  if (zone.type === "tabbar") {
-    return <span className="fw-tabbar-hint" aria-hidden="true" />;
-  }
-  return null;
-}
-
-/**
- * 可见列表是否与上一次上报的快照同序同项。
- *
- * 目录轮询会重建 listing（数组与条目对象身份都变），只用目标+统计签名去重会漏掉
- * 「排序/过滤/隐藏文件变化」——这些变化不改变当前选中项，却会改变快速预览的
- * 上一个/下一个顺序。这里做字段级比较：顺序相同就不重复上报，成本低于一次渲染。
- */
-function sameVisibleOrder(
-  previous: readonly FsEntry[] | null,
-  next: readonly FsEntry[],
-): boolean {
-  if (previous === next) return true;
-  if (!previous || previous.length !== next.length) return false;
-  for (let i = 0; i < next.length; i += 1) {
-    const left = previous[i];
-    const right = next[i];
-    if (left === right) continue;
-    if (
-      !left ||
-      !right ||
-      left.name !== right.name ||
-      left.kind !== right.kind ||
-      left.size !== right.size ||
-      left.modifiedMs !== right.modifiedMs
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
 
 export default function FilePane({
   paneId,
@@ -939,11 +634,7 @@ export default function FilePane({
   // 否则「没有匹配」可能是假的。全部载入后本地过滤即完整，不再额外扫描。
   const searchText = tab?.search ?? "";
   const activeFilter = tab?.filter ?? "all";
-  const paneFilter = useMemo<PaneFilterInput>(
-    () => ({ query: searchText, filter: activeFilter }),
-    [searchText, activeFilter],
-  );
-  const filterActive = paneFilterActive(paneFilter);
+  const filterActive = paneFilterActive({ query: searchText, filter: activeFilter });
   const searchDirState = dirState?.path === dirPath && dirState.showHidden === showHidden ? dirState : null;
   const needsFullDirSearch = filterActive && Boolean(searchDirState?.hasMore);
 
@@ -1026,47 +717,53 @@ export default function FilePane({
     activeFilter,
   ]);
 
-  // ── 排序 / 筛选（内存完成，目录恒在前）──────────────────────────────
-  const sortEntries = useCallback(
-    (entries: DirEntry[]) => sortDirEntries(entries, tab?.sortField, tab?.sortAsc),
-    [tab?.sortField, tab?.sortAsc],
-  );
-
-  const localEntries = useMemo(() => {
-    const entries = (filterActive ? searchDirState : dirState)?.listing;
-    if (!entries) return [];
-    const now = Date.now();
-    return sortEntries(entries.filter((entry) => matchesPaneEntry(entry, paneFilter, now)));
-  }, [dirState, filterActive, paneFilter, searchDirState, sortEntries]);
-
-  /**
-   * 展示列表：完整扫描完成前先显示已加载部分的命中（进度可见），
-   * 完成后与扫描结果按名称去重合并——结果是完整目录的真子集并集，不静默缺项。
-   */
-  const matchingEntries = useMemo(() => {
-    if (!needsFullDirSearch || paneSearch.status !== "completed") return localEntries;
-    const byName = new Map(localEntries.map((entry) => [entry.name, entry]));
-    for (const entry of paneSearch.entries) {
-      if (!byName.has(entry.name)) byName.set(entry.name, entry);
-    }
-    return sortEntries([...byName.values()]);
-  }, [needsFullDirSearch, paneSearch, localEntries, sortEntries]);
-
   const groupScope = JSON.stringify([tab?.tabId, dirPath, tab?.groupField]);
   const [foldedGroups, setFoldedGroups] = useState<{ scope: string; keys: Set<string> }>();
   const collapsed = foldedGroups?.scope === groupScope ? foldedGroups.keys : undefined;
-  const groups = useMemo(() => tab?.groupField
-    ? groupFileEntries(matchingEntries, tab.groupField, tab.groupAsc !== false, locale)
-    : undefined, [matchingEntries, tab?.groupField, tab?.groupAsc, locale]);
-  const groupSections = useMemo(() => groups?.map((group) => ({ group, expanded: !collapsed?.has(group.key) })), [groups, collapsed]);
-  const visibleEntries = useMemo(() => groupSections
-    ? groupSections.flatMap(({ group, expanded }) => expanded ? group.entries : [])
-    : matchingEntries, [groupSections, matchingEntries]);
-  const visiblePaths = useMemo(
-    () => (filterActive || groupSections) ? visibleEntries.map((entry) => joinPath(dirPath, entry.name)) : null,
-    [dirPath, filterActive, groupSections, visibleEntries],
+  const {
+    matchingEntries,
+    groupSections,
+    visibleEntries,
+    visiblePaths,
+    visiblePathSet,
+    groupedGridRows,
+  } = useMemo(
+    () =>
+      derivePaneEntries({
+        dirState,
+        searchDirState,
+        needsFullDirSearch,
+        paneSearch,
+        searchText,
+        activeFilter,
+        dirPath,
+        sortField: tab?.sortField,
+        sortAsc: tab?.sortAsc,
+        groupField: tab?.groupField,
+        groupAsc: tab?.groupAsc,
+        viewMode: tab?.viewMode,
+        collapsed,
+        gridCols,
+        locale,
+      }),
+    [
+      dirState,
+      searchDirState,
+      needsFullDirSearch,
+      paneSearch,
+      searchText,
+      activeFilter,
+      dirPath,
+      tab?.sortField,
+      tab?.sortAsc,
+      tab?.groupField,
+      tab?.groupAsc,
+      tab?.viewMode,
+      collapsed,
+      gridCols,
+      locale,
+    ],
   );
-  const visiblePathSet = useMemo(() => visiblePaths && new Set(visiblePaths), [visiblePaths]);
   useLayoutEffect(() => {
     if (!pageActive || !visiblePathSet || !selection) return;
     const current = store.getState().selection[paneId];
@@ -1106,9 +803,6 @@ export default function FilePane({
       }
     }
   }, [matchingDrops, visibleEntries, scheduleDropExpiry]);
-  const groupedGridRows = useMemo(() => groupSections && tab?.viewMode === "grid"
-    ? layoutFileGroups(groupSections, gridCols, 1, 1)
-    : undefined, [groupSections, tab?.viewMode, gridCols]);
   const toggleGroup = (group: FileEntryGroup) => {
     const keys = new Set(collapsed);
     if (!keys.delete(group.key)) {
@@ -2547,8 +2241,9 @@ export default function FilePane({
     >
       <span
         className="fw-tab-label"
+        // 提示条用全局 `.ui-tooltip`（`data-tip`）：「名称\n完整起始路径」两行。
+        // 不再挂原生 `title`——两者同时存在时会把浏览器默认提示叠在自定义气泡下方。
         data-tip={`${tabTitle(item)}\n${item.openedPath}`}
-        title={item.openedPath}
       >
         {tabTitle(item)}
       </span>
@@ -2824,13 +2519,13 @@ export default function FilePane({
           </button>
           <button
             type="button"
-            className={`fw-icon-btn fw-refresh-btn${refreshing ? " is-refreshing" : ""}`}
+            className="fw-icon-btn fw-refresh-btn"
             aria-label={t("fw.pane.refresh")}
             aria-busy={refreshing}
             data-tip={refreshing ? t("fw.refresh.refreshing") : t("fw.pane.refresh")}
             onClick={() => void refreshActiveDir()}
           >
-            <RotateCcw size={13} aria-hidden="true" />
+            {refreshing ? <Spinner size={13} /> : <RotateCcw size={13} aria-hidden="true" />}
           </button>
         </div>
 
@@ -2948,7 +2643,9 @@ export default function FilePane({
               className="fw-crumbs-inner"
               role="presentation"
               onClick={() => beginAddressEdit(dirPath)}
-              title={dirPath}
+              // 整条地址栏的完整路径提示走全局提示条：段按钮各自带本段 `data-tip`，
+              // 空白处（含折叠的 `…`）落到这里。原生 `title` 会再叠一条系统气泡。
+              data-tip={dirPath}
             >
               {crumbView.mode === "full" ? (
                 crumbs.map((seg, i) => (
@@ -3461,7 +3158,9 @@ export default function FilePane({
               </div>
             </div>
           ) : dirState?.loading && !dirState.listing ? (
-            <div className="fw-body-loading" role="status" aria-label={t("nav.loading")} />
+            <div className="fw-body-loading" role="status" aria-label={t("nav.loading")}>
+              <Spinner size={18} />
+            </div>
           ) : matchingEntries.length === 0 ? (
             // 真实空目录 / 搜索无结果与有文件的列表同属「目录内容区」：共用空白处右键
             // 处理函数，不另建菜单状态；否则 WebView2 原生右键菜单会接管空白区域。

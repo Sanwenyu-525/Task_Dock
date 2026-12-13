@@ -6,9 +6,9 @@
 //!   如实标注「后端无安全取消通道」。
 //!
 //! 两类条目共用同一组件与同一位置，不再为文件操作另建独立页面。
-
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ChevronDown, ChevronUp, Loader2, Pause, Play, RotateCcw, X } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronUp, Pause, Play, RotateCcw, X } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { useLocale } from "../../hooks/useLocale";
 import {
   QUEUE_CANCEL_SUPPORTED,
@@ -388,7 +388,7 @@ export default function OperationQueueBar({ onNotice, deferJobResultNotice, inli
             {job.status === "paused" ? (
               <Pause size={12} aria-hidden="true" />
             ) : !terminal && job.status !== "cancelling" ? (
-              <Loader2 size={12} className="fw-op-spinner" aria-hidden="true" />
+              <Spinner size={12} aria-hidden="true" />
             ) : job.status === "failed" || job.status === "partial" ? (
               <AlertTriangle
                 size={12}
@@ -486,7 +486,7 @@ export default function OperationQueueBar({ onNotice, deferJobResultNotice, inli
         return (
           <div key={entry.id} className={`fw-op-queue-item${localEntryTone(entry)}`}>
             {entry.status === "running" ? (
-              <Loader2 size={12} className="fw-op-spinner" aria-hidden="true" />
+              <Spinner size={12} aria-hidden="true" />
             ) : entry.failed > 0 || entry.status === "failed" ? (
               <AlertTriangle size={12} aria-hidden="true" />
             ) : null}

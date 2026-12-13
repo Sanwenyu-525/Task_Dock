@@ -4,13 +4,14 @@
 //! 样式从 `files.css` 抽到 `preview.css`（2026-11-23）：文件工作空间与漫剧等
 //! 复用预览组件的面板都从这里拿同一份几何，不再各写一套。
 
-import { AlertTriangle, FileQuestion, Loader2 } from "lucide-react";
+import { AlertTriangle, FileQuestion } from "lucide-react";
+import Spinner from "../../ui/Spinner";
 import "./preview.css";
 
 export function PreviewLoading({ label }: { label: string }) {
   return (
     <div className="fw-preview-state" role="status" aria-live="polite">
-      <Loader2 size={18} className="fw-preview-spinner" aria-hidden="true" />
+      <Spinner size={18} tone="muted" aria-hidden="true" />
       <p>{label}</p>
     </div>
   );

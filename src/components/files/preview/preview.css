@@ -44,17 +44,6 @@
   color: var(--text-tertiary);
 }
 
-.fw-preview-spinner {
-  animation: fw-preview-spin 0.9s linear infinite;
-  color: var(--text-tertiary);
-}
-
-@keyframes fw-preview-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* ── 图片 ───────────────────────────────────────────────────────────── */
 .fw-preview-image {
   display: flex;

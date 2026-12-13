@@ -1891,10 +1891,6 @@ html[data-theme="light"] .fw-pane-toolbar {
   text-align: center;
 }
 
-.fw-body-loading {
-  position: relative;
-}
-
 /* 空目录/搜索无结果/筛选无结果的操作区（features §15.6）：空态不再是孤立一句话。 */
 .fw-empty-dir-actions {
   display: flex;
@@ -1902,28 +1898,6 @@ html[data-theme="light"] .fw-pane-toolbar {
   align-items: center;
   justify-content: center;
   gap: 6px;
-}
-
-.fw-body-loading::after {
-  content: "";
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 2px solid var(--border-subtle);
-  border-top-color: var(--accent);
-  animation: fw-spin 0.9s linear infinite;
-}
-
-@keyframes fw-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fw-body-loading::after {
-    animation: none;
-  }
 }
 
 .fw-body-error {
@@ -2153,18 +2127,8 @@ html[data-theme="light"] .fw-pane-toolbar {
   color: var(--status-ok, #2f9e44);
 }
 
-.fw-refresh-btn.is-refreshing svg {
-  animation: fw-refresh-spin 0.9s linear infinite;
-}
-
 .fw-refresh-btn[aria-busy="true"] {
   cursor: progress;
-}
-
-@keyframes fw-refresh-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 /* 刷新失败：保留旧列表，行内错误条 + 重试；不整块替换成错误态。 */
@@ -2186,12 +2150,6 @@ html[data-theme="light"] .fw-pane-toolbar {
   flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fw-refresh-btn.is-refreshing svg {
-    animation: none;
-  }
 }
 
 .fw-status-truncated {
@@ -4395,12 +4353,6 @@ html[data-theme="light"] .fw-pane-toolbar {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .fw-preview-spinner {
-    animation: none;
-  }
-}
-
 /* 操作任务面板（进行中进度 + 失败重试入口），2026-11-29 用户反馈后不再占布局：
    成功完成的结果统一走全局 toast（`.toast` / `useUiStore.showToast`），
    本面板只在还有进行中或失败待处理任务时浮在面板右下角（`.fw-root` 为定位参照）。 */
@@ -4564,22 +4516,6 @@ html[data-theme="light"] .fw-pane-toolbar {
 .fw-op-cancel:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
-}
-
-.fw-op-spinner {
-  animation: fw-op-spin 900ms linear infinite;
-}
-
-@keyframes fw-op-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fw-op-spinner {
-    animation: none;
-  }
 }
 
 .fw-props {

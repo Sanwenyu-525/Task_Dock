@@ -183,7 +183,7 @@ describe("B 空白标签（tabs>0 但无有效 dirPath）", () => {
     expect(screen.getByRole("tab").querySelector(".fw-tab-close")).toBeTruthy();
   });
 
-  it("标签 Tooltip 为「名称 + 完整起始路径」两行，title 指向 openedPath", async () => {
+  it("标签提示为「名称 + 完整起始路径」两行，且只走全局提示条", async () => {
     hydrateLayout([
       {
         paneId: "pane-1",
@@ -195,7 +195,8 @@ describe("B 空白标签（tabs>0 但无有效 dirPath）", () => {
 
     const label = await screen.findByText("Proj");
     expect(label.getAttribute("data-tip")).toBe(`Proj\n${START}`);
-    expect(label.getAttribute("title")).toBe(START);
+    // 原生 title 会与全局提示条同时出现（浏览器默认气泡叠在下方），必须不挂。
+    expect(label.hasAttribute("title")).toBe(false);
   });
 
   it("空白标签无法转移时显示容量对话框，取消保留窗格和标签", async () => {
