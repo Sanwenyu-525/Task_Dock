@@ -49,8 +49,10 @@ mod managed_file;
 mod refresh;
 mod schema;
 mod search;
+mod source;
 mod types;
 mod validation;
+pub mod wiki;
 
 pub use bases::*;
 pub(crate) use cleanup::retry_managed_deletes;
@@ -60,6 +62,7 @@ pub use links::*;
 pub use refresh::*;
 pub use schema::*;
 pub use search::*;
+pub use source::*;
 pub use types::*;
 pub use validation::*;
 

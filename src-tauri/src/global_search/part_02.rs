@@ -499,11 +499,10 @@ pub fn run_search_scoped(
             return Err(invalid_category(c));
         }
     }
-    // 作用域 id 只做长度与空白收敛；不额外查库验证存在性——查询本身按外键/
-    // 关联过滤，未知 id 自然返回空组，没必要把「项目不存在」和「无命中」分开。
+    // 空白按未指定处理。未知项目由关联过滤返回空组，无需额外查库。
     let scope = workspace_project_id
         .map(str::trim)
-        .filter(|id| !id.is_empty() && id.chars().count() <= 64);
+        .filter(|id| !id.is_empty());
     let trimmed = query.trim();
     let query = truncate(trimmed, MAX_QUERY_CHARS);
     let empty = |q: String| GlobalSearchResponse {
@@ -511,7 +510,8 @@ pub fn run_search_scoped(
         groups: Vec::new(),
         total_returned: 0,
     };
-    if trimmed.is_empty() {
+    // 超长的非空 ID 仍表示项目搜索，不能丢弃作用域后查全局。
+    if trimmed.is_empty() || scope.is_some_and(|id| id.chars().nth(64).is_some()) {
         return Ok(empty(query));
     }
     let pat = like_pattern(&query);

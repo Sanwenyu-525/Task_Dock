@@ -28,8 +28,9 @@ import AssemblyPreviewPanel from "./context/AssemblyPreviewPanel";
 import TaskContextPanel from "./context/TaskContextPanel";
 import { EMPTY_CONFIG, profileToDraft, type ContextDraft } from "./context/shared";
 import { useContextPreviewBinding } from "./context/useContextPreviewBinding";
+import { useCapabilityDraft, type CapabilityEditorProps } from "./useCapabilityDraft";
 
-export default function ContextSection({ active = true }: { active?: boolean }) {
+export default function ContextSection({ active = true, onDirtyChange }: CapabilityEditorProps) {
   const { t } = useLocale();
   const [profiles, setProfiles] = useState<CapabilityContextProfile[]>([]);
   const [options, setOptions] = useState<CapabilityPickerOptions | null>(null);
@@ -51,9 +52,8 @@ export default function ContextSection({ active = true }: { active?: boolean }) 
   const listRequest = useRef(0);
   const initialized = useRef(false);
   const draftRef = useRef(draft);
-  const dirtyRef = useRef(dirty);
+  const editorState = useCapabilityDraft(active, dirty, onDirtyChange);
   draftRef.current = draft;
-  dirtyRef.current = dirty;
   const related = useContextPreviewBinding(t, String(selectionEpoch.current), setError, setNotice);
   const { preview } = related;
 
@@ -72,7 +72,7 @@ export default function ContextSection({ active = true }: { active?: boolean }) 
   const load = useCallback(async () => {
     const epoch = selectionEpoch.current;
     setLoading(true);
-    setError(null);
+    if (!editorState.current.dirty) setError(null);
     try {
       const profilesRequest = loadProfiles();
       const request = listRequest.current;
@@ -85,7 +85,7 @@ export default function ContextSection({ active = true }: { active?: boolean }) 
       if (!initialized.current) {
         initialized.current = true;
         if (!draftRef.current) setSelectedId(nextProfiles[0]?.id ?? null);
-      } else if (draftRef.current?.id && !dirtyRef.current) {
+      } else if (draftRef.current?.id && !editorState.current.dirty) {
         const selected = nextProfiles.find((profile) => profile.id === draftRef.current?.id);
         if (selected) setDraft(profileToDraft(selected));
       }
@@ -94,7 +94,7 @@ export default function ContextSection({ active = true }: { active?: boolean }) 
     } finally {
       setLoading(false);
     }
-  }, [loadProfiles, t]);
+  }, [editorState, loadProfiles, t]);
 
   useEffect(() => {
     if (active) void load();
@@ -128,7 +128,7 @@ export default function ContextSection({ active = true }: { active?: boolean }) 
   }, []);
 
   useEffect(() => {
-    if (!active || !selectedId || dirtyRef.current) return;
+    if (!active || !selectedId || editorState.current.dirty) return;
     if (draftRef.current?.id === selectedId) return;
     let alive = true;
     setBusy(true);
@@ -147,18 +147,7 @@ export default function ContextSection({ active = true }: { active?: boolean }) 
     return () => {
       alive = false;
     };
-  }, [active, selectedId, applyProfile, loadProfiles, t]);
-
-  // 草稿未保存时，关闭/刷新页面前浏览器原生兜底提示，不静默丢失草稿。
-  useEffect(() => {
-    if (!dirty) return;
-    const handler = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
-  }, [dirty]);
+  }, [active, selectedId, applyProfile, editorState, loadProfiles, t]);
 
   const projectName = useCallback(
     (id: string | null) =>
@@ -239,7 +228,7 @@ export default function ContextSection({ active = true }: { active?: boolean }) 
       setNotice(t("cap.ctx.saved"));
       setSelectedId(saved.id);
       applyProfile(saved);
-      void loadProfiles().catch((e) => setError(errorMessage(e)));
+      if (editorState.current.active) void loadProfiles().catch((e) => setError(errorMessage(e)));
       return saved;
     } catch (e) {
       if (epoch === selectionEpoch.current) setError(t("cap.ctx.saveError", { error: errorMessage(e) }));
@@ -336,7 +325,7 @@ export default function ContextSection({ active = true }: { active?: boolean }) 
     if (!draft || busy) return;
     const epoch = selectionEpoch.current;
     const saved = dirty || !draft.id ? await save() : null;
-    if (epoch !== selectionEpoch.current || ((dirty || !draft.id) && !saved)) return;
+    if (!editorState.current.active || epoch !== selectionEpoch.current || ((dirty || !draft.id) && !saved)) return;
     const profile = saved ? { ...saved, projectId: saved.projectId ?? "" } : draft;
     await related.runPreview(profile, query, maxChars);
   }

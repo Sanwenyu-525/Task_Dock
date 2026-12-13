@@ -59,18 +59,12 @@ pub fn list_bases_scoped_impl(
     );
     let mut values: Vec<Box<dyn rusqlite::ToSql>> =
         vec![Box::new(pat), Box::new(kind.map(str::to_string))];
-    match scope {
-        "global" => sql.push_str(" AND kb.kind = 'personal'"),
-        "unowned" => sql.push_str(
-            " AND kb.kind IN ('project','workspace') \
-               AND kb.project_id IS NULL AND kb.workspace_id IS NULL",
-        ),
-        "project" => {
-            sql.push_str(" AND ");
-            sql.push_str(&project_kb_visibility("kb", 3));
-            values.push(Box::new(project.unwrap_or_default().to_string()));
-        }
-        _ => {}
+    if let Some(predicate) = kb_scope_predicate("kb", scope, 3)? {
+        sql.push_str(" AND ");
+        sql.push_str(&predicate);
+    }
+    if scope == "project" {
+        values.push(Box::new(project.unwrap_or_default().to_string()));
     }
     sql.push_str(" ORDER BY kb.favorite DESC, kb.updated_at DESC, kb.id");
     db.with_read(|conn| {

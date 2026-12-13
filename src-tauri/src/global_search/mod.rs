@@ -2,10 +2,10 @@
 //!
 //! 设计要点（详见 docs/global-search/README.md）：
 //! - 单一命令 `global_search`：一次请求在**同一个只读连接**（`Db::with_read`，PRAGMA
-//!   query_only）内完成全部已选分类的查询，天然一致快照，不为分类建独立线程。
+//!   query_only）内顺序查询各分类，不跨分类持有读事务。
 //! - 只读：不写任何业务表；命中只返回元数据与短摘要，不读图片/HTML/大正文二进制。
-//! - SQL 全部参数绑定；LIKE 模式统一转义 `\ % _` + `ESCAPE '\'`（其余分类对齐
-//!   `clipboard::store` 的规范实现）。剪贴板字段已静态加密，改为只读连接内
+//! - SQL 全部参数绑定，LIKE 模式由 `db::like_pattern` 统一转义。
+//!   剪贴板字段已静态加密，改为只读连接内
 //!   取最近 5000 条页字段、按 AAD 解密后过滤，不再对密文做 LIKE。
 //! - Agent 隔离：只搜 `agent_*.origin = 'real'` 且来源 `hidden = 0` 的会话/轮次
 //!   （对齐 `agents::snapshot_query` 的可见性规则），不返回对话内容/payload/meta。

@@ -12,6 +12,8 @@ const api = vi.hoisted(() => ({
   capabilityKbCreate: vi.fn(),
   capabilityDocumentList: vi.fn(),
   capabilityDocumentGet: vi.fn(),
+  capabilityDocumentCheckSource: vi.fn(),
+  capabilityDocumentUpdateFromSource: vi.fn(),
   capabilityDocumentImportFile: vi.fn(),
   workspaceProjectList: vi.fn(),
 }));
@@ -102,6 +104,10 @@ beforeEach(() => {
     documents: [doc], total: 1, offset: 0, limit: 50, hasMore: false,
   });
   api.capabilityDocumentGet.mockResolvedValue({ ...doc, content: "参考资料正文", truncated: false, links: [] });
+  api.capabilityDocumentCheckSource.mockImplementation(async (docId: string) => ({
+    docId, sourceKind: "file", sourceMode: "reference", status: "current", checkedAt: doc.updatedAt,
+    indexedAt: doc.indexedAt, sourceHash: doc.contentHash, indexedHash: doc.contentHash, reasonCode: "current", reason: "",
+  }));
   api.workspaceProjectList.mockResolvedValue({ projects: [{ id: "p1", name: "项目 A" }] });
   useUiStore.setState({ toast: null, toasts: [] });
 });

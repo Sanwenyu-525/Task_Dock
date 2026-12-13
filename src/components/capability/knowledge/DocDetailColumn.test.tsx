@@ -54,6 +54,18 @@ it("二级内容面板复用公共页签，方向键切换后面板与选中项�
   expect(screen.getByRole("tabpanel", { name: "内容预览" }).id).toBe(content.getAttribute("aria-controls"));
 });
 
+it("自动诊断请求仅消费一次，沿用旧请求切换文档时回到内容页", async () => {
+  const { rerender } = render(<DocDetailColumn {...props} diagnosticsRequest={1} />);
+  await screen.findByRole("tabpanel", { name: "索引诊断" });
+  fireEvent.click(screen.getByRole("tab", { name: "内容预览" }));
+  rerender(<DocDetailColumn {...props} doc={{ ...doc, id: "doc2" }} diagnosticsRequest={1} />);
+  expect(screen.getByRole("tabpanel", { name: "内容预览" })).toBeTruthy();
+  rerender(<DocDetailColumn {...props} diagnosticsRequest={1} />);
+  expect(screen.getByRole("tabpanel", { name: "内容预览" })).toBeTruthy();
+  rerender(<DocDetailColumn {...props} diagnosticsRequest={2} />);
+  await screen.findByRole("tabpanel", { name: "索引诊断" });
+});
+
 it("关联列表复用已有项目和批量任务名称，标签独立保留，旧记录有可区分标识", async () => {
   render(<DocDetailColumn {...props} />);
   fireEvent.click(screen.getByRole("tab", {name:"关联资源"}));

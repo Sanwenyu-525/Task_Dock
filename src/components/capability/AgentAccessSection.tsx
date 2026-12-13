@@ -8,7 +8,7 @@
 //! - 工作报告来自 `agent_access_reports`，不再误用活动流；
 //! - 文件导入默认「待批准」，本机用户逐条批准后才写入业务表。
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentOperationTimeline } from "../agents/operations/AgentOperationTimeline";
 import {
   Activity,
@@ -54,7 +54,7 @@ import { errorMessage } from "../../lib/errors";
 import { useLocale } from "../../hooks/useLocale";
 import { requestSettingsSectionReveal } from "../../lib/settingsSections";
 import { useUiStore } from "../../store/useUiStore";
-import { EmptyState, SectionTabs, Select } from "../ui";
+import { ConfirmDialog, EmptyState, SectionTabs, Select } from "../ui";
 import "./agent-access.css";
 
 type Row = Record<string, unknown>;
@@ -150,6 +150,11 @@ export default function AgentAccessSection() {
   const [handoffFilter, setHandoffFilter] = useState<string>("all");
   const [detail, setDetail] = useState<Row | null>(null);
   const [detailRevision, setDetailRevision] = useState<number>(0);
+  const detailSequence = useRef(0);
+  const [lookupId, setLookupId] = useState("");
+  const [readingId, setReadingId] = useState("");
+  const [cancelTarget, setCancelTarget] = useState<{ id: string; revision: number } | null>(null);
+  const cancelling = useRef(false);
   const [reason, setReason] = useState<string>("");
   const [importRequests, setImportRequests] = useState<Row[]>([]);
   const [importPolicies, setImportPolicies] = useState<Row[]>([]);
@@ -244,6 +249,11 @@ export default function AgentAccessSection() {
 
   useEffect(() => {
     void loadTab(tab);
+    detailSequence.current += 1;
+    setReadingId("");
+    setLookupId("");
+    setDetail(null);
+    setCancelTarget(null);
   }, [tab, loadTab]);
 
   useEffect(() => {
@@ -337,20 +347,36 @@ export default function AgentAccessSection() {
     }
   };
 
-  const openDetail = async (id: string) => {
+  const openDetail = async (id: string, refresh = false) => {
+    if (!id || (!refresh && (busy || readingId === id))) return;
+    const sequence = ++detailSequence.current;
+    if (!refresh) {
+      setError(null);
+      setNotice(null);
+      setLookupId(id);
+    }
+    setReadingId(id);
+    setReason("");
+    setDetail(null);
+    setCancelTarget(null);
     try {
       const payload = await agentAccessHandoffDetail(id);
+      if (sequence !== detailSequence.current) return;
       const nested = asRow(payload.handoff);
       const handoff = Object.keys(nested).length > 0 ? nested : asRow(payload);
+      if (pick(handoff, "id") !== id) throw new Error(t("agent.handoff.mismatch"));
       setDetail(handoff);
       setDetailRevision(Number(pick(handoff, "revision") ?? pick(payload, "revision") ?? 0));
     } catch (e) {
-      setError(errorMessage(e));
+      if (sequence === detailSequence.current) setError(errorMessage(e));
+    } finally {
+      if (sequence === detailSequence.current) setReadingId("");
     }
   };
 
   const transition = async (action: "accept" | "reject" | "complete") => {
     if (!detail) return;
+    const sequence = detailSequence.current;
     await run(
       () =>
         agentAccessHandoffTransition(
@@ -362,7 +388,7 @@ export default function AgentAccessSection() {
       "agent.msg.transitioned",
     );
     const id = text(pick(detail, "id"));
-    if (id) await openDetail(id);
+    if (id && sequence === detailSequence.current) await openDetail(id, true);
   };
 
   /** 选择一条冲突并读取详情（文件内容、两侧版本、所需能力）。 */
@@ -449,9 +475,40 @@ export default function AgentAccessSection() {
 
   const restState = text(pick(rest, "state")) || "stopped";
   const handoffStatus = text(pick(detail, "status"));
+  const handoffLabels: Record<string, string> = {
+    pending: t("agent.handoff.pending"),
+    accepted: t("agent.handoff.accepted"),
+    completed: t("agent.col.completed"),
+    rejected: t("agent.handoff.rejected"),
+    cancelled: t("agent.handoff.cancelled"),
+  };
   const canAccept = handoffStatus === "pending";
   const canReject = handoffStatus === "pending";
   const canComplete = handoffStatus === "accepted";
+  const detailId = text(pick(detail, "id"));
+  const detailTask = text(pick(detail, "task_id", "taskId")).trim();
+  const canCancel = !!detailId && !!detailTask && (canAccept || canComplete)
+    && Number.isSafeInteger(detailRevision) && detailRevision > 0;
+
+  async function cancelTaskHandoff() {
+    if (cancelling.current || busy || !canCancel || cancelTarget?.id !== detailId || cancelTarget.revision !== detailRevision) return;
+    const sequence = detailSequence.current;
+    cancelling.current = true;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await agentAccessHandoffTransition(cancelTarget.id, "cancel", cancelTarget.revision, undefined);
+      setNotice(t("agent.msg.transitioned"));
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setCancelTarget(null);
+      if (sequence === detailSequence.current) await Promise.all([loadTab("handoffs"), openDetail(cancelTarget.id, true)]);
+      cancelling.current = false;
+      setBusy(false);
+    }
+  }
 
   /** 权限编辑的唯一权威入口在「设置 → Agent → MCP 访问管理」。 */
   function openMcpAccess() {
@@ -714,6 +771,7 @@ export default function AgentAccessSection() {
                   { value: "accepted", label: "accepted" },
                   { value: "completed", label: "completed" },
                   { value: "rejected", label: "rejected" },
+                  { value: "cancelled", label: "cancelled" },
                 ]}
                 size="sm"
                 ariaLabel={t("agent.col.status")}
@@ -738,6 +796,13 @@ export default function AgentAccessSection() {
                     <tr
                       key={text(pick(item, "id"))}
                       className="agent-access-clickable"
+                      tabIndex={0}
+                      onKeyDown={event => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          void openDetail(text(pick(item, "id")));
+                        }
+                      }}
                       onClick={() => void openDetail(text(pick(item, "id")))}
                     >
                       <td title={text(pick(item, "summary"))}>
@@ -745,7 +810,7 @@ export default function AgentAccessSection() {
                       </td>
                       <td>{text(pick(item, "fromAgent", "from_agent", "from_agent_id"))}</td>
                       <td>{text(pick(item, "toAgent", "to_agent", "to_agent_id"))}</td>
-                      <td>{text(pick(item, "status"))}</td>
+                      <td>{handoffLabels[text(item.status)] ?? text(item.status)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -774,13 +839,34 @@ export default function AgentAccessSection() {
 
           <div className="cap-card">
             <div className="cap-card-title">{t("agent.title.handoffDetail")}</div>
-            {!detail ? (
+            <form className="agent-access-form" onSubmit={event => {
+              event.preventDefault();
+              void openDetail(lookupId.trim());
+            }}>
+              <input className="agent-access-input" value={lookupId} disabled={busy}
+                aria-label={t("agent.handoff.id")} placeholder={t("agent.handoff.id")}
+                onChange={event => {
+                  detailSequence.current += 1;
+                  setReadingId("");
+                  setDetail(null);
+                  setCancelTarget(null);
+                  setLookupId(event.target.value);
+                }} />
+              <button type="submit" className="btn sm" disabled={busy || !lookupId.trim() || readingId === lookupId.trim()}>
+                {t("agent.handoff.lookup")}
+              </button>
+            </form>
+            {readingId ? <p role="status">{t("agent.handoff.loading")}</p> : !detail ? (
               <p className="cap-muted">{t("agent.empty.selectHandoff")}</p>
             ) : (
               <>
                 <dl className="cap-kv">
                   <dt>{t("agent.col.status")}</dt>
-                  <dd>{text(pick(detail, "status"))}</dd>
+                  <dd>{handoffLabels[handoffStatus]} <span className="cap-muted">{handoffStatus}</span></dd>
+                  {detailTask && <>
+                    <dt>{t("agent.handoff.taskId")}</dt>
+                    <dd>{detailTask}</dd>
+                  </>}
                   <dt>{t("agent.col.from")}</dt>
                   <dd>{text(pick(detail, "fromAgent", "from_agent", "from_agent_id"))}</dd>
                   <dt>{t("agent.col.to")}</dt>
@@ -796,7 +882,7 @@ export default function AgentAccessSection() {
                   <dt>{t("agent.col.nextSteps")}</dt>
                   <dd>{listText(pick(detail, "nextSteps", "next_steps")) || "-"}</dd>
                 </dl>
-                <div className="agent-access-actions">
+                {(canAccept || canComplete) && <div className="agent-access-actions">
                   <button
                     type="button"
                     className="btn sm primary"
@@ -821,14 +907,28 @@ export default function AgentAccessSection() {
                   >
                     {t("agent.btn.reject")}
                   </button>
-                </div>
-                <input
-                  className="agent-access-input"
-                  value={reason}
-                  onChange={(event) => setReason(event.target.value)}
-                  placeholder={t("agent.ph.reason")}
-                  aria-label={t("agent.ph.reason")}
-                />
+                  {canCancel && <button type="button" className="btn sm" disabled={busy}
+                    onClick={() => setCancelTarget({ id: detailId, revision: detailRevision })}>
+                    {t("agent.btn.cancelHandoff")}
+                  </button>}
+                </div>}
+                {canCancel && cancelTarget && <ConfirmDialog open danger busy={busy}
+                  title={t("agent.cancel.title")} confirmLabel={t("agent.cancel.confirm")} cancelLabel={t("agent.cancel.keep")}
+                  detail={<>{short(pick(detail, "summary"))}<br />{t("agent.cancel.detail", {
+                    id: cancelTarget.id, task: detailTask, target: text(pick(detail, "toAgent", "to_agent", "to_agent_id")),
+                  })}</>}
+                  onCancel={() => { if (!cancelling.current) setCancelTarget(null); }}
+                  onConfirm={() => void cancelTaskHandoff()} />}
+                {canReject && <div className="agent-access-form">
+                  <input
+                    className="agent-access-input"
+                    value={reason}
+                    disabled={busy}
+                    onChange={(event) => setReason(event.target.value)}
+                    placeholder={t("agent.ph.reason")}
+                    aria-label={t("agent.ph.reason")}
+                  />
+                </div>}
               </>
             )}
           </div>

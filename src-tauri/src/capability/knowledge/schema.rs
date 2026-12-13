@@ -71,6 +71,24 @@ pub(crate) fn normalize_list_scope(scope: Option<&str>) -> AppResult<&'static st
     }
 }
 
+/// 知识库列表及其派生资源共用的作用域谓词；None 表示管理全量。
+/// 别名与参数序号只能由内部调用方提供，用户值仍使用 SQL 绑定。
+pub(crate) fn kb_scope_predicate(
+    kb_alias: &str,
+    scope: &str,
+    project_param: usize,
+) -> AppResult<Option<String>> {
+    Ok(match normalize_list_scope(Some(scope))? {
+        "global" => Some(format!("{kb_alias}.kind = 'personal'")),
+        "unowned" => Some(format!(
+            "{kb_alias}.kind IN ('project','workspace') \
+             AND {kb_alias}.project_id IS NULL AND {kb_alias}.workspace_id IS NULL"
+        )),
+        "project" => Some(project_kb_visibility(kb_alias, project_param)),
+        _ => None,
+    })
+}
+
 pub const BASE_COLUMNS: &str =
     "kb.id, kb.name, kb.description, kb.kind, kb.project_id, kb.workspace_id, \
     kb.favorite, \

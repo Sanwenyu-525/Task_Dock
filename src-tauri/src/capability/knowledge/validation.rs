@@ -139,6 +139,10 @@ impl SourceReadFailure {
     pub(crate) fn tagged(&self) -> String {
         format!("[{}] {}", self.code, self.message)
     }
+
+    pub(super) fn code(&self) -> &'static str {
+        self.code
+    }
 }
 
 pub fn classify_io(path: &Path, action: &str, error: std::io::Error) -> SourceReadFailure {
@@ -181,7 +185,27 @@ pub fn read_text_file_detailed(path: &Path) -> Result<(String, String), SourceRe
             ),
         ));
     }
-    let bytes = std::fs::read(path).map_err(|e| classify_io(path, "读取文件", e))?;
+    // 打开后仍按上限读取，防止 metadata 检查之后文件增长导致无界分配。
+    use std::io::Read;
+    let file = std::fs::File::open(path).map_err(|e| classify_io(path, "读取文件", e))?;
+    let mut bytes = Vec::new();
+    file.take(MAX_DOCUMENT_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| classify_io(path, "读取文件", e))?;
+    if bytes.len() > MAX_DOCUMENT_BYTES {
+        return Err(SourceReadFailure::new(
+            "source_too_large",
+            "文件超过知识文档大小上限",
+        ));
+    }
+    if (bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]))
+        && bytes.len() % 2 != 0
+    {
+        return Err(SourceReadFailure::new(
+            "source_unreadable",
+            "UTF-16 文件字节长度非法",
+        ));
+    }
     let text = if bytes.starts_with(&[0xFF, 0xFE]) {
         let units: Vec<u16> = bytes[2..]
             .chunks_exact(2)

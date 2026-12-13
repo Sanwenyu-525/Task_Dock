@@ -26,7 +26,7 @@ fn invalid_path() -> io::Error {
     io::Error::new(ErrorKind::InvalidInput, "非法知识库托管副本路径")
 }
 
-fn managed_name<'a>(kb_id: &str, rel: &'a str) -> io::Result<&'a str> {
+pub(super) fn managed_name<'a>(kb_id: &str, rel: &'a str) -> io::Result<&'a str> {
     if kb_id.is_empty()
         || kb_id.chars().count() > 64
         || kb_id == "."

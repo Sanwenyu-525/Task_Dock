@@ -268,7 +268,7 @@ fn project_scope_keeps_other_projects_documents_out() {
 }
 
 #[test]
-fn reference_reindex_reads_latest_source() {
+fn reference_reindex_requires_confirmation_before_reading_latest_source() {
     let db = Db::open_in_memory().unwrap();
     let data = temp_dir("reindex-ref");
     let file = data.join("a.md");
@@ -292,7 +292,20 @@ fn reference_reindex_reads_latest_source() {
     );
 
     std::fs::write(&file, "Beta").unwrap();
-    let doc = reindex_document_impl(&db, &data, &doc_id).unwrap();
+    assert!(matches!(
+        reindex_document_impl(&db, &data, &doc_id),
+        Err(AppError::Conflict(_))
+    ));
+    let check = check_document_source_impl(&db, &data, &doc_id, None).unwrap();
+    let doc = update_document_from_source_impl(
+        &db,
+        &data,
+        &doc_id,
+        check.source_hash.as_deref().unwrap(),
+        &check.indexed_hash,
+        None,
+    )
+    .unwrap();
     assert_eq!(doc.status, "indexed");
     assert_eq!(
         search_impl(&db, "Beta", &[], None, None, 10, 0)
@@ -314,7 +327,7 @@ fn reference_reindex_reads_latest_source() {
 }
 
 #[test]
-fn rebuild_kb_reads_reference_sources() {
+fn rebuild_kb_skips_changed_reference_sources() {
     let db = Db::open_in_memory().unwrap();
     let data = temp_dir("rebuild-ref");
     let a = data.join("a.md");
@@ -328,25 +341,26 @@ fn rebuild_kb_reads_reference_sources() {
     std::fs::write(&b, "SecondDelta").unwrap();
 
     let report = rebuild_kb_impl(&db, &data, &kb_id).unwrap();
-    assert_eq!(report.indexed, 2);
+    assert_eq!(report.indexed, 0);
     assert_eq!(report.failed, 0);
+    assert_eq!(report.skipped, 2);
     assert_eq!(
         search_impl(&db, "Gamma", &[], None, None, 10, 0)
             .unwrap()
             .total,
-        1
+        0
     );
     assert_eq!(
         search_impl(&db, "Delta", &[], None, None, 10, 0)
             .unwrap()
             .total,
-        1
+        0
     );
     assert_eq!(
         search_impl(&db, "FirstAlpha", &[], None, None, 10, 0)
             .unwrap()
             .total,
-        0
+        1
     );
     std::fs::remove_dir_all(data).ok();
 }
@@ -409,7 +423,20 @@ fn imported_reindex_reads_managed_copy_not_original() {
     std::fs::write(&managed_path, "ManagedGamma").unwrap();
     std::fs::write(&file, "SourceDelta").unwrap();
 
-    reindex_document_impl(&db, &data, &doc_id).unwrap();
+    assert!(matches!(
+        reindex_document_impl(&db, &data, &doc_id),
+        Err(AppError::Conflict(_))
+    ));
+    let check = check_document_source_impl(&db, &data, &doc_id, None).unwrap();
+    update_document_from_source_impl(
+        &db,
+        &data,
+        &doc_id,
+        check.source_hash.as_deref().unwrap(),
+        &check.indexed_hash,
+        None,
+    )
+    .unwrap();
     assert_eq!(
         search_impl(&db, "ManagedGamma", &[], None, None, 10, 0)
             .unwrap()

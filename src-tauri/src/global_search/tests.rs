@@ -633,13 +633,13 @@ fn workspace_scope_limits_to_linked_categories() {
         Some("wp1"),
     )
     .unwrap();
-    assert!(asked.groups.iter().all(|g| g.category == "tasks"));
-    assert!(asked.groups.iter().all(|g| g.category != "clipboard"));
+    assert!(matches!(asked.groups.as_slice(), [group] if group.category == "tasks"));
 
     // 未知 / 空项目 id：未知返回空，空串按未提供作用域处理（保持旧行为）。
-    let unknown = run_search_scoped(&db, "登录", &[], 0, Some("missing")).unwrap();
-    assert_eq!(unknown.total_returned, 0);
-    assert!(unknown.groups.is_empty());
+    for id in ["missing", &"甲".repeat(64), &"甲".repeat(65)] {
+        let unknown = run_search_scoped(&db, "登录", &[], 0, Some(id)).unwrap();
+        assert_eq!((unknown.total_returned, unknown.groups.len()), (0, 0));
+    }
     let unscoped = run_search_scoped(&db, "登录", &[], 0, Some("   ")).unwrap();
     assert!(hit(&unscoped, "tasks", "t2"));
     assert!(unscoped.groups.iter().any(|g| g.category == "clipboard"));

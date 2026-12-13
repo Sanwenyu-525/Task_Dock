@@ -167,6 +167,17 @@ pub fn upsert_and_index(
 ) -> AppResult<()> {
     let size = content.len() as i64;
     if let Some(id) = existing {
+        let document = read_doc(conn, id)?;
+        if document.content_hash != hash {
+            let message = if document.source_mode == "imported"
+                && matches!(document.source_kind.as_str(), "file" | "folder")
+            {
+                "此文档以托管副本为准。再次导入原件不会替换已有快照，可在文档诊断中检查托管副本"
+            } else {
+                "[source_changed] 来源已更新，请在文档诊断中查看变化并确认更新知识快照"
+            };
+            return Err(AppError::Conflict(message.into()));
+        }
         conn.execute(
             "UPDATE knowledge_documents SET title=?2, source_kind=?3, source_mode=?4, source_path=?5, \
              managed_rel_path=?6, mime=?7, size_bytes=?8, content=?9, content_hash=?10, status='pending', \
@@ -224,24 +235,31 @@ pub fn index_doc_conn(conn: &Connection, doc_id: &str, now: &str) -> AppResult<(
 
 /// 读笔记正文（只读，不修改笔记）。
 pub fn read_note(conn: &Connection, note_id: &str) -> AppResult<(String, String)> {
-    conn.query_row(
-        "SELECT title, content FROM notes WHERE id=?1",
-        [note_id],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )
-    .optional()?
-    .ok_or_else(|| AppError::NotFound(format!("笔记不存在: {note_id}")))
+    let note = crate::notes::store::get_in_conn(conn, note_id)?;
+    Ok((note.title, note.content))
 }
 
 /// 读收集箱条目正文（只读）。
 pub fn read_capture(conn: &Connection, capture_id: &str) -> AppResult<(String, String)> {
-    conn.query_row(
-        "SELECT kind, content FROM quick_capture_items WHERE id=?1",
-        [capture_id],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )
-    .optional()?
-    .ok_or_else(|| AppError::NotFound(format!("收集箱条目不存在: {capture_id}")))
+    let item = crate::quick_capture::store::find_by_id(conn, capture_id)?
+        .ok_or_else(|| AppError::NotFound("收集箱条目不存在或已删除".into()))?;
+    Ok((item.kind, item.content))
+}
+
+/// 导入被来源确认守卫拦截后，报告仍指向原有文档，便于进入诊断。
+pub(super) fn existing_source_document(
+    db: &Db,
+    kb_id: &str,
+    source_kind: &str,
+    source_path: &str,
+) -> AppResult<KnowledgeDocument> {
+    db.with_read(|conn| {
+        conn.query_row(
+            &format!("SELECT {DOC_COLUMNS} FROM knowledge_documents WHERE kb_id=?1 AND (source_kind=?2 OR (?2='file' AND source_kind='folder')) AND source_path=?3"),
+            params![kb_id, source_kind, source_path],
+            row_to_doc,
+        ).map_err(AppError::from)
+    })
 }
 
 /// 受管 KB id 词法校验：只允许作为安全目录名，拒绝 `..`、路径分隔符、控制字符与绝对路径。

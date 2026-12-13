@@ -174,6 +174,14 @@ fn import_file(
             Ok((report, None))
         }
         Ok(_) => Ok((report, None)),
+        Err(AppError::Conflict(message)) => {
+            cleanup_managed_dir(data_dir, kb_id, managed_rel.as_deref());
+            report.push(&display, "skipped", &message);
+            report
+                .documents
+                .push(existing_source_document(db, kb_id, "file", &display)?);
+            Ok((report, None))
+        }
         Err(e) => {
             cleanup_managed_dir(data_dir, kb_id, managed_rel.as_deref());
             report.push(&display, "failed", &e.to_string());
@@ -308,7 +316,7 @@ pub fn import_note_impl(
         return Ok((report, None));
     }
     let hash = content_hash(content.as_bytes());
-    let doc_id = db.with_conn(|conn| {
+    let result = db.with_transaction(|conn| {
         ensure_kb(conn, kb_id)?;
         let existing: Option<String> = conn
             .query_row(
@@ -343,19 +351,8 @@ pub fn import_note_impl(
             existing.as_deref(),
         )?;
         Ok(Some(id))
-    })?;
-    match doc_id {
-        Some(id) => {
-            report.push(note_id, "imported", "");
-            let doc = db.with_read(|conn| read_doc(conn, &id))?;
-            report.documents.push(doc);
-            Ok((report, Some(id)))
-        }
-        None => {
-            report.push(note_id, "duplicate", "库内已存在相同内容");
-            Ok((report, None))
-        }
-    }
+    });
+    finish_record_import(db, kb_id, "note", note_id, result)
 }
 
 pub fn import_capture_impl(
@@ -370,7 +367,7 @@ pub fn import_capture_impl(
         return Ok((report, None));
     }
     let hash = content_hash(content.as_bytes());
-    let doc_id = db.with_conn(|conn| {
+    let result = db.with_transaction(|conn| {
         ensure_kb(conn, kb_id)?;
         let existing: Option<String> = conn
             .query_row(
@@ -401,18 +398,38 @@ pub fn import_capture_impl(
             existing.as_deref(),
         )?;
         Ok(Some(id))
-    })?;
-    match doc_id {
-        Some(id) => {
-            report.push(capture_id, "imported", "");
+    });
+    finish_record_import(db, kb_id, "capture", capture_id, result)
+}
+
+/// 笔记与收集箱导入共用报告语义；文件的托管副本补偿保持在文件入口处理。
+fn finish_record_import(
+    db: &Db,
+    kb_id: &str,
+    source_kind: &str,
+    source_id: &str,
+    result: AppResult<Option<String>>,
+) -> AppResult<(ImportReport, Option<String>)> {
+    let mut report = ImportReport::new();
+    match result {
+        Ok(Some(id)) => {
+            report.push(source_id, "imported", "");
             let doc = db.with_read(|conn| read_doc(conn, &id))?;
             report.documents.push(doc);
             Ok((report, Some(id)))
         }
-        None => {
-            report.push(capture_id, "duplicate", "库内已存在相同内容");
+        Ok(None) => {
+            report.push(source_id, "duplicate", "库内已存在相同内容");
             Ok((report, None))
         }
+        Err(AppError::Conflict(message)) => {
+            report.push(source_id, "skipped", &message);
+            report
+                .documents
+                .push(existing_source_document(db, kb_id, source_kind, source_id)?);
+            Ok((report, None))
+        }
+        Err(error) => Err(error),
     }
 }
 

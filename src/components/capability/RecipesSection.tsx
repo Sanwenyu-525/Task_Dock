@@ -17,8 +17,9 @@ import RunChecker from "./recipes/RunChecker";
 import { MAX_STEPS } from "./recipes/shared";
 import { useRecipeDraft } from "./recipes/useRecipeDraft";
 import { useRecipeRun } from "./recipes/useRecipeRun";
+import { useCapabilityDraft, type CapabilityEditorProps } from "./useCapabilityDraft";
 
-export default function RecipesSection({ active = true }: { active?: boolean }) {
+export default function RecipesSection({ active = true, onDirtyChange }: CapabilityEditorProps) {
   const { t } = useLocale();
   const [recipes, setRecipes] = useState<CapabilityRecipeSummary[]>([]);
   const [options, setOptions] = useState<CapabilityPickerOptions | null>(null);
@@ -30,6 +31,7 @@ export default function RecipesSection({ active = true }: { active?: boolean }) 
   const editor = useRecipeDraft(t, options);
   const { draft, savedRecipe, dirty, argsDrafts, issues, applyRecipe, patchDraft,
     updateStep, updateArgs, moveStep, removeStep, addStep, validatedSteps } = editor;
+  const editorState = useCapabilityDraft(active, dirty, onDirtyChange);
   const run = useRecipeRun({ t, draft, savedRecipe, dirty, active, onError: setError });
   const { runProjectId, setRunProjectId, plan, prepareError, preparing, runs, runDetail,
     running, confirmQueue, confirmIndex, startRun, approveCurrent, cancelConfirm, openRun, cancelRun } = run;
@@ -52,7 +54,7 @@ export default function RecipesSection({ active = true }: { active?: boolean }) 
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    if (!editorState.current.dirty) setError(null);
     try {
       const [nextRecipes, projectResponse] = await Promise.all([
         capabilityRecipeList(),
@@ -65,7 +67,7 @@ export default function RecipesSection({ active = true }: { active?: boolean }) 
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [editorState]);
 
   useEffect(() => {
     if (active) void load();
@@ -82,11 +84,7 @@ export default function RecipesSection({ active = true }: { active?: boolean }) 
   }, [active, draft?.projectId, runProjectId]);
 
   useEffect(() => {
-    if (!dirty) return;
-    setNotice(null);
-    const handler = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
-    window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
+    if (dirty) setNotice(null);
   }, [dirty]);
 
   const projectName = useCallback(
@@ -130,7 +128,7 @@ export default function RecipesSection({ active = true }: { active?: boolean }) 
       if (request !== selectionRequest.current) return;
       applyRecipe(saved);
       setNotice(t("cap.recipe.saved"));
-      await load();
+      if (editorState.current.active) await load();
     } catch (e) { if (request === selectionRequest.current) setError(errorMessage(e)); }
     finally { if (request === selectionRequest.current) setBusy(false); }
   }

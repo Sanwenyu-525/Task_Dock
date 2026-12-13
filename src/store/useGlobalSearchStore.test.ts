@@ -135,13 +135,12 @@ describe("查询与乱序防护", () => {
     expect(useGlobalSearchStore.getState().results?.total_returned).toBe(1);
   });
 
-  it("查询失败保留旧结果并记录 error", async () => {
+  it("同条件重试失败保留旧结果并记录 error", async () => {
     globalSearchMock.mockResolvedValueOnce({ query: "登录", groups: [{ category: "tasks", items: [{ id: "t1" }], has_more: false }], total_returned: 1 });
     useGlobalSearchStore.getState().setQuery("登录");
     await flush(320);
     globalSearchMock.mockRejectedValueOnce(new Error(" boom"));
-    useGlobalSearchStore.getState().setQuery("登录页");
-    await flush(320);
+    await useGlobalSearchStore.getState().retry();
     const s = useGlobalSearchStore.getState();
     expect(s.error).toBeTruthy();
     expect(s.results?.total_returned).toBe(1); // 旧数据保留

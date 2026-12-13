@@ -41,16 +41,7 @@ pub struct GlobalSearchResponse {
     pub total_returned: usize,
 }
 
-/// LIKE 模式构造：转义 `\`、`%`、`_`，防止用户输入成为通配符。
-/// 与 `clipboard::store::like_pattern` 语义一致（配套 `ESCAPE '\'`）。
-pub fn like_pattern(q: &str) -> String {
-    format!(
-        "%{}%",
-        q.replace('\\', "\\\\")
-            .replace('%', "\\%")
-            .replace('_', "\\_")
-    )
-}
+pub use crate::db::like_pattern;
 
 /// 字符边界安全的截断（按 char 计数，超出以 … 收尾；… 计入上限）。
 pub fn truncate(s: &str, max: usize) -> String {

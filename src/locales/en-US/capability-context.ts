@@ -80,7 +80,7 @@ export const messages = {
   "cap.ctx.agentAccessNote":
     "The Agent's actual accessible resources follow the Agent identity authorization (agent_access). This page only previews assembly; it does not change Agent permissions or context-loading logic.",
   "cap.ctx.discardTitle": "Discard unsaved changes?",
-  "cap.ctx.discardDetail": "This profile has unsaved changes. Switching profiles or leaving the page will lose the draft.",
+  "cap.ctx.discardDetail": "Switching profiles will discard unsaved changes to the current profile.",
   "cap.ctx.conflict": "Scope conflict: the project or some resources bound to this profile are no longer available. Check ownership and save again.",
   "cap.ctx.notFound": "This profile does not exist or has been deleted.",
   "cap.ctx.loadError": "Failed to load contexts: {error}",

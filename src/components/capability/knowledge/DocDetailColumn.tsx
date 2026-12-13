@@ -6,7 +6,7 @@
 //! - 索引诊断展示真实元信息与分块（KnowledgeChunkList，按需加载）；
 //! - 关联继续复用 LinkPickerField，不提供手输内部 ID。
 
-import { useCallback, useId, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, Link2, RefreshCw, Trash2, X } from "lucide-react";
 import { EmptyState, SectionTabs, StatusBadge } from "../../ui";
 import type {
@@ -26,6 +26,7 @@ import LinkPickerField from "./LinkPickerField";
 import KnowledgeDocumentReader from "./KnowledgeDocumentReader";
 import KnowledgeChunkList from "./KnowledgeChunkList";
 import { formatCapabilityTime } from "../formatTime";
+import SourceDiagnostics, { SourceAlert, type SourceDiagnosticsProps } from "./SourceDiagnostics";
 
 export type KnowledgeDetailTab = "content" | "diagnostics" | "links";
 
@@ -48,6 +49,8 @@ interface DocDetailColumnProps {
   onRemoveLink: (linkId: string) => void;
   onAddLink: (kind: KnowledgeLink["targetKind"], targetId: string, label: string) => Promise<boolean>;
   onNotice?: (message: string) => void;
+  source?: Omit<SourceDiagnosticsProps, "t" | "doc" | "disabled">;
+  diagnosticsRequest?: number;
 }
 
 const TAB_LABEL_KEY: Record<
@@ -78,8 +81,11 @@ export default function DocDetailColumn({
   onRemoveLink,
   onAddLink,
   onNotice,
+  source,
+  diagnosticsRequest = 0,
 }: DocDetailColumnProps) {
   const tabIdPrefix = useId();
+  const consumedDiagnosticsRequest = useRef(0);
   const [tabSelection, setTabSelection] = useState<{ docId: string | undefined; tab: KnowledgeDetailTab }>({
     docId: doc?.id, tab: "content",
   });
@@ -99,8 +105,15 @@ export default function DocDetailColumn({
     setLinkNames({});
   }, [doc?.id]);
 
+  useEffect(() => {
+    if (diagnosticsRequest > 0 && diagnosticsRequest !== consumedDiagnosticsRequest.current) {
+      setTabSelection({ docId: doc?.id, tab: "diagnostics" });
+    }
+    consumedDiagnosticsRequest.current = diagnosticsRequest;
+  }, [diagnosticsRequest, doc?.id]);
+
   const stable = !!doc && !loading && !error;
-  const actionsDisabled = !stable || docBusy;
+  const actionsDisabled = !stable || docBusy || !!source?.checking;
 
   return (
     <div className="cap-col kb-detail">
@@ -116,7 +129,7 @@ export default function DocDetailColumn({
                 type="button"
                 className="icon-btn sm"
                 aria-label={t("cap.doc.reindex")}
-                title={t("cap.doc.reindex")}
+                data-tip={t("cap.doc.reindex")}
                 disabled={actionsDisabled}
                 onClick={onReindex}
               >
@@ -126,7 +139,7 @@ export default function DocDetailColumn({
                 type="button"
                 className="icon-btn sm"
                 aria-label={t("cap.delete")}
-                title={t("cap.delete")}
+                data-tip={t("cap.delete")}
                 disabled={actionsDisabled}
                 onClick={() => {
                   if (!stable) return;
@@ -141,7 +154,7 @@ export default function DocDetailColumn({
             type="button"
             className="icon-btn sm"
             aria-label={t("common.close")}
-            title={t("common.close")}
+            data-tip={t("common.close")}
             onClick={onClose}
           >
             <X size={13} />
@@ -179,6 +192,15 @@ export default function DocDetailColumn({
             <span className="cap-muted">{doc.mime || "—"}</span>
           </div>
 
+          {source?.check && ["changed", "missing", "inaccessible", "unsupported"].includes(source.check.status) && tab !== "diagnostics" ? (
+            <div className="kb-source-notice">
+              <SourceAlert t={t} check={source.check} />
+              <button type="button" className="btn xs" onClick={() => setTabSelection({ docId: doc.id, tab: "diagnostics" })}>
+                {t("cap.kb.sourceHealth.openDiagnostics")}
+              </button>
+            </div>
+          ) : null}
+
           <SectionTabs
             items={(Object.keys(TAB_LABEL_KEY) as KnowledgeDetailTab[]).map((item) => ({
               id: item, label: t(TAB_LABEL_KEY[item]),
@@ -203,23 +225,21 @@ export default function DocDetailColumn({
 
             {tab === "diagnostics" ? (
               <div className="cap-detail kb-detail-diagnostics">
+                {source ? <SourceDiagnostics t={t} doc={doc} {...source} disabled={docBusy} /> : null}
                 <div className="cap-card">
                   <div className="cap-card-title">{t("cap.kb.detail.diagnostics")}</div>
                   <dl className="cap-kv">
                     <dt>{t("cap.doc.chunks")}</dt>
                     <dd>{doc.chunkCount}</dd>
-                    <dt>{t("cap.doc.indexedAt")}</dt>
-                    <dd>{formatCapabilityTime(doc.indexedAt)}</dd>
+                    {!source ? <><dt>{t("cap.doc.indexedAt")}</dt><dd>{formatCapabilityTime(doc.indexedAt)}</dd></> : null}
                     <dt>{t("cap.kb.detail.updatedAt")}</dt>
                     <dd>{formatCapabilityTime(doc.updatedAt)}</dd>
                     <dt>{t("cap.doc.size")}</dt>
                     <dd>{formatSize(doc.sizeBytes)}</dd>
-                    <dt>{t("cap.kb.detail.hash")}</dt>
-                    <dd className="kb-hash">{doc.contentHash || "—"}</dd>
-                    <dt>{t("cap.doc.sourceTitle")}</dt>
-                    <dd data-tip={doc.sourcePath ?? undefined}>
-                      {doc.sourcePath ?? t("cap.doc.inline")}
-                    </dd>
+                    {!source ? <>
+                      <dt>{t("cap.kb.detail.hash")}</dt><dd className="kb-hash">{doc.contentHash || "—"}</dd>
+                      <dt>{t("cap.doc.sourceTitle")}</dt><dd data-tip={doc.sourcePath ?? undefined}>{doc.sourcePath ?? t("cap.doc.inline")}</dd>
+                    </> : null}
                     {base ? (
                       <>
                         <dt>{t("cap.kb.binding")}</dt>
@@ -245,7 +265,7 @@ export default function DocDetailColumn({
                 <div className="cap-card">
                   <div className="cap-card-title">{t("cap.kb.detail.chunks")}</div>
                   <KnowledgeChunkList
-                    key={doc.id}
+                    key={`${doc.id}:${doc.contentHash}:${doc.indexedAt}`}
                     docId={doc.id}
                     projectId={projectId}
                     lastHitOffset={lastHitOffset}

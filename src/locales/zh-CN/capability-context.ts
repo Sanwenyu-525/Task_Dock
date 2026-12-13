@@ -80,7 +80,7 @@ export const messages = {
   "cap.ctx.agentAccessNote":
     "Agent 实际可访问的资源以 Agent 身份授权（agent_access）为准；本页只做装配预览，不修改 Agent 权限与上下文加载逻辑。",
   "cap.ctx.discardTitle": "放弃未保存修改？",
-  "cap.ctx.discardDetail": "当前 Profile 有未保存修改，切换 Profile 或离开页面将丢失草稿。",
+  "cap.ctx.discardDetail": "切换上下文将放弃当前上下文中未保存的修改。",
   "cap.ctx.conflict": "归属冲突：该 Profile 绑定的项目或部分资源已不可用，请检查归属后重新保存。",
   "cap.ctx.notFound": "该 Profile 不存在或已被删除。",
   "cap.ctx.loadError": "加载上下文失败：{error}",

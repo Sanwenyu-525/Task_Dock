@@ -6,6 +6,7 @@ Task Dock 的统一本地检索层：一个搜索入口查找分散在各模块�
 - 快捷键：`Ctrl + Shift + F`（应用内获得焦点时可用，非系统级常驻热键；再按一次关闭）
 - 代码：`src-tauri/src/global_search/`（查询与排序）、`src-tauri/src/commands/global_search.rs`（命令薄壳）、
   `src/lib/globalSearchBridge.ts`、`src/store/useGlobalSearchStore.ts`、`src/hooks/useGlobalSearchShortcut.ts`、
+  [命令执行](../../src/services/globalSearchCommands.ts)、[结果导航](../../src/services/globalSearchNavigation.ts)、
   `src/components/global-search/`（弹窗 / 结果列表 / 定位工具 / 样式）
 
 ## 1. 架构
@@ -21,11 +22,12 @@ GlobalSearchDialog（常挂载，open 控制渲染）
                           └─ Db::with_read（同一个只读连接，PRAGMA query_only）
                                 ├─ tasks / clipboard_items / quick_capture_items / shelf_items
                                 ├─ navigation_targets / agent_sessions+runs / workspace_snapshots
-                                └─ planning_projects / features / milestones
+                                ├─ planning_projects / features / milestones
+                                └─ 笔记 / 生活 / 知识文档
 ```
 
-- **一次请求一条只读连接**：全部已选分类的查询在同一个 `with_read` 闭包内完成，天然一致快照；
-  不为分类建独立线程，不新增轮询与后台任务。
+- **一次请求复用一条连接**：全部已选分类在一个 `with_read` 闭包中顺序查询。没有跨分类读事务，并发修改时不同分类可能观察到不同版本。
+- **按字面量匹配**：[db::like_pattern](../../src-tauri/src/db/mod.rs) 统一处理包含匹配的反斜杠、百分号与下划线。全局搜索、收集箱、笔记、生活、Skill、Agent 历史、命令句式和回收站复用，SQL 继续使用参数绑定和 `ESCAPE '\'`。空词、裁剪、排序、作用域和加密内容过滤留在各领域。
 - **不建第二套数据库**：直接查询现有业务表；无复制表、无派生索引（见 §10 性能）。
 - **只读**：搜索不写任何业务表；`with_read` 连接本身 `query_only`。
 
@@ -63,7 +65,7 @@ globalSearch(
   提供时只搜与该项目存在**显式关联**的数据：`workspace_task_links`（任务/工作现场）、
   `shelf_project_links`（暂存）、`planning_projects.workspace_project_id`（规划根）；
   其余分类不返回（后端 `SCOPE_CATEGORIES` 收敛，前端同步隐藏分类按钮）。空串/未知 id
-  分别按「无作用域」和「空结果」处理，不按标题猜测归属，也不回退成全局搜索。
+  分别按「无作用域」和「空结果」处理。去空白后超过 64 个字符的非空 ID 同样返回空组，防止无效项目查询扩大到全局。Breaking Change: No，命令签名和返回结构不变。
   弹窗内「搜索全部」只临时放宽并保留默认作用域，可直接点「仅当前项目」收回，关窗后自动恢复。
 
 ## 4. 搜索结果结构（serde snake_case，前端逐字段镜像）
@@ -108,9 +110,7 @@ SQL 全部参数绑定；LIKE 模式转义 `\ % _` + `ESCAPE '\'`（对齐 `clip
 
 ## 7. 目标跳转机制
 
-统一走「一次性定位意图」：`useGlobalSearchStore.openResult(item)` 关闭弹窗 → `setTab` +
-写入 `pendingLocate { category, id, kind, parentId, keyword, token }` → 目标模块消费（滚动/高亮/开详情）→
-`consumeLocate()` 清除（先例：`agentFocus`/`appConfig`）。
+`openResult` 记录最近搜索并关闭弹层。站内定位与句式查询经 `globalSearchNavigation` 调用 `setTab`，只在其 `after` 回调里投递一次性意图或切换子页。草稿待确认时先等用户选择，取消或保存中不投递。目标模块消费 `pendingLocate` 后用 `consumeLocate()` 清除。命令入口的快速录入、展开设置、运行工作流和进入场景也遵守同一门禁。
 
 | 分类 | 跳转实现 | 消费方 |
 |---|---|---|
@@ -118,12 +118,15 @@ SQL 全部参数绑定；LIKE 模式转义 `\ % _` + `ESCAPE '\'`（对齐 `clip
 | clipboard | 切剪贴板页 → 直接按 id 打开条目详情（`ClipboardItemDetail` 独立取数，不依赖当前过滤） | ClipboardWorkspace |
 | capture | 切收集箱 → 切「全部」筛选确保已处理/已转可见 → 滚动高亮 `data-capture-id` | CaptureInboxPanel |
 | shelf | 切暂存架 → 清搜索过滤（详情数据源是当前列表）→ `setDetail(id)` 打开详情 | ShelfWorkspace |
-| apps | 不经意图：直接 `navNavigate(targetId, { action: "focus_or_launch" })`（已有窗口优先聚焦）；失败回显在弹窗 notice，不伪装成功 | useGlobalSearchStore |
+| apps | `navNavigate` 返回 `success:false` 或抛异常都显示原因。新搜索已经开始时用独立提示，保留新输入 | globalSearchNavigation |
 | agents | 会话：`focusAgent({sourceId, sessionId, refId:null})`；轮次：`refId=runId`（复用既有定位全链路） | AgentPanel（零新增） |
 | workspace | 找关联任务 → 打开上下文抽屉（`openContext`）→ 展开目标快照；**绝不自动恢复现场**；未关联任务时如实提示 | TaskContextDrawer |
-| planning | project→选中项目开总览；feature/milestone→先切所属项目再复用 `openFeature/openMilestone` 高亮定位 | PlanningWorkspace |
+| planning | 工作台按项目根与计划 ID 进入工作空间的项目管理。功能展开并滚到标题，里程碑定位筛选栏。Agent 关联入口共用 [定位逻辑](../../src/workbench/useWorkbenchSearch.ts)。不可用、未关联或归属冲突时提示，取消离开则保留原页，不自动激活历史计划 | PlanningWorkspace |
+| notes | 切到收集箱后再选笔记子页，按笔记 ID 定位 | 笔记列表与编辑器 |
+| life | 切到生活页，保留商品、事件、票据子类型及目标 ID | 生活模块 |
+| knowledge | 切到能力中心，按文档与知识库 ID 定位 | KnowledgeSection |
 
-不能精确定位的结果一律如实降级（提示），不伪装成可点击的成功跳转。
+发出定位意图只能证明已分发。验收还需核对目标模块是否展示了正确对象。
 
 ## 8. 搜索限制
 
@@ -143,8 +146,7 @@ SQL 全部参数绑定；LIKE 模式转义 `\ % _` + `ESCAPE '\'`（对齐 `clip
 
 ## 10. 性能设计
 
-- 前端：防抖 220ms；请求代际防乱序（旧响应丢弃）；失败保留旧结果 + 重试；弹窗关闭清定时器；
-  不重复发起同一查询；结果列表按 id 稳定 key，输入不重建弹窗。
+- 前端防抖 220ms。关键词、分类、有效项目变化或关闭时，立即清除可选的旧结果、作废在途响应并取消待触发查询。仅同条件重试失败保留已有结果。重开时保留输入，按当时的项目范围重新查询。
 - 后端：`spawn_blocking` 包裹；单一只读连接；`LIMIT limit+1`；不读大字段；无新线程/轮询。
 - 实测（2026-11-04，debug 构建，`search_scale_benchmark_10k_rows`，Windows 本机）：
   **10k 任务 + 10k 收集箱 + 2k 剪贴板 + 1k 暂存架（共 23k 行）全分类一次查询：命中 19ms / 空结果 12ms**。
@@ -162,9 +164,9 @@ SQL 全部参数绑定；LIKE 模式转义 `\ % _` + `ESCAPE '\'`（对齐 `clip
 
 ## 12. 测试与证据
 
-- Rust：`src-tauri/src/global_search/mod.rs` 模块内 20 个用例（转义/等级/全类命中/Agent 隔离/
+- Rust：`src-tauri/src/global_search/tests.rs`（转义/等级/全类命中/Agent 隔离/
   排序/limit+1/空查询/特殊字符/超长/非法分类/同名异 ID/Unicode/失效标注/万级基准/项目作用域收敛）。
-- 前端：`src/store/useGlobalSearchStore.test.ts`（防抖/乱序/失败保旧/分类/四类跳转分发/最近搜索）、
+- 前端：`src/lib/globalSearchBridge.contract.test.ts`（前后端分类、参数和响应字段）、`src/store/useGlobalSearchStore*.test.ts`（防抖、作用域、失败重试、门禁和最近搜索）、
   `src/components/global-search/GlobalSearchDialog.test.tsx`（渲染/键盘循环/Enter/Escape 弹层/最近搜索/点击；
   2026-11-16 起含 5 个下拉形态用例：无遮罩+输入框聚焦、Escape 一次收起、层外点击收起、
   输入行 portal 到顶栏字段且面板不重复输入框、字段内输入的 ↑↓ 仍走同一键盘处理）。

@@ -26,6 +26,8 @@ const api = vi.hoisted(() => ({
   capabilityDocumentImportCapture: vi.fn(),
   capabilityDocumentCreateText: vi.fn(),
   capabilityDocumentReindex: vi.fn(),
+  capabilityDocumentCheckSource: vi.fn(),
+  capabilityDocumentUpdateFromSource: vi.fn(),
   capabilityDocumentDelete: vi.fn(),
   capabilityKnowledgeSearch: vi.fn(),
   capabilityKnowledgeLinkAdd: vi.fn(),
@@ -46,7 +48,7 @@ vi.mock("../../lib/filesWorkspace/folderPicker", () => ({ pickFolder: vi.fn() })
 import KnowledgeSection from "./KnowledgeSection";
 import { ProjectContextProvider, type ProjectContextValue } from "../../workbench/ProjectContext";
 import { useUiStore } from "../../store/useUiStore";
-import type { KnowledgeBase, KnowledgeDocument, KnowledgeImportReport, KnowledgeLink, KnowledgeSearchPage } from "../../lib/bridge";
+import type { KnowledgeBase, KnowledgeDocument, KnowledgeImportReport, KnowledgeLink, KnowledgeSearchPage, KnowledgeSourceCheck } from "../../lib/bridge";
 
 const base = {
   id: "kb1",
@@ -144,6 +146,12 @@ function resetMocks() {
     documents: [indexedDoc],
   });
   api.capabilityDocumentReindex.mockResolvedValue(indexedDoc);
+  api.capabilityDocumentCheckSource.mockImplementation(async (docId: string) => ({
+    docId, sourceKind: "file", sourceMode: "reference", status: "current",
+    checkedAt: "2026-12-08T00:00:00Z", indexedAt: indexedDoc.indexedAt,
+    sourceHash: "h1", indexedHash: "h1", reasonCode: "current", reason: "",
+  }));
+  api.capabilityDocumentUpdateFromSource.mockResolvedValue(indexedDoc);
   api.capabilityDocumentDelete.mockResolvedValue({ deletedCopy: false });
   api.capabilityKnowledgeSearch.mockResolvedValue({
     query: "",
@@ -193,6 +201,270 @@ function navSelectButton(name: string): HTMLElement {
   if (!button) throw new Error(`未找到知识库选择按钮: ${name}`);
   return button;
 }
+
+function sourceResult(status: KnowledgeSourceCheck["status"], docId = "d1"): KnowledgeSourceCheck {
+  return {
+    docId, sourceKind: "file", sourceMode: "reference", status,
+    checkedAt: "2026-12-08T03:00:00Z", indexedAt: indexedDoc.indexedAt,
+    indexedHash: "h1", sourceHash: status === "changed" ? "h2" : status === "current" ? "h1" : null,
+    reasonCode: status === "missing" ? "source_missing" : status === "inaccessible" ? "source_unreadable" : status,
+    reason: "",
+  };
+}
+
+async function openSourceDiagnostics() {
+  await renderList();
+  fireEvent.click(await screen.findByText(indexedDoc.title));
+  await screen.findByRole("tab", { name: "索引诊断" });
+  await waitFor(() => expect(api.capabilityDocumentCheckSource).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole("tab", { name: "索引诊断" }));
+  return screen.getByRole("tabpanel", { name: "索引诊断" });
+}
+
+describe("知识来源新鲜度与确认更新", () => {
+  it("只检查选中文档且正文先显示，正常来源不增加列表或正文提示", async () => {
+    const pending = deferred<KnowledgeSourceCheck>();
+    api.capabilityDocumentCheckSource.mockReturnValueOnce(pending.promise);
+    await renderList();
+    expect(api.capabilityDocumentCheckSource).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByText(indexedDoc.title));
+    await screen.findByText("正文");
+    expect(api.capabilityDocumentCheckSource).toHaveBeenCalledTimes(1);
+    expect(api.capabilityDocumentReindex).not.toHaveBeenCalled();
+    await act(async () => pending.resolve(sourceResult("current")));
+    expect(document.querySelector(".kb-source-notice")).toBeNull();
+    expect(document.querySelector(".kb-docs .kb-source-alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "查看来源诊断" })).toBeNull();
+  });
+
+  it.each([
+    ["changed", "来源已更新"], ["missing", "来源已失效"], ["inaccessible", "检查失败"],
+  ] as const)("%s 独立于索引状态显示列表提示并可从正文进入诊断", async (status, label) => {
+    api.capabilityDocumentCheckSource.mockResolvedValue(sourceResult(status));
+    await renderList();
+    fireEvent.click(await screen.findByText(indexedDoc.title));
+    await screen.findByRole("button", { name: "查看来源诊断" });
+    expect(document.querySelector(".kb-docs .kb-source-alert")?.textContent).toBe(label);
+    expect(document.querySelector(".kb-detail-meta")?.textContent).toContain("已索引");
+    fireEvent.click(screen.getByRole("button", { name: "查看来源诊断" }));
+    const panel = screen.getByRole("tabpanel", { name: "索引诊断" });
+    expect(within(panel).getByText(label)).toBeTruthy();
+    expect(within(panel).getAllByText("索引时间")).toHaveLength(1);
+    expect(within(panel).getByText("知识快照 Hash")).toBeTruthy();
+    expect(within(panel).getByText("最新来源 Hash")).toBeTruthy();
+    if (status === "missing") expect(within(panel).queryByRole("button", { name: "查看变化" })).toBeNull();
+    if (status === "inaccessible") {
+      api.capabilityDocumentCheckSource.mockResolvedValue(sourceResult("current"));
+      fireEvent.click(within(panel).getByRole("button", { name: "重新检查" }));
+      await within(panel).findByText("来源一致");
+    }
+  });
+
+  it("独立文本不显示异常或多余检查动作", async () => {
+    api.capabilityDocumentGet.mockResolvedValue({ ...indexedDoc, sourceKind: "text", sourcePath: null, content: "正文", truncated: false, links: [] });
+    api.capabilityDocumentCheckSource.mockResolvedValue({ ...sourceResult("standalone"), sourceKind: "text" });
+    const panel = await openSourceDiagnostics();
+    await within(panel).findByText("独立知识");
+    expect(document.querySelector(".kb-docs .kb-source-alert")).toBeNull();
+    expect(within(panel).queryByRole("button", { name: "检查来源" })).toBeNull();
+    expect(within(panel).queryByRole("alert")).toBeNull();
+  });
+
+  it("查看变化重新读取来源，取消与 Esc 都保留原快照且不调用更新", async () => {
+    api.capabilityDocumentCheckSource.mockResolvedValue(sourceResult("changed"));
+    const panel = await openSourceDiagnostics();
+    fireEvent.click(await within(panel).findByRole("button", { name: "查看变化" }));
+    const dialog = await screen.findByRole("dialog", { name: "更新知识快照" });
+    expect(api.capabilityDocumentCheckSource).toHaveBeenCalledTimes(2);
+    expect(within(dialog).getByText(indexedDoc.title)).toBeTruthy();
+    expect(within(dialog).getByText("已变化，与当前知识快照不一致")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    expect(api.capabilityDocumentUpdateFromSource).not.toHaveBeenCalled();
+    fireEvent.click(within(panel).getByRole("button", { name: "查看变化" }));
+    await screen.findByRole("dialog", { name: "更新知识快照" });
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "更新知识快照" })).toBeNull());
+    expect(api.capabilityDocumentUpdateFromSource).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("tab", { name: "内容预览" }));
+    expect(screen.getByText("正文")).toBeTruthy();
+  });
+
+  it("确认提交两个 Hash，更新期间禁止重复提交并刷新详情、列表和统计", async () => {
+    api.capabilityDocumentCheckSource.mockResolvedValue(sourceResult("changed"));
+    const pending = deferred<KnowledgeDocument>();
+    api.capabilityDocumentUpdateFromSource.mockReturnValueOnce(pending.promise);
+    const panel = await openSourceDiagnostics();
+    fireEvent.click(await within(panel).findByRole("button", { name: "查看变化" }));
+    const dialog = await screen.findByRole("dialog", { name: "更新知识快照" });
+    const initialStatsCalls = api.capabilityKnowledgeStats.mock.calls.length;
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认更新" }));
+    expect(api.capabilityDocumentUpdateFromSource).toHaveBeenCalledWith("d1", "h2", "h1", undefined);
+    const busyButton = within(dialog).getByRole("button", { name: "正在更新…" }) as HTMLButtonElement;
+    expect(busyButton.disabled).toBe(true);
+    expect((within(dialog).getByRole("button", { name: "取消" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(busyButton);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByRole("dialog", { name: "更新知识快照" })).toBeTruthy();
+    expect(api.capabilityDocumentUpdateFromSource).toHaveBeenCalledTimes(1);
+    api.capabilityDocumentGet.mockResolvedValue({ ...indexedDoc, contentHash: "h2", content: "新版正文", links: [], truncated: false });
+    await act(async () => pending.resolve({ ...indexedDoc, contentHash: "h2" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "更新知识快照" })).toBeNull());
+    await waitFor(() => expect(api.capabilityDocumentGet).toHaveBeenCalledTimes(2));
+    expect(api.capabilityDocumentList).toHaveBeenCalledTimes(2);
+    expect(api.capabilityKnowledgeStats.mock.calls.length).toBeGreaterThan(initialStatsCalls);
+    fireEvent.click(screen.getByRole("tab", { name: "内容预览" }));
+    await screen.findByText("新版正文");
+    expect(useUiStore.getState().toasts.some((toast) => toast.message.includes("知识快照已更新"))).toBe(true);
+  });
+
+  it("更新失败保留原详情和列表，确认框显示局部错误", async () => {
+    api.capabilityDocumentCheckSource.mockResolvedValue(sourceResult("changed"));
+    api.capabilityDocumentUpdateFromSource.mockRejectedValue(new Error("[source_unreadable] 来源读取失败"));
+    const panel = await openSourceDiagnostics();
+    fireEvent.click(await within(panel).findByRole("button", { name: "查看变化" }));
+    const dialog = await screen.findByRole("dialog", { name: "更新知识快照" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认更新" }));
+    await within(dialog).findByRole("alert");
+    expect(api.capabilityDocumentGet).toHaveBeenCalledTimes(1);
+    expect(api.capabilityDocumentList).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    fireEvent.click(screen.getByRole("tab", { name: "内容预览" }));
+    expect(screen.getByText("正文")).toBeTruthy();
+  });
+
+  it("旧文档的检查响应不能影响新文档或在列表泄漏异常", async () => {
+    const pending = deferred<KnowledgeSourceCheck>();
+    api.capabilityDocumentCheckSource.mockReturnValueOnce(pending.promise).mockResolvedValue(sourceResult("current", "d2"));
+    await renderList();
+    fireEvent.click(await screen.findByText(indexedDoc.title));
+    await screen.findByText("正文");
+    fireEvent.click(within(document.querySelector(".kb-docs") as HTMLElement).getByText(failedDoc.title));
+    await waitFor(() => expect(api.capabilityDocumentCheckSource).toHaveBeenCalledTimes(2));
+    await act(async () => pending.resolve(sourceResult("changed")));
+    expect(document.querySelectorAll(".kb-source-alert")).toHaveLength(0);
+    expect(document.querySelector(".kb-detail .cap-col-head")?.textContent).toContain(failedDoc.title);
+  });
+
+  it("切换作用域后同一文档 ID 的旧来源响应不能污染新作用域", async () => {
+    const pending = deferred<KnowledgeSourceCheck>();
+    api.capabilityDocumentCheckSource.mockReturnValueOnce(pending.promise).mockResolvedValue(sourceResult("current"));
+    await renderList();
+    fireEvent.click(await screen.findByText(indexedDoc.title));
+    await screen.findByText("正文");
+    fireEvent.click(screen.getByRole("button", { name: "未归属" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "未归属" }).getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.click(await screen.findByText(indexedDoc.title));
+    await waitFor(() => expect(api.capabilityDocumentCheckSource).toHaveBeenCalledTimes(2));
+    await act(async () => pending.resolve(sourceResult("changed")));
+    expect(document.querySelectorAll(".kb-source-alert")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("tab", { name: "索引诊断" }));
+    await screen.findByText("来源一致");
+  });
+
+  it("查看变化的迟到结果不能在用户切换文档后打开旧确认框", async () => {
+    api.capabilityDocumentCheckSource.mockResolvedValue(sourceResult("changed"));
+    const panel = await openSourceDiagnostics();
+    const pending = deferred<KnowledgeSourceCheck>();
+    api.capabilityDocumentCheckSource.mockReturnValueOnce(pending.promise).mockResolvedValue(sourceResult("current", "d2"));
+    fireEvent.click(await within(panel).findByRole("button", { name: "查看变化" }));
+    fireEvent.click(within(document.querySelector(".kb-docs") as HTMLElement).getByText(failedDoc.title));
+    await waitFor(() => expect(api.capabilityDocumentCheckSource).toHaveBeenCalledTimes(3));
+    await act(async () => pending.resolve(sourceResult("changed")));
+    expect(screen.queryByRole("dialog", { name: "更新知识快照" })).toBeNull();
+    expect(api.capabilityDocumentUpdateFromSource).not.toHaveBeenCalled();
+  });
+
+  it("更新期间切到另一文档仍会检查新来源，旧完成不能回写详情", async () => {
+    api.capabilityDocumentCheckSource.mockResolvedValue(sourceResult("changed"));
+    const pending = deferred<KnowledgeDocument>();
+    api.capabilityDocumentUpdateFromSource.mockReturnValueOnce(pending.promise);
+    const panel = await openSourceDiagnostics();
+    fireEvent.click(await within(panel).findByRole("button", { name: "查看变化" }));
+    const dialog = await screen.findByRole("dialog", { name: "更新知识快照" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认更新" }));
+    api.capabilityDocumentCheckSource.mockResolvedValue(sourceResult("current", "d2"));
+    fireEvent.click(within(document.querySelector(".kb-docs") as HTMLElement).getByText(failedDoc.title));
+    await waitFor(() => expect(api.capabilityDocumentCheckSource).toHaveBeenLastCalledWith("d2", undefined));
+    expect(screen.queryByRole("dialog", { name: "更新知识快照" })).toBeNull();
+    await act(async () => pending.resolve({ ...indexedDoc, contentHash: "h2" }));
+    expect(api.capabilityDocumentGet).toHaveBeenCalledTimes(2);
+    expect(document.querySelector(".kb-detail .cap-col-head")?.textContent).toContain(failedDoc.title);
+    fireEvent.click(screen.getByRole("tab", { name: "索引诊断" }));
+    await screen.findByText("来源一致");
+  });
+
+  it("单文档重索引发现来源变化时进入来源诊断并保留确认步骤", async () => {
+    api.capabilityDocumentReindex.mockRejectedValue(new Error("[source_changed] 请确认更新"));
+    await openSourceDiagnostics();
+    fireEvent.click(screen.getByRole("tab", { name: "内容预览" }));
+    api.capabilityDocumentCheckSource.mockResolvedValue(sourceResult("changed"));
+    fireEvent.click(within(document.querySelector(".kb-detail-slot") as HTMLElement).getByRole("button", { name: "重建索引" }));
+    const panel = await screen.findByRole("tabpanel", { name: "索引诊断" });
+    await within(panel).findByRole("button", { name: "查看变化" });
+    expect(api.capabilityDocumentUpdateFromSource).not.toHaveBeenCalled();
+  });
+
+  it.each(["reindex", "rebuild"] as const)("%s 使来源失效后回读实际失败状态、空分块与统计", async (operation) => {
+    api.capabilityDocumentCheckSource.mockResolvedValue(sourceResult("missing"));
+    api.capabilityDocumentChunks.mockResolvedValue({
+      chunks: [{ ordinal: 1, startOffset: 0, content: "旧索引块" }], total: 1, offset: 0, limit: 50, hasMore: false,
+    });
+    await openSourceDiagnostics();
+    await screen.findByText("旧索引块");
+    const actual = { ...indexedDoc, status: "failed" as const, error: "[source_missing] 原始文件不存在", chunkCount: 0, indexedAt: null };
+    api.capabilityDocumentGet.mockResolvedValue({ ...actual, content: "正文", truncated: false, links: [] });
+    api.capabilityDocumentList.mockResolvedValue(pageOf([actual, failedDoc]));
+    api.capabilityKbList.mockResolvedValue([{ ...base, indexedCount: 0, failedCount: 2 }]);
+    api.capabilityDocumentChunks.mockResolvedValue({ chunks: [], total: 0, offset: 0, limit: 50, hasMore: false });
+    if (operation === "reindex") api.capabilityDocumentReindex.mockRejectedValue(new Error("[source_missing] 原始文件不存在"));
+    else api.capabilityKbRebuild.mockResolvedValue({ indexed: 0, failed: 2, skipped: 0 });
+    const slot = document.querySelector(operation === "reindex" ? ".kb-detail-slot" : ".kb-docs-slot") as HTMLElement;
+    const trigger = within(slot).getByRole("button", { name: "重建索引" }) as HTMLButtonElement;
+    await waitFor(() => expect(trigger.disabled).toBe(false));
+    fireEvent.click(trigger);
+    await waitFor(() => expect(document.querySelector(".kb-detail-meta")?.textContent).toContain("失败"));
+    await screen.findByText("该文档没有可展示的分块（可能尚未索引）。");
+    expect(screen.queryByText("旧索引块")).toBeNull();
+    expect(api.capabilityDocumentGet).toHaveBeenCalledTimes(2);
+    expect(api.capabilityDocumentChunks).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(api.capabilityDocumentList).toHaveBeenCalledTimes(2));
+    expect(api.capabilityKnowledgeStats).toHaveBeenCalledTimes(2);
+    expect(within(document.querySelector(".kb-nav-slot") as HTMLElement).getAllByText("2 文档 · 0 已索引 · 2 失败").length).toBeGreaterThan(0);
+  });
+
+  it("来源更新成功而详情回读失败时显示原有错误与重试，不把更新误报失败", async () => {
+    api.capabilityDocumentCheckSource.mockResolvedValue(sourceResult("changed"));
+    await openSourceDiagnostics();
+    fireEvent.click(screen.getByRole("button", { name: "查看变化" }));
+    const dialog = await screen.findByRole("dialog", { name: "更新知识快照" });
+    api.capabilityDocumentUpdateFromSource.mockResolvedValue({ ...indexedDoc, contentHash: "h2" });
+    api.capabilityDocumentGet.mockRejectedValueOnce(new Error("详情刷新失败"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认更新" }));
+    const detail = document.querySelector(".kb-detail-slot") as HTMLElement;
+    await within(detail).findByText("文档详情加载失败");
+    expect(screen.queryByRole("dialog", { name: "更新知识快照" })).toBeNull();
+    expect(useUiStore.getState().toasts.some((toast) => toast.message.includes("知识快照已更新"))).toBe(true);
+    expect(document.querySelector(".kb-detail-meta")).toBeNull();
+    api.capabilityDocumentGet.mockResolvedValue({ ...indexedDoc, contentHash: "h2", content: "已更新正文", truncated: false, links: [] });
+    fireEvent.click(within(detail).getByRole("button", { name: "重试" }));
+    await screen.findByText("已更新正文");
+    expect(api.capabilityDocumentUpdateFromSource).toHaveBeenCalledTimes(1);
+  });
+
+  it("重建回读请求晚到时不能用旧文档状态覆盖用户新选文档", async () => {
+    await openSourceDiagnostics();
+    const pending = deferred<unknown>();
+    api.capabilityDocumentGet.mockReturnValueOnce(pending.promise);
+    fireEvent.click(within(document.querySelector(".kb-docs-slot") as HTMLElement).getByRole("button", { name: "重建索引" }));
+    await waitFor(() => expect(api.capabilityDocumentGet).toHaveBeenCalledTimes(2));
+    fireEvent.click(within(document.querySelector(".kb-docs-slot") as HTMLElement).getByText(failedDoc.title));
+    await waitFor(() => expect(api.capabilityDocumentGet).toHaveBeenCalledTimes(3));
+    await act(async () => pending.resolve({ ...indexedDoc, status: "failed", error: "旧回读错误", content: "旧回读正文", truncated: false, links: [] }));
+    expect(document.querySelector(".kb-detail .cap-col-head")?.textContent).toContain(failedDoc.title);
+    expect(screen.queryByText("旧回读错误")).toBeNull();
+    expect(screen.queryByText("旧回读正文")).toBeNull();
+  });
+});
 
 describe("KnowledgeSection 专项整改", () => {
   it("统计口径同时标注当前视图与全局统计", async () => {
@@ -705,6 +977,7 @@ describe("KnowledgeSection 专项整改", () => {
     fireEvent.click(screen.getByText("设定.md"));
     await waitFor(() => expect(api.capabilityDocumentGet).toHaveBeenCalled());
     const detail = document.querySelector(".kb-detail-slot") as HTMLElement;
+    await waitFor(() => expect((within(detail).getByRole("button", { name: "重建索引" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(within(detail).getByRole("button", { name: "重建索引" }));
 
     await waitFor(() =>

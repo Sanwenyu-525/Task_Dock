@@ -54,6 +54,8 @@ import DocListColumn from "./knowledge/DocListColumn";
 import DocDetailColumn from "./knowledge/DocDetailColumn";
 import ImportDialog from "./knowledge/ImportDialog";
 import KbEditDialog, { type KbEditPayload } from "./knowledge/KbEditDialog";
+import useKnowledgeSource, { type SourceOrigin } from "./knowledge/useKnowledgeSource";
+import SourceUpdateDialog from "./knowledge/SourceUpdateDialog";
 import type { ImportKind } from "./knowledge/shared";
 import { isSharedScopeSwitch, makeScopeContext, readScopeLists, requestProjectId, sameScope, type ScopeContext } from "./knowledge/scope";
 import "./knowledge/knowledge.css";
@@ -116,6 +118,7 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [lastHitOffset, setLastHitOffset] = useState<number | null>(null);
+  const [sourceDiagnosticsRequest, setSourceDiagnosticsRequest] = useState(0);
 
   // ── 操作状态：按 KB / 文档 / 重建 / 关联 / 列表 / 检索 / 详情分开，互不覆盖 ──
   const [kbBusy, setKbBusy] = useState(false);
@@ -229,6 +232,7 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
     setDetailLoading(false);
     setDetailError(null);
     setLastHitOffset(null);
+    setSourceDiagnosticsRequest(0);
   }, []);
 
   const closeScopeDialogs = useCallback(() => {
@@ -472,6 +476,7 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
 
   // ── 文档详情：docId + scopeKey + generation 三重校验 ──
   const selectDoc = useCallback(async (id: string, hit?: KnowledgeSearchHit) => {
+    setSourceDiagnosticsRequest(0);
     const gen = ++detailGenRef.current;
     const projectId = requestProjectId(scopeContextRef.current);
     selectedDocIdRef.current = id;
@@ -835,6 +840,51 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
       && detailGenRef.current === gen && requestProjectId(scopeContextRef.current) === requestProjectId(context);
   }
 
+  async function refreshCurrentDocument(origin: SourceOrigin) {
+    const stillCurrent = (target: SourceOrigin) => sameScope(scopeContextRef.current, target.context)
+      && currentDocument(target.context, target.kbId, target.docId, target.generation);
+    if (!stillCurrent(origin)) return null;
+    // 回读拥有新代次，阻止操作前已发出的详情读取随后覆盖实际索引状态。
+    const refreshed = { ...origin, generation: ++detailGenRef.current };
+    try {
+      const detail = await capabilityDocumentGet(refreshed.docId, requestProjectId(refreshed.context));
+      if (stillCurrent(refreshed)) {
+        setSelectedDoc(detail);
+        setDetailError(null);
+        setDetailLoading(false);
+      }
+    } catch (error) {
+      if (stillCurrent(refreshed)) {
+        setDetailError(errorMessage(error));
+        setDetailLoading(false);
+        notifyError(error);
+      }
+    }
+    return stillCurrent(refreshed) ? refreshed : null;
+  }
+
+  const source = useKnowledgeSource({
+    doc: selectedDoc,
+    context: scopeContext,
+    generation: detailGenRef.current,
+    enabled: active && !!selectedDoc && !detailLoading && !detailError,
+    mutating: docBusy || rebuildBusy,
+    isCurrent: (origin) => sameScope(scopeContextRef.current, origin.context)
+      && currentDocument(origin.context, origin.kbId, origin.docId, origin.generation),
+    onError: (message) => notify(message, "error"),
+    onUpdated: async (_document, origin) => {
+      notify(t("cap.kb.sourceHealth.updated"));
+      await refreshLatestLists();
+      const refreshed = await refreshCurrentDocument(origin);
+      await refreshAffectedDocs(origin.kbId);
+      if (refreshed && sameScope(scopeContextRef.current, refreshed.context)
+        && currentDocument(refreshed.context, refreshed.kbId, refreshed.docId, refreshed.generation)
+        && activeSearchQueryRef.current !== null) {
+        await executeSearch(activeSearchQueryRef.current);
+      }
+    },
+  });
+
   async function deleteDoc() {
     const doc = selectedDoc;
     if (!doc || doc.id !== selectedDocIdRef.current || detailLoading || detailError || docBusy) return;
@@ -862,36 +912,41 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
 
   async function reindexDoc() {
     const doc = selectedDoc;
-    if (!doc || doc.id !== selectedDocIdRef.current || detailLoading || detailError || docBusy) return;
+    if (!doc || doc.id !== selectedDocIdRef.current || detailLoading || detailError || docBusy || source.updating) return;
+    if (source.sourceCheck?.status === "changed") {
+      setSourceDiagnosticsRequest((previous) => previous + 1);
+      return;
+    }
     const { id: docId, kbId } = doc;
     const context = scopeContextRef.current;
     const detailGenAtStart = detailGenRef.current;
+    const origin = { context, kbId, docId, generation: detailGenAtStart };
     setDocBusy(true);
     try {
       await capabilityDocumentReindex(docId);
       if (mountedRef.current) notify(t("cap.doc.reindexed"), "success");
-      await refreshLatestLists();
-      const stillCurrent = () => currentDocument(context, kbId, docId, detailGenAtStart);
-      if (stillCurrent()) {
-        try {
-          const detail = await capabilityDocumentGet(docId, requestProjectId(context));
-          if (stillCurrent()) setSelectedDoc(detail);
-        } catch (e) {
-          if (stillCurrent()) notifyError(e);
-        }
-      }
-      await refreshAffectedDocs(kbId);
     } catch (e) {
       if (mountedRef.current) notifyError(e);
+      if (errorMessage(e).includes("[source_changed]") && sameScope(scopeContextRef.current, context)
+        && currentDocument(context, kbId, docId, detailGenAtStart)) {
+        setSourceDiagnosticsRequest((previous) => previous + 1);
+      }
     } finally {
+      // 来源错误可能已使后端标记 failed 并清空分块，失败也必须回读。
+      await refreshLatestLists();
+      await refreshCurrentDocument(origin);
+      await refreshAffectedDocs(kbId);
       if (mountedRef.current) setDocBusy(false);
     }
   }
 
   async function rebuildKb() {
     const kbId = selectedKbIdRef.current;
-    if (!kbId || rebuildBusy) return;
+    if (!kbId || rebuildBusy || source.updating) return;
     const origin = { kbId, context: scopeContextRef.current };
+    const documentOrigin = selectedDocIdRef.current ? {
+      ...origin, docId: selectedDocIdRef.current, generation: detailGenRef.current,
+    } : null;
     setRebuildBusy(true);
     try {
       const result = await capabilityKbRebuild(origin.kbId);
@@ -903,11 +958,12 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
         }),
         result.failed > 0 ? "warning" : "success",
       );
-      await refreshLatestLists();
-      await refreshAffectedDocs(origin.kbId);
     } catch (e) {
       if (mountedRef.current) notifyError(e);
     } finally {
+      await refreshLatestLists();
+      if (documentOrigin) await refreshCurrentDocument(documentOrigin);
+      await refreshAffectedDocs(origin.kbId);
       if (mountedRef.current) setRebuildBusy(false);
     }
   }
@@ -1007,6 +1063,7 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
       <div className={`kb-docs-slot${selectedBase ? "" : " is-scope-status"}`}>
         {selectedBase ? (
           <DocListColumn
+            sourceChecks={source.sourceChecks}
             t={t}
             base={selectedBase}
             docs={docs}
@@ -1035,7 +1092,7 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
             onSelectDoc={(id, hit) => void selectDoc(id, hit)}
             onImport={openImport}
             onRebuild={() => void rebuildKb()}
-            rebuildBusy={rebuildBusy}
+            rebuildBusy={rebuildBusy || source.updating}
             kbBusy={kbBusy}
             onEditKb={openEditKb}
             onDeleteKb={() => setDeleteKbOpen(true)}
@@ -1069,7 +1126,7 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
             base={selectedBase}
             projectId={docProjectId ?? null}
             projects={projects}
-            docBusy={docBusy}
+            docBusy={docBusy || source.updating || rebuildBusy}
             linksBusy={linkBusy}
             lastHitOffset={lastHitOffset}
             onClose={closeDocDetail}
@@ -1085,6 +1142,14 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
             onRemoveLink={(linkId) => void removeLink(linkId)}
             onAddLink={addLink}
             onNotice={(message) => notify(message, "error")}
+            diagnosticsRequest={sourceDiagnosticsRequest}
+            source={{
+              check: source.sourceCheck,
+              checking: source.checking,
+              error: source.checkError,
+              onCheck: () => void source.check(),
+              onViewChanges: () => void source.viewChanges(),
+            }}
           />
         </div>
       ) : null}
@@ -1100,6 +1165,14 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
         busy={kbBusy}
         onClose={() => setKbDialog(null)}
         onSubmit={submitKb}
+      />
+
+      <SourceUpdateDialog
+        t={t}
+        review={source.review}
+        busy={source.updating}
+        onConfirm={() => void source.update()}
+        onCancel={source.cancelReview}
       />
 
       {importTarget ? (

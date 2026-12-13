@@ -66,6 +66,34 @@ pub struct KnowledgeDocumentDetail {
     pub links: Vec<KnowledgeLink>,
 }
 
+/// 来源健康与文档索引状态相互独立；仅按需计算，不持久化检查结果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum KnowledgeSourceStatus {
+    Current,
+    Changed,
+    Missing,
+    Inaccessible,
+    Unsupported,
+    Standalone,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KnowledgeSourceCheck {
+    pub doc_id: String,
+    pub source_kind: String,
+    pub source_mode: String,
+    pub status: KnowledgeSourceStatus,
+    pub checked_at: String,
+    pub indexed_at: Option<String>,
+    pub source_hash: Option<String>,
+    pub indexed_hash: String,
+    /// 稳定诊断码供客户端本地化；reason 为不含本机路径的兜底说明。
+    pub reason_code: String,
+    pub reason: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KnowledgeLink {

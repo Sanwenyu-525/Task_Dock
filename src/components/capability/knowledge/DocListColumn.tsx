@@ -28,6 +28,7 @@ import type {
   KnowledgeSearchHit,
   KnowledgeSearchPage,
   KnowledgeSourceKind,
+  KnowledgeSourceCheck,
 } from "../../../lib/bridge";
 import { AgentOperationHighlight } from "../../agents/operations/AgentOperationHighlight";
 import {
@@ -41,6 +42,7 @@ import {
 } from "./shared";
 import { formatCapabilityTime } from "../formatTime";
 import KnowledgeListHeader from "./KnowledgeListHeader";
+import { SourceAlert } from "./SourceDiagnostics";
 
 interface DocListColumnProps {
   t: Translator;
@@ -76,6 +78,7 @@ interface DocListColumnProps {
   onEditKb: () => void;
   onDeleteKb: () => void;
   onBackToNav: () => void;
+  sourceChecks?: Readonly<Record<string, KnowledgeSourceCheck>>;
 }
 
 const SOURCE_KINDS: KnowledgeSourceKind[] = ["file", "folder", "note", "capture", "text"];
@@ -114,6 +117,7 @@ export default function DocListColumn({
   onEditKb,
   onDeleteKb,
   onBackToNav,
+  sourceChecks = {},
 }: DocListColumnProps) {
   const importActions: Array<{ kind: ImportKind; label: string; icon: typeof Upload }> = [
     { kind: "file", label: t("cap.kb.importFile"), icon: Upload },
@@ -383,6 +387,7 @@ export default function DocListColumn({
                 {doc.chunkCount} {t("cap.doc.chunksUnit")} · {formatCapabilityTime(doc.updatedAt)}
               </span>
               {doc.error ? <span className="cap-muted cap-danger">{doc.error}</span> : null}
+              <SourceAlert t={t} check={sourceChecks[doc.id]?.indexedHash === doc.contentHash ? sourceChecks[doc.id] : null} />
             </button>
           ))}
 

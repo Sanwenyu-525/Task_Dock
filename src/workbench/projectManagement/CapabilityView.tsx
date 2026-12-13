@@ -7,6 +7,7 @@
  *   **不**渲染候选资源、**不**渲染空下拉框。
  */
 
+import { useCreateFocus } from "./useCreateFocus";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Boxes, Loader2, Pencil, Plus, Trash2, Unlink } from "lucide-react";
 
@@ -200,7 +201,9 @@ export default function CapabilityView({
     return visible.find((item) => item.id === selectedId) ?? visible[0];
   }, [selectedId, visible]);
 
-  const openCreate = () => {
+  const createFocus = useCreateFocus(editor?.mode === "create", saving);
+  const openCreate = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (editor?.mode === "edit" || !createFocus.begin(event.currentTarget)) return;
     setFormError(null);
     setDraft(emptyDraft());
     setEditor({ mode: "create" });
@@ -247,6 +250,7 @@ export default function CapabilityView({
         );
         onNotice("ok", "已保存能力需求修改");
       }
+      if (editor.mode === "create") createFocus.saved();
       setEditor(null);
       await onChanged();
     } catch (cause) {
@@ -295,26 +299,29 @@ export default function CapabilityView({
             <Boxes size={14} aria-hidden="true" /> 能力需求与缺口
           </h3>
           {!readOnly ? (
-            <button type="button" className="ws-btn" onClick={openCreate}>
+            <button ref={createFocus.header} type="button" className="ws-btn" disabled={editor?.mode === "edit" || saving} onClick={openCreate}>
               <Plus size={12} aria-hidden="true" /> 新增能力需求
             </button>
           ) : null}
         </div>
-        <WorkspaceState
-          kind="no-data"
-          title="这个项目还没有能力需求"
-          hint="能力需求记录「项目需要什么能力、当前掌握到什么程度、目标是什么」。新增能力需求后，才可以把它和知识库、Skill、MCP、Agent 或工作流关联起来。"
-          action={
-            readOnly ? undefined : (
-              <button type="button" className="ws-btn" onClick={openCreate}>
-                新增第一个能力需求
-              </button>
-            )
-          }
-          testId="pm-capability-empty"
-        />
+        {!editor && (
+          <WorkspaceState
+            kind="no-data"
+            title="这个项目还没有能力需求"
+            hint="能力需求记录「项目需要什么能力、当前掌握到什么程度、目标是什么」。新增能力需求后，才可以把它和知识库、Skill、MCP、Agent 或工作流关联起来。"
+            action={
+              readOnly ? undefined : (
+                <button ref={createFocus.empty} type="button" className="ws-btn" onClick={openCreate}>
+                  新增第一个能力需求
+                </button>
+              )
+            }
+            testId="pm-capability-empty"
+          />
+        )}
         {editor ? (
           <RequirementForm
+            firstInput={createFocus.first}
             mode={editor.mode}
             draft={draft}
             saving={saving}
@@ -342,7 +349,7 @@ export default function CapabilityView({
             <Boxes size={14} aria-hidden="true" /> 能力需求与缺口
           </h3>
           {!readOnly ? (
-            <button type="button" className="ws-btn" onClick={openCreate}>
+            <button ref={createFocus.header} type="button" className="ws-btn" disabled={editor?.mode === "edit" || saving} onClick={openCreate}>
               <Plus size={12} aria-hidden="true" /> 新增
             </button>
           ) : null}
@@ -468,6 +475,7 @@ export default function CapabilityView({
                       type="button"
                       className="ws-btn ws-btn-quiet"
                       aria-label={`编辑能力需求：${activeCapability.name}`}
+                      disabled={Boolean(editor)}
                       onClick={() => openEdit(activeCapability)}
                     >
                       <Pencil size={12} aria-hidden="true" /> 编辑
@@ -503,6 +511,7 @@ export default function CapabilityView({
 
         {editor ? (
           <RequirementForm
+            firstInput={createFocus.first}
             mode={editor.mode}
             draft={draft}
             saving={saving}
@@ -544,6 +553,7 @@ export default function CapabilityView({
 // ── 能力需求表单 ────────────────────────────────────────────────────
 
 function RequirementForm({
+  firstInput,
   mode,
   draft,
   saving,
@@ -553,6 +563,7 @@ function RequirementForm({
   onCancel,
   onSubmit,
 }: {
+  firstInput: React.Ref<HTMLInputElement>;
   mode: "create" | "edit";
   draft: RequirementDraft;
   saving: boolean;
@@ -569,6 +580,7 @@ function RequirementForm({
         <label className="pm-field pm-field-wide">
           <span>能力名称</span>
           <input
+            ref={firstInput}
             className="ws-input"
             value={draft.name}
             disabled={saving || mode === "edit"}

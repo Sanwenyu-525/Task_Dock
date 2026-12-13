@@ -3,13 +3,8 @@
 //! 设计要点：
 //! - 输入防抖 220ms（任务书建议 180–250ms）；请求代际 `seq` 保证旧响应不覆盖新结果。
 //! - 弹窗关闭时清理防抖定时器；最近搜索持久化在 localStorage（见 globalSearchBridge）。
-//! - 跳转集中在本 store 的 `openResult`：每个分类一条确定路径；不支持伪装成功。
-//! - 「精确定位」经 `pendingLocate`（一次性意图 + token 自增）交给目标模块消费，
-//!   消费后必须 `consumeLocate()` 清除（先例：useUiStore.agentFocus/appConfig）。
-//! - 命令面板层（v0.16）：命令注册唯一事实源在 `lib/commandRegistry.ts`；本 store
-//!   只负责组装静态命令 + 动态实体（场景/工作流，弹窗打开时用既有列表命令水合）
-//!   与执行分发。命令匹配纯前端本地进行，不新增后端索引；键盘 ↑/↓/Enter 与数据
-//!   结果共用同一 flat 序（命令组在前）。
+//! - 页面跳转与命令执行交给搜索服务；目标模块只消费切页成功后投递的 pendingLocate。
+//! - 同一弹窗的键盘顺序为句式、命令、数据，写操作仍需二次确认。
 
 import { create } from "zustand";
 
@@ -23,42 +18,25 @@ import {
   type GlobalSearchCategoryFilter,
   type GlobalSearchResult,
 } from "../lib/globalSearchBridge";
-import { navNavigate } from "../lib/navigation";
-import {
-  buildScenarioCommands,
-  buildStaticCommands,
-  buildWorkflowCommands,
-  visibleCommands,
-  type CommandDef,
-} from "../lib/commandRegistry";
-import { requestSettingsSectionReveal } from "../lib/settingsSections";
-import { errorMessage } from "../lib/errors";
+import type { CommandDef } from "../lib/commandRegistry";
 import { t as translate } from "../i18n";
-import { fetchTask, resolveCommandPhrase, type PhraseResolution } from "../lib/bridge";
-import { formatDue } from "../lib/format";
-import { looksLikePhrase, phraseRowCount, priorityLabelKey } from "../lib/commandPhrases";
-import { useUiStore } from "./useUiStore";
-import { useScenarioStore } from "./useScenarioStore";
-import { useTasksStore } from "./useTasksStore";
-import { useWorkflowsStore } from "./useWorkflowsStore";
+import { resolveCommandPhrase, type PhraseResolution } from "../lib/bridge";
+import { looksLikePhrase, phraseRowCount } from "../lib/commandPhrases";
+import {
+  commandsForQuery,
+  executePhraseWrite,
+  executeSearchCommand,
+  hydrateCommandSources,
+} from "../services/globalSearchCommands";
+import {
+  navigateToPhraseItem,
+  navigateToSearchResult,
+  navigateToSearchTarget,
+  type SearchLocateTarget,
+} from "../services/globalSearchNavigation";
 
-/** 目标模块消费的一次性定位意图。token 自增支持重复定位同一对象。 */
-export interface GlobalSearchLocateIntent {
-  category: string;
-  /** 结果 id（通常即目标条目 id）。 */
-  id: string;
-  /** 结果子类型（task/session/run/snapshot/project/feature/milestone…）。 */
-  kind: string;
-  /** 父级 id（run→session、snapshot→task、feature/milestone→project）。 */
-  parentId: string | null;
-  /**
-   * planning 分类的项目根（workspace_projects.id，ADR-0010）：planning 的
-   * id/parentId 都是计划 ID，导航/授权必须用根 ID，不从 parentId 猜测身份。
-   * 其余分类为 null。
-   */
-  workspaceProjectId?: string | null;
-  /** 搜索词（目标模块可用来设置过滤，确保目标可见）。 */
-  keyword: string;
+export interface GlobalSearchLocateIntent extends SearchLocateTarget {
+  /** 每次实际投递时递增，支持重复定位同一对象。 */
   token: number;
 }
 
@@ -178,6 +156,23 @@ function clearPhraseDebounce() {
   }
 }
 
+/** 条件变化时立即作废旧请求和可选中行，不能等到下一次防抖结束。 */
+function invalidateResults() {
+  clearDebounce();
+  searchSeq += 1;
+  return { results: null, loading: false, error: null, activeIndex: 0, phraseArmed: null };
+}
+
+function scopeSelection(id: string | null, name: string | null, category: GlobalSearchCategoryFilter) {
+  const allowed = !id || category === "all" || GLOBAL_SEARCH_SCOPE_CATEGORIES.includes(category);
+  return {
+    ...invalidateResults(),
+    scopeProjectId: id,
+    scopeProjectName: name,
+    activeCategory: allowed ? category : "all" as const,
+  };
+}
+
 export const useGlobalSearchStore = create<GlobalSearchState>((set, get) => ({
   open: false,
   query: "",
@@ -200,51 +195,31 @@ export const useGlobalSearchStore = create<GlobalSearchState>((set, get) => ({
   phraseExecuting: false,
 
   openSearch: () => {
-    clearDebounce();
     clearPhraseDebounce();
     phraseSeq += 1;
     set({
+      ...invalidateResults(),
       open: true,
       notice: null,
-      error: null,
       phrase: null,
       phraseLoading: false,
-      phraseArmed: null,
-      phraseExecuting: false,
     });
     get().hydrateCommands();
-    // 输入框内容在关闭后保留：重新打开时按同一套规则重新解析句式。
-    if (looksLikePhrase(get().query)) void get().refreshPhrase();
+    // 关窗保留输入，重新打开时按当前分类和项目读取数据。
+    const { query } = get();
+    if (query.trim()) void get().retry();
+    if (looksLikePhrase(query)) void get().refreshPhrase();
   },
 
   closeSearch: () => {
-    clearDebounce();
     clearPhraseDebounce();
     phraseSeq += 1;
     const s = get();
-    // 本次「搜索全部」只是临时越权：关窗后恢复当前 Profile 作用域，
-    // 否则用户下次在沉浸工作空间按 Ctrl+Shift+F 会静默变成全局搜索。
-    const restoreScope =
-      s.scopeProjectId === null && s.scopeDefaultProjectId !== null;
-    const restoreCategory =
-      restoreScope &&
-      s.activeCategory !== "all" &&
-      !(GLOBAL_SEARCH_SCOPE_CATEGORIES as readonly string[]).includes(
-        s.activeCategory,
-      );
     set({
+      ...scopeSelection(s.scopeDefaultProjectId, s.scopeDefaultProjectName, s.activeCategory),
       open: false,
       phrase: null,
       phraseLoading: false,
-      phraseArmed: null,
-      phraseExecuting: false,
-      ...(restoreScope
-        ? {
-            scopeProjectId: s.scopeDefaultProjectId,
-            scopeProjectName: s.scopeDefaultProjectName,
-          }
-        : {}),
-      ...(restoreCategory ? { activeCategory: "all" as const } : {}),
     });
   },
 
@@ -254,27 +229,25 @@ export const useGlobalSearchStore = create<GlobalSearchState>((set, get) => ({
   },
 
   setQuery: (q) => {
-    // 输入一变立即作废旧解析并清空行：否则防抖窗口内按 Enter 可能执行
-    // 上一段文本匹配出的候选（对用户是不可解释的误写）。
+    const trimmed = q.trim();
+    if (trimmed && trimmed === get().query.trim()) {
+      // 仅空格变化不重复查库，输入发生编辑仍需重新确认写入。
+      set({ query: q, phraseArmed: null });
+      return;
+    }
     clearPhraseDebounce();
     phraseSeq += 1;
     set({
+      ...invalidateResults(),
       query: q,
-      error: null,
       notice: null,
       phrase: null,
       phraseLoading: false,
-      phraseArmed: null,
+      loading: !!trimmed,
     });
-    // 命令匹配是纯本地过滤：即时生效，不等数据搜索的防抖窗口。
+    // 本地命令即时更新，数据和句式独立防抖。
     get().refreshCommands();
-    clearDebounce();
-    const trimmed = q.trim();
-    if (!trimmed) {
-      searchSeq += 1;
-      set({ results: null, loading: false });
-      return;
-    }
+    if (!trimmed) return;
     if (looksLikePhrase(trimmed)) {
       phraseDebounceTimer = window.setTimeout(() => {
         phraseDebounceTimer = undefined;
@@ -288,83 +261,67 @@ export const useGlobalSearchStore = create<GlobalSearchState>((set, get) => ({
   },
 
   setActiveCategory: (c) => {
-    set({ activeCategory: c, activeIndex: 0 });
-    // 分类切换立即重查（选择分类后只查询该类别，避免无用请求）。
+    if (c === get().activeCategory) return;
+    set({ ...invalidateResults(), activeCategory: c });
     if (get().query.trim()) void get().retry();
   },
 
   setScopeProject: (id, name) => {
     const nextId = id?.trim() || null;
     const current = get();
-    if (current.scopeProjectId === nextId) {
-      // 同一项目只更新展示名，避免每次 Shell 渲染都触发重查。
-      if (name !== undefined && current.scopeProjectName !== name) {
-        set({ scopeProjectName: name ?? null });
+    // 默认作用域由工作台维护。「搜索全部」只暂停当前选择，更名不能解除暂停。
+    if (nextId === current.scopeDefaultProjectId) {
+      if (nextId && name !== undefined && current.scopeDefaultProjectName !== name) {
+        set({ scopeDefaultProjectName: name, scopeProjectName: current.scopeProjectId ? name : null });
       }
       return;
     }
-    // 有作用域时只允许停留在有效分类；否则分类按钮会查出必然为空的结果。
-    const categoryStillValid =
-      nextId === null ||
-      current.activeCategory === "all" ||
-      (GLOBAL_SEARCH_SCOPE_CATEGORIES as readonly string[]).includes(
-        current.activeCategory,
-      );
-    set({
-      scopeProjectId: nextId,
-      scopeProjectName: name ?? null,
-      scopeDefaultProjectId: nextId,
-      scopeDefaultProjectName: name ?? null,
-      activeIndex: 0,
-      ...(categoryStillValid ? {} : { activeCategory: "all" as const }),
-    });
-    // 结果集随作用域切换：已有关键词时立即重查，避免旧全局结果留在项目态。
+    const nextName = nextId ? name ?? null : null;
+    const defaults = { scopeDefaultProjectId: nextId, scopeDefaultProjectName: nextName };
+    if (current.scopeProjectId === nextId) {
+      // 暂停期间退出项目，当前已是全局，只撤销关窗后恢复旧项目的意图。
+      set(defaults);
+      return;
+    }
+    set({ ...scopeSelection(nextId, nextName, current.activeCategory), ...defaults });
     if (current.open && current.query.trim()) void get().retry();
   },
 
   suspendScope: () => {
     const current = get();
     if (current.scopeProjectId === null) return;
-    set({
-      scopeProjectId: null,
-      scopeProjectName: null,
-      activeIndex: 0,
-    });
+    set(scopeSelection(null, null, current.activeCategory));
     if (current.open && current.query.trim()) void get().retry();
   },
 
   resumeScope: () => {
     const current = get();
     if (current.scopeProjectId !== null || current.scopeDefaultProjectId === null) return;
-    get().setScopeProject(
-      current.scopeDefaultProjectId,
-      current.scopeDefaultProjectName,
-    );
+    set(scopeSelection(current.scopeDefaultProjectId, current.scopeDefaultProjectName, current.activeCategory));
+    if (current.open && current.query.trim()) void get().retry();
   },
 
   retry: async () => {
+    clearDebounce();
     const { query, activeCategory, scopeProjectId } = get();
     const trimmed = query.trim();
     if (!trimmed) return;
     const seq = ++searchSeq;
     set({ loading: true, error: null });
     try {
-      const categories =
-        activeCategory === "all" ? null : ([activeCategory] as string[]);
+      const categories = activeCategory === "all" ? null : [activeCategory];
       const res = await globalSearch(trimmed, categories, null, scopeProjectId);
-      if (seq !== searchSeq) return; // 旧响应丢弃
-      // 句式区已占据选中/武装时，迟到的数据结果不得把选中挪回命令组，
-      // 否则「Enter 确认执行」会变成给另一个候选重新武装。
-      const phraseCount = phraseRowCount(get().phrase);
-      const current = get().activeIndex;
+      if (seq !== searchSeq) return;
+      // 保留句式的二次确认位置，避免数据迟到时 Enter 改选其他候选。
+      const { phrase, activeIndex } = get();
       set({
         results: res,
         loading: false,
-        activeIndex: phraseCount > 0 && current < phraseCount ? current : 0,
+        activeIndex: activeIndex < phraseRowCount(phrase) ? activeIndex : 0,
       });
     } catch (e) {
       if (seq !== searchSeq) return;
-      // 失败不清空已有结果：显示错误 + 允许重试。
+      // 只保留同一组条件下重试前的结果。
       set({ loading: false, error: String(e).slice(0, 200) });
     }
   },
@@ -422,330 +379,54 @@ export const useGlobalSearchStore = create<GlobalSearchState>((set, get) => ({
       const item = phrase.items[index];
       if (!item) return;
       get().closeSearch();
-      const ui = useUiStore.getState();
-      if (item.kind === "agent") {
-        // 缺会话标识的失败项仍属于 Agent 域：只切页，不拿 action id 去任务页定位。
-        ui.setTab("agents");
-        if (item.agent) {
-          ui.focusAgent({
-            sourceId: item.agent.sourceId,
-            sessionId: item.agent.sessionId,
-            refId: item.agent.runId,
-          });
-        }
-      } else {
-        ui.setTab("tasks");
-        set({
-          pendingLocate: {
-            category: "tasks",
-            id: item.id,
-            kind: "task",
-            parentId: null,
-            // 句式的整句（如「本周完成了什么」）通常不是任务标题子串；
-            // 用条目标题定位，否则任务页按句过滤后会找不到目标行。
-            keyword: item.title,
-            token: ++locateSeq,
-          },
-        });
-      }
+      navigateToPhraseItem(item, get().requestLocate);
       return;
     }
 
     const candidate = phrase.candidates[index];
     if (!candidate) return;
-    set({ activeIndex: index });
-    // 两段式：第一次 Enter 只武装并展示差异预览，不做任何写入。
     if (phraseArmed !== candidate.id) {
-      set({ phraseArmed: candidate.id });
+      set({ activeIndex: index, phraseArmed: candidate.id });
       return;
     }
 
-    set({ phraseArmed: null, phraseExecuting: true });
-    void (async () => {
-      try {
-        if (phrase.kind === "complete") {
-          // toggle 是状态翻转：候选解析后任务可能已被其他窗口完成，
-          // 直接 toggle 会把已完成任务反开。执行前复核，只对未完成项翻转。
-          const task = await fetchTask(candidate.id);
-          if (task.status !== "pending") {
-            const message = translate("commandPhrases.notice.alreadyCompleted", {
-              title: candidate.title,
-            });
-            set({ phraseExecuting: false, phraseArmed: null, notice: message });
-            useUiStore.getState().showToast(message, { kind: "warning" });
-            return;
-          }
-          await useTasksStore.getState().toggle(candidate.id);
-          useUiStore.getState().showToast(
-            translate("commandPhrases.notice.completed", { title: candidate.title }),
-            { kind: "success" },
-          );
-        } else if (phrase.kind === "reschedule" && phrase.dueAt) {
-          // update_task 会整字段写入 description/title：先取全量再只改截止时间，
-          // 省略的字段由后端三态语义保持原值（避免清空描述或提醒）。
-          const task = await fetchTask(candidate.id);
-          await useTasksStore.getState().update(candidate.id, {
-            title: task.title,
-            description: task.description,
-            due_at: phrase.dueAt,
-          });
-          useUiStore.getState().showToast(
-            translate("commandPhrases.notice.rescheduled", {
-              title: candidate.title,
-              due: formatDue(phrase.dueAt),
-            }),
-            { kind: "success" },
-          );
-        } else if (phrase.kind === "priority" && phrase.priority != null) {
-          const task = await fetchTask(candidate.id);
-          await useTasksStore.getState().update(candidate.id, {
-            title: task.title,
-            description: task.description,
-            priority: phrase.priority,
-          });
-          useUiStore.getState().showToast(
-            translate("commandPhrases.notice.priorityChanged", {
-              title: candidate.title,
-              priority: translate(priorityLabelKey(phrase.priority)),
-            }),
-            { kind: "success" },
-          );
-        } else {
-          // 后端契约保证写意图带目标值；缺失时不静默关窗，保持可重试。
-          set({ phraseExecuting: false });
-          return;
-        }
-        set({ phraseExecuting: false });
-        get().closeSearch();
-      } catch (e) {
-        const message = translate("commandPhrases.notice.executeFailed", {
-          error: errorMessage(e),
-        });
-        set({ phraseExecuting: false, notice: message });
-        useUiStore.getState().showToast(message, { kind: "error" });
-      }
-    })();
+    const seq = phraseSeq;
+    set({ activeIndex: index, phraseArmed: null, phraseExecuting: true });
+    void executePhraseWrite(phrase, candidate).then(({ ok, notice }) => {
+      set({ phraseExecuting: false });
+      // 已提交的写入仍需反馈，但不得关掉下一次搜索或覆盖新输入。
+      if (seq !== phraseSeq) return;
+      if (ok) get().closeSearch();
+      else set({ notice });
+    });
   },
 
-  refreshCommands: () => {
-    const { query } = get();
-    const scenarios = useScenarioStore.getState().summaries;
-    const workflows = useWorkflowsStore.getState().workflows;
-    const all = [
-      ...buildStaticCommands(),
-      ...buildScenarioCommands(scenarios),
-      ...buildWorkflowCommands(workflows),
-    ];
-    set({ commands: visibleCommands(all, query, translate) });
-  },
+  refreshCommands: () => set({ commands: commandsForQuery(get().query) }),
 
   hydrateCommands: () => {
-    // 先用现有数据立即渲染静态命令，再用既有列表命令补动态实体。
     get().refreshCommands();
-    const scenario = useScenarioStore.getState();
-    const workflows = useWorkflowsStore.getState();
-    const loads: Promise<unknown>[] = [];
-    // 两个 store 都自带代际/加载守卫；这里只防「已在加载中重复发起」。
-    if (!scenario.loaded && !scenario.loading) loads.push(scenario.load());
-    if (workflows.workflows === null && !workflows.workflowsLoading) {
-      loads.push(workflows.loadWorkflows());
-    }
-    if (loads.length === 0) return;
-    // 水合失败不阻断搜索：动态命令缺席即降级，静态命令始终可用。
-    void Promise.allSettled(loads).then(() => get().refreshCommands());
+    hydrateCommandSources(get().refreshCommands);
   },
 
   executeCommand: (cmd) => {
     get().closeSearch();
-    const ui = useUiStore.getState();
-    switch (cmd.action.kind) {
-      case "open-tab":
-        ui.setTab(cmd.action.tab);
-        break;
-      case "quick-add":
-      case "reminder-draft":
-        // 草稿类动作：落到任务页并聚焦快速录入，不静默写任何数据。
-        ui.setTab("tasks");
-        ui.bumpQuickAdd();
-        break;
-      case "open-settings-section":
-        // 先切页再下发定位意图：设置页挂载后消费 sessionStorage 兜底并滚动展开。
-        ui.setTab("settings");
-        requestSettingsSectionReveal(cmd.action.sectionId);
-        break;
-      case "run-workflow": {
-        const { workflowId, name } = cmd.action;
-        // 先切到工作流页（面板挂载后订阅运行进度事件），再发起运行：
-        // 单槽活动运行的执行中/成功/失败反馈由工作流页如实展示。
-        ui.setTab("workflows");
-        useWorkflowsStore
-          .getState()
-          .runWorkflow(workflowId)
-          .then(() => {
-            useUiStore
-              .getState()
-              .showToast(translate("commandPalette.workflowStarted", { name }), {
-                kind: "success",
-              });
-          })
-          .catch((e) => {
-            useUiStore
-              .getState()
-              .showToast(
-                translate("commandPalette.workflowStartFailed", {
-                  name,
-                  error: errorMessage(e),
-                }),
-                { kind: "error" },
-              );
-          });
-        break;
-      }
-      case "open-scenario": {
-        const { scenarioId, name } = cmd.action;
-        // 全局单飞：已有进入在途时如实回显，不排队堆积。
-        if (useScenarioStore.getState().enteringId !== null) {
-          ui.showToast(translate("commandPalette.scenarioBusy"), { kind: "warning" });
-          break;
-        }
-        ui.setTab("workflows");
-        ui.showToast(
-          translate("commandPalette.scenarioEntering", { name }),
-          { kind: "info" },
-        );
-        useScenarioStore
-          .getState()
-          .enter(scenarioId)
-          .then((result) => {
-            if (!result) return; // 兜底：与上方单飞检查一致，不重复提示
-            const ok = result.items.filter((i) => i.status === "ok").length;
-            const bad = result.items.length - ok;
-            useUiStore.getState().showToast(
-              translate("commandPalette.scenarioDone", { name, ok, bad }),
-              { kind: bad > 0 ? "warning" : "success" },
-            );
-          })
-          .catch((e) => {
-            useUiStore
-              .getState()
-              .showToast(
-                translate("commandPalette.scenarioEnterFailed", {
-                  name,
-                  error: errorMessage(e),
-                }),
-                { kind: "error" },
-              );
-          });
-        break;
-      }
-    }
+    executeSearchCommand(cmd.action);
   },
 
   openResult: (item) => {
-    const { query } = get();
-    // 记录最近搜索（本地，去重，最新在前）。
-    const recent = saveRecentSearch(query, get().recent);
+    const { query, recent: previous } = get();
+    const recent = saveRecentSearch(query, previous);
     persistRecentSearches(recent);
     set({ recent });
     get().closeSearch();
 
-    const ui = useUiStore.getState();
-    const intent: GlobalSearchLocateIntent = {
-      category: item.category,
-      id: item.target_id ?? item.id,
-      kind: item.kind,
-      parentId: item.parent_id,
-      workspaceProjectId: item.workspace_project_id ?? null,
-      keyword: query.trim(),
-      token: ++locateSeq,
-    };
-
-    switch (item.category) {
-      case "tasks": {
-        ui.setTab("tasks");
-        set({ pendingLocate: intent });
-        break;
-      }
-      case "clipboard": {
-        ui.setTab("clipboard");
-        set({ pendingLocate: intent });
-        break;
-      }
-      case "capture": {
-        ui.setTab("inbox");
-        set({ pendingLocate: intent });
-        break;
-      }
-      case "shelf": {
-        ui.setTab("shelf");
-        set({ pendingLocate: intent });
-        break;
-      }
-      case "life": {
-        // 生活页是唯一工作台宿主：由 WorkbenchShell 渲染 LifePanel，
-        // pendingLocate 携带商品/事件/票据的稳定目标 id，由 LifePanel 消费。
-        ui.setTab("life");
-        set({ pendingLocate: intent });
-        break;
-      }
-      case "apps": {
-        // 已保存导航目标：走既有 navNavigate（不绕过目标可信配置）；
-        // focus_or_launch 语义 = 已有运行窗口优先聚焦，否则启动。
-        const targetId = item.target_id ?? item.id;
-        void navNavigate(targetId, { action: "focus_or_launch" })
-          .then(() => set({ notice: null }))
-          .catch((e) => {
-            // 启动失败如实回显，不伪装成功。
-            set({
-              open: true,
-              notice: `启动失败：${String(e).slice(0, 140)}`,
-            });
-          });
-        break;
-      }
-      case "agents": {
-        // 会话/轮次 → focusAgent 全链路（sourceId/sessionId/refId）。
-        if (item.parent_id && (item.target_id || item.id)) {
-          ui.setTab("agents");
-          ui.focusAgent({
-            sourceId: item.parent_id,
-            sessionId: item.target_id ?? item.id,
-            refId: item.kind === "run" ? item.id : null,
-          });
-        } else {
-          ui.setTab("agents");
-        }
-        break;
-      }
-      case "workspace": {
-        ui.setTab("tasks");
-        set({ pendingLocate: intent });
-        break;
-      }
-      case "planning": {
-        ui.setTab("roadmap");
-        set({ pendingLocate: intent });
-        break;
-      }
-      case "notes": {
-        // 顺序不能反：setTab 会把 collectionSub 重置到 inbox/shelf，
-        // 先切顶级入口再切子页签，最后下发定位意图。
-        ui.setTab("inbox");
-        ui.setCollectionSub("notes");
-        set({ pendingLocate: intent });
-        break;
-      }
-      case "knowledge": {
-        // 能力中心宿主：KnowledgeSection 消费 pendingLocate 选中知识库/文档。
-        ui.setTab("capability");
-        set({ pendingLocate: intent });
-        break;
-      }
-      default:
-        // 未知分类不伪装跳转。
-        set({ open: true, notice: "该结果类型暂不支持跳转" });
-        break;
-    }
+    const seq = searchSeq;
+    navigateToSearchResult(item, query.trim(), get().requestLocate, (notice) => {
+      if (seq !== searchSeq) return false;
+      get().openSearch();
+      set({ notice });
+      return true;
+    });
   },
 
   consumeLocate: () => set({ pendingLocate: null }),
@@ -761,37 +442,17 @@ export const useGlobalSearchStore = create<GlobalSearchState>((set, get) => ({
     }),
 
   requestShelfLocate: (id, kind) =>
-    set({
-      pendingLocate: {
-        category: "shelf",
-        id,
-        kind,
-        parentId: null,
-        keyword: "",
-        token: ++locateSeq,
-      },
-    }),
+    get().requestLocate({ category: "shelf", id, kind, parentId: null, keyword: "" }),
 
-  /**
-   * Agent 规划关联 → 功能定位（ADR-0010）：
-   * @param featureId 功能 id
-   * @param planId    功能所属计划 id（planning_projects.id；旧字段 project_id）
-   * @param workspaceProjectId 所属项目根（workspace_projects.id），缺省时由
-   *   目标页从计划归属解析；孤儿旧计划没有根，目标页会给出明确反馈。
-   */
   requestPlanningFeatureLocate: (featureId, planId, workspaceProjectId) => {
-    useUiStore.getState().setTab("roadmap");
-    set({
-      pendingLocate: {
-        category: "planning",
-        id: featureId,
-        kind: "feature",
-        parentId: planId,
-        workspaceProjectId: workspaceProjectId ?? null,
-        keyword: "",
-        token: ++locateSeq,
-      },
-    });
+    navigateToSearchTarget({
+      category: "planning",
+      id: featureId,
+      kind: "feature",
+      parentId: planId,
+      workspaceProjectId: workspaceProjectId ?? null,
+      keyword: "",
+    }, get().requestLocate);
   },
 
   clearRecent: () => {

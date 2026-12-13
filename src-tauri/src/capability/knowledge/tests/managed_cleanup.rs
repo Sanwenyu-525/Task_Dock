@@ -41,6 +41,83 @@ fn imported_copy(db: &Db, data: &Path, kb_id: &str, name: &str) -> ImportedCopy 
     }
 }
 
+fn imported_folder_copy(db: &Db, data: &Path, kb_id: &str, name: &str) -> ImportedCopy {
+    // Keep the importer-generated copy and reproduce the persisted shape of a
+    // historical folder row; today's import wizard may label each child as file.
+    let imported = imported_copy(db, data, kb_id, name);
+    db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE knowledge_documents SET source_kind='folder' WHERE id=?1",
+            [&imported.doc_id],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    imported
+}
+
+#[test]
+fn deleting_imported_folder_document_cleans_copy_without_touching_original() {
+    let db = Db::open_in_memory().unwrap();
+    let data = temp_dir("cleanup-folder-document");
+    let kb_id = kb(&db, "历史文件夹导入");
+    let imported = imported_folder_copy(&db, &data, &kb_id, "folder-doc");
+    let original = std::fs::read(&imported.original).unwrap();
+    assert!(imported.copy.is_file());
+
+    let report = delete_document_impl(&db, &data, &imported.doc_id).unwrap();
+
+    assert!(report.deleted_copy);
+    assert!(!imported.copy.exists());
+    assert_eq!(std::fs::read(&imported.original).unwrap(), original);
+    assert_eq!(
+        cleanup_job(&db, &imported.doc_id),
+        ("done".into(), 1, String::new())
+    );
+    assert_eq!(rows(&db, "knowledge_documents", "id", &imported.doc_id), 0);
+    std::fs::remove_dir_all(data).unwrap();
+}
+
+#[test]
+fn imported_folder_without_nonempty_managed_path_never_queues() {
+    for path in [None, Some(""), Some(" ")] {
+        for delete_base in [false, true] {
+            let db = Db::open_in_memory().unwrap();
+            let data = temp_dir("cleanup-no-path");
+            let kb_id = kb(&db, "没有受管路径");
+            let imported = imported_folder_copy(&db, &data, &kb_id, "missing-path");
+            db.with_conn(|conn| {
+                conn.execute(
+                    "UPDATE knowledge_documents SET managed_rel_path=?2 WHERE id=?1",
+                    params![imported.doc_id, path],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+            if delete_base {
+                assert_eq!(
+                    delete_base_impl(&db, &data, &kb_id).unwrap().deleted_copies,
+                    0
+                );
+            } else {
+                assert!(
+                    !delete_document_impl(&db, &data, &imported.doc_id)
+                        .unwrap()
+                        .deleted_copy
+                );
+            }
+
+            assert_eq!(
+                rows(&db, "knowledge_managed_delete_jobs", "doc_id", &imported.doc_id),
+                0
+            );
+            assert!(imported.copy.is_file(), "不可扫描目录或从原件路径猜测副本");
+            assert!(imported.original.is_file());
+            std::fs::remove_dir_all(data).unwrap();
+        }
+    }
+}
+
 fn execute(db: &Db, sql: &str) {
     db.with_conn(|conn| {
         conn.execute_batch(sql)?;
@@ -195,8 +272,8 @@ fn base_delete_tracks_each_copy_and_continues_after_a_failed_item() {
     let db = Db::open_in_memory().unwrap();
     let data = temp_dir("cleanup-base-results");
     let kb_id = kb(&db, "逐项清理");
-    let blocked = imported_copy(&db, &data, &kb_id, "blocked");
-    let healthy = imported_copy(&db, &data, &kb_id, "healthy");
+    let blocked = imported_folder_copy(&db, &data, &kb_id, "blocked");
+    let healthy = imported_folder_copy(&db, &data, &kb_id, "healthy");
     let retained = block_copy_deletion(&blocked.copy);
     create_text_impl(&db, &kb_id, "数据库正文", "仅存在数据库的资料").unwrap();
     execute(
@@ -360,7 +437,7 @@ fn reference_rows_never_schedule_even_a_dirty_managed_path() {
         std::fs::write(&unrelated, "引用行不拥有此文件").unwrap();
         db.with_conn(|conn| {
             conn.execute(
-                "UPDATE knowledge_documents SET managed_rel_path=?2 WHERE id=?1",
+                "UPDATE knowledge_documents SET source_kind='folder',managed_rel_path=?2 WHERE id=?1",
                 params![doc_id, rel],
             )?;
             Ok(())
@@ -379,6 +456,10 @@ fn reference_rows_never_schedule_even_a_dirty_managed_path() {
             );
         }
 
+        assert_eq!(
+            rows(&db, "knowledge_managed_delete_jobs", "doc_id", &doc_id),
+            0
+        );
         assert_eq!(std::fs::read_to_string(&original).unwrap(), "引用正文");
         assert_eq!(
             std::fs::read_to_string(&unrelated).unwrap(),

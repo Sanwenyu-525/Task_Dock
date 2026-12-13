@@ -163,3 +163,60 @@
 .kb-import-document > button {
   flex-shrink: 0;
 }
+
+.kb-source-alert {
+  color: var(--color-warning);
+  font-size: var(--font-size-micro);
+  overflow-wrap: anywhere;
+}
+
+.kb-source-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.kb-source-summary p,
+.kb-source-review p,
+.kb-source-diagnostics h3 {
+  margin: 0;
+}
+
+.kb-source-summary,
+.kb-source-review {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.kb-source-actions {
+  flex-wrap: wrap;
+}
+
+.kb-source-summary > .ui-status-badge {
+  justify-self: start;
+}
+
+.kb-source-review-name {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.kb-source-review-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+
+.kb-source-review-facts dt {
+  color: var(--color-text-secondary);
+}
+
+.kb-source-review-facts dd {
+  margin: 0;
+}

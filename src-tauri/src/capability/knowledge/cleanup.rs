@@ -2,13 +2,13 @@
 
 use super::*;
 
-/// 调用方持有业务删除事务；只登记实际导入过的文件副本。
+/// 调用方持有业务删除事务；导入模式与非空托管路径决定副本归属，不依赖来源分类。
 pub(super) fn enqueue(conn: &Connection, kb_id: &str, doc_id: Option<&str>) -> AppResult<Vec<i64>> {
     let mut stmt = conn.prepare(
         "INSERT INTO knowledge_managed_delete_jobs(kb_id,doc_id,managed_rel_path)
          SELECT kb_id,id,managed_rel_path FROM knowledge_documents
-         WHERE kb_id=?1 AND (?2 IS NULL OR id=?2) AND source_kind='file'
-           AND source_mode='imported' AND managed_rel_path IS NOT NULL
+         WHERE kb_id=?1 AND (?2 IS NULL OR id=?2) AND source_mode='imported'
+           AND NULLIF(TRIM(managed_rel_path), '') IS NOT NULL
          RETURNING id",
     )?;
     let rows = stmt.query_map(params![kb_id, doc_id], |r| r.get(0))?;

@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useRef } from "react";
 
+import { useLocale } from "../../hooks/useLocale";
 import {
   GLOBAL_SEARCH_CATEGORY_LABELS,
   GLOBAL_SEARCH_KIND_LABELS,
@@ -58,6 +59,7 @@ export const GlobalSearchResults = memo(function GlobalSearchResults({
   onSelect,
   onHoverIndex,
 }: ResultsProps) {
+  const { t } = useLocale();
   const activeRef = useRef<HTMLButtonElement | null>(null);
 
   // 键盘导航时保持选中项可见。
@@ -78,6 +80,13 @@ export const GlobalSearchResults = memo(function GlobalSearchResults({
             flat += 1;
             const idx = flat;
             const active = idx === activeIndex;
+            let status = item.status;
+            // 收集箱副标题已含处理状态及链接类型。
+            if (item.category === "capture" && item.subtitle) status = null;
+            if (item.category === "tasks" && (status === "pending" || status === "completed")) {
+              status = t(`tasks.status.${status}`);
+            }
+            const time = timeLabel(item.occurred_at);
             return (
               <button
                 key={`${item.category}:${item.id}`}
@@ -111,10 +120,8 @@ export const GlobalSearchResults = memo(function GlobalSearchResults({
                   )}
                 </span>
                 <span className="gs-item-side">
-                  {item.status ? <span className="gs-item-status">{item.status}</span> : null}
-                  {timeLabel(item.occurred_at) ? (
-                    <span className="gs-item-time">{timeLabel(item.occurred_at)}</span>
-                  ) : null}
+                  {status ? <span className="gs-item-status">{status}</span> : null}
+                  {time ? <span className="gs-item-time">{time}</span> : null}
                 </span>
               </button>
             );

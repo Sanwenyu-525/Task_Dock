@@ -31,6 +31,9 @@ use super::recipes::{
 };
 use super::skills::{self, SkillDetail, SkillSummary};
 
+pub mod knowledge_source;
+pub mod knowledge_wiki;
+
 fn data_dir(app: &tauri::AppHandle) -> AppResult<PathBuf> {
     app.path()
         .app_data_dir()

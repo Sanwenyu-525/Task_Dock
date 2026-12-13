@@ -218,6 +218,44 @@ describe("Agent 共享工作空间管理面", () => {
     expect(complete.disabled).toBe(true);
   });
 
+  it("按交接 ID 找回失联任务，只有再次确认才会按原版本取消", async () => {
+    const item = { id: "old-handoff", task_id: "unlinked-task", to_agent_id: "backup",
+      summary: "遗留测试任务", revision: 8, status: "accepted" };
+    api.agentAccessHandoffDetail.mockResolvedValueOnce(item)
+      .mockResolvedValueOnce({ ...item, revision: 9, status: "cancelled" });
+    render(<AgentAccessSection />);
+    fireEvent.click(screen.getByRole("tab", { name: /交接/ }));
+    await screen.findByText("交接摘要");
+    fireEvent.change(screen.getByRole("textbox", { name: "交接 ID" }), { target: { value: item.id } });
+    fireEvent.click(screen.getByRole("button", { name: "按 ID 查找交接" }));
+    fireEvent.click(await screen.findByRole("button", { name: "取消交接" }));
+    const confirm = await screen.findByRole("dialog", { name: "取消这次任务交接？" });
+    expect(confirm.textContent).toContain(item.task_id);
+    expect(confirm.textContent).toContain(item.id);
+    fireEvent.click(within(confirm).getByRole("button", { name: "保留交接" }));
+    expect(api.agentAccessHandoffTransition).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "取消交接" }));
+    fireEvent.click(screen.getByRole("button", { name: "确认取消交接" }));
+    await waitFor(() => expect(api.agentAccessHandoffTransition.mock.calls).toEqual([[item.id, "cancel", 8, undefined]]));
+    await waitFor(() => expect(api.agentAccessHandoffDetail).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("cancelled")).toBeTruthy();
+    expect(screen.getByText(item.task_id)).toBeTruthy();
+    expect(screen.queryByPlaceholderText("拒绝原因")).toBeNull();
+    expect(screen.queryByRole("button", { name: "拒绝" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "取消交接" })).toBeNull();
+  });
+
+  it("查找交接返回其他 ID 时不可操作该对象", async () => {
+    render(<AgentAccessSection />);
+    fireEvent.click(screen.getByRole("tab", { name: /交接/ }));
+    await screen.findByText("交接摘要");
+    fireEvent.change(screen.getByRole("textbox", { name: "交接 ID" }), { target: { value: "different" } });
+    fireEvent.click(screen.getByRole("button", { name: "按 ID 查找交接" }));
+    expect(await screen.findByText(/交接详情与所选记录不一致/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "接收" })).toBeNull();
+    expect(api.agentAccessHandoffTransition).not.toHaveBeenCalled();
+  });
+
   it("同步页展示待批准导入并可批准", async () => {
     render(<AgentAccessSection />);
     const syncTab = screen.getByRole("tab", { name: /同步/ });

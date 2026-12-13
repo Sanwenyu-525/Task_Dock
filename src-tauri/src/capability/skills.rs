@@ -589,7 +589,7 @@ pub fn list_impl(
     }
     let project = project_id.map(str::trim).filter(|v| !v.is_empty());
     db.with_read(|conn| {
-        let pat = q.map(|v| format!("%{}%", v.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")));
+        let pat = q.map(crate::db::like_pattern);
         let mut stmt = conn.prepare(&format!(
             "SELECT {SKILL_COLUMNS} FROM capability_skills \
              WHERE (?1 IS NULL OR name LIKE ?1 ESCAPE '\\' OR description LIKE ?1 ESCAPE '\\') \
