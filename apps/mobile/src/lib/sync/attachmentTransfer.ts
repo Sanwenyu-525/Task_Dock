@@ -24,7 +24,9 @@ import {
   markAttachmentSent,
   recordAttachmentRemoteFile,
 } from "../../db/attachments";
-import { loadConnection, readToken } from "../../db/syncConnection";
+import {
+  connectionSignal, isConnectionCancelled, readToken, withSyncConnection,
+} from "../../db/syncConnection";
 import type { Attachment } from "../../domain/types";
 import { AppError, describeError } from "../errors";
 import { safeLog } from "../safeLog";
@@ -33,7 +35,8 @@ import { deriveSyncKey } from "./crypto";
 import { createFileClient, type FileClient, type RemoteFile } from "./files";
 import { uploadLocalFile } from "./fileIo";
 import { normalizeTlsFingerprint } from "./pairing";
-import { loadSyncStatus } from "./autoSync";
+import { loadAutoSyncSettings, loadSyncStatus } from "./autoSync";
+import { createSecureFetch } from "./secureFetch";
 
 /** 单次最多处理的附件数：避免一次同步/保存把几十个文件排在网络里 */
 export const TRANSFER_BATCH_LIMIT = 5;
@@ -43,7 +46,7 @@ export interface AttachmentTransferOutcome {
   failed: number;
   /** 同一附件已有上传任务在途，本次跳过（不是失败） */
   skipped: number;
-  /** 未具备传输条件（未配对 / 缺指纹 / 无令牌）时为 true */
+  /** 未具备传输条件或本次配对已失效时为 true */
   unavailable: boolean;
   message?: string;
   errors: string[];
@@ -81,40 +84,7 @@ export function isAttachmentTransferInFlight(id: string): boolean {
   return activeAttachmentIds.has(id);
 }
 
-interface TransferTarget {
-  items: Attachment[];
-}
-
-/** 读连接元数据并做 fail-closed 判定；不具备条件时直接返回原因。 */
-async function resolveTransport(outcome: AttachmentTransferOutcome): Promise<{
-  ready: false;
-  outcome: AttachmentTransferOutcome;
-} | {
-  ready: true;
-  baseUrl: string;
-  token: string;
-  pin: string;
-}> {
-  const [connection, token] = await Promise.all([loadConnection(), readToken()]);
-  if (!connection) {
-    return { ready: false, outcome: { ...outcome, unavailable: true, message: "尚未配对桌面端" } };
-  }
-  if (!token) {
-    return {
-      ready: false,
-      outcome: { ...outcome, unavailable: true, message: "本机配对令牌不可用，请重新配对" },
-    };
-  }
-  const pin = normalizeTlsFingerprint(connection.tlsFingerprint);
-  if (!pin) {
-    // v1 遗留连接 / 元数据损坏：与同步一致 fail-closed，不发送任何字节
-    return {
-      ready: false,
-      outcome: { ...outcome, unavailable: true, message: "缺少桌面端 TLS 指纹，请重新扫码配对" },
-    };
-  }
-  return { ready: true, baseUrl: connection.baseUrl, token, pin };
-}
+const CANCELLED = "配对已变更，本次附件发送已取消";
 
 /**
  * 抢占一个附件的上传权。
@@ -151,83 +121,114 @@ async function reconcileRemoteFile(
     if (found.status === "ready") return found;
     await client.remove(found.id).catch(() => undefined);
     return null;
-  } catch {
+  } catch (error) {
+    if (isConnectionCancelled(error)) throw error;
     return null;
   }
 }
 
-/** 串行传输给定附件；单条失败不影响后续。 */
-async function transferAttachments(target: TransferTarget): Promise<AttachmentTransferOutcome> {
+/** 只在本轮配对下发送和确认，复用的已完成副本不参与失败清理。 */
+async function sendAttachment(
+  item: Attachment,
+  client: FileClient,
+  signal: AbortSignal,
+  run: <T>(work: () => Promise<T>) => Promise<T>,
+): Promise<void> {
+  const existing = await reconcileRemoteFile(client, item.remoteFileId);
+  let remote = existing;
+  if (!remote) {
+    const file = new File(item.localUri);
+    if (!file.exists) throw new AppError("storage", "本机文件已缺失，请重新采集");
+    remote = await uploadLocalFile(
+      client,
+      file,
+      () => undefined,
+      () => signal.aborted,
+      undefined,
+      // 创建成功立刻落库，进程中断后可据此对账。配对取消不能被存储兜底吞掉。
+      (created) => run(() => recordAttachmentRemoteFile(item.id, created.id).catch(() => undefined)),
+    );
+  }
+  const remoteId = remote.id;
+  try {
+    if (!(await run(() => markAttachmentSent(item.id, remoteId)))) {
+      throw new AppError("storage", "本地传输状态已被其他任务更新，本轮结果未采纳");
+    }
+  } catch (error) {
+    // 仅清理本次新建且未能在本机结算的副本。换配后不再访问旧桌面。
+    if (!existing && !signal.aborted && !isConnectionCancelled(error)) {
+      await client.remove(remoteId).catch(() => undefined);
+    }
+    throw error;
+  }
+}
+
+/** 串行传输给定附件；单条失败不影响后续，配对失效则结束整批。 */
+async function transferAttachments(
+  signal: AbortSignal,
+  target: { ids: readonly string[] } | { limit: number },
+): Promise<AttachmentTransferOutcome> {
   const outcome = emptyTransferOutcome();
-  if (target.items.length === 0) return outcome;
+  const unavailable = (message: string) => ({ ...outcome, unavailable: true, message });
+  if ("ids" in target && !target.ids.length) return outcome;
 
-  const transport = await resolveTransport(outcome);
-  if (!transport.ready) return transport.outcome;
+  // 读凭据、列附件、上传和结算共用入口捕获的配对，批量发送仍须在空队列前提示未配对。
+  let transport;
+  try {
+    transport = await withSyncConnection(signal, null, async (connection) => ({
+      connection, token: await readToken(),
+    }));
+  } catch (error) {
+    if (isConnectionCancelled(error)) return unavailable(CANCELLED);
+    if (error instanceof AppError && error.kind === "validation") return unavailable(error.message);
+    throw error;
+  }
+  if (signal.aborted) return unavailable(CANCELLED);
+  const { connection, token } = transport;
+  if (!token) return unavailable("本机配对令牌不可用，请重新配对");
+  const pin = normalizeTlsFingerprint(connection.tlsFingerprint);
+  if (!pin) return unavailable("缺少桌面端 TLS 指纹，请重新扫码配对");
+  const items = "ids" in target
+    ? await getAttachmentsByIds(target.ids)
+    : await listAttachmentsForTransfer(target.limit);
+  if (signal.aborted) return unavailable(CANCELLED);
+  if (!items.length) return outcome;
 
+  const run = <T>(work: () => Promise<T>) => withSyncConnection(signal, connection, work);
+  const send = createSecureFetch({ pin });
   const client = createFileClient({
-    baseUrl: transport.baseUrl,
-    token: transport.token,
-    syncKey: await deriveSyncKey(transport.token),
+    baseUrl: connection.baseUrl,
+    token,
+    syncKey: await deriveSyncKey(token),
+    // 退避重试、分块及清理请求也要复核配对；等待网络响应时允许解除或换配。
+    fetchImpl: async (url, init) => {
+      const { request } = await run(async () => ({ request: send(url, init) }));
+      return request;
+    },
   });
 
+  signal.addEventListener("abort", client.cancel);
   try {
-    for (const item of target.items) {
+    for (const item of items) {
       if (item.transferState === "sent") continue;
-      if (!(await claimAttachment(item))) {
+      if (!(await run(() => claimAttachment(item)))) {
         // 另一个自动/手动任务正在传这一条：跳过而不是制造第二个远程文件
         outcome.skipped += 1;
         outcome.skippedIds.push(item.id);
         continue;
       }
       try {
-        const existing = await reconcileRemoteFile(client, item.remoteFileId);
-        // 只有本轮新建的远端文件才能在本地状态失败时删除；复用的已 ready 文件属于
-        // 上一次成功上传的结果，删掉会让用户丢掉已经在电脑上的副本。
-        let createdThisRound = false;
-        const remote =
-          existing ??
-          (await (async () => {
-            const file = new File(item.localUri);
-            if (!file.exists) {
-              throw new AppError("storage", "本机文件已缺失，请重新采集");
-            }
-            return uploadLocalFile(
-              client,
-              file,
-              () => undefined,
-              undefined,
-              undefined,
-              // 创建成功立刻落库：即使随后进程被杀，重试也能对账而不是再建一份
-              (created) => {
-                createdThisRound = true;
-                void recordAttachmentRemoteFile(item.id, created.id).catch(() => undefined);
-              },
-            );
-          })());
-
-        let marked = false;
-        try {
-          marked = await markAttachmentSent(item.id, remote.id);
-        } catch (localError) {
-          // 本地状态写不进去时，本轮新建的远端副本会变成孤儿；删掉它避免用户重试产生重复
-          if (createdThisRound) {
-            await client.remove(remote.id).catch(() => undefined);
-          }
-          throw localError;
-        }
-        if (!marked) {
-          // 状态已被其它任务结算（例如已 sent / 行被删除）：不覆盖，清理本轮新建的远端文件
-          if (createdThisRound) {
-            await client.remove(remote.id).catch(() => undefined);
-          }
-          throw new AppError("storage", "本地传输状态已被其他任务更新，本轮结果未采纳");
-        }
-
+        await sendAttachment(item, client, signal, run);
         outcome.sent += 1;
         outcome.sentIds.push(item.id);
         // 传输结果采集：只记类型/大小/结果，绝不记文件名正文或路径。
         safeLog.info("transfer", "附件已发送", { kind: item.kind, bytes: item.size });
       } catch (error) {
+        if (signal.aborted || isConnectionCancelled(error)) {
+          // 只释放本次抢占的 uploading。旧桌面的迟到结果不再写为成功，也不启动下一项。
+          await markAttachmentFailed(item.id, CANCELLED);
+          return unavailable(CANCELLED);
+        }
         const message = describeError(error);
         await markAttachmentFailed(item.id, message).catch(() => undefined);
         outcome.failed += 1;
@@ -242,9 +243,13 @@ async function transferAttachments(target: TransferTarget): Promise<AttachmentTr
         outcome.handledIds.push(item.id);
       }
     }
+  } catch (error) {
+    if (isConnectionCancelled(error)) return unavailable(CANCELLED);
+    throw error;
   } finally {
+    signal.removeEventListener("abort", client.cancel);
     client.cancel();
-    await loadSyncStatus().catch(() => undefined);
+    if (!signal.aborted) await loadSyncStatus().catch(() => undefined);
   }
 
   return outcome;
@@ -260,9 +265,9 @@ export async function transferAttachmentsByIds(
   ids: readonly string[],
   options: { limit?: number } = {},
 ): Promise<AttachmentTransferOutcome> {
+  const signal = connectionSignal();
   const limit = Math.max(1, Math.min(options.limit ?? ids.length, 20));
-  const items = await getAttachmentsByIds(ids.slice(0, limit));
-  return transferAttachments({ items });
+  return transferAttachments(signal, { ids: ids.slice(0, limit) });
 }
 
 /**
@@ -272,11 +277,14 @@ export async function transferAttachmentsByIds(
 export async function transferPendingAttachments(
   options: { limit?: number } = {},
 ): Promise<AttachmentTransferOutcome> {
+  const signal = connectionSignal();
   const limit = Math.max(1, Math.min(options.limit ?? TRANSFER_BATCH_LIMIT, 20));
-  const outcome = emptyTransferOutcome();
-  // 先做传输条件预检，避免把「未配对」误显示成 0 个失败
-  const transport = await resolveTransport(outcome);
-  if (!transport.ready) return transport.outcome;
-  const items = await listAttachmentsForTransfer(limit);
-  return transferAttachments({ items });
+  return transferAttachments(signal, { limit });
+}
+
+/** 自动同步完成后，读取开关期间若已换配，本次同步不再触发附件发送。 */
+export async function transferAfterSync(): Promise<void> {
+  const signal = connectionSignal();
+  const settings = await loadAutoSyncSettings();
+  if (!signal.aborted && settings.autoTransferAttachments) await transferPendingAttachments();
 }

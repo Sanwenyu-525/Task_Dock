@@ -60,6 +60,7 @@ async function clientWith(
 }
 
 function aadOf(method: string, path: string): string {
+  if (path === "/v1/files/uploads") return "taskdock-sync-v1|POST|/v1/files/uploads";
   if (path === "/v1/files") {
     return method === "GET" ? AAD_FILES_LIST : "taskdock-sync-v1|POST|/v1/files";
   }
@@ -83,8 +84,8 @@ describe("createFileClient（注入 fetchImpl）", () => {
       if (method === "GET" && path === "/v1/files") {
         return { files: [fileRecord()] };
       }
-      if (method === "POST" && path === "/v1/files") {
-        return { file: fileRecord({ direction: "to_desktop", chunks: 2 }) };
+      if (method === "POST" && path === "/v1/files/uploads") {
+        return { file: fileRecord({ direction: "to_desktop", client_transfer_id: "task-one", chunks: 2 }) };
       }
       if (/chunk\/0$/.test(path)) {
         expect((data as { data: string }).data).toBeTruthy();
@@ -102,15 +103,60 @@ describe("createFileClient（注入 fetchImpl）", () => {
     // 老桌面端不返回 v51 字段：解析结果必须保持“字段缺失”，不能变成显式 null。
     expect("shelf_item_id" in list[0]).toBe(false);
 
-    const created = await client.create("hello.txt", 10);
+    const created = await client.create("hello.txt", 10, "task-one");
     expect(created.chunks).toBe(2);
-    expect(calls[1].data).toEqual({ name: "hello.txt", size: 10 });
+    expect(calls[1].data).toEqual({ name: "hello.txt", size: 10, clientTransferId: "task-one" });
 
     await client.uploadChunk(created.id, 0, new Uint8Array([1, 2, 3]));
     expect(calls[2].path).toBe(`/v1/files/${created.id}/chunk/0`);
 
     const done = await client.complete(created.id);
     expect(done.status).toBe("ready");
+  });
+
+  it("创建响应丢失时，内置重试复用同一个键", async () => {
+    let attempts = 0;
+    const { client, calls } = await clientWith(async (_method, _path, data) => {
+      if (++attempts === 1) throw new AppError("network", "连接中断", undefined, "offline");
+      return { file: fileRecord({ direction: "to_desktop", client_transfer_id: (data as { clientTransferId: string }).clientTransferId }) };
+    });
+    const record = await client.create("sample", 10);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toEqual(calls[1]);
+    expect(record.client_transfer_id).toBeTruthy();
+  });
+
+  it("加密列表中的历史非法 ID 不阻断合法文件后续下载，并透传拒绝数量", async () => {
+    const onRejected = vi.fn();
+    const { client, calls } = await clientWith(async (method, path) => {
+      if (method === "GET" && path === "/v1/files") {
+        return { files: [fileRecord({ id: "demo-file" }), fileRecord()] };
+      }
+      if (method === "GET" && path.endsWith("/chunk/0")) {
+        return { index: 0, data: Buffer.from([1, 2]).toString("base64") };
+      }
+      throw new Error(`unexpected ${method} ${path}`);
+    });
+    const files = await client.list({ onRejected });
+    expect(files.map((file) => file.id)).toEqual(["f".repeat(32)]);
+    expect(onRejected).toHaveBeenCalledExactlyOnceWith(1);
+    expect(await client.downloadChunk(files[0].id, 0)).toEqual(new Uint8Array([1, 2]));
+    expect(calls).toHaveLength(2);
+  });
+
+  it("列表容错不会放宽创建响应的 ID 校验", async () => {
+    const { client } = await clientWith(async () => ({
+      file: fileRecord({ id: "demo-file", direction: "to_desktop", client_transfer_id: "task-one" }),
+    }));
+    await expect(client.create("sample", 10, "task-one")).rejects.toMatchObject({ kind: "validation" });
+  });
+
+  it("旧服务缺少幂等入口时提示升级，不向旧入口补发", async () => {
+    const urls: string[] = [];
+    const client = createFileClient({ baseUrl: "https://host", token: TOKEN, syncKey: await deriveSyncKey(TOKEN),
+      fetchImpl: async (url) => { urls.push(url); return jsonResponse(404, { error: "not_found" }); } });
+    await expect(client.create("a", 10)).rejects.toMatchObject({ code: "not_supported" });
+    expect(urls).toEqual(["https://host/v1/files/uploads"]);
   });
 
   it("downloadChunk 校验 index 并返回字节", async () => {

@@ -16,6 +16,7 @@ import { ToastLayoutProvider } from "./src/feedback/ToastLayoutProvider";
 import launchIntent, { type LaunchAction } from "./modules/launch-intent";
 import { listCaptures } from "./src/db/captures";
 import { markAttachmentsMissingFiles, resetInterruptedUploads } from "./src/db/attachments";
+import { recoverInterruptedFileTransfers } from "./src/db/fileTransfers";
 import { openDatabase } from "./src/db/database";
 import { getSetting, setSetting } from "./src/db/kv";
 import { initializeCaptureStore } from "./src/features/capture/service";
@@ -41,12 +42,12 @@ import { ensureEntryLayoutLoaded } from "./src/lib/entryLayoutStore";
 import { parseWidgetRouteUri, type CaptureIntent, type Route, type RouteKey } from "./src/lib/nav";
 import { offerShare, pullInitialShare, subscribeNativeShareEvents } from "./src/lib/pendingShare";
 import {
-  loadAutoSyncSettings,
   requestAutoSync,
   setAutoSyncForeground,
   subscribeSyncCompleted,
 } from "./src/lib/sync/autoSync";
-import { transferPendingAttachments } from "./src/lib/sync/attachmentTransfer";
+import { transferAfterSync } from "./src/lib/sync/attachmentTransfer";
+import { fileTransferTasks } from "./src/lib/sync/fileTransferTasks";
 import { offerPairingUri } from "./src/lib/sync/pendingPairing";
 import { safeLog } from "./src/lib/safeLog";
 import { notifyWidgetDataChanged } from "./src/lib/widgetSnapshot";
@@ -195,16 +196,9 @@ function Shell() {
 
   // 自动同步拉到远端改动时，列表由 useDataVersion 统一失效；这里只负责
   // 「开启自动传送附件」时顺手把待发送附件送出去。
-  useEffect(() => {
-    const unsubscribe = subscribeSyncCompleted(() => {
-      void (async () => {
-        const settings = await loadAutoSyncSettings().catch(() => null);
-        if (!settings?.autoTransferAttachments) return;
-        await transferPendingAttachments().catch(() => undefined);
-      })();
-    });
-    return unsubscribe;
-  }, []);
+  useEffect(() => subscribeSyncCompleted(() => {
+    void transferAfterSync().catch(() => undefined);
+  }), []);
 
   // 收集箱转任务后只刷新数据、不强制切页：用户通常要连续整理多条记录
   const handleDataChanged = useCallback(() => {
@@ -292,6 +286,7 @@ function Shell() {
   useEffect(() => {
     consumeLaunchAction();
     setAutoSyncForeground(true);
+    fileTransferTasks.setForeground(AppState.currentState === "active");
     // 冷启动：数据库已初始化（Shell 只在 boot ready 后挂载）。这里显式做一次
     // 前台同步检查——上次退出前的 outbox 可能仍有待发送内容，不能等用户手动点同步。
     requestAutoSync("startup");
@@ -299,6 +294,7 @@ function Shell() {
       const active = state === "active";
       // 前台上限内才排重试定时器；退后台/被系统收走时立刻取消，不假装能准点后台执行
       setAutoSyncForeground(active);
+      fileTransferTasks.setForeground(active);
       if (!active) {
         // 退后台：把日志缓冲刷进文件（原生有界等待），之后原生侧无任何常驻工作。
         void safeLog.flush();
@@ -311,6 +307,7 @@ function Shell() {
     return () => {
       sub.remove();
       setAutoSyncForeground(false);
+      fileTransferTasks.setForeground(false);
     };
   }, [bumpVersion, consumeLaunchAction]);
 
@@ -657,6 +654,7 @@ export default function App() {
       try {
         installNotificationHandler();
         await openDatabase();
+        await recoverInterruptedFileTransfers();
         // 工作台入口配置：Shell 挂载前先读一次，首帧就是用户配置而不是默认布局。
         // 读取内部已把「损坏/读失败」收敛成默认布局，这里不会抛异常阻塞启动。
         await ensureEntryLayoutLoaded();

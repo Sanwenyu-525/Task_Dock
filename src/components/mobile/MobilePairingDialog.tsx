@@ -289,9 +289,6 @@ export default function MobilePairingDialog() {
     </>
   ) : (
     <>
-      <button className="btn" onClick={close}>
-        {t("settings.mobileSync.pairCancel")}
-      </button>
       {phase === "ready" || phase === "error" ? (
         <button
           className="btn"
@@ -306,6 +303,9 @@ export default function MobilePairingDialog() {
             : t("settings.mobileSync.retry")}
         </button>
       ) : null}
+      <button className="btn" onClick={close}>
+        {t("settings.mobileSync.pairCancel")}
+      </button>
     </>
   );
 

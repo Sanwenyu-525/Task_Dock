@@ -3,9 +3,9 @@
 // 原则：
 // - pull 只写业务表，绝不写 outbox；
 // - 本地有未发送操作（outbox）的记录，pull 不覆盖，交给 push 的 base_rev 冲突判定；
-// - push 成功的记录清空 outbox；冲突清空 outbox 并写 sync_conflicts，等用户处理；
+// - push 只结算本批 outbox 行；冲突行保留并写 sync_conflicts，等用户处理；
 // - 服务端版本号存 server_rev，下一次本地编辑的 base_rev 用它，而不是本地 rev。
-// - 实体：task / note / capture；三者共用同一套 outbox 与冲突表。
+// - 任务、笔记、收集箱和生活记录共用同一套 outbox 与冲突表。
 import type { SQLiteDatabase } from "expo-sqlite";
 
 import type { Change, Op, PushResult, SyncEntity, SyncPatch } from "../lib/sync/protocol";
@@ -24,7 +24,6 @@ import {
   resetLifeSyncState,
   retryDeferredLifeChangesInTx,
   softDeleteLifeLocalCopy,
-  type LifeEntity,
 } from "./lifeSync";
 import { newId } from "../lib/id";
 
@@ -65,8 +64,8 @@ export interface PendingOp {
   op: Op;
   entity: SyncEntity;
   targetId: string;
-  /** 生成本次 op 时 outbox 的最大时间戳：结算只清理这批，不误删同步期间的新编辑 */
-  maxCreatedAt: number;
+  /** 本次合并的 outbox 主键快照，仅用于本机结算，不发给桌面端。 */
+  outboxOpIds: readonly string[];
 }
 
 export interface SyncConflictRow {
@@ -192,21 +191,20 @@ function parseTaskFields(fields: Record<string, unknown>): TaskFields {
 
 type ApplyOutcome = "applied" | "deleted" | "skipped";
 
-async function hasPendingOutbox(
+async function outboxState(
   db: SQLiteDatabase,
   entity: SyncEntity,
   id: string,
-): Promise<boolean> {
-  const pending = await db.getFirstAsync<{ n: number }>(
-    "SELECT COUNT(*) AS n FROM outbox WHERE entity = ? AND target_id = ?",
+): Promise<string | undefined> {
+  const row = await db.getFirstAsync<{ state: string }>(
+    `SELECT state FROM outbox WHERE entity = ? AND target_id = ?
+      ORDER BY state IN ('pending', 'failed') DESC LIMIT 1`,
     [entity, id],
   );
-  return (pending?.n ?? 0) > 0;
+  return row?.state;
 }
 
 async function applyTaskChange(db: SQLiteDatabase, change: Change): Promise<ApplyOutcome> {
-  if (await hasPendingOutbox(db, "task", change.id)) return "skipped";
-
   const existing = await db.getFirstAsync<{ server_rev: number; deleted_at: number | null }>(
     "SELECT server_rev, deleted_at FROM tasks WHERE id = ?",
     [change.id],
@@ -304,8 +302,6 @@ function parseNoteFields(fields: Record<string, unknown>): NoteFields {
 }
 
 async function applyNoteChange(db: SQLiteDatabase, change: Change): Promise<ApplyOutcome> {
-  if (await hasPendingOutbox(db, "note", change.id)) return "skipped";
-
   const existing = await db.getFirstAsync<{ server_rev: number; deleted_at: number | null }>(
     "SELECT server_rev, deleted_at FROM notes WHERE id = ?",
     [change.id],
@@ -379,8 +375,6 @@ function parseCaptureFields(fields: Record<string, unknown>): CaptureFields {
 }
 
 async function applyCaptureChange(db: SQLiteDatabase, change: Change): Promise<ApplyOutcome> {
-  if (await hasPendingOutbox(db, "capture", change.id)) return "skipped";
-
   const existing = await db.getFirstAsync<{ server_rev: number; deleted_at: number | null }>(
     "SELECT server_rev, deleted_at FROM captures WHERE id = ?",
     [change.id],
@@ -427,6 +421,15 @@ async function applyCaptureChange(db: SQLiteDatabase, change: Change): Promise<A
   return "applied";
 }
 
+function applyBasicChange(db: SQLiteDatabase, change: Change): Promise<ApplyOutcome> {
+  switch (change.entity) {
+    case "task": return applyTaskChange(db, change);
+    case "note": return applyNoteChange(db, change);
+    case "capture": return applyCaptureChange(db, change);
+    default: return Promise.resolve("skipped");
+  }
+}
+
 /**
  * pull 方向遇到「同名商品但不同 ID」时写入与 push 冲突同一张表，
  * 让冲突页可以用同一套机制展示，并提供「关联到桌面商品并保留本机购买历史」。
@@ -464,7 +467,10 @@ async function recordPullLifeConflict(
  * 生活实体不再把所有异常都当成无害 skipped：依赖未到、本地未发送修改、同名冲突等
  * 会写入 life_sync_deferred，游标可以推进，但变更不会丢；依赖到达后自动重放。
  */
-export async function applyPullChanges(changes: readonly Change[]): Promise<PullApplyResult> {
+export async function applyPullChanges(
+  changes: readonly Change[],
+  retryAfterPush?: Set<number>,
+): Promise<PullApplyResult> {
   const db = getDatabase();
   const result: PullApplyResult = {
     applied: 0,
@@ -511,6 +517,8 @@ export async function applyPullChanges(changes: readonly Change[]): Promise<Pull
           await recordDeferredLifeChange(db, change, outcome.reason);
           if (outcome.reason === "name_conflict") {
             await recordPullLifeConflict(db, change);
+          } else if (outcome.reason === "pending_outbox") {
+            await refreshConflictInTx(db, change);
           }
         } else {
           result.rejected += 1;
@@ -519,20 +527,15 @@ export async function applyPullChanges(changes: readonly Change[]): Promise<Pull
         continue;
       }
 
-      let outcome: ApplyOutcome;
-      switch (change.entity) {
-        case "task":
-          outcome = await applyTaskChange(db, change);
-          break;
-        case "note":
-          outcome = await applyNoteChange(db, change);
-          break;
-        case "capture":
-          outcome = await applyCaptureChange(db, change);
-          break;
-        default:
-          outcome = "skipped";
+      const state = await outboxState(db, change.entity, change.id);
+      if (state !== undefined) {
+        if (state === "conflict") await refreshConflictInTx(db, change);
+        // 未决冲突不会在 push 后解锁。仅将本轮可能收到回执的变更留给第二次 pull 统计。
+        if (retryAfterPush && (state === "pending" || state === "failed")) retryAfterPush.add(change.rev);
+        else result.skipped += 1;
+        continue;
       }
+      const outcome = await applyBasicChange(db, change);
       if (outcome === "applied") result.applied += 1;
       else if (outcome === "deleted") result.deleted += 1;
       else result.skipped += 1;
@@ -555,16 +558,14 @@ interface OutboxRow {
   target_id: string;
   base_rev: number;
   payload: string;
-  created_at: number;
 }
 
 interface PendingGroup {
-  opId: string;
+  outboxOpIds: string[];
   entity: SyncEntity;
   targetId: string;
   baseRev: number;
   deleted: boolean;
-  maxCreatedAt: number;
 }
 
 function isSyncEntity(value: string): value is SyncEntity {
@@ -579,17 +580,19 @@ function isSyncEntity(value: string): value is SyncEntity {
 /**
  * 把 outbox 按「实体 + 记录」合并成 push 操作：同一条记录的多次编辑只发一次，
  * base_rev 取最早一次本地编辑时的服务端版本（冲突判定更保守）。
+ * 按插入顺序取末行的 op_id，时钟回拨也不影响顺序。原样重试仍幂等，
+ * 追加编辑后会换键，避免桌面端把已提交但回执丢失的旧操作当作新内容的确认。
  * 删除/转任务（promote）统一映射为墓碑。
  */
 export async function buildPendingOps(): Promise<PendingOp[]> {
   const db = getDatabase();
   const rows = await db.getAllAsync<OutboxRow>(
-    `SELECT op_id, entity, target_id, base_rev, payload, created_at
+    `SELECT op_id, entity, target_id, base_rev, payload
        FROM outbox
       WHERE entity IN ('task', 'note', 'capture', 'life_item', 'life_event',
                        'life_event_item', 'life_document_link')
         AND state IN ('pending', 'failed')
-      ORDER BY created_at ASC, rowid ASC`,
+      ORDER BY rowid ASC`,
   );
 
   const groups = new Map<string, PendingGroup>();
@@ -601,16 +604,15 @@ export async function buildPendingOps(): Promise<PendingOp[]> {
     const existing = groups.get(key);
     if (existing) {
       if (deleted) existing.deleted = true;
-      existing.maxCreatedAt = Math.max(existing.maxCreatedAt, row.created_at);
+      existing.outboxOpIds.push(row.op_id);
       continue;
     }
     groups.set(key, {
-      opId: row.op_id,
+      outboxOpIds: [row.op_id],
       entity: row.entity,
       targetId: row.target_id,
       baseRev: row.base_rev,
       deleted,
-      maxCreatedAt: row.created_at,
     });
   }
 
@@ -620,9 +622,9 @@ export async function buildPendingOps(): Promise<PendingOp[]> {
       ops.push({
         entity: group.entity,
         targetId: group.targetId,
-        maxCreatedAt: group.maxCreatedAt,
+        outboxOpIds: group.outboxOpIds,
         op: {
-          op_id: group.opId,
+          op_id: group.outboxOpIds[group.outboxOpIds.length - 1],
           entity: group.entity,
           id: group.targetId,
           base_rev: group.baseRev,
@@ -751,10 +753,44 @@ function parseTags(raw: string | null): string[] {
   }
 }
 
-/**
- * 结算 push：ack 清空 outbox；冲突清空 outbox 并落库等待处理。
- * 不做自动重试：冲突必须由用户决定保留哪一端。
- */
+/** op_id 是 outbox 全局主键。分批绑定，长时间离线积压也不逐行跨原生桥。 */
+async function settleOutboxRows(
+  db: SQLiteDatabase,
+  ids: readonly string[],
+  outcome: "ack" | "conflict",
+): Promise<number> {
+  const action = outcome === "ack" ? "DELETE FROM outbox" : "UPDATE outbox SET state = 'conflict'";
+  const batchSize = 500;
+  let changed = 0;
+  for (let i = 0; i < ids.length; i += batchSize) {
+    const batch = ids.slice(i, i + batchSize);
+    const placeholders = batch.map(() => "?").join(",");
+    if (outcome === "ack") {
+      // 解除配对可能留下没有冲突记录的旧守卫。仅在同目标的后续写入仍在本批且已确认时解除。
+      await db.runAsync(
+        `WITH sent AS (
+           SELECT entity, target_id, MAX(rowid) AS latest FROM outbox
+            WHERE op_id IN (${placeholders}) AND state IN ('pending','failed') GROUP BY entity, target_id
+         )
+         DELETE FROM outbox WHERE rowid IN (
+           SELECT old.rowid FROM sent JOIN outbox old
+             ON old.entity = sent.entity AND old.target_id = sent.target_id AND old.rowid < sent.latest
+             LEFT JOIN sync_conflicts c ON c.entity = old.entity AND c.target_id = old.target_id
+            WHERE old.state = 'conflict' AND c.op_id IS NULL
+         )`,
+        batch,
+      );
+    }
+    const result = await db.runAsync(
+      `${action} WHERE state IN ('pending', 'failed') AND op_id IN (${placeholders})`,
+      batch,
+    );
+    changed += result.changes;
+  }
+  return changed;
+}
+
+/** 只结算收到回执的快照成员。冲突留给用户决定，不覆盖在途编辑。 */
 export async function settlePush(
   result: PushResult,
   pending: readonly PendingOp[],
@@ -762,79 +798,52 @@ export async function settlePush(
   const db = getDatabase();
   const byOpId = new Map(pending.map((item) => [item.op.op_id, item]));
 
-  interface AckKey {
-    entity: SyncEntity;
-    targetId: string;
-    maxCreatedAt: number;
-  }
-  const acked = new Map<string, AckKey>();
-  for (const opId of result.ack) {
-    const item = byOpId.get(opId);
-    if (!item) continue;
-    const key = `${item.entity}:${item.targetId}`;
-    const existing = acked.get(key);
-    acked.set(key, {
-      entity: item.entity,
-      targetId: item.targetId,
-      maxCreatedAt: Math.max(existing?.maxCreatedAt ?? 0, item.maxCreatedAt),
-    });
-  }
-
-  const conflictRows: Array<SyncConflictRow & { maxCreatedAt: number }> = [];
-  for (const conflict of result.conflicts) {
-    const item = byOpId.get(conflict.op_id);
-    if (!item) continue;
-    conflictRows.push({
-      op_id: conflict.op_id,
-      entity: item.entity,
-      target_id: item.targetId,
-      reason: conflict.reason,
-      server_json: conflict.server_record ? JSON.stringify(conflict.server_record) : null,
-      created_at: Date.now(),
-      maxCreatedAt: item.maxCreatedAt,
-    });
-  }
+  const acked = result.ack.flatMap((id) => byOpId.get(id)?.outboxOpIds ?? []);
 
   await db.withTransactionAsync(async () => {
-    // 只删本批快照里的 outbox：同步请求期间用户继续编辑产生的新行必须保留。
-    for (const item of acked.values()) {
-      await db.runAsync(
-        "DELETE FROM outbox WHERE entity = ? AND target_id = ? AND created_at <= ?",
-        [item.entity, item.targetId, item.maxCreatedAt],
-      );
-    }
-    for (const row of conflictRows) {
+    await settleOutboxRows(db, acked, "ack");
+    for (const conflict of result.conflicts) {
+      const item = byOpId.get(conflict.op_id);
+      if (!item) continue;
       // 冲突不删 outbox，改置 state='conflict' 守卫：
       // - pull 继续跳过该记录，本地未决版本不被服务端版本覆盖（等用户决定）；
       // - buildPendingOps 只取 pending/failed，不会把冲突记录反复重发；
       // - 用户在冲突页「采用桌面端 / 保留本机」时再清理守卫行（见 resolve*）。
       // 2026-11-12 修复：原先冲突即删 outbox，随后引擎的再 pull 会用服务端
       // 版本静默覆盖本地未决修改，「保留本机」实际无本机可保留。
-      await db.runAsync(
-        "UPDATE outbox SET state = 'conflict' WHERE entity = ? AND target_id = ? AND created_at <= ?",
-        [row.entity, row.target_id, row.maxCreatedAt],
-      );
+      if (!(await settleOutboxRows(db, item.outboxOpIds, "conflict"))) continue;
       await db.runAsync(
         `INSERT OR REPLACE INTO sync_conflicts
            (op_id, entity, target_id, reason, server_json, created_at)
          VALUES (?, ?, ?, ?, ?, ?)`,
-        [row.op_id, row.entity, row.target_id, row.reason, row.server_json, row.created_at],
+        [
+          conflict.op_id,
+          item.entity,
+          item.targetId,
+          conflict.reason,
+          conflict.server_record ? JSON.stringify(conflict.server_record) : null,
+          Date.now(),
+        ],
       );
     }
   });
 }
 
+// 一条记录只展示最新可处理的冲突；同名商品关联有独立的解决路径。
+const CURRENT_CONFLICT_IDS = `SELECT MAX(rowid) FROM sync_conflicts
+  GROUP BY entity, target_id, reason = 'life_item_name_conflict'`;
+
 export async function listSyncConflicts(): Promise<SyncConflictRow[]> {
   const db = getDatabase();
   return db.getAllAsync<SyncConflictRow>(
-    "SELECT op_id, entity, target_id, reason, server_json, created_at FROM sync_conflicts ORDER BY created_at DESC",
+    `SELECT * FROM sync_conflicts WHERE rowid IN (${CURRENT_CONFLICT_IDS}) ORDER BY rowid DESC`,
   );
 }
 
 export async function countSyncConflicts(): Promise<number> {
   const db = getDatabase();
   const row = await db.getFirstAsync<{ n: number }>(
-    "SELECT COUNT(*) AS n FROM sync_conflicts",
+    `SELECT COUNT(*) AS n FROM (${CURRENT_CONFLICT_IDS})`,
   );
   return row?.n ?? 0;
 }
@@ -861,46 +870,17 @@ function parseServerRecord(raw: string | null): Change | null {
   }
 }
 
-function conflictEntity(value: string): SyncEntity | null {
-  if (
-    value === "task" ||
-    value === "note" ||
-    value === "capture" ||
-    isLifeEntity(value)
-  ) {
-    return value;
-  }
-  return null;
-}
+const BASIC_TABLES = { task: "tasks", note: "notes", capture: "captures" };
 
 /** 桌面端没有该记录时，「采用桌面端」等价于软删除本地副本。 */
 async function softDeleteLocalCopy(entity: SyncEntity, id: string): Promise<void> {
-  if (isLifeEntity(entity)) {
-    await softDeleteLifeLocalCopy(entity, id);
-    return;
-  }
-  const db = getDatabase();
+  if (isLifeEntity(entity)) return softDeleteLifeLocalCopy(entity, id);
   const now = Date.now();
-  switch (entity) {
-    case "task":
-      await db.runAsync(
-        "UPDATE tasks SET deleted_at = ?, updated_at = ?, rev = rev + 1, server_rev = 0 WHERE id = ?",
-        [now, now, id],
-      );
-      break;
-    case "note":
-      await db.runAsync(
-        "UPDATE notes SET deleted_at = ?, updated_at = ?, rev = rev + 1, server_rev = 0 WHERE id = ?",
-        [now, now, id],
-      );
-      break;
-    case "capture":
-      await db.runAsync(
-        "UPDATE captures SET deleted_at = ?, rev = rev + 1, server_rev = 0 WHERE id = ?",
-        [now, id],
-      );
-      break;
-  }
+  const dates = entity === "capture" ? "deleted_at = ?" : "deleted_at = ?, updated_at = ?";
+  await getDatabase().runAsync(
+    `UPDATE ${BASIC_TABLES[entity]} SET ${dates}, rev = rev + 1, server_rev = 0 WHERE id = ?`,
+    entity === "capture" ? [now, id] : [now, now, id],
+  );
 }
 
 /** 同名商品冲突：UI 用这个判断是否展示「关联到已有商品」。 */
@@ -934,12 +914,13 @@ interface LifeLinkRowForMerge {
   server_rev: number;
 }
 
-async function enqueueLifeUpdate(
+async function requeueCurrentVersion(
   db: SQLiteDatabase,
-  entity: LifeEntity,
+  entity: SyncEntity,
   targetId: string,
   baseRev: number,
   now: number,
+  type: "create" | "update" | "delete" = baseRev > 0 ? "update" : "create",
 ): Promise<void> {
   await db.runAsync(
     "DELETE FROM outbox WHERE entity = ? AND target_id = ? AND state IN ('pending','failed','conflict')",
@@ -953,7 +934,7 @@ async function enqueueLifeUpdate(
       entity,
       targetId,
       baseRev,
-      JSON.stringify({ type: baseRev > 0 ? "update" : "create" }),
+      JSON.stringify({ type }),
       now,
     ],
   );
@@ -1107,7 +1088,7 @@ export async function resolveLifeNameConflict(conflict: SyncConflictRow): Promis
             WHERE id = ?`,
           [targetId, now, link.id],
         );
-        await enqueueLifeUpdate(db, "life_document_link", link.id, link.server_rev ?? 0, now);
+        await requeueCurrentVersion(db, "life_document_link", link.id, link.server_rev ?? 0, now);
       }
     }
 
@@ -1117,7 +1098,7 @@ export async function resolveLifeNameConflict(conflict: SyncConflictRow): Promis
         "UPDATE life_event_items SET item_id = ?, updated_at = ?, rev = rev + 1 WHERE id = ?",
         [targetId, now, row.id],
       );
-      await enqueueLifeUpdate(db, "life_event_item", row.id, row.server_rev ?? 0, now);
+      await requeueCurrentVersion(db, "life_event_item", row.id, row.server_rev ?? 0, now);
       await db.runAsync(
         "DELETE FROM sync_conflicts WHERE entity = 'life_event_item' AND target_id = ?",
         [row.id],
@@ -1137,39 +1118,76 @@ export async function resolveLifeNameConflict(conflict: SyncConflictRow): Promis
   });
 }
 
-/** 采用桌面端版本：清掉该记录的冲突守卫行，应用服务端版本，删除冲突记录。 */
-export async function resolveConflictWithServer(conflict: SyncConflictRow): Promise<void> {
-  const db = getDatabase();
-  const entity = conflictEntity(conflict.entity);
-  const change = parseServerRecord(conflict.server_json);
-  if (change) {
-    // 先清 state='conflict' 的守卫行，否则 applyPullChanges 会按「本地未发送」跳过。
-    await db.runAsync(
-      "DELETE FROM outbox WHERE entity = ? AND target_id = ? AND state = 'conflict'",
-      [entity ?? "", conflict.target_id],
-    );
-    if (entity && isLifeEntity(entity)) {
-      await clearDeferredLifeChangeForTarget(db, conflict.target_id);
-    }
-    await applyPullChanges([change]);
-  } else {
-    if (entity) {
-      await db.runAsync(
-        "DELETE FROM outbox WHERE entity = ? AND target_id = ? AND state = 'conflict'",
-        [entity, conflict.target_id],
-      );
-      await softDeleteLocalCopy(entity, conflict.target_id);
-    }
-  }
-  await db.runAsync("DELETE FROM sync_conflicts WHERE op_id = ?", [conflict.op_id]);
+const ORDINARY_CONFLICT = "entity = ? AND target_id = ? AND reason <> 'life_item_name_conflict'";
+
+/** 游标推进前只更新待决定的桌面快照，本机内容、冲突守卫与同名商品关联保持不变。 */
+async function refreshConflictInTx(db: SQLiteDatabase, change: Change): Promise<void> {
+  const row = await db.getFirstAsync<SyncConflictRow>(
+    `SELECT * FROM sync_conflicts c WHERE ${ORDINARY_CONFLICT} AND EXISTS (
+       SELECT 1 FROM outbox WHERE entity = c.entity AND target_id = c.target_id AND state = 'conflict'
+     ) ORDER BY rowid DESC LIMIT 1`,
+    [change.entity, change.id],
+  );
+  if (!row || (parseServerRecord(row.server_json)?.rev ?? 0) >= change.rev) return;
+  const reason = ["revision_mismatch", "deleted_on_server", "record_missing"].includes(row.reason)
+    ? (change.deleted ? "deleted_on_server" : "revision_mismatch")
+    : row.reason;
+  await db.runAsync(
+    "UPDATE sync_conflicts SET server_json = ?, reason = ? WHERE op_id = ?",
+    [JSON.stringify(change), reason, row.op_id],
+  );
 }
 
-async function isLocalDeleted(entity: SyncEntity, id: string): Promise<boolean> {
-  if (isLifeEntity(entity)) return isLifeLocalDeleted(entity, id);
+/** 同一记录可能多次收到冲突。只接受最新快照，处理失败时随业务写入一同回滚。 */
+async function takeConflictInTx(db: SQLiteDatabase, conflict: SyncConflictRow): Promise<Change | null> {
+  const params = [conflict.entity, conflict.target_id];
+  const latest = await db.getFirstAsync<SyncConflictRow>(
+    `SELECT * FROM sync_conflicts WHERE ${ORDINARY_CONFLICT} ORDER BY rowid DESC LIMIT 1`,
+    params,
+  );
+  if (latest?.op_id !== conflict.op_id || latest.server_json !== conflict.server_json || latest.reason !== conflict.reason) {
+    throw new Error("冲突已更新，请重新打开冲突页处理最新记录");
+  }
+  const change = parseServerRecord(latest.server_json);
+  if (latest.server_json !== null && (change?.id !== latest.target_id || change.entity !== latest.entity)) {
+    throw new Error("冲突记录与桌面端版本不匹配，请重新同步");
+  }
+  await db.runAsync(`DELETE FROM sync_conflicts WHERE ${ORDINARY_CONFLICT}`, params);
+  return change;
+}
+
+/** 采用桌面端版本必须实际写入。新的本机编辑不能被旧冲突覆盖。 */
+export async function resolveConflictWithServer(conflict: SyncConflictRow): Promise<void> {
   const db = getDatabase();
-  const table = entity === "task" ? "tasks" : entity === "note" ? "notes" : "captures";
+  const { entity, target_id: id } = conflict;
+  if (!isSyncEntity(entity)) throw new Error("无法识别冲突记录类型");
+  await db.withTransactionAsync(async () => {
+    const change = await takeConflictInTx(db, conflict);
+    await db.runAsync(
+      "DELETE FROM outbox WHERE entity = ? AND target_id = ? AND state = 'conflict'",
+      [entity, id],
+    );
+    if ((await outboxState(db, entity, id)) !== undefined) {
+      throw new Error("本机还有新编辑，请先重新同步或选择保留本机");
+    }
+    if (!change) {
+      if (conflict.reason !== "record_missing") throw new Error("缺少桌面端版本，请重新同步");
+      await softDeleteLocalCopy(entity, id);
+      return;
+    }
+    const status = isLifeEntity(entity)
+      ? (await applyLifeChange(db, change)).status
+      : await applyBasicChange(db, change);
+    if (status !== "applied" && status !== "deleted") throw new Error("桌面端版本未能应用，请重新同步");
+    if (isLifeEntity(entity)) await clearDeferredLifeChangeForTarget(db, id);
+    await retryDeferredLifeChangesInTx(db);
+  });
+}
+
+async function isLocalDeleted(db: SQLiteDatabase, entity: SyncEntity, id: string): Promise<boolean> {
+  if (isLifeEntity(entity)) return isLifeLocalDeleted(entity, id);
   const row = await db.getFirstAsync<{ deleted_at: number | null }>(
-    `SELECT deleted_at FROM ${table} WHERE id = ?`,
+    `SELECT deleted_at FROM ${BASIC_TABLES[entity]} WHERE id = ?`,
     [id],
   );
   return !row || row.deleted_at != null;
@@ -1177,50 +1195,32 @@ async function isLocalDeleted(entity: SyncEntity, id: string): Promise<boolean> 
 
 /**
  * 保留本机版本：把本地 server_rev 对齐到冲突里的服务端版本，并重新入队一次写操作。
- * 本地已删除则重新入队删除，否则入队更新；之后再同步即可覆盖桌面端。
+ * 桌面已硬删任务或笔记时，保留本机需按基线 0 重建；本机仍记住墓碑版本以免旧日志回退。
  * 若期间桌面端又改过，会再次产生冲突而不是静默覆盖。
  */
 export async function resolveConflictWithLocal(conflict: SyncConflictRow): Promise<void> {
-  const entity = conflictEntity(conflict.entity);
-  if (!entity) {
+  const entity = conflict.entity;
+  if (!isSyncEntity(entity)) {
     // 未知实体（旧版本遗留）：没有可重建的本地写路径，只清掉冲突记录。
     await getDatabase().runAsync("DELETE FROM sync_conflicts WHERE op_id = ?", [conflict.op_id]);
     return;
   }
 
   const db = getDatabase();
-  const change = parseServerRecord(conflict.server_json);
-  const baseRev = Math.max(change?.rev ?? 0, 0);
-  const now = Date.now();
-  const deleted = await isLocalDeleted(entity, conflict.target_id);
-
   await db.withTransactionAsync(async () => {
+    const change = await takeConflictInTx(db, conflict);
+    const baseRev = Math.max(change?.rev ?? 0, 0);
+    const deleted = await isLocalDeleted(db, entity, conflict.target_id);
     if (isLifeEntity(entity)) {
       await prepareLifeLocalResolution(db, entity, conflict.target_id, baseRev);
     } else {
-      const table = entity === "task" ? "tasks" : entity === "note" ? "notes" : "captures";
-      await db.runAsync(`UPDATE ${table} SET server_rev = ? WHERE id = ?`, [
+      await db.runAsync(`UPDATE ${BASIC_TABLES[entity]} SET server_rev = ? WHERE id = ?`, [
         baseRev,
         conflict.target_id,
       ]);
     }
-    // 清掉冲突守卫行：本机版本重新入队后，由下一次 push 正常判定。
-    await db.runAsync(
-      "DELETE FROM outbox WHERE entity = ? AND target_id = ? AND state = 'conflict'",
-      [entity, conflict.target_id],
-    );
-    await db.runAsync("DELETE FROM sync_conflicts WHERE op_id = ?", [conflict.op_id]);
-    await db.runAsync(
-      `INSERT INTO outbox (op_id, entity, target_id, base_rev, payload, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [
-        newId("op"),
-        entity,
-        conflict.target_id,
-        baseRev,
-        JSON.stringify({ type: deleted ? "delete" : "update" }),
-        now,
-      ],
-    );
+    // 用户明确保留当前整条记录。合并旧待发编辑，否则下一轮会再次取到旧 base_rev。
+    const recreate = !deleted && change?.deleted && (entity === "task" || entity === "note");
+    await requeueCurrentVersion(db, entity, conflict.target_id, recreate ? 0 : baseRev, Date.now(), deleted ? "delete" : undefined);
   });
 }

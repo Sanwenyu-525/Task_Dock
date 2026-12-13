@@ -6,6 +6,7 @@ pub struct MobileSyncState {
     inner: Arc<Mutex<Inner>>,
     /// 文件互传根目录（data_dir/mobile_files）。不可变，不需要放进互斥锁。
     files_root: std::path::PathBuf,
+    pub(super) supervisor: Arc<Mutex<Option<tauri::async_runtime::JoinHandle<()>>>>,
 }
 
 pub(crate) struct Inner {
@@ -140,6 +141,7 @@ impl MobileSyncState {
                 tls: None,
             })),
             files_root,
+            supervisor: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -172,14 +174,14 @@ impl MobileSyncState {
         inner.error = None;
     }
 
-    fn set_stopped(&self) {
+    pub(super) fn set_stopped(&self) {
         let mut inner = self.lock();
         inner.running = false;
         inner.bound_port = None;
         inner.session = None;
     }
 
-    fn set_error(&self, message: String) {
+    pub(super) fn set_error(&self, message: String) {
         let mut inner = self.lock();
         inner.running = false;
         inner.bound_port = None;
@@ -191,7 +193,7 @@ impl MobileSyncState {
         self.lock().running
     }
 
-    fn bound_port(&self) -> Option<u16> {
+    pub(super) fn bound_port(&self) -> Option<u16> {
         self.lock().bound_port
     }
 
@@ -220,96 +222,6 @@ impl MobileSyncState {
             attempts: 0,
             paired: None,
         });
-    }
-}
-
-/// 后台监听主管：跟随设置启停与端口变更，负责绑定/释放监听。
-///
-/// 与 Agent HTTP 接入相同的策略：1s 轮询配置、绑定失败 5s 重试（日志限流），
-/// 应用退出信号到达时立即停止，不留下悬挂任务。
-pub fn spawn_supervisor(db: Arc<Db>, state: MobileSyncState) {
-    tauri::async_runtime::spawn(async move {
-        run_supervisor(db, state).await;
-    });
-}
-
-pub(crate) async fn run_supervisor(db: Arc<Db>, state: MobileSyncState) {
-    // 状态错误只在变化时记录，避免每个重试周期刷日志。
-    let mut last_error: Option<String> = None;
-    loop {
-        if crate::agents::shutdown_signal::is_set() {
-            state.set_stopped();
-            tracing::info!("应用退出：手机接入监听停止");
-            return;
-        }
-
-        let settings = Settings::load(&db).unwrap_or_default();
-        if !settings.mobile_sync_enabled {
-            if state.is_running() || state.bound_port().is_some() {
-                tracing::info!("手机接入已关闭");
-            }
-            state.set_stopped();
-            wait_or_shutdown(Duration::from_secs(1)).await;
-            continue;
-        }
-
-        let port = settings.mobile_sync_port;
-        if state.bound_port() == Some(port) {
-            wait_or_shutdown(Duration::from_secs(1)).await;
-            continue;
-        }
-
-        // TLS 身份（自签证书）只在首次需要时加载一次，之后常驻状态。
-        // 加载失败 fail-closed：不回退明文监听，按绑定失败同样的节奏重试。
-        let tls = match state.tls_identity() {
-            Some(identity) => identity,
-            None => match tls::load_or_create(state.data_dir().as_ref()) {
-                Ok(identity) => {
-                    state.set_tls_identity(identity.clone());
-                    identity
-                }
-                Err(message) => {
-                    if last_error.as_deref() != Some(message.as_str()) {
-                        tracing::warn!("手机接入 TLS 初始化失败: {message}");
-                        last_error = Some(message.clone());
-                    }
-                    state.set_error(message);
-                    wait_or_shutdown(Duration::from_secs(5)).await;
-                    continue;
-                }
-            },
-        };
-
-        match server::bind(port).await {
-            Ok(listener) => {
-                last_error = None;
-                state.set_running(port);
-                tracing::info!(
-                    "手机接入监听 0.0.0.0:{}（TLS-only，仅局域网，需用户开启）",
-                    port
-                );
-                server::serve(listener, db.clone(), state.clone(), port, tls.clone()).await;
-                state.set_stopped();
-            }
-            Err(e) => {
-                let message = format!("端口 {port} 绑定失败：{e}");
-                // 绑定失败可能含系统错误（地址占用/权限），属于可诊断信息，
-                // 不含用户数据；只在错误变化时记录一次，避免日志洪水。
-                if last_error.as_deref() != Some(message.as_str()) {
-                    tracing::warn!("手机接入{}", message);
-                    last_error = Some(message.clone());
-                }
-                state.set_error(message);
-                wait_or_shutdown(Duration::from_secs(5)).await;
-            }
-        }
-    }
-}
-
-pub(crate) async fn wait_or_shutdown(duration: Duration) {
-    tokio::select! {
-        _ = crate::agents::shutdown_signal::wait() => {}
-        _ = tokio::time::sleep(duration) => {}
     }
 }
 

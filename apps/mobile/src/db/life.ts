@@ -5,15 +5,12 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
 import {
-  currencyDecimals,
   extractLifeQueryKeyword,
   formatLifeDate,
   formatMoneyMinor,
   groupLifeCurrencyTotals,
   normalizeCurrency,
   normalizeLifeName,
-  normalizeQuantity,
-  parseMoneyMinor,
   type LifeDocumentLink,
   type LifeDocumentLinkInput,
   type LifeEventDetail,
@@ -25,6 +22,7 @@ import {
   type LifeRecentPurchase,
   type LifeSearchHit,
 } from "../domain/life";
+import { validateLifeDocumentInput, validatePurchase } from "../domain/lifePurchase";
 import { newId } from "../lib/id";
 
 import { getDatabase } from "./database";
@@ -183,63 +181,6 @@ async function ensureItemInTx(
   return { id, created: true };
 }
 
-function validatePurchase(
-  input: LifePurchaseInput,
-  amountScaleOverride?: number | null,
-): {
-  name: string;
-  occurredAt: number;
-  quantityValue: string | null;
-  quantityUnit: string;
-  totalMinor: number | null;
-  currency: string;
-  amountScale: number;
-  merchant: string;
-  category: string;
-  note: string;
-} {
-  const name = input.name.trim();
-  if (!name) throw new Error("请填写商品名称");
-  if (!Number.isFinite(input.occurredAt)) throw new Error("请选择有效的购买日期");
-
-  const quantityValue = normalizeQuantity(input.quantityValue);
-  const quantityUnit = (input.quantityUnit ?? "").trim();
-  if (quantityValue !== null && quantityUnit === "") {
-    throw new Error("填写数量时必须填写单位");
-  }
-
-  const currency = normalizeCurrency(input.currency);
-  const totalMinor = parseMoneyMinor(input.totalPrice, currency, amountScaleOverride);
-  const amountScale =
-    totalMinor === null
-      ? 2
-      : amountScaleOverride != null &&
-          Number.isInteger(amountScaleOverride) &&
-          amountScaleOverride >= 0 &&
-          amountScaleOverride <= 3
-        ? amountScaleOverride
-        : currencyDecimals(currency);
-  if (totalMinor !== null && currency === "") {
-    throw new Error("填写金额时必须选择货币");
-  }
-  if (totalMinor === null && currency !== "") {
-    // 只选货币不填金额没有意义，但允许保存（用户可能只记了货币）。
-  }
-
-  return {
-    name,
-    occurredAt: input.occurredAt,
-    quantityValue,
-    quantityUnit,
-    totalMinor,
-    currency,
-    amountScale,
-    merchant: (input.merchant ?? "").trim(),
-    category: (input.category ?? "").trim(),
-    note: (input.note ?? "").trim(),
-  };
-}
-
 export interface CreatePurchaseResult {
   eventId: string;
   itemId: string;
@@ -298,19 +239,7 @@ export async function createPurchase(input: LifePurchaseInput): Promise<CreatePu
 /** 更新一笔只包含单件商品的购买记录；多件商品事件不允许从移动端单行编辑。 */
 export async function updatePurchase(eventId: string, input: LifePurchaseInput): Promise<void> {
   const db = getDatabase();
-  // 编辑历史行时按该行已保存的精度解析金额（例如旧 JPY 行按 2 位存储），
-  // 避免把「100」按 0 位解析成 100 后仍以 scale=2 存成 ¥1.00。
-  const preview = await db.getFirstAsync<EventItemRow>(
-    `SELECT ei.* FROM life_event_items ei
-      WHERE ei.event_id = ? LIMIT 1`,
-    [eventId],
-  );
-  const sameCurrency =
-    preview != null && normalizeCurrency(input.currency) === (preview.currency ?? "");
-  const values = validatePurchase(
-    input,
-    sameCurrency && preview?.amount_scale != null ? preview.amount_scale : null,
-  );
+  let currency = "";
   const now = Date.now();
 
   await withLocalWrite(db, async () => {
@@ -327,6 +256,13 @@ export async function updatePurchase(eventId: string, input: LifePurchaseInput):
       throw new Error("该购买记录包含多件商品，移动端暂不支持整组编辑");
     }
     const row = rows[0];
+    const sameCurrency = normalizeCurrency(input.currency) === (row.currency ?? "");
+    if (row.unit_price_minor !== null && !sameCurrency) {
+      throw new Error("此记录含已保存单价，请保留原货币");
+    }
+    // 同事务读取历史精度，未填总额时也不能改变已保存单价的金额含义。
+    const values = validatePurchase(input, sameCurrency ? row.amount_scale : null);
+    currency = values.currency;
     const item = await ensureItemInTx(db, values.name, values.category, now);
     const amountScale = values.amountScale;
 
@@ -363,7 +299,7 @@ export async function updatePurchase(eventId: string, input: LifePurchaseInput):
     await enqueue(db, "life_event_item", row.id, itemServerRev?.server_rev ?? 0, "update", now);
   });
 
-  if (values.currency) await setSetting(DEFAULT_CURRENCY_KEY, values.currency);
+  if (currency) await setSetting(DEFAULT_CURRENCY_KEY, currency);
 }
 
 /** 删除购买记录：事件软删 + 子行硬删 + 事件级票据关联软删；不改原图。 */
@@ -511,10 +447,11 @@ export async function getItemHistory(itemId: string, limit = 50): Promise<LifeIt
   }));
 
   let intervalDays: number | null = null;
-  if (purchases.length >= 2) {
+  const previousPurchase = purchases.find((purchase) => purchase.eventId !== purchases[0]?.eventId);
+  if (previousPurchase) {
     const latest = purchases[0].occurredAt;
-    const previous = purchases[1].occurredAt;
-    intervalDays = Math.max(0, Math.round((latest - previous) / 86_400_000));
+    const previous = previousPurchase.occurredAt;
+    intervalDays = Math.max(0, Math.floor((latest - previous) / 86_400_000));
   }
 
   return {
@@ -661,6 +598,7 @@ async function ownerExists(
 }
 
 export async function createDocumentLink(input: LifeDocumentLinkInput): Promise<string> {
+  validateLifeDocumentInput(input);
   const db = getDatabase();
   const now = Date.now();
   let linkId = "";
@@ -794,6 +732,9 @@ export async function setDocumentLinkTransferState(
       [linkId],
     );
     if (!row) throw new Error("票据关联不存在");
+    if (state === "transferred" && (!row.remote_ref || !row.remote_source)) {
+      throw new Error("标记已传输需要有效远端引用");
+    }
     if (row.transfer_state === state) return;
     await db.runAsync(
       `UPDATE life_document_links SET transfer_state = ?, updated_at = ?, rev = rev + 1
@@ -842,6 +783,30 @@ export async function markDocumentFileUploaded(
     );
     await enqueue(db, "life_document_link", linkId, row.server_rev ?? 0, "update", now);
   });
+}
+
+/** 电脑确认上传记录已不存在：只清除仍匹配的旧引用，让本机原图可重新发送。 */
+export async function forgetDocumentFileUpload(
+  linkId: string,
+  remoteFileId: string,
+  state: "local" | "missing",
+): Promise<void> {
+  const db = getDatabase();
+  const now = Date.now();
+  let changed = false;
+  await withLocalWrite(db, async () => {
+    const row = await db.getFirstAsync<LinkRow>(
+      `SELECT * FROM life_document_links WHERE id = ? AND deleted_at IS NULL
+        AND remote_source = 'file' AND remote_ref = ?`, [linkId, remoteFileId],
+    );
+    if (!row) return;
+    await db.runAsync(
+      `UPDATE life_document_links SET remote_ref = NULL, remote_source = NULL,
+        transfer_state = ?, updated_at = ?, rev = rev + 1 WHERE id = ?`, [state, now, linkId],
+    );
+    await enqueue(db, "life_document_link", linkId, row.server_rev ?? 0, "update", now);
+    changed = true;
+  }, { changed: () => changed });
 }
 
 /**
@@ -912,13 +877,17 @@ export async function relinkDocument(
       [ownerType, ownerId, row.document_ref, row.document_source],
     );
     if (duplicate) {
-      // 目标已存在同一张票据：只删除旧关联，不重复建行；远端引用以当前关联为准补全。
+      // 目标已有有效远端引用时优先保留，避免本机旧关联清掉已导入的原图。
+      const imported = (link: LinkRow) => link.remote_ref && link.remote_source === "shelf_item"
+        && link.transfer_state === "transferred";
+      const remote = imported(duplicate) ? duplicate : imported(row) ? row
+        : duplicate.remote_ref && duplicate.remote_source ? duplicate : row;
       await db.runAsync(
         `UPDATE life_document_links
             SET remote_ref = ?, remote_source = ?, transfer_state = ?, updated_at = ?,
                 rev = rev + 1
           WHERE id = ?`,
-        [row.remote_ref, row.remote_source, row.transfer_state, now, duplicate.id],
+        [remote.remote_ref, remote.remote_source, remote.transfer_state, now, duplicate.id],
       );
       await enqueue(
         db,
@@ -1095,6 +1064,11 @@ export async function createReceiptEvent(input: {
   const db = getDatabase();
   const now = Date.now();
   const occurredAt = input.occurredAt ?? now;
+  if (!Number.isFinite(occurredAt)) throw new Error("请选择有效的票据日期");
+  validateLifeDocumentInput({
+    ownerType: "event", ownerId: "", documentRef: input.assetId,
+    documentSource: "capture_asset", documentName: name, byteSize: input.byteSize,
+  });
   const eventId = newId("le");
   const linkId = newId("ld");
 

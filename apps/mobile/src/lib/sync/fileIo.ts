@@ -10,7 +10,7 @@
 
 import { Directory, File as FsFile, FileMode } from "expo-file-system";
 
-import { AppError } from "../errors";
+import { AppError, describeError } from "../errors";
 
 import { FILE_CANCELLED_MESSAGE, type FileClient, type RemoteFile } from "./files";
 
@@ -153,8 +153,8 @@ function throwIfCancelled(isCancelled?: () => boolean): void {
 
 /**
  * 手机 → 电脑：按服务端返回的 chunk_size 顺序读取并上传。
- * 分块阶段的失败会尝试删除桌面端半成品；complete 已发起后的失败只做列表对账，
- * 无法确认状态时保留远端记录，避免误删已 ready 的文件。
+ * 持久化任务用同一个键查询创建结果，核对已提交的前缀后继续。
+ * 旧调用方保留原有的分块失败清理行为。
  *
  * `nameOverride` 用于采集资产：本地存储名是随机化的（防重名/防路径问题），
  * 但用户看到并发送到电脑的应是原文件名。
@@ -162,46 +162,61 @@ function throwIfCancelled(isCancelled?: () => boolean): void {
 export async function uploadLocalFile(
   client: FileClient,
   file: FsFile,
-  onProgress: (done: number, total: number) => void,
+  onProgress: (done: number, total: number) => void | Promise<void>,
   isCancelled?: () => boolean,
   nameOverride?: string,
-  onCreated?: (remote: RemoteFile) => void,
+  onCreated?: (remote: RemoteFile) => void | Promise<void>,
+  task?: { clientTransferId: string; size: number },
 ): Promise<RemoteFile> {
-  const size = file.size;
-  if (!Number.isFinite(size) || size <= 0) {
+  const size = task?.size ?? file.size;
+  if (!Number.isSafeInteger(size) || size <= 0) {
     throw new AppError("validation", "无法读取文件大小，请重新选择");
   }
 
   const remoteName = nameOverride?.trim() || uploadDisplayName(file);
-  const created = await client.create(remoteName, size);
-  // 创建成功立即回调：调用方（附件协调器）可据此落库远端 ID，
-  // 进程中断后重试能对账复用，而不是再创建一份重复文件。
-  onCreated?.(created);
+  const created = await client.create(remoteName, size, task?.clientTransferId);
+  await onCreated?.(created);
+  if (created.status === "ready") return created;
+  const received = created.received_chunks;
+  if (created.status !== "pending" || !Number.isSafeInteger(received) || received < 0 ||
+      received > created.chunks || !validChunkLayout(created)) {
+    throw new AppError("validation", "桌面端上传记录状态或分块参数无效");
+  }
   let handle: Handle | null = null;
   let completeStarted = false;
   try {
-    handle = file.open(FileMode.ReadOnly);
-    for (let index = 0; index < created.chunks; index += 1) {
+    throwIfCancelled(isCancelled);
+    if (received < created.chunks) {
+      if (file.size !== size) throw new AppError("validation", "源文件已变化或无法读取，请重新选择");
+      handle = file.open(FileMode.ReadOnly);
+    }
+    const prefix = received > 0 && handle ? new Sha256() : null;
+    for (let index = 0; handle && index < created.chunks; index += 1) {
       throwIfCancelled(isCancelled);
       const expected = Math.min(created.chunk_size, size - index * created.chunk_size);
       const bytes = await readExactly(handle, expected);
       if (bytes.length !== expected) {
         throw new AppError("validation", "读取文件内容不完整，请重试");
       }
+      if (prefix && index < received) {
+        prefix.update(bytes);
+        if (index + 1 === received && prefix.hex() !== created.received_sha256) {
+          throw new AppError("validation", "源文件与已上传内容不一致，请重新选择文件");
+        }
+        continue;
+      }
+      throwIfCancelled(isCancelled);
       await client.uploadChunk(created.id, index, bytes);
       throwIfCancelled(isCancelled);
-      onProgress(index + 1, created.chunks);
+      await onProgress(index + 1, created.chunks);
     }
+    throwIfCancelled(isCancelled);
     completeStarted = true;
     return await client.complete(created.id);
   } catch (error) {
-    // complete 返回前后是唯一无法只靠本地状态判断的阶段：
-    // 服务端可能已经把文件落成 ready，只是响应丢失/超时。此时无论用户是否点了取消，
-    // 都必须先读一次列表核对；绝不能按“失败”直接删远端记录。
-    // 列表也失败时保持远端 pending 不动（桌面端启动清理 + 有界 pending 上限兜底），
-    // 宁可留一条可对账记录，也不能误删已经完整的文件。
+    // complete 的响应可能丢失。列表只能确认成功，失败时仍可用原任务键重试。
     let completed: RemoteFile | null = null;
-    if (completeStarted) {
+    if (completeStarted && !isCancelled?.()) {
       try {
         completed =
           (await client.list()).find(
@@ -216,12 +231,37 @@ export async function uploadLocalFile(
       // unknown：没有证据表明远端是 pending/ready/failed，不执行删除。
       throw error;
     }
-    // complete 尚未发起（分块/读文件失败），删除本轮创建的半成品是安全的。
-    await client.remove(created.id).catch(() => undefined);
+    if (!task) await client.remove(created.id).catch(() => undefined);
     throw error;
   } finally {
     handle?.close();
   }
+}
+
+function validChunkLayout(file: RemoteFile): boolean {
+  return Number.isSafeInteger(file.size) && file.size > 0 &&
+    Number.isSafeInteger(file.chunk_size) && file.chunk_size > 0 &&
+    file.chunks === Math.ceil(file.size / file.chunk_size);
+}
+
+function downloadDigest(file: RemoteFile): string {
+  if (typeof file.sha256 !== "string" || file.sha256.length !== 64 || /[^0-9a-f]/i.test(file.sha256)) {
+    throw new AppError("validation", "桌面端缺少有效的 SHA-256 摘要，请升级桌面端或重新提供文件");
+  }
+  if (file.direction !== "to_phone" || file.status !== "ready" || !validChunkLayout(file)) {
+    throw new AppError("validation", "桌面端下载清单状态或分块参数无效");
+  }
+  return file.sha256.toLowerCase();
+}
+
+/** 只接受当前任务已登记的 SAF 目标；读取/权限错误上抛，保留文件等待处理。 */
+export async function reconcileDownloadTarget(uri: string, file: RemoteFile): Promise<"complete" | "removed" | "missing"> {
+  const expected = downloadDigest(file);
+  const target = new FsFile(uri);
+  if (!target.exists) return "missing";
+  if (target.size === file.size && (await target.digest("SHA-256")) === expected) return "complete";
+  target.delete();
+  return "removed";
 }
 
 /**
@@ -237,56 +277,59 @@ export async function downloadRemoteFile(
   client: FileClient,
   file: RemoteFile,
   directoryUri: string,
-  onProgress: (done: number, total: number) => void,
+  onProgress: (done: number, total: number) => void | Promise<void>,
   isCancelled?: () => boolean,
+  onTargetCreated?: (uri: string) => void | Promise<void>,
 ): Promise<string> {
+  const expectedSha256 = downloadDigest(file);
   const directory = new Directory(directoryUri);
   const target = directory.createFile(file.name, mimeForName(file.name));
   let handle: Handle | null = null;
-  let completed = false;
   const digest = new Sha256();
-  const expectedSha256 = file.sha256.trim().toLowerCase();
+  let received = 0;
   try {
+    await onTargetCreated?.(target.uri);
     handle = target.open(FileMode.WriteOnly);
     for (let index = 0; index < file.chunks; index += 1) {
       throwIfCancelled(isCancelled);
       const bytes = await client.downloadChunk(file.id, index);
       throwIfCancelled(isCancelled);
+      received += bytes.byteLength;
+      if (received > file.size) throw new AppError("validation", "下载字节数超过桌面端清单");
       digest.update(bytes);
       await handle.writeBytes(bytes);
-      onProgress(index + 1, file.chunks);
+      await onProgress(index + 1, file.chunks);
+      throwIfCancelled(isCancelled);
     }
-    if (expectedSha256 && digest.hex() !== expectedSha256) {
+    if (received !== file.size) throw new AppError("validation", "下载字节数与桌面端清单不一致");
+    if (digest.hex() !== expectedSha256) {
       throw new AppError(
         "validation",
-        "下载文件的 SHA-256 与桌面端清单不一致，本地文件已删除；请重新下载，若重复出现请重新配对",
+        "下载文件的 SHA-256 与桌面端清单不一致，请重新下载",
       );
     }
-    completed = true;
-  } finally {
+    handle.close();
+    return target.uri;
+  } catch (error) {
+    // SAF 先关句柄再删。清理失败时保留目标 URI 和错误，供已登记的任务恢复。
     try {
       handle?.close();
     } catch {
-      // 取消时底层通道可能已失效；关闭失败不能阻止半成品清理。
+      // 通道可能已关闭，仍须尝试删除。
     }
-    // SAF 的 delete 在文件句柄未关闭时会失败；必须先 close 再删半成品，
-    // 否则取消/失败会在用户目录里留下一个大小不对的文件（真机实测）。
-    // SHA-256 复核失败同样走这里：completed 仍为 false，半成品被删除。
-    if (!completed) {
-      try {
-        target.delete();
-      } catch {
-        // 半成品删除失败不影响错误上抛；用户可手动清理。
-      }
+    try {
+      target.delete();
+    } catch (cleanupError) {
+      throw new AppError("storage", `${describeError(error)}。未能清理接收文件，请检查接收目录授权`, cleanupError);
     }
+    throw error;
   }
-  return target.uri;
 }
 
 export async function previewLocalFile(uri: string): Promise<void> {
   const file = new FsFile(uri);
   if (!file.exists) {
-    throw new AppError("validation", "文件已不存在，请重新下载");
+    throw new AppError("validation", "接收文件已移动或不可访问，可重新选择目录下载", undefined, "local_file_unavailable");
   }
   await file.preview();
 }

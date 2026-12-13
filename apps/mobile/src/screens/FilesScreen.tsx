@@ -3,7 +3,7 @@
 // 交互约束：
 // - 同一时刻只跑一个传输（顺序执行），避免多路分块互相抢占内存与带宽；
 // - 下载必须先选定接收目录（SAF 授权持久化），未选时现场弹出选择器；
-// - 取消只中止在途请求，桌面端半成品记录由失败清理或下次启动恢复清除；
+// - 页面只展示持久化任务，取消/恢复由应用级前台协调器处理；
 // - 所有网络错误都在页内 Toast 展示，不弹系统对话框（除删除确认）。
 //
 // 布局约束：
@@ -32,18 +32,20 @@ import { PressableScale } from "../components/PressableScale";
 import { useToast } from "../feedback/ToastProvider";
 import { useToastBottomAnchor } from "../feedback/ToastLayoutProvider";
 import { getSetting, setSetting } from "../db/kv";
+import type { FileTransferTask } from "../db/fileTransfers";
+import { fileTransferIdentity, fileTransferTasks } from "../lib/sync/fileTransferTasks";
 import { loadConnection, readToken, type PairedConnection } from "../db/syncConnection";
 import { AppError, describeError, isAppError } from "../lib/errors";
 import { useWindowInsets } from "../lib/insets";
 import type { Nav } from "../lib/nav";
 import { deriveSyncKey } from "../lib/sync/crypto";
+import { createSecureFetch } from "../lib/sync/secureFetch";
 import {
   MANUAL_LIST_MAX_RETRIES,
   MANUAL_LIST_TIMEOUT_MS,
   classifyListError,
   createFileClient,
   createListRunTracker,
-  isFileCancelled,
   type FileClient,
   type ListErrorState,
   type RemoteFile,
@@ -62,13 +64,11 @@ import {
 } from "../lib/sync/linkState";
 import {
   directoryLabel,
-  downloadRemoteFile,
   formatBytes,
   pickLocalFiles,
   pickSaveDirectory,
   previewLocalFile,
   uploadDisplayName,
-  uploadLocalFile,
 } from "../lib/sync/fileIo";
 import { useTheme } from "../theme/ThemeProvider";
 import { font, radius, space } from "../theme/tokens";
@@ -79,21 +79,6 @@ const SAVE_DIR_KEY = "files.save_dir.v1";
 const MAX_BATCH_FILES = 20;
 /** 36dp 视觉按钮补到 44dp 命中区。 */
 const ROW_HIT_SLOP = { top: 4, bottom: 4, left: 4, right: 4 } as const;
-
-interface TransferState {
-  kind: "upload" | "download";
-  name: string;
-  /** 下载时用于把行按钮精确关联到记录；上传没有远端 id 之前的稳定值 */
-  fileId?: string;
-  /** 总字节数：用于进度文案，不再暴露「块」这种内部术语 */
-  size: number;
-  /** 每块字节数：下载取服务端 chunk_size，上传按 size/total 估算 */
-  chunkBytes: number;
-  done: number;
-  total: number;
-  /** 批量上传时的「第几个」，单文件下载不显示 */
-  batch?: { index: number; total: number };
-}
 
 type MetaTone = "muted" | "warn" | "danger";
 
@@ -250,6 +235,7 @@ export function FilesScreen({ nav }: { nav: Nav }) {
 
   const [connection, setConnection] = useState<PairedConnection | null>(null);
   const [files, setFiles] = useState<RemoteFile[]>([]);
+  const [listedIdentity, setListedIdentity] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   /**
    * 首屏加载阶段：先确认本机配好没有（检测电脑连接），再读传输记录。
@@ -258,34 +244,28 @@ export function FilesScreen({ nav }: { nav: Nav }) {
   const [phase, setPhase] = useState<"detecting" | "listing">("detecting");
   const [refreshing, setRefreshing] = useState(false);
   const [saveDir, setSaveDir] = useState<string | null>(null);
-  const [downloaded, setDownloaded] = useState<Record<string, string>>({});
-  const [transfer, setTransfer] = useState<TransferState | null>(null);
+  const [tasks, setTasks] = useState<FileTransferTask[]>([]);
   /**
    * 列表读取失败后的持久错误态：离线可重试 / 授权失效 / 安全校验失败 / 未配对引导。
    * 不再把超时或离线降级成一闪而过的 Toast 或空列表。
    */
   const [listError, setListError] = useState<ListErrorState | null>(null);
+  const [rejectedFiles, setRejectedFiles] = useState(0);
 
   const mounted = useRef(true);
   const clientRef = useRef<FileClient | null>(null);
+  const clientIdentity = useRef<string | null>(null);
   /**
    * 列表读取并发护栏：同一时刻只允许一个在途列表请求；新刷新开始后旧序号的
    * 响应/错误直接忽略，连续点重试不会产生多个并行列表请求。
    */
   const listTracker = useRef(createListRunTracker());
-  /**
-   * 取消意图：client.cancel() 只中止在途请求，分块之间可能恰好没有请求在飞，
-   * 下一块会重新发起并继续传输。fileIo 在每块前后检查这个标记。
-   */
-  const cancelRequested = useRef(false);
-
   const { showToast } = useToast();
   // 底部发送/进度操作区实际测量；错误态隐藏 dock 时同步撤销锚点。
   const dockVisible = Boolean(connection && !loading && !listError);
   const bottomAnchor = useToastBottomAnchor(dockVisible, false);
 
   const ensureClient = useCallback(async (): Promise<FileClient> => {
-    if (clientRef.current) return clientRef.current;
     const meta = await loadConnection();
     if (!meta) {
       throw new AppError(
@@ -295,6 +275,9 @@ export function FilesScreen({ nav }: { nav: Nav }) {
         "not_paired",
       );
     }
+    const identity = fileTransferIdentity(meta);
+    if (clientRef.current && clientIdentity.current === identity) return clientRef.current;
+    clientRef.current?.cancelList();
     const token = await readToken();
     if (!token) {
       throw new AppError(
@@ -305,8 +288,11 @@ export function FilesScreen({ nav }: { nav: Nav }) {
       );
     }
     const syncKey = await deriveSyncKey(token);
-    const client = createFileClient({ baseUrl: meta.baseUrl, token, syncKey });
+    const client = createFileClient({ baseUrl: meta.baseUrl, token, syncKey,
+      fetchImpl: createSecureFetch({ pin: meta.tlsFingerprint }) });
     clientRef.current = client;
+    clientIdentity.current = identity;
+    if (mounted.current) setConnection(meta);
     return client;
   }, []);
 
@@ -323,18 +309,28 @@ export function FilesScreen({ nav }: { nav: Nav }) {
       }
       try {
         const client = await ensureClient();
+        const sourceIdentity = clientIdentity.current;
         if (listTracker.current.stale(run)) return;
         if (mounted.current) setPhase("listing");
         // 首次/自动读取用页面默认的 3.5s × 0 次快速失败预算；
         // 用户点「重试」/下拉刷新才用独立的手动预算（4.5s × 1 次）。
-        const next = manual
-          ? await client.list({
-              timeoutMs: MANUAL_LIST_TIMEOUT_MS,
-              maxRetries: MANUAL_LIST_MAX_RETRIES,
-            })
-          : await client.list();
+        let rejected = 0;
+        const next = await client.list({
+          onRejected: (count) => { rejected = count; },
+          ...(manual ? {
+            timeoutMs: MANUAL_LIST_TIMEOUT_MS,
+            maxRetries: MANUAL_LIST_MAX_RETRIES,
+          } : {}),
+        });
         if (listTracker.current.stale(run) || !mounted.current) return;
+        const current = await loadConnection();
+        if (listTracker.current.stale(run) || !mounted.current) return;
+        if (!current || fileTransferIdentity(current) !== sourceIdentity) {
+          throw new AppError("validation", "配对已变化，请刷新原设备的文件列表");
+        }
         setFiles(next);
+        setRejectedFiles(rejected);
+        setListedIdentity(sourceIdentity);
         setListError(null);
         // 列表读取成功 = 认证与指纹校验都通过，才可以把「当前连接」置为在线。
         reportLinkOnline();
@@ -384,10 +380,7 @@ export function FilesScreen({ nav }: { nav: Nav }) {
     return () => {
       mounted.current = false;
       listTracker.current.dispose();
-      // 页面卸载时同样要阻止分块之间继续发起下一块。
-      cancelRequested.current = true;
-      // 只取消在途列表读取；在途上传/下载不由页面卸载整体中止，
-      // 后续分块由 cancelRequested 在分块之间检查停止。
+      // 页面只释放自己的列表请求；传输由应用级前台协调器持有。
       clientRef.current?.cancelList();
     };
   }, [refresh]);
@@ -406,187 +399,110 @@ export function FilesScreen({ nav }: { nav: Nav }) {
     }
   }, [showToast]);
 
-  const cancelTransfer = useCallback(() => {
-    cancelRequested.current = true;
-    clientRef.current?.cancel();
-    showToast("正在取消…", "info", "bottom");
-  }, [showToast]);
-
-  const startDownload = useCallback(
-    async (file: RemoteFile) => {
-      if (transfer) return;
-      cancelRequested.current = false;
-      let directory = saveDir;
-      if (!directory) {
-        directory = await chooseSaveDir();
-        if (!directory) return;
-      }
-
-      setTransfer({
-        kind: "download",
-        fileId: file.id,
-        name: file.name,
-        size: file.size,
-        chunkBytes: file.chunk_size,
-        done: 0,
-        total: file.chunks,
-      });
-      try {
-        const client = await ensureClient();
-        const uri = await downloadRemoteFile(
-          client,
-          file,
-          directory,
-          (done, total) => {
-            if (mounted.current) {
-              setTransfer((prev) =>
-                prev && prev.kind === "download" ? { ...prev, done, total } : prev,
-              );
-            }
-          },
-          () => cancelRequested.current,
-        );
-        if (!mounted.current) return;
-        setDownloaded((prev) => ({ ...prev, [file.id]: uri }));
-        showToast(`已下载：${file.name}`, "success", "bottom");
-      } catch (error) {
-        if (!mounted.current) return;
-        if (isFileCancelled(error)) {
-          showToast("已取消下载", "info", "bottom");
-        } else {
-          showToast(`下载失败：${describeError(error)}`, "danger", "bottom");
+  useEffect(() => {
+    let live = true;
+    const settledStates = new Map<string, string>();
+    const read = (id?: string) => {
+      void (id ? fileTransferTasks.get(id).then((task) => {
+        if (live && task) {
+          setTasks((previous) => [...previous.filter((item) => item.id !== task.id), task]
+            .sort((a, b) => a.createdAt - b.createdAt));
+          const previous = settledStates.get(task.id);
+          settledStates.set(task.id, task.state);
+          if (previous !== task.state && ["completed", "failed", "cancelled"].includes(task.state)) {
+            void refresh(true);
+          }
         }
-      } finally {
-        if (mounted.current) setTransfer(null);
-      }
-    },
-    [chooseSaveDir, ensureClient, saveDir, showToast, transfer],
-  );
+      }) : fileTransferTasks.list().then((next) => {
+        for (const task of next) settledStates.set(task.id, task.state);
+        if (live) setTasks(next);
+      })).catch((error) => {
+        if (live) showToast(`读取本机传输任务失败：${describeError(error)}`, "danger");
+      });
+    };
+    const unsubscribe = fileTransferTasks.subscribe(read);
+    read();
+    return () => { live = false; unsubscribe(); };
+  }, [refresh, showToast]);
+
+  let currentIdentity: string | null = null;
+  try { if (connection) currentIdentity = fileTransferIdentity(connection); } catch { /* 配对错误由现有错误面板展示。 */ }
+  const ownTasks = tasks.filter((task) => task.identity === currentIdentity);
+  const activeTask = ownTasks.find((task) => task.state === "running");
+  const transfer = activeTask ? {
+    ...activeTask, fileId: activeTask.remoteId,
+    chunkBytes: activeTask.remote?.chunk_size ?? (activeTask.total > 0 ? Math.ceil(activeTask.size / activeTask.total) : 0),
+  } : null;
+  const downloaded = Object.fromEntries(ownTasks.filter((task) => task.state === "completed" && task.localUri)
+    .map((task) => [task.remoteId, task.localUri!]));
+
+  const cancelTransfer = useCallback(() => {
+    if (activeTask) void fileTransferTasks.cancel(activeTask.id).catch((error) => showToast(describeError(error), "danger"));
+  }, [activeTask, showToast]);
+
+  const startDownload = useCallback(async (file: RemoteFile) => {
+    const sourceIdentity = listedIdentity;
+    if (!sourceIdentity) return;
+    let directory = saveDir;
+    if (!directory) directory = await chooseSaveDir();
+    if (!directory) return;
+    try { await fileTransferTasks.enqueueDownload(file, directory, sourceIdentity); }
+    catch (error) { showToast(`下载失败：${describeError(error)}`, "danger"); }
+  }, [chooseSaveDir, listedIdentity, saveDir, showToast]);
 
   const startUpload = useCallback(async () => {
-    if (transfer) return;
-    cancelRequested.current = false;
-    let picked;
     try {
-      picked = await pickLocalFiles();
-    } catch (error) {
-      showToast(`打开文件选择器失败：${describeError(error)}`, "danger", "bottom");
-      return;
-    }
-    if (picked.length === 0) return;
-    if (picked.length > MAX_BATCH_FILES) {
-      showToast(`一次最多发送 ${MAX_BATCH_FILES} 个文件，请分批选择`, "danger", "bottom");
-      return;
-    }
-
-    try {
-      const client = await ensureClient();
-      for (let index = 0; index < picked.length; index += 1) {
-        if (!mounted.current) return;
-        const file = picked[index];
-        const displayName = uploadDisplayName(file);
-        setTransfer({
-          kind: "upload",
-          name: displayName,
-          size: file.size,
-          chunkBytes: 0,
-          done: 0,
-          total: 0,
-          batch: { index: index + 1, total: picked.length },
-        });
-        try {
-          const result = await uploadLocalFile(
-            client,
-            file,
-            (done, total) => {
-              if (mounted.current) {
-                setTransfer((prev) =>
-                  prev && prev.kind === "upload"
-                    ? {
-                        ...prev,
-                        done,
-                        total,
-                        chunkBytes: total > 0 ? Math.ceil(file.size / total) : 0,
-                      }
-                    : prev,
-                );
-              }
-            },
-            () => cancelRequested.current,
-          );
-          if (mounted.current) showToast(`已发送：${result.name}`, "success", "bottom");
-        } catch (error) {
-          if (!mounted.current) return;
-          if (isFileCancelled(error)) {
-            const rest = picked.length - index - 1;
-            showToast(
-              rest > 0 ? `已取消上传，剩余 ${rest} 个文件未发送` : "已取消上传",
-              "info",
-              "bottom",
-            );
-          } else {
-            showToast(`发送「${displayName}」失败：${describeError(error)}`, "danger", "bottom");
-          }
-          break;
-        }
+      const sourceIdentity = listedIdentity;
+      if (!sourceIdentity) return;
+      const picked = await pickLocalFiles();
+      if (picked.length > MAX_BATCH_FILES) {
+        showToast(`一次最多发送 ${MAX_BATCH_FILES} 个文件，请分批选择`, "danger");
+        return;
       }
-    } catch (error) {
-      if (mounted.current) showToast(describeError(error), "danger", "bottom");
-    } finally {
-      if (mounted.current) setTransfer(null);
-      await refresh(true);
-    }
-  }, [ensureClient, refresh, showToast, transfer]);
+      for (const file of picked) {
+        await fileTransferTasks.enqueueUpload({ uri: file.uri, name: uploadDisplayName(file), size: file.size }, sourceIdentity);
+      }
+    } catch (error) { showToast(`添加发送任务失败：${describeError(error)}`, "danger"); }
+  }, [listedIdentity, showToast]);
 
-  const removeRemote = useCallback(
-    (file: RemoteFile) => {
-      const detail =
-        file.direction === "to_phone"
-          ? "将删除电脑上的副本，手机端之后无法再下载。"
-          : "将删除电脑上已接收的文件。";
-      Alert.alert(`删除「${file.name}」？`, detail, [
-        { text: "取消", style: "cancel" },
-        {
-          text: "删除",
-          style: "destructive",
-          onPress: () => {
-            void (async () => {
-              try {
-                const client = await ensureClient();
-                await client.remove(file.id);
-                if (!mounted.current) return;
-                setDownloaded((prev) => {
-                  const next = { ...prev };
-                  delete next[file.id];
-                  return next;
-                });
-                showToast("已删除电脑端副本", "success");
-                await refresh(true);
-              } catch (error) {
-                if (mounted.current) {
-                  showToast(`删除失败：${describeError(error)}`, "danger");
-                }
-              }
-            })();
-          },
-        },
-      ]);
-    },
-    [ensureClient, refresh, showToast],
-  );
+  const removeRemote = useCallback((file: RemoteFile) => {
+    const sourceIdentity = listedIdentity;
+    if (!sourceIdentity) return;
+    if (file.direction === "to_phone") {
+      // 这是本机接收记录，不能删除其他接收方共用的桌面副本。
+      void fileTransferTasks.hideRemote(file, sourceIdentity).catch((error) => showToast(describeError(error), "danger"));
+      return;
+    }
+    Alert.alert(`删除「${file.name}」？`, "将删除电脑上已接收的文件。", [
+      { text: "取消", style: "cancel" },
+      { text: "删除", style: "destructive", onPress: () => {
+        void (async () => {
+          try {
+            const client = await ensureClient();
+            if (clientIdentity.current !== sourceIdentity) throw new AppError("validation", "配对已变化，请刷新列表后再操作");
+            await client.remove(file.id);
+            if (mounted.current) { showToast("已删除电脑端副本", "success"); await refresh(true); }
+          } catch (error) { if (mounted.current) showToast(`删除失败：${describeError(error)}`, "danger"); }
+        })();
+      } },
+    ]);
+  }, [ensureClient, listedIdentity, refresh, showToast]);
 
   const openLocal = useCallback(
     async (uri: string) => {
       try {
         await previewLocalFile(uri);
       } catch (error) {
+        await fileTransferTasks.recordOpenFailure(uri, describeError(error),
+          isAppError(error) && error.code === "local_file_unavailable");
         showToast(`打开文件失败：${describeError(error)}`, "danger");
       }
     },
     [showToast],
   );
 
-  const incoming = files.filter((file) => file.direction === "to_phone");
+  const hiddenIds = new Set(ownTasks.filter((task) => task.hidden).map((task) => task.remoteId));
+  const incoming = files.filter((file) => file.direction === "to_phone" && !hiddenIds.has(file.id));
   const outgoing = files.filter((file) => file.direction === "to_desktop");
   const percent =
     transfer && transfer.total > 0
@@ -687,6 +603,38 @@ export function FilesScreen({ nav }: { nav: Nav }) {
           </View>
         ) : null}
 
+        {tasks.some((task) => !task.hidden) ? (
+          <View style={{ gap: space.sm }}>
+            <SectionHeader title="本机传输任务" count={tasks.filter((task) => !task.hidden).length} tone="accent" />
+            <Text style={[styles.emptyHint, { color: tokens.muted }]}>仅在前台传输；退后台或进程退出后请点继续。取消不会删除电脑副本。</Text>
+            {tasks.filter((task) => !task.hidden).map((task) => (
+              <View key={task.id} style={[styles.fileRow, { backgroundColor: tokens.card, borderColor: tokens.cardBorder }]}>
+                <View style={styles.fileMain}>
+                  <Text numberOfLines={1} style={[styles.fileName, { color: tokens.text }]}>{task.name}</Text>
+                  <Text style={[styles.fileMeta, { color: task.error ? tokens.danger : tokens.muted }]}>
+                    {{ queued: "等待传输", running: "传输中", paused: "已暂停", failed: "失败", cancelled: "已取消", completed: "已完成" }[task.state]}
+                    {task.identity !== currentIdentity ? " · 原配对任务" : ""}
+                    {task.error ? ` · ${task.error}` : ""}
+                  </Text>
+                </View>
+                {task.state === "completed" && task.localUri ? (
+                  <PressableScale onPress={() => void openLocal(task.localUri!)} accessibilityLabel={`打开已接收 ${task.name}`} contentStyle={styles.rowAction}>
+                    <Text style={[styles.rowActionText, { color: tokens.accentText }]}>打开</Text>
+                  </PressableScale>
+                ) : task.state === "running" || task.state === "queued" ? (
+                  <PressableScale onPress={() => void fileTransferTasks.cancel(task.id).catch((error) => showToast(describeError(error), "danger"))} accessibilityLabel={`取消 ${task.name}`} contentStyle={styles.rowAction}>
+                    <Text style={[styles.rowActionText, { color: tokens.danger }]}>取消</Text>
+                  </PressableScale>
+                ) : task.state !== "completed" ? (
+                  <PressableScale onPress={() => void fileTransferTasks.resume(task.id).catch((error) => showToast(describeError(error), "danger"))} accessibilityLabel={`继续 ${task.name}`} contentStyle={styles.rowAction}>
+                    <Text style={[styles.rowActionText, { color: tokens.accentText }]}>继续</Text>
+                  </PressableScale>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        ) : null}
+
         {loading ? (
           <View style={styles.loading}>
             <ActivityIndicator color={tokens.accent} />
@@ -749,6 +697,17 @@ export function FilesScreen({ nav }: { nav: Nav }) {
           </View>
         ) : (
           <>
+            {rejectedFiles > 0 ? (
+              <View style={[styles.emptyPanel, { backgroundColor: tokens.warnSoft }]} accessibilityLiveRegion="polite">
+                <Text style={[styles.emptyTitle, { color: tokens.warn }]}>
+                  {files.length === 0 ? "传输记录均未通过校验" : "部分传输记录未通过校验"}
+                </Text>
+                <Text style={[styles.emptyHint, { color: tokens.text }]}>
+                  已跳过 {rejectedFiles} 条格式无效的记录。{files.length > 0 ? "其余文件可正常使用。" : "当前没有通过校验的远端文件。"}
+                  请在电脑端检查异常记录后刷新。
+                </Text>
+              </View>
+            ) : null}
             <GlassCard style={styles.dirCard}>
               <View style={styles.dirMain}>
                 <Text style={[styles.dirLabel, { color: tokens.muted }]}>接收位置</Text>
@@ -770,7 +729,7 @@ export function FilesScreen({ nav }: { nav: Nav }) {
             <SectionHeader title="来自电脑" count={incoming.length} tone="accent" />
             {incoming.length === 0 ? (
               <EmptyPanel
-                title="还没有可下载的文件"
+                title={rejectedFiles > 0 && files.length === 0 ? "没有通过校验的可下载文件" : "还没有可下载的文件"}
                 hint="在电脑端左侧导航「手机互传」点「发送文件」，文件会出现在这里。"
               />
             ) : (
@@ -813,7 +772,7 @@ export function FilesScreen({ nav }: { nav: Nav }) {
                     key={file.id}
                     file={file}
                     action={action}
-                    removeLabel={`删除电脑上的 ${file.name}`}
+                    removeLabel={`隐藏本机接收记录 ${file.name}`}
                     removeDisabled={active}
                     onRemove={() => removeRemote(file)}
                   />
@@ -824,7 +783,7 @@ export function FilesScreen({ nav }: { nav: Nav }) {
             <SectionHeader title="发往电脑" count={outgoing.length} tone="ok" />
             {outgoing.length === 0 ? (
               <EmptyPanel
-                title="还没有上传记录"
+                title={rejectedFiles > 0 && files.length === 0 ? "没有通过校验的上传记录" : "还没有上传记录"}
                 hint="点下方「发送文件到电脑」，从手机选择文件上传；上传完成后保存在电脑的应用数据目录。"
               />
             ) : (
@@ -896,11 +855,6 @@ export function FilesScreen({ nav }: { nav: Nav }) {
                     ? `${formatBytes(doneBytes)} / ${formatBytes(transfer.size)} · ${percent}%`
                     : "准备中…"}
                 </Text>
-                {transfer.batch ? (
-                  <Text style={[styles.dockMeta, { color: tokens.muted }]}>
-                    第 {transfer.batch.index}/{transfer.batch.total} 个
-                  </Text>
-                ) : null}
               </View>
             </>
           ) : (

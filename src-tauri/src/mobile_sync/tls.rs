@@ -14,6 +14,9 @@
 //!   手机端自定义 TrustManager 只信任「SPKI 指纹 == 配对码二维码里固定值」的证书，
 //!   不依赖系统根证书库；Java `certificate.publicKey.encoded` 即同一份 SPKI DER。
 //! - 私钥与证书绝不写日志；指纹是公开值，可以进二维码与状态接口。
+//! - Windows PKCS#8 导入使用仓库内 native-tls 补丁：随机独立容器由身份、
+//!   acceptor/connector 与握手/连接共同持有，最后一个持有者退出时释放自有容器；
+//!   不复用上游跨进程同名的 `native-tls-N`，不改持久证书、私钥或 SPKI。
 
 use std::path::Path;
 use std::str::FromStr;

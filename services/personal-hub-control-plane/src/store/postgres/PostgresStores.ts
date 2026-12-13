@@ -5,6 +5,7 @@
  * 无私钥列、无密码列、无 LocalAuthGrant 列、无媒体/文件正文列。
  */
 import type { Pool } from 'pg';
+import { inTransaction, requireSingleWrite } from './transaction.js';
 import type {
   AuditEvent,
   DeviceRecord,
@@ -26,6 +27,7 @@ import type {
 } from '../interfaces.js';
 
 type Row = Record<string, unknown>;
+type Database = Pick<Pool, 'query'>;
 
 const iso = (value: unknown): string =>
   value instanceof Date ? value.toISOString() : String(value);
@@ -107,9 +109,9 @@ const toAudit = (r: Row): AuditEvent => ({
 });
 
 export class PostgresDeviceStore implements DeviceStore {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Database, private readonly lock = false) {}
   async create(device: DeviceRecord): Promise<DeviceRecord> {
-    await this.pool.query(
+    const { rowCount } = await this.pool.query(
       `INSERT INTO devices (device_id, device_type, display_name, identity_public_key,
         identity_fingerprint, created_at, last_seen_at, revoked_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
@@ -124,11 +126,12 @@ export class PostgresDeviceStore implements DeviceStore {
         device.revokedAt,
       ],
     );
+    requireSingleWrite(rowCount);
     return device;
   }
   async get(deviceId: string): Promise<DeviceRecord | null> {
     const { rows } = await this.pool.query<Row>(
-      'SELECT * FROM devices WHERE device_id = $1',
+      'SELECT * FROM devices WHERE device_id = $1' + (this.lock ? ' FOR UPDATE' : ''),
       [deviceId],
     );
     return rows[0] ? toDevice(rows[0]) : null;
@@ -153,7 +156,7 @@ export class PostgresDeviceStore implements DeviceStore {
 }
 
 export class PostgresInvitationStore implements InvitationStore {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Database, private readonly lock = false) {}
   async create(inv: PairingInvitationRecord): Promise<PairingInvitationRecord> {
     await this.pool.query(
       `INSERT INTO pairing_invitations (invitation_id, issuer_device_id,
@@ -176,24 +179,25 @@ export class PostgresInvitationStore implements InvitationStore {
   }
   async get(id: string): Promise<PairingInvitationRecord | null> {
     const { rows } = await this.pool.query<Row>(
-      'SELECT * FROM pairing_invitations WHERE invitation_id = $1',
+      'SELECT * FROM pairing_invitations WHERE invitation_id = $1' + (this.lock ? ' FOR UPDATE' : ''),
       [id],
     );
     return rows[0] ? toInvitation(rows[0]) : null;
   }
   async update(inv: PairingInvitationRecord): Promise<void> {
-    await this.pool.query(
+    const { rowCount } = await this.pool.query(
       `UPDATE pairing_invitations SET consumed_at=$2, failed_attempts=$3, status=$4
        WHERE invitation_id=$1`,
       [inv.invitationId, inv.consumedAt, inv.failedAttempts, inv.status],
     );
+    requireSingleWrite(rowCount);
   }
 }
 
 export class PostgresPairingRequestStore implements PairingRequestRepo {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Database, private readonly lock = false) {}
   async create(request: PairingRequestRecord): Promise<PairingRequestRecord> {
-    await this.pool.query(
+    const { rowCount } = await this.pool.query(
       `INSERT INTO ph_pairing_requests (request_id, invitation_id, issuer_device_id,
         device_id, device_type, display_name, identity_public_key,
         identity_fingerprint, status, requested_at, decided_at, decided_by)
@@ -213,21 +217,23 @@ export class PostgresPairingRequestStore implements PairingRequestRepo {
         request.decidedBy,
       ],
     );
+    requireSingleWrite(rowCount);
     return request;
   }
   async get(requestId: string): Promise<PairingRequestRecord | null> {
     const { rows } = await this.pool.query<Row>(
-      'SELECT * FROM ph_pairing_requests WHERE request_id = $1',
+      'SELECT * FROM ph_pairing_requests WHERE request_id = $1' + (this.lock ? ' FOR UPDATE' : ''),
       [requestId],
     );
     return rows[0] ? toPairingRequest(rows[0]) : null;
   }
   async update(request: PairingRequestRecord): Promise<void> {
-    await this.pool.query(
+    const { rowCount } = await this.pool.query(
       `UPDATE ph_pairing_requests SET status=$2, decided_at=$3, decided_by=$4
        WHERE request_id=$1`,
       [request.requestId, request.status, request.decidedAt, request.decidedBy],
     );
+    requireSingleWrite(rowCount);
   }
   async listByIssuer(issuerDeviceId: string): Promise<PairingRequestRecord[]> {
     const { rows } = await this.pool.query<Row>(
@@ -343,9 +349,9 @@ export class PostgresRevocationStore implements RevocationStore {
 }
 
 export class PostgresAuditStore implements AuditStore {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Database) {}
   async append(event: AuditEvent): Promise<void> {
-    await this.pool.query(
+    const { rowCount } = await this.pool.query(
       `INSERT INTO audit_metadata (event_type, device_id, result_code, path_type, occurred_at, metadata)
        VALUES ($1,$2,$3,$4,$5,$6)`,
       [
@@ -357,6 +363,7 @@ export class PostgresAuditStore implements AuditStore {
         JSON.stringify(event.metadata ?? {}),
       ],
     );
+    requireSingleWrite(rowCount);
   }
   async list(): Promise<AuditEvent[]> {
     const { rows } = await this.pool.query<Row>(
@@ -366,14 +373,22 @@ export class PostgresAuditStore implements AuditStore {
   }
 }
 
+function pairingStores(pool: Database, lock: boolean) {
+  return {
+    devices: new PostgresDeviceStore(pool, lock),
+    invitations: new PostgresInvitationStore(pool, lock),
+    pairingRequests: new PostgresPairingRequestStore(pool, lock),
+    audit: new PostgresAuditStore(pool),
+  };
+}
+
 export function createPostgresStores(pool: Pool): Stores {
   return {
-    devices: new PostgresDeviceStore(pool),
-    invitations: new PostgresInvitationStore(pool),
-    pairingRequests: new PostgresPairingRequestStore(pool),
+    ...pairingStores(pool, false),
+    withPairingTransaction: (work) =>
+      inTransaction(pool, (client) => work(pairingStores(client, true))),
     sessions: new PostgresSessionStore(pool),
     presence: new PostgresPresenceStore(pool),
     revocations: new PostgresRevocationStore(pool),
-    audit: new PostgresAuditStore(pool),
   };
 }

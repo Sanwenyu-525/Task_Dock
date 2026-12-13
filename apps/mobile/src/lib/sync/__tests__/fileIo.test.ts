@@ -2,13 +2,13 @@
 // - 分块字节按序写入内存 SAF 目录（src/test/mocks/expo-file-system.ts）；
 // - SHA-256 与桌面端清单一致 → 下载成功；
 // - 不一致（传输损坏/被篡改）→ 删除本地半成品并明确报错（fail-closed）；
-// - 清单缺 sha256（空串，防御路径）→ 跳过复核；
+// - 清单缺失、摘要畸形、收取字节数与清单不符 → 拒绝成功；
 // - 取消 → 半成品删除（既有行为回归）。
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { AppError } from "../../errors";
 import { FILE_CANCELLED_MESSAGE, type FileClient, type RemoteFile } from "../files";
-import { downloadRemoteFile, isOpaqueFileName, uploadDisplayName, uploadLocalFile } from "../fileIo";
+import { downloadRemoteFile, isOpaqueFileName, reconcileDownloadTarget, uploadDisplayName, uploadLocalFile } from "../fileIo";
 
 import {
   FileMode,
@@ -91,6 +91,7 @@ function uploadClient(options: {
     chunk_size: 8,
     chunks: 2,
     status: "pending",
+    received_chunks: 0,
   });
   const calls = { list: 0, complete: 0, remove: 0, upload: 0 };
   const client: FileClient = {
@@ -171,6 +172,42 @@ describe("uploadLocalFile complete 竞争与清理边界", () => {
     expect(helper.calls.remove).toBe(0);
   });
 
+  it("完成阶段离开前台后不再发起列表请求，保留任务待核对", async () => {
+    const helper = uploadClient({});
+    let stopped = false;
+    helper.client.complete = async () => {
+      stopped = true;
+      throw new Error("完成回执中断");
+    };
+    await expect(uploadLocalFile(helper.client, uploadFile("pause.bin"), () => {}, () => stopped, "pause.bin",
+      undefined, { clientTransferId: "pause", size: 10 })).rejects.toThrow("完成回执中断");
+    expect(helper.calls.list).toBe(0);
+    expect(helper.calls.remove).toBe(0);
+  });
+
+  it.each([true, false])("续传上传先校验已确认前缀（一致=%s）", async (matches) => {
+    const helper = uploadClient({});
+    helper.created.received_chunks = 1;
+    helper.created.received_sha256 = sha256Hex(new Uint8Array(8).fill(matches ? 7 : 9));
+    const sent: number[] = [];
+    helper.client.uploadChunk = async (_id, index, bytes) => {
+      sent.push(index);
+      expect(bytes).toEqual(payload.slice(8));
+      return helper.created;
+    };
+    helper.client.complete = async () => ({ ...helper.created, status: "ready" });
+    const upload = uploadLocalFile(helper.client, uploadFile("resume.bin"), () => {}, undefined, "resume.bin",
+      undefined, { clientTransferId: "resume", size: 10 });
+    if (matches) {
+      await expect(upload).resolves.toMatchObject({ status: "ready" });
+      expect(sent).toEqual([1]);
+    } else {
+      await expect(upload).rejects.toThrow("源文件与已上传内容不一致");
+      expect(sent).toEqual([]);
+    }
+    expect(helper.calls.remove).toBe(0);
+  });
+
   it("complete 失败且列表仍为 pending：保持 pending 待对账，不冒险删除", async () => {
     const helper = uploadClient({
       completeError: new Error("connection reset"),
@@ -233,7 +270,7 @@ describe("downloadRemoteFile SHA-256 复核", () => {
       fakeClient(chunks),
       file,
       DIR,
-      (done, total) => progress.push([done, total]),
+      (done, total) => { progress.push([done, total]); },
     );
     expect(uri).toBe(`${DIR}/${file.name}`);
     const stored = fileByUri(uri);
@@ -258,6 +295,7 @@ describe("downloadRemoteFile SHA-256 复核", () => {
     const file = remoteFile({
       size: data.length,
       chunks: chunks.length,
+      chunk_size: 4,
       sha256: sha256Hex(data).toUpperCase(),
     });
     const uri = await downloadRemoteFile(fakeClient(chunks), file, DIR, () => undefined);
@@ -272,6 +310,7 @@ describe("downloadRemoteFile SHA-256 复核", () => {
     const file = remoteFile({
       size: data.length,
       chunks: chunks.length,
+      chunk_size: 6,
       sha256: sha256Hex(data),
     });
     await expect(
@@ -287,18 +326,33 @@ describe("downloadRemoteFile SHA-256 复核", () => {
     expect(stored?.deleteAttempts).toBe(1);
   });
 
-  it("清单 sha256 为空（防御路径）→ 跳过复核，下载成功", async () => {
-    const data = new TextEncoder().encode("legacy");
-    const chunks = splitBytes(data, 3);
-    const file = remoteFile({ size: data.length, chunks: chunks.length, sha256: "" });
-    const uri = await downloadRemoteFile(fakeClient(chunks), file, DIR, () => undefined);
-    expect(fileByUri(uri)?.deleted).toBe(false);
+  it.each(["", "a".repeat(63), "0".repeat(65), "z".repeat(64), " " + "0".repeat(64)])("缺失或畸形摘要在创建目标之前被拒绝：%j", async (sha256) => {
+    const file = remoteFile({ sha256 });
+    await expect(downloadRemoteFile(fakeClient([]), file, DIR, () => undefined)).rejects.toThrow("SHA-256");
+    expect(fileByUri(`${DIR}/${file.name}`)).toBeUndefined();
+  });
+
+  it.each([9, 11])("摘要吻合但实际长度 %i 与清单不符，清理目标", async (size) => {
+    const bytes = new Uint8Array(size);
+    const file = remoteFile({ sha256: sha256Hex(bytes) });
+    await expect(downloadRemoteFile(fakeClient(splitBytes(bytes, 8)), file, DIR, () => undefined)).rejects.toThrow("字节数");
+    expect(fileByUri(`${DIR}/${file.name}`)?.deleted).toBe(true);
+  });
+
+  it("进程重启后核对已登记的 SAF 目标，可认领完整文件并清理半成品", async () => {
+    const data = new Uint8Array(10);
+    const file = remoteFile({ sha256: sha256Hex(data) });
+    const target = __seedFile(DIR, file.name, data);
+    expect(await reconcileDownloadTarget(target.uri, file)).toBe("complete");
+    const altered = __seedFile(DIR, file.name, data.fill(1));
+    expect(await reconcileDownloadTarget(altered.uri, file)).toBe("removed");
+    expect(await reconcileDownloadTarget(altered.uri, file)).toBe("missing");
   });
 
   it("取消 → 半成品删除且错误为取消语义（既有行为回归）", async () => {
     const data = new TextEncoder().encode("cancel-me-cancel-me");
     const chunks = splitBytes(data, 6);
-    const file = remoteFile({ size: data.length, chunks: chunks.length, sha256: sha256Hex(data) });
+    const file = remoteFile({ size: data.length, chunks: chunks.length, chunk_size: 6, sha256: sha256Hex(data) });
     let seen = 0;
     await expect(
       downloadRemoteFile(

@@ -10,7 +10,7 @@
 // 7. 多次前台/后台切换不产生多个计时器（到期只触发一次）。
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const kv = new Map<string, string>();
+let kv: typeof import("../../../db/kv");
 /** 依次决定每次 syncNow 成功/失败；用队列而不是 mockResolvedValueOnce，避免残留实现干扰。 */
 let syncSteps: Array<"ok" | "fail"> = [];
 const syncCalls: number[] = [];
@@ -18,18 +18,6 @@ const syncCalls: number[] = [];
 let pendingOps = 0;
 /** 让 syncNow 在虚拟时间里挂起指定毫秒：用于验证「请求在途时退后台」 */
 let syncDelayMs = 0;
-
-vi.mock("../../../db/kv", () => ({
-  getSetting: vi.fn(async (key: string) => kv.get(key) ?? null),
-  setSetting: vi.fn(async (key: string, value: string) => {
-    kv.set(key, value);
-  }),
-}));
-
-vi.mock("../../../db/syncConnection", () => ({
-  loadConnection: vi.fn(async () => ({ host: "192.168.5.7", port: 47899, version: 2 })),
-  readToken: vi.fn(async () => "token"),
-}));
 
 vi.mock("../../../db/attachments", () => ({
   countAttachmentsForTransfer: vi.fn(async () => 0),
@@ -39,6 +27,7 @@ vi.mock("../../../db/sync", () => ({
   countPendingSyncOps: vi.fn(async () => pendingOps),
   countSyncConflicts: vi.fn(async () => 0),
   loadSyncResult: vi.fn(async () => null),
+  saveSyncCursor: vi.fn(async () => undefined),
 }));
 
 vi.mock("../engine", () => ({
@@ -66,13 +55,34 @@ vi.mock("../localChange", () => ({
   subscribeLocalChange: vi.fn(() => () => undefined),
 }));
 
+async function pair(instanceId: string) {
+  const { saveConnection } = await import("../../../db/syncConnection");
+  await saveConnection({
+    token: "a".repeat(64),
+    meta: {
+      instanceId, host: "192.0.2.1", port: 47899, baseUrl: "https://192.0.2.1:47899",
+      serverName: "desktop", deviceId: "device", platform: "android", fingerprint: "",
+      tlsFingerprint: "a".repeat(64), pairedAt: "2026-12-12T00:00:00Z",
+    },
+  });
+}
+
 async function loadModule() {
+  const { openDatabase } = await import("../../../db/database");
+  await openDatabase();
+  kv = await import("../../../db/kv");
+  await pair("A");
   return import("../autoSync");
 }
 
+afterEach(async () => {
+  const { closeDatabase } = await import("../../../db/database");
+  await closeDatabase();
+  vi.useRealTimers();
+});
+
 describe("autoSync 前台重试定时器", () => {
   beforeEach(() => {
-    kv.clear();
     syncSteps = [];
     syncCalls.length = 0;
     pendingOps = 0;
@@ -83,10 +93,6 @@ describe("autoSync 前台重试定时器", () => {
     vi.useFakeTimers();
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   it("失败后按 30s 退避创建计时，到期真正再发一次请求", async () => {
     const mod = await loadModule();
     mod.setAutoSyncForeground(true);
@@ -94,8 +100,8 @@ describe("autoSync 前台重试定时器", () => {
 
     await mod.runAutoSync("foreground");
     expect(syncCalls.length).toBe(1);
-    expect(kv.get("sync.auto.failures")).toBe("1");
-    const next = Number(kv.get("sync.auto.next_attempt_at"));
+    expect(await kv.getSetting("sync.auto.failures")).toBe("1");
+    const next = Number(await kv.getSetting("sync.auto.next_attempt_at"));
     expect(next).toBeGreaterThan(Date.now());
 
     // 到期前不触发
@@ -105,9 +111,113 @@ describe("autoSync 前台重试定时器", () => {
     // 到期后触发第二次请求，并进入第二档退避
     await vi.advanceTimersByTimeAsync(1_500);
     expect(syncCalls.length).toBe(2);
-    expect(kv.get("sync.auto.failures")).toBe("2");
+    expect(await kv.getSetting("sync.auto.failures")).toBe("2");
 
     mod.cancelAutoSync();
+  });
+
+  it("退避期间新增编辑不会取消原本到期的重试", async () => {
+    const mod = await loadModule();
+    mod.setAutoSyncForeground(true);
+    syncSteps = ["fail", "ok"];
+    await mod.runAutoSync("foreground");
+    await vi.advanceTimersByTimeAsync(1_000);
+    pendingOps = 1;
+    mod.requestAutoSync("local_change");
+    await vi.advanceTimersByTimeAsync(28_999);
+    expect(syncCalls).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(syncCalls).toHaveLength(2);
+    expect(await kv.getSetting("sync.auto.next_attempt_at")).toBe("0");
+  });
+
+  it.each(["ok", "fail"] as const)("换配后旧请求 %s 不写状态、不广播、不再重试", async (step) => {
+    const mod = await loadModule();
+    const completed = vi.fn();
+    mod.subscribeSyncCompleted(completed);
+    mod.setAutoSyncForeground(true);
+    syncSteps = [step];
+    syncDelayMs = 5_000;
+    const old = mod.runAutoSync("foreground");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(syncCalls).toHaveLength(1);
+    await pair("B");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await old).toMatchObject({ ran: false, reason: "cancelled" });
+    expect(completed).not.toHaveBeenCalled();
+    expect(await kv.getSetting("sync.auto.last_success_at")).toBeNull();
+    expect(await kv.getSetting("sync.auto.next_attempt_at")).toBeNull();
+    expect(await kv.getSetting("sync.auto.failures")).toBeNull();
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(syncCalls).toHaveLength(1);
+  });
+
+  it("新配对可以单独触发，旧轮次收尾不能清掉新轮次的单飞", async () => {
+    const mod = await loadModule();
+    mod.setAutoSyncForeground(true);
+    syncDelayMs = 5_000;
+    const old = mod.runAutoSync("foreground");
+    await vi.advanceTimersByTimeAsync(2_000);
+    await pair("B");
+    const current = mod.runAutoSync("foreground");
+    await vi.advanceTimersByTimeAsync(3_100);
+    await old;
+    const shared = mod.runAutoSync("foreground");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await current).toMatchObject({ ran: true, reason: "ok" });
+    expect(await shared).toEqual(await current);
+    expect(syncCalls).toHaveLength(2);
+  });
+
+  it.each(["local_change", "retry"] as const)("旧配对排定的 %s 不触发新配对", async (reason) => {
+    const mod = await loadModule();
+    mod.setAutoSyncForeground(true);
+    if (reason === "retry") {
+      syncSteps = ["fail"];
+      await mod.runAutoSync("foreground");
+    } else {
+      mod.requestAutoSync(reason);
+      await vi.advanceTimersByTimeAsync(1);
+    }
+    const calls = syncCalls.length;
+    await pair("B");
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(syncCalls).toHaveLength(calls);
+  });
+
+  it.each(["ok", "fail"] as const)("前台恢复后不继承旧配对的 %s 节流或退避", async (step) => {
+    const mod = await loadModule();
+    mod.setAutoSyncForeground(true);
+    syncSteps = [step];
+    await mod.runAutoSync("foreground");
+    mod.setAutoSyncForeground(false);
+    const stored = await kv.getSetting("sync.auto.next_attempt_at");
+    await pair("B");
+    await pair("A");
+    expect(mod.getCachedSyncStatus()).toBeNull();
+    const listener = vi.fn();
+    mod.subscribeSyncStatus(listener);
+    expect(listener).not.toHaveBeenCalled();
+    expect(await kv.getSetting("sync.auto.next_attempt_at")).toBe(stored);
+    mod.setAutoSyncForeground(true);
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(syncCalls).toHaveLength(1);
+    expect(await mod.loadSyncStatus()).toMatchObject({ lastSuccessAt: 0, lastAutoNote: null });
+    await expect(mod.runAutoSync("foreground")).resolves.toMatchObject({ ran: true, reason: "ok" });
+    expect(syncCalls).toHaveLength(2);
+  });
+
+  it("旧版无归属的计时仍生效，实际重试后写入当前归属", async () => {
+    const mod = await loadModule();
+    await kv.setSetting("sync.auto.next_attempt_at", String(Date.now() + 10_000));
+    await kv.setSetting("sync.auto.failures", "1");
+    syncSteps = ["fail"];
+    mod.setAutoSyncForeground(true);
+    await expect(mod.runAutoSync("foreground")).resolves.toMatchObject({ reason: "backoff" });
+    await vi.advanceTimersByTimeAsync(10_100);
+    expect(await kv.getSetting("sync.auto.failures")).toBe("2");
+    const { loadConnection } = await import("../../../db/syncConnection");
+    expect(await kv.getSetting("sync.auto.pairing_id")).toBe((await loadConnection())?.pairingId);
   });
 
   it("退后台取消待执行计时，回前台按 next_attempt_at 重新排", async () => {
@@ -146,12 +256,12 @@ describe("autoSync 前台重试定时器", () => {
     mod.setAutoSyncForeground(true);
     syncSteps = ["fail", "ok"];
     await mod.runAutoSync("foreground");
-    expect(kv.get("sync.auto.failures")).toBe("1");
+    expect(await kv.getSetting("sync.auto.failures")).toBe("1");
 
     await vi.advanceTimersByTimeAsync(31_000);
     expect(syncCalls.length).toBe(2);
-    expect(kv.get("sync.auto.failures")).toBe("0");
-    expect(kv.get("sync.auto.next_attempt_at")).toBe("0");
+    expect(await kv.getSetting("sync.auto.failures")).toBe("0");
+    expect(await kv.getSetting("sync.auto.next_attempt_at")).toBe("0");
 
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(syncCalls.length).toBe(2);
@@ -176,17 +286,12 @@ describe("autoSync 前台重试定时器", () => {
 // 任务 B 的边界用例：后台绝不发请求，前台绝不因为取消计时器而漏掉待同步数据。
 describe("autoSync 前后台边界", () => {
   beforeEach(() => {
-    kv.clear();
     syncSteps = [];
     syncCalls.length = 0;
     pendingOps = 0;
     syncDelayMs = 0;
     vi.resetModules();
     vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
   });
 
   it("保存数据后 8 秒内进入后台：防抖被取消，回前台补同步", async () => {
@@ -251,8 +356,8 @@ describe("autoSync 前后台边界", () => {
   });
 
   it("自动同步关闭时发生数据修改：不排任何请求", async () => {
-    kv.set("sync.auto.enabled", "0");
     const mod = await loadModule();
+    await kv.setSetting("sync.auto.enabled", "0");
     mod.setAutoSyncForeground(true);
     pendingOps = 2;
     mod.requestAutoSync("local_change");
@@ -307,7 +412,7 @@ describe("autoSync 前后台边界", () => {
 
     await vi.advanceTimersByTimeAsync(5_100);
     await inflight;
-    expect(kv.get("sync.auto.failures")).toBe("1");
+    expect(await kv.getSetting("sync.auto.failures")).toBe("1");
 
     // 后台不允许排重试计时：10 分钟过去也不能出现第二个请求
     await vi.advanceTimersByTimeAsync(10 * 60_000);

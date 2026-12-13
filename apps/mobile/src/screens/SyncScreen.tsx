@@ -1,7 +1,7 @@
 // 同步中心：已配对连接展示真实状态，可测试连通性、立即同步、配置前台自动同步与附件传送。
 // 同步范围：任务、收集箱、笔记（pull + push，加密载荷）；采集附件走独立文件互传通道。
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { AppBar } from "../components/AppBar";
 import { Badge } from "../components/Badge";
@@ -13,20 +13,19 @@ import { SettingRow } from "../components/SettingRow";
 import { SettingSection } from "../components/SettingSection";
 import { ToggleSwitch } from "../components/ToggleSwitch";
 import { useToast } from "../feedback/ToastProvider";
-import type { ToastPlacement } from "../feedback/toastQueue";import { countAttachmentsForTransfer } from "../db/attachments";
+import { countAttachmentsForTransfer } from "../db/attachments";
 import { countDeferredLifeChanges } from "../db/lifeSync";
 import {
   countPendingSyncOps,
   countSyncConflicts,
   loadSyncResult,
-  resetSyncState,
   type SyncLastResult,
 } from "../db/sync";
 import {
-  clearConnection,
+  connectionSignal,
+  isConnectionCancelled,
   loadConnection,
   readToken,
-  touchConnection,
   type PairedConnection,
 } from "../db/syncConnection";
 import { describeError } from "../lib/errors";
@@ -47,18 +46,14 @@ import {
   CONNECTION_LABEL,
   authorizationTone,
   connectionTone,
-  failureKindFromError,
   hasCredentials,
   hydrateLinkState,
-  reportLinkChecking,
-  reportLinkFailure,
-  reportLinkOnline,
-  reportLinkUnpaired,
   useLinkState,
 } from "../lib/sync/linkState";
-import { pingDesktop, pairingErrorMessage } from "../lib/sync/pairClient";
 import { useTheme } from "../theme/ThemeProvider";
 import { font, radius, space } from "../theme/tokens";
+import { useConnectionTest } from "./useConnectionTest";
+import { useUnpairConnection } from "./useUnpairConnection";
 
 function formatStamp(iso: string | null): string {
   if (!iso) return "尚未连接";
@@ -87,21 +82,33 @@ export function SyncScreen({ nav }: { nav: Nav }) {
    * 这里不再维护「invalid」这样的本地布尔值，避免与文件互传/配对页互相矛盾。
    */
   const link = useLinkState();
+  const signal = connectionSignal();
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [syncing, setSyncing] = useState(false);
+  const [syncingOn, setSyncingOn] = useState<AbortSignal | null>(null);
+  const syncing = syncingOn === signal;
   const [lastResult, setLastResult] = useState<SyncLastResult | null>(null);
   const [conflictCount, setConflictCount] = useState(0);
   const [deferredCount, setDeferredCount] = useState(0);
   const [pendingAttachments, setPendingAttachments] = useState(0);
   const [autoSettings, setAutoSettings] = useState<AutoSyncSettings | null>(null);
   const [autoNote, setAutoNote] = useState<string | null>(null);
-  const [transferring, setTransferring] = useState(false);
+  const [transferringOn, setTransferringOn] = useState<AbortSignal | null>(null);
+  const transferring = transferringOn === signal;
   const mounted = useRef(true);
 
   const { showToast } = useToast();
+  const { testing, testConnection } = useConnectionTest(connection, mounted, setHasToken);
+  const { unpair, unpairing } = useUnpairConnection(connection, mounted, () => {
+    setConnection(null);
+    setHasToken(false);
+    setLastResult(null);
+    setConflictCount(0);
+  }, "bottom");
+  const testDisabled = unpairing || testing;
+  const syncDisabled = unpairing || syncing;
 
   const refresh = useCallback(async () => {
+    if (signal.aborted) return;
     try {
       const [ops, meta, token, last, conflicts, attachmentCount, settings, status, deferred] =
         await Promise.all([
@@ -115,7 +122,7 @@ export function SyncScreen({ nav }: { nav: Nav }) {
           loadSyncStatus(),
           countDeferredLifeChanges(),
         ]);
-      if (!mounted.current) return;
+      if (!mounted.current || signal.aborted) return;
       setPendingOps(ops);
       setConnection(meta);
       setHasToken(Boolean(token));
@@ -126,11 +133,11 @@ export function SyncScreen({ nav }: { nav: Nav }) {
       setAutoSettings(settings);
       setAutoNote(status.lastAutoNote);
     } catch (error) {
-      if (mounted.current) showToast(`读取同步状态失败：${describeError(error)}`, "danger");
+      if (mounted.current && !signal.aborted) showToast(`读取同步状态失败：${describeError(error)}`, "danger");
     } finally {
-      if (mounted.current) setLoading(false);
+      if (mounted.current && !signal.aborted) setLoading(false);
     }
-  }, [showToast]);
+  }, [showToast, signal]);
 
   useEffect(() => {
     mounted.current = true;
@@ -139,7 +146,7 @@ export function SyncScreen({ nav }: { nav: Nav }) {
     void refresh();
     // 自动同步/附件传送完成后实时刷新计数，不靠轮询
     const unsubscribe = subscribeSyncStatus((snapshot) => {
-      if (!mounted.current) return;
+      if (!mounted.current || signal.aborted) return;
       setPendingOps(snapshot.pendingOps);
       setPendingAttachments(snapshot.pendingAttachments);
       setConflictCount(snapshot.conflictCount);
@@ -151,7 +158,7 @@ export function SyncScreen({ nav }: { nav: Nav }) {
       mounted.current = false;
       unsubscribe();
     };
-  }, [refresh]);
+  }, [refresh, signal]);
 
   const updateAutoSettings = useCallback(
     async (patch: Partial<AutoSyncSettings>) => {
@@ -169,61 +176,17 @@ export function SyncScreen({ nav }: { nav: Nav }) {
 
   /** 已配对 = 授权状态为已配对；电脑是否在线由 link.connection 单独表达 */
   const paired = link.authorization === "paired";
+  const transferDisabled = unpairing || transferring || !paired;
   const authBlocked =
     link.authorization === "auth_invalid" || link.authorization === "security_error";
   const credentials = hasCredentials(link.authorization);
 
-  const testConnection = useCallback(
-    async (placement: ToastPlacement = "top") => {
-      if (!connection) return;
-      const token = await readToken();
-      if (!token) {
-        setHasToken(false);
-        showToast("本机令牌缺失或已损坏，请重新配对", "danger", placement);
-        return;
-      }
-      // v2 起连接测试也走指纹固定：指纹缺失（v1 旧记录 / 手动配对未观察到）时
-      // 不发送令牌，直接提示重新配对，避免以首用信任把 Bearer 令牌交给中间人。
-      const pin = (connection.tlsFingerprint ?? "").trim().toLowerCase();
-      if (!/^[0-9a-f]{64}$/.test(pin)) {
-        reportLinkFailure("tls", "缺少桌面端 TLS 指纹，请重新扫码配对");
-        showToast("缺少桌面端 TLS 指纹，请重新扫码配对", "danger", placement);
-        return;
-      }
-      setBusy(true);
-      reportLinkChecking();
-      try {
-        const result = await pingDesktop({
-          address: { host: connection.host, port: connection.port, baseUrl: connection.baseUrl },
-          token,
-          // 已钉住的桌面端 TLS 指纹（上面已强制非空）。
-          tlsFingerprint: pin,
-        });
-        const now = new Date().toISOString();
-        await touchConnection(now);
-        if (!mounted.current) return;
-        setConnection({ ...connection, lastSeenAt: now });
-        // 认证 + 指纹双重通过才算在线。
-        reportLinkOnline(now);
-        showToast(`连接正常：${result.serverName || connection.serverName}`, "success", placement);
-      } catch (error) {
-        if (!mounted.current) return;
-        // 连接失败只改「当前连接」；只有 401/403 或 TLS 失败才动授权状态。
-        reportLinkFailure(failureKindFromError(error), pairingErrorMessage(error));
-        showToast(pairingErrorMessage(error), "danger", placement);
-      } finally {
-        if (mounted.current) setBusy(false);
-      }
-    },
-    [connection, showToast],
-  );
-
   const runSync = useCallback(async () => {
-    if (syncing) return;
-    setSyncing(true);
+    if (syncing || signal.aborted) return;
+    setSyncingOn(signal);
     try {
       const outcome = await syncNow();
-      if (!mounted.current) return;
+      if (!mounted.current || signal.aborted) return;
       setLastResult(outcome);
       const received = outcome.applied + outcome.deleted;
       const attention = outcome.conflicts + outcome.rejected;
@@ -242,26 +205,28 @@ export function SyncScreen({ nav }: { nav: Nav }) {
         "bottom",
       );
       await refresh();
-      if (autoSettings?.autoTransferAttachments) {
+      if (mounted.current && !signal.aborted && autoSettings?.autoTransferAttachments) {
         const transfer = await transferPendingAttachments().catch(() => null);
-        if (transfer && transfer.sent > 0) {
+        if (mounted.current && !signal.aborted && transfer && transfer.sent > 0) {
           showToast(`同步顺带发送 ${transfer.sent} 个附件到电脑`, "success", "bottom");
         }
       }
     } catch (error) {
-      if (mounted.current) showToast(`同步失败：${describeError(error)}`, "danger", "bottom");
+      if (mounted.current && !signal.aborted && !isConnectionCancelled(error)) {
+        showToast(`同步失败：${describeError(error)}`, "danger", "bottom");
+      }
     } finally {
-      if (mounted.current) setSyncing(false);
+      if (mounted.current && !signal.aborted) setSyncingOn(null);
     }
-  }, [autoSettings?.autoTransferAttachments, refresh, showToast, syncing]);
+  }, [autoSettings?.autoTransferAttachments, refresh, showToast, signal, syncing]);
 
   /** 手动发送待传附件：pending/failed 逐条重试，单条失败不影响其他附件 */
   const sendAttachments = useCallback(async () => {
-    if (transferring) return;
-    setTransferring(true);
+    if (transferring || signal.aborted) return;
+    setTransferringOn(signal);
     try {
       const outcome = await transferPendingAttachments();
-      if (!mounted.current) return;
+      if (!mounted.current || signal.aborted) return;
       if (outcome.unavailable) {
         showToast(outcome.message ?? "尚未配对，无法发送附件", "warn", "bottom");
       } else if (outcome.failed > 0) {
@@ -280,50 +245,13 @@ export function SyncScreen({ nav }: { nav: Nav }) {
       }
       await refresh();
     } catch (error) {
-      if (mounted.current) showToast(`发送附件失败：${describeError(error)}`, "danger", "bottom");
+      if (mounted.current && !signal.aborted && !isConnectionCancelled(error)) {
+        showToast(`发送附件失败：${describeError(error)}`, "danger", "bottom");
+      }
     } finally {
-      if (mounted.current) setTransferring(false);
+      if (mounted.current && !signal.aborted) setTransferringOn(null);
     }
-  }, [refresh, showToast, transferring]);
-
-  const unpair = useCallback(() => {
-    if (!connection) return;
-    Alert.alert(
-      "解除配对",
-      `将删除本机保存的「${connection.serverName}」令牌。桌面端仍需在左侧导航「手机互传」撤销该设备，否则它会留在桌面端列表里。`,
-      [
-        { text: "取消", style: "cancel" },
-        {
-          text: "解除",
-          style: "destructive",
-          onPress: () => {
-            setBusy(true);
-            clearConnection()
-              .then(async () => {
-                // 本机不再持有对端同步状态：游标/冲突清空，避免下次配对沿用旧游标。
-                await resetSyncState();
-                if (!mounted.current) return;
-                setConnection(null);
-                setHasToken(false);
-                setLastResult(null);
-                setConflictCount(0);
-                // 解除后授权=未配对、连接=未检测，同步页/互传页/配对页一起回到初始态。
-                reportLinkUnpaired();
-                showToast("已解除本机配对", "success", "bottom");
-              })
-              .catch((error) => {
-                if (mounted.current) {
-                  showToast(`解除配对失败：${describeError(error)}`, "danger", "bottom");
-                }
-              })
-              .finally(() => {
-                if (mounted.current) setBusy(false);
-              });
-          },
-        },
-      ],
-    );
-  }, [connection, showToast]);
+  }, [refresh, showToast, signal, transferring]);
 
   const toneColor = (tone: "ok" | "warn" | "danger" | "muted") =>
     tone === "ok"
@@ -468,13 +396,13 @@ export function SyncScreen({ nav }: { nav: Nav }) {
             </Text>
             <PressableScale
               onPress={() => void sendAttachments()}
-              disabled={transferring || !paired}
+              disabled={transferDisabled}
               accessibilityLabel="发送待传附件到电脑"
               contentStyle={[
                 styles.secondaryButton,
                 {
                   borderColor: tokens.cardBorder,
-                  opacity: transferring || !paired ? 0.5 : 1,
+                  opacity: transferDisabled ? 0.5 : 1,
                 },
               ]}
             >
@@ -505,9 +433,10 @@ export function SyncScreen({ nav }: { nav: Nav }) {
               helper={`${connection.baseUrl} · 上次成功连接 ${formatStamp(
                 link.lastSuccessAt ?? connection.lastSeenAt,
               )}`}
+              disabled={testDisabled}
               onPress={() => void testConnection()}
               trailing={
-                busy || link.connection === "checking" ? (
+                testing || link.connection === "checking" ? (
                   <Text style={[styles.busyText, { color: tokens.muted }]}>测试中…</Text>
                 ) : authBlocked ? (
                   <Badge label="需重新配对" tone="unimplemented" />
@@ -574,12 +503,12 @@ export function SyncScreen({ nav }: { nav: Nav }) {
           <>
             <PressableScale
               onPress={() => void runSync()}
-              disabled={syncing}
+              disabled={syncDisabled}
               accessibilityLabel="立即同步"
-              accessibilityState={{ disabled: syncing }}
+              accessibilityState={{ disabled: syncDisabled }}
               contentStyle={[
                 styles.primary,
-                { backgroundColor: syncing ? tokens.track : tokens.accentFill },
+                { backgroundColor: syncDisabled ? tokens.track : tokens.accentFill },
               ]}
             >
               <Text style={[styles.primaryText, { color: tokens.onAccent }]}>
@@ -588,17 +517,14 @@ export function SyncScreen({ nav }: { nav: Nav }) {
             </PressableScale>
             <PressableScale
               onPress={() => void testConnection("bottom")}
-              disabled={busy}
+              disabled={testDisabled}
               accessibilityLabel="测试连接"
-              accessibilityState={{ disabled: busy }}
+              accessibilityState={{ disabled: testDisabled }}
               contentStyle={styles.secondary}
             >
               <Text style={[styles.secondaryText, { color: tokens.accentText }]}>
-                {busy ? "正在测试连接…" : "重新检测连接"}
+                {testing ? "正在测试连接…" : "重新检测连接"}
               </Text>
-            </PressableScale>
-            <PressableScale onPress={unpair} accessibilityLabel="解除本机配对" contentStyle={styles.dangerLink}>
-              <Text style={[styles.dangerText, { color: tokens.danger }]}>解除本机配对</Text>
             </PressableScale>
           </>
         ) : (
@@ -607,13 +533,13 @@ export function SyncScreen({ nav }: { nav: Nav }) {
               <>
                 <PressableScale
                   onPress={() => void testConnection("bottom")}
-                  disabled={busy}
+                  disabled={testDisabled}
                   accessibilityLabel="重新检测连接"
-                  accessibilityState={{ disabled: busy }}
+                  accessibilityState={{ disabled: testDisabled }}
                   contentStyle={[styles.primary, { backgroundColor: tokens.accentFill }]}
                 >
                   <Text style={[styles.primaryText, { color: tokens.onAccent }]}>
-                    {busy ? "正在检测…" : "重新检测连接"}
+                    {testing ? "正在检测…" : "重新检测连接"}
                   </Text>
                 </PressableScale>
                 <Text style={[styles.cardHint, { color: tokens.warn, textAlign: "center" }]}>
@@ -640,17 +566,20 @@ export function SyncScreen({ nav }: { nav: Nav }) {
                 {credentials ? "重新配对" : "配对新设备"}
               </Text>
             </PressableScale>
-            {credentials ? (
-              <PressableScale
-                onPress={unpair}
-                accessibilityLabel="解除本机配对"
-                contentStyle={styles.dangerLink}
-              >
-                <Text style={[styles.dangerText, { color: tokens.danger }]}>解除本机配对</Text>
-              </PressableScale>
-            ) : null}
           </>
         )}
+        {credentials ? (
+          <PressableScale
+            onPress={unpair}
+            accessibilityLabel="解除本机配对"
+            disabled={unpairing}
+            contentStyle={styles.dangerLink}
+          >
+            <Text style={[styles.dangerText, { color: tokens.danger }]}>
+              {unpairing ? "正在解除…" : "解除本机配对"}
+            </Text>
+          </PressableScale>
+        ) : null}
 
         <Text style={[styles.footer, { color: tokens.faint }]}>
           同步任务、收集箱与笔记：pull 应用桌面端变更，push 发送本机修改；载荷已用配对令牌

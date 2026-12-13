@@ -338,6 +338,8 @@ test/integration/api.test.ts         test/security/security-proofs.test.ts
 
 ---
 
+**2026-12-12 后续复核**　上文单库审批不能原子提交的限制已在后续版本修复。[事务实现](src/gateway/pairingDecisions.ts) 统一处理申请、邀请、成功设备记录与结果审计。真实 PostgreSQL 的[故障与并发测试](test/integration/pairing-postgres.test.ts)及[运行条件](README.md)可复核。历史半提交数据不会被自动改写，PC 本地持久化和网络响应丢失仍须分别处理。下文保留 P3 交付时状态。
+
 ## 14. 交付前状态（P3）
 
 - 写入范围仅 `services/personal-hub-control-plane/**`；未触碰仓库根、`src-tauri/**`、`apps/**`、`docs/**`。

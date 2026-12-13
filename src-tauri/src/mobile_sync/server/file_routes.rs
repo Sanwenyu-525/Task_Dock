@@ -7,6 +7,7 @@ use super::*;
 pub(crate) enum FileRoute {
     List,
     Create,
+    CreateIdempotent,
     DownloadChunk {
         id: String,
         index: u64,
@@ -39,6 +40,13 @@ pub(crate) fn is_file_id(value: &str) -> bool {
 
 /// 解析文件路由；`None` 表示不是文件路径，交回通用路由。
 pub(crate) fn parse_file_route(method: &str, path: &str) -> Option<FileRouteMatch> {
+    // 旧服务会把 uploads 当作非法文件 ID 返回 404，绝不会走旧的非幂等创建。
+    if path == "/v1/files/uploads" {
+        return Some(match method {
+            "POST" => FileRouteMatch::Route(FileRoute::CreateIdempotent),
+            _ => FileRouteMatch::MethodNotAllowed,
+        });
+    }
     if path == "/v1/files" {
         return Some(match method {
             "GET" => FileRouteMatch::Route(FileRoute::List),
@@ -90,7 +98,8 @@ pub(crate) async fn dispatch_file_route(
 ) -> Response<Full<Bytes>> {
     match route {
         FileRoute::List => handle_files_list(req, ctx, peer).await,
-        FileRoute::Create => handle_file_create(req, ctx, peer).await,
+        FileRoute::Create => handle_file_create(req, ctx, peer, false).await,
+        FileRoute::CreateIdempotent => handle_file_create(req, ctx, peer, true).await,
         FileRoute::DownloadChunk { id, index } => {
             handle_file_chunk_download(req, ctx, peer, id, index).await
         }
@@ -150,9 +159,15 @@ pub(crate) fn parse_envelope(body: &[u8]) -> Result<Value, Response<Full<Bytes>>
 pub(crate) struct CreateFileRequest {
     pub(crate) name: String,
     pub(crate) size: u64,
+    #[serde(rename = "clientTransferId")]
+    pub(crate) client_transfer_id: Option<String>,
 }
 
 #[derive(serde::Deserialize)]
 pub(crate) struct ChunkPayload {
     pub(crate) data: String,
 }
+
+#[cfg(test)]
+#[path = "tests/upload_protocol.rs"]
+mod upload_protocol;

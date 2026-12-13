@@ -448,6 +448,32 @@ CREATE INDEX IF NOT EXISTS idx_life_sync_deferred_target
 ALTER TABLE life_event_items ADD COLUMN amount_scale INTEGER NOT NULL DEFAULT 2;
 `;
 
+// v13：文件互传任务生命周期。身份是非敏感配对元数据，绝不保存设备令牌。
+export const MIGRATION_13 = `
+CREATE TABLE IF NOT EXISTS file_transfer_tasks (
+  id TEXT PRIMARY KEY NOT NULL,
+  identity TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('upload', 'download')),
+  name TEXT NOT NULL,
+  size INTEGER NOT NULL CHECK (size > 0),
+  source_uri TEXT,
+  directory_uri TEXT,
+  remote_id TEXT,
+  remote_json TEXT,
+  local_uri TEXT,
+  state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'paused', 'failed', 'cancelled', 'completed')),
+  done INTEGER NOT NULL DEFAULT 0,
+  total INTEGER NOT NULL DEFAULT 0,
+  error TEXT,
+  hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_file_transfer_tasks_identity ON file_transfer_tasks(identity, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_file_transfer_tasks_download
+  ON file_transfer_tasks(identity, remote_id) WHERE kind = 'download';
+`;
+
 /** 解析顺序即执行顺序；末尾追加新迁移，不要插入或重排。 */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1 },
@@ -462,6 +488,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 10, sql: MIGRATION_10 },
   { version: 11, sql: MIGRATION_11 },
   { version: 12, sql: MIGRATION_12 },
+  { version: 13, sql: MIGRATION_13 },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

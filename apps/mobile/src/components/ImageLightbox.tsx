@@ -118,8 +118,6 @@ export function ImageLightbox({
     });
   }, [visible, safeIndex]);
 
-  if (!visible || images.length === 0) return null;
-
   const onMomentumScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const next = Math.round(event.nativeEvent.contentOffset.x / SCREEN_WIDTH);
     setIndex(Math.min(Math.max(next, 0), images.length - 1));
@@ -146,6 +144,8 @@ export function ImageLightbox({
     },
     [],
   );
+
+  if (!visible || images.length === 0) return null;
 
   const toggleZoom = () => {
     const next = !zoomed;

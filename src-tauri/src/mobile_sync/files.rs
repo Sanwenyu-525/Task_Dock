@@ -5,12 +5,13 @@
 //!   桌面端 UI 通过「在文件夹中显示」交给资源管理器打开；
 //! - 传输记录写 `mobile_files` 表（本机瞬时状态，不进备份）；
 //! - 协议只传文件名、大小与分块，桌面端不把 `stored_path` 下发给手机；
-//! - 分块上传按顺序落盘，`received_chunks` 是唯一进度来源；重复发送上一块按
-//!   幂等重写处理（手机端超时重试不会把文件写坏）；
-//! - 完成时校验分块数、文件大小并计算 SHA-256，再原子改名到 `inbox/`；
+//! - 分块先持久化再提交 `received_chunks`；带幂等键的上一块重试必须内容一致，
+//!   旧无键上传保留上一块重写语义；部分上传重放附带已提交前缀摘要；
+//! - 完成时校验分块数/大小，提交 SHA-256 完成意图后再改名到 `inbox/`，
+//!   最后置 ready；启动对账可重入完成，并保留带幂等键的 pending 进度；
 //! - 删除只允许删除 `mobile_files` 根目录内的普通文件，拒绝符号链接与越界路径。
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
@@ -23,6 +24,14 @@ use uuid::Uuid;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::shelf;
+
+#[cfg(test)]
+#[path = "files/migration_tests.rs"]
+mod migration_tests;
+mod upload;
+pub use upload::{
+    complete_upload, create_upload, create_upload_idempotent, recover_pending, write_chunk,
+};
 
 /// 传输方向：桌面端提供下载 / 手机上传到桌面端。
 pub const DIRECTION_TO_PHONE: &str = "to_phone";
@@ -43,6 +52,7 @@ const MAX_PENDING_UPLOADS: i64 = 4;
 /// 文件协议的 AAD：把方法 + 完整路径绑进密文，跨端点/跨文件重放会解密失败。
 pub const AAD_FILES_LIST: &str = "taskdock-sync-v1|GET|/v1/files";
 pub const AAD_FILE_CREATE: &str = "taskdock-sync-v1|POST|/v1/files";
+pub const AAD_FILE_CREATE_IDEMPOTENT: &str = "taskdock-sync-v1|POST|/v1/files/uploads";
 
 pub fn aad_file_chunk(method: &str, id: &str, index: u64) -> String {
     format!("taskdock-sync-v1|{method}|/v1/files/{id}/chunk/{index}")
@@ -95,6 +105,10 @@ pub struct MobileFile {
     /// 上传设备 ID（安装级随机 UUID，仅供桌面端映射已配对设备名，**不是凭据**；
     /// 响应本身也在加密信封内）。
     pub device_id: String,
+    pub client_transfer_id: Option<String>,
+    /// 新建请求重放时返回的已提交前缀摘要；只用于部分上传的源文件一致性检查。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub received_sha256: Option<String>,
     /// 落盘路径绝不下发：前端只按记录 ID 操作，路径由后端在服务端解析。
     #[serde(skip_serializing)]
     pub stored_path: String,
@@ -120,13 +134,15 @@ impl MobileFile {
             shelf_item_id: row.get(14)?,
             shelf_imported_at: row.get(15)?,
             shelf_group_id: row.get(16)?,
+            client_transfer_id: row.get(17)?,
+            received_sha256: None,
         })
     }
 }
 
 const SELECT_COLUMNS: &str = "id, device_id, direction, name, size, sha256, status, stored_path,
      chunk_size, chunks, received_chunks, created_at, updated_at, completed_at,
-     shelf_item_id, shelf_imported_at, shelf_group_id";
+     shelf_item_id, shelf_imported_at, shelf_group_id, client_transfer_id";
 
 /// 悬空引用清理：只清 `mobile_files` 的暂存架关联字段，保留传输记录与 inbox 文件。
 /// 用于历史数据（含本修复上线前已删除的 ShelfItem）与列表读取前的兜底对账。
@@ -147,29 +163,6 @@ pub fn ensure_dirs(root: &Path) -> AppResult<()> {
 
 pub fn inbox_dir(root: &Path) -> PathBuf {
     root.join(SUBDIR_INBOX)
-}
-
-/// 清理上次进程遗留的半成品：删除 `tmp/` 下全部分块文件与对应 pending 记录。
-/// 手机端下次上传会重新创建记录，不会复用旧 id。
-pub fn recover_pending(db: &Db, root: &Path) -> AppResult<usize> {
-    ensure_dirs(root)?;
-    let removed = db.with_conn(|conn| {
-        let count = conn.execute(
-            "DELETE FROM mobile_files WHERE status = ?1",
-            params![STATUS_PENDING],
-        )?;
-        Ok(count)
-    })?;
-    // tmp 只存半成品；进程启动时目录里不可能有正在使用的上传。
-    if let Ok(entries) = fs::read_dir(root.join(SUBDIR_TMP)) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_file() {
-                let _ = fs::remove_file(path);
-            }
-        }
-    }
-    Ok(removed)
 }
 
 fn now_iso() -> String {
@@ -418,201 +411,39 @@ pub fn create_offers(db: &Db, root: &Path, paths: &[String]) -> AppResult<Vec<Mo
     Ok(created)
 }
 
-/// 手机创建上传：返回 id 与分块参数。真正落盘在 `write_chunk`。
-pub fn create_upload(
-    db: &Db,
-    root: &Path,
-    device_id: &str,
-    raw_name: &str,
-    size: u64,
-) -> AppResult<MobileFile> {
-    ensure_dirs(root)?;
-    validate_size(size)?;
-    let name = sanitize_file_name(raw_name);
-    let id = Uuid::new_v4().simple().to_string();
-    let temp = root.join(SUBDIR_TMP).join(format!("{id}.part"));
-    // 先建空文件，后续分块按偏移写入；失败时删除，避免留下孤儿。
-    File::create(&temp)?;
-    let now = now_iso();
-    let chunks = chunk_count(size) as i64;
-    let result = db.with_conn(|conn| {
-        let pending: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM mobile_files
-              WHERE device_id = ?1 AND direction = ?2 AND status = ?3",
-            params![device_id, DIRECTION_TO_DESKTOP, STATUS_PENDING],
-            |row| row.get(0),
-        )?;
-        if pending >= MAX_PENDING_UPLOADS {
-            return Err(AppError::Conflict("同时进行的上传过多，请稍后重试".into()));
-        }
-        conn.execute(
-            "INSERT INTO mobile_files
-               (id, device_id, direction, name, size, sha256, status, stored_path,
-                chunk_size, chunks, received_chunks, created_at, updated_at, completed_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, '', ?6, ?7, ?8, ?9, 0, ?10, ?10, NULL)",
-            params![
-                id,
-                device_id,
-                DIRECTION_TO_DESKTOP,
-                name,
-                size as i64,
-                STATUS_PENDING,
-                temp.to_string_lossy().to_string(),
-                CHUNK_BYTES as i64,
-                chunks,
-                now
-            ],
-        )?;
-        Ok(())
-    });
-    if let Err(error) = result {
-        let _ = fs::remove_file(&temp);
-        return Err(error);
-    }
-    load_file(db, &id)
-}
-
-/// 写入一个分块。只接受「下一块」或「上一块重写」：
-/// - `index == received_chunks`：正常推进；
-/// - `index + 1 == received_chunks`：手机端请求超时后的幂等重试。
-pub fn write_chunk(
-    db: &Db,
-    device_id: &str,
-    id: &str,
-    index: u64,
-    bytes: &[u8],
-) -> AppResult<MobileFile> {
+/// 删除记录并清理磁盘文件。手机端只能删自己的上传或任意 `to_phone` 记录；
+/// 桌面端命令层传 `None`（本机 UI 拥有全部权限）。
+pub fn delete_file(db: &Db, root: &Path, actor_device: Option<&str>, id: &str) -> AppResult<bool> {
+    // 与 complete 共用写连接锁，避免 rename 与记录删除交错留下孤儿。
     db.with_conn(|conn| {
         let row = conn
             .query_row(
                 &format!("SELECT {SELECT_COLUMNS} FROM mobile_files WHERE id = ?1"),
-                params![id],
-                |row| MobileFile::from_row(row),
+                [id],
+                MobileFile::from_row,
             )
             .optional()?
             .ok_or_else(|| AppError::NotFound("传输记录不存在".into()))?;
-
-        if row.direction != DIRECTION_TO_DESKTOP || row.device_id != device_id {
-            return Err(AppError::NotFound("传输记录不存在".into()));
+        if let Some(device) = actor_device {
+            let allowed = row.direction == DIRECTION_TO_PHONE
+                || (row.direction == DIRECTION_TO_DESKTOP && row.device_id == device);
+            if !allowed {
+                return Err(AppError::NotFound("传输记录不存在".into()));
+            }
         }
-        if row.status != STATUS_PENDING {
-            return Err(AppError::Conflict("该传输已结束".into()));
+        let mut paths = vec![PathBuf::from(&row.stored_path)];
+        if row.direction == DIRECTION_TO_DESKTOP {
+            paths.push(inbox_dir(root).join(stored_disk_name(id, &row.name)));
         }
-
-        let chunks = row.chunks.max(0) as u64;
-        if index >= chunks {
-            return Err(AppError::Validation("分块序号越界".into()));
+        for path in paths {
+            if !path.as_os_str().is_empty() && path.try_exists()? {
+                let safe = ensure_regular_file_inside(root, &path)?;
+                fs::remove_file(safe)?;
+            }
         }
-        let expected = expected_chunk_len(row.size.max(0) as u64, index);
-        if bytes.len() as u64 != expected {
-            return Err(AppError::Validation("分块长度与声明大小不一致".into()));
-        }
-
-        let received = row.received_chunks.max(0) as u64;
-        let advance = if index == received {
-            true
-        } else if index + 1 == received {
-            false
-        } else {
-            return Err(AppError::Conflict(format!(
-                "分块顺序错误：期望 {received}，收到 {index}"
-            )));
-        };
-
-        let path = PathBuf::from(&row.stored_path);
-        let mut file = OpenOptions::new().write(true).open(&path)?;
-        file.seek(SeekFrom::Start(index.saturating_mul(CHUNK_BYTES)))?;
-        file.write_all(bytes)?;
-        file.flush()?;
-
-        let next_received = if advance { received + 1 } else { received };
-        let now = now_iso();
-        conn.execute(
-            "UPDATE mobile_files SET received_chunks = ?1, updated_at = ?2 WHERE id = ?3",
-            params![next_received as i64, now, id],
-        )?;
-        Ok(MobileFile {
-            received_chunks: next_received as i64,
-            updated_at: now,
-            ..row
-        })
-    })
-}
-
-/// 完成上传：校验分块数/大小/哈希，原子改名到 inbox。
-pub fn complete_upload(db: &Db, root: &Path, device_id: &str, id: &str) -> AppResult<MobileFile> {
-    ensure_dirs(root)?;
-    let row = load_file(db, id)?;
-    if row.direction != DIRECTION_TO_DESKTOP || row.device_id != device_id {
-        return Err(AppError::NotFound("传输记录不存在".into()));
-    }
-    if row.status == STATUS_READY {
-        return Ok(row);
-    }
-    if row.status != STATUS_PENDING {
-        return Err(AppError::Conflict("该传输已结束".into()));
-    }
-    if row.received_chunks != row.chunks {
-        return Err(AppError::Conflict("分块尚未传完".into()));
-    }
-
-    let temp = PathBuf::from(&row.stored_path);
-    let meta = fs::symlink_metadata(&temp)?;
-    if meta.file_type().is_symlink() || !meta.is_file() {
-        return Err(AppError::Validation("上传临时文件不可用".into()));
-    }
-    if meta.len() != row.size.max(0) as u64 {
-        return Err(AppError::Validation("文件大小与声明不一致".into()));
-    }
-    let sha256 = sha256_file(&temp)?;
-
-    let destination = inbox_dir(root).join(stored_disk_name(id, &row.name));
-    fs::rename(&temp, &destination)?;
-    let now = now_iso();
-    db.with_conn(|conn| {
-        conn.execute(
-            "UPDATE mobile_files
-                SET status = ?1, sha256 = ?2, stored_path = ?3,
-                    updated_at = ?4, completed_at = ?4
-              WHERE id = ?5",
-            params![
-                STATUS_READY,
-                sha256,
-                destination.to_string_lossy().to_string(),
-                now,
-                id
-            ],
-        )?;
-        Ok(())
-    })?;
-    load_file(db, id)
-}
-
-/// 删除记录并清理磁盘文件。手机端只能删自己的上传或任意 `to_phone` 记录；
-/// 桌面端命令层传 `None`（本机 UI 拥有全部权限）。
-pub fn delete_file(db: &Db, root: &Path, actor_device: Option<&str>, id: &str) -> AppResult<bool> {
-    let row = load_file(db, id)?;
-    if let Some(device) = actor_device {
-        let allowed = row.direction == DIRECTION_TO_PHONE
-            || (row.direction == DIRECTION_TO_DESKTOP && row.device_id == device);
-        if !allowed {
-            return Err(AppError::NotFound("传输记录不存在".into()));
-        }
-    }
-
-    if !row.stored_path.is_empty() {
-        let path = PathBuf::from(&row.stored_path);
-        if path.exists() {
-            let safe = ensure_regular_file_inside(root, &path)?;
-            fs::remove_file(safe)?;
-        }
-    }
-
-    db.with_conn(|conn| {
         conn.execute("DELETE FROM mobile_files WHERE id = ?1", params![id])?;
-        Ok(())
-    })?;
-    Ok(true)
+        Ok(true)
+    })
 }
 
 /// 读取一个分块（`to_phone` 且 ready）。

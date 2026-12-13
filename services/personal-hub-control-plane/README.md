@@ -10,14 +10,27 @@ npm install
 npm run typecheck
 npm test
 # 本地开发（无 DB 时用内存仓储，仅演示）：
+npm run build
 TURN_SECRET=dev-only-secret-at-least-16 npm start
 # 完整栈（需要本机有 Docker）：
 cp .env.example .env  # 修改 TURN_SECRET
 docker compose up -d --build
 ```
 
+Compose 新建空库时挂载 [001 基础表](schema/sql/001_init.sql) 和 [002 配对申请](schema/sql/002_pairing_requests.sql)。已有 PostgreSQL 数据卷重启时不会重跑初始化脚本。旧环境先核对 `ph_pairing_requests` 及索引，若缺失，备份并在副本验证 002 后按部署变更流程补齐。回退服务时保留已有数据，不删除数据卷。
+
 schema 校验选型：**zod**（与 TS 类型推断契合，`.strict()` 拒绝任何未声明字段，
 阻断 privateKey / password / grant / 媒体正文进入云端）。
+
+## 配对审批与数据库验证
+
+[服务装配](src/services.ts) 为路由和独立服务创建同一组依赖。`createDeps` 保留路由使用的 `pairings`、`turn` 字段名。内存模式只用于本地演示。生产使用 [PostgreSQL 仓储](src/store/postgres/PostgresStores.ts)。
+
+申请、审批和惰性过期通过 `withPairingTransaction` 处理。决定时在同一连接内依次锁定申请、邀请和相关设备，重新读取状态。邀请消费、设备创建、申请终态和相应审计写入失败时整笔回滚。拒绝不会创建设备。过期状态先提交，再返回 410。发生网络中断时，手机先按申请 ID 查询原结果。已决定的申请再次决定会返回冲突。控制面的事务不包含桌面端本地保存。
+
+在本目录运行 `npm test`。如要验证真实 PostgreSQL，先将环境变量 `TASKDOCK_TEST_PG_BIN` 指向含 `initdb`、`pg_ctl` 和 `postgres` 的本地绝对目录。可选的 `TASKDOCK_TEST_PG_TMP` 指向已有可写临时父目录。以支持初始化数据库的普通账号运行。
+
+`npm test -- test/integration/pairing-postgres.test.ts` 只创建全新的临时集群，使用回环 HTTP 和动态端口。覆盖空库建表、旧库增量和重复执行、并发申请、并发决定、故障回滚、重启回读。未提供二进制目录时该组明确跳过，不计入通过。`GET /v1/health` 不检查迁移是否完整，部署时仍须按上文核对表和索引。
 
 ## 安全边界（不可破坏）
 

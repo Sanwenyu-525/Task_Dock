@@ -40,6 +40,7 @@ pub(crate) async fn handle_file_create(
     req: Request<Incoming>,
     ctx: Arc<ServerCtx>,
     peer: SocketAddr,
+    idempotent: bool,
 ) -> Response<Full<Bytes>> {
     let _permit = match acquire_inflight(&ctx).await {
         Ok(permit) => permit,
@@ -58,7 +59,12 @@ pub(crate) async fn handle_file_create(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let data = match decrypt_envelope(&key, files::AAD_FILE_CREATE, &envelope) {
+    let aad = if idempotent {
+        files::AAD_FILE_CREATE_IDEMPOTENT
+    } else {
+        files::AAD_FILE_CREATE
+    };
+    let data = match decrypt_envelope(&key, aad, &envelope) {
         Ok(value) => value,
         Err(reason) => {
             tracing::warn!("手机文件创建载荷解密失败: {reason}");
@@ -75,16 +81,34 @@ pub(crate) async fn handle_file_create(
             )
         }
     };
+    if idempotent && request.client_transfer_id.is_none() {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "缺少 clientTransferId",
+        );
+    }
 
     let db = ctx.db.clone();
     let root = ctx.state.files_root().to_path_buf();
     let device_id = device.id.clone();
     let result = tokio::task::spawn_blocking(move || {
-        files::create_upload(&db, &root, &device_id, &request.name, request.size)
+        if idempotent {
+            files::create_upload_idempotent(
+                &db,
+                &root,
+                &device_id,
+                &request.name,
+                request.size,
+                request.client_transfer_id.as_deref().unwrap_or(""),
+            )
+        } else {
+            files::create_upload(&db, &root, &device_id, &request.name, request.size)
+        }
     })
     .await;
     match result {
-        Ok(Ok(file)) => encrypted_response(&key, files::AAD_FILE_CREATE, json!({ "file": file })),
+        Ok(Ok(file)) => encrypted_response(&key, aad, json!({ "file": file })),
         Ok(Err(error)) => file_error(error),
         Err(join_error) => {
             tracing::warn!("手机文件创建任务异常: {join_error}");

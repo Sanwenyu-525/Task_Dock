@@ -7,9 +7,10 @@
 // - 失败静默（不弹 Toast），但状态落到同步页（最近结果 + 失败原因 + 下次重试）；
 // - 「本地保存成功」与「桌面端已确认」是两个状态：这里只推进同步结果，不修改本地记录。
 import { countAttachmentsForTransfer } from "../../db/attachments";
+import { readAutoSyncState, saveAutoSyncState, type AutoSyncState } from "../../db/autoSyncState";
 import { getSetting, setSetting } from "../../db/kv";
 import { countPendingSyncOps, countSyncConflicts, loadSyncResult, type SyncLastResult } from "../../db/sync";
-import { loadConnection, readToken } from "../../db/syncConnection";
+import { connectionSignal, isConnectionCancelled, readToken } from "../../db/syncConnection";
 import { isSyncing, syncNow } from "./engine";
 import { isLegacyConnection } from "./connectionState";
 import { subscribeLocalChange } from "./localChange";
@@ -25,9 +26,6 @@ export const AUTO_SYNC_BACKOFF_MS = [30_000, 60_000, 120_000, 300_000] as const;
 const KEY_ENABLED = "sync.auto.enabled";
 const KEY_WIFI_ONLY = "sync.auto.wifi_only";
 const KEY_TRANSFER_ATTACHMENTS = "sync.auto.transfer_attachments";
-const KEY_LAST_SUCCESS = "sync.auto.last_success_at";
-const KEY_FAILURES = "sync.auto.failures";
-const KEY_NEXT_ATTEMPT = "sync.auto.next_attempt_at";
 
 export interface AutoSyncSettings {
   /** 前台自动同步总开关（默认开：这是本次交付的核心效率能力） */
@@ -85,6 +83,7 @@ export type AutoSyncSkipReason =
   | "backoff"
   | "too_soon"
   | "background"
+  | "cancelled"
   | "ok";
 
 export interface AutoSyncDecisionInput {
@@ -160,6 +159,8 @@ export function describeSkipReason(reason: AutoSyncSkipReason): string {
       return "距上次成功同步不足 5 分钟";
     case "background":
       return "应用不在前台，已推迟到回前台";
+    case "cancelled":
+      return "配对已变更，本次同步已取消";
     case "ok":
       return "可同步";
   }
@@ -191,14 +192,27 @@ const statusListeners = new Set<StatusListener>();
 const completedListeners = new Set<CompletedListener>();
 let cachedStatus: SyncStatusSnapshot | null = null;
 let lastAutoNote: string | null = null;
+let cachedSignal: AbortSignal | null = null;
+
+function statusSignal(): AbortSignal {
+  const signal = connectionSignal();
+  if (cachedSignal !== signal) {
+    cachedStatus = null;
+    lastAutoNote = null;
+    cachedSignal = signal;
+  }
+  return signal;
+}
 
 export function getCachedSyncStatus(): SyncStatusSnapshot | null {
+  statusSignal();
   return cachedStatus;
 }
 
 export function subscribeSyncStatus(listener: StatusListener): () => void {
   statusListeners.add(listener);
-  if (cachedStatus) listener(cachedStatus);
+  const current = getCachedSyncStatus();
+  if (current) listener(current);
   return () => {
     statusListeners.delete(listener);
   };
@@ -224,7 +238,8 @@ function emitStatus(snapshot: SyncStatusSnapshot): void {
 }
 
 export async function loadSyncStatus(): Promise<SyncStatusSnapshot> {
-  const [pendingOps, pendingAttachments, conflictCount, lastResult, settings, lastSuccessRaw] =
+  const signal = statusSignal();
+  const [pendingOps, pendingAttachments, conflictCount, lastResult, settings, state] =
     await Promise.all([
       countPendingSyncOps().catch(() => 0),
       countAttachmentsForTransfer().catch(() => 0),
@@ -235,10 +250,10 @@ export async function loadSyncStatus(): Promise<SyncStatusSnapshot> {
         wifiOnly: true,
         autoTransferAttachments: false,
       })),
-      getSetting(KEY_LAST_SUCCESS).catch(() => null),
+      readAutoSyncState().catch(() => null),
     ]);
 
-  const lastSuccessAt = Number(lastSuccessRaw ?? 0) || 0;
+  const lastSuccessAt = state?.lastSuccessAt ?? 0;
   const syncing = isSyncing();
   const phase: SyncPhase = syncing
     ? "syncing"
@@ -261,7 +276,7 @@ export async function loadSyncStatus(): Promise<SyncStatusSnapshot> {
     lastAutoNote,
     updatedAt: Date.now(),
   };
-  emitStatus(snapshot);
+  if (!signal.aborted) emitStatus(snapshot);
   return snapshot;
 }
 
@@ -269,14 +284,14 @@ export async function loadSyncStatus(): Promise<SyncStatusSnapshot> {
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
-let runInFlight: Promise<AutoSyncOutcome> | null = null;
+let runInFlight: { signal: AbortSignal; task: Promise<AutoSyncOutcome> } | null = null;
 /** 应用是否在前台：只有前台才允许排定时器、发起自动请求（Android 不保证后台准点执行） */
 let foreground = false;
 /**
  * 后台期间发生过本地写入：outbox 本身已经是持久化的「待同步」状态，
  * 这个标记只用于回到前台时立即补一次检查，避免被「5 分钟最小间隔」吞掉。
  */
-let pendingWhileBackground = false;
+let pendingWhileBackground: AbortSignal | null = null;
 
 export interface AutoSyncOutcome {
   ran: boolean;
@@ -319,6 +334,7 @@ export function setAutoSyncForeground(active: boolean): void {
 }
 
 async function resumeAfterForeground(): Promise<void> {
+  const signal = connectionSignal();
   try {
     const settings = await loadAutoSyncSettings();
     if (!settings.enabled || !foreground) return;
@@ -327,7 +343,7 @@ async function resumeAfterForeground(): Promise<void> {
       countPendingSyncOps().catch(() => 0),
     ]);
     // 读库期间又退到后台：不排任何计时器
-    if (!foreground) return;
+    if (!foreground || signal.aborted) return;
     if (state.nextAttemptAt > Date.now()) {
       scheduleRetryAt(state.nextAttemptAt);
       return;
@@ -337,8 +353,8 @@ async function resumeAfterForeground(): Promise<void> {
       void runAutoSync("retry");
       return;
     }
-    if (pendingOps > 0 || pendingWhileBackground) {
-      pendingWhileBackground = false;
+    if (pendingOps > 0 || pendingWhileBackground === signal) {
+      pendingWhileBackground = null;
       requestAutoSync("foreground");
     }
   } catch {
@@ -349,32 +365,16 @@ async function resumeAfterForeground(): Promise<void> {
 function scheduleRetryAt(at: number): void {
   clearRetryTimer();
   if (!foreground) return;
+  const signal = connectionSignal();
   const delay = at - Date.now();
   retryTimer = setTimeout(
     () => {
       retryTimer = null;
-      if (!foreground) return;
+      if (!foreground || signal.aborted) return;
       void runAutoSync("retry");
     },
     Math.max(1_000, Math.min(delay, AUTO_SYNC_BACKOFF_MS[AUTO_SYNC_BACKOFF_MS.length - 1])),
   );
-}
-
-async function readAutoSyncState(): Promise<{
-  lastSuccessAt: number;
-  nextAttemptAt: number;
-  failures: number;
-}> {
-  const [lastSuccessRaw, nextAttemptRaw, failuresRaw] = await Promise.all([
-    getSetting(KEY_LAST_SUCCESS),
-    getSetting(KEY_NEXT_ATTEMPT),
-    getSetting(KEY_FAILURES),
-  ]);
-  return {
-    lastSuccessAt: Number(lastSuccessRaw ?? 0) || 0,
-    nextAttemptAt: Number(nextAttemptRaw ?? 0) || 0,
-    failures: Number(failuresRaw ?? 0) || 0,
-  };
 }
 
 /**
@@ -383,32 +383,35 @@ async function readAutoSyncState(): Promise<{
  * 不抛错：所有失败都折算成 outcome.error 并落到同步页状态。
  */
 export async function runAutoSync(reason: AutoSyncReason): Promise<AutoSyncOutcome> {
+  const signal = statusSignal();
   // 后台/刚被系统收走：一律不发网络请求。outbox 已是持久化待同步状态，
   // 回前台由 resumeAfterForeground 按实际条数补一次，不会丢数据。
   if (!foreground) {
-    pendingWhileBackground = true;
+    pendingWhileBackground = signal;
     lastAutoNote = `${describeSkipReason("background")}（${reason}）`;
     return { ran: false, reason: "background" };
   }
-  if (runInFlight) return runInFlight;
-  const task = executeAutoSync(reason).finally(() => {
-    runInFlight = null;
+  if (runInFlight?.signal === signal) return runInFlight.task;
+  const task = executeAutoSync(reason, signal).finally(() => {
+    if (runInFlight?.task === task) runInFlight = null;
   });
-  runInFlight = task;
+  runInFlight = { signal, task };
   return task;
 }
 
-async function executeAutoSync(reason: AutoSyncReason): Promise<AutoSyncOutcome> {
-  let outcome: AutoSyncOutcome;
+async function executeAutoSync(reason: AutoSyncReason, signal: AbortSignal): Promise<AutoSyncOutcome> {
+  const cancelled: AutoSyncOutcome = { ran: false, reason: "cancelled" };
+  let previous: AutoSyncState | undefined;
   try {
-    const [settings, connection, token, pendingOps, state] = await Promise.all([
+    const [settings, token, pendingOps, state] = await Promise.all([
       loadAutoSyncSettings(),
-      loadConnection(),
       readToken(),
       countPendingSyncOps().catch(() => 0),
       readAutoSyncState(),
     ]);
-    const paired = Boolean(connection) && !isLegacyConnection(connection);
+    if (signal.aborted) return cancelled;
+    previous = state;
+    const paired = Boolean(state.connection) && !isLegacyConnection(state.connection);
     const metering = probeNetworkMetering();
     const decision = decideAutoSync({
       settings,
@@ -423,40 +426,31 @@ async function executeAutoSync(reason: AutoSyncReason): Promise<AutoSyncOutcome>
     });
 
     if (!decision.run) {
-      const label =
-        decision.reason === "ok"
-          ? describeSkipReason(decision.reason)
-          : `${describeSkipReason(decision.reason)}`;
-      lastAutoNote = `${label}（${reason}）`;
-      outcome = { ran: false, reason: decision.reason };
-      return outcome;
+      lastAutoNote = `${describeSkipReason(decision.reason)}（${reason}）`;
+      return { ran: false, reason: decision.reason };
     }
 
     // 判定与真正发请求之间可能过去了几百毫秒（读库/网络探测）：执行前复查前台与开关。
     // 退后台只取消定时器，无法中断已经开始的请求；但绝不能在这里新起一个。
-    if (!foreground) {
-      pendingWhileBackground = true;
-      lastAutoNote = `${describeSkipReason("background")}（${reason}）`;
-      outcome = { ran: false, reason: "background" };
-      return outcome;
-    }
     const latestSettings = await loadAutoSyncSettings().catch(() => settings);
+    if (signal.aborted) return cancelled;
+    if (!foreground) {
+      pendingWhileBackground = signal;
+      lastAutoNote = `${describeSkipReason("background")}（${reason}）`;
+      return { ran: false, reason: "background" };
+    }
     if (!latestSettings.enabled) {
       lastAutoNote = `${describeSkipReason("disabled")}（${reason}）`;
-      outcome = { ran: false, reason: "disabled" };
-      return outcome;
+      return { ran: false, reason: "disabled" };
     }
 
     const result = await syncNow();
-    const now = Date.now();
+    await saveAutoSyncState(signal, {
+      connection: state.connection, lastSuccessAt: Date.now(), failures: 0, nextAttemptAt: 0,
+    });
+    if (signal.aborted) return cancelled;
     clearRetryTimer();
-    await Promise.all([
-      setSetting(KEY_LAST_SUCCESS, String(now)),
-      setSetting(KEY_FAILURES, "0"),
-      setSetting(KEY_NEXT_ATTEMPT, "0"),
-    ]);
     lastAutoNote = `自动同步完成（${reason}）：接收 ${result.applied}，发送 ${result.pushed}`;
-    outcome = { ran: true, reason: "ok", result };
     for (const listener of completedListeners) {
       try {
         listener(result);
@@ -464,16 +458,21 @@ async function executeAutoSync(reason: AutoSyncReason): Promise<AutoSyncOutcome>
         // 订阅方异常不影响同步
       }
     }
-    return outcome;
+    return { ran: true, reason: "ok", result };
   } catch (error) {
+    if (signal.aborted || isConnectionCancelled(error)) return cancelled;
     const message = error instanceof Error ? error.message : String(error);
-    const state = await readAutoSyncState().catch(() => ({ failures: 0 } as {
-      failures: number;
-    }));
-    const failures = (state.failures ?? 0) + 1;
+    const failures = (previous?.failures ?? 0) + 1;
     const next = Date.now() + backoffForFailure(failures);
-    await setSetting(KEY_FAILURES, String(failures)).catch(() => undefined);
-    await setSetting(KEY_NEXT_ATTEMPT, String(next)).catch(() => undefined);
+    if (previous) {
+      try {
+        await saveAutoSyncState(signal, { ...previous, failures, nextAttemptAt: next });
+      } catch (writeError) {
+        // 存储失败时仍保留本次失败原因并在前台计时；过期轮次绝不安排新重试。
+        if (isConnectionCancelled(writeError)) return cancelled;
+      }
+    }
+    if (signal.aborted) return cancelled;
     // 文案必须与实际行为一致：前台有定时器时才是「X 秒后重试」；否则只能说「下次满足条件」
     lastAutoNote = foreground
       ? `自动同步失败（${reason}）：${message}；${Math.round(
@@ -481,10 +480,9 @@ async function executeAutoSync(reason: AutoSyncReason): Promise<AutoSyncOutcome>
         )} 秒后重试`
       : `自动同步失败（${reason}）：${message}；下次满足条件时重试`;
     if (foreground) scheduleRetryAt(next);
-    outcome = { ran: true, reason: "ok", error: message };
-    return outcome;
+    return { ran: true, reason: "ok", error: message };
   } finally {
-    await loadSyncStatus().catch(() => undefined);
+    if (!signal.aborted) await loadSyncStatus().catch(() => undefined);
   }
 }
 
@@ -495,24 +493,26 @@ async function executeAutoSync(reason: AutoSyncReason): Promise<AutoSyncOutcome>
  * 因此连续输入 10 条收集箱也只会触发一次同步。
  */
 export function requestAutoSync(reason: AutoSyncReason): void {
+  const signal = connectionSignal();
   // 后台不发请求，也不排计时器：只记录「回前台需要补一次」。
   if (!foreground) {
-    pendingWhileBackground = true;
+    pendingWhileBackground = signal;
     return;
   }
   void (async () => {
     try {
       const settings = await loadAutoSyncSettings();
-      if (!settings.enabled) return;
+      if (!settings.enabled || signal.aborted) return;
       // 读设置期间退到后台：不再设防抖计时（否则 8 秒后仍会发起请求）
       if (!foreground) {
-        pendingWhileBackground = true;
+        pendingWhileBackground = signal;
         return;
       }
-      cancelAutoSync();
+      // 只合并编辑触发的防抖；退避期间的编辑不能取消已排定的重试。
+      if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         debounceTimer = null;
-        void runAutoSync(reason);
+        if (!signal.aborted) void runAutoSync(reason);
       }, AUTO_SYNC_DEBOUNCE_MS);
     } catch {
       // 读设置失败视为关闭，不启动任何网络行为

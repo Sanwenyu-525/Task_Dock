@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   },
   uploadCalls: 0,
   importCalls: 0,
+  importFailure: null as unknown,
 }));
 
 vi.mock("../../../db/life", () => ({
@@ -35,6 +36,11 @@ vi.mock("../../../db/life", () => ({
     state.link.transferState = "transferred";
   }),
   setDocumentLinkTransferState: vi.fn(async (_linkId: string, next: (typeof state.link)["transferState"]) => {
+    state.link.transferState = next;
+  }),
+  forgetDocumentFileUpload: vi.fn(async (_linkId: string, _remoteFileId: string, next: "local" | "missing") => {
+    state.link.remoteRef = null;
+    state.link.remoteSource = null;
     state.link.transferState = next;
   }),
 }));
@@ -53,6 +59,7 @@ vi.mock("../../sync/files", () => ({
   createFileClient: vi.fn(() => ({
     importToShelf: vi.fn(async () => {
       state.importCalls += 1;
+      if (state.importFailure) throw state.importFailure;
       return state.importCalls === 1
         ? Promise.reject(new Error("shelf unavailable"))
         : { shelf_item_id: "shelf-1", name: "小票.jpg", size: 1024 };
@@ -82,13 +89,16 @@ vi.mock("expo-file-system", () => ({
 }));
 
 import { sendReceiptToDesktop } from "../receiptTransfer";
-import { setDocumentLinkTransferState, markDocumentFileUploaded } from "../../../db/life";
+import { setDocumentLinkTransferState, markDocumentFileUploaded, forgetDocumentFileUpload } from "../../../db/life";
 import { uploadLocalFile } from "../../sync/fileIo";
+import { FileHttpError } from "../../sync/transferError";
+import { normalizeTlsFingerprint } from "../../sync/pairing";
 
 beforeEach(() => {
   state.fileExists = true;
   state.uploadCalls = 0;
   state.importCalls = 0;
+  state.importFailure = null;
   state.link = {
     id: "link-1",
     ownerType: "event",
@@ -107,6 +117,51 @@ beforeEach(() => {
 });
 
 describe("票据原图传输", () => {
+  it("取消发生在开始前时不创建上传，不更改原图状态", async () => {
+    await expect(sendReceiptToDesktop("link-1", { isCancelled: () => true })).rejects.toThrow("已取消");
+    expect(uploadLocalFile).not.toHaveBeenCalled();
+    expect(state.link.transferState).toBe("local");
+  });
+
+  it("缺少TLS指纹时fail-closed，不上传也不清除本机原图", async () => {
+    vi.mocked(normalizeTlsFingerprint).mockReturnValueOnce(null);
+    await expect(sendReceiptToDesktop("link-1")).rejects.toThrow("TLS 指纹");
+    expect(uploadLocalFile).not.toHaveBeenCalled();
+    expect(state.link.transferState).toBe("local");
+  });
+
+  it("断网时原图和本地关联保持可重试", async () => {
+    vi.mocked(uploadLocalFile).mockRejectedValueOnce(new Error("network offline"));
+    await expect(sendReceiptToDesktop("link-1")).rejects.toThrow("network offline");
+    expect(state.link).toMatchObject({ remoteRef: null, localUri: "/data/receipt.jpg", transferState: "local" });
+  });
+
+  it("继续导入确认文件404后清除过期引用，下一次从本机原图重新发送", async () => {
+    state.link.remoteRef = "expired-file";
+    state.link.remoteSource = "file";
+    state.link.transferState = "metadata_only";
+    state.importFailure = new FileHttpError(404, "not_found");
+    await expect(sendReceiptToDesktop("link-1")).rejects.toThrow("请重新点击");
+    expect(forgetDocumentFileUpload).toHaveBeenCalledWith("link-1", "expired-file", "local");
+    expect(uploadLocalFile).not.toHaveBeenCalled();
+    state.importFailure = null;
+    await expect(sendReceiptToDesktop("link-1")).resolves.toMatchObject({ shelfItemId: "shelf-1" });
+    expect(uploadLocalFile).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([[401, "unauthorized"], [403, "forbidden"], [404, "not_supported"]] as const)(
+    "HTTP %s/%s不能被当作记录过期而清除引用或重复上传", async (status, code) => {
+      state.link.remoteRef = "existing-file";
+      state.link.remoteSource = "file";
+      state.link.transferState = "metadata_only";
+      state.importFailure = new FileHttpError(status, code);
+      await expect(sendReceiptToDesktop("link-1")).rejects.toThrow();
+      expect(forgetDocumentFileUpload).not.toHaveBeenCalled();
+      expect(uploadLocalFile).not.toHaveBeenCalled();
+      expect(state.link.remoteRef).toBe("existing-file");
+    },
+  );
+
   it("本机原文件缺失：落 missing 并明确报错，不假装上传成功", async () => {
     state.fileExists = false;
     await expect(sendReceiptToDesktop("link-1")).rejects.toThrow(/原图已缺失/);

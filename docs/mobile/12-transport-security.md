@@ -1,9 +1,6 @@
 # 传输安全（TLS-only + SPKI 指纹固定，协议 v2）
 
-> 状态：**代码已实现并集成**（2026-11-12，`integration/mobile-final-acceptance`）。
-> 证据来自 Rust/TS 自动化测试、`expo prebuild` 清单核验、Debug APK 构建，以及
-> 2026-11-12 晚的真机 fail-closed 走查（vivo V2323A / Android 16）。
-> **v2 扫码配对与同步端到端真机复验未执行**（当时桌面端未运行），本文不把构建层结论写成真机结论。
+> TLS v2 于 2026-11-12 集成。2026-11-13 在 vivo V2323A 上经 ADB 转发验证了配对、同步和文件互传，见 §9。2026-12-06 的 Windows 签名密钥隔离修复见 §3。
 >
 > 本文是手机端安全要求的索引与偏差清单；协议字段与端点细节见
 > [06-pairing.md](06-pairing.md)、[07-sync.md](07-sync.md)、[08-file-transfer.md](08-file-transfer.md)。
@@ -47,6 +44,8 @@
   - `untrusted_root_fails_handshake`（不受信根证书握手失败）
   - `generates_loadable_identity_with_stable_fingerprint`、`corrupted_files_are_regenerated`、
     `fingerprint_matches_spki_of_signing_key`（指纹与 SPKI 一致）
+
+Windows 互传服务的签名密钥必须与发出的叶证书对应，也必须承受同一 Windows 账户同时运行多个桌面实例。桌面依赖补丁为每次导入创建独立的密钥容器。每个实例都需要经过外部客户端的真实握手验证，只核对磁盘公钥或配对二维码不足以发现运行时签名错误。见 [ADR 0035](../adr/0035-windows-mobile-tls-identity.md)。
 
 ## 4. 手机端：强制 HTTPS + 指纹比对
 
@@ -130,6 +129,8 @@ cause 链识别 `CertificateException` 并返回 `E_PIN_MISMATCH`（`SecureHttpM
 | 真机 v2 配对 + 同步 + 文件互传端到端 | TLS-only + SPKI 固定 + 叶证书 | vivo V2323A/Android16 ↔ 真实桌面服务（`adb reverse` 通道）：TLS 握手 200、深链预置指纹配对、双向同步（push 桌面落库 / pull cursor 0→3）、文件互传双向 SHA-256 一致、撤销即时 401、撤销后重配对恢复 | **PASS（真机 2026-11-13）** |
 
 ## 变更记录
+
+- 2026-12-06，Windows 多进程签名密钥隔离修复通过双进程并存验证。vivo V2323A 分别使用 TLS 1.2、1.3 完成握手，错误的 SPKI 被拒绝。真实桌面服务重启后，证书和私钥与修复前逐字节一致；手机经普通 Wi-Fi 完成应用内配对和双向文件传输。
 
 - 2026-11-12 首版：整合 `agent/mobile-stability-fix` 的 TLS v2 成果与集成期审计修复，
   把散落在 06/07/08 的安全要求收成单一索引，并列出 6 项已知偏差与 1 项真机阻塞。

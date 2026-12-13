@@ -17,7 +17,7 @@
 | [05-build.md](05-build.md) | Windows 构建 Android 的工具链、版本管理、产物校验、故障表 | `docs/DEVELOPMENT.md` |
 | [06-pairing.md](06-pairing.md) | 配对协议、二维码/深链、令牌存储、安全偏差与验收证据 | `docs/ARCHITECTURE.md` 手机配对章 |
 | [07-sync.md](07-sync.md) | 任务 / 收集箱 / 笔记双向增量同步、载荷加密、冲突处理、真机验收 | `docs/ARCHITECTURE.md` 手机同步章 |
-| [08-file-transfer.md](08-file-transfer.md) | 文件互传 v1：双向分块加密、SAF 接收目录、桌面文件列表与验收 | `docs/ARCHITECTURE.md` 手机文件互传章 |
+| [08-file-transfer.md](08-file-transfer.md) | 文件互传：幂等上传、完成对账、下载校验、本机任务与共享发件箱权限 | `docs/ARCHITECTURE.md` 手机文件互传章 |
 | [09-share-receive.md](09-share-receive.md) | 系统分享接收（2026-11-12 文本-only 规范；已扩展为文本/图片/文件/多选，见 14） | —（手机端专项） |
 | [10-widget.md](10-widget.md) | 主屏小组件 2×2 / 4×2：快照、点击路由、刷新与主题 | —（手机端专项） |
 | [11-background-sync-design.md](11-background-sync-design.md) | 后台/自动同步方案评估（设计；前台自动同步已落地，见 14 §7） | — |
@@ -65,8 +65,7 @@
   发送 21 条通过。
 - 收集箱 / 笔记同步（2026-11-09 物理机）：笔记整篇双向、收集箱仅 `inbox`（handled 为
   墓碑）、真机 push/pull 与恢复通过；后台/自动同步仍未实现，详见 [07-sync.md](07-sync.md)。
-- 文件互传（2026-11-09 物理机）：双向分块加密、SAF 接收目录、打开预览与删除清理；
-  真机下载 640B 内容一致、上传 54B SHA-256 一致，详见 [08-file-transfer.md](08-file-transfer.md)。
+- 文件互传支持幂等上传、完成对账、SAF 接收和持久化前台任务。2026-12-06 在 Android 16 真机经 Wi-Fi 核对双向文件摘要，并验证了强制结束后的续传、取消和本机隐藏。详见 [08-file-transfer.md](08-file-transfer.md)。
 - 任务：新建 / 编辑 / 完成 / 软删除 / 优先级 / 分类 / 标签 / 截止时间 / 提前提醒
 - 重复任务：按日/周/月推进期次，完成只推进不落地为「已完成」
 - 列表：今天 / 本周 / 以后 / 无日期 / 已完成分组，逾期提示，搜索（标题、描述、分类、标签）
@@ -74,9 +73,7 @@
 - 设置：主题三态、通知权限状态与申请、测试通知、本地数据概览
 - 提醒：本地通知排期（上限 64）、启动对账、通知动作「完成 / 10 分钟后」、处理完收起通知
 - 数据：SQLite v5（WAL）、迁移事务化、`rev` 自增、`outbox` 同事务入队
-- 传输安全（2026-11-12，协议 v2）：TLS-only 监听 + 证书 SPKI 指纹固定 + 移除明文放行；
-  真机复验未执行（无连接设备），单测/类型检查证据见
-  [06-pairing.md](06-pairing.md) §8
+- 传输安全（协议 v2）使用 TLS 和固定的证书 SPKI。2026-12-06 在 Windows 签名密钥隔离修复后，以原有证书完成了 Android 真机配对与文件传输。参见 [06-pairing.md](06-pairing.md) 和 [12-transport-security.md](12-transport-security.md)。
 - 自动化测试（2026-11-12 集成后）：`npm test`（vitest）**118 例**，覆盖协议/加密/客户端/
   DB 迁移/同步编排（95）与小组件快照/深链白名单/分享载荷队列纯函数（23）；
   `npm run typecheck` 通过。真机运行时仍待验证，见 [04-testing.md](04-testing.md)。

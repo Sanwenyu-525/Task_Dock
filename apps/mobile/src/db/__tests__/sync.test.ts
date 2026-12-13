@@ -1,8 +1,8 @@
 // 同步落库层测试：pull 应用 / 墓碑版本比较 / outbox 原子性 / push 结算 / 冲突。
 // 全部走真实 SQL（node:sqlite harness），业务代码 db/sync.ts 原样运行。
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Change, Op } from "../../lib/sync/protocol";
+import type { Change } from "../../lib/sync/protocol";
 import {
   applyPullChanges,
   buildPendingOps,
@@ -17,7 +17,6 @@ import {
   saveSyncCursor,
   saveSyncResult,
   settlePush,
-  type PendingOp,
 } from "../sync";
 import { closeDatabase, getDatabase, openDatabase } from "../database";
 
@@ -43,17 +42,6 @@ function taskChange(overrides: Partial<Change> = {}): Change {
       completedAt: null,
     },
     updated_at: 100,
-    ...overrides,
-  };
-}
-
-function pushOp(overrides: Partial<Op> = {}): Op {
-  return {
-    op_id: "op-1",
-    entity: "task",
-    id: "t-1",
-    base_rev: 0,
-    patch: { title: "本机标题" },
     ...overrides,
   };
 }
@@ -229,42 +217,93 @@ describe("applyPullChanges", () => {
 
 describe("settlePush", () => {
   it("ack 清空对应 outbox（含更早的多行）", async () => {
+    await applyPullChanges([taskChange()]);
     await insertOutbox([
       { opId: "op-1", entity: "task", targetId: "t-1", type: "update", createdAt: 10 },
       { opId: "op-2", entity: "task", targetId: "t-1", type: "update", createdAt: 20 },
     ]);
-    const pending: PendingOp[] = [
-      {
-        op: pushOp({ op_id: "op-1" }),
-        entity: "task",
-        targetId: "t-1",
-        maxCreatedAt: 20,
-      },
-    ];
-    await settlePush({ ack: ["op-1"], conflicts: [] }, pending);
+    const pending = await buildPendingOps();
+    await settlePush({ ack: [pending[0].op.op_id], conflicts: [] }, pending);
     expect(await countPendingSyncOps()).toBe(0);
   });
 
-  it("同步期间的新编辑（created_at > maxCreatedAt）不被误删", async () => {
+  it("同步期间时间递增的新编辑不被误删", async () => {
+    await applyPullChanges([taskChange()]);
     await insertOutbox([
       { opId: "op-1", entity: "task", targetId: "t-1", type: "update", createdAt: 10 },
     ]);
+    const pending = await buildPendingOps();
     // push 在途时用户又改了一次（新的 outbox 行）。
     await insertOutbox([
       { opId: "op-2", entity: "task", targetId: "t-1", type: "update", createdAt: 99 },
     ]);
-    await settlePush(
-      { ack: ["op-1"], conflicts: [] },
-      [{ op: pushOp({ op_id: "op-1" }), entity: "task", targetId: "t-1", maxCreatedAt: 10 }],
-    );
+    await settlePush({ ack: ["op-1"], conflicts: [] }, pending);
     const remaining = await getDatabase().getFirstAsync<{ op_id: string; created_at: number }>(
       "SELECT op_id, created_at FROM outbox",
     );
     expect(remaining).toEqual({ op_id: "op-2", created_at: 99 });
   });
 
-  it("冲突写入 sync_conflicts 并清空本批 outbox", async () => {
-    await insertOutbox([{ opId: "op-c", entity: "task", targetId: "t-1", type: "update", createdAt: 5 }]);
+  it.each(["ack", "conflict"])("%s 只结算本批成员，保留同毫秒和时钟回拨后的在途写入", async (mode) => {
+    await applyPullChanges([taskChange({ rev: 4 })]);
+    const row = { entity: "task", targetId: "t-1", type: "update", baseRev: 4, createdAt: 10 };
+    await insertOutbox([{ ...row, opId: "sent" }]);
+    const pending = await buildPendingOps();
+    await insertOutbox([{ ...row, opId: "same" }, { ...row, opId: "earlier", createdAt: 9 }]);
+    await settlePush(
+      mode === "ack"
+        ? { ack: ["sent"], conflicts: [] }
+        : { ack: [], conflicts: [{ op_id: "sent", reason: "revision_mismatch", server_record: taskChange({ rev: 5 }) }] },
+      pending,
+    );
+    const rows = await getDatabase().getAllAsync("SELECT op_id, state FROM outbox ORDER BY rowid");
+    expect(rows).toEqual([
+      ...(mode === "conflict" ? [{ op_id: "sent", state: "conflict" }] : []),
+      { op_id: "same", state: "pending" },
+      { op_id: "earlier", state: "pending" },
+    ]);
+    expect((await buildPendingOps())[0].op).toMatchObject({ op_id: "earlier", base_rev: 4 });
+  });
+
+  it("长队列按批结算，保留同记录的历史冲突行", async () => {
+    const db = getDatabase();
+    await db.execAsync(`
+      WITH RECURSIVE ops(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM ops WHERE n < 1200)
+      INSERT INTO outbox (op_id, entity, target_id, payload, created_at, state)
+        SELECT 'op-' || n, 'capture', 'c-1', '{"type":"delete"}', n,
+               CASE WHEN n = 0 THEN 'conflict' ELSE 'pending' END FROM ops;
+      INSERT INTO sync_conflicts (op_id, entity, target_id, reason, created_at)
+        VALUES ('old-batch', 'capture', 'c-1', 'revision_mismatch', 0)`);
+    const pending = await buildPendingOps();
+    const run = vi.spyOn(db, "runAsync");
+    try {
+      await settlePush({ ack: [pending[0].op.op_id], conflicts: [] }, pending);
+      expect(run.mock.calls.length).toBeLessThan(10);
+    } finally {
+      run.mockRestore();
+    }
+    expect(await db.getAllAsync("SELECT op_id, state FROM outbox")).toEqual([{ op_id: "op-0", state: "conflict" }]);
+  });
+
+  it("重配后只在同目标重新编辑且成功确认时解除旧孤立守卫", async () => {
+    await applyPullChanges([taskChange({ rev: 4 })]);
+    const row = { entity: "task", targetId: "t-1", type: "update", createdAt: 10 };
+    await insertOutbox([{ ...row, opId: "old" }, { ...row, opId: "other", targetId: "t-2" }]);
+    await getDatabase().runAsync("UPDATE outbox SET state = 'conflict'");
+    await resetSyncState();
+    expect(await buildPendingOps()).toEqual([]);
+    await insertOutbox([{ ...row, opId: "new" }]);
+    const pending = await buildPendingOps();
+    await settlePush({ ack: ["old"], conflicts: [] }, pending);
+    expect((await applyPullChanges([taskChange()])).skipped).toBe(1);
+    await settlePush({ ack: ["new"], conflicts: [] }, pending);
+    expect((await applyPullChanges([taskChange(), taskChange({ rev: 2 })])).applied).toBe(2);
+    expect(await getDatabase().getAllAsync("SELECT op_id FROM outbox")).toEqual([{ op_id: "other" }]);
+  });
+
+  it("冲突写入 sync_conflicts 并锁住本批 outbox", async () => {
+    await applyPullChanges([taskChange({ rev: 3 })]);
+    await insertOutbox([{ opId: "op-c", entity: "task", targetId: "t-1", baseRev: 3, type: "update", createdAt: 5 }]);
     await settlePush(
       {
         ack: [],
@@ -276,7 +315,7 @@ describe("settlePush", () => {
           },
         ],
       },
-      [{ op: pushOp({ op_id: "op-c", base_rev: 3 }), entity: "task", targetId: "t-1", maxCreatedAt: 5 }],
+      await buildPendingOps(),
     );
     expect(await countSyncConflicts()).toBe(1);
     expect(await countPendingSyncOps()).toBe(0);
@@ -287,17 +326,18 @@ describe("settlePush", () => {
 });
 
 describe("buildPendingOps", () => {
-  it("同记录多行 outbox 合并为一次 push，取最早 op_id 与 base_rev", async () => {
+  it("同记录多行合并后使用最后插入的 op_id，保留最早 base_rev，原样重试不换键", async () => {
     await applyPullChanges([taskChange({ id: "t-1", rev: 4 })]);
     await insertOutbox([
       { opId: "op-first", entity: "task", targetId: "t-1", baseRev: 4, type: "update", createdAt: 10 },
-      { opId: "op-second", entity: "task", targetId: "t-1", baseRev: 4, type: "update", createdAt: 20 },
+      { opId: "op-second", entity: "task", targetId: "t-1", baseRev: 5, type: "update", createdAt: 20 },
     ]);
     const pending = await buildPendingOps();
     expect(pending).toHaveLength(1);
-    expect(pending[0].op.op_id).toBe("op-first");
+    expect(pending[0].op.op_id).toBe("op-second");
     expect(pending[0].op.base_rev).toBe(4);
-    expect(pending[0].maxCreatedAt).toBe(20);
+    expect(pending[0].outboxOpIds).toEqual(["op-first", "op-second"]);
+    expect(await buildPendingOps()).toEqual(pending);
     // 补丁取当前完整行（本地最终状态）。
     expect(pending[0].op.patch.title).toBe("任务一");
   });
@@ -328,12 +368,29 @@ describe("buildPendingOps", () => {
 });
 
 describe("冲突处理", () => {
+  it.each([null, taskChange({ rev: 2, deleted: true })])("新编辑存在时不按旧冲突删除本机记录（%#）", async (server) => {
+    await applyPullChanges([taskChange()]);
+    const row = { entity: "task", targetId: "t-1", type: "update", createdAt: 5 };
+    await insertOutbox([{ ...row, opId: "sent" }]);
+    const pending = await buildPendingOps();
+    await insertOutbox([{ ...row, opId: "new" }]);
+    await settlePush({
+      ack: [],
+      conflicts: [{ op_id: "sent", reason: server ? "deleted_on_server" : "record_missing", server_record: server }],
+    }, pending);
+    const [conflict] = await listSyncConflicts();
+    await expect(resolveConflictWithServer(conflict)).rejects.toThrow(/本机.*编辑/);
+    expect((await taskRow("t-1"))?.deleted_at).toBeNull();
+    expect(await countSyncConflicts()).toBe(1);
+    expect((await buildPendingOps())[0].op.op_id).toBe("new");
+  });
+
   it("采用桌面端：应用服务端版本并删除冲突记录", async () => {
     await applyPullChanges([taskChange({ id: "t-1", rev: 2 })]);
     await insertOutbox([{ opId: "op-c", entity: "task", targetId: "t-1", type: "update", createdAt: 5 }]);
     await settlePush(
       { ack: [], conflicts: [{ op_id: "op-c", reason: "revision_mismatch", server_record: taskChange({ id: "t-1", rev: 7, fields: { ...taskChange().fields, title: "桌面版" } }) }] },
-      [{ op: pushOp({ op_id: "op-c" }), entity: "task", targetId: "t-1", maxCreatedAt: 5 }],
+      await buildPendingOps(),
     );
     const conflicts = await listSyncConflicts();
     await resolveConflictWithServer(conflicts[0]);
@@ -349,7 +406,7 @@ describe("冲突处理", () => {
     await insertOutbox([{ opId: "op-c", entity: "task", targetId: "t-1", type: "update", createdAt: 5 }]);
     await settlePush(
       { ack: [], conflicts: [{ op_id: "op-c", reason: "record_missing", server_record: null }] },
-      [{ op: pushOp({ op_id: "op-c" }), entity: "task", targetId: "t-1", maxCreatedAt: 5 }],
+      await buildPendingOps(),
     );
     const conflicts = await listSyncConflicts();
     await resolveConflictWithServer(conflicts[0]);
@@ -363,7 +420,7 @@ describe("冲突处理", () => {
     await insertOutbox([{ opId: "op-c", entity: "task", targetId: "t-1", type: "update", createdAt: 5 }]);
     await settlePush(
       { ack: [], conflicts: [{ op_id: "op-c", reason: "revision_mismatch", server_record: taskChange({ id: "t-1", rev: 7 }) }] },
-      [{ op: pushOp({ op_id: "op-c" }), entity: "task", targetId: "t-1", maxCreatedAt: 5 }],
+      await buildPendingOps(),
     );
     const conflicts = await listSyncConflicts();
     await resolveConflictWithLocal(conflicts[0]);
@@ -377,10 +434,10 @@ describe("冲突处理", () => {
   it("保留本机且本地已删除：重新入队删除墓碑", async () => {
     await applyPullChanges([taskChange({ id: "t-1", rev: 2 })]);
     await getDatabase().runAsync("UPDATE tasks SET deleted_at = 55 WHERE id = 't-1'");
-    await insertOutbox([{ opId: "op-c", entity: "task", targetId: "t-1", type: "update", createdAt: 5 }]);
+    await insertOutbox([{ opId: "op-c", entity: "task", targetId: "t-1", type: "delete", createdAt: 5 }]);
     await settlePush(
       { ack: [], conflicts: [{ op_id: "op-c", reason: "revision_mismatch", server_record: taskChange({ id: "t-1", rev: 7 }) }] },
-      [{ op: pushOp({ op_id: "op-c" }), entity: "task", targetId: "t-1", maxCreatedAt: 5 }],
+      await buildPendingOps(),
     );
     const conflicts = await listSyncConflicts();
     await resolveConflictWithLocal(conflicts[0]);

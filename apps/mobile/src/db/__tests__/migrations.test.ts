@@ -1,4 +1,4 @@
-// 迁移测试：v1→v12 全序列在真实 SQLite（node:sqlite 内存库）上执行，
+// 迁移测试：v1→v13 全序列在真实 SQLite（node:sqlite 内存库）上执行，
 // 验证 schema 演进与既有数据保留。业务代码（schema.ts + database.ts）原样运行。
 import { beforeEach, describe, expect, it } from "vitest";
 import * as SQLite from "expo-sqlite";
@@ -22,15 +22,24 @@ beforeEach(async () => {
   await closeDatabase();
 });
 
-describe("迁移 v1→v12", () => {
+describe("迁移 v1→v13", () => {
   it("迁移到最新版本且序列连续", async () => {
     await openDatabase();
     const row = await rawFirst<{ user_version: number }>("PRAGMA user_version");
     expect(row?.user_version).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(12);
+    expect(SCHEMA_VERSION).toBe(13);
     expect(MIGRATIONS.map((migration) => migration.version)).toEqual([
-      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
     ]);
+  });
+
+  it("v13 文件任务表保留身份、远端与本地结果并约束状态", async () => {
+    await openDatabase();
+    const columns = (await rawAll<{ name: string }>("PRAGMA table_info(file_transfer_tasks)")).map((row) => row.name);
+    expect(columns).toEqual(expect.arrayContaining(["id", "identity", "remote_id", "remote_json", "local_uri", "state", "error", "hidden"]));
+    expect(columns).not.toContain("token");
+    await expect(rawRun(`INSERT INTO file_transfer_tasks (id, identity, kind, name, size, state, created_at, updated_at)
+      VALUES ('bad', 'desktop/device', 'download', 'a.txt', 1, 'invented', 1, 1)`)).rejects.toThrow();
   });
 
   it("v10 新增生活四表与查询索引，v11 补票据远端引用，v12 补延后表与金额精度", async () => {

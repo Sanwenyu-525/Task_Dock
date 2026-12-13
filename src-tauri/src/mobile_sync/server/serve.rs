@@ -73,8 +73,13 @@ pub async fn serve(
     // 监听器已停止：中止遗留连接任务，保证端口与连接额度随服务关闭一起回收。
     drop(listener);
     let leftover = conns.len();
-    for handle in conns.drain(..) {
+    for handle in &conns {
         handle.abort();
+    }
+    // 等取消真正完成，释放连接所持的 ServerCtx/TLS 身份；只发 abort 后直接退出会
+    // 在应用最终退出时遗留尚未析构的系统密钥容器。上层 shutdown 对整条收尾设时限。
+    for handle in conns.drain(..) {
+        let _ = handle.await;
     }
     if leftover > 0 {
         tracing::info!("手机接入关闭：已中止 {leftover} 个在途连接任务");

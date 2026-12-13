@@ -16,7 +16,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { ControlPlaneConfig } from '../config.js';
 import type { CreateInvitation } from '../schema/validation.js';
 import { fingerprintOfPublicKey, sha256Hex } from '../crypto/signatures.js';
-import type { Stores } from '../store/interfaces.js';
+import type { PairingTransaction, Stores } from '../store/interfaces.js';
 import type {
   DeviceRecord,
   PairingInvitationRecord,
@@ -85,10 +85,13 @@ export class PairingInvitationStore {
    * 即「PC 本机批准」之后。禁止在路由层或任何 Android 可达路径中直接调用；
    * 路由层已移除 `/v1/invitations/consume`（见契约 §0 与 P3 安全修复）。
    *
-   * 入参是已经验签并落库的 PairingRequestRecord，不是外部请求体。
+   * 申请和邀请由审批事务锁定并核对过期时间，消费、建设备和审计都沿用该事务。
    */
   async consumeInvitation(
+    tx: PairingTransaction,
     request: PairingRequestRecord,
+    invitation: PairingInvitationRecord,
+    now: string,
   ): Promise<ConsumptionResult> {
     // 纵深防御：落库公钥与指纹必须自洽（提交时已校验，防止存储被篡改）。
     if (
@@ -98,39 +101,27 @@ export class PairingInvitationStore {
       throw new SecurityError('FINGERPRINT_MISMATCH');
     }
 
-    const invitation = await this.stores.invitations.get(request.invitationId);
-    if (!invitation) throw new SecurityError('INVALID_INVITATION');
-    if (invitation.issuerDeviceId !== request.issuerDeviceId) {
+    if (
+      invitation.invitationId !== request.invitationId ||
+      invitation.issuerDeviceId !== request.issuerDeviceId
+    ) {
       throw new SecurityError('IDENTITY_MISMATCH');
     }
     if (invitation.status !== 'pending') {
       throw new SecurityError('INVITATION_NOT_PENDING');
     }
-    if (Date.parse(invitation.expiresAt) <= Date.now()) {
-      invitation.status = 'expired';
-      await this.stores.invitations.update(invitation);
-      await appendAudit(
-        this.stores.audit,
-        auditEvent('PAIRING_ATTEMPT', request.deviceId, 'INVITATION_EXPIRED'),
-      );
-      throw new SecurityError('INVITATION_EXPIRED');
-    }
-
-    // 先做设备冲突预检，避免「已消费邀请但设备创建失败」的中间态。
-    const existing = await this.stores.devices.get(request.deviceId);
+    const existing = await tx.devices.get(request.deviceId);
     if (existing && existing.identityPublicKey !== request.identityPublicKey) {
       throw new SecurityError('IDENTITY_MISMATCH');
     }
 
     // 一次性消费。
-    const now = new Date().toISOString();
-    invitation.status = 'consumed';
-    invitation.consumedAt = now;
-    await this.stores.invitations.update(invitation);
+    const consumed = { ...invitation, status: 'consumed' as const, consumedAt: now };
+    await tx.invitations.update(consumed);
 
     const device =
       existing ??
-      (await this.stores.devices.create({
+      (await tx.devices.create({
         deviceId: request.deviceId,
         deviceType: request.deviceType,
         displayName: request.displayName,
@@ -142,12 +133,12 @@ export class PairingInvitationStore {
       }));
 
     await appendAudit(
-      this.stores.audit,
+      tx.audit,
       auditEvent('PAIRING_CONSUMED', request.deviceId, 'OK'),
     );
     return {
       device,
-      invitation,
+      invitation: consumed,
       pairedCapabilities: ['DEVICE_PAIRED', 'HUB_DISCOVERY'],
     };
   }

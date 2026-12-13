@@ -129,11 +129,14 @@ CREATE TABLE mobile_devices (
 | 连接元数据 | SQLite `kv` | `sync.connection.v1` |
 | 安装级设备标识 | SQLite `kv` | `device.uid.v1` |
 
-元数据只含 `baseUrl/host/port/serverName/deviceId/platform/instanceId/fingerprint/
-tlsFingerprint/pairedAt/lastSeenAt`，不含配对码；`tlsFingerprint` 是已钉住的桌面端证书
+元数据包括 `baseUrl/host/port/serverName/deviceId/platform/instanceId/fingerprint/
+tlsFingerprint/pairedAt/lastSeenAt` 和新配对的本机随机 `pairingId`，不含配对码。`tlsFingerprint` 是已钉住的桌面端证书
 SPKI SHA-256（v2 扫码配对必有；手动输码配对在首轮连接后落库，v1 遗留记录为空串）。
-`device.uid.v1` 为随机 UUID，解除配对不清除。`clearConnection()` 只删除令牌与连接元数据；
-任一步失败会向 UI 报错。
+`device.uid.v1` 为安装级随机 UUID，解除配对不清除。每次保存配对都会生成新的本机代号，即使同一地址重新授权也能让旧请求失效。旧元数据无代号时仍可读取，代号不参与鉴权，不上行。
+
+[连接存储](../../apps/mobile/src/db/syncConnection.ts) 将新元数据与必要的清游标操作放在同一个 SQLite 事务。SecureStore 和 SQLite 仍分属两种介质，元数据写入失败时会尝试删除新令牌，不能承诺两端原子回滚。
+
+`clearConnection()` 只清除连接。同步页和设备页的显式解除共用 [useUnpairConnection](../../apps/mobile/src/screens/useUnpairConnection.ts) 与 `unpairConnection(expected)`。确认框对应的配对须仍然有效。清除连接和重置同步状态在同一队列内执行。凭据已清除但重置失败时，界面退出配对态并单独提示清理失败。历史待发与跨实例版本边界见[同步说明](07-sync.md#5-已知限制与风险)。
 
 ## 5. 安全边界
 
@@ -150,6 +153,7 @@ SPKI SHA-256（v2 扫码配对必有；手动输码配对在首轮连接后落�
   native-tls（Windows schannel）acceptor 完成 TLS 握手；**没有明文监听、没有静默降级**，
   明文客户端在握手处被直接断开。选 RSA 而非 ECDSA 的原因：native-tls 的 Windows 后端
   经 legacy CryptoAPI 导入私钥，不支持 EC 密钥（实测报 ASN.1 错误）。
+  Windows 每次加载身份时新建独立的签名密钥容器，已有证书、手机固定指纹和配对令牌可以继续使用。见 [ADR 0035](../adr/0035-windows-mobile-tls-identity.md)。
 - **服务端身份 = 证书 SPKI（SubjectPublicKeyInfo DER）的 SHA-256**，64 位小写 hex，
   通过二维码 `tls=` 参数离线送达。二维码经「屏幕 → 相机」的短时信道 + 一次性 6 位码
   双保险，攻击者无法在不被发现的情况下替换指纹。

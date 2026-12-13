@@ -25,10 +25,9 @@ import {
   timingSafeEqualHex,
   verifyEd25519Signature,
 } from '../crypto/signatures.js';
-import type { Stores } from '../store/interfaces.js';
+import type { PairingTransaction, Stores } from '../store/interfaces.js';
 import type {
   DeviceRecord,
-  PairingInvitationRecord,
   PairingRequestRecord,
   PairingRequestStatus,
 } from '../types.js';
@@ -37,6 +36,8 @@ import { RateLimiter } from '../core/RateLimiter.js';
 import { SecurityError } from '../core/errors.js';
 import { appendAudit, auditEvent } from '../core/audit.js';
 import { PairingInvitationStore } from './PairingInvitationStore.js';
+import { decidePairing, expireIfStale, type PairingDecisionResult } from './pairingDecisions.js';
+export type { PairingDecisionResult } from './pairingDecisions.js';
 
 /** PC 端展示的待批准申请（不含任何 grant / 私钥 / 能力字段）。 */
 export interface PendingPairingRequestView {
@@ -54,12 +55,6 @@ export interface SubmittedPairingRequest {
   requestId: string;
   status: Extract<PairingRequestStatus, 'awaiting_pc_approval'>;
   expiresAt: string;
-}
-
-export interface PairingDecisionResult {
-  status: Extract<PairingRequestStatus, 'approved' | 'rejected'>;
-  device?: DeviceRecord;
-  pairedCapabilities?: readonly ['DEVICE_PAIRED', 'HUB_DISCOVERY'];
 }
 
 export interface PairingRequestStatusView {
@@ -92,6 +87,15 @@ export class PairingRequestStore {
     if (!this.rateLimiter.checkAndConsumeNonce(deviceId, nonce)) {
       throw new SecurityError('REPLAY_DETECTED');
     }
+  }
+
+  /** 过期、错误计数和拒绝审计要先提交再报错。抛出的异常一律回滚。 */
+  private async commitPairing<T>(
+    work: (tx: PairingTransaction) => Promise<T | SecurityError>,
+  ): Promise<T> {
+    const result = await this.stores.withPairingTransaction(work);
+    if (result instanceof SecurityError) throw result;
+    return result;
   }
 
   /**
@@ -136,25 +140,31 @@ export class PairingRequestStore {
     }
     // 重放：同一 nonce 不得二次提交（契约 §1）。
     this.consumeNonceOrThrow(input.deviceId, input.nonce);
+    return this.commitPairing((tx) => this.submitPending(tx, input));
+  }
 
+  // 与审批共用邀请锁，避免迟到的失败计数或过期写入恢复已消费的邀请。
+  private async submitPending(
+    tx: PairingTransaction,
+    input: PairingRequest,
+  ): Promise<SubmittedPairingRequest | SecurityError> {
     // 5) 邀请存在且 pending；6) 过期处理。
-    const invitation = await this.stores.invitations.get(input.invitationId);
+    const invitation = await tx.invitations.get(input.invitationId);
     if (!invitation) throw new SecurityError('INVALID_INVITATION');
     if (invitation.status !== 'pending') {
       throw new SecurityError('INVITATION_NOT_PENDING');
     }
     if (Date.parse(invitation.expiresAt) <= Date.now()) {
-      invitation.status = 'expired';
-      await this.stores.invitations.update(invitation);
+      await tx.invitations.update({ ...invitation, status: 'expired' });
       await appendAudit(
-        this.stores.audit,
+        tx.audit,
         auditEvent('PAIRING_ATTEMPT', input.deviceId, 'INVITATION_EXPIRED'),
       );
-      throw new SecurityError('INVITATION_EXPIRED');
+      return new SecurityError('INVITATION_EXPIRED');
     }
 
     // 公钥替换防护：同一 deviceId 已注册时必须使用同一身份公钥。
-    const registered = await this.stores.devices.get(input.deviceId);
+    const registered = await tx.devices.get(input.deviceId);
     if (
       registered &&
       registered.identityPublicKey !== input.identityPublicKey
@@ -167,23 +177,24 @@ export class PairingRequestStore {
       Buffer.from(input.invitationSecret, 'base64'),
     );
     if (!timingSafeEqualHex(providedHash, invitation.invitationSecretHash)) {
-      invitation.failedAttempts += 1;
-      if (invitation.failedAttempts >= this.config.maxInvitationAttempts) {
-        invitation.status = 'revoked';
-      }
-      await this.stores.invitations.update(invitation);
+      const failedAttempts = invitation.failedAttempts + 1;
+      await tx.invitations.update({
+        ...invitation,
+        failedAttempts,
+        status: failedAttempts >= this.config.maxInvitationAttempts ? 'revoked' : 'pending',
+      });
       await appendAudit(
-        this.stores.audit,
+        tx.audit,
         auditEvent('PAIRING_ATTEMPT', input.deviceId, 'INVALID_SECRET', {
-          failedAttempts: invitation.failedAttempts,
+          failedAttempts,
         }),
       );
-      throw new SecurityError('INVALID_INVITATION');
+      return new SecurityError('INVALID_INVITATION');
     }
 
     // 9) 同设备同邀请已有 pending 申请 → 幂等返回原 requestId。
     const existing =
-      await this.stores.pairingRequests.findByDeviceAndInvitation(
+      await tx.pairingRequests.findByDeviceAndInvitation(
         input.invitationId,
         input.deviceId,
       );
@@ -210,9 +221,9 @@ export class PairingRequestStore {
       decidedAt: null,
       decidedBy: null,
     };
-    await this.stores.pairingRequests.create(request);
+    await tx.pairingRequests.create(request);
     await appendAudit(
-      this.stores.audit,
+      tx.audit,
       auditEvent('PAIRING_REQUESTED', input.deviceId, 'AWAITING_PC_APPROVAL', {
         result: 'awaiting_pc_approval',
       }),
@@ -285,69 +296,7 @@ export class PairingRequestStore {
     );
     this.consumeNonceOrThrow(input.issuerDeviceId, input.nonce);
 
-    const request = await this.stores.pairingRequests.get(input.requestId);
-    if (!request) throw new SecurityError('REQUEST_NOT_FOUND');
-    // 只有生成该邀请的 PC 才能决定，其他设备一律越权。
-    if (request.issuerDeviceId !== input.issuerDeviceId) {
-      await appendAudit(
-        this.stores.audit,
-        auditEvent('PAIRING_DECIDE', input.issuerDeviceId, 'IDENTITY_MISMATCH'),
-      );
-      throw new SecurityError('IDENTITY_MISMATCH');
-    }
-    if (request.status !== 'awaiting_pc_approval') {
-      throw new SecurityError('INVITATION_NOT_PENDING');
-    }
-
-    const invitation = await this.stores.invitations.get(request.invitationId);
-    if (!invitation) throw new SecurityError('INVALID_INVITATION');
-    if (invitation.issuerDeviceId !== input.issuerDeviceId) {
-      throw new SecurityError('IDENTITY_MISMATCH');
-    }
-    if (invitation.status !== 'pending') {
-      throw new SecurityError('INVITATION_NOT_PENDING');
-    }
-    if (Date.parse(invitation.expiresAt) <= Date.now()) {
-      await this.markRequestExpired(request, invitation);
-      throw new SecurityError('INVITATION_EXPIRED');
-    }
-
-    const now = new Date().toISOString();
-
-    if (!input.approved) {
-      request.status = 'rejected';
-      request.decidedAt = now;
-      request.decidedBy = input.issuerDeviceId;
-      await this.stores.pairingRequests.update(request);
-      invitation.status = 'revoked';
-      await this.stores.invitations.update(invitation);
-      await appendAudit(
-        this.stores.audit,
-        auditEvent('PAIRING_REJECTED', request.deviceId, 'OK', {
-          result: 'rejected',
-        }),
-      );
-      return { status: 'rejected' };
-    }
-
-    // 批准：消费邀请 + 创建设备记录（consumeInvitation 是内部方法）。
-    const consumed = await this.invitations.consumeInvitation(request);
-    request.status = 'approved';
-    request.decidedAt = now;
-    request.decidedBy = input.issuerDeviceId;
-    await this.stores.pairingRequests.update(request);
-    // 审计只记 deviceId 与结果，不记公钥正文。
-    await appendAudit(
-      this.stores.audit,
-      auditEvent('PAIRING_APPROVED', request.deviceId, 'OK', {
-        result: 'approved',
-      }),
-    );
-    return {
-      status: 'approved',
-      device: consumed.device,
-      pairedCapabilities: consumed.pairedCapabilities,
-    };
+    return this.commitPairing((tx) => decidePairing(tx, this.invitations, input));
   }
 
   /**
@@ -363,7 +312,7 @@ export class PairingRequestStore {
   ): Promise<PairingRequestStatusView> {
     this.assertFreshOrThrow(input.timestamp);
 
-    const request = await this.stores.pairingRequests.get(input.requestId);
+    let request = await this.stores.pairingRequests.get(input.requestId);
     if (!request) throw new SecurityError('REQUEST_NOT_FOUND');
     if (request.deviceId !== input.deviceId) {
       await appendAudit(
@@ -392,7 +341,7 @@ export class PairingRequestStore {
         request.invitationId,
       );
       if (invitation && Date.parse(invitation.expiresAt) <= Date.now()) {
-        await this.markRequestExpired(request, invitation);
+        request = (await expireIfStale(this.stores, input.requestId, Date.now(), true)).request;
       }
     }
 
@@ -425,36 +374,11 @@ export class PairingRequestStore {
     for (const row of rows) {
       const invitation = await this.stores.invitations.get(row.invitationId);
       if (!invitation || Date.parse(invitation.expiresAt) <= nowMs) {
-        if (invitation && invitation.status === 'pending') {
-          invitation.status = 'expired';
-          await this.stores.invitations.update(invitation);
-        }
-        row.status = 'expired';
-        row.decidedAt = new Date(nowMs).toISOString();
-        row.decidedBy = null;
-        await this.stores.pairingRequests.update(row);
-        expired += 1;
+        const result = await expireIfStale(this.stores, row.requestId, nowMs, false);
+        if (result.changed) expired += 1;
       }
     }
     return expired;
-  }
-
-  private async markRequestExpired(
-    request: PairingRequestRecord,
-    invitation: PairingInvitationRecord,
-  ): Promise<void> {
-    if (invitation.status === 'pending') {
-      invitation.status = 'expired';
-      await this.stores.invitations.update(invitation);
-    }
-    request.status = 'expired';
-    request.decidedAt = new Date().toISOString();
-    request.decidedBy = null;
-    await this.stores.pairingRequests.update(request);
-    await appendAudit(
-      this.stores.audit,
-      auditEvent('PAIRING_ATTEMPT', request.deviceId, 'INVITATION_EXPIRED'),
-    );
   }
 
   /** 轮询结果审计：只记结果码，不记公钥/指纹正文。 */

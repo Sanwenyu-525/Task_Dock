@@ -2,20 +2,56 @@
 //
 // 安全边界：
 // - 令牌只存 SecureStore（Android Keystore 加密），绝不写 kv/SQLite 明文；
-// - 元数据只含桌面端地址、设备名、实例 ID、指纹与时间，不含配对码；
+// - 元数据只含桌面端地址、设备名、实例 ID、指纹、时间与本机配对代号，不含配对码；
 // - 解除配对必须同时删除令牌与元数据；任一步失败都要让上层可见。
 
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 
+import { AppError } from "../lib/errors";
 import { connectionIdentityChanged } from "../lib/sync/connectionIdentity";
 
+import { getDatabase } from "./database";
 import { deleteSetting, getSetting, setSetting } from "./kv";
-import { saveSyncCursor } from "./sync";
+import { resetSyncState, saveSyncCursor } from "./sync";
 
 const META_KEY = "sync.connection.v1";
 const TOKEN_KEY = "taskdock.sync.token.v1";
 const DEVICE_UID_KEY = "device.uid.v1";
+
+// 只串行配对变更和本机操作，防止校验通过后、完成写入前切换连接。网络等待不入队。
+let queue = Promise.resolve();
+let active = new AbortController();
+
+function enqueue<T>(work: () => Promise<T>): Promise<T> {
+  const result = queue.then(work);
+  queue = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+export function connectionSignal(): AbortSignal {
+  return active.signal;
+}
+
+function invalidateConnection(): void {
+  // SecureStore 与 SQLite 无法覆盖在同一事务内。即使重配失败，也不能续用先前在途的请求。
+  const previous = active;
+  active = new AbortController();
+  previous.abort();
+}
+
+function changeConnection<T>(write: () => Promise<T>, expected?: PairedConnection): Promise<T> {
+  if (expected) {
+    // 旧确认框也不能中止新连接的同步。先在队列中核对身份，确认后再取消。
+    return withSyncConnection(connectionSignal(), expected, () => {
+      invalidateConnection();
+      return write();
+    });
+  }
+  const result = enqueue(write);
+  invalidateConnection();
+  return result;
+}
 
 export interface PairedConnection {
   /** 桌面端地址，例如 https://192.168.1.10:47822（无尾斜杠；v1 旧记录为 http://） */
@@ -35,6 +71,8 @@ export interface PairedConnection {
    */
   tlsFingerprint: string;
   pairedAt: string;
+  /** 仅本机识别同一地址和授权反复配对，不参与鉴权。旧版元数据无此字段。 */
+  pairingId?: string;
   /** 本机最后一次成功连接桌面端的时间（ISO） */
   lastSeenAt: string | null;
 }
@@ -68,6 +106,7 @@ function parseMeta(raw: string | null): PairedConnection | null {
       fingerprint: typeof value.fingerprint === "string" ? value.fingerprint : "",
       tlsFingerprint: typeof value.tlsFingerprint === "string" ? value.tlsFingerprint : "",
       pairedAt: value.pairedAt,
+      pairingId: typeof value.pairingId === "string" ? value.pairingId : undefined,
       lastSeenAt: typeof value.lastSeenAt === "string" ? value.lastSeenAt : null,
     };
   } catch {
@@ -77,6 +116,33 @@ function parseMeta(raw: string | null): PairedConnection | null {
 
 export async function loadConnection(): Promise<PairedConnection | null> {
   return parseMeta(await getSetting(META_KEY));
+}
+
+export function isConnectionCancelled(error: unknown): boolean {
+  return error instanceof AppError && error.kind === "validation" && error.code === "cancelled";
+}
+
+function connectionCancelled(): AppError {
+  return new AppError("validation", "配对已变更，本次操作已取消", undefined, "cancelled");
+}
+
+/** expected 为空时获取本轮初始快照。后续操作在同一队列内复核落库身份并完成本地读写。 */
+export function withSyncConnection<T>(
+  signal: AbortSignal,
+  expected: PairedConnection | null,
+  use: (current: PairedConnection) => Promise<T>,
+): Promise<T> {
+  return enqueue(async () => {
+    const current = await loadConnection();
+    if (signal.aborted || (expected && (
+      !current || connectionIdentityChanged(expected, current) ||
+      expected.pairingId !== current.pairingId || expected.tlsFingerprint !== current.tlsFingerprint
+    ))) {
+      throw connectionCancelled();
+    }
+    if (!current) throw new AppError("validation", "尚未配对，请先扫描桌面端二维码");
+    return use(current);
+  });
 }
 
 /**
@@ -102,55 +168,74 @@ export async function readToken(): Promise<string | null> {
   }
 }
 
-export async function saveConnection(input: {
+export function saveConnection(input: {
   token: string;
-  meta: Omit<PairedConnection, "lastSeenAt">;
+  meta: Omit<PairedConnection, "lastSeenAt" | "pairingId">;
 }): Promise<void> {
-  const previous = await loadConnection();
-  await SecureStore.setItemAsync(TOKEN_KEY, input.token);
-  try {
-    await setSetting(META_KEY, JSON.stringify({ ...input.meta, lastSeenAt: null }));
-    // 换桌面实例/地址/授权后旧增量游标不再适用：服务端变更序号按实例独立，
-    // 沿用旧游标会让 pull 跳过新桌面端的早期变更（2026-11-13 真机实测）。
-    // 重放全部变更对已应用的记录是幂等跳过，代价可接受。
-    if (
-      connectionIdentityChanged(
-        previous
-          ? {
-              baseUrl: previous.baseUrl,
-              instanceId: previous.instanceId,
-              deviceId: previous.deviceId,
-            }
-          : null,
-        {
-          baseUrl: input.meta.baseUrl,
-          instanceId: input.meta.instanceId,
-          deviceId: input.meta.deviceId,
-        },
-      )
-    ) {
-      await saveSyncCursor("");
+  return changeConnection(async () => {
+    const previous = await loadConnection();
+    const pairingId = Crypto.randomUUID();
+    await SecureStore.setItemAsync(TOKEN_KEY, input.token);
+    try {
+      await getDatabase().withTransactionAsync(async () => {
+        await setSetting(META_KEY, JSON.stringify({ ...input.meta, pairingId, lastSeenAt: null }));
+        // 换桌面实例/地址/授权后旧增量游标不再适用：服务端变更序号按实例独立，
+        // 沿用旧游标会让 pull 跳过新桌面端的早期变更（2026-11-13 真机实测）。
+        if (connectionIdentityChanged(previous, input.meta)) await saveSyncCursor("");
+      });
+    } catch (error) {
+      // 元数据写失败时清掉令牌，避免留下无法展示/无法解除的孤儿凭据。
+      await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined);
+      throw error;
     }
-  } catch (error) {
-    // 元数据写失败时清掉令牌，避免留下无法展示/无法解除的孤儿凭据。
-    await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined);
-    throw error;
-  }
+  });
 }
 
-export async function touchConnection(at: string): Promise<void> {
-  const meta = await loadConnection();
-  if (!meta) return;
-  await setSetting(META_KEY, JSON.stringify({ ...meta, lastSeenAt: at }));
+export function touchConnection(
+  at: string,
+  expected?: PairedConnection,
+  signal = connectionSignal(),
+): Promise<void> {
+  const touch = (meta: PairedConnection) => setSetting(META_KEY, JSON.stringify({ ...meta, lastSeenAt: at }));
+  if (expected) return withSyncConnection(signal, expected, touch);
+  return enqueue(async () => {
+    const meta = await loadConnection();
+    if (meta && !signal.aborted) await touch(meta);
+  });
 }
 
-export async function clearConnection(): Promise<void> {
+async function deleteConnection(): Promise<void> {
   const results = await Promise.allSettled([
     SecureStore.deleteItemAsync(TOKEN_KEY),
     deleteSetting(META_KEY),
   ]);
   const failure = results.find((result) => result.status === "rejected");
-  if (failure && failure.status === "rejected") {
-    throw failure.reason;
-  }
+  if (failure && failure.status === "rejected") throw failure.reason;
+}
+
+export function clearConnection(): Promise<void> {
+  return changeConnection(deleteConnection);
+}
+
+type UnpairResult =
+  | { signal: AbortSignal; reset: true }
+  | { signal: AbortSignal; reset: false; error: unknown };
+
+/** 只有用户显式确认解除时才重置同步状态，期间新配对须排在清理之后。 */
+export function unpairConnection(expected: PairedConnection): Promise<UnpairResult> {
+  return changeConnection<UnpairResult>(async () => {
+    const signal = connectionSignal();
+    try {
+      await deleteConnection();
+    } catch (error) {
+      if (signal.aborted) throw connectionCancelled();
+      throw error;
+    }
+    try {
+      await resetSyncState();
+      return { signal, reset: true };
+    } catch (error) {
+      return { signal, reset: false, error };
+    }
+  }, expected);
 }

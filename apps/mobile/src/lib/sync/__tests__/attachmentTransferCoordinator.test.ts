@@ -1,7 +1,7 @@
 // 附件传输协调器：并发、跳过、失败重试、远端幂等与本地失败清理。
 //
-// 数据库层与网络层都替换为可控替身，协调器本身原样运行。
-import { beforeEach, describe, expect, it, vi } from "vitest";
+// 附件仓储与网络层替换为可控替身，配对队列与协调器原样运行。
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Attachment } from "../../../domain/types";
 
@@ -31,14 +31,7 @@ vi.mock("../../../db/attachments", () => ({
   recordAttachmentRemoteFile: (id: string, remoteId: string) => dbState.recordRemote(id, remoteId),
 }));
 
-vi.mock("../../../db/syncConnection", () => ({
-  loadConnection: async () => ({
-    baseUrl: "https://192.168.5.7:47899",
-    tlsFingerprint: "a".repeat(64),
-  }),
-  readToken: async () => "token",
-}));
-
+vi.mock("../secureFetch", () => ({ createSecureFetch: () => vi.fn() }));
 vi.mock("../crypto", () => ({ deriveSyncKey: async () => new Uint8Array(32) }));
 
 const client = {
@@ -61,9 +54,9 @@ const uploadMock = vi.fn(
     _progress: unknown,
     _cancel?: unknown,
     _name?: unknown,
-    onCreated?: (remote: { id: string }) => void,
+    onCreated?: (remote: { id: string }) => void | Promise<void>,
   ): Promise<{ id: string; status: string; name: string; size: number }> => {
-    onCreated?.({ id: "remote-new" });
+    await onCreated?.({ id: "remote-new" });
     return { id: "remote-new", status: "ready", name: "a.jpg", size: 3 };
   },
 );
@@ -73,10 +66,6 @@ vi.mock("../fileIo", () => ({
 }));
 
 vi.mock("../autoSync", () => ({ loadSyncStatus: async () => ({}) }));
-
-async function flush(times = 6): Promise<void> {
-  for (let index = 0; index < times; index += 1) await Promise.resolve();
-}
 
 function attachment(overrides: Partial<Attachment> = {}): Attachment {
   const file = fsMock.__seedFile(
@@ -113,6 +102,17 @@ async function loadModule() {
 
 beforeEach(async () => {
   vi.resetModules();
+  const { openDatabase } = await import("../../../db/database");
+  const { saveConnection } = await import("../../../db/syncConnection");
+  await openDatabase();
+  await saveConnection({
+    token: "a".repeat(64),
+    meta: {
+      baseUrl: "https://192.0.2.1:47899", host: "192.0.2.1", port: 47899, serverName: "desktop",
+      deviceId: "device", platform: "android", instanceId: "A", fingerprint: "",
+      tlsFingerprint: "a".repeat(64), pairedAt: "2026-12-12T00:00:00Z",
+    },
+  });
   fsMock = await import("../../../test/mocks/expo-file-system");
   fsMock.__resetFs();
   listForTransfer = [];
@@ -126,9 +126,14 @@ beforeEach(async () => {
   client.remove.mockClear();
   uploadMock.mockClear();
   uploadMock.mockImplementation(async (_c, _f, _p, _x, _n, onCreated) => {
-    onCreated?.({ id: "remote-new" });
+    await onCreated?.({ id: "remote-new" });
     return { id: "remote-new", status: "ready", name: "a.jpg", size: 3 };
   });
+});
+
+afterEach(async () => {
+  const { closeDatabase } = await import("../../../db/database");
+  await closeDatabase();
 });
 
 describe("附件传输协调器", () => {
@@ -139,18 +144,19 @@ describe("附件传输协调器", () => {
     byIds = [item];
 
     // 第一次上传挂起，模拟仍在传输
-    let release: (() => void) | undefined;
-    uploadMock.mockImplementationOnce(
-      (_c, _f, _p, _x, _n, onCreated) =>
-        new Promise((resolve) => {
-          onCreated?.({ id: "remote-new" });
-          release = () =>
-            resolve({ id: "remote-new", status: "ready", name: "a.jpg", size: 3 });
-        }),
-    );
+    let started!: () => void;
+    const uploading = new Promise<void>((resolve) => { started = resolve; });
+    let release!: () => void;
+    const ready = new Promise<void>((resolve) => { release = resolve; });
+    uploadMock.mockImplementationOnce(async (_c, _f, _p, _x, _n, onCreated) => {
+      await onCreated?.({ id: "remote-new" });
+      started();
+      await ready;
+      return { id: "remote-new", status: "ready", name: "a.jpg", size: 3 };
+    });
 
     const automatic = mod.transferPendingAttachments();
-    await flush();
+    await uploading;
     const manual = mod.transferAttachmentsByIds([item.id]);
     const manualOutcome = await manual;
 
@@ -159,7 +165,7 @@ describe("附件传输协调器", () => {
     expect(manualOutcome.handledIds).toEqual([]);
     expect(uploadMock).toHaveBeenCalledTimes(1);
 
-    (release as (() => void) | undefined)?.();
+    release();
     const automaticOutcome = await automatic;
     expect(automaticOutcome.sent).toBe(1);
     expect(dbState.markSent).toHaveBeenCalledWith(item.id, "remote-new");

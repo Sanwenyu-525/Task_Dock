@@ -1,9 +1,9 @@
 // 同步编排：pull → push → 再 pull（取回本轮写入后的服务端版本）。
 //
 // 约束：
-// - 单飞：并发触发共用同一个 Promise，避免重复请求与游标竞争；
+// - 同一配对内并发触发共用一个 Promise，换配或解除后旧轮次不再写入；
 // - 不自动重试冲突：冲突落库后交给冲突页；
-// - 每次同步结束都写最近结果，UI 直接读 kv，不必自己拼状态；
+// - 当前配对的同步结束后写最近结果，UI 直接读 kv，不必自己拼状态；
 // - 传输走本地安全通道（secureFetch + SPKI 指纹固定）；pull 落地后触发一次
 //   系统提醒对账（桌面端改过的提醒时间要在手机通知里生效），对账失败不阻断同步。
 import {
@@ -17,7 +17,9 @@ import {
   type PullApplyResult,
   type SyncLastResult,
 } from "../../db/sync";
-import { loadConnection, readToken, touchConnection } from "../../db/syncConnection";
+import {
+  connectionSignal, isConnectionCancelled, readToken, touchConnection, withSyncConnection,
+} from "../../db/syncConnection";
 import { rescheduleAllReminders } from "../../notifications/reminderEngine";
 import { AppError } from "../errors";
 import { safeLog } from "../safeLog";
@@ -35,7 +37,7 @@ const MAX_BATCH_OPS = 50;
 /** 服务端请求体上限 1MB，客户端留出信封与 JSON 结构的余量。 */
 const MAX_BATCH_BYTES = 700 * 1024;
 
-let inFlight: Promise<SyncLastResult> | null = null;
+let inFlight: { signal: AbortSignal; task: Promise<SyncLastResult> } | null = null;
 
 /** `.length` 是 UTF-16 码元数，中文按 3 字节估算；代理对按 6 字节高估（安全方向）。 */
 function utf8Bytes(text: string): number {
@@ -71,7 +73,7 @@ function chunkPending(pending: readonly PendingOp[]): PendingOp[][] {
 }
 
 export function isSyncing(): boolean {
-  return inFlight !== null;
+  return inFlight !== null && !inFlight.signal.aborted;
 }
 
 /**
@@ -81,11 +83,12 @@ export function isSyncing(): boolean {
  * 生产代码不应传该参数。
  */
 export function syncNow(options: { fetchImpl?: FetchLike } = {}): Promise<SyncLastResult> {
-  if (inFlight) return inFlight;
-  const task = execute(options).finally(() => {
-    inFlight = null;
+  const signal = connectionSignal();
+  if (inFlight?.signal === signal) return inFlight.task;
+  const task = execute(options, signal).finally(() => {
+    if (inFlight?.task === task) inFlight = null;
   });
-  inFlight = task;
+  inFlight = { signal, task };
   return task;
 }
 
@@ -93,28 +96,40 @@ interface PullTotals extends PullApplyResult {
   pulled: number;
 }
 
-/** 本轮同步的跨端链路关联：桌面端 pull 响应下发，移动端只回传、绝不生成。 */
-interface SyncTrace {
-  id?: string;
+interface SyncRound {
+  run<T>(work: () => Promise<T>): Promise<T>;
+  /** 由桌面端 pull 响应下发，移动端只回传。 */
+  traceId?: string;
+  /** 从首个待重放页起已经处理的 sync_changes.seq，最多 10 × 500 个，不保存正文。 */
+  processed?: Set<number>;
 }
 
 function emptyPullTotals(): PullTotals {
   return { pulled: 0, applied: 0, deleted: 0, stale: 0, deferred: 0, rejected: 0, skipped: 0 };
 }
 
-async function pullAll(client: SyncClient, trace: SyncTrace): Promise<PullTotals> {
-  let cursor = await loadSyncCursor();
+async function pullAll(
+  client: SyncClient,
+  round: SyncRound,
+  phase: "beforePush" | "afterPush",
+): Promise<PullTotals> {
+  let cursor = await round.run(loadSyncCursor);
   const total = emptyPullTotals();
 
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const result = await client.pull(cursor, PAGE_SIZE);
-    if (result.traceId && result.traceId !== trace.id) {
-      trace.id = result.traceId;
+    if (result.traceId && result.traceId !== round.traceId) {
+      round.traceId = result.traceId;
       // 响应处理采集点：日志只带 16 位关联 ID，不带任何同步内容。
       safeLog.info("sync", "同步链路关联", { traceId: result.traceId });
     }
-    total.pulled += result.changes.length;
-    const outcome = await applyPullChanges(result.changes);
+    const processed = phase === "afterPush" ? round.processed : undefined;
+    const changes = processed
+      ? result.changes.filter((change) => !processed.has(change.rev))
+      : result.changes;
+    const blocked = phase === "beforePush" ? new Set<number>() : undefined;
+    const outcome = await round.run(() => applyPullChanges(changes, blocked));
+    total.pulled += changes.length - (blocked?.size ?? 0);
     total.applied += outcome.applied;
     total.deleted += outcome.deleted;
     total.stale += outcome.stale;
@@ -122,19 +137,26 @@ async function pullAll(client: SyncClient, trace: SyncTrace): Promise<PullTotals
     total.rejected += outcome.rejected;
     total.skipped += outcome.skipped;
     cursor = result.cursor || cursor;
-    await saveSyncCursor(cursor);
+    // 桌面已提交但回执丢失时，幂等重试只返回 ACK，不再新增日志。首轮仍处理后续页，
+    // 持久游标停在受阻页之前，即使某个 push 批次失败或进程退出也能从这里重放。
+    if (blocked && (blocked.size > 0 || round.processed)) {
+      round.processed ??= new Set<number>();
+      for (const change of changes) {
+        if (!blocked.has(change.rev)) round.processed.add(change.rev);
+      }
+    } else {
+      await round.run(() => saveSyncCursor(cursor));
+    }
     if (result.changes.length < PAGE_SIZE) break;
   }
 
   return total;
 }
 
-async function execute(options: { fetchImpl?: FetchLike }): Promise<SyncLastResult> {
-  const connection = await loadConnection();
-  if (!connection) {
-    throw new AppError("validation", "尚未配对，请先扫描桌面端二维码");
-  }
-  const token = await readToken();
+async function execute(options: { fetchImpl?: FetchLike }, signal: AbortSignal): Promise<SyncLastResult> {
+  const { connection, token } = await withSyncConnection(signal, null, async (connection) => ({
+    connection, token: await readToken(),
+  }));
   if (!token) {
     throw new AppError("validation", "本机配对令牌不可用，请重新配对");
   }
@@ -148,33 +170,38 @@ async function execute(options: { fetchImpl?: FetchLike }): Promise<SyncLastResu
   if (!pin && !options.fetchImpl) {
     throw new AppError("validation", "缺少桌面端 TLS 指纹，请重新扫码配对后再同步");
   }
+  const run = <T>(work: () => Promise<T>) => withSyncConnection(signal, connection, work);
+  const send = options.fetchImpl ?? createSecureFetch({ pin });
   const client = createSyncClient({
     baseUrl: connection.baseUrl,
     token,
     deviceId: connection.deviceId,
     syncKey: key,
-    fetchImpl: options.fetchImpl ?? createSecureFetch({ pin }),
+    fetchImpl: async (url, init) => {
+      // 每次实际发送（包括退避重试）先验配对。只在队列内启动请求，等待响应时允许换配。
+      const { request } = await run(async () => ({ request: send(url, init) }));
+      return request;
+    },
   });
 
+  signal.addEventListener("abort", client.cancel);
   try {
-    const trace: SyncTrace = {};
-    const pull = await pullAll(client, trace);
-    const pending = await buildPendingOps();
+    const round: SyncRound = { run };
+    const pull = await pullAll(client, round, "beforePush");
+    const pending = await run(buildPendingOps);
     let pushed = 0;
     let conflicts = 0;
 
-    if (pending.length > 0) {
+    if (pending.length > 0 || round.processed) {
       for (const batch of chunkPending(pending)) {
         // 只回传桌面端下发的 traceId；无链路时 echo 缺省，字段整个省略。
-        const result = await client.push(batch.map((item) => item.op), { traceId: trace.id });
+        const result = await client.push(batch.map((item) => item.op), { traceId: round.traceId });
         pushed += result.ack.length;
         conflicts += result.conflicts.length;
-        await settlePush(result, batch);
+        await run(() => settlePush(result, batch));
       }
-      // 服务端对每个 ack 的操作都会写变更日志；再拉一次把新 rev 落到本地，
-      // 否则下一次本地编辑仍用旧 base_rev，会立刻自己和自己冲突。
-      // 第二次 pull 的应用结果同样计入本次同步，不能只统计第一次。
-      const afterPush = await pullAll(client, trace);
+      // 从首个受阻页或已持久化的最新游标拉取。按原始页长翻页，仅统计本轮尚未处理的 seq。
+      const afterPush = await pullAll(client, round, "afterPush");
       pull.pulled += afterPush.pulled;
       pull.applied += afterPush.applied;
       pull.deleted += afterPush.deleted;
@@ -202,10 +229,11 @@ async function execute(options: { fetchImpl?: FetchLike }): Promise<SyncLastResu
       await rescheduleAllReminders().catch(() => undefined);
     }
     // 服务端在鉴权时已刷新 last_seen；本机元数据也同步更新，避免同步页还显示旧时间。
-    await touchConnection(new Date().toISOString());
-    await saveSyncResult(outcome);
+    await touchConnection(new Date().toISOString(), connection, signal);
+    await run(() => saveSyncResult(outcome));
     return outcome;
   } catch (error) {
+    if (isConnectionCancelled(error)) throw error;
     const message = error instanceof Error ? error.message : String(error);
     // 失败采集点：只记分类与结构化码，不记正文；kv 里的 result 已含完整文案。
     if (error instanceof AppError) {
@@ -213,7 +241,7 @@ async function execute(options: { fetchImpl?: FetchLike }): Promise<SyncLastResu
     } else {
       safeLog.warn("sync", "同步失败", { kind: "unknown" });
     }
-    await saveSyncResult({
+    await run(() => saveSyncResult({
       at: Date.now(),
       pulled: 0,
       applied: 0,
@@ -225,9 +253,12 @@ async function execute(options: { fetchImpl?: FetchLike }): Promise<SyncLastResu
       pushed: 0,
       conflicts: 0,
       error: message,
-    }).catch(() => undefined);
+    })).catch((writeError) => {
+      if (isConnectionCancelled(writeError)) throw writeError;
+    });
     throw error;
   } finally {
+    signal.removeEventListener("abort", client.cancel);
     client.cancel();
   }
 }

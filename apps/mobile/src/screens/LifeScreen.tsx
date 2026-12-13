@@ -4,7 +4,7 @@
 // - 生活待办复用现有 TaskEditorSheet / tasks 表，保存后 category = 生活；
 // - 票据只保存采集素材引用，原图为本机文件时走现有 ImageLightbox；
 // - 不展示演示数据；所有列表来自本地 SQLite，失败在页面与 Toast 明确反馈。
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ElementRef } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -49,13 +49,10 @@ import {
   formatLifeCurrencyTotals,
   formatLifeDate,
   formatMoneyMinor,
-  normalizeCurrency,
-  parseLifeDateInput,
   type LifeDocumentLink,
   type LifeEventDetail,
   type LifeItem,
   type LifeItemHistory,
-  type LifePurchaseInput,
   type LifeRecentPurchase,
   type LifeSearchHit,
 } from "../domain/life";
@@ -65,6 +62,7 @@ import { useWindowInsets } from "../lib/insets";
 import { sendReceiptToDesktop } from "../lib/life/receiptTransfer";
 import { receiptAction, receiptCountText } from "../lib/life/receiptState";
 import { createRequestGeneration } from "../lib/life/requestGeneration";
+import { editPurchaseForm, emptyPurchaseForm, purchaseFormInput, type PurchaseForm } from "../lib/life/purchaseForm";
 import {
   createLifeTaskWithReminder,
   LIFE_TASK_CATEGORY,
@@ -89,48 +87,6 @@ type Sheet =
   | { type: "assets"; ownerType: "event" | "item"; ownerId: string; title: string }
   | { type: "relink"; linkId: string };
 
-interface PurchaseForm {
-  mode: "create" | "edit";
-  eventId: string | null;
-  name: string;
-  dateText: string;
-  quantity: string;
-  unit: string;
-  total: string;
-  currency: string;
-  merchant: string;
-  category: string;
-  note: string;
-}
-
-function todayText(): string {
-  return formatLifeDate(Date.now());
-}
-
-function moneyInputText(minor: number, scale: number): string {
-  const safeScale = Number.isInteger(scale) && scale >= 0 && scale <= 3 ? scale : 2;
-  const factor = 10 ** safeScale;
-  const whole = Math.floor(minor / factor);
-  if (safeScale === 0) return String(whole);
-  return `${whole}.${String(minor % factor).padStart(safeScale, "0")}`;
-}
-
-function emptyForm(currency: string): PurchaseForm {
-  return {
-    mode: "create",
-    eventId: null,
-    name: "",
-    dateText: todayText(),
-    quantity: "",
-    unit: "",
-    total: "",
-    currency,
-    merchant: "",
-    category: "",
-    note: "",
-  };
-}
-
 export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number }) {
   const { tokens } = useTheme();
   const insets = useWindowInsets();
@@ -151,8 +107,11 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
   const [savingQuick, setSavingQuick] = useState(false);
 
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const sheetRef = useRef(sheet);
+  sheetRef.current = sheet;
   const [form, setForm] = useState<PurchaseForm | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const purchaseScrollRef = useRef<ElementRef<typeof ScrollView>>(null);
   const [saving, setSaving] = useState(false);
 
   const [detail, setDetail] = useState<LifeItemHistory | null>(null);
@@ -165,6 +124,7 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
     total: number;
   } | null>(null);
   const receiptCancelRef = useRef(false);
+  const receiptSendingRef = useRef<string | null>(null);
 
   const [assetChoices, setAssetChoices] = useState<CaptureAsset[]>([]);
   const [assetBusy, setAssetBusy] = useState(false);
@@ -178,6 +138,17 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
   const detailGeneration = useRef(createRequestGeneration());
   /** 只有首次加载显示整页 loading；后续刷新静默进行，保留滚动位置。 */
   const firstLoad = useRef(true);
+  const closeSheet = useCallback(() => {
+    detailGeneration.current.next();
+    setSheet(null);
+  }, []);
+
+  useEffect(() => () => {
+    receiptCancelRef.current = true;
+    receiptSendingRef.current = null;
+    refreshGeneration.current.next();
+    detailGeneration.current.next();
+  }, []);
 
   const refresh = useCallback(async () => {
     const seq = refreshGeneration.current.next();
@@ -243,11 +214,13 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
 
   const openCreate = useCallback(
     (preset?: { name?: string; category?: string; unit?: string; currency?: string }) => {
+      const seq = detailGeneration.current.next();
       setFormError(null);
       void loadDefaultCurrency()
         .then((defaultCurrency) => {
+          if (!detailGeneration.current.isCurrent(seq)) return;
           setForm({
-            ...emptyForm(defaultCurrency),
+            ...emptyPurchaseForm(defaultCurrency),
             name: preset?.name ?? "",
             category: preset?.category ?? "",
             unit: preset?.unit ?? "",
@@ -256,9 +229,10 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
           setSheet({ type: "purchase" });
         })
         .catch((reason) => {
+          if (!detailGeneration.current.isCurrent(seq)) return;
           showToast(`读取默认货币失败：${describeError(reason)}`, "warn");
           setForm({
-            ...emptyForm(""),
+            ...emptyPurchaseForm(""),
             name: preset?.name ?? "",
             category: preset?.category ?? "",
             unit: preset?.unit ?? "",
@@ -280,23 +254,9 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
         showToast("该记录包含多件商品，移动端暂不支持整组编辑", "warn");
         return;
       }
+      detailGeneration.current.next();
       setFormError(null);
-      setForm({
-        mode: "edit",
-        eventId: purchase.eventId,
-        name: purchase.itemName,
-        dateText: formatLifeDate(purchase.occurredAt),
-        quantity: purchase.quantityValue ?? "",
-        unit: purchase.quantityUnit,
-        total:
-          purchase.totalPriceMinor === null
-            ? ""
-            : moneyInputText(purchase.totalPriceMinor, purchase.amountScale),
-        currency: purchase.currency,
-        merchant: purchase.merchant,
-        category: detailValue?.item.category ?? "",
-        note: purchase.note,
-      });
+      setForm(editPurchaseForm(purchase, detailValue?.item.category ?? ""));
       setSheet({ type: "purchase" });
     },
     [showToast],
@@ -305,34 +265,9 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
   const savePurchase = useCallback(async () => {
     if (!form || saving) return;
     setFormError(null);
-    const name = form.name.trim();
-    if (!name) {
-      setFormError("请填写商品名称");
-      return;
-    }
-    const occurredAt = parseLifeDateInput(form.dateText);
-    if (occurredAt === null) {
-      setFormError("日期格式应为 YYYY-MM-DD");
-      return;
-    }
-    const total = form.total.trim();
-    if (total && !form.currency) {
-      setFormError("填写金额时必须选择货币");
-      return;
-    }
     setSaving(true);
     try {
-      const input: LifePurchaseInput = {
-        name,
-        occurredAt,
-        quantityValue: form.quantity.trim() || null,
-        quantityUnit: form.unit.trim() || null,
-        totalPrice: total || null,
-        currency: form.currency ? normalizeCurrency(form.currency) : null,
-        merchant: form.merchant.trim() || null,
-        category: form.category.trim() || null,
-        note: form.note.trim() || null,
-      };
+      const input = purchaseFormInput(form);
       let createdItemId: string | null = null;
       if (form.mode === "edit" && form.eventId) {
         await updatePurchase(form.eventId, input);
@@ -506,11 +441,13 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
 
   const openAssetPicker = useCallback(
     async (ownerType: "event" | "item", ownerId: string, title: string) => {
+      const seq = detailGeneration.current.next();
       setSheet({ type: "assets", ownerType, ownerId, title });
       setAssetChoices([]);
       setAssetBusy(true);
       try {
         const assets = await listAssets("saved");
+        if (!detailGeneration.current.isCurrent(seq)) return;
         setAssetChoices(
           assets.filter(
             (asset) =>
@@ -519,9 +456,10 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
           ),
         );
       } catch (reason) {
+        if (!detailGeneration.current.isCurrent(seq)) return;
         showToast(`读取本机素材失败：${describeError(reason)}`, "danger");
       } finally {
-        setAssetBusy(false);
+        if (detailGeneration.current.isCurrent(seq)) setAssetBusy(false);
       }
     },
     [showToast],
@@ -587,25 +525,32 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
   );
 
   const openRelink = useCallback((linkId: string) => {
+    detailGeneration.current.next();
     setSheet({ type: "relink", linkId });
   }, []);
 
   const sendLink = useCallback(
     async (link: LifeDocumentLink) => {
+      if (receiptSendingRef.current) return;
+      receiptSendingRef.current = link.id;
       receiptCancelRef.current = false;
       setReceiptSendingId(link.id);
       setReceiptProgress({ linkId: link.id, done: 0, total: 0 });
       try {
         const outcome = await sendReceiptToDesktop(link.id, {
           isCancelled: () => receiptCancelRef.current,
-          onProgress: (done, total) =>
-            setReceiptProgress({ linkId: link.id, done, total }),
+          onProgress: (done, total) => {
+            if (receiptSendingRef.current === link.id) setReceiptProgress({ linkId: link.id, done, total });
+          },
         });
+        if (receiptSendingRef.current !== link.id) return;
         showToast(`票据已导入电脑暂存架：${outcome.name}`, "success");
-        if (sheet?.type === "event") await openEvent(sheet.id);
-        else if (sheet?.type === "item") await openItem(sheet.id);
+        const activeSheet = sheetRef.current;
+        if (activeSheet?.type === "event") await openEvent(activeSheet.id);
+        else if (activeSheet?.type === "item") await openItem(activeSheet.id);
         await refresh();
       } catch (reason) {
+        if (receiptSendingRef.current !== link.id) return;
         if (receiptCancelRef.current) {
           showToast(describeError(reason), "warn");
         } else {
@@ -615,17 +560,19 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
         // 不刷新会让详情页仍显示旧按钮和旧徽标，用户看到的与数据库真实状态不一致。
         try {
           await refresh();
-          if (sheet?.type === "event") await openEvent(sheet.id);
-          else if (sheet?.type === "item") await openItem(sheet.id);
+          const activeSheet = sheetRef.current;
+          if (activeSheet?.type === "event") await openEvent(activeSheet.id);
+          else if (activeSheet?.type === "item") await openItem(activeSheet.id);
         } catch (refreshError) {
           showToast(`票据状态已更新，但刷新失败：${describeError(refreshError)}`, "warn");
         }
       } finally {
+        receiptSendingRef.current = null;
         setReceiptSendingId(null);
         setReceiptProgress(null);
       }
     },
-    [openEvent, openItem, refresh, sheet, showToast],
+    [openEvent, openItem, refresh, showToast],
   );
 
   const cancelReceiptSend = useCallback((linkId: string) => {
@@ -924,7 +871,7 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
               <View style={styles.sectionHead}>
                 <Text style={[styles.sectionTitle, { color: tokens.text }]}>生活待办</Text>
                 <View style={styles.inlineActions}>
-                  <Text style={[styles.sectionMeta, { color: tokens.muted }]}>分类 LIFE</Text>
+                  <Text style={[styles.sectionMeta, { color: tokens.muted }]}>分类 {LIFE_CATEGORY}</Text>
                   {doneCount > 0 ? (
                     <Pressable
                       accessibilityRole="button"
@@ -950,12 +897,13 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
                   <Text style={[styles.emptyText, { color: tokens.muted }]}>暂无生活待办，点这里新增</Text>
                 </Pressable>
               ) : (
-                pendingTasks.slice(0, 6).map((task) => (
+                pendingTasks.map((task) => (
                   <View key={task.id} style={[styles.taskRow, { borderColor: tokens.separator }]}>
                     <Pressable
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: false }}
                       accessibilityLabel={`完成 ${task.title}`}
+                      hitSlop={10}
                       onPress={() => void toggleLifeTask(task)}
                       style={[styles.taskCheck, { borderColor: tokens.accent }]}
                     >
@@ -978,7 +926,7 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
               )}
               {/* 已完成入口复用 toggleTask：查看与恢复都不复制任务操作逻辑。 */}
               {showCompleted
-                ? completedTasks.slice(0, 8).map((task) => (
+                ? completedTasks.map((task) => (
                     <View key={task.id} style={[styles.taskRow, { borderColor: tokens.separator }]}>
                       <Pressable
                         accessibilityRole="button"
@@ -1030,6 +978,7 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
                         accessibilityLabel={
                           receiptSendingId === link.id ? "取消票据发送" : "发送票据到电脑"
                         }
+                        disabled={receiptSendingId !== null && receiptSendingId !== link.id}
                         onPress={() =>
                           receiptSendingId === link.id
                             ? cancelReceiptSend(link.id)
@@ -1095,20 +1044,24 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
         onRequestClose={() => {
           if (!saving) {
             setForm(null);
-            setSheet(null);
+            closeSheet();
           }
         }}
         keyboardAware
         accessibilityLabel="购买记录表单"
       >
         {form && (
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
+          <ScrollView
+            ref={purchaseScrollRef}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.sheetContent}
+            onContentSizeChange={() => {
+              if (formError) purchaseScrollRef.current?.scrollToEnd({ animated: false });
+            }}
+          >
             <Text style={[styles.sheetTitle, { color: tokens.text }]}>
               {form.mode === "edit" ? "编辑购买记录" : "记录购买"}
             </Text>
-            {formError && (
-              <Text style={[styles.formError, { color: tokens.danger }]}>{formError}</Text>
-            )}
             <Text style={[styles.fieldLabel, { color: tokens.muted }]}>商品名称 *</Text>
             <TextInput
               underlineColorAndroid="transparent"
@@ -1264,6 +1217,11 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
               {saving ? <ActivityIndicator color={tokens.onAccent} size="small" /> : null}
               <Text style={[styles.primaryButtonText, { color: tokens.onAccent }]}>保存</Text>
             </Pressable>
+            {formError && (
+              <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={[styles.formError, { color: tokens.danger }]}>
+                {formError}
+              </Text>
+            )}
             {form.mode === "edit" && (
               <Text style={[styles.hint, { color: tokens.muted }]}>
                 保存后会同时更新两端；若另一端也改过同一记录，同步中心会提示冲突，不会静默覆盖。
@@ -1276,7 +1234,7 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
       {/* 商品历史 */}
       <BottomSheet
         visible={sheet?.type === "item"}
-        onRequestClose={() => setSheet(null)}
+        onRequestClose={closeSheet}
         maxHeightRatio={0.9}
         accessibilityLabel="商品购买历史"
       >
@@ -1407,7 +1365,7 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
       {/* 生活记录详情 */}
       <BottomSheet
         visible={sheet?.type === "event"}
-        onRequestClose={() => setSheet(null)}
+        onRequestClose={closeSheet}
         maxHeightRatio={0.9}
         accessibilityLabel="生活记录详情"
       >
@@ -1475,6 +1433,7 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
                         accessibilityLabel={
                           receiptSendingId === link.id ? "取消票据发送" : "发送票据到电脑"
                         }
+                        disabled={receiptSendingId !== null && receiptSendingId !== link.id}
                         onPress={() =>
                           receiptSendingId === link.id
                             ? cancelReceiptSend(link.id)
@@ -1557,7 +1516,7 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
       {/* 票据素材选择 */}
       <BottomSheet
         visible={sheet?.type === "assets"}
-        onRequestClose={() => setSheet(null)}
+        onRequestClose={closeSheet}
         maxHeightRatio={0.85}
         accessibilityLabel="选择票据素材"
       >
@@ -1599,7 +1558,7 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
       {/* 修改票据关联 */}
       <BottomSheet
         visible={sheet?.type === "relink"}
-        onRequestClose={() => setSheet(null)}
+        onRequestClose={closeSheet}
         maxHeightRatio={0.85}
         accessibilityLabel="修改票据关联"
       >
@@ -1678,6 +1637,7 @@ const styles = StyleSheet.create({
   },
   sectionHead: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     gap: space.sm,
@@ -1722,7 +1682,7 @@ const styles = StyleSheet.create({
   },
   quickButtonText: { fontSize: font.body, fontWeight: "700" },
   inlineActions: { flexDirection: "row", flexWrap: "wrap", gap: space.md, alignItems: "center" },
-  linkText: { fontSize: font.label, fontWeight: "600" },
+  linkText: { fontSize: font.body, fontWeight: "600", minHeight: 44, minWidth: 44, textAlignVertical: "center" },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -1731,9 +1691,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   rowMain: { flex: 1, gap: 1, minWidth: 0 },
-  rowTitle: { fontSize: font.label, fontWeight: "600" },
-  rowMeta: { fontSize: font.meta, lineHeight: 15 },
-  amount: { fontSize: font.label, fontWeight: "600", flexShrink: 0 },
+  rowTitle: { fontSize: font.body, fontWeight: "600" },
+  rowMeta: { fontSize: font.meta, lineHeight: 18 },
+  amount: { fontSize: font.body, fontWeight: "600", flexShrink: 1 },
   kindTag: {
     fontSize: font.meta,
     paddingHorizontal: space.sm,
@@ -1758,7 +1718,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   restoreButton: {
-    width: 40,
+    width: 44,
+    minHeight: 44,
     alignItems: "center",
     paddingVertical: 2,
   },
@@ -1786,7 +1747,7 @@ const styles = StyleSheet.create({
   formCol: { flex: 1, gap: space.xs, minWidth: 0 },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: space.xs, alignItems: "center" },
   chip: {
-    minHeight: 32,
+    minHeight: 44,
     paddingHorizontal: space.sm,
     borderRadius: 999,
     borderWidth: 1,
@@ -1796,7 +1757,7 @@ const styles = StyleSheet.create({
   },
   chipText: { fontSize: font.meta, fontWeight: "600" },
   dateInput: {
-    minHeight: 36,
+    minHeight: 44,
     minWidth: 120,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.row,
@@ -1829,6 +1790,7 @@ const styles = StyleSheet.create({
   rowActions: { flexDirection: "row", alignItems: "center", gap: space.xs },
   linkRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     gap: space.sm,
     paddingVertical: space.sm,
@@ -1836,7 +1798,7 @@ const styles = StyleSheet.create({
   },
   sheetActions: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.sm },
   secondaryButton: {
-    minHeight: 40,
+    minHeight: 44,
     paddingHorizontal: space.md,
     borderRadius: radius.row,
     borderWidth: StyleSheet.hairlineWidth,
@@ -1852,7 +1814,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   smallButton: {
-    minHeight: 34,
+    minHeight: 44,
     paddingHorizontal: space.sm,
     borderRadius: radius.row,
     alignItems: "center",

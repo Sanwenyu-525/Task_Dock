@@ -4,7 +4,7 @@
 // - 已配对时先看到连接状态与待发送/冲突数量；未配对状态卡上只留「配对新设备」主操作；
 // - 配对是真实 TLS 链路；投屏属于桌面端能力，移动端只做降饱和占位。
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { AppBar } from "../components/AppBar";
 import { EntryRow } from "../components/EntryRow";
@@ -14,9 +14,9 @@ import { PressableScale } from "../components/PressableScale";
 import { SettingSection } from "../components/SettingSection";
 import { StatusPill } from "../components/StatusPill";
 import { useToast } from "../feedback/ToastProvider";
-import { countSyncConflicts, resetSyncState } from "../db/sync";
+import { countSyncConflicts } from "../db/sync";
 import {
-  clearConnection,
+  connectionSignal,
   loadConnection,
   readToken,
   type PairedConnection,
@@ -28,6 +28,7 @@ import type { Nav } from "../lib/nav";
 import { isLegacyConnection } from "../lib/sync/connectionState";
 import { useTheme } from "../theme/ThemeProvider";
 import { font, radius, space } from "../theme/tokens";
+import { useUnpairConnection } from "./useUnpairConnection";
 
 /** 最近连接时间：当年只显示月日，跨年才补年份。 */
 function formatStamp(iso: string | null): string {
@@ -59,59 +60,18 @@ export function DeviceScreen({
   const [pendingOps, setPendingOps] = useState(0);
   const [conflicts, setConflicts] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [unpairing, setUnpairing] = useState(false);
+  const signal = connectionSignal();
 
   const mounted = useRef(true);
 
   const { showToast } = useToast();
 
-  const unpair = useCallback(() => {
-    if (!connection) return;
-    Alert.alert(
-      "解除配对",
-      `将删除本机保存的「${connection.serverName}」令牌。桌面端仍需在左侧导航「手机互传」撤销该设备，否则它会留在桌面端列表里。`,
-      [
-        { text: "取消", style: "cancel" },
-        {
-          text: "解除",
-          style: "destructive",
-          onPress: () => {
-            setUnpairing(true);
-            clearConnection()
-              .then(async () => {
-                // 令牌已删除；先让 UI 进入未配对，避免 resetSyncState 失败时页面仍显示
-                // 「已配对」而本机实际已没有令牌。游标/冲突清理失败只降级提示，不回滚配对。
-                if (mounted.current) {
-                  setConnection(null);
-                  setHasToken(false);
-                  setPendingOps(0);
-                  setConflicts(0);
-                }
-                try {
-                  await resetSyncState();
-                  if (mounted.current) showToast("已解除本机配对", "success");
-                } catch (error) {
-                  if (mounted.current) {
-                    showToast(
-                      `已解除本机配对，但同步状态清理失败：${describeError(error)}`,
-                      "warn",
-                    );
-                  }
-                }
-              })
-              .catch((error) => {
-                if (mounted.current) {
-                  showToast(`解除配对失败：${describeError(error)}`, "danger");
-                }
-              })
-              .finally(() => {
-                if (mounted.current) setUnpairing(false);
-              });
-          },
-        },
-      ],
-    );
-  }, [connection, showToast]);
+  const { unpair, unpairing } = useUnpairConnection(connection, mounted, () => {
+    setConnection(null);
+    setHasToken(false);
+    setPendingOps(0);
+    setConflicts(0);
+  });
 
   const refresh = useCallback(async () => {
     try {
@@ -121,17 +81,17 @@ export function DeviceScreen({
         countPendingOutbox().catch(() => 0),
         countSyncConflicts().catch(() => 0),
       ]);
-      if (!mounted.current) return;
+      if (!mounted.current || signal.aborted) return;
       setConnection(meta);
       setHasToken(Boolean(token));
       setPendingOps(pending);
       setConflicts(conflictCount);
     } catch (error) {
-      if (mounted.current) showToast(`读取连接状态失败：${describeError(error)}`, "danger");
+      if (mounted.current && !signal.aborted) showToast(`读取连接状态失败：${describeError(error)}`, "danger");
     } finally {
-      if (mounted.current) setLoading(false);
+      if (mounted.current && !signal.aborted) setLoading(false);
     }
-  }, [showToast]);
+  }, [showToast, signal]);
 
   useEffect(() => {
     mounted.current = true;

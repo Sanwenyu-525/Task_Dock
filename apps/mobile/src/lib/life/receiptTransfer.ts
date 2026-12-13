@@ -8,6 +8,7 @@ import { File } from "expo-file-system";
 
 import {
   getDocumentLink,
+  forgetDocumentFileUpload,
   markDocumentFileUploaded,
   markDocumentUploaded,
   setDocumentLinkTransferState,
@@ -54,6 +55,7 @@ export async function sendReceiptToDesktop(
 ): Promise<ReceiptTransferOutcome> {
   const link = await getDocumentLink(linkId);
   if (!link) throw new AppError("validation", "票据关联不存在或已解除");
+  if (options.isCancelled?.()) throw new AppError("network", "已取消发送票据");
   if (
     link.transferState === "transferred" &&
     link.remoteSource === "shelf_item" &&
@@ -131,6 +133,13 @@ export async function sendReceiptToDesktop(
       });
       return { linkId: link.id, shelfItemId, name: imported.name || link.documentName };
     } catch (error) {
+      if (isFileHttpError(error) && error.status === 404 && error.code === "not_found") {
+        const localExists = Boolean(link.localUri && new File(link.localUri).exists);
+        await forgetDocumentFileUpload(link.id, remoteFileId, localExists ? "local" : "missing");
+        throw new AppError("storage", localExists
+          ? "电脑端的原图记录已失效，本机原图仍保留，请重新点击「发送到电脑」"
+          : "电脑端的原图记录已失效，本机原图也已缺失，请重新拍照或导入", error);
+      }
       if (isFileHttpError(error) && error.code === "not_supported") {
         await setDocumentLinkTransferState(link.id, "metadata_only").catch(() => undefined);
         throw new AppError(

@@ -9,12 +9,14 @@
 // fetchImpl 缺省时惰性读取连接元数据（首请求时解析，之后缓存），
 // 测试可注入纯内存 fetchImpl，不触网也不读库。
 
+import { randomUUID } from "expo-crypto";
 import { decodeBase64, encodeBase64 } from "tweetnacl-util";
 
 import { AppError, describeError, isAppError, toAppError } from "../errors";
 
 import { loadConnection } from "../../db/syncConnection";
 
+import { parseFilePayload, parseListPayload, type RemoteFile } from "./filePayload";
 import { decryptEnvelope, encryptEnvelope } from "./crypto";
 import type { FetchLike, FetchInitLike, HttpResponseLike } from "./client";
 import { normalizeTlsFingerprint } from "./pairing";
@@ -50,7 +52,7 @@ export const MANUAL_LIST_TIMEOUT_MS = 4_500;
 export const MANUAL_LIST_MAX_RETRIES = 1;
 
 export const AAD_FILES_LIST = "taskdock-sync-v1|GET|/v1/files";
-export const AAD_FILE_CREATE = "taskdock-sync-v1|POST|/v1/files";
+export const AAD_FILE_CREATE = "taskdock-sync-v1|POST|/v1/files/uploads";
 
 export function aadFileChunk(method: "GET" | "POST", id: string, index: number): string {
   return `taskdock-sync-v1|${method}|/v1/files/${id}/chunk/${index}`;
@@ -72,27 +74,7 @@ export function aadFileShelf(id: string): string {
 /** 与服务端 files::AAD_SHELF_GROUPS 一致。 */
 export const AAD_SHELF_GROUPS = "taskdock-sync-v1|GET|/v1/shelf/groups";
 
-export type RemoteFileDirection = "to_phone" | "to_desktop";
-export type RemoteFileStatus = "pending" | "ready" | "failed";
-
-export interface RemoteFile {
-  id: string;
-  direction: RemoteFileDirection;
-  name: string;
-  size: number;
-  sha256: string;
-  status: RemoteFileStatus;
-  chunk_size: number;
-  chunks: number;
-  received_chunks: number;
-  created_at: string;
-  updated_at: string;
-  completed_at: string | null;
-  /** v51 桌面端：导入暂存架后的条目 ID；老桌面端不返回该字段（null）。 */
-  shelf_item_id?: string | null;
-  shelf_imported_at?: string | null;
-  shelf_group_id?: string | null;
-}
+export type { RemoteFile, RemoteFileDirection, RemoteFileStatus } from "./filePayload";
 
 /** 桌面暂存分组（只读）：手机端只用来展示与回传 id。 */
 export interface RemoteShelfGroup {
@@ -118,9 +100,10 @@ export interface FileClient {
    * 读取传输记录。
    * 不传 options 时使用页面默认的快速失败预算（3.5s、0 次自动重试）；
    * 手动重试传 MANUAL_* 常量，形成独立的请求流程。
+   * onRejected 报告本次未通过校验的记录数，列表只返回可安全使用的记录。
    */
-  list(options?: { timeoutMs?: number; maxRetries?: number }): Promise<RemoteFile[]>;
-  create(name: string, size: number): Promise<RemoteFile>;
+  list(options?: { timeoutMs?: number; maxRetries?: number; onRejected?: (count: number) => void }): Promise<RemoteFile[]>;
+  create(name: string, size: number, clientTransferId?: string): Promise<RemoteFile>;
   uploadChunk(id: string, index: number, bytes: Uint8Array): Promise<RemoteFile>;
   complete(id: string): Promise<RemoteFile>;
   downloadChunk(id: string, index: number): Promise<Uint8Array>;
@@ -169,90 +152,6 @@ async function readErrorCode(response: HttpResponseLike): Promise<string | null>
 function isRetryable(error: unknown): boolean {
   // 自动重试规则只在 transferError 维护；这里不再保留第二份状态码白名单。
   return isAutoRetryableTransferFailure(error);
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
-}
-
-function parseRemoteFile(value: unknown): RemoteFile {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new AppError("validation", "文件记录不是对象");
-  }
-  const record = value as Record<string, unknown>;
-  const direction = record.direction;
-  const status = record.status;
-  if (
-    typeof record.id !== "string" ||
-    record.id.length !== 32 ||
-    (direction !== "to_phone" && direction !== "to_desktop") ||
-    (status !== "pending" && status !== "ready" && status !== "failed") ||
-    typeof record.name !== "string" ||
-    !record.name ||
-    !isFiniteNumber(record.size) ||
-    typeof record.sha256 !== "string" ||
-    !isFiniteNumber(record.chunk_size) ||
-    !isFiniteNumber(record.chunks) ||
-    !isFiniteNumber(record.received_chunks) ||
-    typeof record.created_at !== "string" ||
-    typeof record.updated_at !== "string"
-  ) {
-    throw new AppError("validation", "文件记录字段不完整或类型错误");
-  }
-  return {
-    id: record.id,
-    direction,
-    name: record.name,
-    size: record.size,
-    sha256: record.sha256,
-    status,
-    chunk_size: record.chunk_size,
-    chunks: record.chunks,
-    received_chunks: record.received_chunks,
-    created_at: record.created_at,
-    updated_at: record.updated_at,
-    completed_at: typeof record.completed_at === "string" ? record.completed_at : null,
-    // v51 字段的三种语义必须区分：
-    // - 字段缺失：老桌面端，不能据此认为用户删除了暂存架条目；
-    // - 显式 null：新桌面端明确表示当前没有有效 shelf 引用（删除/未导入）；
-    // - 字符串：真实 ShelfItem.id。
-    ...(Object.prototype.hasOwnProperty.call(record, "shelf_item_id")
-      ? {
-          shelf_item_id:
-            typeof record.shelf_item_id === "string" ? record.shelf_item_id : null,
-        }
-      : {}),
-    ...(Object.prototype.hasOwnProperty.call(record, "shelf_imported_at")
-      ? {
-          shelf_imported_at:
-            typeof record.shelf_imported_at === "string" ? record.shelf_imported_at : null,
-        }
-      : {}),
-    ...(Object.prototype.hasOwnProperty.call(record, "shelf_group_id")
-      ? {
-          shelf_group_id:
-            typeof record.shelf_group_id === "string" ? record.shelf_group_id : null,
-        }
-      : {}),
-  };
-}
-
-function parseFilePayload(value: unknown): RemoteFile {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new AppError("validation", "文件响应不是对象");
-  }
-  return parseRemoteFile((value as Record<string, unknown>).file);
-}
-
-function parseListPayload(value: unknown): RemoteFile[] {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new AppError("validation", "文件列表响应不是对象");
-  }
-  const files = (value as Record<string, unknown>).files;
-  if (!Array.isArray(files)) {
-    throw new AppError("validation", "文件列表响应缺少 files");
-  }
-  return files.map(parseRemoteFile);
 }
 
 function parseShelfGroups(value: unknown): RemoteShelfGroup[] {
@@ -549,7 +448,7 @@ export function createFileClient(options: FileClientOptions): FileClient {
     maxRetries: listMaxRetries,
   };
 
-  function list(options?: { timeoutMs?: number; maxRetries?: number }): Promise<RemoteFile[]> {
+  function list(options?: { timeoutMs?: number; maxRetries?: number; onRejected?: (count: number) => void }): Promise<RemoteFile[]> {
     // 手动重试等场景可以给本次请求一套自己的预算，不修改客户端默认值：
     // 上传/下载的分块配置完全不受影响（它们各自持有 transferConfig）。
     const timeoutMs =
@@ -564,17 +463,31 @@ export function createFileClient(options: FileClientOptions): FileClient {
       kind: "list",
       timeoutMs,
       maxRetries,
-    }).then(parseListPayload);
+    }).then((payload) => parseListPayload(payload, options?.onRejected));
   }
 
-  function create(name: string, size: number): Promise<RemoteFile> {
+  function create(name: string, size: number, clientTransferId: string = randomUUID()): Promise<RemoteFile> {
     if (!name.trim()) throw new AppError("validation", "文件名不能为空");
     if (!Number.isInteger(size) || size <= 0) {
       throw new AppError("validation", "文件大小不合法");
     }
-    return request("POST", "/v1/files", AAD_FILE_CREATE, { name, size }, transferConfig).then(
-      parseFilePayload,
-    );
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(clientTransferId)) {
+      throw new AppError("validation", "上传任务标识无效");
+    }
+    return request("POST", "/v1/files/uploads", AAD_FILE_CREATE, { name, size, clientTransferId }, transferConfig)
+      .then((payload) => {
+        const file = parseFilePayload(payload);
+        if (file.client_transfer_id !== clientTransferId || file.direction !== "to_desktop" || file.size !== size) {
+          throw new AppError("validation", "桌面端返回的上传任务与请求不一致");
+        }
+        return file;
+      })
+      .catch((error: unknown) => {
+        if (error instanceof FileHttpError && (error.status === 404 || error.status === 405)) {
+          throw new AppError("validation", "请升级桌面端以支持可重试上传", error, "not_supported");
+        }
+        throw error;
+      });
   }
 
   function uploadChunk(id: string, index: number, bytes: Uint8Array): Promise<RemoteFile> {
@@ -585,9 +498,13 @@ export function createFileClient(options: FileClientOptions): FileClient {
   }
 
   function complete(id: string): Promise<RemoteFile> {
-    return request("POST", `/v1/files/${id}/complete`, aadFileComplete(id), {}, transferConfig).then(
-      parseFilePayload,
-    );
+    return request("POST", `/v1/files/${id}/complete`, aadFileComplete(id), {}, transferConfig).then((payload) => {
+      const file = parseFilePayload(payload);
+      if (file.id !== id || file.direction !== "to_desktop" || file.status !== "ready") {
+        throw new AppError("validation", "桌面端未确认本次上传完成");
+      }
+      return file;
+    });
   }
 
   async function downloadChunk(id: string, index: number): Promise<Uint8Array> {

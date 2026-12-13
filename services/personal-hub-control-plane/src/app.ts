@@ -3,56 +3,20 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import websocket from '@fastify/websocket';
 import type { ControlPlaneConfig } from './config.js';
 import type { Stores } from './store/interfaces.js';
-import { RateLimiter } from './core/RateLimiter.js';
-import { DeviceRegistry } from './core/DeviceRegistry.js';
-import { PresenceManager } from './core/PresenceManager.js';
-import { RevocationRegistry } from './core/RevocationRegistry.js';
-import { PairingInvitationStore } from './gateway/PairingInvitationStore.js';
-import { PairingRequestStore } from './gateway/PairingRequestStore.js';
-import { TurnCredentialIssuer } from './gateway/TurnCredentialIssuer.js';
-import { SignalingGateway } from './gateway/SignalingGateway.js';
+import { createServices, type ControlPlaneServices } from './services.js';
 import { registerHttpRoutes } from './routes/http.js';
 import { handleSignalingSocket } from './routes/websocket.js';
 import { toApiError } from './routes/errors.js';
 
-export interface AppDeps {
-  config: ControlPlaneConfig;
-  stores: Stores;
-  rateLimiter: RateLimiter;
-  devices: DeviceRegistry;
-  pairings: PairingInvitationStore;
-  pairingRequests: PairingRequestStore;
-  presence: PresenceManager;
-  revocations: RevocationRegistry;
-  turn: TurnCredentialIssuer;
-  signaling: SignalingGateway;
+/** 保留路由使用的字段名。生产入口与测试共用同一套服务装配。 */
+export interface AppDeps extends Omit<ControlPlaneServices, 'pairing' | 'turnIssuer'> {
+  pairings: ControlPlaneServices['pairing'];
+  turn: ControlPlaneServices['turnIssuer'];
 }
 
-export function createDeps(
-  config: ControlPlaneConfig,
-  stores: Stores,
-): AppDeps {
-  const rateLimiter = new RateLimiter(config);
-  const devices = new DeviceRegistry(stores, config);
-  const pairings = new PairingInvitationStore(stores, config, devices);
-  return {
-    config,
-    stores,
-    rateLimiter,
-    devices,
-    pairings,
-    pairingRequests: new PairingRequestStore(
-      stores,
-      config,
-      devices,
-      pairings,
-      rateLimiter,
-    ),
-    presence: new PresenceManager(stores, devices, config),
-    revocations: new RevocationRegistry(stores, devices),
-    turn: new TurnCredentialIssuer(stores, config, devices, rateLimiter),
-    signaling: new SignalingGateway(stores, config, devices, rateLimiter),
-  };
+export function createDeps(config: ControlPlaneConfig, stores: Stores): AppDeps {
+  const { pairing, turnIssuer, ...services } = createServices(config, stores);
+  return { ...services, pairings: pairing, turn: turnIssuer };
 }
 
 export function createApp(deps: AppDeps): FastifyInstance {

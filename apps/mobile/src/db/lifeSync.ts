@@ -9,6 +9,7 @@ import type { Change, SyncEntity, SyncPatch } from "../lib/sync/protocol";
 import { buildPatchPayload } from "../lib/sync/protocol";
 
 import { getDatabase } from "./database";
+import { asString, asNullableString, asNumber, asNullableNumber, parseAliases, invalidLifeChange } from "./lifeSyncValidation";
 
 export type LifeEntity = Extract<
   SyncEntity,
@@ -33,26 +34,6 @@ async function hasPendingOutbox(
 ): Promise<boolean> {
   const row = await db.getFirstAsync<{ n: number }>(LOCK_SQL, [entity, id]);
   return (row?.n ?? 0) > 0;
-}
-
-function asString(value: unknown, fallback = ""): string {
-  return typeof value === "string" ? value : fallback;
-}
-
-function asNullableString(value: unknown): string | null {
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-
-function asNumber(value: unknown, fallback: number): number {
-  return typeof value === "number" && Number.isFinite(value) ? Math.trunc(value) : fallback;
-}
-
-function asNullableNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? Math.trunc(value) : null;
-}
-
-function parseAliases(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 
 export type LifeDeferReason =
@@ -507,6 +488,8 @@ export async function applyLifeChange(
   db: SQLiteDatabase,
   change: Change,
 ): Promise<LifeApplyOutcome> {
+  const invalid = invalidLifeChange(change);
+  if (invalid) return rejected(invalid);
   switch (change.entity) {
     case "life_item":
       return applyLifeItem(db, change);

@@ -47,6 +47,9 @@ pub mod sync;
 
 pub mod tls;
 
+mod supervisor;
+pub use supervisor::{shutdown, spawn_supervisor};
+
 // 安全审计写入路径（security_audit_log，v82）：5 类配对/鉴权事件的落点。
 pub(crate) mod audit_events;
 

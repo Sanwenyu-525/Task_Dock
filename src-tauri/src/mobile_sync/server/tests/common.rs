@@ -5,13 +5,17 @@ use crate::mobile_sync::{hash_token, tls, PairRequest};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-/// 全测试共享一份 TLS 身份：RSA-3072 生成需要数秒，避免每个用例重复生成。
-pub(crate) fn shared_tls() -> &'static tls::TlsIdentity {
-    static TLS: OnceLock<tls::TlsIdentity> = OnceLock::new();
-    TLS.get_or_init(|| {
+/// 复用同一份证书文件以避免反复生成 RSA；每次身份由本次服务持有并释放。
+/// 含系统密钥容器的 TlsIdentity 不能放进永不析构的静态 OnceLock。
+pub(crate) fn shared_tls() -> tls::TlsIdentity {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    let dir = DIR.get_or_init(|| {
         let dir = std::env::temp_dir().join("taskdock-mobile-server-test");
-        tls::load_or_create(&dir).expect("测试 TLS 身份")
-    })
+        // 首次证书生成也串行；只缓存路径，临时身份在初始化结束前释放。
+        let _ = tls::load_or_create(&dir).expect("初始化测试证书");
+        dir
+    });
+    tls::load_or_create(dir).expect("测试 TLS 身份")
 }
 
 pub(crate) fn shared_cert_pem() -> &'static String {

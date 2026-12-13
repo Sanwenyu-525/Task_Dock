@@ -64,6 +64,14 @@ export interface AuditStore {
   list(): Promise<AuditEvent[]>;
 }
 
+/** 配对写入共用一次提交。事务内按申请、邀请、设备的顺序锁定需要变更的记录。 */
+export interface PairingTransaction {
+  pairingRequests: Pick<PairingRequestRepo, 'get' | 'create' | 'update' | 'findByDeviceAndInvitation'>;
+  invitations: Pick<InvitationStore, 'get' | 'update'>;
+  devices: Pick<DeviceStore, 'get' | 'create'>;
+  audit: Pick<AuditStore, 'append'>;
+}
+
 /** 所有仓储的集合，便于注入。 */
 export interface Stores {
   devices: DeviceStore;
@@ -73,4 +81,5 @@ export interface Stores {
   presence: PresenceStore;
   revocations: RevocationStore;
   audit: AuditStore;
+  withPairingTransaction<T>(work: (tx: PairingTransaction) => Promise<T>): Promise<T>;
 }
