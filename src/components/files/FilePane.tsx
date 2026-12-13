@@ -90,9 +90,6 @@ import {
   fsOpenTerminal,
   fsReveal,
   fsStat,
-  fsCreateDir,
-  fsCreateFile,
-  fsRename,
   shelfAddPaths,
   clipboardReadFilesForPaste,
   type FsEntry,
@@ -137,6 +134,7 @@ import { usePaneContextMenu } from "./pane/usePaneContextMenu";
 import { buildPaneMenuItems } from "./pane/paneContextMenuItems";
 import { usePaneFolderOpen } from "./pane/usePaneFolderOpen";
 import { usePaneSystemActions } from "./pane/usePaneSystemActions";
+import { submitPaneNameDialog } from "./pane/paneNameDialogSubmit";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -1130,65 +1128,22 @@ export default function FilePane({
     [dirPath, refreshBoth, rememberUndoDelete, showToast, store, t],
   );
 
-  const submitDialog = async () => {
-    if (!dialog || dialog.kind === "delete" || dialogBusyRef.current) return;
-    const name = dialogInput.trim();
-    if (!name) return;
-    const pending = dialog;
-    const source = pending.source;
-    const current = store.getState();
-    const sourceTab = source && current.panes[source.paneId]?.tabs.find((item) => item.tabId === source.tabId);
-    if (!source || pending.projectIdentity !== projectIdentityRef.current || current.stateKey !== source.stateKey || !sourceTab || !samePath(sourceTab.path, source.dir)) {
-      setDialogError(t("fw.menu.transferContextChanged"));
-      return;
-    }
-    dialogBusyRef.current = true;
-    setDialogBusy(true);
-    setDialogError(null);
-    const epochAtSubmit = createRevealEpoch.current;
-    const staysInSource = (state: ReturnType<typeof store.getState>) => {
-      const currentPane = state.panes[source.paneId];
-      const activeTab = currentPane?.tabs.find((item) => item.tabId === currentPane.activeTabId);
-      return state.stateKey === source.stateKey && state.activePaneId === source.paneId &&
-        activeTab?.tabId === source.tabId && samePath(activeTab.path, source.dir);
-    };
-    let leftSource = pending.kind === "newFile" && !staysInSource(current);
-    // Track intermediate tab/directory changes too; comparing only the final path misses away/back.
-    const stopWatchingCreate = pending.kind === "newFile"
-      ? store.subscribe((state) => { leftSource ||= !staysInSource(state); })
-      : undefined;
-    try {
-      let createdPath: string | undefined;
-      if (pending.kind === "newDir") await fsCreateDir(source.dir, name);
-      else if (pending.kind === "newFile") createdPath = await fsCreateFile(source.dir, name);
-      else if (pending.path) {
-        await fsRename(pending.path, name);
-        // 原作用域仍有效才重映射标签，避免把后台完成结果写进后来打开的项目。
-        if (store.getState().stateKey === source.stateKey) {
-          store.getState().remapTabPaths(pending.path, joinPath(parentOf(pending.path) ?? "", name));
-          store.getState().clearSelection(source.paneId);
-        }
-      }
-      refreshBoth([pending.kind === "rename" ? parentOf(pending.path ?? "") ?? source.dir : source.dir]);
-      if (createdPath && !leftSource && staysInSource(store.getState()) && menuAvailableRef.current &&
-          createRevealEpoch.current === epochAtSubmit && pending.projectIdentity === projectIdentityRef.current &&
-          samePath(parentOf(createdPath) ?? "", source.dir)) {
-        enqueueSavedPathFeedback({
-          paneId: source.paneId, tabId: source.tabId, dir: source.dir, paths: [createdPath],
-          workspaceScope: source.stateKey, projectIdentity: pending.projectIdentity, createEpoch: epochAtSubmit,
-        });
-      }
-      setDialog((value) => value === pending ? null : value);
-      showToast(t(pending.kind === "rename" ? "fw.report.renamed" : "fw.report.created", { name }), { kind: "success" });
-    } catch (e) {
-      // 失败保留原始输入与目标，允许用户修改名称后重试。
-      setDialogError(errorMessage(e));
-    } finally {
-      stopWatchingCreate?.();
-      dialogBusyRef.current = false;
-      setDialogBusy(false);
-    }
-  };
+  const submitDialog = () =>
+    submitPaneNameDialog({
+      dialog,
+      input: dialogInput,
+      t,
+      showToast,
+      projectIdentityRef,
+      menuAvailableRef,
+      createRevealEpoch,
+      dialogBusyRef,
+      setDialog,
+      setDialogBusy,
+      setDialogError,
+      refreshBoth,
+      enqueueSavedPathFeedback,
+    });
 
   const openSelected = () => {
     const entry = selectedEntries.length === 1 ? selectedEntries[0] : null;
