@@ -54,15 +54,11 @@ import {
   DIR_LOAD_LIMIT,
   DIR_LOAD_MAX_ENTRIES,
   DIR_WATCH_PAGING_OVERLAP,
-  ensureDir,
   loadMore,
-  refreshDir,
   invalidateDirs,
   reloadIfChanged,
-  subscribeDir,
   getDirState,
   PAGING_STALLED,
-  type DirState,
 } from "../../lib/filesWorkspace/dirCache";
 import {
   paneFilterActive,
@@ -72,7 +68,6 @@ import { FileSearchSessionController } from "../../lib/filesWorkspace/fileSearch
 import { FW_EVENT, type FwEventDetailMap } from "../../lib/filesWorkspace/events";
 import FileEditorDialog, { type FileEditorRequest, type FileEditorTarget } from "./editor/FileEditorDialog";
 import { fileEditKind } from "./editor/fileEditKind";
-import { invalidateThumbnailDir } from "./preview/thumbnails";
 import { moveBetweenGroupRows, type FileEntryGroup } from "../../lib/filesWorkspace/fileGroups";
 import {
   basename,
@@ -163,6 +158,7 @@ import PaneNoticeBanners from "./pane/PaneNoticeBanners";
 import PaneEmptyDirectory from "./pane/PaneEmptyDirectory";
 import PaneFooterStatus from "./pane/PaneFooterStatus";
 import PaneTab from "./pane/PaneTab";
+import { usePaneDirectory } from "./pane/usePaneDirectory";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -213,7 +209,11 @@ export default function FilePane({
     createRevealEpoch.current += 1;
   }, [activeTabId, dirPath, isActivePane, layoutEditMode, pageActive, paneId, projectIdentity, workspaceScope]);
 
-  const [dirState, setDirState] = useState<DirState | null>(null);
+  const { dirState, refreshing, refreshNote, thumbEpoch, refreshActiveDir } = usePaneDirectory({
+    dirPath,
+    showHidden,
+    pageActive,
+  });
   const [pathEdit, setPathEdit] = useState<string | null>(null);
   /**
    * 地址栏编辑态的**格式/校验**错误。路径存在性等运行时错误也只在这里表达：
@@ -376,14 +376,6 @@ export default function FilePane({
     targetPaneId?: string;
     capacity: number;
   } | null>(null);
-  /** 手动刷新中（只表示本窗格当前目录，不影响其他窗格/标签）。 */
-  const [refreshing, setRefreshing] = useState(false);
-  /** 手动刷新成功后的缩略图显式失效代次（覆盖 mtime+size 未变的内容替换）。 */
-  const [thumbEpoch, setThumbEpoch] = useState(0);
-  /** 手动刷新收尾提示：成功短暂显示「已更新」，失败保留列表并给出可重试错误条。 */
-  const [refreshNote, setRefreshNote] = useState<{ kind: "updated" } | { kind: "error"; error: string } | null>(null);
-  const refreshSeqRef = useRef(0);
-  const refreshNoteTimer = useRef<number | null>(null);
 
   const tabbarRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLElement>(null);
@@ -438,66 +430,6 @@ export default function FilePane({
       t(template === "folder" ? "fw.menu.newFolderName" : template === "markdown" ? "fw.menu.newMarkdownName" : "fw.menu.newFileName"), undefined, source);
   };
 
-  // ── 目录列表：加载 / 订阅 / 轮询 ─────────────────────────────────────
-  useEffect(() => {
-    if (!dirPath) {
-      setDirState(null);
-      return;
-    }
-    ensureDir(dirPath, showHidden);
-    const unsub = subscribeDir(dirPath, showHidden, (state) => setDirState({ ...state }));
-    setDirState({ ...getDirState(dirPath, showHidden) });
-    return unsub;
-  }, [dirPath, showHidden]);
-
-  /**
-   * 工具栏刷新 / 右键菜单刷新 / 分页与错误重试的唯一入口。
-   *
-   * 只刷新本窗格当前目录；并发由 `dirCache.refreshDir` 合并，旧请求晚到由请求序号裁决。
-   * 刷新期间保留旧列表（不清空 content），失败时列表照旧、错误行内展示。
-   */
-  const refreshActiveDir = useCallback(async (): Promise<void> => {
-    if (!dirPath) return;
-    const seq = ++refreshSeqRef.current;
-    if (refreshNoteTimer.current !== null) {
-      window.clearTimeout(refreshNoteTimer.current);
-      refreshNoteTimer.current = null;
-    }
-    setRefreshing(true);
-    setRefreshNote(null);
-    const targetPath = dirPath;
-    const targetHidden = showHidden;
-    const ok = await refreshDir(targetPath, targetHidden);
-    // 切换目录 / 关闭标签 / 又点了一次刷新：旧结果不再驱动 UI。
-    if (seq !== refreshSeqRef.current) return;
-    setRefreshing(false);
-    if (ok) {
-      // 手动刷新是用户显式要求「以磁盘为准」：即使 mtime+size 未变也重解码缩略图。
-      invalidateThumbnailDir(targetPath);
-      setThumbEpoch((value) => value + 1);
-      setRefreshNote({ kind: "updated" });
-      refreshNoteTimer.current = window.setTimeout(() => {
-        refreshNoteTimer.current = null;
-        setRefreshNote((current) => (current?.kind === "updated" ? null : current));
-      }, 2200);
-      return;
-    }
-    const message = getDirState(targetPath, targetHidden).error;
-    if (message) setRefreshNote({ kind: "error", error: message });
-  }, [dirPath, showHidden]);
-
-  // 目录切换 / 卸载：作废在途刷新的 UI 回调，清理提示定时器（不影响其他窗格）。
-  useEffect(() => {
-    return () => {
-      refreshSeqRef.current += 1;
-      if (refreshNoteTimer.current !== null) {
-        window.clearTimeout(refreshNoteTimer.current);
-        refreshNoteTimer.current = null;
-      }
-      setRefreshing(false);
-      setRefreshNote(null);
-    };
-  }, [dirPath, showHidden]);
 
   useEffect(() => {
     if (!pageActive || !dirPath) return;
@@ -518,19 +450,6 @@ export default function FilePane({
     };
   }, [pageActive, dirPath, showHidden]);
 
-  /**
-   * 页面重新激活（如从任务页切回文件工作区）：强制重列一次当前目录。
-   * 目录 mtime 只反映增删/改名，**文件内容原地改写不会改变目录 mtime**，
-   * 仅靠 4s 签名轮询发现不了同目录文件的 size / mtime 变化；重列后 revision 才会更新。
-   * 只在 false→true 的切换点触发，不引入新的轮询源。
-   */
-  const pageWasActiveRef = useRef(pageActive);
-  useEffect(() => {
-    const wasActive = pageWasActiveRef.current;
-    pageWasActiveRef.current = pageActive;
-    if (!pageActive || wasActive || !dirPath) return;
-    void refreshDir(dirPath, showHidden, true);
-  }, [pageActive, dirPath, showHidden]);
 
   // 目录切换时清理旧目录选区，保留导航调用方同步定位的新目录产物。
   useEffect(() => {
