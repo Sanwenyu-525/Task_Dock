@@ -175,6 +175,7 @@ import { DropPreview, EditHandle, FreeMenu, sameVisibleOrder } from "./pane/pane
 import { derivePaneEntries } from "./pane/paneDerive";
 import PaneCreateDialog from "./pane/PaneCreateDialog";
 import PaneDeleteConfirm from "./pane/PaneDeleteConfirm";
+import PaneEmptyState from "./pane/PaneEmptyState";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -2363,22 +2364,6 @@ export default function FilePane({
 
   // ── 空窗格（未打开目录）─────────────────────────────────────────────
   if (!tab || !dirPath) {
-    const chip = (path: string) => (
-      <button
-        key={path}
-        type="button"
-        className="fw-empty-chip"
-        onClick={() => openIntoPane(path, "newTab")}
-        title={path}
-      >
-        <FolderOpen size={12} aria-hidden="true" />
-        <span>{basename(path) || path}</span>
-      </button>
-    );
-    const pinnedOnly = pinnedDirs.slice(0, 4);
-    const recentOnly = recentDirs
-      .filter((p) => !pinnedOnly.some((x) => x.toLowerCase() === p.toLowerCase()))
-      .slice(0, 4);
     return (
       <section
         ref={paneRef}
@@ -2392,45 +2377,15 @@ export default function FilePane({
         {paneHeader}
         <div className={`fw-pane-body${stackInspector ? " is-inspector-stacked" : ""}`} ref={bodyRef}>
           <div className="fw-pane-content">
-            <div className="fw-empty-pane" onContextMenu={onEmptyContextMenu}>
-              <span className="fw-empty-icon" aria-hidden="true">
-                <FolderOpen size={26} strokeWidth={1.4} />
-              </span>
-              <h3 className="fw-empty-title">{t("fw.pane.noDir")}</h3>
-              <p className="fw-empty-hint">{t("fw.pane.emptyHint")}</p>
-              <div className="fw-empty-actions">
-                <button type="button" className="btn sm primary" onClick={() => void browseAndOpen()}>
-                  <FolderOpen size={13} aria-hidden="true" />
-                  {t("fw.pane.browseFolder")}
-                </button>
-                <button
-                  type="button"
-                  className="btn sm"
-                  onClick={() => window.dispatchEvent(new CustomEvent(FW_EVENT.openFolder, { detail: paneId }))}
-                >
-                  {t("fw.pane.inputPath")}
-                </button>
-              </div>
-              {pinnedOnly.length > 0 && (
-                <div className="fw-empty-group">
-                  <span className="fw-empty-label">{t("fw.pane.pinnedDirs")}</span>
-                  <div className="fw-empty-chips">{pinnedOnly.map(chip)}</div>
-                </div>
-              )}
-              {recentOnly.length > 0 && (
-                <div className="fw-empty-group">
-                  <span className="fw-empty-label">{t("fw.pane.recentDirs")}</span>
-                  <div className="fw-empty-chips">{recentOnly.map(chip)}</div>
-                </div>
-              )}
-              {projectRoot && (
-                <div className="fw-empty-group">
-                  <span className="fw-empty-label">{t("fw.pane.projectRoot")}</span>
-                  <div className="fw-empty-chips">{chip(projectRoot)}</div>
-                </div>
-              )}
-              <p className="fw-empty-drop">{t("fw.pane.dropFolderHint")}</p>
-            </div>
+            <PaneEmptyState
+              pinnedDirs={pinnedDirs}
+              recentDirs={recentDirs}
+              projectRoot={projectRoot}
+              onOpenDir={(path) => openIntoPane(path, "newTab")}
+              onBrowse={() => void browseAndOpen()}
+              onPickPath={() => window.dispatchEvent(new CustomEvent(FW_EVENT.openFolder, { detail: paneId }))}
+              onContextMenu={onEmptyContextMenu}
+            />
           </div>
           {renderInspector ? renderInspector(bodyWidth, undefined, stackInspector) : null}
         </div>
