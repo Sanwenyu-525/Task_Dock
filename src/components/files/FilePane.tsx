@@ -12,7 +12,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
   X,
@@ -28,7 +27,6 @@ import FileArchiveDialog from "./FileArchiveDialog";
 import { useFileArchiveActions } from "./useFileArchiveActions";
 import { useWindowsNewMenu } from "./useWindowsNewMenu";
 import { useLocale } from "../../hooks/useLocale";
-import { errorMessage } from "../../lib/errors";
 import { exportPathsToSystemClipboard } from "../../lib/filesWorkspace/systemFileClipboard";
 import {
   terminalSuggestions,
@@ -63,9 +61,7 @@ import {
 import { revisionKey, revisionOf } from "../../lib/filesWorkspace/previewRevision";
 import { buildPreviewSelection } from "../../lib/filesWorkspace/previewSelection";
 import {
-  mergeMarqueeSelection,
   moveFocusIndex,
-  type MarqueeSelectionMode,
 } from "../../lib/filesWorkspace/marqueeSelection";
 import { primeVolumeKeys } from "../../lib/filesWorkspace/volumeCache";
 import {
@@ -77,7 +73,6 @@ import {
   type FwDropZone,
 } from "../../lib/filesWorkspace/interactions";
 import {
-  fsOpen,
   clipboardReadFilesForPaste,
   type FsEntry,
   type FsStat,
@@ -123,6 +118,7 @@ import { submitPaneNameDialog } from "./pane/paneNameDialogSubmit";
 import { usePaneFileDelete } from "./pane/usePaneFileDelete";
 import { usePaneAddressSubmit } from "./pane/usePaneAddressSubmit";
 import { usePaneSelectionActions } from "./pane/usePaneSelectionActions";
+import { usePanePointerSelection } from "./pane/usePanePointerSelection";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -848,106 +844,26 @@ export default function FilePane({
   });
 
   // ── 选择 ────────────────────────────────────────────────────────────
-  const onEntryPointerDown = (e: ReactPointerEvent, entry: FsEntry, _index: number) => {
-    store.getState().setActivePane(paneId);
-    const path = joinPath(dirPath, entry.name);
-    setFocusedPath(path);
-    beginDragCandidate(e, entry, null);
-    // store 与渲染快照理论上同步；多选拖拽起始时以非空的一侧为准，
-    // 避免极短窗口内 selection 被其它 pointer 事件短暂清空后把整组选择折叠成单项。
-    const stored = store.getState().selection[paneId]?.paths ?? [];
-    const current = stored.length > 0 ? stored : selectedPaths;
-    if (e.ctrlKey || e.metaKey) {
-      if (current.includes(path)) {
-        // 已选项的 Ctrl 点击先不取消：若用户拖动则整组参与；真正点击（pointerup）时才移除。
-        if (e.button === 0) pendingClick.current = { path, pointerId: e.pointerId, action: "remove" };
-        return;
-      }
-      store.getState().setSelection(paneId, [...current, path], path);
-    } else if (e.shiftKey && current.length > 0) {
-      const anchor = selection?.anchor ?? current[0];
-      const aIdx = visibleEntries.findIndex((x) => joinPath(dirPath, x.name) === anchor);
-      const bIdx = visibleEntries.findIndex((x) => joinPath(dirPath, x.name) === path);
-      if (aIdx >= 0 && bIdx >= 0) {
-        const [lo, hi] = aIdx < bIdx ? [aIdx, bIdx] : [bIdx, aIdx];
-        const range = visibleEntries.slice(lo, hi + 1).map((x) => joinPath(dirPath, x.name));
-        store.getState().setSelection(paneId, range, anchor);
-        return;
-      }
-      store.getState().setSelection(paneId, [path], path);
-    } else if (!current.includes(path)) {
-      store.getState().setSelection(paneId, [path], path);
-    } else if (e.button === 0 && current.length > 1) {
-      pendingClick.current = { path, pointerId: e.pointerId, action: "selectOnly" };
-    }
-  };
-
-  const onBodyPointerDown = (e: ReactPointerEvent) => {
-    const target = e.target as HTMLElement;
-    store.getState().setActivePane(paneId);
-    if (target.closest("[data-fw-path]")) return;
-    // 空白点击的“清空选择”延迟到 pointerup：FileList 需要先用 5px 阈值判断
-    // 这是普通点击还是框选，不能在 pointerdown 就抹掉基准选择。
-  };
-
-  const onBlankClick = () => {
-    store.getState().setActivePane(paneId);
-    store.getState().clearSelection(paneId);
-    setFocusedPath(null);
-  };
-
-  const onMarqueeChange = useCallback(
-    (payload: {
-      phase: "start" | "preview" | "commit" | "cancel";
-      paths: string[];
-      ctrlKey: boolean;
-      shiftKey: boolean;
-    }) => {
-      if (payload.phase === "start") {
-        const current = store.getState().selection[paneId];
-        marqueeBaseRef.current = {
-          paths: [...(current?.paths ?? [])],
-          anchor: current?.anchor ?? null,
-        };
-        return;
-      }
-      if (payload.phase === "cancel") {
-        const base = marqueeBaseRef.current;
-        marqueeBaseRef.current = null;
-        skipSelectionScrollRef.current = true;
-        if (base) {
-          store.getState().setSelection(paneId, base.paths, base.anchor);
-          setFocusedPath(base.anchor ?? base.paths[0] ?? null);
-        }
-        return;
-      }
-      const base = marqueeBaseRef.current?.paths ?? [];
-      const mode: MarqueeSelectionMode = payload.ctrlKey ? "toggle" : payload.shiftKey ? "add" : "replace";
-      const merged = mergeMarqueeSelection(base, payload.paths, mode);
-      const anchor =
-        payload.shiftKey && marqueeBaseRef.current?.anchor
-          ? marqueeBaseRef.current.anchor
-          : (payload.paths[0] ?? null);
-      store.getState().setSelection(paneId, merged, anchor);
-      if (payload.phase === "commit") {
-        marqueeBaseRef.current = null;
-        skipSelectionScrollRef.current = true;
-        setFocusedPath(payload.paths[0] ?? anchor ?? merged[0] ?? null);
-      }
-    },
-    [paneId, store],
-  );
-
-  const onEntryActivate = (entry: FsEntry) => {
-    const path = joinPath(dirPath, entry.name);
-    if (entry.kind === "dir") {
-      store.getState().openInPane(paneId, path, "replace");
-      return;
-    }
-    void fsOpen(path).catch((e) => {
-      showToast(t("fw.error.openFailed", { error: errorMessage(e) }), { kind: "error" });
-    });
-  };
+  const {
+    onEntryPointerDown,
+    onBodyPointerDown,
+    onBlankClick,
+    onMarqueeChange,
+    onEntryActivate,
+  } = usePanePointerSelection({
+    paneId,
+    dirPath,
+    selectedPaths,
+    selectionAnchor: selection?.anchor,
+    visibleEntries,
+    setFocusedPath,
+    beginDragCandidate,
+    pendingClick,
+    marqueeBaseRef,
+    skipSelectionScrollRef,
+    t,
+    showToast,
+  });
 
   // ── 键盘焦点与范围选择（活动窗格；不抢占输入框/对话框）───────────────
   useEffect(() => {
