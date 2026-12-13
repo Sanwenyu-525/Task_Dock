@@ -10,7 +10,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, waitFor } from "@testing-library/react";
 
 const copyText = vi.hoisted(() => vi.fn(async (_text: string) => true));
 vi.mock("../../lib/clipboard", () => ({ copyText }));
@@ -43,7 +43,6 @@ import FilePane from "./FilePane";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { bindSettingsStore, __flushFilesWorkspaceWrites } from "../../lib/filesWorkspace/persist";
 import { __resetDirCacheForTests } from "../../lib/filesWorkspace/dirCache";
-import { FW_EVENT } from "../../lib/filesWorkspace/events";
 
 const memSettings: {
   settings: Record<string, unknown>;
@@ -57,7 +56,6 @@ const memSettings: {
 bindSettingsStore(() => memSettings);
 
 const DIR = "D:\\work\\alpha";
-const OTHER = "D:\\work\\beta";
 
 function hydrateDirTab(path = DIR, tabId = "t1"): void {
   useFilesWorkspaceStore.getState().hydrate(
@@ -82,20 +80,6 @@ function renderPane() {
       projectRoot={null}
     />,
   );
-}
-
-function pathInput(): HTMLInputElement {
-  const input = document.querySelector<HTMLInputElement>(".fw-path-input");
-  expect(input).not.toBeNull();
-  return input!;
-}
-
-/** Ctrl+L：面板派发事件 → 本窗格进入编辑态。 */
-function openViaCtrlL(): HTMLInputElement {
-  act(() => {
-    window.dispatchEvent(new CustomEvent(FW_EVENT.focusPath, { detail: "pane-1" }));
-  });
-  return pathInput();
 }
 
 beforeEach(() => {

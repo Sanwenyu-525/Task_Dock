@@ -57,7 +57,6 @@ import FileArchiveDialog from "./FileArchiveDialog";
 import { useFileArchiveActions } from "./useFileArchiveActions";
 import { useUndoFileDelete } from "./useUndoFileDelete";
 import { useWindowsNewMenu } from "./useWindowsNewMenu";
-import FolderSizeSummary from "./FolderSizeSummary";
 import DetailsSummary from "./DetailsSummary";
 import { useLocale } from "../../hooks/useLocale";
 import { errorMessage } from "../../lib/errors";
@@ -94,7 +93,6 @@ import { FW_EVENT, type FwEventDetailMap } from "../../lib/filesWorkspace/events
 import FileEditorDialog, { type FileEditorRequest, type FileEditorTarget } from "./editor/FileEditorDialog";
 import { fileEditKind } from "./editor/fileEditKind";
 import { invalidateThumbnailDir } from "./preview/thumbnails";
-import { formatSize, CATEGORY_LABEL } from "../../lib/filesWorkspace/fileMeta";
 import { moveBetweenGroupRows, type FileEntryGroup } from "../../lib/filesWorkspace/fileGroups";
 import {
   basename,
@@ -164,11 +162,9 @@ import { buildFileContextMenu, type FileMenuContext, type FileMenuSource, type F
 
 import {
   ADDRESS_ERROR_KEYS,
-  ATTRIBUTE_LABEL_KEYS,
   DRAG_THRESHOLD_PX,
   IDLE_PANE_SEARCH,
   POLL_INTERVAL_MS,
-  SELECTION_CATEGORY_LABEL_KEYS,
   mapFolderReason,
   type AddressError,
   type PaneSearchUiState,
@@ -177,6 +173,8 @@ import {
 } from "./pane/paneTypes";
 import { DropPreview, EditHandle, FreeMenu, sameVisibleOrder } from "./pane/paneWidgets";
 import { derivePaneEntries } from "./pane/paneDerive";
+import PanePropsDialog from "./pane/PanePropsDialog";
+import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
 
 export default function FilePane({
@@ -3779,135 +3777,19 @@ export default function FilePane({
       {closePaneDialog}
 
       {/* 属性 */}
-      <Dialog
+      <PanePropsDialog
         open={propsData !== null}
+        propsData={propsData}
+        pageActive={pageActive}
         onClose={closeProps}
-        title={t("fw.props.title")}
-        size="sm"
-        ariaLabel={t("fw.props.title")}
-        footer={
-          <button type="button" className="btn" onClick={closeProps}>
-            {t("common.close")}
-          </button>
-        }
-      >
-        {propsData && (<>
-          <dl className="fw-props">
-            <div>
-              <dt>{t("fw.props.name")}</dt>
-              <dd>{propsData.path.split(/[\\/]/).filter(Boolean).pop()}</dd>
-            </div>
-            <div>
-              <dt>{t("fw.props.kind")}</dt>
-              <dd>
-                {propsData.kind === "dir"
-                  ? CATEGORY_LABEL.folder
-                  : propsData.kind === "link"
-                    ? CATEGORY_LABEL.link
-                    : CATEGORY_LABEL.other}
-              </dd>
-            </div>
-            <div>
-              <dt>{t("fw.props.size")}</dt>
-              <dd>
-                {propsData.kind === "dir"
-                  ? (propsData.childCount == null
-                      ? t("fw.props.childCountUnavailable")
-                      : t("fw.props.childCount", { count: propsData.childCount }))
-                  : formatSize(propsData.size)}
-              </dd>
-            </div>
-            <div>
-              <dt>{t("fw.props.modified")}</dt>
-              <dd>{propsData.modifiedMs ? new Date(propsData.modifiedMs).toLocaleString() : "—"}</dd>
-            </div>
-            <div>
-              <dt>{t("fw.props.accessed")}</dt>
-              <dd>{propsData.accessedMs ? new Date(propsData.accessedMs).toLocaleString() : "—"}</dd>
-            </div>
-            <div>
-              <dt>{t("fw.props.created")}</dt>
-              <dd>{propsData.createdMs ? new Date(propsData.createdMs).toLocaleString() : "—"}</dd>
-            </div>
-            <div>
-              <dt>{t("fw.props.attributes")}</dt>
-              <dd>
-                {/* 旧夹具/后端缺字段时按空数组兜底：一个缺失字段不得让整个对话框崩进 error boundary。 */}
-                {(propsData.attributes ?? []).length > 0
-                  ? (propsData.attributes ?? [])
-                      .map((attr) => {
-                        const key = ATTRIBUTE_LABEL_KEYS[attr as keyof typeof ATTRIBUTE_LABEL_KEYS];
-                        return key ? t(key) : attr;
-                      })
-                      .join("、")
-                  : t("fw.props.attributesEmpty")}
-              </dd>
-            </div>
-            <div>
-              <dt>{t("fw.props.path")}</dt>
-              <dd className="fw-props-path">{propsData.path}</dd>
-            </div>
-          </dl>
-          {propsData.kind === "dir" && <FolderSizeSummary key={propsData.path} path={propsData.path} active={pageActive} />}
-        </>)}
-      </Dialog>
+      />
 
       {/* 多选摘要：数量、总大小、文件/文件夹与类型分布；不逐项读取磁盘。 */}
-      <Dialog
+      <PaneSelectionDialog
         open={selectionInfoOpen}
+        summary={selectionSummary}
         onClose={() => setSelectionInfoOpen(false)}
-        title={t("fw.props.selectionCount")}
-        size="sm"
-        ariaLabel={t("fw.props.selectionCount")}
-        footer={
-          <button type="button" className="btn" onClick={() => setSelectionInfoOpen(false)}>
-            {t("common.close")}
-          </button>
-        }
-      >
-        <dl className="fw-props">
-          <div>
-            <dt>{t("fw.props.selectionCount")}</dt>
-            <dd>{selectionSummary.count}</dd>
-          </div>
-          <div>
-            <dt>{t("fw.props.selectionSize")}</dt>
-            <dd>
-              {selectionSummary.unknownSizeCount === 0 ? (
-                formatSize(selectionSummary.totalBytes)
-              ) : (
-                <>
-                  {selectionSummary.unknownSizeCount < selectionSummary.files && (
-                    <>{t("fw.details.knownSize", { size: formatSize(selectionSummary.totalBytes) })} · </>
-                  )}
-                  {t("fw.details.unknownCount", { count: selectionSummary.unknownSizeCount })}
-                </>
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>{t("fw.props.selectionFiles")}</dt>
-            <dd>
-              {selectionSummary.files} / {selectionSummary.dirs}
-            </dd>
-          </div>
-          <div>
-            <dt>{t("fw.props.selectionTypes")}</dt>
-            <dd>
-              {selectionSummary.types.length > 0
-                ? selectionSummary.types
-                    .map(([category, count]) => {
-                      const key = Object.prototype.hasOwnProperty.call(SELECTION_CATEGORY_LABEL_KEYS, category)
-                        ? SELECTION_CATEGORY_LABEL_KEYS[category as keyof typeof SELECTION_CATEGORY_LABEL_KEYS]
-                        : null;
-                      return `${key ? t(key) : category} ${count}`;
-                    })
-                    .join(locale === "zh-CN" ? "、" : ", ")
-                : "—"}
-            </dd>
-          </div>
-        </dl>
-      </Dialog>
+      />
     </section>
   );
 }
