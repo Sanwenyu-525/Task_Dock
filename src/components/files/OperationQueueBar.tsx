@@ -7,15 +7,12 @@
 //!
 //! 两类条目共用同一组件与同一位置，不再为文件操作另建独立页面。
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ChevronDown, ChevronUp, Pause, Play, RotateCcw, X } from "lucide-react";
-import Spinner from "../ui/Spinner";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import OperationQueueJobList from "./OperationQueueJobList";
+import OperationQueueLocalList from "./OperationQueueLocalList";
+import { EFFECT_KEY, JOB_KIND_KEY } from "./operationQueueTones";
 import { useLocale } from "../../hooks/useLocale";
-import {
-  QUEUE_CANCEL_SUPPORTED,
-  subscribeQueue,
-  type FileQueueEntry,
-  type QueueEffect,
-} from "../../lib/filesWorkspace/operationQueue";
+import { subscribeQueue, type FileQueueEntry } from "../../lib/filesWorkspace/operationQueue";
 import {
   cancelFileJob,
   currentFileJobs,
@@ -25,54 +22,8 @@ import {
   subscribeFileJobs,
 } from "../../lib/filesWorkspace/fileJobs";
 import { errorMessage } from "../../lib/errors";
-import {
-  deriveByteProgress,
-  formatBytes,
-  formatEtaDuration,
-} from "../../lib/filesWorkspace/operationProgress";
 import { isFileJobTerminal, type FileJobSnapshot } from "../../lib/bridge";
 
-const EFFECT_KEY = {
-  copy: "fw.queue.copy",
-  move: "fw.queue.move",
-  delete: "fw.queue.delete",
-  deletePermanent: "fw.queue.deletePermanent",
-  rename: "fw.queue.rename",
-} as const satisfies Record<QueueEffect, string>;
-
-const JOB_KIND_KEY = {
-  copy: "fw.queue.copy",
-  move: "fw.queue.move",
-  rename: "fw.queue.rename",
-  delete: "fw.queue.delete",
-  delete_permanent: "fw.queue.deletePermanent",
-  delete_duplicates: "fw.queue.deleteDuplicates",
-  restore: "fw.queue.restore",
-  purge: "fw.queue.purge",
-  empty: "fw.queue.empty",
-  compress: "fw.queue.compress",
-  extract: "fw.queue.extract",
-} as const satisfies Record<FileJobSnapshot["kind"], string>;
-
-/**
- * 任务结果语义配色类（2026-11-29 验收）：进行中=中性、成功=success、失败=error、
- * 跳过/部分=warning；取消结束保持中性。只决定类名，颜色由 CSS 语义 Token 给出。
- */
-function jobTone(job: FileJobSnapshot): string {
-  if (!isFileJobTerminal(job)) return " is-running";
-  if (job.status === "cancelled") return "";
-  if (job.status === "failed" || job.failed > 0) return " has-error";
-  if (job.status === "partial" || job.partial > 0 || job.skipped > 0) return " has-warning";
-  return " has-success";
-}
-
-/** 前端 IPC 批次同语义：running=中性、有失败=error、有跳过/部分=warning、完成=success。 */
-function localEntryTone(entry: FileQueueEntry): string {
-  if (entry.status === "running") return " is-running";
-  if (entry.failed > 0 || entry.status === "failed") return " has-error";
-  if (entry.skipped > 0 || entry.partial > 0) return " has-warning";
-  return " has-success";
-}
 
 export interface OperationQueueBarProps {
   /** A matching in-progress empty job already has controls in the current view. */
@@ -307,14 +258,6 @@ export default function OperationQueueBar({ onNotice, deferJobResultNotice, inli
     }
   };
 
-  const dismissLabel = t("fw.queue.dismissResult");
-  const renderDismiss = (id: string) => (
-    <button type="button" className="fw-op-cancel fw-op-dismiss"
-      aria-label={dismissLabel} data-tip={dismissLabel} onClick={() => dismissResult(id)}>
-      <X size={12} aria-hidden="true" />
-    </button>
-  );
-
   return (
     <div className="fw-op-queue" role="status" aria-label={t("fw.queue.title")}>
       {/* 展开/收起切换在顶部（2026-11-29 验收）：「另有 N 个任务」或「收起任务列表」
@@ -338,179 +281,16 @@ export default function OperationQueueBar({ onNotice, deferJobResultNotice, inli
           </span>
         </button>
       ) : null}
-      {visibleJobs.map((job) => {
-        const remaining = Math.max(0, job.total - job.done);
-        const terminal = isFileJobTerminal(job);
-        const canRetry =
-          terminal &&
-          !job.retryRequiresReview &&
-          (job.kind === "copy" ||
-            job.kind === "move" ||
-            job.kind === "delete" ||
-            job.kind === "delete_permanent") &&
-          (job.failed > 0 || job.partial > 0);
-        const firstFailure = job.failures.find((entry) => entry.status !== "skipped");
-        const byteProgress = deriveByteProgress(job, Date.now());
-        const byteDetail = byteProgress
-          ? [
-              t("fw.queue.bytes", {
-                done: formatBytes(byteProgress.doneBytes),
-                total: formatBytes(byteProgress.totalBytes),
-                percent: byteProgress.percent.toFixed(1),
-              }),
-              !terminal && job.status !== "paused" && byteProgress.speedBytesPerSecond !== null
-                ? t("fw.queue.speed", {
-                    speed: `${formatBytes(byteProgress.speedBytesPerSecond)}/s`,
-                  })
-                : null,
-              !terminal &&
-              job.status !== "paused" &&
-              byteProgress.estimatedRemainingMs !== null &&
-              byteProgress.estimatedRemainingMs > 0
-                ? t("fw.queue.eta", {
-                    duration: formatEtaDuration(byteProgress.estimatedRemainingMs),
-                  })
-                : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")
-          : null;
-        const statusText =
-          job.status === "cancelling"
-            ? t("fw.queue.cancelling")
-            : job.status === "pending"
-              ? t("fw.queue.pending")
-              : job.status === "paused"
-                ? t("fw.queue.paused")
-                : null;
-        return (
-          <div key={job.id} className={`fw-op-queue-item${jobTone(job)}`}>
-            {job.status === "paused" ? (
-              <Pause size={12} aria-hidden="true" />
-            ) : !terminal && job.status !== "cancelling" ? (
-              <Spinner size={12} aria-hidden="true" />
-            ) : job.status === "failed" || job.status === "partial" ? (
-              <AlertTriangle
-                size={12}
-                aria-hidden="true"
-                {...(firstFailure?.message
-                  ? { "data-tip": firstFailure.message }
-                  : {})}
-              />
-            ) : null}
-            <span className="fw-op-name">{t(JOB_KIND_KEY[job.kind])}</span>
-            <span className="fw-op-count">
-              {t("fw.queue.progress", { completed: job.done, total: job.total })}
-            </span>
-            <span className="fw-op-detail" {...(byteDetail ? { "data-tip": byteDetail } : {})}>
-              {byteDetail ??
-                (job.partial > 0
-                  ? t("fw.queue.detailPartial", {
-                      failed: job.failed,
-                      partial: job.partial,
-                      skipped: job.skipped,
-                      remaining,
-                    })
-                  : t("fw.queue.detail", {
-                      failed: job.failed,
-                      skipped: job.skipped,
-                      remaining,
-                    }))}
-            </span>
-            {statusText && <span className="fw-op-state">{statusText}</span>}
-            {job.kind !== "empty" && job.status === "running" && job.cancelable && !job.cancelRequested ? (
-              <button
-                type="button"
-                className="fw-op-cancel"
-                aria-label={t("fw.queue.pause")}
-                data-tip={t("fw.queue.pause")}
-                disabled={actionBusy || pendingAction?.id === job.id}
-                onClick={() => void handleControl(job, "pause")}
-              >
-                <Pause size={12} aria-hidden="true" />
-              </button>
-            ) : null}
-            {job.kind !== "empty" && job.status === "paused" ? (
-              <button
-                type="button"
-                className="fw-op-cancel"
-                aria-label={t("fw.queue.resume")}
-                data-tip={t("fw.queue.resume")}
-                disabled={actionBusy || pendingAction?.id === job.id}
-                onClick={() => void handleControl(job, "resume")}
-              >
-                <Play size={12} aria-hidden="true" />
-              </button>
-            ) : null}
-            {!terminal && job.cancelable && !job.cancelRequested && job.status !== "cancelling" ? (
-              <button
-                type="button"
-                className="fw-op-cancel"
-                aria-label={t("fw.queue.cancel")}
-                data-tip={t("fw.queue.cancel")}
-                disabled={actionBusy || pendingAction?.id === job.id}
-                onClick={() => void handleControl(job, "cancel")}
-              >
-                <X size={12} aria-hidden="true" />
-              </button>
-            ) : null}
-            {terminal && job.retryRequiresReview && (job.failed > 0 || job.partial > 0) ? (
-              <span className="fw-op-no-cancel">{t("fw.queue.retryRequiresReview")}</span>
-            ) : null}
-            {canRetry ? (
-              <button
-                type="button"
-                className="fw-op-cancel"
-                aria-label={t("fw.queue.retry")}
-                data-tip={t("fw.queue.retry")}
-                disabled={retryingId === job.id}
-                onClick={() => void handleRetry(job)}
-              >
-                <RotateCcw size={12} aria-hidden="true" />
-              </button>
-            ) : null}
-            {terminal ? renderDismiss(job.id) : null}
-            {!terminal && (!job.cancelable || job.cancelRequested || job.status === "cancelling") ? (
-              <span className="fw-op-no-cancel">
-                {job.status === "cancelling" || job.cancelRequested
-                  ? t("fw.queue.cancelling")
-                  : t("fw.queue.cancelUnsupported")}
-              </span>
-            ) : null}
-          </div>
-        );
-      })}
-      {visibleLocal.map((entry) => {
-        const completed = entry.ok + entry.failed + entry.skipped + entry.partial;
-        const remaining = Math.max(0, entry.total - completed);
-        return (
-          <div key={entry.id} className={`fw-op-queue-item${localEntryTone(entry)}`}>
-            {entry.status === "running" ? (
-              <Spinner size={12} aria-hidden="true" />
-            ) : entry.failed > 0 || entry.status === "failed" ? (
-              <AlertTriangle size={12} aria-hidden="true" />
-            ) : null}
-            <span className="fw-op-name">{t(EFFECT_KEY[entry.effect])}</span>
-            <span className="fw-op-count">
-              {t("fw.queue.progress", {
-                completed: entry.status === "running" ? 0 : completed,
-                total: entry.total,
-              })}
-            </span>
-            <span className="fw-op-detail">
-              {t("fw.queue.detail", {
-                failed: entry.failed,
-                skipped: entry.skipped,
-                remaining: entry.status === "running" ? remaining : 0,
-              })}
-            </span>
-            {entry.status !== "running" ? renderDismiss(entry.id) : null}
-            {entry.status === "running" && !QUEUE_CANCEL_SUPPORTED && (
-              <span className="fw-op-no-cancel">{t("fw.queue.cancelUnsupported")}</span>
-            )}
-          </div>
-        );
-      })}
+      <OperationQueueJobList
+        jobs={visibleJobs}
+        actionBusy={actionBusy}
+        pendingAction={pendingAction}
+        retryingId={retryingId}
+        onControl={(job, kind) => void handleControl(job, kind)}
+        onRetry={(job) => void handleRetry(job)}
+        onDismiss={dismissResult}
+      />
+      <OperationQueueLocalList entries={visibleLocal} onDismiss={dismissResult} />
     </div>
   );
 }
