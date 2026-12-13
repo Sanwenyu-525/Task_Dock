@@ -29,7 +29,6 @@ import { useFileArchiveActions } from "./useFileArchiveActions";
 import { useWindowsNewMenu } from "./useWindowsNewMenu";
 import { useLocale } from "../../hooks/useLocale";
 import { errorMessage } from "../../lib/errors";
-import { copyText } from "../../lib/clipboard";
 import { exportPathsToSystemClipboard } from "../../lib/filesWorkspace/systemFileClipboard";
 import {
   terminalSuggestions,
@@ -74,15 +73,11 @@ import {
   validateFileDrop,
   getFwDragState,
   getFwClipboard,
-  setFwClipboard,
   useFwClipboard,
   type FwDropZone,
 } from "../../lib/filesWorkspace/interactions";
 import {
   fsOpen,
-  fsReveal,
-  fsStat,
-  shelfAddPaths,
   clipboardReadFilesForPaste,
   type FsEntry,
   type FsStat,
@@ -95,7 +90,7 @@ import {
 import { useFilesWorkspaceStore, type FolderTab } from "../../store/useFilesWorkspaceStore";
 import { useUiStore } from "../../store/useUiStore";
 import { hasOverlay } from "../../lib/overlayStack";
-import { type FileMenuSource, type FileMenuTransferTarget, type NewFileTemplate } from "./fileContextMenu";
+import { type FileMenuSource, type NewFileTemplate } from "./fileContextMenu";
 
 import {
   POLL_INTERVAL_MS,
@@ -127,6 +122,7 @@ import { usePaneSystemActions } from "./pane/usePaneSystemActions";
 import { submitPaneNameDialog } from "./pane/paneNameDialogSubmit";
 import { usePaneFileDelete } from "./pane/usePaneFileDelete";
 import { usePaneAddressSubmit } from "./pane/usePaneAddressSubmit";
+import { usePaneSelectionActions } from "./pane/usePaneSelectionActions";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -1077,118 +1073,32 @@ export default function FilePane({
       enqueueSavedPathFeedback,
     });
 
-  const openSelected = () => {
-    const entry = selectedEntries.length === 1 ? selectedEntries[0] : null;
-    if (entry) onEntryActivate(entry);
-  };
-
-  const requestDeleteSelected = () => {
-    // 与右键删除共用确认对话框；先快照选区，避免对话框关闭后菜单归零影响确认。
-    if (!selectedPaths.length) return;
-    requestDelete(selectedPaths, false);
-  };
-
-  const putSelectionOnClipboard = (mode: "copy" | "cut") => {
-    if (!selectedPaths.length) return;
-    setFwClipboard({ mode, paths: [...selectedPaths], sourcePaneId: paneId });
-    showToast(
-      t(mode === "copy" ? "fw.report.clipCopy" : "fw.report.clipCut", {
-        count: selectedPaths.length,
-      }),
-      { kind: "info" },
-    );
-  };
-
-  const closeProps = () => {
-    propsRequestRef.current += 1;
-    setPropsData(null);
-  };
-
-  const openProps = async (path: string) => {
-    const request = ++propsRequestRef.current;
-    try {
-      const [stat] = await fsStat([path]);
-      if (request === propsRequestRef.current) setPropsData(stat ?? null);
-    } catch (e) {
-      if (request === propsRequestRef.current) showToast(errorMessage(e), { kind: "error" });
-    }
-  };
-
-  const sendToShelf = async (paths: string[]) => {
-    try {
-      const result = await shelfAddPaths(paths, "reference", "manual", null);
-      showToast(t("fw.report.toShelf", { count: result.added.length }), { kind: "success" });
-    } catch (e) {
-      showToast(errorMessage(e), { kind: "error" });
-    }
-  };
-
-  /** 选中上下文：跨窗格操作走面板统一目标选择器/冲突处理，不在窗格内另造 IPC。 */
-  const requestCrossPane = (effect: "copy" | "move", paths = selectedPaths, target?: FileMenuTransferTarget, source?: FileMenuSource) => {
-    if (!paths.length) return;
-    window.dispatchEvent(
-      new CustomEvent(FW_EVENT.requestTransfer, {
-        detail: { effect, paths: [...paths], sourcePaneId: paneId, ...(target ? { target } : {}), ...(source ? { source } : {}) },
-      }),
-    );
-  };
-
-  const copySelectedPaths = async (paths = selectedPaths) => {
-    if (!paths.length) return;
-    const ok = await copyText(paths.join("\r\n"));
-    showToast(ok ? t("fw.quick.pathsCopied", { count: paths.length }) : t("fw.quick.copyFailed"), {
-      kind: ok ? "success" : "error",
-    });
-  };
-
-  const revealSelected = async (paths = selectedPaths) => {
-    if (!paths.length) return;
-    try {
-      await fsReveal(paths[0]);
-    } catch (e) {
-      showToast(errorMessage(e), { kind: "error" });
-    }
-  };
-
-  const previewSelected = (paths = selectedPaths) => {
-    if (paths.length !== 1) return;
-    window.dispatchEvent(
-      new CustomEvent(FW_EVENT.preview, {
-        detail: {
-          paneId,
-          path: paths[0],
-          dir: dirPath,
-          entries: visibleEntries.map((entry) => ({ ...entry })),
-        },
-      }),
-    );
-  };
-
-  // Space 由面板统一识别（只在活动窗格触发），但面板不持有当前目录的可见条目；
-  // 这里补齐 entries，避免预览监听器因 detail.entries 为空而丢弃事件。
-  useEffect(() => {
-    const onPreviewRequest = (event: Event) => {
-      const detail = (event as CustomEvent<{ paneId?: string; path?: string }>).detail;
-      if (!detail || detail.paneId !== paneId) return;
-      if (selectedPaths.length !== 1 || selectedPaths[0] !== detail.path) return;
-      previewSelected();
-    };
-    window.addEventListener(FW_EVENT.previewRequest, onPreviewRequest);
-    return () => window.removeEventListener(FW_EVENT.previewRequest, onPreviewRequest);
-  }, [paneId, selectedPaths, visibleEntries]);
-
-  const batchRenameSelected = (paths = selectedPaths) => {
-    if (paths.length < 2) return;
-    window.dispatchEvent(
-      new CustomEvent(FW_EVENT.batchRename, { detail: { paneId, paths: [...paths] } }),
-    );
-  };
-
-  const compareSelected = () => {
-    window.dispatchEvent(
-      new CustomEvent(FW_EVENT.compare, { detail: { paneId, paths: [...selectedPaths] } }),
-    );
-  };
+  const {
+    openSelected,
+    requestDeleteSelected,
+    putSelectionOnClipboard,
+    closeProps,
+    openProps,
+    sendToShelf,
+    requestCrossPane,
+    copySelectedPaths,
+    revealSelected,
+    previewSelected,
+    batchRenameSelected,
+    compareSelected,
+  } = usePaneSelectionActions({
+    paneId,
+    dirPath,
+    selectedPaths,
+    selectedEntries,
+    visibleEntries,
+    onEntryActivate,
+    requestDelete,
+    t,
+    showToast,
+    propsRequestRef,
+    setPropsData,
+  });
 
   const {
     recordSystemActionFailure,
