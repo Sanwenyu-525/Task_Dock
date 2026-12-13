@@ -18,6 +18,7 @@ import type { MessageKey } from "../i18n/messages";
 import type { SettingsSectionId } from "./settingsSections";
 import { SETTINGS_SECTION_META } from "./settingsCategories";
 import { NAV_ENTRIES, type NavEntry } from "./navigationRegistry";
+import { NAV_ENTRY_KEYWORDS } from "./navEntryKeywords";
 import type { IconComponent } from "../components/ui/AgentIcon";
 import { Plus, BellRing, Command as CommandIcon } from "lucide-react";
 
@@ -94,33 +95,15 @@ const CREATE_COMMANDS: readonly CommandDef[] = [
 
 // ── 静态命令：打开功能页（派生自导航注册中心）──────────────
 
-/** 导航入口的英文补充关键词（标题随语言变化，关键词保底中英文召回）。 */
-const NAV_ENTRY_KEYWORDS: Record<string, readonly string[]> = {
-  tasks: ["任务", "task", "todo"],
-  agents: ["会话", "监控", "agent", "session"],
-  apps: ["应用", "启动", "快捷方式", "app", "launcher"],
-  widgets: ["微件", "桌面", "widget"],
-  actions: ["行动", "聚合", "action"],
-  clipboard: ["剪贴板", "复制", "粘贴", "clipboard"],
-  mobile: ["手机", "互传", "文件", "传输", "配对", "mobile", "file", "transfer", "pair"],
-  collection: ["收集", "暂存", "inbox", "shelf", "capture"],
-  inbox: ["收集箱", "笔记", "inbox", "note"],
-  workflows: ["工作流", "场景", "workflow", "automation"],
-  history: ["历史", "记录", "history"],
-  roadmap: ["规划", "路线", "roadmap", "plan"],
-  settings: ["设置", "偏好", "settings", "preference"],
-  help: ["帮助", "教程", "help", "tutorial"],
-  diagnostics: ["诊断", "性能", "diagnostics"],
-  resource: ["资源", "磁盘", "占用", "resource", "disk"],
-};
-
 function navEntryCommand(entry: NavEntry): CommandDef {
   return {
     id: `nav.${entry.id}`,
     group: "page",
     titleKey: entry.labelKey,
     subtitleKey: "commandPalette.subOpenPage",
-    keywords: [entry.label, ...(NAV_ENTRY_KEYWORDS[entry.id] ?? [])],
+    // 同义词见 `navEntryKeywords.ts`（穷尽映射，漏配入口会类型报错）：
+    // 标题随语言变化，关键词保底中英文召回。
+    keywords: [entry.label, ...NAV_ENTRY_KEYWORDS[entry.id]],
     icon: entry.icon,
     // 合并入口落到第一个逻辑 Tab（与左侧导航 openEntry 的默认子页一致）。
     action: { kind: "open-tab", tab: entry.tabs[0] },

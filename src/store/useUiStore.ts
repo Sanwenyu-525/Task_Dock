@@ -46,7 +46,7 @@ export const TAB_ORDER: readonly Tab[] = [
 ] as const;
 
 /**
- * 完整模式侧边栏视觉顺序：导航渲染、提示与文档共用这一处定义。
+ * 完整模式侧边栏视觉顺序（已发布快照：顺序事实源 = `NAV_ENTRIES.defaults.left.order`，由 `navigationRegistry.test.ts` 逐项守护，改注册表顺序须同步此处）。
  * 开发工作台（workbench）是开发模式的主要入口（任务优先布局），位于最前；
  * 它不占用 Ctrl+数字，因此与 `TAB_ORDER` 分离，避免已有快捷键语义漂移。
  * v0.10 新增「应用」入口（位于 Agent 之后、行动之前）；它不占用 Ctrl+数字，

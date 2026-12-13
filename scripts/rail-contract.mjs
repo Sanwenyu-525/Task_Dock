@@ -10,7 +10,9 @@
 //! v0.17 新增「手机互传」视觉入口（剪贴板之后、收集与暂存之前，不占 Ctrl+数字）；
 //! 2026-11 新增「工作台」视觉入口（最前、开发模式主要入口，不占 Ctrl+数字）与
 //! 「文件工作区」「生活」视觉入口；生活入口默认隐藏，用户可在导航自定义中开启。
-//! 因此 **19 个声明视觉入口（主窗口渲染 15 个）≠ 10 个逻辑 Tab**：
+//! 2026-12 补齐「安全保险箱」与「组件库」两个仅工作台入口（此前脚本侧清单漏配，
+//! 契约测试因此变红），并把 roadmap 展示名同步为「路线图与协作」。
+//! 因此 **22 个声明视觉入口（主窗口渲染 15 个）≠ 10 个逻辑 Tab**：
 //! - `RAIL_ENTRIES`：视觉入口（渲染顺序、data-tip、aria-label 的事实源）；
 //! - `LOGICAL_TABS`：逻辑 Tab 顺序（= useUiStore.TAB_ORDER，快捷键 Ctrl+1…9 与 Ctrl+0 的
 //!   事实源，Ctrl+5=快速收集 inbox、Ctrl+6=文件暂存 shelf、Ctrl+0=设置，
@@ -39,10 +41,12 @@ export const RAIL_ONLY_TABS = Object.freeze([
   "workspace",
   "files",
   "life",
+  "vault",
   "apps",
   "widgets",
   "mobile",
   "capability",
+  "component-library",
   "help",
   "diagnostics",
   "resource",
@@ -61,6 +65,8 @@ export const RAIL_ENTRIES = Object.freeze([
   { id: "agents", label: "Agent", shortcut: "Ctrl+2" },
   // 生活：完整工作台内的生活效率页面，不占 Ctrl+数字，默认隐藏（可选业务领域）。
   { id: "life", label: "生活", shortcut: "", defaultVisible: false, workbenchOnly: true },
+  // 安全保险箱：独立加密库，仅工作台宿主、不提供胶囊入口，不占 Ctrl+数字。
+  { id: "vault", label: "安全保险箱", shortcut: "", workbenchOnly: true },
   { id: "apps", label: "应用", shortcut: "" },
   { id: "widgets", label: "微件", shortcut: "" },
   { id: "actions", label: "行动", shortcut: "Ctrl+3" },
@@ -75,9 +81,11 @@ export const RAIL_ENTRIES = Object.freeze([
   },
   { id: "workflows", label: "工作流", shortcut: "Ctrl+7" },
   { id: "history", label: "历史", shortcut: "Ctrl+8" },
-  { id: "roadmap", label: "规划中心", shortcut: "Ctrl+9" },
+  { id: "roadmap", label: "路线图与协作", shortcut: "Ctrl+9" },
   // 能力中心：统一工作台内的知识与 AI 能力页面，不占 Ctrl+数字。
   { id: "capability", label: "能力中心", shortcut: "", workbenchOnly: true },
+  // 组件库：UI 组件资产与设计规范，紧随能力中心，不占 Ctrl+数字，仅工作台宿主。
+  { id: "component-library", label: "组件库", shortcut: "", workbenchOnly: true },
   // 帮助中心：仅视觉入口（不占 Ctrl+数字），位于「设置」之前；默认隐藏
   { id: "help", label: "帮助", shortcut: "", defaultVisible: false },
   // 诊断中心：仅视觉入口、默认隐藏（显式标记 defaultVisible: false），
