@@ -10,6 +10,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { acquirePendingPlanCreate, readPendingPlanCreate } from "../lib/projectHub/pendingPlanCreate";
+import { formatLocalizedDate, formatLocalizedDateTime } from "../i18n/format";
 import { openExternalUrl } from "../lib/externalLinks";
 
 const bridge = vi.hoisted(() => ({
@@ -31,6 +32,9 @@ const bridge = vi.hoisted(() => ({
   projectHubDeliverableDelete: vi.fn(),
   projectHubDeliverableHistory: vi.fn(),
   projectHubDeletedDeliverables: vi.fn(),
+  planningCreateMilestone: vi.fn(),
+  planningUpdateMilestone: vi.fn(),
+  planningDeleteMilestone: vi.fn(),
   fsOpen: vi.fn(),
   fsStat: vi.fn(),
 }));
@@ -103,6 +107,7 @@ function makeSnapshot(over: Partial<ProjectHubSnapshot> = {}): ProjectHubSnapsho
       deliverableCount: 1,
     },
     planId: "plan-1",
+    activePlanGoalIds: [],
     goals: [
       {
         id: "g1",
@@ -117,11 +122,19 @@ function makeSnapshot(over: Partial<ProjectHubSnapshot> = {}): ProjectHubSnapsho
         source: "user",
         sortOrder: 0,
         revision: 1,
+        priority: "P1",
+        targetDate: null,
+        currentValue: null,
+        lifecycleStageKey: "",
+        createdAt: STAMP,
+        updatedAt: STAMP,
+        links: [],
       },
     ],
     phases: [
       {
         id: "ph1",
+        revision: 7,
         name: "开局阶段",
         description: "序章与主角登场",
         targetDate: "2026-12-31",
@@ -136,6 +149,7 @@ function makeSnapshot(over: Partial<ProjectHubSnapshot> = {}): ProjectHubSnapsho
     milestones: [
       {
         id: "m1",
+        revision: 4,
         name: "卷一完结节点",
         description: "",
         targetDate: "2026-12-20",
@@ -383,6 +397,137 @@ describe("项目管理页", () => {
     expect(screen.getAllByText("主角登场功能").length).toBeGreaterThan(0);
   });
 
+  it("空的当前计划可新增首个阶段，取消不写入，刷新后选中新阶段", async () => {
+    const first = makeSnapshot();
+    bridge.projectHubGetProject.mockResolvedValueOnce(makeSnapshot({ phases: [], milestones: [], features: [] })).mockResolvedValue(first);
+    bridge.planningCreateMilestone.mockRejectedValueOnce(new Error("保存暂不可用")).mockResolvedValue({ id: "ph1" });
+    renderPanel();
+
+    const nav = await screen.findByRole("navigation", { name: "阶段列表" });
+    fireEvent.click(within(nav).getByRole("button", { name: "新增阶段" }));
+    let form = within(nav).getByRole("group", { name: "新增计划阶段" });
+    fireEvent.change(within(form).getByRole("textbox", { name: "阶段名称" }), { target: { value: "取消草稿" } });
+    fireEvent.click(within(form).getByRole("button", { name: "取消" }));
+    expect(bridge.planningCreateMilestone).not.toHaveBeenCalled();
+
+    fireEvent.click(within(nav).getByRole("button", { name: "新增阶段" }));
+    form = within(nav).getByRole("group", { name: "新增计划阶段" });
+    const name = within(form).getByRole("textbox", { name: "阶段名称" }) as HTMLInputElement;
+    expect(name.value).toBe("");
+    fireEvent.change(name, { target: { value: "开局阶段" } });
+    fireEvent.click(within(form).getByRole("button", { name: "创建阶段" }));
+    expect(bridge.planningCreateMilestone).toHaveBeenCalledWith("plan-1", expect.objectContaining({ name: "开局阶段", kind: "phase" }));
+    expect(await within(form).findByRole("alert")).toBeTruthy();
+    expect(name.value).toBe("开局阶段");
+    expect(bridge.projectHubGetProject).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(form).getByRole("button", { name: "创建阶段" }));
+    const selected = await within(nav).findByRole("button", { name: /开局阶段/ });
+    expect(selected.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("阶段更新冲突时保留草稿，显式重读并采用最新版本后才允许重试", async () => {
+    const original = makeSnapshot();
+    const latest = makeSnapshot({ phases: [{ ...original.phases[0], revision: 8, name: "其他人更新的阶段", targetDate: "2027-02-25" }] });
+    const newer = makeSnapshot({ phases: [{ ...latest.phases[0], revision: 9, targetDate: "2027-03-01", description: "对方的新说明" }] });
+    bridge.projectHubGetProject.mockResolvedValueOnce(original).mockResolvedValueOnce(latest).mockResolvedValue(newer);
+    bridge.planningUpdateMilestone.mockRejectedValueOnce({ code: "CONFLICT", message: "阶段已更新" })
+      .mockRejectedValueOnce({ code: "CONFLICT", message: "阶段再次更新" }).mockResolvedValue({ id: "ph1" });
+    renderPanel();
+
+    fireEvent.click(await screen.findByRole("button", { name: "编辑阶段" }));
+    const form = screen.getByRole("group", { name: /编辑计划阶段/ });
+    const field = within(form).getByRole("textbox", { name: "阶段名称" }) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "留在草稿的阶段" } });
+    const submit = within(form).getByRole("button", { name: "保存阶段" }) as HTMLButtonElement;
+    fireEvent.click(submit);
+    expect(await within(form).findByRole("alert")).toBeTruthy();
+    expect(field.value).toBe("留在草稿的阶段");
+    expect(submit.disabled).toBe(true);
+    expect(bridge.planningUpdateMilestone).toHaveBeenNthCalledWith(1, "ph1", expect.anything(), 7);
+    fireEvent.click(within(form).getByRole("button", { name: "重新读取版本" }));
+    const rebase = await within(form).findByRole("button", { name: "保留草稿并使用当前版本" });
+    expect(submit.disabled).toBe(true);
+    fireEvent.click(rebase);
+    expect(field.value).toBe("留在草稿的阶段");
+    fireEvent.click(submit);
+    expect(bridge.planningUpdateMilestone).toHaveBeenNthCalledWith(2, "ph1", expect.objectContaining({ name: "留在草稿的阶段" }), 8);
+    // Either a sparse patch or the rebased value is valid; the old date must not be written over the latest one.
+    const retryPatch = bridge.planningUpdateMilestone.mock.calls[1][1] as { target_date?: string | null };
+    expect({ target_date: latest.phases[0].targetDate, ...retryPatch }.target_date).toBe("2027-02-25");
+    expect(await within(form).findByRole("alert")).toHaveProperty("textContent", "阶段再次更新");
+
+    const description = within(form).getByRole("textbox", { name: "阶段目标 / 说明" });
+    fireEvent.change(description, { target: { value: "" } });
+    fireEvent.click(within(form).getByRole("button", { name: "重新读取版本" }));
+    fireEvent.click(await within(form).findByRole("button", { name: "保留草稿并使用当前版本" }));
+    expect(description).toHaveProperty("value", "");
+    fireEvent.click(submit);
+    expect(bridge.planningUpdateMilestone).toHaveBeenNthCalledWith(3, "ph1", expect.objectContaining({
+      name: "留在草稿的阶段", description: "",
+    }), 9);
+    const lastPatch = bridge.planningUpdateMilestone.mock.calls[2][1] as { target_date?: string | null };
+    expect({ target_date: newer.phases[0].targetDate, ...lastPatch }.target_date).toBe("2027-03-01");
+  });
+
+  it("里程碑名称发生保存冲突后，重试采用他人的新目标日期和最新版本", async () => {
+    const original = makeSnapshot();
+    const latest = makeSnapshot({ milestones: [{ ...original.milestones[0], revision: 5, targetDate: "2027-02-25" }] });
+    bridge.projectHubGetProject.mockResolvedValueOnce(original).mockResolvedValue(latest);
+    bridge.planningUpdateMilestone.mockRejectedValueOnce({ code: "CONFLICT", message: "里程碑已更新" })
+      .mockResolvedValue({ id: "m1" });
+    renderPanel();
+
+    fireEvent.click(await screen.findByRole("button", { name: "编辑里程碑：卷一完结节点" }));
+    const form = within(screen.getByRole("group", { name: "编辑里程碑" }));
+    const name = form.getByRole("textbox", { name: "里程碑名称" });
+    fireEvent.change(name, { target: { value: "我的里程碑名称" } });
+    const submit = form.getByRole("button", { name: "保存修改" });
+    fireEvent.click(submit);
+    expect(await form.findByRole("alert")).toHaveProperty("textContent", "里程碑已更新");
+    expect(submit).toHaveProperty("disabled", true);
+    expect(bridge.planningUpdateMilestone).toHaveBeenNthCalledWith(1, "m1", expect.objectContaining({
+      name: "我的里程碑名称",
+    }), 4);
+
+    fireEvent.click(form.getByRole("button", { name: "重新读取版本" }));
+    fireEvent.click(await form.findByRole("button", { name: "保留草稿并使用当前版本" }));
+    expect(name).toHaveProperty("value", "我的里程碑名称");
+    fireEvent.click(submit);
+    expect(bridge.planningUpdateMilestone).toHaveBeenNthCalledWith(2, "m1", expect.objectContaining({
+      name: "我的里程碑名称",
+    }), 5);
+    const retryPatch = bridge.planningUpdateMilestone.mock.calls[1][1] as { target_date?: string | null };
+    expect({ target_date: latest.milestones[0].targetDate, ...retryPatch }.target_date).toBe("2027-02-25");
+  });
+
+  it("里程碑新增归属当前阶段，更新和删除携带打开时的版本", async () => {
+    bridge.projectHubGetProject.mockResolvedValue(makeSnapshot());
+    bridge.planningCreateMilestone.mockResolvedValue({ id: "m2" });
+    bridge.planningUpdateMilestone.mockResolvedValue({ id: "m1" });
+    bridge.planningDeleteMilestone.mockResolvedValue(undefined);
+    renderPanel();
+
+    fireEvent.click(await screen.findByRole("button", { name: "新增里程碑" }));
+    const create = screen.getByRole("group", { name: "新增里程碑" });
+    fireEvent.change(within(create).getByRole("textbox", { name: "里程碑名称" }), { target: { value: "新增交付" } });
+    fireEvent.click(within(create).getByRole("button", { name: "创建里程碑" }));
+    expect(bridge.planningCreateMilestone).toHaveBeenCalledWith("plan-1", expect.objectContaining({ kind: "milestone", phase_id: "ph1" }));
+
+    const edit = screen.getByRole("button", { name: "编辑里程碑：卷一完结节点" }) as HTMLButtonElement;
+    await waitFor(() => expect(edit.disabled).toBe(false));
+    fireEvent.click(edit);
+    const form = screen.getByRole("group", { name: "编辑里程碑" });
+    fireEvent.change(within(form).getByRole("textbox", { name: "里程碑名称" }), { target: { value: "修改交付" } });
+    fireEvent.click(within(form).getByRole("button", { name: "保存修改" }));
+    expect(bridge.planningUpdateMilestone).toHaveBeenCalledWith("m1", expect.objectContaining({ name: "修改交付" }), 4);
+    const remove = screen.getByRole("button", { name: "删除里程碑：卷一完结节点" }) as HTMLButtonElement;
+    await waitFor(() => expect(remove.disabled).toBe(false));
+    fireEvent.click(remove);
+    expect(bridge.planningDeleteMilestone).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "确认删除" }));
+    expect(bridge.planningDeleteMilestone).toHaveBeenCalledWith("m1", 4);
+  });
+
   it("编辑模式复用 PlanningWorkspace，不另建表单", async () => {
     bridge.projectHubGetProject.mockResolvedValue(makeSnapshot());
     bridge.projectHubResourceLinks.mockResolvedValue([]);
@@ -394,8 +539,66 @@ describe("项目管理页", () => {
     expect(modes.getAttribute("data-tab-appearance")).toBe("segmented");
     expect(modes.classList.contains("ui-horizontal-tabs")).toBe(false);
 
-    fireEvent.click(screen.getByRole("button", { name: "编辑阶段与功能" }));
+    fireEvent.click(screen.getByRole("button", { name: "编辑里程碑与功能" }));
     expect(await screen.findByTestId("planning-stub")).toBeTruthy();
+  });
+
+  it("精确打开非当前计划时不展示当前计划的目标关联编辑", async () => {
+    const project = makeProject({ kind: "game" });
+    const snapshot = makeSnapshot({ activePlanGoalIds: ["g1"] });
+    bridge.projectHubGetProject.mockResolvedValue({
+      ...snapshot,
+      project: { ...snapshot.project, kind: project.kind },
+    });
+    bridge.projectHubResourceLinks.mockResolvedValue([]);
+    bridge.projectHubResourceCandidates.mockResolvedValue([]);
+
+    renderPanel({ project });
+    const editLinks = { name: "编辑关联" };
+    expect(await screen.findByRole("button", editLinks)).toBeTruthy();
+
+    const targetPlanId = "other-plan";
+    expect(targetPlanId).not.toBe(snapshot.planId);
+    act(() => {
+      useUiStore.getState().requestRoadmapFocus({ projectId: project.id, planId: targetPlanId });
+    });
+
+    expect(await screen.findByTestId("planning-stub")).toBeTruthy();
+    expect(screen.queryByRole("button", editLinks)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "摘要" }));
+    expect(await screen.findByRole("button", editLinks)).toBeTruthy();
+  });
+
+  it.each([
+    ["目标与计划", "新增第一个目标", "新增目标", "目标标题"],
+    ["能力与资源", "新增第一个能力需求", "新增能力需求", "能力名称"],
+    ["交付与验收", "登记第一个交付物", "登记交付物", "交付物名称"],
+  ])("%s：新增重入保留草稿，取消回到原入口", async (tab, empty, header, label) => {
+    const project = makeProject({ kind: "general" });
+    const snapshot = makeSnapshot({ goals: [], capabilities: [], deliverables: [] });
+    bridge.projectHubGetProject.mockResolvedValue({ ...snapshot, project: { ...snapshot.project, kind: project.kind } });
+    renderPanel({ project });
+    fireEvent.click(screen.getByRole("tab", { name: tab }));
+    const first = await screen.findByRole("button", { name: empty });
+    const top = screen.getByRole("button", { name: header });
+    fireEvent.click(first);
+    const input = screen.getByLabelText(label) as HTMLInputElement;
+    expect(document.activeElement).toBe(input);
+    expect(screen.queryByRole("button", { name: empty })).toBeNull();
+    fireEvent.change(input, { target: { value: "长文档审核位置恢复测试草稿" } });
+    top.focus();
+    fireEvent.click(top);
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe("长文档审核位置恢复测试草稿");
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: empty }));
+    fireEvent.click(top);
+    expect(document.activeElement).toBe(screen.getByLabelText(label));
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(document.activeElement).toBe(top);
+    expect(bridge.projectHubGoalCreate).not.toHaveBeenCalled();
+    expect(bridge.projectHubCapabilityRequirementCreate).not.toHaveBeenCalled();
+    expect(bridge.projectHubDeliverableCreate).not.toHaveBeenCalled();
   });
 
   // ── 结构化目标 CRUD ────────────────────────────────────────────────
@@ -477,6 +680,12 @@ describe("项目管理页", () => {
     renderPanel();
     expect(await screen.findByTestId("pm-goals-empty")).toBeTruthy();
     expect(screen.getByRole("button", { name: "新增第一个目标" })).toBeTruthy();
+    // 小说项目空态只保留一个入口，取消后应回到这个重新挂载的按钮。
+    expect(screen.queryByRole("button", { name: "新增目标" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "新增第一个目标" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("目标标题"));
+    fireEvent.click(within(screen.getByRole("group", { name: "新增目标" })).getByRole("button", { name: "取消" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "新增第一个目标" }));
   });
 
   // ── 能力与资源 ────────────────────────────────────────────────────
@@ -723,6 +932,20 @@ describe("项目管理页", () => {
   });
 
   // ── 交付与验收 ────────────────────────────────────────────────────
+
+  it("交付与验收：验收日期与历史按本地时区跨日，保留原始时间", async () => {
+    const stamp = "2026-12-02T23:14:46Z";
+    const item = { ...makeSnapshot().deliverables[0], status: "accepted", acceptedAt: stamp };
+    bridge.projectHubGetProject.mockResolvedValue(makeSnapshot({ deliverables: [item] }));
+    bridge.projectHubDeliverableHistory.mockResolvedValue([
+      { id: "e1", kind: "deliverable_accepted", actor: "user", summary: "验收完成", createdAt: stamp, payload: null },
+    ]);
+    renderPanel();
+    fireEvent.click(screen.getByRole("tab", { name: "交付与验收" }));
+    const entry = await screen.findByText(formatLocalizedDateTime(stamp));
+    expect(entry.getAttribute("datetime")).toBe(stamp);
+    expect(screen.getByText(`验收于 ${formatLocalizedDate(stamp)}`)).toBeTruthy();
+  });
 
   it("交付与验收：五个状态计数只出现一次，并展示验收记录", async () => {
     bridge.projectHubGetProject.mockResolvedValue(
@@ -1575,7 +1798,8 @@ describe("ADR-0027 当前计划恢复", () => {
     const others = await screen.findByRole("list", { name: "其他计划" });
     expect(within(others).getByText("计划 1")).toBeTruthy();
     expect(within(others).getByText("计划 2")).toBeTruthy();
-    const old = screen.getByRole("list", { name: "归档计划" });
+    expect(within(others).getByText(/#x · 项目备用计划/)).toBeTruthy();
+    const old = screen.getByRole("list", { name: "计划历史" });
     expect(within(old).getByText("计划 3")).toBeTruthy();
     fireEvent.click(within(old).getByRole("button", { name: /恢复计划/ }));
     const confirm = await screen.findByRole("button", { name: "确认恢复" }) as HTMLButtonElement;

@@ -146,6 +146,21 @@ const ctxStore = vi.hoisted(() => {
 
 vi.mock("../lib/bridge", async (original) => ({ ...await original<typeof import("../lib/bridge")>(), ...bridge }));
 
+const devSourcesApi = vi.hoisted(() => ({ summary: vi.fn(), observe: vi.fn() }));
+vi.mock("./creative/development/ipc", async (original) => ({
+  ...await original<typeof import("./creative/development/ipc")>(),
+  dwsDevelopmentSummary: devSourcesApi.summary,
+}));
+vi.mock("./ProjectTaskLinksPanel", async (original) => {
+  const Actual = (await original<typeof import("./ProjectTaskLinksPanel")>()).default;
+  return {
+    default: (props: ComponentProps<typeof Actual>) => {
+      devSourcesApi.observe(props.workspaceProjectId, props.sourceTasks?.map((task) => task.taskId), props.sourceStatus);
+      return <Actual {...props} />;
+    },
+  };
+});
+
 vi.mock("@tauri-apps/plugin-opener", () => ({
   openPath: vi.fn(async () => undefined),
 }));
@@ -327,6 +342,7 @@ import {
 
 const project = (kind: WorkspaceKind) => ({
   id: "p1",
+  revision: 1,
   name: "小说项目一",
   kind,
   status: "active" as const,
@@ -406,6 +422,7 @@ function renderPanel(options?: {
   moduleRequest?: { token: number; module: WorkspaceModuleId } | null;
   immersiveMode?: boolean;
   withDetailHost?: boolean;
+  registerDetailSuppressed?: (suppressed: boolean) => void;
   onNotice?: (kind: "ok" | "error" | "info", text: string) => void;
   registerProjectLeaveGuard?: (guard: (() => Promise<boolean>) | null) => void;
   wrap?: (node: ReactNode) => ReactNode;
@@ -430,6 +447,7 @@ function renderPanel(options?: {
       onNotice={options?.onNotice ?? (() => undefined)}
       registerProjectLeaveGuard={options?.registerProjectLeaveGuard}
       immersiveMode={options?.immersiveMode}
+      registerDetailSuppressed={options?.registerDetailSuppressed}
     />
   );
   const content = options?.withDetailHost ? <DetailHostShell node={node} /> : node;
@@ -515,6 +533,7 @@ function deferNavCollapseWrites(): PendingNavWrite[] {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  devSourcesApi.summary.mockReset().mockImplementation(async (projectId: string) => ({ summary: { projectId, tasks: [] } }));
   bridge.agentSnapshot.mockResolvedValue({
     live_summary: { running: 0, waiting: 0, failed: 0 },
     runs: [],
@@ -576,6 +595,35 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     expect(activeGroupOf(primaryNav())).toEqual(["人物与世界观"]);
     expect(currentOf(subNav("人物与世界观子模块"))).toEqual(["人物"]);
     expect(activeModule()).toBe("characters");
+  });
+
+  it("写作工作台的正文和场景共享外框、导航轨与通用上下文门禁", async () => {
+    const registerDetailSuppressed = vi.fn();
+    renderPanel({ layout: { ...defaultLayout(WORKSPACE_PROFILES.novel), activeModule: "manuscript" }, registerDetailSuppressed });
+    await screen.findByTestId("manuscript-stub");
+    const frame = screen.getByRole("region", { name: "项目工作空间" });
+    const header = primaryNav().closest(".ws-tabs");
+    const sub = subNav("写作工作台子模块");
+    expect(frame.classList.contains("wb-project-novel-writing")).toBe(true);
+    expect(header?.classList.contains("ws-tabs--novel-writing")).toBe(true);
+    expect(sub.classList.contains("ws-novel-writing-subnav")).toBe(true);
+    expect(registerDetailSuppressed).toHaveBeenLastCalledWith(true);
+
+    registerDetailSuppressed.mockClear();
+    fireEvent.click(within(sub).getByRole("button", { name: "场景" }));
+    await waitFor(() => expect(activeModule()).toBe("scenePlanning"));
+    expect(screen.getByRole("region", { name: "项目工作空间" })).toBe(frame);
+    expect(frame.classList.contains("wb-project-novel-writing")).toBe(true);
+    expect(primaryNav().closest(".ws-tabs")).toBe(header);
+    expect(header?.classList.contains("ws-tabs--novel-writing")).toBe(true);
+    expect(subNav("写作工作台子模块")).toBe(sub);
+    expect(registerDetailSuppressed).not.toHaveBeenCalled();
+
+    fireEvent.click(within(primaryNav()).getByRole("button", { name: "概览" }));
+    await waitFor(() => expect(activeModule()).toBe("overview"));
+    expect(frame.classList.contains("wb-project-novel-writing")).toBe(false);
+    expect(header?.classList.contains("ws-tabs--novel-writing")).toBe(false);
+    expect(registerDetailSuppressed).toHaveBeenLastCalledWith(false);
   });
 
   it("一级键盘：方向键/Home/End 只移动焦点并循环，不切换模块", async () => {
@@ -1545,7 +1593,34 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     });
     const stats = await screen.findByLabelText("开发统计");
     expect(within(stats).getAllByText("0")).toHaveLength(4);
-    expect(screen.getByText(/可在「开发事项」继续新建/)).toBeTruthy();
+    expect(screen.getByText(/从「新建开发事项」开始记录/)).toBeTruthy();
+  });
+
+  it("从概览新建直接打开事项表单，取消后从查看全部返回不再重放", async () => {
+    const user = userEvent.setup();
+    renderPanel({ kind: "development" });
+    await user.click(await screen.findByRole("button", { name: "新建开发事项" }));
+    const dialog = await screen.findByRole("dialog", { name: "新建事项" });
+    expect(within(dialog).getByRole("textbox", { name: "新事项标题" })).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "取消" }));
+    await user.click(within(primaryNav()).getByRole("button", { name: "概览" }));
+    await user.click(await screen.findByRole("button", { name: "查看全部事项" }));
+    await waitFor(() => expect(currentOf(primaryNav())).toEqual(["开发事项"]));
+    expect(screen.queryByRole("dialog", { name: "新建事项" })).toBeNull();
+  });
+
+  it("开发概览标明项目描述，关联仓库直达选择框，普通设置仍打开只读摘要", async () => {
+    const user = userEvent.setup();
+    renderPanel({ kind: "development" });
+    expect(screen.getByText("项目描述：简介")).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "去设置关联仓库" }));
+    const picker = await screen.findByRole("combobox", { name: "关联开发项目" });
+    await waitFor(() => expect(document.activeElement).toBe(picker));
+    await user.click(within(primaryNav()).getByRole("button", { name: "概览" }));
+    await waitFor(() => expect(currentOf(primaryNav())).toEqual(["概览"]));
+    await user.click(within(primaryNav()).getByRole("button", { name: "设置" }));
+    expect(await screen.findByRole("button", { name: "编辑" })).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "关联开发项目" })).toBeNull();
   });
 
   it("开发事项空态使用开发文案，不落到写作分支", async () => {
@@ -1554,10 +1629,61 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
       layout: devLayout("items"),
       context: { status: "ready", items: [], links: [] },
     });
-    expect((await screen.findAllByText(/本轮筛选下没有事项/)).length).toBeGreaterThan(0);
+    fireEvent.click(await screen.findByRole("button", { name: "列表" }));
+    expect(await screen.findByText(/还没有开发事项.*新建事项/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /新建事项/ }).hasAttribute("disabled")).toBe(false);
     expect(screen.queryByText(/写作事项/)).toBeNull();
     expect(screen.queryByText(/还没有写作事项/)).toBeNull();
+  });
+
+  it("开发任务来源在切项目首帧隔离；旧请求迟到不能替换当前来源", async () => {
+    const fixture = (projectId: string, title: string) => ({
+      summary: {
+        projectId,
+        tasks: [{
+          taskId: `source-${projectId}`, title, status: "pending", priority: 1, dueAt: null,
+          linkOrigin: "plan", linkOrigins: ["plan"], planPhaseId: null, planPhaseCurrent: false,
+        }],
+      },
+    });
+    let finishB!: (value: ReturnType<typeof fixture>) => void;
+    const responseB = new Promise<ReturnType<typeof fixture>>((resolve) => { finishB = resolve; });
+    devSourcesApi.summary.mockResolvedValueOnce(fixture("p1", "A 的计划任务"))
+      .mockReturnValueOnce(responseB)
+      .mockResolvedValueOnce(fixture("p1", "A 重新加载的计划任务"));
+
+    const view = renderPanel({ kind: "development", layout: devLayout("links") });
+    await screen.findByText("A 的计划任务");
+    const renderProject = (projectId: string) => {
+      resetContext(devLayout("links"), { projectId });
+      view.rerender(
+        <ProjectWorkspacePanel
+          project={{ ...project("development"), id: projectId }}
+          devProjects={[]}
+          onProjectsChanged={async () => []}
+          onSelectProject={() => undefined}
+          onRefreshDevProjects={async () => undefined}
+          onNavigateWorkbench={() => "pending"}
+          onOpenDevWorkbench={() => undefined}
+          onCreateProject={() => undefined}
+          onNotice={() => undefined}
+        />,
+      );
+    };
+    renderProject("p2");
+    const bRenders = devSourcesApi.observe.mock.calls.filter(([id]) => id === "p2");
+    expect(bRenders.length).toBeGreaterThan(0);
+    expect(bRenders.every(([, ids, status]) => ids?.length === 0 && status === "loading")).toBe(true);
+    expect(screen.queryByText("A 的计划任务")).toBeNull();
+
+    renderProject("p1");
+    await screen.findByText("A 重新加载的计划任务");
+    await act(async () => {
+      finishB(fixture("p2", "迟到的 B 计划任务"));
+      await responseB;
+    });
+    expect(screen.queryByText("迟到的 B 计划任务")).toBeNull();
+    expect(screen.getByText("A 重新加载的计划任务")).toBeTruthy();
   });
 
   it("开发任务关联 banner 使用开发事项，不出现写作", async () => {
@@ -1578,7 +1704,7 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     });
     expect(await screen.findByText(/该项目已归档，事项、任务关联和项目信息只读/)).toBeTruthy();
     expect((screen.getByRole("button", { name: /新建事项/ }) as HTMLButtonElement).disabled).toBe(true);
-    const addButtons = screen.getAllByRole("button", { name: /添加事项/ }) as HTMLButtonElement[];
+    const addButtons = screen.getAllByRole("button", { name: /新建事项/ }) as HTMLButtonElement[];
     expect(addButtons.length).toBeGreaterThan(0);
     for (const button of addButtons) expect(button.disabled).toBe(true);
     // 看板卡只负责打开详情；状态切换与删除在列表视图的按钮上，切过去验禁用。
@@ -1651,11 +1777,11 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     // 右辅助区：只读工作空间配置 + 可写项目管理。
     expect(columns[1].className).toContain("ws-settings-aside");
     const right = Array.from(columns[1].children);
-    expect(right[0].className).toContain("ws-settings-aside-head");
-    expect(right[1].className).toContain("ws-settings-workspace");
-    expect(right[1].getAttribute("data-mode")).toBe("readonly");
-    expect(right[2].className).toContain("ws-settings-danger");
-    expect(right[2].getAttribute("data-mode")).toBe("editable");
+    expect(right).toHaveLength(2);
+    expect(right[0].className).toContain("ws-settings-workspace");
+    expect(right[0].getAttribute("data-mode")).toBe("readonly");
+    expect(right[1].className).toContain("ws-settings-danger");
+    expect(right[1].getAttribute("data-mode")).toBe("editable");
 
     // DOM 顺序即视觉与键盘顺序；旧的小屏 order 重排不得回归。
     expect(panelStyles).not.toMatch(/\.ws-settings-(?:info|cap|danger)[^{]*\{[^}]*[;{\s]order\s*:/);

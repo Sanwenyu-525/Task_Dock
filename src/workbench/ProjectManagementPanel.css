@@ -701,19 +701,42 @@
   gap: var(--space-4);
 }
 
-.pm-panel-development .pm-head-title h2 {
-  font-size: var(--font-size-section-title);
+.pm-panel-development .pm-view-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
-.pm-panel-development .pm-view-navigation {
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--color-border-default);
+.pm-panel-development .pm-head-meta {
+  margin-inline-start: auto;
+}
+
+.pm-panel-development .pm-embed .planning-project-main {
+  container: plan-summary / inline-size;
+}
+
+@container plan-summary (max-width: 36rem) {
+  .pm-panel-development .pm-embed .planning-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.pm-panel-development .pm-embed .planning-view-project-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pm-panel-development .pm-embed .planning-summary-sub {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .pm-panel-development .pm-plan {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -745,6 +768,18 @@
   min-width: 0;
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+.pm-panel-development .pm-plan-containers .pm-list,
+.pm-panel-development .pm-delivery-history .pm-list,
+.pm-panel-development .pm-resource-section .pm-list,
+.pm-panel-development .pm-phase-group .pm-list,
+.pm-panel-development .pm-goal-list,
+.pm-panel-development .pm-cap-list,
+.pm-panel-development .pm-phase-track,
+.pm-panel-development .pm-delivery-list {
+  max-block-size: min(45vh, 24rem);
+  overflow-y: auto;
 }
 
 .pm-panel-development .pm-goal-list,
@@ -968,5 +1003,120 @@
     grid-column: auto;
     grid-row: auto;
     justify-self: start;
+  }
+}
+
+/* 小说工作空间项目管理：保留共享组件和导航，只调整本站点的信息层级。 */
+.pm-panel-novel {
+  gap: var(--space-4);
+}
+
+.pm-panel-novel .pm-head {
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.pm-panel-novel .pm-head-title {
+  flex-wrap: wrap;
+}
+
+.pm-panel-novel .pm-head-title h2 {
+  overflow-wrap: anywhere;
+}
+
+.pm-panel-novel .pm-head-description {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.pm-panel-novel .pm-head-meta {
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.pm-panel-novel .pm-view-navigation {
+  min-width: 0;
+}
+
+.pm-panel-novel .pm-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.pm-panel-novel :is(.pm-plan, .pm-view) > .pm-section {
+  gap: var(--space-3);
+  padding: var(--space-4) calc(var(--space-4) + var(--space-2) / 4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.pm-panel-novel .pm-project-basics > .ws-fact-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-5);
+}
+
+.pm-panel-novel .pm-project-basics .ws-fact {
+  flex-direction: column;
+  align-items: start;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+}
+
+.pm-panel-novel .pm-project-basics .ws-fact > span:first-child {
+  min-width: 0;
+}
+
+.pm-panel-novel .pm-project-basics .ws-path,
+.pm-panel-novel .pm-project-basics .ws-fact > strong,
+.pm-panel-novel .pm-list .ws-flex {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pm-panel-novel .pm-project-basics .ws-path {
+  white-space: normal;
+}
+
+.pm-panel-novel .pm-phase-detail {
+  background: var(--color-bg-surface-secondary);
+}
+
+.pm-panel-novel .pm-basics-action {
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.pm-panel-novel .pm-recent-activity .pm-list > li + li {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+@container ui-page (min-width: 880px) {
+  .pm-panel-novel .pm-plan {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .pm-panel-novel .pm-plan > :not(.pm-project-basics, .pm-structured-goals) {
+    grid-column: 1 / -1;
+  }
+}
+
+@container ui-page (max-width: 620px) {
+  .pm-panel-novel :is(.pm-plan, .pm-view) > .pm-section {
+    padding-inline: var(--space-4);
+  }
+
+  .pm-panel-novel .pm-project-basics > .ws-fact-list {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

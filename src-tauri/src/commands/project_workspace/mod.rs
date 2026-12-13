@@ -360,6 +360,7 @@ pub fn novel_chapter_delete(
 mod tests;
 
 pub mod chapter_merge;
+pub mod novel_chapter_goal;
 pub mod chapter_move;
 pub mod volume_reorder;
 mod chapter_placement;

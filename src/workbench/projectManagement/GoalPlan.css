@@ -1,0 +1,328 @@
+/* 项目管理「目标与计划」补充样式（GPM-01）。
+ * 从 ProjectManagementPanel.css 拆出，避免历史文件继续净增长；
+ * 只承载项目目标概览、结构化目标、计划阶段/里程碑与计划目标关联。 */
+
+/* ── 目标与计划（GPM-01）：项目目标概览 / 目标详情 / 阶段与里程碑维护 ── */
+
+.pm-basics-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+
+.pm-basics-goal {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.pm-basics-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.pm-basics-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 84px;
+}
+
+.pm-basics-stats strong {
+  font-size: var(--font-size-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.pm-risk-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.pm-basics-settings-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.pm-goal-row {
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+
+.pm-goal-toggle {
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+}
+
+.pm-goal-toggle:hover {
+  color: var(--ws-accent);
+}
+
+.pm-goal-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 120px;
+}
+
+.pm-goal-progress-track {
+  display: inline-block;
+  width: 72px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text-secondary) 18%, transparent);
+  overflow: hidden;
+}
+
+.pm-goal-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ws-accent);
+}
+
+.pm-goal-progress-empty {
+  min-width: 84px;
+}
+
+.pm-goal-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  flex-basis: 100%;
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.pm-goal-detail-note {
+  margin: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.pm-goal-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.pm-goal-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.pm-goal-facts dt {
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.pm-goal-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pm-goal-detail-links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.pm-goal-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pm-goal-link-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 132px;
+  overflow-y: auto;
+  padding: var(--space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+}
+
+.pm-goal-link-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.pm-goal-link-option span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pm-goal-link-option.is-orphan span {
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.pm-plan-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pm-plan-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin-inline-start: auto;
+}
+
+.pm-plan-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.pm-subhead {
+  margin: 0;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.pm-phase-create {
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.pm-phase-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.pm-phase-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  justify-content: flex-end;
+}
+
+.pm-milestone-list li {
+  align-items: center;
+}
+
+.pm-plan-goals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+
+.pm-plan-goals-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.pm-plan-goals-head h4 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.pm-plan-goal-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pm-plan-goal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+}
+
+.pm-plan-goal-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.pm-plan-goal-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-1-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pm-plan-goal-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+
+@media (max-width: 860px) {
+  .pm-basics-hero {
+    flex-direction: column;
+  }
+
+  .pm-plan-status-actions {
+    margin-inline-start: 0;
+  }
+
+  .pm-goal-progress {
+    min-width: 96px;
+  }
+}

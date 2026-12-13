@@ -114,7 +114,9 @@ fn last_source_block_returns_stable_business_code_and_keeps_chinese_message() {
         1
     );
     assert_eq!(
-        workspace_task_link_list_impl(&db, &project_id).unwrap().len(),
+        workspace_task_link_list_impl(&db, &project_id)
+            .unwrap()
+            .len(),
         1
     );
 }
@@ -286,7 +288,9 @@ fn agent_service_guards_last_source_without_success_activity_and_preserves_idemp
         agent_service::set_project_task_link(&db, &principal, &project_id, TASK, false, &NoGuard)
             .err()
             .expect("last source must fail");
-    assert!(matches!(err, AppError::TaskLinkBlockedByFeature(message) if message.contains("先解除对应功能关联")));
+    assert!(
+        matches!(err, AppError::TaskLinkBlockedByFeature(message) if message.contains("先解除对应功能关联"))
+    );
     assert_eq!(activity_count(), 0);
     assert_eq!(
         workspace_task_link_list_impl(&db, &project_id)
@@ -328,7 +332,9 @@ fn archived_project_allows_reading_but_blocks_both_task_link_writes() {
         Ok(())
     }).unwrap();
     let check = |error| match error {
-        AppError::Validation(message) => assert!(message.contains("归档") && message.contains("只读")),
+        AppError::Validation(message) => {
+            assert!(message.contains("归档") && message.contains("只读"))
+        }
         other => panic!("expected archived validation, got {other}"),
     };
     check(workspace_task_link_add_impl(&db, &project_id, "new-task").unwrap_err());

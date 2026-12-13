@@ -1,43 +1,29 @@
-//! 小说正文 1600px 页面帧作用域守卫。
-//
-// 只允许「小说项目 + 正文（manuscript）模块」拿到 `wb-project-novel-manuscript`；
-// 小说概览、人物、世界观等仍走通用 1440px，不得因正文例外被整体放宽。
-
+//! Guard the shared writing shell without broadening the rest of the novel workspace.
 import { describe, expect, it } from "vitest";
 import panelSource from "./ProjectWorkspacePanel.tsx?raw";
 import workbenchCss from "./workbench.css?raw";
 
-describe("MS-WIDTH-SCOPE：1600px 仅作用于正文模块", () => {
-  it("根节点只在 novel + manuscript 时追加专用类，同时保留 wb-project-novel", () => {
-    expect(panelSource).toContain('profile.kind === "novel" ? " wb-project-novel"');
+describe("写作工作台共用 1600px 外框", () => {
+  it("以小说写作分组决定外框，专注写作仍仅属于正文", () => {
+    expect(panelSource).toContain('const novelWritingGroup = profile.kind === "novel" && activeGroup?.id === "manuscript";');
+    expect(panelSource).toContain('novelWritingGroup ? " wb-project-novel-writing"');
     expect(panelSource).toContain(
-      'profile.kind === "novel" && activeModule === "manuscript" ? " wb-project-novel-manuscript"',
+      'immersiveMode && profile.kind === "novel" && activeModule === "manuscript" ? " wb-project-focus-novel"',
     );
   });
 
-  it("workbench.css 的两条 1600px 规则都挂在正文专用类上", () => {
-    expect(workbenchCss).toContain(".wb-project.wb-project-novel-manuscript {");
-    expect(workbenchCss).toContain(".wb-route > .wb-project.wb-project-novel-manuscript {");
+  it("共用同一宽度参数；普通页仍限宽 1440px，窄窗自适应", () => {
+    expect(workbenchCss).toMatch(/\.wb-project\s*\{[^}]*--wb-project-max-width:\s*1440px/s);
     expect(workbenchCss).toMatch(
-      /\.wb-project\.wb-project-novel-manuscript\s*\{[^}]*max-width:\s*1600px/s,
-    );
-    expect(workbenchCss).toMatch(
-      /\.wb-route > \.wb-project\.wb-project-novel-manuscript\s*\{[^}]*max-width:\s*min\(1600px,\s*100%\)/s,
-    );
-  });
-
-  it("裸 wb-project-novel 不再拥有 1600px 规则，通用页面仍是 1440px", () => {
-    expect(workbenchCss).not.toMatch(
-      /\.wb-project\.wb-project-novel\s*\{[^}]*max-width:\s*1600px/s,
-    );
-    expect(workbenchCss).not.toMatch(
-      /\.wb-route > \.wb-project\.wb-project-novel\s*\{[^}]*1600px/s,
+      /\.wb-project\.wb-project-novel-writing\s*\{[^}]*--wb-project-max-width:\s*1600px/s,
     );
     expect(workbenchCss).toMatch(
-      /\.wb-project\s*\{[^}]*max-width:\s*1440px/s,
+      /\.wb-route > \.wb-project\s*\{[^}]*max-width:\s*min\(var\(--wb-project-max-width\),\s*100%\)/s,
     );
+    expect(workbenchCss).not.toMatch(/\.wb-project\.wb-project-novel\s*\{[^}]*1600px/s);
     expect(workbenchCss).toMatch(
-      /\.wb-route > \.wb-project\s*\{[^}]*max-width:\s*min\(1440px,\s*100%\)/s,
+      /\.tab-content-workspace:has\(> \.wb-project-novel-writing\)\s*\{[^}]*scrollbar-gutter:\s*stable both-edges/s,
     );
+    expect(workbenchCss).not.toContain("wb-project-novel-manuscript");
   });
 });

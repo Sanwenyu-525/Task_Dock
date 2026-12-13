@@ -36,7 +36,13 @@ pub fn clean_date(value: Option<String>, field: &str) -> AppResult<Option<String
         && text[5..7].chars().all(|c| c.is_ascii_digit())
         && text[8..10].chars().all(|c| c.is_ascii_digit())
     {
-        return Ok(Some(text.to_string()));
+        // 形状正确不等于日期有效：2027-02-30 形状合法但不存在，必须拒绝。
+        return match chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d") {
+            Ok(date) => Ok(Some(date.format("%Y-%m-%d").to_string())),
+            Err(_) => Err(AppError::Validation(format!(
+                "{field}不是有效日期：{text}"
+            ))),
+        };
     }
     if chrono::DateTime::parse_from_rfc3339(text).is_ok() {
         return Ok(Some(text.to_string()));

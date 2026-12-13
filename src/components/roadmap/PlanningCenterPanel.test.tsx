@@ -296,7 +296,7 @@ async function renderWithProjects() {
   mockPlanResolve({ "root-a": "p1", "root-b": "p2" });
   const user = userEvent.setup();
   render(<PlanningHarness />);
-  await waitFor(() => expect(screen.getAllByText("我的应用").length).toBeGreaterThan(0), WAIT);
+  await screen.findByRole("heading", { name: "#p1 · 我的应用", level: 3 }, WAIT);
   return user;
 }
 
@@ -314,7 +314,7 @@ describe("数据源与视图导航", () => {
     );
 
     expect(
-      screen.getByRole("button", { name: "查看帮助：规划中心：管理项目与内置路线图" }),
+      screen.getByRole("button", { name: "查看帮助：路线图与协作：查看内置路线图或进入协作中心" }),
     ).toBeTruthy();
   });
 
@@ -401,7 +401,7 @@ describe("项目总览", () => {
     // 切回 root-a → p1 数据恢复
     await user.click(screen.getByRole("button", { name: "switch-project" }));
     await waitFor(() => expect(usePlanningStore.getState().activePlanId).toBe("p1"), WAIT);
-    await waitFor(() => expect(screen.getAllByText("我的应用").length).toBeGreaterThan(0), WAIT);
+    await screen.findByRole("heading", { name: "#p1 · 我的应用", level: 3 }, WAIT);
   });
 
   it("规划编辑不提供项目创建入口（创建统一走顶栏与工作空间入口，ADR-0010 / ADR-0027）", async () => {
@@ -456,7 +456,7 @@ describe("项目总览", () => {
     const user = await renderWithProjects();
     await user.click(screen.getByRole("button", { name: "编辑计划" }));
     const editor = await screen.findByRole("region", { name: "编辑计划" }, WAIT);
-    await user.click(within(editor).getByRole("combobox", { name: "项目状态" }));
+    await user.click(within(editor).getByRole("combobox", { name: "计划执行状态" }));
     await user.click(screen.getByRole("option", { name: "已暂停" }));
     bridge.planningUpdatePlan.mockResolvedValue({ ...PROJECT_A, status: "paused", revision: 4 });
     await user.click(within(editor).getByRole("button", { name: "保存" }));
@@ -479,7 +479,7 @@ describe("项目总览", () => {
     const nameInput = within(editor).getByLabelText("项目名称") as HTMLInputElement;
     await user.clear(nameInput);
     await user.type(nameInput, "组合改名");
-    await user.click(within(editor).getByRole("combobox", { name: "项目状态" }));
+    await user.click(within(editor).getByRole("combobox", { name: "计划执行状态" }));
     await user.click(screen.getByRole("option", { name: "已暂停" }));
     bridge.planningUpdateProjectAndPlan.mockResolvedValue({
       project: {
@@ -726,7 +726,7 @@ describe("功能列表与详情", () => {
     mockPlanResolve({ "root-a": "p1" });
     const user = userEvent.setup();
     render(<PlanningHarness />);
-    await waitFor(() => expect(screen.getAllByText("我的应用").length).toBeGreaterThan(0), WAIT);
+    await screen.findByRole("heading", { name: "#p1 · 我的应用", level: 3 }, WAIT);
     await goToFeatures(user);
     await waitFor(() => expect(screen.getByText(/功能列表加载失败/)).toBeTruthy(), WAIT);
     bridge.planningListFeatures.mockResolvedValue([FEATURE_NO_STEPS]);
@@ -806,7 +806,7 @@ describe("里程碑", () => {
     mockPlanResolve({ "root-a": "p1" });
     const user = userEvent.setup();
     render(<PlanningHarness />);
-    await waitFor(() => expect(screen.getAllByText("我的应用").length).toBeGreaterThan(0), WAIT);
+    await screen.findByRole("heading", { name: "#p1 · 我的应用", level: 3 }, WAIT);
     return user;
   }
 
@@ -825,6 +825,8 @@ describe("里程碑", () => {
     await user.click(screen.getByRole("tab", { name: "里程碑" }));
     await user.click(screen.getByRole("button", { name: /新建里程碑/ }));
     const editor = await screen.findByRole("region", { name: "新建里程碑" }, WAIT);
+    expect(within(editor).getByText("里程碑说明（可选）")).toBeTruthy();
+    expect(within(editor).queryByText(/阶段/)).toBeNull();
     await user.type(within(editor).getByLabelText("里程碑名称"), "三期");
     // 未保存返回：先出确认条
     await user.click(within(editor).getByRole("button", { name: "返回里程碑列表" }));

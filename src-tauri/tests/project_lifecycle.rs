@@ -14,8 +14,9 @@ use task_dock_lib::commands::planning::{
     ProjectInput,
 };
 use task_dock_lib::commands::project_workspace::{
-    workspace_project_delete_impl, workspace_project_list_impl, workspace_project_save_impl,
-    workspace_project_set_status_impl, workspace_set_active_project_impl,
+    workspace_project_delete_impl, workspace_project_get_impl, workspace_project_list_impl,
+    workspace_project_save_checked_impl, workspace_project_save_impl, workspace_project_set_status_impl,
+    workspace_set_active_project_impl,
 };
 use task_dock_lib::db::Db;
 use task_dock_lib::error::AppError;
@@ -670,6 +671,119 @@ fn mcp_write_path_keeps_working() {
 // ── 生命周期 ────────────────────────────────────────────────────────
 
 #[test]
+fn shared_plan_archive_preserves_readonly_parent_and_true_noops() {
+    let db = memdb();
+    let active = create_project_impl(&db, proj_input("只读计划归档")).unwrap();
+    let project_id = text(&db, &format!(
+        "SELECT workspace_project_id FROM planning_projects WHERE id='{}'", active.id
+    ));
+    let create_inactive = || create_project_plan(&db, CreatePlanInput {
+        project_id: project_id.clone(), name: None, description: None,
+        target_date: None, status: None, template_id: None, make_active: false,
+    }).unwrap();
+    let successor = create_inactive();
+    let already_archived = create_inactive();
+    archive_plan(&db, &already_archived, true).unwrap();
+    task_dock_lib::project_hub::service::archive_project(&db, &project_id, true).unwrap();
+
+    let state = || db.with_read(|conn| {
+        let root: (Option<String>, String, i64, String) = conn.query_row(
+            "SELECT active_plan_id,status,revision,updated_at FROM workspace_projects WHERE id=?1",
+            [&project_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )?;
+        let mut stmt = conn.prepare(
+            "SELECT id,is_active,archived,revision,updated_at FROM planning_projects
+             WHERE workspace_project_id=?1 ORDER BY id",
+        )?;
+        let plans = stmt.query_map([&project_id], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?,
+                row.get::<_, bool>(2)?, row.get::<_, i64>(3)?, row.get::<_, String>(4)?))
+        })?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let events = conn.query_row(
+            "SELECT COUNT(*) FROM project_events WHERE project_id=?1",
+            [&project_id], |row| row.get::<_, i64>(0),
+        )?;
+        Ok((root, plans, events))
+    }).unwrap();
+
+    let before = state();
+    for plan in [&active.id, &successor] {
+        assert!(matches!(
+            archive_plan(&db, plan, true),
+            Err(AppError::Validation(message)) if message.contains("已归档")
+        ));
+    }
+    archive_plan(&db, &already_archived, true).unwrap();
+    assert!(matches!(archive_plan(&db, &already_archived, false), Err(AppError::Validation(_))));
+    assert_eq!(state(), before);
+
+    task_dock_lib::project_hub::service::archive_project(&db, &project_id, false).unwrap();
+    archive_plan(&db, &active.id, true).unwrap();
+    let (root, plans, _) = state();
+    assert_eq!(root.0.as_deref(), Some(successor.as_str()));
+    assert!(plans.iter().any(|plan| plan.0 == active.id && !plan.1 && plan.2));
+    assert_eq!(plans.iter().filter(|plan| plan.1).count(), 1);
+}
+
+#[test]
+fn shared_plan_creation_and_activation_preserve_archived_workspace() {
+    let db = memdb();
+    let first = create_project_impl(&db, proj_input("归档计划写保护")).unwrap();
+    let project_id = text(&db, &format!(
+        "SELECT workspace_project_id FROM planning_projects WHERE id='{}'", first.id
+    ));
+    let input = |make_active| CreatePlanInput {
+        project_id: project_id.clone(), name: None, description: None,
+        target_date: None, status: None, template_id: None, make_active,
+    };
+    let second = create_project_plan(&db, input(false)).unwrap();
+    task_dock_lib::project_hub::service::archive_project(&db, &project_id, true).unwrap();
+
+    let state = || db.with_read(|conn| {
+        let root: (Option<String>, i64, String) = conn.query_row(
+            "SELECT active_plan_id, revision, updated_at FROM workspace_projects WHERE id=?1",
+            [&project_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )?;
+        let mut stmt = conn.prepare(
+            "SELECT id,is_active,archived,revision,updated_at FROM planning_projects
+             WHERE workspace_project_id=?1 ORDER BY id",
+        )?;
+        let plans = stmt.query_map([&project_id], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?,
+                row.get::<_, bool>(2)?, row.get::<_, i64>(3)?, row.get::<_, String>(4)?))
+        })?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let events = conn.query_row(
+            "SELECT COUNT(*) FROM project_events WHERE project_id=?1",
+            [&project_id], |row| row.get::<_, i64>(0),
+        )?;
+        Ok((root, plans, events))
+    }).unwrap();
+    let before = state();
+    assert_eq!((before.0).0.as_deref(), Some(first.id.as_str()));
+    for make_active in [false, true] {
+        assert!(matches!(
+            create_project_plan(&db, input(make_active)),
+            Err(AppError::Validation(message)) if message.contains("已归档")
+        ));
+    }
+    for plan_id in [&first.id, &second] {
+        assert!(matches!(
+            activate_plan(&db, plan_id),
+            Err(AppError::Validation(message)) if message.contains("已归档")
+        ));
+    }
+    assert_eq!(state(), before);
+
+    task_dock_lib::project_hub::service::archive_project(&db, &project_id, false).unwrap();
+    activate_plan(&db, &second).unwrap();
+    assert_eq!((state().0).0.as_deref(), Some(second.as_str()));
+    let third = create_project_plan(&db, input(true)).unwrap();
+    let (root, plans, _) = state();
+    assert_eq!(root.0.as_deref(), Some(third.as_str()));
+    assert_eq!(plans.iter().filter(|plan| plan.1).count(), 1);
+}
+
+#[test]
 fn activate_plan_switches_flags_and_pointer_atomically() {
     let db = memdb();
     let plan = create_project_impl(&db, proj_input("计划切换")).unwrap();
@@ -900,19 +1014,40 @@ fn workspace_project_save_creates_plan_and_keeps_environment_fields() {
     );
     assert_eq!(report.plan_count, 1);
 
-    let updated = workspace_project_save_impl(
-        &db,
-        Some(saved.id.clone()),
-        "改名工作空间".into(),
-        "game".into(),
-        Some(root.clone()),
-        None,
-        Some("新备注".into()),
-    )
-    .unwrap();
-    assert_eq!(updated.name, "改名工作空间");
-    assert_eq!(updated.kind, "game");
-    assert_eq!(updated.note, "新备注");
+    let save_and_read = |label: &str, expected_revision| {
+        let name = format!("工作空间改名 {label}");
+        let note = format!("新备注 {label}");
+        let root_path = std::env::temp_dir()
+            .join(format!("project-lifecycle-updated-root-{label}"))
+            .to_string_lossy()
+            .into_owned();
+        let receipt = workspace_project_save_checked_impl(
+            &db,
+            Some(saved.id.clone()),
+            name.clone(),
+            "game".into(),
+            Some(root_path.clone()),
+            None,
+            Some(note.clone()),
+            Some(expected_revision),
+        )
+        .unwrap();
+        let persisted = workspace_project_get_impl(&db, &saved.id).unwrap();
+        for version in [&receipt, &persisted] {
+            assert_eq!(version.id, saved.id);
+            assert_eq!(version.name, name);
+            assert_eq!(version.kind, "game");
+            assert_eq!(version.root_path, root_path);
+            assert_eq!(version.note, note);
+            assert_eq!(version.revision, expected_revision + 1);
+        }
+        receipt
+    };
+
+    let first = save_and_read("A", saved.revision);
+    let second = save_and_read("B", first.revision);
+    assert_eq!(first.name, "工作空间改名 A");
+    assert_eq!(second.revision, saved.revision + 2);
     assert_eq!(
         text(
             &db,
@@ -921,7 +1056,7 @@ fn workspace_project_save_creates_plan_and_keeps_environment_fields() {
                 saved.id
             )
         ),
-        "改名工作空间",
+        "工作空间改名 B",
         "计划名称必须跟随项目根"
     );
 }

@@ -84,6 +84,10 @@ pub fn load_snapshot(conn: &Connection, project_id: &str) -> AppResult<ProjectHu
         .optional()?;
 
     let goals = load_goals(conn, project_id)?;
+    let active_plan_goal_ids = match plan_id.as_deref() {
+        Some(id) => load_plan_goal_ids(conn, project_id, id)?,
+        None => Vec::new(),
+    };
     let phases = load_phases(conn, project_id, plan_id.as_deref())?;
     let milestones = load_milestones(conn, plan_id.as_deref())?;
     let features = load_features(conn, plan_id.as_deref())?;
@@ -96,6 +100,7 @@ pub fn load_snapshot(conn: &Connection, project_id: &str) -> AppResult<ProjectHu
     Ok(ProjectHubSnapshot {
         project,
         plan_id,
+        active_plan_goal_ids,
         goals,
         phases,
         milestones,
@@ -136,28 +141,21 @@ pub fn load_features(conn: &Connection, plan_id: Option<&str>) -> AppResult<Vec<
 }
 
 pub fn load_goals(conn: &Connection, project_id: &str) -> AppResult<Vec<ProjectGoal>> {
+    // 目标行统一经 `load_goal_row` 读取：v164 的优先级/日期/当前值/阶段关联与
+    // 需求·事项弱引用只在那一处映射，快照不维护第二份列清单。
     let mut stmt = conn.prepare(
-        "SELECT id, parent_id, title, note, kind, metric, target_value, unit, status, source,
-                sort_order, revision
-         FROM project_goals WHERE project_id = ?1 ORDER BY sort_order, created_at",
+        "SELECT id FROM project_goals WHERE project_id = ?1 ORDER BY sort_order, created_at",
     )?;
-    let rows = stmt.query_map(params![project_id], |r| {
-        Ok(ProjectGoal {
-            id: r.get(0)?,
-            parent_id: r.get(1)?,
-            title: r.get(2)?,
-            note: r.get(3)?,
-            kind: r.get(4)?,
-            metric: r.get(5)?,
-            target_value: r.get(6)?,
-            unit: r.get(7)?,
-            status: r.get(8)?,
-            source: r.get(9)?,
-            sort_order: r.get(10)?,
-            revision: r.get(11)?,
-        })
-    })?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
+    let ids = stmt
+        .query_map(params![project_id], |r| r.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut goals = Vec::with_capacity(ids.len());
+    for id in ids {
+        if let Some(goal) = load_goal_row(conn, &id)? {
+            goals.push(goal);
+        }
+    }
+    Ok(goals)
 }
 
 pub fn load_phases(
@@ -175,7 +173,8 @@ pub fn load_phases(
                   WHERE l.project_id = ?1 AND l.phase_id = m.id AND t.status = 'completed'),
                 (SELECT COUNT(*) FROM planning_features f WHERE f.project_id = ?2 AND f.milestone_id = m.id),
                 (SELECT COUNT(*) FROM planning_features f WHERE f.project_id = ?2 AND f.milestone_id = m.id
-                  AND f.status = 'completed')
+                  AND f.status = 'completed'),
+                m.revision
          FROM planning_milestones m
          WHERE m.project_id = ?2 AND m.kind = 'phase'
          ORDER BY m.sort_order, m.created_at",
@@ -192,6 +191,7 @@ pub fn load_phases(
             completed_task_count: r.get(7)?,
             feature_count: r.get(8)?,
             completed_feature_count: r.get(9)?,
+            revision: r.get(10)?,
         })
     })?;
     rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
@@ -208,7 +208,8 @@ pub fn load_milestones(
         "SELECT id, name, description, target_date, phase_id, sort_order,
                 (SELECT COUNT(*) FROM planning_features f WHERE f.project_id = ?1 AND f.milestone_id = m.id),
                 (SELECT COUNT(*) FROM planning_features f WHERE f.project_id = ?1 AND f.milestone_id = m.id
-                  AND f.status = 'completed')
+                  AND f.status = 'completed'),
+                m.revision
          FROM planning_milestones m
          WHERE project_id = ?1 AND kind = 'milestone'
          ORDER BY sort_order, created_at",
@@ -223,6 +224,7 @@ pub fn load_milestones(
             sort_order: r.get(5)?,
             feature_count: r.get(6)?,
             completed_feature_count: r.get(7)?,
+            revision: r.get(8)?,
         })
     })?;
     rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)

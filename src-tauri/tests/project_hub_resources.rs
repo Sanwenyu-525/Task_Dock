@@ -411,3 +411,109 @@ fn same_capability_across_projects_keeps_private_resources_isolated() {
     let shared_unlink = resources::unlink(&db, &b_id, &global_link.id).unwrap_err();
     assert!(matches!(shared_unlink, AppError::Forbidden(_)));
 }
+
+
+#[test]
+fn archived_projects_and_their_shared_links_are_read_only_until_restored() {
+    let db = memdb();
+    let capability = "归档共享能力";
+    let owner = create_project(&db, input_sharing_capability("archive-owner", capability)).unwrap();
+    let viewer = create_project(&db, input_sharing_capability("archive-viewer", capability)).unwrap();
+    let owner_id = &owner.project.id;
+    let viewer_id = &viewer.project.id;
+
+    seed_knowledge_with_scope(&db, "archive-global", "全局知识库", None, None);
+    seed_knowledge_with_scope(&db, "archive-private", "私有知识库", Some(owner_id), None);
+    let global_input = ResourceLinkInput {
+        capability_id: owner.capabilities[0].capability_id.clone(),
+        resource_kind: "knowledge".into(),
+        resource_id: "archive-global".into(),
+    };
+    let private_input = ResourceLinkInput {
+        resource_id: "archive-private".into(),
+        ..global_input.clone()
+    };
+    let link = resources::link(&db, owner_id, global_input.clone()).unwrap();
+    assert_eq!(link.scope, "global");
+    let before = || {
+        db.with_conn(|conn| {
+            conn.query_row(
+                "SELECT label, availability, last_checked_at FROM capability_resource_links WHERE id = ?1",
+                [&link.id],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                    ))
+                },
+            )
+            .map_err(AppError::from)
+        })
+        .unwrap()
+    };
+    let prior_status: String = db
+        .with_transaction(|conn| {
+            let status = conn.query_row(
+                "SELECT status FROM workspace_projects WHERE id = ?1",
+                [owner_id],
+                |row| row.get(0),
+            )?;
+            conn.execute(
+                "UPDATE workspace_projects SET status = 'archived' WHERE id = ?1",
+                [owner_id],
+            )?;
+            // Make any illicit refresh detectable without relying on timestamp resolution.
+            conn.execute(
+                "UPDATE capability_resource_links
+                 SET label = '原记录', availability = 'unknown', last_checked_at = NULL WHERE id = ?1",
+                [&link.id],
+            )?;
+            Ok(status)
+        })
+        .unwrap();
+    let saved = before();
+    let assert_archived = |error: AppError| {
+        assert!(
+            matches!(&error, AppError::Validation(message) if message.contains("归档")),
+            "{error:?}"
+        );
+    };
+
+    assert!(resources::candidates(&db, owner_id, Some("knowledge"), None)
+        .unwrap()
+        .iter()
+        .any(|candidate| candidate.id == "archive-private"));
+    assert_eq!(resources::links(&db, owner_id).unwrap()[0].id, link.id);
+    assert_eq!(resources::links(&db, viewer_id).unwrap()[0].id, link.id);
+
+    assert_archived(resources::link(&db, owner_id, private_input.clone()).unwrap_err());
+    assert_archived(resources::unlink(&db, owner_id, &link.id).unwrap_err());
+    assert_archived(resources::validate(&db, owner_id, &link.id).unwrap_err());
+    assert_archived(resources::validate(&db, viewer_id, &link.id).unwrap_err());
+    assert_archived(resources::link(&db, viewer_id, global_input.clone()).unwrap_err());
+    assert_eq!(count(&db, "SELECT COUNT(*) FROM capability_resource_links"), 1);
+    assert_eq!(before(), saved);
+
+    db.with_transaction(|conn| {
+        conn.execute(
+            "UPDATE workspace_projects SET status = ?2 WHERE id = ?1",
+            rusqlite::params![owner_id, prior_status],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(
+        resources::validate(&db, viewer_id, &link.id).unwrap().availability,
+        "available"
+    );
+    assert_eq!(resources::link(&db, viewer_id, global_input).unwrap().id, link.id);
+    assert_ne!(before(), saved);
+    assert!(matches!(
+        resources::unlink(&db, viewer_id, &link.id).unwrap_err(),
+        AppError::Forbidden(_)
+    ));
+    resources::link(&db, owner_id, private_input).unwrap();
+    resources::unlink(&db, owner_id, &link.id).unwrap();
+    assert!(resources::links(&db, viewer_id).unwrap().is_empty());
+}

@@ -20,6 +20,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import { formatLocalizedDate } from "../../i18n/format";
 import { ConfirmDialog, EmptyState } from "../ui";
 import {
   PLANNING_PROJECT_STATUS_LABELS,
@@ -173,7 +174,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
             <>
               <p>当前项目「{selectedProject?.name ?? projectId}」还没有激活的计划。</p>
               <p className="planning-empty-sub">
-                新建项目会自动创建初始计划；当前没有独立的新建计划入口。
+                可在「目标与计划」中激活已有计划或创建新计划。
               </p>
             </>
           }
@@ -216,7 +217,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
                 aria-pressed={p.id === activePlanId}
               >
                 <span className="planning-project-item-top">
-                  <span className="planning-project-item-name">{p.name}</span>
+                  <span className="planning-project-item-name">#{p.id.slice(0, 8)} · {p.name}</span>
                   <em className={`planning-project-state s-${p.status}`}>
                     {PLANNING_PROJECT_STATUS_LABELS[p.status]}
                   </em>
@@ -230,7 +231,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
                 两个视图之间来回切换才能看到时间节点。数据缺失时只给入口。 */}
             <section className="planning-side-milestones" aria-label="当前计划里程碑">
               <div className="planning-project-list-head">
-                <span>里程碑</span>
+                <span>计划节点</span>
                 <span className="planning-project-list-count">
                   {activePlan ? milestones.length : 0}
                 </span>
@@ -257,7 +258,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
                         <button
                           className="planning-side-milestone"
                           onClick={onOpenMilestones}
-                          aria-label={`查看里程碑 ${m.name}`}
+                          aria-label={`查看计划节点 ${m.name}`}
                         >
                           <span className="planning-side-milestone-top">
                             <span className="planning-side-milestone-name">{m.name}</span>
@@ -340,20 +341,20 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
               <>
                 <header className="planning-project-hero">
                   <div className="planning-project-hero-title">
-                    <h3>{activePlan.name}</h3>
+                    <h3>#{activePlan.id.slice(0, 8)} · {activePlan.name}</h3>
                     <em className={`planning-project-state s-${activePlan.status}`}>
                       {PLANNING_PROJECT_STATUS_LABELS[activePlan.status]}
                     </em>
                     {activePlan.archived && <span className="chip">已归档</span>}
                   </div>
                   <p className="planning-project-desc">
-                    {activePlan.description || "尚未填写计划描述。"}
+                    {activePlan.description || "尚未填写项目描述。"}
                   </p>
                   <div className="planning-project-meta">
                     {activePlan.target_date && (
                       <span>目标日期 {activePlan.target_date}</span>
                     )}
-                    <span>更新于 {activePlan.updated_at.slice(0, 10)}</span>
+                    <span>更新于 {formatLocalizedDate(activePlan.updated_at) || "—"}</span>
                   </div>
                 </header>
 
@@ -366,7 +367,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
                       {PLANNING_PROJECT_STATUS_LABELS[activePlan.status]}
                     </strong>
                     <span className="planning-summary-sub">
-                      {activePlan.archived ? "计划已归档" : "当前项目激活计划"}
+                      {activePlan.archived ? "计划已归档" : "当前查看的计划"}
                     </span>
                   </div>
                   <div className="planning-summary-card">
@@ -480,7 +481,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
             <span className={`planning-project-state s-${activePlan.status}`}>
               {PLANNING_PROJECT_STATUS_LABELS[activePlan.status]}
             </span>
-            <strong>{activePlan.name}</strong>
+            <strong>#{activePlan.id.slice(0, 8)} · {activePlan.name}</strong>
             {activePlan.target_date ? (
               <span>目标 {activePlan.target_date}</span>
             ) : (
@@ -494,7 +495,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
               { label: "开发中", value: `${stats.feature_in_progress} 个` },
               { label: "待验收", value: `${stats.feature_review} 个` },
               { label: "受阻", value: `${stats.feature_blocked} 个` },
-              { label: "里程碑", value: `${milestones.length} 个` },
+              { label: "计划节点", value: `${milestones.length} 个` },
               {
                 label: "下一节点",
                 value:
@@ -517,7 +518,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
           </div>
           {activeMilestones.length > 0 && (
             <div className="planning-rail-milestones">
-              <h4>当前里程碑</h4>
+              <h4>当前计划节点</h4>
               <ul>
                 {activeMilestones.slice(0, 3).map((m) => (
                   <li key={m.id}>
@@ -536,7 +537,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
         title="删除计划"
         detail={
           deletingPlan
-            ? `确定删除计划「${deletingPlan.name}」？其 ${deletingPlan.stats.feature_total} 个功能、全部开发步骤与进度历史将一并删除，且无法恢复。若这是项目的最后一个计划，将被拒绝；请在项目工作空间删除整个项目。`
+            ? `确定删除计划「#${deletingPlan.id.slice(0, 8)} · ${deletingPlan.name}」？其 ${deletingPlan.stats.feature_total} 个功能、全部开发步骤与进度历史将一并删除，且无法恢复。若这是项目的最后一个计划，将被拒绝；请在项目工作空间删除整个项目。`
             : ""
         }
         danger

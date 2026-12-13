@@ -34,6 +34,7 @@ import {
 } from "../agents/operations/AgentOperationHighlight";
 import { useUiStore } from "../../store/useUiStore";
 import FeatureAgentLinks from "./FeatureAgentLinks";
+import { FeatureDesignLinks } from "./FeatureDesignLinks";
 import { FeatureTaskLinks } from "./FeatureTaskLinks";
 import { useOptionalProjectContext } from "../../workbench/ProjectContext";
 
@@ -116,13 +117,9 @@ export function PlanningFeatureCard({
   const addNote = usePlanningStore((s) => s.addNote);
   const milestones = usePlanningStore((s) => s.milestones);
   // feature.project_id 是计划 ID（ADR-0010）：显示计划（规划容器）名而非项目根名。
-  const planName = usePlanningStore(
-    (s) => s.plans.find((p) => p.id === feature.project_id)?.name ?? "未知计划",
-  );
   const plan = usePlanningStore((s) => s.plans.find((p) => p.id === feature.project_id));
   const projectContext = useOptionalProjectContext();
-  const rootId = plan?.workspace_project_id;
-  const root = projectContext && projectContext.projectId === rootId ? projectContext.selectedProject : null;
+  const root = plan?.workspace_project_id && projectContext?.projectId === plan.workspace_project_id ? projectContext.selectedProject : null;
   const showToast = useUiStore((s) => s.showToast);
   // 只为当前功能订阅 Agent 操作：其他功能变化不会让本卡重渲染。
   const agentOperation = useAgentOperationSurface("feature", feature.id, feature.project_id);
@@ -242,7 +239,7 @@ export function PlanningFeatureCard({
         <div className="planning-detail" role="region" aria-label={`${feature.title} 详情`}>
           <div className="planning-detail-summary">
             <span>
-              所属项目 <strong>{planName}</strong>
+              所属项目 <strong>{plan?.name ?? "未知计划"}</strong>
             </span>
             <span>目标日期 {feature.target_date ?? "未设置"}</span>
             <span>更新于 {formatRelative(feature.updated_at)}</span>
@@ -334,8 +331,13 @@ export function PlanningFeatureCard({
             </section>
           </div>
 
+          {root?.kind === "development" && <FeatureDesignLinks workspaceProjectId={root.id} planningProjectId={feature.project_id}
+            planningProjectTitle={plan?.name} featureId={feature.id} featureTitle={feature.title} featureRevision={feature.revision}
+            readOnly={root.status === "archived" || Boolean(plan?.archived)} />}
           <FeatureAgentLinks featureId={feature.id} />
-          {rootId && root && <FeatureTaskLinks workspaceProjectId={rootId} planId={feature.project_id}
+          {root && <FeatureTaskLinks workspaceProjectId={root.id} planId={feature.project_id}
+            planningProjectTitle={plan?.name} featureTitle={feature.title}
+            featureRevision={root.kind === "development" ? feature.revision : undefined}
             featureId={feature.id} readOnly={root.status === "archived" || Boolean(plan?.archived)} />}
 
           <div className="planning-steps">

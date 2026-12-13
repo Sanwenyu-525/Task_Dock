@@ -22,13 +22,13 @@
 
 import { useCallback, useEffect, lazy, Suspense, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle,
   Boxes,
-  CircleDashed,
+  ClipboardCheck,
   KanbanSquare,
   Layers,
   ListChecks,
   Loader2,
+  Package,
   Target,
 } from "lucide-react";
 
@@ -37,26 +37,36 @@ import { openPlanningFeature } from "../workspace/featureTaskNavigation";
 import type { WorkspaceModuleId } from "../workspace/workspaceProfiles";
 import type { EntityRef } from "../lib/developmentLifecycle";
 import { errorMessage } from "../lib/errors";
-import { formatLocalizedDateTime } from "../i18n/format";
+import { activeTabGuard } from "../lib/tabGuard";
+import { formatLocalizedDate, formatLocalizedDateTime } from "../i18n/format";
 import { useUiStore } from "../store/useUiStore";
 import { SectionTabs, WorkspaceState } from "../components/ui";
 import ProjectPlanContainers from "./ProjectPlanContainers";
 import CapabilityView from "./projectManagement/CapabilityView";
 import DeliveryView from "./projectManagement/DeliveryView";
 import GoalsSection from "./projectManagement/GoalsSection";
+import PlanGoalLinks from "./projectManagement/PlanGoalLinks";
+import ProjectBasicsEditor from "./projectManagement/ProjectBasicsEditor";
+import { PhaseCreateAction, PhaseDetailActions } from "./projectManagement/PlanPhaseEditor";
+import { goalManagementCapabilities } from "./projectManagement/goalCapabilities";
 import { LifecycleWorkspace } from "./creative/development/lifecycle/LifecycleWorkspace";
+import { saveViewPreference } from "./creative/development/lifecycle/lifecyclePreferences";
 import "./ProjectManagementPanel.css";
+import "./projectManagement/GoalPlan.css";
 
 /**
  * 计划编辑器按需加载（`docs/ON_DEMAND_LOADING.md`）。
  *
  * `PlanningWorkspace` 会连带拉起 ProjectsView / PlanningEditors / 功能看板等
- * 整条规划 UI；它只在「目标与计划 → 编辑阶段与功能」时才会真正挂载，
+ * 整条规划 UI；它只在「目标与计划 → 编辑里程碑与功能」时才会真正挂载，
  * 因此不做静态 import，避免每个项目的每个工作空间页面都为它付启动成本。
  */
 const PlanningWorkspace = lazy(() => import("../components/roadmap/PlanningWorkspace"));
 
-export type ProjectManagementView = "workItems" | "plan" | "capability" | "delivery";
+const LifecycleQualityPage = lazy(() => import("./creative/development/lifecycle/LifecycleBusinessPages").then(module => ({ default: module.LifecycleQualityPage })));
+const LifecycleReleasesPage = lazy(() => import("./creative/development/lifecycle/LifecycleBusinessPages").then(module => ({ default: module.LifecycleReleasesPage })));
+
+export type ProjectManagementView = "workItems" | "plan" | "capability" | "delivery" | "quality" | "releases";
 export type ProjectManagementNoticeKind = "ok" | "error" | "info";
 
 /** 快照加载阶段：首次在途 / 就绪 / 首次失败。后台刷新不经过这三个状态。 */
@@ -72,6 +82,23 @@ const VIEW_TABS: {
   { key: "delivery", label: "交付与验收", icon: ListChecks },
 ];
 const WORK_ITEMS_TAB = { key: "workItems", label: "工作项", icon: KanbanSquare } as const;
+const DEV_VIEW_TABS = [WORK_ITEMS_TAB, ...VIEW_TABS,
+  { key: "quality", label: "质量与验收", icon: ClipboardCheck },
+  { key: "releases", label: "版本与发布", icon: Package },
+] as const;
+const isDevelopmentOnly = (view: ProjectManagementView) => view === "workItems" || view === "quality" || view === "releases";
+const managementViewKey = (root: string) => "task-dock:lifecycle:" + root + ":managementView";
+
+function readDevelopmentView(root: string): ProjectManagementView {
+  try {
+    const saved = localStorage.getItem(managementViewKey(root));
+    const equivalent = DEV_VIEW_TABS.find(tab => tab.key === saved);
+    if (equivalent) return equivalent.key;
+    const legacy = localStorage.getItem("task-dock:lifecycle:" + root + ":view");
+    if (legacy === "quality" || legacy === "releases") return legacy;
+  } catch { /* 本机偏好不可用时仍可进入工作项。 */ }
+  return "workItems";
+}
 
 const FEATURE_COLUMNS: { key: string; label: string }[] = [
   { key: "planned", label: "待开始" },
@@ -141,11 +168,9 @@ export default function ProjectManagementPanel({
 }: ProjectManagementPanelProps) {
   const projectId = project.id;
   const isDevelopment = project.kind === "development";
-  const defaultView = isDevelopment ? "workItems" : "plan";
+  const isNovel = project.kind === "novel";
+  const initialView = () => isDevelopment ? readDevelopmentView(projectId) : "plan";
   const panelTitle = isDevelopment ? "研发管理" : "项目管理";
-  useEffect(() => {
-    if (visible && focusLifecycleObject?.ref.workspaceProjectId === projectId && isDevelopment) setView("workItems");
-  }, [focusLifecycleObject, projectId, visible, isDevelopment]);
   const [snapshot, setSnapshot] = useState<ProjectHubSnapshot | null>(null);
   const [phase, setPhase] = useState<SnapshotPhase>("loading");
   /** 首次加载失败原因；与后台刷新失败（staleError）分开。 */
@@ -153,8 +178,15 @@ export default function ProjectManagementPanel({
   /** 后台刷新失败：保留上次成功快照，只叠加过期提示。 */
   const [staleError, setStaleError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [view, setView] = useState<ProjectManagementView>(defaultView);
+  const [view, setView] = useState<ProjectManagementView>(initialView);
+  const [qualityTarget, setQualityTarget] = useState<EntityRef | null>(null);
+  const [releaseOrigin, setReleaseOrigin] = useState<{ projectId: string; id: string } | null>(null);
+  const routeToken = useRef(0);
+  const [releaseReturn, setReleaseReturn] = useState<{ projectId: string; token: number } | null>(null);
+  const [feedbackTarget, setFeedbackTarget] = useState<{ token: number; ref: EntityRef } | null>(null);
   const [planMode, setPlanMode] = useState<"summary" | "edit" | "exact">("summary");
+  const [planningOrigin, setPlanningOrigin] = useState<{ source: EntityRef } | null>(null);
+  const [planningReturn, setPlanningReturn] = useState<{ token: number; ref: EntityRef; fullDetail: true } | null>(null);
   /** 手动刷新：重取一次快照（不轮询）。 */
   const [reloadToken, setReloadToken] = useState(0);
 
@@ -223,9 +255,15 @@ export default function ProjectManagementPanel({
     setFirstError(null);
     setStaleError(null);
     setRefreshing(false);
-    setView(defaultView);
+    setView(isDevelopment ? readDevelopmentView(projectId) : "plan");
     setPlanMode("summary");
-  }, [projectId, defaultView]);
+    setPlanningOrigin(null);
+    setPlanningReturn(null);
+    setQualityTarget(null);
+    setReleaseOrigin(null);
+    setReleaseReturn(null);
+    setFeedbackTarget(null);
+  }, [projectId, isDevelopment]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -240,7 +278,7 @@ export default function ProjectManagementPanel({
   const requestToken = viewRequest?.token ?? 0;
   const requestView = viewRequest?.view;
   useEffect(() => {
-    if (!requestView || (requestView === "workItems" && !isDevelopment)) return;
+    if (!requestView || (isDevelopmentOnly(requestView) && !isDevelopment)) return;
     setView(requestView);
   }, [requestToken, requestView, isDevelopment]);
 
@@ -257,6 +295,41 @@ export default function ProjectManagementPanel({
     setPlanMode(roadmapFocusRequest.planId ? "exact" : "edit");
   }, [roadmapFocusRequest, projectId]);
 
+  useEffect(() => {
+    if (visible && focusLifecycleObject?.ref.workspaceProjectId === projectId && isDevelopment) setView("workItems");
+  }, [focusLifecycleObject, projectId, visible, isDevelopment]);
+
+  const openPlans = (planId?: string, milestoneId?: string) => {
+    if (planId) useUiStore.getState().requestRoadmapFocus({ projectId, planId, milestoneId });
+    else if (isDevelopment) saveViewPreference(managementViewKey(projectId), "plan");
+    setPlanningOrigin(null);
+    setPlanMode(planId ? "exact" : "summary");
+    setView("plan");
+  };
+  const openFeature = (ref: EntityRef, source?: EntityRef) => {
+    if (ref.workspaceProjectId !== projectId || !ref.planningProjectId) return;
+    void openPlanningFeature({ workspaceProjectId: projectId, featureId: ref.id, planId: ref.planningProjectId },
+      undefined, () => {
+        if (mountedRef.current && projectIdRef.current === projectId) {
+          setPlanningOrigin(source?.workspaceProjectId === projectId ? { source } : null);
+        }
+      }, { enterCurrentProjectManagement: async (id) => id === projectIdRef.current })
+      .then((opened) => { if (!opened && mountedRef.current && projectIdRef.current === projectId) onNotice("error", "无法打开此功能的规划详情"); })
+      .catch((cause) => { if (mountedRef.current && projectIdRef.current === projectId) onNotice("error", errorMessage(cause)); });
+  };
+  const navigate = (next: ProjectManagementView) => {
+    // A deliberate click on the active tab may adopt a page opened by a deep link.
+    if (isDevelopment) saveViewPreference(managementViewKey(projectId), next);
+    if (next === view) return;
+    setPlanningOrigin(null);
+    setPlanningReturn(null);
+    setQualityTarget(null);
+    setReleaseOrigin(null);
+    setReleaseReturn(null);
+    setFeedbackTarget(null);
+    setView(next);
+  };
+
   // 快照归属二次校验：只有 project.id 与当前 projectId 一致才允许渲染。
   const active = snapshot?.project.id === projectId ? snapshot : null;
   const phases = active?.phases ?? [];
@@ -264,46 +337,59 @@ export default function ProjectManagementPanel({
   const features = active?.features ?? [];
   const busy = phase === "loading" || refreshing;
   const readOnly = archived || active?.project.status === "archived";
+  /**
+   * 研发管理 → 工作项：模块标签已经标出「研发管理」，工作项视图栏自带刷新，
+   * 这里不再重复一层同名页头；归档时仍保留页头，只读标识不能丢。
+   */
+  const showSnapshotView = view === "plan" || view === "capability" || view === "delivery";
+  const showPanelHead = showSnapshotView || Boolean(readOnly);
   /** 写操作成功后重取快照；保持当前子视图，不重置选择。 */
   const refreshAfterWrite = useCallback(async () => {
     await reload(projectIdRef.current);
   }, [reload]);
 
+  const snapshotActions = showSnapshotView && <div className="pm-head-meta">
+    {active ? (
+      <span className={isDevelopment ? "sr-only" : "ws-meta"}>
+        阶段 {phases.length} · 里程碑 {milestones.length} · 功能 {features.length}
+      </span>
+    ) : phase === "loading" ? (
+      <span className="ws-meta" role="status">
+        <Loader2 size={12} className="ws-spin" /> 正在读取项目快照…
+      </span>
+    ) : null}
+    {refreshing ? (
+      <span className="ws-meta" role="status">
+        <Loader2 size={12} className="ws-spin" /> 正在更新…
+      </span>
+    ) : null}
+    <button
+      type="button"
+      className="ws-btn ws-btn-quiet"
+      disabled={busy}
+      onClick={() => setReloadToken((n) => n + 1)}
+    >
+      {refreshing ? "更新中…" : "刷新"}
+    </button>
+  </div>;
+
   return (
-    <section className={`pm-panel${isDevelopment ? " pm-panel-development" : ""}`} aria-label={panelTitle}>
-      <header className="pm-head">
+    <section className={`pm-panel${isDevelopment ? " pm-panel-development" : isNovel ? " pm-panel-novel" : ""}`} aria-label={panelTitle}>
+      {showPanelHead ? (<header className={isDevelopment && !readOnly ? "sr-only" : "pm-head"}>
         <div className="pm-head-title">
-          <Target size={16} aria-hidden="true" />
-          <h2>{panelTitle}</h2>
+          {!isDevelopment && <Target size={16} aria-hidden="true" />}
+          {isNovel ? (
+            <div className="pm-head-copy">
+              <h2>项目统筹</h2>
+              <p className="pm-head-description">明确写作目标、安排阶段，跟踪交付进度。</p>
+            </div>
+          ) : <h2 className={isDevelopment ? "sr-only" : undefined}>{panelTitle}</h2>}
           {readOnly ? <span className="ws-badge ws-badge-unavailable">只读</span> : null}
         </div>
-        {view !== "workItems" && <div className="pm-head-meta">
-          {active ? (
-            <span className="ws-meta">
-              阶段 {phases.length} · 里程碑 {milestones.length} · 功能 {features.length}
-            </span>
-          ) : phase === "loading" ? (
-            <span className="ws-meta" role="status">
-              <Loader2 size={12} className="ws-spin" /> 正在读取项目快照…
-            </span>
-          ) : null}
-          {refreshing ? (
-            <span className="ws-meta" role="status">
-              <Loader2 size={12} className="ws-spin" /> 正在更新…
-            </span>
-          ) : null}
-          <button
-            type="button"
-            className="ws-btn ws-btn-quiet"
-            disabled={busy}
-            onClick={() => setReloadToken((n) => n + 1)}
-          >
-            {refreshing ? "更新中…" : "刷新"}
-          </button>
-        </div>}
-      </header>
+        {!isDevelopment && snapshotActions}
+      </header>) : null}
 
-      {view !== "workItems" && firstError ? (
+      {showSnapshotView && firstError ? (
         <WorkspaceState
           kind="error"
           title="项目快照读取失败"
@@ -321,7 +407,7 @@ export default function ProjectManagementPanel({
         />
       ) : null}
 
-      {view !== "workItems" && !firstError && staleError ? (
+      {showSnapshotView && !firstError && staleError ? (
         <WorkspaceState
           kind="stale-error"
           title="更新失败，正在显示上次数据"
@@ -341,51 +427,95 @@ export default function ProjectManagementPanel({
 
       <div className="pm-view-navigation">
         <SectionTabs
-          items={(isDevelopment ? [WORK_ITEMS_TAB, ...VIEW_TABS] : VIEW_TABS).map((tab) => ({
+          items={(isDevelopment ? DEV_VIEW_TABS : VIEW_TABS).map((tab) => ({
             id: tab.key,
             label: tab.label,
             icon: tab.icon,
           }))}
           activeId={view}
-          onChange={(id) => setView(id as ProjectManagementView)}
+          onChange={(id) => navigate(id as ProjectManagementView)}
           aria-label={`${panelTitle}视图`}
           idPrefix="pm"
         />
+        {isDevelopment && snapshotActions}
       </div>
 
       {isDevelopment && <div id="pm-panel-workItems" className={view === "workItems" ? "pm-view" : undefined} role="tabpanel"
         aria-labelledby="pm-tab-workItems" hidden={view !== "workItems"}>
-        <LifecycleWorkspace key={projectId} workspaceProjectId={projectId} active={visible && view === "workItems"} onOpenVisual={onOpenVisual}
-          focusRequest={focusLifecycleObject} onFocusConsumed={onLifecycleFocusConsumed}
-          archived={Boolean(readOnly)} onNotice={onNotice} onEvidence={onSwitchModule ? () => onSwitchModule("agents") : undefined}
-          onPlans={(planId?: string, milestoneId?: string) => {
-            if (planId) useUiStore.getState().requestRoadmapFocus({ projectId, planId, milestoneId });
-            setPlanMode(planId ? "exact" : "summary");
-            setView("plan");
+        <LifecycleWorkspace key={projectId} workspaceProjectId={projectId} workspaceProjectTitle={project.name}
+          active={visible && view === "workItems"} onOpenVisual={onOpenVisual}
+          focusRequest={planningReturn ?? focusLifecycleObject ?? feedbackTarget}
+          onFocusConsumed={(token) => {
+            if (planningReturn?.token === token) setPlanningReturn(null);
+            else if (token < 0) setFeedbackTarget((current) => current?.token === token ? null : current);
+            else onLifecycleFocusConsumed?.(token);
           }}
-          onOpenFeature={(ref) => {
-            if (ref.workspaceProjectId !== projectId || !ref.planningProjectId) return;
-            void openPlanningFeature({ workspaceProjectId: projectId, featureId: ref.id, planId: ref.planningProjectId },
-              undefined, undefined, { enterCurrentProjectManagement: async (id) => id === projectIdRef.current })
-              .then((opened) => { if (!opened && mountedRef.current) onNotice("error", "无法打开此功能的规划详情"); })
-              .catch((cause) => { if (mountedRef.current) onNotice("error", errorMessage(cause)); });
-          }} />
+          archived={Boolean(readOnly)} onNotice={onNotice}
+          onPlans={openPlans} onOpenFeature={openFeature}
+          onInspectQuality={(ref) => {
+            if (ref.workspaceProjectId !== projectId || ref.kind !== "feature") return;
+            setQualityTarget(ref);
+            setView("quality");
+          }}
+          onOpenOriginRelease={(id) => {
+            if (!id || projectIdRef.current !== projectId) return;
+            setReleaseOrigin({ projectId, id });
+            setView("releases");
+          }}
+          returnFromRelease={releaseReturn?.projectId === projectId ? releaseReturn : null}
+          onReleaseReturnConsumed={(token) => setReleaseReturn((current) => current?.token === token ? null : current)} />
       </div>}
 
-      {view !== "workItems" && <div
+      {isDevelopment && (view === "quality" || view === "releases") &&
+        <div id={"pm-panel-" + view} role="tabpanel" aria-labelledby={"pm-tab-" + view} className="pm-view">
+          <Suspense fallback={<WorkspaceState kind="loading" title="正在加载研发管理页面" />}>
+            {view === "quality" ? <LifecycleQualityPage key={projectId} root={projectId}
+              active={visible} readOnly={Boolean(readOnly)} feature={qualityTarget}
+              onFeature={openFeature} onPlans={openPlans}
+              onEvidence={() => { if (onSwitchModule) onSwitchModule("agents"); else openPlans(); }} />
+            : <LifecycleReleasesPage key={projectId} root={projectId} active={visible} readOnly={Boolean(readOnly)}
+              releaseId={releaseOrigin?.projectId === projectId ? releaseOrigin.id : undefined}
+              onReturn={releaseOrigin?.projectId === projectId ? () => {
+                setReleaseOrigin(null);
+                setReleaseReturn({ projectId, token: ++routeToken.current });
+                setView("workItems");
+              } : undefined}
+              onSelect={(ref) => {
+                if (ref.workspaceProjectId !== projectId) return;
+                setReleaseOrigin(null);
+                setFeedbackTarget({ token: -(++routeToken.current), ref });
+                setView("workItems");
+              }} />}
+          </Suspense>
+        </div>}
+
+      {showSnapshotView && <div
         id={`pm-panel-${view}`}
         role="tabpanel"
         aria-labelledby={`pm-tab-${view}`}
         className="pm-view"
       >
+        {view === "plan" && isDevelopment && planningOrigin?.source.workspaceProjectId === projectId && <div className="lifecycle-actions">
+          <button type="button" className="btn" onClick={() => {
+            const guard = activeTabGuard();
+            if (guard?.isBusy() || guard?.isDirty()) {
+              onNotice("info", "请先保存或放弃规划中的修改，再返回来源需求。"); return;
+            }
+            setPlanningReturn({ token: Date.now(), ref: planningOrigin.source, fullDetail: true });
+            setView("workItems");
+          }}>返回来源需求</button>
+          <span className="ws-meta">本次规划的来源需求，可返回核对原始目标与验收要求。</span>
+        </div>}
         {/* 首次读取失败时只呈现上方错误态与重试，不把「读不到」渲染成「没有数据」。 */}
         {firstError || (!active && phase !== "loading") ? null : (
           <>
             {view === "plan" ? (
               <PlanView
+                key={projectId}
                 snapshot={active}
                 loading={phase === "loading" && !active}
                 planMode={planMode}
+                compact={isNovel}
                 onPlanMode={setPlanMode}
                 onSwitchModule={onSwitchModule}
                 onRetry={() => setReloadToken((n) => n + 1)}
@@ -437,6 +567,7 @@ function PlanView({
   snapshot,
   loading,
   planMode,
+  compact,
   onPlanMode,
   onSwitchModule,
   onRetry,
@@ -448,6 +579,7 @@ function PlanView({
   snapshot: ProjectHubSnapshot | null;
   loading: boolean;
   planMode: "summary" | "edit" | "exact";
+  compact: boolean;
   onPlanMode: (mode: "summary" | "edit") => void;
   onSwitchModule?: (module: WorkspaceModuleId) => void;
   onRetry: () => void;
@@ -509,62 +641,45 @@ function PlanView({
   const completedPhases = orderedPhases.filter(
     (phase) => phaseStatuses.get(phase.id) === "completed",
   ).length;
+  // 计划起止时间由各计划阶段的日期聚合，不新增“计划日期”字段：
+  // 阶段日期是真实执行安排，计划本身没有独立的起止字段。
+  const phaseStartDates = orderedPhases
+    .map((phase) => phase.startDate)
+    .filter((date): date is string => Boolean(date))
+    .sort();
+  const phaseTargetDates = orderedPhases
+    .map((phase) => phase.targetDate)
+    .filter((date): date is string => Boolean(date))
+    .sort();
+  const planRange =
+    phaseStartDates.length === 0 && phaseTargetDates.length === 0
+      ? "未设阶段日期"
+      : `${phaseStartDates[0] ?? "未设"} — ${phaseTargetDates.at(-1) ?? "未设"}`;
 
   return (
     <div className="pm-plan">
-      <section className="pm-section pm-project-basics" aria-label="项目基本信息">
-        <h3>项目基本信息</h3>
-        <div className="ws-fact-list">
-          <div className="ws-fact">
-            <span>项目目标</span>
-            <strong>{root.goal || "还没有写项目目标"}</strong>
-          </div>
-          <div className="ws-fact">
-            <span>目标日期</span>
-            <strong>{root.targetDate || "未设置"}</strong>
-          </div>
-          <div className="ws-fact">
-            <span>项目描述</span>
-            <span className="ws-path" data-tip={root.description || undefined}>
-              {root.description || "未填写"}
-            </span>
-          </div>
-          <div className="ws-fact">
-            <span>生命周期</span>
-            <strong>{root.status === "archived" ? "已归档（只读）" : "进行中"}</strong>
-          </div>
-        </div>
-        {onSwitchModule ? (
-          <div>
-            <button type="button" className="ws-btn" onClick={() => onSwitchModule("settings")}>
-              去项目设置修改目标资料
-            </button>
-          </div>
-        ) : null}
-      </section>
+      <ProjectBasicsEditor
+        project={root}
+        goalCount={snapshot.goals.length}
+        achievedGoalCount={snapshot.goals.filter((goal) => goal.status === "achieved").length}
+        risks={risks}
+        readOnly={readOnly}
+        onNotice={onNotice}
+        onChanged={onChanged}
+        onOpenSettings={onSwitchModule ? () => onSwitchModule("settings") : undefined}
+      />
 
       <GoalsSection
         projectId={root.id}
         goals={snapshot.goals}
+        capabilities={goalManagementCapabilities(root.kind)}
+        compact={compact}
         readOnly={readOnly}
         onNotice={onNotice}
         onChanged={onChanged}
       />
 
-      {risks.length > 0 ? (
-        <section className="pm-section" aria-label="阻塞项">
-          <h3>
-            <AlertTriangle size={14} aria-hidden="true" /> 当前阻塞
-          </h3>
-          <ul className="pm-list warn">
-            {risks.slice(0, 5).map((risk) => (
-              <li key={risk}>{risk}</li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <section className="pm-section" aria-label="当前计划">
+      <section className="pm-section pm-current-plan" aria-label="当前计划">
         <div className="pm-section-head">
           <h3>
             <Layers size={14} aria-hidden="true" /> 当前计划
@@ -585,13 +700,32 @@ function PlanView({
                 aria-pressed={planMode !== "summary"}
                 onClick={() => onPlanMode("edit")}
               >
-                编辑阶段与功能
+                编辑里程碑与功能
               </button>
             </div>
           ) : null}
         </div>
 
         {planContainers}
+        {hasPlan ? (
+          <p className="ws-meta pm-plan-progress">
+            计划时间范围：{planRange} · 阶段进度 {completedPhases}/{orderedPhases.length} 已完成 · 里程碑{" "}
+            {allMilestones.length}
+          </p>
+        ) : null}
+        {/* The snapshot only includes links for the active plan, not an exact navigation target. */}
+        {planId && planMode !== "exact" ? (
+          <PlanGoalLinks
+            key={JSON.stringify([root.id, planId])}
+            projectId={root.id}
+            planId={planId}
+            goals={snapshot.goals}
+            selectedIds={snapshot.activePlanGoalIds}
+            readOnly={readOnly}
+            onNotice={onNotice}
+            onChanged={onChanged}
+          />
+        ) : null}
         {/* Exact navigation may reveal an inactive plan without making it active. */}
         {!hasPlan && planMode !== "exact" ? (
           <WorkspaceState
@@ -613,101 +747,96 @@ function PlanView({
             </Suspense>
           </section>
         ) : (
-          <>
-            {orderedPhases.length === 0 ? (
-              <p className="ws-meta">
-                计划里还没有阶段。进入「编辑阶段与功能」后在规划编辑器补充；这里不提供第二套编辑器。
-              </p>
-            ) : (
-              <div className="pm-phases-grid">
-                <nav className="pm-phase-track" aria-label="阶段列表">
-                  {orderedPhases.map((phase) => {
-                    const status = phaseStatuses.get(phase.id) ?? "upcoming";
-                    const meta = PHASE_STATUS_META[status];
-                    const progressLabel = [
-                      phase.featureCount > 0 && `功能 ${phase.completedFeatureCount}/${phase.featureCount}`,
-                      phase.taskCount > 0 && `任务 ${phase.completedTaskCount}/${phase.taskCount}`,
-                    ].filter(Boolean).join(" · ");
-                    const activeRow = phase.id === activePhaseId;
-                    return (
-                      <button
-                        type="button"
-                        key={phase.id}
-                        className={`pm-phase-track-item${activeRow ? " is-active" : ""}`}
-                        aria-pressed={activeRow}
-                        onClick={() => setSelectedPhaseId(phase.id)}
-                      >
-                        <span className="pm-phase-track-head">
-                          <span className="ws-flex">{phase.name}</span>
-                          <span className={`ws-badge ${meta.badge}`}>
-                            {status === "completed" && phase.taskCount > phase.completedTaskCount ? "功能已完成" : meta.label}
-                          </span>
-                        </span>
-                        <span className="ws-meta">
-                          {progressLabel || "待评估"}
-                          {phase.targetDate ? ` · 目标 ${phase.targetDate}` : ""}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </nav>
+          <div className="pm-phases-grid">
+            <nav className="pm-phase-track" aria-label="阶段列表">
+              {orderedPhases.length === 0 && <p className="ws-meta">当前计划还没有阶段。</p>}
+              {orderedPhases.map((phase) => {
+                const status = phaseStatuses.get(phase.id) ?? "upcoming";
+                const meta = PHASE_STATUS_META[status];
+                const progressLabel = [
+                  phase.featureCount > 0 && `功能 ${phase.completedFeatureCount}/${phase.featureCount}`,
+                  phase.taskCount > 0 && `任务 ${phase.completedTaskCount}/${phase.taskCount}`,
+                ].filter(Boolean).join(" · ");
+                const activeRow = phase.id === activePhaseId;
+                return (
+                  <button
+                    type="button"
+                    key={phase.id}
+                    className={`pm-phase-track-item${activeRow ? " is-active" : ""}`}
+                    aria-pressed={activeRow}
+                    onClick={() => setSelectedPhaseId(phase.id)}
+                  >
+                    <span className="pm-phase-track-head">
+                      <span className="ws-flex">{phase.name}</span>
+                      <span className={`ws-badge ${meta.badge}`}>
+                        {status === "completed" && phase.taskCount > phase.completedTaskCount ? "功能已完成" : meta.label}
+                      </span>
+                    </span>
+                    <span className="ws-meta">
+                      {progressLabel || "待评估"}
+                      {phase.targetDate ? ` · 目标 ${phase.targetDate}` : ""}
+                      {phase.startDate ? ` · 开始 ${phase.startDate}` : ""}
+                    </span>
+                  </button>
+                );
+              })}
+              <PhaseCreateAction
+                key={planId}
+                planId={planId}
+                readOnly={readOnly}
+                onChanged={onChanged}
+                onNotice={onNotice}
+              />
+            </nav>
 
-                <section className="pm-phase-detail" aria-label="阶段详情" aria-live="polite">
-                  {activePhase ? (
-                    <>
-                      <div className="pm-phase-detail-head">
-                        <h4>{activePhase.name}</h4>
-                        <span className="ws-meta">
-                          {activePhase.targetDate ? `目标 ${activePhase.targetDate}` : "未设目标日期"}
-                          {activePhase.startDate ? ` · 开始 ${activePhase.startDate}` : ""}
-                        </span>
-                      </div>
-                      {activePhase.description ? <p className="ws-meta">{activePhase.description}</p> : null}
+            <section className="pm-phase-detail" aria-label="阶段详情" aria-live="polite">
+              {activePhase ? (
+                <>
+                  <div className="pm-phase-detail-head">
+                    <h4>{activePhase.name}</h4>
+                    <span className="ws-meta">
+                      {activePhase.targetDate ? `目标 ${activePhase.targetDate}` : "未设目标日期"}
+                      {activePhase.startDate ? ` · 开始 ${activePhase.startDate}` : ""}
+                    </span>
+                  </div>
+                  {activePhase.description ? <p className="ws-meta">{activePhase.description}</p> : null}
 
-                      <div className="pm-phase-group">
-                        <h5>关联里程碑（{phaseMilestones.length}）</h5>
-                        {phaseMilestones.length === 0 ? (
-                          <p className="ws-meta">该阶段还没有关联里程碑。</p>
-                        ) : (
-                          <ul className="pm-list">
-                            {phaseMilestones.map((milestone) => (
-                              <li key={milestone.id}>
-                                <CircleDashed size={12} aria-hidden="true" />
-                                <span className="ws-flex">{milestone.name}</span>
-                                {milestone.targetDate ? (
-                                  <span className="ws-meta">{milestone.targetDate}</span>
-                                ) : null}
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
+                  <div className="pm-phase-group">
+                    <h5>关联里程碑（{phaseMilestones.length}）</h5>
+                    <PhaseDetailActions
+                      key={JSON.stringify([planId, activePhase.id])}
+                      planId={planId}
+                      phase={activePhase}
+                      milestones={phaseMilestones}
+                      readOnly={readOnly}
+                      onChanged={onChanged}
+                      onNotice={onNotice}
+                    />
+                  </div>
 
-                      <div className="pm-phase-group">
-                        <h5>阶段功能（{phaseFeatures.length}）</h5>
-                        {phaseFeatures.length === 0 ? (
-                          <p className="ws-meta">该阶段还没有登记功能。</p>
-                        ) : (
-                          <ul className="pm-list">
-                            {phaseFeatures.map((feature) => (
-                              <li key={feature.id}>
-                                <span className="ws-flex" title={feature.description || undefined}>
-                                  {feature.title}
-                                </span>
-                                {feature.priority ? <span className="ws-badge">{feature.priority}</span> : null}
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    <WorkspaceState kind="no-selection" title="选择一个阶段查看详情" density="block" />
-                  )}
-                </section>
-              </div>
-            )}
-          </>
+                  <div className="pm-phase-group">
+                    <h5>阶段功能（{phaseFeatures.length}）</h5>
+                    {phaseFeatures.length === 0 ? (
+                      <p className="ws-meta">该阶段还没有登记功能。</p>
+                    ) : (
+                      <ul className="pm-list">
+                        {phaseFeatures.map((feature) => (
+                          <li key={feature.id}>
+                            <span className="ws-flex" title={feature.description || undefined}>
+                              {feature.title}
+                            </span>
+                            {feature.priority ? <span className="ws-badge">{feature.priority}</span> : null}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <WorkspaceState kind="no-selection" title="暂无阶段详情" density="block" />
+              )}
+            </section>
+          </div>
         )}
       </section>
 
@@ -746,7 +875,7 @@ function PlanView({
       ) : null}
 
       {events.length === 0 ? null : (
-        <section className="pm-section" aria-label="最近活动">
+        <section className="pm-section pm-recent-activity" aria-label="最近活动">
           <h3>最近活动</h3>
           <ul className="pm-list">
             {events.slice(0, 6).map((event) => (
@@ -754,7 +883,7 @@ function PlanView({
                 <span className="ws-flex" title={event.summary}>
                   {event.summary || event.kind}
                 </span>
-                <span className="ws-meta">{event.createdAt.slice(0, 10)}</span>
+                <span className="ws-meta">{formatLocalizedDate(event.createdAt) || "—"}</span>
               </li>
             ))}
           </ul>
@@ -763,12 +892,12 @@ function PlanView({
 
       {/* 计划摘要只在这里出现一次；顶部只保留阶段/里程碑/功能总量，避免重复展示。 */}
       {planMode === "summary" && hasPlan ? (
-        <p className="ws-meta">
+        <p className="ws-meta pm-summary-footer">
           计划阶段 {allPhases.length}（已完成 {completedPhases}）· 里程碑 {allMilestones.length} · 功能{" "}
           {allFeatures.length} · 最近更新 {formatLocalizedDateTime(root.updatedAt)}
         </p>
       ) : (
-        <p className="ws-meta">最近更新：{formatLocalizedDateTime(root.updatedAt)}</p>
+        <p className="ws-meta pm-summary-footer">最近更新：{formatLocalizedDateTime(root.updatedAt)}</p>
       )}
     </div>
   );

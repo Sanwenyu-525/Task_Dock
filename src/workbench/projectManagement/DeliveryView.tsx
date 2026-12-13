@@ -7,6 +7,8 @@
  * - 删除交付物登记绝不删除操作系统中的原始文件。
  */
 
+import { formatLocalizedDateTime } from "../../i18n/format";
+import { useCreateFocus } from "./useCreateFocus";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
@@ -288,7 +290,9 @@ export default function DeliveryView({
     [phases],
   );
 
-  const openCreate = () => {
+  const createFocus = useCreateFocus(editor?.mode === "create", saving);
+  const openCreate = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (editor?.mode === "edit" || !createFocus.begin(event.currentTarget)) return;
     setFormError(null);
     setDraft(emptyDraft());
     setEditor({ mode: "create" });
@@ -323,6 +327,7 @@ export default function DeliveryView({
         );
         onNotice("ok", "已保存交付物修改");
       }
+      if (editor.mode === "create") createFocus.saved();
       setEditor(null);
       await onChanged();
     } catch (cause) {
@@ -398,7 +403,7 @@ export default function DeliveryView({
           <FolderOpen size={14} aria-hidden="true" /> 交付物与验收
         </h3>
         {!readOnly ? (
-          <button type="button" className="ws-btn" onClick={openCreate}>
+          <button ref={createFocus.header} type="button" className="ws-btn" disabled={editor?.mode === "edit" || saving} onClick={openCreate}>
             <Plus size={12} aria-hidden="true" /> 登记交付物
           </button>
         ) : null}
@@ -431,19 +436,21 @@ export default function DeliveryView({
       </div>
 
       {deliverables.length === 0 ? (
-        <WorkspaceState
-          kind="no-data"
-          title="还没有登记交付物"
-          hint="登记需要正式验收的产出：填写名称、类型、关联阶段，并指向本地文件或外部链接。"
-          action={
-            readOnly ? undefined : (
-              <button type="button" className="ws-btn" onClick={openCreate}>
-                登记第一个交付物
-              </button>
-            )
-          }
-          testId="pm-delivery-empty"
-        />
+        !editor && (
+          <WorkspaceState
+            kind="no-data"
+            title="还没有登记交付物"
+            hint="登记需要正式验收的产出：填写名称、类型、关联阶段，并指向本地文件或外部链接。"
+            action={
+              readOnly ? undefined : (
+                <button ref={createFocus.empty} type="button" className="ws-btn" onClick={openCreate}>
+                  登记第一个交付物
+                </button>
+              )
+            }
+            testId="pm-delivery-empty"
+          />
+        )
       ) : (
         <>
           <div className="pm-filters">
@@ -589,7 +596,7 @@ export default function DeliveryView({
                   phaseName={phaseName(active.phaseId)}
                   readOnly={readOnly}
                   onNotice={onNotice}
-                  onEdit={() => openEdit(active)}
+                  onEdit={editor ? undefined : () => openEdit(active)}
                   onDelete={() => setPendingDelete(active)}
                   onTransition={(action) => openTransition(active, action)}
                 />
@@ -611,6 +618,7 @@ export default function DeliveryView({
 
       {editor ? (
         <DeliverableForm
+          firstInput={createFocus.first}
           mode={editor.mode}
           draft={draft}
           saving={saving}
@@ -809,7 +817,7 @@ function DeliverableHistory({
           <li key={entry.id}>
             <span className="ws-badge ws-badge-soft">{historyKindLabel(entry.kind)}</span>
             <span className="ws-flex">{entry.summary || entry.kind}</span>
-            <span className="ws-meta">{entry.createdAt.slice(0, 16).replace("T", " ")}</span>
+            <time className="ws-meta" dateTime={entry.createdAt}>{formatLocalizedDateTime(entry.createdAt) || "—"}</time>
           </li>
         ))}
       </ul>
@@ -911,7 +919,7 @@ function DeliverableDetail({
   phaseName: string;
   readOnly: boolean;
   onNotice: (kind: "ok" | "error", message: string) => void;
-  onEdit: () => void;
+  onEdit?: () => void;
   onDelete: () => void;
   onTransition: (action: DeliverableAction) => void;
 }) {
@@ -1063,7 +1071,7 @@ function DeliverableDetail({
           <button
             type="button"
             className="ws-btn ws-btn-quiet"
-            disabled={contentReadOnly}
+            disabled={contentReadOnly || !onEdit}
             data-tip={item.status === "accepted" ? "已验收通过的内容只读" : undefined}
             onClick={onEdit}
           >
@@ -1086,6 +1094,7 @@ function DeliverableDetail({
 // ── 交付物表单 ──────────────────────────────────────────────────────
 
 function DeliverableForm({
+  firstInput,
   mode,
   draft,
   saving,
@@ -1095,6 +1104,7 @@ function DeliverableForm({
   onCancel,
   onSubmit,
 }: {
+  firstInput: React.Ref<HTMLInputElement>;
   mode: "create" | "edit";
   draft: DeliverableDraft;
   saving: boolean;
@@ -1111,6 +1121,7 @@ function DeliverableForm({
         <label className="pm-field pm-field-wide">
           <span>交付物名称</span>
           <input
+            ref={firstInput}
             className="ws-input"
             value={draft.title}
             disabled={saving}

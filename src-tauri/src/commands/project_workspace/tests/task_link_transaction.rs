@@ -85,7 +85,10 @@ fn archived_project_rejects_add_with_validation_and_keeps_relations() {
 
     match workspace_task_link_add_impl(&db, &project.id, "after-archive").unwrap_err() {
         AppError::Validation(message) => {
-            assert!(message.contains("归档") && message.contains("只读"), "{message}")
+            assert!(
+                message.contains("归档") && message.contains("只读"),
+                "{message}"
+            )
         }
         other => panic!("expected archived validation, got {other}"),
     }
@@ -127,15 +130,25 @@ fn concurrent_archive_blocks_add_that_starts_while_lock_is_held() {
 
     ready_rx.recv().expect("归档锁已持有");
     let result = workspace_task_link_add_impl(&db, &project.id, "concurrent-task");
-    archiver.join().expect("归档线程无 panic").expect("归档事务提交");
+    archiver
+        .join()
+        .expect("归档线程无 panic")
+        .expect("归档事务提交");
 
     match result.unwrap_err() {
         AppError::Validation(message) => {
-            assert!(message.contains("归档") && message.contains("只读"), "{message}")
+            assert!(
+                message.contains("归档") && message.contains("只读"),
+                "{message}"
+            )
         }
         other => panic!("expected archived validation after concurrent archive, got {other}"),
     }
-    assert_eq!(link_count(&db, &project.id), 0, "归档完成后不得留下新增关联");
+    assert_eq!(
+        link_count(&db, &project.id),
+        0,
+        "归档完成后不得留下新增关联"
+    );
     let status: String = db
         .with_read(|conn| {
             conn.query_row(

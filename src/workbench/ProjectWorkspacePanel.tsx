@@ -68,8 +68,9 @@ import GenericItemsPanel from "./GenericItemsPanel";
 import ProjectOverviewCards, { type AgentSummary } from "./ProjectOverviewCards";
 import ProjectWorkspaceEmpty from "./ProjectWorkspaceEmpty";
 import ProjectWorkspaceHeader from "./ProjectWorkspaceHeader";
+import { useProjectWorkFolderChange } from "./ProjectWorkFolderChange";
 import ProjectSettingsPanel from "./ProjectSettingsPanel";
-import VisualWorkbenchPanel from "../components/visual-workbench/VisualWorkbenchPanel";
+import VisualWorkbenchPanel, { type VisualWorkbenchPanelProps } from "../components/visual-workbench/VisualWorkbenchPanel";
 import ProjectTaskLinksPanel from "./ProjectTaskLinksPanel";
 import { openPlanningFeature } from "../workspace/featureTaskNavigation";
 import { dwsDevelopmentSummary } from "./creative/development/ipc";
@@ -97,6 +98,7 @@ import {
 import "./ProjectWorkspacePanel.css";
 // 沉浸态专属侧栏样式独立成文件：改动边界只覆盖 ADR-0013 的导航呈现。
 import "./immersiveWorkspace.css";
+import "./creative/development/developmentShell.css";
 
 
 
@@ -175,7 +177,7 @@ export interface ProjectWorkspacePanelProps {
   /** 外部请求切到某模块（如右栏「项目设置」）；token 变化触发一次。 */
   moduleRequest?: { token: number; module: WorkspaceModuleId } | null;
   /** 协作中心一次性定位：切到 visuals 后由 VisualWorkbenchPanel 打开该文档。 */
-  visualDocumentRequest?: { token: number; documentId: string } | null;
+  visualDocumentRequest?: VisualWorkbenchPanelProps["focusDocumentRequest"];
   /** 定位请求处理完毕（成功或失败）后通知 shell 清空。 */
   onVisualDocumentConsumed?: (token: number) => void;
   onNotice: (kind: ProjectPanelNoticeKind, text: string) => void;
@@ -227,9 +229,13 @@ export default function ProjectWorkspacePanel({
   // 首渲染隔离：项目切换那一帧不渲染上一个项目的数据。
   const ctx = scopeWorkspaceContext(context, selectedId, profile);
   const archived = project?.status === "archived";
+  const workFolderChange = useProjectWorkFolderChange({ project, onProjectsChanged, reload: () => context.reload(), onNotice });
   const devContext = useWorkspaceDevContext(project?.devProjectId ?? null);
 
   const [localModule, setLocalModule] = useState<WorkspaceModuleId | null>(null);
+  const createItemSequence = useRef(0);
+  const [createItemRequest, setCreateItemRequest] = useState<{ projectId: string; token: number } | null>(null);
+  const [linkDevProjectId, setLinkDevProjectId] = useState<string | null>(null);
   const [visualBack, setVisualBack] = useState<{
     projectId: string;
     documentId: string;
@@ -247,6 +253,8 @@ export default function ProjectWorkspacePanel({
   const lifecycleFocusToken = useRef(0);
   const [lifecycleReturnProject, setLifecycleReturnProject] = useState<string | null>(null);
   useEffect(() => {
+    setCreateItemRequest(null);
+    setLinkDevProjectId(null);
     setVisualBack(null);
     setVisualItemFocus(null);
     setVisualReturnFocus(null);
@@ -338,40 +346,45 @@ export default function ProjectWorkspacePanel({
     return modules.some((m) => m.id === requested) ? requested : modules[0]?.id ?? "overview";
   }, [localModule, ctx.layout.activeModule, modules]);
   const [manuscriptIssueReturn, setManuscriptIssueReturn, clearManuscriptOrigin] = useProjectManuscriptIssueReturn(selectedId, activeModule === "manuscript");
+  const hasGitHeaderActions = profile.kind === "development" && activeModule === "git";
+  const [gitHeaderActionHost, setGitHeaderActionHost] = useState<HTMLDivElement | null>(null);
   const activeModuleLabel =
     modules.find((module) => module.id === activeModule)?.label ?? activeModule;
   /** 被项目布局隐藏的模块数（只用于展示，不参与导航派生）。 */
   const hiddenModuleCount = Math.max(0, profile.modules.length - modules.length);
   /** D1 任务关联页的统一三来源任务（计划 + 工作空间 + D1 证据），只在开发项目 links 页读取。 */
-  const [devSourceTasks, setDevSourceTasks] = useState<DwsTaskRef[]>([]);
-  const [devSourceStatus, setDevSourceStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
-  const [devSourceError, setDevSourceError] = useState<string | null>(null);
+  const [devSources, setDevSources] = useState<{
+    projectId: string;
+    status: "loading" | "ready" | "error";
+    tasks: DwsTaskRef[];
+    error: string | null;
+  } | null>(null);
   const [devSourceReloadKey, setDevSourceReloadKey] = useState(0);
-  const devSourceSeqRef = useRef(0);
 
+  // 切项目的首次渲染早于 effect，不把上一项目的三来源数据交给新页面。
+  const currentDevSources = devSources?.projectId === selectedId ? devSources : null;
   useEffect(() => {
     if (profile.kind !== "development" || activeModule !== "links" || !selectedId) {
-      setDevSourceTasks([]);
-      setDevSourceStatus("idle");
-      setDevSourceError(null);
+      setDevSources(null);
       return;
     }
-    const seq = ++devSourceSeqRef.current;
-    setDevSourceTasks([]);
-    setDevSourceStatus("loading");
-    setDevSourceError(null);
+    let active = true;
+    setDevSources({ projectId: selectedId, status: "loading", tasks: [], error: null });
     void dwsDevelopmentSummary(selectedId)
       .then(({ summary }) => {
-        if (seq !== devSourceSeqRef.current) return;
-        setDevSourceTasks(summary.tasks ?? []);
-        setDevSourceStatus("ready");
+        if (!active) return;
+        if (summary.projectId !== selectedId) {
+          setDevSources({ projectId: selectedId, status: "error", tasks: [],
+            error: "统一任务来源与当前项目不一致，请重试。" });
+          return;
+        }
+        setDevSources({ projectId: selectedId, status: "ready", tasks: summary.tasks ?? [], error: null });
       })
       .catch((error: unknown) => {
-        if (seq !== devSourceSeqRef.current) return;
-        setDevSourceTasks([]);
-        setDevSourceStatus("error");
-        setDevSourceError(errorMessage(error));
+        if (!active) return;
+        setDevSources({ projectId: selectedId, status: "error", tasks: [], error: errorMessage(error) });
       });
+    return () => { active = false; };
   }, [activeModule, profile.kind, selectedId, devSourceReloadKey]);
 
   // 沉浸态：主列是唯一页面滚动容器；模块/项目切换时回到顶部，避免继承上一页位置。
@@ -392,6 +405,8 @@ export default function ProjectWorkspacePanel({
     () => navGroups.find((group) => group.modules.some((m) => m.id === activeModule)) ?? null,
     [navGroups, activeModule],
   );
+  // 正文与场景共享写作工作台外框；子模块只决定各自内部布局。
+  const novelWritingGroup = profile.kind === "novel" && activeGroup?.id === "manuscript";
   /** 记住每个分组上次停留的子模块：在「设定/推进」间往返不会总跳回第一个。 */
   const lastGroupModuleRef = useRef<Record<string, WorkspaceModuleId>>({});
   useEffect(() => {
@@ -499,13 +514,11 @@ export default function ProjectWorkspacePanel({
     return () => registerCloseModule(null);
   }, [registerCloseModule]);
 
-  // 正文模块隐藏外壳通用上下文栏：它自带「本章资料」右栏，叠一层通用上下文栏会把
-  // 正文压到无法停靠资料栏（1536 视口实测工作帧仅 ~699px，E ≤ 820.5px 只能走抽屉）。
-  // 只在 novel + manuscript 生效；切换模块直接覆盖，卸载时复位，用户偏好不被写回。
-  const suppressShellContext = profile.kind === "novel" && activeModule === "manuscript";
+  // 写作组的正文和场景都自带资料栏。组内切换不切换通用上下文栏，避免整个页帧重新居中。
+  // 离开写作组或卸载后恢复外壳，用户偏好不被写回。
   useEffect(() => {
-    registerDetailSuppressed?.(suppressShellContext);
-  }, [registerDetailSuppressed, suppressShellContext]);
+    registerDetailSuppressed?.(novelWritingGroup);
+  }, [registerDetailSuppressed, novelWritingGroup]);
   useEffect(() => () => registerDetailSuppressed?.(false), [registerDetailSuppressed]);
 
   // 项目切换：清空模块覆盖与一次性交互状态（旧项目的编辑表单不得套到新项目）。
@@ -558,7 +571,7 @@ export default function ProjectWorkspacePanel({
    * 导航展开都回到最近确认的模块。
    */
   const switchModule = useCallback(
-    async (m: WorkspaceModuleId, stillCurrent?: () => boolean): Promise<boolean> => {
+    async (m: WorkspaceModuleId, stillCurrent?: () => boolean, settingsSection?: "devProject"): Promise<boolean> => {
       let optimistic = false;
       let seq = -1;
       try {
@@ -575,6 +588,8 @@ export default function ProjectWorkspacePanel({
         if (!mountedRef.current || (stillCurrent && !stillCurrent())) return false;
         seq = moduleClickSeqRef.current + 1;
         moduleClickSeqRef.current = seq;
+        setLinkDevProjectId(settingsSection === "devProject" ? selectedIdRef.current : null);
+        if (m !== "items") setCreateItemRequest(null);
         setLocalModule(m);
         optimistic = true;
         const result = await context.saveModule(m);
@@ -605,6 +620,22 @@ export default function ProjectWorkspacePanel({
     [activeModule, confirmModuleLeave, context, onNotice, clearManuscriptOrigin],
   );
 
+  const onLinkDevProject = () => {
+    if (!modules.some((module) => module.id === "settings")) {
+      onNotice("info", "「设置」已隐藏，请先在模块布局中显示它。");
+      return;
+    }
+    void switchModule("settings", () => selectedIdRef.current === selectedId, "devProject");
+  };
+  const onCreateItem = async () => {
+    if (!modules.some((module) => module.id === "items")) {
+      onNotice("info", "「开发事项」已隐藏，请先在模块布局中显示它。");
+      return;
+    }
+    const current = () => selectedIdRef.current === selectedId;
+    if (!selectedId || !(await switchModule("items", current)) || !current()) return;
+    setCreateItemRequest({ projectId: selectedId, token: ++createItemSequence.current });
+  };
   const visualBackHere = visualBack?.projectId === selectedId ? visualBack : null;
   const graphCanvasOpen = !!graphReturnProject && graphReturnProject === selectedId && activeModule === "visuals";
   const visitedGraphCanvas = useRef(false);
@@ -1009,7 +1040,7 @@ export default function ProjectWorkspacePanel({
 
   return (
     <section
-      className={`wb-project ui-page-frame${immersiveMode ? " wb-project-immersive" : ""}${profile.kind === "development" ? " wb-project-dev" : ""}${profile.kind === "novel" ? " wb-project-novel" : ""}${profile.kind === "novel" && activeModule === "manuscript" ? " wb-project-novel-manuscript" : ""}${immersiveMode && profile.kind === "novel" && activeModule === "manuscript" ? " wb-project-focus-novel" : ""}`}
+      className={`wb-project ui-page-frame${immersiveMode ? " wb-project-immersive" : ""}${profile.kind === "development" ? " wb-project-dev" : ""}${profile.kind === "novel" ? " wb-project-novel" : ""}${novelWritingGroup ? " wb-project-novel-writing" : ""}${immersiveMode && profile.kind === "novel" && activeModule === "manuscript" ? " wb-project-focus-novel" : ""}`}
       aria-label="项目工作空间"
       aria-busy={ctx.status === "loading"}
       style={
@@ -1064,7 +1095,9 @@ export default function ProjectWorkspacePanel({
         loadError={ctx.error}
         onReload={() => void context.reload()}
         onNavigateWorkbench={onNavigateWorkbench}
+        metaActionHostRef={hasGitHeaderActions ? setGitHeaderActionHost : undefined}
         onOpenSettings={() => void switchModule("settings")}
+        onEditRootFolder={workFolderChange.choose}
         onOpenRootFolder={
           project.rootPath
             ? () => {
@@ -1084,7 +1117,7 @@ export default function ProjectWorkspacePanel({
       {!immersiveMode && (
         <>
           <div data-game-overview={profile.kind === "game" && activeModule === "overview" || undefined}
-            className={`ws-tabs ui-toolbar-row${profile.kind === "novel" && activeModule === "manuscript" ? " ws-tabs--manuscript" : ""}`}>
+            className={`ws-tabs ui-toolbar-row${novelWritingGroup ? " ws-tabs--novel-writing" : ""}`}>
             <SectionNavigation
               items={
                 groupedNav
@@ -1121,6 +1154,7 @@ export default function ProjectWorkspacePanel({
                   void switchModule(id as WorkspaceModuleId);
                 }
               }}
+              wheelScroll
               aria-label="工作空间模块"
             />
             {ctx.status === "loading" && (
@@ -1144,6 +1178,7 @@ export default function ProjectWorkspacePanel({
               activeId={activeModule}
               onSelect={(id) => void switchModule(id as WorkspaceModuleId)}
               aria-label={`${activeGroup.label}子模块`}
+              className={novelWritingGroup ? "ws-novel-writing-subnav" : undefined}
               size="sm"
             />
           )}
@@ -1174,7 +1209,8 @@ export default function ProjectWorkspacePanel({
         ) : profile.kind === "development" ? (
           // 项目身份作为组件身份：切项目立即销毁旧概览的风险/构建/交接/计划本地状态，
           // 首帧不会展示上一项目数据；请求代次保护仍在 OverviewPanel 内保留。
-          <OverviewPanel key={`dev-overview:${devPageProps.projectId}`} {...devPageProps} />
+          <OverviewPanel key={`dev-overview:${devPageProps.projectId}`} {...devPageProps}
+            onCreateItem={onCreateItem} onLinkDevProject={onLinkDevProject} />
         ) : profile.kind === "game" ? (
           <GameOverview key={project.id} project={project} ctx={ctx}
             onSwitchModule={(id) => void switchModule(id)} onOpenItem={(id) => void focusWorkspaceItem(id)}
@@ -1355,7 +1391,9 @@ export default function ProjectWorkspacePanel({
       {activeModule === "items" &&
         (profile.kind === "development" && visualBackHere?.destination !== "items" ? (
           // 切项目重建事项面板，清空选中、筛选和草稿，避免旧事项跨项目写入。
-          <ItemsPanel key={`dev-items:${devPageProps.projectId}`} {...devPageProps} />
+          <ItemsPanel key={`dev-items:${devPageProps.projectId}`} {...devPageProps}
+            createItemRequest={createItemRequest?.projectId === project.id ? createItemRequest.token : undefined}
+            onCreateItemConsumed={(token) => setCreateItemRequest((pending) => pending?.token === token ? null : pending)} />
         ) : (
           <GenericItemsPanel
             projectId={project.id}
@@ -1413,10 +1451,12 @@ export default function ProjectWorkspacePanel({
           rootPath={project.rootPath || null}
           rootExists={project.rootExists}
           devProjectId={project.devProjectId}
+          headerActionHost={hasGitHeaderActions ? gitHeaderActionHost : undefined}
           onNotice={onNotice}
           // 开发工作台导航统一交给壳层事务（不在专业模块里另写一套跳转）。
           onOpenDevWorkbench={onOpenDevWorkbench}
           switchModule={(id) => switchModule(id as WorkspaceModuleId)}
+          {...(profile.kind === "development" && (activeModule === "git" || activeModule === "builds") ? { onLinkDevProject } : {})}
           // 仅运行时透传的专业模块扩展（不进入 CreativeModuleProps 公共契约）：
           // 出版页「正文预览 / 新建」需要跳正文并定位章节。
           {...{ openManuscriptChapter, confirmModuleLeave, ...(storyPlanningEntry?.projectId === project.id ? { initialTab: storyPlanningEntry.initialTab } : {}) }}
@@ -1432,9 +1472,9 @@ export default function ProjectWorkspacePanel({
           workspaceProjectId={selectedId}
           projectName={project?.name}
           links={ctx.links}
-          sourceTasks={profile.kind === "development" ? devSourceTasks : undefined}
-          sourceStatus={profile.kind === "development" ? devSourceStatus : undefined}
-          sourceError={profile.kind === "development" ? devSourceError : undefined}
+          sourceTasks={profile.kind === "development" ? currentDevSources?.tasks ?? [] : undefined}
+          sourceStatus={profile.kind === "development" ? currentDevSources?.status ?? "loading" : undefined}
+          sourceError={profile.kind === "development" ? currentDevSources?.error : undefined}
           picker={picker}
           status={ctx.status}
           error={ctx.error}
@@ -1461,6 +1501,8 @@ export default function ProjectWorkspacePanel({
       {activeModule === "settings" && project && (
         <ProjectSettingsPanel
           key={project.id}
+          initialSection={linkDevProjectId === project.id ? "devProject" : undefined}
+          onNavigateWorkbench={onNavigateWorkbench}
           project={project}
           archived={archived}
           profile={profile}
@@ -1525,6 +1567,7 @@ export default function ProjectWorkspacePanel({
         </WorkbenchPageDetail>
       )}
       </div>
+      {workFolderChange.dialog}
       <ConfirmDialog
         open={moduleLeaveLabel !== null}
         title="放弃未保存的修改？"

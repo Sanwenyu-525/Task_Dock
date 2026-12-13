@@ -270,7 +270,7 @@ export function ProjectEditorView({ plan, onClose }: ProjectEditorViewProps) {
   return (
     <EditorShell
       title="编辑计划"
-      subtitle="名称、描述与目标日期写入项目；执行状态写入计划。保存时分别校验各自的版本。"
+      subtitle={`名称、描述与目标日期属于项目。执行状态仅影响计划 #${plan.id.slice(0, 8)}。`}
       backLabel="返回项目总览"
       dirty={dirty}
       busy={busy}
@@ -321,12 +321,12 @@ export function ProjectEditorView({ plan, onClose }: ProjectEditorViewProps) {
         />
       </label>
       <div className="form-field">
-        <span className="form-label">项目状态</span>
+        <span className="form-label">计划执行状态</span>
         <Select
           value={status}
           options={PROJECT_STATUS_OPTIONS}
           onChange={(v) => patch(setStatus)(v)}
-          ariaLabel="项目状态"
+          ariaLabel="计划执行状态"
           block
         />
       </div>
@@ -638,7 +638,7 @@ export function MilestoneEditorView({ milestone, onClose, onSaved }: MilestoneEd
       const saved = milestone
         ? await updateMilestone(milestone.id, payload)
         : await createMilestone(payload);
-      showToast(milestone ? "里程碑已更新" : "里程碑已创建", { kind: "success" });
+      showToast(milestone ? "计划节点已更新" : "里程碑已创建", { kind: "success" });
       if (aliveRef.current) {
         onSaved?.(saved);
         onClose();
@@ -656,9 +656,9 @@ export function MilestoneEditorView({ milestone, onClose, onSaved }: MilestoneEd
 
   return (
     <EditorShell
-      title={milestone ? "编辑里程碑" : "新建里程碑"}
+      title={milestone ? "编辑计划节点" : "新建里程碑"}
       subtitle={
-        milestone ? "修改阶段名称、说明与目标日期，保存后回到里程碑列表。" : "填写阶段名称与目标日期，保存后回到里程碑列表。"
+        milestone ? "修改节点名称、说明与目标日期，保存后回到里程碑列表。" : "填写里程碑名称，可选填目标日期和说明。"
       }
       backLabel="返回里程碑列表"
       dirty={dirty}
@@ -686,13 +686,13 @@ export function MilestoneEditorView({ milestone, onClose, onSaved }: MilestoneEd
       }
     >
       <label className="form-field">
-        <span className="form-label">里程碑名称</span>
+        <span className="form-label">{milestone ? "节点名称" : "里程碑名称"}</span>
         <input
           className="input"
           value={name}
           maxLength={100}
           placeholder="例如：MVP / v1.0"
-          aria-label="里程碑名称"
+          aria-label={milestone ? "节点名称" : "里程碑名称"}
           autoFocus={!milestone}
           onChange={(e) => patch(setName)(e.target.value)}
         />
@@ -701,19 +701,19 @@ export function MilestoneEditorView({ milestone, onClose, onSaved }: MilestoneEd
         <span className="form-label">目标日期（可选）</span>
         <DatePicker
           value={targetDate}
-          ariaLabel="里程碑目标日期"
+          ariaLabel={milestone ? "节点目标日期" : "里程碑目标日期"}
           onChange={patch(setTargetDate)}
         />
       </div>
       <label className="form-field">
-        <span className="form-label">阶段说明（可选）</span>
+        <span className="form-label">{milestone ? "节点" : "里程碑"}说明（可选）</span>
         <textarea
           className="input"
           value={description}
           maxLength={2000}
           rows={2}
-          placeholder="这个阶段要交付什么"
-          aria-label="里程碑说明"
+          placeholder="需要交付什么"
+          aria-label={milestone ? "节点说明" : "里程碑说明"}
           onChange={(e) => patch(setDescription)(e.target.value)}
         />
       </label>

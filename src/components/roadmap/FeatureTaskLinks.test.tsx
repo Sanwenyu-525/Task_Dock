@@ -121,6 +121,52 @@ describe("P2 Feature → Task", () => {
     expect(screen.queryByRole("button", { name: "关联已有任务" })).toBeNull();
   });
 
+  it("only suggests linking project tasks when the project has no candidates", async () => {
+    io.projectHubGetProject.mockResolvedValue({ project: { id: "root-a" }, tasks: [] });
+    render(<FeatureTaskLinks {...a} />);
+    fireEvent.click(screen.getByRole("button", { name: "关联已有任务" }));
+    expect(await screen.findByText(/暂无可选任务/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "清空搜索" })).toBeNull();
+    expect((screen.getByRole("button", { name: "确认关联" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("keeps a duplicate task's number and project after filtering and clearing an empty search", async () => {
+    const id = "acd8364e-20b2-4072-8432-5a6cbacea784";
+    io.projectHubGetProject.mockResolvedValue({ project: { id: "root-a", name: "项目 A" }, tasks: [task, { ...task, id }] });
+    render(<FeatureTaskLinks {...a} />);
+    fireEvent.click(screen.getByRole("button", { name: "关联已有任务" }));
+    const search = await screen.findByRole("textbox", { name: "搜索任务" });
+    fireEvent.change(search, { target: { value: "无此任务" } });
+    expect(screen.getByText(/没有匹配的任务/)).toBeTruthy();
+    expect(screen.queryByText(/暂无可选任务/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "清空搜索" }));
+    expect(document.activeElement).toBe(search);
+    expect((search as HTMLInputElement).value).toBe("");
+    fireEvent.change(search, { target: { value: "#acd8364e" } });
+    typeChoice("选择项目任务", "研发任务 A#acd8364e · 项目 A");
+    expect(screen.getByText("已选 研发任务 A · #acd8364e · 项目 A")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "确认关联" }));
+    await waitFor(() => expect(io.addFeatureTaskLink).toHaveBeenCalledWith({
+      workspaceProjectId: "root-a", featureId: "feature-a", taskId: id, relation: "implements",
+    }));
+  });
+
+  it("distinguishes same-name tasks when opening and confirming removal", async () => {
+    io.listFeatureTaskLinks.mockResolvedValue([
+      { ...forward("tests"), id: "link-1", task_id: "task-1" },
+      { ...forward("tests"), id: "link-2", task_id: "task-2" },
+    ]);
+    io.fetchTask.mockResolvedValue({ ...task, id: "task-2" });
+    render(<FeatureTaskLinks {...a} />);
+    const second = await screen.findByRole("button", { name: "打开任务详情：研发任务 A · #task-2", description: "关联功能 · feature-a" });
+    fireEvent.click(second);
+    await waitFor(() => expect(io.fetchTask).toHaveBeenCalledWith("task-2"));
+    fireEvent.click(screen.getByRole("button", { name: "解除研发任务 A · #task-2的测试任务关系", description: "关联功能 · feature-a" }));
+    expect(screen.getByRole("dialog").textContent).toContain("研发任务 A · #task-2");
+    expect(screen.getByRole("dialog").textContent).toContain("任务编号 task-2");
+    expect(io.removeFeatureTaskLink).not.toHaveBeenCalled();
+  });
+
   it("ignores an older task detail response after a newer same-feature task click", async () => {
     const old = promise<{ id: string }>();
     io.listFeatureTaskLinks.mockResolvedValue([
@@ -197,6 +243,7 @@ describe("P2 Task → Feature / source recovery", () => {
       setQuery: vi.fn(), setStatus: vi.fn(), reload: vi.fn(),
     } as never} workspaceProjectId="root-a" projectName="项目 A" status="ready" archived={false}
       subjectLabel="开发事项" error={null} actionError="此任务仍关联本项目的功能，且没有其他有效项目任务来源；请先解除对应功能关联"
+      actionErrorCode="TASK_LINK_BLOCKED_BY_FEATURE"
       onAddLink={vi.fn()} onRemoveLink={unlink} />);
     fireEvent.click(screen.getByRole("button", { name: "解除关联" }));
     fireEvent.click(await screen.findByRole("button", { name: "查看阻塞的关联功能" }));

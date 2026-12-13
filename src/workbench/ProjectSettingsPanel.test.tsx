@@ -144,7 +144,7 @@ describe("ProjectSettingsPanel · 分组与只读边界", () => {
     expect(aside[2].getAttribute("data-mode")).toBe("editable");
 
     // 只读说明与真实原因：没有项目级设置键，不渲染第二套开关。
-    expect(screen.getByText(/这五项没有项目级设置键/)).toBeTruthy();
+    expect(screen.getByText(/暂不支持按项目单独设置/)).toBeTruthy();
     expect(within(aside[1] as HTMLElement).getByText("只读")).toBeTruthy();
     expect(within(aside[2] as HTMLElement).getByText("可写")).toBeTruthy();
   });
@@ -159,7 +159,7 @@ describe("ProjectSettingsPanel · 分组与只读边界", () => {
     expect(addRepo.getAttribute("data-tip")).toContain("未接入");
     expect(worktree.getAttribute("data-tip")).toContain("未接入");
 
-    expect(screen.getByText(/分支同步与 Worktree 清单需要新的只读接口/)).toBeTruthy();
+    expect(screen.getByText(/此处不显示分支同步状态和 Worktree 清单/)).toBeTruthy();
   });
 
   it("归档项目禁用项目信息与目标资料编辑，但保留恢复与删除入口", async () => {
@@ -181,6 +181,39 @@ describe("ProjectSettingsPanel · 分组与只读边界", () => {
 });
 
 describe("ProjectSettingsPanel · 编辑守卫与写操作", () => {
+  it("设置的辅助操作使用 Ghost，选择目录保持次级，显式保存仍是主操作", async () => {
+    const openFolder = vi.fn();
+    const config = props({ openFolder });
+    const { container } = render(<ProjectSettingsPanel {...config} />);
+    const info = within(container.querySelector<HTMLElement>(".ws-settings-info")!);
+    const goal = within(container.querySelector<HTMLElement>(".ws-settings-root")!);
+    const open = info.getByRole("button", { name: "打开目录" });
+    const edit = info.getByRole("button", { name: "编辑" });
+    expect(open.classList.contains("ghost")).toBe(true);
+    expect(edit.classList.contains("ghost")).toBe(true);
+    fireEvent.click(open);
+    expect(openFolder).toHaveBeenCalledWith(config.project.rootPath);
+
+    fireEvent.click(edit);
+    const choose = info.getByRole("button", { name: "选择目录" });
+    expect(choose.className).toBe("ws-btn");
+    expect(info.getByRole("button", { name: "保存" }).classList.contains("ws-btn-primary")).toBe(true);
+    const cancel = info.getByRole("button", { name: "取消" });
+    expect(cancel.classList.contains("ghost")).toBe(true);
+    fireEvent.click(cancel);
+
+    const editGoal = await goal.findByRole("button", { name: "编辑目标资料" });
+    await waitFor(() => expect((editGoal as HTMLButtonElement).disabled).toBe(false));
+    expect(editGoal.classList.contains("ghost")).toBe(true);
+    fireEvent.click(editGoal);
+    expect(goal.getByRole("button", { name: "保存目标资料" }).classList.contains("ws-btn-primary")).toBe(true);
+    const cancelGoal = goal.getByRole("button", { name: "取消" });
+    expect(cancelGoal.classList.contains("ghost")).toBe(true);
+    fireEvent.click(cancelGoal);
+    expect(bridge.workspaceProjectSave).not.toHaveBeenCalled();
+    expect(bridge.planningUpdateProjectRoot).not.toHaveBeenCalled();
+  });
+
   it("编辑字段与基线不同即 dirty；discard 恢复基线并退出编辑", async () => {
     render(<ProjectSettingsPanel {...props()} />);
     expect(dirtyModuleGuard()).toBeNull();
@@ -320,7 +353,7 @@ describe("ProjectSettingsPanel · 项目目标资料", () => {
     expect(onReloadContext).toHaveBeenCalledTimes(1);
     expect(bridge.planningUpdateProjectRoot).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "编辑目标资料" }));
-    expect(screen.getByText(/保存携带项目根 revision 9/)).toBeTruthy();
+    expect(screen.getByText(/当前版本 9。/)).toBeTruthy();
   });
 
   it("冲突后读取也失败：保留三个草稿字段，拿到新 revision 前不可再提交", async () => {
@@ -345,7 +378,7 @@ describe("ProjectSettingsPanel · 项目目标资料", () => {
     expect((screen.getByLabelText("项目描述") as HTMLTextAreaElement).value).toBe("未提交的描述");
 
     fireEvent.click(screen.getByRole("button", { name: "重新读取" }));
-    await screen.findByText(/保存携带项目根 revision 9/);
+    await screen.findByText(/当前版本 9。/);
     expect(saveButton.disabled).toBe(false);
     expect((screen.getByLabelText("项目目标") as HTMLTextAreaElement).value).toBe("合并后的草稿");
     expect((screen.getByLabelText("项目描述") as HTMLTextAreaElement).value).toBe("未提交的描述");
@@ -410,7 +443,7 @@ describe("ProjectSettingsPanel · 项目目标资料", () => {
     expect(screen.queryByText("项目 A 已提交的目标")).toBeNull();
     expect(screen.getByText("当前项目 C 的目标")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "编辑目标资料" }));
-    expect(screen.getByText(/保存携带项目根 revision 14/)).toBeTruthy();
+    expect(screen.getByText(/当前版本 14。/)).toBeTruthy();
   });
 
   it("首次读取失败显示错误与重试，重试后恢复展示", async () => {
@@ -441,6 +474,55 @@ describe("ProjectSettingsPanel · 项目目标资料", () => {
 });
 
 describe("ProjectSettingsPanel · 成员与仓库目录", () => {
+  it("开发空间能力只用一层徽标，目录状态不冒充 Git 连接", () => {
+    const openFolder = vi.fn();
+    const devProjects = [
+      makeDevProject(),
+      makeDevProject({ id: "dev-2", name: "已移走", exists: false }),
+    ];
+    const { container } = render(<ProjectSettingsPanel {...props({
+      project: makeProject({ kind: "development" }),
+      profile: WORKSPACE_PROFILES.development,
+      devProjects,
+      openFolder,
+    })} />);
+
+    const disclosure = screen.getByRole("button", { name: /完整能力清单/ });
+    const badge = within(disclosure).getByText("4 项受限");
+    expect(badge.classList.contains("collapsible-badge")).toBe(true);
+    expect(badge.querySelector(".ws-badge")).toBeNull();
+    fireEvent.click(disclosure);
+    expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+
+    const [available, missing] = Array.from(container.querySelectorAll<HTMLElement>(".ws-settings-repo-row"));
+    expect(within(available).getByText("目录可用")).toBeTruthy();
+    expect(within(available).getByText("分支未读取")).toBeTruthy();
+    expect(within(missing).getByText("目录失效")).toBeTruthy();
+    expect(screen.queryByText("已连接")).toBeNull();
+    fireEvent.click(within(available).getByRole("button", { name: "打开目录" }));
+    expect(openFolder).toHaveBeenCalledWith(devProjects[0].rootPath);
+    expect((within(missing).getByRole("button", { name: "打开目录" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("从仓库直达关联选择，不会因刷新而重置正在编辑的名称", async () => {
+    const onNavigateWorkbench = vi.fn();
+    const options = props({ project: makeProject({ kind: "development" }), profile: WORKSPACE_PROFILES.development,
+      initialSection: "devProject", devProjects: [], onNavigateWorkbench });
+    const { rerender } = render(<ProjectSettingsPanel {...options} />);
+    const target = await screen.findByRole("combobox", { name: "关联开发项目" });
+    expect(screen.queryByRole("button", { name: "添加仓库" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "管理 Worktree" })).toBeNull();
+    expect(screen.getByText(/前往「仓库与风险」/)).toBeTruthy();
+    expect(document.activeElement).toBe(target);
+    fireEvent.click(screen.getByRole("button", { name: "去开发工作台" }));
+    expect(onNavigateWorkbench).toHaveBeenCalledTimes(1);
+    fireEvent.change(screen.getByLabelText("项目名称"), { target: { value: "本地草稿" } });
+    rerender(<ProjectSettingsPanel {...options} project={{ ...options.project }} devProjects={[makeDevProject()]} />);
+    expect(screen.getByDisplayValue("本地草稿")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "去开发工作台" })).toBeNull();
+    expect(bridge.workspaceProjectSave).not.toHaveBeenCalled();
+  });
+
   it("不渲染虚构成员/角色/权限，只说明本机单用户模式", async () => {
     render(<ProjectSettingsPanel {...props()} />);
     await screen.findByText("写完第一卷");

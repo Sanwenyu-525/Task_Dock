@@ -1,4 +1,5 @@
 .feature-task-trace-head,
+.feature-task-actions,
 .feature-task-trace-list li {
   display: flex;
   align-items: center;
@@ -6,13 +7,38 @@
   gap: var(--space-2);
 }
 .feature-task-trace-head { justify-content: space-between; }
+.ui-dialog-body > .lifecycle-detail-body + .feature-design-links { margin-block-start: var(--space-3); }
+.ui-dialog-body > .feature-design-links + .lifecycle-actions:not(:empty) { margin-block-start: var(--space-3); }
+.feature-task-relations ul,
+.feature-task-trace-list {
+  max-block-size: 35vh;
+  overflow-y: auto;
+}
 .feature-task-trace-list {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 .feature-task-trace-list li { padding-block: var(--space-2); }
+.feature-task-summary {
+  display: grid;
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+  gap: var(--space-1);
+  justify-items: start;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  overflow-wrap: anywhere;
+}
+.feature-task-summary .feature-task-trace-title {
+  padding-block: var(--space-1);
+  white-space: normal;
+}
+.feature-task-row > .feature-task-actions { margin-inline-start: auto; }
+.feature-task-relations :focus-visible,
+.feature-task-trace-list :focus-visible { outline-offset: -2px; }
 .feature-task-trace-list li + li { border-top: 1px solid var(--border-subtle); }
+.feature-task-relations li > button,
 .feature-task-trace-title {
   text-align: start;
   white-space: normal;
@@ -20,13 +46,39 @@
   min-width: 0;
   max-width: 100%;
 }
-.feature-task-trace-picker { display: grid; gap: var(--space-3); }
+.feature-task-trace-picker { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
 .feature-task-trace-picker label { display: grid; gap: var(--space-1); }
 
-
+.feature-task-relations li > span,
 .feature-task-trace > p,
 .feature-task-trace-list li > span {
   min-inline-size: 0;
   max-inline-size: 100%;
   overflow-wrap: anywhere;
+}
+
+.feature-task-dialog { min-inline-size: 0; overflow-wrap: anywhere; }
+.feature-task-dialog .ui-dialog-foot { flex-wrap: wrap; }
+.feature-task-dialog p { margin: 0; }
+.feature-task-form,
+.feature-task-context,
+.feature-task-result,
+.feature-task-form label,
+.feature-task-options > div {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+.feature-task-context { padding-block-end: var(--space-3); }
+.feature-task-context span,
+.feature-task-result span,
+.feature-task-form > p { color: var(--color-text-secondary); }
+.feature-task-form { gap: var(--space-3); }
+.feature-task-form .input { inline-size: 100%; min-inline-size: 0; }
+.feature-task-form [role="alert"] { color: var(--color-error); }
+.feature-task-options { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.feature-task-options > div { flex: 1 1 10em; }
+.feature-task-dialog :is([role="alert"], [role="status"]):focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
 }

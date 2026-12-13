@@ -9,7 +9,7 @@
 //!   两个项目引用同一个能力库条目是合法且常见的，但 A 的私有资源不得出现在 B 的清单里。
 //! - `scope='project'`：私有绑定，只有归属项目能查询、校验、解除；
 //!   `scope='global'`：显式共享的全局资源绑定，所有需要该能力的项目可见、可校验，
-//!   但只有创建者能解除。
+//!   但只有创建者能解除；归档项目及其所属关联只读。
 //! - 关联只写引用：不解绑不删除资源本体，也不复制资源内容。
 //! - 可用性是**探测结果**，不是推断：`available / partial / unavailable / unknown` 必须来自
 //!   真实记录（数据库存在性、本地文件存在性、启用状态、缺失标记、连接状态），
@@ -23,6 +23,8 @@ use serde::{Deserialize, Serialize};
 use crate::agents::now_iso;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
+
+use super::service::require_writable_project;
 
 /// 资源类型：与 `capability_resource_links.resource_kind` 的 CHECK 约束一致。
 pub const RESOURCE_KINDS: &[&str] = &[
@@ -481,6 +483,7 @@ pub fn link_resource(
     project_id: &str,
     input: &ResourceLinkInput,
 ) -> AppResult<CapabilityResourceLink> {
+    require_writable_project(conn, project_id)?;
     let capability_id = clean_id(&input.capability_id, "能力 ID")?;
     let kind = clean_kind(&input.resource_kind)?;
     let resource_id = clean_id(&input.resource_id, "资源 ID")?;
@@ -501,6 +504,21 @@ pub fn link_resource(
     } else {
         "project"
     };
+    if scope == "global" {
+        // A repeated global bind refreshes the existing owner's record below.
+        let owner: Option<String> = conn
+            .query_row(
+                "SELECT project_id FROM capability_resource_links
+                 WHERE scope = 'global' AND capability_id = ?1
+                   AND resource_kind = ?2 AND resource_id = ?3",
+                params![capability_id, kind, resource_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(owner) = owner.filter(|owner| owner.as_str() != project_id) {
+            require_writable_project(conn, &owner)?;
+        }
+    }
     let now = now_iso();
     let link_id = uuid::Uuid::new_v4().to_string();
     conn.execute(
@@ -573,6 +591,7 @@ fn is_unique_violation(err: &rusqlite::Error) -> bool {
 ///
 /// 归属校验：只有关联所属项目能解除自己的绑定；共享关联合法可见但不允许他人解除。
 pub fn unlink_resource(conn: &Connection, project_id: &str, link_id: &str) -> AppResult<()> {
+    require_writable_project(conn, project_id)?;
     let link_id = clean_id(link_id, "关联 ID")?;
     let owner: Option<(String, String)> = conn
         .query_row(
@@ -606,6 +625,7 @@ pub fn validate_resource(
     project_id: &str,
     link_id: &str,
 ) -> AppResult<CapabilityResourceLink> {
+    require_writable_project(conn, project_id)?;
     let link_id = clean_id(link_id, "关联 ID")?;
     let link =
         read_link(conn, &link_id)?.ok_or_else(|| AppError::NotFound("资源关联不存在".into()))?;
@@ -615,6 +635,9 @@ pub fn validate_resource(
         ));
     }
     require_capability_in_project(conn, project_id, &link.capability_id)?;
+    if link.project_id != project_id {
+        require_writable_project(conn, &link.project_id)?;
+    }
 
     let (availability, detail) =
         match list_candidates(conn, project_id, Some(&link.resource_kind), None)?

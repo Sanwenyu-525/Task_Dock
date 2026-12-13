@@ -7,7 +7,7 @@
 //! - 无功能时显示「尚未添加功能」，筛选无结果时给出清除筛选入口；
 //! - 看板点击卡片后通过 focusFeatureId 定位并展开同一张卡片。
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Loader2,
   Plus,
@@ -89,24 +89,13 @@ export default function FeatureListView({
   }, [activeProjectId]);
 
   useEffect(() => {
-    setMilestoneFilter(milestoneFilterId ?? "all");
-  }, [milestoneFilterId]);
-
-  useEffect(() => {
-    if (!focusFeatureId) return;
-    setExpandedId(focusFeatureId);
+    if (!focusFeatureId && !milestoneFilterId) return;
+    setExpandedId(focusFeatureId ?? null);
     setStatusFilter("all");
-    setMilestoneFilter("all");
+    setPriorityFilter("all");
+    setMilestoneFilter(milestoneFilterId ?? "all");
     setSearch("");
-    const timer = window.setTimeout(() => {
-      const card = listRef.current?.querySelector<HTMLElement>(
-        `[data-feature-id="${focusFeatureId}"]`,
-      );
-      card?.scrollIntoView({ block: "center", behavior: "smooth" });
-    }, 0);
-    onFocusConsumed?.();
-    return () => window.clearTimeout(timer);
-  }, [focusFeatureId, onFocusConsumed]);
+  }, [focusFeatureId, milestoneFilterId]);
 
   const milestoneOptions = useMemo(
     () => [
@@ -171,6 +160,19 @@ export default function FeatureListView({
     statusFilter !== "all" ||
     priorityFilter !== "all" ||
     milestoneFilter !== "all";
+
+  // 项目管理和列表可分别滚动。等筛选与展开状态提交后再定位，长详情从标题开始显示。
+  useLayoutEffect(() => {
+    if ((!focusFeatureId && !milestoneFilterId) || editor || expandedId !== (focusFeatureId ?? null)) return;
+    if (search || priorityFilter !== "all" || statusFilter !== "all" || milestoneFilter !== (milestoneFilterId ?? "all")) return;
+    const selector = focusFeatureId ? '.planning-card-head[aria-expanded="true"]' : ".planning-feature-toolbar";
+    const target = listRef.current?.querySelector<HTMLElement>(selector);
+    if (!target) return;
+    target.scrollIntoView?.({ block: "start", inline: "nearest", behavior: "instant" });
+    // 只清父页的一次性意图。里程碑保持在本地筛选，重复点击同一结果仍能重新定位。
+    if (focusFeatureId) onFocusConsumed?.();
+    else onClearMilestoneFilter?.();
+  });
 
   const clearFilters = () => {
     setSearch("");

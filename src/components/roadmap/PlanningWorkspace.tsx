@@ -22,6 +22,7 @@ import ProjectsView from "./ProjectsView";
 import FeatureListView from "./FeatureListView";
 import PlanningKanban from "./PlanningKanban";
 import MilestonesView from "./MilestonesView";
+import "./planning-page.css";
 
 type PlanningView = "overview" | "features" | "kanban" | "milestones";
 /** 项目根 → 计划的解析状态；error/no-plan 是明确空态，不用旧计划数据冒充。 */
@@ -86,6 +87,40 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
     projectIdRef.current = projectId;
   }, [projectId]);
 
+  /**
+   * 选中计划的项目归属：
+   * - `true`：能证明属于该项目根；
+   * - `false`：能证明属于其他项目根；
+   * - `null`：无法证明（未选中、计划列表未加载/读取失败、计划已从列表消失）。
+   * 只有 `true` 才允许把 activePlanId 当作目标项目的当前计划；`false`/`null` 都必须
+   * 先清理，再用目标项目的权威快照重新解析，绝不拿旧项目计划冒充新项目。
+   */
+  const planBelongsToProject = useCallback(
+    (rootId: string, planId: string | null): boolean | null => {
+      if (!planId) return null;
+      const plan = usePlanningStore.getState().plans.find((entry) => entry.id === planId);
+      if (!plan) return null;
+      return plan.workspace_project_id === rootId;
+    },
+    [],
+  );
+
+  /** 清理无法证明属于目标项目的选中计划；只改 UI 选中态，不写项目持久化 active_plan_id。 */
+  const discardForeignPlanState = useCallback(
+    (rootId: string): boolean => {
+      const st = usePlanningStore.getState();
+      if (!st.activePlanId) return false;
+      const owner = planBelongsToProject(rootId, st.activePlanId);
+      if (owner === true) return false;
+      // 计划列表还没有任何结果（未加载且无错误）：无法判断归属，交给解析器处理，
+      // 避免把刚选中、尚未进入列表的计划误清。
+      if (owner === null && st.plans.length === 0 && !st.plansError) return false;
+      usePlanningStore.setState({ activePlanId: null, loadedForPlan: null });
+      return true;
+    },
+    [planBelongsToProject],
+  );
+
   /** 等待自身触发的项目切换在上下文里生效（有上限）；超时返回 false，不无限等待。 */
   const waitForProjectContext = useCallback(async (rootId: string): Promise<boolean> => {
     if (projectIdRef.current === rootId) return true;
@@ -99,12 +134,15 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
   const resolvePlanForProject = useCallback(
     async (pid: string): Promise<PlanResolveResult> => {
       const seq = ++planResolveSeq.current;
+      // 解析只允许写回仍属于该项目的状态：项目已切走时一律作废，迟到的快照/选择
+      // 结果不得把其他项目的计划写进当前界面。
+      const stale = () => seq !== planResolveSeq.current || projectIdRef.current !== pid;
       setPlanResolve("loading");
       setPlanResolveError(null);
       try {
         const snap = await projectHubGetProject(pid);
         // 请求已过期（项目又切换了）：静默作废，由最新一次解析接管。
-        if (seq !== planResolveSeq.current) return { ok: false, reason: "stale" };
+        if (stale()) return { ok: false, reason: "stale" };
         // 快照归属校验：project.id 必须等于请求的项目根，否则拒绝用它解析计划。
         if (snap.project.id !== pid) {
           usePlanningStore.setState({ activePlanId: null, loadedForPlan: null });
@@ -123,7 +161,14 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
         const st = usePlanningStore.getState();
         if (!(st.activePlanId === planId && st.loadedForPlan === planId)) {
           await selectPlan(planId);
-          if (seq !== planResolveSeq.current) return { ok: false, reason: "stale" };
+          if (stale()) {
+            // 迟到的选择可能已把该计划写进别的项目：只回收本次写入的选中态。
+            const after = usePlanningStore.getState();
+            if (after.activePlanId === planId && projectIdRef.current !== pid) {
+              usePlanningStore.setState({ activePlanId: null, loadedForPlan: null });
+            }
+            return { ok: false, reason: "stale" };
+          }
           // 选择完成后核对 Store：计划一致且数据真正到位，失败不伪装成成功。
           const after = usePlanningStore.getState();
           if (after.activePlanId !== planId) {
@@ -142,7 +187,7 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
         setPlanResolve("idle");
         return { ok: true, planId };
       } catch (cause) {
-        if (seq !== planResolveSeq.current) return { ok: false, reason: "stale" };
+        if (stale()) return { ok: false, reason: "stale" };
         // 失败时不保留可能属于其他项目的计划数据（错误态与空态可区分）。
         usePlanningStore.setState({ activePlanId: null, loadedForPlan: null });
         const message = cause instanceof Error ? cause.message : String(cause);
@@ -310,15 +355,44 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
       // 2. 由项目根权威快照解析计划（快照归属、计划有效性与数据落位都在解析器内校验）。
       let resolved: PlanResolveResult;
       if (target.planId) {
+        const explicitPlanId = target.planId;
         let state = usePlanningStore.getState();
-        if (!state.plans.some((plan) => plan.id === target.planId)) {
+        if (!state.plans.some((plan) => plan.id === explicitPlanId)) {
           await loadPlans();
           if (seq !== locateRunSeq.current || projectIdRef.current !== targetRoot) return;
           state = usePlanningStore.getState();
         }
-        const plan = state.plans.find((entry) => entry.id === target.planId);
+        const plan = state.plans.find((entry) => entry.id === explicitPlanId);
         if (state.plansError || !plan || plan.workspace_project_id !== targetRoot) {
-          showToast("目标计划不可读取或不属于该项目，无法精确定位功能", { kind: "warning" });
+          // 显式目标计划不可用（列表读取失败 / 已删除 / 不属于该项目）：
+          // 先清掉无法证明属于目标项目的旧计划选中态，避免把上一个项目的 Feature
+          // 显示在新项目名下；再回退到目标项目权威快照的 active plan。
+          // 只清 UI 选中态，绝不修改项目持久化的 active_plan_id。
+          discardForeignPlanState(targetRoot);
+          const reason = state.plansError
+            ? `计划列表加载失败：${state.plansError}`
+            : !plan
+              ? "目标计划不存在或已被删除"
+              : "目标计划不属于该项目";
+          const fallback = await resolvePlanForProject(targetRoot);
+          if (seq !== locateRunSeq.current || projectIdRef.current !== targetRoot) {
+            // 迟到回退不得留在别的项目下：只回收本次回退自己写入的选中计划。
+            const st = usePlanningStore.getState();
+            if (fallback.ok && st.activePlanId === fallback.planId) {
+              usePlanningStore.setState({ activePlanId: null, loadedForPlan: null });
+            }
+            return;
+          }
+          if (fallback.ok) {
+            // 用户带着「打开该项目」的意图进来：回退成功后落到该计划的 Feature 列表，
+            // 而不是停在旧项目的总览/看板视图。
+            setView("features");
+            showToast(`${reason}，已回退到该项目激活的计划`, { kind: "warning" });
+          } else if (fallback.reason === "no-plan") {
+            showToast(`${reason}，且该项目尚无可用计划，无法精确定位`, { kind: "warning" });
+          } else if (fallback.reason === "error") {
+            showToast(`${reason}，项目计划解析失败：${fallback.message}`, { kind: "error" });
+          }
           return;
         }
         // An explicit location wins over an in-flight default active-plan read,
@@ -326,6 +400,7 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
         planResolveSeq.current += 1;
         if (initialPlanId) consumedDeepLink.current = targetRoot + ":" + initialPlanId;
         setPlanResolve("idle");
+        setPlanResolveError(null);
         resolved = { ok: true, planId: plan.id };
       } else {
         resolved = await resolvePlanForProject(targetRoot);
@@ -348,8 +423,15 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
       if (usePlanningStore.getState().loadedForPlan !== planId) {
         await selectPlan(planId);
       }
-      if (seq !== locateRunSeq.current) return;
-      if (projectIdRef.current !== targetRoot) return;
+      if (seq !== locateRunSeq.current || projectIdRef.current !== targetRoot) {
+        // 选择是异步的：若期间项目已切走，本次 selectPlan 写入的仍是目标项目计划，
+        // 必须回收，不能让旧定位把 B 的计划留在 C 的视图里。
+        const after = usePlanningStore.getState();
+        if (after.activePlanId === planId && projectIdRef.current !== targetRoot) {
+          usePlanningStore.setState({ activePlanId: null, loadedForPlan: null });
+        }
+        return;
+      }
       const st = usePlanningStore.getState();
       if (st.activePlanId !== planId) return;
       if (st.loadedForPlan !== planId) {
@@ -381,15 +463,21 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
     if (!target) return;
     const guard = { projectId: target.projectId };
     exactFocus.current = guard;
-    void runRoadmapFocus(target).finally(() => {
+    const running = runRoadmapFocus(target);
+    // `runRoadmapFocus` 同步递增代际，这里拿到的是本次定位自己的序号。
+    const runSeq = locateRunSeq.current;
+    void running.finally(() => {
       if (exactFocus.current !== guard) return;
       exactFocus.current = null;
-      // An invalid exact reference must still leave the current project navigable.
-      if (target.planId && projectIdRef.current === target.projectId && !usePlanningStore.getState().activePlanId) {
+      // 已被新定位或用户操作取代：不得代为清理/解析。
+      if (locateRunSeq.current !== runSeq || projectIdRef.current !== target.projectId) return;
+      // 定位早退（项目切换失败、等待超时等）时，旧项目计划也不能留在目标项目下；
+      // 成功路径与显式失败路径的选中计划已在本项目内，这里不会重复清理。
+      if (discardForeignPlanState(target.projectId)) {
         void resolvePlanForProject(target.projectId);
       }
     });
-  }, [roadmapFocusRequest, consumeRoadmapFocus, runRoadmapFocus, resolvePlanForProject]);
+  }, [roadmapFocusRequest, consumeRoadmapFocus, runRoadmapFocus, resolvePlanForProject, discardForeignPlanState]);
 
   // ── 全局搜索定位（planning 分类）────────────────────────────────────
   // 搜索契约（ADR-0010）：feature/milestone 的 parentId 是**计划 ID**，
@@ -518,7 +606,7 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
     return (
       <div className="planning-workspace page-fill">
         <div className="planning-view-bar">
-        <div className="planning-view-tabs ui-horizontal-tabs" role="tablist" aria-label="规划视图">
+          <div className="planning-view-tabs ui-horizontal-tabs" role="tablist" aria-label="规划视图">
             {VIEW_TABS.map((tab) => {
               const Icon = tab.icon;
               return (
@@ -570,7 +658,7 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
   return (
     <div className="planning-workspace page-fill">
       <div className="planning-view-bar">
-          <div className="planning-view-tabs ui-horizontal-tabs" role="tablist" aria-label="规划视图">
+        <div className="planning-view-tabs ui-horizontal-tabs" role="tablist" aria-label="规划视图">
           {VIEW_TABS.map((tab) => {
             const Icon = tab.icon;
             return (
@@ -589,7 +677,7 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
         </div>
         {view !== "overview" && (
           <div className="planning-view-project">
-            <span className="planning-view-project-label">当前项目</span>
+            <span className="planning-view-project-label">{activePlanId ? `计划 #${activePlanId.slice(0, 8)}` : "当前项目"}</span>
             <strong className="planning-view-project-name">
               {selectedProject?.name ?? "…"}
             </strong>

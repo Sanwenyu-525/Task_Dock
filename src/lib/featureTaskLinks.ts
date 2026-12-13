@@ -43,6 +43,24 @@ export interface FeatureTaskWrite {
   relation: FeatureTaskRelation;
 }
 
+export interface CreateFeatureTaskRequest extends Omit<FeatureTaskWrite, "taskId"> {
+  planningProjectId: string;
+  expectedFeatureRevision: number;
+  operationId: string;
+  title: string;
+  description: string;
+  priority: number;
+}
+
+export interface CreatedFeatureTask {
+  taskId: string;
+  linkId: string;
+  replayed: boolean;
+}
+
+export const createFeatureTask = (request: CreateFeatureTaskRequest) =>
+  invokeCommand<CreatedFeatureTask>("development_lifecycle_create_feature_task", { request });
+
 export const addFeatureTaskLink = (input: FeatureTaskWrite & { createdBy?: string }) =>
   invokeCommand<FeatureTaskLink>("planning_add_feature_task_link", { ...input });
 

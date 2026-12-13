@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ConfirmDialog } from "../components/ui";
+import { Checkbox, ConfirmDialog } from "../components/ui";
 import { formatLocalizedDateTime } from "../i18n/format";
 import {
+  planningUpdatePlan,
   projectHubPlanActivate,
   projectHubPlanCreate,
   projectHubPlanFindCreated,
@@ -53,6 +54,7 @@ function ScopedContainers({ projectId, projectRevision, activePlanId, readOnly, 
   const [notice, setNotice] = useState<string | null>(null);
   const [choice, setChoice] = useState<Choice | null>(null);
   const [saving, setSaving] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(false);
   const [recovery, setRecovery] = useState<Recovery | null>({ kind: "checking" });
   const refreshSnapshot = useRef(onRefreshSnapshot);
   useEffect(() => { refreshSnapshot.current = onRefreshSnapshot; }, [onRefreshSnapshot]);
@@ -235,8 +237,15 @@ function ScopedContainers({ projectId, projectRevision, activePlanId, readOnly, 
   const ordered = [...items].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   const rows = ordered.map((plan, index) => ({ plan, title: `计划 ${index + 1}` }));
   const current = rows.find(({ plan }) => !plan.archived && plan.id === activePlanId);
-  const other = rows.filter(({ plan }) => !plan.archived && plan.id !== activePlanId);
-  const archived = rows.filter(({ plan }) => plan.archived);
+  // 历史计划与当前/待激活计划分区：已完成、已暂停、已归档都不再是执行中的计划。
+  const historyStatuses = new Set(["completed", "paused", "archived"]);
+  const history = rows.filter(
+    ({ plan }) => plan.id !== activePlanId && (plan.archived || historyStatuses.has(plan.status)),
+  );
+  const other = rows.filter(
+    ({ plan }) =>
+      !plan.archived && plan.id !== activePlanId && !historyStatuses.has(plan.status),
+  );
   const disabled = saving || loading || Boolean(readError);
   const pending = recovery !== null;
 
@@ -245,16 +254,69 @@ function ScopedContainers({ projectId, projectRevision, activePlanId, readOnly, 
     setChoice(next);
   }
 
+  async function transitionStatus(plan: ProjectPlanContainer, status: string, message: string) {
+    if (readOnly || statusBusy || write.current) return;
+    setStatusBusy(true);
+    setWriteError(null);
+    setNotice(null);
+    try {
+      const updated = await planningUpdatePlan(plan.id, {
+        status: status as "planning" | "in_progress" | "paused" | "completed",
+        expected_revision: plan.revision,
+      });
+      // planning_update_plan 返回计划聚合（PlanningProject），不是计划容器；
+      // 先核对身份与项目归属，避免把别的计划/别的项目的结果当成成功。
+      if (updated.id !== plan.id) throw new Error("更新结果与当前计划不一致，请重新读取");
+      if (updated.workspace_project_id && updated.workspace_project_id !== projectId) {
+        throw new Error("更新结果和当前项目不一致，请重新读取");
+      }
+      if (alive.current) setNotice(message);
+    } catch (error) {
+      if (alive.current) setWriteError(`计划状态更新失败：${errorMessage(error)}`);
+    } finally {
+      if (alive.current) await Promise.allSettled([load(), onRefreshSnapshot()]);
+      if (alive.current) setStatusBusy(false);
+    }
+  }
+
   function renderPlan({ plan, title }: typeof rows[number]) {
     const isCurrent = plan.id === activePlanId && !plan.archived;
     return <li key={plan.id} className={isCurrent ? "pm-plan-container-current" : undefined}>
       <div className="pm-plan-container-details">
         <strong>{title}</strong>
-        <span className="ws-meta">{plan.name} · {isCurrent ? "当前计划" : plan.archived ? "已归档" : "未激活"}
+        <span className="ws-meta">#{plan.id.slice(0, 8)} · {plan.name} · {isCurrent ? "当前计划" : plan.archived ? "已归档" : "未激活"}
           {plan.status !== "archived" ? ` · ${statusLabels[plan.status] ?? plan.status}` : ""}</span>
         <span className="ws-meta">创建：<time dateTime={plan.createdAt}>{formatLocalizedDateTime(plan.createdAt) || "未知"}</time>
           {" · "}更新：<time dateTime={plan.updatedAt}>{formatLocalizedDateTime(plan.updatedAt) || "未知"}</time></span>
       </div>
+      {isCurrent && !readOnly ? (
+        <span className="pm-plan-status-actions" role="group" aria-label="计划状态操作">
+          {plan.status === "planning" ? (
+            <button type="button" className="ws-btn ws-btn-primary" disabled={disabled || statusBusy}
+              onClick={() => void transitionStatus(plan, "in_progress", "计划已开始执行")}>开始计划</button>
+          ) : null}
+          {plan.status === "in_progress" ? (
+            <>
+              <button type="button" className="ws-btn ws-btn-quiet" disabled={disabled || statusBusy}
+                onClick={() => void transitionStatus(plan, "paused", "计划已暂停")}>暂停</button>
+              <button type="button" className="ws-btn" disabled={disabled || statusBusy}
+                onClick={() => void transitionStatus(plan, "completed", "计划已完成")}>完成计划</button>
+            </>
+          ) : null}
+          {plan.status === "paused" ? (
+            <>
+              <button type="button" className="ws-btn ws-btn-primary" disabled={disabled || statusBusy}
+                onClick={() => void transitionStatus(plan, "in_progress", "计划已继续执行")}>继续执行</button>
+              <button type="button" className="ws-btn" disabled={disabled || statusBusy}
+                onClick={() => void transitionStatus(plan, "completed", "计划已完成")}>完成计划</button>
+            </>
+          ) : null}
+          {plan.status === "completed" ? (
+            <button type="button" className="ws-btn ws-btn-quiet" disabled={disabled || statusBusy}
+              onClick={() => void transitionStatus(plan, "in_progress", "计划已重新激活")}>重新激活</button>
+          ) : null}
+        </span>
+      ) : null}
       {!readOnly && !isCurrent && (plan.archived
         ? <button type="button" className="ws-btn" aria-label={`恢复计划：${title}`} disabled={disabled} onClick={() => choose({ kind: "restore", plan, activate: false })}>恢复计划</button>
         : <button type="button" className="ws-btn" aria-label={other.length > 1 ? `激活计划：${title}` : undefined} disabled={disabled} onClick={() => choose({ kind: "activate", plan })}>激活计划</button>)}
@@ -268,7 +330,15 @@ function ScopedContainers({ projectId, projectRevision, activePlanId, readOnly, 
     {!loading && !readError && items.length === 0 && <p className="ws-meta">本项目还没有计划。</p>}
     {current && <ul className="pm-list" aria-label="当前计划">{renderPlan(current)}</ul>}
     {other.length > 0 && <ul className="pm-list" aria-label="其他计划">{other.map(renderPlan)}</ul>}
-    {archived.length > 0 && <ul className="pm-list" aria-label="归档计划">{archived.map(renderPlan)}</ul>}
+    {history.length > 0 && (
+      <div className="pm-plan-history" aria-label="计划历史">
+        <h4 className="pm-subhead">计划历史（{history.length}）</h4>
+        <p className="ws-meta">已完成、已暂停或已归档的计划；不参与当前执行进度统计。</p>
+        <ul className="pm-list" aria-label="计划历史">
+          {history.map((row) => renderPlan(row))}
+        </ul>
+      </div>
+    )}
     {recovery?.kind === "checking" && !saving && <p role="status">正在核实上次计划创建请求…</p>}
     {recovery?.kind === "unavailable" && !choice && <p role="alert">{recovery.detail}{" "}
       <button type="button" className="ws-btn" disabled={saving} onClick={() => void verifyPending()}>重新核实</button></p>}
@@ -290,10 +360,10 @@ function ScopedContainers({ projectId, projectRevision, activePlanId, readOnly, 
         {choice.kind === "create"
           ? pending ? "先查询上次的创建记录；若尚未提交，沿用同一请求重试。" : "现有计划保留；新计划创建和激活在同一个事务完成。"
           : choice.kind === "abandon" ? "只清除本机待确认状态，不会删除计划或历史回执。"
-            : <>{rows.find(({ plan }) => plan.id === choice.plan.id)?.title} · {choice.plan.name}</>}
-        {choice.kind === "restore" && <label className="pm-plan-restore-choice"><input type="checkbox"
+            : <>{rows.find(({ plan }) => plan.id === choice.plan.id)?.title} · #{choice.plan.id.slice(0, 8)} · {choice.plan.name}</>}
+        {choice.kind === "restore" && <Checkbox className="pm-plan-restore-choice" label="恢复后设为当前计划"
           checked={choice.activate} disabled={saving}
-          onChange={(event) => setChoice({ ...choice, activate: event.target.checked })} />恢复后设为当前计划</label>}
+          onChange={(activate) => setChoice({ ...choice, activate })} />}
         {writeError && <span role="alert"> {writeError}</span>}
       </>}
       confirmLabel={choice.kind === "create" ? (pending ? "核实并继续" : "创建并激活")

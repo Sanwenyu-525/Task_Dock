@@ -26,6 +26,7 @@ vi.mock("../../lib/bridge", async (importOriginal) => ({
 }));
 
 import PlanningWorkspace from "./PlanningWorkspace";
+import * as designApi from "../../lib/developmentFeatureDesign";
 import { ProjectContextProvider, type ProjectContextValue } from "../../workbench/ProjectContext";
 import { usePlanningStore } from "../../store/usePlanningStore";
 import { useGlobalSearchStore } from "../../store/useGlobalSearchStore";
@@ -154,7 +155,7 @@ function seedStore(plans: PlanningProject[]) {
 }
 
 function setIntent(
-  target: { projectId: string; featureId?: string; milestoneId?: string },
+  target: { projectId: string; featureId?: string; milestoneId?: string; planId?: string },
   expired = false,
 ) {
   useUiStore.setState({
@@ -165,6 +166,7 @@ function setIntent(
       projectId: target.projectId,
       featureId: target.featureId,
       milestoneId: target.milestoneId,
+      ...(target.planId ? { planId: target.planId } : {}),
       expiresAt: expired ? Date.now() - 1000 : Date.now() + 15_000,
     },
   });
@@ -238,6 +240,35 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("PlanningWorkspace 精确定位意图（roadmapFocus）", () => {
+  it("正式规划的展开卡片为非当前计划 Feature 打开关联设计，使用该卡实际修订", async () => {
+    const inactive = plan("p-design", "非当前计划", "root-a");
+    const source = { ...feat("f-design", inactive.id, "文件导出"), revision: 12 };
+    mockPlanResolve({ "root-a": "p1" });
+    bridge.planningListProjects.mockResolvedValue([PLAN_A, inactive]);
+    bridge.planningListFeatures.mockImplementation(async (id: string) => id === inactive.id ? [source] : [F1]);
+    bridge.planningListMilestones.mockResolvedValue([]);
+    seedStore([PLAN_A, inactive]);
+    const list = vi.spyOn(designApi, "queryFeatureDesigns").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 10, truncated: false });
+    const write = vi.spyOn(designApi, "writeFeatureDesign").mockRejectedValue(new Error("确认写入服务未响应"));
+    try {
+      render(<WorkspaceHarness initialProjectId="root-a" projects={ROOTS}
+        extra={{ selectedProject: { ...wsProject("root-a"), kind: "development" } }}><PlanningWorkspace initialPlanId="p1" /></WorkspaceHarness>);
+      await waitFor(() => expect(usePlanningStore.getState().loadedForPlan).toBe("p1"));
+      act(() => useUiStore.getState().requestRoadmapFocus({ projectId: "root-a", planId: inactive.id, featureId: source.id }));
+      await screen.findByText("此功能暂无关联设计。");
+      const expectedSource = { workspaceProjectId: "root-a", planningProjectId: inactive.id, featureId: source.id };
+      expect(list).toHaveBeenCalledWith(expect.objectContaining({ ...expectedSource, mode: "linked" }));
+      fireEvent.click(screen.getByRole("button", { name: "新建设计" }));
+      expect((screen.getByRole("textbox", { name: "设计标题" }) as HTMLInputElement).value).toBe(source.title);
+      expect(write).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "创建并关联" }));
+      await waitFor(() => expect(write).toHaveBeenCalledWith(expect.objectContaining({ ...expectedSource, expectedFeatureRevision: 12 })));
+      await screen.findByText(/确认写入服务未响应/);
+    } finally {
+      write.mockRestore(); list.mockRestore();
+    }
+  });
+
   it("定位功能成功：切换项目根 → 解析计划 → 打开功能视图并聚焦", async () => {
     mockPlanResolve({ "root-a": "p1", "root-b": "p2" });
     bridge.planningListProjects.mockResolvedValue([PLAN_A, PLAN_B]);
@@ -862,5 +893,170 @@ describe("PlanningWorkspace 归属校验与定位竞态（ADR-0010 收尾）", (
     expect(usePlanningStore.getState().activePlanId).toBe("p2");
     const tab = screen.getByRole("tab", { name: "功能列表" });
     await waitFor(() => expect(tab.getAttribute("aria-selected")).toBe("true"));
+  });
+});
+
+describe("P2 第三轮：精确定位失败的项目隔离与回退", () => {
+  const PLAN_B_ACTIVE = plan("p2b", "新激活计划", "root-b");
+  const PLAN_C = plan("p3", "C 计划", "root-c");
+  const ROOTS_C = [...ROOTS, wsProject("root-c")];
+
+  function mockFeaturesByPlan() {
+    bridge.planningListFeatures.mockImplementation(async (pid: string) => {
+      if (pid === "p2") return [feat("f9", "p2", "目标功能九")];
+      if (pid === "p2b") return [feat("f9b", "p2b", "回退功能")];
+      if (pid === "p3") return [feat("f9c", "p3", "C 项目功能")];
+      return [F1];
+    });
+  }
+
+  /** 先真实渲染 A 项目并确认 p1 数据就位：这样 A 的选中计划会真实残留在 store。 */
+  async function mountAWithLoadedPlan(
+    plans: PlanningProject[],
+    opts: { roots?: WorkspaceProject[]; controller?: HarnessController } = {},
+  ) {
+    bridge.planningListProjects.mockResolvedValue(plans);
+    bridge.planningListMilestones.mockResolvedValue([]);
+    mockFeaturesByPlan();
+    seedStore(plans);
+    const view = render(
+      <WorkspaceHarness
+        initialProjectId="root-a"
+        projects={opts.roots ?? ROOTS}
+        controller={opts.controller}
+      >
+        <PlanningWorkspace initialPlanId="p1" />
+      </WorkspaceHarness>,
+    );
+    await waitFor(() => expect(usePlanningStore.getState().loadedForPlan).toBe("p1"));
+    // 挂载默认停在总览，这里用 store 事实确认 A 的 Feature 已真实加载。
+    expect(usePlanningStore.getState().features.map((f) => f.title)).toContain("已有功能");
+    return view;
+  }
+
+  it("A → B：B 的有效目标计划成功定位，不保留 A 的 Feature", async () => {
+    mockPlanResolve({ "root-a": "p1", "root-b": "p2" });
+    await mountAWithLoadedPlan([PLAN_A, PLAN_B]);
+
+    act(() =>
+      useUiStore
+        .getState()
+        .requestRoadmapFocus({ projectId: "root-b", featureId: "f9", planId: "p2" }),
+    );
+
+    expect(await screen.findByText("目标功能九")).toBeTruthy();
+    expect(usePlanningStore.getState().activePlanId).toBe("p2");
+    expect(screen.queryByText("已有功能")).toBeNull();
+    expect(intentToast("无法精确定位")).toBe(false);
+  });
+
+  it("A → B：B 的目标计划已删除，清理 A 的选中态并回退到权威 active plan", async () => {
+    mockPlanResolve({ "root-a": "p1", "root-b": "p2b" });
+    await mountAWithLoadedPlan([PLAN_A, PLAN_B_ACTIVE]);
+
+    act(() =>
+      useUiStore
+        .getState()
+        .requestRoadmapFocus({ projectId: "root-b", featureId: "f9", planId: "p2" }),
+    );
+
+    expect(await screen.findByText("回退功能")).toBeTruthy();
+    expect(usePlanningStore.getState().activePlanId).toBe("p2b");
+    // 失败路径不得展示 A 的 Feature，也不得伪造精确定位成功。
+    expect(screen.queryByText("已有功能")).toBeNull();
+    expect(intentToast("目标计划不存在或已被删除")).toBe(true);
+  });
+
+  it("A → B：目标计划属于 A，清理跨项目选中态后回退到 B 的激活计划", async () => {
+    mockPlanResolve({ "root-a": "p1", "root-b": "p2" });
+    await mountAWithLoadedPlan([PLAN_A, PLAN_B]);
+
+    act(() =>
+      useUiStore
+        .getState()
+        // 计划 ID 合法但在 root-a 下：不能把 A 的计划当 B 的计划打开。
+        .requestRoadmapFocus({ projectId: "root-b", featureId: "f9", planId: "p1" }),
+    );
+
+    await waitFor(() => expect(usePlanningStore.getState().activePlanId).toBe("p2"));
+    expect(await screen.findByText("目标功能九")).toBeTruthy();
+    expect(screen.queryByText("已有功能")).toBeNull();
+    expect(intentToast("目标计划不属于该项目")).toBe(true);
+  });
+
+  it("A → B：B 的计划列表读取失败，按权威快照回退且不展示 A 的 Feature", async () => {
+    mockPlanResolve({ "root-a": "p1", "root-b": "p2" });
+    await mountAWithLoadedPlan([PLAN_A]);
+    bridge.planningListProjects.mockRejectedValue(new Error("计划列表读取失败"));
+
+    act(() =>
+      useUiStore
+        .getState()
+        .requestRoadmapFocus({ projectId: "root-b", featureId: "f9", planId: "p2" }),
+    );
+
+    await waitFor(() => expect(usePlanningStore.getState().activePlanId).toBe("p2"));
+    expect(await screen.findByText("目标功能九")).toBeTruthy();
+    expect(screen.queryByText("已有功能")).toBeNull();
+    expect(intentToast("计划列表加载失败")).toBe(true);
+  });
+
+  it("A → B：目标计划已删除且权威快照也失败，进入明确错误态且不展示旧项目 Feature", async () => {
+    mockPlanResolve({ "root-a": "p1", "root-b": "error" });
+    await mountAWithLoadedPlan([PLAN_A]);
+
+    act(() =>
+      useUiStore
+        .getState()
+        .requestRoadmapFocus({ projectId: "root-b", featureId: "f9", planId: "p2" }),
+    );
+
+    expect(await screen.findByText(/项目计划解析失败/)).toBeTruthy();
+    await waitFor(() => expect(usePlanningStore.getState().activePlanId).toBeNull());
+    expect(screen.queryByText("已有功能")).toBeNull();
+    expect(bridge.planningListFeatures).not.toHaveBeenCalledWith("p2");
+  });
+
+  it("回退期间用户再次切换项目：迟到的 B 回退不抢占 C，也不残留 B Feature", async () => {
+    const pendingB = deferred<{
+      project: { id: string; name: string };
+      planId: string | null;
+    }>();
+    bridge.projectHubGetProject.mockImplementation(async (rootId: string) => {
+      if (rootId === "root-b") return pendingB.promise;
+      if (rootId === "root-c") {
+        return { project: { id: "root-c", name: "项目三" }, planId: "p3" };
+      }
+      return { project: { id: rootId, name: "项目一" }, planId: "p1" };
+    });
+    const controller: HarnessController = {};
+    await mountAWithLoadedPlan([PLAN_A, PLAN_B, PLAN_C], {
+      roots: ROOTS_C,
+      controller,
+    });
+
+    act(() =>
+      useUiStore
+        .getState()
+        .requestRoadmapFocus({ projectId: "root-b", featureId: "f9", planId: "gone" }),
+    );
+    await waitFor(() => expect(bridge.projectHubGetProject).toHaveBeenCalledWith("root-b"));
+
+    // 用户手动切到 C：C 的计划解析成为最新代际。
+    await act(async () => {
+      await controller.selectProject!("root-c");
+    });
+    await waitFor(() => expect(usePlanningStore.getState().activePlanId).toBe("p3"));
+    expect(usePlanningStore.getState().features.map((f) => f.title)).toContain("C 项目功能");
+
+    // B 的迟到快照此刻才返回：不得改写 C 的选中计划。
+    await act(async () => {
+      pendingB.resolve({ project: { id: "root-b", name: "项目二" }, planId: "p2" });
+    });
+
+    expect(usePlanningStore.getState().activePlanId).toBe("p3");
+    const titles = usePlanningStore.getState().features.map((f) => f.title);
+    expect(titles).not.toContain("目标功能九");
+    expect(titles).toContain("C 项目功能");
   });
 });

@@ -69,6 +69,23 @@ afterEach(() => {
 });
 
 describe("ProjectWorkspaceHeader · 根目录三态", () => {
+  it("研发页头可更换工作目录，归档后只展示原路径", () => {
+    const onEditRootFolder = vi.fn();
+    const active = project({ kind: "development", rootPath: "D:\\Develop\\Alpha", rootExists: true });
+    const renderFor = (archived: boolean) => <ProjectWorkspaceHeader
+      project={active} profile={WORKSPACE_PROFILES.development}
+      itemsCount={0} linksCount={0} archived={archived} loadError={null}
+      onReload={vi.fn()} onNavigateWorkbench={vi.fn()} onEditRootFolder={onEditRootFolder} />;
+    const view = render(renderFor(false));
+    const edit = screen.getByRole("button", { name: "更换项目工作目录" });
+    expect(edit.textContent).toContain(active.rootPath);
+    fireEvent.click(edit);
+    expect(onEditRootFolder).toHaveBeenCalledTimes(1);
+    view.rerender(renderFor(true));
+    expect(screen.queryByRole("button", { name: "更换项目工作目录" })).toBeNull();
+    expect(screen.getByText("工作目录：" + active.rootPath)).toBeTruthy();
+  });
+
   it("未设置根目录：只有设置入口，不再并列一个同跳转的「项目设置」", () => {
     const onOpenSettings = vi.fn();
     renderHeader({ onOpenSettings });

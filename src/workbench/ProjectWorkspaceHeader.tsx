@@ -1,8 +1,8 @@
-//! 项目工作空间的页头（项目名 / 类型与状态 / 目标与工作目录 / 开发工作台入口）
+//! 项目工作空间的页头（项目名 / 类型与状态 / 描述与工作目录 / 开发工作台入口）
 //! 与只读提示条（已归档、读取失败）。纯展示组件：不持有状态、不发 IPC，
 //! 归档判断、错误重试与导航仍由 ProjectWorkspacePanel 壳层负责。
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode, type Ref } from "react";
 import { AlertCircle, ArrowUpRight, FolderOpen, MoreHorizontal, Settings } from "lucide-react";
 
 import DropdownMenu from "../components/ui/DropdownMenu";
@@ -27,6 +27,10 @@ export interface ProjectWorkspaceHeaderProps {
   onOpenSettings?: () => void;
   /** 已设置根目录时的真实打开入口。 */
   onOpenRootFolder?: () => void;
+  /** 研发项目工作目录：在当前模块打开目录选择器。 */
+  onEditRootFolder?: () => void;
+  /** 可选模块操作位置，紧跟类型和项目状态。 */
+  metaActionHostRef?: Ref<HTMLDivElement>;
 }
 
 export default function ProjectWorkspaceHeader({
@@ -40,6 +44,8 @@ export default function ProjectWorkspaceHeader({
   onNavigateWorkbench,
   onOpenSettings,
   onOpenRootFolder,
+  onEditRootFolder,
+  metaActionHostRef,
 }: ProjectWorkspaceHeaderProps) {
   const [compactActions, setCompactActions] = useState(false);
 
@@ -118,8 +124,8 @@ export default function ProjectWorkspaceHeader({
           />
         ) : null}
       </div>
-    ) : project.devProjectId ? (
-      <button className="ws-btn" onClick={onNavigateWorkbench}>
+    ) : project.devProjectId && !metaActionHostRef ? (
+      <button type="button" className="ws-btn" onClick={onNavigateWorkbench}>
         <ArrowUpRight size={12} /> 开发工作台
       </button>
     ) : null;
@@ -137,21 +143,29 @@ export default function ProjectWorkspaceHeader({
             <span className={`ws-badge ws-badge-${project.status === "archived" ? "planned" : "available"}`}>
               {project.status === "archived" ? "已归档" : "进行中"}
             </span>
+            {metaActionHostRef && <div ref={metaActionHostRef} className="wb-ph-meta-action-host" />}
           </>
         }
         subtitle={
           profile.kind === "development" ? (
             <span className="d1-hero-meta">
               <span className="d1-hero-goal" data-tip={project.note || undefined}>
-                {project.note ? `目标：${project.note}` : "目标：未填写（可在「设置」补充项目概要）"}
+                项目描述：{project.note || "未填写"}
               </span>
-              <span className="d1-hero-split" aria-hidden="true" />
-              <span className="d1-hero-path">
-                <FolderOpen size={13} aria-hidden="true" />
-                <span className="d1-hero-path-text" data-tip={project.rootPath || undefined}>
-                  工作目录：{project.rootPath || "未设置"}
+              {onEditRootFolder && !archived && project.status !== "archived" ? (
+                <button type="button" className="btn ghost small d1-hero-path"
+                  aria-label="更换项目工作目录" data-tip="更换工作目录（选择后需保存）" onClick={onEditRootFolder}>
+                  <FolderOpen size={13} aria-hidden="true" />
+                  <span className="d1-hero-path-text">工作目录：{project.rootPath || "未设置"}</span>
+                </button>
+              ) : (
+                <span className="d1-hero-path">
+                  <FolderOpen size={13} aria-hidden="true" />
+                  <span className="d1-hero-path-text" data-tip={project.rootPath || undefined}>
+                    工作目录：{project.rootPath || "未设置"}
+                  </span>
                 </span>
-              </span>
+              )}
             </span>
           ) : (
             <>

@@ -79,7 +79,7 @@ pub fn workspace_project_save_checked_impl(
         return Err(AppError::Validation("新建项目不能携带起始版本".into()));
     }
 
-    let saved_id = match id {
+    match id {
         None => {
             let summary = crate::project_hub::service::create_project_root(
                 db,
@@ -99,7 +99,7 @@ pub fn workspace_project_save_checked_impl(
                     plan_sort_order: None,
                 },
             )?;
-            summary.id
+            db.with_read(|conn| read_project(conn, &summary.id))
         }
         Some(id) => {
             db.with_transaction(|conn| {
@@ -122,12 +122,11 @@ pub fn workspace_project_save_checked_impl(
                 )?;
                 // 旧数据修复：编辑即收敛，保证项目始终有合法 active 计划。
                 crate::project_hub::service::ensure_project_plan_tx(conn, &id)?;
-                Ok(())
-            })?;
-            id
+                // Read the saved snapshot before releasing the writer transaction.
+                read_project(conn, &id)
+            })
         }
-    };
-    db.with_read(|conn| read_project(conn, &saved_id))
+    }
 }
 
 pub fn workspace_project_get_impl(db: &Db, id: &str) -> AppResult<WorkspaceProject> {

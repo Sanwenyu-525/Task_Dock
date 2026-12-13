@@ -124,10 +124,10 @@ export default function MilestonesView({ onOpenFeatures }: MilestonesViewProps) 
       <div className="planning-toolbar planning-milestones-toolbar">
         <div className="planning-milestones-summary">
           <span>
-            <Flag size={13} aria-hidden="true" /> {milestones.length} 个阶段
+            <Flag size={13} aria-hidden="true" /> {milestones.length} 个计划节点
           </span>
           <span className="planning-muted">
-            完成率按关联功能的完成状态计算；目标日期过期不会自动完成。
+            包含阶段和里程碑，完成率按关联功能计算。
           </span>
         </div>
         <button className="btn sm primary" onClick={() => openEditor(null)}>
@@ -142,7 +142,7 @@ export default function MilestonesView({ onOpenFeatures }: MilestonesViewProps) 
       ) : milestones.length === 0 ? (
         <div className="planning-empty-features">
           <h3>还没有里程碑</h3>
-          <p>用里程碑把功能按阶段组织起来，查看每个阶段的目标日期与完成率。</p>
+          <p>新建里程碑后，可以关联功能并跟踪目标日期和完成率。</p>
           <button className="btn primary" onClick={() => openEditor(null)}>
             <Plus size={14} aria-hidden="true" /> 新建里程碑
           </button>
@@ -192,16 +192,16 @@ export default function MilestonesView({ onOpenFeatures }: MilestonesViewProps) 
                     </button>
                     <button
                       className="icon-btn sm"
-                      data-tip="编辑里程碑"
-                      aria-label={`编辑里程碑 ${m.name}`}
+                      data-tip="编辑计划节点"
+                      aria-label={`编辑计划节点 ${m.name}`}
                       onClick={() => openEditor(m)}
                     >
                       <Pencil size={12} />
                     </button>
                     <button
                       className="icon-btn sm"
-                      data-tip="删除里程碑（不会删除关联功能）"
-                      aria-label={`删除里程碑 ${m.name}`}
+                      data-tip="删除计划节点（不会删除关联功能）"
+                      aria-label={`删除计划节点 ${m.name}`}
                       onClick={() => setDeleting(m)}
                     >
                       <Trash2 size={12} />
@@ -216,20 +216,20 @@ export default function MilestonesView({ onOpenFeatures }: MilestonesViewProps) 
 
       <ConfirmDialog
         open={deleting !== null}
-        title="删除里程碑"
+        title="删除计划节点"
         detail={
           deleting
-            ? `确定删除里程碑「${deleting.name}」？关联的 ${deleting.feature_total} 个功能不会被删除，只会解除与这个里程碑的关联。`
+            ? `确定删除计划节点「${deleting.name}」？关联的 ${deleting.feature_total} 个功能不会被删除，只会解除与这个节点的关联。`
             : ""
         }
         danger
-        confirmLabel="删除里程碑"
+        confirmLabel="删除计划节点"
         onConfirm={() => {
           const m = deleting;
           setDeleting(null);
           if (!m) return;
           deleteMilestone(m.id)
-            .then(() => showToast(`里程碑「${m.name}」已删除`, { kind: "success" }))
+            .then(() => showToast(`计划节点「${m.name}」已删除`, { kind: "success" }))
             .catch((e) => showToast(`删除失败：${String(e)}`, { kind: "error" }));
         }}
         onCancel={() => setDeleting(null)}

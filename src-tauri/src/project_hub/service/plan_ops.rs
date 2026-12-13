@@ -2,6 +2,13 @@
 
 use super::*;
 
+fn require_writable_plan_root(status: &str) -> AppResult<()> {
+    if status == "archived" {
+        return Err(AppError::Validation("已归档项目的计划只读".into()));
+    }
+    Ok(())
+}
+
 /// 在同一事务内切换 active 计划：先清零其余计划，再置一，并同步项目指针。
 ///
 /// 不变量：active 计划不得处于 archived 状态。归档计划必须显式恢复
@@ -19,6 +26,8 @@ pub fn activate_plan_tx(conn: &Connection, plan_id: &str) -> AppResult<String> {
         Some(id) if !id.is_empty() && workspace_exists(conn, id)? => id.to_string(),
         _ => ensure_project_for_plan_tx(conn, plan_id)?,
     };
+    let (root_status, _) = plan_container_root(conn, &project_id)?;
+    require_writable_plan_root(&root_status)?;
     if plan.is_active {
         let current: Option<String> = conn.query_row(
             "SELECT active_plan_id FROM workspace_projects WHERE id=?1",
@@ -64,37 +73,36 @@ pub fn activate_plan(db: &Db, plan_id: &str) -> AppResult<String> {
 /// - 恢复归档计划：只清 `archived`，不自动激活（激活仍需显式调用 `activate_plan`）。
 pub fn archive_plan_tx(conn: &Connection, plan_id: &str, archived: bool) -> AppResult<()> {
     let plan = load_plan_row(conn, plan_id)?;
-    let now = now_iso();
-    if !archived {
-        // The legacy Planning entry uses this same lifecycle operation.
-        // Keep an archived root read-only even when called without the project-hub command.
-        if let Some(project_id) = plan.project_id.as_deref().filter(|id| !id.is_empty()) {
-            let root_status: Option<String> = conn
-                .query_row(
-                    "SELECT status FROM workspace_projects WHERE id=?1",
-                    params![project_id],
-                    |row| row.get(0),
-                )
-                .optional()?;
-            if root_status.as_deref() == Some("archived") {
-                return Err(AppError::Validation("已归档项目的计划只读".into()));
-            }
-        }
-        conn.execute(
-            "UPDATE planning_projects SET archived = 0, updated_at = ?2, revision = revision + 1 WHERE id = ?1 AND archived = 1",
-            params![plan_id, now],
-        )?;
-        return Ok(());
-    }
-    if plan.archived {
+    if archived && plan.archived {
+        // A repeated archive makes no changes, even if the parent is now read-only.
         return Ok(());
     }
     let project_id = plan
         .project_id
         .as_deref()
         .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string);
+        .filter(|s| !s.is_empty());
+    if let Some(project_id) = project_id {
+        // The shared lifecycle operation must keep the actual parent read-only.
+        let root_status: Option<String> = conn
+            .query_row(
+                "SELECT status FROM workspace_projects WHERE id=?1",
+                params![project_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(status) = root_status.as_deref() {
+            require_writable_plan_root(status)?;
+        }
+    }
+    let now = now_iso();
+    if !archived {
+        conn.execute(
+            "UPDATE planning_projects SET archived = 0, updated_at = ?2, revision = revision + 1 WHERE id = ?1 AND archived = 1",
+            params![plan_id, now],
+        )?;
+        return Ok(());
+    }
     let Some(project_id) = project_id else {
         // 尚无项目根的遗留计划：直接归档，补链在下次写入时完成。
         conn.execute(
@@ -166,14 +174,17 @@ pub fn create_project_plan_tx(conn: &Connection, input: CreatePlanInput) -> AppR
     if project_id.is_empty() {
         return Err(AppError::Validation("项目 ID 不能为空".into()));
     }
-    let (project_name, project_description, project_target): (String, String, Option<String>) =
-        conn.query_row(
-            "SELECT name, description, target_date FROM workspace_projects WHERE id = ?1",
+    let (project_name, project_description, project_target, project_status): (
+        String, String, Option<String>, String,
+    ) = conn
+        .query_row(
+            "SELECT name, description, target_date, status FROM workspace_projects WHERE id = ?1",
             params![project_id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .optional()?
         .ok_or_else(|| AppError::NotFound(format!("工作空间项目不存在: {project_id}")))?;
+    require_writable_plan_root(&project_status)?;
     // 名称契约（v87）：项目名称是唯一事实来源，计划名称只是镜像。
     // 允许省略（默认取项目名），但拒绝独立命名——否则项目重命名时
     // 要么覆盖用户自定义名称，要么让两处名称长期互相矛盾。
@@ -253,9 +264,7 @@ fn check_plan_container_write(
     expected_root_revision: i64,
 ) -> AppResult<()> {
     let (status, revision) = plan_container_root(conn, project_id)?;
-    if status == "archived" {
-        return Err(AppError::Validation("已归档项目的计划只读".into()));
-    }
+    require_writable_plan_root(&status)?;
     if revision != expected_root_revision {
         return Err(AppError::Conflict(
             "项目版本已变化，请重新读取后再试".into(),

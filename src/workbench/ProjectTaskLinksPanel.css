@@ -133,6 +133,32 @@
   border-top: 1px solid var(--color-border-subtle);
 }
 
+/* 关联与解除关联共用的行区：短结果自然收尾，长结果只在表内滚动。 */
+.ws-task-table-scroll {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  max-block-size: 24rem;
+  overflow: auto;
+  scroll-padding-block-start: 2.5rem;
+}
+
+.ws-task-table-scroll:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
+}
+
+.ws-task-table-scroll > .ws-task-table-head,
+.ws-task-table-scroll > .ws-task-table-row {
+  min-inline-size: 30rem;
+}
+
+.ws-task-table-scroll > .ws-task-table-head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: var(--z-sticky);
+  background: var(--color-bg-surface);
+}
+
 .ws-task-table-head,
 .ws-task-table-row {
   display: grid;
@@ -169,6 +195,23 @@
   min-width: 0;
   font-size: var(--font-size-12-5);
   color: var(--color-text-primary);
+}
+
+.ws-task-table-scroll .ws-task-name:has(.ws-task-short-id) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  row-gap: 0;
+}
+
+.ws-task-table-scroll .ws-task-short-id {
+  grid-area: 2 / 2;
+  overflow-wrap: anywhere;
+}
+
+.ws-task-name .ws-task-short-id {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-11);
 }
 
 .ws-task-name > span:last-child {
@@ -308,52 +351,53 @@
   }
 }
 
-/* 窄容器（ui-page ≤760px）：表格转为字段信息卡，字段名随行展示；
+/* 窄容器（ui-page ≤760px）：统一来源表保持现有字段信息卡，字段名随行展示；
    标题可换行，操作保留在卡片内，不产生横向滚动。 */
 @container ui-page (max-width: 760px) {
-  .ws-task-table-head {
+  .ws-task-table > .ws-task-table-head {
     display: none;
   }
 
-  .ws-task-table-row {
+  .ws-task-table > .ws-task-table-row,
+  .ws-task-table > .ws-task-table-row.ws-task-source-row {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-1) var(--space-2);
   }
 
-  .ws-task-name {
+  .ws-task-table > .ws-task-table-row .ws-task-name {
     grid-column: 1;
     grid-row: 1;
   }
 
-  .ws-task-table-row > span:last-child {
+  .ws-task-table > .ws-task-table-row > span:last-child {
     grid-column: 2;
     grid-row: 1;
     justify-content: flex-end;
   }
 
   /* 常规行：优先级 / 状态落第二行，截止 / 更新落第三行。 */
-  .ws-task-table-row > span:nth-child(2) {
+  .ws-task-table > .ws-task-table-row > span:nth-child(2) {
     grid-column: 1;
     grid-row: 2;
   }
 
-  .ws-task-table-row > span:nth-child(3) {
+  .ws-task-table > .ws-task-table-row > span:nth-child(3) {
     grid-column: 2;
     grid-row: 2;
     justify-content: flex-end;
   }
 
-  .ws-task-date {
+  .ws-task-table > .ws-task-table-row .ws-task-date {
     grid-column: 1;
     grid-row: 3;
   }
 
-  .ws-task-name > span:last-child {
+  .ws-task-table > .ws-task-table-row .ws-task-name > span:last-child {
     white-space: normal;
     overflow-wrap: anywhere;
   }
 
-  .ws-task-field-label {
+  .ws-task-table > .ws-task-table-row .ws-task-field-label {
     display: inline;
     margin-right: var(--space-1);
     font-size: var(--font-size-micro);
@@ -365,24 +409,28 @@
   }
 
   /* 来源行：计划阶段在窄档恢复显示，与来源 / 状态分两行排布。 */
-  .ws-task-source-row > span:nth-child(4) {
+  .ws-task-table > .ws-task-source-row .ws-task-name {
+    grid-column: 1 / -1;
+  }
+
+  .ws-task-table > .ws-task-source-row > span:nth-child(4) {
     display: revert;
     grid-column: 1;
     grid-row: 3;
   }
 
-  .ws-task-source-row > span:nth-child(2) {
+  .ws-task-table > .ws-task-source-row > span:nth-child(2) {
     grid-column: 1;
     grid-row: 2;
   }
 
-  .ws-task-source-row > span:nth-child(3) {
+  .ws-task-table > .ws-task-source-row > span:nth-child(3) {
     grid-column: 2;
     grid-row: 2;
     justify-content: flex-end;
   }
 
-  .ws-task-source-row > span:last-child {
+  .ws-task-table > .ws-task-source-row > span:last-child {
     grid-column: 2;
     grid-row: 3;
     justify-content: flex-end;

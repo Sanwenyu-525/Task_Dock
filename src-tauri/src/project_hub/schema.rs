@@ -416,3 +416,63 @@ ALTER TABLE project_deliverables ADD COLUMN reject_reason TEXT NOT NULL DEFAULT 
 ALTER TABLE project_deliverables ADD COLUMN rejected_at TEXT;
 "#,
 );
+
+/// v164（GPM-01）：结构化目标支持优先级、目标日期、当前值与研发阶段关联，
+/// 并新增目标 ↔ 玩家需求 / 制作事项的弱引用关联表。
+///
+/// 设计约束：
+/// - 只追加列与一张关联表，不改写既有目标行；`priority` 默认 P1 与功能优先级同口径；
+/// - `lifecycle_stage_key` 只存阶段 key（研发生命周期唯一事实来源仍是 `game_lifecycle_activity`），
+///   这里不做第二份阶段表，也不复制阶段状态；
+/// - 关联表使用弱引用（不建外键到 `game_requirements` / `workspace_items`），
+///   来源对象删除后由读取方如实显示「来源已删除」，与 `game_requirement_links` 同一策略；
+/// - `project_id` 外键保证目标删除/项目删除时关联行一并清理，不会留下跨项目悬挂关系。
+pub const MIGRATION_164: (i64, &str) = (
+    164,
+    r#"
+ALTER TABLE project_goals ADD COLUMN priority TEXT NOT NULL DEFAULT 'P1'
+  CHECK (priority IN ('P0','P1','P2'));
+ALTER TABLE project_goals ADD COLUMN target_date TEXT;
+ALTER TABLE project_goals ADD COLUMN current_value REAL;
+ALTER TABLE project_goals ADD COLUMN lifecycle_stage_key TEXT NOT NULL DEFAULT ''
+  CHECK (lifecycle_stage_key IN ('','concept','pre_production','prototype','vertical_slice',
+                                 'alpha','beta','rc','release'));
+
+CREATE TABLE project_goal_links (
+  project_id TEXT NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
+  goal_id TEXT NOT NULL REFERENCES project_goals(id) ON DELETE CASCADE,
+  target_kind TEXT NOT NULL CHECK (target_kind IN ('requirement','item')),
+  target_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (goal_id, target_kind, target_id)
+);
+CREATE INDEX idx_pg_link_goal ON project_goal_links(goal_id, target_kind);
+CREATE INDEX idx_pg_link_target ON project_goal_links(project_id, target_kind, target_id);
+"#,
+);
+
+/// v165（GPM-01）：计划 ↔ 结构化目标关联。
+///
+/// 为什么单独建表而不是复用 `project_goal_links`：
+/// - 那张表的 `target_kind` 只允许 requirement / item，是目标的外向引用；
+/// - 计划关联是「计划聚合选择要推进哪些目标」的独立关系，反向读取必须按 `plan_id`
+///   直接命中，不能被目标侧编辑无意清空；
+/// - 计划名称/说明/日期仍是项目根镜像（ADR-0010/0011），此表只存关系，不复制任何
+///   目标字段或计划状态。
+///
+/// 弱引用策略：`plan_id` 不建外键（计划只归档不硬删，且历史孤儿计划可能无项目根）；
+/// `goal_id` 与 `project_id` 建外键，删除目标/项目时关联行自动清理。
+pub const MIGRATION_165: (i64, &str) = (
+    165,
+    r#"
+CREATE TABLE project_plan_goal_links (
+  project_id TEXT NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
+  plan_id TEXT NOT NULL,
+  goal_id TEXT NOT NULL REFERENCES project_goals(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (plan_id, goal_id)
+);
+CREATE INDEX idx_ppg_link_project ON project_plan_goal_links(project_id, plan_id);
+CREATE INDEX idx_ppg_link_goal ON project_plan_goal_links(project_id, goal_id);
+"#,
+);

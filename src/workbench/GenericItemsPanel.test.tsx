@@ -353,6 +353,32 @@ describe("GenericItemsPanel 小说统计与 kind 隔离", () => {
 });
 
 describe("GenericItemsPanel 游戏制作事项入口", () => {
+  it("自定义阶段 all 与全部阶段分别筛选", () => {
+    render(<GenericItemsPanel {...props({
+      kind: "game",
+      itemsNoun: "制作事项",
+      items: [
+        { ...todoItem, title: "全量命名阶段的事项", stage: "all" },
+        { ...doneItem, title: "带前缀阶段的事项", stage: "stage:all" },
+      ],
+    })} />);
+    const list = within(within(screen.getByRole("region", { name: "制作事项清单" })).getByRole("list"));
+    const select = screen.getByRole("combobox", { name: "事项阶段筛选" });
+    fireEvent.click(select);
+    fireEvent.click(screen.getByRole("option", { name: "all" }));
+    expect(list.getByText("全量命名阶段的事项")).toBeTruthy();
+    expect(list.queryByText("带前缀阶段的事项")).toBeNull();
+
+    fireEvent.click(select);
+    fireEvent.click(screen.getByRole("option", { name: "stage:all" }));
+    expect(list.queryByText("全量命名阶段的事项")).toBeNull();
+    expect(list.getByText("带前缀阶段的事项")).toBeTruthy();
+
+    fireEvent.click(select);
+    fireEvent.click(screen.getByRole("option", { name: "全部阶段" }));
+    expect(list.getByText("全量命名阶段的事项")).toBeTruthy();
+    expect(list.getByText("带前缀阶段的事项")).toBeTruthy();
+  });
   it("统一页创建、编辑展示分类/负责人/进度，使用 saveItem 而非快速添加", async () => {
     const onSaveItem = vi.fn(async () => "ok" as const);
     const onAddItem = vi.fn(async () => "ok" as const);

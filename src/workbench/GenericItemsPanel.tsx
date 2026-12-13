@@ -148,7 +148,7 @@ function GenericItemsPanelContent({
     const filtered = items.filter((item) => {
       if (query && !item.title.toLowerCase().includes(query)) return false;
       if (itemStatusFilter !== "all" && item.status !== itemStatusFilter) return false;
-      if (itemStageFilter !== "all" && (item.stage || "") !== itemStageFilter) return false;
+      if (itemStageFilter !== "all" && "stage:" + (item.stage || "") !== itemStageFilter) return false;
       return true;
     });
     const groups = new Map<string, WorkspaceItem[]>();
@@ -249,7 +249,7 @@ function GenericItemsPanelContent({
                     value={itemStageFilter}
                     options={[
                       { value: "all", label: "全部阶段" },
-                      ...itemStageOptions.map((stage) => ({ value: stage, label: stage })),
+                      ...itemStageOptions.map((stage) => ({ value: "stage:" + stage, label: stage })),
                     ]}
                     onChange={setItemStageFilter}
                     ariaLabel="事项阶段筛选"

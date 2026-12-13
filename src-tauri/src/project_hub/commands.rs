@@ -15,7 +15,6 @@ use crate::error::{AppError, AppResult};
 
 use super::resources::{self, CapabilityResourceLink, ResourceCandidate, ResourceLinkInput};
 use super::service::{self, CreateProjectInput, ProjectHubSnapshot, ProjectSummary};
-
 fn background_error(context: &str, error: tauri::Error) -> AppError {
     AppError::Unavailable(format!("{context}: {error}"))
 }
@@ -383,6 +382,29 @@ pub async fn project_hub_goal_delete(
     })
     .await
     .map_err(|error| background_error("删除目标失败", error))?
+}
+
+/// 仅当期望的关联集合仍为当前版本时，整体替换计划的关联目标。
+#[tauri::command]
+pub async fn project_hub_plan_goals_set(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    plan_id: String,
+    expected_goal_ids: Vec<String>,
+    goal_ids: Vec<String>,
+) -> AppResult<Vec<String>> {
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service::set_plan_goals(
+            db.as_ref(),
+            &project_id,
+            &plan_id,
+            expected_goal_ids,
+            goal_ids,
+        )
+    })
+    .await
+    .map_err(|error| background_error("更新计划关联目标失败", error))?
 }
 
 // ── 能力需求（v126）────────────────────────────────────────────────

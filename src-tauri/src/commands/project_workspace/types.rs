@@ -108,6 +108,12 @@ pub struct NovelChapterSummary {
     pub title: String,
     /// 非空白字符数，由正文保存时更新。
     pub word_count: i64,
+    /// 作者设置的本章目标；未设置为 null，不从全书或场景目标推导。
+    #[serde(default)]
+    pub target_words: Option<i64>,
+    /// 章级目标独立版本；正文保存、移动和改名不推进此版本。
+    #[serde(default)]
+    pub goal_revision: i64,
     pub sort_order: i64,
     pub created_at: String,
     pub updated_at: String,

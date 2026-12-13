@@ -15,16 +15,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
+  ClipboardCheck,
   Code2,
   FolderKanban,
   FolderOpen,
   GitBranch,
+  History,
+  Link2,
+  Package,
   Pencil,
   RefreshCw,
   Trash2,
 } from "lucide-react";
 
-import { CollapsibleSection, ConfirmDialog, DatePicker, Select, WorkspaceState } from "../components/ui";
+import { CollapsibleSection, ConfirmDialog, DatePicker, InlineDisclosure, Select, StatusBadge, WorkspaceState } from "../components/ui";
 import { useProjectOperationRefresh } from "../hooks/useProjectOperationRefresh";
 import { useModuleGuard } from "../lib/moduleGuard";
 import type { DevProject, WorkspaceKind, WorkspaceProject } from "../lib/bridge";
@@ -49,6 +53,8 @@ import "./ProjectSettingsPanel.css";
 
 export interface ProjectSettingsPanelProps {
   project: WorkspaceProject;
+  initialSection?: "devProject";
+  onNavigateWorkbench?: () => void;
   /** 项目已归档：项目信息只读，保存/编辑入口禁用。 */
   archived: boolean;
   profile: WorkspaceProfile;
@@ -66,9 +72,18 @@ export interface ProjectSettingsPanelProps {
 
 type RootRefreshMode = "read" | "write-recovery" | "committed";
 const PROJECT_ROOT_OPERATIONS = ["project"];
+const WORKSPACE_CONFIG_ROWS = [
+  { icon: GitBranch, label: "自动关联 Git 分支", description: "按当前分支自动标记开发事项与构建记录", state: "未接入" },
+  { icon: Package, label: "构建产物存放目录", description: "台账只登记路径与校验值，不复制产物", state: "未接入" },
+  { icon: ClipboardCheck, label: "测试报告存放目录", description: "检查结果来自构建台账", state: "未接入" },
+  { icon: History, label: "最大构建记录保留", description: "保留策略与清理在全局设置里维护", state: "全局设置" },
+  { icon: Link2, label: "任务与开发事项联动", description: "关联任务与开发事项是两种对象，不互相替代", state: "未接入" },
+] as const;
 
 export default function ProjectSettingsPanel({
   project,
+  initialSection,
+  onNavigateWorkbench,
   archived,
   profile,
   devProjects,
@@ -80,6 +95,7 @@ export default function ProjectSettingsPanel({
   isCurrentProject,
   openFolder,
 }: ProjectSettingsPanelProps) {
+  const isDevelopment = profile.kind === "development";
   const [editingRevision, setEditingRevision] = useState<number | null>(null);
   const editing = editingRevision !== null;
   const [editName, setEditName] = useState("");
@@ -202,6 +218,20 @@ export default function ProjectSettingsPanel({
     setEditingRevision(revision);
     setConfirmDelete(false);
   }, [project, onNotice]);
+
+  const devField = useRef<HTMLDivElement>(null);
+  const openingDevProject = useRef(initialSection === "devProject" && !archived && profile.kind === "development");
+  useEffect(() => {
+    if (!openingDevProject.current || archived) return;
+    if (!editing) {
+      startEdit();
+      return;
+    }
+    openingDevProject.current = false;
+    const trigger = devField.current?.querySelector<HTMLElement>('[role="combobox"]');
+    trigger?.focus({ preventScroll: true });
+    trigger?.scrollIntoView?.({ block: "center" });
+  }, [archived, editing, startEdit]);
 
   const pickEditRoot = useCallback(async () => {
     const result = await pickFolder({
@@ -408,7 +438,7 @@ export default function ProjectSettingsPanel({
   });
 
   return (
-    <div className="ws-settings" aria-busy={busy}>
+    <div className={isDevelopment ? "ws-settings ws-settings--development" : "ws-settings"} aria-busy={busy}>
       <div className="ws-settings-main">
         <section className="ws-card ws-settings-info">
           <header className="ws-card-head ws-settings-info-head">
@@ -421,7 +451,7 @@ export default function ProjectSettingsPanel({
             {!editing && (
               <button
                 type="button"
-                className="ws-btn ws-settings-edit"
+                className="btn ghost ws-settings-edit"
                 onClick={startEdit}
                 disabled={archived}
                 data-tip={archived ? "项目已归档，恢复后可编辑项目信息" : undefined}
@@ -461,7 +491,7 @@ export default function ProjectSettingsPanel({
                         {project.rootExists ? (
                           <button
                             type="button"
-                            className="ws-btn ws-settings-inline-btn"
+                            className="btn ghost ws-settings-inline-btn"
                             onClick={() => void openFolder(project.rootPath)}
                           >
                             <FolderOpen size={12} /> 打开目录
@@ -532,19 +562,26 @@ export default function ProjectSettingsPanel({
                 )}
               </div>
               <div className="ws-gap" />
-              <Select
-                value={editDev}
-                options={devProjects.map((d) => ({
-                  value: d.id,
-                  label: `${d.name}${d.exists ? "" : "（目录失效）"}`,
-                  hint: d.rootPath,
-                }))}
-                onChange={(v) => setEditDev(v)}
-                block
-                placeholder="不关联开发项目"
-                ariaLabel="关联开发项目"
-              />
-              <div className="ws-meta">Git 探测与开发工作台都使用这里登记的开发项目根目录。</div>
+              <div ref={devField} className="ws-settings-dev-field">
+                <span className="ws-meta">关联开发项目</span>
+                <Select
+                  value={editDev}
+                  options={devProjects.map((d) => ({
+                    value: d.id,
+                    label: `${d.name}${d.exists ? "" : "（目录失效）"}`,
+                    hint: d.rootPath,
+                  }))}
+                  onChange={(v) => setEditDev(v)}
+                  block
+                  placeholder="不关联开发项目"
+                  ariaLabel="关联开发项目"
+                />
+                {devProjects.length ? <div className="ws-meta">选择开发项目后保存，Git 和构建记录将从其根目录读取。</div> :
+                  <div className="ws-meta">
+                    请先在开发工作台中点「新建项目」登记仓库目录，返回这里刷新并选择。
+                    {onNavigateWorkbench && <button type="button" className="ws-btn" onClick={onNavigateWorkbench}>去开发工作台</button>}
+                  </div>}
+              </div>
               <div className="ws-gap" />
               <textarea
                 className="ws-textarea"
@@ -562,7 +599,7 @@ export default function ProjectSettingsPanel({
                 >
                   <CheckCircle2 size={12} /> 保存
                 </button>
-                <button type="button" className="ws-btn" onClick={discardEdits}>
+                <button type="button" className="btn ghost" onClick={discardEdits}>
                   取消
                 </button>
                 {devProjects.length === 0 && (
@@ -580,14 +617,13 @@ export default function ProjectSettingsPanel({
             <div className="ws-settings-info-title">
               <h3>项目目标资料</h3>
               <span className="ws-meta">
-                项目根字段（`workspace_projects`）：目标、描述、目标日期。写入走
-                `planning_update_project_root`，并携带项目根 revision；与上面的项目信息保存是两次独立事务。
+                在这里维护项目目标、描述和目标日期。目标资料和上方的项目信息需分别保存。
               </span>
             </div>
             {!editingRoot && (
               <button
                 type="button"
-                className="ws-btn ws-settings-edit"
+                className="btn ghost ws-settings-edit"
                 onClick={startEditRoot}
                 disabled={archived || rootBusy || rootInfoLoading || rootRecovery !== "read" || !rootInfo}
                 data-tip={
@@ -689,7 +725,7 @@ export default function ProjectSettingsPanel({
                 >
                   <CheckCircle2 size={12} /> 保存目标资料
                 </button>
-                <button type="button" className="ws-btn" disabled={rootBusy} onClick={discardRootEdit}>
+                <button type="button" className="btn ghost" disabled={rootBusy} onClick={discardRootEdit}>
                   取消
                 </button>
               </div>
@@ -699,17 +735,16 @@ export default function ProjectSettingsPanel({
                 </p>
               ) : null}
               {rootSaveError && rootInfo && rootRecovery === "read" && (
-                <details className="ws-meta">
-                  <summary>查看已重新读取的项目目标资料</summary>
+                <InlineDisclosure className="ws-meta" title="查看已重新读取的项目目标资料">
                   <dl className="ws-fact-list">
                     <div className="ws-fact"><dt>项目目标</dt><dd>{rootInfo.goal || "未填写"}</dd></div>
                     <div className="ws-fact"><dt>目标日期</dt><dd>{rootInfo.targetDate || "未设置"}</dd></div>
                     <div className="ws-fact"><dt>项目描述</dt><dd>{rootInfo.description || "未填写"}</dd></div>
                   </dl>
-                </details>
+                </InlineDisclosure>
               )}
               <div className="ws-meta">
-                保存携带项目根 revision {rootInfo?.revision ?? "—"}；若在别处已修改，会按冲突拒绝并保留这里的草稿。
+                当前版本 {rootInfo?.revision ?? "—"}。如其他地方已更新，保存会暂停并保留你的草稿。
               </div>
             </div>
           )}
@@ -720,7 +755,7 @@ export default function ProjectSettingsPanel({
             <div className="ws-settings-info-title">
               <h3>工作空间能力（{profile.label}）</h3>
               <span className="ws-meta">
-                本项目启用的工作空间能力；状态来自声明式能力清单，入口按状态闸门渲染。
+                查看本项目可使用的功能和使用限制。
               </span>
             </div>
             <span className="ws-badge ws-badge-soft">声明式</span>
@@ -750,13 +785,11 @@ export default function ProjectSettingsPanel({
             title="完整能力清单"
             description={`共 ${capabilityStats.total} 项能力，按声明式清单逐项列出。`}
             badge={
-              capabilityStats.needsAttention > 0 ? (
-                <span className="ws-badge ws-badge-limited">
-                  {capabilityStats.needsAttention} 项需关注
-                </span>
-              ) : (
-                <span className="ws-badge ws-badge-available">全部可用</span>
-              )
+              capabilityStats.needsAttention === 0
+                ? "全部可用"
+                : capabilityStats.needsAttention === capabilityStats.limited
+                  ? `${capabilityStats.limited} 项受限`
+                  : `${capabilityStats.needsAttention} 项非完全可用`
             }
             defaultExpanded={false}
           >
@@ -792,15 +825,15 @@ export default function ProjectSettingsPanel({
             <div className="ws-settings-info-title">
               <h3>成员与权限</h3>
               <span className="ws-meta">
-                本机单用户运行模式；成员邀请、角色分工与权限矩阵依赖账号体系，当前未接入。
+                当前仅限本机用户管理此项目。
               </span>
             </div>
             <span className="ws-badge ws-badge-soft">单用户</span>
           </header>
           <WorkspaceState
             kind="unavailable"
-            title="暂无成员与权限模型"
-            hint="本项目由当前本机用户独占管理；这里不展示虚构成员、角色、职责或权限范围。多成员协作与账号体系属于后续版本，本页不提供伪造入口。"
+            title="暂不支持成员协作"
+            hint="当前无法邀请成员或为其他用户分配角色与权限。"
             testId="settings-members-single-user"
           />
         </section>
@@ -812,12 +845,12 @@ export default function ProjectSettingsPanel({
               <h3>仓库与目录配置</h3>
               <span className="ws-meta">Git 探测、构建台账与开发工作台都使用这里的根目录。</span>
             </div>
-            <div className="ws-settings-repo-actions">
+            {profile.kind !== "development" && <div className="ws-settings-repo-actions">
               <button
                 type="button"
                 className="ws-btn"
                 disabled
-                data-tip="P2-B：附加仓库管理需要 dev_project 写接口，本阶段未接入"
+                data-tip="附加仓库管理尚未接入"
               >
                 添加仓库
               </button>
@@ -825,20 +858,20 @@ export default function ProjectSettingsPanel({
                 type="button"
                 className="ws-btn"
                 disabled
-                data-tip="P2-B：Worktree 管理需要新的读写接口，本阶段未接入"
+                data-tip="Worktree 管理尚未接入"
               >
                 管理 Worktree
               </button>
-            </div>
+            </div>}
           </header>
           {profile.kind === "development" ? (
             <p className="ws-meta" data-testid="settings-dev-extra-repos-p2b">
-              附加仓库管理（添加/移除主仓库之外的仓库）规划在 P2-B；本阶段只读展示已登记开发项目，不提供可点击的假入口。
+              在「项目信息」中编辑关联的开发项目。此处仅列出已登记的目录。
             </p>
           ) : null}
           {devProjects.length === 0 ? (
             <div className="ws-meta">
-              还没有登记开发项目；在上方「项目信息 → 关联开发项目」中选择或新建。
+              尚无可选项目。请先到开发工作台登记仓库，再回到「项目信息」选择并保存。
             </div>
           ) : (
             <div className="ws-settings-repo-list">
@@ -858,16 +891,16 @@ export default function ProjectSettingsPanel({
                   </div>
                   <span
                     className="ws-settings-repo-branch"
-                    data-tip="分支与领先/落后需要新的只读接口，本轮未接入"
+                    data-tip="分支与 Worktree 状态请在「仓库与风险」查看"
                   >
                     <GitBranch size={12} aria-hidden="true" /> 分支未读取
                   </span>
                   <span className={`ws-badge ${repo.exists ? "ws-badge-available" : "ws-badge-limited"}`}>
-                    {repo.exists ? "已连接" : "目录失效"}
+                    {repo.exists ? "目录可用" : "目录失效"}
                   </span>
                   <button
                     type="button"
-                    className="ws-btn ws-settings-inline-btn"
+                    className="btn ghost ws-settings-inline-btn"
                     disabled={!repo.exists}
                     onClick={() => void openFolder(repo.rootPath)}
                   >
@@ -878,7 +911,7 @@ export default function ProjectSettingsPanel({
             </div>
           )}
           <div className="ws-meta">
-            分支同步与 Worktree 清单需要新的只读接口；本页不猜领先/落后数字。
+            {profile.kind === "development" ? "查看分支和 Worktree 状态，请前往「仓库与风险」。" : "此处不显示分支同步状态和 Worktree 清单。"}
           </div>
         </section>
 
@@ -888,17 +921,17 @@ export default function ProjectSettingsPanel({
             <div className="ws-settings-info-title">
               <h3>数据与安全</h3>
               <span className="ws-meta">
-                工作空间只读消费数据；备份、剪贴板过滤等开关在全局「设置」维护。
+                在全局「设置」中管理备份和剪贴板过滤。
               </span>
             </div>
             <span className="ws-badge ws-badge-soft">本机存储</span>
           </header>
           <div className="ws-settings-security-list">
             {[
-              ["项目数据", "事项、关联与实例布局由本机 SQLite 管理；本页不展示数据库路径。", "本机"],
+              ["项目数据", "事项、关联和工作空间布局保存在本机。", "本机"],
               ["Git 探测", "只读探测，超时即降级；探测快照仅存本机，不跨机同步、不作验收依据。", "只读"],
               ["敏感信息保护", "剪贴板管线负责排除应用与敏感过滤，日志不记录正文与完整路径。", "全局设置"],
-              ["备份与保留", "自动备份、保留天数与构建记录上限在全局设置中配置，本页不提供第二套开关。", "全局设置"],
+              ["备份与保留", "在全局设置中调整自动备份、保留天数与构建记录上限。", "全局设置"],
             ].map(([label, desc, state]) => (
               <div className="ws-settings-security-row" key={label}>
                 <span className="ws-settings-security-label">{label}</span>
@@ -919,37 +952,39 @@ export default function ProjectSettingsPanel({
       </div>
 
       <aside className="ws-settings-col ws-settings-aside" aria-label="辅助配置">
-        <div className="ws-settings-aside-head">
-          <span className="ws-settings-aside-label">辅助配置</span>
-          <span className="ws-meta">只读说明与项目级写操作分开呈现，避免与左主区配置混淆。</span>
-        </div>
+        {!isDevelopment && (
+          <div className="ws-settings-aside-head">
+            <span className="ws-settings-aside-label">辅助配置</span>
+            <span className="ws-meta">只读说明与项目级写操作分开呈现，避免与左主区配置混淆。</span>
+          </div>
+        )}
 
-        {/* 工作空间配置：原型五项都需要独立设置键，本轮不新增契约，只如实标归属。 */}
-        <section
-          className="ws-card ws-settings-workspace"
-          aria-label="工作空间配置"
-          data-mode="readonly"
-        >
-          <header className="ws-card-head">
+        <section className="ws-card ws-settings-workspace" aria-label="工作空间配置" data-mode="readonly">
+          <header className={isDevelopment ? "ws-card-head ws-settings-info-head" : "ws-card-head"}>
             <div className="ws-settings-info-title">
               <h3>工作空间配置</h3>
-              <span className="ws-meta">
-                这五项没有项目级设置键；由全局「设置」统一维护，本页只说明归属。
-              </span>
+              <span className="ws-meta">{isDevelopment
+                ? "查看配置归属与接入状态，本页不可修改。"
+                : "以下选项暂不支持按项目单独设置。"}</span>
             </div>
-            <span className="ws-badge ws-badge-soft">只读</span>
+            {isDevelopment
+              ? <StatusBadge tone="neutral" size="sm">只读</StatusBadge>
+              : <span className="ws-badge ws-badge-soft">只读</span>}
           </header>
           <div className="ws-settings-config-list">
-            {[
-              ["自动关联 Git 分支", "按当前分支自动标记开发事项与构建记录", "未接入"],
-              ["构建产物存放目录", "台账只登记路径与校验值，不复制产物", "未接入"],
-              ["测试报告存放目录", "检查记录引用台账 task check 的结果", "未接入"],
-              ["最大构建记录保留", "保留策略与清理在全局设置里维护", "全局设置"],
-              ["任务与开发事项联动", "关联任务与开发事项是两种对象，不互相替代", "未接入"],
-            ].map(([label, desc, state]) => (
+            {WORKSPACE_CONFIG_ROWS.map(({ icon: Icon, label, description, state }) => isDevelopment ? (
+              <div className="setting-row ws-settings-config-summary" key={label}>
+                <div className="ws-settings-config-icon" aria-hidden="true"><Icon size={16} /></div>
+                <div className="ws-settings-config-copy">
+                  <span className="ws-settings-config-label">{label}</span>
+                  <span className="ws-meta">{description}</span>
+                </div>
+                <StatusBadge tone={state === "全局设置" ? "info" : "neutral"} size="sm">{state}</StatusBadge>
+              </div>
+            ) : (
               <div className="ws-settings-config-row" key={label}>
                 <span className="ws-settings-config-label">{label}</span>
-                <span className="ws-meta">{desc}</span>
+                <span className="ws-meta">{description}</span>
                 <span className="ws-badge ws-badge-soft">{state}</span>
               </div>
             ))}

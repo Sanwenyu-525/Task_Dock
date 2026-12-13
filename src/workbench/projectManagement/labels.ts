@@ -5,6 +5,7 @@
  * 缺口是**派生量**，不落库；未评估必须显示「待评估」，不得显示成「无缺口」或 0。
  */
 
+import { formatLocalizedDate } from "../../i18n/format";
 import type { ProjectHubCapability, ProjectHubDeliverable } from "../../lib/bridge";
 
 export const NECESSITY_LABELS: Readonly<Record<string, string>> = {
@@ -305,5 +306,5 @@ export function matchesQuery(haystack: readonly (string | null | undefined)[], q
 
 export function formatShortDate(value: string | null | undefined): string {
   if (!value) return "—";
-  return value.slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : formatLocalizedDate(value) || "—";
 }

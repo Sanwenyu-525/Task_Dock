@@ -71,8 +71,9 @@ describe("featureRegistry 契约", () => {
     ).map((definition) => definition.id);
     // 白名单：新增 release 必须同时确认「离开后可丢失筛选/滚动位置」。
     expect(release.sort()).toEqual(
-      ["page:capability", "page:diagnostics", "page:help", "page:history", "page:resource"].sort(),
+      ["page:diagnostics", "page:help", "page:history", "page:resource"].sort(),
     );
+    expect(definitionsById.get("page:capability")?.instance).toBe("keep");
   });
 
   it("主窗口按需加载的入口都指向已登记功能", () => {

@@ -43,12 +43,39 @@ pub struct ProjectGoal {
     pub sort_order: i64,
     /// 行级乐观并发版本（v126）：只随本行写入递增，与项目根 / 计划 revision 独立。
     pub revision: i64,
+    /// 优先级（v164）：P0 / P1 / P2，与规划功能同一口径。
+    pub priority: String,
+    /// 目标日期（v164）：YYYY-MM-DD 或 null；null 表示尚未设定，不用假日期占位。
+    pub target_date: Option<String>,
+    /// 当前值（v164）：与 `target_value` / `unit` 组成可衡量进度；null 表示尚未记录。
+    pub current_value: Option<f64>,
+    /// 关联的研发生命周期阶段 key（v164）：空串 = 不关联。
+    /// 阶段状态的唯一事实来源仍是游戏生命周期活动，不在这里复制状态。
+    pub lifecycle_stage_key: String,
+    pub created_at: String,
+    pub updated_at: String,
+    /// 目标关联的玩家需求 / 制作事项（弱引用，来源删除后 title 为 null）。
+    pub links: Vec<ProjectGoalLink>,
+}
+
+/// 目标关联对象（v164）：只保存来源身份，标题在读取时按项目作用域解析。
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectGoalLink {
+    /// `requirement` | `item`
+    pub target_kind: String,
+    pub target_id: String,
+    /// 解析到的来源标题；`None` = 来源已删除或已脱离当前项目。
+    pub title: Option<String>,
+    pub created_at: String,
 }
 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectPhase {
     pub id: String,
+    /// 乐观并发版本来自 planning_milestones，而不是活跃计划或项目根。
+    pub revision: i64,
     pub name: String,
     pub description: String,
     pub target_date: Option<String>,
@@ -65,6 +92,8 @@ pub struct ProjectPhase {
 #[serde(rename_all = "camelCase")]
 pub struct ProjectMilestone {
     pub id: String,
+    /// 乐观并发版本来自本里程碑行。
+    pub revision: i64,
     pub name: String,
     pub description: String,
     pub target_date: Option<String>,
@@ -171,6 +200,8 @@ pub struct ProjectEventItem {
 pub struct ProjectHubSnapshot {
     pub project: ProjectSummary,
     pub plan_id: Option<String>,
+    /// 当前计划关联的结构化目标 ID（v165）；只读关系，不复制目标字段。
+    pub active_plan_goal_ids: Vec<String>,
     pub goals: Vec<ProjectGoal>,
     pub phases: Vec<ProjectPhase>,
     pub milestones: Vec<ProjectMilestone>,

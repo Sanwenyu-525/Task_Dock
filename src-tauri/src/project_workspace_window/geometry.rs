@@ -436,9 +436,12 @@ pub(crate) fn clamp_into_area(
         area.height as f64 / scale,
     )));
     let margin = (window_layout::WORK_AREA_MARGIN * scale).round() as i32;
-    let max_w = (area.width - margin * 2).max(1);
+    // 工作台宽度 960 是产品级硬下限：恢复几何时也不能把保存的窄窗口带回来。
+    let hard_min_w =
+        ((plan.min.width.max(window_layout::WORKBENCH_MIN_WIDTH) * scale).round() as i32).max(1);
+    let max_w = (area.width - margin * 2).max(1).max(hard_min_w);
     let max_h = (area.height - margin * 2).max(1);
-    let min_w = ((plan.min.width * scale).round() as i32).min(max_w);
+    let min_w = hard_min_w.min(max_w);
     let min_h = ((plan.min.height * scale).round() as i32).min(max_h);
     let w = (rect.w as i32).clamp(min_w.max(1), max_w);
     let h = (rect.h as i32).clamp(min_h.max(1), max_h);
@@ -460,7 +463,8 @@ pub(crate) fn restore_geometry(app: &AppHandle, win: &WebviewWindow, db: &Db) {
         // 旧实现按物理像素写 1180×760：125% 缩放下实际是 944×608 DIP，
         // 首次打开就低于最小尺寸，窗口被系统钳制后位置还会偏离中心。
         let plan = window_layout::plan_for_window(win);
-        if let Err(error) = win.set_size(plan.default_logical()) {
+        let width = plan.default.width.max(window_layout::WORKBENCH_MIN_WIDTH);
+        if let Err(error) = win.set_size(tauri::LogicalSize::new(width, plan.default.height)) {
             tracing::warn!("首次打开设置工作台默认尺寸失败: {error}");
         }
         let _ = win.center();

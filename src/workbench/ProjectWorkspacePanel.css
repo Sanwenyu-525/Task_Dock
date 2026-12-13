@@ -26,10 +26,17 @@
 
 /* ── 一级/二级导航：改用公共 SectionNavigation，样式见 section-navigation.css ── */
 
+/* 写作子导航与工作台分开，避免选中线贴住正文边框。 */
+.ws-novel-writing-subnav {
+  margin-block-end: var(--space-3);
+}
+
 /* ── 小说概览 ─────────────────────────────────────────────────────── */
 .ws-overview-novel {
   display: flex;
   flex-direction: column;
+  /* 共享概览用于横排，会换列；小说纵排 + 内联尺寸容器不能继承它。 */
+  flex-wrap: nowrap;
   align-items: stretch;
   gap: var(--space-3);
   min-width: 0;
@@ -41,7 +48,7 @@
   justify-content: space-between;
   gap: var(--space-3-5);
   flex-wrap: wrap;
-  padding: var(--space-3-5);
+  padding: var(--card-pad-y) var(--card-pad-x);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background:
@@ -81,7 +88,7 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-auto-rows: min-content;
-  gap: var(--space-2);
+  gap: var(--space-3-5);
   /* 覆盖 workbench.css 的 `flex: 1 1 340px`：在纵向 flex 里 340px 会变成高度，
      把统计卡拉成一整块空白。统计区只按内容自然撑开。 */
   flex: 0 0 auto;
@@ -90,8 +97,8 @@
 .ws-overview-novel .ws-stat {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: var(--space-2-5) var(--space-3);
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-3-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-raised);

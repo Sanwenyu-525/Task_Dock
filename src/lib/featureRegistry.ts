@@ -219,7 +219,7 @@ export const FEATURE_DEFINITIONS = [
     label: "能力中心",
     load: () => import("../components/capability/CapabilityCenterPanel"),
     tier: "heavy",
-    instance: "release",
+    instance: "keep", // 离开时由面板只保留有未保存修改的编辑器。
     preload: "hover",
   },
   {

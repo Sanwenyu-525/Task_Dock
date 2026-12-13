@@ -308,14 +308,16 @@ pub(crate) fn open_or_focus_workbench(
     if matches!(reveal, OpenReveal::WhenReady) {
         STARTUP_REVEAL.store(true, Ordering::SeqCst);
     }
-    // 窗口尺寸规范：默认 1200×760 DIP、最小 960×600 DIP；显示器可用区不足时
-    // 由 `window_layout` 动态降级（小屏仍能打开，布局交给响应式接管）。
+    // 窗口尺寸规范：默认 1200×760 DIP；桌面工作台宽度硬下限 960 DIP，高度按
+    // `window_layout` 的可用区降级。宽度不再随极小屏回退到 960 以下。
     let plan = app
         .primary_monitor()
         .ok()
         .flatten()
         .map(|monitor| window_layout::plan_for_monitor(&monitor))
         .unwrap_or_else(|| window_layout::plan_for_area(None));
+    let workbench_min_width = window_layout::WORKBENCH_MIN_WIDTH;
+    let workbench_default_width = plan.default.width.max(workbench_min_width);
     let build_t0 = mono_ms();
     let win = match WebviewWindowBuilder::new(
         app,
@@ -342,8 +344,8 @@ pub(crate) fn open_or_focus_workbench(
     .always_on_top(false)
     .skip_taskbar(false)
     .visible(false)
-    .inner_size(plan.default.width, plan.default.height)
-    .min_inner_size(plan.min.width, plan.min.height)
+    .inner_size(workbench_default_width, plan.default.height)
+    .min_inner_size(workbench_min_width, plan.min.height)
     .build()
     {
         Ok(win) => {

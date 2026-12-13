@@ -34,6 +34,20 @@ pub struct GoalInput {
     pub parent_id: Option<String>,
     /// 显式排序；`None` = 取同项目 `MAX(sort_order) + 1`。
     pub sort_order: Option<i64>,
+    /// `P0` / `P1` / `P2`；缺省 `P1`（v164）。
+    pub priority: Option<String>,
+    /// 目标日期（v164）；`None` = 尚未设定。
+    pub target_date: Option<String>,
+    /// 当前值（v164）；`None` = 尚未记录。
+    pub current_value: Option<f64>,
+    /// 研发生命周期阶段 key（v164）；空串 / `None` = 不关联。
+    pub lifecycle_stage_key: Option<String>,
+    /// 关联玩家需求 ID（弱引用，创建时整体写入）；缺省空。
+    #[serde(default)]
+    pub requirement_ids: Vec<String>,
+    /// 关联制作事项 ID（弱引用，创建时整体写入）；缺省空。
+    #[serde(default)]
+    pub item_ids: Vec<String>,
 }
 
 /// 目标补丁：`None` = 保持原值。`expected_revision` 是版本令牌，不算字段。
@@ -54,6 +68,20 @@ pub struct GoalPatch {
     #[serde(default, deserialize_with = "double_option")]
     pub parent_id: Option<Option<String>>,
     pub sort_order: Option<i64>,
+    /// 优先级（v164）：`None` = 保持。
+    pub priority: Option<String>,
+    /// 目标日期（v164）三态：`None` = 保持；`Some(None)` = 清空；`Some(Some(v))` = 设置。
+    #[serde(default, deserialize_with = "double_option")]
+    pub target_date: Option<Option<String>>,
+    /// 当前值三态：`None` = 保持；`Some(None)` = 清空；`Some(Some(v))` = 设置。
+    #[serde(default, deserialize_with = "double_option")]
+    pub current_value: Option<Option<f64>>,
+    /// 研发阶段 key（v164）：`None` = 保持；空串 = 取消关联。
+    pub lifecycle_stage_key: Option<String>,
+    /// 关联玩家需求：`None` = 保持；`Some(list)` = 整体替换（显式空数组 = 全部解除）。
+    pub requirement_ids: Option<Vec<String>>,
+    /// 关联制作事项：语义同上。
+    pub item_ids: Option<Vec<String>>,
 }
 
 impl GoalPatch {
@@ -67,6 +95,12 @@ impl GoalPatch {
             && self.status.is_none()
             && self.parent_id.is_none()
             && self.sort_order.is_none()
+            && self.priority.is_none()
+            && self.target_date.is_none()
+            && self.current_value.is_none()
+            && self.lifecycle_stage_key.is_none()
+            && self.requirement_ids.is_none()
+            && self.item_ids.is_none()
     }
 }
 
@@ -90,30 +124,198 @@ where
 // ── 读取 ────────────────────────────────────────────────────────────
 
 pub fn load_goal_row(conn: &Connection, goal_id: &str) -> AppResult<Option<ProjectGoal>> {
-    conn.query_row(
-        "SELECT id, parent_id, title, note, kind, metric, target_value, unit, status, source,
-                sort_order, revision
-         FROM project_goals WHERE id = ?1",
-        params![goal_id],
-        |r| {
-            Ok(ProjectGoal {
-                id: r.get(0)?,
-                parent_id: r.get(1)?,
-                title: r.get(2)?,
-                note: r.get(3)?,
-                kind: r.get(4)?,
-                metric: r.get(5)?,
-                target_value: r.get(6)?,
-                unit: r.get(7)?,
-                status: r.get(8)?,
-                source: r.get(9)?,
-                sort_order: r.get(10)?,
-                revision: r.get(11)?,
-            })
-        },
-    )
-    .optional()
-    .map_err(AppError::from)
+    let row = conn
+        .query_row(
+            "SELECT id, parent_id, title, note, kind, metric, target_value, unit, status, source,
+                    sort_order, revision, priority, target_date, current_value, lifecycle_stage_key,
+                    created_at, updated_at
+             FROM project_goals WHERE id = ?1",
+            params![goal_id],
+            |r| {
+                Ok(ProjectGoal {
+                    id: r.get(0)?,
+                    parent_id: r.get(1)?,
+                    title: r.get(2)?,
+                    note: r.get(3)?,
+                    kind: r.get(4)?,
+                    metric: r.get(5)?,
+                    target_value: r.get(6)?,
+                    unit: r.get(7)?,
+                    status: r.get(8)?,
+                    source: r.get(9)?,
+                    sort_order: r.get(10)?,
+                    revision: r.get(11)?,
+                    priority: r.get(12)?,
+                    target_date: r.get(13)?,
+                    current_value: r.get(14)?,
+                    lifecycle_stage_key: r.get(15)?,
+                    created_at: r.get(16)?,
+                    updated_at: r.get(17)?,
+                    links: Vec::new(),
+                })
+            },
+        )
+        .optional()?;
+    let Some(mut goal) = row else {
+        return Ok(None);
+    };
+    goal.links = load_goal_links(conn, &goal.id)?;
+    Ok(Some(goal))
+}
+
+/// 读取目标关联（弱引用）：标题按项目作用域解析，来源删除后为 `None`，不伪造。
+pub fn load_goal_links(conn: &Connection, goal_id: &str) -> AppResult<Vec<ProjectGoalLink>> {
+    let mut stmt = conn.prepare(
+        "SELECT l.target_kind, l.target_id, l.created_at,
+                CASE l.target_kind
+                  WHEN 'requirement' THEN (
+                    SELECT r.title FROM game_requirements r
+                     WHERE r.id = l.target_id AND r.project_id = l.project_id)
+                  WHEN 'item' THEN (
+                    SELECT i.title FROM workspace_items i
+                     WHERE i.id = l.target_id AND i.project_id = l.project_id)
+                END AS resolved_title
+           FROM project_goal_links l
+          WHERE l.goal_id = ?1
+          ORDER BY l.target_kind, l.created_at, l.target_id",
+    )?;
+    let rows = stmt.query_map(params![goal_id], |r| {
+        Ok(ProjectGoalLink {
+            target_kind: r.get(0)?,
+            target_id: r.get(1)?,
+            created_at: r.get(2)?,
+            title: r.get(3)?,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
+}
+
+/// 清洗研发阶段 key：空串 = 不关联；非空必须在合法阶段枚举内。
+fn clean_stage_key(raw: &str) -> AppResult<String> {
+    let text = raw.trim();
+    if text.is_empty() {
+        return Ok(String::new());
+    }
+    clean_enum(text, "研发阶段", GOAL_LIFECYCLE_STAGES)
+}
+
+/// 单类关联上限：防止一个目标被塞进无界引用。
+const MAX_GOAL_LINKS_PER_KIND: usize = 50;
+
+/// 目标关联替换（调用方必须已在事务中）。
+///
+/// 只校验**本次新增**的引用：历史引用指向的来源即使已被删除，也不会因为用户
+/// 改标题/状态而阻塞保存；界面会如实显示「来源已删除」，由用户决定是否移除。
+fn replace_goal_links(
+    conn: &Connection,
+    project_id: &str,
+    goal_id: &str,
+    requirement_ids: Option<&Vec<String>>,
+    item_ids: Option<&Vec<String>>,
+) -> AppResult<()> {
+    if requirement_ids.is_none() && item_ids.is_none() {
+        return Ok(());
+    }
+    let existing = load_goal_links(conn, goal_id)?;
+    let existing_pairs: std::collections::HashSet<(String, String)> = existing
+        .iter()
+        .map(|link| (link.target_kind.clone(), link.target_id.clone()))
+        .collect();
+
+    let mut wanted: Vec<(&str, String)> = Vec::new();
+    if let Some(ids) = requirement_ids {
+        if ids.len() > MAX_GOAL_LINKS_PER_KIND {
+            return Err(AppError::Validation(format!(
+                "关联玩家需求不能超过 {MAX_GOAL_LINKS_PER_KIND} 条"
+            )));
+        }
+        for id in ids {
+            let id = id.trim();
+            if id.is_empty() {
+                continue;
+            }
+            if !existing_pairs.contains(&("requirement".to_string(), id.to_string())) {
+                let exists: Option<i64> = conn
+                    .query_row(
+                        "SELECT 1 FROM game_requirements WHERE id = ?1 AND project_id = ?2",
+                        params![id, project_id],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                if exists.is_none() {
+                    return Err(AppError::Validation(
+                        "关联的玩家需求不存在或不属于当前项目".into(),
+                    ));
+                }
+            }
+            wanted.push(("requirement", id.to_string()));
+        }
+    }
+    if let Some(ids) = item_ids {
+        if ids.len() > MAX_GOAL_LINKS_PER_KIND {
+            return Err(AppError::Validation(format!(
+                "关联制作事项不能超过 {MAX_GOAL_LINKS_PER_KIND} 条"
+            )));
+        }
+        for id in ids {
+            let id = id.trim();
+            if id.is_empty() {
+                continue;
+            }
+            if !existing_pairs.contains(&("item".to_string(), id.to_string())) {
+                let exists: Option<i64> = conn
+                    .query_row(
+                        "SELECT 1 FROM workspace_items WHERE id = ?1 AND project_id = ?2",
+                        params![id, project_id],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                if exists.is_none() {
+                    return Err(AppError::Validation(
+                        "关联的制作事项不存在或不属于当前项目".into(),
+                    ));
+                }
+            }
+            wanted.push(("item", id.to_string()));
+        }
+    }
+
+    // 先删不在新集合中的旧关联，再补新增；都带 project_id 守卫。
+    // 只清理本次显式替换的类别：调用方只改需求关联时，制作事项关联必须原样保留。
+    let replace_requirement = requirement_ids.is_some();
+    let replace_item = item_ids.is_some();
+    let wanted_set: std::collections::HashSet<(String, String)> = wanted
+        .iter()
+        .map(|(kind, id)| (kind.to_string(), id.clone()))
+        .collect();
+    for link in &existing {
+        let pair = (link.target_kind.clone(), link.target_id.clone());
+        let kind_replaced = match link.target_kind.as_str() {
+            "requirement" => replace_requirement,
+            "item" => replace_item,
+            _ => false,
+        };
+        if kind_replaced && !wanted_set.contains(&pair) {
+            conn.execute(
+                "DELETE FROM project_goal_links
+                  WHERE goal_id = ?1 AND target_kind = ?2 AND target_id = ?3 AND project_id = ?4",
+                params![goal_id, link.target_kind, link.target_id, project_id],
+            )?;
+        }
+    }
+    let now = now_iso();
+    for (kind, id) in wanted {
+        if existing_pairs.contains(&(kind.to_string(), id.clone())) {
+            continue;
+        }
+        conn.execute(
+            "INSERT OR IGNORE INTO project_goal_links
+             (project_id, goal_id, target_kind, target_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![project_id, goal_id, kind, id, now],
+        )?;
+    }
+    Ok(())
 }
 
 /// 读取目标并校验归属：跨项目一律 `Forbidden`（不回显对方项目数据）。
@@ -295,6 +497,15 @@ pub fn create_goal_tx(
     let metric = clean_text(&input.metric, "衡量指标", MAX_SHORT_TEXT, true)?;
     let unit = clean_text(&input.unit, "指标单位", MAX_SHORT_TEXT, true)?;
     let target_value = clean_optional_number(input.target_value, "目标值")?;
+    let priority = clean_enum(
+        input.priority.as_deref().unwrap_or("P1"),
+        "目标优先级",
+        GOAL_PRIORITIES,
+    )?;
+    let target_date = clean_date(input.target_date.clone(), "目标日期")?;
+    let current_value = clean_optional_number(input.current_value, "当前值")?;
+    let lifecycle_stage_key =
+        clean_stage_key(input.lifecycle_stage_key.as_deref().unwrap_or(""))?;
     let parent_id = match input.parent_id.as_deref() {
         Some(raw) if !raw.trim().is_empty() => {
             Some(require_valid_parent(conn, project_id, None, raw)?)
@@ -327,8 +538,10 @@ pub fn create_goal_tx(
     conn.execute(
         "INSERT INTO project_goals
          (id, project_id, parent_id, title, note, kind, metric, target_value, unit,
-          status, sort_order, source, created_at, updated_at, revision)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'user', ?12, ?12, 1)",
+          status, sort_order, source, created_at, updated_at, revision,
+          priority, target_date, current_value, lifecycle_stage_key)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'user', ?12, ?12, 1,
+                 ?13, ?14, ?15, ?16)",
         params![
             goal_id,
             project_id,
@@ -341,15 +554,34 @@ pub fn create_goal_tx(
             unit,
             status,
             sort_order,
-            now
+            now,
+            priority,
+            target_date,
+            current_value,
+            lifecycle_stage_key
         ],
+    )?;
+    replace_goal_links(
+        conn,
+        project_id,
+        &goal_id,
+        Some(&input.requirement_ids),
+        Some(&input.item_ids),
     )?;
     append_project_event(
         conn,
         project_id,
         "goal_created",
         &format!("新增目标「{title}」"),
-        serde_json::json!({ "goalId": goal_id, "title": title, "parentId": parent_id }),
+        serde_json::json!({
+            "goalId": goal_id,
+            "title": title,
+            "parentId": parent_id,
+            "priority": priority,
+            "lifecycleStageKey": lifecycle_stage_key,
+            "requirementLinks": input.requirement_ids.len(),
+            "itemLinks": input.item_ids.len(),
+        }),
     )?;
     load_goal_row(conn, &goal_id)?.ok_or_else(|| AppError::NotFound("目标写入后不可读".into()))
 }
@@ -395,6 +627,22 @@ pub fn update_goal_tx(
         Some(value) => clean_optional_number(*value, "目标值")?,
         None => current.target_value,
     };
+    let priority = match patch.priority.as_deref() {
+        Some(value) => clean_enum(value, "目标优先级", GOAL_PRIORITIES)?,
+        None => current.priority.clone(),
+    };
+    let target_date = match &patch.target_date {
+        Some(value) => clean_date(value.clone(), "目标日期")?,
+        None => current.target_date.clone(),
+    };
+    let current_value = match &patch.current_value {
+        Some(value) => clean_optional_number(*value, "当前值")?,
+        None => current.current_value,
+    };
+    let lifecycle_stage_key = match patch.lifecycle_stage_key.as_deref() {
+        Some(value) => clean_stage_key(value)?,
+        None => current.lifecycle_stage_key.clone(),
+    };
     let parent_id = match &patch.parent_id {
         Some(Some(raw)) => Some(require_valid_parent(conn, project_id, Some(goal_id), raw)?),
         Some(None) => None,
@@ -406,7 +654,8 @@ pub fn update_goal_tx(
         "UPDATE project_goals
          SET parent_id = ?2, title = ?3, note = ?4, kind = ?5, metric = ?6,
              target_value = ?7, unit = ?8, status = ?9, sort_order = ?10,
-             updated_at = ?11, revision = revision + 1
+             updated_at = ?11, revision = revision + 1,
+             priority = ?12, target_date = ?13, current_value = ?14, lifecycle_stage_key = ?15
          WHERE id = ?1",
         params![
             goal_id,
@@ -419,8 +668,19 @@ pub fn update_goal_tx(
             unit,
             status,
             sort_order,
-            now_iso()
+            now_iso(),
+            priority,
+            target_date,
+            current_value,
+            lifecycle_stage_key
         ],
+    )?;
+    replace_goal_links(
+        conn,
+        project_id,
+        goal_id,
+        patch.requirement_ids.as_ref(),
+        patch.item_ids.as_ref(),
     )?;
     append_project_event(
         conn,
@@ -431,6 +691,9 @@ pub fn update_goal_tx(
             "goalId": goal_id,
             "fromStatus": current.status,
             "toStatus": status,
+            "priority": priority,
+            "targetDate": target_date,
+            "lifecycleStageKey": lifecycle_stage_key,
         }),
     )?;
     load_goal_row(conn, goal_id)?.ok_or_else(|| AppError::NotFound("目标更新后不可读".into()))

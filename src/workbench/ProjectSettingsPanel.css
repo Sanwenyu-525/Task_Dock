@@ -50,6 +50,40 @@
   background: color-mix(in srgb, var(--color-bg-surface-secondary) 62%, transparent);
 }
 
+/* 开发设置用普通卡片和真实状态徽标表达只读，不额外叠放段首说明。 */
+.ws-settings--development .ws-settings-workspace[data-mode="readonly"] {
+  border-style: solid;
+  background: var(--color-bg-surface);
+}
+
+.ws-settings--development .ws-settings-config-summary {
+  padding: var(--space-2-5) 0;
+}
+
+.ws-settings-config-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--space-8);
+  block-size: var(--space-8);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  background: var(--color-bg-surface-secondary);
+}
+
+.ws-settings-config-copy {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.ws-settings--development .ws-settings-config-summary > .ui-status-badge,
+.ws-settings--development .ws-settings-workspace .ws-card-head > .ui-status-badge {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 /* 可写 / 危险操作：实线边 + 语义强调，与只读卡明显分层。 */
 .ws-settings-aside .ws-card[data-mode="editable"] {
   border-color: color-mix(in srgb, var(--status-error) 26%, var(--color-border-subtle));
@@ -104,16 +138,27 @@
   overflow-wrap: anywhere;
 }
 
+/* Two read-only fact lists: labels stay left, all values share the end edge. */
+.ws-settings-facts .ws-fact > :last-child {
+  margin-inline-start: auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
 .ws-fact-inline {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-2);
   flex-wrap: wrap;
 }
 
 .ws-fact-inline .ws-path-clamp {
-  flex: 1 1 160px;
+  flex: 0 1 auto;
   min-width: 0;
+  max-inline-size: 100%;
 }
 
 /* 工作目录登记了路径但磁盘上不可读：如实标注，不提供打开入口。 */
@@ -135,10 +180,27 @@
   line-height: var(--line-height-body);
 }
 
+/* 状态列保留对齐，徽标只包住文字，不铺满网格列。 */
+.ws-settings-repo-row > .ws-badge {
+  justify-self: start;
+}
+
+:is(.ws-settings-config-row, .ws-settings-security-row) > .ws-badge {
+  justify-self: end;
+}
+
 .ws-settings-inline-btn {
   flex: 0 0 auto;
   height: 26px;
   font-size: var(--font-size-micro);
+}
+
+@media (max-width: 480px) {
+  /* 保持仓库路径操作与原次级按钮同列，不绑定其视觉变体。 */
+  .wb-project-dev .ws-settings-repo-row > .ws-settings-inline-btn {
+    grid-column: 2;
+    justify-self: start;
+  }
 }
 
 .ws-settings-status {
@@ -162,7 +224,7 @@
 }
 
 .ws-settings-facts .ws-fact-note .ws-note-text {
-  margin: 0;
+  margin-block: 0;
   line-height: 1.6;
   color: var(--color-text-primary);
   white-space: pre-wrap;
@@ -173,6 +235,14 @@
   flex-direction: column;
   min-width: 0;
 }
+
+.ws-settings-dev-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1-5);
+}
+
+.ws-settings-dev-field .ws-btn { margin-inline-start: var(--space-1-5); }
 
 /* ── 工作空间能力 ─────────────────────────────────────────────────── */
 .ws-settings-cap {
@@ -376,6 +446,16 @@
   padding: var(--space-2);
 }
 
+.ws-settings .ws-resources-card .ws-resource-add > :is(.ui-select-trigger, .ui-search, .ws-input, .ws-btn) {
+  box-sizing: border-box;
+  block-size: var(--btn-height-sm);
+  min-block-size: var(--btn-height-sm);
+}
+
+.ws-settings .ws-resources-card .ws-resource-add > .ui-search {
+  gap: var(--space-2);
+}
+
 .ws-settings .ws-resources-card .ws-resource-empty {
   margin: 0;
   padding: 0 var(--space-1);
@@ -399,6 +479,10 @@
   .ws-settings {
     display: flex;
     flex-direction: column;
+  }
+
+  .ws-settings--development {
+    align-items: stretch;
   }
 
   .ws-settings-aside .ws-settings-danger-grid {
@@ -426,5 +510,33 @@
   .ws-settings-security-row {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
+  }
+
+  :is(.ws-settings-config-row, .ws-settings-security-row) > .ws-badge {
+    justify-self: start;
+  }
+}
+
+/* 开发空间的设置双栏由工作台分配，生命周期卡片可能只占页面的一半。 */
+.wb-project-dev .ws-settings .ws-card-head > .ws-badge {
+  flex: none;
+  white-space: nowrap;
+}
+
+.wb-project-dev .ws-settings .ws-settings-danger-grid {
+  container: dev-project-actions / inline-size;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container dev-project-actions (max-width: 23rem) {
+  .wb-project-dev .ws-settings-danger-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .wb-project-dev .ws-settings-danger-item > .ws-btn {
+    grid-column: 2;
+    justify-self: start;
   }
 }

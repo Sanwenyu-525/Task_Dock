@@ -29,10 +29,12 @@ use super::*;
 pub(crate) mod capabilities;
 pub(crate) mod deliverables;
 pub(crate) mod goals;
+pub(crate) mod plan_goals;
 
 pub use capabilities::*;
 pub use deliverables::*;
 pub use goals::*;
+pub use plan_goals::*;
 
 // ── 共享常量 ────────────────────────────────────────────────────────
 
@@ -40,6 +42,19 @@ pub use goals::*;
 pub const GOAL_KINDS: &[&str] = &["goal", "subgoal"];
 /// `project_goals.status` 的合法取值（表 CHECK 约束）。
 pub const GOAL_STATUSES: &[&str] = &["active", "achieved", "dropped"];
+/// `project_goals.priority` 的合法取值（v164，与规划功能优先级同一口径）。
+pub const GOAL_PRIORITIES: &[&str] = &["P0", "P1", "P2"];
+/// 目标可关联的研发生命周期阶段 key（与 `game_lifecycle_activity.stage` 同一枚举）。
+pub const GOAL_LIFECYCLE_STAGES: &[&str] = &[
+    "concept",
+    "pre_production",
+    "prototype",
+    "vertical_slice",
+    "alpha",
+    "beta",
+    "rc",
+    "release",
+];
 /// `project_capability_requirements.status` 的合法取值（表 CHECK 约束）。
 pub const REQUIREMENT_STATUSES: &[&str] = &["open", "resolved", "waived"];
 /// `project_deliverables.kind` 的合法取值（表 CHECK 约束）。

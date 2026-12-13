@@ -1,33 +1,61 @@
 /**
  * 结构化项目目标维护（目标与计划子视图的「结构化目标」区块）。
  *
- * 复用既有 `project_goals` 数据，不新建目标表；项目根目标不在这里编辑
- * （唯一入口是项目设置）。
+ * 复用既有 `project_goals` 数据与 `project_goal_links` 弱引用，不新建目标表；
+ * 项目根目标（`workspace_projects.goal`）不在这里编辑，由页面顶部「项目目标概览」
+ * 直接写项目根聚合（ADR-0011：项目根是唯一事实来源）。
  *
- * 状态区分：加载中由父组件负责；本组件只处理「有数据 / 空集合 / 读取失败 / 只读」。
+ * 数据边界：
+ * - 目标状态/优先级/日期/当前值走行级 `expectedRevision` 乐观并发；
+ * - 关联玩家需求 / 制作事项是弱引用：来源删除后如实显示「来源已删除」，不伪造标题；
+ * - 进度只在「目标值 + 当前值」都真实存在时计算，没有数据就不显示百分比。
  */
 
-import { useMemo, useState } from "react";
-import { Pencil, Plus, Target, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, Pencil, Plus, Target, Trash2 } from "lucide-react";
+import { useCreateFocus } from "./useCreateFocus";
 
 import {
   projectHubGoalCreate,
   projectHubGoalDelete,
   projectHubGoalUpdate,
+  workspaceItemList,
   type ProjectGoalInput,
   type ProjectGoalPatch,
   type ProjectHubGoal,
 } from "../../lib/bridge";
 import {
+  GAME_LIFECYCLE_STAGE_LABELS,
+  GAME_LIFECYCLE_STAGES,
   PROJECT_GOAL_KINDS,
+  PROJECT_GOAL_PRIORITIES,
   PROJECT_GOAL_STATUSES,
 } from "../../lib/contracts/models";
 import { errorMessage } from "../../lib/errors";
-import { ConfirmDialog, Select, WorkspaceState } from "../../components/ui";
+import { ConfirmDialog, DatePicker, Select, WorkspaceState } from "../../components/ui";
+import { listRequirements } from "../creative/game/requirements/api";
+import type { GoalManagementCapabilities } from "./goalCapabilities";
 import { goalKindLabel, goalStatusLabel, matchesQuery } from "./labels";
 import { parseOptionalNumber, parseSortOrder } from "./numericInput";
 
 export type GoalNoticeKind = "ok" | "error" | "info";
+
+interface LinkCandidate {
+  id: string;
+  title: string;
+}
+
+type CandidateSource = "requirement" | "item";
+
+type CandidateState =
+  | { status: "idle" | "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; rows: LinkCandidate[]; complete: boolean };
+
+const EMPTY_CANDIDATES: Record<CandidateSource, CandidateState> = {
+  requirement: { status: "idle" },
+  item: { status: "idle" },
+};
 
 interface GoalDraft {
   title: string;
@@ -35,10 +63,16 @@ interface GoalDraft {
   kind: string;
   metric: string;
   targetValue: string;
+  currentValue: string;
   unit: string;
   status: string;
+  priority: string;
+  targetDate: string;
+  lifecycleStageKey: string;
   parentId: string;
   sortOrder: string;
+  requirementIds: string[];
+  itemIds: string[];
 }
 
 function emptyDraft(): GoalDraft {
@@ -48,10 +82,16 @@ function emptyDraft(): GoalDraft {
     kind: "goal",
     metric: "",
     targetValue: "",
+    currentValue: "",
     unit: "",
     status: "active",
+    priority: "P1",
+    targetDate: "",
+    lifecycleStageKey: "",
     parentId: "",
     sortOrder: "",
+    requirementIds: [],
+    itemIds: [],
   };
 }
 
@@ -62,19 +102,29 @@ function draftFromGoal(goal: ProjectHubGoal): GoalDraft {
     kind: goal.kind,
     metric: goal.metric,
     targetValue: goal.targetValue == null ? "" : String(goal.targetValue),
+    currentValue: goal.currentValue == null ? "" : String(goal.currentValue),
     unit: goal.unit,
     status: goal.status,
+    priority: goal.priority || "P1",
+    targetDate: goal.targetDate ?? "",
+    lifecycleStageKey: goal.lifecycleStageKey ?? "",
     parentId: goal.parentId ?? "",
     sortOrder: String(goal.sortOrder),
+    requirementIds: goal.links
+      .filter((link) => link.targetKind === "requirement")
+      .map((link) => link.targetId),
+    itemIds: goal.links.filter((link) => link.targetKind === "item").map((link) => link.targetId),
   };
 }
 
 /** 把草稿转成创建输入；空的可选字段一律省略或传 null，不写哨兵值。 */
 type DraftResult<T> = { ok: true; value: T } | { ok: false; message: string };
 
-function toCreateInput(draft: GoalDraft): DraftResult<ProjectGoalInput> {
+function toCreateInput(draft: GoalDraft, capabilities: GoalManagementCapabilities): DraftResult<ProjectGoalInput> {
   const target = parseOptionalNumber(draft.targetValue, "目标值");
   if (!target.ok) return target;
+  const current = parseOptionalNumber(draft.currentValue, "当前值");
+  if (!current.ok) return current;
   const sort = parseSortOrder(draft.sortOrder);
   if (!sort.ok) return sort;
   return {
@@ -86,18 +136,26 @@ function toCreateInput(draft: GoalDraft): DraftResult<ProjectGoalInput> {
       metric: draft.metric,
       // 非法数字在这里已经被拦下：绝不把 NaN 序列化成 null。
       targetValue: target.value,
+      currentValue: current.value,
       unit: draft.unit,
       status: draft.status as ProjectGoalInput["status"],
+      priority: draft.priority,
+      targetDate: draft.targetDate || null,
+      ...(capabilities.gameLifecycleStage ? { lifecycleStageKey: draft.lifecycleStageKey } : {}),
       parentId: draft.parentId === "" ? null : draft.parentId,
       // 新增时留空 = 由后端追加到末尾（null），不是 0。
       sortOrder: sort.value,
+      ...(capabilities.playerRequirements ? { requirementIds: draft.requirementIds } : {}),
+      ...(capabilities.productionItems ? { itemIds: draft.itemIds } : {}),
     },
   };
 }
 
-function toPatch(draft: GoalDraft, expectedRevision: number): DraftResult<ProjectGoalPatch> {
+function toPatch(draft: GoalDraft, expectedRevision: number, capabilities: GoalManagementCapabilities): DraftResult<ProjectGoalPatch> {
   const target = parseOptionalNumber(draft.targetValue, "目标值");
   if (!target.ok) return target;
+  const current = parseOptionalNumber(draft.currentValue, "当前值");
+  if (!current.ok) return current;
   const sort = parseSortOrder(draft.sortOrder);
   if (!sort.ok) return sort;
   return {
@@ -110,9 +168,15 @@ function toPatch(draft: GoalDraft, expectedRevision: number): DraftResult<Projec
       metric: draft.metric,
       // 空输入 = 显式清空（null）；非空非法值上面已拒绝。
       targetValue: target.value,
+      currentValue: current.value,
       unit: draft.unit,
       status: draft.status as ProjectGoalPatch["status"],
+      priority: draft.priority,
+      targetDate: draft.targetDate || null,
+      ...(capabilities.gameLifecycleStage ? { lifecycleStageKey: draft.lifecycleStageKey } : {}),
       parentId: draft.parentId === "" ? null : draft.parentId,
+      ...(capabilities.playerRequirements ? { requirementIds: draft.requirementIds } : {}),
+      ...(capabilities.productionItems ? { itemIds: draft.itemIds } : {}),
       // 编辑时留空 = 保持当前排序：补丁不带 sortOrder，不再写死成 0。
       ...(sort.value == null ? {} : { sortOrder: sort.value }),
     },
@@ -137,49 +201,126 @@ function goalDepths(goals: readonly ProjectHubGoal[]): Map<string, number> {
   return depths;
 }
 
+/** 进度只在目标值 / 当前值都存在且目标值 > 0 时计算；不用具假数字撑页面。 */
+function goalProgress(goal: ProjectHubGoal): { percent: number; label: string } | null {
+  if (goal.targetValue == null || goal.currentValue == null || goal.targetValue <= 0) return null;
+  const percent = Math.max(0, Math.min(100, (goal.currentValue / goal.targetValue) * 100));
+  const unit = goal.unit ? ` ${goal.unit}` : "";
+  return { percent, label: `${goal.currentValue}/${goal.targetValue}${unit}` };
+}
+
+function formatNumber(value: number | null): string {
+  if (value == null) return "未记录";
+  return Number.isInteger(value) ? String(value) : value.toFixed(2);
+}
+
+function stageLabel(key: string): string {
+  if (!key) return "";
+  return GAME_LIFECYCLE_STAGE_LABELS[key] ?? key;
+}
+
+function linkKindLabel(kind: string): string {
+  if (kind === "requirement") return "玩家需求";
+  if (kind === "item") return "制作事项";
+  return kind;
+}
+
 export interface GoalsSectionProps {
   projectId: string;
   goals: readonly ProjectHubGoal[];
+  capabilities: GoalManagementCapabilities;
   readOnly: boolean;
   onNotice: (kind: GoalNoticeKind, text: string) => void;
   onChanged: () => Promise<void> | void;
+  compact?: boolean;
 }
 
-export default function GoalsSection({
+export default function GoalsSection(props: GoalsSectionProps) {
+  const { projectId, capabilities } = props;
+  return <ScopedGoalsSection key={JSON.stringify([projectId, capabilities.gameLifecycleStage,
+    capabilities.playerRequirements, capabilities.productionItems])} {...props} />;
+}
+
+function ScopedGoalsSection({
   projectId,
   goals,
+  capabilities,
   readOnly,
   onNotice,
   onChanged,
+  compact = false,
 }: GoalsSectionProps) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [editor, setEditor] = useState<{ mode: "create" } | { mode: "edit"; goal: ProjectHubGoal } | null>(null);
+  const [priorityFilter, setPriorityFilter] = useState("all");
+  const [editor, setEditor] = useState<{ mode: "create" } | { mode: "edit"; goal: ProjectHubGoal } | null>(
+    null,
+  );
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<GoalDraft>(emptyDraft);
   const [saving, setSaving] = useState(false);
+  const [quickBusyId, setQuickBusyId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ProjectHubGoal | null>(null);
+  const [candidates, setCandidates] = useState(EMPTY_CANDIDATES);
+  const candidatesSeq = useRef({ requirement: 0, item: 0 });
+  useEffect(() => () => {
+    candidatesSeq.current.requirement += 1;
+    candidatesSeq.current.item += 1;
+  }, []);
 
   const depths = useMemo(() => goalDepths(goals), [goals]);
   const visible = useMemo(
     () =>
       goals.filter((goal) => {
         if (statusFilter !== "all" && goal.status !== statusFilter) return false;
+        if (priorityFilter !== "all" && goal.priority !== priorityFilter) return false;
         return matchesQuery([goal.title, goal.note, goal.metric, goal.unit], query);
       }),
-    [goals, query, statusFilter],
+    [goals, query, statusFilter, priorityFilter],
   );
 
-  const openCreate = () => {
+  const loadCandidates = useCallback(async (source: CandidateSource) => {
+    if (source === "requirement" ? !capabilities.playerRequirements : !capabilities.productionItems) return;
+    const seq = ++candidatesSeq.current[source];
+    setCandidates((current) => ({ ...current, [source]: { status: "loading" } }));
+    const settle = (result: CandidateState) => {
+      if (seq === candidatesSeq.current[source]) {
+        setCandidates((current) => ({ ...current, [source]: result }));
+      }
+    };
+    try {
+      if (source === "requirement") {
+        const page = await listRequirements(projectId);
+        settle({ status: "ready", rows: page.requirements, complete: page.requirements.length === page.total });
+      } else {
+        const page = await workspaceItemList(projectId);
+        settle({ status: "ready", rows: page.items, complete: true });
+      }
+    } catch (cause) {
+      settle({ status: "error", message: errorMessage(cause) });
+    }
+  }, [projectId, capabilities.playerRequirements, capabilities.productionItems]);
+
+  function openCandidates() {
+    void loadCandidates("requirement");
+    void loadCandidates("item");
+  }
+
+  const createFocus = useCreateFocus(editor?.mode === "create", saving);
+  const openCreate = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (editor?.mode === "edit" || !createFocus.begin(event.currentTarget)) return;
     setFormError(null);
     setDraft(emptyDraft());
     setEditor({ mode: "create" });
+    openCandidates();
   };
 
   const openEdit = (goal: ProjectHubGoal) => {
     setFormError(null);
     setDraft(draftFromGoal(goal));
     setEditor({ mode: "edit", goal });
+    openCandidates();
   };
 
   const closeEditor = () => {
@@ -193,8 +334,8 @@ export default function GoalsSection({
     // 先做本地数值校验：非法数字不得提交，更不得序列化成 null 误清空目标值。
     const payload =
       editor.mode === "create"
-        ? toCreateInput(draft)
-        : toPatch(draft, editor.goal.revision);
+        ? toCreateInput(draft, capabilities)
+        : toPatch(draft, editor.goal.revision, capabilities);
     if (!payload.ok) {
       setFormError(payload.message);
       return;
@@ -209,6 +350,7 @@ export default function GoalsSection({
         await projectHubGoalUpdate(projectId, editor.goal.id, payload.value as ProjectGoalPatch);
         onNotice("ok", "已保存目标修改");
       }
+      if (editor.mode === "create") createFocus.saved();
       setEditor(null);
       await onChanged();
     } catch (cause) {
@@ -216,6 +358,25 @@ export default function GoalsSection({
       setFormError(errorMessage(cause));
     } finally {
       setSaving(false);
+    }
+  };
+
+  /** 行内快速改状态 / 优先级：与表单同一命令、同一乐观并发令牌。 */
+  const quickUpdate = async (
+    goal: ProjectHubGoal,
+    patch: Omit<ProjectGoalPatch, "expectedRevision">,
+    message: string,
+  ) => {
+    if (quickBusyId) return;
+    setQuickBusyId(goal.id);
+    try {
+      await projectHubGoalUpdate(projectId, goal.id, { ...patch, expectedRevision: goal.revision });
+      onNotice("ok", message);
+      await onChanged();
+    } catch (cause) {
+      onNotice("error", `更新目标失败：${errorMessage(cause)}`);
+    } finally {
+      setQuickBusyId(null);
     }
   };
 
@@ -243,34 +404,92 @@ export default function GoalsSection({
     }
   };
 
+  const toggleLink = (field: "requirementIds" | "itemIds", id: string) => {
+    const next = draft[field].includes(id)
+      ? draft[field].filter((value) => value !== id)
+      : [...draft[field], id];
+    setDraft({ ...draft, [field]: next });
+  };
+
+  const renderLinkPicker = (field: "requirementIds" | "itemIds", kind: CandidateSource) => {
+    const selected = draft[field];
+    const state = candidates[kind];
+    const rows = state.status === "ready" ? state.rows : [];
+    const unavailableIds = selected.filter((id) => !rows.some((row) => row.id === id));
+    const label = linkKindLabel(kind);
+    return (
+      <div className="pm-field pm-field-wide">
+        <span>关联{label}</span>
+        <div className="pm-goal-link-picker" role="group" aria-label={`关联${label}`}>
+          {state.status === "loading" ? <span className="ws-meta" role="status">正在读取{label}候选…</span> : null}
+          {state.status === "error" ? (
+            <div>
+              <p className="ws-meta" role="alert">{label}候选读取失败：{state.message}</p>
+              <button type="button" className="ws-btn ws-btn-quiet" disabled={saving}
+                onClick={() => void loadCandidates(kind)}>重试读取{label}</button>
+            </div>
+          ) : null}
+          {state.status === "ready" && state.complete && rows.length === 0 ? (
+            <span className="ws-meta">本项目还没有{label}。</span>
+          ) : null}
+          {state.status === "ready" && !state.complete ? (
+            <span className="ws-meta">当前只显示部分候选，未列出的关联不会自动移除。</span>
+          ) : null}
+          {rows.map((row) => (
+            <label key={row.id} className="pm-goal-link-option">
+              <input type="checkbox" checked={selected.includes(row.id)} disabled={saving}
+                onChange={() => toggleLink(field, row.id)} />
+              <span>{row.title}</span>
+            </label>
+          ))}
+          {unavailableIds.map((id) => {
+            const missing = state.status === "ready" && state.complete;
+            const prior = editor?.mode === "edit"
+              ? editor.goal.links.find((link) => link.targetKind === kind && link.targetId === id)?.title
+              : undefined;
+            return (
+              <label key={id} className={`pm-goal-link-option${missing ? " is-orphan" : ""}`}>
+                <input type="checkbox" checked disabled={saving} onChange={() => toggleLink(field, id)} />
+                <span>{missing ? "来源已删除" : (prior ?? "已选关联") + "（尚未核对）"}（{id.slice(0, 8)}）</span>
+              </label>
+            );
+          })}
+        </div>
+        <span className="ws-meta">弱引用：来源删除后不会自动清除，可在这里取消关联。</span>
+      </div>
+    );
+  };
+
   return (
-    <section className="pm-section" aria-label="结构化目标">
+    <section className="pm-section pm-structured-goals" aria-label="结构化目标">
       <div className="pm-section-head">
         <h3>
           <Target size={14} aria-hidden="true" /> 结构化目标
         </h3>
-        {!readOnly ? (
-          <button type="button" className="ws-btn" onClick={openCreate}>
+        {!readOnly && (!compact || goals.length > 0) ? (
+          <button ref={createFocus.header} type="button" className="ws-btn" disabled={editor?.mode === "edit" || saving} onClick={openCreate}>
             <Plus size={12} aria-hidden="true" /> 新增目标
           </button>
         ) : null}
       </div>
 
       {goals.length === 0 ? (
-        <WorkspaceState
-          kind="no-data"
-          title="还没有结构化目标"
-          hint="把项目目标拆成可衡量、可跟踪的条目；每个目标可以设置父目标、衡量指标与状态。"
-          density="inline"
-          action={
-            readOnly ? undefined : (
-              <button type="button" className="ws-btn" onClick={openCreate}>
-                新增第一个目标
-              </button>
-            )
-          }
-          testId="pm-goals-empty"
-        />
+        !editor && (
+          <WorkspaceState
+            kind="no-data"
+            title="还没有结构化目标"
+            hint="把项目目标拆成可衡量、可跟踪的条目；每个目标可以设置优先级、目标日期、衡量指标和当前进度。"
+            density="inline"
+            action={
+              readOnly ? undefined : (
+                <button ref={createFocus.empty} type="button" className="ws-btn" onClick={openCreate}>
+                  新增第一个目标
+                </button>
+              )
+            }
+            testId="pm-goals-empty"
+          />
+        )
       ) : (
         <>
           <div className="pm-filters">
@@ -300,6 +519,22 @@ export default function GoalsSection({
                 onChange={setStatusFilter}
               />
             </div>
+            <div className="pm-filter">
+              <span>优先级</span>
+              <Select
+                block
+                ariaLabel="按优先级筛选目标"
+                value={priorityFilter}
+                options={[
+                  { value: "all", label: "全部优先级" },
+                  ...PROJECT_GOAL_PRIORITIES.map((priority) => ({
+                    value: priority,
+                    label: priority,
+                  })),
+                ]}
+                onChange={setPriorityFilter}
+              />
+            </div>
           </div>
 
           {visible.length === 0 ? (
@@ -315,6 +550,7 @@ export default function GoalsSection({
                   onClick={() => {
                     setQuery("");
                     setStatusFilter("all");
+                    setPriorityFilter("all");
                   }}
                 >
                   清空筛选
@@ -324,51 +560,185 @@ export default function GoalsSection({
             />
           ) : (
             <ul className="pm-list pm-goal-list">
-              {visible.map((goal) => (
-                <li
-                  key={goal.id}
-                  className="pm-goal-item"
-                  style={{ paddingInlineStart: `calc(var(--space-2) * ${depths.get(goal.id) ?? 0})` }}
-                >
-                  <span className={`ws-badge ${goal.status === "achieved" ? "ws-badge-available" : ""}`}>
-                    {goalStatusLabel(goal.status)}
-                  </span>
-                  <span className="ws-flex pm-goal-title">
-                    {goal.title}
-                    {goal.kind === "subgoal" ? (
-                      <span className="ws-meta"> · {goalKindLabel(goal.kind)}</span>
-                    ) : null}
-                  </span>
-                  {goal.metric ? (
-                    <span className="ws-meta pm-goal-metric">
-                      指标：{goal.metric}
-                      {goal.targetValue == null ? "" : ` ${goal.targetValue}`}
-                      {goal.unit ? ` ${goal.unit}` : ""}
+              {visible.map((goal) => {
+                const progress = goalProgress(goal);
+                const expanded = expandedId === goal.id;
+                const backlinks = goal.links.filter((link) =>
+                  (link.targetKind === "requirement" && capabilities.playerRequirements)
+                  || (link.targetKind === "item" && capabilities.productionItems));
+                return (
+                  <li
+                    key={goal.id}
+                    className="pm-goal-item pm-goal-row"
+                    style={{ paddingInlineStart: `calc(var(--space-2) * ${depths.get(goal.id) ?? 0})` }}
+                  >
+                    <span className={`ws-badge ${goal.status === "achieved" ? "ws-badge-available" : ""}`}>
+                      {goalStatusLabel(goal.status)}
                     </span>
-                  ) : null}
-                  {goal.note ? <span className="ws-meta pm-ellipsis pm-goal-note">{goal.note}</span> : null}
-                  {!readOnly ? (
-                    <>
-                      <button
-                        type="button"
-                        className="ws-btn ws-btn-quiet pm-goal-edit"
-                        aria-label={`编辑目标：${goal.title}`}
-                        onClick={() => openEdit(goal)}
-                      >
-                        <Pencil size={12} aria-hidden="true" /> 编辑
-                      </button>
-                      <button
-                        type="button"
-                        className="ws-btn ws-btn-quiet pm-goal-delete"
-                        aria-label={`删除目标：${goal.title}`}
-                        onClick={() => setPendingDelete(goal)}
-                      >
-                        <Trash2 size={12} aria-hidden="true" /> 删除
-                      </button>
-                    </>
-                  ) : null}
-                </li>
-              ))}
+                    <span className="ws-badge ws-badge-soft" aria-label={`优先级 ${goal.priority}`}>
+                      {goal.priority || "P1"}
+                    </span>
+                    <button
+                      type="button"
+                      className="ws-flex pm-goal-title pm-goal-toggle"
+                      aria-expanded={expanded}
+                      aria-label={`${expanded ? "收起" : "查看"}目标详情：${goal.title}`}
+                      onClick={() => setExpandedId(expanded ? null : goal.id)}
+                    >
+                      <span className="pm-ellipsis">{goal.title}</span>
+                      {goal.kind === "subgoal" ? (
+                        <span className="ws-meta"> · {goalKindLabel(goal.kind)}</span>
+                      ) : null}
+                      {capabilities.gameLifecycleStage && goal.lifecycleStageKey ? (
+                        <span className="ws-meta"> · {stageLabel(goal.lifecycleStageKey)}</span>
+                      ) : null}
+                      {expanded ? (
+                        <ChevronUp size={12} aria-hidden="true" />
+                      ) : (
+                        <ChevronDown size={12} aria-hidden="true" />
+                      )}
+                    </button>
+                    {progress ? (
+                      <span className="pm-goal-progress" aria-label={`目标进度 ${Math.round(progress.percent)}%`}>
+                        <span className="pm-goal-progress-track">
+                          <span
+                            className="pm-goal-progress-fill"
+                            style={{ width: `${Math.max(2, progress.percent)}%` }}
+                          />
+                        </span>
+                        <span className="ws-meta">{progress.label}</span>
+                      </span>
+                    ) : (
+                      <span className="ws-meta pm-goal-progress-empty">未记录当前值</span>
+                    )}
+                    {goal.targetDate ? <span className="ws-meta">{goal.targetDate}</span> : null}
+                    {!readOnly ? (
+                      <>
+                        <button
+                          type="button"
+                          className="ws-btn ws-btn-quiet pm-goal-edit"
+                          aria-label={`编辑目标：${goal.title}`}
+                          disabled={Boolean(editor)}
+                          onClick={() => openEdit(goal)}
+                        >
+                          <Pencil size={12} aria-hidden="true" /> 编辑
+                        </button>
+                        <button
+                          type="button"
+                          className="ws-btn ws-btn-quiet pm-goal-delete"
+                          aria-label={`删除目标：${goal.title}`}
+                          onClick={() => setPendingDelete(goal)}
+                        >
+                          <Trash2 size={12} aria-hidden="true" /> 删除
+                        </button>
+                      </>
+                    ) : null}
+
+                    {expanded ? (
+                      <div className="pm-goal-detail" role="group" aria-label={`目标详情：${goal.title}`}>
+                        {goal.note ? <p className="pm-goal-detail-note">{goal.note}</p> : null}
+                        <dl className="pm-goal-facts">
+                          <div>
+                            <dt>衡量指标</dt>
+                            <dd>{goal.metric || "未设置"}</dd>
+                          </div>
+                          <div>
+                            <dt>当前 / 目标</dt>
+                            <dd>
+                              {formatNumber(goal.currentValue)} / {formatNumber(goal.targetValue)}
+                              {goal.unit ? ` ${goal.unit}` : ""}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>目标日期</dt>
+                            <dd>{goal.targetDate || "未设置"}</dd>
+                          </div>
+                          {capabilities.gameLifecycleStage && <div>
+                            <dt>研发阶段</dt>
+                            <dd>{stageLabel(goal.lifecycleStageKey) || "未关联"}</dd>
+                          </div>}
+                          <div>
+                            <dt>创建</dt>
+                            <dd>{goal.createdAt ? goal.createdAt.slice(0, 10) : "未知"}</dd>
+                          </div>
+                          <div>
+                            <dt>更新</dt>
+                            <dd>{goal.updatedAt ? goal.updatedAt.slice(0, 10) : "未知"}</dd>
+                          </div>
+                        </dl>
+
+                        {(capabilities.playerRequirements || capabilities.productionItems) && <div className="pm-goal-detail-links">
+                          <span className="ws-meta">关联（{backlinks.length}）</span>
+                          {backlinks.length === 0 ? (
+                            <span className="ws-meta">尚未关联来源。</span>
+                          ) : (
+                            <ul className="pm-list">
+                              {backlinks.map((link) => (
+                                <li key={`${link.targetKind}-${link.targetId}`}>
+                                  <span className="ws-badge ws-badge-soft">
+                                    {linkKindLabel(link.targetKind)}
+                                  </span>
+                                  <span className={link.title ? "ws-flex" : "ws-flex ws-meta"}>
+                                    {link.title || "来源已删除"}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>}
+
+                        {!readOnly ? (
+                          <div className="pm-goal-quick" role="group" aria-label={`目标快捷操作：${goal.title}`}>
+                            <span className="ws-meta">优先级</span>
+                            <Select
+                              block={false}
+                              ariaLabel={`调整优先级：${goal.title}`}
+                              value={goal.priority || "P1"}
+                              disabled={quickBusyId === goal.id}
+                              options={PROJECT_GOAL_PRIORITIES.map((priority) => ({
+                                value: priority,
+                                label: priority,
+                              }))}
+                              onChange={(priority) =>
+                                void quickUpdate(goal, { priority }, `已把「${goal.title}」优先级调整为 ${priority}`)
+                              }
+                            />
+                            {goal.status !== "achieved" ? (
+                              <button
+                                type="button"
+                                className="ws-btn"
+                                disabled={quickBusyId === goal.id}
+                                onClick={() => void quickUpdate(goal, { status: "achieved" }, `已达成目标「${goal.title}」`)}
+                              >
+                                标记达成
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="ws-btn"
+                                disabled={quickBusyId === goal.id}
+                                onClick={() => void quickUpdate(goal, { status: "active" }, `已重新激活目标「${goal.title}」`)}
+                              >
+                                重新激活
+                              </button>
+                            )}
+                            {goal.status !== "dropped" ? (
+                              <button
+                                type="button"
+                                className="ws-btn ws-btn-quiet"
+                                disabled={quickBusyId === goal.id}
+                                onClick={() => void quickUpdate(goal, { status: "dropped" }, `已放弃目标「${goal.title}」`)}
+                              >
+                                放弃
+                              </button>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </>
@@ -381,6 +751,7 @@ export default function GoalsSection({
             <label className="pm-field pm-field-wide">
               <span>目标标题</span>
               <input
+                ref={createFocus.first}
                 className="ws-input"
                 value={draft.title}
                 disabled={saving}
@@ -410,6 +781,43 @@ export default function GoalsSection({
                   label: goalStatusLabel(status),
                 }))}
                 onChange={(status) => setDraft({ ...draft, status })}
+              />
+            </div>
+            <div className="pm-field">
+              <span>优先级</span>
+              <Select
+                block
+                ariaLabel="目标优先级"
+                value={draft.priority}
+                disabled={saving}
+                options={PROJECT_GOAL_PRIORITIES.map((priority) => ({ value: priority, label: priority }))}
+                onChange={(priority) => setDraft({ ...draft, priority })}
+              />
+            </div>
+            {capabilities.gameLifecycleStage && <div className="pm-field">
+              <span>研发阶段</span>
+              <Select
+                block
+                ariaLabel="关联研发阶段"
+                value={draft.lifecycleStageKey}
+                disabled={saving}
+                options={[
+                  { value: "", label: "不关联" },
+                  ...GAME_LIFECYCLE_STAGES.map((stage) => ({
+                    value: stage,
+                    label: stageLabel(stage),
+                  })),
+                ]}
+                onChange={(lifecycleStageKey) => setDraft({ ...draft, lifecycleStageKey })}
+              />
+              <span className="ws-meta">研发生命周期阶段状态的唯一来源是生命周期页。</span>
+            </div>}
+            <div className="pm-field">
+              <span>目标日期</span>
+              <DatePicker
+                value={draft.targetDate}
+                ariaLabel="目标日期"
+                onChange={(targetDate) => setDraft({ ...draft, targetDate })}
               />
             </div>
             <div className="pm-field">
@@ -471,6 +879,20 @@ export default function GoalsSection({
               <span className="ws-meta">只能填有限的非负数字；留空 = 清空该目标值。</span>
             </label>
             <label className="pm-field">
+              <span>当前值</span>
+              <input
+                className="ws-input"
+                type="number"
+                min={0}
+                step={0.01}
+                value={draft.currentValue}
+                disabled={saving}
+                placeholder="留空表示尚未记录"
+                onChange={(event) => setDraft({ ...draft, currentValue: event.target.value })}
+              />
+              <span className="ws-meta">与目标值一起决定进度；缺任一值时不显示百分比。</span>
+            </label>
+            <label className="pm-field">
               <span>单位</span>
               <input
                 className="ws-input"
@@ -490,6 +912,8 @@ export default function GoalsSection({
                 onChange={(event) => setDraft({ ...draft, note: event.target.value })}
               />
             </label>
+            {capabilities.playerRequirements && renderLinkPicker("requirementIds", "requirement")}
+            {capabilities.productionItems && renderLinkPicker("itemIds", "item")}
           </div>
           {formError ? (
             <p className="pm-form-error" role="alert">
