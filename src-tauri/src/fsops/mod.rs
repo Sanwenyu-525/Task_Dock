@@ -58,6 +58,7 @@ const MAX_CONCURRENT_HEAVY: usize = 2;
 /// 不是失败，也绝不是「永久删除成功」——磁盘上的 `$I`/`$R` 没有被修改。
 pub const RECYCLE_INDEX_ONLY: &str = "RECYCLE_INDEX_ONLY";
 
+mod archive;
 mod claims;
 mod empty;
 mod job;
@@ -65,8 +66,10 @@ mod recycle_ops;
 mod scheduler;
 mod submit;
 mod transfer;
+mod undo_delete;
 mod write;
 
+pub use archive::*;
 pub use claims::*;
 pub use empty::*;
 pub use job::*;
@@ -74,6 +77,7 @@ pub use recycle_ops::*;
 pub use scheduler::*;
 pub use submit::*;
 pub use transfer::*;
+pub use undo_delete::start_undo_delete;
 pub use write::*;
 
 #[cfg(test)]
@@ -694,9 +698,24 @@ mod tests {
                 entry("D:\\d.txt", "partial"),
             ],
         };
+        let copy = RetryPlan::Copy {
+            target_dir: "E:\\target".into(),
+            conflict: "rename".into(),
+        };
+        let movement = RetryPlan::Move {
+            target_dir: "E:\\target".into(),
+            conflict: "rename".into(),
+        };
         assert_eq!(
-            retry_paths_from_report(&report),
+            retry_paths_from_report(&report, &copy),
             vec!["D:\\b.txt".to_string(), "D:\\d.txt".to_string()]
+        );
+        assert!(retry_paths_from_report(&report, &movement).is_empty());
+        let mut mixed = report;
+        mixed.entries.push(entry("D:\\e.txt", "failed"));
+        assert_eq!(
+            retry_paths_from_report(&mixed, &movement),
+            vec!["D:\\e.txt".to_string()]
         );
     }
 

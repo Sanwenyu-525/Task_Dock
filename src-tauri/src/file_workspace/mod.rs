@@ -15,6 +15,7 @@
 //!
 //! 本模块不依赖 Tauri/前端类型；缓存准入用 Tokio，Win32 探测用有界工作线程。
 
+pub mod archive;
 pub mod duplicates;
 pub mod editor;
 pub mod identity;
@@ -25,6 +26,7 @@ pub mod thumbnail;
 pub mod volume;
 pub mod volume_catalog;
 pub mod watch;
+pub(crate) mod windows_new_menu;
 
 mod sample;
 
@@ -78,6 +80,7 @@ mod ops_create;
 mod ops_preview;
 mod ops_stat;
 mod paths;
+pub(crate) mod clipboard_export;
 mod recycle;
 mod transfer;
 

@@ -83,6 +83,21 @@ describe("summarizePreviewSelection", () => {
     });
   });
 
+  it("批量选择只扫描一次目录，保留路径别名与首个匹配项", () => {
+    let reads = 0;
+    const visible = Array.from({ length: 200 }, (_, index) => {
+      const file = entry(`file-${index}.txt`, "file", 1);
+      const name = file.name;
+      return Object.defineProperty(file, "name", { get: () => { reads += 1; return name; } });
+    });
+    const selected = Array.from({ length: 100 }, (_, index) => `d:/PROJ/FILE-${index + 100}.TXT`);
+    const duplicate = entry("FILE-100.TXT", "file", 999);
+    expect(summarizePreviewSelection(selected, [...visible, duplicate], DIR)).toMatchObject({
+      count: 100, files: 100, bytes: 100,
+    });
+    expect(reads).toBe(visible.length);
+  });
+
   it("无选择返回空统计对象", () => {
     expect(summarizePreviewSelection([], ENTRIES, DIR)).toEqual({
       count: 0,
@@ -108,5 +123,13 @@ describe("buildPreviewSelection / emptyPreviewSelection", () => {
     const snapshot = emptyPreviewSelection("p1", DIR);
     expect(snapshot.target).toBeNull();
     expect(snapshot.summary.count).toBe(0);
+    expect(snapshot.entries).toEqual([]);
+  });
+
+  it("来源快照保留调用方顺序、目录及不支持格式，不擅自构造导航列表", () => {
+    const visible = [ENTRIES[2], entry("archive.zip", "file"), ENTRIES[1], ENTRIES[0]];
+    const snapshot = buildPreviewSelection(["d:/proj/A.TS"], visible, "p1", DIR);
+    expect(snapshot.target?.path).toBe("D:\\proj\\a.ts");
+    expect(snapshot.entries.map((item) => item.name)).toEqual(["src", "archive.zip", "b.md", "a.ts"]);
   });
 });

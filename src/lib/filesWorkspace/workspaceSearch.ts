@@ -36,12 +36,13 @@ function matchesHit(entry: FsEntry, options: SearchOptions): boolean {
     if (options.maxSize != null && size > options.maxSize) return false;
     return true;
   };
+  // 与窗格本地筛选保持同一折叠规则，不受系统区域设置影响。
+  if (options.query && !entry.name.toLowerCase().includes(options.query.toLowerCase())) return false;
   if (entry.kind !== "file" && entry.kind !== "link") {
     // 文件夹是联合搜索的一等结果：名称、分类、修改时间都参与筛选。
     // 文件夹没有扩展名，扩展名筛选只对文件生效，不能因此把文件夹排除。
     if (options.category && options.category !== "folder") return false;
     if (options.extensions.length) return false;
-    if (options.query && !entry.name.toLocaleLowerCase().includes(options.query.toLocaleLowerCase())) return false;
     if (options.modifiedWithinDays !== null) {
       const cutoff = Date.now() - options.modifiedWithinDays * 24 * 60 * 60 * 1000;
       if ((entry.modifiedMs ?? 0) < cutoff) return false;
@@ -51,7 +52,6 @@ function matchesHit(entry: FsEntry, options: SearchOptions): boolean {
   }
   if (options.category && entry.category !== options.category) return false;
   if (options.extensions.length && !options.extensions.includes(entry.ext.toLowerCase())) return false;
-  if (options.query && !entry.name.toLocaleLowerCase().includes(options.query.toLocaleLowerCase())) return false;
   if (options.modifiedWithinDays !== null) {
     const cutoff = Date.now() - options.modifiedWithinDays * 24 * 60 * 60 * 1000;
     if ((entry.modifiedMs ?? 0) < cutoff) return false;
@@ -65,6 +65,7 @@ export async function searchWorkspace(
   options: SearchOptions,
   onProgress?: (progress: SearchProgress) => void,
   signal?: AbortSignal,
+  acceptEntry?: (entry: FsEntry) => boolean,
 ): Promise<SearchResult> {
   const queue: Array<{ dir: string; depth: number; pane: SearchSource }> = sources.map((pane) => ({
     dir: pane.path,
@@ -93,9 +94,11 @@ export async function searchWorkspace(
     }
     const item = queue.shift()!;
     dirsVisited += 1;
+    let readFailed = false;
     try {
       // 目录内按后端 nextOffset 契约续拉分页：offset 取上一页 nextOffset（绝对磁盘序），
-      // 不重不漏，直到 hasMore=false 或中止/结果上限命中（与 dirCache 的翻页语义一致）。
+      // 只在本次目录读取内检查精确名称；其他选中来源可合法返回相同路径。
+      const seenNames = new Set<string>();
       let offset = 0;
       for (;;) {
         if (signal?.aborted) {
@@ -107,45 +110,52 @@ export async function searchWorkspace(
           cancelled = true;
           break;
         }
-        for (const entry of listing.entries) {
+        // 漏读不等于达到扫描上限：仍处理本页和后续页，最终按目录报告不完整。
+        readFailed ||= (listing.skippedUnreadable ?? 0) > 0;
+        let overlapping = false;
+        for (const [index, entry] of listing.entries.entries()) {
           filesScanned += 1;
+          if (seenNames.has(entry.name)) {
+            overlapping = true;
+            readFailed = true;
+            continue;
+          }
+          seenNames.add(entry.name);
           const path = joinPath(item.dir, entry.name);
-          if (matchesHit(entry, options)) {
+          if (entry.kind === "dir" && item.depth < options.maxDepth) {
+            queue.push({ dir: path, depth: item.depth + 1, pane: item.pane });
+          }
+          if (matchesHit(entry, options) && (acceptEntry?.(entry) ?? true)) {
             if (!seenPaths.has(path)) {
               seenPaths.add(path);
               hits.push({ paneId: item.pane.paneId, paneLabel: item.pane.label, dirPath: item.dir, entry, path });
             }
             if (hits.length >= options.maxResults) {
-              truncated = true;
+              // 恰好读完最后一页和最后一个目录，不算截断；不为验证上限额外读取目录。
+              truncated = index + 1 < listing.entries.length || listing.hasMore || queue.length > 0;
               break;
             }
           }
-          if (entry.kind === "dir" && item.depth < options.maxDepth) {
-            queue.push({ dir: path, depth: item.depth + 1, pane: item.pane });
-          }
         }
-        if (cancelled || truncated) break;
+        if (cancelled || truncated || overlapping) break;
         // 停滞保护：还有更多但偏移未推进 → 保留本页条目，停止本目录翻页，标记不完整。
         if (listing.hasMore && listing.nextOffset <= offset) {
           stalled = true;
-          truncated = true;
           break;
         }
         if (!listing.hasMore) break;
         offset = listing.nextOffset;
       }
     } catch {
-      failedDirs += 1;
+      readFailed = true;
     }
+    if (readFailed) failedDirs += 1;
     onProgress?.({ dirsVisited, filesScanned, hits: hits.length, currentDir: item.dir });
-    if (hits.length >= options.maxResults) {
-      truncated = true;
-      break;
-    }
+    if (hits.length >= options.maxResults) break;
   }
 
   const complete = !truncated && !cancelled && failedDirs === 0 && !stalled;
-  return { hits, dirsVisited, filesScanned, truncated, failedDirs, cancelled, complete };
+  return { hits, dirsVisited, filesScanned, truncated: truncated || stalled, failedDirs, cancelled, complete };
 }
 
 export interface DuplicateFile {
@@ -177,6 +187,7 @@ export async function collectWorkspaceFiles(
     { ...DEFAULT_SEARCH_OPTIONS, query: "", extensions: [], category: null, modifiedWithinDays: null, maxDepth, maxResults: 8000, maxDirs },
     onProgress,
     signal,
+    (entry) => entry.kind === "file" && entry.size !== null,
   );
   const files = result.hits
     .filter((hit) => hit.entry.kind === "file" && hit.entry.size !== null)
@@ -210,7 +221,7 @@ export function sizeGroups(files: DuplicateFile[]): DuplicateGroup[] {
 export async function hashDuplicateGroups(
   groups: DuplicateGroup[],
   signal?: AbortSignal,
-): Promise<DuplicateGroup[]> {
+): Promise<{ groups: DuplicateGroup[]; totalGroups: number }> {
   const out: DuplicateGroup[] = [];
   const candidates = groups.flatMap((group) => group.files);
   const byPath = new Map<string, string | null>();
@@ -233,7 +244,7 @@ export async function hashDuplicateGroups(
       if (files.length >= 2) out.push({ size: group.size, files, hash });
     }
   }
-  return out.sort((a, b) => b.size - a.size).slice(0, 300);
+  return { groups: out.sort((a, b) => b.size - a.size).slice(0, 300), totalGroups: out.length };
 }
 
 export function parseExtensions(raw: string): string[] {

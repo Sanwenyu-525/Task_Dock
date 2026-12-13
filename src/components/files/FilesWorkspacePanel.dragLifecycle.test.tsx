@@ -14,7 +14,7 @@
  * FilePane.cancel.test.tsx。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const bridgeMocks = vi.hoisted(() => ({
   fsCopyJobStart: vi.fn(),
@@ -29,6 +29,7 @@ const bridgeMocks = vi.hoisted(() => ({
   fsDeleteVerifiedDuplicates: vi.fn(),
   fsPlaces: vi.fn(),
   fsStat: vi.fn(),
+  fsProbeDirectory: vi.fn(),
   fsJobs: vi.fn(async () => []),
   fsJobStatus: vi.fn(),
   fsJobReport: vi.fn(),
@@ -73,11 +74,11 @@ vi.mock("../../lib/fileDrop", async (importOriginal) => {
     },
   };
 });
+const translate = vi.hoisted(() => vi.fn((key: string, _values?: Record<string, string | number>) => key));
 vi.mock("../../hooks/useLocale", () => {
   // `t` 必须是稳定引用：面板里多个 effect 把它放进依赖数组，
   // 每次渲染换新函数会让 effect 重跑并清空落点提示（真实 hook 用 useCallback）。
-  const t = (k: string) => k;
-  return { useLocale: () => ({ t, locale: "zh-CN" }) };
+  return { useLocale: () => ({ t: translate, locale: "zh-CN" }) };
 });
 // 行内 pointerdown/hover 计算由协调器直接驱动，面板 UI 用桩即可。
 // 同时记录属性：外部拖入的落点提示（dropHint）必须在松手前传到对应窗格。
@@ -91,6 +92,7 @@ vi.mock("./FilePane", () => ({
 
 import FilesWorkspacePanel from "./FilesWorkspacePanel";
 import { useSettingsStore } from "../../store/useSettingsStore";
+import { useUiStore } from "../../store/useUiStore";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { FILE_WORKSPACE_SETTING_KEY } from "../../lib/filesWorkspace/persist";
 import {
@@ -106,6 +108,8 @@ import {
 import { registerFileJob } from "../../lib/filesWorkspace/fileJobs";
 import { __resetFileDrop, fileDropPendingCount } from "../../lib/fileDrop";
 import type { FileJobSnapshot } from "../../lib/bridge";
+
+import { FW_EVENT } from "../../lib/filesWorkspace/events";
 
 const SRC = "D:\\src";
 const DST = "D:\\dst";
@@ -252,11 +256,13 @@ beforeEach(() => {
   bridgeMocks.fsMoveJobStart.mockResolvedValue(jobSnapshot("move"));
   bridgeMocks.fsJobReport.mockResolvedValue(report);
   bridgeMocks.fsListDir.mockResolvedValue(listing(SRC, []));
-  bridgeMocks.fsPreviewOperation.mockReset();
+  bridgeMocks.fsProbeDirectory.mockReset();
+  bridgeMocks.fsPreviewOperation.mockReset().mockResolvedValue(operationPreview(2));
   bridgeMocks.fsPlaces.mockResolvedValue([]);
-  bridgeMocks.fsStat.mockResolvedValue([
-    { path: `${DST}\\a.txt`, exists: false, kind: "file", modifiedMs: 1, size: 1 },
-  ]);
+  // Normal source probes see existing files; conflict probes see empty destinations.
+  bridgeMocks.fsStat.mockImplementation(async (paths: string[], includeTransferIdentity?: boolean) =>
+    paths.map((path) => ({ path, exists: !includeTransferIdentity, kind: "file", modifiedMs: 1, size: 1 })),
+  );
   seedTwoPaneLayout();
 });
 
@@ -385,11 +391,68 @@ describe("面板级正常释放：IPC 恰为预期", () => {
 
     await waitFor(() => expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1));
     expect(bridgeMocks.fsMoveJobStart).not.toHaveBeenCalled();
-    const [paths, targetDir, , operationId, traceId] = bridgeMocks.fsCopyJobStart.mock.calls[0];
+    const [paths, targetDir, strategy, operationId, traceId] = bridgeMocks.fsCopyJobStart.mock.calls[0];
     expect(paths).toEqual([SOURCE_FILE]);
     expect(targetDir).toBe(DST);
+    expect(strategy).toBe("rename");
     expect(operationId).toBeTruthy();
     expect(traceId).toMatch(TRACE_ID_PATTERN);
+  });
+
+  it("文件夹对比通过真实确认入口发起 skip 复制，未确认时不发起", async () => {
+    bridgeMocks.fsListDir.mockImplementation(async (path: string) => ({ ...listing(path, path.toLowerCase() === SRC.toLowerCase() ? ["a.txt"] : []), scanned: path.toLowerCase() === SRC.toLowerCase() ? 1 : 0 }));
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(screen.getAllByTestId("stub-pane")).toHaveLength(2));
+    act(() => {
+      window.dispatchEvent(new CustomEvent(FW_EVENT.compare, { detail: { paneId: "pane-1", paths: [] } }));
+    });
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "fw.compare.selectItem" }));
+    fireEvent.click(screen.getByRole("button", { name: /fw.compare.copySelected/ }));
+    expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "fw.compare.confirmCopy" }));
+
+    await waitFor(() => expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1));
+    expect(bridgeMocks.fsCopyJobStart.mock.calls[0].slice(0, 3)).toEqual([[SOURCE_FILE], DST, "skip"]);
+    expect(bridgeMocks.fsMoveJobStart).not.toHaveBeenCalled();
+  });
+
+  it("文件夹对比复制任务取消后，保留缺回执项但不重试已成功项", async () => {
+    let destination: string[] = [];
+    bridgeMocks.fsListDir.mockImplementation(async (path: string) => {
+      const names = path.toLowerCase() === SRC.toLowerCase() ? ["a.txt", "b.txt"] : destination;
+      return { ...listing(path, names), scanned: names.length };
+    });
+    bridgeMocks.fsCopyJobStart.mockResolvedValueOnce({
+      ...jobSnapshot("copy"), status: "cancelled", total: 2, done: 1, cancelRequested: true,
+    });
+    bridgeMocks.fsJobReport.mockImplementationOnce(async () => {
+      destination = ["a.txt"];
+      return report;
+    });
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(screen.getAllByTestId("stub-pane")).toHaveLength(2));
+    act(() => {
+      window.dispatchEvent(new CustomEvent(FW_EVENT.compare, { detail: { paneId: "pane-1", paths: [] } }));
+    });
+
+    const table = await screen.findByRole("table", { name: "fw.compare.tableAria" });
+    const checkbox = (name: string) => within(within(table).getByRole("row", { name: new RegExp(name) }))
+      .getByRole<HTMLInputElement>("checkbox");
+    fireEvent.click(checkbox("a\\.txt"));
+    fireEvent.click(checkbox("b\\.txt"));
+    fireEvent.click(screen.getByRole("button", { name: /fw.compare.copySelected/ }));
+    fireEvent.click(screen.getByRole("button", { name: "fw.compare.confirmCopy" }));
+
+    await waitFor(() => {
+      expect(bridgeMocks.fsJobReport).toHaveBeenCalledWith("job-1");
+      expect(screen.getAllByRole("checkbox", { name: "fw.compare.selectItem" })).toHaveLength(1);
+      expect(checkbox("b\\.txt").checked).toBe(true);
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: "fw.compare.confirmCopy" }).disabled).toBe(false);
+    });
+    expect(screen.queryByText("fw.compare.copySelectionChanged")).toBeNull();
+    expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1);
+    expect(bridgeMocks.fsCopyJobStart.mock.calls[0].slice(0, 3)).toEqual([[SOURCE_FILE, `${SRC}\\b.txt`], DST, "skip"]);
   });
 
   it("Shift 按住：解析为移动，pointerup 后 fsMoveJobStart 恰一次", async () => {
@@ -516,6 +579,33 @@ describe("剪切链路（FW-FILE-004）", () => {
     await waitFor(() => expect(getFwClipboard()).toBeNull());
   });
 
+  it("旧剪切移动报告晚于新复制时不清除新剪贴板", async () => {
+    let finishReport!: (value: typeof report) => void;
+    bridgeMocks.fsJobReport.mockReturnValueOnce(new Promise((resolve) => {
+      finishReport = resolve;
+    }));
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    act(() => useFilesWorkspaceStore.getState().setSelection("pane-1", [SOURCE_FILE], SOURCE_FILE));
+    fireEvent.keyDown(window, { key: "x", ctrlKey: true });
+    await waitFor(() => expect(getFwClipboard()?.mode).toBe("cut"));
+
+    act(() => useFilesWorkspaceStore.getState().setActivePane("pane-2"));
+    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+    await waitFor(() => expect(bridgeMocks.fsJobReport).toHaveBeenCalledTimes(1));
+
+    act(() => useFilesWorkspaceStore.getState().setActivePane("pane-1"));
+    fireEvent.keyDown(window, { key: "c", ctrlKey: true });
+    await waitFor(() => expect(getFwClipboard()?.mode).toBe("copy"));
+    const newClipboard = getFwClipboard();
+
+    await act(async () => {
+      finishReport(report);
+    });
+    expect(getFwClipboard()).toBe(newClipboard);
+  });
+
+
   it("任务取消：未处理项保留在剪切剪贴板，不静默清空", async () => {
     bridgeMocks.fsMoveJobStart.mockResolvedValueOnce({
       ...jobSnapshot("move"),
@@ -552,14 +642,14 @@ describe("剪切链路（FW-FILE-004）", () => {
     bridgeMocks.fsJobReport.mockResolvedValueOnce({
       ...report,
       ok: 1,
-      entries: [{ source: SOURCE_FILE, target: `${DST}\a.txt`, status: "ok", reason: null }],
+      entries: [{ source: SOURCE_FILE, target: `${DST}\\a.txt`, status: "ok", reason: null }],
     });
     render(<FilesWorkspacePanel project={null} />);
     await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
     act(() => {
       useFilesWorkspaceStore
         .getState()
-        .setSelection("pane-1", [SOURCE_FILE, `${SRC}\b.txt`], SOURCE_FILE);
+        .setSelection("pane-1", [SOURCE_FILE, `${SRC}\\b.txt`], SOURCE_FILE);
     });
     fireEvent.keyDown(window, { key: "x", ctrlKey: true });
     await waitFor(() => expect(getFwClipboard()?.mode).toBe("cut"));
@@ -572,7 +662,7 @@ describe("剪切链路（FW-FILE-004）", () => {
     await waitFor(() => {
       const clip = getFwClipboard();
       // 报告只确认 SOURCE_FILE 成功：b.txt 未确认，必须保留。
-      expect(clip?.paths).toEqual([`${SRC}\b.txt`]);
+      expect(clip?.paths).toEqual([`${SRC}\\b.txt`]);
     });
   });
 });
@@ -592,11 +682,47 @@ describe("外部拖入载荷：网页图片与暂存字节都能写进窗格目�
     };
   }
 
+  it.each(["same", "changed", "returned"] as const)("空分栏拖入文件夹只在原项目未切换时打开：%s", async (scope) => {
+    const folder = "D:\\dropped-directory";
+    const originalScope = useFilesWorkspaceStore.getState().stateKey;
+    const view = render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    await waitFor(() => expect(dropConsumer.current).toBeTruthy());
+    const stateKey = useFilesWorkspaceStore.getState().stateKey;
+    act(() => useFilesWorkspaceStore.getState().closeTab("pane-2", "t2"));
+    expect(useFilesWorkspaceStore.getState().panes["pane-2"].tabs).toHaveLength(0);
+    let finish!: (entries: { path: string; kind: string; exists: boolean }[]) => void;
+    bridgeMocks.fsStat.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const hit = mountPaneHit();
+    try {
+      act(() => (dropConsumer.current as DropConsumer).onPayload(
+        { kind: "local-files", paths: [folder] }, { x: 10, y: 10 }, { operationId: "drop-empty" },
+      ));
+      await waitFor(() => expect(bridgeMocks.fsStat).toHaveBeenCalledWith([folder]));
+      if (scope !== "same") act(() => useFilesWorkspaceStore.setState({ stateKey: "other-project" }));
+      if (scope === "returned") act(() => useFilesWorkspaceStore.setState({ stateKey }));
+      await act(async () => finish([{ path: folder, kind: "dir", exists: true }]));
+      await waitFor(() => expect(bridgeMocks.dragPayloadDiscard).toHaveBeenCalledWith("drop-empty"));
+      expect(useFilesWorkspaceStore.getState().panes["pane-2"].tabs.map((tab) => tab.path))
+        .toEqual(scope === "same" ? [folder] : []);
+      expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
+    } finally {
+      hit.restore();
+      view.unmount();
+      useFilesWorkspaceStore.setState({ stateKey: originalScope });
+    }
+  });
+
   it("网页图片（无扩展名 CDN 地址）→ 下载到当前目录，不按链接拒绝", async () => {
     render(<FilesWorkspacePanel project={null} />);
     await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
     await waitFor(() => expect(dropConsumer.current).toBeTruthy());
-    bridgeMocks.shelfDownloadImageToFolder.mockResolvedValue(report);
+    bridgeMocks.shelfDownloadImageToFolder.mockResolvedValue({
+      ...report, success: 1,
+      entries: [...report.entries, { ...report.entries[0], target: DST + "\\skipped.txt", status: "skipped" }],
+    });
+    const onSaved = vi.fn();
+    window.addEventListener(FW_EVENT.dropSaved, onSaved);
 
     const hit = mountPaneHit();
     const url = "https://files.oaiusercontent.com/file-abc123?se=2026";
@@ -623,7 +749,10 @@ describe("外部拖入载荷：网页图片与暂存字节都能写进窗格目�
       expect(bridgeMocks.dragPayloadCommitFolder).not.toHaveBeenCalled();
       expect(bridgeMocks.dragPayloadDiscard).toHaveBeenCalled();
       expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
+      await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+      expect(onSaved.mock.calls[0][0].detail).toMatchObject({ paneId: "pane-2", dir: DST, paths: [report.entries[0].target] });
     } finally {
+      window.removeEventListener(FW_EVENT.dropSaved, onSaved);
       hit.restore();
     }
   });
@@ -701,6 +830,357 @@ function lastPaneProps(paneId: string): Record<string, unknown> | undefined {
   return hits[hits.length - 1];
 }
 
+describe("外部拖入路径栏", () => {
+  const point = { x: 10, y: 10 };
+  const dest = "D:\\typed-target";
+  async function fixture(draft?: string) {
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    await waitFor(() => expect(dropConsumer.current).toBeTruthy());
+    const pane = document.createElement("div");
+    pane.dataset.fwPaneId = "pane-2";
+    const address = document.createElement("div");
+    address.dataset.fwAddressDrop = "";
+    const input = document.createElement("input");
+    input.className = "fw-path-input";
+    input.value = draft ?? "";
+    if (draft !== undefined) address.appendChild(input);
+    pane.appendChild(address);
+    document.body.appendChild(pane);
+    const previous = document.elementFromPoint;
+    document.elementFromPoint = () => draft === undefined ? address : input;
+    const consumer = dropConsumer.current as DropConsumer;
+    return { consumer, input, cleanupHit: () => { document.elementFromPoint = previous; pane.remove(); } };
+  }
+  it("面包屑高亮地址栏并复制到命中窗格当前目录", async () => {
+    const { consumer, cleanupHit } = await fixture();
+    try {
+      act(() => consumer.onOver(point));
+      expect(lastPaneProps("pane-2")?.dropHint).toMatchObject({ type: "center", addressBar: true, dir: DST });
+      act(() => consumer.onDrop([SOURCE_FILE], point));
+      await waitFor(() => expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1));
+      expect(bridgeMocks.fsCopyJobStart.mock.calls[0][1]).toBe(DST);
+      expect(bridgeMocks.fsMoveJobStart).not.toHaveBeenCalled();
+    } finally { cleanupHit(); }
+  });
+  it("编辑态支持未按回车的有效目录，保留外部复制语义", async () => {
+    bridgeMocks.fsProbeDirectory.mockResolvedValueOnce({ status: "ok" });
+    const { consumer, cleanupHit } = await fixture(dest);
+    const copied = dest + "\\a.txt";
+    bridgeMocks.fsJobReport.mockResolvedValueOnce({ ...report, entries: [{ ...report.entries[0], target: copied }] });
+    const saved = vi.fn();
+    window.addEventListener(FW_EVENT.dropSaved, saved);
+    try {
+      act(() => consumer.onPayload({ kind: "local-files", paths: [SOURCE_FILE] }, point, { operationId: "typed" }));
+      await waitFor(() => expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1));
+      expect(bridgeMocks.fsProbeDirectory).toHaveBeenCalledExactlyOnceWith(dest);
+      expect(bridgeMocks.fsCopyJobStart.mock.calls[0][1]).toBe(dest);
+      expect(bridgeMocks.fsMoveJobStart).not.toHaveBeenCalled();
+      await waitFor(() => expect(bridgeMocks.dragPayloadDiscard).toHaveBeenCalledWith("typed"));
+      expect(saved).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detail: { paneId: "pane-2", tabId: "t2", dir: dest, paths: [copied] } }));
+      expect(useFilesWorkspaceStore.getState().panes["pane-2"].tabs[0].path).toBe(dest);
+    } finally {
+      window.removeEventListener(FW_EVENT.dropSaved, saved);
+      cleanupHit();
+    }
+  });
+  it("地址草稿指向不存在的目录时，不向草稿或当前窗格落地", async () => {
+    bridgeMocks.fsProbeDirectory.mockResolvedValueOnce({ path: dest, status: "notFound" });
+    const { consumer, cleanupHit } = await fixture(dest);
+    useUiStore.getState().dismissToast();
+    const saved = vi.fn();
+    window.addEventListener(FW_EVENT.dropSaved, saved);
+    try {
+      act(() => consumer.onPayload(
+        { kind: "local-files", paths: [SOURCE_FILE] },
+        point,
+        { operationId: "address-missing-draft" },
+      ));
+
+      await waitFor(() =>
+        expect(bridgeMocks.dragPayloadDiscard).toHaveBeenCalledWith("address-missing-draft"));
+      expect(bridgeMocks.fsProbeDirectory).toHaveBeenCalledExactlyOnceWith(dest);
+      expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
+      expect(bridgeMocks.fsMoveJobStart).not.toHaveBeenCalled();
+      expect(useUiStore.getState().toast).toMatchObject({ kind: "warning" });
+      expect(useFilesWorkspaceStore.getState().panes["pane-2"].tabs[0].path).toBe(DST);
+      expect(saved).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(FW_EVENT.dropSaved, saved);
+      cleanupHit();
+    }
+  });
+  it.each([false, true])("地址栏拖放没有成功回执时不提示成功（终态先到：%s）", async (earlyTerminal) => {
+    bridgeMocks.fsProbeDirectory.mockResolvedValueOnce({ status: "ok" });
+    const { consumer, cleanupHit } = await fixture(dest);
+    bridgeMocks.fsJobReport.mockResolvedValueOnce({ ...report, ok: 0, entries: [] });
+    const serverJob = { ...jobSnapshot("copy"), id: "server-assigned-copy-id" } as FileJobSnapshot;
+    let resolveStart: (job: FileJobSnapshot) => void = () => { throw new Error("start not issued") };
+    if (earlyTerminal) {
+      bridgeMocks.fsCopyJobStart.mockImplementationOnce(() => new Promise<FileJobSnapshot>((resolve) => {
+        resolveStart = resolve;
+      }));
+    }
+    const saved = vi.fn();
+    const notices: string[] = [];
+    const stopNotices = useUiStore.subscribe((next, previous) => {
+      if (next.toast && next.toast.id !== previous.toast?.id) notices.push(next.toast.message);
+    });
+    window.addEventListener(FW_EVENT.dropSaved, saved);
+    try {
+      act(() => consumer.onPayload(
+        { kind: "local-files", paths: [SOURCE_FILE] },
+        point,
+        { operationId: "address-empty-receipt" },
+      ));
+      if (earlyTerminal) {
+        await waitFor(() => expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1));
+        expect(bridgeMocks.fsCopyJobStart.mock.calls[0][3]).not.toBe(serverJob.id);
+        await act(async () => { registerFileJob(serverJob); });
+        expect(notices).not.toContain("fw.queue.toastDone");
+        await act(async () => { resolveStart(serverJob); });
+      }
+      await waitFor(() => expect(bridgeMocks.dragPayloadDiscard).toHaveBeenCalledWith("address-empty-receipt"));
+      expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1);
+      expect(useUiStore.getState().toast).toMatchObject({ message: "fw.report.noConfirmedResult", kind: "warning" });
+      expect(notices).not.toContain("fw.queue.toastDone");
+      expect(saved).not.toHaveBeenCalled();
+      expect(useFilesWorkspaceStore.getState().panes["pane-2"].tabs[0].path).toBe(DST);
+    } finally {
+      stopNotices();
+      window.removeEventListener(FW_EVENT.dropSaved, saved);
+      cleanupHit();
+    }
+  });
+  it("首次拖入成功后，第二批全跳过不再发布定位回执", async () => {
+    const { consumer, cleanupHit } = await fixture();
+    // Isolate the notice from earlier tests: this fixture does not mount the toast consumer.
+    useUiStore.getState().dismissToast();
+    bridgeMocks.dragPayloadCommitFolder.mockResolvedValueOnce({
+      batch_id: "mixed-all-skipped", target_id: "shelf-folder", target_path: DST, op: "copy",
+      total: 1, success: 0, skipped: 1, failed: 0, partial: 0,
+      entries: [{ status: "skipped", source: DST + "\\a.txt", target: null }],
+    });
+    const saved = vi.fn();
+    window.addEventListener(FW_EVENT.dropSaved, saved);
+    try {
+      const savedPath = DST + "\\a.txt";
+      bridgeMocks.fsJobReport.mockResolvedValueOnce({ ...report, entries: [{ ...report.entries[0], target: savedPath }] });
+      act(() => consumer.onPayload(
+        { kind: "local-files", paths: [SOURCE_FILE] },
+        point,
+        { operationId: "address-first-success" },
+      ));
+      await waitFor(() => expect(bridgeMocks.dragPayloadDiscard).toHaveBeenCalledWith("address-first-success"));
+      expect(saved).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        detail: { paneId: "pane-2", tabId: "t2", dir: DST, paths: [savedPath] },
+      }));
+      bridgeMocks.fsCopyJobStart.mockClear();
+      bridgeMocks.dragPayloadDiscard.mockClear();
+      useUiStore.getState().dismissToast();
+
+      act(() => consumer.onPayload(
+        { kind: "mixed", parts: [{ kind: "local-files", count: 1, label: "1 个本地文件" }] },
+        point,
+        { operationId: "mixed-all-skipped" },
+      ));
+      await waitFor(() => expect(bridgeMocks.dragPayloadCommitFolder).toHaveBeenCalledExactlyOnceWith("mixed-all-skipped", DST));
+      await waitFor(() => expect(useUiStore.getState().toast)
+        .toMatchObject({ message: "fw.report.withSkipped", kind: "info" }));
+      expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
+      expect(bridgeMocks.dragPayloadDiscard).not.toHaveBeenCalled();
+      expect(saved).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener(FW_EVENT.dropSaved, saved);
+      cleanupHit();
+    }
+  });
+  it("原生混合载荷部分未读到时，提示未落盘，只定位真实回执", async () => {
+    const { consumer, cleanupHit } = await fixture();
+    useUiStore.getState().dismissToast();
+    translate.mockClear();
+    const savedPath = DST + "\\a.txt";
+    bridgeMocks.dragPayloadCommitFolder.mockResolvedValueOnce({
+      batch_id: "mixed-partial-stage", target_id: "shelf-folder", target_path: DST, op: "copy",
+      total: 2, success: 1, skipped: 1, failed: 0, partial: 0,
+      entries: [
+        { status: "ok", source: SOURCE_FILE, target: savedPath },
+        { status: "skipped", source: DST + "\\b.txt", target: null },
+      ],
+    });
+    const saved = vi.fn();
+    window.addEventListener(FW_EVENT.dropSaved, saved);
+    try {
+      act(() => consumer.onPayload(
+        { kind: "mixed", parts: [{ kind: "local-files", count: 2, label: "2 个本地文件" }] },
+        point,
+        { operationId: "mixed-partial-stage", skipped: 1,
+          failures: [{ code: "DRAG_VIRTUAL_FILE_READ_FAILED", scope: "virtual-file", reason: "来源详情" }] },
+      ));
+      await waitFor(() => expect(useUiStore.getState().toast)
+        .toMatchObject({ message: "fw.report.dragStagingPartial", kind: "warning" }));
+      expect(translate).toHaveBeenCalledWith("fw.report.dragStagingPartial",
+        { count: 1, stagingSkipped: 1, failed: 0, partial: 0, skipped: 1 });
+      expect(useUiStore.getState().toasts).not.toContainEqual(expect.objectContaining({ kind: "success" }));
+      expect(bridgeMocks.dragPayloadCommitFolder).toHaveBeenCalledExactlyOnceWith("mixed-partial-stage", DST);
+      expect(bridgeMocks.dragPayloadDiscard).not.toHaveBeenCalled();
+      expect(saved).toHaveBeenCalledTimes(1);
+      expect(saved.mock.calls[0][0].detail).toMatchObject({ dir: DST, paths: [savedPath] });
+    } finally {
+      window.removeEventListener(FW_EVENT.dropSaved, saved);
+      cleanupHit();
+    }
+  });
+
+  it("原生暂存载荷延迟到达时使用释放瞬间的地址，重复载荷不重复复制", async () => {
+    dropConsumer.dispatch = true;
+    bridgeMocks.fsProbeDirectory.mockResolvedValueOnce({ status: "ok" });
+    const { input, cleanupHit } = await fixture(dest);
+    const operationId = "address-accepted";
+    const probe = { kind: "local-files", canDirectory: true };
+    const emit = (name: string, data: unknown) =>
+      nativeDropBridge.handlers.get("taskdock://drag-" + name)?.({ payload: data });
+    try {
+      await waitFor(() => expect(nativeDropBridge.handlers.has("taskdock://drag-payload")).toBe(true));
+      act(() => {
+        emit("probe", { phase: "enter", point, probe });
+        emit("accepted", { operationId, point, probe });
+      });
+      expect(fileDropPendingCount()).toBe(1);
+      input.value = "D:\\different-draft";
+      const payload = { kind: "local-files", paths: [SOURCE_FILE], count: 1 };
+      act(() => {
+        emit("payload", { operationId, point, payload, failures: [], skipped: 0 });
+        emit("payload", { operationId, point, payload, failures: [], skipped: 0 });
+      });
+      await waitFor(() => expect(bridgeMocks.dragPayloadDiscard).toHaveBeenCalledWith(operationId));
+      expect(bridgeMocks.fsProbeDirectory).toHaveBeenCalledExactlyOnceWith(dest);
+      expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1);
+      expect(bridgeMocks.fsCopyJobStart.mock.calls[0][1]).toBe(dest);
+      expect(fileDropPendingCount()).toBe(0);
+    } finally { cleanupHit(); }
+  });
+  it("路径栏投递遇到重名时等待决策，取消不复制也不跳目录", async () => {
+    bridgeMocks.fsProbeDirectory.mockResolvedValueOnce({ status: "ok" });
+    const targetFile = dest + "\\a.txt";
+    bridgeMocks.fsStat.mockImplementation(async (paths: string[]) =>
+      paths.map((path) => ({ path, exists: path === SOURCE_FILE || path === targetFile, kind: "file", modifiedMs: 1, size: 1 })),
+    );
+    const { consumer, cleanupHit } = await fixture(dest);
+    const saved = vi.fn();
+    window.addEventListener(FW_EVENT.dropSaved, saved);
+    try {
+      act(() => consumer.onDrop([SOURCE_FILE], point));
+      expect(await screen.findByRole("dialog", { name: "fw.conflict.aria" })).toBeTruthy();
+      expect(screen.getByLabelText("fw.conflict.itemChoice").getAttribute("title")).toBe(targetFile);
+      expectNoFileIpc();
+      expect(saved).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "fw.conflict.aria" })).toBeNull());
+      expect(useFilesWorkspaceStore.getState().panes["pane-2"].tabs[0].path).toBe(DST);
+      expectNoFileIpc();
+      expect(saved).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(FW_EVENT.dropSaved, saved);
+      cleanupHit();
+    }
+  });
+  it.each(["不切换", "确认前离开目标", "只切换另一窗格", "复制启动后离开目标"] as const)("路径栏重名确认按目标目录生命周期处理：%s", async (change) => {
+    bridgeMocks.fsProbeDirectory.mockResolvedValueOnce({ status: "ok" });
+    const targetFile = dest + "\\a.txt";
+    bridgeMocks.fsStat.mockImplementation(async (paths: string[]) =>
+      paths.map((path) => ({ path, exists: path === SOURCE_FILE || path === targetFile, kind: "file", modifiedMs: 1, size: 1, transferDecisionVersion: 1 })),
+    );
+    const { consumer, cleanupHit } = await fixture(dest);
+    const reportResult = { ...report, success: 1, entries: [{ ...report.entries[0], target: targetFile }] };
+    let finish!: (value: typeof reportResult) => void;
+    const pending = new Promise<typeof reportResult>((resolve) => { finish = resolve; });
+    if (change !== "确认前离开目标") bridgeMocks.fsJobReport.mockReturnValueOnce(pending);
+    const saved = vi.fn();
+    window.addEventListener(FW_EVENT.dropSaved, saved);
+    const leaveAndReturn = () => act(() => {
+      const state = useFilesWorkspaceStore.getState();
+      expect(state.openInPane("pane-2", "D:\\elsewhere", "replace")).toBe(true);
+      expect(state.openInPane("pane-2", DST, "replace")).toBe(true);
+    });
+    try {
+      act(() => consumer.onDrop([SOURCE_FILE], point));
+      await screen.findByRole("dialog", { name: "fw.conflict.aria" });
+      if (change === "确认前离开目标") leaveAndReturn();
+      if (change === "只切换另一窗格") {
+        act(() => { expect(useFilesWorkspaceStore.getState().openInPane("pane-1", "D:\\unrelated", "replace")).toBe(true); });
+      }
+      fireEvent.click(screen.getByRole("button", { name: "fw.conflict.confirm" }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "fw.conflict.aria" })).toBeNull());
+      if (change === "确认前离开目标") {
+        expectNoFileIpc();
+        expect(saved).not.toHaveBeenCalled();
+        expect(useUiStore.getState().toast).toMatchObject({ message: "fw.menu.transferContextChanged", kind: "warning" });
+        return;
+      }
+      await waitFor(() => expect(bridgeMocks.fsJobReport).toHaveBeenCalledTimes(1));
+      expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1);
+      expect(bridgeMocks.fsCopyJobStart.mock.calls[0].slice(0, 2)).toEqual([[SOURCE_FILE], dest]);
+      if (change === "复制启动后离开目标") leaveAndReturn();
+      await act(async () => { finish(reportResult); await pending; });
+      expect(saved).toHaveBeenCalledTimes(change === "复制启动后离开目标" ? 0 : 1);
+      expect(useFilesWorkspaceStore.getState().panes["pane-2"].tabs[0].path).toBe(change === "复制启动后离开目标" ? DST : dest);
+    } finally {
+      window.removeEventListener(FW_EVENT.dropSaved, saved);
+      cleanupHit();
+    }
+  });
+  it("路径栏递归预演过期后在文件探测前提示并停止", async () => {
+    const sourceDir = SRC + "\\preview-stale-dir";
+    bridgeMocks.fsProbeDirectory.mockResolvedValueOnce({ status: "ok" });
+    bridgeMocks.fsPreviewOperation.mockResolvedValue(operationPreview(1000));
+    bridgeMocks.fsStat.mockImplementation(async (paths: string[]) =>
+      paths.map((path) => ({ path, exists: path === sourceDir || path === dest, kind: "dir", modifiedMs: 1, size: null })),
+    );
+    const { consumer, cleanupHit } = await fixture(dest);
+    try {
+      act(() => consumer.onDrop([sourceDir], point));
+      const confirm = await screen.findByRole("button", { name: "fw.opPreview.confirm" });
+      act(() => {
+        const state = useFilesWorkspaceStore.getState();
+        expect(state.openInPane("pane-2", "D:\\preview-stale-away", "replace")).toBe(true);
+        expect(state.openInPane("pane-2", DST, "replace")).toBe(true);
+      });
+      const targetStatCount = () => bridgeMocks.fsStat.mock.calls.filter(([paths]) => paths.length === 1 && paths[0] === dest).length;
+      const before = targetStatCount();
+      fireEvent.click(confirm);
+      await waitFor(() => expect(screen.queryByRole("button", { name: "fw.opPreview.confirm" })).toBeNull());
+      expect(targetStatCount()).toBe(before);
+      expectNoFileIpc();
+      expect(useUiStore.getState().toast).toMatchObject({ message: "fw.menu.transferContextChanged", kind: "warning" });
+    } finally { cleanupHit(); }
+  });
+  it.each(["pwsh", "", dest])("不可投递的输入 %s 不回退到当前目录", async (draft) => {
+    bridgeMocks.fsProbeDirectory.mockResolvedValueOnce({ status: "notDir" });
+    const { consumer, cleanupHit } = await fixture(draft);
+    try {
+      act(() => consumer.onPayload({ kind: "local-files", paths: [SOURCE_FILE] }, point, { operationId: "invalid" }));
+      await waitFor(() => expect(bridgeMocks.dragPayloadDiscard).toHaveBeenCalledWith("invalid"));
+      expect(bridgeMocks.fsProbeDirectory).toHaveBeenCalledTimes(draft === dest ? 1 : 0);
+      expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
+    } finally { cleanupHit(); }
+  });
+  it.each([false, true])("探测期间切换目录后不提交旧拖入（返回原目录：%s）", async (returnToOriginal) => {
+    let finish!: (value: { status: string }) => void;
+    bridgeMocks.fsProbeDirectory.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const { consumer, cleanupHit } = await fixture(dest);
+    try {
+      act(() => consumer.onPayload({ kind: "local-files", paths: [SOURCE_FILE] }, point, { operationId: "stale" }));
+      await waitFor(() => expect(bridgeMocks.fsProbeDirectory).toHaveBeenCalledWith(dest));
+      act(() => { useFilesWorkspaceStore.getState().openInPane("pane-2", "D:\\changed-dir", "replace"); });
+      if (returnToOriginal) act(() => { useFilesWorkspaceStore.getState().openInPane("pane-2", DST, "replace"); });
+      await act(async () => { finish({ status: "ok" }); });
+      await waitFor(() => expect(bridgeMocks.dragPayloadDiscard).toHaveBeenCalledWith("stale"));
+      expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
+    } finally { cleanupHit(); }
+  });
+});
+
 describe("外部拖入：鼠标下的子文件夹是独立落点", () => {
   it("悬停目录行即高亮该行（dropHint.path），不是整片窗格", async () => {
     render(<FilesWorkspacePanel project={null} />);
@@ -731,6 +1211,64 @@ describe("外部拖入：鼠标下的子文件夹是独立落点", () => {
       const [, targetDir] = bridgeMocks.fsCopyJobStart.mock.calls[0];
       expect(targetDir).toBe(FOLDER);
     } finally {
+      hit.restore();
+    }
+  });
+
+  it.each([false, true])("本地文件复制成功仅在未离开原目录时定位（中途离开又返回：%s）", async (changed) => {
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(dropConsumer.current).toBeTruthy());
+    const hit = mountFolderRow();
+    const result = { ...report, success: 1, entries: [{ ...report.entries[0], target: FOLDER + "\\a.txt" }] };
+    let finish!: (value: typeof result) => void;
+    bridgeMocks.fsJobReport.mockReturnValueOnce(new Promise<typeof result>((resolve) => { finish = resolve; }));
+    const saved = vi.fn();
+    window.addEventListener(FW_EVENT.dropSaved, saved);
+    try {
+      act(() => (dropConsumer.current as DropConsumer).onPayload(
+        { kind: "local-files", paths: [SOURCE_FILE] }, { x: 10, y: 10 }, { operationId: "local-aba" },
+      ));
+      await waitFor(() => expect(bridgeMocks.fsJobReport).toHaveBeenCalledTimes(1));
+      expect(bridgeMocks.fsCopyJobStart.mock.calls[0].slice(0, 2)).toEqual([[SOURCE_FILE], FOLDER]);
+      if (changed) {
+        act(() => { useFilesWorkspaceStore.getState().openInPane("pane-2", "D:\\away", "replace"); });
+        act(() => { useFilesWorkspaceStore.getState().openInPane("pane-2", DST, "replace"); });
+      }
+      await act(async () => { finish(result); });
+      await waitFor(() => expect(bridgeMocks.dragPayloadDiscard).toHaveBeenCalledWith("local-aba"));
+      expect(useFilesWorkspaceStore.getState().panes["pane-2"].tabs[0].path).toBe(changed ? DST : FOLDER);
+      expect(saved).toHaveBeenCalledTimes(changed ? 0 : 1);
+    } finally {
+      window.removeEventListener(FW_EVENT.dropSaved, saved);
+      hit.restore();
+    }
+  });
+
+  it.each(["image", "file"] as const)("网页 %s 下载期间离开后再回来，不被迟到结果跳进子目录", async (kind) => {
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    await waitFor(() => expect(dropConsumer.current).toBeTruthy());
+    const hit = mountFolderRow();
+    const saved = vi.fn();
+    const result = { ...report, success: 1, entries: [{ ...report.entries[0], target: FOLDER + "\\a.txt" }] };
+    let finish!: (value: typeof result) => void;
+    const pending = new Promise<typeof result>((resolve) => { finish = resolve; });
+    const download = kind === "image" ? bridgeMocks.shelfDownloadImageToFolder : bridgeMocks.shelfDownloadFileToFolder;
+    download.mockReturnValueOnce(pending);
+    const url = kind === "image" ? "https://example.com/art" : "https://example.com/file.pdf";
+    window.addEventListener(FW_EVENT.dropSaved, saved);
+    try {
+      act(() => (dropConsumer.current as DropConsumer).onPayload(
+        { kind: "url", url, isImage: kind === "image", isFile: kind === "file" }, { x: 10, y: 10 }, { operationId: "remote-aba" },
+      ));
+      expect(download).toHaveBeenCalledExactlyOnceWith(FOLDER, url);
+      act(() => { useFilesWorkspaceStore.getState().openInPane("pane-2", "D:\\away", "replace"); });
+      act(() => { useFilesWorkspaceStore.getState().openInPane("pane-2", DST, "replace"); });
+      await act(async () => { finish(result); await pending; });
+      expect(useFilesWorkspaceStore.getState().panes["pane-2"].tabs[0].path).toBe(DST);
+      expect(saved).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(FW_EVENT.dropSaved, saved);
       hit.restore();
     }
   });
@@ -791,103 +1329,24 @@ describe("P0：删除只清理明确成功的路径", () => {
   const OK = `${SRC}\\ok.txt`;
   const FAILED = `${SRC}\\failed.txt`;
 
-  it("键盘 Delete 部分失败：只移除成功项，失败项保留选择", async () => {
-    bridgeMocks.fsDeleteJobStart.mockResolvedValue(deleteSnapshot(2, 1, 1));
-    bridgeMocks.fsJobReport.mockResolvedValue({
-      operationId: "delete-op",
-      attempted: 2,
-      ok: 1,
-      failed: 1,
-      skipped: 0,
-      partial: 0,
-      entries: [
-        { source: OK, target: null, status: "ok", reason: null },
-        { source: FAILED, target: null, status: "failed", reason: "locked" },
-      ],
-    });
+  it.each([false, true])("键盘删除分派活动窗格，永久删除=%s", async (permanent) => {
     render(<FilesWorkspacePanel project={null} />);
     await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
     act(() => useFilesWorkspaceStore.getState().setSelection("pane-1", [OK, FAILED], OK));
 
-    fireEvent.keyDown(window, { key: "Delete" });
-    const confirm = await screen.findByRole("button", { name: "fw.dialog.deleteConfirm" });
-    fireEvent.click(confirm);
-
-    await waitFor(() => expect(bridgeMocks.fsDeleteJobStart).toHaveBeenCalledWith([OK, FAILED], false, expect.any(String)));
-    await waitFor(() =>
-      expect(useFilesWorkspaceStore.getState().selection["pane-1"]?.paths).toEqual([FAILED]),
-    );
-  });
-
-  it("键盘 Delete 全部失败：不清空任何选择", async () => {
-    bridgeMocks.fsDeleteJobStart.mockResolvedValue(deleteSnapshot(2, 0, 2));
-    bridgeMocks.fsJobReport.mockResolvedValue({
-      operationId: "delete-all-failed",
-      attempted: 2,
-      ok: 0,
-      failed: 2,
-      skipped: 0,
-      partial: 0,
-      entries: [
-        { source: OK, target: null, status: "failed", reason: "locked" },
-        { source: FAILED, target: null, status: "failed", reason: "locked" },
-      ],
-    });
-    render(<FilesWorkspacePanel project={null} />);
-    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
-    act(() => useFilesWorkspaceStore.getState().setSelection("pane-1", [OK, FAILED], OK));
-
-    fireEvent.keyDown(window, { key: "Delete" });
-    fireEvent.click(await screen.findByRole("button", { name: "fw.dialog.deleteConfirm" }));
-
-    await waitFor(() => expect(bridgeMocks.fsDeleteJobStart).toHaveBeenCalledTimes(1));
-    await waitFor(() =>
-      expect(useFilesWorkspaceStore.getState().selection["pane-1"]?.paths).toEqual([OK, FAILED]),
-    );
-  });
-
-  it("键盘 Delete 报告不可读或任务取消：保留未确认项目", async () => {
-    bridgeMocks.fsDeleteJobStart.mockResolvedValue({
-      ...deleteSnapshot(2, 0, 0),
-      status: "cancelled" as const,
-      done: 0,
-      finishedMs: 2,
-    });
-    bridgeMocks.fsJobReport.mockRejectedValue(new Error("report expired"));
-    render(<FilesWorkspacePanel project={null} />);
-    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
-    act(() => useFilesWorkspaceStore.getState().setSelection("pane-1", [OK, FAILED], OK));
-
-    fireEvent.keyDown(window, { key: "Delete" });
-    fireEvent.click(await screen.findByRole("button", { name: "fw.dialog.deleteConfirm" }));
-
-    await waitFor(() => expect(bridgeMocks.fsDeleteJobStart).toHaveBeenCalledTimes(1));
-    await waitFor(() =>
-      expect(useFilesWorkspaceStore.getState().selection["pane-1"]?.paths).toEqual([OK, FAILED]),
-    );
-  });
-
-  it("键盘 Shift+Delete 永久删除语义独立；全部成功后才清空选择", async () => {
-    bridgeMocks.fsDeleteJobStart.mockResolvedValue(deleteSnapshot(1, 1, 0));
-    bridgeMocks.fsJobReport.mockResolvedValue({
-      operationId: "delete-perm-op",
-      attempted: 1,
-      ok: 1,
-      failed: 0,
-      skipped: 0,
-      partial: 0,
-      entries: [{ source: OK, target: null, status: "ok", reason: null }],
-    });
-    render(<FilesWorkspacePanel project={null} />);
-    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
-    act(() => useFilesWorkspaceStore.getState().setSelection("pane-1", [OK], OK));
-
-    fireEvent.keyDown(window, { key: "Delete", shiftKey: true });
-    const confirm = await screen.findByRole("button", { name: "fw.dialog.deletePermanentConfirm" });
-    fireEvent.click(confirm);
-
-    await waitFor(() => expect(bridgeMocks.fsDeleteJobStart).toHaveBeenCalledWith([OK], true, expect.any(String)));
-    await waitFor(() => expect(useFilesWorkspaceStore.getState().selection["pane-1"]?.paths).toEqual([]));
+    const request = vi.fn();
+    window.addEventListener(FW_EVENT.requestDelete, request);
+    try {
+      fireEvent.keyDown(window, { key: "Delete", shiftKey: permanent });
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request.mock.calls[0][0].detail).toEqual({
+        paneId: "pane-1", paths: [OK, FAILED], permanent,
+      });
+      // The actual FilePane owns confirmation; keyboard dispatch must never start the job on its own.
+      expect(bridgeMocks.fsDeleteJobStart).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(FW_EVENT.requestDelete, request);
+    }
   });
 
   it("垃圾桶拖放部分完成：失败项保留选择；取消则不发起删除", async () => {
@@ -942,27 +1401,35 @@ describe("P0：Ctrl+A 选择整个目录（含未加载分页）", () => {
   const SELECT_DIR = "D:\\select-all-panel";
   const NAMES = ["a.txt", "b.txt", "c.txt"];
 
+  it("有搜索词时将 Ctrl+A 交给活动结果窗格，不读未加载的普通目录分页", async () => {
+    bridgeMocks.fsListDir.mockResolvedValue(listing(SELECT_DIR, ["a.txt"], true, 1));
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    act(() => {
+      const state = useFilesWorkspaceStore.getState();
+      state.openInPane("pane-1", SELECT_DIR, "replace");
+      const tabId = useFilesWorkspaceStore.getState().panes["pane-1"].activeTabId!;
+      state.patchTab("pane-1", tabId, { search: "a" });
+    });
+    const select = vi.fn();
+    window.addEventListener(FW_EVENT.selectAllVisible, select);
+    try {
+      const tabId = useFilesWorkspaceStore.getState().panes["pane-1"].activeTabId;
+      fireEvent.keyDown(window, { key: "a", ctrlKey: true });
+      expect(select).toHaveBeenCalledTimes(1);
+      expect(select.mock.calls[0][0].detail).toEqual({ paneId: "pane-1", tabId, dir: SELECT_DIR });
+      expect(bridgeMocks.fsListDir.mock.calls.some(([, , offset]) => offset > 0)).toBe(false);
+      expect(useFilesWorkspaceStore.getState().selection["pane-1"]?.paths ?? []).toEqual([]);
+    } finally {
+      window.removeEventListener(FW_EVENT.selectAllVisible, select);
+    }
+  });
+
   it("多页全部加载后，Ctrl+A → Ctrl+C → Delete 都使用真实完整路径", async () => {
     bridgeMocks.fsListDir.mockImplementation(async (_path: string, _hidden: boolean, offset: number) => {
       if (offset === 0) return listing(SELECT_DIR, ["a.txt", "b.txt"], true, 2);
       return listing(SELECT_DIR, ["c.txt"], false, 3);
     });
-    bridgeMocks.fsDeleteJobStart.mockResolvedValue(deleteSnapshot(3, 3, 0));
-    bridgeMocks.fsJobReport.mockResolvedValue({
-      operationId: "delete-select-all",
-      attempted: 3,
-      ok: 3,
-      failed: 0,
-      skipped: 0,
-      partial: 0,
-      entries: NAMES.map((name) => ({
-        source: `${SELECT_DIR}\\${name}`,
-        target: null,
-        status: "ok" as const,
-        reason: null,
-      })),
-    });
-
     render(<FilesWorkspacePanel project={null} />);
     await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
     act(() => {
@@ -983,30 +1450,35 @@ describe("P0：Ctrl+A 选择整个目录（含未加载分页）", () => {
       expect(getFwClipboard()?.paths).toEqual(NAMES.map((name) => `${SELECT_DIR}\\${name}`)),
     );
 
-    fireEvent.keyDown(window, { key: "Delete" });
-    const confirm = await screen.findByRole("button", { name: "fw.dialog.deleteConfirm" });
-    fireEvent.click(confirm);
-    await waitFor(() =>
-      expect(bridgeMocks.fsDeleteJobStart).toHaveBeenCalledWith(
-        NAMES.map((name) => `${SELECT_DIR}\\${name}`),
-        false,
-        expect.any(String),
-      ),
-    );
+    const request = vi.fn();
+    window.addEventListener(FW_EVENT.requestDelete, request);
+    try {
+      fireEvent.keyDown(window, { key: "Delete" });
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request.mock.calls[0][0].detail).toEqual({
+        paneId: "pane-1",
+        paths: NAMES.map((name) => `${SELECT_DIR}\\${name}`),
+        permanent: false,
+      });
+      expect(bridgeMocks.fsDeleteJobStart).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(FW_EVENT.requestDelete, request);
+    }
   });
 
   it("加载中取消：不把已加载分页冒充完整选择，原选择保持不变", async () => {
+    const CANCEL_DIR = "D:\\select-all-cancel";
     let resolveSecond!: () => void;
     bridgeMocks.fsListDir.mockImplementation(async (_path: string, _hidden: boolean, offset: number) => {
-      if (offset === 0) return listing(SELECT_DIR, ["a.txt"], true, 1);
+      if (offset === 0) return listing(CANCEL_DIR, ["a.txt"], true, 1);
       return new Promise((resolve) => {
-        resolveSecond = () => resolve(listing(SELECT_DIR, ["b.txt"], false, 2));
+        resolveSecond = () => resolve(listing(CANCEL_DIR, ["b.txt"], false, 2));
       });
     });
     render(<FilesWorkspacePanel project={null} />);
     await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
     act(() => {
-      useFilesWorkspaceStore.getState().openInPane("pane-1", SELECT_DIR, "replace");
+      useFilesWorkspaceStore.getState().openInPane("pane-1", CANCEL_DIR, "replace");
       useFilesWorkspaceStore.getState().setSelection("pane-1", ["D:\\keep.txt"], "D:\\keep.txt");
     });
 
@@ -1053,6 +1525,40 @@ describe("P0：目录递归规模进入预演门禁", () => {
     fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
     await waitFor(() => expect(document.querySelector(".fw-preview-summary")).toBeNull());
     expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
+  });
+
+  it("目标探测不完整时，确认后只把已知可访问的源加入复制队列", async () => {
+    const sources = [BIG_DIR, SOURCE_FILE];
+    bridgeMocks.fsStat.mockImplementation(async (paths: string[], includeTransferIdentity?: boolean) =>
+      paths.map((path) => ({
+        path, exists: !includeTransferIdentity, kind: path === BIG_DIR || path === DST ? "dir" : "file",
+        modifiedMs: 1, size: 1,
+      })),
+    );
+    bridgeMocks.fsPreviewOperation.mockResolvedValue({
+      ...operationPreview(1, false),
+      inaccessible: [BIG_DIR],
+    });
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    act(() => {
+      startFwDrag({ kind: "files", paths: sources, fromPaneId: "pane-1" }, 100, 100);
+    });
+    act(() => {
+      updateFwHover({ type: "center", paneId: "pane-2", dir: DST }, "pane-2");
+    });
+    fireEvent.pointerUp(window, { pointerId: 1 });
+
+    const proceed = await screen.findByRole("button", { name: "fw.opPreview.gateContinue" });
+    expect(bridgeMocks.fsPreviewOperation).toHaveBeenCalledWith(sources, DST, "copy");
+    expect((proceed as HTMLButtonElement).disabled).toBe(true);
+    expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "fw.opPreview.gateAck" }));
+    fireEvent.click(proceed);
+
+    await waitFor(() => expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1));
+    expect(bridgeMocks.fsCopyJobStart.mock.calls[0].slice(0, 2)).toEqual([[SOURCE_FILE], DST]);
+    expect(bridgeMocks.fsMoveJobStart).not.toHaveBeenCalled();
   });
 
   it("预演后源目录消失：确认时中止，不执行复制", async () => {
@@ -1104,6 +1610,81 @@ describe("P0：目录递归规模进入预演门禁", () => {
     // 冲突对话框仍需存在，且不得启动复制任务。
     expect(screen.getByText("fw.conflict.title")).toBeTruthy();
     expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
+  });
+});
+
+describe("双窗格直接快速传输的目标上下文", () => {
+  it.each(["不切换", "切走又返回", "目标窗格换目录", "非活动目标换目录再回来"])("F6 等预检时复核目标：%s", async (change) => {
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    act(() => useFilesWorkspaceStore.getState().setSelection("pane-1", [SOURCE_FILE], SOURCE_FILE));
+
+    const originalStat = bridgeMocks.fsStat.getMockImplementation();
+    const sourceStat = [{ path: SOURCE_FILE, exists: true, kind: "file", modifiedMs: 1, size: 1 }];
+    let releaseStat!: (value: typeof sourceStat) => void;
+    let sourceChecked = false;
+    bridgeMocks.fsStat.mockImplementation((paths: string[], withIdentity?: boolean) => {
+      if (!sourceChecked && !withIdentity && paths.length === 1 && paths[0] === SOURCE_FILE) {
+        sourceChecked = true;
+        return new Promise((resolve) => { releaseStat = resolve; });
+      }
+      return originalStat!(paths, withIdentity);
+    });
+    fireEvent.keyDown(window, { key: "F6" });
+    await waitFor(() => expect(sourceChecked).toBe(true));
+    act(() => {
+      const state = useFilesWorkspaceStore.getState();
+      if (change === "切走又返回") {
+        state.setStateKey("quick-direct-other-project");
+        state.setStateKey(state.stateKey);
+      } else if (change === "目标窗格换目录") {
+        expect(state.openInPane("pane-2", `${DST}\\other`, "replace")).toBe(true);
+      } else if (change === "非活动目标换目录再回来") {
+        const tabId = state.panes["pane-2"].activeTabId!;
+        state.patchTab("pane-2", tabId, { path: `${DST}\\other` });
+        state.patchTab("pane-2", tabId, { path: DST });
+        expect(useFilesWorkspaceStore.getState().activePaneId).toBe("pane-1");
+      }
+    });
+    await act(async () => { releaseStat(sourceStat); });
+    if (change === "不切换") {
+      await waitFor(() => expect(bridgeMocks.fsMoveJobStart).toHaveBeenCalledTimes(1));
+      expect(bridgeMocks.fsMoveJobStart.mock.calls[0].slice(0, 2)).toEqual([[SOURCE_FILE], DST]);
+    } else {
+      expectNoFileIpc();
+      expect(screen.queryByText("fw.conflict.title")).toBeNull();
+    }
+  });
+});
+
+describe("快速传输选择器的目标上下文", () => {
+  it.each(["不切换", "切换项目", "切走又返回"])("F5 选择目标：%s", async (change) => {
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    const thirdDir = `${DST}\\third`;
+    act(() => {
+      const state = useFilesWorkspaceStore.getState();
+      expect(state.splitPane("pane-2", "vertical", thirdDir)).toBeTruthy();
+      state.setActivePane("pane-1");
+      state.setSelection("pane-1", [SOURCE_FILE], SOURCE_FILE);
+    });
+    fireEvent.keyDown(window, { key: "F5" });
+    const option = await screen.findByText(thirdDir);
+    if (change !== "不切换") {
+      act(() => {
+        const state = useFilesWorkspaceStore.getState();
+        state.setStateKey("quick-transfer-other-project");
+        if (change === "切走又返回") state.setStateKey(state.stateKey);
+      });
+    }
+    await act(async () => { fireEvent.click(option); });
+    if (change === "不切换") {
+      await waitFor(() => expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1));
+      expect(bridgeMocks.fsCopyJobStart.mock.calls[0].slice(0, 2)).toEqual([[SOURCE_FILE], thirdDir]);
+    } else {
+      expectNoFileIpc();
+      expect(screen.queryByText("fw.conflict.title")).toBeNull();
+    }
   });
 });
 
@@ -1236,6 +1817,21 @@ describe("双剪贴板互通（FW-FILE-005）", () => {
     expect(bridgeMocks.fsCopyJobStart.mock.calls[0][1]).toBe(SYS_FOLDER);
   });
 
+  it("已选目标失效时 Ctrl+V 不回退到当前目录，也不消耗剪切来源", async () => {
+    await setupPanel();
+    await cutSelection([SOURCE_FILE]);
+    act(() => {
+      const state = useFilesWorkspaceStore.getState();
+      state.setActivePane("pane-2");
+      state.setSelection("pane-2", [SYS_FOLDER], SYS_FOLDER);
+    });
+    bridgeMocks.fsStat.mockResolvedValue([{ path: SYS_FOLDER, exists: false }]);
+    await act(async () => { fireEvent.keyDown(window, { key: "v", ctrlKey: true }); });
+    expect(bridgeMocks.fsStat).toHaveBeenCalledWith([SYS_FOLDER]);
+    expectNoFileIpc();
+    expect(getFwClipboard()?.mode).toBe("cut");
+  });
+
   it("⑦ 序列号相同 → 内部优先；序列号变化且系统为文件 → 系统优先", async () => {
     await setupPanel();
     await copySelection([SOURCE_FILE]);
@@ -1312,6 +1908,68 @@ describe("双剪贴板互通（FW-FILE-005）", () => {
     expect(clip?.sysSeqAtSet).toBe(1);
   });
 
+  it.each(["不切换", "切换项目", "切换项目后返回", "切换同窗格目录"])(
+    "等待系统剪贴板时复核键盘粘贴目标：%s",
+    async (change) => {
+      await setupPanel();
+      act(() => useFilesWorkspaceStore.getState().setActivePane("pane-2"));
+      let resolveClipboard!: (value: { sequence: number; files: string[] }) => void;
+      bridgeMocks.clipboardReadFilesForPaste.mockReturnValueOnce(
+        new Promise((resolve) => { resolveClipboard = resolve; }),
+      );
+      fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+      await waitFor(() => expect(bridgeMocks.clipboardReadFilesForPaste).toHaveBeenCalledTimes(1));
+
+      act(() => {
+        const state = useFilesWorkspaceStore.getState();
+        if (change === "切换同窗格目录") {
+          expect(state.openPathInActive(SYS_FOLDER, "replace")).toBe(true);
+        } else if (change !== "不切换") {
+          state.setStateKey("paste-test-other-project");
+          expect(useFilesWorkspaceStore.getState().stateKey).toBe("paste-test-other-project");
+          if (change === "切换项目后返回") state.setStateKey(state.stateKey);
+        }
+      });
+      await act(async () => { resolveClipboard({ sequence: 2, files: [SYS_FILE] }); });
+      if (change === "不切换") {
+        await waitFor(() => expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1));
+        expect(bridgeMocks.fsCopyJobStart.mock.calls[0].slice(0, 2)).toEqual([[SYS_FILE], DST]);
+      } else {
+        expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
+        expect(screen.queryByText("fw.conflict.title")).toBeNull();
+        expect(document.querySelector(".fw-preview-summary")).toBeNull();
+      }
+      expect(bridgeMocks.fsMoveJobStart).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([false, true])("菜单粘贴等待剪贴板时复核目标（切走又返回：%s）", async (roundTrip) => {
+    await setupPanel();
+    let resolveClipboard!: (value: { sequence: number; files: string[] }) => void;
+    bridgeMocks.clipboardReadFilesForPaste.mockReturnValueOnce(
+      new Promise((resolve) => { resolveClipboard = resolve; }),
+    );
+    act(() => window.dispatchEvent(new CustomEvent(FW_EVENT.transferTo, {
+      detail: { targetDir: SYS_FOLDER },
+    })));
+    await waitFor(() => expect(bridgeMocks.clipboardReadFilesForPaste).toHaveBeenCalledTimes(1));
+    if (roundTrip) {
+      act(() => {
+        const state = useFilesWorkspaceStore.getState();
+        state.setStateKey("menu-paste-other-project");
+        state.setStateKey(state.stateKey);
+      });
+    }
+    await act(async () => { resolveClipboard({ sequence: 2, files: [SYS_FILE] }); });
+    if (roundTrip) {
+      expectNoFileIpc();
+      expect(screen.queryByText("fw.conflict.title")).toBeNull();
+    } else {
+      await waitFor(() => expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1));
+      expect(bridgeMocks.fsCopyJobStart.mock.calls[0].slice(0, 2)).toEqual([[SYS_FILE], SYS_FOLDER]);
+    }
+  });
+
   it("⑫ 无任何载荷时 Ctrl+V：不 preventDefault、不产生文件 IPC", async () => {
     await setupPanel();
     const ev = new KeyboardEvent("keydown", {
@@ -1370,6 +2028,70 @@ describe("AC-03 原生事件分发冻结目标", () => {
       expect(bridgeMocks.dragPayloadCommitFolder).not.toHaveBeenCalled();
       expect(fileDropPendingCount()).toBe(0);
     } finally { hit.restore(); }
+  });
+
+  it("已接受的拖入在载荷到达前离开目标目录再返回时仍拒绝", async () => {
+    const { hit } = await fixture();
+    try {
+      act(() => accept("accepted-pane-aba"));
+      act(() => {
+        const state = useFilesWorkspaceStore.getState();
+        state.openInPane("pane-2", "D:\\new-dir", "replace");
+        state.openInPane("pane-2", DST, "replace");
+      });
+      act(() => deliver("accepted-pane-aba"));
+      await waitFor(() => expect(bridgeMocks.dragPayloadDiscard).toHaveBeenCalledWith("accepted-pane-aba"));
+      expect(bridgeMocks.dragPayloadCommitFolder).not.toHaveBeenCalled();
+      expect(fileDropPendingCount()).toBe(0);
+    } finally { hit.restore(); }
+  });
+
+  it.each([false, true])("切换活动窗格不改变已接受落点（导航另一窗格：%s）", async (navigateOtherPane) => {
+    const { hit } = await fixture();
+    try {
+      act(() => useFilesWorkspaceStore.getState().setActivePane("pane-2"));
+      act(() => accept("accepted-other-pane"));
+      act(() => {
+        const state = useFilesWorkspaceStore.getState();
+        state.setActivePane("pane-1");
+        if (navigateOtherPane) state.openInPane("pane-1", "D:\\other-dir", "replace");
+      });
+      act(() => deliver("accepted-other-pane"));
+      await waitFor(() => expect(bridgeMocks.dragPayloadCommitFolder).toHaveBeenCalledExactlyOnceWith("accepted-other-pane", FOLDER));
+      expect(bridgeMocks.dragPayloadDiscard).not.toHaveBeenCalled();
+      expect(fileDropPendingCount()).toBe(0);
+    } finally { hit.restore(); }
+  });
+
+  it.each([false, true])("保存处理中离开窗格目录：迟到成功不跳回、不高亮（返回原目录：%s）", async (returnToOriginal) => {
+    const { hit } = await fixture();
+    const onSaved = vi.fn();
+    const result = {
+      ...report, success: 1,
+      entries: [{ ...report.entries[0], target: FOLDER + "\\a.txt" }],
+    };
+    let finish!: (report: typeof result) => void;
+    const completion = new Promise<typeof result>((resolve) => { finish = resolve; });
+    bridgeMocks.dragPayloadCommitFolder.mockReturnValueOnce(completion);
+    window.addEventListener(FW_EVENT.dropSaved, onSaved);
+    try {
+      act(() => accept("late-success"));
+      act(() => deliver("late-success"));
+      await waitFor(() => expect(bridgeMocks.dragPayloadCommitFolder).toHaveBeenCalledExactlyOnceWith("late-success", FOLDER));
+      const newDir = "D:\\new-dir";
+      act(() => { useFilesWorkspaceStore.getState().openInPane("pane-2", newDir, "replace"); });
+      if (returnToOriginal) act(() => { useFilesWorkspaceStore.getState().openInPane("pane-2", DST, "replace"); });
+      await act(async () => {
+        finish(result);
+        await completion;
+      });
+      const pane = useFilesWorkspaceStore.getState().panes["pane-2"];
+      expect(pane.tabs.find((tab) => tab.tabId === pane.activeTabId)?.path).toBe(returnToOriginal ? DST : newDir);
+      expect(onSaved).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(FW_EVENT.dropSaved, onSaved);
+      hit.restore();
+    }
   });
 
   it("卸载由会话释放，已排队的迟到原生事件不能调用捕获闭包", async () => {

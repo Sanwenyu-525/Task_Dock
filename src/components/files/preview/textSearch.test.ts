@@ -33,7 +33,24 @@ describe("findTextMatches", () => {
     expect(findTextMatches("a*b", "*").matches).toHaveLength(1);
   });
 
-  it("达到命中上限后停止并标记截断", () => {
+  it("忽略大小写时也匹配非 BMP 字母，原文偏移不变", () => {
+    const text = "标题\n𐐀 + 𐐨";
+    expect(findTextMatches(text, "𐐨").matches).toEqual([
+      { start: 3, end: 5, line: 2 },
+      { start: 8, end: 10, line: 2 },
+    ]);
+    expect(findTextMatches(text, "𐐨", { caseSensitive: true }).matches).toEqual([
+      { start: 8, end: 10, line: 2 },
+    ]);
+  });
+
+  it("刚好达到上限且无遗漏时，不报截断", () => {
+    const result = findTextMatches("a".repeat(MAX_SEARCH_MATCHES) + "\nend", "a");
+    expect(result.matches).toHaveLength(MAX_SEARCH_MATCHES);
+    expect(result.truncated).toBe(false);
+  });
+
+  it("超过命中上限时标记截断", () => {
     const content = "a".repeat(MAX_SEARCH_MATCHES + 40);
     const result = findTextMatches(content, "a");
     expect(result.matches).toHaveLength(MAX_SEARCH_MATCHES);

@@ -6,8 +6,10 @@
 
 import { normalizePath } from "./pathUtils";
 
-const cache = new Map<string, string | null>();
-const pending = new Set<string>();
+// 对齐 fs_volume_keys 的 MAX_OP_PATHS；预热还包含窗格目录，可能比选中项多一条。
+const VOLUME_QUERY_BATCH_SIZE = 500;
+const cache = new Map<string, string>();
+const pending = new Map<string, symbol>();
 
 function keyOf(path: string): string {
   return normalizePath(path).toLowerCase();
@@ -17,20 +19,34 @@ function keyOf(path: string): string {
 export async function primeVolumeKeys(paths: string[]): Promise<void> {
   const fresh = Array.from(new Set(paths.map(keyOf).filter((p) => p && !cache.has(p) && !pending.has(p))));
   if (!fresh.length) return;
-  for (const p of fresh) pending.add(p);
+  const request = Symbol();
+  for (const p of fresh) pending.set(p, request);
   try {
     const { fsVolumeKeys } = await import("../bridge");
-    const keys = await fsVolumeKeys(fresh);
-    fresh.forEach((p, i) => {
-      const key = keys[i] ?? null;
-      // 查询失败不缓存 null，否则后续拖拽无法重新预热，只能永久按复制。
-      if (key) cache.set(p, key);
-      else cache.delete(p);
-    });
+    for (let offset = 0; offset < fresh.length; offset += VOLUME_QUERY_BATCH_SIZE) {
+      const batch = fresh.slice(offset, offset + VOLUME_QUERY_BATCH_SIZE)
+        .filter((path) => pending.get(path) === request);
+      if (!batch.length) continue;
+      try {
+        const keys = await fsVolumeKeys(batch);
+        batch.forEach((path, i) => {
+          // 失效后，旧请求既不能回填，也不能清掉后来请求的占位。
+          if (pending.get(path) === request && keys[i]) cache.set(path, keys[i]);
+        });
+      } catch {
+        // 本批失败不缓存未知值，也不影响其它批次。
+      } finally {
+        for (const path of batch) {
+          if (pending.get(path) === request) pending.delete(path);
+        }
+      }
+    }
   } catch {
-    // 后端不可用/路径暂时不可读：不写入 null，后续仍可重试。
+    // Bridge 尚不可用：后续预热可以重试。
   } finally {
-    for (const p of fresh) pending.delete(p);
+    for (const path of fresh) {
+      if (pending.get(path) === request) pending.delete(path);
+    }
   }
 }
 
@@ -46,7 +62,11 @@ export function invalidateVolumeCache(paths?: string[]): void {
     pending.clear();
     return;
   }
-  for (const path of paths) cache.delete(keyOf(path));
+  for (const path of paths) {
+    const key = keyOf(path);
+    cache.delete(key);
+    pending.delete(key);
+  }
 }
 
 /**

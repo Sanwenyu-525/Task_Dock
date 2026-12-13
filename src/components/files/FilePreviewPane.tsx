@@ -53,6 +53,7 @@ import type { MessageKey } from "../../locales/zh-CN";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import FileInfoHeader from "./preview/FileInfoHeader";
 import FilePreviewContent from "./preview/FilePreviewContent";
+import { PreviewToolbarSlotContext } from "./preview/previewToolbarSlot";
 import { useUiStore } from "../../store/useUiStore";
 
 export interface FilePreviewPaneProps {
@@ -157,6 +158,9 @@ export default function FilePreviewPane({
   const showToast = useUiStore((state) => state.showToast);
   const pinnedDirs = useFilesWorkspaceStore((state) => state.pinnedDirs);
   const [tab, setTab] = useState<"preview" | "details">("preview");
+  /** Tab 行右端的工具栏宿主：文本预览把文档级工具 portal 到这里，省掉一整行。 */
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLDivElement | null>(null);
+  const toolbarSlotRef = useCallback((node: HTMLDivElement | null) => setToolbarSlot(node), []);
   const [draftWidth, setDraftWidth] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const [stat, setStat] = useState<FsStat | null>(null);
@@ -649,42 +653,48 @@ export default function FilePreviewPane({
         </header>
 
         {hasContent && !contentSuspended && (
-          <div
-            className="fw-preview-pane-tabs ui-horizontal-tabs"
-            role="tablist"
-            aria-label={t("fw.inspector.tabsAria")}
-            onKeyDown={onTabKeyDown}
-          >
-            <button
-              type="button"
-              role="tab"
-              id={TAB_PREVIEW_ID}
-              ref={previewTabRef}
-              aria-selected={tab === "preview"}
-              aria-controls={PANEL_PREVIEW_ID}
-              tabIndex={tab === "preview" ? 0 : -1}
-              className={`fw-preview-pane-tab${tab === "preview" ? " is-active" : ""}`}
-              onClick={() => selectTab("preview")}
+          <div className="fw-preview-pane-tabs">
+            <div
+              className="fw-preview-pane-tablist ui-horizontal-tabs"
+              role="tablist"
+              aria-label={t("fw.inspector.tabsAria")}
+              onKeyDown={onTabKeyDown}
             >
-              {t("fw.inspector.tabPreview")}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              id={TAB_DETAILS_ID}
-              ref={detailsTabRef}
-              aria-selected={tab === "details"}
-              aria-controls={PANEL_DETAILS_ID}
-              tabIndex={tab === "details" ? 0 : -1}
-              className={`fw-preview-pane-tab${tab === "details" ? " is-active" : ""}`}
-              onClick={() => selectTab("details")}
-            >
-              {t("fw.inspector.tabDetails")}
-            </button>
+              <button
+                type="button"
+                role="tab"
+                id={TAB_PREVIEW_ID}
+                ref={previewTabRef}
+                aria-selected={tab === "preview"}
+                aria-controls={PANEL_PREVIEW_ID}
+                tabIndex={tab === "preview" ? 0 : -1}
+                className={`fw-preview-pane-tab${tab === "preview" ? " is-active" : ""}`}
+                onClick={() => selectTab("preview")}
+              >
+                {t("fw.inspector.tabPreview")}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id={TAB_DETAILS_ID}
+                ref={detailsTabRef}
+                aria-selected={tab === "details"}
+                aria-controls={PANEL_DETAILS_ID}
+                tabIndex={tab === "details" ? 0 : -1}
+                className={`fw-preview-pane-tab${tab === "details" ? " is-active" : ""}`}
+                onClick={() => selectTab("details")}
+              >
+                {t("fw.inspector.tabDetails")}
+              </button>
+            </div>
+            {/* 文本预览的文档级工具挂在这里（portal）：与 Tab 同排，不再单占一行。 */}
+            <div className="fw-preview-pane-tabs-tools" ref={toolbarSlotRef} />
           </div>
         )}
 
-        <div className="fw-preview-pane-body">{body}</div>
+        <PreviewToolbarSlotContext.Provider value={toolbarSlot}>
+          <div className="fw-preview-pane-body">{body}</div>
+        </PreviewToolbarSlotContext.Provider>
 
         {hasContent && (
           <footer className="fw-preview-pane-actions">

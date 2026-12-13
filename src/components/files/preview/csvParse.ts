@@ -3,7 +3,7 @@
 //! 只做「文本 → 表格结构」，不读盘、不碰 DOM，也不改用户的文件：
 //! - RFC 4180 口径：引号只在**字段起始**处生效，`""` 表示一个引号字符，
 //!   引号内允许分隔符与换行（多行单元格）；
-//! - 分隔符嗅探：`.tsv` 固定 Tab，其余按前若干字符统计引号外的出现次数；
+//! - 分隔符嗅探：`.tsv` 固定 Tab，其余优先选择使样本记录列数一致的唯一候选；
 //! - 预算：字符上限 → 记录上限 → 行上限 → 列上限 → 单元格上限，逐级降级并
 //!   在结果里标记 `*Truncated`，UI 据此提示「只显示前 N 行」，绝不悄悄丢数据；
 //! - 表头是**启发式**（首行全非空且不全为数字），UI 必须提供手动切换。
@@ -62,43 +62,72 @@ function isNumericCell(value: string): boolean {
 /** 表头启发式：首行全非空且不全为数字。调用方可用手动开关纠正。 */
 export function looksLikeHeaderRow(record: readonly string[] | undefined): boolean {
   if (!record || record.length === 0) return false;
-  if (record.every((cell) => cell.trim() === "")) return false;
+  if (record.some((cell) => cell.trim() === "")) return false;
   return !record.every(isNumericCell);
 }
 
-function countOutsideQuotes(sample: string, delimiter: string): number {
-  let count = 0;
-  let inQuotes = false;
-  for (let i = 0; i < sample.length; i += 1) {
-    const ch = sample[i];
-    if (ch === '"') {
-      if (inQuotes && sample[i + 1] === '"') {
-        i += 1;
-        continue;
-      }
-      inQuotes = !inQuotes;
-      continue;
-    }
-    if (!inQuotes && ch === delimiter) count += 1;
-  }
-  return count;
-}
-
-/** 分隔符嗅探：`.tsv` 固定 Tab；其余取引号外出现最多的候选，平手优先逗号。 */
+/** 优先唯一稳定的多列候选；无法判定时仍按原频次和候选顺序选择。 */
 export function sniffCsvDelimiter(text: string, ext = ""): CsvDelimiter {
   if (ext.toLowerCase() === "tsv") return "\t";
-  const sample = text.length > CSV_SNIFF_CHARS ? text.slice(0, CSV_SNIFF_CHARS) : text;
-  let best: CsvDelimiter = ",";
-  let bestCount = 0;
-  for (const candidate of CSV_DELIMITERS) {
-    const count = countOutsideQuotes(sample, candidate);
-    // 严格大于：逗号在最前面，平手时保留逗号。
-    if (count > bestCount) {
-      best = candidate;
-      bestCount = count;
+  const start = text.charCodeAt(0) === 0xfeff ? 1 : 0;
+  const end = Math.min(text.length, start + CSV_SNIFF_CHARS);
+  const counts: Record<CsvDelimiter, number> = { ",": 0, ";": 0, "\t": 0, "|": 0 };
+  const recordCounts = { ...counts };
+  const widths = { ...counts };
+  const stable = new Set(CSV_DELIMITERS);
+  let records = 0;
+  let hasRecord = false;
+  let inQuotes = false;
+  let atFieldStart = true;
+
+  const finishRecord = () => {
+    if (!hasRecord) return;
+    for (const candidate of CSV_DELIMITERS) {
+      if (records === 0) widths[candidate] = recordCounts[candidate];
+      else if (recordCounts[candidate] !== widths[candidate]) stable.delete(candidate);
+      recordCounts[candidate] = 0;
+    }
+    records += 1;
+    hasRecord = false;
+  };
+
+  for (let i = start; i < end; i += 1) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (i + 1 < end && text[i + 1] === '"') i += 1;
+        else inQuotes = false;
+      }
+      continue;
+    }
+    if (ch === "," || ch === ";" || ch === "\t" || ch === "|") {
+      counts[ch] += 1;
+      recordCounts[ch] += 1;
+      hasRecord = true;
+      atFieldStart = true;
+    } else if (ch === "\r" || ch === "\n") {
+      finishRecord();
+      atFieldStart = true;
+    } else {
+      if (ch.trim() !== "") hasRecord = true;
+      // 尚不知道实际分隔符；只在行首或任一候选分隔符之后识别引号字段。
+      if (ch === '"' && atFieldStart) inQuotes = true;
+      atFieldStart = false;
     }
   }
-  return bestCount > 0 ? best : ",";
+
+  // 字符预算切断的最后一条记录不能作为列数不一致的证据。
+  if (end === text.length && !inQuotes) finishRecord();
+  if (records >= 2) {
+    const consistent = CSV_DELIMITERS.filter((candidate) => widths[candidate] > 0 && stable.has(candidate));
+    if (consistent.length === 1) return consistent[0];
+  }
+
+  let best: CsvDelimiter = ",";
+  for (const candidate of CSV_DELIMITERS) {
+    if (counts[candidate] > counts[best]) best = candidate;
+  }
+  return best;
 }
 
 function hasContentFrom(text: string, start: number): boolean {
@@ -127,6 +156,8 @@ export function parseCsvText(text: string, options: CsvParseOptions = {}): CsvTa
   let row: string[] = [];
   let field = "";
   let inQuotes = false;
+  // 单列记录 `""` 虽然没有字符内容，但仍是一条显式记录。
+  let rowHasQuotedField = false;
   let stoppedAt = -1;
 
   const appendChar = (ch: string) => {
@@ -140,16 +171,17 @@ export function parseCsvText(text: string, options: CsvParseOptions = {}): CsvTa
   const pushField = () => {
     if (row.length >= CSV_MAX_COLS) {
       colsTruncated = true;
-      return;
+    } else {
+      row.push(field);
     }
-    row.push(field);
     field = "";
   };
 
   /** 结束当前记录；返回 false 表示达到记录预算、应停止扫描。 */
   const pushRow = (): boolean => {
     pushField();
-    const blank = row.length === 1 && row[0] === "";
+    const blank = !rowHasQuotedField && row.length === 1 && row[0] === "";
+    rowHasQuotedField = false;
     if (!blank) {
       records.push(row);
       if (records.length >= PARSE_RECORDS) {
@@ -178,6 +210,7 @@ export function parseCsvText(text: string, options: CsvParseOptions = {}): CsvTa
     }
     if (ch === '"' && field.length === 0) {
       inQuotes = true;
+      rowHasQuotedField = true;
       continue;
     }
     if (ch === delimiter) {
@@ -195,7 +228,7 @@ export function parseCsvText(text: string, options: CsvParseOptions = {}): CsvTa
     appendChar(ch);
   }
 
-  if (stoppedAt < 0 && (field.length > 0 || row.length > 0)) pushRow();
+  if (stoppedAt < 0 && (field.length > 0 || row.length > 0 || rowHasQuotedField)) pushRow();
   if (stoppedAt >= 0) rowsTruncated = hasContentFrom(limited, stoppedAt + 1);
 
   const headerOption = options.header ?? "auto";

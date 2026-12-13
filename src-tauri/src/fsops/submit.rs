@@ -21,10 +21,23 @@ pub enum RetryPlan {
     },
 }
 
-/// 从逐项报告提取可重试路径：只取 failed / partial，跳过 skipped（冲突跳过是用户策略）。
-/// 返回去重后的 source 路径；调用方仍需走 `start_copy/start_move` 的完整校验。
-pub fn retry_paths_from_report(report: &crate::file_workspace::FsOpReport) -> Vec<String> {
-    let mut seen = std::collections::HashSet::new();
+/// 移动部分完成时目标可能已落盘，不能从源重放；其它操作保留原有失败项重试语义。
+/// 返回去重后的 source 路径；调用方仍需走任务入口的完整校验。
+pub fn retry_paths_from_report(
+    report: &crate::file_workspace::FsOpReport,
+    plan: &RetryPlan,
+) -> Vec<String> {
+    // 与下方去重使用同一键；partial 优先于同源的 failed 回执。
+    let mut seen: std::collections::HashSet<String> = if matches!(plan, RetryPlan::Move { .. }) {
+        report
+            .entries
+            .iter()
+            .filter(|entry| entry.status == "partial")
+            .map(|entry| entry.source.to_lowercase())
+            .collect()
+    } else {
+        std::collections::HashSet::new()
+    };
     let mut paths = Vec::new();
     for entry in &report.entries {
         if entry.status != "failed" && entry.status != "partial" {
@@ -50,6 +63,8 @@ pub fn new_handle(spec: JobSpec) -> JobHandle {
     JobHandle {
         inner: Arc::new(JobInner {
             report: Mutex::new(None),
+            archive_result: Mutex::new(None),
+            delete_proofs: Mutex::new(Vec::new()),
             snapshot: Mutex::new(JobSnapshot {
                 id: uuid::Uuid::new_v4().to_string(),
                 kind: spec.kind.to_string(),
@@ -71,11 +86,14 @@ pub fn new_handle(spec: JobSpec) -> JobHandle {
                 bytes_done: 0,
                 bytes_total: 0,
                 retry_requires_review: None,
+                can_undo_delete: None,
             }),
             cancel: AtomicBool::new(false),
             executing_cancelable: spec.cancelable,
             paused: Mutex::new(false),
             pause_signal: Condvar::new(),
+            created_files: Mutex::new(HashMap::new()),
+            unattached_batch: std::sync::OnceLock::new(),
             retry_plan: Mutex::new(None),
             finished: Mutex::new(false),
             finished_signal: Condvar::new(),

@@ -38,22 +38,25 @@ function openLocation(dirPath: string, filePath?: string): boolean {
 function revealLocation(dirPath: string, activate: boolean, filePath?: string): RevealResult {
   const ui = useUiStore.getState();
   const open = () => openLocation(dirPath, filePath);
-  if (!activate || useFilesWorkspaceStore.getState().hydrated) {
-    if (!open()) return { ok: false, reason: "open-failed" };
-    return activate ? tabResult(ui.setTab("files")) : { ok: true };
+  if (!activate || (ui.tab === "files" && useFilesWorkspaceStore.getState().hydrated)) {
+    return open() ? { ok: true } : { ok: false, reason: "open-failed" };
   }
 
-  // 文件页首次进入才恢复当前现场。在恢复前写入标签会被整份布局覆盖。
-  return tabResult(ui.setTab("files", { after: () => {
+  // 先过切页门禁，再改文件工作区。取消离开时不能在后台新增标签或改变选中项。
+  let switching = true;
+  let openFailed = false;
+  const switched = ui.setTab("files", { after: () => {
     const openWhenReady = () => {
-      if (useUiStore.getState().tab === "files" && !open()) {
-        useUiStore.getState().showToast("无法在文件工作区定位这条资料", { kind: "error" });
-      }
+      const currentUi = useUiStore.getState();
+      if (currentUi.tab !== "files" || open()) return;
+      if (switching) openFailed = true;
+      else currentUi.showToast("无法在文件工作区定位这条资料", { kind: "error" });
     };
     if (useFilesWorkspaceStore.getState().hydrated) {
       openWhenReady();
       return;
     }
+    // 首次进入时等布局恢复，避免刚写入的标签被存档覆盖。
     const stopWatchingFiles = useFilesWorkspaceStore.subscribe((state) => {
       if (!state.hydrated) return;
       stopWatchingFiles();
@@ -65,7 +68,9 @@ function revealLocation(dirPath: string, activate: boolean, filePath?: string): 
       stopWatchingFiles();
       stopWatchingTab();
     });
-  } }));
+  } });
+  switching = false;
+  return openFailed ? { ok: false, reason: "open-failed" } : tabResult(switched);
 }
 
 /** 在活动窗格打开目录（新标签），并按需切到文件页。 */

@@ -63,6 +63,24 @@ describe("路径输入", () => {
     });
   });
 
+  it("接受正斜杠和混合斜杠的 UNC，并输出 Windows 路径", () => {
+    for (const raw of ["//server/share/folder", "\\/server\\share/folder"]) {
+      expect(classifyAddressInput(raw, CUR)).toEqual({
+        kind: "navigate",
+        path: "\\\\server\\share\\folder",
+      });
+    }
+  });
+
+  it("不把正斜杠拼写的设备路径当成 UNC", () => {
+    for (const raw of ["//?/UNC/server/share", "//./PhysicalDrive0", "//??/C:/folder"]) {
+      expect(classifyAddressInput(raw, CUR)).toEqual({
+        kind: "invalid",
+        reason: "device-namespace",
+      });
+    }
+  });
+
   it("外层成对引号被去掉", () => {
     expect(classifyAddressInput('"D:\\Project A"', CUR)).toEqual({
       kind: "navigate",

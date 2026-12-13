@@ -14,6 +14,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+const copyText = vi.hoisted(() => vi.fn(async (_text: string) => true));
+vi.mock("../../lib/clipboard", () => ({ copyText }));
+
 const bridgeMocks = vi.hoisted(() => ({
   fsDeleteJobStart: vi.fn(),
   fsOpen: vi.fn(),
@@ -100,6 +103,7 @@ function openViaCtrlL(): HTMLInputElement {
 beforeEach(() => {
   __resetDirCacheForTests();
   memSettings.settings = {};
+  copyText.mockClear();
   for (const mock of Object.values(bridgeMocks)) mock.mockClear();
   bridgeMocks.fsOpenTerminal.mockResolvedValue(undefined);
   bridgeMocks.fsProbeDirectory.mockImplementation(async (path: string) => ({
@@ -115,6 +119,105 @@ afterEach(async () => {
   cleanup();
   await useFilesWorkspaceStore.getState().flushPending();
   await __flushFilesWorkspaceWrites();
+});
+
+describe("地址栏最近目录导航", () => {
+  it("最近目录已不存在时保留当前路径、前进历史和最近目录", async () => {
+    const missing = "D:\\work\\missing-recent";
+    const state = useFilesWorkspaceStore.getState();
+    state.openInPane("pane-1", OTHER, "replace");
+    state.navigate("pane-1", "back");
+    useFilesWorkspaceStore.setState({ recentDirs: [missing] });
+    const before = useFilesWorkspaceStore.getState().panes["pane-1"].tabs[0];
+    bridgeMocks.fsProbeDirectory.mockResolvedValueOnce({ path: missing, status: "notFound" });
+
+    renderPane();
+    fireEvent.click(screen.getByRole("button", { name: "fw.pane.recentDirs" }));
+    const recentEntry = await screen.findByText("missing-recent");
+    await act(async () => {
+      recentEntry.click();
+    });
+
+    expect(bridgeMocks.fsProbeDirectory).toHaveBeenCalledWith(missing);
+    const after = useFilesWorkspaceStore.getState();
+    expect(after.panes["pane-1"].tabs[0].path).toBe(DIR);
+    expect(after.panes["pane-1"].tabs[0].history).toEqual(before.history);
+    expect(after.panes["pane-1"].tabs[0].historyIndex).toBe(before.historyIndex);
+    expect(after.recentDirs).toEqual([missing]);
+  });
+
+  it("验证最近目录期间切换路径后，忽略迟到的成功结果", async () => {
+    const recentPath = "D:\\work\\late-recent";
+    let finishProbe!: (result: { path: string; status: string }) => void;
+    const probe = new Promise<{ path: string; status: string }>((resolve) => {
+      finishProbe = resolve;
+    });
+    bridgeMocks.fsProbeDirectory.mockReturnValueOnce(probe);
+    useFilesWorkspaceStore.setState({ recentDirs: [recentPath] });
+
+    renderPane();
+    fireEvent.click(screen.getByRole("button", { name: "fw.pane.recentDirs" }));
+    fireEvent.click(await screen.findByText("late-recent"));
+    await waitFor(() => expect(bridgeMocks.fsProbeDirectory).toHaveBeenCalledWith(recentPath));
+
+    act(() => {
+      useFilesWorkspaceStore.getState().openInPane("pane-1", OTHER, "replace");
+    });
+    const snapshot = useFilesWorkspaceStore.getState();
+    const current = snapshot.panes["pane-1"].tabs[0];
+    expect(current.path).toBe(OTHER);
+
+    await act(async () => {
+      finishProbe({ path: recentPath, status: "ok" });
+      await probe;
+    });
+
+    const after = useFilesWorkspaceStore.getState();
+    expect(after.panes["pane-1"].tabs[0]).toEqual(current);
+    expect(after.recentDirs).toEqual(snapshot.recentDirs);
+  });
+});
+
+describe("地址栏复制当前目录路径", () => {
+  it("位于路径输入框和最近目录之间，复制当前目录而不是未提交的输入", async () => {
+    useFilesWorkspaceStore.setState({ recentDirs: [OTHER] });
+    renderPane();
+    const input = openViaCtrlL();
+    fireEvent.change(input, { target: { value: OTHER } });
+    const copy = screen.getByRole("button", { name: "fw.menu.copyCurrentPath" });
+    const recent = screen.getByRole("button", { name: "fw.pane.recentDirs" });
+    expect(input.closest(".fw-crumbs")?.nextElementSibling).toBe(copy);
+    expect(copy.nextElementSibling).toBe(recent);
+    fireEvent.click(copy);
+    await waitFor(() => expect(copyText).toHaveBeenCalledExactlyOnceWith(DIR));
+    expect(bridgeMocks.fsProbeDirectory).not.toHaveBeenCalled();
+  });
+
+  it("最近目录为空时仍可复制路径", async () => {
+    useFilesWorkspaceStore.setState({ recentDirs: [] });
+    renderPane();
+    expect(screen.queryByRole("button", { name: "fw.pane.recentDirs" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "fw.menu.copyCurrentPath" }));
+    await waitFor(() => expect(copyText).toHaveBeenCalledExactlyOnceWith(DIR));
+  });
+});
+
+describe("文件拖入路径栏", () => {
+  it("切到窗口外取文件不清空路径，窗口内离开输入框仍按原行为关闭", () => {
+    renderPane();
+    const input = openViaCtrlL();
+    fireEvent.change(input, { target: { value: OTHER } });
+    expect(input.closest("[data-fw-address-drop]")).not.toBeNull();
+    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    try {
+      fireEvent.focusOut(input, { relatedTarget: null });
+      expect(pathInput().value).toBe(OTHER);
+      hasFocus.mockReturnValue(true);
+      fireEvent.focusOut(input, { relatedTarget: screen.getByRole("button", { name: "fw.pane.refresh" }) });
+      expect(document.querySelector(".fw-path-input")).toBeNull();
+      expect(bridgeMocks.fsProbeDirectory).not.toHaveBeenCalled();
+    } finally { hasFocus.mockRestore(); }
+  });
 });
 
 describe("Ctrl+L 进入编辑态", () => {
@@ -443,6 +546,7 @@ describe("目录空白处终端入口（A2）", () => {
 
     const item = await screen.findByText("fw.menu.openTerminalHere");
     fireEvent.click(item);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "fw.menu.defaultTerminal" }));
     await waitFor(() => expect(bridgeMocks.fsOpenTerminal).toHaveBeenCalledWith(DIR));
   });
 });

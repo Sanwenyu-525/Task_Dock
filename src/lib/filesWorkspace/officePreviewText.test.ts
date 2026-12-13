@@ -30,6 +30,12 @@ describe("正文预览路由与输入边界", () => {
     expect(isRtfPreview(new Uint8Array([0xd0, 0xcf]), "doc")).toBe(false);
   });
 
+  it("旧 Word 的 RTF 标头可以出现在较长的前导空白之后，且必须含版本号", () => {
+    const encoder = new TextEncoder();
+    expect(isRtfPreview(encoder.encode("\ufeff" + " \r\n\t".repeat(12) + String.raw`{\rtf1 text}`), "doc")).toBe(true);
+    expect(isRtfPreview(encoder.encode(String.raw`{\rtfoo text}`), "dot")).toBe(false);
+  });
+
   it.each([[".DOT", "doc"], ["XLT", "xls"], ["pot", "ppt"], ["PPS", "ppt"], ["DOC", "doc"]])(
     "旧格式别名 %s 交给 %s 提取器", async (ext, expected) => {
       const input = new Uint8Array([0xd0, 0xcf]);

@@ -12,6 +12,7 @@ import {
   MAX_STATES,
   defaultPersisted,
   normalizePersisted,
+  isOwnFilesWorkspaceState,
   persistFilesWorkspace,
   readFilesWorkspacePersisted,
   type FilesWorkspacePersisted,
@@ -385,6 +386,24 @@ describe("persistFilesWorkspace 写入链", () => {
     fake.failOnce = false;
     await expect(persistFilesWorkspace((c) => ({ ...c, recentTemplates: ["x"] }))).resolves.toBeUndefined();
     await __flushFilesWorkspaceWrites();
+  });
+
+  it("只识别最近写出的现场版本，不积累旧作用域镜像", async () => {
+    const state = { tree: validTree(), panes: [], activePaneId: "x" };
+    await persistFilesWorkspace((current) => ({ ...current, states: { ...current.states, global: state } }), "global");
+    const global = readFilesWorkspacePersisted()!.states.global;
+    expect(isOwnFilesWorkspaceState("global", global)).toBe(true);
+    await persistFilesWorkspace((current) => ({ ...current, states: { ...current.states, "project:p1": state } }), "project:p1");
+    expect(isOwnFilesWorkspaceState("global", global)).toBe(false);
+    expect(isOwnFilesWorkspaceState("project:p1", readFilesWorkspacePersisted()!.states["project:p1"])).toBe(true);
+  });
+
+  it("失败写入不把未确认版本标记为自身回声", async () => {
+    const state = { tree: validTree(), panes: [], activePaneId: "x" };
+    const next = normalizePersisted({ version: FILE_WORKSPACE_VERSION, states: { global: state } });
+    fake.failOnce = true;
+    await expect(persistFilesWorkspace(() => next, "global")).rejects.toThrow("write-failed");
+    expect(isOwnFilesWorkspaceState("global", next.states.global)).toBe(false);
   });
 
   it("设置未加载时报错（不静默）", async () => {

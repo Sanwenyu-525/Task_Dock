@@ -31,6 +31,13 @@ describe("basename / parentOf", () => {
     expect(parentOf("D:\\MyGame")).toBe("D:\\");
     expect(parentOf("D:\\")).toBeNull();
   });
+
+  it("到达 UNC 共享根后不再向上跳转到服务器名", () => {
+    expect(parentOf("\\\\server\\share\\dir")).toBe("\\\\server\\share");
+    expect(parentOf("\\\\server\\share\\")).toBeNull();
+    expect(parentOf("\\\\?\\UNC\\server\\share\\dir")).toBe("\\\\?\\UNC\\server\\share");
+    expect(parentOf("\\\\?\\UNC\\server\\share\\")).toBeNull();
+  });
 });
 
 describe("joinPath / samePath / isSubPath", () => {
@@ -40,6 +47,13 @@ describe("joinPath / samePath / isSubPath", () => {
     expect(isSubPath("D:\\a", "D:\\a\\b\\c")).toBe(true);
     expect(isSubPath("D:\\a", "D:\\ab")).toBe(false);
     expect(isSubPath("D:\\a", "D:\\a")).toBe(false);
+  });
+
+  it("盘符根可以包含真实子项，但不包含自身或其他盘", () => {
+    expect(isSubPath("D:\\", "d:/目录/文件.txt")).toBe(true);
+    expect(isSubPath("D:\\", "D:\\")).toBe(false);
+    expect(isSubPath("D:\\", "E:\\文件.txt")).toBe(false);
+    expect(isSubPath("", "\\\\server\\share")).toBe(false);
   });
 });
 

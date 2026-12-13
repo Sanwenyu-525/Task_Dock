@@ -2,12 +2,50 @@
 
 use super::*;
 
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum FsMetadataError {
+    NotFound,
+    PermissionDenied,
+    Unreachable,
+    Unreadable,
+}
+
+fn metadata_error(path: &Path, error: &std::io::Error) -> FsMetadataError {
+    use super::paths::{classify_probe_error, DirProbeStatus};
+
+    match classify_probe_error(path, error) {
+        DirProbeStatus::NotFound => FsMetadataError::NotFound,
+        DirProbeStatus::Denied => FsMetadataError::PermissionDenied,
+        DirProbeStatus::Unreachable => FsMetadataError::Unreachable,
+        _ => FsMetadataError::Unreadable,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn metadata_error_codes_distinguish_missing_denied_and_unavailable() {
+    use std::io::{Error, ErrorKind};
+
+    let path = Path::new(r"C:\fixtures\item.txt");
+    for (error, code) in [
+        (Error::from(ErrorKind::NotFound), "notFound"),
+        (Error::from(ErrorKind::PermissionDenied), "permissionDenied"),
+        (Error::from_raw_os_error(53), "unreachable"),
+        (Error::from(ErrorKind::Other), "unreadable"),
+    ] {
+        assert_eq!(serde_json::to_value(metadata_error(path, &error)).unwrap(), code);
+    }
+}
+
 /// 条目属性（查看用；目录子项计数有上限，超出标 truncated）。
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct FsStat {
     pub path: String,
     pub exists: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metadata_error: Option<FsMetadataError>,
     pub kind: &'static str,
     pub size: Option<u64>,
     pub created_ms: Option<i64>,
@@ -26,6 +64,34 @@ pub struct FsStat {
     pub transfer_decision_version: Option<u8>,
 }
 
+fn count_children(
+    entries: impl Iterator<Item = std::io::Result<fs::DirEntry>>,
+) -> (Option<u64>, bool) {
+    let mut count = 0;
+    for entry in entries {
+        if entry.is_err() {
+            return (None, false);
+        }
+        if count == 20_000 {
+            return (Some(count), true);
+        }
+        count += 1;
+    }
+    (Some(count), false)
+}
+
+#[cfg(test)]
+#[test]
+fn unreadable_directory_entries_are_not_counted_as_empty() {
+    assert_eq!(count_children(std::iter::empty()), (Some(0), false));
+    assert_eq!(
+        count_children(std::iter::once(Err(
+            std::io::ErrorKind::PermissionDenied.into()
+        ))),
+        (None, false)
+    );
+}
+
 pub fn stat_path(raw: &str) -> FsStat {
     let path = match validate_abs_path(raw) {
         Ok(p) => p,
@@ -33,6 +99,7 @@ pub fn stat_path(raw: &str) -> FsStat {
             return FsStat {
                 path: raw.to_string(),
                 exists: false,
+                metadata_error: None,
                 kind: "missing",
                 size: None,
                 created_ms: None,
@@ -48,11 +115,12 @@ pub fn stat_path(raw: &str) -> FsStat {
             }
         }
     };
-    let meta = fs::symlink_metadata(&path);
-    let Ok(meta) = meta else {
-        return FsStat {
+    let meta = match fs::symlink_metadata(&path) {
+        Ok(meta) => meta,
+        Err(error) => return FsStat {
             path: raw.to_string(),
             exists: false,
+            metadata_error: Some(metadata_error(&path, &error)),
             kind: "missing",
             size: None,
             created_ms: None,
@@ -65,31 +133,21 @@ pub fn stat_path(raw: &str) -> FsStat {
             child_truncated: false,
             transfer_identity: None,
             transfer_decision_version: None,
-        };
+        },
     };
     let attrs = meta.file_attributes();
     let readonly = attrs & 0x1 != 0;
     let hidden = attrs & FILE_ATTRIBUTE_HIDDEN != 0;
     let is_dir = meta.is_dir();
     let (child_count, child_truncated) = if is_dir {
-        let mut n: u64 = 0;
-        let mut truncated = false;
-        if let Ok(read) = fs::read_dir(&path) {
-            for _item in read {
-                n += 1;
-                if n >= 20_000 {
-                    truncated = true;
-                    break;
-                }
-            }
-        }
-        (Some(n), truncated)
+        fs::read_dir(&path).map_or((None, false), count_children)
     } else {
         (None, false)
     };
     FsStat {
         path: path.to_string_lossy().into_owned(),
         exists: true,
+        metadata_error: None,
         kind: if is_dir {
             "dir"
         } else if meta.file_type().is_symlink() {
@@ -206,6 +264,17 @@ pub fn preview_transfer(
     target_dir: &str,
     effect: &str,
 ) -> AppResult<OperationPreview> {
+    preview_transfer_with_target_probe(paths, target_dir, effect, |path| {
+        fs::symlink_metadata(path)
+    })
+}
+
+fn preview_transfer_with_target_probe(
+    paths: &[String],
+    target_dir: &str,
+    effect: &str,
+    mut probe_target: impl FnMut(&Path) -> std::io::Result<fs::Metadata>,
+) -> AppResult<OperationPreview> {
     let effect = match effect {
         "copy" | "move" => effect,
         other => {
@@ -265,25 +334,29 @@ pub fn preview_transfer(
         }
         if let Some(name) = src.file_name() {
             let candidate = target.join(name);
-            if fs::symlink_metadata(&candidate).is_ok() {
-                let kind = fs::symlink_metadata(&candidate)
-                    .map(|m| {
-                        if m.file_type().is_symlink()
-                            || m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-                        {
-                            "link"
-                        } else if m.is_dir() {
-                            "dir"
-                        } else {
-                            "file"
-                        }
-                    })
-                    .unwrap_or("file");
-                preview.conflicts.push(PreviewConflict {
-                    source: src.to_string_lossy().into_owned(),
-                    target: candidate.to_string_lossy().into_owned(),
-                    kind,
-                });
+            match probe_target(&candidate) {
+                Ok(meta) => {
+                    let kind = if meta.file_type().is_symlink()
+                        || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+                    {
+                        "link"
+                    } else if meta.is_dir() {
+                        "dir"
+                    } else {
+                        "file"
+                    };
+                    preview.conflicts.push(PreviewConflict {
+                        source: src.to_string_lossy().into_owned(),
+                        target: candidate.to_string_lossy().into_owned(),
+                        kind,
+                    });
+                }
+                Err(error) if metadata_error(&candidate, &error) == FsMetadataError::NotFound => {}
+                Err(_) => {
+                    // 和现有部分执行契约保持一致：不可访问集合按源路径过滤。
+                    preview.inaccessible.push(src.to_string_lossy().into_owned());
+                    preview.complete = false;
+                }
             }
         }
         preview.complete &= measure_tree(
@@ -304,4 +377,54 @@ pub fn preview_transfer(
         );
     }
     Ok(preview)
+}
+
+#[cfg(test)]
+#[test]
+fn target_probe_failure_is_not_a_complete_conflict_preview() {
+    struct Fixture(PathBuf);
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    let fixture = Fixture(std::env::temp_dir().join(format!("td-preview-target-{}", uuid::Uuid::new_v4())));
+    let src = fixture.0.join("source");
+    let dst = fixture.0.join("target");
+    fs::create_dir_all(&src).unwrap();
+    fs::create_dir_all(dst.join("present")).unwrap();
+    let names = ["absent", "unreadable", "present"];
+    let paths = names.map(|name| {
+        let path = src.join(name);
+        fs::write(&path, b"fixture").unwrap();
+        path.to_string_lossy().into_owned()
+    });
+
+    let mut probed = Vec::new();
+    let report = preview_transfer_with_target_probe(
+        &paths, dst.to_str().unwrap(), "copy", |path| {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if name == "unreadable" {
+                probed.push(name);
+                Err(std::io::ErrorKind::PermissionDenied.into())
+            } else {
+                probed.push(name);
+                fs::symlink_metadata(path)
+            }
+        },
+    ).unwrap();
+
+    assert_eq!(probed, names);
+    assert!(!report.complete);
+    assert_eq!(report.items, 3);
+    assert_eq!(report.inaccessible, vec![paths[1].clone()]);
+    assert_eq!(report.conflicts.len(), 1);
+    assert_eq!(report.conflicts[0].kind, "dir");
+    assert_eq!(report.conflicts[0].target, dst.join("present").to_string_lossy());
+    assert!(!report.warnings.is_empty());
+
+    let absent = preview_transfer(&paths[..1], dst.to_str().unwrap(), "move").unwrap();
+    assert!(absent.complete);
+    assert!(absent.inaccessible.is_empty());
+    assert!(absent.conflicts.is_empty());
 }

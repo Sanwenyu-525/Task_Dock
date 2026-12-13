@@ -23,10 +23,9 @@ export default function FilePaneMenu({ x, y, items, menuLabel, restoreFocusTo, o
     position: "fixed", left: x, top: y, width: 0, height: 0,
     opacity: 0, pointerEvents: "none", border: 0, padding: 0,
   };
-  const focusProps = { restoreFocusTo };
   return <DropdownMenu
-    {...focusProps}
     menuLabel={menuLabel}
+    restoreFocusTo={restoreFocusTo}
     placement="bottom-start"
     flipToSide={false}
     trigger={({ ref, onClick, onKeyDown }) => <button

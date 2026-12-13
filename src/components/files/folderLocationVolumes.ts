@@ -43,6 +43,23 @@ export function mountDisplayName(mount: string): string {
   return key && /^[a-z]:$/i.test(key) ? key.toUpperCase() : mount;
 }
 
+/** A mounted folder is not a drive root: its Shell properties describe the folder. */
+export function nativeDriveRoot(volume: FsVolumeSnapshot): string | null {
+  for (const mount of browseableMounts(volume)) {
+    const key = windowsPathKey(mount);
+    if (key && /^[a-z]:$/i.test(key)) return key.toUpperCase() + "\\";
+  }
+  return null;
+}
+
+/** Stable remote identity shown for explicit disconnect confirmation. */
+export function remoteVolumeUnc(volume: FsVolumeSnapshot): string | null {
+  if (volume.driveType !== "remote" || volume.identityKind !== "remote_unc") return null;
+  const prefix = "remote:unc:";
+  const unc = volume.id.startsWith(prefix) ? volume.id.slice(prefix.length) : "";
+  return unc.startsWith("\\\\") && windowsPathKey(unc) ? unc : null;
+}
+
 /** Data comes from the already loaded catalog; no extra IPC or guessed mount. */
 export function knownFolderVolume(
   folderPath: string,

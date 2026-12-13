@@ -21,7 +21,10 @@ const bridgeMocks = vi.hoisted(() => ({
   fsKnownFoldersList: vi.fn(),
   fsVolumeCatalogGet: vi.fn(),
   fsVolumeCatalogRefresh: vi.fn(),
+  fsListDir: vi.fn(),
+  fsDirSignature: vi.fn(),
   fsStat: vi.fn(),
+  fsProbeDirectory: vi.fn(),
   fsJobs: vi.fn(async () => []),
   fsJobStatus: vi.fn(),
   fsJobReport: vi.fn(),
@@ -33,6 +36,11 @@ const bridgeMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../lib/bridge", () => bridgeMocks);
+const nativeOpenFolder = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/plugin-dialog", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@tauri-apps/plugin-dialog")>(),
+  open: nativeOpenFolder,
+}));
 vi.mock("../../hooks/useLocale", async () => {
   const { translate } = await import("../../i18n");
   return { useLocale: () => ({
@@ -149,6 +157,56 @@ async function renderPanel() {
 }
 
 describe("打开文件夹对话框", () => {
+  it("手输路径验证期间取消对话框，迟到的验证不打开标签", async () => {
+    const path = "D:\\late-open-folder";
+    const probe = deferred<{ status: "ok"; path: string }>();
+    bridgeMocks.fsProbeDirectory.mockReturnValueOnce(probe.promise);
+    await renderPanel();
+    const modal = await openDialog();
+    const input = within(modal).getByRole("textbox", { name: enMessages["fw.dialog.folderPath"] });
+    fireEvent.change(input, { target: { value: path } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(bridgeMocks.fsProbeDirectory).toHaveBeenCalledWith(path);
+
+    fireEvent.click(within(modal).getByRole("button", { name: /^Cancel$/ }));
+    await act(async () => { probe.resolve({ status: "ok", path }); });
+
+    expect(useFilesWorkspaceStore.getState().panes["pane-1"].tabs.map((tab) => tab.path)).toEqual([DIR]);
+  });
+
+  it("系统选目录返回前取消对话框，不打开旧目录", async () => {
+    const path = "D:\\late-native-folder";
+    const picked = deferred<string>();
+    nativeOpenFolder.mockReturnValueOnce(picked.promise);
+    bridgeMocks.fsProbeDirectory.mockResolvedValueOnce({ status: "ok", path });
+    await renderPanel();
+    const modal = await openDialog();
+    fireEvent.click(within(modal).getByRole("button", { name: enMessages["fw.dialog.browse"] }));
+    expect(nativeOpenFolder).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(modal).getByRole("button", { name: /^Cancel$/ }));
+    await act(async () => { picked.resolve(path); });
+
+    expect(bridgeMocks.fsProbeDirectory).toHaveBeenCalledWith(path);
+    expect(useFilesWorkspaceStore.getState().panes["pane-1"].tabs.map((tab) => tab.path)).toEqual([DIR]);
+  });
+
+  it("工具栏选目录期间切换工作区，迟到的结果不打开标签", async () => {
+    const path = "D:\\late-toolbar-folder";
+    const picked = deferred<string>();
+    nativeOpenFolder.mockReturnValueOnce(picked.promise);
+    bridgeMocks.fsProbeDirectory.mockResolvedValueOnce({ status: "ok", path });
+    await renderPanel();
+
+    fireEvent.click(screen.getByRole("button", { name: enMessages["fw.toolbar.addFolder"] }));
+    expect(nativeOpenFolder).toHaveBeenCalledTimes(1);
+    act(() => useFilesWorkspaceStore.getState().setStateKey("project:other"));
+    await act(async () => { picked.resolve(path); });
+
+    expect(bridgeMocks.fsProbeDirectory).toHaveBeenCalledWith(path);
+    expect(useFilesWorkspaceStore.getState().panes["pane-1"].tabs.map((tab) => tab.path)).toEqual([DIR]);
+  });
+
   it("焦点在按钮上时，空格让按钮处理而不预览所选文件", async () => {
     await renderPanel();
     const button = screen.getByRole("button", { name: enMessages["fw.toolbar.addFolder"] });
@@ -345,9 +403,13 @@ describe("打开文件夹对话框", () => {
     await openDialog();
     const row = await screen.findByRole("button", { name: /^Drive C:/ });
     expect(row.classList.contains("fw-dir-row-main-wrap")).toBe(true);
+    expect(row.querySelector(":scope > svg + .fw-dir-row-line > .fw-dir-row-name + .fw-dir-row-path")).toBeTruthy();
+    expect(row.querySelector(":scope > .fw-dir-row-line + .fw-dir-row-detail")).toBeTruthy();
     expect(row.querySelector(".fw-dir-row-detail")?.textContent).toContain("LONG_VOLUME_LABEL".repeat(10));
     expect(filesCss).toMatch(/\.fw-dir-row-main-wrap\s*\{[^}]*grid-template-columns:\s*auto minmax\(0, 1fr\)/s);
-    expect(filesCss).toMatch(/\.fw-dir-row-main-wrap \.fw-dir-row-detail\s*\{[^}]*white-space:\s*normal;[^}]*overflow-wrap:\s*anywhere/s);
+    expect(filesCss).toMatch(/\.fw-dir-row-main-wrap\s*\{[^}]*align-items:\s*center;/s);
+    expect(filesCss).toMatch(/\.fw-dir-row-main-wrap\s*>\s*\.fw-dir-row-detail\s*\{[^}]*grid-column:\s*2;[^}]*white-space:\s*normal;[^}]*overflow-wrap:\s*anywhere/s);
+    expect(filesCss).toMatch(/\.fw-open-folder \.fw-dir-row:has\(> button\.fw-dir-row-main:enabled\):hover\s*\{[^}]*background:\s*var\(--surface-hover\)/s);
   });
 
   it.each([
@@ -363,6 +425,37 @@ describe("打开文件夹对话框", () => {
     await openDialog();
     for (const name of names) expect(await screen.findByText(name, { selector: ".fw-dir-row-name" })).toBeTruthy();
     expect(screen.queryByText("wrong-name")).toBeNull();
+  });
+
+  it("最近目录带尾部斜杠时，收藏按钮仍能正确取消收藏", async () => {
+    const storedPath = "D:\\Cloud\\mru-alias";
+    await renderPanel();
+    act(() => {
+      useFilesWorkspaceStore.getState().togglePinnedDir(storedPath);
+      useFilesWorkspaceStore.setState({ recentDirs: ["d:/Cloud/mru-alias/"] });
+    });
+    const dialog = await openDialog();
+    const recent = within(dialog).getByText("d:/Cloud/mru-alias/", { selector: ".fw-dir-row-path" });
+    const row = recent.closest<HTMLElement>(".fw-dir-row");
+    expect(row).not.toBeNull();
+    fireEvent.click(within(row!).getByRole("button", { name: /^Unpin$/ }));
+    expect(useFilesWorkspaceStore.getState().pinnedDirs).not.toContain(storedPath);
+    expect(within(row!).getByRole("button", { name: /^Pin this folder$/ })).toBeTruthy();
+  });
+
+  it("系统目录和收藏使用不同分隔符时仍显示取消收藏", async () => {
+    const storedPath = "D:\\Cloud\\Desktop";
+    bridgeMocks.fsKnownFoldersList.mockResolvedValue([{ ...fullDesktop, path: "d:/Cloud/Desktop/" }]);
+    await renderPanel();
+    act(() => useFilesWorkspaceStore.getState().togglePinnedDir(storedPath));
+    const dialog = await openDialog();
+    const places = within(dialog).getByRole("region", { name: "Quick places" });
+    const desktop = await within(places).findByRole("button", { name: /^Desktop/ });
+    const row = within(desktop.parentElement!);
+
+    fireEvent.click(row.getByRole("button", { name: /^Unpin$/ }));
+    expect(useFilesWorkspaceStore.getState().pinnedDirs).not.toContain(storedPath);
+    expect(row.getByRole("button", { name: /^Pin this folder$/ })).toBeTruthy();
   });
 
   it("使用最长有效挂载点显示目录所属卷，不发第二次探测；可收藏、取消、打开真实路径", async () => {
@@ -391,7 +484,15 @@ describe("打开文件夹对话框", () => {
     expect(within(places).getByRole("button", { name: /^Music/ }).querySelector(".fw-dir-row-detail")?.textContent)
       .toBe("F: · ReFS · 600 B free");
     const row = desktop.parentElement!;
-    fireEvent.click(within(row).getByRole("button", { name: /^Pin this folder$/ }));
+    const pin = within(row).getByRole("button", { name: /^Pin this folder$/ });
+    expect(row.matches(".fw-dir-row")).toBe(true);
+    expect(pin.parentElement).toBe(row);
+    desktop.focus();
+    expect(document.activeElement).toBe(desktop);
+    pin.focus();
+    expect(document.activeElement).toBe(pin);
+    fireEvent.click(pin);
+    expect(screen.getByRole("dialog")).toBe(dlg);
     expect(useFilesWorkspaceStore.getState().pinnedDirs).toContain(target);
     fireEvent.click(within(row).getByRole("button", { name: /^Unpin$/ }));
     expect(useFilesWorkspaceStore.getState().pinnedDirs).not.toContain(target);
@@ -415,7 +516,8 @@ describe("打开文件夹对话框", () => {
     await within(volumes).findByText("NO-MOUNT");
     expect(within(volumes).getByText("Unmounted volume")).toBeTruthy();
     expect(within(volumes).getAllByText(/No mounted path or drive letter/)).toHaveLength(2);
-    expect(within(volumes).queryByRole("button", { name: /NO-MOUNT|Unmounted volume|Mounted volume/ })).toBeNull();
+    expect(volumes.querySelector("button.fw-dir-row-main")).toBeNull();
+    expect(within(volumes).getAllByRole("button", { name: /^Details and actions for/ })).toHaveLength(2);
     expect(within(volumes).queryByText(/· Ready/)).toBeNull();
   });
 
@@ -465,5 +567,32 @@ describe("打开文件夹对话框", () => {
   it("路径占位符保留 Windows 反斜杠", () => {
     expect(zhMessages["fw.dialog.folderPlaceholder"]).toBe("例如 D:\\Projects\\MyGame");
     expect(enMessages["fw.dialog.folderPlaceholder"]).toBe("e.g. D:\\Projects\\MyGame");
+  });
+
+  it("逐级选择只回填路径；不调原生选择器，确认时才按所选模式校验并打开", async () => {
+    const target = DIR + "\\Target";
+    nativeOpenFolder.mockClear();
+    bridgeMocks.fsListDir.mockResolvedValueOnce({
+      entries: [{ name: "Target", kind: "dir" }], nextOffset: 1, hasMore: false,
+    }).mockResolvedValueOnce({ entries: [], nextOffset: 0, hasMore: false });
+    bridgeMocks.fsDirSignature.mockResolvedValue({ exists: true, isDir: true, modifiedMs: 1 });
+    bridgeMocks.fsProbeDirectory.mockResolvedValueOnce({ status: "ok", path: target });
+    await renderPanel();
+    const modal = within(await openDialog());
+    const source = useFilesWorkspaceStore.getState().panes["pane-1"];
+    fireEvent.click(modal.getByRole("radio", { name: "Split right" }));
+    fireEvent.click(modal.getByRole("button", { name: "Browse subfolders" }));
+    fireEvent.click(await modal.findByRole("button", { name: "Target" }));
+    expect((modal.getByRole("textbox", { name: enMessages["fw.dialog.folderPath"] }) as HTMLInputElement).value).toBe(target);
+    expect(nativeOpenFolder).not.toHaveBeenCalled();
+    expect(bridgeMocks.fsProbeDirectory).not.toHaveBeenCalled();
+    expect(useFilesWorkspaceStore.getState().tree.type).toBe("pane");
+    fireEvent.click(modal.getByRole("button", { name: "Open this path" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(bridgeMocks.fsProbeDirectory).toHaveBeenCalledWith(target);
+    const next = useFilesWorkspaceStore.getState();
+    expect(next.tree).toMatchObject({ type: "split", direction: "horizontal", first: { paneId: "pane-1" } });
+    expect(next.panes["pane-1"]).toEqual(source);
+    expect(next.panes[next.activePaneId].tabs[0].path).toBe(target);
   });
 });

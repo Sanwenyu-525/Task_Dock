@@ -43,6 +43,7 @@ export default function DuplicateFinderDialog({ open, sources, onClose, onReveal
   const [depth, setDepth] = useState("2");
   const [groups, setGroups] = useState<DuplicateGroup[]>([]);
   const [verified, setVerified] = useState(false);
+  const [verifiedTotal, setVerifiedTotal] = useState(0);
   const [progress, setProgress] = useState<SearchProgress | null>(null);
   const [running, setRunning] = useState(false);
   const [scanState, setScanState] = useState<ScanIntegrity | null>(null);
@@ -57,6 +58,7 @@ export default function DuplicateFinderDialog({ open, sources, onClose, onReveal
     abortRef.current?.abort();
     abortRef.current = null;
     setGroups([]);
+    setVerifiedTotal(0);
     setVerified(false);
     setChecked({});
     setConfirmDelete(null);
@@ -100,7 +102,7 @@ export default function DuplicateFinderDialog({ open, sources, onClose, onReveal
     onClose();
   };
 
-  const scan = async (withHash: boolean) => {
+  const scan = async (withHash: boolean, retryPaths: readonly string[] = []) => {
     if (running || selected.length === 0) return;
     abortRef.current?.abort();
     const seq = ++scanSeq.current;
@@ -108,7 +110,10 @@ export default function DuplicateFinderDialog({ open, sources, onClose, onReveal
     abortRef.current = controller;
     setRunning(true);
     setGroups([]);
+    setVerifiedTotal(0);
     setChecked({});
+    setProgress(null);
+    setScanState(null);
     try {
       const scanResult = await collectWorkspaceFiles(
         sources.filter((source) => selected.includes(source.paneId)),
@@ -127,10 +132,19 @@ export default function DuplicateFinderDialog({ open, sources, onClose, onReveal
       });
       const sizeCandidates = sizeGroups(scanResult.files);
       if (withHash) {
-        const hashed = await hashDuplicateGroups(sizeCandidates, controller.signal);
+        const { groups: hashed, totalGroups } = await hashDuplicateGroups(sizeCandidates, controller.signal);
         if (seq !== scanSeq.current) return;
         setGroups(hashed);
+        setVerifiedTotal(totalGroups);
         setVerified(true);
+        if (retryPaths.length > 0) {
+          const retry = new Set(retryPaths);
+          setChecked(Object.fromEntries(
+            hashed.flatMap((group) => group.hash ? group.files.slice(1) : [])
+              .filter((file) => retry.has(file.path))
+              .map((file) => [file.path, true]),
+          ));
+        }
       } else {
         setGroups(sizeCandidates);
         setVerified(false);
@@ -172,23 +186,11 @@ export default function DuplicateFinderDialog({ open, sources, onClose, onReveal
     const request = confirmDelete ?? [];
     setConfirmDelete(null);
     if (!request.length || !verified) return;
+    const seq = scanSeq.current;
     const outcome = await onDelete(request);
-    if (outcome.failed === 0) {
-      setChecked({});
-    } else {
-      // 只保留真实失败项，成功项不再显示为待删，避免误以为还被选中。
-      const failed = new Set(outcome.failedPaths);
-      setChecked((current) =>
-        Object.fromEntries(Object.entries(current).filter(([path, value]) => value && failed.has(path))),
-      );
-    }
-    await scan(true);
-    if (outcome.failedPaths.length) {
-      setChecked((current) => {
-        const failed = new Set(outcome.failedPaths);
-        return Object.fromEntries(Object.entries(current).filter(([path, value]) => value || failed.has(path)));
-      });
-    }
+    // 继续刷新只适用于发起删除的那次扫描；旧回包不应重启扫描或改写新选区。
+    if (seq !== scanSeq.current) return;
+    await scan(true, outcome.failedPaths);
   };
 
   const depthOptions = ["0", "1", "2", "3", "4"].map((value) => ({
@@ -249,7 +251,10 @@ export default function DuplicateFinderDialog({ open, sources, onClose, onReveal
         )}
         {scanState && (
           <div className={incomplete ? "fw-search-warn" : "fw-search-empty"} role={incomplete ? "alert" : "status"}>
-            {!incomplete && <span>{t("fw.duplicates.scanComplete")}</span>}
+            {!incomplete && verifiedTotal <= groups.length && <span>{t("fw.duplicates.scanComplete")}</span>}
+            {verifiedTotal > groups.length && (
+              <span>{t("fw.duplicates.displayLimit", { shown: groups.length, total: verifiedTotal })}</span>
+            )}
             {scanState.truncated && <span> · {t("fw.duplicates.truncated")}</span>}
             {scanState.failedDirs > 0 && <span> · {t("fw.duplicates.failedDirs", { count: scanState.failedDirs })}</span>}
             {scanState.cancelled && <span> · {t("fw.duplicates.cancelled")}</span>}

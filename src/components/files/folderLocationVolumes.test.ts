@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FsVolumeSnapshot } from "../../lib/contracts/models/file-workspace";
-import { browseableMounts, knownFolderVolume, mountDisplayName } from "./folderLocationVolumes";
+import { browseableMounts, knownFolderVolume, mountDisplayName, nativeDriveRoot, remoteVolumeUnc } from "./folderLocationVolumes";
 
 function volume(id: string, mountPaths: string[], driveLetters: string[] = []): FsVolumeSnapshot {
   return {
@@ -49,5 +49,21 @@ describe("目录所属卷：安全挂载点匹配", () => {
     const first = volume("old", ["Z:\\"]);
     const second = volume("new", [], ["Z:"]);
     expect(knownFolderVolume("z:\\Folder", [first, second])).toBeNull();
+  });
+
+  it("原生驱动器属性只选公布的盘符根，不把挂载目录或 UNC 当成驱动器根", () => {
+    expect(nativeDriveRoot(volume("mounted", ["C:\\Mounts\\Data"], ["F:"]))).toBe("F:\\");
+    expect(nativeDriveRoot(volume("extended", ["\\\\?\\d:\\"]))).toBe("D:\\");
+    expect(nativeDriveRoot(volume("folder-only", ["C:\\Mounts\\Data"]))).toBeNull();
+    expect(nativeDriveRoot(volume("unc", ["\\\\server\\share\\"]))).toBeNull();
+    expect(nativeDriveRoot(volume("invalid", ["D:", "\\\\?\\Volume{abc}\\"]))).toBeNull();
+  });
+
+  it("断开确认仅使用稳定网络身份，不从临时 ID 猜测 UNC", () => {
+    const remote: FsVolumeSnapshot = { ...volume("remote:unc:\\\\server\\share", ["Z:\\"]), driveType: "remote", identityKind: "remote_unc" };
+    expect(remoteVolumeUnc(remote)).toBe("\\\\server\\share");
+    expect(remoteVolumeUnc({ ...remote, identityKind: "temporary" })).toBeNull();
+    expect(remoteVolumeUnc({ ...remote, id: "remote:unc:Z:\\" })).toBeNull();
+    expect(remoteVolumeUnc({ ...remote, id: "remote:unc:\\\\server\\share\\..\\other" })).toBeNull();
   });
 });

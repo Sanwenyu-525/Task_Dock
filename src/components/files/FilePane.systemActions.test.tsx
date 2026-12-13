@@ -80,6 +80,7 @@ async function invokeMenuAction(entryLabel: string): Promise<void> {
   fireEvent.contextMenu(row, { clientX: 100, clientY: 120 });
   await waitFor(() => expect(screen.getByText(entryLabel)).toBeTruthy());
   fireEvent.click(screen.getByText(entryLabel));
+  if (entryLabel === "fw.menu.openTerminal") fireEvent.click(await screen.findByRole("menuitem", { name: "fw.menu.defaultTerminal" }));
 }
 
 function lastToast(): { message: string; kind: string } | undefined {
@@ -120,7 +121,7 @@ describe("系统集成动作错误反馈（FW-SYS-001）", () => {
     await invokeMenuAction("fw.menu.openWith");
     await waitFor(() => expect(bridgeMocks.fsOpenWith).toHaveBeenCalledWith(`${DIR}\\doc.txt`));
     await invokeMenuAction("fw.menu.openTerminal");
-    await waitFor(() => expect(bridgeMocks.fsOpenTerminal).toHaveBeenCalledWith(`${DIR}\\doc.txt`));
+    await waitFor(() => expect(bridgeMocks.fsOpenTerminal).toHaveBeenCalledWith(DIR));
     await invokeMenuAction("fw.menu.nativeProps");
     await waitFor(() =>
       expect(bridgeMocks.fsShowProperties).toHaveBeenCalledWith(`${DIR}\\doc.txt`),

@@ -7,6 +7,7 @@
  * - 搜索进行中/完成/无匹配三态可区分。
  */
 
+import { useLayoutEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
@@ -40,7 +41,8 @@ import FilePane from "./FilePane";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { bindSettingsStore, __flushFilesWorkspaceWrites } from "../../lib/filesWorkspace/persist";
 import { clearFwClipboard } from "../../lib/filesWorkspace/interactions";
-import { __resetDirCacheForTests } from "../../lib/filesWorkspace/dirCache";
+import { __resetDirCacheForTests, getDirState, loadDir } from "../../lib/filesWorkspace/dirCache";
+import { FW_EVENT } from "../../lib/filesWorkspace/events";
 import { __resetThumbnailCache } from "./preview/thumbnails";
 
 const memSettings = {
@@ -93,6 +95,34 @@ function pane() {
 }
 
 const loadMoreButton = () => screen.queryByText("fw.status.loadMore");
+
+it("搜索、筛选和清空匹配都不留下不可见文件的批量选择", async () => {
+  const dir = "D:\\visible-selection";
+  const kept = dir + "\\群生纪.txt";
+  const excluded = dir + "\\其他.txt";
+  bridgeMocks.fsListDir.mockResolvedValue(page(dir, ["群生纪.txt", "其他.txt"], false, 2));
+  hydrate(dir);
+  render(pane());
+  await screen.findByText("其他.txt");
+  act(() => useFilesWorkspaceStore.getState().setSelection("pane-1", [kept, excluded], excluded));
+
+  act(() => useFilesWorkspaceStore.getState().patchTab("pane-1", "tab-1", { search: "群生纪" }));
+  expect(useFilesWorkspaceStore.getState().selection["pane-1"]).toBeUndefined();
+  expect(screen.queryByText("其他.txt")).toBeNull();
+  const selectResults = () => window.dispatchEvent(new CustomEvent(FW_EVENT.selectAllVisible, {
+    detail: { paneId: "pane-1", tabId: "tab-1", dir },
+  }));
+  act(() => { selectResults(); });
+  expect(useFilesWorkspaceStore.getState().selection["pane-1"]).toEqual({ paths: [kept], anchor: kept });
+
+  // 即使旧异步操作带回非命中路径，也不会流进下一次批量操作。
+  act(() => useFilesWorkspaceStore.getState().setSelection("pane-1", [kept, excluded], excluded));
+  expect(useFilesWorkspaceStore.getState().selection["pane-1"]).toEqual({ paths: [kept], anchor: kept });
+
+  act(() => useFilesWorkspaceStore.getState().patchTab("pane-1", "tab-1", { search: "", filter: "image" }));
+  act(() => { selectResults(); });
+  expect(useFilesWorkspaceStore.getState().selection["pane-1"]).toEqual({ paths: [], anchor: null });
+});
 
 beforeEach(() => {
   __resetDirCacheForTests();
@@ -201,6 +231,51 @@ describe("空状态分页", () => {
 });
 
 describe("搜索进行中切换目录（2026-12-01 专项）", () => {
+  it("更改搜索词或切换已缓存的分页目录时，首次提交不会显示上一份完整搜索", async () => {
+    const dirA = "D:\\scoped-search-a";
+    const dirB = "D:\\scoped-search-b";
+    bridgeMocks.fsListDir.mockImplementation(async (path: string, _hidden: boolean, offset: number) =>
+      offset === 0
+        ? page(path, [path === dirA ? "a-local.txt" : "b-local.txt"], true, 1)
+        : page(path, path === dirA ? ["target-a-late.txt", "different-a-late.txt"] : ["target-b-late.txt"], false, 2));
+    useFilesWorkspaceStore.getState().hydrate(
+      {
+        tree: { type: "pane", paneId: "pane-1" },
+        panes: [{ paneId: "pane-1", activeTabId: "tab-1", tabs: [
+          { tabId: "tab-1", path: dirA, search: "target" },
+          { tabId: "tab-2", path: dirB, search: "target" },
+        ] }],
+        activePaneId: "pane-1",
+      }, "global",
+    );
+    loadDir(dirB, false);
+    await waitFor(() => expect(getDirState(dirB, false).hasMore).toBe(true));
+    const observations: Record<string, string[]> = {};
+    function Host() {
+      const context = useFilesWorkspaceStore((state) => {
+        const current = state.panes["pane-1"];
+        return current?.tabs.find((tab) => tab.tabId === current.activeTabId);
+      });
+      const key = `${context?.tabId}/${context?.search}`;
+      useLayoutEffect(() => {
+        // Layout effects see the committed rows before passive search cleanup.
+        observations[key] = Array.from(document.querySelectorAll("[data-fw-path]"),
+          (row) => row.getAttribute("data-fw-path") ?? "");
+      }, [key]);
+      return pane();
+    }
+    render(<Host />);
+    await screen.findByText("target-a-late.txt", {}, { timeout: 3000 });
+    act(() => useFilesWorkspaceStore.getState().patchTab("pane-1", "tab-1", { search: "different" }));
+    expect(observations["tab-1/different"]).toEqual([]);
+    await screen.findByText("different-a-late.txt", {}, { timeout: 3000 });
+
+    fireEvent.pointerDown(screen.getAllByRole("tab")[1]);
+    expect(observations["tab-2/target"]).toEqual([]);
+    await screen.findByText("target-b-late.txt", {}, { timeout: 3000 });
+    expect(screen.queryByText("different-a-late.txt")).toBeNull();
+  });
+
   it("旧目录的搜索结果不得写入新目录视图", async () => {
     const DIR_A = "D:\\search-switch-a";
     const DIR_B = "D:\\search-switch-b";

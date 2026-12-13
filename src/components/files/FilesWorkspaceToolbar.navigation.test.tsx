@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import FilesWorkspaceToolbar from "./FilesWorkspaceToolbar";
@@ -34,6 +35,44 @@ describe("文件工作区横向切换分类", () => {
     expect(onSource).toHaveBeenCalledWith("recycle");
   });
 
+  it("两条轨道独立处理方向键、端点和焦点，保留已选业务状态", () => {
+    const onScope = vi.fn();
+    const onSource = vi.fn();
+    function Host() {
+      const [source, setSource] = useState<"files" | "recycle">("files");
+      const [projectScoped, setProjectScoped] = useState(true);
+      return <FilesWorkspaceToolbar source={source} project={{ name: "项目A" }} projectScoped={projectScoped}
+        onScope={(next) => { onScope(next); setProjectScoped(next === "project"); }}
+        onSource={(next) => { onSource(next); setSource(next); }} />;
+    }
+    render(<Host />);
+    const project = screen.getByRole("tab", { name: "fw.scope.project · 项目A" });
+    const global = screen.getByRole("tab", { name: "fw.scope.global" });
+    const fileTab = screen.getByRole("tab", { name: "fw.recycle.sourceFiles" });
+    const recycleTab = screen.getByRole("tab", { name: "fw.recycle.sourceRecycle" });
+    expect([project.tabIndex, global.tabIndex, fileTab.tabIndex, recycleTab.tabIndex]).toEqual([0, -1, 0, -1]);
+
+    project.focus();
+    fireEvent.keyDown(project, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(global);
+    expect(global.getAttribute("aria-selected")).toBe("true");
+    expect(global.tabIndex).toBe(0);
+    expect(project.tabIndex).toBe(-1);
+    fireEvent.keyDown(global, { key: "End" });
+    expect(onScope.mock.calls).toEqual([["global"]]);
+    expect(onSource).not.toHaveBeenCalled();
+
+    fileTab.focus();
+    fireEvent.keyDown(fileTab, { key: "End" });
+    expect(document.activeElement).toBe(recycleTab);
+    expect(recycleTab.getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByRole("tablist", { name: "fw.scope.switchLabel" })).toBeNull();
+    fireEvent.keyDown(recycleTab, { key: "Home" });
+    expect(document.activeElement).toBe(fileTab);
+    expect(onSource.mock.calls).toEqual([["recycle"], ["files"]]);
+    expect(screen.getByRole("tab", { name: "fw.scope.global" }).getAttribute("aria-selected")).toBe("true");
+  });
+
   it("未选项目时保留项目段禁用行为", () => {
     const onScope = vi.fn();
     render(
@@ -41,6 +80,12 @@ describe("文件工作区横向切换分类", () => {
     );
     const project = screen.getByRole("tab", { name: "fw.scope.project" });
     expect((project as HTMLButtonElement).disabled).toBe(true);
+    const global = screen.getByRole("tab", { name: "fw.scope.global" });
+    global.focus();
+    fireEvent.keyDown(global, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(global);
+    expect(global.tabIndex).toBe(0);
+    expect(project.tabIndex).toBe(-1);
     fireEvent.click(project);
     expect(onScope).not.toHaveBeenCalled();
   });

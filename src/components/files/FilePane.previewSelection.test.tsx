@@ -150,6 +150,43 @@ afterEach(() => {
 });
 
 describe("真实 FilePane → 预览选择上报", () => {
+  it("选中项不变时排序仍重报；面板快照与直接预览入口使用相同可见顺序", async () => {
+    await renderOne();
+    clickRow("a.txt");
+    await waitFor(() => expect(lastSnapshot()?.target?.path).toBe(`${DIR}\\a.txt`));
+    expect(lastSnapshot()?.entries.map((entry) => entry.name)).toEqual(["sub", "a.txt", "b.txt"]);
+    act(() => useFilesWorkspaceStore.getState().patchTab("pane-1", "t1", { sortAsc: false }));
+    await waitFor(() => expect(lastSnapshot()?.entries.map((entry) => entry.name)).toEqual(["sub", "b.txt", "a.txt"]));
+    const receive = vi.fn();
+    window.addEventListener("taskdock-fw-preview", receive);
+    act(() => window.dispatchEvent(new CustomEvent("taskdock-fw-preview-request", {
+      detail: { paneId: "pane-1", path: `${DIR}\\a.txt` },
+    })));
+    window.removeEventListener("taskdock-fw-preview", receive);
+    expect(receive).toHaveBeenCalledTimes(1);
+    const request = (receive.mock.calls[0][0] as CustomEvent).detail;
+    expect(request.entries).toEqual(lastSnapshot()?.entries);
+    expect(request.entries).not.toBe(lastSnapshot()?.entries);
+  });
+
+  it("筛选或隐藏设置改变来源列表时，即使当前目标不变也重新上报", async () => {
+    bridgeMocks.fsListDir.mockImplementation(async (dir: string, showHidden: boolean) => {
+      const listing = files(dir);
+      return { ...listing, entries: [
+        ...listing.entries,
+        ...(showHidden ? [{ ...listing.entries[0], name: "hidden.txt", hidden: true }] : []),
+      ] };
+    });
+    await renderOne();
+    clickRow("a.txt");
+    act(() => useFilesWorkspaceStore.getState().patchTab("pane-1", "t1", { showHidden: true }));
+    await waitFor(() => expect(lastSnapshot()?.entries.map((entry) => entry.name)).toContain("hidden.txt"));
+    expect(lastSnapshot()?.target?.path).toBe(`${DIR}\\a.txt`);
+    act(() => useFilesWorkspaceStore.getState().patchTab("pane-1", "t1", { search: "a.txt" }));
+    await waitFor(() => expect(lastSnapshot()?.entries.map((entry) => entry.name)).toEqual(["a.txt"]));
+    expect(lastSnapshot()?.target?.path).toBe(`${DIR}\\a.txt`);
+  });
+
   it("单选文件：上报路径 / 大小 / 版本（size + modifiedMs）", async () => {
     await renderOne();
     clickRow("a.txt");

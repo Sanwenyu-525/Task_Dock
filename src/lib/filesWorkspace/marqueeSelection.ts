@@ -6,6 +6,7 @@
 //! - 帧合并、自动滚动循环和指针生命周期由 FileList 负责，本模块保持无状态可单测。
 
 import { joinPath } from "./pathUtils";
+import type { FileGroupRows } from "./fileGroups";
 
 export type MarqueeViewMode = "list" | "grid";
 export type MarqueeSelectionMode = "replace" | "add" | "toggle";
@@ -33,6 +34,7 @@ export interface MarqueeGeometry {
   viewMode: MarqueeViewMode;
   /** 列表行槽高度（内容坐标，不含吸顶表头）。 */
   rowHeight: number;
+  groupedRows?: FileGroupRows;
   /** 网格列数（由容器宽度实时测量）。 */
   gridCols: number;
   gridCellWidth: number;
@@ -110,29 +112,32 @@ export function marqueeHitTest(
 ): string[] {
   if (!entries.length || rect.right <= rect.left || rect.bottom <= rect.top) return [];
   const hits: string[] = [];
+  const groups = geometry.groupedRows;
 
   if (geometry.viewMode === "list") {
     const rowHeight = Math.max(1, geometry.rowHeight);
-    const firstRow = Math.max(0, Math.floor(rect.top / rowHeight));
+    const firstRow = Math.max(0, groups?.rowAt(rect.top) ?? Math.floor(rect.top / rowHeight));
     const lastRow = Math.min(
-      entries.length - 1,
-      Math.floor((rect.bottom - 0.001) / rowHeight),
+      (groups?.rows.length ?? entries.length) - 1,
+      groups?.rowAt(rect.bottom - 0.001) ?? Math.floor((rect.bottom - 0.001) / rowHeight),
     );
     const width = Math.max(0, geometry.bodyWidth);
     const padX = Math.max(0, geometry.bodyPaddingX ?? 0);
     // 行尾空白带（TRAIL_PAD）等同目录空白处：命中矩形右缘按它收缩。
     const trailPad = Math.max(0, geometry.listTrailPad ?? 0);
     for (let index = firstRow; index <= lastRow; index += 1) {
+      const row = groups?.rows[index];
+      if (row?.header) continue;
       // 行槽本身参与虚拟滚动；绘制背景的 inset 不改变行槽高度。
-      const rowTop = index * rowHeight + 1;
-      const rowBottom = (index + 1) * rowHeight - 1;
+      const rowTop = (row?.top ?? index * rowHeight) + 1;
+      const rowBottom = rowTop + rowHeight - 2;
       const item: MarqueeRect = {
         left: padX + 2,
         top: rowTop,
         right: width - padX - 2 - trailPad,
         bottom: rowBottom,
       };
-      if (rectsIntersect(rect, item)) hits.push(joinPath(dirPath, entries[index].name));
+      if (rectsIntersect(rect, item)) hits.push(joinPath(dirPath, entries[row?.first ?? index].name));
     }
     return hits;
   }
@@ -140,18 +145,19 @@ export function marqueeHitTest(
   const cols = Math.max(1, Math.floor(geometry.gridCols));
   const strideX = Math.max(1, geometry.gridCellWidth + geometry.gridGap);
   const strideY = Math.max(1, geometry.gridCellHeight + geometry.gridGap);
-  const firstRow = Math.max(0, Math.floor(rect.top / strideY));
-  const lastRow = Math.floor((rect.bottom - 0.001) / strideY);
+  const firstRow = Math.max(0, groups?.rowAt(rect.top) ?? Math.floor(rect.top / strideY));
+  const lastRow = groups?.rowAt(rect.bottom - 0.001) ?? Math.floor((rect.bottom - 0.001) / strideY);
   const firstCol = Math.max(0, Math.floor((rect.left - geometry.gridPaddingX) / strideX));
   const lastCol = Math.floor((rect.right - geometry.gridPaddingX - 0.001) / strideX);
   const lastIndex = entries.length - 1;
 
   for (let row = firstRow; row <= lastRow; row += 1) {
-    for (let col = firstCol; col <= Math.min(cols - 1, lastCol); col += 1) {
-      const index = row * cols + col;
+    const sectionRow = groups?.rows[row];
+    for (let col = firstCol; col <= Math.min((sectionRow?.count ?? cols) - 1, lastCol); col += 1) {
+      const index = (sectionRow?.first ?? row * cols) + col;
       if (index > lastIndex) return hits;
       const left = geometry.gridPaddingX + col * strideX;
-      const top = row * strideY;
+      const top = sectionRow?.top ?? row * strideY;
       const item: MarqueeRect = {
         left,
         top,

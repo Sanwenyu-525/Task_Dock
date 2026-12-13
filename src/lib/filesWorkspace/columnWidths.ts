@@ -175,6 +175,14 @@ export function applyBoundaryDrag(
   delta: number,
 ): BoundaryDragResult {
   if (!Number.isFinite(delta)) return { widths: {}, applied: 0 };
+  // The narrow layout only displays the name and date columns. The stored
+  // date width can exceed the CSS cap, but it must not produce a drag dead zone.
+  if (boundary === "name-time" && containerWidth > 0 && containerWidth <= 360) {
+    const max = 96;
+    const visibleTime = Math.min(effectiveColWidth(widths, "time"), max);
+    const applied = round(Math.min(Math.max(delta, visibleTime - max), visibleTime - MIN_COL_WIDTHS.time));
+    return { widths: applied === 0 ? {} : { time: visibleTime - applied }, applied };
+  }
   const { left, right } = BOUNDARY_COLS[boundary];
   const width = (col: ListColumn) => effectiveColWidth(widths, col);
 

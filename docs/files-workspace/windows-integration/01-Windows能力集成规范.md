@@ -4,14 +4,14 @@
 > 文档类型：Workspace Domain Specification
 > 责任模块：workspace/files
 > 维护角色：文件工作区维护者
-> 最后更新：2026-12-04
-> 最后源码核对：2026-12-04
-> 核对基准：第二轮/本轮启动 main@02746a29171abef08c15fdfe4ff0184316e2537a；交付时见[当前 HEAD 与范围指纹](evidence/final-20261204/source-scope.json)
+> 最后更新：2026-12-06
+> 最后源码核对：2026-12-06
+> 核对基准：2026-12-06 共享工作树的本轮源码契约；历史 Phase 1 范围见[当时 HEAD 与范围指纹](evidence/final-20261204/source-scope.json)，不作本轮二进制证明
 > 适用范围：Desktop / Windows
 > 事实依据：[唯一功能台账](../../features/files-workspace.md)、[文件工作区架构](../../architecture/files-workspace.md)、[测试矩阵](../../testing/files-workspace.md)、[验收矩阵](../../acceptance/files-workspace.md)、2026-12-03 源码抽查
 > 替代关系：无（首次并入）
 
-**一句话定位**：在现有文件工作区之上增量接入 Known Folders、统一卷目录、卷详情、安全属性修改、目录大小分析、ZIP、网络驱动器、设备安全弹出和系统剪贴板导出。本文是目标设计与安全规范，不代表任何能力已实现或已验收。
+**一句话定位**：在现有文件工作区之上增量接入 Known Folders、统一卷目录、卷详情、安全属性修改、目录大小分析、ZIP、网络驱动器、设备安全弹出和系统剪贴板导出。本文同时保留目标设计和已落地契约；各节明确区分拟议与实际接口，实现和验收状态以唯一台账为准。
 
 ## 0. 定位、事实边界与合并说明
 
@@ -20,7 +20,7 @@
 - 功能 ID、优先级、实现状态、测试和验收状态只登记在 [docs/features/files-workspace.md](../../features/files-workspace.md)，本文不建立第二份状态表。
 - 测试“要测什么、怎么测”归属 [docs/testing/files-workspace.md](../../testing/files-workspace.md)；实际结论归属 [docs/acceptance/files-workspace.md](../../acceptance/files-workspace.md)。
 - 架构事实归属 [docs/architecture/files-workspace.md](../../architecture/files-workspace.md)；本文只描述新增能力的边界与契约。
-- 文档状态为 `Proposed`，不得据此宣称已批准、已实现或已通过验收。
+- 整体扩展路线仍为 `Proposed`；已落地接口单独标注，不因文档或源码存在宣称通过验收。
 
 ### 0.2 合并说明
 
@@ -121,7 +121,7 @@
 - 条目级菜单已包含：进入/打开、在资源管理器中定位、打开方式…、在终端中打开、快速预览、复制到其他窗格…、移动到其他窗格…、复制完整路径、批量重命名…、与另一窗格比较…、复制（工作区内粘贴）、剪切、发送到暂存架、重命名、删除、永久删除、属性、系统属性…。
 - 空白处菜单已包含：新建文件夹、新建文件、粘贴、取消剪切、刷新、显示/隐藏文件。
 - 因此“打开方式、终端、Windows 原生属性缺失”是过时描述，必须从缺口清单移除；它们通过 `FW-SYS-001` 接入，按 §1.3 的证据分层验收。
-- 真实剩余缺口：`复制文件名`、`复制相对路径` 仍无独立菜单项；菜单分组与危险项隔离未形成稳定规范；禁用态与失败反馈尚缺当前原生验收；完整动作矩阵仍需逐项核对。
+- 当前菜单已提供复制文件名、父目录与相对当前窗格路径，复用公共级联菜单；完整动作矩阵与原生证据按[唯一台账](../../features/files-workspace.md)和验收记录逐项判定，不能用早期缺口描述覆盖已存在入口。
 - 校准只改描述，不改变 `FW-SYS-002` 的 `PARTIAL` 状态；不得把整项标为 `PASS`。
 
 ### 1.4 真实缺口
@@ -134,11 +134,11 @@
 | 文件分组 | 当前视图有列表/网格、排序等能力 | 增加按类型、日期、大小分组，保持虚拟化 |
 | 详细信息列 | 当前列配置有限 | 增加列选择、顺序、宽度、可见性持久化 |
 | 属性修改 | `FsStat` 可读取多个 Windows 属性 | 只开放安全子集的批量修改，逐项报告 |
-| 文件夹大小 | 当前有子项计数，不等于递归大小 | 后台、有界、可取消的目录大小分析 |
-| ZIP | `FW-ARCHIVE-001` 为 `PLANNED` | 独立 Rust archive 引擎，安全预览与解压 |
-| 网络驱动器管理 | 可处理部分 UNC 路径；未发现映射/断开服务 | 显式映射、断开、状态查询，不存储明文凭据 |
+| 文件夹大小 | 目录详细信息和卷详情接入既有资源扫描与扫描 ID 取消；直接子项计数仍保持原义 | 同一有界扫描引擎；如实显示取消、截断、跳过内容和逻辑字节 |
+| ZIP | Rust archive 域与既有 fsops 队列集成，当前测试/原生状态见台账 | 文件按句柄发布；解压独占最终目录，按创建身份清理；不新建队列 |
+| 网络驱动器管理 | 原生映射界面与所选盘符断开接口已接入；实际映射/断开未验 | 系统管理凭据；断开前复核身份、非强制执行，状态继续复用卷目录 |
 | 安全弹出 | 未发现完整的设备级安全弹出链路 | 设备识别、弹出请求、veto 反馈；禁止强制拔出 |
-| 系统剪贴板导出 | 暂存架可写 `CF_HDROP`，文件工作区内部复制不写系统剪贴板 | 增加明确的“复制到系统剪贴板”命令，不改变 `Ctrl+C` 语义 |
+| 系统剪贴板导出 | 工作区已有独立 `fs_copy_paths_to_system_clipboard`，内部复制仍不写系统剪贴板 | 保持显式导出与原 `Ctrl+C` 语义分离；本轮不重写平台 |
 | 原生 Shell 右键 | 当前以 React 菜单为主 | 评估可选 Shell 更多操作，不作为近期 P0 |
 
 ### 1.5 重复建设风险
@@ -229,8 +229,8 @@ flowchart TB
 | Known Folders | `file_workspace/known_folders.rs` | Known Folder ID 到实际路径解析 |
 | 卷目录 | `file_workspace/volume_catalog.rs` 或等价模块 | 卷身份、挂载点、类型、容量和在线状态 |
 | 属性修改 | `file_workspace/attributes.rs` | 安全属性读取/修改和批量报告 |
-| 目录大小 | `file_workspace/folder_size.rs` | 有界、可取消、可报告的递归统计 |
-| ZIP | `file_workspace/archive.rs` | ZIP 创建、列表、预览、解压 |
+| 目录大小 | 复用 `resource_cleanup/analysis.rs` | 同一有界扫描引擎服务资源管理和文件工作区；以扫描 ID 协作取消，不新建递归器 |
+| ZIP | `file_workspace/archive/` + `fsops/archive.rs` | Rust ZIP 预校验与创建所有权；文件按句柄发布、目录按身份清理；接入既有队列 |
 | 网络驱动器 | 独立 `windows/network_drive.rs` 或 `file_workspace/network_drive.rs` | 映射/断开/状态 |
 | 设备弹出 | 独立 `windows/device_eject.rs` | 设备到卷映射、安全弹出和 veto |
 | Shell | 现有系统集成模块的增量封装 | Open With、属性页、Explorer、Shell 菜单 |
@@ -254,7 +254,7 @@ flowchart TB
 
 ### 2.6 操作引擎复用
 
-复制、移动、删除、重命名、回收站继续复用现有文件操作和任务体系。新增 ZIP 作为一种任务类型接入统一任务生命周期：`queued`、`running`、`cancelling`、`completed`、`partial`、`failed`、`cancelled`。任务报告复用逐项成功/失败结构；暂停只在安全检查点生效；不得把压缩进度伪装为文件复制进度。
+复制、移动、删除、重命名、回收站继续复用现有文件操作和任务体系。ZIP 接入既有任务生命周期：`pending`、`running`、`paused`、`cancelling`、`completed`、`partial`、`failed`、`cancelled`。任务报告复用原结构；ZIP 以一个整体归档作业计数，暂停/取消只在安全检查点生效；作业计数不代表目录原子可见性或逐字节压缩进度。
 
 ### 2.7 状态与持久化
 
@@ -430,63 +430,87 @@ interface FsSetAttributesRequest {
 
 ### 3.5 目录大小分析
 
-拟议命令：`fs_folder_size_start`、`fs_folder_size_status`、`fs_folder_size_cancel`。
+2026-12-06 采用既有资源扫描契约：`resource_disk_analyze({ path, scanId? })` 与
+`resource_disk_cancel({ scanId })`，前端由 `resourceDiskAnalyze` / `resourceDiskCancel` 调用。
+原先拟议的 `fs_folder_size_start/status/cancel` 不再另行实现。Breaking Change: No；旧单参数分析调用保持兼容。
 
-```ts
-interface FsFolderSizeReport {
-  path: string;
-  files: number;
-  directories: number;
-  bytes: number;
-  inaccessible: number;
-  skippedReparsePoints: number;
-  complete: boolean;
-  cancelled: boolean;
-  elapsedMs: number;
-}
-```
+报告沿用 `ResourceDiskScanReport`：`path/parent/sampledAt`、`totalBytes/totalFiles/totalDirs`、
+`rootFilesBytes/rootFiles`、`skippedLinks/skippedErrors`、`truncated/elapsedMs`、子目录和最大文件列表，
+并增加 `cancelled` / `excludedProtected`（前端可选以兼容旧后端，Rust 始终返回）。协作时间预算为 8 秒，另有 24 万条目、深度 40、
+2 个并发扫描、每次扫描 64 个打开目录句柄；只支持本地盘符路径，拒绝 UNC、映射网络盘、设备路径
+和带重解析点祖先的扫描根，遍历不跟随重解析点。
+时间预算与取消在遍历检查点生效，不能打断已经进入的单次系统 I/O。
+因此总耗时可能超过时间预算。命令层使用真实保护目录；扫描根和遍历过程拒绝或排除保护树及别名，
+不返回其名称、字节或文件数，只有排除说明。
 
-必须后台运行、有深度和条目预算、支持取消。`complete=false` 时 UI 不得将结果标成精确总大小。默认不自动计算每个目录的递归大小。
+文件工作区使用 `FolderSizeSummary`，仅用户点「计算大小」才扫描；目录详细信息和卷详情复用同一组件。
+换路径、隐藏或卸载时请求取消，并按扫描代际丢弃旧结果。取消、预算截断、读取错误、跳过链接或保护树排除均须说明范围；
+不得把已扫描字节标成精确完整总量。默认不为每个目录自动扫描。
+
+统计的是可读取文件的逻辑大小；整卷总容量、可用容量仍来自 Volume Catalog，二者不得混作磁盘使用率或实际分配空间。
 
 ### 3.6 ZIP
 
-复用既有 `FW-ARCHIVE-001`，不另建重复 Feature。拟议命令：`fs_archive_preview`、`fs_archive_create`、`fs_archive_extract`。
+复用既有 `FW-ARCHIVE-001`，不另建 Feature 或队列。2026-12-06 实际接口替代原拟议的
+`fs_archive_create/extract` 与可配置覆盖策略；Breaking Change: No（原拟议接口未发布）。
 
-```ts
-interface FsArchiveOptions {
-  format: "zip";
-  compressionLevel: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-  conflictPolicy: "skip" | "rename" | "overwrite";
-  reparsePolicy: "skip";
-}
+| 命令 | 参数 | 结果 |
+|---|---|---|
+| `fs_archive_preview` | `path` | `FsArchivePreview { entries: string[], entryCount, totalBytes, sourceVersion }` |
+| `fs_compress_job_start` | `paths, operationId?` | `FileJobSnapshot` |
+| `fs_extract_job_start` | `path, targetParent?, expectedVersion, operationId?` | `FileJobSnapshot` |
+| `fs_archive_job_result` | `jobId` | `FsArchiveResult { path, entryCount, totalBytes } \| null` |
 
-interface FsArchivePreview {
-  entryCount: number;
-  compressedBytes: number | null;
-  expandedBytes: number | null;
-  conflicts: number;
-  unsupportedEntries: number;
-  warnings: string[];
-  complete: boolean;
-}
-```
+预览最多展示 100 个名称，校验完整中央目录、local header 一致性、数据区间与预估大小；
+不解码文件内容，CRC 和实际长度在提取时验证。目录名称尾随 `/`。
+解压入队必须回传预览取得的 `sourceVersion` 为 `expectedVersion`（非空、最长 160 字节）；
+后台复核预览源身份，确认期间源 ZIP 被替换或修改时拒绝并要求重新预览。
+压缩接受同父目录的 1–500 个文件/文件夹：单文件按去扩展名后的名称、单目录按原名、多项按「压缩文件」命名 ZIP。
+解压总是在所选父目录（默认 ZIP 同级）下建立 ZIP 同名独立目录；创建与解压重名均自动保留两者，不覆盖旧内容。
 
-第一版不支持密码压缩，除非依赖、安全存储和 UX 单独完成评估。禁止在日志中写入密码。
+算法位于 `file_workspace/archive/`，使用 Rust `zip`，只支持 Store/Deflate，不支持加密。
+上限为 20,000 条目、深度 64、单文件 2 GiB、输入或展开总量 8 GiB。
+读取前还有 footer/索引预算：中央目录 16 MiB、ZIP64 footer 1 MiB、路径索引 16 MiB；
+声明展开大小不得超过 `max(压缩字节 × 2048, 1 MiB)`。只接受普通 ZIP/ZIP64，SFX、尾随数据和分卷不支持。
+拒绝路径穿越、绝对路径、ADS、Windows 设备名、异常名称、重复大小写别名、文件/目录冲突、链接及特殊文件。
+压缩 ZIP 文件写入本次独有的随机暂存，持有创建句柄后在 Windows 以 no-replace 按句柄发布；
+成功解除清理职责，失败/取消按持有身份清理，其他平台不降级为可覆盖发布。
+解压在完整条目/路径/预算预校验和源身份检查后独占创建最终目录，同名换名、不合并旧树；
+逐项写入并校验，全部成功才报告 completed。运行中目录可能可见，不提供整目录原子发布。
+失败/取消倒序核对创建身份和内容后清理，目录只删空目录；外来内容、已被改写/替换或无法安全清理的对象保留并报告 `rollback-incomplete`。
+具体选择、Windows 子句柄约束和代价见 [ADR-0043](../../adr/0043-windows-archive-publication.md)。
+
+`fsops/archive.rs` 使用既有 worker 和 `JobRegistry`，任务 `kind=compress/extract`、`total=1`；
+尚无逐条或字节进度，`bytesTotal=0`，UI 不显示逐字节进度或速率。暂停和取消在 ZIP 条目及流式块检查点生效；
+成功完成后的晚到取消不改写成功。不提供 ZIP 失败项重试，既有 copy/move/delete 重试不变。
+结果路径由 `fs_archive_job_result` 按需取得，失败详情沿用 `fs_job_report`；广播不含完整路径。
+
+UI 的「压缩为 ZIP」进入既有队列；单 ZIP 的「解压到同名文件夹 / 解压到…」先做只读预览和确认。
+完成后只按实际返回的 `path` 刷新父目录；源标签、选区或项目变化时不覆盖新现场。
 
 ### 3.7 网络驱动器
 
-拟议命令：`fs_network_drive_map`、`fs_network_drive_unmap`、`fs_network_drive_status`。
+2026-12-06 实际接口替代原拟议的 `fs_network_drive_map/unmap/status`；Breaking Change: No，原拟议接口未发布。
 
-```ts
-interface FsNetworkDriveMapRequest {
-  remotePath: string;          // UNC 路径
-  driveLetter: string;         // 单个合法盘符
-  persist: boolean;
-  credentialMode: "current_session" | "windows_prompt";
-}
-```
+| 命令 | 参数 | 结果 |
+|---|---|---|
+| `fs_map_network_drive` | 无业务参数；运行时取得发起窗口 owner | `completed / cancelled`，或结构化失败 |
+| `fs_disconnect_network_drive` | `root, volumeId` | `completed / cancelled`，或结构化失败 |
+| `fs_volume_catalog_refresh` | 新增可选 `afterDriveChange`，缺省 false | 原 `FsVolumeCatalogResult` |
 
-不得从前端传递或持久化明文密码。优先使用 Windows 当前凭据上下文或系统凭据提示。映射失败必须返回 Windows 错误类别；断开操作不得强制中止正在使用的文件句柄。
+映射入口位于打开文件夹的磁盘卷区，使用一次性 STA 线程的 `WNetConnectionDialog1W` 系统界面。
+Windows 收集盘符、共享路径、凭据和持久化选项；前端不传、应用不存用户名/密码。
+系统对话框由用户完成或取消，不设固定交互截止时间。
+
+断开入口只对有真实盘符、稳定 UNC 身份的网络卷开放；确认区同时展示盘符及 UNC。
+命令在执行前 `WNetGetConnectionW` 读取当前映射并匹配 `volumeId`；身份变化或无法确认时拒绝。
+使用 `WNetCancelConnection2W` 按所选盘符执行，`force=false`，成功后更新系统持久化配置；
+不按 UNC 批量断开，不强制关闭打开的文件句柄。忙、权限、凭据冲突、网络不可达等分为稳定失败类别。
+
+映射与断开共用单在途槽，原生工作真正结束才释放。断开调用方等待 10 秒超时返回
+`FS_NETWORK_OPERATION_PENDING`，原生工作可能稍后完成，不能显示取消或成功；用户需刷新确认。
+完成后使用 `afterDriveChange=true` 强制刷新卷库存并失效路径卷键缓存；状态继续使用 Volume Catalog，
+旧不传参刷新保持兼容。本轮未操作用户实际网络映射，原生对话框和真实映射/断开证据须独立取得。
 
 ### 3.8 安全弹出
 
@@ -642,7 +666,7 @@ interface FsDeviceEjectResult {
 ZIP 解压必须防止：
 
 - Zip Slip（`../`、绝对路径、盘符路径、UNC）。
-- 解压炸弹（条目数、总展开字节、压缩比超限）。
+- 解压炸弹（条目、单文件或总展开字节超限；声明大小与实际流式读取均须受预算约束）。
 - 重复条目名和大小写冲突。
 - Windows 保留设备名（`CON`、`NUL`、`COM1` 等）。
 - ADS 路径（冒号）。
@@ -700,7 +724,7 @@ ZIP 解压必须防止：
 - `FW-SHELL-001` 原为 P3；台账只有 P0/P1/P2 三档，因此登记为 P2，并在条目中明确“可选、不进入近期批次”。若未来需要 P3 档，应先修订台账口径，不得临时造值。
 - `FW-DEV-001` 与既有 `FW-DEVICE-001`（跨设备传输）是不同能力，禁止混用。
 - `FW-CLIP-002` 的序号沿用草案；台账中不存在 `FW-CLIP-001`，该编号族暂不补齐，避免临时重编号造成外部引用漂移。它是“导出到系统剪贴板”，与 `FW-FILE-004`（内部剪贴板状态）、`FW-FILE-005`（系统文件粘贴）区分。
-- `FW-ARCHIVE-001` 沿用原编号，仍为 `PLANNED / P2`，本节只细化其契约，不重复登记。
+- `FW-ARCHIVE-001` 沿用原编号，2026-12-03 并入时为 `PLANNED / P2`；本节保留当时登记，当前实现和测试状态查唯一台账，不重复登记。
 
 ### 5.2 既有 Feature 校准
 

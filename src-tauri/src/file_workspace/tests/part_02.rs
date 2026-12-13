@@ -180,6 +180,90 @@ fn permanent_delete_removes_file_and_dir() {
 }
 
 #[test]
+fn permanent_delete_rejects_invalid_batch_path_before_deleting_any_file() {
+    let root = temp_root("delete-invalid-batch");
+    let valid = root.join("keep.txt");
+    fs::write(&valid, b"keep me").unwrap();
+
+    let result = delete_paths(
+        &[
+            valid.to_string_lossy().into_owned(),
+            "relative.txt".into(),
+        ],
+        true,
+        &protected(),
+    );
+
+    assert!(matches!(result, Err(AppError::Validation(_))));
+    assert_eq!(fs::read(&valid).unwrap(), b"keep me");
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn permanent_delete_rejects_protected_batch_path_before_deleting_any_file() {
+    let root = temp_root("delete-protected-batch");
+    let valid = root.join("keep.txt");
+    let protected_root = root.join("protected");
+    let guarded = protected_root.join("keep.txt");
+    fs::create_dir_all(&protected_root).unwrap();
+    fs::write(&valid, b"normal").unwrap();
+    fs::write(&guarded, b"protected").unwrap();
+
+    let paths = [valid.clone(), guarded.clone()].map(|p| p.to_string_lossy().into_owned());
+    let result = delete_paths(&paths, true, &[protected_root]);
+
+    assert!(matches!(result, Err(AppError::Validation(_))));
+    assert_eq!(fs::read(&valid).unwrap(), b"normal");
+    assert_eq!(fs::read(&guarded).unwrap(), b"protected");
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn permanent_delete_removes_dangling_file_link_and_keeps_batch_order() {
+    use std::os::windows::fs::symlink_file;
+
+    let root = temp_root("delete-dangling-link");
+    let target = root.join("missing-target.txt");
+    let missing = root.join("missing-source.txt");
+    let link = root.join("dangling-link.txt");
+    let normal = root.join("ordinary.txt");
+    if let Err(err) = symlink_file(&target, &link) {
+        if err.kind() == std::io::ErrorKind::PermissionDenied || err.raw_os_error() == Some(1314) {
+            eprintln!("未执行：当前环境无权创建符号链接（{err}）");
+            fs::remove_dir(&root).unwrap();
+            return;
+        }
+        panic!("无法创建测试符号链接：{err}");
+    }
+    assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+    assert!(!target.exists());
+    fs::write(&normal, b"ordinary").unwrap();
+
+    let paths = [missing, link.clone(), normal.clone()].map(|p| p.to_string_lossy().into_owned());
+    let report = delete_paths(&paths, true, &protected()).unwrap();
+
+    assert_eq!(report.attempted, 3);
+    assert_eq!(report.ok, 2, "{:?}", report.entries);
+    assert_eq!(report.failed, 1);
+    assert_eq!(report.entries.len(), paths.len());
+    for (entry, path) in report.entries.iter().zip(&paths) {
+        assert_eq!(&entry.source, path);
+    }
+    assert_eq!(report.entries[0].status, "failed");
+    assert_eq!(report.entries[0].code.as_deref(), Some(FS_OP_SOURCE_MISSING));
+    assert_eq!(report.entries[1].status, "ok");
+    assert_eq!(report.entries[2].status, "ok");
+    assert_eq!(
+        fs::symlink_metadata(&link).unwrap_err().kind(),
+        std::io::ErrorKind::NotFound
+    );
+    assert!(!target.exists());
+    assert!(!normal.exists());
+    fs::remove_dir(&root).unwrap();
+}
+
+#[test]
 fn delete_refuses_drive_root_and_missing() {
     let root = temp_root("delroot");
     // 根目录拒绝发生在任何删除动作之前（P0：旧实现 components().count()<=1

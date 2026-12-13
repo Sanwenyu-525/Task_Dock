@@ -86,7 +86,7 @@ beforeEach(() => {
   collect.mockReset();
   hash.mockReset();
   collect.mockResolvedValue(result());
-  hash.mockResolvedValue([verifiedGroup]);
+  hash.mockResolvedValue({ groups: [verifiedGroup], totalGroups: 1 });
 });
 
 describe("DuplicateFinderDialog P0 删除门禁", () => {
@@ -126,7 +126,95 @@ describe("DuplicateFinderDialog P0 删除门禁", () => {
   });
 });
 
+it("迟到的删除结果不会重启扫描或勾选新结果", async () => {
+  let finishDelete!: (outcome: { ok: number; failed: number; failedPaths: string[] }) => void;
+  const pending = new Promise<{ ok: number; failed: number; failedPaths: string[] }>((resolve) => {
+    finishDelete = resolve;
+  });
+  const onDelete = vi.fn(() => pending);
+  renderDialog(onDelete);
+
+  fireEvent.click(screen.getByRole("button", { name: "fw.duplicates.scan" }));
+  fireEvent.click(await screen.findByRole("button", { name: "fw.duplicates.verify" }));
+  fireEvent.click(await screen.findByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: /fw.duplicates.deleteSelected/ }));
+  fireEvent.click(screen.getByRole("button", { name: "fw.duplicates.deletePermanent" }));
+  expect(onDelete).toHaveBeenCalledTimes(1);
+
+  collect.mockResolvedValue(result({ files: sizeOnlyFiles }));
+  fireEvent.click(screen.getByRole("button", { name: "fw.duplicates.scan" }));
+  await screen.findByText(sizeOnlyFiles[0].path);
+  await act(async () => finishDelete({ ok: 0, failed: 1, failedPaths: [files[1].path] }));
+
+  expect(collect).toHaveBeenCalledTimes(3);
+  expect(screen.getByText(sizeOnlyFiles[0].path)).toBeTruthy();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+});
+
+it("原扫描未失效时，只重新勾选仍可删除的失败项", async () => {
+  const onDelete = vi.fn().mockResolvedValue({
+    ok: 0,
+    failed: 2,
+    failedPaths: [files[1].path, "D:\\a\\missing.txt"],
+  });
+  renderDialog(onDelete);
+
+  fireEvent.click(screen.getByRole("button", { name: "fw.duplicates.scan" }));
+  fireEvent.click(await screen.findByRole("button", { name: "fw.duplicates.verify" }));
+  fireEvent.click(await screen.findByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: /fw.duplicates.deleteSelected/ }));
+  fireEvent.click(screen.getByRole("button", { name: "fw.duplicates.deletePermanent" }));
+
+  await waitFor(() => expect(hash).toHaveBeenCalledTimes(2));
+  expect((await screen.findByRole<HTMLInputElement>("checkbox")).checked).toBe(true);
+  expect(screen.getByRole("button", { name: 'fw.duplicates.deleteSelected:{"count":1}' })).toBeTruthy();
+});
+
 describe("扫描完整性结论如实呈现", () => {
+  it("哈希确认 301 组时说明仅显示 300 组，而不误报扫描不完整", async () => {
+    const groups = Array.from({ length: 300 }, (_, index) => ({
+      ...verifiedGroup,
+      hash: index.toString(16).padStart(64, "0"),
+    }));
+    hash.mockResolvedValueOnce({ groups, totalGroups: 301 });
+    renderDialog();
+
+    fireEvent.click(screen.getByRole("button", { name: "fw.duplicates.scan" }));
+    fireEvent.click(await screen.findByRole("button", { name: "fw.duplicates.verify" }));
+    expect(await screen.findByText('fw.duplicates.displayLimit:{"shown":300,"total":301}')).toBeTruthy();
+    expect(screen.queryByText("fw.duplicates.scanIncomplete")).toBeNull();
+  });
+
+  it("重新扫描等待首个进度时，不再显示上次扫描的进度和不完整结论", async () => {
+    const oldMessage = 'fw.search.progress:{"dirs":7,"files":23,"hits":11}';
+    const newMessage = 'fw.search.progress:{"dirs":1,"files":2,"hits":2}';
+    let resolveNext!: (value: CollectResult) => void;
+    const next = new Promise<CollectResult>((resolve) => { resolveNext = resolve; });
+    collect
+      .mockImplementationOnce(async (_sources, _depth, onProgress) => {
+        onProgress?.({ dirsVisited: 7, filesScanned: 23, hits: 11, currentDir: source.path });
+        return result({ complete: false, truncated: true });
+      })
+      .mockReturnValueOnce(next);
+    renderDialog();
+
+    fireEvent.click(screen.getByRole("button", { name: "fw.duplicates.scan" }));
+    expect(await screen.findByText("fw.duplicates.scanIncomplete")).toBeTruthy();
+    expect(screen.getByText(oldMessage)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "fw.duplicates.scan" }));
+    expect(collect).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("fw.search.searching")).toBeTruthy();
+    expect(screen.queryByText(oldMessage)).toBeNull();
+    expect(screen.queryByText("fw.duplicates.scanIncomplete")).toBeNull();
+    expect(screen.queryByText(/fw\.duplicates\.truncated/)).toBeNull();
+
+    act(() => collect.mock.calls[1][2]?.({ dirsVisited: 1, filesScanned: 2, hits: 2, currentDir: source.path }));
+    expect(screen.getByText(newMessage)).toBeTruthy();
+    await act(async () => resolveNext(result()));
+    expect(screen.getByText("fw.duplicates.scanComplete")).toBeTruthy();
+  });
+
   it("truncated=true：显示上限提示与扫描范围不完整，不得伪装完整", async () => {
     collect.mockResolvedValue(result({ truncated: true, complete: false }));
     renderDialog();
@@ -177,7 +265,7 @@ describe("扫描完整性结论如实呈现", () => {
     collect.mockResolvedValue(
       result({ files: [...files, ...sizeOnlyFiles], truncated: true, complete: false }),
     );
-    hash.mockResolvedValue([verifiedGroup, sizeOnlyGroup]);
+    hash.mockResolvedValue({ groups: [verifiedGroup, sizeOnlyGroup], totalGroups: 2 });
     const onDelete = vi.fn().mockResolvedValue({ ok: 1, failed: 0, failedPaths: [] });
     renderDialog(onDelete);
 

@@ -7,7 +7,7 @@ vi.mock("../bridge", () => ({
 }));
 
 import { fsVolumeKeys } from "../bridge";
-import { invalidateVolumeCache, primeVolumeKeys, volumeDecision } from "./volumeCache";
+import { cachedVolumeKey, invalidateVolumeCache, primeVolumeKeys, volumeDecision } from "./volumeCache";
 
 const keys = vi.mocked(fsVolumeKeys);
 
@@ -51,6 +51,61 @@ describe("volumeDecision", () => {
     expect(volumeDecision(["D:\\a\\f.txt"], "D:\\b")).toBe("move");
     invalidateVolumeCache(["D:\\a\\f.txt"]);
     expect(volumeDecision(["D:\\a\\f.txt"], "D:\\b")).toBeNull();
+  });
+
+  it("500 个选中项加窗格目录时，预热不超过 IPC 的单批上限", async () => {
+    const target = "D:\\b";
+    const sources = Array.from({ length: 500 }, (_, i) => `D:\\a\\${i}.txt`);
+    keys.mockImplementation(async (paths) => {
+      if (paths.length > 500) throw new Error("batch limit");
+      return paths.map(() => "same-volume");
+    });
+
+    await primeVolumeKeys([target, ...sources]);
+
+    expect(keys.mock.calls.map(([paths]) => paths.length)).toEqual([500, 1]);
+    expect(volumeDecision(sources, target)).toBe("move");
+  });
+
+  it("第一批查询失败不影响后续批次，失败路径可重试", async () => {
+    const sources = Array.from({ length: 500 }, (_, i) => `D:\\a\\${i}.txt`);
+    const target = "D:\\b";
+    keys.mockRejectedValueOnce(new Error("volume query failed"));
+    keys.mockResolvedValueOnce(["target-volume"]);
+
+    await primeVolumeKeys([...sources, target]);
+
+    expect(cachedVolumeKey(sources[0])).toBeNull();
+    expect(cachedVolumeKey(target)).toBe("target-volume");
+    keys.mockResolvedValueOnce(["target-volume"]);
+    await primeVolumeKeys([sources[0], target]);
+    expect(keys).toHaveBeenLastCalledWith([sources[0].toLowerCase()]);
+    expect(volumeDecision([sources[0]], target)).toBe("move");
+  });
+
+  it.each(["path", "all"])("失效（%s）后忽略旧查询且不清除新查询的占位", async (mode) => {
+    const source = "D:\\a\\f.txt";
+    const target = "D:\\b";
+    let resolveOld!: (keys: string[]) => void;
+    let resolveNew!: (keys: string[]) => void;
+    keys.mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }));
+    const old = primeVolumeKeys([source, target]);
+    await vi.waitFor(() => expect(keys).toHaveBeenCalledTimes(1));
+
+    invalidateVolumeCache(mode === "all" ? undefined : [source, target]);
+    keys.mockImplementationOnce(() => new Promise((resolve) => { resolveNew = resolve; }));
+    const current = primeVolumeKeys([source, target]);
+    await vi.waitFor(() => expect(keys).toHaveBeenCalledTimes(2));
+
+    resolveOld(["old", "old"]);
+    await old;
+    expect(volumeDecision([source], target)).toBeNull();
+    await primeVolumeKeys([source, target]);
+    expect(keys).toHaveBeenCalledTimes(2);
+
+    resolveNew(["source-volume", "target-volume"]);
+    await current;
+    expect(volumeDecision([source], target)).toBe("copy");
   });
 
   it("UNC 明确同卷才 move，共享路径无法解析时保持 null", async () => {

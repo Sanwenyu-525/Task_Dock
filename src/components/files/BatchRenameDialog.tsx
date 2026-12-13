@@ -1,6 +1,6 @@
 //! 批量重命名对话框：实时预览 -> 非法名/重复/已存在目标拦截 -> 后端逐项执行。
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, X } from "lucide-react";
 import { Dialog } from "../ui/Dialog";
 import { Checkbox } from "../ui";
@@ -47,8 +47,12 @@ export default function BatchRenameDialog({ request, onClose }: Props) {
   const { t } = useLocale();
   const showToast = useUiStore((s) => s.showToast);
   const [options, setOptions] = useState<BatchRenameOptions>(DEFAULT_BATCH_RENAME_OPTIONS);
-  const [existing, setExisting] = useState<Set<string>>(new Set());
-  const [checking, setChecking] = useState(false);
+  const [preflight, setPreflight] = useState<{
+    request: BatchRenameRequest;
+    paths: string[];
+    options: BatchRenameOptions;
+    existing: string[];
+  } | null>(null);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<FsOpReport | null>(null);
   /** 仍需处理的原始路径：只移除报告明确成功的项；取消/失败的项留在编辑列表。 */
@@ -57,11 +61,12 @@ export default function BatchRenameDialog({ request, onClose }: Props) {
   const [attemptedPaths, setAttemptedPaths] = useState<string[]>([]);
   const [job, setJob] = useState<FileJobSnapshot | null>(null);
   const [cancelBusy, setCancelBusy] = useState(false);
+  const executionSeq = useRef(0);
 
   useEffect(() => {
     if (request) {
       setOptions(DEFAULT_BATCH_RENAME_OPTIONS);
-      setExisting(new Set());
+      setPreflight(null);
       setRunning(false);
       setResult(null);
       setPendingPaths([...request.paths]);
@@ -69,36 +74,36 @@ export default function BatchRenameDialog({ request, onClose }: Props) {
       setJob(null);
       setCancelBusy(false);
     }
+    return () => { executionSeq.current += 1; };
   }, [request]);
 
-  // 先按“无已存在”生成目标，再只读 fs_stat 目标路径；不改文件，不后台扫目录。
+  // 旧方案的同名检查不能授权新方案。用本次输入快照绑定结果，渲染时即可拦住执行。
+  const checked = preflight && preflight.request === request && preflight.options === options && preflight.paths === pendingPaths
+    ? preflight.existing
+    : null;
+  const checking = request !== null && pendingPaths.length > 0 && checked === null;
   const basePreview = useMemo(
-    () => (request ? buildBatchRenamePreview(pendingPaths, options, existing) : []),
-    [request, pendingPaths, options, existing],
+    () => (request ? buildBatchRenamePreview(pendingPaths, options, checked ?? []) : []),
+    [request, pendingPaths, options, checked],
   );
 
   useEffect(() => {
-    if (!request || pendingPaths.length === 0) {
-      setChecking(false);
-      return;
-    }
+    if (!request || pendingPaths.length === 0) return;
     let cancelled = false;
-    setChecking(true);
     const targets = buildBatchRenamePreview(pendingPaths, options, []).map((item) => item.target);
     const timer = window.setTimeout(() => {
       void (async () => {
+        const found: string[] = [];
         try {
-          const found: string[] = [];
           for (let index = 0; index < targets.length && index < 500; index += 100) {
             const batch = targets.slice(index, index + 100);
             const stats = await fsStat(batch);
             for (const stat of stats) if (stat.exists) found.push(stat.path);
           }
-          if (!cancelled) setExisting(new Set(found.map((path) => path.toLocaleLowerCase())));
         } catch {
-          // 预检失败不阻止预览；执行时后端仍会拒绝冲突，错误会在结果中明确返回。
+          // 预检失败时保留已查到的冲突；未确认的目标仍由后端执行时重新校验。
         } finally {
-          if (!cancelled) setChecking(false);
+          if (!cancelled) setPreflight({ request, paths: pendingPaths, options, existing: found });
         }
       })();
     }, 220);
@@ -114,13 +119,15 @@ export default function BatchRenameDialog({ request, onClose }: Props) {
   const conflicts = basePreview.filter((item) => item.status === "conflict");
   const unchanged = basePreview.filter((item) => item.status === "unchanged");
   const executable = basePreview.filter((item) => item.status === "ok");
-  const blocked = invalid.length > 0 || conflicts.length > 0 || pendingPaths.length > 500;
+  const blocked = checking || invalid.length > 0 || conflicts.length > 0 || pendingPaths.length > 500;
   const previewLimited = basePreview.slice(0, 200);
 
   const update = (patch: Partial<BatchRenameOptions>) => setOptions((prev) => ({ ...prev, ...patch }));
 
   const execute = async () => {
     if (blocked || !executable.length || running) return;
+    const execution = ++executionSeq.current;
+    setCancelBusy(false);
     const allPaths = [...pendingPaths];
     const targets = executable.map((item) => item.path);
     setAttemptedPaths(targets);
@@ -168,8 +175,11 @@ export default function BatchRenameDialog({ request, onClose }: Props) {
         return;
       }
       setResult(report);
-      const remaining = remainingSourcesAfterTransfer(report, allPaths);
-      setPendingPaths(remaining);
+      // 无需改名的路径未提交，不能因为回执里没有它而把整批标为未完成。
+      const remaining = remainingSourcesAfterTransfer(report, targets);
+      const attempted = new Set(targets);
+      const unconfirmed = new Set(remaining);
+      setPendingPaths(allPaths.filter((path) => !attempted.has(path) || unconfirmed.has(path)));
       const incomplete = report.failed > 0 || report.partial > 0 || report.skipped > 0 || remaining.length > 0;
       showToast(
         t("fw.batch.result", { ok: report.ok, failed: report.failed, skipped: report.skipped }),
@@ -179,24 +189,32 @@ export default function BatchRenameDialog({ request, onClose }: Props) {
     } catch (e) {
       showToast(errorMessage(e), { kind: "error" });
     } finally {
+      if (executionSeq.current === execution) {
+        executionSeq.current += 1;
+        setCancelBusy(false);
+      }
       setRunning(false);
     }
   };
 
   const requestCancel = async () => {
     if (!job || isFileJobTerminal(job) || job.cancelRequested || cancelBusy) return;
+    const execution = executionSeq.current;
+    const jobId = job.id;
     setCancelBusy(true);
     try {
-      const effective = await cancelFileJob(job.id);
+      const effective = await cancelFileJob(jobId);
+      // 前一轮的回执可能晚于任务结束，不能修改或提示新一轮。
+      if (executionSeq.current !== execution) return;
       if (!effective) {
         showToast(t("fw.queue.cancelNotEffective"), { kind: "warning" });
       } else {
-        setJob((prev) => (prev ? { ...prev, cancelRequested: true } : prev));
+        setJob((prev) => prev?.id === jobId ? { ...prev, cancelRequested: true } : prev);
       }
     } catch (e) {
-      showToast(errorMessage(e), { kind: "error" });
+      if (executionSeq.current === execution) showToast(errorMessage(e), { kind: "error" });
     } finally {
-      setCancelBusy(false);
+      if (executionSeq.current === execution) setCancelBusy(false);
     }
   };
 
@@ -231,9 +249,6 @@ export default function BatchRenameDialog({ request, onClose }: Props) {
       ariaLabel={t("fw.batch.title", { count: pendingPaths.length })}
       footer={
         <>
-          <button type="button" className="btn" disabled={running} onClick={onClose}>
-            {t("common.cancel")}
-          </button>
           {running && job && !isFileJobTerminal(job) && job.cancelable && !job.cancelRequested && (
             <button
               type="button"
@@ -246,6 +261,9 @@ export default function BatchRenameDialog({ request, onClose }: Props) {
           )}
           <button type="button" className="btn primary" disabled={blocked || running || executable.length === 0} onClick={() => void execute()}>
             {running ? t("fw.batch.running") : t("fw.batch.execute", { count: executable.length })}
+          </button>
+          <button type="button" className="btn" disabled={running} onClick={onClose}>
+            {t("common.cancel")}
           </button>
         </>
       }

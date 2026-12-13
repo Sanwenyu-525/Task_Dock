@@ -52,11 +52,11 @@ export interface JsonDocument {
   truncated: boolean;
 }
 
-function matchNumber(text: string, pattern: RegExp): number {
+function matchNumber(text: string, pattern: RegExp, offset = 0): number {
   const found = pattern.exec(text);
   if (!found) return 0;
   const value = Number(found[1]);
-  return Number.isFinite(value) ? value : 0;
+  return Number.isSafeInteger(value + offset) ? value + offset : 0;
 }
 
 export function describeJsonError(cause: unknown): JsonParseError {
@@ -65,7 +65,8 @@ export function describeJsonError(cause: unknown): JsonParseError {
   return {
     code: "invalid",
     message: message || "invalid JSON",
-    position: matchNumber(message, /position\s+(\d+)/i),
+    // V8 reports a zero-based offset; zero in our contract means no position.
+    position: matchNumber(message, /\bat position\s+(\d+)/i, 1),
     line: matchNumber(message, /line\s+(\d+)/i),
     column: matchNumber(message, /column\s+(\d+)/i),
   };

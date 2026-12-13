@@ -18,6 +18,35 @@ afterAll(() => {
 afterEach(() => { cleanup(); useLocaleStore.setState({ locale: "zh-CN" }); });
 
 describe("CodeMirror 文本文件编辑适配器", () => {
+  it("空白提示不会写入文档，输入或清空时随正文切换", async () => {
+    let handle: EditorHandle | null = null;
+    const changed = vi.fn();
+    render(<TextFileEditor bytes={new Uint8Array()} path="D:\\空文件.txt" readOnly={false}
+      onReady={(value) => { handle = value; }} onChange={changed} onError={vi.fn()} />);
+    await waitFor(() => expect(handle).not.toBeNull());
+    expect(screen.getByText("在此输入内容")).toBeTruthy();
+    expect((await handle!.getBytes()).byteLength).toBe(0);
+    expect(changed).not.toHaveBeenCalled();
+    const view = EditorView.findFromDOM(screen.getByLabelText("文本编辑区域"))!;
+    act(() => useLocaleStore.setState({ locale: "en-US" }));
+    expect(screen.getByText("Enter content here")).toBeTruthy();
+    expect(changed).not.toHaveBeenCalled();
+    act(() => view.dispatch({ changes: { from: 0, insert: "正文" } }));
+    expect(screen.queryByText("Enter content here")).toBeNull();
+    expect(Array.from(await handle!.getBytes())).toEqual(Array.from(new TextEncoder().encode("正文")));
+    act(() => view.dispatch({ changes: { from: 0, to: 2 } }));
+    expect(screen.getByText("Enter content here")).toBeTruthy();
+    expect((await handle!.getBytes()).byteLength).toBe(0);
+  });
+
+  it("只读空文件不提示输入", async () => {
+    const ready = vi.fn();
+    render(<TextFileEditor bytes={new Uint8Array()} path="D:\\空文件.txt" readOnly={true}
+      onReady={ready} onChange={vi.fn()} onError={vi.fn()} />);
+    await waitFor(() => expect(ready).toHaveBeenCalledOnce());
+    expect(screen.queryByText("在此输入内容")).toBeNull();
+  });
+
   it("浏览时不自动聚焦正文，用户仍可主动进入编辑", async () => {
     const ready = vi.fn();
     render(<TextFileEditor bytes={new TextEncoder().encode("正文")} path="D:\\文本.txt" readOnly={false}

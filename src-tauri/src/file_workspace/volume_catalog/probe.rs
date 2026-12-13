@@ -252,6 +252,7 @@ mod tests {
             id: path.into(),
             identity_kind: "temporary",
             mount_paths: vec![],
+            mount_paths_error_code: None,
             drive_letters: vec![],
             drive_type,
             probe_path: path.into(),

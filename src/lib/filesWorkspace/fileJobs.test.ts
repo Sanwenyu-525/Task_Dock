@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppError } from "../errors";
 
 const mocks = vi.hoisted(() => ({
+  fsArchiveJobResult: vi.fn(),
+  invalidateDirs: vi.fn(),
   fsJobCancel: vi.fn(),
   fsJobPause: vi.fn(),
   fsJobResume: vi.fn(),
@@ -18,7 +20,10 @@ const mocks = vi.hoisted(() => ({
   onRecycleJobProgress: vi.fn(),
 }));
 
+vi.mock("./dirCache", () => ({ invalidateDirs: mocks.invalidateDirs }));
+
 vi.mock("../bridge", () => ({
+  fsArchiveJobResult: mocks.fsArchiveJobResult,
   fsJobCancel: mocks.fsJobCancel,
   fsJobPause: mocks.fsJobPause,
   fsJobResume: mocks.fsJobResume,
@@ -34,7 +39,10 @@ vi.mock("../bridge", () => ({
 import {
   cancelFileJob,
   confirmedSucceededPaths,
+  currentFileJobs,
+  finishArchiveFileJob,
   pauseFileJob,
+  refreshFileJobs,
   registerFileJob,
   resumeFileJob,
   retryFileJob,
@@ -66,6 +74,8 @@ function snapshot(status: string, overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  mocks.fsArchiveJobResult.mockReset();
+  mocks.invalidateDirs.mockReset();
   mocks.fsJobCancel.mockReset();
   mocks.fsJobPause.mockReset();
   mocks.fsJobResume.mockReset();
@@ -87,11 +97,52 @@ describe("waitForFileJob", () => {
     expect(mocks.fsJobStatus).not.toHaveBeenCalled();
   });
 
+  it("先收到完成事件，再登记旧 pending 快照，仍直接返回缓存终态", async () => {
+    const id = "job-completed-before-register";
+    const unsubscribe = subscribeFileJobs(() => {});
+    try {
+      const onProgress = mocks.onRecycleJobProgress.mock.calls[0][0];
+      onProgress(snapshot("completed", { id }));
+      registerFileJob(snapshot("pending", {
+        id,
+        done: 0,
+        finishedMs: null,
+      }) as never);
+
+      expect(currentFileJobs().find((job) => job.id === id)?.status).toBe("completed");
+      await expect(waitForFileJob(id)).resolves.toMatchObject({ id, status: "completed" });
+      expect(mocks.fsJobStatus).not.toHaveBeenCalled();
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("轮询到终态立即返回，不额外空转", async () => {
     mocks.fsJobStatus.mockResolvedValue(snapshot("partial", { id: "job-poll" }));
     const pending = waitForFileJob("job-poll");
     await vi.advanceTimersByTimeAsync(2500);
     await expect(pending).resolves.toMatchObject({ status: "partial", partial: 1 });
+  });
+
+  it.each(["paused", "completed"])("轮询在途收到 %s 事件后，旧快照不覆盖新状态", async (status) => {
+    const id = "job-late-poll-" + status;
+    let resolvePoll!: (job: ReturnType<typeof snapshot>) => void;
+    mocks.fsJobStatus.mockReturnValueOnce(new Promise((resolve) => { resolvePoll = resolve; }));
+    const unsubscribe = subscribeFileJobs(() => {});
+    try {
+      const pending = waitForFileJob(id);
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(mocks.fsJobStatus).toHaveBeenCalledWith(id);
+      const onProgress = mocks.onRecycleJobProgress.mock.calls[0][0];
+      onProgress(snapshot(status, { id }));
+      resolvePoll(snapshot("running", { id }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(currentFileJobs().find((job) => job.id === id)?.status).toBe(status);
+      if (status === "paused") onProgress(snapshot("completed", { id }));
+      await expect(pending).resolves.toMatchObject({ status: "completed" });
+    } finally {
+      unsubscribe();
+    }
   });
 
   it("连续两次 NOT_FOUND 才判不可追踪，返回 null 而不是伪造成功", async () => {
@@ -121,6 +172,74 @@ describe("waitForFileJob", () => {
     const pending = waitForFileJob("job-long");
     await vi.advanceTimersByTimeAsync(30 * 60 * 1000 + 2600);
     await expect(pending).resolves.toBeNull();
+  });
+});
+
+describe("finishArchiveFileJob", () => {
+  it("完成后按需读取真实产物，并保留逐项报告", async () => {
+    const id = "archive-completed";
+    const result = { path: "D:\\archive.zip", entryCount: 5, totalBytes: 1024 };
+    const report = { operationId: "archive-op", entries: [] };
+    registerFileJob(snapshot("completed", { id, kind: "compress" }) as never);
+    mocks.fsJobReport.mockResolvedValue(report);
+    mocks.fsArchiveJobResult.mockResolvedValue(result);
+
+    await expect(finishArchiveFileJob(id)).resolves.toMatchObject({
+      job: { id, status: "completed" },
+      report,
+      result,
+    });
+    expect(mocks.fsArchiveJobResult).toHaveBeenCalledWith(id);
+  });
+
+  it.each(["cancelled", "failed", "partial"])("%s 不读取或推断产物", async (status) => {
+    const id = `archive-${status}`;
+    registerFileJob(snapshot(status, { id, kind: "extract" }) as never);
+    mocks.fsJobReport.mockResolvedValue(null);
+    await expect(finishArchiveFileJob(id)).resolves.toMatchObject({
+      job: { status },
+      result: null,
+    });
+    expect(mocks.fsArchiveJobResult).not.toHaveBeenCalled();
+  });
+
+  it("结果读取失败时保留完成态，但不伪造输出路径", async () => {
+    const id = "archive-result-expired";
+    registerFileJob(snapshot("completed", { id, kind: "extract" }) as never);
+    mocks.fsJobReport.mockResolvedValue(null);
+    mocks.fsArchiveJobResult.mockRejectedValue(new Error("任务已过期"));
+    await expect(finishArchiveFileJob(id)).resolves.toMatchObject({
+      job: { status: "completed" },
+      result: null,
+    });
+  });
+});
+
+describe("队列缓存", () => {
+  it("容量不足时保留活动任务和最近完成的任务", async () => {
+    mocks.fsJobs.mockResolvedValueOnce([]);
+    await refreshFileJobs();
+    registerFileJob(snapshot("running", { id: "active" }) as never);
+    for (let i = 0; i < 61; i += 1) {
+      registerFileJob(snapshot("completed", { id: `history-${i}`, finishedMs: Date.now() - 61 + i }) as never);
+    }
+    const jobs = currentFileJobs();
+    expect(jobs).toHaveLength(60);
+    expect(jobs[0]).toMatchObject({ id: "active", status: "running" });
+    expect(jobs.some((job) => job.id === "history-60")).toBe(true);
+    expect(jobs.some((job) => job.id === "history-0")).toBe(false);
+  });
+
+  it("并发刷新倒序返回时不回退任务状态", async () => {
+    let resolveOlder!: (jobs: ReturnType<typeof snapshot>[]) => void;
+    mocks.fsJobs
+      .mockReturnValueOnce(new Promise((resolve) => { resolveOlder = resolve; }))
+      .mockResolvedValueOnce([snapshot("paused")]);
+    const older = refreshFileJobs();
+    await refreshFileJobs();
+    resolveOlder([snapshot("running")]);
+    await older;
+    expect(currentFileJobs()).toMatchObject([{ id: "job-1", status: "paused" }]);
   });
 });
 
@@ -177,6 +296,36 @@ describe("retryFileJob", () => {
       status: "pending",
     });
     expect(mocks.fsJobRetry).toHaveBeenCalledWith("job-1", "retry-op");
+  });
+
+  it("立即完成的移动重试仅刷新已影响的源和已确认目标", async () => {
+    mocks.fsJobRetry.mockResolvedValue(snapshot("partial", { id: "retry-move-ready", kind: "move" }));
+    mocks.fsJobReport.mockResolvedValue({
+      entries: [
+        { source: "D:\\src\\a.txt", target: "E:\\out\\a.txt", status: "ok" },
+        { source: "D:\\src\\b.txt", target: "E:\\out\\b.txt", status: "partial" },
+        { source: "D:\\unknown\\c.txt", target: null, status: "partial" },
+        { source: "D:\\failed\\bad.txt", target: "E:\\not-written\\bad.txt", status: "failed" },
+        { source: "D:\\skipped\\skip.txt", target: "E:\\not-written\\skip.txt", status: "skipped" },
+      ],
+    });
+
+    await retryFileJob("job-first-move");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.fsJobReport).toHaveBeenCalledWith("retry-move-ready");
+    expect(mocks.fsJobStatus).not.toHaveBeenCalled();
+    expect(mocks.invalidateDirs).toHaveBeenCalledExactlyOnceWith([
+      "D:\\src", "E:\\out", "D:\\unknown",
+    ]);
+  });
+
+  it("重试的报告不可读取时不猜要刷新的目录", async () => {
+    mocks.fsJobRetry.mockResolvedValue(snapshot("completed", { id: "retry-copy-no-report", kind: "copy" }));
+    mocks.fsJobReport.mockRejectedValue(new Error("expired"));
+    await retryFileJob("job-first-copy");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.fsJobReport).toHaveBeenCalledWith("retry-copy-no-report");
+    expect(mocks.invalidateDirs).not.toHaveBeenCalled();
   });
 });
 

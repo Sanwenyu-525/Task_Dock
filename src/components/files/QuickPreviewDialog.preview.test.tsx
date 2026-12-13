@@ -104,6 +104,7 @@ beforeEach(() => {
   // jsdom 没有布局：给 PDF 容器一个可用尺寸，渲染链路才会真正走到 page.render。
   Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 800 });
   Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => 600 });
+  Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => 600 });
   binaryMock.mockReset();
   imageMock.mockReset();
   mediaMock.mockReset();
@@ -123,6 +124,7 @@ afterEach(() => {
   cleanup();
   delete (HTMLElement.prototype as unknown as { clientWidth?: number }).clientWidth;
   delete (HTMLElement.prototype as unknown as { clientHeight?: number }).clientHeight;
+  delete (HTMLElement.prototype as unknown as { offsetHeight?: number }).offsetHeight;
   vi.restoreAllMocks();
 });
 
@@ -383,6 +385,117 @@ describe("PDF 预览", () => {
     await waitFor(() => expect(screen.getByText("100%")).toBeTruthy());
   });
 
+  it("PDF 页码输入：空值恢复当前页，非法字符不生效，越界钳制到边界", async () => {
+    const { getPage } = setupPdf({ pages: 5 });
+    render(<QuickPreviewDialog request={requestFor("doc.pdf", [pdf("doc.pdf")])} onClose={() => undefined} />);
+
+    const input = (await screen.findByRole("textbox", {
+      name: "fw.preview.pdf.pageInput",
+    })) as HTMLInputElement;
+    expect(input.value).toBe("1");
+
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.blur(input);
+    expect(input.value).toBe("1");
+    expect(getPage).toHaveBeenLastCalledWith(1);
+
+    fireEvent.change(input, { target: { value: "abc9x" } });
+    expect(input.value).toBe("9");
+
+    fireEvent.change(input, { target: { value: "99" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(getPage).toHaveBeenLastCalledWith(5));
+    expect(input.value).toBe("5");
+  });
+
+  it("单页 PDF：页码信息保留，上一页/下一页禁用", async () => {
+    setupPdf({ pages: 1 });
+    render(<QuickPreviewDialog request={requestFor("doc.pdf", [pdf("doc.pdf")])} onClose={() => undefined} />);
+
+    const input = (await screen.findByRole("textbox", {
+      name: "fw.preview.pdf.pageInput",
+    })) as HTMLInputElement;
+    expect(input.value).toBe("1");
+    expect((screen.getByLabelText("fw.preview.pdf.prevPage") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText("fw.preview.pdf.nextPage") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("缩放语义：非 100% 退出适应选中态并提示自定义，点击适应页面恢复 100%", async () => {
+    setupPdf();
+    render(<QuickPreviewDialog request={requestFor("doc.pdf", [pdf("doc.pdf")])} onClose={() => undefined} />);
+
+    const fitPage = await screen.findByLabelText("fw.preview.pdf.fitPage");
+    expect(fitPage.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByLabelText("fw.preview.pdf.fitWidth").getAttribute("aria-pressed")).toBe("false");
+
+    fireEvent.click(screen.getByLabelText("fw.preview.zoomIn"));
+    await waitFor(() => expect(screen.getByText("125%")).toBeTruthy());
+    expect(fitPage.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByText("fw.preview.zoom.custom")).toBeTruthy();
+
+    fireEvent.click(fitPage);
+    await waitFor(() => expect(screen.getByText("100%")).toBeTruthy());
+    expect(fitPage.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByText("fw.preview.zoom.custom")).toBeNull();
+  });
+
+  it("翻页回到新页顶部，缩放与重复提交当前页不重置滚动", async () => {
+    const { getPage, renderTasks } = setupPdf();
+    render(<QuickPreviewDialog request={requestFor("doc.pdf", [pdf("doc.pdf")])} onClose={() => undefined} />);
+    await waitFor(() => expect(renderTasks.length).toBe(1));
+
+    const scroll = document.querySelector(".fw-preview-pdf-scroll") as HTMLElement;
+    scroll.scrollTop = 120;
+    fireEvent.click(screen.getByLabelText("fw.preview.pdf.nextPage"));
+    await waitFor(() => expect(getPage).toHaveBeenLastCalledWith(2));
+    await waitFor(() => expect(renderTasks.length).toBe(2));
+    await waitFor(() => expect(scroll.scrollTop).toBe(0));
+
+    scroll.scrollTop = 40;
+    fireEvent.click(screen.getByLabelText("fw.preview.zoomIn"));
+    await waitFor(() => expect(renderTasks.length).toBe(3));
+    expect(scroll.scrollTop).toBe(40);
+
+    const input = screen.getByRole("textbox", { name: "fw.preview.pdf.pageInput" });
+    fireEvent.change(input, { target: { value: "2" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(scroll.scrollTop).toBe(40);
+    expect(renderTasks.length).toBe(3);
+  });
+
+  it("PDF 快捷键翻页且不劫持输入框；文件索引与页码互不影响", async () => {
+    const { getPage, renderTasks } = setupPdf();
+    render(
+      <QuickPreviewDialog
+        request={requestFor("doc.pdf", [pdf("doc.pdf"), pdf("other.pdf")])}
+        onClose={() => undefined}
+      />,
+    );
+
+    await waitFor(() => expect(renderTasks.length).toBe(1));
+    const input = (await screen.findByRole("textbox", {
+      name: "fw.preview.pdf.pageInput",
+    })) as HTMLInputElement;
+    expect(input.value).toBe("1");
+
+    fireEvent.keyDown(window, { key: "PageDown" });
+    await waitFor(() => expect(getPage).toHaveBeenLastCalledWith(2));
+    expect(input.value).toBe("2");
+    expect(screen.getByText("fw.preview.fileIndex")).toBeTruthy();
+
+    fireEvent.keyDown(input, { key: "PageDown" });
+    expect(input.value).toBe("2");
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    await waitFor(() =>
+      expect(document.querySelector(".fw-preview-stage")?.getAttribute("data-preview-path")).toContain("other.pdf"),
+    );
+    await waitFor(() => expect(getPage).toHaveBeenLastCalledWith(1));
+  });
+
   it("加载失败显示错误与重试，销毁 loading task", async () => {
     const { loadingTask } = setupPdf({ fail: true });
 
@@ -625,16 +738,18 @@ describe("格式矩阵与导航", () => {
     );
   });
 
-  it("图片型面板高度与具体文件解耦（切换同目录图片不改变弹窗高度）", () => {
-    // 回归守卫：面板高度若继续由当前图片撑开，1672×941 与 1586×992 之间切换时
-    // 弹窗会在 943 / 888 之间跳；每次切换还会先塌到 loading 占位的 415。
+  it("媒体型面板定高与具体文件解耦（切换类型/尺寸不改变弹窗高度）", () => {
+    // 回归守卫：面板高度若继续由当前内容撑开，不同尺寸图片之间切换会跳高；
+    // 每次切换还会先塌到 loading 占位。2026-12-05 起 media 外壳对 PDF/图片/
+    // 视频/音频统一按视口定高，不再依赖 `:has([data-kind=image])` 的按类型切换。
     const css = readFileSync(resolve(process.cwd(), "src/components/files/files.css"), "utf8");
     const rule =
-      css.match(
-        /\.ui-dialog\.fw-preview-panel\.fw-preview-layout-media:has\(\.fw-preview-stage\[data-kind="image"\]\)\s*\{([^}]*)\}/,
-      )?.[1] ?? "";
+      css.match(/\.ui-dialog\.fw-preview-panel\.fw-preview-layout-media\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(rule).toContain("height: calc(100dvh - 40px)");
     expect(rule).toContain("max-height: calc(100dvh - 40px)");
+    expect(css).not.toMatch(
+      /\.fw-preview-layout-media:has\(\.fw-preview-stage\[data-kind="image"\]\)/,
+    );
   });
 
   it("关闭预览不改变文件选择", async () => {

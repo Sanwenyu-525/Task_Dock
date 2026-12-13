@@ -148,6 +148,17 @@ describe("planTabTransfer：目录集合恒定", () => {
     expect(plan.slots[0].tabs.length + plan.stashed.length).toBe(15);
   });
 
+  it("缩为单栏且满员时，保留正在浏览的目录，其余标签按原顺序收纳", () => {
+    const plan = planTabTransfer(quadSources(), ["only"], {
+      maxPerPane: 2,
+      activePaneId: "pane-d",
+      activeTabId: "td",
+    });
+    expect(plan.slots[0].tabs.map((t) => t.tabId)).toEqual(["ta", "td"]);
+    expect(plan.slots[0].activeTabId).toBe("td");
+    expect(plan.stashed.map((t) => t.tabId)).toEqual(["tb", "tc"]);
+  });
+
   it("容量上限：后续目标区域仍有空间时先溢出到该区域", () => {
     const wide = {
       paneId: "p1",

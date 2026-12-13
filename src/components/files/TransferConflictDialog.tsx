@@ -42,8 +42,8 @@ export function TransferConflictDialog({ targetDir, conflicts, t, onCancel, onCo
   return (
     <Dialog open onClose={onCancel} title={t("fw.conflict.title", { count: conflicts.length })}
       size="md" dismissOnScrim={false} ariaLabel={t("fw.conflict.aria")} footer={<>
-        <button type="button" className="btn" onClick={onCancel}>{t("common.cancel")}</button>
         <button type="button" className="btn primary" disabled={!supported} onClick={confirm}>{t("fw.conflict.confirm")}</button>
+        <button type="button" className="btn" onClick={onCancel}>{t("common.cancel")}</button>
       </>}>
       <p>{t("fw.conflict.body", { target: targetDir })}</p>
       {!supported && <p role="alert">{t("fw.conflict.versionRequired")}</p>}

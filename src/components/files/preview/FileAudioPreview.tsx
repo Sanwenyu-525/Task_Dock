@@ -23,7 +23,8 @@ interface Props {
 interface AudioElementProps {
   url: string;
   elementRef: RefObject<HTMLAudioElement | null>;
-  onReady: () => void;
+  onReady: (el: HTMLAudioElement) => void;
+  onDurationChange: (el: HTMLAudioElement) => void;
   onTime: (current: number) => void;
   onPlay: () => void;
   onPause: () => void;
@@ -32,7 +33,7 @@ interface AudioElementProps {
 }
 
 /** 只负责一个具体 URL 的 `<audio>`：卸载（含 URL 变化）时停止并清源。 */
-function AudioElement({ url, elementRef, onReady, onTime, onPlay, onPause, onEnded, onError }: AudioElementProps) {
+function AudioElement({ url, elementRef, onReady, onDurationChange, onTime, onPlay, onPause, onEnded, onError }: AudioElementProps) {
   useStopMediaOnUnmount(elementRef);
   return (
     <audio
@@ -40,7 +41,8 @@ function AudioElement({ url, elementRef, onReady, onTime, onPlay, onPause, onEnd
       className="fw-preview-audio-el"
       src={url}
       preload="metadata"
-      onLoadedMetadata={() => onReady()}
+      onLoadedMetadata={(e) => onReady(e.currentTarget)}
+      onDurationChange={(e) => onDurationChange(e.currentTarget)}
       onTimeUpdate={(e) => onTime(e.currentTarget.currentTime)}
       onPlay={onPlay}
       onPause={onPause}
@@ -156,10 +158,20 @@ export default function FileAudioPreview({ path, name, revisionKey }: Props) {
     }
   };
 
+  const updateDuration = (audio: HTMLAudioElement) => {
+    if (audioRef.current !== audio) return;
+    const next = audio.duration;
+    setDuration(Number.isFinite(next) && next > 0 ? next : 0);
+  };
+
   const onSeek = (value: number) => {
     const audio = audioRef.current;
-    setCurrent(value);
-    if (audio && Number.isFinite(value)) audio.currentTime = value;
+    if (!audio || !media.url || !Number.isFinite(value)) return;
+    const limit = audio.duration;
+    if (!Number.isFinite(limit) || limit <= 0) return;
+    const next = Math.min(Math.max(value, 0), limit);
+    audio.currentTime = next;
+    setCurrent(next);
   };
 
   const onVolume = (value: number) => {
@@ -192,7 +204,8 @@ export default function FileAudioPreview({ path, name, revisionKey }: Props) {
     );
   }
 
-  const progress = duration > 0 ? (current / duration) * 100 : 0;
+  const seekValue = Math.min(current, duration);
+  const progress = duration > 0 ? (seekValue / duration) * 100 : 0;
   const volumePercent = muted ? 0 : Math.round(volume * 100);
 
   return (
@@ -219,9 +232,10 @@ export default function FileAudioPreview({ path, name, revisionKey }: Props) {
             type="range"
             className="fw-preview-range"
             min={0}
-            max={duration || 0}
+            max={duration}
             step={0.1}
-            value={Math.min(current, duration || 0)}
+            value={seekValue}
+            disabled={!media.url || duration <= 0}
             aria-label={t("fw.preview.audio.seek")}
             style={{ "--fw-range-progress": `${progress}%` } as CSSProperties}
             onChange={(e) => onSeek(Number(e.target.value))}
@@ -264,10 +278,12 @@ export default function FileAudioPreview({ path, name, revisionKey }: Props) {
           key={media.url}
           url={media.url}
           elementRef={audioRef}
-          onReady={() => {
-            setDuration(audioRef.current?.duration || 0);
+          onReady={(el) => {
+            if (audioRef.current !== el) return;
+            updateDuration(el);
             media.markReady();
           }}
+          onDurationChange={updateDuration}
           onTime={setCurrent}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}

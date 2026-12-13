@@ -80,10 +80,10 @@ fn semaphore() -> &'static tokio::sync::Semaphore {
     SEMAPHORE.get_or_init(|| tokio::sync::Semaphore::new(CONCURRENCY))
 }
 
-/// 缓存键：路径 + mtime + 大小（内容变化后旧缩略图自动失效）。
-fn cache_key(path: &Path, mtime_ms: Option<i64>, size: Option<u64>) -> String {
+/// 缓存键：请求尺寸 + 路径 + mtime + 文件大小。
+fn cache_key(path: &Path, mtime_ms: Option<i64>, size: Option<u64>, max_px: u32) -> String {
     format!(
-        "{}|{}|{}",
+        "{max_px}|{}|{}|{}",
         path.to_string_lossy().to_ascii_lowercase(),
         mtime_ms.unwrap_or(0),
         size.unwrap_or(0)
@@ -114,7 +114,7 @@ pub async fn thumbnail_png(path: PathBuf, max_px: u32) -> Option<Vec<u8>> {
         .modified()
         .ok()
         .map(|t| chrono::DateTime::<chrono::Utc>::from(t).timestamp_millis());
-    let key = cache_key(&path, mtime_ms, (!meta.is_dir()).then_some(meta.len()));
+    let key = cache_key(&path, mtime_ms, (!meta.is_dir()).then_some(meta.len()), max_px);
     if let Ok(mut guard) = cache().lock() {
         if let Some(hit) = guard.get(&key) {
             return Some(hit);
@@ -129,6 +129,25 @@ pub async fn thumbnail_png(path: PathBuf, max_px: u32) -> Option<Vec<u8>> {
         guard.put(key, bytes.clone());
     }
     Some(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn thumbnail_cache_keeps_requested_sizes_separate() {
+        let path = Path::new("photo.png");
+        let small = cache_key(path, Some(123), Some(456), 88);
+        let large = cache_key(path, Some(123), Some(456), 192);
+        let mut cache = ThumbCache::new();
+
+        cache.put(small.clone(), vec![1]);
+        assert_eq!(cache.get(&large), None);
+        cache.put(large.clone(), vec![2]);
+        assert_eq!(cache.get(&small), Some(vec![1]));
+        assert_eq!(cache.get(&large), Some(vec![2]));
+    }
 }
 
 /// Shell 缩略图：SHCreateItemFromParsingName → IShellItemImageFactory::GetImage
@@ -185,8 +204,21 @@ impl Drop for ComGuard {
     }
 }
 
-/// HBITMAP → PNG（32bpp top-down DIB 读取，BGRA→RGBA）。
 fn hbmp_to_png(hbmp: windows::Win32::Graphics::Gdi::HBITMAP) -> Option<Vec<u8>> {
+    let (w, h, mut rgba) = read_hbitmap_rgba(hbmp, MAX_DECODE_EDGE, MAX_DECODE_PIXELS)?;
+    // Shell 缩略图沿用不透明像素，避免半透明预乘误差。
+    for px in rgba.chunks_exact_mut(4) {
+        px[3] = 255;
+    }
+    encode_png(&rgba, w, h)
+}
+
+/// 读取借用的位图为 RGBA，保留 GDI 返回的 alpha。
+pub(super) fn read_hbitmap_rgba(
+    hbmp: windows::Win32::Graphics::Gdi::HBITMAP,
+    max_edge: i32,
+    max_pixels: u64,
+) -> Option<(u32, u32, Vec<u8>)> {
     use windows::Win32::Graphics::Gdi::{
         GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
         DIB_RGB_COLORS,
@@ -204,11 +236,11 @@ fn hbmp_to_png(hbmp: windows::Win32::Graphics::Gdi::HBITMAP) -> Option<Vec<u8>> 
     }
     let (w, h) = (bm.bmWidth as i32, bm.bmHeight as i32);
     // 按真实宽高做资源准入：不信任请求尺寸，也不信任处理器会遵守它。
-    if w > MAX_DECODE_EDGE || h > MAX_DECODE_EDGE {
+    if w > max_edge || h > max_edge {
         return None;
     }
     let pixels = (w as u64).saturating_mul(h as u64);
-    if pixels == 0 || pixels > MAX_DECODE_PIXELS {
+    if pixels == 0 || pixels > max_pixels {
         return None;
     }
     let mut bi = BITMAPINFO {
@@ -230,6 +262,9 @@ fn hbmp_to_png(hbmp: windows::Win32::Graphics::Gdi::HBITMAP) -> Option<Vec<u8>> 
     };
     let mut buf = vec![0u8; (pixels as usize) * 4];
     let hdc = unsafe { GetDC(None) };
+    if hdc.0.is_null() {
+        return None;
+    }
     let lines = unsafe {
         GetDIBits(
             hdc,
@@ -242,19 +277,16 @@ fn hbmp_to_png(hbmp: windows::Win32::Graphics::Gdi::HBITMAP) -> Option<Vec<u8>> 
         )
     };
     unsafe { ReleaseDC(None, hdc) };
-    if lines == 0 {
+    if lines != h {
         return None;
     }
-    // BGRA → RGBA（Shell 缩略图不透明，A 直接置 255；避免半透明预乘误差）。
-    let mut rgba = buf;
-    for px in rgba.chunks_exact_mut(4) {
+    for px in buf.chunks_exact_mut(4) {
         px.swap(0, 2);
-        px[3] = 255;
     }
-    encode_png(&rgba, w as u32, h as u32)
+    Some((w as u32, h as u32, buf))
 }
 
-fn encode_png(rgba: &[u8], w: u32, h: u32) -> Option<Vec<u8>> {
+pub(super) fn encode_png(rgba: &[u8], w: u32, h: u32) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut out, w, h);

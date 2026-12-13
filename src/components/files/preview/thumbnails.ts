@@ -1,10 +1,10 @@
 //! 文件缩略图请求队列（唯一实现，2026-11-23 从 FileList 抽出复用）。
 //!
 //! - 客户端并发 ≤3：快速滚动万级网格时不会同时发起几十个 Shell 解码；
-//! - 有界 LRU 缓存：命中直接回调，不重复 IPC；
+//! - 有界缓存（最早写入的条目先淘汰）：命中直接回调，不重复 IPC；
 //! - **版本缓存键**（2026-12-01）：`maxPx | modifiedMs | size | path`，与后端
 //!   `path + mtime + size` 的缓存输入一致；同一路径被覆盖后自动换键，旧图不再命中；
-//! - 每键请求代次：乱序返回时只有最新代次允许写缓存/回调；
+//! - 每键请求代次：失效前的结果不能写缓存或回调；同代次只缓存最新请求的结果；
 //! - 队列上限：超出时丢弃最旧的「未执行」任务并回调一次 `null`（不写负缓存），
 //!   可见卡片不得永久停留在等待态；
 //! - 显式失效入口：`invalidateThumbnail` / `invalidateThumbnailDir`，供手动刷新与
@@ -17,11 +17,19 @@ import { fsThumbnail } from "../../../lib/bridge";
 import { normalizePath } from "../../../lib/filesWorkspace/pathUtils";
 
 const cache = new Map<string, string | null>();
-/** 每个缓存键的请求代次：只有最新代次允许落地。 */
-const generations = new Map<string, number>();
+/** 只记录仍有排队或在途请求的键；失效会注销整代请求。 */
+const pendingEpochs = new Map<string, { latest: number; remaining: number }>();
 const CACHE_MAX = 300;
 const QUEUE_MAX = 500;
 const MAX_INFLIGHT = 3;
+
+function rememberThumbnail(key: string, value: string | null): void {
+  if (!cache.has(key) && cache.size >= CACHE_MAX) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, value);
+}
 
 interface QueuedJob {
   run: () => void;
@@ -83,35 +91,41 @@ export function requestThumbnail(
     onLoad(cached);
     return () => {};
   }
-  const gen = (generations.get(key) ?? 0) + 1;
-  generations.set(key, gen);
+  const epoch = pendingEpochs.get(key) ?? { latest: 0, remaining: 0 };
+  pendingEpochs.set(key, epoch);
+  const gen = ++epoch.latest;
+  epoch.remaining += 1;
+  const isCurrent = () => pendingEpochs.get(key) === epoch;
+  const release = () => {
+    epoch.remaining -= 1;
+    if (epoch.remaining === 0 && isCurrent()) pendingEpochs.delete(key);
+  };
   const job: QueuedJob = {
     run: () => {
       fsThumbnail(path, maxPx)
         .then((dataUrl) => {
-          // 旧代次（键被失效或已被新请求取代）：不写缓存、不回调。
-          if ((generations.get(key) ?? 0) === gen) {
-            if (cache.size >= CACHE_MAX) {
-              const oldest = cache.keys().next().value;
-              if (oldest !== undefined) cache.delete(oldest);
-            }
+          // 已失效的结果连回调也不触发；未失效的多窗格订阅仍各自接收结果。
+          if (isCurrent() && epoch.latest === gen) {
             // 即使已取消也写缓存：同一路径随后仍会用到，避免退回 IPC。
-            cache.set(key, dataUrl);
+            rememberThumbnail(key, dataUrl);
           }
-          if (!cancelled) onLoad(dataUrl);
+          if (!cancelled && isCurrent()) onLoad(dataUrl);
         })
         .catch(() => {
-          if ((generations.get(key) ?? 0) === gen) cache.set(key, null);
-          if (!cancelled) onLoad(null);
+          if (isCurrent() && epoch.latest === gen) rememberThumbnail(key, null);
+          if (!cancelled && isCurrent()) onLoad(null);
         })
         .finally(() => {
+          release();
           inflight = Math.max(0, inflight - 1);
           pump();
         });
     },
     // 被丢弃的任务从未发起 IPC：立即回落图标，不写负缓存，重新挂载可再次请求。
     drop: () => {
-      if (!cancelled) onLoad(null);
+      const notify = !cancelled && isCurrent();
+      release();
+      if (notify) onLoad(null);
     },
   };
   queue.push(job);
@@ -133,10 +147,9 @@ function bumpAndDelete(match: (normalizedPath: string) => boolean): void {
   for (const key of [...cache.keys()]) {
     if (match(normalizePath(pathOfKey(key)).toLowerCase())) cache.delete(key);
   }
-  for (const key of [...generations.keys()]) {
-    if (match(normalizePath(pathOfKey(key)).toLowerCase())) {
-      generations.set(key, (generations.get(key) ?? 0) + 1);
-    }
+  for (const key of pendingEpochs.keys()) {
+    // 旧请求即使仍在执行，也不再属于当前代次。
+    if (match(normalizePath(pathOfKey(key)).toLowerCase())) pendingEpochs.delete(key);
   }
 }
 
@@ -156,7 +169,7 @@ export function invalidateThumbnailDir(dirPath: string): void {
 /** 测试用：清空缓存与队列，避免用例之间互相污染。 */
 export function __resetThumbnailCache(): void {
   cache.clear();
-  generations.clear();
+  pendingEpochs.clear();
   queue.length = 0;
   inflight = 0;
 }

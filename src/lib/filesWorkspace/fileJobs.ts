@@ -10,6 +10,7 @@
 //! 时解除，避免重复监听器（AGENTS.md §4.8）。
 
 import {
+  fsArchiveJobResult,
   fsJobCancel,
   fsJobPause,
   fsJobReport,
@@ -20,10 +21,12 @@ import {
   isFileJobTerminal,
   onRecycleJobProgress,
   type FileJobSnapshot,
+  type FsArchiveResult,
   type FsOpReport,
 } from "../bridge";
 import { normalizeError } from "../errors";
-import { normalizePath } from "./pathUtils";
+import { invalidateDirs } from "./dirCache";
+import { normalizePath, parentOf } from "./pathUtils";
 
 type Listener = (jobs: FileJobSnapshot[]) => void;
 type Waiter = (job: FileJobSnapshot | null) => void;
@@ -41,6 +44,7 @@ let wiringGen = 0;
 let consumers = 0;
 /** 事件序号与每个任务最近一次事件序号：hydrate 在途时事件更新不得被旧快照覆盖。 */
 let eventSeq = 0;
+let hydrateSeq = 0;
 const jobEventSeq = new Map<string, number>();
 
 function notify() {
@@ -68,15 +72,12 @@ const MAX_CACHED_JOBS = 60;
 
 function pruneCache() {
   const now = Date.now();
-  cache = cache.filter(
-    (job) =>
-      !isFileJobTerminal(job) ||
-      waiters.has(job.id) ||
-      (typeof job.finishedMs === "number" && now - job.finishedMs < TERMINAL_TTL_MS),
-  );
-  if (cache.length > MAX_CACHED_JOBS) {
-    cache = cache.slice(cache.length - MAX_CACHED_JOBS);
-  }
+  const essential = cache.filter((job) => !isFileJobTerminal(job) || waiters.has(job.id));
+  const history = cache
+    .filter((job) => isFileJobTerminal(job) && !waiters.has(job.id)
+      && typeof job.finishedMs === "number" && now - job.finishedMs < TERMINAL_TTL_MS)
+    .sort((a, b) => (b.finishedMs ?? 0) - (a.finishedMs ?? 0));
+  cache = [...essential, ...history.slice(0, Math.max(0, MAX_CACHED_JOBS - essential.length))];
 }
 
 function merge(job: FileJobSnapshot) {
@@ -92,8 +93,11 @@ function merge(job: FileJobSnapshot) {
 }
 
 async function hydrate() {
+  const request = ++hydrateSeq;
+  const generation = wiringGen;
   const seqAtStart = eventSeq;
   const jobs = await fsJobs();
+  if (request !== hydrateSeq || generation !== wiringGen) return;
   const serverIds = new Set(jobs.map((job) => job.id));
   const merged: FileJobSnapshot[] = [];
   for (const job of jobs) {
@@ -181,6 +185,10 @@ export async function refreshFileJobs(): Promise<FileJobSnapshot[]> {
 
 /** 记录刚发起的任务快照（IPC 返回值），让等待者在终态快照上立即得到结果。 */
 export function registerFileJob(job: FileJobSnapshot): void {
+  // 完成事件可能先于启动 IPC 回包到达；旧的起始状态不能让任务重新活跃。
+  if (!isFileJobTerminal(job) && cache.some((current) => current.id === job.id && isFileJobTerminal(current))) {
+    return;
+  }
   merge(job);
 }
 
@@ -212,8 +220,26 @@ export async function retryFileJob(
 ): Promise<FileJobSnapshot> {
   const snapshot = await fsJobRetry(id, operationId);
   registerFileJob(snapshot);
+  if (snapshot.kind === "move" || snapshot.kind === "copy") {
+    void refreshRetriedTransfer(snapshot.id, snapshot.kind === "move");
+  }
   void refreshFileJobs();
   return snapshot;
+}
+
+async function refreshRetriedTransfer(id: string, isMove: boolean): Promise<void> {
+  const { report } = await finishFileJob(id);
+  if (!report) return;
+
+  const dirs = new Set<string>();
+  for (const entry of report.entries) {
+    if (entry.status !== "ok" && entry.status !== "partial") continue;
+    const sourceDir = isMove ? parentOf(entry.source) : null;
+    if (sourceDir) dirs.add(sourceDir);
+    const targetDir = entry.target ? parentOf(entry.target) : null;
+    if (targetDir) dirs.add(targetDir);
+  }
+  if (dirs.size) invalidateDirs([...dirs]);
 }
 
 /**
@@ -257,13 +283,17 @@ export function waitForFileJob(id: string): Promise<FileJobSnapshot | null> {
       // 慢 IPC 时上一轮未返回：跳过本轮，绝不制造重叠轮询。
       if (polling) return;
       polling = true;
+      const seqAtStart = jobEventSeq.get(id);
+      const obsolete = () => settled || seqAtStart !== jobEventSeq.get(id);
       void (async () => {
         try {
           const snapshot = await fsJobStatus(id);
+          if (obsolete()) { misses = 0; return; }
           misses = 0;
           merge(snapshot);
           if (isFileJobTerminal(snapshot)) finish(snapshot);
         } catch (err) {
+          if (obsolete()) { misses = 0; return; }
           // 只有后端明确 NotFound 才计入“任务不存在”；网络/服务抖动不算。
           const error = normalizeError(err);
           if (error.code === "NOT_FOUND" || error.category === "not_found") {
@@ -294,6 +324,25 @@ export async function finishFileJob(
     report = null;
   }
   return { job, report };
+}
+
+/** 归档仅在完整发布后读取结果；取消、失败或结果过期不得推断产物路径。 */
+export async function finishArchiveFileJob(
+  id: string,
+): Promise<{
+  job: FileJobSnapshot | null;
+  report: FsOpReport | null;
+  result: FsArchiveResult | null;
+}> {
+  const { job, report } = await finishFileJob(id);
+  if (job?.status !== "completed") return { job, report, result: null };
+  let result: FsArchiveResult | null = null;
+  try {
+    result = await fsArchiveJobResult(id);
+  } catch {
+    // 已完成不代表结果明细仍可读；调用方必须如实提示无法确认产物。
+  }
+  return { job, report, result };
 }
 
 /** 当前缓存（只读快照，供测试与诊断使用）。 */

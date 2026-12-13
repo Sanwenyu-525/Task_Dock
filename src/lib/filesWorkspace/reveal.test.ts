@@ -51,15 +51,20 @@ beforeEach(() => {
   filesStore.openPathInActive.mockReturnValue(true);
   filesStore.setSelection.mockReset();
   uiStore.setTab.mockReset();
-  uiStore.setTab.mockReturnValue("switched");
+  uiStore.setTab.mockImplementation((tab, options) => {
+    uiStore.tab = tab;
+    options?.after?.();
+    return "switched";
+  });
 });
 
 describe("reveal 导航入口", () => {
   it("打开目录：新标签 + 切到文件页", () => {
+    uiStore.tab = "workspace";
     const result = openDirInFilesWorkspace("D:\\Work\\Docs");
     expect(result.ok).toBe(true);
     expect(filesStore.openPathInActive).toHaveBeenCalledWith("D:\\Work\\Docs", "newTab");
-    expect(uiStore.setTab).toHaveBeenCalledWith("files");
+    expect(uiStore.setTab).toHaveBeenCalledWith("files", expect.objectContaining({ after: expect.any(Function) }));
     expect(filesStore.setSelection).not.toHaveBeenCalled();
   });
 
@@ -77,11 +82,28 @@ describe("reveal 导航入口", () => {
     expect(uiStore.setTab).not.toHaveBeenCalled();
   });
 
-  it("有未保存草稿时如实返回 pending/blocked，供调用方提示", () => {
+  it.each([
+    ["pending", "tab-pending"],
+    ["blocked", "tab-blocked"],
+  ])("切页 %s 时，不在后台改变已恢复的标签或选中项", (status, reason) => {
+    uiStore.tab = "workspace";
+    uiStore.setTab.mockReturnValueOnce(status);
+    expect(revealFileInFilesWorkspace("D:\\Work\\a.txt")).toEqual({ ok: false, reason });
+    expect(filesStore.openPathInActive).not.toHaveBeenCalled();
+    expect(filesStore.setSelection).not.toHaveBeenCalled();
+  });
+
+  it("确认离开有草稿的页面后，才打开父目录并选中文件", () => {
+    uiStore.tab = "workspace";
     uiStore.setTab.mockReturnValueOnce("pending");
-    expect(openDirInFilesWorkspace("D:\\Work").reason).toBe("tab-pending");
-    uiStore.setTab.mockReturnValueOnce("blocked");
-    expect(openDirInFilesWorkspace("D:\\Work").reason).toBe("tab-blocked");
+    const file = "D:\\Work\\a.txt";
+    expect(revealFileInFilesWorkspace(file).reason).toBe("tab-pending");
+    expect(filesStore.openPathInActive).not.toHaveBeenCalled();
+    const [, nav] = uiStore.setTab.mock.lastCall!;
+    uiStore.tab = "files";
+    nav.after();
+    expect(filesStore.openPathInActive).toHaveBeenCalledExactlyOnceWith("D:\\Work", "newTab");
+    expect(filesStore.setSelection).toHaveBeenCalledExactlyOnceWith("pane-1", [file]);
   });
 
   it("不切页模式（其他模块/Agent 调用）", () => {

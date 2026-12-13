@@ -17,6 +17,7 @@ import {
   isPreviewSupported,
   previewLanguage,
   previewPanelLayout,
+  previewSessionLayout,
   previewTypeLabel,
 } from "./previewKind";
 
@@ -203,5 +204,25 @@ describe("快速预览面板尺寸策略", () => {
       expect(previewPanelLayout(kind, "")).toBe("media");
     }
     expect(previewPanelLayout("unsupported", "zip")).toBe("compact");
+  });
+});
+
+describe("快速预览会话外壳策略（previewSessionLayout）", () => {
+  it("多文件连续浏览：不管首个/当前文件是什么类型，都用通用 media 外壳", () => {
+    expect(previewSessionLayout(2, file("a.docx"))).toBe("media");
+    expect(previewSessionLayout(3, file("notes.md"))).toBe("media");
+    expect(previewSessionLayout(84, file("doc.pdf"))).toBe("media");
+  });
+
+  it("单文件预览：沿用类型尺寸（阅读 / 工作 / 媒体 / 紧凑）", () => {
+    expect(previewSessionLayout(1, file("notes.md"))).toBe("reading");
+    expect(previewSessionLayout(1, file("a.ts"))).toBe("work");
+    expect(previewSessionLayout(1, file("doc.pdf"))).toBe("media");
+    expect(previewSessionLayout(1, file("a.docx"))).toBe("media");
+    expect(previewSessionLayout(1, file("a.zip"))).toBe("compact");
+  });
+
+  it("没有可定位目标时不启用紧凑小窗（避免加载/定位失败塌陷）", () => {
+    expect(previewSessionLayout(1, null)).toBe("media");
   });
 });

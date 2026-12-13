@@ -45,6 +45,7 @@ export default function WorkspaceSearchDialog({ open, sources, onClose, onReveal
   const { t } = useLocale();
   const [selected, setSelected] = useState<string[]>([]);
   const [query, setQuery] = useState("");
+  const [composingKeyword, setComposingKeyword] = useState(false);
   const [extensions, setExtensions] = useState("");
   const [category, setCategory] = useState<string>("");
   const [depth, setDepth] = useState("2");
@@ -77,6 +78,8 @@ export default function WorkspaceSearchDialog({ open, sources, onClose, onReveal
       setMinSizeMb("");
       setMaxSizeMb("");
       setIncludeHidden(false);
+    } else {
+      setComposingKeyword(false);
     }
   }, [open, sources]);
 
@@ -87,9 +90,17 @@ export default function WorkspaceSearchDialog({ open, sources, onClose, onReveal
     return Number.isFinite(n) && n > 0 ? Math.round(n * 1024 * 1024) : null;
   };
 
+  const autoSearchTimer = useRef<number | null>(null);
+  const cancelAutoSearch = () => {
+    if (autoSearchTimer.current === null) return;
+    window.clearTimeout(autoSearchTimer.current);
+    autoSearchTimer.current = null;
+  };
+
   const run = async () => {
+    cancelAutoSearch();
     // 输入即搜：新一代必须能抢占上一代，否则连续输入只有第一次真正执行。
-    if (selected.length === 0) return;
+    if (composingKeyword || selected.length === 0) return;
     const seq = ++requestSeq.current;
     setRunning(true);
     setHits([]);
@@ -130,22 +141,50 @@ export default function WorkspaceSearchDialog({ open, sources, onClose, onReveal
   };
 
   const stop = () => {
+    cancelAutoSearch();
     requestSeq.current += 1;
     sessionRef.current?.cancel();
     setRunning(false);
   };
 
+  const stopByUser = () => {
+    stop();
+    setProgress(null);
+    setSummary({ truncated: false, failedDirs: 0, cancelled: true });
+  };
+
+  const invalidateCriteria = () => {
+    // Results stop matching as soon as criteria change, before the replacement scan starts.
+    stop();
+    setHits([]);
+    setProgress(null);
+    setSummary(null);
+    setError(null);
+  };
+
+  function updateCriteria<T>(current: T, next: T, update: (value: T) => void) {
+    if (current === next) return;
+    invalidateCriteria();
+    update(next);
+  }
+
   runRef.current = run;
 
   // 输入/筛选变化后 350ms 自动发起；连续输入只保留最后一代，运行中的旧代会被 abort。
   useEffect(() => {
-    if (!open || !query.trim() || selected.length === 0) return;
+    if (!open || composingKeyword || !query.trim() || selected.length === 0) return;
     const timer = window.setTimeout(() => {
+      autoSearchTimer.current = null;
       void runRef.current();
     }, 350);
-    return () => window.clearTimeout(timer);
+    autoSearchTimer.current = timer;
+    return () => {
+      window.clearTimeout(timer);
+      if (autoSearchTimer.current === timer) autoSearchTimer.current = null;
+    };
   }, [
     open,
+    composingKeyword,
     query,
     selected,
     extensions,
@@ -158,10 +197,7 @@ export default function WorkspaceSearchDialog({ open, sources, onClose, onReveal
   ]);
 
   const toggleSource = (paneId: string) => {
-    // 搜索目录变化会让上一代结果失去意义，立即失效并停止运行。
-    stop();
-    setSummary(null);
-    setHits([]);
+    invalidateCriteria();
     setSelected((current) =>
       current.includes(paneId) ? current.filter((id) => id !== paneId) : [...current, paneId],
     );
@@ -188,22 +224,31 @@ export default function WorkspaceSearchDialog({ open, sources, onClose, onReveal
           <input
             value={query}
             placeholder={t("fw.search.keywordPlaceholder")}
-            onChange={(event) => setQuery(event.target.value)}
+            onCompositionStart={() => {
+              cancelAutoSearch();
+              setComposingKeyword(true);
+            }}
+            onCompositionEnd={(event) => {
+              updateCriteria(query, event.currentTarget.value, setQuery);
+              setComposingKeyword(false);
+            }}
+            onChange={(event) => updateCriteria(query, event.target.value, setQuery)}
             onKeyDown={(event) => {
-              if (event.key === "Enter") void run();
+              if (event.key !== "Enter" || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+              void run();
             }}
           />
         </label>
         <label className="fw-search-field">
           <span>{t("fw.search.extensions")}</span>
-          <input value={extensions} placeholder="png, mp4, tsx" onChange={(event) => setExtensions(event.target.value)} />
+          <input value={extensions} placeholder="png, mp4, tsx" onChange={(event) => updateCriteria(extensions, event.target.value, setExtensions)} />
         </label>
         <div className="fw-search-field">
           <span>{t("fw.search.category")}</span>
           <Select
             value={category}
             options={CATEGORY_OPTIONS.map((option) => ({ value: option.value, label: t(option.label) }))}
-            onChange={setCategory}
+            onChange={(value) => updateCriteria(category, value, setCategory)}
             ariaLabel={t("fw.search.category")}
             size="sm"
             block
@@ -211,11 +256,11 @@ export default function WorkspaceSearchDialog({ open, sources, onClose, onReveal
         </div>
         <div className="fw-search-field">
           <span>{t("fw.search.depth")}</span>
-          <Select value={depth} options={depthOptions} onChange={setDepth} ariaLabel={t("fw.search.depth")} size="sm" block />
+          <Select value={depth} options={depthOptions} onChange={(value) => updateCriteria(depth, value, setDepth)} ariaLabel={t("fw.search.depth")} size="sm" block />
         </div>
         <div className="fw-search-field">
           <span>{t("fw.search.recent")}</span>
-          <Select value={recent} options={recentOptions} onChange={setRecent} ariaLabel={t("fw.search.recent")} size="sm" block />
+          <Select value={recent} options={recentOptions} onChange={(value) => updateCriteria(recent, value, setRecent)} ariaLabel={t("fw.search.recent")} size="sm" block />
         </div>
         <label className="fw-search-field">
           <span>{t("fw.search.minSize")}</span>
@@ -223,7 +268,7 @@ export default function WorkspaceSearchDialog({ open, sources, onClose, onReveal
             inputMode="decimal"
             value={minSizeMb}
             placeholder="MB"
-            onChange={(event) => setMinSizeMb(event.target.value)}
+            onChange={(event) => updateCriteria(minSizeMb, event.target.value, setMinSizeMb)}
           />
         </label>
         <label className="fw-search-field">
@@ -232,14 +277,14 @@ export default function WorkspaceSearchDialog({ open, sources, onClose, onReveal
             inputMode="decimal"
             value={maxSizeMb}
             placeholder="MB"
-            onChange={(event) => setMaxSizeMb(event.target.value)}
+            onChange={(event) => updateCriteria(maxSizeMb, event.target.value, setMaxSizeMb)}
           />
         </label>
         <div className="fw-search-field">
           <span>{t("fw.search.hidden")}</span>
           <Checkbox
             checked={includeHidden}
-            onChange={setIncludeHidden}
+            onChange={(value) => updateCriteria(includeHidden, value, setIncludeHidden)}
             label={t("fw.search.includeHidden")}
             ariaLabel={t("fw.search.includeHidden")}
           />
@@ -293,7 +338,9 @@ export default function WorkspaceSearchDialog({ open, sources, onClose, onReveal
 
       <div className="fw-search-results">
         {hits.length === 0 ? (
-          <div className="fw-search-empty">{running ? t("fw.search.searching") : t("fw.search.empty")}</div>
+          summary?.cancelled ? null : (
+            <div className="fw-search-empty">{running ? t("fw.search.searching") : t("fw.search.empty")}</div>
+          )
         ) : (
           hits.map((hit) => (
             <button
@@ -317,7 +364,7 @@ export default function WorkspaceSearchDialog({ open, sources, onClose, onReveal
           {t("common.close")}
         </button>
         {running ? (
-          <button type="button" className="btn sm" onClick={stop}>
+          <button type="button" className="btn sm" onClick={stopByUser}>
             {t("fw.search.stop")}
           </button>
         ) : (

@@ -11,7 +11,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const dialogMock = vi.hoisted(() => ({ open: vi.fn() }));
 const bridgeMocks = vi.hoisted(() => ({
@@ -36,7 +36,10 @@ const bridgeMocks = vi.hoisted(() => ({
 vi.mock("@tauri-apps/plugin-dialog", () => dialogMock);
 vi.mock("../../lib/bridge", () => bridgeMocks);
 vi.mock("../../hooks/useLocale", () => ({
-  useLocale: () => ({ t: (key: string) => key, locale: "zh-CN" }),
+  useLocale: () => ({
+    t: (key: string, values?: { error?: string }) => key === "fw.pane.dirReadFailed" ? `${key}: ${values?.error}` : key,
+    locale: "zh-CN",
+  }),
 }));
 
 import FilePane from "./FilePane";
@@ -175,6 +178,28 @@ describe("刷新目录反馈", () => {
     await waitFor(() => expect(refreshButton().getAttribute("aria-busy")).toBe("false"));
     expect(screen.getByText("fw.refresh.updated")).toBeTruthy();
     expect(screen.queryByText("old.txt")).toBeNull();
+  });
+
+  it.each([
+    { error: "permission denied", message: "fw.pane.dirReadFailed: permission denied", unexpected: "fw.pane.dirMissing" },
+    { error: "DIR_MISSING", message: "fw.pane.dirMissing", unexpected: "fw.pane.dirReadFailed" },
+  ])("目录首读失败区分原因并保留重试与上级入口：$error", async ({ error, message, unexpected }) => {
+    hydrate();
+    render(pane());
+    await waitFor(() => expect(pending).toHaveLength(1));
+    act(() => pending[0].reject(new Error(error)));
+
+    const alert = within(await screen.findByRole("alert"));
+    expect(alert.getByText(message)).toBeTruthy();
+    expect(alert.queryByText(new RegExp(unexpected))).toBeNull();
+    expect(alert.getByRole("button", { name: "fw.pane.goParent" })).toBeTruthy();
+    expect(screen.queryByText("fw.pane.emptyDir")).toBeNull();
+
+    fireEvent.click(alert.getByRole("button", { name: "common.retry" }));
+    await waitFor(() => expect(pending).toHaveLength(2));
+    act(() => pending[1].resolve(listing(DIR, ["recovered.txt"])));
+    expect(await screen.findByText("recovered.txt")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("刷新失败：结束 loading、显示行内错误、保留旧列表", async () => {

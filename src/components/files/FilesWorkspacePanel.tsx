@@ -10,6 +10,8 @@
 //! - Agent/其他模块入口：`openFilesWorkspacePath`（本文件导出）显式打开目录。
 
 import FilesWorkspaceToolbar from "./FilesWorkspaceToolbar";
+// The route is already lazy; its primary pane must be available at the first mount.
+import FilePane from "./FilePane";
 import { TransferConflictDialog } from "./TransferConflictDialog";
 import type { FsTransferDecision } from "../../lib/contracts/models/file-workspace";
 import {
@@ -17,6 +19,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -58,7 +61,7 @@ import DropdownMenu, { type DropdownMenuItem } from "../ui/DropdownMenu";
 import SplitButton from "../ui/SplitButton";
 import PointerMenu from "../ui/PointerMenu";
 import { centerPopupInViewport } from "../ui/positioning";
-import { ConfirmDialog, Dialog } from "../ui/Dialog";
+import { Dialog } from "../ui/Dialog";
 import Popover from "../ui/Popover";
 import "./files.css";
 import { useLocale } from "../../hooks/useLocale";
@@ -86,7 +89,9 @@ import {
   finishFileJob,
   registerFileJob,
 } from "../../lib/filesWorkspace/fileJobs";
-import { FW_EVENT } from "../../lib/filesWorkspace/events";
+import { FW_EVENT, type FwEventDetailMap } from "../../lib/filesWorkspace/events";
+import { paneFilterActive } from "../../lib/filesWorkspace/paneSearch";
+import { useMenuTransfer } from "./useMenuTransfer";
 import {
   DirLoadAbortedError,
   DirLoadLimitError,
@@ -114,6 +119,7 @@ import {
   subscribeFwDrag,
   getFwClipboard,
   setFwClipboard,
+  stampFwClipboardSequence,
   clearFwClipboard,
   useFwClipboard,
   resolveEffect,
@@ -123,9 +129,10 @@ import {
   bindSettingsStore,
   FILE_WORKSPACE_SETTING_KEY,
   GLOBAL_STATE_KEY,
+  isOwnFilesWorkspaceState,
   normalizePersisted,
 } from "../../lib/filesWorkspace/persist";
-import { dropTargetAt, registerFileDropConsumer, discardOperation, type FileDropPayloadHandler } from "../../lib/fileDrop";
+import { dropTargetAt, registerFileDropConsumer, discardOperation, type DropPayloadMeta, type FileDropPayloadHandler } from "../../lib/fileDrop";
 import {
   canDropToDirectory,
   fileUrlOf,
@@ -144,7 +151,8 @@ import { useUiStore } from "../../store/useUiStore";
 import { hasOverlay } from "../../lib/overlayStack";
 import { useWorkbenchPageActive } from "../../lib/windowHost";
 import type { OperationPreview, WorkspaceProject } from "../../lib/bridge";
-import { parentOf, basename, joinPath, normalizePath, samePath } from "../../lib/filesWorkspace/pathUtils";
+import { parentOf, basename, normalizePath, samePath } from "../../lib/filesWorkspace/pathUtils";
+import { classifyAddressInput } from "../../lib/filesWorkspace/addressInput";
 import { pickFolder, validateFolderPath, type PickFolderResult } from "../../lib/filesWorkspace/folderPicker";
 import { openDirInFilesWorkspace } from "../../lib/filesWorkspace/reveal";
 import {
@@ -164,9 +172,12 @@ import OperationQueueBar from "./OperationQueueBar";
 import BatchRenameDialog, { type BatchRenameRequest } from "./BatchRenameDialog";
 import FolderCompareDialog, { type CompareRequest } from "./FolderCompareDialog";
 import QuickPreviewDialog, { type PreviewRequest, type PreviewRequestDetail } from "./QuickPreviewDialog";
+import type { FileEditorTarget } from "./editor/FileEditorDialog";
+import { fileEditKind } from "./editor/fileEditKind";
 import FilePreviewPane from "./FilePreviewPane";
 import TrashDropTarget from "./TrashDropTarget";
 import {
+  buildPreviewSelection,
   emptyPreviewSelection,
   type FilePreviewTarget,
   type PreviewSelectionSnapshot,
@@ -191,7 +202,6 @@ import {
   previewFileOperation,
   previewRequiresConfirmation,
 } from "../../lib/filesWorkspace/operationPreview";
-const FilePane = lazy(() => import("./FilePane"));
 const RecycleWorkspaceView = lazy(() => import("./RecycleWorkspaceView"));
 import { pruneScrollSessions } from "./FileList";
 
@@ -243,6 +253,7 @@ interface SplitRenderProps {
   onHoverZone: (zone: FwDropZone | null) => void;
   layoutEditMode: boolean;
   projectRoot: string | null;
+  projectId?: string;
   /** 活动窗格选择变化 → 内嵌预览检查器（逐层透传，不在分栏层另建状态）。 */
   onPreviewSelectionChange?: (selection: PreviewSelectionSnapshot) => void;
   /**
@@ -264,6 +275,7 @@ function SplitRender({
   onHoverZone,
   layoutEditMode,
   projectRoot,
+  projectId,
   onPreviewSelectionChange,
   renderInspector,
 }: SplitRenderProps) {
@@ -271,19 +283,18 @@ function SplitRender({
   if (node.type === "pane") {
     const active = store.getState().activePaneId === node.paneId;
     return (
-      <Suspense fallback={<div className="fw-pane-loading" role="status" />}>
-        <FilePane
-          paneId={node.paneId}
-          active={active}
-          pageActive={pageActive}
-          onHoverZone={onHoverZone}
-          dropHint={dropHintPane === node.paneId ? dropHint : null}
-          layoutEditMode={layoutEditMode}
-          projectRoot={projectRoot}
-          onPreviewSelectionChange={onPreviewSelectionChange}
-          renderInspector={active ? renderInspector : undefined}
-        />
-      </Suspense>
+      <FilePane
+        paneId={node.paneId}
+        active={active}
+        pageActive={pageActive}
+        onHoverZone={onHoverZone}
+        dropHint={dropHintPane === node.paneId ? dropHint : null}
+        layoutEditMode={layoutEditMode}
+        projectRoot={projectRoot}
+        projectId={projectId}
+        onPreviewSelectionChange={onPreviewSelectionChange}
+        renderInspector={active ? renderInspector : undefined}
+      />
     );
   }
   return (
@@ -296,6 +307,7 @@ function SplitRender({
       onHoverZone={onHoverZone}
       layoutEditMode={layoutEditMode}
       projectRoot={projectRoot}
+      projectId={projectId}
       onPreviewSelectionChange={onPreviewSelectionChange}
       renderInspector={renderInspector}
     />
@@ -360,6 +372,7 @@ export function SplitWithDivider({
   onHoverZone,
   layoutEditMode,
   projectRoot,
+  projectId,
   onPreviewSelectionChange,
   renderInspector,
 }: SplitRenderProps & { node: Extract<SplitNode, { type: "split" }> }) {
@@ -556,6 +569,7 @@ export function SplitWithDivider({
           onHoverZone={onHoverZone}
           layoutEditMode={layoutEditMode}
           projectRoot={projectRoot}
+          projectId={projectId}
           onPreviewSelectionChange={onPreviewSelectionChange}
           renderInspector={renderInspector}
         />
@@ -649,6 +663,7 @@ export function SplitWithDivider({
           onHoverZone={onHoverZone}
           layoutEditMode={layoutEditMode}
           projectRoot={projectRoot}
+          projectId={projectId}
           onPreviewSelectionChange={onPreviewSelectionChange}
           renderInspector={renderInspector}
         />
@@ -699,6 +714,9 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   const [anchorTick, setAnchorTick] = useState(0);
   const [openFolder, setOpenFolder] = useState<{ paneId: string; mode: OpenFolderMode } | null>(null);
   const [openFolderPath, setFolderPath] = useState("");
+  const [inlineRecycleJobId, setInlineRecycleJobId] = useState<string | null>(null);
+  const folderPane = openFolder ? panes[openFolder.paneId] : null;
+  const folderTab = folderPane?.tabs.find((tab) => tab.tabId === folderPane.activeTabId);
   const [pickBusy, setPickBusy] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
@@ -714,12 +732,12 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   /** 已从持久化恢复过（true 后不再被「设置晚到补恢复」覆盖）。 */
   const savedHydratedRef = useRef(false);
   /** 键盘删除模式：Shift+Delete = 永久删除（独立确认语义）。 */
-  const [deletePermanent, setDeletePermanent] = useState(false);
   /** 快速传输目标选择器（F5/F6 无明确目标、右键“复制到/移动到”）。 */
   const [transferPicker, setTransferPicker] = useState<{
     effect: TransferEffect;
     paths: string[];
     sourcePaneId: string;
+    epoch: number;
   } | null>(null);
   /** 整批只弹一次；每个来源各自保留决策。 */
   const [conflictPending, setConflictPending] = useState<{
@@ -728,6 +746,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     targetDir: string;
     conflicts: TransferConflict[];
     after?: (report: FsOpReport | null) => void;
+    validateContext?: () => boolean;
   } | null>(null);
   /** 大量复制/移动前的只读预演；确认后才进入冲突决策或执行。 */
   const [previewPending, setPreviewPending] = useState<{
@@ -736,6 +755,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     targetDir: string;
     effect: TransferEffect;
     after?: (report: FsOpReport | null) => void;
+    validateContext?: () => boolean;
   } | null>(null);
   /** F5/F6 多窗格时优先复用上次目标（会话内）。 */
   const lastTransferTargetRef = useRef<string | null>(null);
@@ -745,12 +765,18 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   const [compareRequest, setCompareRequest] = useState<CompareRequest | null>(null);
   /** 快速预览：同一目录的文件列表随请求携带，左右方向键切换。 */
   const [previewRequest, setPreviewRequest] = useState<PreviewRequest | null>(null);
+  /** 异步交接只允许修改仍在显示的请求；事件内同步更新，避免等待 React 提交。 */
+  const previewRequestRef = useRef<PreviewRequest | null>(null);
+  const previewReturnSeq = useRef(0);
   /** 当前弹窗是否由右侧面板「在独立窗口中打开」发起：决定是否提供「返回面板预览」。 */
   const [previewFromPanel, setPreviewFromPanel] = useState(false);
   /** 预览请求序号：每次用户发起预览都生成新的请求身份（关闭后重开不复用位置）。 */
   const previewRequestSeq = useRef(0);
   /** 右侧检查器：活动窗格的选择快照（唯一来源仍是 store.selection）。 */
   const [previewSelection, setPreviewSelection] = useState<PreviewSelectionSnapshot | null>(null);
+  /** 同步镜像：面板发起预览时读最近一次快照，不因 setState 延迟拿到旧列表。 */
+  const previewSelectionRef = useRef(previewSelection);
+  previewSelectionRef.current = previewSelection;
   /** 页面内容宽度：决定检查器是内联分栏还是窄窗抽屉。 */
   const [containerWidth, setContainerWidth] = useState(0);
   /**
@@ -858,6 +884,14 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
    */
   const projectScoped = viewScope === "project" && Boolean(project?.id);
   const viewStateKey = projectScoped && project ? `project:${project.id}` : GLOBAL_STATE_KEY;
+  const toolbarFolderScope = useRef(0);
+  useLayoutEffect(() => () => {
+    toolbarFolderScope.current += 1;
+  }, [viewStateKey, pageActive, source]);
+  const folderDialogRequest = useRef(0);
+  useLayoutEffect(() => () => {
+    folderDialogRequest.current += 1;
+  }, [openFolder, openFolderPath, project?.id, viewStateKey]);
   /** 只有项目现场才把项目根当默认落点；全局现场对项目根目录的变化完全无感。 */
   const viewDefaultRoot = projectScoped ? (project?.rootPath ?? null) : null;
 
@@ -942,7 +976,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             (settings as unknown as Record<string, unknown> | null)?.[FILE_WORKSPACE_SETTING_KEY],
           );
           const saved = normalized.states[stateKey];
-          if (saved) {
+          if (saved && !isOwnFilesWorkspaceState(stateKey, saved)) {
             savedHydratedRef.current = true;
             store.getState().hydrate(saved, stateKey);
           }
@@ -1000,26 +1034,6 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     return () => window.removeEventListener(FW_EVENT.openRecycle, onOpenRecycle);
   }, []);
 
-  // 窗格右键「复制到…/移动到…」：文件名/数量与目标目录由统一选择器确认。
-  useEffect(() => {
-    const onRequest = (e: Event) => {
-      const detail = (e as CustomEvent<{
-        effect?: TransferEffect;
-        paths?: string[];
-        sourcePaneId?: string;
-      }>).detail;
-      if (!detail?.paths?.length) return;
-      const s = store.getState();
-      setTransferPicker({
-        effect: detail.effect === "move" ? "move" : "copy",
-        paths: [...detail.paths],
-        sourcePaneId: detail.sourcePaneId ?? s.activePaneId,
-      });
-    };
-    window.addEventListener(FW_EVENT.requestTransfer, onRequest);
-    return () => window.removeEventListener(FW_EVENT.requestTransfer, onRequest);
-  }, [store]);
-
   // 批量重命名：FilePane 右键/选中上下文只派发请求，对话框由面板统一持有。
   useEffect(() => {
     const onBatch = (e: Event) => {
@@ -1074,42 +1088,154 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   useEffect(() => {
     const onPreview = (e: Event) => {
       const detail = (e as CustomEvent<PreviewRequestDetail>).detail;
-      if (!detail?.path || !detail.entries?.length) return;
+      if (!detail?.path) return;
       previewRequestSeq.current += 1;
       setPreviewFromPanel(false);
-      setPreviewRequest({ ...detail, requestId: `fw-preview-${previewRequestSeq.current}-${Date.now()}` });
+      const request = {
+        ...detail,
+        entries: (detail.entries ?? []).map((entry) => ({ ...entry })),
+        requestId: `fw-preview-${previewRequestSeq.current}-${Date.now()}`,
+      };
+      previewRequestRef.current = request;
+      setPreviewRequest(request);
     };
     window.addEventListener(FW_EVENT.preview, onPreview);
-    return () => window.removeEventListener(FW_EVENT.preview, onPreview);
+    return () => {
+      window.removeEventListener(FW_EVENT.preview, onPreview);
+      previewRequestRef.current = null;
+    };
   }, []);
 
   /**
    * 面板 → 独立预览弹窗：复用同一 `PreviewRequest` 契约与同一个弹窗容器，
-   * 不复制预览系统。目录条目优先取缓存快照；缓存不可用时至少带上当前文件，
-   * 保证「打开当前文件」可用（只是不能左右切换）。
+   * 不复制预览系统。导航列表只取**来源窗格最近一次上报的可见列表**（排序/过滤/
+   * 隐藏文件设置与窗格一致）；快照缺失或目标不在其中时退回单文件，
+   * 不再用目录缓存另拼一份可能不符合当前视图的列表。
    */
   const openPreviewFromPanel = useCallback((target: FilePreviewTarget) => {
-    const listing =
-      getDirState(target.dir, false).listing ?? getDirState(target.dir, true).listing ?? [];
-    const hasTarget = listing.some((entry) =>
-      samePath(joinPath(target.dir, entry.name), target.path),
-    );
-    const entries = (hasTarget ? listing : [target.entry, ...listing]).map((entry) => ({ ...entry }));
+    const snapshot = previewSelectionRef.current;
+    const entries = snapshot?.paneId === target.paneId && samePath(snapshot.dir, target.dir)
+      ? snapshot.entries.map((entry) => ({ ...entry }))
+      : [];
     previewRequestSeq.current += 1;
     setPreviewFromPanel(true);
-    setPreviewRequest({
+    const request: PreviewRequest = {
       requestId: `fw-preview-${previewRequestSeq.current}-${Date.now()}`,
       paneId: target.paneId,
       path: target.path,
       dir: target.dir,
       entries,
-    });
+    };
+    previewRequestRef.current = request;
+    setPreviewRequest(request);
   }, []);
 
+  /**
+   * 弹窗「在面板中预览」的交接入口（唯一写选择的地方）：
+   * 校验来源窗格仍在、仍停在该目录 → 选中当前预览文件 → 关闭弹窗并恢复面板。
+   * 来源窗格已关闭/目录已切换时只给提示并保留弹窗，不返回不相关的文件。
+   */
+  const returnPreviewToPanel = useCallback(
+    async (target: FilePreviewTarget) => {
+      const request = previewRequestRef.current;
+      if (!request) return;
+      const attempt = ++previewReturnSeq.current;
+      const currentRequest = () =>
+        previewRequestRef.current?.requestId === request.requestId && previewReturnSeq.current === attempt;
+      const sourceAvailable = () => {
+        const pane = useFilesWorkspaceStore.getState().panes[target.paneId];
+        const tab = pane?.tabs.find((candidate) => candidate.tabId === pane.activeTabId);
+        return Boolean(tab && samePath(tab.path, target.dir));
+      };
+      if (!sourceAvailable()) {
+        showToast(t("fw.preview.returnFailed"), { kind: "warning" });
+        return;
+      }
+      try {
+        const stats = await fsStat([target.path]);
+        if (!currentRequest()) return;
+        if (!sourceAvailable()) {
+          showToast(t("fw.preview.returnFailed"), { kind: "warning" });
+          return;
+        }
+        const stat = stats.find((candidate) => samePath(candidate.path, target.path));
+        if (!stat?.exists || stat.kind === "dir" || stat.kind === "missing") {
+          showToast(t("fw.preview.refreshMissing"), { kind: "error" });
+          return;
+        }
+      } catch (cause) {
+        if (currentRequest()) {
+          showToast(t("fw.preview.returnCheckFailed", { error: errorMessage(cause) }), { kind: "error" });
+        }
+        return;
+      }
+      const state = useFilesWorkspaceStore.getState();
+      state.setActivePane(target.paneId);
+      state.setSelection(target.paneId, [target.path], target.path);
+      state.setPreviewPaneOpen(true);
+      // FilePane 的选择上报要等一次渲染；先用同一纯函数构造一致快照，
+      // 面板在弹窗关闭的同一帧就显示目标 B，而不是短暂闪回 A。
+      const snapshot = previewSelectionRef.current;
+      setPreviewSelection({
+        ...buildPreviewSelection([target.path], [target.entry], target.paneId, target.dir),
+        // 临时目标不能覆盖来源列表；返回原文件时 FilePane 的去重不会再次上报。
+        entries: snapshot?.paneId === target.paneId && samePath(snapshot.dir, target.dir)
+          ? snapshot.entries
+          : request.entries,
+      });
+      previewRequestRef.current = null;
+      setPreviewRequest(null);
+      setPreviewFromPanel(false);
+    },
+    [showToast, t],
+  );
+
   const closePreview = useCallback(() => {
+    previewRequestRef.current = null;
     setPreviewRequest(null);
     setPreviewFromPanel(false);
   }, []);
+
+  const editPreview = useCallback(async (target: FilePreviewTarget, files: FileEditorTarget[]) => {
+    const request = previewRequestRef.current;
+    const kind = fileEditKind(target.entry);
+    if (!request || (kind !== "text" && kind !== "docx")) return;
+    const stateKey = store.getState().stateKey;
+    const currentRequest = () => previewRequestRef.current?.requestId === request.requestId;
+    const sourceAvailable = () => {
+      const state = store.getState();
+      const pane = state.panes[target.paneId];
+      const tab = pane?.tabs.find((candidate) => candidate.tabId === pane.activeTabId);
+      return pageActive && !state.layoutEditMode && state.stateKey === stateKey
+        && state.activePaneId === target.paneId && Boolean(tab && samePath(tab.path, target.dir));
+    };
+    if (!sourceAvailable()) {
+      showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
+      return;
+    }
+    try {
+      const stats = await fsStat([target.path]);
+      if (!currentRequest()) return;
+      if (!sourceAvailable()) {
+        showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
+        return;
+      }
+      const stat = stats.find((candidate) => samePath(candidate.path, target.path));
+      if (!stat?.exists || stat.kind !== "file") {
+        showToast(t("fw.preview.refreshMissing"), { kind: "error" });
+        return;
+      }
+    } catch (cause) {
+      if (currentRequest()) showToast(errorMessage(cause), { kind: "error" });
+      return;
+    }
+    const accepted = !window.dispatchEvent(new CustomEvent<FwEventDetailMap["requestEdit"]>(FW_EVENT.requestEdit, {
+      cancelable: true,
+      detail: { paneId: target.paneId, dir: target.dir, path: target.path, kind, files },
+    }));
+    if (accepted) closePreview();
+    else showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
+  }, [closePreview, pageActive, showToast, store, t]);
 
   // ── 右侧检查器：选择联动 ────────────────────────────────────────────
   /**
@@ -1179,6 +1305,12 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   /** 检查器只对「文件」数据源且开关打开时生效；回收站索引视图不挂检查器。 */
   const inspectorSlot = source === "files" && previewPaneOpen ? renderInspector : undefined;
 
+  // A terminal event can carry the server's job ID before start IPC returns it.
+  const unboundTransferStarts = useRef(0);
+  const [, refreshTransferNotices] = useState(0);
+  const activeTransferNotices = useRef(new Set<string>());
+  const recentTransferNotices = useRef(new Set<string>());
+
   // ── 应用内拖拽/快速传输共用的真实文件操作 ────────────────────────────
   const applyFileDrop = useCallback(
     async (
@@ -1198,14 +1330,26 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
           metadata: { count: paths.length },
         },
       );
+      let noticeId: string | undefined;
       try {
         op.stage("job");
         // 后端是标准 fsops 任务：状态、进度与取消全部来自 JobRegistry / 事件；
         // 外层不再套前端并发槽（它只约束 IPC 发起，约束不到真正在 worker 里执行的任务）。
         const start = effect === "copy" ? fsCopyJobStart : fsMoveJobStart;
-        const initial = decisions
-          ? await start(paths, targetDir, strategy, op.id, traceId, decisions)
-          : await start(paths, targetDir, strategy, op.id, traceId);
+        const initial = await (async () => {
+          unboundTransferStarts.current += 1;
+          try {
+            const job = decisions
+              ? await start(paths, targetDir, strategy, op.id, traceId, decisions)
+              : await start(paths, targetDir, strategy, op.id, traceId);
+            noticeId = job.id;
+            activeTransferNotices.current.add(job.id);
+            return job;
+          } finally {
+            unboundTransferStarts.current -= 1;
+            if (unboundTransferStarts.current === 0) refreshTransferNotices((value) => value + 1);
+          }
+        })();
         // 即时快照只反映入队/预检结果：终态失败或取消如实归因；运行中不伪造成功或实时进度，
         // 业务终态由 Rust 按同一 operation_id 写入权威诊断。
         if (initial.status === "failed") {
@@ -1264,6 +1408,18 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         if (!isLogged(e as object)) op.fail(e, { stage: "ipc" });
         showToast(errorMessage(e), { kind: "error" });
         return null;
+      } finally {
+        if (noticeId) {
+          activeTransferNotices.current.delete(noticeId);
+          recentTransferNotices.current.add(noticeId);
+        }
+        // Keep more than the queue's retained terminal history without an unbounded set.
+        const recent = recentTransferNotices.current;
+        while (recent.size > 128) {
+          const oldest = recent.values().next();
+          if (oldest.done) break;
+          recent.delete(oldest.value);
+        }
       }
     },
     [showToast, store, t],
@@ -1279,6 +1435,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       targetDir: string,
       effect: TransferEffect,
       after?: (report: FsOpReport | null) => void,
+      validateContext?: () => boolean,
     ): Promise<FsOpReport | null> => {
       if (!paths.length) return null;
       const effective = filterTransferablePaths(paths, targetDir);
@@ -1292,13 +1449,15 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         if (await needsRecursivePreview(effective, effect)) {
           const preview = await previewFileOperation({ paths: effective, targetDir, effect });
           if (previewRequiresConfirmation(preview, effect)) {
-            setPreviewPending({ preview, paths: effective, targetDir, effect, after });
+            if (validateContext && !validateContext()) return null;
+            setPreviewPending({ preview, paths: effective, targetDir, effect, after, validateContext });
             return null;
           }
         }
         const conflicts = await detectTransferConflicts(effective, targetDir);
+        if (validateContext && !validateContext()) return null;
         if (conflicts.length > 0) {
-          setConflictPending({ effect, paths: effective, targetDir, conflicts, after });
+          setConflictPending({ effect, paths: effective, targetDir, conflicts, after, validateContext });
           return null;
         }
         const report = await applyFileDrop(effective, targetDir, effect);
@@ -1321,7 +1480,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
    * （复制 + 同名自动重命名），完成后只失效目标目录的缓存，不整窗格刷新。
    */
   const saveWebRemoteInto = useCallback(
-    async (dir: string, url: string, kind: "image" | "file") => {
+    async (dir: string, url: string, kind: "image" | "file", onSaved?: (entries: { status: string; target?: string | null }[]) => void) => {
       // 下载有网络耗时：先给一次明确反馈，避免「拖进去没反应」。
       showToast(t(kind === "image" ? "fw.flash.imageSaving" : "fw.flash.fileSaving"), {
         kind: "info",
@@ -1333,6 +1492,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             : await shelfDownloadFileToFolder(dir, url);
         invalidateDirs([dir]);
         if (report.success > 0) {
+          onSaved?.(report.entries ?? []);
           showToast(t(kind === "image" ? "fw.flash.imageSaved" : "fw.flash.fileSaved"), {
             kind: "success",
           });
@@ -1361,10 +1521,22 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
    * 会话由提交命令消费，成功后只失效目标目录缓存。
    */
   const commitPayloadInto = useCallback(
-    async (dir: string, operationId: string) => {
+    async (dir: string, operationId: string, stagingSkipped: number, onSaved?: (entries: { status: string; target?: string | null }[]) => void) => {
       try {
         const report = await dragPayloadCommitFolder(operationId, dir);
         invalidateDirs([dir]);
+        if (report.success > 0) onSaved?.(report.entries ?? []);
+        if (stagingSkipped > 0) {
+          // 未读到的条目不在提交回执内；不回显可能含有来源路径的失败详情。
+          showToast(t("fw.report.dragStagingPartial", {
+            count: report.success,
+            stagingSkipped,
+            failed: report.failed,
+            partial: report.partial,
+            skipped: report.skipped,
+          }), { kind: "warning" });
+          return;
+        }
         if (report.success > 0) {
           showToast(t("fw.flash.payloadSaved", { count: report.success }), {
             kind: "success",
@@ -1380,6 +1552,8 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
                 }),
             { kind: "error" },
           );
+        } else if (report.success === 0 && report.skipped > 0) {
+          showToast(t("fw.report.withSkipped", { count: 0, skipped: report.skipped }), { kind: "info" });
         }
       } catch (e) {
         showToast(t("fw.error.payloadDropFailed", { message: errorMessage(e) }), {
@@ -1400,9 +1574,16 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     const pending = previewPending;
     if (!pending) return;
     setPreviewPending(null);
+    const stillCurrent = () => {
+      if (!pending.validateContext || pending.validateContext()) return true;
+      showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
+      return false;
+    };
+    if (!stillCurrent()) return;
     void (async () => {
       try {
         const [targetStat] = await fsStat([pending.targetDir]);
+        if (!stillCurrent()) return;
         if (!targetStat?.exists || targetStat.kind !== "dir") {
           showToast(t("fw.transfer.targetMissing", { path: pending.targetDir }), { kind: "error" });
           return;
@@ -1423,7 +1604,9 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         if (vanished.length > 0) {
           showToast(t("fw.transfer.sourcesVanished", { count: vanished.length }), { kind: "warning" });
         }
+        if (!stillCurrent()) return;
         const conflicts = await detectTransferConflicts(existing, pending.targetDir);
+        if (!stillCurrent()) return;
         if (conflicts.length > 0) {
           setConflictPending({
             effect: pending.effect,
@@ -1431,6 +1614,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             targetDir: pending.targetDir,
             conflicts,
             after: pending.after,
+            validateContext: pending.validateContext,
           });
           return;
         }
@@ -1448,8 +1632,8 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
    * 键盘层据此不拦截默认行为。系统来源恒为复制语义（不读 Preferred DropEffect）。
    */
   const resolvePasteSource = useCallback(
-    async (targetDir: string): Promise<boolean> => {
-      if (!targetDir) return false;
+    async (targetDir: string, validateContext?: () => boolean): Promise<boolean> => {
+      if (!targetDir || (validateContext && !validateContext())) return false;
       const clip = getFwClipboard();
       // 系统侧只在用户主动粘贴时读取（无事件/无轮询）；读不到/非文件载荷/IPC 异常都按 null。
       let sys: Awaited<ReturnType<typeof clipboardReadFilesForPaste>> = null;
@@ -1458,6 +1642,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       } catch {
         sys = null;
       }
+      if (validateContext && !validateContext()) return false;
       // 序列号未变（或未知/系统读不到）→ 内部优先；系统序列号已变且当前为
       // CF_HDROP → 系统新内容优先（已知窄窗口竞态已在架构 §2.5.1 登记）。
       const systemWins =
@@ -1465,7 +1650,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         (!clip?.paths.length ||
           (clip.sysSeqAtSet !== undefined && sys.sequence !== clip.sysSeqAtSet));
       if (sys && systemWins) {
-        await requestTransfer(sys.files, targetDir, "copy");
+        await requestTransfer(sys.files, targetDir, "copy", undefined, validateContext);
         return true;
       }
       if (clip?.paths.length) {
@@ -1474,6 +1659,8 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         const after =
           clip.mode === "cut"
             ? (report: FsOpReport | null) => {
+                // 旧任务只可收尾原剪切板，不能清除后来的复制或剪切。
+                if (getFwClipboard()?.paths !== clip.paths) return;
                 const pending = remainingSourcesAfterTransfer(report, clip.paths);
                 setFwClipboard(
                   pending.length
@@ -1487,7 +1674,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
                 );
               }
             : undefined;
-        await requestTransfer(clip.paths, targetDir, clip.mode === "copy" ? "copy" : "move", after);
+        await requestTransfer(clip.paths, targetDir, clip.mode === "copy" ? "copy" : "move", after, validateContext);
         return true;
       }
       return false;
@@ -1500,28 +1687,42 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
    * 否则当前标签目录。不从未知多选推测目标。
    */
   const pasteTargetDir = useCallback(
-    async (paneId: string, tabPath: string): Promise<string> => {
-      const selection = store.getState().selection[paneId]?.paths ?? [];
+    async (paneId: string, tabPath: string, selection: readonly string[]): Promise<string | null> => {
       if (selection.length === 1) {
-        const [stat] = await fsStat([selection[0]]).catch(() => []);
-        if (stat?.exists && stat.kind === "dir") return selection[0];
+        const path = selection[0];
+        const snapshot = previewSelectionRef.current;
+        const expectedDirectory = snapshot?.paneId === paneId && samePath(snapshot.dir, tabPath) &&
+          snapshot.entries.some((entry) => entry.name === basename(path) && entry.kind === "dir");
+        const [stat] = await fsStat([path]).catch(() => []);
+        // 失效/不可读的选中项不能当成普通文件，尤其不能把剪切改投父目录。
+        if (!stat?.exists || (expectedDirectory && stat.kind !== "dir")) return null;
+        if (stat.kind === "dir") return path;
       }
       return tabPath;
     },
-    [store],
+    [],
   );
+
+  const fileActionContextEpoch = useRef(0);
+  const dropScopeEpoch = useRef(0);
+  const dropPaneEpochs = useRef(new Map<string, number>());
+  const nextDropPaneEpoch = useRef(0);
+  const openTransferPicker = useCallback((pending: { effect: TransferEffect; paths: string[]; sourcePaneId: string }) => {
+    setTransferPicker({ ...pending, epoch: fileActionContextEpoch.current });
+  }, []);
 
   // 窗格空白/文件夹「粘贴」只派发目标目录；来源决策、执行、进度与剪切板收尾
   // 统一留在面板，不让 FilePane 维护第二套复制/移动 IPC 流程。
   useEffect(() => {
     const onTransferTo = (e: Event) => {
       const detail = (e as CustomEvent<{ targetDir?: string }>).detail;
-      if (!detail?.targetDir) return;
-      void resolvePasteSource(detail.targetDir);
+      if (!pageActive || !hydrated || !detail?.targetDir) return;
+      const epoch = fileActionContextEpoch.current;
+      void resolvePasteSource(detail.targetDir, () => fileActionContextEpoch.current === epoch);
     };
     window.addEventListener(FW_EVENT.transferTo, onTransferTo);
     return () => window.removeEventListener(FW_EVENT.transferTo, onTransferTo);
-  }, [resolvePasteSource]);
+  }, [hydrated, pageActive, resolvePasteSource]);
 
   const revealSearchHit = useCallback(
     (paneId: string, dirPath: string, filePath: string) => {
@@ -1605,18 +1806,29 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         lastTargetPaneId: lastTransferTargetRef.current,
       });
       if (decided.needsPicker || !decided.paneId) {
-        setTransferPicker({ effect, paths: [...selection], sourcePaneId: paneId });
+        openTransferPicker({ effect, paths: [...selection], sourcePaneId: paneId });
         return;
       }
       const target = targets.find((item) => item.paneId === decided.paneId);
       if (!target) {
-        setTransferPicker({ effect, paths: [...selection], sourcePaneId: paneId });
+        openTransferPicker({ effect, paths: [...selection], sourcePaneId: paneId });
         return;
       }
+      const epoch = fileActionContextEpoch.current;
+      const targetEpoch = dropPaneEpochs.current.get(target.paneId);
+      const targetTabId = s.panes[target.paneId]?.activeTabId;
+      const isCurrent = () => {
+        const pane = store.getState().panes[target.paneId];
+        const tab = pane?.tabs.find((item) => item.tabId === pane.activeTabId);
+        return fileActionContextEpoch.current === epoch &&
+          dropPaneEpochs.current.get(target.paneId) === targetEpoch &&
+          Boolean(tab && tab.tabId === targetTabId && samePath(tab.path, target.dir));
+      };
+      if (!isCurrent()) return;
       lastTransferTargetRef.current = target.paneId;
-      void requestTransfer(selection, target.dir, effect);
+      void requestTransfer(selection, target.dir, effect, undefined, isCurrent);
     },
-    [paneTargets, requestTransfer, showToast, store, t],
+    [openTransferPicker, paneTargets, requestTransfer, showToast, store, t],
   );
 
   /** 垃圾桶落点：与右键/工具栏删除同一任务服务，语义固定为「移入回收站」。 */
@@ -1806,6 +2018,24 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     setDropHint(zone);
   }, []);
 
+  /** 目录校验失败 → 同一份可读文案（对话框行内与 toast 共用，R2 增加分类原因）。 */
+  const pickFailureText = useCallback((result: Extract<PickFolderResult, { status: "invalid" }>): string => {
+    switch (result.reason) {
+      case "notFound":
+        return t("fw.pick.notFound", { path: result.path });
+      case "notDir":
+        return t("fw.pick.notDir", { path: result.path });
+      case "denied":
+        return t("fw.pick.denied", { path: result.path });
+      case "unreachable":
+        return t("fw.pick.unreachable", { path: result.path });
+      case "invalid":
+        return t("fw.pick.invalidPath", { path: result.path });
+      default:
+        return t("fw.pick.unreadable", { path: result.path, error: result.message ?? "" });
+    }
+  }, [t]);
+
   // ── 外部 OS 拖入（fileDrop 仲裁认领）────────────────────────────────
   useEffect(() => {
     /**
@@ -1815,7 +2045,11 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
      * `[data-fw-path]` + `data-fw-kind="dir"` 与内部拖拽完全同一套标记，
      * 命不中才退回窗格当前目录（空窗格 dir 为 null）。
      */
-    type ExternalDropHit = { paneId: string; tabId: string | null; dir: string | null; folder: string | null; stateKey: string };
+    type ExternalDropHit = {
+      paneId: string; tabId: string | null; dir: string | null; folder: string | null; stateKey: string;
+      addressBar: boolean;
+      addressDraft?: string;
+    };
     const hitPane = (
       point: { x: number; y: number } | null,
     ): ExternalDropHit | null => {
@@ -1832,16 +2066,29 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
           : null;
       const row = el?.closest?.("[data-fw-path]") as HTMLElement | null;
       const folder = row?.dataset.fwKind === "dir" ? row.dataset.fwPath ?? null : null;
-      return { paneId, tabId: tab?.tabId ?? null, dir, folder: folder && folder.length > 0 ? folder : null, stateKey: s.stateKey };
+      const addressBar = el?.closest?.("[data-fw-address-drop]");
+      const addressInput = addressBar?.querySelector<HTMLInputElement>("input.fw-path-input");
+      return {
+        paneId, tabId: tab?.tabId ?? null, dir, folder: folder || null, stateKey: s.stateKey,
+        addressBar: Boolean(addressBar), addressDraft: addressInput?.value,
+      };
     };
     /** 最终落点目录：鼠标下的子文件夹优先于窗格当前目录。 */
     const hitDirOf = (hit: { dir: string | null; folder: string | null }): string | null =>
       hit.folder ?? hit.dir;
     /** 外部拖入的悬停提示：命中子文件夹就高亮该行，否则高亮窗格中心。 */
     const hoverZoneOf = (
-      hit: { paneId: string; dir: string | null; folder: string | null } | null,
+      hit: ExternalDropHit | null,
     ): FwDropZone | null => {
       if (!hit) return null;
+      if (hit.addressBar && hit.dir) {
+        const draft = hit.addressDraft;
+        if (draft === undefined) return { type: "center", paneId: hit.paneId, dir: hit.dir, addressBar: true };
+        const intent = classifyAddressInput(draft, hit.dir);
+        return intent.kind === "navigate"
+          ? { type: "center", paneId: hit.paneId, dir: intent.path, addressBar: true }
+          : null;
+      }
       if (hit.folder) return { type: "folder", paneId: hit.paneId, path: hit.folder };
       return hit.dir ? { type: "center", paneId: hit.paneId, dir: hit.dir } : null;
     };
@@ -1849,18 +2096,24 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
      * 空窗格 + 单个目录 = 「拖入文件夹打开它」；空窗格 + 文件 = 无效（没有目标目录）。
      * 两种语义按 §4.4 区分，绝不把目录当文件复制。
      */
-    const openFolderIntoEmptyPane = async (hit: { paneId: string; dir: string | null }, path: string): Promise<boolean> => {
-      if (hit.dir) return false;
+    const openFolderIntoEmptyPane = async (hit: ExternalDropHit, path: string): Promise<"opened" | "invalid" | "stale"> => {
+      if (!consuming || !dropContextValid(hit)) return "stale";
+      if (hit.dir) return "invalid";
+      let contextChanged = false;
+      const stopWatching = store.subscribe(() => { contextChanged ||= !dropContextValid(hit); });
+      const isStale = () => !consuming || contextChanged || !dropContextValid(hit);
       try {
         const [stat] = await fsStat([path]);
-        if (!stat || stat.kind !== "dir") return false;
+        if (isStale()) return "stale";
+        if (!stat || stat.kind !== "dir") return "invalid";
         const s = store.getState();
-        if ((s.panes[hit.paneId]?.tabs.length ?? 0) > 0) return false;
-        s.openInPane(hit.paneId, stat.path, "newTab");
+        if (!s.openInPane(hit.paneId, stat.path, "newTab")) return "invalid";
         s.recordRecentDir(stat.path);
-        return true;
+        return "opened";
       } catch {
-        return false;
+        return isStale() ? "stale" : "invalid";
+      } finally {
+        stopWatching();
       }
     };
     const dropContextValid = (hit: ExternalDropHit) => {
@@ -1870,6 +2123,63 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       const tab = pane.tabs.find((item) => item.tabId === pane.activeTabId);
       return hit.tabId === null ? pane.tabs.length === 0 :
         Boolean(tab && tab.tabId === hit.tabId && hit.dir && samePath(tab.path, hit.dir));
+    };
+    let consuming = true;
+    // A draft is a drop destination only, never a terminal instruction or an implicit fallback.
+    const resolveAddressDrop = async (hit: ExternalDropHit): Promise<ExternalDropHit | null> => {
+      if (!hit.dir || hit.addressDraft === undefined || !consuming || !dropContextValid(hit)) return null;
+      const intent = classifyAddressInput(hit.addressDraft, hit.dir);
+      if (intent.kind !== "navigate") {
+        showToast(t("fw.address.error.invalidPath"), { kind: "warning" });
+        return null;
+      }
+      let contextChanged = false;
+      const stopWatching = store.subscribe(() => { contextChanged ||= !dropContextValid(hit); });
+      const target = await validateFolderPath(intent.path).finally(stopWatching);
+      if (!consuming) return null;
+      if (contextChanged || !dropContextValid(hit)) {
+        showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
+        return null;
+      }
+      if (target.status !== "ok") {
+        if (target.status === "invalid") showToast(pickFailureText(target), { kind: "warning" });
+        return null;
+      }
+      return { ...hit, addressDraft: undefined, folder: target.path };
+    };
+    const captureDropContext = (hit: ExternalDropHit) => {
+      const scopeEpoch = dropScopeEpoch.current;
+      const paneEpoch = dropPaneEpochs.current.get(hit.paneId);
+      return () => consuming && dropScopeEpoch.current === scopeEpoch &&
+        dropPaneEpochs.current.get(hit.paneId) === paneEpoch && dropContextValid(hit);
+    };
+    const copyExternalFiles = (paths: string[], hit: ExternalDropHit, dir: string) => {
+      // Keep the navigation versions through confirmation and job completion.
+      const isCurrent = captureDropContext(hit);
+      return requestTransfer(paths, dir, "copy", (report) => {
+        if (isCurrent()) revealSaved(hit, dir, report?.entries ?? []);
+      }, isCurrent);
+    };
+    const revealSaved = (hit: ExternalDropHit, dir: string, entries: { status: string; target?: string | null }[]) => {
+      if (!consuming || !hit.tabId || !dropContextValid(hit)) return;
+      const paths = entries.flatMap((entry) =>
+        entry.status === "ok" && entry.target && samePath(parentOf(entry.target) ?? "", dir) ? [entry.target] : [],
+      );
+      if (!paths.length) return;
+      // 放到子文件夹时进入实际目标，但异步期间已改动窗格则不抢回导航。
+      if (hit.dir && !samePath(hit.dir, dir) && !store.getState().openInPane(hit.paneId, dir, "replace")) return;
+      window.dispatchEvent(new CustomEvent<FwEventDetailMap["dropSaved"]>(FW_EVENT.dropSaved, {
+        detail: { paneId: hit.paneId, tabId: hit.tabId, dir, paths },
+      }));
+    };
+    type OnDropSaved = (entries: { status: string; target?: string | null }[]) => void;
+    const saveWithDropReveal = (hit: ExternalDropHit, dir: string, save: (onSaved: OnDropSaved) => Promise<void>) => {
+      // The save can finish after leaving the pane, but must not take over navigation.
+      let contextChanged = false;
+      const stopWatching = store.subscribe(() => { contextChanged ||= !dropContextValid(hit); });
+      return save((entries) => {
+        if (!contextChanged) revealSaved(hit, dir, entries);
+      }).finally(stopWatching);
     };
     const consumer = {
       id: "files-workspace",
@@ -1890,32 +2200,46 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
           if (paths.length > 0) showToast(t("fw.error.dropOutside"), { kind: "warning" });
           return;
         }
+        if (hit.addressDraft !== undefined) {
+          void resolveAddressDrop(hit).then((target) => {
+            if (target?.folder) void copyExternalFiles(paths, target, target.folder);
+          });
+          return;
+        }
         // 子文件夹行优先：拖进列表里的目录就是「放进这个目录」。
         const dir = hitDirOf(hit);
         if (!dir) {
           if (paths.length === 1) {
-            void openFolderIntoEmptyPane(hit, paths[0]).then((ok) => {
-              if (!ok) showToast(t("fw.error.dropOutside"), { kind: "warning" });
+            void openFolderIntoEmptyPane(hit, paths[0]).then((result) => {
+              if (result === "invalid") showToast(t("fw.error.dropOutside"), { kind: "warning" });
             });
           } else {
             showToast(t("fw.error.dropOutside"), { kind: "warning" });
           }
           return;
         }
-        void requestTransfer(paths, dir, "copy");
+        void copyExternalFiles(paths, hit, dir);
       },
       capturePayload: (_probe: unknown, point: { x: number; y: number } | null): FileDropPayloadHandler => {
         const hit = hitPane(point);
         onHoverZone(null);
-        return (payload, payloadPoint, meta) => consumer.onPayload(payload, payloadPoint, meta, hit);
+        const isAcceptedContextCurrent = hit ? captureDropContext(hit) : undefined;
+        return (payload, payloadPoint, meta) => consumer.onPayload(payload, payloadPoint, meta, hit, isAcceptedContextCurrent);
       },
-      onPayload: (payload: DragPayloadView, point: { x: number; y: number } | null, meta: { operationId: string }, acceptedHit?: ExternalDropHit | null): void => {
+      onPayload: (payload: DragPayloadView, point: { x: number; y: number } | null, meta: Pick<DropPayloadMeta, "operationId"> & Partial<DropPayloadMeta>, acceptedHit?: ExternalDropHit | null, isAcceptedContextCurrent?: () => boolean): void => {
         onHoverZone(null);
         // 旧直接调用仍即时命中；原生会话由capturePayload冻结目标，不再命中新DOM。
         const hit = acceptedHit === undefined ? hitPane(point) : acceptedHit;
-        if (acceptedHit && !dropContextValid(acceptedHit)) {
+        if (acceptedHit && !(isAcceptedContextCurrent?.() ?? dropContextValid(acceptedHit))) {
           void discardOperation(meta.operationId, "files-workspace-context-changed");
           showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
+          return;
+        }
+        if (hit?.addressDraft !== undefined) {
+          void resolveAddressDrop(hit).then((target) => {
+            if (target) consumer.onPayload(payload, point, meta, target);
+            else void discardOperation(meta.operationId, "files-workspace-invalid-address");
+          });
           return;
         }
         // 最终目录：鼠标下的子文件夹 > 窗格当前目录；都没有时才是「没有落点」。
@@ -1923,25 +2247,25 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         // 网页图片：浏览器只给 HTML/URL，没有本地文件；拖进窗格即保存到该目录。
         const imageUrl = imageUrlOf(payload);
         if (imageUrl) {
-          if (!dir) {
+          if (!hit || !dir) {
             void discardOperation(meta.operationId, "files-workspace-no-pane");
             showToast(t("fw.error.dropOutside"), { kind: "warning" });
             return;
           }
           void discardOperation(meta.operationId, "files-workspace-image-url");
-          void saveWebRemoteInto(dir, imageUrl, "image");
+          void saveWithDropReveal(hit, dir, (onSaved) => saveWebRemoteInto(dir, imageUrl, "image", onSaved));
           return;
         }
         // 明确带文件后缀的链接（pdf/zip/docx…）：下载后落盘到该目录。
         const fileUrl = fileUrlOf(payload);
         if (fileUrl) {
-          if (!dir) {
+          if (!hit || !dir) {
             void discardOperation(meta.operationId, "files-workspace-no-pane");
             showToast(t("fw.error.dropOutside"), { kind: "warning" });
             return;
           }
           void discardOperation(meta.operationId, "files-workspace-file-url");
-          void saveWebRemoteInto(dir, fileUrl, "file");
+          void saveWithDropReveal(hit, dir, (onSaved) => saveWebRemoteInto(dir, fileUrl, "file", onSaved));
           return;
         }
         if (payload.kind === "local-files" && payload.paths.length) {
@@ -1952,9 +2276,9 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
           }
           if (!dir) {
             if (payload.paths.length === 1) {
-              void openFolderIntoEmptyPane(hit, payload.paths[0]).then((ok) => {
-                if (!ok) showToast(t("fw.error.dropOutside"), { kind: "warning" });
-                void discardOperation(meta.operationId, "files-workspace-opened-folder");
+              void openFolderIntoEmptyPane(hit, payload.paths[0]).then((result) => {
+                if (result === "invalid") showToast(t("fw.error.dropOutside"), { kind: "warning" });
+                void discardOperation(meta.operationId, `files-workspace-empty-pane-${result}`);
               });
             } else {
               void discardOperation(meta.operationId, "files-workspace-empty-pane-files");
@@ -1963,7 +2287,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             return;
           }
           // 外部来源恒为复制语义：绝不删用户源文件；消费后释放后端会话。
-          void requestTransfer(payload.paths, dir, "copy").then(() =>
+          void copyExternalFiles(payload.paths, hit, dir).then(() =>
             discardOperation(meta.operationId, "files-workspace-committed"),
           );
           return;
@@ -1971,12 +2295,16 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         // 图片字节 / 虚拟文件 / 混合载荷里的文件分项：内容已在后端暂存区，
         // 前端只传 operationId，写进当前窗格目录（复制 + 同名自动重命名）。
         if (canDropToDirectory(payload)) {
-          if (!dir) {
+          if (!hit || !dir) {
             void discardOperation(meta.operationId, "files-workspace-no-pane");
             showToast(t("fw.error.dropOutside"), { kind: "warning" });
             return;
           }
-          void commitPayloadInto(dir, meta.operationId);
+          // 后端的 skipped 已包含有明细的读取失败。只在缺少计数时回退到失败明细数。
+          const stagingSkipped = payload.kind === "mixed"
+            ? (meta.skipped && meta.skipped > 0 ? meta.skipped : (meta.failures?.length ?? 0))
+            : 0;
+          void saveWithDropReveal(hit, dir, (onSaved) => commitPayloadInto(dir, meta.operationId, stagingSkipped, onSaved));
           return;
         }
         void discardOperation(meta.operationId, "files-workspace-unsupported-kind");
@@ -1985,34 +2313,39 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     };
     const unregister = registerFileDropConsumer(consumer);
     return () => {
+      consuming = false;
       unregister();
     };
-  }, [commitPayloadInto, requestTransfer, pageActive, saveWebRemoteInto, showToast, store, t]);
+  }, [commitPayloadInto, onHoverZone, pageActive, pickFailureText, requestTransfer, saveWebRemoteInto, showToast, store, t]);
 
   /**
    * Ctrl+A：选择整个目录（Windows 资源管理器语义），不是“只选缓存已加载部分”。
-   * 已加载完整时同步完成；存在分页时显示真实已加载数量与取消入口，超过上限则中止
+   * 缓存与分页共用完整性和条数校验；需要读取时显示真实进度，超过上限则中止
    * 且不改变原选择。所有路径由 `joinPath` 生成，与 FileList 行键一致。
    */
   const selectAllInDir = useCallback(
-    async (paneId: string, dirPath: string, showHidden: boolean) => {
+    async (paneId: string, tabId: string, dirPath: string, showHidden: boolean) => {
       if (!dirPath || selectAllAbortRef.current) return;
       const cached = getDirState(dirPath, showHidden);
-      if (cached.listing && !cached.hasMore && !cached.loading) {
-        const paths = cached.listing.map((entry) => joinPath(dirPath, entry.name));
-        store.getState().setSelection(paneId, paths, paths[0] ?? null);
-        showToast(t("fw.selectAll.done", { count: paths.length }), { kind: "success" });
-        return;
-      }
 
       const controller = new AbortController();
-      selectAllAbortRef.current = controller;
-      setSelectAllProgress({
-        path: dirPath,
-        loaded: cached.listing?.length ?? 0,
-        pages: 0,
-        cancelling: false,
+      const stateKey = store.getState().stateKey;
+      const stopWatching = store.subscribe((state) => {
+        const tab = state.panes[paneId]?.tabs.find((item) => item.tabId === tabId);
+        if (state.stateKey !== stateKey || state.activePaneId !== paneId ||
+            state.panes[paneId]?.activeTabId !== tabId || !tab ||
+            !samePath(tab.path, dirPath) || tab.showHidden !== showHidden || tab.groupField ||
+            paneFilterActive({ query: tab.search, filter: tab.filter ?? "all" })) controller.abort();
       });
+      selectAllAbortRef.current = controller;
+      if (!cached.listing || cached.hasMore || cached.truncated || cached.loading || cached.error) {
+        setSelectAllProgress({
+          path: dirPath,
+          loaded: cached.listing?.length ?? 0,
+          pages: 0,
+          cancelling: false,
+        });
+      }
       try {
         const result = await loadAllDir(dirPath, showHidden, {
           signal: controller.signal,
@@ -2038,17 +2371,54 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
           });
         }
       } finally {
+        stopWatching();
         if (selectAllAbortRef.current === controller) selectAllAbortRef.current = null;
         setSelectAllProgress(null);
       }
     },
-    [showToast, t],
+    [showToast, store, t],
   );
+  useEffect(() => () => { selectAllAbortRef.current?.abort(); }, [pageActive, source, project?.id]);
+
+  // 记录操作上下文的变更，连切走又切回也不复用旧请求。
+  useLayoutEffect(() => {
+    const unsubscribe = store.subscribe((next, prev) => {
+      if (next.stateKey !== prev.stateKey) dropScopeEpoch.current += 1;
+      for (const paneId of new Set([...Object.keys(prev.panes), ...Object.keys(next.panes)])) {
+        const previous = prev.panes[paneId];
+        const current = next.panes[paneId];
+        if (!current) {
+          dropPaneEpochs.current.delete(paneId);
+          continue;
+        }
+        const oldPath = previous?.tabs.find((tab) => tab.tabId === previous.activeTabId)?.path;
+        const newPath = current.tabs.find((tab) => tab.tabId === current.activeTabId)?.path;
+        if (!previous || previous.activeTabId !== current.activeTabId || !samePath(oldPath ?? "", newPath ?? "")) {
+          dropPaneEpochs.current.set(paneId, ++nextDropPaneEpoch.current);
+        }
+      }
+      const before = prev.panes[prev.activePaneId];
+      const after = next.panes[next.activePaneId];
+      const beforePath = before?.tabs.find((tab) => tab.tabId === before.activeTabId)?.path;
+      const afterPath = after?.tabs.find((tab) => tab.tabId === after.activeTabId)?.path;
+      if (next.stateKey !== prev.stateKey || next.activePaneId !== prev.activePaneId ||
+          before?.activeTabId !== after?.activeTabId || beforePath !== afterPath) {
+        fileActionContextEpoch.current += 1;
+      }
+    });
+    return () => {
+      unsubscribe();
+      fileActionContextEpoch.current += 1;
+      dropScopeEpoch.current += 1;
+      dropPaneEpochs.current.clear();
+    };
+  }, [store, pageActive, source, project?.id]);
 
   // ── 键盘快捷键（活动窗格）───────────────────────────────────────────
   useEffect(() => {
     if (!pageActive) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || (e.target instanceof Element && e.target.closest('[role="menu"]'))) return;
       const target = e.target as HTMLElement | null;
       const inEditor =
         target &&
@@ -2085,9 +2455,12 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
           return;
         }
       }
-      // 布局撤销/重做（只回滚布局与标签分配，绝不回滚真实文件操作）。
+      // 当前目录有可撤销的删除时优先处理，布局编辑仍沿用布局历史。
       if (mod && (e.key === "z" || e.key === "Z") && !e.shiftKey) {
         e.preventDefault();
+        const paneId = store.getState().activePaneId;
+        const unhandled = window.dispatchEvent(new CustomEvent(FW_EVENT.undoDelete, { detail: paneId, cancelable: true }));
+        if (!unhandled) return;
         if (!store.getState().undoLayout()) showToast(t("fw.layout.nothingToUndo"), { kind: "info" });
         return;
       }
@@ -2160,39 +2533,28 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       const pane = s.panes[paneId];
       const tab = pane?.tabs.find((x) => x.tabId === pane?.activeTabId);
       if (!tab) return;
-      const selection = s.selection[paneId]?.paths ?? [];
+      const selection = (s.selection[paneId]?.paths ?? []).filter((p) => samePath(parentOf(p) ?? "", tab.path));
       if (mod && (e.key === "a" || e.key === "A")) {
         e.preventDefault();
-        // Ctrl+A = 整个目录，不是当前缓存里的已加载分页；多页加载有进度/取消/上限。
-        void selectAllInDir(paneId, tab.path, tab.showHidden);
-      } else if (mod && (e.key === "c" || e.key === "C") && selection.length) {
+        if (tab.groupField || paneFilterActive({ query: tab.search, filter: tab.filter ?? "all" })) {
+          window.dispatchEvent(new CustomEvent<FwEventDetailMap["selectAllVisible"]>(FW_EVENT.selectAllVisible, {
+            detail: { paneId, tabId: tab.tabId, dir: tab.path },
+          }));
+        } else {
+          // 普通目录仍跨分页全选；搜索、筛选和分组不允许降级为整目录全选。
+          void selectAllInDir(paneId, tab.tabId, tab.path, tab.showHidden);
+        }
+      } else if (mod && /^[cx]$/i.test(e.key) && selection.length) {
         e.preventDefault();
-        // 记录复制时刻的系统序列号（只读元数据，FW-FILE-005）：粘贴时做最近写入
-        // 来源判断。序列号 IPC 失败时省略该字段——粘贴侧对「未知」按内部优先处理。
-        void clipboardSequenceNow()
-          .catch(() => null)
-          .then((seq) => {
-            setFwClipboard({
-              mode: "copy",
-              paths: [...selection],
-              sourcePaneId: paneId,
-              sysSeqAtSet: seq ?? undefined,
-            });
-            showToast(t("fw.report.clipCopy", { count: selection.length }), { kind: "info" });
-          });
-      } else if (mod && (e.key === "x" || e.key === "X") && selection.length) {
-        e.preventDefault();
-        void clipboardSequenceNow()
-          .catch(() => null)
-          .then((seq) => {
-            setFwClipboard({
-              mode: "cut",
-              paths: [...selection],
-              sourcePaneId: paneId,
-              sysSeqAtSet: seq ?? undefined,
-            });
-            showToast(t("fw.report.clipCut", { count: selection.length }), { kind: "info" });
-          });
+        const mode = e.key.toLowerCase() === "x" ? "cut" : "copy";
+        // 同步提交用户意图；异步读取的系统序列号只能补记到该批次。
+        setFwClipboard({ mode, paths: selection, sourcePaneId: paneId });
+        const paths = getFwClipboard()?.paths;
+        if (paths) void clipboardSequenceNow().then((seq) => {
+          if (seq != null) stampFwClipboardSequence(paths, seq);
+        }).catch(() => {});
+        showToast(t(mode === "cut" ? "fw.report.clipCut" : "fw.report.clipCopy",
+          { count: selection.length }), { kind: "info" });
       } else if (mod && (e.key === "v" || e.key === "V")) {
         // 可编辑目标（重命名输入等）不接管 Ctrl+V。
         if (inEditor) return;
@@ -2200,19 +2562,28 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         // 拦截决策必须同步做出：内部剪贴板非空才 preventDefault；纯系统来源是
         // 异步探测，无内部载荷时不拦截默认行为（FW-FILE-005 ⑫）。
         if (clip?.paths.length) e.preventDefault();
+        const epoch = fileActionContextEpoch.current;
+        const isCurrent = () => {
+          const current = (store.getState().selection[paneId]?.paths ?? [])
+            .filter((p) => samePath(parentOf(p) ?? "", tab.path));
+          return fileActionContextEpoch.current === epoch &&
+            current.length === selection.length && current.every((p, i) => p === selection[i]);
+        };
         void (async () => {
-          const target = await pasteTargetDir(paneId, tab.path);
-          await resolvePasteSource(target);
+          const target = await pasteTargetDir(paneId, tab.path, selection);
+          if (!isCurrent()) return;
+          if (!target) {
+            showToast(t("fw.paste.selectionUnavailable"), { kind: "warning" });
+            return;
+          }
+          await resolvePasteSource(target, isCurrent);
         })();
-      } else if (e.shiftKey && e.key === "Delete" && selection.length) {
-        // 永久删除：独立入口 + 独立确认（不得混入回收站语义）。
+      } else if (e.key === "Delete" && selection.length && !mod && !e.altKey && !s.layoutEditMode) {
         e.preventDefault();
-        deletePathsRef.current = [...selection];
-        setDeletePermanent(true);
-        setDeleteOpen(true);
-      } else if (e.key === "Delete" && selection.length) {
-        e.preventDefault();
-        void fsDeleteWithConfirm();
+        // 单次意图自带操作模式；鼠标和快捷键进入同一个窗格确认/撤销链路。
+        window.dispatchEvent(new CustomEvent<FwEventDetailMap["requestDelete"]>(FW_EVENT.requestDelete, {
+          detail: { paneId, paths: [...selection], permanent: e.shiftKey },
+        }));
       } else if (e.key === "F2" && selection.length === 1) {
         e.preventDefault();
         window.dispatchEvent(new CustomEvent(FW_EVENT.rename, { detail: { paneId, path: selection[0] } }));
@@ -2227,17 +2598,6 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageActive, hydrated, activePaneId, requestTransfer, resolvePasteSource, pasteTargetDir, quickTransfer, previewRequest, togglePreviewPane, selectAllInDir]);
-
-  // Delete 的确认语义（键盘触发时复用 ConfirmDialog）。
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const deletePathsRef = useRef<string[]>([]);
-  async function fsDeleteWithConfirm() {
-    const s = store.getState();
-    const selection = s.selection[s.activePaneId]?.paths ?? [];
-    if (!selection.length) return;
-    deletePathsRef.current = [...selection];
-    setDeleteOpen(true);
-  }
 
   // F2 重命名由 FilePane 直接监听 taskdock-fw-rename 打开对话框（不用
   // window.prompt：WebView2 禁用脚本对话框时静默返回 null，且不符组件层规范）。
@@ -2362,23 +2722,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   };
 
   // ── 打开文件夹（原生选择器 + 多种落点）────────────────────────────────
-  /** 目录校验失败 → 同一份可读文案（对话框行内与 toast 共用，R2 增加分类原因）。 */
-  const pickFailureText = (result: Extract<PickFolderResult, { status: "invalid" }>): string => {
-    switch (result.reason) {
-      case "notFound":
-        return t("fw.pick.notFound", { path: result.path });
-      case "notDir":
-        return t("fw.pick.notDir", { path: result.path });
-      case "denied":
-        return t("fw.pick.denied", { path: result.path });
-      case "unreachable":
-        return t("fw.pick.unreachable", { path: result.path });
-      case "invalid":
-        return t("fw.pick.invalidPath", { path: result.path });
-      default:
-        return t("fw.pick.unreadable", { path: result.path, error: result.message ?? "" });
-    }
-  };
+  useMenuTransfer(pageActive && source === "files", project?.id, openTransferPicker, requestTransfer, pickFailureText);
 
   const reportPickFailure = (result: Extract<PickFolderResult, { status: "invalid" }>) => {
     setPickError(pickFailureText(result));
@@ -2414,12 +2758,19 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     if (pickBusy) return;
     setPickBusy(true);
     setPickError(null);
+    const stateKey = store.getState().stateKey;
+    const dialogRequest = fromDialog ? ++folderDialogRequest.current : null;
+    const toolbarScope = toolbarFolderScope.current;
     try {
       const current =
         store.getState().panes[paneId]?.tabs.find(
           (x) => x.tabId === store.getState().panes[paneId]?.activeTabId,
         )?.path ?? "";
       const result = await pickFolder({ title: t("fw.dialog.openFolder"), defaultPath: current || project?.rootPath || undefined });
+      if (store.getState().stateKey !== stateKey) return;
+      if (dialogRequest !== null
+        ? dialogRequest !== folderDialogRequest.current
+        : toolbarScope !== toolbarFolderScope.current) return;
       if (result.status === "cancelled") return; // 取消：保持当前标签与布局不变
       if (result.status === "invalid") {
         reportPickFailure(result);
@@ -2437,7 +2788,10 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     if (!openFolder) return;
     const typed = openFolderPath.trim();
     if (!typed) return;
+    const stateKey = store.getState().stateKey;
+    const request = ++folderDialogRequest.current;
     const result = await validateFolderPath(typed);
+    if (request !== folderDialogRequest.current || store.getState().stateKey !== stateKey) return;
     if (result.status === "invalid") {
       reportPickFailure(result);
       return;
@@ -2592,16 +2946,11 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   return (
     <div className={`fw-root${source === "recycle" ? " is-recycle-source" : ""}`} ref={rootRef}>
       {/* 顶部工具栏（不重复 Shell 既有功能） */}
-      <FilesWorkspaceToolbar
-        source={source}
-        project={project}
-        projectScoped={projectScoped}
+      <FilesWorkspaceToolbar source={source} project={project} projectScoped={projectScoped} onSource={setSource}
         onScope={(scope) => {
           scopeTouchedRef.current = true;
           setViewScope(scope);
-        }}
-        onSource={setSource}
-      >
+        }}>
         {/* 垃圾桶拖放落点紧邻「文件/回收站」导航（架构 §2.5.4）；打开回收站
             由上面的 Tabs 负责，组件只承担拖放删除语义。回收站数据源下没有文件拖拽。 */}
         {source === "files" && <TrashDropTarget enabled />}
@@ -2836,7 +3185,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         <div className="fw-workarea-main">
         {source === "recycle" ? (
           <Suspense fallback={<div className="fw-pane-loading" role="status" />}>
-            <RecycleWorkspaceView />
+            <RecycleWorkspaceView onInlineJobChange={setInlineRecycleJobId} />
           </Suspense>
         ) : maximizedPaneId && panes[maximizedPaneId] ? (
           <SplitRender
@@ -2848,6 +3197,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             onHoverZone={onHoverZone}
             layoutEditMode={false}
             projectRoot={viewDefaultRoot}
+            projectId={project?.id}
             onPreviewSelectionChange={handlePreviewSelectionChange}
             renderInspector={inspectorSlot}
           />
@@ -2861,6 +3211,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             onHoverZone={onHoverZone}
             layoutEditMode={layoutEditMode}
             projectRoot={viewDefaultRoot}
+            projectId={project?.id}
             onPreviewSelectionChange={handlePreviewSelectionChange}
             renderInspector={inspectorSlot}
           />
@@ -2974,13 +3325,10 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         open={openFolder !== null}
         onClose={() => setOpenFolder(null)}
         title={t("fw.dialog.openFolder")}
-        size="sm"
+        size="lg"
         ariaLabel={t("fw.dialog.openFolder")}
         footer={
           <>
-            <button type="button" className="btn" onClick={() => setOpenFolder(null)}>
-              {t("common.cancel")}
-            </button>
             <button
               type="button"
               className="btn primary"
@@ -2989,10 +3337,14 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             >
               {t("fw.dialog.openByPath")}
             </button>
+            <button type="button" className="btn" onClick={() => setOpenFolder(null)}>
+              {t("common.cancel")}
+            </button>
           </>
         }
       >
         <div className="fw-open-folder">
+          <div className="fw-open-folder-controls">
           <div className="fw-open-modes" role="radiogroup" aria-label={t("fw.toolbar.openMode")}>
             {(
               [
@@ -3053,57 +3405,68 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
               {pickError}
             </p>
           )}
+          </div>
 
-          {recentDirs.length > 0 && (
-            <div className="fw-dir-section">
-              <span className="fw-empty-label">{t("fw.pane.recentDirs")}</span>
-              {recentDirs.map((path) => (
+          <div className="fw-open-folder-content">
+          <OpenFolderLocations
+            key={JSON.stringify([viewStateKey, project?.id, openFolder?.paneId])}
+            pinnedDirs={pinnedDirs}
+            onOpen={openFolderFromDialog}
+            onPin={(path) => store.getState().togglePinnedDir(path)}
+            browser={{
+              initialPath: folderTab?.path || viewDefaultRoot || "",
+              showHidden: folderTab?.showHidden ?? false,
+              draftPath: openFolderPath,
+              onPick: (path) => {
+                setFolderPath(path);
+                setPickError(null);
+              },
+            }}
+          >
+            {recentDirs.length > 0 && (
+              <div className="fw-dir-section">
+                <span className="fw-empty-label">{t("fw.pane.recentDirs")}</span>
+                {recentDirs.map((path) => (
+                  <DirRow
+                    key={path}
+                    path={path}
+                    pinned={pinnedDirs.some((pinnedPath) => samePath(pinnedPath, path))}
+                    onOpen={() => openFolderFromDialog(path)}
+                    onPin={() => store.getState().togglePinnedDir(path)}
+                  />
+                ))}
+              </div>
+            )}
+
+            {pinnedDirs.length > 0 && (
+              <div className="fw-dir-section">
+                <span className="fw-empty-label">{t("fw.pane.pinnedDirs")}</span>
+                {pinnedDirs.map((path) => (
+                  <DirRow
+                    key={path}
+                    path={path}
+                    pinned
+                    onOpen={() => openFolderFromDialog(path)}
+                    onPin={() => store.getState().togglePinnedDir(path)}
+                  />
+                ))}
+              </div>
+            )}
+
+            {project?.rootPath && (
+              <div className="fw-dir-section">
+                <span className="fw-empty-label">{t("fw.pane.projectRoot")}</span>
                 <DirRow
-                  key={path}
-                  path={path}
-                  pinned={pinnedDirs.some((p) => p.toLowerCase() === path.toLowerCase())}
-                  onOpen={() => openFolderFromDialog(path)}
-                  onPin={() => store.getState().togglePinnedDir(path)}
+                  path={project.rootPath}
+                  name={project.name}
+                  pinned={pinnedDirs.some((pinnedPath) => samePath(pinnedPath, project.rootPath!))}
+                  onOpen={() => openFolderFromDialog(project.rootPath!)}
+                  onPin={() => store.getState().togglePinnedDir(project.rootPath!)}
                 />
-              ))}
-            </div>
-          )}
-
-          {pinnedDirs.length > 0 && (
-            <div className="fw-dir-section">
-              <span className="fw-empty-label">{t("fw.pane.pinnedDirs")}</span>
-              {pinnedDirs.map((path) => (
-                <DirRow
-                  key={path}
-                  path={path}
-                  pinned
-                  onOpen={() => openFolderFromDialog(path)}
-                  onPin={() => store.getState().togglePinnedDir(path)}
-                />
-              ))}
-            </div>
-          )}
-
-          {project?.rootPath && (
-            <div className="fw-dir-section">
-              <span className="fw-empty-label">{t("fw.pane.projectRoot")}</span>
-              <DirRow
-                path={project.rootPath}
-                name={project.name}
-                pinned={pinnedDirs.some((p) => p.toLowerCase() === project.rootPath!.toLowerCase())}
-                onOpen={() => openFolderFromDialog(project.rootPath!)}
-                onPin={() => store.getState().togglePinnedDir(project.rootPath!)}
-              />
-            </div>
-          )}
-
-          {openFolder && (
-            <OpenFolderLocations
-              pinnedDirs={pinnedDirs}
-              onOpen={openFolderFromDialog}
-              onPin={(path) => store.getState().togglePinnedDir(path)}
-            />
-          )}
+              </div>
+            )}
+          </OpenFolderLocations>
+          </div>
         </div>
       </Dialog>
 
@@ -3181,63 +3544,6 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
           <p className="fw-select-all-hint">{t("fw.selectAll.hint")}</p>
         </div>
       </Dialog>
-
-      {/* 键盘 Delete 确认（回收站；Shift+Delete = 永久删除独立确认） */}
-      <ConfirmDialog
-        open={deleteOpen}
-        title={
-          deletePermanent
-            ? t("fw.dialog.deletePermanentTitle", { count: deletePathsRef.current.length })
-            : t("fw.dialog.deleteTitle", { count: deletePathsRef.current.length })
-        }
-        detail={deletePermanent ? t("fw.dialog.deletePermanentBody") : t("fw.dialog.deleteBody")}
-        confirmLabel={deletePermanent ? t("fw.dialog.deletePermanentConfirm") : t("fw.dialog.deleteConfirm")}
-        danger
-        onCancel={() => setDeleteOpen(false)}
-        onConfirm={() => {
-          const paths = [...deletePathsRef.current];
-          const permanent = deletePermanent;
-          setDeleteOpen(false);
-          setDeletePermanent(false);
-          void (async () => {
-            // 与拖拽/分栏菜单同一套语义：前端生成 operation_id，Rust 按同一 ID
-            // 写权威业务结果；这里只做结果展示，不重复上报同一故障。
-            const op = startOperation("file", "workspace_delete", {
-              component: "文件工作区",
-              metadata: { count: paths.length, permanent },
-            });
-            try {
-              op.stage("job");
-              // 与 FilePane / 垃圾桶同一路径：删除交给统一任务服务，进度与取消由队列条呈现。
-              const job = await fsDeleteJobStart(paths, permanent, op.id);
-              registerFileJob(job);
-              const { job: final, report } = await finishFileJob(job.id);
-              invalidateDirs(paths.map((p) => parentOf(p) ?? "").filter(Boolean));
-              const { outcome, succeeded } = showDeleteJobOutcome({
-                effect: permanent ? "deletePermanent" : "deleteRecycle",
-                job: final,
-                report,
-                requestedPaths: paths,
-                t,
-                showToast,
-              });
-              store.getState().removePathsFromSelections(succeeded);
-              if (outcome === "ok") op.success({ metadata: { total: job.total } });
-              else {
-                op.fail(
-                  {
-                    code: final?.failures[0]?.code ?? "FS_OP_CANCELLED",
-                    message: t("fw.queue.unfinished"),
-                  },
-                  { stage: "job", severity: "WARN" },
-                );
-              }
-            } catch (e) {
-              showToast(errorMessage(e), { kind: "error" });
-            }
-          })();
-        }}
-      />
 
       {/* 应用工作区模板：明确说明会替换当前工作现场，并允许先保存当前状态 */}
       <Dialog
@@ -3338,8 +3644,18 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
                     onClick={() => {
                       const pending = transferPicker;
                       setTransferPicker(null);
+                      const isCurrent = () => {
+                        const pane = store.getState().panes[target.paneId];
+                        const tab = pane?.tabs.find((item) => item.tabId === pane.activeTabId);
+                        return fileActionContextEpoch.current === pending.epoch &&
+                          Boolean(tab && samePath(tab.path, target.dir));
+                      };
+                      if (!isCurrent()) {
+                        showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
+                        return;
+                      }
                       lastTransferTargetRef.current = target.paneId;
-                      void requestTransfer(pending.paths, target.dir, pending.effect);
+                      void requestTransfer(pending.paths, target.dir, pending.effect, undefined, isCurrent);
                     }}
                   >
                     <span className="fw-transfer-target-icon" aria-hidden="true">
@@ -3370,6 +3686,10 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
           onConfirm={(decisions) => {
             const pending = conflictPending;
             setConflictPending(null);
+            if (pending.validateContext && !pending.validateContext()) {
+              showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
+              return;
+            }
             void applyFileDrop(pending.paths, pending.targetDir, pending.effect, "rename", decisions)
               .then(report => pending.after?.(report));
           }}
@@ -3391,12 +3711,13 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       <FolderCompareDialog
         request={compareRequest}
         onClose={() => setCompareRequest(null)}
-        onCopy={(paths, targetDir) => applyFileDrop(paths, targetDir, "copy", "rename")}
+        onCopy={(paths, targetDir) => applyFileDrop(paths, targetDir, "copy", "skip")}
       />
       <QuickPreviewDialog
         request={previewRequest}
         onClose={closePreview}
-        onReturnToPanel={previewFromPanel && previewPaneOpen ? closePreview : undefined}
+        onEdit={editPreview}
+        onReturnToPanel={previewFromPanel ? returnPreviewToPanel : undefined}
       />
       <WorkspaceSearchDialog
         open={workspaceSearchOpen}
@@ -3419,6 +3740,12 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         onDelete={deleteDuplicatePaths}
       />
       <OperationQueueBar
+        inlineEmptyJobId={source === "recycle" ? inlineRecycleJobId : null}
+        deferJobResultNotice={(job) =>
+          activeTransferNotices.current.has(job.id) ||
+          recentTransferNotices.current.has(job.id) ||
+          (unboundTransferStarts.current > 0 && (job.kind === "copy" || job.kind === "move"))
+        }
         onNotice={(message, kind) => showToast(message, { kind })}
       />
       {source === "files" && <FwCutBanner />}

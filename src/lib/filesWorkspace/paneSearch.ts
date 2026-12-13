@@ -100,9 +100,15 @@ export async function searchPaneDirectory(
   input: PaneSearchInput,
   session: FileSearchSessionController = new FileSearchSessionController(),
 ): Promise<PaneSearchResult | null> {
+  const now = Date.now();
+  const options = buildPaneSearchOptions(input, input.showHidden);
+  const recent = input.filter === "recent";
+  // 固定最近筛选的时间边界；分页耗时不能让同一次搜索逐页改变判据。
+  const acceptEntry = (entry: FsEntry) => matchesPaneEntry(entry, input, now);
   const result = await session.start({
     sources: [{ paneId: "pane-search", label: input.path, path: input.path }],
-    options: buildPaneSearchOptions(input, input.showHidden),
+    options: recent ? { ...options, modifiedWithinDays: null } : options,
+    acceptEntry: recent || input.filter === "large" ? acceptEntry : undefined,
     onProgress: input.onProgress
       ? (progress) => input.onProgress?.({ scanned: progress.filesScanned, hits: progress.hits })
       : undefined,
@@ -110,7 +116,7 @@ export async function searchPaneDirectory(
   if (!result) return null;
   const entries = result.hits
     .map((hit) => hit.entry)
-    .filter((entry) => matchesPaneEntry(entry, input));
+    .filter(acceptEntry);
   return {
     entries,
     scanned: result.filesScanned,

@@ -52,15 +52,20 @@ import {
   Trash2,
 } from "lucide-react";
 
-import DropdownMenu, { type DropdownMenuItem } from "../ui/DropdownMenu";
+import DropdownMenu from "../ui/DropdownMenu";
 import { ConfirmDialog, Dialog } from "../ui/Dialog";
 import FileList from "./FileList";
 import FilePaneMenu from "./FilePaneMenu";
+import FileArchiveDialog from "./FileArchiveDialog";
+import { useFileArchiveActions } from "./useFileArchiveActions";
+import { useUndoFileDelete } from "./useUndoFileDelete";
+import { useWindowsNewMenu } from "./useWindowsNewMenu";
+import FolderSizeSummary from "./FolderSizeSummary";
 import DetailsSummary from "./DetailsSummary";
 import { useLocale } from "../../hooks/useLocale";
 import { errorMessage } from "../../lib/errors";
 import { copyText } from "../../lib/clipboard";
-import { pathCopyText, type PathCopyIntent } from "../../lib/filesWorkspace/pathCopyText";
+import { exportPathsToSystemClipboard, supportsExplorerFileExport } from "../../lib/filesWorkspace/systemFileClipboard";
 import {
   classifyAddressInput,
   terminalSuggestions,
@@ -72,6 +77,7 @@ import { showDeleteJobOutcome } from "./fsOpFeedback";
 import {
   DIR_LOAD_LIMIT,
   DIR_LOAD_MAX_ENTRIES,
+  DIR_WATCH_PAGING_OVERLAP,
   ensureDir,
   loadMore,
   refreshDir,
@@ -89,12 +95,14 @@ import {
   searchPaneDirectory,
   type PaneFilterInput,
 } from "../../lib/filesWorkspace/paneSearch";
+import { sortDirEntries } from "../../lib/filesWorkspace/sortDirEntries";
 import { FileSearchSessionController } from "../../lib/filesWorkspace/fileSearchSession";
-import { FW_EVENT } from "../../lib/filesWorkspace/events";
+import { FW_EVENT, type FwEventDetailMap } from "../../lib/filesWorkspace/events";
 import FileEditorDialog, { type FileEditorRequest, type FileEditorTarget } from "./editor/FileEditorDialog";
 import { fileEditKind } from "./editor/fileEditKind";
 import { invalidateThumbnailDir } from "./preview/thumbnails";
 import { formatSize, CATEGORY_LABEL } from "../../lib/filesWorkspace/fileMeta";
+import { groupFileEntries, layoutFileGroups, moveBetweenGroupRows, type FileEntryGroup } from "../../lib/filesWorkspace/fileGroups";
 import {
   basename,
   breadcrumbSegments,
@@ -164,12 +172,14 @@ import {
 import { useFilesWorkspaceStore, tabTitle, type FileFilter, type FolderTab } from "../../store/useFilesWorkspaceStore";
 import { useUiStore } from "../../store/useUiStore";
 import { hasOverlay } from "../../lib/overlayStack";
+import { buildFileContextMenu, type FileMenuContext, type FileMenuSource, type FileMenuTransferTarget, type NewFileTemplate } from "./fileContextMenu";
 
 const POLL_INTERVAL_MS = 4000;
 const DRAG_THRESHOLD_PX = 6;
 
 /** 窗格完整目录搜索的 UI 状态：running 时先显示已加载部分的命中与扫描进度。 */
 interface PaneSearchUiState {
+  requestKey: string | null;
   status: "idle" | "running" | "completed" | "failed";
   entries: DirEntry[];
   scanned: number;
@@ -180,6 +190,7 @@ interface PaneSearchUiState {
 }
 
 const IDLE_PANE_SEARCH: PaneSearchUiState = {
+  requestKey: null,
   status: "idle",
   entries: [],
   scanned: 0,
@@ -205,6 +216,23 @@ const ATTRIBUTE_LABEL_KEYS = {
   normal: "fw.props.attr.normal",
 } as const;
 
+const SELECTION_CATEGORY_LABEL_KEYS = {
+  folder: "fw.filter.folder",
+  image: "fw.filter.image",
+  video: "fw.filter.video",
+  audio: "fw.filter.audio",
+  text: "fw.props.category.text",
+  doc: "fw.filter.doc",
+  sheet: "fw.filter.sheet",
+  slide: "fw.filter.slide",
+  archive: "fw.filter.archive",
+  code: "fw.filter.code",
+  data: "fw.props.category.data",
+  program: "fw.props.category.program",
+  link: "fw.props.category.link",
+  other: "fw.inspector.kindFile",
+} as const;
+
 interface Props {
   paneId: string;
   active: boolean;
@@ -217,6 +245,8 @@ interface Props {
   layoutEditMode: boolean;
   /** 当前项目根目录（空窗格「从当前项目打开」用；无项目时为 null）。 */
   projectRoot?: string | null;
+  /** 独立于 global 布局 stateKey 的当前项目身份。 */
+  projectId?: string | null;
   /**
    * 活动窗格的选择变化 → 右侧预览检查器。
    * 只上报「选中了什么」，不读文件内容；非活动窗格不回调（避免旧窗格覆盖新选择）。
@@ -240,6 +270,12 @@ interface PendingOp {
   path?: string;
   /** 删除确认的选区快照：菜单项执行后 menu 关闭、menuSelection 归零，必须在此固化目标。 */
   paths?: string[];
+  permanent?: boolean;
+  deleteScope?: string;
+  deletePreview?: FwEventDetailMap["requestDelete"]["preview"];
+  /** 命名事务固定来源；切到其他窗格不改变写入目录。 */
+  source?: FileMenuSource;
+  projectIdentity?: string;
 }
 
 /** 目录校验原因 → 地址栏行内错误。 */
@@ -378,6 +414,7 @@ function DropPreview({ zone }: { zone: FwDropZone }) {
     );
   }
   if (zone.type === "center") {
+    if (zone.addressBar) return null;
     const st = drag;
     if (st.payload?.kind === "files") {
       const accepted = filterTransferablePaths(st.payload.paths, zone.dir);
@@ -416,6 +453,37 @@ function DropPreview({ zone }: { zone: FwDropZone }) {
   return null;
 }
 
+/**
+ * 可见列表是否与上一次上报的快照同序同项。
+ *
+ * 目录轮询会重建 listing（数组与条目对象身份都变），只用目标+统计签名去重会漏掉
+ * 「排序/过滤/隐藏文件变化」——这些变化不改变当前选中项，却会改变快速预览的
+ * 上一个/下一个顺序。这里做字段级比较：顺序相同就不重复上报，成本低于一次渲染。
+ */
+function sameVisibleOrder(
+  previous: readonly FsEntry[] | null,
+  next: readonly FsEntry[],
+): boolean {
+  if (previous === next) return true;
+  if (!previous || previous.length !== next.length) return false;
+  for (let i = 0; i < next.length; i += 1) {
+    const left = previous[i];
+    const right = next[i];
+    if (left === right) continue;
+    if (
+      !left ||
+      !right ||
+      left.name !== right.name ||
+      left.kind !== right.kind ||
+      left.size !== right.size ||
+      left.modifiedMs !== right.modifiedMs
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export default function FilePane({
   paneId,
   pageActive,
@@ -423,6 +491,7 @@ export default function FilePane({
   dropHint,
   layoutEditMode,
   projectRoot,
+  projectId,
   onPreviewSelectionChange,
   renderInspector,
 }: Props) {
@@ -430,6 +499,10 @@ export default function FilePane({
   const showToast = useUiStore((s) => s.showToast);
 
   const pane = useFilesWorkspaceStore((s) => s.panes[paneId]);
+  const tab: FolderTab | null = pane?.tabs.find((x) => x.tabId === pane.activeTabId) ?? null;
+  const activeTabId = pane?.activeTabId ?? null;
+  const dirPath = tab?.path ?? "";
+  const showHidden = tab?.showHidden ?? false;
   const isActivePane = useFilesWorkspaceStore((s) => s.activePaneId === paneId);
   const selection = useFilesWorkspaceStore((s) => s.selection[paneId]);
   // 文件剪贴板：唯一权威在 interactions.ts 模块级单例，这里经 useSyncExternalStore
@@ -447,6 +520,15 @@ export default function FilePane({
   }, [paneCount]);
 
   const store = useFilesWorkspaceStore;
+  const projectIdentity = JSON.stringify([projectId ?? null, projectRoot ?? null]);
+  const projectIdentityRef = useRef(projectIdentity);
+  projectIdentityRef.current = projectIdentity;
+  const menuAvailableRef = useRef(pageActive && !layoutEditMode);
+  menuAvailableRef.current = pageActive && !layoutEditMode;
+  const createRevealEpoch = useRef(0);
+  useLayoutEffect(() => () => {
+    createRevealEpoch.current += 1;
+  }, [activeTabId, dirPath, isActivePane, layoutEditMode, pageActive, paneId, projectIdentity, workspaceScope]);
 
   const [dirState, setDirState] = useState<DirState | null>(null);
   const [pathEdit, setPathEdit] = useState<string | null>(null);
@@ -462,6 +544,14 @@ export default function FilePane({
   const [suggestDismissed, setSuggestDismissed] = useState(false);
   /** 提交事务身份：每次取消/重新进入编辑都会递增，旧异步结果据此丢弃。 */
   const addressEditTokenRef = useRef(0);
+  const recentNavigationRef = useRef(0);
+  const cancelBrowseRef = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => () => {
+    recentNavigationRef.current += 1;
+  }, [activeTabId, dirPath, pageActive, paneId, projectIdentity, workspaceScope]);
+  useLayoutEffect(() => () => {
+    cancelBrowseRef.current?.();
+  }, [pageActive, layoutEditMode, paneId, projectIdentity]);
   /** 在途保护（同步判定，避免同一帧内重复进入）。 */
   const addressPendingRef = useRef(false);
 
@@ -497,18 +587,104 @@ export default function FilePane({
   const dialogNameRef = useRef<HTMLInputElement | null>(null);
   /** Ctrl+L 进入编辑态时全选路径；鼠标点击进入不强制全选（02 §2.2）。 */
   const selectAllOnOpenRef = useRef(false);
-  const [menu, setMenu] = useState<{ x: number; y: number; entry: FsEntry | null } | null>(null);
+  const [menu, setMenu] = useState<FileMenuContext | null>(null);
+  const menuSessionRef = useRef(0);
   /** 空态窗格专用右键菜单位置：与正常目录的 menu 分离，避免两套菜单互相污染。 */
   const [emptyMenu, setEmptyMenu] = useState<{ x: number; y: number } | null>(null);
   const [dialog, setDialog] = useState<PendingOp | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const [dialogInput, setDialogInput] = useState("");
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [dialogBusy, setDialogBusy] = useState(false);
+  const dialogBusyRef = useRef(false);
   const [propsData, setPropsData] = useState<FsStat | null>(null);
+  const propsRequestRef = useRef(0);
+  useLayoutEffect(() => {
+    setPropsData(null);
+    return () => { propsRequestRef.current += 1; };
+  }, [activeTabId, dirPath, pageActive, paneId, projectIdentity, workspaceScope]);
   const [selectionInfoOpen, setSelectionInfoOpen] = useState(false);
   const [editorRequest, setEditorRequest] = useState<FileEditorRequest | null>(null);
-  const [deletePermanent, setDeletePermanent] = useState(false);
+  useEffect(() => {
+    if (!pageActive || layoutEditMode || editorRequest) return;
+    const onRequest = (event: Event) => {
+      const detail = (event as CustomEvent<FwEventDetailMap["requestEdit"]>).detail;
+      if (detail?.paneId !== paneId || store.getState().activePaneId !== paneId
+        || !samePath(detail.dir, dirPath) || !samePath(parentOf(detail.path) ?? "", dirPath)) return;
+      setEditorRequest({ requestId: crypto.randomUUID(), path: detail.path, kind: detail.kind, files: detail.files, fromPreview: true });
+      event.preventDefault();
+    };
+    window.addEventListener(FW_EVENT.requestEdit, onRequest);
+    return () => window.removeEventListener(FW_EVENT.requestEdit, onRequest);
+  }, [pageActive, layoutEditMode, editorRequest, paneId, dirPath, store]);
   /** 键盘/鼠标焦点文件：允许「一个焦点 + 多个选中」；与 selection.paths 分离。 */
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
+  type DropSaved = FwEventDetailMap["dropSaved"] & {
+    workspaceScope: string;
+    projectIdentity: string;
+    createEpoch?: number;
+  };
+  type DropFeedbackItem = { receipt: DropSaved; path: string };
+  const [receivedDrops, setReceivedDrops] = useState<DropFeedbackItem[]>([]);
+  const [latestDrop, setLatestDrop] = useState<DropSaved | null>(null);
+  const dropTimers = useRef(new Map<DropFeedbackItem, { timer: number; started: boolean }>());
+  const scheduleDropExpiry = useCallback((item: DropFeedbackItem, started: boolean) => {
+    const timers = dropTimers.current;
+    const previous = timers.get(item);
+    if (previous) window.clearTimeout(previous.timer);
+    const timer = window.setTimeout(() => {
+      timers.delete(item);
+      setReceivedDrops((items) => items.filter((current) => current !== item));
+    }, started ? 2400 : 5000);
+    timers.set(item, { timer, started });
+  }, []);
+  const enqueueSavedPathFeedback = useCallback((receipt: DropSaved) => {
+    const additions = [...new Set(receipt.paths)].map((path) => ({ receipt, path }));
+    if (additions.length === 0) return;
+    for (const item of additions) scheduleDropExpiry(item, false);
+    setReceivedDrops((items) => [...items, ...additions]);
+    setLatestDrop(receipt);
+  }, [scheduleDropExpiry]);
+  useEffect(() => {
+    const timers = dropTimers.current;
+    const onDropSaved = (event: Event) => {
+      const detail = (event as CustomEvent<FwEventDetailMap["dropSaved"]>).detail;
+      if (detail?.paneId !== paneId) return;
+      enqueueSavedPathFeedback({
+        ...detail,
+        workspaceScope: store.getState().stateKey,
+        projectIdentity: projectIdentityRef.current,
+      });
+    };
+    window.addEventListener(FW_EVENT.dropSaved, onDropSaved);
+    return () => {
+      window.removeEventListener(FW_EVENT.dropSaved, onDropSaved);
+      for (const { timer } of timers.values()) window.clearTimeout(timer);
+      timers.clear();
+    };
+  }, [paneId, enqueueSavedPathFeedback, store]);
+  const createEpoch = createRevealEpoch.current;
+  const matchingDrops = useMemo(() => pageActive ? receivedDrops.filter(({ receipt }) =>
+    receipt.workspaceScope === workspaceScope && receipt.projectIdentity === projectIdentity &&
+    receipt.paneId === paneId && receipt.tabId === tab?.tabId && samePath(receipt.dir, dirPath) &&
+    (receipt.createEpoch === undefined || (receipt.createEpoch === createEpoch && isActivePane && !layoutEditMode))) : [],
+  [pageActive, receivedDrops, workspaceScope, projectIdentity, paneId, tab?.tabId, dirPath, createEpoch, isActivePane, layoutEditMode]);
+  // 所有尚未过期的批次都高亮，仅最新一批请求定位，旧批次到期不重复滚动。
+  const receivedDrop = latestDrop && matchingDrops.some(({ receipt }) => receipt === latestDrop) ? latestDrop : null;
+  const savedDropPaths = receivedDrop?.paths;
+  const savedDropHighlightPaths = useMemo(() => matchingDrops.map(({ path }) => path), [matchingDrops]);
+  const dropPageAttempts = useRef({ receipt: latestDrop, count: 0 });
+  useEffect(() => {
+    if (dropPageAttempts.current.receipt !== latestDrop) dropPageAttempts.current = { receipt: latestDrop, count: 0 };
+    if (!savedDropPaths || !dirState?.hasMore || dirState.loading || dirState.error || dirState.watchPagingInvalidated ||
+        dropPageAttempts.current.count >= 2 || !samePath(dirState.path, dirPath)) return;
+    const names = new Set(savedDropPaths.map(basename));
+    for (const item of dirState.listing ?? []) names.delete(item.name);
+    if (names.size === 0) return;
+    dropPageAttempts.current.count += 1;
+    loadMore(dirPath, showHidden);
+  }, [dirPath, dirState, latestDrop, savedDropPaths, showHidden]);
+  const archive = useFileArchiveActions(projectIdentity, pageActive && !layoutEditMode, setFocusedPath);
   const [gridCols, setGridCols] = useState(1);
   /** 关闭区域被容量阻止：列出待安置标签，让用户明确选择而不是静默丢弃。 */
   const [closePrompt, setClosePrompt] = useState<{
@@ -562,10 +738,22 @@ export default function FilePane({
     return () => observer.disconnect();
   }, [hasInspector]);
 
-  const tab: FolderTab | null = pane?.tabs.find((x) => x.tabId === pane.activeTabId) ?? null;
-  const activeTabId = pane?.activeTabId ?? null;
-  const dirPath = tab?.path ?? "";
-  const showHidden = tab?.showHidden ?? false;
+  const namingSource = (): FileMenuSource | null => {
+    const current = store.getState();
+    const currentPane = current.panes[paneId];
+    const currentTab = currentPane?.tabs.find((item) => item.tabId === currentPane.activeTabId);
+    return currentTab?.path ? { stateKey: current.stateKey, paneId, tabId: currentTab.tabId, dir: currentTab.path } : null;
+  };
+  const openNameDialog = (kind: "newDir" | "newFile" | "rename", name: string, path?: string, source = namingSource()) => {
+    if (!source || dialogBusyRef.current) return;
+    setDialogError(null);
+    setDialog({ kind, path, source, projectIdentity: projectIdentityRef.current });
+    setDialogInput(name);
+  };
+  const createFromTemplate = (template: NewFileTemplate, source = namingSource()) => {
+    openNameDialog(template === "folder" ? "newDir" : "newFile",
+      t(template === "folder" ? "fw.menu.newFolderName" : template === "markdown" ? "fw.menu.newMarkdownName" : "fw.menu.newFileName"), undefined, source);
+  };
 
   // ── 目录列表：加载 / 订阅 / 轮询 ─────────────────────────────────────
   useEffect(() => {
@@ -661,9 +849,12 @@ export default function FilePane({
     void refreshDir(dirPath, showHidden, true);
   }, [pageActive, dirPath, showHidden]);
 
-  // 目录切换时清空选择（区域内状态独立）。
+  // 目录切换时清理旧目录选区，保留导航调用方同步定位的新目录产物。
   useEffect(() => {
-    store.getState().clearSelection(paneId);
+    const selected = store.getState().selection[paneId]?.paths ?? [];
+    if (selected.some((path) => !samePath(parentOf(path) ?? "", dirPath))) {
+      store.getState().clearSelection(paneId);
+    }
     setFocusedPath(null);
     marqueeBaseRef.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -674,13 +865,11 @@ export default function FilePane({
     const onRename = (e: Event) => {
       const detail = (e as CustomEvent<{ paneId: string; path: string }>).detail;
       if (detail.paneId !== paneId) return;
-      setDialog({ kind: "rename", path: detail.path });
-      setDialogInput(detail.path.split(/[\\/]/).filter(Boolean).pop() ?? "");
+      openNameDialog("rename", basename(detail.path), detail.path);
     };
     const onNewFolder = (e: Event) => {
       if ((e as CustomEvent<string>).detail !== paneId) return;
-      setDialog({ kind: "newDir" });
-      setDialogInput(t("fw.menu.newFolderName"));
+      createFromTemplate("folder");
     };
     const onFocusPath = (e: Event) => {
       if ((e as CustomEvent<string>).detail !== paneId) return;
@@ -698,8 +887,8 @@ export default function FilePane({
   }, [paneId, dirPath, t, beginAddressEdit]);
 
   /**
-   * 新建/重命名对话框打开后选中待改写文本：重命名只选主名（不选中扩展名），
-   * 新建选中整个占位名。焦点由 Dialog 的焦点陷阱/autoFocus 处理，这里只管选区，
+   * 新建文件和重命名默认选中名称主体，新建文件夹全选。
+   * 焦点由 Dialog 的焦点陷阱/autoFocus 处理，这里只管选区，
    * 避免打开后光标停在末尾、继续输入变成追加。输入框在本次渲染才挂载，
    * 因此必须放在 effect 里而不是 autoFocus 上。
    */
@@ -708,7 +897,7 @@ export default function FilePane({
     const input = dialogNameRef.current;
     if (!input) return;
     const value = input.value;
-    if (dialog.kind === "rename") {
+    if (dialog.kind === "rename" || dialog.kind === "newFile") {
       const dot = value.lastIndexOf(".");
       input.setSelectionRange(0, dot > 0 ? dot : value.length);
     } else {
@@ -736,7 +925,7 @@ export default function FilePane({
    */
   useEffect(() => {
     closeAddressEdit();
-  }, [activeTabId, paneId, workspaceScope, closeAddressEdit]);
+  }, [activeTabId, dirPath, paneId, workspaceScope, closeAddressEdit]);
 
   /** 建议层：只在输入是白名单命令前缀时出现；Escape 收起后本次编辑内不再弹出。 */
   const addressSuggestions = useMemo(() => {
@@ -755,14 +944,21 @@ export default function FilePane({
     [searchText, activeFilter],
   );
   const filterActive = paneFilterActive(paneFilter);
-  const needsFullDirSearch = filterActive && Boolean(dirState?.hasMore);
+  const searchDirState = dirState?.path === dirPath && dirState.showHidden === showHidden ? dirState : null;
+  const needsFullDirSearch = filterActive && Boolean(searchDirState?.hasMore);
 
-  const [paneSearch, setPaneSearch] = useState<PaneSearchUiState>(IDLE_PANE_SEARCH);
+  const [paneSearchSnapshot, setPaneSearch] = useState<PaneSearchUiState>(IDLE_PANE_SEARCH);
   const [paneSearchRetry, setPaneSearchRetry] = useState(0);
+  const paneSearchKey = needsFullDirSearch
+    ? JSON.stringify([workspaceScope, projectIdentity, activeTabId, dirPath, showHidden, searchText,
+      activeFilter, searchDirState?.fetchedAt, paneSearchRetry])
+    : null;
+  // 先在渲染时限定结果身份，不能等 effect 清理才移除不属于当前目录/搜索的条目。
+  const paneSearch = paneSearchSnapshot.requestKey === paneSearchKey ? paneSearchSnapshot : IDLE_PANE_SEARCH;
   const paneSearchRef = useRef<FileSearchSessionController | null>(null);
 
   useEffect(() => {
-    if (!dirPath || !needsFullDirSearch) {
+    if (!dirPath || !paneSearchKey) {
       paneSearchRef.current?.cancel();
       paneSearchRef.current = null;
       setPaneSearch(IDLE_PANE_SEARCH);
@@ -772,7 +968,7 @@ export default function FilePane({
     const controller = new FileSearchSessionController();
     paneSearchRef.current?.cancel();
     paneSearchRef.current = controller;
-    setPaneSearch({ ...IDLE_PANE_SEARCH, status: "running" });
+    setPaneSearch({ ...IDLE_PANE_SEARCH, requestKey: paneSearchKey, status: "running" });
     // 180ms 防抖：连续输入只跑最后一次；已发出的单页 IPC 不可抢占，
     // 但 AbortSignal 会让构建器在页边界停止，晚到结果按代次丢弃。
     const timer = window.setTimeout(() => {
@@ -785,7 +981,7 @@ export default function FilePane({
           onProgress: (progress) => {
             if (disposed) return;
             setPaneSearch((current) =>
-              current.status === "running"
+              current.requestKey === paneSearchKey && current.status === "running"
                 ? { ...current, scanned: progress.scanned, hitCount: progress.hits }
                 : current,
             );
@@ -796,6 +992,7 @@ export default function FilePane({
         .then((result) => {
           if (disposed || !result || result.cancelled) return;
           setPaneSearch({
+            requestKey: paneSearchKey,
             status: "completed",
             entries: result.entries,
             scanned: result.scanned,
@@ -809,6 +1006,7 @@ export default function FilePane({
           if (disposed) return;
           setPaneSearch({
             ...IDLE_PANE_SEARCH,
+            requestKey: paneSearchKey,
             status: "failed",
             error: errorMessage(error),
           });
@@ -823,45 +1021,29 @@ export default function FilePane({
   }, [
     dirPath,
     showHidden,
-    needsFullDirSearch,
+    paneSearchKey,
     searchText,
     activeFilter,
-    dirState?.fetchedAt,
-    paneSearchRetry,
   ]);
 
   // ── 排序 / 筛选（内存完成，目录恒在前）──────────────────────────────
   const sortEntries = useCallback(
-    (entries: DirEntry[]) => {
-      const field = tab?.sortField ?? "name";
-      const asc = tab?.sortAsc ?? true;
-      return [...entries].sort((a, b) => {
-        const aDir = a.kind === "dir";
-        const bDir = b.kind === "dir";
-        if (aDir !== bDir) return aDir ? -1 : 1;
-        let cmp = 0;
-        if (field === "name") cmp = a.name.localeCompare(b.name, "zh-CN", { numeric: true });
-        else if (field === "modified") cmp = (a.modifiedMs ?? 0) - (b.modifiedMs ?? 0);
-        else if (field === "size") cmp = (a.size ?? 0) - (b.size ?? 0);
-        else cmp = (a.ext || "~").localeCompare(b.ext || "~") || a.name.localeCompare(b.name, "zh-CN");
-        return asc ? cmp : -cmp;
-      });
-    },
+    (entries: DirEntry[]) => sortDirEntries(entries, tab?.sortField, tab?.sortAsc),
     [tab?.sortField, tab?.sortAsc],
   );
 
   const localEntries = useMemo(() => {
-    const entries = dirState?.listing;
+    const entries = (filterActive ? searchDirState : dirState)?.listing;
     if (!entries) return [];
     const now = Date.now();
     return sortEntries(entries.filter((entry) => matchesPaneEntry(entry, paneFilter, now)));
-  }, [dirState?.listing, paneFilter, sortEntries]);
+  }, [dirState, filterActive, paneFilter, searchDirState, sortEntries]);
 
   /**
    * 展示列表：完整扫描完成前先显示已加载部分的命中（进度可见），
    * 完成后与扫描结果按名称去重合并——结果是完整目录的真子集并集，不静默缺项。
    */
-  const visibleEntries = useMemo(() => {
+  const matchingEntries = useMemo(() => {
     if (!needsFullDirSearch || paneSearch.status !== "completed") return localEntries;
     const byName = new Map(localEntries.map((entry) => [entry.name, entry]));
     for (const entry of paneSearch.entries) {
@@ -869,6 +1051,79 @@ export default function FilePane({
     }
     return sortEntries([...byName.values()]);
   }, [needsFullDirSearch, paneSearch, localEntries, sortEntries]);
+
+  const groupScope = JSON.stringify([tab?.tabId, dirPath, tab?.groupField]);
+  const [foldedGroups, setFoldedGroups] = useState<{ scope: string; keys: Set<string> }>();
+  const collapsed = foldedGroups?.scope === groupScope ? foldedGroups.keys : undefined;
+  const groups = useMemo(() => tab?.groupField
+    ? groupFileEntries(matchingEntries, tab.groupField, tab.groupAsc !== false, locale)
+    : undefined, [matchingEntries, tab?.groupField, tab?.groupAsc, locale]);
+  const groupSections = useMemo(() => groups?.map((group) => ({ group, expanded: !collapsed?.has(group.key) })), [groups, collapsed]);
+  const visibleEntries = useMemo(() => groupSections
+    ? groupSections.flatMap(({ group, expanded }) => expanded ? group.entries : [])
+    : matchingEntries, [groupSections, matchingEntries]);
+  const visiblePaths = useMemo(
+    () => (filterActive || groupSections) ? visibleEntries.map((entry) => joinPath(dirPath, entry.name)) : null,
+    [dirPath, filterActive, groupSections, visibleEntries],
+  );
+  const visiblePathSet = useMemo(() => visiblePaths && new Set(visiblePaths), [visiblePaths]);
+  useLayoutEffect(() => {
+    if (!pageActive || !visiblePathSet || !selection) return;
+    const current = store.getState().selection[paneId];
+    if (!current) return;
+    const kept = current.paths.filter((path) => visiblePathSet.has(path));
+    const anchor = current.anchor && visiblePathSet.has(current.anchor) ? current.anchor : kept[0] ?? null;
+    if (kept.length !== current.paths.length || anchor !== current.anchor) {
+      store.getState().setSelection(paneId, kept, anchor);
+    }
+  }, [pageActive, paneId, selection, store, visiblePathSet]);
+  useLayoutEffect(() => {
+    if (!pageActive || !visiblePaths || layoutEditMode) return;
+    const select = (event: Event) => {
+      const detail = (event as CustomEvent<FwEventDetailMap["selectAllVisible"]>).detail;
+      const state = store.getState();
+      const livePane = state.panes[paneId];
+      const liveTab = livePane?.tabs.find((item) => item.tabId === livePane.activeTabId);
+      if (detail?.paneId !== paneId || state.activePaneId !== paneId || state.stateKey !== workspaceScope ||
+          !liveTab || liveTab.tabId !== activeTabId || detail.tabId !== activeTabId ||
+          !samePath(detail.dir, dirPath) || !samePath(liveTab.path, dirPath) ||
+          liveTab.search !== searchText || (liveTab.filter ?? "all") !== activeFilter ||
+          liveTab.showHidden !== showHidden || liveTab.groupField !== tab?.groupField) return;
+      state.setSelection(paneId, visiblePaths, visiblePaths[0] ?? null);
+    };
+    window.addEventListener(FW_EVENT.selectAllVisible, select);
+    return () => window.removeEventListener(FW_EVENT.selectAllVisible, select);
+  }, [activeFilter, activeTabId, dirPath, layoutEditMode, pageActive, paneId, searchText, showHidden,
+    store, tab?.groupField, visiblePaths, workspaceScope]);
+  // Start the highlight window only once a target is present after filtering and grouping.
+  useEffect(() => {
+    if (matchingDrops.length === 0) return;
+    const visibleNames = new Set(visibleEntries.map((entry) => entry.name));
+    for (const item of matchingDrops) {
+      if (dropTimers.current.get(item)?.started === false &&
+          visibleNames.has(basename(item.path))) {
+        scheduleDropExpiry(item, true);
+      }
+    }
+  }, [matchingDrops, visibleEntries, scheduleDropExpiry]);
+  const groupedGridRows = useMemo(() => groupSections && tab?.viewMode === "grid"
+    ? layoutFileGroups(groupSections, gridCols, 1, 1)
+    : undefined, [groupSections, tab?.viewMode, gridCols]);
+  const toggleGroup = (group: FileEntryGroup) => {
+    const keys = new Set(collapsed);
+    if (!keys.delete(group.key)) {
+      keys.add(group.key);
+      const hidden = new Set(group.entries.map((entry) => joinPath(dirPath, entry.name)));
+      const current = store.getState().selection[paneId];
+      if (current?.paths.some((path) => hidden.has(path))) {
+        const remaining = current.paths.filter((path) => !hidden.has(path));
+        const anchor = current.anchor;
+        store.getState().setSelection(paneId, remaining, anchor && !hidden.has(anchor) ? anchor : remaining[0]);
+      }
+      if (focusedPath && hidden.has(focusedPath)) setFocusedPath(null);
+    }
+    setFoldedGroups({ scope: groupScope, keys });
+  };
 
   const selectedSet = useMemo(() => new Set(selection?.paths ?? []), [selection?.paths]);
   const selectedPaths = useMemo(
@@ -933,7 +1188,7 @@ export default function FilePane({
     return new Set(fwClipboard.paths.map((p) => normalizePath(p).toLowerCase()));
   }, [fwClipboard]);
 
-  /** 当前目录内被选中的真实条目（用于多选摘要；被筛选隐藏的选中项仍计入）。 */
+  /** 当前目录内被选中的真实条目，用于多选摘要。 */
   const selectedEntries = useMemo(() => {
     const listing = dirState?.listing ?? [];
     return listing.filter((entry) => selectedSet.has(joinPath(dirPath, entry.name)));
@@ -1002,13 +1257,17 @@ export default function FilePane({
    * 避免每 4 秒把同一个选择重新推给面板。
    */
   const previewSignatureRef = useRef("");
+  /** 上次上报的可见列表（字段级比较，排序/过滤/隐藏变化时强制重报）。 */
+  const previewEntriesRef = useRef<readonly FsEntry[] | null>(null);
   useEffect(() => {
     if (!isActivePane) {
       previewSignatureRef.current = "";
+      previewEntriesRef.current = null;
       return;
     }
     if (!onPreviewSelectionChange) return;
     const snapshot = buildPreviewSelection(selectedPaths, visibleEntries, paneId, dirPath);
+    const entriesChanged = !sameVisibleOrder(previewEntriesRef.current, visibleEntries);
     const signature = [
       snapshot.target?.path ?? "",
       // 版本（size / modifiedMs）参与签名：外部改写文件后，路径不变也要重新上报。
@@ -1020,8 +1279,9 @@ export default function FilePane({
       snapshot.summary.folder?.path ?? "",
       snapshot.summary.folder ? revisionKey(revisionOf(snapshot.summary.folder.path, snapshot.summary.folder.entry)) : "",
     ].join("|");
-    if (signature === previewSignatureRef.current) return;
+    if (signature === previewSignatureRef.current && !entriesChanged) return;
     previewSignatureRef.current = signature;
+    previewEntriesRef.current = visibleEntries;
     onPreviewSelectionChange(snapshot);
   }, [isActivePane, selectedPaths, visibleEntries, paneId, dirPath, onPreviewSelectionChange]);
 
@@ -1301,10 +1561,11 @@ export default function FilePane({
       if (e.defaultPrevented || hasOverlay("dialog")) return;
       const target = e.target as HTMLElement | null;
       if (
-        target &&
+        target instanceof HTMLElement &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.tagName === "SELECT" ||
+          target.closest('[role="menu"]') ||
           target.isContentEditable)
       ) {
         return;
@@ -1342,7 +1603,9 @@ export default function FilePane({
         return;
       }
 
-      const nextIndex = moveFocusIndex(currentIndex, key, visibleEntries.length, view, gridCols);
+      const nextIndex = groupedGridRows && (key === "ArrowUp" || key === "ArrowDown")
+        ? moveBetweenGroupRows(groupedGridRows, currentIndex, key === "ArrowDown" ? 1 : -1)
+        : moveFocusIndex(currentIndex, key, visibleEntries.length, view, gridCols);
       const next = visibleEntries[nextIndex];
       if (!next) return;
       e.preventDefault();
@@ -1370,6 +1633,7 @@ export default function FilePane({
     selection?.anchor,
     selectedPaths,
     visibleEntries,
+    groupedGridRows,
     dirPath,
     tab?.viewMode,
     gridCols,
@@ -1381,6 +1645,33 @@ export default function FilePane({
   const refreshBoth = useCallback((targets: string[]) => {
     useFilesWorkspaceStore.getState().notifyDirsChanged(targets);
   }, []);
+
+  const deleteScope = JSON.stringify([store.getState().stateKey, projectIdentity, paneId, tab?.tabId, dirPath]);
+  const { remember: rememberUndoDelete, canUndo: canUndoDelete, undo: undoDelete } = useUndoFileDelete(
+    paneId, deleteScope, pageActive && !layoutEditMode, refreshBoth,
+  );
+
+  const requestDelete = useCallback((paths: string[], permanent: boolean, preview?: PendingOp["deletePreview"]) => {
+    if (!paths.length || !pageActive || layoutEditMode || !dirPath || (preview && !samePath(preview.dir, dirPath))) {
+      return false;
+    }
+    setDialog({ kind: "delete", paths: [...paths], permanent, deleteScope, deletePreview: preview });
+    return true;
+  }, [pageActive, layoutEditMode, dirPath, deleteScope]);
+  useEffect(() => {
+    if (!pageActive || layoutEditMode) return;
+    const onRequest = (event: Event) => {
+      const detail = (event as CustomEvent<FwEventDetailMap["requestDelete"]>).detail;
+      if (detail?.paneId !== paneId || store.getState().activePaneId !== paneId) return;
+      if (requestDelete(detail.paths, detail.permanent, detail.preview)) event.preventDefault();
+    };
+    window.addEventListener(FW_EVENT.requestDelete, onRequest);
+    return () => window.removeEventListener(FW_EVENT.requestDelete, onRequest);
+  }, [pageActive, layoutEditMode, paneId, requestDelete, store]);
+  useEffect(() => {
+    setDialog((value) => value?.kind === "delete" && (value.deleteScope !== deleteScope || !pageActive || layoutEditMode)
+      ? null : value);
+  }, [deleteScope, pageActive, layoutEditMode]);
 
   const doDelete = useCallback(
     async (paths: string[], permanent: boolean) => {
@@ -1408,6 +1699,10 @@ export default function FilePane({
         });
         // 三个删除入口共用同一规则：只移除报告明确成功、且仍属于原请求的路径。
         store.getState().removePathsFromSelections(succeeded);
+        if (!permanent && succeeded.length > 0) {
+          const directories = [...new Set(succeeded.map((path) => parentOf(path) ?? ""))].filter(Boolean);
+          if (directories.some((directory) => samePath(directory, dirPath))) rememberUndoDelete(final, directories);
+        }
         if (outcome === "ok") {
           op.success({ metadata: { total: job.total } });
         } else {
@@ -1416,51 +1711,73 @@ export default function FilePane({
             { stage: "job", severity: "WARN" },
           );
         }
+        return succeeded;
       } catch (e) {
         if (!isLogged(e as object)) op.fail(e, { stage: "ipc" });
         showToast(errorMessage(e), { kind: "error" });
+        return [];
       }
     },
-    [paneId, refreshBoth, showToast, store, t],
+    [dirPath, refreshBoth, rememberUndoDelete, showToast, store, t],
   );
 
   const submitDialog = async () => {
-    if (!dialog) return;
+    if (!dialog || dialog.kind === "delete" || dialogBusyRef.current) return;
     const name = dialogInput.trim();
     if (!name) return;
-    const kind = dialog.kind;
-    const path = dialog.path;
-    setDialog(null);
-    if (kind === "newDir" && dirPath) {
-      try {
-        await fsCreateDir(dirPath, name);
-        refreshBoth([dirPath]);
-        showToast(t("fw.report.created", { name }), { kind: "success" });
-      } catch (e) {
-        showToast(errorMessage(e), { kind: "error" });
+    const pending = dialog;
+    const source = pending.source;
+    const current = store.getState();
+    const sourceTab = source && current.panes[source.paneId]?.tabs.find((item) => item.tabId === source.tabId);
+    if (!source || pending.projectIdentity !== projectIdentityRef.current || current.stateKey !== source.stateKey || !sourceTab || !samePath(sourceTab.path, source.dir)) {
+      setDialogError(t("fw.menu.transferContextChanged"));
+      return;
+    }
+    dialogBusyRef.current = true;
+    setDialogBusy(true);
+    setDialogError(null);
+    const epochAtSubmit = createRevealEpoch.current;
+    const staysInSource = (state: ReturnType<typeof store.getState>) => {
+      const currentPane = state.panes[source.paneId];
+      const activeTab = currentPane?.tabs.find((item) => item.tabId === currentPane.activeTabId);
+      return state.stateKey === source.stateKey && state.activePaneId === source.paneId &&
+        activeTab?.tabId === source.tabId && samePath(activeTab.path, source.dir);
+    };
+    let leftSource = pending.kind === "newFile" && !staysInSource(current);
+    // Track intermediate tab/directory changes too; comparing only the final path misses away/back.
+    const stopWatchingCreate = pending.kind === "newFile"
+      ? store.subscribe((state) => { leftSource ||= !staysInSource(state); })
+      : undefined;
+    try {
+      let createdPath: string | undefined;
+      if (pending.kind === "newDir") await fsCreateDir(source.dir, name);
+      else if (pending.kind === "newFile") createdPath = await fsCreateFile(source.dir, name);
+      else if (pending.path) {
+        await fsRename(pending.path, name);
+        // 原作用域仍有效才重映射标签，避免把后台完成结果写进后来打开的项目。
+        if (store.getState().stateKey === source.stateKey) {
+          store.getState().remapTabPaths(pending.path, joinPath(parentOf(pending.path) ?? "", name));
+          store.getState().clearSelection(source.paneId);
+        }
       }
-    } else if (kind === "newFile" && dirPath) {
-      try {
-        await fsCreateFile(dirPath, name);
-        refreshBoth([dirPath]);
-        showToast(t("fw.report.created", { name }), { kind: "success" });
-      } catch (e) {
-        showToast(errorMessage(e), { kind: "error" });
+      refreshBoth([pending.kind === "rename" ? parentOf(pending.path ?? "") ?? source.dir : source.dir]);
+      if (createdPath && !leftSource && staysInSource(store.getState()) && menuAvailableRef.current &&
+          createRevealEpoch.current === epochAtSubmit && pending.projectIdentity === projectIdentityRef.current &&
+          samePath(parentOf(createdPath) ?? "", source.dir)) {
+        enqueueSavedPathFeedback({
+          paneId: source.paneId, tabId: source.tabId, dir: source.dir, paths: [createdPath],
+          workspaceScope: source.stateKey, projectIdentity: pending.projectIdentity, createEpoch: epochAtSubmit,
+        });
       }
-    } else if (kind === "rename" && path) {
-      try {
-        await fsRename(path, name);
-        // 目录/文件改名成功后同步所有标签的起始路径、当前路径与历史；
-        // 仅匹配该路径及其子路径，无匹配时内部直接返回 0，无副作用。
-        const newFullPath = joinPath(parentOf(path) ?? "", name);
-        store.getState().remapTabPaths(path, newFullPath);
-        refreshBoth([parentOf(path) ?? ""].filter(Boolean));
-        store.getState().clearSelection(paneId);
-        showToast(t("fw.report.renamed", { name }), { kind: "success" });
-      } catch (e) {
-        // 改名失败不改任何标签路径。
-        showToast(errorMessage(e), { kind: "error" });
-      }
+      setDialog((value) => value === pending ? null : value);
+      showToast(t(pending.kind === "rename" ? "fw.report.renamed" : "fw.report.created", { name }), { kind: "success" });
+    } catch (e) {
+      // 失败保留原始输入与目标，允许用户修改名称后重试。
+      setDialogError(errorMessage(e));
+    } finally {
+      stopWatchingCreate?.();
+      dialogBusyRef.current = false;
+      setDialogBusy(false);
     }
   };
 
@@ -1472,8 +1789,7 @@ export default function FilePane({
   const requestDeleteSelected = () => {
     // 与右键删除共用确认对话框；先快照选区，避免对话框关闭后菜单归零影响确认。
     if (!selectedPaths.length) return;
-    setDeletePermanent(false);
-    setDialog({ kind: "delete", paths: [...selectedPaths] });
+    requestDelete(selectedPaths, false);
   };
 
   const putSelectionOnClipboard = (mode: "copy" | "cut") => {
@@ -1487,12 +1803,18 @@ export default function FilePane({
     );
   };
 
+  const closeProps = () => {
+    propsRequestRef.current += 1;
+    setPropsData(null);
+  };
+
   const openProps = async (path: string) => {
+    const request = ++propsRequestRef.current;
     try {
       const [stat] = await fsStat([path]);
-      setPropsData(stat ?? null);
+      if (request === propsRequestRef.current) setPropsData(stat ?? null);
     } catch (e) {
-      showToast(errorMessage(e), { kind: "error" });
+      if (request === propsRequestRef.current) showToast(errorMessage(e), { kind: "error" });
     }
   };
 
@@ -1506,11 +1828,11 @@ export default function FilePane({
   };
 
   /** 选中上下文：跨窗格操作走面板统一目标选择器/冲突处理，不在窗格内另造 IPC。 */
-  const requestCrossPane = (effect: "copy" | "move", paths = selectedPaths) => {
+  const requestCrossPane = (effect: "copy" | "move", paths = selectedPaths, target?: FileMenuTransferTarget, source?: FileMenuSource) => {
     if (!paths.length) return;
     window.dispatchEvent(
       new CustomEvent(FW_EVENT.requestTransfer, {
-        detail: { effect, paths: [...paths], sourcePaneId: paneId },
+        detail: { effect, paths: [...paths], sourcePaneId: paneId, ...(target ? { target } : {}), ...(source ? { source } : {}) },
       }),
     );
   };
@@ -1682,12 +2004,6 @@ export default function FilePane({
     [describeTerminalError, recordSystemActionFailure, t],
   );
 
-  /** 在当前目录开终端；不传 kind = 默认（WT 优先、CMD 回退），与既有菜单一致。 */
-  const openTerminalIn = useCallback(
-    (kind?: TerminalKind): Promise<boolean> => launchTerminalAt(dirPath, kind),
-    [dirPath, launchTerminalAt],
-  );
-
   /**
    * 从地址栏执行终端命令：编辑态保持到启动结果返回。
    * 成功才关闭；失败保留输入与行内提示，用户可直接重试。
@@ -1835,11 +2151,55 @@ export default function FilePane({
     return ok;
   };
 
+  const openRecentDirectory = async (path: string) => {
+    const source = namingSource();
+    if (!source) return;
+    const request = ++recentNavigationRef.current;
+    const addressToken = addressEditTokenRef.current;
+    const result = await validateFolderPath(path);
+    if (request !== recentNavigationRef.current || addressToken !== addressEditTokenRef.current) return;
+    const current = namingSource();
+    if (!current || current.stateKey !== source.stateKey || current.tabId !== source.tabId
+      || !samePath(current.dir, source.dir)) return;
+    if (result.status === "invalid") {
+      reportPickFailure(result);
+    } else if (result.status === "ok") {
+      openIntoPane(result.path, "replace");
+    }
+  };
+
   const browseAndOpen = async () => {
-    const result = await pickFolder({
-      title: t("fw.dialog.openFolder"),
-      defaultPath: dirPath || projectRoot || undefined,
+    const initial = store.getState();
+    const sourcePane = initial.panes[paneId];
+    if (!menuAvailableRef.current || !sourcePane) return;
+    const sourceTabId = sourcePane.activeTabId;
+    const sourcePath = sourcePane.tabs.find((item) => item.tabId === sourceTabId)?.path ?? "";
+    cancelBrowseRef.current?.();
+
+    // 监听在途切换，而不只比较最终值：切走再切回也不能恢复旧选择。
+    const unsubscribe = store.subscribe((state) => {
+      const nextPane = state.panes[paneId];
+      const nextPath = nextPane?.tabs.find((item) => item.tabId === sourceTabId)?.path ?? "";
+      if (state.stateKey !== initial.stateKey || !nextPane ||
+          nextPane.activeTabId !== sourceTabId || nextPath !== sourcePath) {
+        cancel();
+      }
     });
+    const cancel = () => {
+      unsubscribe();
+      if (cancelBrowseRef.current === cancel) cancelBrowseRef.current = null;
+    };
+    cancelBrowseRef.current = cancel;
+    let result: Awaited<ReturnType<typeof pickFolder>>;
+    try {
+      result = await pickFolder({
+        title: t("fw.dialog.openFolder"),
+        defaultPath: sourcePath || projectRoot || undefined,
+      });
+      if (cancelBrowseRef.current !== cancel) return;
+    } finally {
+      cancel();
+    }
     if (result.status === "cancelled") return; // 取消：不改标签、不改布局
     if (result.status === "invalid") {
       reportPickFailure(result);
@@ -1886,327 +2246,230 @@ export default function FilePane({
    * 内部剪贴板非空时无论探测结果如何都可粘贴。
    */
   const [sysFilesHint, setSysFilesHint] = useState<boolean | null>(null);
+  const sysFilesProbeRef = useRef(0);
   const probeSysFiles = () => {
+    const probe = ++sysFilesProbeRef.current;
+    setSysFilesHint(null);
     try {
       void clipboardReadFilesForPaste()
-        .then((result) => setSysFilesHint(Boolean(result)))
-        .catch(() => setSysFilesHint(false));
+        .then((result) => { if (probe === sysFilesProbeRef.current) setSysFilesHint(Boolean(result)); })
+        .catch(() => { if (probe === sysFilesProbeRef.current) setSysFilesHint(null); });
     } catch {
-      setSysFilesHint(false);
+      setSysFilesHint(null);
     }
   };
   // 粘贴菜单项可用性：内部剪贴板非空，或系统侧可能/确认有文件（未知时乐观可用）。
   const pasteMenuEnabled = Boolean(fwClipboard) || sysFilesHint !== false;
+  const menuPathIndex = useRef<{ dir: string; listing: readonly FsEntry[]; paths: Set<string> } | null>(null);
+  const indexMenuListing = (dir: string, listing: readonly FsEntry[]) => {
+    const previous = menuPathIndex.current;
+    if (previous?.listing === listing && previous.dir === dir) return previous.paths;
+    const paths = new Set(listing.map((item) => normalizePath(joinPath(dir, item.name)).toLowerCase()));
+    menuPathIndex.current = { dir, listing, paths };
+    return paths;
+  };
+
+  const captureMenu = (e: ReactMouseEvent, entry: FsEntry | null) => {
+    const current = store.getState();
+    const source = namingSource();
+    if (!source) return;
+    const paths = [...(current.selection[paneId]?.paths ?? [])];
+    const target = e.target as HTMLElement;
+    const listedPaths = indexMenuListing(source.dir, dirState?.listing ?? []);
+    const focusTarget = target.closest<HTMLElement>("[data-fw-path]") ?? bodyRef.current;
+    // 文件行沿用列表 roving focus；临时 -1 只用于菜单关闭后的程序式恢复。
+    if (focusTarget && !focusTarget.hasAttribute("tabindex")) focusTarget.tabIndex = -1;
+    const targets = Object.entries(current.panes).flatMap(([targetPaneId, item]) => {
+      const targetTab = item.tabs.find((candidate) => candidate.tabId === item.activeTabId);
+      return targetPaneId !== paneId && targetTab?.path ? [{
+        kind: "pane" as const, paneId: targetPaneId, tabId: targetTab.tabId,
+        dir: targetTab.path, label: tabTitle(targetTab),
+      }] : [];
+    });
+    setEmptyMenu(null);
+    setMenu({ id: ++menuSessionRef.current, x: e.clientX, y: e.clientY, source, projectIdentity, entry: entry ? { ...entry } : null,
+      selection: paths, targets, focusTarget,
+      knownPaths: paths.filter((path) => listedPaths.has(normalizePath(path).toLowerCase())),
+    });
+  };
 
   const onEntryContextMenu = (e: ReactMouseEvent, entry: FsEntry) => {
     e.preventDefault();
     e.stopPropagation();
     const path = joinPath(dirPath, entry.name);
     const current = store.getState().selection[paneId]?.paths ?? [];
-    if (!current.includes(path)) {
-      store.getState().setSelection(paneId, [path], path);
-    }
+    if (!current.includes(path)) store.getState().setSelection(paneId, [path], path);
     setFocusedPath(path);
     store.getState().setActivePane(paneId);
     probeSysFiles();
-    setMenu({ x: e.clientX, y: e.clientY, entry });
+    captureMenu(e, entry);
   };
 
-  /** 目录空白菜单（内容区空白处与行尾空白带共用同一套菜单与事件路径）。 */
+  /** 空白菜单保留选区，但所有目录动作只使用 source.dir。 */
   const openBlankContextMenu = (e: ReactMouseEvent) => {
     e.preventDefault();
     store.getState().setActivePane(paneId);
     probeSysFiles();
-    setMenu({ x: e.clientX, y: e.clientY, entry: null });
+    captureMenu(e, null);
   };
-
   const onBodyContextMenu = (e: ReactMouseEvent) => {
-    const target = e.target as HTMLElement;
-    if (target.closest("[data-fw-path]")) return;
+    if ((e.target as HTMLElement).closest("[data-fw-path]")) return;
     openBlankContextMenu(e);
   };
-
-  /** 空态窗格右键：复用 FreeMenu 基元，不另建菜单系统。 */
   const onEmptyContextMenu = (e: ReactMouseEvent) => {
     e.preventDefault();
     store.getState().setActivePane(paneId);
+    setMenu(null);
     setEmptyMenu({ x: e.clientX, y: e.clientY });
   };
 
-  const menuSelection = menu ? (store.getState().selection[paneId]?.paths ?? []) : [];
-  const singlePath = menuSelection.length === 1 ? menuSelection[0] : null;
+  const menuIsCurrent = (context: FileMenuContext) => {
+    const current = store.getState();
+    const source = context.source;
+    const currentPane = current.panes[source.paneId];
+    const currentTab = currentPane?.tabs.find((item) => item.tabId === source.tabId);
+    if (!menuAvailableRef.current || context.projectIdentity !== projectIdentityRef.current || current.stateKey !== source.stateKey || current.activePaneId !== source.paneId ||
+      currentPane?.activeTabId !== source.tabId || !currentTab || !samePath(currentTab.path, source.dir)) return false;
+    const paths = current.selection[source.paneId]?.paths ?? [];
+    if (paths.length !== context.selection.length || paths.some((path, index) => path !== context.selection[index])) return false;
+    if (context.targets.some((target) => {
+      const targetPane = current.panes[target.paneId];
+      const targetTab = targetPane?.tabs.find((item) => item.tabId === target.tabId);
+      return targetPane?.activeTabId !== target.tabId || !targetTab || !samePath(targetTab.path, target.dir);
+    })) return false;
+    const listing = getDirState(source.dir, currentTab.showHidden).listing;
+    if (!listing) return true;
+    const listedPaths = indexMenuListing(source.dir, listing);
+    return context.knownPaths.every((path) => listedPaths.has(normalizePath(path).toLowerCase()));
+  };
 
-  const menuItems = useMemo(() => {
-    if (menu?.entry) {
-      const entry = menu.entry;
-      const items: DropdownMenuItem[] = [];
-      const copyItem = (
-        intent: PathCopyIntent,
-        label: string,
-      ): DropdownMenuItem => {
-        const result = pathCopyText(intent, menuSelection, dirPath);
-        if ("reason" in result) {
-          const description =
-            result.reason === "different-root" ? t("fw.menu.copyRelativeDifferentRoot")
-            : result.reason === "no-name" ? t("fw.menu.copyNoName")
-            : result.reason === "no-parent" ? t("fw.menu.copyNoParent")
-            : t("fw.menu.copyUnavailable");
-          return { key: intent, label, description, disabled: true };
-        }
-        return {
-          key: intent,
-          label,
-          onSelect: async () => {
-            const ok = await copyText(result.text);
-            showToast(ok ? t("fw.menu.copyTextSuccess", { count: menuSelection.length }) : t("fw.quick.copyFailed"), {
-              kind: ok ? "success" : "error",
-            });
-          },
-        };
-      };
-      if (entry.kind === "dir") {
-        items.push({
-          key: "enter",
-          label: t("fw.menu.enter"),
-          icon: <ChevronRight size={13} />,
-          onSelect: () => store.getState().openInPane(paneId, joinPath(dirPath, entry.name), "replace"),
-        });
-      } else {
-        items.push({
-          key: "open",
-          label: t("fw.menu.open"),
-          onSelect: () => runFileSystemAction(t("fw.menu.open"), () => fsOpen(joinPath(dirPath, entry.name))),
-        });
-      }
-      items.push({
-        key: "reveal",
-        label: t("fw.menu.reveal"),
-        onSelect: () =>
-          runFileSystemAction(t("fw.menu.reveal"), () =>
-            fsReveal(singlePath ?? joinPath(dirPath, entry.name)),
-          ),
-      });
-      items.push({
-        key: "openWith",
-        label: t("fw.menu.openWith"),
-        onSelect: () =>
-          runFileSystemAction(t("fw.menu.openWith"), () =>
-            fsOpenWith(singlePath ?? joinPath(dirPath, entry.name)),
-          ),
-      });
-      items.push({
-        key: "terminal",
-        label: t("fw.menu.openTerminal"),
-        // 多选没有唯一目标：禁用而不退化到当前窗格目录（空白处入口是独立动作）。
-        disabled: menuSelection.length !== 1,
-        onSelect: () => {
-          const target = menuSelection[0] ?? joinPath(dirPath, entry.name);
-          // 目标是条目自身；文件目标的父目录由 Rust 决定（与菜单历史一致）。
-          void launchTerminalAt(target);
-        },
-      });
-      items.push({
-        key: "preview",
-        label: t("fw.menu.preview"),
-        icon: <Eye size={13} />,
-        disabled: menuSelection.length !== 1 || entry.kind === "dir",
-        onSelect: () => previewSelected(menuSelection),
-      });
-      items.push({ key: "clipboardDivider", separator: true });
-      items.push({
-        key: "copy",
-        label: t("fw.menu.copy"),
-        onSelect: () => {
-          setFwClipboard({ mode: "copy", paths: menuSelection, sourcePaneId: paneId });
-          showToast(t("fw.report.clipCopy", { count: menuSelection.length }), { kind: "info" });
-        },
-      });
-      items.push({
-        key: "cut",
-        label: t("fw.menu.cut"),
-        onSelect: () => {
-          setFwClipboard({ mode: "cut", paths: menuSelection, sourcePaneId: paneId });
-          showToast(t("fw.report.clipCut", { count: menuSelection.length }), { kind: "info" });
-        },
-      });
-      items.push({
-        key: "copyTo",
-        label: t("fw.menu.copyTo"),
-        icon: <Copy size={13} />,
-        disabled: totalPanes <= 1,
-        onSelect: () => requestCrossPane("copy", menuSelection),
-      });
-      items.push({
-        key: "copyPath",
-        label: t("fw.menu.copyPath"),
-        icon: <ClipboardCopy size={13} />,
-        onSelect: () => void copySelectedPaths(menuSelection),
-      });
-      items.push(
-        copyItem("name", t("fw.menu.copyName")),
-        copyItem("parent", t("fw.menu.copyParent")),
-        copyItem("relative", t("fw.menu.copyRelative")),
-      );
-      if (entry.kind === "dir") {
-        // 「粘贴到此文件夹」（FW-FILE-003 扩展）：目标是该文件夹完整路径；
-        // 来源决策与执行统一在面板（taskdock-fw-transfer-to）。语言包被其他任务
-        // 占用，文案暂走代码内双语映射（与列名映射同一先例）。
-        items.push({
-          key: "pasteTo",
-          label: locale.startsWith("zh") ? "粘贴到此文件夹" : "Paste into folder",
-          disabled: !pasteMenuEnabled || !dirPath,
-          onSelect: () => {
-            const target = joinPath(dirPath, entry.name);
-            if (target) {
-              window.dispatchEvent(
-                new CustomEvent(FW_EVENT.transferTo, { detail: { targetDir: target } }),
-              );
-            }
-          },
-        });
-      }
-      items.push({ key: "manageDivider", separator: true });
-      items.push({
-        key: "moveTo",
-        label: t("fw.menu.moveTo"),
-        icon: <Move size={13} />,
-        disabled: totalPanes <= 1,
-        onSelect: () => requestCrossPane("move", menuSelection),
-      });
-      items.push({
-        key: "rename",
-        label: t("fw.menu.rename"),
-        disabled: menuSelection.length !== 1,
-        onSelect: () => {
-          setDialog({ kind: "rename", path: singlePath ?? undefined });
-          setDialogInput(entry.name);
-        },
-      });
-      items.push({
-        key: "batchRename",
-        label: t("fw.menu.batchRename"),
-        icon: <ListChecks size={13} />,
-        disabled: menuSelection.length < 2,
-        onSelect: () => batchRenameSelected(menuSelection),
-      });
-      items.push({
-        key: "compare",
-        label: t("fw.menu.compare"),
-        icon: <GitCompare size={13} />,
-        disabled: totalPanes <= 1,
-        onSelect: compareSelected,
-      });
-      items.push({
-        key: "shelf",
-        label: t("fw.menu.toShelf"),
-        onSelect: () => void sendToShelf(menuSelection),
-      });
-      items.push({
-        key: "props",
-        label: t("fw.menu.props"),
-        onSelect: () => void openProps(singlePath ?? joinPath(dirPath, entry.name)),
-      });
-      items.push({
-        key: "nativeProps",
-        label: t("fw.menu.nativeProps"),
-        onSelect: () =>
-          runFileSystemAction(t("fw.menu.nativeProps"), () =>
-            fsShowProperties(singlePath ?? joinPath(dirPath, entry.name)),
-          ),
-      });
-      items.push({ key: "dangerDivider", separator: true });
-      items.push({
-        key: "delete",
-        label: t("fw.menu.delete"),
-        danger: true,
-        onSelect: () => {
-          // 菜单项执行后菜单立即关闭，menuSelection 随之归零；先快照选区再打开确认框。
-          const selected = store.getState().selection[paneId]?.paths ?? [];
-          if (!selected.length) return;
-          setDeletePermanent(false);
-          setDialog({ kind: "delete", paths: [...selected] });
-        },
-      });
-      items.push({
-        key: "deletePermanent",
-        label: t("fw.menu.deletePermanent"),
-        danger: true,
-        onSelect: () => {
-          // 永久删除独立入口 + 独立确认文案（不与回收站语义混用）。
-          const selected = store.getState().selection[paneId]?.paths ?? [];
-          if (!selected.length) return;
-          setDeletePermanent(true);
-          setDialog({ kind: "delete", paths: [...selected] });
-        },
-      });
-      return items;
+  useEffect(() => {
+    if (!menu) {
+      menuPathIndex.current = null;
+      return;
     }
-    // 空白处菜单：终端 / 新建 / 粘贴 / 取消剪切 / 刷新 / 隐藏文件
-    const blankItems: DropdownMenuItem[] = [
-      {
-        key: "openTerminalHere",
-        label: t("fw.menu.openTerminalHere"),
-        // 目标固定为当前窗格目录；不读选择、不改选择（02 §4.2）。
-        disabled: !dirPath,
-        onSelect: () => void openTerminalIn(),
-      },
-      { key: "clipboardDivider", separator: true },
-      {
-        key: "paste",
-        label: t("fw.menu.paste"),
-        // 双来源可用性（FW-FILE-005）：内部剪贴板非空，或系统侧可能有文件
-        //（探测中/未知时乐观可用；确认无文件才置灰）。
-        disabled: !pasteMenuEnabled || !dirPath,
-        onSelect: () => {
-          if (dirPath) {
-            // 复制/移动、来源决策、进度与剪切板收尾统一由面板执行；这里只交目标目录。
-            window.dispatchEvent(
-              new CustomEvent(FW_EVENT.transferTo, {
-                detail: { targetDir: dirPath },
-              }),
-            );
+    const invalidate = () => { if (!menuIsCurrent(menu)) setMenu(null); };
+    invalidate();
+    return store.subscribe(invalidate);
+  }, [menu, store]);
+  useEffect(() => {
+    if (menu && (!pageActive || layoutEditMode || !menuIsCurrent(menu))) setMenu(null);
+    if (!pageActive || layoutEditMode) setEmptyMenu(null);
+  }, [menu, pageActive, layoutEditMode, workspaceScope, projectIdentity, dirState?.listing]);
+  useEffect(() => {
+    setEmptyMenu(null);
+  }, [workspaceScope, projectIdentity, activeTabId, dirPath, isActivePane]);
+
+  const exportingSystemFiles = useRef(false);
+  const exportSystemFiles = async (paths: string[]) => {
+    if (exportingSystemFiles.current) return;
+    exportingSystemFiles.current = true;
+    try {
+      const result = await exportPathsToSystemClipboard([...paths]);
+      switch (result.status) {
+        case "written":
+          if (result.copied < result.requested) {
+            showToast(t("fw.menu.copySystemFilesPartial", { count: result.copied, total: result.requested }), { kind: "warning" });
+          } else {
+            showToast(t("fw.menu.copySystemFilesDone", { count: result.copied }), { kind: "success" });
           }
-        },
+          break;
+        case "tooMany":
+          showToast(t("fw.menu.copySystemFilesTooMany", { limit: result.limit }), { kind: "error" });
+          break;
+        case "protectedPath":
+          showToast(t("fw.menu.copySystemFilesProtected"), { kind: "error" });
+          break;
+        case "changed":
+          showToast(t("fw.menu.copySystemFilesChanged"), { kind: "error" });
+          break;
+        case "busy":
+          showToast(t("fw.menu.copySystemFilesBusy"), { kind: "warning" });
+          break;
+        case "timeout":
+          showToast(t("fw.menu.copySystemFilesTimeout"), { kind: "warning" });
+          break;
+        case "unsupported":
+          showToast(t("fw.menu.copySystemFilesUnsupported"), { kind: "warning" });
+          break;
+        case "writeFailed":
+          showToast(t("fw.menu.copySystemFilesWriteFailed"), { kind: "error" });
+          break;
+        case "invalidPath":
+        case "unavailablePath":
+        case "empty":
+          showToast(t("fw.menu.copySystemFilesSelectionChanged"), { kind: "error" });
+          break;
+        default:
+          showToast(t("fw.menu.copySystemFilesFailed"), { kind: "error" });
+      }
+    } catch {
+      showToast(t("fw.menu.copySystemFilesFailed"), { kind: "error" });
+    } finally {
+      exportingSystemFiles.current = false;
+    }
+  };
+
+  const windowsNewContext = pageActive && !layoutEditMode && menu && !menu.entry ? menu : null;
+  const { items: windowsNewItems, status: windowsNewStatus } = useWindowsNewMenu(
+    windowsNewContext?.id, windowsNewContext?.source.dir, refreshBoth,
+  );
+  const menuItems = useMemo(() => {
+    if (!menu || !tab) return [];
+    const context = menu;
+    const paths = [...context.selection];
+    const source = context.source;
+    const entryPath = context.entry ? joinPath(source.dir, context.entry.name) : source.dir;
+    const target = context.entry?.kind === "dir" ? entryPath : source.dir;
+    const guard = (action: () => unknown) => () => {
+      if (!menuIsCurrent(context)) {
+        setMenu(null);
+        showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
+        return;
+      }
+      action();
+    };
+    return buildFileContextMenu({
+      context, tab, t, pasteEnabled: pasteMenuEnabled,
+      cutCount: fwClipboard?.mode === "cut" ? fwClipboard.paths.length : 0,
+      systemExportSupported: supportsExplorerFileExport(), systemExportBusy: exportingSystemFiles.current,
+      compareEnabled: totalPanes > 1,
+      canUndoDelete,
+      archiveItems: archive.menuItems(paths, source, context.entry?.kind === "file"),
+      windowsNewItems,
+      windowsNewStatus,
+      actions: {
+        undoDelete: guard(undoDelete),
+        open: guard(() => context.entry?.kind === "dir" ? store.getState().openInPane(paneId, entryPath, "replace")
+          : runFileSystemAction(t("fw.menu.open"), () => fsOpen(entryPath))),
+        openWith: guard(() => runFileSystemAction(t("fw.menu.openWith"), () => fsOpenWith(entryPath))),
+        preview: guard(() => previewSelected(paths)),
+        clipboard: (mode) => guard(() => {
+          setFwClipboard({ mode, paths, sourcePaneId: source.paneId });
+          showToast(t(mode === "copy" ? "fw.report.clipCopy" : "fw.report.clipCut", { count: paths.length }), { kind: "info" });
+        })(),
+        exportSystem: guard(() => void exportSystemFiles(paths)),
+        copyText: (text) => guard(() => void copyText(text).then((ok) => showToast(ok
+          ? t("fw.menu.copyTextSuccess", { count: context.entry ? paths.length : 1 }) : t("fw.quick.copyFailed"), { kind: ok ? "success" : "error" })))(),
+        transfer: (effect, destination) => guard(() => requestCrossPane(effect, paths, destination, source))(),
+        rename: guard(() => openNameDialog("rename", context.entry?.name ?? "", entryPath, source)),
+        batchRename: guard(() => batchRenameSelected(paths)),
+        compare: guard(() => window.dispatchEvent(new CustomEvent(FW_EVENT.compare, { detail: { paneId: source.paneId, paths } }))),
+        shelf: guard(() => void sendToShelf(paths)),
+        terminal: (kind) => guard(() => void launchTerminalAt(target, kind))(),
+        reveal: guard(() => runFileSystemAction(t("fw.menu.reveal"), () => fsReveal(entryPath))),
+        details: guard(() => void openProps(entryPath)),
+        nativeProps: guard(() => runFileSystemAction(t("fw.menu.nativeProps"), () => fsShowProperties(entryPath))),
+        delete: (permanent) => guard(() => requestDelete(paths, permanent))(),
+        paste: guard(() => window.dispatchEvent(new CustomEvent(FW_EVENT.transferTo, { detail: { targetDir: context.entry ? entryPath : source.dir } }))),
+        cancelCut: guard(clearFwClipboard),
+        create: (template) => guard(() => createFromTemplate(template, source))(),
+        refresh: guard(() => void refreshActiveDir()),
+        patchTab: (patch) => guard(() => store.getState().patchTab(source.paneId, source.tabId, patch))(),
       },
-      // 剪切态的一键清理入口：只清 TaskDock 内部剪贴板，不触碰文件与系统剪贴板。
-      ...(fwClipboard?.mode === "cut"
-        ? [
-            {
-              key: "cancelCut",
-              label: t("fw.menu.cancelCut", { count: fwClipboard.paths.length }),
-              onSelect: () => clearFwClipboard(),
-            },
-          ]
-        : []),
-      { key: "manageDivider", separator: true },
-      {
-        key: "newDir",
-        label: t("fw.menu.newFolder"),
-        onSelect: () => {
-          setDialog({ kind: "newDir" });
-          setDialogInput(t("fw.menu.newFolderName"));
-        },
-      },
-      {
-        key: "newFile",
-        label: t("fw.menu.newFile"),
-        onSelect: () => {
-          setDialog({ kind: "newFile" });
-          setDialogInput(t("fw.menu.newFileName"));
-        },
-      },
-      { key: "refresh", label: t("fw.menu.refresh"), onSelect: () => void refreshActiveDir() },
-      {
-        key: "hidden",
-        label: tab?.showHidden ? t("fw.menu.hideHidden") : t("fw.menu.showHidden"),
-        onSelect: () => {
-          if (tab) store.getState().patchTab(paneId, tab.tabId, { showHidden: !tab.showHidden });
-        },
-      },
-    ];
-    return blankItems;
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menu, dirPath, paneId, menuSelection, singlePath, tab, fwClipboard, sysFilesHint, locale, t, refreshActiveDir, openTerminalIn, launchTerminalAt]);
+  }, [menu, tab, fwClipboard, sysFilesHint, locale, t, refreshActiveDir, launchTerminalAt, archive.status, archive.dialog.pending, canUndoDelete, undoDelete, requestDelete, windowsNewItems, windowsNewStatus]);
 
   // ── 面包屑 ──────────────────────────────────────────────────────────
   const crumbs = useMemo(() => breadcrumbSegments(dirPath), [dirPath]);
@@ -2365,14 +2628,14 @@ export default function FilePane({
       ariaLabel={t("fw.dialog.closePaneTitle")}
       footer={
         <>
-          <button type="button" className="btn" onClick={() => setClosePrompt(null)}>
-            {t("common.cancel")}
-          </button>
           <button type="button" className="btn" onClick={() => resolveClosePrompt("stash")}>
             {t("fw.dialog.closePaneStash", { count: closePrompt?.unplaced.length ?? 0 })}
           </button>
           <button type="button" className="btn danger" onClick={() => resolveClosePrompt("discard")}>
             {t("fw.dialog.closePaneDiscard")}
+          </button>
+          <button type="button" className="btn" onClick={() => setClosePrompt(null)}>
+            {t("common.cancel")}
           </button>
         </>
       }
@@ -2499,26 +2762,30 @@ export default function FilePane({
   // 分页停滞（hasMore=true 但 nextOffset 未推进）属于非阻断状态：列表保留已加载部分，
   // 用顶部警示条提示，不进 dirError 阻断面板。
   const pagingStalled = dirState?.error === PAGING_STALLED;
+  const watchPagingOverlap = dirState?.error === DIR_WATCH_PAGING_OVERLAP;
+  const watchPagingInvalidated = dirState?.watchPagingInvalidated ?? watchPagingOverlap;
   const dirError =
     !pagingStalled &&
     (dirState?.error === "DIR_MISSING" || (Boolean(dirState?.error) && !dirState?.listing));
 
   // 达到前端安全上限：非阻断，保留已加载条目并提供完整搜索入口。
   const limitReached = Boolean(dirState?.limitReached || dirState?.error === DIR_LOAD_LIMIT);
-  const searchRunning =
-    needsFullDirSearch && paneSearch.status !== "completed" && paneSearch.status !== "failed";
+  const searchRunning = (filterActive && !!dirPath && !searchDirState) ||
+    (needsFullDirSearch && paneSearch.status !== "completed" && paneSearch.status !== "failed");
   const searchIncomplete =
     needsFullDirSearch &&
     paneSearch.status === "completed" &&
     (paneSearch.truncated || paneSearch.failedDirs > 0);
   const searchFailed = needsFullDirSearch && paneSearch.status === "failed";
-  /** 搜索/筛选结论已可信：完整扫描完成，或目录本来就已全部载入。 */
+  const usingStaleSearchListing = !needsFullDirSearch && Boolean(dirState?.listing && dirState.error);
+  const noMatchMayBeIncomplete = searchIncomplete || usingStaleSearchListing || (!needsFullDirSearch && Boolean(dirState?.skippedUnreadable));
+  const unfilteredCount = dirState?.listing?.length ?? 0;
   const searchSettled = !filterActive || !needsFullDirSearch || paneSearch.status === "completed";
   const clearFilters = () =>
     store.getState().patchTab(paneId, tab.tabId, { search: "", filter: "all" });
   // 分页入口独立于结果列表：空结果/筛选无命中时仍必须能继续加载。
   const pagingEntry =
-    dirState?.hasMore && !limitReached ? (
+    dirState?.hasMore && !limitReached && !watchPagingInvalidated ? (
       <button
         type="button"
         className="fw-load-more"
@@ -2567,7 +2834,13 @@ export default function FilePane({
           </button>
         </div>
 
-        <div className="fw-crumbs" role="navigation" aria-label={t("fw.pane.crumbsAria")}>
+        <div
+          className="fw-crumbs"
+          data-fw-address-drop=""
+          data-drop-active={dropHint?.type === "center" && dropHint.addressBar ? "true" : undefined}
+          role="navigation"
+          aria-label={t("fw.pane.crumbsAria")}
+        >
           {pathEdit !== null ? (
             <>
               <input
@@ -2621,7 +2894,12 @@ export default function FilePane({
                     );
                   }
                 }}
-                onBlur={() => closeAddressEdit()}
+                onBlur={(e) => {
+                  // Switching to Explorer to start a drag must not discard the visible destination.
+                  // Invalidate pending keyboard navigation without clearing the cross-window draft.
+                  if (!e.relatedTarget && !document.hasFocus()) invalidateAddressEdit();
+                  else closeAddressEdit();
+                }}
               />
               {(addressError || addressPending || addressSuggestions.length > 0) && (
                 <div
@@ -2726,6 +3004,16 @@ export default function FilePane({
           )}
         </div>
 
+        <button
+          type="button"
+          className="fw-icon-btn"
+          aria-label={t("fw.menu.copyCurrentPath")}
+          data-tip={t("fw.menu.copyCurrentPath")}
+          onClick={() => void copySelectedPaths([dirPath])}
+        >
+          <ClipboardCopy size={13} aria-hidden="true" />
+        </button>
+
         {/* 路径历史：地址栏最近跳转过的目录；与导航后退历史（FolderTab.history）不同，
             这里记录的是用户实际访问过的路径，可一键回到。 */}
         {recentDirs.length > 0 && (
@@ -2754,7 +3042,7 @@ export default function FilePane({
                   key: path,
                   label: basename(path) || path,
                   description: path,
-                  onSelect: () => store.getState().openInPane(paneId, path, "replace"),
+                  onSelect: () => void openRecentDirectory(path),
                 })),
               { key: "sep-history", separator: true },
               {
@@ -2996,8 +3284,9 @@ export default function FilePane({
                 onSelect: () =>
                   window.dispatchEvent(new CustomEvent(FW_EVENT.openFolder, { detail: paneId })),
               },
-              { key: "newDir", label: t("fw.menu.newFolder"), onSelect: () => { setDialog({ kind: "newDir" }); setDialogInput(t("fw.menu.newFolderName")); } },
-              { key: "newFile", label: t("fw.menu.newFile"), onSelect: () => { setDialog({ kind: "newFile" }); setDialogInput(t("fw.menu.newFileName")); } },
+              { key: "newDir", label: t("fw.menu.newFolder"), onSelect: () => createFromTemplate("folder") },
+              { key: "newFile", label: t("fw.menu.newText"), onSelect: () => createFromTemplate("text") },
+              { key: "newMarkdown", label: t("fw.menu.newMarkdown"), onSelect: () => createFromTemplate("markdown") },
               { key: "sep1", separator: true },
               { key: "dupTab", label: t("fw.tab.duplicate"), onSelect: () => store.getState().duplicateTabInPane(paneId, tab.tabId) },
               { key: "closeTab", label: t("fw.tab.closeCurrent"), onSelect: () => store.getState().closeTab(paneId, tab.tabId) },
@@ -3124,9 +3413,15 @@ export default function FilePane({
             dirState.error !== DIR_LOAD_LIMIT && (
               <div className="fw-refresh-error" role="alert">
                 <span className="fw-refresh-error-text">
-                  {locale.startsWith("zh")
-                    ? `加载更多失败：${dirState.error}`
-                    : `Failed to load more: ${dirState.error}`}
+                  {watchPagingOverlap
+                    ? locale.startsWith("zh")
+                      ? "分页刷新期间目录发生变化，已保留上次列表，请重新刷新目录。"
+                      : "The folder changed while refreshing its pages. The previous list was kept; refresh the folder to try again."
+                    : watchPagingInvalidated
+                      ? t("fw.refresh.failed", { error: dirState.error })
+                      : locale.startsWith("zh")
+                        ? `加载更多失败：${dirState.error}`
+                        : `Failed to load more: ${dirState.error}`}
                 </span>
                 <button
                   type="button"
@@ -3134,7 +3429,7 @@ export default function FilePane({
                   disabled={dirState.loading}
                   onClick={() => {
                     // 分页失败继续翻页；首页/刷新失败才重新拉第一页。
-                    if (dirState.hasMore) loadMore(dirPath, showHidden);
+                    if (dirState.hasMore && !watchPagingInvalidated) loadMore(dirPath, showHidden);
                     else void refreshActiveDir();
                   }}
                 >
@@ -3146,7 +3441,9 @@ export default function FilePane({
           {/* 内容区 */}
           {dirError ? (
             <div className="fw-body-error" role="alert">
-              <p>{t("fw.pane.dirMissing")}</p>
+              <p>{dirState?.error === "DIR_MISSING"
+                ? t("fw.pane.dirMissing")
+                : t("fw.pane.dirReadFailed", { error: dirState?.error ?? "" })}</p>
               <code className="fw-error-path">{dirPath}</code>
               <div className="fw-error-actions">
                 <button type="button" className="btn sm" onClick={() => void refreshActiveDir()}>
@@ -3165,7 +3462,7 @@ export default function FilePane({
             </div>
           ) : dirState?.loading && !dirState.listing ? (
             <div className="fw-body-loading" role="status" aria-label={t("nav.loading")} />
-          ) : visibleEntries.length === 0 ? (
+          ) : matchingEntries.length === 0 ? (
             // 真实空目录 / 搜索无结果与有文件的列表同属「目录内容区」：共用空白处右键
             // 处理函数，不另建菜单状态；否则 WebView2 原生右键菜单会接管空白区域。
             // 空态操作（features §15.6）：空目录给 新建文件夹/粘贴/刷新；
@@ -3181,11 +3478,23 @@ export default function FilePane({
                       ? locale.startsWith("zh")
                         ? `正在搜索完整目录… 已扫描 ${paneSearch.scanned.toLocaleString()} 项`
                         : `Searching the full folder… ${paneSearch.scanned.toLocaleString()} scanned`
-                      : searchSettled
-                        ? t("fw.pane.noMatch")
-                        : locale.startsWith("zh")
-                          ? "已加载的部分没有匹配；目录还有未加载内容"
-                          : "No match in loaded items; more entries are not loaded yet"
+                      : noMatchMayBeIncomplete
+                        ? usingStaleSearchListing
+                          ? locale.startsWith("zh")
+                            ? "未能刷新目录，旧列表中没有匹配"
+                            : "Could not refresh this folder; no matches in the previous listing"
+                          : locale.startsWith("zh")
+                            ? "结果可能不完整：已读取的条目中没有匹配"
+                            : "Results may be incomplete: no matches among readable entries"
+                        : searchSettled
+                          ? !dirState?.hasMore && unfilteredCount > 0
+                            ? locale.startsWith("zh")
+                              ? "当前搜索或筛选无匹配，目录中仍有 " + unfilteredCount.toLocaleString() + " 项"
+                              : "No matches for the current search or filter; " + unfilteredCount.toLocaleString() + " items in this folder"
+                            : t("fw.pane.noMatch")
+                          : locale.startsWith("zh")
+                            ? "已加载的部分没有匹配；目录还有未加载内容"
+                            : "No match in loaded items; more entries are not loaded yet"
                   : t("fw.pane.emptyDir")}
               </p>
               <div className="fw-empty-dir-actions">
@@ -3226,10 +3535,7 @@ export default function FilePane({
                     <button
                       type="button"
                       className="btn sm"
-                      onClick={() => {
-                        setDialog({ kind: "newDir" });
-                        setDialogInput(t("fw.menu.newFolderName"));
-                      }}
+                      onClick={() => createFromTemplate("folder")}
                     >
                       {t("fw.menu.newFolder")}
                     </button>
@@ -3267,6 +3573,8 @@ export default function FilePane({
           ) : (
             <FileList
               entries={visibleEntries}
+              groupSections={groupSections}
+              onGroupToggle={toggleGroup}
               dirPath={dirPath}
               viewMode={tab.viewMode}
               gridSize={tab.gridSize ?? "medium"}
@@ -3281,6 +3589,9 @@ export default function FilePane({
                 store.getState().patchTab(paneId, tab.tabId, { sortField: field, sortAsc: nextAsc });
               }}
               sessionKey={tab.tabId}
+              savedDropPaths={savedDropPaths}
+              savedDropHighlightPaths={savedDropHighlightPaths}
+              centerSavedPath={receivedDrop?.createEpoch !== undefined}
               initialScroll={tab.scroll}
               onScrollAnchorChange={(anchor) => {
                 // 滚动回调可能晚于导航：只在标签仍停在同目录时写入，避免污染新目录。
@@ -3311,8 +3622,7 @@ export default function FilePane({
               onEntryDelete={(entry) => {
                 // 行/卡片悬停删除与右键/键盘删除同一条链路：先确认，进回收站
                 // （fsDeleteJobStart(paths,false)），不绕过确认、不永久删除。
-                setDeletePermanent(false);
-                setDialog({ kind: "delete", paths: [joinPath(dirPath, entry.name)] });
+                requestDelete([joinPath(dirPath, entry.name)], false);
               }}
               marqueeEnabled={!layoutEditMode}
             >
@@ -3505,6 +3815,7 @@ export default function FilePane({
             items={[
               // 多选的复制/剪切/删除已在主操作区；这里只补单文件才需要的低频动作，
               // 以及跨窗格复制/比较等主区没有的操作。
+              ...archive.menuItems(selectedPaths, namingSource(), selectedEntries[0]?.kind === "file"),
               ...(selectedPaths.length === 1
                 ? [
                     {
@@ -3567,8 +3878,7 @@ export default function FilePane({
                       onSelect: () => {
                         const entry = selectedEntries[0];
                         if (!entry) return;
-                        setDialog({ kind: "rename", path: joinPath(dirPath, entry.name) });
-                        setDialogInput(entry.name);
+                        openNameDialog("rename", entry.name, joinPath(dirPath, entry.name));
                       },
                     },
                     {
@@ -3638,8 +3948,9 @@ export default function FilePane({
       <div className="fw-pane-footer">
         <div className="fw-pane-status">
           <span className="fw-status-count">
-            {t("fw.status.items", { count: visibleEntries.length })}
+            {t("fw.status.items", { count: matchingEntries.length })}
           </span>
+          {archive.status && <span className="fw-status-refresh" role="status">{t(`fw.archive.${archive.status}`)}</span>}
           {refreshing && (
             <span className="fw-status-refresh" role="status">
               {t("fw.refresh.refreshing")}
@@ -3650,7 +3961,11 @@ export default function FilePane({
               {t("fw.refresh.updated")}
             </span>
           )}
-          {dirState?.hasMore && <span className="fw-status-truncated">{t("fw.status.truncated")}</span>}
+          {dirState?.skippedUnreadable ? (
+            <span className="fw-status-truncated" role="status">{t("fw.status.unreadableEntries")}</span>
+          ) : dirState?.hasMore ? (
+            <span className="fw-status-truncated">{t("fw.status.truncated")}</span>
+          ) : null}
         </div>
         <DetailsSummary
           entry={selectedEntries.length === 1 ? selectedEntries[0] : null}
@@ -3669,10 +3984,11 @@ export default function FilePane({
       {/* 右键菜单（自由位置）：按坐标重建实例，连续右键不同位置只有最新一个菜单。 */}
       {menu && (
         <FreeMenu
-          key={`${menu.x}:${menu.y}`}
+          key={menu.id}
           x={menu.x}
           y={menu.y}
           menuLabel={menu.entry ? menu.entry.name : dirPath}
+          restoreFocusTo={menu.focusTarget}
           items={menuItems}
           onClose={() => setMenu(null)}
         />
@@ -3689,10 +4005,12 @@ export default function FilePane({
         />
       )}
 
+      <FileArchiveDialog {...archive.dialog} />
+
       {/* 新建 / 重命名对话框 */}
       <Dialog
         open={dialog?.kind === "newDir" || dialog?.kind === "newFile" || dialog?.kind === "rename"}
-        onClose={() => setDialog(null)}
+        onClose={() => { if (!dialogBusyRef.current) setDialog(null); }}
         title={
           dialog?.kind === "newDir"
             ? t("fw.menu.newFolder")
@@ -3704,10 +4022,10 @@ export default function FilePane({
         ariaLabel={dialog?.kind === "rename" ? t("fw.menu.rename") : t("fw.dialog.createTitle")}
         footer={
           <>
-            <button type="button" className="btn primary" disabled={!dialogInput.trim()} onClick={() => void submitDialog()}>
+            <button type="button" className="btn primary" disabled={dialogBusy || !dialogInput.trim()} onClick={() => void submitDialog()}>
               {t("common.confirm")}
             </button>
-            <button type="button" className="btn" onClick={() => setDialog(null)}>
+            <button type="button" className="btn" disabled={dialogBusy} onClick={() => setDialog(null)}>
               {t("common.cancel")}
             </button>
           </>
@@ -3719,35 +4037,43 @@ export default function FilePane({
             ref={dialogNameRef}
             className="ws-input"
             value={dialogInput}
+            disabled={dialogBusy}
+            aria-invalid={Boolean(dialogError)}
             autoFocus
             data-autofocus
-            onChange={(e) => setDialogInput(e.target.value)}
+            onChange={(e) => { setDialogInput(e.target.value); setDialogError(null); }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void submitDialog();
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) void submitDialog();
             }}
           />
         </label>
+        {dialogError && <p className="fw-pick-error" role="alert">{dialogError}</p>}
       </Dialog>
 
       {/* 删除确认（回收站 / Shift 或菜单永久删除独立确认） */}
       <ConfirmDialog
         open={dialog?.kind === "delete"}
         title={
-          deletePermanent
+          dialog?.permanent
             ? t("fw.dialog.deletePermanentTitle", { count: dialog?.paths?.length ?? 0 })
             : t("fw.dialog.deleteTitle", { count: dialog?.paths?.length ?? 0 })
         }
-        detail={deletePermanent ? t("fw.dialog.deletePermanentBody") : t("fw.dialog.deleteBody")}
-        confirmLabel={deletePermanent ? t("fw.dialog.deletePermanentConfirm") : t("fw.dialog.deleteConfirm")}
+        detail={dialog?.deletePreview ? (
+          <>
+            <strong>{basename(dialog.paths?.[0] ?? "")}</strong><br />
+            {t("fw.dialog.deleteBody")}
+          </>
+        ) : dialog?.permanent ? t("fw.dialog.deletePermanentBody") : t("fw.dialog.deleteBody")}
+        confirmLabel={dialog?.permanent ? t("fw.dialog.deletePermanentConfirm") : t("fw.dialog.deleteConfirm")}
         danger
         onCancel={() => setDialog(null)}
         onConfirm={() => {
           const paths = [...(dialog?.paths ?? [])];
-          const permanent = deletePermanent;
+          const permanent = dialog?.permanent === true;
           setDialog(null);
-          setDeletePermanent(false);
-          if (!paths.length) return;
-          void doDelete(paths, permanent);
+          if (!paths.length || dialog?.deleteScope !== deleteScope) return;
+          const result = doDelete(paths, permanent);
+          dialog.deletePreview?.onJobStarted(result);
         }}
       />
 
@@ -3756,17 +4082,17 @@ export default function FilePane({
       {/* 属性 */}
       <Dialog
         open={propsData !== null}
-        onClose={() => setPropsData(null)}
+        onClose={closeProps}
         title={t("fw.props.title")}
         size="sm"
         ariaLabel={t("fw.props.title")}
         footer={
-          <button type="button" className="btn" onClick={() => setPropsData(null)}>
+          <button type="button" className="btn" onClick={closeProps}>
             {t("common.close")}
           </button>
         }
       >
-        {propsData && (
+        {propsData && (<>
           <dl className="fw-props">
             <div>
               <dt>{t("fw.props.name")}</dt>
@@ -3786,7 +4112,9 @@ export default function FilePane({
               <dt>{t("fw.props.size")}</dt>
               <dd>
                 {propsData.kind === "dir"
-                  ? t("fw.props.childCount", { count: propsData.childCount ?? 0 })
+                  ? (propsData.childCount == null
+                      ? t("fw.props.childCountUnavailable")
+                      : t("fw.props.childCount", { count: propsData.childCount }))
                   : formatSize(propsData.size)}
               </dd>
             </div>
@@ -3821,7 +4149,8 @@ export default function FilePane({
               <dd className="fw-props-path">{propsData.path}</dd>
             </div>
           </dl>
-        )}
+          {propsData.kind === "dir" && <FolderSizeSummary key={propsData.path} path={propsData.path} active={pageActive} />}
+        </>)}
       </Dialog>
 
       {/* 多选摘要：数量、总大小、文件/文件夹与类型分布；不逐项读取磁盘。 */}
@@ -3844,7 +4173,18 @@ export default function FilePane({
           </div>
           <div>
             <dt>{t("fw.props.selectionSize")}</dt>
-            <dd>{formatSize(selectionSummary.totalBytes)}</dd>
+            <dd>
+              {selectionSummary.unknownSizeCount === 0 ? (
+                formatSize(selectionSummary.totalBytes)
+              ) : (
+                <>
+                  {selectionSummary.unknownSizeCount < selectionSummary.files && (
+                    <>{t("fw.details.knownSize", { size: formatSize(selectionSummary.totalBytes) })} · </>
+                  )}
+                  {t("fw.details.unknownCount", { count: selectionSummary.unknownSizeCount })}
+                </>
+              )}
+            </dd>
           </div>
           <div>
             <dt>{t("fw.props.selectionFiles")}</dt>
@@ -3857,8 +4197,13 @@ export default function FilePane({
             <dd>
               {selectionSummary.types.length > 0
                 ? selectionSummary.types
-                    .map(([category, count]) => `${CATEGORY_LABEL[category] ?? category} ${count}`)
-                    .join("、")
+                    .map(([category, count]) => {
+                      const key = Object.prototype.hasOwnProperty.call(SELECTION_CATEGORY_LABEL_KEYS, category)
+                        ? SELECTION_CATEGORY_LABEL_KEYS[category as keyof typeof SELECTION_CATEGORY_LABEL_KEYS]
+                        : null;
+                      return `${key ? t(key) : category} ${count}`;
+                    })
+                    .join(locale === "zh-CN" ? "、" : ", ")
                 : "—"}
             </dd>
           </div>

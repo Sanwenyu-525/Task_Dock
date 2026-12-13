@@ -1,7 +1,7 @@
 //! 批量重命名的纯预览规则：前端预览与后端校验保持同一组硬约束（非法名、重复目标、已存在目标）。
 //! 后端仍是权威：这里只决定预览状态，执行时 Rust 会再次校验并返回真实结果。
 
-import { joinPath, parentOf } from "./pathUtils";
+import { joinPath, normalizePath, parentOf } from "./pathUtils";
 
 export type BatchRenameMode = "prefix" | "suffix" | "replace" | "delete" | "sequence" | "lower" | "upper";
 
@@ -81,7 +81,7 @@ function applyMode(base: string, index: number, options: BatchRenameOptions): st
     case "delete":
       return options.find ? base.split(options.find).join("") : base;
     case "sequence":
-      return String(options.start + index).padStart(Math.max(1, options.digits), "0");
+      return String(options.start + index).padStart(options.digits, "0");
     case "lower":
       return base.toLocaleLowerCase();
     case "upper":
@@ -96,8 +96,25 @@ export function buildBatchRenamePreview(
   options: BatchRenameOptions,
   existingPaths: Iterable<string>,
 ): BatchRenamePreviewItem[] {
-  const existing = new Map<string, string>();
-  for (const path of existingPaths) existing.set(path.toLocaleLowerCase(), path);
+  if (options.mode === "sequence") {
+    const { start, digits } = options;
+    const last = start + Math.max(0, paths.length - 1);
+    const reason =
+      !Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(last)
+        ? "起始序号须为非负整数，且整批序号不能超过安全整数范围"
+        : !Number.isInteger(digits) || digits < 1 || digits > 12
+          ? "序号位数须为 1 到 12 的整数"
+          : null;
+    if (reason) {
+      return paths.map((path) => {
+        const oldName = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+        return { path, oldName, newName: oldName, target: path, status: "invalid", reason };
+      });
+    }
+  }
+
+  const pathKey = (path: string) => normalizePath(path).toLowerCase();
+  const existing = new Set(Array.from(existingPaths, pathKey));
 
   const initial = paths.map((path, index) => {
     const oldName = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
@@ -115,14 +132,14 @@ export function buildBatchRenamePreview(
 
   const targetCounts = new Map<string, number>();
   for (const item of initial) {
-    const key = item.target.toLocaleLowerCase();
+    const key = pathKey(item.target);
     targetCounts.set(key, (targetCounts.get(key) ?? 0) + 1);
   }
-  const sourceKeys = new Set(paths.map((path) => path.toLocaleLowerCase()));
+  const sourceKeys = new Set(paths.map(pathKey));
 
   return initial.map((item) => {
-    const key = item.target.toLocaleLowerCase();
-    const sourceKey = item.path.toLocaleLowerCase();
+    const key = pathKey(item.target);
+    const sourceKey = pathKey(item.path);
     const invalid = invalidRenameName(item.newName);
     if (invalid) return { ...item, status: "invalid", reason: invalid };
     if (item.newName === item.oldName) {

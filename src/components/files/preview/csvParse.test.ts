@@ -8,12 +8,22 @@ import {
   CSV_MAX_CELL_CHARS,
   CSV_MAX_COLS,
   CSV_MAX_ROWS,
+  CSV_SNIFF_CHARS,
   parseCsvText,
   looksLikeHeaderRow,
   sniffCsvDelimiter,
 } from "./csvParse";
 
 describe("基础解析", () => {
+  it.each(['""\r\n\r\n""\r\n', '""\r\n\r\n""'])(
+    "保留带引号的空字段行（%j），仅跳过实际空行",
+    (text) => {
+      const table = parseCsvText(text, { delimiter: ",", header: false });
+      expect(table.rows).toEqual([[""], [""]]);
+      expect(table.rowCount).toBe(2);
+      expect(table.empty).toBe(false);
+    },
+  );
   it("逗号分隔 + 首行表头", () => {
     const table = parseCsvText("name,age,city\nAlice,30,Hangzhou\nBob,25,Shanghai\n", { ext: "csv" });
     expect(table.delimiter).toBe(",");
@@ -85,6 +95,41 @@ describe("引号与换行口径", () => {
 });
 
 describe("分隔符嗅探", () => {
+  it("优先识别每条记录列数一致的分号，不拆分字段里的多个逗号", () => {
+    const table = parseCsvText("name;tags\nAlice;red,blue,green\nBob;cat,dog,bird", { ext: "csv" });
+    expect(table.delimiter).toBe(";");
+    expect(table.header).toEqual(["name", "tags"]);
+    expect(table.rows).toEqual([["Alice", "red,blue,green"], ["Bob", "cat,dog,bird"]]);
+  });
+
+  it("逗号和分号的列数同样一致时维持逗号优先", () => {
+    const table = parseCsvText("a;b,c\nd;e,f\n", { ext: "csv", header: false });
+    expect(table.delimiter).toBe(",");
+    expect(table.rows).toEqual([["a;b", "c"], ["d;e", "f"]]);
+  });
+
+  it("嗅探上限后的未完成尾记录不参与列数判断", () => {
+    const complete = "a,b\nd,f\n";
+    const beyondSample = ";".repeat(CSV_SNIFF_CHARS) + ",g\n";
+    expect(sniffCsvDelimiter(complete + beyondSample, "csv")).toBe(",");
+  });
+
+
+  it("普通文本里的引号不吞掉后续分号", () => {
+    const text = '12";blue\n20;green\n';
+    const table = parseCsvText(text, { ext: "csv", header: false });
+    expect(table.delimiter).toBe(";");
+    expect(table.rows).toEqual([['12"', "blue"], ["20", "green"]]);
+  });
+
+  it("带 BOM 的首个引号字段内的逗号不参与统计", () => {
+    const text = '\uFEFF"a,b,c,d";note\n';
+    const table = parseCsvText(text, { ext: "csv", header: false });
+    expect(table.delimiter).toBe(";");
+    expect(table.rows).toEqual([["a,b,c,d", "note"]]);
+  });
+
+
   it(".tsv 固定 Tab，即使内容里有逗号", () => {
     expect(sniffCsvDelimiter("a,1\tb,2\n", "tsv")).toBe("\t");
   });
@@ -127,6 +172,14 @@ describe("预算与降级标记", () => {
     expect(table.columnCount).toBeLessThanOrEqual(CSV_MAX_COLS);
   });
 
+  it("超限列里的引号和换行不改变后续记录", () => {
+    const kept = Array.from({ length: CSV_MAX_COLS }, (_, index) => String(index));
+    const text = [...kept, "discard", '"two\nlines"'].join(",") + "\r\nnext,2";
+    const table = parseCsvText(text, { delimiter: ",", header: false });
+    expect(table.colsTruncated).toBe(true);
+    expect(table.rows).toEqual([kept, ["next", "2"]]);
+  });
+
   it("单元格上限：超长内容被截断并标记", () => {
     const long = "x".repeat(CSV_MAX_CELL_CHARS + 50);
     const table = parseCsvText(`a,b\n1,${long}\n`, { ext: "csv" });
@@ -136,6 +189,14 @@ describe("预算与降级标记", () => {
 });
 
 describe("表头启发式", () => {
+  it("首行包含空字段时保留数据，仍可手动指定表头", () => {
+    const text = "1,,3\n4,5,6";
+    const auto = parseCsvText(text);
+    expect(auto.headerDetected).toBe(false);
+    expect(auto.rows).toEqual([["1", "", "3"], ["4", "5", "6"]]);
+    expect(parseCsvText(text, { header: true }).header).toEqual(["1", "", "3"]);
+  });
+
   it("全空 / 全数字 / 混合字符串的判定", () => {
     expect(looksLikeHeaderRow(["", " "])).toBe(false);
     expect(looksLikeHeaderRow(["1", "2.5", "-3"])).toBe(false);

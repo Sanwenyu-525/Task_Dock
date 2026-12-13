@@ -46,6 +46,11 @@ describe("deriveByteProgress", () => {
     expect(progress?.estimatedRemainingMs).toBe(0);
   });
 
+  it("仍有字节未完成时，即使四舍五入也不显示 100%", () => {
+    const progress = deriveByteProgress(job(19_999, 20_000), 3_000);
+    expect(progress?.percent).toBe(99.9);
+  });
+
   it("超出总量的脏数据按总量截断", () => {
     const progress = deriveByteProgress(job(8192, 4096), 5_000);
     expect(progress?.doneBytes).toBe(4096);

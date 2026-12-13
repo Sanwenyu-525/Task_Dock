@@ -50,6 +50,8 @@ const JOB_KIND_KEY = {
   restore: "fw.queue.restore",
   purge: "fw.queue.purge",
   empty: "fw.queue.empty",
+  compress: "fw.queue.compress",
+  extract: "fw.queue.extract",
 } as const satisfies Record<FileJobSnapshot["kind"], string>;
 
 /**
@@ -73,11 +75,15 @@ function localEntryTone(entry: FileQueueEntry): string {
 }
 
 export interface OperationQueueBarProps {
+  /** A matching in-progress empty job already has controls in the current view. */
+  inlineEmptyJobId?: string | null;
+  /** Suppress or defer the toast without hiding the job and its controls. */
+  deferJobResultNotice?: (job: FileJobSnapshot) => boolean;
   /** 控制/重试等动作的反馈出口；缺省时保持静默（测试/嵌入场景不弹 toast）。 */
   onNotice?: (message: string, kind: "success" | "warning" | "error") => void;
 }
 
-export default function OperationQueueBar({ onNotice }: OperationQueueBarProps = {}) {
+export default function OperationQueueBar({ onNotice, deferJobResultNotice, inlineEmptyJobId }: OperationQueueBarProps = {}) {
   const { t } = useLocale();
   const [entries, setEntries] = useState<FileQueueEntry[]>([]);
   const [jobs, setJobs] = useState<FileJobSnapshot[]>([]);
@@ -92,6 +98,11 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
     kind: "pause" | "resume" | "cancel";
   } | null>(null);
   const [expanded, setExpanded] = useState(false);
+  // 只隐藏面板里的结果，保留作业/历史；同一 ID 的迟到快照不会重新出现。
+  const [dismissedIds, setDismissedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const dismissResult = (id: string) => {
+    setDismissedIds((ids) => (ids.has(id) ? ids : new Set(ids).add(id)));
+  };
   /** 已用全局 toast 播报过结果的 id：成功/取消只播一次；失败类留在面板里处理。 */
   const announcedRef = useRef<Set<string>>(new Set());
 
@@ -111,14 +122,18 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
     if (!onNotice) return;
     const fresh: Array<{ id: string; text: string; kind: "success" | "warning" }> = [];
     for (const job of jobs) {
-      if (!isFileJobTerminal(job) || announcedRef.current.has(job.id)) continue;
+      if (!isFileJobTerminal(job) || dismissedIds.has(job.id) || announcedRef.current.has(job.id)) continue;
+      if (deferJobResultNotice?.(job)) continue;
+      // 归档结果由入口按实际产物路径播报，避免只报一个作业完成并重复提示。
+      if (job.kind === "compress" || job.kind === "extract") continue;
       const failed =
         job.status === "failed" ||
         job.status === "partial" ||
         job.failed > 0 ||
         job.partial > 0 ||
         job.skipped > 0;
-      if (failed) continue;
+      // A cancelled job may already have skipped conflicts before cancellation.
+      if (failed && job.status !== "cancelled") continue;
       announcedRef.current.add(job.id);
       const name = t(JOB_KIND_KEY[job.kind]);
       fresh.push(
@@ -132,7 +147,7 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
       );
     }
     for (const entry of entries) {
-      if (jobIds.has(entry.id)) continue;
+      if (jobIds.has(entry.id) || dismissedIds.has(entry.id)) continue;
       if (entry.status === "running" || announcedRef.current.has(entry.id)) continue;
       if (entry.status === "failed" || entry.failed > 0 || entry.skipped > 0 || entry.partial > 0) {
         continue;
@@ -150,8 +165,17 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
       });
     }
     // 一次变更最多播报 3 条，避免批量操作刷屏。
-    for (const item of fresh.slice(0, 3)) onNotice(item.text, item.kind);
-  }, [jobs, entries, jobIds, onNotice, t]);
+    const individualCount = fresh.length > 3 ? 2 : fresh.length;
+    for (const item of fresh.slice(0, individualCount)) onNotice(item.text, item.kind);
+    if (fresh.length > individualCount) {
+      const remaining = fresh.slice(individualCount);
+      const cancelled = remaining.filter((item) => item.kind === "warning").length;
+      onNotice(
+        t("fw.queue.toastBatch", { completed: remaining.length - cancelled, cancelled }),
+        cancelled > 0 ? "warning" : "success",
+      );
+    }
+  }, [jobs, entries, jobIds, dismissedIds, onNotice, deferJobResultNotice, t]);
 
   // 后端的暂停/继续/取消状态回传后解除 pending；任务结束也解除。
   useEffect(() => {
@@ -181,9 +205,11 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
 
   // 面板只展示「进行中」与「失败/跳过待处理」：成功完成的结果由全局 toast 呈现，
   // 不再常驻占据面板（2026-11-29 用户反馈：结果条一直摆着占位置）。
-  const active = jobs.filter((job) => !isFileJobTerminal(job));
+  const active = jobs.filter((job) => !dismissedIds.has(job.id) && !isFileJobTerminal(job)
+    && !(job.kind === "empty" && job.id === inlineEmptyJobId));
   const recent = jobs.filter(
     (job) =>
+      !dismissedIds.has(job.id) &&
       isFileJobTerminal(job) &&
       (job.status === "failed" ||
         job.status === "partial" ||
@@ -196,6 +222,7 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
   const attentionEntries = entries.filter(
     (entry) =>
       !jobIds.has(entry.id) &&
+      !dismissedIds.has(entry.id) &&
       (entry.status === "running" ||
         entry.status === "failed" ||
         entry.failed > 0 ||
@@ -279,6 +306,14 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
       setActionBusy(false);
     }
   };
+
+  const dismissLabel = t("fw.queue.dismissResult");
+  const renderDismiss = (id: string) => (
+    <button type="button" className="fw-op-cancel fw-op-dismiss"
+      aria-label={dismissLabel} data-tip={dismissLabel} onClick={() => dismissResult(id)}>
+      <X size={12} aria-hidden="true" />
+    </button>
+  );
 
   return (
     <div className="fw-op-queue" role="status" aria-label={t("fw.queue.title")}>
@@ -383,7 +418,7 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
                     }))}
             </span>
             {statusText && <span className="fw-op-state">{statusText}</span>}
-            {job.status === "running" && job.cancelable && !job.cancelRequested ? (
+            {job.kind !== "empty" && job.status === "running" && job.cancelable && !job.cancelRequested ? (
               <button
                 type="button"
                 className="fw-op-cancel"
@@ -395,7 +430,7 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
                 <Pause size={12} aria-hidden="true" />
               </button>
             ) : null}
-            {job.status === "paused" ? (
+            {job.kind !== "empty" && job.status === "paused" ? (
               <button
                 type="button"
                 className="fw-op-cancel"
@@ -434,6 +469,7 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
                 <RotateCcw size={12} aria-hidden="true" />
               </button>
             ) : null}
+            {terminal ? renderDismiss(job.id) : null}
             {!terminal && (!job.cancelable || job.cancelRequested || job.status === "cancelling") ? (
               <span className="fw-op-no-cancel">
                 {job.status === "cancelling" || job.cancelRequested
@@ -468,6 +504,7 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
                 remaining: entry.status === "running" ? remaining : 0,
               })}
             </span>
+            {entry.status !== "running" ? renderDismiss(entry.id) : null}
             {entry.status === "running" && !QUEUE_CANCEL_SUPPORTED && (
               <span className="fw-op-no-cancel">{t("fw.queue.cancelUnsupported")}</span>
             )}

@@ -109,6 +109,7 @@ fn enumerate_inventory(
             id,
             identity_kind,
             mount_paths: vec![root.clone()],
+            mount_paths_error_code: None,
             drive_letters: vec![letter],
             drive_type: kind,
             probe_path: root,
@@ -169,11 +170,12 @@ fn read_guid_entries(entries: &mut Vec<VolumeEntry>, errors: &mut Vec<String>) {
             if !seen.insert(volume_name.to_ascii_lowercase()) {
                 return;
             }
-            let mount_paths = match volume_mount_paths(&volume_name) {
-                Ok(paths) => paths,
+            let (mount_paths, mount_paths_error_code) = match volume_mount_paths(&volume_name) {
+                Ok(paths) => (paths, None),
                 Err(code) => {
-                    errors.push(format!("MOUNT_PATHS:{code}"));
-                    Vec::new()
+                    let diagnostic = format!("MOUNT_PATHS:{code}");
+                    errors.push(diagnostic.clone());
+                    (Vec::new(), Some(diagnostic))
                 }
             };
             let drive_letters = drive_letters_from_mounts(&mount_paths);
@@ -186,6 +188,7 @@ fn read_guid_entries(entries: &mut Vec<VolumeEntry>, errors: &mut Vec<String>) {
                 id: volume_name.clone(),
                 identity_kind: "volume_guid",
                 mount_paths,
+                mount_paths_error_code,
                 drive_letters,
                 drive_type,
                 probe_path: volume_name,
@@ -382,24 +385,83 @@ fn volume_mount_paths(volume_name: &str) -> Result<Vec<String>, u32> {
             return Err(code);
         } // ERROR_MORE_DATA is the buffer size probe.
     }
-    if length == 0 {
+    read_mount_path_buffer(length, |buffer, required| {
+        unsafe {
+            GetVolumePathNamesForVolumeNameW(PCWSTR(wide.as_ptr()), Some(buffer), required)
+        }
+        .map_err(|error| win32_code(&error))
+    })
+}
+
+// Mounts may change between the size probe and the read. Only retry confirmed growth.
+fn read_mount_path_buffer(
+    mut required: u32,
+    mut read: impl FnMut(&mut [u16], &mut u32) -> Result<(), u32>,
+) -> Result<Vec<String>, u32> {
+    const ERROR_MORE_DATA: u32 = 234;
+    const ERROR_INVALID_DATA: u32 = 13;
+    if required == 0 {
         return Ok(Vec::new());
     }
-    if length > 1024 * 1024 {
-        return Err(13);
-    } // ERROR_INVALID_DATA, defensive size bound.
-    let mut buffer = vec![0u16; length as usize + 1];
-    unsafe {
-        GetVolumePathNamesForVolumeNameW(PCWSTR(wide.as_ptr()), Some(&mut buffer), &mut length)
+    for _ in 0..3 {
+        if required > 1024 * 1024 {
+            return Err(ERROR_INVALID_DATA);
+        }
+        let mut buffer = vec![0u16; required as usize + 1];
+        match read(&mut buffer, &mut required) {
+            Ok(()) => return Ok(multi_string(&buffer)),
+            Err(ERROR_MORE_DATA) if required as usize > buffer.len() => continue,
+            Err(code) => return Err(code),
+        }
     }
-    .map_err(|error| win32_code(&error))?;
-    Ok(multi_string(&buffer))
+    Err(ERROR_MORE_DATA)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::cell::Cell;
+
+    #[test]
+    fn mount_paths_retry_when_mounts_grow_after_size_probe() {
+        let calls = Cell::new(0);
+        let paths = read_mount_path_buffer(4, |buffer, required| {
+            calls.set(calls.get() + 1);
+            if calls.get() == 1 {
+                *required = 16;
+                return Err(234);
+            }
+            assert!(buffer.len() >= 16);
+            let data: Vec<u16> = "C:\\mount\\\0\0".encode_utf16().collect();
+            buffer[..data.len()].copy_from_slice(&data);
+            Ok(())
+        });
+        assert_eq!(calls.get(), 2);
+        assert_eq!(paths.unwrap(), [r"C:\mount\"]);
+    }
+
+    #[test]
+    fn mount_path_buffer_stops_on_no_growth_or_repeated_growth() {
+        assert_eq!(read_mount_path_buffer(4, |_, _| Err(234)), Err(234));
+        assert_eq!(read_mount_path_buffer(4, |_, _| Err(5)), Err(5));
+        let calls = Cell::new(0);
+        assert_eq!(
+            read_mount_path_buffer(4, |buffer, required| {
+                calls.set(calls.get() + 1);
+                *required = buffer.len() as u32 + 1;
+                Err(234)
+            }),
+            Err(234)
+        );
+        assert_eq!(calls.get(), 3);
+        assert_eq!(
+            read_mount_path_buffer(4, |_, required| {
+                *required = 1024 * 1024 + 1;
+                Err(234)
+            }),
+            Err(13)
+        );
+    }
 
     #[test]
     fn find_first_failure_does_not_skip_logical_drive_inventory() {
@@ -442,6 +504,7 @@ mod tests {
                             id,
                             identity_kind: "volume_guid",
                             mount_paths: vec![],
+                            mount_paths_error_code: None,
                             drive_letters: vec![],
                             drive_type: "local",
                         })
@@ -471,6 +534,7 @@ mod tests {
                     probe_path: "first-guid".into(),
                     identity_kind: "volume_guid",
                     mount_paths: vec![],
+                    mount_paths_error_code: None,
                     drive_letters: vec![],
                     drive_type: "local",
                 })

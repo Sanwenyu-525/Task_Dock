@@ -75,6 +75,20 @@ impl<T: Clone + Send + Sync + 'static> Sample<T> {
         completed.as_ref().cloned().flatten()
     }
 
+    /// 等待调用时已在途的代际收尾，不启动新采样。
+    pub(super) async fn wait_for_current(&self) {
+        let running = self
+            .state
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .running
+            .as_ref()
+            .map(|flight| flight.subscribe());
+        if let Some(mut receiver) = running {
+            let _ = receiver.wait_for(Option::is_some).await;
+        }
+    }
+
     /// 上一次**已完成**的采样值（不启动新代、不加入在跑代）。
     ///
     /// 用于「调用方等待超时」时仍能给出陈旧但可解释的结果；不构成第二套缓存：

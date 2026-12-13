@@ -5,8 +5,13 @@ export interface OfficePreviewText {
 
 export function isRtfPreview(bytes: Uint8Array, ext: string): boolean {
   const format = ext.toLowerCase().replace(/^\./, "");
-  return format === "rtf" || ((format === "doc" || format === "dot")
-    && new TextDecoder().decode(bytes.subarray(0, 32)).trimStart().startsWith("{\\rtf"));
+  if (format === "rtf") return true;
+  if (format !== "doc" && format !== "dot") return false;
+
+  // Match the worker's header rules, even when padding extends past the first 32 bytes.
+  let offset = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+  while ([9, 10, 13, 32].includes(bytes[offset])) offset++;
+  return /^\{\\rtf\d/.test(new TextDecoder().decode(bytes.subarray(offset, offset + 6)));
 }
 
 export async function readOfficePreviewText(

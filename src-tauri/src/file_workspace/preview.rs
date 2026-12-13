@@ -32,9 +32,13 @@ fn tokens() -> &'static Mutex<HashMap<String, PreviewToken>> {
     TOKENS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn prune(map: &mut HashMap<String, PreviewToken>) {
+fn prune_expired(map: &mut HashMap<String, PreviewToken>) {
     let now = Instant::now();
     map.retain(|_, token| token.expires > now);
+}
+
+fn make_room_for_token(map: &mut HashMap<String, PreviewToken>) {
+    prune_expired(map);
     while map.len() >= MAX_TOKENS {
         let Some(oldest) = map
             .iter()
@@ -47,6 +51,15 @@ fn prune(map: &mut HashMap<String, PreviewToken>) {
     }
 }
 
+fn lookup_token(map: &mut HashMap<String, PreviewToken>, key: &str) -> Result<PathBuf, StatusCode> {
+    let entry = map.get(key).ok_or(StatusCode::NOT_FOUND)?;
+    if entry.expires <= Instant::now() {
+        map.remove(key);
+        return Err(StatusCode::GONE);
+    }
+    Ok(entry.path.clone())
+}
+
 /// 注册一个可预览媒体文件；返回给 WebView 的短期 URL。
 pub fn register_media_url(path: &Path) -> AppResult<String> {
     let meta =
@@ -57,7 +70,7 @@ pub fn register_media_url(path: &Path) -> AppResult<String> {
     let mut map = tokens()
         .lock()
         .map_err(|_| AppError::Validation("预览令牌状态不可用".into()))?;
-    prune(&mut map);
+    make_room_for_token(&mut map);
     let token = Uuid::new_v4().simple().to_string();
     map.insert(
         token.clone(),
@@ -127,6 +140,9 @@ pub(crate) fn mime_for_path(path: &Path) -> &'static str {
 }
 
 fn parse_range(value: &str, size: u64) -> Option<(u64, u64)> {
+    if size == 0 {
+        return None;
+    }
     let value = value.trim().strip_prefix("bytes=")?;
     let first = value.split(',').next()?.trim();
     let (start, end) = first.split_once('-')?;
@@ -175,15 +191,10 @@ pub fn handle_preview_uri(request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         let Ok(mut map) = tokens().lock() else {
             return build_status(StatusCode::INTERNAL_SERVER_ERROR, "text/plain");
         };
-        prune(&mut map);
-        let Some(entry) = map.get(token_key) else {
-            return build_status(StatusCode::NOT_FOUND, "text/plain");
-        };
-        if entry.expires <= Instant::now() {
-            map.remove(token_key);
-            return build_status(StatusCode::GONE, "text/plain");
+        match lookup_token(&mut map, token_key) {
+            Ok(path) => path,
+            Err(status) => return build_status(status, "text/plain"),
         }
-        entry.path.clone()
     };
     let Ok(meta) = std::fs::metadata(&path) else {
         return build_status(StatusCode::NOT_FOUND, "text/plain");
@@ -192,15 +203,21 @@ pub fn handle_preview_uri(request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         return build_status(StatusCode::FORBIDDEN, "text/plain");
     }
     let size = meta.len();
-    if size == 0 {
-        return build_status(StatusCode::NO_CONTENT, mime_for_path(&path));
-    }
     let mime = mime_for_path(&path);
-    let range = request
-        .headers()
-        .get(header::RANGE)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| parse_range(value, size));
+    let range = match request.headers().get(header::RANGE) {
+        Some(value) => match value
+            .to_str()
+            .ok()
+            .and_then(|value| parse_range(value, size))
+        {
+            Some(range) => Some(range),
+            None => return unsatisfiable_range(size, mime),
+        },
+        None => None,
+    };
+    if size == 0 {
+        return build_status(StatusCode::NO_CONTENT, mime);
+    }
     let (start, end, status) = match range {
         Some((start, end)) => {
             let capped_end = end.min(start + MAX_RANGE_BYTES - 1);
@@ -231,6 +248,34 @@ pub fn handle_preview_uri(request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         }
     }
     body.truncate(read_total);
+    let actual_size = if range.is_some() && (read_total as u64) < length {
+        file.metadata().map(|meta| meta.len()).ok()
+    } else {
+        None
+    };
+    build_preview_response(body, start, size, length, actual_size, status, mime)
+}
+
+fn build_preview_response(
+    body: Vec<u8>,
+    start: u64,
+    size: u64,
+    expected_len: u64,
+    size_after_short_read: Option<u64>,
+    status: StatusCode,
+    mime: &'static str,
+) -> Response<Vec<u8>> {
+    let read_total = body.len();
+    if (read_total as u64) < expected_len {
+        // The file changed while reading. Never advertise a partial response with
+        // an empty/short body and the old snapshot's Content-Range.
+        if let Some(actual_size) = size_after_short_read {
+            if status == StatusCode::PARTIAL_CONTENT && start >= actual_size {
+                return unsatisfiable_range(actual_size, mime);
+            }
+        }
+        return build_status(StatusCode::CONFLICT, mime);
+    }
     let mut builder = Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, HeaderValue::from_static(mime))
@@ -251,6 +296,14 @@ pub fn handle_preview_uri(request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         .unwrap_or_else(|_| build_status(StatusCode::INTERNAL_SERVER_ERROR, "text/plain"))
 }
 
+fn unsatisfiable_range(size: u64, mime: &'static str) -> Response<Vec<u8>> {
+    let mut response = build_status(StatusCode::RANGE_NOT_SATISFIABLE, mime);
+    if let Ok(value) = HeaderValue::from_str(&format!("bytes */{size}")) {
+        response.headers_mut().insert(header::CONTENT_RANGE, value);
+    }
+    response
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -262,6 +315,71 @@ mod tests {
         assert_eq!(parse_range("bytes=-500", 10_000), Some((9500, 9999)));
         assert_eq!(parse_range("bytes=10000-", 10_000), None);
         assert_eq!(parse_range("items=0-1", 10_000), None);
+    }
+
+    #[test]
+    fn range_past_eof_is_rejected_by_the_protocol() {
+        let path = std::env::temp_dir().join(format!("taskdock-preview-{}.mp3", Uuid::new_v4()));
+        std::fs::write(&path, b"1234").unwrap();
+        let url = register_media_url(&path).unwrap();
+        let response = handle_preview_uri(
+            &Request::builder()
+                .uri(url.as_str())
+                .header(header::RANGE, "bytes=4-")
+                .body(Vec::new())
+                .unwrap(),
+        );
+        release_media_url(&url).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(response.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+        assert_eq!(response.headers()[header::CONTENT_RANGE], "bytes */4");
+        assert!(response.body().is_empty());
+    }
+
+    #[test]
+    fn short_media_read_does_not_advertise_stale_content_range() {
+        let empty = build_preview_response(
+            Vec::new(), 12, 20, 8, Some(8), StatusCode::PARTIAL_CONTENT, "audio/mpeg",
+        );
+        assert_eq!(empty.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+        assert_eq!(empty.headers()[header::CONTENT_RANGE], "bytes */8");
+        assert!(empty.body().is_empty());
+
+        let short = build_preview_response(
+            vec![1, 2], 12, 20, 8, Some(14), StatusCode::PARTIAL_CONTENT, "audio/mpeg",
+        );
+        assert_eq!(short.status(), StatusCode::CONFLICT);
+        assert!(!short.headers().contains_key(header::CONTENT_RANGE));
+        assert!(short.body().is_empty());
+
+        let full = build_preview_response(
+            vec![1, 2], 12, 14, 2, None, StatusCode::PARTIAL_CONTENT, "audio/mpeg",
+        );
+        assert_eq!(full.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(full.headers()[header::CONTENT_RANGE], "bytes 12-13/14");
+        assert_eq!(full.body(), &[1, 2]);
+    }
+
+    #[test]
+    fn reading_a_full_token_map_does_not_evict_a_valid_preview() {
+        let now = Instant::now();
+        let mut map: HashMap<_, _> = (0..MAX_TOKENS)
+            .map(|index| {
+                let key = index.to_string();
+                (
+                    key.clone(),
+                    PreviewToken {
+                        path: PathBuf::from(key),
+                        expires: now + TOKEN_TTL + Duration::from_secs(index as u64),
+                    },
+                )
+            })
+            .collect();
+        assert_eq!(lookup_token(&mut map, "0"), Ok(PathBuf::from("0")));
+        assert_eq!(map.len(), MAX_TOKENS);
+        make_room_for_token(&mut map);
+        assert_eq!(map.len(), MAX_TOKENS - 1);
+        assert!(!map.contains_key("0"));
     }
 
     #[test]

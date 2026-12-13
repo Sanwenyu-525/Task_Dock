@@ -111,6 +111,29 @@ export function syncDoneMessage(
   return { key: "fw.recycle.syncDone", params: { count: total }, kind: "success" };
 }
 
+function jobProgressLabel(job: FileJobSnapshot, t: ReturnType<typeof useLocale>["t"]): string {
+  const { done, total, ok, failed, skipped } = job;
+  const remaining = Math.max(0, total - done);
+  switch (job.status) {
+    case "pending":
+      return t("fw.recycle.jobQueued");
+    case "paused":
+      return t("fw.queue.paused");
+    case "running":
+      return t("fw.recycle.jobRunning", { done, total, ok, failed });
+    case "cancelling":
+      return t("fw.recycle.jobCancelling", { ok, failed, remaining });
+    case "cancelled":
+      return t("fw.recycle.jobCancelledResult", { ok, failed, remaining });
+    case "partial":
+      return t("fw.recycle.jobFinishedPartial", { ok, failed, skipped });
+    case "failed":
+      return t("fw.recycle.jobFailedResult", { ok, failed });
+    case "completed":
+      return t("fw.recycle.jobFinished", { ok, failed, skipped });
+  }
+}
+
 type SortKey = "deleted" | "size" | "name" | "path" | "volume";
 type KindKey = "all" | "file" | "folder";
 
@@ -180,11 +203,17 @@ function FreeMenu({
   );
 }
 
-export default function RecycleWorkspaceView() {
+export default function RecycleWorkspaceView({
+  onInlineJobChange,
+}: {
+  onInlineJobChange?: (id: string | null) => void;
+}) {
   const { t, locale } = useLocale();
   const showToast = useUiStore((s) => s.showToast);
 
   const [stats, setStats] = useState<RecycleStats | null>(null);
+  const [statsFailed, setStatsFailed] = useState(false);
+  const indexRevisionRef = useRef(0);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<KindKey>("all");
@@ -221,10 +250,20 @@ export default function RecycleWorkspaceView() {
 
   const [job, setJob] = useState<FileJobSnapshot | null>(null);
   const jobRef = useRef<FileJobSnapshot | null>(null);
-  const jobOpRef = useRef<ReturnType<typeof startOperation> | null>(null);
+  const jobOpRef = useRef<{ id: string; op: ReturnType<typeof startOperation> } | null>(null);
   const jobPollMissesRef = useRef(0);
   const [jobTrackingLost, setJobTrackingLost] = useState(false);
   const [jobCancelBusy, setJobCancelBusy] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const jobBusy = Boolean(job && !isFileJobTerminal(job) && !jobTrackingLost);
+  const actionsBusy = submitting || jobBusy;
+  const inlineJobId = jobBusy && job?.kind === "empty" ? job.id : null;
+
+  // 只接管本页可见的同一清空任务；离开页面、终态或失去跟踪即交还队列。
+  useEffect(() => {
+    onInlineJobChange?.(inlineJobId);
+  }, [inlineJobId, onInlineJobChange]);
+  useEffect(() => () => onInlineJobChange?.(null), [onInlineJobChange]);
 
   const [confirm, setConfirm] = useState<
     | { kind: "restore"; ids: string[] }
@@ -241,8 +280,9 @@ export default function RecycleWorkspaceView() {
   /** 任务终态同时结束诊断操作；pending/running/cancelling 继续等待真实事件。 */
   const settleJobOp = useCallback(
     (snapshot: FileJobSnapshot) => {
-      const op = jobOpRef.current;
-      if (!op || !isFileJobTerminal(snapshot)) return;
+      const tracked = jobOpRef.current;
+      if (tracked?.id !== snapshot.id || !isFileJobTerminal(snapshot)) return;
+      const { op } = tracked;
       jobOpRef.current = null;
       const remaining = Math.max(0, snapshot.total - snapshot.done);
       if (snapshot.status === "cancelled") {
@@ -271,26 +311,35 @@ export default function RecycleWorkspaceView() {
 
   const applyJob = useCallback(
     (snapshot: FileJobSnapshot) => {
-      jobRef.current = snapshot;
-      setJob(snapshot);
-      settleJobOp(snapshot);
+      const current = jobRef.current;
+      let next = snapshot;
+      if (current?.id === snapshot.id) {
+        // 启动回包、轮询和进度事件没有顺序保证。终态不可回退，已受理取消也不能撤销。
+        if (isFileJobTerminal(current)) return;
+        if (!isFileJobTerminal(snapshot)) {
+          if (snapshot.done < current.done || (snapshot.status === "pending" && current.status !== "pending")) return;
+          if (current.cancelRequested || current.status === "cancelling") {
+            next = { ...snapshot, status: "cancelling", cancelRequested: true };
+          }
+        }
+      } else {
+        setJobCancelBusy(false);
+      }
+      jobPollMissesRef.current = 0;
+      setJobTrackingLost(false);
+      jobRef.current = next;
+      setJob(next);
+      settleJobOp(next);
     },
     [settleJobOp],
   );
-
-  const beginJob = useCallback((snapshot: FileJobSnapshot) => {
-    jobPollMissesRef.current = 0;
-    setJobTrackingLost(false);
-    setJobCancelBusy(false);
-    jobRef.current = snapshot;
-    setJob(snapshot);
-  }, []);
 
   const requestJobCancel = useCallback(async () => {
     const current = jobRef.current;
     if (
       !current ||
       isFileJobTerminal(current) ||
+      !current.cancelable ||
       current.cancelRequested ||
       current.status === "cancelling" ||
       jobCancelBusy
@@ -300,19 +349,22 @@ export default function RecycleWorkspaceView() {
     setJobCancelBusy(true);
     try {
       const effective = await fsJobCancel(current.id);
+      const latest = jobRef.current;
+      if (latest?.id !== current.id || isFileJobTerminal(latest)) return;
       if (!effective) {
         showToast(t("fw.queue.cancelNotEffective"), { kind: "warning" });
       } else {
-        const next = { ...current, cancelRequested: true };
-        jobRef.current = next;
-        setJob(next);
+        applyJob({ ...latest, status: "cancelling", cancelRequested: true });
       }
     } catch (e) {
-      showToast(e instanceof Error ? e.message : String(e), { kind: "error" });
+      const latest = jobRef.current;
+      if (latest?.id === current.id && !isFileJobTerminal(latest)) {
+        showToast(e instanceof Error ? e.message : String(e), { kind: "error" });
+      }
     } finally {
-      setJobCancelBusy(false);
+      if (jobRef.current?.id === current.id) setJobCancelBusy(false);
     }
-  }, [jobCancelBusy, showToast, t]);
+  }, [applyJob, jobCancelBusy, showToast, t]);
 
 
   const isZh = locale.startsWith("zh");
@@ -338,8 +390,6 @@ export default function RecycleWorkspaceView() {
       limit: PAGE_SIZE,
     };
   }, [search, kind, volume, sort, dir, sizeFilter, ageFilter]);
-
-  const queryKey = useMemo(() => JSON.stringify(query), [query]);
 
   const fetchPage = useCallback(
     async (offset: number, q: RecycleQuery) => {
@@ -368,7 +418,10 @@ export default function RecycleWorkspaceView() {
           return next;
         });
         setTotal(page.total);
-        if (page.stats) setStats(page.stats);
+        if (page.stats) {
+          setStats(page.stats);
+          setStatsFailed(false);
+        }
         setQueryMs(page.queryMs);
         setLoadError(null);
         setFirstLoaded(true);
@@ -381,7 +434,7 @@ export default function RecycleWorkspaceView() {
         if (inflightRef.current.get(offset) === generation) {
           inflightRef.current.delete(offset);
         }
-        if (generation === generationRef.current) setLoading(false);
+        if (generation === generationRef.current) setLoading(inflightRef.current.size > 0);
       }
     },
     [],
@@ -393,11 +446,12 @@ export default function RecycleWorkspaceView() {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  useEffect(() => {
+  const reloadList = useCallback((q: RecycleQuery) => {
     generationRef.current += 1;
     inflightRef.current.clear();
     setPages({});
     setTotal(0);
+    setLoadError(null);
     setQueryMs(null);
     setSelectedIds(new Set());
     setSelectedMeta(new Map());
@@ -408,23 +462,42 @@ export default function RecycleWorkspaceView() {
     setScrollTop(0);
     setFirstLoaded(false);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
-    void fetchPage(0, query);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queryKey]);
+    void fetchPage(0, q);
+  }, [fetchPage]);
+
+  useEffect(() => reloadList(query), [query, reloadList]);
+
+  // 索引发生变化时分页偏移也失效；新首页不能被刷新前相同 offset 的请求挡住。
+  const reloadIndex = useCallback((q: RecycleQuery) => {
+    const revision = ++indexRevisionRef.current;
+    setStats(null);
+    setStatsFailed(false);
+    reloadList(q);
+    void recycleStats().then((value) => {
+      if (revision === indexRevisionRef.current) setStats(value);
+    }).catch(() => {
+      if (revision === indexRevisionRef.current) setStatsFailed(true);
+    });
+  }, [reloadList]);
 
   // 初次进入：读缓存统计（毫秒级），随后按需增量同步。
   useEffect(() => {
     let alive = true;
+    const revision = indexRevisionRef.current;
     void (async () => {
       try {
         const [s, status] = await Promise.all([recycleStats(), recycleSyncStatus()]);
-        if (!alive) return;
+        if (!alive || revision !== indexRevisionRef.current) return;
         setStats(s);
         setSync(status);
         // 空索引：首次建立索引必须显式触发；已有缓存只做节流增量同步。
-        void recycleSync(s.indexedAtMs === 0).then((next) => alive && setSync(next));
+        const next = await recycleSync(s.indexedAtMs === 0);
+        if (alive && revision === indexRevisionRef.current) setSync(next);
       } catch (e) {
-        if (alive) setLoadError(e instanceof Error ? e.message : String(e));
+        if (alive && revision === indexRevisionRef.current) {
+          setStatsFailed(true);
+          setLoadError(e instanceof Error ? e.message : String(e));
+        }
       }
     })();
     return () => {
@@ -447,11 +520,7 @@ export default function RecycleWorkspaceView() {
         setSyncSummary(summary);
         setSyncProgress(null);
         setSync((prev) => (prev ? { ...prev, running: false } : prev));
-        // 同步后索引可能已变，详情快照不再可信。
-        setDetailId(null);
-        setDetailSnapshot(null);
-        void recycleStats().then((s) => alive && setStats(s));
-        void fetchPage(0, { ...query, offset: 0 });
+        reloadIndex(query);
         const message = syncDoneMessage(summary);
         showToast(t(message.key, message.params), { kind: message.kind });
       }),
@@ -470,7 +539,7 @@ export default function RecycleWorkspaceView() {
       alive = false;
       for (const p of unlisteners) void p.then((fn) => (fn as () => void)?.());
     };
-  }, [applyJob, fetchPage, query, showToast, t]);
+  }, [applyJob, query, reloadIndex, showToast, t]);
 
   // 任务兜底轮询：pending/running/cancelling 都轮询，终态后立即停止。
   useEffect(() => {
@@ -479,15 +548,17 @@ export default function RecycleWorkspaceView() {
     let polling = false;
     const timer = setInterval(() => {
       if (polling) return;
+      const atPoll = jobRef.current;
+      if (atPoll?.id !== job.id || isFileJobTerminal(atPoll)) return;
       polling = true;
       void fsJobStatus(job.id)
         .then((next) => {
-          if (!alive) return;
-          jobPollMissesRef.current = 0;
+          if (!alive || next.id !== job.id || jobRef.current?.id !== job.id) return;
+          if (atPoll !== jobRef.current && !isFileJobTerminal(next)) return;
           applyJob(next);
         })
         .catch((err) => {
-          if (!alive) return;
+          if (!alive || atPoll !== jobRef.current) return;
           // 只有后端明确 NotFound 才计入“任务不存在”；网络/服务抖动不算。
           const error = normalizeError(err);
           if (error.code === "NOT_FOUND" || error.category === "not_found") {
@@ -513,16 +584,9 @@ export default function RecycleWorkspaceView() {
   // 终态刷新列表与统计（只刷新缓存，不触发扫描）；清掉已删除行的旧选择。
   useEffect(() => {
     if (!job || !isFileJobTerminal(job)) return;
-    setSelectedIds(new Set());
-    setSelectedMeta(new Map());
-    setAnchorId(null);
-    setDetailId(null);
-    setDetailSnapshot(null);
-    setCtxMenu(null);
-    void fetchPage(0, { ...query, offset: 0 });
-    void recycleStats().then((s) => setStats(s));
+    reloadIndex(query);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [job?.id, job?.status]);
+  }, [job?.id, job?.status, reloadIndex]);
 
   // 视口测量。
   useEffect(() => {
@@ -687,7 +751,7 @@ export default function RecycleWorkspaceView() {
 
   // ── 操作 ────────────────────────────────────────────────────────────
   const askRestore = (ids: string[]) => {
-    if (!ids.length) return;
+    if (actionsBusy || !ids.length) return;
     setRestoreConflict("skip");
     setConfirm({ kind: "restore", ids });
   };
@@ -710,60 +774,45 @@ export default function RecycleWorkspaceView() {
   };
 
   const askPurge = (ids: string[]) => {
-    if (!ids.length) return;
+    if (actionsBusy || !ids.length) return;
     setConfirm({ kind: "purge", ids, scope: purgeScopeOf(ids) });
   };
 
-  const runRestore = async (ids: string[], conflict: "skip" | "rename") => {
-    const op = startOperation("file", "recycle_restore", {
-      component: "回收站",
-      metadata: { count: ids.length, conflict },
-    });
-    jobOpRef.current = op;
+  const submitJob = async (
+    action: "recycle_restore" | "recycle_purge" | "recycle_empty",
+    metadata: Record<string, string | number>,
+    submit: (operationId: string) => Promise<FileJobSnapshot>,
+  ) => {
+    if (actionsBusy) return;
+    setSubmitting(true);
+    const op = startOperation("file", action, { component: "回收站", metadata });
     try {
       op.stage("job");
-      const snapshot = await recycleRestore(ids, conflict, op.id);
-      beginJob(snapshot);
-      settleJobOp(snapshot);
+      const snapshot = await submit(op.id);
+      jobOpRef.current = { id: snapshot.id, op };
+      // 事件可早于启动回包。以同 ID 已收到的进度为准，不能重新变成排队中。
+      const current = jobRef.current;
+      if (current?.id === snapshot.id && (!isFileJobTerminal(snapshot) || isFileJobTerminal(current))) {
+        settleJobOp(current);
+      } else {
+        applyJob(snapshot);
+      }
     } catch (e) {
       op.fail(e);
       showToast(e instanceof Error ? e.message : String(e), { kind: "error" });
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const runPurge = async (ids: string[]) => {
-    const op = startOperation("file", "recycle_purge", {
-      component: "回收站",
-      metadata: { count: ids.length },
-    });
-    jobOpRef.current = op;
-    try {
-      op.stage("job");
-      const snapshot = await recyclePurge(ids, op.id);
-      beginJob(snapshot);
-      settleJobOp(snapshot);
-    } catch (e) {
-      op.fail(e);
-      showToast(e instanceof Error ? e.message : String(e), { kind: "error" });
-    }
-  };
+  const runRestore = (ids: string[], conflict: "skip" | "rename") =>
+    submitJob("recycle_restore", { count: ids.length, conflict }, (opId) => recycleRestore(ids, conflict, opId));
 
-  const runEmpty = async (volumes: string[]) => {
-    const op = startOperation("file", "recycle_empty", {
-      component: "回收站",
-      metadata: { volumes: volumes.length },
-    });
-    jobOpRef.current = op;
-    try {
-      op.stage("job");
-      const snapshot = await recycleEmpty(volumes, op.id);
-      beginJob(snapshot);
-      settleJobOp(snapshot);
-    } catch (e) {
-      op.fail(e);
-      showToast(e instanceof Error ? e.message : String(e), { kind: "error" });
-    }
-  };
+  const runPurge = (ids: string[]) =>
+    submitJob("recycle_purge", { count: ids.length }, (opId) => recyclePurge(ids, opId));
+
+  const runEmpty = (volumes: string[]) =>
+    submitJob("recycle_empty", { volumes: volumes.length }, (opId) => recycleEmpty(volumes, opId));
 
   const startSync = async (force: boolean) => {
     try {
@@ -797,7 +846,7 @@ export default function RecycleWorkspaceView() {
         folders: numberOf.format(stats.folders),
         bytes: formatSize(stats.knownBytes),
       })
-    : t("fw.recycle.loadingStats");
+    : t(statsFailed ? "fw.recycle.statsFailed" : "fw.recycle.loadingStats");
 
   const lastSyncText = stats?.lastSyncMs
     ? formatModified(stats.lastSyncMs)
@@ -809,9 +858,8 @@ export default function RecycleWorkspaceView() {
       ? t("fw.recycle.partial")
       : stats?.state === "offline"
         ? t("fw.recycle.offline")
-        : t("fw.recycle.cached");
+        : t(inlineJobId ? "fw.recycle.emptySnapshot" : "fw.recycle.cached");
 
-  const jobBusy = Boolean(job && !isFileJobTerminal(job) && !jobTrackingLost);
   const emptyCandidates = allVolumes.filter((v) => v.items > 0);
   const emptySelected = emptyCandidates.filter((v) => emptyVolumes.has(v.volume));
   const emptyAllSelected = emptyCandidates.length > 0 && emptySelected.length === emptyCandidates.length;
@@ -948,7 +996,7 @@ export default function RecycleWorkspaceView() {
           <button
             type="button"
             className="btn sm"
-            disabled={restorableIds.length === 0 || jobBusy}
+            disabled={restorableIds.length === 0 || actionsBusy}
             onClick={() => askRestore(restorableIds)}
           >
             {t("fw.recycle.restore")}
@@ -956,7 +1004,7 @@ export default function RecycleWorkspaceView() {
           <button
             type="button"
             className="btn sm danger"
-            disabled={selectedIds.size === 0 || jobBusy}
+            disabled={selectedIds.size === 0 || actionsBusy}
             onClick={() => askPurge([...selectedIds])}
           >
             {selectedAllAnomaly ? t("fw.recycle.purgeIndexOnly") : t("fw.recycle.purge")}
@@ -964,7 +1012,7 @@ export default function RecycleWorkspaceView() {
           <button
             type="button"
             className="btn sm danger"
-            disabled={!stats || stats.items === 0 || jobBusy}
+            disabled={!stats || stats.items === 0 || actionsBusy}
             onClick={() => {
               setEmptyAck(false);
               setEmptyVolumes(new Set(allVolumes.filter((v) => v.items > 0).map((v) => v.volume)));
@@ -990,27 +1038,13 @@ export default function RecycleWorkspaceView() {
           }`}
           role="status"
         >
-          <span className="rc-job-text">
+          <span className="rc-job-text" data-tip={isFileJobTerminal(job) ? job.message ?? undefined : undefined}>
             {job.kind === "restore"
               ? t("fw.recycle.jobRestore")
               : job.kind === "purge"
                 ? t("fw.recycle.jobPurge")
                 : t("fw.recycle.jobEmpty")} ·{" "}
-            {jobTrackingLost
-              ? t("fw.queue.jobLost")
-              : job.status === "pending"
-                ? t("fw.recycle.jobQueued")
-                : job.status === "cancelling"
-                  ? t("fw.recycle.jobCancelling", { ok: job.ok, failed: job.failed, remaining: Math.max(0, job.total - job.done) })
-                  : job.status === "running"
-                    ? t("fw.recycle.jobRunning", { done: job.done, total: job.total, ok: job.ok, failed: job.failed })
-                    : job.status === "cancelled"
-                      ? t("fw.recycle.jobCancelledResult", { ok: job.ok, failed: job.failed, remaining: Math.max(0, job.total - job.done) })
-                      : job.status === "partial"
-                        ? t("fw.recycle.jobFinishedPartial", { ok: job.ok, failed: job.failed, skipped: job.skipped })
-                        : job.status === "failed"
-                          ? t("fw.recycle.jobFailedResult", { ok: job.ok, failed: job.failed, message: job.message ?? "" })
-                          : t("fw.recycle.jobFinished", { ok: job.ok, failed: job.failed, skipped: job.skipped })}
+            {jobTrackingLost ? t("fw.queue.jobLost") : jobProgressLabel(job, t)}
             {/* 取消/部分完成/失败必须带出任务级说明：清空在启动后取消时，
                 「部分项目已永久删除」不能被读成「已回滚」。 */}
             {isFileJobTerminal(job) && job.status !== "completed" && job.message
@@ -1161,11 +1195,11 @@ export default function RecycleWorkspaceView() {
             <div className="rc-detail-actions">
               {/* 异常项无法恢复（数据已缺失），不提供必然失败的按钮。 */}
               {detailItem.state === "present" && (
-                <button type="button" className="btn sm" onClick={() => askRestore([detailItem.id])}>
+                <button type="button" className="btn sm" disabled={actionsBusy} onClick={() => askRestore([detailItem.id])}>
                   {t("fw.recycle.restore")}
                 </button>
               )}
-              <button type="button" className="btn sm danger" onClick={() => askPurge([detailItem.id])}>
+              <button type="button" className="btn sm danger" disabled={actionsBusy} onClick={() => askPurge([detailItem.id])}>
                 {detailItem.state === "present"
                   ? t("fw.recycle.purge")
                   : t("fw.recycle.purgeIndexOnly")}
@@ -1195,12 +1229,13 @@ export default function RecycleWorkspaceView() {
             {
               key: "restore",
               label: t("fw.recycle.restore"),
-              disabled: restorableIds.length === 0,
+              disabled: actionsBusy || restorableIds.length === 0,
               onSelect: () => askRestore(restorableIds),
             },
             {
               key: "purge",
               label: selectedAllAnomaly ? t("fw.recycle.purgeIndexOnly") : t("fw.recycle.purge"),
+              disabled: actionsBusy,
               danger: true,
               onSelect: () => askPurge([...selectedIds]),
             },
@@ -1216,9 +1251,6 @@ export default function RecycleWorkspaceView() {
         size="sm"
         footer={
           <>
-            <button type="button" className="btn" onClick={() => setConfirm(null)}>
-              {t("common.cancel")}
-            </button>
             <button
               type="button"
               className="btn primary"
@@ -1230,6 +1262,9 @@ export default function RecycleWorkspaceView() {
               }}
             >
               {t("fw.recycle.restoreConfirm")}
+            </button>
+            <button type="button" className="btn" onClick={() => setConfirm(null)}>
+              {t("common.cancel")}
             </button>
           </>
         }
@@ -1301,20 +1336,20 @@ export default function RecycleWorkspaceView() {
         size="sm"
         footer={
           <>
-            <button type="button" className="btn" onClick={() => setConfirm(null)}>
-              {t("common.cancel")}
-            </button>
             <button
               type="button"
               className="btn danger"
-              disabled={!emptyAck || emptyVolumes.size === 0}
+              disabled={actionsBusy || !emptyAck || emptySelected.length === 0}
               onClick={() => {
-                const volumes = [...emptyVolumes];
+                const volumes = emptySelected.map((v) => v.volume);
                 setConfirm(null);
                 void runEmpty(volumes);
               }}
             >
               {t("fw.recycle.emptyConfirm")}
+            </button>
+            <button type="button" className="btn" onClick={() => setConfirm(null)}>
+              {t("common.cancel")}
             </button>
           </>
         }

@@ -65,6 +65,36 @@ pub(crate) fn is_idle(last_touch_ms: u64, now_ms: u64) -> bool {
     now_ms.saturating_sub(last_touch_ms) >= IDLE_TTL_MS
 }
 
+#[cfg(any(windows, test))]
+#[derive(Default)]
+struct ChangeThrottle {
+    next_emit_ms: u64,
+    pending: bool,
+}
+
+#[cfg(any(windows, test))]
+impl ChangeThrottle {
+    fn wait_ms(&self, now: u64, idle_slice_ms: u32) -> u32 {
+        if self.pending {
+            self.next_emit_ms
+                .saturating_sub(now)
+                .min(u64::from(idle_slice_ms)) as u32
+        } else {
+            idle_slice_ms
+        }
+    }
+
+    fn should_emit(&mut self, now: u64, changed: bool) -> bool {
+        self.pending |= changed;
+        if !self.pending || now < self.next_emit_ms {
+            return false;
+        }
+        self.pending = false;
+        self.next_emit_ms = now.saturating_add(200);
+        true
+    }
+}
+
 /// 让某个目录的监听继续存活（不存在则在预算内新建）。
 ///
 /// 返回 `true` 表示当前有监听在工作；`false` 表示退回轮询（预算用尽或平台不支持）。
@@ -149,10 +179,33 @@ pub fn active_watchers() -> usize {
 
 #[cfg(windows)]
 fn run(app: &AppHandle, display: &str, dir: &Path, last_touch: &AtomicU64) {
+    run_worker(
+        dir,
+        last_touch,
+        || {
+            let _ = app.emit(
+                EVENT_DIR_CHANGED,
+                serde_json::json!({ "path": display, "at": now_ms() }),
+            );
+        },
+        || {},
+    );
+}
+
+#[cfg(windows)]
+fn watch_completion_invalidates(stopping: bool, completion: Result<u32, u32>) -> bool {
+    use windows_sys::Win32::Foundation::ERROR_NOTIFY_ENUM_DIR;
+
+    // Success includes zero bytes when Windows drops individual change records.
+    !stopping && matches!(completion, Ok(_) | Err(ERROR_NOTIFY_ENUM_DIR))
+}
+
+#[cfg(windows)]
+fn run_worker(dir: &Path, last_touch: &AtomicU64, emit_change: impl Fn(), on_armed: impl Fn()) {
     use std::ffi::c_void;
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::{
-        CloseHandle, INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
+        CloseHandle, GetLastError, INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
     };
     use windows_sys::Win32::Storage::FileSystem::{
         CreateFileW, ReadDirectoryChangesW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OVERLAPPED,
@@ -205,9 +258,11 @@ fn run(app: &AppHandle, display: &str, dir: &Path, last_touch: &AtomicU64) {
     let mut buffer = vec![0u8; BUFFER_BYTES];
     let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
     overlapped.hEvent = event;
-    let mut last_emit = 0u64;
+    let watch_started = std::time::Instant::now();
+    let elapsed_ms = || watch_started.elapsed().as_millis() as u64;
+    let mut throttle = ChangeThrottle::default();
 
-    'watch: loop {
+    loop {
         if is_idle(last_touch.load(Ordering::Relaxed), now_ms()) {
             break;
         }
@@ -228,37 +283,46 @@ fn run(app: &AppHandle, display: &str, dir: &Path, last_touch: &AtomicU64) {
             // 句柄失效（目录被删/卷卸载）：退出，前端轮询会发现 DIR_MISSING。
             break;
         }
-        loop {
-            match unsafe { WaitForSingleObject(event, WAIT_SLICE_MS) } {
-                WAIT_OBJECT_0 => break,
+        on_armed();
+        let stopping = loop {
+            // 已有被合并的变更时在窗口到期即醒来，不等下一次写入。
+            let wait_ms = throttle.wait_ms(elapsed_ms(), WAIT_SLICE_MS);
+            match unsafe { WaitForSingleObject(event, wait_ms) } {
+                WAIT_OBJECT_0 => break false,
                 WAIT_TIMEOUT => {
                     if is_idle(last_touch.load(Ordering::Relaxed), now_ms()) {
-                        // 撤销挂起的读，等它真正完成后再关句柄（否则关句柄可能卡住）。
-                        unsafe { CancelIoEx(handle, &overlapped) };
-                        unsafe { WaitForSingleObject(event, WAIT_SLICE_MS) };
-                        break 'watch;
+                        break true;
+                    }
+                    if throttle.should_emit(elapsed_ms(), false) {
+                        emit_change();
                     }
                 }
-                _ => break 'watch,
+                _ => break true,
             }
+        };
+        if stopping {
+            // Requesting cancellation does not complete the read, and a normal
+            // completion can win the race. Collect its result in either case.
+            unsafe { CancelIoEx(handle, &overlapped) };
         }
         let mut transferred = 0u32;
-        let ok = unsafe { GetOverlappedResult(handle, &overlapped, &mut transferred, 0) };
-        if ok == 0 {
-            // 目录被删除/卷卸载后读会失败：退出，交给轮询的 DIR_MISSING 判定。
+        // The event is manual-reset and both handles remain live here. Wait on
+        // this dedicated watcher thread before reusing or dropping the buffer.
+        let ok = unsafe { GetOverlappedResult(handle, &overlapped, &mut transferred, 1) };
+        let completion = if ok == 0 {
+            Err(unsafe { GetLastError() })
+        } else {
+            Ok(transferred)
+        };
+        if !watch_completion_invalidates(stopping, completion) {
+            // 已停止或目录读失败：退出，交给轮询的 DIR_MISSING 判定。
             break;
         }
-        if transferred == 0 {
-            continue;
-        }
-        let now = now_ms();
-        // 合并抖动：同一批写入常常连续触发多次，200ms 内只广播一次。
-        if now.saturating_sub(last_emit) >= 200 {
-            last_emit = now;
-            let _ = app.emit(
-                EVENT_DIR_CHANGED,
-                serde_json::json!({ "path": display, "at": now }),
-            );
+        // Windows reports lost change details as ERROR_NOTIFY_ENUM_DIR or a
+        // successful zero-byte completion. Both still invalidate the listing.
+        // The consumer re-lists the directory; it does not need individual records.
+        if throttle.should_emit(elapsed_ms(), true) {
+            emit_change();
         }
     }
 
@@ -282,6 +346,38 @@ mod tests {
         assert_eq!(normalize_key(r"\\server\share\"), r"\\server\share");
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn lost_watch_details_invalidate_without_resurrecting_a_stopping_watcher() {
+        use windows_sys::Win32::Foundation::{
+            ERROR_ACCESS_DENIED, ERROR_NOTIFY_ENUM_DIR, ERROR_OPERATION_ABORTED,
+        };
+
+        for completion in [Ok(34), Ok(0), Err(ERROR_NOTIFY_ENUM_DIR)] {
+            assert!(watch_completion_invalidates(false, completion));
+            assert!(!watch_completion_invalidates(true, completion));
+        }
+        for error in [ERROR_ACCESS_DENIED, ERROR_OPERATION_ABORTED] {
+            assert!(!watch_completion_invalidates(false, Err(error)));
+            assert!(!watch_completion_invalidates(true, Err(error)));
+        }
+    }
+
+    #[test]
+    fn final_change_is_emitted_at_window_end_without_a_new_write() {
+        let mut gate = ChangeThrottle::default();
+        assert_eq!(gate.wait_ms(0, 2_000), 2_000);
+        assert!(gate.should_emit(0, true));
+        assert!(!gate.should_emit(30, true));
+        assert!(!gate.should_emit(150, true));
+        assert_eq!(gate.wait_ms(150, 2_000), 50);
+        assert!(!gate.should_emit(199, false));
+        assert!(gate.should_emit(200, false));
+        assert_eq!(gate.wait_ms(200, 2_000), 2_000);
+        assert!(!gate.should_emit(400, false));
+        assert!(gate.should_emit(401, true));
+    }
+
     #[test]
     fn budget_refuses_after_cap() {
         assert!(watcher_budget_available(0));
@@ -296,5 +392,70 @@ mod tests {
         assert!(!is_idle(now - IDLE_TTL_MS + 1, now));
         assert!(is_idle(now - IDLE_TTL_MS, now));
         assert!(is_idle(0, now));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn worker_notifies_for_file_creation_then_exits_after_idle() {
+        use std::sync::mpsc::sync_channel;
+        use std::time::Duration;
+
+        struct Fixture {
+            dir: std::path::PathBuf,
+            file: std::path::PathBuf,
+        }
+        impl Drop for Fixture {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_file(&self.file);
+                let _ = std::fs::remove_dir(&self.dir);
+            }
+        }
+
+        let dir = std::env::temp_dir().join(format!("taskdock-watch-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).expect("create isolated watcher directory");
+        let fixture = Fixture {
+            file: dir.join("change.txt"),
+            dir,
+        };
+        let last_touch = Arc::new(AtomicU64::new(now_ms()));
+        let worker_touch = Arc::clone(&last_touch);
+        let worker_dir = fixture.dir.clone();
+        let (armed_tx, armed_rx) = sync_channel(1);
+        let (change_tx, change_rx) = sync_channel(1);
+        let (done_tx, done_rx) = sync_channel(1);
+        let worker = std::thread::spawn(move || {
+            run_worker(
+                &worker_dir,
+                &worker_touch,
+                || {
+                    let _ = change_tx.try_send(());
+                },
+                || {
+                    let _ = armed_tx.try_send(());
+                },
+            );
+            let _ = done_tx.send(());
+        });
+        let wait = Duration::from_secs(10);
+        let notification = (|| {
+            armed_rx
+                .recv_timeout(wait)
+                .map_err(|err| format!("initial arm: {err}"))?;
+            std::fs::write(&fixture.file, b"watcher fixture")
+                .map_err(|err| format!("fixture write: {err}"))?;
+            change_rx
+                .recv_timeout(wait)
+                .map_err(|err| format!("change notification: {err}"))?;
+            armed_rx
+                .recv_timeout(wait)
+                .map_err(|err| format!("rearm after notification: {err}"))
+        })();
+
+        last_touch.store(now_ms().saturating_sub(IDLE_TTL_MS), Ordering::Relaxed);
+        done_rx
+            .recv_timeout(wait)
+            .expect("idle worker must exit without another write");
+        worker.join().expect("watcher worker must not panic");
+        notification.expect("real directory change must notify before idle shutdown");
     }
 }

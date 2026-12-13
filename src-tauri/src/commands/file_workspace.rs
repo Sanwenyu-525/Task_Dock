@@ -88,7 +88,14 @@ pub async fn fs_volume_catalog_get(
 
 /// 强制刷新卷目录；与 `fs_volume_catalog_get(force=true)` 语义一致。
 #[tauri::command]
-pub async fn fs_volume_catalog_refresh() -> AppResult<fw::volume_catalog::VolumeCatalogResult> {
+pub async fn fs_volume_catalog_refresh(
+    after_drive_change: Option<bool>,
+) -> AppResult<fw::volume_catalog::VolumeCatalogResult> {
+    if after_drive_change.unwrap_or(false) {
+        return fw::volume_catalog::catalog_after_drive_change()
+            .await
+            .map_err(AppError::Agent);
+    }
     fs_volume_catalog_get(Some(true)).await
 }
 
@@ -118,6 +125,33 @@ pub fn fs_create_file(app: AppHandle, parent: String, name: String) -> AppResult
     fw::ensure_not_protected(&parent, &protected_dirs(&app))?;
     let target = fw::create_file(&parent, &name)?;
     Ok(target.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub async fn fs_windows_new_menu_list(
+    app: AppHandle,
+    window: tauri::Window,
+    parent: String,
+) -> AppResult<fw::windows_new_menu::NewMenuListing> {
+    let parent = fw::validate_abs_path(&parent)?;
+    let owner = window.hwnd()?.0 as isize;
+    fw::windows_new_menu::prepare(
+        window.label().to_owned(),
+        owner,
+        parent,
+        protected_dirs(&app),
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn fs_windows_new_menu_create(window: tauri::Window, session: String, id: u32) -> AppResult<()> {
+    fw::windows_new_menu::activate(window.label().to_owned(), session, id).await
+}
+
+#[tauri::command]
+pub fn fs_windows_new_menu_dismiss(window: tauri::Window, session: String) {
+    fw::windows_new_menu::dismiss(window.label(), &session);
 }
 
 #[tauri::command]
@@ -164,6 +198,45 @@ pub async fn fs_batch_rename(
     Ok(report)
 }
 
+/// Explicit CF_HDROP export only; never mutates the internal file clipboard.
+///
+/// 单任务执行槽 + 调用方截止时间：超时只返回 `Timeout`，原生任务继续持槽，
+/// 后续请求得到 `Busy`，不会启动第二个重复任务。
+#[tauri::command]
+pub async fn fs_copy_paths_to_system_clipboard(
+    app: AppHandle,
+    paths: Vec<String>,
+) -> AppResult<fw::clipboard_export::ClipboardExport> {
+    use std::sync::{Arc, OnceLock};
+    use crate::clipboard::{platform, ClipboardRuntime};
+    use fw::clipboard_export::{dispatch, ClipboardExport, ExportSlot, EXPORT_DEADLINE};
+
+    static SLOT: OnceLock<Arc<ExportSlot>> = OnceLock::new();
+
+    if !platform::supports_file_export() {
+        return Ok(ClipboardExport::Unsupported);
+    }
+    let slot = Arc::clone(SLOT.get_or_init(|| Arc::new(ExportSlot::default())));
+    let Some(runtime) = app.try_state::<Arc<ClipboardRuntime>>() else {
+        return Ok(ClipboardExport::WriteFailed);
+    };
+    let runtime = Arc::clone(&runtime);
+    let protected = protected_dirs(&app);
+    let before = platform::current_sequence();
+    tauri::async_runtime::spawn_blocking(move || {
+        dispatch(&slot, EXPORT_DEADLINE, move || {
+            fw::clipboard_export::export_paths(&paths, &protected, |payload| {
+                platform::write_guarded_notifying(
+                    payload,
+                    platform::WriteGuard::Sequence(before),
+                    &runtime.self_write,
+                )
+            })
+        })
+    })
+    .await
+    .map_err(|_| AppError::Unavailable("文件剪贴板导出任务失败".into()))
+}
 
 /// 只读 SHA-256（用户显式触发文件夹对比时调用；不打开目录即扫描）。
 #[tauri::command]
@@ -279,8 +352,7 @@ pub async fn fs_probe_directory(path: String) -> AppResult<fw::DirProbe> {
 }
 
 #[tauri::command]
-pub async fn fs_stat(app: AppHandle, paths: Vec<String>, include_transfer_identity: Option<bool>) -> AppResult<Vec<fw::FsStat>> {
-    if paths.len() > fw::MAX_OP_PATHS {
+pub async fn fs_stat(app: AppHandle, paths: Vec<String>, include_transfer_identity: Option<bool>) -> AppResult<Vec<fw::FsStat>> {    if paths.len() > fw::MAX_OP_PATHS {
         return Err(AppError::Validation(format!(
             "单批最多 {} 项",
             fw::MAX_OP_PATHS

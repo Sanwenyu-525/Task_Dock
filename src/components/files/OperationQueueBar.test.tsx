@@ -120,6 +120,15 @@ afterEach(() => {
 });
 
 describe("OperationQueueBar 字节进度", () => {
+  it.each(["compress", "extract"] as const)("%s 作业使用归档名称且不重复播报通用完成通知", (kind) => {
+    mockJobState.value = { ...job, kind };
+    const onNotice = vi.fn();
+    render(<OperationQueueBar onNotice={onNotice} />);
+    expect(screen.getByText(`fw.queue.${kind}`)).toBeTruthy();
+    act(() => pushJobs([{ ...job, kind, status: "completed", done: 1, total: 1, ok: 1, cancelable: false }]));
+    expect(onNotice).not.toHaveBeenCalled();
+  });
+
   it("显示已完成/总量、百分比、速度与剩余时间", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-27T00:00:03Z"));
@@ -153,6 +162,17 @@ describe("OperationQueueBar 字节进度", () => {
 });
 
 describe("OperationQueueBar 暂停/继续/取消反馈", () => {
+  it("清空任务不显示暂停；仅当同一任务已经在回收站页显示时隐藏队列项", () => {
+    mockJobState.value = { ...job, kind: "empty" };
+    const view = render(<OperationQueueBar inlineEmptyJobId="unrelated" />);
+    expect(screen.getByLabelText("fw.queue.cancel")).toBeTruthy();
+    expect(screen.queryByLabelText("fw.queue.pause")).toBeNull();
+    view.rerender(<OperationQueueBar inlineEmptyJobId={job.id} />);
+    expect(screen.queryByLabelText("fw.queue.cancel")).toBeNull();
+    view.rerender(<OperationQueueBar />);
+    expect(screen.getByLabelText("fw.queue.cancel")).toBeTruthy();
+  });
+
   it("暂停成功只上报一次成功，并禁用同任务控制按钮", async () => {
     vi.mocked(pauseFileJob).mockResolvedValue(true);
     const onNotice = vi.fn();
@@ -366,12 +386,45 @@ describe("结果交给全局 toast，面板只留进行中/失败（2026-11-29 �
     expect(onNotice).toHaveBeenCalledTimes(1);
   });
 
+  it("同批完成超过三条：余下任务汇总播报且保留取消警示", () => {
+    const onNotice = vi.fn();
+    render(<OperationQueueBar onNotice={onNotice} />);
+    const items = Array.from({ length: 5 }, (_, index) => ({
+      ...job, id: `batch-${index}`,
+      status: index === 4 ? "cancelled" as const : "completed" as const,
+      done: 2, ok: 2, cancelable: false,
+    }));
+    act(() => pushJobs(items));
+    expect(onNotice.mock.calls).toEqual([
+      ["fw.queue.toastDone", "success"],
+      ["fw.queue.toastDone", "success"],
+      ["fw.queue.toastBatch", "warning"],
+    ]);
+    act(() => pushJobs(items.map((item) => ({ ...item }))));
+    expect(onNotice).toHaveBeenCalledTimes(3);
+  });
+
   it("取消结束：不占面板，以 warning 播报一次", () => {
     mockJobState.value = { ...job, status: "cancelled" as const, done: 1, ok: 1, cancelable: false };
     const onNotice = vi.fn();
     const { container } = render(<OperationQueueBar onNotice={onNotice} />);
     expect(container.querySelector(".fw-op-queue")).toBeNull();
     expect(onNotice).toHaveBeenCalledWith("fw.queue.toastCancelled", "warning");
+  });
+
+  it("跳过同名文件后取消，确认终态才播报且不重复", () => {
+    const running = { ...job, status: "running" as const, done: 1, skipped: 1 };
+    mockJobState.value = running;
+    const onNotice = vi.fn();
+    render(<OperationQueueBar onNotice={onNotice} />);
+    expect(onNotice).not.toHaveBeenCalled();
+
+    const cancelled = { ...running, status: "cancelled" as const, cancelable: false };
+    act(() => pushJobs([cancelled]));
+    expect(onNotice).toHaveBeenCalledTimes(1);
+    expect(onNotice).toHaveBeenCalledWith("fw.queue.toastCancelled", "warning");
+    act(() => pushJobs([{ ...cancelled }]));
+    expect(onNotice).toHaveBeenCalledTimes(1);
   });
 
   it("未提供 onNotice 时保持静默（嵌入/测试场景不弹全局 toast）", () => {
@@ -391,6 +444,53 @@ describe("结果交给全局 toast，面板只留进行中/失败（2026-11-29 �
     expect(root).toContain("position: relative");
     // 全局 toast 是唯一的结果提示样式来源（本面板不复制 `.toast` 的胶囊视觉）。
     expect(block).not.toContain("border-radius: var(--radius-pill)");
+  });
+});
+
+describe("关闭已结束的操作结果", () => {
+  it("关闭跳过结果不会取消或重试；相同 ID 的晚事件不复活，也不影响新任务", () => {
+    const done = { ...job, kind: "move", status: "partial", total: 155, done: 155, ok: 154, skipped: 1, cancelable: false };
+    const active = { ...job, id: "running-task", total: 7, done: 2 };
+    mockJobState.value = [done, active];
+    const onNotice = vi.fn();
+    render(<OperationQueueBar onNotice={onNotice} />);
+    const close = screen.getByRole("button", { name: "fw.queue.dismissResult" });
+    expect(close.closest(".fw-op-queue-item")?.textContent).toContain("155/155");
+    expect(screen.getByText("2/7")).toBeTruthy();
+
+    fireEvent.click(close);
+    expect(screen.queryByText("155/155")).toBeNull();
+    expect(screen.getByText("2/7")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "fw.queue.dismissResult" })).toBeNull();
+    expect(cancelFileJob).not.toHaveBeenCalled();
+    expect(retryFileJob).not.toHaveBeenCalled();
+    expect(onNotice).not.toHaveBeenCalled();
+
+    act(() => pushJobs([active]));
+    act(() => pushJobs([{ ...done, status: "running" }, active]));
+    expect(screen.queryByText("155/155")).toBeNull();
+    act(() => pushJobs([done, active, { ...done, id: "new-result", done: 3, total: 3 }]));
+    expect(screen.queryByText("155/155")).toBeNull();
+    expect(screen.getByText("3/3")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "fw.queue.dismissResult" })).toBeTruthy();
+  });
+
+  it("前端批次仅结束时可关闭，迟到的同 ID 更新不会恢复条目", () => {
+    const batch = { id: "local-batch", effect: "rename", status: "running", total: 4,
+      ok: 0, failed: 0, skipped: 0, partial: 0 };
+    mockJobState.value = [];
+    mockQueueState.value = [batch];
+    render(<OperationQueueBar />);
+    expect(screen.getByText("0/4")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "fw.queue.dismissResult" })).toBeNull();
+
+    const done = { ...batch, status: "failed", ok: 3, failed: 1 };
+    act(() => pushQueue([done]));
+    expect(screen.getByText("4/4")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "fw.queue.dismissResult" }));
+    act(() => pushQueue([done]));
+    expect(screen.queryByText("4/4")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });
 

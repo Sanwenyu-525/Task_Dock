@@ -117,6 +117,28 @@ describe("Markdown 阅读模式", () => {
 });
 
 describe("文件内搜索", () => {
+  it("更换关键词时，即使命中序号仍为 0，也会滚到新的首条结果", async () => {
+    const scrolled: string[] = [];
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value(this: HTMLElement) { scrolled.push(this.textContent ?? ""); },
+    });
+    try {
+      mockText("notes.txt", "alpha\nother line\nomega");
+      render(<FileTextPreview path="D:\\a\\notes.txt" name="notes.txt" size={22} />);
+      const input = await screen.findByLabelText("fw.preview.find");
+      fireEvent.change(input, { target: { value: "alpha" } });
+      await waitFor(() => expect(scrolled.at(-1)).toBe("alpha"));
+      fireEvent.change(input, { target: { value: "omega" } });
+      await waitFor(() => expect(scrolled.at(-1)).toBe("omega"));
+    } finally {
+      if (descriptor) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", descriptor);
+      else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+    }
+  });
+
+
   it("命中数、当前命中高亮与清空高亮", async () => {
     mockText("a.md", "# 标题\n\n正文 关键词 与 关键词");
     render(<FileTextPreview path="D:\\a\\a.md" name="a.md" size={20} />);

@@ -1,12 +1,14 @@
 //! CodeMirror 6 编辑区域；模块/语言仅在进入编辑时加载，卸载销毁 EditorView。
 
 import { useEffect, useRef, useState } from "react";
+import { Search } from "lucide-react";
 import type { EditorHandle } from "./FileEditorDialog";
 import { applyTextEdits, decodeEditableText, encodeEditableText, TextEncodingError } from "./textEncoding";
 import { useLocale } from "../../../hooks/useLocale";
 import { useCtrlWheelZoom } from "../../../hooks/useCtrlWheelZoom";
 import TextFontSizeControl from "../TextFontSizeControl";
 import { stepTextFontSize, type TextFontStep } from "../textFontSize";
+import { registerOverlay } from "../../../lib/overlayStack";
 
 interface Props {
   bytes: Uint8Array;
@@ -35,6 +37,8 @@ export default function TextFileEditor({ bytes, path, readOnly, autoFocus = true
   const [fontSize, setFontSize] = useState<number | null>(null);
   const fontSizeRef = useRef<number | null>(null);
   const applyFontSize = useRef<((size: number) => void) | undefined>(undefined);
+  const openSearch = useRef<(() => void) | undefined>(undefined);
+  const [searchOpen, setSearchOpen] = useState<boolean | null>(null);
 
   const stepFont = (direction: TextFontStep) => {
     const current = fontSizeRef.current;
@@ -52,8 +56,10 @@ export default function TextFileEditor({ bytes, path, readOnly, autoFocus = true
     const focusAtLoad = document.activeElement;
     const panel = mount.current?.closest("[role='dialog']");
     let destroy: (() => void) | undefined;
+    let releaseSearchOverlay: (() => void) | undefined;
     fontSizeRef.current = null;
     setFontSize(null);
+    setSearchOpen(null);
     void (async () => {
       let model = decodeEditableText(bytes);
       const initialModel = model;
@@ -66,8 +72,10 @@ export default function TextFileEditor({ bytes, path, readOnly, autoFocus = true
       const phrases = new Compartment();
       const contentAttributes = new Compartment();
       const fontStyle = new Compartment();
+      const emptyHint = new Compartment();
       const localeConfig = () => EditorState.phrases.of(callbacks.current.locale === "zh-CN" ? CHINESE_PHRASES : {});
       const attributes = () => view.EditorView.contentAttributes.of({ "aria-label": callbacks.current.t("fw.editor.textAria"), lang: callbacks.current.locale, spellcheck: "false" });
+      const emptyHintConfig = () => readOnly ? [] : view.placeholder(callbacks.current.t("fw.editor.emptyHint"));
       const editor = new view.EditorView({
         parent: mount.current,
         state: EditorState.create({
@@ -75,13 +83,23 @@ export default function TextFileEditor({ bytes, path, readOnly, autoFocus = true
           extensions: [
             phrases.of(localeConfig()), EditorState.readOnly.of(readOnly),
             view.EditorView.editable.of(!readOnly), view.EditorView.lineWrapping,
-            contentAttributes.of(attributes()),
+            contentAttributes.of(attributes()), emptyHint.of(emptyHintConfig()),
             fontStyle.of([]),
             view.lineNumbers(), view.highlightActiveLineGutter(), view.drawSelection(), view.highlightActiveLine(),
             commands.history(), search.highlightSelectionMatches(),
             language.syntaxHighlighting(language.defaultHighlightStyle), language.bracketMatching(),
             view.keymap.of([...commands.defaultKeymap, ...commands.historyKeymap, ...search.searchKeymap]),
             view.EditorView.updateListener.of((update) => {
+              const panelOpen = search.searchPanelOpen(update.state);
+              if (panelOpen !== search.searchPanelOpen(update.startState)) {
+                setSearchOpen(panelOpen);
+                releaseSearchOverlay?.();
+                // 搜索栏是编辑 Dialog 内的子层；一次 Escape 只关闭这一层，不触发离开保护。
+                releaseSearchOverlay = panelOpen ? registerOverlay({
+                  kind: "sublayer", root: update.view.dom.querySelector<HTMLElement>(".cm-search"),
+                  onEscape: () => { search.closeSearchPanel(update.view); },
+                }) : undefined;
+              }
               if (!update.docChanged) return;
               if (mixed) {
                 const edits: { from: number; to: number; insert: string }[] = [];
@@ -96,7 +114,11 @@ export default function TextFileEditor({ bytes, path, readOnly, autoFocus = true
           ],
         }),
       });
-      reconfigureLocale.current = () => editor.dispatch({ effects: [phrases.reconfigure(localeConfig()), contentAttributes.reconfigure(attributes())] });
+      openSearch.current = () => { search.openSearchPanel(editor); };
+      setSearchOpen(false);
+      reconfigureLocale.current = () => editor.dispatch({ effects: [
+        phrases.reconfigure(localeConfig()), contentAttributes.reconfigure(attributes()), emptyHint.reconfigure(emptyHintConfig()),
+      ] });
       applyFontSize.current = (size) => {
         editor.dispatch({ effects: fontStyle.reconfigure(view.EditorView.editorAttributes.of({ style: `font-size: ${size}px` })) });
         editor.requestMeasure();
@@ -107,7 +129,10 @@ export default function TextFileEditor({ bytes, path, readOnly, autoFocus = true
         fontSizeRef.current = initialFontSize;
         setFontSize(initialFontSize);
       }
-      destroy = () => { reconfigureLocale.current = undefined; applyFontSize.current = undefined; fontSizeRef.current = null; editor.destroy(); };
+      destroy = () => {
+        releaseSearchOverlay?.(); openSearch.current = undefined;
+        reconfigureLocale.current = undefined; applyFontSize.current = undefined; fontSizeRef.current = null; editor.destroy();
+      };
       setFormat(`${model.encoding} · ${model.newlineLabel}`);
       callbacks.current.onReady({ getBytes: async () => encodeEditableText(mixed ? model : {
         ...model, raw: editor.state.doc.sliceString(0, undefined, model.newline),
@@ -136,7 +161,14 @@ export default function TextFileEditor({ bytes, path, readOnly, autoFocus = true
       <div ref={mount} className="fw-text-editor-mount" />
       <div className="fw-editor-format fw-text-editor-status">
         <span>{format ? format.replace("mixed", t("fw.editor.mixedNewlines")) : t("fw.editor.loadingText")}</span>
-        <TextFontSizeControl value={fontSize} onStep={stepFont} preserveFocus />
+        <div className="fw-text-editor-tools">
+          <button type="button" className="fw-icon-btn fw-text-editor-find"
+            aria-label={t("fw.editor.find")} data-tip={`${t("fw.editor.find")} · Ctrl+F`} aria-keyshortcuts="Control+F"
+            aria-expanded={searchOpen ?? false} disabled={searchOpen === null} onClick={() => openSearch.current?.()}>
+            <Search size={14} aria-hidden="true" />
+          </button>
+          <TextFontSizeControl value={fontSize} onStep={stepFont} preserveFocus />
+        </div>
       </div>
     </div>
   );

@@ -4,7 +4,7 @@
 //! - 查询串最多 `MAX_SEARCH_QUERY` 个字符，超出部分截断（输入框同步限制）；
 //! - 命中最多 `MAX_SEARCH_MATCHES` 条，超出即停止扫描并标记 `truncated`；
 //! - 内容超过 `MAX_SEARCH_CHARS` 时只扫描前缀并标记 `truncated`，不把整段
-//!   内容复制多份（大小写不敏感只做一次小写化，正则自带 `i` 更省内存）；
+//!   内容复制多份（使用 Unicode 忽略大小写匹配，不复制小写化文本）；
 //! - 索引与行号在同一遍扫描里算完，调用方不再二次遍历。
 
 export interface TextMatch {
@@ -59,7 +59,7 @@ export function findTextMatches(
 
   const haystack = content.length > MAX_SEARCH_CHARS ? content.slice(0, MAX_SEARCH_CHARS) : content;
   const scanTruncated = haystack.length !== content.length;
-  const pattern = new RegExp(escapeRegExp(trimmed), options.caseSensitive ? "g" : "gi");
+  const pattern = new RegExp(escapeRegExp(trimmed), options.caseSensitive ? "g" : "giu");
   const matches: TextMatch[] = [];
   let line = 1;
   let lineCursor = 0;
@@ -72,16 +72,17 @@ export function findTextMatches(
       pattern.lastIndex += 1;
       continue;
     }
+    // 只有读到下一条未收录的命中，才能确认结果真的被截断。
+    if (matches.length >= MAX_SEARCH_MATCHES) {
+      truncated = true;
+      break;
+    }
     // 行号：只统计上一命中之后到当前命中之间的换行，整体 O(n)。
     for (let i = lineCursor; i < match.index; i += 1) {
       if (haystack.charCodeAt(i) === 10) line += 1;
     }
     lineCursor = match.index;
     matches.push({ start: match.index, end: match.index + match[0].length, line });
-    if (matches.length >= MAX_SEARCH_MATCHES) {
-      truncated = true;
-      break;
-    }
   }
 
   return { query: trimmed, matches, truncated };

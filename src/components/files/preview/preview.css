@@ -324,16 +324,19 @@
   gap: 2px;
 }
 
-/* 检查器（`aside.fw-preview-pane`，宽度 280-720px）专用的紧凑样式：
-   工具栏按**检查器自身宽度**分行（容器查询 `fw-inspector`），而不是按窗口宽度猜。
-   280/360px 时模式、换行/行号、字号、复制留在首行，搜索独占末行并拿到完整宽度；
-   520/720px 时固定控件与搜索同排，避免为分行而留下半行空白。
+/* 检查器（`aside.fw-preview-pane`，宽度 280-720px）专用紧凑排版：
+   文本预览的文档级工具（模式 / 换行·行号 / 字号 / 复制）由 `FileTextPreview` portal 到
+   Tab 行右端（宿主 `.fw-preview-pane-tabs-tools`），内容区只留「搜索 + 编码/大小」一行；
+   280px 放不下时工具栏整块换到 Tab 行第二行、元信息整块换行，不横向溢出。
    文件信息头把「类型/大小/时间」和路径并成一行，路径按剩余宽度截断（悬停看全文），
-   少占一整个行高；快速预览弹窗不含 `.fw-preview-pane`，不受影响。 */
-.fw-preview-pane .fw-preview-toolbar {
+   少占一整个行高；快速预览弹窗不含 `.fw-preview-pane`，仍是「工具栏 → 元信息」两行。 */
+.fw-preview-pane-tabs .fw-preview-toolbar {
   gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
-  align-content: flex-start;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding: 0;
+  border-bottom: 0;
+  background: transparent;
 }
 .fw-preview-pane .fw-preview-segment-btn {
   padding: 0 var(--space-1-5);
@@ -344,48 +347,40 @@
 .fw-preview-pane .fw-preview-hud-label {
   display: none;
 }
-/* 搜索排在工具栏末尾：窄宽度时整块落到下一行，不被计数/按钮挤成一条细缝；
-   宽宽度（520/720）仍与固定控件同排。 */
-.fw-preview-pane .fw-preview-search {
-  order: 9;
-  flex: 1 1 220px;
+/* 搜索与编码/大小同排：搜索拿剩余宽度（输入区保底 120px），元信息不压缩，
+   放不下时整块换到下一行，保留完整文字而不是截断。 */
+.fw-preview-pane .fw-preview-text-status {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+  /* 2px 与工具栏的行高对齐：搜索框 26px + 上下 2px 不改变原有行高。 */
+  padding: 2px var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.fw-preview-pane .fw-preview-text-status .fw-preview-search {
+  flex: 1 1 200px;
   min-width: 0;
   max-width: none;
 }
-.fw-preview-pane .fw-preview-search .search-box {
+.fw-preview-pane .fw-preview-text-status .fw-preview-search .search-box {
   min-width: 120px;
 }
-.fw-preview-pane .fw-preview-search-count {
+.fw-preview-pane .fw-preview-text-status .fw-preview-search-count {
+  font-size: var(--font-size-10);
+}
+.fw-preview-pane .fw-preview-text-status .fw-preview-text-meta {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+  padding: 0;
+  border-bottom: 0;
   font-size: var(--font-size-10);
 }
 .fw-preview-pane .fw-preview-toolbar-group--copy {
   margin-left: 0;
-}
-.fw-preview-pane .fw-preview-text-meta {
-  gap: var(--space-1);
-  padding: 2px var(--space-2);
-  font-size: var(--font-size-10);
-}
-@container fw-inspector (max-width: 460px) {
-  /* 必须带 `.fw-preview-pane` 前缀：基础 `.fw-preview-search` 规则在本文件后段，
-     同特异度会被它反压，容器查询看似命中却不生效（原生 280px 实测曾因此回落）。 */
-  .fw-preview-pane .fw-preview-search {
-    flex-basis: 100%;
-    flex-wrap: wrap;
-    row-gap: var(--space-0-5);
-  }
-}
-/* 280-340px：输入框独占一行（含清空按钮），计数/大小写/上一处/下一处整体收到
-   第二行，避免只剩“下一处”一个按钮被挤到第三行。 */
-@container fw-inspector (max-width: 340px) {
-  .fw-preview-pane .fw-preview-search .search-box {
-    flex: 1 1 100%;
-  }
-}
-@container fw-inspector (min-width: 461px) {
-  .fw-preview-pane .fw-preview-search {
-    flex-basis: 220px;
-  }
 }
 /* 检查器文件头两层：文件名独占首行；类型/大小/时间与路径同一行，路径截断。 */
 .fw-preview-pane .fw-file-head[data-variant="panel"] {
@@ -508,6 +503,7 @@ html[data-theme="light"] .fw-preview-text {
 }
 
 .fw-preview-toolbar {
+  --fw-preview-toolbar-control-height: 26px;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -525,6 +521,11 @@ html[data-theme="light"] .fw-preview-text {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   overflow: hidden;
+}
+
+.fw-preview-toolbar .fw-preview-segment {
+  box-sizing: border-box;
+  block-size: var(--fw-preview-toolbar-control-height);
 }
 
 .fw-preview-segment-btn {
@@ -564,6 +565,21 @@ html[data-theme="light"] .fw-preview-text {
   min-width: 0;
   flex: 1 1 auto;
 }
+
+/* 弹窗工具栏单独收紧；侧栏与其他 SearchField 消费者保留原尺寸。 */
+.fw-preview-toolbar .fw-preview-search .ui-search--compact {
+  box-sizing: border-box;
+  block-size: var(--fw-preview-toolbar-control-height);
+  min-block-size: var(--fw-preview-toolbar-control-height);
+  padding-block: 0;
+}
+
+.fw-preview-toolbar .fw-preview-search .ui-search-input {
+  block-size: 100%;
+  min-block-size: 0;
+  padding-block: 0;
+}
+
 
 .fw-preview-search-count {
   flex: 0 0 auto;

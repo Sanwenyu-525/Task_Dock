@@ -122,6 +122,47 @@ describe("searchPaneDirectory", () => {
     expect(result?.entries.map((item) => item.name)).toEqual(["big.bin"]);
   });
 
+  it("不让大小未知的文件与目录耗尽大文件结果上限", async () => {
+    const path = "D:\\pane-search-large";
+    const nonMatches = Array.from({ length: 20_000 }, (_, index) => ({
+      ...entry({ name: "entry-" + index, kind: index % 2 ? "file" : "dir" }),
+      size: null,
+    }));
+    bridgeMocks.fsListDir.mockImplementation(
+      async (_path: string, _hidden: boolean, offset: number) => {
+        const end = Math.min(offset + 500, nonMatches.length);
+        if (offset < nonMatches.length) return page(path, nonMatches.slice(offset, end), true, end);
+        return page(path, [entry({ name: "large.bin", size: 50 * 1024 * 1024 })], false, end + 1);
+      },
+    );
+
+    const result = await searchPaneDirectory({ path, showHidden: false, query: "", filter: "large" });
+    expect(result?.entries.map((item) => item.name)).toEqual(["large.bin"]);
+    expect(result?.complete).toBe(true);
+    expect(result?.truncated).toBe(false);
+  });
+
+  it("最近筛选以同一次搜索的起始时间为准，分页不会丢掉边界命中", async () => {
+    const path = "D:\\pane-search-recent";
+    const startedAt = 1_800_000_000_000;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(startedAt);
+    const cutoff = startedAt - 7 * 24 * 60 * 60 * 1000;
+    bridgeMocks.fsListDir.mockImplementation(async (_path: string, _hidden: boolean, offset: number) => {
+      if (offset === 0) {
+        return page(path, [entry({ name: "first.txt", modifiedMs: cutoff })], true, 1);
+      }
+      clock.mockReturnValue(startedAt + 1_000);
+      return page(path, [
+        entry({ name: "second.txt", modifiedMs: cutoff }),
+        entry({ name: "older.txt", modifiedMs: cutoff - 1 }),
+      ], false, 3);
+    });
+
+    const result = await searchPaneDirectory({ path, showHidden: false, query: "", filter: "recent" });
+    expect(result?.entries.map(({ name }) => name)).toEqual(["first.txt", "second.txt"]);
+    expect(result?.complete).toBe(true);
+  });
+
   it("取消/被新代次取代时返回 null，不把旧结果写回调用方", async () => {
     const path = "D:\\pane-search-cancel";
     let release: (() => void) | null = null;

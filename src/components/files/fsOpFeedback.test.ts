@@ -45,6 +45,14 @@ function harness() {
 }
 
 describe("showFsOpOutcome", () => {
+  it("零项回执不能提示操作成功", () => {
+    const { t, showToast } = harness();
+    expect(showFsOpOutcome({ effect: "copy", report: makeReport([]), t, showToast })).toBe(false);
+    expect(t).toHaveBeenCalledWith("fw.report.noConfirmedResult");
+    expect(showToast).toHaveBeenCalledExactlyOnceWith("fw.report.noConfirmedResult|", { kind: "warning" });
+  });
+
+
   it("全部成功：success 提示并返回 true", () => {
     const { toasts, t, showToast } = harness();
     const report = makeReport([entry(), entry(), entry()]);
@@ -53,6 +61,18 @@ describe("showFsOpOutcome", () => {
     expect(toasts).toHaveLength(1);
     expect(toasts[0].kind).toBe("success");
     expect(toasts[0].message).toContain("fw.report.copyOk");
+  });
+
+  it.each([0, 1])("无错误但有跳过项（成功 %i 项）时如实提示", (completed) => {
+    const { toasts, t, showToast } = harness();
+    const report = makeReport([
+      ...Array.from({ length: completed }, () => entry()),
+      entry({ status: "skipped" }),
+    ]);
+    const ok = showFsOpOutcome({ effect: "copy", report, t, showToast });
+    expect(ok).toBe(false);
+    expect(toasts[0].kind).toBe("info");
+    expect(t).toHaveBeenCalledWith("fw.report.withSkipped", { count: completed, skipped: 1 });
   });
 
   it("3 成功 + 2 失败：warning 提示并返回 false，变量带齐计数与原因", () => {

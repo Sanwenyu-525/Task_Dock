@@ -12,12 +12,15 @@ import {
   type SearchResult,
   type SearchSource,
 } from "./workspaceSearch";
+import type { FsEntry } from "../bridge";
 import type { FileSearchStatus } from "./contracts";
 
 export interface FileSearchStartInput {
   sources: SearchSource[];
   options: SearchOptions;
   onProgress?: (progress: SearchProgress) => void;
+  /** 调用方的补充判据，在计入命中上限前执行。 */
+  acceptEntry?: (entry: FsEntry) => boolean;
 }
 
 /**
@@ -54,6 +57,7 @@ export class FileSearchSessionController {
           if (generation === this.seq) input.onProgress?.(progress);
         },
         controller.signal,
+        input.acceptEntry,
       );
       if (generation !== this.seq) return null;
       this.status = result.cancelled

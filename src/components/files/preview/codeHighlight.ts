@@ -120,9 +120,13 @@ const LANG_BY_EXT: Record<string, HighlightLanguage> = {
   mdx: "markdown",
 };
 
+function lookupLanguage(table: Record<string, HighlightLanguage>, key: string): HighlightLanguage | undefined {
+  return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
+}
+
 /** 扩展名 → 高亮语言。未知扩展名归 `plain`（不猜、不乱染色）。 */
 export function highlightLanguageOf(ext: string): HighlightLanguage {
-  return LANG_BY_EXT[ext.toLowerCase()] ?? "plain";
+  return lookupLanguage(LANG_BY_EXT, ext.toLowerCase()) ?? "plain";
 }
 
 const LANG_BY_NAME: Record<string, HighlightLanguage> = {
@@ -178,7 +182,7 @@ const LANG_BY_NAME: Record<string, HighlightLanguage> = {
 export function highlightLanguageOfName(name: string): HighlightLanguage {
   const key = name.trim().toLowerCase();
   if (!key) return "plain";
-  return LANG_BY_NAME[key] ?? LANG_BY_EXT[key] ?? "plain";
+  return lookupLanguage(LANG_BY_NAME, key) ?? lookupLanguage(LANG_BY_EXT, key) ?? "plain";
 }
 
 // ── 字符分类（避免逐字符正则，热点路径保持单遍扫描）─────────────────────

@@ -19,7 +19,7 @@ pub fn read_text_preview(path: &Path, max_bytes: usize) -> AppResult<FsTextPrevi
     if truncated {
         buffer.truncate(cap);
     }
-    let (content, encoding) = decode_text_preview(&buffer)?;
+    let (content, encoding) = decode_text_preview(&buffer, truncated)?;
     Ok(FsTextPreview {
         path: path.to_string_lossy().into_owned(),
         size: meta.len(),
@@ -29,10 +29,45 @@ pub fn read_text_preview(path: &Path, max_bytes: usize) -> AppResult<FsTextPrevi
     })
 }
 
+fn decode_utf16_preview(units: &[u16], truncated: bool) -> String {
+    // 读取上限可能切断合法代理对；只省略截断边界上的高代理项。
+    let units = if truncated
+        && units
+            .last()
+            .is_some_and(|unit| (0xD800..=0xDBFF).contains(unit))
+    {
+        &units[..units.len() - 1]
+    } else {
+        units
+    };
+    String::from_utf16_lossy(units)
+}
+
+// 跳过内部损坏字节，只裁去 UTF-8 在预览边界留下的不完整字符。
+fn trim_incomplete_utf8_tail(bytes: &[u8]) -> &[u8] {
+    let mut offset = 0;
+    while let Err(error) = std::str::from_utf8(&bytes[offset..]) {
+        offset += error.valid_up_to();
+        match error.error_len() {
+            Some(len) => offset += len,
+            None => return &bytes[..offset],
+        }
+    }
+    bytes
+}
+
 /// 文本解码：BOM 优先（UTF-8 / UTF-16 LE / UTF-16 BE），其余按 UTF-8 校验。
 /// 无 BOM 且含 NUL 的按二进制拒绝——不把未知二进制造假成文本。
-pub(crate) fn decode_text_preview(buffer: &[u8]) -> AppResult<(String, String)> {
+pub(crate) fn decode_text_preview(
+    buffer: &[u8],
+    truncated: bool,
+) -> AppResult<(String, String)> {
     if let Some(body) = buffer.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+        let body = if truncated {
+            trim_incomplete_utf8_tail(body)
+        } else {
+            body
+        };
         return Ok((
             String::from_utf8_lossy(body).into_owned(),
             "UTF-8 BOM".into(),
@@ -43,14 +78,14 @@ pub(crate) fn decode_text_preview(buffer: &[u8]) -> AppResult<(String, String)> 
             .chunks_exact(2)
             .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
             .collect();
-        return Ok((String::from_utf16_lossy(&units), "UTF-16 LE".into()));
+        return Ok((decode_utf16_preview(&units, truncated), "UTF-16 LE".into()));
     }
     if let Some(body) = buffer.strip_prefix(&[0xFE, 0xFF]) {
         let units: Vec<u16> = body
             .chunks_exact(2)
             .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
             .collect();
-        return Ok((String::from_utf16_lossy(&units), "UTF-16 BE".into()));
+        return Ok((decode_utf16_preview(&units, truncated), "UTF-16 BE".into()));
     }
     if buffer.contains(&0) {
         return Err(AppError::Validation("二进制文件不支持文本预览".into()));
@@ -58,7 +93,7 @@ pub(crate) fn decode_text_preview(buffer: &[u8]) -> AppResult<(String, String)> 
     match std::str::from_utf8(buffer) {
         Ok(text) => Ok((text.to_string(), "UTF-8".into())),
         // 截断恰好切在多字节字符中间：只裁掉不完整尾巴，不把整份文件标成乱码。
-        Err(err) if err.error_len().is_none() => {
+        Err(err) if truncated && err.error_len().is_none() => {
             let valid = &buffer[..err.valid_up_to()];
             Ok((String::from_utf8_lossy(valid).into_owned(), "UTF-8".into()))
         }
@@ -66,6 +101,24 @@ pub(crate) fn decode_text_preview(buffer: &[u8]) -> AppResult<(String, String)> 
             String::from_utf8_lossy(buffer).into_owned(),
             "UTF-8 (lossy)".into(),
         )),
+    }
+}
+
+#[cfg(test)]
+mod preview_text_tests {
+    use super::decode_text_preview;
+
+    #[test]
+    fn utf8_incomplete_tail_is_only_discarded_for_a_truncated_preview() {
+        let bytes = b"prefix\xe4\xb8";
+        assert_eq!(
+            decode_text_preview(bytes, true).unwrap(),
+            ("prefix".to_owned(), "UTF-8".to_owned()),
+        );
+        assert_eq!(
+            decode_text_preview(bytes, false).unwrap(),
+            ("prefix\u{fffd}".to_owned(), "UTF-8 (lossy)".to_owned()),
+        );
     }
 }
 

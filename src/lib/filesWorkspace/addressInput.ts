@@ -65,7 +65,7 @@ function isDeviceNamespace(text: string): boolean {
 /** 盘符绝对路径 / UNC 路径；`.` 与 `..` 交给导航 store。裸 `C:` 不算绝对路径。 */
 function pathShape(text: string): "drive" | "unc" | null {
   if (/^[a-zA-Z]:[\\/]/.test(text)) return "drive";
-  if (/^\\\\[^\\/]+[\\/][^\\/]+/.test(text)) return "unc";
+  if (/^[\\/]{2}[^\\/]+[\\/][^\\/]+/.test(text)) return "unc";
   return null;
 }
 
@@ -86,11 +86,12 @@ type PathCheck = { ok: true; path: string } | { ok: false; reason: AddressInvali
  */
 export function validateAddressPath(text: string): PathCheck {
   if (text.length > MAX_ADDRESS_PATH_LEN) return { ok: false, reason: "too-long" };
-  if (isDeviceNamespace(text)) return { ok: false, reason: "device-namespace" };
+  const windowsText = text.replace(/\//g, "\\");
+  if (isDeviceNamespace(windowsText)) return { ok: false, reason: "device-namespace" };
   const shape = pathShape(text);
   if (!shape) return { ok: false, reason: "invalid-path" };
 
-  let candidate = text;
+  const candidate = shape === "unc" ? windowsText : text;
   if (shape === "drive") {
     // `C:` / `C:item` 是盘符相对路径（依赖该盘当前目录），不含根分隔符时拒绝，
     // 不猜「盘符根」；`C:\`、`C:/` 与 `C:\item` 才是绝对路径。

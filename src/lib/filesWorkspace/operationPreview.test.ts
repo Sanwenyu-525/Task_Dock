@@ -77,10 +77,20 @@ describe("needsRecursivePreview", () => {
   });
 
   it("多个普通文件且未达阈值时不预演", async () => {
-    bridgeMocks.fsStat.mockResolvedValue([stat("file")]);
+    bridgeMocks.fsStat.mockResolvedValue([stat("file"), stat("file"), stat("file")]);
     await expect(
       needsRecursivePreview(["D:\\a\\1.txt", "D:\\a\\2.txt", "D:\\a\\3.txt"], "move"),
     ).resolves.toBe(false);
+  });
+
+  it("探测不到单个源时，不能假定它是小文件", async () => {
+    bridgeMocks.fsStat.mockResolvedValueOnce([{ exists: false, kind: "missing" }]);
+    await expect(needsRecursivePreview(["D:\\a\\unavailable"], "copy")).resolves.toBe(true);
+  });
+
+  it("探测少返回一项时，不能跳过预演", async () => {
+    bridgeMocks.fsStat.mockResolvedValueOnce([stat("file")]);
+    await expect(needsRecursivePreview(["D:\\a\\one.txt", "D:\\a\\unavailable"], "move")).resolves.toBe(true);
   });
 
   it("多个目录任一是目录即预演", async () => {

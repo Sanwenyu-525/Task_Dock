@@ -68,7 +68,15 @@ export function showFsOpOutcome(args: {
 }): boolean {
   const { effect, report, t, showToast } = args;
   const summary = summarizeOpReport(report);
+  if (summary.ok === 0 && summary.unsuccessful === 0 && summary.skipped === 0) {
+    showToast(t("fw.report.noConfirmedResult"), { kind: "warning" });
+    return false;
+  }
   if (summary.unsuccessful === 0) {
+    if (summary.skipped > 0) {
+      showToast(t("fw.report.withSkipped", { count: summary.ok, skipped: summary.skipped }), { kind: "info" });
+      return false;
+    }
     showToast(t(OK_KEY[effect], { count: summary.ok }), { kind: "success" });
     return true;
   }

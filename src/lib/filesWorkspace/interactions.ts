@@ -30,7 +30,7 @@ export type FwDragPayload =
 export type FwDropZone =
   | { type: "edge"; paneId: string; edge: "left" | "right" | "top" | "bottom" }
   /** 窗格中心：dir 是该窗格当前目录（效果计算与合法性校验需要）。 */
-  | { type: "center"; paneId: string; dir: string }
+  | { type: "center"; paneId: string; dir: string; addressBar?: boolean }
   | { type: "folder"; paneId: string; path: string }
   | { type: "tabbar"; paneId: string; index: number }
   /** 顶栏垃圾桶：只接受文件拖拽，落点执行移入回收站，不参与目录移动。 */
@@ -129,7 +129,7 @@ export function sameZone(a: FwDropZone | null, b: FwDropZone | null): boolean {
   if (!a || !b) return false;
   if (a.type !== b.type || a.paneId !== b.paneId) return false;
   if (a.type === "edge" && b.type === "edge") return a.edge === b.edge;
-  if (a.type === "center" && b.type === "center") return samePath(a.dir, b.dir);
+  if (a.type === "center" && b.type === "center") return a.addressBar === b.addressBar && samePath(a.dir, b.dir);
   if (a.type === "folder" && b.type === "folder") return samePath(a.path, b.path);
   if (a.type === "tabbar" && b.type === "tabbar") return a.index === b.index;
   if (a.type === "pane-swap" && b.type === "pane-swap") return true;
@@ -346,6 +346,13 @@ export function setFwClipboard(
           sysSeqAtSet: value.sysSeqAtSet,
         }
       : null;
+  notifyFwClipboard();
+}
+
+/** Late clipboard sequence metadata must not replace a newer file-selection intent. */
+export function stampFwClipboardSequence(paths: string[], sequence: number): void {
+  if (fwClipboardValue?.paths !== paths) return;
+  fwClipboardValue = { ...fwClipboardValue, sysSeqAtSet: sequence };
   notifyFwClipboard();
 }
 

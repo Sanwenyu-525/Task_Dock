@@ -30,14 +30,23 @@ export const FW_EVENT = {
   preview: "taskdock-fw-preview",
   /** 面板请求窗格补全可见条目后发起预览；detail = { paneId, path }。 */
   previewRequest: "taskdock-fw-preview-request",
+  /** 活动窗格按当前结果/展开组选择，而不是重新枚举整目录。 */
+  selectAllVisible: "taskdock-fw-select-all-visible",
   /** 发送到工作篮/暂存架；detail = { paths, mode }。 */
   deliver: "taskdock-fw-deliver",
   /** 请求重命名当前单选；detail = { paneId, path }。 */
   rename: "taskdock-fw-rename",
   /** 请求新建文件夹；detail = paneId。 */
   newFolder: "taskdock-fw-new-folder",
+  /** 可取消的撤销删除意图；活动窗格接受后阻止通用布局撤销。 */
+  undoDelete: "taskdock-fw-undo-delete",
+  /** 交由当前窗格显示确认框并登记回收站撤销。 */
+  requestDelete: "taskdock-fw-request-delete",
+  /** 将快速预览的当前文件与有序快照交给来源窗格的编辑会话。 */
+  requestEdit: "taskdock-fw-request-edit",
   /** 请求聚焦路径编辑；detail = paneId。 */
   focusPath: "taskdock-fw-focus-path",
+  dropSaved: "taskdock-fw-drop-saved",
 } as const;
 
 export interface FwPreviewDetail {
@@ -47,6 +56,14 @@ export interface FwPreviewDetail {
   entries: FsEntry[];
 }
 
+export interface FwPaneDirectory {
+  paneId: string;
+  tabId: string;
+  dir: string;
+}
+
+export type FwTransferTarget = ({ kind: "pane" } & FwPaneDirectory) | { kind: "folderPicker" };
+
 export interface FwEventDetailMap {
   openFolder: string;
   openRecycle: undefined;
@@ -54,14 +71,32 @@ export interface FwEventDetailMap {
     effect?: TransferEffect;
     paths: string[];
     sourcePaneId: string;
+    source?: FwPaneDirectory & { stateKey: string };
+    target?: FwTransferTarget;
   };
   transferTo: { targetDir: string };
   batchRename: { paneId: string; paths: string[] };
   compare: { paneId: string; paths: string[] };
   preview: FwPreviewDetail;
   previewRequest: { paneId: string; path: string };
+  selectAllVisible: FwPaneDirectory;
   deliver: { paths: string[]; mode: string };
   rename: { paneId: string; path: string };
   newFolder: string;
+  undoDelete: string;
+  requestDelete: {
+    paneId: string;
+    paths: string[];
+    permanent: boolean;
+    preview?: { dir: string; onJobStarted: (result: Promise<string[]>) => void };
+  };
+  requestEdit: {
+    paneId: string;
+    dir: string;
+    path: string;
+    kind: "text" | "docx";
+    files: { path: string; kind: "text" | "docx" }[];
+  };
   focusPath: string;
+  dropSaved: FwPaneDirectory & { paths: string[] };
 }

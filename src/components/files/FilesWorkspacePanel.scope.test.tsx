@@ -143,6 +143,12 @@ afterEach(() => {
 });
 
 describe("文件工作区现场作用域", () => {
+  it("布局恢复同一轮就渲染文件窗格，不再等第二次代码载入", () => {
+    seedStates({ [GLOBAL_STATE_KEY]: GLOBAL_PATH });
+    render(<FilesWorkspacePanel project={null} />);
+    expect(screen.getByTestId("stub-pane")).toBeTruthy();
+  });
+
   it("有当前项目时默认进项目现场，读取 project:<id>", async () => {
     seedStates({ "project:p1": PATH_A, [GLOBAL_STATE_KEY]: GLOBAL_PATH });
     await renderAndSettle(PROJECT_A);

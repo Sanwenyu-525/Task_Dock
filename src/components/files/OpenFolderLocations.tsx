@@ -1,19 +1,25 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
-import { AlertTriangle, FolderOpen, Pin, PinOff } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { AlertTriangle, ChevronDown, ChevronUp, FolderOpen, Pin, PinOff } from "lucide-react";
 import { useLocale } from "../../hooks/useLocale";
 import type { MessageKey } from "../../i18n";
 import {
   fsKnownFoldersList,
   fsVolumeCatalogGet,
   fsVolumeCatalogRefresh,
+  fsMapNetworkDrive,
+  fsDisconnectNetworkDrive,
   type FsKnownFolder,
   type FsVolumeSnapshot,
   type FsVolumeCatalogResult,
 } from "../../lib/bridge";
 import { formatBytes } from "../../lib/filesWorkspace/operationProgress";
-import { basename } from "../../lib/filesWorkspace/pathUtils";
+import { basename, samePath } from "../../lib/filesWorkspace/pathUtils";
 import { browseableMounts, knownFolderVolume, mountDisplayName } from "./folderLocationVolumes";
 import type { FsKnownFolderKind } from "../../lib/contracts/models/file-workspace";
+import { normalizeError } from "../../lib/errors";
+import { localizedErrorMessage } from "../../i18n/errors";
+import VolumeDetails from "./VolumeDetails";
+import OpenFolderBrowser, { type FolderBrowserProps } from "./OpenFolderBrowser";
 
 const KNOWN_FOLDER_NAMES: Record<FsKnownFolderKind, MessageKey> = {
   desktop: "fw.dialog.knownFolderDesktop",
@@ -53,6 +59,27 @@ const VOLUME_STATUSES: Record<FsVolumeSnapshot["status"], MessageKey> = {
   unknown: "fw.dialog.volumeUnknown",
 };
 
+const NETWORK_ERRORS: Record<string, MessageKey> = {
+  FS_NETWORK_DRIVE_BUSY: "fw.drive.networkDriveBusy",
+  FS_NETWORK_PROVIDER_BUSY: "fw.drive.networkProviderBusy",
+  FS_NETWORK_DRIVE_IN_USE: "fw.drive.networkLetterInUse",
+  FS_NETWORK_ACCESS_DENIED: "fw.drive.networkAccessDenied",
+  FS_NETWORK_AUTHENTICATION_FAILED: "fw.drive.networkAuthenticationFailed",
+  FS_NETWORK_CREDENTIAL_CONFLICT: "fw.drive.networkCredentialConflict",
+  FS_NETWORK_UNAVAILABLE: "fw.drive.networkUnavailable",
+  FS_NETWORK_INVALID_DRIVE_ROOT: "fw.drive.networkIdentityChanged",
+  FS_NETWORK_NOT_MAPPED: "fw.drive.networkIdentityChanged",
+  FS_NETWORK_IDENTITY_CHANGED: "fw.drive.networkIdentityChanged",
+  FS_NETWORK_IDENTITY_REQUIRED: "fw.drive.networkIdentityChanged",
+  FS_NETWORK_OPERATION_BUSY: "fw.drive.networkOperationBusy",
+  FS_NETWORK_OPERATION_PENDING: "fw.drive.networkOperationPending",
+  FS_NETWORK_OWNER_UNAVAILABLE: "fw.drive.networkDialogUnavailable",
+  FS_NETWORK_DIALOG_UNAVAILABLE: "fw.drive.networkDialogUnavailable",
+  FS_NETWORK_UNSUPPORTED: "fw.drive.networkUnsupported",
+  FS_NETWORK_MAP_FAILED: "fw.drive.networkUnknownError",
+  FS_NETWORK_UNMAP_FAILED: "fw.drive.networkUnknownError",
+};
+
 type QueryState<T> =
   | { status: "loading" }
   | { status: "error" }
@@ -73,16 +100,16 @@ function isVolumeCatalog(value: unknown): value is FsVolumeCatalogResult {
 function useLocationQuery<T>(
   load: () => Promise<T>,
   isValid: (value: unknown) => value is T,
-  refresh = load,
+  refresh: (afterDriveChange?: boolean) => Promise<T> = load,
 ) {
-  const [attempt, setAttempt] = useState(0);
+  const [attempt, setAttempt] = useState({ version: 0, afterDriveChange: false });
   const [state, setState] = useState<QueryState<T>>({ status: "loading" });
   useEffect(() => {
     // Closing the dialog or superseding this attempt invalidates UI delivery only.
     // This does not cancel the backend IPC or a Win32 call in progress.
     let current = true;
     void Promise.resolve()
-      .then(() => current ? (attempt === 0 ? load() : refresh()) : undefined)
+      .then(() => current ? (attempt.version === 0 ? load() : refresh(attempt.afterDriveChange)) : undefined)
       .then((rows) => {
         if (!current) return;
         setState(isValid(rows) ? { status: "ready", data: rows } : { status: "error" });
@@ -93,9 +120,9 @@ function useLocationQuery<T>(
   }, [attempt, isValid, load, refresh]);
   return {
     state,
-    retry: () => {
+    retry: (afterDriveChange = false) => {
       setState({ status: "loading" });
-      setAttempt((value) => value + 1);
+      setAttempt((value) => ({ version: value.version + 1, afterDriveChange }));
     },
   };
 }
@@ -110,6 +137,7 @@ export function DirRow({
   disabled = false,
   onOpen,
   onPin,
+  trailing,
 }: {
   path: string;
   name?: string;
@@ -119,6 +147,7 @@ export function DirRow({
   disabled?: boolean;
   onOpen: () => void;
   onPin?: () => void;
+  trailing?: ReactNode;
 }) {
   const { t } = useLocale();
   return (
@@ -131,8 +160,17 @@ export function DirRow({
         onClick={onOpen}
       >
         <FolderOpen size={13} aria-hidden="true" />
-        <span className="fw-dir-row-name">{name || basename(path) || path}</span>
-        {path && <span className="fw-dir-row-path">{path}</span>}
+        {detailWrap ? (
+          <span className="fw-dir-row-line">
+            <span className="fw-dir-row-name">{name || basename(path) || path}</span>
+            {path && <span className="fw-dir-row-path">{path}</span>}
+          </span>
+        ) : (
+          <>
+            <span className="fw-dir-row-name">{name || basename(path) || path}</span>
+            {path && <span className="fw-dir-row-path">{path}</span>}
+          </>
+        )}
         {detail && <span className="fw-dir-row-detail">{detail}</span>}
       </button>
       {onPin && !disabled && (
@@ -146,12 +184,13 @@ export function DirRow({
           {pinned ? <PinOff size={12} aria-hidden="true" /> : <Pin size={12} aria-hidden="true" />}
         </button>
       )}
+      {trailing}
     </div>
   );
 }
 
 function LocationSection<T>({
-  title, loading, error, empty, retryLabel, state, retry, showRefresh, partial, renderRow,
+  title, loading, error, empty, retryLabel, state, retry, showRefresh, partial, renderRow, extraActions, notice,
 }: {
   title: MessageKey;
   loading: MessageKey;
@@ -162,6 +201,8 @@ function LocationSection<T>({
   retry: () => void;
   showRefresh?: boolean;
   partial?: boolean;
+  extraActions?: ReactNode;
+  notice?: ReactNode;
   renderRow: (row: T) => ReactNode;
 }) {
   const { t } = useLocale();
@@ -170,10 +211,14 @@ function LocationSection<T>({
     <section className="fw-dir-section" aria-labelledby={heading} aria-busy={state.status === "loading"}>
       <div className="fw-location-section-head">
         <span className="fw-empty-label" id={heading}>{t(title)}</span>
-        {showRefresh && state.status === "ready" && (
-          <button type="button" className="btn" onClick={retry}>{t("fw.dialog.refreshVolumes")}</button>
-        )}
+        <div className="fw-volume-actions">
+          {extraActions}
+          {showRefresh && state.status === "ready" && (
+            <button type="button" className="btn" onClick={() => retry()}>{t("fw.dialog.refreshVolumes")}</button>
+          )}
+        </div>
       </div>
+      {notice}
       {state.status === "loading" && <p className="fw-location-message" role="status">{t(loading)}</p>}
       {state.status === "ready" && (
         <>
@@ -190,7 +235,7 @@ function LocationSection<T>({
       {state.status === "error" && (
         <div className="fw-location-error">
           <p className="fw-pick-error" role="alert"><AlertTriangle size={12} aria-hidden="true" />{t(error)}</p>
-          <button type="button" className="btn" onClick={retry}>{t(retryLabel)}</button>
+          <button type="button" className="btn" onClick={() => retry()}>{t(retryLabel)}</button>
         </div>
       )}
     </section>
@@ -201,19 +246,62 @@ export default function OpenFolderLocations({
   pinnedDirs,
   onOpen,
   onPin,
+  browser,
+  children,
 }: {
   pinnedDirs: string[];
   onOpen: (path: string) => void;
   onPin: (path: string) => void;
+  browser?: FolderBrowserProps;
+  children?: ReactNode;
 }) {
   const { t } = useLocale();
+  const detailsId = useId();
+  const [expandedVolume, setExpandedVolume] = useState<string | null>(null);
+  const [networkPending, setNetworkPending] = useState(false);
+  const [networkFeedback, setNetworkFeedback] = useState<{
+    result: "completed" | "cancelled" | "failed" | "pending";
+    action: string;
+    reason?: string;
+  } | null>(null);
+  const networkInFlight = useRef(false);
+  const alive = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
   const folders = useLocationQuery(fsKnownFoldersList, isFolderList);
   const catalog = useLocationQuery(fsVolumeCatalogGet, isVolumeCatalog, fsVolumeCatalogRefresh);
   const volumeRows = catalog.state.status === "ready" ? catalog.state.data.items : [];
   const volumeState: QueryState<FsVolumeSnapshot[]> = catalog.state.status === "ready"
     ? { status: "ready", data: volumeRows }
     : catalog.state;
-  const pinned = (path: string) => pinnedDirs.some((item) => item.toLowerCase() === path.toLowerCase());
+  const pinned = (path: string) => pinnedDirs.some((item) => samePath(item, path));
+
+  async function runNetworkDialog(root?: string, volumeId?: string) {
+    if (networkInFlight.current) return;
+    const action = root ? t("fw.drive.disconnectNetwork", { drive: mountDisplayName(root) }) : t("fw.drive.mapNetwork");
+    networkInFlight.current = true;
+    setNetworkPending(true);
+    setNetworkFeedback(null);
+    try {
+      const result = root && volumeId ? await fsDisconnectNetworkDrive(root, volumeId) : await fsMapNetworkDrive();
+      if (!alive.current) return;
+      setNetworkFeedback({ result, action });
+      if (result === "completed") catalog.retry(true);
+    } catch (error) {
+      const normalized = normalizeError(error);
+      const code = normalized.detail && NETWORK_ERRORS[normalized.detail] ? normalized.detail : "";
+      if (alive.current) setNetworkFeedback({
+        result: code === "FS_NETWORK_OPERATION_PENDING" || code === "FS_NETWORK_OPERATION_BUSY" ? "pending" : "failed",
+        action,
+        reason: NETWORK_ERRORS[code] ? t(NETWORK_ERRORS[code]) : localizedErrorMessage(normalized),
+      });
+    } finally {
+      networkInFlight.current = false;
+      if (alive.current) setNetworkPending(false);
+    }
+  }
 
   function renderKnownFolder(folder: FsKnownFolder) {
     const path = folder.path ?? "";
@@ -250,6 +338,24 @@ export default function OpenFolderLocations({
     const mountName = path ? mountDisplayName(path) : "";
     const letter = /^[A-Z]:$/.test(mountName) ? mountName : null;
     const disabled = volume.status !== "ready";
+    const expanded = expandedVolume === volume.id;
+    const name = path
+      ? letter ? t("fw.dialog.driveName", { drive: letter }) : volume.label || t("fw.dialog.mountedVolume")
+      : volume.label || t("fw.dialog.volumeUnmounted");
+    const detailsToggle = (
+      <button type="button" className="fw-icon-btn fw-volume-toggle"
+        aria-label={t("fw.drive.details", { name })}
+        data-tip={t("fw.drive.details", { name })}
+        aria-expanded={expanded} aria-controls={expanded ? detailsId : undefined}
+        onClick={() => setExpandedVolume(expanded ? null : volume.id)}>
+        {expanded ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
+      </button>
+    );
+    const detailsPanel = expanded && <VolumeDetails id={detailsId} volume={volume}
+      typeLabel={t(VOLUME_TYPES[volume.driveType] ?? "fw.dialog.volumeTypeUnknown")}
+      statusLabel={t(VOLUME_STATUSES[volume.status] ?? "fw.dialog.volumeUnknown")}
+      onOpen={onOpen} onRefresh={() => catalog.retry()}
+      networkPending={networkPending} onDisconnect={(root, volumeId) => { void runNetworkDialog(root, volumeId); }} />;
     const capacity =
       volume.totalBytes != null && volume.availableBytes != null
         ? t("fw.dialog.volumeSpace", {
@@ -268,32 +374,48 @@ export default function OpenFolderLocations({
     ].filter(Boolean).join(" · ");
     if (!path) {
       return (
-        <div className="fw-dir-row" key={volume.id}>
-          <div className="fw-dir-row-main fw-dir-row-main-wrap fw-dir-row-info">
-            <FolderOpen size={13} aria-hidden="true" />
-            <span className="fw-dir-row-name">{volume.label || t("fw.dialog.volumeUnmounted")}</span>
-            <span className="fw-dir-row-detail">{detail}</span>
+        <div className="fw-volume-location" key={volume.id}>
+          <div className="fw-dir-row">
+            <div className="fw-dir-row-main fw-dir-row-main-wrap fw-dir-row-info">
+              <FolderOpen size={13} aria-hidden="true" />
+              <span className="fw-dir-row-name">{volume.label || t("fw.dialog.volumeUnmounted")}</span>
+              <span className="fw-dir-row-detail">{detail}</span>
+            </div>
+            {detailsToggle}
           </div>
+          {detailsPanel}
         </div>
       );
     }
     return (
-      <DirRow
-        key={volume.id}
-        path={path}
-        name={letter ? t("fw.dialog.driveName", { drive: letter }) : volume.label || t("fw.dialog.mountedVolume")}
-        pinned={pinned(path)}
-        detail={detail}
-        detailWrap
-        disabled={disabled}
-        onOpen={() => onOpen(path)}
-        onPin={disabled ? undefined : () => onPin(path)}
-      />
+      <div className="fw-volume-location" key={volume.id}>
+        <DirRow
+          path={path}
+          name={name}
+          pinned={pinned(path)}
+          detail={detail}
+          detailWrap
+          disabled={disabled}
+          onOpen={() => onOpen(path)}
+          onPin={disabled ? undefined : () => onPin(path)}
+          trailing={detailsToggle}
+        />
+        {detailsPanel}
+      </div>
     );
   }
 
   return (
     <>
+      {browser && (
+        <OpenFolderBrowser
+          {...browser}
+          catalog={catalog.state}
+          retryCatalog={() => catalog.retry()}
+        />
+      )}
+      {children}
+      <div className="fw-folder-location-grid">
       <LocationSection
         title="fw.dialog.quickPlaces"
         loading="fw.dialog.knownFoldersLoading"
@@ -313,8 +435,17 @@ export default function OpenFolderLocations({
         retry={catalog.retry}
         partial={catalog.state.status === "ready" && catalog.state.data.partial}
         showRefresh
+        extraActions={<button type="button" className="btn" disabled={networkPending}
+          onClick={() => { void runNetworkDialog(); }}>{t("fw.drive.mapNetwork")}</button>}
+        notice={networkFeedback && <p className="fw-location-message" role={networkFeedback.result === "failed" ? "alert" : "status"}>
+          {t(networkFeedback.result === "completed" ? "fw.drive.networkCompleted"
+            : networkFeedback.result === "cancelled" ? "fw.drive.networkCancelled"
+              : networkFeedback.result === "pending" ? "fw.drive.networkNeedsAttention" : "fw.drive.networkFailedReason",
+            { action: networkFeedback.action, reason: networkFeedback.reason ?? "" })}
+        </p>}
         renderRow={renderVolume}
       />
+      </div>
     </>
   );
 }

@@ -53,6 +53,12 @@ describe("标题与段落", () => {
 });
 
 describe("行内语法", () => {
+  it("行内代码只用同样数量的反引号闭合", () => {
+    expect(parseInline("`a``b`", 0)).toEqual([{ type: "code", value: "a``b", start: 0 }]);
+    expect(parseInline("``a`b", 0)).toEqual([{ type: "text", value: "``a`b", start: 0 }]);
+    expect(parseInline("``a```b``", 5)).toEqual([{ type: "code", value: "a```b", start: 5 }]);
+  });
+
   it("粗体 / 斜体 / 删除线 / 行内代码", () => {
     const nodes = parseInline("**b** *i* ~~s~~ `c`", 0);
     expect(nodes.map((node) => node.type)).toEqual(

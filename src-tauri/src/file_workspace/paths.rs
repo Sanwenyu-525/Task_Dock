@@ -189,7 +189,7 @@ fn is_unc_path(path: &Path) -> bool {
 }
 
 /// IO 错误 → 稳定分类。权限拒绝优先；网络类 Win32 码归为不可达；其余归为不可读。
-fn classify_probe_error(path: &Path, error: &std::io::Error) -> DirProbeStatus {
+pub(super) fn classify_probe_error(path: &Path, error: &std::io::Error) -> DirProbeStatus {
     match error.raw_os_error() {
         Some(5) | Some(65) => return DirProbeStatus::Denied,
         Some(53 | 59 | 64 | 67 | 121 | 1231 | 1232) => return DirProbeStatus::Unreachable,

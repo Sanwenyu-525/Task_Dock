@@ -35,6 +35,15 @@ describe("语言识别", () => {
     expect(highlightLanguageOf("docx")).toBe("plain");
   });
 
+  it("词表未注册的标签保持纯文本，即使与对象的内置属性同名", () => {
+    expect(highlightLanguageOf("constructor")).toBe("plain");
+    const language = highlightLanguageOfName(" Constructor ");
+    expect(language).toBe("plain");
+    expect(tokenizeLine("const value = 42", language, createHighlightCursor())).toEqual([
+      { text: "const value = 42", cls: null },
+    ]);
+  });
+
   it("代码块语言标识与扩展名共用同一套词表", () => {
     expect(highlightLanguageOfName("typescript")).toBe("ts");
     expect(highlightLanguageOfName("Python")).toBe("python");

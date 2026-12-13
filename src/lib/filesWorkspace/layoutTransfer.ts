@@ -14,7 +14,7 @@
 //!    区域数量不足时前面的区域先多放一个，永不留下「本该有目录却是空」的跳位；
 //! 4. 同一目标区域收到的多个标签按上述顺序串联（顺序稳定，不会每次切换跳位）；
 //! 5. 目标区域超过每窗格容量上限时，先向后续仍有空间的区域溢出，全部占满后进入
-//!    可恢复收纳（stashed），绝不截断、绝不静默删除。
+//!    可恢复收纳（stashed），绝不截断、绝不静默删除；正在浏览的标签优先留在窗格。
 //!
 //! 激活标签：原激活标签所在的目标区域成为激活区域，且该标签保持激活；其他区域取
 //! 该源窗格原来的激活标签（若落入该区域），否则取区域首个标签。
@@ -115,14 +115,20 @@ export function planTabTransfer<T extends TransferTabLike>(
       let destination = slot;
       if (!hasRoom(destination)) {
         const spill = nextSlotWithRoom(destination);
-        if (spill === null) {
+        if (spill !== null) {
+          destination = spill;
+        } else if (tab.tabId === options.activeTabId) {
+          // 所有槽位都满了：保留当前目录，把该槽位最晚放入的标签移到收纳。
+          // 被换下的标签早于已经收纳的标签，放在收纳队首以保持原顺序。
+          const displaced = slots[destination].tabs.pop();
+          if (displaced) stashed.unshift(displaced);
+        } else {
           stashed.push(tab);
           continue;
         }
-        destination = spill;
       }
       slots[destination].tabs.push(tab);
-      if (source.activeTabId && tab.tabId === source.activeTabId) {
+      if (tab.tabId === options.activeTabId || tab.tabId === source.activeTabId) {
         // 只有当它是「转换前的全局激活标签」或该槽位尚未记录时才能占用激活位：
         // 否则多个源窗格合并进同一槽位时，最后一个源窗格的 activeTab 会覆盖用户
         // 当前正在看的目录（回归：四宫格 C 合并到右栏后激活标签变成了 D 的标签）。

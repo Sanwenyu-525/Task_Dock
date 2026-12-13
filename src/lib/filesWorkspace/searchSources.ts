@@ -1,11 +1,11 @@
 //! 搜索范围构造（纯函数）：已打开窗格 + 项目根 + 注册目录 + 固定/最近目录。
 //!
 //! 只做去重与稳定 ID 分配，不探测路径存在性；失效目录由搜索后端计入 failedDirs。
-//! 去重按路径大小写不敏感，保留首次出现的标签（已打开窗格的窗格名优先）。
+//! 按规范化路径去重并忽略大小写，保留首次出现的标签（已打开窗格的窗格名优先）。
 
 import type { ProjectFolderBinding, WorkspaceFolder } from "./contracts";
 import type { SearchSource } from "./contracts";
-import { basename } from "./pathUtils";
+import { basename, normalizePath } from "./pathUtils";
 
 export interface WorkspaceSearchSourceInput {
   /** 已打开窗格的活动目录（已有标签与 paneId）。 */
@@ -25,8 +25,8 @@ export function buildWorkspaceSearchSources(input: WorkspaceSearchSourceInput): 
 
   const add = (paneId: string, label: string, path: string | null | undefined) => {
     if (!path) return;
-    const key = path.toLowerCase();
-    if (seen.has(key)) return;
+    const key = normalizePath(path).toLowerCase();
+    if (!key || seen.has(key)) return;
     seen.add(key);
     list.push({ paneId, label: label.trim() || basename(path) || path, path });
   };

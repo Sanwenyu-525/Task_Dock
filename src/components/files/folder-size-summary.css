@@ -1,0 +1,42 @@
+.fw-folder-size {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-block-start: var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-border-default);
+}
+
+.fw-folder-size-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.fw-folder-size-actions strong {
+  flex: 1;
+}
+
+.fw-folder-size-hint,
+.fw-folder-size-result {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.fw-folder-size-hint {
+  color: var(--color-text-secondary);
+}
+
+.fw-folder-size-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--font-size-caption);
+}
+
+.fw-folder-size-progress progress {
+  width: 100%;
+  accent-color: var(--color-brand);
+}

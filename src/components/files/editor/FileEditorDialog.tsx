@@ -9,14 +9,14 @@ import { useLocale } from "../../../hooks/useLocale";
 import { readEditorFile, saveEditorFile, type EditorFileRead } from "../../../lib/bridge";
 import { basename, samePath } from "../../../lib/filesWorkspace/pathUtils";
 import { FileBrowsePosition, FileBrowseStage } from "../FileBrowseControls";
-import { fileBrowseStepForKey, type FileBrowseStep } from "../fileBrowseKeyboard";
+import { fileBrowseOwnsOverlay, fileBrowseStepForKey, type FileBrowseStep } from "../fileBrowseKeyboard";
 import TextFileEditor from "./TextFileEditor";
 import DocxFileEditor from "./DocxFileEditor";
 import { bytesFromBase64, bytesToBase64 } from "./textEncoding";
 import "./editor.css";
 
 export interface FileEditorTarget { path: string; kind: "text" | "docx" }
-export interface FileEditorRequest extends FileEditorTarget { requestId: string; files?: FileEditorTarget[] }
+export interface FileEditorRequest extends FileEditorTarget { requestId: string; files?: FileEditorTarget[]; fromPreview?: boolean }
 export interface EditorHandle { getBytes: () => Promise<Uint8Array> }
 interface Props {
   request: FileEditorRequest | null;
@@ -163,9 +163,10 @@ function EditorSession({ request, files, index, autoFocus, onNavigate, onClose, 
   useEffect(() => {
     const saveKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
+      if (event.defaultPrevented || guardRef.current || !fileBrowseOwnsOverlay(navigationRoot.current)) return;
       event.preventDefault(); event.stopPropagation();
       if (event.isComposing || event.keyCode === 229) return;
-      if (!guardRef.current) void saveRef.current();
+      void saveRef.current();
     };
     window.addEventListener("keydown", saveKey, true);
     return () => window.removeEventListener("keydown", saveKey, true);
@@ -212,7 +213,8 @@ function EditorSession({ request, files, index, autoFocus, onNavigate, onClose, 
   return (
     <>
       <Dialog open onClose={requestClose} ariaLabel={t("fw.editor.aria", { name })}
-        className="fw-editor-mask" panelClassName="fw-editor-dialog" dismissOnScrim={false}
+        className={request.fromPreview && autoFocus ? "fw-editor-mask fw-editor-mask--preview-handoff" : "fw-editor-mask"}
+        panelClassName="fw-editor-dialog" dismissOnScrim={false}
         title={<span ref={navigationRoot} className="fw-editor-heading"><FilePenLine size={18} aria-hidden="true" />
           <span className="fw-editor-identity" tabIndex={0} data-tip-full="" data-tip-placement="bottom"
             onFocus={(e) => syncTruncatedTip(e.currentTarget, ".fw-editor-path", request.path)}
@@ -263,8 +265,10 @@ function EditorSession({ request, files, index, autoFocus, onNavigate, onClose, 
           <button type="button" className="btn danger" disabled={saving} onClick={() => {
             if (guard && !busy.current) completeAction(guard);
           }}>{t(guardKind === "reload" ? "fw.editor.discardReload" : guardKind === "switch" ? "fw.editor.discardSwitch" : "fw.editor.discardClose")}</button>
-          <button type="button" className="btn" data-autofocus aria-describedby={guardHintId}
-            onClick={() => updateGuard(null)} disabled={saving}>{t("fw.editor.keepEditing")}</button>
+          {guardKind !== "close" && (
+            <button type="button" className="btn" data-autofocus aria-describedby={guardHintId}
+              onClick={() => updateGuard(null)} disabled={saving}>{t("fw.editor.keepEditing")}</button>
+          )}
         </>}
       >
         <p id={guardHintId} className="fw-editor-guard-message">{guardHint}</p>

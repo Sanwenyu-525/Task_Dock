@@ -1,6 +1,7 @@
 //! EigenPal 本地 DOCX 适配器；仅编辑入口加载引擎/中文目录/CSS，不使用远程文档服务。
 
 import { useEffect, useRef, useState } from "react";
+import { Minus, Plus } from "lucide-react";
 import type { Editor } from "@docx-editor.dev/core/contracts/editor";
 import type { TranslationKey } from "@docx-editor.dev/i18n";
 import type { EditorHandle } from "./FileEditorDialog";
@@ -85,6 +86,7 @@ export default function DocxFileEditor({ bytes, readOnly, onReady, onChange, onE
             <EditorComponent.Content />
             <EditorComponent.Loading />
           </EditorComponent.Viewport>
+          <DocxZoomControls module={runtime.module} />
         </EditorComponent.Root>
       </LocaleProvider>
     </div>
@@ -96,4 +98,28 @@ function LocalizedToolbar({ module, onSave }: { module: Runtime["module"]; onSav
   const { t } = module.useTranslation();
   const Toolbar = module.DocxEditor.Toolbar;
   return <Toolbar onSave={onSave} t={(key: string, params?: Record<string, string | number>) => t(key as TranslationKey, params)} />;
+}
+
+/** 只修改引擎的视图缩放；不执行文档格式命令，也不参与保存状态。 */
+function DocxZoomControls({ module }: { module: Runtime["module"] }) {
+  const { t } = useLocale();
+  const { zoom, isFit, auto, zoomIn, zoomOut, canZoomIn, canZoomOut } = module.useZoom();
+  return (
+    <div className="fw-docx-zoom-bar" role="group" aria-label={t("fw.editor.docxZoomAria")}>
+      <span>{t("fw.editor.docxZoomAria")}</span>
+      <button type="button" className="icon-btn sm" aria-label={t("fw.preview.zoomOut")}
+        data-tip={t("fw.preview.zoomOut")} disabled={!canZoomOut} onClick={zoomOut}>
+        <Minus size={14} aria-hidden="true" />
+      </button>
+      <span className="fw-docx-zoom-value" aria-live="polite" data-tip={t("fw.editor.docxZoomHint")}>
+        {Math.round(zoom * 100)}%
+      </span>
+      <button type="button" className="icon-btn sm" aria-label={t("fw.preview.zoomIn")}
+        data-tip={t("fw.preview.zoomIn")} disabled={!canZoomIn} onClick={zoomIn}>
+        <Plus size={14} aria-hidden="true" />
+      </button>
+      <button type="button" className="btn fw-docx-zoom-fit" aria-pressed={isFit}
+        onClick={auto}>{t("fw.preview.pdf.fitWidth")}</button>
+    </div>
+  );
 }

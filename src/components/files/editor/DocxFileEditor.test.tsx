@@ -6,7 +6,13 @@ import { useLocaleStore } from "../../../i18n";
 import type { EditorHandle } from "./FileEditorDialog";
 import DocxFileEditor from "./DocxFileEditor";
 
-const engine = vi.hoisted(() => ({ save: vi.fn(), snapshot: vi.fn(), on: vi.fn(), mounts: vi.fn() }));
+const engine = vi.hoisted(() => ({
+  save: vi.fn(), snapshot: vi.fn(), on: vi.fn(), mounts: vi.fn(),
+  zoom: {
+    zoom: 0.75, isFit: true, zoomIn: vi.fn(), zoomOut: vi.fn(), auto: vi.fn(),
+    canZoomIn: true, canZoomOut: true,
+  },
+}));
 vi.mock("@docx-editor.dev/react", async () => {
   const React = await import("react");
   function Root({ document: bytes, onReady, onChange, children }: {
@@ -18,6 +24,7 @@ vi.mock("@docx-editor.dev/react", async () => {
   }
   return {
     useTranslation: () => ({ t: (key: string) => key }),
+    useZoom: () => engine.zoom,
     LocaleProvider: ({ children }: { children: ReactNode }) => children,
     DocxEditor: {
       Root, Toolbar: ({ onSave }: { onSave: () => void }) => <button onClick={onSave}>引擎保存</button>,
@@ -32,6 +39,7 @@ beforeEach(() => {
   engine.snapshot.mockReturnValue({ isLoading: false, isOpening: false, editable: true, parseError: null });
   engine.on.mockReturnValue(vi.fn());
   engine.save.mockResolvedValue(new Uint8Array([80, 75, 3, 4, 1]).buffer);
+  Object.assign(engine.zoom, { zoom: 0.75, isFit: true, canZoomIn: true, canZoomOut: true });
 });
 afterEach(() => { cleanup(); useLocaleStore.setState({ locale: "zh-CN" }); });
 
@@ -52,6 +60,7 @@ describe("EigenPal DOCX 文件适配器", () => {
     expect(save).toHaveBeenCalledTimes(1);
     act(() => useLocaleStore.setState({ locale: "en-US" }));
     await waitFor(() => expect(screen.getByText("本地 DOCX 正文")).toBeTruthy());
+    expect(screen.getByRole("group", { name: "Page zoom" }).textContent).toContain("75%");
     expect(engine.mounts).toHaveBeenCalledTimes(1);
     expect(failure).not.toHaveBeenCalled();
   });
@@ -69,5 +78,58 @@ describe("EigenPal DOCX 文件适配器", () => {
     expect(engine.save).not.toHaveBeenCalled();
     unmount();
     expect(unsubscribe).toHaveBeenCalledTimes(3);
+  });
+
+  it("显示引擎实际缩放，按钮只驱动视图并可恢复适应宽度，不标脏或保存", async () => {
+    const changed = vi.fn();
+    const save = vi.fn();
+    const props = {
+      bytes: new Uint8Array([80, 75, 3, 4]), path: "D:\\缩放.docx", readOnly: false,
+      onReady: vi.fn(), onChange: changed, onError: vi.fn(), onSave: save,
+    };
+    const { rerender } = render(<DocxFileEditor {...props} />);
+    await waitFor(() => expect(screen.getByRole("group", { name: "页面缩放" })).toBeTruthy());
+    expect(screen.getByText("75%")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "适应宽度" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "放大" }));
+    expect(engine.zoom.zoomIn).toHaveBeenCalledTimes(1);
+
+    Object.assign(engine.zoom, { zoom: 1.25, isFit: false });
+    rerender(<DocxFileEditor {...props} />);
+    expect(screen.getByText("125%")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "适应宽度" }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "缩小" }));
+    expect(engine.zoom.zoomOut).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "适应宽度" }));
+    expect(engine.zoom.auto).toHaveBeenCalledTimes(1);
+
+    Object.assign(engine.zoom, { zoom: 0.75, isFit: true });
+    rerender(<DocxFileEditor {...props} />);
+    expect(screen.getByText("75%")).toBeTruthy();
+    expect(changed).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(engine.save).not.toHaveBeenCalled();
+    expect(engine.mounts).toHaveBeenCalledTimes(1);
+  });
+
+  it("只读文档仍可缩放，并沿用引擎提供的缩放边界", async () => {
+    const props = {
+      bytes: new Uint8Array([80, 75, 3, 4]), path: "D:\\只读.docx", readOnly: true,
+      onReady: vi.fn(), onChange: vi.fn(), onError: vi.fn(), onSave: vi.fn(),
+    };
+    engine.zoom.canZoomOut = false;
+    const { rerender } = render(<DocxFileEditor {...props} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "缩小" })).toBeTruthy());
+    expect((screen.getByRole("button", { name: "缩小" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "放大" }));
+    expect(engine.zoom.zoomIn).toHaveBeenCalledTimes(1);
+
+    Object.assign(engine.zoom, { canZoomOut: true, canZoomIn: false });
+    rerender(<DocxFileEditor {...props} />);
+    expect((screen.getByRole("button", { name: "放大" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "缩小" }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "缩小" }));
+    expect(engine.zoom.zoomOut).toHaveBeenCalledTimes(1);
+    expect(props.onChange).not.toHaveBeenCalled();
   });
 });

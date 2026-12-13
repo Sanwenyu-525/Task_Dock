@@ -1,6 +1,7 @@
 # 文件工作区唯一功能登记表（Feature Registry）
 
 - 日期：2026-11-24（Asia/Shanghai）
+- 最近更新：2026-12-06（磁盘、目录大小与 ZIP；状态见各 Feature）
 - 阶段：**R14.2 检查器嵌入目录窗格**（沿用 R14 预览系统：快速预览重做、Markdown 双模式、文件内搜索；
   R14.2 把检查器由「工作区右侧独立列」改为嵌进活动目录窗格；jsdom 全绿 + 静态样式走查，原生验收未执行）
 - 模块：`workspace/files`
@@ -57,12 +58,12 @@
 |---|---|
 | Feature 总数 | **62** |
 | P0 / P1 / P2 | **23 / 25 / 14** |
-| 已有实现（TESTING + PARTIAL） | **44** |
-| 待开发（PLANNED） | **18** |
+| 已有实现（TESTING + PARTIAL） | **50** |
+| 待开发（PLANNED） | **12** |
 | PASS（本轮） | **0** |
 | BLOCKED / DEPRECATED | **0 / 0** |
 
-校验：27 TESTING + 17 PARTIAL + 18 PLANNED = 62；23 + 25 + 14 = 62。
+校验：31 TESTING + 19 PARTIAL + 12 PLANNED = 62；23 + 25 + 14 = 62。
 
 > 2026-11-30 修正：上一轮总览写 51 / 22 P0 / 23 TESTING / 12 PLANNED，源自 2026-11-29
 > 新增 `FW-FILE-005` 后未同步总数。现按逐项标题真实统计统一为 52 / 23-19-10 / 24-17-11；
@@ -80,9 +81,9 @@
 
 | 状态 | 数量 | Feature |
 |---|---|---|
-| TESTING | 27 | FW-LAYOUT-001、FW-SELECT-001、FW-SELECT-002、FW-DRAG-001、FW-FILE-001、FW-FILE-002、FW-FILE-003、FW-FILE-004、FW-FILE-005、FW-NAV-002、FW-OPS-001、FW-OPS-002、FW-OPS-003、FW-SEARCH-001、FW-SEARCH-002、FW-RENAME-001、FW-RECYCLE-001、FW-SMART-002、FW-COMPARE-001、FW-PREVIEW-002、FW-PREVIEW-003、FW-PREVIEW-004、FW-PREVIEW-005、FW-WORKSPACE-002、FW-WIN-001、FW-WIN-002、FW-WIN-003 |
+| TESTING | 31 | FW-LAYOUT-001、FW-SELECT-001、FW-SELECT-002、FW-DRAG-001、FW-FILE-001、FW-FILE-002、FW-FILE-003、FW-FILE-004、FW-FILE-005、FW-NAV-002、FW-OPS-001、FW-OPS-002、FW-OPS-003、FW-SEARCH-001、FW-SEARCH-002、FW-RENAME-001、FW-RECYCLE-001、FW-SMART-002、FW-COMPARE-001、FW-PREVIEW-002、FW-PREVIEW-003、FW-PREVIEW-004、FW-PREVIEW-005、FW-WORKSPACE-002、FW-WIN-001、FW-WIN-002、FW-WIN-003、FW-CLIP-002、FW-ARCHIVE-001、FW-WIN-005、FW-NET-001 |
 | PARTIAL | 17 | FW-NAV-001、FW-OPS-004、FW-SEARCH-003、FW-INFO-001、FW-SYS-001、FW-SYS-002、FW-WORKSPACE-001、FW-WORKSPACE-003、FW-FAV-001、FW-FAV-002、FW-FILTER-001、FW-COLLECT-001、FW-COLLECT-002、FW-PROJECT-001、FW-DEVICE-001、FW-PREVIEW-001、FW-DRAG-002 |
-| PLANNED | 18 | FW-UNDO-001、FW-FILTER-002、FW-TAG-001、FW-HISTORY-001、FW-AUTO-001、FW-SMART-001、FW-SMART-003、FW-ARCHIVE-001、FW-PROJECT-002、FW-COLLECTION-001、FW-RELATION-001、FW-WIN-004、FW-WIN-005、FW-VIEW-001、FW-CLIP-002、FW-NET-001、FW-DEV-001、FW-SHELL-001 |
+| PLANNED | 14 | FW-UNDO-001、FW-FILTER-002、FW-TAG-001、FW-HISTORY-001、FW-AUTO-001、FW-SMART-001、FW-SMART-003、FW-PROJECT-002、FW-COLLECTION-001、FW-RELATION-001、FW-WIN-004、FW-VIEW-001、FW-DEV-001、FW-SHELL-001 |
 
 > 说明：`FW-LAYOUT-001`、`FW-SELECT-001/002`、`FW-DRAG-001/002`、`FW-RENAME-001`、
 > `FW-RECYCLE-001`、`FW-COMPARE-001`、`FW-PREVIEW-001` 是为覆盖现有能力而**补充登记**的 ID；
@@ -165,7 +166,7 @@
 - 不实现完整的 Windows Shell 替代（不接管系统右键菜单、不替换默认文件关联）。
 - 不实现云盘同步/版本控制（设备互传仅限已配对移动端）。
 - 不基于 AI 猜测文件关系或自动移动用户文件。
-- 不在本轮实现压缩/自动化/相似图片等 P2 能力（仅登记）。
+- ZIP 按 `FW-ARCHIVE-001` 分阶段交付；自动化、相似图片等能力仍单独登记，未随 ZIP 扩展。
 
 ---
 
@@ -224,7 +225,18 @@
   2026-12-05（A1）：Ctrl+L 聚焦后**全选**路径；输入支持 `cmd` / `powershell` / `pwsh` / `wt`
   命令分流（`classifyAddressInput` 纯函数）、`.` 保持、`..` 上一级、非法输入行内拒绝；
   建议层只列白名单命令。`F5/F6` 迁移仍未做。
-- 目标 UI：路径栏支持直接输入、面包屑分段、复制路径；**路径历史下拉**（最近访问路径）。
+  2026-12-05（R2 整改）：路径提交改为事务——先 `validateFolderPath`（新增 `fs_probe_directory`
+  只读探测，区分不存在 / 不是目录 / 权限拒绝 / 网络不可达 / 其他不可读），成功后才
+  `openInPane`；失败保留输入、原目录、选择、历史与最近目录；探测期间单窗格防重复提交，
+  请求绑定 paneId / tabId / 工作区作用域，切换标签、窗格、项目或取消编辑后旧结果丢弃。
+  分类器改 `Map` 白名单，`constructor` / `toString` / `__proto__` 不再进入终端意图；
+  合法绝对/UNC 路径中的 `&`、`;`、反引号、`$(` 不再被误拒；盘符根归一 `C:\`，
+  设备命名空间与超长路径明确拒绝。**验收校正**：历史 A1 原生记录
+  （`evidence/native-ops-20261205`）只验证 IPC 与命令分流，地址栏真实输入框交互
+  为 `NOT_RUN`，不得记完整 `DEV VERIFIED`。2026-12-05 R2 原生已补证 cmd / powershell / pwsh
+  真实 CWD、地址栏输入/全选、事务失败与特殊字符路径；`wt` 因宿主无窗口记 `BLOCKED`，
+  空白默认入口同因 WT 阻塞。故仍不记完整 `DEV VERIFIED`，本项保持 `PARTIAL`。
+- 路径栏支持直接输入和面包屑分段；「复制当前目录路径」在路径输入框右侧、「最近目录」左侧，复制已打开的目录，不复制尚未提交的输入。
 - 目标 API/函数：新增 `getPanePath / setPanePathInput / commitPanePathInput /
   cancelPanePathInput / navigatePaneToPath / getPaneNavigationHistory /
   clearPaneNavigationHistory`；复用 `openInPane / navigate`。
@@ -529,10 +541,10 @@
 - 测试/验收：`transfer.test.ts`；缺口：逐项决策测试、目录冲突、同名文件夹合并策略。
   验收：绝不静默覆盖；取消保持目标不变。
 
-#### FW-UNDO-001 文件操作撤销 / 重做 `P1` · `PLANNED`
+#### FW-UNDO-001 文件操作撤销 / 重做 `P1` · `PARTIAL`
 - 目的/场景：误移动/误重命名后快速恢复；不能假设所有操作都可撤销。
-- 现有：否（仅布局撤销 `undoLayout/redoLayout`，明确不撤销文件系统操作）。
-  回收站还原是人工恢复路径，不等同撤销。
+- 现有：目录空白右键和活动窗格的 Ctrl+Z 支持撤销可核实的本次应用会话内回收站删除。
+  仅按原删除任务追溯条目，恢复遇到同名时跳过。移动、重命名的逆操作与文件重做仍待实现。
 - 目标 UI：操作完成后「撤销」入口；不可撤销时明确置灰与原因。
 - 目标 API/函数：`canUndoFileOperation / getUndoableOperations / undoFileOperation /
   redoFileOperation`。
@@ -722,16 +734,18 @@ fsops::start_delete（任务收尾，整批一次）
 
 #### FW-PREVIEW-001 文件内容预览 `P1` · `PARTIAL`（第一阶段已交付，待正式构建原生验收）
 
-在文件列表中选中一个文本文件或 DOCX，点选区操作条的「编辑」进入独立编辑窗口，Ctrl+S 保存。文本支持 UTF-8 及带 BOM 的 UTF-16，写回保留编码和原有换行。旧 DOC 的「用默认程序编辑」调用系统关联；快速预览保持只读。详见 [ADR-0040](../adr/0040-local-file-editors.md)。
+在文件列表中选中一个文本文件或 DOCX，点选区操作条的「编辑」进入独立编辑窗口，Ctrl+S 保存。快速预览底部的「编辑」会打开正在预览的文件，沿用预览中的可编辑文件及顺序，保留底层列表选区。文本支持 UTF-8 及带 BOM 的 UTF-16，写回保留编码和原有换行。旧 DOC 的「用默认程序编辑」调用系统关联。详见 [ADR-0040](../adr/0040-local-file-editors.md)。
 
 快速预览和编辑窗口都在标题栏右侧显示「文件 2 / 3」，在正文左右两侧各留一条切换文件的安全区。滚动内容时箭头留在窗口两侧，首尾禁用相应方向。只有一个文件时隐藏箭头，正文使用全部宽度。
+
+快速预览底部的「删除」只针对正在预览的文件。确认后移入回收站，沿用文件窗格的刷新与撤销机制。删除成功后保持预览打开并显示下一项，末项删除后显示上一项，全部删完后显示空态。取消或失败时停留在当前预览。
 
 连续编辑沿用打开时列表的筛选和排序，只在相邻的文本或 DOCX 之间切换。从列表打开文本后可以直接输入。在正文外用左右键切换文件时可以连续浏览，点击正文后左右键移动光标。有未保存的修改时，可以保存并切换、不保存并切换，或继续编辑当前文件。保存遇到冲突会留在当前文件并保留草稿。
 
 标题中的路径被截断时，悬停或用 Tab 聚焦可查看完整路径。切换前的保存确认会显示当前文件和目标文件名。两个窗口的快捷键说明在窄窗仍以文字显示，编辑器只在已加载可写文件时提示 Ctrl+S。
 
-文本编辑器的编码与换行状态栏提供与文本预览相同的 A−、字号、A+ 控件，也支持在正文中按 Ctrl 并滚动鼠标滚轮。调节的是屏幕显示字号，保留文字选区和未保存状态。
-- 目的/场景：选中文件按空格，在工作区查看图片、文档、表格、演示、PDF、音视频或文本。文件预览为只读，修改磁盘原件使用「用默认程序打开」。
+文本编辑器提供可见的「查找」入口和 Ctrl+F。查找栏打开时，按一次 Esc 收起查找栏，再次按 Esc 才进入现有的编辑器关闭流程。文本状态栏提供字号控件，正文内也可按 Ctrl 并滚动鼠标滚轮。DOCX 底部显示页面缩放倍率，可放大、缩小并恢复适应宽度。两种缩放都只影响屏幕显示，保留原文件字号和未保存状态。
+- 目的/场景：选中文件按空格，在工作区查看图片、文档、表格、演示、PDF、音视频或文本。预览内容为只读，可用「用默认程序打开」编辑内容。
 - 第一阶段范围（2026-11-19 R12）：图片、文本/代码、PDF、视频、音频；Office 等二进制明确标记
   不支持并保留外部打开入口。
 - 支持格式矩阵（唯一口径见 `src/components/files/preview/previewKind.ts`）：
@@ -755,8 +769,9 @@ fsops::start_delete（任务收尾，整批一次）
 - 资源生命周期：媒体 token 由 `createPreviewTokenTracker` 管理并恰好释放一次；
   图片 Blob URL 由 `createObjectUrlTracker` 吊销；PDF 切页取消渲染任务、关闭销毁文档与 worker；
   关闭预览不改变文件选择。
-- 快捷键：Space 打开（面板已有入口）、Escape 关闭、左右方向键切换同目录文件；
-  输入控件/媒体控件内不抢键。
+- 快捷键：Space 打开（对当前单选文件）、Escape 关闭、`←` / `→` 切换同目录可见文件；
+  PDF 就绪时 `PageUp` / `PageDown` 翻页（有纵向溢出时先滚动、到边界再翻页）；
+  `Ctrl/⌘ + 滚轮` 缩放。输入控件、媒体控件、下拉菜单与 IME 组合期间不抢键。
 - 测试：`QuickPreviewDialog.test.tsx`（3）、`QuickPreviewDialog.lifecycle.test.tsx`（16）、
   `QuickPreviewDialog.preview.test.tsx`（26）、`preview/previewKind.test.ts`（63）；
   Rust `file_workspace::tests` 覆盖二进制读取上限/MIME/编码识别/二进制拒绝/字符边界截断。
@@ -776,6 +791,43 @@ fsops::start_delete（任务收尾，整批一次）
   PDF 相对适应页面/宽度 25% 一档缩放。普通滚轮仍是原生滚动；Ctrl/⌘ 滚轮被拦截，不再触发
   WebView 整页缩放。实现统一走 `src/hooks/useCtrlWheelZoom.ts`（原生 non-passive 监听、
   100px 归一化步长、触摸板小步累计），各内容组件只接入自己的缩放/字号状态。
+- 2026-12-05 快速预览灯箱化（用户可见口径）：
+  - **布局**：弹窗 = 合并头部（图标 + 文件名 + 元数据 + `文件 N / 共 M` + 关闭）→
+    内容工具条（仅当前类型渲染器提供）→ 预览舞台（左右灯箱箭头贴边）→ 底部动作栏
+    （快捷键说明 + 在面板中预览 + 默认程序打开）。不再单独占一行显示「快速预览」，
+    footer 不再有「上一个 / 序号 / 下一个」和重复的「关闭」按钮。
+  - **文件切换**：只对当前来源窗格中**可见文件**的有序列表生效（排序、筛选、隐藏文件设置一致，
+    文件夹不进入列表，不支持预览的文件保留在列表里）。首文件左箭头禁用、末文件右箭头禁用，
+    默认不循环；只有一个文件时两侧箭头都不显示，也不留占位。箭头语义与 PDF 页码明确区分：
+    箭头是「上一个/下一个文件」，页码是「上一页/下一页」。
+    连续点击或按住方向键不丢步；切换后焦点留在原导航控件（除非该按钮因到边界而禁用）。
+  - **文件序号**：`文件 62 / 84`，由当前索引与列表长度派生；文件名变化时序号与关闭按钮不跳动。
+    本轮序号不可点击跳转。
+  - **PDF 页码**：`页码 [‹] [15 / 66] [›]` 为一个控制组。当前页码与总页数相邻，当前页码仍可编辑（回车/失焦提交），
+    非法输入恢复当前页，越界钳制到首/末页，重复提交当前页不重渲染；单页 PDF 保留页码信息、
+    两个按钮禁用。上一页/下一页/输入/PageUp/PageDown 共用同一页码入口。
+  - **PDF 翻页位置**：翻页或直达后从新页顶部开始；点击当前页、单纯缩放、窗口尺寸变化不重置阅读位置。
+  - **PDF 平移**：页面超出视口时，按住 PDF 页面用鼠标左键拖动，可沿横向和纵向查看超出的部分。横、竖滚动条同为 5 CSS px，仍可分别拖动。
+  - **PDF 缩放语义**：`适应页面 / 适应宽度` 只有 `zoom === 100` 才算选中；`150%` 属于自定义缩放，
+    两个适应按钮都不再呈选中态，百分比旁有「相对于适应基准的倍率」的提示。
+  - **快捷键**：`←` / `→` 切换文件、`Escape` 关闭；PDF `PageUp` / `PageDown` 翻页；
+    `Ctrl/⌘ + 滚轮` 缩放。输入框、视频/音频控件、下拉菜单、IME 组合期间不劫持按键；
+    其他弹层（确认框/菜单）打开时，底层预览不响应。底部提示按当前类型只列**已实现**的键，
+    窄窗口收敛为图标 + Tooltip，不挤压右侧按钮。
+  - **不支持预览**：统一占位 + 「用默认程序打开」，仍可切换上一个/下一个文件，弹窗不收缩成小提示框；
+    不支持的文件不会被悄悄移出导航快照。
+  - **面板交接**：`Escape`/`×` 属于普通关闭，右侧面板恢复**原选择 A**；
+    点「在面板中预览」是主动交接，面板切到**当前文件 B**。来源窗格已关闭或目录已变化时
+    给出提示并保留弹窗，不返回不相关文件。
+  - **响应式**：弹窗受应用视口约束，头部与底部动作始终可达，只有内容区滚动；
+    窄窗口收紧箭头（40 → 32px）、头部元数据与工具条间距，必要时工具条换行；
+    极窄窗口仍保留文件切换能力，不靠隐藏溢出来「解决」布局。
+  - **加载 / 错误 / 版本变化**：加载、失败、不支持只替换舞台内容，不改变弹窗外壳尺寸、
+    不隐藏文件导航；外部修改仍只提示「文件已修改」，点刷新才换内容；切换文件先卸载旧实例，
+    旧异步结果不回填。
+  - **尺寸稳定性**：多文件会话从打开到关闭使用同一通用浏览外壳（1240px 宽、随视口定高），
+    从 PDF 切到图片/视频/文本/不支持再切回 PDF 都不改变外壳策略；单文件预览仍按类型尺寸
+    （阅读 980 / 工作 1360 / 媒体 1240 / 紧凑 560）。
 
 #### FW-PREVIEW-002 目录内嵌文件检查器 `P0` · `TESTING`
 - 目的/场景：不打开弹窗也能持续查看当前选中文件的预览与完整元数据；多选给统计，不擅自预览第一个文件。
@@ -808,6 +860,16 @@ fsops::start_delete（任务收尾，整批一次）
   元信息把「大小 · 修改时间」收进 `fw-file-head-facts` 单行，再与路径并排（路径按剩余宽度截断，悬停看全文、详细信息页有完整路径），孤立的「·」不再出现；页签/头部/底部操作的内边距同步收紧，页签高度仍保持 24px；
   无查询时不再渲染空的匹配计数。这些规则按**宿主类 `.fw-preview-pane`** 命中，不用容器查询（检查器宽度是动态的 280-720，阈值卡在边界会失效）。
   实测顶部固定 chrome（头信息 + 页签 + 工具栏 + 编码条）：360px 为 **180px**，404-720px 为 **149px**。快速预览弹窗（`.fw-preview-dialog`）与其中的图片/PDF 缩放条保持带文字的原样式。
+- 检查器顶部密度（2026-12-05，取代上一条的**行数**事实，图标/文案收窄规则继续生效）：
+  `FileTextPreview` 的文档工具（阅读/源码段、换行·行号、A-/A+、复制选中、复制内容）改由 portal
+  挂到「预览 / 详细信息」页签行右端（`preview/previewToolbarSlot.ts` 提供宿主上下文，宿主为
+  `.fw-preview-pane-tabs-tools`），内容区只留一行 `.fw-preview-text-status`：文件内搜索与
+  「编码 / 大小 / 行数 / 结构统计」并排，搜索吃剩余宽度（输入区保底 120px），元信息整块
+  `nowrap`、放不下时换到第二行而不被压缩。弹窗（`variant="dialog"`）没有宿主，工具栏与搜索
+  仍留在内容区顶部，两套版式共用同一个组件。静态走查
+  （`tmp/acceptance/files-workspace/inspector-chrome-20261205/harness.html?metrics=1`）：
+  360/470/720px 头信息 58 + 页签行 33（含工具栏）+ 状态行 35 → **126px**；280/320px 页签行与
+  状态行各两行 → **197px**（该宽度下头部元信息本就三行）；全部宽度无横向溢出。
 - 预览内缩放条（R14.2）：`fw-preview-hud` / `fw-preview-pdf-zoom` 的按钮改 `white-space: nowrap` + `flex: 0 0 auto`，
   HUD 容器自己 `flex-wrap: wrap` —— 修掉此前「适应窗口」被拆成「适应窗 / 口」、「原始比例」折成两行、
   HUD 变高并盖住画面的问题；检查器里两个模式按钮只留图标（`aria-label` 保留全名）。
@@ -818,6 +880,11 @@ fsops::start_delete（任务收尾，整批一次）
 - 快捷操作：打开（`fs_open`）、定位（`fs_reveal`）、复制路径、加入暂存架（文件）、
   固定目录（文件夹，`pinnedDirs`）。**文件收藏尚未实现，因此不渲染收藏按钮**。
 - 弹窗互斥：快速预览打开期间检查器主体替换为挂起提示，卸载侧栏预览内容，避免两个播放器/两份 PDF。
+- 与弹窗的交接（2026-12-05）：面板「在独立窗口中打开」只对当前单选文件出现；
+  弹窗内切换文件后，普通关闭（`×`/Escape/遮罩）回到面板**原选择**，
+  点「在面板中预览」才会把**当前预览文件**交回面板（选中并显示该文件）。
+  交接由 `FilesWorkspacePanel` 统一处理，弹窗不直接写选择 Store；来源窗格不存在/目录已切换时
+  给出可读提示，不静默改选其他文件。
 - R14.1 生命周期（2026-11-23）：WorkbenchShell 的页面是 **keep 挂载**，切页只是 `hidden`，
   因此 `pageActive=false` 与弹窗挂起走**同一条 suspend 路径**——卸载内容组件（媒体暂停并释放 token、
   PDF 取消渲染并销毁文档、图片吊销 Blob URL），不用 `display:none` 假装停止；页面重新激活后按同一
@@ -922,6 +989,16 @@ fsops::start_delete（任务收尾，整批一次）
   受限枚举）；默认仍 WT 优先 + CMD 回退，显式选择只启动该终端并以
   `FS_TERMINAL_NOT_INSTALLED` / `FS_TERMINAL_LAUNCH_FAILED` 报错；目录空白处新增
   「在此文件夹中打开终端」。参数逐项传递，无 Shell 字符串拼接。
+  2026-12-05（R2 整改）：程序改受信解析（固定系统/store 位置 + 仅限受信根的受限 PATH），
+  不再按裸程序名交给 CreateProcess 搜索；`terminal_working_dir` 用元数据判定，目标不存在 /
+  无权限 / 不可读不再静默退化到父目录；UNC + CMD 明确拒绝
+  （`FS_TERMINAL_UNC_UNSUPPORTED:cmd`），不 `pushd`、不映射网络驱动器；`fs_open_terminal`
+  改异步并在阻塞线程探测/启动，慢速 UNC 不占 IPC 线程；前端不再重新包装 Error，
+  失败只记一条诊断；条目终端入口多选时禁用。
+  **验收校正**：历史 A1/A2 原生记录未证明真实终端工作目录，也未执行地址栏 UI 交互，
+  不得记完整 `DEV VERIFIED`；本项保持 `PARTIAL`。2026-12-05 R2 原生已证明 cmd / powershell /
+  pwsh 真实 CWD、多标签与多窗格不串目录；`wt` 与空白默认入口受宿主 Windows Terminal 无窗口阻塞，
+  记 `BLOCKED`，不据此升级。
   缺口：`openWithApp(path, appId)` 指定应用直开（`appId` 语义未定）。
 - 目标 UI：右键「打开方式 / 在资源管理器中显示 / 在终端中打开 / 属性」。
 - 目标 API/函数：`openWithDefaultApp / openWithApp / openInWindowsExplorer /
@@ -960,10 +1037,13 @@ fsops::start_delete（任务收尾，整批一次）
   新建文件、粘贴、取消剪切、刷新、显示/隐藏文件。
   2026-12-05（A2）：空白处菜单增加「在此文件夹中打开终端」（目标固定为当前窗格目录）；
   同日 B1：新增复制文件名、父目录和相对路径，按打开/定位、复制/剪贴板、管理、危险操作分组。
+  2026-12-05（R2 收口）：B1 相对路径文案明确为「相对当前窗格目录」，避免与项目根混淆；
+  条目「在终端中打开」多选时禁用，目录空白入口保持独立；「复制相对项目路径」只登记为
+  未来需求，本轮不实现。窄窗格滚动、键盘导航、禁用态与危险操作隔离按 R2 矩阵复验。
   上述“打开方式/终端/Windows 原生属性”已由 `FW-SYS-001` 接入，**不再是本项缺口**；
   其验收按源码实现、历史 Dev 证据、当前 Release 证据三层分别登记（见 `FW-SYS-001`）。
 - 缺口：B1 文本复制与禁用态已实现，真实 Windows 剪贴板及完整动作矩阵仍待逐项原生验收。
-- 当前 UI：复用 `DropdownMenu` 分隔线，危险操作保留各自确认。相对路径以当前窗格目录为基准，跨根禁用。
+- 当前 UI：目录空白的查看、排序、新建和终端，条目的复制信息、目标传输和终端复用公共 `DropdownMenu` 子菜单。单窗格也可选择本地目标目录。内部复制、路径文本各有入口；向 Explorer 导出文件对象的入口随 B2 服务集成。删除与永久删除各自确认。[第一批设计约束](../files-workspace/windows-native-operations/06-本地文件操作与级联菜单规范.md)
 - 调用链：`FilePane` → `pathCopyText`（纯文本格式化）→ 既有 `copyText`；新增动作无新 IPC。
 - 数据模型：无。
 - 依赖：FW-SYS-001、FW-SELECT-001。
@@ -971,19 +1051,16 @@ fsops::start_delete（任务收尾，整批一次）
   `PARTIAL`，不标 `PASS`；详细剩余动作清单见
   [`docs/files-workspace/windows-integration/`](../files-workspace/windows-integration/README.md) §1.3。
 
-#### FW-ARCHIVE-001 压缩与解压 `P2` · `PLANNED`
+#### FW-ARCHIVE-001 压缩与解压 `P2` · `TESTING`
 - 目的/场景：右键压缩为 ZIP、预览压缩包、解压到目标目录；算法不进 UI 层。
-- 现有：否。仓库内 `archive` 关键词均为备份/事件归档，与文件压缩无关。
-- 目标 UI：右键压缩/解压、压缩包预览、冲突预演。
-- 目标 API/函数：`createArchive(paths, options) / previewArchive(paths) /
-  extractArchive(archivePath, targetPath) / canExtractArchive(path)`。
-- 数据模型：`ArchiveOptions { format:"zip", level, password? }`（密码支持需单独评估）。
-- 依赖：FW-OPS-001/003/004。
-- 测试/验收：单元 zip-slip/大小上限/符号链接；原生大文件压缩/解压。
-  新增 Rust 依赖（如 `zip` crate）必须先获得依赖引入授权。
-- 2026-12-03 契约细化（文档并入）：命令、选项、预览与安全边界见
-  [`docs/files-workspace/windows-integration/`](../files-workspace/windows-integration/README.md) §3.6 与 §4.8。
-  编号沿用 `FW-ARCHIVE-001`，仍为 `PLANNED`，本轮未实现、未执行测试。
+- 现有：2026-12-06 接入 Rust `file_workspace/archive/`、`fsops/archive.rs` 和既有文件任务队列；菜单和底部更多操作提供「压缩为 ZIP」，单 ZIP 提供「解压到同名文件夹 / 解压到…」，先预览解压内容再确认。
+- API：`fs_archive_preview`、`fs_compress_job_start`、`fs_extract_job_start`、`fs_archive_job_result`；失败详情复用 `fs_job_report`。Breaking Change: No；替代的是未发布的拟议接口，无数据库变化。
+- 数据模型：`FsArchivePreview { entries, entryCount, totalBytes, sourceVersion }`、`FsArchiveResult { path, entryCount, totalBytes }`；确认解压必须回传 `expectedVersion`，源 ZIP 变更时拒绝并要求重新预览。任务 `kind=compress/extract`、`total=1`，暂不提供逐字节进度或 ZIP 重试。
+- 边界：Rust `zip`，Store/Deflate；同父目录 1–500 项压缩，单 ZIP 解压到独立同名目录；重名保留两者。上限 20,000 条目、深度 64、单文件 2 GiB、总量 8 GiB；拒绝加密、链接、特殊文件、穿越及 Windows 非法名称。ZIP 文件独立暂存后按句柄无覆盖发布；解压预校验后独占创建最终目录，运行中可能可见，全部写入并校验成功才报告完成。失败/取消按创建身份倒序清理，保留外来内容并报告未清理数量及首个错误，决策见 [ADR-0043](../adr/0043-windows-archive-publication.md)。
+- 依赖：FW-OPS-001/003/004；进度、暂停、取消和报告复用现有队列，结果只按后台实际 `path` 定位。用户离开源现场后不覆盖新标签或选区。
+- 产物定位：源窗格、标签、选区和筛选仍与发起时相符时，成功后退出该标签的搜索与筛选，在实际产物所在目录选中它，直接按 Enter 可打开。操作期间改了搜索或筛选时，保留新现场并继续提示实际产物路径。
+- 测试/验收：目录发布与产物回显修正后，本轮前端联合回归及 Dev 基础链通过，含外部 ZIP、连续重名、源替换/穿越拒绝和 CRC 损坏后的失败清理；见[测试 §37](../testing/files-workspace.md#37-磁盘目录大小与-zip2026-12-06)和[验收记录](../acceptance/files-workspace.md#磁盘目录大小与-zip2026-12-06)。Rust 单元编译被其他模块阻断；原生取消/大包、外来内容注入及 Release 未覆盖，不标整项 `PASS`。
+- 历史：2026-12-03 仅并入目标契约，未实现或执行测试；现行接口和安全边界见[Windows 集成规范 §3.6](../files-workspace/windows-integration/01-Windows能力集成规范.md#36-zip)。
 
 ### 3.6 工作区、项目与协作
 
@@ -1277,7 +1354,8 @@ fsops::start_delete（任务收尾，整批一次）
 #### FW-WIN-003 卷详情与容量 UI `P1` · `TESTING`
 - 目的/场景：展示卷标、类型、文件系统、总量、可用量、在线状态，区分缓存过期与刷新失败。
 - 现有：打开文件夹对话框“磁盘卷”区展示卷标 · 文件系统 · 类型 · 状态 · 缓存态 · 可用/总量；详情在窄宽度下换行，避免卷标/文件系统被截断；系统目录行按最长有效挂载点匹配所属卷及可用容量，无匹配则不显示假容量；无挂载点的卷不是可打开按钮。
-- 目标 UI：左侧导航/卷详情。
+- 当前 UI：打开文件夹 → 磁盘卷 → 每行「详情与操作」原地展开；显示采集时间、全部合法挂载路径、整卷总容量和可用容量，提供打开挂载点、Explorer、Windows 驱动器属性、刷新及显式目录扫描。
+- 系统动作边界：Explorer 只使用库存公布的挂载点；原生驱动器属性只使用库存中的真实盘符根，不把挂载目录属性冒充卷属性。无盘符、离线或不可用时按动作条件禁用；格式化、卷标修改与设备安全移除不由本项实现。
 - 目标 API/函数：消费 `FW-WIN-002` 的 `FsVolumeSnapshot`；`Place` 新增 `volumeLabel` / `volumeFileSystem` / `volumeStale`。
 - 数据模型：同 `FW-WIN-002`。
 - 依赖：FW-WIN-002。
@@ -1291,38 +1369,49 @@ fsops::start_delete（任务收尾，整批一次）
 - 依赖：现有 `FsStat`、路径校验、操作报告。
 - 测试/验收：受保护目录拒绝；部分失败可见；不混淆属性与 ACL。
 
-#### FW-WIN-005 文件夹大小分析 `P2` · `PLANNED`
+#### FW-WIN-005 文件夹大小分析 `P2` · `TESTING`
 - 目的/场景：后台、有界、可取消地递归统计目录大小；不完整结果明确标记。
-- 现有：否（现有子项计数不等于递归大小）。
-- 目标 API/函数：`fs_folder_size_start / status / cancel`（拟议）；`FsFolderSizeReport`。
-- 数据模型：无持久化。
-- 依赖：任务队列、目录遍历预算。
-- 测试/验收：预算与取消生效；不跟随 reparse point；`complete=false` 不显示精确总大小。
+- 现有：2026-12-06 在目录详细信息和卷详情复用 `FolderSizeSummary`；显式点击计算，复用 `resource_cleanup/analysis.rs`，不另建递归器。原有目录 `FsStat.childCount` 仍只是直接子项数。
+- API：扩展 `resource_disk_analyze(path, scanId?)`，增加 `resource_disk_cancel(scanId)`；不实现原拟议的 `fs_folder_size_start/status/cancel`。Breaking Change: No；原单参数调用兼容。
+- 数据模型：沿用 `ResourceDiskScanReport`，追加 `cancelled`、`excludedProtected`（前端可选以兼容旧后端，Rust 始终返回）；无持久化。
+- 边界：协作时间预算 8 秒、24 万条目、深度 40、最多 2 个扫描、每次扫描最多 64 个打开目录句柄；只支持本地盘符路径，拒绝 UNC、映射网络盘、设备路径和带重解析点祖先的扫描根，遍历不跟随 symlink/reparse point。取消和时间预算在检查点生效，不能打断单次系统 I/O，总耗时可能更长。扫描根和遍历过程均拒绝或排除实际保护树，不返回其名称、字节和文件数。
+- UI：显示字节、文件/子目录数、访问失败、跳过链接与保护树排除说明；取消、预算截断或跳过内容均说明统计范围。关闭、隐藏或换路径取消旧扫描并丢弃迟到结果。整卷容量与可读文件逻辑大小分开，不将后者当实际分配空间。
+- 测试/验收：自动化覆盖取消和生命周期，Dev 已核对目录详情的主动统计与真实 IPC 字节；原生取消竞态、权限/重解析点/预算边界和 Release 未验。范围见[测试 §37](../testing/files-workspace.md#37-磁盘目录大小与-zip2026-12-06)，结论见[验收记录](../acceptance/files-workspace.md#磁盘目录大小与-zip2026-12-06)，不标整项 `PASS`。
 
-#### FW-VIEW-001 分组与详细信息列增强 `P1` · `PLANNED`
+#### FW-VIEW-001 分组与详细信息列增强 `P1` · `PARTIAL`
 - 目的/场景：按类型、日期、大小分组；列选择、顺序、宽度、可见性持久化，保持虚拟化。
-- 现有：否（当前仅列表/网格、排序与有限列配置）。
+- 现有：列表和网格可按名称、修改日期、类型或大小分组。分组维度和方向随标签保存，
+  支持折叠组以及独立的组内排序。完整列配置仍待实现。
 - 目标 UI：`FileList` 分组与列配置。
 - 目标 API/函数：复用布局持久化；不新建配置存储。
 - 数据模型：扩展现有 `file_workspace_layouts`。
 - 依赖：现有 `FileList`、布局持久化、虚拟化。
 - 测试/验收：25k 条目虚拟化不回退；旧布局兼容。
 
-#### FW-CLIP-002 文件工作区复制到系统剪贴板 `P1` · `PLANNED`
+#### FW-CLIP-002 文件工作区复制到系统剪贴板 `P1` · `TESTING`
 - 目的/场景：把选中文件以真实 `CF_HDROP` 写入系统剪贴板，显式为复制。
-- 现有：否（暂存架 `shelf_copy_files` 可写，但工作区没有独立导出命令）。
-- 目标 API/函数：`fs_copy_paths_to_system_clipboard`（拟议）。
+- 现有：工作区条目右键提供独立导出，复用现有 Windows 文件剪贴板平台，保留原有内部剪切和系统读取。
+- API：`fs_copy_paths_to_system_clipboard`。区分不可用选区、受保护路径、复制期间剪贴板变化及实际写入数量。
+  2026-12-05（R2 独立验收）：核对真实 `CF_HDROP`、序列号守卫、受保护目录父目录拒绝、数量上限、
+  去重与顺序、单选/多选/文件夹混合、部分失效反馈、内部 Ctrl+C/Ctrl+X 不变与系统读取方向回归；
+  不重写 `clipboard_export.rs` 或 clipboard platform。Explorer 粘贴在获准的测试剪贴板状态下执行。
+- 2026-12-05 收口（同一 ID，不新增）：进程内单任务执行槽 + 调用方截止 `6s`——超时返回 `timeout`
+  但**不释放仍在工作的槽**，随后请求得到 `busy`，不启动第二个重复任务，原生工作返回后槽才释放。
+  状态分档为 `written / empty / tooMany / invalidPath / unavailablePath / protectedPath / changed /
+  busy / timeout / unsupported / writeFailed`；平台只写辅助文本不算成功。非 Windows 前端不展示
+  入口，后端仍返回 `unsupported`。地址栏盘符边界回归：`C:\`、`C:/` 允许，`C:`、`C:item` 拒绝。
 - 数据模型：无。
 - 依赖：现有 clipboard platform / `CF_HDROP`。
 - 测试/验收：不写剪切标记；不改变内部 `Ctrl+C` / `Ctrl+X`；与 Explorer 互通；详见规范 §5.1 的 ID 边界说明。
 
-#### FW-NET-001 网络驱动器映射与断开 `P2` · `PLANNED`
+#### FW-NET-001 网络驱动器映射与断开 `P2` · `TESTING`
 - 目的/场景：显式映射/断开/查询网络驱动器，不保存明文凭据。
-- 现有：否（仅能处理部分 UNC 路径）。
-- 目标 API/函数：`fs_network_drive_map / unmap / status`（拟议）。
-- 数据模型：无凭据持久化；盘符映射由系统管理。
+- 现有：2026-12-06 在打开文件夹的磁盘卷区提供「映射网络驱动器…」，调用 Windows 原生映射对话框；身份明确的网络卷详情提供所选盘符的断开确认，展示盘符及 UNC 目标。
+- API：`fs_map_network_drive()`、`fs_disconnect_network_drive(root, volumeId)`，返回 `completed/cancelled` 或结构化失败；状态查询沿用 Volume Catalog，不另建拟议 `fs_network_drive_status`。Breaking Change: No。
+- 实现边界：映射的盘符、UNC、凭据和持久化选项由 Windows 收集，无用户名/密码 IPC。断开前重新查询当前映射并匹配库存稳定身份，只按所选盘符断开，`force=false`；设备忙或身份变化不记成功。单在途操作；断开等待 10 秒超时后不取消原生工作、不释放在途槽，结果需刷新确认。
+- 数据模型：无凭据持久化；盘符映射及持久化状态由系统管理。完成后使用 `fs_volume_catalog_refresh(afterDriveChange=true)` 刷新并使路径卷键缓存失效，旧不传参调用兼容。
 - 依赖：Volume Catalog、Windows 凭据 UI。
-- 测试/验收：UNC/盘符校验；凭据不落库；断连/忙碌不阻塞其他卷。
+- 测试/验收：盘符和身份校验、取消/忙/超时、重复提交与刷新见[测试 §37](../testing/files-workspace.md#37-磁盘目录大小与-zip2026-12-06)。本轮不操作用户真实映射盘补证，实际映射/断开及原生凭据窗口仍须独立验证。
 
 #### FW-DEV-001 外接设备安全弹出 `P2` · `PLANNED`
 - 目的/场景：设备级安全移除，处理系统 veto/busy，禁止强制拔出。
@@ -1451,6 +1540,8 @@ P2：9
 | 2026-12-04 | Windows Phase 1 修复：打开文件夹对话框消费 `fs_known_folders_list`，`available=false` 的 Known Folder 以禁用行显示「不可用 · 原因」，不再被 `fs_places` 静默过滤；`Place`/`FsPlace` 新增 `volumeLabel`、`volumeFileSystem`、`volumeStale`，卷行展示卷标 · 文件系统 · 类型 · 状态 · 缓存态 · 容量并支持窄宽换行；`fw.dialog.folderPlaceholder` 修正双反斜杠转义。`FW-WIN-003` 转 `TESTING`，统计 27 / 17 / 18。新增 3 个组件/文案用例通过，既有文件面板 16 用例通过；真实 Dev 实例与原始 IPC 验证不可用目录、卷字段、占位符与桌面打开 91 项。隔离构建 SHA256 `E28BEA129387C972FB131678E64C99D3923E739B61D5436FFBEE2D7E9741BCF3`；Release 未执行 |
 | 2026-12-05 | Windows Phase 1 最终收口（当前 HEAD `b74d908`，**不重复第一/二轮结论**）：①全局约束改为**有界端到端准入**——`catalog_within` 给卷目录代际加调用方截止（`CATALOG_WAIT=2500 ms`），超时返回 `FS_VOLUME_ENUMERATION_TIMEOUT` + 历史 stale 快照，且不释放代际、不重启枚举（详见 `architecture/files-workspace.md` §25）；②修复 `FilePane.visual.test.tsx` 的 Popover portal 断言（改行为验证 + 保留 `layer=null` 与 fixed 约束，14 用例通过）；③新增 `scripts/acceptance-files-phase1-final.mjs` 原生验收（14 项：PASS 12 / FAIL 0 / NOT_RUN 2）。当前 HEAD 自动化：前端定向 17 + 48 用例、`src/components/files` 59 文件 / 697 用例全部通过；Rust `file_workspace::` 73 passed、`resource_cleanup::volumes` 5 passed（须 `TASK_DOCK_TEST_MANIFEST=1`，否则测试 exe 缺清单 0xC0000139）；`docs:check:strict` 仍 FAIL（18 条历史错误，基线 New 0 / Resolved 0）。`FW-WIN-001/002/003` 维持 `TESTING`，统计不变（27 / 17 / 18）；Release、USB/网络映射盘/光驱/无盘符挂载卷与文件页原生走查（`workbenchOnly` 宿主）未执行 |
 | 2026-12-05 | Windows 原生操作 A1/A2（地址栏命令入口 + 空白处终端）：新增纯函数 `classifyAddressInput`（navigate / open-terminal / navigate-up / noop / invalid）与 `terminalSuggestions`；`Ctrl+L` 进入编辑态后全选路径（鼠标进入不强选）；`fs_open_terminal` 增可选 `terminalKind` 受限枚举（`cmd` / `powershell` / `pwsh` / `wt`），默认保持 Windows Terminal 优先 + CMD 回退，显式选择不回退并以 `FS_TERMINAL_NOT_INSTALLED` / `FS_TERMINAL_LAUNCH_FAILED` 报错；目录空白处新增「在此文件夹中打开终端」；建议层 `role=listbox` + 方向键/Enter/Escape，点击建议不因 blur 卸载。纯函数 18 + 组件 13 + 文件域 93 文件 / 1096 用例 + Rust 终端 5 全通过；Dev 原生 PASS 12 / FAIL 0 / NOT_RUN 2（窗口/cwd 与地址栏 UI 未在原生层重放）。`FW-NAV-001` / `FW-SYS-001` / `FW-SYS-002` 仍 `PARTIAL`，未升级；Release 未执行 |
+| 2026-12-05 | B2 系统剪贴板导出收口（不新增 Feature ID）：①进程内唯一 `ExportSlot`，非阻塞占用、原生工作真正返回（含 panic 展开）才释放，调用方截止 `6s`——超时返回 `timeout` 但不取消、不释放槽，随后请求 `busy`，不启动第二个重复任务；②状态分档 `written/empty/tooMany/invalidPath/unavailablePath/protectedPath/changed/busy/timeout/unsupported/writeFailed`，平台辅助文本不算成功，`copied<requested` 如实部分成功；③`platform::supports_file_export()` + 前端 `supportsExplorerFileExport()` 双层守卫，非 Windows 不展示入口、后端仍返回 `unsupported`；④地址栏盘符边界回归：`C:\`、`C:/` 允许，`C:`、`C:item` 拒绝（不再猜盘符根）。Rust 单测 5 项（槽/超时/慢探测/去重/部分成功映射）+ 纯函数 43 + 组件 26 通过；`cargo check --lib`、`docs:check`、`arch:guard` 退出 0；文件域回归 725/728（3 条为其他 Agent 在途改动）、`typecheck` 3 条同源错误；Dev 原生 `PASS 10 / FAIL 0 / NOT_RUN 3`（并发占用、部分成功窗口、非 Windows 宿主），Release 未执行；首轮剪贴板快照编码缺陷导致原文本不可恢复，已在证据中声明并修复恢复链路。`FW-CLIP-002` 保持 `TESTING` |
+| 2026-12-05 | Windows 原生操作 R2 整改（不新增 Feature ID）：地址栏提交事务化（先 `fs_probe_directory` 分类校验、成功才 `openInPane`、失败保留输入与全部状态、请求绑定 paneId/tabId/作用域、防重复提交）；分类器改 `Map` 白名单并拆分路径/命令意图，合法 `&`、`;`、反引号、`$(` 路径可导航；终端改受信程序解析 + 元数据判定 + UNC/CMD 拒绝 + 异步阻塞线程 + 单条诊断 + 多选禁用；B1 相对基准文案收口并登记「复制相对项目路径」未来需求；B2 独立验收。**校正**历史 A1/A2 不得记完整 DEV VERIFIED（真实终端 cwd 与地址栏 UI 未验证）。状态枚举与 Feature ID 未变，`FW-NAV-001` / `FW-SYS-001` / `FW-SYS-002` / `FW-CLIP-002` 保持 `PARTIAL` / `TESTING`，Release 未执行 |
 | 2026-12-04 | Windows Phase 1 第二轮收口：共享短缓存的有界 Known Folder 探测、卷库存显式完整度、旧入口错误语义、未挂载卷和系统目录所属挂载点展示。台账仍 27 TESTING / 17 PARTIAL / 18 PLANNED；当前证据见[第二轮报告](../files-workspace/windows-integration/03-Phase1第二轮收口与验收报告-20261204.md)，Release 未执行 |
 
 ## 8. R10 产品规则（2026-11-19，权威口径）
@@ -1570,6 +1661,16 @@ P2：9
 - 「文件已修改」提示的判定基准随目录走：`live` 快照带目录身份，只有同一目录的 listing 参与过期判断。
 - 因此切换目录后遇到同名文件不会误报「文件已修改」；跨目录一律替换为新目录的列表。
 
+### 10.6 快速预览双层导航与面板交接（2026-12-05）
+
+- 文件级前后导航属于弹窗舞台外壳；0/1 个文件不渲染轨道，首末禁用且不循环，提示与无障碍名称包含目标文件名。PDF 页码、缩放与图片 HUD 只属于各自渲染器。
+- 标题栏显示预览标题、文件信息、文件序号和关闭按钮。切换时，读屏提示包含当前文件名与序号。底部按当前类型与文件数显示快捷键，空间不足时文字换行。
+- 来源统一为发起时窗格可见条目的有序快照（沿用排序、过滤和隐藏设置），弹窗统一排除目录、保留不支持格式。面板放大入口使用同一份快照；定位失败保留请求路径、退化为单文件并提示，不改开其他文件。
+- 同一 requestId 的多文件会话始终使用通用外壳；单文件按 previewPanelLayout 取初始布局。加载、失败、不支持与内容切换不改变会话尺寸策略。
+- PDF 页码提交共用 goToPage/stepPage：无纵向溢出直接翻页，有溢出先滚到边界，下次按键才翻页；首页、末页及单页同样保留页内滚动。输入法组合确认不提交页码；翻页完成回页首，旧异步结果不得改变新页滚动。
+- 普通关闭恢复面板原选择；「在面板中预览」交接点击时的当前目标。容器先校验文件存在和来源有效，等待后重验请求身份与来源；失败保留弹窗并提示。等待期间锁定文件导航并显示交接状态，Escape 仍可关闭；成功后保留完整来源列表，下一次放大仍可连续浏览。
+- 继续复用公共 Dialog、FilePreviewContent 与既有 revisionKey、媒体 token、Blob URL、PDF 取消/销毁链路；没有新增 IPC、设置键或数据库迁移。Breaking Change: No。
+
 ## 11. R14.2.2 播放失败提示分档与历史浮层（2026-11-26）
 
 本轮是 R14.2.1 的收尾：只把音频失败的提示分档、补文档口径与证据指纹，**不改布局、不改交互**。
@@ -1672,7 +1773,7 @@ P2：9
 
 | 候选能力 | 现有证据 | 建议 |
 |---|---|---|
-| 新建文件/文件夹 | Rust `fs_create_dir` / `fs_create_file` 已注册；`FilePane` 有空目录右键入口与相关用例 | 评估并入 `FW-SYS-002`（右键动作）或新分配 `FW-CREATE-001`；需补名称校验/冲突/取消/失败反馈的独立验收 |
+| 新建文件/文件夹 | 目录空白菜单读取本机 Windows 新建项目并交由系统创建，Markdown 保留内置入口。系统入口不可用时保留文件夹、文本及 Markdown 的命名流程 | 归入 `FW-SYS-002`。[Windows 创建设计](../adr/0044-windows-new-menu.md) |
 | 列表列配置与列宽持久化 | 专项规范 [`files-workspace-list-columns.md`](../files-workspace-list-columns.md)；`columnWidths.test.ts`、`FileList.headerAlign.test.tsx`；持久化走 `file_workspace_layouts` | 评估新分配 `FW-LIST-001`；补窄窗格、网格模式与跨重启持久化验收 |
 | 排序 | `FolderTab` 已有 `sortField/sortAsc`，随布局持久化；台账无独立条目 | 优先并入 `FW-FILTER-001`，不单列 ID |
 | 跨应用/外部内容来源矩阵 | `FW-DRAG-002` 覆盖本地路径、网页图片/文件等部分载荷；OLE 物理交互未原生验收 | 不新增 ID，补进 `FW-DRAG-002` 与 `FW-COLLECT-001/002` 的验收场景（资源管理器/浏览器/虚拟文件/混合载荷/手机） |

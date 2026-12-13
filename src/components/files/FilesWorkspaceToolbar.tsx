@@ -1,6 +1,8 @@
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { FolderOpen, FolderTree, Globe, Trash2 } from "lucide-react";
 import { useLocale } from "../../hooks/useLocale";
+import { revealWithinScroller } from "../../lib/revealInScroller";
+import { isNavKey, nextNavIndex } from "../ui/sectionNavKeyboard";
 
 interface Props {
   source: "files" | "recycle";
@@ -11,9 +13,22 @@ interface Props {
   children?: ReactNode;
 }
 
+// 两条轨道保持现有外观和宿主回调，只复用公共横向导航的键盘索引规则。
+function moveToolbarTab(event: KeyboardEvent<HTMLDivElement>) {
+  if (!isNavKey(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const tabs = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)')];
+  const next = tabs[nextNavIndex(event.key, tabs.indexOf(document.activeElement as HTMLButtonElement), tabs.length)];
+  if (!next) return;
+  event.preventDefault();
+  next.focus({ preventScroll: true });
+  revealWithinScroller(event.currentTarget, next);
+  if (next.getAttribute("aria-selected") !== "true") next.click();
+}
+
 /** 文件工作区的生产工具栏。业务动作由宿主作为子节点传入。 */
 export default function FilesWorkspaceToolbar({ source, project, projectScoped, onScope, onSource, children }: Props) {
   const { t } = useLocale();
+  const projectActive = projectScoped && !!project;
   return (
     <header className="fw-toolbar">
       <div className="fw-toolbar-title">
@@ -37,12 +52,14 @@ export default function FilesWorkspaceToolbar({ source, project, projectScoped, 
             role="tablist"
             data-tab-appearance="segmented"
             aria-label={t("fw.scope.switchLabel")}
+            onKeyDown={moveToolbarTab}
           >
             <button
               type="button"
               role="tab"
-              aria-selected={projectScoped}
-              className={`fw-source-btn fw-scope-btn${projectScoped ? " is-active" : ""}`}
+              aria-selected={projectActive}
+              tabIndex={projectActive ? 0 : -1}
+              className={`fw-source-btn fw-scope-btn${projectActive ? " is-active" : ""}`}
               disabled={!project}
               data-tip={project?.rootPath || t("fw.scope.noProject")}
               onClick={() => onScope("project")}
@@ -55,8 +72,9 @@ export default function FilesWorkspaceToolbar({ source, project, projectScoped, 
             <button
               type="button"
               role="tab"
-              aria-selected={!projectScoped}
-              className={`fw-source-btn fw-scope-btn${projectScoped ? "" : " is-active"}`}
+              aria-selected={!projectActive}
+              tabIndex={projectActive ? -1 : 0}
+              className={`fw-source-btn fw-scope-btn${projectActive ? "" : " is-active"}`}
               data-tip={t("fw.scope.globalHint")}
               onClick={() => onScope("global")}
             >
@@ -67,11 +85,13 @@ export default function FilesWorkspaceToolbar({ source, project, projectScoped, 
         )}
       </div>
 
-      <div className="fw-source-switch ui-horizontal-tabs" role="tablist" aria-label={t("fw.recycle.sourceSwitch")}>
+      <div className="fw-source-switch ui-horizontal-tabs" role="tablist" aria-label={t("fw.recycle.sourceSwitch")}
+        onKeyDown={moveToolbarTab}>
         <button
           type="button"
           role="tab"
           aria-selected={source === "files"}
+          tabIndex={source === "files" ? 0 : -1}
           className={`fw-source-btn${source === "files" ? " is-active" : ""}`}
           onClick={() => onSource("files")}
         >
@@ -82,6 +102,7 @@ export default function FilesWorkspaceToolbar({ source, project, projectScoped, 
           type="button"
           role="tab"
           aria-selected={source === "recycle"}
+          tabIndex={source === "recycle" ? 0 : -1}
           className={`fw-source-btn${source === "recycle" ? " is-active" : ""}`}
           onClick={() => onSource("recycle")}
         >

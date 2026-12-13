@@ -174,17 +174,28 @@ export function parseInline(source: string, base: number, budget?: Budget): MdIn
     }
 
     if (ch === "`") {
-      let run = 1;
-      while (source[i + run] === "`") run += 1;
-      const marker = "`".repeat(run);
-      const end = source.indexOf(marker, i + run);
-      if (end > i) {
-        let value = source.slice(i + run, end);
+      let afterOpen = i + 1;
+      while (source[afterOpen] === "`") afterOpen += 1;
+      const width = afterOpen - i;
+      let end = source.indexOf("`", afterOpen);
+      while (end !== -1) {
+        let afterClose = end + 1;
+        while (source[afterClose] === "`") afterClose += 1;
+        if (afterClose - end === width) break;
+        end = source.indexOf("`", afterClose);
+      }
+      if (end !== -1) {
+        let value = source.slice(afterOpen, end);
         if (value.startsWith(" ") && value.endsWith(" ") && value.trim()) value = value.slice(1, -1);
         push({ type: "code", value, start: base + i });
-        i = end + run;
-        continue;
+        i = end + width;
+      } else {
+        // 不把未闭合的整串反引号拆成多个起始标记。
+        if (!buffer) bufferStart = base + i;
+        buffer += source.slice(i, afterOpen);
+        i = afterOpen;
       }
+      continue;
     }
 
     if (ch === "*" || ch === "_" || ch === "~") {

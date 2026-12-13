@@ -75,6 +75,7 @@ SQLite（db/mod.rs MIGRATIONS 末尾追加） + 设置键 file_workspace_layouts
 | 任务 | `fs_copy_job_start`、`fs_move_job_start`、`fs_delete_job_start`、`fs_job_status`、`fs_job_cancel`、`fs_job_pause`、`fs_job_resume`、`fs_job_retry`、`fs_job_report`、`fs_batch_rename_job_start` | 事件 `recycle:job-progress`；`paused` 为协作式暂停，在条目/批次边界生效；retry 仅复制/移动/删除失败项 |
 | 预览 | `fs_preview_image`、`fs_read_text`、`fs_preview_media_url`、`fs_release_preview_url`、`fs_thumbnail` | 短期 token + Range；只读 |
 | 独立编辑 | `fs_editor_read({path})`、`fs_editor_save({path,base64,expectedRevision})` | 完整文本 ≤8 MiB，DOCX ≤32 MiB。读取返回字节、格式、只读状态及版本。保存遇到 `CONFLICT` 时保留草稿；已写入但未能复核新版本时返回 `revision: null`，下次保存前须重读。如有未清理的恢复副本，返回 `backupPath`。新增命令，Breaking Change: No。见 [ADR-0040](../adr/0040-local-file-editors.md) |
+| Windows 新建 | `fs_windows_new_menu_list({parent})`、`fs_windows_new_menu_create({session,id})`、`fs_windows_new_menu_dismiss({session})` | 读取 Windows New 菜单并返回项目与会话。项目可附带 `iconDataUrl`，为原生菜单位图编码的 PNG。项目 ID 绑定同一窗口、原始目录和同一 Shell 处理程序。支持主动释放，未操作的会话到期释放。沿用既有缓存和目录刷新。新增命令，向后兼容。见 [ADR-0044](../adr/0044-windows-new-menu.md) |
 | 系统 | `fs_open`、`fs_open_with`、`fs_reveal`、`fs_show_properties`、`fs_open_terminal`、`fs_drag_out` | `fs_show_properties` 走常驻 STA + `SHObjectProperties`；`fs_open_with` 走主线程 `SHOpenWithDialog`（UTF-16，IPC 先返回）；均不写文件 |
 | 回收站 | `recycle_stats/list/sync/sync_status/sync_cancel/restore/purge/empty` | 索引只是缓存，Shell 为准；清空按 `EmptyOutcome` 五态收口，取消/未核实不得当成功 |
 | 手机文件 | `mobile_file_list/offer/delete/reveal/open_inbox/import_shelf/thumbnail` | 文件本体在 `data_dir/mobile_files` |
@@ -288,6 +289,53 @@ Ctrl+V=恰好选中一个文件夹时该文件夹，否则 `tab.path`；键盘�
 - 实现要点：`.fw-icon-btn.fw-narrow-view-trigger` 提高特异性压制通用按钮样式；
   禁止用加载顺序依赖修复层叠；层叠结果用真实浏览器 `getComputedStyle` 断言
   （jsdom 不算层叠，不能作为通过依据）。
+
+#### 2.5.6 系统剪贴板文件导出（FW-CLIP-002）
+
+**定位**：工作区条目的「复制到系统剪贴板」是**单向导出**，与内部 `fwClipboard`、系统→工作区
+的 `FW-FILE-005` 读取方向互不影响；不写 CUT 标记，不改 `Ctrl+C` / `Ctrl+X` 语义。
+
+**真实调用链**：
+
+```
+FilePane.menuItems（仅 Windows 宿主展示该入口）
+  → systemFileClipboard.exportPathsToSystemClipboard(paths)
+  → invoke fs_copy_paths_to_system_clipboard({ paths })
+  → commands/file_workspace.rs：supports_file_export() 早退 / protected_dirs 快照 /
+     current_sequence() 快照
+  → file_workspace::clipboard_export::dispatch(slot, EXPORT_DEADLINE, work)
+  → 原生线程内 export_paths：绝对路径 → 受保护目录及父目录 → 存在性 → 数量上限 → 去重
+  → platform::write_guarded_notifying(Files, WriteGuard::Sequence(before)) → 真实 CF_HDROP
+```
+
+**单任务执行槽**：`ExportSlot` 由进程内 `OnceLock<Arc<ExportSlot>>` 持有，`try_reserve()` 非阻塞
+占用；凭证随原生线程栈持有，**只有原生工作返回（含 panic 展开）才释放**。等待超时只放弃调用方
+等待，不取消工作、不释放槽；超时后再次请求得到 `busy`，绝不启动第二个重复任务。
+
+**调用方截止**：`EXPORT_DEADLINE = 6s`（在 `spawn_blocking` 内 `recv_timeout` 等待）。这是
+**等待上限**而非取消语义：超时后原生写入可能稍后完成，UI 不得假定剪贴板已更新。
+
+**状态契约**（序列化字段 `status`）：
+
+| status | 含义 |
+|---|---|
+| `written` | 已写入 CF_HDROP；`copied` 为平台实际写入数量，`copied < requested` 是部分成功，不得报完成 |
+| `empty` / `tooMany` / `invalidPath` / `unavailablePath` / `protectedPath` | 校验期拒绝，未触达平台、未改剪贴板 |
+| `changed` | 写入期间序列号变化（用户复制了新内容），本次没有覆盖 |
+| `busy` | 已有原生任务占槽；本次没有启动第二个任务 |
+| `timeout` | 调用方等待超限；原生任务仍在执行并持续占槽 |
+| `unsupported` | 当前平台无 CF_HDROP 写入能力 |
+| `writeFailed` | 写入失败 / 剪贴板被其他程序占用 / 内容无法验证；辅助文本格式不算成功 |
+
+`busy`、`timeout`、`unsupported`、`writeFailed` 是四个不同事实，前端分别映射文案，不合并为
+一个「失败」；中英文文案保持一致。
+
+**平台能力**：`platform::supports_file_export()`（Windows `true`，非 Windows `false`）。前端另按
+宿主平台隐藏入口（`supportsExplorerFileExport()`）；两层各守一侧、互不替代，非 Windows 仍返回
+`unsupported`。
+
+**安全边界**：路径在原生任务内重新校验；拒绝把包含应用数据目录的父目录交给 Explorer；不记录
+路径内容；调用前快照序列号，写入期间用户复制其他内容即取消，不覆盖用户新内容。
 
 ---
 
@@ -517,9 +565,12 @@ Store 与 `WorkspaceFoldersDialog` 已接（登记/角色/打开/移除/状态�
 | `getFileOperation / getFileOperations` | `operations.ts` | 新增 |
 | `previewFileOperation / confirm / cancelPreview` | `lib/filesWorkspace/operationPreview.ts` + Rust `file_workspace/mod.rs`（`preview_transfer`；plan.rs 拆分见 §2.3） | 已实现（r9 补完整性门禁） |
 | `resolveFileConflict / resolveAllFileConflicts` | `operationPreview.ts` / `operations.ts` | 新增（后端 conflict 策略扩展） |
-| `canUndoFileOperation / getUndoableOperations / undo / redo` | `lib/filesWorkspace/operationHistory.ts` + Rust | 新增 |
+| `fs_undo_delete_job_start` | `bridge.ts` + Rust `fsops/undo_delete.rs` | 会话内撤销回收站删除 |
+| 文件移动与重命名撤销、文件重做 | 计划中的文件操作历史 | 待实现 |
 | `fsCopyPaths / fsMovePaths / fsDeletePaths` | `bridge.ts:5830-5838` | 现有（保留兼容） |
 | `fsCopyJobStart / fsMoveJobStart / fsDeleteJobStart / fsJobStatus / fsJobCancel / fsJobReport` | `bridge.ts:6056-6080` | 现有（扩展字段） |
+
+当前的删除撤销调用 `fs_undo_delete_job_start(jobId)`，返回既有还原任务快照。普通删除任务在进程内保留最多 500 项的文件身份凭证，成功项均有凭证时通过可选的 `canUndoDelete` 字段开放入口。撤销核对原始路径、删除时间和 Windows 卷及文件标识，仅将唯一匹配项登记回现有索引，随后按同名跳过策略派发还原任务。目录菜单和 Ctrl+Z 共用该流程。记录随任务历史淘汰，冲突项可在回收站继续处理。接口向后兼容，沿用既有回收站索引表。
 
 ### 4.3 搜索、筛选、信息与预览
 
@@ -568,8 +619,9 @@ Store 与 `WorkspaceFoldersDialog` 已接（登记/角色/打开/移除/状态�
    **r9 现状**：预演唯一实现在 `file_workspace/mod.rs` 的 `measure_tree` / `preview_transfer`
    （见 §2.3）；元数据读取失败已计入 `inaccessible` 并置 `complete=false`，`plan.rs` 拆分
    仅在收益证明后进行。
-3. **`file_workspace/archive.rs`（新）**：ZIP 创建/列表/解压；zip-slip 防护（规范化后必须位于
-   目标根内）、解压炸弹上限（条目数/总字节/压缩比）、重解析点不跟随；算法不进入 UI。
+3. **`file_workspace/archive/`（2026-12-06 接入）**：ZIP 创建/预览/解压；路径穿越与 Windows
+   名称校验、条目/单文件/总展开字节预算，重解析点不跟随；算法不进入 UI。
+   现行任务与接口见 §28.3，ZIP 不另建队列或沿用未发布的覆盖策略。
 4. **`file_workspace/activity.rs`（新）**：写 `file_activity_events`，只记录 TaskDock 自己发起
    的操作（copy/move/delete/rename/archive/transfer）；外部修改不伪造。
 5. **`commands/`**：新命令薄壳，全部 `validate_abs_path` + 受保护目录校验；异步/阻塞线程
@@ -1051,6 +1103,8 @@ SVG 安全：SVG 只以 `Blob(image/svg+xml)` 喂给 `<img>`；不在 DOM 注入
   不使用自定义协议跨域 fetch，不扩大 asset 协议范围。
 - 渲染：只渲染当前页；`page.render({ canvas, viewport })`；页面切换/关闭时 `renderTask.cancel()`，
   `pdf.destroy()` 释放文档与 worker 资源；加载进度用 `loadingTask.onProgress`。
+- 适应尺寸：宽度取预留竖向滚动条位置后的 `clientWidth`，高度用不受底部滚动条扣减的 `offsetHeight`。旧口径在 200% 附近会因横向滚动条交替显隐而反复改变画布尺寸。现在只在有效测量值变化时重绘，窗口或分栏实际变化仍会重新计算。
+- 页面拖拽复用 `usePointerPanScroll`，将指针位移写入 PDF 原有 `scrollLeft` / `scrollTop`。起手限定在溢出的画布上，滚动条保留原生命中。
 - 超限/损坏/加密：错误态 + 外部打开入口；不逐页预渲染，不做编辑器能力。
 
 ### 14.5 异步竞态与资源释放
@@ -1114,11 +1168,12 @@ SVG 安全：SVG 只以 `Blob(image/svg+xml)` 喂给 `<img>`；不在 DOM 注入
 | `src/components/files/preview/useMediaPreviewUrl.ts` | 音视频 URL 获取 + 生命周期（video/audio 共用） | 关闭后才返回的 URL 先登记再立即释放 |
 | `src/components/files/preview/FileImagePreview.tsx` | 原始字节 → Blob URL；Shell 解码回退；适应/缩放/1:1/双击 | SVG 只作为 `<img>` 资源；大图（>24 MiB）直接走 Shell，避免整文件入内存 |
 | `src/components/files/preview/FileTextPreview.tsx` | 编码/语言/行数/截断提示、行号 + 轻量高亮、复制内容 | 无 `dangerouslySetInnerHTML`；>160k 字符关闭高亮；读取失败保留文件名与错误 |
-| `src/components/files/preview/FilePdfPreview.tsx` | pdf.js 动态加载、单页 canvas、翻页/适应宽度/适应页面/缩放 | 只渲染当前页；切页/卸载取消 `renderTask`；`loadingTask.destroy()` 释放文档与 worker |
+| `src/components/files/preview/FilePdfPreview.tsx` | pdf.js 动态加载、单页 canvas、页码统一入口（`goToPage` / `stepPage`）、适应宽度/适应页面/缩放 | 只渲染当前页；切页/卸载取消 `renderTask`；`loadingTask.destroy()` 释放文档与 worker；翻页后页首恢复由渲染代际守卫 |
 | `src/components/files/preview/FileVideoPreview.tsx` | 原生 `<video controls>` + 错误/加载态 | 编码不支持 → 错误态 + 外部打开 |
 | `src/components/files/preview/FileAudioPreview.tsx` | 自定义控制条：播放/暂停、进度、时长、音量、静音 | `<audio controls>` 不直接展示（`display:none`） |
 | `src/components/files/preview/PreviewState.tsx` | 加载/错误/不支持三种统一占位 | 错误态带可操作指引与重试 |
-| `src/components/files/QuickPreviewDialog.tsx` | 唯一容器：索引、头部元信息、footer 导航、键盘、代际 | 只做编排，不含渲染细节；`key=path` 保证切换不闪旧内容 |
+| `src/components/files/preview/FileInfoHeader.tsx` | 弹窗头部与检查器共用的文件信息头 | 弹窗内作为 Dialog 头插槽内容（不再单独占 body 一行）；面板内保留路径行 |
+| `src/components/files/QuickPreviewDialog.tsx` | 唯一容器：请求身份、文件索引、会话外壳、合并头部、灯箱文件导航、键盘归属、返回面板交接 | 只做编排，不含渲染细节；文件级导航只调 `selectIndex` / `stepIndex`，不持有第二份文件数组；`key=path` 保证切换不闪旧内容 |
 
 ### 14.11 PDF 静态资源本地化（禁止 CDN）
 
@@ -1132,13 +1187,36 @@ SVG 安全：SVG 只以 `Blob(image/svg+xml)` 喂给 `<img>`；不在 DOM 注入
 - 生成目录已加入 `.gitignore`（`public/pdfjs/`），不把依赖产物入库；
   离线/内网环境同样可用，因为资源随包发布。
 
-### 14.12 控制条布局决策（与 §4.1 的偏差说明）
+### 14.12 控制条布局决策（2026-12-05 修订）
 
-对话主导航（上一个/序号/下一个）、外部打开、关闭固定在 Dialog footer；**缩放与翻页控制**
-放在内容区底部的统一 `fw-preview-hud`（图片）与 PDF 顶部工具条（翻页 + 适应宽度/适应页面 + 缩放）。
-原因：PDF 需要「页码 + 两种适应模式」而图片需要「适应/1:1/百分比」，二者控件集不同；
-强行挤进同一 footer 会造成窄窗口换行与按钮挤压（§7 第 8-10 条）。视觉语言（圆角胶囊、
-同尺寸图标按钮、同色 token）保持统一，窄窗口下工具条可换行。
+**现行决策**：控制条按「谁拥有导航语义」分三层，同一语义不得出现在两层：
+
+| 层 | 归属 | 位置 | 承担内容 |
+|---|---|---|---|
+| 文件级导航 | `QuickPreviewDialog`（预览外壳） | 预览舞台左右两侧的灯箱轨道 | 上一个 / 下一个文件；文件序号与关闭在弹窗头部 |
+| 内容级导航 | 各类型渲染器 | 内容区顶部的类型工具条 | PDF 页码/适应/缩放；图片适应/缩放；文本模式与查找 |
+| 会话级动作 | `QuickPreviewDialog` | Dialog footer | 快捷键说明、在面板中预览、默认程序打开 |
+
+**废除旧决策（2026-11-19 ~ 2026-12-04）**：旧方案把「上一个 / 序号 / 下一个」固定在 Dialog footer，
+外部打开与关闭并列。废除原因有三条，均为真实运行态观察：
+
+- 文件切换是「容器级」动作，与内容区脱离后距离预览主体过远（PDF 阅读时指针要跨过整个内容区）；
+- 与 footer 的「用默认程序打开 / 关闭」混在同一动作层，文件导航被读成普通表单按钮，
+  与 PDF 页码（内容级导航）语义混淆；
+- 计数器与关闭占用 footer 后，底部出现两个高权重关闭入口（右上 × 与主要按钮「关闭」），
+  重复表达同一动作。
+
+**替代方案与取舍**（本轮不采用）：
+
+| 方案 | 取舍 |
+|---|---|
+| footer 居中放置左右箭头 + 计数器 | 距离内容仍远；与动作按钮同层，语义混淆未解决 |
+| 把箭头挂到 PDF canvas / 图片 / `<video>` 上 | 随内容滚动/缩放/尺寸变化移动；内容铺满时遮挡正文或媒体控件；违反「导航属于外壳」 |
+| 内容区上方新增独立文件切条 | 再占一行垂直空间，与头部重复；文件级导航仍不是「舞台」语义 |
+| 在每种渲染器内部各放一对箭头 | 重复实现，新增文件类型必须重写导航 |
+
+**兼容性约束**：文件级导航只改变现有 `nav.index`，不新增文件数组、当前文件索引或灯箱状态；
+内容级工具条继续由各渲染器持有；Dialog 关闭按钮、Escape、焦点陷阱与弹层栈行为不变。
 
 ### 14.13 刷新入口最终签名
 
@@ -1178,11 +1256,18 @@ interface PreviewRequest {
 type PreviewRequestDetail = Omit<PreviewRequest, "requestId">;
 ```
 
-- 从窗格发起（Space / 菜单）时由 `FilePane` 携带 `visibleEntries` 快照；
-- 从右侧面板发起时，`FilesWorkspacePanel` 先用 `previewSelection.target` 生成
-  `path/dir`，再从目录缓存读取同目录条目；缓存不可用时退化为 `[target.entry]`
-  （弹窗仍可展示当前文件，只是不能左右切换）；
-- 弹窗的「第 N / 共 M」与左右切换只基于 `entries` 快照，不隐式刷新目录。
+- 唯一快照口径：用户发起预览时**来源窗格中可见文件的有序快照**——遵循当前排序、
+  过滤、搜索与隐藏文件设置，排除目录条目，保留不支持内嵌预览的普通文件
+  （`getPreviewKind` 判定仍只在 `previewKind.ts`）；
+- 从窗格发起（Space / 菜单 / 双击）时由 `FilePane.previewSelected()` 携带 `visibleEntries`；
+- 从右侧面板发起时，`FilesWorkspacePanel.openPreviewFromPanel()` 使用 `previewSelection.entries`
+  （`FilePane` —— 活动窗格上报的选择快照已携带同一份可见列表，见 §14.14.1）；
+  快照不可用或目标不在快照中时退化为 `[target.entry]`，**不得改用目录缓存**；
+- 目录刷新/排序变化在会话打开后不改变 `entries`；新会话才取最新快照；
+- 弹窗只在 `entries` 中按 `samePath()` 定位目标；目标无法定位时退化为单文件预览
+  （合成目标条目）并提示「无法定位当前文件」，绝不静默打开列表第一个文件；
+- 弹窗的「文件 N / 共 M」与左右切换只基于 `entries` 快照，不隐式刷新目录。
+
 
 #### 面板 → 弹窗 → 返回
 
@@ -1191,16 +1276,29 @@ type PreviewRequestDetail = Omit<PreviewRequest, "requestId">;
 3. 面板进入 `suspended`：内容组件**卸载**（不是 CSS 隐藏），媒体暂停并释放 token、
    PDF 销毁文档、图片吊销 Blob URL；头部与选择状态保留；
 4. 弹窗打开，使用同一 `FilePreviewContent`；
-5. 弹窗 footer「返回面板预览」或关闭按钮 → `setPreviewRequest(null)`；
-6. 面板恢复挂载，目标仍是原选择，文件列表滚动位置未受影响（列表从未卸载）。
+5. 关闭与返回是**两个不同语义**的动作：
+
+| 动作 | 入口 | 结果 |
+|---|---|---|
+| 普通关闭 | 右上 × / Escape / 遮罩 | 面板恢复为**原选择 A**；不得擅自改变文件工作区选择 |
+| 主动返回面板 | footer「在面板中预览」 | 把**当前正在预览的文件 B**作为交接目标：`onReturnToPanel(target)` → 容器校验来源窗格与目录 → 选中 B → 关闭弹窗 → 面板预览 B |
+
+6. 面板恢复挂载后目标为交接结果；文件列表滚动位置未受影响（列表从未卸载）。
+   `FilesWorkspacePanel.returnPreviewToPanel(target)` 是交接的唯一入口，弹窗不直接写
+   `useFilesWorkspaceStore`；来源窗格已关闭、目录已变化时给出可读提示并保留弹窗，
+   不返回不相关的文件（文件已被删除时由面板自身的刷新/错误态给出反馈）。
+
 
 #### 状态归属
 
 | 状态 | 权威位置 | 说明 |
 |---|---|---|
 | 文件选择 / 活动窗格 | `useFilesWorkspaceStore` | 面板与弹窗都不复制选择 |
-| 面板预览目标 | `previewSelection`（由选择派生） | 多选/无选择为 `null` |
-| 弹窗当前索引 | `QuickPreviewDialog.nav`，绑定 `requestId` | 请求变化首次渲染即用新索引 |
+| 面板预览目标 | `previewSelection`（由选择派生） | 多选/无选择为 `null`；携带来源窗格可见列表 `entries` |
+| 弹窗当前索引 | `QuickPreviewDialog.nav`，绑定 `requestId` | 请求变化首次渲染即用新索引；按钮与键盘共用 `stepIndex()` |
+| 弹窗会话外壳 | `previewSessionLayout(files.length, 目标条目)` 纯函数 | 多文件 → 通用浏览外壳；单文件 → 类型尺寸策略；按 `request` 派生，不用 effect 修正 |
+| 弹窗文件序号 | 由 `index` 与 `files.length` 派生 | 显示在 Dialog 头插槽；不维护第二份计数状态 |
+| 文件级导航控件 | `QuickPreviewDialog` 舞台外壳 | 左右轨道；只调 `stepIndex`，不进入内容滚动容器 |
 | 目录最新列表 | `dirCache` 订阅（弹窗） | 只用于「已修改」提示，不自动换内容 |
 | 显式刷新版本 | 弹窗 `overrides` | 用户点刷新才换 revision |
 | 面板宽度 | `previewPaneWidth`（持久化设置） | 打开弹窗不改宽度 |
@@ -1236,10 +1334,105 @@ type PreviewRequestDetail = Omit<PreviewRequest, "requestId">;
 | 面板被关闭（弹窗打开期间） | 弹窗继续使用自身请求快照；关闭弹窗后不重新打开面板 |
 | 弹窗被关闭 | 面板恢复挂载；文件选择不变 |
 | 快速切换多个文件 | 请求身份/`key` 变化使旧实例卸载，旧异步结果丢弃 |
+| 主动返回面板时来源窗格已关闭 / 目录已切换 | 可读提示；保留弹窗；不把弹窗目标交给其他窗格 |
+| 请求目标不在可见快照中（目录刚刷新/筛选变化） | 退化为单文件预览并提示「无法定位当前文件」；不打开列表第一个文件 |
 | 多选导致主预览目标变化 | 面板显示统计空态；「在独立窗口中打开」入口消失，不会用旧目标打开弹窗 |
 | 目录事件更新 | 只显示「文件已修改」提示，用户点击刷新才换内容 |
 
----
+### 14.15 快速预览灯箱化与内容级导航（2026-12-05）
+
+**定位**：在保留「唯一预览系统」（`previewKind` 类型判定、`FilePreviewContent` 渲染入口、
+媒体 token / Blob URL / PDF loadingTask 生命周期、`requestId` 请求身份）的前提下，把快速预览
+的外壳从「普通表单 Dialog」重构为「内容型灯箱」：文件内容为视觉主体，文件级导航贴舞台两侧，
+内容级导航留在渲染器工具条。不新建预览系统、不复制文件类型规则、不在渲染器内部重复文件导航。
+
+#### 会话外壳与尺寸稳定
+
+- `previewPanelLayout(kind, ext)` 保留为**单文件**初始尺寸策略（reading 980 / work 1360 /
+  media 1240 / compact 560）。
+- 新增纯函数 `previewSessionLayout(fileCount, targetEntry)`：
+  - `fileCount > 1` → 通用浏览外壳 `media`（宽 `min(1240px, 100vw - 48px)`，
+    高 `calc(100dvh - 40px)`；所有文件类型共用同一外壳）；
+  - 单文件 → `previewPanelLayout(...)`。
+- 外壳在 `QuickPreviewDialog` 中由 `request` 快照派生（`requestId` 生命周期内不随 `current`
+  改变），**不是**依赖 `currentPath` 的 effect：新请求首帧即用正确外壳，不出现「旧会话尺寸 → effect 修正」闪动。
+- 加载、错误、不支持、版本变化状态只改变舞台内容，不改变外壳宽高；图片/PDF 定高不再靠
+  `:has(data-kind)` 按当前类型切换（该规则已由 media 外壳统一定高取代）。
+- 用户手动改变应用窗口尺寸时，`dvh / vw` 随视口响应；不写死像素高度。
+- 兼容性：单文件仍沿用原类型尺寸，旧截图/旧验收中的阅读型、紧凑型单文件行为不变。
+
+#### 舞台外壳与灯箱轨道
+
+```text
+.fw-preview-stage-shell
+├─ .fw-preview-navigation-rail.is-left   （左侧独立列，垂直居中；单/零文件不渲染）
+├─ .fw-preview-stage                      （唯一内容容器，现有 FilePreviewContent）
+└─ .fw-preview-navigation-rail.is-right
+```
+
+- 轨道与舞台是**兄弟**，导航按钮不属于 PDF / 图片 / 视频内容容器；滚动、缩放、canvas 尺寸、
+  视频控件都不会让按钮位移，文件切换时按钮节点不重新挂载（焦点得以保留）。
+- 舞台在外壳内承担剩余空间（`min-width: 0; min-height: 0`），只有内容区内部滚动；
+  Dialog body 不产生第二个纵向滚动。
+- `FileBrowseStage` 将左右导航列与中间内容并排。每侧常规占 56px，≤900px 时占 44px，≤720px 时占 40px。
+  宽表、源码以及媒体进度条都在中间列显示和滚动。
+- 单文件或无文件时不渲染轨道，也不保留占位（舞台拿回完整宽度）。
+- 边界：首文件仅左侧禁用；末文件仅右侧禁用；默认**不循环**。
+- 尺寸：常规 40×40、紧凑（≤900px）32×32，图标 20–22px；圆形；颜色取现有 Token，
+  普通文件导航不使用高饱和紫色；Hover/Active/Focus-visible/Disabled 复用全局按钮状态。
+
+#### 头部合并
+
+- Dialog 扩展**向后兼容**的头部插槽（`header` / `headerAside`）：仍由 Dialog 渲染关闭按钮、
+  焦点陷阱、Escape 与 `aria-label`；未传插槽时行为与旧版完全一致（不影响其他业务弹窗）。
+- 快速预览把「文件信息头（`FileInfoHeader`）+ 文件序号 + 关闭」合并进 Dialog 头：
+  第一行 `[类型图标] 文件名（省略号 + 悬停全文）  文件 N / 共 M  ×`，
+  第二行 `类型 · 大小 · 修改时间 · 所在目录`；不再单独一行显示「快速预览」。
+- 文件序号由 `index` 与 `files.length` 派生，`aria-live="polite"`；等宽数字 + 固定最小宽度，
+  文件名变化时计数器与关闭按钮不抖动。头部目标高度 64–80px（常规），≤720px 收紧元数据。
+
+#### 键盘归属
+
+| 层级 | 归属 | 按键 | 约束 |
+|---|---|---|---|
+| 文件级 | `QuickPreviewDialog` | `ArrowLeft` / `ArrowRight` | 复用 `ownsKey()`；`event.defaultPrevented`、IME `isComposing`、Ctrl/Alt/Meta/Shift 一律不处理；仅当前预览为最上层弹层时生效；连续按键走函数式 `stepIndex`，不丢步 |
+| 内容级 | `FilePdfPreview` | `PageUp` / `PageDown` | 仅 PDF 就绪且事件属于当前预览（无更高层弹层）；输入框/文本域/select/contentEditable/video/audio/role=slider 不劫持；无纵向溢出直接翻页，有溢出先滚动，到边界才翻页；单次事件只做一件事 |
+| 缩放 | 各渲染器 | `Ctrl/⌘ + 滚轮` | 继续由 `useCtrlWheelZoom` 提供；PDF 与缩放按钮共用 `zoomStep()` |
+| 关闭 | 全局弹层栈 | `Escape` | 不改优先级；一次只关一层 |
+
+- 文件级导航与 PDF 页码是两套状态：一次按键绝不既改文件索引又翻 PDF 页。
+- 其他弹层（确认框、菜单）打开时，底层预览不响应箭头/翻页；不新建全局键盘管理器。
+
+#### PDF 内容级导航
+
+- 页码工具条：`页码 [‹] [输入] / 总页数 [›]` 形成控制组；输入框保留直达，回车/失焦提交；
+  合法整数钳制到 `[1, numPages]`，空/非法输入恢复当前页，重复提交当前页不重渲染。
+- 所有页码路径（上一页、下一页、输入提交、PageUp/PageDown）复用同一个 `goToPage/stepPage`
+  入口：钳制、去重、输入草稿同步、滚动恢复只有一份实现。
+- 翻页后从新页顶部展示：页码提交时置「页首恢复」标记，等新渲染任务完成且仍是当代结果后
+  `scrollTop = 0`；旧页异步结果代际不匹配时丢弃，不覆盖新页滚动。纯缩放、窗口尺寸变化不重置位置；
+  点击当前页不重置。
+- 缩放语义：`mode` 是基准（page / width），`zoom === 100` 才是「完整执行当前适应模式」；
+  非 100% 时两个适应按钮都不呈选中态（`aria-pressed=false`），百分比显示自定义状态并用
+  Tooltip 说明「相对于适应基准的倍率」；点击适应按钮 = `setMode(...)+setZoom(100)`。
+- 总页数使用等宽数字与固定最小宽度，加载完成前后不抖宽；单页 PDF 保留页码信息、翻页按钮禁用。
+
+#### 兼容性与禁止项
+
+- 继续复用：`FilePreviewContent`、`previewKind`、`revisionKey`、`requestId`、`useMediaPreviewUrl`、
+  媒体 token tracker、图片 Blob URL tracker、PDF `renderTask` 取消 / `loadingTask` 销毁、
+  面板 `suspended` 互斥、文件大小上限与本地资源策略。
+- 禁止：第二套文件数组/索引/灯箱状态；在渲染器内复制文件导航；用 CSS 隐藏旧 footer 导航再渲染新导航；
+  用全局 CSS 覆盖其他 Dialog；用隐藏溢出解决响应式；在预览会话内预读整个目录内容。
+- 文件级导航只改现有 `selectIndex` 派生索引，不预加载文件内容；PDF 仍只渲染当前页。
+
+#### 验证口径
+
+- 组件：`QuickPreviewDialog.navigation.test.tsx`（索引/边界/单文件/连续操作/尺寸稳定/头部序号）、
+  `QuickPreviewDialog.preview.test.tsx`（回归）、`previewKind.test.ts`（会话外壳纯函数）、
+  `FilesWorkspacePanel.previewPane.test.tsx`（A→B 交接）、PDF 页码/滚动/快捷键用例。
+- 纯 CSS 规则守卫只能证明策略存在，不能替代真实像素布局；真实尺寸与视觉稳定性必须走运行态检查。
+
 
 ## 11. 回收站可靠性收敛（2026-11-21）
 
@@ -1493,6 +1686,16 @@ fsReadText(path, 512 KiB)            ← 唯一磁盘读取
 - 能力边界（明确不做）：文件内查找、排序、列宽拖拽、冻结列、虚拟滚动；超宽表提示切源码视图。
 
 ---
+
+### 15.9 快速预览会话、键盘与交接边界（2026-12-05）
+
+- `PreviewSelectionSnapshot.entries` 来自 `FilePane.visibleEntries`；直接预览事件与 `openPreviewFromPanel` 都复制这份实际可见顺序，不从目录缓存建立第二份导航列表。`QuickPreviewDialog.snapshot` 只在 requestId 改变时排除目录并定位目标；失败不伪造命中，保留原路径并提供诊断。
+- 弹窗独占文件索引，按钮与方向键共用 `stepIndex → selectIndex`；同步游标只解决同一提交前的连续事件。舞台轨道是内容的兄弟节点，文件切换不会重挂载按钮。`previewSessionLayout` 在首次渲染由请求快照确定外壳，不依赖 current 的 effect 修正尺寸。
+- `keyboardOwnership` 统一输入、contenteditable 祖先、滑块、媒体、复合控件及最上层弹层判定。弹窗只处理左右键，PDF 只处理 PageUp/PageDown，IME 与修饰键不穿透。PDF 的 goToPage/stepPage 负责页码去重与边界；滚动复位由当前 renderSeq 的有效渲染完成消费，不使用定时器。
+- `mode + zoom` 中 100% 完整执行当前适应模式；其他百分比代表相对于该基准的自定义缩放，不显示适应按钮选中态。
+- `returnPreviewToPanel` 是唯一选择写入点：先 fsStat 按 samePath 校验目标，再检查 requestId、交接尝试序号及来源目录；成功才写 store 选择并关闭弹窗。临时构造目标不得把来源 entries 覆盖为单文件。弹窗用局部 pendingReturn 同步阻止交接期间继续切文件，业务选择和有效性仍归容器。
+- 检查器在弹窗打开时通过 suspended 卸载内容；交接成功才重新挂载。继续由各渲染器释放 token、停止媒体元素、吊销 Blob URL 和取消 PDF renderTask。没有新增预览引擎、全局键盘管理器或持久化状态。
+- 从快速预览进入内置编辑沿用当前请求与来源目录校验，以当前文件及预览会话中仍可编辑的条目启动来源窗格的编辑会话。列表中的原选区保留。CodeMirror 的查找栏作为编辑对话框的子层注册到弹层栈，避免外层提前截获 Esc 并触发关闭编辑器。
 
 ## 16. 全局 / 项目文件现场作用域（2026-11-23，数据作用域 Phase 1）
 
@@ -2041,7 +2244,7 @@ FilePane / FileList / Sidebar / Dialogs
 - Known Folders 使用 `SHGetKnownFolderPath`，不以 `%USERPROFILE%` 拼接代替。
 - 卷身份以 Volume GUID 为主，盘符与 mount path 是可变映射；容量不可读返回 `null`。
 - 属性修改只开放 `readonly` / `hidden` / `archive`，逐项报告，不改 ACL。
-- 目录大小分析后台、有界、可取消；不完整结果标 `complete=false`。
+- 目录大小分析后台、有界、可取消；2026-12-06 实际报告复用资源扫描的 `cancelled/truncated/skippedErrors/skippedLinks/excludedProtected`，不另加原拟议 `complete` 字段，当前实现见 §28.1。
 - ZIP 复用 `FW-ARCHIVE-001`，解压前预览，禁止 Zip Slip、解压炸弹和静默覆盖。
 - 网络驱动器与设备安全弹出不保存明文凭据、不强制卸载、不结束占用进程。
 - 系统剪贴板导出写真实 `CF_HDROP`，不改变工作区内部 `Ctrl+C` / `Ctrl+X` 语义。
@@ -2229,3 +2432,68 @@ FilePane 地址栏（编辑态）
 ## 27. 条目菜单的路径文本（B1，2026-12-05）
 
 `FilePane` 使用既有选择快照与当前窗格目录，调用 `pathCopyText` 生成每项一行的文本或禁用原因。解析 Windows 盘符和 UNC 共享根，仅做字符串处理；跨根整批拒绝。沿用 `copyText` 写入受控的文本剪贴板，和工作区内文件复制/剪切分离。菜单分组使用 `DropdownMenu` 既有分隔线，不影响危险操作确认。详见 [B1 边界](../files-workspace/windows-native-operations/03-分阶段实施计划与接口边界.md)。
+
+### 本地操作菜单第一批（2026-12-05）
+
+菜单打开时保留作用域、窗格、标签、目录和路径快照。目录空白、单文件、单文件夹和多选分别生成公共菜单项，回收站使用自己的数据源。新建模板只预填名称，确认时调用现有创建服务；Windows 文件创建和重命名均以拒绝覆盖方式提交。
+
+`FW_EVENT.requestTransfer` 的 `target` 可指向窗格标签与目录快照，或要求打开原生目录选择器。菜单同时携带 `source`（作用域、窗格、标签、目录）。`useMenuTransfer` 校验来源和选区，目录选择成功后进入 `FilesWorkspacePanel.requestTransfer`。预演、冲突确认和入队前复核目标，后端队列负责已提交任务。旧事件省略目标时沿用窗格选择器。Breaking Change: No。IPC、数据库及内部剪贴板快捷键沿用原契约。
+
+终端沿用受信程序解析与独立的工作目录参数。Windows 启动参数按 `CommandLineToArgvW` 规则编码，让带空格目录中的普通反斜杠、引号前反斜杠及末尾分隔符均能完整传给程序。
+
+## 28. 磁盘、目录大小与 ZIP（2026-12-06）
+
+### 28.1 目录大小复用资源扫描
+
+`FilePane` 目录详细信息与 `VolumeDetails` 共同使用 `FolderSizeSummary`，经
+`resourceDiskAnalyze(path, scanId?)` → `resource_disk_analyze` → `resource_cleanup/analysis.rs`。
+资源管理页面继续使用同一引擎；不新增拟议的 `file_workspace/folder_size.rs` 或第二套递归算法。
+`resource_disk_cancel(scanId)` 以扫描身份请求协作取消；报告沿用 `ResourceDiskScanReport` 并追加
+`cancelled` / `excludedProtected`，前端可选兼容旧后端。Breaking Change: No；原单参数分析兼容，无数据库变化。
+
+扫描只在用户启动时运行；协作时间预算为 8 秒，另有 24 万条目、深度 40、2 个扫描并发和每次扫描 64 个打开目录句柄的上限。
+关闭、隐藏或换路径请求取消，代际隔离防止旧结果回填；检查点取消和时间预算均不等于打断单次系统 I/O。
+不跟随链接/重解析点，UNC、映射网络盘、设备路径和带重解析点祖先的扫描根不支持；取消、截断、读取错误、跳过链接时展示已扫描范围。
+命令层取得实际 `protected_dirs`，扫描根做保护校验，`ScanScope` 在遍历和打开目录前排除保护树及其别名；
+结果不返回保护内容名称、字节或文件数，只显示排除说明，并视为部分统计。
+大小为可读文件的逻辑字节和，不参与原有 `FsStat.size`、多选已知大小或整卷容量计算。
+
+### 28.2 卷详情与系统动作
+
+`OpenFolderLocations` 在每个卷行提供独立详情按钮，`VolumeDetails` 原地展示库存的卷标、文件系统、
+类型、状态、容量、采集时间与全部合法挂载点。容量仍只取 `volume_catalog`，不新增卷探测缓存。
+打开挂载点走原导航；Explorer 复用 `fs_reveal`；驱动器属性复用 `fs_show_properties`，仅传库存公布的
+真实盘符根。无盘符时不把挂载目录属性标成驱动器属性。刷新复用 `fs_volume_catalog_refresh`；
+无容量不填 0，stale/不可用状态可见。设备安全移除、格式化与卷标修改保持独立边界。
+
+网络映射/断开由 `commands/file_workspace_network.rs` 单独承载。`fs_map_network_drive` 在一次性 STA
+线程调用 `WNetConnectionDialog1W`，系统收集连接与凭据选项；不传用户名/密码。断开确认绑定盘符和
+库存 `volumeId`，后端先 `WNetGetConnectionW` 复核身份，再 `WNetCancelConnection2W(force=false)`。
+只断开所选本地盘符，不按 UNC 断开其他会话；成功同时移除该映射的持久化配置。共享在途槽保留到原生工作真正结束，
+断开等待 10 秒超时只返回 pending 类错误，不假报取消或成功。完成后强制刷新库存并失效路径卷键缓存；
+状态继续由 Volume Catalog 提供，不新增映射状态源。
+
+### 28.3 ZIP 使用既有文件任务
+
+`FilePane` / `useFileArchiveActions` → `bridge.ts` → 文件命令薄壳 → `fsops/archive.rs`
+→ `file_workspace/archive/`。Rust `zip` 负责读写；路径/预算预校验、创建所有权、无覆盖与清理留在领域层，
+ZIP 的创建、解压均使用既有 worker、`JobRegistry`、进度事件和按需报告，不新建队列。
+
+ZIP 文件独立暂存后按句柄无覆盖发布；解压在预校验后独占创建最终目录，逐项写入和校验完成才报告成功，
+运行中目录可能可见。失败/取消按本次创建身份倒序清理，保留外来内容并报告未清理数量与首个错误。
+Windows 子句柄对整目录改名的影响、文件/目录策略分开维护及可见性代价见 [ADR-0043](../adr/0043-windows-archive-publication.md)。
+
+任务 `kind=compress/extract`、`total=1`；当前引擎没有逐条/字节进度，`bytesTotal=0`，不得伪造速率或字节进度。
+暂停/取消在条目与流式块检查点生效；成功完成后的晚到取消保留 completed，清理失败保留 failed。
+ZIP 暂不支持失败项重试，既有复制/移动/删除重试不变。成功结果通过 `fs_archive_job_result` 按需查询；
+详细失败沿用 `fs_job_report`，广播不含完整路径。
+
+解压先预览再确认，预览返回 `sourceVersion`，入队回传 `expectedVersion`；原路径 ZIP 已替换或修改时拒绝并要求重新预览，防止确认内容与实际来源脱节。
+创建和解压的目标重名均保留两者。完成后按后台实际结果路径刷新父目录，只有来源窗格、
+标签、目录、项目、选区和搜索筛选仍与发起时匹配，才清除该标签的源搜索条件，并定位到产物。接口、命名规则和安全上限见[集成规范 §3.6](../files-workspace/windows-integration/01-Windows能力集成规范.md#36-zip)；
+测试和原生证据见[测试 §37](../testing/files-workspace.md#37-磁盘目录大小与-zip2026-12-06)及[验收记录](../acceptance/files-workspace.md#磁盘目录大小与-zip2026-12-06)。
+
+原生产物曾已落盘却没有保留列表选中，源码核对确认两个清理入口：首次无持久化现场时，自己的设置写回
+被当作迟到初始现场重新 hydrate；跨目录解压同步导航与选中后，`FilePane` 的目录变化 effect 又清掉新选区。
+当前只保留最近一次写入的 key 与归一化版本识别 own echo，写失败回退，真正不同的外部初始现场仍恢复；
+目录变化只清理旧目录选区，保留已同步选中的新目录产物。版本仅作写回身份，选区和设置仍以既有 Store 为权威；持久化 schema 不变。

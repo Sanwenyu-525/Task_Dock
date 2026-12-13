@@ -31,6 +31,24 @@ export function previewPanelLayout(kind: PreviewKind, ext: string): PreviewPanel
   return "compact";
 }
 
+/**
+ * **预览会话**的外壳策略（纯函数，2026-12-05）：
+ * - 多文件连续浏览 → 通用浏览外壳 `media`：PDF/图片/文本/不支持共用同一宽高，
+ *   切换文件不改变弹窗尺寸，也不会因为首个文件是 compact 类型把后续 PDF 关进小窗；
+ * - 单文件独立预览 → 继续沿用 `previewPanelLayout()` 的类型尺寸策略。
+ *
+ * 只用请求快照里的文件数 + 目标条目派生，不读 `current`：同一 `requestId` 生命周期内
+ * 外壳恒定，新请求首次渲染就得到正确策略（不靠 effect 修正、不产生尺寸闪动）。
+ */
+export function previewSessionLayout(
+  fileCount: number,
+  target: Pick<FsEntry, "name" | "category"> & { kind?: string } | null,
+): PreviewPanelLayout {
+  if (fileCount > 1) return "media";
+  if (!target) return "media";
+  return previewPanelLayout(getPreviewKind(target), extOf(target.name));
+}
+
 /** 文本预览单次读取上限（也是「已截断」提示的口径）。 */
 export const TEXT_PREVIEW_BYTES = 512 * 1024;
 /** 超过该大小的图片改用 Windows Shell 解码（保留动图时优先走原始字节）。 */

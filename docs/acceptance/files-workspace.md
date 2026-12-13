@@ -1,5 +1,37 @@
 # 文件工作区验收矩阵
 
+## 快速预览直接编辑、查找与 DOCX 页面缩放（2026-12-08）
+
+隔离 Windows Dev 中，从文件 A 快速预览切到 B，点击「编辑」后打开 B，可继续切换相邻文件。保存 B 后从列表重开核对磁盘内容，关闭编辑器后原选区仍为 A。700px 视口验证了查找按钮聚焦输入框、查找替换、浅色与深色控件样式，首次 Esc 仅关闭查找，第二次才打开未保存确认。DOCX 在同一宽度从 66% 放大到 75%，再恢复适应宽度。页面实际尺寸变化，保存按钮保持禁用，原文件 SHA-256 一致。证据见 `tmp/acceptance/file-editor-polish-20261208/`。
+
+## 快速预览中删除文件（2026-12-08）
+
+独立 Windows 桌面使用现有 Debug 后端和当前 Vite 前端，分别以三份合成文本和三张已成功解码的 PNG 验收。Escape 只取消确认。依次删除中间项、末项和唯一项后，预览分别显示下一项、上一项和空态，底层列表与磁盘同步。Windows 回收站索引按原路径查到六项。定向组件回归 6 文件、78 项通过，覆盖报告缺失时停留在当前预览。原生结果和截图见 `tmp/acceptance/quick-preview-delete-20261208/report.md`。
+
+## 磁盘、目录大小与 ZIP（2026-12-06）
+
+本轮覆盖磁盘卷详情及系统动作、目录大小与取消、ZIP 创建/预览/解压及既有文件任务队列接入。
+本轮新增基础链已实现，最终前端联合回归 15 文件 / 187 项、隔离 Windows Dev 12 项 / 12 项通过。
+当前结论限于下表实际覆盖的范围；Rust 单元编译阻断、真实网络操作和 Release 不计作通过。
+
+早期单轮 10/10 后的复跑发现了同名目录改名拒绝访问和产物选中回显问题；前者按 [ADR-0043](../adr/0043-windows-archive-publication.md)
+改为独占最终目录，后者修复设置回声与目录选区清理。最终同一 EXE 的结果为
+`tmp/acceptance/files-windows-tools-20261206/native-2026-12-06T11-35-40-694Z-8f042b/results.json`，
+12/12 通过，SHA-256 `942a3a47ca2e15d68241e0a651082dda065a85e76915f7dfcc6aaa62a1fa59bc`，来源与结束时源码一致性均验证。
+早期结果和中间失败目录保留为历史，不替代最终轮次。
+
+| 检查 | 本轮状态 | 判定边界 |
+|---|---|---|
+| 前端定向自动化 | 本轮定向范围已验证 | 最新源码联合回归 15 文件 / 187 项，含产物回显、设置恢复和项目作用域；日志 `tmp/acceptance/files-windows-tools-20261206/ui-final.log`，单独修复证据 `selection-regression.json` 不累加。命令及范围见[测试 §37](../testing/files-workspace.md#37-磁盘目录大小与-zip2026-12-06) |
+| 全仓类型 | 未通过 | 仅 `ComponentLibraryPanel.test.tsx:141` 的既有 TS2769；日志 `typecheck-final.log`，非本轮文件 |
+| Rust 单元 | ENVIRONMENT BLOCKED | `lib test` 被小说来源测试和代理下载模块 5 处编译错误阻断，未执行本轮 Rust 用例；日志 `rust-tests.log`。不否认已运行的当前 Dev 二进制证据 |
+| ZIP 原生文件读写及产物 | 本轮 Dev 基础场景通过 | 外部 Python ZIP、真实字节和空目录、连续同名四份、源替换及穿越拒绝、菜单/确认/队列/DOM 选中、损坏内容失败后回收本次产物并保留已有文件均通过 |
+| ZIP 复杂边界 | 未执行 | 原生取消、大包、外来内容注入及占用导致的 rollback-incomplete 场景未覆盖；不以 CRC 夹具代替全部清理边界 |
+| 目录大小原生操作 | 本轮 Dev 基础场景通过 | 目录详情主动统计与真实 IPC 字节一致；原生取消竞态、权限/重解析点/预算边界未验；整卷容量不等于可读文件大小和 |
+| 卷详情与系统窗口 | 部分验证 | 真实卷详情、容量边界文案和所选卷根目录导航通过；外部 Explorer 与 Windows 驱动器属性窗口未执行 |
+| 真实网络盘映射/断开、USB/光驱/无盘符设备 | 未执行 | 不操作用户实际磁盘或网络映射来补证 |
+| Release、安装升级与卸载 | 未执行 | 无本轮正式构建证据，不据 Dev 或自动化升级为通过 |
+
 ### 2026-12-06 文件导航的窄窗与键盘复验
 
 独立 Windows 桌面的 Task Dock Dev 使用含 7 个文件的测试目录。在 675px 视口打开长中文名 JSON，标题文字约 770px、可用宽度约 450px。用 Shift+Tab 聚焦标题后，完整路径气泡可读到扩展名，无横向或纵向裁切。编辑并切到只读 DOCX 时，确认框同时给出源文件与目标文件名。分别验证继续编辑与保存后切换，核对落盘内容，再从列表重开 JSON 确认修改。只读 DOCX 页脚显示切换和关闭快捷键。
@@ -148,7 +180,7 @@
 |---|---|---|---|---|---|---|
 | FW-SYS-001 | 系统集成命令 | 有（打开方式/终端/Windows 属性入口已实现） | 有 | 部分（r8 右键入口 mock 通过；真实命令未执行） | 未验证 | PARTIAL（r8：入口存在性通过；错误反馈吞异常待 R9 修复；原生弹窗未执行） |
 | FW-SYS-002 | 右键系统操作菜单 | 部分 | 部分 | 有（未执行） | 未验证 | NOT EXECUTED |
-| FW-ARCHIVE-001 | 压缩与解压 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
+| FW-ARCHIVE-001 | 压缩与解压 | 有（创建/解压菜单与确认） | 有（预览/既有队列/按需结果） | 本轮见页首记录 | 本轮 Dev 基础链通过 | PARTIAL（Rust/复杂边界未验） |
 | FW-WORKSPACE-001 | 多目录工作区 | 部分 | 部分 | 有（未执行） | 未验证 | NOT EXECUTED |
 | FW-WORKSPACE-002 | 目录状态保持 | 部分 | 部分 | 有（未执行） | 未验证 | NOT EXECUTED |
 | FW-WORKSPACE-003 | 多目录联合搜索 | 有（部分） | 部分 | 有（未执行） | 未验证 | NOT EXECUTED |
@@ -191,13 +223,13 @@
 | Feature ID | 功能 | UI | API | 自动化 | 原生 Dev | Release 验收状态 |
 |---|---|---|---|---|---|---|
 | FW-WIN-001 | Windows Known Folders | 有（常用位置；不可用禁用行） | 有 | 有（Rust 单测 + 组件） | 第二轮 Dev 已验证本机适用场景；见 §28.5 | NOT EXECUTED |
-| FW-WIN-002 | 统一 Volume Catalog | 无独立详情 | 有 | 有（Rust 单测） | 第二轮 Dev 已验证本机适用场景；见 §28.5 | NOT EXECUTED |
-| FW-WIN-003 | 卷详情与容量 UI | 有（卷标/文件系统/类型/状态/缓存/容量） | 有 | 有（前端） | 第二轮 Dev 已验证本机适用场景；见 §28.5 | NOT EXECUTED |
+| FW-WIN-002 | 统一 Volume Catalog | 有（卷行展开详情，复用同一库存） | 有 | 有（Rust 单测） | 历史见 §28.5；本轮新增入口见页首记录 | NOT EXECUTED |
+| FW-WIN-003 | 卷详情与容量 UI | 有（完整详情、挂载点与系统动作） | 有（复用库存/Explorer/属性/刷新） | 本轮见页首记录 | 本轮详情和卷根导航通过，外部窗口未验；历史见 §28.5 | NOT EXECUTED |
 | FW-WIN-004 | 安全文件属性修改 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
-| FW-WIN-005 | 文件夹大小分析 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
+| FW-WIN-005 | 文件夹大小分析 | 有（目录详情/卷详情显式扫描） | 有（资源扫描/取消） | 本轮见页首记录 | 本轮主动扫描字节已核对，复杂边界未验 | NOT EXECUTED |
 | FW-VIEW-001 | 分组与详细信息列增强 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
-| FW-CLIP-002 | 文件工作区复制到系统剪贴板 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
-| FW-NET-001 | 网络驱动器映射与断开 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
+| FW-CLIP-002 | 文件工作区复制到系统剪贴板 | 有（显式系统导出） | 有 | 有（历史 B2） | 历史证据见 §32.1，不计作本轮 | NOT EXECUTED |
+| FW-NET-001 | 网络驱动器映射与断开 | 有（原生映射入口/所选盘符断开确认） | 有（原生映射/身份复核/非强制断开） | 本轮见页首记录 | 本轮未执行真实映射/断开 | NOT EXECUTED |
 | FW-DEV-001 | 外接设备安全弹出 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
 | FW-SHELL-001 | 可选 Windows Shell 原生更多菜单 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
 
@@ -209,21 +241,20 @@
 |---|---|
 | `PASS` | **0** |
 | `FAIL` | **0** |
-| `PARTIAL` | **12** |
-| `NOT EXECUTED` | **32** |
-| `NOT IMPLEMENTED` | **18** |
+| `PARTIAL` | **13** |
+| `NOT EXECUTED` | **35** |
+| `NOT IMPLEMENTED` | **14** |
 | `BLOCKED` | **0** |
 | 合计 | **62** |
 
-> 12 个 `PARTIAL`：r8 的 8 项（FW-NAV-001、FW-NAV-002、FW-FILE-004、FW-INFO-001、FW-SYS-001、
+> 13 个 `PARTIAL`：r8 的 8 项（FW-NAV-001、FW-NAV-002、FW-FILE-004、FW-INFO-001、FW-SYS-001、
 > FW-OPS-003、FW-SEARCH-001、FW-SEARCH-002，证据见 §3.2），加上 Phase 0 补齐的 4 项预览
-> （FW-PREVIEW-002 有 R14.2.2 Dev 原生证据；FW-PREVIEW-003/004/005 只有自动化用例）。
+> （FW-PREVIEW-002 有 R14.2.2 Dev 原生证据；FW-PREVIEW-003/004/005 只有自动化用例），以及本轮
+> 基础 Dev 链通过但 Rust/复杂边界仍未覆盖的 ZIP（FW-ARCHIVE-001）。
 > `PARTIAL` ≠ 通过：上述各项的 Rust 单测、正式构建与原生验收均未闭环，不得标 PASS。
-> 32 个 `NOT EXECUTED` 为已实现但未在正式构建上验收的项（含本轮补入的 `FW-FILE-005`
-> 与 Phase 1 的 `FW-WIN-001/002/003`）；r6/r7 历史结论只用于风险提示。
-> 18 个 `NOT IMPLEMENTED` 对应台账的 `PLANNED`：原 11 项 + 2026-12-03 新增 10 项 Windows
-> 能力中仍未实现的 7 项（`FW-WIN-004/005`、`FW-VIEW-001`、`FW-CLIP-002`、`FW-NET-001`、
-> `FW-DEV-001`、`FW-SHELL-001`）。
+> 35 个 `NOT EXECUTED` 为已有入口/契约但未在本轮正式构建上验收的项，含当前目录大小、网络驱动器
+> 与历史 B2 系统导出；r6/r7 和其他历史结论只说明其原有范围。
+> 14 个 `NOT IMPLEMENTED` 为尚无实现项；当前本轮状态与执行结果以页首记录和唯一台账为准。
 > （Phase 1 基线统计为 0 PARTIAL / 36 NOT EXECUTED / 11 NOT IMPLEMENTED，见 §9 变更记录。）
 
 ### 3.0 PARTIAL 项明细（r8 证据映射）
@@ -1796,11 +1827,80 @@ v2（不操作指针、直接派发 `taskdock-fw-preview-request`）失败——
   [测试 §31](../testing/files-workspace.md#31-windows-原生操作-a1a2-测试记录2026-12-05)）。
 - **不升级 Feature 状态**：`FW-NAV-001` / `FW-SYS-001` / `FW-SYS-002` 仍为 `PARTIAL`——A1/A2 只是其中的
   入口与命令分流部分，F5/F6、复制动作与菜单分组尚未实施。
+- **R2 校正（2026-12-05）**：本节 `PASS 12` 不是完整 `DEV VERIFIED`。表内两条 `NOT_RUN`
+  （终端窗口与 cwd、地址栏 UI-01..05）恰好是 A1/A2 的核心用户可见行为，历史记录未覆盖；
+  在 R2 原生证据补齐前，A1/A2 只能记「IPC 契约通过、核心原生行为未验证」。R2 复验见 §32。
 - **Release**：未执行。
+
+## 32. Windows 原生操作 R2 验收（Dev，2026-12-05）
+
+- **范围**：地址栏导航事务（P0）、分类器边界（P1）、终端启动可靠性（P1）、B1 菜单收口、
+  B2 系统剪贴板独立验收。不新增 Feature ID，不改功能台账状态枚举。
+- **来源与构建**：隔离 Dev 实例，Vite 1420 + 当前源码构建的 `task-dock.exe`；构建与二进制的
+  SHA256、启动时间、隔离数据目录、源码范围指纹记录在
+  [`evidence/native-ops-r2-20261205/README.md`](../files-workspace/windows-native-operations/evidence/native-ops-r2-20261205/README.md)。
+- **判定原则**：终端工作目录必须由真实终端窗口内的 CWD 读数证明；地址栏必须由真实输入框
+  交互证明；IPC 成功、进程名存在、组件模拟与 Rust 参数单测均不能替代。未取得证据的项目
+  记 `NOT_RUN` / `BLOCKED`，不继承历史 `PASS`。
+- **结果**：见证据目录的 `summary.md`（本轮执行后回填 PASS / FAIL / NOT_RUN 明细与截图索引）。
+- **状态口径**：`FW-NAV-001` / `FW-SYS-001` / `FW-SYS-002` 保持 `PARTIAL`，`FW-CLIP-002` 保持
+  `TESTING`；本轮不因 Dev 证据升级到 `PASS`，Release 仍未执行。
+
+### 32.1 B2 系统剪贴板导出收口（Dev，2026-12-05）
+
+- **范围**：单任务执行槽、调用方截止 `6s`、`busy` / `timeout` / `unsupported` / `writeFailed`
+  分档、非 Windows 隐藏入口、地址栏盘符边界（`C:\`、`C:/` 允许；`C:`、`C:item` 拒绝）。
+- **来源**：HEAD `7aac124`（工作树含他人未提交改动），Dev 构建 SHA-256
+  `36225838289641C21F2107229851FD97D150B4A8DC3CE3CDDF0935D69F82D022`；运行前把 exe 复制到
+  本轮目录，避免共享 `target` 被其他构建替换。
+- **结果**：`scripts/acceptance-files-b2-final.mjs` → `PASS 10 / FAIL 0 / NOT_RUN 3`。
+  - 通过：单文件 / 多文件（顺序+去重）/ 文件夹的真实 IPC + CF_HDROP；Explorer 真实 Ctrl+V
+    落盘 2 个文件且名称/大小一致；失效路径与受保护目录拒绝且序列号不变；序列号变化 →
+    `changed`；调用方 6015ms 超时 → `timeout`，紧接着再请求 → `busy`；UNC 探测返回后
+    执行槽释放（轮询得到 `empty`）；控制台 0 错误。
+  - `NOT_RUN`：并发占用 → `writeFailed`（Win11 剪贴板服务允许并发 `OpenClipboard`，外部
+    “占用”不可作为确定性开关；前一轮并发改写曾实际返回 `writeFailed`，不重复即不记 PASS）；
+    部分成功 `copied < requested`（校验与写入同任务，外部删除无法稳定落窗）；非 Windows
+    隐藏入口（Windows 宿主无法原样重放）。
+- **剪贴板影响**：首轮快照存在 PowerShell 输出编码缺陷，用户原有剪贴板文本被覆盖且无法完整
+  恢复；脚本已改为 UTF-8 落盘/恢复，最终一轮 `restore code=0`。详见证据 README §5。
+- **证据**：[`evidence/b2-r2-20261205/README.md`](../files-workspace/windows-native-operations/evidence/b2-r2-20261205/README.md)。
+- **状态**：`FW-CLIP-002` 保持 `TESTING`；Release 未执行。
+
+
+### 32.2 A1/A2 地址栏与终端（R2 原生，2026-12-05）
+
+- **范围**：P0 地址栏提交事务、P1 分类器边界、P1 终端受信启动与控制台。
+- **来源与构建**：HEAD `155ea46e370998c0451773aa6d13b1f8d00e0c52`；共享工作树存在他人在途的
+  `favicon.rs` 未闭合与未跟踪 `novel_sources/`，直接编译失败，故在隔离源码副本中恢复这两处到
+  HEAD，叠加本轮 Rust 改动后编译。运行二进制 `task-dock-r2b.exe`，SHA-256
+  `A7B019A867DCBF53DC9AAF31FF8CFCB26C7BD08C5548B19AF8F4AFD8538C4273`；页面来自 Vite 1420
+  当前源码。正式 `task-dock.exe` 未被替换。
+- **结果**：`scripts/acceptance-files-native-ops-r2.mjs` →
+  `PASS 17 / FAIL 2 / NOT_RUN 1`（run `run-20261205-190055`）。
+  - 通过：真实输入路径打开目录；Ctrl+L 全选；不存在路径不污染目录/历史且保留输入；合法特殊字符
+    路径导航；非法命令参数拒绝；cmd、powershell、pwsh 真实 PEB CWD；第二标签、返回第一标签、
+    向右分割、第二窗格、第一窗格各自 CWD；亮/暗主题截图；运行期 0 错误。
+  - `BLOCKED`：`wt` 显式启动在本机无新 shell 进程（`wt.exe` 返回 0、无窗口）；空白处默认入口
+    因默认 WT 优先同样无 CWD。宿主 Windows Terminal 运行环境异常，不以 IPC/进程存在记通过。
+  - `NOT_RUN`：窄窗格/高 DPI 原生截图，未改系统缩放与原生窗口尺寸。
+- **B1/B2 原生**：B2 采用既有独立证据 [`b2-r2-20261205`](../files-workspace/windows-native-operations/evidence/b2-r2-20261205/README.md)
+  的 `PASS 10 / FAIL 0 / NOT_RUN 3`；B1 本轮未覆盖真实系统剪贴板文本复制（当前系统剪贴板被
+  非文本内容占用，未获准覆盖），记 `BLOCKED`，不以组件测试替代。
+- **状态**：`FW-NAV-001` / `FW-SYS-001` / `FW-SYS-002` 保持 `PARTIAL`；`FW-CLIP-002` 保持
+  `TESTING`。A1/A2 不因 WT 环境阻塞升级为完整 `DEV VERIFIED`。
 
 ## 31. Windows 原生操作 B1 验收记录（2026-12-05）
 
 [本轮 B1 证据](../files-workspace/windows-native-operations/evidence/b1-20261205/README.md) 与上节 A1/A2 历史证据分开。仅新增路径文本动作与菜单分组，Dev 原生和 Release 未执行。功能状态以 [唯一台账](../features/files-workspace.md) 为准，本轮不升级 `FW-NAV-001`、`FW-SYS-001`、`FW-SYS-002` 或 Windows Phase 1 Feature。
+
+## 快速预览双层导航收尾（2026-12-05）
+
+- 结论：**CONDITIONAL PASS**；A 通道定向自动化 + B 通道真实组件/模拟 IPC 运行态，不能外推为 Dev 原生或 Release 通过。
+- 审计未发现 P0。已补齐 P1：PDF 页内滚动边界与 IME；面板返回丢完整快照；定位失败诊断与绝对路径；来源/目标有效性与旧异步交接；交接等待期间锁定当前目标；箭头目标名 aria、固定序号与局部响应式布局。
+- 自动化 **16 文件 / 275 用例通过**；明确文件范围的 styles guard 通过。最终全局 typecheck 被无关 `GitRiskPanel.tsx` 两处、`threadIpc.test.ts` 一处在途错误阻断；arch guard 为报告模式，已有违规未清零。
+- 所需 14 类截图及 15 组宽度/缩放仿真已执行。PDF 缩放/翻页和混合连续切换的外壳/导航几何稳定；媒体并存数不超过 1。截图为 B 通道，缩放为 CSS 视口/DPR 仿真；**无真实 WebView2、原生窗口或系统 DPI 证据**。
+- 完整缺口、文件/方法、五条调用链、精确命令和截图索引：`tmp/acceptance/quick-preview-finish-20261205/report.md`；测试范围见[测试记录 §36](../testing/files-workspace.md#36-快速预览双层导航与交接收尾2026-12-05)。不变更 FW-PREVIEW 整体原生/Release 状态。
 
 ## 本地文件菜单第一批（2026-12-05）
 

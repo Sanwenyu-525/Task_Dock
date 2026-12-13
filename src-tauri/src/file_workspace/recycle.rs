@@ -219,20 +219,24 @@ pub fn delete_paths(
             MAX_OP_PATHS
         )));
     }
+    // 先验证整批路径格式；不能永久删除前几项后才因后续非法路径整体报错。
+    let sources = paths
+        .iter()
+        .map(|raw| validate_abs_path(raw))
+        .collect::<AppResult<Vec<_>>>()?;
+    // 拒绝受保护路径也是整批校验；先检查，避免前面的项目已被永久删除。
+    // 实际执行前仍逐项检查，避免扩大目录被替换的竞态窗口。
+    if permanent {
+        for src in &sources {
+            ensure_not_protected(src, protected)?;
+        }
+    }
     let mut report = FsOpReport::empty().with_operation(operation_id);
     // 占位保序：回收站条目统一的 Shell 结果要回填到各自输入下标。
     let mut entries: Vec<Option<FsEntryReport>> = Vec::with_capacity(paths.len());
     let mut recycle: Vec<(usize, PathBuf)> = Vec::new();
-    for raw in paths {
-        let src = validate_abs_path(raw)?;
+    for src in sources {
         ensure_not_protected(&src, protected)?;
-        if !src.exists() {
-            entries.push(Some(fail_report(
-                &src,
-                FsFailure::new(FS_OP_SOURCE_MISSING, "prepare", "路径不存在"),
-            )));
-            continue;
-        }
         // 盘符根 / UNC share 根绝不删除。判定必须在任何删除动作之前——
         // 第一轮用 components().count()<=1 判断，而 `C:\` 的分量数是 2，
         // 检查形同虚设（当时靠 ACL 失败偶然中止，属 P0 级缺陷）。
@@ -243,7 +247,19 @@ pub fn delete_paths(
             )));
             continue;
         }
-        let meta = fs::symlink_metadata(&src).map_err(|e| AppError::Io(e))?;
+        // 不跟随链接；单项元数据错误写入报告，不抹掉此前已执行的结果。
+        let meta = match fs::symlink_metadata(&src) {
+            Ok(meta) => meta,
+            Err(error) => {
+                let failure = if error.kind() == std::io::ErrorKind::NotFound {
+                    FsFailure::new(FS_OP_SOURCE_MISSING, "prepare", "路径不存在")
+                } else {
+                    FsFailure::io("prepare", &error)
+                };
+                entries.push(Some(fail_report(&src, failure)));
+                continue;
+            }
+        };
         // 重解析点（junction/符号链接）必须优先于 is_dir 判定：symlink_metadata
         // 对链接 is_dir()==false，直接走 remove_file 会以「拒绝访问」失败
         // （DeleteFileW 不能删目录重解析点）。删链接本身统一走 delete_tree。

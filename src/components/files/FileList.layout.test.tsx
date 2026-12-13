@@ -16,17 +16,26 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 
+const localeMock = vi.hoisted(() => ({ current: "zh-CN" }));
+
 afterEach(() => {
   cleanup();
+  localeMock.current = "zh-CN";
   useFilesWorkspaceStore.setState({ colWidths: {}, trailGhost: 16, trailBaseWidths: null });
 });
 
 vi.mock("../../hooks/useLocale", () => ({
   useLocale: () => ({
-    locale: "zh-CN",
-    preference: "zh-CN",
+    locale: localeMock.current,
+    preference: localeMock.current,
     setPreference: vi.fn(),
-    t: (key: string) => key,
+    t: (key: string) => {
+      if (localeMock.current === "en-US") {
+        if (key === "fw.inspector.kindFolder") return "Folder";
+        if (key === "fw.inspector.kindFile") return "File";
+      }
+      return key;
+    },
   }),
 }));
 
@@ -75,6 +84,22 @@ describe("FileList 列表表头", () => {
 
     rerender(<FileList {...baseProps} entries={many} dirPath="D:\\a-list" viewMode="grid" />);
     expect(container.querySelector(".fw-list-head")).toBeNull();
+  });
+
+  it("英语模式下目录和无扩展名文件使用本地化类型，有扩展名时仍大写", () => {
+    localeMock.current = "en-US";
+    const mixed: FsEntry[] = [
+      { ...entry("archive", 0), kind: "dir", ext: "", size: null, category: "folder" },
+      { ...entry("LICENSE", 1), ext: "" },
+      { ...entry("readme.txt", 2), ext: "txt" },
+    ];
+    render(<FileList {...baseProps} entries={mixed} dirPath="D:\\type-labels" viewMode="list" />);
+
+    const typeOf = (name: string) =>
+      screen.getByText(name).closest('[role="option"]')?.querySelector(".fw-row-type")?.textContent;
+    expect(typeOf("archive")).toBe("Folder");
+    expect(typeOf("LICENSE")).toBe("File");
+    expect(typeOf("readme.txt")).toBe("TXT");
   });
 
   it("只有当前排序列显示真实方向箭头；其他列仅在悬停时出现低对比提示", () => {
@@ -661,7 +686,11 @@ describe("网格名称换行与非活动列排序提示 CSS 契约", () => {
 
   it("视图切换是直接分段控件；搜索框弹性宽度且窄窗格收纳低频设置", () => {
     expect(css).toMatch(/\.fw-view-switch\s*\{[^}]*display:\s*inline-flex/);
-    expect(css).toMatch(/\.fw-view-switch-btn\.is-active\s*\{[^}]*color:\s*var\(--accent\)/);
+    const activeView = css.match(/\.fw-view-switch-btn\.is-active\s*\{([^}]*)\}/)?.[1];
+    expect(activeView).toMatch(/background:\s*var\(--surface-base\)/);
+    expect(activeView).toMatch(/border-color:\s*var\(--border-strong\)/);
+    expect(activeView).toMatch(/(?:^|;)\s*color:\s*var\(--text-primary\)/);
+    expect(css).toMatch(/\.fw-view-switch-btn:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--accent\)/);
     expect(css).toMatch(/\.fw-searchbox\s*\{[^}]*width:\s*clamp\(140px, 18cqw, 240px\)/);
     expect(css).toMatch(/\.fw-searchbox\s*\{[^}]*min-width:\s*120px/);
     // 层叠修复契约（架构 §2.5.5）：压制成符合必须用高于 .fw-icon-btn 的复合选择器，

@@ -261,6 +261,8 @@ pub struct FsFailure {
     pub reason: String,
     /// 源已部分处理（如目录已并入目标但删除源失败）：逐条状态记为 partial。
     pub partial: bool,
+    // 完整复制已经提交的历史回执；不保证该路径此刻仍可访问。
+    committed_copy_target: Option<PathBuf>,
 }
 
 impl FsFailure {
@@ -270,6 +272,7 @@ impl FsFailure {
             stage,
             reason: reason.into(),
             partial: false,
+            committed_copy_target: None,
         }
     }
 
@@ -285,6 +288,12 @@ impl FsFailure {
 
     pub(crate) fn mark_partial(mut self) -> Self {
         self.partial = true;
+        self
+    }
+
+    pub(super) fn after_committed_copy(mut self, target: &Path) -> Self {
+        self.partial = true;
+        self.committed_copy_target = Some(target.to_path_buf());
         self
     }
 }
@@ -356,7 +365,9 @@ impl FsOpReport {
 pub(crate) fn fail_report(source: &Path, failure: FsFailure) -> FsEntryReport {
     FsEntryReport {
         source: source.to_string_lossy().into_owned(),
-        target: None,
+        target: failure
+            .committed_copy_target
+            .map(|path| path.to_string_lossy().into_owned()),
         status: if failure.partial { "partial" } else { "failed" },
         reason: Some(failure.reason),
         code: Some(failure.code.to_string()),
@@ -517,6 +528,18 @@ pub(crate) fn copy_dir(
     cancelled: &dyn Fn() -> bool,
     conflict: Conflict,
 ) -> Result<(), FsFailure> {
+    copy_dir_recording(src, dst, depth, budget, cancelled, conflict, None)
+}
+
+pub(super) fn copy_dir_recording(
+    src: &Path,
+    dst: &Path,
+    depth: usize,
+    budget: &mut usize,
+    cancelled: &dyn Fn() -> bool,
+    conflict: Conflict,
+    mut cleanup: Option<&mut super::move_ops::MoveCleanup>,
+) -> Result<(), FsFailure> {
     if cancelled() {
         return Err(transfer_cancelled());
     }
@@ -526,6 +549,17 @@ pub(crate) fn copy_dir(
             "transfer",
             format!("目录嵌套超过 {MAX_RECURSE_DEPTH} 层，已中止"),
         ));
+    }
+    if cleanup.is_some() {
+        let metadata =
+            fs::symlink_metadata(src).map_err(|error| FsFailure::io("transfer", &error))?;
+        if !metadata.is_dir() || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(FsFailure::new(
+                FS_OP_UNSUPPORTED,
+                "transfer",
+                "源目录类型已变化，源已保留",
+            ));
+        }
     }
     let mut changed = match fs::create_dir(dst) {
         Ok(()) => true,
@@ -580,18 +614,24 @@ pub(crate) fn copy_dir(
                 ));
             }
             if ft.is_dir() {
-                copy_dir(
+                copy_dir_recording(
                     &child_src,
                     &child_dst,
                     depth + 1,
                     budget,
                     cancelled,
                     conflict,
+                    cleanup.as_deref_mut(),
                 )?;
+            } else if let Some(cleanup) = cleanup.as_deref_mut() {
+                cleanup.copy_file(&child_src, &child_dst, conflict, cancelled, None)?;
             } else {
                 copy_file(&child_src, &child_dst, conflict, cancelled)?;
             }
             changed = true;
+        }
+        if let Some(cleanup) = cleanup.as_deref_mut() {
+            cleanup.record_directory(src);
         }
         Ok(())
     })();

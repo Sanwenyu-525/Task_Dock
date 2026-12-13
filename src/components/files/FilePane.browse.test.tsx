@@ -122,6 +122,64 @@ describe("空窗格浏览文件夹", () => {
     expect(useFilesWorkspaceStore.getState().recentDirs).toContain(DIR);
   });
 
+  it.each(["切换工作区", "切出后切回"])("目录探测迟到：%s，不新增标签或最近目录", async (scopeChange) => {
+    dialogMock.open.mockResolvedValue(DIR);
+    let resolveProbe!: (result: { path: string; status: "ok" }) => void;
+    const probe = new Promise<{ path: string; status: "ok" }>((resolve) => {
+      resolveProbe = resolve;
+    });
+    bridgeMocks.fsProbeDirectory.mockReturnValueOnce(probe);
+    renderDirPane();
+
+    fireEvent.click(await screen.findByText("fw.pane.browseFolder"));
+    await waitFor(() => expect(bridgeMocks.fsProbeDirectory).toHaveBeenCalledWith(DIR));
+
+    act(() => {
+      const { setStateKey, stateKey } = useFilesWorkspaceStore.getState();
+      setStateKey("project:picker-regression");
+      if (scopeChange === "切出后切回") setStateKey(stateKey);
+    });
+    const before = useFilesWorkspaceStore.getState();
+    const tabs = [...before.panes["pane-1"].tabs];
+    const recentDirs = [...before.recentDirs];
+
+    await act(async () => {
+      resolveProbe({ path: DIR, status: "ok" });
+      await probe;
+    });
+
+    const after = useFilesWorkspaceStore.getState();
+    expect(after.panes["pane-1"].tabs).toEqual(tabs);
+    expect(after.recentDirs).toEqual(recentDirs);
+  });
+
+  it("再次浏览时先返回的旧探测不打开目录，也不取消新请求", async () => {
+    const oldDir = "D:\\old-browse-target";
+    type Probe = { path: string; status: "ok" };
+    let finishOld!: (result: Probe) => void;
+    let finishNew!: (result: Probe) => void;
+    const oldProbe = new Promise<Probe>((resolve) => { finishOld = resolve; });
+    const newProbe = new Promise<Probe>((resolve) => { finishNew = resolve; });
+    dialogMock.open.mockResolvedValueOnce(oldDir).mockResolvedValueOnce(DIR);
+    bridgeMocks.fsProbeDirectory.mockReturnValueOnce(oldProbe).mockReturnValueOnce(newProbe);
+    render(<FilePane paneId="pane-1" active pageActive onHoverZone={() => {}} dropHint={null} layoutEditMode={false} projectRoot={null} />);
+
+    const browse = await screen.findByText("fw.pane.browseFolder");
+    fireEvent.click(browse);
+    await waitFor(() => expect(bridgeMocks.fsProbeDirectory).toHaveBeenCalledWith(oldDir));
+    fireEvent.click(browse);
+    await waitFor(() => expect(bridgeMocks.fsProbeDirectory).toHaveBeenCalledWith(DIR));
+    await act(async () => { finishOld({ path: oldDir, status: "ok" }); await oldProbe; });
+    expect(useFilesWorkspaceStore.getState().panes["pane-1"].tabs).toHaveLength(0);
+    expect(useFilesWorkspaceStore.getState().recentDirs).not.toContain(oldDir);
+
+    await act(async () => { finishNew({ path: DIR, status: "ok" }); await newProbe; });
+    const state = useFilesWorkspaceStore.getState();
+    expect(state.panes["pane-1"].tabs.map(({ path }) => path)).toEqual([DIR]);
+    expect(state.recentDirs).toContain(DIR);
+    expect(state.recentDirs).not.toContain(oldDir);
+  });
+
   it("选中后被删除 → 提示错误，页面保持空窗格（不白屏）", async () => {
     dialogMock.open.mockResolvedValue(DIR);
     bridgeMocks.fsProbeDirectory.mockResolvedValueOnce({ path: DIR, status: "notFound" });

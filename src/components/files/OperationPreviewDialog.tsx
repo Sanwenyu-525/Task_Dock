@@ -45,9 +45,6 @@ export default function OperationPreviewDialog({ request }: Props) {
       ariaLabel={t("fw.opPreview.title")}
       footer={
         <>
-          <button type="button" className="btn" onClick={() => request?.onCancel()}>
-            {t("common.cancel")}
-          </button>
           {incomplete ? (
             // 不完整统计：默认不能执行；独立勾选确认后才允许处理可访问项。
             <button
@@ -63,6 +60,9 @@ export default function OperationPreviewDialog({ request }: Props) {
               {t("fw.opPreview.confirm")}
             </button>
           )}
+          <button type="button" className="btn" onClick={() => request?.onCancel()}>
+            {t("common.cancel")}
+          </button>
         </>
       }
     >

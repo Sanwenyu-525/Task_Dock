@@ -28,7 +28,6 @@ export function deriveByteProgress(
 
   const doneBytes = Math.max(0, Math.min(job.bytesDone ?? 0, totalBytes));
   const remaining = totalBytes - doneBytes;
-  const percent = Math.round((doneBytes / totalBytes) * 1000) / 10;
   if (remaining === 0) {
     return {
       doneBytes,
@@ -50,7 +49,8 @@ export function deriveByteProgress(
   return {
     doneBytes,
     totalBytes,
-    percent,
+    // 还有字节未传输时，避免舍入后提前显示 100%。
+    percent: Math.min(99.9, Math.round((doneBytes / totalBytes) * 1000) / 10),
     speedBytesPerSecond,
     estimatedRemainingMs,
   };

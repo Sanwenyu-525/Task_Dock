@@ -96,6 +96,16 @@ describe("缩略图版本缓存键", () => {
     expect(peekThumbnail("D:\\c.png", 120, { modifiedMs: 2, size: 10 })).toBe("data:new");
   });
 
+  it("连续解码失败后，缓存仍淘汰最早的失败结果", async () => {
+    bridgeMocks.fsThumbnail.mockRejectedValue(new Error("decode failed"));
+    const paths = Array.from({ length: 301 }, (_, i) => "D:\\broken\\image-" + i + ".png");
+    for (const path of paths) requestThumbnail(path, 120, () => {});
+    await flush();
+    expect(bridgeMocks.fsThumbnail).toHaveBeenCalledTimes(301);
+    expect(peekThumbnail(paths[0], 120)).toBeUndefined();
+    expect(peekThumbnail(paths[300], 120)).toBeNull();
+  });
+
   it("缓存命中不再发起 IPC", async () => {
     bridgeMocks.fsThumbnail.mockResolvedValue("data:cached");
     const first: Array<string | null> = [];
@@ -127,6 +137,39 @@ describe("缩略图显式失效", () => {
     inflight.resolve("data:late");
     await flush();
     expect(peekThumbnail("D:\\dir\\e.png", 120, { modifiedMs: 1, size: 1 })).toBeUndefined();
+  });
+
+  it("失效前的结果迟到时，不覆盖缓存也不推给仍挂载的卡片", async () => {
+    const path = "D:\\dir\\refresh.png";
+    const old = deferred<string | null>();
+    const fresh = deferred<string | null>();
+    bridgeMocks.fsThumbnail.mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise);
+    const oldView = vi.fn();
+    const newView = vi.fn();
+
+    requestThumbnail(path, 120, oldView);
+    invalidateThumbnail(path);
+    requestThumbnail(path, 120, newView);
+    fresh.resolve("data:fresh");
+    await flush();
+    old.resolve("data:stale");
+    await flush();
+
+    expect(newView).toHaveBeenCalledWith("data:fresh");
+    expect(oldView).not.toHaveBeenCalled();
+    expect(peekThumbnail(path, 120)).toBe("data:fresh");
+  });
+
+  it("两个窗格同时请求同一有效版本，两个订阅均收到结果", async () => {
+    const path = "D:\\dir\\common.png";
+    bridgeMocks.fsThumbnail.mockResolvedValue("data:common");
+    const firstView = vi.fn();
+    const secondView = vi.fn();
+    requestThumbnail(path, 120, firstView);
+    requestThumbnail(path, 120, secondView);
+    await flush();
+    expect(firstView).toHaveBeenCalledWith("data:common");
+    expect(secondView).toHaveBeenCalledWith("data:common");
   });
 
   it("目录失效覆盖子路径但不动兄弟目录", async () => {

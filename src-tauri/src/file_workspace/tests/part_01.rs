@@ -2,6 +2,52 @@
 
 use super::*;
 
+#[test]
+fn read_utf8_bom_preview_preserves_damage_but_omits_incomplete_truncation_tail() {
+    const CAP: usize = 16 * 1024;
+    let root = temp_root("preview-bom-truncate");
+    let path = root.join("bom.txt");
+
+    // Leave two bytes of a valid three-byte character inside the read cap.
+    let mut bytes = b"\xef\xbb\xbfA\xff".to_vec();
+    bytes.resize(CAP - 2, b'x');
+    bytes.extend_from_slice("汉".as_bytes());
+    fs::write(&path, &bytes).unwrap();
+    let preview = read_text_preview(&path, 1).unwrap();
+    assert!(preview.truncated);
+    assert_eq!(preview.encoding, "UTF-8 BOM");
+    assert_eq!(preview.content, format!("A\u{fffd}{}", "x".repeat(CAP - 7)));
+
+    // The same incomplete prefix at the actual EOF is file damage, not the read cap.
+    fs::write(&path, b"\xef\xbb\xbfA\xe6\xb1").unwrap();
+    let preview = read_text_preview(&path, 1).unwrap();
+    assert!(!preview.truncated);
+    assert_eq!(preview.encoding, "UTF-8 BOM");
+    assert_eq!(preview.content, "A\u{fffd}");
+
+    fs::remove_file(&path).unwrap();
+    fs::remove_dir(&root).unwrap();
+}
+
+#[test]
+fn utf16_incomplete_surrogate_is_only_discarded_for_a_truncated_preview() {
+    use crate::file_workspace::ops_preview::decode_text_preview;
+
+    for (encoding, bytes) in [
+        ("UTF-16 LE", [0xff, 0xfe, 0x41, 0x00, 0x3d, 0xd8]),
+        ("UTF-16 BE", [0xfe, 0xff, 0x00, 0x41, 0xd8, 0x3d]),
+    ] {
+        assert_eq!(
+            decode_text_preview(&bytes, true).unwrap(),
+            ("A".to_owned(), encoding.to_owned()),
+        );
+        assert_eq!(
+            decode_text_preview(&bytes, false).unwrap(),
+            ("A\u{fffd}".to_owned(), encoding.to_owned()),
+        );
+    }
+}
+
 // ── 名称清洗 ────────────────────────────────────────────────────────
 
 #[test]
@@ -206,6 +252,7 @@ fn pagination_failed_entry_consumes_offset_without_blocking() {
     items[1] = Err(std::io::Error::new(std::io::ErrorKind::Other, "boom"));
     let listing = list_entries(items.into_iter(), &root, true, 0, 100, 100);
     assert_eq!(listing.entries.len(), total - 1, "失败项不返回");
+    assert_eq!(listing.skipped_unreadable, 1, "后续调用者可识别目录未读全");
     assert_eq!(listing.scanned, total, "失败项仍计入已消费位置");
     assert_eq!(listing.next_offset, listing.scanned);
     assert_eq!(listing.has_more, false);

@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readEditorFile, saveEditorFile } from "../../../lib/bridge";
+import { Dialog } from "../../ui/Dialog";
 import FileEditorDialog, { type EditorHandle, type FileEditorRequest } from "./FileEditorDialog";
 
 const serialize = vi.hoisted(() => vi.fn<(value: string) => Promise<Uint8Array>>());
@@ -66,6 +67,17 @@ function defer<T>() {
   const promise = new Promise<T>((finish) => { resolve = finish; });
   return { promise, resolve };
 }
+
+it("只在快速预览交接时跳过遮罩和编辑面板的进场动画", async () => {
+  const props = { onClose: vi.fn() };
+  const { rerender } = render(<FileEditorDialog {...props} request={request} />);
+  const mask = () => screen.getByRole("dialog").closest(".fw-editor-mask");
+  expect(mask()?.classList.contains("fw-editor-mask--preview-handoff")).toBe(false);
+  rerender(<FileEditorDialog {...props} request={{ ...request, requestId: "handoff", fromPreview: true }} />);
+  expect(mask()?.classList.contains("fw-editor-mask--preview-handoff")).toBe(true);
+  await screen.findByLabelText("文本编辑区域");
+  expect(screen.getAllByRole("dialog")).toHaveLength(1);
+});
 
 describe("编辑文件队列与未保存保护", () => {
   beforeEach(mockQueue);
@@ -223,7 +235,8 @@ describe("编辑文件队列与未保存保护", () => {
     render(<FileEditorDialog request={browseRequest} onClose={close} />);
     await edit();
     if (action === "switch") fireEvent.click(next()); else fireEvent.keyDown(window, { key: "Escape" });
-    fireEvent.click(screen.getByRole("button", { name: action === "switch" ? "保存并切换" : "保存并关闭" }));
+    const activeGuard = screen.getByRole("dialog", { name: action === "switch" ? "切换文件前处理未保存的更改" : "未保存的更改" });
+    fireEvent.click(within(activeGuard).getByRole("button", { name: action === "switch" ? "保存并切换" : "保存" }));
     await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
     expect(next()).toHaveProperty("disabled", true);
     expect(previous()).toHaveProperty("disabled", true);
@@ -330,6 +343,25 @@ async function edit(value = "修改稿") {
 }
 
 describe("独立文件编辑器对话框", () => {
+  it("上层对话框打开时，保存快捷键不会写入下层文件", async () => {
+    const renderEditor = (covered: boolean) => <>
+      <FileEditorDialog request={request} onClose={vi.fn()} />
+      <Dialog open={covered} onClose={vi.fn()} title="上层对话框" ariaLabel="上层对话框">
+        <button type="button">上层操作</button>
+      </Dialog>
+    </>;
+    const view = render(renderEditor(false));
+    await edit();
+    view.rerender(renderEditor(true));
+    const upper = screen.getByRole("button", { name: "上层操作" });
+    expect(fireEvent.keyDown(upper, { key: "s", ctrlKey: true })).toBe(true);
+    expect(serialize).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+    view.rerender(renderEditor(false));
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+  });
+
   it("完整读取后，Ctrl+S 以原版本保存并显示保存结果", async () => {
     const onSaved = vi.fn();
     render(<FileEditorDialog request={request} onClose={vi.fn()} onSaved={onSaved} />);
@@ -350,14 +382,16 @@ describe("独立文件编辑器对话框", () => {
     await edit();
     fireEvent.click(screen.getAllByRole("button", { name: /^关闭$/ })[0]);
     expect(screen.getByRole("dialog", { name: "未保存的更改" })).toBeTruthy();
-    const save = screen.getByRole("button", { name: "保存并关闭" });
-    const discard = screen.getByRole("button", { name: "不保存并关闭" });
+    const guard = within(screen.getByRole("dialog", { name: "未保存的更改" }));
+    const save = guard.getByRole("button", { name: "保存" });
+    expect(guard.queryByRole("button", { name: "继续编辑" })).toBeNull();
+    const discard = guard.getByRole("button", { name: "不保存" });
     expect(save.compareDocumentPosition(discard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(close).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "继续编辑" }));
+    fireEvent.click(guard.getByRole("button", { name: "关闭" }));
     expect((screen.getByLabelText("文本编辑区域") as HTMLTextAreaElement).value).toBe("修改稿");
     fireEvent.click(screen.getAllByRole("button", { name: /^关闭$/ })[0]);
-    fireEvent.click(screen.getByRole("button", { name: "不保存并关闭" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "未保存的更改" })).getByRole("button", { name: "不保存" }));
     expect(close).toHaveBeenCalledTimes(1);
     expect(write).not.toHaveBeenCalled();
   });
@@ -368,7 +402,7 @@ describe("独立文件编辑器对话框", () => {
     render(<FileEditorDialog request={request} onClose={close} />);
     await edit();
     fireEvent.click(screen.getAllByRole("button", { name: /^关闭$/ })[0]);
-    fireEvent.click(screen.getByRole("button", { name: "保存并关闭" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "未保存的更改" })).getByRole("button", { name: "保存" }));
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", expect.stringContaining("保存失败"));
     expect((screen.getByLabelText("文本编辑区域") as HTMLTextAreaElement).value).toBe("修改稿");
     expect(close).not.toHaveBeenCalled();

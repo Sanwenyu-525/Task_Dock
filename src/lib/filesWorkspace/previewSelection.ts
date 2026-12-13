@@ -5,7 +5,7 @@
 //! 不对第一个文件做隐式预览。
 
 import type { FsEntry } from "../bridge";
-import { joinPath, samePath } from "./pathUtils";
+import { joinPath, normalizePath, samePath } from "./pathUtils";
 import { revisionOf, type PreviewRevision } from "./previewRevision";
 import { summarizeSelection } from "./selectionSummary";
 
@@ -38,6 +38,12 @@ export interface PreviewSelectionSnapshot {
   dir: string;
   target: FilePreviewTarget | null;
   summary: PreviewSelectionSummary;
+  /**
+   * 来源窗格**当次**可见文件的有序列表（排序/过滤/隐藏文件设置已生效，目录也在内，
+   * 由预览容器统一排除）。右侧面板据此生成与窗格完全一致的快速预览导航快照，
+   * 不再从目录缓存另拼一份。只读引用，调用方不得原地修改。
+   */
+  entries: readonly FsEntry[];
 }
 
 const EMPTY_SUMMARY: PreviewSelectionSummary = {
@@ -87,8 +93,18 @@ export function summarizePreviewSelection(
   let folder: PreviewSelectionSummary["folder"] = null;
   const matched: FsEntry[] = [];
 
-  for (const path of selectedPaths) {
-    const entry = visibleEntries.find((candidate) => samePath(joinPath(dirPath, candidate.name), path));
+  const pathKeys = selectedPaths.map((path) => normalizePath(path).toLowerCase());
+  const pending = new Set(pathKeys);
+  const byPath = new Map<string, FsEntry>();
+  for (const entry of visibleEntries) {
+    const key = normalizePath(joinPath(dirPath, entry.name)).toLowerCase();
+    if (!pending.delete(key)) continue;
+    byPath.set(key, entry);
+    if (pending.size === 0) break;
+  }
+
+  for (const [index, path] of selectedPaths.entries()) {
+    const entry = byPath.get(pathKeys[index]);
     if (!entry) continue;
     matched.push(entry);
     if (entry.kind === "dir" && selectedPaths.length === 1) {
@@ -119,9 +135,10 @@ export function buildPreviewSelection(
     dir: dirPath,
     target: resolvePreviewSelection(selectedPaths, visibleEntries, paneId, dirPath),
     summary: summarizePreviewSelection(selectedPaths, visibleEntries, dirPath),
+    entries: visibleEntries,
   };
 }
 
 export function emptyPreviewSelection(paneId: string, dir: string): PreviewSelectionSnapshot {
-  return { paneId, dir, target: null, summary: EMPTY_SUMMARY };
+  return { paneId, dir, target: null, summary: EMPTY_SUMMARY, entries: [] };
 }

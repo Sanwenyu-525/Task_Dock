@@ -1,13 +1,13 @@
 /**
  * @vitest-environment jsdom
  *
- * 检查器文本预览布局契约（第三轮 D1/D2 修复）：
- * - 按检查器自身宽度（container `fw-inspector`）分行，280/360px 搜索框独占整行；
- * - 输入框内部至少保留 120px 可用宽度，计数/大小写/上一处/下一处在窄档换到第二行；
- * - 520/720px 尽量合并到一行；
+ * 检查器文本预览布局契约（Tab 行合并版）：
+ * - 文档级工具（模式 / 换行·行号 / 字号 / 复制）由 `FileTextPreview` portal 到 Tab 行右端，
+ *   不再单独占内容区首行；
+ * - 搜索与编码/大小同排：搜索拿剩余宽度、输入区保底 120px，元信息不压缩、放不下整块换行；
  * - 文件信息头在检查器里压成两层（路径与 facts 同行，按剩余宽度截断）。
  *
- * jsdom 没有真实 flex/容器查询布局，这里锁住结构与 CSS 契约；真实宽度与正文高度
+ * jsdom 没有真实 flex 布局，这里锁住结构与 CSS 契约；真实宽度与正文高度
  * 由原生验收测量（docs/testing/files-workspace.md §26）。
  */
 
@@ -41,21 +41,6 @@ function rule(selector: string): string {
   return css.slice(open + 1, css.indexOf("}", open));
 }
 
-function containerBlock(width: number): string {
-  const start = css.indexOf(`@container fw-inspector (max-width: ${width}px)`);
-  expect(start).toBeGreaterThanOrEqual(0);
-  const open = css.indexOf("{", start);
-  let depth = 0;
-  for (let i = open; i < css.length; i += 1) {
-    if (css[i] === "{") depth += 1;
-    if (css[i] === "}") {
-      depth -= 1;
-      if (depth === 0) return css.slice(open + 1, i);
-    }
-  }
-  throw new Error("unclosed container block");
-}
-
 beforeEach(() => {
   bridgeMocks.fsReadText.mockReset().mockResolvedValue({
     path: "D:\\docs\\README.md",
@@ -68,28 +53,22 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe("检查器文本工具栏：按自身宽度分行", () => {
-  it("搜索排在工具栏末尾，窄档独占一行且输入区最小 120px", () => {
-    const searchRule = rule(".fw-preview-pane .fw-preview-search {");
-    expect(searchRule).toContain("order: 9");
-    expect(searchRule).toContain("max-width: none");
-    expect(rule(".fw-preview-pane .fw-preview-search .search-box {")).toContain("min-width: 120px");
+describe("检查器文本工具栏：与 Tab 同行、搜索与元信息同排", () => {
+  it("工具栏在 Tab 行不再自带首行边框/内边距，搜索与元信息合并成一行", () => {
+    // 工具栏由 `FileTextPreview` portal 进 Tab 行宿主：这里只锁「归 Tab 行管」的紧凑样式。
+    const toolbar = rule(".fw-preview-pane-tabs .fw-preview-toolbar {");
+    expect(toolbar).toContain("padding: 0");
+    expect(toolbar).toContain("border-bottom: 0");
+    expect(toolbar).toContain("background: transparent");
 
-    const narrow = containerBlock(460);
-    // 容器查询选择器必须带 `.fw-preview-pane` 前缀：preview.css 后段仍有同选择的
-    // 基础规则，特异度不足会让查询命中但样式被反压（原生 280px 已实测过）。
-    expect(narrow).toContain(".fw-preview-pane .fw-preview-search {");
-    expect(narrow).toContain("flex-basis: 100%");
-    expect(narrow).not.toMatch(/(^|\n)\s*\.fw-preview-search\s*\{/);
-
-    const narrowInput = containerBlock(340);
-    expect(narrowInput).toContain(".fw-preview-pane .fw-preview-search .search-box {");
-    expect(narrowInput).toContain("flex: 1 1 100%");
-
-    // 520/720 宽档不再强制整行，和固定控件同排；不得用 !important 或叠选择器修层叠。
-    const wide = css.slice(css.indexOf("@container fw-inspector (min-width: 461px)"));
-    expect(wide).toContain(".fw-preview-pane .fw-preview-search {");
-    expect(wide).toContain("flex-basis: 220px");
+    // 搜索与编码/大小同排：搜索吃剩余宽度，输入区保底 120px；元信息整块换行而不是截断。
+    const status = rule(".fw-preview-pane .fw-preview-text-status {");
+    expect(status).toContain("flex-wrap: wrap");
+    expect(rule(".fw-preview-pane .fw-preview-text-status .fw-preview-search {")).toContain("max-width: none");
+    expect(
+      rule(".fw-preview-pane .fw-preview-text-status .fw-preview-search .search-box {"),
+    ).toContain("min-width: 120px");
+    expect(rule(".fw-preview-pane .fw-preview-text-status .fw-preview-text-meta {")).toContain("flex-wrap: nowrap");
     expect(css).not.toContain("!important");
   });
 

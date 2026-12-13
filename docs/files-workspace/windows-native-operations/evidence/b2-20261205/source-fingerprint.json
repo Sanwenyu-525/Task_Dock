@@ -1,0 +1,16 @@
+{
+  "head": "a2a66dffe906e6fb2671420fb059125f1c5bf2f4",
+  "scope": "Current shared worktree; lib.rs also includes other sessions; not a built executable fingerprint",
+  "files": {
+    "src-tauri/src/file_workspace/clipboard_export.rs": "f98609141ae50cb70a8832efd3638174303e03e3218918e782d887ec65294860",
+    "src-tauri/src/file_workspace/mod.rs": "a62a45aa3125319b361f75ed49d7f2fdac071082d4431c27b0593266d3201566",
+    "src-tauri/src/commands/file_workspace.rs": "b642f0c269959cb016e80fe3e4aebb7446ed60ed3d020ae41a8999027404a7c1",
+    "src-tauri/src/lib.rs": "b265b5392457b14251ffb59054d0d92577f6d8ae6d950c981ebdcc5019966a38",
+    "src/lib/filesWorkspace/systemFileClipboard.ts": "69d9c7c3c36bd44640c1cf9474d382c3f8e5ef8da9365e411f2c1ba52a68199b",
+    "src/lib/filesWorkspace/systemFileClipboard.test.ts": "062f199ef1c2e3ba4b4869c77069c194eae58f0b27439634814bd298e92dd5c2",
+    "src/components/files/FilePane.tsx": "614b5a2ed474d8aa3eae457ef1352d61e9ec2be78b7b1d7397a8d6dee52aa170",
+    "src/components/files/FilePane.contextMenuClose.test.tsx": "80b8654f06ef920d3b96b071f435d563bd29db47863931200b68f38027d81700",
+    "src/locales/en-US/files-navigation.ts": "eacfd48876674708ec6edca1a1ce12e5de43220d4d2456b98f4bb1580075d4fb",
+    "src/locales/zh-CN/files-navigation.ts": "3cb38fe5640f04569f5a0ca0032671acec7d9811107338e9a4427f66dd6b7749"
+  }
+}

@@ -116,7 +116,7 @@
 
 - 搜索/筛选生效且 `hasMore=true` 时，复用 `FileSearchSessionController` +
   `searchWorkspace`，以当前目录为唯一来源、`maxDepth=0`，按 `fs_list_dir` 分页遍历；
-- 条件映射：关键字 → `query`；类别筛选 → `category`；「大文件」→ `minSize=50MB`；
+- 条件映射：关键字 → `query`；类别筛选 → `category`；「大文件」→ `minSize=50MB`，仅满足大小条件的普通文件计入结果上限；
   「最近」→ `modifiedWithinDays=7`；隐藏态 → `includeHidden`；
 - 结果上限 `PANE_SEARCH_MAX_RESULTS`（20,000）：达到上限必须显示「结果不完整」，
   禁止静默截断；`failedDirs > 0` 同样显示「搜索不完整」；

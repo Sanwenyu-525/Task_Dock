@@ -548,6 +548,108 @@ describe("RecycleWorkspaceView 清空范围", () => {
 });
 
 describe("RecycleWorkspaceView 任务状态", () => {
+  it("清空进度按磁盘计数，索引快照不冒充剩余项；只接管当前清空任务且离页交还队列", async () => {
+    bridge.recycleStats.mockResolvedValue(stats({ items: 1917, files: 1916 }));
+    const onInlineJobChange = vi.fn();
+    const { unmount } = render(<RecycleWorkspaceView onInlineJobChange={onInlineJobChange} />);
+    await screen.findByText(/1,917 项/);
+    act(() => jobListener?.(job({ id: "restore", kind: "restore", status: "running" })));
+    expect(onInlineJobChange).not.toHaveBeenCalledWith("restore");
+    act(() => jobListener?.(job({ id: "restore", kind: "restore", status: "completed" })));
+    act(() => jobListener?.(job({ status: "running", done: 1, ok: 1 })));
+    expect(await screen.findByText("索引快照 · 清空后刷新")).toBeTruthy();
+    expect(screen.getByText(/清空任务（按磁盘） · 已处理 1\/2 · 成功 1/)).toBeTruthy();
+    expect(onInlineJobChange).toHaveBeenLastCalledWith("job-1");
+    act(() => jobListener?.(job({ status: "cancelling", cancelRequested: true, done: 1, ok: 1 })));
+    expect(onInlineJobChange).toHaveBeenLastCalledWith("job-1");
+    act(() => jobListener?.(job({ status: "cancelled", done: 1, ok: 1 })));
+    expect(onInlineJobChange).toHaveBeenLastCalledWith(null);
+    act(() => jobListener?.(job({ id: "job-2" })));
+    expect(onInlineJobChange).toHaveBeenLastCalledWith("job-2");
+    unmount();
+    expect(onInlineJobChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it("清空启动回包晚于终态时不能复活排队任务，提交期间不能重复清空", async () => {
+    let resolveStart!: (value: FileJobSnapshot) => void;
+    bridge.recycleEmpty.mockReturnValueOnce(new Promise<FileJobSnapshot>((resolve) => { resolveStart = resolve; }));
+    render(<RecycleWorkspaceView />);
+    const empty = await screen.findByRole<HTMLButtonElement>("button", { name: "清空回收站" });
+    await waitFor(() => expect(empty.disabled).toBe(false));
+    fireEvent.click(empty);
+    fireEvent.click(screen.getByRole("checkbox", { name: "我已知晓此操作不可恢复" }));
+    fireEvent.click(screen.getByRole("button", { name: "确认清空" }));
+    expect(empty.disabled).toBe(true);
+    act(() => jobListener?.(job({ status: "completed", done: 2, ok: 2 })));
+    await act(async () => { resolveStart(job()); });
+    expect(screen.getByText(/成功 2 · 失败 0/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "取消排队任务" })).toBeNull();
+    expect(bridge.recycleEmpty).toHaveBeenCalledTimes(1);
+  });
+
+  it("取消回执保留已进展的成功数，迟到的进度不能撤销取消请求", async () => {
+    let resolveCancel!: (value: boolean) => void;
+    bridge.fsJobCancel.mockReturnValueOnce(new Promise<boolean>((resolve) => { resolveCancel = resolve; }));
+    render(<RecycleWorkspaceView />);
+    await screen.findByRole("option", { name: /a\.txt/ });
+    act(() => jobListener?.(job({ status: "running" })));
+    fireEvent.click(screen.getByRole("button", { name: "取消任务" }));
+    act(() => jobListener?.(job({ status: "running", done: 1, ok: 1 })));
+    await act(async () => { resolveCancel(true); });
+    act(() => jobListener?.(job({ status: "running", done: 1, ok: 1 })));
+    expect(screen.getByText(/正在取消：成功 1 · 失败 0 · 未处理 1/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "取消任务" })).toBeNull();
+  });
+
+  it("先收到真实终态后再收到取消回执、旧进度或重复终态，不回退也不重复刷新", async () => {
+    let resolveCancel!: (value: boolean) => void;
+    bridge.fsJobCancel.mockReturnValueOnce(new Promise<boolean>((resolve) => { resolveCancel = resolve; }));
+    render(<RecycleWorkspaceView />);
+    await screen.findByRole("option", { name: /a\.txt/ });
+    bridge.recycleList.mockClear();
+    act(() => jobListener?.(job({ status: "running", done: 1, ok: 1 })));
+    fireEvent.click(screen.getByRole("button", { name: "取消任务" }));
+    const finished = job({ status: "completed", done: 2, ok: 2 });
+    act(() => jobListener?.(finished));
+    await act(async () => { resolveCancel(true); });
+    act(() => jobListener?.(job({ status: "running" })));
+    expect(screen.getByText(/成功 2 · 失败 0/)).toBeTruthy();
+    act(() => jobListener?.(finished));
+    expect(bridge.recycleList).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/正在取消/)).toBeNull();
+  });
+
+  it("首屏仍在读取时收到终态，旧首页和旧统计都不能盖回新索引", async () => {
+    let oldList!: (value: RecyclePage) => void;
+    let oldStats!: (value: RecycleStats) => void;
+    bridge.recycleList.mockReturnValueOnce(new Promise<RecyclePage>((resolve) => { oldList = resolve; }));
+    bridge.recycleStats.mockReturnValueOnce(new Promise<RecycleStats>((resolve) => { oldStats = resolve; }));
+    const empty = stats({ items: 0, files: 0, folders: 0, knownBytes: 0, volumes: [] });
+    bridge.recycleStats.mockResolvedValue(empty);
+    bridge.recycleList.mockResolvedValue({ items: [], total: 0, offset: 0, limit: 400, stats: empty, queryMs: 1 });
+    render(<RecycleWorkspaceView />);
+    await waitFor(() => expect(bridge.recycleList).toHaveBeenCalledTimes(1));
+    act(() => jobListener?.(job({ status: "completed", done: 2, ok: 2 })));
+    await screen.findByText(/^0 项 · 0 个文件/);
+    expect(bridge.recycleList).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      oldList({ items: [item("stale")], total: 1, offset: 0, limit: 400, stats: stats(), queryMs: 9 });
+      oldStats(stats({ items: 1917 }));
+    });
+    expect(screen.getByText(/^0 项 · 0 个文件/)).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /stale\.txt/ })).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "清空回收站" }).disabled).toBe(true);
+  });
+
+  it("暂停不是成功，失败原因仅展示一次", async () => {
+    render(<RecycleWorkspaceView />);
+    await screen.findByRole("option", { name: /a\.txt/ });
+    act(() => jobListener?.(job({ kind: "restore", status: "paused" })));
+    expect(screen.getByText("恢复任务 · 已暂停")).toBeTruthy();
+    act(() => jobListener?.(job({ kind: "restore", status: "failed", failed: 1, message: "磁盘已离线" })));
+    expect(await screen.findByText("恢复任务 · 失败：成功 0 · 失败 1 · 磁盘已离线")).toBeTruthy();
+  });
+
   it("pending 可取消；取消受理后进入 cancelling 不再显示取消按钮", async () => {
     render(<RecycleWorkspaceView />);
     await screen.findByRole("button", { name: "清空回收站" });
@@ -610,7 +712,7 @@ describe("RecycleWorkspaceView 任务状态", () => {
     expect(await screen.findByText(/部分项目已永久删除/)).toBeTruthy();
     expect(screen.getByText("索引待更新 1 卷")).toBeTruthy();
     // 仍是取消态，不能落到「成功 x · 失败 y · 跳过 z」的完成文案。
-    expect(screen.queryByText(/^清空任务 · 成功 0 · 失败 0 · 跳过 1$/)).toBeNull();
+    expect(screen.queryByText(/^清空任务（按磁盘） · 成功 0 · 失败 0 · 跳过 1$/)).toBeNull();
   });
 
   it("部分失败显示部分完成结果，不冒充成功也不弹成功提示", async () => {
@@ -623,7 +725,7 @@ describe("RecycleWorkspaceView 任务状态", () => {
     );
 
     expect(await screen.findByText(/部分完成：成功 1 · 失败 1 · 跳过 0/)).toBeTruthy();
-    expect(screen.queryByText("清空任务 · 成功 1 · 失败 1 · 跳过 0")).toBeNull();
+    expect(screen.queryByText("清空任务（按磁盘） · 成功 1 · 失败 1 · 跳过 0")).toBeNull();
     expect(useUiStore.getState().toasts).toHaveLength(0);
   });
 
@@ -649,7 +751,7 @@ describe("RecycleWorkspaceView 任务状态", () => {
     const failures = await screen.findByText("1 项失败");
     expect(failures.getAttribute("data-tip")).toContain("INDEX_UPDATE_FAILED");
     expect(screen.getByText(/部分完成：成功 1 · 失败 1/)).toBeTruthy();
-    expect(screen.queryByText("清空任务 · 成功 1 · 失败 1 · 跳过 0")).toBeNull();
+    expect(screen.queryByText("清空任务（按磁盘） · 成功 1 · 失败 1 · 跳过 0")).toBeNull();
   });
 
   it("终态停止轮询并刷新首页统计与列表", async () => {

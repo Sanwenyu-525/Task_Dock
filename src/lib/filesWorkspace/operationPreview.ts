@@ -16,7 +16,7 @@ export function shouldPreviewTransfer(count: number, effect: "copy" | "move"): b
 
 /**
  * 是否必须先跑递归预演。顶层路径数量只用于快速放行小批量；**只要有一个目录**
- * 就必须交给 Rust `preview_transfer` 递归扫描，不能用一个顶层目录绕过门槛。
+ * 就必须交给 Rust `preview_transfer` 递归扫描；探测结果缺项或无法确认源存在时也走预演。
  */
 export async function needsRecursivePreview(
   paths: readonly string[],
@@ -25,7 +25,7 @@ export async function needsRecursivePreview(
   if (shouldPreviewTransfer(paths.length, effect)) return true;
   if (paths.length === 0) return false;
   const stats = await fsStat([...paths]);
-  return stats.some((stat) => stat.exists && stat.kind === "dir");
+  return stats.length !== paths.length || stats.some((stat) => !stat.exists || stat.kind === "dir");
 }
 
 /**

@@ -10,7 +10,7 @@
  * - LRU 有界且活跃标签受保护；关闭标签经 prune 释放缓存；网格模式按行/列恢复。
  */
 
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 afterEach(() => {
@@ -318,6 +318,67 @@ describe("滚动锚点恢复", () => {
     expect(offset.style.top).toBe(`${TOP_PAD}px`);
   });
 });
+
+describe("外部拖入成功定位", () => {
+  it("新建回执把已可见的行移到视口中线，不移动选择", async () => {
+    const dirPath = "D:\\new-centered";
+    const picked = dirPath + "\\file-004.txt";
+    const created = dirPath + "\\file-010.txt";
+    const props = { ...baseProps, entries: many, dirPath, viewMode: "list" as const, selectedPaths: new Set([picked]) };
+    const view = render(<FileList {...props} />);
+    const body = bodyOf(view.container);
+    Object.defineProperty(body, "clientHeight", { configurable: true, value: 356 });
+    scrollAndRemember(view, 68);
+    const rowTop = HEAD_H + TOP_PAD + 10 * LIST_ROW_H;
+    expect(rowTop).toBeGreaterThanOrEqual(body.scrollTop + HEAD_H);
+    expect(rowTop + LIST_ROW_H).toBeLessThanOrEqual(body.scrollTop + body.clientHeight);
+
+    const savedDropPaths = [created];
+    view.rerender(<FileList {...props} savedDropPaths={savedDropPaths} centerSavedPath />);
+    expect(scrollOf(view.container)).toBe(TOP_PAD + 10 * LIST_ROW_H - (356 - HEAD_H - LIST_ROW_H) / 2);
+    fireEvent.scroll(body);
+    const row = (path: string) => Array.from(view.container.querySelectorAll<HTMLElement>("[data-fw-path]"))
+      .find((node) => node.dataset.fwPath === path);
+    await waitFor(() => expect(row(created)?.dataset.fwDropSaved).toBe("true"));
+    expect(row(created)?.getAttribute("aria-selected")).toBe("false");
+    expect(row(picked)?.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("滚动到虚拟列表中尚未渲染的文件，只短亮成功条目，不改变选区", async () => {
+    const dirPath = "D:\\drop-feedback";
+    const originalSelection = dirPath + "\\file-002.txt";
+    const targetPath = dirPath + "\\file-048.txt";
+    const savedDropPaths = [targetPath];
+    const props = {
+      ...baseProps,
+      entries: many,
+      dirPath,
+      viewMode: "list" as const,
+      selectedPaths: new Set([originalSelection]),
+    };
+    const view = render(<FileList {...props} />);
+    const row = (path: string) => Array.from(
+      view.container.querySelectorAll<HTMLElement>("[data-fw-path]"),
+    ).find((node) => node.dataset.fwPath === path);
+
+    expect(row(originalSelection)?.getAttribute("aria-selected")).toBe("true");
+    expect(row(targetPath)).toBeUndefined();
+
+    view.rerender(<FileList {...props} savedDropPaths={savedDropPaths} />);
+    expect(scrollOf(view.container)).toBeGreaterThan(0);
+    // jsdom does not generate a scroll event for programmatic scrollTop changes.
+    fireEvent.scroll(bodyOf(view.container));
+    await waitFor(() => expect(row(targetPath)?.dataset.fwDropSaved).toBe("true"));
+    expect(row(targetPath)?.getAttribute("aria-selected")).toBe("false");
+    expect(view.container.querySelectorAll("[data-fw-drop-saved]")).toHaveLength(1);
+
+    view.rerender(<FileList {...props} />);
+    expect(row(targetPath)?.dataset.fwDropSaved).toBeUndefined();
+    fireEvent.scroll(bodyOf(view.container), { target: { scrollTop: 0 } });
+    await waitFor(() => expect(row(originalSelection)?.getAttribute("aria-selected")).toBe("true"));
+  });
+});
+
 
 describe("缓存容量与释放", () => {
   it("LRU 有界：超容量淘汰非活跃会话，活跃标签位置受保护", () => {

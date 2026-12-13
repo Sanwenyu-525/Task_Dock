@@ -21,7 +21,7 @@ pub struct JobEntryResult {
 #[serde(rename_all = "camelCase")]
 pub struct JobSnapshot {
     pub id: String,
-    /// copy | move | rename | delete | delete_permanent | restore | purge | empty
+    /// copy | move | rename | delete | delete_permanent | restore | purge | empty | compress | extract
     pub kind: String,
     /// pending | running | paused | cancelling | completed | partial | failed | cancelled
     pub status: String,
@@ -53,17 +53,26 @@ pub struct JobSnapshot {
     /// Mixed conflict decisions require a fresh confirmation, not queue retry.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retry_requires_review: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_undo_delete: Option<bool>,
 }
 
 pub struct JobInner {
     pub(crate) snapshot: Mutex<JobSnapshot>,
     /// 完整路径只供按需 IPC 查询，不放入广播事件；最多 500 项，随任务历史淘汰。
     pub(crate) report: Mutex<Option<crate::file_workspace::FsOpReport>>,
+    /// 完整归档产物仅供按需查询，不进入任务快照广播，随任务历史淘汰。
+    pub(crate) archive_result: Mutex<Option<crate::file_workspace::archive::FsArchiveResult>>,
+    pub(crate) delete_proofs: Mutex<Vec<super::undo_delete::DeleteProof>>,
     pub(crate) cancel: AtomicBool,
     pub(crate) executing_cancelable: bool,
     /// 运行中任务的协作式暂停标志；worker 在条目/批次边界等待恢复。
     pub(crate) paused: Mutex<bool>,
     pub(crate) pause_signal: Condvar,
+    /// 仅工作篮的新文件回执，随作业历史释放，不放入快照或事件。
+    pub(crate) created_files: Mutex<HashMap<String, String>>,
+    /// 工作篮回填作业 ID 失败时保留进程内归属，直到注册表淘汰该终态作业。
+    pub(crate) unattached_batch: std::sync::OnceLock<String>,
     /// 失败项重试计划；终态后仍保留，直到任务被注册表淘汰。
     pub(crate) retry_plan: Mutex<Option<RetryPlan>>,
     /// 终态通知：让同步等待方（资源清理面板）不必轮询。
@@ -77,9 +86,43 @@ pub struct JobHandle {
 }
 
 impl JobHandle {
+    pub(crate) fn record_created_file(&self, entry: &crate::file_workspace::FsEntryReport) {
+        if entry.status != "ok" {
+            return;
+        }
+        if let Some(path) = &entry.target {
+            if let Some(identity) =
+                crate::file_workspace::transfer_identity(std::path::Path::new(path))
+            {
+                self.inner
+                    .created_files
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(path.clone(), identity);
+            }
+        }
+    }
+
+    pub(crate) fn created_file_identity(&self, path: &str) -> Option<String> {
+        self.inner
+            .created_files
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(path)
+            .cloned()
+    }
+
     pub fn report(&self) -> Option<crate::file_workspace::FsOpReport> {
         self.inner
             .report
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    pub fn archive_result(&self) -> Option<crate::file_workspace::archive::FsArchiveResult> {
+        self.inner
+            .archive_result
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
@@ -192,8 +235,14 @@ impl JobHandle {
                 s.phase = "done".into();
                 s.cancelable = false;
                 s.finished_ms = chrono::Utc::now().timestamp_millis();
+                if s.kind == "empty" {
+                    s.message = Some("清空在排队时取消，未执行删除".into());
+                }
             } else {
                 s.status = "cancelling".into();
+                if s.kind == "empty" {
+                    s.message = Some("已请求取消清空，等待当前卷结果；已删除的项目无法恢复".into());
+                }
             }
         });
         if wake_paused {
@@ -213,6 +262,10 @@ impl JobHandle {
     pub fn pause(&self) -> bool {
         let mut changed = false;
         self.update(|s| {
+            // 清空由独立的 Windows 子进程执行；阻塞父进程轮询并不能暂停删除。
+            if s.kind == "empty" {
+                return;
+            }
             if s.status != "running" || !s.cancelable || self.cancel_requested() {
                 return;
             }
@@ -324,6 +377,21 @@ impl JobRegistry {
             jobs.remove(&victim);
         }
         id
+    }
+
+    pub(crate) fn unattached_jobs(&self, batch_id: &str) -> Vec<JobHandle> {
+        self.jobs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .filter(|job| {
+                job.inner
+                    .unattached_batch
+                    .get()
+                    .is_some_and(|owner| owner == batch_id)
+            })
+            .cloned()
+            .collect()
     }
 
     pub fn get(&self, id: &str) -> Option<JobHandle> {

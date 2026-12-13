@@ -40,6 +40,22 @@ describe("buildBatchRenamePreview", () => {
     expect(preview.map((item) => item.newName)).toEqual(["09.png", "10.png", "11.png"]);
   });
 
+  it.each([
+    { start: -1, digits: 3 },
+    { start: 0.5, digits: 3 },
+    { start: Number.MAX_SAFE_INTEGER, digits: 3 },
+    { start: 1, digits: 2.5 },
+    { start: 1, digits: 13 },
+    { start: 1, digits: 1_000_000_000 },
+  ])("序号参数非法时阻止整批执行：%j", ({ start, digits }) => {
+    const preview = buildBatchRenamePreview(
+      paths,
+      { ...DEFAULT_BATCH_RENAME_OPTIONS, mode: "sequence", start, digits },
+      [],
+    );
+    expect(preview.map((item) => item.status)).toEqual(["invalid", "invalid", "invalid"]);
+  });
+
   it("大小写-only 改名允许执行；目标与源同一个文件不算外部冲突", () => {
     const preview = buildBatchRenamePreview(
       ["D:\\dir\\A.txt"],
@@ -48,6 +64,17 @@ describe("buildBatchRenamePreview", () => {
     );
     expect(preview[0].newName).toBe("a.txt");
     expect(preview[0].status).toBe("ok");
+  });
+
+  it("同一 Windows 路径的斜杠写法不改变大小写改名或目标冲突判断", () => {
+    const options = { ...DEFAULT_BATCH_RENAME_OPTIONS, mode: "lower" as const };
+    const same = buildBatchRenamePreview(["D:/dir/A.txt"], options, ["d:\\dir\\A.txt"]);
+    expect(same[0].status).toBe("ok");
+
+    const conflict = buildBatchRenamePreview(["D:\\dir\\image.png"], DEFAULT_BATCH_RENAME_OPTIONS, [
+      "d:/dir/Character_image.png",
+    ]);
+    expect(conflict[0].status).toBe("conflict");
   });
 
   it("目标已存在为冲突，不静默覆盖", () => {

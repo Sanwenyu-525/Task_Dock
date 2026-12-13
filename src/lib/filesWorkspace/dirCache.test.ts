@@ -12,11 +12,13 @@ vi.mock("../../lib/bridge", () => bridgeMocks);
 
 import {
   DIR_LOAD_LIMIT,
+  DIR_WATCH_PAGING_OVERLAP,
   ensureDir,
   getDirState,
   loadDir,
   loadMore,
   loadAllDir,
+  refreshDir,
   reloadIfChanged,
   subscribeDir,
   invalidateDirs,
@@ -136,6 +138,115 @@ describe("LRU 与订阅", () => {
 });
 
 describe("目录签名轮询去重", () => {
+  it("旧轮询报告目录缺失时，不覆盖其后成功刷新的列表", async () => {
+    const path = "D:\\poll-old-missing";
+    loadDir(path, false);
+    pending.shift()!.resolve(listing(path, ["before"]));
+    await vi.waitFor(() => expect(getDirState(path, false).signatureModifiedMs).toBe(1));
+
+    let finishProbe!: (value: unknown) => void;
+    bridgeMocks.fsDirSignature.mockImplementationOnce(() => new Promise(resolve => { finishProbe = resolve; }));
+    reloadIfChanged(path, false);
+
+    loadDir(path, false, true);
+    pending.shift()!.resolve(listing(path, ["recreated"]));
+    await vi.waitFor(() => expect(getDirState(path, false).listing?.[0]?.name).toBe("recreated"));
+    finishProbe({ exists: false, isDir: false, modifiedMs: null });
+    await Promise.resolve();
+    expect(getDirState(path, false).error).toBeNull();
+  });
+
+  it("同一列表下，新探测先返回后不采纳迟到的初始目录签名", async () => {
+    const path = "D:\\signature-out-of-order";
+    let finishOld!: (value: unknown) => void;
+    bridgeMocks.fsDirSignature.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }));
+    loadDir(path, false);
+    pending.shift()!.resolve(listing(path, ["current"]));
+    await vi.waitFor(() => expect(getDirState(path, false).loading).toBe(false));
+    expect(finishOld).toBeTypeOf("function");
+    expect(getDirState(path, false).signatureModifiedMs).toBeNull();
+
+    bridgeMocks.fsDirSignature.mockResolvedValueOnce({ exists: true, isDir: true, modifiedMs: 9 });
+    reloadIfChanged(path, false);
+    await vi.waitFor(() => expect(getDirState(path, false).signatureModifiedMs).toBe(9));
+    finishOld({ exists: false, isDir: false, modifiedMs: null });
+    await Promise.resolve();
+    expect(getDirState(path, false)).toMatchObject({ signatureModifiedMs: 9, error: null });
+  });
+
+  it("当前轮询确认目录缺失时仍报告错误", async () => {
+    const path = "D:\\poll-current-missing";
+    loadDir(path, false);
+    pending.shift()!.resolve(listing(path, ["before"]));
+    await vi.waitFor(() => expect(getDirState(path, false).signatureModifiedMs).toBe(1));
+    bridgeMocks.fsDirSignature.mockResolvedValueOnce({ exists: false, isDir: false, modifiedMs: null });
+    reloadIfChanged(path, false);
+    await vi.waitFor(() => expect(getDirState(path, false).error).toBe("DIR_MISSING"));
+  });
+
+
+  it("轮询读取失败后，同一新签名仍可重试并更新列表", async () => {
+    const path = "D:\\poll-retry-same-signature";
+    const clock = vi.spyOn(Date, "now").mockReturnValue(4000);
+    loadDir(path, false);
+    pending.shift()!.resolve(listing(path, ["before"]));
+    await vi.waitFor(() => expect(getDirState(path, false).signatureModifiedMs).toBe(1));
+
+    bridgeMocks.fsDirSignature.mockResolvedValue({ exists: true, isDir: true, modifiedMs: 9 });
+    reloadIfChanged(path, false);
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    expect(getDirState(path, false).signatureModifiedMs).toBe(1);
+    pending.shift()!.reject(new Error("transient listing failure"));
+    await vi.waitFor(() => expect(getDirState(path, false).loading).toBe(false));
+    expect(getDirState(path, false).error).toBe("transient listing failure");
+    expect(getDirState(path, false).listing?.[0]?.name).toBe("before");
+    expect(getDirState(path, false).signatureModifiedMs).toBe(1);
+
+    clock.mockReturnValue(7001);
+    reloadIfChanged(path, false);
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    pending.shift()!.resolve(listing(path, ["after"]));
+    await vi.waitFor(() => expect(getDirState(path, false)).toMatchObject({
+      signatureModifiedMs: 9,
+      error: null,
+      listing: [{ name: "after" }],
+    }));
+  });
+
+  it("目录以原签名恢复后，即使首次重读失败也继续重试", async () => {
+    const path = "D:\\poll-missing-same-signature";
+    const clock = vi.spyOn(Date, "now").mockReturnValue(4000);
+    loadDir(path, false);
+    pending.shift()!.resolve(listing(path, ["before"]));
+    await vi.waitFor(() => expect(getDirState(path, false).signatureModifiedMs).toBe(1));
+
+    bridgeMocks.fsDirSignature.mockResolvedValueOnce({ exists: false, isDir: false, modifiedMs: null });
+    reloadIfChanged(path, false);
+    await vi.waitFor(() => expect(getDirState(path, false).error).toBe("DIR_MISSING"));
+    expect(pending).toHaveLength(0);
+
+    clock.mockReturnValue(7001);
+    reloadIfChanged(path, false);
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    pending.shift()!.reject(new Error("transient recovery failure"));
+    await vi.waitFor(() => expect(getDirState(path, false).loading).toBe(false));
+    expect(getDirState(path, false).error).toBe("transient recovery failure");
+    expect(getDirState(path, false).listing?.[0]?.name).toBe("before");
+
+    clock.mockReturnValue(10002);
+    reloadIfChanged(path, false);
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    pending.shift()!.resolve(listing(path, ["after"]));
+    await vi.waitFor(() => expect(getDirState(path, false)).toMatchObject({
+      signatureModifiedMs: 1, error: null, listing: [{ name: "after" }],
+    }));
+
+    clock.mockReturnValue(13003);
+    reloadIfChanged(path, false);
+    await Promise.resolve();
+    expect(pending).toHaveLength(0);
+  });
+
   it("同一目录 3 秒内的重复探测只发一次 IPC", async () => {
     const path = "D:\\poll-dedupe";
     loadDir(path, false);
@@ -187,6 +298,91 @@ describe("loadMore 翻页契约（nextOffset + 停滞保护）", () => {
     expect(state.diskScanned).toBe(5);
   });
 
+  it("终页同名重叠不标完整，保留旧清单并从刷新后的偏移重新分页", async () => {
+    const path = "D:\\manual-overlap";
+    let refreshed = false;
+    bridgeMocks.fsListDir.mockImplementation(async (_p: string, _h: boolean, offset: number) => {
+      if (!refreshed) {
+        return offset === 0
+          ? listing(path, ["a", "b"], true, 2)
+          : listing(path, ["b", "c"], false, 4);
+      }
+      return offset === 0
+        ? listing(path, ["new", "a", "b"], true, 3)
+        : listing(path, ["B", "c"], false, 5);
+    });
+
+    loadDir(path, false);
+    await vi.waitFor(() => expect(getDirState(path, false).listing?.map((e) => e.name)).toEqual(["a", "b"]));
+    loadMore(path, false);
+    await vi.waitFor(() => expect(getDirState(path, false)).toMatchObject({
+      error: DIR_WATCH_PAGING_OVERLAP,
+      truncated: true,
+      hasMore: false,
+      diskScanned: 2,
+    }));
+    expect(getDirState(path, false).listing?.map((e) => e.name)).toEqual(["a", "b"]);
+
+    const calls = bridgeMocks.fsListDir.mock.calls.length;
+    loadMore(path, false);
+    expect(bridgeMocks.fsListDir.mock.calls).toHaveLength(calls);
+
+    refreshed = true;
+    loadDir(path, false, true);
+    await vi.waitFor(() => expect(getDirState(path, false)).toMatchObject({
+      error: null,
+      watchPagingInvalidated: false,
+      hasMore: true,
+      diskScanned: 3,
+    }));
+    expect(bridgeMocks.fsListDir).toHaveBeenLastCalledWith(path, false, 0);
+    loadMore(path, false);
+    await vi.waitFor(() => expect(getDirState(path, false)).toMatchObject({
+      error: null,
+      truncated: false,
+      hasMore: false,
+      diskScanned: 5,
+    }));
+    expect(bridgeMocks.fsListDir).toHaveBeenLastCalledWith(path, false, 3);
+    expect(getDirState(path, false).listing?.map((e) => e.name)).toEqual(["new", "a", "b", "B", "c"]);
+  });
+
+  it.each([true, false])("空可见页主动刷新遵循磁盘偏移（还有后续：%s）", async (hasMore) => {
+    const path = "D:\\empty-visible-refresh-" + hasMore;
+    const scanned = hasMore ? 16_000 : 0;
+    bridgeMocks.fsListDir
+      .mockResolvedValueOnce(listing(path, ["old.txt"], false, 1))
+      .mockResolvedValueOnce(listing(path, [], hasMore, scanned));
+    loadDir(path, false);
+    await vi.waitFor(() => expect(getDirState(path, false).listing?.map((e) => e.name)).toEqual(["old.txt"]));
+
+    await expect(refreshDir(path, false, true)).resolves.toBe(true);
+    expect(bridgeMocks.fsListDir).toHaveBeenLastCalledWith(path, false, 0);
+    expect(getDirState(path, false)).toMatchObject({
+      listing: [],
+      hasMore,
+      truncated: hasMore,
+      diskScanned: scanned,
+      error: null,
+    });
+
+    const before = bridgeMocks.fsListDir.mock.calls.length;
+    if (hasMore) bridgeMocks.fsListDir.mockResolvedValueOnce(listing(path, ["visible.txt"], false, scanned + 1));
+    loadMore(path, false);
+    if (!hasMore) {
+      expect(bridgeMocks.fsListDir.mock.calls).toHaveLength(before);
+      return;
+    }
+
+    expect(bridgeMocks.fsListDir).toHaveBeenLastCalledWith(path, false, scanned);
+    await vi.waitFor(() => expect(getDirState(path, false).listing?.map((e) => e.name)).toEqual(["visible.txt"]));
+    expect(getDirState(path, false)).toMatchObject({
+      hasMore: false,
+      truncated: false,
+      diskScanned: scanned + 1,
+    });
+  });
+
   it("跨 8000/16000/24000 边界的多页并集不重不漏", async () => {
     const path = "D:\\big-dir";
     const plan: Record<number, { names: string[]; nextOffset: number; hasMore: boolean }> = {
@@ -235,6 +431,21 @@ describe("loadMore 翻页契约（nextOffset + 停滞保护）", () => {
 });
 
 describe("loadAllDir（Ctrl+A 全目录）", () => {
+  it("缓存含漏读时不冒充全选，重新读取完整后才返回选择", async () => {
+    const path = "D:\\partial-select";
+    bridgeMocks.fsListDir.mockResolvedValue({ ...listing(path, ["a.txt"], false, 2), skippedUnreadable: 1 });
+    loadDir(path, false);
+    await vi.waitFor(() => expect(getDirState(path, false).loading).toBe(false));
+
+    await expect(loadAllDir(path, false)).rejects.toThrow("未执行全选");
+    expect(getDirState(path, false)).toMatchObject({ hasMore: false, truncated: true, error: null });
+    expect(getDirState(path, false).listing?.map((entry) => entry.name)).toEqual(["a.txt"]);
+
+    bridgeMocks.fsListDir.mockResolvedValue(listing(path, ["a.txt", "b.txt"], false, 2));
+    expect((await loadAllDir(path, false)).paths).toEqual(["D:\\partial-select\\a.txt", "D:\\partial-select\\b.txt"]);
+    expect(getDirState(path, false).truncated).toBe(false);
+  });
+
   it("根目录 C:\\ 的路径键由 joinPath 生成，不拼接双反斜杠", async () => {
     bridgeMocks.fsListDir.mockResolvedValue(listing("C:\\", ["a.txt", "dir"], false, 2));
     const result = await loadAllDir("C:\\", false);

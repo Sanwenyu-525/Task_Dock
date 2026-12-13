@@ -24,6 +24,9 @@ export function parentOf(raw: string): string | null {
   const p = normalizePath(raw);
   if (!p) return null;
   if (/^[a-zA-Z]:\\?$/.test(p)) return null;
+  // A network share is the filesystem root; the bare server is not a directory.
+  const unc = p.replace(/^\\\\\?\\UNC\\/i, "\\\\");
+  if (/^\\\\[^\\]+\\[^\\]+$/.test(unc)) return null;
   const idx = p.lastIndexOf("\\");
   if (idx <= 0) return null;
   const parent = p.slice(0, idx);
@@ -47,9 +50,7 @@ export function samePath(a: string, b: string): boolean {
 
 /** inner 是否位于 outer 之内（严格子路径）。 */
 export function isSubPath(outer: string, inner: string): boolean {
-  const o = normalizePath(outer).toLowerCase();
-  const i = normalizePath(inner).toLowerCase();
-  return i.startsWith(`${o}\\`);
+  return !samePath(outer, inner) && isSameOrChildPath(outer, inner);
 }
 
 /**

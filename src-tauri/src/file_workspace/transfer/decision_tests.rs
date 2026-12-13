@@ -106,3 +106,43 @@ fn transfer_decisions_reject_duplicate_target_overwrite_and_unlisted_source() {
     assert!(TransferDecisions::new(&[one], &[foreign]).is_err());
     fs::remove_dir_all(&root).unwrap();
 }
+
+#[cfg(windows)]
+#[test]
+fn copy_skip_preserves_target_created_while_file_is_staged() {
+    use crate::file_workspace::{stage, transfer};
+    use std::cell::RefCell;
+
+    let root = std::env::temp_dir().join(format!("taskdock-fw-copy-race-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&root).unwrap();
+    let source = root.join("source.txt");
+    let target = root.join("target.txt");
+    fs::write(&source, b"original source").unwrap();
+
+    let competing_write = RefCell::new(None);
+    let never_cancel = || {
+        // The first poll is before staging. Later polls can observe the
+        // operation's private data file before the final no-replace commit.
+        let data_exists = fs::read_dir(&root).ok().into_iter().flatten().flatten().any(|entry| {
+            entry.file_name().to_string_lossy().starts_with(stage::STAGE_PREFIX)
+                && entry.path().join(stage::DATA_FILE).is_file()
+        });
+        let has_write = competing_write.borrow().is_some();
+        if !has_write && data_exists {
+            *competing_write.borrow_mut() = Some(fs::write(&target, b"late target"));
+        }
+        false
+    };
+    let result = transfer::copy_file_guarded(&source, &target, Conflict::Skip, &never_cancel, None);
+
+    competing_write.into_inner().expect("poll observed the staged data").unwrap();
+    let error = result.expect_err("a late target must not be replaced");
+    assert_eq!(error.code, transfer::FS_OP_CONFLICT);
+    assert_eq!(error.stage, "transfer");
+    assert_eq!(fs::read(&source).unwrap(), b"original source");
+    assert_eq!(fs::read(&target).unwrap(), b"late target");
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 2, "staging is cleaned up");
+    fs::remove_file(&source).unwrap();
+    fs::remove_file(&target).unwrap();
+    fs::remove_dir(&root).unwrap();
+}

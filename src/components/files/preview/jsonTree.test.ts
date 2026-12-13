@@ -10,6 +10,7 @@ import {
   JSON_MAX_NODES,
   buildJsonTree,
   collectContainerPaths,
+  describeJsonError,
 } from "./jsonTree";
 
 function nested(depth: number): string {
@@ -80,6 +81,16 @@ describe("错误", () => {
     expect(doc.error?.message.length).toBeGreaterThan(0);
     expect(doc.error?.position).toBeGreaterThan(0);
     expect(doc.root).toBeNull();
+  });
+
+  it("解析器字符偏移转换成 1 基，行列不重复递增", () => {
+    expect(describeJsonError(new SyntaxError("Unexpected token at position 0"))).toMatchObject({
+      position: 1, line: 0, column: 0,
+    });
+    expect(describeJsonError(new SyntaxError("Unexpected token at position 4 (line 2 column 3)"))).toMatchObject({
+      position: 5, line: 2, column: 3,
+    });
+    expect(describeJsonError(new SyntaxError("Unexpected end of JSON input")).position).toBe(0);
   });
 
   it("超过字符上限 → too-large（不尝试解析）", () => {

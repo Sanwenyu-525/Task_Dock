@@ -37,6 +37,8 @@ pub struct DirListing {
     /// 目录里还有更多未返回的条目：仅因返回条数上限或扫描预算停止、且目录尚有
     /// 未读条目时为 true；遍历到末尾必为 false。
     pub has_more: bool,
+    /// 本页已消费但无法读取的条目数；与是否还有下一页无关。
+    pub skipped_unreadable: usize,
 }
 
 /// 按扩展名的展示类别映射（与前端 `--file-tone-*` Token 对齐）。
@@ -121,6 +123,7 @@ pub(crate) fn list_entries(
     let mut entries: Vec<FsEntry> = Vec::new();
     let mut scanned: usize = 0;
     let mut has_more = false;
+    let mut skipped_unreadable = 0;
     let scan_budget = offset.saturating_add(max_scan);
     for item in read {
         // 扫描预算：先判上限再消费；本条未消费，scanned 保持已消费位置。
@@ -138,8 +141,12 @@ pub(crate) fn list_entries(
             scanned -= 1;
             break;
         }
-        let Ok(item) = item else { continue };
+        let Ok(item) = item else {
+            skipped_unreadable += 1;
+            continue;
+        };
         let Ok(file_type) = item.file_type() else {
+            skipped_unreadable += 1;
             continue;
         };
         // 元数据取「不跟随」版本：符号链接显示链接本身的信息，不读目标。
@@ -187,6 +194,7 @@ pub(crate) fn list_entries(
         scanned,
         next_offset: scanned,
         has_more,
+        skipped_unreadable,
     }
 }
 
@@ -364,6 +372,40 @@ fn compose_places(
 }
 
 #[cfg(test)]
+#[test]
+fn pagination_failed_entry_consumes_offset_without_blocking() {
+    struct Fixture(PathBuf);
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            for name in ["a.txt", "b.txt", "c.txt"] {
+                let _ = fs::remove_file(self.0.join(name));
+            }
+            let _ = fs::remove_dir(&self.0);
+        }
+    }
+
+    let root = std::env::temp_dir().join(format!("taskdock-listing-unreadable-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&root).unwrap();
+    let fixture = Fixture(root);
+    for name in ["a.txt", "b.txt", "c.txt"] {
+        fs::write(fixture.0.join(name), b"fixture").unwrap();
+    }
+    let mut items: Vec<_> = fs::read_dir(&fixture.0).unwrap().collect();
+    assert_eq!(items.len(), 3);
+    let last_name = items[2].as_ref().unwrap().file_name();
+    items[1] = Err(std::io::ErrorKind::Other.into());
+
+    let listing = list_entries(items.into_iter(), &fixture.0, true, 0, 10, 10);
+    assert_eq!(listing.entries.len(), 2);
+    assert_eq!(listing.entries[1].name, last_name.to_string_lossy());
+    assert_eq!(listing.skipped_unreadable, 1);
+    assert_eq!(listing.scanned, 3);
+    assert_eq!(listing.next_offset, listing.scanned);
+    assert!(!listing.has_more);
+}
+
+#[cfg(test)]
 mod places_contract {
     use super::*;
     use crate::file_workspace::volume_catalog::{
@@ -383,6 +425,7 @@ mod places_contract {
             status: "ready",
             drive_letters: vec![letter.into()],
             mount_paths: vec![format!("{letter}\\")],
+            mount_paths_error_code: None,
             total_bytes: Some(100),
             available_bytes: Some(42),
             capabilities: VolumeCapabilities {

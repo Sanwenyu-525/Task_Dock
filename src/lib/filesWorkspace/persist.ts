@@ -10,6 +10,7 @@
 
 import type { SplitNode } from "./model";
 import { normalizeTree, MAX_PANES, MAX_TABS_PER_PANE } from "./model";
+import { FILE_GROUP_FIELDS, type FileGroupField } from "./fileGroups";
 import {
   DEFAULT_TRAIL_GHOST,
   MAX_TRAIL_GHOST,
@@ -57,6 +58,8 @@ export interface PersistedTab {
    */
   gridSize?: GridSize;
   sortField?: "name" | "modified" | "type" | "size";
+  groupField?: FileGroupField;
+  groupAsc?: boolean;
   sortAsc?: boolean;
   search?: string;
   filter?:
@@ -193,7 +196,15 @@ function oneOf<T extends string>(raw: unknown, allowed: readonly T[]): T | null 
 }
 
 /** 历史数组上限（与 store 内导航裁剪一致）。 */
-const MAX_PERSISTED_HISTORY = 64;
+export const MAX_TAB_HISTORY = 64;
+
+/** Keep the most recent window that includes the active entry and rebase its cursor. */
+export function boundedTabHistory(entries: string[], cursor: unknown) {
+  const index = typeof cursor === "number" && Number.isInteger(cursor)
+    ? Math.max(0, Math.min(cursor, entries.length - 1)) : entries.length - 1;
+  const start = Math.min(Math.max(0, entries.length - MAX_TAB_HISTORY), Math.max(0, index));
+  return { history: entries.slice(start, start + MAX_TAB_HISTORY), historyIndex: index - start };
+}
 
 /** 滚动锚点归一化：只接受有限偏移与合法视图；损坏字段丢弃，不影响整个标签。 */
 function normalizeScrollAnchor(raw: unknown): PersistedScrollAnchor | undefined {
@@ -228,15 +239,9 @@ function normalizePersistedTab(raw: Record<string, unknown>, seenTabIds: Set<str
   if (Array.isArray(raw.history)) {
     const history = raw.history
       .map((p) => sanePath(p))
-      .filter((p): p is string => p !== null)
-      .slice(0, MAX_PERSISTED_HISTORY);
+      .filter((p): p is string => p !== null);
     if (history.length > 0) {
-      tab.history = history;
-      const idx =
-        typeof raw.historyIndex === "number" && Number.isInteger(raw.historyIndex)
-          ? raw.historyIndex
-          : history.length - 1;
-      tab.historyIndex = Math.min(Math.max(idx, 0), history.length - 1);
+      Object.assign(tab, boundedTabHistory(history, raw.historyIndex));
     }
   }
   const viewMode = oneOf(raw.viewMode, VIEW_MODES);
@@ -245,6 +250,9 @@ function normalizePersistedTab(raw: Record<string, unknown>, seenTabIds: Set<str
   if (gridSize) tab.gridSize = gridSize;
   const sortField = oneOf(raw.sortField, SORT_FIELDS);
   if (sortField) tab.sortField = sortField;
+  const groupField = oneOf(raw.groupField, FILE_GROUP_FIELDS);
+  if (groupField) tab.groupField = groupField;
+  if (typeof raw.groupAsc === "boolean") tab.groupAsc = raw.groupAsc;
   const filter = oneOf(raw.filter, FILE_FILTERS);
   if (filter) tab.filter = filter;
   if (typeof raw.sortAsc === "boolean") tab.sortAsc = raw.sortAsc;
@@ -436,6 +444,12 @@ type SettingsLike = {
 };
 
 let writeChain: Promise<void> = Promise.resolve();
+let ownStateVersion: { key: string; value: string } | null = null;
+
+/** 自身写回的现场版本不应再次 hydration；不同的外部初始现场仍须恢复。 */
+export function isOwnFilesWorkspaceState(stateKey: string, state: PersistedState): boolean {
+  return ownStateVersion?.key === stateKey && ownStateVersion.value === JSON.stringify(state);
+}
 
 /** 注册设置存储访问器（由 store 注入，保持本模块无 React 依赖）。 */
 let getStore: (() => SettingsLike) | null = null;
@@ -460,6 +474,7 @@ export function readFilesWorkspacePersisted(): FilesWorkspacePersisted | null {
  */
 export async function persistFilesWorkspace(
   mutate: (current: FilesWorkspacePersisted) => FilesWorkspacePersisted,
+  stateKey?: string,
 ): Promise<void> {
   const run = writeChain.then(async () => {
     const store = getStore?.();
@@ -480,7 +495,15 @@ export async function persistFilesWorkspace(
         delete next.states[key];
       }
     }
-    await store.update({ [FILE_WORKSPACE_SETTING_KEY]: next });
+    const previousVersion = ownStateVersion;
+    const writtenState = stateKey && normalizePersisted(next).states[stateKey];
+    if (stateKey && writtenState) ownStateVersion = { key: stateKey, value: JSON.stringify(writtenState) };
+    try {
+      await store.update({ [FILE_WORKSPACE_SETTING_KEY]: next });
+    } catch (error) {
+      ownStateVersion = previousVersion;
+      throw error;
+    }
   });
   writeChain = run.then(
     () => undefined,
@@ -497,4 +520,5 @@ export function __flushFilesWorkspaceWrites(): Promise<void> {
 /** 测试用：重置写入链。 */
 export function __resetFilesWorkspaceWrites(): void {
   writeChain = Promise.resolve();
+  ownStateVersion = null;
 }

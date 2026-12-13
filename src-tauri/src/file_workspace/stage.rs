@@ -120,9 +120,9 @@ fn ledger_path(root: &Path) -> PathBuf {
 fn read_ledger(root: &Path) -> (Ledger, usize) {
     match std::fs::read_to_string(ledger_path(root)) {
         Ok(text) => match serde_json::from_str::<Ledger>(&text) {
-            Ok(ledger) => (ledger, 0),
-            // 损坏：不猜内容，按空账本处理（于是不会删除任何目录）。
-            Err(_) => (Ledger::default(), 1),
+            Ok(ledger) if ledger.version == 1 => (ledger, 0),
+            // 损坏或版本未知：不解释条目，不清理目录，也不覆盖原账本。
+            _ => (Ledger::default(), 1),
         },
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => (Ledger::default(), 0),
         Err(_) => (Ledger::default(), 1),
@@ -145,11 +145,17 @@ fn write_ledger(root: &Path, ledger: &Ledger) {
 }
 
 fn ledger_add(entry: StageEntry) {
-    let Some(root) = ROOT.get() else {
-        return;
-    };
+    if let Some(root) = ROOT.get() {
+        ledger_add_at(root, entry);
+    }
+}
+
+fn ledger_add_at(root: &Path, entry: StageEntry) {
     let _guard = LEDGER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut ledger, _) = read_ledger(root);
+    let (mut ledger, unreadable) = read_ledger(root);
+    if unreadable != 0 {
+        return;
+    }
     ledger.entries.retain(|existing| existing.id != entry.id);
     ledger.entries.push(entry);
     write_ledger(root, &ledger);
@@ -160,7 +166,10 @@ fn ledger_remove(id: &str) {
         return;
     };
     let _guard = LEDGER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut ledger, _) = read_ledger(root);
+    let (mut ledger, unreadable) = read_ledger(root);
+    if unreadable != 0 {
+        return;
+    }
     let before = ledger.entries.len();
     ledger.entries.retain(|entry| entry.id != id);
     if ledger.entries.len() != before {
@@ -574,6 +583,37 @@ mod tests {
         let report = recover(&root);
         assert_eq!(report.removed, 0);
         assert_eq!(report.unreadable, 1);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn recovery_preserves_unknown_ledger_version_and_stage() {
+        let root = temp_root("recover-future-version");
+        let dst = root.join("out.bin");
+        let stage = root.join(format!("{STAGE_PREFIX}future"));
+        std::fs::create_dir(&stage).unwrap();
+        let entry = entry_for("future", &stage, &dst, "file");
+        write_marker(&stage, &entry.id, Path::new(&entry.src), &dst, "file").unwrap();
+        let data = stage.join(DATA_FILE);
+        std::fs::write(&data, b"partial").unwrap();
+        let raw = serde_json::to_vec(&Ledger {
+            version: 2,
+            entries: vec![entry],
+        })
+        .unwrap();
+        std::fs::write(ledger_path(&root), &raw).unwrap();
+
+        let next_dst = root.join("next.bin");
+        let next_stage = root.join(format!("{STAGE_PREFIX}next"));
+        ledger_add_at(&root, entry_for("next", &next_stage, &next_dst, "file"));
+        assert_eq!(std::fs::read(ledger_path(&root)).unwrap(), raw);
+
+        let report = recover(&root);
+        assert_eq!(report.unreadable, 1);
+        assert_eq!(report.removed, 0);
+        assert_eq!(std::fs::read(&data).unwrap(), b"partial");
+        assert!(marker_path(&stage).is_file());
+        assert_eq!(std::fs::read(ledger_path(&root)).unwrap(), raw);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

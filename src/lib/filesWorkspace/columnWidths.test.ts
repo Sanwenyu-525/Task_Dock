@@ -52,6 +52,23 @@ describe("applyBoundaryDrag：time-size 边界", () => {
   });
 });
 
+describe("applyBoundaryDrag：窄窗格的名称与日期分隔线", () => {
+  it("从 CSS 可见宽度 96px 开始拖动，不等默认宽度 118px 被消耗完", () => {
+    expect(applyBoundaryDrag(360, {}, "name-time", 8)).toEqual({
+      widths: { time: 88 },
+      applied: 8,
+    });
+    expect(applyBoundaryDrag(360, { time: 152 }, "name-time", -8)).toEqual({
+      widths: {},
+      applied: 0,
+    });
+    expect(applyBoundaryDrag(360, { time: 88 }, "name-time", -20)).toEqual({
+      widths: { time: 96 },
+      applied: -8,
+    });
+  });
+});
+
 describe("applyBoundaryDrag：size-type 边界", () => {
   it("大小列变宽、类型列变窄（类型列很快撞下限 40）", () => {
     // 类型列默认 56，右移 20 只剩 36 < 下限 40 → 位移钳到 16。

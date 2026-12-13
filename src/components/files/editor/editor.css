@@ -2,6 +2,18 @@
   padding: var(--space-6);
 }
 
+/* The preview already owns a visible scrim. Replaying fade-in exposes the workspace for a frame. */
+.fw-editor-mask--preview-handoff.ui-dialog-mask,
+.fw-editor-mask--preview-handoff > .fw-editor-dialog.ui-dialog {
+  animation: none;
+}
+
+/* 窗口控件在模态遮罩上方继续可用：只给文件编辑器留出顶栏按钮区域。
+   使用遮罩内边距限制可用高度，不把面板向下平移出视口。 */
+:where(body:has(.window-chrome-controls:not([hidden], [hidden] *) > button:not([hidden]))) > .fw-editor-mask {
+  padding-block-start: calc(var(--control-height) + var(--space-4));
+}
+
 .fw-editor-dialog.ui-dialog {
   width: min(96vw, 100%);
   max-width: none;
@@ -29,6 +41,8 @@
 
 .fw-editor-document {
   display: flex;
+  box-sizing: border-box;
+  border-inline-end: 1px solid var(--border-subtle);
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -152,8 +166,13 @@
 }
 
 .fw-text-editor-mount .cm-content {
-  padding: var(--space-3) 0;
-  caret-color: var(--color-text-primary);
+  padding: 0 0 var(--space-3);
+  caret-color: var(--input-caret-color);
+}
+
+/* CodeMirror 绘制插入光标，但颜色仍用公共输入 Token；拖拽光标独立。 */
+.fw-text-editor-mount .cm-editor .cm-cursor {
+  border-left-color: var(--input-caret-color);
 }
 
 .fw-text-editor-mount .cm-gutters,
@@ -161,6 +180,122 @@
   color: var(--color-text-secondary);
   background: var(--color-bg-surface-secondary);
   border-color: var(--color-border-default);
+}
+
+.fw-text-editor-mount .cm-panel.cm-search {
+  padding: var(--space-1) calc(var(--btn-height-sm) + var(--space-3)) var(--space-1) var(--space-3);
+  font-size: var(--font-size-caption);
+}
+
+.fw-text-editor-mount .cm-panel.cm-search > :is(.cm-textfield, .cm-button, label) {
+  margin: calc(var(--space-1) / 2) var(--space-1) calc(var(--space-1) / 2) 0;
+  font: inherit;
+  vertical-align: middle;
+}
+
+.fw-text-editor-mount .cm-search :is(.cm-textfield, button) {
+  box-sizing: border-box;
+  block-size: var(--btn-height-sm);
+  min-block-size: var(--btn-height-sm);
+  padding-block: 0;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-sm);
+}
+
+.fw-text-editor-mount .cm-search .cm-textfield {
+  box-sizing: border-box;
+  inline-size: min(100%, 18ch);
+  padding-inline: var(--space-2);
+  background: var(--field-bg);
+  color: var(--color-text-primary);
+}
+
+.fw-text-editor-mount .cm-search button {
+  padding-inline: var(--space-2);
+  background: var(--btn-secondary-face);
+  color: var(--btn-secondary-text);
+  cursor: pointer;
+}
+
+.fw-text-editor-mount .cm-search button:hover {
+  border-color: var(--btn-secondary-border-hover);
+  background: var(--btn-secondary-face-hover);
+}
+
+.fw-text-editor-mount .cm-panel.cm-search button[name="close"] {
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-1);
+  inline-size: var(--btn-height-sm);
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-body);
+  color: var(--btn-ghost-text);
+}
+
+.fw-text-editor-mount .cm-search button[name="close"]:hover {
+  background: var(--btn-ghost-face-hover);
+}
+
+.fw-text-editor-mount .cm-search label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+  box-sizing: border-box;
+  block-size: var(--btn-height-sm);
+  cursor: pointer;
+}
+
+.fw-text-editor-mount .cm-panel.cm-search > button + label {
+  margin-inline-start: var(--space-2);
+}
+
+.fw-text-editor-mount .cm-panel.cm-search input[type="checkbox"] {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
+  margin: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-4);
+  background: var(--field-bg);
+  cursor: pointer;
+}
+
+.fw-text-editor-mount .cm-search input[type="checkbox"]:checked {
+  border-color: var(--btn-primary-face);
+  background: var(--btn-primary-face);
+  color: var(--btn-primary-text);
+}
+
+.fw-text-editor-mount .cm-search input[type="checkbox"]:checked::before {
+  content: "";
+  inline-size: var(--space-2);
+  block-size: var(--space-1);
+  border-inline-start: 2px solid currentColor;
+  border-block-end: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.fw-text-editor-mount .cm-search .cm-textfield:focus {
+  border-color: var(--search-focus-border);
+  outline: var(--search-focus-outline);
+  outline-offset: var(--search-focus-offset);
+  box-shadow: none;
+}
+
+.fw-text-editor-mount .cm-search :is(input[type="checkbox"], button):focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .fw-text-editor-mount .cm-panel.cm-search input[type="checkbox"] {
+    appearance: auto;
+  }
 }
 
 .fw-text-editor-mount .cm-activeLine,
@@ -178,9 +313,56 @@
   border-top: 1px solid var(--color-border-default);
 }
 
+.fw-text-editor-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.fw-text-editor-tools .fw-text-editor-find {
+  inline-size: var(--btn-height-sm);
+  block-size: var(--btn-height-sm);
+  flex: none;
+}
+
+.fw-text-editor-find[aria-expanded="true"]:not(:disabled) {
+  background: var(--btn-ghost-face-hover);
+}
+
+.fw-text-editor-find:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 1px;
+}
+
 .fw-docx-viewport {
   flex: 1;
   min-height: 0;
+}
+
+.fw-docx-zoom-bar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border-top: 1px solid var(--color-border-default);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.fw-docx-zoom-value {
+  min-inline-size: 5ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-docx-zoom-fit[aria-pressed="true"] {
+  background: var(--color-bg-selected);
+  color: var(--color-brand-text);
 }
 
 @media (max-width: 960px) {

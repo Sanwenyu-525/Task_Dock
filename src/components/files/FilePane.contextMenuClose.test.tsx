@@ -16,6 +16,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+const exportMock = vi.hoisted(() => vi.fn());
+const exportPlatform = vi.hoisted(() => ({ explorerSupported: true }));
+vi.mock("../../lib/filesWorkspace/systemFileClipboard", () => ({
+  exportPathsToSystemClipboard: exportMock,
+  supportsExplorerFileExport: () => exportPlatform.explorerSupported,
+}));
 const copyTextMock = vi.hoisted(() => vi.fn(async (_text: string) => true));
 vi.mock("../../lib/clipboard", () => ({ copyText: copyTextMock }));
 
@@ -49,7 +55,7 @@ import FilePane from "./FilePane";
 import { useUiStore } from "../../store/useUiStore";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { bindSettingsStore, __flushFilesWorkspaceWrites } from "../../lib/filesWorkspace/persist";
-import { clearFwClipboard } from "../../lib/filesWorkspace/interactions";
+import { clearFwClipboard, getFwClipboard, setFwClipboard } from "../../lib/filesWorkspace/interactions";
 
 const memSettings = {
   settings: {} as Record<string, unknown>,
@@ -107,6 +113,8 @@ async function openMenuAt(body: HTMLElement, x: number, y: number) {
 }
 
 beforeEach(() => {
+  exportMock.mockReset();
+  exportPlatform.explorerSupported = true;
   copyTextMock.mockReset().mockResolvedValue(true);
   memSettings.settings = {};
   clearFwClipboard();
@@ -176,7 +184,8 @@ describe("右键菜单关闭生命周期", () => {
     expect(body).toBeTruthy();
     await openMenuAt(body, 200, 210);
 
-    fireEvent.click(screen.getByText(NEW_FOLDER));
+    fireEvent.click(screen.getByRole("menuitem", { name: "fw.menu.new" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: NEW_FOLDER }));
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     expect(await screen.findByRole("dialog")).toBeTruthy();
   });
@@ -221,7 +230,7 @@ describe("右键菜单关闭生命周期", () => {
     expect(body).toBeTruthy();
     await openMenuAt(body, 90, 95);
 
-    const item = screen.getByText(NEW_FOLDER);
+    const item = screen.getByRole("menuitem", { name: "fw.menu.new" });
     fireEvent.pointerDown(item);
     expect(screen.queryByRole("menu")).toBeTruthy();
   });
@@ -268,7 +277,8 @@ describe("B1 Windows context menu", () => {
     hydrate();
     renderPane();
     await openEntryMenu();
-    fireEvent.click(screen.getByRole("menuitem", { name: "fw.menu." + key }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "fw.menu.copyInfo" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "fw.menu." + key }));
     expect(copyTextMock).toHaveBeenCalledExactlyOnceWith(expected);
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
@@ -280,7 +290,8 @@ describe("B1 Windows context menu", () => {
     await screen.findByText("note.txt");
     act(() => useFilesWorkspaceStore.getState().setSelection("pane-1", [exact, "E:\\资料"], exact));
     await openEntryMenu();
-    const relative = screen.getByRole("menuitem", { name: /^fw\.menu\.copyRelative/ });
+    fireEvent.click(screen.getByRole("menuitem", { name: "fw.menu.copyInfo" }));
+    const relative = await screen.findByRole("menuitem", { name: /^fw\.menu\.copyRelative/ });
     expect(relative.getAttribute("aria-disabled")).toBe("true");
     expect(relative.textContent).toContain("fw.menu.copyRelativeDifferentRoot");
     fireEvent.click(relative);
@@ -294,7 +305,8 @@ describe("B1 Windows context menu", () => {
     hydrate();
     renderPane();
     await openEntryMenu();
-    fireEvent.click(screen.getByRole("menuitem", { name: "fw.menu.copyParent" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "fw.menu.copyInfo" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "fw.menu.copyParent" }));
     await waitFor(() => expect(useUiStore.getState().toast).toMatchObject({
       message: "fw.quick.copyFailed",
       kind: "error",
@@ -310,7 +322,7 @@ describe("B1 Windows context menu", () => {
       useFilesWorkspaceStore.getState().setSelection("pane-1", [exact, DIR + "\\other.txt"], exact),
     );
     await openEntryMenu();
-    const terminal = screen.getByRole("menuitem", { name: "fw.menu.openTerminal" });
+    const terminal = screen.getByRole("menuitem", { name: /^fw\.menu\.openTerminal/ });
     expect(terminal.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(terminal);
     expect(bridgeMocks.fsOpenTerminal).not.toHaveBeenCalled();
@@ -329,7 +341,7 @@ describe("B1 Windows context menu", () => {
     hydrate();
     renderPane();
     const menu = await openEntryMenu();
-    expect(menu.querySelectorAll('[role="separator"]')).toHaveLength(3);
+    expect(menu.querySelectorAll('[role="separator"]')).toHaveLength(4);
     const key = (k: string) => fireEvent.keyDown(document.activeElement ?? menu, { key: k });
     key("End");
     await waitFor(() => expect(document.activeElement?.textContent).toBe("fw.menu.deletePermanent"));
@@ -343,4 +355,53 @@ describe("B1 Windows context menu", () => {
     expect(await screen.findByRole("dialog")).toBeTruthy();
     expect(bridgeMocks.fsDeletePaths).not.toHaveBeenCalled();
   });
+  it("exports the selected file objects without changing the internal cut or path text", async () => {
+    hydrate();
+    renderPane();
+    const rowPath = DIR + "\\note.txt";
+    const folderPath = DIR + "\\资料";
+    act(() => {
+      setFwClipboard({ mode: "cut", paths: ["D:\\existing-cut.txt"], sysSeqAtSet: 42 });
+      useFilesWorkspaceStore.getState().setSelection("pane-1", [rowPath, folderPath], rowPath);
+    });
+    await openEntryMenu();
+    exportMock.mockResolvedValueOnce({ status: "written", copied: 2, requested: 2 });
+    fireEvent.click(screen.getByRole("menuitem", { name: /^fw\.menu\.copySystemFiles/ }));
+    await waitFor(() => expect(useUiStore.getState().toast).toMatchObject({ message: "fw.menu.copySystemFilesDone", kind: "success" }));
+    expect(exportMock).toHaveBeenCalledExactlyOnceWith([rowPath, folderPath]);
+    expect(copyTextMock).not.toHaveBeenCalled();
+    expect(getFwClipboard()).toMatchObject({ mode: "cut", paths: ["D:\\existing-cut.txt"], sysSeqAtSet: 42 });
+  });
+
+  it.each([
+    [{ status: "written", copied: 1, requested: 2 }, "copySystemFilesPartial", "warning"],
+    [{ status: "unavailablePath" }, "copySystemFilesSelectionChanged", "error"],
+    [{ status: "changed" }, "copySystemFilesChanged", "error"],
+    [{ status: "busy" }, "copySystemFilesBusy", "warning"],
+    [{ status: "timeout" }, "copySystemFilesTimeout", "warning"],
+    [{ status: "unsupported" }, "copySystemFilesUnsupported", "warning"],
+    [{ status: "writeFailed" }, "copySystemFilesWriteFailed", "error"],
+    [{ status: "unavailable" }, "copySystemFilesFailed", "error"],
+  ] as const)("reports accurate system export feedback for %o", async (result, key, kind) => {
+    hydrate();
+    renderPane();
+    await openEntryMenu();
+    exportMock.mockResolvedValueOnce(result);
+    fireEvent.click(screen.getByRole("menuitem", { name: /^fw\.menu\.copySystemFiles/ }));
+    await waitFor(() => expect(useUiStore.getState().toast).toMatchObject({ message: "fw.menu." + key, kind }));
+    expect(copyTextMock).not.toHaveBeenCalled();
+  });
+
+  it("hides the Explorer file export on platforms without CF_HDROP", async () => {
+    exportPlatform.explorerSupported = false;
+    hydrate();
+    renderPane();
+    await openEntryMenu();
+    expect(screen.queryByRole("menuitem", { name: /^fw\.menu\.copySystemFiles/ })).toBeNull();
+    // 同一选区仍可通过内部剪贴板与路径文本操作，不因隐藏入口降级。
+    fireEvent.click(screen.getByRole("menuitem", { name: "fw.menu.copyInfo" }));
+    expect(await screen.findByRole("menuitem", { name: /^fw\.menu\.copyPath/ })).toBeTruthy();
+    expect(exportMock).not.toHaveBeenCalled();
+  });
+
 });

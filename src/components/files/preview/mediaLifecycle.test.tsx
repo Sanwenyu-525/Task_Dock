@@ -49,6 +49,34 @@ afterEach(() => {
 });
 
 describe("音频", () => {
+  it("音频时长从未知变为有效再失效时，跳转滑块同步更新", async () => {
+    mediaMock.mockResolvedValue("media://audio-duration");
+    render(<FileAudioPreview path="D:\\a\\duration.mp3" name="duration.mp3" size={10} />);
+    const el = await waitFor(() => {
+      const node = document.querySelector("audio");
+      expect(node?.getAttribute("src")).toBe("media://audio-duration");
+      return node as HTMLAudioElement;
+    });
+    let duration = Infinity;
+    Object.defineProperty(el, "duration", { configurable: true, get: () => duration });
+    const seek = screen.getByRole("slider", { name: "fw.preview.audio.seek" }) as HTMLInputElement;
+
+    fireEvent.loadedMetadata(el);
+    expect(seek.disabled).toBe(true);
+    expect(seek.max).toBe("0");
+
+    duration = 95;
+    fireEvent.durationChange(el);
+    expect(seek.disabled).toBe(false);
+    expect(seek.max).toBe("95");
+
+    duration = NaN;
+    fireEvent.durationChange(el);
+    expect(seek.disabled).toBe(true);
+    expect(seek.max).toBe("0");
+  });
+
+
   it("卸载时 pause + 清空 src + load，token 只释放一次", async () => {
     mediaMock.mockResolvedValue("media://audio-1");
     const { unmount } = render(<FileAudioPreview path="D:\\a\\a.mp3" name="a.mp3" size={10} />);

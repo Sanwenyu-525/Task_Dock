@@ -6,7 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const bridgeMocks = vi.hoisted(() => ({
   fsListDir: vi.fn(),
@@ -25,12 +25,26 @@ const bridgeMocks = vi.hoisted(() => ({
   clipboardReadFilesForPaste: vi.fn(async () => null),
 }));
 
+const localeMock = vi.hoisted(() => ({ current: "zh-CN" }));
+
 vi.mock("../../lib/bridge", () => bridgeMocks);
 vi.mock("../../hooks/useLocale", () => ({
-  useLocale: () => ({ t: (key: string) => key, locale: "zh-CN" }),
+  useLocale: () => ({
+    t: (key: string, vars?: Record<string, unknown>) => {
+      if (localeMock.current === "en-US") {
+        if (key === "fw.filter.image") return "Images";
+        if (key === "fw.props.category.text") return "Text files";
+      }
+      return vars && (key === "fw.details.knownSize" || key === "fw.details.unknownCount")
+        ? key + ":" + JSON.stringify(vars)
+        : key;
+    },
+    locale: localeMock.current,
+  }),
 }));
 
 import FilePane from "./FilePane";
+import { __resetDirCacheForTests } from "../../lib/filesWorkspace/dirCache";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { useUiStore } from "../../store/useUiStore";
 import { cancelFwDrag, clearFwClipboard } from "../../lib/filesWorkspace/interactions";
@@ -100,6 +114,7 @@ function propsDialog(): HTMLElement {
 }
 
 beforeEach(() => {
+  __resetDirCacheForTests();
   bridgeMocks.fsListDir.mockResolvedValue(fixtureEntries());
   bridgeMocks.fsDirSignature.mockResolvedValue({ exists: true, isDir: true, modifiedMs: 1 });
   bridgeMocks.fsOpen.mockResolvedValue(undefined);
@@ -118,6 +133,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  localeMock.current = "zh-CN";
   cancelFwDrag();
   clearFwClipboard();
   cleanup();
@@ -125,6 +141,26 @@ afterEach(() => {
 });
 
 describe("属性对话框（FW-INFO-001）", () => {
+  it.each([false, true])("旧属性回执不能覆盖或重新打开弹窗（close=%s）", async (close) => {
+    let resolveOld!: (data: ReturnType<typeof fullStat>[]) => void;
+    const oldStat = new Promise<ReturnType<typeof fullStat>[]>((resolve) => { resolveOld = resolve; });
+    bridgeMocks.fsStat.mockImplementation(async (paths: string[]) =>
+      paths[0] === DIR + "\\a.txt" ? oldStat : paths.map((path) => fullStat(path)),
+    );
+    await renderPane();
+    await openProps("a.txt");
+    await openProps("b.txt");
+    await waitFor(() => expect(within(propsDialog()).getByText("b.txt")).toBeTruthy());
+
+    if (close) fireEvent.click(within(propsDialog()).getByText("common.close"));
+    await act(async () => { resolveOld([fullStat(DIR + "\\a.txt")]); });
+    if (close) {
+      expect(screen.queryByText("fw.props.title")).toBeNull();
+    } else {
+      expect(within(propsDialog()).getByText("b.txt")).toBeTruthy();
+      expect(within(propsDialog()).queryByText("a.txt")).toBeNull();
+    }
+  });
   it("普通文件：完整字段如实展示（含访问时间与属性）", async () => {
     await renderPane();
     await openProps("a.txt");
@@ -182,6 +218,43 @@ describe("属性对话框（FW-INFO-001）", () => {
     const dialog = within(propsDialog());
     expect(dialog.getByText("fw.props.attributesEmpty")).toBeTruthy();
     expect(dialog.getByText("a.txt")).toBeTruthy();
+  });
+
+  it.each([
+    { label: "全部未知", firstSize: null, expected: "fw.details.unknownCount:{\"count\":2}" },
+    { label: "部分已知", firstSize: 123, expected: "fw.details.knownSize:{\"size\":\"123 B\"} · fw.details.unknownCount:{\"count\":1}" },
+  ])("底部详情打开多选属性时如实展示大小：$label", async ({ firstSize, expected }) => {
+    const listing = fixtureEntries();
+    listing.entries[0].size = firstSize;
+    listing.entries[1].size = null;
+    bridgeMocks.fsListDir.mockResolvedValue(listing);
+    await renderPane();
+    act(() => {
+      useFilesWorkspaceStore.getState().setSelection("pane-1", [DIR + "\\a.txt", DIR + "\\b.txt"]);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "fw.details.open" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "fw.props.selectionCount" }));
+    const sizeRow = dialog.getByText("fw.props.selectionSize").parentElement!;
+    expect(sizeRow.querySelector("dd")?.textContent).toBe(expected);
+  });
+
+  it("英语多选属性对话框使用已翻译的类型分布标签", async () => {
+    localeMock.current = "en-US";
+    const listing = fixtureEntries();
+    listing.entries[0].category = "image";
+    bridgeMocks.fsListDir.mockResolvedValue(listing);
+    await renderPane();
+    act(() => {
+      useFilesWorkspaceStore.getState().setSelection("pane-1", [DIR + "\\a.txt", DIR + "\\b.txt"]);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "fw.details.open" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "fw.props.selectionCount" }));
+    const typeRow = dialog.getByText("fw.props.selectionTypes").parentElement!;
+    const distribution = typeRow.querySelector("dd")?.textContent;
+    expect(distribution).toContain("Images 1");
+    expect(distribution).toContain("Text files 1");
   });
 
   it("读取失败：toast 报错且不打开对话框", async () => {

@@ -1,0 +1,6 @@
+vitest exit=0
+docs:check exit=0 (report)
+docs:check:strict exit=1
+git diff --check scope exit=0
+rustfmt clipboard_export.rs exit=0
+npm run cargo -- check --bin task-dock --no-default-features exit=0 (startup fix run; includes B2 handler, not Rust unit tests)

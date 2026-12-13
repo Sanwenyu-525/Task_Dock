@@ -11,7 +11,16 @@
 //! 安全：只生成 React 文本节点，不使用 `dangerouslySetInnerHTML`；
 //! 链接只经 `openExternalUrl`（http/https/mailto）打开。
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 import {
   BookOpen,
   CaseSensitive,
@@ -65,6 +74,7 @@ import CsvTableView from "./CsvTableView";
 import JsonTreeView from "./JsonTreeView";
 import { PreviewError, PreviewLoading } from "./PreviewState";
 import { useTextPreview } from "./useTextPreview";
+import { usePreviewToolbarSlot } from "./previewToolbarSlot";
 
 interface Props {
   path: string;
@@ -79,8 +89,17 @@ interface Props {
 
 type ViewMode = "reading" | "source";
 
+/**
+ * 工具栏落点：检查器里并入「预览 / 详细信息」同一行（宿主由 `FilePreviewPane` 提供），
+ * 弹窗与独立渲染没有宿主，就留在内容区顶部。只搬 DOM 位置，不复制第二份状态。
+ */
+function PreviewToolbarPortal({ slot, children }: { slot: HTMLDivElement | null; children: ReactNode }) {
+  return slot ? createPortal(children, slot) : <>{children}</>;
+}
+
 export default function FileTextPreview({ path, name, size, revisionKey, variant = "dialog", onNotice }: Props) {
   const { t } = useLocale();
+  const toolbarSlot = usePreviewToolbarSlot();
   const { preview, loading, error, retry } = useTextPreview(path, revisionKey);
   const ext = extOf(name);
   const markdown = isMarkdownExt(ext);
@@ -177,15 +196,16 @@ export default function FileTextPreview({ path, name, size, revisionKey, variant
     setActiveMatch(search.matches.length > 0 ? 0 : -1);
   }, [search]);
 
+  const activeOffset = search.matches[activeMatch]?.start;
   // 命中定位：滚动到当前命中（jsdom 无布局时静默跳过）。
   useEffect(() => {
-    if (activeMatch < 0) return;
+    if (activeOffset === undefined) return;
     const container = scrollRef.current;
     const target = container?.querySelector<HTMLElement>(`[data-match-index="${activeMatch}"]`);
     if (target && typeof target.scrollIntoView === "function") {
       target.scrollIntoView({ block: "center" });
     }
-  }, [activeMatch, mode, lines.length]);
+  }, [activeMatch, activeOffset, mode, lines.length]);
 
   // 是否存在可复制的选区（只在内容区内才算）。
   useEffect(() => {
@@ -290,237 +310,261 @@ export default function FileTextPreview({ path, name, size, revisionKey, variant
   const showSearch = markdown || showSource;
   const degraded = showSource && highlight.degraded;
 
+  /**
+   * 检查器里文档级工具挂到「预览 / 详细信息」同一行（宿主由 `FilePreviewPane` 提供），
+   * 内容区只留「搜索 + 文件元信息」一行；弹窗没有宿主，工具栏与搜索仍留在内容区顶部。
+   */
+  const headerSlot = variant === "panel" ? toolbarSlot : null;
+
+  /** 文件内搜索：检查器里与编码/大小同排；弹窗里留在工具栏内。 */
+  const searchBlock = showSearch ? (
+    <div className="fw-preview-search">
+      <SearchField
+        value={query}
+        onChange={setQuery}
+        placeholder={t("fw.preview.findPlaceholder")}
+        ariaLabel={t("fw.preview.find")}
+        clearLabel={t("fw.preview.findClear")}
+        size="compact"
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            step(event.shiftKey ? -1 : 1);
+          }
+        }}
+      />
+      <span className="fw-preview-search-count" aria-live="polite">
+        {query.trim().length === 0
+          ? null
+          : search.matches.length > 0
+            ? t("fw.preview.matchCount", {
+                index: activeMatch + 1,
+                total: search.matches.length,
+              })
+            : t("fw.preview.noMatch")}
+      </span>
+      <button
+        type="button"
+        className={`fw-icon-btn fw-preview-case${caseSensitive ? " is-on" : ""}`}
+        aria-label={t("fw.preview.caseSensitive")}
+        aria-pressed={caseSensitive}
+        data-tip={t("fw.preview.caseSensitiveHint")}
+        onClick={() => setCaseSensitive((value) => !value)}
+      >
+        <CaseSensitive size={14} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className="fw-icon-btn"
+        aria-label={t("fw.preview.prevMatch")}
+        data-tip={t("fw.preview.prevMatch")}
+        disabled={search.matches.length === 0}
+        onClick={() => step(-1)}
+      >
+        <Minus size={13} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className="fw-icon-btn"
+        aria-label={t("fw.preview.nextMatch")}
+        data-tip={t("fw.preview.nextMatch")}
+        disabled={search.matches.length === 0}
+        onClick={() => step(1)}
+      >
+        <Plus size={13} aria-hidden="true" />
+      </button>
+    </div>
+  ) : null;
+
+  /** 编码/大小/结构统计：检查器里并进搜索行；弹窗里仍是工具栏下方的一行。 */
+  const metaChips = (
+    <div className="fw-preview-text-meta">
+      <span className="fw-preview-chip">{t("fw.preview.encodingLabel", { encoding: preview.encoding })}</span>
+      <span className="fw-preview-chip">{t("fw.preview.sizeLabel", { size: formatSize(size ?? preview.size) })}</span>
+      {showSource && <span className="fw-preview-chip">{t("fw.preview.lineCount", { count: allLines.length })}</span>}
+      {csvTable && (
+        <>
+          <span className="fw-preview-chip">
+            {t("fw.preview.csv.shape", { rows: csvTable.rowCount, columns: csvTable.columnCount })}
+          </span>
+          <span className="fw-preview-chip">
+            {t("fw.preview.csv.delimiterChip", {
+              delimiter: csvTable.delimiter === "\t" ? t("fw.preview.csv.tab") : csvTable.delimiter,
+            })}
+          </span>
+        </>
+      )}
+      {jsonDoc?.ok && (
+        <>
+          <span className="fw-preview-chip">{t("fw.preview.json.nodesChip", { count: jsonDoc.nodes })}</span>
+          <span className="fw-preview-chip">{t("fw.preview.json.depthChip", { depth: jsonDoc.depth })}</span>
+        </>
+      )}
+      {jsonFailed && <span className="fw-preview-chip is-warn">{t("fw.preview.json.fallbackChip")}</span>}
+      {preview.truncated && (
+        <span className="fw-preview-chip is-warn">
+          <FileWarning size={11} aria-hidden="true" />
+          {t("fw.preview.truncatedShort")}
+        </span>
+      )}
+      {showSearch && search.truncated && (
+        <span className="fw-preview-chip is-warn">{t("fw.preview.searchTruncated")}</span>
+      )}
+      {showSearch && capped && (
+        <span className="fw-preview-chip is-warn">
+          {t("fw.preview.searchScopeCapped", { limit: TEXT_RENDER_MAX_LINES })}
+        </span>
+      )}
+    </div>
+  );
+
   return (
     <div ref={rootRef} className="fw-preview-text" data-variant={variant}>
-      <div className="fw-preview-toolbar" role="toolbar" aria-label={t("fw.preview.toolbarAria")}>
-        {structured && (
-          <div
+      <PreviewToolbarPortal slot={headerSlot}>
+        <div className="fw-preview-toolbar" role="toolbar" aria-label={t("fw.preview.toolbarAria")}>
+          {structured && (
+            <div
               className="fw-preview-segment"
               data-tab-appearance="segmented"
-            role="group"
-            aria-label={
-              markdown
-                ? t("fw.preview.md.modeAria")
-                : delimited
-                  ? t("fw.preview.csv.modeAria")
-                  : t("fw.preview.json.modeAria")
-            }
-          >
-            <button
-              type="button"
-              className="fw-preview-segment-btn"
-              aria-pressed={effectiveMode === "reading"}
-              disabled={jsonFailed}
-              data-tip={jsonFailed ? t("fw.preview.json.fallbackHint") : undefined}
-              onClick={() => setMode("reading")}
-            >
-              {markdown ? (
-                <BookOpen size={12} aria-hidden="true" />
-              ) : delimited ? (
-                <Table2 size={12} aria-hidden="true" />
-              ) : (
-                <ListTree size={12} aria-hidden="true" />
-              )}
-              {/* 标签在窄检查器里由容器查询隐藏，只留图标 + tooltip，避免工具栏换成两三行。 */}
-              <span className="fw-preview-segment-label">
-                {markdown
-                  ? t("fw.preview.md.reading")
+              role="group"
+              aria-label={
+                markdown
+                  ? t("fw.preview.md.modeAria")
                   : delimited
-                    ? t("fw.preview.csv.mode")
-                    : t("fw.preview.json.mode")}
-              </span>
-            </button>
-            <button
-              type="button"
-              className="fw-preview-segment-btn"
-              aria-pressed={effectiveMode === "source"}
-              onClick={() => setMode("source")}
+                    ? t("fw.preview.csv.modeAria")
+                    : t("fw.preview.json.modeAria")
+              }
             >
-              <Code2 size={12} aria-hidden="true" />
-              <span className="fw-preview-segment-label">
-                {markdown ? t("fw.preview.md.source") : t("fw.preview.sourceMode")}
-              </span>
-            </button>
-          </div>
-        )}
-
-        {delimited && !showSource && csvTable && (
-          <button
-            type="button"
-            className={`fw-icon-btn${csvTable.headerDetected ? " is-on" : ""}`}
-            aria-label={t("fw.preview.csv.headerToggle")}
-            aria-pressed={csvTable.headerDetected}
-            data-tip={t("fw.preview.csv.headerToggleHint")}
-            onClick={() => setCsvHeader(!csvTable.headerDetected)}
-          >
-            <span className="fw-preview-font-btn" aria-hidden="true">
-              H1
-            </span>
-          </button>
-        )}
-
-        {showSearch && (
-          <div className="fw-preview-search">
-            <SearchField
-              value={query}
-              onChange={setQuery}
-              placeholder={t("fw.preview.findPlaceholder")}
-              ariaLabel={t("fw.preview.find")}
-              clearLabel={t("fw.preview.findClear")}
-              size="compact"
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  step(event.shiftKey ? -1 : 1);
-                }
-              }}
-            />
-            <span className="fw-preview-search-count" aria-live="polite">
-              {query.trim().length === 0
-                ? null
-                : search.matches.length > 0
-                  ? t("fw.preview.matchCount", {
-                      index: activeMatch + 1,
-                      total: search.matches.length,
-                    })
-                  : t("fw.preview.noMatch")}
-            </span>
-            <button
-              type="button"
-              className={`fw-icon-btn fw-preview-case${caseSensitive ? " is-on" : ""}`}
-              aria-label={t("fw.preview.caseSensitive")}
-              aria-pressed={caseSensitive}
-              data-tip={t("fw.preview.caseSensitiveHint")}
-              onClick={() => setCaseSensitive((value) => !value)}
-            >
-              <CaseSensitive size={14} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="fw-icon-btn"
-              aria-label={t("fw.preview.prevMatch")}
-              data-tip={t("fw.preview.prevMatch")}
-              disabled={search.matches.length === 0}
-              onClick={() => step(-1)}
-            >
-              <Minus size={13} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="fw-icon-btn"
-              aria-label={t("fw.preview.nextMatch")}
-              data-tip={t("fw.preview.nextMatch")}
-              disabled={search.matches.length === 0}
-              onClick={() => step(1)}
-            >
-              <Plus size={13} aria-hidden="true" />
-            </button>
-          </div>
-        )}
-
-        {(showSource || (delimited && !showSource)) && (
-          <div className="fw-preview-toolbar-group">
-            <button
-              type="button"
-              className={`fw-icon-btn${wrap ? " is-on" : ""}`}
-              aria-label={t("fw.preview.wrap")}
-              aria-pressed={wrap}
-              data-tip={t("fw.preview.wrap")}
-              onClick={() => setWrap((value) => !value)}
-            >
-              <WrapText size={14} aria-hidden="true" />
-            </button>
-            {showSource && (
               <button
                 type="button"
-                className={`fw-icon-btn${lineNumbers ? " is-on" : ""}`}
-                aria-label={t("fw.preview.lineNumbers")}
-                aria-pressed={lineNumbers}
-                data-tip={t("fw.preview.lineNumbers")}
-                onClick={() => setLineNumbers((value) => !value)}
+                className="fw-preview-segment-btn"
+                aria-pressed={effectiveMode === "reading"}
+                disabled={jsonFailed}
+                data-tip={jsonFailed ? t("fw.preview.json.fallbackHint") : undefined}
+                onClick={() => setMode("reading")}
               >
-                <ListOrdered size={14} aria-hidden="true" />
+                {markdown ? (
+                  <BookOpen size={12} aria-hidden="true" />
+                ) : delimited ? (
+                  <Table2 size={12} aria-hidden="true" />
+                ) : (
+                  <ListTree size={12} aria-hidden="true" />
+                )}
+                {/* 标签在窄检查器里由容器查询隐藏，只留图标 + tooltip，避免工具栏换成两三行。 */}
+                <span className="fw-preview-segment-label">
+                  {markdown
+                    ? t("fw.preview.md.reading")
+                    : delimited
+                      ? t("fw.preview.csv.mode")
+                      : t("fw.preview.json.mode")}
+                </span>
               </button>
-            )}
+              <button
+                type="button"
+                className="fw-preview-segment-btn"
+                aria-pressed={effectiveMode === "source"}
+                onClick={() => setMode("source")}
+              >
+                <Code2 size={12} aria-hidden="true" />
+                <span className="fw-preview-segment-label">
+                  {markdown ? t("fw.preview.md.source") : t("fw.preview.sourceMode")}
+                </span>
+              </button>
+            </div>
+          )}
+
+          {delimited && !showSource && csvTable && (
+            <button
+              type="button"
+              className={`fw-icon-btn${csvTable.headerDetected ? " is-on" : ""}`}
+              aria-label={t("fw.preview.csv.headerToggle")}
+              aria-pressed={csvTable.headerDetected}
+              data-tip={t("fw.preview.csv.headerToggleHint")}
+              onClick={() => setCsvHeader(!csvTable.headerDetected)}
+            >
+              <span className="fw-preview-font-btn" aria-hidden="true">
+                H1
+              </span>
+            </button>
+          )}
+
+          {/* 检查器里搜索移到「编码/大小」同一行，弹窗仍留在工具栏内。 */}
+          {headerSlot ? null : searchBlock}
+
+          {(showSource || (delimited && !showSource)) && (
+            <div className="fw-preview-toolbar-group">
+              <button
+                type="button"
+                className={`fw-icon-btn${wrap ? " is-on" : ""}`}
+                aria-label={t("fw.preview.wrap")}
+                aria-pressed={wrap}
+                data-tip={t("fw.preview.wrap")}
+                onClick={() => setWrap((value) => !value)}
+              >
+                <WrapText size={14} aria-hidden="true" />
+              </button>
+              {showSource && (
+                <button
+                  type="button"
+                  className={`fw-icon-btn${lineNumbers ? " is-on" : ""}`}
+                  aria-label={t("fw.preview.lineNumbers")}
+                  aria-pressed={lineNumbers}
+                  data-tip={t("fw.preview.lineNumbers")}
+                  onClick={() => setLineNumbers((value) => !value)}
+                >
+                  <ListOrdered size={14} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          )}
+
+          <TextFontSizeControl value={fontSize} onStep={stepFont} className="fw-preview-toolbar-group" />
+
+          <div className="fw-preview-toolbar-group fw-preview-toolbar-group--copy">
+            <button
+              type="button"
+              className="btn sm"
+              disabled={!selectionAvailable}
+              aria-label={t("fw.preview.copySelection")}
+              data-tip={t("fw.preview.copySelection")}
+              onClick={() => void onCopySelection()}
+            >
+              <CopyCheck size={12} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="btn sm"
+              aria-label={
+                copyState === "ok"
+                  ? t("fw.preview.copied")
+                  : copyState === "fail"
+                    ? t("fw.preview.copyFailed")
+                    : t("fw.preview.copy")
+              }
+              data-tip={t("fw.preview.copy")}
+              onClick={() => void onCopy()}
+            >
+              {copyState === "ok" ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+              <span className="fw-preview-copy-label">
+                {copyState === "ok"
+                  ? t("fw.preview.copied")
+                  : copyState === "fail"
+                    ? t("fw.preview.copyFailed")
+                    : t("fw.preview.copy")}
+              </span>
+            </button>
           </div>
-        )}
-
-        <TextFontSizeControl value={fontSize} onStep={stepFont} className="fw-preview-toolbar-group" />
-
-        <div className="fw-preview-toolbar-group fw-preview-toolbar-group--copy">
-          <button
-            type="button"
-            className="btn sm"
-            disabled={!selectionAvailable}
-            aria-label={t("fw.preview.copySelection")}
-            data-tip={t("fw.preview.copySelection")}
-            onClick={() => void onCopySelection()}
-          >
-            <CopyCheck size={12} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="btn sm"
-            aria-label={
-              copyState === "ok"
-                ? t("fw.preview.copied")
-                : copyState === "fail"
-                  ? t("fw.preview.copyFailed")
-                  : t("fw.preview.copy")
-            }
-            data-tip={t("fw.preview.copy")}
-            onClick={() => void onCopy()}
-          >
-            {copyState === "ok" ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
-            <span className="fw-preview-copy-label">
-              {copyState === "ok"
-                ? t("fw.preview.copied")
-                : copyState === "fail"
-                  ? t("fw.preview.copyFailed")
-                  : t("fw.preview.copy")}
-            </span>
-          </button>
         </div>
-      </div>
+      </PreviewToolbarPortal>
 
-      <div className="fw-preview-text-meta">
-        <span className="fw-preview-chip">{t("fw.preview.encodingLabel", { encoding: preview.encoding })}</span>
-        <span className="fw-preview-chip">{t("fw.preview.sizeLabel", { size: formatSize(size ?? preview.size) })}</span>
-        {showSource && <span className="fw-preview-chip">{t("fw.preview.lineCount", { count: allLines.length })}</span>}
-        {csvTable && (
-          <>
-            <span className="fw-preview-chip">
-              {t("fw.preview.csv.shape", { rows: csvTable.rowCount, columns: csvTable.columnCount })}
-            </span>
-            <span className="fw-preview-chip">
-              {t("fw.preview.csv.delimiterChip", {
-                delimiter: csvTable.delimiter === "\t" ? t("fw.preview.csv.tab") : csvTable.delimiter,
-              })}
-            </span>
-          </>
-        )}
-        {jsonDoc?.ok && (
-          <>
-            <span className="fw-preview-chip">{t("fw.preview.json.nodesChip", { count: jsonDoc.nodes })}</span>
-            <span className="fw-preview-chip">{t("fw.preview.json.depthChip", { depth: jsonDoc.depth })}</span>
-          </>
-        )}
-        {jsonFailed && <span className="fw-preview-chip is-warn">{t("fw.preview.json.fallbackChip")}</span>}
-        {preview.truncated && (
-          <span className="fw-preview-chip is-warn">
-            <FileWarning size={11} aria-hidden="true" />
-            {t("fw.preview.truncatedShort")}
-          </span>
-        )}
-        {showSearch && search.truncated && (
-          <span className="fw-preview-chip is-warn">{t("fw.preview.searchTruncated")}</span>
-        )}
-        {showSearch && capped && (
-          <span className="fw-preview-chip is-warn">
-            {t("fw.preview.searchScopeCapped", { limit: TEXT_RENDER_MAX_LINES })}
-          </span>
-        )}
-      </div>
+      {headerSlot ? (
+        <div className="fw-preview-text-status">
+          {searchBlock}
+          {metaChips}
+        </div>
+      ) : (
+        metaChips
+      )}
 
       {preview.truncated && <p className="fw-preview-truncated">{t("fw.preview.truncated")}</p>}
       {lossyEncoding && <p className="fw-preview-encoding">{t("fw.preview.encodingWarning")}</p>}

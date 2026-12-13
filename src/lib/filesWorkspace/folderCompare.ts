@@ -10,8 +10,10 @@ export type CompareStatus =
   | "leftOnly"
   | "rightOnly"
   | "kindDiff"
+  | "caseConflict"
   | "sizeDiff"
   | "timeDiff"
+  | "metadataUnknown"
   | "contentSame"
   | "contentDiff"
   | "same"
@@ -32,22 +34,28 @@ export interface CompareItem {
 }
 
 export function compareEntries(left: FsEntry[], right: FsEntry[]): CompareItem[] {
-  const rightByName = new Map(right.map((entry) => [entry.name.toLocaleLowerCase(), entry]));
-  const seen = new Set<string>();
-  const items: CompareItem[] = [];
-
-  for (const entry of left) {
-    const key = entry.name.toLocaleLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const other = rightByName.get(key) ?? null;
-    items.push(buildItem(entry, other));
+  const groups = new Map<string, [Map<string, FsEntry>, Map<string, FsEntry>]>();
+  for (const [side, entries] of [[0, left], [1, right]] as const) {
+    for (const entry of entries) {
+      const key = entry.name.toLowerCase();
+      let group = groups.get(key);
+      if (!group) {
+        group = [new Map(), new Map()];
+        groups.set(key, group);
+      }
+      group[side].set(entry.name, entry);
+    }
   }
-  for (const entry of right) {
-    const key = entry.name.toLocaleLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    items.push(buildItem(null, entry));
+  const items: CompareItem[] = [];
+  for (const [leftGroup, rightGroup] of groups.values()) {
+    if (leftGroup.size <= 1 && rightGroup.size <= 1) {
+      items.push(buildItem(leftGroup.values().next().value ?? null, rightGroup.values().next().value ?? null));
+      continue;
+    }
+    // Neither ordering nor case folding can identify which real file to copy.
+    for (const name of new Set([...leftGroup.keys(), ...rightGroup.keys()])) {
+      items.push({ name, left: leftGroup.get(name) ?? null, right: rightGroup.get(name) ?? null, status: "caseConflict", canHash: false });
+    }
   }
   return items.sort((a, b) => a.name.localeCompare(b.name, "zh-CN", { numeric: true }));
 }
@@ -63,12 +71,16 @@ function buildItem(left: FsEntry | null, right: FsEntry | null): CompareItem {
     // 当前层只知道两边都有这个目录；内部内容必须由递归比较确认。
     return { name: left.name, left, right, status: "dirUnchecked", canHash: false };
   }
-  const leftSize = left.size ?? 0;
-  const rightSize = right.size ?? 0;
-  if (leftSize !== rightSize) {
+  if (left.size == null || right.size == null) {
+    return { name: left.name, left, right, status: "metadataUnknown", canHash: false };
+  }
+  if (left.size !== right.size) {
     return { name: left.name, left, right, status: "sizeDiff", canHash: false };
   }
-  if ((left.modifiedMs ?? 0) !== (right.modifiedMs ?? 0)) {
+  if (left.modifiedMs == null || right.modifiedMs == null) {
+    return { name: left.name, left, right, status: "metadataUnknown", canHash: left.kind === "file" };
+  }
+  if (left.modifiedMs !== right.modifiedMs) {
     return { name: left.name, left, right, status: "timeDiff", canHash: true };
   }
   return { name: left.name, left, right, status: "same", canHash: true };
@@ -98,21 +110,22 @@ export function applyHashesByPath(
   rightDir: string,
   hashes: FsHashEntry[],
 ): CompareItem[] {
+  // The backend echoes the request path verbatim; folding case can merge distinct files.
   const byPath = new Map(
     hashes
-      .filter((entry) => entry.hash)
-      .map((entry) => [entry.path.toLocaleLowerCase(), entry.hash as string]),
+      .filter((entry) => entry.hash && !entry.error)
+      .map((entry) => [entry.path, entry.hash as string]),
   );
   const sep = leftDir.includes("\\") ? "\\" : "/";
   return items.map((item) => {
     if (!item.left || !item.right || item.left.kind !== "file" || item.right.kind !== "file") return item;
-    if (item.status !== "timeDiff" && item.status !== "same") return item;
+    if (!item.canHash || (item.status !== "timeDiff" && item.status !== "same" && item.status !== "metadataUnknown")) return item;
     const leftPath = `${leftDir.replace(/[\\/]$/, "")}${sep}${item.left.name}`;
     const rightPath = `${rightDir.replace(/[\\/]$/, "")}${sep}${item.right.name}`;
-    const leftHash = byPath.get(leftPath.toLocaleLowerCase());
-    const rightHash = byPath.get(rightPath.toLocaleLowerCase());
+    const leftHash = byPath.get(leftPath);
+    const rightHash = byPath.get(rightPath);
     if (!leftHash || !rightHash) return item;
-    return { ...item, status: leftHash === rightHash ? "contentSame" : "contentDiff" };
+    return { ...item, canHash: false, status: leftHash === rightHash ? "contentSame" : "contentDiff" };
   });
 }
 
@@ -133,18 +146,19 @@ export interface CompareFoldersResult {
   filesScanned: number;
   cancelled: boolean;
   /** 整次对比最严重的不完整原因；null = 完整。 */
-  limit: ReadLimit;
+  limit: CompareLimit;
 }
 
 interface CompareContext {
   maxDepth: number;
   maxDirs: number;
   maxFiles: number;
+  dirsAttempted: number;
   dirsVisited: number;
   filesScanned: number;
   failedDirs: number;
   incomplete: boolean;
-  limit: ReadLimit;
+  limit: CompareLimit;
   signal?: AbortSignal;
   onProgress?: CompareFoldersOptions["onProgress"];
 }
@@ -159,7 +173,7 @@ function statusState(status: CompareStatus): DirState {
   if (status === "leftOnly" || status === "rightOnly" || status === "kindDiff" || status === "sizeDiff" || status === "timeDiff" || status === "contentDiff" || status === "dirDiff") {
     return "diff";
   }
-  if (status === "same" || status === "dirPartial" || status === "dirUnchecked") {
+  if (status === "caseConflict" || status === "same" || status === "metadataUnknown" || status === "dirPartial" || status === "dirUnchecked") {
     // 同名/同大小/同时间只是元数据一致，未哈希不能宣称内容相同；
     // 同名目录未递归或未完整读取也不能宣称相同。
     return "partial";
@@ -183,21 +197,30 @@ function firstDiff(items: CompareItem[]): string | null {
 /** 目录未读全的原因；null = 正常读完。 */
 export type ReadLimit = "budget" | "stalled" | "failed" | null;
 
+type CompareLimit = ReadLimit | "caseConflict";
+
 export interface ReadAllResult {
   entries: FsEntry[];
   /** 不完整原因：预算截断 / 分页停滞 / IPC 失败；null = 正常读完。 */
   limit: ReadLimit;
+  /** 至少一页的目录枚举跳过了读取失败的条目。 */
+  skippedUnreadable?: boolean;
   /** 本目录实际保留进 entries 的条数（已计入 ctx.filesScanned）。 */
   consumed: number;
 }
 
 /** 合并两侧目录的不完整原因：failed > stalled > budget。 */
-function mergeLimit(a: ReadLimit, b: ReadLimit): ReadLimit {
+function mergeLimit(a: CompareLimit, b: CompareLimit): CompareLimit {
   if (a === "failed" || b === "failed") return "failed";
   if (a === "stalled" || b === "stalled") return "stalled";
   if (a === "budget" || b === "budget") return "budget";
+  if (a === "caseConflict" || b === "caseConflict") return "caseConflict";
   return null;
 }
+
+// Hidden entries advance the native offset without using the visible-entry budget.
+// Limit native rescans too: each offset page re-enumerates the preceding entries.
+const MAX_COMPARE_PAGES_PER_DIRECTORY = 8;
 
 /**
  * 翻页读完一个目录：按 nextOffset 续拉直到 hasMore=false；停滞即停止并标记 stalled。
@@ -207,33 +230,52 @@ function mergeLimit(a: ReadLimit, b: ReadLimit): ReadLimit {
 async function readAllDir(dir: string, ctx: CompareContext): Promise<ReadAllResult> {
   const entries: FsEntry[] = [];
   let offset = 0;
+  let pagesRead = 0;
+  const seenNames = new Set<string>();
+  let skippedUnreadable = false;
   for (;;) {
     if (ctx.signal?.aborted) throw abortError();
     const remaining = ctx.maxFiles - ctx.filesScanned;
-    if (remaining <= 0) {
-      return { entries, limit: "budget", consumed: entries.length };
+    if (remaining <= 0 || pagesRead >= MAX_COMPARE_PAGES_PER_DIRECTORY) {
+      return { entries, limit: "budget", consumed: entries.length, skippedUnreadable };
     }
     let listing: Awaited<ReturnType<typeof fsListDir>>;
     try {
+      pagesRead += 1;
       listing = await fsListDir(dir, false, offset);
     } catch {
+      if (ctx.signal?.aborted) throw abortError();
       return { entries, limit: "failed", consumed: entries.length };
+    }
+    if (ctx.signal?.aborted) throw abortError();
+    skippedUnreadable ||= (listing.skippedUnreadable ?? 0) > 0;
+    // A continuation should consume at least one raw entry: prior hasMore saw one.
+    if (listing.scanned < offset || (offset > 0 && listing.scanned === offset && listing.entries.length === 0)) {
+      return { entries, limit: "stalled", consumed: entries.length, skippedUnreadable };
+    }
+    // Offset pages are not a snapshot. A repeated exact name indicates the
+    // listing shifted, so absence on this side is no longer trustworthy.
+    for (const entry of listing.entries) {
+      if (seenNames.has(entry.name)) {
+        return { entries, limit: "stalled", consumed: entries.length, skippedUnreadable };
+      }
+      seenNames.add(entry.name);
     }
     const keep = Math.min(listing.entries.length, remaining);
     entries.push(...listing.entries.slice(0, keep));
     ctx.filesScanned += keep;
     // 本页超出剩余预算：有界保留 remaining 条，停止翻页并标记预算截断。
     if (listing.entries.length > remaining) {
-      return { entries, limit: "budget", consumed: entries.length };
+      return { entries, limit: "budget", consumed: entries.length, skippedUnreadable };
     }
     // 停滞保护：hasMore 但 nextOffset 未推进 → 保留本页条目，不再翻页，未读全。
     if (listing.hasMore && listing.nextOffset <= offset) {
-      return { entries, limit: "stalled", consumed: entries.length };
+      return { entries, limit: "stalled", consumed: entries.length, skippedUnreadable };
     }
     if (!listing.hasMore) break;
     offset = listing.nextOffset;
   }
-  return { entries, limit: null, consumed: entries.length };
+  return { entries, limit: null, consumed: entries.length, skippedUnreadable };
 }
 
 /** 递归比较两个目录；达到目录/文件/时间上限或读取失败时返回 partial，不冒充完整。 */
@@ -244,11 +286,14 @@ async function compareDir(
   ctx: CompareContext,
 ): Promise<{ items: CompareItem[]; state: DirState }> {
   if (ctx.signal?.aborted) throw abortError();
-  if (ctx.dirsVisited >= ctx.maxDirs || ctx.filesScanned >= ctx.maxFiles) {
+  if (ctx.dirsAttempted >= ctx.maxDirs || ctx.filesScanned >= ctx.maxFiles) {
+    ctx.limit = mergeLimit(ctx.limit, "budget");
     ctx.incomplete = true;
     return { items: [], state: "partial" };
   }
   // 串行先左后右：右侧按左侧真实消费后的剩余预算读取，禁止 Promise.all 并行双读。
+  // Failed reads consume a traversal slot but do not count as completed visits.
+  ctx.dirsAttempted += 1;
   const leftR = await readAllDir(leftDir, ctx);
   if (leftR.limit === "failed") {
     ctx.failedDirs += 1;
@@ -256,6 +301,7 @@ async function compareDir(
     ctx.limit = mergeLimit(ctx.limit, "failed");
     return { items: [], state: "partial" };
   }
+  if (leftR.skippedUnreadable) ctx.failedDirs += 1;
   const rightR = await readAllDir(rightDir, ctx);
   if (rightR.limit === "failed") {
     ctx.failedDirs += 1;
@@ -266,16 +312,29 @@ async function compareDir(
 
   ctx.dirsVisited += 1;
   // 条目消耗已在 readAllDir 内记账，这里不再用 entries.length 二次累加。
-  const dirLimit = mergeLimit(leftR.limit, rightR.limit);
+  if (rightR.skippedUnreadable) ctx.failedDirs += 1;
+  const leftLimit = leftR.skippedUnreadable ? "failed" : leftR.limit;
+  const rightLimit = rightR.skippedUnreadable ? "failed" : rightR.limit;
+  const dirLimit = mergeLimit(leftLimit, rightLimit);
   if (dirLimit !== null) {
     // 目录列表未读全：未加载的条目不能判断“不存在”，也不能用于不可靠的差异同步。
     ctx.incomplete = true;
     ctx.limit = mergeLimit(ctx.limit, dirLimit);
   }
 
-  const items = compareEntries(leftR.entries, rightR.entries);
-  let state: DirState = "same";
+  const items = compareEntries(leftR.entries, rightR.entries).filter((item) => {
+    if (item.status === "leftOnly") return rightLimit === null;
+    if (item.status === "rightOnly") return leftLimit === null;
+    return true;
+  });
+  let state: DirState = dirLimit === null ? "same" : "partial";
   for (const item of items) {
+    if (item.status === "caseConflict") {
+      ctx.incomplete = true;
+      ctx.limit = mergeLimit(ctx.limit, "caseConflict");
+      state = mergeState(state, "partial");
+      continue;
+    }
     let next = statusState(item.status);
     if (item.left?.kind === "dir" && item.right?.kind === "dir") {
       if (depth >= ctx.maxDepth) {
@@ -316,6 +375,7 @@ export async function compareFolders(
     maxDepth: Math.max(0, Math.min(4, Math.floor(options.maxDepth))),
     maxDirs: Math.max(2, options.maxDirs ?? 200),
     maxFiles: Math.max(2, options.maxFiles ?? 10000),
+    dirsAttempted: 0,
     dirsVisited: 0,
     filesScanned: 0,
     failedDirs: 0,

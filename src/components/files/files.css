@@ -57,8 +57,8 @@ html[data-theme="light"] .fw-root {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 12px;
-  padding: 8px 12px;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--border-subtle);
   background: transparent;
 }
@@ -66,7 +66,7 @@ html[data-theme="light"] .fw-root {
 .fw-toolbar-title {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
 }
 
@@ -86,22 +86,22 @@ html[data-theme="light"] .fw-root {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
+  width: var(--control-height);
+  height: var(--control-height);
   border-radius: var(--radius-sm);
-  color: var(--accent);
-  background: var(--accent-soft);
-  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  background: var(--surface-raised);
+  border: 1px solid transparent;
 }
 
 .fw-toolbar-project {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
+  gap: var(--space-1);
+  padding: var(--space-0-5) var(--space-2);
   border-radius: var(--radius-control);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-overlay);
+  border: 1px solid transparent;
+  background: var(--surface-raised);
   color: var(--text-secondary);
   font-size: 11px;
   min-width: 0;
@@ -118,7 +118,7 @@ html[data-theme="light"] .fw-root {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: nowrap;
   margin-left: auto;
 }
@@ -134,6 +134,7 @@ html[data-theme="light"] .fw-root {
 
 /* 文件 / 回收站由公共 .ui-horizontal-tabs 绘制透明轨道与页面指示线。 */
 .fw-source-switch {
+  --horizontal-tab-baseline-inset: var(--space-0-5);
   padding: var(--space-0-5);
 }
 
@@ -181,6 +182,16 @@ html[data-theme="light"] .fw-root {
 
 .fw-scope-btn {
   min-width: 0;
+}
+
+.fw-scope-btn:first-child {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.fw-scope-btn:last-child {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
 }
 
 .fw-scope-btn:last-child,
@@ -368,6 +379,7 @@ html[data-theme="light"] .fw-root {
 /* ── 分栏 ───────────────────────────────────────────────────────────── */
 
 .fw-pane {
+  --fw-folder-tab-surface: var(--surface-base);
   flex: 1 1 auto;
   min-width: 120px;
   min-height: 80px;
@@ -381,6 +393,15 @@ html[data-theme="light"] .fw-root {
   /* 分栏可以窄到 350px 左右；工具栏与文件行都按窗格宽度而不是视口宽度收敛。 */
   container-type: inline-size;
   container-name: fw-pane;
+}
+
+/* 浅色目录标签与下方地址工具栏共用白色表面，深色保持原有配色。 */
+html[data-theme="light"] .fw-pane {
+  --fw-folder-tab-surface: var(--color-bg-surface);
+}
+
+html[data-theme="light"] .fw-pane-toolbar {
+  background: var(--fw-folder-tab-surface);
 }
 
 /* 文件浏览器外框：默认低对比中性色；只有当前分栏用更深的同级中性边框强调，
@@ -433,7 +454,7 @@ html[data-theme="light"] .fw-root {
   padding-block-start: var(--space-1);
   padding-inline-end: var(--fw-tab-gap);
   min-height: 28px;
-  background: var(--color-fw-tabbar-bg, color-mix(in srgb, var(--color-brand) 7%, var(--color-bg-surface)));
+  background: var(--color-fw-tabbar-bg, var(--surface-raised));
 }
 
 .fw-pane-tabbar {
@@ -495,10 +516,33 @@ html[data-theme="light"] .fw-root {
 
 /* 目录标签是可关闭、可拖放的文档现场，不采用页面导航指示线。 */
 .fw-tab[aria-selected="true"] {
-  background: var(--surface-base);
-  border-color: var(--border-subtle);
+  align-self: flex-end;
+  background: var(--fw-folder-tab-surface);
+  border-block-start-color: var(--border-subtle);
   color: var(--color-fw-tab-selected-text, var(--text-primary));
   font-weight: var(--font-weight-semibold);
+}
+
+/* 6×10px 肩线作为纯装饰，向标签内叠 1px，遮住接缝但不拦截鼠标。 */
+.fw-tab[aria-selected="true"]::before,
+.fw-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset-block-end: 0;
+  inline-size: calc(var(--fw-tab-gap) + 1px);
+  block-size: var(--space-2-5);
+  background: var(--fw-folder-tab-surface);
+  clip-path: path("M 0 10 C 4 10 6 8 6 0 H 7 V 10 Z");
+  pointer-events: none;
+}
+
+.fw-tab[aria-selected="true"]::before {
+  left: calc(-1px - var(--fw-tab-gap));
+}
+
+.fw-tab[aria-selected="true"]::after {
+  right: calc(-1px - var(--fw-tab-gap));
+  transform: scaleX(-1);
 }
 
 .fw-tab[aria-selected="false"] + .fw-tab[aria-selected="false"]::before {
@@ -572,11 +616,12 @@ html[data-theme="light"] .fw-root {
 
 /* 导航工具栏 */
 .fw-pane-toolbar {
+  --fw-toolbar-field-height: 26px;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
+  gap: var(--space-1-5);
+  padding: var(--space-1) var(--space-2);
   border-bottom: 1px solid var(--border-subtle);
   min-height: 30px;
 }
@@ -588,7 +633,7 @@ html[data-theme="light"] .fw-root {
   flex: 0 0 auto;
 }
 
-/* 列表/网格是同级、互斥的两种视图：分段控件直接可见，当前档用强调底色，
+/* 列表/网格是同级、互斥的两种视图：分段控件直接可见，当前档用实体填充，
    不再需要先打开菜单才知道当前模式。 */
 .fw-view-switch {
   flex: 0 0 auto;
@@ -596,7 +641,7 @@ html[data-theme="light"] .fw-root {
   align-items: center;
   gap: calc(var(--space-1) / 2);
   padding: calc(var(--space-1) / 2);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: var(--surface-overlay);
 }
@@ -616,17 +661,20 @@ html[data-theme="light"] .fw-root {
   box-sizing: border-box;
 }
 
-.fw-view-switch-btn:hover,
-.fw-view-switch-btn:focus-visible {
+.fw-view-switch-btn:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
-  outline: none;
 }
 
 .fw-view-switch-btn.is-active {
-  background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
-  color: var(--accent);
+  background: var(--surface-base);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.fw-view-switch-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 /* 宽窗格：密度与排序各有一个独立入口。窄窗格由下面的容器查询把两个入口收进
@@ -1049,8 +1097,8 @@ html[data-theme="light"] .fw-root {
 
 .fw-crumbs-inner {
   width: 100%;
-  /* 与 .fw-searchbox 同高（26px，border-box）：同一工具栏内两输入框齐平。 */
-  height: 26px;
+  height: var(--fw-toolbar-field-height);
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -1064,6 +1112,11 @@ html[data-theme="light"] .fw-root {
   overflow: hidden;
   white-space: nowrap;
   text-align: left;
+}
+
+.fw-crumbs[data-drop-active="true"] > :is(.fw-crumbs-inner, .fw-path-input) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .fw-crumbs-inner:hover {
@@ -1094,8 +1147,8 @@ html[data-theme="light"] .fw-root {
 }
 
 .fw-crumb:hover {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--text-primary);
+  background: var(--surface-hover);
 }
 
 .fw-crumb-wrap:last-child {
@@ -1194,13 +1247,21 @@ html[data-theme="light"] .fw-root {
   overflow-wrap: anywhere;
 }
 
+/* 校验中的轻量反馈：不抢编辑态、不放进历史；用户仍可按 Escape 取消。 */
+.fw-path-pop-pending {
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+}
+
 /* 搜索框：地址栏优先弹性占剩余宽度，搜索框按窗格宽度分三档增长。
    - 宽窗格最长 240px，避免长期占掉文件路径；
    - 窄窗格收敛到 120-140px，给面包屑留出最小可读宽度；
    - <=460px 整行落到第二行（见文件末尾容器查询），不挤压路径导航按钮。 */
 .fw-searchbox {
   flex: 0 1 auto;
-  height: 26px;
+  height: var(--fw-toolbar-field-height);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -1254,6 +1315,11 @@ html[data-theme="light"] .fw-root {
   overflow: auto;
   position: relative;
   outline: none;
+  /* 滚动条：祖先 `.tab-content` 的 scrollbar-color 是继承属性，非 auto 会让本容器
+     退回系统滚动条（Windows 下带上下箭头，`::-webkit-scrollbar-button` 管不到）。
+     显式重置为标准 auto，恢复全局 ::-webkit 细滚动条（无箭头）。 */
+  scrollbar-width: auto;
+  scrollbar-color: auto;
   /* 内容左右留白：行悬停/选中轮廓不再贴着分栏边框
      （= 6px，与 FileList 的 BODY_PAD_X 镜像同步，改动需两处一起改）。 */
   padding: 0 var(--space-1-5);
@@ -1325,7 +1391,8 @@ html[data-theme="light"] .fw-root {
    绝不使用 margin 改变行距，避免虚拟高度、点击命中与框选坐标错位。
    右缘止于 `--fw-trail-ghost`：悬停/选中/焦点/落点背景只覆盖内容区与删除按钮，
    行尾可右键空白带不染色（2026-11-29 用户反馈「空白区不要有悬停阴影」）。 */
-.fw-row::before {
+.fw-row::before,
+.fw-row[data-fw-drop-saved="true"]::after {
   content: "";
   position: absolute;
   inset: 1px var(--fw-trail-ghost) 1px 2px;
@@ -1507,7 +1574,7 @@ html[data-theme="light"] .fw-root {
   /* 与 .fw-row 同步的行尾预留带：列对齐一致（行侧该带放悬停删除按钮与空白）。 */
   padding: 0 var(--fw-trail-pad) 0 var(--space-2);
   font-size: 11px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   background: var(--surface-raised);
   border-bottom: 1px solid var(--border-subtle);
   user-select: none;
@@ -1516,6 +1583,28 @@ html[data-theme="light"] .fw-root {
 /* 行尾留白分隔线（2026-11-30）：与删除按钮右缘共线（同一个 `--fw-trail-ghost`），
    标示「按钮右侧纯空白」的起点。可拖拽（手柄 `.fw-col-handle--trail` 骑在这条线上）。
    与列手柄分隔线同款（1px、上下内缩 4px、--border-strong），不参与 grid 轨道。 */
+.fw-group-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding-inline: var(--space-2);
+  color: var(--color-text-primary);
+  background: var(--color-bg-surface);
+  border-bottom: 1px solid var(--color-border-default);
+  font-weight: 600;
+  text-align: left;
+}
+
+.fw-group-heading:hover {
+  background: var(--menu-hover);
+}
+
+.fw-group-count {
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
 .fw-list-head::after {
   content: "";
   position: absolute;
@@ -2050,6 +2139,7 @@ html[data-theme="light"] .fw-root {
 }
 
 .fw-status-count {
+  color: var(--text-secondary);
   white-space: nowrap;
 }
 
@@ -2563,10 +2653,69 @@ html[data-theme="light"] .fw-root {
 
 /* ── 打开文件夹对话框：模式 chips + 目录行 ─────────────────────────── */
 
+.ui-dialog-body:has(> .fw-open-folder) {
+  display: flex;
+  overflow: hidden;
+  padding: 0;
+}
+
 .fw-open-folder {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  flex: 1;
+  min-block-size: 0;
+  min-inline-size: 0;
+  container-type: inline-size;
+}
+
+.fw-open-folder-controls,
+.fw-open-folder-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  padding: var(--space-3);
+  scrollbar-gutter: stable both-edges;
+}
+
+.fw-open-folder-controls {
+  flex: none;
+  overflow: hidden;
+  padding-block-end: var(--space-2);
+}
+
+.fw-open-folder-content {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: auto;
+  padding-block-start: var(--space-1);
+}
+
+.fw-open-folder-content > * {
+  flex: none;
+}
+
+.fw-folder-location-grid {
+  display: grid;
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.fw-folder-location-grid > .fw-dir-section {
+  min-inline-size: 0;
+}
+
+@container (min-width: 38rem) {
+  .fw-folder-location-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-4);
+  }
+}
+
+.fw-open-folder .fw-dir-section .fw-empty-label {
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-bold, 700);
+  color: var(--text-secondary);
+  text-transform: none;
 }
 
 .fw-open-modes {
@@ -2604,8 +2753,9 @@ html[data-theme="light"] .fw-root {
    （清掉自绘边框，避免「输入框套按钮」的双层框），按钮只占右侧后缀宽度，
    不用绝对定位压在输入区上，不遮挡文本与点击。 */
 .fw-path-field {
-  display: flex;
-  align-items: stretch;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   height: 28px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-xs);
@@ -2625,10 +2775,13 @@ html[data-theme="light"] .fw-root {
 .fw-path-field .fw-path-input,
 .fw-path-field .fw-path-input:focus,
 .fw-path-field .fw-path-input:focus-visible {
-  flex: 1 1 auto;
+  align-self: stretch;
+  box-sizing: border-box;
   min-width: 0;
+  min-height: 0;
   width: 100%;
   height: 100%;
+  line-height: 1.4;
   padding: 0 8px;
   border: none;
   border-radius: 0;
@@ -2639,7 +2792,7 @@ html[data-theme="light"] .fw-root {
 
 /* 输入框内后缀按钮：宽度随文案自适应（打开选择器期间文案变长也不会压住输入区）。 */
 .fw-path-browse {
-  flex: 0 0 auto;
+  align-self: stretch;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -2747,10 +2900,20 @@ html[data-theme="light"] .fw-root {
   text-align: left;
 }
 
-button.fw-dir-row-main:hover {
-  background: var(--fw-surface-overlay);
-  border-color: var(--fw-border-subtle);
+/* Dialog 通过 Portal 渲染，整行悬停直接用全局 Token，打开和固定仍各自聚焦。 */
+.fw-open-folder .fw-dir-row:has(> button.fw-dir-row-main:enabled):hover {
+  border-radius: var(--radius-xs);
+  background: var(--surface-hover);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.fw-open-folder .fw-dir-row:hover > button.fw-dir-row-main:enabled {
   color: var(--text-primary);
+}
+
+.fw-open-folder .fw-dir-row-pin:hover:enabled {
+  background: transparent;
+  color: var(--accent);
 }
 
 .fw-dir-row-name {
@@ -2790,13 +2953,20 @@ button.fw-dir-row-main:hover {
 .fw-dir-row-main-wrap {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
+  /* 图标仅占首行，与名称、路径居中；下一行的磁盘信息不参与对齐。 */
+  align-items: center;
   row-gap: 2px;
 }
 
-.fw-dir-row-main-wrap .fw-dir-row-name,
-.fw-dir-row-main-wrap .fw-dir-row-path,
-.fw-dir-row-main-wrap .fw-dir-row-detail {
+.fw-dir-row-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.fw-dir-row-main-wrap > .fw-dir-row-name,
+.fw-dir-row-main-wrap > .fw-dir-row-detail {
   grid-column: 2;
   max-width: none;
   overflow: visible;
@@ -3544,16 +3714,23 @@ button.fw-dir-row-main:hover {
 }
 
 /* 第三轮：统一面板不再固定吃满 1440px，按内容用途取尺寸。
+   2026-12-05：阅读/工作/媒体都改为「视口内定高」，加载/错误态不会把面板塌成一条；
+   多文件连续浏览一律走 media 通用外壳（由 previewSessionLayout 决定），
+   切换 PDF/图片/视频/文本/不支持时不再改变外壳策略。
    四个策略共享同一 Dialog / 遮罩 / 焦点栈，只改面板尺寸；
    阅读↔源码只改内容行宽，面板宽度不变，因此切换模式不会跳窗。 */
 .ui-dialog.fw-preview-panel.fw-preview-layout-reading {
   width: min(980px, calc(100vw - 48px));
   max-width: min(980px, calc(100vw - 48px));
+  height: calc(100dvh - 40px);
+  max-height: calc(100dvh - 40px);
 }
 
 .ui-dialog.fw-preview-panel.fw-preview-layout-work {
   width: min(1360px, calc(100vw - 48px));
   max-width: min(1360px, calc(100vw - 48px));
+  height: calc(100dvh - 40px);
+  max-height: calc(100dvh - 40px);
 }
 
 /* 媒体型：高度直接取视口可用高度（遮罩上下各 20px），不再由当前文件撑高。
@@ -3561,14 +3738,11 @@ button.fw-dir-row-main:hover {
    1672×941 与 1586×992 两张图分别把面板撑到 943 / 888，左右切换文件时整框跳动；
    每次切换还会先渲染 loading 占位（舞台只剩 min-height 220），面板瞬间塌到 415。
    定高后舞台与具体文件无关，图片按 `max-height: 100%` 正常缩进窗口内。
-   只作用于图片：音视频仍按各自内容的自然高度，不借这条规则撑满窗口。 */
+   2026-12-05 起音视频/PDF/文本也不再按内容自然高度：同一外壳下加载态、错误态、
+   不支持态都不塌陷，灯箱导航位置也不随内容改变。 */
 .ui-dialog.fw-preview-panel.fw-preview-layout-media {
   width: min(1240px, calc(100vw - 48px));
   max-width: min(1240px, calc(100vw - 48px));
-  max-height: calc(100dvh - 32px);
-}
-
-.ui-dialog.fw-preview-panel.fw-preview-layout-media:has(.fw-preview-stage[data-kind="image"]) {
   height: calc(100dvh - 40px);
   max-height: calc(100dvh - 40px);
 }
@@ -3577,6 +3751,7 @@ button.fw-dir-row-main:hover {
   width: min(560px, calc(100vw - 48px));
   max-width: min(560px, calc(100vw - 48px));
   max-height: min(420px, calc(100dvh - 48px));
+  height: min(420px, calc(100dvh - 48px));
 }
 
 .fw-preview-panel .ui-dialog-body {
@@ -3585,20 +3760,74 @@ button.fw-dir-row-main:hover {
   display: flex;
   flex-direction: column;
   /* 只有内容区滚动：body 自身不再成为第二个滚动容器。 */
-  overflow: hidden;
+  overflow: visible;
+  padding: var(--space-2) var(--space-3);
+}
+
+/* 合并头部（2026-12-05）：文件信息头 + 序号 + 关闭占同一行，不再单独一行显示
+   「快速预览」。目标高度 64px（10px 上下内边距 + 两行信息）。 */
+.fw-preview-panel .ui-dialog-head {
+  padding: var(--space-2-5) var(--space-3);
+  min-height: calc(var(--space-8) * 2);
+  align-items: center;
+}
+
+.fw-preview-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.fw-preview-panel .ui-dialog-head .fw-file-head {
+  padding: 0;
+  border-bottom: 0;
+  background: transparent;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fw-preview-panel .fw-file-head-icon {
+  width: 32px;
+  height: 32px;
+}
+
+.fw-preview-panel .fw-file-head-name {
+  font-size: var(--font-size-body, 13px);
+  line-height: 20px;
+}
+
+.fw-preview-panel .fw-file-head-meta {
+  line-height: var(--space-4);
+  margin-top: 2px;
+}
+
+/* 文件序号：等宽数字 + 固定宽度，文件名与序号位数变化不移动关闭按钮。 */
+.fw-preview-file-index {
+  display: inline-block;
+  width: 16ch;
+  text-align: right;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .fw-preview-dialog-title {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
 
-/* 弹窗内容：信息头部 + 自适应高度舞台；只有舞台内部滚动。 */
+/* 弹窗内容：自适应高度舞台；只有舞台内部滚动。 */
 .fw-preview-layout {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2);
 }
 
 .fw-preview-title-note {
@@ -3638,24 +3867,15 @@ button.fw-dir-row-main:hover {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2-5);
 }
 
-.fw-preview-nav,
 .fw-preview-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   flex: 0 0 auto;
   margin-inline-start: auto;
-}
-
-.fw-preview-counter {
-  font-size: 11px;
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-  min-width: 52px;
-  text-align: center;
 }
 
 .fw-preview-stage {
@@ -3665,12 +3885,11 @@ button.fw-dir-row-main:hover {
   position: relative;
   /* 高度由弹窗可用空间决定（信息头部 + 工具栏占位后剩余部分），只有内容区滚动。 */
   flex: 1 1 auto;
-  min-height: 220px;
+  min-height: 0;
   max-height: none;
   min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--border-subtle);
-  border-radius: 7px;
+  overflow: visible;
+  border-radius: var(--radius-sm);
   background: var(--surface-base);
 }
 
@@ -3678,6 +3897,7 @@ button.fw-dir-row-main:hover {
 .fw-preview-stage[data-kind="audio"] {
   background: color-mix(in srgb, var(--surface-base) 92%, #000 8%);
 }
+
 
 /* ── 视频 ───────────────────────────────────────────────────────────── */
 .fw-preview-video-wrap {
@@ -3978,6 +4198,71 @@ button.fw-dir-row-main:hover {
   gap: 3px;
 }
 
+/* 页码控制组（2026-12-05）：页码标签 + [‹][输入]/[总页数][›] 形成一个控制组，
+   与文件级灯箱箭头（圆形大按钮）在视觉上明确区分。 */
+.fw-preview-pdf-pages-label {
+  margin-right: 2px;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.fw-preview-pdf-page-group {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  background: var(--surface-base);
+  overflow: hidden;
+}
+
+.fw-preview-pdf-page-step {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-5);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.fw-preview-pdf-page-step:hover:not(:disabled) {
+  background: var(--surface-hover, var(--surface-raised));
+  color: var(--text-primary);
+}
+
+.fw-preview-pdf-page-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.fw-preview-pdf-zoom-value {
+  min-width: 48px;
+  text-align: center;
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-preview-pdf-zoom-value[data-zoom-state="custom"] {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* 非 100% 是「自定义缩放」：用文字标识，不靠颜色单独表达。 */
+.fw-preview-pdf-zoom-custom {
+  padding: calc(var(--space-1) / 4) var(--space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
 .fw-preview-pdf-counter {
   min-width: 96px;
   text-align: center;
@@ -3991,11 +4276,28 @@ button.fw-dir-row-main:hover {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: auto;
+  scrollbar-color: auto;
   display: flex;
   align-items: flex-start;
-  justify-content: center;
+  justify-content: safe center;
   padding: 8px;
   background: color-mix(in srgb, var(--text-tertiary) 6%, transparent);
+}
+
+.fw-preview-pdf-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.fw-preview-pdf-scroll[data-pannable] .fw-preview-pdf-canvas {
+  cursor: grab;
+}
+
+.fw-preview-pdf-scroll[data-panning],
+.fw-preview-pdf-scroll[data-panning] .fw-preview-pdf-canvas {
+  cursor: grabbing;
 }
 
 .fw-preview-pdf-canvas {
@@ -4043,11 +4345,39 @@ button.fw-dir-row-main:hover {
   white-space: normal;
 }
 
+@media (max-width: 900px) {
+  .fw-preview-panel .ui-dialog-head {
+    padding: var(--space-2) var(--space-3);
+  }
+}
+
 @media (max-width: 720px) {
   .ui-dialog.fw-preview-panel {
     width: 96vw;
     max-width: 96vw;
     max-height: calc(100dvh - 24px);
+  }
+
+  .ui-dialog.fw-preview-panel.fw-preview-layout-reading,
+  .ui-dialog.fw-preview-panel.fw-preview-layout-work,
+  .ui-dialog.fw-preview-panel.fw-preview-layout-media {
+    width: 96vw;
+    max-width: 96vw;
+    height: calc(100dvh - 24px);
+    max-height: calc(100dvh - 24px);
+  }
+
+  .fw-preview-panel .ui-dialog-head {
+    gap: var(--space-1-5);
+    padding: var(--space-1-5) var(--space-2-5);
+  }
+
+  .fw-preview-file-index {
+    font-size: var(--font-size-micro);
+  }
+
+  .fw-preview-panel .ui-dialog-body {
+    padding: var(--space-1-5) var(--space-2);
   }
 
   .fw-preview-audio-controls {
@@ -4061,6 +4391,7 @@ button.fw-dir-row-main:hover {
 
   .fw-preview-panel .ui-dialog-foot {
     flex-wrap: wrap;
+    gap: var(--space-1-5);
   }
 }
 
@@ -4188,9 +4519,14 @@ button.fw-dir-row-main:hover {
   cursor: pointer;
 }
 
-.fw-op-cancel:hover {
+.fw-op-cancel:hover:not(.fw-op-dismiss) {
   color: var(--danger, #e5484d);
   border-color: var(--danger, #e5484d);
+}
+
+.fw-op-dismiss:hover {
+  color: var(--color-text-primary);
+  background: var(--color-bg-hover);
 }
 
 .fw-op-cancel:disabled {
@@ -4576,8 +4912,28 @@ button.fw-dir-row-main:hover {
 .fw-preview-pane-tabs {
   flex: 0 0 auto;
   display: flex;
+  align-items: center;
+  /* 文本预览的工具栏挂在本行右端（portal 宿主 `.fw-preview-pane-tabs-tools`）：
+     放不下时整块换到第二行，行内不出现横向溢出。 */
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.fw-preview-pane-tablist {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
   gap: 2px;
-  padding: 4px 8px;
+}
+
+.fw-preview-pane-tabs-tools {
+  flex: 0 0 auto;
+  min-width: 0;
+  margin-left: auto;
+  display: flex;
+  justify-content: flex-end;
 }
 
 .fw-preview-pane-tab {
@@ -4845,29 +5201,47 @@ button.fw-dir-row-main:hover {
   padding: 4px 8px;
 }
 
-/* PDF 页码直达输入。 */
-.fw-preview-pdf-page-input {
-  width: 42px;
-  height: 22px;
-  padding: 0 4px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 5px;
-  background: var(--surface-base);
-  color: var(--text-primary);
+/* 页码输入与总页数共用同一段，分隔线留在前后按钮之间。 */
+.fw-preview-pdf-page-number {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: calc(var(--space-1) / 2);
+  padding-inline: var(--space-1);
+  border-inline: 1px solid var(--border-subtle);
   font-size: 11px;
-  text-align: center;
   font-variant-numeric: tabular-nums;
+  /* 输入框的内部行盒与总页数使用同一行高，避免缩放取整时数字错位。 */
+  line-height: var(--space-6);
 }
 
-.fw-preview-pdf-page-input:focus-visible {
-  outline: none;
-  border-color: color-mix(in srgb, var(--accent, #3b82f6) 55%, var(--border-subtle));
+.fw-preview-pdf-page-input {
+  height: var(--space-6);
+  padding: 0;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: end;
+}
+
+/* 聚焦标记落在整段页码下方，选中文字时数字外也没有第二个框。 */
+.fw-preview-pdf-page-number:focus-within::after {
+  content: "";
+  position: absolute;
+  inset-inline: var(--space-1);
+  inset-block-end: 0;
+  border-block-end: 2px solid var(--field-border-focus);
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .fw-preview-pdf-page-number:focus-within::after {
+    border-color: Highlight;
+  }
 }
 
 .fw-preview-pdf-page-total {
-  font-size: 11px;
   color: var(--text-tertiary);
-  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* R14.2 快速预览：文件版本变化提示条（只提示，不自动替换当前内容）。 */
@@ -5070,46 +5444,17 @@ button.fw-dir-row-main:hover {
   }
 }
 
-.fw-path-pop-pending {
-  padding: var(--space-1) var(--space-2);
-  color: var(--text-secondary);
-  font-size: var(--font-size-caption);
-  line-height: 1.4;
+/* 外部文件实际写入成功后的反馈，不改变选择或布局。 */
+.fw-row[data-fw-drop-saved="true"]::after,
+.fw-cell[data-fw-drop-saved="true"] {
+  outline: 2px solid var(--color-success);
+  outline-offset: -2px;
+  animation: fw-drop-saved 360ms ease-out 2;
 }
-
-.ui-dialog.fw-preview-panel.fw-preview-layout-media.is-navigable {
-  height: calc(100dvh - 40px);
-  max-height: calc(100dvh - 40px);
+@keyframes fw-drop-saved {
+  0%, 100% { outline-color: var(--color-success); }
+  60% { outline-color: transparent; }
 }
-
-.fw-preview-panel .ui-dialog-title {
-  min-width: 0;
-  flex: 1;
-}
-
-.fw-preview-panel .fw-file-browse-heading {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.fw-preview-panel .fw-file-browse-position {
-  width: 16ch;
-  margin-inline-start: auto;
-  text-align: end;
-}
-
-.fw-preview-panel .fw-file-browse-heading > .fw-file-head {
-  flex: 1 1 auto;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-@media (max-width: 720px) {
-  .ui-dialog.fw-preview-panel.fw-preview-layout-media.is-navigable {
-    height: calc(100dvh - 24px);
-    max-height: calc(100dvh - 24px);
-  }
+@media (prefers-reduced-motion: reduce) {
+  .fw-row[data-fw-drop-saved="true"]::after, .fw-cell[data-fw-drop-saved="true"] { animation: none; }
 }

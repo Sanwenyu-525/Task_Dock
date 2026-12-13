@@ -14,6 +14,7 @@ import {
   validateFileDrop,
   getFwClipboard,
   setFwClipboard,
+  stampFwClipboardSequence,
   clearFwClipboard,
   hasFwClipboardItems,
   getFwClipboardOperation,
@@ -29,6 +30,21 @@ import {
   sameZone,
   TRASH_DROP_PANE_ID,
 } from "./interactions";
+
+it("ignores stale sequence metadata without replacing the current file clipboard batch", () => {
+  setFwClipboard({ mode: "cut", paths: ["D:/old"] });
+  const old = getFwClipboard()!;
+  setFwClipboard({ mode: "copy", paths: ["D:/new"] });
+  const current = getFwClipboard()!;
+  stampFwClipboardSequence(old.paths, 77);
+  expect(getFwClipboard()).toBe(current);
+  stampFwClipboardSequence(current.paths, 88);
+  expect(getFwClipboard()?.paths).toBe(current.paths);
+  expect(getFwClipboard()?.sysSeqAtSet).toBe(88);
+  clearFwClipboard();
+  stampFwClipboardSequence(current.paths, 99);
+  expect(getFwClipboard()).toBeNull();
+});
 
 const volume = vi.mocked(volumeDecision);
 

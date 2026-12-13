@@ -55,6 +55,21 @@ describe("buildWorkspaceSearchSources", () => {
     expect(list[1]).toMatchObject({ paneId: "recent:D:\\Only\\Name", label: "Name" });
   });
 
+  it("保留窗格来源，同一目录的分隔符和尾斜杠写法不重复列出", () => {
+    const pane = { paneId: "open-pane", label: "主窗格", path: "D:\\Work" };
+    const list = buildWorkspaceSearchSources({
+      paneSources: [pane],
+      project: { id: "p1", name: "项目", rootPath: "d:/work/" },
+      workspaceFolders: [folder("registered", "D:\\Work\\")],
+      pinnedDirs: ["D:/Work", " "],
+      recentDirs: ["D:\\Work\\child"],
+    });
+    expect(list).toEqual([
+      pane,
+      { paneId: "recent:D:\\Work\\child", label: "child", path: "D:\\Work\\child" },
+    ]);
+  });
+
   it("无项目根或未注册目录时不产生空来源", () => {
     const list = buildWorkspaceSearchSources({ paneSources: [] });
     expect(list).toEqual([]);

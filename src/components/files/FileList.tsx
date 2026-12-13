@@ -16,7 +16,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { ArrowDown, ArrowUp, Play, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Play, Trash2 } from "lucide-react";
 
 import type { FsEntry } from "../../lib/bridge";
 import {
@@ -31,6 +31,7 @@ import {
   type TrailResizeResult,
 } from "../../lib/filesWorkspace/columnWidths";
 import { fileVisual, formatModified, formatSize, toneVar } from "../../lib/filesWorkspace/fileMeta";
+import { layoutFileGroups, type FileEntryGroup, type FileGroupRows, type FileGroupSection } from "../../lib/filesWorkspace/fileGroups";
 import { basename, joinPath } from "../../lib/filesWorkspace/pathUtils";
 import type { PersistedScrollAnchor } from "../../lib/filesWorkspace/persist";
 import {
@@ -48,6 +49,7 @@ import { peekThumbnail, requestThumbnail } from "./preview/thumbnails";
 import { useFilesWorkspaceStore, type GridSize, type SortField } from "../../store/useFilesWorkspaceStore";
 
 const LIST_ROW_H = 26;
+const GROUP_ROW_H = 32;
 export { LIST_ROW_H };
 /** 吸顶表头高度（与 .fw-list-head CSS 高度一致；虚拟化 headOffset 按此计入）。 */
 const LIST_HEAD_H = 26;
@@ -334,6 +336,7 @@ function useScrollRange(
   count: number,
   headOffset = 0,
   contentTopPad = 0,
+  groups?: FileGroupRows,
 ): { start: number; end: number; viewportH: number } {
   const [range, setRange] = useState({ start: 0, end: 40, viewportH: 480 });
   useEffect(() => {
@@ -344,8 +347,8 @@ function useScrollRange(
       // 吸顶表头（headOffset）与内容顶部留白（contentTopPad）都在行空间之外：
       // 可见行范围按「顶部留白之下」的滚动偏移换算。
       const visibleTop = Math.max(0, el.scrollTop - headOffset - contentTopPad);
-      const start = Math.max(0, Math.floor(visibleTop / itemHeight) - 4);
-      const end = Math.min(count, Math.ceil((visibleTop + viewportH) / itemHeight) + 4);
+      const start = Math.max(0, (groups?.rowAt(visibleTop) ?? Math.floor(visibleTop / itemHeight)) - 4);
+      const end = Math.min(count, (groups ? groups.rowAt(visibleTop + viewportH) + 1 : Math.ceil((visibleTop + viewportH) / itemHeight)) + 4);
       setRange({ start, end, viewportH });
     };
     measure();
@@ -356,7 +359,7 @@ function useScrollRange(
       el.removeEventListener("scroll", measure);
       ro.disconnect();
     };
-  }, [containerRef, itemHeight, count, headOffset, contentTopPad]);
+  }, [containerRef, itemHeight, count, headOffset, contentTopPad, groups]);
   return range;
 }
 
@@ -368,6 +371,7 @@ interface EntryRowProps {
   selected: boolean;
   active: boolean;
   isDropTarget: boolean;
+  isSavedDrop: boolean;
   dropLabel?: string;
   /** 剪切来源视觉态（Windows 资源管理器习惯：整体降透明度，文字保持可读）。 */
   cut: boolean;
@@ -423,10 +427,12 @@ const ListRow = memo(function ListRow({
   selected,
   active,
   isDropTarget,
+  isSavedDrop,
   dropLabel,
   cut,
   index,
   deleteLabel,
+  typeLabel,
   onTrailPointerDown,
   onTrailContextMenu,
   onTrailBlankClick,
@@ -435,7 +441,7 @@ const ListRow = memo(function ListRow({
   onDoubleClick,
   onContextMenu,
   onDelete,
-}: EntryRowProps) {
+}: EntryRowProps & { typeLabel: string }) {
   const visual = fileVisual(entry.category);
   const Icon = visual.icon;
   /** 尾部空白带命中：删除按钮除外，行右缘预留带内且几何有效（jsdom 宽 0 时不算）。 */
@@ -449,6 +455,7 @@ const ListRow = memo(function ListRow({
       className={`fw-row${selected ? " is-selected" : ""}${active ? " is-active" : ""}${isDropTarget ? " is-drop-folder" : ""}${cut ? " is-cut" : ""}`}
       style={{ height: LIST_ROW_H }}
       data-fw-path={path}
+      data-fw-drop-saved={isSavedDrop ? "true" : undefined}
       data-fw-kind={entry.kind}
       role="option"
       aria-selected={selected}
@@ -483,7 +490,7 @@ const ListRow = memo(function ListRow({
       ) : null}
       <span className="fw-row-time">{formatModified(entry.modifiedMs)}</span>
       <span className="fw-row-size">{entry.kind === "dir" ? "—" : formatSize(entry.size)}</span>
-      <span className="fw-row-type">{entry.kind === "dir" ? "文件夹" : entry.ext ? entry.ext.toUpperCase() : "文件"}</span>
+      <span className="fw-row-type">{typeLabel}</span>
       {onDelete && deleteLabel ? (
         <EntryDeleteButton entry={entry} label={deleteLabel} onDelete={onDelete} />
       ) : null}
@@ -497,6 +504,7 @@ const GridCell = memo(function GridCell({
   selected,
   active,
   isDropTarget,
+  isSavedDrop,
   dropLabel,
   cut,
   index,
@@ -539,6 +547,7 @@ const GridCell = memo(function GridCell({
       className={`fw-cell${selected ? " is-selected" : ""}${active ? " is-active" : ""}${isDropTarget ? " is-drop-folder" : ""}${cut ? " is-cut" : ""}`}
       style={{ width: grid.width, height: grid.height, fontSize: grid.fontSize }}
       data-fw-path={path}
+      data-fw-drop-saved={isSavedDrop ? "true" : undefined}
       data-fw-kind={entry.kind}
       data-fw-category={entry.category}
       role="option"
@@ -584,6 +593,8 @@ const GridCell = memo(function GridCell({
 
 export interface FileListProps {
   entries: FsEntry[];
+  groupSections?: readonly FileGroupSection[];
+  onGroupToggle?: (group: FileEntryGroup) => void;
   dirPath: string;
   viewMode: "list" | "grid";
   /** 网格尺寸档；缺省按 medium（旧调用/旧持久化不沿用 104px 小卡片）。 */
@@ -598,6 +609,10 @@ export interface FileListProps {
    * `[data-fw-pane-id]` 窗格反查活动标签，再退回目录路径兜底。
    */
   sessionKey?: string;
+  savedDropPaths?: readonly string[];
+  savedDropHighlightPaths?: readonly string[];
+  /** 新建文件回执即使已在视口中，也尽可能定位到垂直中间。 */
+  centerSavedPath?: boolean;
   /** 重启后的持久化滚动锚点；同会话缓存优先（用户刚滚过的位置更新）。 */
   initialScroll?: PersistedScrollAnchor;
   /** 滚动锚点变化（节流后）回调；用于写入标签会话并随布局持久化。 */
@@ -651,6 +666,8 @@ export interface FileListProps {
 
 export default function FileList({
   entries,
+  groupSections,
+  onGroupToggle,
   dirPath,
   viewMode,
   gridSize = DEFAULT_GRID_SIZE,
@@ -658,6 +675,9 @@ export default function FileList({
   sortAsc = true,
   onSortChange,
   sessionKey,
+  savedDropPaths,
+  savedDropHighlightPaths,
+  centerSavedPath = false,
   initialScroll,
   onScrollAnchorChange,
   selectedPaths,
@@ -938,6 +958,8 @@ export default function FileList({
 
   /** 悬停删除按钮文案；未提供 onEntryDelete（回收站等只读场景）时按钮不渲染。 */
   const deleteLabel = onEntryDelete ? t("fw.menu.delete") : undefined;
+  const folderTypeLabel = t("fw.inspector.kindFolder");
+  const fileTypeLabel = t("fw.inspector.kindFile");
 
   // 网格按容器宽度计算列数与对称内边距（分栏宽度变化自适应）。
   useEffect(() => {
@@ -962,11 +984,16 @@ export default function FileList({
   }, [viewMode, onGridColsChange, grid, grid.gap, grid.width]);
 
   const gridCols = Math.max(1, layout.cols);
-  const rowCount = viewMode === "list" ? entries.length : Math.ceil(entries.length / gridCols);
+  const columns = viewMode === "list" ? 1 : gridCols;
   const rowH = viewMode === "list" ? LIST_ROW_H : grid.height + grid.gap;
+  const groupedRows = useMemo(() => groupSections
+    ? layoutFileGroups(groupSections, columns, rowH, GROUP_ROW_H)
+    : undefined, [groupSections, columns, rowH]);
+  const rowCount = groupedRows?.rows.length ?? Math.ceil(entries.length / columns);
+  const rowsHeight = groupedRows?.height ?? rowCount * rowH;
   // 吸顶表头占去顶部 LIST_HEAD_H：可见行范围按「表头之下」的滚动偏移换算。
   const headOffset = viewMode === "list" ? LIST_HEAD_H : 0;
-  const { start, end } = useScrollRange(containerRef, rowH, rowCount, headOffset, TOP_PAD);
+  const { start, end } = useScrollRange(containerRef, rowH, rowCount, headOffset, TOP_PAD, groupedRows);
   /**
    * 目录内容代际签名：条目集合/顺序/名称任一变化才视为新代际（仅引用轮换的
    * 后台刷新不触发）。restoredRef 据此重置，内容变化后重新按锚点回写滚动条。
@@ -978,8 +1005,8 @@ export default function FileList({
       for (let j = 0; j < name.length; j += 1) h = (h * 31 + name.charCodeAt(j)) | 0;
       h = (h * 31 + i) | 0;
     }
-    return `${entries.length}:${h}`;
-  }, [entries]);
+    return `${entries.length}:${h}:${groupSections?.map(({ expanded, group }) => [group.key, expanded, group.entries.length].join(":")).join("|") ?? ""}`;
+  }, [entries, groupSections]);
   /** 上次恢复的代际上下文：会话键/viewMode/gridSize/目录代际/列数任一变化都重新恢复。 */
   const restoreContextRef = useRef<string | null>(null);
 
@@ -1010,14 +1037,15 @@ export default function FileList({
     if (saved && saved.anchorName && entries.length) {
       if (restoredRef.current !== key && (viewMode === "list" || geometryReady)) {
         const index = findAnchorIndex(entries, saved.anchorName);
-        const row = viewMode === "list" ? index : Math.floor(index / gridCols);
+        const row = groupedRows?.entryRows[index] ?? Math.floor(index / columns);
         const maxScroll = Math.max(
           0,
-          headOffset + TOP_PAD + rowCount * rowH + BOTTOM_PAD - el.clientHeight,
+          headOffset + TOP_PAD + rowsHeight + BOTTOM_PAD - el.clientHeight,
         );
         // anchorOffset 统一为「不含表头/顶部留白」口径：恢复时列表加回吸顶表头高度
         // 与顶部留白，网格只加顶部留白。
-        const target = Math.max(0, row) * rowH + saved.anchorOffset + headOffset + TOP_PAD;
+        const rowTop = groupedRows?.rows[row]?.top ?? Math.max(0, row) * rowH;
+        const target = rowTop + saved.anchorOffset + headOffset + TOP_PAD;
         el.scrollTop = Math.min(maxScroll, Math.max(0, target));
         restoredRef.current = key;
       }
@@ -1037,14 +1065,16 @@ export default function FileList({
     const onScroll = () => {
       if (!entries.length) return;
       const visibleTop = Math.max(0, el.scrollTop - headOffset - TOP_PAD);
-      const row = Math.floor(visibleTop / rowH);
-      const index = viewMode === "list" ? row : row * gridCols;
-      const anchor = entries[Math.min(Math.max(index, 0), entries.length - 1)];
+      const row = groupedRows?.rowAt(visibleTop) ?? Math.floor(visibleTop / rowH);
+      const index = Math.min(groupedRows?.rows[row]?.first ?? row * columns, entries.length - 1);
+      const anchor = entries[index];
+      const anchorRow = groupedRows?.entryRows[index] ?? row;
+      const rowTop = groupedRows?.rows[anchorRow]?.top ?? row * rowH;
       const next: PersistedScrollAnchor = {
         anchorName: anchor?.name ?? "",
         // 锚点行顶到视口顶的偏移，不含吸顶表头与顶部留白（架构 §2.5.2 统一口径）：
         // 列表与网格同式，恢复时列表加回 headOffset+TOP_PAD、网格加 TOP_PAD。
-        anchorOffset: visibleTop - row * rowH,
+        anchorOffset: visibleTop - rowTop,
         viewMode,
       };
       rememberScroll(key, next);
@@ -1067,21 +1097,49 @@ export default function FileList({
     dirSignature,
     rowCount,
     rowH,
+    rowsHeight,
+    groupedRows,
+    columns,
     headOffset,
     gridCols,
     geometryReady,
   ]);
+
+  const dropRevealKeys = useMemo(() => new Set(savedDropPaths?.map(basename)), [savedDropPaths]);
+  const savedDropKeys = useMemo(
+    () => savedDropHighlightPaths ? new Set(savedDropHighlightPaths.map(basename)) : dropRevealKeys,
+    [savedDropHighlightPaths, dropRevealKeys],
+  );
+  const revealedDrop = useRef<readonly string[] | undefined>(undefined);
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || !savedDropPaths || revealedDrop.current === savedDropPaths || (viewMode === "grid" && !geometryReady)) return;
+    for (let index = 0; index < entries.length; index += 1) {
+      if (!dropRevealKeys.has(entries[index].name)) continue;
+      const row = groupedRows ? groupedRows.entryRows[index] : Math.floor(index / columns);
+      if (row == null || row < 0) continue;
+      const rowTop = groupedRows?.rows[row]?.top ?? row * rowH;
+      const top = rowTop + TOP_PAD + headOffset;
+      if (centerSavedPath || top < el.scrollTop + headOffset || top + rowH > el.scrollTop + el.clientHeight) {
+        el.scrollTop = Math.max(0, rowTop + TOP_PAD - (el.clientHeight - headOffset - rowH) / 2);
+      }
+      revealedDrop.current = savedDropPaths;
+      break;
+    }
+  }, [savedDropPaths, dropRevealKeys, entries, groupedRows, columns, rowH, headOffset, viewMode, geometryReady, centerSavedPath]);
 
   // ── 矩形框选（空白区按下；与行上的文件选择/拖拽互斥）────────────────
   // 只把指针坐标按虚拟几何换算为候选路径，不查询当前 DOM 的 .fw-row；
   // 因此滚出视口的行、25000 项目录和网格都能得到一致结果。
   const entriesRef = useRef(entries);
   const colsRef = useRef(gridCols);
+  const groupedRowsRef = useRef(groupedRows);
   /** 对称几何的最新值：框选事件闭包可能晚于重渲染，经 ref 取单次计算的最新结果。 */
   const layoutRef = useRef(layout);
   const marqueeCallbacksRef = useRef({ onMarqueeChange, onBlankClick });
   entriesRef.current = entries;
   colsRef.current = gridCols;
+  groupedRowsRef.current = groupedRows;
   layoutRef.current = layout;
   marqueeCallbacksRef.current = { onMarqueeChange, onBlankClick };
   const stopMarqueeRef = useRef<((cancel: boolean) => void) | null>(null);
@@ -1093,6 +1151,7 @@ export default function FileList({
   const marqueeGeometry = (el: HTMLElement): MarqueeGeometry => ({
     viewMode: viewMode === "grid" ? "grid" : "list",
     rowHeight: rowH,
+    groupedRows: groupedRowsRef.current,
     gridCols: Math.max(1, colsRef.current),
     gridCellWidth: grid.width,
     gridCellHeight: grid.height,
@@ -1140,11 +1199,14 @@ export default function FileList({
       current.y,
     );
     const hits = marqueeHitTest(entriesRef.current, dirPath, contentRect, marqueeGeometry(el));
+    // Project the content-space anchor back into the current viewport before clipping.
+    const anchorX = Math.min(Math.max(x - (current.x - session.startContentX), body.left), rightBound);
+    const anchorY = Math.min(Math.max(y - (current.y - session.startContentY), topBound), bottomBound);
     const view: MarqueeViewportRect = {
-      left: Math.min(session.startClientX, x),
-      top: Math.min(session.startClientY, y),
-      width: Math.abs(x - session.startClientX),
-      height: Math.abs(y - session.startClientY),
+      left: Math.min(anchorX, x),
+      top: Math.min(anchorY, y),
+      width: Math.abs(x - anchorX),
+      height: Math.abs(y - anchorY),
     };
     return { paths: hits, view };
   };
@@ -1344,8 +1406,25 @@ export default function FileList({
   };
 
   const renderRow = (rowIndex: number): ReactNode => {
+    if (rowIndex >= rowCount) return null;
+    const row = groupedRows?.rows[rowIndex];
+    if (row?.header) {
+      const { group, expanded } = row.header;
+      const label = "text" in group.label ? group.label.text : t(group.label.key);
+      const count = t("fw.group.count", { count: group.entries.length });
+      const Chevron = expanded ? ChevronDown : ChevronRight;
+      return (
+        <button type="button" key={group.key} className="fw-group-heading" style={{ height: GROUP_ROW_H }}
+          aria-label={`${label} ${count}`} aria-expanded={expanded} onClick={() => onGroupToggle?.(group)}>
+          <Chevron size={14} aria-hidden="true" />
+          <span>{label}</span>
+          <span className="fw-group-count">{count}</span>
+        </button>
+      );
+    }
+    const first = row?.first ?? rowIndex * columns;
     if (viewMode === "list") {
-      const entry = entries[rowIndex];
+      const entry = entries[first];
       if (!entry) return null;
       const path = joinPath(dirPath, entry.name);
       return (
@@ -1353,14 +1432,16 @@ export default function FileList({
           key={entry.name}
           entry={entry}
           path={path}
-          index={rowIndex}
+          index={first}
           selected={selectedPaths.has(path)}
           active={activePath === path}
           cut={cutPaths?.has(path.toLowerCase()) ?? false}
           isDropTarget={dropTargetPath === path && entry.kind === "dir"}
+          isSavedDrop={savedDropKeys.has(entry.name)}
           dropLabel={dropTargetPath === path ? dropLabel : undefined}
           thumbnails={thumbnails}
           deleteLabel={deleteLabel}
+          typeLabel={entry.kind === "dir" ? folderTypeLabel : entry.ext ? entry.ext.toUpperCase() : fileTypeLabel}
           onTrailPointerDown={onTrailPointerDown}
           onTrailContextMenu={onTrailContextMenu}
           onTrailBlankClick={onBlankClick}
@@ -1372,7 +1453,7 @@ export default function FileList({
         />
       );
     }
-    const slice = entries.slice(rowIndex * gridCols, rowIndex * gridCols + gridCols);
+    const slice = entries.slice(first, first + (row?.count ?? columns));
     return (
       <div
         key={rowIndex}
@@ -1392,11 +1473,12 @@ export default function FileList({
               key={entry.name}
               entry={entry}
               path={path}
-              index={rowIndex * gridCols + i}
+              index={first + i}
               selected={selectedPaths.has(path)}
               active={activePath === path}
               cut={cutPaths?.has(path.toLowerCase()) ?? false}
               isDropTarget={dropTargetPath === path && entry.kind === "dir"}
+              isSavedDrop={savedDropKeys.has(entry.name)}
               dropLabel={dropTargetPath === path ? dropLabel : undefined}
               thumbnails={thumbnails}
               thumbnailEpoch={thumbnailEpoch}
@@ -1416,12 +1498,12 @@ export default function FileList({
   const innerStyle: CSSProperties = {
     // 顶部起始留白 + 末尾结束留白都计入虚拟化内容高度（§15.5 + 验收补充），
     // 第一行不贴工具栏/地址栏，最后一行不被 footer/裁切贴住。
-    height: TOP_PAD + rowCount * rowH + BOTTOM_PAD,
+    height: TOP_PAD + rowsHeight + BOTTOM_PAD,
     position: "relative",
   };
   const offsetStyle: CSSProperties = {
     position: "absolute",
-    top: TOP_PAD + start * rowH,
+    top: TOP_PAD + (groupedRows?.rows[start]?.top ?? start * rowH),
     left: 0,
     right: 0,
   };

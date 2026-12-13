@@ -197,6 +197,10 @@ describe("FileList 矩形框选", () => {
     Object.defineProperty(body, "scrollHeight", { value: 40 * 26, configurable: true });
     await drag(body, { x: 10, y: 300 }, { x: 300, y: 355 });
     await waitFor(() => expect(body.scrollTop).toBeGreaterThan(0));
+    // The selection anchor scrolls with the content, then clips below the sticky header.
+    await waitFor(() => {
+      expect(document.querySelector<HTMLElement>(".fw-marquee")?.style.top).toBe("26px");
+    });
     // 松开后循环停止，不再继续滚动。
     fireEvent.pointerUp(window, { clientX: 300, clientY: 355, pointerId: 1 });
     await waitFor(() => expect(document.querySelector(".fw-marquee")).toBeNull());

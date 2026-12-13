@@ -72,11 +72,12 @@ pub fn replace_with_temp(temp: &std::path::Path, target: &std::path::Path) -> st
     }
 }
 
-/// 写文本 / 复制来源到目标路径：临时文件 → 写透 → 原子替换。
+/// 写透后再按冲突策略原子提交，避免预检后出现的同名文件被覆盖。
 pub fn write_atomic(
     target: &std::path::Path,
     text: Option<&str>,
     copy_from: Option<&std::path::Path>,
+    overwrite: bool,
 ) -> std::io::Result<()> {
     use std::io::Write;
 
@@ -116,7 +117,11 @@ pub fn write_atomic(
                 "没有可写入的内容",
             ));
         }
-        replace_with_temp(&temp, target)
+        if overwrite {
+            replace_with_temp(&temp, target)
+        } else {
+            crate::file_workspace::commit_file(&temp, target, crate::file_workspace::Conflict::Skip)
+        }
     })();
 
     if result.is_err() {
@@ -193,7 +198,7 @@ pub fn write_one(
     }
     // 文本与图片复制都走「同目录临时文件 + 写透 + 原子替换」：
     // 覆盖过程中不会出现截断的旧文件，替换失败也保留原文件。
-    let result = write_atomic(target, entry.text.as_deref(), source_path);
+    let result = write_atomic(target, entry.text.as_deref(), source_path, entry.overwrite);
     match result {
         Ok(_) => {
             report.status = "ok";
@@ -260,6 +265,9 @@ pub fn start_write(
                     continue;
                 }
                 let result = write_one(entry, &|| worker.should_stop());
+                if !entry.overwrite {
+                    worker.record_created_file(&result);
+                }
                 match result.status {
                     "ok" => report.ok += 1,
                     "skipped" => report.skipped += 1,
