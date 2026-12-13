@@ -1,6 +1,8 @@
 import { parse } from "postcss";
 import { describe, expect, it } from "vitest";
-import filesCss from "./files.css?raw";
+import { readCssSource } from "../../test/readCssSource";
+
+const filesCss = readCssSource("src/components/files/files.css");
 import shelfCss from "../shelf/shelf-ui.css?raw";
 
 describe("拖入保存成功的动效约定", () => {

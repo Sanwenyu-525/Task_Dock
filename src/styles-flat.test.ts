@@ -17,7 +17,9 @@ import appCss from "./styles.css?raw";
 import workbenchCss from "./workbench/workbench.css?raw";
 import captureCss from "./capture/styles-capture.css?raw";
 import notificationCss from "./notifications/styles-notifications.css?raw";
-import filesCss from "./components/files/files.css?raw";
+import { readCssSource } from "./test/readCssSource";
+
+const filesCss = readCssSource("src/components/files/files.css");
 import tasksWorkspaceCss from "./components/tasks/tasks-workspace.css?raw";
 import splitCss from "./workbench/workspaceSplit.css?raw";
 import { stylesUiCss } from "./styles-ui-source";

@@ -10,8 +10,6 @@
  */
 
 import { useState } from "react";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FsEntry } from "../../lib/bridge";
@@ -59,6 +57,7 @@ import {
 import QuickPreviewDialog, { type PreviewRequest } from "./QuickPreviewDialog";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { useUiStore } from "../../store/useUiStore";
+import { readCssSource } from "../../test/readCssSource";
 
 const binaryMock = vi.mocked(fsReadBinary);
 const imageMock = vi.mocked(fsPreviewImage);
@@ -742,7 +741,7 @@ describe("格式矩阵与导航", () => {
     // 回归守卫：面板高度若继续由当前内容撑开，不同尺寸图片之间切换会跳高；
     // 每次切换还会先塌到 loading 占位。2026-12-05 起 media 外壳对 PDF/图片/
     // 视频/音频统一按视口定高，不再依赖 `:has([data-kind=image])` 的按类型切换。
-    const css = readFileSync(resolve(process.cwd(), "src/components/files/files.css"), "utf8");
+    const css = readCssSource("src/components/files/files.css");
     const rule =
       css.match(/\.ui-dialog\.fw-preview-panel\.fw-preview-layout-media\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(rule).toContain("height: calc(100dvh - 40px)");

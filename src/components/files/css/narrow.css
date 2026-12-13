@@ -1,0 +1,186 @@
+/*! 窄窗适配与 2D round-2 圆角归并（原 files.css 4547–4731 行，按域拆分） */
+/* ── 窄窗适配 ───────────────────────────────────────────────────────── */
+
+@container fw-page (max-width: 700px) {
+  .fw-toolbar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .fw-toolbar-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .fw-searchbox {
+    width: 90px;
+  }
+}
+
+/* 窄分栏（容器查询，按 .fw-body 实际宽度）：次要列逐级隐藏，文件名永不归零。
+   固定列合计约 313px（time 118 + size 76 + type 56 + 图标/间距）。 */
+@container (max-width: 560px) {
+  .fw-row-type,
+  .fw-list-head .fw-row-type,
+  .fw-col-handle--type {
+    display: none;
+  }
+  /* 类型列隐藏后，留白手柄改挂在大小列右缘。 */
+  .fw-col-handle--trail {
+    grid-column: 4;
+  }
+  .fw-row,
+  .fw-list-head {
+    grid-template-columns:
+      var(--fw-col-icon) var(--fw-col-name) var(--fw-col-time) var(--fw-col-size);
+  }
+}
+
+@container (max-width: 440px) {
+  .fw-row-size,
+  .fw-list-head .fw-row-size,
+  .fw-col-handle--size {
+    display: none;
+  }
+  /* 再隐藏大小列：内容盒右缘落在日期列。 */
+  .fw-col-handle--trail {
+    grid-column: 3;
+  }
+  .fw-row,
+  .fw-list-head {
+    grid-template-columns:
+      var(--fw-col-icon) var(--fw-col-name) var(--fw-col-time);
+  }
+}
+
+@container (max-width: 360px) {
+  .fw-row,
+  .fw-list-head {
+    grid-template-columns: var(--fw-col-icon) var(--fw-col-name) min(var(--fw-col-time), 96px);
+  }
+  .fw-row-time,
+  .fw-list-head .fw-row-time {
+    font-size: 10.5px;
+  }
+}
+
+/* 窄窗格：工具栏不能把所有控件硬塞进一行，否则面包屑会被挤成 0 宽。
+   第一行保留「导航按钮 + 路径 + 视图/排序」，搜索框整行落到第二行。 */
+@container fw-pane (max-width: 620px) {
+  .fw-view-options-trigger,
+  .fw-sort-trigger {
+    display: none;
+  }
+  .fw-icon-btn.fw-narrow-view-trigger {
+    display: inline-flex;
+  }
+  .fw-searchbox {
+    width: 140px;
+  }
+}
+
+@container fw-pane (max-width: 460px) {
+  .fw-pane-toolbar {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .fw-searchbox {
+    order: 10;
+    flex: 1 1 100%;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+  }
+  .fw-crumbs {
+    flex: 1 1 0;
+    min-width: 72px;
+  }
+  /* 折叠路径时（>3 段）只保留最后两级：先隐藏根段、首分隔符和省略号，
+     避免根段被压成空框、只留下「[]>[]>…」的残片。
+     2–3 段走的是 .fw-crumb-wrap 分支，根段是第一个 wrap 而不是裸 .fw-crumb；
+     窄分栏里同样隐藏根段与其后紧邻的分隔符，只留当前目录名。 */
+  .fw-crumbs-inner > .fw-crumb:first-child,
+  .fw-crumbs-inner > .fw-crumb-sep:first-of-type,
+  .fw-crumbs-inner > .fw-crumb-wrap:first-child,
+  .fw-crumbs-inner > .fw-crumb-wrap:first-child + .fw-crumb-wrap .fw-crumb-sep,
+  .fw-crumb-ellipsis {
+    display: none;
+  }
+}
+
+/* 极窄分栏（约 350px 双栏）里「父级 > 当前」仍放不下，父级会被压成「ta…」。
+   这时只保留当前目录，用前置省略号表示还有上层路径，比截断成两个字更可读。
+   同时把历史、筛选、隐藏文件三个低频入口收起，保证 320px 下第一行不横向溢出；
+   它们仍可从右键菜单/宽窗格恢复，不改变任何文件操作语义。 */
+@container fw-pane (max-width: 380px) {
+  .fw-crumbs-inner > .fw-crumb-wrap:nth-last-child(2) {
+    display: none;
+  }
+
+  .fw-crumb-ellipsis {
+    display: inline;
+  }
+
+  .fw-history-trigger,
+  .fw-filter-trigger,
+  .fw-hidden-toggle {
+    display: none;
+  }
+
+  /* 极窄分栏的 footer 只保留条目名/计数与“详细信息”入口；类型、大小、时间
+     和未知项留在“详细信息”面板，避免挤成「文… 2 20…」这类不可读残片。 */
+  .fw-details-summary .fw-details-meta {
+    display: none;
+  }
+}
+
+/* ── 2D round-2：新文件对话框/分栏组件的圆角归并 ───────────────
+   外部新增的搜索、批量重命名、重复查找、比较、预览对话框原先各自写
+   4/5/6/7px；这里只归并这些实际存在的组件到语义刻度，不整文件重写。
+   文件类型色与拖拽状态色保持独立语义，不建立第二套表面色板。 */
+.fw-divider-ratio,
+.fw-filter-chip,
+.fw-search-field input,
+.fw-search-source,
+.fw-search-results,
+.fw-duplicate-groups,
+.fw-crumb,
+.fw-tab-close,
+.fw-tab-add,
+.fw-icon-btn,
+.fw-cell-thumb,
+.fw-drop-shade,
+.fw-drop-label,
+.fw-empty-chip,
+.fw-pick-error,
+.fw-dir-row-main,
+.fw-tab-list,
+.fw-conflict-list li,
+.fw-batch-mode,
+.fw-dialog-field input,
+.fw-batch-alert,
+.fw-batch-result,
+.fw-batch-preview,
+.fw-compare-target,
+.fw-compare-stat,
+.fw-compare-table,
+.fw-preview-video,
+.fw-divider-menu button,
+.fw-selection-btn {
+  border-radius: var(--radius-xs);
+}
+
+.fw-divider-menu,
+.fw-cell,
+.fw-transfer-target,
+.fw-compare-pane,
+.fw-compare-confirm,
+.fw-preview-stage,
+.fw-row {
+  border-radius: var(--radius-sm);
+}
+
+.fw-tab {
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+}
+

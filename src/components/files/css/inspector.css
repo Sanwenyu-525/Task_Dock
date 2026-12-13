@@ -1,0 +1,472 @@
+/*! 右侧文件检查器（预览 / 详细信息）（原 files.css 4732–5202 行，按域拆分） */
+/* ── 右侧文件检查器（预览 / 详细信息）───────────────────────────────── */
+
+/* 主列表与检查器的主轴容器：检查器嵌入窗格主体，横向溢出只发生在窗格内部，
+   不把整页推成横向滚动（否则检查器会随页面一起被滚走）。 */
+.fw-workarea-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+/* 窗格主体：文件列表（左）/ 内嵌检查器（右）。
+   检查器是目录窗格的一部分（R14.2），不再占用工作区右侧的独立列；
+   定位基准留给窄窗格里的浮层抽屉。 */
+.fw-pane-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+.fw-pane-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* 拖拽方向预览等覆盖层以本窗格内容列为锚点；选中操作条已改为 pane 真实布局行，不再依赖此定位。 */
+  position: relative;
+}
+
+/*
+ * 窗格放不下 280px 检查器 + 340px 列表时改为上下布局：列表保持全宽，
+ * 检查器固定在底部（而非恢复遮挡式浮层）。宽度由 CSS 覆盖组件内联宽度，
+ * 拖拽条隐藏，避免出现无法生效的横向缩放命中和第二套定位。
+ */
+.fw-pane-body.is-inspector-stacked {
+  flex-direction: column;
+}
+
+.fw-pane-body.is-inspector-stacked .fw-pane-content {
+  flex: 1 1 auto;
+}
+
+.fw-pane-body.is-inspector-stacked .fw-preview-resizer {
+  display: none;
+}
+
+.fw-pane-body.is-inspector-stacked .fw-preview-pane {
+  flex: 0 0 auto;
+  height: clamp(150px, 38%, 260px);
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* 拖拽条：8px 透明命中带，1px 线贴在检查器左缘（--edge-end）。
+   检查器自身不画 border-left，避免出现「边框 + 拖拽线」并排两根线。 */
+.fw-preview-resizer {
+  flex: 0 0 8px;
+  align-self: stretch;
+  --ui-resizer-line: var(--border-subtle);
+}
+
+/* 内嵌检查器：窗格卡片已提供外框与圆角，这里不再画自己的边框/圆角。
+   背景与窗格同面，靠拖拽条的分隔线与自身头部边线区分。 */
+.fw-preview-pane {
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-raised);
+  overflow: hidden;
+  container-type: inline-size;
+  container-name: fw-inspector;
+}
+
+/* 检查器始终作为窗格主体的右列内嵌，不提供浮层/抽屉模式；
+   窗格宽度不足时由 JS 宽度收敛优先保住文件列表。 */
+
+.fw-preview-pane-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 8px 6px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.fw-preview-pane-head-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 头部动作永不压缩：窄面板下标题可省略，入口与关闭按钮必须保持可点。 */
+.fw-preview-pane-head-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.fw-preview-pane-title {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.fw-preview-pane-subtitle {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--text-tertiary);
+  line-height: 1.4;
+}
+
+.fw-preview-pane-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  /* 文本预览的工具栏挂在本行右端（portal 宿主 `.fw-preview-pane-tabs-tools`）：
+     放不下时整块换到第二行，行内不出现横向溢出。 */
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.fw-preview-pane-tablist {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.fw-preview-pane-tabs-tools {
+  flex: 0 0 auto;
+  min-width: 0;
+  margin-left: auto;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.fw-preview-pane-tab {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.fw-preview-pane-tab:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.fw-preview-pane-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.fw-preview-pane-preview {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fw-preview-pane-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 18px 14px;
+  text-align: center;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.fw-preview-pane-empty p {
+  margin: 0;
+  max-width: 34ch;
+}
+
+.fw-preview-pane-empty-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.fw-preview-pane-empty-hint {
+  color: var(--text-tertiary);
+  opacity: 0.9;
+}
+
+/* 无选择时的目录概览：只展示当前已加载缓存与视图状态，不做目录递归/额外 IPC。 */
+.fw-dir-overview {
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: var(--space-2-5);
+  padding: var(--space-4) var(--space-4);
+  text-align: left;
+}
+
+.fw-dir-overview-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.fw-dir-overview-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--border-subtle);
+}
+
+.fw-dir-overview-title-group {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-1) / 2);
+}
+
+.fw-dir-overview-kicker {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+  letter-spacing: 0.04em;
+}
+
+.fw-dir-overview-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+  font-size: var(--font-size-secondary);
+  font-weight: 650;
+}
+
+.fw-dir-overview-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-dir-overview-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-overlay);
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+}
+
+.fw-dir-overview-stats > span[aria-hidden="true"] {
+  color: var(--text-tertiary);
+}
+
+.fw-dir-overview-hint {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+  line-height: 1.55;
+}
+
+.fw-preview-pane-details {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 10px 12px;
+}
+
+.fw-preview-pane-detail-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fw-preview-pane-detail-row {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  gap: 8px;
+  font-size: 11px;
+}
+
+.fw-preview-pane-detail-row dt {
+  color: var(--text-tertiary);
+}
+
+.fw-preview-pane-detail-row dd {
+  margin: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.fw-preview-pane-detail-row dd.is-mono {
+  font-family: var(--font-mono, ui-monospace, Consolas, monospace);
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.fw-preview-pane-detail-note {
+  margin: 10px 0 0;
+  font-size: 10px;
+  color: var(--text-tertiary);
+}
+
+.fw-preview-pane-details-error {
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--danger, #e5484d) 10%, transparent);
+  color: var(--danger, #e5484d);
+  font-size: 11px;
+}
+
+.fw-preview-pane-details-error p {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
+.fw-preview-pane-actions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.fw-preview-pane-actions .btn.sm {
+  min-height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.fw-preview-pane-footnote {
+  flex: 0 0 auto;
+  padding: 0 10px 8px;
+  font-size: 10px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+
+/* 工具栏开关：开启时与图标按钮同一种强调语义。 */
+.fw-preview-toggle.is-on {
+  border-color: color-mix(in srgb, var(--accent, #3b82f6) 38%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent, #3b82f6) 12%, transparent);
+  color: var(--text-primary);
+}
+
+/* 检查器很窄时隐藏次要文案，只保留图标 + tooltip。 */
+@container fw-inspector (max-width: 320px) {
+  .fw-preview-pane-actions .btn.sm {
+    padding: 0 6px;
+  }
+}
+
+/* 检查器（`aside.fw-preview-pane`，宽度 280-720px）的头部、页签、底部操作统一收紧内边距，
+   把省下的行高让给正文。按宿主类命中而不是容器查询：检查器宽度是动态的 280-720，
+   把阈值写成容器查询会在边界附近时紧时松（见 preview.css 同名说明）。快速预览弹窗不含该宿主类，保持原间距。 */
+.fw-preview-pane .fw-preview-pane-head {
+  padding: 6px 6px 4px 8px;
+}
+.fw-preview-pane .fw-preview-pane-tabs {
+  padding: 2px 6px;
+}
+.fw-preview-pane .fw-preview-pane-tab {
+  /* 22px 会低于 WCAG 2.5.8 的 24px 最小命中尺寸，只收内边距、不动高度。 */
+  height: 24px;
+  padding: 0 8px;
+}
+.fw-preview-pane .fw-preview-pane-actions {
+  padding: 4px 8px;
+}
+
+/* 页码输入与总页数共用同一段，分隔线留在前后按钮之间。 */
+.fw-preview-pdf-page-number {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: calc(var(--space-1) / 2);
+  padding-inline: var(--space-1);
+  border-inline: 1px solid var(--border-subtle);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  /* 输入框的内部行盒与总页数使用同一行高，避免缩放取整时数字错位。 */
+  line-height: var(--space-6);
+}
+
+.fw-preview-pdf-page-input {
+  height: var(--space-6);
+  padding: 0;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: end;
+}
+
+/* 聚焦标记落在整段页码下方，选中文字时数字外也没有第二个框。 */
+.fw-preview-pdf-page-number:focus-within::after {
+  content: "";
+  position: absolute;
+  inset-inline: var(--space-1);
+  inset-block-end: 0;
+  border-block-end: 2px solid var(--field-border-focus);
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .fw-preview-pdf-page-number:focus-within::after {
+    border-color: Highlight;
+  }
+}
+
+.fw-preview-pdf-page-total {
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+/* R14.2 快速预览：文件版本变化提示条（只提示，不自动替换当前内容）。 */
+.fw-preview-stale {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 6px 9px;
+  border: 1px solid var(--status-warning-border, var(--color-warning-border));
+  border-radius: 6px;
+  background: var(--status-warning-soft, var(--color-warning-bg));
+  color: var(--status-warning, var(--color-warning));
+  font-size: 11px;
+}
+
+.fw-preview-stale-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+

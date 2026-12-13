@@ -7,7 +7,6 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { readFileSync } from "node:fs";
 
 vi.mock("../../hooks/useLocale", () => ({
   useLocale: () => ({ t: (key: string) => key, locale: "zh-CN" }),
@@ -15,6 +14,7 @@ vi.mock("../../hooks/useLocale", () => ({
 
 import FileList, { type FileListProps } from "./FileList";
 import type { FsEntry } from "../../lib/bridge";
+import { readCssSource } from "../../test/readCssSource";
 
 const DIR = "D:\\marquee-ui";
 
@@ -251,7 +251,7 @@ describe("FileList 矩形框选", () => {
 });
 
 describe("行视觉与状态通道（CSS 契约 + active/selected 分离）", () => {
-  const css = readFileSync("src/components/files/files.css", "utf8");
+  const css = readCssSource("src/components/files/files.css");
 
   function rule(selector: string): string {
     const start = css.indexOf(selector);

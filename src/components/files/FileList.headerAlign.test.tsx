@@ -8,7 +8,6 @@
  * jsdom 不计算像素，这里验证 DOM 结构与 CSS 声明契约，真实视觉待 B/C 通道。
  */
 
-import { readFileSync } from "node:fs";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -25,8 +24,9 @@ vi.mock("../../hooks/useLocale", () => ({
 
 import FileList, { type FileListProps } from "./FileList";
 import type { FsEntry } from "../../lib/bridge";
+import { readCssSource } from "../../test/readCssSource";
 
-const css = readFileSync("src/components/files/files.css", "utf8");
+const css = readCssSource("src/components/files/files.css");
 
 /** 取某个行首选择器规则块的声明体。 */
 function ruleBlock(selectorPattern: RegExp): string | null {

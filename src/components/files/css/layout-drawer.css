@@ -1,0 +1,194 @@
+/*! 布局抽屉、工具栏细节、顶栏垃圾桶与剪切条（原 files.css 2335–2527 行，按域拆分） */
+/* ── 布局抽屉 ───────────────────────────────────────────────────────── */
+
+.fw-layout-pop {
+  min-width: 240px;
+}
+
+.fw-layout-drawer {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.fw-drawer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fw-drawer-title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  letter-spacing: 0.02em;
+}
+
+.fw-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.fw-preset-item {
+  padding: 7px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-overlay);
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.fw-preset-item:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.fw-template-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fw-template-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.fw-template-item:hover {
+  border-color: var(--accent);
+}
+
+.fw-template-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-drawer-foot {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+}
+
+/* ── 工具栏细节：主操作 + 打开方式（分割按钮）────────────────────────── */
+
+/* 工具栏分组：文件操作 / 布局操作 / 其他；组间用 1px 竖分隔线，组内 6px 间距。
+   各组 min-width:0 配合窄窗换行，不把整行顶出横向溢出。 */
+.fw-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fw-toolbar-group--history {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 2px;
+  padding-left: 6px;
+  border-left: 1px solid var(--fw-border-subtle);
+}
+
+.fw-toolbar-group--layout,
+.fw-toolbar-group--more {
+  padding-left: 6px;
+  border-left: 1px solid var(--fw-border-subtle);
+}
+
+/* 顶栏垃圾桶（架构 §2.5.4）：44px 独立视觉容器的虚线落点，图标 22px；
+   职责只有「文件拖放删除落点」，点击导航已归还「文件/回收站」Tabs。
+   上下负外边距把 44px 命中区收进工具栏既有行高，不撑高顶栏、极窄窗格不溢出。
+   命中区与视觉边界一致，组件层只留 ≤4px 外扩容差。 */
+.fw-trash-drop {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  margin-top: -9px;
+  margin-bottom: -9px;
+  padding: 0;
+  font: inherit;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  background: transparent;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease,
+    background 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.fw-trash-drop.is-armed {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  cursor: default;
+}
+
+.fw-trash-drop.is-over {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* 布局编辑提示条：只在编辑模式出现，退出即收起（不长期占空间）。 */
+.fw-edit-banner {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  font-size: 11px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--fw-surface-raised));
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.fw-edit-banner span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 剪切状态条：剪切后全局提示「已剪切 N 项」+ 一键取消（只清内部剪贴板）。 */
+.fw-cut-banner {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: var(--fw-surface-raised);
+  border-bottom: 1px solid var(--fw-border-subtle);
+}
+
+.fw-cut-banner span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+

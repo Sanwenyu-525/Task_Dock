@@ -20,7 +20,9 @@ import tokensCss from "./styles-tokens.css?raw";
 import { stylesUiCss as uiCss } from "./styles-ui-source";
 import themesCss from "./styles-themes.css?raw";
 import baseCss from "./styles.css?raw";
-import filesCss from "./components/files/files.css?raw";
+import { readCssSource } from "./test/readCssSource";
+
+const filesCss = readCssSource("src/components/files/files.css");
 import fileBrowseCss from "./components/files/file-browse-controls.css?raw";
 
 const repo = process.cwd();

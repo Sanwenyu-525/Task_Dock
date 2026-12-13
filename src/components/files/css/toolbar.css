@@ -1,0 +1,190 @@
+/*! 顶部工具栏（页面头、来源切换、作用域、模板快捷入口）（原 files.css 51–239 行，按域拆分） */
+/* ── 顶部工具栏 ─────────────────────────────────────────────────────── */
+
+/* 页面标题 + 工具条：直接铺在页面画布上（不是一张抬升卡片），只用底边分隔内容。
+   标题与「文件 / 回收站」二级入口靠左成组，工具按钮由 margin-left:auto 收到右侧。 */
+.fw-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+}
+
+.fw-toolbar-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.fw-toolbar-name {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text-primary);
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 文件工作区是「工作台内的工作区」，没有整页大页头；用一个 32px 图标块
+   与工作台其他页的页头图标语言保持一致，而不是裸文字标题。 */
+.fw-toolbar-glyph {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: var(--control-height);
+  height: var(--control-height);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  background: var(--surface-raised);
+  border: 1px solid transparent;
+}
+
+.fw-toolbar-project {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0-5) var(--space-2);
+  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: 11px;
+  min-width: 0;
+}
+
+.fw-toolbar-project-name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fw-toolbar-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: nowrap;
+  margin-left: auto;
+}
+
+/* 两组切换只共享布局；页面导航与作用域分段分别维护容器视觉。 */
+.fw-source-switch,
+.fw-scope-switch {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* 文件 / 回收站由公共 .ui-horizontal-tabs 绘制透明轨道与页面指示线。 */
+.fw-source-switch {
+  --horizontal-tab-baseline-inset: var(--space-0-5);
+  padding: var(--space-0-5);
+}
+
+.fw-source-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.fw-source-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.fw-source-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* 文件现场作用域切换：选中项使用强调色底，长项目名允许截断。 */
+.fw-scope-switch {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 320px;
+  padding: var(--space-0-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+}
+
+.fw-scope-btn[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.fw-scope-btn {
+  min-width: 0;
+}
+
+.fw-scope-btn:first-child {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.fw-scope-btn:last-child {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.fw-scope-btn:last-child,
+.fw-source-btn > svg,
+.fw-toolbar-project > svg {
+  flex-shrink: 0;
+}
+
+.fw-scope-btn-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-scope-btn:disabled {
+  opacity: 0.55;
+}
+
+/* 布局模板快捷入口：紧邻「文件 / 回收站」切换右侧，只展示最近使用的 2 个模板。
+   其余模板在紧凑菜单里；模板多时按钮文字截断，完整名称走 data-tip。 */
+.fw-quick-templates {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fw-quick-template {
+  max-width: 128px;
+  min-width: 0;
+}
+
+.fw-quick-template-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 窄内容区只保留一个「模板」图标菜单（快捷按钮与其余菜单一并收纳）。 */
+.fw-quick-template-compact {
+  display: none;
+}
+

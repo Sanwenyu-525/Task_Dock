@@ -21,8 +21,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import Popover from "../ui/Popover";
 import { OverlayPortalContext } from "../ui/overlay";
+import { readCssSource } from "../../test/readCssSource";
 
-const css = readFileSync("src/components/files/files.css", "utf8");
+const css = readCssSource("src/components/files/files.css");
 const tooltipLayerSrc = readFileSync("src/components/ui/TooltipLayer.tsx", "utf8");
 const popoverSrc = readFileSync("src/components/ui/Popover.tsx", "utf8");
 

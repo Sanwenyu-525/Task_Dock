@@ -1,0 +1,226 @@
+/*! 视图模式下拉、面包屑、地址栏建议与搜索框（原 files.css 1085–1309 行，按域拆分） */
+/* 视图模式下拉：当前视图图标 + 小箭头；宽度比普通图标按钮略宽，避免箭头挤压。 */
+.fw-view-trigger {
+  width: 32px;
+  gap: calc(var(--space-1) / 4);
+  padding: 0 calc(var(--space-1) * 0.75);
+}
+
+/* 面包屑 */
+.fw-crumbs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fw-crumbs-inner {
+  width: 100%;
+  height: var(--fw-toolbar-field-height);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 8px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-overlay);
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: text;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.fw-crumbs[data-drop-active="true"] > :is(.fw-crumbs-inner, .fw-path-input) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.fw-crumbs-inner:hover {
+  border-color: var(--border-strong);
+}
+
+.fw-crumb-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+
+.fw-crumb {
+  padding: 1px 3px;
+  border-radius: 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fw-crumb:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+
+.fw-crumb-wrap:last-child {
+  /* 当前目录名不能被压成单个字符；窄分栏里只让中间层级省略。 */
+  flex: 0 0 auto;
+}
+
+.fw-crumb-sep {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+}
+
+.fw-crumb-ellipsis {
+  color: var(--text-tertiary);
+  flex: 0 0 auto;
+}
+
+.fw-path-input {
+  width: 100%;
+  padding: 3px 8px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--accent);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+}
+
+/* 地址栏命令建议 / 格式错误：锚定在路径栏正下方，宽度跟随窗格宽度收敛，
+   不铺满文件列表、不使用全屏遮罩（02 §2.3 / §9）。
+   只使用语义 Token：spacing/字号/圆角/层级不做新字面值。 */
+.fw-crumbs {
+  position: relative;
+}
+
+.fw-path-pop {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow: auto;
+  padding: var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-overlay);
+}
+
+.fw-path-pop-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--font-size-caption);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fw-path-pop-item.is-active,
+.fw-path-pop-item:hover {
+  background: var(--surface-hover);
+}
+
+.fw-path-pop-name {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+
+.fw-path-pop-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fw-path-pop.is-error {
+  border-color: var(--color-error);
+}
+
+.fw-path-pop-error {
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-error);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* 校验中的轻量反馈：不抢编辑态、不放进历史；用户仍可按 Escape 取消。 */
+.fw-path-pop-pending {
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+}
+
+/* 搜索框：地址栏优先弹性占剩余宽度，搜索框按窗格宽度分三档增长。
+   - 宽窗格最长 240px，避免长期占掉文件路径；
+   - 窄窗格收敛到 120-140px，给面包屑留出最小可读宽度；
+   - <=460px 整行落到第二行（见文件末尾容器查询），不挤压路径导航按钮。 */
+.fw-searchbox {
+  flex: 0 1 auto;
+  height: var(--fw-toolbar-field-height);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: clamp(140px, 18cqw, 240px);
+  min-width: 120px;
+  max-width: 240px;
+  padding: 2px 6px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-overlay);
+  color: var(--text-tertiary);
+  box-sizing: border-box;
+}
+
+.fw-searchbox:focus-within {
+  border-color: var(--accent);
+}
+
+.fw-searchbox input {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+  min-width: 0;
+}
+
+/* 搜索框的焦点反馈只由容器 .fw-searchbox:focus-within 提供那一层边框。
+   主题层 input:focus / input[type="text"]:focus 会给内层 input 再画一圈
+   box-shadow，两层叠加就成了「大框套小框」的双边框。files.css 是无 @layer
+   的组件样式，优先级高于 @layer theme / @layer ui，这里局部清掉内层多余
+   焦点样式即可，不改全局焦点规则、不影响其他独立 input。
+   鼠标点击与键盘 Tab 聚焦都仍由容器 :focus-within 给出唯一一层清晰反馈。 */
+.fw-searchbox input:focus,
+.fw-searchbox input:focus-visible {
+  box-shadow: none;
+  outline: none;
+  border: none;
+}
+
+.fw-searchbox input::placeholder {
+  color: var(--text-tertiary);
+}
+

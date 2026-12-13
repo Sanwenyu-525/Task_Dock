@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -90,8 +89,9 @@ import {
   resumeFileJob,
   retryFileJob,
 } from "../../lib/filesWorkspace/fileJobs";
+import { readCssSource } from "../../test/readCssSource";
 
-const css = readFileSync("src/components/files/files.css", "utf8");
+const css = readCssSource("src/components/files/files.css");
 
 /** 模拟后端任务推送：替换快照并通知所有订阅者。 */
 function pushJobs(next: unknown[]) {

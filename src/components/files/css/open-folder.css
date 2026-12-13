@@ -1,0 +1,438 @@
+/*! 打开文件夹对话框与窄内容区收纳（原 files.css 2612–3048 行，按域拆分） */
+/* ── 打开文件夹对话框：模式 chips + 目录行 ─────────────────────────── */
+
+.ui-dialog-body:has(> .fw-open-folder) {
+  display: flex;
+  overflow: hidden;
+  padding: 0;
+}
+
+.fw-open-folder {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-block-size: 0;
+  min-inline-size: 0;
+  container-type: inline-size;
+}
+
+.fw-open-folder-controls,
+.fw-open-folder-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  padding: var(--space-3);
+  scrollbar-gutter: stable both-edges;
+}
+
+.fw-open-folder-controls {
+  flex: none;
+  overflow: hidden;
+  padding-block-end: var(--space-2);
+}
+
+.fw-open-folder-content {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: auto;
+  padding-block-start: var(--space-1);
+}
+
+.fw-open-folder-content > * {
+  flex: none;
+}
+
+.fw-folder-location-grid {
+  display: grid;
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.fw-folder-location-grid > .fw-dir-section {
+  min-inline-size: 0;
+}
+
+@container (min-width: 38rem) {
+  .fw-folder-location-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-4);
+  }
+}
+
+.fw-open-folder .fw-dir-section .fw-empty-label {
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-bold, 700);
+  color: var(--text-secondary);
+  text-transform: none;
+}
+
+.fw-open-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.fw-mode-chip {
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--fw-border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-align: center;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fw-mode-chip:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.fw-mode-chip.is-on {
+  border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+/* 目录路径输入 + 内嵌「浏览文件夹」：两者共用同一个输入表面。
+   容器负责边框、圆角和 focus-within 高亮；左侧输入仍可正常键入绝对路径
+   （清掉自绘边框，避免「输入框套按钮」的双层框），按钮只占右侧后缀宽度，
+   不用绝对定位压在输入区上，不遮挡文本与点击。 */
+.fw-path-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  height: 28px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--surface-base);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.fw-path-field:hover:not(:focus-within) {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border-strong));
+}
+
+.fw-path-field:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+  box-shadow: var(--control-shadow-focus);
+}
+
+.fw-path-field .fw-path-input,
+.fw-path-field .fw-path-input:focus,
+.fw-path-field .fw-path-input:focus-visible {
+  align-self: stretch;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  line-height: 1.4;
+  padding: 0 8px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+/* 输入框内后缀按钮：宽度随文案自适应（打开选择器期间文案变长也不会压住输入区）。 */
+.fw-path-browse {
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 0 calc(var(--radius-xs) - 1px) calc(var(--radius-xs) - 1px) 0;
+  box-shadow: inset 1px 0 0 var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fw-path-browse:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+}
+
+.fw-path-browse:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.fw-pick-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--danger, #e5484d) 40%, transparent);
+  background: color-mix(in srgb, var(--danger, #e5484d) 8%, transparent);
+  color: color-mix(in srgb, var(--danger, #e5484d) 75%, var(--text-primary));
+  font-size: 11px;
+  line-height: 1.45;
+  word-break: break-all;
+}
+
+.fw-dir-section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fw-location-section-head,
+.fw-location-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.fw-location-section-head {
+  justify-content: space-between;
+}
+
+.fw-location-error > [role="alert"] {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.fw-location-message {
+  margin: 0;
+  padding: 4px 8px;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+  overflow-wrap: anywhere;
+}
+
+.fw-location-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.fw-location-notice svg {
+  flex: 0 0 auto;
+}
+
+.fw-dir-row .fw-dir-row-info {
+  cursor: default;
+}
+
+.fw-dir-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.fw-dir-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+/* Dialog 通过 Portal 渲染，整行悬停直接用全局 Token，打开和固定仍各自聚焦。 */
+.fw-open-folder .fw-dir-row:has(> button.fw-dir-row-main:enabled):hover {
+  border-radius: var(--radius-xs);
+  background: var(--surface-hover);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.fw-open-folder .fw-dir-row:hover > button.fw-dir-row-main:enabled {
+  color: var(--text-primary);
+}
+
+.fw-open-folder .fw-dir-row-pin:hover:enabled {
+  background: transparent;
+  color: var(--accent);
+}
+
+.fw-dir-row-name {
+  flex: 0 0 auto;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.fw-dir-row-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.fw-dir-row-pin {
+  flex: 0 0 auto;
+}
+
+.fw-dir-row-main:disabled {
+  cursor: default;
+  opacity: 0.58;
+}
+
+.fw-dir-row-main:disabled:hover {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+
+.fw-dir-row-main-wrap {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  /* 图标仅占首行，与名称、路径居中；下一行的磁盘信息不参与对齐。 */
+  align-items: center;
+  row-gap: 2px;
+}
+
+.fw-dir-row-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.fw-dir-row-main-wrap > .fw-dir-row-name,
+.fw-dir-row-main-wrap > .fw-dir-row-detail {
+  grid-column: 2;
+  max-width: none;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  line-height: 1.35;
+}
+
+.fw-dir-row-detail {
+  flex: 0 1 auto;
+  max-width: 38%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.fw-drawer-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-tertiary);
+}
+
+.fw-drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.fw-stash-restore {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--accent);
+}
+
+/* 关闭区域确认：列出将被关闭/收纳的目录（绝不静默丢弃）。 */
+.fw-close-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.fw-close-prompt p {
+  margin: 0;
+}
+
+.fw-close-warn {
+  color: color-mix(in srgb, var(--danger, #e5484d) 75%, var(--text-primary));
+}
+
+.fw-tab-list {
+  margin: 0;
+  padding: 6px 10px;
+  max-height: 180px;
+  overflow: auto;
+  border-radius: 6px;
+  border: 1px solid var(--fw-border-subtle);
+  background: var(--fw-surface-overlay);
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.fw-tab-list li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-btn-label {
+  white-space: nowrap;
+}
+
+/* 窄内容区：工具栏次要操作收进「更多」（容器查询按 .fw-root 内容宽度；对应动作同时保留在更多菜单中）。
+   「加入工作篮」折叠为图标按钮，完整说明由 data-tip 补足，功能不丢。
+   1240px 而不是 980px：13/24 寸常见窗口中，标题组 + 全部文字按钮仍会超出内容区，
+   导致最右侧「预览面板」被窗口裁切；先把文字收成图标，1440px 以上再恢复完整文案。 */
+@container fw-page (max-width: 1240px) {
+  .fw-hide-narrow {
+    display: none;
+  }
+  .fw-btn-label {
+    display: none;
+  }
+  /* 模板快捷按钮收纳为单个「模板」图标菜单；文件/回收站入口保留。 */
+  .fw-quick-template,
+  .fw-quick-template-more {
+    display: none;
+  }
+  .fw-quick-template-compact {
+    display: inline-flex;
+  }
+}
+
+/* 更窄的 690px 级内容区：页面名与左侧导航选中项/窗口标题重复。视觉上收起，保留读屏文本，
+   让标题、文件/回收站切换与动作组回到同一行，直接多出约 36px 列表高度。
+   761–1240px 仍显示页名（这些宽度下 734px 的完整工具行仍能单行放下）。 */
+@container fw-page (max-width: 760px) {
+  .fw-toolbar-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: calc(calc(var(--space-1) / 4) * -1);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+

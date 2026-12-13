@@ -52,7 +52,7 @@ vi.mock("../../hooks/useLocale", async () => {
 vi.mock("./FilePane", () => ({ default: () => <div data-testid="stub-pane" /> }));
 
 import FilesWorkspacePanel from "./FilesWorkspacePanel";
-import filesCss from "./files.css?raw";
+import { filesCssSource as filesCss } from "../../test/filesCssSource";
 import type { FsVolumeCatalogResult, FsVolumeSnapshot } from "../../lib/contracts/models/file-workspace";
 import { messages as zhMessages } from "../../locales/zh-CN/files-navigation";
 import { messages as enMessages } from "../../locales/en-US/files-navigation";

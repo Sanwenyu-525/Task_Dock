@@ -10,7 +10,6 @@
  * - 目录重挂载（布局预设切换/分栏重排）后按锚点文件恢复上次滚动位置。
  */
 
-import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -41,8 +40,9 @@ vi.mock("../../hooks/useLocale", () => ({
 
 import FileList, { BOTTOM_PAD, GRID_METRICS, LIST_ROW_H, TOP_PAD, type FileListProps } from "./FileList";
 import type { FsEntry } from "../../lib/bridge";
+import { readCssSource } from "../../test/readCssSource";
 
-const css = readFileSync("src/components/files/files.css", "utf8");
+const css = readCssSource("src/components/files/files.css");
 
 const entry = (name: string, index: number): FsEntry => ({
   name,

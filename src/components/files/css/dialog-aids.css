@@ -1,0 +1,376 @@
+/*! 对话框辅助：操作预演与批量重命名（原 files.css 3049–3423 行，按域拆分） */
+/* ── 对话框辅助 ─────────────────────────────────────────────────────── */
+
+.fw-dialog-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.fw-dialog-field span {
+  color: var(--text-secondary);
+}
+
+.fw-template-hint {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+/* 操作预演：只读统计与高风险提示；沿用冲突列表样式，不新增浮层语义。 */
+.fw-preview-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.fw-preview-summary p {
+  margin: 0;
+}
+
+.fw-preview-alert {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--warning, #d97706);
+}
+
+.fw-preview-hint {
+  color: var(--text-secondary);
+}
+
+.fw-preview-warnings {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--warning, #d97706);
+}
+
+/* 不完整预演门禁（FW-OPS-003）：警告 + 说明 + 独立勾选确认，缺一不可继续。 */
+.fw-preview-gate {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--warning, #d97706) 45%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warning, #d97706) 8%, transparent);
+}
+
+.fw-preview-gate-ack {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.fw-preview-gate-ack input {
+  accent-color: var(--accent);
+}
+
+.fw-transfer-summary {
+  margin: 0 0 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.fw-transfer-targets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fw-transfer-target {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: var(--surface-base);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: default;
+}
+
+.fw-transfer-target:hover,
+.fw-transfer-target:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-base));
+  outline: none;
+}
+
+.fw-transfer-target.is-active {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-subtle));
+}
+
+.fw-transfer-target-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.fw-transfer-target-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fw-transfer-target-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fw-transfer-target-path {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-transfer-active {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.fw-conflict-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fw-conflict-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: var(--surface-base);
+  font-size: 12px;
+}
+
+.fw-conflict-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-conflict-kind {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+/* 批量重命名：实时预览表窄而可滚动，状态不只靠颜色 */
+.fw-batch-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.fw-batch-mode {
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  background: var(--surface-base);
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: default;
+}
+
+.fw-batch-mode:hover,
+.fw-batch-mode:focus-visible {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.fw-batch-mode.is-active {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-base));
+  color: var(--accent);
+}
+
+.fw-dialog-field label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.fw-dialog-field input {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface-base);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.fw-batch-inline {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.fw-batch-check {
+  margin-top: 10px;
+}
+
+.fw-batch-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 7px 9px;
+  border: 1px solid color-mix(in srgb, var(--warning, #d97706) 45%, var(--border-subtle));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--warning, #d97706) 8%, transparent);
+  color: var(--text-primary);
+  font-size: 11px;
+}
+
+.fw-batch-summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 10px 0 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.fw-batch-result {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--danger, #e5484d) 40%, var(--border-subtle));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--danger, #e5484d) 7%, transparent);
+  font-size: 11px;
+}
+
+.fw-batch-result-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.fw-batch-result ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fw-batch-result li {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fw-batch-reason {
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-batch-preview {
+  max-height: 300px;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface-base);
+}
+
+.fw-batch-preview-head,
+.fw-batch-preview-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 84px;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 9px;
+  font-size: 11px;
+}
+
+.fw-batch-preview-head {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-content);
+  background: var(--surface-raised);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-tertiary);
+}
+
+.fw-batch-preview-row {
+  border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
+}
+
+.fw-batch-preview-row:last-child {
+  border-bottom: 0;
+}
+
+.fw-batch-preview-row.is-invalid,
+.fw-batch-preview-row.is-conflict {
+  background: color-mix(in srgb, var(--danger, #e5484d) 6%, transparent);
+}
+
+.fw-batch-preview-row.is-unchanged {
+  color: var(--text-tertiary);
+}
+
+.fw-batch-old,
+.fw-batch-new {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-batch-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.fw-batch-preview-row.is-ok .fw-batch-status {
+  color: var(--success, #2f9e44);
+}
+
+.fw-batch-preview-row.is-invalid .fw-batch-status,
+.fw-batch-preview-row.is-conflict .fw-batch-status {
+  color: var(--danger, #e5484d);
+}
+
+.fw-batch-more {
+  padding: 6px 9px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+

@@ -10,7 +10,6 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { readFileSync } from "node:fs";
 
 const bridgeMocks = vi.hoisted(() => ({
   fsCopyJobStart: vi.fn(),
@@ -50,12 +49,13 @@ import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { useUiStore } from "../../store/useUiStore";
 import { FILE_WORKSPACE_SETTING_KEY } from "../../lib/filesWorkspace/persist";
 import { cancelFwDrag, clearFwClipboard } from "../../lib/filesWorkspace/interactions";
+import { readCssSource } from "../../test/readCssSource";
 
 const DIR = "D:\\templates";
 
 /** 取 @container 规则块（按花括号层级配对），用于窄窗收纳契约检查。 */
 function containerBlock(header: string): string {
-  const css = readFileSync("src/components/files/files.css", "utf8");
+  const css = readCssSource("src/components/files/files.css");
   const start = css.indexOf(header);
   expect(start).toBeGreaterThanOrEqual(0);
   const open = css.indexOf("{", start);

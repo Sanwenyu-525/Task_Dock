@@ -1,0 +1,183 @@
+/*! 列表表头、排序入口与列宽拖拽手柄（原 files.css 1696–1877 行，按域拆分） */
+/* 列宽拖拽手柄：贴住所在列的左缘（=列边界）、骑进 8px 列距；分隔线静止可见
+   （--border-strong），悬停/拖拽/聚焦变强调色。手柄是网格项（不是列 span
+   的子元素），不会被 span 的 overflow:hidden 裁剪。
+   边界语义（2026-11-22 用户确认）：拖动只移动被抓住的那条分隔线，两侧列
+   互补增减，其余列与其他分隔线不动（见 FileList.tsx 的 applyBoundaryDrag）。 */
+.fw-col-handle {
+  position: relative;
+  z-index: 3;
+  grid-row: 1;
+  align-self: stretch;
+  justify-self: start;
+  width: 12px;
+  margin-left: -6px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.fw-col-handle::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  /* 手柄盒中心 = 列轨道左缘；分隔线画在列距中线（左移 4px）。 */
+  left: 2px;
+  width: 1px;
+  background: var(--border-strong);
+}
+
+.fw-col-handle:hover::after,
+.fw-col-handle:focus-visible::after,
+.fw-col-handle.is-dragging::after {
+  background: var(--accent);
+}
+
+.fw-col-handle--time { grid-column: 3; }
+.fw-col-handle--size { grid-column: 4; }
+.fw-col-handle--type { grid-column: 5; }
+
+/* 行尾留白手柄（2026-11-30）：骑在「与删除按钮右缘共线」的那条竖线上。
+   手柄锚定在最后一个可见列的右缘，用负右 margin 对齐到 `--fw-trail-ghost`；
+   向左拖时按可见列的最小宽度逐列收窄。 */
+.fw-col-handle--trail {
+  grid-column: 5;
+  justify-self: end;
+  margin-left: 0;
+  margin-right: calc(var(--fw-trail-ghost) - var(--fw-trail-pad) - var(--space-1-5));
+}
+
+.fw-col-handle--trail::after {
+  left: 5px;
+}
+
+/* 网格 */
+.fw-grid-row {
+  display: flex;
+  align-items: flex-start;
+  /* 行槽高度/间距/左右对称内边距全部由 FileList 内联写入（gridLayout 单一来源）；
+     CSS 不再写水平内边距，避免与对称计算分叉出第二个来源。 */
+  margin-bottom: 8px;
+}
+
+.fw-cell {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  /* 默认态（§15.4 六态之一）：明确边界 + 轻微层次底色，长名换行不溢出卡片。 */
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  cursor: default;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+/* 文件夹卡片（§15.4 分型）：适度强调色底 + 强调色边界，与普通文档卡明显区分；
+   图形主体的更大区域由 GRID_METRICS.folderThumb 内联给定，CSS 不另立尺寸。 */
+.fw-cell[data-fw-kind="dir"] {
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface-raised));
+  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+/* 与列表行共用 surface-hover；surface-overlay 在浅色主题下与页面底色相同，悬停不可见。 */
+.fw-cell:hover {
+  background: var(--surface-hover);
+}
+
+.fw-cell.is-selected {
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface-raised));
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+}
+
+.fw-cell.is-active {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.fw-cell.is-drop-folder {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  border-color: transparent;
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+}
+
+/* 网格卡片剪切态：与列表行同一视觉语言（内容降透明度，背景/描边不受影响）。 */
+.fw-cell.is-cut .fw-cell-thumb,
+.fw-cell.is-cut .fw-cell-name {
+  opacity: 0.5;
+}
+
+.fw-cell-thumb {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--surface-overlay);
+}
+
+/* 文档图标容器不再铺一块与图标大小无关的大方形底色；文件夹图形主体用更强的
+   强调底色衬托较大视觉区域（尺寸来自 GRID_METRICS.folderThumb），
+   图片/视频仍保留表面色以衬托真实缩略图。 */
+.fw-cell-thumb.is-document {
+  background: transparent;
+}
+
+.fw-cell-thumb.is-folder {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.fw-cell-thumb.is-media {
+  background: var(--surface-overlay);
+}
+
+.fw-cell-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fw-cell-play {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--border-strong) 70%, transparent);
+  background: color-mix(in srgb, var(--surface-raised) 78%, transparent);
+  color: var(--text-primary);
+  pointer-events: none;
+}
+
+/* 两行名称：中文按正常字形换行，英文优先按词换行；连续字符与长路径在必要时
+   任意断行，并且始终由 line-clamp 截断，不会压住下一行卡片。完整名走 title。 */
+.fw-cell-name {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 100%;
+  max-height: calc(2 * 1.3em);
+  padding: 0 calc(var(--space-1) / 2);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  text-align: center;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  color: var(--text-primary);
+  box-sizing: border-box;
+}
+

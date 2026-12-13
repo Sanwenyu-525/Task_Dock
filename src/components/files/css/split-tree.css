@@ -1,0 +1,140 @@
+/*! 分割树与窗格分隔条（原 files.css 240–378 行，按域拆分） */
+/* ── 分割树 ─────────────────────────────────────────────────────────── */
+
+.fw-workarea {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  /* 左右 12px 与标题栏内边距对齐：文件浏览器左边缘与标题/工具按钮同一竖向基线。 */
+  padding: 10px 12px 12px;
+  display: flex;
+  /* 多目录在过窄内容区放不下时，在工作区内横向滚动兜底；不把溢出推到整页横向滚动。 */
+  overflow: auto;
+}
+
+.fw-split {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+.fw-split-horizontal {
+  flex-direction: row;
+}
+
+.fw-split-vertical {
+  flex-direction: column;
+}
+
+.fw-split-child {
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fw-split-child-second {
+  flex: 1 1 auto;
+}
+
+/* 窗格分隔条：只保留布局。8px 透明命中带（与组件 firstStyle 的半宽 4px 一致），
+   本体不覆盖内容、不铺底色。1px 可见线、悬停 / 聚焦 / 拖拽配色与拖拽期整窗
+   光标由全局 `styles-resizer.css` 的 `.ui-resizer` 统一（2026-11-22 收敛），
+   不再单独渲染 `.fw-divider-line` 或把手药丸。 */
+.fw-divider {
+  flex: 0 0 8px;
+  position: relative;
+  z-index: var(--z-content);
+  user-select: none;
+  /* 两张窗格卡片之间的分隔线由拖拽条自己画：静止 1px 边框色，交互时只改颜色。
+     卡片边框属于卡片本身，不能再让拖拽线贴上去叠成两根。 */
+  --ui-resizer-line: var(--color-border-default);
+}
+
+.fw-divider[aria-orientation="vertical"]::after {
+  inset-block: var(--radius-card);
+}
+
+/* 顶层左右分栏借用卡片上下的留白，避免多层分割时盖住相邻卡片。 */
+.fw-workarea-main > .fw-split > .fw-divider > .fw-divider-caps::before,
+.fw-workarea-main > .fw-split > .fw-divider > .fw-divider-caps::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: calc(var(--space-8) * 2);
+  height: var(--space-1);
+  background: var(--fw-surface-raised);
+  clip-path: polygon(0 0, 100% 0, 90% 100%, 10% 100%);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.fw-workarea-main > .fw-split > .fw-divider > .fw-divider-caps::before {
+  bottom: calc(100% + var(--space-1-5));
+}
+
+.fw-workarea-main > .fw-split > .fw-divider > .fw-divider-caps::after {
+  top: calc(100% + var(--space-1-5));
+  transform: translateX(-50%) scaleY(-1);
+}
+
+.fw-divider-ratio {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  background: var(--surface-overlay);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.fw-divider.is-vertical .fw-divider-ratio {
+  left: calc(100% + 6px);
+  bottom: auto;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.fw-divider-menu {
+  min-width: 168px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-raised);
+  display: flex;
+  flex-direction: column;
+}
+
+.fw-divider-menu button {
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  font-size: 12px;
+  padding: 6px 9px;
+  border-radius: 5px;
+  cursor: default;
+}
+
+.fw-divider-menu button:hover,
+.fw-divider-menu button:focus-visible {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  outline: none;
+}
+
+.fw-divider-menu button.is-current {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* 拖拽期整窗光标与禁止选中由全局 `body.ui-resizer-dragging`（含 data-resize-axis）承担。 */
+

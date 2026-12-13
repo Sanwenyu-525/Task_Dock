@@ -1,0 +1,51 @@
+/*! 文件工作区表面与语义 Token 映射（原 files.css 1–50 行，按域拆分） */
+/*! 文件工作区（多目录分栏）样式。组件规则只消费语义 Token（--surface/--border/--text/
+    --accent/--file-tone-*），不写零散硬编码颜色；独立文件避免触碰共享 styles.css。 */
+
+/* Flat 2D 表面：文件工作区不再维护独立表面色板，全部映射到
+   styles-flat.css 的语义 Token。`--fw-*` 仅保留为兼容别名，方便既有
+   组件继续引用；不再在这里覆盖 `--surface-*` / `--shadow-raised`，
+   否则会形成第二套全局表面体系。 */
+.fw-root {
+  --fw-surface-base: var(--surface-base);
+  --fw-surface-raised: var(--surface-raised);
+  --fw-surface-overlay: var(--surface-overlay);
+  --fw-border-subtle: var(--border-subtle);
+  --fw-border-strong: var(--border-strong);
+
+  /* 文件类别语义色：局部补齐视频/音频/文本差异，不改共享样式。 */
+  --file-tone-video: #b39dfb;
+  --file-tone-audio: #e879f9;
+  --file-tone-text: #9aa9bd;
+  --file-tone-other: #8b95a5;
+  /* 压缩包独立黄色：全局 archive Token 与文件夹琥珀过近，局部覆盖保证类别可辨认。 */
+  --file-tone-archive: #facc15;
+
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  /* 操作队列 toast 的定位参照（页面右下角浮层，不参与 flex 布局）。 */
+  position: relative;
+  /* 页面画布由工作台外壳提供：文件工作区不再绘制第二层页面背景，
+     避免出现「页面背景 → 外层卡片 → 文件浏览器」的重复层级。 */
+  background: transparent;
+  color: var(--text-primary);
+  /* 页面级响应式上下文：工具栏/分栏按本页内容宽度收敛，而不是按窗口外框猜测。 */
+  container-type: inline-size;
+  container-name: fw-page;
+}
+
+html[data-theme="light"] .fw-root {
+  --file-tone-video: #7c3aed;
+  --file-tone-audio: #a21caf;
+  --file-tone-text: #52627a;
+  --file-tone-other: #64748b;
+  --file-tone-archive: #ca8a04;
+}
+
+.fw-root-boot {
+  align-items: center;
+  justify-content: center;
+}
+

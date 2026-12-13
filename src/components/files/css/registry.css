@@ -1,0 +1,196 @@
+/*! 工作区目录注册表与外部写入反馈（原 files.css 5203–5397 行，按域拆分） */
+/* 工作区目录注册表（仅元数据；移除不删磁盘目录）。 */
+.fw-folders-dialog .fw-folders-subtitle {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
+}
+
+.fw-folders-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.fw-folders-field {
+  display: flex;
+  flex: 1 1 120px;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+}
+
+.fw-folders-field--path {
+  flex: 1 1 260px;
+}
+
+.fw-folders-field input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-app);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+}
+
+.fw-folders-error {
+  margin-bottom: var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
+  border: 1px solid var(--color-error-border);
+  border-radius: var(--radius-xs);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+  font-size: var(--font-size-micro);
+}
+
+.fw-folders-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.fw-folders-empty {
+  padding: var(--space-5);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  text-align: center;
+}
+
+.fw-folders-empty.is-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-error);
+}
+
+.fw-folders-empty.is-error span {
+  max-width: 100%;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.fw-folders-refreshing {
+  margin-bottom: var(--space-1-5);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-micro);
+}
+
+.fw-folders-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-surface);
+}
+
+.fw-folders-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: calc(var(--space-1) / 2);
+}
+
+.fw-folders-name {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-folders-path {
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-folders-role {
+  align-self: flex-start;
+  padding: calc(var(--space-1) / 4) var(--space-1-5);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-10);
+}
+
+.fw-folders-state {
+  align-self: flex-start;
+  padding: calc(var(--space-1) / 4) var(--space-1-5);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-10);
+}
+
+.fw-folders-state.is-ok {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.fw-folders-state.is-missing {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+
+.fw-folders-state.is-unknown {
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-secondary);
+}
+
+.fw-folders-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--space-1);
+}
+
+@media (max-width: 420px) {
+  .fw-folders-add {
+    align-items: stretch;
+  }
+
+  .fw-folders-add > .btn {
+    flex: 1 1 auto;
+  }
+
+  .fw-folders-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .fw-folders-actions {
+    justify-content: flex-end;
+  }
+}
+
+/* 外部文件实际写入成功后的反馈，不改变选择或布局。 */
+.fw-row[data-fw-drop-saved="true"]::after,
+.fw-cell[data-fw-drop-saved="true"] {
+  outline: 2px solid var(--color-success);
+  outline-offset: -2px;
+  animation: fw-drop-saved 360ms ease-out 2;
+}
+@keyframes fw-drop-saved {
+  0%, 100% { outline-color: var(--color-success); }
+  60% { outline-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fw-row[data-fw-drop-saved="true"]::after, .fw-cell[data-fw-drop-saved="true"] { animation: none; }
+}
+

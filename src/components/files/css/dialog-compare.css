@@ -1,0 +1,240 @@
+/*! 文件夹对比（原 files.css 3424–3662 行，按域拆分） */
+/* 文件夹对比：状态同时用文字+圆点，不仅靠颜色 */
+.fw-compare-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.fw-compare-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: var(--surface-base);
+}
+
+.fw-compare-label {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.fw-compare-name {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fw-compare-path {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-compare-targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0;
+}
+
+.fw-compare-depth {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.fw-compare-depth > span {
+  flex: none;
+}
+
+.fw-compare-depth .ui-select-trigger {
+  min-width: 0;
+  max-width: 150px;
+}
+
+.fw-compare-incomplete {
+  color: var(--warning, #d97706);
+}
+
+.fw-compare-target {
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  padding: 2px 6px;
+  cursor: default;
+}
+
+.fw-compare-target.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.fw-compare-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.fw-compare-stat {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--surface-base);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+
+.fw-compare-stat.is-leftOnly,
+.fw-compare-stat.is-rightOnly {
+  color: var(--accent);
+}
+
+.fw-compare-stat.is-contentDiff,
+.fw-compare-stat.is-sizeDiff,
+.fw-compare-stat.is-dirDiff {
+  color: var(--warning, #d97706);
+}
+
+.fw-compare-stat.is-contentSame,
+.fw-compare-stat.is-same,
+.fw-compare-stat.is-dirSame {
+  color: var(--success, #2f9e44);
+}
+
+.fw-compare-stat.is-dirUnchecked,
+.fw-compare-stat.is-dirPartial {
+  color: var(--text-tertiary);
+}
+
+.fw-compare-empty {
+  margin: 12px 0;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.fw-compare-table {
+  max-height: 330px;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface-base);
+}
+
+.fw-compare-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) minmax(150px, 1.3fr) 82px 82px;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
+  font-size: 11px;
+}
+
+.fw-compare-row:last-child {
+  border-bottom: 0;
+}
+
+.fw-compare-row.is-head {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-content);
+  background: var(--surface-raised);
+  color: var(--text-tertiary);
+}
+
+.fw-compare-name-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-compare-detail {
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+
+.fw-compare-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-compare-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+}
+
+.fw-compare-dot.is-leftOnly,
+.fw-compare-dot.is-rightOnly {
+  background: var(--accent);
+}
+
+.fw-compare-dot.is-contentDiff,
+.fw-compare-dot.is-sizeDiff,
+.fw-compare-dot.is-timeDiff,
+.fw-compare-dot.is-kindDiff,
+.fw-compare-dot.is-dirDiff {
+  background: var(--warning, #d97706);
+}
+
+.fw-compare-dot.is-contentSame,
+.fw-compare-dot.is-same,
+.fw-compare-dot.is-dirSame {
+  background: var(--success, #2f9e44);
+}
+
+.fw-compare-dot.is-dirUnchecked,
+.fw-compare-dot.is-dirPartial {
+  background: var(--text-tertiary);
+  opacity: 0.6;
+}
+
+.fw-compare-size {
+  text-align: right;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-compare-confirm {
+  margin-top: 10px;
+  padding: 9px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border-subtle));
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  font-size: 12px;
+}
+
+.fw-compare-confirm p {
+  margin: 0 0 8px;
+}
+
+.fw-compare-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+

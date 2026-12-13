@@ -1,0 +1,177 @@
+/*! 拖拽落点视觉（Flat 2D）（原 files.css 2159–2334 行，按域拆分） */
+/* ── 拖拽视觉（Flat 2D）──────────────────────────────────────────── */
+/* 细边框 + 半透明方向区 + 小标签；方向区最多 38%，不遮挡目录内容。
+   取代旧的 5px 紫色粗条与整块中心遮罩（任务规范 §6.1）。 */
+
+.fw-drop-preview {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: calc(var(--radius-card) - 1px);
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+.fw-drop-shade {
+  position: absolute;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.fw-drop-left .fw-drop-shade {
+  left: 2px;
+  top: 2px;
+  bottom: 2px;
+  width: 38%;
+}
+
+.fw-drop-right .fw-drop-shade {
+  right: 2px;
+  top: 2px;
+  bottom: 2px;
+  width: 38%;
+}
+
+.fw-drop-top .fw-drop-shade {
+  left: 2px;
+  right: 2px;
+  top: 2px;
+  height: 38%;
+}
+
+.fw-drop-bottom .fw-drop-shade {
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  height: 38%;
+}
+
+.fw-drop-label {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--fw-border-subtle);
+  background: var(--fw-surface-overlay);
+  color: var(--text-primary);
+  font-size: 11px;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+.fw-drop-left .fw-drop-label {
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.fw-drop-right .fw-drop-label {
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.fw-drop-top .fw-drop-label {
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.fw-drop-bottom .fw-drop-label {
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.fw-drop-center {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+/* 同目录/不可传输落点：明确表达「不会执行」，不伪装成移动成功。 */
+.fw-drop-center.is-invalid {
+  border-color: color-mix(in srgb, var(--status-waiting) 60%, transparent);
+  background: color-mix(in srgb, var(--status-waiting) 6%, transparent);
+}
+
+.fw-drop-center .fw-drop-label {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* 文件夹行落点标签由 FileList 的行/单元格渲染，避免整块遮罩。 */
+
+.fw-drop-swap {
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.fw-drop-swap .fw-drop-label {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.fw-tabbar-hint {
+  position: absolute;
+  top: 4px;
+  bottom: auto;
+  width: 2px;
+  z-index: 3;
+  pointer-events: none;
+  background: var(--accent);
+  border-radius: 1px;
+}
+
+.fw-drag-ghost {
+  position: fixed;
+  z-index: 90;
+  transform: translate(8px, 8px);
+  padding: 4px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-overlay);
+  color: var(--text-primary);
+  font-size: 12px;
+  pointer-events: none;
+  box-shadow: var(--shadow-raised);
+  white-space: nowrap;
+}
+
+/* 拒绝落点（自子树/无效目标）：危险色 + 虚线，明确「松手不会执行」。 */
+.fw-drag-ghost.is-denied {
+  border-color: color-mix(in srgb, var(--danger, #e5484d) 70%, transparent);
+  border-style: dashed;
+  color: color-mix(in srgb, var(--danger, #e5484d) 85%, var(--text-primary));
+}
+
+.fw-drag-ghost.is-tabs {
+  font-weight: 600;
+}
+
+/* 超限目录翻页（列表末尾内嵌）。 */
+.fw-load-more {
+  display: block;
+  margin: 6px auto;
+  padding: 4px 14px;
+  font-size: 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.fw-load-more:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.fw-load-more:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+

@@ -1,0 +1,198 @@
+/*! 快速预览外壳与媒体舞台（原 files.css 3663–3859 行，按域拆分） */
+/* 快速预览：容器统一（头/体/脚），各类型内容区自行适配；舞台不产生页面级滚动。
+   作用域落在**实际面板**（`.ui-dialog.fw-preview-panel`，由 Dialog 的 panelClassName
+   传入）：遮罩本身不带任何尺寸，避免「只暗掉窗口左侧一条」的不均匀遮罩。 */
+.ui-dialog.fw-preview-panel {
+  width: min(1440px, calc(100vw - 48px));
+  max-width: min(1440px, calc(100vw - 48px));
+  max-height: calc(100dvh - 48px);
+  display: flex;
+  flex-direction: column;
+}
+
+/* 第三轮：统一面板不再固定吃满 1440px，按内容用途取尺寸。
+   2026-12-05：阅读/工作/媒体都改为「视口内定高」，加载/错误态不会把面板塌成一条；
+   多文件连续浏览一律走 media 通用外壳（由 previewSessionLayout 决定），
+   切换 PDF/图片/视频/文本/不支持时不再改变外壳策略。
+   四个策略共享同一 Dialog / 遮罩 / 焦点栈，只改面板尺寸；
+   阅读↔源码只改内容行宽，面板宽度不变，因此切换模式不会跳窗。 */
+.ui-dialog.fw-preview-panel.fw-preview-layout-reading {
+  width: min(980px, calc(100vw - 48px));
+  max-width: min(980px, calc(100vw - 48px));
+  height: calc(100dvh - 40px);
+  max-height: calc(100dvh - 40px);
+}
+
+.ui-dialog.fw-preview-panel.fw-preview-layout-work {
+  width: min(1360px, calc(100vw - 48px));
+  max-width: min(1360px, calc(100vw - 48px));
+  height: calc(100dvh - 40px);
+  max-height: calc(100dvh - 40px);
+}
+
+/* 媒体型：高度直接取视口可用高度（遮罩上下各 20px），不再由当前文件撑高。
+   旧实现面板高度跟着内容走：图片 `max-height: 100%` 在不定高容器里失效，
+   1672×941 与 1586×992 两张图分别把面板撑到 943 / 888，左右切换文件时整框跳动；
+   每次切换还会先渲染 loading 占位（舞台只剩 min-height 220），面板瞬间塌到 415。
+   定高后舞台与具体文件无关，图片按 `max-height: 100%` 正常缩进窗口内。
+   2026-12-05 起音视频/PDF/文本也不再按内容自然高度：同一外壳下加载态、错误态、
+   不支持态都不塌陷，灯箱导航位置也不随内容改变。 */
+.ui-dialog.fw-preview-panel.fw-preview-layout-media {
+  width: min(1240px, calc(100vw - 48px));
+  max-width: min(1240px, calc(100vw - 48px));
+  height: calc(100dvh - 40px);
+  max-height: calc(100dvh - 40px);
+}
+
+.ui-dialog.fw-preview-panel.fw-preview-layout-compact {
+  width: min(560px, calc(100vw - 48px));
+  max-width: min(560px, calc(100vw - 48px));
+  max-height: min(420px, calc(100dvh - 48px));
+  height: min(420px, calc(100dvh - 48px));
+}
+
+.fw-preview-panel .ui-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* 只有内容区滚动：body 自身不再成为第二个滚动容器。 */
+  overflow: visible;
+  padding: var(--space-2) var(--space-3);
+}
+
+/* 合并头部（2026-12-05）：文件信息头 + 序号 + 关闭占同一行，不再单独一行显示
+   「快速预览」。目标高度 64px（10px 上下内边距 + 两行信息）。 */
+.fw-preview-panel .ui-dialog-head {
+  padding: var(--space-2-5) var(--space-3);
+  min-height: calc(var(--space-8) * 2);
+  align-items: center;
+}
+
+.fw-preview-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.fw-preview-panel .ui-dialog-head .fw-file-head {
+  padding: 0;
+  border-bottom: 0;
+  background: transparent;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fw-preview-panel .fw-file-head-icon {
+  width: 32px;
+  height: 32px;
+}
+
+.fw-preview-panel .fw-file-head-name {
+  font-size: var(--font-size-body, 13px);
+  line-height: 20px;
+}
+
+.fw-preview-panel .fw-file-head-meta {
+  line-height: var(--space-4);
+  margin-top: 2px;
+}
+
+/* 文件序号：等宽数字 + 固定宽度，文件名与序号位数变化不移动关闭按钮。 */
+.fw-preview-file-index {
+  display: inline-block;
+  width: 16ch;
+  text-align: right;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fw-preview-dialog-title {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+}
+
+/* 弹窗内容：自适应高度舞台；只有舞台内部滚动。 */
+.fw-preview-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.fw-preview-title-note {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-preview-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fw-preview-title-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.fw-preview-title-meta {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-preview-panel .ui-dialog-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2-5);
+}
+
+.fw-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+
+.fw-preview-stage {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  position: relative;
+  /* 高度由弹窗可用空间决定（信息头部 + 工具栏占位后剩余部分），只有内容区滚动。 */
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  min-width: 0;
+  overflow: visible;
+  border-radius: var(--radius-sm);
+  background: var(--surface-base);
+}
+
+.fw-preview-stage[data-kind="video"],
+.fw-preview-stage[data-kind="audio"] {
+  background: color-mix(in srgb, var(--surface-base) 92%, #000 8%);
+}
+
+

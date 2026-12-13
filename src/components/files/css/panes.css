@@ -1,0 +1,311 @@
+/*! 分栏外壳、目录标签栏与窗格导航工具栏（原 files.css 379–688 行，按域拆分） */
+/* ── 分栏 ───────────────────────────────────────────────────────────── */
+
+.fw-pane {
+  --fw-folder-tab-surface: var(--surface-base);
+  flex: 1 1 auto;
+  min-width: 120px;
+  min-height: 80px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  overflow: hidden;
+  position: relative;
+  /* 分栏可以窄到 350px 左右；工具栏与文件行都按窗格宽度而不是视口宽度收敛。 */
+  container-type: inline-size;
+  container-name: fw-pane;
+}
+
+/* 浅色目录标签与下方地址工具栏共用白色表面，深色保持原有配色。 */
+html[data-theme="light"] .fw-pane {
+  --fw-folder-tab-surface: var(--color-bg-surface);
+}
+
+html[data-theme="light"] .fw-pane-toolbar {
+  background: var(--fw-folder-tab-surface);
+}
+
+/* 文件浏览器外框：默认低对比中性色；只有当前分栏用更深的同级中性边框强调，
+   不再常驻强调色（避免「一直处于聚焦态」的错觉）。 */
+.fw-pane.is-active {
+  border-color: var(--border-strong);
+}
+
+/* 布局编辑模式：区域边框轻微强调 + 顶部细把手（普通模式没有整窗格拖拽）。 */
+.fw-pane.is-edit {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--fw-border-strong));
+  border-style: dashed;
+}
+
+.fw-edit-handle {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 18px;
+  cursor: grab;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border-bottom: 1px solid var(--fw-border-subtle);
+  user-select: none;
+  touch-action: none;
+}
+
+.fw-edit-handle:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.fw-edit-handle:active {
+  cursor: grabbing;
+}
+
+.fw-pane-loading {
+  flex: 1;
+}
+
+/* 标签和窗格操作共用顶栏，只有标签区横向滚动。 */
+.fw-pane-header {
+  --fw-tab-gap: var(--space-1-5);
+  flex: 0 0 auto;
+  display: flex;
+  gap: var(--fw-tab-gap);
+  padding-block-start: var(--space-1);
+  padding-inline-end: var(--fw-tab-gap);
+  min-height: 28px;
+  background: var(--color-fw-tabbar-bg, var(--surface-raised));
+}
+
+.fw-pane-tabbar {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--fw-tab-gap);
+  padding-inline: var(--fw-tab-gap);
+  background: inherit;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.fw-pane-tabbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* 操作区固定在标签行右侧，关闭按钮不随标签滚动。 */
+.fw-pane-tabbar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+/* 将键盘焦点环画在按钮内部，避免贴近窗格边缘时被裁切。 */
+.fw-pane-tabbar-actions .fw-icon-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* 标签最小宽度 64px，空间不足时由标签栏横向滚动。 */
+.fw-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  max-width: 180px;
+  min-width: 64px;
+  padding: 2px 6px 2px 8px;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  border: 1px solid transparent;
+  border-bottom: none;
+  color: var(--color-fw-tab-text, var(--text-secondary));
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  flex: 0 1 auto;
+}
+
+.fw-tab:hover {
+  background: var(--color-fw-tab-hover-bg, var(--surface-hover));
+  color: var(--color-fw-tab-selected-text, var(--text-primary));
+}
+
+/* 目录标签是可关闭、可拖放的文档现场，不采用页面导航指示线。 */
+.fw-tab[aria-selected="true"] {
+  align-self: flex-end;
+  background: var(--fw-folder-tab-surface);
+  border-block-start-color: var(--border-subtle);
+  color: var(--color-fw-tab-selected-text, var(--text-primary));
+  font-weight: var(--font-weight-semibold);
+}
+
+/* 6×10px 肩线作为纯装饰，向标签内叠 1px，遮住接缝但不拦截鼠标。 */
+.fw-tab[aria-selected="true"]::before,
+.fw-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset-block-end: 0;
+  inline-size: calc(var(--fw-tab-gap) + 1px);
+  block-size: var(--space-2-5);
+  background: var(--fw-folder-tab-surface);
+  clip-path: path("M 0 10 C 4 10 6 8 6 0 H 7 V 10 Z");
+  pointer-events: none;
+}
+
+.fw-tab[aria-selected="true"]::before {
+  left: calc(-1px - var(--fw-tab-gap));
+}
+
+.fw-tab[aria-selected="true"]::after {
+  right: calc(-1px - var(--fw-tab-gap));
+  transform: scaleX(-1);
+}
+
+.fw-tab[aria-selected="false"] + .fw-tab[aria-selected="false"]::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--space-1-5);
+  inset-inline-start: calc(var(--fw-tab-gap) / -2);
+  border-inline-start: 1px solid var(--color-fw-tab-divider, var(--color-border-default));
+  pointer-events: none;
+}
+
+@media (prefers-contrast: more) {
+  .fw-tab[aria-selected="false"] {
+    color: var(--text-primary);
+  }
+}
+
+.fw-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 关闭按钮默认弱化（次级色 + 低不透明度），悬停/聚焦才提亮并补浅底。 */
+.fw-tab-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-xs);
+  color: var(--text-tertiary);
+  opacity: 0.6;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+}
+
+.fw-tab-close:hover,
+.fw-tab-close:focus-visible {
+  opacity: 1;
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+/* 标签过多时标签栏横向滚动；「新建标签」保持贴在右边缘，不随标签一起滚出视野。
+   sticky 只在溢出滚动时生效，标签较少时不改变原有位置。 */
+.fw-tab-add {
+  flex: 0 0 auto;
+  position: sticky;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-xs);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  background: inherit;
+  border: none;
+}
+
+.fw-tab-add:hover,
+.fw-tab-add:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+/* 导航工具栏 */
+.fw-pane-toolbar {
+  --fw-toolbar-field-height: 26px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+  min-height: 30px;
+}
+
+.fw-navbtns {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+/* 列表/网格是同级、互斥的两种视图：分段控件直接可见，当前档用实体填充，
+   不再需要先打开菜单才知道当前模式。 */
+.fw-view-switch {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--space-1) / 2);
+  padding: calc(var(--space-1) / 2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--surface-overlay);
+}
+
+.fw-view-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: default;
+  box-sizing: border-box;
+}
+
+.fw-view-switch-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.fw-view-switch-btn.is-active {
+  background: var(--surface-base);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.fw-view-switch-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* 宽窗格：密度与排序各有一个独立入口。窄窗格由下面的容器查询把两个入口收进
+   `.fw-narrow-view-trigger`，避免工具栏在 620px 以下被挤成三行。
+   层叠修复（架构 §2.5.5）：`.fw-icon-btn` 同为单类选择器且声明更靠后，
+   会把同特异性的 `display:none` 覆盖成 inline-flex；这里用
+   `.fw-icon-btn.fw-narrow-view-trigger`（0,2,0 > 0,1,0）收敛，禁止改成加载顺序依赖。 */
+.fw-icon-btn.fw-narrow-view-trigger {
+  display: none;
+}
+
