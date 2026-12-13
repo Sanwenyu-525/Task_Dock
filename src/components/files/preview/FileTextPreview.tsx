@@ -37,10 +37,8 @@ import {
   isMarkdownExt,
 } from "./previewKind";
 import {
-  createHighlightCursor,
   highlightLanguageOf,
   highlightSource,
-  tokenizeLine,
   type HighlightLanguage,
 } from "./codeHighlight";
 import { parseMarkdown } from "./markdownParse";
@@ -51,15 +49,13 @@ import {
   getNextMatch,
   normalizeNewlines,
 } from "./textSearch";
-import { renderTextWithMatches, renderTokens } from "./tokenRender";
-import MarkdownView from "./FileMarkdownView";
-import CsvTableView from "./CsvTableView";
-import JsonTreeView from "./JsonTreeView";
 import { PreviewError, PreviewLoading } from "./PreviewState";
 import { useTextPreview } from "./useTextPreview";
 import { usePreviewToolbarSlot } from "./previewToolbarSlot";
 import TextPreviewToolbar from "./TextPreviewToolbar";
+import TextPreviewBody from "./TextPreviewBody";
 import TextPreviewMetaChips from "./TextPreviewMetaChips";
+import TextPreviewNotices from "./TextPreviewNotices";
 import TextPreviewSearchBlock from "./TextPreviewSearchBlock";
 
 interface Props {
@@ -369,30 +365,15 @@ export default function FileTextPreview({ path, name, size, revisionKey, variant
         metaChips
       )}
 
-      {preview.truncated && <p className="fw-preview-truncated">{t("fw.preview.truncated")}</p>}
-      {lossyEncoding && <p className="fw-preview-encoding">{t("fw.preview.encodingWarning")}</p>}
-      {degraded && <p className="fw-preview-encoding">{t("fw.preview.highlightOff")}</p>}
-      {capped && showSource && (
-        <p className="fw-preview-encoding">
-          {t("fw.preview.renderCapped", { limit: TEXT_RENDER_MAX_LINES })}
-        </p>
-      )}
-      {markdownDoc?.truncated && <p className="fw-preview-encoding">{t("fw.preview.md.truncated")}</p>}
-      {jsonDoc?.error && jsonDoc.error.code !== "empty" && (
-        <p className="fw-preview-encoding">
-          {jsonDoc.error.code === "too-large"
-            ? t("fw.preview.json.tooLarge")
-            : jsonDoc.error.position > 0
-              ? t("fw.preview.json.invalid", {
-                  message: jsonDoc.error.message,
-                  position: jsonDoc.error.position,
-                })
-              : t("fw.preview.json.invalidNoPosition", { message: jsonDoc.error.message })}
-        </p>
-      )}
-      {jsonDoc?.ok && jsonDoc.truncated && (
-        <p className="fw-preview-encoding">{t("fw.preview.json.truncated", { nodes: jsonDoc.nodes })}</p>
-      )}
+      <TextPreviewNotices
+        truncated={preview.truncated}
+        lossyEncoding={lossyEncoding}
+        highlightDegraded={degraded}
+        renderCapped={capped}
+        showSource={showSource}
+        markdownTruncated={Boolean(markdownDoc?.truncated)}
+        jsonDoc={jsonDoc}
+      />
 
       <div
         ref={scrollRef}
@@ -401,45 +382,22 @@ export default function FileTextPreview({ path, name, size, revisionKey, variant
         data-line-numbers={lineNumbers ? "true" : "false"}
         style={{ ["--fw-preview-font-size" as string]: `${fontSize}px` }}
       >
-        {markdownDoc ? (
-          <MarkdownView
-            blocks={markdownDoc.blocks}
-            matches={search.matches}
-            activeMatch={activeMatch}
-            onOpenLink={openLink}
-          />
-        ) : csvTable && !showSource ? (
-          <CsvTableView table={csvTable} wrap={wrap} />
-        ) : jsonDoc?.ok && !showSource ? (
-          <JsonTreeView doc={jsonDoc} />
-        ) : (
-          <div className="fw-preview-code">
-            {lines.length === 0 ? (
-              <p className="fw-preview-empty-text">{t("fw.preview.emptyFile")}</p>
-            ) : (
-              lines.map((line, index) => (
-                <div className="fw-preview-code-line" key={index}>
-                  {lineNumbers && (
-                    <span className="fw-preview-line-number" aria-hidden="true">
-                      {index + 1}
-                    </span>
-                  )}
-                  <span className="fw-preview-code-text">
-                    {degraded
-                      ? renderTextWithMatches(line, lineStarts[index], search.matches, activeMatch)
-                      : renderTokens(
-                          highlight.lines[index] ??
-                            tokenizeLine(line, language, createHighlightCursor()),
-                          lineStarts[index],
-                          search.matches,
-                          activeMatch,
-                        )}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-        )}
+        <TextPreviewBody
+          markdownDoc={markdownDoc}
+          csvTable={csvTable}
+          jsonDoc={jsonDoc}
+          showSource={showSource}
+          wrap={wrap}
+          lineNumbers={lineNumbers}
+          lines={lines}
+          lineStarts={lineStarts}
+          highlightLines={highlight.lines}
+          highlightDegraded={degraded}
+          language={language}
+          matches={search.matches}
+          activeMatch={activeMatch}
+          onOpenLink={openLink}
+        />
       </div>
     </div>
   );
