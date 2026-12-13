@@ -137,7 +137,8 @@ describe("内置组件 Manifest", () => {
       expect(BUILTIN_MANIFEST.assets.some((asset) => asset.modulePath === path), path).toBe(true);
     }
     expect(BUILTIN_MANIFEST.hooks.some((hook) => String(hook.modulePath).startsWith("src/hooks/") && Boolean(hook.signature))).toBe(true);
-    const scoped = BUILTIN_MANIFEST.styleAssets.filter((asset) => asset.source === "src/components/files/files.css");
+    // 文件工作区样式自 2026-12-13 起是 files.css（聚合入口）+ files/css/ 域文件，两种来源都算这一簇。
+    const scoped = BUILTIN_MANIFEST.styleAssets.filter((asset) => asset.source === "src/components/files/files.css" || asset.source.startsWith("src/components/files/css/"));
     expect(scoped.length).toBeGreaterThan(10);
     expect(scoped.every((asset) => asset.scope === "module" && asset.declarations && asset.lineStart)).toBe(true);
     expect(BUILTIN_MANIFEST.tokens.some((token) => token.name === "--color-agent-operation")).toBe(true);
