@@ -142,6 +142,8 @@ node --test scripts/architecture/ipc-context.test.mjs          # 定位器自测
 - 函数、组件、圈复杂度未自动化：没有可靠静态工具前不做正则估算，按 §7.2 人工评审。
 - 因此，**当前提供阶段 A 报告与阶段 B 提交前/CI 工具，但默认未强制**：`npm run size:guard` 只报告现状与相对基线的变化，`npm run size:guard:staged` 只在手动或启用钩子时阻断暂存改动，`npm run size:guard:ci` 供 CI 按 base/head 区间阻断；钩子未启用、CI 工作流无远端执行证据，不能宣称强制门禁已验收。`npm run arch:guard` 也不包含规模检查。
 
+- 2026-12-13 治理记录：文件工作区三处历史超限文件已按职责拆分，仅移动代码，公开契约与运行行为不变——`components/files/FilePane.tsx` 4221 → 1326 行（`pane/` 37 个模块）、`components/files/FilesWorkspacePanel.tsx` 3896 → 980 行（`panel/` 22 个模块）、`components/files/files.css` 5396 → 27 行 `@import` 入口（`css/` 22 个域文件，最大 472 行）。每个拆分提交都跑 `npm run size:guard:staged`，结论为「有效违规 0」。`size-baseline.json` 中的旧行数（2533 / 3429 / 3929）保留未下调，仍作上限；本次拆分只产生净减少。
+
 ### 7.2 规模指标与判定
 
 文件物理行数按 [编码规范 §11](CODING_STANDARDS.md#11-代码规模与模块拆分) 的统计口径计算。

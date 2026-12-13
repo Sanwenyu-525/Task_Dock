@@ -141,13 +141,13 @@ flowchart TD
 - 其中 `form-controls` 12,664B/384 行、`date-picker` 11,497B/454 行、`dropdown` 8,846B/345 行超过 §3.1.3 评估线；评审结论是**暂不再拆**：各自仍是单一功能域，继续按组件拆会违反「同域共用一文件」，等出现独立子功能（如独立的日期时间面板）再拆。
 - 微件面板已完成机械拆分：`components/widgets/` 下 6 个 CSS（3,843 / 4,156 / 4,420 / 5,397 / 7,427 / 8,605B，最大 `widgets-config.css` 410 行）；规则文本经去注释、去空白后与拆分前逐字符一致。**[源码]**
 
-已按功能域 / 页面功能区组织的正向样例：`workbench/creative/novel/` 下 19 个 CSS（`abilityDetail` / `charactersProfile` / `continuityDetail` / `eventDetail` / `factionDetail` / `itemDetail` / `locationDetail` / `sceneBoard` / `settingsGraph` / `timelineAxis` 等按面板拆分）；`files/recycle.css`、`files/preview/preview.css` 也是独立责任域；`components/widgets/` 已按外壳 / 卡片 / 通用小元素 / 内容型微件 / 微件库 / 布局配置拆为 6 个 CSS；`styles-ui/` 已按 8 个功能域拆分并保留聚合入口。这说明粒度规则在本仓库可执行，问题是剩余巨型文件没有按同一模式继续拆。
+已按功能域 / 页面功能区组织的正向样例：`workbench/creative/novel/` 下 19 个 CSS（`abilityDetail` / `charactersProfile` / `continuityDetail` / `eventDetail` / `factionDetail` / `itemDetail` / `locationDetail` / `sceneBoard` / `settingsGraph` / `timelineAxis` 等按面板拆分）；`files/recycle.css`、`files/preview/preview.css` 也是独立责任域；`components/widgets/` 已按外壳 / 卡片 / 通用小元素 / 内容型微件 / 微件库 / 布局配置拆为 6 个 CSS；`styles-ui/` 已按 8 个功能域拆分并保留聚合入口。这说明粒度规则在本仓库可执行。2026-12-13 又完成 `components/files/files.css` 的按域拆分（27 行 `@import` 入口 + `css/` 下 22 个域文件，654 条规则逐条一致），其余巨型文件仍未按同一模式继续拆。
 
 拆分候选（行号区间仅示意，迁移时以源码注释分段为准）。**状态口径**：已完成 = 规则已拆且入口/契约已同步；进行中 = 有明确 owner 与在途改动；仅建议 = 满足拆分条件但未立项；不建议 = 评估后维持现状。**不单凭文件大小决定拆分**。
 
 | 文件 | 体量（2026-11-29） | 已识别功能域（源码分段） | 建议/结论 | 状态 |
 |---|---|---|---|---|
-| `components/files/files.css` | 106.0KB / 4,695 行 | 顶部工具栏、分割树、分栏、列表/网格、拖拽、布局抽屉、打开文件夹对话框、空窗格、视频/音频/文本/PDF | 4 个：`files-shell.css`（工具栏+分栏树+抽屉）、`files-list.css`（列表/网格/拖拽）、`files-dialogs.css`（对话框/空窗格）、`files-media.css`（媒体预览，或并入 `preview.css`） | 仅建议（文件常带在途改动，需 owner 执行） |
+| `components/files/files.css` | 106.0KB / 4,695 行（2026-11-29）→ 27 行入口 + 22 个域文件（2026-12-13） | 顶部工具栏、分割树、分栏、列表/网格、拖拽、布局抽屉、打开文件夹对话框、空窗格、视频/音频/文本/PDF | 按源码注释域落地 22 个：base / toolbar / split-tree / panes / selection / address-bar / list-grid / list-header / list-states / drag / layout-drawer / empty-pane / open-folder / dialog-aids / dialog-compare / preview-shell / preview-media / preview-doc / queue / narrow / inspector / registry | **已完成**（2026-12-13，入口只做 `@import`，规则文本逐条一致） |
 | `workbench/workbench.css` | 95.0KB / 3,313 行 | 窗口外壳、顶栏、导航轨、页面头、详情宿主、滚动骨架 | 按「壳 / 顶栏 / 导航轨 / 页面骨架」分区；它是外壳事实源，不按业务页拆 | 仅建议（需单独立项 + 全量视觉验收） |
 | `workbench/creative/novel/novel.css` | 73.0KB / 3,269 行 | Phase 1 故事规划、Phase 2 时间线与场景、Phase 3 人物弧光/关系/伏笔、Phase 4 正文版本、修订审校、Phase 5 连续性 | 5 个：`story-planning.css`、`timeline-scene.css`、`character-arc.css`、`manuscript-revision.css`、`continuity.css`；优先与同目录已有面板 CSS 合并边界 | 仅建议（创作页有在途改动） |
 | `workbench/creative/comic/comic.css` | 57.0KB / 2,656 行 | 素材/版本、镜头关联、剧集统计、角色形象、提示词、生成记录、布局基元、概览控制台、分镜工作台、剧集编辑、角色与场景、素材与产物 | 5 个：`comic-overview.css`、`comic-storyboard.css`、`comic-episode.css`、`comic-characters.css`、`comic-assets.css` | 仅建议 |
@@ -164,11 +164,29 @@ flowchart TD
 | `components/widgets/widgets-*.css`（6 个） | 3.8–8.6KB / 111–410 行 | 外壳 / 卡片 / 通用小元素 / 内容型微件 / 微件库 / 布局配置 | 已按责任域拆分 | **已完成**（2026-11-28） |
 | `src/styles-ui/`（8 个） | 56.1KB / 1,814 行 | primitives / overlay / dropdown / form-controls / dialog / date-picker / chrome / accessibility | 已按功能域拆分，`styles-ui.css` 只做聚合 | **已完成**（2026-11-28） |
 
+**2026-12-13 拆分结果（`components/files/css/`，按源码注释域）**：共 22 个文件，最大 `inspector.css` 472 行，其余均 < 500 行，不含新增字面值。翻转文件为 `files.css`（27 行，仅 `@import`；原 5,396 行）：
+
+| 域文件 | 行数 | 域文件 | 行数 |
+|---|---:|---|---:|
+| `base.css` | 51 | `layout-drawer.css` | 194 |
+| `toolbar.css` | 190 | `empty-pane.css` | 85 |
+| `split-tree.css` | 140 | `open-folder.css` | 438 |
+| `panes.css` | 311 | `dialog-aids.css` | 376 |
+| `selection.css` | 397 | `dialog-compare.css` | 240 |
+| `address-bar.css` | 226 | `preview-shell.css` | 198 |
+| `list-grid.css` | 387 | `preview-media.css` | 153 |
+| `list-header.css` | 183 | `preview-doc.css` | 345 |
+| `list-states.css` | 282 | `queue.css` | 192 |
+| `drag.css` | 177 | `narrow.css` | 186 |
+| `inspector.css` | 472 | `registry.css` | 196 |
+
+校验方法：按 `@import` 递归展开后与原文件去注释、去空白比较，654 条规则逐条一致；切分点由括号深度状态机校验（depth=0 才允许断开）。
+
 #### 3.1.5 迁移顺序（2026-11-29 状态）
 
 1. **冻结增量**：新代码只能写进对应功能域文件；不得以「先放这里」为由继续往 > 8KB 老文件追加新功能样式。
 2. **已完成（2026-11-28）**：`widgets.css` 拆为 6 个功能文件；`styles-ui.css` 拆为 8 个功能文件、`styles-ui.css` 保留为聚合入口（规则文本只移动、六个入口导入位置不变）。两者均不再列为「未实施」。
-3. **进行中**：本轮无正式拆分子项；只完成文档纠偏与入口契约补强。`files.css` / `novel.css` / `game-content.css` 有在途改动时由当前任务所有者处理，避免覆盖。
+3. **已完成（2026-12-13）**：`components/files/files.css` 拆为 `css/` 下 22 个域文件，`files.css` 保留 27 行 `@import` 聚合入口；导入顺序即原文件顺序，层叠优先级不变。规则文本经去注释、去空白后逐条一致（654 条）；11 处读取该文件的测试改走 `src/test/readCssSource.ts`（递归展开 `@import`）与 `src/test/filesCssSource.ts`，样式守卫与隔离桌面回归均按拆分后结构验收。`novel.css` / `game-content.css` 等其余候选仍有在途改动，由当前任务所有者处理，避免覆盖。
 4. **仅建议（未立项）**：`settings-page.css` 曾计划为下一批，本轮未执行；其余候选见 §3.1.4 状态列，按功能域可分且 owner 空闲时才立项。
 5. **不建议**：`styles-resource.css`（先做动态导入性能评估）、`styles.css`（按层分区独立立项）、`preview.css`（已是单一责任域）——不以「文件大」为唯一理由拆。
 6. **全局层最后**：`styles.css` 不按组件拆，按 `base` 层分区（窗口/标题栏/导航/面板/弹窗/响应式）独立立项；必须同步入口契约、层序与全量视觉验收。

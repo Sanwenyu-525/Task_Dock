@@ -71,11 +71,27 @@
 
 ## 6. 大型 UI 组件拆分原则（Phase 4）
 
-以 `FilesWorkspacePanel.tsx`(2847)、`ClipboardWorkspace.tsx`(2019)、`AgentPanel.tsx`(2839)、`WorkbenchShell.tsx`(2646) 为重点。拆分时每个新文件必须明确：
+以 `ClipboardWorkspace.tsx`(2019)、`AgentPanel.tsx`(2839)、`WorkbenchShell.tsx`(2646) 为重点（`files/FilePane.tsx`、`files/FilesWorkspacePanel.tsx`、`files/files.css` 已完成拆分，见 §6.1）。拆分时每个新文件必须明确：
 
 - 组件负责什么、Hook 负责什么、Service 负责什么、Store 负责什么；
 - 数据从哪里来、状态由谁拥有、组件卸载时释放什么；
 - 不得把业务逻辑简单搬进更多 Hook 形成新职责混乱（这是"换一种方式的混乱"，不是重构）。
+
+### 6.1 文件工作区簇拆分结果（2026-12-13）
+
+文件工作区是前端最大的一簇，三个巨型文件按职责拆开，行为与公开契约不变：
+
+| 原文件 | 原行数 | 现主文件 | 新模块目录 | 模块数 |
+|---|---:|---:|---|---:|
+| `src/components/files/FilePane.tsx` | 4221 | 1326 | `files/pane/` | 37 |
+| `src/components/files/FilesWorkspacePanel.tsx` | 3896 | 980 | `files/panel/` | 22 |
+| `src/components/files/files.css` | 5396 | 27（仅 `@import`） | `files/css/` | 22 |
+
+- **状态所有权**：目录读取、分页续读、选择、拖放、键盘焦点、剪贴板导出等状态仍由主组件的同一份 state 持有；抽出的 `usePane*` / `usePanel*` Hook 以 `deps` 对象整包接收，内部只解构实际使用的字段，不新建第二份事实源。
+- **展示层**：`PaneContentBody` 串起「提示条 → 分页失败条 → 目录错误/加载/空态/FileList → 内嵌检查器」；`PaneDialogs`、`PanelDialogs`、`PanelOverlays` 只负责把主组件 state 映射到具体对话框/浮层，类型用 `React.ComponentProps<typeof Xxx>` 与主组件对齐，避免双份 props 声明漂移。
+- **公开契约**：主文件继续 re-export 测试与外部依赖的具名导出——`SplitWithDivider`、`openFilesWorkspacePath`、`getFilesWorkspaceContext`、`FwCutBanner`、`FwDragGhost`、`drawerCenterOverride`、`resolveDrawerAnchor`、`watchAnchorResize`、`fitPreviewPaneWidth`、`previewPaneMaxWidth`；调用方无需改 import。
+- **样式**：`files.css` 只做 `@import`，22 个域文件最大 472 行；读取该文件做断言的测试改走 `src/test/readCssSource.ts`（递归展开 `@import`）与 `src/test/filesCssSource.ts`。
+- **验证口径**：`tsc --noEmit` 通过；`FilePane` 22 套 277 例、`FilesWorkspacePanel` 11 套 214 例定向测试通过；`npx vite build` 通过；`npm run styles:guard:all` 无新增字面值；隔离桌面回归覆盖 960/1280/1600 × 明暗 6 组合与更多菜单、布局抽屉、来源切换，`consoleErrors` 为空。
 
 ## 7. 测试要求
 
