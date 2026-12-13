@@ -1,9 +1,11 @@
-//! 添加 / 编辑网址弹层：URL、名称、打开方式。
+//! 添加 / 编辑网址弹层：URL、名称、打开方式、所属分区。
 //!
 //! 边界：
-//! - URL 是身份字段，编辑时只读（换网址 = 新增后删除旧项）；
+//! - URL 修改走专用 `nav_update_url`（保留 id / 分区 / 收藏 / 历史 / 任务关联），
+//!   不做「删除旧网址再建新网址」；唯一性冲突由后端拒绝；
 //! - 保存失败保留输入并就近提示；保存中禁止重复提交；
-//! - 打开方式只允许「跟随默认」或真实扫描到的浏览器（category=browser）。
+//! - 打开方式只允许「跟随默认」或真实扫描到的浏览器（category=browser）；
+//! - 新增时可选分区；当前正在浏览某分区时默认归入该分区。
 
 import { useMemo, useState } from "react";
 import { Globe2 } from "lucide-react";
@@ -11,7 +13,14 @@ import { Dialog, Select } from "../../ui";
 import { useLocale } from "../../../hooks/useLocale";
 import type { MessageKey } from "../../../i18n";
 import { errorMessage } from "../../../lib/errors";
-import { navSaveTarget, navUpdateTarget, type NavTarget } from "../../../lib/navigation";
+import {
+  navBrowserUrlsAssign,
+  navSaveTarget,
+  navUpdateTarget,
+  navUpdateUrl,
+  type NavTarget,
+} from "../../../lib/navigation";
+import type { GroupPresentation } from "../../../lib/contracts/models/grouping";
 import type { BrowserItem, UrlInputError } from "./browserModel";
 import { defaultWebsiteName, parseWebsiteUrl } from "./browserModel";
 
@@ -21,6 +30,10 @@ interface Props {
   target: BrowserItem | null;
   /** 浏览器候选（application + category=browser）。 */
   browsers: readonly NavTarget[];
+  /** 可归入的浏览器分区。 */
+  groups: readonly GroupPresentation[];
+  /** 新增时的默认分区；null = 未分组。 */
+  defaultGroupId?: string | null;
   onClose: () => void;
   /** 保存成功后由调用方刷新列表并关闭弹层。 */
   onSaved: () => void | Promise<void>;
@@ -37,6 +50,8 @@ export default function WebsiteEditorDialog({
   mode,
   target,
   browsers,
+  groups,
+  defaultGroupId = null,
   onClose,
   onSaved,
 }: Props) {
@@ -45,6 +60,7 @@ export default function WebsiteEditorDialog({
   const [name, setName] = useState(target?.name ?? "");
   const [nameTouched, setNameTouched] = useState(mode === "edit");
   const [browserId, setBrowserId] = useState(target?.browserTargetId ?? "");
+  const [groupId, setGroupId] = useState(target?.groupId ?? defaultGroupId ?? "");
   const [busy, setBusy] = useState(false);
   const [urlError, setUrlError] = useState<UrlInputError | null>(null);
   const [nameError, setNameError] = useState(false);
@@ -59,6 +75,14 @@ export default function WebsiteEditorDialog({
       })),
     ],
     [browsers, t],
+  );
+
+  const groupOptions = useMemo(
+    () => [
+      { value: "", label: t("browser.rail.ungrouped") },
+      ...groups.map((group) => ({ value: group.id, label: group.name })),
+    ],
+    [groups, t],
   );
 
   const onUrlChange = (next: string) => {
@@ -80,10 +104,11 @@ export default function WebsiteEditorDialog({
       setNameError(true);
       return;
     }
+    const nextGroupId = groupId || null;
     setBusy(true);
     try {
       if (mode === "add") {
-        await navSaveTarget({
+        const saved = await navSaveTarget({
           target_type: "url",
           display_name: finalName,
           url: parsed.url,
@@ -91,12 +116,22 @@ export default function WebsiteEditorDialog({
           overwrite_name: true,
           ...(browserId ? { browser_target_id: browserId } : {}),
         });
+        if (nextGroupId) {
+          await navBrowserUrlsAssign([saved.id], nextGroupId);
+        }
       } else if (target) {
+        // 网址身份变更：先走专用服务保留其余字段，再补名称/浏览器/分区。
+        if (parsed.url !== target.url) {
+          await navUpdateUrl(target.id, parsed.url);
+        }
         await navUpdateTarget(target.id, {
           display_name: finalName,
           // 空字符串 = 清除覆盖，回退全局默认。
           browser_target_id: browserId,
         });
+        if (nextGroupId !== target.groupId) {
+          await navBrowserUrlsAssign([target.id], nextGroupId);
+        }
       }
       await onSaved();
     } catch (cause) {
@@ -135,7 +170,6 @@ export default function WebsiteEditorDialog({
           <input
             className={`input${urlError ? " is-invalid" : ""}`}
             value={url}
-            readOnly={mode === "edit"}
             placeholder="https://example.com"
             aria-invalid={Boolean(urlError)}
             aria-label={t("browser.dialog.url")}
@@ -150,7 +184,7 @@ export default function WebsiteEditorDialog({
               {t(URL_ERROR_KEY[urlError])}
             </span>
           ) : mode === "edit" ? (
-            <span className="browser-field-note">{t("browser.dialog.urlReadOnly")}</span>
+            <span className="browser-field-note">{t("browser.dialog.urlEditNote")}</span>
           ) : null}
         </label>
 
@@ -175,6 +209,18 @@ export default function WebsiteEditorDialog({
             </span>
           ) : null}
         </label>
+
+        <div className="browser-field">
+          <span className="browser-field-label">{t("browser.dialog.group")}</span>
+          <Select
+            value={groupId}
+            options={groupOptions}
+            onChange={setGroupId}
+            ariaLabel={t("browser.dialog.group")}
+            block
+            size="md"
+          />
+        </div>
 
         <div className="browser-field">
           <span className="browser-field-label">{t("browser.dialog.openWith")}</span>

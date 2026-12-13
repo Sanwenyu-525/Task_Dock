@@ -1,0 +1,103 @@
+/* 合页只负责共享外壳与搜索布局，应用磁贴和网址分区沿用各自样式。 */
+.apps-launcher {
+  min-width: 0;
+}
+
+.wb-route.tab-content-apps {
+  background: var(--color-bg-surface);
+}
+
+.apps-launcher .workspace-split__sidebar,
+.apps-launcher .wb-ph-icon,
+.apps-launcher .empty-icon,
+.apps-launcher .empty-state.is-framed,
+.apps-launcher .apps-extra-icon,
+.apps-launcher .apps-extra-type,
+.apps-launcher .apps-extra-list {
+  background: transparent;
+}
+
+.apps-launcher .wb-ph-icon {
+  border: 0;
+}
+
+.apps-launcher .apps-tile:not(:hover, :active, .is-menu-open) {
+  background: transparent;
+}
+
+.apps-launcher .apps-result-title > svg {
+  color: var(--accent);
+}
+
+.apps-launcher > .wb-page-header {
+  flex-wrap: wrap;
+}
+
+.apps-launcher .wb-ph-actions {
+  max-width: 100%;
+}
+
+.apps-launcher .apps-rail-item > svg,
+.apps-launcher .apps-result-title > svg {
+  flex-shrink: 0;
+  align-self: center;
+}
+
+.apps-launcher-search-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 0 0 auto;
+  padding-inline: var(--layout-page-gutter, var(--layout-page-pad, var(--space-3-5)));
+  padding-block: var(--page-pad-y) var(--space-3-5);
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+.apps-launcher .workspace-split__main .apps-body {
+  padding-block-start: 0;
+  scrollbar-gutter: stable;
+}
+
+.apps-launcher-search {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.apps-tile-menu .ui-menu-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.apps-launcher .apps-body > .browser-body {
+  padding-inline: 0;
+}
+
+.apps-launcher-applications + .browser-body {
+  margin-block-start: var(--space-4);
+}
+
+.apps-launcher .browser-scope-head,
+.apps-launcher .browser-scope-actions {
+  flex-wrap: wrap;
+}
+
+@container workspace-split (max-width: 559px) {
+  .apps-launcher .apps-filter-pane {
+    gap: var(--space-2-5);
+  }
+
+  .apps-launcher .apps-rail-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1);
+  }
+
+}
+
+.apps-launcher .apps-tile-main[data-app-sortable] {
+  touch-action: pan-y;
+  user-select: none;
+}
+

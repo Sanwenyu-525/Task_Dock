@@ -17,9 +17,13 @@ import {
 } from "@testing-library/react";
 
 import { useNavigationStore } from "../../store/useNavigationStore";
-import { useEdgeSnapStore } from "../../store/useEdgeSnapStore";
 import { useUiStore } from "../../store/useUiStore";
 import { APP_ADD_KEY, APP_GRID_ORDER_KEY, clearAppGridOrder } from "../../lib/appGridOrder";
+import {
+  WorkbenchPageActiveContext,
+  __resetWindowHostForTests,
+  setWindowHostRole,
+} from "../../lib/windowHost";
 import AppsPanel from "./AppsPanel";
 import {
   navCloseTargetWindows,
@@ -38,6 +42,7 @@ vi.mock("../../lib/navigation", async (importOriginal) => {
   return {
     ...actual,
     navListTargets: vi.fn(async () => []),
+    navBrowserGroupsList: vi.fn(async () => []),
     navTargetRunningStates: vi.fn(async () => ({})),
     navUpdateTarget: vi.fn(async () => {}),
     navNavigate: vi.fn(),
@@ -58,16 +63,10 @@ vi.mock("../navigation/AppPicker", () => ({
   ),
 }));
 
-// 浏览器页有独立测试；这里只验证应用页入口与返回。
-vi.mock("./browser/BrowserWorkspace", () => ({
-  default: ({ onBack }: { onBack: () => void }) => (
-    <div>
-      <span>browser-workspace-stub</span>
-      <button type="button" onClick={onBack}>
-        stub-back
-      </button>
-    </div>
-  ),
+// 卡片复用实际网址看板；图标的获取与缓存有独立测试。
+vi.mock("./browser/WebsiteFavicon", () => ({
+  default: () => null,
+  refreshWebsiteFavicon: vi.fn(async () => undefined),
 }));
 
 function targetFix(extra: Partial<NavTarget> = {}): NavTarget {
@@ -103,40 +102,65 @@ function seed(targets: NavTarget[]) {
     targets,
     targetsLoaded: true,
     targetsError: null,
+    browserGroups: [],
+    browserGroupsLoaded: true,
+    browserGroupsError: null,
     scan: null,
     scanning: false,
     scanError: null,
     loadTaskLinks: vi.fn(async () => "ok" as const),
   });
-  useUiStore.setState({ toast: null, tab: "apps", appsAddRequest: null });
+  useUiStore.setState({ toast: null, toasts: [], tab: "apps", appsAddRequest: null });
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   clearAppGridOrder();
-  useEdgeSnapStore.setState({ phase: "free" });
 });
 
 afterEach(() => {
   cleanup();
   clearAppGridOrder();
+  __resetWindowHostForTests();
 });
 
-describe("AppsPanel 应用中心", () => {
-  it("页头进入浏览器视图，并可返回应用库", () => {
-    seed([targetFix()]);
+describe("AppsPanel 应用与网址工作台", () => {
+  it("默认同屏显示应用和网址，切换范围和搜索都复用同一个页面", () => {
+    seed([
+      targetFix(),
+      targetFix({ id: "docs", target_type: "url", display_name: "团队文档", url: "https://example.com/docs" }),
+    ]);
     render(<AppsPanel />);
-    fireEvent.click(screen.getByRole("button", { name: "浏览器" }));
-    expect(screen.getByText("browser-workspace-stub")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "stub-back" }));
-    expect(screen.getByRole("heading", { name: "应用" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "应用与网址" })).toBeTruthy();
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "启动 Obsidian" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "打开 团队文档" })).toBeTruthy();
+
+    const search = screen.getByLabelText("搜索应用或网址");
+    expect(search.closest(".apps-body")).toBeNull();
+    expect(search.closest(".apps-launcher-search")?.querySelector(".apps-launcher-refresh"))
+      .toHaveProperty("tagName", "BUTTON");
+    expect(search.closest(".apps-launcher-search-row")?.nextElementSibling?.classList.contains("apps-body")).toBe(true);
+    fireEvent.change(search, { target: { value: "example.com/docs" } });
+    expect(screen.queryByRole("button", { name: "启动 Obsidian" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "打开 团队文档" })).toBeNull();
+    fireEvent.change(search, { target: { value: "团队文档" } });
+    expect(screen.getByRole("button", { name: "打开 团队文档" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "全部网址" }));
+    expect(screen.getByLabelText("搜索应用或网址")).toBe(search);
+    expect(screen.getByRole("button", { name: "打开 团队文档" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "清除搜索" }));
+    fireEvent.click(screen.getByRole("button", { name: "全部应用" }));
+    expect(screen.queryByRole("button", { name: "打开 团队文档" })).toBeNull();
+    expect(screen.getByRole("button", { name: "启动 Obsidian" })).toBeTruthy();
   });
 
   it("顶部标题/副标题与添加入口；点击添加打开独立配置选择器", async () => {
     seed([targetFix()]);
     render(<AppsPanel />);
-    expect(screen.getByRole("heading", { name: "应用" })).toBeTruthy();
-    expect(screen.getByText("快捷启动与窗口切换")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "应用与网址" })).toBeTruthy();
+    expect(screen.getByText("1 个应用 · 0 个网址")).toBeTruthy();
 
     fireEvent.click(screen.getAllByRole("button", { name: "添加应用" })[0]);
     expect(await screen.findByRole("dialog", { name: "添加应用与快捷方式" })).toBeTruthy();
@@ -153,6 +177,17 @@ describe("AppsPanel 应用中心", () => {
     cleanup();
     render(<AppsPanel />);
     expect(screen.queryByRole("dialog", { name: "添加应用与快捷方式" })).toBeNull();
+  });
+
+  it("正在查看网址时也能消费工作台的添加应用请求", async () => {
+    seed([targetFix()]);
+    render(<AppsPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "全部网址" }));
+    expect(screen.queryByRole("button", { name: "启动 Obsidian" })).toBeNull();
+
+    act(() => useUiStore.setState({ appsAddRequest: { token: 2 } }));
+    expect(await screen.findByRole("dialog", { name: "添加应用与快捷方式" })).toBeTruthy();
+    expect(useUiStore.getState().appsAddRequest).toBeNull();
   });
 
   it("展示全部已配置应用（不受胶囊 6–7 个容量限制），添加入口只在顶部保留一处", () => {
@@ -179,17 +214,29 @@ describe("AppsPanel 应用中心", () => {
     expect(await screen.findByRole("dialog", { name: "添加应用与快捷方式" })).toBeTruthy();
   });
 
+  it("应用卡片保留搜索相关性排序，不被收藏置顶覆盖", () => {
+    seed([
+      targetFix({ id: "file", display_name: "文件工具", exe_path: "C:\\Tools\\decode.exe", favorite: true }),
+      targetFix({ id: "alias", display_name: "编辑器", exe_path: "C:\\Tools\\Code.exe" }),
+      targetFix({ id: "display", display_name: "工具 Code", exe_path: "C:\\Tools\\cc.exe" }),
+    ]);
+    render(<AppsPanel />);
+    fireEvent.change(screen.getByLabelText("搜索应用或网址"), { target: { value: "code" } });
+    expect(screen.getAllByRole("button", { name: /^启动 / }).map((button) => button.getAttribute("aria-label")))
+      .toEqual(["启动 工具 Code", "启动 编辑器", "启动 文件工具"]);
+  });
+
   it("搜索按名称即时过滤、可清除，无结果给出明确空状态（不触发扫描）", () => {
     seed([
       targetFix({ id: "a", app_key: "obsidian", display_name: "Obsidian" }),
       targetFix({ id: "b", app_key: "code", display_name: "VS Code", favorite: true }),
     ]);
     render(<AppsPanel />);
-    fireEvent.change(screen.getByLabelText("搜索应用名称"), { target: { value: "code" } });
+    fireEvent.change(screen.getByLabelText("搜索应用或网址"), { target: { value: "code" } });
     expect(screen.queryByText("Obsidian")).toBeNull();
     expect(screen.getByText("VS Code")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("搜索应用名称"), { target: { value: "zzz" } });
+    fireEvent.change(screen.getByLabelText("搜索应用或网址"), { target: { value: "zzz" } });
     expect(screen.getByText(/没有匹配「zzz」的应用/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "清除搜索" }));
@@ -199,7 +246,7 @@ describe("AppsPanel 应用中心", () => {
   it("分类筛选作用于全部视图，且可与收藏筛选叠加", () => {
     seed([
       targetFix({ id: "a", app_key: "obsidian", display_name: "Obsidian", category: "dev" }),
-      targetFix({ id: "b", app_key: "chrome", display_name: "Chrome", category: "browser" }),
+      targetFix({ id: "b", app_key: "chrome", display_name: "Chrome", category: "browser", favorite: true }),
       targetFix({
         id: "c",
         app_key: "code",
@@ -214,18 +261,30 @@ describe("AppsPanel 应用中心", () => {
     fireEvent.click(screen.getByRole("button", { name: "分类：开发" }));
     // 后端保存的原始 key 仍用于筛选，但界面不能直接露出英文 key。
     expect(screen.getByRole("button", { name: "分类：开发" }).textContent).toContain("开发");
+    const categoryIcon = screen.getByRole("button", { name: "分类：开发" }).querySelector("svg");
+    expect(categoryIcon?.getAttribute("aria-hidden")).toBe("true");
+    expect(document.querySelector(".apps-result-title > svg")?.getAttribute("class")).toBe(categoryIcon?.getAttribute("class"));
     expect(screen.queryByRole("button", { name: "分类：dev" })).toBeNull();
     expect(screen.getByText("Obsidian")).toBeTruthy();
     expect(screen.getByText("VS Code")).toBeTruthy();
     expect(screen.queryByText("Chrome")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "收藏" }));
+    expect(screen.getByText("Chrome")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "分类：开发" }));
     expect(screen.queryByText("Obsidian")).toBeNull();
+    expect(screen.queryByText("Chrome")).toBeNull();
     expect(screen.getByText("VS Code")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "分类：开发" }));
+    expect(screen.getByRole("button", { name: "全部应用" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("Obsidian")).toBeTruthy();
+    expect(screen.getByText("Chrome")).toBeTruthy();
 
     // 分类与搜索叠加：分类内的搜索只保留命中项
     fireEvent.click(screen.getByRole("button", { name: "全部" }));
-    fireEvent.change(screen.getByLabelText("搜索应用名称"), { target: { value: "Obs" } });
+    fireEvent.click(screen.getByRole("button", { name: "分类：开发" }));
+    fireEvent.change(screen.getByLabelText("搜索应用或网址"), { target: { value: "Obs" } });
     expect(screen.getByText("Obsidian")).toBeTruthy();
     expect(screen.queryByText("VS Code")).toBeNull();
 
@@ -320,7 +379,7 @@ describe("AppsPanel 应用中心", () => {
     await waitFor(() => expect(navListTargets).toHaveBeenCalledWith(true));
   });
 
-  it("网址/文件夹单独分区；Agent 会话不进入应用中心", () => {
+  it("网址只出现在网址看板，文件快捷方式保留，Agent 会话不进入此页", () => {
     seed([
       targetFix({ id: "app", app_key: "obsidian", display_name: "Obsidian" }),
       targetFix({
@@ -331,6 +390,13 @@ describe("AppsPanel 应用中心", () => {
         url: "https://example.com",
       }),
       targetFix({
+        id: "folder",
+        target_type: "directory",
+        app_key: "folder-key",
+        display_name: "项目目录",
+        path: "D:\\Projects",
+      }),
+      targetFix({
         id: "agent",
         target_type: "agent_session",
         app_key: "agent-key",
@@ -338,9 +404,35 @@ describe("AppsPanel 应用中心", () => {
       }),
     ]);
     render(<AppsPanel />);
-    expect(screen.getByRole("region", { name: "网址与文件夹" })).toBeTruthy();
-    expect(screen.getByText("团队文档")).toBeTruthy();
+    const shortcuts = screen.getByRole("region", { name: "文件快捷方式" });
+    expect(within(shortcuts).getByText("项目目录")).toBeTruthy();
+    expect(within(shortcuts).queryByText("团队文档")).toBeNull();
+    expect(screen.getAllByText("团队文档")).toHaveLength(1);
     expect(screen.queryByText("会话 A")).toBeNull();
+  });
+
+  it("收藏和最近打开跨类型，应用运行中视图只列应用", async () => {
+    const opened = "2026-12-01T00:00:00Z";
+    seed([
+      targetFix({ favorite: true, last_used_at: opened }),
+      targetFix({ id: "docs", target_type: "url", display_name: "团队文档", url: "https://example.com/docs", favorite: true }),
+      targetFix({ id: "guide", target_type: "url", display_name: "使用指南", url: "https://example.com/guide", last_used_at: opened }),
+    ]);
+    vi.mocked(navTargetRunningStates).mockResolvedValue({ "target-obs": "has_window" });
+    render(<AppsPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "收藏" }));
+    expect(screen.getByRole("button", { name: "启动 Obsidian" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "打开 团队文档" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "打开 使用指南" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "最近打开" }));
+    expect(screen.getByRole("button", { name: "启动 Obsidian" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "打开 使用指南" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "打开 团队文档" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "运行中" }));
+    expect(await screen.findByRole("button", { name: "启动 Obsidian" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "打开 使用指南" })).toBeNull();
   });
 
   it("编辑配置在页内展开（无弹窗），保存后刷新共享清单", async () => {
@@ -364,6 +456,39 @@ describe("AppsPanel 应用中心", () => {
     );
     await waitFor(() => expect(navListTargets).toHaveBeenCalledWith(true));
     expect(screen.queryByRole("region", { name: "编辑应用配置" })).toBeNull();
+  });
+
+  it.each(["Beta", "Obsidian"])("旧 Obsidian 保存回包不关闭当前 %s 编辑草稿", async (destination) => {
+    seed([targetFix(), targetFix({ id: "target-beta", display_name: "Beta", app_key: "beta", exe_path: "C:/Beta.exe" })]);
+    let complete!: () => void;
+    vi.mocked(navUpdateTarget).mockImplementationOnce(() => new Promise<void>((resolve) => { complete = resolve; }));
+    render(<AppsPanel />);
+    async function edit(name: string) {
+      fireEvent.click(screen.getByRole("button", { name: `更多操作：${name}` }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: /编辑配置/ }));
+    }
+
+    await edit("Obsidian");
+    fireEvent.change(screen.getByLabelText("显示名称"), { target: { value: "Obsidian 待保存" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(navUpdateTarget).toHaveBeenCalledExactlyOnceWith(
+      "target-obs", expect.objectContaining({ display_name: "Obsidian 待保存" }),
+    );
+
+    await edit("Beta");
+    const discard = await screen.findByRole("dialog", { name: /放弃未保存的更改/ });
+    fireEvent.click(within(discard).getByRole("button", { name: "放弃更改" }));
+    await screen.findByRole("heading", { name: "编辑「Beta」" });
+    if (destination === "Obsidian") await edit("Obsidian");
+    await screen.findByRole("heading", { name: `编辑「${destination}」` });
+    fireEvent.change(screen.getByLabelText("显示名称"), { target: { value: "新会话草稿" } });
+    const readsBeforeSaveReply = vi.mocked(navListTargets).mock.calls.length;
+
+    await act(async () => complete());
+
+    expect(vi.mocked(navListTargets).mock.calls.length).toBeGreaterThan(readsBeforeSaveReply);
+    expect((screen.getByLabelText("显示名称") as HTMLInputElement).value).toBe("新会话草稿");
+    expect(navUpdateTarget).toHaveBeenCalledTimes(1);
   });
 
   it("有未保存更改时点「添加应用」先确认，不静默丢弃输入", async () => {
@@ -437,6 +562,53 @@ describe("AppsPanel 应用中心", () => {
       expect(useUiStore.getState().toast?.message ?? "").toContain("删除失败"),
     );
     expect(screen.getByText("Obsidian")).toBeTruthy();
+  });
+
+  it.each([
+    { outcome: "success", editorName: "Obsidian", shouldClose: true },
+    { outcome: "missing", editorName: "Obsidian", shouldClose: true },
+    { outcome: "error", editorName: "Obsidian", shouldClose: false },
+    { outcome: "cancel", editorName: "Obsidian", shouldClose: false },
+    { outcome: "success", editorName: "Beta", shouldClose: false },
+  ])("删除 Obsidian（$outcome）仅关闭已不存在的对象编辑器（$editorName）", async (
+    { outcome, editorName, shouldClose },
+  ) => {
+    seed([targetFix(), targetFix({ id: "target-beta", display_name: "Beta", app_key: "beta", exe_path: "C:/Beta.exe" })]);
+    render(<AppsPanel />);
+
+    fireEvent.click(screen.getByRole("button", { name: `更多操作：${editorName}` }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /编辑配置/ }));
+    fireEvent.change(screen.getByLabelText("显示名称"), { target: { value: "保留的草稿" } });
+    fireEvent.click(screen.getByRole("button", { name: "从快捷列表删除 Obsidian" }));
+    const dialog = await screen.findByRole("dialog", { name: /删除「Obsidian」/ });
+
+    const draftWarning = /该目标未保存的编辑也会丢失/;
+    if (editorName === "Obsidian") expect(dialog.textContent).toMatch(draftWarning);
+    else expect(dialog.textContent).not.toMatch(draftWarning);
+    if (outcome === "missing") {
+      vi.mocked(navDeleteTarget).mockRejectedValueOnce({ code: "NOT_FOUND", message: "快捷目标不存在" });
+    } else if (outcome === "error") {
+      vi.mocked(navDeleteTarget).mockRejectedValueOnce(new Error("database is locked"));
+    }
+    if (outcome === "success" || outcome === "missing") {
+      vi.mocked(navListTargets).mockRejectedValueOnce(new Error("ipc broken"));
+    }
+    fireEvent.click(within(dialog).getByRole("button", { name: outcome === "cancel" ? "取消" : "删除" }));
+
+    if (outcome === "cancel") {
+      expect(navDeleteTarget).not.toHaveBeenCalled();
+    } else if (outcome === "error") {
+      await waitFor(() => expect(useUiStore.getState().toast?.message).toContain("删除失败"));
+      expect(screen.getByRole("dialog", { name: /删除「Obsidian」/ })).toBeTruthy();
+    } else {
+      await waitFor(() => expect(useUiStore.getState().toast?.message).toContain("刷新失败"));
+      expect(screen.queryByRole("button", { name: "从快捷列表删除 Obsidian" })).toBeNull();
+    }
+    if (shouldClose) {
+      expect(screen.queryByRole("region", { name: "编辑应用配置" })).toBeNull();
+    } else {
+      expect((screen.getByLabelText("显示名称") as HTMLInputElement).value).toBe("保留的草稿");
+    }
   });
 
   it("删除成功但刷新失败：提示部分成功，不误报删除失败", async () => {
@@ -822,6 +994,7 @@ describe("AppsPanel 应用网格手动排序", () => {
   // 前置 describe 的 mockResolvedValue 实现会跨用例残留（vi.clearAllMocks 不清除实现），
   // 这里显式复位为「无运行态」，保证排序断言不依赖执行顺序。
   beforeEach(() => {
+    setWindowHostRole("workbench");
     vi.mocked(navTargetRunningStates).mockReset();
     vi.mocked(navTargetRunningStates).mockResolvedValue({});
   });
@@ -859,19 +1032,21 @@ describe("AppsPanel 应用网格手动排序", () => {
     expect(savedOrderInStorage()).toEqual(["c", "a", "b"]);
   });
 
-  /**
-   * jsdom 没有 DragEvent：fireEvent.dragOver/drop 只能造出普通 Event，
-   * clientX 不会带上。这里手工构造带 clientX 与 dataTransfer 的真实事件，
-   * 让落点中线判定可以走到 after 分支。
-   */
-  function fireDrag(el: Element, type: "dragover" | "drop", clientX: number) {
-    const event = document.createEvent("Event");
-    event.initEvent(type, true, true);
-    Object.defineProperty(event, "clientX", { value: clientX });
-    Object.defineProperty(event, "dataTransfer", {
-      value: { setData: vi.fn(), effectAllowed: "", dropEffect: "" },
-    });
-    fireEvent(el, event);
+  function pointer(el: Element, type: string, clientX: number) {
+    fireEvent(el, Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+      clientX, clientY: 20, pointerId: 1, isPrimary: true, button: 0,
+    }));
+  }
+
+  function withAppDropTarget<T>(target: Element, action: () => T): T {
+    const original = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
+    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => target });
+    try {
+      return action();
+    } finally {
+      if (original) Object.defineProperty(document, "elementFromPoint", original);
+      else Reflect.deleteProperty(document, "elementFromPoint");
+    }
   }
 
   it("拖拽写序：落点中线判定，写回 localStorage + 提示已保存，且不触发启动", async () => {
@@ -880,17 +1055,21 @@ describe("AppsPanel 应用网格手动排序", () => {
     await screen.findByText("Obsidian");
     expect(screen.queryByText(/手动排序已开启/)).toBeNull();
 
-    // 拖 Obsidian 到 VS Code 右半侧（after=true）
-    fireEvent.dragStart(mainButtonOf("Obsidian"), {
-      dataTransfer: { effectAllowed: "", setData: vi.fn() },
+    const source = mainButtonOf("Obsidian");
+    const target = tileOf("VS Code");
+    const capture = vi.fn();
+    Object.defineProperty(source, "setPointerCapture", { value: capture });
+    withAppDropTarget(target, () => {
+      pointer(source, "pointerdown", 0);
+      pointer(source, "pointermove", 4);
+      expect(capture).not.toHaveBeenCalled();
+      expect(target.className).not.toContain("is-drop-after");
+      pointer(source, "pointermove", 999);
+      expect(capture).toHaveBeenCalledWith(1);
+      expect(target.className).toContain("is-drop-after");
+      expect(savedOrderInStorage()).toBeNull();
+      pointer(source, "pointerup", 999);
     });
-    fireDrag(tileOf("VS Code"), "dragover", 999);
-    expect(tileOf("VS Code").className).toContain("is-drop-after");
-
-    // 前置用例遗留的 warning 可能占满 Toast 队列（上限 3，驱逐策略会丢弃新的
-    // success 提示）：断言前先清空队列，保证「顺序已保存」可见。
-    useUiStore.setState({ toasts: [], toast: null });
-    fireDrag(tileOf("VS Code"), "drop", 999);
     await waitFor(() =>
       expect(savedOrderInStorage()).toEqual(["b", "a", "c", APP_ADD_KEY]),
     );
@@ -909,20 +1088,74 @@ describe("AppsPanel 应用网格手动排序", () => {
     render(<AppsPanel />);
     await screen.findByText("Obsidian");
 
-    fireEvent.dragStart(mainButtonOf("Obsidian"), {
-      dataTransfer: { effectAllowed: "", setData: vi.fn() },
+    const source = mainButtonOf("Obsidian");
+    withAppDropTarget(tileOf("VS Code"), () => {
+      pointer(source, "pointerdown", 0);
+      pointer(source, "pointermove", 999);
+      pointer(source, "pointerup", 999);
     });
-    fireEvent.drop(tileOf("VS Code"), { clientX: 999, dataTransfer: { dropEffect: "" } });
     await waitFor(() => expect(savedOrderInStorage()).toBeTruthy());
 
-    // 浏览器补发的 click（没有 pointerdown）被忽略
-    fireEvent.click(mainButtonOf("Obsidian"));
+    // 浏览器补发的指针 click（没有新一次 pointerdown）被忽略
+    fireEvent.click(mainButtonOf("Obsidian"), { detail: 1 });
     expect(navNavigate).not.toHaveBeenCalled();
 
     // 真实点击（先 pointerdown）恢复启动
     fireEvent.pointerDown(mainButtonOf("Zed"));
-    fireEvent.click(mainButtonOf("Zed"));
+    fireEvent.click(mainButtonOf("Zed"), { detail: 1 });
     await waitFor(() => expect(navNavigate).toHaveBeenCalledWith("c"));
+  });
+
+  it("Escape cancels app reorder without persisting or launching", async () => {
+    seedThreeApps();
+    render(<AppsPanel />);
+    await screen.findByText("Obsidian");
+    const source = mainButtonOf("Obsidian");
+    const target = tileOf("VS Code");
+    withAppDropTarget(target, () => {
+      pointer(source, "pointerdown", 0);
+      pointer(source, "pointermove", 999);
+      expect(target.className).toContain("is-drop-after");
+      fireEvent.keyDown(window, { key: "Escape" });
+      pointer(source, "pointerup", 999);
+      fireEvent.click(source, { detail: 1 });
+    });
+    expect(target.className).not.toContain("is-drop-after");
+    expect(savedOrderInStorage()).toBeNull();
+    expect(navNavigate).not.toHaveBeenCalled();
+  });
+
+  it("取消拖拽后不吞掉无指针按下的语义激活", async () => {
+    seedThreeApps();
+    render(<AppsPanel />);
+    await screen.findByText("Obsidian");
+    const source = mainButtonOf("Obsidian");
+    withAppDropTarget(tileOf("VS Code"), () => {
+      pointer(source, "pointerdown", 0);
+      pointer(source, "pointermove", 999);
+      pointer(source, "pointercancel", 999);
+    });
+
+    fireEvent.click(source, { detail: 0 });
+    await waitFor(() => expect(navNavigate).toHaveBeenCalledWith("a"));
+    expect(savedOrderInStorage()).toBeNull();
+  });
+
+  it("收藏筛选不接受指针或快捷键改写手动顺序", async () => {
+    seed([targetFix({ id: "a", favorite: true }), targetFix({ id: "b", display_name: "VS Code", favorite: true })]);
+    render(<AppsPanel />);
+    fireEvent.click(screen.getByRole("button", { name: /^收藏/ }));
+    await screen.findByText("Obsidian");
+    const source = mainButtonOf("Obsidian");
+    const target = tileOf("VS Code");
+    withAppDropTarget(target, () => {
+      pointer(source, "pointerdown", 0);
+      pointer(source, "pointermove", 999);
+      pointer(source, "pointerup", 999);
+    });
+    fireEvent.keyDown(source, { key: "ArrowRight", altKey: true });
+    expect(target.className).not.toContain("is-drop-after");
+    expect(savedOrderInStorage()).toBeNull();
   });
 
   it("键盘 Alt+←/→ 逐格移动并写回", async () => {
@@ -963,21 +1196,22 @@ describe("AppsPanel 应用网格手动排序", () => {
     );
   });
 
-  it("保活重读：胶囊里排完序回到完整面板后显示新顺序", async () => {
+  it("保活重读：回到工作台应用页后显示期间保存的新顺序", async () => {
     seedThreeApps();
     writeSavedOrder(["c", "a", "b"]);
-    render(<AppsPanel />);
+    setWindowHostRole("workbench");
+    const page = (active: boolean) => (
+      <WorkbenchPageActiveContext.Provider value={active}>
+        <AppsPanel />
+      </WorkbenchPageActiveContext.Provider>
+    );
+    const { rerender } = render(page(true));
     await waitFor(() => expect(tileNames()).toEqual(["Zed", "Obsidian", "VS Code"]));
 
-    // 胶囊期间（完整面板 CSS 隐藏）另一面板改写手动序
+    rerender(page(false));
     writeSavedOrder(["b", "a", "c"]);
-    // 完整面板可见性翻转：进入停靠 → 回到 docked-full
-    await act(async () => {
-      useEdgeSnapStore.setState({ phase: "docked-visible" });
-    });
-    await act(async () => {
-      useEdgeSnapStore.setState({ phase: "docked-full" });
-    });
+    expect(tileNames()).toEqual(["Zed", "Obsidian", "VS Code"]);
+    rerender(page(true));
     await waitFor(() => expect(tileNames()).toEqual(["VS Code", "Obsidian", "Zed"]));
   });
 

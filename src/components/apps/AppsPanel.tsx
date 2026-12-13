@@ -5,7 +5,7 @@
 //! `useNavigationStore` + 后端 navigation 命令，不建第二份数据库。
 //!
 //! 边界：
-//! - 只展示普通应用（`target_type === "application"`）与网址/文件夹分区；
+//! - 应用网格、文件快捷方式与网址分区共用页面；网址由 BrowserWorkspace 展示；
 //!   Agent 会话归 Agent 模块，不在此重复建设。
 //! - 启动/聚焦完全复用 `navNavigate` + 后端 Router，不新增扫描或窗口激活实现。
 
@@ -20,16 +20,15 @@ import "./apps-page.css";
 
 import {
   useCallback, useEffect, useMemo, useRef, useState,
-  type DragEvent as ReactDragEvent,
+  type PointerEvent as ReactPointerEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import {
-  AlertTriangle, FolderOpen, Globe2, Info, LayoutGrid, Link2, Loader2, MoreHorizontal, OctagonX, Pencil, Plus,
-  Power, RefreshCw, SquareX, Star, Tags, Trash2, EyeOff, Eye, X,
+  AlertTriangle, AppWindow, Code2, FolderOpen, Globe2, Info, LayoutGrid, Loader2,
+  MessageCircle, MoreHorizontal, Music, OctagonX, Pencil, Plus, Power, SquareX,
+  Star, Tag, Trash2, EyeOff, Eye, X, type LucideIcon,
 } from "lucide-react";
 import { useUiStore } from "../../store/useUiStore";
-import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
-import WorkspaceSplit from "../../workbench/WorkspaceSplit";
 import { WorkbenchPageDetail, WorkbenchDetailFacts } from "../../workbench/pageDetail";
 import { useNavigationStore, type RefreshOutcome } from "../../store/useNavigationStore";
 import { errorMessage, normalizeError } from "../../lib/errors";
@@ -49,15 +48,15 @@ import { onAppGridOrderApplied, schedulePreferencesMirror } from "../../lib/user
 import { useFullViewVisible } from "../../hooks/useMainUiVisible";
 import { clearTip, syncTruncatedTip } from "../../lib/nameTip";
 import AppIcon from "../ui/AppIcon";
-import { AppsBoxIcon, ConfirmDialog, DropdownMenu, EmptyState, SearchField } from "../ui";
+import { ConfirmDialog, DropdownMenu, EmptyState } from "../ui";
 import AppPicker from "../navigation/AppPicker";
 import TargetEditForm from "./TargetEditForm";
+import AppsLauncherLayout, { type AppsLauncherArea, type AppsLauncherFilter as AppFilter } from "./AppsLauncherLayout";
 import BrowserWorkspace from "./browser/BrowserWorkspace";
+import { browserItems, browserViewCounts, type BrowserScope } from "./browser/browserModel";
 import { useLocale } from "../../hooks/useLocale";
 import type { MessageKey } from "../../i18n";
 import "./apps-ui.css";
-
-type AppFilter = "all" | "favorite" | "recent" | "running";
 
 const FILTERS: ReadonlyArray<{ id: AppFilter; labelKey: MessageKey }> = [
   { id: "all", labelKey: "apps.filter.all" },
@@ -67,15 +66,15 @@ const FILTERS: ReadonlyArray<{ id: AppFilter; labelKey: MessageKey }> = [
 ];
 
 /** 后端保存的原始分类 key → 本地化文案 key；未知分类原样显示，不吞数据。 */
-const APP_CATEGORY_LABEL_KEYS: Record<string, MessageKey> = {
-  browser: "apps.category.browser",
-  im: "apps.category.im",
-  music: "apps.category.music",
-  dev: "apps.category.dev",
-  file: "apps.category.file",
-  uwp: "apps.category.uwp",
-  other: "apps.category.other",
-};
+const APP_CATEGORIES = new Map<string, { label: MessageKey; icon: LucideIcon }>([
+  ["browser", { label: "apps.category.browser", icon: Globe2 }],
+  ["im", { label: "apps.category.im", icon: MessageCircle }],
+  ["music", { label: "apps.category.music", icon: Music }],
+  ["dev", { label: "apps.category.dev", icon: Code2 }],
+  ["file", { label: "apps.category.file", icon: FolderOpen }],
+  ["uwp", { label: "apps.category.uwp", icon: AppWindow }],
+  ["other", { label: "apps.category.other", icon: Tag }],
+]);
 
 /**
  * 只有名称真的被省略号截断时才给卡片挂 `data-tip`（值为应用名），
@@ -100,8 +99,8 @@ export default function AppsPanel() {
   const categoryLabel = (category: string | null | undefined) => {
     const value = category?.trim();
     if (!value) return "";
-    const key = APP_CATEGORY_LABEL_KEYS[value];
-    return key ? tr(key) : value;
+    const categoryInfo = APP_CATEGORIES.get(value);
+    return categoryInfo ? tr(categoryInfo.label) : value;
   };
   const showToast = useUiStore((s) => s.showToast);
   const requestAppConfig = useUiStore((s) => s.requestAppConfig);
@@ -114,8 +113,8 @@ export default function AppsPanel() {
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<AppFilter>("all");
-  /** 同一 apps 路由内的视图切换：应用库 / 浏览器（不新增顶层 Tab）。 */
-  const [mode, setMode] = useState<"apps" | "browser">("apps");
+  const [area, setArea] = useState<AppsLauncherArea>("all");
+  const [websiteScope, setWebsiteScope] = useState<BrowserScope>("all");
   /** 组合场景：按真实 `category` 过滤；null = 不启用场景。 */
   const [sceneCategory, setSceneCategory] = useState<string | null>(null);
   /** 右栏详情只由显式「查看详情」触发，不让 hover/启动抢用户当前上下文。 */
@@ -123,7 +122,8 @@ export default function AppsPanel() {
   const [runningStates, setRunningStates] = useState<Record<string, string>>({});
   const [statesError, setStatesError] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
-  const [editing, setEditing] = useState<NavTarget | null>(null);
+  const [editor, setEditor] = useState<{ target: NavTarget } | null>(null);
+  const editing = editor?.target;
   /** 页内编辑表单是否有未保存更改；切换目标/进入添加页前据此保护 */
   const [editorDirty, setEditorDirty] = useState(false);
   /** 有未保存更改时被拦下的离开意图，确认放弃后再执行 */
@@ -153,7 +153,10 @@ export default function AppsPanel() {
   const [savedOrder, setSavedOrder] = useState<string[] | null>(() => readAppGridOrder());
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropHint, setDropHint] = useState<{ id: string; after: boolean } | null>(null);
-  const dragIdRef = useRef<string | null>(null);
+  const appDragRef = useRef<{
+    id: string; pointerId: number; x: number; y: number;
+    source: HTMLButtonElement; active: boolean;
+  } | null>(null);
   /**
    * 拖放结束后浏览器可能补发一次 click。不能用「距上次 drop 的时间窗」判断：
    * 那会把拖完后立刻点击的**其他**应用也一起吞掉。真实点击一定先有 pointerdown
@@ -201,7 +204,7 @@ export default function AppsPanel() {
       (t) =>
         !t.hidden &&
         !removedIds.has(t.id) &&
-        (t.target_type === "url" || t.target_type === "directory" || t.target_type === "file"),
+        (t.target_type === "directory" || t.target_type === "file"),
     ),
     [targets, removedIds],
   );
@@ -222,15 +225,18 @@ export default function AppsPanel() {
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-CN"))
       .map(([category, count]) => ({ category, count }));
   }, [apps]);
-  /** 视图计数：全部/收藏/最近使用/运行中，均来自真实字段与运行态快照。 */
+  const websiteCounts = useMemo(() => browserViewCounts(browserItems(targets)), [targets]);
+  /** 共用视图包括应用、网址和文件快捷方式；运行中由应用快照决定。 */
   const filterCounts = useMemo<Record<AppFilter, number>>(
     () => ({
-      all: apps.length,
-      favorite: apps.filter((app) => app.favorite).length,
-      recent: apps.filter((app) => !!app.last_used_at).length,
+      all: apps.length + extras.length + websiteCounts.all,
+      favorite: apps.filter((app) => app.favorite).length
+        + extras.filter((shortcut) => shortcut.favorite).length + websiteCounts.favorite,
+      recent: apps.filter((app) => !!app.last_used_at).length
+        + extras.filter((shortcut) => !!shortcut.last_used_at).length + websiteCounts.recent,
       running: apps.filter((app) => isTargetRunning(runningStates, app.id)).length,
     }),
-    [apps, runningStates],
+    [apps, extras, runningStates, websiteCounts],
   );
   const selectedApp = useMemo(
     () => apps.find((app) => app.id === selectedId) ?? null,
@@ -309,7 +315,8 @@ export default function AppsPanel() {
     // 与应用选择器共用搜索规则（中文连续子串 / 英文大小写 / 身份绑定别名），
     // 数据范围是「已配置集合」（apps），不是扫描到的全部应用。
     let list = apps;
-    if (query.trim()) {
+    const searching = Boolean(query.trim());
+    if (searching) {
       const byId = new Map(apps.map((t) => [t.id, t]));
       list = searchApps(
         apps.map((t) => ({
@@ -328,12 +335,14 @@ export default function AppsPanel() {
       list = list.filter((t) => t.category?.trim() === sceneCategory);
     }
     if (filter === "favorite") {
-      list = sortTargetsForDisplay(list.filter((t) => t.favorite), { favorite: false });
+      list = list.filter((t) => t.favorite);
+      if (!searching) list = sortTargetsForDisplay(list, { favorite: false });
     } else if (filter === "recent") {
-      list = sortTargetsForDisplay(list.filter((t) => !!t.last_used_at), { favorite: false });
+      list = list.filter((t) => !!t.last_used_at);
+      if (!searching) list = sortTargetsForDisplay(list, { favorite: false });
     } else if (filter === "running") {
       list = list.filter((t) => isTargetRunning(runningStates, t.id));
-    } else {
+    } else if (!searching) {
       // 「全部」视图：手动序为基 + 收藏/运行置顶叠加（displayGrid）。
       // 搜索与分类都必须体现在 matched 里再交给 filterAppGrid——只过滤局部
       // `list` 然后返回整张 displayGrid 会让分类筛选静默失效（本轮修复）。
@@ -356,7 +365,7 @@ export default function AppsPanel() {
             key: t.id,
             displayName: t.display_name,
             category: t.category,
-            exePath: t.url || t.path,
+            exePath: t.path,
             identity: t.app_key,
           })),
           query,
@@ -364,13 +373,11 @@ export default function AppsPanel() {
           .map((s) => byId.get(s.key))
           .filter((t): t is NavTarget => !!t)
       : extras;
-    // 分类是应用的分类；筛选分类时不把未分类的网址/目录一并展示，
-    // 否则「分类 dev」下面仍会出现全部网址，结果口径自相矛盾。
+    // 关联了同一分类的文件快捷方式可随应用分类一起查看。
     const scoped = sceneCategory
       ? matched.filter((t) => t.category?.trim() === sceneCategory)
       : matched;
-    // 收藏/最近/运行中是「视图」，网址与目录也要遵守；否则「运行中」下面
-    // 仍会列出未运行的网址，结果口径自相矛盾。
+    // 文件快捷方式参与共用视图，入口状态不由最近打开记录推断。
     const viewScoped =
       filter === "favorite"
         ? scoped.filter((t) => t.favorite)
@@ -379,7 +386,7 @@ export default function AppsPanel() {
           : filter === "running"
             ? scoped.filter((t) => isTargetRunning(runningStates, t.id))
             : scoped;
-    return sortTargetsForDisplay(viewScoped, { recent: false });
+    return query.trim() ? viewScoped : sortTargetsForDisplay(viewScoped, { recent: false });
   }, [extras, query, sceneCategory, filter, runningStates]);
 
   const markLaunching = (id: string, on: boolean) =>
@@ -596,8 +603,13 @@ export default function AppsPanel() {
   }
 
   function closeEditor() {
-    setEditing(null);
+    setEditor(null);
     setEditorDirty(false);
+  }
+
+  function markTargetRemoved(id: string) {
+    setRemovedIds((current) => new Set(current).add(id));
+    setEditor((current) => current?.target.id === id ? null : current);
   }
 
   /** 页内编辑：切换目标不丢改动；有未保存更改时先确认。 */
@@ -607,7 +619,7 @@ export default function AppsPanel() {
       setPendingLeave({ kind: "edit", target: t });
       return;
     }
-    setEditing(t);
+    setEditor({ target: t });
     setEditorDirty(false);
   }
 
@@ -643,7 +655,7 @@ export default function AppsPanel() {
     setPendingLeave(null);
     if (!intent) return;
     if (intent.kind === "edit") {
-      setEditing(intent.target);
+      setEditor({ target: intent.target });
       setEditorDirty(false);
       return;
     }
@@ -711,78 +723,97 @@ export default function AppsPanel() {
     ];
   }
 
-  // ── 网格排序（与胶囊 AppsLite 同一交互与提交语义）────────────
-  // 只用原生 HTML5 拖放与键盘移动，不引入拖拽库；本页没有加号磁贴，
-  // 顺序数组里的 APP_ADD_KEY 占位保留但不渲染。
-  const commitOrder = (next: string[]) => {
-    if (next.length === 0) return;
+  // 排序偏好与胶囊共享；本页用指针手势，避开 Windows WebView2 的原生 OLE 拖入。
+  const canManualSort = area !== "websites" && filter === "all" && !query.trim() && !addOpen && fullViewVisible;
+  const commitOrder = useCallback((next: string[]) => {
+    if (next.length === 0 || next.every((id, index) => id === fullOrder[index])) return;
     writeAppGridOrder(next);
     setSavedOrder(next);
-    // 排序属于用户偏好：防抖镜像到 preferences.json，随完整/快速备份迁移。
     schedulePreferencesMirror();
     showToast("顺序已保存", { kind: "success" });
+  }, [fullOrder, showToast]);
+
+  const beginAppDrag = (event: ReactPointerEvent<HTMLButtonElement>, id: string) => {
+    if (!canManualSort || !event.isPrimary || event.button !== 0 || appDragRef.current) return;
+    appDragRef.current = {
+      id, pointerId: event.pointerId, x: event.clientX, y: event.clientY,
+      source: event.currentTarget, active: false,
+    };
   };
 
-  const isDropAfter = (event: ReactDragEvent<HTMLElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    return event.clientX > rect.left + rect.width / 2;
-  };
-
-  const onDragStart = (event: ReactDragEvent<HTMLElement>, id: string) => {
-    dragIdRef.current = id;
-    setDragId(id);
-    // 新一轮拖拽开始：清掉上一轮可能残留的「补发 click」防护。
-    suppressClickRef.current = false;
-    event.dataTransfer.effectAllowed = "move";
-    // Firefox/WebView 需要 setData 才会真正开始拖拽；内容本身不参与业务。
-    event.dataTransfer.setData("text/plain", id);
-  };
-
-  const onDragOver = (event: ReactDragEvent<HTMLElement>, id: string) => {
-    const dragged = dragIdRef.current;
-    if (!dragged || dragged === id) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "move";
-    const after = isDropAfter(event);
-    setDropHint((prev) =>
-      prev?.id === id && prev.after === after ? prev : { id, after },
-    );
-  };
-
-  const endDrag = () => {
-    dragIdRef.current = null;
+  const endAppDrag = useCallback(() => {
+    if (appDragRef.current?.active) suppressClickRef.current = true;
+    appDragRef.current = null;
     setDragId(null);
     setDropHint(null);
-    // 拖拽结束（含取消）：浏览器可能补发一次 click，它没有新的 pointerdown。
-    // 置位不会影响真实点击——真实点击的 pointerdown 会先把标记清掉。
-    suppressClickRef.current = true;
-  };
+  }, []);
 
-  const onDrop = (event: ReactDragEvent<HTMLElement>, targetId: string) => {
-    const dragged = dragIdRef.current;
-    if (!dragged || dragged === targetId) {
-      endDrag();
-      return;
-    }
-    event.preventDefault();
-    const after = isDropAfter(event);
-    commitOrder(moveAppGridId(fullOrder, dragged, targetId, after));
-    endDrag();
-  };
+  useEffect(() => {
+    if (!canManualSort) { endAppDrag(); return; }
+    const hitTarget = (event: PointerEvent, drag: NonNullable<typeof appDragRef.current>) => {
+      const grid = drag.source.closest(".apps-grid");
+      const tile = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>(".apps-tile[data-grid-id]");
+      const id = tile?.dataset.gridId;
+      if (!grid || !tile || !id || id === drag.id || !grid.contains(tile)) return null;
+      const bounds = tile.getBoundingClientRect();
+      return { id, after: event.clientX > bounds.left + bounds.width / 2 };
+    };
+    const move = (event: PointerEvent) => {
+      const drag = appDragRef.current;
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      if (!drag.source.isConnected) { endAppDrag(); return; }
+      if (!drag.active) {
+        if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
+        drag.source.setPointerCapture?.(event.pointerId);
+        drag.active = true;
+        setDragId(drag.id);
+      }
+      const target = hitTarget(event, drag);
+      setDropHint(previous => previous?.id === target?.id && previous?.after === target?.after ? previous : target);
+    };
+    const finish = (event: PointerEvent) => {
+      const drag = appDragRef.current;
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      const target = drag.active ? hitTarget(event, drag) : null;
+      endAppDrag();
+      if (target) commitOrder(moveAppGridId(fullOrder, drag.id, target.id, target.after));
+    };
+    const cancel = (event: PointerEvent) => {
+      if (appDragRef.current?.pointerId === event.pointerId) endAppDrag();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && appDragRef.current) endAppDrag();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("lostpointercapture", cancel);
+    window.addEventListener("blur", endAppDrag);
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("lostpointercapture", cancel);
+      window.removeEventListener("blur", endAppDrag);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [canManualSort, commitOrder, endAppDrag, fullOrder]);
+
+  useEffect(() => () => { appDragRef.current = null; }, []);
 
   /**
-   * 拖放后浏览器补发的 click：没有新的 pointerdown（键盘激活也没有 keydown）。
-   * 只有这种情况忽略一次；真实点击/键盘激活会先清掉标记，因此拖完立刻点其他
-   * 应用都能正常启动，不需要再移动一次鼠标。
+   * 拖放结束只拦截补发的指针 click。键盘、辅助技术和 HTMLElement.click()
+   * 的语义激活（detail=0）不依赖 pointerdown，不能被拖拽取消误吞。
    */
-  const shouldIgnoreClick = () => {
-    if (!suppressClickRef.current) return false;
+  const shouldIgnoreClick = (detail: number) => {
+    if (detail === 0 || !suppressClickRef.current) return false;
     suppressClickRef.current = false;
     return true;
   };
 
   const onOrderKeyDown = (event: ReactKeyboardEvent<HTMLElement>, id: string) => {
-    if (!event.altKey) return;
+    if (!canManualSort || !event.altKey) return;
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
     const next = moveAppGridBy(fullOrder, id, event.key === "ArrowLeft" ? -1 : 1);
@@ -871,26 +902,18 @@ export default function AppsPanel() {
         className={`apps-tile ${menuOpenId === t.id ? "is-menu-open" : ""} ${dragId === t.id ? "is-dragging" : ""} ${dropClass(t.id)}`}
         key={t.id}
         data-grid-id={t.id}
-        onDragOver={(e) => onDragOver(e, t.id)}
-        onDragLeave={(e) => {
-          const related = e.relatedTarget;
-          if (related instanceof Node && e.currentTarget.contains(related)) return;
-          setDropHint((hint) => (hint?.id === t.id ? null : hint));
-        }}
-        onDrop={(e) => onDrop(e, t.id)}
       >
         <button
           type="button"
           className="apps-tile-main"
-          onClick={() => {
-            // 拖放结束的补发 click 不启动应用（见 suppressClickRef 注释）。
-            if (shouldIgnoreClick()) return;
+          data-app-sortable={canManualSort && !busy ? "" : undefined}
+          onClick={(event) => {
+            // 拖放结束的补发指针 click 不启动应用（见 suppressClickRef 注释）。
+            if (shouldIgnoreClick(event.detail)) return;
             void launch(t);
           }}
           disabled={busy}
-          draggable={!busy}
-          onDragStart={(e) => onDragStart(e, t.id)}
-          onDragEnd={endDrag}
+          onPointerDown={(event) => beginAppDrag(event, t.id)}
           onKeyDown={(e) => onOrderKeyDown(e, t.id)}
           // 只在名称被截断时由 hover/focus 同步挂 data-tip；不再把 exe 路径塞进 tooltip
           data-tip={busy ? tr("apps.launching") : undefined}
@@ -913,6 +936,7 @@ export default function AppsPanel() {
             targetId={t.id}
             name={t.display_name}
             size={32}
+            plain
             enabled={t.target_type === "application"}
             className="apps-tile-avatar"
           />
@@ -951,7 +975,11 @@ export default function AppsPanel() {
             )}
             items={menuItems(t)}
             menuLabel={tr("apps.appMenu", { name: t.display_name })}
-            placement="bottom-end"
+            placement="bottom-start"
+            alignStartTo={(trigger) => trigger.closest<HTMLElement>(".apps-tile")}
+            widthMode="exact-match"
+            className="apps-tile-menu"
+            flipToSide={false}
             onOpenChange={(open) =>
               setMenuOpenId((prev) => (open ? t.id : prev === t.id ? null : prev))
             }
@@ -966,7 +994,6 @@ export default function AppsPanel() {
 
   function renderExtraRow(t: NavTarget) {
     const busy = launchingIds.has(t.id);
-    const Icon = t.target_type === "url" ? Link2 : FolderOpen;
     return (
       <div className="apps-extra-row" key={t.id}>
         <button
@@ -990,7 +1017,7 @@ export default function AppsPanel() {
           }}
           aria-label={tr("apps.openAria", { name: t.display_name })}
         >
-          <span className="apps-extra-icon" aria-hidden="true"><Icon size={15} /></span>
+          <span className="apps-extra-icon" aria-hidden="true"><FolderOpen size={15} /></span>
           <span className="apps-tile-name">{t.display_name}</span>
           <span className="apps-extra-type">{TARGET_TYPE_LABELS[t.target_type]}</span>
           {busy && <Loader2 size={12} className="spin" aria-hidden="true" />}
@@ -1021,162 +1048,63 @@ export default function AppsPanel() {
   }
 
   const noAppsAtAll = apps.length === 0 && extras.length === 0;
+  const browserScope = area === "websites" ? websiteScope : filter === "running" ? "all" : filter;
+  const selectWebsiteScope = useCallback((scope: BrowserScope) => {
+    setWebsiteScope(scope);
+    setArea("websites");
+  }, []);
+
+  function selectSharedFilter(next: AppFilter) {
+    setFilter(next);
+    setSceneCategory(null);
+    setArea(next === "running" ? "apps" : "all");
+  }
+
+  function selectAppCategory(category: string | null) {
+    const nextCategory = sceneCategory === category ? null : category;
+    if (area === "websites" || nextCategory === null) setFilter("all");
+    setArea("apps");
+    setSceneCategory(nextCategory);
+  }
 
   // 添加应用改为内容区子页面：不覆盖主内容、不弹大 Modal；本组件保持挂载，
   // 返回时筛选/搜索状态不丢失。
-  if (mode === "browser") {
-    return <BrowserWorkspace onBack={() => setMode("apps")} />;
-  }
-
   if (addOpen) {
     return <AppPicker standalone variant="page" onClose={() => setAddOpen(false)} />;
   }
 
-  return (
-    <div className="apps-panel page-fill">
-      {/* 页面级页头（2026-11-15 统一）：主要操作进入页头右侧动作区。 */}
-      <WorkbenchPageHeader
-        icon={AppsBoxIcon}
-        title={tr("apps.title")}
-        subtitle={tr("apps.subtitle")}
-        actions={
-          <>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => setMode("browser")}
-              data-tip={tr("browser.subtitle")}
-            >
-              <Globe2 size={13} aria-hidden="true" /> {tr("browser.title")}
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={requestManage}
-              data-tip={tr("apps.manageTip")}
-              aria-label={tr("apps.manage")}
-            >
-              {tr("apps.manage")}
-            </button>
-            <button type="button" className="btn primary" onClick={requestAdd}>
-              <Plus size={13} aria-hidden="true" /> {tr("apps.add")}
-            </button>
-          </>
-        }
-      />
-
-      <WorkspaceSplit
-        id="apps"
-        sidebarLabel={tr("apps.filterAria")}
-        sidebar={
-          <div className="apps-filter-pane">
-            <div className="workspace-rail-head">
-              <span className="workspace-rail-eyebrow">APP LIBRARY</span>
-              <h2>应用库</h2>
-            </div>
-            {/* 搜索与刷新同组：搜索框占满剩余宽度，刷新不单独掉行。 */}
-            <div className="apps-search-row">
-              <SearchField
-                className="apps-search"
-                size="compact"
-                value={query}
-                onChange={setQuery}
-                placeholder={tr("apps.searchPlaceholder")}
-                ariaLabel={tr("apps.searchAria")}
-                clearLabel={tr("apps.clearSearch")}
-              />
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => void refreshAll(true)}
-                data-tip={tr("apps.refreshTip")}
-                aria-label={tr("apps.refreshAria")}
-              >
-                <RefreshCw size={13} aria-hidden="true" />
-              </button>
-            </div>
-            <section className="apps-rail-section" aria-label={tr("apps.rail.view")}>
-              <h3 className="apps-rail-label">
-                <LayoutGrid size={15} aria-hidden="true" />
-                <span>{tr("apps.rail.view")}</span>
-              </h3>
-              <div className="apps-rail-nav">
-                {FILTERS.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`apps-rail-item${filter === item.id ? " is-active" : ""}`}
-                    aria-pressed={filter === item.id}
-                    aria-label={tr(item.labelKey)}
-                    onClick={() => setFilter(item.id)}
-                  >
-                    <span>{tr(item.labelKey)}</span>
-                    <em aria-hidden="true">{filterCounts[item.id]}</em>
-                  </button>
-                ))}
-              </div>
-            </section>
-            {appCategories.length > 0 && (
-              <section className="apps-rail-section" aria-label={tr("apps.rail.categories")}>
-                <h3 className="apps-rail-label">
-                  <Tags size={15} aria-hidden="true" />
-                  <span>{tr("apps.rail.categories")}</span>
-                  <em aria-hidden="true">{appCategories.length}</em>
-                </h3>
-                <div className="apps-rail-nav">
-                  <button
-                    type="button"
-                    className={`apps-rail-item${sceneCategory === null ? " is-active" : ""}`}
-                    aria-pressed={sceneCategory === null}
-                    onClick={() => setSceneCategory(null)}
-                  >
-                    <span>{tr("apps.category.all")}</span>
-                    <em aria-hidden="true">{apps.length}</em>
-                  </button>
-                  {appCategories.map((entry) => (
-                    <button
-                      key={entry.category}
-                      type="button"
-                      className={`apps-rail-item${sceneCategory === entry.category ? " is-active" : ""}`}
-                      aria-pressed={sceneCategory === entry.category}
-                      aria-label={tr("apps.category.filterAria", { category: categoryLabel(entry.category) })}
-                      onClick={() =>
-                        setSceneCategory((current) =>
-                          current === entry.category ? null : entry.category,
-                        )
-                      }
-                    >
-                      <span>{categoryLabel(entry.category)}</span>
-                      <em aria-hidden="true">{entry.count}</em>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
-            {savedOrder && (
-              <p className="apps-rail-note">
-                手动排序已开启：拖动磁贴或按 Alt+←/→ 调整；点击磁贴仍是启动应用。
-              </p>
-            )}
-          </div>
-        }
-      >
-        <div className="page-scroll apps-body">
+  const appFilterLabel = tr(FILTERS.find((item) => item.id === filter)?.labelKey ?? "apps.filter.all");
+  const targetsStatus = targetsError ? (
+    <div className="wf-error-block" role="alert">
+      <span><AlertTriangle size={13} aria-hidden="true" /> {tr("apps.loadFailed", { error: targetsError })}</span>
+      <button type="button" className="btn sm" onClick={() => void refreshAll(false)}>
+        {tr("common.retry")}
+      </button>
+    </div>
+  ) : !targetsLoaded ? (
+    <div className="wf-empty-steps" role="status">
+      <Loader2 size={13} className="spin" aria-hidden="true" /> {tr("apps.loading")}
+    </div>
+  ) : null;
+  const AppHeadingIcon = sceneCategory ? APP_CATEGORIES.get(sceneCategory)?.icon ?? Tag : LayoutGrid;
+  const applicationContent = (
+      <section className="apps-launcher-applications" aria-label={tr("apps.workspace.appsHeading")}>
         {/* 分类与视图都已收进左侧导航；内容区只保留「当前结果」一行上下文 + 网格，
             不再用一张场景卡与网格争夺首屏层级。 */}
         {targetsLoaded && !noAppsAtAll && (
           <div className="apps-result-head">
             <div className="apps-result-title">
+              <AppHeadingIcon size={15} aria-hidden="true" />
               <h3>
-                {query.trim()
+                {area === "all" ? tr("apps.workspace.appsHeading") : query.trim()
                   ? `搜索「${query.trim()}」`
-                  : (sceneCategory ? categoryLabel(sceneCategory) : tr(FILTERS.find((item) => item.id === filter)?.labelKey ?? "apps.filter.all"))}
+                  : (sceneCategory ? categoryLabel(sceneCategory) : appFilterLabel)}
               </h3>
               <span>
                 {visibleApps.length} 个应用
                 {sceneCategory ? tr("apps.result.categorySuffix", { category: categoryLabel(sceneCategory) }) : ""}
                 {filter !== "all"
-                  ? ` · ${tr(FILTERS.find((item) => item.id === filter)?.labelKey ?? "apps.filter.all")}`
+                  ? ` · ${appFilterLabel}`
                   : ""}
               </span>
             </div>
@@ -1207,13 +1135,14 @@ export default function AppsPanel() {
           </div>
         )}
 
-        {editing && (
+        {editor && (
           <TargetEditForm
-            key={editing.id}
-            target={editing}
+            key={editor.target.id}
+            target={editor.target}
             onClose={closeEditor}
             onSaved={async () => {
-              closeEditor();
+              // Match the edit session, not the target ID: A can have been reopened.
+              setEditor((current) => current === editor ? null : current);
               await refreshAll(false);
             }}
             onDirtyChange={setEditorDirty}
@@ -1224,21 +1153,6 @@ export default function AppsPanel() {
           <div className="wf-error-text" role="status">
             {tr("apps.statesFailed", { error: statesError })}
             <button type="button" className="link-btn" onClick={() => void fetchRunningStates()}>
-              {tr("common.retry")}
-            </button>
-          </div>
-        )}
-
-        {!targetsLoaded && !targetsError && (
-          <div className="wf-empty-steps">
-            <Loader2 size={13} className="spin" aria-hidden="true" /> {tr("apps.loading")}
-          </div>
-        )}
-
-        {targetsError && (
-          <div className="wf-error-block" role="alert">
-            <span><AlertTriangle size={13} aria-hidden="true" /> {tr("apps.loadFailed", { error: targetsError })}</span>
-            <button type="button" className="btn sm" onClick={() => void refreshAll(false)}>
               {tr("common.retry")}
             </button>
           </div>
@@ -1307,9 +1221,9 @@ export default function AppsPanel() {
         )}
 
         {visibleExtras.length > 0 && (
-          <section className="apps-extras" aria-label={tr("apps.extrasAria")}>
+          <section className="apps-extras" aria-label={tr("apps.workspace.shortcuts")}>
             <div className="apps-extras-head">
-              <h3 className="apps-section-title">{tr("apps.extrasTitle")}</h3>
+              <h3 className="apps-section-title">{tr("apps.workspace.shortcuts")}</h3>
               <span className="apps-extras-count" aria-hidden="true">
                 {visibleExtras.length}
               </span>
@@ -1317,12 +1231,19 @@ export default function AppsPanel() {
             <div className="apps-extra-list">{visibleExtras.map(renderExtraRow)}</div>
           </section>
         )}
-        </div>
-      </WorkspaceSplit>
+        {savedOrder && (
+          <p className="apps-rail-note">
+            {tr("apps.workspace.appOrderHint")}
+          </p>
+        )}
+      </section>
+  );
 
+  const applicationDialogs = (
+    <>
       {/* 选中应用的右栏详情：显式从「⋯ → 查看详情」进入；启动仍走真实 Router，
           路径/运行态/使用次数全部来自 NavTarget 与后端运行态查询。 */}
-      {selectedApp && (
+      {area !== "websites" && selectedApp && (
         <WorkbenchPageDetail
           title="应用详情"
           actions={
@@ -1342,6 +1263,7 @@ export default function AppsPanel() {
               targetId={selectedApp.id}
               name={selectedApp.display_name}
               size={44}
+              plain
               enabled={selectedApp.target_type === "application"}
             />
             <div className="apps-rail-title">
@@ -1417,7 +1339,12 @@ export default function AppsPanel() {
       <ConfirmDialog
         open={!!pendingDelete}
         title={`从快捷列表删除「${pendingDelete?.display_name ?? ""}」？`}
-        detail="只删除 task_dock 中的快捷目标，不会卸载应用或删除程序文件；该目标的所有任务关联会一并解除（任务本身不受影响）。删除后如需恢复，需要重新添加。"
+        detail={
+          "只删除 task_dock 中的快捷目标，不会卸载应用或删除程序文件；该目标的所有任务关联会一并解除（任务本身不受影响）。删除后如需恢复，需要重新添加。" +
+          (pendingDelete && editing?.id === pendingDelete.id && editorDirty
+            ? " 若删除成功或目标已不存在，该目标未保存的编辑也会丢失。"
+            : "")
+        }
         confirmLabel="删除"
         danger
         busy={deleteBusy || (pendingDelete ? launchingIds.has(pendingDelete.id) : false)}
@@ -1432,7 +1359,7 @@ export default function AppsPanel() {
             const err = normalizeError(e, "nav_delete_target");
             if (err.code === "NOT_FOUND") {
               // 目标已被其他入口删除：等价于删除完成，刷新共享列表并如实提示。
-              setRemovedIds((prev) => new Set(prev).add(target.id));
+              markTargetRemoved(target.id);
               setPendingDelete(null);
               const [tOutcome, lOutcome] = await Promise.all([loadTargets(true), loadTaskLinks()]);
               await fetchRunningStates();
@@ -1452,7 +1379,7 @@ export default function AppsPanel() {
             return;
           }
           // 删除已成功：先本地隐藏，刷新失败只标「部分成功」，不报成删除失败。
-          setRemovedIds((prev) => new Set(prev).add(target.id));
+          markTargetRemoved(target.id);
           setPendingDelete(null);
           const [tOutcome, lOutcome] = await Promise.all([loadTargets(true), loadTaskLinks()]);
           await fetchRunningStates();
@@ -1487,6 +1414,56 @@ export default function AppsPanel() {
           await killProcess(target);
         }}
       />
-    </div>
+    </>
+  );
+
+  const viewKey = area === "websites"
+    ? `websites:${typeof browserScope === "string" ? browserScope : browserScope.groupId ?? "ungrouped"}`
+    : `${area}:${filter}:${sceneCategory ?? ""}`;
+  return (
+    <BrowserWorkspace
+      host={{
+        scope: browserScope,
+        query,
+        active: area !== "apps",
+        onScopeChange: selectWebsiteScope,
+        render: (website) => (
+          <>
+            <AppsLauncherLayout
+              area={area}
+              viewKey={viewKey}
+              filter={filter}
+              viewCounts={filterCounts}
+              query={query}
+              onQueryChange={setQuery}
+              onFilterChange={selectSharedFilter}
+              appCount={apps.length}
+              websiteCount={websiteCounts.all}
+              categories={appCategories.map(({ category, count }) => ({
+                id: category, label: categoryLabel(category), icon: APP_CATEGORIES.get(category)?.icon ?? Tag, count,
+              }))}
+              selectedCategory={sceneCategory}
+              onSelectCategory={selectAppCategory}
+              websiteAllSelected={area === "websites" && browserScope === "all"}
+              onSelectWebsites={() => selectWebsiteScope("all")}
+              websiteGroups={website.groupNavigation}
+              onRefresh={() => {
+                void refreshAll(true);
+                if (area !== "apps") website.refreshGroups();
+              }}
+              onAddApp={requestAdd}
+              onManageApps={requestManage}
+              onAddWebsite={website.openAdd}
+              onManageWebsiteGroups={website.openGroupManager}
+            >
+              {targetsStatus}
+              {area !== "websites" && applicationContent}
+              {area !== "apps" && targetsLoaded && !targetsError && website.content}
+            </AppsLauncherLayout>
+            {applicationDialogs}
+          </>
+        ),
+      }}
+    />
   );
 }
