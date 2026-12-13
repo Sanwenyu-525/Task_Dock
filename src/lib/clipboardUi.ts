@@ -1,6 +1,6 @@
 //! 剪贴板 UI 展示辅助（纯函数）。
 
-import { formatDayLabel, formatHM } from "./format";
+import { formatBytes as formatByteSize, formatDayLabel, formatHM } from "./format";
 import type { ClipboardGroup, ClipboardItem } from "./bridge";
 
 export const CLIP_KIND_LABELS: Record<string, string> = {
@@ -18,10 +18,8 @@ export function kindLabel(kind: string): string {
 
 export function formatBytes(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return "0 B";
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
-  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
+  // KB/MB 一位小数、GB 两位小数：剪贴板条目的既有宽度口径。
+  return formatByteSize(n, { digits: [1, 1, 1, 2, 2], maxUnitIndex: 3 });
 }
 
 /** 今天 14:03 · 昨天 09:12 · 10-26 18:00 */

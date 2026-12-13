@@ -8,6 +8,9 @@
 //!
 //! 这里不碰 React，也不直接调用 Tauri；`CaptureApp` 只负责编排与 UI 状态。
 
+import { bytesToBase64 } from "../lib/bytes";
+import { formatBytes as formatByteSize } from "../lib/format";
+
 /** 单条捕获最多携带的图片数（与后端 `MAX_ATTACHMENTS` 一致）。 */
 export const MAX_IMAGE_ATTACHMENTS = 8;
 /** 源文件大小上限（剪贴板截图通常 < 10MB；超过它多半是误粘贴的大文件）。 */
@@ -74,16 +77,9 @@ export function validatePastedImage(file: File, existingCount: number): string |
   return null;
 }
 
-/** `Uint8Array` → base64（分块拼接，避免大图触发调用栈溢出）。 */
-export function bytesToBase64(bytes: Uint8Array): string {
-  const chunk = 0x8000;
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += chunk) {
-    const slice = bytes.subarray(i, i + chunk);
-    binary += String.fromCharCode(...slice);
-  }
-  return btoa(binary);
-}
+/** `Uint8Array` → base64：实现集中在 `lib/bytes.ts`，此处保留本地导出名。
+ *  （必须同时 import 成本地绑定：本文件内部也直接调用它。） */
+export { bytesToBase64 };
 
 /** 目标尺寸：只缩小不放大，保持长边不超过 `MAX_IMAGE_EDGE`。 */
 export function fitWithin(width: number, height: number, maxEdge = MAX_IMAGE_EDGE) {
@@ -169,9 +165,8 @@ export async function prepareImageAttachment(file: File): Promise<PreparedImage>
   }
 }
 
-/** 人类可读的大小（附件角标/提示用）。 */
+/** 人类可读的大小（附件角标/提示用）：不足 1 KB 也显示 1 KB，读不到显示 0 KB。 */
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 KB";
-  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return formatByteSize(bytes, { digits: [0, 0, 1], minUnitIndex: 1, maxUnitIndex: 2 });
 }

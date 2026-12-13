@@ -19,6 +19,7 @@ import {
   Terminal,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { formatBytes as formatByteSize } from "../format";
 
 export interface FileVisual {
   icon: LucideIcon;
@@ -53,18 +54,12 @@ export function toneVar(tone: string): string {
   return `var(--file-tone-${tone})`;
 }
 
+/** 文件尺寸：换算与精度规则走 `lib/format`（≥100 取整、其余 1 位小数）。
+ *  负值没有物理意义，按「未知」显示，避免出现 `-5 B`。 */
 export function formatSize(bytes: number | null): string {
   if (bytes === null || bytes === undefined) return "—";
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let value = bytes;
-  let unit = "B";
-  for (const next of units) {
-    if (value < 1024) break;
-    value /= 1024;
-    unit = next;
-  }
-  return `${value >= 100 ? Math.round(value) : value.toFixed(1)} ${unit}`;
+  if (!Number.isFinite(bytes) || bytes < 0) return "—";
+  return formatByteSize(bytes);
 }
 
 export function formatModified(ms: number | null): string {

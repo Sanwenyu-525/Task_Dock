@@ -3,6 +3,7 @@
 //! 状态与后端 `parse_status` 一一对应；未知新状态由后端先行拒绝，不在前端兜底猜语义。
 
 import type { NovelImportMode, NovelSourceParseStatus, NovelSourceRoot, NovelSourceScanRun } from "../../../lib/bridge";
+import { formatBytes as formatByteSize } from "../../../lib/format";
 
 export const ROOT_STATUS_LABEL: Record<NovelSourceRoot["status"], string> = {
   unbound: "待绑定", disabled: "已停用", ready: "可扫描", missing: "目录缺失", permission_denied: "无读取权限",
@@ -36,10 +37,10 @@ export function canChooseSourceFile(status: NovelSourceParseStatus, mode: NovelI
   return status === "pending" || status === "parsed" || (mode === "chapter_files" && status === "duplicate");
 }
 
+/** 资料来源体积：沿用二进制单位（KiB 一位、MiB 两位）。 */
 export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-  return `${(bytes / 1024 / 1024).toFixed(2)} MiB`;
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  return formatByteSize(bytes, { binary: true, digits: [0, 1, 2, 2], maxUnitIndex: 2 });
 }
 
 export function formatWhen(value: string | null): string {

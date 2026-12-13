@@ -10,6 +10,7 @@ import type {
   KnowledgeSourceMode,
 } from "../../../lib/bridge";
 import type { StatusTone } from "../../ui";
+import { formatBytes as formatByteSize } from "../../../lib/format";
 
 export type Translator = (key: MessageKey, params?: MessageParams) => string;
 
@@ -121,10 +122,8 @@ export function linkKindLabel(
 }
 
 /** 字节大小的人类可读展示（与文件工作区口径保持一致：B / KiB / MiB）。 */
+/** 知识源体积：二进制单位（KiB/MiB 一位小数），未知显示破折号。 */
 export function formatSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "—";
-  if (bytes < 1024) return `${bytes} B`;
-  const kib = bytes / 1024;
-  if (kib < 1024) return `${kib.toFixed(1)} KiB`;
-  return `${(kib / 1024).toFixed(1)} MiB`;
+  return formatByteSize(bytes, { binary: true, digits: [0, 1, 1, 1], maxUnitIndex: 2 });
 }

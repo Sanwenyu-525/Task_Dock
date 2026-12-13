@@ -2,6 +2,7 @@
 //! 只读快照，不发命令；后端未提供字节总量时返回 null，UI 保持条数进度。
 
 import type { FileJobSnapshot } from "../contracts/models";
+import { formatBytes as formatByteSize } from "../format";
 
 export interface ByteProgress {
   doneBytes: number;
@@ -56,17 +57,10 @@ export function deriveByteProgress(
   };
 }
 
-const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
-
+/** 字节进度文案：换算与精度规则走 `lib/format`（≥100 取整、其余 1 位小数）。 */
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  const exponent = Math.min(
-    BYTE_UNITS.length - 1,
-    Math.floor(Math.log(bytes) / Math.log(1024)),
-  );
-  const value = bytes / 1024 ** exponent;
-  const digits = exponent === 0 ? 0 : value >= 100 ? 0 : 1;
-  return `${value.toFixed(digits)} ${BYTE_UNITS[exponent]}`;
+  return formatByteSize(bytes);
 }
 
 /** 中性 `m:ss`，供 i18n 句子拼接；超过 1 小时用 `h:mm:ss`。 */

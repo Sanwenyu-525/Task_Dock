@@ -18,13 +18,8 @@ export function bytesFromBase64(value: string): Uint8Array {
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
 
-export function bytesToBase64(bytes: Uint8Array): string {
-  const chunks: string[] = [];
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + 0x8000)));
-  }
-  return btoa(chunks.join(""));
-}
+/** 实现集中在 `lib/bytes.ts`；保留本文件导出名供编辑器保存链路调用。 */
+export { bytesToBase64 } from "../../../lib/bytes";
 
 export function decodeEditableText(bytes: Uint8Array): EditableText {
   let encoding: TextEncoding = "UTF-8";

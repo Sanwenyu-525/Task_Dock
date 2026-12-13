@@ -1,6 +1,7 @@
 //! 游戏线共享纯函数（G1，2026-11-16）。
 
 import type { WorkspaceItem, WorkspaceItemStatus } from "../../../lib/bridge";
+import { formatBytes as formatByteSize } from "../../../lib/format";
 import { categoryLabel, type GameItemCategory } from "./types";
 
 const ITEM_STATUS_LABELS: Record<WorkspaceItemStatus, string> = {
@@ -34,15 +35,8 @@ export function itemCategoryLabel(item: WorkspaceItem): string {
   return categoryLabel(itemCategory(item));
 }
 
+/** 资产体积：KB/MB/GB 一位小数；0 或未知显示破折号。 */
 export function formatSize(bytes: number): string {
-  if (bytes <= 0) return "—";
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["KB", "MB", "GB"];
-  let value = bytes / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${value.toFixed(1)} ${units[unit]}`;
+  if (!Number.isFinite(bytes) || bytes <= 0) return "—";
+  return formatByteSize(bytes, { digits: [0, 1, 1, 1, 1], maxUnitIndex: 3 });
 }

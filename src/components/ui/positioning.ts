@@ -10,6 +10,8 @@
 //! - 所有弹层共用同一套对齐词汇（start/center/end/auto）与边界语义
 //!   （`collisionPadding` 默认 8px，不越界优先）。
 
+import { clamp } from "../../lib/bytes";
+
 export type PopupSide = "top" | "bottom" | "left" | "right";
 export type PopupAlignment = "start" | "center" | "end" | "auto";
 /** 解析后的对齐（auto 已落到 start/center/end）。 */
@@ -108,10 +110,8 @@ export const MIN_POPUP_WIDTH = 72;
 
 const EPSILON = 0.5;
 
-export function clamp(value: number, min: number, max: number): number {
-  if (max < min) return min;
-  return Math.min(max, Math.max(min, value));
-}
+/** 钳制：单一实现在 `lib/bytes.ts`，此处保留导出名供 ui 内部与测试引用。 */
+export { clamp };
 
 function finite(value: number, fallback = 0): number {
   return Number.isFinite(value) ? value : fallback;

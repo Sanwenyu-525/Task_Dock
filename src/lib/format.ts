@@ -115,6 +115,59 @@ export function formatBetween(startIso: string, endIso?: string | null, now = ne
 export const PRIORITY_LABELS = ["P0", "P1", "P2", "P3"];
 export const PRIORITY_NAMES = ["紧急", "高", "中", "低"];
 
+// ── 体积格式化 ──────────────────────────────────────────────
+//
+// 全仓唯一实现：调用点只保留「边界文案」（0 字节、无效值、读不到时显示什么），
+// 换算与精度规则一律走这里，避免每个模块各写一份 round/toFixed 规则。
+
+const DECIMAL_BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
+const BINARY_BYTE_UNITS = ["B", "KiB", "MiB", "GiB"] as const;
+
+export interface FormatBytesOptions {
+  /** `true` 用二进制单位（KiB/MiB/GiB）；默认十进制（KB/MB/GB/TB）。 */
+  binary?: boolean;
+  /**
+   * 小数位：`"auto"` = 数值 ≥100 取整、否则 1 位；
+   * 数组按单位索引逐位指定（索引 0 = B，依此类推），缺省回退 1 位。
+   */
+  digits?: "auto" | readonly number[];
+  /** 小于最小单位时的下限索引；`1` 表示不足 1 KB 也按 KB 显示（并至少显示 1）。 */
+  minUnitIndex?: number;
+  /**
+   * 最大单位索引（含）：`2` 表示最大只到 MB、`3` 到 GB。
+   * 用于保留各调用点原有的「顶格单位」口径（超过上限时继续用该单位计数）。
+   */
+  maxUnitIndex?: number;
+}
+
+/**
+ * 体积换算（**仅对正数有效**，0/负数/NaN 的文案由调用点决定）。
+ * - `formatBytes(1536)` → `"1.5 KB"`；`formatBytes(102400)` → `"100 KB"`；
+ * - `formatBytes(1536, { binary: true })` → `"1.5 KiB"`；
+ * - `formatBytes(900, { digits: [0], minUnitIndex: 1 })` → `"1 KB"`。
+ */
+export function formatBytes(bytes: number, options: FormatBytesOptions = {}): string {
+  const { binary = false, digits = "auto", minUnitIndex = 0, maxUnitIndex } = options;
+  const units = binary ? BINARY_BYTE_UNITS : DECIMAL_BYTE_UNITS;
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+
+  let exponent = Math.floor(Math.log(bytes) / Math.log(1024));
+  if (exponent < minUnitIndex) exponent = minUnitIndex;
+  const maxUnit = Math.min(units.length - 1, maxUnitIndex ?? units.length - 1);
+  if (exponent > maxUnit) exponent = maxUnit;
+
+  if (exponent === 0) return `${bytes} B`;
+
+  const value = bytes / 1024 ** exponent;
+  const places =
+    digits === "auto" ? (value >= 100 ? 0 : 1) : (digits[exponent] ?? 1);
+  // 下限单位下不足 1 个单位时固定显示 1，避免出现「0 KB」。
+  if (minUnitIndex > 0 && exponent === minUnitIndex && value < 1) {
+    return `1 ${units[exponent]}`;
+  }
+  return `${value.toFixed(places)} ${units[exponent]}`;
+}
+
 export function priorityLabel(p: number): string {
   return PRIORITY_LABELS[Math.min(3, Math.max(0, p))] ?? "P2";
 }
