@@ -13,9 +13,7 @@ import FilesWorkspaceToolbar from "./FilesWorkspaceToolbar";
 import { FwCutBanner, FwDragGhost } from "./panel/panelChrome";
 import {
   drawerCenterOverride,
-  fitPreviewPaneWidth,
   isElementVisible,
-  previewPaneMaxWidth,
   resolveDrawerAnchor,
   watchAnchorResize,
 } from "./panel/panelLayout";
@@ -119,15 +117,10 @@ import OperationQueueBar from "./OperationQueueBar";
 import BatchRenameDialog, { type BatchRenameRequest } from "./BatchRenameDialog";
 import FolderCompareDialog, { type CompareRequest } from "./FolderCompareDialog";
 import QuickPreviewDialog, { type PreviewRequest } from "./QuickPreviewDialog";
-import FilePreviewPane from "./FilePreviewPane";
 import TrashDropTarget from "./TrashDropTarget";
 import {
-  emptyPreviewSelection,
   type PreviewSelectionSnapshot,
 } from "../../lib/filesWorkspace/previewSelection";
-import {
-  type InspectorDirectoryOverview,
-} from "../../lib/filesWorkspace/previewLayout";
 import WorkspaceSearchDialog from "./WorkspaceSearchDialog";
 import { buildWorkspaceSearchSources } from "../../lib/filesWorkspace/searchSources";
 import type { ProjectFolderBinding } from "../../lib/filesWorkspace/contracts";
@@ -146,6 +139,7 @@ import { usePanelDragExport } from "./panel/usePanelDragExport";
 import { usePanelHydration } from "./panel/usePanelHydration";
 import { usePanelEvents } from "./panel/usePanelEvents";
 import { usePanelPreview } from "./panel/usePanelPreview";
+import { usePanelInspector } from "./panel/usePanelInspector";
 import type { OpenFolderMode } from "./panel/panelTypes";
 import type { PanelTransferDeps } from "./panel/panelTransferTypes";
 
@@ -255,8 +249,6 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   /** 同步镜像：面板发起预览时读最近一次快照，不因 setState 延迟拿到旧列表。 */
   const previewSelectionRef = useRef(previewSelection);
   previewSelectionRef.current = previewSelection;
-  /** 页面内容宽度：决定检查器是内联分栏还是窄窗抽屉。 */
-  const [containerWidth, setContainerWidth] = useState(0);
   /**
    * Ctrl+A 全选整个目录（含未加载分页）的进度。`loaded` 是已并入目录缓存的
    * 可见条目数；后端不提供总数，因此只展示真实已加载量，不伪造百分比。
@@ -446,73 +438,20 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     pageActive,
   });
 
-  // ── 右侧检查器：选择联动 ────────────────────────────────────────────
-  /**
-   * 只接受**当前活动窗格**的上报：旧窗格的晚到回调（或异步竞态）不得覆盖新选择。
-   * 文件选择的权威仍是 store.selection，这里只缓存派生的预览目标。
-   */
-  const handlePreviewSelectionChange = useCallback((snapshot: PreviewSelectionSnapshot) => {
-    if (snapshot.paneId !== useFilesWorkspaceStore.getState().activePaneId) return;
-    setPreviewSelection(snapshot);
-  }, []);
-
-  /** 检查器开关：回收站数据源没有文件预览，明确提示而不是静默切换一个看不见的状态。 */
-  const togglePreviewPane = useCallback(() => {
-    if (sourceRef.current === "recycle") {
-      showToast(t("fw.inspector.filesOnly"), { kind: "info" });
-      return;
-    }
-    store.getState().setPreviewPaneOpen(!store.getState().previewPaneOpen);
-  }, [showToast, store, t]);
-
-  // 内容宽度：内联（分栏）↔ 窄窗抽屉的唯一切换依据。
-  useEffect(() => {
-    const el = rootRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const measure = () => setContainerWidth(el.getBoundingClientRect().width);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  const activePreviewSelection = useMemo(
-    () =>
-      previewSelection && previewSelection.paneId === activePaneId
-        ? previewSelection
-        : emptyPreviewSelection(activePaneId, ""),
-    [previewSelection, activePaneId],
-  );
-  /**
-   * 内嵌检查器渲染器：只交给活动窗格（`SplitRender`/`FilePane` 负责二次判定）。
-   * 宽度按**窗格主体实测宽度**收敛，面板尚未实测时退回容器宽度，两者都没有时用持久化值。
-   * 检查器始终作为窗格主体的右列内嵌，不再有浮层模式；宽度按既有 280 下限 / 720 上限
-   * 与「列表优先 340px」收敛，窗格极窄时也不会浮起遮挡列表。
-   */
-  const renderInspector = useCallback(
-    (availableWidth: number, directory?: InspectorDirectoryOverview, stacked = false) => {
-      const basis = availableWidth > 0 ? availableWidth : containerWidth;
-      return (
-        <FilePreviewPane
-          target={activePreviewSelection.target}
-          summary={activePreviewSelection.summary}
-          directory={directory}
-          width={fitPreviewPaneWidth(previewPaneWidth, basis)}
-          maxWidth={previewPaneMaxWidth(basis)}
-          stacked={stacked}
-          suspended={previewRequest !== null}
-          pageActive={pageActive}
-          onClose={() => store.getState().setPreviewPaneOpen(false)}
-          onOpenWindow={openPreviewFromPanel}
-          onCommitWidth={(width) => store.getState().setPreviewPaneWidth(width)}
-          onNotice={(message, kind) => showToast(message, { kind: kind ?? "info" })}
-        />
-      );
-    },
-    [activePreviewSelection, containerWidth, pageActive, previewPaneWidth, previewRequest, showToast, store, openPreviewFromPanel],
-  );
-  /** 检查器只对「文件」数据源且开关打开时生效；回收站索引视图不挂检查器。 */
-  const inspectorSlot = source === "files" && previewPaneOpen ? renderInspector : undefined;
+  // 检查器选择联动与渲染器集中在 hook（选择权威仍是 store）。
+  const { handlePreviewSelectionChange, togglePreviewPane, inspectorSlot } = usePanelInspector({
+    source,
+    sourceRef,
+    previewSelection,
+    setPreviewSelection,
+    activePaneId,
+    previewPaneOpen,
+    previewPaneWidth,
+    previewRequest,
+    pageActive,
+    rootRef,
+    openPreviewFromPanel,
+  });
 
   // A terminal event can carry the server's job ID before start IPC returns it.
   const unboundTransferStarts = useRef(0);
