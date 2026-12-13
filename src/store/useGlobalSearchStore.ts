@@ -4,7 +4,7 @@
 //! - 输入防抖 220ms（任务书建议 180–250ms）；请求代际 `seq` 保证旧响应不覆盖新结果。
 //! - 弹窗关闭时清理防抖定时器；最近搜索持久化在 localStorage（见 globalSearchBridge）。
 //! - 页面跳转与命令执行交给搜索服务；目标模块只消费切页成功后投递的 pendingLocate。
-//! - 同一弹窗的键盘顺序为句式、命令、数据，写操作仍需二次确认。
+//! - 同一弹窗的键盘顺序为句式、最近搜索（仅空查询）、命令、数据，写操作仍需二次确认。
 
 import { create } from "zustand";
 
@@ -327,13 +327,15 @@ export const useGlobalSearchStore = create<GlobalSearchState>((set, get) => ({
   },
 
   moveActive: (delta) => {
-    // flat 序 = 句式区在前 + 命令组 + 数据结果，与弹窗渲染顺序一致；
+    // flat 序 = 句式区 + 最近搜索（仅空查询）+ 命令组 + 数据结果，与弹窗渲染顺序一致；
     // 命令组只在「全部」分类下展示（与弹窗 showCommands 同一判定）。
-    const { commands, results, activeIndex, activeCategory, phrase } = get();
+    const { commands, results, activeIndex, activeCategory, phrase, query, recent } = get();
     const phraseCount = phraseRowCount(phrase);
+    const recentCount = !query.trim() && recent.length > 0 ? recent.length : 0;
     const cmdCount = activeCategory === "all" ? commands.length : 0;
     const total =
       phraseCount +
+      recentCount +
       cmdCount +
       (results?.groups.reduce((n, g) => n + g.items.length, 0) ?? 0);
     if (total === 0) return;

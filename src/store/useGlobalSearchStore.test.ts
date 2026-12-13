@@ -423,6 +423,44 @@ describe("命令面板（全局搜索内的命令能力层）", () => {
     expect(useGlobalSearchStore.getState().commands.some((c) => c.id === "workflow.w2")).toBe(false);
   });
 
+  it("moveActive 的 flat 序包含最近搜索（仅空查询），有关键词时不占位", () => {
+    useGlobalSearchStore.getState().refreshCommands();
+    const cmdCount = useGlobalSearchStore.getState().commands.length;
+    useGlobalSearchStore.setState({ query: "", recent: ["周报", "验收记录"], activeIndex: 0 });
+    useGlobalSearchStore.getState().moveActive(1);
+    expect(useGlobalSearchStore.getState().activeIndex).toBe(1); // 第二条历史
+    // 最后一条命令之后回绕到第一条历史（不再是回到第一条命令）
+    useGlobalSearchStore.setState({ activeIndex: 2 + cmdCount - 1 });
+    useGlobalSearchStore.getState().moveActive(1);
+    expect(useGlobalSearchStore.getState().activeIndex).toBe(0);
+    // 有关键词时最近搜索不占位：只有一条结果时移动即回绕到 0
+    useGlobalSearchStore.setState({
+      query: "登录",
+      recent: ["周报"],
+      commands: [],
+      activeIndex: 0,
+      results: {
+        query: "登录",
+        total_returned: 1,
+        groups: [
+          {
+            category: "tasks",
+            has_more: false,
+            items: [
+              {
+                id: "t1", category: "tasks", kind: "task", title: "a", subtitle: "",
+                snippet: "", occurred_at: null, status: null, priority: null,
+                target_id: "t1", parent_id: null, workspace_project_id: null,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    useGlobalSearchStore.getState().moveActive(1);
+    expect(useGlobalSearchStore.getState().activeIndex).toBe(0);
+  });
+
   it("moveActive 覆盖命令+数据的统一 flat 序（命令在前）", () => {
     useGlobalSearchStore.getState().refreshCommands(); // 默认命令 > 2 条
     const cmdCount = useGlobalSearchStore.getState().commands.length;

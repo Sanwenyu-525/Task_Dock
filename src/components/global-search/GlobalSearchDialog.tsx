@@ -6,8 +6,9 @@
 //!
 //! - 常挂载组件：open=false 时仅保留快捷键监听，不渲染面板（输入不重挂弹层）。
 //! - 模态：overlayStack（"dialog" 层）+ 焦点陷阱；Escape 先取消二次确认再关窗。
-//! - 下拉：交给 ui/Popover 的 "menu" 层——外部点击收起、Escape 一次收起、
-//!   不锁 Tab 焦点；锚点定位/翻转/边界收敛由基元负责。
+//! - 下拉：外层交给 ui/Popover 的 "menu" 层——外部点击收起、不锁 Tab 焦点；
+//!   武装态（写意图已按过一次 Enter）另注册一层内层 "menu"，让 Escape 先取消
+//!   二次确认、再按一次才收起整层，与底部「Esc 取消确认」的提示保持一致。
 //! - 键盘：↑/↓ 移动选中、Enter 打开、输入框 Ctrl+A/Ctrl+Backspace 走原生编辑语义。
 //! - 命令层（v0.16）：命令分组固定置于数据结果之前（仅「全部」分类下展示），
 //!   flat 选中序 = 命令组在前 + 数据结果在后；Enter 按序号分发到命令或数据结果。
@@ -104,13 +105,23 @@ export function GlobalSearchDialog({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const ime = useImeComposition();
   // 模态：Escape 先取消二次确认（不关窗），没有再关弹窗：一次按键只做一件事。
-  // 下拉：不注册这条 dialog 层——收起语义由 Popover 的 menu 层承担（一次收起），
-  // 外部点击也不会出现「只取消确认、弹层不关」的半截状态。
   useOverlayLayer(
     "dialog",
     open && !dropdown,
     () => {
       if (!disarmPhrase()) closeSearch();
+    },
+    rootRef,
+  );
+  // 下拉形态的武装态同样「一次按键只做一件事」：底部写「Esc 取消确认」，就必须
+  // 第一次只取消确认、保留面板与输入（重新打一遍整句才算真正的绕）。
+  // 注册一层 menu，root 是面板本体——它比 Popover 外壳更内层，Escape 先命中它；
+  // 弹层栈命中即出栈，第二次 Escape 自然落回外层把整层收起。
+  useOverlayLayer(
+    "menu",
+    open && dropdown && phraseArmed !== null,
+    () => {
+      disarmPhrase();
     },
     rootRef,
   );
@@ -122,12 +133,17 @@ export function GlobalSearchDialog({
     [results],
   );
 
-  // flat 键盘序 = 句式区 → 命令组 → 数据结果（与 store.moveActive 同一顺序）。
-  // 命令组只在「全部」分类下展示（选择了数据分类 = 明确的数据检索意图）。
+  // flat 键盘序 = 句式区 → 最近搜索 → 命令组 → 数据结果（与 store.moveActive 同序）。
+  // 命令组只在「全部」分类下展示（选择了数据分类 = 明确的数据检索意图）；
+  // 最近搜索只在空查询时出现——它是「重新发起一次搜索」的入口，必须先能被
+  // 键盘选中（否则键盘用户在这排历史前面只能靠鼠标，等于没有）。
   const phraseCount = phraseRowCount(phrase);
+  const showRecent = !query.trim() && recent.length > 0;
+  const recentRows = showRecent ? recent.length : 0;
   const showCommands = activeCategory === "all" && commands.length > 0;
-  const cmdOffset = phraseCount;
-  const resultOffset = phraseCount + (showCommands ? commands.length : 0);
+  const recentOffset = phraseCount;
+  const cmdOffset = phraseCount + recentRows;
+  const resultOffset = phraseCount + recentRows + (showCommands ? commands.length : 0);
 
   // 帧表近似命中但未解析成功时的模板提示（例：少写空格/用词不在表内）。
   const hints = useMemo(
@@ -144,9 +160,23 @@ export function GlobalSearchDialog({
     phrase.candidates[activeIndex]?.id === phraseArmed;
 
   // 打开时聚焦输入框（焦点陷阱 initial 之外兜底）。
+  // 关窗保留上一次的关键词，重开时把整段选中：直接打字就是重新搜索，
+  // 不必先手动全选/删一遍（否则新输入会接在旧词尾巴上）。
   useEffect(() => {
-    if (open) inputRef.current?.focus();
+    if (!open) return;
+    const el = inputRef.current;
+    if (!el) return;
+    el.focus();
+    if (el.value) el.select();
   }, [open]);
+
+  // 最近搜索在键盘序里排在最前：选中项落在这一组时保持可见（面板可能已滚到别处）。
+  const recentActiveRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (recentRows > 0 && activeIndex < recentRows) {
+      recentActiveRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [activeIndex, recentRows]);
 
   // 下拉层关闭后把焦点归还触发字段：否则焦点随着面板卸载掉到 body，
   // 键盘用户会丢失当前位置。仅当没有别的控件接走焦点时才抢，避免干扰
@@ -183,6 +213,15 @@ export function GlobalSearchDialog({
         activatePhraseRow(activeIndex);
         return;
       }
+      if (activeIndex < cmdOffset) {
+        // 最近搜索：Enter 等于用这条历史重新发起搜索（输入框接住焦点继续编辑）。
+        const keyword = recent[activeIndex - recentOffset];
+        if (keyword) {
+          setQuery(keyword);
+          inputRef.current?.focus();
+        }
+        return;
+      }
       if (showCommands && activeIndex < resultOffset) {
         const cmd = commands[activeIndex - cmdOffset];
         if (cmd) executeCommand(cmd);
@@ -196,7 +235,6 @@ export function GlobalSearchDialog({
 
   if (!open) return null;
 
-  const showRecent = !query.trim() && recent.length > 0;
   const showEmpty =
     !!query.trim() &&
     !loading &&
@@ -245,7 +283,10 @@ export function GlobalSearchDialog({
           aria-label="清空搜索"
           data-tip="清空"
           onClick={() => {
+            // 清空 = 回到默认浏览态：分类也回「全部」，否则停在某个数据分类时
+            // 命令组与示例都不渲染，用户还得再点一次分类才知道下一步能做什么。
             setQuery("");
+            setActiveCategory("all");
             inputRef.current?.focus();
           }}
         >
@@ -366,17 +407,10 @@ export function GlobalSearchDialog({
                 ))}
               </div>
             ) : null}
-            {/* 命令分组：独立于八类数据结果，紧接句式区（可辨识视觉见 CSS）。 */}
-            {showCommands ? (
-              <GlobalSearchCommands
-                commands={commands}
-                activeIndex={activeIndex - cmdOffset}
-                onSelect={executeCommand}
-                onHoverIndex={(i) => setActiveIndex(i + cmdOffset)}
-              />
-            ) : null}
+            {/* 最近搜索：空查询时的「重新发起一次搜索」入口。放在命令组之上——
+                默认命令有十余条，把历史压到列表末尾等于要用户先滚过一整组才看得到。 */}
             {showRecent ? (
-              <div className="gs-recent" aria-label="最近搜索">
+              <div className="gs-recent">
                 <header className="gs-recent-head">
                   <Clock size={13} strokeWidth={2} aria-hidden="true" />
                   <span>最近搜索</span>
@@ -389,17 +423,38 @@ export function GlobalSearchDialog({
                     清除
                   </button>
                 </header>
-                {recent.map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    className="gs-recent-item"
-                    onClick={() => setQuery(r)}
-                  >
-                    {r}
-                  </button>
-                ))}
+                <div className="gs-recent-list" role="listbox" aria-label="最近搜索">
+                  {recent.map((r, i) => {
+                    const active = i === activeIndex - recentOffset;
+                    return (
+                      <button
+                        key={r}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        ref={active ? recentActiveRef : undefined}
+                        className={`gs-recent-item${active ? " active" : ""}`}
+                        onClick={() => {
+                          setQuery(r);
+                          inputRef.current?.focus();
+                        }}
+                        onMouseEnter={() => setActiveIndex(i + recentOffset)}
+                      >
+                        {r}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+            ) : null}
+            {/* 命令分组：独立于八类数据结果，紧接示例条（可辨识视觉见 CSS）。 */}
+            {showCommands ? (
+              <GlobalSearchCommands
+                commands={commands}
+                activeIndex={activeIndex - cmdOffset}
+                onSelect={executeCommand}
+                onHoverIndex={(i) => setActiveIndex(i + cmdOffset)}
+              />
             ) : null}
             {showEmpty ? (
               <div className="gs-state">
@@ -454,6 +509,13 @@ export function GlobalSearchDialog({
             <span>{t("commandPhrases.footer.arm")}</span>
             <span>{t("commandPhrases.footer.disarm")}</span>
           </>
+        ) : phraseArmed !== null ? (
+          // 武装在别的候选上（鼠标移开/改了选中）：Enter 是重新预览该行，
+          // Esc 仍然取消那次确认——键位说明按真实行为写，不留「说一套做一套」。
+          <>
+            <span>{t("commandPhrases.footer.preview")}</span>
+            <span>{t("commandPhrases.footer.disarm")}</span>
+          </>
         ) : phrase && phrase.kind !== "query" ? (
           <>
             <span>{t("commandPhrases.footer.preview")}</span>
@@ -462,7 +524,14 @@ export function GlobalSearchDialog({
         ) : (
           <>
             <span>↑↓ 选择</span>
-            <span>Enter {phrase ? t("commandPhrases.footer.locate") : "打开"}</span>
+            <span>
+              Enter{" "}
+              {phrase
+                ? t("commandPhrases.footer.locate")
+                : !query.trim() && recentRows > 0
+                  ? "执行"
+                  : "打开"}
+            </span>
             <span>Esc 关闭</span>
           </>
         )}

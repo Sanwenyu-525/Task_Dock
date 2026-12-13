@@ -411,6 +411,12 @@
     padding: 2px var(--space-1);
   }
 
+  .gs-recent-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
   .gs-recent-head {
     display: flex;
     align-items: center;
@@ -450,7 +456,8 @@
     white-space: nowrap;
   }
 
-  .gs-recent-item:hover {
+  .gs-recent-item:hover,
+  .gs-recent-item.active {
     background: var(--color-bg-hover);
   }
 

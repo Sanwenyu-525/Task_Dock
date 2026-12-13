@@ -120,6 +120,26 @@ describe("弹窗渲染", () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it("清空 = 回到默认浏览态：分类同时回到「全部」", () => {
+    useGlobalSearchStore.setState({ open: true, query: "登录", activeCategory: "tasks" });
+    render(<GlobalSearchDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "清空搜索" }));
+    expect(useGlobalSearchStore.getState().activeCategory).toBe("all");
+    // 命令组随之回来（否则停在数据分类的空面板只剩一句「输入关键词开始搜索」）
+    expect(document.querySelector(".gs-commands")).toBeTruthy();
+  });
+
+  it("重开保留关键词时整段选中：直接打字就是替换，不用先手动全选", async () => {
+    useGlobalSearchStore.setState({ open: false, query: "登录" });
+    render(<GlobalSearchDialog />);
+    useGlobalSearchStore.setState({ open: true });
+    const input = (await screen.findByRole("textbox", { name: "搜索关键词" })) as HTMLInputElement;
+    await waitFor(() => {
+      expect(input.selectionStart).toBe(0);
+      expect(input.selectionEnd).toBe(2);
+    });
+  });
+
   it("关闭按钮：关闭弹窗（R13）", () => {
     useGlobalSearchStore.setState({ open: true, query: "" });
     render(<GlobalSearchDialog />);
@@ -290,7 +310,7 @@ describe("命令面板（与数据结果同弹窗、独立分组）", () => {
     useUiStore.setState({ tab: "tasks", toasts: [], toast: null, quickAddToken: 0 });
   });
 
-  it("空查询渲染默认命令列表：独立分组头 + 命令条目，最近搜索跟在后面", () => {
+  it("空查询：最近搜索排在命令组之前（历史不必先滚过一整组命令）", () => {
     useGlobalSearchStore.setState({ open: true, query: "", recent: ["历史搜索词"] });
     useGlobalSearchStore.getState().refreshCommands();
     render(<GlobalSearchDialog />);
@@ -298,13 +318,48 @@ describe("命令面板（与数据结果同弹窗、独立分组）", () => {
     // 默认列表：新建任务 / 创建提醒在列
     expect(document.querySelector('[data-gs-cmd-id="create.task"]')).toBeTruthy();
     expect(document.querySelector('[data-gs-cmd-id="create.reminder"]')).toBeTruthy();
-    // DOM 顺序：命令组在最近搜索之前
+    // DOM 顺序：最近搜索在命令组之前
     const body = document.querySelector(".gs-body")!;
-    const cmdIdx = body.querySelector(".gs-commands")!.compareDocumentPosition(
-      body.querySelector(".gs-recent")!,
+    const recentFirst = body.querySelector(".gs-recent")!.compareDocumentPosition(
+      body.querySelector(".gs-commands")!,
     );
     // eslint-disable-next-line no-bitwise
-    expect(cmdIdx & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(recentFirst & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("最近搜索进入 flat 键盘序：↑↓ 可选中，Enter 用该历史重新搜索", () => {
+    useGlobalSearchStore.setState({
+      open: true,
+      query: "",
+      recent: ["周报", "验收记录"],
+    });
+    useGlobalSearchStore.getState().refreshCommands();
+    render(<GlobalSearchDialog />);
+    const mask = document.querySelector(".gs-mask")!;
+    // 序号 0 = 第一条历史（视觉上也是第一行）
+    expect(useGlobalSearchStore.getState().activeIndex).toBe(0);
+    expect(document.querySelector('[role="listbox"][aria-label="最近搜索"] [aria-selected="true"]')?.textContent).toBe("周报");
+    fireEvent.keyDown(mask, { key: "ArrowDown" });
+    expect(useGlobalSearchStore.getState().activeIndex).toBe(1);
+    fireEvent.keyDown(mask, { key: "Enter" });
+    expect(useGlobalSearchStore.getState().query).toBe("验收记录");
+    // 填词后焦点留在输入框，直接接着编辑
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "搜索关键词" }));
+  });
+
+  it("命令组仍可从最近搜索之后继续移动（序号不串位）", () => {
+    useGlobalSearchStore.setState({ open: true, query: "", recent: ["周报"] });
+    useGlobalSearchStore.getState().refreshCommands();
+    const cmdCount = useGlobalSearchStore.getState().commands.length;
+    render(<GlobalSearchDialog />);
+    const mask = document.querySelector(".gs-mask")!;
+    useGlobalSearchStore.setState({ activeIndex: 1 }); // 第一条命令（最近搜索占 0）
+    fireEvent.keyDown(mask, { key: "ArrowDown" });
+    expect(useGlobalSearchStore.getState().activeIndex).toBe(2);
+    // 回绕到头 = 最近搜索
+    useGlobalSearchStore.setState({ activeIndex: cmdCount });
+    fireEvent.keyDown(mask, { key: "ArrowDown" });
+    expect(useGlobalSearchStore.getState().activeIndex).toBe(0);
   });
 
   it("空查询且存在命令/最近搜索时仍展示句式示例（不依赖空态）", () => {
@@ -505,6 +560,38 @@ describe("下拉形态（工作台顶栏锚点）", () => {
     openWithResults();
     const anchorRef = mountAnchor();
     render(<GlobalSearchDialog anchorRef={anchorRef} />);
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    expect(useGlobalSearchStore.getState().open).toBe(false);
+  });
+
+  it("武装态 Escape 先取消二次确认（不收起），再按一次才收起", () => {
+    useGlobalSearchStore.setState({
+      open: true,
+      query: "把 交周报 标记完成",
+      phrase: {
+        kind: "complete",
+        target: "交周报",
+        candidates: [{ id: "t1", title: "交周报", dueAt: null, priority: 2 }],
+        dueAt: null,
+        dateOnly: false,
+        priority: null,
+      },
+      phraseArmed: "t1",
+    });
+    const anchorRef = mountAnchor();
+    render(<GlobalSearchDialog anchorRef={anchorRef} />);
+    // 底部写的是「Esc 取消确认」：第一次 Escape 就必须只做这件事
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    expect(useGlobalSearchStore.getState().open).toBe(true);
+    expect(useGlobalSearchStore.getState().phraseArmed).toBeNull();
+    // 输入与面板都还在原位（不用重打整句）
+    expect(useGlobalSearchStore.getState().query).toBe("把 交周报 标记完成");
+    expect(document.querySelector(".gs-dropdown-panel")).toBeTruthy();
+    // 第二次才收起整层
     document.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
