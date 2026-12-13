@@ -13,7 +13,6 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
-  type MouseEvent as ReactMouseEvent,
 } from "react";
 import {
   X,
@@ -48,7 +47,6 @@ import {
   loadMore,
   invalidateDirs,
   reloadIfChanged,
-  getDirState,
   PAGING_STALLED,
 } from "../../lib/filesWorkspace/dirCache";
 import {
@@ -114,10 +112,10 @@ import {
   shouldStackPreviewPane,
   type InspectorDirectoryOverview,
 } from "../../lib/filesWorkspace/previewLayout";
-import { useFilesWorkspaceStore, tabTitle, type FolderTab } from "../../store/useFilesWorkspaceStore";
+import { useFilesWorkspaceStore, type FolderTab } from "../../store/useFilesWorkspaceStore";
 import { useUiStore } from "../../store/useUiStore";
 import { hasOverlay } from "../../lib/overlayStack";
-import { buildFileContextMenu, type FileMenuContext, type FileMenuSource, type FileMenuTransferTarget, type NewFileTemplate } from "./fileContextMenu";
+import { buildFileContextMenu, type FileMenuSource, type FileMenuTransferTarget, type NewFileTemplate } from "./fileContextMenu";
 
 import {
   POLL_INTERVAL_MS,
@@ -143,6 +141,7 @@ import { usePaneDirectory } from "./pane/usePaneDirectory";
 import { usePaneFullDirSearch } from "./pane/usePaneFullDirSearch";
 import { usePaneDragStart } from "./pane/usePaneDragStart";
 import { buildSelectionMoreMenu } from "./pane/paneSelectionMoreMenu";
+import { usePaneContextMenu } from "./pane/usePaneContextMenu";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -254,10 +253,6 @@ export default function FilePane({
   const dialogNameRef = useRef<HTMLInputElement | null>(null);
   /** Ctrl+L 进入编辑态时全选路径；鼠标点击进入不强制全选（02 §2.2）。 */
   const selectAllOnOpenRef = useRef(false);
-  const [menu, setMenu] = useState<FileMenuContext | null>(null);
-  const menuSessionRef = useRef(0);
-  /** 空态窗格专用右键菜单位置：与正常目录的 menu 分离，避免两套菜单互相污染。 */
-  const [emptyMenu, setEmptyMenu] = useState<{ x: number; y: number } | null>(null);
   const [dialog, setDialog] = useState<PendingOp | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const [dialogInput, setDialogInput] = useState("");
@@ -1686,105 +1681,33 @@ export default function FilePane({
   };
   // 粘贴菜单项可用性：内部剪贴板非空，或系统侧可能/确认有文件（未知时乐观可用）。
   const pasteMenuEnabled = Boolean(fwClipboard) || sysFilesHint !== false;
-  const menuPathIndex = useRef<{ dir: string; listing: readonly FsEntry[]; paths: Set<string> } | null>(null);
-  const indexMenuListing = (dir: string, listing: readonly FsEntry[]) => {
-    const previous = menuPathIndex.current;
-    if (previous?.listing === listing && previous.dir === dir) return previous.paths;
-    const paths = new Set(listing.map((item) => normalizePath(joinPath(dir, item.name)).toLowerCase()));
-    menuPathIndex.current = { dir, listing, paths };
-    return paths;
-  };
-
-  const captureMenu = (e: ReactMouseEvent, entry: FsEntry | null) => {
-    const current = store.getState();
-    const source = namingSource();
-    if (!source) return;
-    const paths = [...(current.selection[paneId]?.paths ?? [])];
-    const target = e.target as HTMLElement;
-    const listedPaths = indexMenuListing(source.dir, dirState?.listing ?? []);
-    const focusTarget = target.closest<HTMLElement>("[data-fw-path]") ?? bodyRef.current;
-    // 文件行沿用列表 roving focus；临时 -1 只用于菜单关闭后的程序式恢复。
-    if (focusTarget && !focusTarget.hasAttribute("tabindex")) focusTarget.tabIndex = -1;
-    const targets = Object.entries(current.panes).flatMap(([targetPaneId, item]) => {
-      const targetTab = item.tabs.find((candidate) => candidate.tabId === item.activeTabId);
-      return targetPaneId !== paneId && targetTab?.path ? [{
-        kind: "pane" as const, paneId: targetPaneId, tabId: targetTab.tabId,
-        dir: targetTab.path, label: tabTitle(targetTab),
-      }] : [];
-    });
-    setEmptyMenu(null);
-    setMenu({ id: ++menuSessionRef.current, x: e.clientX, y: e.clientY, source, projectIdentity, entry: entry ? { ...entry } : null,
-      selection: paths, targets, focusTarget,
-      knownPaths: paths.filter((path) => listedPaths.has(normalizePath(path).toLowerCase())),
-    });
-  };
-
-  const onEntryContextMenu = (e: ReactMouseEvent, entry: FsEntry) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const path = joinPath(dirPath, entry.name);
-    const current = store.getState().selection[paneId]?.paths ?? [];
-    if (!current.includes(path)) store.getState().setSelection(paneId, [path], path);
-    setFocusedPath(path);
-    store.getState().setActivePane(paneId);
-    probeSysFiles();
-    captureMenu(e, entry);
-  };
-
-  /** 空白菜单保留选区，但所有目录动作只使用 source.dir。 */
-  const openBlankContextMenu = (e: ReactMouseEvent) => {
-    e.preventDefault();
-    store.getState().setActivePane(paneId);
-    probeSysFiles();
-    captureMenu(e, null);
-  };
-  const onBodyContextMenu = (e: ReactMouseEvent) => {
-    if ((e.target as HTMLElement).closest("[data-fw-path]")) return;
-    openBlankContextMenu(e);
-  };
-  const onEmptyContextMenu = (e: ReactMouseEvent) => {
-    e.preventDefault();
-    store.getState().setActivePane(paneId);
-    setMenu(null);
-    setEmptyMenu({ x: e.clientX, y: e.clientY });
-  };
-
-  const menuIsCurrent = (context: FileMenuContext) => {
-    const current = store.getState();
-    const source = context.source;
-    const currentPane = current.panes[source.paneId];
-    const currentTab = currentPane?.tabs.find((item) => item.tabId === source.tabId);
-    if (!menuAvailableRef.current || context.projectIdentity !== projectIdentityRef.current || current.stateKey !== source.stateKey || current.activePaneId !== source.paneId ||
-      currentPane?.activeTabId !== source.tabId || !currentTab || !samePath(currentTab.path, source.dir)) return false;
-    const paths = current.selection[source.paneId]?.paths ?? [];
-    if (paths.length !== context.selection.length || paths.some((path, index) => path !== context.selection[index])) return false;
-    if (context.targets.some((target) => {
-      const targetPane = current.panes[target.paneId];
-      const targetTab = targetPane?.tabs.find((item) => item.tabId === target.tabId);
-      return targetPane?.activeTabId !== target.tabId || !targetTab || !samePath(targetTab.path, target.dir);
-    })) return false;
-    const listing = getDirState(source.dir, currentTab.showHidden).listing;
-    if (!listing) return true;
-    const listedPaths = indexMenuListing(source.dir, listing);
-    return context.knownPaths.every((path) => listedPaths.has(normalizePath(path).toLowerCase()));
-  };
-
-  useEffect(() => {
-    if (!menu) {
-      menuPathIndex.current = null;
-      return;
-    }
-    const invalidate = () => { if (!menuIsCurrent(menu)) setMenu(null); };
-    invalidate();
-    return store.subscribe(invalidate);
-  }, [menu, store]);
-  useEffect(() => {
-    if (menu && (!pageActive || layoutEditMode || !menuIsCurrent(menu))) setMenu(null);
-    if (!pageActive || layoutEditMode) setEmptyMenu(null);
-  }, [menu, pageActive, layoutEditMode, workspaceScope, projectIdentity, dirState?.listing]);
-  useEffect(() => {
-    setEmptyMenu(null);
-  }, [workspaceScope, projectIdentity, activeTabId, dirPath, isActivePane]);
+  const {
+    menu,
+    setMenu,
+    emptyMenu,
+    setEmptyMenu,
+    onEntryContextMenu,
+    openBlankContextMenu,
+    onBodyContextMenu,
+    onEmptyContextMenu,
+    menuIsCurrent,
+  } = usePaneContextMenu({
+    paneId,
+    namingSource,
+    listing: dirState?.listing,
+    bodyRef,
+    projectIdentity,
+    projectIdentityRef,
+    menuAvailableRef,
+    probeSysFiles,
+    pageActive,
+    layoutEditMode,
+    workspaceScope,
+    activeTabId,
+    dirPath,
+    isActivePane,
+    setFocusedPath,
+  });
 
   const exportingSystemFiles = useRef(false);
   const exportSystemFiles = async (paths: string[]) => {
