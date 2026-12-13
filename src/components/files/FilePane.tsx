@@ -31,7 +31,7 @@ import { useWindowsNewMenu } from "./useWindowsNewMenu";
 import { useLocale } from "../../hooks/useLocale";
 import { errorMessage } from "../../lib/errors";
 import { copyText } from "../../lib/clipboard";
-import { exportPathsToSystemClipboard, supportsExplorerFileExport } from "../../lib/filesWorkspace/systemFileClipboard";
+import { exportPathsToSystemClipboard } from "../../lib/filesWorkspace/systemFileClipboard";
 import {
   classifyAddressInput,
   terminalSuggestions,
@@ -86,7 +86,6 @@ import {
   getFwDragState,
   getFwClipboard,
   setFwClipboard,
-  clearFwClipboard,
   useFwClipboard,
   type FwDropZone,
 } from "../../lib/filesWorkspace/interactions";
@@ -94,9 +93,7 @@ import {
   fsDeleteJobStart,
   fsOpen,
   fsOpenTerminal,
-  fsOpenWith,
   fsReveal,
-  fsShowProperties,
   fsStat,
   fsCreateDir,
   fsCreateFile,
@@ -115,7 +112,7 @@ import {
 import { useFilesWorkspaceStore, type FolderTab } from "../../store/useFilesWorkspaceStore";
 import { useUiStore } from "../../store/useUiStore";
 import { hasOverlay } from "../../lib/overlayStack";
-import { buildFileContextMenu, type FileMenuSource, type FileMenuTransferTarget, type NewFileTemplate } from "./fileContextMenu";
+import { type FileMenuSource, type FileMenuTransferTarget, type NewFileTemplate } from "./fileContextMenu";
 
 import {
   POLL_INTERVAL_MS,
@@ -142,6 +139,7 @@ import { usePaneFullDirSearch } from "./pane/usePaneFullDirSearch";
 import { usePaneDragStart } from "./pane/usePaneDragStart";
 import { buildSelectionMoreMenu } from "./pane/paneSelectionMoreMenu";
 import { usePaneContextMenu } from "./pane/usePaneContextMenu";
+import { buildPaneMenuItems } from "./pane/paneContextMenuItems";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -1765,57 +1763,35 @@ export default function FilePane({
   );
   const menuItems = useMemo(() => {
     if (!menu || !tab) return [];
-    const context = menu;
-    const paths = [...context.selection];
-    const source = context.source;
-    const entryPath = context.entry ? joinPath(source.dir, context.entry.name) : source.dir;
-    const target = context.entry?.kind === "dir" ? entryPath : source.dir;
-    const guard = (action: () => unknown) => () => {
-      if (!menuIsCurrent(context)) {
-        setMenu(null);
-        showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
-        return;
-      }
-      action();
-    };
-    return buildFileContextMenu({
-      context, tab, t, pasteEnabled: pasteMenuEnabled,
-      cutCount: fwClipboard?.mode === "cut" ? fwClipboard.paths.length : 0,
-      systemExportSupported: supportsExplorerFileExport(), systemExportBusy: exportingSystemFiles.current,
-      compareEnabled: totalPanes > 1,
+    return buildPaneMenuItems({
+      context: menu,
+      tab,
+      t,
+      paneId,
+      pasteEnabled: pasteMenuEnabled,
+      fwClipboard,
+      exportingSystemFiles,
+      totalPanes,
       canUndoDelete,
-      archiveItems: archive.menuItems(paths, source, context.entry?.kind === "file"),
+      archiveMenuItems: archive.menuItems,
       windowsNewItems,
       windowsNewStatus,
-      actions: {
-        undoDelete: guard(undoDelete),
-        open: guard(() => context.entry?.kind === "dir" ? store.getState().openInPane(paneId, entryPath, "replace")
-          : runFileSystemAction(t("fw.menu.open"), () => fsOpen(entryPath))),
-        openWith: guard(() => runFileSystemAction(t("fw.menu.openWith"), () => fsOpenWith(entryPath))),
-        preview: guard(() => previewSelected(paths)),
-        clipboard: (mode) => guard(() => {
-          setFwClipboard({ mode, paths, sourcePaneId: source.paneId });
-          showToast(t(mode === "copy" ? "fw.report.clipCopy" : "fw.report.clipCut", { count: paths.length }), { kind: "info" });
-        })(),
-        exportSystem: guard(() => void exportSystemFiles(paths)),
-        copyText: (text) => guard(() => void copyText(text).then((ok) => showToast(ok
-          ? t("fw.menu.copyTextSuccess", { count: context.entry ? paths.length : 1 }) : t("fw.quick.copyFailed"), { kind: ok ? "success" : "error" })))(),
-        transfer: (effect, destination) => guard(() => requestCrossPane(effect, paths, destination, source))(),
-        rename: guard(() => openNameDialog("rename", context.entry?.name ?? "", entryPath, source)),
-        batchRename: guard(() => batchRenameSelected(paths)),
-        compare: guard(() => window.dispatchEvent(new CustomEvent(FW_EVENT.compare, { detail: { paneId: source.paneId, paths } }))),
-        shelf: guard(() => void sendToShelf(paths)),
-        terminal: (kind) => guard(() => void launchTerminalAt(target, kind))(),
-        reveal: guard(() => runFileSystemAction(t("fw.menu.reveal"), () => fsReveal(entryPath))),
-        details: guard(() => void openProps(entryPath)),
-        nativeProps: guard(() => runFileSystemAction(t("fw.menu.nativeProps"), () => fsShowProperties(entryPath))),
-        delete: (permanent) => guard(() => requestDelete(paths, permanent))(),
-        paste: guard(() => window.dispatchEvent(new CustomEvent(FW_EVENT.transferTo, { detail: { targetDir: context.entry ? entryPath : source.dir } }))),
-        cancelCut: guard(clearFwClipboard),
-        create: (template) => guard(() => createFromTemplate(template, source))(),
-        refresh: guard(() => void refreshActiveDir()),
-        patchTab: (patch) => guard(() => store.getState().patchTab(source.paneId, source.tabId, patch))(),
-      },
+      menuIsCurrent,
+      setMenu,
+      showToast,
+      undoDelete,
+      runFileSystemAction,
+      previewSelected,
+      exportSystemFiles,
+      requestCrossPane: (effect, paths, target, source) => requestCrossPane(effect, paths, target, source),
+      openNameDialog,
+      batchRenameSelected,
+      sendToShelf,
+      launchTerminalAt,
+      openProps,
+      requestDelete,
+      createFromTemplate,
+      refreshActiveDir,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menu, tab, fwClipboard, sysFilesHint, locale, t, refreshActiveDir, launchTerminalAt, archive.status, archive.dialog.pending, canUndoDelete, undoDelete, requestDelete, windowsNewItems, windowsNewStatus]);
