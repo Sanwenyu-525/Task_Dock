@@ -17,7 +17,6 @@ import {
 } from "react";
 import {
   ArrowLeftRight,
-  RotateCcw,
   X,
   MoreHorizontal,
   FolderOpen,
@@ -161,6 +160,7 @@ import PaneAddressBar from "./pane/PaneAddressBar";
 import PaneToolbar from "./pane/PaneToolbar";
 import PaneHeader, { PaneClosePrompt } from "./pane/PaneHeader";
 import PaneSelectionActions from "./pane/PaneSelectionActions";
+import PaneNoticeBanners from "./pane/PaneNoticeBanners";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -2425,86 +2425,22 @@ export default function FilePane({
           不再作为工作区右侧的独立列；只有活动窗格拿到检查器实例。 */}
       <div className={`fw-pane-body${stackInspector ? " is-inspector-stacked" : ""}`} ref={bodyRef}>
         <div className="fw-pane-content">
-          {/* 分页停滞警示：不阻断列表与已有操作，仅提示目录未读完、可刷新重试。 */}
-          {pagingStalled && (
-            <div className="fw-paging-stalled" role="status" aria-live="polite">
-              <span className="fw-paging-stalled-text">{t("fw.status.pagingStalled")}</span>
-              <button
-                type="button"
-                className="fw-paging-stalled-refresh"
-                onClick={() => void refreshActiveDir()}
-                data-tip={t("fw.pane.refresh")}
-              >
-                <RotateCcw size={12} aria-hidden="true" />
-                {t("fw.menu.refresh")}
-              </button>
-            </div>
-          )}
-
-          {/* 完整目录搜索状态：进行中给进度与取消；不完整/失败如实提示，绝不静默截断。 */}
-          {(searchRunning || searchIncomplete || searchFailed) && (
-            <div className="fw-paging-stalled" role="status" aria-live="polite">
-              <span className="fw-paging-stalled-text">
-                {searchFailed
-                  ? locale.startsWith("zh")
-                    ? `搜索未完成：${paneSearch.error ?? ""}`
-                    : `Search incomplete: ${paneSearch.error ?? ""}`
-                  : searchRunning
-                    ? locale.startsWith("zh")
-                      ? `正在搜索完整目录… 已扫描 ${paneSearch.scanned.toLocaleString()} 项`
-                      : `Searching the full folder… ${paneSearch.scanned.toLocaleString()} scanned`
-                    : locale.startsWith("zh")
-                      ? paneSearch.truncated
-                        ? `搜索结果不完整：已达到 ${paneSearch.hitCount.toLocaleString()} 条上限或目录未读完，请缩小搜索范围`
-                        : `搜索结果不完整：${paneSearch.failedDirs} 个目录读取失败`
-                      : paneSearch.truncated
-                        ? `Incomplete results: reached ${paneSearch.hitCount.toLocaleString()} limit or folder not fully read`
-                        : `Incomplete results: ${paneSearch.failedDirs} folders failed to read`}
-              </span>
-              <button
-                type="button"
-                className="fw-paging-stalled-refresh"
-                onClick={() => {
-                  if (searchFailed) setPaneSearchRetry((value) => value + 1);
-                  else clearFilters();
-                }}
-              >
-                {searchFailed
-                  ? t("common.retry")
-                  : locale.startsWith("zh")
-                    ? "取消搜索"
-                    : "Cancel search"}
-              </button>
-            </div>
-          )}
-
-          {/* 达到前端安全上限：已加载内容保持不变，提供完整目录搜索入口。 */}
-          {limitReached && (
-            <div className="fw-paging-stalled" role="status" aria-live="polite">
-              <span className="fw-paging-stalled-text">
-                {locale.startsWith("zh")
-                  ? `已加载 ${(dirState?.listing?.length ?? DIR_LOAD_MAX_ENTRIES).toLocaleString()} 项，达到前端安全上限；已加载内容保持不变，请用搜索查找其余文件。`
-                  : `Loaded ${(dirState?.listing?.length ?? DIR_LOAD_MAX_ENTRIES).toLocaleString()} entries (frontend limit); loaded items are kept — use search for the rest.`}
-              </span>
-              <button
-                type="button"
-                className="fw-paging-stalled-refresh"
-                onClick={() => searchInputRef.current?.focus()}
-              >
-                {locale.startsWith("zh") ? "搜索完整目录" : "Search this folder"}
-              </button>
-            </div>
-          )}
-
-          {/* 手动刷新失败：保留已有列表，行内给出错误与重试（不整块报错、不变空目录）。 */}
-          {refreshNote?.kind === "error" && (
-            <div className="fw-refresh-error" role="alert">
-              <span className="fw-refresh-error-text">{t("fw.refresh.failed", { error: refreshNote.error })}</span>
-              <button type="button" className="btn sm" onClick={() => void refreshActiveDir()}>
-                {t("common.retry")}
-              </button>
-            </div>
-          )}
+          <PaneNoticeBanners
+            pagingStalled={Boolean(pagingStalled)}
+            onRefresh={() => void refreshActiveDir()}
+            searchRunning={searchRunning}
+            searchIncomplete={searchIncomplete}
+            searchFailed={searchFailed}
+            paneSearch={paneSearch}
+            locale={locale}
+            onRetrySearch={() => setPaneSearchRetry((value) => value + 1)}
+            onCancelSearch={clearFilters}
+            limitReached={Boolean(limitReached)}
+            loadedCount={dirState?.listing?.length ?? DIR_LOAD_MAX_ENTRIES}
+            onFocusSearch={() => searchInputRef.current?.focus()}
+            refreshError={refreshNote?.kind === "error" ? refreshNote.error : null}
+            onRetryRefresh={() => void refreshActiveDir()}
+          />
 
           {/* 分页读取失败：列表保留已加载条目（与「确实没有结果」区分），提供重试。 */}
           {refreshNote?.kind !== "error" &&
