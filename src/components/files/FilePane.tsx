@@ -19,17 +19,14 @@ import {
   ArrowLeftRight,
   RotateCcw,
   X,
-  Eye,
   MoreHorizontal,
   FolderOpen,
   FolderPlus,
   Copy,
   Move,
-  Send,
   ClipboardCopy,
   ExternalLink,
   GitCompare,
-  ListChecks,
   Info,
   Pencil,
   Trash2,
@@ -163,6 +160,7 @@ import PaneEmptyState from "./pane/PaneEmptyState";
 import PaneAddressBar from "./pane/PaneAddressBar";
 import PaneToolbar from "./pane/PaneToolbar";
 import PaneHeader, { PaneClosePrompt } from "./pane/PaneHeader";
+import PaneSelectionActions from "./pane/PaneSelectionActions";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -2750,151 +2748,35 @@ export default function FilePane({
             {t("fw.status.selected", { count: selectedPaths.length })}
           </span>
           <span className="fw-selection-divider" aria-hidden="true" />
-          {editKind && editEntry && (
-            <button
-              type="button"
-              className="fw-selection-btn"
-              aria-label={t(editKind === "external" ? "fw.action.editExternal" : "fw.action.edit")}
-              data-tip={t(editKind === "external" ? "fw.action.editExternal" : "fw.action.edit")}
-              onClick={() => {
-                if (editKind === "external") {
-                  onEntryActivate(editEntry);
-                  return;
-                }
-                const files = visibleEntries.flatMap<FileEditorTarget>((entry) => {
-                  const kind = fileEditKind(entry);
-                  return kind === "text" || kind === "docx" ? [{ path: joinPath(dirPath, entry.name), kind }] : [];
-                });
-                setEditorRequest({ requestId: crypto.randomUUID(), path: selectedPaths[0], kind: editKind, files });
-              }}
-            >
-              <Pencil size={13} aria-hidden="true" />
-              <span>{t(editKind === "external" ? "fw.action.editExternal" : "fw.action.edit")}</span>
-            </button>
-          )}
-
-          {selectedPaths.length === 1 && !renderInspector && (
-            <>
-              <button
-                type="button"
-                className="fw-selection-btn"
-                aria-label={t("fw.action.open")}
-                onClick={openSelected}
-                data-tip={t("fw.action.open")}
-              >
-                <FolderOpen size={13} aria-hidden="true" />
-                <span>{t("fw.action.open")}</span>
-              </button>
-              <button
-                type="button"
-                className="fw-selection-btn"
-                aria-label={t("fw.action.preview")}
-                disabled={selectedEntries[0]?.kind === "dir"}
-                onClick={() => previewSelected()}
-                data-tip={t("fw.action.preview")}
-              >
-                <Eye size={13} aria-hidden="true" />
-                <span>{t("fw.action.preview")}</span>
-              </button>
-              <button
-                type="button"
-                className="fw-selection-btn"
-                aria-label={t("fw.action.reveal")}
-                onClick={() => void revealSelected()}
-                data-tip={t("fw.action.reveal")}
-              >
-                <ExternalLink size={13} aria-hidden="true" />
-                <span>{t("fw.action.reveal")}</span>
-              </button>
-              <button
-                type="button"
-                className="fw-selection-btn"
-                aria-label={t("fw.action.copyPath")}
-                onClick={() => void copySelectedPaths()}
-                data-tip={t("fw.action.copyPath")}
-              >
-                <ClipboardCopy size={13} aria-hidden="true" />
-                <span>{t("fw.action.copyPath")}</span>
-              </button>
-              <button
-                type="button"
-                className="fw-selection-btn"
-                aria-label={t("fw.action.toShelf")}
-                onClick={() => void sendToShelf(selectedPaths)}
-                data-tip={t("fw.action.toShelf")}
-              >
-                <Send size={13} aria-hidden="true" />
-                <span>{t("fw.action.toShelf")}</span>
-              </button>
-            </>
-          )}
-
-          {selectedPaths.length > 1 && (
-            <>
-              <button
-                type="button"
-                className="fw-selection-btn"
-                aria-label={t("fw.action.copy")}
-                onClick={() => putSelectionOnClipboard("copy")}
-                data-tip={t("fw.action.copy")}
-              >
-                <Copy size={13} aria-hidden="true" />
-                <span>{t("fw.action.copy")}</span>
-              </button>
-              <button
-                type="button"
-                className="fw-selection-btn"
-                aria-label={t("fw.action.cut")}
-                onClick={() => putSelectionOnClipboard("cut")}
-                data-tip={t("fw.action.cut")}
-              >
-                <Move size={13} aria-hidden="true" />
-                <span>{t("fw.action.cut")}</span>
-              </button>
-              {totalPanes > 1 && (
-                <button
-                  type="button"
-                  className="fw-selection-btn"
-                  aria-label={t("fw.action.moveTo")}
-                  onClick={() => requestCrossPane("move")}
-                  data-tip={t("fw.action.moveTo")}
-                >
-                  <ArrowLeftRight size={13} aria-hidden="true" />
-                  <span>{t("fw.action.moveTo")}</span>
-                </button>
-              )}
-              <button
-                type="button"
-                className="fw-selection-btn is-danger"
-                aria-label={t("fw.action.delete")}
-                onClick={requestDeleteSelected}
-                data-tip={t("fw.action.delete")}
-              >
-                <Trash2 size={13} aria-hidden="true" />
-                <span>{t("fw.action.delete")}</span>
-              </button>
-              <button
-                type="button"
-                className="fw-selection-btn"
-                aria-label={t("fw.action.batchRename")}
-                onClick={() => batchRenameSelected()}
-                data-tip={t("fw.action.batchRename")}
-              >
-                <ListChecks size={13} aria-hidden="true" />
-                <span>{t("fw.action.batchRename")}</span>
-              </button>
-              <button
-                type="button"
-                className="fw-selection-btn"
-                aria-label={t("fw.action.toShelf")}
-                onClick={() => void sendToShelf(selectedPaths)}
-                data-tip={t("fw.action.toShelf")}
-              >
-                <Send size={13} aria-hidden="true" />
-                <span>{t("fw.action.toShelf")}</span>
-              </button>
-            </>
-          )}
+          <PaneSelectionActions
+            editKind={editKind}
+            hasEditableEntry={Boolean(editEntry)}
+            single={selectedPaths.length === 1}
+            multiple={selectedPaths.length > 1}
+            singleIsDir={selectedEntries[0]?.kind === "dir"}
+            hideOpenPreview={Boolean(renderInspector)}
+            totalPanes={totalPanes}
+            onEdit={() => {
+              if (editKind === "external") {
+                if (editEntry) onEntryActivate(editEntry);
+                return;
+              }
+              const files = visibleEntries.flatMap<FileEditorTarget>((entry) => {
+                const kind = fileEditKind(entry);
+                return kind === "text" || kind === "docx" ? [{ path: joinPath(dirPath, entry.name), kind }] : [];
+              });
+              setEditorRequest({ requestId: crypto.randomUUID(), path: selectedPaths[0], kind: editKind === "docx" ? "docx" : "text", files });
+            }}
+            onOpen={openSelected}
+            onPreview={() => previewSelected()}
+            onReveal={() => void revealSelected()}
+            onCopyPath={() => void copySelectedPaths()}
+            onSendToShelf={() => void sendToShelf(selectedPaths)}
+            onPutClipboard={(mode) => putSelectionOnClipboard(mode)}
+            onCrossPane={(mode) => requestCrossPane(mode)}
+            onDeleteSelected={requestDeleteSelected}
+            onBatchRename={() => batchRenameSelected()}
+          />
 
           <span className="fw-selection-spacer" aria-hidden="true" />
 
