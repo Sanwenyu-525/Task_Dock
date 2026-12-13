@@ -22,7 +22,6 @@ import {
   ArrowUp,
   ArrowUpDown,
   ChevronDown,
-  ChevronRight,
   List as ListIcon,
   LayoutGrid,
   Plus,
@@ -161,7 +160,6 @@ import { hasOverlay } from "../../lib/overlayStack";
 import { buildFileContextMenu, type FileMenuContext, type FileMenuSource, type FileMenuTransferTarget, type NewFileTemplate } from "./fileContextMenu";
 
 import {
-  ADDRESS_ERROR_KEYS,
   DRAG_THRESHOLD_PX,
   IDLE_PANE_SEARCH,
   POLL_INTERVAL_MS,
@@ -176,6 +174,7 @@ import { derivePaneEntries } from "./pane/paneDerive";
 import PaneCreateDialog from "./pane/PaneCreateDialog";
 import PaneDeleteConfirm from "./pane/PaneDeleteConfirm";
 import PaneEmptyState from "./pane/PaneEmptyState";
+import PaneAddressBar from "./pane/PaneAddressBar";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -2484,177 +2483,35 @@ export default function FilePane({
           </button>
         </div>
 
-        <div
-          className="fw-crumbs"
-          data-fw-address-drop=""
-          data-drop-active={dropHint?.type === "center" && dropHint.addressBar ? "true" : undefined}
-          role="navigation"
-          aria-label={t("fw.pane.crumbsAria")}
-        >
-          {pathEdit !== null ? (
-            <>
-              <input
-                ref={pathInputRef}
-                className="fw-path-input"
-                value={pathEdit}
-                autoFocus
-                aria-label={t("fw.pane.pathAria")}
-                aria-invalid={addressError !== null}
-                role="combobox"
-                aria-expanded={addressSuggestions.length > 0}
-                aria-controls={addressSuggestions.length > 0 ? `${paneId}-path-suggest` : undefined}
-                aria-activedescendant={
-                  addressSuggestions.length > 0
-                    ? `${paneId}-path-suggest-${addressSuggestions[suggestIndex]?.terminal ?? "none"}`
-                    : undefined
-                }
-                onChange={(e) => {
-                  setPathEdit(e.target.value);
-                  setAddressError(null);
-                  setSuggestDismissed(false);
-                  setSuggestIndex(0);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    const picked = addressSuggestions[suggestIndex];
-                    // 建议层可见时 Enter 执行高亮项（02 §2.3），否则按输入意图分流。
-                    if (picked) void runAddressTerminal(picked.terminal);
-                    else void submitAddressInput();
-                    return;
-                  }
-                  if (e.key === "Escape") {
-                    // 第一次 Escape 只收起建议层，再次才取消编辑（02 §2.3）。
-                    if (addressSuggestions.length > 0) {
-                      setSuggestDismissed(true);
-                      return;
-                    }
-                    closeAddressEdit();
-                    return;
-                  }
-                  if (e.key === "ArrowDown" && addressSuggestions.length > 0) {
-                    e.preventDefault();
-                    setSuggestIndex((index) => (index + 1) % addressSuggestions.length);
-                    return;
-                  }
-                  if (e.key === "ArrowUp" && addressSuggestions.length > 0) {
-                    e.preventDefault();
-                    setSuggestIndex(
-                      (index) => (index - 1 + addressSuggestions.length) % addressSuggestions.length,
-                    );
-                  }
-                }}
-                onBlur={(e) => {
-                  // Switching to Explorer to start a drag must not discard the visible destination.
-                  // Invalidate pending keyboard navigation without clearing the cross-window draft.
-                  if (!e.relatedTarget && !document.hasFocus()) invalidateAddressEdit();
-                  else closeAddressEdit();
-                }}
-              />
-              {(addressError || addressPending || addressSuggestions.length > 0) && (
-                <div
-                  className={`fw-path-pop${addressError ? " is-error" : ""}${
-                    addressPending && !addressError ? " is-pending" : ""
-                  }`}
-                  id={`${paneId}-path-suggest`}
-                  role={addressError ? "alert" : addressPending ? "status" : "listbox"}
-                  aria-busy={addressPending || undefined}
-                  aria-label={t("fw.address.suggestionsAria")}
-                  data-testid="fw-path-pop"
-                >
-                  {addressError ? (
-                    <div className="fw-path-pop-error">
-                      {t(ADDRESS_ERROR_KEYS[addressError])}
-                    </div>
-                  ) : addressPending ? (
-                    <div className="fw-path-pop-pending">{t("fw.address.checking")}</div>
-                  ) : (
-                    addressSuggestions.map((item, index) => (
-                      <button
-                        key={item.terminal}
-                        id={`${paneId}-path-suggest-${item.terminal}`}
-                        type="button"
-                        role="option"
-                        aria-selected={index === suggestIndex}
-                        className={`fw-path-pop-item${index === suggestIndex ? " is-active" : ""}`}
-                        // 按下时阻止默认行为：输入框不失焦，建议层不会在 click 前被卸载。
-                        onMouseDown={(event) => event.preventDefault()}
-                        onMouseEnter={() => setSuggestIndex(index)}
-                        onClick={() => void runAddressTerminal(item.terminal)}
-                      >
-                        <span className="fw-path-pop-name">{t(item.labelKey)}</span>
-                        <span className="fw-path-pop-hint">
-                          {t("fw.address.terminalHint", { dir: dirPath })}
-                        </span>
-                      </button>
-                    ))
-                  )}
-                </div>
-              )}
-            </>
-          ) : (
-            <div
-              ref={crumbsInnerRef}
-              className="fw-crumbs-inner"
-              role="presentation"
-              onClick={() => beginAddressEdit(dirPath)}
-              // 整条地址栏的完整路径提示走全局提示条：段按钮各自带本段 `data-tip`，
-              // 空白处（含折叠的 `…`）落到这里。原生 `title` 会再叠一条系统气泡。
-              data-tip={dirPath}
-            >
-              {crumbView.mode === "full" ? (
-                crumbs.map((seg, i) => (
-                  <span key={seg.path} className="fw-crumb-wrap">
-                    {i > 0 && <ChevronRight size={11} aria-hidden="true" className="fw-crumb-sep" />}
-                    <button
-                      type="button"
-                      className="fw-crumb"
-                      data-tip={seg.path}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        store.getState().openInPane(paneId, seg.path, "replace");
-                      }}
-                    >
-                      {seg.name}
-                    </button>
-                  </span>
-                ))
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="fw-crumb"
-                    data-tip={crumbs[0].path}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      store.getState().openInPane(paneId, crumbs[0].path, "replace");
-                    }}
-                  >
-                    {crumbs[0].name}
-                  </button>
-                  <ChevronRight size={11} aria-hidden="true" className="fw-crumb-sep" />
-                  <span className="fw-crumb-ellipsis">…</span>
-                  {crumbView.segments.slice(1).map((seg) => (
-                    <span key={seg.path} className="fw-crumb-wrap">
-                      <ChevronRight size={11} aria-hidden="true" className="fw-crumb-sep" />
-                      <button
-                        type="button"
-                        className="fw-crumb"
-                        data-tip={seg.path}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          store.getState().openInPane(paneId, seg.path, "replace");
-                        }}
-                      >
-                        {seg.name}
-                      </button>
-                    </span>
-                  ))}
-                </>
-              )}
-            </div>
-          )}
-        </div>
+        <PaneAddressBar
+          paneId={paneId}
+          dirPath={dirPath}
+          pathEdit={pathEdit}
+          pathInputRef={pathInputRef}
+          crumbsInnerRef={crumbsInnerRef}
+          addressError={addressError}
+          addressPending={addressPending}
+          addressSuggestions={addressSuggestions}
+          suggestIndex={suggestIndex}
+          crumbs={crumbs}
+          compact={crumbView.mode !== "full"}
+          compactTail={crumbView.mode === "full" ? [] : crumbView.segments.slice(1)}
+          addressDropActive={dropHint?.type === "center" && Boolean(dropHint.addressBar)}
+          onEdit={(value) => {
+            setPathEdit(value);
+            setAddressError(null);
+            setSuggestDismissed(false);
+            setSuggestIndex(0);
+          }}
+          onSuggestIndex={(index) => setSuggestIndex(index)}
+          onDismissSuggest={() => setSuggestDismissed(true)}
+          onSubmitInput={() => void submitAddressInput()}
+          onRunTerminal={(terminal) => void runAddressTerminal(terminal)}
+          onCloseEdit={closeAddressEdit}
+          onInvalidateEdit={invalidateAddressEdit}
+          onBeginEdit={beginAddressEdit}
+          onOpenCrumb={(path) => store.getState().openInPane(paneId, path, "replace")}
+        />
 
         <button
           type="button"
