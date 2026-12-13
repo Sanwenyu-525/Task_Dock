@@ -74,7 +74,6 @@ import {
 } from "../../lib/bridge";
 import { FW_EVENT } from "../../lib/filesWorkspace/events";
 import { paneFilterActive } from "../../lib/filesWorkspace/paneSearch";
-import { useMenuTransfer } from "./useMenuTransfer";
 import {
   DirLoadAbortedError,
   DirLoadLimitError,
@@ -85,9 +84,7 @@ import {
 } from "../../lib/filesWorkspace/dirCache";
 import {
   LAYOUT_PRESETS,
-  MAX_TABS_PER_PANE,
   paneIds,
-  type SplitDirection,
 } from "../../lib/filesWorkspace/model";
 import {
   type FwDropZone,
@@ -105,7 +102,6 @@ import { useUiStore } from "../../store/useUiStore";
 import { useWorkbenchPageActive } from "../../lib/windowHost";
 import type { OperationPreview, WorkspaceProject } from "../../lib/bridge";
 import { basename, samePath } from "../../lib/filesWorkspace/pathUtils";
-import { pickFolder, validateFolderPath, type PickFolderResult } from "../../lib/filesWorkspace/folderPicker";
 import {
   type TransferConflict,
   type TransferEffect,
@@ -140,6 +136,7 @@ import { usePanelEvents } from "./panel/usePanelEvents";
 import { usePanelPreview } from "./panel/usePanelPreview";
 import { usePanelInspector } from "./panel/usePanelInspector";
 import { usePanelLayoutActions } from "./panel/usePanelLayoutActions";
+import { usePanelOpenFolder } from "./panel/usePanelOpenFolder";
 import type { OpenFolderMode } from "./panel/panelTypes";
 import type { PanelTransferDeps } from "./panel/panelTransferTypes";
 
@@ -697,85 +694,25 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     setSaveTemplateOpen,
     setSettingsRevision,
   });
-  // ── 打开文件夹（原生选择器 + 多种落点）────────────────────────────────
-  useMenuTransfer(pageActive && source === "files", project?.id, openTransferPicker, requestTransfer, pickFailureText);
-
-  const reportPickFailure = (result: Extract<PickFolderResult, { status: "invalid" }>) => {
-    setPickError(pickFailureText(result));
-  };
-
-  const openFolderAt = (
-    paneId: string,
-    path: string,
-    mode: OpenFolderMode,
-    onError = (message: string) => showToast(message, { kind: "warning" }),
-  ): boolean => {
-    const s = store.getState();
-    if (mode === "replace" || mode === "newTab") {
-      const ok = s.openInPane(paneId, path, mode);
-      if (!ok) onError(t("fw.pane.tabLimit", { max: MAX_TABS_PER_PANE }));
-      return ok;
-    }
-    const direction: SplitDirection = mode === "left" || mode === "right" ? "horizontal" : "vertical";
-    const side = mode === "left" || mode === "top" ? "before" : "after";
-    if (s.splitPane(paneId, direction, path, side)) return true;
-    onError(t("fw.pick.splitFailed"));
-    return false;
-  };
-
-  const openFolderFromDialog = (path: string) => {
-    if (!openFolder || !openFolderAt(openFolder.paneId, path, openFolder.mode, setPickError)) return;
-    setFolderPath("");
-    setPickError(null);
-    setOpenFolder(null);
-  };
-
-  const browseFolder = async (paneId: string, mode: OpenFolderMode, fromDialog = false) => {
-    if (pickBusy) return;
-    setPickBusy(true);
-    setPickError(null);
-    const stateKey = store.getState().stateKey;
-    const dialogRequest = fromDialog ? ++folderDialogRequest.current : null;
-    const toolbarScope = toolbarFolderScope.current;
-    try {
-      const current =
-        store.getState().panes[paneId]?.tabs.find(
-          (x) => x.tabId === store.getState().panes[paneId]?.activeTabId,
-        )?.path ?? "";
-      const result = await pickFolder({ title: t("fw.dialog.openFolder"), defaultPath: current || project?.rootPath || undefined });
-      if (store.getState().stateKey !== stateKey) return;
-      if (dialogRequest !== null
-        ? dialogRequest !== folderDialogRequest.current
-        : toolbarScope !== toolbarFolderScope.current) return;
-      if (result.status === "cancelled") return; // 取消：保持当前标签与布局不变
-      if (result.status === "invalid") {
-        reportPickFailure(result);
-        showToast(pickFailureText(result), { kind: "error" });
-        return;
-      }
-      if (fromDialog) openFolderFromDialog(result.path);
-      else openFolderAt(paneId, result.path, mode);
-    } finally {
-      setPickBusy(false);
-    }
-  };
-
-  const submitOpenFolder = async () => {
-    if (!openFolder) return;
-    const typed = openFolderPath.trim();
-    if (!typed) return;
-    const stateKey = store.getState().stateKey;
-    const request = ++folderDialogRequest.current;
-    const result = await validateFolderPath(typed);
-    if (request !== folderDialogRequest.current || store.getState().stateKey !== stateKey) return;
-    if (result.status === "invalid") {
-      reportPickFailure(result);
-      return;
-    }
-    if (result.status !== "ok") return;
-    openFolderFromDialog(result.path);
-  };
-
+  // 「打开文件夹」的选择器与落点解析集中在 hook（作用域令牌语义不变）。
+  const { openFolderAt, openFolderFromDialog, browseFolder, submitOpenFolder } = usePanelOpenFolder({
+    pageActive,
+    source,
+    project,
+    openFolder,
+    setOpenFolder,
+    openFolderPath,
+    setFolderPath,
+    pickBusy,
+    setPickBusy,
+    setPickError,
+    pickFailureText,
+    openTransferPicker,
+    requestTransfer,
+    folderDialogRequest,
+    toolbarFolderScope,
+    paneTargets,
+  });
   const closeOtherPanes = (keepPaneId: string) => {
     const result = store.getState().closeOtherPanes(keepPaneId);
     if (result.status === "closed") return;
