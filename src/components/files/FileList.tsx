@@ -13,11 +13,11 @@ import {
   type ReactNode,
 } from "react";
 
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 
 import type { FsEntry } from "../../lib/bridge";
 import { layoutFileGroups, type FileEntryGroup, type FileGroupSection } from "../../lib/filesWorkspace/fileGroups";
-import { basename, joinPath, pathKey } from "../../lib/filesWorkspace/pathUtils";
+import { basename, pathKey } from "../../lib/filesWorkspace/pathUtils";
 import type { PersistedScrollAnchor } from "../../lib/filesWorkspace/persist";
 import { getFwDragState, subscribeFwDrag } from "../../lib/filesWorkspace/interactions";
 import { filterTransferablePaths } from "../../lib/filesWorkspace/transfer";
@@ -27,8 +27,8 @@ import type { GridSize, SortField } from "../../store/useFilesWorkspaceStore";
 import {
   BOTTOM_PAD,
   DEFAULT_GRID_SIZE,
-  GROUP_ROW_H,
   GRID_METRICS,
+  GROUP_ROW_H,
   LIST_HEAD_H,
   LIST_ROW_H,
   TOP_PAD,
@@ -41,6 +41,7 @@ export {
   BOTTOM_PAD,
   DEFAULT_GRID_SIZE,
   GRID_METRICS,
+  GROUP_ROW_H,
   LIST_ROW_H,
   TOP_PAD,
   TRAIL_PAD,
@@ -57,7 +58,7 @@ import { useListMarquee } from "./listMarquee";
 // 实现已抽到 `preview/thumbnails.ts`，与漫剧等其它面板共用同一队列与缓存；
 // 这里只保留渲染侧的使用。
 
-import { GridCell, ListRow } from "./listRows";
+import { renderVirtualRow, type VirtualRowContext } from "./listVirtualRows";
 
 export type { EntryRowProps } from "./listRows";
 
@@ -314,95 +315,40 @@ export default function FileList({
     onBlankClick,
   });
 
-  const renderRow = (rowIndex: number): ReactNode => {
-    if (rowIndex >= rowCount) return null;
-    const row = groupedRows?.rows[rowIndex];
-    if (row?.header) {
-      const { group, expanded } = row.header;
-      const label = "text" in group.label ? group.label.text : t(group.label.key);
-      const count = t("fw.group.count", { count: group.entries.length });
-      const Chevron = expanded ? ChevronDown : ChevronRight;
-      return (
-        <button type="button" key={group.key} className="fw-group-heading" style={{ height: GROUP_ROW_H }}
-          aria-label={`${label} ${count}`} aria-expanded={expanded} onClick={() => onGroupToggle?.(group)}>
-          <Chevron size={14} aria-hidden="true" />
-          <span>{label}</span>
-          <span className="fw-group-count">{count}</span>
-        </button>
-      );
-    }
-    const first = row?.first ?? rowIndex * columns;
-    if (viewMode === "list") {
-      const entry = entries[first];
-      if (!entry) return null;
-      const path = joinPath(dirPath, entry.name);
-      return (
-        <ListRow
-          key={entry.name}
-          entry={entry}
-          path={path}
-          index={first}
-          selected={selectedKeys.has(pathKey(path))}
-          active={activePath === path}
-          cut={cutPaths?.has(path.toLowerCase()) ?? false}
-          isDropTarget={dropTargetPath === path && entry.kind === "dir"}
-          isSavedDrop={savedDropKeys.has(entry.name)}
-          dropLabel={dropTargetPath === path ? dropLabel : undefined}
-          thumbnails={thumbnails}
-          deleteLabel={deleteLabel}
-          typeLabel={entry.kind === "dir" ? folderTypeLabel : entry.ext ? entry.ext.toUpperCase() : fileTypeLabel}
-          onTrailPointerDown={onTrailPointerDown}
-          onTrailContextMenu={onTrailContextMenu}
-          onTrailBlankClick={onBlankClick}
-          trailPad={trailPad}
-          onPointerDown={onEntryPointerDown}
-          onDoubleClick={onEntryActivate}
-          onContextMenu={onEntryContextMenu}
-          onDelete={onEntryDelete}
-        />
-      );
-    }
-    const slice = entries.slice(first, first + (row?.count ?? columns));
-    return (
-      <div
-        key={rowIndex}
-        className="fw-grid-row"
-        style={{
-          height: grid.height,
-          gap: grid.gap,
-          marginBottom: grid.gap,
-          // 左右对称内边距：列数取整的余数对半分（单一来源 gridLayout，覆盖 CSS 兜底 4px）。
-          padding: `0 ${layout.rowPadX}px`,
-        }}
-      >
-        {slice.map((entry, i) => {
-          const path = joinPath(dirPath, entry.name);
-          return (
-            <GridCell
-              key={entry.name}
-              entry={entry}
-              path={path}
-              index={first + i}
-              selected={selectedKeys.has(pathKey(path))}
-              active={activePath === path}
-              cut={cutPaths?.has(path.toLowerCase()) ?? false}
-              isDropTarget={dropTargetPath === path && entry.kind === "dir"}
-              isSavedDrop={savedDropKeys.has(entry.name)}
-              dropLabel={dropTargetPath === path ? dropLabel : undefined}
-              thumbnails={thumbnails}
-              thumbnailEpoch={thumbnailEpoch}
-              grid={grid}
-              deleteLabel={deleteLabel}
-              onPointerDown={onEntryPointerDown}
-              onDoubleClick={onEntryActivate}
-              onContextMenu={onEntryContextMenu}
-              onDelete={onEntryDelete}
-            />
-          );
-        })}
-      </div>
-    );
+  const rowCtx: VirtualRowContext = {
+    rowCount,
+    groupedRows,
+    columns,
+    viewMode,
+    entries,
+    dirPath,
+    selectedKeys,
+    activePath,
+    cutPaths,
+    dropTargetPath,
+    savedDropKeys,
+    dropLabel,
+    thumbnails,
+    thumbnailEpoch,
+    grid,
+    layout,
+    trailPad,
+    deleteLabel,
+    folderTypeLabel,
+    fileTypeLabel,
+    // 分组表头文案由本组件用当前语言绑定，渲染函数不直接依赖 i18n。
+    groupLabel: (group: FileEntryGroup) => ("text" in group.label ? group.label.text : t(group.label.key)),
+    groupCount: (count: number) => t("fw.group.count", { count }),
+    onGroupToggle,
+    onTrailPointerDown,
+    onTrailContextMenu,
+    onBlankClick,
+    onEntryPointerDown,
+    onEntryActivate,
+    onEntryContextMenu,
+    onEntryDelete,
   };
+  const renderRow = (rowIndex: number): ReactNode => renderVirtualRow(rowIndex, rowCtx);
 
   const innerStyle: CSSProperties = {
     // 顶部起始留白 + 末尾结束留白都计入虚拟化内容高度（§15.5 + 验收补充），
