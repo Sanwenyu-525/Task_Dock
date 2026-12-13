@@ -49,7 +49,7 @@ import { startOperation } from "../../lib/diagnostics";
 import { formatModified, formatSize } from "../../lib/filesWorkspace/fileMeta";
 import { useLocale } from "../../hooks/useLocale";
 import { useUiStore } from "../../store/useUiStore";
-import { Checkbox, ConfirmDialog, Dialog, SearchField, Select } from "../ui";
+import { Checkbox, ConfirmDialog, Dialog } from "../ui";
 
 import "./recycle.css";
 
@@ -57,7 +57,6 @@ import {
   MAX_CACHED_PAGES,
   PAGE_SIZE,
   ROW_H,
-  SORT_OPTIONS,
   formatDeleted,
   jobProgressLabel,
   syncDoneMessage,
@@ -66,6 +65,8 @@ import {
   type SortKey,
 } from "./recycleMeta";
 import RecycleFreeMenu from "./RecycleFreeMenu";
+import RecycleStatsBar from "./RecycleStatsBar";
+import RecycleToolbar from "./RecycleToolbar";
 
 // 公开契约：测试从本模块具名导入同步结论分级。
 export { syncDoneMessage };
@@ -233,7 +234,6 @@ export default function RecycleWorkspaceView({
     }
   }, [applyJob, jobCancelBusy, showToast, t]);
 
-  const isZh = locale.startsWith("zh");
   const numberOf = useMemo(() => new Intl.NumberFormat(locale), [locale]);
 
   // ── 查询构造（全部在后端 SQL 执行）───────────────────────────────────
@@ -753,142 +753,49 @@ export default function RecycleWorkspaceView({
 
   return (
     <div className="rc-view" onKeyDown={onKeyDown} tabIndex={-1}>
-      {/* 统计条：只占一行，不挤压列表 */}
-      <div className="rc-stats" role="status" aria-live="polite">
-        <div className="rc-stats-main">
-          <span className="rc-stats-items">{statsText}</span>
-          {stats && stats.unknownSize > 0 && (
-            <span className="rc-stats-muted" data-tip={t("fw.recycle.unknownSizeHint")}>
-              {t("fw.recycle.unknownSize", { count: stats.unknownSize })}
-            </span>
-          )}
-        </div>
-        <div className="rc-stats-side">
-          {loading && <span className="rc-stats-muted">{t("fw.recycle.loading")}</span>}
-          <span className={`rc-state${sync?.running ? " is-busy" : ""}`}>{syncLabel}</span>
-          <span className="rc-stats-muted">{t("fw.recycle.lastSync", { time: lastSyncText })}</span>
-          {queryMs !== null && (
-            <span className="rc-stats-muted">{t("fw.recycle.queryMs", { ms: queryMs })}</span>
-          )}
-        </div>
-      </div>
+      <RecycleStatsBar
+        stats={stats}
+        statsText={statsText}
+        sync={sync}
+        syncProgress={syncProgress}
+        syncLabel={syncLabel}
+        lastSyncText={lastSyncText}
+        queryMs={queryMs}
+        loading={loading}
+        onCancelSync={() => void recycleSyncCancel()}
+      />
 
-      {/* 同步进度 */}
-      {sync?.running && syncProgress && (
-        <div className="rc-progress" role="status">
-          <div className="rc-progress-text">
-            {t("fw.recycle.progressVolume", {
-              volume: syncProgress.volume,
-              done: syncProgress.done,
-              total: syncProgress.total,
-            })}
-          </div>
-          <button type="button" className="btn sm" onClick={() => void recycleSyncCancel()}>
-            {t("fw.recycle.cancelSync")}
-          </button>
-        </div>
-      )}
-
-      {/* 工具栏 */}
-      <div className="rc-toolbar">
-        <SearchField
-          value={searchInput}
-          onChange={setSearchInput}
-          ariaLabel={t("fw.recycle.search")}
-          placeholder={t("fw.recycle.searchPlaceholder")}
-          size="compact"
-          className="rc-search"
-        />
-        <Select
-          value={kind}
-          onChange={(v) => setKind(v as KindKey)}
-          ariaLabel={t("fw.recycle.kind")}
-          options={[
-            { value: "all", label: t("fw.recycle.kindAll") },
-            { value: "file", label: t("fw.recycle.kindFile") },
-            { value: "folder", label: t("fw.recycle.kindFolder") },
-          ]}
-        />
-        <Select
-          value={volume}
-          onChange={setVolume}
-          ariaLabel={t("fw.recycle.volume")}
-          options={[
-            { value: "all", label: t("fw.recycle.allVolumes") },
-            ...allVolumes.map((v) => ({ value: v.volume, label: `${v.volume} (${v.items})` })),
-          ]}
-        />
-        <Select
-          value={sort}
-          onChange={(v) => setSort(v as SortKey)}
-          ariaLabel={t("fw.recycle.sort")}
-          options={SORT_OPTIONS.map((o) => ({ value: o.value, label: isZh ? o.zh : o.en }))}
-        />
-        <button
-          type="button"
-          className="btn sm"
-          aria-label={t("fw.recycle.toggleDir")}
-          data-tip={dir === "desc" ? t("fw.recycle.desc") : t("fw.recycle.asc")}
-          onClick={() => setDir(dir === "desc" ? "asc" : "desc")}
-        >
-          {dir === "desc" ? "↓" : "↑"}
-        </button>
-        <Select
-          value={sizeFilter}
-          onChange={(v) => setSizeFilter(v as typeof sizeFilter)}
-          ariaLabel={t("fw.recycle.sizeFilter")}
-          options={[
-            { value: "all", label: t("fw.recycle.anySize") },
-            { value: "100mb", label: t("fw.recycle.over100mb") },
-            { value: "1gb", label: t("fw.recycle.over1gb") },
-          ]}
-        />
-        <Select
-          value={ageFilter}
-          onChange={(v) => setAgeFilter(v as typeof ageFilter)}
-          ariaLabel={t("fw.recycle.ageFilter")}
-          options={[
-            { value: "all", label: t("fw.recycle.anyTime") },
-            { value: "7d", label: t("fw.recycle.last7d") },
-            { value: "30d", label: t("fw.recycle.last30d") },
-            { value: "1y", label: t("fw.recycle.lastYear") },
-          ]}
-        />
-
-        <div className="rc-actions">
-          <button type="button" className="btn sm" onClick={() => void startSync(true)} disabled={sync?.running}>
-            {t("fw.recycle.sync")}
-          </button>
-          <button
-            type="button"
-            className="btn sm"
-            disabled={restorableIds.length === 0 || actionsBusy}
-            onClick={() => askRestore(restorableIds)}
-          >
-            {t("fw.recycle.restore")}
-          </button>
-          <button
-            type="button"
-            className="btn sm danger"
-            disabled={selectedIds.size === 0 || actionsBusy}
-            onClick={() => askPurge([...selectedIds])}
-          >
-            {selectedAllAnomaly ? t("fw.recycle.purgeIndexOnly") : t("fw.recycle.purge")}
-          </button>
-          <button
-            type="button"
-            className="btn sm danger"
-            disabled={!stats || stats.items === 0 || actionsBusy}
-            onClick={() => {
-              setEmptyAck(false);
-              setEmptyVolumes(new Set(allVolumes.filter((v) => v.items > 0).map((v) => v.volume)));
-              setConfirm({ kind: "empty" });
-            }}
-          >
-            {t("fw.recycle.empty")}
-          </button>
-        </div>
-      </div>
+      <RecycleToolbar
+        searchInput={searchInput}
+        onSearchInput={setSearchInput}
+        kind={kind}
+        onKind={setKind}
+        volume={volume}
+        onVolume={setVolume}
+        allVolumes={allVolumes}
+        sort={sort}
+        onSort={setSort}
+        dir={dir}
+        onDir={setDir}
+        sizeFilter={sizeFilter}
+        onSizeFilter={setSizeFilter}
+        ageFilter={ageFilter}
+        onAgeFilter={setAgeFilter}
+        onStartSync={() => void startSync(true)}
+        syncRunning={Boolean(sync?.running)}
+        restorableCount={restorableIds.length}
+        actionsBusy={actionsBusy}
+        onRestore={() => askRestore(restorableIds)}
+        selectedCount={selectedIds.size}
+        onPurge={() => askPurge([...selectedIds])}
+        selectedAllAnomaly={selectedAllAnomaly}
+        canEmpty={Boolean(stats && stats.items > 0)}
+        onOpenEmpty={() => {
+          setEmptyAck(false);
+          setEmptyVolumes(new Set(allVolumes.filter((v) => v.items > 0).map((v) => v.volume)));
+          setConfirm({ kind: "empty" });
+        }}
+      />
 
       {/* 任务进度与结果 */}
       {job && (
