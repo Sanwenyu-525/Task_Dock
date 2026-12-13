@@ -9,7 +9,6 @@
 //!   文件路径并以「复制」语义投递到命中的分栏——外部来源默认不删用户源文件；
 //! - Agent/其他模块入口：`openFilesWorkspacePath`（本文件导出）显式打开目录。
 
-import { FwCutBanner, FwDragGhost } from "./panel/panelChrome";
 import {
   drawerCenterOverride,
   isElementVisible,
@@ -17,7 +16,6 @@ import {
   watchAnchorResize,
 } from "./panel/panelLayout";
 // The route is already lazy; its primary pane must be available at the first mount.
-import { TransferConflictDialog } from "./TransferConflictDialog";
 import {
   lazy,
   Suspense,
@@ -75,19 +73,14 @@ import {
   type TransferTarget,
 } from "../../lib/filesWorkspace/transfer";
 
-import OperationQueueBar from "./OperationQueueBar";
-import BatchRenameDialog, { type BatchRenameRequest } from "./BatchRenameDialog";
-import FolderCompareDialog, { type CompareRequest } from "./FolderCompareDialog";
-import QuickPreviewDialog, { type PreviewRequest } from "./QuickPreviewDialog";
 import {
   type PreviewSelectionSnapshot,
 } from "../../lib/filesWorkspace/previewSelection";
-import WorkspaceSearchDialog from "./WorkspaceSearchDialog";
+import type { BatchRenameRequest } from "./BatchRenameDialog";
+import type { CompareRequest } from "./FolderCompareDialog";
+import type { PreviewRequest } from "./QuickPreviewDialog";
 import { buildWorkspaceSearchSources } from "../../lib/filesWorkspace/searchSources";
 import type { ProjectFolderBinding } from "../../lib/filesWorkspace/contracts";
-import WorkspaceFoldersDialog from "./WorkspaceFoldersDialog";
-import DuplicateFinderDialog from "./DuplicateFinderDialog";
-import OperationPreviewDialog from "./OperationPreviewDialog";
 const RecycleWorkspaceView = lazy(() => import("./RecycleWorkspaceView"));
 import { pruneScrollSessions } from "./FileList";
 
@@ -102,6 +95,7 @@ import { LayoutDrawer } from "./panel/LayoutDrawer";
 import { OpenFolderDialog } from "./panel/OpenFolderDialog";
 import { PanelDialogs } from "./panel/PanelDialogs";
 import { PanelToolbar } from "./panel/PanelToolbar";
+import { PanelOverlays } from "./panel/PanelOverlays";
 import { usePanelEvents } from "./panel/usePanelEvents";
 import { usePanelPreview } from "./panel/usePanelPreview";
 import { usePanelInspector } from "./panel/usePanelInspector";
@@ -931,79 +925,44 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         requestTransfer={requestTransfer}
       />
 
-      {conflictPending && (
-        <TransferConflictDialog
-          targetDir={conflictPending.targetDir}
-          conflicts={conflictPending.conflicts}
-          t={t}
-          onCancel={() => setConflictPending(null)}
-          onConfirm={(decisions) => {
-            const pending = conflictPending;
-            setConflictPending(null);
-            if (pending.validateContext && !pending.validateContext()) {
-              showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
-              return;
-            }
-            void applyFileDrop(pending.paths, pending.targetDir, pending.effect, "rename", decisions)
-              .then(report => pending.after?.(report));
-          }}
-        />
-      )}
-
-      <OperationPreviewDialog
-        request={
-          previewPending
-            ? {
-                preview: previewPending.preview,
-                onConfirm: confirmPreview,
-                onCancel: () => setPreviewPending(null),
-              }
-            : null
-        }
+      {/* 冲突/预览/重命名/比较/搜索/查重/队列等浮层 */}
+      <PanelOverlays
+        t={t}
+        showToast={showToast}
+        source={source}
+        conflictPending={conflictPending}
+        setConflictPending={setConflictPending}
+        applyFileDrop={applyFileDrop}
+        previewPending={previewPending}
+        setPreviewPending={setPreviewPending}
+        confirmPreview={confirmPreview}
+        batchRenameRequest={batchRenameRequest}
+        setBatchRenameRequest={setBatchRenameRequest}
+        compareRequest={compareRequest}
+        setCompareRequest={setCompareRequest}
+        previewRequest={previewRequest}
+        closePreview={closePreview}
+        editPreview={editPreview}
+        previewFromPanel={previewFromPanel}
+        returnPreviewToPanel={returnPreviewToPanel}
+        workspaceSearchOpen={workspaceSearchOpen}
+        setWorkspaceSearchOpen={setWorkspaceSearchOpen}
+        workspaceSearchSources={workspaceSearchSources}
+        revealSearchHit={revealSearchHit}
+        workspaceFoldersOpen={workspaceFoldersOpen}
+        setWorkspaceFoldersOpen={setWorkspaceFoldersOpen}
+        activeDir={activeDir}
+        openFolderAt={(paneId, path, mode) => openFolderAt(paneId, path, mode)}
+        activePaneId={activePaneId}
+        duplicateOpen={duplicateOpen}
+        setDuplicateOpen={setDuplicateOpen}
+        searchSources={searchSources}
+        deleteDuplicatePaths={deleteDuplicatePaths}
+        inlineRecycleJobId={inlineRecycleJobId}
+        activeTransferNotices={activeTransferNotices}
+        recentTransferNotices={recentTransferNotices}
+        unboundTransferStarts={unboundTransferStarts}
       />
-      <BatchRenameDialog request={batchRenameRequest} onClose={() => setBatchRenameRequest(null)} />
-      <FolderCompareDialog
-        request={compareRequest}
-        onClose={() => setCompareRequest(null)}
-        onCopy={(paths, targetDir) => applyFileDrop(paths, targetDir, "copy", "skip")}
-      />
-      <QuickPreviewDialog
-        request={previewRequest}
-        onClose={closePreview}
-        onEdit={editPreview}
-        onReturnToPanel={previewFromPanel ? returnPreviewToPanel : undefined}
-      />
-      <WorkspaceSearchDialog
-        open={workspaceSearchOpen}
-        sources={workspaceSearchSources}
-        onClose={() => setWorkspaceSearchOpen(false)}
-        onReveal={revealSearchHit}
-      />
-      <WorkspaceFoldersDialog
-        open={workspaceFoldersOpen}
-        currentPath={activeDir}
-        onClose={() => setWorkspaceFoldersOpen(false)}
-        onOpenPath={(path) => openFolderAt(activePaneId, path, "newTab")}
-        onNotice={(message, kind) => showToast(message, { kind: kind ?? "info" })}
-      />
-      <DuplicateFinderDialog
-        open={duplicateOpen}
-        sources={searchSources}
-        onClose={() => setDuplicateOpen(false)}
-        onReveal={revealSearchHit}
-        onDelete={deleteDuplicatePaths}
-      />
-      <OperationQueueBar
-        inlineEmptyJobId={source === "recycle" ? inlineRecycleJobId : null}
-        deferJobResultNotice={(job) =>
-          activeTransferNotices.current.has(job.id) ||
-          recentTransferNotices.current.has(job.id) ||
-          (unboundTransferStarts.current > 0 && (job.kind === "copy" || job.kind === "move"))
-        }
-        onNotice={(message, kind) => showToast(message, { kind })}
-      />
-      {source === "files" && <FwCutBanner />}
-      <FwDragGhost />
     </div>
   );
 }
