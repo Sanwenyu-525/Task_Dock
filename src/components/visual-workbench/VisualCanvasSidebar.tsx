@@ -1,9 +1,11 @@
+import { useLayoutEffect, useRef } from "react";
 import { Check, ChevronLeft, FileImage, Loader2, Network, PanelsTopLeft } from "lucide-react";
 import { EmptyState, Select } from "../ui";
 import type { VisualDocument } from "../../lib/collab";
 import { FILTER_OPTIONS, KIND_LABEL, formatTime } from "./visual-workbench-model";
 
 export interface VisualCanvasSidebarProps {
+  focusSearch: boolean;
   documents: VisualDocument[];
   selected: VisualDocument | null;
   located: VisualDocument | null;
@@ -21,6 +23,7 @@ export interface VisualCanvasSidebarProps {
 }
 
 export default function VisualCanvasSidebar({
+  focusSearch,
   documents,
   selected,
   located,
@@ -36,6 +39,8 @@ export default function VisualCanvasSidebar({
   onSelect,
   onCollapse,
 }: VisualCanvasSidebarProps) {
+  const searchInput = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => { if (focusSearch) searchInput.current?.focus(); }, [focusSearch]);
   const showLocated = located && !documents.some(({ id }) => id === located.id);
   const renderDocument = (doc: VisualDocument) => {
     const Icon = doc.kind === "prototype" ? PanelsTopLeft
@@ -73,6 +78,7 @@ export default function VisualCanvasSidebar({
         </button>
       </div>
       <input
+        ref={searchInput}
         className="input small"
         value={search}
         onChange={(event) => onSearch(event.target.value)}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, FileCode2, LayoutTemplate, Package, Palette, Search } from "lucide-react";
-import { Dialog } from "../ui";
+import { Dialog, InlineDisclosure } from "../ui";
 import {
   collabVisualResourceGet,
   collabVisualResourcesList,
@@ -185,10 +185,10 @@ export default function VisualResourceCatalogDialog({
                 </> : <p className="vwb-muted">选择可编辑且兼容的图表后，才能应用此样式。</p>}
               </div>
             )}
-            <details className="vwb-resource-technical"><summary>查看资源内容（JSON）</summary>
+            <InlineDisclosure key={`${detail.data.id}:${detail.data.version}`} title="查看资源内容（JSON）">
               <p className="vwb-catalog-id">SHA-256：<code>{detail.data.contentSha256}</code></p>
               <pre>{JSON.stringify(detail.data.content, null, 2)}</pre>
-            </details>
+            </InlineDisclosure>
             {onCreate && detail.data.kind === "template" && detail.data.status === "active" && (
               <form className="vwb-catalog-create" onSubmit={(event) => { event.preventDefault(); void create(); }}>
                 <label>新画布名称

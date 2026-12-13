@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { VisualTemplateOrigin } from "../../lib/collab";
 import { collabVisualResourceGet, type VisualResource } from "../../lib/collabResources";
 import { errorMessage } from "../../lib/errors";
-import { Dialog } from "../ui";
+import { Dialog, InlineDisclosure } from "../ui";
 
 type ResourceState =
   | { status: "loading" }
@@ -43,9 +43,9 @@ function PinnedTemplateDialog({ origin, onClose }: {
           <>
             <strong>{state.resource.name}</strong>
             <p>{state.resource.description}</p>
-            <details><summary>查看模板内容（JSON）</summary>
+            <InlineDisclosure title="查看模板内容（JSON）">
               <pre>{JSON.stringify(state.resource.content, null, 2)}</pre>
-            </details>
+            </InlineDisclosure>
           </>
         )}
       </div>

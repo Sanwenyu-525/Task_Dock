@@ -800,7 +800,7 @@ fn similarity(a: &str, b: &str) -> f64 {
     }
 }
 
-const DUPLICATE_SCAN_LIMIT: usize = 40;
+pub(crate) const DUPLICATE_SCAN_LIMIT: usize = 40;
 
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]

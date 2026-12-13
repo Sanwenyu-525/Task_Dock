@@ -55,6 +55,7 @@ vi.mock("../collab/VisualViewer", () => ({
 }));
 
 import VisualWorkbenchPanel from "./VisualWorkbenchPanel";
+import { formatTime, linkStatusLabel } from "./visual-workbench-model";
 
 function doc(id: string, title: string, projectId = "B"): VisualDocument {
   return {
@@ -111,6 +112,30 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("VisualWorkbenchPanel · 工作空间入口", () => {
+  it("同一时刻跨日时按本地显示，纯日期和未知状态保持原意", () => {
+    const time = formatTime("2026-12-12T23:14:46Z");
+    expect(time).toBe(formatTime("2026-12-13T07:14:46+08:00"));
+    expect(time).toContain(":46");
+    expect(formatTime("2026-12-12")).toBe("2026-12-12");
+    expect(formatTime("")).toBe("—");
+    expect(linkStatusLabel("planning_feature", "future_state")).toBe("future_state");
+    expect(linkStatusLabel("workspace_item", "todo")).toBe("待办");
+  });
+
+  it("列表收起时直接打开已有画布，只有一个新建入口", async () => {
+    const canvas = doc("D1", "已有画布");
+    bridge.collabVisualScope.mockResolvedValue(scope("B"));
+    bridge.collabVisualWorkspaceList.mockResolvedValue({ items: [canvas], total: 1 });
+    bridge.collabVisualWorkspaceGet.mockResolvedValue(canvas);
+    render(<VisualWorkbenchPanel workspaceProjectId="A" immersiveMode />);
+    fireEvent.click(await screen.findByRole("button", { name: "打开画布列表" }));
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "搜索画布" }));
+    expect(screen.getAllByRole("button", { name: "新建画布" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /已有画布/ }));
+    expect((await screen.findByTestId("visual-viewer")).textContent).toContain("已有画布");
+    expect(bridge.collabVisualWorkspaceCreate).not.toHaveBeenCalled();
+  });
+
   it("用目录的固定版本创建并打开新画布，不向后端发送模板正文", async () => {
     bridge.collabVisualScope.mockResolvedValue(scope("B"));
     bridge.collabVisualWorkspaceList.mockResolvedValue({ items: [], total: 0 });
@@ -126,6 +151,14 @@ describe("VisualWorkbenchPanel · 工作空间入口", () => {
     fireEvent.click(await screen.findByRole("button", { name: /故障诊断/ }));
     const action = await screen.findByRole("button", { name: "使用此版本创建画布" });
     fireEvent.change(screen.getByRole("textbox", { name: "新画布名称" }), { target: { value: " 新画布 " } });
+    const content = screen.getByRole("button", { name: "查看资源内容（JSON）" });
+    expect(content.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(content);
+    expect(content.getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById(content.getAttribute("aria-controls")!)?.textContent).toContain('"nodes"');
+    fireEvent.click(content);
+    expect(content.getAttribute("aria-expanded")).toBe("false");
+    expect((screen.getByRole("textbox", { name: "新画布名称" }) as HTMLInputElement).value).toBe(" 新画布 ");
     fireEvent.click(action);
     expect((await screen.findByRole("alert")).textContent).toContain("创建画布失败");
     fireEvent.click(action);
@@ -160,6 +193,11 @@ describe("VisualWorkbenchPanel · 工作空间入口", () => {
       expect(screen.getByText(origin.sha256)).toBeTruthy();
       if (mode === "match") {
         expect(await screen.findByText("故障诊断模板")).toBeTruthy();
+        const toggle = screen.getByRole("button", { name: "查看模板内容（JSON）" });
+        expect(toggle.getAttribute("aria-expanded")).toBe("false");
+        fireEvent.click(toggle);
+        expect(toggle.getAttribute("aria-expanded")).toBe("true");
+        expect(screen.getByText(/"nodes"/)).toBeTruthy();
       } else {
         expect(await screen.findByRole("alert")).toBeTruthy();
         expect(screen.queryByText("故障诊断模板")).toBeNull();
@@ -304,6 +342,43 @@ describe("VisualWorkbenchPanel · 工作空间入口", () => {
       />,
     );
     await waitFor(() => expect(bridge.collabVisualWorkspaceGet).toHaveBeenCalledTimes(1));
+  });
+
+  it("设计画布返回原功能时保留跨计划来源，切换画布后忽略旧返回意图", async () => {
+    const sourceFeature = { workspaceProjectId: "A", planningProjectId: "origin-plan", featureId: "origin-feature" };
+    const canvas = doc("design-1", "共享设计", "document-plan");
+    const other = doc("design-2", "另一个设计");
+    bridge.collabVisualScope.mockResolvedValue(scope("B"));
+    bridge.collabVisualWorkspaceList.mockResolvedValue({ items: [canvas, other], total: 2 });
+    bridge.collabVisualWorkspaceGet.mockImplementation(async (_root, id) => id === canvas.id ? canvas : other);
+    const openFeature = vi.fn().mockResolvedValue(false);
+    const { rerender } = render(<VisualWorkbenchPanel workspaceProjectId="A" onOpenPlanningFeature={openFeature}
+      focusDocumentRequest={{ token: 8, documentId: canvas.id, sourceFeature }} />);
+    const back = await screen.findByRole("button", { name: "返回来源功能" });
+    rerender(<VisualWorkbenchPanel workspaceProjectId="A" onOpenPlanningFeature={openFeature} />);
+    fireEvent.click(back);
+    await waitFor(() => expect(openFeature).toHaveBeenCalledWith(sourceFeature.featureId, sourceFeature.planningProjectId,
+      canvas.id, expect.any(Function)));
+    const isCurrent = openFeature.mock.calls[0][3] as () => boolean;
+    expect(isCurrent()).toBe(true);
+    expect(screen.getByTestId("visual-viewer").textContent).toContain(canvas.title);
+    fireEvent.click(screen.getByRole("button", { name: /另一个设计/ }));
+    await waitFor(() => expect(screen.getByTestId("visual-viewer").textContent).toContain(other.title));
+    expect(screen.queryByRole("button", { name: "返回来源功能" })).toBeNull();
+    expect(isCurrent()).toBe(false);
+    expect(openFeature).toHaveBeenCalledTimes(1);
+  });
+
+  it("当前项目打开画布时不展示来自其他项目的功能返回入口", async () => {
+    const canvas = doc("D-ROOT", "项目甲画布");
+    bridge.collabVisualScope.mockResolvedValue(scope("B"));
+    bridge.collabVisualWorkspaceList.mockResolvedValue({ items: [canvas], total: 1 });
+    bridge.collabVisualWorkspaceGet.mockResolvedValue(canvas);
+    render(<VisualWorkbenchPanel workspaceProjectId="A" onOpenPlanningFeature={vi.fn()}
+      focusDocumentRequest={{ token: 2, documentId: canvas.id,
+        sourceFeature: { workspaceProjectId: "other", planningProjectId: "other-plan", featureId: "foreign" } }} />);
+    await screen.findByTestId("visual-viewer");
+    expect(screen.queryByRole("button", { name: "返回来源功能" })).toBeNull();
   });
 
   it("交互返回与外部定位共用同一个数值 token 时，仍消费两条独立请求", async () => {
@@ -480,7 +555,7 @@ describe("VisualWorkbenchPanel · 工作空间入口", () => {
     fireEvent.click(await screen.findByRole("button", { name: "打开 定位错位 Bug 详情" }));
     const detail = await screen.findByRole("dialog", { name: "关联对象详情" });
     expect(within(detail).getByText("ISSUE-1")).toBeTruthy();
-    expect(within(detail).getByText("open")).toBeTruthy();
+    expect(within(detail).getByText("待处理")).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
 
     fireEvent.click(screen.getByRole("button", { name: "移除关联 ISSUE-1" }));
@@ -669,13 +744,15 @@ describe("Visual Workbench · 原始详情与画布焦点", () => {
     bridge.collabVisualWorkspaceGet.mockResolvedValue(canvas);
     bridge.collabVisualLinks.mockResolvedValue([{
       ...link("L1", canvas.id), targetKind: "planning_feature", targetId: "feature-9",
-      target: { id: "feature-9", kind: "planning_feature", name: "跨计划功能", status: "todo", planningProjectId: "old-plan" },
+      target: { id: "feature-9", kind: "planning_feature", name: "跨计划功能", status: "planned", planningProjectId: "old-plan" },
     }]);
     render(<VisualWorkbenchPanel workspaceProjectId="A" onOpenPlanningFeature={openFeature} />);
     fireEvent.click(await screen.findByRole("button", { name: /关联画布/ }));
+    expect(await screen.findByText("功能 · 待开始")).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "打开 跨计划功能 详情" }));
     const summary = screen.getByRole("dialog", { name: "关联对象详情" });
     expect(within(summary).getByText("跨计划功能")).toBeTruthy();
+    expect(within(summary).getByText("待开始")).toBeTruthy();
     fireEvent.click(within(summary).getByRole("button", { name: "前往原始详情" }));
     await waitFor(() => expect(openFeature).toHaveBeenCalledWith("feature-9", "old-plan", canvas.id, expect.any(Function)));
   });

@@ -50,7 +50,6 @@ import {
   type AiNotice,
   type Issue,
   type IssueDetail,
-  type IssueKind,
   type Page,
   type Plan,
   type PlanDetail,
@@ -69,20 +68,10 @@ import {
   type VisualTargetOrigin,
 } from "../visual-workbench/visualTargetNavigation";
 import { emptyPrototype, prototypeTemplate } from "./editors/prototype-types";
+import { draftToIssueInput, EMPTY_ISSUE_DRAFT as EMPTY_DRAFT, IssueFields, ISSUE_KIND_LABEL, reproStepText, type IssueDraft } from "./IssueFields";
 import "./collab.css";
 
 type View = "issues" | "bugs" | "plans" | "visuals";
-
-const ISSUE_KIND_LABEL: Record<string, string> = {
-  feature: "功能",
-  improvement: "优化",
-  architecture: "架构",
-  performance: "性能",
-  security: "安全",
-  tech_debt: "技术债",
-  bug: "Bug",
-  other: "其他",
-};
 
 const STATUS_LABEL: Record<string, string> = {
   open: "待处理",
@@ -124,24 +113,6 @@ function evidenceKindForPath(path: string) {
   return "other";
 }
 
-// 复现步骤用 <ol> 自动编号；用户输入里常见的 “1. / - / •” 前缀会被去掉，避免双重编号。
-function reproStepText(step: string) {
-  return step.replace(/^\s*(?:\d+[.)、]|[-*•])\s*/, "");
-}
-
-interface IssueDraft {
-  kind: IssueKind;
-  title: string;
-  description: string;
-  priority: string;
-  acceptance: string;
-  reproSteps: string;
-  expectedResult: string;
-  actualResult: string;
-  environment: string;
-  relatedFiles: string;
-}
-
 const VISUAL_KIND_LABEL: Record<string, string> = {
   flowchart: "流程图",
   architecture: "架构图",
@@ -166,19 +137,6 @@ const EMPTY_VISUAL_DRAFT: VisualDraft = {
   description: "",
   planId: "",
   template: "sample",
-};
-
-const EMPTY_DRAFT: IssueDraft = {
-  kind: "feature",
-  title: "",
-  description: "",
-  priority: "P2",
-  acceptance: "",
-  reproSteps: "",
-  expectedResult: "",
-  actualResult: "",
-  environment: "",
-  relatedFiles: "",
 };
 
 export default function CollabPanel() {
@@ -341,24 +299,7 @@ export default function CollabPanel() {
     setError("");
     try {
       const result = await collabIssueCreate(projectId, {
-        kind: draft.kind,
-        title: draft.title.trim(),
-        description: draft.description,
-        priority: draft.priority,
-        acceptance: draft.acceptance,
-        reproSteps: draft.reproSteps
-          .split(/\r?\n/)
-          .map((s) => reproStepText(s.trim()))
-          .filter(Boolean)
-          .slice(0, 30),
-        expectedResult: draft.expectedResult.trim() || null,
-        actualResult: draft.actualResult.trim() || null,
-        environment: draft.environment.trim() || null,
-        relatedFiles: draft.relatedFiles
-          .split(/[\n,]/)
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .slice(0, 50),
+        ...draftToIssueInput(draft),
         clientRequestId: `ui-${Date.now()}`,
       });
       setCreating(false);
@@ -591,73 +532,7 @@ export default function CollabPanel() {
                 </div>
                 {creating ? (
                   <div className="collab-create-form">
-                    <label>
-                      类型
-                      <Select
-                        value={draft.kind}
-                        options={Object.entries(ISSUE_KIND_LABEL).map(([value, label]) => ({
-                          value: value as IssueKind,
-                          label,
-                        }))}
-                        onChange={(value) => setDraft({ ...draft, kind: value })}
-                        ariaLabel="需求类型"
-                        size="sm"
-                        block
-                      />
-                    </label>
-                    <label>
-                      标题
-                      <input className="input" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
-                    </label>
-                    <label>
-                      描述
-                      <textarea className="input" rows={3} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
-                    </label>
-                    <label>
-                      优先级
-                      <Select
-                        value={draft.priority}
-                        options={["P0", "P1", "P2", "P3"].map((p) => ({ value: p, label: p }))}
-                        onChange={(value) => setDraft({ ...draft, priority: value })}
-                        ariaLabel="优先级"
-                        size="sm"
-                        block
-                      />
-                    </label>
-                    <label>
-                      验收要求
-                      <textarea className="input" rows={2} value={draft.acceptance} onChange={(e) => setDraft({ ...draft, acceptance: e.target.value })} />
-                    </label>
-                    {draft.kind === "bug" ? (
-                      <>
-                        <label>
-                          复现步骤（每行一步）
-                          <textarea
-                            className="input"
-                            rows={3}
-                            placeholder="1. 打开页面&#10;2. 点击生成方案&#10;3. 出现错误"
-                            value={draft.reproSteps}
-                            onChange={(e) => setDraft({ ...draft, reproSteps: e.target.value })}
-                          />
-                        </label>
-                        <label>
-                          预期结果
-                          <input className="input" value={draft.expectedResult} onChange={(e) => setDraft({ ...draft, expectedResult: e.target.value })} />
-                        </label>
-                        <label>
-                          实际结果
-                          <input className="input" value={draft.actualResult} onChange={(e) => setDraft({ ...draft, actualResult: e.target.value })} />
-                        </label>
-                        <label>
-                          环境
-                          <input className="input" placeholder="如 Windows 11 · WebView2 · v0.5.0" value={draft.environment} onChange={(e) => setDraft({ ...draft, environment: e.target.value })} />
-                        </label>
-                        <label>
-                          关联文件（逗号或换行分隔）
-                          <textarea className="input" rows={2} value={draft.relatedFiles} onChange={(e) => setDraft({ ...draft, relatedFiles: e.target.value })} />
-                        </label>
-                      </>
-                    ) : null}
+                    <IssueFields draft={draft} onChange={setDraft} />
                     <div className="collab-form-actions">
                       <button className="btn small" onClick={submitIssue} disabled={loading}>
                         提交（幂等）

@@ -180,6 +180,36 @@ impl<'a> Core<'a> {
         Ok(items)
     }
 
+    /// Keep candidate revisions and priority in the same read as the scope-filtered match.
+    pub(crate) fn detect_duplicates_scoped(
+        &self,
+        actor: &Actor,
+        project_id: &str,
+        root: &str,
+        input: &IssueInput,
+    ) -> AppResult<Vec<issue::ScopedDuplicateCandidate>> {
+        actor.require(Capability::IssuesRead)?;
+        actor::assert_project_scope(self.conn, actor, project_id)?;
+        actor::assert_workspace_scope(self.conn, actor, root)?;
+        let belongs: bool = self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM planning_projects WHERE id=?1 AND workspace_project_id=?2)",
+            rusqlite::params![project_id, root],
+            |row| row.get(0),
+        )?;
+        if !belongs {
+            return Err(AppError::Forbidden("计划不属于该项目".into()));
+        }
+        Ok(issue::scoped_duplicate_snapshot(
+            self.conn,
+            Some(root),
+            project_id,
+            &input.kind,
+            &input.title,
+            &input.description,
+        )?
+        .0)
+    }
+
     pub fn resolve_bug(
         &self,
         actor: &Actor,

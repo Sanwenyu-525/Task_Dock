@@ -9,6 +9,7 @@ import {
   LINK_KIND_LABEL,
   RELATION_LABEL,
   formatTime,
+  linkStatusLabel,
 } from "./visual-workbench-model";
 
 const statusLabels: Record<string, string> = {
@@ -152,7 +153,7 @@ export default function VisualPropertiesPanel({
                   <span className="vwb-link-main">
                     <strong>{link.target?.name ?? "目标不可用"}</strong>
                     <span className="vwb-link-target">
-                      {LINK_KIND_LABEL[link.targetKind]}{link.target?.status ? ` · ${statusLabels[link.target.status] ?? link.target.status}` : ""}
+                      {LINK_KIND_LABEL[link.targetKind]}{link.target?.status ? ` · ${linkStatusLabel(link.targetKind, link.target.status)}` : ""}
                     </span>
                     <span className="vwb-muted">
                       {RELATION_LABEL[link.relation] ?? link.relation}
@@ -223,7 +224,7 @@ export default function VisualPropertiesPanel({
         <dl className="vwb-props">
           <dt>名称</dt><dd>{targetDetail.name}</dd>
           <dt>类型</dt><dd>{LINK_KIND_LABEL[targetDetail.kind]}</dd>
-          <dt>状态</dt><dd>{statusLabels[targetDetail.status] ?? targetDetail.status ?? "—"}</dd>
+          <dt>状态</dt><dd>{linkStatusLabel(targetDetail.kind, targetDetail.status)}</dd>
           <dt>ID</dt><dd>{targetDetail.id}</dd>
           {targetDetail.description && <><dt>说明</dt><dd>{targetDetail.description}</dd></>}
         </dl>
@@ -269,7 +270,7 @@ function LinkTargetPicker({ workspaceProjectId, kind, value, onChange }: {
       </div>
       : results.length ? <Select size="sm" value={value} onChange={onChange} ariaLabel="选择目标对象"
         placeholder="选择目标对象" options={results.map((target) => ({
-          value: target.id, label: target.status ? `${target.name} · ${statusLabels[target.status] ?? target.status}` : target.name,
+          value: target.id, label: target.status ? `${target.name} · ${linkStatusLabel(kind, target.status)}` : target.name,
         }))} />
       : <p className="vwb-muted" role="status">没有匹配的关联对象</p>}
   </>;

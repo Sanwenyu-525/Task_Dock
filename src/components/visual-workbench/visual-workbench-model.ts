@@ -1,6 +1,25 @@
 //! Visual Workbench 的纯展示常量与格式化函数。
 
 import type { VisualLink } from "../../lib/collab";
+import { formatLocalizedDateTime } from "../../i18n/format";
+import { STATUS_DEFINITIONS } from "../../workbench/creative/development/lifecycle/lifecycleStatus";
+import { statusLabel } from "../../workbench/creative/development/ui";
+import type { VisualSourceFeature } from "../../store/workspaceVisualFocus";
+
+export interface VisualWorkbenchPanelProps {
+  workspaceProjectId: string;
+  projectName?: string;
+  immersiveMode?: boolean;
+  onToggleImmersive?: () => void;
+  onOpenWorkspaceItem?: (itemId: string, documentId: string) => Promise<boolean>;
+  onOpenPlanningFeature?: (
+    featureId: string, planningProjectId: string | undefined, documentId: string, isCurrent: () => boolean,
+  ) => Promise<boolean>;
+  /** 同一跳转 token 只消费一次。来源仅在其指向的文档中显示。 */
+  focusDocumentRequest?: { token: number; documentId: string; origin?: "linked-return"; sourceFeature?: VisualSourceFeature } | null;
+  onFocusConsumed?: (token: number) => void;
+  registerLeaveGuard?: (guard: (() => Promise<boolean>) | null) => void;
+}
 
 export const KIND_LABEL: Record<string, string> = {
   flowchart: "流程图",
@@ -16,7 +35,7 @@ export const LINK_KIND_LABEL: Record<VisualLink["targetKind"], string> = {
   issue: "需求 / Bug",
   collab_plan: "协作方案",
   task: "任务",
-  planning_feature: "计划特性",
+  planning_feature: "功能",
   workspace_item: "事项",
 };
 
@@ -44,5 +63,16 @@ export const FILTER_OPTIONS = [
 ];
 
 export function formatTime(value: string) {
-  return value ? value.slice(0, 19).replace("T", " ") : "—";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  return formatLocalizedDateTime(value, {
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  }) || "—";
+}
+
+export function linkStatusLabel(kind: VisualLink["targetKind"], status: string) {
+  if (!status) return "—";
+  if (kind === "workspace_item") return statusLabel(status);
+  const definitions = STATUS_DEFINITIONS[kind === "planning_feature" ? "feature" : kind];
+  return definitions?.find(([value]) => value === status)?.[1] ?? status;
 }

@@ -9,8 +9,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { planningListProjects } from "../../lib/bridge";
+import type { VisualSourceFeature } from "../../store/workspaceVisualFocus";
 import { openVisualCollabTarget, openVisualTask } from "./visualTargetNavigation";
-import { ChevronLeft, ChevronRight, FileImage, LibraryBig, Loader2, PanelsTopLeft, Plus, RefreshCw, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileImage, LibraryBig, Loader2, Plus, RefreshCw, X } from "lucide-react";
 import { EmptyState, StatusBadge } from "../ui";
 import VisualViewer from "../collab/VisualViewer";
 import type { VisualEditGuard, VisualLeaveResult } from "../collab/editors/visual-edit-session";
@@ -37,25 +38,12 @@ import VisualResourceCatalogDialog from "./VisualResourceCatalogDialog";
 import VisualCanvasSidebar from "./VisualCanvasSidebar";
 import VisualPropertiesPanel from "./VisualPropertiesPanel";
 import VisualCreateDialog from "./VisualCreateDialog";
-import { KIND_LABEL, type CreateKind } from "./visual-workbench-model";
+import VisualSourceFeatureReturn from "./VisualSourceFeatureReturn";
+import { KIND_LABEL, type CreateKind, type VisualWorkbenchPanelProps } from "./visual-workbench-model";
 import "../collab/collab.css";
 import "./visual-workbench.css";
 
-export interface VisualWorkbenchPanelProps {
-  workspaceProjectId: string;
-  projectName?: string;
-  immersiveMode?: boolean;
-  onToggleImmersive?: () => void;
-  onOpenWorkspaceItem?: (itemId: string, documentId: string) => Promise<boolean>;
-  onOpenPlanningFeature?: (
-    featureId: string, planningProjectId: string | undefined, documentId: string, isCurrent: () => boolean,
-  ) => Promise<boolean>;
-  /** 协作中心一次性对象定位；token 变化时只消费一次。 */
-  focusDocumentRequest?: { token: number; documentId: string; origin?: "linked-return" } | null;
-  /** 定位请求处理完毕（成功或失败）后通知壳层清空，避免下次进入重复打开。 */
-  onFocusConsumed?: (token: number) => void;
-  registerLeaveGuard?: (guard: (() => Promise<boolean>) | null) => void;
-}
+export type { VisualWorkbenchPanelProps } from "./visual-workbench-model";
 
 export default function VisualWorkbenchPanel(props: VisualWorkbenchPanelProps) {
   return <ProjectVisualWorkbench key={props.workspaceProjectId} {...props} />;
@@ -82,7 +70,7 @@ function ProjectVisualWorkbench({
   const pageSize = 100;
   const [documents, setDocuments] = useState<VisualDocument[]>([]);
   const [selected, setSelected] = useState<VisualDocument | null>(null);
-  const [externalSelectionId, setExternalSelectionId] = useState<string | null>(null);
+  const [externalSelection, setExternalSelection] = useState<{ id: string; sourceFeature?: VisualSourceFeature } | null>(null);
   const selectedIdRef = useRef<string | null>(null);
   selectedIdRef.current = selected?.id ?? null;
   const [links, setLinks] = useState<VisualLink[]>([]);
@@ -131,7 +119,9 @@ function ProjectVisualWorkbench({
   if (focusKey !== null) latestFocusKey.current = focusKey;
 
   const archived = scope?.archived === true;
+  const filtered = !!(search.trim() || kindFilter);
   const planId = scope?.planningProjectId;
+  const planName = plan && plan.id === planId ? plan.name : "当前计划";
 
   useEffect(() => {
     setCompactPanel(null);
@@ -165,7 +155,7 @@ function ProjectVisualWorkbench({
     setCreateOpen(false);
     setDocuments([]);
     setSelected(null);
-    setExternalSelectionId(null);
+    setExternalSelection(null);
     setLinks([]);
     setError("");
     if (!workspaceProjectId) {
@@ -233,7 +223,7 @@ function ProjectVisualWorkbench({
 
   const showCreatedDocument = (doc: VisualDocument) => {
     ++selectSeq.current;
-    setExternalSelectionId(null);
+    setExternalSelection(null);
     resetList();
     setSelected(doc);
     setLinks([]);
@@ -243,13 +233,13 @@ function ProjectVisualWorkbench({
     setCreateTitle("");
   };
 
-  const selectDocument = async (id: string, locationKey?: string) => {
+  const selectDocument = async (id: string, locationKey?: string, sourceFeature?: VisualSourceFeature) => {
     if (!workspaceProjectId || actionBusy.current || linksBusy) return;
     const gen = generation.current;
     const currentIntent = () => gen === generation.current && currentWorkspaceId.current === workspaceProjectId
       && (locationKey === undefined || locationKey === latestFocusKey.current);
     if (id === selected?.id && !selectingRef.current) {
-      if (locationKey !== undefined && currentIntent()) setExternalSelectionId(id);
+      if (locationKey !== undefined && currentIntent()) setExternalSelection({ id, sourceFeature });
       return;
     }
     if (!(await protectVisualEdit("切换画布")).proceed
@@ -266,7 +256,7 @@ function ProjectVisualWorkbench({
       const doc = await collabVisualWorkspaceGet(workspaceProjectId, id);
       if (seq !== selectSeq.current || !currentIntent()) return;
       setSelected(doc);
-      setExternalSelectionId(locationKey === undefined ? null : doc.id);
+      setExternalSelection(locationKey === undefined || doc.id !== id ? null : { id, sourceFeature });
       setLinks([]);
       setLinksBusy(false);
       setLinkTarget("");
@@ -294,7 +284,7 @@ function ProjectVisualWorkbench({
     if (consumedFocus.current?.projectId === workspaceProjectId && consumedFocus.current.key === focusKey) return;
     consumedFocus.current = { projectId: workspaceProjectId, key: focusKey };
     const gen = generation.current;
-    void selectDocument(focusDocumentRequest.documentId, focusKey).finally(() => {
+    void selectDocument(focusDocumentRequest.documentId, focusKey, focusDocumentRequest.sourceFeature).finally(() => {
       if (gen === generation.current && latestFocusKey.current === focusKey) {
         onFocusConsumed?.(focusDocumentRequest.token);
       }
@@ -490,51 +480,59 @@ function ProjectVisualWorkbench({
     }}>
       <header className="vwb-head">
         <div className="vwb-title">
-          <span className="vwb-title-icon" aria-hidden="true"><PanelsTopLeft size={20} /></span>
-          <div className="vwb-title-text">
-            <strong>可视化工作台</strong>
-            {projectName ? <span className="vwb-muted">{projectName}</span> : null}
-          </div>
           {scope ? (
-            <StatusBadge className="vwb-scope" tone={archived ? "neutral" : "info"} size="sm">
-              {plan && plan.id === planId ? plan.name : "当前计划"}
+            <StatusBadge className={planName === projectName && !immersiveMode ? "vwb-scope is-project-name" : "vwb-scope"}
+              tone={archived ? "neutral" : "info"} size="sm">
+              {planName}
             </StatusBadge>
           ) : null}
           {archived && <StatusBadge tone="neutral" size="sm">归档只读</StatusBadge>}
+          {onOpenPlanningFeature && externalSelection?.sourceFeature?.workspaceProjectId === workspaceProjectId
+            && externalSelection.id === selected?.id && <VisualSourceFeatureReturn
+              key={JSON.stringify([selected.id, externalSelection.sourceFeature])} source={externalSelection.sourceFeature}
+              documentId={selected.id} disabled={selecting || busy || linksBusy} onOpen={onOpenPlanningFeature} />}
         </div>
-        <div className="vwb-actions">
-          {onToggleImmersive && (
-            <button type="button" className="btn ghost small" aria-pressed={immersiveMode}
-              onClick={onToggleImmersive}>
-              {immersiveMode ? "退出画布专注" : "画布专注"}
+        <div className="vwb-head-tools">
+          <div className="vwb-actions" role="group" aria-label="画布操作">
+            <button
+              className="btn primary small"
+              onClick={() => setCreateOpen(true)}
+              disabled={archived || !scope || busy || selecting}
+            >
+              <Plus size={14} /> 新建画布
             </button>
-          )}
-          <button className="btn ghost small" type="button" onClick={() => setCatalogOpen(true)}>
-            <LibraryBig size={14} aria-hidden="true" /> 资源库
-          </button>
-          <button
-            className="btn ghost small"
-            onClick={refreshWorkbench}
-            disabled={busy || loading || listLoading || selecting}
-            data-tip="刷新画布"
-            aria-label="刷新画布"
-          >
-            <RefreshCw size={14} />
-          </button>
-          <button
-            className="btn primary small"
-            onClick={() => setCreateOpen(true)}
-            disabled={archived || !scope || busy || selecting}
-          >
-            <Plus size={14} /> 新建画布
-          </button>
-          <button
-            className="btn ghost small"
-            onClick={() => void importImage("static_image")}
-            disabled={archived || !scope || busy || selecting}
-          >
-            <FileImage size={14} /> 导入图片（静态）
-          </button>
+            <button
+              className="btn ghost small"
+              onClick={() => void importImage("static_image")}
+              disabled={archived || !scope || busy || selecting}
+            >
+              <FileImage size={14} /> 导入图片（静态）
+            </button>
+            {onToggleImmersive && (
+              <button type="button" className="btn ghost small" aria-pressed={immersiveMode}
+                onClick={onToggleImmersive}>
+                {immersiveMode ? "退出画布专注" : "画布专注"}
+              </button>
+            )}
+            <button className="btn ghost small" type="button" onClick={() => setCatalogOpen(true)}>
+              <LibraryBig size={14} aria-hidden="true" /> 资源库
+            </button>
+            <button
+              className="btn ghost small"
+              onClick={refreshWorkbench}
+              disabled={busy || loading || listLoading || selecting}
+              data-tip="刷新画布"
+              aria-label="刷新画布"
+            >
+              <RefreshCw size={14} />
+            </button>
+          </div>
+          <div className="vwb-compact-controls" role="group" aria-label="工作台面板">
+            <button type="button" className="btn ghost small vwb-compact-list"
+              aria-expanded={compactPanel === "list"} onClick={() => setCompactPanel(compactPanel === "list" ? null : "list")}>画布列表</button>
+            <button type="button" className="btn ghost small vwb-compact-details"
+              aria-expanded={compactPanel === "details"} onClick={() => setCompactPanel(compactPanel === "details" ? null : "details")}>对象属性</button>
+          </div>
         </div>
       </header>
       {selecting && <div className="vwb-muted" role="status">正在打开画布…</div>}
@@ -554,12 +552,6 @@ function ProjectVisualWorkbench({
         </div>
       ) : null}
 
-      <div className="vwb-compact-controls" role="group" aria-label="工作台面板">
-        <button type="button" className="btn ghost small vwb-compact-list"
-          aria-expanded={compactPanel === "list"} onClick={() => setCompactPanel(compactPanel === "list" ? null : "list")}>画布列表</button>
-        <button type="button" className="btn ghost small vwb-compact-details"
-          aria-expanded={compactPanel === "details"} onClick={() => setCompactPanel(compactPanel === "details" ? null : "details")}>对象属性</button>
-      </div>
       <div
         className={`vwb-grid${collapsedLeft ? " is-left-collapsed" : ""}${
           collapsedRight ? " is-right-collapsed" : ""
@@ -568,9 +560,10 @@ function ProjectVisualWorkbench({
       >
         {((!immersiveMode && !collapsedLeft) || compactPanel === "list") ? (
           <VisualCanvasSidebar
+            focusSearch={compactPanel === "list"}
             documents={documents}
             selected={selected}
-            located={selected?.id === externalSelectionId && scope?.workspaceProjectId === workspaceProjectId ? selected : null}
+            located={selected?.id === externalSelection?.id && scope?.workspaceProjectId === workspaceProjectId ? selected : null}
             loading={loading || listLoading}
             search={search}
             kindFilter={kindFilter}
@@ -596,24 +589,21 @@ function ProjectVisualWorkbench({
         <main className="vwb-main" ref={canvasPanelRef} inert={selecting} aria-busy={selecting}>
           {selected ? (
             <VisualViewer key={selected.id} doc={selected} onUpdate={onSaved} readOnly={archived} fitGraphPreview registerEditGuard={registerEditGuard} />
-          ) : loading ? (
+          ) : loading || listLoading ? (
             <div className="vwb-main-state">
               <Loader2 size={20} className="spin" /> 正在读取可视化工作台…
             </div>
+          ) : documents.length ? (
+            <EmptyState className="vwb-choose" title="选择一个画布"
+              hint={archived ? "从画布列表中选择要预览的画布。" : "从画布列表中选择要预览或编辑的画布。"}
+              action={compactPanel !== "list" && <button type="button" className="btn small"
+                onClick={() => setCompactPanel("list")}>打开画布列表</button>} />
+          ) : filtered ? (
+            <EmptyState title="没有符合筛选条件的画布"
+              action={<button type="button" className="btn small" onClick={resetList}>清除筛选</button>} />
           ) : (
-            <EmptyState
-              title={documents.length ? "选择一个画布" : "从第一张画布开始"}
-              hint={
-                documents.length
-                  ? "左侧选择文档后在这里预览或编辑。"
-                  : "新建流程图、架构图、数据流图或交互原型；也可以导入图片做标注。"
-              }
-              action={
-                <button className="btn small" onClick={() => setCreateOpen(true)} disabled={archived || !scope || busy}>
-                  <Plus size={14} /> 新建画布
-                </button>
-              }
-            />
+            <EmptyState title={archived ? "暂无画布" : "从第一张画布开始"}
+              hint={!archived && "使用上方的「新建画布」创建流程图、架构图、数据流图或交互原型，也可以导入图片做标注。"} />
           )}
         </main>
 

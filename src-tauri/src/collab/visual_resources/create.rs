@@ -93,6 +93,18 @@ pub fn create_from_template(
     input: &TemplateCanvasInput,
 ) -> AppResult<TemplateCanvasResult> {
     let scope = authorize_scope(conn, actor, root)?;
+    create_in_plan(conn, actor, root, &scope.planning_project_id, input, "")
+}
+
+/// The calling workspace validates its explicit planning context in the same transaction.
+pub(crate) fn create_in_plan(
+    conn: &Connection,
+    actor: &Actor,
+    root: &str,
+    plan: &str,
+    input: &TemplateCanvasInput,
+    description: &str,
+) -> AppResult<TemplateCanvasResult> {
     let id = input.template_id.trim();
     let version = input.version.trim();
     if id.is_empty() || version.is_empty() {
@@ -114,7 +126,7 @@ pub fn create_from_template(
             .filter(|s| !s.is_empty())
             .unwrap_or(&template.name)
             .to_owned(),
-        description: String::new(),
+        description: description.to_owned(),
         kind: kind.clone(),
         source_format: "json".into(),
         source_content: serde_json::to_string(&resource.content)?,
@@ -122,13 +134,8 @@ pub fn create_from_template(
         preview_asset: None,
         authoring_mode: None,
     };
-    let mut document = visual::create_document_in_workspace(
-        conn,
-        actor,
-        root,
-        Some(&scope.planning_project_id),
-        &visual_input,
-    )?;
+    let mut document =
+        visual::create_document_in_workspace(conn, actor, root, Some(plan), &visual_input)?;
     actor::write_audit(
         conn,
         &document.project_id,

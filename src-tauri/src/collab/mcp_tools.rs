@@ -15,6 +15,7 @@ use super::actor::Actor;
 use super::model::*;
 use super::service::Core;
 
+pub(crate) mod lifecycle;
 pub(crate) mod visual_writes;
 
 const PREFIX: &str = "taskdock_collab_";
@@ -497,6 +498,7 @@ pub fn definitions_for_registry() -> Vec<ToolDef> {
         },
     ];
     definitions.extend(visual_writes::definitions());
+    definitions.extend(lifecycle::definitions());
     definitions
 }
 
@@ -684,6 +686,9 @@ pub(crate) fn call_with_visual_files(
     }
     if visual_writes::is_owned(name) {
         return Some(visual_writes::call(ctx, name, args, write_conn, files));
+    }
+    if lifecycle::is_owned(name) {
+        return Some(lifecycle::call(ctx, name, args, write_conn));
     }
     Some(call_owned(ctx, name, args, write_conn))
 }
