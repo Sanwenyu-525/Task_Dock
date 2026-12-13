@@ -13,52 +13,37 @@
 //! 预览内容随 `target`（路径 + 版本）切换：旧实例卸载，杜绝「旧内容闪回」
 //! 与「两个播放器同时存在」。
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-  AlertTriangle,
-  ExternalLink,
-  Keyboard,
-  PanelRightOpen,
-  Pencil,
-  RefreshCw,
-  Trash2,
-} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "../ui/Dialog";
 import { useLocale } from "../../hooks/useLocale";
-import { fsOpen, fsStat, type FsEntry } from "../../lib/bridge";
+import { fsOpen, type FsEntry } from "../../lib/bridge";
 import { errorMessage } from "../../lib/errors";
-import type { MessageKey } from "../../i18n";
-import { getDirState, subscribeDir, type DirState } from "../../lib/filesWorkspace/dirCache";
+export type { PreviewRequest, PreviewRequestDetail } from "./quickPreviewEntries";
+
 import { FW_EVENT, type FwEventDetailMap } from "../../lib/filesWorkspace/events";
 import { joinPath, parentOf, samePath } from "../../lib/filesWorkspace/pathUtils";
-import { revisionKey, revisionOf, type PreviewRevision } from "../../lib/filesWorkspace/previewRevision";
 import type { FilePreviewTarget } from "../../lib/filesWorkspace/previewSelection";
 import { useUiStore } from "../../store/useUiStore";
-import FileInfoHeader from "./preview/FileInfoHeader";
+import {
+  entryFromPath,
+  isTargetEntry,
+  SHORTCUT_KEY,
+  type PreviewRequest,
+} from "./quickPreviewEntries";
+import { useQuickPreviewRevision } from "./quickPreviewRevision";
 import FilePreviewContent from "./preview/FilePreviewContent";
 import { PreviewUnsupported } from "./preview/PreviewState";
-import { FileBrowsePosition, FileBrowseStage } from "./FileBrowseControls";
+import { FileBrowseStage } from "./FileBrowseControls";
+import { QuickPreviewFileIndex, QuickPreviewHeader } from "./preview/QuickPreviewHeader";
+import QuickPreviewFooter from "./preview/QuickPreviewFooter";
+import QuickPreviewStaleBar from "./preview/QuickPreviewStaleBar";
 import { fileBrowseStepForKey } from "./fileBrowseKeyboard";
-import { getPreviewKind, previewSessionLayout, type PreviewKind } from "./preview/previewKind";
+import { getPreviewKind, previewSessionLayout } from "./preview/previewKind";
 import { fileEditKind } from "./editor/fileEditKind";
 import type { FileEditorTarget } from "./editor/FileEditorDialog";
 
 export { createPreviewTokenTracker, type PreviewTokenTracker } from "./preview/mediaToken";
 
-export interface PreviewRequest {
-  /**
-   * 请求身份：由面板在用户每次发起预览时生成。
-   * 关闭后重新打开同一文件、或同版本重开，都必须得到新的 id——否则会复用上一次的浏览位置。
-   */
-  requestId: string;
-  paneId: string;
-  path: string;
-  dir: string;
-  entries: FsEntry[];
-}
-
-/** 目录窗格派发的事件载荷：请求身份由唯一容器（面板）生成，窗格不自行编造。 */
-export type PreviewRequestDetail = Omit<PreviewRequest, "requestId">;
 
 interface Props {
   request: PreviewRequest | null;
@@ -75,45 +60,6 @@ interface Props {
   onEdit?: (target: FilePreviewTarget, files: FileEditorTarget[]) => void | Promise<void>;
 }
 
-/**
- * 目标不在快照中时的单文件条目（只用于展示当前文件，不冒充目录列表）。
- */
-function entryFromPath(path: string): FsEntry {
-  const name = path.split(/[\\/]/).pop() || path;
-  const dot = name.lastIndexOf(".");
-  return {
-    name,
-    kind: "file",
-    ext: dot > 0 ? name.slice(dot + 1).toLowerCase() : "",
-    size: null,
-    modifiedMs: null,
-    hidden: false,
-    category: "",
-  };
-}
-
-/**
- * 请求目标是否命中某个条目：正常按完整路径比较（Windows 大小写/分隔符不敏感）。
- * 兼容旧契约/测试里「只给文件名」的请求：仅当目标本身不含目录分隔符时按名称匹配；
- * 完整路径不会退化成同名跨目录匹配。
- */
-function isTargetEntry(dir: string, entry: FsEntry, targetPath: string): boolean {
-  if (samePath(joinPath(dir, entry.name), targetPath)) return true;
-  const nameOnly = !targetPath.includes("\\") && !targetPath.includes("/");
-  return nameOnly && samePath(entry.name, targetPath);
-}
-
-/** 底部快捷键提示按**当前类型**取文案：只列已实现的键，不展示未来能力。 */
-const SHORTCUT_KEY: Record<PreviewKind, MessageKey | null> = {
-  pdf: "fw.preview.shortcut.pdf",
-  image: "fw.preview.shortcut.image",
-  video: null,
-  audio: null,
-  text: "fw.preview.shortcut.text",
-  office: null,
-  unsupported: null,
-} as const;
-
 
 export default function QuickPreviewDialog({ request, onClose, allowDelete = true, onReturnToPanel, onEdit }: Props) {
   const { t } = useLocale();
@@ -129,12 +75,6 @@ export default function QuickPreviewDialog({ request, onClose, allowDelete = tru
     index: number;
     removed: ReadonlySet<FsEntry> | null;
   }>({ requestId: "", index: 0, removed: null });
-  /** 目录事件带来的最新条目，只用于检测版本变化，不自动替换当前内容。 */
-  const [live, setLive] = useState<{ dir: string; listing: FsEntry[]; fetchedAt: number } | null>(null);
-  /** 用户显式刷新的版本只在本次预览请求内有效。 */
-  const [overrides, setOverrides] = useState<{ requestId: string; revisions: Record<string, PreviewRevision> } | null>(null);
-  const [refreshRequest, setRefreshRequest] = useState<{ requestId: string; path: string } | null>(null);
-  const refreshRef = useRef(refreshRequest);
   const [pendingReturn, setPendingReturn] = useState<{ requestId: string; action: "return" | "edit" } | null>(null);
   const pendingReturnRef = useRef(pendingReturn);
   const [pendingDelete, setPendingDelete] = useState<{ requestId: string } | null>(null);
@@ -198,48 +138,15 @@ export default function QuickPreviewDialog({ request, onClose, allowDelete = tru
     : "";
   const currentDir = parentOf(currentPath) ?? request?.dir ?? "";
   // Leaving this file invalidates pending work even if the user later navigates back.
-  const refreshing = refreshRequest?.requestId === requestId && refreshRequest.path === currentPath;
-  useLayoutEffect(() => {
-    setRefreshRequest(null);
-    return () => {
-      const pending = refreshRef.current;
-      if (pending?.requestId === requestId && pending.path === currentPath) refreshRef.current = null;
-    };
-  }, [requestId, currentPath]);
+  const { stale, refreshing, effectiveEntry, effectiveRevision, refreshCurrent } = useQuickPreviewRevision({
+    requestId,
+    hasRequest: Boolean(request),
+    current,
+    currentPath,
+    currentDir,
+  });
 
 
-  // 订阅当前目录：目录事件/刷新只更新「最新条目」，用于版本提示；不自动重载内容。
-  useEffect(() => {
-    if (!currentDir) return;
-    const dir = currentDir;
-    let alive = true;
-    /**
-     * 目录身份是 listing 的一部分：换目录后即使旧订阅晚到一条同名文件事件，
-     * 也不能用它判断新目录文件的版本（`samePath` 比对后再决定替换还是保留）。
-     */
-    const accept = (state: DirState) => {
-      if (!alive || !state.listing) return;
-      const listing = state.listing;
-      const fetchedAt = state.fetchedAt;
-      setLive((prev) =>
-        prev && samePath(prev.dir, dir) && fetchedAt < prev.fetchedAt ? prev : { dir, listing, fetchedAt },
-      );
-    };
-    const unsubscribers = [subscribeDir(dir, false, accept), subscribeDir(dir, true, accept)];
-    for (const hidden of [false, true]) {
-      const state = getDirState(dir, hidden);
-      if (state.listing) accept(state);
-    }
-    return () => {
-      alive = false;
-      for (const unsubscribe of unsubscribers) unsubscribe();
-    };
-  }, [currentDir]);
-
-  // 新请求重置上一轮的目录观察；刷新结果另按请求 ID 隔离。
-  useEffect(() => {
-    setLive(null);
-  }, [requestId]);
 
   // 提交后的索引回写：ref 只在事件内先行推进，权威值仍是派生索引。
   useEffect(() => {
@@ -256,60 +163,6 @@ export default function QuickPreviewDialog({ request, onClose, allowDelete = tru
     // 每个请求只提示一次；目录刷新不重复轰炸。
   }, [requestId, targetMissing, showToast, t]);
 
-  const baseRevision = current && request ? revisionOf(currentPath, current) : null;
-  const override = current && overrides?.requestId === requestId
-    ? overrides.revisions[currentPath.toLowerCase()]
-    : undefined;
-  const effectiveRevision = override ?? baseRevision;
-  /** 只有「同一目录」的 listing 才参与版本判定，避免上个目录的同名文件误报已修改。 */
-  const liveListing = request && live && samePath(live.dir, currentDir) ? live.listing : null;
-  const liveEntry = current && liveListing
-    ? liveListing.find((entry) => entry.name.toLowerCase() === current.name.toLowerCase()) ?? null
-    : null;
-  /**
-   * 版本语义：弹窗打开期间内容保持稳定；检测到同路径新版本时只提示，
-   * 用户点击刷新才换 revision（换 revision 会重建内容并释放旧媒体/PDF 资源）。
-   */
-  const stale =
-    !!current &&
-    !!liveEntry &&
-    !!effectiveRevision &&
-    revisionKey(revisionOf(currentPath, liveEntry)) !== revisionKey(effectiveRevision);
-
-  const effectiveEntry = current && override
-    ? { ...current, size: override.size ?? current.size, modifiedMs: override.modifiedMs ?? current.modifiedMs }
-    : current;
-
-  const refreshCurrent = async () => {
-    if (!requestId || !currentPath || refreshRef.current?.requestId === requestId) return;
-    const token = { requestId, path: currentPath };
-    refreshRef.current = token;
-    setRefreshRequest(token);
-    try {
-      const [fresh] = await fsStat([currentPath]);
-      if (refreshRef.current !== token) return;
-      if (!fresh || !fresh.exists) {
-        showToast(t(fresh?.metadataError === "notFound"
-          ? "fw.preview.refreshMissing"
-          : "fw.preview.refreshUnconfirmed"), { kind: "error" });
-        return;
-      }
-      const revision: PreviewRevision = { path: currentPath, size: fresh.size, modifiedMs: fresh.modifiedMs };
-      setOverrides((prev) => ({
-        requestId,
-        revisions: { ...(prev?.requestId === requestId ? prev.revisions : {}), [currentPath.toLowerCase()]: revision },
-      }));
-    } catch (cause) {
-      if (refreshRef.current === token) {
-        showToast(t("fw.preview.refreshFailed", { error: errorMessage(cause) }), { kind: "error" });
-      }
-    } finally {
-      if (refreshRef.current === token) {
-        refreshRef.current = null;
-        setRefreshRequest((pending) => pending === token ? null : pending);
-      }
-    }
-  };
 
   // Escape 由全局弹层栈（Dialog）关闭；这里只处理左右切换，且不消费输入控件按键。
   // 依赖只跟请求身份走：连续按键通过 indexRef + stepIndex 推进，不因重渲染丢步。
@@ -473,91 +326,35 @@ export default function QuickPreviewDialog({ request, onClose, allowDelete = tru
       className="fw-preview-dialog"
       panelClassName={`fw-preview-panel fw-preview-layout-${sessionLayout}`}
       header={
-        current ? (
-          <div className="fw-preview-heading">
-            <h2 className="fw-preview-dialog-title">{t("fw.preview.title")}</h2>
-            <FileInfoHeader
-              entry={effectiveEntry ?? current}
-              path={currentPath}
-              dir={currentDir}
-              variant="dialog"
-            />
-          </div>
-        ) : (
-          <h2 className="fw-preview-dialog-title">{t("fw.preview.title")}</h2>
-        )
+        <QuickPreviewHeader
+          current={current}
+          effectiveEntry={effectiveEntry}
+          currentPath={currentPath}
+          currentDir={currentDir}
+        />
       }
-      headerAside={
-        <FileBrowsePosition className="fw-preview-file-index" label={fileIndexLabel} fileName={current?.name} />
-      }
+      headerAside={<QuickPreviewFileIndex label={fileIndexLabel} fileName={current?.name} />}
       footer={
-        <>
-          <p
-            className="fw-preview-shortcut-help"
-            data-tip={shortcutHint}
-          >
-            <Keyboard size={13} aria-hidden="true" />
-            <span className="fw-preview-shortcut-text">{shortcutHint}</span>
-          </p>
-          <div className="fw-preview-actions">
-            {onReturnToPanel && previewTarget ? (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => void handoff("return")}
-                disabled={busy}
-                aria-busy={returning}
-              >
-                <PanelRightOpen size={13} aria-hidden="true" />
-                {t(returning ? "fw.preview.returning" : "fw.preview.backToPanel")}
-              </button>
-            ) : null}
-            {onEdit && (editKind === "text" || editKind === "docx") ? (
-              <button type="button" className="btn" onClick={() => void handoff("edit")} disabled={busy} aria-busy={editing}>
-                <Pencil size={13} aria-hidden="true" />
-                {t("fw.action.edit")}
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void openDefault()}
-              disabled={!current || busy}
-            >
-              <ExternalLink size={13} aria-hidden="true" />
-              {t("fw.preview.openDefault")}
-            </button>
-            {allowDelete && (
-              <button
-                type="button"
-                className="btn danger"
-                onClick={deleteCurrent}
-                disabled={!current || busy}
-                aria-busy={deleting}
-              >
-                <Trash2 size={13} aria-hidden="true" />
-                {t("fw.action.delete")}
-              </button>
-            )}
-          </div>
-        </>
+        <QuickPreviewFooter
+          shortcutHint={shortcutHint}
+          canReturn={Boolean(onReturnToPanel) && Boolean(previewTarget)}
+          returning={returning}
+          canEdit={Boolean(onEdit) && (editKind === "text" || editKind === "docx")}
+          editing={editing}
+          busy={busy}
+          hasCurrent={Boolean(current)}
+          allowDelete={allowDelete}
+          deleting={deleting}
+          onReturn={() => void handoff("return")}
+          onEdit={() => void handoff("edit")}
+          onOpenDefault={() => void openDefault()}
+          onDelete={deleteCurrent}
+        />
       }
     >
       <div className="fw-preview-layout">
         {stale && (
-          <div className="fw-preview-stale" role="status">
-            <AlertTriangle size={14} aria-hidden="true" />
-            <span className="fw-preview-stale-text">{t("fw.preview.staleHint")}</span>
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => void refreshCurrent()}
-              disabled={refreshing || busy}
-            >
-              <RefreshCw size={12} aria-hidden="true" />
-              {refreshing ? t("fw.preview.refreshing") : t("fw.preview.refresh")}
-            </button>
-          </div>
+          <QuickPreviewStaleBar refreshing={refreshing} busy={busy} onRefresh={() => void refreshCurrent()} />
         )}
         <FileBrowseStage
           className="fw-preview-stage-shell"
