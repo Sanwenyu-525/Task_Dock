@@ -16,19 +16,10 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import {
-  ArrowLeftRight,
   X,
   MoreHorizontal,
   FolderOpen,
   FolderPlus,
-  Copy,
-  Move,
-  ClipboardCopy,
-  ExternalLink,
-  GitCompare,
-  Info,
-  Pencil,
-  Trash2,
 } from "lucide-react";
 
 import DropdownMenu from "../ui/DropdownMenu";
@@ -151,6 +142,7 @@ import PaneTab from "./pane/PaneTab";
 import { usePaneDirectory } from "./pane/usePaneDirectory";
 import { usePaneFullDirSearch } from "./pane/usePaneFullDirSearch";
 import { usePaneDragStart } from "./pane/usePaneDragStart";
+import { buildSelectionMoreMenu } from "./pane/paneSelectionMoreMenu";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -2389,120 +2381,24 @@ export default function FilePane({
                 <span>{t("fw.action.more")}</span>
               </button>
             )}
-            items={[
-              // 多选的复制/剪切/删除已在主操作区；这里只补单文件才需要的低频动作，
-              // 以及跨窗格复制/比较等主区没有的操作。
-              ...archive.menuItems(selectedPaths, namingSource(), selectedEntries[0]?.kind === "file"),
-              ...(selectedPaths.length === 1
-                ? [
-                    {
-                      key: "clipboard-copy",
-                      label: t("fw.action.copy"),
-                      icon: <Copy size={13} />,
-                      onSelect: () => putSelectionOnClipboard("copy"),
-                    },
-                    {
-                      key: "clipboard-cut",
-                      label: t("fw.action.cut"),
-                      icon: <Move size={13} />,
-                      onSelect: () => putSelectionOnClipboard("cut"),
-                    },
-                  ]
-                : []),
-              {
-                key: "copy-to",
-                label: t("fw.action.copyTo"),
-                icon: <Copy size={13} />,
-                disabled: totalPanes <= 1,
-                onSelect: () => requestCrossPane("copy"),
-              },
-              ...(selectedPaths.length === 1 || totalPanes <= 1
-                ? [
-                    {
-                      key: "move-to",
-                      label: t("fw.action.moveTo"),
-                      icon: <ArrowLeftRight size={13} />,
-                      disabled: totalPanes <= 1,
-                      onSelect: () => requestCrossPane("move"),
-                    },
-                  ]
-                : []),
-              {
-                key: "compare",
-                label: t("fw.action.compare"),
-                icon: <GitCompare size={13} />,
-                disabled: totalPanes <= 1 || selectedPaths.length < 2,
-                onSelect: compareSelected,
-              },
-              // 单选时主操作区或检查器已经提供复制路径；只有多选才放进“更多”，
-              // 避免同一面板出现两套同功能入口。
-              ...(selectedPaths.length > 1
-                ? [
-                    {
-                      key: "copy-path",
-                      label: t("fw.action.copyPath"),
-                      icon: <ClipboardCopy size={13} />,
-                      onSelect: () => void copySelectedPaths(),
-                    },
-                  ]
-                : []),
-              ...(selectedPaths.length === 1
-                ? [
-                    {
-                      key: "rename",
-                      label: t("fw.menu.rename"),
-                      icon: <Pencil size={13} />,
-                      onSelect: () => {
-                        const entry = selectedEntries[0];
-                        if (!entry) return;
-                        openNameDialog("rename", entry.name, joinPath(dirPath, entry.name));
-                      },
-                    },
-                    {
-                      key: "open-with",
-                      label: t("fw.menu.openWith"),
-                      icon: <ExternalLink size={13} />,
-                      onSelect: () =>
-                        runFileSystemAction(t("fw.menu.openWith"), () =>
-                          fsOpenWith(joinPath(dirPath, selectedEntries[0].name)),
-                        ),
-                    },
-                    {
-                      key: "open-terminal",
-                      label: t("fw.menu.openTerminal"),
-                      icon: <FolderOpen size={13} />,
-                      onSelect: () =>
-                        void launchTerminalAt(joinPath(dirPath, selectedEntries[0].name)),
-                    },
-                    {
-                      key: "props",
-                      label: t("fw.menu.props"),
-                      icon: <Info size={13} />,
-                      onSelect: () => void openProps(selectedPaths[0]),
-                    },
-                    {
-                      key: "native-props",
-                      label: t("fw.menu.nativeProps"),
-                      icon: <Info size={13} />,
-                      onSelect: () =>
-                        runFileSystemAction(t("fw.menu.nativeProps"), () =>
-                          fsShowProperties(selectedPaths[0]),
-                        ),
-                    },
-                  ]
-                : []),
-              ...(selectedPaths.length === 1
-                ? [
-                    {
-                      key: "delete",
-                      label: t("fw.action.delete"),
-                      icon: <Trash2 size={13} />,
-                      danger: true,
-                      onSelect: requestDeleteSelected,
-                    },
-                  ]
-                : []),
-            ]}
+            items={buildSelectionMoreMenu({
+              t,
+              dirPath,
+              selectedPaths,
+              selectedEntries,
+              totalPanes,
+              namingSource,
+              archiveMenuItems: archive.menuItems,
+              putSelectionOnClipboard,
+              requestCrossPane: (effect) => requestCrossPane(effect),
+              compareSelected,
+              copySelectedPaths: () => copySelectedPaths(),
+              openNameDialog,
+              runFileSystemAction,
+              launchTerminalAt,
+              openProps,
+              requestDeleteSelected,
+            })}
           />
 
           <button
