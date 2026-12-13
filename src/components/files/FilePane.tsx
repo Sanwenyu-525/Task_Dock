@@ -161,6 +161,7 @@ import PaneToolbar from "./pane/PaneToolbar";
 import PaneHeader, { PaneClosePrompt } from "./pane/PaneHeader";
 import PaneSelectionActions from "./pane/PaneSelectionActions";
 import PaneNoticeBanners from "./pane/PaneNoticeBanners";
+import PaneEmptyDirectory from "./pane/PaneEmptyDirectory";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -2506,109 +2507,37 @@ export default function FilePane({
             // 处理函数，不另建菜单状态；否则 WebView2 原生右键菜单会接管空白区域。
             // 空态操作（features §15.6）：空目录给 新建文件夹/粘贴/刷新；
             // 搜索无结果给「清空搜索」；筛选无结果给「清除筛选」（可同时出现）。
-            <div className="fw-body-empty" onContextMenu={onBodyContextMenu}>
-              <p>
-                {filterActive
-                  ? searchFailed
-                    ? locale.startsWith("zh")
-                      ? "搜索未完成，当前结果可能不完整"
-                      : "Search incomplete — results may be partial"
-                    : searchRunning
-                      ? locale.startsWith("zh")
-                        ? `正在搜索完整目录… 已扫描 ${paneSearch.scanned.toLocaleString()} 项`
-                        : `Searching the full folder… ${paneSearch.scanned.toLocaleString()} scanned`
-                      : noMatchMayBeIncomplete
-                        ? usingStaleSearchListing
-                          ? locale.startsWith("zh")
-                            ? "未能刷新目录，旧列表中没有匹配"
-                            : "Could not refresh this folder; no matches in the previous listing"
-                          : locale.startsWith("zh")
-                            ? "结果可能不完整：已读取的条目中没有匹配"
-                            : "Results may be incomplete: no matches among readable entries"
-                        : searchSettled
-                          ? !dirState?.hasMore && unfilteredCount > 0
-                            ? locale.startsWith("zh")
-                              ? "当前搜索或筛选无匹配，目录中仍有 " + unfilteredCount.toLocaleString() + " 项"
-                              : "No matches for the current search or filter; " + unfilteredCount.toLocaleString() + " items in this folder"
-                            : t("fw.pane.noMatch")
-                          : locale.startsWith("zh")
-                            ? "已加载的部分没有匹配；目录还有未加载内容"
-                            : "No match in loaded items; more entries are not loaded yet"
-                  : t("fw.pane.emptyDir")}
-              </p>
-              <div className="fw-empty-dir-actions">
-                {searchRunning && (
-                  <button type="button" className="btn sm" onClick={clearFilters}>
-                    {locale.startsWith("zh") ? "取消搜索" : "Cancel search"}
-                  </button>
-                )}
-                {searchFailed && (
-                  <button
-                    type="button"
-                    className="btn sm"
-                    onClick={() => setPaneSearchRetry((value) => value + 1)}
-                  >
-                    {t("common.retry")}
-                  </button>
-                )}
-                {tab.search && (
-                  <button
-                    type="button"
-                    className="btn sm"
-                    onClick={() => store.getState().patchTab(paneId, tab.tabId, { search: "" })}
-                  >
-                    {locale.startsWith("zh") ? "清空搜索" : "Clear search"}
-                  </button>
-                )}
-                {(tab.filter ?? "all") !== "all" && (
-                  <button
-                    type="button"
-                    className="btn sm"
-                    onClick={() => store.getState().patchTab(paneId, tab.tabId, { filter: "all" })}
-                  >
-                    {locale.startsWith("zh") ? "清除筛选" : "Clear filter"}
-                  </button>
-                )}
-                {!tab.search && (tab.filter ?? "all") === "all" && (
-                  <>
-                    <button
-                      type="button"
-                      className="btn sm"
-                      onClick={() => createFromTemplate("folder")}
-                    >
-                      {t("fw.menu.newFolder")}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn sm"
-                      disabled={!fwClipboard || !dirPath}
-                      onClick={() => {
-                        const clip = getFwClipboard();
-                        if (clip && dirPath) {
-                          // 与空白菜单「粘贴」同一链路：只交目标目录，执行统一在面板。
-                          window.dispatchEvent(
-                            new CustomEvent(FW_EVENT.transferTo, {
-                              detail: { targetDir: dirPath },
-                            }),
-                          );
-                        }
-                      }}
-                    >
-                      {t("fw.menu.paste")}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn sm"
-                      onClick={() => void refreshActiveDir()}
-                    >
-                      {t("fw.menu.refresh")}
-                    </button>
-                  </>
-                )}
-              </div>
-              {/* 空结果不等于目录读完：分页入口独立于结果列表。 */}
-              {pagingEntry}
-            </div>
+            <PaneEmptyDirectory
+              onContextMenu={onBodyContextMenu}
+              filterActive={filterActive}
+              searchFailed={searchFailed}
+              searchRunning={searchRunning}
+              noMatchMayBeIncomplete={noMatchMayBeIncomplete}
+              usingStaleSearchListing={usingStaleSearchListing}
+              searchSettled={searchSettled}
+              scannedCount={paneSearch.scanned}
+              dirHasMore={Boolean(dirState?.hasMore)}
+              unfilteredCount={unfilteredCount}
+              locale={locale}
+              tabSearch={tab.search}
+              tabFilter={tab.filter}
+              clipboardReady={Boolean(fwClipboard && dirPath)}
+              onCreateFolder={() => createFromTemplate("folder")}
+              onPaste={() => {
+                const clip = getFwClipboard();
+                if (!clip || !dirPath) return;
+                // 与空白菜单「粘贴」同一链路：只交目标目录，执行统一在面板。
+                window.dispatchEvent(
+                  new CustomEvent(FW_EVENT.transferTo, { detail: { targetDir: dirPath } }),
+                );
+              }}
+              onRefresh={() => void refreshActiveDir()}
+              onCancelSearch={clearFilters}
+              onRetrySearch={() => setPaneSearchRetry((value) => value + 1)}
+              onClearSearch={() => store.getState().patchTab(paneId, tab.tabId, { search: "" })}
+              onClearFilter={() => store.getState().patchTab(paneId, tab.tabId, { filter: "all" })}
+              pagingEntry={pagingEntry}
+            />
           ) : (
             <FileList
               entries={visibleEntries}
