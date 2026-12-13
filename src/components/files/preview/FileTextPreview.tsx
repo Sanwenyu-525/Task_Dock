@@ -24,7 +24,6 @@ import { useLocale } from "../../../hooks/useLocale";
 import { copyText } from "../../../lib/clipboard";
 import { errorMessage } from "../../../lib/errors";
 import { openExternalUrl } from "../../../lib/externalLinks";
-import { formatSize } from "../../../lib/filesWorkspace/fileMeta";
 import {
   HIGHLIGHT_MAX_CHARS,
   TEXT_RENDER_MAX_LINES,
@@ -274,7 +273,7 @@ export default function FileTextPreview({ path, name, size, revisionKey, variant
   const metaChips = (
     <TextPreviewMetaChips
       encoding={preview.encoding}
-      sizeLabel={formatSize(size ?? preview.size)}
+      size={size ?? preview.size}
       showSource={showSource}
       lineCount={allLines.length}
       csvTable={csvTable}

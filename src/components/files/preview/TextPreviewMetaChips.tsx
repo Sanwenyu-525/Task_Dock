@@ -4,14 +4,15 @@
 
 import { FileWarning } from "lucide-react";
 import { useLocale } from "../../../hooks/useLocale";
+import { formatSize } from "../../../lib/filesWorkspace/fileMeta";
 import { TEXT_RENDER_MAX_LINES } from "./previewKind";
 import type { CsvTable } from "./csvParse";
 import type { JsonDocument } from "./jsonTree";
 
 interface Props {
   encoding: string;
-  /** 已格式化的大小文案（\`formatSize\` 在调用方完成）。 */
-  sizeLabel: string;
+  /** 字节数；格式化与文案在组件内完成，与拆分前保持同一口径。 */
+  size: number;
   showSource: boolean;
   lineCount: number;
   csvTable: CsvTable | null;
@@ -26,7 +27,7 @@ interface Props {
 export default function TextPreviewMetaChips(props: Props) {
   const {
     encoding,
-    sizeLabel,
+    size,
     showSource,
     lineCount,
     csvTable,
@@ -41,8 +42,8 @@ export default function TextPreviewMetaChips(props: Props) {
 
   return (
     <div className="fw-preview-text-meta">
-      <span className="fw-preview-chip">{encoding}</span>
-      <span className="fw-preview-chip">{sizeLabel}</span>
+      <span className="fw-preview-chip">{t("fw.preview.encodingLabel", { encoding })}</span>
+      <span className="fw-preview-chip">{t("fw.preview.sizeLabel", { size: formatSize(size) })}</span>
       {showSource && <span className="fw-preview-chip">{t("fw.preview.lineCount", { count: lineCount })}</span>}
       {csvTable && (
         <>
