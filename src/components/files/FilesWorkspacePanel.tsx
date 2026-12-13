@@ -39,9 +39,7 @@ import {
   Rows2,
   Square,
   Columns3,
-  FolderSearch,
   PenLine,
-  AlertTriangle,
   ChevronDown,
   Copy,
   Move,
@@ -55,7 +53,6 @@ import { Dialog } from "../ui/Dialog";
 import "./files.css";
 import { useLocale } from "../../hooks/useLocale";
 import { errorMessage } from "../../lib/errors";
-import OpenFolderLocations, { DirRow } from "./OpenFolderLocations";
 import {
   projectFoldersList,
   fsStat,
@@ -121,6 +118,7 @@ import { usePanelPasteOps } from "./panel/usePanelPasteOps";
 import { usePanelDragExport } from "./panel/usePanelDragExport";
 import { usePanelHydration } from "./panel/usePanelHydration";
 import { LayoutDrawer } from "./panel/LayoutDrawer";
+import { OpenFolderDialog } from "./panel/OpenFolderDialog";
 import { usePanelEvents } from "./panel/usePanelEvents";
 import { usePanelPreview } from "./panel/usePanelPreview";
 import { usePanelInspector } from "./panel/usePanelInspector";
@@ -1088,154 +1086,26 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       />
 
       {/* 打开文件夹对话框：路径输入内嵌系统选择器为主操作，最近/固定/常用位置为辅 */}
-      <Dialog
-        open={openFolder !== null}
-        onClose={() => setOpenFolder(null)}
-        title={t("fw.dialog.openFolder")}
-        size="lg"
-        ariaLabel={t("fw.dialog.openFolder")}
-        footer={
-          <>
-            <button
-              type="button"
-              className="btn primary"
-              disabled={!openFolderPath.trim()}
-              onClick={() => void submitOpenFolder()}
-            >
-              {t("fw.dialog.openByPath")}
-            </button>
-            <button type="button" className="btn" onClick={() => setOpenFolder(null)}>
-              {t("common.cancel")}
-            </button>
-          </>
-        }
-      >
-        <div className="fw-open-folder">
-          <div className="fw-open-folder-controls">
-          <div className="fw-open-modes" role="radiogroup" aria-label={t("fw.toolbar.openMode")}>
-            {(
-              [
-                ["newTab", t("fw.openMode.newTab")],
-                ["replace", t("fw.openMode.replace")],
-                ["left", t("fw.openMode.left")],
-                ["right", t("fw.openMode.right")],
-                ["top", t("fw.openMode.top")],
-                ["bottom", t("fw.openMode.bottom")],
-              ] as Array<[OpenFolderMode, string]>
-            ).map(([mode, label]) => (
-              <button
-                key={mode}
-                type="button"
-                role="radio"
-                aria-checked={openFolder?.mode === mode}
-                className={`fw-mode-chip${openFolder?.mode === mode ? " is-on" : ""}`}
-                onClick={() => setOpenFolder((prev) => (prev ? { ...prev, mode } : prev))}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {/* 目录路径与「浏览文件夹」合成同一个输入框：按钮是输入框内的后缀动作，
-              左侧仍是完整可键入的绝对路径输入区（回车直接打开）。 */}
-          <div className="fw-dialog-field">
-            <span id="fw-open-folder-path-label">{t("fw.dialog.folderPath")}</span>
-            <div className="fw-path-field">
-              <input
-                className="fw-path-input"
-                aria-labelledby="fw-open-folder-path-label"
-                value={openFolderPath}
-                placeholder={t("fw.dialog.folderPlaceholder")}
-                onChange={(e) => {
-                  setFolderPath(e.target.value);
-                  setPickError(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void submitOpenFolder();
-                }}
-              />
-              <button
-                type="button"
-                className="fw-path-browse"
-                disabled={pickBusy || !openFolder}
-                onClick={() => openFolder && void browseFolder(openFolder.paneId, openFolder.mode, true)}
-              >
-                <FolderSearch size={12} aria-hidden="true" />
-                {pickBusy ? t("fw.dialog.browsing") : t("fw.dialog.browse")}
-              </button>
-            </div>
-          </div>
-
-          {pickError && (
-            <p className="fw-pick-error" role="alert">
-              <AlertTriangle size={12} aria-hidden="true" />
-              {pickError}
-            </p>
-          )}
-          </div>
-
-          <div className="fw-open-folder-content">
-          <OpenFolderLocations
-            key={JSON.stringify([viewStateKey, project?.id, openFolder?.paneId])}
-            pinnedDirs={pinnedDirs}
-            onOpen={openFolderFromDialog}
-            onPin={(path) => store.getState().togglePinnedDir(path)}
-            browser={{
-              initialPath: folderTab?.path || viewDefaultRoot || "",
-              showHidden: folderTab?.showHidden ?? false,
-              draftPath: openFolderPath,
-              onPick: (path) => {
-                setFolderPath(path);
-                setPickError(null);
-              },
-            }}
-          >
-            {recentDirs.length > 0 && (
-              <div className="fw-dir-section">
-                <span className="fw-empty-label">{t("fw.pane.recentDirs")}</span>
-                {recentDirs.map((path) => (
-                  <DirRow
-                    key={path}
-                    path={path}
-                    pinned={pinnedDirs.some((pinnedPath) => samePath(pinnedPath, path))}
-                    onOpen={() => openFolderFromDialog(path)}
-                    onPin={() => store.getState().togglePinnedDir(path)}
-                  />
-                ))}
-              </div>
-            )}
-
-            {pinnedDirs.length > 0 && (
-              <div className="fw-dir-section">
-                <span className="fw-empty-label">{t("fw.pane.pinnedDirs")}</span>
-                {pinnedDirs.map((path) => (
-                  <DirRow
-                    key={path}
-                    path={path}
-                    pinned
-                    onOpen={() => openFolderFromDialog(path)}
-                    onPin={() => store.getState().togglePinnedDir(path)}
-                  />
-                ))}
-              </div>
-            )}
-
-            {project?.rootPath && (
-              <div className="fw-dir-section">
-                <span className="fw-empty-label">{t("fw.pane.projectRoot")}</span>
-                <DirRow
-                  path={project.rootPath}
-                  name={project.name}
-                  pinned={pinnedDirs.some((pinnedPath) => samePath(pinnedPath, project.rootPath!))}
-                  onOpen={() => openFolderFromDialog(project.rootPath!)}
-                  onPin={() => store.getState().togglePinnedDir(project.rootPath!)}
-                />
-              </div>
-            )}
-          </OpenFolderLocations>
-          </div>
-        </div>
-      </Dialog>
+      <OpenFolderDialog
+        openFolder={openFolder}
+        setOpenFolder={setOpenFolder}
+        openFolderPath={openFolderPath}
+        setFolderPath={setFolderPath}
+        pickBusy={pickBusy}
+        pickError={pickError}
+        setPickError={setPickError}
+        submitOpenFolder={submitOpenFolder}
+        browseFolder={browseFolder}
+        openFolderFromDialog={openFolderFromDialog}
+        viewStateKey={viewStateKey}
+        project={project}
+        pinnedDirs={pinnedDirs}
+        recentDirs={recentDirs}
+        folderTab={folderTab}
+        viewDefaultRoot={viewDefaultRoot}
+        t={t}
+        store={store}
+      />
 
       {/* 保存模板 */}
       <Dialog
