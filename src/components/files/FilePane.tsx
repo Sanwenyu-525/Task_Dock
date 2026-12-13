@@ -88,7 +88,6 @@ import { DropPreview, EditHandle, FreeMenu, sameVisibleOrder } from "./pane/pane
 import { derivePaneEntries } from "./pane/paneDerive";
 import PaneCreateDialog from "./pane/PaneCreateDialog";
 import PaneDeleteConfirm from "./pane/PaneDeleteConfirm";
-import PaneEmptyState from "./pane/PaneEmptyState";
 import PaneAddressBar from "./pane/PaneAddressBar";
 import PaneToolbar from "./pane/PaneToolbar";
 import PaneHeader, { PaneClosePrompt } from "./pane/PaneHeader";
@@ -113,6 +112,7 @@ import { usePanePointerSelection } from "./pane/usePanePointerSelection";
 import { usePaneKeyboardFocus } from "./pane/usePaneKeyboardFocus";
 import { useSystemClipboardExport } from "./pane/useSystemClipboardExport";
 import { createPaneZoneResolver } from "./pane/paneDropZone";
+import PaneBlankSection from "./pane/PaneBlankSection";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -1104,47 +1104,31 @@ export default function FilePane({
   // ── 空窗格（未打开目录）─────────────────────────────────────────────
   if (!tab || !dirPath) {
     return (
-      <section
-        ref={paneRef}
-        className={`fw-pane fw-pane-blank${isActivePane ? " is-active" : ""}${layoutEditMode ? " is-edit" : ""}`}
-        data-fw-pane-id={paneId}
-        aria-label={t("fw.pane.blankAria")}
-      >
-        {layoutEditMode && (
-          <EditHandle paneId={paneId} onPointerDown={(e) => beginDragCandidate(e, null, null, true)} />
-        )}
-        {paneHeader}
-        <div className={`fw-pane-body${stackInspector ? " is-inspector-stacked" : ""}`} ref={bodyRef}>
-          <div className="fw-pane-content">
-            <PaneEmptyState
-              pinnedDirs={pinnedDirs}
-              recentDirs={recentDirs}
-              projectRoot={projectRoot}
-              onOpenDir={(path) => openIntoPane(path, "newTab")}
-              onBrowse={() => void browseAndOpen()}
-              onPickPath={() => window.dispatchEvent(new CustomEvent(FW_EVENT.openFolder, { detail: paneId }))}
-              onContextMenu={onEmptyContextMenu}
-            />
-          </div>
-          {renderInspector ? renderInspector(bodyWidth, undefined, stackInspector) : null}
-        </div>
-        <div className="fw-pane-status">
-          <span className="fw-status-count">{t("fw.status.noDir")}</span>
-        </div>
-        {closePaneDialog}
-        {/* 空态右键菜单：与正常目录的 menu 分离，避免两套菜单互相污染 */}
-        {emptyMenu && (
-          <FreeMenu
-            key={`empty:${emptyMenu.x}:${emptyMenu.y}`}
-            x={emptyMenu.x}
-            y={emptyMenu.y}
-            menuLabel={t("fw.pane.blankAria")}
-            items={emptyPaneMenuItems}
-            onClose={() => setEmptyMenu(null)}
-          />
-        )}
-        {dropHint && <DropPreview zone={dropHint} />}
-      </section>
+      <PaneBlankSection
+        paneId={paneId}
+        paneRef={paneRef}
+        bodyRef={bodyRef}
+        isActivePane={isActivePane}
+        layoutEditMode={layoutEditMode}
+        t={t}
+        beginDragCandidate={beginDragCandidate}
+        paneHeader={paneHeader}
+        stackInspector={stackInspector}
+        pinnedDirs={pinnedDirs}
+        recentDirs={recentDirs}
+        projectRoot={projectRoot}
+        onOpenDir={(path) => openIntoPane(path, "newTab")}
+        onBrowse={() => void browseAndOpen()}
+        onPickPath={() => window.dispatchEvent(new CustomEvent(FW_EVENT.openFolder, { detail: paneId }))}
+        onContextMenu={onEmptyContextMenu}
+        renderInspector={renderInspector}
+        bodyWidth={bodyWidth}
+        closePaneDialog={closePaneDialog}
+        emptyMenu={emptyMenu}
+        emptyMenuItems={emptyPaneMenuItems}
+        onCloseEmptyMenu={() => setEmptyMenu(null)}
+        dropHint={dropHint}
+      />
     );
   }
 
