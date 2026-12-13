@@ -46,20 +46,20 @@ export default function UserJunkConfirmPanel({
       <p className="setting-note">{t("resource.junk.confirmWarning")}</p>
       <div className="resource-cleanup-actions">
         <button
-          className="btn sm"
-          type="button"
-          onClick={onCancel}
-          disabled={cleaning}
-        >
-          {t("settings.resourceCleanup.cancel")}
-        </button>
-        <button
           className="btn sm primary resource-danger-btn is-confirm"
           type="button"
           onClick={onConfirm}
           disabled={cleaning || usableSelection.length === 0}
         >
           {t(cleaning ? "resource.junk.cleaning" : "resource.junk.confirm")}
+        </button>
+        <button
+          className="btn sm"
+          type="button"
+          onClick={onCancel}
+          disabled={cleaning}
+        >
+          {t("settings.resourceCleanup.cancel")}
         </button>
       </div>
     </div>

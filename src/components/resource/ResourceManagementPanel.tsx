@@ -33,6 +33,7 @@ import {
   resourceProcessDiagnostics,
   resourceSnapshot,
 } from "../../lib/bridge";
+import { isNavKey, nextNavIndex } from "../ui/sectionNavKeyboard";
 import { useAsyncResource } from "../../lib/asyncResource";
 import { pickSnapshotView } from "../../lib/resourceFreshness";
 import { useLifecycleStore } from "../../store/useLifecycleStore";
@@ -191,13 +192,8 @@ export default function ResourceManagementPanel() {
   }, [reveal, segment, visited]);
 
   function onTabKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
-    const index = SEGMENTS.indexOf(segment);
-    let next = index;
-    if (event.key === "ArrowRight") next = (index + 1) % SEGMENTS.length;
-    else if (event.key === "ArrowLeft") next = (index - 1 + SEGMENTS.length) % SEGMENTS.length;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = SEGMENTS.length - 1;
-    else return;
+    if (!isNavKey(event.key)) return;
+    const next = nextNavIndex(event.key, SEGMENTS.indexOf(segment), SEGMENTS.length);
     event.preventDefault();
     selectSegment(SEGMENTS[next]);
     const target = event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(

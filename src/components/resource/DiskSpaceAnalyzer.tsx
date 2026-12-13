@@ -321,10 +321,13 @@ export default function DiskSpaceAnalyzer({ defaultPath, embedded = false }: Dis
 
           {report.folders.length === 0 && report.rootFilesBytes === 0 ? (
             <p className="setting-note" role="status">
-              {t("resource.analysis.empty")}
+              {(report.excludedProtected ?? 0) > 0 ? t("resource.analysis.excludedProtected") : t("resource.analysis.empty")}
             </p>
           ) : (
             <>
+              {(report.excludedProtected ?? 0) > 0 && (
+                <p className="setting-note" role="status">{t("resource.analysis.excludedProtected")}</p>
+              )}
               <h4 className="resource-analysis-subtitle">{t("resource.analysis.folders")}</h4>
               <ul className="resource-analysis-list">
                 {report.rootFilesBytes > 0 && (

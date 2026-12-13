@@ -125,14 +125,26 @@ pub async fn resource_disk_usage(
 /// 只读磁盘空间分析：统计指定目录的直接子目录占用与最大文件。
 /// 只读元数据；不删除、不写入、不打开文件内容；有界并可能返回 `truncated`。
 #[tauri::command]
-pub async fn resource_disk_analyze(path: String) -> AppResult<DiskScanReport> {
+pub async fn resource_disk_analyze(
+    app: tauri::AppHandle,
+    path: String,
+    scan_id: Option<String>,
+) -> AppResult<DiskScanReport> {
     let started = std::time::Instant::now();
-    let result =
-        tauri::async_runtime::spawn_blocking(move || crate::resource_cleanup::analyze_disk(&path))
-            .await
-            .map_err(|error| AppError::Unavailable(format!("空间分析线程异常: {error}")))
-            .and_then(std::convert::identity);
+    let protected = crate::commands::file_workspace::protected_dirs(&app);
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        crate::resource_cleanup::analyze_disk_task(&path, scan_id.as_deref(), &protected)
+    })
+    .await
+    .map_err(|error| AppError::Unavailable(format!("空间分析线程异常: {error}")))
+    .and_then(std::convert::identity);
     observe_scan("disk_analyze", started, result)
+}
+
+/// 协作取消只读分析；扫描返回取消前的部分结果，不丢弃已读统计。
+#[tauri::command]
+pub fn resource_disk_cancel(scan_id: String) -> AppResult<()> {
+    crate::resource_cleanup::cancel_disk_analysis(&scan_id)
 }
 
 /// 扫描用户级磁盘垃圾（回收站 / 临时文件 / 崩溃转储）：只读，不删除。

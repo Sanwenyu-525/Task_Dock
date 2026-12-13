@@ -439,9 +439,6 @@ export default function ResourceCleanupSection({
             ))}
           </div>
           <div className="resource-cleanup-actions">
-            <button className="btn sm" type="button" onClick={() => setConfirming(false)} disabled={busy}>
-              {t("settings.resourceCleanup.cancel")}
-            </button>
             <button
               className="btn sm primary resource-danger-btn is-confirm"
               type="button"
@@ -449,6 +446,9 @@ export default function ResourceCleanupSection({
               disabled={busy || usableSelection.length === 0}
             >
               {phase === "cleaning" ? t("settings.resourceCleanup.cleaning") : t("settings.resourceCleanup.confirm")}
+            </button>
+            <button className="btn sm" type="button" onClick={() => setConfirming(false)} disabled={busy}>
+              {t("settings.resourceCleanup.cancel")}
             </button>
           </div>
         </div>

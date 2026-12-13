@@ -65,6 +65,18 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("DiskSpaceAnalyzer", () => {
+  it.each([false, true])("排除保护树时说明统计范围（仅保护内容：%s）", async (onlyProtected) => {
+    mocks.analyze.mockResolvedValue({
+      ...REPORT,
+      excludedProtected: 1,
+      ...(onlyProtected ? { folders: [], files: [], totalBytes: 0, totalFiles: 0, totalDirs: 0, rootFilesBytes: 0, rootFiles: 0 } : {}),
+    });
+    render(<DiskSpaceAnalyzer defaultPath={"C:\\Temp"} />);
+    fireEvent.click(screen.getByRole("button", { name: "resource.analysis.scan" }));
+    expect(await screen.findByText("resource.analysis.excludedProtected")).toBeTruthy();
+    if (onlyProtected) expect(screen.queryByText("resource.analysis.empty")).toBeNull();
+  });
+
   it("初始不扫描；点击开始分析后展示汇总、子目录与最大文件", async () => {
     render(<DiskSpaceAnalyzer defaultPath={"C:\\"} />);
     expect(mocks.analyze).not.toHaveBeenCalled();

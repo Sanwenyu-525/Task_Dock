@@ -1557,6 +1557,11 @@ describe("ResourceManagementPanel", () => {
       expect(document.querySelector(`[data-resource-segment="${id}"]`)).toBeTruthy();
     }
 
+    fireEvent.keyDown(tab("resource.segment.overview"), { key: "ArrowUp" });
+    expect(document.activeElement).toBe(tab("resource.segment.process"));
+    fireEvent.keyDown(tab("resource.segment.process"), { key: "ArrowDown" });
+    expect(document.activeElement).toBe(tab("resource.segment.overview"));
+
     fireEvent.keyDown(tab("resource.segment.overview"), { key: "ArrowRight" });
     expect(tab("resource.segment.modules").getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(tab("resource.segment.modules"));
