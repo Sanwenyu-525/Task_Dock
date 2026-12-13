@@ -5,7 +5,6 @@
 //! 避免 worker 与页面位图泄漏。CMap/标准字体/WASM 走本地 `/pdfjs/` 资源。
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Maximize, Minus, Plus, Rows3 } from "lucide-react";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { fsReadBinary } from "../../../lib/bridge";
@@ -17,6 +16,7 @@ import { formatSize } from "../../../lib/filesWorkspace/fileMeta";
 import { PDF_MAX_BYTES } from "./previewKind";
 import { base64ToBytes } from "./mediaToken";
 import { ownsContentKey, previewOwnsOverlay } from "./keyboardOwnership";
+import PdfPreviewToolbar from "./PdfPreviewToolbar";
 import { PreviewError, PreviewLoading } from "./PreviewState";
 
 interface Props {
@@ -327,119 +327,25 @@ export default function FilePdfPreview({ path, size, revisionKey }: Props) {
 
   return (
     <div ref={rootRef} className="fw-preview-pdf">
-      <div
-        className="fw-preview-pdf-bar"
-        role="toolbar"
-        aria-label={t("fw.preview.pdf.pageGroupAria")}
-      >
-        <div className="fw-preview-pdf-pages" role="group" aria-label={t("fw.preview.pdf.pageControlsAria")}>
-          <span className="fw-preview-pdf-pages-label">{t("fw.preview.pdf.pageInput")}</span>
-          <div className="fw-preview-pdf-page-group">
-            <button
-              type="button"
-              className="fw-preview-pdf-page-step"
-              aria-label={t("fw.preview.pdf.prevPage")}
-              disabled={page <= 1}
-              onClick={() => stepPage(-1)}
-            >
-              <ChevronLeft size={14} aria-hidden="true" />
-            </button>
-            <span className="sr-only" aria-live="polite">
-              {t("fw.preview.pdf.pageOf", { page, total: numPages })}
-            </span>
-            <span className="fw-preview-pdf-page-number">
-              <input
-                className="fw-preview-pdf-page-input input-embedded"
-                style={{ width: `${Math.max(2, String(numPages).length)}ch` }}
-                type="text"
-                inputMode="numeric"
-                aria-label={t("fw.preview.pdf.pageInput")}
-                value={pageInput}
-                onFocus={(event) => event.currentTarget.select()}
-                onChange={(event) => setPageInput(event.target.value.replace(/[^\d]/g, "").slice(0, 6))}
-                onBlur={commitPageInput}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-                    event.preventDefault();
-                    commitPageInput();
-                  }
-                }}
-              />
-              <span className="fw-preview-pdf-page-total">/ {numPages}</span>
-            </span>
-            <button
-              type="button"
-              className="fw-preview-pdf-page-step"
-              aria-label={t("fw.preview.pdf.nextPage")}
-              disabled={page >= numPages}
-              onClick={() => stepPage(1)}
-            >
-              <ChevronRight size={14} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-        <div className="fw-preview-pdf-zoom">
-          <button
-            type="button"
-            className={`fw-preview-hud-btn${mode === "width" && zoom === 100 ? " is-on" : ""}`}
-            aria-pressed={mode === "width" && zoom === 100}
-            aria-label={t("fw.preview.pdf.fitWidth")}
-            data-tip={t("fw.preview.pdf.fitWidthHint")}
-            onClick={() => {
-              setMode("width");
-              setZoom(100);
-            }}
-          >
-            <Rows3 size={12} aria-hidden="true" />
-            <span className="fw-preview-hud-label">{t("fw.preview.pdf.fitWidth")}</span>
-          </button>
-          <button
-            type="button"
-            className={`fw-preview-hud-btn${mode === "page" && zoom === 100 ? " is-on" : ""}`}
-            aria-pressed={mode === "page" && zoom === 100}
-            aria-label={t("fw.preview.pdf.fitPage")}
-            data-tip={t("fw.preview.pdf.fitPageHint")}
-            onClick={() => {
-              setMode("page");
-              setZoom(100);
-            }}
-          >
-            <Maximize size={12} aria-hidden="true" />
-            <span className="fw-preview-hud-label">{t("fw.preview.pdf.fitPage")}</span>
-          </button>
-          <span className="fw-preview-hud-sep" aria-hidden="true" />
-          <button
-            type="button"
-            className="fw-icon-btn"
-            aria-label={t("fw.preview.zoomOut")}
-            disabled={zoom <= 25}
-            onClick={() => zoomStep(-1)}
-          >
-            <Minus size={13} aria-hidden="true" />
-          </button>
-          <span
-            className="fw-preview-pdf-zoom-value"
-            data-zoom-state={zoom === 100 ? "fit" : "custom"}
-            data-tip={t("fw.preview.zoom.relative")}
-            aria-live="polite"
-          >
-            {zoom}%
-          </span>
-          {zoom === 100 ? null : (
-            <span className="fw-preview-pdf-zoom-custom">{t("fw.preview.zoom.custom")}</span>
-          )}
-          <button
-            type="button"
-            className="fw-icon-btn"
-            aria-label={t("fw.preview.zoomIn")}
-            disabled={zoom >= 400}
-            onClick={() => zoomStep(1)}
-          >
-            <Plus size={13} aria-hidden="true" />
-          </button>
-        </div>
-      </div>
+      <PdfPreviewToolbar
+        page={page}
+        numPages={numPages}
+        pageInput={pageInput}
+        mode={mode}
+        zoom={zoom}
+        onStepPage={stepPage}
+        onPageInputChange={setPageInput}
+        onCommitPageInput={commitPageInput}
+        onFitWidth={() => {
+          setMode("width");
+          setZoom(100);
+        }}
+        onFitPage={() => {
+          setMode("page");
+          setZoom(100);
+        }}
+        onZoomStep={zoomStep}
+      />
       <div
         className="fw-preview-pdf-scroll"
         ref={scrollRef}
