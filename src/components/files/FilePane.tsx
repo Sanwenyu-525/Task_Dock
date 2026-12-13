@@ -15,12 +15,10 @@ import {
 } from "react";
 import {
   X,
-  MoreHorizontal,
   FolderOpen,
   FolderPlus,
 } from "lucide-react";
 
-import DropdownMenu from "../ui/DropdownMenu";
 import Spinner from "../ui/Spinner";
 import FileList from "./FileList";
 import { useFileArchiveActions } from "./useFileArchiveActions";
@@ -43,7 +41,7 @@ import {
   paneFilterActive,
 } from "../../lib/filesWorkspace/paneSearch";
 import { FW_EVENT, type FwEventDetailMap } from "../../lib/filesWorkspace/events";
-import { type FileEditorRequest, type FileEditorTarget } from "./editor/FileEditorDialog";
+import { type FileEditorRequest } from "./editor/FileEditorDialog";
 import { fileEditKind } from "./editor/fileEditKind";
 import { type FileEntryGroup } from "../../lib/filesWorkspace/fileGroups";
 import {
@@ -89,7 +87,6 @@ import { derivePaneEntries } from "./pane/paneDerive";
 import PaneAddressBar from "./pane/PaneAddressBar";
 import PaneToolbar from "./pane/PaneToolbar";
 import PaneHeader, { PaneClosePrompt } from "./pane/PaneHeader";
-import PaneSelectionActions from "./pane/PaneSelectionActions";
 import PaneNoticeBanners from "./pane/PaneNoticeBanners";
 import PaneEmptyDirectory from "./pane/PaneEmptyDirectory";
 import PaneFooterStatus from "./pane/PaneFooterStatus";
@@ -97,7 +94,6 @@ import PaneTab from "./pane/PaneTab";
 import { usePaneDirectory } from "./pane/usePaneDirectory";
 import { usePaneFullDirSearch } from "./pane/usePaneFullDirSearch";
 import { usePaneDragStart } from "./pane/usePaneDragStart";
-import { buildSelectionMoreMenu } from "./pane/paneSelectionMoreMenu";
 import { usePaneContextMenu } from "./pane/usePaneContextMenu";
 import { buildPaneMenuItems } from "./pane/paneContextMenuItems";
 import { usePaneFolderOpen } from "./pane/usePaneFolderOpen";
@@ -112,6 +108,7 @@ import { useSystemClipboardExport } from "./pane/useSystemClipboardExport";
 import { createPaneZoneResolver } from "./pane/paneDropZone";
 import PaneBlankSection from "./pane/PaneBlankSection";
 import PaneDialogs from "./pane/PaneDialogs";
+import PaneSelectionBar from "./pane/PaneSelectionBar";
 
 
 export default function FilePane({
@@ -541,12 +538,7 @@ export default function FilePane({
     ],
   );
   useLayoutEffect(() => {
-    // 列表尚未就绪（切换目录/隐藏设置的首帧、分页首屏）不能把「暂不可见」当成「已删除」；
-    // 等可见集有真实来源后再裁。过滤生效时必须用匹配后的目录状态（searchDirState）。
-    const listingReady = filterActive
-      ? Boolean(searchDirState?.listing)
-      : Boolean(dirState?.listing);
-    if (!pageActive || !selection || !listingReady) return;
+    if (!pageActive || !visiblePathSet || !selection) return;
     const current = store.getState().selection[paneId];
     if (!current) return;
     const kept = current.paths.filter((path) => visiblePathSet.has(pathKey(path)));
@@ -554,9 +546,9 @@ export default function FilePane({
     if (kept.length !== current.paths.length || anchor !== current.anchor) {
       store.getState().setSelection(paneId, kept, anchor);
     }
-  }, [pageActive, paneId, selection, store, visiblePathSet, filterActive, searchDirState?.listing, dirState?.listing]);
+  }, [pageActive, paneId, selection, store, visiblePathSet]);
   useLayoutEffect(() => {
-    if (!pageActive || layoutEditMode) return;
+    if (!pageActive || !visiblePaths || layoutEditMode) return;
     const select = (event: Event) => {
       const detail = (event as CustomEvent<FwEventDetailMap["selectAllVisible"]>).detail;
       const state = store.getState();
@@ -1427,96 +1419,37 @@ export default function FilePane({
         高度真实收缩/恢复，而不是用 padding-bottom 掩盖遮挡。
       */}
       {selectedPaths.length > 0 && (
-        <div className="fw-selection-bar" role="toolbar" aria-label={t("fw.selection.aria")}>
-          <span className="fw-selection-count">
-            {t("fw.status.selected", { count: selectedPaths.length })}
-          </span>
-          <span className="fw-selection-divider" aria-hidden="true" />
-          <PaneSelectionActions
-            editKind={editKind}
-            hasEditableEntry={Boolean(editEntry)}
-            single={selectedPaths.length === 1}
-            multiple={selectedPaths.length > 1}
-            singleIsDir={selectedEntries[0]?.kind === "dir"}
-            hideOpenPreview={Boolean(renderInspector)}
-            totalPanes={totalPanes}
-            onEdit={() => {
-              if (editKind === "external") {
-                if (editEntry) onEntryActivate(editEntry);
-                return;
-              }
-              const files = visibleEntries.flatMap<FileEditorTarget>((entry) => {
-                const kind = fileEditKind(entry);
-                return kind === "text" || kind === "docx" ? [{ path: joinPath(dirPath, entry.name), kind }] : [];
-              });
-              setEditorRequest({ requestId: crypto.randomUUID(), path: selectedPaths[0], kind: editKind === "docx" ? "docx" : "text", files });
-            }}
-            onOpen={openSelected}
-            onPreview={() => previewSelected()}
-            onReveal={() => void revealSelected()}
-            onCopyPath={() => void copySelectedPaths()}
-            onSendToShelf={() => void sendToShelf(selectedPaths)}
-            onPutClipboard={(mode) => putSelectionOnClipboard(mode)}
-            onCrossPane={(mode) => requestCrossPane(mode)}
-            onDeleteSelected={requestDeleteSelected}
-            onBatchRename={() => batchRenameSelected()}
-          />
-
-          <span className="fw-selection-spacer" aria-hidden="true" />
-
-          <DropdownMenu
-            menuLabel={t("fw.action.more")}
-            placement="bottom-end"
-            trigger={({ ref, expanded, onClick, onKeyDown }) => (
-              <button
-                ref={ref}
-                type="button"
-                className="fw-selection-btn"
-                aria-haspopup="menu"
-                aria-expanded={expanded}
-                aria-label={t("fw.action.more")}
-                data-tip={t("fw.action.more")}
-                onClick={onClick}
-                onKeyDown={onKeyDown}
-              >
-                <MoreHorizontal size={13} aria-hidden="true" />
-                <span>{t("fw.action.more")}</span>
-              </button>
-            )}
-            items={buildSelectionMoreMenu({
-              t,
-              dirPath,
-              selectedPaths,
-              selectedEntries,
-              totalPanes,
-              namingSource,
-              archiveMenuItems: archive.menuItems,
-              putSelectionOnClipboard,
-              requestCrossPane: (effect) => requestCrossPane(effect),
-              compareSelected,
-              copySelectedPaths: () => copySelectedPaths(),
-              openNameDialog,
-              runFileSystemAction,
-              launchTerminalAt,
-              openProps,
-              requestDeleteSelected,
-            })}
-          />
-
-          <button
-            type="button"
-            className="fw-selection-btn fw-selection-clear"
-            aria-label={t("fw.action.clearSelection")}
-            data-tip={t("fw.action.clearSelection")}
-            onClick={() => {
-              store.getState().clearSelection(paneId);
-              setFocusedPath(null);
-            }}
-          >
-            <X size={13} aria-hidden="true" />
-            <span>{t("fw.action.clearSelection")}</span>
-          </button>
-        </div>
+        <PaneSelectionBar
+          t={t}
+          paneId={paneId}
+          dirPath={dirPath}
+          selectedPaths={selectedPaths}
+          selectedEntries={selectedEntries}
+          visibleEntries={visibleEntries}
+          editKind={editKind}
+          editEntry={editEntry}
+          hideOpenPreview={Boolean(renderInspector)}
+          totalPanes={totalPanes}
+          namingSource={namingSource}
+          archiveMenuItems={archive.menuItems}
+          onEntryActivate={onEntryActivate}
+          setEditorRequest={setEditorRequest}
+          setFocusedPath={setFocusedPath}
+          openSelected={openSelected}
+          previewSelected={previewSelected}
+          revealSelected={revealSelected}
+          copySelectedPaths={copySelectedPaths}
+          sendToShelf={sendToShelf}
+          putSelectionOnClipboard={putSelectionOnClipboard}
+          requestCrossPane={requestCrossPane}
+          requestDeleteSelected={requestDeleteSelected}
+          batchRenameSelected={batchRenameSelected}
+          compareSelected={compareSelected}
+          openProps={openProps}
+          openNameDialog={openNameDialog}
+          runFileSystemAction={runFileSystemAction}
+          launchTerminalAt={launchTerminalAt}
+        />
       )}
 
       <PaneFooterStatus
