@@ -4,6 +4,12 @@ use std::collections::HashMap;
 
 use super::*;
 
+// 分区名称 / 图标 / 颜色校验已提取到中立模块 `crate::grouping`（浏览器分区共用）。
+// 这里保留同名导出，既有调用点（`shelf::state`、命令层）无需改动。
+pub use crate::grouping::{
+    validate_group_name, validate_group_visuals, GROUP_COLORS, GROUP_ICONS,
+};
+
 // ── 列表 / 统计 ─────────────────────────────────────────────
 
 #[derive(Debug, Default, Clone)]
@@ -213,17 +219,6 @@ pub fn list_groups(db: &Db) -> AppResult<Vec<ShelfGroup>> {
     })
 }
 
-pub fn validate_group_name(name: &str) -> AppResult<String> {
-    let trimmed = name.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > 40 {
-        return Err(AppError::Validation("分组名需为 1~40 字符".into()));
-    }
-    if trimmed.chars().any(|c| c.is_control()) {
-        return Err(AppError::Validation("分组名含非法控制字符".into()));
-    }
-    Ok(trimmed.to_string())
-}
-
 pub fn group_create(db: &Db, name: &str) -> AppResult<ShelfGroup> {
     let name = validate_group_name(name)?;
     let id = uuid::Uuid::new_v4().to_string();
@@ -286,34 +281,8 @@ pub fn group_rename(db: &Db, id: &str, name: &str) -> AppResult<()> {
     })
 }
 
-/// 分区图标语义键白名单：前端只做映射，不把任意 SVG/类名写入数据库。
-pub const GROUP_ICONS: &[&str] = &[
-    "folder",
-    "inbox",
-    "briefcase",
-    "image",
-    "link",
-    "star",
-    "archive",
-    "tag",
-    "bookmark",
-];
-/// 分区颜色语义键白名单：全部映射到既有主题 token，避免持久化具体色值。
-pub const GROUP_COLORS: &[&str] = &["neutral", "accent", "green", "amber", "red", "blue"];
 /// 单次批量归组上限：超过时明确拒绝，不静默截断。
 pub const MAX_GROUP_ASSIGN: usize = 200;
-
-pub fn validate_group_visuals(icon_key: &str, color_token: &str) -> AppResult<(String, String)> {
-    let icon = icon_key.trim();
-    let color = color_token.trim();
-    if !GROUP_ICONS.contains(&icon) {
-        return Err(AppError::Validation(format!("未知的分区图标: {icon}")));
-    }
-    if !GROUP_COLORS.contains(&color) {
-        return Err(AppError::Validation(format!("未知的分区颜色: {color}")));
-    }
-    Ok((icon.to_string(), color.to_string()))
-}
 
 /// 更新分区外观；不改变名称、位次与条目归属。
 pub fn group_update_appearance(
@@ -342,35 +311,17 @@ pub fn group_update_appearance(
 /// 默认分区 `shelf-default` 必须固定在第一位：它是删除自定义分区后的条目兜底归属，
 /// 拖离第一位属于非法状态，后端独立拒绝（不只靠前端 UI 锁定）。
 pub fn group_reorder(db: &Db, ordered_ids: &[String]) -> AppResult<()> {
-    if ordered_ids.is_empty() {
-        return Err(AppError::Validation("分区排序列表不能为空".into()));
-    }
-    if ordered_ids[0] != "shelf-default" {
-        return Err(AppError::Validation(
-            "默认分区必须排在第一位，不允许拖离".into(),
-        ));
-    }
-    let mut seen = HashSet::with_capacity(ordered_ids.len());
-    for id in ordered_ids {
-        if !seen.insert(id.as_str()) {
-            return Err(AppError::Validation("分区排序列表含重复 id".into()));
-        }
-    }
     db.with_transaction(|conn| {
         let existing: Vec<String> = {
             let mut stmt = conn.prepare("SELECT id FROM shelf_groups")?;
             let rows = stmt.query_map([], |r| r.get(0))?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
         };
-        if existing.len() != ordered_ids.len()
-            || !existing
-                .iter()
-                .all(|id| ordered_ids.iter().any(|ordered| ordered == id))
-        {
-            return Err(AppError::Validation(
-                "分区排序必须提交当前全部分区 id".into(),
-            ));
-        }
+        crate::grouping::validate_group_order(
+            &existing,
+            ordered_ids,
+            crate::grouping::FirstFixed::MustBe("shelf-default"),
+        )?;
         for (index, id) in ordered_ids.iter().enumerate() {
             conn.execute(
                 "UPDATE shelf_groups SET sort_order = ?1 WHERE id = ?2",

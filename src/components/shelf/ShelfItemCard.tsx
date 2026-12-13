@@ -48,6 +48,7 @@ export default function ShelfItemCard({
   layout = "list",
   variant = "default",
   childCount,
+  browseFolder = false,
   thumbUrl,
   menuItems,
   imageSource,
@@ -77,6 +78,7 @@ export default function ShelfItemCard({
   variant?: "default" | "folder-card";
   /** 文件夹卡片的「N 项」：由列表内同目录条目数得出，未传时按 0。 */
   childCount?: number;
+  browseFolder?: boolean;
   thumbUrl: string | null;
   menuItems: DropdownMenuItem[];
   /** 图片读取实现；预览注入演示图片，不直接调用文件桥。 */
@@ -178,7 +180,7 @@ export default function ShelfItemCard({
         // 卡片内按钮各自处理点击；这里只处理空白/元信息区域的“单选”。
         if ((event.target as Element | null)?.closest?.("button, a, input")) return;
         if (modifierSelect(event)) return;
-        onSelectOnly?.();
+        if (browseFolder) onOpen(); else onSelectOnly?.();
       }}
       onPointerDown={(event) => {
         const target = event.target as Element | null;
@@ -213,8 +215,8 @@ export default function ShelfItemCard({
       <button
         type="button"
         className={`shelf-thumb file-tone-${type.tone} ${thumbShape} ${variant === "folder-card" ? "shelf-thumb--folder-card" : ""}`}
-        aria-label={`预览 ${item.display_name}`}
-        data-tip={dragEnabled ? "点击预览 · 拖到其他窗口 · Alt+拖动可拖入垃圾桶" : undefined}
+        aria-label={`${browseFolder ? "浏览文件夹" : "预览"} ${item.display_name}`}
+        data-tip={dragEnabled ? (browseFolder ? "浏览文件夹 · 拖到其他窗口 · Alt+拖动可拖入垃圾桶" : "点击预览 · 拖到其他窗口 · Alt+拖动可拖入垃圾桶") : undefined}
         onClick={(event) => {
           if (clickSuppressed()) {
             event.preventDefault();

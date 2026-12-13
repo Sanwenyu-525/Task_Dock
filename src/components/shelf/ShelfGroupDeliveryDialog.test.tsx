@@ -5,7 +5,7 @@
 //! 只验证前端协议衔接；目录/模式/策略与文件操作语义由 Rust group_delivery 单测覆盖。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const api = vi.hoisted(() => ({
   shelfGroupDeliveryPreview: vi.fn(),
@@ -119,6 +119,30 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("ShelfGroupDeliveryDialog", () => {
+  it("切换投递目标后，旧目标的迟到预览不能重新启用确认", async () => {
+    const initial = useDropTargetsStore.getState().targets[0];
+    const targets = [initial, { ...initial, id: "t2", name: "新目标" }];
+    useDropTargetsStore.setState({ targets });
+    api.shelfDropTargets.mockResolvedValue(targets);
+    let resolveOld!: (value: ReturnType<typeof preview>) => void;
+    api.shelfGroupDeliveryPreview
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }))
+      .mockResolvedValueOnce(preview({ target_id: "t2", target_name: "新目标", eligible: 0 }));
+    render(<ShelfGroupDeliveryDialog open groupId="g1" onClose={vi.fn()} onManageTargets={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("combobox", { name: "投递目标" }));
+    fireEvent.click(await screen.findByRole("option", { name: "素材目录" }));
+    await waitFor(() => expect(api.shelfGroupDeliveryPreview).toHaveBeenCalledWith("g1", "t1"));
+    fireEvent.click(screen.getByRole("combobox", { name: "投递目标" }));
+    fireEvent.click(await screen.findByRole("option", { name: "新目标" }));
+    await waitFor(() => expect(api.shelfGroupDeliveryPreview).toHaveBeenCalledWith("g1", "t2"));
+    await act(async () => resolveOld(preview()));
+
+    const submit = screen.getByRole<HTMLButtonElement>("button", { name: /确认投递/ });
+    fireEvent.click(submit);
+    expect(api.shelfGroupDeliver).not.toHaveBeenCalled();
+    expect(submit.disabled).toBe(true);
+  });
+
   it("选择目标后展示预览分类；确认投递整批提交；失败项重试只传失败子集", async () => {
     api.shelfGroupDeliveryPreview.mockResolvedValue(preview());
     api.shelfGroupDeliver.mockResolvedValueOnce(deliverReport());

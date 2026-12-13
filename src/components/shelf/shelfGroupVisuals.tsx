@@ -1,60 +1,24 @@
-//! 分区 / 笔记分类共用的图标与颜色语义映射。
+//! 兼容层：分区图标 / 颜色映射已迁移到中立模块 `src/grouping/visuals.tsx`。
 //!
-//! 数据库只存语义键；这里统一映射到 lucide 图标与主题 token，避免把具体色值
-//! 写进契约，也保证浅色 / 深色主题下颜色自动适配。
+//! 保留原有导出名称，既有调用方（ShelfWorkspace / ShelfGroupManager / 测试）
+//! 无需一次性改名；新代码应直接使用 `grouping` 的通用 API。
 
+import type { ShelfGroup } from "../../lib/contracts/models/shelf";
 import {
-  Archive,
-  Bookmark,
-  Briefcase,
-  Folder,
-  Image,
-  Inbox,
-  Link2,
-  Star,
-  Tag,
-  type LucideIcon,
-} from "lucide-react";
+  GROUP_COLOR_KEYS,
+  GROUP_ICON_KEYS,
+  groupColorClass,
+  groupIcon,
+} from "../../grouping/visuals";
 
-import type { ShelfGroup } from "../../lib/bridge";
+export { GROUP_COLOR_KEYS, GROUP_ICON_KEYS };
 
-export const GROUP_ICON_KEYS = [
-  "folder",
-  "inbox",
-  "briefcase",
-  "image",
-  "link",
-  "star",
-  "archive",
-  "tag",
-  "bookmark",
-] as const;
-
-export const GROUP_COLOR_KEYS = [
-  "neutral",
-  "accent",
-  "green",
-  "amber",
-  "red",
-  "blue",
-] as const;
-
-const ICONS: Record<ShelfGroup["icon_key"], LucideIcon> = {
-  folder: Folder,
-  inbox: Inbox,
-  briefcase: Briefcase,
-  image: Image,
-  link: Link2,
-  star: Star,
-  archive: Archive,
-  tag: Tag,
-  bookmark: Bookmark,
-};
-
-export function shelfGroupIcon(key: ShelfGroup["icon_key"]): LucideIcon {
-  return ICONS[key] ?? Folder;
+/** @deprecated 使用 `grouping/visuals` 的 `groupIcon`。 */
+export function shelfGroupIcon(key: ShelfGroup["icon_key"]) {
+  return groupIcon(key);
 }
 
-export function shelfGroupColorClass(token: ShelfGroup["color_token"]): string {
-  return `is-${token}`;
+/** @deprecated 使用 `grouping/visuals` 的 `groupColorClass`。 */
+export function shelfGroupColorClass(token: ShelfGroup["color_token"]) {
+  return groupColorClass(token);
 }

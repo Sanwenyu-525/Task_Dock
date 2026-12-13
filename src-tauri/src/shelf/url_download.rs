@@ -29,6 +29,13 @@ use crate::error::{AppError, AppResult};
 use crate::shelf::drop_targets;
 use crate::shelf::fsops::{self, DropReport};
 
+mod doh_config;
+mod doh_wire;
+mod manual_dns;
+mod proxy_fetch;
+mod request;
+mod system_proxy;
+
 pub const TIMEOUT: Duration = Duration::from_secs(20);
 /// 连接阶段单独限时：代理/网络不通时尽快失败，不让用户等满总超时。
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(6);
@@ -275,22 +282,28 @@ fn next_redirect(
 /// 重定向由本函数逐跳处理：每一跳都重新校验 URL 与解析地址，
 /// 因此「用一次 302 跳到 127.0.0.1」不会绕过初始校验。
 pub fn get(url: &reqwest::Url, accept: &str, max_bytes: u64, what: &str) -> AppResult<Fetched> {
-    get_inner(url, accept, max_bytes, what, ReadMode::Full)
+    request::get_inner(url, accept, max_bytes, what, ReadMode::Full, None)
 }
 
-/// 只读取有限前缀：适合解析 HTML `<head>` 元数据。
-///
-/// 与 `get` 的区别（刻意保持严格下载语义不变）：
-/// - 响应 `Content-Length` 超过上限**不拒绝**，只读前 `max_bytes`；
-/// - 读到 `</head>` 即停止，避免大页面白读；
-/// - 仍复用全部 SSRF / DNS 钉扎 / 逐跳重定向 / 超时校验。
+/// 普通下载器的直连前缀读取入口，与文件下载共用地址和重定向校验。
 pub fn get_prefix(
     url: &reqwest::Url,
     accept: &str,
     max_bytes: u64,
     what: &str,
 ) -> AppResult<Fetched> {
-    get_inner(url, accept, max_bytes, what, ReadMode::HeadPrefix)
+    request::get_inner(url, accept, max_bytes, what, ReadMode::HeadPrefix, None)
+}
+
+/// 一次图标发现共用截止时间。只有显式刷新可以在连接失败后查询系统的备用 DNS。
+pub(crate) struct FaviconDownload {
+    deadline: Instant,
+    manual: Option<manual_dns::ManualDns>,
+}
+
+enum Hop {
+    Redirect(String),
+    Complete(Fetched),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -309,120 +322,111 @@ fn head_end_offset(bytes: &[u8]) -> Option<usize> {
         .map(|offset| offset + needle.len())
 }
 
-fn get_inner(
-    url: &reqwest::Url,
-    accept: &str,
+fn redirect_or_check(
+    status: reqwest::StatusCode,
+    headers: &reqwest::header::HeaderMap,
+    length: Option<u64>,
     max_bytes: u64,
     what: &str,
     mode: ReadMode,
-) -> AppResult<Fetched> {
-    let deadline = Instant::now() + TIMEOUT;
-    let mut current = url.clone();
-    let mut redirects = 0usize;
-    loop {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return Err(AppError::Unavailable(format!("{what}下载超时，未保存")));
-        }
-        let target = resolve_target(&current, what)?;
-        let client = build_client(&target, remaining, what)?;
-        let mut response = client
-            .get(current.clone())
-            .header(reqwest::header::ACCEPT, accept)
-            .header(reqwest::header::ACCEPT_LANGUAGE, "zh-CN,zh;q=0.9,en;q=0.8")
-            .send()
-            .map_err(|_| AppError::Unavailable(format!("{what}下载失败：网络请求未完成")))?;
-
-        if response.status().is_redirection() {
-            let location = response
-                .headers()
-                .get(reqwest::header::LOCATION)
-                .and_then(|v| v.to_str().ok())
-                .ok_or_else(|| {
-                    AppError::Unavailable(format!("{what}下载失败：重定向缺少目标地址"))
-                })?;
-            current = next_redirect(&current, location, redirects, what)?;
-            redirects += 1;
-            continue;
-        }
-
-        if !response.status().is_success() {
-            return Err(AppError::Unavailable(format!(
-                "{what}下载失败：源站返回 HTTP {}",
-                response.status().as_u16()
-            )));
-        }
-        let limit_label = format!("{} MB", max_bytes / (1024 * 1024));
-        if mode == ReadMode::Full {
-            if let Some(len) = response.content_length() {
-                if len > max_bytes {
-                    return Err(AppError::Validation(format!(
-                        "{what}超过 {limit_label} 上限，未保存"
-                    )));
-                }
-            }
-        }
-        let content_type = header_string(&response, reqwest::header::CONTENT_TYPE);
-        let content_disposition = header_string(&response, reqwest::header::CONTENT_DISPOSITION);
-        let final_url = response.url().clone();
-        let bytes = if mode == ReadMode::Full {
-            let mut bytes = Vec::new();
-            let read = response
-                .by_ref()
-                .take(max_bytes + 1)
-                .read_to_end(&mut bytes)
-                .map_err(|_| AppError::Unavailable(format!("{what}下载中断，未保存")))?;
-            if read as u64 > max_bytes {
-                return Err(AppError::Validation(format!(
-                    "{what}超过 {limit_label} 上限，未保存"
-                )));
-            }
-            bytes
-        } else {
-            let mut bytes = Vec::with_capacity((max_bytes as usize).min(64 * 1024));
-            let mut chunk = [0u8; 8192];
-            loop {
-                if bytes.len() as u64 >= max_bytes {
-                    bytes.truncate(max_bytes as usize);
-                    break;
-                }
-                let want = (max_bytes as usize - bytes.len()).min(chunk.len());
-                let read = response
-                    .read(&mut chunk[..want])
-                    .map_err(|_| AppError::Unavailable(format!("{what}读取中断")))?;
-                if read == 0 {
-                    break;
-                }
-                bytes.extend_from_slice(&chunk[..read]);
-                if head_end_offset(&bytes).is_some() {
-                    break;
-                }
-            }
-            if let Some(end) = head_end_offset(&bytes) {
-                bytes.truncate(end);
-            }
-            bytes
-        };
-        if bytes.is_empty() {
-            return Err(AppError::Validation(format!(
-                "{what}下载失败：源站返回了空内容"
-            )));
-        }
-        return Ok(Fetched {
-            bytes,
-            content_type,
-            content_disposition,
-            final_url,
-        });
+) -> AppResult<Option<String>> {
+    if status.is_redirection() {
+        let location = headers
+            .get(reqwest::header::LOCATION)
+            .and_then(|value| value.to_str().ok())
+            .ok_or_else(|| AppError::Unavailable(format!("{what}下载失败：重定向缺少目标地址")))?;
+        return Ok(Some(location.to_owned()));
     }
+    if !status.is_success() {
+        return Err(AppError::Unavailable(format!(
+            "{what}下载失败：源站返回 HTTP {}",
+            status.as_u16()
+        )));
+    }
+    if mode == ReadMode::Full && length.is_some_and(|len| len > max_bytes) {
+        return Err(AppError::Validation(format!(
+            "{what}超过 {max_bytes} 字节上限，未保存"
+        )));
+    }
+    Ok(None)
+}
+
+fn read_direct(
+    mut response: reqwest::blocking::Response,
+    max_bytes: u64,
+    what: &str,
+    mode: ReadMode,
+) -> AppResult<Hop> {
+    if let Some(location) = redirect_or_check(
+        response.status(),
+        response.headers(),
+        response.content_length(),
+        max_bytes,
+        what,
+        mode,
+    )? {
+        return Ok(Hop::Redirect(location));
+    }
+    let content_type = header_string(response.headers(), reqwest::header::CONTENT_TYPE);
+    let content_disposition =
+        header_string(response.headers(), reqwest::header::CONTENT_DISPOSITION);
+    let final_url = response.url().clone();
+    let bytes = if mode == ReadMode::Full {
+        let mut bytes = Vec::new();
+        let read = response
+            .by_ref()
+            .take(max_bytes + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| AppError::Unavailable(format!("{what}下载中断，未保存")))?;
+        if read as u64 > max_bytes {
+            return Err(AppError::Validation(format!(
+                "{what}超过 {max_bytes} 字节上限，未保存"
+            )));
+        }
+        bytes
+    } else {
+        let mut bytes = Vec::with_capacity((max_bytes as usize).min(64 * 1024));
+        let mut chunk = [0u8; 8192];
+        loop {
+            if bytes.len() as u64 >= max_bytes {
+                bytes.truncate(max_bytes as usize);
+                break;
+            }
+            let want = (max_bytes as usize - bytes.len()).min(chunk.len());
+            let read = response
+                .read(&mut chunk[..want])
+                .map_err(|_| AppError::Unavailable(format!("{what}读取中断")))?;
+            if read == 0 {
+                break;
+            }
+            bytes.extend_from_slice(&chunk[..read]);
+            if head_end_offset(&bytes).is_some() {
+                break;
+            }
+        }
+        if let Some(end) = head_end_offset(&bytes) {
+            bytes.truncate(end);
+        }
+        bytes
+    };
+    if bytes.is_empty() {
+        return Err(AppError::Validation(format!(
+            "{what}下载失败：源站返回了空内容"
+        )));
+    }
+    Ok(Hop::Complete(Fetched {
+        bytes,
+        content_type,
+        content_disposition,
+        final_url,
+    }))
 }
 
 fn header_string(
-    response: &reqwest::blocking::Response,
+    headers: &reqwest::header::HeaderMap,
     name: reqwest::header::HeaderName,
 ) -> Option<String> {
-    response
-        .headers()
+    headers
         .get(name)
         .and_then(|v| v.to_str().ok())
         .map(str::to_string)

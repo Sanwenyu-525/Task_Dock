@@ -219,8 +219,13 @@ export default function ShelfFileOpPanel({
     }
   };
 
+  // 只要目标已有写入，不能重跑原批次：自动改名可能再生成一份。
+  const batchWroteFiles = Boolean(report && (
+    report.success > 0 || (report.partial ?? 0) > 0 || (report.record_cleanup_failed ?? 0) > 0
+  ));
+
   const execute = async () => {
-    if (busyRef.current || !targetDir || request.ids.length === 0) return;
+    if (busyRef.current || batchWroteFiles || !targetDir || request.ids.length === 0) return;
     busyRef.current = true;
     const seq = ++runSeqRef.current;
     setBusy(true);
@@ -497,7 +502,7 @@ export default function ShelfFileOpPanel({
             <button
               type="button"
               className="btn sm primary"
-              disabled={busy || !targetDir || request.ids.length === 0}
+              disabled={busy || batchWroteFiles || !targetDir || request.ids.length === 0}
               onClick={() => void execute()}
             >
               {busy && <Loader2 size={13} className="spin" aria-hidden="true" />}
@@ -514,6 +519,9 @@ export default function ShelfFileOpPanel({
             {partial > 0 ? ` · 部分完成 ${partial} 项` : ""}
             {report.removed > 0 ? ` · 已移除 ${report.removed} 条记录` : ""}
           </p>
+          {batchWroteFiles && (
+            <p>本批次已有文件写入。请核对结果后关闭面板，另选尚未完成的条目再执行。</p>
+          )}
           {removeFailed > 0 && (
             <p className="shelf-fileop-warn is-danger">
               {removeFailed} 个托管文件未能删除（暂存记录已按选择移除，将在后续清理时兜底）。

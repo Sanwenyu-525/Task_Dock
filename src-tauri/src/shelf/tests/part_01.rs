@@ -595,6 +595,39 @@ fn shelf_failed_entry_serializes_code_and_category() {
 }
 
 #[test]
+fn managed_copy_insert_failure_cleans_only_owned_copy() {
+    let tmp = TempRoot::new();
+    let db = Db::open_in_memory().unwrap();
+    let src = write_source(&tmp.0, "source.txt", b"source");
+    let root = tmp.shelf();
+    let files = root.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    let existing = write_source(&files, "existing.txt", b"keep");
+    let reserved = write_source(&files, "reserved.txt.part", b"in progress");
+
+    assert!(add_managed_from_with_id(&db, &root, "reserved", &src, None, "picker", None, None).is_err());
+    assert!(add_managed_from_with_id(&db, &root, "existing", &src, None, "picker", None, None).is_err());
+    assert!(add_managed_from(&db, &root, &src, None, "picker", Some("missing-group")).is_err());
+
+    db.with_conn(|conn| {
+        conn.execute_batch(
+            "CREATE TRIGGER reject_managed_fixture BEFORE INSERT ON shelf_items
+             BEGIN SELECT RAISE(ABORT, 'fixture managed insert failed'); END;",
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let error = add_managed_from_with_id(&db, &root, "new", &src, None, "picker", None, None)
+        .unwrap_err();
+    assert!(error.to_string().contains("fixture managed insert failed"));
+    assert!(!item_exists(&db, "new").unwrap());
+    assert_eq!(std::fs::read_dir(&files).unwrap().count(), 2);
+    assert_eq!(std::fs::read(reserved).unwrap(), b"in progress");
+    assert_eq!(std::fs::read(existing).unwrap(), b"keep");
+    assert_eq!(std::fs::read(src).unwrap(), b"source");
+}
+
+#[test]
 fn managed_copy_roundtrip_and_delete_removes_owned_file() {
     let tmp = TempRoot::new();
     let db = Db::open_in_memory().unwrap();

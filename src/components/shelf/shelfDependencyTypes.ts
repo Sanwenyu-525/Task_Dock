@@ -7,6 +7,10 @@
 
 import type { ComponentType, ReactNode } from "react";
 import type { StoreApi } from "zustand";
+import type { PreviewRequest } from "../files/QuickPreviewDialog";
+import type { DirState } from "../../lib/filesWorkspace/dirCache";
+import type { searchPaneDirectory } from "../../lib/filesWorkspace/paneSearch";
+import type { RevealResult } from "../../lib/filesWorkspace/reveal";
 
 import type {
   ShelfDragOutResult,
@@ -187,8 +191,25 @@ export interface ShelfDetailProvider {
   render(props: ShelfDetailRenderProps): ReactNode;
 }
 
+/** 固定文件夹浏览仅复用目录读取、分页及预览能力，不接管正式文件工作区状态。 */
+export interface ShelfDirectoryBrowserProvider {
+  /** 缓存状态可能原地更新；React 状态在订阅回调里应保存浅拷贝。 */
+  read(path: string): DirState;
+  subscribe(path: string, listener: (state: DirState) => void): () => void;
+  load(path: string): void;
+  /** 仅可见时续约监听，并走共享目录缓存的签名回读与探测去重。 */
+  poll?(path: string): void;
+  refresh(path: string): Promise<boolean>;
+  loadMore(path: string): void;
+  search: typeof searchPaneDirectory;
+  renderPreview(request: PreviewRequest | null, onClose: () => void): ReactNode;
+  openInFilesWorkspace(path: string): RevealResult;
+}
+
 export interface ShelfDependencies {
   store: StoreApi<ShelfState>;
+  /** 可选：旧测试和无原生文件能力的组件预览不需要实现。 */
+  directoryBrowser?: ShelfDirectoryBrowserProvider;
   /** 独立读取分组文件页；预览只查询其私有内存。 */
   listGroupFiles(query: { group_id: string; offset: number; limit: number }): Promise<ShelfPage>;
   images: ShelfImageProvider;

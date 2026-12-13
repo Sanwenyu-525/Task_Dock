@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   shelfCleanup: vi.fn(),
   shelfCheckExists: vi.fn(),
   shelfGetItem: vi.fn(),
+  shelfRelocateItem: vi.fn(),
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
   shelfDropTargets: vi.fn(),
@@ -609,7 +610,7 @@ describe("ShelfWorkspace 空态", () => {
 });
 
 describe("ShelfWorkspace 分区结构", () => {
-  async function renderSections() {
+  async function renderSections(dependencies = shelfDependencies) {
     const rows = [
       shelfRow("folder-a", {
         kind: "folder",
@@ -635,7 +636,7 @@ describe("ShelfWorkspace 分区结构", () => {
       }),
     ];
     api.shelfList.mockResolvedValue({ items: rows, total: rows.length });
-    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+    render(<ShelfWorkspace active dependencies={dependencies} />);
     await screen.findByText("固定文件夹");
     return {
       folderSection: document.querySelector(".shelf-section--folders") as HTMLElement,
@@ -654,6 +655,80 @@ describe("ShelfWorkspace 分区结构", () => {
     expect(folderSection.querySelectorAll(".shelf-file-list .shelf-item").length).toBe(0);
     expect(within(folderSection).getAllByText(/0 项/).length).toBe(2);
     expect(screen.getByRole("button", { name: "文件排序：最近插入" })).toBeTruthy();
+  });
+
+  it("从固定文件夹卡片进入同页浏览，返回保留原列表、滚动和焦点", async () => {
+    const directoryBrowser = {
+      read: vi.fn((path: string) => ({
+        path,
+        showHidden: false,
+        listing: [{ name: "分镜", kind: "dir" as const, ext: "", size: null, modifiedMs: null, hidden: false, category: "folder" }],
+        truncated: false,
+        hasMore: false,
+        limitReached: false,
+        diskScanned: 1,
+        loading: false,
+        error: null,
+        signatureModifiedMs: null,
+        fetchedAt: 1,
+      })),
+      subscribe: vi.fn(() => () => {}),
+      load: vi.fn(),
+      refresh: vi.fn(async () => true),
+      loadMore: vi.fn(),
+      search: vi.fn(async () => null),
+      renderPreview: vi.fn(() => null),
+      openInFilesWorkspace: vi.fn(() => ({ ok: true })),
+    } satisfies NonNullable<typeof shelfDependencies.directoryBrowser>;
+    await renderSections({ ...shelfDependencies, directoryBrowser });
+
+    const list = screen.getByRole("list", { name: "暂存条目" });
+    list.scrollTop = 72;
+    const folderCard = within(list).getByRole("button", { name: "漫剧工作空间" });
+    folderCard.focus();
+    fireEvent.click(folderCard);
+    const browser = within(await screen.findByRole("region", { name: "固定文件夹浏览" }));
+    expect(browser.getByRole("button", { name: "进入 分镜" })).toBeTruthy();
+    expect(directoryBrowser.load).toHaveBeenCalledWith("D:\\漫剧工作空间");
+    expect(screen.queryByRole("list", { name: "暂存条目" })).toBeNull();
+
+    fireEvent.click(browser.getByRole("button", { name: "返回暂存架" }));
+    const restoredList = await screen.findByRole("list", { name: "暂存条目" });
+    expect(within(restoredList).getByRole("button", { name: "README.md" })).toBeTruthy();
+    expect(within(restoredList).getByRole("button", { name: "小说工作空间" })).toBeTruthy();
+    expect(restoredList.scrollTop).toBe(72);
+    expect(document.activeElement).toBe(within(restoredList).getByRole("button", { name: "漫剧工作空间" }));
+    expect(directoryBrowser.openInFilesWorkspace).not.toHaveBeenCalled();
+  });
+  it("重新定位未完成时不打开第二个选择器，离开后忽略未提交的选择", async () => {
+    const directoryBrowser = {
+      ...shelfDependencies.directoryBrowser!,
+      read: (path: string) => ({
+        path, showHidden: false, listing: null, truncated: false, hasMore: false,
+        limitReached: false, diskScanned: null, loading: false, error: "DIR_MISSING",
+        signatureModifiedMs: null, fetchedAt: 1,
+      }),
+      subscribe: () => () => {},
+      load: vi.fn(),
+    } satisfies NonNullable<typeof shelfDependencies.directoryBrowser>;
+    let finishPicker!: (path: string | null) => void;
+    const pickPath = vi.fn(() => new Promise<string | null>((resolve) => { finishPicker = resolve; }));
+    api.shelfRelocateItem.mockClear();
+    const { folderSection } = await renderSections({
+      ...shelfDependencies, directoryBrowser, files: { ...shelfDependencies.files, pickPath },
+    });
+    fireEvent.click(within(folderSection).getByRole("button", { name: "漫剧工作空间" }));
+    const browser = within(await screen.findByRole("region", { name: "固定文件夹浏览" }));
+    const relocate = browser.getByRole("button", { name: /重新定位文件夹|正在重新定位/ });
+    fireEvent.click(relocate);
+    fireEvent.click(relocate);
+    expect(pickPath).toHaveBeenCalledExactlyOnceWith(true);
+
+    fireEvent.click(browser.getByRole("button", { name: "返回暂存架" }));
+    await screen.findByRole("list", { name: "暂存条目" });
+    await act(async () => { finishPicker("D:\\moved"); });
+    expect(api.shelfRelocateItem).not.toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: "固定文件夹浏览" })).toBeNull();
   });
 
   it("文件排序可在最近插入与置顶优先之间切换", async () => {
@@ -1230,6 +1305,34 @@ describe("ShelfWorkspace 主动粘贴当前剪贴板", () => {
 });
 
 describe("ShelfWorkspace 资源管理器右键发送开关", () => {
+  it("右键发送混合结果同时提示重复与失败数量", async () => {
+    const subscribeCollected = vi.fn((_listener: (event: unknown) => void) => () => {});
+    const dependencies = {
+      ...shelfDependencies,
+      events: { ...shelfDependencies.events, subscribeCollected },
+    };
+    const toast = vi.spyOn(useUiStore.getState(), "showToast");
+    render(<ShelfWorkspace active dependencies={dependencies} />);
+    await waitFor(() => expect(subscribeCollected).toHaveBeenCalled());
+    const listener = subscribeCollected.mock.lastCall![0];
+
+    await act(async () => {
+      listener({
+        source: "sendto",
+        success: true,
+        added: 1,
+        skipped: 1,
+        duplicates: 1,
+        failed: 1,
+      });
+    });
+
+    expect(toast).toHaveBeenCalledWith(
+      expect.stringMatching(/资源管理器暂存 1 项(?=.*1 项失败)(?=.*1 项与已有条目重复)/),
+      expect.objectContaining({ kind: "warning" }),
+    );
+  });
+
   it("菜单启用后会写入 HKCU 动词并提示成功", async () => {
     const toast = vi.spyOn(useUiStore.getState(), "showToast");
     render(<ShelfWorkspace active dependencies={shelfDependencies} />);

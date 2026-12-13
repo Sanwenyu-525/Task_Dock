@@ -4,7 +4,7 @@
 //! 安全边界：前端只传 groupId/targetId/失败项 id 子集；目录、操作模式、冲突策略、
 //! removeAfter 一律由后端按目标配置解析，前端不参与决策。
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Loader2, Send } from "lucide-react";
 import type { MessageKey } from "../../i18n";
 import {
@@ -79,32 +79,28 @@ export default function ShelfGroupDeliveryDialog({
     void loadTargets();
   }, [open, loadTargets]);
 
-  const fetchPreview = useCallback(
-    async (selected: string) => {
-      if (!selected) {
-        setPreview(null);
-        setPreviewError("");
-        return;
-      }
-      setPreviewBusy(true);
-      setPreviewError("");
-      setResult(null);
-      try {
-        const next = await shelfGroupDeliveryPreview(groupId, selected);
-        setPreview(next);
-      } catch (e) {
-        setPreview(null);
-        setPreviewError(errorMessage(e));
-      } finally {
-        setPreviewBusy(false);
-      }
-    },
-    [groupId],
-  );
-
   useEffect(() => {
-    void fetchPreview(targetId);
-  }, [fetchPreview, targetId]);
+    let current = true;
+    setPreview(null);
+    setPreviewError("");
+    setResult(null);
+    if (!open || !targetId) {
+      setPreviewBusy(false);
+      return;
+    }
+    setPreviewBusy(true);
+    void (async () => {
+      try {
+        const next = await shelfGroupDeliveryPreview(groupId, targetId);
+        if (current) setPreview(next);
+      } catch (e) {
+        if (current) setPreviewError(errorMessage(e));
+      } finally {
+        if (current) setPreviewBusy(false);
+      }
+    })();
+    return () => { current = false; };
+  }, [groupId, open, targetId]);
 
   const selectedTarget: ShelfDropTarget | undefined = targets.find((t) => t.id === targetId);
   const unavailable = Boolean(selectedTarget && !selectedTarget.available);
@@ -125,7 +121,8 @@ export default function ShelfGroupDeliveryDialog({
   );
 
   const canConfirm =
-    Boolean(preview) &&
+    preview?.group_id === groupId &&
+    preview?.target_id === targetId &&
     !previewBusy &&
     !deliverBusy &&
     !preview?.over_batch_limit &&
@@ -134,7 +131,7 @@ export default function ShelfGroupDeliveryDialog({
     !unavailable;
 
   const runDeliver = async (ids: string[] | null) => {
-    if (!targetId || deliverBusy) return;
+    if (!targetId || deliverBusy || !canConfirm) return;
     setDeliverBusy(true);
     setDeliverError("");
     try {
@@ -172,9 +169,6 @@ export default function ShelfGroupDeliveryDialog({
       ariaLabel={t("shelf.delivery.title")}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose} disabled={deliverBusy}>
-            {t("shelf.delivery.cancel")}
-          </button>
           {result ? (
             failedIds.length > 0 ? (
               <button
@@ -202,6 +196,9 @@ export default function ShelfGroupDeliveryDialog({
               {t("shelf.delivery.confirm", { count: preview?.eligible ?? 0 })}
             </button>
           )}
+          <button type="button" className="btn" onClick={onClose} disabled={deliverBusy}>
+            {t("shelf.delivery.cancel")}
+          </button>
         </>
       }
     >
@@ -221,7 +218,7 @@ export default function ShelfGroupDeliveryDialog({
               ? t("shelf.delivery.previewLoading")
               : t("shelf.delivery.targetPlaceholder")
           }
-          disabled={targetsLoading || targets.length === 0}
+          disabled={deliverBusy || targetsLoading || targets.length === 0}
           ariaLabel={t("shelf.delivery.targetLabel")}
           size="sm"
           align="start"

@@ -3,7 +3,9 @@
 //! `ShelfWorkspace` 与业务子组件只依赖 `ShelfDependencies` 接口；生产入口通过
 //! `createProductionShelfDependencies()` 注入本文件实现。预览适配器禁止引用本文件。
 
-import { listen } from "@tauri-apps/api/event";import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { lazy, Suspense } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
 import {
   SHELF_COLLECTED_EVENT,
@@ -43,6 +45,9 @@ import {
   type ShelfRecyclePreview,
   type ShelfRecycleReport,
 } from "../../lib/bridge";
+import { ensureDir, getDirState, loadMore, refreshDir, reloadIfChanged, subscribeDir } from "../../lib/filesWorkspace/dirCache";
+import { searchPaneDirectory } from "../../lib/filesWorkspace/paneSearch";
+import { openDirInFilesWorkspace } from "../../lib/filesWorkspace/reveal";
 import { shouldHandleShelfPaste } from "../../lib/pasteShortcut";
 import { useShelfStore } from "../../store/useShelfStore";
 import { useDropTargetsStore } from "../../store/useDropTargetsStore";
@@ -56,6 +61,7 @@ import type {
   ShelfDeliverResult,
   ShelfDependencies,
   ShelfDetailProvider,
+  ShelfDirectoryBrowserProvider,
   ShelfDropTargetProvider,
   ShelfEventProvider,
   ShelfFileOperations,
@@ -323,6 +329,26 @@ function detailProvider(): ShelfDetailProvider {
   };
 }
 
+const DirectoryQuickPreview = lazy(() => import("../files/QuickPreviewDialog"));
+
+function directoryBrowserProvider(): ShelfDirectoryBrowserProvider {
+  return {
+    read: (path) => getDirState(path, false),
+    subscribe: (path, listener) => subscribeDir(path, false, listener),
+    load: (path) => ensureDir(path, false),
+    poll: (path) => { reloadIfChanged(path, false); },
+    refresh: (path) => refreshDir(path, false),
+    loadMore: (path) => loadMore(path, false),
+    search: searchPaneDirectory,
+    renderPreview: (request, onClose) => request ? (
+      <Suspense fallback={null}>
+        <DirectoryQuickPreview request={request} onClose={onClose} allowDelete={false} />
+      </Suspense>
+    ) : null,
+    openInFilesWorkspace: (path) => openDirInFilesWorkspace(path),
+  };
+}
+
 let production: ShelfDependencies | null = null;
 
 /** 生产缺省装配；模块级单例，避免每次渲染创建新 provider。 */
@@ -333,6 +359,7 @@ export function createProductionShelfDependencies(): ShelfDependencies {
     listGroupFiles: (query) => shelfList({ ...query, kind: "files" as ShelfKind }),
     images: imageProvider(),
     files: fileOperations(),
+    directoryBrowser: directoryBrowserProvider(),
     dropTargets: dropTargetProvider(),
     clipboard: clipboardProvider(),
     relations: relationProvider(),

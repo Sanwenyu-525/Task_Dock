@@ -303,6 +303,11 @@ describe("ShelfFileOpPanel 执行与结果", () => {
     expect(screen.getByText("同名文件已存在")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "查看失败项（1）" }));
     expect(screen.getByText("目标目录不可写")).toBeTruthy();
+    const action = screen.getByRole("button", { name: "复制" }) as HTMLButtonElement;
+    await user.click(action);
+    expect(runFileOp).toHaveBeenCalledTimes(1);
+    expect(action.disabled).toBe(true);
+    expect(screen.getByText(/另选尚未完成的条目/)).toBeTruthy();
   });
 
   it("部分完成/记录清理失败：不当作成功关闭，展示残留源与恢复建议", async () => {

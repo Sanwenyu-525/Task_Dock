@@ -385,6 +385,58 @@ describe("完整暂存架拖入 · 真实事件链", () => {
     expect(lastToast()?.message).toBe(`已暂存 ${names.length} 项`);
   });
 
+  it("连续拖入两个批次：第二个条目亮起时，第一个仍保持保存高亮", async () => {
+    await renderShelf();
+    const saved = (name: string) =>
+      screen.getByText(name).closest<HTMLElement>("[data-shelf-id]")?.dataset.shelfDropSaved;
+
+    await act(async () => emitSession(["C:\\tmp\\recent-first.pdf"], { x: 100, y: 100 }));
+    await waitFor(() => expect(saved("recent-first.pdf")).toBe("true"));
+
+    await act(async () => emitSession(["C:\\tmp\\recent-second.pdf"], { x: 100, y: 100 }));
+    await waitFor(() => expect(saved("recent-second.pdf")).toBe("true"));
+    expect(saved("recent-first.pdf")).toBe("true");
+    expect(api.shelfAddPaths.mock.calls.map(([paths]) => paths)).toEqual([
+      ["C:\\tmp\\recent-first.pdf"],
+      ["C:\\tmp\\recent-second.pdf"],
+    ]);
+  });
+
+  it("成功回执后延迟挂载：从条目出现时才计算完整高亮时长", async () => {
+    // 入库返回成功，但权威列表暂时未发布新条目；随后正常刷新再挂载。
+    let published = false;
+    api.shelfList.mockImplementation(async () => ({
+      items: published ? [...serverItems] : [],
+      total: published ? serverItems.length : 0,
+    }));
+    const { unmount } = await renderShelf();
+    const list = screen.getByRole("list", { name: "暂存条目" });
+    vi.useFakeTimers();
+    try {
+      await act(async () => emitSession(["C:\\tmp\\delayed.pdf"], { x: 100, y: 100 }));
+      expect(lastToast()).toMatchObject({ kind: "success", message: "已暂存 1 项" });
+      expect(serverItems).toHaveLength(1);
+      const row = () => list.querySelector<HTMLElement>('[data-shelf-id="' + serverItems[0].id + '"]');
+      expect(row()).toBeNull();
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      expect(row()).toBeNull();
+
+      published = true;
+      await act(async () => { await useShelfStore.getState().load({ silent: true }); });
+      expect(row()?.dataset.shelfDropSaved).toBe("true");
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(2399); });
+      expect(row()?.dataset.shelfDropSaved).toBe("true");
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(row()).not.toBeNull();
+      expect(row()?.dataset.shelfDropSaved).toBeUndefined();
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
   it("拖入高亮：enter/over 出现，drop 后立即清除", async () => {
     const { container } = await renderShelf();
 
@@ -532,7 +584,9 @@ describe("完整暂存架拖入 · 失败与空批次", () => {
     );
 
     await waitFor(() => expect(api.shelfAddPaths).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText("ok.png")).toBeTruthy();
+    const card = (await screen.findByText("ok.png")).closest<HTMLElement>("[data-shelf-id]");
+    await waitFor(() => expect(card?.dataset.shelfDropSaved).toBe("true"));
+    expect(document.querySelectorAll("[data-shelf-drop-saved]")).toHaveLength(1);
     await waitFor(() => expect(useUiStore.getState().toasts).toHaveLength(1));
     expect(lastToast()).toMatchObject({
       kind: "warning",
@@ -1611,6 +1665,42 @@ describe("完整暂存架拖入 · 分区落点路由", () => {
       expect(api.shelfAddPaths.mock.calls[0][3]).toBe("work");
       expect(container.querySelector(".shelf-drop-hint")).toBeNull();
       expect(section.className).not.toContain("is-external-drop-target");
+    } finally {
+      restore();
+    }
+  });
+
+  it("外部拖入提示只绘制在命中的分区，并随目录滚动保持可见，离开即撤掉", async () => {
+    const { container } = await renderBoard();
+    const section = container.querySelector<HTMLElement>('[data-shelf-group-id="work"]')!;
+    const list = container.querySelector<HTMLElement>(".shelf-list")!;
+    const header = section.querySelector<HTMLElement>(".shelf-group-section-head")!;
+    const rect = (top: number, bottom: number): DOMRect => ({
+      x: 0, y: top, top, bottom, left: 0, right: 500, width: 500, height: bottom - top,
+      toJSON: () => ({}),
+    });
+    let scroll = 0;
+    vi.spyOn(list, "getBoundingClientRect").mockReturnValue(rect(100, 500));
+    vi.spyOn(section, "getBoundingClientRect").mockImplementation(() => rect(180 - scroll, 1100 - scroll));
+    vi.spyOn(header, "getBoundingClientRect").mockImplementation(() => rect(180 - scroll, 220 - scroll));
+    const restore = pointAtElement(section);
+    try {
+      act(() => emit({ type: "enter", paths: ["C:\\tmp\\a.png"], position: { x: 80, y: 80 } }));
+      const cue = section.querySelector<HTMLElement>(":scope > .shelf-drop-cue");
+      expect(cue?.textContent).toContain("松开后放入「工作资料」");
+      expect(cue?.textContent).toContain("引用原文件");
+      expect(container.querySelectorAll(".shelf-drop-cue")).toHaveLength(1);
+      expect(cue?.style.getPropertyValue("--shelf-cue-label-y")).toBe("180px");
+
+      scroll = 480;
+      fireEvent.scroll(list);
+      expect(cue?.style.getPropertyValue("--shelf-cue-label-y")).toBe("600px");
+      expect(api.shelfAddPaths).not.toHaveBeenCalled();
+
+      act(() => emit({ type: "leave", position: { x: 80, y: 80 } }));
+      expect(container.querySelector(".shelf-drop-cue")).toBeNull();
+      expect(section.className).not.toContain("is-external-drop-target");
+      expect(api.shelfAddPaths).not.toHaveBeenCalled();
     } finally {
       restore();
     }

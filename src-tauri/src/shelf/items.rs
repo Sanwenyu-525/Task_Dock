@@ -382,16 +382,21 @@ pub fn add_managed_inner(
         None => id.clone(),
     };
     let rel = format!("{sub}/{file_name}");
+    let resolved_group_id = resolve_group_id(db, group_id)?;
     let dest = root.join(&rel);
     std::fs::create_dir_all(root.join(sub))?;
 
     // 流式复制：写 {uuid}.{ext}.part → 校验长度 → 原子改名。
     // 中断只留下 .part（启动与清理时回收），绝不产生被误当完整的半份文件。
     let tmp = root.join(format!("{rel}.part"));
+    let mut reader = BufReader::with_capacity(COPY_CHUNK, std::fs::File::open(src)?);
+    let staged = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)?;
     let mut written: u64 = 0;
-    let copy = (|| -> AppResult<()> {
-        let mut reader = BufReader::with_capacity(COPY_CHUNK, std::fs::File::open(src)?);
-        let mut writer = BufWriter::with_capacity(COPY_CHUNK, std::fs::File::create(&tmp)?);
+    let copy = (move || -> AppResult<()> {
+        let mut writer = BufWriter::with_capacity(COPY_CHUNK, staged);
         let mut buf = vec![0u8; COPY_CHUNK];
         loop {
             let n = reader.read(&mut buf)?;
@@ -409,12 +414,10 @@ pub fn add_managed_inner(
                 "复制不完整：期望 {size} 字节，实际 {written} 字节"
             )));
         }
-        std::fs::rename(&tmp, &dest)?;
         Ok(())
     })();
-    if let Err(e) = copy {
+    if let Err(e) = copy.and_then(|()| fsops::rename_no_replace(&tmp, &dest).map_err(AppError::from)) {
         let _ = std::fs::remove_file(&tmp);
-        let _ = std::fs::remove_file(&dest);
         return Err(e);
     }
 
@@ -432,7 +435,7 @@ pub fn add_managed_inner(
         favorite: false,
         pinned: false,
         exists_state: "ok".into(),
-        group_id: resolve_group_id(db, group_id)?,
+        group_id: resolved_group_id,
         scene_id: None,
         origin: origin.map(str::to_string),
         note: String::new(),
@@ -440,7 +443,14 @@ pub fn add_managed_inner(
         created_at: now_iso(),
         updated_at: now_iso(),
     };
-    db.with_conn(|conn| insert_item(conn, &item))?;
+    if let Err(error) = db.with_conn(|conn| insert_item(conn, &item)) {
+        if let Err(cleanup_error) = std::fs::remove_file(&dest) {
+            if cleanup_error.kind() != std::io::ErrorKind::NotFound {
+                tracing::warn!(item_id = %id, %cleanup_error, "托管条目入库失败后无法清理副本");
+            }
+        }
+        return Err(error);
+    }
     // PNG 托管副本生成缩略图；失败不阻断
     if kind == KIND_IMAGE && item.file_ext.as_deref() == Some("png") {
         if let Ok(bytes) = std::fs::read(&dest) {

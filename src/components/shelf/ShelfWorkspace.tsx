@@ -10,12 +10,13 @@
 //! 拖出：卡片按住拖动走 Windows OLE 原生文件拖出（复制/移动由目标应用决定），
 //! 复制路径/复制文件（CF_HDROP）继续作为键盘可达与失败回退。
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
   ReactNode,
+  RefObject,
 } from "react";
 import {
   ChevronDown, ChevronRight, Clipboard, Copy, CopyCheck, FilePlus2, FileText, FilterX, FolderInput, FolderPlus,
@@ -55,6 +56,7 @@ import { useEdgeSnapStore } from "../../store/useEdgeSnapStore";
 import { useUiStore } from "../../store/useUiStore";
 import { ConfirmDialog, DropdownMenu, type DropdownMenuItem } from "../ui";
 import ShelfItemCard from "./ShelfItemCard";
+import ShelfPinnedFolderBrowser from "./ShelfPinnedFolderBrowser";
 import ShelfToolbar from "./ShelfToolbar";
 import ShelfImageLightbox from "./ShelfImageLightbox";
 import ShelfRecycleDialog from "./ShelfRecycleDialog";
@@ -341,8 +343,161 @@ type ShelfExternalDropTarget =
     }
   | { kind: "reject"; reason: string };
 
+/** Purely visual: the resolved drop route is owned by the external drag handlers. */
+function ShelfDropCue({ target, copy }: { target: string; copy: boolean }) {
+  const cueRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const cue = cueRef.current;
+    const zone = cue?.parentElement;
+    const viewport = zone?.closest<HTMLElement>(".shelf-list");
+    if (!cue || !zone || !viewport) return;
+    const header = zone.querySelector<HTMLElement>(
+      ":scope > .shelf-group-section-head, :scope > .shelf-section-head, :scope > .shelf-section--folders",
+    );
+    const label = cue.firstElementChild;
+    const align = () => {
+      const zoneRect = zone.getBoundingClientRect();
+      const viewportRect = viewport.getBoundingClientRect();
+      if (!viewportRect.height) return;
+      const headerRect = header?.getBoundingClientRect();
+      const origin = zoneRect.top + zone.clientTop - (zone === viewport ? zone.scrollTop : 0);
+      const top = Math.max(zoneRect.top, viewportRect.top);
+      const bottom = Math.min(zoneRect.bottom, viewportRect.bottom);
+      const contentTop = Math.max(top, headerRect?.bottom ?? top);
+      const half = (label?.getBoundingClientRect().height ?? 0) / 2 + 4;
+      // Keep the badge clear of the section toolbar, including collapsed sections.
+      const below = viewportRect.bottom - (headerRect?.bottom ?? top);
+      const above = (headerRect?.top ?? top) - viewportRect.top;
+      const center = bottom - contentTop >= 2 * half ? (contentTop + bottom) / 2
+        : below >= 2 * half ? Math.max(top, headerRect?.bottom ?? top) + half
+        : above >= 2 * half ? (headerRect?.top ?? top) - half : null;
+      cue.style.setProperty("--shelf-cue-top", Math.max(0, (zone === viewport ? contentTop : top) - origin) + "px");
+      cue.style.setProperty("--shelf-cue-height", Math.max(0, bottom - (zone === viewport ? contentTop : top)) + "px");
+      cue.style.setProperty("--shelf-cue-label-y", (center ?? top) - origin + "px");
+      cue.style.setProperty("--shelf-cue-label-visibility", center === null || bottom <= top ||
+        (zone === viewport && bottom <= contentTop) ? "hidden" : "visible");
+    };
+    align();
+    viewport.addEventListener("scroll", align, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(align);
+    observer?.observe(zone);
+    if (zone !== viewport) observer?.observe(viewport);
+    if (header) observer?.observe(header);
+    if (label) observer?.observe(label);
+    return () => {
+      observer?.disconnect();
+      viewport.removeEventListener("scroll", align);
+    };
+  }, [target, copy]);
+  return (
+    <div ref={cueRef} className="shelf-drop-cue">
+      <div className="shelf-drop-hint" role="status" aria-live="polite">
+        <Upload size={16} strokeWidth={1.75} aria-hidden="true" />
+        <span>{`松开后放入「${target}」`}</span>
+        <em>{copy ? "复制副本" : "引用原文件"}</em>
+      </div>
+    </div>
+  );
+}
+
+interface ShelfSavedDropReceipt {
+  id: number;
+  ids: string[];
+  groupId: string;
+}
+
+/** 每批独立跟踪挂载、滚动和高亮生命周期。 */
+const dropReceiptRowOwners = new WeakMap<HTMLElement, number>();
+
+function ShelfDropReceiptFeedback({
+  receipt,
+  listRef,
+  visible,
+  expandGroup,
+  expire,
+}: {
+  receipt: ShelfSavedDropReceipt;
+  listRef: RefObject<HTMLDivElement | null>;
+  visible: boolean;
+  expandGroup: (groupId: string) => void;
+  expire: (id: number) => void;
+}) {
+  useEffect(() => {
+    const list = listRef.current;
+    if (!visible || !list) {
+      expire(receipt.id);
+      return;
+    }
+
+    expandGroup(receipt.groupId || UNGROUPED_BOARD_ID);
+    const pendingIds = new Set(receipt.ids);
+    const highlighted = new Map<HTMLElement, number>();
+    let didScroll = false;
+    let waiting = true;
+    const maybeExpire = () => {
+      if (!waiting && highlighted.size === 0) expire(receipt.id);
+    };
+    const clearHighlight = (row: HTMLElement) => {
+      const owners = dropReceiptRowOwners.get(row) ?? 0;
+      if (owners > 1) {
+        dropReceiptRowOwners.set(row, owners - 1);
+      } else {
+        dropReceiptRowOwners.delete(row);
+        delete row.dataset.shelfDropSaved;
+      }
+    };
+    const reveal = () => {
+      if (!waiting) return;
+      for (const row of list.querySelectorAll<HTMLElement>("[data-shelf-id]")) {
+        const id = row.dataset.shelfId ?? "";
+        if (highlighted.has(row) || !pendingIds.delete(id)) continue;
+        if (!didScroll) {
+          row.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+          didScroll = true;
+        }
+        dropReceiptRowOwners.set(row, (dropReceiptRowOwners.get(row) ?? 0) + 1);
+        row.dataset.shelfDropSaved = "true";
+        // 行挂载后才开始自身的高亮计时；等待加载不占用可见时长。
+        highlighted.set(row, window.setTimeout(() => {
+          highlighted.delete(row);
+          clearHighlight(row);
+          maybeExpire();
+        }, 2400));
+      }
+      if (pendingIds.size === 0) stopWaiting();
+    };
+    const observer = new MutationObserver(reveal);
+    const stopWaiting = () => {
+      waiting = false;
+      observer.disconnect();
+      window.clearTimeout(waitTimer);
+      maybeExpire();
+    };
+    // 筛选后始终不出现的条目不能无限维持观察器。
+    const waitTimer = window.setTimeout(stopWaiting, 5000);
+    observer.observe(list, { childList: true, subtree: true });
+    reveal();
+    return () => {
+      waiting = false;
+      observer.disconnect();
+      window.clearTimeout(waitTimer);
+      for (const [row, timer] of highlighted) {
+        window.clearTimeout(timer);
+        clearHighlight(row);
+      }
+    };
+  }, [expandGroup, expire, listRef, receipt, visible]);
+  return null;
+}
+
 export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceProps) {
   const shelfStore = dependencies.store;
+  const [browsingFolder, setBrowsingFolder] = useState<ShelfItem | null>(null);
+  const [folderRelocating, setFolderRelocating] = useState(false);
+  const folderBrowserEpochRef = useRef(0);
+  const folderRelocatingRef = useRef(false);
+  const folderWorkspaceMountedRef = useRef(false);
+  const folderReturnRef = useRef<{ id: string; scrollTop: number } | null>(null);
   /** 所有字段读取走当前 Store（预览注入或生产全局），不在预览里替换全局 Store。 */
   const useShelfField = <T,>(selector: (state: ReturnType<typeof shelfStore.getState>) => T): T =>
     useStore(shelfStore, selector);
@@ -390,7 +545,6 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   const reorderGroups = useShelfField((s) => s.reorderGroups);
   const toggleSelect = useShelfField((s) => s.toggleSelect);
   const setSelection = useShelfField((s) => s.setSelection);
-  const selectAll = useShelfField((s) => s.selectAll);
   const clearSelection = useShelfField((s) => s.clearSelection);
   const setDetail = useShelfField((s) => s.setDetail);
   const verifyExists = useShelfField((s) => s.verifyExists);
@@ -435,6 +589,13 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   const [cleanupOpen, setCleanupOpen] = useState(false);
   /** 投递目标管理（工具面板「文件投递」共用同一份配置） */
   const [targetsOpen, setTargetsOpen] = useState(false);
+  useLayoutEffect(() => {
+    folderWorkspaceMountedRef.current = true;
+    return () => {
+      folderWorkspaceMountedRef.current = false;
+      folderBrowserEpochRef.current += 1;
+    };
+  }, [active, capsuleMode, fullViewVisible, shelfStore, targetsOpen]);
   const [groupManagerOpen, setGroupManagerOpen] = useState(false);
   /** 分区看板独立分页：每个展开分区各取一页，避免用全局首屏 100 条冒充分区内容。 */
   interface GroupPageState {
@@ -488,8 +649,8 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   >([]);
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [batchLinkOpen, setBatchLinkOpen] = useState(false);
-  const [tagOpen, setTagOpen] = useState(false);
+  const [batchLinkTargetIds, setBatchLinkTargetIds] = useState<string[] | null>(null);
+  const [tagTargetIds, setTagTargetIds] = useState<string[] | null>(null);
   const [dedupOpen, setDedupOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
@@ -508,6 +669,19 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   const searchTimer = useRef<number | null>(null);
   /** 视图切换时保留暂存列表滚动位置（目标管理视图不渲染列表）。 */
   const listRef = useRef<HTMLDivElement>(null);
+  const [dropReceipts, setDropReceipts] = useState<ShelfSavedDropReceipt[]>([]);
+  const dropReceiptSeq = useRef(0);
+  const showDropReceipt = useCallback((ids: string[] | undefined, groupId: string) => {
+    if (!ids?.length) return;
+    const receipt = { id: ++dropReceiptSeq.current, ids, groupId };
+    setDropReceipts((current) => [...current, receipt]);
+  }, []);
+  const expireDropReceipt = useCallback((id: number) => {
+    setDropReceipts((current) => current.filter((receipt) => receipt.id !== id));
+  }, []);
+  const expandDropGroup = useCallback((groupId: string) => {
+    setCollapsedGroups((prev) => prev[groupId] ? { ...prev, [groupId]: false } : prev);
+  }, []);
   const savedScroll = useRef(0);
 
   // ── 选择 / 视图 / 垃圾桶（本轮效率升级）──
@@ -950,7 +1124,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         }
         if (event.success) {
           showToast(
-            `${prefix} ${event.added} 项，${event.failed} 项失败${skipped}`,
+            `${prefix} ${event.added} 项，${event.failed} 项失败${skipped}${duplicates}`,
             { kind: "warning", code: event.code ?? undefined },
           );
           return;
@@ -1232,22 +1406,30 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
           throw new Error(first?.reason || "图片未保存到暂存架");
         }
         await Promise.all([load({ silent: true }), refreshMeta()]);
+        const batchId = report.batch_id;
+        if (report.target_id === "shelf-root" && batchId?.startsWith("url-image-") && report.entries?.some((entry) => entry.status === "ok")) {
+          const id = batchId.slice("url-image-".length);
+          if (id) showDropReceipt([id], groupId);
+        }
         showToast("已保存图片到暂存架", { kind: "success" });
       } catch (e) {
         showToast(`保存图片失败：${errorMessage(e)}`, { kind: "error" });
       }
     },
-    [dependencies, load, refreshMeta, showToast],
+    [dependencies, load, refreshMeta, showDropReceipt, showToast],
   );
 
   /** 暂存动作：原始路径直接交给 addPaths，与工具条/选择器同一口径。 */
   const stageDropped = useCallback(
     (paths: string[], groupId: string) => {
       addPaths(paths, copyOnAddRef.current ? "managed" : "reference", "drag", groupId)
-        .then((r) => reportAdd(r, "已暂存"))
+        .then((r) => {
+          reportAdd(r, "已暂存");
+          showDropReceipt(r.addedIds, groupId);
+        })
         .catch((e) => showToast(`暂存拖入文件失败：${errorMessage(e)}`, { kind: "error" }));
     },
-    [addPaths, reportAdd, showToast],
+    [addPaths, reportAdd, showDropReceipt, showToast],
   );
 
   /** 投递动作：可用性兜底在依赖装配内统一处理；结果条由 store 驱动。 */
@@ -1290,10 +1472,13 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
       shelfStore
         .getState()
         .commitDragPayload(operationId, copyOnAddRef.current ? "managed" : "reference", groupId)
-        .then((r) => reportAdd(r, "已暂存"))
+        .then((r) => {
+          reportAdd(r, "已暂存");
+          showDropReceipt(r.addedIds, groupId);
+        })
         .catch((e) => showToast(`暂存拖入内容失败：${errorMessage(e)}`, { kind: "error" }));
     },
-    [reportAdd, shelfStore, showToast],
+    [reportAdd, shelfStore, showDropReceipt, showToast],
   );
 
   /** 投递一次拖入会话到目标目录（虚拟文件/图片字节）：兜底与 deliverToTarget 一致。 */
@@ -1502,7 +1687,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
     }
     return false;
   }, []);
-  /** 外部拖入高亮：命中分区 → 分区标题高亮；未命中 → 轻量落点提示（不铺整页）。 */
+  /** 外部拖入高亮与提交使用同一个落点解析，但视觉层不参与命中。 */
   const applyExternalOver = useCallback(
     (point: DropPoint | null) => {
       if (targetsOpenRef.current) {
@@ -1512,7 +1697,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
       }
       const target = resolveExternalDropTarget(point);
       if (target.kind === "group") {
-        // via=filter 时看板不可见，没有可高亮的分区容器；提示条仍说明真实落点。
+        // via=filter 时看板不可见；由文件内容区显示真实落点。
         setExternalGroupOverId(showGroupBoardRef.current ? target.boardId : null);
         setDropHintTarget(target.label);
         return;
@@ -1688,7 +1873,8 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
     [deliverDropped, deliverFileUrlToFolder, deliverFileUrlToTarget, deliverImageUrlToFolder, deliverImageUrlToTarget, deliverImageUrlToShelf, deliverOperation, deliverOperationToFolder, deliverPathsToFolder, externalDropTargetValid, requestRecycle, resolveExternalDropTarget, showToast, stageDropped, stageOperation],
   );
 
-  const dropEnabled = active && fullViewVisible && !capsuleMode;
+  const dropEnabled = active && fullViewVisible && !capsuleMode && !browsingFolder;
+  const dropCueTarget = dropEnabled && dragOver && !dropFolderId ? dropHintTarget : null;
   useEffect(() => {
     // 胶囊模式下本页被整体隐藏（dock-app inert），极简/紧凑模式下完整面板
     // 同样只是 CSS 隐藏；两种隐藏态都绝不能抢拖入事件——否则拖到可见界面上的
@@ -2113,29 +2299,8 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
    * 操作能力与原先完全一致，不因布局变化丢功能。
    */
   const detailHost = useWorkbenchDetailHost();
-  const selectedItems = items.filter((i) => selectedIds.includes(i.id));
-  /** 归组只接受非文件夹条目；纯文件夹多选时不展示分区归组入口。 */
-  const groupableSelected = selectedItems.filter((i) => i.kind !== "folder");
-  const movableSelected = selectedItems.filter(canMoveItem);
-  const copyableSelected = selectedItems.filter(canCopyItem);
-  const copyLabel = copyActionLabel(copyableSelected);
-  const copyHasManaged = copyableSelected.some((i) => i.storage_mode === "managed");
-  /** 快速投递只接受「引用模式且有真实原路径」的条目；托管副本走「导出副本到…」。 */
-  const deliverableSelected = selectedItems.filter(
-    (item) =>
-      item.storage_mode === "reference" &&
-      item.kind !== "text" &&
-      item.kind !== "link" &&
-      item.exists_state !== "missing" &&
-      Boolean(item.original_path),
-  );
 
   // ── 选择语义（框选 / Ctrl / Shift / 键盘共用）──
-  const imageItems = useMemo(() => imageItemsOf(items), [items]);
-  const lightboxItem = lightboxId
-    ? items.find((item) => item.id === lightboxId) ?? null
-    : null;
-
   const focusCard = useCallback((id: string) => {
     const container = listRef.current;
     if (!container) return;
@@ -2146,8 +2311,8 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   }, []);
 
   const selectOnly = useCallback(
-    (id: string) => {
-      setSelection([id]);
+    (id: string, boardItems?: readonly ShelfItem[]) => {
+      setSelection([id], boardItems);
       anchorRef.current = id;
       setFocusId(id);
     },
@@ -2163,21 +2328,46 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
     [toggleSelect],
   );
 
-  /** Shift 连选：按当前加载顺序取锚点到目标的闭区间（替换选择）。 */
-  const selectRange = useCallback(
-    (id: string) => {
-      const list = itemsRef.current;
-      const to = list.findIndex((item) => item.id === id);
-      if (to < 0) return;
-      const anchor = anchorRef.current;
-      let from = anchor ? list.findIndex((item) => item.id === anchor) : -1;
-      if (from < 0) from = to;
-      const [start, end] = from <= to ? [from, to] : [to, from];
-      setSelection(list.slice(start, end + 1).map((item) => item.id));
-      setFocusId(id);
-    },
-    [setSelection],
+  const resolveLoadedShelfItems = useCallback((
+    ids: readonly string[],
+    globalItems = itemsRef.current,
+    pages: readonly { items: readonly ShelfItem[] }[] = showGroupBoardRef.current
+      ? [...Object.values(groupPagesRef.current), nonePageRef.current]
+      : [],
+  ) => {
+    const selected = new Set(ids);
+    const chosen = globalItems.filter((item) => selected.has(item.id));
+    // Board pages may show rows beyond the global page. Resolve only requested IDs.
+    if (pages.length && chosen.length < selected.size) {
+      for (const item of chosen) selected.delete(item.id);
+      for (const page of pages) {
+        for (const item of page.items) {
+          if (selected.delete(item.id)) chosen.push(item);
+        }
+        if (!selected.size) break;
+      }
+    }
+    return chosen;
+  }, []);
+
+  const fileOpSelected = resolveLoadedShelfItems(
+    selectedIds, items, showGroupBoard ? [...Object.values(groupPages), nonePage] : [],
   );
+  /** 归组只接受非文件夹条目；按当前实际加载的选区判断入口。 */
+  const groupableSelected = fileOpSelected.filter((item) => item.kind !== "folder");
+  /** 快速投递只接受「引用模式且有真实原路径」的条目；托管副本走「导出副本到…」。 */
+  const deliverableSelected = fileOpSelected.filter(
+    (item) =>
+      item.storage_mode === "reference" &&
+      item.kind !== "text" &&
+      item.kind !== "link" &&
+      item.exists_state !== "missing" &&
+      Boolean(item.original_path),
+  );
+  const movableSelected = fileOpSelected.filter(canMoveItem);
+  const copyableSelected = fileOpSelected.filter(canCopyItem);
+  const copyLabel = copyActionLabel(copyableSelected);
+  const copyHasManaged = copyableSelected.some((i) => i.storage_mode === "managed");
 
   const openDeleteConfirm = useCallback((ids: string[], includeProtected = false) => {
     let unique = [...new Set(ids.filter(Boolean))];
@@ -2188,7 +2378,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         kind: "warning",
       });
     }
-    const chosen = itemsRef.current.filter((item) => unique.includes(item.id));
+    const chosen = resolveLoadedShelfItems(unique);
     setPendingDelete({
       ids: unique,
       includeProtected,
@@ -2196,29 +2386,29 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
       hasScene: chosen.some((item) => item.scene_id != null),
     });
     setConfirmDelete(true);
-  }, [showToast]);
+  }, [resolveLoadedShelfItems, showToast]);
 
   /** 单条受保护条目：与卡片「⋯」菜单一致，显式确认后可删；多选仍保守跳过。 */
   const openDeleteConfirmForEntry = useCallback(
     (ids: string[]) => {
       const single =
-        ids.length === 1 ? itemsRef.current.find((item) => item.id === ids[0]) : undefined;
+        ids.length === 1 ? resolveLoadedShelfItems(ids)[0] : undefined;
       const includeProtected = Boolean(
         single && (single.favorite || single.pinned || single.scene_id != null),
       );
       openDeleteConfirm(ids, includeProtected);
     },
-    [openDeleteConfirm],
+    [openDeleteConfirm, resolveLoadedShelfItems],
   );
 
   /** 右键：已选条目上右键作用于整个选择集；未选中条目先改为单选。 */
   const openContextMenu = useCallback(
-    (event: ReactMouseEvent<HTMLElement>, item: ShelfItem) => {
+    (event: ReactMouseEvent<HTMLElement>, item: ShelfItem, boardItems?: readonly ShelfItem[]) => {
       event.preventDefault();
       const selected = selectedIdsRef.current;
       const ids =
         selected.includes(item.id) && selected.length > 1 ? selected : [item.id];
-      if (!selected.includes(item.id)) selectOnly(item.id);
+      if (!selected.includes(item.id)) selectOnly(item.id, boardItems);
       setFocusId(item.id);
       setContextMenu({ x: event.clientX, y: event.clientY, ids, mode: "items" });
     },
@@ -2327,6 +2517,8 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
           }`,
           { kind: report.conflicts > 0 ? "warning" : "success" },
         );
+      } else if (report.conflicts > 0) {
+        showToast(`已跳过 ${report.conflicts} 个冲突条目。`, { kind: "warning" });
       } else {
         showToast("撤销失败：回收站中已找不到这些条目", { kind: "error" });
       }
@@ -2340,52 +2532,6 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
       showToast(`撤销失败：${errorMessage(e)}`, { kind: "error" });
     }
   };
-
-  // ── 灯箱序列：按当前筛选/排序；到尾部时按需加载下一页 ──
-  const navigateLightbox = useCallback(
-    async (direction: -1 | 1) => {
-      const currentId = lightboxId;
-      if (!currentId) return;
-      const images = imageItemsOf(itemsRef.current);
-      const index = images.findIndex((item) => item.id === currentId);
-      const next = index + direction;
-      if (next >= 0 && next < images.length) {
-        setLightboxId(images[next].id);
-        return;
-      }
-      if (direction > 0 && itemsRef.current.length < total) {
-        setLightboxLoading(true);
-        try {
-          // 尾部可能连续多页没有图片：最多继续加载 3 页，避免把「下一页没图」
-          // 误报成「已经是最后一张」。
-          let advanced = false;
-          for (let attempt = 0; attempt < 3; attempt += 1) {
-            const before = shelfStore.getState();
-            if (before.items.length >= before.total) break;
-            await loadMore();
-            const latest = shelfStore.getState();
-            const after = imageItemsOf(latest.items);
-            const at = after.findIndex((item) => item.id === currentId);
-            const candidate = at >= 0 ? after[at + 1] : after[after.length - 1];
-            if (candidate && candidate.id !== currentId) {
-              setLightboxId(candidate.id);
-              advanced = true;
-              break;
-            }
-            if (latest.items.length <= before.items.length) break;
-          }
-          if (!advanced) showToast("已经是最后一张图片", { kind: "info" });
-        } catch (e) {
-          showToast(`加载更多图片失败：${errorMessage(e)}`, { kind: "error" });
-        } finally {
-          setLightboxLoading(false);
-        }
-        return;
-      }
-      showToast(direction < 0 ? "已经是第一张图片" : "已经是最后一张图片", { kind: "info" });
-    },
-    [lightboxId, loadMore, showToast, total],
-  );
 
   const copyLightboxImage = (target: ShelfItem) => {
     dependencies.files
@@ -2472,12 +2618,12 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   // 分区看板内容来自各展开分区独立查询；折叠分区不加载内容。全局 items 只继续
   // 服务扁平列表与筛选。kind="files" 由后端排除文件夹，文件夹仍走固定文件夹区。
   useEffect(() => {
+    const seq = ++groupPageSeqRef.current;
     if (!showGroupBoard) {
       setGroupPages({});
       setNonePage({ items: [], total: 0, loading: false, error: null, hasMore: false });
       return;
     }
-    const seq = ++groupPageSeqRef.current;
     const expanded = groups.filter((group) => !collapsedGroups[group.id]);
     setGroupPages((prev) => {
       // 折叠只改变可见性：保留折叠分区的已加载内容与分页深度，避免「收起再展开」
@@ -2562,12 +2708,16 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
           setNonePage((prev) => ({ ...prev, loading: false, error: errorMessage(e) }));
         });
     }
+    return () => {
+      if (groupPageSeqRef.current === seq) groupPageSeqRef.current += 1;
+    };
   }, [groups, collapsedGroups, items, showGroupBoard, dependencies]);
 
   /** 分区「加载更多」：独立追加下一页，不影响其他分区。 */
   const loadMoreGroup = async (id: string) => {
     const current = groupPages[id];
     if (!current || current.loading || !current.hasMore) return;
+    const seq = groupPageSeqRef.current;
     setGroupPages((prev) =>
       prev[id] ? { ...prev, [id]: { ...prev[id], loading: true } } : prev,
     );
@@ -2578,7 +2728,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         limit: 100,
         offset: current.items.length,
       });
-      if (groupPageSeqRef.current === 0) return;
+      if (seq !== groupPageSeqRef.current) return;
       setGroupPages((prev) => {
         const cur = prev[id];
         if (!cur) return prev;
@@ -2596,6 +2746,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         };
       });
     } catch (e) {
+      if (seq !== groupPageSeqRef.current) return;
       setGroupPages((prev) =>
         prev[id] ? { ...prev, [id]: { ...prev[id], loading: false, error: errorMessage(e) } } : prev,
       );
@@ -2605,6 +2756,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   /** 未分组「加载更多」。 */
   const loadMoreNone = async () => {
     if (nonePage.loading || !nonePage.hasMore) return;
+    const seq = groupPageSeqRef.current;
     setNonePage((prev) => ({ ...prev, loading: true }));
     try {
       const page = await dependencies.listGroupFiles({
@@ -2613,6 +2765,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         limit: 100,
         offset: nonePage.items.length,
       });
+      if (seq !== groupPageSeqRef.current) return;
       setNonePage((prev) => {
         const known = new Set(prev.items.map((item) => item.id));
         const merged = [...prev.items, ...page.items.filter((i) => !known.has(i.id))];
@@ -2625,6 +2778,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         };
       });
     } catch (e) {
+      if (seq !== groupPageSeqRef.current) return;
       setNonePage((prev) => ({ ...prev, loading: false, error: errorMessage(e) }));
     }
   };
@@ -2671,6 +2825,91 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
     return boards;
   }, [groups, groupPages, collapsedGroups, showGroupBoard, ungrouped, nonePage]);
 
+  const visibleBoardItems = useMemo(() => showGroupBoard ? [
+    ...folderItems,
+    ...groupSections.flatMap((group) =>
+      group.collapsed || group.error ? [] : group.items,
+    ),
+  ] : undefined, [showGroupBoard, folderItems, groupSections]);
+
+
+  /** Shift 连选：按当前加载顺序取锚点到目标的闭区间（替换选择）。 */
+  const selectRange = useCallback(
+    (id: string) => {
+      const list = visibleBoardItems ?? itemsRef.current;
+      const to = list.findIndex((item) => item.id === id);
+      if (to < 0) return;
+      const anchor = anchorRef.current;
+      let from = anchor ? list.findIndex((item) => item.id === anchor) : -1;
+      if (from < 0) from = to;
+      const [start, end] = from <= to ? [from, to] : [to, from];
+      setSelection(list.slice(start, end + 1).map((item) => item.id), visibleBoardItems);
+      setFocusId(id);
+    },
+    [setSelection, visibleBoardItems],
+  );
+
+  const lightboxListing = useMemo(() => {
+    if (!showGroupBoard) return items;
+    const rows = groupSections.flatMap((section) =>
+      section.collapsed || section.error ? [] : section.items,
+    );
+    const seen = new Set<string>();
+    return rows.filter(({ id }) => {
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+  }, [groupSections, items, showGroupBoard]);
+  const imageItems = useMemo(() => imageItemsOf(lightboxListing), [lightboxListing]);
+  const lightboxItem = lightboxId ? lightboxListing.find((item) => item.id === lightboxId) ?? null : null;
+
+  // ── 灯箱序列：按当前筛选/排序；到尾部时按需加载下一页 ──
+  const navigateLightbox = useCallback(
+    async (direction: -1 | 1) => {
+      const currentId = lightboxId;
+      if (!currentId) return;
+      const images = showGroupBoard ? imageItems : imageItemsOf(itemsRef.current);
+      const index = images.findIndex((item) => item.id === currentId);
+      const next = index + direction;
+      if (next >= 0 && next < images.length) {
+        setLightboxId(images[next].id);
+        return;
+      }
+      if (!showGroupBoard && direction > 0 && itemsRef.current.length < total) {
+        setLightboxLoading(true);
+        try {
+          // 尾部可能连续多页没有图片：最多继续加载 3 页，避免把「下一页没图」
+          // 误报成「已经是最后一张」。
+          let advanced = false;
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            const before = shelfStore.getState();
+            if (before.items.length >= before.total) break;
+            await loadMore();
+            const latest = shelfStore.getState();
+            const after = imageItemsOf(latest.items);
+            const at = after.findIndex((item) => item.id === currentId);
+            const candidate = at >= 0 ? after[at + 1] : after[after.length - 1];
+            if (candidate && candidate.id !== currentId) {
+              setLightboxId(candidate.id);
+              advanced = true;
+              break;
+            }
+            if (latest.items.length <= before.items.length) break;
+          }
+          if (!advanced) showToast("已经是最后一张图片", { kind: "info" });
+        } catch (e) {
+          showToast(`加载更多图片失败：${errorMessage(e)}`, { kind: "error" });
+        } finally {
+          setLightboxLoading(false);
+        }
+        return;
+      }
+      showToast(showGroupBoard ? "已到当前可见图片的边界" : direction < 0 ? "已经是第一张图片" : "已经是最后一张图片", { kind: "info" });
+    },
+    [imageItems, lightboxId, loadMore, showGroupBoard, showToast, total],
+  );
+
   const folderChildCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const folder of folderItems) {
@@ -2690,14 +2929,21 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
       confirmDelete ||
       confirmCleanup ||
       locateConfirm ||
-      batchLinkOpen ||
-      tagOpen ||
+      batchLinkTargetIds !== null ||
+      tagTargetIds !== null ||
       dedupOpen ||
       rulesOpen ||
       fileOpRequest ||
       pendingRecycle ||
       lightboxId,
   );
+
+  const selectVisibleItems = () => {
+    const selectable = visibleBoardItems ?? itemsRef.current;
+    const ids = [...new Set(selectable.map((item) => item.id))];
+    setSelection(ids, visibleBoardItems);
+    anchorRef.current = ids[0] ?? null;
+  };
 
   const handleListKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented) return;
@@ -2709,12 +2955,11 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
     ) {
       return;
     }
-    const list = itemsRef.current;
+    const list = visibleBoardItems ?? itemsRef.current;
 
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
       event.preventDefault();
-      setSelection(list.map((item) => item.id));
-      anchorRef.current = list[0]?.id ?? null;
+      selectVisibleItems();
       return;
     }
     if (event.key === "Escape") {
@@ -2745,29 +2990,33 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
           : Math.max(0, current - 1);
       const id = list[next].id;
       if (event.shiftKey) selectRange(id);
-      else selectOnly(id);
+      else selectOnly(id, visibleBoardItems);
       setFocusId(id);
       focusCard(id);
       return;
     }
+    const actionFocusId = focusId && (!visibleBoardItems || visibleBoardItems.some((item) => item.id === focusId))
+      ? focusId
+      : null;
     if (event.key === " " || event.key === "Spacebar") {
-      if (!focusId) return;
+      if (!actionFocusId) return;
       event.preventDefault();
-      selectToggle(focusId);
+      selectToggle(actionFocusId);
       return;
     }
     if (event.key === "Enter") {
-      if (!focusId) return;
+      if (!actionFocusId) return;
       event.preventDefault();
-      setDetail(focusId);
+      const folder = folderItems.find((item) => item.id === actionFocusId);
+      if (!folder || !openFolderBrowser(folder)) setDetail(actionFocusId);
       return;
     }
     if (event.key === "Delete") {
       const targetIds =
         selectedIdsRef.current.length > 0
           ? selectedIdsRef.current
-          : focusId
-            ? [focusId]
+          : actionFocusId
+            ? [actionFocusId]
             : [];
       if (targetIds.length === 0) return;
       event.preventDefault();
@@ -2779,8 +3028,8 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
       const ids = selectedIdsRef.current;
       if (ids.length === 0) return;
       event.preventDefault();
-      const chosen = itemsRef.current.filter((item) => ids.includes(item.id));
-      if (chosen.length > 0 && chosen.every((item) => item.kind === "text" || item.kind === "link")) {
+      const chosen = resolveLoadedShelfItems(ids);
+      if (chosen.length === ids.length && chosen.every((item) => item.kind === "text" || item.kind === "link")) {
         void (async () => {
           try {
             await dependencies.files.copyTextContents(chosen.map((item) => item.id));
@@ -2822,8 +3071,8 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   const copySelectedFiles = () => copyFilesOf(selectedIds);
 
   /** 批量收藏（或取消收藏）：逐项收集结果，部分失败明确报告。 */
-  const favoriteItems = (chosen: ShelfItem[], favorite = true) => {
-    const ids = chosen.map((item) => item.id);
+  const favoriteItems = (ids: readonly string[], favorite = true) => {
+    if (ids.length === 0) return;
     void (async () => {
       // 逐项结果单独收集：批量部分失败不能整体丢弃或一律报成功。
       const results = await Promise.all(
@@ -2842,7 +3091,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
     })();
   };
 
-  const favoriteSelected = () => favoriteItems(selectedItems, true);
+  const favoriteSelected = () => favoriteItems(selectedIds);
 
   const moveSelectedToGroup = (groupId: string) => {
     moveToGroup(selectedIds, groupId)
@@ -2861,17 +3110,25 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   /** 右键菜单项：只列与当前集合相关的动作；不适用项禁用并说明。 */
   const contextActionsFor = (ids: string[]) => {
     const chosen = itemsRef.current.filter((item) => ids.includes(item.id));
-    const multi = chosen.length > 1;
-    const copyable = chosen.filter(canCopyItem);
-    const movable = chosen.filter(canMoveItem);
-    const allFavorite = chosen.length > 0 && chosen.every((item) => item.favorite);
+    // Open only the exact row behind a single-item menu, including board-only pages.
+    const openTarget = ids.length === 1
+      ? chosen[0] ?? (showGroupBoardRef.current
+        ? [...Object.values(groupPagesRef.current), nonePageRef.current]
+            .map((page) => page.items.find((item) => item.id === ids[0]))
+            .find((item) => item !== undefined)
+        : undefined)
+      : undefined;
+    const contextItems = resolveLoadedShelfItems(ids);
+    const contextCopyable = contextItems.filter(canCopyItem);
+    const movable = contextItems.some(canMoveItem);
+    const allFavorite = contextItems.length > 0 && contextItems.every((item) => item.favorite);
     return [
       {
         key: "open",
         label: "打开",
-        disabled: multi || chosen.length === 0,
+        disabled: !openTarget,
         onSelect: () => {
-          const first = chosen[0];
+          const first = openTarget;
           if (!first) return;
           dependencies.files
             .openItem(first.id)
@@ -2884,21 +3141,22 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         key: "detail",
         label: "查看详情",
         icon: <Info size={13} aria-hidden="true" />,
-        disabled: multi || chosen.length === 0,
-        onSelect: () => chosen[0] && setDetail(chosen[0].id),
+        disabled: !openTarget,
+        onSelect: () => openTarget && setDetail(openTarget.id),
       },
       {
         key: "copy-files",
-        label: multi ? `复制文件（${copyable.length} 项）` : "复制文件",
+        label: ids.length > 1 ? `复制文件（${contextCopyable.length} 项）` : "复制文件",
         icon: <Copy size={13} aria-hidden="true" />,
-        disabled: copyable.length === 0,
-        onSelect: () => copyFilesOf(copyable.map((item) => item.id)),
+        disabled: contextCopyable.length === 0,
+        onSelect: () => contextCopyable.length > 0 && copyFilesOf(contextCopyable.map((item) => item.id)),
       },
       {
         key: "copy-paths",
         label: "复制路径",
-        disabled: chosen.length === 0,
+        disabled: contextItems.length === 0,
         onSelect: () => {
+          if (contextItems.length === 0) return;
           dependencies.files
             .copyPaths(ids)
             .then(() => showToast("路径已复制", { kind: "success" }))
@@ -2908,46 +3166,42 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
       {
         key: "move",
         label: "移动原文件到…",
-        disabled: movable.length === 0,
-        onSelect: () => openFileOp("move", chosen),
+        disabled: !movable,
+        onSelect: () => openFileOp("move", contextItems),
       },
       {
         key: "copy-to",
-        label: "复制 / 导出到…",
-        disabled: copyable.length === 0,
-        onSelect: () => openFileOp("copy", chosen),
+        label: copyActionLabel(contextCopyable),
+        disabled: contextCopyable.length === 0,
+        onSelect: () => openFileOp("copy", contextItems),
       },
       {
         key: "favorite",
         label: allFavorite ? "取消收藏" : "收藏",
         icon: <Star size={13} aria-hidden="true" />,
-        disabled: chosen.length === 0,
-        onSelect: () => favoriteItems(chosen, !allFavorite),
+        disabled: contextItems.length === 0,
+        onSelect: () => favoriteItems(contextItems.map((item) => item.id), !allFavorite),
       },
       {
         key: "tag",
         label: "添加标签…",
         icon: <Tag size={13} aria-hidden="true" />,
-        disabled: chosen.length === 0,
-        onSelect: () => {
-          setTagOpen(true);
-        },
+        disabled: contextItems.length === 0 || contextItems.length !== ids.length,
+        onSelect: () => setTagTargetIds([...ids]),
       },
       {
         key: "link",
         label: "关联项目或任务…",
         icon: <Link2 size={13} aria-hidden="true" />,
-        disabled: chosen.length === 0,
-        onSelect: () => {
-          setBatchLinkOpen(true);
-        },
+        disabled: contextItems.length === 0 || contextItems.length !== ids.length,
+        onSelect: () => setBatchLinkTargetIds([...ids]),
       },
       {
         key: "delete",
-        label: multi ? `删除 ${chosen.length} 项…` : "删除…",
+        label: ids.length > 1 ? `删除 ${ids.length} 项…` : "删除…",
         icon: <Trash2 size={13} aria-hidden="true" />,
         danger: true,
-        disabled: chosen.length === 0,
+        disabled: contextItems.length === 0 || contextItems.length !== ids.length,
         onSelect: () => openDeleteConfirmForEntry(ids),
       },
     ];
@@ -2979,7 +3233,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
       return;
     }
     const { report, targetName } = result;
-    const excluded = selectedItems.length - chosen.length;
+    const excluded = selectedIds.length - chosen.length;
     const parts = [`已投递 ${report.success} 项到「${targetName}」`];
     if (report.failed > 0) parts.push(`${report.failed} 项失败`);
     if (report.partial > 0) parts.push(`${report.partial} 项部分完成`);
@@ -3093,6 +3347,69 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   /** 右栏详情对象：当前焦点条目（点卡片空白/键盘单选即更新），列表与多选保持原位。 */
   const focusedItem = focusId ? (items.find((item) => item.id === focusId) ?? null) : null;
 
+  useEffect(() => {
+    if (browsingFolder || !active || !folderReturnRef.current || !listRef.current) return;
+    const { id, scrollTop } = folderReturnRef.current;
+    folderReturnRef.current = null;
+    const list = listRef.current;
+    list.scrollTop = scrollTop;
+    const card = Array.from(list.querySelectorAll<HTMLElement>("[data-shelf-id]"))
+      .find((element) => element.dataset.shelfId === id);
+    (card?.querySelector<HTMLElement>(".shelf-item-name") ?? list).focus({ preventScroll: true });
+  }, [active, browsingFolder]);
+
+  const openFolderBrowser = (item: ShelfItem) => {
+    if (!dependencies.directoryBrowser || !item.original_path) return false;
+    folderBrowserEpochRef.current += 1;
+    folderReturnRef.current = { id: item.id, scrollTop: listRef.current?.scrollTop ?? 0 };
+    setContextMenu(null);
+    setDetail(null);
+    setBrowsingFolder(item);
+    return true;
+  };
+
+  const closeFolderBrowser = () => {
+    folderBrowserEpochRef.current += 1;
+    setBrowsingFolder(null);
+  };
+
+  const relocateBrowsingFolder = async (item: ShelfItem) => {
+    if (!active || !fullViewVisible || capsuleMode || targetsOpen || folderRelocatingRef.current) return;
+    const epoch = folderBrowserEpochRef.current;
+    const ownsBrowser = () => folderBrowserEpochRef.current === epoch;
+    // 选择器和落库共用同一把锁，同拍第二次触发也不能进来。
+    folderRelocatingRef.current = true;
+    setFolderRelocating(true);
+    try {
+      const picked = await dependencies.files.pickPath(true);
+      if (!picked || !ownsBrowser()) return;
+      const current = await relocateItem(item.id, picked);
+      if (!ownsBrowser()) return;
+      setBrowsingFolder((folder) => ownsBrowser() && folder === item ? current : folder);
+      showToast("已重新定位文件夹", { kind: "success" });
+    } catch (e) {
+      if (ownsBrowser()) showToast(`重新定位失败：${errorMessage(e)}`, { kind: "error" });
+    } finally {
+      folderRelocatingRef.current = false;
+      if (folderWorkspaceMountedRef.current) setFolderRelocating(false);
+    }
+  };
+
+  const stageFromFolder = async (paths: string[], groupId: string) => {
+    if (groupId !== "none" && !groupsRef.current.some((group) => group.id === groupId)) {
+      showToast("目标分区已不可用，请重新选择", { kind: "error" });
+      return null;
+    }
+    try {
+      const result = await addPaths(paths, copyOnAddRef.current ? "managed" : "reference", "manual", groupId);
+      reportAdd(result, "已暂存");
+      return result;
+    } catch (e) {
+      showToast(`暂存文件失败：${errorMessage(e)}`, { kind: "error" });
+      return null;
+    }
+  };
+
   const renderShelfCard = (item: ShelfItem, variant: "default" | "folder-card") => (
     <ShelfItemCard
       key={item.id}
@@ -3109,20 +3426,24 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
       imageSource={dependencies.images}
       dragOut={dependencies.files.dragOut}
       onOpen={() => {
+        if (variant === "folder-card" && openFolderBrowser(item)) return;
         // 打开详情同时保证该条在列表里有可见焦点；已在多选集合里时保留
         // 整个选择集合，不因为查看一条详情把批量操作清成单选。
         if (selectedIds.includes(item.id)) setFocusId(item.id);
-        else selectOnly(item.id);
+        else selectOnly(item.id, visibleBoardItems);
         setDetail(item.id);
       }}
       onToggleSelect={() => selectToggle(item.id)}
-      onSelectOnly={() => selectOnly(item.id)}
+      onSelectOnly={() => selectOnly(item.id, visibleBoardItems)}
       onSelectToggle={() => selectToggle(item.id)}
       onSelectRange={() => selectRange(item.id)}
-      onContextMenu={(event) => openContextMenu(event, item)}
+      onContextMenu={(event) => openContextMenu(event, item, visibleBoardItems)}
       onInternalDragStart={(event) => internalDrag.start(event, dragIdsFor(item))}
       isClickSuppressed={internalDrag.shouldSuppressClick}
-      onPreview={() => setDetail(item.id)}
+      onPreview={() => {
+        if (variant !== "folder-card" || !openFolderBrowser(item)) setDetail(item.id);
+      }}
+      browseFolder={variant === "folder-card" && Boolean(dependencies.directoryBrowser && item.original_path)}
       onPreviewImage={item.kind === "image" ? () => setLightboxId(item.id) : undefined}
       dragEnabled={dependencies.files.nativeDragOut && canCopyItem(item)}
       dropInto={dropFolderId === item.id}
@@ -3134,6 +3455,16 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
 
   return (
     <div className={`shelf-workspace ${dragOver || externalTrashOver ? "drag-over" : ""}`}>
+      {dropReceipts.map((receipt) => (
+        <ShelfDropReceiptFeedback
+          key={receipt.id}
+          receipt={receipt}
+          listRef={listRef}
+          visible={active && fullViewVisible && !capsuleMode && !targetsOpen}
+          expandGroup={expandDropGroup}
+          expire={expireDropReceipt}
+        />
+      ))}
       {/* 完整详情：外壳右栏可用时投送到第三列；不可用时在内容区内嵌（见文件底部）。 */}
       {!targetsOpen && detailItem && detailHost && (
         <WorkbenchPageDetail>
@@ -3216,6 +3547,20 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
           overTargetId,
           dropBlocked,
         }) ?? null
+      ) : browsingFolder?.original_path && dependencies.directoryBrowser ? (
+        <ShelfPinnedFolderBrowser
+          key={browsingFolder.id + ":" + browsingFolder.original_path}
+          rootPath={browsingFolder.original_path}
+          rootName={browsingFolder.display_name}
+          provider={dependencies.directoryBrowser}
+          visible={active && fullViewVisible && !capsuleMode}
+          onBack={closeFolderBrowser}
+          relocating={folderRelocating}
+          onRelocate={() => void relocateBrowsingFolder(browsingFolder)}
+          onStage={stageFromFolder}
+          groups={groups}
+          defaultGroupId={DEFAULT_SHELF_GROUP_ID}
+        />
       ) : (
         <>
       <ShelfToolbar
@@ -3499,7 +3844,15 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
                 data-shelf-group-id={group.id}
               >
                 {/* 标题主区域整体是折叠/展开按钮；操作按钮放在独立兄弟区，不嵌套。 */}
-                <div className="shelf-group-section-head">
+                <div
+                  className="shelf-group-section-head"
+                  data-marquee-ignore
+                  onClick={(event) => {
+                    if (internalDrag.shouldSuppressClick() || marquee.shouldSuppressClick()) return;
+                    if ((event.target as Element | null)?.closest?.("button, a, input, [role='button']")) return;
+                    toggleGroupCollapsed(group.id);
+                  }}
+                >
                   <button
                     type="button"
                     className="shelf-group-section-toggle"
@@ -3511,7 +3864,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
                     onClick={() => toggleGroupCollapsed(group.id)}
                   >
                     <span className="shelf-group-section-chevron" aria-hidden="true">
-                      {group.collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                      <ChevronRight size={13} />
                     </span>
                     <span
                       className={`shelf-group-color-dot ${shelfGroupColorClass(group.colorToken)}`}
@@ -3597,6 +3950,9 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
                     </div>
                   )}
                 </div>
+                {dropCueTarget && externalGroupOverId === group.id && (
+                  <ShelfDropCue target={dropCueTarget} copy={copyOnAdd} />
+                )}
               </section>
             );
           })}
@@ -3648,6 +4004,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
             <div className={`shelf-file-list shelf-file-list--${view}`}>
               {fileItems.map((item) => renderShelfCard(item, "default"))}
             </div>
+            {dropCueTarget && <ShelfDropCue target={dropCueTarget} copy={copyOnAdd} />}
           </section>
         )}
         {items.length === 0 && !loading && (mutationSyncError || error) && (
@@ -3696,6 +4053,9 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
             <Loader2 size={16} className="spin" aria-hidden="true" /> 加载中…
           </div>
         )}
+        {!showGroupBoard && fileItems.length === 0 && dropCueTarget && (
+          <ShelfDropCue target={dropCueTarget} copy={copyOnAdd} />
+        )}
         {/* 框选矩形：内容坐标系，随列表滚动；纯视觉层不接收指针事件。 */}
         {marquee.rect && (
           <div
@@ -3725,7 +4085,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
             type="button"
             className="btn sm"
             data-tip="全选本页"
-            onClick={selectAll}
+            onClick={selectVisibleItems}
           >
             全选
           </button>
@@ -3744,7 +4104,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
             className="icon-btn sm"
             aria-label="批量关联项目或任务"
             data-tip="批量关联项目/任务"
-            onClick={() => setBatchLinkOpen(true)}
+            onClick={() => setBatchLinkTargetIds([...selectedIds])}
           >
             <Link2 size={14} aria-hidden="true" />
           </button>
@@ -3753,7 +4113,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
             className="icon-btn sm"
             aria-label="批量标签"
             data-tip="批量添加/移除标签"
-            onClick={() => setTagOpen(true)}
+            onClick={() => setTagTargetIds([...selectedIds])}
           >
             <Tag size={14} aria-hidden="true" />
           </button>
@@ -3830,7 +4190,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
                 label: "移动原文件到…",
                 disabled: movableSelected.length === 0,
                 description: "仅引用模式且文件存在时可移动",
-                onSelect: () => openFileOp("move", selectedItems),
+                onSelect: () => openFileOp("move", resolveLoadedShelfItems(selectedIds)),
               },
               {
                 key: "copy-to",
@@ -3839,7 +4199,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
                 description: copyHasManaged
                   ? "托管副本导出为副本，引用文件复制到目标目录"
                   : "复制到目标目录，原文件与暂存记录保持不变",
-                onSelect: () => openFileOp("copy", selectedItems),
+                onSelect: () => openFileOp("copy", resolveLoadedShelfItems(selectedIds)),
               },
             ]}
             menuLabel="批量文件操作"
@@ -3851,17 +4211,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
             className="icon-btn sm danger"
             aria-label="删除所选"
             data-tip="删除所选（受保护条目跳过）"
-            onClick={() => {
-              const selected = items.filter((it) => selectedIds.includes(it.id));
-              setPendingDelete({
-                ids: selectedIds,
-                // 批量删除保持保守：受保护条目跳过并保留，不隐式删除。
-                includeProtected: false,
-                hasFlags: selected.some((it) => it.favorite || it.pinned),
-                hasScene: selected.some((it) => it.scene_id != null),
-              });
-              setConfirmDelete(true);
-            }}
+            onClick={() => openDeleteConfirm(selectedIds)}
           >
             <Trash2 size={14} aria-hidden="true" />
           </button>
@@ -3890,29 +4240,20 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         </div>
       )}
 
-      {/* 拖入落点提示：轻量状态条，不铺整页、不拦截鼠标、不改变列表布局。 */}
-      {/* 悬停在文件夹卡片/投递目标/垃圾桶上时由各自高亮承担，不再叠加提示。 */}
-      {dragOver && !dropFolderId && dropHintTarget && (
-        <div className="shelf-drop-hint" role="status" aria-live="polite">
-          <Upload size={16} strokeWidth={1.75} aria-hidden="true" />
-          <span>{`松开后放入「${dropHintTarget}」`}</span>
-          <em>{copyOnAdd ? "复制副本" : "引用原文件"}</em>
-        </div>
-      )}
 
       {/* 批量关联项目/任务（复用关系表，不复制内容） */}
       <ShelfBatchLinkDialog
-        open={batchLinkOpen}
-        ids={selectedIds}
+        open={batchLinkTargetIds !== null}
+        ids={batchLinkTargetIds ?? []}
         store={shelfStore}
         relations={dependencies.relations}
-        onClose={() => setBatchLinkOpen(false)}
+        onClose={() => setBatchLinkTargetIds(null)}
       />
       <ShelfTagDialog
-        open={tagOpen}
-        ids={selectedIds}
+        open={tagTargetIds !== null}
+        ids={tagTargetIds ?? []}
         store={shelfStore}
-        onClose={() => setTagOpen(false)}
+        onClose={() => setTagTargetIds(null)}
       />
       <ShelfDuplicateDialog
         open={dedupOpen}

@@ -1,17 +1,18 @@
 # 文件暂存：自定义分区与跨分区拖拽
 
-> 文档状态：Proposed
+> 文档状态：Current（规范）+ 实现状态 partial
 > 文档类型：Feature / Architecture / Contract
 > 责任模块：Shelf
 > 维护角色：Shelf Maintainer
-> 最后更新：2026-12-02
-> 最后源码核对：2026-12-02
+> 最后更新：2026-12-05
+> 最后源码核对：2026-12-05
 > 核对基准：`b7b7fd0` + 当前未提交工作树
 > 适用范围：Desktop
-> 实现状态：partial（P1–P6 代码已落地；P7 运行态与集成验收未完成）
-> 验证证据：`docs/acceptance/collection-notes-v2-2026-12-02/report.md`（定向自动化与静态检查；运行态未执行）
+> 实现状态：partial（P1–P6 代码已落地，2026-12-05 补齐外部拖入分区落点、
+> 分区折叠与计数口径；P7 运行态与集成验收未完成）
+> 验证证据：`docs/acceptance/shelf-group-drop-2026-12-05/report.md`（定向自动化与静态检查；运行态未执行）
 > 验收结论：NOT_ASSESSED（待 P7 真实运行态验收）
-> 事实依据：`ShelfWorkspace.tsx`、`CollectionRail.tsx`、`ShelfFilters.tsx`、`useShelfStore.ts`、`src-tauri/src/shelf/mod.rs`、`migrations.rs`、`useShelfInternalDrag.ts`
+> 事实依据：`ShelfWorkspace.tsx`、`CollectionRail.tsx`、`ShelfFilters.tsx`、`useShelfStore.ts`、`src-tauri/src/shelf/mod.rs`、`migrations.rs`、`useShelfInternalDrag.ts`、`DROP_TARGET_INTERACTION.md`
 > 替代关系：无
 
 ## 1. 需求目标
@@ -20,19 +21,46 @@
 
 目标不是创建真实磁盘目录，而是把现有 `shelf_groups` 从“筛选维度”升级成“可视化暂存分区”。
 
-## 2. 当前真实实现
+## 2. 当前真实实现（2026-12-05 核对）
 
-- `shelf_groups` 已存在，字段：`id / name / builtin / sort_order / created_at`。
-- `shelf_items.group_id` 指向分组，允许 NULL。
-- 三个内置分组：默认暂存、工作资料、图片截图。
-- `shelf_group_create`、`shelf_group_rename`、`shelf_group_delete` 后端命令已存在。
-- `useShelfStore` 已有 `createGroup`、`renameGroup`、`removeGroup`。
-- 当前检索没有发现这些 CRUD Store 方法被实际管理 UI 调用。
-- `CollectionRail` 显示分组并设置 `filter.group_id`。
-- `ShelfFilters` 将分组作为筛选 chip。
-- `ShelfWorkspace` 主区域仍是“固定文件夹”与“文件”两块。
-- `list_groups` 的 `item_count` 当前统计分组下全部 shelf_items。
-- `moveToGroup` 当前逐条调用 `shelfUpdate`，不具备整批原子性。
+- `shelf_groups` 字段：`id / name / builtin / sort_order / icon_key / color_token / created_at`；
+  三个内置分组：默认暂存、工作资料、图片截图。
+- `shelf_items.group_id` 指向分组，允许 NULL；NULL 只表示「显式未分组」。
+- `list_groups` 返回拆分计数：`file_count`（kind != folder）、`folder_count`（kind = folder），
+  保留 `item_count` 兼容旧调用；标题与左栏主计数用 `file_count`，文件夹单独说明。
+- 分区 CRUD UI（`ShelfGroupManager`）已接入：新建/重命名/图标/语义颜色/排序/删除/分区投递。
+- 主区域已是分区看板（`ShelfWorkspace` 的 `groupSections`）：固定文件夹区 + 各分区 section +
+  仅当存在条目时出现的「未分组」虚拟区域；看板只在「全部 + 类型 all + 未收藏 + 无搜索」时启用。
+- 每个展开分区独立分页（`listGroupFiles`）；折叠分区不加载内容，展开/折叠偏好按 group ID 存
+  localStorage，不写业务库。
+- 外部拖入按坐标路由到分区（垃圾桶 → 文件夹卡片 → 投递目标 → 可见分区 → 当前筛选/默认暂存），
+  三路载荷都携带 groupId；`__none__` 容器映射 `"none"`。详见 `DROP_TARGET_INTERACTION.md`。
+- `moveToGroup` 走单事务 `shelf_group_assign_many`；文件夹固定在固定文件夹区，由 Store 判定后
+  放进 `rejected`，调用侧显示「X 个文件夹未移动」，不再静默过滤。
+- Alt+内部拖动命中垃圾桶→删除；命中分区→归组；未命中取消。垃圾桶优先。
+
+### 2.1 公共分区能力调用链（2026-12-05 提取后）
+
+```text
+ShelfGroupManager（适配层：fixedFirst("shelf-default") + 投递 footer）
+→ src/grouping/GroupManager（通用 UI 核心）
+→ moveGroupByOffset / reorderGroupBefore（公共纯函数）
+→ ShelfGroupManager 的 onReorder
+→ shelf_group_reorder（后端事务）
+
+ShelfWorkspace 分区 section（现有 shelf-group DOM/样式）
+→ 仍使用暂存架自己的折叠/分页/拖放实现
+→ 公共 GroupSection 已可供浏览器等模块复用；暂存架本轮未整体替换，
+   以避免与进行中的运行态验收冲突（后续单独迁移）
+
+分组图标/颜色：
+shelfGroupVisuals.tsx（兼容导出）
+→ src/grouping/visuals.tsx（GROUP_ICON_KEYS / GROUP_COLOR_KEYS / groupIcon / groupColorClass）
+```
+
+后端：`shelf/lists.rs` 的 `GROUP_ICONS` / `GROUP_COLORS` / 名称与外观校验已改为
+`pub use crate::grouping::*` 兼容导出；`group_reorder` 使用公共
+`validate_group_order(..., FirstFixed::MustBe("shelf-default"))`。数据库 CRUD 仍归 shelf。
 
 ## 3. 目标交互模型
 
@@ -131,18 +159,24 @@
 - 不接受前端任意传入 sort_order 数值以避免冲突；
 - 并发重排失败时返回 Conflict，前端刷新分区元数据。
 
-### 4.3 批量归组
+### 4.3 批量归组（实际实现，2026-12-05）
 
-新增 `shelf_group_assign_many(ids, group_id)`：
+`shelf_group_assign_many(ids, group_id)` 当前实现：
+
 - `group_id` 支持真实分区 ID 或 `"none"`；
-- 最大条目数建议 200，与现有文件操作批次上限一致；
-- ID 去重；
-- 事务内验证目标分区和全部条目；
-- 任意 ID 不存在或目标分区不存在时整批回滚；
-- 更新所有条目的 `group_id` 和 `updated_at`；
-- 返回 `moved_count`、`unchanged_count`；
+- ID 去重；单次上限与文件操作批次一致（200）；
+- **目标分区与成员校验发生在写事务之前**；采用**部分拒绝**策略：
+  - 不存在的成员进入 `rejected`，不阻断其他合法成员；
+  - folder 条目由 Store 判定后进入 `rejected`（文件夹固定在固定文件夹区）；
+  - 普通文件正常更新 `group_id` / `updated_at`；
+- 返回 `moved_count`、`unchanged_count`、`rejected[]`（含原因）；
+- 调用侧必须显示「X 个文件夹未移动」等真实报告，不得把部分成功描述为全部成功；
 - 不触碰 `original_path`、`managed_path`、`storage_mode`、文件字节和缩略图；
 - 成功后清空选择并刷新相关分区计数和当前可见分页。
+
+> 与浏览器分区服务的差异：浏览器 `assign_browser_urls` 使用「目标/成员全量校验 +
+> 事务内写入」，任一非法整批回滚。两者策略不同是业务语义差异，不是公共层缺陷；
+> 公共层只共享名称/外观/排序校验，不把某一模块的事务策略强加给另一模块。
 
 这是逻辑归组，不得调用 `shelf_move_items`。
 
@@ -150,27 +184,19 @@
 
 ### 5.1 手势所有权
 
-当前手势契约：
+当前手势契约（2026-12-05 已实现）：
 - 普通拖动：系统 OLE 拖出到其他应用。
-- Alt+拖动：应用内手势，目前用于垃圾桶。
+- Alt+拖动：应用内手势，垃圾桶与分区共用；命中垃圾桶优先。
 - `useShelfDragOut` 已明确忽略 Alt，避免同时进入 OLE。
-- 不使用 HTML5 `draggable`。
-
-目标：
-- 继续使用 Alt+拖动作为应用内手势；
-- 将命中目标扩展为“垃圾桶”或“分区”；
-- 垃圾桶优先级高于分区，防止垃圾桶覆盖区域同时命中分区；
-- 松手时重新计算目标，不依赖最后一次 pointermove；
-- 未命中目标时取消，不修改数据；
-- 失焦、pointercancel、窗口隐藏、卸载时清理会话；
+- 松手时重新计算目标，不依赖最后一次 pointermove。
+- 未命中目标时取消，不修改数据；失焦、pointercancel、窗口隐藏、卸载时清理会话。
 - 拖拽完成后吞掉短时 click，避免误开详情。
-
-建议扩展 `useShelfInternalDrag` 的目标解析能力，而不是再造一套与现有手势冲突的 HTML5 DnD。
+- 不使用 HTML5 `draggable`；目标解析复用 `getGroupTarget`，不另造一套 DnD。
 
 ### 5.2 拖拽反馈
 
 - 拖动中显示拖动数量。
-- 当前有效分区高亮。
+- 当前有效分区高亮（内部 `is-drop-target`、外部 `is-external-drop-target` 分开保存）。
 - 不支持的条目显示不可投放状态和原因。
 - 松手后显示成功/跳过/失败数量。
 - 不允许只靠颜色表达状态；需要图标/文字/ARIA。
@@ -178,12 +204,11 @@
 
 ### 5.3 混合选择
 
-如果选择集中包含 folder 和普通文件：
-- 普通文件可归组；
-- folder 不作为分区拖拽成员；
-- UI 必须在松手前显示“X 个文件夹不会移动到暂存分区”；
-- 不得静默把 folder 当普通文件。
-- 首期建议混合选择整批拒绝并提示重新选择，避免用户误以为全部移动。
+当前实现（2026-12-05）：
+- 完整选择集（含 folder）交给 Store，由 Store 判定并放进 `rejected`。
+- 普通文件正常归组；folder 留在固定文件夹区。
+- UI 必须显示「X 个文件夹未移动」，不得静默把 folder 当普通文件。
+- 不再整批拒绝：已移动的文件不会因混选文件夹而白跑一次。
 
 ## 6. 分页与性能
 
@@ -220,6 +245,8 @@ type GroupAssignReport = {
   requested: number;
   moved: number;
   unchanged: number;
+  /** 明确未移动的条目（如 folder），调用侧据此提示，不得静默丢弃。 */
+  rejected: { id: string; kind: string; reason: string }[];
 };
 ```
 
@@ -229,8 +256,8 @@ type GroupAssignReport = {
 - 新建/重命名/删除/内置保护；
 - 名称重复与并发创建；
 - 分区排序完整性和重复 ID；
-- 批量归组事务回滚；
-- 目标分区删除与批量归组并发；
+- 批量归组部分拒绝报告（合法项成功、folder/不存在项进入 rejected）；
+- 目标分区被删除时归组返回明确错误，不产生悬空 group_id；
 - Alt+拖动到分区；
 - Alt+拖动到垃圾桶不回归；
 - 普通拖动仍能 OLE 拖出；

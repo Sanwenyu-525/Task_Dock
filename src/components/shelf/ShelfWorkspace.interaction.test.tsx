@@ -5,7 +5,7 @@
 //! 删除撤销与拖入垃圾桶（外部文件 / Alt 内部拖动）。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const api = vi.hoisted(() => ({
   shelfList: vi.fn(),
@@ -16,6 +16,8 @@ const api = vi.hoisted(() => ({
   shelfStats: vi.fn(),
   shelfCheckExists: vi.fn(),
   shelfGetItem: vi.fn(),
+  shelfUpdate: vi.fn(),
+  shelfOpenItem: vi.fn(async (_id: string) => undefined),
   shelfReadImage: vi.fn(),
   shelfReadText: vi.fn(async () => ({ content: "正文", truncated: false })),
   shelfTaskLinks: vi.fn(async () => []),
@@ -60,7 +62,7 @@ import { useDropTargetsStore } from "../../store/useDropTargetsStore";
 import { useEdgeSnapStore } from "../../store/useEdgeSnapStore";
 import { useGlobalSearchStore } from "../../store/useGlobalSearchStore";
 import { useUiStore } from "../../store/useUiStore";
-import type { ShelfRecyclePreview } from "../../lib/bridge";
+import type { ShelfItem, ShelfRecyclePreview } from "../../lib/bridge";
 
 type Consumer = {
   onEnter?: (point: { x: number; y: number } | null) => void;
@@ -69,7 +71,7 @@ type Consumer = {
   onLeave?: () => void;
 };
 
-function row(id: string, over: Record<string, unknown> = {}) {
+function row(id: string, over: Partial<ShelfItem> = {}): ShelfItem {
   return {
     id,
     kind: "file",
@@ -322,7 +324,17 @@ describe("多选语义", () => {
     expect(useShelfStore.getState().selectedIds).toEqual([]);
   });
 
-  it("Delete 打开确认框，确认后软删除并提供撤销", async () => {
+  it.each([
+    { outcome: "成功", restored: 1, conflicts: 0, message: "已恢复 1 项", kind: "success" },
+    { outcome: "全部冲突", restored: 0, conflicts: 1, message: "已跳过 1 个冲突条目。", kind: "warning" },
+    { outcome: "条目不存在", restored: 0, conflicts: 0, message: "撤销失败：回收站中已找不到这些条目", kind: "error" },
+  ])("Delete 确认后软删除并提供撤销：$outcome", async ({ restored, conflicts, message, kind }) => {
+    api.shelfTrashRestore.mockResolvedValueOnce({
+      batch_id: "batch-1",
+      restored,
+      conflicts,
+      restored_relations: 0,
+    });
     await renderWith([row("a"), row("b")]);
     const list = screen.getByRole("list", { name: "暂存条目" });
     fireEvent.keyDown(list, { key: "a", ctrlKey: true });
@@ -341,6 +353,10 @@ describe("多选语义", () => {
 
     action!.run();
     await waitFor(() => expect(api.shelfTrashRestore).toHaveBeenCalledWith("batch-1"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(message, { kind }));
+    if (conflicts > 0) {
+      expect(toast).not.toHaveBeenCalledWith(expect.stringContaining("已找不到"), expect.anything());
+    }
   });
 });
 
@@ -666,6 +682,625 @@ describe("分区标题折叠与数量口径", () => {
     expect(screen.queryByRole("button", { name: "查看全部" })).toBeNull();
   });
 
+  it("分区标题空白处可折叠且重挂载后保留，标题动作和文件选择不会折叠", async () => {
+    const fixture = { fileCount: 5, pageItems: 2, pageTotal: 5 };
+    const toggle = await renderBoard(fixture);
+    const header = toggle.closest<HTMLElement>(".shelf-group-section-head[data-marquee-ignore]");
+    expect(header).toBeTruthy();
+    const section = toggle.closest<HTMLElement>('[data-shelf-group-id="work"]')!;
+    const file = await within(section).findByRole("button", { name: "条目 w0" });
+    fireEvent.click(file, { ctrlKey: true });
+    expect(screen.getByRole("button", { name: "收藏所选" })).toBeTruthy();
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+
+    const loadMore = await within(section).findByRole("button", { name: "加载更多" });
+    fireEvent.click(loadMore);
+    await waitFor(() => expect(api.shelfList.mock.calls.some(([query]) => query?.group_id === "work" && query.offset === 2)).toBe(true));
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.click(header!);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.getElementById(toggle.getAttribute("aria-controls")!)?.hasAttribute("hidden")).toBe(true);
+    expect(within(section).queryByRole("button", { name: "条目 w0" })).toBeNull();
+
+    cleanup();
+    const remountedToggle = await renderBoard(fixture);
+    expect(remountedToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.getElementById(remountedToggle.getAttribute("aria-controls")!)?.hasAttribute("hidden")).toBe(true);
+    fireEvent.click(remountedToggle);
+    expect(remountedToggle.getAttribute("aria-expanded")).toBe("true");
+  });
+
+
+  it.each(["last", "page-only", "arrow"])("分组看板按可见顺序导航和连选且不选折叠条目（%s）", async (end) => {
+    const groups = [groupRow("work", "工作资料", 3), groupRow("archive", "归档资料", 1)];
+    const first = row("first", { group_id: "work" });
+    const last = row("last", { group_id: "work" });
+    const pageOnly = row("page-only", { group_id: "work" });
+    const hidden = row("hidden", { group_id: "archive" });
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items = query.group_id === "work" ? [first, pageOnly, last] :
+        query.group_id === "archive" ? [hidden] :
+        query.group_id === "all" ? [first, hidden, last] : [];
+      return { items, total: items.length };
+    });
+    useShelfStore.setState({ groups, items: [first, hidden, last], total: 3 });
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+    await screen.findByRole("button", { name: "条目 hidden" });
+    fireEvent.click(screen.getByRole("button", { name: /归档资料/ }));
+    expect(screen.queryByRole("button", { name: "条目 hidden" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "条目 first" }), { ctrlKey: true });
+    if (end === "arrow") {
+      const list = screen.getByRole("list", { name: "暂存条目" });
+      fireEvent.keyDown(list, { key: "ArrowDown" });
+      expect(useShelfStore.getState().selectedIds).toEqual(["page-only"]);
+      fireEvent.keyDown(list, { key: "ArrowDown", shiftKey: true });
+      expect(useShelfStore.getState().selectedIds).toEqual(["page-only", "last"]);
+      fireEvent.keyDown(list, { key: "ArrowUp" });
+      expect(useShelfStore.getState().selectedIds).toEqual(["page-only"]);
+      return;
+    }
+    fireEvent.click(await screen.findByRole("button", { name: `条目 ${end}` }), { shiftKey: true });
+    expect(useShelfStore.getState().selectedIds).toEqual(
+      end === "last" ? ["first", "page-only", "last"] : ["first", "page-only"],
+    );
+    expect(api.shelfTrashDelete).not.toHaveBeenCalled();
+  });
+
+
+  it.each(["Delete", "Enter", " "])("分区折叠后列表操作不命中隐藏的旧焦点（%j）", async (key) => {
+    const groups = [groupRow("work", "工作资料", 1), groupRow("archive", "归档资料", 1)];
+    const visible = row("visible-delete", { group_id: "work" });
+    const hidden = row("hidden-delete", { group_id: "archive" });
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items = query.group_id === "work" ? [visible] :
+        query.group_id === "archive" ? [hidden] :
+        query.group_id === "all" ? [visible, hidden] : [];
+      return { items, total: items.length };
+    });
+    useShelfStore.setState({ groups, items: [visible, hidden], total: 2 });
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+    const list = screen.getByRole("list", { name: "暂存条目" });
+    fireEvent.click(await screen.findByRole("button", { name: "条目 hidden-delete" }), { ctrlKey: true });
+    fireEvent.keyDown(list, { key: "Escape" });
+    expect(useShelfStore.getState().selectedIds).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: /归档资料/ }));
+    expect(screen.queryByRole("button", { name: "条目 hidden-delete" })).toBeNull();
+    fireEvent.keyDown(list, { key });
+    expect(screen.queryByRole("dialog", { name: "删除 1 个条目？" })).toBeNull();
+    expect(useShelfStore.getState().detailId).toBeNull();
+    expect(useShelfStore.getState().selectedIds).toEqual([]);
+    expect(api.shelfTrashDelete).not.toHaveBeenCalled();
+    fireEvent.keyDown(list, { key: "ArrowDown" });
+    expect(useShelfStore.getState().selectedIds).toEqual(["visible-delete"]);
+    fireEvent.keyDown(list, { key });
+    if (key === "Delete") {
+      expect(await screen.findByRole("dialog", { name: "删除 1 个条目？" })).toBeTruthy();
+    } else if (key === "Enter") {
+      expect(useShelfStore.getState().detailId).toBe("visible-delete");
+    } else {
+      expect(useShelfStore.getState().selectedIds).toEqual([]);
+    }
+    expect(api.shelfTrashDelete).not.toHaveBeenCalled();
+  });
+
+
+  it("分组视图 Ctrl+A 只选展开分区中显示的条目", async () => {
+    const groups = [groupRow("work", "工作资料", 2), groupRow("archive", "归档资料", 1)];
+    const visible = row("visible", { group_id: "work" });
+    const pageOnly = row("select-page-only", { group_id: "work" });
+    const hidden = row("hidden", { group_id: "archive" });
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items =
+        query.group_id === "work" ? [visible, pageOnly] :
+        query.group_id === "archive" ? [hidden] :
+        query.group_id === "all" ? [visible, hidden] : [];
+      return { items, total: items.length };
+    });
+    useShelfStore.setState({ groups, items: [visible, hidden], total: 2 });
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+
+    expect(await screen.findByRole("button", { name: "条目 visible" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "条目 hidden" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "条目 select-page-only" })).toBeTruthy();
+    expect(useShelfStore.getState().items.map((item) => item.id)).not.toContain("select-page-only");
+    const archive = screen.getByRole("button", { name: /归档资料/ });
+    fireEvent.click(archive);
+    expect(archive.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", { name: "条目 hidden" })).toBeNull();
+    expect(useShelfStore.getState().items.map((item) => item.id)).toContain("hidden");
+
+    fireEvent.keyDown(screen.getByRole("list", { name: "暂存条目" }), { key: "a", ctrlKey: true });
+    expect(useShelfStore.getState().selectedIds).toEqual(["visible", "select-page-only"]);
+    act(() => useShelfStore.getState().setSelection(["visible"]));
+    fireEvent.click(screen.getByRole("button", { name: "全选" }));
+    expect(useShelfStore.getState().selectedIds).toEqual(["visible", "select-page-only"]);
+    fireEvent.click(screen.getByRole("button", { name: "删除所选" }));
+    expect(await screen.findByRole("dialog", { name: "删除 2 个条目？" })).toBeTruthy();
+    expect(api.shelfTrashDelete).not.toHaveBeenCalled();
+  });
+
+  it.each([["work", "keyboard"], ["none", "keyboard"], ["work", "toolbar"], ["none", "toolbar"], ["work", "context"], ["none", "context"], ["work", "single"], ["none", "single"]])("仅在 %s 分区页加载的受保护条目参与批量删除提示（%s），但不解锁保护", async (partition, entry) => {
+    const groups = [groupRow("work", "工作资料", partition === "work" ? 2 : 1)];
+    const normal = row("normal", { group_id: "work" });
+    const protectedItem = row("page-only", partition === "work" ? { group_id: "work", favorite: true } : { group_id: null, scene_id: "scene-1" });
+    const ungrouped = partition === "none" ? { total: 1, file_count: 1, folder_count: 0 } : null;
+    api.shelfUngroupedStats.mockResolvedValue(ungrouped);
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items = query.group_id === "work" ? (partition === "work" ? [normal, protectedItem] : [normal]) : query.group_id === "none" && partition === "none" ? [protectedItem] : query.group_id === "all" ? [normal] : [];
+      return { items, total: items.length };
+    });
+    useShelfStore.setState({ groups, items: [normal], total: 1, ungrouped });
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+    const extra = await screen.findByRole("button", { name: "条目 page-only" });
+    if (entry === "single") {
+      expect(useShelfStore.getState().items.map(item => item.id)).toEqual(["normal"]);
+      fireEvent.contextMenu(extra, { clientX: 40, clientY: 40 });
+      const menu = await screen.findByRole("menu", { name: "条目操作（1 项）" });
+      fireEvent.click(within(menu).getByRole("menuitem", { name: "删除…" }));
+      const dialog = await screen.findByRole("dialog", { name: "删除受保护的条目？" });
+      expect(api.shelfTrashDelete).not.toHaveBeenCalled();
+      fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
+      await waitFor(() => expect(api.shelfTrashDelete).toHaveBeenCalledExactlyOnceWith(["page-only"], true));
+      return;
+    }
+    fireEvent.click(screen.getByRole("button", { name: "条目 normal" }), { ctrlKey: true });
+    fireEvent.click(extra, { ctrlKey: true });
+    expect(useShelfStore.getState().items.map(item => item.id)).toEqual(["normal"]);
+    expect(useShelfStore.getState().selectedIds).toEqual(["normal", "page-only"]);
+    if (entry === "toolbar") {
+      fireEvent.click(screen.getByRole("button", { name: "删除所选" }));
+    } else if (entry === "context") {
+      fireEvent.contextMenu(extra, { clientX: 40, clientY: 40 });
+      const menu = await screen.findByRole("menu", { name: "条目操作（2 项）" });
+      fireEvent.click(within(menu).getByRole("menuitem", { name: "删除 2 项…" }));
+    } else {
+      fireEvent.keyDown(screen.getByRole("list", { name: "暂存条目" }), { key: "Delete" });
+    }
+    const dialog = await screen.findByRole("dialog", { name: "删除 2 个条目？" });
+    expect(dialog.textContent).toContain(partition === "work" ? "本次所选包含收藏/置顶项" : "本次所选被场景引用");
+    expect(api.shelfTrashDelete).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
+    await waitFor(() => expect(api.shelfTrashDelete).toHaveBeenCalledWith(["normal", "page-only"], false));
+  });
+
+  it("分组看板的独立分页图片可打开灯箱并在可见图片间切换", async () => {
+    const groups = [groupRow("hidden", "参考备份", 1), groupRow("work", "工作资料", 2)];
+    const first = { ...imageRow("board-first", "看板第一张.png"), group_id: "work" };
+    const second = { ...imageRow("board-second", "看板第二张.png"), group_id: "work" };
+    const hidden = { ...imageRow("board-hidden", "折叠图片.png"), group_id: "hidden" };
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items = query.group_id === "work" ? [first, second] : query.group_id === "hidden" ? [hidden] : query.group_id === "all" ? [first, hidden] : [];
+      return { items, total: items.length };
+    });
+    useShelfStore.setState({ groups, items: [first, hidden], total: 2 });
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+    await screen.findByRole("button", { name: "预览 折叠图片.png" });
+    fireEvent.click(screen.getByRole("button", { name: /参考备份/ }));
+    expect(screen.queryByRole("button", { name: "预览 折叠图片.png" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "预览 看板第二张.png" }));
+    expect(useShelfStore.getState().items.map((item) => item.id)).toEqual([first.id, hidden.id]);
+    const lightbox = await screen.findByRole("dialog", { name: "图片预览：看板第二张.png" });
+    expect(lightbox.textContent).toContain("2 / 2");
+    fireEvent.keyDown(lightbox, { key: "ArrowLeft" });
+    expect((await screen.findByRole("dialog", { name: "图片预览：看板第一张.png" })).textContent).toContain("1 / 2");
+  });
+
+  it.each(["卡片空白", "条目标题"])("点击仅分区页加载的%s会替换旧选择", async (part) => {
+    const groups = [groupRow("work", "工作资料", 2)];
+    const old = row("old-selection", { group_id: "work" });
+    const target = row("page-only-click", { group_id: "work" });
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items = query.group_id === "work" ? [old, target] : query.group_id === "all" ? [old] : [];
+      return { items, total: items.length };
+    });
+    useShelfStore.setState({ groups, items: [old], total: 1 });
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+    const name = await screen.findByRole("button", { name: "条目 page-only-click" });
+    fireEvent.click(screen.getByRole("button", { name: "条目 old-selection" }), { ctrlKey: true });
+    expect(useShelfStore.getState().selectedIds).toEqual([old.id]);
+    fireEvent.click(part === "卡片空白" ? name.closest("[data-shelf-id]")! : name);
+    expect(useShelfStore.getState().selectedIds).toEqual([target.id]);
+    expect(useShelfStore.getState().detailId).toBe(part === "条目标题" ? target.id : null);
+  });
+  it.each(["打开", "查看详情"])("右键 %s 仅分区页加载的文件时只使用点击的条目", async (action) => {
+    const groups = [groupRow("work", "工作资料", 2)];
+    const normal = row("global-row", { group_id: "work" });
+    const pageOnly = row("partition-open", { group_id: "work" });
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items = query.group_id === "work" ? [normal, pageOnly] : query.group_id === "all" ? [normal] : [];
+      return { items, total: items.length };
+    });
+    useShelfStore.setState({ groups, items: [normal], total: 1 });
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+    const name = await screen.findByRole("button", { name: "条目 partition-open" });
+    const card = name.closest("[data-shelf-id]")!;
+    expect(useShelfStore.getState().items.map(item => item.id)).toEqual(["global-row"]);
+    fireEvent.click(screen.getByRole("button", { name: "条目 global-row" }), { ctrlKey: true });
+    expect(useShelfStore.getState().selectedIds).toEqual([normal.id]);
+    fireEvent.contextMenu(card, { clientX: 20, clientY: 30 });
+    expect(useShelfStore.getState().selectedIds).toEqual([pageOnly.id]);
+    const menu = await screen.findByRole("menu", { name: "条目操作（1 项）" });
+    fireEvent.click(within(menu).getByRole("menuitem", { name: action }));
+    if (action === "打开") {
+      await waitFor(() => expect(api.shelfOpenItem).toHaveBeenCalledExactlyOnceWith("partition-open"));
+    } else {
+      await waitFor(() => expect(api.shelfGetItem).toHaveBeenCalledExactlyOnceWith("partition-open"));
+      expect(useShelfStore.getState().detailId).toBe("partition-open");
+    }
+    expect(api.shelfTrashDelete).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("右键复制文件保留独立分区条目（混选：%s）", async (mixed) => {
+    const groups = [groupRow("work", "工作资料", 2)];
+    const global = row("global-copy", { group_id: "work" });
+    const partition = row("partition-copy", { group_id: "work" });
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items = query.group_id === "work" ? [global, partition] : query.group_id === "all" ? [global] : [];
+      return { items, total: items.length };
+    });
+    useShelfStore.setState({ groups, items: [global], total: 1 });
+    const copyFiles = vi.fn(async (_ids: string[]) => {});
+    render(<ShelfWorkspace active dependencies={{ ...shelfDependencies, files: { ...shelfDependencies.files, copyFiles } }} />);
+
+    const name = await screen.findByRole("button", { name: "条目 partition-copy" });
+    if (mixed) {
+      fireEvent.click(name, { ctrlKey: true });
+      fireEvent.click(screen.getByRole("button", { name: "条目 global-copy" }), { ctrlKey: true });
+    }
+    fireEvent.contextMenu(name.closest("[data-shelf-id]")!, { clientX: 20, clientY: 30 });
+    const menu = await screen.findByRole("menu", { name: mixed ? "条目操作（2 项）" : "条目操作（1 项）" });
+    const action = within(menu).getByRole("menuitem", { name: /复制文件/ });
+    fireEvent.click(action);
+    await waitFor(() => expect(copyFiles).toHaveBeenCalledTimes(1));
+    expect([...copyFiles.mock.calls[0][0]].sort()).toEqual(mixed ? ["global-copy", "partition-copy"] : ["partition-copy"]);
+  });
+
+  it.each(["单选", "混选"])("右键添加标签锁定独立分区的实际目标（%s）", async (mode) => {
+    const groups = [groupRow("work", "工作资料", 2)];
+    const global = row("global-tag", { group_id: "work" });
+    const item = row("partition-tag", { group_id: "work" });
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items = query.group_id === "work" ? [global, item] : query.group_id === "all" ? [global] : [];
+      return { items, total: items.length };
+    });
+    useShelfStore.setState({ groups, items: [global], total: 1 });
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+    const target = await screen.findByRole("button", { name: "条目 partition-tag" });
+    expect(useShelfStore.getState().items.map((row) => row.id)).toEqual(["global-tag"]);
+    if (mode === "混选") {
+      fireEvent.click(screen.getByRole("button", { name: "条目 global-tag" }), { ctrlKey: true });
+      fireEvent.click(target, { ctrlKey: true });
+    }
+    fireEvent.contextMenu(target.closest("[data-shelf-id]")!, { clientX: 20, clientY: 30 });
+    const count = mode === "混选" ? 2 : 1;
+    const menu = await screen.findByRole("menu", { name: `条目操作（${count} 项）` });
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "添加标签…" }));
+    const dialog = await screen.findByRole("dialog", { name: "批量添加或移除标签" });
+    act(() => useShelfStore.getState().setSelection(["global-tag"]));
+    expect(dialog.textContent).toContain(`将为选中的 ${count} 项添加标签`);
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "标签内容" }), { target: { value: "样片" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "添加标签" }));
+    await waitFor(() => expect(api.shelfTagItems).toHaveBeenCalledExactlyOnceWith(
+      mode === "混选" ? ["global-tag", "partition-tag"] : ["partition-tag"], ["样片"], "add",
+    ));
+  });
+
+
+  it.each(["单选", "混选"])("右键关联项目锁定独立分区的实际目标（%s）", async (mode) => {
+    const groups = [groupRow("work", "工作资料", 2)];
+    const global = row("global-relation", { group_id: "work" });
+    const partition = row("partition-relation", { group_id: "work" });
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items = query.group_id === "work" ? [global, partition] : query.group_id === "all" ? [global] : [];
+      return { items, total: items.length };
+    });
+    useShelfStore.setState({ groups, items: [global], total: 1 });
+    const batchLink = vi.fn<ReturnType<typeof useShelfStore.getState>["batchLink"]>().mockRejectedValue(new Error("isolated fixture"));
+    const originalBatchLink = useShelfStore.getState().batchLink;
+    useShelfStore.setState({ batchLink });
+    try {
+      render(<ShelfWorkspace active dependencies={{
+        ...shelfDependencies,
+        relations: { ...shelfDependencies.relations, listProjects: async () => [{ id: "p1", name: "验收项目" }] },
+      }} />);
+      const target = await screen.findByRole("button", { name: "条目 partition-relation" });
+      expect(useShelfStore.getState().items.map((row) => row.id)).toEqual(["global-relation"]);
+      if (mode === "混选") {
+        fireEvent.click(screen.getByRole("button", { name: "条目 global-relation" }), { ctrlKey: true });
+        fireEvent.click(target, { ctrlKey: true });
+      }
+      fireEvent.contextMenu(target.closest("[data-shelf-id]")!, { clientX: 20, clientY: 30 });
+      const count = mode === "混选" ? 2 : 1;
+      const menu = await screen.findByRole("menu", { name: `条目操作（${count} 项）` });
+      fireEvent.click(within(menu).getByRole("menuitem", { name: "关联项目或任务…" }));
+      const dialog = await screen.findByRole("dialog", { name: "批量关联项目或任务" });
+      act(() => useShelfStore.getState().setSelection(["global-relation"]));
+      await within(dialog).findByText("选择项目…");
+      fireEvent.click(within(dialog).getByRole("combobox", { name: "选择要关联的项目" }));
+      fireEvent.click(await screen.findByRole("option", { name: "验收项目" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: `关联 ${count} 项` }));
+      await waitFor(() => expect(batchLink).toHaveBeenCalledExactlyOnceWith(
+        mode === "混选" ? ["global-relation", "partition-relation"] : ["partition-relation"], "project", "p1",
+      ));
+    } finally {
+      act(() => useShelfStore.setState({ batchLink: originalBatchLink }));
+    }
+  });
+
+
+  it("只选中独立分页条目时，工具栏仍可把该条目归组", async () => {
+    const groups = [groupRow("work", "工作资料", 2), groupRow("dest", "验收分组", 0)];
+    const global = row("not-selected", { group_id: "work" });
+    const partition = row("partition-group", { group_id: "work" });
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items = query.group_id === "work" ? [global, partition] : query.group_id === "all" ? [global] : [];
+      return { items, total: items.length };
+    });
+    useShelfStore.setState({ groups, items: [global], total: 1 });
+    const moveToGroup = vi.fn<ReturnType<typeof useShelfStore.getState>["moveToGroup"]>().mockResolvedValue({ assigned: 1, rejected: [] });
+    const original = useShelfStore.getState().moveToGroup;
+    useShelfStore.setState({ moveToGroup });
+    try {
+      render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+      fireEvent.click(await screen.findByRole("button", { name: "条目 partition-group" }), { ctrlKey: true });
+      expect(useShelfStore.getState().selectedIds).toEqual(["partition-group"]);
+      expect(useShelfStore.getState().items.map((row) => row.id)).toEqual(["not-selected"]);
+      fireEvent.click(screen.getByRole("button", { name: "批量文件操作" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "验收分组" }));
+      await waitFor(() => expect(moveToGroup).toHaveBeenCalledExactlyOnceWith(["partition-group"], "dest"));
+    } finally {
+      act(() => useShelfStore.setState({ moveToGroup: original }));
+    }
+  });
+
+
+  it.each(["单选", "混选"])("快速投递只发送已选的分区引用原文件（%s）", async (mode) => {
+    const groups = [groupRow("work", "工作资料", 3)];
+    const global = row("not-selected", { group_id: "work" });
+    const reference = row("partition-deliver", { group_id: "work" });
+    const managed = row("partition-managed-skip", { group_id: "work", storage_mode: "managed" });
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items = query.group_id === "work" ? [global, reference, managed] : query.group_id === "all" ? [global] : [];
+      return { items, total: items.length };
+    });
+    useShelfStore.setState({ groups, items: [global], total: 1 });
+    const deliver = vi.fn(async () => ({
+      kind: "delivered" as const, targetName: "验收投递",
+      report: { batch_id: "sim", target_id: "dest", target_path: "D:\\Fixture", op: "copy" as const,
+        total: 1, success: 1, skipped: 0, failed: 0, partial: 0 },
+    }));
+    render(<ShelfWorkspace active dependencies={{
+      ...shelfDependencies,
+      dropTargets: { ...shelfDependencies.dropTargets, deliver, list: async () => [{
+        id: "dest", name: "验收投递", path: "D:\\Fixture", sort_order: 0, show_in_capsule: false,
+        op_mode: "copy", conflict: "rename", available: true,
+        created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z",
+      }] },
+    }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "条目 partition-deliver" }), { ctrlKey: true });
+    if (mode === "混选") {
+      fireEvent.click(screen.getByRole("button", { name: "条目 partition-managed-skip" }), { ctrlKey: true });
+    }
+    expect(useShelfStore.getState().items.map((row) => row.id)).toEqual(["not-selected"]);
+    fireEvent.click(screen.getByRole("button", { name: "批量文件操作" }));
+    const action = (await screen.findByText("验收投递", { exact: true })).closest('[role="menuitem"]')!;
+    expect(action.getAttribute("aria-disabled")).not.toBe("true");
+    fireEvent.click(action);
+    await waitFor(() => expect(deliver).toHaveBeenCalledExactlyOnceWith("dest", [reference.original_path]));
+    await waitFor(() => expect(useUiStore.getState().toast?.message).toContain("已投递 1 项"));
+    expect(useUiStore.getState().toast?.message.includes("1 项不适用")).toBe(mode === "混选");
+  });
+
+
+  it("仅在独立分区加载的链接可以右键复制路径", async () => {
+    const groups = [groupRow("work", "工作资料", 2)];
+    const global = row("not-selected", { group_id: "work" });
+    const link = row("partition-link", { group_id: "work", kind: "link", storage_mode: "link", original_path: null, content: "https://example.test/asset" });
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items = query.group_id === "work" ? [global, link] : query.group_id === "all" ? [global] : [];
+      return { items, total: items.length };
+    });
+    useShelfStore.setState({ groups, items: [global], total: 1 });
+    const copyPaths = vi.fn(async (_ids: string[]) => {});
+    render(<ShelfWorkspace active dependencies={{ ...shelfDependencies, files: { ...shelfDependencies.files, copyPaths } }} />);
+
+    const name = await screen.findByRole("button", { name: "条目 partition-link" });
+    expect(useShelfStore.getState().items.map((item) => item.id)).toEqual(["not-selected"]);
+    fireEvent.contextMenu(name.closest("[data-shelf-id]")!, { clientX: 20, clientY: 30 });
+    const menu = await screen.findByRole("menu", { name: "条目操作（1 项）" });
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "复制路径" }));
+    await waitFor(() => expect(copyPaths).toHaveBeenCalledExactlyOnceWith(["partition-link"]));
+  });
+
+  it.each([false, true])("右键收藏按全部分区选中项判断收藏方向（混选：%s）", async (mixed) => {
+    const groups = [groupRow("work", "工作资料", 2)];
+    const global = row("global-fav", { group_id: "work", favorite: true });
+    const partition = row("partition-fav", { group_id: "work", favorite: !mixed });
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items = query.group_id === "work" ? [global, partition] : query.group_id === "all" ? [global] : [];
+      return { items, total: items.length };
+    });
+    api.shelfUpdate.mockImplementation(async (id: string, patch: Partial<ShelfItem>) => row(id, { group_id: "work", ...patch }));
+    useShelfStore.setState({ groups, items: [global], total: 1 });
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+
+    const name = await screen.findByRole("button", { name: "条目 partition-fav" });
+    if (mixed) {
+      fireEvent.click(name, { ctrlKey: true });
+      fireEvent.click(screen.getByRole("button", { name: "条目 global-fav" }), { ctrlKey: true });
+    }
+    fireEvent.contextMenu(name.closest("[data-shelf-id]")!, { clientX: 20, clientY: 30 });
+    const menu = await screen.findByRole("menu", { name: mixed ? "条目操作（2 项）" : "条目操作（1 项）" });
+    fireEvent.click(within(menu).getByRole("menuitem", { name: mixed ? "收藏" : "取消收藏" }));
+    await waitFor(() => expect([...api.shelfUpdate.mock.calls].sort(([a], [b]) => String(a).localeCompare(String(b)))).toEqual(
+      mixed ? [["global-fav", { favorite: true }], ["partition-fav", { favorite: true }]]
+        : [["partition-fav", { favorite: false }]],
+    ));
+  });
+
+  it.each(["文本", "混合"])("Ctrl+C 按 %s 选区区分复制内容与复制文件", async (mode) => {
+    const groups = [groupRow("work", "工作资料", 2)];
+    const normal = row("global-file", { group_id: "work" });
+    const text = row("partition-text", { group_id: "work", kind: "text", original_path: null, content: "分区正文" });
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items = query.group_id === "work" ? [normal, text] : query.group_id === "all" ? [normal] : [];
+      return { items, total: items.length };
+    });
+    useShelfStore.setState({ groups, items: [normal], total: 1 });
+    const copyTextContents = vi.fn(async (_ids: string[]) => {});
+    const copyFiles = vi.fn(async (_ids: string[]) => {});
+    render(<ShelfWorkspace active dependencies={{
+      ...shelfDependencies, files: { ...shelfDependencies.files, copyTextContents, copyFiles },
+    }} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "条目 partition-text" }), { ctrlKey: true });
+    if (mode === "混合") {
+      fireEvent.click(screen.getByRole("button", { name: "条目 global-file" }), { ctrlKey: true });
+    }
+    expect(useShelfStore.getState().selectedIds).toEqual(mode === "混合" ? ["partition-text", "global-file"] : ["partition-text"]);
+    expect(useShelfStore.getState().items.map(item => item.id)).toEqual(["global-file"]);
+    fireEvent.keyDown(screen.getByRole("list", { name: "暂存条目" }), { key: "c", ctrlKey: true });
+    if (mode === "文本") {
+      await waitFor(() => expect(copyTextContents).toHaveBeenCalledExactlyOnceWith(["partition-text"]));
+      expect(copyFiles).not.toHaveBeenCalled();
+    } else {
+      await waitFor(() => expect(copyFiles).toHaveBeenCalledExactlyOnceWith(["partition-text", "global-file"]));
+      expect(copyTextContents).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each([false, true])("收藏所选包含独立分区项（混选：%s）且不收藏其他项", async (mixed) => {
+    const groups = [groupRow("work", "工作资料", 3)];
+    const global = row("global-favorite", { group_id: "work" });
+    const pageOnly = row("page-favorite", { group_id: "work" });
+    const other = row("not-selected", { group_id: "work" });
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items = query.group_id === "work" ? [global, pageOnly, other] : query.group_id === "all" ? [global] : [];
+      return { items, total: items.length };
+    });
+    api.shelfUpdate.mockImplementation(async (id: string) => row(id, { group_id: "work", favorite: true }));
+    useShelfStore.setState({ groups, items: [global], total: 1 });
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "条目 page-favorite" }), { ctrlKey: true });
+    if (mixed) fireEvent.click(screen.getByRole("button", { name: "条目 global-favorite" }), { ctrlKey: true });
+    expect(useShelfStore.getState().items.map((item) => item.id)).toEqual(["global-favorite"]);
+    fireEvent.click(screen.getByRole("button", { name: "收藏所选" }));
+
+    await waitFor(() => expect([...api.shelfUpdate.mock.calls].sort(([a], [b]) => String(a).localeCompare(String(b)))).toEqual(
+      mixed ? [["global-favorite", { favorite: true }], ["page-favorite", { favorite: true }]]
+        : [["page-favorite", { favorite: true }]],
+    ));
+    await waitFor(() => expect(useUiStore.getState().toast?.message).toBe("已收藏所选"));
+  });
+
+  it.each(["工具栏", "右键"])("混选独立分区托管项时，%s 复制确认包含副本和全局引用", async (entryPoint) => {
+    const groups = [groupRow("work", "工作资料", 3)];
+    const reference = row("global-source", { group_id: "work" });
+    const managed = row("partition-managed", {
+      group_id: "work", storage_mode: "managed", original_path: null, managed_path: "D:\\managed\\asset.zip",
+    });
+    const other = row("not-selected", { group_id: "work" });
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items = query.group_id === "work" ? [reference, managed, other] : query.group_id === "all" ? [reference] : [];
+      return { items, total: items.length };
+    });
+    useShelfStore.setState({ groups, items: [reference], total: 1 });
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "条目 partition-managed" }), { ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "条目 global-source" }), { ctrlKey: true });
+    expect(useShelfStore.getState().selectedIds).toEqual(["partition-managed", "global-source"]);
+    expect(useShelfStore.getState().items.map((item) => item.id)).toEqual(["global-source"]);
+    if (entryPoint === "右键") {
+      const item = screen.getByRole("button", { name: "条目 partition-managed" });
+      fireEvent.contextMenu(item.closest("[data-shelf-id]")!, { clientX: 20, clientY: 30 });
+    } else {
+      fireEvent.click(screen.getByRole("button", { name: "批量文件操作" }));
+    }
+    fireEvent.click(await screen.findByText(/^(复制到|复制 \/ 导出到)…$/));
+    expect(await screen.findByText(/所选含 1 项托管副本与 1 项引用文件/)).toBeTruthy();
+  });
+
+  it.each(["工具栏", "右键"])("%s 批量移动包含独立分区引用，但明确排除已选托管副本", async (entryPoint) => {
+    const groups = [groupRow("work", "工作资料", 3)];
+    const global = row("not-selected", { group_id: "work" });
+    const reference = row("partition-reference", { group_id: "work" });
+    const managed = row("partition-managed-move", {
+      group_id: "work", storage_mode: "managed", original_path: null, managed_path: "D:\\managed\\asset.zip",
+    });
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items = query.group_id === "work" ? [global, reference, managed] : query.group_id === "all" ? [global] : [];
+      return { items, total: items.length };
+    });
+    useShelfStore.setState({ groups, items: [global], total: 1 });
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "条目 partition-reference" }), { ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "条目 partition-managed-move" }), { ctrlKey: true });
+    expect(useShelfStore.getState().selectedIds).toEqual(["partition-reference", "partition-managed-move"]);
+    expect(useShelfStore.getState().items.map((item) => item.id)).toEqual(["not-selected"]);
+    if (entryPoint === "右键") {
+      const item = screen.getByRole("button", { name: "条目 partition-reference" });
+      fireEvent.contextMenu(item.closest("[data-shelf-id]")!, { clientX: 20, clientY: 30 });
+    } else {
+      fireEvent.click(screen.getByRole("button", { name: "批量文件操作" }));
+    }
+    fireEvent.click(await screen.findByText("移动原文件到…"));
+    const panel = await screen.findByRole("region", { name: "移动原文件到…" });
+    expect(within(panel).getByText("已选 1 项")).toBeTruthy();
+    expect(within(panel).getByText("1 项因类型/存储模式/失效未参与")).toBeTruthy();
+  });
+
+  it("分区项收藏失败时，混选只报告实际成功和失败的数量", async () => {
+    const groups = [groupRow("work", "工作资料", 2)];
+    const global = row("saved", { group_id: "work" });
+    const pageOnly = row("removed", { group_id: "work" });
+    api.shelfGroups.mockResolvedValue(groups);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      const items = query.group_id === "work" ? [global, pageOnly] : query.group_id === "all" ? [global] : [];
+      return { items, total: items.length };
+    });
+    let rejectPage!: (error: Error) => void;
+    const pendingPage = new Promise<ShelfItem>((_, reject) => { rejectPage = reject; });
+    api.shelfUpdate.mockImplementation(async (id: string) =>
+      id === pageOnly.id ? pendingPage : { ...global, favorite: true },
+    );
+    useShelfStore.setState({ groups, items: [global], total: 1 });
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+    fireEvent.click(await screen.findByRole("button", { name: "条目 removed" }), { ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "条目 saved" }), { ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "收藏所选" }));
+
+    await waitFor(() => expect(useShelfStore.getState().items[0]?.favorite).toBe(true));
+    expect(api.shelfUpdate).toHaveBeenCalledWith("removed", { favorite: true });
+    expect(useUiStore.getState().toasts.some((toast) => toast.message === "已收藏所选")).toBe(false);
+    await act(async () => rejectPage(new Error("条目已被删除")));
+    await waitFor(() => expect(useUiStore.getState().toast).toMatchObject({
+      message: "已更新 1 项，1 项失败",
+      kind: "warning",
+    }));
+  });
+
   it("「加载更多/查看全部」只在展开时出现，折叠后不保留", async () => {
     const toggle = await renderBoard({ fileCount: 5, pageItems: 2, pageTotal: 5 });
     await waitFor(() =>
@@ -678,6 +1313,40 @@ describe("分区标题折叠与数量口径", () => {
     expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
     expect(screen.queryByRole("button", { name: "查看全部" })).toBeNull();
   });
+
+  it.each(["work", "none"])("分区 %s 刷新后忽略旧下一页", async (groupId) => {
+    const group = groupRow("work", "工作资料", 4);
+    api.shelfGroups.mockResolvedValue([group]);
+    const ungrouped = { total: 4, file_count: 4, folder_count: 0 };
+    api.shelfUngroupedStats.mockResolvedValue(groupId === "none" ? ungrouped : null);
+    const original = row("old-first", { group_id: groupId === "work" ? "work" : null });
+    const fresh = row("fresh-first", { group_id: groupId === "work" ? "work" : null });
+    const stale = row("stale-deleted", { group_id: groupId === "work" ? "work" : null });
+    let refreshed = false;
+    let completeOld!: (result: { items: ShelfItem[]; total: number }) => void;
+    const oldRequest = new Promise<{ items: ShelfItem[]; total: number }>((resolve) => {
+      completeOld = resolve;
+    });
+    api.shelfList.mockImplementation(async (query: { group_id?: string; offset?: number }) => {
+      if (query.group_id !== groupId) return { items: [], total: 0 };
+      if (query.offset) return oldRequest;
+      return { items: refreshed ? [fresh] : [original], total: 4 };
+    });
+    useShelfStore.setState({ groups: [group], ungrouped: groupId === "none" ? ungrouped : null });
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+    await screen.findByRole("button", { name: "条目 old-first" });
+    fireEvent.click(await screen.findByRole("button", { name: "加载更多" }));
+    await waitFor(() => expect(api.shelfList.mock.calls.some(([q]) => q.group_id === groupId && q.offset === 1)).toBe(true));
+
+    refreshed = true;
+    act(() => { useShelfStore.setState({ items: [fresh] }); });
+    await screen.findByRole("button", { name: "条目 fresh-first" });
+    await act(async () => { completeOld({ items: [stale], total: 4 }); });
+
+    expect(screen.queryByRole("button", { name: "条目 stale-deleted" })).toBeNull();
+    expect(screen.getByRole("button", { name: "加载更多" })).toBeTruthy();
+  });
+
 
   it("折叠不加载分区内容；重新展开才发起该分区查询", async () => {
     const toggle = await renderBoard({ fileCount: 3, pageItems: 0, pageTotal: 3 });
