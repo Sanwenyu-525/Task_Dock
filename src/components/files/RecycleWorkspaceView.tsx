@@ -22,7 +22,6 @@ import {
 
 import {
   recycleEmpty,
-  recycleList,
   recyclePurge,
   recycleRestore,
   recycleStats,
@@ -33,24 +32,20 @@ import {
   onRecycleSyncDone,
   onRecycleSyncProgress,
   type RecycleItem,
-  type RecyclePage,
-  type RecycleQuery,
   type RecycleScanProgress,
-  type RecycleStats,
   type RecycleSyncStatus,
   type RecycleSyncSummary,
 } from "../../lib/bridge";
 import { formatModified, formatSize } from "../../lib/filesWorkspace/fileMeta";
 import { useLocale } from "../../hooks/useLocale";
 import { useRecycleJob } from "./recycleJob";
+import { useRecyclePages } from "./recyclePages";
 import { useUiStore } from "../../store/useUiStore";
 
 import "./recycle.css";
 
 import {
-  MAX_CACHED_PAGES,
   PAGE_SIZE,
-  ROW_H,
   syncDoneMessage,
   type KindKey,
   type PurgeScope,
@@ -76,9 +71,6 @@ export default function RecycleWorkspaceView({
   const { t, locale } = useLocale();
   const showToast = useUiStore((s) => s.showToast);
 
-  const [stats, setStats] = useState<RecycleStats | null>(null);
-  const [statsFailed, setStatsFailed] = useState(false);
-  const indexRevisionRef = useRef(0);
   const {
     job,
     jobBusy,
@@ -99,18 +91,40 @@ export default function RecycleWorkspaceView({
   const [sizeFilter, setSizeFilter] = useState<"all" | "100mb" | "1gb">("all");
   const [ageFilter, setAgeFilter] = useState<"all" | "7d" | "30d" | "1y">("all");
 
-  const [pages, setPages] = useState<Record<number, RecycleItem[]>>({});
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [firstLoaded, setFirstLoaded] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [queryMs, setQueryMs] = useState<number | null>(null);
-
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportH, setViewportH] = useState(480);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const inflightRef = useRef<Map<number, number>>(new Map());
-  const generationRef = useRef(0);
+  const listResetRef = useRef<() => void>(() => {});
+  const {
+    stats,
+    setStats,
+    statsFailed,
+    setStatsFailed,
+    indexRevisionRef,
+    pages,
+    total,
+    loading,
+    firstLoaded,
+    loadError,
+    setLoadError,
+    queryMs,
+    query,
+    reloadIndex,
+    visiblePageStart,
+    visibleRows,
+    findCachedItem,
+  } = useRecyclePages({
+    search,
+    kind,
+    volume,
+    sort,
+    dir,
+    sizeFilter,
+    ageFilter,
+    scrollTop,
+    viewportH,
+    resetRef: listResetRef,
+  });
 
   // 选择与页面缓存解耦：ID 集合是语义唯一来源，选中时的元数据快照保证
   // 页面被 6 页窗口淘汰后，批量恢复/永久删除仍能覆盖完整选择范围。
@@ -131,91 +145,8 @@ export default function RecycleWorkspaceView({
 
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; id: string } | null>(null);
 
-  const numberOf = useMemo(() => new Intl.NumberFormat(locale), [locale]);
-
-  // ── 查询构造（全部在后端 SQL 执行）───────────────────────────────────
-  const query = useMemo<RecycleQuery>(() => {
-    const now = Date.now();
-    const minSize = sizeFilter === "100mb" ? 100 * 1024 ** 2 : sizeFilter === "1gb" ? 1024 ** 3 : null;
-    const after =
-      ageFilter === "7d" ? now - 7 * 86400_000
-        : ageFilter === "30d" ? now - 30 * 86400_000
-          : ageFilter === "1y" ? now - 365 * 86400_000
-            : null;
-    return {
-      search,
-      kind,
-      volume: volume === "all" ? null : volume,
-      sort,
-      dir,
-      minSize,
-      deletedAfterMs: after,
-      limit: PAGE_SIZE,
-    };
-  }, [search, kind, volume, sort, dir, sizeFilter, ageFilter]);
-
-  const fetchPage = useCallback(
-    async (offset: number, q: RecycleQuery) => {
-      if (inflightRef.current.has(offset)) return;
-      const generation = generationRef.current;
-      inflightRef.current.set(offset, generation);
-      setLoading(true);
-      try {
-        const page: RecyclePage = await recycleList({
-          ...q,
-          offset,
-          limit: PAGE_SIZE,
-          // 统计只在首页/刷新时取：翻页不需要，也不该触发全表聚合。
-          includeStats: offset === 0,
-        });
-        if (generation !== generationRef.current) return;
-        setPages((prev) => {
-          const next = { ...prev, [offset]: page.items };
-          const keys = Object.keys(next)
-            .map(Number)
-            .sort((a, b) => Math.abs(a - offset) - Math.abs(b - offset));
-          while (keys.length > MAX_CACHED_PAGES) {
-            const far = keys.pop();
-            if (far !== undefined) delete next[far];
-          }
-          return next;
-        });
-        setTotal(page.total);
-        if (page.stats) {
-          setStats(page.stats);
-          setStatsFailed(false);
-        }
-        setQueryMs(page.queryMs);
-        setLoadError(null);
-        setFirstLoaded(true);
-      } catch (e) {
-        if (generation === generationRef.current) {
-          setLoadError(e instanceof Error ? e.message : String(e));
-          setFirstLoaded(true);
-        }
-      } finally {
-        if (inflightRef.current.get(offset) === generation) {
-          inflightRef.current.delete(offset);
-        }
-        if (generation === generationRef.current) setLoading(inflightRef.current.size > 0);
-      }
-    },
-    [],
-  );
-
-  // 查询条件变化：清空缓存 + 回到顶部 + 加载第一页。
-  useEffect(() => {
-    const timer = setTimeout(() => setSearch(searchInput.trim()), 220);
-    return () => clearTimeout(timer);
-  }, [searchInput]);
-
-  const reloadList = useCallback((q: RecycleQuery) => {
-    generationRef.current += 1;
-    inflightRef.current.clear();
-    setPages({});
-    setTotal(0);
-    setLoadError(null);
-    setQueryMs(null);
+  // 分页缓存重建时同步清掉依赖页面内容的状态（选择、详情、右键、滚动位置）。
+  listResetRef.current = () => {
     setSelectedIds(new Set());
     setSelectedMeta(new Map());
     setAnchorId(null);
@@ -223,25 +154,16 @@ export default function RecycleWorkspaceView({
     setDetailSnapshot(null);
     setCtxMenu(null);
     setScrollTop(0);
-    setFirstLoaded(false);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
-    void fetchPage(0, q);
-  }, [fetchPage]);
+  };
 
-  useEffect(() => reloadList(query), [query, reloadList]);
+  const numberOf = useMemo(() => new Intl.NumberFormat(locale), [locale]);
 
-  // 索引发生变化时分页偏移也失效；新首页不能被刷新前相同 offset 的请求挡住。
-  const reloadIndex = useCallback((q: RecycleQuery) => {
-    const revision = ++indexRevisionRef.current;
-    setStats(null);
-    setStatsFailed(false);
-    reloadList(q);
-    void recycleStats().then((value) => {
-      if (revision === indexRevisionRef.current) setStats(value);
-    }).catch(() => {
-      if (revision === indexRevisionRef.current) setStatsFailed(true);
-    });
-  }, [reloadList]);
+  // 查询条件变化：清空缓存 + 回到顶部 + 加载第一页。
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchInput.trim()), 220);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   // 初次进入：读缓存统计（毫秒级），随后按需增量同步。
   useEffect(() => {
@@ -311,45 +233,6 @@ export default function RecycleWorkspaceView({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-
-  const visibleStart = Math.max(0, Math.floor(scrollTop / ROW_H) - 6);
-  const visibleEnd = Math.min(total, Math.ceil((scrollTop + viewportH) / ROW_H) + 6);
-  const neededPageStart = Math.floor(visibleStart / PAGE_SIZE) * PAGE_SIZE;
-
-  // 滚动到未缓存页时补拉。
-  useEffect(() => {
-    if (!firstLoaded || total === 0) return;
-    if (!pages[neededPageStart] && neededPageStart < total && !inflightRef.current.has(neededPageStart)) {
-      void fetchPage(neededPageStart, query);
-    }
-    // 预取下一页，滚到底部时不出现空白等待。
-    const next = neededPageStart + PAGE_SIZE;
-    if (next < total && !pages[next] && !inflightRef.current.has(next)) {
-      void fetchPage(next, query);
-    }
-  }, [neededPageStart, pages, total, firstLoaded, fetchPage, query]);
-
-  const visibleRows = useMemo(() => {
-    const rows: Array<{ item: RecycleItem; index: number }> = [];
-    for (let index = visibleStart; index < visibleEnd; index += 1) {
-      const pageStart = Math.floor(index / PAGE_SIZE) * PAGE_SIZE;
-      const item = pages[pageStart]?.[index - pageStart];
-      if (item) rows.push({ item, index });
-    }
-    return rows;
-  }, [pages, visibleStart, visibleEnd]);
-
-  /** 只在当前缓存页里找最新版本；找不到说明该页已被窗口淘汰。 */
-  const findCachedItem = useCallback(
-    (id: string): RecycleItem | null => {
-      for (const items of Object.values(pages)) {
-        const hit = items.find((item) => item.id === id);
-        if (hit) return hit;
-      }
-      return null;
-    },
-    [pages],
-  );
 
   const detailItem = useMemo(() => {
     if (!detailId) return null;
@@ -452,7 +335,7 @@ export default function RecycleWorkspaceView({
   };
 
   const toggleSelectAllPage = (checked: boolean) => {
-    const pageStart = Math.floor(visibleStart / PAGE_SIZE) * PAGE_SIZE;
+    const pageStart = visiblePageStart;
     const items = pages[pageStart] ?? [];
     const next = new Set(selectedIds);
     for (const item of items) {
