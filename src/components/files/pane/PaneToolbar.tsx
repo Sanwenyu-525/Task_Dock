@@ -2,25 +2,23 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  ArrowUpDown,
-  ChevronDown,
   ClipboardCopy,
   Eye,
   EyeOff,
   Filter,
-  FolderOpen,
-  FolderPlus,
   History,
   LayoutGrid,
   List as ListIcon,
-  MoreHorizontal,
   RotateCcw,
   Search,
-  SlidersHorizontal,
   X,
 } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import DropdownMenu from "../../ui/DropdownMenu";
+import PaneDensityMenu from "./PaneDensityMenu";
+import PaneMoreMenu from "./PaneMoreMenu";
+import PaneNarrowMenu from "./PaneNarrowMenu";
+import PaneSortMenu from "./PaneSortMenu";
 import Spinner from "../../ui/Spinner";
 import { useLocale } from "../../../hooks/useLocale";
 import {
@@ -28,7 +26,6 @@ import {
   type FileFilter,
   type FolderTab,
 } from "../../../store/useFilesWorkspaceStore";
-import { FW_EVENT } from "../../../lib/filesWorkspace/events";
 import { basename, samePath } from "../../../lib/filesWorkspace/pathUtils";
 
 type TemplateKind = "folder" | "text" | "markdown";
@@ -227,130 +224,9 @@ export default function PaneToolbar({
         </div>
         {tab.viewMode === "grid" && (
           <>
-            <DropdownMenu
-              menuLabel={t("fw.pane.gridDensity")}
-              placement="bottom-end"
-              trigger={({ ref, expanded, onClick, onKeyDown }) => (
-                <button
-                  ref={ref}
-                  type="button"
-                  className="fw-icon-btn fw-view-options-trigger"
-                  aria-haspopup="menu"
-                  aria-expanded={expanded}
-                  aria-label={t("fw.pane.gridDensity")}
-                  data-tip={t("fw.pane.gridDensity")}
-                  onClick={onClick}
-                  onKeyDown={onKeyDown}
-                >
-                  <LayoutGrid size={13} aria-hidden="true" />
-                  <ChevronDown size={10} aria-hidden="true" />
-                </button>
-              )}
-              items={[
-                {
-                  key: "density-small",
-                  label: t("fw.pane.viewGridSmall"),
-                  description: t("fw.pane.viewGridSmallHint"),
-                  radio: true,
-                  checked: (tab.gridSize ?? "medium") === "small",
-                  onSelect: () => store.getState().patchTab(paneId, tab.tabId, { gridSize: "small" }),
-                },
-                {
-                  key: "density-medium",
-                  label: t("fw.pane.viewGridMedium"),
-                  description: t("fw.pane.viewGridMediumHint"),
-                  radio: true,
-                  checked: (tab.gridSize ?? "medium") === "medium",
-                  onSelect: () => store.getState().patchTab(paneId, tab.tabId, { gridSize: "medium" }),
-                },
-                {
-                  key: "density-large",
-                  label: t("fw.pane.viewGridLarge"),
-                  description: t("fw.pane.viewGridLargeHint"),
-                  radio: true,
-                  checked: (tab.gridSize ?? "medium") === "large",
-                  onSelect: () => store.getState().patchTab(paneId, tab.tabId, { gridSize: "large" }),
-                },
-              ]}
-            />
-            <DropdownMenu
-              menuLabel={t("fw.sort.menu")}
-              placement="bottom-end"
-              trigger={({ ref, expanded, onClick, onKeyDown }) => (
-                <button
-                  ref={ref}
-                  type="button"
-                  className="fw-icon-btn fw-sort-trigger"
-                  aria-haspopup="menu"
-                  aria-expanded={expanded}
-                  aria-label={t("fw.sort.menu")}
-                  data-tip={t("fw.sort.menu")}
-                  onClick={onClick}
-                  onKeyDown={onKeyDown}
-                >
-                  <ArrowUpDown size={13} aria-hidden="true" />
-                  <ChevronDown size={10} aria-hidden="true" />
-                </button>
-              )}
-              items={[
-                { key: "name", label: t("fw.sort.name"), radio: true, checked: tab.sortField === "name", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "name" }) },
-                { key: "modified", label: t("fw.sort.modified"), radio: true, checked: tab.sortField === "modified", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "modified" }) },
-                { key: "type", label: t("fw.sort.type"), radio: true, checked: tab.sortField === "type", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "type" }) },
-                { key: "size", label: t("fw.sort.size"), radio: true, checked: tab.sortField === "size", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "size" }) },
-                { key: "asc", label: t("fw.sort.asc"), radio: true, checked: tab.sortAsc, onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortAsc: true }) },
-                { key: "desc", label: t("fw.sort.desc"), radio: true, checked: !tab.sortAsc, onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortAsc: false }) },
-              ]}
-            />
-            {/* 窄窗格把两个低频菜单收进一个入口；宽窗格由 CSS 隐藏，不重复占据工具栏。 */}
-            <DropdownMenu
-              menuLabel={t("fw.pane.viewOptions")}
-              placement="bottom-end"
-              trigger={({ ref, expanded, onClick, onKeyDown }) => (
-                <button
-                  ref={ref}
-                  type="button"
-                  className="fw-icon-btn fw-narrow-view-trigger"
-                  aria-haspopup="menu"
-                  aria-expanded={expanded}
-                  aria-label={t("fw.pane.viewOptions")}
-                  data-tip={t("fw.pane.viewOptions")}
-                  onClick={onClick}
-                  onKeyDown={onKeyDown}
-                >
-                  <SlidersHorizontal size={13} aria-hidden="true" />
-                </button>
-              )}
-              items={[
-                {
-                  key: "narrow-density-small",
-                  label: t("fw.pane.viewGridSmall"),
-                  radio: true,
-                  checked: (tab.gridSize ?? "medium") === "small",
-                  onSelect: () => store.getState().patchTab(paneId, tab.tabId, { gridSize: "small" }),
-                },
-                {
-                  key: "narrow-density-medium",
-                  label: t("fw.pane.viewGridMedium"),
-                  radio: true,
-                  checked: (tab.gridSize ?? "medium") === "medium",
-                  onSelect: () => store.getState().patchTab(paneId, tab.tabId, { gridSize: "medium" }),
-                },
-                {
-                  key: "narrow-density-large",
-                  label: t("fw.pane.viewGridLarge"),
-                  radio: true,
-                  checked: (tab.gridSize ?? "medium") === "large",
-                  onSelect: () => store.getState().patchTab(paneId, tab.tabId, { gridSize: "large" }),
-                },
-                { key: "narrow-sep", separator: true },
-                { key: "narrow-sort-name", label: t("fw.sort.name"), radio: true, checked: tab.sortField === "name", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "name" }) },
-                { key: "narrow-sort-modified", label: t("fw.sort.modified"), radio: true, checked: tab.sortField === "modified", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "modified" }) },
-                { key: "narrow-sort-type", label: t("fw.sort.type"), radio: true, checked: tab.sortField === "type", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "type" }) },
-                { key: "narrow-sort-size", label: t("fw.sort.size"), radio: true, checked: tab.sortField === "size", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "size" }) },
-                { key: "narrow-sort-asc", label: t("fw.sort.asc"), radio: true, checked: tab.sortAsc, onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortAsc: true }) },
-                { key: "narrow-sort-desc", label: t("fw.sort.desc"), radio: true, checked: !tab.sortAsc, onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortAsc: false }) },
-              ]}
-            />
+            <PaneDensityMenu paneId={paneId} tab={tab} />
+            <PaneSortMenu paneId={paneId} tab={tab} />
+            <PaneNarrowMenu paneId={paneId} tab={tab} />
           </>
         )}
         <button
@@ -363,52 +239,14 @@ export default function PaneToolbar({
         >
           {tab.showHidden ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}
         </button>
-        <DropdownMenu
-          menuLabel={t("fw.pane.more")}
-          placement="bottom-end"
-          trigger={({ ref, expanded, onClick, onKeyDown }) => (
-            <button
-              ref={ref}
-              type="button"
-              className="fw-icon-btn"
-              aria-haspopup="menu"
-              aria-expanded={expanded}
-              aria-label={t("fw.pane.more")}
-              onClick={onClick}
-              onKeyDown={onKeyDown}
-            >
-              <MoreHorizontal size={14} aria-hidden="true" />
-            </button>
-          )}
-          items={[
-            {
-              key: "browseFolder",
-              label: t("fw.pane.browseFolder"),
-              icon: <FolderOpen size={13} />,
-              onSelect: onBrowseFolder,
-            },
-            {
-              key: "openFolder",
-              label: t("fw.pane.openFolderMore"),
-              icon: <FolderPlus size={13} />,
-              onSelect: () => window.dispatchEvent(new CustomEvent(FW_EVENT.openFolder, { detail: paneId })),
-            },
-            { key: "newDir", label: t("fw.menu.newFolder"), onSelect: () => onCreateTemplate("folder") },
-            { key: "newFile", label: t("fw.menu.newText"), onSelect: () => onCreateTemplate("text") },
-            { key: "newMarkdown", label: t("fw.menu.newMarkdown"), onSelect: () => onCreateTemplate("markdown") },
-            { key: "sep1", separator: true },
-            { key: "dupTab", label: t("fw.tab.duplicate"), onSelect: () => store.getState().duplicateTabInPane(paneId, tab.tabId) },
-            { key: "closeTab", label: t("fw.tab.closeCurrent"), onSelect: () => store.getState().closeTab(paneId, tab.tabId) },
-            { key: "sep2", separator: true },
-            { key: "splitLeft", label: t("fw.pane.splitLeft"), onSelect: () => store.getState().splitPane(paneId, "horizontal", null, "before") },
-            { key: "splitH", label: t("fw.pane.splitRight"), onSelect: () => store.getState().splitPane(paneId, "horizontal") },
-            { key: "splitUp", label: t("fw.pane.splitUp"), onSelect: () => store.getState().splitPane(paneId, "vertical", null, "before") },
-            { key: "splitV", label: t("fw.pane.splitDown"), onSelect: () => store.getState().splitPane(paneId, "vertical") },
-            { key: "swap", label: t("fw.pane.swap"), onSelect: () => store.getState().swapPane(paneId) },
-            { key: "maximize", label: maximized ? t("fw.layout.restoreMax") : t("fw.layout.maximize"), onSelect: () => store.getState().toggleMaximize(paneId), disabled: totalPanes <= 1 },
-            { key: "sep3", separator: true },
-            { key: "closePane", label: t("fw.pane.closeRegion"), disabled: totalPanes <= 1, onSelect: onClosePane },
-          ]}
+        <PaneMoreMenu
+          paneId={paneId}
+          tab={tab}
+          maximized={maximized}
+          totalPanes={totalPanes}
+          onClosePane={onClosePane}
+          onBrowseFolder={onBrowseFolder}
+          onCreateTemplate={onCreateTemplate}
         />
       </div>
 
