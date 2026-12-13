@@ -50,6 +50,8 @@ export {
 export type { GridLayout, GridMetrics } from "./listMetrics";
 export { __resetScrollCache, __scrollCacheForTest, pruneScrollSessions } from "./listScrollCache";
 import { useListScrollRestore, useScrollRange } from "./listScrollRestore";
+import { useListGridColumns } from "./listGridColumns";
+import { useSavedDropReveal } from "./savedDropReveal";
 
 import { useListHeaderResize } from "./listHeaderResize";
 import { useListMarquee } from "./listMarquee";
@@ -221,28 +223,7 @@ export default function FileList({
   const folderTypeLabel = t("fw.inspector.kindFolder");
   const fileTypeLabel = t("fw.inspector.kindFile");
 
-  // 网格按容器宽度计算列数与对称内边距（分栏宽度变化自适应）。
-  useEffect(() => {
-    setGeometryReady(false);
-    const el = containerRef.current;
-    if (!el || viewMode !== "grid") {
-      setGeometryReady(true);
-      onGridColsChange?.(1);
-      return;
-    }
-    const measure = () => {
-      // clientWidth 已排除竖向滚动条；列数与左右对称内边距由 gridLayout 单一计算。
-      const next = gridLayout(el.clientWidth, grid);
-      setLayout(next);
-      onGridColsChange?.(next.cols);
-      setGeometryReady(true);
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [viewMode, onGridColsChange, grid, grid.gap, grid.width]);
-
+  useListGridColumns({ containerRef, viewMode, grid, setLayout, setGeometryReady, onGridColsChange });
   const gridCols = Math.max(1, layout.cols);
   const columns = viewMode === "list" ? 1 : gridCols;
   const rowH = viewMode === "list" ? LIST_ROW_H : grid.height + grid.gap;
@@ -272,29 +253,19 @@ export default function FileList({
     initialScroll,
     onScrollAnchorChange,
   });
-  const dropRevealKeys = useMemo(() => new Set(savedDropPaths?.map(basename)), [savedDropPaths]);
-  const savedDropKeys = useMemo(
-    () => savedDropHighlightPaths ? new Set(savedDropHighlightPaths.map(basename)) : dropRevealKeys,
-    [savedDropHighlightPaths, dropRevealKeys],
-  );
-  const revealedDrop = useRef<readonly string[] | undefined>(undefined);
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el || !savedDropPaths || revealedDrop.current === savedDropPaths || (viewMode === "grid" && !geometryReady)) return;
-    for (let index = 0; index < entries.length; index += 1) {
-      if (!dropRevealKeys.has(entries[index].name)) continue;
-      const row = groupedRows ? groupedRows.entryRows[index] : Math.floor(index / columns);
-      if (row == null || row < 0) continue;
-      const rowTop = groupedRows?.rows[row]?.top ?? row * rowH;
-      const top = rowTop + TOP_PAD + headOffset;
-      if (centerSavedPath || top < el.scrollTop + headOffset || top + rowH > el.scrollTop + el.clientHeight) {
-        el.scrollTop = Math.max(0, rowTop + TOP_PAD - (el.clientHeight - headOffset - rowH) / 2);
-      }
-      revealedDrop.current = savedDropPaths;
-      break;
-    }
-  }, [savedDropPaths, dropRevealKeys, entries, groupedRows, columns, rowH, headOffset, viewMode, geometryReady, centerSavedPath]);
-
+  const { savedDropKeys } = useSavedDropReveal({
+    containerRef,
+    entries,
+    groupedRows,
+    columns,
+    rowH,
+    headOffset,
+    viewMode,
+    geometryReady,
+    savedDropPaths,
+    savedDropHighlightPaths,
+    centerSavedPath,
+  });
   // ── 矩形框选（空白区按下；与行上的文件选择/拖拽互斥）────────────────
   // 候选命中、自动滚动与监听生命周期下沉到 `useListMarquee`；本组件只消费框选矩形与
   // body 的 pointerdown 入口，保持「行内选择/拖拽」与「空白框选」两条手势互斥。
