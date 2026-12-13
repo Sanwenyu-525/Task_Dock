@@ -21,7 +21,7 @@ import {
 } from "./panel/panelLayout";
 // The route is already lazy; its primary pane must be available at the first mount.
 import { TransferConflictDialog } from "./TransferConflictDialog";
-import type { FsTransferDecision } from "../../lib/contracts/models/file-workspace";
+import type {} from "../../lib/contracts/models/file-workspace";
 import {
   lazy,
   Suspense,
@@ -70,27 +70,11 @@ import "./files.css";
 import { useLocale } from "../../hooks/useLocale";
 import { errorMessage } from "../../lib/errors";
 import OpenFolderLocations, { DirRow } from "./OpenFolderLocations";
-import { isLogged, startOperation, startTracedOperation } from "../../lib/diagnostics";
-import { showDeleteJobOutcome, showFileJobOutcome, showFsOpOutcome } from "./fsOpFeedback";
 import {
-  fsCopyJobStart,
-  fsDragOut,
-  fsMoveJobStart,
-  fsDeleteJobStart,
-  fsDeleteVerifiedDuplicates,
   projectFoldersList,
   fsStat,
-  clipboardReadFilesForPaste,
-  shelfDownloadFileToFolder,
-  dragPayloadCommitFolder,
-  shelfDownloadImageToFolder,
   type FsOpReport,
-  type VerifiedDuplicateDeleteGroup,
 } from "../../lib/bridge";
-import {
-  finishFileJob,
-  registerFileJob,
-} from "../../lib/filesWorkspace/fileJobs";
 import { FW_EVENT, type FwEventDetailMap } from "../../lib/filesWorkspace/events";
 import { paneFilterActive } from "../../lib/filesWorkspace/paneSearch";
 import { useMenuTransfer } from "./useMenuTransfer";
@@ -106,20 +90,10 @@ import {
   LAYOUT_PRESETS,
   MAX_TABS_PER_PANE,
   defaultTree,
-  hasPane,
   paneIds,
   type SplitDirection,
 } from "../../lib/filesWorkspace/model";
 import {
-  cancelFwDrag,
-  finishFwDrag,
-  getFwDragState,
-  isFwDragging,
-  moveFwDrag,
-  sameZone,
-  getFwClipboard,
-  setFwClipboard,
-  resolveEffect,
   type FwDropZone,
 } from "../../lib/filesWorkspace/interactions";
 import {
@@ -139,16 +113,9 @@ import { useSettingsStore } from "../../store/useSettingsStore";
 import { useUiStore } from "../../store/useUiStore";
 import { useWorkbenchPageActive } from "../../lib/windowHost";
 import type { OperationPreview, WorkspaceProject } from "../../lib/bridge";
-import { parentOf, basename, normalizePath, samePath } from "../../lib/filesWorkspace/pathUtils";
+import { basename, samePath } from "../../lib/filesWorkspace/pathUtils";
 import { pickFolder, validateFolderPath, type PickFolderResult } from "../../lib/filesWorkspace/folderPicker";
 import {
-  detectTransferConflicts,
-  checkSourcesExist,
-  remainingSourcesAfterTransfer,
-  filterTransferablePaths,
-  pickAutomaticTarget,
-  transferRefreshDirs,
-  type ConflictStrategy,
   type TransferConflict,
   type TransferEffect,
   type TransferTarget,
@@ -175,19 +142,18 @@ import WorkspaceSearchDialog from "./WorkspaceSearchDialog";
 import { buildWorkspaceSearchSources } from "../../lib/filesWorkspace/searchSources";
 import type { ProjectFolderBinding } from "../../lib/filesWorkspace/contracts";
 import WorkspaceFoldersDialog from "./WorkspaceFoldersDialog";
-import DuplicateFinderDialog, { type DuplicateDeleteOutcome } from "./DuplicateFinderDialog";
+import DuplicateFinderDialog, {} from "./DuplicateFinderDialog";
 import OperationPreviewDialog from "./OperationPreviewDialog";
-import {
-  needsRecursivePreview,
-  previewFileOperation,
-  previewRequiresConfirmation,
-} from "../../lib/filesWorkspace/operationPreview";
 const RecycleWorkspaceView = lazy(() => import("./RecycleWorkspaceView"));
 import { pruneScrollSessions } from "./FileList";
 
 import { SplitRender } from "./panel/SplitRender";
 import { usePanelShortcuts } from "./panel/usePanelShortcuts";
 import { useExternalFileDrop } from "./panel/useExternalFileDrop";
+import { usePanelTransfer } from "./panel/usePanelTransfer";
+import { usePanelPasteOps } from "./panel/usePanelPasteOps";
+import { usePanelDragExport } from "./panel/usePanelDragExport";
+import type { PanelTransferDeps } from "./panel/panelTransferTypes";
 
 export { SplitWithDivider } from "./panel/SplitRender";
 
@@ -830,730 +796,62 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   const activeTransferNotices = useRef(new Set<string>());
   const recentTransferNotices = useRef(new Set<string>());
 
-  // ── 应用内拖拽/快速传输共用的真实文件操作 ────────────────────────────
-  const applyFileDrop = useCallback(
-    async (
-      paths: string[],
-      targetDir: string,
-      effect: "copy" | "move",
-      strategy: ConflictStrategy = "rename",
-      decisions?: FsTransferDecision[],
-    ): Promise<FsOpReport | null> => {
-      // 操作 ID 与 trace 由前端生成、Rust 沿用：诊断与任务服务共享同一个 ID；
-      // traceId 贯穿前端 operation → IPC → Rust 异步 worker 诊断事件，只做关联、不参与鉴权。
-      const { operation: op, traceId } = startTracedOperation(
-        "file",
-        effect === "copy" ? "workspace_copy" : "workspace_move",
-        {
-          component: "文件工作区",
-          metadata: { count: paths.length },
-        },
-      );
-      let noticeId: string | undefined;
-      try {
-        op.stage("job");
-        // 后端是标准 fsops 任务：状态、进度与取消全部来自 JobRegistry / 事件；
-        // 外层不再套前端并发槽（它只约束 IPC 发起，约束不到真正在 worker 里执行的任务）。
-        const start = effect === "copy" ? fsCopyJobStart : fsMoveJobStart;
-        const initial = await (async () => {
-          unboundTransferStarts.current += 1;
-          try {
-            const job = decisions
-              ? await start(paths, targetDir, strategy, op.id, traceId, decisions)
-              : await start(paths, targetDir, strategy, op.id, traceId);
-            noticeId = job.id;
-            activeTransferNotices.current.add(job.id);
-            return job;
-          } finally {
-            unboundTransferStarts.current -= 1;
-            if (unboundTransferStarts.current === 0) refreshTransferNotices((value) => value + 1);
-          }
-        })();
-        // 即时快照只反映入队/预检结果：终态失败或取消如实归因；运行中不伪造成功或实时进度，
-        // 业务终态由 Rust 按同一 operation_id 写入权威诊断。
-        if (initial.status === "failed") {
-          op.fail(
-            {
-              code: initial.failures[0]?.code ?? "FS_OP_JOB_FAILED",
-              message: initial.message ?? undefined,
-            },
-            { stage: "job", metadata: { total: initial.total, failed: initial.failed } },
-          );
-        } else if (initial.status === "cancelled" || initial.status === "cancelling") {
-          op.cancel(initial.message ?? undefined);
-        }
-        // 立即登记快照：终态任务（空选择/全部预检失败）不必等 2.5s 轮询。
-        registerFileJob(initial);
-        const { job: final, report } = await finishFileJob(initial.id);
-        invalidateDirs(transferRefreshDirs(paths, targetDir));
-        // 移动成功才清来源选择；取消/部分完成/报告缺失时源仍可能仍在，保留选择。
-        if (effect === "move" && report) {
-          const remaining = new Set(remainingSourcesAfterTransfer(report, paths));
-          store
-            .getState()
-            .removePathsFromSelections(paths.filter((path) => !remaining.has(path)));
-          // R10：目录移动后同步所有标签的 openedPath/path/history（含子路径）。
-          // 一次批量更新 + 一次持久化；文件项无匹配时内部直接返回 0，无副作用。
-          const movedDirs = report.entries
-            .filter((e) => e.status === "ok" && e.target && e.target !== e.source)
-            .map((e) => ({ from: e.source, to: e.target as string }));
-          if (movedDirs.length > 0) store.getState().remapTabPathsBatch(movedDirs);
-        }
-        if (!final) {
-          showFileJobOutcome({ effect, job: null, t, showToast });
-          return null;
-        }
-        if (final.status === "cancelled" || final.status === "cancelling") {
-          showFileJobOutcome({ effect, job: final, t, showToast });
-          return report;
-        }
-        if (report) {
-          // 业务终态由 Rust 写入诊断（同一 operation_id）；这里只把「失败了几项、
-          // 主要原因是什么、下一步去哪里看」讲清楚，不重复上报同一故障。
-          showFsOpOutcome({ effect, report, t, showToast });
-          return report;
-        }
-        // 任务计数已确认，但逐项报告不可读：不得声称全部成功，也不清理任何源。
-        showToast(t("fw.queue.reportUnavailable", {
-          ok: final.ok,
-          failed: final.failed,
-          skipped: final.skipped,
-          remaining: Math.max(0, final.total - final.done),
-        }), { kind: "warning" });
-        return null;
-      } catch (e) {
-        // IPC 抛错已由 invokeCommand 归属（含命令名/错误码）并 markLogged；
-        // 只有未被归属的错误才补一条终态，不重复上报同一故障。
-        if (!isLogged(e as object)) op.fail(e, { stage: "ipc" });
-        showToast(errorMessage(e), { kind: "error" });
-        return null;
-      } finally {
-        if (noticeId) {
-          activeTransferNotices.current.delete(noticeId);
-          recentTransferNotices.current.add(noticeId);
-        }
-        // Keep more than the queue's retained terminal history without an unbounded set.
-        const recent = recentTransferNotices.current;
-        while (recent.size > 128) {
-          const oldest = recent.values().next();
-          if (oldest.done) break;
-          recent.delete(oldest.value);
-        }
-      }
-    },
-    [showToast, store, t],
-  );
+  // 应用内拖拽/快速传输的真实操作集中在三个 hook：执行、粘贴来源、拖出/回收站。
+  // 依赖对象只承载组件状态引用，hook 内部用具体值建依赖数组，因此每次新建对象不改变行为。
+  const transferDeps = {
+    pageActive,
+    previewPending,
+    hydrated,
+    paneTargets,
+    setDropHint,
+    hoverZoneRef,
+    nativeDragOut,
+    setTransferPicker,
+    setConflictPending,
+    setPreviewPending,
+    lastTransferTargetRef,
+    previewSelectionRef,
+    unboundTransferStarts,
+    refreshTransferNotices,
+    activeTransferNotices,
+    recentTransferNotices,
+  } satisfies PanelTransferDeps;
 
-  /**
-   * 统一入口：先检测同名冲突；有冲突只弹一次决策，再执行。
-   * 冲突检测失败时中止（宁可不操作，也不静默按 rename 覆盖用户预期）。
-   */
-  const requestTransfer = useCallback(
-    async (
-      paths: string[],
-      targetDir: string,
-      effect: TransferEffect,
-      after?: (report: FsOpReport | null) => void,
-      validateContext?: () => boolean,
-    ): Promise<FsOpReport | null> => {
-      if (!paths.length) return null;
-      const effective = filterTransferablePaths(paths, targetDir);
-      if (!effective.length) {
-        showToast(t("fw.quick.alreadyHere"), { kind: "info" });
-        return null;
-      }
-      try {
-        // 顶层数量只用于快速放行；含目录时必须先让 Rust 递归预演，避免
-        // 「选择一个包含大量文件的目录」因 paths.length=1 绕过门禁。
-        if (await needsRecursivePreview(effective, effect)) {
-          const preview = await previewFileOperation({ paths: effective, targetDir, effect });
-          if (previewRequiresConfirmation(preview, effect)) {
-            if (validateContext && !validateContext()) return null;
-            setPreviewPending({ preview, paths: effective, targetDir, effect, after, validateContext });
-            return null;
-          }
-        }
-        const conflicts = await detectTransferConflicts(effective, targetDir);
-        if (validateContext && !validateContext()) return null;
-        if (conflicts.length > 0) {
-          setConflictPending({ effect, paths: effective, targetDir, conflicts, after, validateContext });
-          return null;
-        }
-        const report = await applyFileDrop(effective, targetDir, effect);
-        after?.(report);
-        return report;
-      } catch (e) {
-        // 预演/冲突检测失败一律中止，不静默降级为直接执行。
-        showToast(errorMessage(e), { kind: "error" });
-        return null;
-      }
-    },
-    [applyFileDrop, showToast, t],
-  );
+  const {
+    applyFileDrop,
+    requestTransfer,
+    saveWebRemoteInto,
+    commitPayloadInto,
+    confirmPreview,
+    fileActionContextEpoch,
+    dropScopeEpoch,
+    dropPaneEpochs,
+    nextDropPaneEpoch,
+  } = usePanelTransfer(transferDeps);
 
-  /**
-   * 网页图片 → 当前窗格目录。
-   *
-   * 浏览器拖 `<img>` 时常只给 HTML/URL（CDN 地址可能没有扩展名），没有本地文件
-   * 可复制；用户显式拖进窗格即「保存到当前目录」，后端下载一次后按投递语义落盘
-   * （复制 + 同名自动重命名），完成后只失效目标目录的缓存，不整窗格刷新。
-   */
-  const saveWebRemoteInto = useCallback(
-    async (dir: string, url: string, kind: "image" | "file", onSaved?: (entries: { status: string; target?: string | null }[]) => void) => {
-      // 下载有网络耗时：先给一次明确反馈，避免「拖进去没反应」。
-      showToast(t(kind === "image" ? "fw.flash.imageSaving" : "fw.flash.fileSaving"), {
-        kind: "info",
-      });
-      try {
-        const report =
-          kind === "image"
-            ? await shelfDownloadImageToFolder(dir, url)
-            : await shelfDownloadFileToFolder(dir, url);
-        invalidateDirs([dir]);
-        if (report.success > 0) {
-          onSaved?.(report.entries ?? []);
-          showToast(t(kind === "image" ? "fw.flash.imageSaved" : "fw.flash.fileSaved"), {
-            kind: "success",
-          });
-          return;
-        }
-        const failed = report.entries?.find((e) => e.status !== "ok");
-        if (failed?.reason) {
-          showToast(t("fw.error.payloadDropFailed", { message: failed.reason }), {
-            kind: "error",
-          });
-        }
-      } catch (e) {
-        showToast(
-          t(kind === "image" ? "fw.error.imageSaveFailed" : "fw.error.fileSaveFailed", {
-            message: errorMessage(e),
-          }),
-          { kind: "error" },
-        );
-      }
-    },
-    [showToast, t],
-  );
+  const {
+    resolvePasteSource,
+    pasteTargetDir,
+    quickTransfer,
+    openTransferPicker,
+    revealSearchHit,
+    deleteDuplicatePaths,
+  } = usePanelPasteOps({
+    ...transferDeps,
+    requestTransfer,
+    confirmPreview,
+    fileActionContextEpoch,
+    dropPaneEpochs,
+  });
 
-  /**
-   * 图片字节 / 虚拟文件 → 当前窗格目录（会话式，前端不持有字节）。
-   * 会话由提交命令消费，成功后只失效目标目录缓存。
-   */
-  const commitPayloadInto = useCallback(
-    async (dir: string, operationId: string, stagingSkipped: number, onSaved?: (entries: { status: string; target?: string | null }[]) => void) => {
-      try {
-        const report = await dragPayloadCommitFolder(operationId, dir);
-        invalidateDirs([dir]);
-        if (report.success > 0) onSaved?.(report.entries ?? []);
-        if (stagingSkipped > 0) {
-          // 未读到的条目不在提交回执内；不回显可能含有来源路径的失败详情。
-          showToast(t("fw.report.dragStagingPartial", {
-            count: report.success,
-            stagingSkipped,
-            failed: report.failed,
-            partial: report.partial,
-            skipped: report.skipped,
-          }), { kind: "warning" });
-          return;
-        }
-        if (report.success > 0) {
-          showToast(t("fw.flash.payloadSaved", { count: report.success }), {
-            kind: "success",
-          });
-        }
-        if (report.failed > 0 || report.partial > 0) {
-          const failed = report.entries?.find((e) => e.status !== "ok");
-          showToast(
-            failed?.reason
-              ? t("fw.error.payloadDropFailed", { message: failed.reason })
-              : t("fw.error.payloadDropFailedCount", {
-                  count: report.failed + report.partial,
-                }),
-            { kind: "error" },
-          );
-        } else if (report.success === 0 && report.skipped > 0) {
-          showToast(t("fw.report.withSkipped", { count: 0, skipped: report.skipped }), { kind: "info" });
-        }
-      } catch (e) {
-        showToast(t("fw.error.payloadDropFailed", { message: errorMessage(e) }), {
-          kind: "error",
-        });
-      }
-    },
-    [showToast, t],
-  );
-
-  /**
-   * 预演确认（FW-OPS-003）：预演不是执行授权——确认瞬间重新验证磁盘状态，
-   * 后端执行阶段还会再做一次路径与权限校验。
-   * 1) 目标目录仍存在且是目录；2) 源条目仍存在（不完整预演只处理可访问项）；
-   * 3) 重新检测同名冲突（预演时刻的冲突可能已消失/新增）；取消不产生写入。
-   */
-  const confirmPreview = useCallback(() => {
-    const pending = previewPending;
-    if (!pending) return;
-    setPreviewPending(null);
-    const stillCurrent = () => {
-      if (!pending.validateContext || pending.validateContext()) return true;
-      showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
-      return false;
-    };
-    if (!stillCurrent()) return;
-    void (async () => {
-      try {
-        const [targetStat] = await fsStat([pending.targetDir]);
-        if (!stillCurrent()) return;
-        if (!targetStat?.exists || targetStat.kind !== "dir") {
-          showToast(t("fw.transfer.targetMissing", { path: pending.targetDir }), { kind: "error" });
-          return;
-        }
-        let paths = pending.paths;
-        if (!pending.preview.complete) {
-          // 用户已勾选「只处理可访问项」：剔除预演时无法统计的源，绝不带上未知状态执行。
-          const inaccessible = new Set(
-            pending.preview.inaccessible.map((p) => normalizePath(p).toLowerCase()),
-          );
-          paths = paths.filter((p) => !inaccessible.has(normalizePath(p).toLowerCase()));
-        }
-        const { existing, vanished } = await checkSourcesExist(paths);
-        if (!existing.length) {
-          showToast(t("fw.transfer.sourcesVanishedAll"), { kind: "warning" });
-          return;
-        }
-        if (vanished.length > 0) {
-          showToast(t("fw.transfer.sourcesVanished", { count: vanished.length }), { kind: "warning" });
-        }
-        if (!stillCurrent()) return;
-        const conflicts = await detectTransferConflicts(existing, pending.targetDir);
-        if (!stillCurrent()) return;
-        if (conflicts.length > 0) {
-          setConflictPending({
-            effect: pending.effect,
-            paths: existing,
-            targetDir: pending.targetDir,
-            conflicts,
-            after: pending.after,
-            validateContext: pending.validateContext,
-          });
-          return;
-        }
-        const report = await applyFileDrop(existing, pending.targetDir, pending.effect);
-        pending.after?.(report);
-      } catch (e) {
-        showToast(errorMessage(e), { kind: "error" });
-      }
-    })();
-  }, [applyFileDrop, previewPending, showToast, t]);
-
-  /**
-   * 双来源粘贴统一入口（FW-FILE-005，架构 §2.5.1）：内部 fwClipboard 与系统 CF_HDROP
-   * 做最近写入判断。返回是否确实发起了一次粘贴；无可粘贴时返回 false，
-   * 键盘层据此不拦截默认行为。系统来源恒为复制语义（不读 Preferred DropEffect）。
-   */
-  const resolvePasteSource = useCallback(
-    async (targetDir: string, validateContext?: () => boolean): Promise<boolean> => {
-      if (!targetDir || (validateContext && !validateContext())) return false;
-      const clip = getFwClipboard();
-      // 系统侧只在用户主动粘贴时读取（无事件/无轮询）；读不到/非文件载荷/IPC 异常都按 null。
-      let sys: Awaited<ReturnType<typeof clipboardReadFilesForPaste>> = null;
-      try {
-        sys = await clipboardReadFilesForPaste();
-      } catch {
-        sys = null;
-      }
-      if (validateContext && !validateContext()) return false;
-      // 序列号未变（或未知/系统读不到）→ 内部优先；系统序列号已变且当前为
-      // CF_HDROP → 系统新内容优先（已知窄窗口竞态已在架构 §2.5.1 登记）。
-      const systemWins =
-        sys !== null &&
-        (!clip?.paths.length ||
-          (clip.sysSeqAtSet !== undefined && sys.sequence !== clip.sysSeqAtSet));
-      if (sys && systemWins) {
-        await requestTransfer(sys.files, targetDir, "copy", undefined, validateContext);
-        return true;
-      }
-      if (clip?.paths.length) {
-        // 剪切语义（P0）：失败不静默清空；after 只保留未完成项，并继承同一 sysSeqAtSet
-        // （载荷没变，序列号口径也不变）。
-        const after =
-          clip.mode === "cut"
-            ? (report: FsOpReport | null) => {
-                // 旧任务只可收尾原剪切板，不能清除后来的复制或剪切。
-                if (getFwClipboard()?.paths !== clip.paths) return;
-                const pending = remainingSourcesAfterTransfer(report, clip.paths);
-                setFwClipboard(
-                  pending.length
-                    ? {
-                        mode: "cut",
-                        paths: pending,
-                        sourcePaneId: clip.sourcePaneId,
-                        sysSeqAtSet: clip.sysSeqAtSet,
-                      }
-                    : null,
-                );
-              }
-            : undefined;
-        await requestTransfer(clip.paths, targetDir, clip.mode === "copy" ? "copy" : "move", after, validateContext);
-        return true;
-      }
-      return false;
-    },
-    [requestTransfer],
-  );
-
-  /**
-   * Ctrl+V 粘贴目标（FW-FILE-003 扩展）：恰好选中一个文件夹 → 该文件夹完整路径；
-   * 否则当前标签目录。不从未知多选推测目标。
-   */
-  const pasteTargetDir = useCallback(
-    async (paneId: string, tabPath: string, selection: readonly string[]): Promise<string | null> => {
-      if (selection.length === 1) {
-        const path = selection[0];
-        const snapshot = previewSelectionRef.current;
-        const expectedDirectory = snapshot?.paneId === paneId && samePath(snapshot.dir, tabPath) &&
-          snapshot.entries.some((entry) => entry.name === basename(path) && entry.kind === "dir");
-        const [stat] = await fsStat([path]).catch(() => []);
-        // 失效/不可读的选中项不能当成普通文件，尤其不能把剪切改投父目录。
-        if (!stat?.exists || (expectedDirectory && stat.kind !== "dir")) return null;
-        if (stat.kind === "dir") return path;
-      }
-      return tabPath;
-    },
-    [],
-  );
-
-  const fileActionContextEpoch = useRef(0);
-  const dropScopeEpoch = useRef(0);
-  const dropPaneEpochs = useRef(new Map<string, number>());
-  const nextDropPaneEpoch = useRef(0);
-  const openTransferPicker = useCallback((pending: { effect: TransferEffect; paths: string[]; sourcePaneId: string }) => {
-    setTransferPicker({ ...pending, epoch: fileActionContextEpoch.current });
-  }, []);
-
-  // 窗格空白/文件夹「粘贴」只派发目标目录；来源决策、执行、进度与剪切板收尾
-  // 统一留在面板，不让 FilePane 维护第二套复制/移动 IPC 流程。
-  useEffect(() => {
-    const onTransferTo = (e: Event) => {
-      const detail = (e as CustomEvent<{ targetDir?: string }>).detail;
-      if (!pageActive || !hydrated || !detail?.targetDir) return;
-      const epoch = fileActionContextEpoch.current;
-      void resolvePasteSource(detail.targetDir, () => fileActionContextEpoch.current === epoch);
-    };
-    window.addEventListener(FW_EVENT.transferTo, onTransferTo);
-    return () => window.removeEventListener(FW_EVENT.transferTo, onTransferTo);
-  }, [hydrated, pageActive, resolvePasteSource]);
-
-  const revealSearchHit = useCallback(
-    (paneId: string, dirPath: string, filePath: string) => {
-      const s = store.getState();
-      // 项目/收藏来源不是真实窗格：定位时落到当前活动窗格，绝不新建窗格或伪造 ID。
-      const targetPaneId = hasPane(s.tree, paneId) ? paneId : s.activePaneId;
-      s.setActivePane(targetPaneId);
-      const opened = s.openInPane(targetPaneId, dirPath, "replace");
-      if (opened) s.setSelection(targetPaneId, [filePath]);
-      else showToast(t("fw.search.revealFailed"), { kind: "error" });
-    },
-    [showToast, store, t],
-  );
-
-  /** 重复文件对话框的删除出口：只在服务端重新哈希通过后走回收站。 */
-  const deleteDuplicatePaths = useCallback(
-    async (groups: VerifiedDuplicateDeleteGroup[]): Promise<DuplicateDeleteOutcome> => {
-      const paths = groups.flatMap((group) => group.deletePaths);
-      if (!paths.length) return { ok: 0, failed: 0, failedPaths: [] };
-      const dirs = [...new Set(paths.map((path) => parentOf(path)).filter(Boolean))] as string[];
-      const op = startOperation("file", "workspace_delete_duplicates", {
-        component: "文件工作区",
-        metadata: { groups: groups.length, count: paths.length },
-      });
-      try {
-        op.stage("ipc");
-        // 后端是标准 fsops 任务：唯一权威状态与逐项报告都来自 JobRegistry。
-        // 不再写本地队列（否则同一任务会在任务条重复出现），也不再套前端并发槽。
-        const snapshot = await fsDeleteVerifiedDuplicates(groups, op.id);
-        registerFileJob(snapshot);
-        const { job, report } = await finishFileJob(snapshot.id);
-        invalidateDirs(dirs);
-        // 与右键/键盘/垃圾桶同一结果语义：成功判定、失败原因与剩余项口径一致。
-        const { outcome, succeeded } = showDeleteJobOutcome({
-          effect: "deleteRecycle",
-          job,
-          report,
-          requestedPaths: paths,
-          t,
-          showToast,
-        });
-        const failedPaths = paths.filter((path) => !succeeded.includes(path));
-        if (outcome === "ok") op.success({ metadata: { total: snapshot.total } });
-        else {
-          op.fail(
-            {
-              code: job?.failures[0]?.code ?? "FS_OP_CANCELLED",
-              message: t("fw.queue.unfinished"),
-            },
-            { stage: "job", severity: "WARN" },
-          );
-        }
-        return { ok: succeeded.length, failed: failedPaths.length, failedPaths };
-      } catch (e) {
-        if (!isLogged(e as object)) op.fail(e, { stage: "ipc" });
-        showToast(errorMessage(e), { kind: "error" });
-        return { ok: 0, failed: paths.length, failedPaths: paths };
-      }
-    },
-    [showToast, t],
-  );
-
-  /** F5/F6 与快速按钮共用：两窗格直接另一个；多窗格优先上次目标；否则弹选择器。 */
-  const quickTransfer = useCallback(
-    (effect: TransferEffect) => {
-      const s = store.getState();
-      const paneId = s.activePaneId;
-      const selection = s.selection[paneId]?.paths ?? [];
-      if (!selection.length) {
-        showToast(t("fw.quick.noSelection"), { kind: "info" });
-        return;
-      }
-      const targets = paneTargets.filter((target) => target.paneId !== paneId);
-      if (!targets.length) {
-        showToast(t("fw.quick.noTarget"), { kind: "info" });
-        return;
-      }
-      const decided = pickAutomaticTarget({
-        sourcePaneId: paneId,
-        paneIds: targets.map((target) => target.paneId),
-        lastTargetPaneId: lastTransferTargetRef.current,
-      });
-      if (decided.needsPicker || !decided.paneId) {
-        openTransferPicker({ effect, paths: [...selection], sourcePaneId: paneId });
-        return;
-      }
-      const target = targets.find((item) => item.paneId === decided.paneId);
-      if (!target) {
-        openTransferPicker({ effect, paths: [...selection], sourcePaneId: paneId });
-        return;
-      }
-      const epoch = fileActionContextEpoch.current;
-      const targetEpoch = dropPaneEpochs.current.get(target.paneId);
-      const targetTabId = s.panes[target.paneId]?.activeTabId;
-      const isCurrent = () => {
-        const pane = store.getState().panes[target.paneId];
-        const tab = pane?.tabs.find((item) => item.tabId === pane.activeTabId);
-        return fileActionContextEpoch.current === epoch &&
-          dropPaneEpochs.current.get(target.paneId) === targetEpoch &&
-          Boolean(tab && tab.tabId === targetTabId && samePath(tab.path, target.dir));
-      };
-      if (!isCurrent()) return;
-      lastTransferTargetRef.current = target.paneId;
-      void requestTransfer(selection, target.dir, effect, undefined, isCurrent);
-    },
-    [openTransferPicker, paneTargets, requestTransfer, showToast, store, t],
-  );
-
-  /** 垃圾桶落点：与右键/工具栏删除同一任务服务，语义固定为「移入回收站」。 */
-  const recycleDroppedFiles = useCallback(
-    (paths: string[]) => {
-      const unique = [...new Set(paths.filter(Boolean))];
-      if (!unique.length) return;
-      void (async () => {
-        const op = startOperation("file", "workspace_delete", {
-          component: "文件工作区",
-          metadata: { count: unique.length, permanent: false, via: "trash-drop" },
-        });
-        try {
-          op.stage("job");
-          const job = await fsDeleteJobStart(unique, false, op.id);
-          registerFileJob(job);
-          const { job: final, report } = await finishFileJob(job.id);
-          invalidateDirs([...new Set(unique.map((path) => parentOf(path)).filter(Boolean))] as string[]);
-          const { outcome, succeeded } = showDeleteJobOutcome({
-            effect: "deleteRecycle",
-            job: final,
-            report,
-            requestedPaths: unique,
-            t,
-            showToast,
-          });
-          // 垃圾桶与右键/键盘同一收尾：取消、部分失败、报告缺失都保留失败项选择。
-          store.getState().removePathsFromSelections(succeeded);
-          if (outcome === "ok") op.success({ metadata: { total: job.total } });
-          else {
-            op.fail(
-              {
-                code: final?.failures[0]?.code ?? "FS_OP_CANCELLED",
-                message: t("fw.queue.unfinished"),
-              },
-              { stage: "job", severity: "WARN" },
-            );
-          }
-        } catch (e) {
-          showToast(errorMessage(e), { kind: "error" });
-          op.fail(e, { stage: "job", severity: "ERROR" });
-        }
-      })();
-    },
-    [showToast, store, t],
-  );
-
-
-
-  useEffect(() => {
-    const clearHints = () => {
-      hoverZoneRef.current = null;
-      setDropHint(null);
-    };
-    const onMove = (e: PointerEvent) => {
-      // WebView2 在松开左键前保留鼠标捕获，pointerleave 可能来得太晚。
-      if (e.clientX < 0 || e.clientY < 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight) {
-        startNativeDragOut(e);
-        return;
-      }
-      // 协调器唯一坐标入口（P0：旧实现坐标只在拖拽起点写入，hover 永远冻结）。
-      moveFwDrag(e.clientX, e.clientY, e);
-    };
-    const onUp = () => {
-      if (!isFwDragging()) return;
-      const st = getFwDragState();
-      const zone = st.hover;
-      const payload = st.payload;
-      finishFwDrag();
-      clearHints();
-      if (!zone || !payload) return;
-      const s = store.getState();
-      if (payload.kind === "pane") {
-        // 布局编辑模式：区域交换就是两个叶节点换位置——不新建窗格、不搬标签、
-        // 不触发任何文件系统操作（标签仍属于原窗格 ID，导航状态原样保留）。
-        if (zone.type === "pane-swap" && zone.paneId !== payload.fromPaneId) {
-          if (s.swapPanes(payload.fromPaneId, zone.paneId)) {
-            showToast(t("fw.drag.swapped"), { kind: "success" });
-          }
-        }
-        return;
-      }
-      if (payload.kind === "tabs") {
-        if (zone.type === "edge") {
-          // 四方向分栏：左/上 = 前侧插入（树顺序必须与视觉一致，P0）。
-          const direction: SplitDirection = zone.edge === "left" || zone.edge === "right" ? "horizontal" : "vertical";
-          const side = zone.edge === "left" || zone.edge === "top" ? "before" : "after";
-          if (!s.extractTabToPane(payload.tabIds[0], payload.fromPaneId, zone.paneId, direction, side)) {
-            showToast(t("fw.drag.failed"), { kind: "warning" });
-          }
-        } else if (zone.type === "center") {
-          if (zone.paneId === payload.fromPaneId) return;
-          s.moveTabToPane(payload.tabIds[0], payload.fromPaneId, zone.paneId);
-        } else if (zone.type === "tabbar") {
-          if (zone.paneId === payload.fromPaneId) {
-            const tabs = s.panes[payload.fromPaneId]?.tabs ?? [];
-            const curIdx = tabs.findIndex((x) => x.tabId === payload.tabIds[0]);
-            let to = zone.index;
-            if (curIdx >= 0 && to > curIdx) to -= 1;
-            if (curIdx >= 0 && to !== curIdx) s.reorderTab(payload.fromPaneId, curIdx, to);
-          } else {
-            s.moveTabToPane(payload.tabIds[0], payload.fromPaneId, zone.paneId, zone.index);
-          }
-        }
-        return;
-      }
-      // files：垃圾桶只接受文件拖拽，直接走回收站删除任务，不进入目录复制/移动。
-      if (zone.type === "trash") {
-        recycleDroppedFiles(payload.paths);
-        return;
-      }
-      // files：center 自带 dir（组件层已按最新坐标解析）。
-      const targetDir =
-        zone.type === "folder"
-          ? zone.path
-          : zone.type === "center"
-            ? zone.dir
-            : null;
-      if (!targetDir) return;
-      const effect = resolveEffect(payload, targetDir, st.modifiers);
-      void requestTransfer(payload.paths, targetDir, effect === "copy" ? "copy" : "move");
-    };
-    // 取消通道：Escape / pointercancel / 窗口失焦 / 卸载。
-    // 取消绝不执行文件操作（P0：防误移动）。
-    const onCancel = () => {
-      if (!isFwDragging()) return;
-      cancelFwDrag();
-      clearHints();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isFwDragging()) {
-        e.preventDefault();
-        // 拖拽取消必须先消费 Escape：主键盘处理器还在同一 window 上监听，
-        // 否则会继续执行「Escape 清空选择」，把取消拖拽误当成取消选择。
-        e.stopImmediatePropagation();
-        onCancel();
-        return;
-      }
-      // 按住不动按 Ctrl/Shift 也要即时刷新效果（Explorer 语义）。
-      if (isFwDragging() && (e.key === "Control" || e.key === "Shift")) {
-        moveFwDrag(undefined, undefined, e);
-      }
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (isFwDragging() && (e.key === "Control" || e.key === "Shift")) {
-        moveFwDrag(undefined, undefined, e);
-      }
-    };
-    const startNativeDragOut = (e: PointerEvent) => {
-      if (!isFwDragging()) return;
-      const { payload } = getFwDragState();
-      onCancel();
-      if (payload?.kind !== "files" || e.pointerType !== "mouse" || !(e.buttons & 1) || nativeDragOut.current) return;
-      nativeDragOut.current = true;
-      void fsDragOut(payload.paths)
-        .catch((error) => showToast(errorMessage(error), { kind: "error" }))
-        .finally(() => { nativeDragOut.current = false; });
-    };
-    const onLeaveDoc = (e: PointerEvent) => {
-      if (!e.relatedTarget) startNativeDragOut(e);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onCancel);
-    window.addEventListener("blur", onCancel);
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("keyup", onKeyUp);
-    document.addEventListener("pointerleave", onLeaveDoc);
-    return () => {
-      if (isFwDragging()) cancelFwDrag();
-      clearHints();
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onCancel);
-      window.removeEventListener("blur", onCancel);
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("keyup", onKeyUp);
-      document.removeEventListener("pointerleave", onLeaveDoc);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recycleDroppedFiles, requestTransfer, store]);
-
-  // hover zone 上报（来自各 Pane）：仅变化时 setState（拖拽中每帧 emit 不再牵动整树）。
-  const onHoverZone = useCallback((zone: FwDropZone | null) => {
-    if (sameZone(zone, hoverZoneRef.current)) return;
-    hoverZoneRef.current = zone;
-    setDropHint(zone);
-  }, []);
-
-  /** 目录校验失败 → 同一份可读文案（对话框行内与 toast 共用，R2 增加分类原因）。 */
-  const pickFailureText = useCallback((result: Extract<PickFolderResult, { status: "invalid" }>): string => {
-    switch (result.reason) {
-      case "notFound":
-        return t("fw.pick.notFound", { path: result.path });
-      case "notDir":
-        return t("fw.pick.notDir", { path: result.path });
-      case "denied":
-        return t("fw.pick.denied", { path: result.path });
-      case "unreachable":
-        return t("fw.pick.unreachable", { path: result.path });
-      case "invalid":
-        return t("fw.pick.invalidPath", { path: result.path });
-      default:
-        return t("fw.pick.unreadable", { path: result.path, error: result.message ?? "" });
-    }
-  }, [t]);
+  const { onHoverZone, pickFailureText } = usePanelDragExport({
+    ...transferDeps,
+    requestTransfer,
+    fileActionContextEpoch,
+    dropScopeEpoch,
+    dropPaneEpochs,
+    nextDropPaneEpoch,
+  });
 
   // 外部 OS 拖入的仲裁认领与落点解析集中到 hook（行为不变）。
   useExternalFileDrop({
