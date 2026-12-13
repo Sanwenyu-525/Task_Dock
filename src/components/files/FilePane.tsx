@@ -17,7 +17,6 @@ import {
 } from "react";
 import {
   ArrowLeftRight,
-  Plus,
   RotateCcw,
   X,
   Eye,
@@ -37,7 +36,6 @@ import {
 } from "lucide-react";
 
 import DropdownMenu from "../ui/DropdownMenu";
-import { Dialog } from "../ui/Dialog";
 import Spinner from "../ui/Spinner";
 import FileList from "./FileList";
 import FileArchiveDialog from "./FileArchiveDialog";
@@ -164,6 +162,7 @@ import PaneDeleteConfirm from "./pane/PaneDeleteConfirm";
 import PaneEmptyState from "./pane/PaneEmptyState";
 import PaneAddressBar from "./pane/PaneAddressBar";
 import PaneToolbar from "./pane/PaneToolbar";
+import PaneHeader, { PaneClosePrompt } from "./pane/PaneHeader";
 import PanePropsDialog from "./pane/PanePropsDialog";
 import PaneSelectionDialog from "./pane/PaneSelectionDialog";
 
@@ -2251,103 +2250,25 @@ export default function FilePane({
   );
 
   const paneHeader = (
-    <div className="fw-pane-header">
-      <div className="fw-pane-tabbar" ref={tabbarRef} role="tablist" aria-label={t("fw.tabs.aria")}>
-        {pane.tabs.map(renderTab)}
-        {dirPath && (
-          <button
-            type="button"
-            className="fw-tab-add"
-            aria-label={t("fw.tab.new")}
-            data-tip={t("fw.tab.new")}
-            onClick={() => window.dispatchEvent(new CustomEvent(FW_EVENT.openFolder, { detail: paneId }))}
-          >
-            <Plus size={13} aria-hidden="true" />
-          </button>
-        )}
-      </div>
-      <div className="fw-pane-tabbar-actions">
-        {pane.tabs.length === 0 && (
-          <DropdownMenu
-            menuLabel={t("fw.pane.more")}
-            placement="bottom-end"
-            trigger={({ ref, expanded, onClick, onKeyDown }) => (
-              <button
-                ref={ref}
-                type="button"
-                className="fw-icon-btn"
-                aria-haspopup="menu"
-                aria-expanded={expanded}
-                aria-label={t("fw.pane.more")}
-                data-tip={t("fw.pane.more")}
-                onClick={onClick}
-                onKeyDown={onKeyDown}
-              >
-                <MoreHorizontal size={14} aria-hidden="true" />
-              </button>
-            )}
-            items={emptyPaneMenuItems}
-          />
-        )}
-        <button
-          type="button"
-          className="fw-icon-btn"
-          aria-label={t("fw.pane.close")}
-          data-tip={t(totalPanes <= 1 ? "fw.pane.closeLast" : "fw.pane.close")}
-          disabled={totalPanes <= 1}
-          onClick={requestClosePane}
-        >
-          <X size={13} aria-hidden="true" />
-        </button>
-      </div>
-    </div>
+    <PaneHeader
+      paneId={paneId}
+      dirPath={dirPath}
+      tabbarRef={tabbarRef}
+      tabNodes={pane.tabs.map(renderTab)}
+      hasTabs={pane.tabs.length > 0}
+      emptyMenuItems={emptyPaneMenuItems}
+      totalPanes={totalPanes}
+      onClosePane={requestClosePane}
+    />
   );
 
   const closePaneDialog = (
-    <Dialog
-      open={closePrompt !== null}
-      onClose={() => setClosePrompt(null)}
-      title={t("fw.dialog.closePaneTitle")}
-      size="sm"
-      ariaLabel={t("fw.dialog.closePaneTitle")}
-      footer={
-        <>
-          <button type="button" className="btn" onClick={() => resolveClosePrompt("stash")}>
-            {t("fw.dialog.closePaneStash", { count: closePrompt?.unplaced.length ?? 0 })}
-          </button>
-          <button type="button" className="btn danger" onClick={() => resolveClosePrompt("discard")}>
-            {t("fw.dialog.closePaneDiscard")}
-          </button>
-          <button type="button" className="btn" onClick={() => setClosePrompt(null)}>
-            {t("common.cancel")}
-          </button>
-        </>
-      }
-    >
-      {closePrompt && (
-        <div className="fw-close-prompt">
-          <p>
-            {t("fw.dialog.closePaneBody", {
-              count: closePrompt.tabs.length,
-              max: closePrompt.capacity,
-              unplaced: closePrompt.unplaced.length,
-            })}
-          </p>
-          <ul className="fw-tab-list">
-            {closePrompt.tabs.map((item) => (
-              <li key={item.tabId} title={item.path}>
-                {tabTitle(item)}
-              </li>
-            ))}
-          </ul>
-          {closePrompt.unplaced.length > 0 && (
-            <p className="fw-close-warn">
-              {t("fw.dialog.closePaneUnplaced", { count: closePrompt.unplaced.length })}
-            </p>
-          )}
-        </div>
-      )}
-    </Dialog>
+    <PaneClosePrompt
+      prompt={closePrompt}
+      onStash={() => resolveClosePrompt("stash")}
+      onDiscard={() => resolveClosePrompt("discard")}
+      onCancel={() => setClosePrompt(null)}
+    />
   );
 
   // ── 空窗格（未打开目录）─────────────────────────────────────────────
