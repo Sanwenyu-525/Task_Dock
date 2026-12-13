@@ -10,9 +10,9 @@
 //!    「恢复已保存几何 / 原生区域」边界换算，绝不把两者混用（历史缺陷根因）。
 //! 2. **可用区而不是分辨率**：以 `Monitor::work_area()`（已扣除任务栏）为准，
 //!    并留出 `WORK_AREA_MARGIN` 安全边，避免窗口贴边后被任务栏/圆角裁掉。
-//! 3. **小屏降级而不是突破屏幕**：可用区不足 960×600 时最小尺寸跟着降到可用区，
-//!    但不低于 720×480 的布局下限；再小的屏幕直接等于可用区（宁可让响应式布局
-//!    接管，也不能让窗口开不出来）。
+//! 3. **小屏降级而不是突破屏幕**：高度可用区不足时跟随可用区（不低于 480 的布局下限）；
+//!    宽度不再接受 960 以下——工作台窗口创建、跨屏重算与几何恢复都以
+//!    `WORKBENCH_MIN_WIDTH` 硬约束，极小屏不在支持与验收范围内。
 //!
 //! 这里只回答「窗口多大」，不回答「内容怎么排」——内容响应式见
 //! `docs/window-size-spec.md`（按内容容器宽度响应）。
@@ -27,18 +27,17 @@ pub const WORKBENCH_DEFAULT_HEIGHT: f64 = 760.0;
 /// 与「导航 200 + 主内容」两栏在该宽度下均有可用空间。
 pub const WORKBENCH_MIN_WIDTH: f64 = 960.0;
 pub const WORKBENCH_MIN_HEIGHT: f64 = 600.0;
-/// 屏幕可用区不足时的布局下限（DIP）。
+/// 工作台宽度硬下限（DIP），与 [`WORKBENCH_MIN_WIDTH`] 对齐。
 ///
-/// 只作规范口径（`docs/window-size-spec.md` §3 与前端 `WINDOW_METRICS.workbench.floor`
-/// 对齐用），**不作为窗口硬下限**：可用区本身小于它时（640×480 远程桌面），
-/// 取下限会让窗口大于屏幕、反而开不出来，这种情况交给内容响应式接管。
+/// 2026-12-05 产品决策：960 以下不再作为工作台支持/验收范围。窗口创建、
+/// 跨屏重算与几何恢复都以该值约束宽度，不随小屏可用区回退；高度仍按可用区降级。
 #[allow(dead_code)]
-pub const WORKBENCH_FLOOR_WIDTH: f64 = 720.0;
+pub const WORKBENCH_FLOOR_WIDTH: f64 = 960.0;
 #[allow(dead_code)]
 pub const WORKBENCH_FLOOR_HEIGHT: f64 = 480.0;
 /// 窗口仍能被原生系统识别、拖动与缩放的原始可操作下限（DIP）。
 ///
-/// 与 `WORKBENCH_FLOOR_*`（720×480 三栏布局可读底线）不同：这里只保证「窗口开得出来、
+/// 与 `WORKBENCH_FLOOR_*`（960×480 三栏布局底线）不同：这里只保证「窗口开得出来、
 /// 抓得到边」。仅在可用区允许时生效——可用区本身小于它时以可用区为准，绝不抬高窗口
 /// 越过屏幕。取值待极小远程桌面真机复核。
 const OPERABLE_MIN_WIDTH: f64 = 240.0;
@@ -165,8 +164,9 @@ pub fn plan_for_area(area: Option<(f64, f64)>) -> WindowPlan {
 
 /// `standard` 在 `usable` 之内就取标准值，否则取可用区。
 ///
-/// 不把 `WORKBENCH_FLOOR_*` 作为硬下限：可用区本身小于下限时（如 640×480 远程桌面），
-/// 取下限会让窗口大于屏幕、反而开不出来；这种情况交给内容响应式接管。
+/// 这里只生成内部尺寸计划，不把 `WORKBENCH_FLOOR_*` 当硬下限；工作台窗口创建、
+/// 跨屏重算与几何恢复会在外层强制 960 宽度。极小可用区（如 640×480 远程桌面）
+/// 仍保证窗口能创建，但不属于产品支持范围。
 fn clamp_floor(standard: f64, usable: f64) -> f64 {
     if usable >= standard {
         standard
@@ -214,7 +214,10 @@ pub fn plan_for_window<R: Runtime>(win: &WebviewWindow<R>) -> WindowPlan {
 pub fn apply_window_metrics<R: Runtime>(win: &WebviewWindow<R>) {
     let available = current_work_area(win);
     let plan = plan_for_area(available);
-    let _ = win.set_min_size(Some(plan.min_logical()));
+    // 工作台宽度 960 是产品级硬下限：不仅创建时生效，跨显示器/DPI 重算也不能
+    // 把 `min_inner_size` 重置回小屏兜底值。
+    let floor_width = plan.min.width.max(WORKBENCH_MIN_WIDTH);
+    let _ = win.set_min_size(Some(LogicalSize::new(floor_width, plan.min.height)));
 
     let Ok(size) = win.inner_size() else {
         return;
@@ -223,27 +226,26 @@ pub fn apply_window_metrics<R: Runtime>(win: &WebviewWindow<R>) {
     let current = SizePlan::from_physical(size.width, size.height, scale);
     let Some((area_w, area_h)) = available else {
         // 没有可用区信息时只保证不违反最小尺寸。
-        if current.width + 0.5 < plan.min.width || current.height + 0.5 < plan.min.height {
+        if current.width + 0.5 < floor_width || current.height + 0.5 < plan.min.height {
             let _ = win.set_size(LogicalSize::new(
-                current.width.max(plan.min.width),
+                current.width.max(floor_width),
                 current.height.max(plan.min.height),
             ));
         }
         return;
     };
     // 上限与 `plan_for_area` 同一口径：扣边可用区（至少 1 DIP 且不超过真实工作区），
-    // 且不小于最小尺寸。旧实现 `(area - 24).max(plan.min)` 在可用区小于最小时
-    // 把上限抬过真实工作区。
+    // 且不小于最小尺寸。960 以下屏幕不在支持范围内，仍保持宽度下限。
     let usable_w = (area_w - WORK_AREA_MARGIN * 2.0)
         .max(1.0)
         .min(area_w)
-        .max(plan.min.width);
+        .max(floor_width);
     let usable_h = (area_h - WORK_AREA_MARGIN * 2.0)
         .max(1.0)
         .min(area_h)
         .max(plan.min.height);
 
-    let target_w = current.width.clamp(plan.min.width, usable_w);
+    let target_w = current.width.clamp(floor_width, usable_w);
     let target_h = current.height.clamp(plan.min.height, usable_h);
     if (target_w - current.width).abs() > 0.5 || (target_h - current.height).abs() > 0.5 {
         let _ = win.set_size(LogicalSize::new(target_w.round(), target_h.round()));

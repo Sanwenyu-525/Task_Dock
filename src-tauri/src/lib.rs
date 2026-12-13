@@ -56,6 +56,7 @@ pub mod tab_hint;
 pub mod tab_popups;
 pub mod task_analytics;
 pub mod transfer;
+mod ui_design;
 pub mod user_preferences;
 mod widget_windows;
 mod window_cursor;
@@ -831,6 +832,9 @@ pub fn run() {
             // 2) 周期把过期 running 收敛为 interrupted（CLI 异常退出不再依赖重启）。
             agent_access::operations::start_runtime(db.clone(), true);
             handle.manage(db.clone());
+            let design_store = Arc::new(ui_design::DesignStore::new(&data_dir));
+            handle.manage(design_store.clone());
+            ui_design::preview_lifecycle::spawn_maintenance(design_store);
             // 统一音频通知服务（TTS 合成 + 本地缓存）：
             // 缓存目录走 app_cache_dir/audio/tts（验收/便携模式随 TASK_DOCK_DATA_DIR 隔离），
             // 启动时不初始化 WinRT 引擎；只有实际播报/预生成时才合成。
@@ -1280,7 +1284,7 @@ pub fn run() {
             // 关闭/端口变更/应用退出都会让监听循环在 2s 内退出，不留下悬挂任务。
             {
                 let files_root = data_dir.join("mobile_files");
-                // 上次进程遗留的半成品上传不可恢复：清理记录与 tmp 分块。
+                // 对账完成日志和已改名的文件；保留可按任务键继续的上传，清理旧协议半成品。
                 match mobile_sync::files::recover_pending(&db, &files_root) {
                     Ok(0) => {}
                     Ok(count) => tracing::info!("手机文件互传：清理 {} 条未完成上传", count),
@@ -1600,6 +1604,7 @@ pub fn run() {
             commands::resource_cleanup::resource_process_diagnostics,
             commands::resource_cleanup::resource_disk_usage,
             commands::resource_cleanup::resource_disk_analyze,
+            commands::resource_cleanup::resource_disk_cancel,
             commands::resource_cleanup::resource_junk_preview,
             commands::resource_cleanup::resource_junk_execute,
             commands::resource_cleanup::resource_memory_catalog,
@@ -1707,6 +1712,15 @@ pub fn run() {
             commands::navigation::nav_update_target,
             commands::navigation::nav_delete_target,
             commands::navigation::nav_website_favicon,
+            commands::navigation::nav_update_url,
+            commands::navigation::nav_browser_groups_list,
+            commands::navigation::nav_browser_group_create,
+            commands::navigation::nav_browser_group_rename,
+            commands::navigation::nav_browser_group_update_appearance,
+            commands::navigation::nav_browser_group_delete,
+            commands::navigation::nav_browser_groups_reorder,
+            commands::navigation::nav_browser_urls_assign,
+            commands::navigation::nav_browser_urls_reorder,
             commands::navigation::nav_save_agent_session_target,
             commands::navigation::nav_window_memory,
             commands::navigation::nav_forget_window,
@@ -1773,6 +1787,7 @@ pub fn run() {
             project_hub::commands::project_hub_resource_validate,
             // 项目管理业务闭环（v126）：结构化目标 / 能力需求 / 交付物与验收。
             project_hub::commands::project_hub_goal_create,
+            project_hub::commands::project_hub_plan_goals_set,
             project_hub::commands::project_hub_goal_update,
             project_hub::commands::project_hub_goal_delete,
             project_hub::commands::project_hub_capability_requirement_create,
@@ -1807,6 +1822,11 @@ pub fn run() {
             mcp::commands::mcp_diagnostics,
             // 知识与 AI 能力中心（v72）
             capability::commands::capability_knowledge_stats,
+            capability::commands::knowledge_wiki::capability_wiki_page_list,
+            capability::commands::knowledge_wiki::capability_wiki_page_get,
+            capability::commands::knowledge_wiki::capability_wiki_page_create,
+            capability::commands::knowledge_wiki::capability_wiki_page_update,
+            capability::commands::knowledge_wiki::capability_wiki_page_delete,
             capability::commands::capability_kb_list,
             capability::commands::capability_kb_get,
             capability::commands::capability_kb_create,
@@ -1822,6 +1842,8 @@ pub fn run() {
             capability::commands::capability_document_import_capture,
             capability::commands::capability_document_create_text,
             capability::commands::capability_document_reindex,
+            capability::commands::knowledge_source::capability_document_check_source,
+            capability::commands::knowledge_source::capability_document_update_from_source,
             capability::commands::capability_kb_rebuild,
             capability::commands::capability_document_delete,
             capability::commands::capability_knowledge_search,
@@ -2103,10 +2125,19 @@ pub fn run() {
             commands::file_workspace::fs_volume_catalog_refresh,
             commands::file_workspace::fs_create_dir,
             commands::file_workspace::fs_create_file,
+            commands::file_workspace::fs_windows_new_menu_list,
+            commands::file_workspace::fs_windows_new_menu_create,
+            commands::file_workspace::fs_windows_new_menu_dismiss,
+            commands::file_workspace_archive::fs_archive_preview,
+            commands::file_workspace_archive::fs_compress_job_start,
+            commands::file_workspace_archive::fs_extract_job_start,
+            commands::file_workspace_archive::fs_archive_job_result,
+            commands::file_workspace_network::fs_map_network_drive,
+            commands::file_workspace_network::fs_disconnect_network_drive,
             commands::file_workspace::fs_rename,
             commands::file_workspace::fs_batch_rename,
+            commands::file_workspace::fs_copy_paths_to_system_clipboard,
             commands::file_workspace::fs_hash_files,
-            commands::file_workspace::fs_probe_directory,
             commands::file_workspace::fs_volume_keys,
             commands::file_workspace::fs_preview_image,
             commands::file_workspace::fs_read_text,
@@ -2120,6 +2151,7 @@ pub fn run() {
             commands::file_workspace::fs_delete_paths,
             commands::duplicate_delete::fs_delete_verified_duplicates,
             commands::file_workspace::fs_stat,
+            commands::file_workspace::fs_probe_directory,
             commands::file_workspace::fs_open,
             commands::file_workspace::fs_reveal,
             commands::file_workspace::fs_preview_operation,
@@ -2141,6 +2173,7 @@ pub fn run() {
             commands::recycle::fs_move_job_start,
             commands::recycle::fs_delete_job_start,
             commands::recycle::fs_job_status,
+            commands::recycle::fs_undo_delete_job_start,
             commands::recycle::fs_job_report,
             commands::recycle::fs_batch_rename_job_start,
             commands::recycle::fs_job_cancel,
@@ -2202,30 +2235,6 @@ pub fn run() {
             commands::workflows::workflow_list_runs,
             // 全局搜索（v0.9，统一只读检索层）
             commands::global_search::global_search,
-            // 开发项目生命周期：工作项 / 显式关系 / 人工验收 / 版本与复盘。
-            development_lifecycle::development_lifecycle_items,
-            development_lifecycle::development_lifecycle_object,
-            development_lifecycle::links::development_lifecycle_link,
-            development_lifecycle::feature_task::development_lifecycle_feature_task,
-            development_lifecycle::links::development_lifecycle_unlink,
-            development_lifecycle::links::development_lifecycle_links,
-            development_lifecycle::links::development_lifecycle_create_feature,
-            development_lifecycle::graph::development_lifecycle_graph,
-            development_lifecycle::import::development_lifecycle_import_preview,
-            development_lifecycle::import::development_lifecycle_import_commit,
-            development_lifecycle::quality_queue::development_lifecycle_quality_queue,
-            development_lifecycle::roadmap::development_lifecycle_roadmap,
-            development_lifecycle::quality::development_lifecycle_quality,
-            development_lifecycle::evidence_detail::development_lifecycle_evidence,
-            development_lifecycle::quality::development_lifecycle_accept,
-            development_lifecycle::releases::development_lifecycle_releases,
-            development_lifecycle::release_candidates::development_lifecycle_release_candidates,
-            development_lifecycle::releases::development_lifecycle_write_release,
-            commands::development_lifecycle_actions::development_lifecycle_preview_issue,
-            commands::development_lifecycle_actions::development_lifecycle_create_issue,
-            commands::development_lifecycle_actions::development_lifecycle_write_issue,
-            commands::development_lifecycle_actions::development_lifecycle_write_plan,
-            commands::development_lifecycle_actions::development_lifecycle_create_plan,
             // 开发工作台（v48）：项目登记 / git 只读探测 / 交接文档版本 / 敏感扫描 / 验收记录
             commands::dev_workbench::dev_project_list,
             commands::dev_workbench::dev_project_save,
@@ -2241,6 +2250,11 @@ pub fn run() {
             commands::dev_workbench::dev_acceptance_agent_runs,
             commands::project_workspace::workspace_project_list, // 项目工作空间（v49）
             commands::project_workspace::workspace_project_get,
+            ui_design::commands::ui_design_list,
+            ui_design::commands::ui_design_stage_preview,
+            ui_design::commands::ui_design_read_preview,
+            ui_design::commands::ui_design_proposal_read,
+            ui_design::commands::ui_design_proposal_write,
             commands::project_workspace::workspace_project_progress,
             commands::workspace_resources::workspace_resource_save,
             commands::workspace_resources::workspace_resource_list,
@@ -2295,7 +2309,7 @@ pub fn run() {
             commands::novel_workspace::novel_entity_ref_delete,
             commands::novel_workspace::novel_overview_stats,
             commands::novel_workspace::novel_project_goal_save,
-            // 小说 Phase 1（v102）：故事企划 / 大纲树 / 剧情线 / 节点关联
+            // 小说企划：故事企划、摘录来源、大纲和剧情线。
             commands::novel_story_planning::novel_story_planning_snapshot,
             commands::novel_story_planning::novel_story_planning_summary,
             commands::novel_story_planning::novel_story_brief_save,
@@ -2418,11 +2432,52 @@ pub fn run() {
             commands::general_workspace::general_stats,
             // 开发 D1（v63）：任务接续 / 构建验收追溯 / Git 风险只读探测
             commands::development_workspace::dws_development_summary,
+            development_lifecycle::development_lifecycle_items,
+            development_lifecycle::development_lifecycle_object,
+            development_lifecycle::item_write::development_lifecycle_write_item,
+            development_lifecycle::links::development_lifecycle_link,
+            development_lifecycle::feature_task::development_lifecycle_feature_task,
+            development_lifecycle::feature_task_create::development_lifecycle_create_feature_task,
+            development_lifecycle::task_execution::development_lifecycle_task_execution,
+            development_lifecycle::task_execution::development_lifecycle_write_task_execution,
+            development_lifecycle::task_execution::git_review::development_lifecycle_git_reviews,
+            development_lifecycle::task_execution::git_review::development_lifecycle_preview_git_review,
+            development_lifecycle::task_execution::git_review::development_lifecycle_confirm_git_review,
+            development_lifecycle::feature_design::development_lifecycle_feature_designs,
+            development_lifecycle::feature_design::development_lifecycle_feature_design_write,
+            development_lifecycle::links::development_lifecycle_unlink,
+            development_lifecycle::links::development_lifecycle_links,
+            development_lifecycle::links::development_lifecycle_create_feature,
+            development_lifecycle::graph::development_lifecycle_graph,
+            development_lifecycle::import::development_lifecycle_import_preview,
+            development_lifecycle::import::development_lifecycle_import_commit,
+            development_lifecycle::quality_queue::development_lifecycle_quality_queue,
+            development_lifecycle::roadmap::development_lifecycle_roadmap,
+            development_lifecycle::quality::development_lifecycle_quality,
+            development_lifecycle::evidence_detail::development_lifecycle_evidence,
+            development_lifecycle::quality::development_lifecycle_accept,
+            development_lifecycle::releases::development_lifecycle_releases,
+            development_lifecycle::release_candidates::development_lifecycle_release_candidates,
+            development_lifecycle::releases::development_lifecycle_write_release,
+            commands::development_lifecycle_actions::development_lifecycle_preview_issue,
+            commands::development_lifecycle_actions::development_lifecycle_create_issue,
+            commands::development_lifecycle_actions::development_lifecycle_write_issue,
+            commands::development_lifecycle_actions::development_lifecycle_write_plan,
+            commands::development_lifecycle_actions::development_lifecycle_create_plan,
             commands::development_workspace::dws_task_link_save,
             commands::development_workspace::dws_task_link_list,
             commands::development_workspace::dws_task_link_delete,
             commands::development_workspace::dws_task_handoff,
             commands::development_workspace::dws_build_trace,
+            commands::development_workspace::dws_build_commit,
+            development_lifecycle::artifact_tests::development_artifact_tests,
+            development_lifecycle::artifact_tests::development_artifact_test_preview,
+            development_lifecycle::artifact_tests::development_artifact_test_confirm,
+            development_lifecycle::artifact_tests::failure_bugs::development_failure_bugs,
+            development_lifecycle::artifact_tests::failure_bugs::development_bug_failures,
+            development_lifecycle::artifact_tests::failure_bugs::development_failure_bug_link,
+            development_lifecycle::artifact_tests::failure_bugs::development_failure_bug_preview,
+            development_lifecycle::artifact_tests::failure_bugs::development_failure_bug_create,
             commands::development_workspace::dws_git_risk_probe,
             // 项目工作空间独立窗口（v49）：打开/聚焦、在开发工作台打开（含结果回执）
             project_workspace_window::open_project_workspace_window,
@@ -2738,6 +2793,11 @@ pub fn request_exit(app: &AppHandle) {
         }
         // 1. 先停接入方（HTTP accept / 文件投递扫描），避免排空期间又有新事件进入。
         agents::shutdown_signal::begin();
+        if let Some(state) = app.try_state::<mobile_sync::MobileSyncState>() {
+            let state = state.inner().clone();
+            let stopped = mobile_sync::shutdown(&state).await;
+            tracing::info!(stopped, "MOBILE_TLS_SHUTDOWN_COMPLETED");
+        }
         // 捕获窗口可见时先让前端落草稿（最多等 300ms；未显示则立即返回）
         quick_capture::flush_draft_before_exit(&app).await;
         let report = match app.try_state::<Arc<agents::pipeline::IngestPipeline>>() {

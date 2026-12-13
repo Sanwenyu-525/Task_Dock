@@ -545,3 +545,52 @@ fn feature_agent_links_use_real_session_state_and_unlink_in_place() {
         .is_empty());
     assert!(unlink_agent_session_impl(&db, &feature.id, "codex", "external-session").is_err());
 }
+
+#[test]
+fn reorder_steps_requires_the_complete_unique_feature_order() {
+    let db = memdb();
+    let p = create_project_impl(&db, proj_input("P")).unwrap();
+    let f = create_feature_impl(&db, p.id.clone(), feat_input("Steps")).unwrap();
+    let empty = reorder_steps_impl(&db, f.id.clone(), vec![]).unwrap();
+    assert!(empty.steps.is_empty());
+    assert_eq!(empty.updated_at, f.updated_at);
+    assert!(matches!(
+        reorder_steps_impl(&db, "missing-feature".into(), vec![]),
+        Err(AppError::Validation(_))
+    ));
+
+    let other = create_feature_impl(&db, p.id, feat_input("Other")).unwrap();
+    let other = add_step_impl(&db, other.id, "Other step".into(), None).unwrap();
+    let foreign = other.steps[0].id.clone();
+    for title in ["A", "B", "C"] {
+        add_step_impl(&db, f.id.clone(), title.into(), None).unwrap();
+    }
+    let read = || db.with_read(|conn| load_feature_tx(conn, &f.id)).unwrap();
+    let original = read();
+    let [a, b, c] = std::array::from_fn(|i| original.steps[i].id.clone());
+    let before = serde_json::to_value(&original).unwrap();
+    let invalid_cases = [
+        vec![c.clone(), c.clone(), a.clone()],
+        vec![c.clone(), foreign, a.clone()],
+        vec![c.clone(), "missing-step".into(), a.clone()],
+    ];
+    for invalid in invalid_cases {
+        assert!(matches!(
+            reorder_steps_impl(&db, f.id.clone(), invalid),
+            Err(AppError::Validation(_))
+        ));
+        assert_eq!(serde_json::to_value(read()).unwrap(), before);
+    }
+    for incomplete in [vec![c.clone(), a.clone()], vec![]] {
+        assert!(matches!(
+            reorder_steps_impl(&db, f.id.clone(), incomplete),
+            Err(AppError::Conflict(_))
+        ));
+        assert_eq!(serde_json::to_value(read()).unwrap(), before);
+    }
+    let expected = vec![c, a, b];
+    let saved = reorder_steps_impl(&db, f.id.clone(), expected.clone()).unwrap();
+    let ids = |feature: PlanningFeature| feature.steps.into_iter().map(|step| step.id).collect::<Vec<_>>();
+    assert_eq!(ids(saved), expected);
+    assert_eq!(ids(read()), expected);
+}

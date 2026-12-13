@@ -89,6 +89,12 @@ pub struct PlanningMilestone {
     pub name: String,
     pub description: String,
     pub target_date: Option<String>,
+    /// `phase`（项目计划阶段）或 `milestone`（阶段下的里程碑）；与研发生命周期阶段无关。
+    pub kind: String,
+    /// 里程碑所属计划阶段 ID（仅 kind=milestone 有意义）。
+    pub phase_id: Option<String>,
+    /// 阶段开始日期（仅 kind=phase 有意义）。
+    pub start_date: Option<String>,
     pub sort_order: i64,
     pub created_at: String,
     pub updated_at: String,
@@ -225,10 +231,22 @@ pub struct MilestoneInput {
     pub description: String,
     #[serde(default)]
     pub target_date: Option<String>,
+    /// `phase` / `milestone`；缺省 `milestone`，保持既有调用语义不变。
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// 里程碑所属阶段 ID；`phase` 类型必须为空。
+    #[serde(default)]
+    pub phase_id: Option<String>,
+    /// 阶段开始日期（仅 `phase` 类型）。
+    #[serde(default)]
+    pub start_date: Option<String>,
 }
 
 #[derive(Deserialize)]
 pub struct MilestonePatch {
+    /// Row revision shared by phase/milestone. Omitted for legacy callers only.
+    #[serde(default, alias = "expectedRevision")]
+    pub expected_revision: Option<i64>,
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
@@ -237,6 +255,12 @@ pub struct MilestonePatch {
     pub target_date: Option<Option<String>>,
     #[serde(default)]
     pub sort_order: Option<i64>,
+    /// 三态：缺省 = 保持；null = 解除阶段归属；值 = 换阶段。
+    #[serde(default, deserialize_with = "deserialize_optional_field")]
+    pub phase_id: Option<Option<String>>,
+    /// 三态：缺省 = 保持；null = 清空；值 = 设置开始日期（仅阶段）。
+    #[serde(default, deserialize_with = "deserialize_optional_field")]
+    pub start_date: Option<Option<String>>,
 }
 
 #[derive(Deserialize)]

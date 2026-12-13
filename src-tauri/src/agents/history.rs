@@ -217,18 +217,6 @@ fn normalize_keyword(raw: Option<&str>) -> AppResult<Option<String>> {
     Ok(Some(v.to_string()))
 }
 
-/// 转义 LIKE 元字符，使用户输入按字面量匹配。
-fn escape_like(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
-        if matches!(ch, '\\' | '%' | '_') {
-            out.push('\\');
-        }
-        out.push(ch);
-    }
-    out
-}
-
 fn encode_cursor<T: Serialize>(cursor: &T) -> AppResult<String> {
     Ok(serde_json::to_string(cursor)?)
 }
@@ -304,7 +292,7 @@ fn build_session_filter(query: &AgentSessionHistoryQuery) -> AppResult<SqlFilter
     }
 
     if let Some(keyword) = normalize_keyword(query.keyword.as_deref())? {
-        let pattern = format!("%{}%", escape_like(&keyword));
+        let pattern = crate::db::like_pattern(&keyword);
         clauses.push(
             "(s.title LIKE ? ESCAPE '\\' OR s.external_id LIKE ? ESCAPE '\\' OR EXISTS (\
                SELECT 1 FROM agent_runs r WHERE r.session_id = s.id AND r.origin = 'real' \

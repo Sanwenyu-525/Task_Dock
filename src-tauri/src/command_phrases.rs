@@ -226,12 +226,6 @@ pub enum PhraseResolution {
     Query(PhraseQuery),
 }
 
-fn escape_like(raw: &str) -> String {
-    raw.replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_")
-}
-
 fn exact_title_exists(db: &Db, title: &str) -> AppResult<bool> {
     let exists = db.with_conn(|conn| {
         let hit = conn
@@ -280,7 +274,7 @@ fn match_tasks(db: &Db, target: &str) -> AppResult<Vec<PhraseTaskCandidate>> {
     if !exact.is_empty() {
         return Ok(exact);
     }
-    query_candidates(db, &format!("%{}%", escape_like(target)), false)
+    query_candidates(db, &crate::db::like_pattern(target), false)
 }
 
 fn build_write(

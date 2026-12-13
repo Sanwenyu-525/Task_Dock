@@ -23,6 +23,9 @@ use crate::mcp::permissions::Capability;
 use super::permissions as perms;
 use super::{store, validation, Identity, Page, Principal};
 
+mod task_execution;
+pub(crate) use task_execution::require_task_agent;
+
 #[derive(Clone, Debug, Serialize)]
 pub struct HandoffCreated {
     pub handoff: store::Handoff,
@@ -136,6 +139,7 @@ pub fn create_handoff_guarded(
     let now = crate::agents::now_iso();
     let revision = db.with_transaction(|conn| {
         guard.check(conn)?;
+        task_execution::check_create(conn, principal, &input, &project_id, &target)?;
         conn.execute(
             "INSERT INTO agent_handoffs
                (id, project_id, project_kind, task_id, from_agent_row_id, from_agent_id,
@@ -314,6 +318,26 @@ fn transition(
     base_revision: i64,
     reason: Option<&str>,
 ) -> AppResult<store::Handoff> {
+    transition_guarded(
+        db,
+        principal,
+        id,
+        next,
+        base_revision,
+        reason,
+        &store::NoGuard,
+    )
+}
+
+pub(crate) fn transition_guarded(
+    db: &Db,
+    principal: &Principal,
+    id: &str,
+    next: &str,
+    base_revision: i64,
+    reason: Option<&str>,
+    guard: &dyn store::WriteGuard,
+) -> AppResult<store::Handoff> {
     let current = store::get_handoff(db, id)?;
     ensure_handoff_access(db, principal, &current, Capability::HandoffsWrite)?;
     authorize_handoff_transition(principal, &current, next)?;
@@ -326,6 +350,9 @@ fn transition(
     };
     let detail = format!("交接状态 → {next}");
     db.with_transaction(|conn| {
+        guard.check(conn)?;
+        let current = store::handoff_select(conn, id)?;
+        authorize_handoff_transition(principal, &current, next)?;
         if let Some(row_id) = principal
             .agent_row_id
             .as_deref()
@@ -336,21 +363,19 @@ fn transition(
             perms::require_agent_in_conn(conn, row_id, Capability::HandoffsWrite, &root)?;
         }
         // 事务内重读状态与版本：事务外的快照只是预检，这里才是判定依据。
-        let (status, revision): (String, i64) = conn.query_row(
-            "SELECT status, revision FROM agent_handoffs WHERE id = ?1",
-            rusqlite::params![id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?;
+        let status = current.status.as_str();
+        let revision = current.revision;
         if revision != base_revision {
             return Err(AppError::Conflict(format!(
                 "交接版本已变化（当前 revision={revision}，提交 {base_revision}）"
             )));
         }
-        if !legal_transition(&status, next) {
+        if !legal_transition(status, next) {
             return Err(AppError::Conflict(format!(
                 "交接状态不允许从 {status} 变为 {next}"
             )));
         }
+        task_execution::check_transition(conn, principal, &current, next)?;
         let next_revision = revision.saturating_add(1);
         // 条件更新：revision 必须仍然等于提交时的版本，否则本次不生效。
         let affected = conn.execute(
@@ -392,7 +417,8 @@ fn transition(
                 duration_ms: 0,
             },
         )?;
-        Ok(())
+        guard.record_operation(conn, "handoff", id)?;
+        guard.complete(conn)
     })?;
     store::get_handoff(db, id)
 }
@@ -675,6 +701,13 @@ pub fn create_report_guarded(
     let source = super::store::source_label(principal.source);
     let revision = db.with_transaction(|conn| {
         guard.check(conn)?;
+        let task_id = task_execution::report_task(
+            conn,
+            principal,
+            &handoff.id,
+            &project_id,
+            input.task_id.as_deref(),
+        )?;
         // 追加式写入：只 INSERT，绝不 UPDATE/REPLACE 既有报告。
         conn.execute(
             "INSERT INTO agent_work_reports
@@ -685,7 +718,7 @@ pub fn create_report_guarded(
                 id,
                 handoff.id,
                 project_id,
-                input.task_id,
+                task_id,
                 agent_row,
                 agent_id,
                 summary,

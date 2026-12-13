@@ -378,8 +378,11 @@ pub(super) fn parse_and_validate_src(
     dup_check(&parsed.browser_groups, |g| g.id.clone(), "browser_groups")?;
     // v128：网址分区引用必须能在同一文件内解析（恢复会先整体清空 browser_groups）。
     {
-        let group_ids: std::collections::HashSet<&str> =
-            parsed.browser_groups.iter().map(|g| g.id.as_str()).collect();
+        let group_ids: std::collections::HashSet<&str> = parsed
+            .browser_groups
+            .iter()
+            .map(|g| g.id.as_str())
+            .collect();
         for target in &parsed.nav_targets {
             if let Some(group_id) = target.browser_group_id.as_deref() {
                 if !group_ids.contains(group_id) {
@@ -396,8 +399,15 @@ pub(super) fn parse_and_validate_src(
                 }
             }
         }
+        let mut group_names = std::collections::HashSet::with_capacity(parsed.browser_groups.len());
         for group in &parsed.browser_groups {
-            crate::grouping::validate_group_name(&group.name)?;
+            let name = crate::grouping::validate_group_name(&group.name)?;
+            if !group_names.insert(crate::grouping::group_name_key(&name)) {
+                return Err(AppError::Validation(format!(
+                    "browser_groups[{}] 分区名重复: {}",
+                    group.id, name
+                )));
+            }
             crate::grouping::validate_group_visuals(&group.icon_key, &group.color_token)?;
         }
     }
@@ -755,4 +765,44 @@ pub(crate) fn validate_bundle(
 
 pub(super) fn parse_and_validate(db: &Db, data: &serde_json::Value) -> AppResult<ParsedImport> {
     parse_and_validate_src(db, data, SectionSource::Value(data))
+}
+
+#[cfg(test)]
+mod browser_group_import_tests {
+    use super::*;
+
+    fn backup_with_groups(first: &str, second: &str) -> serde_json::Value {
+        serde_json::json!({
+            "app": "task-dock",
+            "version": 1,
+            "browser_groups": [
+                {"id": "a", "name": first, "created_at": "before", "updated_at": "before"},
+                {"id": "b", "name": second, "created_at": "before", "updated_at": "before"}
+            ],
+        })
+    }
+
+    #[test]
+    fn rejects_duplicate_browser_group_names_before_restore() {
+        let db = Db::open_in_memory().unwrap();
+        for (first, second) in [("Work", "work"), ("Ärger", "ärger"), ("开发", " 开发 ")] {
+            let result = validate_import(&db, &backup_with_groups(first, second));
+            assert!(matches!(
+                result,
+                Err(AppError::Validation(ref message)) if message.contains("browser_groups[b]")
+            ));
+        }
+    }
+
+    #[test]
+    fn accepts_distinct_browser_group_names_and_legacy_payload_without_groups() {
+        let db = Db::open_in_memory().unwrap();
+        let distinct = validate_import(&db, &backup_with_groups("开发", "Test")).unwrap();
+        assert_eq!(distinct.browser_groups.len(), 2);
+        let legacy = serde_json::json!({"app": "task-dock", "version": 1});
+        assert!(validate_import(&db, &legacy)
+            .unwrap()
+            .browser_groups
+            .is_empty());
+    }
 }

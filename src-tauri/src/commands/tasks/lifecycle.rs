@@ -238,7 +238,20 @@ pub fn toggle_task_inner(db: &Db, id: &str) -> AppResult<Task> {
 }
 
 pub fn toggle_task_checked(db: &Db, id: &str, undo_updated_at: Option<&str>) -> AppResult<Task> {
-    let task = get_task(db, id)?;
+    db.with_transaction(|conn| {
+        let task = get_task_in_conn(conn, id)?;
+        toggle_task_in_conn(conn, &task, undo_updated_at)
+    })
+}
+
+/// Status transition for callers that already hold the transaction.
+/// The caller owns any additional scope or compare-and-set checks.
+pub fn toggle_task_in_conn(
+    conn: &rusqlite::Connection,
+    task: &Task,
+    undo_updated_at: Option<&str>,
+) -> AppResult<Task> {
+    let id = task.id.as_str();
     if undo_updated_at.is_some() && task.status != "completed" {
         return Err(AppError::Conflict(
             "任务已发生变化，无法撤销该次完成".into(),
@@ -246,59 +259,46 @@ pub fn toggle_task_checked(db: &Db, id: &str, undo_updated_at: Option<&str>) -> 
     }
     let now = now_iso();
     if task.status == "pending" {
-        db.with_conn(|conn| {
-            let tx = conn.unchecked_transaction()?;
-            let updated = if task.recurrence.is_some() {
-                // 桌面切换操作始终回读当前期次，包括其他请求已推进或规则已耗尽的情况。
-                let outcome = complete_occurrence_tx(&tx, &task, &now)?;
-                tracing::debug!(task_id = %id, ?outcome, "重复任务期次推进结果");
-                get_task_in_conn(&tx, id)?
-            } else {
-                mark_task_completed(&tx, id, &task, &now)?
-            };
-            tx.commit()?;
-            Ok(updated)
-        })
-    } else {
-        // 重新打开：状态回退、撤销完成事件与提醒重建在同一事务
-        db.with_conn(|conn| {
-            let tx = conn.unchecked_transaction()?;
-            let changed = tx.execute(
-                "UPDATE tasks SET status = 'pending', completed_at = NULL, updated_at = ?1 WHERE id = ?2 AND status = 'completed' AND updated_at = ?3",
-                rusqlite::params![now, id, undo_updated_at.unwrap_or(&task.updated_at)],
-            )?;
-            if changed != 1 {
-                return Err(AppError::Conflict("任务已发生变化，无法撤销该次完成".into()));
-            }
-            if let Some(completed_at) = task.completed_at.as_deref() {
-                crate::task_analytics::remove_completion(&tx, id, completed_at)?;
-            }
-            if task.completed_at.as_deref() == Some(task.updated_at.as_str()) {
-                // 完成时只标记了当时待触发的行。原地恢复还能保留已延后的时间。
-                tx.execute(
-                    "UPDATE task_reminders SET fired=0, fired_at=NULL
-                     WHERE task_id=?1 AND fired=1 AND fired_at=?2",
-                    rusqlite::params![id, task.completed_at],
-                )?;
-            } else {
-                // 完成后又编辑过任务，按现行计划重建，保留真正触发过的期次。
-                tx.execute(
-                    "DELETE FROM task_reminders WHERE task_id=?1 AND fired=1 AND fired_at=?2",
-                    rusqlite::params![id, task.completed_at],
-                )?;
-                rebuild_reminders_tx(
-                    &tx,
-                    id,
-                    task.due_at.as_deref(),
-                    task.remind_at.as_deref(),
-                    task.advance_minutes,
-                )?;
-            }
-            let updated = get_task_in_conn(&tx, id)?;
-            tx.commit()?;
-            Ok(updated)
-        })
+        if task.recurrence.is_some() {
+            let outcome = complete_occurrence_tx(conn, task, &now)?;
+            tracing::debug!(task_id = %id, ?outcome, "重复任务期次推进结果");
+            return get_task_in_conn(conn, id);
+        }
+        return mark_task_completed(conn, id, task, &now);
     }
+    // Reopen, reverse the completion event, and restore reminders atomically.
+    let changed = conn.execute(
+        "UPDATE tasks SET status = 'pending', completed_at = NULL, updated_at = ?1 WHERE id = ?2 AND status = 'completed' AND updated_at = ?3",
+        rusqlite::params![now, id, undo_updated_at.unwrap_or(&task.updated_at)],
+    )?;
+    if changed != 1 {
+        return Err(AppError::Conflict("任务已发生变化，无法撤销该次完成".into()));
+    }
+    if let Some(completed_at) = task.completed_at.as_deref() {
+        crate::task_analytics::remove_completion(conn, id, completed_at)?;
+    }
+    if task.completed_at.as_deref() == Some(task.updated_at.as_str()) {
+        // 完成时只标记了当时待触发的行。原地恢复还能保留已延后的时间。
+        conn.execute(
+            "UPDATE task_reminders SET fired=0, fired_at=NULL
+             WHERE task_id=?1 AND fired=1 AND fired_at=?2",
+            rusqlite::params![id, task.completed_at],
+        )?;
+    } else {
+        // 完成后又编辑过任务，按现行计划重建，保留真正触发过的期次。
+        conn.execute(
+            "DELETE FROM task_reminders WHERE task_id=?1 AND fired=1 AND fired_at=?2",
+            rusqlite::params![id, task.completed_at],
+        )?;
+        rebuild_reminders_tx(
+            conn,
+            id,
+            task.due_at.as_deref(),
+            task.remind_at.as_deref(),
+            task.advance_minutes,
+        )?;
+    }
+    get_task_in_conn(conn, id)
 }
 
 /// 延后实际改动的一条提醒：撤销时按 (id, snoozed_to) 条件恢复到 restore_to。

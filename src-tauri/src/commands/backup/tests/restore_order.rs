@@ -1,4 +1,4 @@
-//! 已迁移数据库的恢复依赖契约，以及 v124 非空关系的端到端备份恢复。
+//! 已迁移数据库的恢复依赖契约，以及项目内非空关系的端到端备份恢复。
 
 use super::*;
 
@@ -211,6 +211,106 @@ fn v124_feature_task_links_roundtrip_full_and_quick_backup() {
         assert_project_data_and_fk(&target);
         assert_eq!(relation_rows(&target), expected, "kind={kind:?}");
     }
+}
+
+#[test]
+fn project_goal_links_survive_full_and_quick_restore() {
+    let source = memdb();
+    seed_v124(&source);
+    source
+        .with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO project_goals(id, project_id, title, created_at, updated_at)
+                 VALUES ('g', 'workspace-124', '目标', ?1, ?1),
+                        ('parent', 'workspace-124', '后建父目标', ?1, ?1)",
+                [WHEN],
+            )?;
+            conn.execute(
+                "UPDATE project_goals SET parent_id='parent', kind='subgoal' WHERE id='g'",
+                [],
+            )?;
+            // 来源和计划为弱引用，缺失的来源也应原样保留。
+            conn.execute(
+                "INSERT INTO project_goal_links(project_id, goal_id, target_kind, target_id, created_at)
+                 VALUES ('workspace-124', 'g', 'item', 'removed', ?1)",
+                [WHEN],
+            )?;
+            conn.execute(
+                "INSERT INTO project_plan_goal_links(project_id, goal_id, plan_id, created_at)
+                 VALUES ('workspace-124', 'g', 'plan-124', ?1)",
+                [WHEN],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+    let root = ScratchDir::new();
+    for kind in [BackupKind::Full, BackupKind::Quick] {
+        let dir = root.path().join(kind.as_str());
+        std::fs::create_dir(&dir).unwrap();
+        let file = root.path().join(format!("{}.jsonl", kind.as_str()));
+        let written = write_bundle(&source, BackupSources::default(), &file, kind).unwrap();
+        for table in ["project_goal_links", "project_plan_goal_links"] {
+            assert_eq!(written.counts[table].as_u64(), Some(1), "{table}");
+        }
+        let target = Db::open(&dir.join("target.db")).unwrap();
+        let options = RestoreOptions {
+            allow_partial: kind == BackupKind::Quick,
+            ..Default::default()
+        };
+        let outcome = restore_bundle(&dir, &target, &file, &options).unwrap();
+        assert_eq!(outcome.state, RestoreState::Completed);
+        assert_project_data_and_fk(&target);
+        let found = target
+            .with_conn(|conn| {
+                Ok(conn.query_row(
+                    "SELECT COUNT(*) FROM project_goal_links a
+                     JOIN project_plan_goal_links b USING (project_id, goal_id)
+                     JOIN project_goals g ON g.id=a.goal_id AND g.parent_id='parent'
+                     WHERE a.project_id='workspace-124' AND a.goal_id='g' AND b.plan_id='plan-124'
+                       AND a.target_kind='item' AND a.target_id='removed' AND a.created_at=?1",
+                    [WHEN],
+                    |row| row.get::<_, i64>(0),
+                )?)
+            })
+            .unwrap();
+        assert_eq!(found, 1);
+    }
+}
+
+#[test]
+fn goal_links_must_match_the_project_even_when_both_foreign_keys_exist() {
+    let source = memdb();
+    seed_v124(&source);
+    source
+        .with_conn(|conn| {
+            conn.execute_batch(
+                "INSERT INTO workspace_projects(id, name, kind, created_at, updated_at)
+                 VALUES ('other', '另一个项目', 'game', 'now', 'now');
+                 INSERT INTO project_goals(id, project_id, title, created_at, updated_at)
+                 VALUES ('g', 'workspace-124', '目标', 'now', 'now');
+                 INSERT INTO project_goal_links(project_id, goal_id, target_kind, target_id, created_at)
+                 VALUES ('other', 'g', 'item', 'removed', 'now');",
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let root = ScratchDir::new();
+    let file = root.path().join("wrong-project.jsonl");
+    write_bundle(&source, BackupSources::default(), &file, BackupKind::Full).unwrap();
+    let dir = root.path().join("target");
+    std::fs::create_dir(&dir).unwrap();
+    let target = Db::open(&dir.join("target.db")).unwrap();
+    let result = restore_bundle(&dir, &target, &file, &RestoreOptions::default());
+    assert!(result.is_err());
+    target
+        .with_conn(|conn| {
+            let count: i64 =
+                conn.query_row("SELECT COUNT(*) FROM project_goals", [], |r| r.get(0))?;
+            assert_eq!(count, 0);
+            Ok(())
+        })
+        .unwrap();
 }
 
 #[test]

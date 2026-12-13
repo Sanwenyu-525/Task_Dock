@@ -330,6 +330,9 @@ fn planning_tables_roundtrip_in_full_and_quick_backup() {
             name: "v0.1".into(),
             description: String::new(),
             target_date: None,
+            kind: None,
+            phase_id: None,
+            start_date: None,
         },
     )
     .unwrap();

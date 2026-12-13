@@ -47,7 +47,7 @@ pub fn update_knowledge_guarded(
         }
         if content_changed && !matches!(source_kind.as_str(), "text" | "note" | "capture") {
             return Err(validation(format!(
-                "文档来源为 {source_kind}（{source_mode}），正文由来源文件决定，请更新原文件后重建索引"
+                "文档来源为 {source_kind}（{source_mode}），正文由来源文件决定，请更新来源后在知识库文档诊断中查看变化并确认更新"
             )));
         }
         let title = title.unwrap_or(doc_title);

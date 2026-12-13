@@ -43,6 +43,12 @@ pub const FEATURE_STATUSES: &[&str] = &[
 
 pub const FEATURE_PRIORITIES: &[&str] = &["P0", "P1", "P2"];
 
+/// 计划结构类型（`planning_milestones.kind`，v78）：
+/// - `phase`：项目计划阶段（为实现项目目标而制定的执行安排）；
+/// - `milestone`：阶段下的里程碑。
+/// **不是**游戏研发生命周期阶段：生命周期由 `game_lifecycle_activity` 唯一维护。
+pub const MILESTONE_KINDS: &[&str] = &["phase", "milestone"];
+
 pub const ACTIVITY_KINDS: &[&str] = &["note", "status_change", "step_done"];
 
 /// 功能 ↔ 全局任务的允许关系（v124）；语义见专题 10 号评审。
@@ -85,6 +91,7 @@ const FEATURE_SELECT: &str = "SELECT f.id, f.project_id, f.title, f.description,
 
 const MILESTONE_SELECT: &str =
     "SELECT ms.id, ms.project_id, ms.name, ms.description, ms.target_date,
+     ms.kind, ms.phase_id, ms.start_date,
      ms.sort_order, ms.created_at, ms.updated_at,
      COALESCE(f.total, 0), COALESCE(f.completed, 0), ms.revision
    FROM planning_milestones ms
@@ -326,8 +333,12 @@ pub fn planning_update_milestone(
 }
 
 #[tauri::command]
-pub fn planning_delete_milestone(db: State<'_, Arc<Db>>, id: String) -> AppResult<()> {
-    delete_milestone_impl(&db, id)
+pub fn planning_delete_milestone(
+    db: State<'_, Arc<Db>>,
+    id: String,
+    expected_revision: Option<i64>,
+) -> AppResult<()> {
+    delete_milestone_checked_impl(&db, id, expected_revision)
 }
 
 // ── 进度历史命令 ─────────────────────────────────────────────────────

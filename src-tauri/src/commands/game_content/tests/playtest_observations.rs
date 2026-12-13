@@ -230,3 +230,72 @@ fn playtest_observations_append_and_transition_with_guardrails() {
 
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn playtest_rejects_observations_that_would_be_hidden_by_the_read_limit() {
+    use super::super::policy::MAX_PLAYTEST_OBSERVATIONS;
+
+    let db = memdb();
+    let project = make_project(&db, "试玩观察容量", "game");
+    let first = game_content_save_impl(&db, save_input(&project.id, "mechanic", "闪避")).unwrap();
+    let second = game_content_save_impl(&db, save_input(&project.id, "mechanic", "格挡")).unwrap();
+    let session = game_content_playtest_session_create_impl(
+        &db,
+        GamePlaytestSessionCreateInput {
+            project_id: project.id.clone(),
+            object_links: [&first, &second]
+                .iter()
+                .map(|object| GamePlaytestObjectLinkInput {
+                    object_id: object.id.clone(),
+                    design_version_id: None,
+                })
+                .collect(),
+            external_version: Some("demo".into()),
+            played_at: Some("2026-11-27T20:30".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let append = |object_id: &str| {
+        game_content_playtest_observation_create_impl(
+            &db,
+            GamePlaytestObservationCreateInput {
+                project_id: project.id.clone(),
+                session_id: session.id.clone(),
+                object_id: object_id.to_string(),
+                description: Some("记录操作反馈".into()),
+                category: "feel".into(),
+                ..Default::default()
+            },
+        )
+    };
+
+    let created_ids: Vec<_> = (0..MAX_PLAYTEST_OBSERVATIONS)
+        .map(|_| append(&first.id).unwrap().id)
+        .collect();
+    assert!(matches!(append(&first.id), Err(AppError::Validation(_))));
+    let other = append(&second.id).unwrap();
+
+    let first_list =
+        game_content_playtest_session_list_impl(&db, &project.id, &first.id, None, None).unwrap();
+    let first_observations = &first_list.sessions[0].observations;
+    assert_eq!(first_observations.len(), created_ids.len());
+    assert!(created_ids
+        .iter()
+        .all(|id| first_observations.iter().any(|observation| &observation.id == id)));
+    let second_list =
+        game_content_playtest_session_list_impl(&db, &project.id, &second.id, None, None).unwrap();
+    assert_eq!(second_list.sessions[0].observations.len(), 1);
+    assert_eq!(second_list.sessions[0].observations[0].id, other.id);
+
+    let count: i64 = db
+        .with_read(|conn| {
+            Ok(conn.query_row(
+                "SELECT COUNT(*) FROM game_playtest_observations WHERE session_id = ?1",
+                params![session.id],
+                |row| row.get(0),
+            )?)
+        })
+        .unwrap();
+    assert_eq!(count, MAX_PLAYTEST_OBSERVATIONS + 1);
+}

@@ -36,7 +36,8 @@ pub fn is_local_transient_table(table: &str) -> bool {
             // Agent 操作是短期过程状态：租约与执行进程绑定本机，恢复他机备份后
             // 旧 running 行永远等不到心跳，只会变成假「运行中」。
             | "agent_operations"
-            // v127：这些行记录本机绝对路径或扫描状态。
+            // 外部资料来源根/扫描/文件/分节含本机绝对路径与文件身份，跨机无效；
+            // 恢复旧备份时一律忽略，导入溯源（provenance）仍保留相对路径。
             | "novel_source_root_settings"
             | "novel_source_cli_requests"
             | "novel_source_scan_runs"

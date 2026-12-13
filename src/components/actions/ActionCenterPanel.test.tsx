@@ -132,6 +132,8 @@ describe("ActionCenterPanel 三层展示", () => {
     });
     render(<ActionCenterPanel />);
     expect(screen.queryByText(/需关注/)).toBeNull();
+    expect(screen.getByRole("button", { name: "全部", pressed: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "失败", pressed: false })).toBeTruthy();
     expect(screen.getByText("需介入 2")).toBeTruthy();
     expect(screen.getByText("通知 3")).toBeTruthy();
     expect(screen.getByText("历史 12")).toBeTruthy();

@@ -225,8 +225,8 @@ pub fn update_feature_tx(
     let target_date = resolve_date(&cur_target_date, &parse_date_update(&patch.target_date)?);
 
     // completed_at：状态变化进入 completed 记时间，离开清除；未涉及状态时保持原值
-    let status_changed = patch.status.is_some();
     let new_status = patch.status.clone().unwrap_or_else(|| old_status.clone());
+    let status_changed = new_status != old_status;
     let completed_at = if status_changed {
         if new_status == "completed" {
             Some(now.clone())
@@ -267,7 +267,7 @@ pub fn update_feature_tx(
     )
     .map_err(AppError::from)?;
 
-    if status_changed && new_status != old_status {
+    if status_changed {
         let mut message = String::new();
         if new_status == "completed" {
             let undone: i64 = conn

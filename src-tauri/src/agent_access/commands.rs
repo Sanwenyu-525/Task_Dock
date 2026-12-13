@@ -265,9 +265,16 @@ pub fn agent_access_handoff_transition(
             reason.as_deref().unwrap_or(""),
         )?,
         "complete" => handoff::complete_handoff(&db, &principal, &handoff_id, base_revision)?,
+        "cancel" => handoff::cancel_handoff(
+            &db,
+            &principal,
+            &handoff_id,
+            base_revision,
+            reason.as_deref().unwrap_or(""),
+        )?,
         other => {
             return Err(AppError::Validation(format!(
-                "action 必须是 accept|reject|complete（当前 {other}）"
+                "action 必须是 accept|reject|complete|cancel（当前 {other}）"
             )))
         }
     };

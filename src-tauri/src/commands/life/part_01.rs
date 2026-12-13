@@ -727,13 +727,7 @@ pub fn list_life_items_inner(
     Ok(rows)
 }
 
-pub fn like_pattern(raw: &str) -> String {
-    let escaped = raw
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_");
-    format!("%{}%", escaped)
-}
+pub use crate::db::like_pattern;
 
 pub fn load_event_items(conn: &Connection, event_id: &str) -> AppResult<Vec<LifeEventItem>> {
     let mut stmt = conn.prepare(

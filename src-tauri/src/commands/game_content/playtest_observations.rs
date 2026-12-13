@@ -14,8 +14,8 @@ use super::playtest_types::{
 };
 use super::policy::{
     MAX_PLAYTEST_DESCRIPTION_CHARS, MAX_PLAYTEST_EXPECTED_CHARS, MAX_PLAYTEST_IMPACT_CHARS,
-    MAX_PLAYTEST_NOTE_CHARS, MAX_PLAYTEST_TIMECODE_CHARS, PLAYTEST_CATEGORIES,
-    PLAYTEST_CONFIDENCES, PLAYTEST_STATUSES,
+    MAX_PLAYTEST_NOTE_CHARS, MAX_PLAYTEST_OBSERVATIONS, MAX_PLAYTEST_TIMECODE_CHARS,
+    PLAYTEST_CATEGORIES, PLAYTEST_CONFIDENCES, PLAYTEST_STATUSES,
 };
 use super::validation::{clean_enum, clean_text, optional_id};
 
@@ -77,6 +77,18 @@ pub fn game_content_playtest_observation_create_impl(
             return Err(AppError::NotFound(
                 "试玩会话不存在，或未关联当前对象".into(),
             ));
+        }
+        // Keep every new observation visible in the object-scoped session list.
+        let observation_count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM game_playtest_observations
+             WHERE project_id = ?1 AND session_id = ?2 AND object_id = ?3",
+            params![project_id, session_id, object_id],
+            |row| row.get(0),
+        )?;
+        if observation_count >= MAX_PLAYTEST_OBSERVATIONS {
+            return Err(AppError::Validation(format!(
+                "当前试玩会话中此对象最多记录 {MAX_PLAYTEST_OBSERVATIONS} 条观察，请新建会话后继续记录"
+            )));
         }
         if let Some(id) = evidence_asset_id.as_deref() {
             let exists: bool = conn.query_row(

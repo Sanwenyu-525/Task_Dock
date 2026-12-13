@@ -48,9 +48,11 @@ pub fn transfer_add(
 
 #[tauri::command]
 pub fn transfer_list(
+    app: AppHandle,
     db: State<'_, Arc<Db>>,
     filter: Option<TransferFilter>,
 ) -> AppResult<TransferPage> {
+    execute::refresh_active(&app, &db)?;
     store::list(&db, &filter.unwrap_or_default())
 }
 
@@ -130,6 +132,7 @@ pub fn transfer_execute(
     target: TransferTarget,
     options: Option<TransferOptions>,
     operation_id: Option<String>,
+    preview_key: Option<String>,
 ) -> AppResult<TransferBatch> {
     let _ = &db;
     let ids = ids_or_err(ids)?;
@@ -139,6 +142,7 @@ pub fn transfer_execute(
         &target,
         &options.unwrap_or_default(),
         operation_id,
+        preview_key.as_deref(),
     )
 }
 

@@ -4,7 +4,7 @@ version = "0.5.0"
 description = "Task Dock — Windows 桌面悬浮任务与 AI Agent 监控中心"
 authors = ["Task Dock contributors"]
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.90"
 # cargo run 默认启动桌面主程序；`taskdock` 是独立 CLI 可执行文件（不启动窗口）。
 default-run = "task-dock"
 
@@ -67,6 +67,8 @@ thiserror = "2"
 # 智能剪贴板：PNG 编解码 / 内容哈希 / HTML data URI（均为 Cargo.lock 已有传递依赖，版本对齐）
 png = "0.18"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "ico"] }
+# 归档只支持 Stored / Deflate；flate2 的 Rust 后端已用于 PNG。
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2"] }
 sha2 = { version = "0.10", features = ["oid"] }
 base64 = "0.23"
 # 手机同步 v1：载荷加密。XSalsa20-Poly1305 与手机端 tweetnacl secretbox 同一算法，
@@ -97,6 +99,9 @@ x509-cert = { version = "0.2", default-features = false, features = ["builder", 
 symphonia = { version = "0.6.1", default-features = false, features = ["mp3", "wav", "pcm"] }
 # 导航系统（v0.4）：窗口枚举/焦点控制（与 window-vibrancy 传递依赖同主版本，零新增二进制）
 windows-sys = { version = "0.60", features = [
+  # 用持有的句柄创建归档暂存目录，确保发布与清理始终作用于本次对象。
+  "Wdk_Foundation",
+  "Wdk_Storage_FileSystem",
   "Win32_Foundation",
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Input_KeyboardAndMouse",
@@ -160,6 +165,7 @@ windows = { version = "0.62", features = [
   "Win32_Graphics_Gdi",
   "Win32_Storage_FileSystem",
   "Win32_System_Com",
+  "Win32_System_Registry",
   # OLE 拖出读回 CF_HDROP 用 STGMEDIUM（STGMEDIUM 受 StructuredStorage 门控）
   "Win32_System_Com_StructuredStorage",
   "Win32_UI_Shell",
@@ -244,3 +250,7 @@ opt-level = "s"
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
 tokio = { version = "1", features = ["rt", "macros"] }
+
+# Windows PKCS#8 identities use owned process-unique containers; see vendor patch note.
+[patch.crates-io]
+native-tls = { path = "../vendor/native-tls" }

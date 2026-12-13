@@ -13,14 +13,7 @@ pub(crate) fn is_status(status: &str) -> bool {
     STATUSES.contains(&status)
 }
 
-/// 把搜索词转成 LIKE 字面量模式：`%` `_` `\` 不再有通配语义。
-pub(crate) fn like_pattern(query: &str) -> String {
-    let escaped = query
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_");
-    format!("%{}%", escaped)
-}
+pub(crate) use crate::db::like_pattern;
 
 /// 可选字段归一化：空白 → None；超长 → Validation（不回显正文）。
 pub(crate) fn normalize_opt(

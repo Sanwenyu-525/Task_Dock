@@ -79,6 +79,7 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         ("novel", "chapter", Some("research-save")) => {
             ("novel.chapter_research.save", "novel.chapter_research")
         }
+        ("novel", "chapter", Some("goal-save")) => ("novel.chapter_goal.save", "novel.chapter_goal"),
         ("novel", "chapter", Some("delete")) => ("novel.chapter.delete", "novel.chapter"),
         ("novel", "continuity", Some("run")) => ("novel.continuity.run", "novel.continuity"),
         ("novel", "continuity", Some("ai-import")) => {
@@ -281,6 +282,7 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
             | "novel.worldview.save"
             | "novel.volume.save"
             | "novel.chapter.save"
+            | "novel.chapter_goal.save"
             | "novel.chapter.delete"
             | "novel.volume.delete"
     ) {
@@ -339,6 +341,9 @@ pub(super) fn cli_operation_result(data: &Value, kind: &str) -> operations::Oper
     // 顶层 revision 优先（决策/任务/报告都带顶层 revision，既有语义）。
     if let Some(revision) = data.get("revision").and_then(|v| v.as_i64()) {
         result.revision = Some(revision);
+    }
+    if kind == "novel.chapter_goal" {
+        result.revision = data.get("goalRevision").and_then(Value::as_i64);
     }
     result
 }

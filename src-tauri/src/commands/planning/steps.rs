@@ -46,9 +46,9 @@ pub fn update_step_tx(
     )?;
 
     let new_title = title.clone().unwrap_or_else(|| old_title.clone());
-    let done_touched = patch.done.is_some();
     let new_done = patch.done.unwrap_or(old_done != 0);
-    let completed_at = if done_touched {
+    let done_changed = new_done != (old_done != 0);
+    let completed_at = if done_changed {
         if new_done {
             Some(now.clone())
         } else {
@@ -66,7 +66,7 @@ pub fn update_step_tx(
     .map_err(AppError::from)?;
 
     // 勾选状态实际变化才记录事件，避免重复点击刷历史
-    if done_touched && new_done != (old_done != 0) {
+    if done_changed {
         let message = if new_done {
             format!("完成步骤「{}」", new_title)
         } else {
@@ -89,9 +89,8 @@ pub fn update_step_impl(db: &Db, id: String, patch: StepPatch) -> AppResult<Plan
 
 pub fn delete_step_impl(db: &Db, id: String) -> AppResult<PlanningFeature> {
     let now = now_iso();
-    let feature_id = db.with_conn(|conn| {
-        let tx = conn.unchecked_transaction()?;
-        let feature_id: String = tx
+    db.with_transaction(|conn| {
+        let feature_id: String = conn
             .query_row(
                 "SELECT feature_id FROM planning_feature_steps WHERE id = ?1",
                 rusqlite::params![id],
@@ -100,55 +99,57 @@ pub fn delete_step_impl(db: &Db, id: String) -> AppResult<PlanningFeature> {
             .optional()
             .map_err(AppError::from)?
             .ok_or_else(|| AppError::Validation(format!("步骤不存在: {}", id)))?;
-        tx.execute(
+        conn.execute(
             "DELETE FROM planning_feature_steps WHERE id = ?1",
             rusqlite::params![id],
         )
         .map_err(AppError::from)?;
-        tx.execute(
+        conn.execute(
             "UPDATE planning_features SET revision = revision + 1, updated_at = ?1 WHERE id = ?2",
             rusqlite::params![now, feature_id],
         )
         .map_err(AppError::from)?;
-        tx.commit().map_err(AppError::from)?;
-        Ok(feature_id)
-    })?;
-    db.with_read(|conn| load_feature_tx(conn, &feature_id))
+        load_feature_tx(conn, &feature_id)
+    })
 }
 
-/// 步骤排序：按传入 id 顺序写入 sort_order（限定同一功能下）。
+/// 步骤排序：同一事务内验证并保存该功能全部步骤的唯一排列。
 pub fn reorder_steps_impl(
     db: &Db,
     feature_id: String,
     ids: Vec<String>,
 ) -> AppResult<PlanningFeature> {
-    let now = now_iso();
-    db.with_conn(|conn| {
-        let tx = conn.unchecked_transaction()?;
-        for (i, id) in ids.iter().enumerate() {
-            let n = tx
-                .execute(
-                    "UPDATE planning_feature_steps SET sort_order = ?1, updated_at = ?3
-                     WHERE id = ?2 AND feature_id = ?4",
-                    rusqlite::params![i as i64, id, now, feature_id],
-                )
-                .map_err(AppError::from)?;
-            if n == 0 {
+    db.with_transaction(|conn| {
+        let current = load_feature_tx(conn, &feature_id)?;
+        let mut remaining: std::collections::HashSet<_> =
+            current.steps.iter().map(|step| step.id.as_str()).collect();
+        for id in &ids {
+            if !remaining.remove(id.as_str()) {
                 return Err(AppError::Validation(format!(
-                    "步骤不存在或不属于该功能: {}",
-                    id
+                    "步骤重复、不存在或不属于该功能: {id}"
                 )));
             }
         }
-        tx.execute(
+        if !remaining.is_empty() {
+            return Err(AppError::Conflict("步骤清单已变化或不完整，请刷新后重试".into()));
+        }
+        if ids.is_empty() {
+            return Ok(current);
+        }
+        let now = now_iso();
+        for (i, id) in ids.iter().enumerate() {
+            conn.execute(
+                "UPDATE planning_feature_steps SET sort_order = ?1, updated_at = ?3
+                 WHERE id = ?2 AND feature_id = ?4",
+                rusqlite::params![i as i64, id, now, feature_id],
+            )?;
+        }
+        conn.execute(
             "UPDATE planning_features SET updated_at = ?1 WHERE id = ?2",
             rusqlite::params![now, feature_id],
-        )
-        .map_err(AppError::from)?;
-        tx.commit().map_err(AppError::from)?;
-        Ok(())
-    })?;
-    db.with_read(|conn| load_feature_tx(conn, &feature_id))
+        )?;
+        load_feature_tx(conn, &feature_id)
+    })
 }
 
 pub fn list_milestones_impl(db: &Db, project_id: String) -> AppResult<Vec<PlanningMilestone>> {

@@ -14,7 +14,7 @@ import {
   ShieldQuestion, ListChecks, Radar, PlugZap, Trash2, Plus, ChevronRight, ChevronDown,
   Activity, Eye, EyeOff, CircleSlash, MonitorUp, BarChart3, ArrowLeft, Loader2,
 } from "lucide-react";
-import { AgentIcon, CollapsibleSection, EmptyState, SearchField, StatusBadge, type StatusTone } from "../ui";
+import { AgentIcon, CollapsibleSection, EmptyState, SearchField, StatusBadge, Tooltip, type StatusTone } from "../ui";
 import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
 import { WorkbenchPageDetail, useWorkbenchDetailHost } from "../../workbench/pageDetail";
 import WorkspaceSplit from "../../workbench/WorkspaceSplit";
@@ -1937,12 +1937,14 @@ function AgentNode({
                   <span className="tree-inst-key" title={inst.key}>{inst.key}</span>
                   <span className="tree-meta">{totalCount} 会话</span>
                 </button>
+                <Tooltip content={caps?.can_focus_window.supported ? `唤醒 ${agent.name} 实例窗口` : (caps?.can_focus_window.note || "当前来源不支持唤醒实例窗口")}>
                 <button
+                  type="button"
                   className="icon-btn sm"
-                  data-tip={`唤醒 ${agent.name} 实例窗口`}
                   aria-label={`唤醒 ${agent.name} 实例窗口`}
-                  disabled={!caps?.can_focus_window.supported}
+                  aria-disabled={!caps?.can_focus_window.supported}
                   onClick={async () => {
+                    if (!caps?.can_focus_window.supported) return;
                     try {
                       const r = await navAgentAction(agent.id, "focus_window");
                       toastNavResult(showToast, r, `${agent.name} 实例`);
@@ -1953,6 +1955,7 @@ function AgentNode({
                 >
                   <MonitorUp size={12} />
                 </button>
+                </Tooltip>
               </div>
               {expanded[`${agent.id}/${inst.id}`] && (
                 <div className="tree-children">

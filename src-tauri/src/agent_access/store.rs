@@ -817,11 +817,12 @@ pub struct HandoffInput {
     pub next_steps: Vec<String>,
 }
 
-const HANDOFF_COLS: &str = "id, project_id, project_kind, task_id, from_agent_id, to_agent_id, \
+pub(crate) const HANDOFF_COLS: &str =
+    "id, project_id, project_kind, task_id, from_agent_id, to_agent_id, \
      status, summary, completed_items, pending_items, decisions, files_changed, risks, next_steps, \
      revision, accepted_at, rejected_at, rejection_reason, completed_at, created_at, updated_at";
 
-fn handoff_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Handoff> {
+pub(crate) fn handoff_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Handoff> {
     Ok(Handoff {
         id: row.get(0)?,
         project_id: row.get(1)?,
@@ -847,7 +848,7 @@ fn handoff_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Handoff> {
     })
 }
 
-fn handoff_select(conn: &Connection, id: &str) -> AppResult<Handoff> {
+pub(crate) fn handoff_select(conn: &Connection, id: &str) -> AppResult<Handoff> {
     conn.query_row(
         &format!("SELECT {HANDOFF_COLS} FROM agent_handoffs WHERE id = ?1"),
         rusqlite::params![id],
@@ -880,6 +881,15 @@ pub fn list_handoffs_in_projects(
     list_handoffs_filtered(db, status, project_id, Some(projects), limit, offset)
 }
 
+// 仅传内部构造的 SQLite 参数占位符。与 resolve_project_ref 一致，同名项目根优先于计划。
+fn handoff_project_filter(placeholders: &str) -> String {
+    format!(
+        "(project_id IN ({placeholders}) OR
+          (project_id NOT IN (SELECT id FROM workspace_projects) AND project_id IN
+            (SELECT id FROM planning_projects WHERE workspace_project_id IN ({placeholders}))))"
+    )
+}
+
 fn list_handoffs_filtered(
     db: &Db,
     status: Option<&str>,
@@ -891,9 +901,9 @@ fn list_handoffs_filtered(
     db.with_read(|conn| {
         // 项目过滤按项目根匹配；历史行可能仍以计划 ID 归属（v92 之前写入），
         // 用 plans 反查一并纳入，保证按根过滤能看到旧交接。
-        let mut filter = String::from(
-            "(?1 IS NULL OR status = ?1) AND (?2 IS NULL OR project_id = ?2 OR \
-             project_id IN (SELECT id FROM planning_projects WHERE workspace_project_id = ?2))",
+        let mut filter = format!(
+            "(?1 IS NULL OR status = ?1) AND (?2 IS NULL OR {})",
+            handoff_project_filter("?2")
         );
         let mut params: Vec<rusqlite::types::Value> = vec![
             status.map(str::to_string).into(),
@@ -907,7 +917,7 @@ fn list_handoffs_filtered(
                     .map(|i| format!("?{i}"))
                     .collect::<Vec<_>>()
                     .join(",");
-                filter.push_str(&format!(" AND project_id IN ({placeholders})"));
+                filter.push_str(&format!(" AND {}", handoff_project_filter(&placeholders)));
                 params.extend(projects.iter().cloned().map(rusqlite::types::Value::Text));
             }
         }
@@ -959,40 +969,8 @@ pub fn set_handoff_status(
             "非法交接状态: {next}（允许 accepted|rejected|completed|cancelled）"
         )));
     }
-    db.with_transaction(|conn| {
-        let current = handoff_select(conn, id)?;
-        if current.revision != base_revision {
-            return Err(AppError::Conflict(format!(
-                "交接版本已变化（当前 revision={}，提交 {}）",
-                current.revision, base_revision
-            )));
-        }
-        let legal = match (current.status.as_str(), next) {
-            ("pending", "accepted") | ("pending", "rejected") | ("pending", "cancelled") => true,
-            ("accepted", "completed") | ("accepted", "cancelled") => true,
-            _ => false,
-        };
-        if !legal {
-            return Err(AppError::Conflict(format!(
-                "交接状态不允许从 {} 变为 {}",
-                current.status, next
-            )));
-        }
-        let now = crate::agents::now_iso();
-        let next_revision = current.revision.saturating_add(1);
-        conn.execute(
-            "UPDATE agent_handoffs SET status = ?1, revision = ?2, updated_at = ?3,
-               accepted_at = CASE WHEN ?1 = 'accepted' THEN ?3 ELSE accepted_at END,
-               rejected_at = CASE WHEN ?1 = 'rejected' THEN ?3 ELSE rejected_at END,
-               rejection_reason = CASE WHEN ?1 = 'rejected' THEN ?4 ELSE rejection_reason END,
-               completed_at = CASE WHEN ?1 = 'completed' THEN ?3 ELSE completed_at END
-             WHERE id = ?5",
-            rusqlite::params![next, next_revision, now, reason.unwrap_or(""), id],
-        )
-        .map_err(AppError::from)?;
-        bump_revision(conn, "handoff", id, principal, &now, &String::new())?;
-        handoff_select(conn, id)
-    })
+    // 旧调用方也须沿用正式状态机、操作者校验、任务级互斥与事务审计。
+    super::handoff::transition_guarded(db, principal, id, next, base_revision, reason, &NoGuard)
 }
 
 // ── 工作报告 ─────────────────────────────────────────────────────
@@ -1038,10 +1016,11 @@ pub struct ReportInput {
     pub risks: Vec<String>,
 }
 
-const REPORT_COLS: &str = "id, handoff_id, project_id, task_id, agent_id, summary, result, \
+pub(crate) const REPORT_COLS: &str =
+    "id, handoff_id, project_id, task_id, agent_id, summary, result, \
      completed_items, pending_items, files_changed, evidence, risks, source, created_at";
 
-fn report_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<WorkReport> {
+pub(crate) fn report_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<WorkReport> {
     Ok(WorkReport {
         id: row.get(0)?,
         handoff_id: row.get(1)?,
@@ -1145,10 +1124,7 @@ pub fn list_reports_in_projects(
             );
             // 授权范围按项目根表达；报告归属由历史交接行推导，可能仍是计划 ID
             // （v92 之前写入），用 plans 反查一并纳入。
-            where_sql.push_str(&format!(
-                " AND (project_id IN ({placeholders}) OR project_id IN \
-                 (SELECT id FROM planning_projects WHERE workspace_project_id IN ({placeholders})))"
-            ));
+            where_sql.push_str(&format!(" AND {}", handoff_project_filter(&placeholders)));
         }
         let total: i64 = conn
             .query_row(

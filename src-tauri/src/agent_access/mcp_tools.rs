@@ -294,7 +294,7 @@ pub(crate) fn defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "taskdock_submit_work_report",
-            description: "提交工作报告（追加式，不可修改）；可关联交接/项目/任务与证据元数据。",
+            description: "向指定交接追加工作报告。开发任务须先领取。报告不会完成任务或通过人工验收。",
             input_schema: schema(
                 json!({
                     "summary": { "type": "string", "maxLength": 4000 },
@@ -305,9 +305,10 @@ pub(crate) fn defs() -> Vec<ToolDef> {
                     "completed_items": { "type": "array", "items": { "type": "string" } },
                     "pending_items": { "type": "array", "items": { "type": "string" } },
                     "files_changed": { "type": "array", "items": { "type": "string" } },
+                    "evidence": { "type": "array", "maxItems": 50, "items": {} },
                     "risks": { "type": "array", "items": { "type": "string" } }
                 }),
-                &["summary"],
+                &["handoff_id", "summary"],
             ),
             write: false,
         },
@@ -613,6 +614,9 @@ pub(crate) fn call(
                 Ok((serde_json::to_value(item)?, "report", id))
             }
             "taskdock_submit_work_report" => {
+                if args.get("evidence").is_some_and(|value| !value.is_array()) {
+                    return Err(AppError::Validation("evidence 必须是数组".into()));
+                }
                 let input = store::ReportInput {
                     summary: need(args, "summary")?,
                     result: arg_str(args, "result").map(str::to_string),

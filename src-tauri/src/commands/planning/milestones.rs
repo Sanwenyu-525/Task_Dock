@@ -1,5 +1,72 @@
 use super::*;
 
+/// 校验计划结构类型：只接受 `phase` / `milestone`，拒绝任何生命周期阶段混用。
+fn check_milestone_kind(raw: &str) -> AppResult<String> {
+    let kind = raw.trim();
+    if !MILESTONE_KINDS.contains(&kind) {
+        return Err(AppError::Validation(format!(
+            "计划结构类型不支持：{kind}（只允许 phase / milestone）"
+        )));
+    }
+    Ok(kind.to_string())
+}
+
+/// 里程碑归属的阶段必须存在、是 `phase` 且属于同一计划（项目作用域隔离）。
+fn require_phase_in_project(
+    conn: &Connection,
+    project_id: &str,
+    phase_id: &str,
+) -> AppResult<String> {
+    let owner: Option<(String, String)> = conn
+        .query_row(
+            "SELECT project_id, kind FROM planning_milestones WHERE id = ?1",
+            rusqlite::params![phase_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    match owner {
+        None => Err(AppError::Validation("所属阶段不存在或已删除".into())),
+        Some((owner_project, _)) if owner_project != project_id => Err(AppError::Validation(
+            "所属阶段不属于当前计划，无法建立归属".into(),
+        )),
+        Some((_, kind)) if kind != "phase" => Err(AppError::Validation(
+            "里程碑只能归属计划阶段（kind=phase），不能挂到另一个里程碑".into(),
+        )),
+        Some(_) => Ok(phase_id.to_string()),
+    }
+}
+
+/// Resolve the owning plan in the write transaction, never from client project context.
+fn require_milestone_plan_writable(conn: &Connection, plan_id: &str) -> AppResult<Option<String>> {
+    let (archived, workspace_id, root_id, workspace_status): (
+        i64,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ) = conn
+        .query_row(
+            "SELECT p.archived, p.workspace_project_id, w.id, w.status
+               FROM planning_projects p
+               LEFT JOIN workspace_projects w ON w.id = COALESCE(NULLIF(p.workspace_project_id, ''), p.id)
+              WHERE p.id = ?1",
+            [plan_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .optional()?
+        .ok_or_else(|| AppError::Validation(format!("项目不存在: {plan_id}")))?;
+    if archived != 0 {
+        return Err(AppError::Forbidden("归档计划的阶段和里程碑为只读".into()));
+    }
+    match workspace_status.as_deref() {
+        Some("archived") => Err(AppError::Forbidden("归档项目的阶段和里程碑为只读".into())),
+        None if workspace_id.as_deref().is_some_and(|id| !id.is_empty()) => {
+            Err(AppError::NotFound("计划所属项目不存在或已删除".into()))
+        }
+        // A truly standalone legacy plan has neither an explicit owner nor a legacy root.
+        _ => Ok(root_id),
+    }
+}
+
 pub fn create_milestone_impl(
     db: &Db,
     project_id: String,
@@ -13,11 +80,40 @@ pub fn create_milestone_tx(
     project_id: &str,
     input: MilestoneInput,
 ) -> AppResult<PlanningMilestone> {
+    require_milestone_plan_writable(conn, project_id)?;
     let name = check_name(&input.name, "里程碑", 100)?;
     let description = check_text(&input.description, "里程碑描述", 2000)?;
     let target_date = normalize_date(&input.target_date)?;
-    if !project_exists(conn, project_id)? {
-        return Err(AppError::Validation(format!("项目不存在: {project_id}")));
+    let kind = check_milestone_kind(input.kind.as_deref().unwrap_or("milestone"))?;
+    let phase_id = match kind.as_str() {
+        "phase" => {
+            if input.phase_id.as_deref().is_some_and(|id| !id.trim().is_empty()) {
+                return Err(AppError::Validation(
+                    "计划阶段不能归属另一个阶段；里程碑才需要 phaseId".into(),
+                ));
+            }
+            None
+        }
+        _ => match input.phase_id.as_deref() {
+            Some(id) if !id.trim().is_empty() => {
+                Some(require_phase_in_project(conn, project_id, id.trim())?)
+            }
+            _ => None,
+        },
+    };
+    let start_date = match kind.as_str() {
+        "phase" => normalize_date(&input.start_date)?,
+        _ => {
+            if input.start_date.as_deref().is_some_and(|d| !d.trim().is_empty()) {
+                return Err(AppError::Validation(
+                    "只有计划阶段可以填写开始日期；里程碑请使用目标日期".into(),
+                ));
+            }
+            None
+        }
+    };
+    if kind == "phase" {
+        ensure_phase_date_order(&start_date, &target_date)?;
     }
     let sort_order = next_sort_order(
         conn,
@@ -27,9 +123,22 @@ pub fn create_milestone_tx(
     let id = new_id();
     let now = now_iso();
     conn.execute(
-        "INSERT INTO planning_milestones (id, project_id, name, description, target_date, sort_order, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
-        rusqlite::params![id, project_id, name, description, target_date, sort_order, now],
+        "INSERT INTO planning_milestones
+         (id, project_id, name, description, target_date, sort_order, created_at, updated_at,
+          kind, phase_id, start_date)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8, ?9, ?10)",
+        rusqlite::params![
+            id,
+            project_id,
+            name,
+            description,
+            target_date,
+            sort_order,
+            now,
+            kind,
+            phase_id,
+            start_date
+        ],
     )?;
     load_milestone_tx(conn, &id)
 }
@@ -47,6 +156,33 @@ pub fn update_milestone_tx(
     id: &str,
     patch: MilestonePatch,
 ) -> AppResult<PlanningMilestone> {
+    let (current_target, kind, current_phase, current_start, project_id): (
+        Option<String>,
+        String,
+        Option<String>,
+        Option<String>,
+        String,
+    ) = conn
+        .query_row(
+            "SELECT target_date, kind, phase_id, start_date, project_id
+             FROM planning_milestones WHERE id = ?1",
+            [id],
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                ))
+            },
+        )
+        .optional()?
+        .ok_or_else(|| AppError::Validation(format!("里程碑不存在: {id}")))?;
+    require_milestone_plan_writable(conn, &project_id)?;
+    crate::project_hub::service::check_expected_revision_tx(
+        conn, "planning_milestones", id, patch.expected_revision,
+    )?;
     let name = match &patch.name {
         Some(n) => Some(check_name(n, "里程碑", 100)?),
         None => None,
@@ -55,49 +191,214 @@ pub fn update_milestone_tx(
         Some(d) => Some(check_text(d, "里程碑描述", 2000)?),
         None => None,
     };
-    let current: Option<String> = conn
-        .query_row(
-            "SELECT target_date FROM planning_milestones WHERE id = ?1",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?
-        .ok_or_else(|| AppError::Validation(format!("里程碑不存在: {id}")))?;
-    let target_date = resolve_date(&current, &parse_date_update(&patch.target_date)?);
-    conn.execute(
+    let target_date = resolve_date(&current_target, &parse_date_update(&patch.target_date)?);
+
+    let phase_id = match &patch.phase_id {
+        None => current_phase.clone(),
+        Some(inner) => {
+            if kind == "phase" {
+                if inner.as_deref().is_some_and(|value| !value.trim().is_empty()) {
+                    return Err(AppError::Validation(
+                        "计划阶段不能归属另一个阶段；里程碑才需要 phaseId".into(),
+                    ));
+                }
+                None
+            } else {
+                match inner.as_deref() {
+                    Some(value) if !value.trim().is_empty() => {
+                        Some(require_phase_in_project(conn, &project_id, value.trim())?)
+                    }
+                    _ => None,
+                }
+            }
+        }
+    };
+
+    let start_date = if kind == "phase" {
+        resolve_date(&current_start, &parse_date_update(&patch.start_date)?)
+    } else {
+        if let Some(inner) = &patch.start_date {
+            if inner.as_deref().is_some_and(|value| !value.trim().is_empty()) {
+                return Err(AppError::Validation(
+                    "只有计划阶段可以填写开始日期；里程碑请使用目标日期".into(),
+                ));
+            }
+        }
+        // 非阶段行不允许残留开始日期；历史脏数据在这里一并归零。
+        None
+    };
+    if kind == "phase" {
+        ensure_phase_date_order(&start_date, &target_date)?;
+    }
+
+    let changed = conn.execute(
         "UPDATE planning_milestones SET
            name = COALESCE(?1, name),
            description = COALESCE(?2, description),
            target_date = ?3,
            sort_order = COALESCE(?4, sort_order),
-           updated_at = ?5, revision = revision + 1
-         WHERE id = ?6",
+           phase_id = ?5,
+           start_date = ?6,
+           updated_at = ?7, revision = revision + 1
+         WHERE id = ?8 AND (?9 IS NULL OR revision = ?9)",
         rusqlite::params![
             name,
             description,
             target_date,
             patch.sort_order,
+            phase_id,
+            start_date,
             now_iso(),
-            id
+            id,
+            patch.expected_revision,
         ],
     )?;
+    if changed != 1 {
+        return Err(AppError::Conflict("阶段或里程碑已变更，请重新读取后再提交".into()));
+    }
     load_milestone_tx(conn, id)
 }
 
-/// 删除里程碑：关联功能的 milestone_id 由 FK ON DELETE SET NULL 自动置空。
-pub fn delete_milestone_impl(db: &Db, id: String) -> AppResult<()> {
-    db.with_conn(|conn| {
-        let tx = conn.unchecked_transaction()?;
-        let n = tx
-            .execute(
-                "DELETE FROM planning_milestones WHERE id = ?1",
-                rusqlite::params![id],
-            )
-            .map_err(AppError::from)?;
-        if n == 0 {
-            return Err(AppError::Validation(format!("里程碑不存在: {}", id)));
+/// 阶段日期区间校验：开始日期不能晚于目标日期；两者都为空时合法。
+fn ensure_phase_date_order(start: &Option<String>, target: &Option<String>) -> AppResult<()> {
+    if let (Some(start), Some(target)) = (start.as_deref(), target.as_deref()) {
+        let start = chrono::NaiveDate::parse_from_str(start, "%Y-%m-%d")
+            .map_err(|_| AppError::Validation("阶段开始日期格式应为 YYYY-MM-DD".into()))?;
+        let target = chrono::NaiveDate::parse_from_str(target, "%Y-%m-%d")
+            .map_err(|_| AppError::Validation("阶段目标日期格式应为 YYYY-MM-DD".into()))?;
+        if start > target {
+            return Err(AppError::Validation(
+                "阶段开始日期不能晚于目标日期".into(),
+            ));
         }
-        tx.commit().map_err(AppError::from)?;
+    }
+    Ok(())
+}
+
+/// Remove only the deleted scheduling reference. A task always remains a project member.
+fn detach_task_schedule_tx(
+    conn: &Connection,
+    workspace_id: &str,
+    plan_id: &str,
+    deleted_id: &str,
+) -> AppResult<()> {
+    // Both schedule columns are weak references. Keep the other reference only if it
+    // points to a surviving row of the expected kind in this exact plan.
+    let links = {
+        let mut stmt = conn.prepare(
+            "SELECT l.id, l.task_id, COALESCE(p.id, ''), COALESCE(m.id, '')
+               FROM task_plan_links l
+               LEFT JOIN planning_milestones p ON p.id = l.phase_id AND p.id <> ?2
+                    AND p.project_id = ?3 AND p.kind = 'phase'
+               LEFT JOIN planning_milestones m ON m.id = l.milestone_id AND m.id <> ?2
+                    AND m.project_id = ?3 AND m.kind = 'milestone'
+              WHERE l.project_id = ?1 AND (l.phase_id = ?2 OR l.milestone_id = ?2)
+              ORDER BY l.id",
+        )?;
+        let rows = stmt.query_map(rusqlite::params![workspace_id, deleted_id, plan_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+            ))
+        })?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()?
+    };
+
+    let now = now_iso();
+    for (link_id, task_id, phase_id, milestone_id) in links {
+        if phase_id.is_empty() && milestone_id.is_empty() {
+            // Preserve the project source before removing the last schedule source:
+            // lifecycle issue links and visual links depend on that source.
+            conn.execute(
+                "INSERT INTO workspace_task_links (project_id, task_id, created_at)
+                 VALUES (?1, ?2, ?3) ON CONFLICT(project_id, task_id) DO NOTHING",
+                rusqlite::params![workspace_id, task_id, now],
+            )?;
+        } else {
+            // The schedule's unique key does not include project_id.
+            let existing_owner: Option<String> = conn
+                .query_row(
+                    "SELECT project_id FROM task_plan_links
+                      WHERE task_id = ?1 AND phase_id = ?2 AND milestone_id = ?3 AND id <> ?4",
+                    rusqlite::params![task_id, phase_id, milestone_id, link_id],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            match existing_owner.as_deref() {
+                None => {
+                    conn.execute(
+                        "UPDATE task_plan_links SET phase_id = ?1, milestone_id = ?2
+                          WHERE id = ?3 AND project_id = ?4",
+                        rusqlite::params![phase_id, milestone_id, link_id, workspace_id],
+                    )?;
+                    continue;
+                }
+                Some(owner) if owner == workspace_id => {} // Existing equivalent source survives.
+                Some(_) => {
+                    return Err(AppError::Conflict(
+                        "保留的任务排期与其他项目关联冲突，未删除阶段或里程碑".into(),
+                    ));
+                }
+            }
+        }
+        conn.execute(
+            "DELETE FROM task_plan_links WHERE id = ?1 AND project_id = ?2",
+            rusqlite::params![link_id, workspace_id],
+        )?;
+    }
+    Ok(())
+}
+
+/// 删除阶段/里程碑：同事务清理任务排期和子里程碑归属，保留任务本体。
+pub fn delete_milestone_impl(db: &Db, id: String) -> AppResult<()> {
+    delete_milestone_checked_impl(db, id, None)
+}
+
+pub fn delete_milestone_checked_impl(
+    db: &Db,
+    id: String,
+    expected_revision: Option<i64>,
+) -> AppResult<()> {
+    db.with_transaction(|conn| {
+        let (project_id, kind): (String, String) = conn
+            .query_row(
+                "SELECT project_id, kind FROM planning_milestones WHERE id = ?1",
+                rusqlite::params![id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?
+            .ok_or_else(|| AppError::Validation(format!("里程碑不存在: {}", id)))?;
+        let workspace_id = require_milestone_plan_writable(conn, &project_id)?;
+        crate::project_hub::service::check_expected_revision_tx(
+            conn, "planning_milestones", &id, expected_revision,
+        )?;
+        if let Some(workspace_id) = workspace_id.as_deref() {
+            detach_task_schedule_tx(conn, workspace_id, &project_id, &id)?;
+            if kind == "phase" {
+                conn.execute(
+                    "DELETE FROM plan_dependencies
+                     WHERE project_id = ?1 AND (phase_id = ?2 OR depends_on_phase_id = ?2)",
+                    rusqlite::params![workspace_id, id],
+                )?;
+            }
+        }
+        if kind == "phase" {
+            conn.execute(
+                "UPDATE planning_milestones
+                 SET phase_id = NULL, updated_at = ?1, revision = revision + 1
+                  WHERE project_id = ?2 AND phase_id = ?3",
+                rusqlite::params![now_iso(), project_id, id],
+            )?;
+        }
+        let changed = conn.execute(
+            "DELETE FROM planning_milestones WHERE id = ?1 AND (?2 IS NULL OR revision = ?2)",
+            rusqlite::params![id, expected_revision],
+        )?;
+        if changed != 1 {
+            return Err(AppError::Conflict("阶段或里程碑已变更，请重新读取后再删除".into()));
+        }
         Ok(())
     })
 }

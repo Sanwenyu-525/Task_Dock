@@ -119,6 +119,13 @@ pub fn fs_job_status(
         .ok_or_else(|| AppError::NotFound("任务不存在或已过期".into()))
 }
 
+#[tauri::command]
+pub async fn fs_undo_delete_job_start(app: AppHandle, job_id: String) -> AppResult<JobSnapshot> {
+    tauri::async_runtime::spawn_blocking(move || fsops::start_undo_delete(&app, &job_id))
+        .await
+        .map_err(|error| AppError::Unavailable(error.to_string()))?
+}
+
 /// 复制/移动/批量重命名的逐项完整结果。未执行时为 null，任务过期则报 NotFound。
 #[tauri::command]
 pub fn fs_job_report(
@@ -252,8 +259,13 @@ pub fn fs_job_retry(
     let report = handle
         .report()
         .ok_or_else(|| AppError::Validation("任务逐项结果不可读取，无法确定失败项".into()))?;
-    let paths = fsops::retry_paths_from_report(&report);
+    let paths = fsops::retry_paths_from_report(&report, &plan);
     if paths.is_empty() {
+        if matches!(&plan, fsops::RetryPlan::Move { .. }) && report.partial > 0 {
+            return Err(AppError::Validation(
+                "部分完成的移动不能直接重试，请先检查源路径和目标副本".into(),
+            ));
+        }
         return Err(AppError::Validation("没有失败项可重试".into()));
     }
     match plan {

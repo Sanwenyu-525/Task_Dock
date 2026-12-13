@@ -479,6 +479,7 @@ export default function ActionCenterPanel() {
                   <button
                     key={k.id}
                     className={`action-rail-item ${(filter.kind ?? "all") === k.id ? "is-active" : ""}`}
+                    aria-pressed={(filter.kind ?? "all") === k.id}
                     onClick={() => setFilter({ kind: k.id === "all" ? undefined : k.id })}
                   >
                     <span>{k.label}</span>

@@ -28,13 +28,7 @@ pub(crate) fn excerpt_of(preview: &str) -> String {
     }
 }
 
-pub(crate) fn like_pattern(query: &str) -> String {
-    let escaped = query
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_");
-    format!("%{}%", escaped)
-}
+pub(crate) use crate::db::like_pattern;
 
 pub(crate) fn clamp_limit(limit: Option<u32>) -> i64 {
     limit.unwrap_or(DEFAULT_LIST_LIMIT).clamp(1, MAX_LIST_LIMIT) as i64
@@ -131,4 +125,3 @@ pub(crate) fn get_in_conn(conn: &Connection, id: &str) -> AppResult<Note> {
     .optional()?
     .ok_or_else(|| AppError::NotFound("笔记不存在或已删除".into()))
 }
-

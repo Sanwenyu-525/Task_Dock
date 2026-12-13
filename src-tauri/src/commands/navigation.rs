@@ -323,6 +323,97 @@ pub fn nav_window_memory(
     navigation::window_manager::load_memory(&db, &target_id)
 }
 
+// ── 浏览器分区 ──────────────────────────────────────────────
+
+/// 列出浏览器分区（含各分区未隐藏网址数量）。
+#[tauri::command]
+pub fn nav_browser_groups_list(
+    db: State<'_, Arc<Db>>,
+) -> AppResult<Vec<navigation::browser_groups::BrowserGroup>> {
+    navigation::browser_groups::list(&db)
+}
+
+#[tauri::command]
+pub fn nav_browser_group_create(
+    db: State<'_, Arc<Db>>,
+    name: String,
+) -> AppResult<navigation::browser_groups::BrowserGroup> {
+    navigation::browser_groups::create(&db, &name)
+}
+
+#[tauri::command]
+pub fn nav_browser_group_rename(
+    db: State<'_, Arc<Db>>,
+    id: String,
+    name: String,
+) -> AppResult<()> {
+    navigation::browser_groups::rename(&db, &id, &name)
+}
+
+#[tauri::command]
+pub fn nav_browser_group_update_appearance(
+    db: State<'_, Arc<Db>>,
+    id: String,
+    icon_key: String,
+    color_token: String,
+) -> AppResult<()> {
+    navigation::browser_groups::update_appearance(&db, &id, &icon_key, &color_token)
+}
+
+/// 删除分区：分区内网址回到「未分组」，不会删除网址。
+#[tauri::command]
+pub fn nav_browser_group_delete(db: State<'_, Arc<Db>>, id: String) -> AppResult<()> {
+    navigation::browser_groups::delete(&db, &id)
+}
+
+#[tauri::command]
+pub fn nav_browser_groups_reorder(
+    db: State<'_, Arc<Db>>,
+    ordered_ids: Vec<String>,
+) -> AppResult<()> {
+    navigation::browser_groups::reorder(&db, &ordered_ids)
+}
+
+/// 批量归组：`group_id = None` 表示未分组；严格事务，任一成员非法整批回滚。
+#[tauri::command]
+pub fn nav_browser_urls_assign(
+    db: State<'_, Arc<Db>>,
+    target_ids: Vec<String>,
+    group_id: Option<String>,
+) -> AppResult<navigation::browser_groups::BrowserAssignReport> {
+    navigation::browser_groups::assign_urls(&db, &target_ids, group_id.as_deref())
+}
+
+/// 分区内网址排序；不接受跨分区移动。
+#[tauri::command]
+pub fn nav_browser_urls_reorder(
+    db: State<'_, Arc<Db>>,
+    group_id: Option<String>,
+    ordered_ids: Vec<String>,
+) -> AppResult<()> {
+    navigation::browser_groups::reorder_urls(&db, group_id.as_deref(), &ordered_ids)
+}
+
+/// 修改网址身份：保留原 id、分区、收藏、历史记录与任务关联。
+/// 旧 origin 不再被任何网址引用时清理图标缓存，新 origin 由前端按需重新抓取。
+#[tauri::command]
+pub fn nav_update_url(
+    app: AppHandle,
+    db: State<'_, Arc<Db>>,
+    id: String,
+    url: String,
+) -> AppResult<navigation::target_resolver::NavTargetRow> {
+    let before = navigation::target_resolver::get_target(&db, &id)?;
+    let updated = navigation::target_resolver::update_url(&db, &id, &url)?;
+    if let Some(old) = before {
+        if old.url.trim() != updated.url.trim() && old.target_type == "url" {
+            let cache_dir = crate::app_data_dir(&app).join("favicon-cache");
+            navigation::favicon::cleanup_after_url_delete(&db, &cache_dir, &old.url);
+        }
+    }
+    Ok(updated)
+}
+
 /// 清除窗口记忆（多窗口选错后手动重置）。
 #[tauri::command]
 pub fn nav_forget_window(db: State<'_, Arc<Db>>, target_id: String) -> AppResult<()> {

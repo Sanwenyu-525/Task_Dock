@@ -227,6 +227,46 @@ fn feature_status_changes_write_activity_and_completed_at() {
         done.completed_at.is_some(),
         "进入 completed 应记 completed_at"
     );
+
+    // 固定一个旧时间，避免测试依赖两次更新之间的时钟精度。
+    let first_completed_at = "2000-01-01T00:00:00Z";
+    db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE planning_features SET completed_at = ?1 WHERE id = ?2",
+            rusqlite::params![first_completed_at, f.id],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let retried = update_feature_impl(
+        &db,
+        f.id.clone(),
+        FeaturePatch {
+            title: None,
+            description: None,
+            acceptance_criteria: None,
+            status: Some("completed".into()),
+            priority: None,
+            milestone_id: None,
+            target_date: None,
+            sort_order: None,
+            expected_revision: Some(done.revision),
+        },
+    )
+    .unwrap();
+    assert_eq!(retried.completed_at.as_deref(), Some(first_completed_at));
+    let persisted_completed_at: String = db
+        .with_read(|conn| {
+            conn.query_row(
+                "SELECT completed_at FROM planning_features WHERE id = ?1",
+                rusqlite::params![f.id],
+                |row| row.get(0),
+            )
+            .map_err(AppError::from)
+        })
+        .unwrap();
+    assert_eq!(persisted_completed_at, first_completed_at);
+
     let back = update_feature_impl(
         &db,
         f.id.clone(),
@@ -327,6 +367,42 @@ fn acceptance_criteria_roundtrip_and_status_stats() {
 }
 
 #[test]
+fn step_delete_rolls_back_when_receipt_cannot_be_read() {
+    let db = memdb();
+    let project = create_project_impl(&db, proj_input("P")).unwrap();
+    let feature = create_feature_impl(&db, project.id, feat_input("功能")).unwrap();
+    add_step_impl(&db, feature.id.clone(), "步骤 A".into(), None).unwrap();
+    let before = add_step_impl(&db, feature.id.clone(), "步骤 B".into(), None).unwrap();
+    let deleted_step_id = before.steps[0].id.clone();
+
+    // Only in this in-memory DB: make the remaining row fail integer decoding after DELETE.
+    db.with_conn(|conn| {
+        conn.execute_batch(
+            "CREATE TEMP TRIGGER fail_step_delete_receipt AFTER DELETE ON planning_feature_steps
+             BEGIN
+                 UPDATE planning_feature_steps SET done = 'not-an-integer'
+                 WHERE feature_id = OLD.feature_id;
+             END;",
+        )?;
+        Ok(())
+    })
+    .unwrap();
+
+    assert!(delete_step_impl(&db, deleted_step_id).is_err());
+
+    // Failing to assemble the response must roll back the delete, trigger and parent revision.
+    let after = db
+        .with_read(|conn| load_feature_tx(conn, &feature.id))
+        .unwrap();
+    assert_eq!(after.revision, before.revision);
+    assert_eq!(after.updated_at, before.updated_at);
+    assert_eq!(after.step_total, before.step_total);
+    assert_eq!(after.steps[0].id, before.steps[0].id);
+    assert_eq!(after.steps[1].id, before.steps[1].id);
+    assert_eq!(after.step_done, before.step_done);
+}
+
+#[test]
 fn step_progress_and_stats() {
     let db = memdb();
     let p = create_project_impl(&db, proj_input("P")).unwrap();
@@ -363,6 +439,45 @@ fn step_progress_and_stats() {
         "SELECT COUNT(*) FROM planning_activity WHERE kind = 'step_done'",
     );
     assert_eq!(step_events, 2);
+
+    let first_completed_at = "2000-01-01T00:00:00Z";
+    let step_id = &s1.steps[0].id;
+    db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE planning_feature_steps SET completed_at = ?1 WHERE id = ?2",
+            rusqlite::params![first_completed_at, step_id],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let retried = update_step_impl(
+        &db,
+        step_id.clone(),
+        StepPatch {
+            title: None,
+            done: Some(true),
+            expected_revision: Some(f.revision),
+        },
+    )
+    .unwrap();
+    assert_eq!(retried.revision, f.revision + 1);
+    assert_eq!(retried.steps[0].completed_at.as_deref(), Some(first_completed_at));
+    let persisted: String = db
+        .with_read(|conn| {
+            conn.query_row(
+                "SELECT completed_at FROM planning_feature_steps WHERE id = ?1",
+                rusqlite::params![step_id],
+                |row| row.get(0),
+            )
+            .map_err(AppError::from)
+        })
+        .unwrap();
+    assert_eq!(persisted, first_completed_at);
+    assert_eq!(
+        count(&db, "SELECT COUNT(*) FROM planning_activity WHERE kind = 'step_done'"),
+        2,
+        "重复标记已完成不得新增完成历史"
+    );
 
     // 功能未完成 → 项目进度按功能算，不按步骤加权
     let listed = list_projects_impl(&db, None).unwrap();
@@ -447,6 +562,9 @@ fn milestone_flow_and_cross_project_guard() {
             name: "v0.1".into(),
             description: "首个可用版本".into(),
             target_date: None,
+            kind: None,
+            phase_id: None,
+            start_date: None,
         },
     )
     .unwrap();

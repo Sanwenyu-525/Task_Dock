@@ -13,7 +13,8 @@ use tauri::State;
 use crate::actions::{self, ActionFilter, ActionItem};
 use crate::clipboard::store::ClipboardTaskLink;
 use crate::db::{Db, Task};
-use crate::error::AppResult;
+use crate::development_lifecycle::EntityRef;
+use crate::error::{AppError, AppResult};
 use crate::navigation::target_resolver::TaskNavLinkRow;
 use crate::workspace::{self, SnapshotSummary};
 
@@ -41,6 +42,82 @@ pub struct TaskContext {
     pub clipboard: Vec<ClipboardTaskLink>,
     pub snapshots: Vec<SnapshotSummary>,
     pub actions: Vec<ActionItem>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LifecycleTaskSource {
+    scope: EntityRef,
+    task: Task,
+    agents: Vec<ContextAgent>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum TaskContextResult {
+    Global(TaskContext),
+    Lifecycle(LifecycleTaskSource),
+}
+
+// Global task-agent and navigation links have no project owner. Only an explicit
+// project-to-record link is credible evidence for sharing this session in lifecycle.
+const LIFECYCLE_AGENTS_SQL: &str = "WITH refs AS (
+    SELECT h.agent_source_id AS source_id, h.agent_session_external_id AS external_id
+    FROM dws_task_links l JOIN dev_handoff_packs h ON h.id=l.handoff_pack_id AND h.task_id=l.task_id
+    WHERE l.project_id=?1 AND l.task_id=?2
+    UNION
+    SELECT a.agent_source_id, a.agent_session_external_id
+    FROM dws_task_links l JOIN dev_acceptance_records a ON a.id=l.acceptance_record_id
+         AND a.subject_kind='task' AND a.subject_id=l.task_id
+    WHERE l.project_id=?1 AND l.task_id=?2
+  ) SELECT s.source_id, COALESCE(src.display_name,s.source_id), s.external_id,
+      s.title, s.status, s.last_seen_at
+    FROM refs r JOIN agent_sessions s ON s.source_id=r.source_id AND s.external_id=r.external_id
+    LEFT JOIN agent_sources src ON src.id=s.source_id
+    WHERE s.origin='real'";
+
+/// Only call after lifecycle authorization and formal membership checks.
+pub(crate) fn count_lifecycle_task_agents(
+    conn: &rusqlite::Connection,
+    target: &EntityRef,
+) -> AppResult<i64> {
+    let sql = format!("SELECT COUNT(*) FROM ({LIFECYCLE_AGENTS_SQL})");
+    Ok(conn.prepare_cached(&sql)?.query_row(
+        params![target.workspace_project_id, target.id],
+        |row| row.get(0),
+    )?)
+}
+
+pub fn lifecycle_task_source(db: &Db, task_id: &str, target: &EntityRef) -> AppResult<LifecycleTaskSource> {
+    if target.kind != "task" || target.id != task_id {
+        return Err(AppError::Validation("任务标识与生命周期来源不一致".into()));
+    }
+    db.with_read(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        let formal = crate::development_lifecycle::task_source_has_formal_link(&tx, target)?;
+        let mut task = crate::commands::tasks::get_task_in_conn(&tx, task_id)?;
+        task.linked_agents = if formal { count_lifecycle_task_agents(&tx, target)? } else { 0 };
+        let agents = if formal {
+            let sql = format!("{LIFECYCLE_AGENTS_SQL} ORDER BY s.last_seen_at DESC,s.source_id,s.external_id LIMIT 50");
+            let mut stmt = tx.prepare_cached(&sql)?;
+            let rows = stmt.query_map(params![target.workspace_project_id, task_id], |r| {
+                Ok(ContextAgent {
+                    link_id: None,
+                    source_id: r.get(0)?,
+                    source_name: r.get(1)?,
+                    session_external_id: r.get(2)?,
+                    title: r.get(3)?,
+                    state: r.get(4)?,
+                    last_seen_at: r.get(5)?,
+                    origin: "project".into(),
+                })
+            })?;
+            rows.collect::<Result<Vec<_>, _>>()?
+        } else {
+            Vec::new()
+        };
+        tx.commit()?;
+        Ok(LifecycleTaskSource { scope: target.clone(), task, agents })
+    })
 }
 
 fn load_agents(db: &Db, task_id: &str) -> AppResult<Vec<ContextAgent>> {
@@ -97,7 +174,14 @@ fn load_agents(db: &Db, task_id: &str) -> AppResult<Vec<ContextAgent>> {
 }
 
 #[tauri::command]
-pub fn task_context(db: State<'_, Arc<Db>>, task_id: String) -> AppResult<TaskContext> {
+pub fn task_context(
+    db: State<'_, Arc<Db>>,
+    task_id: String,
+    lifecycle_ref: Option<EntityRef>,
+) -> AppResult<TaskContextResult> {
+    if let Some(target) = lifecycle_ref {
+        return lifecycle_task_source(&db, &task_id, &target).map(TaskContextResult::Lifecycle);
+    }
     let task = crate::commands::tasks::get_task(&db, &task_id)?;
     let agents = load_agents(&db, &task_id)?;
     let navigation = crate::navigation::target_resolver::task_targets(&db, &task_id)?;
@@ -113,12 +197,12 @@ pub fn task_context(db: State<'_, Arc<Db>>, task_id: String) -> AppResult<TaskCo
         },
     )?
     .items;
-    Ok(TaskContext {
+    Ok(TaskContextResult::Global(TaskContext {
         task,
         agents,
         navigation,
         clipboard,
         snapshots,
         actions,
-    })
+    }))
 }

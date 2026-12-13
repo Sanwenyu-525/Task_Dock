@@ -155,7 +155,6 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_story_threads",
     "novel_story_thread_links",
     "novel_story_thread_status_history",
-    // 小说 Phase 4（v107）：正文快照；审校轮次 → 问题 → 问题状态历史。
     "novel_manuscript_recovery_drafts",
     "novel_manuscript_revisions",
     "novel_review_rounds",
@@ -164,6 +163,7 @@ pub const EXTENDED_TABLES: &[&str] = &[
     // v137：保留交付批次和章节版本清单；外部 TXT 本身不随 SQLite 数据段打包。
     "novel_exports",
     "novel_export_chapters",
+    // v138：灵感/调研为弱引用，删除原笔记或项目仍保留候选样稿及决策。
     "novel_candidates",
     // v141：保存作者登记的已发出试读稿本、原反馈与审校来源。
     "novel_beta_read_rounds",
@@ -183,7 +183,7 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_continuity_finding_history",
     "novel_continuity_check_baselines",
     "novel_continuity_observations",
-    // 小说 v127：溯源与冲突随正文备份，扫描目录和缓存仅用于本机。
+    // 小说外部资料（v127）：溯源与冲突随正文备份；路径/扫描/分节表为本机瞬时。
     "novel_chapter_source_provenance",
     "novel_import_conflicts",
     "novel_source_root_settings",
@@ -233,7 +233,6 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "game_lifecycle_evidence",
     "game_lifecycle_activity",
     "game_cli_local_requests",
-    // AI 漫剧 C1（v61）：剧集、角色、场景、分镜、素材版本。
     "game_requirements",
     "game_requirement_links",
     "game_release_scopes",
@@ -241,6 +240,7 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "game_test_run_origins",
     "game_test_execution_requests",
     "game_test_execution_receipts",
+    // AI 漫剧 C1（v61）：剧集、角色、场景、分镜、素材版本。
     // 顺序即恢复插入顺序（data.rs 正向插、清理时逆序删），必须满足外键依赖：
     // comic_shots 同时引用 comic_episodes 与 comic_scenes(scene_id)，因此 shots 必须
     // 排在 scenes 之后。2026-11-17 集成修复：此前 shots(161) 在 scenes(163) 之前，
@@ -279,6 +279,7 @@ pub const EXTENDED_TABLES: &[&str] = &[
     // 知识与 AI 能力中心（v72）：知识库 → 文档 → 分块/关联，Skill，外部 MCP，
     // 上下文与配方（依赖顺序：父表在前）。
     "knowledge_bases",
+    // v157：独立 Wiki 页面；知识库先恢复，清理时先删除页面。
     "knowledge_pages",
     "knowledge_documents",
     "knowledge_chunks",
@@ -323,6 +324,8 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "collab_audit",
     "project_capabilities",
     "project_goals",
+    "project_goal_links",
+    "project_plan_goal_links",
     "project_capability_requirements",
     "capability_resource_links",
     "capability_gap_resolutions",
@@ -332,7 +335,7 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "plan_dependencies",
     "task_plan_links",
     "task_capability_links",
-    // 工作项端点与版本先于引用它们的关系、验收与复盘记录恢复。
+    // 研发生命周期。导入器使用本数组的实际顺序，强引用端点与版本父项先恢复。
     "collab_issue_feature_links",
     "collab_issue_task_links",
     "development_lifecycle_operations",
@@ -409,6 +412,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     rule!("agent_events", "agent", "protected", 90, &[], false),
     rule!("task_agent_links", "core", "all", 100, &["tasks"], false),
     rule!("notification_history", "agent", "recent", 110, &[], false),
+    // v128 浏览器分区：基础表，先于 navigation_targets 恢复（网址行有真实外键）。
     rule!("browser_groups", "navigation", "all", 118, &[], false),
     rule!(
         "navigation_targets",
@@ -928,9 +932,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         &["workspace_projects"],
         true
     ),
-    // 小说 Phase 1（v102）：企划、大纲树、剧情线、节点关联。
-    // 大纲节点父子是同一张表的延迟外键，恢复在单事务提交时统一校验；
-    // 章节弱引用要求 novel_chapters 已先插入。
+    // 大纲树在章节之后恢复，父链由延迟外键在事务提交时校验。
     rule!("novel_story_briefs", "core", "all", 620, &["workspace_projects"], true),
     rule!(
         "novel_outline_nodes",
@@ -1100,8 +1102,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         ],
         true
     ),
-    // 小说 Phase 4（v107）：快照依赖章节正文表；审校轮次依赖项目与可选范围对象；
-    // 问题依赖轮次/章节/场景/快照，历史最后恢复。
+    // 正文快照随章节备份，本机恢复草稿排除。按范围对象、审校轮次、问题（引用章节/场景/快照）、历史顺序恢复。
     rule!(
         "novel_manuscript_revisions",
         "core",
@@ -1193,6 +1194,8 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         &["novel_continuity_findings"],
         true
     ),
+    // 小说外部资料（v127）：溯源与冲突是路径无关的用户创作元数据，正常备份；
+    // 四张路径/扫描表登记但写空 section（见 is_local_transient_table）。
     rule!(
         "novel_chapter_source_provenance",
         "core",
@@ -1900,14 +1903,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     // 项目中枢（v78）：能力库全局，其余均以 workspace_projects 为项目根。
     // 恢复顺序：能力库 → 项目子表 → 任务关联；阶段/计划 ID 均为弱引用，不阻塞恢复。
     rule!("project_capabilities", "core", "all", 790, &[], true),
-    rule!(
-        "project_goals",
-        "core",
-        "all",
-        791,
-        &["workspace_projects"],
-        true
-    ),
+    rule!("project_goals", "core", "all", 791, &["workspace_projects"], true),
     rule!(
         "project_capability_requirements",
         "core",
@@ -2011,6 +2007,9 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     rule!("development_releases", "core", "all", 815, &["workspace_projects"], true),
     rule!("development_release_events", "core", "all", 816, &["development_releases"], true),
     rule!("development_release_retros", "core", "all", 817, &["development_releases","collab_issues","planning_projects"], true),
+    // v164/v165：来源及计划是弱引用，项目根和目标先恢复。
+    rule!("project_goal_links", "core", "all", 818, &["workspace_projects", "project_goals"], true),
+    rule!("project_plan_goal_links", "core", "all", 819, &["workspace_projects", "project_goals"], true),
     rule!("capability_context_task_bindings", "core", "all", 830, &["tasks", "workspace_task_links", "capability_contexts"], true),
     rule!("component_sources", "core", "all", 831, &["workspace_projects"], true),
     rule!("component_entries", "core", "all", 832, &["component_sources"], true),

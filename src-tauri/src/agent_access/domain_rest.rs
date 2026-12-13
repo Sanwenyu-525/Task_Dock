@@ -22,6 +22,10 @@ use super::Principal;
 #[path = "domain_rest_game.rs"]
 pub(crate) mod game_adapter;
 
+fn page_json<T: serde::Serialize>((items, page): (T, Page)) -> AppResult<(Value, Option<Page>)> {
+    Ok((serde_json::to_value(items)?, Some(page)))
+}
+
 #[derive(Deserialize)]
 struct ContentBody {
     content: String,
@@ -348,40 +352,34 @@ pub(crate) fn handle(
                 (json!({ "summary": summary, "revision": revision }), None)
             }
             ("GET", ["projects", _, "novel", "characters"]) => {
-                let (items, page) = novel::list_characters(
+                page_json(novel::list_characters_filtered(
                     db,
                     principal,
                     raw_project,
                     q(query, "query"),
+                    q(query, "factionEntryId"),
                     limit,
                     offset,
-                )?;
-                (serde_json::to_value(items)?, Some(page))
+                )?)?
             }
-            ("GET", ["projects", _, "novel", "worldview"]) => {
-                let (items, page) = novel::list_worldview(
-                    db,
-                    principal,
-                    raw_project,
-                    q(query, "kind"),
-                    q(query, "query"),
-                    limit,
-                    offset,
-                )?;
-                (serde_json::to_value(items)?, Some(page))
-            }
-            ("GET", ["projects", _, "novel", "refs"]) => {
-                let (items, page) = novel::list_refs(
-                    db,
-                    principal,
-                    raw_project,
-                    q(query, "entityType"),
-                    q(query, "entityId"),
-                    limit,
-                    offset,
-                )?;
-                (serde_json::to_value(items)?, Some(page))
-            }
+            ("GET", ["projects", _, "novel", "worldview"]) => page_json(novel::list_worldview(
+                db,
+                principal,
+                raw_project,
+                q(query, "kind"),
+                q(query, "query"),
+                limit,
+                offset,
+            )?)?,
+            ("GET", ["projects", _, "novel", "refs"]) => page_json(novel::list_refs(
+                db,
+                principal,
+                raw_project,
+                q(query, "entityType"),
+                q(query, "entityId"),
+                limit,
+                offset,
+            )?)?,
             ("GET", ["projects", _, "comic", "episodes"]) => {
                 let (items, page) =
                     comic::list_episodes(db, principal, raw_project, limit, offset)?;

@@ -3,6 +3,8 @@ use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn main() {
+    // Re-run target-specific linker output when optional binaries are added or removed.
+    println!("cargo:rerun-if-changed=Cargo.toml");
     // Tao/WebView2 must start on the main thread. Reserve stack in the PE header
     // for native startup and IPC dispatch, including unoptimized Windows builds.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")

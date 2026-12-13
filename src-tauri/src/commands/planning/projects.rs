@@ -249,12 +249,15 @@ pub fn row_to_milestone(row: &rusqlite::Row<'_>) -> rusqlite::Result<PlanningMil
         name: row.get(2)?,
         description: row.get(3)?,
         target_date: row.get(4)?,
-        sort_order: row.get(5)?,
-        created_at: row.get(6)?,
-        updated_at: row.get(7)?,
-        feature_total: row.get(8)?,
-        feature_completed: row.get(9)?,
-        revision: row.get(10)?,
+        kind: row.get(5)?,
+        phase_id: row.get(6)?,
+        start_date: row.get(7)?,
+        sort_order: row.get(8)?,
+        created_at: row.get(9)?,
+        updated_at: row.get(10)?,
+        feature_total: row.get(11)?,
+        feature_completed: row.get(12)?,
+        revision: row.get(13)?,
     })
 }
 

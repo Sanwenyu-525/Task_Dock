@@ -62,13 +62,15 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock domain ops
   taskdock novel volume list|get|save|delete-impact|delete --project-id ID [--volume-id ID] [--payload JSON]
   taskdock novel chapter list|get|save|delete-impact|delete|content|update-content --project-id ID [--chapter-id ID] [--payload JSON] [--content ... | --file path] [--expected-revision N]
+  taskdock novel chapter goal-save --project-id ID (--payload JSON | --payload-file PATH) [--request-id ID]
+  本章目标载荷：{id,targetWords,expectedRevision}；targetWords 为 1..50000000，0 清除；expectedRevision 取章节摘要的 goalRevision，独立于正文 revision。响应为章节摘要，targetWords=null 表示未设置。
   taskdock novel chapter research-save --project-id ID [--chapter-id ID] (--payload JSON | --payload-file PATH) [--request-id ID]
   taskdock novel chapter research-list --project-id ID [--chapter-id ID] [--limit N --offset N]
   taskdock novel chapter research-note --project-id ID --record-id ID
   正文调研载荷：{chapterId,expectedContentSha256,source:{linkId,noteId,noteRevision,sourceExcerpts,appliedText},anchor:null|{start,end,text}}；最多 1 MiB，不修改正文。
   chapter content 响应含 contentSha256（原样存储正文 UTF-8 的 SHA256）；可选锚点按 LF 换行正文的 UTF16 半开区间计数，保存时同时校验 SHA 和选区原文。
   来源选择复用 novel brief source-notes/source-note；research-list 先按原笔记权限过滤再分页，research-note 回读当前有效原笔记。
-  taskdock novel character list|get|save --project-id ID [--character-id ID] [--query KW] [--payload JSON]
+  taskdock novel character list|get|save --project-id ID [--character-id ID] [--query KW] [--faction-entry-id ID] [--payload JSON]
   taskdock novel character save-with-adoptions --project-id ID (--payload JSON | --payload-file PATH) [--request-id ID]
   taskdock novel character adoptions --project-id ID [--character-id ID] [--limit N --offset N]
   taskdock novel character adoption-note --project-id ID --adoption-id ID
@@ -217,11 +219,11 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock game handoff get --project-id ID --handoff-id ID
   taskdock game delivery create --project-id ID --payload JSON
   taskdock game lifecycle get --project-id ID
-  taskdock game lifecycle history --project-id ID [--before-revision N]
-  taskdock game lifecycle record|review|iterate --project-id ID (--payload JSON | --payload-file PATH)
   taskdock game requirement list|get --project-id ID [--requirement-id ID]
   taskdock game requirement targets --project-id ID --kind design_version|workspace_item|test|release_receipt
   taskdock game requirement create|update|link|unlink --project-id ID (--payload JSON | --payload-file PATH)
+  taskdock game lifecycle history --project-id ID [--before-revision N]
+  taskdock game lifecycle record|review|iterate --project-id ID (--payload JSON | --payload-file PATH)
   taskdock game content list --project-id ID [--object-type TYPE] [--keyword TEXT]
   taskdock game content get --project-id ID --object-id ID
   taskdock game content save --project-id ID (--payload JSON | --payload-file PATH)
@@ -285,7 +287,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("domain", "manifest|ops", "项目领域 Manifest 与操作清单"),
     (
         "novel",
-        "volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|brief|plotline|outline|arc|thread|timeline|timeline-event|timeline-relation|event-presentation|scene|continuity|continuity-finding|review|research|writing-activity|export|source",
+        "volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|brief|plotline|outline|arc|thread|timeline|timeline-event|timeline-relation|event-presentation|scene|continuity|continuity-finding|review|source|research|writing-activity|export",
         "小说领域：卷/章节/人物/世界观/引用/调研",
     ),
     (
