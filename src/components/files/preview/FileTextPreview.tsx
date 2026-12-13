@@ -21,7 +21,6 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { CaseSensitive, FileWarning, Minus, Plus } from "lucide-react";
 import { useLocale } from "../../../hooks/useLocale";
 import { useCtrlWheelZoom } from "../../../hooks/useCtrlWheelZoom";
 import { stepTextFontSize } from "../textFontSize";
@@ -29,7 +28,6 @@ import { copyText } from "../../../lib/clipboard";
 import { errorMessage } from "../../../lib/errors";
 import { openExternalUrl } from "../../../lib/externalLinks";
 import { formatSize } from "../../../lib/filesWorkspace/fileMeta";
-import SearchField from "../../ui/SearchField";
 import {
   HIGHLIGHT_MAX_CHARS,
   TEXT_RENDER_MAX_LINES,
@@ -61,6 +59,8 @@ import { PreviewError, PreviewLoading } from "./PreviewState";
 import { useTextPreview } from "./useTextPreview";
 import { usePreviewToolbarSlot } from "./previewToolbarSlot";
 import TextPreviewToolbar from "./TextPreviewToolbar";
+import TextPreviewMetaChips from "./TextPreviewMetaChips";
+import TextPreviewSearchBlock from "./TextPreviewSearchBlock";
 
 interface Props {
   path: string;
@@ -304,104 +304,32 @@ export default function FileTextPreview({ path, name, size, revisionKey, variant
 
   /** 文件内搜索：检查器里与编码/大小同排；弹窗里留在工具栏内。 */
   const searchBlock = showSearch ? (
-    <div className="fw-preview-search">
-      <SearchField
-        value={query}
-        onChange={setQuery}
-        placeholder={t("fw.preview.findPlaceholder")}
-        ariaLabel={t("fw.preview.find")}
-        clearLabel={t("fw.preview.findClear")}
-        size="compact"
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            step(event.shiftKey ? -1 : 1);
-          }
-        }}
-      />
-      <span className="fw-preview-search-count" aria-live="polite">
-        {query.trim().length === 0
-          ? null
-          : search.matches.length > 0
-            ? t("fw.preview.matchCount", {
-                index: activeMatch + 1,
-                total: search.matches.length,
-              })
-            : t("fw.preview.noMatch")}
-      </span>
-      <button
-        type="button"
-        className={`fw-icon-btn fw-preview-case${caseSensitive ? " is-on" : ""}`}
-        aria-label={t("fw.preview.caseSensitive")}
-        aria-pressed={caseSensitive}
-        data-tip={t("fw.preview.caseSensitiveHint")}
-        onClick={() => setCaseSensitive((value) => !value)}
-      >
-        <CaseSensitive size={14} aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        className="fw-icon-btn"
-        aria-label={t("fw.preview.prevMatch")}
-        data-tip={t("fw.preview.prevMatch")}
-        disabled={search.matches.length === 0}
-        onClick={() => step(-1)}
-      >
-        <Minus size={13} aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        className="fw-icon-btn"
-        aria-label={t("fw.preview.nextMatch")}
-        data-tip={t("fw.preview.nextMatch")}
-        disabled={search.matches.length === 0}
-        onClick={() => step(1)}
-      >
-        <Plus size={13} aria-hidden="true" />
-      </button>
-    </div>
+    <TextPreviewSearchBlock
+      query={query}
+      onQueryChange={setQuery}
+      caseSensitive={caseSensitive}
+      onToggleCase={() => setCaseSensitive((value) => !value)}
+      matchCount={search.matches.length}
+      activeIndex={activeMatch}
+      onStep={step}
+    />
   ) : null;
 
   /** 编码/大小/结构统计：检查器里并进搜索行；弹窗里仍是工具栏下方的一行。 */
   const metaChips = (
-    <div className="fw-preview-text-meta">
-      <span className="fw-preview-chip">{t("fw.preview.encodingLabel", { encoding: preview.encoding })}</span>
-      <span className="fw-preview-chip">{t("fw.preview.sizeLabel", { size: formatSize(size ?? preview.size) })}</span>
-      {showSource && <span className="fw-preview-chip">{t("fw.preview.lineCount", { count: allLines.length })}</span>}
-      {csvTable && (
-        <>
-          <span className="fw-preview-chip">
-            {t("fw.preview.csv.shape", { rows: csvTable.rowCount, columns: csvTable.columnCount })}
-          </span>
-          <span className="fw-preview-chip">
-            {t("fw.preview.csv.delimiterChip", {
-              delimiter: csvTable.delimiter === "\t" ? t("fw.preview.csv.tab") : csvTable.delimiter,
-            })}
-          </span>
-        </>
-      )}
-      {jsonDoc?.ok && (
-        <>
-          <span className="fw-preview-chip">{t("fw.preview.json.nodesChip", { count: jsonDoc.nodes })}</span>
-          <span className="fw-preview-chip">{t("fw.preview.json.depthChip", { depth: jsonDoc.depth })}</span>
-        </>
-      )}
-      {jsonFailed && <span className="fw-preview-chip is-warn">{t("fw.preview.json.fallbackChip")}</span>}
-      {preview.truncated && (
-        <span className="fw-preview-chip is-warn">
-          <FileWarning size={11} aria-hidden="true" />
-          {t("fw.preview.truncatedShort")}
-        </span>
-      )}
-      {showSearch && search.truncated && (
-        <span className="fw-preview-chip is-warn">{t("fw.preview.searchTruncated")}</span>
-      )}
-      {showSearch && capped && (
-        <span className="fw-preview-chip is-warn">
-          {t("fw.preview.searchScopeCapped", { limit: TEXT_RENDER_MAX_LINES })}
-        </span>
-      )}
-    </div>
+    <TextPreviewMetaChips
+      encoding={preview.encoding}
+      sizeLabel={formatSize(size ?? preview.size)}
+      showSource={showSource}
+      lineCount={allLines.length}
+      csvTable={csvTable}
+      jsonDoc={jsonDoc}
+      jsonFailed={jsonFailed}
+      truncated={preview.truncated}
+      showSearch={showSearch}
+      searchTruncated={search.truncated}
+      renderCapped={capped}
+    />
   );
 
   return (
