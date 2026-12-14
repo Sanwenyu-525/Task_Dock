@@ -11,7 +11,6 @@
 //! - 打开只读缓存；同步是显式后台动作，进度走事件，不阻塞列表浏览。
 
 import {
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -40,12 +39,12 @@ import { formatModified, formatSize } from "../../lib/filesWorkspace/fileMeta";
 import { useLocale } from "../../hooks/useLocale";
 import { useRecycleJob } from "./recycleJob";
 import { useRecyclePages } from "./recyclePages";
+import { useRecycleSelection } from "./recycleSelection";
 import { useUiStore } from "../../store/useUiStore";
 
 import "./recycle.css";
 
 import {
-  PAGE_SIZE,
   syncDoneMessage,
   type KindKey,
   type PurgeScope,
@@ -128,11 +127,24 @@ export default function RecycleWorkspaceView({
 
   // 选择与页面缓存解耦：ID 集合是语义唯一来源，选中时的元数据快照保证
   // 页面被 6 页窗口淘汰后，批量恢复/永久删除仍能覆盖完整选择范围。
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [selectedMeta, setSelectedMeta] = useState<Map<string, RecycleItem>>(new Map());
-  const [anchorId, setAnchorId] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detailSnapshot, setDetailSnapshot] = useState<RecycleItem | null>(null);
+  const openDetailRef = useRef<(item: RecycleItem) => void>(() => {});
+  const {
+    selectedIds,
+    selectedMeta,
+    restorableIds,
+    selectedAllAnomaly,
+    commitSelection,
+    clearSelection,
+    onRowClick,
+    toggleSelectAllPage,
+    onToggleRow,
+  } = useRecycleSelection({
+    pages,
+    visiblePageStart,
+    onOpenDetail: (item) => openDetailRef.current(item),
+  });
 
   const [sync, setSync] = useState<RecycleSyncStatus | null>(null);
   const [syncProgress, setSyncProgress] = useState<RecycleScanProgress | null>(null);
@@ -147,9 +159,7 @@ export default function RecycleWorkspaceView({
 
   // 分页缓存重建时同步清掉依赖页面内容的状态（选择、详情、右键、滚动位置）。
   listResetRef.current = () => {
-    setSelectedIds(new Set());
-    setSelectedMeta(new Map());
-    setAnchorId(null);
+    clearSelection();
     setDetailId(null);
     setDetailSnapshot(null);
     setCtxMenu(null);
@@ -242,107 +252,18 @@ export default function RecycleWorkspaceView({
     return detailSnapshot && detailSnapshot.id === detailId ? detailSnapshot : null;
   }, [detailId, detailSnapshot, findCachedItem]);
 
-  // 选择范围只由 selectedIds 决定，元数据来自选中时的快照，不再依赖页面缓存。
-  const selectedItems = useMemo(() => {
-    const items: RecycleItem[] = [];
-    for (const id of selectedIds) {
-      const hit = selectedMeta.get(id);
-      if (hit) items.push(hit);
-    }
-    return items;
-  }, [selectedIds, selectedMeta]);
-
-  // 元数据不可读 / `$R` 丢失 / 孤儿项目没有可恢复的原始路径：只允许永久删除，
-  // 不把「恢复必失败」的项目送进任务队列。
-  const restorableIds = useMemo(
-    () => selectedItems.filter((item) => item.state === "present").map((item) => item.id),
-    [selectedItems],
-  );
-
-  // 异常项（missing_data / unreadable）在后端只做索引移除，UI 必须如实说明。
-  const selectedAnomalyCount = selectedItems.filter((item) => item.state !== "present").length;
-  const selectedAllAnomaly = selectedItems.length > 0 && selectedAnomalyCount === selectedItems.length;
-
   const allVolumes = stats?.volumes ?? [];
 
   // ── 选择 ────────────────────────────────────────────────────────────
-  /** 唯一的选择写入口：selectedMeta 只保留 selectedIds 中存在的键。 */
-  const commitSelection = useCallback(
-    (ids: Set<string>, added: readonly RecycleItem[] = []) => {
-      setSelectedIds(ids);
-      setSelectedMeta((prev) => {
-        const next = new Map<string, RecycleItem>();
-        for (const id of ids) {
-          const hit = prev.get(id);
-          if (hit) next.set(id, hit);
-        }
-        for (const item of added) {
-          if (ids.has(item.id)) next.set(item.id, item);
-        }
-        return next;
-      });
-    },
-    [],
-  );
-
   const openDetail = (item: RecycleItem) => {
     setDetailId(item.id);
     setDetailSnapshot(item);
   };
 
+  openDetailRef.current = openDetail;
   const closeDetail = () => {
     setDetailId(null);
     setDetailSnapshot(null);
-  };
-
-  const onRowClick = (e: ReactMouseEvent<HTMLDivElement>, item: RecycleItem, index: number) => {
-    openDetail(item);
-    if (e.shiftKey && anchorId) {
-      const anchorIndex = (() => {
-        for (const [start, items] of Object.entries(pages)) {
-          const idx = items.findIndex((x) => x.id === anchorId);
-          if (idx >= 0) return Number(start) + idx;
-        }
-        return -1;
-      })();
-      if (anchorIndex >= 0) {
-        const lo = Math.min(anchorIndex, index);
-        const hi = Math.max(anchorIndex, index);
-        const next = new Set(selectedIds);
-        const added: RecycleItem[] = [];
-        for (let i = lo; i <= hi; i += 1) {
-          const start = Math.floor(i / PAGE_SIZE) * PAGE_SIZE;
-          const hit = pages[start]?.[i - start];
-          if (hit) {
-            next.add(hit.id);
-            added.push(hit);
-          }
-        }
-        commitSelection(next, added);
-        return;
-      }
-    }
-    if (e.ctrlKey || e.metaKey) {
-      const next = new Set(selectedIds);
-      if (next.has(item.id)) next.delete(item.id);
-      else next.add(item.id);
-      commitSelection(next, [item]);
-      setAnchorId(item.id);
-      return;
-    }
-    commitSelection(new Set([item.id]), [item]);
-    setAnchorId(item.id);
-  };
-
-  const toggleSelectAllPage = (checked: boolean) => {
-    const pageStart = visiblePageStart;
-    const items = pages[pageStart] ?? [];
-    const next = new Set(selectedIds);
-    for (const item of items) {
-      if (checked) next.add(item.id);
-      else next.delete(item.id);
-    }
-    commitSelection(next, items);
   };
 
   // ── 操作 ────────────────────────────────────────────────────────────
@@ -403,14 +324,6 @@ export default function RecycleWorkspaceView({
     if (!selectedIds.has(item.id)) commitSelection(new Set([item.id]), [item]);
     openDetail(item);
     setCtxMenu({ x: e.clientX, y: e.clientY, id: item.id });
-  };
-
-  /** 单行勾选：selectedMeta 与 selectedIds 必须同步，否则批量操作会漏掉该行。 */
-  const onToggleRow = (item: RecycleItem, checked: boolean) => {
-    const next = new Set(selectedIds);
-    if (checked) next.add(item.id);
-    else next.delete(item.id);
-    commitSelection(next, [item]);
   };
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
