@@ -91,6 +91,9 @@
 - **展示层**：`PaneContentBody` 串起「提示条 → 分页失败条 → 目录错误/加载/空态/FileList → 内嵌检查器」；`PaneDialogs`、`PanelDialogs`、`PanelOverlays` 只负责把主组件 state 映射到具体对话框/浮层，类型用 `React.ComponentProps<typeof Xxx>` 与主组件对齐，避免双份 props 声明漂移。
 - **公开契约**：主文件继续 re-export 测试与外部依赖的具名导出——`SplitWithDivider`、`openFilesWorkspacePath`、`getFilesWorkspaceContext`、`FwCutBanner`、`FwDragGhost`、`drawerCenterOverride`、`resolveDrawerAnchor`、`watchAnchorResize`、`fitPreviewPaneWidth`、`previewPaneMaxWidth`；调用方无需改 import。
 - **样式**：`files.css` 只做 `@import`，22 个域文件最大 472 行；读取该文件做断言的测试改走 `src/test/readCssSource.ts`（递归展开 `@import`）与 `src/test/filesCssSource.ts`。
+| `ui/TooltipLayer.tsx` | 431 | 362 | `tooltipReading.ts`(92) |
+| `history/HistoryPanel.tsx` | 729 | 667 | `historyRows.ts`(82) |
+
 - **验证口径**：`tsc --noEmit` 通过；`FilePane` 22 套 277 例、`FilesWorkspacePanel` 11 套 214 例定向测试通过；`npx vite build` 通过；`npm run styles:guard:all` 无新增字面值；隔离桌面回归覆盖 960/1280/1600 × 明暗 6 组合与更多菜单、布局抽屉、来源切换，`consoleErrors` 为空。
 
 ### 6.2 文件工作区簇续治结果（2026-12-14）
@@ -99,7 +102,7 @@
 
 | 原文件 | 原行数 | 现主文件 | 拆出模块 |
 |---|---:|---:|---|
-| `files/FileList.tsx` | 1619 | 443 | 首轮：`listMetrics.ts`(133)、`listScrollCache.ts`(121)、`listRows.tsx`(244)、`listFrame.ts`(13)、`listHeaderResize.ts`(280)；续拆：`listMarquee.ts`(376)、`listScrollRestore.ts`(205)、`listVirtualRows.tsx`(169)、`listGridColumns.ts`(47)、`savedDropReveal.ts`(70) |
+| `files/FileList.tsx` | 1619 | 366 | 首轮：`listMetrics.ts`(133)、`listScrollCache.ts`(121)、`listRows.tsx`(244)、`listFrame.ts`(13)、`listHeaderResize.ts`(280)；续拆：`listMarquee.ts`(376)、`listScrollRestore.ts`(205)、`listVirtualRows.tsx`(169)、`listGridColumns.ts`(47)、`savedDropReveal.ts`(70)；表头续拆：`ListHeader.tsx`(96) |
 | `files/RecycleWorkspaceView.tsx` | 1410 | 505 | 首轮：`recycleMeta.ts`(100)、`RecycleFreeMenu`(64)、`RecycleStatsBar`(75)、`RecycleToolbar`(165)、`RecycleJobStatus`(75)、`RecycleListBody`(116)、`RecycleDetailPanel`(85)、`RecycleDialogs`(218)、`RecycleSyncSummaryBar`(33)；续拆：`recycleJob.ts`(223)、`recyclePages.ts`(222)、`recycleSelection.ts`(147)、`recycleCopy.ts`(104) |
 | `files/preview/codeHighlight.ts` | 1062 | 75 | `codeHighlightTypes`(71)、`…Lang`(119)、`…Scan`(107)、`…Grammar`(167)、`…Code`(118)、`…Structured`(285)、`…KeyValue`(106)、`…Markdown`(96) |
 | `files/preview/markdownParse.ts` | 761 | 109 | `markdownTypes.ts`(70)、`markdownLines.ts`(21)、`markdownInline.ts`(271)、`markdownBlocks.ts`(339) |
