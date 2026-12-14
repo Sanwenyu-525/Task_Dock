@@ -159,8 +159,10 @@
 | `ShelfSelectionBar.tsx` | 205 | 多选操作栏：全选、批量关联/标签/查重、批量文件操作菜单、删除与取消选择 |
 | `ShelfAddRows.tsx` | 132 | 链接行、文本行、剪贴板挑选器（全受控，不校验不写 store） |
 | `ShelfListBoard.tsx` | 399 | 列表/网格看板：固定文件夹区、分区看板、文件区、三类空态、加载态、框选矩形（33 个显式 props，只展示 + 转发事件） |
+| `shelfItemMenu.ts` | 200 | 条目「⋯」菜单的纯构造：按条目类型与能力决定入口 |
 
-- 主文件 4607 → 3717 行（四段提交：`e864c6c`、`595f0d7`、`af8e739`、`5719837`）。
+- 主文件 4607 → 3588 行（五段提交：`e864c6c`、`595f0d7`、`af8e739`、`5719837`、`928bcf5`）。
+- **拆分口径（2026-12-14 起）**：只拆 **1000 行以上**的源文件；400–1000 行的文件不再作为拆分对象，`size:guard` 的 401–500 预警区因此只作为提示、不驱动改动。`src` 下满足该口径的文件共 54 个（`WorkbenchShell.tsx` 3987、`ShelfWorkspace.tsx` 3588、`useEdgeSnap.ts` 3247 领先）。
 - **看板的边界**：`ShelfListBoard` 不持任何业务状态——条目渲染委托父层 `renderShelfCard`（卡片样式与 OLE 拖出仍归 `ShelfItemCard` / `useShelfDragOut`），框选指针、键盘导航、右键菜单都把原生事件回给工作区，拖放高亮只读 `internalDrag` / `externalGroupOverId`，写状态的是父层拖放消费者。
 - **公开契约**：`canMoveItem` / `canCopyItem` / `copyActionLabel` 仍从 `ShelfWorkspace` 再导出（`ShelfFileOpEligibility.test` 导入路径不变）；`ShelfWorkspace` 默认导出与 `ShelfWorkspaceProps` 未动。
 - **状态所有权**：视图/排序/折叠偏好仍由主组件持有一份，模块只提供读写函数；「能做什么」的判定（可移动、可复制、可投递、可归组）在主组件按当前加载的选区算好后，以计数形式交给 `ShelfSelectionBar`，菜单项的显隐不另立第二套判断；看板的分区形态（`ShelfBoardSection`）仍由主组件的 `groupSections` 算出，看板不重新分页。
