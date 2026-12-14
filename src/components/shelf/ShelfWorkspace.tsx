@@ -19,7 +19,6 @@ import type {
   ShelfGroup,
   ShelfItem,
   ShelfPasteReport,
-  ShelfRecyclePreview,
 } from "../../lib/contracts/models";
 import { SHELF_KIND_LABELS } from "../../lib/domainLabels";
 import { clipboardTime, formatBytes } from "../../lib/clipboardUi";
@@ -67,16 +66,10 @@ import {
   type PendingDelete,
 } from "./shelfWorkspaceText";
 import {
-  SHELF_FILE_SORT_KEY,
-  SHELF_GRID_SIZE_KEY,
-  SHELF_VIEW_KEY,
   readCollapsedPref,
-  readFileSortPref,
   readGridSizePref,
   readViewPref,
   writeCollapsedPref,
-  writePref,
-  type ShelfFileSort,
   type ShelfGridSize,
   type ShelfViewMode,
 } from "./shelfWorkspacePrefs";
@@ -89,6 +82,7 @@ import { useShelfItemActions } from "./useShelfItemActions";
 import { useShelfSelectionActions } from "./useShelfSelectionActions";
 import { useShelfRecycleActions } from "./useShelfRecycleActions";
 import { useShelfWorkspaceActions } from "./useShelfWorkspaceActions";
+import { useShelfLocalState } from "./useShelfLocalState";
 
 // 对外契约：能力判定与批量复制文案仍从本文件导出（ShelfFileOpEligibility.test 依赖）。
 export { canCopyItem, canMoveItem, copyActionLabel } from "./shelfWorkspaceText";
@@ -312,91 +306,45 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   // ── 选择 / 视图 / 垃圾桶（本轮效率升级）──
   const [view, setView] = useState<ShelfViewMode>(readViewPref);
   const [gridSize, setGridSize] = useState<ShelfGridSize>(readGridSizePref);
-  const [fileSort, setFileSort] = useState<ShelfFileSort>(readFileSortPref);
-  /** 框选中的临时选择：不写入 store，松手后才提交，避免 pointermove 写持久状态。 */
-  const [marqueePreview, setMarqueePreview] = useState<string[] | null>(null);
-  const [focusId, setFocusId] = useState<string | null>(null);
-  /** Shift 连选的锚点（普通点击/Ctrl 点击都会更新）。 */
-  const anchorRef = useRef<string | null>(null);
-  /** 灯箱：当前图片 id + 是否正在为「下一张」分页加载。 */
-  const [lightboxId, setLightboxId] = useState<string | null>(null);
-  const [lightboxLoading, setLightboxLoading] = useState(false);
-  /** 外部文件拖到垃圾桶后的确认（preview 为 null 表示尚未检查完）。 */
-  const [pendingRecycle, setPendingRecycle] = useState<{
-    paths: string[];
-    preview: ShelfRecyclePreview | null;
-  } | null>(null);
-  const [recycleBusy, setRecycleBusy] = useState(false);
-  const [recyclePreviewBusy, setRecyclePreviewBusy] = useState(false);
-  /** 外部拖拽经过垃圾桶：只在命中时高亮，不影响工具栏布局。 */
-  const [externalTrashOver, setExternalTrashOver] = useState(false);
-  const trashHitRef = useRef<HTMLDivElement | null>(null);
-  /** 右键菜单：位置 + 本次作用的条目 ID（右键未选中条目时先改为单选）。
-   *  `mode = "add"` 表示列表空白处的「更多添加方式」菜单，不作用于任何条目。 */
-  const [contextMenu, setContextMenu] = useState<{
-    x: number;
-    y: number;
-    ids: string[];
-    mode: "items" | "add";
-  } | null>(null);
-  const selectedIdsRef = useRef(selectedIds);
-  selectedIdsRef.current = selectedIds;
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
-  const dropTargetsRef = useRef<ShelfDropTarget[]>([]);
-
-  useEffect(() => {
-    writePref(SHELF_VIEW_KEY, view);
-  }, [view]);
-  useEffect(() => {
-    writePref(SHELF_GRID_SIZE_KEY, gridSize);
-  }, [gridSize]);
-
-  useEffect(() => {
-    writePref(SHELF_FILE_SORT_KEY, fileSort);
-  }, [fileSort]);
-
-  // 筛选/视图变化后，框选预览与焦点可能指向已不可见的条目：只清理失效引用。
-  useEffect(() => {
-    setMarqueePreview(null);
-    setContextMenu(null);
-    setFocusId((current) =>
-      current && items.some((item) => item.id === current) ? current : null,
-    );
-  }, [filter.search, filter.kind, filter.group_id, filter.favorite_only, view, items]);
-
-  /** 关闭清理面板：作废在途 dry-run，迟到的预览不得再弹确认框。 */
-  const closeCleanupPanel = useCallback(() => {
-    cleanupSeq.current += 1;
-    setCleanupOpen(false);
-    setCleanupPreview(null);
-    setConfirmCleanup(false);
-  }, []);
-
-  // 兜底：其他路径关闭面板或组件卸载时，同样作废在途预览。
-  useEffect(() => {
-    if (!cleanupOpen) cleanupSeq.current += 1;
-  }, [cleanupOpen]);
-  useEffect(
-    () => () => {
-      cleanupSeq.current += 1;
-    },
-    [],
-  );
-
-  useEffect(() => {
-    if (targetsOpen) {
-      savedScroll.current = listRef.current?.scrollTop ?? savedScroll.current;
-      // 进入目标管理立刻退出拖入态：此视图不接收文件。
-      setDragOver(false);
-    } else {
-      const top = savedScroll.current;
-      const raf = requestAnimationFrame(() => {
-        if (listRef.current) listRef.current.scrollTop = top;
-      });
-      return () => cancelAnimationFrame(raf);
-    }
-  }, [targetsOpen]);
+  const {
+    fileSort,
+    setFileSort,
+    marqueePreview,
+    setMarqueePreview,
+    focusId,
+    setFocusId,
+    anchorRef,
+    lightboxId,
+    setLightboxId,
+    lightboxLoading,
+    setLightboxLoading,
+    pendingRecycle,
+    setPendingRecycle,
+    recycleBusy,
+    setRecycleBusy,
+    recyclePreviewBusy,
+    setRecyclePreviewBusy,
+    externalTrashOver,
+    setExternalTrashOver,
+    trashHitRef,
+    contextMenu,
+    setContextMenu,
+    selectedIdsRef,
+    itemsRef,
+    dropTargetsRef,
+    closeCleanupPanel,
+  } = useShelfLocalState({
+    view,
+    gridSize,
+    setCleanupOpen,
+    cleanupOpen,
+    cleanupSeq,
+    setCleanupPreview,
+    setConfirmCleanup,
+    filter,
+    items,
+    selectedIds,
+  });
 
   // 初次进入：加载列表 + 分组/统计；随后批量核对引用存在性（当前一页）
   useEffect(() => {
@@ -412,9 +360,20 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
     })();
   }, [active, load, refreshMeta, verifyExists, shelfStore]);
 
-  // 全局搜索 / 胶囊最近暂存定位：必须先回到文件暂存架视图，再打开详情。
-  // 目标管理有未保存表单时不能静默丢弃：弹确认，取消后意图已消费，不会延迟误执行。
-  // 定位意图通过依赖装配订阅；预览的 locate 为空实现，不会消费生产 pendingLocate。
+  useEffect(() => {
+    if (targetsOpen) {
+      savedScroll.current = listRef.current?.scrollTop ?? savedScroll.current;
+      // 进入目标管理立刻退出拖入态：此视图不接收文件。
+      setDragOver(false);
+    } else {
+      const top = savedScroll.current;
+      const raf = requestAnimationFrame(() => {
+        if (listRef.current) listRef.current.scrollTop = top;
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+  }, [targetsOpen]);
+
   const [pendingLocate, setPendingLocate] = useState<GlobalSearchLocateIntent | null>(null);
   useEffect(() => dependencies.locate.subscribe(setPendingLocate), [dependencies]);
 
