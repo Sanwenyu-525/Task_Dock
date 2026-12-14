@@ -16,9 +16,8 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
   ReactNode,
-  RefObject,
 } from "react";
-import { ChevronDown, ChevronRight, Clipboard, Copy, CopyCheck, FilePlus2, FileText, FilterX, FolderInput, FolderPlus, AlertTriangle, HardDrive, Image as ImageIcon, Info, Link2, Pin, Plus, Star, Tag, Trash2, Type, Upload, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Clipboard, Copy, CopyCheck, FilePlus2, FileText, FilterX, FolderInput, FolderPlus, AlertTriangle, Image as ImageIcon, Info, Link2, Pin, Plus, Star, Tag, Trash2, Type, Upload, X } from "lucide-react";
 import Spinner from "../ui/Spinner";
 import type {
   ShelfCollectedEvent,
@@ -49,7 +48,7 @@ import { useFullViewVisible } from "../../hooks/useMainUiVisible";
 import { useShelfInternalDrag } from "../../hooks/useShelfInternalDrag";
 import { useShelfMarquee } from "../../hooks/useShelfMarquee";
 import { useLocale } from "../../hooks/useLocale";
-import type { ShelfMutationResult, ShelfState } from "../../store/useShelfStore";
+import type { ShelfMutationResult } from "../../store/useShelfStore";
 import type { GlobalSearchLocateIntent } from "../../store/useGlobalSearchStore";
 import { useEdgeSnapStore } from "../../store/useEdgeSnapStore";
 import { useUiStore } from "../../store/useUiStore";
@@ -78,229 +77,39 @@ import {
   WorkbenchPageDetail,
 } from "../../workbench/pageDetail";
 
-/** 来源展示：右栏事实表复用条目卡的同一套中文语义。 */
-function shelfSourceLabel(kind: string): string {
-  switch (kind) {
-    case "drag":
-      return "拖入";
-    case "picker":
-      return "选择器";
-    case "clipboard":
-      return "剪贴板";
-    case "url":
-      return "链接";
-    default:
-      return "手动";
-  }
-}
+import {
+  addFailureReason,
+  canCopyItem,
+  canMoveItem,
+  copyActionLabel,
+  dropPathName,
+  isPhysicalItem,
+  protectedReason,
+  shelfSourceLabel,
+  type CleanupPreview,
+  type PendingDelete,
+} from "./shelfWorkspaceText";
+import {
+  MAX_TRASH_BATCH,
+  SHELF_FILE_SORT_KEY,
+  SHELF_GRID_SIZE_KEY,
+  SHELF_VIEW_KEY,
+  readCollapsedPref,
+  readFileSortPref,
+  readGridSizePref,
+  readViewPref,
+  writeCollapsedPref,
+  writePref,
+  type ShelfFileSort,
+  type ShelfGridSize,
+  type ShelfViewMode,
+} from "./shelfWorkspacePrefs";
+import { ShelfSectionHead } from "./ShelfSectionHead";
+import { folderChildCountOf, groupContentId, imageItemsOf } from "./shelfItemMetrics";
 
-/** 有真实文件/文件夹语义的条目（link/text 不参与移动与复制）。 */
-function isPhysicalItem(item: ShelfItem): boolean {
-  return item.kind === "file" || item.kind === "image" || item.kind === "folder";
-}
+// 对外契约：能力判定与批量复制文案仍从本文件导出（ShelfFileOpEligibility.test 依赖）。
+export { canCopyItem, canMoveItem, copyActionLabel } from "./shelfWorkspaceText";
 
-/** 移动仅限 reference 且文件存在；managed 必须走导出副本。 */
-export function canMoveItem(item: ShelfItem): boolean {
-  return isPhysicalItem(item) && item.storage_mode === "reference" && item.exists_state !== "missing";
-}
-
-/** 复制/导出要求当前文件可读（托管副本存在或引用原文件存在）。 */
-export function canCopyItem(item: ShelfItem): boolean {
-  return isPhysicalItem(item) && item.exists_state !== "missing";
-}
-
-/** 批量复制入口的文案：托管副本只能「导出副本」，混合选择时两者都发生。 */
-export function copyActionLabel(items: ShelfItem[]): string {
-  const managed = items.filter((i) => i.storage_mode === "managed").length;
-  if (managed === 0) return "复制到…";
-  if (managed === items.length) return "导出副本到…";
-  return "复制 / 导出到…";
-}
-
-/** 失败码（后端为大写 `AppError::code`，预检码为小写）→ 用户可读原因；未知 code 原样展示。 */
-const ADD_FAILURE_CODE_LABELS: Record<string, string> = {
-  empty_path: "路径为空",
-  relative_path: "只接受绝对路径",
-  not_found: "文件不存在",
-  unsupported: "不支持的文件类型",
-  permission_denied: "没有访问权限",
-  permission_required: "需要额外权限",
-  duplicate: "已在暂存架中",
-  conflict: "存在冲突",
-  quota_exceeded: "托管空间不足",
-  copy_failed: "复制失败",
-  io_error: "读写失败",
-  database_error: "数据库错误",
-  database_busy: "数据库忙，请稍后重试",
-  data_integrity_error: "数据完整性错误",
-  timeout: "操作超时",
-  service_unavailable: "服务不可用",
-  service_overloaded: "服务繁忙",
-  clipboard_no_valid_items: "没有可保存的有效路径",
-};
-
-function addFailureReason(f: ShelfFailedEntry): string {
-  const code = f.code?.trim();
-  if (code) {
-    const key = code.toLowerCase();
-    // VALIDATION_ERROR 覆盖“文件夹不能托管/配额不足/路径非法”等多种原因，
-    // 统一显示“参数无效”会丢掉可操作信息，因此保留后端具体 reason。
-    if (key === "validation_error") return f.reason?.trim() || "参数无效";
-    return ADD_FAILURE_CODE_LABELS[key] ?? code;
-  }
-  return f.reason?.trim() || "未知原因";
-}
-
-/** toast 只展示文件名，不把完整路径带进提示（保持既有隐私口径）。 */
-function dropPathName(path: string): string {
-  const parts = path
-    .split(/[\\/]/)
-    .map((part) => part.trim())
-    .filter(Boolean);
-  return parts.at(-1) ?? "（空路径）";
-}
-
-interface PendingDelete {
-  ids: string[];
-  includeProtected: boolean;
-  hasFlags: boolean;
-  hasScene: boolean;
-}
-
-/** dry-run 预览：确认框只展示这三项，执行结果以后端报告为准。 */
-interface CleanupPreview {
-  candidates: number;
-  skipped_protected: number;
-  freed_bytes: number;
-}
-
-/** 受保护原因必须说清，不能用「受保护内容」糊过去：场景引用的后果与收藏/置顶不同。 */
-function protectedReason(hasFlags: boolean, hasScene: boolean): string {
-  if (hasFlags && hasScene) return "包含收藏/置顶项，且被场景引用";
-  if (hasScene) return "被场景引用";
-  return "包含收藏/置顶项";
-}
-
-type ShelfViewMode = "list" | "grid";
-type ShelfGridSize = "s" | "m" | "l";
-
-const SHELF_VIEW_KEY = "taskdock.shelf.view";
-const SHELF_GRID_SIZE_KEY = "taskdock.shelf.gridSize";
-const SHELF_FILE_SORT_KEY = "taskdock.shelf.fileSort";
-/** 分区折叠状态：分区 id → 是否折叠；只影响本机展示与按需加载。 */
-const SHELF_GROUP_COLLAPSED_KEY = "taskdock.shelf.groupCollapsed.v1";
-
-
-
-function readCollapsedPref(): Record<string, boolean> {
-  try {
-    const raw = localStorage.getItem(SHELF_GROUP_COLLAPSED_KEY);
-    if (!raw) return {};
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return {};
-    const out: Record<string, boolean> = {};
-    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-      if (v === true) out[k] = true;
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function writeCollapsedPref(value: Record<string, boolean>) {
-  try {
-    localStorage.setItem(SHELF_GROUP_COLLAPSED_KEY, JSON.stringify(value));
-  } catch {
-    // 存储不可用不影响本次会话内的折叠切换。
-  }
-}
-/** 与后端 shelf::trash::MAX_TRASH_ITEMS 一致：确认框展示的数量必须是真正会处理的。 */
-const MAX_TRASH_BATCH = 500;
-
-/** 「文件」分区排序：recent=按插入时间倒序（截图默认），default=后端置顶优先顺序。 */
-type ShelfFileSort = "recent" | "default";
-
-function readFileSortPref(): ShelfFileSort {
-  try {
-    return localStorage.getItem(SHELF_FILE_SORT_KEY) === "default" ? "default" : "recent";
-  } catch {
-    return "recent";
-  }
-}
-
-/** 视图偏好只影响本机呈现：读失败（隐私模式/测试环境）时回退列表。 */
-function readViewPref(): ShelfViewMode {
-  try {
-    return localStorage.getItem(SHELF_VIEW_KEY) === "grid" ? "grid" : "list";
-  } catch {
-    return "list";
-  }
-}
-
-function readGridSizePref(): ShelfGridSize {
-  try {
-    const value = localStorage.getItem(SHELF_GRID_SIZE_KEY);
-    return value === "s" || value === "l" ? value : "m";
-  } catch {
-    return "m";
-  }
-}
-
-function writePref(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // 存储不可用不影响本次会话内的视图切换。
-  }
-}
-
-/** 分区头：固定文件夹 / 文件两区共用；计数由当前筛选结果得出，与侧栏同源。 */
-function ShelfSectionHead({
-  icon,
-  title,
-  description,
-  count,
-  action,
-}: {
-  icon: ReactNode;
-  title: string;
-  description: string;
-  count: number;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="shelf-section-head">
-      <span className="shelf-section-icon" aria-hidden="true">{icon}</span>
-      <h2 className="shelf-section-title">{title}</h2>
-      <p className="shelf-section-desc">{description}</p>
-      <span className="shelf-section-count">共 {count} 个</span>
-      {action}
-    </div>
-  );
-}
-
-/** 分区 id 可能是 UUID，但 `aria-controls` 需要稳定的 HTML id 片段。 */
-function groupContentId(id: string): string {
-  return `shelf-group-content-${id.replace(/[^A-Za-z0-9_-]/g, "_")}`;
-}
-
-/** 灯箱序列：当前筛选/排序下的可读图片（失效条目不参与，避免必然失败的空转）。 */
-function imageItemsOf(items: ShelfItem[]): ShelfItem[] {
-  return items.filter((item) => item.kind === "image" && item.exists_state !== "missing");
-}
-
-/** 文件夹卡「N 项」：统计当前已加载条目中位于该文件夹下的条目，未加载分页不计。 */
-function folderChildCountOf(items: ShelfItem[], folder: ShelfItem): number {
-  if (!folder.original_path) return 0;
-  const base = folder.original_path.replace(/\\/g, "/").replace(/\/+$/, "");
-  if (!base) return 0;
-  return items.reduce((count, item) => {
-    if (item.id === folder.id || !item.original_path) return count;
-    const path = item.original_path.replace(/\\/g, "/");
-    return path.startsWith(`${base}/`) ? count + 1 : count;
-  }, 0);
-}
 
 export interface ShelfWorkspaceProps {
   active: boolean;
@@ -308,11 +117,18 @@ export interface ShelfWorkspaceProps {
   dependencies: ShelfDependencies;
 }
 
-/** 分区看板里「未分组」虚拟区域的 DOM 标识；Store 侧对应 `group_id = "none"`。 */
-const UNGROUPED_BOARD_ID = "__none__";
-const DEFAULT_SHELF_GROUP_ID = "shelf-default";
-/** 拖入路由快照只保留最近几次，避免迟到载荷永久占内存。 */
-const MAX_DROP_ROUTE_SNAPSHOTS = 8;
+import {
+  UNGROUPED_BOARD_ID,
+  DEFAULT_SHELF_GROUP_ID,
+  MAX_DROP_ROUTE_SNAPSHOTS,
+} from "./shelfWorkspaceConstants";
+import {
+  ShelfDropCue,
+  ShelfDropReceiptFeedback,
+  type ShelfSavedDropReceipt,
+} from "./ShelfDropFeedback";
+import CleanupPanel from "./CleanupPanel";
+
 
 /**
  * 一次外部拖入的唯一目标。`onAccepted/onPayload` 只消费进入会话时拍下的快照，
@@ -333,152 +149,6 @@ type ShelfExternalDropTarget =
     }
   | { kind: "reject"; reason: string };
 
-/** Purely visual: the resolved drop route is owned by the external drag handlers. */
-function ShelfDropCue({ target, copy }: { target: string; copy: boolean }) {
-  const cueRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const cue = cueRef.current;
-    const zone = cue?.parentElement;
-    const viewport = zone?.closest<HTMLElement>(".shelf-list");
-    if (!cue || !zone || !viewport) return;
-    const header = zone.querySelector<HTMLElement>(
-      ":scope > .shelf-group-section-head, :scope > .shelf-section-head, :scope > .shelf-section--folders",
-    );
-    const label = cue.firstElementChild;
-    const align = () => {
-      const zoneRect = zone.getBoundingClientRect();
-      const viewportRect = viewport.getBoundingClientRect();
-      if (!viewportRect.height) return;
-      const headerRect = header?.getBoundingClientRect();
-      const origin = zoneRect.top + zone.clientTop - (zone === viewport ? zone.scrollTop : 0);
-      const top = Math.max(zoneRect.top, viewportRect.top);
-      const bottom = Math.min(zoneRect.bottom, viewportRect.bottom);
-      const contentTop = Math.max(top, headerRect?.bottom ?? top);
-      const half = (label?.getBoundingClientRect().height ?? 0) / 2 + 4;
-      // Keep the badge clear of the section toolbar, including collapsed sections.
-      const below = viewportRect.bottom - (headerRect?.bottom ?? top);
-      const above = (headerRect?.top ?? top) - viewportRect.top;
-      const center = bottom - contentTop >= 2 * half ? (contentTop + bottom) / 2
-        : below >= 2 * half ? Math.max(top, headerRect?.bottom ?? top) + half
-        : above >= 2 * half ? (headerRect?.top ?? top) - half : null;
-      cue.style.setProperty("--shelf-cue-top", Math.max(0, (zone === viewport ? contentTop : top) - origin) + "px");
-      cue.style.setProperty("--shelf-cue-height", Math.max(0, bottom - (zone === viewport ? contentTop : top)) + "px");
-      cue.style.setProperty("--shelf-cue-label-y", (center ?? top) - origin + "px");
-      cue.style.setProperty("--shelf-cue-label-visibility", center === null || bottom <= top ||
-        (zone === viewport && bottom <= contentTop) ? "hidden" : "visible");
-    };
-    align();
-    viewport.addEventListener("scroll", align, { passive: true });
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(align);
-    observer?.observe(zone);
-    if (zone !== viewport) observer?.observe(viewport);
-    if (header) observer?.observe(header);
-    if (label) observer?.observe(label);
-    return () => {
-      observer?.disconnect();
-      viewport.removeEventListener("scroll", align);
-    };
-  }, [target, copy]);
-  return (
-    <div ref={cueRef} className="shelf-drop-cue">
-      <div className="shelf-drop-hint" role="status" aria-live="polite">
-        <Upload size={16} strokeWidth={1.75} aria-hidden="true" />
-        <span>{`松开后放入「${target}」`}</span>
-        <em>{copy ? "复制副本" : "引用原文件"}</em>
-      </div>
-    </div>
-  );
-}
-
-interface ShelfSavedDropReceipt {
-  id: number;
-  ids: string[];
-  groupId: string;
-}
-
-/** 每批独立跟踪挂载、滚动和高亮生命周期。 */
-const dropReceiptRowOwners = new WeakMap<HTMLElement, number>();
-
-function ShelfDropReceiptFeedback({
-  receipt,
-  listRef,
-  visible,
-  expandGroup,
-  expire,
-}: {
-  receipt: ShelfSavedDropReceipt;
-  listRef: RefObject<HTMLDivElement | null>;
-  visible: boolean;
-  expandGroup: (groupId: string) => void;
-  expire: (id: number) => void;
-}) {
-  useEffect(() => {
-    const list = listRef.current;
-    if (!visible || !list) {
-      expire(receipt.id);
-      return;
-    }
-
-    expandGroup(receipt.groupId || UNGROUPED_BOARD_ID);
-    const pendingIds = new Set(receipt.ids);
-    const highlighted = new Map<HTMLElement, number>();
-    let didScroll = false;
-    let waiting = true;
-    const maybeExpire = () => {
-      if (!waiting && highlighted.size === 0) expire(receipt.id);
-    };
-    const clearHighlight = (row: HTMLElement) => {
-      const owners = dropReceiptRowOwners.get(row) ?? 0;
-      if (owners > 1) {
-        dropReceiptRowOwners.set(row, owners - 1);
-      } else {
-        dropReceiptRowOwners.delete(row);
-        delete row.dataset.shelfDropSaved;
-      }
-    };
-    const reveal = () => {
-      if (!waiting) return;
-      for (const row of list.querySelectorAll<HTMLElement>("[data-shelf-id]")) {
-        const id = row.dataset.shelfId ?? "";
-        if (highlighted.has(row) || !pendingIds.delete(id)) continue;
-        if (!didScroll) {
-          row.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-          didScroll = true;
-        }
-        dropReceiptRowOwners.set(row, (dropReceiptRowOwners.get(row) ?? 0) + 1);
-        row.dataset.shelfDropSaved = "true";
-        // 行挂载后才开始自身的高亮计时；等待加载不占用可见时长。
-        highlighted.set(row, window.setTimeout(() => {
-          highlighted.delete(row);
-          clearHighlight(row);
-          maybeExpire();
-        }, 2400));
-      }
-      if (pendingIds.size === 0) stopWaiting();
-    };
-    const observer = new MutationObserver(reveal);
-    const stopWaiting = () => {
-      waiting = false;
-      observer.disconnect();
-      window.clearTimeout(waitTimer);
-      maybeExpire();
-    };
-    // 筛选后始终不出现的条目不能无限维持观察器。
-    const waitTimer = window.setTimeout(stopWaiting, 5000);
-    observer.observe(list, { childList: true, subtree: true });
-    reveal();
-    return () => {
-      waiting = false;
-      observer.disconnect();
-      window.clearTimeout(waitTimer);
-      for (const [row, timer] of highlighted) {
-        window.clearTimeout(timer);
-        clearHighlight(row);
-      }
-    };
-  }, [expandGroup, expire, listRef, receipt, visible]);
-  return null;
-}
 
 export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceProps) {
   const shelfStore = dependencies.store;
@@ -4478,130 +4148,6 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
           setLocatePending(null);
         }}
       />
-    </div>
-  );
-}
-
-function CleanupPanel({
-  stats,
-  preview,
-  busy,
-  onPreview,
-  onRun,
-  onClose,
-  system,
-}: {
-  stats: ShelfState["stats"];
-  preview: CleanupPreview | null;
-  busy: boolean;
-  onPreview: () => void;
-  onRun: () => void;
-  onClose: () => void;
-  system: ShelfDependencies["system"];
-}) {
-  const showToast = useUiStore((s) => s.showToast);
-  const [auto, setAuto] = useState<boolean | null>(null);
-  const [days, setDays] = useState<number>(30);
-
-  useEffect(() => {
-    let alive = true;
-    system
-      .loadSettings()
-      .then((settings) => {
-        if (!alive) return;
-        setAuto(settings.shelf_auto_cleanup_enabled ?? false);
-        setDays(settings.shelf_retention_days ?? 30);
-      })
-      .catch(() => alive && setAuto(false));
-    return () => {
-      alive = false;
-    };
-  }, [system]);
-
-  const setAutoCleanup = async (enabled: boolean) => {
-    setAuto(enabled);
-    try {
-      await system.updateSettings({ shelf_auto_cleanup_enabled: enabled });
-    } catch (e) {
-      setAuto(!enabled);
-      showToast(`保存自动清理设置失败：${errorMessage(e)}`, { kind: "error" });
-    }
-  };
-
-  const setRetention = async (d: number) => {
-    const prev = days;
-    setDays(d);
-    try {
-      await system.updateSettings({ shelf_retention_days: d });
-    } catch (e) {
-      setDays(prev);
-      showToast(`保存保留天数失败：${errorMessage(e)}`, { kind: "error" });
-    }
-  };
-
-  return (
-    <div className="shelf-cleanup-panel" role="dialog" aria-label="空间占用与清理设置">
-      <div className="shelf-cleanup-head">
-        <HardDrive size={14} aria-hidden="true" /> 空间与清理
-        <button type="button" className="icon-btn sm" aria-label="关闭清理设置" onClick={onClose}>
-          <X size={12} aria-hidden="true" />
-        </button>
-      </div>
-      {stats && (
-        <ul className="shelf-cleanup-stats">
-          <li>
-            条目 {stats.total}（文件 {stats.file_count} · 图片 {stats.image_count} · 文件夹{" "}
-            {stats.folder_count} · 链接 {stats.link_count} · 文本 {stats.text_count}）
-          </li>
-          <li>
-            托管占用 {formatBytes(stats.managed_bytes)}（配额 {stats.quota_mb} MB）
-          </li>
-          <li>磁盘实际占用 {formatBytes(stats.disk_bytes)}</li>
-        </ul>
-      )}
-      <label className="shelf-cleanup-row">
-        <input
-          type="checkbox"
-          checked={auto ?? false}
-          onChange={(e) => void setAutoCleanup(e.target.checked)}
-        />
-        启用自动过期清理（默认关闭；启用后每 1 小时检查一次）
-      </label>
-      <label className="shelf-cleanup-row">
-        过期天数
-        <input
-          type="number"
-          min={1}
-          max={3650}
-          className="input-embedded shelf-days-input"
-          aria-label="过期天数"
-          value={days}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            if (Number.isFinite(v) && v >= 1 && v <= 3650) void setRetention(v);
-          }}
-        />
-        （收藏、置顶、场景引用条目不自动清理）
-      </label>
-      <p className="shelf-cleanup-hint">
-        「立即清理过期」会先预览并二次确认；只删除 Task Dock 托管的副本与暂存记录，不会删除你的原始文件。
-      </p>
-      <div className="shelf-cleanup-actions">
-        <button type="button" className="btn sm" disabled={busy} onClick={onPreview}>
-          预览可清理
-        </button>
-        <button type="button" className="btn sm danger" disabled={busy} onClick={onRun}>
-          {busy ? <Spinner size={13} aria-hidden="true" /> : null}
-          立即清理过期
-        </button>
-      </div>
-      {preview && (
-        <p className="shelf-cleanup-preview" role="status">
-          可清理 {preview.candidates} 项，预计释放 {formatBytes(preview.freed_bytes)}
-          {preview.skipped_protected > 0 &&
-            `；${preview.skipped_protected} 项因收藏、置顶或场景引用被跳过`}
-        </p>
-      )}
     </div>
   );
 }
