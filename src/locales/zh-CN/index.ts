@@ -25,6 +25,7 @@ import { messages as capsuleDrop } from "./capsule-drop";
 import { messages as capsuleTools } from "./capsule-tools";
 import { messages as development } from "./development";
 import { messages as filesNavigation } from "./files-navigation";
+import { messages as filesSearch } from "./files-search";
 import { messages as filesInspection } from "./files-inspection";
 import { messages as filesOperations } from "./files-operations";
 import { messages as capture } from "./capture";
@@ -58,6 +59,7 @@ export const zhCN = {
   ...capsuleTools,
   ...development,
   ...filesNavigation,
+  ...filesSearch,
   ...filesInspection,
   ...filesOperations,
   ...capture,

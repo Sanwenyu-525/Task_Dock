@@ -1,0 +1,145 @@
+/*! 打开文件夹对话框：目录语义检索（输入框 + 命中列表） */
+
+.fw-folder-search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+/* 与目录路径输入同一套输入表面：边框、圆角、focus-within 高亮只由容器画一层。 */
+.fw-folder-search-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  block-size: 28px;
+  padding-inline: var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--surface-base);
+  color: var(--text-tertiary);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.fw-folder-search-field:hover:not(:focus-within) {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border-strong));
+}
+
+.fw-folder-search-field:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+  box-shadow: var(--control-shadow-focus);
+}
+
+.fw-folder-search-field .fw-folder-search-input,
+.fw-folder-search-field .fw-folder-search-input:focus,
+.fw-folder-search-field .fw-folder-search-input:focus-visible {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  block-size: 100%;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  color: var(--text-primary);
+  font-size: var(--font-size-caption);
+}
+
+.fw-folder-search-input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.fw-folder-search-clear {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1);
+  border: none;
+  border-radius: var(--radius-4);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.fw-folder-search-clear:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.fw-folder-search-results {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  background: var(--surface-base);
+}
+
+.fw-folder-search-summary {
+  margin: 0;
+  padding: var(--space-1) var(--space-1-5);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+}
+
+.fw-folder-search-option {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-4);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  cursor: pointer;
+}
+
+.fw-folder-search-option.is-active {
+  background: var(--surface-hover);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.fw-folder-search-name {
+  flex: 0 0 auto;
+  max-inline-size: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.fw-folder-search-path {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+}
+
+/* 命中理由：解释「为什么这条会出现」，同义词命中与名称命中一眼可分。 */
+.fw-folder-search-reason {
+  flex: 0 0 auto;
+  padding: 0 var(--space-1-5);
+  border: 1px solid var(--fw-border-subtle);
+  border-radius: var(--radius-4);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.fw-folder-search-empty,
+.fw-folder-search-note {
+  margin: 0;
+  padding: var(--space-1) var(--space-1-5);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.fw-folder-search-hint {
+  display: block;
+  margin-block-start: var(--space-1);
+}

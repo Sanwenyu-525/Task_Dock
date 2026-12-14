@@ -2124,3 +2124,32 @@ CRC 损坏内容的失败回收和已有文件保留，以及目录扫描与卷�
 12/12，通过的 EXE SHA-256 为 `942a3a47ca2e15d68241e0a651082dda065a85e76915f7dfcc6aaa62a1fa59bc`。
 运行前后均核对相关源码未漂移。早期 10/10 与后续同名改名/产物回显失败记录保留为历史；
 当前按直接预占最终目录和选区修正后的最终轮次判定，范围见[验收记录](../acceptance/files-workspace.md#磁盘目录大小与-zip2026-12-06)。
+
+## 38. 打开文件夹的目录语义检索（2026-12-14）
+
+入口：文件工作区「打开文件夹」对话框，内容区顶部搜索框。即时结果来自对话框已有的
+常用位置 / 最近目录 / 固定目录 / 项目根 / 磁盘卷（不额外发 IPC）；更深的叶子目录由
+`useFolderDeepSearch` 在「逐级浏览当前目录 + 最近/固定/项目根 + 常用位置」下受限扫描
+（深度 3、≤180 个目录、≤60 条命中、200ms 去抖，换词即取消调度）。
+
+| 范围 | 自动化重点 | 原生 Dev 必验 |
+|---|---|---|
+| 中英文同义 | `桌面` 与 `desktop` 命中同一已知文件夹；`桌面` 命中英文 `Desktop` 目录；`d盘` 只命中 D: 盘 | 中文系统下「桌面 / 文档 / 下载」的真实路径与显示名 |
+| 深度检索 | 最近目录下的叶子目录可被找到；命中行按当前落点模式打开；无关目录不进结果 | 真实磁盘上的中文深层路径、OneDrive 重定向目录与网络盘 |
+| 状态与上限 | 扫描中 / 空结果 / 达上限 / 目录不可读四态文案；换词后旧代次结果不写回 | 关闭对话框或换词后不再有结果回填 |
+
+### 38.1 已执行
+
+| 命令 | 结果 | 证据范围 |
+|---|---|---|
+| `npx vitest run src/lib/filesWorkspace/folderSemantics.test.ts src/components/files/FolderSearch.test.tsx src/components/files/OpenFolderBrowser.test.tsx src/components/files/OpenFolderLocations.drives.test.tsx src/components/files/FilesWorkspacePanel.openFolder.test.tsx --maxWorkers=1` | 退出 0，5 文件 / 72 项通过 | 2026-12-14 19:44，22.02 秒；含新增 16 项语义匹配与 6 项组件用例 |
+
+`node scripts/architecture/size-guard.mjs --changed-file …`（6 个手写文件）0 违规；
+`node scripts/styles-guard.mjs --files src/components/files/css/folder-search.css src/components/files/files.css`
+通过（未新增字面值）。
+
+### 38.2 未覆盖
+
+- 原生窗口、真实键盘路径与真实磁盘扫描未执行；本轮只有 jsdom 与静态走查，不得记为原生通过。
+- `node scripts/component-manifest.mjs --check` 在本轮改动前即报不同步（工作树其他任务未重新生成清单），
+  与本功能无关；本功能未改动组件清单生成物。

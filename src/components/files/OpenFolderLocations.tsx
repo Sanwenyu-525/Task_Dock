@@ -18,6 +18,7 @@ import { localizedErrorMessage } from "../../i18n/errors";
 import DirRow from "./DirRow";
 import VolumeDetails from "./VolumeDetails";
 import OpenFolderBrowser, { type FolderBrowserProps } from "./OpenFolderBrowser";
+import FolderSearch from "./FolderSearch";
 import LocationSection from "./LocationSection";
 import {
   KNOWN_FOLDER_ISSUES,
@@ -36,12 +37,15 @@ export default function OpenFolderLocations({
   onOpen,
   onPin,
   browser,
+  search,
   children,
 }: {
   pinnedDirs: string[];
   onOpen: (path: string) => void;
   onPin: (path: string) => void;
   browser?: FolderBrowserProps;
+  /** 语义检索的起点：逐级浏览的当前目录 + 最近/固定/项目根目录。 */
+  search?: { currentPath: string; extraDirs: string[] };
   children?: ReactNode;
 }) {
   const { t } = useLocale();
@@ -196,6 +200,23 @@ export default function OpenFolderLocations({
 
   return (
     <>
+      {search && (
+        <FolderSearch
+          knownFolders={(folders.state.status === "ready" ? folders.state.data : [])
+            .filter((folder) => folder.available && !folder.stale && folder.path)
+            .map((folder) => ({
+              path: folder.path as string,
+              name: t(KNOWN_FOLDER_NAMES[folder.kind] ?? "fw.dialog.knownFolderGeneric"),
+              kind: folder.kind,
+            }))}
+          volumes={volumeRows
+            .filter((volume) => volume.status === "ready" && volume.capabilities.canRead !== false)
+            .flatMap(browseableMounts)}
+          extraDirs={search.extraDirs}
+          currentPath={search.currentPath}
+          onOpen={onOpen}
+        />
+      )}
       {browser && (
         <OpenFolderBrowser
           {...browser}

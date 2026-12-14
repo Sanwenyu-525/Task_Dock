@@ -156,6 +156,14 @@ export function OpenFolderDialog({
               setPickError(null);
             },
           }}
+          search={{
+            currentPath: folderTab?.path || viewDefaultRoot || "",
+            extraDirs: [
+              ...recentDirs,
+              ...pinnedDirs,
+              ...(project?.rootPath ? [project.rootPath] : []),
+            ],
+          }}
         >
           {recentDirs.length > 0 && (
             <div className="fw-dir-section">
