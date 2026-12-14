@@ -162,6 +162,16 @@
 | `shelfItemMenu.ts` | 200 | 条目「⋯」菜单的纯构造：按条目类型与能力决定入口 |
 | `shelfSelection.ts` | 102 | 选择集纯计算：ID → 已加载条目、按能力切四类子集、右键作用域、Shift 连选区间 |
 | `useShelfKeyboardNav.ts` | 213 | 键盘与焦点导航：焦点滚动、Shift 连选、全选可见、方向键/空格/回车/Delete/Esc/Ctrl+A/Ctrl+C |
+**OS 拖入路由（2026-12-14，第六刀之后）**：原 ShelfWorkspace 第 852–1701 行（850 行）整块搬到 shelf/ 下的四个 hook，主文件按 31 项入参接入，拖入行为与对外契约完全不变（820 个非空行逐行核对、38 个顶层声明各一次）：
+
+| 模块 | 行数 | 职责 |
+| --- | --- | --- |
+| `useShelfDropRouting.ts` | 353 | 镜像 ref（`copyOnAdd`/`targetsOpen`/`groups`/`filter`/`showGroupBoard`）、路由快照 Map、`dropSession`、`dropEnabled`/`dropCueTarget`、待回收预览 |
+| `useShelfDropDelivery.ts` | 290 | 14 个投递动作：文件夹/目标卡片/暂存架三种去向 × 路径/操作/图片 URL/文件 URL 四种载荷 |
+| `useShelfDropTargets.ts` | 286 | 目标卡片与分区悬停命中、垃圾桶矩形与命中、外部拖入落点解析与合法性判定 |
+| `useShelfDropSession.ts` | 396 | `routeDropPayload`（拖入事件 → 语义动作）与全局拖入消费者的注册/注销 |
+
+拆分约束：四个模块均 ≤400 行，入参用显式接口（`ShelfDropRoutingDeps` 31 项、`ShelfDropSessionDeps` 33 项），返回值用 `ReturnType<typeof ...>` 导出类型，不用 `any`；8 个拖入态仍由主组件持有，作为入参传入，避免渲染漂移。
 
 - 主文件 4607 → 3475 行（六段提交：`e864c6c`、`595f0d7`、`af8e739`、`5719837`、`928bcf5`、`4b1e9c7`）。
 - **拆分口径（2026-12-14 起）**：只拆 **1000 行以上**的源文件；400–1000 行的文件不再作为拆分对象，`size:guard` 的 401–500 预警区因此只作为提示、不驱动改动。`src` 下满足该口径的文件共 54 个（`WorkbenchShell.tsx` 3987、`ShelfWorkspace.tsx` 3588、`useEdgeSnap.ts` 3247 领先）。
