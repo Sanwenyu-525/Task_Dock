@@ -158,12 +158,14 @@
 | `CleanupPanel.tsx` | 137 | 空间占用与清理设置面板（自己读写设置，失败回滚） |
 | `ShelfSelectionBar.tsx` | 205 | 多选操作栏：全选、批量关联/标签/查重、批量文件操作菜单、删除与取消选择 |
 | `ShelfAddRows.tsx` | 132 | 链接行、文本行、剪贴板挑选器（全受控，不校验不写 store） |
+| `ShelfListBoard.tsx` | 399 | 列表/网格看板：固定文件夹区、分区看板、文件区、三类空态、加载态、框选矩形（33 个显式 props，只展示 + 转发事件） |
 
-- 主文件 4607 → 3972 行（三段提交：`e864c6c`、`595f0d7`、`af8e739`）。
+- 主文件 4607 → 3717 行（四段提交：`e864c6c`、`595f0d7`、`af8e739`、`5719837`）。
+- **看板的边界**：`ShelfListBoard` 不持任何业务状态——条目渲染委托父层 `renderShelfCard`（卡片样式与 OLE 拖出仍归 `ShelfItemCard` / `useShelfDragOut`），框选指针、键盘导航、右键菜单都把原生事件回给工作区，拖放高亮只读 `internalDrag` / `externalGroupOverId`，写状态的是父层拖放消费者。
 - **公开契约**：`canMoveItem` / `canCopyItem` / `copyActionLabel` 仍从 `ShelfWorkspace` 再导出（`ShelfFileOpEligibility.test` 导入路径不变）；`ShelfWorkspace` 默认导出与 `ShelfWorkspaceProps` 未动。
-- **状态所有权**：视图/排序/折叠偏好仍由主组件持有一份，模块只提供读写函数；「能做什么」的判定（可移动、可复制、可投递、可归组）在主组件按当前加载的选区算好后，以计数形式交给 `ShelfSelectionBar`，菜单项的显隐不另立第二套判断。
+- **状态所有权**：视图/排序/折叠偏好仍由主组件持有一份，模块只提供读写函数；「能做什么」的判定（可移动、可复制、可投递、可归组）在主组件按当前加载的选区算好后，以计数形式交给 `ShelfSelectionBar`，菜单项的显隐不另立第二套判断；看板的分区形态（`ShelfBoardSection`）仍由主组件的 `groupSections` 算出，看板不重新分页。
 - **验证口径**：`tsc --noEmit` 无新增错误（仅剩其他会话在途 `apps/browser` 改动引入的 1 条）；`src/components/shelf` 18 套 273 例全通过；每刀 `size:guard:staged` 有效违规 0。
-- **未完成**：列表/网格看板（约 283 行 JSX）、OS 拖入路由簇（约 850 行）、选择语义与 Alt 拖动簇（约 540 行）仍在主文件内，属后续刀次；这三块与选择状态、拖放仲裁共用同一批 setter，抽取时需连带明确「谁是事实源」。
+- **未完成**：OS 拖入路由簇（846–1695，约 850 行）、选择语义与删除/回收站确认链（1961–2200 起，约 240 行以上）、条目菜单构造（1790–1960，约 170 行）仍在主文件。这三块共用 `selectedIdsRef`、`setPendingDelete`、`setContextMenu` 与拖放仲裁会话，抽取前需先明确「谁是选择集与在途手势的事实源」，否则只是把耦合搬到 hook 里。
 
 ## 7. 测试要求
 
