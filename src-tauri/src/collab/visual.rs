@@ -77,7 +77,7 @@ pub(crate) fn map_doc_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<VisualDocum
 /// 创作来源推断：显式值优先；否则 UI=manual、Agent=agent_authored、System=manual。
 fn resolve_authoring_mode(actor: &Actor, explicit: Option<&str>) -> AppResult<String> {
     if let Some(mode) = explicit {
-        return validate_enum(mode, AUTHORING_MODES, "创作来源");
+        return validate_enum(mode, "创作来源", AUTHORING_MODES);
     }
     Ok(match actor.kind {
         ActorKind::Agent => "agent_authored",
@@ -253,13 +253,13 @@ fn validate_asset_path(raw: &str) -> AppResult<String> {
 // ── Schema 校验 ───────────────────────────────────────────────────────────
 
 pub fn normalize_content(kind: &str, format: &str, content: &str) -> AppResult<String> {
-    validate_enum(kind, VISUAL_KINDS, "可视化类型")?;
+    validate_enum(kind, "可视化类型", VISUAL_KINDS)?;
     if kind == "diff" {
         return Err(AppError::Validation(
             "diff 文档只能由版本对比服务生成".to_string(),
         ));
     }
-    let format = validate_enum(format, &["json", "mermaid", "image", "svg"], "内容格式")?;
+    let format = validate_enum(format, "内容格式", &["json", "mermaid", "image", "svg"])?;
     scan_text(content)?;
     match kind {
         "flowchart" | "architecture" | "dataflow" => {
@@ -317,7 +317,7 @@ fn normalize_graph(kind: &str, value: Value) -> AppResult<String> {
         .and_then(|v| v.get("direction"))
         .and_then(|v| v.as_str())
         .unwrap_or("TB");
-    let direction = validate_enum(direction, &["TB", "LR"], "布局方向")?;
+    let direction = validate_enum(direction, "布局方向", &["TB", "LR"])?;
     let node_kinds: &[&str] = match kind {
         "architecture" => &["module", "service", "store", "ui", "external"],
         "dataflow" => &["source", "process", "store", "sink"],
@@ -344,7 +344,7 @@ fn normalize_graph(kind: &str, value: Value) -> AppResult<String> {
             .get("kind")
             .and_then(|v| v.as_str())
             .unwrap_or("process");
-        let nkind = validate_enum(nkind, node_kinds, "节点类型")?;
+        let nkind = validate_enum(nkind, "节点类型", node_kinds)?;
         let config = node_obj.get("config").cloned().unwrap_or_else(|| json!({}));
         if !config.is_object() {
             return Err(AppError::Validation("节点 config 必须是对象".to_string()));
@@ -572,7 +572,7 @@ fn normalize_component(comp: &Value, ids: &mut BTreeSet<String>) -> AppResult<Va
         return Err(AppError::Validation(format!("组件 id 为空或重复：{id}")));
     }
     let ty = c.get("type").and_then(|v| v.as_str()).unwrap_or("");
-    let ty = validate_enum(ty, COMPONENT_TYPES, "组件类型")?;
+    let ty = validate_enum(ty, "组件类型", COMPONENT_TYPES)?;
     let x = number_in_range(c.get("x"), "x", 0.0, 5000.0, 0.0)?;
     let y = number_in_range(c.get("y"), "y", 0.0, 5000.0, 0.0)?;
     let w = number_in_range(c.get("w"), "w", 1.0, 2000.0, 120.0)?;
@@ -624,7 +624,7 @@ fn normalize_component(comp: &Value, ids: &mut BTreeSet<String>) -> AppResult<Va
         }
         let e = required_object(v, "事件")?;
         let action = e.get("action").and_then(|x| x.as_str()).unwrap_or("");
-        let action = validate_enum(action, ACTIONS, "事件动作")?;
+        let action = validate_enum(action, "事件动作", ACTIONS)?;
         let target = e.get("target").and_then(|x| x.as_str()).unwrap_or("");
         if action != "closeModal" && action != "toggle" && target.is_empty() {
             return Err(AppError::Validation(format!("事件 {action} 需要 target")));
@@ -888,8 +888,8 @@ fn normalize_annotation(value: Value) -> AppResult<String> {
         let o = required_object(a, "标注")?;
         let shape = validate_enum(
             o.get("shape").and_then(|v| v.as_str()).unwrap_or("rect"),
-            &["rect", "circle", "arrow", "text", "highlight"],
             "标注形状",
+            &["rect", "circle", "arrow", "text", "highlight"],
         )?;
         let x = number_in_range(o.get("x"), "x", 0.0, 16_384.0, 0.0)?;
         let y = number_in_range(o.get("y"), "y", 0.0, 16_384.0, 0.0)?;
@@ -906,8 +906,8 @@ fn normalize_annotation(value: Value) -> AppResult<String> {
             o.get("severity")
                 .and_then(|v| v.as_str())
                 .unwrap_or("medium"),
-            &["low", "medium", "high", "critical"],
             "严重程度",
+            &["low", "medium", "high", "critical"],
         )?;
         let color = match o.get("color").and_then(|v| v.as_str()) {
             Some(raw) if !raw.trim().is_empty() => {
@@ -1097,13 +1097,13 @@ fn create_document_at(
         }
     }
 
-    let kind = validate_enum(&input.kind, VISUAL_KINDS, "可视化类型")?;
+    let kind = validate_enum(&input.kind, "可视化类型", VISUAL_KINDS)?;
     let title = validate_text(&input.title, "标题", MAX_TITLE, true)?;
     let description = validate_text(&input.description, "描述", MAX_DESCRIPTION, false)?;
     let format = validate_enum(
         &input.source_format,
-        &["json", "mermaid", "image", "svg"],
         "内容格式",
+        &["json", "mermaid", "image", "svg"],
     )?;
     let content = if input.source_content.trim().is_empty() {
         "{}".to_string()
@@ -1306,7 +1306,7 @@ pub fn update_document(
         next.description = validate_text(v, "描述", MAX_DESCRIPTION, false)?;
     }
     if let Some(v) = &patch.status {
-        next.status = validate_enum(v, &["draft", "published", "archived"], "文档状态")?;
+        next.status = validate_enum(v, "文档状态", &["draft", "published", "archived"])?;
     }
     if let Some(v) = &patch.preview_asset {
         if v.trim().is_empty() {
@@ -1331,14 +1331,14 @@ pub fn update_document(
 
     // 创作来源：显式值优先；否则按身份与当前来源推断。
     let version_mode = match patch.authoring_mode.as_deref() {
-        Some(mode) => validate_enum(mode, AUTHORING_MODES, "创作来源")?,
+        Some(mode) => validate_enum(mode, "创作来源", AUTHORING_MODES)?,
         None => match actor.kind {
             ActorKind::Agent => "agent_authored".to_string(),
             _ => "manual".to_string(),
         },
     };
     next.authoring_mode = match patch.authoring_mode.as_deref() {
-        Some(mode) => validate_enum(mode, AUTHORING_MODES, "创作来源")?,
+        Some(mode) => validate_enum(mode, "创作来源", AUTHORING_MODES)?,
         None => match actor.kind {
             ActorKind::Agent => "agent_authored".to_string(),
             // 人工修改 AI/Agent 内容 → 混合创作；其余保持原来源。
@@ -1534,7 +1534,7 @@ pub fn list_documents(
     let (page, size, offset) = page_args(page, page_size);
     let total: i64 = match kind {
         Some(k) => {
-            validate_enum(k, VISUAL_KINDS, "可视化类型")?;
+            validate_enum(k, "可视化类型", VISUAL_KINDS)?;
             conn.query_row(
                 "SELECT COUNT(*) FROM collab_visual_docs WHERE project_id=?1 AND kind=?2",
                 rusqlite::params![project_id, k],
@@ -1605,7 +1605,7 @@ pub fn search_documents_in_workspace(
     let scope = resolve_workspace_scope(conn, workspace_project_id)?;
     assert_workspace_scope(conn, actor, &scope.workspace_project_id)?;
     if let Some(kind) = kind {
-        validate_enum(kind, VISUAL_KINDS, "可视化类型")?;
+        validate_enum(kind, "可视化类型", VISUAL_KINDS)?;
     }
     let query = query.map(str::trim).filter(|query| !query.is_empty());
     if query.is_some_and(|query| query.chars().count() > 256) {

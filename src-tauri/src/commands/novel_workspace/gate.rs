@@ -2,6 +2,12 @@
 
 use super::*;
 
+/// 原为本文件独立副本，已收敛到 `util::validation`（6 份字符级相同）。
+pub use crate::util::validation::validate_text;
+
+/// 枚举校验：10 个模块原各一份、文案与参数顺序都不同，已统一到 `util::validation`。
+pub use crate::util::validation::validate_enum;
+
 // ── 门禁与校验 ──────────────────────────────────────────────────────
 
 /// 小说专业命令统一类型/状态门禁（与 `project_workspace.rs::ensure_novel_project` 同语义，
@@ -31,35 +37,6 @@ pub fn ensure_novel_project(
         ));
     }
     Ok(())
-}
-
-pub fn validate_text(
-    value: &str,
-    field: &str,
-    max_chars: usize,
-    allow_empty: bool,
-) -> AppResult<String> {
-    let value = value.trim();
-    if value.is_empty() && !allow_empty {
-        return Err(AppError::Validation(format!("{field}不能为空")));
-    }
-    if value.chars().count() > max_chars {
-        return Err(AppError::Validation(format!(
-            "{field}超过 {max_chars} 字符"
-        )));
-    }
-    if value.chars().any(|c| c.is_control()) {
-        return Err(AppError::Validation(format!("{field}含非法控制字符")));
-    }
-    Ok(value.to_string())
-}
-
-pub fn validate_enum(value: &str, field: &str, whitelist: &[&str]) -> AppResult<String> {
-    let value = value.trim();
-    if !whitelist.contains(&value) {
-        return Err(AppError::Validation(format!("{field}取值非法")));
-    }
-    Ok(value.to_string())
 }
 
 /// 校验并归一化标签：去空白、去重、限数量与长度；存储为 JSON 数组文本。

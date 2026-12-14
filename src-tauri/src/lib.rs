@@ -58,6 +58,7 @@ pub mod task_analytics;
 pub mod transfer;
 mod ui_design;
 pub mod user_preferences;
+pub mod util;
 mod widget_windows;
 mod window_cursor;
 mod window_layout;

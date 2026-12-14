@@ -31,7 +31,7 @@
 | P0-3 入口清单 | 已落地 | 脚本侧契约补齐、关键词改穷尽映射；顺序快照按快照定位保留 |
 | P0-4 多窗口 bootstrap | 已落地 | `boot/mountWindow` 统一 6 个小窗样板；`main` / `workspace` 有自己的启动诊断协议，不纳入 |
 | P0-5 IPC 出口拆分 | 已落地 | barrel 26 行 + 17 个域文件（743 导出守恒，最大域 400 余行）；旁路实为 33 文件 / 176 处，已登记只许减不许增 |
-| P0-6 后端工具函数 | 已勘察 | 实测 `now_iso` 11 处含 4 种输出口径、`now_ms` 10 处、`validate_text` 12 处、`validate_enum` 10 处、`map_row` 7 处；落点 `util/{time,validation}`，待后端工作区干净后分三步落地 |
+| P0-6 后端工具函数 | 三步已全部落地 | `now_ms` 墙钟 8 处 → `util::time::now_ms()`；`validate_text` 严格族 6 处 / 长度族 2 处 → `util::validation`（同名再导出，调用点零改动）；`validate_enum` 10 处 → 一份实现 + 一套文案（含 `collab` 的签名统一，37 个调用点编译器校验）；`capability::check_text` → 委托 `validate_text`；`now_iso` 四口径与 `map_row` 判定不合并 |
 | P0-7 `confirm()` 收敛 | 已落地 | 真实只有 1 处原生调用（初扫 14 处里 13 处是同名按钮回调）；已换 `ConfirmDialog` + 新增原生对话框守卫 |
 
 ### P0-1 前端类型：收敛绕过 `contracts/` 的重复定义
@@ -149,9 +149,9 @@
 
 风险：低（导出名不变）。验收：`typecheck` 0 错误、全量测试与基线一致、`size:guard` 中 `bridge.ts` 不再超限、`arch:guard` 的 LAYER-002 无新增。
 
-### P0-6 后端工具函数抽取（只读勘察完成，未落地）
+### P0-6 后端工具函数抽取（三步已全部落地）
 
-`src-tauri` 当前有 133 个未提交改动，本轮只做只读核查，不写代码。
+`src-tauri` 有大量并行会话的未提交改动，因此本轮只碰与工具函数直接相关的文件，不做跨模块整理。
 
 **真实份数（与原清单的差异）**
 
@@ -173,50 +173,111 @@
 | UTC + 毫秒 + `+00:00` | `Utc::now().to_rfc3339_opts(Millis, false)` | `mobile_sync/files` |
 | **本地时区** + 毫秒 | `Local::now().to_rfc3339_opts(Millis, false)` | `diagnostics` |
 
-另有两处（`capability`、`commands/game_handoff`）只是转发 `crate::agents::now_iso()`，属真重复，可直接删掉改引用。
+另有两处（`capability`、`commands/game_handoff`）只是转发 `crate::agents::now_iso()`。**本轮不删**：`capability::now_iso` 实测被 90+ 处调用（`capability/{context,knowledge,mcp_auth,skill_scan,skills,skill_files,recipes,external_mcp}` 等以 `use super::{..., now_iso, ...}` 引入），删转发等于同时改 90+ 个调用点，不属零风险批。转发保留，等有人顺路改它所在模块时再走。
 
 合并成单个 `now_iso()` 会改变落库字符串（精度、时区、后缀都不同，历史数据本身就是混合格式），进而影响字符串排序与前端解析。正确做法是保留 4 个具名函数、各调用点按现口径选一个，**行为零变化**。
 
 **判定二：`now_ms` 混了两种性质**
 
-- 墙钟 7 处：`SystemTime::now().duration_since(UNIX_EPOCH).as_millis()`，仅返回类型不同（`i64` 6 处、`u64` 1 处）。
+- 墙钟 8 处：`SystemTime::now().duration_since(UNIX_EPOCH).as_millis()`，仅返回类型不同（`i64` 7 处、`u64` 1 处——`file_workspace/watch.rs`，给 `Arc<AtomicU64>` 用）。
 - 单调 1 处：`magnetic/win.rs` 用 `TRACE_START.elapsed()` 返回 `f64`，语义是「相对进程起点的耗时」，与墙钟无关。
 - `diagnostics` 那处是 `&self` 方法，依赖结构体状态。
 
-可收敛的是墙钟那 7 处（统一 `i64`，`u64` 调用点加 `as u64`）；单调与方法保留。
+墙钟 8 处已全部收敛（`u64` 存储的那处保留本地 `now_ms_u64()` 薄封装，只在一处做 `as u64`）；单调与方法保留。
 
-**判定三：`validate_text` 分三族，只有严格族能直接合并**
+**判定三：`validate_text` 分四族，只有两族内部有真重复**
 
 | 族 | 行为 | 出现处 |
 |---|---|---|
-| 严格 | trim + 非空 + 字符上限 + **控制字符检查**，返回 `AppResult<String>`，参数名 `allow_empty` | `project_workspace`、`comic_workspace`、`novel_workspace/gate`、`game_workspace`、`general_workspace`、`novel_continuity`、`novel_timeline_scene`、`novel_story_planning` |
-| 宽松 | 同上但**不查控制字符**，参数名 `required`，文案「超过 {max} 字符上限」 | `collab/util`、`novel_arcs_threads`、`novel_revisions` |
+| 严格 | trim + 非空 + 字符上限 + **控制字符检查**，文案「{field}超过 {max} 字符」，参数名 `allow_empty` | `project_workspace`、`comic_workspace`、`novel_workspace/gate`、`game_workspace`、`general_workspace`、`novel_story_planning`（**这 6 处字符级相同**） |
+| 长度 | trim + 非空 + 字符上限，**不查控制字符**（放行换行），文案「{field}不能超过 {max} 个字符」 | `novel_continuity`、`novel_timeline_scene`（**2 处字符级相同**，与严格族不同） |
+| 宽松 | 同长度族但参数名 `required`，文案「超过 {max} 字符上限」 | `collab/util`、`novel_arcs_threads`、`novel_revisions` |
 | 只校验 | 返回 `AppResult<()>`，不 trim，只比字符数 | `commands/life` |
 
-严格族多份实现字符级相同，可直接并成一份；宽松族与只校验族合并会改错误文案（用户可见）与返回值，需单独决定。
+初稿把 `novel_continuity` / `novel_timeline_scene` 归进严格族，是只看了函数名没看函数体的误判：这两处**没有控制字符检查**，合并进严格族会让带换行的连续性说明、时间线描述被判「含非法控制字符」，同时把文案从「不能超过 N 个字符」改成「超过 N 字符」——两者都是用户可见变化。
 
-**判定四：`validate_enum` 文案与参数顺序都不统一**
+因此落地口径是「严格族 6 处并成一份 + 长度族 2 处并成一份」，宽松族与只校验族不动。
 
-- 文案三种：`"只允许 {} 之一，收到 {:?}"`（project / comic）、`"取值非法"`（novel_workspace）、`"非法：{value}（允许 {}）"`（collab，且不 trim）。
-- 参数顺序两种：`(value, allowed, field)` 与 `(value, field, allowed)`。
+**判定四：`validate_enum` 文案四种、参数顺序两种（已按最优解统一）**
 
-统一必须先定一份文案与签名，属契约变更（错误信息是前端可见文本），列入待拍板，不属自动去重。
+| 原文案 | 出现处 | 是否含收到值 |
+|---|---|---|
+| `"{field} 只允许 {allowed\|" \| "} 之一，收到 {value:?}"` | project、comic（另有 `settings.rs`、`dev_workbench` 的内联同款） | 有 |
+| `"{field}只允许 … 之一，收到 {value:?}"` | game（只差一个空格） | 有 |
+| `"{label}必须是 {allowed\|" / "} 之一"` | novel_continuity、novel_timeline_scene、novel_arcs_threads、novel_revisions | 无 |
+| `"{field}取值非法"` | novel_workspace/gate、novel_story_planning | 无 |
+| `"{field} 非法：{value}（允许 {allowed\|"/"}）"` | collab/util（**不 trim**） | 有 |
+
+参数顺序：`(value, field, allowed)` 8 处、`(value, allowed, field)` 2 处（collab/util 及其外部调用方 `development_lifecycle/{import/parser,triage}`）。
+
+统一决策（按信息量最大 + 仓内多数派）：文案取 `"{field} 只允许 a | b 之一，收到 \"x\""`（含字段名、允许集合、实际收到的值，且与 `settings.rs`、`dev_workbench` 的既有写法一致），签名取 `(value, field, allowed)`，全部先 trim。**这会改 7 处旧文案**（"必须是…之一" 4 处、"取值非法" 2 处、"非法：…（允许 …）" 1 处）——已核查前端 `src/**/*.ts(x)` 与后端 `src`/`tests` 均无对这些字符串的断言或映射（前端只透传展示），因此无回归面；文案本身也从"没说允许什么"变成"允许什么 + 收到什么"。
 
 **判定五：`map_row` 同名不同义，不合并**
 
 7 处返回类型全不同（`VisualAsset` / `Evidence` / `Issue` / `Plan` / `VisualLink` / `AgentOperation` / 生命周期投影），每行对应的表结构、列序号、默认值都不同。抽宏收益低于维护成本，**判定不做**。
 
+**判定六：`check_text` 5 处里只有 1 处与 `validate_text` 等价**
+
+| 位置 | 行为 | 结论 |
+|---|---|---|
+| `capability/mod.rs` | trim + 非空 + 上限 + 控制字符，文案与 `validate_text` 逐字相同（只差 `char::is_control` 写成闭包） | **并入** `validate_text(.., false)`，保留 `check_text` 三参名 |
+| `shelf/rules.rs` | 同结构但文案是「{field}最多 {max} 个字符」「{field}包含控制字符」 | 不并（改文案） |
+| `agents/mod.rs` | 只查上限、不 trim、不查控制字符、返回 `()` | 不并（返回值与语义都不同） |
+| `agent_access/store.rs` | 只查上限、不 trim、返回 `()`、文案带「（当前 N）」 | 不并 |
+| `commands/planning/projects.rs` | 只查上限、不 trim、返回 `String` | 不并 |
+
 **建议落点与分步**
 
 `src-tauri/src/util/{mod.rs,time.rs,validation.rs}`，`lib.rs` 加 `pub mod util;`（当前模块树没有 util）；错误类型直接用既有 `error::AppError::Validation`（全仓唯一，无需新增）。
 
-1. 零风险批：`now_iso` 的两处转发改为直接引用 `agents::now_iso`；`now_ms` 墙钟 6 处合并为 `util::time::now_ms() -> i64`。
-2. 严格族批：`validate_text` 的 8 处严格实现并为 `util::validation::validate_text(value, field, max, allow_empty)`。
-3. 待拍板批：`validate_enum` 文案与参数顺序统一、`check_text` 并入 `validate_text`。
+1. 零风险批（**已完成**）：`now_ms` 墙钟 8 处合并为 `util::time::now_ms() -> i64`。
+2. `validate_text` 批（**已完成**）：严格族 6 处 → `util::validation::validate_text`，长度族 2 处 → `util::validation::validate_text_len`；各模块保留同名再导出，调用点零改动。
+3. `validate_enum` + `check_text` 批（**已完成**）：`validate_enum` 10 处统一到一份实现与一套文案，本仓顺带把 `collab` 的 `(value, allowed, field)` 顺序改成统一签名（34 个调用点 + 2 个外部模块的 3 个调用点，编译器逐个校验）；`check_text` 只有 `capability` 那一处等价，改为委托 `validate_text(.., false)`，其余 4 处保留并记录理由。
+
+**第 1 步落地记录**
+
+| 文件 | 动作 |
+|---|---|
+| `src-tauri/src/util/mod.rs`（新） | 模块头写明三类别并入的边界；`pub mod time;` |
+| `src-tauri/src/util/time.rs`（新） | `now_ms() -> i64` + 3 项单测（毫秒量级、与 `chrono::Utc::now().timestamp_millis()` 同值、连续调用不回退） |
+| `src-tauri/src/lib.rs` | `pub mod util;` |
+| `transfer/context.rs`、`mobile_sync/sync.rs`、`project_hub/creation/journal.rs`、`file_workspace/known_folders/service.rs`、`file_workspace/stage.rs`、`resource_cleanup/user_junk.rs` | 删本地 `fn now_ms() -> i64`，改 `use crate::util::time::now_ms;`，顺手收掉因此不再需要的 `SystemTime` / `UNIX_EPOCH` import |
+| `project_hub/creation.rs` | 原先靠 `pub(crate) use std::time::{...}` 再导出给 `directory.rs` 与 `tests/part_02.rs`，改为 `pub(crate) use crate::util::time::now_ms;`（可见性不变） |
+| `file_workspace/volume_catalog.rs` | 同上，需 `pub(crate)` 再导出，因 `volume_catalog/windows.rs` 走 `use super::*` 取时间戳 |
+| `file_workspace/watch.rs` | 删 `fn now_ms() -> u64`，加本地 `fn now_ms_u64()` 薄封装（`now_ms() as u64`），6 个调用点只改名字不动语义 |
+
+**第 2 步落地记录（`validate_text`）**
+
+| 文件 | 动作 |
+|---|---|
+| `src-tauri/src/util/validation.rs`（新） | `validate_text`（严格族）+ `validate_text_len`（长度族）+ 3 项单测（trim/空值、按字符而非字节计长、控制字符只被严格族拒绝） |
+| `commands/project_workspace/validation.rs`、`comic_workspace/validate.rs`、`novel_workspace/gate.rs` | 删本地实现，改 `pub use crate::util::validation::validate_text;`（保持原公开路径） |
+| `commands/game_workspace/validation.rs`、`general_workspace/validation.rs` | 同上，`pub(crate) use`（原可见性就是 crate） |
+| `commands/novel_story_planning.rs` | 原私有函数，改 `use crate::util::validation::validate_text;` |
+| `commands/novel_timeline_scene/validation.rs`、`novel_continuity/data.rs` | 删本地实现，改 `pub(crate) use crate::util::validation::validate_text_len as validate_text;`（调用点名字不变） |
+
+选「再导出」而不是「直接改调用点」：这 8 个模块的调用点有上百处（多数经 `use super::*` 链式引入），改名会污染 diff；再导出后调用点字符级不动，重构面只剩 8 个函数体。
+
+**第 3 步落地记录（`validate_enum` / `check_text`）**
+
+| 文件 | 动作 |
+|---|---|
+| `src-tauri/src/util/validation.rs` | 新增 `validate_enum(value, field, allowed)`，文案取「{field} 只允许 a \| b 之一，收到 "x"」；新增 1 项单测（trim、允许集合拼接、收到值带引号、空串形态） |
+| `commands/{project_workspace/validation,comic_workspace/validate,novel_workspace/gate}.rs` | `pub use crate::util::validation::validate_enum;` |
+| `commands/{game_workspace/validation,general_workspace/validation}.rs`、`commands/{novel_continuity/data,novel_timeline_scene/validation}.rs` | `pub(crate) use …` |
+| `commands/{novel_story_planning,novel_arcs_threads,novel_revisions}.rs` | 原私有函数，改 `use crate::util::validation::validate_enum;` |
+| `collab/util.rs` | 删本地实现，改再导出；**签名一并统一**为 `(value, field, allowed)` |
+| `collab/{ai,context,evidence,issue,plan,visual,visual_links}.rs` | 34 处调用点交换第 2、3 个实参（脚本按括号配平 + 字符串识别处理多行调用，编译器逐个类型校验；前端未参与） |
+| `development_lifecycle/{import/parser,triage}.rs` | 从 `collab::util` 引入的同名函数，3 处调用点同步换序（`triage.rs` 是并行会话的未跟踪新文件，只改了这一行） |
+| `capability/mod.rs` | `check_text` 改为 `crate::util::validation::validate_text(raw, field, max_chars, false)` 的四行薄封装，保留三参数名 |
+
+**验收实况**：`cargo check --lib` 通过（exit 0，0 错误，warning 118 条与第 1 步后完全一致，改动文件无新增未用 import）。`cargo check --all-targets --keep-going` 仍只报同 3 个既有失败 target（`examples/windows_hello_poc.rs`、`tests/adr0027_plan_recovery.rs`、`tests/project_hub_goals.rs`），无新增。`rustfmt` 只对 HEAD 本来就干净的文件整体格式化（`collab/{ai,context,plan,visual,visual_links}`），`collab/issue.rs` 只手工重排自己那一行（该文件在 HEAD 就有一处无关格式漂移，未一并改），`novel_story_planning.rs`、`novel_continuity/data.rs` 同样按原样保留既有漂移。`cargo test --lib` 仍因本机测试二进制 `0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND` 启动失败而无法运行（12/12 构建的旧二进制同样报错），三步新增的 7 项单测都只有编译验证。
 
 不做：`map_row`、单调 `now_ms`、`diagnostics` 的本地时区 `now_iso`、`commands/life` 的只校验版。
 
 **风险与验收**：`now_iso` 合并若误用口径会静默改变时间字符串格式，逐个调用点核对是可做但繁琐的活；`cargo test` 对时间格式覆盖不足，落地时应补 4 条格式断言（各口径一例）再改调用点。验收口径：`cargo test` 全绿 + 受影响模块的 `cargo check`。
+
+**残留（原「待拍板」已全部决策并落地）**：`now_iso` 四口径仍按口径分处保留（要合必须先定每个字段的落库格式兼容策略）；`commands/life` 的只校验版 `validate_text`、`collab/util` 的宽松 `validate_text`、`shelf/rules` 等 4 处 `check_text` 保持现状，理由见判定三、判定六；`map_row` 判定不做。
 
 ### P0-7 原生 `confirm()` 收敛
 

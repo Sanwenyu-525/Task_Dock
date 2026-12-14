@@ -22,6 +22,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use tauri::{AppHandle, Emitter};
 
+use crate::util::time::now_ms;
+
 /// 目录内容变化事件（前端 `dirCache` 唯一订阅点）。
 pub const EVENT_DIR_CHANGED: &str = "fs-dir-changed";
 /// 同时存活的最大监听数：超出后由轮询兜底（每分栏一个监听在 6 分栏时可轻易破百）。
@@ -38,11 +40,10 @@ fn registry() -> &'static Mutex<HashMap<String, Watcher>> {
     REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
+/// 本模块的 `last_touch` 用 `AtomicU64`，`now_ms` 返回 `i64`：统一在这里转一次，
+/// 避免每个调用点各写一个 `as u64`。
+fn now_ms_u64() -> u64 {
+    now_ms() as u64
 }
 
 /// 注册表键：小写 + 去掉尾部路径分隔符（Windows 路径大小写不敏感）。
@@ -111,7 +112,7 @@ pub fn touch(app: &AppHandle, path: &Path) -> bool {
     if !path.is_dir() {
         return false;
     }
-    let now = now_ms();
+    let now = now_ms_u64();
     // 新建线程所需的数据在锁内准备好；线程启动放到锁外，避免持锁做系统调用。
     let spawn = {
         let mut map = match registry().lock() {
@@ -185,7 +186,7 @@ fn run(app: &AppHandle, display: &str, dir: &Path, last_touch: &AtomicU64) {
         || {
             let _ = app.emit(
                 EVENT_DIR_CHANGED,
-                serde_json::json!({ "path": display, "at": now_ms() }),
+                serde_json::json!({ "path": display, "at": now_ms_u64() }),
             );
         },
         || {},
@@ -263,7 +264,7 @@ fn run_worker(dir: &Path, last_touch: &AtomicU64, emit_change: impl Fn(), on_arm
     let mut throttle = ChangeThrottle::default();
 
     loop {
-        if is_idle(last_touch.load(Ordering::Relaxed), now_ms()) {
+        if is_idle(last_touch.load(Ordering::Relaxed), now_ms_u64()) {
             break;
         }
         unsafe { ResetEvent(event) };
@@ -290,7 +291,7 @@ fn run_worker(dir: &Path, last_touch: &AtomicU64, emit_change: impl Fn(), on_arm
             match unsafe { WaitForSingleObject(event, wait_ms) } {
                 WAIT_OBJECT_0 => break false,
                 WAIT_TIMEOUT => {
-                    if is_idle(last_touch.load(Ordering::Relaxed), now_ms()) {
+                    if is_idle(last_touch.load(Ordering::Relaxed), now_ms_u64()) {
                         break true;
                     }
                     if throttle.should_emit(elapsed_ms(), false) {
@@ -417,7 +418,7 @@ mod tests {
             file: dir.join("change.txt"),
             dir,
         };
-        let last_touch = Arc::new(AtomicU64::new(now_ms()));
+        let last_touch = Arc::new(AtomicU64::new(now_ms_u64()));
         let worker_touch = Arc::clone(&last_touch);
         let worker_dir = fixture.dir.clone();
         let (armed_tx, armed_rx) = sync_channel(1);
@@ -451,7 +452,7 @@ mod tests {
                 .map_err(|err| format!("rearm after notification: {err}"))
         })();
 
-        last_touch.store(now_ms().saturating_sub(IDLE_TTL_MS), Ordering::Relaxed);
+        last_touch.store(now_ms_u64().saturating_sub(IDLE_TTL_MS), Ordering::Relaxed);
         done_rx
             .recv_timeout(wait)
             .expect("idle worker must exit without another write");

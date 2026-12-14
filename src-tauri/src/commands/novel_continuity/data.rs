@@ -2,6 +2,13 @@
 
 use super::*;
 
+/// 只校验长度、不查控制字符（允许换行）的长文本校验：原与
+/// `novel_timeline_scene::validation` 各一份字符级相同的副本，已收敛到 `util::validation`。
+pub(crate) use crate::util::validation::validate_text_len as validate_text;
+
+/// 枚举校验：10 个模块原各一份、文案与参数顺序都不同，已统一到 `util::validation`。
+pub(crate) use crate::util::validation::validate_enum;
+
 pub(crate) fn ensure_project(conn: &Connection, project_id: &str, write: bool) -> AppResult<()> {
     let row: Option<(String, String)> = conn
         .query_row(
@@ -22,36 +29,6 @@ pub(crate) fn ensure_project(conn: &Connection, project_id: &str, write: bool) -
         ));
     }
     Ok(())
-}
-
-pub(crate) fn validate_text(
-    value: &str,
-    label: &str,
-    max: usize,
-    allow_empty: bool,
-) -> AppResult<String> {
-    let trimmed = value.trim();
-    if !allow_empty && trimmed.is_empty() {
-        return Err(AppError::Validation(format!("{label}不能为空")));
-    }
-    if trimmed.chars().count() > max {
-        return Err(AppError::Validation(format!(
-            "{label}不能超过 {max} 个字符"
-        )));
-    }
-    Ok(trimmed.to_string())
-}
-
-pub(crate) fn validate_enum(value: &str, label: &str, allowed: &[&str]) -> AppResult<String> {
-    let trimmed = value.trim();
-    if allowed.contains(&trimmed) {
-        Ok(trimmed.to_string())
-    } else {
-        Err(AppError::Validation(format!(
-            "{label}必须是 {} 之一",
-            allowed.join(" / ")
-        )))
-    }
 }
 
 pub(crate) fn normalize_optional_id(value: Option<String>) -> Option<String> {

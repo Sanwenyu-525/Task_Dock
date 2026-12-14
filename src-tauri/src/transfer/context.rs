@@ -10,8 +10,8 @@
 
 use std::collections::HashMap;
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::util::time::now_ms;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -47,13 +47,6 @@ pub struct TransferContext {
 pub struct ContextState {
     /// 窗口 label → 该窗口的上下文；单窗口内部字段仍然整体替换，避免读写撕裂。
     inner: Mutex<HashMap<String, TransferContext>>,
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
 }
 
 fn normalize(value: Option<String>) -> Option<Option<String>> {

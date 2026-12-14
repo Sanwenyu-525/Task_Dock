@@ -18,6 +18,8 @@ use tauri::State;
 use crate::agents::now_iso;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
+// 原为本文件私有副本，已收敛到 `util::validation`（6 份字符级相同）。
+use crate::util::validation::{validate_enum, validate_text};
 
 /// v102：Story Brief + 单树 Outline + Plotline + 节点/剧情线关联。
 ///
@@ -304,35 +306,6 @@ fn ensure_novel_project(
         ));
     }
     Ok(())
-}
-
-fn validate_text(
-    value: &str,
-    field: &str,
-    max_chars: usize,
-    allow_empty: bool,
-) -> AppResult<String> {
-    let value = value.trim();
-    if value.is_empty() && !allow_empty {
-        return Err(AppError::Validation(format!("{field}不能为空")));
-    }
-    if value.chars().count() > max_chars {
-        return Err(AppError::Validation(format!(
-            "{field}超过 {max_chars} 字符"
-        )));
-    }
-    if value.chars().any(|c| c.is_control()) {
-        return Err(AppError::Validation(format!("{field}含非法控制字符")));
-    }
-    Ok(value.to_string())
-}
-
-fn validate_enum(value: &str, field: &str, whitelist: &[&str]) -> AppResult<String> {
-    let value = value.trim();
-    if !whitelist.contains(&value) {
-        return Err(AppError::Validation(format!("{field}取值非法")));
-    }
-    Ok(value.to_string())
 }
 
 fn validate_sort_order(value: i64) -> AppResult<i64> {

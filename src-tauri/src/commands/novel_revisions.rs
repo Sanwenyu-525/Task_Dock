@@ -22,6 +22,8 @@ use crate::agents::now_iso;
 use crate::commands::project_workspace::novel_chapter_save_content_in_conn;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
+// 原为本文件私有副本，已收敛到 `util::validation`。
+use crate::util::validation::validate_enum;
 
 pub const MIGRATION_107: (i64, &'static str) = (
     107,
@@ -472,18 +474,6 @@ fn validate_text(value: &str, label: &str, max: usize, allow_empty: bool) -> App
         )));
     }
     Ok(trimmed.to_string())
-}
-
-fn validate_enum(value: &str, label: &str, allowed: &[&str]) -> AppResult<String> {
-    let trimmed = value.trim();
-    if allowed.contains(&trimmed) {
-        Ok(trimmed.to_string())
-    } else {
-        Err(AppError::Validation(format!(
-            "{label}必须是 {} 之一",
-            allowed.join(" / ")
-        )))
-    }
 }
 
 fn normalize_optional_id(value: Option<String>) -> Option<String> {

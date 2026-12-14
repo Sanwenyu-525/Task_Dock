@@ -83,14 +83,14 @@ fn validate_input(
     Option<String>,
     Vec<String>,
 )> {
-    let kind = validate_enum(&input.kind, ISSUE_KINDS, "类型")?;
+    let kind = validate_enum(&input.kind, "类型", ISSUE_KINDS)?;
     let title = validate_text(&input.title, "标题", MAX_TITLE, true)?;
     let description = validate_text(&input.description, "描述", MAX_DESCRIPTION, false)?;
     let impact = validate_text(&input.impact, "影响范围", MAX_DESCRIPTION, false)?;
     let priority = validate_enum(
         input.priority.as_deref().unwrap_or("P2"),
-        PRIORITIES,
         "优先级",
+        PRIORITIES,
     )?;
     let acceptance = validate_text(&input.acceptance, "验收要求", MAX_DESCRIPTION, false)?;
     let steps = validate_string_list(&input.repro_steps, "复现步骤", MAX_STEPS, 500)?;
@@ -325,7 +325,7 @@ pub fn update_issue(
         next.impact = validate_text(v, "影响范围", MAX_DESCRIPTION, false)?;
     }
     if let Some(v) = &patch.priority {
-        next.priority = validate_enum(v, PRIORITIES, "优先级")?;
+        next.priority = validate_enum(v, "优先级", PRIORITIES)?;
     }
     if let Some(v) = &patch.acceptance {
         next.acceptance = validate_text(v, "验收要求", MAX_DESCRIPTION, false)?;
@@ -349,7 +349,7 @@ pub fn update_issue(
         next.assignee = validate_text(v, "指派对象", 120, false)?;
     }
     if let Some(v) = &patch.status {
-        let status = validate_enum(v, ISSUE_STATUSES, "状态")?;
+        let status = validate_enum(v, "状态", ISSUE_STATUSES)?;
         // verified/closed 只能通过 verify_bug（UI）完成，不能由普通更新绕过。
         if matches!(status.as_str(), "verified" | "closed" | "archived") {
             return Err(AppError::Forbidden(
@@ -549,17 +549,17 @@ pub fn list_issues(
         where_sql.push_str(" AND status<>'archived'");
     }
     if let Some(status) = &filter.status {
-        validate_enum(status, ISSUE_STATUSES, "状态")?;
+        validate_enum(status, "状态", ISSUE_STATUSES)?;
         values.push(status.clone().into());
         where_sql.push_str(&format!(" AND status=?{}", values.len()));
     }
     if let Some(kind) = &filter.kind {
-        validate_enum(kind, ISSUE_KINDS, "类型")?;
+        validate_enum(kind, "类型", ISSUE_KINDS)?;
         values.push(kind.clone().into());
         where_sql.push_str(&format!(" AND kind=?{}", values.len()));
     }
     if let Some(priority) = &filter.priority {
-        validate_enum(priority, PRIORITIES, "优先级")?;
+        validate_enum(priority, "优先级", PRIORITIES)?;
         values.push(priority.clone().into());
         where_sql.push_str(&format!(" AND priority=?{}", values.len()));
     }
@@ -604,8 +604,8 @@ pub fn link_issue(
     actor.require(Capability::IssuesWrite)?;
     let issue = load_issue(conn, id)?;
     assert_project_scope(conn, actor, &issue.project_id)?;
-    let target_kind = validate_enum(target_kind, &["issue", "plan"], "关联目标类型")?;
-    let relation = validate_enum(relation, ISSUE_LINK_RELATIONS, "关联关系")?;
+    let target_kind = validate_enum(target_kind, "关联目标类型", &["issue", "plan"])?;
+    let relation = validate_enum(relation, "关联关系", ISSUE_LINK_RELATIONS)?;
     if target_kind == "issue" && target_id == id {
         return Err(AppError::Validation("不能关联自身".to_string()));
     }

@@ -455,8 +455,8 @@ pub fn generate_visual(
     assert_project_scope(conn, actor, project_id)?;
     let kind = super::util::validate_enum(
         kind,
-        &["flowchart", "architecture", "dataflow", "prototype"],
         "生成类型",
+        &["flowchart", "architecture", "dataflow", "prototype"],
     )?;
 
     let prompt = validate_text(prompt, "生成说明", 4000, false)?;

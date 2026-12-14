@@ -61,10 +61,10 @@ pub(super) fn parse(text: &str) -> AppResult<Vec<(usize, String, IssueInput)>> {
         return Err(AppError::Validation("每批导入需要 1–200 条记录".into()));
     }
     for (_, _, input) in &mut items {
-        input.kind = validate_enum(&input.kind, ISSUE_KINDS, "导入类型")?;
+        input.kind = validate_enum(&input.kind, "导入类型", ISSUE_KINDS)?;
         input.title = validate_text(&input.title, "导入标题", 300, true)?;
         if let Some(priority) = &input.priority {
-            validate_enum(priority, PRIORITIES, "导入优先级")?;
+            validate_enum(priority, "导入优先级", PRIORITIES)?;
         }
         input.client_request_id = None;
     }

@@ -29,6 +29,7 @@ use uuid::Uuid;
 use crate::error::{AppError, AppResult};
 use crate::recycle::index::RecycleStats;
 use crate::recycle::RecycleService;
+use crate::util::time::now_ms;
 
 use super::classify;
 
@@ -754,10 +755,6 @@ fn modified_ns(metadata: &fs::Metadata) -> Option<u128> {
         .ok()
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .map(|duration| duration.as_nanos())
-}
-
-fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
 }
 
 /// 索引口径的回收站预览计划。

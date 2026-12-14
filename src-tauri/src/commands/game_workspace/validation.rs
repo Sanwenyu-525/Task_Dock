@@ -2,41 +2,13 @@
 
 use super::*;
 
+/// 原为本文件独立副本，已收敛到 `util::validation`（6 份字符级相同）。
+pub(crate) use crate::util::validation::validate_text;
+
+/// 枚举校验：10 个模块原各一份、文案与参数顺序都不同，已统一到 `util::validation`。
+pub(crate) use crate::util::validation::validate_enum;
+
 // ── 公共校验与门禁 ─────────────────────────────────────────────────────
-
-pub(crate) fn validate_text(
-    value: &str,
-    field: &str,
-    max_chars: usize,
-    allow_empty: bool,
-) -> AppResult<String> {
-    let value = value.trim();
-    if value.is_empty() && !allow_empty {
-        return Err(AppError::Validation(format!("{field}不能为空")));
-    }
-    if value.chars().count() > max_chars {
-        return Err(AppError::Validation(format!(
-            "{field}超过 {max_chars} 字符"
-        )));
-    }
-    if value.chars().any(|c| c.is_control()) {
-        return Err(AppError::Validation(format!("{field}含非法控制字符")));
-    }
-    Ok(value.to_string())
-}
-
-pub(crate) fn validate_enum(value: &str, field: &str, allowed: &[&str]) -> AppResult<String> {
-    let value = value.trim();
-    if allowed.contains(&value) {
-        Ok(value.to_string())
-    } else {
-        Err(AppError::Validation(format!(
-            "{field}只允许 {} 之一，收到 {:?}",
-            allowed.join(" | "),
-            value
-        )))
-    }
-}
 
 pub(crate) fn normalize_optional_id(raw: Option<String>, field: &str) -> AppResult<Option<String>> {
     match raw {

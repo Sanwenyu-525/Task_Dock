@@ -31,13 +31,6 @@ impl JournalEntry {
     }
 }
 
-pub(crate) fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
-}
-
 /// 本进程在途的目录操作集合（Drop 自动摘除，panic 也能释放）。
 pub(crate) fn active_ops() -> &'static Mutex<HashSet<String>> {
     static ACTIVE: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();

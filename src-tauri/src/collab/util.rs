@@ -30,16 +30,10 @@ pub fn validate_text(value: &str, field: &str, max: usize, required: bool) -> Ap
     Ok(trimmed.to_string())
 }
 
-pub fn validate_enum(value: &str, allowed: &[&str], field: &str) -> AppResult<String> {
-    if allowed.contains(&value) {
-        Ok(value.to_string())
-    } else {
-        Err(AppError::Validation(format!(
-            "{field} 非法：{value}（允许 {}）",
-            allowed.join("/")
-        )))
-    }
-}
+/// 枚举校验：10 个模块原各一份、文案与参数顺序都不同，已统一到 `util::validation`。
+/// 本文件的调用点原本是 `(value, allowed, field)` 顺序，已同步改成统一的
+/// `(value, field, allowed)`，避免长期保留两种签名。
+pub use crate::util::validation::validate_enum;
 
 pub fn validate_string_list(
     items: &[String],

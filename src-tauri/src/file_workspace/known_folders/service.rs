@@ -2,10 +2,11 @@ use std::collections::{HashSet, VecDeque};
 #[cfg(windows)]
 use std::sync::OnceLock;
 use std::sync::{mpsc, Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use super::{KnownFolder, SOURCE};
 use crate::file_workspace::sample::Sample;
+use crate::util::time::now_ms;
 
 const MAX_WORKERS: usize = 4;
 #[cfg(windows)]
@@ -84,13 +85,6 @@ pub(super) async fn list() -> Vec<KnownFolder> {
             item(index, path, exists, available, error)
         }))
         .await
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_millis() as i64)
-        .unwrap_or(0)
 }
 
 fn item(

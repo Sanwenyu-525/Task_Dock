@@ -179,7 +179,7 @@ pub fn attach_path(
         &input.subject_kind,
         &input.subject_id,
     )?;
-    let kind = validate_enum(&input.kind, EVIDENCE_KINDS, "证据类型")?;
+    let kind = validate_enum(&input.kind, "证据类型", EVIDENCE_KINDS)?;
 
     let source = input
         .path
@@ -283,7 +283,7 @@ pub fn attach_text(
         &input.subject_kind,
         &input.subject_id,
     )?;
-    let kind = validate_enum(&input.kind, EVIDENCE_KINDS, "证据类型")?;
+    let kind = validate_enum(&input.kind, "证据类型", EVIDENCE_KINDS)?;
     let text = input
         .text
         .as_deref()

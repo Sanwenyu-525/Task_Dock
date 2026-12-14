@@ -172,7 +172,7 @@ pub fn search_targets(
 ) -> AppResult<Vec<VisualLinkTarget>> {
     actor.require(Capability::VisualRead)?;
     assert_workspace_scope(conn, actor, workspace_project_id)?;
-    let kind = validate_enum(target_kind, TARGET_KINDS, "关联目标类型")?;
+    let kind = validate_enum(target_kind, "关联目标类型", TARGET_KINDS)?;
     let query = validate_text(query.unwrap_or(""), "搜索词", 200, false)?;
     target_rows(conn, &kind, workspace_project_id, None, &query, 40)
 }
@@ -262,9 +262,9 @@ pub fn add_link(
     let (doc, scope) = link_document(conn, actor, document_id, true)?;
     scope.ensure_writable()?;
 
-    let target_kind = validate_enum(target_kind, TARGET_KINDS, "关联目标类型")?;
+    let target_kind = validate_enum(target_kind, "关联目标类型", TARGET_KINDS)?;
     let target_id = validate_text(target_id, "关联目标 ID", 200, true)?;
-    let relation = validate_enum(relation.unwrap_or("related"), RELATIONS, "关联关系")?;
+    let relation = validate_enum(relation.unwrap_or("related"), "关联关系", RELATIONS)?;
     let target = find_target(conn, &target_kind, &target_id, &scope.workspace_project_id)?
         .ok_or_else(|| AppError::Forbidden("关联目标不存在或不属于该项目".to_string()))?;
 

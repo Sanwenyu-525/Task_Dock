@@ -45,20 +45,10 @@ pub(crate) fn now_iso() -> String {
 }
 
 /// 名称/标题校验：去首尾空白、非空、字符数上限、禁止控制字符。
+/// 与 `util::validation::validate_text` 同口径，三参就是 `allow_empty = false`
+/// 的常用形态，保留本名以免改上百个调用点。
 pub(crate) fn check_text(raw: &str, field: &str, max_chars: usize) -> AppResult<String> {
-    let value = raw.trim();
-    if value.is_empty() {
-        return Err(AppError::Validation(format!("{field}不能为空")));
-    }
-    if value.chars().count() > max_chars {
-        return Err(AppError::Validation(format!(
-            "{field}超过 {max_chars} 字符"
-        )));
-    }
-    if value.chars().any(char::is_control) {
-        return Err(AppError::Validation(format!("{field}含非法控制字符")));
-    }
-    Ok(value.to_string())
+    crate::util::validation::validate_text(raw, field, max_chars, false)
 }
 
 /// 项目引用校验：None/空串合法；非空必须存在且未删除。

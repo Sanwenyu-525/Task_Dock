@@ -43,7 +43,7 @@ pub fn get_project_context(
     } else {
         let mut out = Vec::new();
         for item in include {
-            let v = super::util::validate_enum(item, CONTEXT_SECTIONS, "上下文分区")?;
+            let v = super::util::validate_enum(item, "上下文分区", CONTEXT_SECTIONS)?;
             if !out.contains(&v) {
                 out.push(v);
             }

@@ -19,6 +19,8 @@ use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 
+use crate::util::time::now_ms;
+
 /// 与 `file_workspace` 主模块同口径：重解析点（junction/符号链接）不当作普通目录。
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 
@@ -98,10 +100,6 @@ impl RecoveryReport {
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
 static LEDGER_LOCK: Mutex<()> = Mutex::new(());
-
-fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
-}
 
 fn pid() -> u32 {
     std::process::id()

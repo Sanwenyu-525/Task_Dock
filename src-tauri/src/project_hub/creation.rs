@@ -19,7 +19,6 @@ pub(crate) use std::collections::HashSet;
 pub(crate) use std::io::ErrorKind;
 pub(crate) use std::path::Path;
 pub(crate) use std::sync::{Mutex, OnceLock};
-pub(crate) use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) use rusqlite::{params, Connection, OptionalExtension};
 pub(crate) use serde::{Deserialize, Serialize};
@@ -28,6 +27,7 @@ use sha2::{Digest, Sha256};
 pub(crate) use crate::agents::now_iso;
 pub(crate) use crate::db::Db;
 pub(crate) use crate::error::{AppError, AppResult};
+pub(crate) use crate::util::time::now_ms;
 
 pub(crate) use super::service::{
     clean_create, clean_enum, clean_root_path, clean_text, insert_project_root_tx,

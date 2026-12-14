@@ -22,8 +22,6 @@
 #[path = "life_sync.rs"]
 mod life_sync;
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use chrono::{DateTime, SecondsFormat, Utc};
 use rand::RngCore;
@@ -38,6 +36,7 @@ use xsalsa20poly1305::{Nonce, XSalsa20Poly1305};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::notes::store::{MAX_CONTENT as NOTE_MAX_CONTENT, MAX_TITLE as NOTE_MAX_TITLE};
+use crate::util::time::now_ms;
 use crate::quick_capture::store::{
     KINDS as CAPTURE_KINDS, MAX_CLIENT_ID as CAPTURE_MAX_CLIENT_ID,
     MAX_CONTENT as CAPTURE_MAX_CONTENT,
@@ -1233,13 +1232,6 @@ fn ms_to_iso(ms: i64) -> String {
 
 fn now_iso() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Millis, false)
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|value| value.as_millis() as i64)
-        .unwrap_or(0)
 }
 
 /// 供推送结果去做「已处理 op」校验的辅助：仅测试使用。

@@ -304,7 +304,7 @@ fn apply_status_transition(
     to: &str,
     note: Option<&str>,
 ) -> AppResult<()> {
-    let to = validate_enum(to, PLAN_STATUSES, "方案状态")?;
+    let to = validate_enum(to, "方案状态", PLAN_STATUSES)?;
     let allowed = match current.status.as_str() {
         "draft" => matches!(to.as_str(), "in_review" | "archived"),
         "changes_requested" => matches!(to.as_str(), "in_review" | "archived"),
@@ -654,7 +654,7 @@ pub fn list_plans(
     let (page, size, offset) = page_args(page, page_size);
     let total: i64 = match status {
         Some(s) => {
-            validate_enum(s, PLAN_STATUSES, "方案状态")?;
+            validate_enum(s, "方案状态", PLAN_STATUSES)?;
             conn.query_row(
                 "SELECT COUNT(*) FROM collab_plans WHERE project_id=?1 AND status=?2",
                 rusqlite::params![project_id, s],

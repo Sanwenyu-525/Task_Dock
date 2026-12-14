@@ -13,9 +13,11 @@ use std::sync::OnceLock;
 
 use super::sample::Sample;
 use std::time::{Duration, Instant};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
+
+/// 子模块（`windows` / `probe`）走 `use super::*` 取时间戳，故用 `pub(crate)` 再导出。
+pub(crate) use crate::util::time::now_ms;
 
 #[cfg(any(windows, test))]
 mod probe;
@@ -408,13 +410,6 @@ fn ordinal_path_eq(left: &[u16], right: &[u16]) -> bool {
         && left.iter().zip(right).all(|(&a, &b)| {
             a == b || (a <= 127 && b <= 127 && (a as u8).eq_ignore_ascii_case(&(b as u8)))
         })
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_millis() as i64)
-        .unwrap_or(0)
 }
 
 fn build_catalog() -> CatalogBuild {
