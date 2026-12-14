@@ -13,8 +13,6 @@ import {
   type ReactNode,
 } from "react";
 
-import { ArrowDown, ArrowUp } from "lucide-react";
-
 import type { FsEntry } from "../../lib/bridge";
 import { layoutFileGroups, type FileEntryGroup, type FileGroupSection } from "../../lib/filesWorkspace/fileGroups";
 import { basename, pathKey } from "../../lib/filesWorkspace/pathUtils";
@@ -54,6 +52,7 @@ import { useListGridColumns } from "./listGridColumns";
 import { useSavedDropReveal } from "./savedDropReveal";
 
 import { useListHeaderResize } from "./listHeaderResize";
+import ListHeader from "./ListHeader";
 import { useListMarquee } from "./listMarquee";
 
 // ── 缩略图（并发 ≤3 + 有界缓存）───────────────────────────────────────
@@ -187,19 +186,8 @@ export default function FileList({
   const [dragState, setDragState] = useState(() => getFwDragState());
   const grid = GRID_METRICS[gridSize];
 
-  const {
-    colStyleVars,
-    sortColumns,
-    colHandleText,
-    trailHandleText,
-    startColResize,
-    moveColResize,
-    endColResize,
-    nudgeBoundary,
-    resetBoundary,
-    trailPad,
-    draggingTarget,
-  } = useListHeaderResize({ headRef, containerRef, locale });
+  const headerResize = useListHeaderResize({ headRef, containerRef, locale });
+  const { colStyleVars, trailPad } = headerResize;
 
   // 只在目录行成为落点后订阅；标签随 Ctrl/Shift/真实卷判定即时刷新。
   useEffect(() => {
@@ -342,80 +330,15 @@ export default function FileList({
       onPointerDown={handleBodyPointerDown}
       onContextMenu={onBodyContextMenu}
     >
-      {viewMode === "list" && (
-        <div className="fw-list-head" ref={headRef}>
-          {sortColumns.map(({ field, cls, label }) => {
-            const active = sortField === field;
-            const aria = active
-              ? t("fw.sort.headerAria", {
-                  column: label,
-                  order: sortAsc ? t("fw.sort.asc") : t("fw.sort.desc"),
-                })
-              : t("fw.sort.byColumn", { column: label });
-            return (
-              <button
-                key={field}
-                type="button"
-                className={`fw-head-sort ${cls}${active ? " is-sorted" : ""}`}
-                aria-label={aria}
-                aria-pressed={active}
-                data-tip={aria}
-                onClick={() => onSortChange?.(field)}
-              >
-                <span className="fw-head-sort-label">{label}</span>
-                {/* 非当前排序列默认不画箭头；悬停时才出现低对比方向提示。 */}
-                {active ? (
-                  <span className="fw-head-sort-direction" data-direction={sortAsc ? "asc" : "desc"}>
-                    {sortAsc ? (
-                      <ArrowUp size={11} aria-hidden="true" />
-                    ) : (
-                      <ArrowDown size={11} aria-hidden="true" />
-                    )}
-                  </span>
-                ) : (
-                  <ArrowUp size={11} aria-hidden="true" className="fw-head-sort-hint" />
-                )}
-              </button>
-            );
-          })}
-          {colHandleText.map(({ boundary, label, tip }) => (
-            <div
-              key={boundary}
-              className={`fw-col-handle fw-col-handle--${boundary.split("-")[1]}${
-                draggingTarget === boundary ? " is-dragging" : ""
-              }`}
-              role="separator"
-              aria-orientation="vertical"
-              aria-label={label}
-              tabIndex={0}
-              data-tip={tip}
-              onPointerDown={startColResize(boundary)}
-              onPointerMove={moveColResize}
-              onPointerUp={endColResize(false)}
-              onPointerCancel={endColResize(true)}
-              onDoubleClick={() => resetBoundary(boundary)}
-              onKeyDown={nudgeBoundary(boundary)}
-            />
-          ))}
-          {/* 行尾竖线与删除按钮右缘共线，由 --fw-trail-ghost 定位。 */}
-          <div
-            className={`fw-col-handle fw-col-handle--trail${
-              draggingTarget === "trail" ? " is-dragging" : ""
-            }`}
-            role="separator"
-            aria-orientation="vertical"
-            aria-label={trailHandleText.label}
-            tabIndex={0}
-            data-tip={trailHandleText.tip}
-            onPointerDown={startColResize("trail")}
-            onPointerMove={moveColResize}
-            onPointerUp={endColResize(false)}
-            onPointerCancel={endColResize(true)}
-            onDoubleClick={() => resetBoundary("trail")}
-            onKeyDown={nudgeBoundary("trail")}
-          />
-        </div>
-      )}
+      <ListHeader
+        headRef={headRef}
+        viewMode={viewMode}
+        sortField={sortField}
+        sortAsc={sortAsc}
+        onSortChange={onSortChange}
+        t={t}
+        header={headerResize}
+      />
       {/* 表头含可交互排序按钮，不能作为 listbox 子项；用 display:contents 保持绝对定位与滚动几何。 */}
       <div role="listbox" aria-multiselectable="true" style={{ display: "contents" }}>
         <div style={innerStyle}>
