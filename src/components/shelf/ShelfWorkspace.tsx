@@ -50,7 +50,7 @@ import type { ShelfMutationResult } from "../../store/useShelfStore";
 import type { GlobalSearchLocateIntent } from "../../store/useGlobalSearchStore";
 import { useEdgeSnapStore } from "../../store/useEdgeSnapStore";
 import { useUiStore } from "../../store/useUiStore";
-import { ConfirmDialog, type DropdownMenuItem } from "../ui";
+import { ConfirmDialog } from "../ui";
 import ShelfItemCard from "./ShelfItemCard";
 import ShelfPinnedFolderBrowser from "./ShelfPinnedFolderBrowser";
 import ShelfToolbar from "./ShelfToolbar";
@@ -103,6 +103,7 @@ import {
 } from "./shelfWorkspacePrefs";
 import { folderChildCountOf, groupContentId, imageItemsOf } from "./shelfItemMetrics";
 import ShelfListBoard from "./ShelfListBoard";
+import { buildShelfItemMenu } from "./shelfItemMenu";
 
 // 对外契约：能力判定与批量复制文案仍从本文件导出（ShelfFileOpEligibility.test 依赖）。
 export { canCopyItem, canMoveItem, copyActionLabel } from "./shelfWorkspaceText";
@@ -1787,164 +1788,35 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
     [dependencies, relocateItem, showToast],
   );
 
-  // ── 条目菜单 ──
   const itemMenuFor = useCallback(
-    (item: ShelfItem): DropdownMenuItem[] => [
-      {
-        key: "open",
-        label: item.kind === "link" ? "在浏览器打开" : "打开",
-        onSelect: () => {
-          dependencies.files
-            .openItem(item.id)
-            .catch((e) => showToast(`打开暂存项失败：${errorMessage(e)}`, { kind: "error" }));
-        },
-      },
-      ...(item.kind === "file" || item.kind === "image" || item.kind === "folder"
-        ? [
-            {
-              key: "reveal",
-              label: "所在文件夹",
-              onSelect: () => {
-                dependencies.files
-                  .revealItem(item.id)
-                  .catch((e) =>
-                    showToast(`打开所在文件夹失败：${errorMessage(e)}`, { kind: "error" }),
-                  );
-              },
-            },
-          ]
-        : []),
-      ...(canMoveItem(item)
-        ? [
-            {
-              key: "move-to",
-              label: "移动原文件到…",
-              onSelect: () => openFileOp("move", [item]),
-            },
-          ]
-        : []),
-      ...(canCopyItem(item)
-        ? [
-            {
-              key: "copy-to",
-              label: item.storage_mode === "managed" ? "导出副本到…" : "复制到…",
-              onSelect: () => openFileOp("copy", [item]),
-            },
-          ]
-        : []),
-      ...(isPhysicalItem(item) &&
-      item.storage_mode === "reference" &&
-      item.exists_state === "missing"
-        ? [
-            {
-              key: "relocate",
-              label: "重新定位…",
-              onSelect: () => void relocateItemFlow(item),
-            },
-          ]
-        : []),
-      {
-        key: "copy-path",
-        label: "复制路径",
-        onSelect: () => {
-          dependencies.files
-            .copyPaths([item.id])
-            .then(() => showToast("路径已复制", { kind: "success" }))
-            .catch((e) => showToast(`复制路径失败：${errorMessage(e)}`, { kind: "error" }));
-        },
-      },
-      ...(item.kind === "file" || item.kind === "image"
-        ? [
-            {
-              key: "copy-file",
-              label: "复制文件（资源管理器可粘贴）",
-              onSelect: () => {
-                dependencies.files
-                  .copyFiles([item.id])
-                  .then(() => showToast("文件已复制到剪贴板", { kind: "success" }))
-                  .catch((e) => showToast(`复制文件失败：${errorMessage(e)}`, { kind: "error" }));
-              },
-            },
-          ]
-        : []),
-      ...(item.kind === "text" || item.kind === "link"
-        ? [
-            {
-              key: "to-inbox",
-              label: "添加到收集箱",
-              disabled: toInboxBusy,
-              onSelect: () => {
-                if (toInboxBusy) return;
-                setToInboxBusy(true);
-                // 列表载荷不含 content（大文本不进前端内存）：依赖装配先取全量权威行再转存。
-                dependencies.system
-                  .sendToInbox(item)
-                  .then(() =>
-                    showToast("已添加到收集箱", {
-                      kind: "success",
-                      action: { label: "查看", run: () => setTab("inbox") },
-                    }),
-                  )
-                  .catch((e) => showToast(`添加到收集箱失败：${errorMessage(e)}`, { kind: "error" }))
-                  .finally(() => setToInboxBusy(false));
-              },
-            },
-          ]
-        : []),
-      {
-        key: "favorite",
-        label: item.favorite ? "取消收藏" : "收藏",
-        onSelect: () => {
-          updateItem(item.id, { favorite: !item.favorite }).catch((e) =>
-            showToast(`更新收藏失败：${errorMessage(e)}`, { kind: "error" }),
-          );
-        },
-      },
-      {
-        key: "pin",
-        label: item.pinned ? "取消置顶" : "置顶",
-        onSelect: () => {
-          updateItem(item.id, { pinned: !item.pinned }).catch((e) =>
-            showToast(`更新置顶失败：${errorMessage(e)}`, { kind: "error" }),
-          );
-        },
-      },
-      ...(item.kind === "folder"
-        ? []
-        : groups.map((g) => ({
-            key: `group-${g.id}`,
-            label: `${item.group_id === g.id ? "✓ " : ""}移动到分组：${g.name}`,
-            onSelect: () => {
-              moveToGroup([item.id], g.id).catch((e) =>
-                showToast(`移动分组失败：${errorMessage(e)}`, { kind: "error" }),
-              );
-            },
-          }))),
-      {
-        key: "delete",
-        label: "删除",
-        danger: true,
-        onSelect: () => {
-          setPendingDelete({
-            ids: [item.id],
-            includeProtected: item.favorite || item.pinned || item.scene_id != null,
-            hasFlags: item.favorite || item.pinned,
-            hasScene: item.scene_id != null,
-          });
-          setConfirmDelete(true);
-        },
-      },
-    ],
+    (item: ShelfItem) =>
+      buildShelfItemMenu(item, {
+        files: dependencies.files,
+        system: dependencies.system,
+        groups,
+        showToast,
+        openFileOp,
+        relocateItemFlow,
+        moveToGroup,
+        updateItem,
+        setTab,
+        toInboxBusy,
+        setToInboxBusy,
+        setPendingDelete,
+        setConfirmDelete,
+      }),
     [
-      dependencies,
+      dependencies.files,
+      dependencies.system,
       groups,
       showToast,
-      updateItem,
-      moveToGroup,
-      toInboxBusy,
-      setTab,
       openFileOp,
       relocateItemFlow,
+      moveToGroup,
+      updateItem,
+      setTab,
+      toInboxBusy,
+      setPendingDelete,
     ],
   );
 
