@@ -90,7 +90,7 @@ import {
   type ShelfGridSize,
   type ShelfViewMode,
 } from "./shelfWorkspacePrefs";
-import { folderChildCountOf, groupContentId, imageItemsOf } from "./shelfItemMetrics";
+import { folderChildCountOf, groupContentId } from "./shelfItemMetrics";
 import ShelfListBoard from "./ShelfListBoard";
 import { buildShelfItemMenu } from "./shelfItemMenu";
 import {
@@ -100,6 +100,7 @@ import {
 } from "./shelfSelection";
 import { useShelfKeyboardNav } from "./useShelfKeyboardNav";
 import { useShelfDropRouting } from "./useShelfDropRouting";
+import { useShelfLightbox } from "./useShelfLightbox";
 
 // 对外契约：能力判定与批量复制文案仍从本文件导出（ShelfFileOpEligibility.test 依赖）。
 export { canCopyItem, canMoveItem, copyActionLabel } from "./shelfWorkspaceText";
@@ -1511,67 +1512,18 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
 
 
 
-  const lightboxListing = useMemo(() => {
-    if (!showGroupBoard) return items;
-    const rows = groupSections.flatMap((section) =>
-      section.collapsed || section.error ? [] : section.items,
-    );
-    const seen = new Set<string>();
-    return rows.filter(({ id }) => {
-      if (seen.has(id)) return false;
-      seen.add(id);
-      return true;
-    });
-  }, [groupSections, items, showGroupBoard]);
-  const imageItems = useMemo(() => imageItemsOf(lightboxListing), [lightboxListing]);
-  const lightboxItem = lightboxId ? lightboxListing.find((item) => item.id === lightboxId) ?? null : null;
-
-  // ── 灯箱序列：按当前筛选/排序；到尾部时按需加载下一页 ──
-  const navigateLightbox = useCallback(
-    async (direction: -1 | 1) => {
-      const currentId = lightboxId;
-      if (!currentId) return;
-      const images = showGroupBoard ? imageItems : imageItemsOf(itemsRef.current);
-      const index = images.findIndex((item) => item.id === currentId);
-      const next = index + direction;
-      if (next >= 0 && next < images.length) {
-        setLightboxId(images[next].id);
-        return;
-      }
-      if (!showGroupBoard && direction > 0 && itemsRef.current.length < total) {
-        setLightboxLoading(true);
-        try {
-          // 尾部可能连续多页没有图片：最多继续加载 3 页，避免把「下一页没图」
-          // 误报成「已经是最后一张」。
-          let advanced = false;
-          for (let attempt = 0; attempt < 3; attempt += 1) {
-            const before = shelfStore.getState();
-            if (before.items.length >= before.total) break;
-            await loadMore();
-            const latest = shelfStore.getState();
-            const after = imageItemsOf(latest.items);
-            const at = after.findIndex((item) => item.id === currentId);
-            const candidate = at >= 0 ? after[at + 1] : after[after.length - 1];
-            if (candidate && candidate.id !== currentId) {
-              setLightboxId(candidate.id);
-              advanced = true;
-              break;
-            }
-            if (latest.items.length <= before.items.length) break;
-          }
-          if (!advanced) showToast("已经是最后一张图片", { kind: "info" });
-        } catch (e) {
-          showToast(`加载更多图片失败：${errorMessage(e)}`, { kind: "error" });
-        } finally {
-          setLightboxLoading(false);
-        }
-        return;
-      }
-      showToast(showGroupBoard ? "已到当前可见图片的边界" : direction < 0 ? "已经是第一张图片" : "已经是最后一张图片", { kind: "info" });
-    },
-    [imageItems, lightboxId, loadMore, showGroupBoard, showToast, total],
-  );
-
+  const { imageItems, lightboxItem, navigateLightbox } = useShelfLightbox({
+    showGroupBoard,
+    items,
+    itemsRef,
+    lightboxId,
+    total,
+    groupSections,
+    loadMore,
+    store: shelfStore,
+    setLightboxId,
+    setLightboxLoading,
+  });
   const folderChildCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const folder of folderItems) {
