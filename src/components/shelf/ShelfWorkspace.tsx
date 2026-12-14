@@ -17,7 +17,7 @@ import type {
   MouseEvent as ReactMouseEvent,
   ReactNode,
 } from "react";
-import { ChevronDown, ChevronRight, Clipboard, Copy, CopyCheck, FilePlus2, FileText, FilterX, FolderInput, FolderPlus, AlertTriangle, Image as ImageIcon, Info, Link2, Pin, Plus, Star, Tag, Trash2, Type, Upload, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Clipboard, Copy, FilePlus2, FileText, FilterX, FolderPlus, AlertTriangle, Image as ImageIcon, Info, Link2, Pin, Plus, Star, Tag, Trash2, Type, Upload, X } from "lucide-react";
 import Spinner from "../ui/Spinner";
 import type {
   ShelfCollectedEvent,
@@ -128,6 +128,7 @@ import {
   type ShelfSavedDropReceipt,
 } from "./ShelfDropFeedback";
 import CleanupPanel from "./CleanupPanel";
+import ShelfSelectionBar from "./ShelfSelectionBar";
 
 
 /**
@@ -3739,152 +3740,29 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
 
       {/* 多选操作栏 */}
       {selectedIds.length > 0 && marqueePreview === null && (
-        <div className="shelf-selectbar" role="toolbar" aria-label="批量操作">
-          <span className="shelf-selectbar-count">已选 {selectedIds.length} 项</span>
-          <button
-            type="button"
-            className="btn sm"
-            data-tip="全选本页"
-            onClick={selectVisibleItems}
-          >
-            全选
-          </button>
-          <span className="flex-spacer" />
-          <button
-            type="button"
-            className="icon-btn sm"
-            aria-label="收藏所选"
-            data-tip="收藏所选"
-            onClick={favoriteSelected}
-          >
-            <Star size={14} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="icon-btn sm"
-            aria-label="批量关联项目或任务"
-            data-tip="批量关联项目/任务"
-            onClick={() => setBatchLinkTargetIds([...selectedIds])}
-          >
-            <Link2 size={14} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="icon-btn sm"
-            aria-label="批量标签"
-            data-tip="批量添加/移除标签"
-            onClick={() => setTagTargetIds([...selectedIds])}
-          >
-            <Tag size={14} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="icon-btn sm"
-            aria-label="检测所选重复内容"
-            data-tip="检测重复内容（只提示）"
-            onClick={() => setDedupOpen(true)}
-          >
-            <CopyCheck size={14} aria-hidden="true" />
-          </button>
-          <DropdownMenu
-            trigger={({ expanded, ...props }) => (
-              <button
-                {...props}
-                aria-expanded={expanded}
-                type="button"
-                className="icon-btn sm"
-                aria-label="批量文件操作"
-                data-tip="移动到分组 / 文件操作"
-                onClick={() => {
-                  props.onClick?.();
-                  // 打开菜单时才读取最近投递目标（不在挂载时增加 IPC）。
-                  void loadDropTargets();
-                }}
-              >
-                <FolderInput size={14} aria-hidden="true" />
-              </button>
-            )}
-            items={[
-              ...(dropTargets.length > 0
-                ? [
-                    { key: "deliver-label", label: "投递到目标目录", disabled: true },
-                    ...dropTargets.slice(0, 4).map((target) => ({
-                      key: `deliver-${target.id}`,
-                      label: target.name,
-                      disabled: !target.available || deliverableSelected.length === 0,
-                      description: target.available
-                        ? target.op_mode === "move"
-                          ? "移动原文件（投递后原路径失效）"
-                          : "复制原文件（保留暂存记录）"
-                        : "目录当前不可用",
-                      onSelect: () => void deliverSelectedTo(target.id),
-                    })),
-                  ]
-                : []),
-              ...(groups.length > 0 && groupableSelected.length > 0
-                ? [{ key: "group-label", label: "移动到分组", disabled: true }]
-                : []),
-              ...(groupableSelected.length > 0
-                ? groups.map((group) => ({
-                    key: group.id,
-                    label: group.name,
-                    onSelect: () => moveSelectedToGroup(group.id),
-                  }))
-                : []),
-              ...(groupableSelected.length > 0
-                ? [
-                    {
-                      key: "none",
-                      label: "未分组",
-                      onSelect: () => moveSelectedToGroup("none"),
-                    },
-                  ]
-                : []),
-              {
-                key: "copy-files",
-                label: "复制文件",
-                onSelect: copySelectedFiles,
-              },
-              {
-                key: "move-to",
-                label: "移动原文件到…",
-                disabled: movableSelected.length === 0,
-                description: "仅引用模式且文件存在时可移动",
-                onSelect: () => openFileOp("move", resolveLoadedShelfItems(selectedIds)),
-              },
-              {
-                key: "copy-to",
-                label: copyLabel,
-                disabled: copyableSelected.length === 0,
-                description: copyHasManaged
-                  ? "托管副本导出为副本，引用文件复制到目标目录"
-                  : "复制到目标目录，原文件与暂存记录保持不变",
-                onSelect: () => openFileOp("copy", resolveLoadedShelfItems(selectedIds)),
-              },
-            ]}
-            menuLabel="批量文件操作"
-            placement="top-end"
-            menuMinWidth={190}
-          />
-          <button
-            type="button"
-            className="icon-btn sm danger"
-            aria-label="删除所选"
-            data-tip="删除所选（受保护条目跳过）"
-            onClick={() => openDeleteConfirm(selectedIds)}
-          >
-            <Trash2 size={14} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="icon-btn sm"
-            aria-label="取消选择"
-            data-tip="取消选择"
-            onClick={clearSelection}
-          >
-            <X size={14} aria-hidden="true" />
-          </button>
-        </div>
+        <ShelfSelectionBar
+          selectedIds={selectedIds}
+          dropTargets={dropTargets}
+          groups={groups}
+          deliverableCount={deliverableSelected.length}
+          groupableCount={groupableSelected.length}
+          movableCount={movableSelected.length}
+          copyableCount={copyableSelected.length}
+          copyLabel={copyLabel}
+          copyHasManaged={copyHasManaged}
+          onSelectVisible={selectVisibleItems}
+          onFavorite={favoriteSelected}
+          onBatchLink={() => setBatchLinkTargetIds([...selectedIds])}
+          onTag={() => setTagTargetIds([...selectedIds])}
+          onDedup={() => setDedupOpen(true)}
+          onOpenBulkMenu={loadDropTargets}
+          onDeliverTo={deliverSelectedTo}
+          onMoveToGroup={moveSelectedToGroup}
+          onCopyFiles={copySelectedFiles}
+          onOpenFileOp={(mode: "move" | "copy") => openFileOp(mode, resolveLoadedShelfItems(selectedIds))}
+          onDelete={() => openDeleteConfirm(selectedIds)}
+          onClearSelection={clearSelection}
+        />
       )}
 
       {/* 详情（无外壳右栏时的回退）：窄窗 / 右栏关闭时以右侧抽屉呈现，
