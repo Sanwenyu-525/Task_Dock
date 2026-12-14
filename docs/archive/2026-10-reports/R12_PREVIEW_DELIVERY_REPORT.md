@@ -1,11 +1,13 @@
 # TaskDock R12 交付报告：文件工作区交互收尾与第一阶段文件内容预览
 
+> 文档状态：Archived（2026-10 至 11 月历史交付与验收记录，已停止维护；链接失效不代表结论作废）
+
 - 日期：2026-11-19
 - 范围：R11 交互验收收尾（右键菜单关闭）+ 刷新目录前端反馈 + 第一阶段文件内容预览（FW-PREVIEW-001）
-- 功能台账：[docs/features/files-workspace.md](docs/features/files-workspace.md)
-- 架构：[docs/architecture/files-workspace.md](docs/architecture/files-workspace.md) §14
-- 验收矩阵：[docs/acceptance/files-workspace.md](docs/acceptance/files-workspace.md) §13
-- 测试记录：[docs/testing/files-workspace.md](docs/testing/files-workspace.md) §13
+- 功能台账：[docs/features/files-workspace.md](../../features/files-workspace.md)
+- 架构：[docs/architecture/files-workspace.md](../../architecture/files-workspace.md) §14
+- 验收矩阵：[docs/acceptance/files-workspace.md](../../acceptance/files-workspace.md) §13
+- 测试记录：[docs/testing/files-workspace.md](../../testing/files-workspace.md) §13
 
 ---
 

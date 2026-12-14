@@ -1,5 +1,7 @@
 # Task Dock v0.4 交付报告 — 统一应用跳转、窗口唤醒、Agent 会话恢复与任务工作区
 
+> 文档状态：Archived（2026-10 至 11 月历史交付与验收记录，已停止维护；链接失效不代表结论作废）
+
 > 交付日期：2026-10-26 · 交付物：源码升级 + 测试 + 文档 + 正式安装包
 > 环境实录：Windows 11 · Rust 1.95.0 (MSVC) · Node 22.22.2 · 全部测试与构建在本机真实执行
 
@@ -51,7 +53,7 @@ Task Dock 从「悬浮任务栏 + Agent 监控器」升级为「任务驱动的�
 
 ## 5. 软件与 Agent 能力覆盖矩阵
 
-详见 [APP_NAVIGATION_MATRIX.md](APP_NAVIGATION_MATRIX.md)（通用应用）与 [AGENT_COVERAGE_MATRIX.md](AGENT_COVERAGE_MATRIX.md)（Agent 跳转能力新增节）。要点：
+详见 [APP_NAVIGATION_MATRIX.md](../../../APP_NAVIGATION_MATRIX.md)（通用应用）与 [AGENT_COVERAGE_MATRIX.md](../../../AGENT_COVERAGE_MATRIX.md)（Agent 跳转能力新增节）。要点：
 
 | 能力 | 状态 | 证据 |
 |---|---|---|
@@ -105,7 +107,7 @@ Task Dock 从「悬浮任务栏 + Agent 监控器」升级为「任务驱动的�
 ## 10. 真机 UI 验收补记（Computer Use 驱动，2026-10-26）
 
 交付报告初版完成后，使用 Windows UIA 自动化对**正式版 exe** 做了逐场景真机验收（详见
-[docs/TESTING.md 第五节](docs/TESTING.md)）。结论：**12 个场景全部通过**，过程中发现并当场
+[docs/TESTING.md 第五节](../../TESTING.md)）。结论：**12 个场景全部通过**，过程中发现并当场
 修复了 **3 个 P0 + 1 个 P2 缺陷**——这正是「必须真机验收」的价值：
 
 1. **P0 · panic=abort 吞掉异常隔离**：正式版扫描到用户开始菜单中的畸形 .lnk 时整个应用直接

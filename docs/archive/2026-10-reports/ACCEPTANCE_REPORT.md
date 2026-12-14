@@ -1,5 +1,7 @@
 # Task Dock v0.2 验收报告
 
+> 文档状态：Archived（2026-10 至 11 月历史交付与验收记录，已停止维护；链接失效不代表结论作废）
+
 - 验收日期：2026-10-25
 - 验收范围：v0.1 代码正式验收 + P0/P1 缺陷修复 + 通用 Agent 自动发现系统（按用户指示，Agent 范围收窄为 **codex、trae、workbuddy、qoder、deepseek-harness、opencode、zcode** 七个）
 - 环境：Windows 10/11 x64（win32 10.0.22631），Tauri 2 + Rust 1.85 + React 19 + TypeScript 5.9 + SQLite (rusqlite 0.32 bundled)

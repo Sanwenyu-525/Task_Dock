@@ -1,5 +1,7 @@
 # Task Dock v0.4 发布前整改与回归验收报告
 
+> 文档状态：Archived（2026-10 至 11 月历史交付与验收记录，已停止维护；链接失效不代表结论作废）
+
 - 验收对象：Task Dock v0.4（Tauri 2 / Rust / React 19 / TypeScript / Zustand / SQLite）
 - 验收方式：基于现有源码整改，逐项实际执行，不以静态分析代替运行
 - 结论：**CONDITIONAL PASS**（详见第 6 节）

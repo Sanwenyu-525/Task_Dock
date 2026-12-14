@@ -1,5 +1,7 @@
 # Task Dock 后端 P0/P1 缺陷修复与回归验收报告
 
+> 文档状态：Archived（2026-10 至 11 月历史交付与验收记录，已停止维护；链接失效不代表结论作废）
+
 - **验收对象**：`src-tauri/src/` 后端（Rust/Tauri/SQLite）
 - **基线**：`d7b21fb`（Initial commit: Task Dock v0.3 desktop app）
 - **验收日期**：2026-10-25
