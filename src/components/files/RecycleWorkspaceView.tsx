@@ -35,11 +35,11 @@ import {
   type RecycleSyncStatus,
   type RecycleSyncSummary,
 } from "../../lib/bridge";
-import { formatModified, formatSize } from "../../lib/filesWorkspace/fileMeta";
 import { useLocale } from "../../hooks/useLocale";
 import { useRecycleJob } from "./recycleJob";
 import { useRecyclePages } from "./recyclePages";
 import { useRecycleSelection } from "./recycleSelection";
+import { deriveRecycleCopy } from "./recycleCopy";
 import { useUiStore } from "../../store/useUiStore";
 
 import "./recycle.css";
@@ -167,7 +167,6 @@ export default function RecycleWorkspaceView({
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   };
 
-  const numberOf = useMemo(() => new Intl.NumberFormat(locale), [locale]);
 
   // 查询条件变化：清空缓存 + 回到顶部 + 加载第一页。
   useEffect(() => {
@@ -341,51 +340,27 @@ export default function RecycleWorkspaceView({
     }
   };
 
-  const statsText = stats
-    ? t("fw.recycle.statsLine", {
-        items: numberOf.format(stats.items),
-        files: numberOf.format(stats.files),
-        folders: numberOf.format(stats.folders),
-        bytes: formatSize(stats.knownBytes),
-      })
-    : t(statsFailed ? "fw.recycle.statsFailed" : "fw.recycle.loadingStats");
-
-  const lastSyncText = stats?.lastSyncMs
-    ? formatModified(stats.lastSyncMs)
-    : t("fw.recycle.neverSynced");
-
-  const syncLabel = sync?.running
-    ? t("fw.recycle.syncing", { done: sync.volumesDone, total: sync.volumesTotal })
-    : stats?.state === "partial"
-      ? t("fw.recycle.partial")
-      : stats?.state === "offline"
-        ? t("fw.recycle.offline")
-        : t(inlineJobId ? "fw.recycle.emptySnapshot" : "fw.recycle.cached");
-
-  const emptyCandidates = allVolumes.filter((v) => v.items > 0);
-  const emptySelected = emptyCandidates.filter((v) => emptyVolumes.has(v.volume));
-  const emptyAllSelected = emptyCandidates.length > 0 && emptySelected.length === emptyCandidates.length;
-  const emptyScopeText =
-    emptySelected.length === 0
-      ? t("fw.recycle.emptyScopeNone")
-      : emptyAllSelected
-        ? t("fw.recycle.emptyScopeAll", { count: emptySelected.length })
-        : emptySelected.map((v) => v.volume).join("、");
-  const emptyItemCount = emptySelected.reduce((sum, v) => sum + v.items, 0);
-  const emptyKnownBytes = emptySelected.reduce((sum, v) => sum + v.knownBytes, 0);
-  const emptyScopeCaveat =
-    stats && (stats.state === "partial" || stats.state === "offline")
-      ? t("fw.recycle.emptyScopePartial")
-      : null;
-  const emptyListText = search
-    ? t("fw.recycle.emptySearch")
-    : stats?.state === "offline"
-      ? t("fw.recycle.emptyListOffline")
-      : stats?.state === "partial"
-        ? t("fw.recycle.emptyListPartial")
-        : stats?.indexedAtMs === 0
-          ? t("fw.recycle.emptyListNoIndex")
-          : t("fw.recycle.emptyList");
+  const {
+    statsText,
+    lastSyncText,
+    syncLabel,
+    emptySelected,
+    emptyScopeText,
+    emptyItemCount,
+    emptyKnownBytes,
+    emptyScopeCaveat,
+    emptyListText,
+  } = deriveRecycleCopy({
+    stats,
+    statsFailed,
+    sync,
+    inlineJobId,
+    search,
+    emptyVolumes,
+    allVolumes,
+    locale,
+    t,
+  });
 
   return (
     <div className="rc-view" onKeyDown={onKeyDown} tabIndex={-1}>
