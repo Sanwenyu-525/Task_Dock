@@ -29,10 +29,10 @@
 | P0-1 类型收敛 | 已落地 | 6 组同义并入契约；8 组同名不同义保留，改名待排期 |
 | P0-2 纯函数去重 | 部分落地 | `formatBytes`/`formatSize`、`bytesToBase64`、`clamp` 已单一实现；状态映射表未动 |
 | P0-3 入口清单 | 已落地 | 脚本侧契约补齐、关键词改穷尽映射；顺序快照按快照定位保留 |
-| P0-4 多窗口 bootstrap | 待做 | 6 个窗口 `main.tsx` 仍各写一套 |
-| P0-5 IPC 出口拆分 | 待做 | `bridge.ts` 3837 行；13 处直连 invoke 旁路未登记 |
+| P0-4 多窗口 bootstrap | 已落地 | `boot/mountWindow` 统一 6 个小窗样板；`main` / `workspace` 有自己的启动诊断协议，不纳入 |
+| P0-5 IPC 出口拆分 | 已落地 | barrel 26 行 + 17 个域文件（743 导出守恒，最大域 400 余行）；旁路实为 33 文件 / 176 处，已登记只许减不许增 |
 | P0-6 后端工具函数 | 搁置 | `src-tauri` 当前有大量未提交改动，避免叠加冲突 |
-| P0-7 `confirm()` 收敛 | 待做 | 14 处 / 9 文件 |
+| P0-7 `confirm()` 收敛 | 已落地 | 真实只有 1 处原生调用（初扫 14 处里 13 处是同名按钮回调）；已换 `ConfirmDialog` + 新增原生对话框守卫 |
 
 ### P0-1 前端类型：收敛绕过 `contracts/` 的重复定义
 初扫得到「10 处同名重复」，逐组比对字段结构后分成两类：
@@ -92,15 +92,36 @@
 ### P0-4 多窗口入口 bootstrap 统一
 `src/{capture,context-menu,notifications,tab-hint,toolbar,widgets}/main.tsx` 各自重复：CSS 导入清单、`initLocale()`（参数不一致：`{preferences:false}` 与默认混用）、`installGlobalErrorHandlers()`（有无不一致）、`TooltipLayer` 有无挂载、`createRoot` 结构。
 
-落点：`src/boot/mountWindow.tsx`，签名 `mountWindow(Component, { css: string[], locale: "full" | "light", errors: {toast:boolean}, tooltip: boolean })`。
-风险：低（窗口间互不影响，可逐窗口迁移）。验收：6 个窗口逐个启动 + 冒烟。
+落点：`src/boot/mountWindow.tsx`，签名 `mountWindow(Component, { scope, tooltip?, locale?: "full" | "light", nativeDrag?, errors? })`，返回 `Root` 供调用方卸载。
+
+原方案的 `css: string[]` 参数**没有采用**：Vite 只认静态 `import`，改成运行时数组会让 CSS 失去构建期依赖与拆包，所以 CSS 仍留在各窗口 `main.tsx` 顶部静态导入，统一层只覆盖语言、错误兜底、提示层、错误边界、`createRoot`、宿主判空、原生拖拽桥。
+
+实现口径（与原清单的差异，均已落地）：
+
+- 六个窗口改为一行调用：`capture {tooltip,nativeDrag}`、`notifications {tooltip}`、`widgets {tooltip,locale:"light",nativeDrag}`、`context-menu {}`、`tab-hint {}`、`toolbar {}`（未列到的开关即默认）。
+- 错误边界固定 `variant="compact"`：这些小窗只有标题栏+浮层，`full` 版空态排版会溢出。
+- 装配顺序固定为「先语言/错误处理器，后取宿主」：原 `widgets` 在宿主缺失时静默 `return`（整窗白屏无诊断），现在抛 `缺少 #root 宿主：<scope>`，进入全局诊断。
+- `widgets` 之前既没有 `installGlobalErrorHandlers` 也没有 `ErrorBoundary`，本轮首次纳入（`{toast:false}`，只写诊断不弹 Toast，避免打断桌面浮层）。
+- `main.tsx`（主窗）与 `workspace/workspaceEntry.tsx`（工作台）**不纳入**：两者各有 `bootProtocol` 的 `bootStage/bootInit` 阶段记账与 watchdog，属于另一层启动协议，硬塞进统一层会把阶段语义压平。
+- `TooltipLayer` 在这层直连模块路径而不走 `components/ui` 桶：走桶会把这些小窗的依赖图拉进全部原子组件，违背窗口轻量约束（`UI-IMPORT-001` 既有告警已知）。
+
+风险：低（窗口间互不影响，已逐窗迁移）。验收：`mountWindow` 契约测试 6 项 + 入口样式契约 11 项 + 作用域 12 项 + `typecheck` 全绿；六个窗口的实机冒烟需 Tauri 启动，留给发版前逐窗开关一次。
 
 ### P0-5 IPC 出口：bridge 按域拆分 + 旁路登记
-- `src/lib/bridge.ts`：3800 行、671 处 `invoke` 包装、单文件 161 KB。
-- 直连 `invoke` 且未在 `architecture-rules.json` 登记的旁路：`lib/collab.ts`(44)、`lib/navigation.ts`(42)、`lib/novelSources.ts`(14)、`lib/lifeBridge.ts`(13)、`lib/widgets/desktopBridge.ts`(10)、`notifications/NotificationWindow.tsx`(7)、`lib/collabResources.ts`(4)、`context-menu/ContextMenuApp.tsx`(3)、`tab-hint/TabHintApp.tsx`(2)、`workbench/windowFrame.ts`(2)、`lib/diagnostics.ts`(2)、`lib/closeTrace.ts`(1)、`lib/globalSearchBridge.ts`(1)。
 
-改法：`lib/bridge.ts` 保留为 barrel，实际实现拆到 `lib/bridge/{tasks,agents,clipboard,files,novel,workbench,project,shelf,capability,system}.ts`（机械搬运 + `export *`）；旁路文件改为调用 `bridge` 同名包装，或写入 `architecture-rules.json` 例外并注明退出条件。
-风险：低（导出名不变）。验收：`npm run arch:guard` + `typecheck` + 关键页面回归。
+**已落地（拆分）**：`src/lib/bridge.ts` 3837 行 / 743 个导出，拆成 barrel（26 行）+ `src/lib/bridge/` 下 17 个域文件，导出名与命令一字未改（脚本校验 `lost=0  added=0`，743 → 743）。
+
+域划分（比原清单的 10 个多 7 个，都是实拆时发现不拆就混的）：`tasks` / `agents` / `agentPlanning` / `clipboard` / `files` / `shelf` / `shelfDrag` / `novel` / `workbench` / `project` / `capability` / `capture` / `notifications` / `workflow` / `projection`（投屏与虚拟设备）/ `mobile` / `system`。原清单没有 capture、notifications、workflow、projection、mobile 的位置，若并进 `system` 会让 `system` 逼近 800 行。
+
+搬迁口径：块级机械搬运（730 个单行/小组函数原样保留），每域自行裁剪 import（`../errors` 的 `invokeCommand as invoke`、`../contracts/models` 的类型），域内 `import("./x")` 的内联类型引用同步补 `../`。跨域引用共 20 处，全部落在同域内，没有产生域间循环依赖。
+
+守卫 `src/lib/bridge.contract.test.ts`：barrel ≤ 60 行且必须聚合目录下每个域文件；域间导出名不得重复（`export *` 遇同名只静默丢，不报错）；域文件不得直连 `@tauri-apps/api/core`。
+
+**已登记（旁路）**：真实旁路是 **33 个文件 / 176 处 `invokeCommand`**，原清单的「13 处」只数了 `invoke(` 直连 tauri core 的调用，漏掉了经 `lib/errors` 的 `invokeCommand`。最大头是 `lib/vault.ts`(38)、`store/useNotesStore.ts`(29)、`lib/crossTab/transferClient.ts`(20)、`lib/componentLibrary/ipc.ts`(10)。
+
+176 处收敛属独立批次（改的是业务层命令名与参数，风险与量级都不是一次提交的量），本轮改为登记制 `src/ipc-bypass-registry.test.ts`：每个文件带调用数上限与应并入的桥域，新增一处即失败，归零后必须从表里删掉（有第二条断言盯着过期登记）。
+
+风险：低（导出名不变）。验收：`typecheck` 0 错误、全量测试与基线一致、`size:guard` 中 `bridge.ts` 不再超限、`arch:guard` 的 LAYER-002 无新增。
 
 ### P0-6 后端工具函数抽取
 同一函数在多个模块各自定义：`now_iso`（8 处）、`now_ms`（8 处）、`validate_text`（8 处）、`validate_enum`（7 处）、`map_row`（6 处）。
@@ -108,9 +129,18 @@
 风险：低。验收：`cargo test` 受影响模块。
 
 ### P0-7 原生 `confirm()` 收敛
-14 处 / 9 文件使用浏览器 `confirm()`，而 `ui/ConfirmDialog` 已存在：
-`components/component-library/RebindSourceButton.tsx`、`workbench/creative/development/FailureBugs.tsx`、`workbench/creative/novel/NovelNoteExcerpt.tsx`、`workbench/projectSettings/ProjectSettingsLifecycle.tsx`、`workbench/ProjectWorkFolderChange.tsx`、`components/notes/NoteShelfLinkDialog.tsx`、`workbench/creative/development/ItemsPanel.tsx`、`workbench/GenericItemsPanel.tsx`。
-风险：低（文案与按钮层级需统一）。验收：逐个场景手测确认框样式一致。
+
+**范围修正**：初扫的「14 处 / 9 文件」是对 `confirm(` 做字面匹配的结果，其中 13 处是**自定义按钮回调**恰好叫 `confirm()`（`RebindSourceButton.tsx`、`FailureBugs.tsx`、`NovelNoteExcerpt.tsx`、`ProjectSettingsLifecycle.tsx`、`ProjectWorkFolderChange.tsx`、`NoteShelfLinkDialog.tsx`、`useWorkspaceItemDeletion.ts`、`GenericItemsPanel.tsx`），它们早已走应用内 `Dialog` / `ConfirmDialog`，不是原生调用。真正的原生 `window.confirm(` 只有 1 处：`workbench/creative/development/ItemsPanel.tsx`（级联删除父事项）。
+
+已落地：
+
+- `ItemsPanel` 的级联删除改走 `ui/ConfirmDialog`（`danger`、标题写明「及其 N 个子事项」、取消默认聚焦），确认后才执行删除；无子事项的删除不弹窗，保持原一步删除的手感。删除逻辑收成一个 `remove(item, confirmed?)`，确认回调传 `confirmed=true`，避免二次确认。
+- 新增守卫 `src/native-dialog-guard.test.ts`：扫描 `src/` 实现代码（跳过测试）禁止 `window.confirm(` / `globalThis.confirm(` / `window.prompt(` / `window.alert(`，例外一律登记在 `ALLOWED` 并写理由。只查带前缀的调用是刻意为之——裸 `confirm(` 会撞上面那 13 个自定义回调。
+- 移动端不在范围内：`apps/mobile` 的 RN `Alert.alert` 是该平台唯一的系统确认，不阻塞 WebView，替换成 Web 组件反而破坏原生体验。
+
+风险：低。验收：`ItemsPanel.test.tsx` 新增 3 项（级联需确认 / 取消不落库 / 无子项直接删）11 项全绿，守卫 1 项全绿。
+
+已知账目：`ItemsPanel.tsx` 在并行会话里已从 778 行基线涨到 908 行（`legacy-high-growth` 早已 blocking），本轮再 +11 行；确认框的三段状态（待确认 / 确认后执行 / 步骤合并）无法在不加行的前提下内联，删减无关代码不在本轮范围。
 
 ---
 
