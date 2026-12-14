@@ -12,17 +12,11 @@
 
 import {
   useEffect,
-  useMemo,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
 } from "react";
 
 import {
-  recycleEmpty,
-  recyclePurge,
-  recycleRestore,
   recycleStats,
   recycleSync,
   recycleSyncCancel,
@@ -30,7 +24,6 @@ import {
   isFileJobTerminal,
   onRecycleSyncDone,
   onRecycleSyncProgress,
-  type RecycleItem,
   type RecycleScanProgress,
   type RecycleSyncStatus,
   type RecycleSyncSummary,
@@ -38,6 +31,8 @@ import {
 import { useLocale } from "../../hooks/useLocale";
 import { useRecycleJob } from "./recycleJob";
 import { useRecyclePages } from "./recyclePages";
+import { useRecycleActions } from "./recycleActions";
+import { useRecycleDetail } from "./useRecycleDetail";
 import { useRecycleSelection } from "./recycleSelection";
 import { deriveRecycleCopy } from "./recycleCopy";
 import { useUiStore } from "../../store/useUiStore";
@@ -47,16 +42,15 @@ import "./recycle.css";
 import {
   syncDoneMessage,
   type KindKey,
-  type PurgeScope,
   type SortKey,
 } from "./recycleMeta";
-import RecycleFreeMenu from "./RecycleFreeMenu";
 import RecycleStatsBar from "./RecycleStatsBar";
 import RecycleJobStatus from "./RecycleJobStatus";
 import RecycleListBody from "./RecycleListBody";
 import RecycleToolbar from "./RecycleToolbar";
 import RecycleDetailPanel from "./RecycleDetailPanel";
 import RecycleDialogs, { type RecycleConfirm, type RestoreConflict } from "./RecycleDialogs";
+import RecycleContextLayer from "./RecycleContextLayer";
 import RecycleSyncSummaryBar from "./RecycleSyncSummaryBar";
 
 // 公开契约：测试从本模块具名导入同步结论分级。
@@ -77,8 +71,8 @@ export default function RecycleWorkspaceView({
     inlineJobId,
     jobTrackingLost,
     jobCancelBusy,
-    submitJob,
     requestJobCancel,
+    submitJob,
   } = useRecycleJob({ onInlineJobChange });
 
   const [searchInput, setSearchInput] = useState("");
@@ -127,9 +121,9 @@ export default function RecycleWorkspaceView({
 
   // 选择与页面缓存解耦：ID 集合是语义唯一来源，选中时的元数据快照保证
   // 页面被 6 页窗口淘汰后，批量恢复/永久删除仍能覆盖完整选择范围。
-  const [detailId, setDetailId] = useState<string | null>(null);
-  const [detailSnapshot, setDetailSnapshot] = useState<RecycleItem | null>(null);
-  const openDetailRef = useRef<(item: RecycleItem) => void>(() => {});
+  const { detailId, detailSnapshot, detailItem, openDetail, closeDetail, openDetailRef } =
+    useRecycleDetail(findCachedItem);
+
   const {
     selectedIds,
     selectedMeta,
@@ -160,8 +154,7 @@ export default function RecycleWorkspaceView({
   // 分页缓存重建时同步清掉依赖页面内容的状态（选择、详情、右键、滚动位置）。
   listResetRef.current = () => {
     clearSelection();
-    setDetailId(null);
-    setDetailSnapshot(null);
+    closeDetail();
     setCtxMenu(null);
     setScrollTop(0);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
@@ -243,102 +236,35 @@ export default function RecycleWorkspaceView({
     return () => ro.disconnect();
   }, []);
 
-  const detailItem = useMemo(() => {
-    if (!detailId) return null;
-    const cached = findCachedItem(detailId);
-    if (cached) return cached;
-    // 页面淘汰后回退到打开详情时的快照：详情不消失，也不会串到别的行。
-    return detailSnapshot && detailSnapshot.id === detailId ? detailSnapshot : null;
-  }, [detailId, detailSnapshot, findCachedItem]);
-
   const allVolumes = stats?.volumes ?? [];
 
-  // ── 选择 ────────────────────────────────────────────────────────────
-  const openDetail = (item: RecycleItem) => {
-    setDetailId(item.id);
-    setDetailSnapshot(item);
-  };
-
-  openDetailRef.current = openDetail;
-  const closeDetail = () => {
-    setDetailId(null);
-    setDetailSnapshot(null);
-  };
-
-  // ── 操作 ────────────────────────────────────────────────────────────
-  const askRestore = (ids: string[]) => {
-    if (actionsBusy || !ids.length) return;
-    setRestoreConflict("skip");
-    setConfirm({ kind: "restore", ids });
-  };
-
-  /** 解析待删除项的当前状态：先缓存页，再选中快照，最后详情快照。 */
-  const purgeScopeOf = (ids: string[]): PurgeScope => {
-    let known = 0;
-    let anomaly = 0;
-    for (const id of ids) {
-      const hit =
-        findCachedItem(id) ??
-        selectedMeta.get(id) ??
-        (detailSnapshot && detailSnapshot.id === id ? detailSnapshot : null);
-      if (!hit) continue;
-      known += 1;
-      if (hit.state !== "present") anomaly += 1;
-    }
-    if (known === 0 || anomaly === 0) return "full";
-    return anomaly === known ? "indexOnly" : "mixed";
-  };
-
-  const askPurge = (ids: string[]) => {
-    if (actionsBusy || !ids.length) return;
-    setConfirm({ kind: "purge", ids, scope: purgeScopeOf(ids) });
-  };
-
-  const runRestore = (ids: string[], conflict: "skip" | "rename") =>
-    submitJob("recycle_restore", { count: ids.length, conflict }, (opId) => recycleRestore(ids, conflict, opId));
-
-  const runPurge = (ids: string[]) =>
-    submitJob("recycle_purge", { count: ids.length }, (opId) => recyclePurge(ids, opId));
-
-  const runEmpty = (volumes: string[]) =>
-    submitJob("recycle_empty", { volumes: volumes.length }, (opId) => recycleEmpty(volumes, opId));
-
-  const startSync = async (force: boolean) => {
-    try {
-      const status = await recycleSync(force);
-      setSync(status);
-      if (status.running) setSyncSummary(null);
-    } catch (e) {
-      showToast(e instanceof Error ? e.message : String(e), { kind: "error" });
-    }
-  };
-
-  /** 双击只在可恢复的条目上发起恢复：异常项必定失败，不给这种入口。 */
-  const onRowDoubleClick = (item: RecycleItem) => {
-    if (item.state === "present") askRestore([item.id]);
-  };
-
-  const onRowContextMenu = (e: ReactMouseEvent<HTMLDivElement>, item: RecycleItem, _index: number) => {
-    e.preventDefault();
-    if (!selectedIds.has(item.id)) commitSelection(new Set([item.id]), [item]);
-    openDetail(item);
-    setCtxMenu({ x: e.clientX, y: e.clientY, id: item.id });
-  };
-
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    const target = e.target as HTMLElement;
-    if (target.closest("input, textarea, [contenteditable='true']")) return;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
-      e.preventDefault();
-      toggleSelectAllPage(true);
-      return;
-    }
-    if (e.key === "Delete" || e.key === "Backspace") {
-      if (selectedIds.size === 0) return;
-      e.preventDefault();
-      askPurge([...selectedIds]);
-    }
-  };
+  const {
+    askRestore,
+    askPurge,
+    runRestore,
+    runPurge,
+    runEmpty,
+    startSync,
+    onRowDoubleClick,
+    onRowContextMenu,
+    onKeyDown,
+  } = useRecycleActions({
+    actionsBusy,
+    findCachedItem,
+    detailSnapshot,
+    submitJob,
+    commitSelection,
+    toggleSelectAllPage,
+    selectedIds,
+    selectedMeta,
+    openDetail,
+    showToast,
+    setConfirm,
+    setRestoreConflict,
+    setCtxMenu,
+    setSync,
+    setSyncSummary,
+  });
 
   const {
     statsText,
@@ -443,39 +369,18 @@ export default function RecycleWorkspaceView({
         />
       </div>
 
-      {/* 选中数量提示 */}
-      {selectedIds.size > 0 && (
-        <div className="rc-selection-bar" role="status">
-          <span>{t("fw.recycle.selected", { count: selectedIds.size })}</span>
-          <button type="button" className="btn sm" onClick={() => commitSelection(new Set())}>
-            {t("fw.recycle.clearSelection")}
-          </button>
-        </div>
-      )}
-
-      {ctxMenu && (
-        <RecycleFreeMenu
-          x={ctxMenu.x}
-          y={ctxMenu.y}
-          menuLabel={t("fw.recycle.menuLabel")}
-          onClose={() => setCtxMenu(null)}
-          items={[
-            {
-              key: "restore",
-              label: t("fw.recycle.restore"),
-              disabled: actionsBusy || restorableIds.length === 0,
-              onSelect: () => askRestore(restorableIds),
-            },
-            {
-              key: "purge",
-              label: selectedAllAnomaly ? t("fw.recycle.purgeIndexOnly") : t("fw.recycle.purge"),
-              disabled: actionsBusy,
-              danger: true,
-              onSelect: () => askPurge([...selectedIds]),
-            },
-          ]}
-        />
-      )}
+      <RecycleContextLayer
+        selectedIds={selectedIds}
+        restorableIds={restorableIds}
+        selectedAllAnomaly={selectedAllAnomaly}
+        actionsBusy={actionsBusy}
+        ctxMenu={ctxMenu}
+        t={t}
+        onClearSelection={() => commitSelection(new Set())}
+        onCloseMenu={() => setCtxMenu(null)}
+        onRestore={askRestore}
+        onPurge={askPurge}
+      />
 
       <RecycleDialogs
         confirm={confirm}
