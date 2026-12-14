@@ -57,6 +57,7 @@ import {
 import type { DevPageProps } from "./pageProps";
 import Select from "../../../components/ui/Select";
 import { useTabStrip } from "../../../components/ui/useTabStrip";
+import { ConfirmDialog } from "../../../components/ui/Dialog";
 import "./d1.css";
 
 const LANE_TONE: Record<string, "brand" | "info" | "danger" | "success" | "neutral"> = {
@@ -101,6 +102,8 @@ export default function ItemsPanel({
   const [statusFilter, setStatusFilter] = useState("all");
   const [sort, setSort] = useState<"recent" | "oldest">("recent");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** 级联删除的待确认目标；确认框关掉即清空，不在列表里留悬挂引用。 */
+  const [pendingDelete, setPendingDelete] = useState<{ item: WorkspaceItem; descendants: number } | null>(null);
   /** 详情栏默认展示第一条事项（与效果图一致）；手动关闭后不再自动占位。 */
   const [drawerClosed, setDrawerClosed] = useState(false);
   const [composer, setComposer] = useState<{ open: boolean; title: string; stage: string; lane: string; parentId: string | null }>(
@@ -285,7 +288,8 @@ export default function ItemsPanel({
   );
 
   const remove = useCallback(
-    async (item: WorkspaceItem) => {
+    // confirmed：确认框回调传入 true，跳过二次确认（级联范围已经说明过）。
+    async (item: WorkspaceItem, confirmed = false) => {
       if (archived) return;
       // 删除父项前显式说明级联范围；不能静默连带删除子事项。
       const descendants: WorkspaceItem[] = [];
@@ -297,11 +301,11 @@ export default function ItemsPanel({
           queue.push(child.id);
         }
       }
-      if (descendants.length > 0) {
-        const ok = window.confirm(
-          `删除「${item.title}」将级联删除 ${descendants.length} 个子事项（后端 parent_id 级联）。确定继续？`,
-        );
-        if (!ok) return;
+      if (descendants.length > 0 && !confirmed) {
+        // 级联删除走应用内确认框：原生 confirm 会阻塞 WebView 渲染线程，
+        // 也不吃主题与焦点管理，与其余删除确认的交互不一致。
+        setPendingDelete({ item, descendants: descendants.length });
+        return;
       }
       const result = await removeItem(item);
       if (result === "ok") {
@@ -1009,6 +1013,17 @@ export default function ItemsPanel({
           </D1Card>
         </div>
       )}
+
+      {/* 级联删除确认：说明会连带删掉多少子事项，取消默认聚焦、不可撤销。 */}
+      <ConfirmDialog
+        open={!!pendingDelete}
+        danger
+        title={pendingDelete ? `删除「${pendingDelete.item.title}」及其 ${pendingDelete.descendants} 个子事项？` : "删除事项"}
+        detail="子事项会随父事项一并删除，且无法撤销。"
+        confirmLabel="删除"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => { const target = pendingDelete?.item ?? null; setPendingDelete(null); if (target) void remove(target, true); }}
+      />
 
       <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)", paddingLeft: 2 }}>
         共 {items.length} 条事项 · 当前筛选 {visible.length} 条 · 项目 {project.name}
