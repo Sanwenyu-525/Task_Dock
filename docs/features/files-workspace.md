@@ -692,19 +692,22 @@ fsops::start_delete（任务收尾，整批一次）
   视频/链接/保存的游戏/项目/工作空间/开发/小说/归档/临时/工具/磁盘）与分层打分
   （名称一致 > 名称开头 > 名称包含 > 同义概念 > 路径段 > 近似），
   `buildFolderNameMatcher` 供深度扫描预筛，避免无关目录先占满结果上限。
-  `src/components/files/useFolderDeepSearch.ts` 复用 `searchWorkspace` 在
-  「逐级浏览当前目录 + 最近/固定/项目根 + 常用位置」下递归找目录（深度 3、≤180 个目录、
-  ≤60 条命中，200ms 去抖，换词即取消调度）。`FolderSearch.tsx` 提供输入 + 命中列表
+  `src/components/files/useFolderDeepSearch.ts` 的 `scanFolders`（非 React 入口，对话框与验收脚本
+  共用）复用 `searchWorkspace` 在「逐级浏览当前目录 + 最近/固定/项目根 + 常用位置」下递归找目录
+  （深度 3、≤180 个目录、≤60 条命中、6 秒时间预算、200ms 去抖，换词即取消调度；到点收工保留已
+  读到的命中）。`FolderSearch.tsx` 提供输入 + 命中列表
   （命中理由、方向键选择、回车打开、清除），即时结果来自对话框已有位置数据、不额外发 IPC。
-  达上限或目录不可读时如实标注「结果可能不完整」，不静默截断。
+  达上限、超预算或目录不可读时如实标注「结果可能不完整」，不静默截断。
 - 目标 UI：对话框内容区顶部常驻搜索框；命中行按当前落点模式直接打开（与最近目录同一入口）。
 - 目标 API/函数：`scoreFolder / rankFolderCandidates / buildFolderNameMatcher`；
   不新增 IPC，不新增后端命令。
 - 数据模型：`FolderConcept / FolderCandidate / FolderMatch`（内存态，不落库）。
 - 依赖：FW-SEARCH-001（复用遍历与上限）、FW-NAV-001。
-- 测试/验收：`folderSemantics.test.ts` 16/16、`FolderSearch.test.tsx` 6/6（jsdom）；
+- 测试/验收：`folderSemantics.test.ts` 16/16、`FolderSearch.test.tsx` 8/8（jsdom，含时间预算用例）；
   单字术语（`盘`、`卷`）只认精确输入，`第二卷` 不会被盘符概念抢走。
-  未执行原生验收。验收：输入 `桌面` 与 `desktop` 命中同一目录；命中直接按当前落点打开；
+  真实磁盘脚本 11/11（`tmp/acceptance/folder-semantic-search-20261214`，只替换 IPC 传输层）：
+  `桌面` / `desktop` 命中同一桌面目录，深层 `群生纪`、`正文` 上级目录在 180 目录 / 6 秒预算内被找到。
+  原生窗口与真实键盘路径未执行。验收：输入 `桌面` 与 `desktop` 命中同一目录；命中直接按当前落点打开；
   无关目录不进结果；达上限与不可读目录有说明。
 
 #### FW-FILTER-001 文件筛选 `P1` · `PARTIAL`

@@ -17,6 +17,7 @@ vi.mock("../../hooks/useLocale", async () => {
 });
 
 import FolderSearch from "./FolderSearch";
+import { scanFolders } from "./useFolderDeepSearch";
 
 const desktopPath = "D:\\OneDrive\\桌面";
 
@@ -116,5 +117,28 @@ describe("打开文件夹对话框的目录语义检索", () => {
     const { input } = setup();
     fireEvent.change(input, { target: { value: "第二卷" } });
     expect(await screen.findByText(/Results may be incomplete/, undefined, { timeout: 3000 })).toBeTruthy();
+  });
+
+  it("时间预算到点即收工，已读到的命中保留并标注可能不完整", async () => {
+    // 根目录立刻给出命中，子目录慢 300ms；预算 60ms：命中要留下，且如实标注不完整。
+    bridge.fsListDir.mockImplementation((path: string) => {
+      if (path.toLowerCase() === "d:\\novel") {
+        return Promise.resolve(listing(path, [dir("第二卷"), dir("slow-child")]));
+      }
+      return new Promise((resolve) => setTimeout(() => resolve(listing(path, [])), 300));
+    });
+    const result = await scanFolders("第二卷", ["D:\\Novel"], { deadlineMs: 60 });
+    expect(result.status).toBe("done");
+    expect(result.hits.map((hit) => hit.path)).toContain("D:\\Novel\\第二卷");
+    expect(result.truncated).toBe(true);
+  });
+
+  it("预算内读完时不算截断", async () => {
+    bridge.fsListDir.mockImplementation(async (path: string) =>
+      path.toLowerCase() === "d:\\novel" ? listing(path, [dir("第二卷")]) : listing(path, []),
+    );
+    const result = await scanFolders("第二卷", ["D:\\Novel"], { deadlineMs: 2000 });
+    expect(result.hits.map((hit) => hit.path)).toEqual(["D:\\Novel\\第二卷"]);
+    expect(result.truncated).toBe(false);
   });
 });

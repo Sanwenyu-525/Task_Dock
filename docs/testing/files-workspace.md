@@ -2129,8 +2129,8 @@ CRC 损坏内容的失败回收和已有文件保留，以及目录扫描与卷�
 
 入口：文件工作区「打开文件夹」对话框，内容区顶部搜索框。即时结果来自对话框已有的
 常用位置 / 最近目录 / 固定目录 / 项目根 / 磁盘卷（不额外发 IPC）；更深的叶子目录由
-`useFolderDeepSearch` 在「逐级浏览当前目录 + 最近/固定/项目根 + 常用位置」下受限扫描
-（深度 3、≤180 个目录、≤60 条命中、200ms 去抖，换词即取消调度）。
+`scanFolders`（`useFolderDeepSearch` 内的非 React 入口）在「逐级浏览当前目录 + 最近/固定/项目根 + 常用位置」下受限扫描
+（深度 3、≤180 个目录、≤60 条命中、6 秒时间预算、200ms 去抖，换词即取消调度）。
 
 | 范围 | 自动化重点 | 原生 Dev 必验 |
 |---|---|---|
@@ -2142,7 +2142,13 @@ CRC 损坏内容的失败回收和已有文件保留，以及目录扫描与卷�
 
 | 命令 | 结果 | 证据范围 |
 |---|---|---|
-| `npx vitest run src/lib/filesWorkspace/folderSemantics.test.ts src/components/files/FolderSearch.test.tsx src/components/files/OpenFolderBrowser.test.tsx src/components/files/OpenFolderLocations.drives.test.tsx src/components/files/FilesWorkspacePanel.openFolder.test.tsx --maxWorkers=1` | 退出 0，5 文件 / 72 项通过 | 2026-12-14 19:44，22.02 秒；含新增 16 项语义匹配与 6 项组件用例 |
+| `npx vitest run src/lib/filesWorkspace/folderSemantics.test.ts src/components/files/FolderSearch.test.tsx src/components/files/OpenFolderBrowser.test.tsx src/components/files/OpenFolderLocations.drives.test.tsx src/components/files/FilesWorkspacePanel.openFolder.test.tsx --maxWorkers=1` | 退出 0，5 文件 / 74 项通过 | 2026-12-14 20:01，29.22 秒；含 16 项语义匹配、8 项组件与时间预算用例 |
+| `npx vite-node tmp/acceptance/folder-semantic-search-20261214/run.mts` | 退出 0，11/11 项通过 | 2026-12-14 20:01，真实磁盘；脚本直接 import 产品源码，只把 `fs_list_dir` 的 IPC 传输换成 Node fs（按 Rust `list_entries` 的分页契约回填），证据 `tmp/acceptance/folder-semantic-search-20261214/results.json` |
+
+真实磁盘样本（脚本同一台机器、同一次运行）：输入 `桌面` 命中 `D:\one drive\OneDrive\桌面`（100 名称一致），
+`desktop` 命中同一路径（86 同义概念），`d盘` 命中 `D:\`（94 盘符）；深度扫描在 180 目录 / 6 秒预算内
+找到 `…\小说\群生纪`（100）、`…\小说`（100）、`…\凡几\第一卷：旧史无名`（87）、`D:\Develop\task_dock\src`（100），
+全轮 `failedDirs=0`、单次耗时 1.6–2.9 秒，均如实标注 `truncated=true`（目录数先到上限）。
 
 `node scripts/architecture/size-guard.mjs --changed-file …`（6 个手写文件）0 违规；
 `node scripts/styles-guard.mjs --files src/components/files/css/folder-search.css src/components/files/files.css`
@@ -2150,6 +2156,7 @@ CRC 损坏内容的失败回收和已有文件保留，以及目录扫描与卷�
 
 ### 38.2 未覆盖
 
-- 原生窗口、真实键盘路径与真实磁盘扫描未执行；本轮只有 jsdom 与静态走查，不得记为原生通过。
+- 原生窗口与真实键盘路径未执行（脚本只替换了 IPC 传输层，没走窗口渲染与键盘事件），不得记为原生通过。
+- 网络盘 / 权限受限目录下的时间预算行为未单独构造；本轮真实磁盘样本为 OneDrive 桌面 + 项目根。
 - `node scripts/component-manifest.mjs --check` 在本轮改动前即报不同步（工作树其他任务未重新生成清单），
   与本功能无关；本功能未改动组件清单生成物。
