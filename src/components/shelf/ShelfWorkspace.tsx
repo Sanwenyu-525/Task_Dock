@@ -17,7 +17,7 @@ import type {
   MouseEvent as ReactMouseEvent,
   ReactNode,
 } from "react";
-import { ChevronDown, ChevronRight, Clipboard, Copy, FilePlus2, FileText, FilterX, FolderPlus, AlertTriangle, Image as ImageIcon, Info, Link2, Pin, Plus, Star, Tag, Trash2, Type, Upload, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Clipboard, Copy, FilePlus2, FileText, FilterX, FolderPlus, AlertTriangle, Image as ImageIcon, Info, Link2, Pin, Plus, Star, Tag, Trash2, Type, Upload } from "lucide-react";
 import Spinner from "../ui/Spinner";
 import type {
   ShelfCollectedEvent,
@@ -27,7 +27,6 @@ import type {
   ShelfFailedEntry,
   ShelfGroup,
   ShelfItem,
-  ShelfKind,
   ShelfPasteReport,
   ShelfRecyclePreview,
 } from "../../lib/contracts/models";
@@ -129,6 +128,7 @@ import {
 } from "./ShelfDropFeedback";
 import CleanupPanel from "./CleanupPanel";
 import ShelfSelectionBar from "./ShelfSelectionBar";
+import { ShelfClipboardPicker, ShelfLinkRow, ShelfTextRow } from "./ShelfAddRows";
 
 
 /**
@@ -3339,92 +3339,33 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         />
       )}
 
-      {/* 添加链接行 */}
       {linkOpen && (
-        <div className="shelf-inline-form" role="form" aria-label="添加网页链接">
-          <input
-            type="url"
-            className="input-embedded"
-            placeholder="https://…"
-            aria-label="链接地址"
-            value={linkDraft}
-            autoFocus
-            onChange={(e) => setLinkDraft(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && void submitLink()}
-          />
-          <button type="button" className="btn sm primary" onClick={() => void submitLink()}>
-            添加
-          </button>
-          <button type="button" className="btn sm" onClick={() => setLinkOpen(false)}>
-            取消
-          </button>
-        </div>
+        <ShelfLinkRow
+          draft={linkDraft}
+          onDraftChange={setLinkDraft}
+          onSubmit={() => void submitLink()}
+          onClose={() => setLinkOpen(false)}
+        />
       )}
 
-      {/* 添加文本行 */}
       {textDraft && (
-        <div className="shelf-inline-form column" role="form" aria-label="添加文本片段">
-          <textarea
-            className="shelf-text-input"
-            rows={4}
-            placeholder="粘贴或输入要暂存的文本（≤512KB）"
-            aria-label="文本内容"
-            value={textValue}
-            autoFocus
-            onChange={(e) => setTextValue(e.target.value)}
-          />
-          <div className="shelf-inline-actions">
-            <button type="button" className="btn sm primary" onClick={() => void submitText()}>
-              添加
-            </button>
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => {
-                setTextDraft(false);
-                setTextValue("");
-              }}
-            >
-              取消
-            </button>
-          </div>
-        </div>
+        <ShelfTextRow
+          value={textValue}
+          onValueChange={setTextValue}
+          onSubmit={() => void submitText()}
+          onClose={() => {
+            setTextDraft(false);
+            setTextValue("");
+          }}
+        />
       )}
 
-      {/* 从剪贴板添加 */}
       {clipOpen && (
-        <div className="shelf-clip-picker" role="dialog" aria-label="从剪贴板选择条目">
-          <div className="shelf-clip-head">
-            <Clipboard size={14} aria-hidden="true" /> 最近的剪贴板条目
-            <button
-              type="button"
-              className="icon-btn sm"
-              aria-label="关闭剪贴板选择"
-              onClick={() => setClipOpen(false)}
-            >
-              <X size={12} aria-hidden="true" />
-            </button>
-          </div>
-          {clipboardEntries.length === 0 ? (
-            <p className="shelf-clip-empty">剪贴板历史为空或未启用剪贴板模块</p>
-          ) : (
-            <ul className="shelf-clip-list">
-              {clipboardEntries.map((c) => (
-                <li key={c.id}>
-                  <span className="shelf-clip-kind">
-                    {SHELF_KIND_LABELS[c.kind as ShelfKind] ?? c.kind}
-                  </span>
-                  <span className="shelf-clip-preview" title={c.preview}>
-                    {c.preview}
-                  </span>
-                  <button type="button" className="btn sm" onClick={() => void addFromClip(c.id)}>
-                    添加
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <ShelfClipboardPicker
+          entries={clipboardEntries}
+          onAdd={(id: string) => void addFromClip(id)}
+          onClose={() => setClipOpen(false)}
+        />
       )}
 
       {(mutationSyncError || error) && items.length > 0 && (
