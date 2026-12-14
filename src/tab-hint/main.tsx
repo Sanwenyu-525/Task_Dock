@@ -6,26 +6,18 @@
 //! styles-tab-hint.css；不引入主窗业务代码，保持弹窗轻量。
 //!
 //! 窗口本身不抢焦点、不接收鼠标（Rust 侧 `set_ignore_cursor_events`），
-//! 因此悬停提示不会打断标签的单击 / 拖动 / 右键。
+//! 因此悬停提示不会打断标签的单击 / 拖动 / 右键。窗口样板统一在 `boot/mountWindow`。
 
-import React from "react";
-import ReactDOM from "react-dom/client";
-import TabHintApp from "./TabHintApp";
-import ErrorBoundary from "../components/ErrorBoundary";
-import { installGlobalErrorHandlers } from "../lib/globalErrors";
-import { initLocale } from "../i18n";
 import "../styles-themes.css";
 import "../styles-flat.css";
+import "../styles-tokens.css";
+// 提示气泡的外观只有一处定义：全局 `.ui-tooltip`（styles-ui/overlay.css）。
+// 以前这里另抄了一份 padding/圆角/描边/阴影，主窗改了气泡样式时两边会走样。
+import "../styles-ui/overlay.css";
 import "./styles-tab-hint.css";
 
-initLocale();
-// 提示窗口异常只轻量兜底：不向不可见窗口发 Toast，也不影响主窗交互。
-installGlobalErrorHandlers({ toast: false });
+import { mountWindow } from "../boot/mountWindow";
+import TabHintApp from "./TabHintApp";
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <ErrorBoundary scope="标签提示" variant="compact">
-      <TabHintApp />
-    </ErrorBoundary>
-  </React.StrictMode>,
-);
+// 提示窗口异常只轻量兜底：不向不可见窗口发 Toast，也不影响主窗交互。
+mountWindow(TabHintApp, { scope: "标签提示" });
