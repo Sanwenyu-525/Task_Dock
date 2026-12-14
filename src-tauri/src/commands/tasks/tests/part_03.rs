@@ -525,3 +525,103 @@ fn reminder_link_cleanup_on_target_and_task_delete() {
         .unwrap();
     assert_eq!(count, 0, "删除任务必须级联清理联动");
 }
+
+/// 「长期待办」契约（2026-12-14）：只返回未设置截止时间的事项，
+/// 已有 due_at 的任务一条都不能混进来，否则长期清单会退化成第二个「全部」。
+#[test]
+fn undated_view_only_returns_tasks_without_due_at() {
+    let db = db();
+    for i in 0..3 {
+        create(&db, &format!("长期{i}"), None, None);
+    }
+    for i in 1..=2 {
+        create(
+            &db,
+            &format!("有期限{i}"),
+            Some((Utc::now() + Duration::days(i)).to_rfc3339()),
+            None,
+        );
+    }
+    // 逾期任务也有 due_at，同样不得进入长期待办
+    create(
+        &db,
+        "已逾期",
+        Some((Utc::now() - Duration::hours(2)).to_rfc3339()),
+        None,
+    );
+
+    let got = list_tasks_inner(
+        &db,
+        TaskFilter {
+            view: Some("undated".into()),
+            status: Some("pending".into()),
+            sort: Some("due".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    assert_eq!(got.len(), 3);
+    assert!(got.iter().all(|t| t.due_at.is_none()));
+    assert!(got.iter().all(|t| t.title.starts_with("长期")));
+}
+
+/// 「长期待办」的状态口径：默认只看未完成；显式 status=all 时才带已完成的无期限事项。
+#[test]
+fn undated_view_respects_status_filter() {
+    let db = db();
+    let open = create(&db, "还没做", None, None);
+    let done = create(&db, "已经做完", None, None);
+    set_status(&db, &done.id, "completed", Some("2026-12-01T00:00:00+00:00"));
+
+    let pending_only = list_tasks_inner(
+        &db,
+        TaskFilter {
+            view: Some("undated".into()),
+            status: Some("pending".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(pending_only.len(), 1);
+    assert_eq!(pending_only[0].id, open.id);
+
+    let all = list_tasks_inner(
+        &db,
+        TaskFilter {
+            view: Some("undated".into()),
+            status: Some("all".into()),
+            sort: Some("completed".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(all.len(), 2);
+}
+
+/// 回归保护：undated 只做加法，today 仍把无期限任务算作成员
+/// （现有文案 `tasks.empty.dueTodayHint`「切到今日可以查看…无截止时间的任务」依赖这个口径）。
+#[test]
+fn today_view_still_includes_undated_tasks() {
+    let db = db();
+    let undated = create(&db, "没设期限", None, None);
+    let later = create(
+        &db,
+        "十天后到期",
+        Some((Utc::now() + Duration::days(10)).to_rfc3339()),
+        None,
+    );
+
+    let got = list_tasks_inner(
+        &db,
+        TaskFilter {
+            view: Some("today".into()),
+            status: Some("pending".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ids: Vec<&str> = got.iter().map(|t| t.id.as_str()).collect();
+    assert!(ids.contains(&undated.id.as_str()), "today 仍包含无期限任务");
+    assert!(!ids.contains(&later.id.as_str()), "today 不含十天后到期");
+}

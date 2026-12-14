@@ -54,13 +54,19 @@ import "./tasks-layout.css";
 /** 任务页三种模式：列表是工作台，专注/统计是独立工作视图（与列表互斥）。 */
 type TasksMode = "list" | "focus" | "analytics";
 
-const VIEWS: readonly { id: "today" | "tomorrow" | "week" | "overdue" | "all"; labelKey: MessageKey }[] = [
+const VIEWS: readonly {
+  id: "today" | "tomorrow" | "week" | "overdue" | "all" | "undated";
+  labelKey: MessageKey;
+}[] = [
   // 2026-11-09：按用户要求「全部」放最前，其余日期视图依次后移。
   { id: "all", labelKey: "tasks.view.all" },
   { id: "today", labelKey: "tasks.view.today" },
   { id: "tomorrow", labelKey: "tasks.view.tomorrow" },
   { id: "week", labelKey: "tasks.view.week" },
+  // 2026-12-14：「长期待办」= 没有截止时间的事项，追加在末尾。
+  // 不改前四个日期分段的顺序与成员，逾期仍留在日期段末端。
   { id: "overdue", labelKey: "tasks.view.overdue" },
+  { id: "undated", labelKey: "tasks.view.undated" },
 ] as const;
 
 const STATUSES: readonly { id: "pending" | "completed" | "all"; labelKey: MessageKey }[] = [
@@ -717,14 +723,18 @@ export default function TasksPanel() {
                     ? t("tasks.empty.dueToday")
                     : filter.view === "overdue"
                       ? t("tasks.empty.overdue")
-                      : t("tasks.empty.default")}
+                      : filter.view === "undated"
+                        ? t("tasks.empty.undated")
+                        : t("tasks.empty.default")}
               </div>
               <div className="empty-hint">
                 {hasSearch
                   ? t("tasks.empty.searchHint")
                   : dueTodayEmpty
                     ? t("tasks.empty.dueTodayHint")
-                    : t("tasks.empty.defaultHint")}
+                    : filter.view === "undated"
+                      ? t("tasks.empty.undatedHint")
+                      : t("tasks.empty.defaultHint")}
               </div>
             </div>
           )}

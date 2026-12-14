@@ -50,7 +50,7 @@ pub struct TaskInput {
 
 #[derive(Debug, Deserialize, Default)]
 pub struct TaskFilter {
-    // today | tomorrow | week | all | overdue | due_today | scheduled
+    // today | tomorrow | week | all | overdue | due_today | scheduled | undated
     pub view: Option<String>,
     pub status: Option<String>, // pending | completed | all
     pub category: Option<String>,
@@ -313,6 +313,14 @@ pub fn task_list_query(
         // 胶囊「日程」：只要有截止时间就算（不扩展 remind_at，保持产品现有语义）。
         Some("scheduled") => {
             sql += " AND t.due_at IS NOT NULL";
+        }
+        // 「长期待办」（2026-12-14）：从未设置截止时间的事项，是 scheduled 的镜像。
+        // 与 today / week 的宽口径刻意分开：那两个视图把 due_at IS NULL 也算成员
+        // （见上方 today 分支与 tasks.empty.dueTodayHint 的现有文案），这里是无期限项
+        // 唯一的专属入口。因此只做加法，不改 today / week 的既有成员，
+        // 避免已经依赖「今日包含无期限」的用户丢任务。
+        Some("undated") => {
+            sql += " AND t.due_at IS NULL";
         }
         Some("tomorrow") => {
             sql += &format!(" AND t.due_at >= ?{} AND t.due_at < ?{}", idx, idx + 1);

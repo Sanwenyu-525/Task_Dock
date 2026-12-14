@@ -85,7 +85,7 @@ pub(crate) fn defs() -> Vec<ToolDef> {
             description: "列出任务。提供 project_id 时按项目授权分页，可使用全局或单任务 tasks.read 授权。",
             input_schema: schema(
                 json!({
-                    "view": { "type": "string", "enum": ["today","tomorrow","week","all","overdue","due_today","scheduled"] },
+                    "view": { "type": "string", "enum": ["today","tomorrow","week","all","overdue","due_today","scheduled","undated"] },
                     "status": { "type": "string", "enum": ["pending","completed","all"] },
                     "category": { "type": "string" },
                     "tag": { "type": "string" },
@@ -399,6 +399,7 @@ fn filter_from_args(args: &Value) -> Result<TaskFilter, ToolError> {
             "overdue",
             "due_today",
             "scheduled",
+            "undated",
         ]
         .contains(&view.as_str())
         {

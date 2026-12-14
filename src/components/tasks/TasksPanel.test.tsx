@@ -44,8 +44,10 @@ const { ALL_TASKS, filterTasks } = vi.hoisted(() => {
     taskFix({ id: "a", title: "买牛奶", due_at: "2026-10-28T09:00:00.000Z" }),
     taskFix({ id: "b", title: "写代码", due_at: "2026-10-29T09:00:00.000Z" }),
     taskFix({ id: "c", title: "旧任务", status: "completed", completed_at: "2026-10-27T00:00:00Z" }),
+    // 无截止时间：长期待办分段的唯一成员（taskFix 默认 due_at = null）
+    taskFix({ id: "d", title: "整理旧照片" }),
   ];
-  /** 模拟后端 list_tasks：按 search / status / overdue 视图过滤（其余维度与本测试无关）。 */
+  /** 模拟后端 list_tasks：按 search / status / overdue / undated 视图过滤（其余维度与本测试无关）。 */
   const filterTasks = (f: TaskFilter): Task[] => {
     let list = ALL_TASKS;
     if (f.search?.trim()) list = list.filter((t) => t.title.includes(f.search!.trim()));
@@ -56,6 +58,8 @@ const { ALL_TASKS, filterTasks } = vi.hoisted(() => {
         (t) => t.status === "pending" && !!t.due_at && new Date(t.due_at).getTime() < Date.now(),
       );
     }
+    // 与后端 `list_tasks` 的 undated 语义一致：due_at 为 null 即属长期待办
+    if (f.view === "undated") list = list.filter((t) => t.due_at === null);
     return list;
   };
   return { ALL_TASKS, filterTasks };
@@ -672,5 +676,63 @@ describe("任务页左栏分隔条", () => {
 
     expect(useUiStore.getState().context.open).toBe(true);
     expect(useUiStore.getState().context.task?.title).toBe("买牛奶");
+  });
+});
+
+describe("长期待办分段（无截止时间）", () => {
+  it("点击「长期待办」把 view=undated 交给后端，列表只留无截止时间的任务", async () => {
+    const user = userEvent.setup();
+    seedTasks();
+    render(<TasksPanel />);
+
+    const tab = document.querySelector<HTMLButtonElement>('[data-view="undated"]')!;
+    expect(tab).toBeTruthy();
+    expect(tab.textContent).toBe("长期待办");
+
+    await user.click(tab);
+
+    await waitFor(() => expect(useTasksStore.getState().filter.view).toBe("undated"));
+    expect(vi.mocked(listTasks)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ view: "undated" }),
+    );
+
+    // 展示数据逐条符合「无截止时间」语义，不拿列表数量当通过依据
+    const rows = Array.from(document.querySelectorAll<HTMLElement>(".task-item[data-task-id]"));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      const task = ALL_TASKS.find((t) => t.id === row.dataset.taskId)!;
+      expect(task.due_at).toBeNull();
+    }
+    // 有期限的两个任务一个都不能混进来；无期限的（含已完成，当前状态筛选是「全部」）都在
+    const ids = rows.map((r) => r.dataset.taskId);
+    expect(ids).toContain("d");
+    expect(ids).not.toContain("a");
+    expect(ids).not.toContain("b");
+  });
+
+  it("该分段为空时给出长期待办专用空态，不回落到通用文案", async () => {
+    useTasksStore.setState({
+      tasks: [],
+      loading: false,
+      stats: { pending: 0, overdue: 0, due_today: 0, completed_today: 0, next_due_at: null },
+      filter: { view: "undated", status: "pending", sort: "due" },
+      exitHolds: [],
+    });
+    render(<TasksPanel />);
+
+    expect(await screen.findByText("还没有长期待办")).toBeTruthy();
+    expect(screen.getByText(/补上日期后按时间归入对应分段/)).toBeTruthy();
+  });
+
+  it("切到其它分段后不再保留 undated 筛选", async () => {
+    const user = userEvent.setup();
+    seedTasks();
+    render(<TasksPanel />);
+
+    await user.click(document.querySelector<HTMLButtonElement>('[data-view="undated"]')!);
+    await waitFor(() => expect(useTasksStore.getState().filter.view).toBe("undated"));
+
+    await user.click(document.querySelector<HTMLButtonElement>('[data-view="all"]')!);
+    await waitFor(() => expect(useTasksStore.getState().filter.view).toBe("all"));
   });
 });
