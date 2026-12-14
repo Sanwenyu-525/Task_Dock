@@ -13,7 +13,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type {
-  KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
   ReactNode,
 } from "react";
@@ -104,6 +103,12 @@ import {
 import { folderChildCountOf, groupContentId, imageItemsOf } from "./shelfItemMetrics";
 import ShelfListBoard from "./ShelfListBoard";
 import { buildShelfItemMenu } from "./shelfItemMenu";
+import {
+  contextMenuTargetIds,
+  deriveShelfSelection,
+  resolveLoadedShelfItems as resolveLoadedItems,
+} from "./shelfSelection";
+import { useShelfKeyboardNav } from "./useShelfKeyboardNav";
 
 // 对外契约：能力判定与批量复制文案仍从本文件导出（ShelfFileOpEligibility.test 依赖）。
 export { canCopyItem, canMoveItem, copyActionLabel } from "./shelfWorkspaceText";
@@ -1831,14 +1836,6 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   const detailHost = useWorkbenchDetailHost();
 
   // ── 选择语义（框选 / Ctrl / Shift / 键盘共用）──
-  const focusCard = useCallback((id: string) => {
-    const container = listRef.current;
-    if (!container) return;
-    const node = Array.from(
-      container.querySelectorAll<HTMLElement>("[data-shelf-id]"),
-    ).find((el) => el.dataset.shelfId === id);
-    node?.scrollIntoView?.({ block: "nearest" });
-  }, []);
 
   const selectOnly = useCallback(
     (id: string, boardItems?: readonly ShelfItem[]) => {
@@ -1858,46 +1855,30 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
     [toggleSelect],
   );
 
-  const resolveLoadedShelfItems = useCallback((
-    ids: readonly string[],
-    globalItems = itemsRef.current,
-    pages: readonly { items: readonly ShelfItem[] }[] = showGroupBoardRef.current
-      ? [...Object.values(groupPagesRef.current), nonePageRef.current]
-      : [],
-  ) => {
-    const selected = new Set(ids);
-    const chosen = globalItems.filter((item) => selected.has(item.id));
-    // Board pages may show rows beyond the global page. Resolve only requested IDs.
-    if (pages.length && chosen.length < selected.size) {
-      for (const item of chosen) selected.delete(item.id);
-      for (const page of pages) {
-        for (const item of page.items) {
-          if (selected.delete(item.id)) chosen.push(item);
-        }
-        if (!selected.size) break;
-      }
-    }
-    return chosen;
-  }, []);
+  /** 选区解析：默认读「最新 ref」里的全局条目与看板分区页，异步回调里也拿得到当前值。 */
+  const resolveLoadedShelfItems = useCallback(
+    (ids: readonly string[]) =>
+      resolveLoadedItems(
+        ids,
+        itemsRef.current,
+        showGroupBoardRef.current
+          ? [...Object.values(groupPagesRef.current), nonePageRef.current]
+          : [],
+      ),
+    [],
+  );
 
-  const fileOpSelected = resolveLoadedShelfItems(
+  const fileOpSelected = resolveLoadedItems(
     selectedIds, items, showGroupBoard ? [...Object.values(groupPages), nonePage] : [],
   );
-  /** 归组只接受非文件夹条目；按当前实际加载的选区判断入口。 */
-  const groupableSelected = fileOpSelected.filter((item) => item.kind !== "folder");
-  /** 快速投递只接受「引用模式且有真实原路径」的条目；托管副本走「导出副本到…」。 */
-  const deliverableSelected = fileOpSelected.filter(
-    (item) =>
-      item.storage_mode === "reference" &&
-      item.kind !== "text" &&
-      item.kind !== "link" &&
-      item.exists_state !== "missing" &&
-      Boolean(item.original_path),
-  );
-  const movableSelected = fileOpSelected.filter(canMoveItem);
-  const copyableSelected = fileOpSelected.filter(canCopyItem);
-  const copyLabel = copyActionLabel(copyableSelected);
-  const copyHasManaged = copyableSelected.some((i) => i.storage_mode === "managed");
+  const {
+    groupable: groupableSelected,
+    deliverable: deliverableSelected,
+    movable: movableSelected,
+    copyable: copyableSelected,
+    copyLabel,
+    copyHasManaged,
+  } = deriveShelfSelection(fileOpSelected);
 
   const openDeleteConfirm = useCallback((ids: string[], includeProtected = false) => {
     let unique = [...new Set(ids.filter(Boolean))];
@@ -1936,8 +1917,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
     (event: ReactMouseEvent<HTMLElement>, item: ShelfItem, boardItems?: readonly ShelfItem[]) => {
       event.preventDefault();
       const selected = selectedIdsRef.current;
-      const ids =
-        selected.includes(item.id) && selected.length > 1 ? selected : [item.id];
+      const ids = contextMenuTargetIds(selected, item.id);
       if (!selected.includes(item.id)) selectOnly(item.id, boardItems);
       setFocusId(item.id);
       setContextMenu({ x: event.clientX, y: event.clientY, ids, mode: "items" });
@@ -2363,21 +2343,6 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   ] : undefined, [showGroupBoard, folderItems, groupSections]);
 
 
-  /** Shift 连选：按当前加载顺序取锚点到目标的闭区间（替换选择）。 */
-  const selectRange = useCallback(
-    (id: string) => {
-      const list = visibleBoardItems ?? itemsRef.current;
-      const to = list.findIndex((item) => item.id === id);
-      if (to < 0) return;
-      const anchor = anchorRef.current;
-      let from = anchor ? list.findIndex((item) => item.id === anchor) : -1;
-      if (from < 0) from = to;
-      const [start, end] = from <= to ? [from, to] : [to, from];
-      setSelection(list.slice(start, end + 1).map((item) => item.id), visibleBoardItems);
-      setFocusId(id);
-    },
-    [setSelection, visibleBoardItems],
-  );
 
   const lightboxListing = useMemo(() => {
     if (!showGroupBoard) return items;
@@ -2468,111 +2433,6 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
       lightboxId,
   );
 
-  const selectVisibleItems = () => {
-    const selectable = visibleBoardItems ?? itemsRef.current;
-    const ids = [...new Set(selectable.map((item) => item.id))];
-    setSelection(ids, visibleBoardItems);
-    anchorRef.current = ids[0] ?? null;
-  };
-
-  const handleListKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.defaultPrevented) return;
-    const target = event.target as Element | null;
-    if (
-      target?.closest?.(
-        "input,textarea,select,[contenteditable='true'],button,a,[role='button']",
-      )
-    ) {
-      return;
-    }
-    const list = visibleBoardItems ?? itemsRef.current;
-
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
-      event.preventDefault();
-      selectVisibleItems();
-      return;
-    }
-    if (event.key === "Escape") {
-      // 框选中按 Esc：交给 useShelfMarquee 取消，保留取消前的选择（不能先清空）。
-      if (marquee.active) return;
-      if (overlayOpen) return;
-      if (detailId) {
-        event.preventDefault();
-        setDetail(null);
-        return;
-      }
-      if (selectedIdsRef.current.length > 0) {
-        event.preventDefault();
-        clearSelection();
-        anchorRef.current = null;
-      }
-      return;
-    }
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      if (list.length === 0) return;
-      event.preventDefault();
-      const current = focusId
-        ? list.findIndex((item) => item.id === focusId)
-        : -1;
-      const next =
-        event.key === "ArrowDown"
-          ? Math.min(list.length - 1, current + 1)
-          : Math.max(0, current - 1);
-      const id = list[next].id;
-      if (event.shiftKey) selectRange(id);
-      else selectOnly(id, visibleBoardItems);
-      setFocusId(id);
-      focusCard(id);
-      return;
-    }
-    const actionFocusId = focusId && (!visibleBoardItems || visibleBoardItems.some((item) => item.id === focusId))
-      ? focusId
-      : null;
-    if (event.key === " " || event.key === "Spacebar") {
-      if (!actionFocusId) return;
-      event.preventDefault();
-      selectToggle(actionFocusId);
-      return;
-    }
-    if (event.key === "Enter") {
-      if (!actionFocusId) return;
-      event.preventDefault();
-      const folder = folderItems.find((item) => item.id === actionFocusId);
-      if (!folder || !openFolderBrowser(folder)) setDetail(actionFocusId);
-      return;
-    }
-    if (event.key === "Delete") {
-      const targetIds =
-        selectedIdsRef.current.length > 0
-          ? selectedIdsRef.current
-          : actionFocusId
-            ? [actionFocusId]
-            : [];
-      if (targetIds.length === 0) return;
-      event.preventDefault();
-      if (targetIds.length === 1) openDeleteConfirmForEntry(targetIds);
-      else openDeleteConfirm(targetIds, false);
-      return;
-    }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c") {
-      const ids = selectedIdsRef.current;
-      if (ids.length === 0) return;
-      event.preventDefault();
-      const chosen = resolveLoadedShelfItems(ids);
-      if (chosen.length === ids.length && chosen.every((item) => item.kind === "text" || item.kind === "link")) {
-        void (async () => {
-          try {
-            await dependencies.files.copyTextContents(chosen.map((item) => item.id));
-            showToast("内容已复制", { kind: "success" });
-          } catch (e) {
-            showToast(`复制内容失败：${errorMessage(e)}`, { kind: "error" });
-          }
-        })();
-        return;
-      }
-      copySelectedFiles();
-    }
-  };
 
   // 空态必须区分「暂存架真空」与「当前筛选无结果」：stats.total 是未筛选总数。
   const hasFilters =
@@ -2982,6 +2842,32 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
       onDragError={onDragError}
     />
   );
+
+  const { selectRange, selectVisibleItems, handleListKeyDown } = useShelfKeyboardNav({
+    listRef,
+    visibleBoardItems,
+    itemsRef,
+    selectedIdsRef,
+    anchorRef,
+    focusId,
+    setFocusId,
+    setSelection,
+    clearSelection,
+    selectOnly,
+    selectToggle,
+    marqueeActive: marquee.active,
+    overlayOpen,
+    detailId,
+    setDetail,
+    folderItems,
+    openFolderBrowser,
+    openDeleteConfirm,
+    openDeleteConfirmForEntry,
+    resolveLoadedShelfItems,
+    copySelectedFiles,
+    copyTextContents: (ids) => dependencies.files.copyTextContents(ids),
+    showToast,
+  });
 
   return (
     <div className={`shelf-workspace ${dragOver || externalTrashOver ? "drag-over" : ""}`}>
