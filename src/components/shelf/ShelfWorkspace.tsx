@@ -83,6 +83,7 @@ import { useShelfSelectionActions } from "./useShelfSelectionActions";
 import { useShelfRecycleActions } from "./useShelfRecycleActions";
 import { useShelfWorkspaceActions } from "./useShelfWorkspaceActions";
 import { useShelfLocalState } from "./useShelfLocalState";
+import { useShelfDerived } from "./useShelfDerived";
 
 // 对外契约：能力判定与批量复制文案仍从本文件导出（ShelfFileOpEligibility.test 依赖）。
 export { canCopyItem, canMoveItem, copyActionLabel } from "./shelfWorkspaceText";
@@ -1256,69 +1257,31 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
 
 
   // 空态必须区分「暂存架真空」与「当前筛选无结果」：stats.total 是未筛选总数。
-  const hasFilters =
-    filter.search.trim() !== "" ||
-    filter.kind !== "all" ||
-    filter.group_id !== "all" ||
-    filter.favorite_only;
-  const filterCount =
-    (filter.kind !== "all" ? 1 : 0) +
-    (filter.group_id !== "all" ? 1 : 0) +
-    (filter.favorite_only ? 1 : 0);
-  const shelfHasItems = (stats?.total ?? 0) > 0;
-  const filteredEmpty = shelfHasItems && total === 0 && items.length === 0;
-  const clearFilters = () => {
-    setSearchDraft("");
-    void setFilter({ search: "", kind: "all", group_id: "all", favorite_only: false });
-  };
+  const {
+    hasFilters,
+    filterCount,
+    filteredEmpty,
+    clearFilters,
+    copyFilesOf,
+    copySelectedFiles,
+    favoriteItems,
+    favoriteSelected,
+    moveSelectedToGroup,
+  } = useShelfDerived({
+    filter,
+    setFilter,
+    items,
+    total,
+    stats,
+    selectedIds,
+    moveToGroup,
+    updateItem,
+    showToast,
+    t,
+    setSearchDraft,
+    dependencies,
+  });
 
-  const copyFilesOf = (ids: string[]) => {
-    dependencies.files
-      .copyFiles(ids)
-      .then(() => showToast("文件已复制，可在资源管理器粘贴", { kind: "success" }))
-      .catch((e) => showToast(`复制所选文件失败：${errorMessage(e)}`, { kind: "error" }));
-  };
-
-  const copySelectedFiles = () => copyFilesOf(selectedIds);
-
-  /** 批量收藏（或取消收藏）：逐项收集结果，部分失败明确报告。 */
-  const favoriteItems = (ids: readonly string[], favorite = true) => {
-    if (ids.length === 0) return;
-    void (async () => {
-      // 逐项结果单独收集：批量部分失败不能整体丢弃或一律报成功。
-      const results = await Promise.all(
-        ids.map((id) =>
-          updateItem(id, { favorite }).then(
-            () => true,
-            () => false,
-          ),
-        ),
-      );
-      const failed = results.filter((ok) => !ok).length;
-      const done = ids.length - failed;
-      if (failed === 0) showToast(favorite ? "已收藏所选" : "已取消收藏", { kind: "success" });
-      else if (done === 0) showToast("更新收藏失败，请稍后重试", { kind: "error" });
-      else showToast(`已更新 ${done} 项，${failed} 项失败`, { kind: "warning" });
-    })();
-  };
-
-  const favoriteSelected = () => favoriteItems(selectedIds);
-
-  const moveSelectedToGroup = (groupId: string) => {
-    moveToGroup(selectedIds, groupId)
-      .then((report) => {
-        if (report.rejected.length > 0) {
-          showToast(t("shelf.group.folderRejected", { count: report.rejected.length }), {
-            kind: "warning",
-          });
-        } else {
-          showToast("已移动", { kind: "success" });
-        }
-      })
-      .catch((e) => showToast(`移动分组失败：${errorMessage(e)}`, { kind: "error" }));
-  };
-
-  /** 右键菜单项：只列与当前集合相关的动作；不适用项禁用并说明。 */
   const {
     contextActionsFor,
     deliverSelectedTo,
