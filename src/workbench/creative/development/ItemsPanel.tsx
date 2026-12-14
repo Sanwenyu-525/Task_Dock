@@ -57,7 +57,7 @@ import {
 import type { DevPageProps } from "./pageProps";
 import Select from "../../../components/ui/Select";
 import { useTabStrip } from "../../../components/ui/useTabStrip";
-import { ConfirmDialog } from "../../../components/ui/Dialog";
+import { ConfirmDialog } from "../../../components/ui";
 import "./d1.css";
 
 const LANE_TONE: Record<string, "brand" | "info" | "danger" | "success" | "neutral"> = {
