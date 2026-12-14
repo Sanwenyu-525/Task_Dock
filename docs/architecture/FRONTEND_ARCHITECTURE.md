@@ -196,3 +196,19 @@
 - 组件测试用 `@testing-library/react`；service/domain 用纯 vitest。
 - 按需加载回归：`registry.test.ts` + `on-demand-audit.mjs`。
 - 视觉/真机（不替代）：`scripts/serve-preview.mjs` 走查；窗口/通知/剪贴板/DPI/贴边必须原生验收。
+### 渲染树抽取预备清单（2026-12-14）
+
+ShelfWorkspace.tsx 现 2097 行，eturn ( 之后是 605 行渲染树，是全文件最后一块大件。逐字扫描这段 JSX 后，**需要注入的组件级名字共 72 个**，按来源可归成 8 组；这决定了抽取顺序：
+
+| 来源 | 名字 |
+| --- | --- |
+| 本地状态层（已抽） | `marquee` 之外的全部：`lightboxItem`/`navigateLightbox`/`imageItems`、`cleanupBusy`/`cleanupSeq`、`listRef` |
+| 选择层（已抽） | `selectedIds`、`handleListKeyDown`、`selectVisibleItems`、`clearSelection` |
+| 回收层（已抽） | `onTrashClick`、`confirmRecycle`、`undoTrash`、`copyLightboxImage` |
+| 工作区动作层（已抽） | `groupSections` 之外的菜单与清理入口（`runLocate` 等由主组件保留） |
+| 拖入路由（已抽） | `internalDrag`、`expandDropGroup`、`expireDropReceipt`、`notifyShelfMutation` |
+| store 读值 | `items`/`groups`/`stats`/`filter`/`total`/`loading`/`error`/`mutationSyncError`/`trashItems`/`showGroupBoard`/`shelfStore` |
+| store 动作 | `setFilter`/`setDetail`/`updateItem`/`retryShelfSync`/`load`/`loadMore`/`refreshMeta`/`loadDropTargets`/`createGroup`/`removeGroup`/`renameGroup`/`reorderGroups`/`toggleGroupCollapsed`/`updateGroupAppearance`/`pasteCurrentClipboard`/`pasteScreenshot`/`toggleSendTo`/`onSearchInput` |
+| 仍在主组件的派生块 | `hasFilters`/`filterCount`/`filteredEmpty`/`clearFilters`/`copySelectedFiles`/`favoriteSelected`/`moveSelectedToGroup`/`renderShelfCard`/`closeFolderBrowser`/`relocateBrowsingFolder`/`stageFromFolder`/`loadMoreGroup`/`loadMoreNone`/`folderItems`/`fileItems`/`focusedItem`/`detailItem`/`detailHost`/`deletionBusy`/`capsuleMode`/`fullViewVisible` |
+
+因此渲染树不能直接整段搬：**先抽「派生块」**（上表最后一行，约 200 行，含 `renderShelfCard` 与文件夹浏览器三个入口），把这 21 个名字收敛进一个 hook；之后视图组件的 props 才能压成「7 个 hook 返回值包 + 十余个原始值」的形态，而不是 72 个平铺 props。若跳过这一步直接搬 JSX，会得到一个 72 props 的巨型组件，等于把耦合从行数换成参数表。
