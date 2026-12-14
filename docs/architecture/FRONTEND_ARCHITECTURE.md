@@ -170,6 +170,14 @@
 | `useShelfDropDelivery.ts` | 290 | 14 个投递动作：文件夹/目标卡片/暂存架三种去向 × 路径/操作/图片 URL/文件 URL 四种载荷 |
 | `useShelfDropTargets.ts` | 286 | 目标卡片与分区悬停命中、垃圾桶矩形与命中、外部拖入落点解析与合法性判定 |
 | `useShelfDropSession.ts` | 396 | `routeDropPayload`（拖入事件 → 语义动作）与全局拖入消费者的注册/注销 |
+第十刀（2026-12-14 21:43）继续把「选中什么、能做什么、删到哪去」从主文件挪出：
+
+| 模块 | 行数 | 职责 |
+| --- | --- | --- |
+| `useShelfSelectionActions.tsx` | 246 | 选区还原（含看板分区页）、四类子集（归组/投递/移动/复制）、删除确认（受保护条目显式放行）、条目右键与空白右键、添加菜单动作映射 |
+| `useShelfRecycleActions.ts` | 127 | 点垃圾桶、执行进回收站、撤销软删除（恢复后同步失败挂「重试同步」）、复制灯箱图片文件 |
+
+两模块只读父层状态、只调 store 动作；错误一律折成一条 toast。主文件 2507 → 2340 行。
 
 拆分约束：四个模块均 ≤400 行，入参用显式接口（`ShelfDropRoutingDeps` 31 项、`ShelfDropSessionDeps` 33 项），返回值用 `ReturnType<typeof ...>` 导出类型，不用 `any`；8 个拖入态仍由主组件持有，作为入参传入，避免渲染漂移。
 
