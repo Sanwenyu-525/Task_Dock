@@ -5,7 +5,8 @@
 import { Plug, Plus } from "lucide-react";
 import type { ExternalMcpServer } from "../../../lib/bridge";
 import { useLocale } from "../../../hooks/useLocale";
-import { EmptyState, StatusBadge, type StatusTone } from "../../ui";
+import { EmptyState, StatusBadge } from "../../ui";
+import { mcpServerTone } from "../../../lib/domainLabels";
 
 interface McpServerListProps {
   servers: ExternalMcpServer[];
@@ -13,13 +14,6 @@ interface McpServerListProps {
   loading: boolean;
   onSelect: (id: string) => void;
   onAdd: () => void;
-}
-
-function statusTone(status: ExternalMcpServer["status"], enabled: boolean): StatusTone {
-  if (!enabled || status === "disabled") return "neutral";
-  if (status === "ok") return "success";
-  if (status === "failed") return "danger";
-  return "neutral";
 }
 
 export default function McpServerList({
@@ -63,7 +57,7 @@ export default function McpServerList({
                 onClick={() => onSelect(server.id)}
               >
                 <span className="cap-list-title">
-                  <StatusBadge tone={statusTone(server.status, server.enabled)} size="sm">
+                  <StatusBadge tone={mcpServerTone(server.status, server.enabled)} size="sm">
                     {t(
                       `cap.mcp.status.${disabled ? "disabled" : server.status}` as
                         | "cap.mcp.status.unknown"

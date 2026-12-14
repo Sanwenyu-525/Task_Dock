@@ -18,10 +18,8 @@ import type {
   ReactNode,
   RefObject,
 } from "react";
-import {
-  ChevronDown, ChevronRight, Clipboard, Copy, CopyCheck, FilePlus2, FileText, FilterX, FolderInput, FolderPlus,
-  AlertTriangle, HardDrive, Image as ImageIcon, Info, Link2, Loader2, Pin, Plus, Star, Tag, Trash2, Type, Upload, X,
-} from "lucide-react";
+import { ChevronDown, ChevronRight, Clipboard, Copy, CopyCheck, FilePlus2, FileText, FilterX, FolderInput, FolderPlus, AlertTriangle, HardDrive, Image as ImageIcon, Info, Link2, Pin, Plus, Star, Tag, Trash2, Type, Upload, X } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type {
   ShelfCollectedEvent,
   ShelfDragOutResult,
@@ -34,6 +32,7 @@ import type {
   ShelfPasteReport,
   ShelfRecyclePreview,
 } from "../../lib/contracts/models";
+import { SHELF_KIND_LABELS } from "../../lib/domainLabels";
 import { clipboardTime, formatBytes } from "../../lib/clipboardUi";
 import { errorMessage } from "../../lib/errors";
 import { isCapsuleMode } from "../../lib/edgeSnap";
@@ -78,15 +77,6 @@ import {
   WorkbenchDetailFacts,
   WorkbenchPageDetail,
 } from "../../workbench/pageDetail";
-
-/** 剪贴板选择器里的类型标签（不引用 bridge 运行时常量）。 */
-const KIND_LABELS: Record<ShelfKind, string> = {
-  file: "文件",
-  image: "图片",
-  folder: "文件夹",
-  link: "链接",
-  text: "文本",
-};
 
 /** 来源展示：右栏事实表复用条目卡的同一套中文语义。 */
 function shelfSourceLabel(kind: string): string {
@@ -3495,7 +3485,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
           {focusedItem.note && <p className="wb-detail-desc">{focusedItem.note}</p>}
           <WorkbenchDetailFacts
             rows={[
-              { label: "类型", value: KIND_LABELS[focusedItem.kind] ?? focusedItem.kind },
+              { label: "类型", value: SHELF_KIND_LABELS[focusedItem.kind] ?? focusedItem.kind },
               { label: "大小", value: formatBytes(focusedItem.byte_size) },
               { label: "来源", value: shelfSourceLabel(focusedItem.source_kind) },
               {
@@ -3751,7 +3741,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
               {clipboardEntries.map((c) => (
                 <li key={c.id}>
                   <span className="shelf-clip-kind">
-                    {KIND_LABELS[c.kind as ShelfKind] ?? c.kind}
+                    {SHELF_KIND_LABELS[c.kind as ShelfKind] ?? c.kind}
                   </span>
                   <span className="shelf-clip-preview" title={c.preview}>
                     {c.preview}
@@ -3929,7 +3919,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
                   ) : group.loading && group.items.length === 0 ? (
                     <div className="shelf-group-empty is-loading" role="status" aria-live="polite">
                       <span className="shelf-group-empty-icon" aria-hidden="true">
-                        <Loader2 size={18} className="spin" />
+                        <Spinner size={18} />
                       </span>
                       <p className="shelf-group-empty-title">正在读取此分区…</p>
                       <p className="shelf-group-empty-hint">读取完成后会自动显示该分区的内容</p>
@@ -4050,7 +4040,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         )}
         {loading && (
           <div className="shelf-loading" aria-live="polite">
-            <Loader2 size={16} className="spin" aria-hidden="true" /> 加载中…
+            <Spinner size={16} aria-hidden="true" /> 加载中…
           </div>
         )}
         {!showGroupBoard && fileItems.length === 0 && dropCueTarget && (
@@ -4601,7 +4591,7 @@ function CleanupPanel({
           预览可清理
         </button>
         <button type="button" className="btn sm danger" disabled={busy} onClick={onRun}>
-          {busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
+          {busy ? <Spinner size={13} aria-hidden="true" /> : null}
           立即清理过期
         </button>
       </div>

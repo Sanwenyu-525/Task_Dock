@@ -27,7 +27,7 @@
 | 项 | 状态 | 说明 |
 |---|---|---|
 | P0-1 类型收敛 | 已落地 | 6 组同义并入契约；8 组同名不同义保留，改名待排期 |
-| P0-2 纯函数去重 | 部分落地 | `formatBytes`/`formatSize`、`bytesToBase64`、`clamp` 已单一实现；状态映射表未动 |
+| P0-2 纯函数去重 | 已落地 | `formatBytes`/`formatSize`、`bytesToBase64`、`clamp` 已单一实现；状态映射表复核为误报，仅 MCP 与 `ShelfKind` 两处真重复收敛到 `lib/domainLabels` |
 | P0-3 入口清单 | 已落地 | 脚本侧契约补齐、关键词改穷尽映射；顺序快照按快照定位保留 |
 | P0-4 多窗口 bootstrap | 已落地 | `boot/mountWindow` 统一 6 个小窗样板；`main` / `workspace` 有自己的启动诊断协议，不纳入 |
 | P0-5 IPC 出口拆分 | 已落地 | barrel 26 行 + 17 个域文件（743 导出守恒，最大域 400 余行）；旁路实为 33 文件 / 176 处，已登记只许减不许增 |
@@ -76,7 +76,33 @@
 
 这批要动需先统一「谁来决定显示格式」，属产品决策，不进 P0。
 
-**仍待做**：状态映射表去重（`statusTone` 3 份、`CATEGORY_LABELS` 3 份、`KIND_LABEL` / `fileVisual` 等各 2 份）→ 新建 `src/lib/domainLabels.ts`，`statusTone` 复用 `ui/StatusBadge` 的 `StatusTone`。
+**状态映射表：复核后大部分是误报，只收敛 2 组真重复**
+
+原清单按名字匹配得出「`statusTone` 3 份、`CATEGORY_LABELS` 3 份、`KIND_LABEL` / `fileVisual` 各 2 份」，逐个比对后的实况：
+
+| 符号 | 实际份数 | 结论 |
+|---|---|---|
+| `statusTone` | 10 处定义 | 只有 MCP 列表与 MCP 详情栏两家**字符级相同**，已合并；其余全是各域自己的状态词表 |
+| `CATEGORY_LABELS` | 4 处 | 值域分别是 `ActionCategory` / `CapsuleCategory` / 项目能力分类 / 应用分类，互不相同 |
+| `KIND_LABEL(S)` | 13 处 | 各域自有：视觉文档、Agent transport、`ShelfKind`、`ProjectKind`、文件 kind、素材、小说搜索、研究对象、复核历史… |
+| `FileVisual` / `fileVisual` | 2 套 | 字段名与语义都不同，不能合并（见下） |
+
+不合并的判定依据：
+
+- `statusTone` 各家的状态词表没有交集：开发看板是 `todo/doing/blocked/done/archived`，游戏交接是 `verified/rejected/delivered/cancelled`，时间线是 `confirmed/disputed/cancelled`，移动同步是 `MobileSyncStatus`，知识库是 `KnowledgeDocStatus`；返回类型也分 `D1Tone`、`StatusTone`、CSS 类名、空字符串四种。
+- `CATEGORY_LABELS` 四份的语义是「动作中心分类 / 轨道分区 / 能力缺口分类 / 应用分类」，只是名字撞上。
+- `FileVisual` 两套：`lib/filesWorkspace/fileMeta` 是 `{ icon, tone }`，纯后端 category 映射；`components/files/preview/fileVisuals` 是 `{ tone, Icon, label }`，扩展名优先 + office 家族回退。合一会改变图标（`FileMusic` vs `FileAudio`、`FileIconBase` vs `FileIcon`）与类型标签，属显示回归。
+
+**已落地**：新建 `src/lib/domainLabels.ts`，只放两组真重复——
+
+- `mcpServerTone(status, enabled)`：MCP 列表与详情栏共用；未启用或已停用一律中性，不显示成「失败」。
+- `SHELF_KIND_LABELS`：剪贴板列表、右栏事实表、组件库预览三处共用同一套词（文件 / 图片 / 文件夹 / 链接 / 文本）。
+
+`domainLabels.ts` 不 import `components/`：tone 值域是 `StatusTone` 的子集（`neutral | success | danger`），组件侧接收天然兼容，也避免 lib 反向依赖 UI 层。
+
+顺带修掉一处自己引入的口径偏离：P0-7 的 `ConfirmDialog` 最初直连 `components/ui/Dialog`，触发 `UI-IMPORT-001`（业务文件应统一从 `ui/index.ts` 引入），已改为走桶（`d403b0a`）。
+
+验收：`typecheck` 0 错；剪贴板四组件测试 189 项全绿；`arch:guard` 总违规 390 / 生效 373 与改动前一致，`domainLabels.ts` 零违规。
 
 ### P0-3 功能入口清单单一源
 复核后修正了原清单口径，实际情况分三种：

@@ -20,7 +20,8 @@ import {
   type McpConnectionReport,
 } from "../../../lib/bridge";
 import { useLocale } from "../../../hooks/useLocale";
-import { SectionTabs, StatusBadge, Switch, type StatusTone } from "../../ui";
+import { SectionTabs, StatusBadge, Switch } from "../../ui";
+import { mcpServerTone } from "../../../lib/domainLabels";
 import McpOverviewTab from "./McpOverviewTab";
 import McpToolsTab from "./McpToolsTab";
 import McpResourcesTab from "./McpResourcesTab";
@@ -43,13 +44,6 @@ interface McpDetailPanelProps {
 }
 
 const PAGE_SIZE = 20;
-
-function statusTone(status: ExternalMcpServer["status"], enabled: boolean): StatusTone {
-  if (!enabled || status === "disabled") return "neutral";
-  if (status === "ok") return "success";
-  if (status === "failed") return "danger";
-  return "neutral";
-}
 
 export default function McpDetailPanel({
   active, server,
@@ -116,7 +110,7 @@ export default function McpDetailPanel({
     <div className="cap-col mcp-detail">
       <div className="cap-toolbar">
         <strong className="cap-list-title">{server.name}</strong>
-        <StatusBadge tone={statusTone(server.status, server.enabled)} size="sm">
+        <StatusBadge tone={mcpServerTone(server.status, server.enabled)} size="sm">
           {t(
             `cap.mcp.status.${disabled ? "disabled" : server.status}` as
               | "cap.mcp.status.unknown"

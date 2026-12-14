@@ -4,16 +4,9 @@
 
 import { X } from "lucide-react";
 
-import type { ShelfItem, ShelfKind } from "../../../../lib/contracts/models";
+import type { ShelfItem } from "../../../../lib/contracts/models";
+import { SHELF_KIND_LABELS } from "../../../../lib/domainLabels";
 import { clipboardTime, formatBytes } from "../../../../lib/clipboardUi";
-
-const KIND_LABELS: Record<ShelfKind, string> = {
-  file: "文件",
-  image: "图片",
-  folder: "文件夹",
-  link: "链接",
-  text: "文本",
-};
 
 function sourceLabel(kind: string): string {
   switch (kind) {
@@ -40,7 +33,7 @@ export default function ShelfPreviewDetail({
   onEvent: (message: string) => void;
 }) {
   const rows = [
-    ["类型", KIND_LABELS[item.kind] ?? item.kind],
+    ["类型", SHELF_KIND_LABELS[item.kind] ?? item.kind],
     ["名称", item.display_name],
     ["来源", sourceLabel(item.source_kind)],
     [
