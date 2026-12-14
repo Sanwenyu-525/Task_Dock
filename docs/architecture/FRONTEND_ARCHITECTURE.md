@@ -143,6 +143,28 @@
 - **拆分顺序即语义**：主文件里九个 `...FEATURES_*` 的先后就是规划页展示顺序，改 import 顺序等于改页面顺序，注释已写明。
 - **验证口径**：`tsc --noEmit` 全仓 0 错误；`featureCatalog` / `featureRoadmapContract` / `FeatureRoadmapPanel` / `help registry-contract` / `PlanningLite` 共 5 套 80 例通过；`size:guard:staged` 有效违规 0（11 个文件全部 ≤400 行）。顺带记录：`capsuleNavigationContract.test.tsx`「全部隐藏…不死锁」1 例在本次改动前即失败，该文件不引用目录数据（`PlanningLite` 已被 mock），实现侧 `CapsuleRail` / `DockFormToggle` / `useEdgeSnap` 均为 HEAD 干净状态，与本刀无关。
 
+### 6.4 暂存架工作区拆分（进行中，2026-12-14）
+
+`src/components/shelf/ShelfWorkspace.tsx`(4607) 是三张测试网最密的巨型文件（`ShelfWorkspace.test` / `.interaction` / `.drop` 共 4697 行），因此按「叶子先生后干」推进：先把与 React 无关的纯函数、常量、偏好、可独立挂载的组件切走，再动状态集中的逻辑簇。
+
+| 模块 | 行数 | 职责 |
+|---|---:|---|
+| `shelfWorkspaceText.ts` | 107 | 来源标签、可移动/可复制判定、批量复制文案、失败码字典、受保护原因 |
+| `shelfWorkspacePrefs.ts` | 77 | 视图模式 / 网格尺寸 / 文件排序 / 分区折叠的 localStorage 读写 |
+| `shelfWorkspaceConstants.ts` | 9 | 未分组 board id、默认分组 id、路由快照上限 |
+| `shelfItemMetrics.ts` | 25 | 分区 id 转 aria 片段、灯箱序列筛选、文件夹「N 项」计数 |
+| `ShelfSectionHead.tsx` | 26 | 分区头（文件夹区与文件区共用） |
+| `ShelfDropFeedback.tsx` | 154 | 拖放唯一目标徽标 + 保存回执的行高亮、滚动与过期追踪（只吃 props） |
+| `CleanupPanel.tsx` | 137 | 空间占用与清理设置面板（自己读写设置，失败回滚） |
+| `ShelfSelectionBar.tsx` | 205 | 多选操作栏：全选、批量关联/标签/查重、批量文件操作菜单、删除与取消选择 |
+| `ShelfAddRows.tsx` | 132 | 链接行、文本行、剪贴板挑选器（全受控，不校验不写 store） |
+
+- 主文件 4607 → 3972 行（三段提交：`e864c6c`、`595f0d7`、`af8e739`）。
+- **公开契约**：`canMoveItem` / `canCopyItem` / `copyActionLabel` 仍从 `ShelfWorkspace` 再导出（`ShelfFileOpEligibility.test` 导入路径不变）；`ShelfWorkspace` 默认导出与 `ShelfWorkspaceProps` 未动。
+- **状态所有权**：视图/排序/折叠偏好仍由主组件持有一份，模块只提供读写函数；「能做什么」的判定（可移动、可复制、可投递、可归组）在主组件按当前加载的选区算好后，以计数形式交给 `ShelfSelectionBar`，菜单项的显隐不另立第二套判断。
+- **验证口径**：`tsc --noEmit` 无新增错误（仅剩其他会话在途 `apps/browser` 改动引入的 1 条）；`src/components/shelf` 18 套 273 例全通过；每刀 `size:guard:staged` 有效违规 0。
+- **未完成**：列表/网格看板（约 283 行 JSX）、OS 拖入路由簇（约 850 行）、选择语义与 Alt 拖动簇（约 540 行）仍在主文件内，属后续刀次；这三块与选择状态、拖放仲裁共用同一批 setter，抽取时需连带明确「谁是事实源」。
+
 ## 7. 测试要求
 
 - 组件测试用 `@testing-library/react`；service/domain 用纯 vitest。
