@@ -256,6 +256,8 @@
 > 与历史 B2 系统导出；r6/r7 和其他历史结论只说明其原有范围。
 > 14 个 `NOT IMPLEMENTED` 为尚无实现项；当前本轮状态与执行结果以页首记录和唯一台账为准。
 > （Phase 1 基线统计为 0 PARTIAL / 36 NOT EXECUTED / 11 NOT IMPLEMENTED，见 §9 变更记录。）
+> 口径（2026-12-14）：本表按**验收项**计数 62 项，与 [需求台账](../features/files-workspace.md) 的 63 项功能
+> 不等价，两表不必对齐；`FW-SEARCH-004` 按决策不单列验收项。
 
 ### 3.0 PARTIAL 项明细（r8 证据映射）
 

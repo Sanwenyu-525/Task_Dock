@@ -40,6 +40,9 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 文档治理与模板 | [文档治理规范](engineering/DOCUMENTATION_GOVERNANCE.md)、[模板索引](templates/README.md) |
 | 工程门禁 | [QUALITY_GATES](engineering/QUALITY_GATES.md)；文档检查命令 `npm run docs:check` / `docs:check:strict` |
 | 2026-12 全模块专项 | [工程审计、修复与回归](acceptance/full-project-audit-2026-12.md) · [产品能力评估与路线图](acceptance/product-capability-assessment-2026-12.md) |
+| 还有什么没做完、先排哪个 | [长期待办清单](BACKLOG.md)：官方目录 29 项未完成、模块级零实现、已核实的过期描述 |
+| 哪些改动已落盘但还没验收 | [待验收队列](acceptance/待验收队列.md)；逐轮过程日志在 commit message 与 `tmp/acceptance/` |
+| 历史版本交付与验收记录（v0.2–v0.4、R12） | [归档目录](archive/README.md)；已停止维护，结论不代表当前状态 |
 
 ## 模块入口
 
