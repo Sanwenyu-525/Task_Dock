@@ -154,6 +154,24 @@ fn is_selftest_session(session_id: &str) -> bool {
     session_id.starts_with(SELFTEST_PREFIX)
 }
 
+/// 联调仓（`--agentctl post`）使用的会话 ID：强制落在自测前缀下。
+///
+/// 旧实现给每次联调上报造一个 `agentctl-<uuid4>` 并当真实会话入库——验收脚本跑一遍，
+/// 全局搜索里就多一条「一串 uuid + 通用机器人图标」的假会话（真实库里已留下两条）。
+/// 统一走 `taskdock-selftest-` 前缀后，ingest 按 [`is_selftest_session`] 判为自测证据：
+/// 不置 verified、不进真实会话列表、不进全局搜索；需要重复联调同一会话时传显式 ID。
+pub fn manual_bridge_session_id(raw: Option<&str>) -> String {
+    let raw = raw.map(str::trim).unwrap_or("");
+    if raw.is_empty() {
+        return format!("{SELFTEST_PREFIX}agentctl-{}", uuid::Uuid::new_v4());
+    }
+    if raw.starts_with(SELFTEST_PREFIX) {
+        raw.to_string()
+    } else {
+        format!("{SELFTEST_PREFIX}{raw}")
+    }
+}
+
 /// 历史补录（离线积压重放）判定窗口。
 ///
 /// Hook CLI 在 Task Dock 未运行时会把事件原子写入 `agent-inbox/`，崩溃退出也会把

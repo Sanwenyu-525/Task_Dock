@@ -115,9 +115,11 @@ task-dock.exe --agentctl scan                 # 四层发现
 task-dock.exe --agentctl preview <id> 2>/dev/null || --agentctl install <id>
 task-dock.exe --agentctl verify <id>          # 真实链路验证（必须 ok:true）
 task-dock.exe --agentctl events 20            # 事件流水（带 transport）
-task-dock.exe --agentctl post <source> <state> # 直接上报调试
+task-dock.exe --agentctl post <source> <state> [session_id] # 直接上报调试；会话固定落 taskdock-selftest- 前缀
 task-dock.exe --agentctl uninstall <id>       # 可逆卸载（第三方保留）
 ```
+
+联调上报（`post`）的会话一律带 `taskdock-selftest-` 前缀：ingest 判为自测证据，不置 `verified`、不进真实会话列表、不进全局搜索；需要连续上报同一会话时传显式 `session_id`（同样落在该前缀下）。
 
 先跑 `cargo test`（52 项），再用真实 Agent 做一次完整生命周期联调（等待/完成/失败各一次），最后在 AGENT_COVERAGE_MATRIX.md 如实登记——**未真实联调的一律写「待验证」**。
 

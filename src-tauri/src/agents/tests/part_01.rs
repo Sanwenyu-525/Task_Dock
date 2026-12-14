@@ -370,3 +370,47 @@ fn benchmark_source_is_fully_isolated() {
         "waiting"
     );
 }
+
+/// `--agentctl post` 的联调会话必须落在自测前缀下：不再以真实会话入库，
+/// 也不会出现在只查 `origin = 'real'` 的全局搜索里。
+#[test]
+fn manual_bridge_sessions_are_isolated_as_selftest() {
+    let generated = manual_bridge_session_id(None);
+    assert!(
+        generated.starts_with("taskdock-selftest-agentctl-"),
+        "默认联调会话应带自测前缀: {generated}"
+    );
+    // 显式传 ID：重复联调同一会话不再堆一串新会话。
+    assert_eq!(
+        manual_bridge_session_id(Some("debug-1")),
+        "taskdock-selftest-debug-1"
+    );
+    assert_eq!(
+        manual_bridge_session_id(Some("taskdock-selftest-debug-1")),
+        "taskdock-selftest-debug-1",
+        "已带前缀的显式 ID 不重复加前缀"
+    );
+
+    let db = memdb();
+    let mut e = ev("codex", &generated, None, "running");
+    e.task_title = Some("联调：codex running".into());
+    ingest(&db, &e, "2026-12-14T10:00:00+00:00").unwrap();
+    assert_eq!(
+        cell(
+            &db,
+            "SELECT origin FROM agent_sessions WHERE external_id = ?1",
+            rusqlite::params![&generated]
+        ),
+        "selftest",
+        "联调事件必须判为自测证据，不能冒充真实会话"
+    );
+    assert_eq!(
+        cell(
+            &db,
+            "SELECT title FROM agent_sessions WHERE external_id = ?1",
+            rusqlite::params![&generated]
+        ),
+        "联调：codex running",
+        "联调会话要带可读标题，便于在 Agent 页定位"
+    );
+}

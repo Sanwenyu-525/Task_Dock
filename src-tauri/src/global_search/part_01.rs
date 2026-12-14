@@ -533,9 +533,52 @@ pub fn search_apps(conn: &Connection, q: &str, pat: &str, limit: i64) -> AppResu
     Ok(out)
 }
 
+/// 会话外部 ID 的可读短键：UUID 首段（8 位十六进制）或原串。
+///
+/// 真实来源的外部 ID 多是 UUID（`ab333f4b-958c-4c73-…`），联调来源是
+/// `agentctl-<uuid>` 这类「前缀 + UUID」。整串当标题等于把主键摊在用户面前
+/// （30px 图标位旁边挂 36 个字符），这里只取第一段 8 位十六进制：够区分、够短。
+/// 不是 UUID 形态的外部 ID（如 `workbuddy-unknown-session`）本身可读，原样返回。
+pub fn short_session_key(external_id: &str) -> String {
+    let id = external_id.trim();
+    if id.is_empty() {
+        return String::new();
+    }
+    let uuid_head = id
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .find(|seg| seg.len() == 8 && seg.chars().all(|c| c.is_ascii_hexdigit()));
+    match uuid_head {
+        Some(seg) => seg.to_string(),
+        None => id.to_string(),
+    }
+}
+
+/// 会话标题兜底：`{来源} 会话 · 短键`。
+///
+/// 库里 `title` 为空时（Hook/插件没带 `task_title` 的会话，历史库里有几十条）
+/// 不再回退成主键：那会变成一行 uuid，既读不懂也和别的会话分不清。
+/// 完整外部 ID 仍由 `snippet` 携带，需要精确 ID 时照样能查。
+pub fn session_display_title(
+    source_name: &str,
+    external_id: Option<&str>,
+    fallback_id: &str,
+) -> String {
+    let raw = match external_id.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(id) => id,
+        None => fallback_id.trim(),
+    };
+    let key = short_session_key(raw);
+    if key.is_empty() {
+        format!("{source_name} 会话")
+    } else {
+        format!("{source_name} 会话 · {key}")
+    }
+}
+
 /// Agent 会话与执行轮次。强制 `origin = 'real'` 且来源 `hidden = 0`；
 /// 只搜标题/外部 ID/来源名/任务标题，不触碰对话内容与 payload。
 /// 来源名称命中的时候返回该来源的最近会话（保证每条结果都可精确跳转）。
+/// 标题为空时用 [`session_display_title`] 兜底，不把外部 ID（uuid）当标题。
 pub fn search_agents(
     conn: &Connection,
     q: &str,
@@ -573,9 +616,11 @@ pub fn search_agents(
         })?;
         for row in rows {
             let (id, title, external_id, status, source_id, source_name, last_seen_at) = row?;
-            let title = title
-                .filter(|t| !t.trim().is_empty())
-                .unwrap_or_else(|| external_id.clone().unwrap_or_else(|| id.clone()));
+            // 有标题用标题；没标题用「来源 会话 · 短键」，不再把主键当标题显示。
+            let title = match title.map(|t| t.trim().to_string()).filter(|t| !t.is_empty()) {
+                Some(t) => t,
+                None => session_display_title(&source_name, external_id.as_deref(), &id),
+            };
             let body = format!("{source_name} {}", external_id.clone().unwrap_or_default());
             let rank = rank_match(q, &title, &body);
             out.push((

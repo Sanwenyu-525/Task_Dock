@@ -3132,7 +3132,9 @@ pub fn agentctl(args: &[String]) -> i32 {
             let (source, state) = match (args.get(1), args.get(2)) {
                 (Some(s), Some(st)) => (s.clone(), st.clone()),
                 _ => {
-                    eprintln!("用法: --agentctl post <source> <state>");
+                    eprintln!(
+                        "用法: --agentctl post <source> <state> [session_id]（联调事件落在 taskdock-selftest- 前缀下，不计入真实会话）"
+                    );
                     return 2;
                 }
             };
@@ -3140,10 +3142,16 @@ pub fn agentctl(args: &[String]) -> i32 {
                 tracing::warn!("agentctl 读取设置失败，使用默认端口: {}", e);
                 Default::default()
             });
+            // 联调会话固定落 selftest 前缀：调试上报不再冒充真实会话（旧实现造
+            // `agentctl-<uuid4>` 并当真实会话入库，全局搜索里会留一串 uuid）。
+            let session_id = agents::manual_bridge_session_id(args.get(3).map(|s| s.as_str()));
             let body = serde_json::json!({
                 "source_id": source,
-                "session_id": format!("agentctl-{}", uuid::Uuid::new_v4()),
+                "session_id": session_id,
                 "state": state,
+                // 带上可读任务标题：即使去 Agent 页查自测会话，也能看出是哪次联调。
+                "task_title": format!("联调：{} {}", source, state),
+                // 兼容字段：服务端按接入入口判定通道、不采信客户端声明。
                 "transport": "manual",
             });
             match agents::opencode::reqwest_like_post(

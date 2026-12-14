@@ -276,6 +276,63 @@ fn agent_mock_data_is_isolated() {
     assert!(visible, "hidden=1 的 benchmark 来源不得进入搜索结果");
 }
 
+/// 空标题会话不再把主键（uuid）当标题：回退成「来源 会话 · 短键」。
+/// 真实库里 title 为空的会话有几十条（Hook 没带 task_title / 联调残留），
+/// 这条兜底直接决定搜索面板里那一行字读不读得懂。
+#[test]
+fn agent_session_without_title_falls_back_to_readable_label() {
+    let (_dir, db) = temp_db("agent-label");
+    seed_all(&db);
+    // `agent_sources` 的 zcode 由迁移 seed 提供（hidden=0 / category=real），这里只补会话。
+    db.with_conn(|c| {
+            c.execute(
+                "INSERT INTO agent_sessions (id,source_id,external_id,title,status,first_seen_at,last_seen_at,origin) \
+                 VALUES ('sess-z','zcode','agentctl-4fc8e019-d5b6-4988-9ec2-bc6274681b99','','idle','2026-10-25T13:19:08Z','2026-10-25T13:19:08Z','real')",
+                [],
+            )?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
+    let rs = run_search(&db, "zcode", &["agents".into()], 0).unwrap();
+    let item = rs
+        .groups
+        .iter()
+        .flat_map(|g| g.items.iter())
+        .find(|i| i.id == "sess-z")
+        .expect("空标题会话应能被来源名命中");
+    assert_eq!(item.title, "ZCode 会话 · 4fc8e019");
+    assert_eq!(item.subtitle, "会话 · ZCode");
+    // 完整 ID 不能丢：需要精确 ID 的场景靠 snippet 复制。
+    assert_eq!(
+        item.snippet,
+        "agentctl-4fc8e019-d5b6-4988-9ec2-bc6274681b99"
+    );
+    assert_eq!(item.target_id.as_deref(), Some("sess-z"));
+}
+
+/// 短键规则：UUID 取首段 8 位，非 UUID 外部 ID 原样保留（本身就可读）。
+#[test]
+fn session_short_key_handles_uuid_and_plain_ids() {
+    assert_eq!(
+        short_session_key("ab333f4b-958c-4c73-b89c-2dde98cc5446"),
+        "ab333f4b"
+    );
+    assert_eq!(
+        short_session_key("agentctl-4fc8e019-d5b6-4988-9ec2-bc6274681b99"),
+        "4fc8e019"
+    );
+    assert_eq!(
+        short_session_key("workbuddy-unknown-session"),
+        "workbuddy-unknown-session"
+    );
+    assert_eq!(short_session_key("   "), "");
+    assert_eq!(
+        session_display_title("Codex", None, "row-id"),
+        "Codex 会话 · row-id"
+    );
+    assert_eq!(session_display_title("Codex", Some("  "), ""), "Codex 会话");
+}
+
 #[test]
 fn pending_tasks_rank_before_completed() {
     let (_dir, db) = temp_db("rank");
