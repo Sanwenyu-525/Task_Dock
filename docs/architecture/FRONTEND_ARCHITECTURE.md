@@ -99,8 +99,8 @@
 
 | 原文件 | 原行数 | 现主文件 | 拆出模块 |
 |---|---:|---:|---|
-| `files/FileList.tsx` | 1619 | 966 | `listMetrics.ts`(133)、`listScrollCache.ts`(121)、`listRows.tsx`(244)、`listFrame.ts`(13)、`listHeaderResize.ts`(280) |
-| `files/RecycleWorkspaceView.tsx` | 1410 | 911 | `recycleMeta.ts`(100)、`RecycleFreeMenu`(64)、`RecycleStatsBar`(75)、`RecycleToolbar`(165)、`RecycleJobStatus`(75)、`RecycleListBody`(116)、`RecycleDetailPanel`(85)、`RecycleDialogs`(218)、`RecycleSyncSummaryBar`(33) |
+| `files/FileList.tsx` | 1619 | 443 | 首轮：`listMetrics.ts`(133)、`listScrollCache.ts`(121)、`listRows.tsx`(244)、`listFrame.ts`(13)、`listHeaderResize.ts`(280)；续拆：`listMarquee.ts`(376)、`listScrollRestore.ts`(205)、`listVirtualRows.tsx`(169)、`listGridColumns.ts`(47)、`savedDropReveal.ts`(70) |
+| `files/RecycleWorkspaceView.tsx` | 1410 | 505 | 首轮：`recycleMeta.ts`(100)、`RecycleFreeMenu`(64)、`RecycleStatsBar`(75)、`RecycleToolbar`(165)、`RecycleJobStatus`(75)、`RecycleListBody`(116)、`RecycleDetailPanel`(85)、`RecycleDialogs`(218)、`RecycleSyncSummaryBar`(33)；续拆：`recycleJob.ts`(223)、`recyclePages.ts`(222)、`recycleSelection.ts`(147)、`recycleCopy.ts`(104) |
 | `files/preview/codeHighlight.ts` | 1062 | 75 | `codeHighlightTypes`(71)、`…Lang`(119)、`…Scan`(107)、`…Grammar`(167)、`…Code`(118)、`…Structured`(285)、`…KeyValue`(106)、`…Markdown`(96) |
 | `files/preview/markdownParse.ts` | 761 | 109 | `markdownTypes.ts`(70)、`markdownLines.ts`(21)、`markdownInline.ts`(271)、`markdownBlocks.ts`(339) |
 | `files/preview/FileTextPreview.tsx` | 645 | 365 | `TextPreviewToolbar`(211)、`TextPreviewSearchBlock`(82)、`TextPreviewMetaChips`(82)、`TextPreviewNotices`(52)、`TextPreviewBody`(96)、`useTextPreviewFontZoom`(63) |
@@ -113,10 +113,10 @@
 | `files/BatchRenameDialog.tsx` | 404 | 256 | `BatchRenameFields`(90)、`BatchRenameResult`(59)、`BatchRenamePreviewTable`(57) |
 | `files/pane/PaneToolbar.tsx` | 422 | 278 | `PaneDensityMenu`(65)、`PaneSortMenu`(47)、`PaneNarrowMenu`(68)、`PaneMoreMenu`(82) |
 
-- **状态所有权**：扫描序号、在途 `AbortController`、条目与统计集中在 `useFolderCompareScan`；面板宽度草稿与拖拽会话集中在 `usePreviewPaneWidth`；预览面板自身不再持第二份事实源。`BatchRenameFields` 的 `onChange` 只回补丁、`BatchRenameResult` 只按回执派生「未处理」、四个 `Pane*Menu` 各自读取 store 写 `patchTab`，父层不再透传菜单回调。
+- **状态所有权**：扫描序号、在途 `AbortController`、条目与统计集中在 `useFolderCompareScan`；面板宽度草稿与拖拽会话集中在 `usePreviewPaneWidth`；预览面板自身不再持第二份事实源。回收站进一步按状态边界分三层：`useRecycleJob` 独占作业生命周期（终态不可回退、已受理取消不可撤销、同 ID 进度不回退、NotFound 连续两次才判失去跟踪），`useRecyclePages` 独占分页缓存与查询（6 页窗口 + `visiblePageStart`），`useRecycleSelection` 独占选择集（`selectedIds` 唯一事实源、元数据快照、跨页 Shift 区间）；`deriveRecycleCopy` 只做状态到文案的纯映射。`BatchRenameFields` 的 `onChange` 只回补丁、`BatchRenameResult` 只按回执派生「未处理」、四个 `Pane*Menu` 各自读取 store 写 `patchTab`，父层不再透传菜单回调。
 - **公开契约**：`CompareTarget` / `CompareRequest` 等对外类型仍从 `FolderCompareDialog` 再导出；`PreviewRequest` / `PreviewRequestDetail` 仍从 `QuickPreviewDialog` 再导出，`createPreviewTokenTracker` 仍具名导出；`DirRow` 仍从 `OpenFolderLocations` 再导出；`__resetPreviewStatCacheForTests`、`previewPaneMaxWidth`、`gridLayout`、`__scrollCacheForTest`、`syncDoneMessage`、`highlightSource`、`parseMarkdown`、`OperationQueueBarProps` 等具名导出全部保留，引用方 import 路径不变。
 - **样式**：`files.css` 已分域；`preview.css`（1155 行）做过 8 域拆分并以 199 条规则、341 例证明等价，但 `styles:guard:all` 判其新增字面值（Token 表缺 1/2/3px，Token 化必然改像素），已回退，本簇样式暂不再切。
-- **验证口径**：`tsc --noEmit` 通过；`src/components/files` 全量 95 套 1401 例，除 1 例既存 `.fw-list-head` CSS 契约失败外全通过；每刀 `npm run size:guard:staged` 有效违规 0。
+- **验证口径**：`tsc --noEmit` 通过；`src/components/files` + `src/lib/filesWorkspace` 全量 134 套 2035 例，除 1 例既存 `.fw-list-head` CSS 契约失败外全通过；每刀 `npm run size:guard:staged` 有效违规 0；隔离桌面回归（960/1280/1600 × 明暗 6 组合）`status=PASS`、`consoleErrors=0`。
 
 ## 7. 测试要求
 
