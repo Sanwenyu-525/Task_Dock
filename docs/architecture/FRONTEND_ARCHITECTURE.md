@@ -121,6 +121,28 @@
 - **样式**：`files.css` 已分域；`preview.css`（1155 行）做过 8 域拆分并以 199 条规则、341 例证明等价，但 `styles:guard:all` 判其新增字面值（Token 表缺 1/2/3px，Token 化必然改像素），已回退，本簇样式暂不再切。
 - **验证口径**：`tsc --noEmit` 通过；`src/components/files` + `src/lib/filesWorkspace` 全量 134 套 2035 例，除 1 例既存 `.fw-list-head` CSS 契约失败外全通过；每刀 `npm run size:guard:staged` 有效违规 0；隔离桌面回归（960/1280/1600 × 明暗 6 组合）`status=PASS`、`consoleErrors=0`。
 
+### 6.3 功能目录数据层拆分（2026-12-14）
+
+`src/lib/featureCatalog.ts`(2522) 的问题不是 UI 太胖，而是「类型声明 + 62 条功能登记数据 + 查询函数」挤在同一文件：改一个字段要跨过两千多行表才能确认口径。按数据分区切开，行为与导出名零变化。
+
+| 文件 | 行数 | 职责 |
+|---|---:|---|
+| `lib/featureCatalog.ts` | 91 | 对外唯一入口：`export *` 转发元数据，按固定顺序拼装九个分区数组，保留三个查询函数 |
+| `lib/featureCatalogMeta.ts` | 124 | 类型（`FeatureStatus` / `FeaturePriority` / `FeatureVerification` / `FeatureCategory` / `FeatureEntry`）+ `CATEGORY_META` / `CATEGORY_ORDER` / `STATUS_META` + `CORE_FEATURE_IDS` / `CORE_FEATURE_COUNT` |
+| `lib/featureCatalogCore.ts` | 392 | 核心效率功能（P0） |
+| `lib/featureCatalogWorkbench.ts` | 184 | 工作台本体：统一工作台、外壳、规划中心、能力中心 |
+| `lib/featureCatalogProjects.ts` | 321 | 项目与专业创作：项目工作台、文件工作区、小说 / 游戏 / AI 漫剧 |
+| `lib/featureCatalogWorkflow.ts` | 265 | `category="workflow"`：主题、导航定制、文件架、一键流程、通知汇总、专注、全局搜索 |
+| `lib/featureCatalogAgent.ts` | 360 | Agent 扩展 |
+| `lib/featureCatalogTask.ts` | 266 | 任务与交互增强 |
+| `lib/featureCatalogEco.ts` | 120 | 长期生态 |
+| `lib/featureCatalogDevice.ts` | 400 | 设备、系统与数据 |
+
+- **只搬数据**：条目逐行原样迁移，`verify-111.mjs` 用 `git show HEAD:` 取旧数组体与新拼接结果逐行比对——2340 行数据零差异、62 个 id 顺序不变。
+- **契约不变**：`FEATURE_CATALOG` 仍从 `lib/featureCatalog` 导入，`CATEGORY_META`、`CORE_FEATURE_IDS`、`featureCatalogSummary`、`getFeatureById`、`type FeatureStatus`、`type FeatureEntry` 等历史导出名靠 `export *` + 本地定义原样保留，9 处引用方无需改 import。
+- **拆分顺序即语义**：主文件里九个 `...FEATURES_*` 的先后就是规划页展示顺序，改 import 顺序等于改页面顺序，注释已写明。
+- **验证口径**：`tsc --noEmit` 全仓 0 错误；`featureCatalog` / `featureRoadmapContract` / `FeatureRoadmapPanel` / `help registry-contract` / `PlanningLite` 共 5 套 80 例通过；`size:guard:staged` 有效违规 0（11 个文件全部 ≤400 行）。顺带记录：`capsuleNavigationContract.test.tsx`「全部隐藏…不死锁」1 例在本次改动前即失败，该文件不引用目录数据（`PlanningLite` 已被 mock），实现侧 `CapsuleRail` / `DockFormToggle` / `useEdgeSnap` 均为 HEAD 干净状态，与本刀无关。
+
 ## 7. 测试要求
 
 - 组件测试用 `@testing-library/react`；service/domain 用纯 vitest。
