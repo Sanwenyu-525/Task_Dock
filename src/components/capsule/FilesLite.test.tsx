@@ -5,7 +5,7 @@
 //! 首页收藏/最近 + 位置与驱动器入口；目录浏览/分页/错误态/切换目录竞态；
 //! 只做只读命令，不写文件工作区 store/设置。
 
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FsDirListing, FsEntry, FsPlace } from "../../lib/contracts/models";
 

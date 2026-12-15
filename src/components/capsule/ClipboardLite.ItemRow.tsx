@@ -101,6 +101,17 @@ export default function ClipboardLiteItemRow({
           )}
         </button>
         {/* 行尾第二个按钮打开行下内联操作条：不新增浮层菜单，也不把四个动作挤进 340px 行尾 */}
+        {/* 分体入口：复制按钮行为不变，右侧箭头直接打开「复制或粘贴到目标窗口」 */}
+        <button
+          type="button"
+          className="cap-mini is-icon"
+          aria-label={t("capsule.clipboard.copySwitchAria")}
+          data-tip={t("capsule.clipboard.copySwitchAria")}
+          disabled={busy}
+          onClick={() => onCopySwitch(it)}
+        >
+          <ArrowUpRight size={13} strokeWidth={2} aria-hidden="true" />
+        </button>
         <button
           type="button"
           className={`cap-mini is-icon${open ? " is-open" : ""}`}
@@ -143,18 +154,6 @@ export default function ClipboardLiteItemRow({
           >
             <Pin size={12} strokeWidth={1.9} aria-hidden="true" />
             {t(it.pinned ? "capsule.clipboard.unpin" : "capsule.clipboard.pin")}
-          </button>
-          <button
-            type="button"
-            className="cap-mini"
-            disabled={busy}
-            onClick={() => {
-              setOpen(false);
-              onCopySwitch(it);
-            }}
-          >
-            <ArrowUpRight size={12} strokeWidth={2} aria-hidden="true" />
-            {t("capsule.clipboard.copySwitch")}
           </button>
           <button
             type="button"

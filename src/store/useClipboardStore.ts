@@ -529,7 +529,7 @@ export const useClipboardStore = create<{
     const updated = await clipboardToggleItem(id, flag);
     const favoritedOnly = lastLiteQuery.favorite === true;
     set((s) => {
-      const next: Partial<ClipboardStore> = {};
+      const next: { lite?: typeof s.lite; view?: typeof s.view; liteTotal?: number } = {};
       if (s.lite) {
         const exists = s.lite.items.some((x) => x.id === id);
         if (exists) {
@@ -563,7 +563,7 @@ export const useClipboardStore = create<{
       throw new Error("clipboard item was not deleted");
     }
     set((s) => {
-      const next: Partial<ClipboardStore> = {};
+      const next: { lite?: typeof s.lite; view?: typeof s.view; liteTotal?: number } = {};
       if (s.lite && s.lite.items.some((x) => x.id === id)) {
         next.lite = { ...s.lite, items: s.lite.items.filter((x) => x.id !== id) };
         if (s.liteTotal !== null) next.liteTotal = Math.max(0, s.liteTotal - 1);

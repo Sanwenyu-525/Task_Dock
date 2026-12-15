@@ -111,7 +111,6 @@ function shortLabel(item: CaptureItem, emptyLabel: string): string {
 export default function InboxLite() {
   const { t } = useLocale();
   const lite = useCaptureStore((s) => s.lite);
-  const liteLoading = useCaptureStore((s) => s.liteLoading);
   const liteError = useCaptureStore((s) => s.liteError);
   const liteDataKey = useCaptureStore((s) => s.liteDataKey);
   const inboxCount = useCaptureStore((s) => s.inboxCount);

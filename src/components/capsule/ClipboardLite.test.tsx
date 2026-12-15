@@ -1674,7 +1674,7 @@ describe("轻量收藏/置顶/删除交互", () => {
     expect(screen.getAllByRole("button", { name: "仅看收藏" }).length).toBe(1);
   });
 
-  it("行下内联操作条：收藏调命令、标记更新、复制并切换不刷新列表", async () => {
+  it("行下内联操作条：收藏/置顶/删除收在更多里；行尾箭头直接复制并切换且不刷新列表", async () => {
     const base = item({ id: "act-a", kind: "text", title: "操作条目标" });
     clipboardView.mockResolvedValueOnce(view([base]));
     render(<ClipboardLite />);
@@ -1684,8 +1684,8 @@ describe("轻量收藏/置顶/删除交互", () => {
     const strip = screen.getByRole("group", { name: "「操作条目标」操作" });
     expect(within(strip).getByRole("button", { name: /收藏/ })).toBeTruthy();
     expect(within(strip).getByRole("button", { name: /置顶/ })).toBeTruthy();
-    expect(within(strip).getByRole("button", { name: /复制并切换/ })).toBeTruthy();
     expect(within(strip).getByRole("button", { name: /删除/ })).toBeTruthy();
+    expect(within(strip).queryByRole("button", { name: /复制并切换/ })).toBeNull();
 
     const updated = { ...base, favorite: true };
     clipboardToggleItem.mockResolvedValueOnce(updated);
@@ -1696,8 +1696,7 @@ describe("轻量收藏/置顶/删除交互", () => {
     expect(screen.getByLabelText("已收藏")).toBeTruthy();
 
     const viewCallsBefore = clipboardView.mock.calls.length;
-    const stripAgain = screen.getByRole("group", { name: "「操作条目标」操作" });
-    fireEvent.click(within(stripAgain).getByRole("button", { name: /复制并切换/ }));
+    fireEvent.click(screen.getByRole("button", { name: "复制或粘贴到目标窗口" }));
     // 复制并切换只打开目标窗口流程；本环境下目标清单为空，不触发列表刷新
     await waitFor(() => expect(clipboardVisibleTargets).toHaveBeenCalled());
     expect(clipboardView.mock.calls.length).toBe(viewCallsBefore);
