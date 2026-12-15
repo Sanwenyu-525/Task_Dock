@@ -1,0 +1,3 @@
+HEAD=c2c4d77061d13dc71c4ba10ab1bc53fc4bd22484
+COMMAND=npm run cargo -- test --test development_lifecycle --jobs 1
+TASK_DOCK_TEST_MANIFEST=unset (integration manifest from build.rs)

@@ -60,7 +60,8 @@
 | 功能需求 | `planning_features`，含描述、状态、优先级、阶段、验收标准、步骤、revision | 作为正式功能需求实体 |
 | 原始需求/Bug/技术债务登记 | `collab_issues` 支持 feature/improvement/architecture/performance/security/tech_debt/bug/other | 作为输入与分诊来源；不复制为第二套 Feature |
 | 全局研发任务 | `tasks` | 继续复用，不创建第二套任务表 |
-| Feature ↔ Task 后端关系 | v124 的 Planning 表、四个 IPC 命令与同项目校验 | `implemented`；前端未接入 |
+| Feature ↔ Task 后端关系 | v124 的 Planning 表、四个 IPC 命令与同项目校验 | `implemented` |
+| Feature ↔ Task 前端 | `lib/featureTaskLinks.ts`、`FeatureTaskLinks`、`TaskFeatureLinks`、`ProjectTaskLinksPanel` 阻塞恢复入口 | P2 双向 UI `implemented`；Windows Dev 专项 PASS（12） |
 | 项目与任务关联 | `task_plan_links`、`workspace_task_links`、`dws_task_links`，语义不同 | 不合并 |
 | 项目内部工作项 | `workspace_items`，支持父子关系和 metadata_json | 继续作为轻量 WBS / 项目内部事项 |
 | 功能开发步骤 | `planning_feature_steps` | 继续作为简单 checklist，不替代全局任务 |
@@ -72,7 +73,13 @@
 
 P1 后端已实现：`planning_feature_task_links` 支持 `implements`、`tests`、`supports`，可按 Feature 和 Task 双向查询。它不替代项目任务归属，也不改变 D1 `task_refs()` 的来源。首轮验收整改只处理完整/快速备份恢复、最后一个项目任务来源的解除保护，以及文档包一致性。
 
-P2 本轮执行：TypeScript Bridge、Feature 详情、全局 Task 详情。实际完成状态以独立验收记录为准。P3 尚未实施：Feature 级 Agent、Build、测试和人工验收证据聚合。DoR/DoD 仍为流程设计，不是已经生效的系统门禁。
+P2 已实现（2026-12-05）：TypeScript Bridge、Feature 详情、全局 Task 详情与项目任务关联的阻塞恢复入口。
+Windows Dev 专项运行 **PASS**（P2 正常操作链，2026-12-05 窗口），命令、退出码与截图边界见仓库内
+`12-P2双向追溯验收报告.md`（不随本包分发）。第三轮定点整改的代码与前端/Rust 定向命令见同文 §15；
+该轮 Windows Dev 复跑因并行任务在途的 `navigation/favicon.rs` 编译错误记为 **ENVIRONMENT BLOCKED**（§15.7），
+不继承旧窗口结论、不签第三轮 Dev 通过。
+P3 尚未实施：Feature 级 Agent、Build、测试和人工验收证据聚合，状态 `planned`。DoR/DoD 仍为流程设计，不是已经生效的系统门禁。
+全局研发闭环 `partial`；Release 未验证。
 
 ## 3. 文档地图
 
@@ -88,8 +95,8 @@ P2 本轮执行：TypeScript Bridge、Feature 详情、全局 Task 详情。实�
 | [08-Windows需求清单接入示例.md](08-Windows需求清单接入示例.md) | 将 Windows 功能清单放入长期研发体系的实际示例 |
 | [09-源码核对与文档治理清单.md](09-源码核对与文档治理清单.md) | 本轮事实基线、文档冲突、实施前检查和维护规则 |
 | [10-Feature-Task关系模型评审.md](10-Feature-Task关系模型评审.md) | 迁移归属、表结构修订、删除语义、归档门禁、备份登记与测试矩阵；已列入本轮 `MANIFEST.json` |
-| [11-第一轮验收修复报告.md](11-第一轮验收修复报告.md) | v124 备份/恢复、最后一个项目任务来源保护与第一轮证据；不是 P2 运行验收 |
-| [12-P2双向追溯验收报告.md](12-P2双向追溯验收报告.md) | P2 当前实现、命令与独立运行证据；仅仓库索引，不属第一轮 ZIP 清单 |
+| `11-第一轮验收修复报告.md`（仓库内，不随包分发） | v124 备份/恢复、最后一个项目任务来源保护与第一轮证据；不是 P2 运行验收 |
+| `12-P2双向追溯验收报告.md`（仓库内，不随包分发） | P2 双向 UI 实现、Windows Dev 专项 PASS 证据、第三轮定点整改；不属本专题 ZIP 包清单 |
 
 ## 4. 与现有文档的关系
 
@@ -108,15 +115,15 @@ P2 本轮执行：TypeScript Bridge、Feature 详情、全局 Task 详情。实�
 
 ## 5. 包内容与五维状态
 
-本专题保持 **A `Proposed`**；**B** ADR 决策不由本专题变更。**C** 既有 v124 后端为 `implemented`，整体闭环为 `partial`，P2 双向 UI 已接入，验收见 12，P3 为 `planned`。**D** 历史测试和本轮实际执行证据分列，见 09、10、12 号文档；不从实现推导通过。**E** 本索引不赋予整体功能验收结论（`NOT_ASSESSED`）。取值见 [文档治理 §4](../../../engineering/DOCUMENTATION_GOVERNANCE.md)。
+本专题保持 **A `Proposed`**；**B** ADR 决策不由本专题变更。**C** v124 后端为 `implemented`，P2 双向 UI 为 `implemented`，整体闭环 `partial`，P3 为 `planned`，Release 未验证。**D** Windows Dev 专项 `PASS`（证据见 12）；第一轮与第三轮执行证据分列，见 09、11、12；不从实现推导通过。**E** 本索引不赋予整体功能验收结论（`NOT_ASSESSED`）。取值见仓库内 `docs/engineering/DOCUMENTATION_GOVERNANCE.md` §4（不随本包分发）。
 
 `Task-Dock-long-term-delivery.zip` 只包含本专题 README、01–10 与 MANIFEST，共 12 项。应从仓库根目录解压，归档条目保留 `docs/workspaces/development/long-term-delivery/` 目录前缀；指向其他仓库文档的链接仍需完整仓库才能访问。
 
 ## 6. 采用前必须完成的评审
 
 1. 后端已采用 Planning 持有、任务先关联同一项目、幂等写入；不重复评审或建表。后续变更需按现有治理流程评审。
-2. P2 开发前核对现有 IPC 契约与页面入口，本轮按已冻结契约接入前端。
+2. P2 已按冻结的 IPC 契约接入前端；Windows Dev 专项 PASS（见 12）。新增页面契约或改变命令业务语义需重新评审。
 3. 确认现有 Collab Issue 到 Planning Feature 的转化/回链语义，避免同一需求双重维护。
-4. 确认功能级验收记录是否复用任务级人工验收记录，还是未来需要独立的功能验收聚合。
+4. 确认功能级验收记录是否复用任务级人工验收记录，还是未来需要独立的功能验收聚合（P3）。
 5. 确认 D1、Project Management、Collab Center、Visual Workbench 的 UI 归属。
 6. 用户批准后，才把 Proposed 规范提升为 Active，并按 ADR 规则记录重大数据模型决策。

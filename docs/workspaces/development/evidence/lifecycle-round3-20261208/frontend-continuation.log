@@ -1,0 +1,365 @@
+HEAD=c2c4d77061d13dc71c4ba10ab1bc53fc4bd22484
+COMMAND=npm test -- --maxWorkers=1 src/workbench/creative/development/lifecycle src/workbench/creative/development/projectSwitchIsolation.test.tsx
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=1 src/workbench/creative/development/lifecycle src/workbench/creative/development/projectSwitchIsolation.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/workbench/creative/development/projectSwitchIsolation.test.tsx (7 tests) 991ms
+ ✓ src/workbench/creative/development/lifecycle/LifecycleWorkspace.test.tsx (13 tests) 4052ms
+   ✓ 研发工作项真实工作区用户路径 > 从需求直接查看影响 Bug 再返回来源，列表与看板均展示影响范围  484ms
+   ✓ 研发工作项真实工作区用户路径 > 同设备按项目和视图恢复搜索与列表滚动，损坏的偏好回到默认值  372ms
+   ✓ 研发工作项真实工作区用户路径 > 沿关系进入同名对象后能按引用返回原需求，并保留原选择和搜索  412ms
+   ✓ 研发工作项真实工作区用户路径 > 新建需求显式传入用户所选计划，成功后重新读取列表和当前对象详情  446ms
+   ✓ 研发工作项真实工作区用户路径 > 无右栏宿主时选中对象仍出现详情，完整详情关闭后可返回并恢复焦点  347ms
+   ✓ 研发工作项真实工作区用户路径 > 看板修复动作先收集说明并确认，专门 IPC 使用新读取的 revision；失败保留原列和输入  717ms
+   ✓ 研发工作项真实工作区用户路径 > 看板动作确认成功后重读权威状态，关闭动作表单且不会再次自动弹出  412ms
+ ✓ src/workbench/creative/development/lifecycle/LifecycleDelivery.test.tsx (7 tests) 3261ms
+   ✓ 真实排期、人工验收与版本事实 > 质量页缺证据时仍可如实登记阻塞，必填快照和说明，不会伪造通过  685ms
+   ✓ 真实排期、人工验收与版本事实 > 人工通过必须明确绑定可读证据，历史证据优先展示保存时标题  457ms
+   ✓ 真实排期、人工验收与版本事实 > 同名标准保留各自输入，代码探测仅显式执行，范围变更后保留草稿并重新核对  1064ms
+   ✓ 真实排期、人工验收与版本事实 > 版本快照可追溯，登记发布先确认实际目标/方式/证据再发专门命令  718ms
+ ✓ src/workbench/creative/development/lifecycle/LifecycleEvidenceDetail.test.tsx (17 tests) 2373ms
+   ✓ 证据详情与来源上下文 > 按项目与精确引用读取，正文安全显示，关闭恢复原入口焦点  320ms
+   ✓ 证据详情与来源上下文 > 逐条验收的每项所选证据可独立回看，返回保留备注、快照、结论与选择  696ms
+ ✓ src/workbench/creative/development/lifecycle/LifecyclePlanFlow.test.tsx (3 tests) 2196ms
+   ✓ 输入到方案和验证的可达路径 > 技术债也可添加独立验证记录，按来源 revision 写入并保留普通需求字段  841ms
+   ✓ 输入到方案和验证的可达路径 > 需求可创建研发方案并直接进入其详情，再编辑解决方案与任务草案  824ms
+   ✓ 输入到方案和验证的可达路径 > 版本回流需求可精确打开旧来源版本并返回原需求详情  529ms
+ ✓ src/workbench/creative/development/lifecycle/LifecycleDispositions.test.tsx (5 tests) 1784ms
+   ✓ 人工处置与失败回归恢复 > close 先收集具体理由，再发专门动作  489ms
+   ✓ 人工处置与失败回归恢复 > reopen 先收集具体理由，再发专门动作  311ms
+   ✓ 人工处置与失败回归恢复 > 重新打开遇到版本冲突保留回归说明，读取最新版本后使用新 revision  311ms
+   ✓ 人工处置与失败回归恢复 > 重复关系必须选择具体同计划目标并带双端 revision，不会提交通用状态修改  406ms
+ ✓ src/workbench/creative/development/lifecycle/LifecycleReleaseCandidates.test.tsx (2 tests) 1706ms
+   ✓ 版本清单完整候选查询与稳定选择 > 跨服务端分页、不同搜索和类型保留已选对象，按 kind 与稳定 ID 反选和提交  1482ms
+ ✓ src/workbench/creative/development/lifecycle/LifecycleGraphBranches.test.tsx (2 tests) 1242ms
+   ✓ 关系图按分支操作 > 工具条用键盘展开/收起，共享节点直到最后来源收起才隐藏且不重复读取二跳  919ms
+   ✓ 关系图按分支操作 > 分支读取失败可重试并保留返回列表入口  322ms
+ ✓ src/workbench/creative/development/lifecycle/LifecycleViews.test.tsx (17 tests) 1024ms
+ ✓ src/workbench/creative/development/lifecycle/LifecycleVisualViews.test.tsx (4 tests) 803ms
+   ✓ 关系图筛选与路线图信息层次 > 图类型筛选只影响已加载对象，保留中心并提供无结果恢复  514ms
+ ✓ src/workbench/creative/development/lifecycle/LifecycleSnapshotSource.test.tsx (23 tests) 1049ms
+   ✓ 版本快照到真实原对象 > 从已展开的版本范围打开当前功能后返回同一快照和触发按钮  325ms
+ ✓ src/workbench/creative/development/lifecycle/LifecycleTrace.test.tsx (5 tests) 701ms
+   ✓ 真实追溯与清单导入 > 局部关系图沿用筛选和一跳上限，可点真实节点且派生边不能解除  308ms
+ ❯ src/workbench/creative/development/lifecycle/LifecyclePlanningTask.test.tsx (19 tests | 1 failed) 1738ms
+   ✓ 研发统一详情 > 提交 Feature 的已变字段和 revision，冲突后保留输入并读取新 revision 237ms
+   ✓ 研发统一详情 > 功能可前往原规划，归档标记为 false 时仍保留正确的编辑权限 11ms
+   ✓ 研发统一详情 > 功能可前往原规划，归档标记为 true 时仍保留正确的编辑权限 9ms
+   ✓ 研发统一详情 > 归档任务显示只读来源；读取失败可重试，不进入可写抽屉 39ms
+   ✓ 研发统一详情 > 冲突刷新不能把同一 ID 的另一计划当作当前来源 65ms
+   ✓ 研发统一详情 > 任务只提交完成目标态，不直接改变卡片，也不伪造 doing 15ms
+   ✓ 全局 Task 的生命周期详情与 IPC 边界 > 只显示项目会话计数 undefined，不回退到全局计数 5ms
+   ✓ 全局 Task 的生命周期详情与 IPC 边界 > 只显示项目会话计数 2，不回退到全局计数 4ms
+   ✓ 全局 Task 的生命周期详情与 IPC 边界 > 完成当前期次只提交一次；确认结果前不发布变更，也不把卡片改为完成 21ms
+   ✓ 全局 Task 的生命周期详情与 IPC 边界 > 重复任务当前期次已变化时，即使仍是待办也不能沿用旧确认 46ms
+   × 全局 Task 的生命周期详情与 IPC 边界 > 重复规则切换后不沿用旧确认（原本重复：true） 1047ms
+     → Unable to find an element with the text: /任务状态或期次已更新/. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+[36m<div[39m
+  [33maria-label[39m=[32m"完成任务"[39m
+  [33maria-modal[39m=[32m"true"[39m
+  [33mclass[39m=[32m"ui-dialog size-md "[39m
+  [33mrole[39m=[32m"dialog"[39m
+  [33mtabindex[39m=[32m"-1"[39m
+[36m>[39m
+  [36m<header[39m
+    [33mclass[39m=[32m"ui-dialog-head"[39m
+  [36m>[39m
+    [36m<span[39m
+      [33mclass[39m=[32m"ui-dialog-title"[39m
+    [36m>[39m
+      [0m完成任务[0m
+    [36m</span>[39m
+    [36m<button[39m
+      [33maria-label[39m=[32m"关闭"[39m
+      [33mclass[39m=[32m"icon-btn sm"[39m
+      [33mtype[39m=[32m"button"[39m
+    [36m>[39m
+      [36m<svg[39m
+        [33mclass[39m=[32m"lucide lucide-x"[39m
+        [33mfill[39m=[32m"none"[39m
+        [33mheight[39m=[32m"14"[39m
+        [33mstroke[39m=[32m"currentColor"[39m
+        [33mstroke-linecap[39m=[32m"round"[39m
+        [33mstroke-linejoin[39m=[32m"round"[39m
+        [33mstroke-width[39m=[32m"2"[39m
+        [33mviewBox[39m=[32m"0 0 24 24"[39m
+        [33mwidth[39m=[32m"14"[39m
+        [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+      [36m>[39m
+        [36m<path[39m
+          [33md[39m=[32m"M18 6 6 18"[39m
+        [36m/>[39m
+        [36m<path[39m
+          [33md[39m=[32m"m6 6 12 12"[39m
+        [36m/>[39m
+      [36m</svg>[39m
+    [36m</button>[39m
+  [36m</header>[39m
+  [36m<div[39m
+    [33mclass[39m=[32m"ui-dialog-body"[39m
+  [36m>[39m
+    [36m<div[39m
+      [33mclass[39m=[32m"collab-create-form"[39m
+    [36m>[39m
+      [36m<p>[39m
+        [0m共享任务[0m
+        [0m · [0m
+        [0m完成任务[0m
+        [0m。这是全局任务，所有项目将看到同一状态。[0m
+      [36m</p>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+  [36m<footer[39m
+    [33mclass[39m=[32m"ui-dialog-foot"[39m
+  [36m>[39m
+    [36m<button[39m
+      [33mclass[39m=[32m"btn primary"[39m
+      [33mtype[39m=[32m"button"[39m
+    [36m>[39m
+      [0m确认[0m
+    [36m</button>[39m
+  [36m</footer>[39m
+[36m</div>[39m
+
+Ignored nodes: comments, script, style
+[36m<div[39m
+  [33maria-label[39m=[32m"完成任务"[39m
+  [33maria-modal[39m=[32m"true"[39m
+  [33mclass[39m=[32m"ui-dialog size-md "[39m
+  [33mrole[39m=[32m"dialog"[39m
+  [33mtabindex[39m=[32m"-1"[39m
+[36m>[39m
+  [36m<header[39m
+    [33mclass[39m=[32m"ui-dialog-head"[39m
+  [36m>[39m
+    [36m<span[39m
+      [33mclass[39m=[32m"ui-dialog-title"[39m
+    [36m>[39m
+      [0m完成任务[0m
+    [36m</span>[39m
+    [36m<button[39m
+      [33maria-label[39m=[32m"关闭"[39m
+      [33mclass[39m=[32m"icon-btn sm"[39m
+      [33mtype[39m=[32m"button"[39m
+    [36m>[39m
+      [36m<svg[39m
+        [33mclass[39m=[32m"lucide lucide-x"[39m
+        [33mfill[39m=[32m"none"[39m
+        [33mheight[39m=[32m"14"[39m
+        [33mstroke[39m=[32m"currentColor"[39m
+        [33mstroke-linecap[39m=[32m"round"[39m
+        [33mstroke-linejoin[39m=[32m"round"[39m
+        [33mstroke-width[39m=[32m"2"[39m
+        [33mviewBox[39m=[32m"0 0 24 24"[39m
+        [33mwidth[39m=[32m"14"[39m
+        [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+      [36m>[39m
+        [36m<path[39m
+          [33md[39m=[32m"M18 6 6 18"[39m
+        [36m/>[39m
+        [36m<path[39m
+          [33md[39m=[32m"m6 6 12 12"[39m
+        [36m/>[39m
+      [36m</svg>[39m
+    [36m</button>[39m
+  [36m</header>[39m
+  [36m<div[39m
+    [33mclass[39m=[32m"ui-dialog-body"[39m
+  [36m>[39m
+    [36m<div[39m
+      [33mclass[39m=[32m"collab-create-form"[39m
+    [36m>[39m
+      [36m<p>[39m
+        [0m共享任务[0m
+        [0m · [0m
+        [0m完成任务[0m
+        [0m。这是全局任务，所有项目将看到同一状态。[0m
+      [36m</p>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+  [36m<footer[39m
+    [33mclass[39m=[32m"ui-dialog-foot"[39m
+  [36m>[39m
+    [36m<button[39m
+      [33mclass[39m=[32m"btn primary"[39m
+      [33mtype[39m=[32m"button"[39m
+    [36m>[39m
+      [0m确认[0m
+    [36m</button>[39m
+  [36m</footer>[39m
+[36m</div>[39m
+   ✓ 全局 Task 的生命周期详情与 IPC 边界 > 重复规则切换后不沿用旧确认（原本重复：false） 44ms
+   ✓ 全局 Task 的生命周期详情与 IPC 边界 > 没有领域操作时，不提供状态确认入口 5ms
+   ✓ 全局 Task 的生命周期详情与 IPC 边界 > 真实写入命令只传已修改字段，截止时间按当前时区转换，不覆盖提醒和重复规则 49ms
+   ✓ 全局 Task 的生命周期详情与 IPC 边界 > 清除截止时间写入 null；失败时保留输入，不触发详情刷新 27ms
+   ✓ 全局 Task 的生命周期详情与 IPC 边界 > Task 冲突后保留本地改动与清空操作，仅合并未改字段，再用新 revision 提交 49ms
+   ✓ Task 的日期和详情身份 > 美国东部春季跳时不存在的 02:30 不能悄悄保存为 03:30 19ms
+   ✓ Task 的日期和详情身份 > 同一全局 Task 换到另一个同名计划后不保留旧编辑器，旧写入回执不刷新新详情 32ms
+   ✓ Task 的日期和详情身份 > 已关闭详情的归档 Agent 读取迟到，不能重新打开或替换其他项目详情 14ms
+ ✓ src/workbench/creative/development/lifecycle/graphBranches.test.ts (2 tests) 4ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/workbench/creative/development/lifecycle/LifecyclePlanningTask.test.tsx > 全局 Task 的生命周期详情与 IPC 边界 > 重复规则切换后不沿用旧确认（原本重复：true）
+TestingLibraryElementError: Unable to find an element with the text: /任务状态或期次已更新/. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+<div
+  aria-label="完成任务"
+  aria-modal="true"
+  class="ui-dialog size-md "
+  role="dialog"
+  tabindex="-1"
+>
+  <header
+    class="ui-dialog-head"
+  >
+    <span
+      class="ui-dialog-title"
+    >
+      完成任务
+    </span>
+    <button
+      aria-label="关闭"
+      class="icon-btn sm"
+      type="button"
+    >
+      <svg
+        class="lucide lucide-x"
+        fill="none"
+        height="14"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="2"
+        viewBox="0 0 24 24"
+        width="14"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <path
+          d="M18 6 6 18"
+        />
+        <path
+          d="m6 6 12 12"
+        />
+      </svg>
+    </button>
+  </header>
+  <div
+    class="ui-dialog-body"
+  >
+    <div
+      class="collab-create-form"
+    >
+      <p>
+        共享任务
+         · 
+        完成任务
+        。这是全局任务，所有项目将看到同一状态。
+      </p>
+    </div>
+  </div>
+  <footer
+    class="ui-dialog-foot"
+  >
+    <button
+      class="btn primary"
+      type="button"
+    >
+      确认
+    </button>
+  </footer>
+</div>
+
+Ignored nodes: comments, script, style
+<div
+  aria-label="完成任务"
+  aria-modal="true"
+  class="ui-dialog size-md "
+  role="dialog"
+  tabindex="-1"
+>
+  <header
+    class="ui-dialog-head"
+  >
+    <span
+      class="ui-dialog-title"
+    >
+      完成任务
+    </span>
+    <button
+      aria-label="关闭"
+      class="icon-btn sm"
+      type="button"
+    >
+      <svg
+        class="lucide lucide-x"
+        fill="none"
+        height="14"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="2"
+        viewBox="0 0 24 24"
+        width="14"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <path
+          d="M18 6 6 18"
+        />
+        <path
+          d="m6 6 12 12"
+        />
+      </svg>
+    </button>
+  </header>
+  <div
+    class="ui-dialog-body"
+  >
+    <div
+      class="collab-create-form"
+    >
+      <p>
+        共享任务
+         · 
+        完成任务
+        。这是全局任务，所有项目将看到同一状态。
+      </p>
+    </div>
+  </div>
+  <footer
+    class="ui-dialog-foot"
+  >
+    <button
+      class="btn primary"
+      type="button"
+    >
+      确认
+    </button>
+  </footer>
+</div>
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/workbench/creative/development/lifecycle/LifecyclePlanningTask.test.tsx:201:18
+    199|     fireEvent.click(dialog.getByRole("button", { name: "确认" }));
+    200|     fireEvent.click(await dialog.findByRole("button", { name: "读取最新版本并…
+    201|     await dialog.findByText(/任务状态或期次已更新/);
+       |                  ^
+    202|     const confirm = dialog.getByRole("button", { name: "确认" }) as HTML…
+    203|     expect(confirm.disabled).toBe(true);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 13 passed (14)
+      Tests  1 failed | 125 passed (126)
+   Start at  09:16:54
+   Duration  58.35s (transform 1.52s, setup 151ms, collect 12.98s, tests 22.92s, environment 18.65s, prepare 1.31s)
+
+VITEST_EXIT=1

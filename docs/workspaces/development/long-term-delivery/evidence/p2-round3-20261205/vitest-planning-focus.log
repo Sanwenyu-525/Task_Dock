@@ -1,0 +1,11 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/components/roadmap/PlanningWorkspace.focus.test.tsx [2m([22m[2m32 tests[22m[2m)[22m[33m 2835[2mms[22m[39m
+   [33m[2m✓[22m[39m PlanningWorkspace 精确定位意图（roadmapFocus）[2m > [22m定位功能成功：切换项目根 → 解析计划 → 打开功能视图并聚焦 [33m 444[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m32 passed[39m[22m[90m (32)[39m
+[2m   Start at [22m 18:40:10
+[2m   Duration [22m 15.55s[2m (transform 1.81s, setup 31ms, collect 5.61s, tests 2.84s, environment 2.55s, prepare 270ms)[22m
+

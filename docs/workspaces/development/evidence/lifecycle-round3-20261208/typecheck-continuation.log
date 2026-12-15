@@ -1,0 +1,8 @@
+HEAD=c2c4d77061d13dc71c4ba10ab1bc53fc4bd22484
+COMMAND=npm run typecheck
+
+> task-dock@0.5.0 typecheck
+> tsc --noEmit
+
+src/components/component-library/preview/adapters/FilePaneMenuAdapter.tsx(29,5): error TS2741: Property 'undoDelete' is missing in type '{ open: () => void; openWith: () => void; preview: () => void; clipboard: (mode: "copy" | "cut") => void; exportSystem: () => void; copyText: (text: string) => void; transfer: (effect: "copy" | "move") => void; ... 13 more ...; patchTab: (patch: Partial<...>) => void; }' but required in type 'FileMenuActions'.
+TSC_EXIT=2

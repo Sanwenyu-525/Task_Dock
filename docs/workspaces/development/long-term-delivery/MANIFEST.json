@@ -1,15 +1,21 @@
 {
   "package": "Task Dock 长期研发需求管理与交付闭环",
-  "generated_on": "2026-12-04",
+  "generated_on": "2026-12-05",
   "source_baseline": "main@02746a29171abef08c15fdfe4ff0184316e2537a",
-  "source_scope": "Latest review HEAD plus round-one working tree changes; unrelated commits since audit start do not enter this topic.",
+  "source_scope": "Latest review HEAD plus round-one and round-three working tree changes; unrelated commits since audit start do not enter this topic.",
   "document_lifecycle": "Proposed",
   "implementation": {
     "v124_backend": "implemented",
-    "p2_frontend": "planned",
-    "delivery_loop": "partial"
+    "p2_frontend": "implemented",
+    "p2_windows_dev": "pass",
+    "p2_round3_transaction": "implemented",
+    "p2_round3_navigation": "implemented",
+    "p2_round3_windows_dev": "environment_blocked",
+    "delivery_loop": "partial",
+    "agent_build_test_manual": "planned",
+    "release": "unverified"
   },
-  "verification_evidence": "本轮独立验收报告记录实际证据；MANIFEST 不预登记测试或正式验收通过。",
+  "verification_evidence": "P2 Windows Dev 专项在此前窗口已 PASS，证据见 12-P2双向追溯验收报告.md 第 71–85 行（仓库内，不在本包清单）；第一轮结论保持历史范围。第三轮整改的前端/Rust 定向命令与退出码见该报告 §15，其中 Windows Dev 复跑因并行任务编译错误记为 ENVIRONMENT BLOCKED（§15.7），不以旧窗口证据替代。MANIFEST 不把 P3 或正式 Release 预登记为通过。",
   "acceptance_conclusion": "NOT_ASSESSED",
   "archive": "Task-Dock-long-term-delivery.zip",
   "entry_root": "docs/workspaces/development/long-term-delivery/",

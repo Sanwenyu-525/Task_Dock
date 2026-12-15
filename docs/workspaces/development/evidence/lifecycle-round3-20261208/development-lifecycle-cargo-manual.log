@@ -1,0 +1,34 @@
+COMMAND: npm run cargo -- test --test development_lifecycle --jobs 1
+2026-12-08T00:38:27.5402834Z Preflight: 3 compiler processes, 798484 KiB free.
+2026-12-08T00:38:43.1842440Z Preflight: 3 compiler processes, 593396 KiB free.
+2026-12-08T00:38:58.8471390Z Preflight: 3 compiler processes, 355172 KiB free.
+2026-12-08T00:39:14.4961332Z Preflight: 3 compiler processes, 296576 KiB free.
+2026-12-08T00:39:30.1264047Z Preflight: 3 compiler processes, 266388 KiB free.
+2026-12-08T00:39:45.7799347Z Preflight: 3 compiler processes, 637332 KiB free.
+2026-12-08T00:40:01.4502001Z Preflight: 3 compiler processes, 273788 KiB free.
+2026-12-08T00:40:17.0783858Z Preflight: 3 compiler processes, 550228 KiB free.
+2026-12-08T00:40:32.7910360Z Preflight: 3 compiler processes, 1003024 KiB free.
+2026-12-08T00:40:48.6197088Z Preflight: 3 compiler processes, 605912 KiB free.
+2026-12-08T00:41:04.3266269Z Preflight: 3 compiler processes, 1849252 KiB free.
+2026-12-08T00:41:20.0032250Z Preflight: 3 compiler processes, 610476 KiB free.
+2026-12-08T00:41:35.6583817Z Preflight: 3 compiler processes, 780656 KiB free.
+2026-12-08T00:41:51.3623467Z Preflight: 3 compiler processes, 466724 KiB free.
+2026-12-08T00:42:07.0526876Z Preflight: 3 compiler processes, 608572 KiB free.
+2026-12-08T00:42:22.7462888Z Preflight: 3 compiler processes, 1129816 KiB free.
+2026-12-08T00:42:38.4552150Z Preflight: 3 compiler processes, 1352548 KiB free.
+2026-12-08T00:42:54.1247815Z Preflight: 3 compiler processes, 1739084 KiB free.
+2026-12-08T00:43:09.9576011Z Preflight: 3 compiler processes, 742616 KiB free.
+2026-12-08T00:43:25.8486567Z Preflight: 3 compiler processes, 322040 KiB free.
+2026-12-08T00:43:41.5069485Z Preflight: 3 compiler processes, 2016804 KiB free.
+2026-12-08T00:43:57.1315682Z Preflight: 3 compiler processes, 1888540 KiB free.
+2026-12-08T00:44:12.7827522Z Preflight: 3 compiler processes, 683548 KiB free.
+2026-12-08T00:44:28.4346644Z Preflight: 3 compiler processes, 1061220 KiB free.
+2026-12-08T00:44:44.0602338Z Preflight: 3 compiler processes, 980600 KiB free.
+2026-12-08T00:44:59.8819952Z Preflight: 3 compiler processes, 514196 KiB free.
+2026-12-08T00:45:15.5068291Z Preflight: 3 compiler processes, 2572832 KiB free.
+2026-12-08T00:45:31.1415229Z Preflight: 3 compiler processes, 2182316 KiB free.
+2026-12-08T00:45:46.7870039Z Preflight: 3 compiler processes, 2198928 KiB free.
+2026-12-08T00:46:02.4746913Z Preflight: 3 compiler processes, 1957292 KiB free.
+2026-12-08T00:46:18.0991242Z Preflight: 3 compiler processes, 2567232 KiB free.
+2026-12-08T00:46:33.8406716Z Preflight: 2 compiler processes, 1723240 KiB free.
+NOT_RUN: wait expired before compiler and memory were available.

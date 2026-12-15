@@ -1,0 +1,13 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/lib/errors.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m src/i18n/errors.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/components/roadmap/FeatureTaskLinks.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 758[2mms[22m[39m
+ [32m✓[39m src/workbench/ProjectTaskLinksPanel.test.tsx [2m([22m[2m23 tests[22m[2m)[22m[33m 906[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m4 passed[39m[22m[90m (4)[39m
+[2m      Tests [22m [1m[32m49 passed[39m[22m[90m (49)[39m
+[2m   Start at [22m 19:18:07
+[2m   Duration [22m 7.70s[2m (transform 1.85s, setup 121ms, collect 8.79s, tests 1.68s, environment 5.99s, prepare 891ms)[22m
+

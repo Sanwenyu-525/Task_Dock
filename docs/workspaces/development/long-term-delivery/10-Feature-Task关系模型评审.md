@@ -1,13 +1,13 @@
 # 10 · Feature-Task 关系模型评审（迁移归属与删除语义）
 
 > 文档生命周期：Proposed
-> 五维状态：A `Proposed`；B 非 ADR，不登记；C v124 后端 implemented；前端 planned；D 历史 test_covered/test_executed 见 §14；不冒充当前执行；E `NOT_ASSESSED`（本规范不签署验收）。
+> 五维状态：A `Proposed`；B 非 ADR，不登记；C v124 后端 implemented；P2 前端 implemented；第三轮事务/导航整改 implemented；D 历史 test_covered/test_executed 见 §14，P2 Windows Dev 专项 PASS 见 12；不冒充当前执行；E `NOT_ASSESSED`（本规范不签署验收）。
 > 文档类型：Contract / Architecture Review
 > 责任模块：Planning / Project Workspace
 > 维护角色：Architecture Governance Maintainer
-> 最后更新：2026-12-04
-> 最后源码核对：2026-12-04
-> 核对基准：`main@02746a2` + 本轮增量（开工基线 `main@ec779f3`；期间其他提交未改本专题代码）
+> 最后更新：2026-12-05
+> 最后源码核对：2026-12-05
+> 核对基准：`main@02746a2` + 第一轮/第三轮工作区增量（开工基线 `main@ec779f3`；期间其他提交未改本专题代码）
 > 适用范围：Desktop / Shared / Agent
 > 事实依据：`db/migrations.rs`、`db/migrations/part_01.rs`、`db/migrations/part_02.rs`、`db/migrations/part_03.rs`、`project_hub/schema.rs`、`project_hub/service/projects.rs`、`commands/planning/features.rs`、`commands/project_workspace/items.rs`、`commands/tasks/*.rs`、`collab/visual_links.rs`、`collab/schema.rs`、`commands/backup/schema.rs`、`commands/backup/tests/part_04.rs`
 > 替代关系：无；本文保存 [02-领域模型与数据关系.md](02-领域模型与数据关系.md) §5 方案评审与实现演进，不改变文档 `Proposed` 状态；该表的后端实现状态独立为 `implemented`
@@ -16,8 +16,9 @@
 ---
 
 - **初始评审（2026-12-03，`main@269c269`）**：仅调查和设计，无代码改动、无测试执行。
-- **后端实施（`c997a26`）**：P1 后端已实现，历史测试见 §14；前端未接入。
-- **首轮验收整改（2026-12-04，见页首核对基准）**：恢复顺序和最后项目任务来源保护；本轮测试与最终结论由独立报告登记。P2 前端不在本轮。
+- **后端实施（`c997a26`）**：P1 后端已实现，历史测试见 §14；当时前端未接入。
+- **首轮验收整改（2026-12-04）**：恢复顺序和最后项目任务来源保护；本轮测试与最终结论由独立报告登记。当时 P2 前端不在本轮。
+- **P2 双向 UI 与第三轮整改（2026-12-05）**：P2 前端 implemented，Windows Dev 专项 PASS（12）；第三轮只修事务边界、导航回退与稳定错误码，见 §16。
 
 ## 1. 结论摘要（历史评审建议）
 
@@ -230,4 +231,60 @@ Vitest（建议挂在现有 Feature 详情测试旁）：
 
 - 修复范围：v124 完整/快速备份恢复遵循真实父表拓扑；移动实际遍历顺序：扩展阶段先恢复 workspace_projects，随后恢复规划父表；planning_feature_task_links 紧随 workspace_task_links。基础 tasks 早于扩展阶段。策略顺序为 workspace_projects = 145、planning_feature_task_links = 452，关系声明 workspace_projects、planning_features、tasks 三项依赖。同步纠正关联影响的剪贴板项目关系和 MCP 授权依赖，确保全表顺序一致；不是只改元数据序号。恢复验证必须含非空关系数据、字段、数量与 SQLite 外键检查，以及无 v124 表的旧备份。专项测试在 commands/backup/tests/restore_order.rs，另以迁移后的 SQLite 外键元数据校验实际遍历、策略顺序与顺序值唯一性。
 - 解除范围：同一事务检查最后一个有效项目任务来源；仍有关联则返回 `Validation`，不删除 Feature 关系；存在合法保留来源时允许解除。阶段、里程碑删除的任务保留与项目级联保持原义。
-- 维度 C：P1 后端 `implemented`，P2 前端 `planned`。维度 D/E：本规范不宣称本轮测试或正式验收通过，独立报告应附命令、退出码和未覆盖项。
+- 维度 C：第一轮时点 P1 后端 `implemented`，P2 前端 `planned`；2026-12-05 P2 已 `implemented`（见 §16）。维度 D/E：本规范不宣称本轮测试或正式验收通过，独立报告应附命令、退出码和未覆盖项。
+
+## 16. P2 实现与第三轮定点整改（2026-12-05）
+
+### 16.1 P2 已实现范围（事实）
+
+- 前端 Bridge：`src/lib/featureTaskLinks.ts` 只封装四个既有 IPC，不新增命令、不本地缓存关系。
+- Feature 详情：`PlanningFeatureCard` → `FeatureTaskLinks`，按 `implements` / `tests` / `supports` 分组；
+  区分空态、读取失败、归档只读；写操作走真实 IPC。
+- Task 抽屉：`TaskContextDrawer` → `TaskFeatureLinks`，按当前项目根反查关系，可跳 Feature 详情。
+- 项目任务关联：`ProjectTaskLinksPanel` 解除最后一个项目来源被阻塞时，展示只读恢复入口。
+
+### 16.2 事务边界（问题一）
+
+- `commands/project_workspace/items.rs::workspace_task_link_add_impl` 由 `db.with_conn` 改为
+  `db.with_transaction`：归档状态检查、任务存在检查和 `INSERT OR IGNORE` 在同一个
+  `BEGIN IMMEDIATE` 写事务内完成。
+- 保留 `workspace_task_link_add_tx`。桌面 IPC、Agent（`agent_access`）、MCP（`mcp/task_tools.rs`）、
+  Collab（`collab/plan.rs`）都只在最外层开启一次事务，没有重复 BEGIN；`_tx` 供这些调用者复用。
+- 幂等语义、`NotFound`、`Validation` 文案不变；归档拒绝仍是校验错误。
+- 并发证据：独立 SQLite 连接先持写锁归档，新增拿到锁后读到 `archived` 并拒绝，不产生“归档后新增”的关系行。
+
+### 16.3 导航失败隔离状态图（问题二）
+
+```text
+roadmapFocusRequest(B, planId=X)
+  └─ 记录代际 seq → selectProject(B) → waitForProjectContext(B)
+       ├─ X 在列表中且 workspace_project_id=B
+       │    └─ selectPlan(X)（允许非激活计划；不写项目 active_plan_id）→ 定位对象
+       └─ X 缺失/已删除/跨项目/列表读取失败
+            ├─ 清理无法证明属于 B 的 activePlanId（只清 UI 选中态）
+            ├─ 读 B 权威快照 projectHubGetProject(B).planId
+            │    ├─ 有合法 active → selectPlan + 功能视图（警告：已回退）
+            │    ├─ 无计划 → no-plan 空态（activePlanId=null）
+            │    └─ 读取失败 → error 错误态（activePlanId=null）
+            └─ 用户在等待期间再次切项目/发起新定位
+                 └─ 代际不匹配：迟到快照与选择结果丢弃，并回收本次回退写入的选中计划
+```
+
+结论：失败路径不再以“activePlanId 是否为空”作为唯一回退条件，而是先判断归属；任何失败都不会保留
+上一个项目的 Feature。
+
+### 16.4 稳定业务错误码（问题三）
+
+- 后端新增 `AppError::TaskLinkBlockedByFeature`，序列化 `code=TASK_LINK_BLOCKED_BY_FEATURE`、
+  `category=validation`、`retryable=false`；中文文案保持“此任务仍关联本项目的功能…请先解除对应功能关联”。
+- Agent/REST 通道仍映射 `VALIDATION`，不扩大外部契约；其他解除失败场景的 `code` 不变。
+- 前端 `src/lib/errors.ts`、`src/i18n/errors.ts` 与两份 locale 登记该码；工作空间上下文新增
+  `actionErrorCode`（仅写失败、仅 `errorScope=write` 暴露）；`ProjectTaskLinksPanel` 只按码展示
+  「查看阻塞的关联功能」。
+- 阻塞恢复入口不自动删除 Feature 关系，也不自动重试原始解除操作。
+
+### 16.5 未解决
+
+- P3 Feature 级 Agent / Build / 测试 / 人工验收聚合仍为 `planned`。
+- 正式 Release 未验证；12 个备份基线缺项保持原记录，不在本轮重构备份系统。
+- Collab Issue → Planning Feature 的转化/回链语义仍需按 §11 D4 后续评审。
