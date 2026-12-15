@@ -14,6 +14,7 @@ const mobileSyncStatus = vi.fn();
 const mobileFileList = vi.fn();
 const projectHubListProjects = vi.fn();
 const openProjectWorkspaceWindow = vi.fn();
+const openWorkbench = vi.fn();
 
 vi.mock("../../lib/bridge", () => ({
   mobileSyncStatus: () => mobileSyncStatus(),
@@ -21,6 +22,9 @@ vi.mock("../../lib/bridge", () => ({
   projectHubListProjects: () => projectHubListProjects(),
   openProjectWorkspaceWindow: (input?: { projectId?: string | null }) =>
     openProjectWorkspaceWindow(input),
+}));
+vi.mock("../../lib/workbenchNav", () => ({
+  openWorkbench: (...a: unknown[]) => openWorkbench(...a),
 }));
 
 import MobileLite from "./MobileLite";
@@ -108,6 +112,12 @@ const PROJECTS = [
     createdAt: "2026-11-02T00:00:00Z",
     updatedAt: "2026-12-13T00:00:00Z",
     revision: 1,
+    phaseCount: 2,
+    taskCount: 10,
+    completedTaskCount: 3,
+    capabilityCount: 4,
+    capabilityGapCount: 1,
+    deliverableCount: 1,
   },
 ];
 
@@ -117,6 +127,7 @@ beforeEach(() => {
   mobileFileList.mockReset().mockResolvedValue(FILES);
   projectHubListProjects.mockReset().mockResolvedValue(PROJECTS);
   openProjectWorkspaceWindow.mockReset().mockResolvedValue({ opened: true, projectId: "p1", requestId: 1 });
+  openWorkbench.mockReset().mockResolvedValue({ ok: true, status: "succeeded", error: null });
 });
 
 describe("MobileLite（胶囊内的手机互传面板）", () => {
@@ -169,5 +180,61 @@ describe("WorkspaceLite（胶囊内的工作空间面板）", () => {
     render(<WorkspaceLite />);
     await waitFor(() => expect(screen.getByText("项目列表读取失败")).toBeTruthy());
     expect(screen.queryByText("还没有项目")).toBeNull();
+  });
+});
+
+describe("WorkspaceLite 摘要与新建项目入口", () => {
+  it("摘要只展示真实任务/阶段/能力缺口计数，不出现百分比或当前阶段", async () => {
+    render(<WorkspaceLite />);
+    await waitFor(() => expect(screen.getByText("Everrealm")).toBeTruthy());
+    expect(screen.getByText("任务 3/10 · 阶段 2 · 能力缺口 1")).toBeTruthy();
+    // p1 没有任务/阶段字段 → 回落原有「类型 · 日期」，不写假 0
+    expect(screen.getByText("novel · 2026-12-10")).toBeTruthy();
+    expect(screen.queryByText(/%/)).toBeNull();
+    expect(screen.queryByText(/当前阶段/)).toBeNull();
+  });
+
+  it("刷新失败保留旧项目行并顶部提示过期，不再同时显示错误空态", async () => {
+    render(<WorkspaceLite />);
+    await waitFor(() => expect(screen.getByText("Everrealm")).toBeTruthy());
+    projectHubListProjects.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "刷新项目列表" }));
+    });
+    expect(await screen.findByText("刷新失败，显示的是上次结果")).toBeTruthy();
+    expect(screen.getByText("Everrealm")).toBeTruthy();
+    expect(screen.queryByText("项目列表读取失败")).toBeNull();
+  });
+
+  it("新建项目入口只发 workspace + new-project 导航意图，不调项目创建接口", async () => {
+    render(<WorkspaceLite />);
+    await waitFor(() => expect(screen.getByText("Everrealm")).toBeTruthy());
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "新建项目" }));
+    });
+    expect(openWorkbench).toHaveBeenCalledWith({ tab: "workspace", sub: "new-project" });
+    expect(projectHubListProjects).toHaveBeenCalledTimes(1);
+  });
+
+  it("空列表：空态主操作与页头都提供新建项目入口", async () => {
+    projectHubListProjects.mockResolvedValueOnce([]);
+    render(<WorkspaceLite />);
+    await screen.findByText("还没有项目");
+    const buttons = screen.getAllByRole("button", { name: "新建项目" });
+    expect(buttons.length).toBeGreaterThanOrEqual(2);
+    await act(async () => {
+      fireEvent.click(buttons[buttons.length - 1]);
+    });
+    expect(openWorkbench).toHaveBeenCalledWith({ tab: "workspace", sub: "new-project" });
+  });
+
+  it("导航失败如实提示，不宣称已打开新建框", async () => {
+    openWorkbench.mockResolvedValueOnce({ ok: false, status: "failed", error: "草稿未保存" });
+    render(<WorkspaceLite />);
+    await waitFor(() => expect(screen.getByText("Everrealm")).toBeTruthy());
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "新建项目" }));
+    });
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("草稿未保存"));
   });
 });

@@ -13705,6 +13705,10 @@ code {
   .cap-fs-entry { padding-left: var(--space-2); padding-right: var(--space-2); }
 }
 
+
+/* ── 胶囊 · 工作空间：项目摘要（2026-12-15）────────────────────── */
+.cap-ws-summary { direction: ltr; }
+
 } /* @layer base（2474 处重新开启，覆盖到胶囊面板段落结束） */
 
 /* ═══ 规划中（FeatureRoadmapPanel，v0.7）═══

@@ -119,6 +119,13 @@ export const messages = {
   "capsule.workspace.opening": "正在打开…",
   "capsule.workspace.openFailed": "工作空间窗口没有打开",
   "capsule.workspace.footNote": "点项目开它的窗口",
+  "capsule.workspace.footEmpty": "项目创建与编辑在完整工作台",
+  "capsule.workspace.newProject": "新建项目",
+  "capsule.workspace.createOpenFailed": "无法打开新建项目，请重试",
+  "capsule.workspace.staleText": "刷新失败，显示的是上次结果",
+  "capsule.workspace.taskSummary": "任务 {done}/{total}",
+  "capsule.workspace.phaseSummary": "阶段 {count}",
+  "capsule.workspace.gapSummary": "能力缺口 {count}",
   // 工具面板宽度拖拽手柄（280–480 CSS px）
   "capsule.resizeAria": "调整工具面板宽度",
   "capsule.resizeTip": "拖动调整面板宽度，双击恢复默认",
