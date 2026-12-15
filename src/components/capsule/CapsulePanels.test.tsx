@@ -1629,7 +1629,11 @@ describe("应用面板", () => {
       targetsLoaded: true,
     });
     render(<AppsLite />);
-    expect(screen.getByText("网址 / 文件夹 / 文件")).toBeTruthy();
+    // 按类型分区（2026-12-14）：不再是一条混合的「网址 / 文件夹 / 文件」，
+    // 每个分区用自己的类型名做小标题。
+    expect(screen.getByText("网址")).toBeTruthy();
+    expect(screen.getByText("目录")).toBeTruthy();
+    expect(screen.getByText("文件")).toBeTruthy();
     for (let i = 0; i < 6; i += 1) {
       expect(screen.getByRole("button", { name: `打开 站点${i}` })).toBeTruthy();
     }
@@ -1655,7 +1659,7 @@ describe("应用面板", () => {
     // 普通应用网格：启动语义
     expect(screen.getByRole("button", { name: "启动 Obsidian" })).toBeTruthy();
     // 网址/文件夹单独分区：打开语义，不进入 4 列应用网格
-    expect(screen.getByText("网址 / 文件夹 / 文件")).toBeTruthy();
+    expect(screen.getByText("网址")).toBeTruthy();
     expect(screen.getByRole("button", { name: "打开 项目官网" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "启动 项目官网" })).toBeNull();
     expect(screen.queryByText("Agent 会话")).toBeNull();

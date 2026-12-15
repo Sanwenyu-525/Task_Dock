@@ -34,7 +34,7 @@ export default function MinimalView() {
       <button
         className="minimal-count"
         onClick={() => { setTab("tasks"); applyMode("full"); }}
-        title={t("minimal.switchToFull")}
+        data-tip={t("minimal.switchToFull")}
       >
         <span className="minimal-number">{stats?.pending ?? "—"}</span>
         <span className="minimal-label">{t("minimal.pending")}</span>
@@ -55,7 +55,7 @@ export default function MinimalView() {
       <button
         className={`minimal-agent state-${live.worst}`}
         onClick={() => { setTab("agents"); applyMode("full"); }}
-        title={t("minimal.agentStatusTip")}
+        data-tip={t("minimal.agentStatusTip")}
       >
         <span className={`minimal-agent-dot state-${live.worst}`} />
         <span>{agentSummary}</span>

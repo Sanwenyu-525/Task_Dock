@@ -5,7 +5,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { StoreApi } from "zustand";
 import { useStore } from "zustand";
-import { Loader2, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { errorMessage } from "../../lib/errors";
 import { formatBytes } from "../../lib/clipboardUi";
 import type { ShelfDedupGroup, ShelfDedupReport } from "../../lib/contracts/models";
@@ -79,7 +80,7 @@ export default function ShelfDuplicateDialog({
       <div className="shelf-dedup">
         {busy && (
           <p className="shelf-links-status" role="status">
-            <Loader2 size={14} className="spin" aria-hidden="true" /> 正在计算内容指纹…
+            <Spinner size={14} aria-hidden="true" /> 正在计算内容指纹…
           </p>
         )}
         {error && (

@@ -426,8 +426,26 @@ describe("出版与交付面板", () => {
 
     const readiness = screen.getByTestId("publish-readiness");
     await waitFor(() => {
-      expect(within(readiness).getAllByText("已完成")).toHaveLength(5);
+      expect(within(readiness).getAllByText("已完成")).toHaveLength(4);
     });
+    expect(within(readiness).getAllByText("未接入")).toHaveLength(3);
+  });
+
+  it("切换到没有快照的章节只改变版本管理，不改变全书出版准备进度", async () => {
+    api.novelManuscriptRevisionList.mockImplementation(async (_projectId, chapterId) => ({
+      revisions: chapterId === "ch-b" ? [revision] : [],
+    }));
+    renderPanel();
+    const readiness = await screen.findByTestId("publish-readiness");
+    const versions = await screen.findByTestId("publish-versions");
+    const summary = "已接入的出版检查项 4 / 4 完成；未接入的检查项不计入进度。";
+    expect(await within(versions).findByText("v12 · 定稿前自检")).toBeTruthy();
+    expect(await within(readiness).findByText(summary)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /开学的风/ }));
+    expect(await within(versions).findByText("当前章节暂无版本快照")).toBeTruthy();
+    expect(within(versions).queryByText("v12 · 定稿前自检")).toBeNull();
+    expect(within(readiness).getByText(summary)).toBeTruthy();
+    expect(within(readiness).queryByText("存在版本快照")).toBeNull();
     expect(within(readiness).getAllByText("未接入")).toHaveLength(3);
   });
 
@@ -454,6 +472,9 @@ describe("出版与交付面板", () => {
     });
     const reviewRow = screen.getByText("已有审校轮次").closest("li");
     expect(reviewRow?.textContent).toContain("读取失败");
+    expect(await within(screen.getByTestId("publish-readiness")).findByText(
+      "已接入的出版检查项 3 / 4 完成；未接入的检查项不计入进度。",
+    )).toBeTruthy();
   });
 
   it("版本快照读取失败：版本区局部错误与重试，目录与正文不受影响", async () => {

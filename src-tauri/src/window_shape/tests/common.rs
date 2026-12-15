@@ -48,16 +48,16 @@ pub(crate) const MAIN_18: PendingShape = PendingShape {
 pub(crate) const CAP: CapsuleParams = CapsuleParams {
     edge: 0,
     thickness_css: 56,
-    length_css: 300,
+    length_css: 360,
     panel_w_css: CAPSULE_PANEL_WIDTH_CSS,
     expanded: false,
     tab: false,
 };
 /// 胶囊容器（前端在停靠时把窗口撑到该尺寸；按面板最大宽度 480 预留）：
-/// 垂直停靠 56+8+480 = 544 × 476（高 = 轨道外框 476 > 面板 440）。
+/// 垂直停靠 56+8+480 = 544 × 536（高 = 轨道外框 536 > 面板 440）。
 pub(crate) const CONTAINER_W: i32 = 544;
-pub(crate) const CONTAINER_H: i32 = 476;
-/// 水平停靠容器：宽 max(轨道外框 476, 面板最大宽 480) = 480，
+pub(crate) const CONTAINER_H: i32 = 536;
+/// 水平停靠容器：宽 max(轨道外框 536, 面板最大宽 480) = 536，
 /// 高 56+8+440 = 504。
-pub(crate) const CONTAINER_W_HORIZ: i32 = 480;
+pub(crate) const CONTAINER_W_HORIZ: i32 = 536;
 pub(crate) const CONTAINER_H_HORIZ: i32 = 504;

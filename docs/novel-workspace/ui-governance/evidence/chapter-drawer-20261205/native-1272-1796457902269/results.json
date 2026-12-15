@@ -1,0 +1,488 @@
+{
+  "head": "7aac124e74575fda0cbbd48582bb38a52a578e18",
+  "exeSha256": "52d590e9eb0a242dbb78ea0217b1f2e2d9cfa12757bd1d2cad18a969490c7d29",
+  "source": {
+    "src/workbench/NovelManuscriptPanel.tsx": "96576f51694db85f890897124e4351dd19cc51fc8df3ed21442e61956f67693a",
+    "src/workbench/creative/novel/ChapterContextPanel.tsx": "fda5cc76383a914aa271b27921d5d5a8b9134acb088656833124b2333c08c248",
+    "src/workbench/creative/novel/manuscript.css": "63491c81cc89840e10ec72e3fd9dab096307ffd7b4c711eb87f7a6d9ef681fea",
+    "src/workbench/manuscriptEditor.css": "6f5fe3dde6bb21bf45bef11f585f1f1736198202c01c3718e90d408c33975467",
+    "src/workbench/creative/novel/manuscriptLayout.contract.test.ts": "f30360723074d45cc7684df28d25fcdd6f6801338d967c0168604c93a7946e90",
+    "src/workbench/NovelManuscriptPanel.breakpoint.test.tsx": "215e24f465cb1ba440ebee6a11b376b6e84d23a273e4a81bbba7ccb7f258c31f"
+  },
+  "host": {
+    "display": "{X=0,Y=0,Width=2048,Height=1152}"
+  },
+  "startedAt": "2026-12-05T08:05:02.626Z",
+  "steps": [
+    {
+      "name": "1272-native-geometry",
+      "result": "PASS",
+      "detail": {
+        "viewport": {
+          "width": 1018,
+          "height": 784,
+          "dpr": 1.25
+        },
+        "nav": {
+          "x": 0.800000011920929,
+          "y": 56.79999923706055,
+          "width": 200,
+          "height": 696.4000244140625
+        },
+        "split": {
+          "x": 220.8000030517578,
+          "y": 219.6125030517578,
+          "width": 776.7999877929688,
+          "height": 517.5875244140625
+        },
+        "frame": {
+          "x": 221.60000610351562,
+          "y": 437.125,
+          "width": 775.2000122070312,
+          "height": 299.2749938964844
+        },
+        "frameContentWidth": 775.2000122070312,
+        "tree": {
+          "x": 235.60000610351562,
+          "y": 236.41250610351562,
+          "width": 747.2000122070312,
+          "height": 184.71250915527344
+        },
+        "editor": {
+          "x": 221.60000610351562,
+          "y": 437.125,
+          "width": 775.2000122070312,
+          "height": 299.2749938964844
+        },
+        "inspector": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "layout": "drawer",
+        "drawerStart": "0px"
+      }
+    },
+    {
+      "name": "1272-normal-open",
+      "result": "PASS",
+      "detail": {
+        "layout": "drawer",
+        "scrimVisible": true
+      }
+    },
+    {
+      "name": "1272-normal-closed",
+      "result": "PASS",
+      "detail": {
+        "editor": {
+          "x": 221.60000610351562,
+          "y": 437.125,
+          "width": 775.1999816894531,
+          "height": 299.2750244140625
+        },
+        "frame": {
+          "x": 221.60000610351562,
+          "y": 437.125,
+          "width": 775.1999816894531,
+          "height": 299.2750244140625
+        },
+        "layout": "drawer"
+      }
+    },
+    {
+      "name": "1272-dark",
+      "result": "PASS",
+      "detail": {
+        "theme": "dark",
+        "layout": "drawer"
+      }
+    },
+    {
+      "name": "1272-focus-mode",
+      "result": "PASS",
+      "detail": {
+        "layout": "drawer",
+        "frame": {
+          "x": 213.60000610351562,
+          "y": 65.5999984741211,
+          "width": 791.1999816894531,
+          "height": 678.8000259399414
+        },
+        "editor": {
+          "x": 261.6000061035156,
+          "y": 65.5999984741211,
+          "width": 743.1999816894531,
+          "height": 678.8000259399414
+        },
+        "viewport": {
+          "width": 1018,
+          "height": 784,
+          "dpr": 1.25
+        }
+      }
+    },
+    {
+      "name": "drawer-close-animation",
+      "result": "PASS",
+      "detail": {
+        "before": {
+          "scrim": {
+            "display": "block",
+            "opacity": 1,
+            "hidden": false
+          },
+          "drawer": {
+            "display": "block",
+            "opacity": 1,
+            "hidden": false
+          }
+        },
+        "during": {
+          "scrim": {
+            "display": "block",
+            "opacity": 0.607903,
+            "hidden": true,
+            "inert": false
+          },
+          "drawer": {
+            "display": "block",
+            "opacity": 0.607903,
+            "hidden": true,
+            "inert": true
+          }
+        },
+        "after": {
+          "scrim": {
+            "display": "none",
+            "opacity": 0,
+            "hidden": true
+          },
+          "drawer": {
+            "display": "none",
+            "opacity": 0,
+            "hidden": true
+          },
+          "focus": "本章资料",
+          "textareaInert": false
+        }
+      }
+    },
+    {
+      "name": "drawer-scrim-click",
+      "result": "PASS",
+      "detail": {
+        "focus": "本章资料",
+        "bodyInteractive": true
+      }
+    },
+    {
+      "name": "drawer-escape-focus",
+      "result": "PASS",
+      "detail": {
+        "focus": "本章资料"
+      }
+    },
+    {
+      "name": "reduced-motion",
+      "result": "PASS",
+      "detail": {
+        "reduced": true,
+        "seconds": [
+          0.00001
+        ]
+      }
+    },
+    {
+      "name": "other-widths-regression",
+      "result": "PASS",
+      "detail": {
+        "widths": [
+          "13-1600-wide-docked",
+          "14-820-narrow-drawer",
+          "15-560-dark-drawer",
+          "16-420-extreme-drawer"
+        ]
+      }
+    },
+    {
+      "name": "420-usable-boundary",
+      "result": "PASS",
+      "detail": {
+        "viewport": 420,
+        "dpr": 1.0000000149011612,
+        "nav": {
+          "width": 72,
+          "height": 609.6000366210938,
+          "x": 0.800000011920929
+        },
+        "split": {
+          "width": 304,
+          "height": 446.3999938964844,
+          "x": 88.80000305175781
+        },
+        "frame": {
+          "width": 302.3999938964844,
+          "height": 257.9875183105469,
+          "x": 89.5999984741211
+        },
+        "tree": {
+          "width": 278.3999938964844,
+          "height": 170.0124969482422,
+          "x": 101.5999984741211
+        },
+        "editor": {
+          "width": 302.3999938964844,
+          "height": 257.9875183105469,
+          "x": 89.5999984741211
+        },
+        "drawer": {
+          "width": 278.20001220703125,
+          "height": 92.3125,
+          "x": 113.80000305175781
+        },
+        "drawerScroll": {
+          "client": 278,
+          "scroll": 278
+        },
+        "tabs": [
+          {
+            "width": 60.54999923706055,
+            "top": 616.2750244140625,
+            "left": 125.80000305175781
+          },
+          {
+            "width": 60.54999923706055,
+            "top": 616.2750244140625,
+            "left": 190.35000610351562
+          },
+          {
+            "width": 60.54999923706055,
+            "top": 616.2750244140625,
+            "left": 254.90000915527344
+          },
+          {
+            "width": 60.54999923706055,
+            "top": 616.2750244140625,
+            "left": 319.45001220703125
+          }
+        ],
+        "tabsScroll": {
+          "client": 278,
+          "scroll": 278
+        },
+        "drawerStart": "0px"
+      }
+    },
+    {
+      "name": "rapid-toggle-and-draft",
+      "result": "PASS",
+      "detail": {
+        "draft": true,
+        "persisted": true,
+        "range": [
+          2,
+          4,
+          120
+        ]
+      }
+    }
+  ],
+  "screenshots": [
+    "09-1272-normal-drawer.png",
+    "10-1272-normal-closed.png",
+    "11-1272-dark.png",
+    "12-1272-focus.png",
+    "13-1600-wide-docked.png",
+    "14-820-narrow-drawer.png",
+    "15-560-dark-drawer.png",
+    "16-420-extreme-drawer.png"
+  ],
+  "metrics": {
+    "windowProbeAfterShow": {
+      "handle": 1644946,
+      "pid": 126316,
+      "visible": 1,
+      "title": "Task Dock · 工作台",
+      "class": "Tauri Window",
+      "outer": [
+        159,
+        27
+      ],
+      "client": [
+        159,
+        27
+      ]
+    },
+    "window": {
+      "cdpBoundsDip": {
+        "left": -25600,
+        "top": -25600,
+        "width": 1019,
+        "height": 784,
+        "windowState": "normal"
+      },
+      "nativeWindowProbe": {
+        "handle": 1644946,
+        "pid": 126316,
+        "visible": 1,
+        "title": "Task Dock · 工作台",
+        "class": "Tauri Window",
+        "outer": [
+          159,
+          27
+        ],
+        "client": [
+          159,
+          27
+        ]
+      },
+      "expectedPhysical": {
+        "width": 1273,
+        "height": 980
+      },
+      "derivedPhysical": {
+        "width": 1274,
+        "height": 980
+      },
+      "devicePixelRatio": 1.25,
+      "cssViewport": {
+        "width": 1018,
+        "height": 784,
+        "outerWidth": 1019,
+        "outerHeight": 784,
+        "screenX": -25600,
+        "screenY": -25600
+      },
+      "physicalSize": null,
+      "nativeProbeNote": "Win32 EnumWindows 未暴露工作区宿主窗口；物理尺寸按 CDP DIP 边界 × DPR 推导，见 derivedPhysical。"
+    },
+    "geometry": {
+      "viewport": {
+        "width": 1018,
+        "height": 784,
+        "dpr": 1.25
+      },
+      "nav": {
+        "x": 0.800000011920929,
+        "y": 56.79999923706055,
+        "width": 200,
+        "height": 696.4000244140625
+      },
+      "split": {
+        "x": 220.8000030517578,
+        "y": 219.6125030517578,
+        "width": 776.7999877929688,
+        "height": 517.5875244140625
+      },
+      "frame": {
+        "x": 221.60000610351562,
+        "y": 437.125,
+        "width": 775.2000122070312,
+        "height": 299.2749938964844
+      },
+      "frameContentWidth": 775.2000122070312,
+      "tree": {
+        "x": 235.60000610351562,
+        "y": 236.41250610351562,
+        "width": 747.2000122070312,
+        "height": 184.71250915527344
+      },
+      "editor": {
+        "x": 221.60000610351562,
+        "y": 437.125,
+        "width": 775.2000122070312,
+        "height": 299.2749938964844
+      },
+      "inspector": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0
+      },
+      "layout": "drawer",
+      "drawerStart": "0px"
+    },
+    "twelve72Layout": "drawer",
+    "closeAnimationViewport": {
+      "width": 1018,
+      "height": 784
+    },
+    "extreme420": {
+      "viewport": 420,
+      "dpr": 1.0000000149011612,
+      "nav": {
+        "width": 72,
+        "height": 609.6000366210938,
+        "x": 0.800000011920929
+      },
+      "split": {
+        "width": 304,
+        "height": 446.3999938964844,
+        "x": 88.80000305175781
+      },
+      "frame": {
+        "width": 302.3999938964844,
+        "height": 257.9875183105469,
+        "x": 89.5999984741211
+      },
+      "tree": {
+        "width": 278.3999938964844,
+        "height": 170.0124969482422,
+        "x": 101.5999984741211
+      },
+      "editor": {
+        "width": 302.3999938964844,
+        "height": 257.9875183105469,
+        "x": 89.5999984741211
+      },
+      "drawer": {
+        "width": 278.20001220703125,
+        "height": 92.3125,
+        "x": 113.80000305175781
+      },
+      "drawerScroll": {
+        "client": 278,
+        "scroll": 278
+      },
+      "tabs": [
+        {
+          "width": 60.54999923706055,
+          "top": 616.2750244140625,
+          "left": 125.80000305175781
+        },
+        {
+          "width": 60.54999923706055,
+          "top": 616.2750244140625,
+          "left": 190.35000610351562
+        },
+        {
+          "width": 60.54999923706055,
+          "top": 616.2750244140625,
+          "left": 254.90000915527344
+        },
+        {
+          "width": 60.54999923706055,
+          "top": 616.2750244140625,
+          "left": 319.45001220703125
+        }
+      ],
+      "tabsScroll": {
+        "client": 278,
+        "scroll": 278
+      },
+      "drawerStart": "0px"
+    }
+  },
+  "pageErrors": [],
+  "sourceAfter": {
+    "src/workbench/NovelManuscriptPanel.tsx": "96576f51694db85f890897124e4351dd19cc51fc8df3ed21442e61956f67693a",
+    "src/workbench/creative/novel/ChapterContextPanel.tsx": "fda5cc76383a914aa271b27921d5d5a8b9134acb088656833124b2333c08c248",
+    "src/workbench/creative/novel/manuscript.css": "63491c81cc89840e10ec72e3fd9dab096307ffd7b4c711eb87f7a6d9ef681fea",
+    "src/workbench/manuscriptEditor.css": "6f5fe3dde6bb21bf45bef11f585f1f1736198202c01c3718e90d408c33975467",
+    "src/workbench/creative/novel/manuscriptLayout.contract.test.ts": "f30360723074d45cc7684df28d25fcdd6f6801338d967c0168604c93a7946e90",
+    "src/workbench/NovelManuscriptPanel.breakpoint.test.tsx": "215e24f465cb1ba440ebee6a11b376b6e84d23a273e4a81bbba7ccb7f258c31f"
+  },
+  "finishedAt": "2026-12-05T08:05:30.497Z"
+}

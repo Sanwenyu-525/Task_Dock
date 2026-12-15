@@ -5,7 +5,8 @@
 //! missing）条目不可作为有效引用选择；界面只显示安全名称，不回显 original_path。
 
 import { useEffect, useMemo, useState } from "react";
-import { FolderSearch, Loader2, Link2 } from "lucide-react";
+import { FolderSearch, Link2 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { Dialog, SearchField } from "../ui";
 import { shelfList, type ShelfItem } from "../../lib/bridge";
 import { errorMessage } from "../../lib/errors";
@@ -122,7 +123,7 @@ export default function NoteShelfLinkDialog({
             disabled={busy || selectedCount === 0}
             onClick={() => void confirm()}
           >
-            {busy ? <Loader2 size={12} className="notes-spin" /> : <Link2 size={12} />}
+            {busy ? <Spinner size={12} /> : <Link2 size={12} />}
             {t("notes.shelfDialog.confirm", { count: selectedCount })}
           </button>
           <button type="button" className="btn sm" disabled={busy} onClick={onClose}>
@@ -144,7 +145,7 @@ export default function NoteShelfLinkDialog({
         <div className="notes-shelf-link-list" role="listbox" aria-label={t("notes.shelfDialog.listAria")}>
           {loading ? (
             <p className="capture-deliver-empty">
-              <Loader2 size={12} className="notes-spin" /> {t("notes.shelfDialog.loading")}
+              <Spinner size={12} /> {t("notes.shelfDialog.loading")}
             </p>
           ) : items.length === 0 ? (
             <p className="capture-deliver-empty">

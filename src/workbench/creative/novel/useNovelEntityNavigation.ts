@@ -55,5 +55,11 @@ export function useNovelEntityNavigation<R extends Identity>({
     focusedRequest.current = location.requestId;
   }, [navigation.activeLocation]);
   const origin = navigation.activeLocation?.target;
-  return { ...navigation, focusRef, blocked, fromChapterId: origin && "fromChapterId" in origin ? origin.fromChapterId : undefined };
+  const fromChapterId = origin && "fromChapterId" in origin ? origin.fromChapterId : undefined;
+  const { navigateTo } = props;
+  const returnToChapter = fromChapterId && navigateTo && origin
+    && (origin.moduleId === "worldview" || (origin.moduleId === "characters" && origin.characterId))
+    ? () => navigateTo({ moduleId: "manuscript", chapterId: fromChapterId, returnTo: origin })
+    : undefined;
+  return { ...navigation, focusRef, blocked, fromChapterId, returnToChapter };
 }

@@ -37,6 +37,7 @@ import {
   Workflow,
   type LucideIcon,
 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { useLifecycleStore } from "../../store/useLifecycleStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { LIFECYCLE_STATE_LABEL } from "../../lib/lifecycle";
@@ -207,7 +208,7 @@ export default function RuntimeModulesSection({ active = true }: { active?: bool
           <p>{t("resource.modules.error", { error })}</p>
           {/* 失败时的局部重试；正常刷新统一走页头，不设第二个常驻刷新按钮。 */}
           <button type="button" className="btn sm" onClick={() => void refresh()} disabled={loading}>
-            <RefreshCw size={12} className={loading ? "spin" : undefined} aria-hidden="true" />{" "}
+            {loading ? <Spinner size={12} /> : <RefreshCw size={12} aria-hidden="true" />}{" "}
             {t("common.retry")}
           </button>
         </div>

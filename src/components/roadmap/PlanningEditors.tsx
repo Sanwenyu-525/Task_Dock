@@ -8,7 +8,8 @@
 //! 保存失败保留全部输入；连点保存只提交一次；卸载后到达的响应不再回调。
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { DatePicker, Select } from "../ui";
 import {
   PLANNING_FEATURE_STATUS_LABELS,
@@ -287,7 +288,7 @@ export function ProjectEditorView({ plan, onClose }: ProjectEditorViewProps) {
             onClick={() => void submit()}
             disabled={busy || !name.trim()}
           >
-            {busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
+            {busy ? <Spinner size={13} aria-hidden="true" /> : null}
             保存
           </button>
           <button type="button" className="btn" onClick={requestLeave} disabled={busy}>
@@ -476,7 +477,7 @@ export function FeatureEditorView({
             onClick={() => void submit()}
             disabled={busy || !title.trim() || !activeProjectId}
           >
-            {busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
+            {busy ? <Spinner size={13} aria-hidden="true" /> : null}
             {feature ? "保存" : "创建"}
           </button>
           <button type="button" className="btn" onClick={requestLeave} disabled={busy}>
@@ -676,7 +677,7 @@ export function MilestoneEditorView({ milestone, onClose, onSaved }: MilestoneEd
             onClick={() => void submit()}
             disabled={busy || !name.trim()}
           >
-            {busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
+            {busy ? <Spinner size={13} aria-hidden="true" /> : null}
             {milestone ? "保存" : "创建"}
           </button>
           <button type="button" className="btn" onClick={requestLeave} disabled={busy}>

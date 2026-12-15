@@ -66,6 +66,7 @@ pub fn entity_delete_impact_in_conn(
             ("characterAdoptions",None,"SELECT * FROM novel_character_adoptions WHERE project_id=?1 AND character_id=?2 ORDER BY id"),
         ],
         NovelEntityKind::Worldview=>&[
+            ("factionMembers",Some("novel.character"),"SELECT id,updated_at,faction_entry_id FROM novel_characters WHERE project_id=?1 AND faction_entry_id=?2 ORDER BY id"),
             ("refs",None,"SELECT * FROM novel_entity_refs WHERE project_id=?1 AND entity_type='worldview' AND entity_id=?2 ORDER BY id"),
             ("timelineLinks",None,"SELECT * FROM novel_timeline_event_links WHERE project_id=?1 AND entity_type='worldview' AND entity_id=?2 ORDER BY id"),
             ("sceneLinks",None,"SELECT * FROM novel_scene_links WHERE project_id=?1 AND entity_type='worldview' AND entity_id=?2 ORDER BY id"),
@@ -112,6 +113,7 @@ pub fn entity_delete_impact_in_conn(
         )?)
     };
     let mut impact = json!({"charactersDeleted":usize::from(character),"worldviewsDeleted":usize::from(!character),"relationsDeleted":count("relations"),"arcsDeleted":count("arcs"),"arcNodesDeleted":count("arcNodes"),"relationStagesDeleted":count("stages"),"entityRefsDeleted":count("refs"),"timelineLinksRemoved":count("timelineLinks"),"sceneLinksRemoved":count("sceneLinks"),"scenePovDetached":if character {count("scenes")} else {0},"sceneLocationsDetached":if character {0} else {count("scenes")},"eventLocationsDetached":count("events"),"weakThreadLinksPreserved":count("weakThreadLinks"),"weakContinuityEvidencePreserved":count("weakEvidence"),"characterAdoptionsPreserved":count("characterAdoptions"),"chaptersDeleted":0,"manuscriptsDeleted":0});
+    impact["factionMembersDetached"] = json!(count("factionMembers"));
     let mut hash_body = json!({"projectId":project,"target":target,"rows":captured,"refsRevision":refs_revision,"sceneRevision":scene_revision,"timelineRevision":timeline_revision});
     if let Some(research) = research {
         impact["objectResearchPreserved"] = json!(research.count);

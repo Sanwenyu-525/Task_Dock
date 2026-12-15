@@ -1,0 +1,3 @@
+python scripts/acceptance/isolated_desktop.py -- node tmp/acceptance/horizontal-navigation-round2-20261207/native-nav.mjs docs/ui-themes/evidence/horizontal-navigation-round2-20261207
+available KiB=517772
+NOT_RUN: below memory threshold for repeat native session

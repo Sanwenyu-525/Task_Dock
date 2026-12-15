@@ -6,7 +6,8 @@
 //! 单图（列表直接打开）不显示切换控件。序列状态与异步重建见 useImageSequence。
 
 import { useRef } from "react";
-import { ChevronLeft, ChevronRight, ImageOff, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImageOff } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type { ClipboardGroup, ClipboardItem } from "../../lib/bridge";
 import { useLargeImage } from "../clipboard/Media";
 import { useFocusRestore, useOverlayLayer } from "../ui/overlay";
@@ -120,7 +121,7 @@ export function ClipboardLiteImageView({
           <div className="cap-clip-state" role={viewState === "error" ? "alert" : "status"}>
             {viewState === "loading" ? (
               <>
-                <Loader2 size={16} className="spin" aria-hidden="true" />
+                <Spinner size={16} aria-hidden="true" />
                 <span>正在加载原图…</span>
               </>
             ) : viewState === "missing" ? (

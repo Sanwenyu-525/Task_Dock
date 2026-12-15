@@ -150,6 +150,14 @@
   gap: var(--space-4);
 }
 
+/* 编辑区标题与侧栏行分开：窄栏也应完整显示名称。 */
+.novel-worldview-shell .novel-detail-head .novel-detail-title {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* 未选中详情占位：说明详情区用途，视觉权重低于左侧集合空态（无填充、虚线、无 CTA）。 */
 .novel-wvo-detail-placeholder {
   margin: var(--space-4) 0;

@@ -138,6 +138,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
     () => (diff?.lines ?? []).map((_, index) => index).filter((index) => diff?.lines[index].kind !== "equal"),
     [diff],
   );
+  // 切换对比后，差异数可能缩短；显示与导航都应从同一个有效下标出发。
   const clampedFocus = Math.min(focusIndex, Math.max(changedIndexes.length - 1, 0));
   const focusLineIndex = changedIndexes[clampedFocus];
 
@@ -493,7 +494,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
                     </div>
                     <div className="novel-rev-toolbar">
                       {comparisonReturn && comparisonReturn.moduleId !== "publish" && comparisonReturn.moduleId !== "timeline" && comparisonReturn.moduleId !== "characterArcs" && comparisonReturn.moduleId !== "storyPlanning" && navigateTo && <button type="button" className="novel-btn" onClick={() => navigateTo(comparisonReturn)}>
-                        {{ review: "返回审校问题", continuity: "返回连续性发现", threads: "返回伏笔与线索", scenePlanning: "返回场景规划" }[comparisonReturn.moduleId]}
+                        {{ review: "返回审校问题", continuity: "返回连续性发现", threads: "返回伏笔与线索", scenePlanning: "返回场景规划", characters: "返回人物档案", worldview: "返回世界观条目" }[comparisonReturn.moduleId]}
                       </button>}
                       <span className="novel-rev-badge" data-tip={`基准快照：${revisionLabel(selected)}`}>
                         基准：{revisionLabel(selected)}
@@ -656,7 +657,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
                         type="button"
                         className="novel-btn-ghost"
                         disabled={clampedFocus <= 0}
-                        onClick={() => setFocusIndex((current) => Math.max(0, current - 1))}
+                        onClick={() => setFocusIndex(Math.max(0, clampedFocus - 1))}
                       >
                         ← 上一处
                       </button>
@@ -664,9 +665,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
                         type="button"
                         className="novel-btn-ghost"
                         disabled={clampedFocus >= changedIndexes.length - 1}
-                        onClick={() =>
-                          setFocusIndex((current) => Math.min(changedIndexes.length - 1, current + 1))
-                        }
+                        onClick={() => setFocusIndex(Math.min(changedIndexes.length - 1, clampedFocus + 1))}
                       >
                         下一处 →
                       </button>

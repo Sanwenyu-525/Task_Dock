@@ -84,6 +84,50 @@ it("一次导出展示真实路径、版本和可重开的记录，双击只提�
   expect(api.novelExportOpen).toHaveBeenCalledWith("p", "batch");
 });
 
+it.each(["成功", "失败"])("切换到另一份导出后不显示上一份 TXT 的迟到%s", async (outcome) => {
+  const next: NovelExportDetail = { ...detail, record: { ...detail.record, id: "next", fileName: "续卷.txt" } };
+  vi.mocked(api.novelExportList).mockResolvedValue({ items: [detail.record, next.record], total: 2, truncated: false,
+    supportsChapterSelection: true });
+  vi.mocked(api.novelExportGet).mockImplementation(async (_project, id) => id === "next" ? next : detail);
+  let finish!: () => void;
+  vi.mocked(api.novelExportOpen).mockImplementationOnce(() => new Promise<void>((resolve, reject) => {
+    finish = () => outcome === "失败" ? reject(new Error("上一份 TXT 无法打开")) : resolve();
+  }));
+  render(<NovelTextExportPanel {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "导出记录（2）" }));
+  const records = await screen.findByRole("list", { name: "已导出的文件" });
+  fireEvent.click(within(records).getByRole("button", { name: /书\.txt/ }));
+  await screen.findByRole("heading", { name: "书.txt" });
+  fireEvent.click(screen.getByRole("button", { name: "打开 TXT 文件" }));
+  fireEvent.click(within(records).getByRole("button", { name: /续卷\.txt/ }));
+  await screen.findByRole("heading", { name: "续卷.txt" });
+
+  // B 尚未打开文件，只能依靠切换记录作废 A 的迟到回执。
+  await act(async () => finish());
+  expect(screen.queryByText("已请求系统打开 书.txt")).toBeNull();
+  expect(screen.queryByText(/上一份 TXT 无法打开/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "打开 TXT 文件" }));
+  expect(await screen.findByText("已请求系统打开 续卷.txt")).toBeTruthy();
+  expect(api.novelExportOpen).toHaveBeenNthCalledWith(2, "p", "next");
+});
+
+it("同一份 TXT 打开两次时，只保留最新一次回执", async () => {
+  let failOld!: (error: Error) => void;
+  vi.mocked(api.novelExportOpen)
+    .mockImplementationOnce(() => new Promise<void>((_, reject) => { failOld = reject; }));
+  render(<NovelTextExportPanel {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "导出记录（1）" }));
+  fireEvent.click(await screen.findByRole("button", { name: /书\.txt/ }));
+  const open = await screen.findByRole("button", { name: "打开 TXT 文件" });
+  fireEvent.click(open);
+  fireEvent.click(open);
+  expect(await screen.findByText("已请求系统打开 书.txt")).toBeTruthy();
+  await act(async () => failOld(new Error("旧回执失败")));
+  expect(screen.getByText("已请求系统打开 书.txt")).toBeTruthy();
+  expect(screen.queryByText(/旧回执失败/)).toBeNull();
+  expect(api.novelExportOpen).toHaveBeenCalledTimes(2);
+});
+
 it("归档后可查旧文件的版本，文件丢失时保留清单", async () => {
   vi.mocked(api.novelExportGet).mockResolvedValue({ ...detail, record: { ...detail.record, fileExists: false } });
   render(<NovelTextExportPanel {...props} archived />);

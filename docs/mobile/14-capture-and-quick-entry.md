@@ -72,7 +72,10 @@
 - 文件导入：同一 API + `application/*`，落 `kind=file`。
 - 原图/压缩：当前保留压缩副本（质量 0.72），原图不重复保存，避免相册重复占空间；
   「保留原图」为后续增强项。
-- 图片增强（边缘检测 / 透视校正 / OCR）**未实现**，不阻塞基础拍照链路，见 §8。
+- 透视校正**已实现**（2026-12-14）：编辑页第三模式「四角校正」，手动拖四角后由
+  `TaskDockMedia.warpQuadAsync` 做 `setPolyToPoly` 拉伸，详见
+  [19-doc-scan-and-speech.md](19-doc-scan-and-speech.md) §1。
+- 自动边缘检测 / OCR 仍**未实现**，不阻塞基础拍照链路，见 §8。
 
 ## 4. 语音速记
 
@@ -90,9 +93,16 @@ JS 侧（`src/screens/CaptureScreen.tsx` voice 模式）：运行时申请 `RECO
 录音计时（只有录音中存在 interval，离开/取消会清理）→ 停止后写入暂存 → 试听 → 保存。
 录音中按返回键先取消并清理临时文件，不会留下孤儿音频。
 
-**转写不存在**：界面明确显示「尚未转写 · 可手写要点」，用户可手写要点存
-`attachments.transcript`；不调用任何云端识别，不伪造转写结果。后续接入识别服务时，
-只需要填充 `transcript` 字段，不改数据契约。
+**两种模式（2026-12-14 起）**：语音页顶部是分段控件「录音保存 / 转成文字」。
+
+- 录音保存：保留原始音频，界面显示「尚未转写 · 可手写要点」，要点写
+  `attachments.transcript`；
+- 转成文字：走系统 `SpeechRecognizer`（Android 13+ 可用本机离线识别），识别结果直接写进
+  采集正文字段，不产生音频文件。能力探测不到时该分段禁用并说明原因，**不伪造转写结果**。
+
+两者互斥：`SpeechRecognizer` 与 `MediaRecorder` 会抢麦克风，切换模式或开始识别前先停另一方。
+细节（能力矩阵、错误码、`<queries>` 包可见性）见
+[19-doc-scan-and-speech.md](19-doc-scan-and-speech.md) §2。
 
 ## 5. 系统分享接收（增强）
 
@@ -138,7 +148,8 @@ JS 侧（`src/screens/CaptureScreen.tsx` voice 模式）：运行时申请 `RECO
 ## 7. 前台自动同步与离线队列
 
 `src/lib/sync/autoSync.ts`。**只在前台运行**：不注册后台任务、不做常驻轮询、
-不监听网络变化、不申请前台服务。
+不监听网络变化、不申请前台服务（同步自身没有任何例外；投屏会话是 `AGENTS.md` §1.1
+另行限定的唯一前台服务，与同步解耦）。
 
 触发点（`App.tsx`）：
 
@@ -187,8 +198,10 @@ JS 侧（`src/screens/CaptureScreen.tsx` voice 模式）：运行时申请 `RECO
 
 | 项 | 状态 | 说明 |
 |---|---|---|
-| OCR / 文档边缘检测 / 透视校正 / 多图导 PDF | 未实现 | 依赖 ML Kit 或原生图像处理，收益需再评估；不阻塞基础拍照 |
-| 语音离线转写 | 未实现 | 未找到可靠且可离线的系统能力；保留 `transcript` 字段与界面入口 |
+| OCR / 自动边缘检测 | 未实现 | 依赖 ML Kit（GMS 限定）或自研 CV，收益需再评估；不阻塞基础拍照 |
+| 文档扫描：手动四角 + 透视校正 | **已实现（2026-12-14）** | 见 [19](19-doc-scan-and-speech.md) §1 |
+| 多图导 PDF | **已实现** | `TaskDockMedia.createPdfAsync`，A4、1.6MP/页 |
+| 语音转文字 | **已实现（2026-12-14）** | 系统 `SpeechRecognizer`，13+ 可纯离线；与录音互斥，见 [19](19-doc-scan-and-speech.md) §2 |
 | 关联已有任务/项目 | 未实现 | 手机端无 `workspace_projects` 同步链路；附件 `owner_entity` 已预留扩展 |
 | 大文件断点续传 | 未实现 | 复用互传 v2 分块，但没有跨会话恢复 |
 | 后台同步 | 不承诺 | Android 限制，见 11 文档 |
@@ -279,4 +292,9 @@ JS 侧（`src/screens/CaptureScreen.tsx` voice 模式）：运行时申请 `RECO
   `CaptureImportScreen.tsx`（相册/文件两按钮）——已同批修复：这两处改为
   `style={styles.toolSlot}` / `style={styles.actionSlot}` 承载 `flex`，`contentStyle` 只保留
   背景、圆角与内边距，工具栏与导入页按钮恢复等宽。
+- 2026-12-14 第四轮：§3 透视校正从「未实现」改为已实现（四角校正）；§4 语音从
+  「转写不存在」改为双模式（录音保存 / 转成文字，系统 `SpeechRecognizer`，13+ 可纯离线）；
+  §8 表格拆行更正（多图导 PDF 实为已实现，OCR 与自动边缘检测仍未实现）。
+  细节独立成 [19-doc-scan-and-speech.md](19-doc-scan-and-speech.md)。本轮无真机，
+  相关真机场景标注未验证。
 

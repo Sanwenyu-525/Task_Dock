@@ -107,6 +107,7 @@ export const messages = {
   "nav.hiddenMenu": "隐藏的导航入口",
   "nav.customize": "自定义导航",
   "nav.loading": "正在加载页面",
+  "nav.loadingNamed": "正在加载「{label}」…",
   "nav.loadFailed": "{label}加载失败",
   "nav.reloadPage": "重新加载页面",
   "nav.reloadRequiredHint": "此错误无法在当前页面重试。重新加载前，请先保存其他页面的未保存内容。",

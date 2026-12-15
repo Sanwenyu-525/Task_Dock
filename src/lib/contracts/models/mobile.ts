@@ -70,3 +70,54 @@ export interface MobileFile {
   shelf_imported_at: string | null;
   shelf_group_id: string | null;
 }
+
+// ── 手机投屏（3A，docs/mobile/20-cast-streaming.md）──────────────────────────
+
+/** 投屏会话快照（对应 Rust `cast::SessionSnapshot`）。 */
+export interface MobileCastSession {
+  session: string;
+  device_id: string;
+  device_name: string;
+  width: number;
+  height: number;
+  /** 最近一次统计的平均帧率 */
+  fps: number;
+  frames: number;
+  bytes: number;
+  started_at: string;
+}
+
+/** `mobile_cast_status` 的返回：监听状态 + 当前会话（无会话时 session 为 null）。 */
+export interface MobileCastStatus {
+  /** 手机接入总开关是否开启（关闭时投屏端口不会监听） */
+  enabled: boolean;
+  listening: boolean;
+  port: number | null;
+  /** 桌面端 TLS 证书 SPKI 指纹（排查手机端指纹不符用） */
+  fingerprint: string;
+  error: string | null;
+  session: MobileCastSession | null;
+}
+
+/** `mobile-cast-frame` 事件：最新一帧的 data URL 与统计。 */
+export interface MobileCastFrameEvent {
+  session: string;
+  seq: number;
+  width: number;
+  height: number;
+  /** 本帧 JPEG 字节数 */
+  bytes: number;
+  frames: number;
+  fps: number;
+  /** 桌面端解码时刻（unix 毫秒） */
+  ts: number;
+  /** `data:image/jpeg;base64,…`，可直接给 img src */
+  data: string;
+}
+
+/** `mobile-cast-state` 事件：会话开始（live）与结束（ended）。 */
+export interface MobileCastStateEvent {
+  phase: "live" | "ended";
+  session: MobileCastSession | null;
+  error: string | null;
+}

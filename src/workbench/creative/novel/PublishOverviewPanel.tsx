@@ -419,12 +419,6 @@ export function PublishOverviewPanel({
       state: (stats?.words ?? 0) > 0 ? "done" : "open",
     },
     {
-      key: "snapshots",
-      label: "存在版本快照",
-      state: revisionError ? "error" : revisions.length > 0 ? "done" : "open",
-      retry: revisionError ? () => void loadRevisions(selectedChapterId) : undefined,
-    },
-    {
       key: "review",
       label: "已有审校轮次",
       state: reviewError ? "error" : reviewRounds > 0 ? "done" : "open",
@@ -450,7 +444,9 @@ export function PublishOverviewPanel({
     },
   ];
 
+  // 当前章快照只在版本管理中呈现；浏览章节不能改变全书准备进度。
   const readinessDone = readiness.filter((item) => item.state === "done").length;
+  const readinessConnected = readiness.filter((item) => item.state !== "unavailable").length;
 
   function goChapter(delta: -1 | 1) {
     if (selectedIndex < 0) return;
@@ -879,7 +875,7 @@ export function PublishOverviewPanel({
           <div className="novel-pub-secondary">
             <WorkspacePanel
               title="出版准备进度"
-              subtitle={`已接入数据项 ${readinessDone} / ${readiness.length} 完成；「未接入」为能力缺失，不代表数据为空。`}
+              subtitle={`已接入的出版检查项 ${readinessDone} / ${readinessConnected} 完成；未接入的检查项不计入进度。`}
               testId="publish-readiness"
             >
               <ul className="novel-pub-readiness">
@@ -931,7 +927,7 @@ export function PublishOverviewPanel({
                 <EmptyState
                   framed
                   size="sm"
-                  title="暂无版本快照"
+                  title="当前章节暂无版本快照"
                   hint="在修订与审校页为章节创建快照后，历史版本会在这里列出。"
                 />
               ) : (

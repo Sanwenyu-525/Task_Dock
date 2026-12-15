@@ -42,6 +42,9 @@ vi.mock("../lib/bridge", () => api);
 vi.mock("./creative/novel/ipc", () => contextApi);
 vi.mock("./manuscriptStructureDeletion", async () => (await import("./manuscriptStructureDeletion.testFixtures")).manuscriptStructureDeletionFixture(api));
 
+vi.mock("./creative/novel/manuscriptRecoveryIpc", async () => (await import("./creative/novel/manuscriptRecovery.testFixtures")).emptyManuscriptRecoveryApi);
+import userEvent from "@testing-library/user-event";
+import TooltipLayer from "../components/ui/TooltipLayer";
 import NovelManuscriptPanel from "./NovelManuscriptPanel";
 
 const now = "2026-11-29T09:00:00+00:00";
@@ -56,6 +59,7 @@ const volume = {
 };
 
 const chapter = {
+  contentSha256: "sha-initial",
   id: "c1",
   projectId: "p1",
   volumeId: "v1",
@@ -66,14 +70,17 @@ const chapter = {
   updatedAt: now,
 };
 
-function renderPanel() {
+function renderPanel(withTooltip = false) {
   return render(
-    <NovelManuscriptPanel
-      projectId="p1"
-      archived={false}
-      onNotice={vi.fn()}
-      registerFlush={() => {}}
-    />,
+    <>
+      <NovelManuscriptPanel
+        projectId="p1"
+        archived={false}
+        onNotice={vi.fn()}
+        registerFlush={() => {}}
+      />
+      {withTooltip && <TooltipLayer />}
+    </>,
   );
 }
 
@@ -97,6 +104,27 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("NovelManuscriptPanel · 布局契约", () => {
+  it("正文关联完整编辑说明，Tab 可显示说明且 Escape 不移动焦点", async () => {
+    const user = userEvent.setup();
+    renderPanel(true);
+    const editor = await screen.findByRole("textbox", { name: "第一章正文" });
+    const help = screen.getByRole("img", { name: "正文编辑说明" });
+    const description = document.getElementById(editor.getAttribute("aria-describedby") ?? "");
+    expect(help.getAttribute("aria-describedby")).toBe(description?.id);
+    expect(description?.textContent).toContain("自动写入本地数据库");
+    expect(description?.textContent).toContain("不解析 Markdown；单章上限 8 MiB");
+
+    editor.focus();
+    for (let i = 0; i < 12 && document.activeElement !== help; i++) {
+      await user.tab();
+    }
+    expect(document.activeElement).toBe(help);
+    expect((await screen.findByRole("tooltip")).textContent).toBe(description?.textContent);
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    expect(document.activeElement).toBe(help);
+  });
   it("页头将「卷 / 第 N 章」和唯一章标题连在同一行", async () => {
     renderPanel();
 

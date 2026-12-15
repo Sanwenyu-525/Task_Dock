@@ -85,6 +85,9 @@ pub fn entity_delete_in_conn(
         }
     }
     note_entity_reference_delete(conn, project, kind, id, actor)?;
+    if kind == NovelEntityKind::Worldview {
+        faction_membership::detach_faction_members(conn, project, id, actor)?;
+    }
     match kind {
         NovelEntityKind::Character => character_delete_data_in_conn(conn, id)?,
         NovelEntityKind::Worldview => worldview_delete_data_in_conn(conn, id)?,

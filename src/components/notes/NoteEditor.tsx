@@ -5,24 +5,8 @@
 //! 所有可见文案走 `notes.*` 词条，数字与时间用本地化格式化，不硬编码中文。
 
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import {
-  AlertCircle,
-  Check,
-  Eye,
-  FileText,
-  Link2,
-  Link2Off,
-  Loader2,
-  Monitor,
-  Pencil,
-  Pin,
-  RefreshCw,
-  Save,
-  Star,
-  Tag,
-  Trash2,
-  Undo2,
-} from "lucide-react";
+import { AlertCircle, Check, Eye, FileText, Link2, Link2Off, Monitor, Pencil, Pin, RefreshCw, Save, Star, Tag, Trash2, Undo2 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 
 import { useLocale } from "../../hooks/useLocale";
 import type { MessageKey } from "../../i18n";
@@ -61,7 +45,7 @@ function shelfLinkInvalid(link: NoteShelfLink): boolean {
 function SaveIndicator({ state, text }: { state: SaveState; text: string }) {
   const icon =
     state === "saving" ? (
-      <Loader2 size={12} className="notes-spin" aria-hidden="true" />
+      <Spinner size={12} aria-hidden="true" />
     ) : state === "saved" ? (
       <Check size={12} aria-hidden="true" />
     ) : state === "failed" ? (
@@ -647,7 +631,7 @@ export default function NoteEditor() {
                   type="button"
                   className="notes-shelf-link-open"
                   disabled={!source.exists}
-                  title={
+                  data-tip={
                     source.exists ? t("notes.source.locateTip") : t("notes.source.missingTip")
                   }
                   onClick={() => void openSourceCapture(source.capture_id)}

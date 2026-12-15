@@ -2,7 +2,8 @@
 //! 不读取任意本地路径、不加载外部 URL。
 
 import { useEffect, useState, type CSSProperties } from "react";
-import { ImageOff, Loader2 } from "lucide-react";
+import { ImageOff } from "lucide-react";
+import Spinner from "../../ui/Spinner";
 import { assetDataUrl, collabAssetRead } from "../../../lib/collab";
 import { errorMessage } from "../../../lib/errors";
 
@@ -61,7 +62,7 @@ export default function AssetImage({
   if (!image || image.id !== assetId || image.documentId !== documentId) {
     return (
       <div className={`asset-image-fallback ${className ?? ""}`} style={style}>
-        <Loader2 size={14} className="spin" />
+        <Spinner size={14} />
         <span>加载图片…</span>
       </div>
     );

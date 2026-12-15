@@ -10,8 +10,10 @@ const research = vi.hoisted(() => ({ novelChapterResearchList: vi.fn() }));
 vi.mock("../lib/bridge", () => api);
 vi.mock("./creative/novel/ipc", () => context);
 vi.mock("../hooks/useProjectOperationRefresh", () => ({ useProjectOperationRefresh: () => {} }));
+vi.mock("./creative/novel/NovelSourcesDialog", () => ({ NovelSourcesDialog: () => null }));
 vi.mock("./creative/novel/storyBriefIpc", async (original) => ({ ...await original<object>(), ...adoptions }));
 vi.mock("./creative/novel/chapterResearchIpc", async (original) => ({ ...await original<object>(), ...research }));
+vi.mock("./creative/novel/manuscriptRecoveryIpc", async () => (await import("./creative/novel/manuscriptRecovery.testFixtures")).emptyManuscriptRecoveryApi);
 import NovelManuscriptPanel from "./NovelManuscriptPanel";
 
 const chapter = { id: "c2", projectId: "p1", volumeId: null, title: "第二章", wordCount: 6, sortOrder: 1, createdAt: "t", updatedAt: "t", contentSha256: "before" };

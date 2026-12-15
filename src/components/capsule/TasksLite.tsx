@@ -26,17 +26,8 @@
 //! 而是提示下一期并展示刷新后的新期次——第二次 toggle 会继续推进，不能当作撤销。
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-  Bell,
-  BookmarkCheck,
-  Check,
-  CheckCircle2,
-  ChevronRight,
-  FolderGit2,
-  ListTodo,
-  Loader2,
-  Plus,
-} from "lucide-react";
+import { Bell, BookmarkCheck, Check, CheckCircle2, ChevronRight, FolderGit2, ListTodo, Plus } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { useTasksStore, type TaskLiteScope } from "../../store/useTasksStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { useFocusStore } from "../../store/useFocusStore";
@@ -581,7 +572,7 @@ export default function TasksLite() {
         </div>
       )}
 
-      <div className="cap-list" ref={listRef} onScroll={onListScroll}>
+      <div className="cap-list cap-list--rows" ref={listRef} onScroll={onListScroll}>
         {/* 错误优先于空态：读取失败绝不伪装成「暂无任务」。
             当前分段尚无成功数据时给错误空态；已有当前分段数据则保留列表 + 错误条。 */}
         {dataError && !scopeReady && (
@@ -609,7 +600,7 @@ export default function TasksLite() {
 
         {!dataError && !scopeReady && (
           <EmptyState
-            icon={<Loader2 size={22} strokeWidth={1.6} className="spin" aria-hidden="true" />}
+            icon={<Spinner size={22} aria-hidden="true" />}
             text={t("common.loading")}
           />
         )}

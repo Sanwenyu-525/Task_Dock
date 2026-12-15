@@ -216,7 +216,7 @@ export default function AgentsLite() {
         onChange={setFilter}
       />
 
-      <div className="cap-list">
+      <div className="cap-list cap-list--rows">
         {/* 首次读取失败：明确错误空态 + 重试，不能一直停在「读取中…」 */}
         {snapshot === null && snapshotError !== null && (
           <EmptyState

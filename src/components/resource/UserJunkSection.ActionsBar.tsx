@@ -2,6 +2,7 @@
 //! 按钮可用性规则沿用父级编排 hook 计算出的 busy/expired/选择结果，本组件不判定业务条件。
 
 import { RefreshCw, Trash2 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type { ResourceJunkCategory, ResourceJunkPreview } from "../../lib/bridge";
 import { formatBytes } from "../../lib/clipboardUi";
 import { useLocale } from "../../hooks/useLocale";
@@ -38,11 +39,7 @@ export default function UserJunkActionsBar({
         onClick={onScan}
         disabled={busy}
       >
-        <RefreshCw
-          size={12}
-          className={scanning ? "spin" : undefined}
-          aria-hidden="true"
-        />{" "}
+        {scanning ? <Spinner size={12} /> : <RefreshCw size={12} aria-hidden="true" />}{" "}
         {t(
           scanning
             ? "resource.junk.scanning"

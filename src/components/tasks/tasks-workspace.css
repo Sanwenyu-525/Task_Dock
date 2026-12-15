@@ -158,16 +158,17 @@
   white-space: normal;
 }
 
-/* 日期视图 + 工具（2026-11-24 对齐需求）：
-   日期筛选固定 3 列网格——第一行「全部/今日/明日」，第二行「本周/逾期」各占
-   与上一行同列的轨道，因此 本周≡全部、逾期≡今日；工具组落到第二行第三列
-   （即逾期右侧），不再单独占一行。
-   第三列最小宽按工具组宽度（3×24 + 2×2 = 76）预留：窄栏时前两列让位、
-   工具不压到「逾期」文字；日期分段自己在同一模板内成网格，两行列边界一致。 */
+/* 日期视图 + 工具（2026-12-15 调整）：
+   原规则是 3 列 2 行，第 6 格留给工具组（3×24 + 2×2 = 76），只按 5 个分段设计。
+   加入第六个分段「长期待办」后，它自动排进第 2 行第 3 列——正好是工具组的格子，
+   两者矩形几乎完全重合（实测 tab 363,362,76,24 与 actions 365,364,76,24），
+   真实点击落点被「查看帮助」「暂停提醒调度」拦截，且 4 字标签在 76px 里被省略号截断。
+   现改为：分段区占左两列、自上而下排 3 行；工具组独占右列。
+   两者不再共享任何网格单元，分段数量再增减也不会压到工具。 */
 .tasks-panel.tasks-workspace-layout .tasks-viewbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(76px, 1fr);
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 76px;
+  align-items: start;
   gap: var(--space-1);
 }
 
@@ -177,10 +178,10 @@
 }
 
 .tasks-panel.tasks-workspace-layout .tasks-views {
-  grid-column: 1 / -1;
-  grid-row: 1 / 3;
+  grid-column: 1 / 3;
+  grid-row: 1 / -1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(76px, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 2px;
   padding: 2px;
   width: 100%;
@@ -188,7 +189,7 @@
 
 /* 需要压过 tasks-layout.css 的 `.tasks-viewbar .seg-group { overflow-x: auto }`：
    两者同为 3 类特异性、本文件先加载，因此这里多带一级 `.tasks-head`。
-   固定 3 列两行后不再有横向滚动（溢出指示与 12px 遮罩都不适用），同时避免
+   固定网格后不再有横向滚动（溢出指示与 12px 遮罩都不适用），同时避免
    激活药丸的 `--pill-active-shadow` 被滚动容器在轨道边缘裁掉。 */
 .tasks-panel.tasks-workspace-layout .tasks-head .tasks-views {
   overflow: visible;
@@ -199,11 +200,12 @@
   min-width: 0;
 }
 
+/* 工具组独占右列、与分段首行顶端对齐；不再参与分段行内的格位争夺。 */
 .tasks-panel.tasks-workspace-layout .tasks-viewbar > .tasks-actions {
   grid-column: 3;
-  grid-row: 2;
+  grid-row: 1 / -1;
   justify-self: end;
-  align-self: center;
+  align-self: start;
 }
 
 .tasks-panel.tasks-workspace-layout .tasks-filterbar {

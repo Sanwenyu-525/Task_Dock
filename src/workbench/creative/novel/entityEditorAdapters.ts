@@ -5,8 +5,8 @@ import type { NovelEntityEditorAdapter } from "./useNovelEntityEditor";
 
 export const characterEditorAdapter: NovelEntityEditorAdapter<CharacterEditorDraft, NovelCharacter> = {
   kind: "character",
-  empty: { name: "", aliases: "", intro: "", appearance: "", background: "", motivation: "", faction: "", status: "unknown", notes: "", tags: [] },
-  toDraft: (row) => ({ name: row.name, aliases: row.aliases, intro: row.intro, appearance: row.appearance, background: row.background, motivation: row.motivation, faction: row.faction, status: row.status, notes: row.notes, tags: row.tags }),
+  empty: { name: "", aliases: "", intro: "", appearance: "", background: "", motivation: "", faction: "", factionEntryId: null, factionEntryName: null, status: "unknown", notes: "", tags: [] },
+  toDraft: (row) => ({ name: row.name, aliases: row.aliases, intro: row.intro, appearance: row.appearance, background: row.background, motivation: row.motivation, faction: row.faction, factionEntryId: row.factionEntryId, factionEntryName: row.factionEntryName, status: row.status, notes: row.notes, tags: row.tags }),
   get: async (id) => (await novelCharacterGet(id)).character,
   save: async (projectId, { sourceAdoptions, ...draft }, id, revision) => {
     if (!sourceAdoptions?.length) return (await novelCharacterSave(projectId, draft, id, revision)).character;

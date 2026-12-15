@@ -123,7 +123,7 @@ export default function KbNavColumn({
                           base.favorite ? t("cap.kb.favorite.remove") : t("cap.kb.favorite.add")
                         }
                         aria-pressed={base.favorite}
-                        title={
+                        data-tip={
                           base.favorite ? t("cap.kb.favorite.remove") : t("cap.kb.favorite.add")
                         }
                         disabled={busy}

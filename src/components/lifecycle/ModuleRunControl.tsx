@@ -6,7 +6,8 @@
 //! - 失败按真实错误提示，不把「已发请求」当成「已停止」。
 
 import { useEffect } from "react";
-import { Loader2, Pause, Play, Power } from "lucide-react";
+import { Pause, Play, Power } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { useLifecycleStore } from "../../store/useLifecycleStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { useUiStore } from "../../store/useUiStore";
@@ -91,7 +92,7 @@ export default function ModuleRunControl({ moduleId, variant = "icon", className
   const icon = moduleDisabled ? (
     <Power size={13} aria-hidden="true" />
   ) : busy || transitioning ? (
-    <Loader2 size={13} className="spin" aria-hidden="true" />
+    <Spinner size={13} aria-hidden="true" />
   ) : paused ? (
     <Play size={13} aria-hidden="true" />
   ) : (

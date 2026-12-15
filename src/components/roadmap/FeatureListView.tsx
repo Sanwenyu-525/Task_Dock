@@ -8,11 +8,8 @@
 //! - 看板点击卡片后通过 focusFeatureId 定位并展开同一张卡片。
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-  Loader2,
-  Plus,
-  SlidersHorizontal,
-} from "lucide-react";
+import { Plus, SlidersHorizontal } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { Select, ConfirmDialog, SearchField } from "../ui";
 import {
   PLANNING_FEATURE_STATUS_LABELS,
@@ -310,7 +307,7 @@ export default function FeatureListView({
       {!featuresError &&
         (featuresLoading && loadedForProject !== activeProjectId ? (
           <div className="planning-loading" role="status">
-            <Loader2 size={14} className="spin" aria-hidden="true" /> 加载功能…
+            <Spinner size={14} aria-hidden="true" /> 加载功能…
           </div>
         ) : features.length === 0 ? (
           <div className="planning-empty-features">

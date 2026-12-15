@@ -1,0 +1,18 @@
+// 本地 Expo 模块：系统语音识别（SpeechRecognizer）。
+// 与 voice-recorder 同一套模板：expo-module-gradle-plugin 接入 expo-modules-core，
+// 无第三方依赖，也不打包任何语音模型——识别能力完全由设备上的系统/厂商服务提供。
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.taskdock.modules.speechrecognition'
+version = '0.1.0'
+
+android {
+  namespace "dev.taskdock.modules.speechrecognition"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}

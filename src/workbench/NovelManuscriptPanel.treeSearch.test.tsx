@@ -39,6 +39,7 @@ vi.mock("../lib/bridge", () => api);
 vi.mock("./creative/novel/ipc", () => novelContextApi);
 vi.mock("./creative/ipc", () => ({ creativeInvoke: novelContextApi.creativeInvoke }));
 
+vi.mock("./creative/novel/manuscriptRecoveryIpc", async () => (await import("./creative/novel/manuscriptRecovery.testFixtures")).emptyManuscriptRecoveryApi);
 import NovelManuscriptPanel from "./NovelManuscriptPanel";
 import type { NovelChapterSummary, NovelVolume } from "../lib/bridge";
 
@@ -111,7 +112,7 @@ beforeEach(() => {
   api.novelChapterGet.mockImplementation(async (id: string) => {
     const base = chapters.find((row) => row.id === id) ?? chapters[0];
     return {
-      chapter: { ...base, id, content: id === selectedChapterId ? "初稿内容" : "" },
+      chapter: { ...base, id, content: id === selectedChapterId ? "初稿内容" : "", contentSha256: `sha-${id}` },
     };
   });
   api.novelChapterSaveContent.mockImplementation(async (id: string, content: string) => {

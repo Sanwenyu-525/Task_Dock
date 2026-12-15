@@ -15,9 +15,9 @@ import {
   FolderOpen,
   FolderSearch,
   FolderUp,
-  RefreshCw,
   ScanSearch,
 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import {
   resourceDiskAnalyze,
   type ResourceDiskScanReport,
@@ -223,7 +223,7 @@ export default function DiskSpaceAnalyzer({ defaultPath, embedded = false }: Dis
             disabled={loading || !path}
           >
             {loading ? (
-              <RefreshCw size={12} className="spin" aria-hidden="true" />
+              <Spinner size={12} />
             ) : (
               <ScanSearch size={12} aria-hidden="true" />
             )}{" "}

@@ -5,7 +5,8 @@
 import { useEffect, useState } from "react";
 import type { StoreApi } from "zustand";
 import { useStore } from "zustand";
-import { Loader2, Tag } from "lucide-react";
+import { Tag } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { useUiStore } from "../../store/useUiStore";
 import { errorMessage } from "../../lib/errors";
 import type { ShelfTagChangeReport } from "../../lib/contracts/models";
@@ -110,7 +111,7 @@ export default function ShelfTagDialog({ open, ids, store, onClose, onDone }: Sh
             disabled={busy || tags.length === 0}
           >
             {busy ? (
-              <Loader2 size={14} className="spin" aria-hidden="true" />
+              <Spinner size={14} aria-hidden="true" />
             ) : (
               <Tag size={14} aria-hidden="true" />
             )}

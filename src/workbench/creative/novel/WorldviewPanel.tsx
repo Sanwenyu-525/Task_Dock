@@ -19,15 +19,14 @@ import {
   type SelectOption,
 } from "../../../components/ui";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
+import { useFactionMembers } from "./useFactionMembers";
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
 import {
-  novelCharacterList,
   novelWorldviewList,
 } from "./ipc";
 import {
   WORLDVIEW_KIND_LABELS,
-  type NovelCharacter,
   type NovelEntityRef,
   type NovelWorldviewEntry,
   type WorldviewKind,
@@ -73,7 +72,7 @@ const WORLDVIEW_KINDS = Object.keys(WORLDVIEW_KIND_LABELS) as WorldviewKind[];
 
 /** 列表单页大小（与服务端 clamp 默认值一致；单页最大 500，这里取默认 200）。 */
 const PAGE_LIMIT = 200;
-const EXTERNAL_KINDS = ["novel.worldview"];
+const EXTERNAL_KINDS = ["novel.worldview", "novel.character"];
 
 /**
  * kind 入口语境下对用户显示的名词（地点 / 势力·组织 / 物品·道具 / 规则·能力 / 历史事件）。
@@ -148,18 +147,6 @@ export function WorldviewPanel({
   const [totalAll, setTotalAll] = useState<number | null>(null);
   const [countsError, setCountsError] = useState<string | null>(null);
   /**
-   * 势力成员快照：仅 faction 详情按 `faction=entry.name.trim()` 精确过滤后返回；
-   * `charactersLoaded=false` = 未就绪或读取失败，视图按「暂未提供」降级，不显示 0 人。
-   */
-  const [characters, setCharacters] = useState<NovelCharacter[]>([]);
-  const [charactersLoaded, setCharactersLoaded] = useState(false);
-  /** 人物列表后端全量总数（势力匹配后全量，`novel_character_list.total`）；缺失 = 未提供。 */
-  const [charactersTotal, setCharactersTotal] = useState<number | undefined>(undefined);
-  /** 后端标明人物列表仍有未加载条目（>limit）。 */
-  const [charactersTruncated, setCharactersTruncated] = useState<boolean | undefined>(
-    undefined,
-  );
-  /**
    * 详情「同类条目」窗口：服务端按当前 `entry.kind` 过滤、单页 200；与列表 `entries`
    * （受筛选影响）分开存放。`detailEntriesTotal` = 同类全量分母，`detailEntriesTruncated`
    * = 是否仍有未加载同类条目；缺失 = 未提供，视图不得把窗口长度当全量。
@@ -175,12 +162,11 @@ export function WorldviewPanel({
   const [filteredTotal, setFilteredTotal] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   /** 分页（加载更多）独立错误：保留已加载列表，仅展示重试入口，不污染首屏错误态。 */
-  const [moreError, setMoreError] = useState<string | null>(null);
+  const [moreError, setMoreError] = useState<{ message: string; restart: boolean } | null>(null);
   /**
    * 详情附加数据（势力成员 / 同类条目窗口）读取失败：局部故障用 stale-error + 重试，
    * 不清空详情主体、不升级为整页错误；重试由 `detailReloadKey` 重新触发两个 effect。
    */
-  const [factionError, setFactionError] = useState<string | null>(null);
   const [siblingError, setSiblingError] = useState<string | null>(null);
   const [detailReloadKey, setDetailReloadKey] = useState(0);
 
@@ -188,8 +174,7 @@ export function WorldviewPanel({
   const listSeqRef = useRef(0);
   const moreSeqRef = useRef(0);
   const countsSeqRef = useRef(0);
-  /** 势力成员请求代次；详情同类条目请求代次。 */
-  const factionSeqRef = useRef(0);
+  /** 详情同类条目请求代次。 */
   const siblingSeqRef = useRef(0);
   const detailRef = useRef<HTMLDivElement>(null);
 
@@ -245,7 +230,7 @@ export function WorldviewPanel({
    * 首屏加载中禁止翻页（按钮禁用 + guard 双保险）；旧分页响应代次不匹配一律丢弃。
    */
   const loadMoreEntries = useCallback(async () => {
-    if (loading || loadingMore || !entriesTruncated) return;
+    if (loading || loadingMore || !entriesTruncated || moreError?.restart) return;
     const token = ++moreSeqRef.current;
     setLoadingMore(true);
     setMoreError(null);
@@ -259,25 +244,38 @@ export function WorldviewPanel({
       );
       if (token !== moreSeqRef.current) return;
       if (!result || !Array.isArray(result.entries)) {
-        setMoreError("世界观分页返回为空");
+        setMoreError({ message: "世界观分页返回为空", restart: false });
         return;
       }
       const rows = result.entries;
-      setEntries((prev) => {
-        const seen = new Set(prev.map((entry) => entry.id));
-        return [...prev, ...rows.filter((entry) => !seen.has(entry.id))];
+      const nextTotal = typeof result.filteredTotal === "number" ? result.filteredTotal : null;
+      const seen = new Set(entries.map((entry) => entry.id));
+      const overlaps = rows.some((entry) => {
+        if (seen.has(entry.id)) return true;
+        seen.add(entry.id);
+        return false;
       });
-      setFilteredTotal(typeof result.filteredTotal === "number" ? result.filteredTotal : null);
+      // 偏移分页在列表被改动后可能跨页重复或跳过条目；不能去重后报告已完整加载。
+      if (result.offset !== offset || overlaps || (result.truncated && rows.length === 0)
+        || (!result.truncated && nextTotal !== null && seen.size < nextTotal)) {
+        setMoreError({ message: "列表在分页期间可能已变化。已保留原列表，请重新加载以核对完整结果。", restart: true });
+        return;
+      }
+      setEntries((prev) => {
+        const currentIds = new Set(prev.map((entry) => entry.id));
+        return [...prev, ...rows.filter((entry) => !currentIds.has(entry.id))];
+      });
+      setFilteredTotal(nextTotal);
       setEntriesTruncated(Boolean(result.truncated));
       setOffset(result.offset + rows.length);
     } catch (error) {
       if (token !== moreSeqRef.current) return;
       // 分页失败：保留已加载列表与既有分母，仅展示分页重试入口，不清空、不当作新筛选结果。
-      setMoreError(errorText(error));
+      setMoreError({ message: errorText(error), restart: false });
     } finally {
       if (token === moreSeqRef.current) setLoadingMore(false);
     }
-  }, [projectId, kindFilter, search, fixedKind, offset, loading, loadingMore, entriesTruncated]);
+  }, [projectId, kindFilter, search, fixedKind, offset, loading, loadingMore, entriesTruncated, entries, moreError?.restart]);
 
   /** 统计专用请求：limit=0 只取服务端 GROUP BY 聚合，不返回条目；与列表请求分开、各自代次。 */
   const loadCounts = useCallback(async () => {
@@ -319,17 +317,12 @@ export function WorldviewPanel({
     listSeqRef.current += 1;
     moreSeqRef.current += 1;
     countsSeqRef.current += 1;
-    factionSeqRef.current += 1;
     siblingSeqRef.current += 1;
     setEntries([]);
     setKindCounts(null);
     setTotalAll(null);
     setCountsError(null);
     setEntryRefs([]);
-    setCharacters([]);
-    setCharactersLoaded(false);
-    setCharactersTotal(undefined);
-    setCharactersTruncated(undefined);
     setDetailEntries([]);
     setDetailEntriesTotal(undefined);
     setDetailEntriesTruncated(undefined);
@@ -338,13 +331,11 @@ export function WorldviewPanel({
     setOffset(0);
     setLoadingMore(false);
     setMoreError(null);
-    setFactionError(null);
     setSiblingError(null);
     return () => {
       listSeqRef.current += 1;
       moreSeqRef.current += 1;
       countsSeqRef.current += 1;
-      factionSeqRef.current += 1;
       siblingSeqRef.current += 1;
     };
   }, [projectId, fixedKind]);
@@ -370,6 +361,9 @@ export function WorldviewPanel({
   const detailOpen = selectedId !== null && !creating && !editing;
   const editorOpen = creating || editing;
   const detailEntry = editor.row;
+  const { error: factionError, ...factionMembers } = useFactionMembers(
+    projectId, detailOpen && detailEntry?.kind === "faction" ? detailEntry.id : null, detailReloadKey,
+  );
   const effectiveKind: KindFilter = fixedKind ?? kindFilter;
   const worldviewDirty = editor.dirty;
   const navigation = useNovelEntityNavigation({
@@ -387,6 +381,7 @@ export function WorldviewPanel({
   });
   useProjectOperationRefresh(projectId, EXTERNAL_KINDS, () => {
     void loadEntries(); void loadCounts();
+    setDetailReloadKey((value) => value + 1);
   }, worldviewDirty || saving || creating);
 
   function startEditing() {
@@ -396,51 +391,6 @@ export function WorldviewPanel({
     if (saving) return;
     editor.discard(); setEditing(false);
   }
-
-  /**
-   * 势力成员：仅 faction 详情按 `faction = entry.name.trim()` 精确过滤单独请求；
-   * 其它 kind（location/item/ability/event/custom）不发人物请求。独立代次：切项目、
-   * 切条目、改筛选都作废旧请求，旧响应不得回写。失败降级为「暂未提供」，不显示 0 人。
-   */
-  useEffect(() => {
-    factionSeqRef.current += 1;
-    setCharacters([]);
-    setCharactersLoaded(false);
-    setCharactersTotal(undefined);
-    setCharactersTruncated(undefined);
-    setFactionError(null);
-    if (!detailOpen || !detailEntry || detailEntry.kind !== "faction") return;
-    const factionName = detailEntry.name.trim();
-    if (!factionName) return;
-    const token = ++factionSeqRef.current;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const result = await novelCharacterList(projectId, null, {
-          faction: factionName,
-          limit: PAGE_LIMIT,
-          offset: 0,
-        });
-        if (cancelled || token !== factionSeqRef.current) return;
-        setCharacters(result.characters ?? []);
-        setCharactersTotal(typeof result.total === "number" ? result.total : undefined);
-        setCharactersTruncated(Boolean(result.truncated));
-        setCharactersLoaded(true);
-        setFactionError(null);
-      } catch (error) {
-        if (cancelled || token !== factionSeqRef.current) return;
-        setCharacters([]);
-        setCharactersLoaded(false);
-        setCharactersTotal(undefined);
-        setCharactersTruncated(undefined);
-        setFactionError(errorText(error));
-      }
-    })();
-    return () => {
-      cancelled = true;
-      factionSeqRef.current += 1;
-    };
-  }, [projectId, detailOpen, detailEntry?.id, detailEntry?.kind, detailEntry?.name, detailReloadKey]);
 
   /**
    * 详情「同类条目」窗口：按当前 `entry.kind` 单独请求（limit 200），`filteredTotal` /
@@ -498,10 +448,7 @@ export function WorldviewPanel({
           entries: detailEntries,
           entriesTotal: detailEntriesTotal,
           entriesTruncated: detailEntriesTruncated,
-          characters,
-          charactersLoaded,
-          charactersTotal,
-          charactersTruncated,
+          ...factionMembers,
           relations: [],
           relationsLoaded: false,
           refs: entryRefs,
@@ -946,14 +893,14 @@ export function WorldviewPanel({
             )}
             {listState === "ready" && moreError && (
               <div className="novel-world-counts-error" role="alert">
-                <span>{moreError}</span>
+                <span>{moreError.message}</span>
                 <button
                   type="button"
                   className="novel-btn-ghost"
                   disabled={loadingMore}
-                  onClick={() => void loadMoreEntries()}
+                  onClick={() => void (moreError.restart ? loadEntries() : loadMoreEntries())}
                 >
-                  加载更多失败，重试
+                  {moreError.restart ? "重新加载列表" : "加载更多失败，重试"}
                 </button>
               </div>
             )}

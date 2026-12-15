@@ -697,3 +697,107 @@ describe("焦点视觉只有一层（R13）", () => {
     expect(host.querySelector(".gs-input-row")).toBeTruthy();
   });
 });
+
+describe("降级三态：错误可重试 / 加载中 / 空结果互不混淆", () => {
+  beforeEach(() => {
+    useGlobalSearchStore.setState({
+      open: true,
+      query: "xyz",
+      results: null,
+      loading: false,
+      error: null,
+      commands: [],
+      phrase: null,
+      phraseLoading: false,
+      recent: [],
+    });
+  });
+
+  it("加载中：body 显示搜索中状态，不出现错误横幅或空结果文案", () => {
+    useGlobalSearchStore.setState({ loading: true });
+    render(<GlobalSearchDialog />);
+    const bodyStatus = document.querySelector(".gs-body .gs-state[aria-label='搜索中']");
+    expect(bodyStatus).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("没有匹配的结果")).toBeNull();
+    cleanup();
+  });
+
+  it("错误态：展示可重试横幅，点击重试走 store retry", () => {
+    const retrySpy = vi.spyOn(useGlobalSearchStore.getState(), "retry");
+    useGlobalSearchStore.setState({ error: "boom" });
+    render(<GlobalSearchDialog />);
+    expect(screen.getByRole("alert")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "重试搜索" }));
+    expect(retrySpy).toHaveBeenCalled();
+    retrySpy.mockRestore();
+    cleanup();
+  });
+
+  it("空结果：展示空态文案，无错误横幅、无加载中状态", () => {
+    useGlobalSearchStore.setState({
+      results: { query: "xyz", groups: [], total_returned: 0 },
+    });
+    render(<GlobalSearchDialog />);
+    expect(screen.getByText("没有匹配的结果")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.querySelector(".gs-body .gs-state[aria-label='搜索中']")).toBeNull();
+    cleanup();
+  });
+});
+
+describe("请求竞态与重复 IPC", () => {
+  it("晚到的旧响应不覆盖新查询结果（乱序竞态）", async () => {
+    let resolveStale: (v: unknown) => void = () => {};
+    globalSearchMock.mockImplementationOnce(
+      () => new Promise((r) => { resolveStale = r; }),
+    );
+    globalSearchMock.mockResolvedValueOnce({
+      query: "登录页",
+      total_returned: 1,
+      groups: [
+        {
+          category: "tasks",
+          has_more: false,
+          items: [{ id: "t1", category: "tasks", kind: "task", title: "新结果" }],
+        },
+      ],
+    });
+
+    useGlobalSearchStore.setState({ open: true, query: "登录" });
+    void useGlobalSearchStore.getState().retry();
+    useGlobalSearchStore.setState({ query: "登录页" });
+    void useGlobalSearchStore.getState().retry();
+
+    await waitFor(() =>
+      expect(useGlobalSearchStore.getState().results?.total_returned).toBe(1),
+    );
+    // 迟到的旧查询响应必须被代际守卫丢弃，不得回写旧结果。
+    resolveStale({
+      query: "登录",
+      total_returned: 99,
+      groups: [
+        { category: "tasks", has_more: false, items: [{ id: "old", category: "tasks", kind: "task", title: "旧结果" }] },
+      ],
+    });
+    await waitFor(() =>
+      expect(useGlobalSearchStore.getState().results?.total_returned).toBe(1),
+    );
+  });
+
+  it("同一查询不重复发 IPC：相同 trim 输入不重查", async () => {
+    globalSearchMock.mockResolvedValue({ query: "abc", groups: [], total_returned: 0 });
+    useGlobalSearchStore.setState({ open: true, query: "" });
+    vi.useFakeTimers();
+    try {
+      useGlobalSearchStore.getState().setQuery("abc");
+      await vi.advanceTimersByTimeAsync(260);
+      const calls = globalSearchMock.mock.calls.length;
+      useGlobalSearchStore.getState().setQuery("abc");
+      await vi.advanceTimersByTimeAsync(260);
+      expect(globalSearchMock.mock.calls.length).toBe(calls);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

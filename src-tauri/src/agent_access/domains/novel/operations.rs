@@ -323,6 +323,7 @@ pub const OPERATIONS: &[DomainOperationDef] = &[
     cli_read("novel.volume.get", "novel.volume"),
     cli_write("novel.volume.save", "novel.volume", 256 * 1024),
     cli_write("novel.chapter.save", "novel.chapter", 256 * 1024),
+    cli_write("novel.chapter_goal.save", "novel.chapter_goal", 4096),
     cli_write(
         "novel.chapter_research.save",
         "novel.chapter_research",

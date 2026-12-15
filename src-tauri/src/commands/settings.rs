@@ -151,6 +151,10 @@ const ALLOWED_KEYS: &[&str] = &[
     "transfer_tray_state",
     // 主界面关闭行为（2026-11-22 关闭策略）：close_window（默认）| quit_app
     "window_close_behavior",
+    // 工作台透视（2026-12）：开关 + 档位（soft | medium | deep）。纯工作台窗口
+    // 的界面偏好，主窗口不消费（见 src/App.tsx 的 settings-changed 跳过名单）。
+    "workbench_see_through_enabled",
+    "workbench_see_through_level",
 ];
 
 /// 跨窗口设置广播的修订号：单调递增，接收方可据此忽略倒序/重复的旧事件。
@@ -229,6 +233,8 @@ pub fn validate_setting(key: &str, v: &serde_json::Value) -> AppResult<()> {
         "snap_display_mode" => enum_of(v, key, &["capsule", "full"]),
         // 主界面关闭行为：关窗驻留托盘（默认）| 关闭入口统一退出整个应用
         "window_close_behavior" => enum_of(v, key, &["close_window", "quit_app"]),
+        // 工作台透视档位：轻（80% 不透明）| 中（55%，默认）| 深（30%）
+        "workbench_see_through_level" => enum_of(v, key, &["soft", "medium", "deep"]),
         // 工具面板宽度（CSS px）：与前端 PANEL_MIN/MAX_WIDTH_CSS、window_shape 同步
         "capsule_panel_width" => int_in_range(v, key, 280, 480),
         "snap_enabled"
@@ -256,6 +262,8 @@ pub fn validate_setting(key: &str, v: &serde_json::Value) -> AppResult<()> {
         | "actions_enabled"
         | "actions_paused"
         | "reminders_paused"
+        // 工作台透视开关（档位另走枚举校验）
+        | "workbench_see_through_enabled"
         | "clipboard_enabled"
         | "clipboard_paused"
         | "clipboard_capture_images"
@@ -1063,6 +1071,55 @@ mod tests {
         assert!(validate_setting("window_close_behavior", &serde_json::json!("quit_app")).is_ok());
         assert!(validate_setting("window_close_behavior", &serde_json::json!("exit")).is_err());
         assert!(validate_setting("window_close_behavior", &serde_json::json!(true)).is_err());
+        // 工作台透视（2026-12）：开关必须是布尔、档位只接受三档枚举。
+        assert!(
+            validate_setting("workbench_see_through_enabled", &serde_json::json!(true)).is_ok()
+        );
+        assert!(
+            validate_setting("workbench_see_through_enabled", &serde_json::json!(false)).is_ok()
+        );
+        assert!(
+            validate_setting("workbench_see_through_enabled", &serde_json::json!("true")).is_err()
+        );
+        for level in ["soft", "medium", "deep"] {
+            assert!(
+                validate_setting("workbench_see_through_level", &serde_json::json!(level)).is_ok()
+            );
+        }
+        assert!(
+            validate_setting("workbench_see_through_level", &serde_json::json!("none")).is_err()
+        );
+        assert!(validate_setting("workbench_see_through_level", &serde_json::json!(55)).is_err());
+    }
+
+    /// 透视档位读侧归一化：缺键/非法值一律回退 medium，合法值原样返回。
+    #[test]
+    fn see_through_level_normalizes_to_medium() {
+        let db = Db::open_in_memory().unwrap();
+        let settings = Settings::load(&db).unwrap();
+        assert!(
+            !settings.workbench_see_through_enabled,
+            "旧库缺键必须默认关闭透视"
+        );
+        assert_eq!(settings.workbench_see_through_level, "medium");
+
+        // set_setting 不做写侧校验，恰好可注入绕过 validate 的历史脏数据。
+        db.set_setting("workbench_see_through_enabled", serde_json::json!(true))
+            .unwrap();
+        db.set_setting("workbench_see_through_level", serde_json::json!("ultra"))
+            .unwrap();
+        let settings = Settings::load(&db).unwrap();
+        assert!(settings.workbench_see_through_enabled);
+        assert_eq!(settings.workbench_see_through_level, "medium");
+
+        for level in ["soft", "medium", "deep"] {
+            db.set_setting("workbench_see_through_level", serde_json::json!(level))
+                .unwrap();
+            assert_eq!(
+                Settings::load(&db).unwrap().workbench_see_through_level,
+                level
+            );
+        }
     }
 
     /// 关闭行为读取 helper：缺键（旧库）/非法值一律按 close_window。

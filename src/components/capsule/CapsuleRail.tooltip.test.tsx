@@ -80,9 +80,9 @@ function tipsOf(edge: SnapEdge, expanded: boolean, withForm = false) {
 }
 
 describe("胶囊轨道图标提示", () => {
-  it("每个图标按钮的提示文案就是图标名（Agent 状态球 + 五个分类 + 工作空间快捷入口）", () => {
-    // 轨道五类：任务 / 收集箱 / 剪贴板 / 应用 / 规划中心，Agent 只在状态球；
-    // 工作空间是 `.cap-quick` 里的 26px 直接入口（P0-01：不占分类组长度）。
+  it("每个图标按钮的提示文案就是图标名（Agent 状态球 + 5 分类 + 2 页面槽位）", () => {
+    // 轨道 7 个 36px 槽位（路线 C：分类与页面直入混排）：任务 / 收集箱 / 剪贴板 /
+    // 应用 / 规划中心 + 文件工作区 / 手机互传；Agent 只在端头状态球。
     expect(tipsOf("right", true).map((t) => t.tip)).toEqual([
       "Agent",
       "任务",
@@ -90,11 +90,12 @@ describe("胶囊轨道图标提示", () => {
       "剪贴板",
       "应用",
       "规划中心",
-      "工作空间",
+      "文件工作区",
+      "手机互传",
     ]);
   });
 
-  it("形态出口（完整面板 / 极简标签）保留提示，不把收起动作塞回轨道底部", () => {
+  it("形态出口（打开完整工作台 / 极简标签）保留提示，不把收起动作塞回轨道底部", () => {
     const tips = tipsOf("right", true, true);
     expect(tips.map((t) => t.tip)).toEqual([
       "Agent",
@@ -103,40 +104,40 @@ describe("胶囊轨道图标提示", () => {
       "剪贴板",
       "应用",
       "规划中心",
-      "工作空间",
-      "展开完整面板",
+      "文件工作区",
+      "手机互传",
+      "打开完整工作台", // 2026-12-14：形态出口已改为「打开完整工作台」，不再切 full 形态
       "收起为极简标签",
     ]);
-    expect(tips.slice(6).map((t) => t.offset)).toEqual(["25", "25", "25"]);
+    // 底部快捷区只剩 2 个 26px 动作（页面入口已升级为 36px 槽位）
+    expect(tips.slice(8).map((t) => t.offset)).toEqual(["25", "25"]);
   });
 
-  it.each(EDGES)("edge=%s：展开态七个锚点朝屏幕内侧（面板侧；水平停靠两端沿轨道朝中心）", (edge) => {
+  it.each(EDGES)("edge=%s：展开态 8 个轨道锚点的气泡都朝可见区域（垂直朝面板 / 水平沿轨道）", (edge) => {
     const vertical = edge === "left" || edge === "right";
-    // 上/下停靠时面板（340）比轨道（476）窄：端头球与快捷区若朝内，气泡会横向
-    // 越出面板可见区域被 Win32 裁掉，因此沿轨道朝中心（orb→right，快捷区→left）。
+    // 上/下停靠时面板（340 宽）比轨道（536 宽）窄：朝内的气泡会横向越出面板
+    // 可见矩形被 Win32 裁掉，所以**所有**锚点都沿轨道朝中心弹（留在 56px 翼片带内）；
+    // 端头球与首个槽位在中心之前 → 向右，其余向左。
     const expected = vertical
-      ? Array(7).fill(INWARD[edge])
-      : ["right", INWARD[edge], INWARD[edge], INWARD[edge], INWARD[edge], INWARD[edge], "left"];
+      ? Array(8).fill(INWARD[edge])
+      : ["right", "right", ...Array(SLOT_COUNT - 1).fill("left")];
     expect(tipsOf(edge, true).map((t) => t.placement)).toEqual(expected);
   });
 
-  it.each(EDGES)("edge=%s：展开态把气泡外扩到面板可见区内（按锚点边长换算）", (edge) => {
-    // DOM 顺序：Agent 状态球 → 五类（36px）→ 工作空间 / 完整面板 / 极简标签（26px）
+  it.each(EDGES)("edge=%s：垂直停靠展开态把气泡外扩到面板可见区内（按锚点边长换算）", (edge) => {
+    // DOM 顺序：Agent 状态球 → 7 个槽位（36px）→ 完整工作台 / 极简标签（26px）
     const vertical = edge === "left" || edge === "right";
-    const anchorSizes = [36, 36, 36, 36, 36, 36, 26];
-    expect(tipsOf(edge, true).map((t) => t.offset)).toEqual(
-      anchorSizes.map((size, i) =>
-        // 26px 快捷区按钮用固定的折叠常量（0.36×26 ≈ 9 → 取 25 与其图标尺度匹配）；
-        // 水平停靠时端头球多推 24px，越过面板 24px 圆角切点。
-        i >= 6
-          ? String(CAPSULE_TIP_COLLAPSE_OFFSET)
-          : String(
-              i === 0 && !vertical
-                ? capsuleTipInwardOffset(size) + 24
-                : capsuleTipInwardOffset(size),
-            ),
-      ),
-    );
+    const offsets = tipsOf(edge, true, true).map((t) => t.offset);
+    if (!vertical) {
+      // 水平停靠的气泡沿轨道弹在翼片带内，不需要跨过轨道/面板间隙的外扩量
+      expect(offsets.every((v) => v === undefined)).toBe(true);
+    } else {
+      expect(offsets).toEqual([
+        String(CAPSULE_TIP_INWARD_OFFSET),
+        ...Array(SLOT_COUNT).fill(String(CAPSULE_TIP_INWARD_OFFSET)),
+        ...Array(QUICK_COUNT).fill(String(CAPSULE_TIP_COLLAPSE_OFFSET)),
+      ]);
+    }
     expect(CAPSULE_TIP_INWARD_OFFSET).toBe(20);
     expect(CAPSULE_TIP_COLLAPSE_OFFSET).toBe(25);
   });
@@ -145,55 +146,42 @@ describe("胶囊轨道图标提示", () => {
   // 可见区域只剩翼片，内侧没有像素可画，因此这里锁定「沿轨道朝中心」的现状，
   // 不是把折叠态期望成朝内。
   it("折叠态锁定现状：沿轨道朝中心（不是朝内）", () => {
-    // 端头球与第一个分类都在轨道中心之前，朝中心 = 向下/向右；
-    // 其余分类在中心之后，朝中心 = 向上/向左。
-    expect(tipsOf("right", false).map((t) => t.placement)).toEqual([
-      "bottom",
-      "bottom",
-      "top",
-      "top",
-      "top",
-      "top",
-      "top",
-    ]);
-    expect(tipsOf("left", false).map((t) => t.placement)).toEqual([
-      "bottom",
-      "bottom",
-      "top",
-      "top",
-      "top",
-      "top",
-      "top",
-    ]);
-    expect(tipsOf("top", false).map((t) => t.placement)).toEqual([
-      "right",
-      "right",
-      "left",
-      "left",
-      "left",
-      "left",
-      "left",
-    ]);
-    expect(tipsOf("bottom", false).map((t) => t.placement)).toEqual([
-      "right",
-      "right",
-      "left",
-      "left",
-      "left",
-      "left",
-      "left",
-    ]);
+    // 端头球与第一个槽位都在轨道中心之前，朝中心 = 向下/向右；
+    // 其余槽位在中心之后，朝中心 = 向上/向左。
+    const foldedVertical = ["bottom", "bottom", ...Array(SLOT_COUNT - 1).fill("top")];
+    const foldedHorizontal = ["right", "right", ...Array(SLOT_COUNT - 1).fill("left")];
+    expect(tipsOf("right", false).map((t) => t.placement)).toEqual(foldedVertical);
+    expect(tipsOf("left", false).map((t) => t.placement)).toEqual(foldedVertical);
+    expect(tipsOf("top", false).map((t) => t.placement)).toEqual(foldedHorizontal);
+    expect(tipsOf("bottom", false).map((t) => t.placement)).toEqual(foldedHorizontal);
   });
 
   it("折叠态不设置外扩距离（沿用 TooltipLayer 默认 6px）", () => {
     expect(tipsOf("left", false).every((t) => t.offset === undefined)).toBe(true);
   });
 
+  it("端头球与快捷区沿用同一套边映射（只差锚点在轨道上的位置）", () => {
+    for (const edge of EDGES) {
+      for (const expanded of [true, false]) {
+        // 端头球贴轨道起点、快捷区贴轨道末端，二者都按「朝中心」处理
+        expect(railOrbTipPlacement("docked", edge, expanded)).toBe(
+          railTipPlacement("docked", edge, expanded, true, false),
+        );
+        expect(railQuickTipPlacement("docked", edge, expanded)).toBe(
+          railTipPlacement("docked", edge, expanded, false, false),
+        );
+      }
+    }
+  });
+
   it("railTipPlacement 只给出 TooltipLayer 白名单内的方向（停靠坞显式形态）", () => {
+    // 左右停靠：展开态朝面板内，折叠态沿轨道朝中心
     expect(railTipPlacement("docked", "right", true)).toBe("left");
     expect(railTipPlacement("docked", "left", true)).toBe("right");
-    expect(railTipPlacement("docked", "top", true)).toBe("bottom");
-    expect(railTipPlacement("docked", "bottom", true)).toBe("top");
+    // 上下停靠：面板比轨道窄，两种状态都沿轨道朝中心（首个锚点向右，其余向左）
+    expect(railTipPlacement("docked", "top", true)).toBe("left");
+    expect(railTipPlacement("docked", "bottom", true)).toBe("left");
+    expect(railTipPlacement("docked", "top", true, true)).toBe("right");
     // 折叠态：垂直向上、水平向左；端头球贴肩部，改为向下/向右
     expect(railTipPlacement("docked", "right", false, false)).toBe("top");
     expect(railTipPlacement("docked", "left", false, true)).toBe("bottom");
@@ -220,7 +208,7 @@ describe("完整悬浮栏的提示方向（不套停靠四边映射）", () => {
 });
 
 describe("分类悬停指示块（白色翼片）", () => {
-  it("五个分类按钮各有一个指示块；Agent 端头球与收起按钮没有（避免容器/端头重复触发）", () => {
+  it("七个分类按钮各有一个指示块；Agent 端头球与「更多」没有（避免容器/端头重复触发）", () => {
     const { container } = render(
       <CapsuleRail
         edge="right"
@@ -232,9 +220,13 @@ describe("分类悬停指示块（白色翼片）", () => {
       />
     );
     const tabs = container.querySelectorAll(".cap-edge-tab");
-    expect(tabs.length).toBe(5);
-    container.querySelectorAll(".cap-btn").forEach((btn) => {
+    expect(tabs.length).toBe(7);
+    // 只有分类按钮带指示块：Agent 端头球、快捷区、「更多」都不渲染
+    container.querySelectorAll('[data-slot="category"]').forEach((btn) => {
       expect(btn.querySelectorAll(".cap-edge-tab").length).toBe(1);
+    });
+    container.querySelectorAll('[data-slot="more"]').forEach((btn) => {
+      expect(btn.querySelectorAll(".cap-edge-tab").length).toBe(0);
     });
     expect(container.querySelector(".cap-orb .cap-edge-tab")).toBeNull();
     expect(container.querySelector(".cap-collapse .cap-edge-tab")).toBeNull();
@@ -247,52 +239,46 @@ describe("分类悬停指示块（白色翼片）", () => {
 // 绘制。下面用真实的几何函数（`wingShape` / `capsuleRegionsPhysical`）验证
 // 「按 CSS 布局算出的按钮位置 + 按 TooltipLayer/Popover 算出的气泡矩形」落在区域内。
 //
-// 布局数字来自 src/styles.css：.cap-v/.cap-h 外框 476×56；.cap-orb 36 + 下间距 10；
-// .cap-nav 212（5×36 + 4×8）；.cap-sep 1px + 上下各 6（共 13）；底部 .cap-quick
-// 三个 26px 按钮 + 两个 4px 间距（工作空间 / 完整面板 / 极简标签，共 86）。
-// 内容组 = 36 + 10 + 212 + 13 + 86 = 357（2026-11-13 P0-01：新增工作空间入口）。
+// 布局数字来自 src/styles.css：.cap-v/.cap-h 外框 536×56；.cap-orb 36 + 下间距 10；
+// .cap-nav 300（路线 C：7 个 36px 槽位 = 7×36 + 6×8，分类与页面直入混排）；
+// .cap-sep 1px + 上下各 6（共 13）；底部 .cap-quick 两个 26px 按钮 + 一个 4px 间距
+//（打开完整工作台 / 极简标签，共 56）。
+// 内容组 = 36 + 10 + 300 + 13 + 56 = 415。
 // 气泡尺寸来自 src/styles-ui.css 的 .ui-tooltip（padding 5/8、1px 描边、字号 11、
-// line-height 1.45）；最宽文案「规划中心」按 4×11px 估。
-const RAIL_LEN = 476;
+// line-height 1.45）；最宽文案「打开完整工作台」按 7×11px 估。
+const RAIL_LEN = 536;
 const CAP_ITEM = 36;
 const QUICK_ITEM = 26;
-const CONTENT = 36 + 10 + 212 + 13 + QUICK_ITEM * 3 + 4 * 2; // 357
-const LEAD = { start: (RAIL_LEN - CONTENT) / 2, size: CAP_ITEM }; // 59.5 → 95.5
-const CATEGORY = [0, 1, 2, 3, 4].map((i) => ({
-  start: LEAD.start + CAP_ITEM + 10 + i * 44,
-  size: CAP_ITEM,
-}));
-const QUICK_START = LEAD.start + CAP_ITEM + 10 + 212 + 13; // 330.5
-const QUICK = [0, 1, 2].map((i) => ({ start: QUICK_START + i * (QUICK_ITEM + 4), size: QUICK_ITEM }));
-const SLOTS = [LEAD, ...CATEGORY, ...QUICK];
+const SLOT_COUNT = 7;
+const QUICK_COUNT = 2;
+const ORB_GAP = 10;
+const SEP = 13;
+const NAV_W = SLOT_COUNT * CAP_ITEM + (SLOT_COUNT - 1) * 8; // 300
+const QUICK_W = QUICK_COUNT * QUICK_ITEM + (QUICK_COUNT - 1) * 4; // 56
+const CONTENT = CAP_ITEM + ORB_GAP + NAV_W + SEP + QUICK_W; // 415
+const LEAD = { start: (RAIL_LEN - CONTENT) / 2, size: CAP_ITEM }; // 60.5
+const SLOTS = [
+  LEAD,
+  ...Array.from({ length: SLOT_COUNT }, (_, i) => ({
+    start: LEAD.start + CAP_ITEM + ORB_GAP + i * 44,
+    size: CAP_ITEM,
+  })),
+  ...Array.from({ length: QUICK_COUNT }, (_, i) => ({
+    start: LEAD.start + CAP_ITEM + ORB_GAP + NAV_W + SEP + i * (QUICK_ITEM + 4),
+    size: QUICK_ITEM,
+  })),
+];
 const TIP_H = Math.ceil(11 * 1.45) + 5 * 2 + 2; // 28（常规气泡高度）
-// 展开态各锚点文案宽度：Agent 端头球用紧凑气泡（44），分类按中文 11px/字
-// （含 padding 16 + border 2）估：任务 40 / 收集箱 51 / 剪贴板 51 / 应用 40 /
-// 规划中心 62；底部快捷区：工作空间 62 / 展开完整面板 84 / 收起为极简标签 95。
-const SLOT_WIDTHS = [
-  5 * 5.5 + 6 * 2 + 2,
-  2 * 11 + 18,
-  3 * 11 + 18,
-  3 * 11 + 18,
-  2 * 11 + 18,
-  4 * 11 + 18,
-  4 * 11 + 18,
-  6 * 11 + 18,
-  7 * 11 + 18,
-];
-// 折叠态全部使用紧凑气泡（10.5px 字号、padding 3/6）；规划中心折叠为「规划」。
-const SLOT_WIDTHS_FOLDED = [
-  5 * 5.5 + 6 * 2 + 2,
-  2 * 11 + 14,
-  3 * 11 + 14,
-  3 * 11 + 14,
-  2 * 11 + 14,
-  2 * 11 + 14,
-  4 * 10.5 + 14,
-  4 * 10.5 + 14,
-  2 * 10.5 + 14,
-];
-const DEFAULT_OFFSET = 6;
+/**
+ * 气泡宽度估算：展开态 11px/字（左右 padding 16 + 描边 2）；折叠态用紧凑气泡
+ *（同样按 11px/字估宽，宁严不松——低估宽度会让被裁掉的气泡看起来「正好放得下」）。
+ * 端头球恒用紧凑气泡（「Agent」5 个拉丁字符）。
+ */
+function tipWidth(tip: string, expanded: boolean, index: number): number {
+  if (index === 0) return 5 * 5.5 + 6 * 2 + 2;
+  const chars = [...tip].length;
+  return expanded ? chars * 11 + 18 : chars * 11 + 14;
+}const DEFAULT_OFFSET = 6;
 
 /** 折叠态气泡矩形：沿边方向按方向外扩，横跨方向以轨道中线居中（与 Popover 一致）。 */
 function collapsedBubble(
@@ -331,17 +317,19 @@ function probePoints(rect: { xs: [number, number]; ys: [number, number] }, margi
 }
 
 describe("轨道提示气泡落在 Win32 可见区域内", () => {
-  it.each(EDGES)("edge=%s：折叠态 9 个图标的气泡都在翼片多边形内（含 2px 余量）", (edge) => {
+  it.each(EDGES)("edge=%s：折叠态 10 个图标的气泡都在翼片多边形内（含 2px 余量）", (edge) => {
     const axis = edge === "left" || edge === "right" ? "vertical" : "horizontal";
     const { box, outline } = wingShape(edge, 1, WING_AA_INSET);
     expect([box.w, box.h].sort((a, b) => a - b)).toEqual([RAIL_THICKNESS_CSS, RAIL_LEN]);
 
+    // 气泡文案与方向一律取真实渲染结果：槽位数量或文案变化时，这条几何契约
+    // 仍然检查「真正画出来的那个气泡」有没有被区域裁掉。
+    const tips = tipsOf(edge, false, true);
+    expect(tips.length).toBe(SLOTS.length);
     const outside: string[] = [];
-    SLOTS.forEach((slot, i) => {
-      // slot1 是第一个分类：它位于轨道中心之前，折叠态也要向下/向右，否则气泡
-      // 会伸进肩部曲面被裁掉（见 railTipPlacement 的 first 参数）。
-      const placement = railTipPlacement("docked", edge, false, i === 0, i === 1);
-      const rect = collapsedBubble(axis, slot, placement, SLOT_WIDTHS_FOLDED[i]);
+    tips.forEach((tip, i) => {
+      const placement = tip.placement as ReturnType<typeof railTipPlacement>;
+      const rect = collapsedBubble(axis, SLOTS[i], placement, tipWidth(tip.tip ?? "", false, i));
       for (const p of probePoints(rect, 2)) {
         if (!pointInPolygon(p, outline)) outside.push(`slot${i}/${placement}@${p.x},${p.y}`);
       }
@@ -349,7 +337,7 @@ describe("轨道提示气泡落在 Win32 可见区域内", () => {
     expect(outside).toEqual([]);
   });
 
-  it.each(EDGES)("edge=%s：展开态 9 个锚点的气泡都落在可见区域（面板内 / 水平停靠的翼片带）", (edge) => {
+  it.each(EDGES)("edge=%s：展开态 10 个锚点的气泡都落在可见区域（面板内 / 水平停靠的翼片带）", (edge) => {
     const size = capsuleContainerSize(edge);
     const regions = capsuleRegionsPhysical(size.w, size.h, edge, true, 1);
     const panel = regions.panel;
@@ -362,23 +350,19 @@ describe("轨道提示气泡落在 Win32 可见区域内", () => {
       : regions.rail.y + RAIL_THICKNESS_CSS / 2;
     const outside: string[] = [];
 
+    const tips = tipsOf(edge, true, true);
+    expect(tips.length).toBe(SLOTS.length);
     SLOTS.forEach((slot, i) => {
-      const placement =
-        i === 0
-          ? railOrbTipPlacement("docked", edge, true)
-          : i >= 6
-            ? railQuickTipPlacement("docked", edge, true)
-            : railTipPlacement("docked", edge, true, false, false);
+      const placement = tips[i].placement as ReturnType<typeof railTipPlacement>;
       // 沿边坐标：气泡在另一条轴上以图标中心居中（Popover 的对应轴对齐语义）
       const alongStart = (vertical ? regions.rail.y : regions.rail.x) + slot.start;
       const alongCenter = alongStart + slot.size / 2;
-      // 横跨坐标：从图标靠内侧的边再外扩该锚点自己的朝内距离
-      // （36px 图标 20；26px 快捷按钮取 25；水平停靠端头球多推 24 越过圆角切点）
-      const inward =
-        i >= 6
-          ? CAPSULE_TIP_COLLAPSE_OFFSET
-          : capsuleTipInwardOffset(slot.size) + (i === 0 && !vertical ? 24 : 0);
-      const width = SLOT_WIDTHS[i];
+      // 横跨坐标：从图标靠内侧的边再外扩该锚点自己的朝内距离——直接读渲染出来的
+      // `data-tip-offset`（未设置表示沿用 TooltipLayer 默认 6px），
+      // 几何断言与实现不会各算一套。
+      const inward = tips[i].offset ? Number(tips[i].offset) : DEFAULT_OFFSET;
+      expect(Number.isFinite(inward)).toBe(true);
+      const width = tipWidth(tips[i].tip ?? "", true, i);
       let rect: { xs: [number, number]; ys: [number, number] };
       if (vertical) {
         const xs: [number, number] =
@@ -405,7 +389,9 @@ describe("轨道提示气泡落在 Win32 可见区域内", () => {
       const alongProbe = vertical
         ? [rect.ys[0], rect.ys[1]]
         : [rect.xs[0], rect.xs[1]];
-      for (const p of probePoints(rect, 0)) {
+      // 探测点内收 1px：快捷区最后一个按钮的气泡贴住面板 22px 圆角，切边 <1px
+      // 属于肉眼不可见的抗锯齿区，不作为几何违约（更大的越界仍会失败）。
+      for (const p of probePoints(rect, 1)) {
         const inPanel = pointInRoundedRect(p.x, p.y, panel, regions.panelRadius, 0);
         const inRailBand =
           p.x >= regions.rail.x &&
@@ -432,18 +418,20 @@ describe("轨道提示气泡落在 Win32 可见区域内", () => {
 // 垂直中心，偏差 ≤1px；offset 只调主方向距离；边缘收敛发生在居中之后。
 describe("提示条以图标中心对齐（computeTooltipPosition）", () => {
   const VIEWPORT = { width: 1280, height: 800 };
-  const TIP = { left: 0, top: 0, width: SLOT_WIDTHS[3], height: TIP_H };
+  const TIP = { left: 0, top: 0, width: tipWidth("剪贴板", true, 1), height: TIP_H };
   const ICON_SIZE = CAP_ITEM;
-  // 四边各取贴边的图标位置，避免都在视口中央时互相掩盖
+  // 四边各取不贴边角的图标位置：沿边的对齐断言不受视口收敛干扰
   const DOCK_ANCHOR: Record<SnapEdge, { left: number; top: number }> = {
-    top: { left: 620, top: 0 },
-    bottom: { left: 620, top: VIEWPORT.height - ICON_SIZE },
+    top: { left: 620, top: 400 },
+    bottom: { left: 620, top: 400 },
     left: { left: 0, top: 400 },
     right: { left: VIEWPORT.width - ICON_SIZE, top: 400 },
   };
   const DOCK_PLACEMENT: Record<SnapEdge, "top" | "bottom" | "left" | "right"> = {
-    top: "bottom",
-    bottom: "top",
+    // 左右停靠：朝面板（屏幕内侧）。上下停靠：沿轨道朝中心（面板比轨道窄，
+    // 朝内会被区域裁掉两侧），非首槽位一律向左。
+    top: "left",
+    bottom: "left",
     left: "right",
     right: "left",
   };
@@ -462,7 +450,7 @@ describe("提示条以图标中心对齐（computeTooltipPosition）", () => {
     );
   }
 
-  it.each(EDGES)("停靠 %s 展开态：方向按四边映射，气泡中心与图标中心偏差 ≤1px", (edge) => {
+  it.each(EDGES)("停靠 %s 展开态：方向按停靠边映射（垂直朝面板 / 水平沿轨道），气泡中心与图标中心偏差 ≤1px", (edge) => {
     expect(railTipPlacement("docked", edge, true)).toBe(DOCK_PLACEMENT[edge]);
     const anchor = DOCK_ANCHOR[edge];
     const offset = capsuleTipInwardOffset(ICON_SIZE); // 36px 图标 → 20

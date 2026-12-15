@@ -33,6 +33,7 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
   const [betaReadEntry, setBetaReadEntry] = useState<{ exportId: string; feedbackId?: string; readingChapterId?: string } | null>(null);
   const lock = useRef(false);
   const selection = useRef(0);
+  const openFileSequence = useRef(0);
   const consumedNavigation = useRef<string | null>(null);
   const alive = useRef(true);
   const chapterSelectionAvailable = history?.supportsChapterSelection === true;
@@ -129,6 +130,21 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
     setOffset(nextOffset);
   }
 
+  // 系统打开已发出后不能撤回；回执只属于发起时仍可见的记录及最新一次点击。
+  async function openTxt(record: NovelExportDetail["record"]) {
+    const request = ++openFileSequence.current;
+    const selected = selection.current;
+    const isCurrent = () => alive.current && request === openFileSequence.current && selected === selection.current;
+    setError("");
+    setMessage("");
+    try {
+      await novelExportOpen(projectId, record.id);
+      if (isCurrent()) setMessage(`已请求系统打开 ${record.fileName}`);
+    } catch (cause) {
+      if (isCurrent()) setError(errorText(cause));
+    }
+  }
+
   const record = detail?.record;
   const recordIndex = history?.items.findIndex(item => item.id === record?.id) ?? -1;
   const ordinal = history && recordIndex >= 0 ? history.total - offset - recordIndex : undefined;
@@ -152,8 +168,10 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
         onClick={async () => {
           if (expanded && !(await canChangeExport())) return;
           setExpanded(!expanded);
-          if (expanded) setBetaReadEntry(null);
-          else reload();
+          if (expanded) {
+            ++openFileSequence.current;
+            setBetaReadEntry(null);
+          } else reload();
         }}>
         导出记录{history ? `（${history.total}）` : ""}
       </button>
@@ -189,13 +207,7 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
           <p className="novel-text-export-path">{record.filePath}</p>
           {record.fileExists ? <div className="novel-text-export-tools">
             <button type="button" className="novel-btn-ghost"
-              onClick={() => {
-                setError("");
-                void novelExportOpen(projectId, record.id).then(
-                  () => setMessage(`已请求系统打开 ${record.fileName}`),
-                  cause => setError(errorText(cause)),
-                );
-              }}>打开 TXT 文件</button>
+              onClick={() => void openTxt(record)}>打开 TXT 文件</button>
           </div> : <p>原位置未找到文件，仍可查看导出时的章节版本。</p>}
           <p className="novel-meta">可登记这份交付稿的试读读者，反馈章节只取自下方实际清单。</p>
           <button type="button" className="novel-btn" aria-expanded={betaReadOpen}

@@ -53,7 +53,9 @@ async function chooseBackground() {
 }
 
 it("提交旧原文时保留人物草稿和来源，重试只使用原子保存接口", async () => {
-  const saved = { ...charA, revision: 2, background: `背景\n\n${conclusion}` };
+  const bound = { ...charA, factionEntryId: "faction-A", factionEntryName: "本书势力" };
+  api.novelCharacterList.mockResolvedValue({ characters: [bound], total: 1, truncated: false });
+  const saved = { ...bound, revision: 2, background: `背景\n\n${conclusion}` };
   resources.invoke.mockImplementation(async (command) => {
     if (command === "notes_get") return research;
     throw new Error("原始笔记已变化");
@@ -72,7 +74,7 @@ it("提交旧原文时保留人物草稿和来源，重试只使用原子保存�
   await waitFor(() => expect(screen.queryByRole("region", { name: "待保存的人物摘录来源" })).toBeNull());
   expect(resources.invoke).toHaveBeenLastCalledWith("novel_character_save_with_adoptions", {
     projectId: "p1", characterId: charA.id, expectedRevision: 1,
-    draft: expect.objectContaining({ background: saved.background }),
+    draft: expect.objectContaining({ background: saved.background, factionBinding: { entryId: "faction-A" } }),
     adoptions: [{ linkId: "link-A", noteId: research.id, noteRevision: 2, field: "background", sourceExcerpts: [excerpt], appliedText: conclusion }],
   });
   expect(api.novelCharacterSave).not.toHaveBeenCalled();

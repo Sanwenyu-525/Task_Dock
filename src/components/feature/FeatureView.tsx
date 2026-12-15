@@ -29,6 +29,7 @@ import {
   type FeatureInstancePolicy,
 } from "../../lib/featureRuntime";
 import { installFeatureRegistry } from "../../lib/featureRegistry";
+import LoadingState from "../ui/LoadingState";
 import { useLocale } from "../../hooks/useLocale";
 import { reloadFeaturePage, requiresPageReload } from "./featureLoadRecovery";
 
@@ -167,15 +168,14 @@ export default function FeatureView<P>({
     );
   }
 
-  // 首次加载占位：不做持续动画（本地 chunk 通常 < 100ms，动画反而像卡顿）。
+  // 首次加载占位：统一的加载环 + 页面名。整页档默认延迟 240ms 出现——本地 chunk
+  // 通常几十毫秒就绪，延迟能避免「闪一下加载环」；真的慢时用户仍看得到进度。
   // 加载中就切走时，children 内的 hidden 容器还没生成，必须在这里隐藏旧页占位。
   if (!active) return null;
-  if (loadingText) {
-    return (
-      <div className="panel-loading shell-boot" role="status">
-        <p className="shell-boot-text">{loadingText}</p>
-      </div>
-    );
-  }
-  return <div className="panel-loading" role="status" aria-label={t("nav.loading")} />;
+  return (
+    <LoadingState
+      density="page"
+      title={loadingText ?? t("nav.loadingNamed", { label })}
+    />
+  );
 }

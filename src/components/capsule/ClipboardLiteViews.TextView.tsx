@@ -2,7 +2,8 @@
 //! 按需读完整正文，超过上限只渲染前 N 字并给出全文入口；读取失败可重试。
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileText, Loader2 } from "lucide-react";
+import { FileText } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { clipboardItem, type ClipboardItem } from "../../lib/bridge";
 import { kindLabel } from "../../lib/clipboardUi";
 import { normalizeError } from "../../lib/errors";
@@ -92,7 +93,7 @@ export function ClipboardLiteTextView({
     >
       {phase === "loading" ? (
         <div className="cap-clip-state" role="status">
-          <Loader2 size={16} className="spin" aria-hidden="true" />
+          <Spinner size={16} aria-hidden="true" />
           <span>正在读取完整内容…</span>
         </div>
       ) : phase === "error" ? (

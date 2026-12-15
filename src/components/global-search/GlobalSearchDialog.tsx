@@ -15,9 +15,10 @@
 
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { X, CircleX, Search, Clock, RotateCw, Wand2, FolderSearch } from "lucide-react";
+import { X, CircleX, Search, Clock, Wand2, FolderSearch } from "lucide-react";
 
 import { Popover, useFocusTrap, useOverlayLayer } from "../ui";
+import Spinner from "../ui/Spinner";
 import {
   GLOBAL_SEARCH_CATEGORIES,
   GLOBAL_SEARCH_CATEGORY_LABELS,
@@ -297,7 +298,7 @@ export function GlobalSearchDialog({
       ) : null}
       {loading ? (
         <span className="gs-loading" role="status" aria-label="搜索中">
-          <RotateCw size={14} strokeWidth={2} aria-hidden="true" className="gs-spin" />
+          <Spinner size={14} />
         </span>
       ) : null}
       <button
@@ -455,6 +456,21 @@ export function GlobalSearchDialog({
                 onSelect={executeCommand}
                 onHoverIndex={(i) => setActiveIndex(i + cmdOffset)}
               />
+            ) : null}
+            {/* 加载中： body 区给独立状态，避免请求在途时面板只剩输入框小转圈、出现空白面板。
+                已有结果（旧结果保留）时不打断旧列表，转圈只保留在输入行。 */}
+            {loading &&
+            !showCommands &&
+            !phrase &&
+            flatItems.length === 0 &&
+            !showRecent &&
+            hints.length === 0 ? (
+              <div className="gs-state" role="status" aria-label="搜索中">
+                <span className="gs-loading">
+                  <Spinner size={14} />
+                </span>
+                <span>搜索中…</span>
+              </div>
             ) : null}
             {showEmpty ? (
               <div className="gs-state">

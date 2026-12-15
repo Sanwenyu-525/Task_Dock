@@ -2,12 +2,17 @@
 
 use std::sync::Arc;
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection};
 use serde::Deserialize;
 use tauri::State;
 
 use crate::collab::{actor::Actor, issue::load_issue, model::*, plan::load_plan, service::Core};
 use crate::db::Db;
+use crate::development_lifecycle::intake::{self, require_writable_plan};
+pub use crate::development_lifecycle::intake::{
+    create_issue_for_lifecycle, create_issue_for_lifecycle_at, preview_issue_for_lifecycle,
+    preview_issue_for_lifecycle_at, LifecycleIssueConfirmation, LifecycleIssuePreview,
+};
 use crate::error::{AppError, AppResult};
 
 #[derive(Deserialize)]
@@ -30,6 +35,11 @@ pub enum LifecycleIssueAction {
         patch: Box<IssuePatch>,
     },
     Triage,
+    RecordTriage {
+        priority: String,
+        impact: String,
+        reason: String,
+    },
     Start,
     Resolve {
         resolution: String,
@@ -66,23 +76,6 @@ pub enum LifecyclePlanAction {
     CreateTasks,
 }
 
-fn require_writable_plan(conn: &Connection, root: &str, plan: &str) -> AppResult<()> {
-    let statuses: Option<(String, bool)> = conn
-        .query_row(
-            "SELECT w.status, p.archived FROM workspace_projects w
-             JOIN planning_projects p ON p.workspace_project_id = w.id
-             WHERE w.id = ?1 AND p.id = ?2 AND w.kind = 'development'",
-            params![root, plan],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?;
-    match statuses {
-        None => Err(AppError::NotFound("未找到此开发项目的计划".into())),
-        Some((root_status, false)) if root_status == "active" => Ok(()),
-        _ => Err(AppError::Forbidden("归档项目或计划只能读取".into())),
-    }
-}
-
 fn require_current_object(
     conn: &Connection,
     target: &LifecycleWriteRef,
@@ -114,7 +107,14 @@ fn require_current_object(
 }
 
 mod issue_preview;
-pub use issue_preview::{LifecycleIssuePreview, LifecycleIssuePreviews};
+pub use issue_preview::{LifecycleIssuePreview as LegacyIssuePreview, LifecycleIssuePreviews};
+
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+pub enum IssuePreviewResponse {
+    Signed(LifecycleIssuePreview),
+    Legacy(LegacyIssuePreview),
+}
 
 fn ui_issue_previews() -> &'static LifecycleIssuePreviews {
     static PREVIEWS: std::sync::OnceLock<LifecycleIssuePreviews> = std::sync::OnceLock::new();
@@ -135,11 +135,23 @@ pub async fn development_lifecycle_preview_issue<R: tauri::Runtime>(
     workspace_project_id: String,
     planning_project_id: String,
     input: IssueInput,
-) -> AppResult<LifecycleIssuePreview> {
+) -> AppResult<IssuePreviewResponse> {
     require_manual_window(&window)?;
     let origin = window.label().to_owned();
     let db = Arc::clone(db.inner());
     tauri::async_runtime::spawn_blocking(move || {
+        // Signed previews bind the request ID before review. Legacy UIs supply it only at create.
+        if input.client_request_id.is_some() {
+            return intake::preview_from_window(
+                &db,
+                &workspace_project_id,
+                &planning_project_id,
+                &input,
+                &origin,
+                chrono::Utc::now(),
+            )
+            .map(IssuePreviewResponse::Signed);
+        }
         issue_preview::preview(
             &db,
             ui_issue_previews(),
@@ -149,6 +161,7 @@ pub async fn development_lifecycle_preview_issue<R: tauri::Runtime>(
             &planning_project_id,
             &input,
         )
+        .map(IssuePreviewResponse::Legacy)
     })
     .await
     .map_err(|err| AppError::Unavailable(format!("查重预览失败：{err}")))?
@@ -162,26 +175,47 @@ pub async fn development_lifecycle_create_issue<R: tauri::Runtime>(
     workspace_project_id: String,
     planning_project_id: String,
     input: IssueInput,
-    client_request_id: String,
-    preview_id: String,
-    confirmed: bool,
+    confirmation: Option<LifecycleIssueConfirmation>,
+    client_request_id: Option<String>,
+    preview_id: Option<String>,
+    confirmed: Option<bool>,
 ) -> AppResult<IssueCreateResult> {
     require_manual_window(&window)?;
     let origin = window.label().to_owned();
     let db = Arc::clone(db.inner());
     tauri::async_runtime::spawn_blocking(move || {
-        issue_preview::create(
-            &db,
-            ui_issue_previews(),
-            &Actor::ui(),
-            &origin,
-            &workspace_project_id,
-            &planning_project_id,
-            &input,
-            &client_request_id,
-            &preview_id,
-            confirmed,
-        )
+        match (confirmation, client_request_id, preview_id, confirmed) {
+            (Some(proof), None, None, None) if input.client_request_id.is_some() => {
+                intake::create_from_window(
+                    &db,
+                    &workspace_project_id,
+                    &planning_project_id,
+                    &input,
+                    Some(&proof),
+                    &origin,
+                    chrono::Utc::now,
+                )
+            }
+            (None, Some(request), Some(preview), Some(confirmed))
+                if input.client_request_id.is_none() =>
+            {
+                issue_preview::create(
+                    &db,
+                    ui_issue_previews(),
+                    &Actor::ui(),
+                    &origin,
+                    &workspace_project_id,
+                    &planning_project_id,
+                    &input,
+                    &request,
+                    &preview,
+                    confirmed,
+                )
+            }
+            _ => Err(AppError::Forbidden(
+                "请使用同一次查重预览并明确确认登记".into(),
+            )),
+        }
     })
     .await
     .map_err(|err| AppError::Unavailable(format!("登记失败：{err}")))?
@@ -189,19 +223,19 @@ pub async fn development_lifecycle_create_issue<R: tauri::Runtime>(
 
 /// In-process manual adapter for integration tests with isolated preview stores.
 /// Not an IPC/Agent endpoint.
-pub fn preview_issue_for_lifecycle(
+pub fn legacy_preview_issue_for_lifecycle(
     db: &Db,
     previews: &LifecycleIssuePreviews,
     root: &str,
     plan: &str,
     input: &IssueInput,
-) -> AppResult<LifecycleIssuePreview> {
+) -> AppResult<LegacyIssuePreview> {
     issue_preview::preview(db, previews, &Actor::ui(), "workspace", root, plan, input)
 }
 
 /// In-process manual adapter with the same proof checks as the registered IPC.
 #[allow(clippy::too_many_arguments)]
-pub fn create_issue_for_lifecycle(
+pub fn legacy_create_issue_for_lifecycle(
     db: &Db,
     previews: &LifecycleIssuePreviews,
     root: &str,
@@ -277,15 +311,36 @@ fn write_issue(
         LifecycleIssueAction::Edit { patch } if patch.status.is_none() => {
             core.update_issue(&actor, id, expected, &patch)
         }
-        LifecycleIssueAction::Triage if status == "open" => core.update_issue(
+        LifecycleIssueAction::RecordTriage {
+            priority,
+            impact,
+            reason,
+        } => crate::development_lifecycle::triage::record(
+            conn,
             &actor,
-            id,
+            &target.workspace_project_id,
+            &current,
             expected,
-            &IssuePatch {
-                status: Some("triaged".into()),
-                ..Default::default()
-            },
+            &priority,
+            &impact,
+            &reason,
         ),
+        LifecycleIssueAction::Triage if status == "open" => {
+            crate::development_lifecycle::triage::require_not_duplicate(
+                conn,
+                &target.workspace_project_id,
+                &current,
+            )?;
+            core.update_issue(
+                &actor,
+                id,
+                expected,
+                &IssuePatch {
+                    status: Some("triaged".into()),
+                    ..Default::default()
+                },
+            )
+        }
         LifecycleIssueAction::Start if matches!(status, "open" | "triaged") => core.update_issue(
             &actor,
             id,

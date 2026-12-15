@@ -7,7 +7,8 @@
 //! 边界：本组件不调用 IPC、不做保存决策；「保存后删除 / 丢弃草稿并删除」的差异由父级
 //! `onConfirm(discardDraft)` 处理，未知影响（loading/error）时确认按钮保持禁用。
 
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle } from "lucide-react";
+import Spinner from "../components/ui/Spinner";
 
 import { Dialog } from "../components/ui";
 import type { NovelDeleteImpact } from "../lib/bridge";
@@ -53,7 +54,7 @@ export function ManuscriptDeleteDialog({
     >
       {busy ? (
         <>
-          <Loader2 size={11} className="ws-spin" /> 删除中…
+          <Spinner size={11} /> 删除中…
         </>
       ) : info.dirty ? (
         "保存正文并更新影响"
@@ -96,7 +97,7 @@ export function ManuscriptDeleteDialog({
 
       {impactState === "loading" && (
         <div className="ws-state" data-tone="muted">
-          <Loader2 size={12} className="ws-spin" /> 正在查询删除影响…
+          <Spinner size={12} /> 正在查询删除影响…
         </div>
       )}
 

@@ -237,9 +237,6 @@ body {
 .ntf-status-glyph {
   display: block;
 }
-.ntf-spin {
-  animation: ntfSpin 1.6s linear infinite;
-}
 .ntf-title-zone {
   flex: 1;
   min-width: 0;
@@ -547,11 +544,6 @@ body {
     transform: translateY(0);
   }
 }
-@keyframes ntfSpin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 @keyframes ntfIndeterminate {
   0% {
     transform: translateX(-110%);
@@ -569,7 +561,6 @@ body {
   .ntf-card.leaving,
   .ntf-slot,
   .ntf-extra,
-  .ntf-status-glyph.ntf-spin,
   .ntf-progress-fill.indeterminate {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

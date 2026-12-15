@@ -1,0 +1,18 @@
+// 本地 Expo 模块：手机投屏推流（MediaProjection → JPEG → TLS 帧流）。
+// 与 voice-recorder / speech-recognition 同一套模板：expo-module-gradle-plugin 接入
+// expo-modules-core，无第三方依赖（TLS 用 JDK 自带 SSLSocket，编码用 Bitmap.compress）。
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.taskdock.modules.caststream'
+version = '0.1.0'
+
+android {
+  namespace "dev.taskdock.modules.caststream"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}

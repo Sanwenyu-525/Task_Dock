@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Dialog } from "../../../components/ui";
+import { novelChapterGet } from "../../../lib/bridge";
 import { novelManuscriptRevisionDiff } from "./manuscriptIpc";
 import { ManuscriptReviewDiffView } from "./ManuscriptReviewDiffView";
-import type { NovelRevisionDiff } from "./manuscriptTypes";
+import type { NovelRevisionDiff, NovelRevisionDiffLine } from "./manuscriptTypes";
+import { reviewDiffRange } from "./reviewEvidenceLocation";
 import type { ReviewComparison } from "./reviewWorkflowComparison";
+import { novelReviewWorkflowSnapshot } from "./reviewWorkflowIpc";
 import { errorText } from "./shared";
 
 const sourceNames = { active: "本轮修订前", approved: "复核通过时", history: "修订前", binding: "问题绑定稿" };
@@ -19,20 +22,59 @@ function matches(diff: NovelRevisionDiff, target: ReviewComparison, hash: string
     : to.revisionId === null && to.revisionNo === null && to.contentSha256 === hash;
 }
 
-export function ManuscriptReviewDiff({ projectId, chapterId, chapterTitle, issueTitle, comparison, currentHash, onClose }: {
+export type LocateReviewChange = (text: string, range: { start: number; end: number }) => boolean;
+
+export function ManuscriptReviewDiff({ projectId, chapterId, chapterTitle, issueId, issueRevision, issueTitle,
+  comparison, currentHash, onClose, onLocate }: {
   projectId: string;
   chapterId: string;
+  issueId: string;
+  issueRevision?: number;
   chapterTitle: string;
   issueTitle: string;
   comparison: ReviewComparison;
   currentHash: string | null;
   onClose: () => void;
+  onLocate?: LocateReviewChange;
 }) {
   const [result, setResult] = useState<NovelRevisionDiff | string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const { before, after } = comparison;
   const hash = after ? null : currentHash;
   const changed = !after && !hash;
+  const [locating, setLocating] = useState(false);
+  const locateRef = useRef(onLocate);
+  useLayoutEffect(() => {
+    locateRef.current = hash ? onLocate : undefined;
+    return () => { locateRef.current = undefined; };
+  }, [onLocate, hash]);
+
+  async function locate(line: NovelRevisionDiffLine) {
+    if (!hash || locating || !result || typeof result === "string") return;
+    setLocating(true);
+    try {
+      // 复核窗口暂停列表刷新；问题可能单独改绑，不能仅凭原章正文未变就跳转。
+      const [{ chapter }, workflow] = await Promise.all([
+        novelChapterGet(chapterId), novelReviewWorkflowSnapshot(projectId, issueId),
+      ]);
+      if (!locateRef.current) return;
+      if (workflow.projectId !== projectId || workflow.issueId !== issueId || workflow.issueRevision !== issueRevision ||
+          workflow.currentEvidence?.chapterId !== chapterId) {
+        setResult("审校问题或关联章节已变化，未跳转。请返回问题列表重新核对。");
+        return;
+      }
+      const range = chapter.projectId === projectId && chapter.id === chapterId && chapter.contentSha256 === hash
+        && workflow.currentEvidence.contentSha256 === hash
+        ? reviewDiffRange(chapter.content, result.lines, line) : null;
+      if (!range || !locateRef.current(chapter.content.replace(/\r\n?/g, "\n"), range)) {
+        setResult("正文或位置已变化，未跳转。请返回正文核对后重新打开。");
+      }
+    } catch (cause) {
+      if (locateRef.current) setResult(errorText(cause));
+    } finally {
+      setLocating(false);
+    }
+  }
   useEffect(() => {
     if (changed) return;
     if (before.chapterId !== chapterId || !before.revisionId ||
@@ -56,7 +98,7 @@ export function ManuscriptReviewDiff({ projectId, chapterId, chapterTitle, issue
     <span className="novel-meta">{chapterTitle} · {issueTitle}</span>
     {changed ? <p role="alert">正文已变化，请返回正文重新核对。</p>
       : typeof result === "string" ? <p role="alert" className="novel-field-error">正文对比失败：{result}</p>
-      : result ? <ManuscriptReviewDiffView diff={result}
+      : result ? <ManuscriptReviewDiffView diff={result} onLocate={onLocate && !after ? locate : undefined} locating={locating}
         beforeLabel={`${sourceNames[comparison.kind]} · 第 ${before.revisionNo} 版`}
         afterLabel={after ? `复核时 · 第 ${after.revisionNo} 版` : "当前已保存正文"} />
       : <p role="status">正在读取正文差异…</p>}

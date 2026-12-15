@@ -8,7 +8,10 @@
 // 边界：
 // - 不接管桌面端的大工作台；不放「开发中」占位按钮，每个按钮都有真实行为；
 // - 图片/音频只在本机处理，不上传；需要送电脑时走既有文件互传通道（同步页可开自动传送）；
-// - 没有可靠的离线语音识别时不伪造转写：录音先保留，明确显示「尚未转写」，手写要点可选。
+// - 语音两种方式互斥：录音保留原始音频（转写靠手动补要点），转文字走系统 SpeechRecognizer
+//   直接写进正文、不生成音频文件；二者不能同时占用麦克风，切换时先停另一方；
+// - 系统识别能力按机型探测（Android 13+ 才有纯离线识别），探测不到就禁用该方式并说明原因，
+//   绝不把「没识别出内容」写成一段编造的文字。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -26,6 +29,14 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { File } from "expo-file-system";
 
 import VoiceRecorder, { voiceRecorderAvailable } from "../../modules/voice-recorder";
+import {
+  cancelSpeechListening,
+  getSpeechCapabilities,
+  listenOnce,
+  speechRecognitionAvailable,
+  stopSpeechListening,
+  type SpeechCapabilities,
+} from "../../modules/speech-recognition";
 import type { ShareIntentPayload } from "../../modules/share-intent";
 import { AppBar } from "../components/AppBar";
 import { Badge } from "../components/Badge";
@@ -84,6 +95,12 @@ const SOURCE_LABEL: Record<CaptureSource, string> = {
   voice: "录音",
   file: "文件",
 };
+
+/** 语音页的两种方式：录音保留音频；转文字不产生音频文件。 */
+const VOICE_TABS: { value: "record" | "dictate"; label: string; disabled?: boolean }[] = [
+  { value: "record", label: "录音保存" },
+  { value: "dictate", label: "转成文字", disabled: !speechRecognitionAvailable },
+];
 
 function itemIcon(item: StashedItem): IconName {
   if (item.kind === "image") return "fileImage";
@@ -159,6 +176,12 @@ export function CaptureScreen({
   const [shotBusy, setShotBusy] = useState(false);
   const cameraRef = useRef<CameraView>(null);
   const [transcripts, setTranscripts] = useState<Record<string, string>>({});
+  /** 语音页的两种模式：录音保存音频 / 直接转成文字（互斥，不能同时占用麦克风） */
+  const [voiceTab, setVoiceTab] = useState<"record" | "dictate">("record");
+  const [dictating, setDictating] = useState(false);
+  const [dictateBusy, setDictateBusy] = useState(false);
+  const [dictatePartial, setDictatePartial] = useState("");
+  const [speechCap, setSpeechCap] = useState<SpeechCapabilities | null>(null);
 
   const { showToast } = useToast();
 
@@ -411,6 +434,8 @@ export function CaptureScreen({
       } catch {
         // 模块缺失或已释放
       }
+      // 离开页面时必须释放麦克风，否则识别服务会一直占用录音通道。
+      cancelSpeechListening();
     },
     [stopRecordingSafely],
   );
@@ -465,6 +490,14 @@ export function CaptureScreen({
           showToast("已取消本次录音", "info");
           return true;
         }
+        if (dictating) {
+          // 识别中按返回：放弃本次识别，别把麦克风留在占用状态。
+          cancelSpeechListening();
+          setDictating(false);
+          setDictatePartial("");
+          showToast("已取消语音识别", "info");
+          return true;
+        }
         if (playingId) {
           try {
             VoiceRecorder?.stopPlayback();
@@ -481,7 +514,7 @@ export function CaptureScreen({
       return false;
     });
     return () => sub.remove();
-  }, [mode, playingId, recording, showToast, stopRecordingSafely]);
+  }, [dictating, mode, playingId, recording, showToast, stopRecordingSafely]);
 
   // ── 采集动作 ─────────────────────────────────────────────────────────
   const stagePersisted = useCallback(
@@ -691,6 +724,72 @@ export function CaptureScreen({
     setMode("voice");
     showToast("已取消录音，临时文件已删除", "info");
   }, [showToast, stopRecordingSafely]);
+
+  // ── 语音转文字（系统 SpeechRecognizer，与录音互斥）───────────────────
+  // 进入语音页时探测一次能力：没有识别服务的机型直接禁用该分段并说明原因，
+  // 而不是让用户点了才失败。
+  useEffect(() => {
+    if (mode !== "voice") return;
+    let active = true;
+    void getSpeechCapabilities().then((capabilities) => {
+      if (active) setSpeechCap(capabilities);
+    });
+    return () => {
+      active = false;
+    };
+  }, [mode]);
+
+  const startDictation = useCallback(async () => {
+    if (dictating || dictateBusy) return;
+    if (!speechRecognitionAvailable) {
+      showToast("当前构建未包含语音识别模块，请安装新版安装包后再用", "warn");
+      return;
+    }
+    // 麦克风只能被一方占用：录音还在跑时先按「取消」处理，不并行。
+    if (recording) stopRecordingSafely(true);
+    setDictateBusy(true);
+    setDictatePartial("");
+    try {
+      const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+      if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+        showToast("没有麦克风权限，无法语音识别；可在系统设置里允许后重试", "warn");
+        return;
+      }
+      setDictating(true);
+      const result = await listenOnce({ language: "zh-CN", onPartial: setDictatePartial });
+      const spoken = result.text.trim();
+      if (!spoken) {
+        showToast("没有识别到内容，请再说一次或改用录音", "warn");
+        return;
+      }
+      // 直接写进采集正文：用户点「转成文字」要的就是这段文字。
+      setText((prev) => (prev.trim() ? `${prev.trimEnd()}\n${spoken}` : spoken));
+      setMode("compose");
+      showToast(
+        result.onDevice ? "已转成文字（本机离线识别）" : "已转成文字（经过系统语音服务）",
+        "success",
+      );
+    } catch (error) {
+      const message = describeError(error);
+      // 用户主动取消不是错误，不弹红条。
+      if (!message.includes("已取消")) showToast(`语音识别失败：${message}`, "danger");
+    } finally {
+      setDictating(false);
+      setDictateBusy(false);
+      setDictatePartial("");
+    }
+  }, [dictateBusy, dictating, recording, showToast, stopRecordingSafely]);
+
+  /** 用户点「说完了」：停止采集，系统仍会回传最终识别结果。 */
+  const finishDictation = useCallback(() => {
+    stopSpeechListening();
+  }, []);
+
+  const cancelDictation = useCallback(() => {
+    cancelSpeechListening();
+    setDictating(false);
+    setDictatePartial("");
+  }, []);
 
   const handlePlay = useCallback(
     async (item: StashedItem) => {
@@ -1069,9 +1168,26 @@ export function CaptureScreen({
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
+          <SegmentedControl
+            options={VOICE_TABS}
+            value={voiceTab}
+            onChange={(next) => {
+              cancelDictation();
+              setVoiceTab(next);
+            }}
+            onDisabledPress={() =>
+              showToast(
+                speechCap?.reason ?? "这台设备没有可用的语音识别服务，可以改用录音保存",
+                "warn",
+              )
+            }
+            accessibilityLabel="语音方式"
+            emphasis="accent"
+          />
           <GlassCard style={styles.voiceCard}>
-            <PressableScale
-              onPress={() => {
+            {voiceTab === "record" ? (
+              <>
+            <PressableScale onPress={() => {
                 if (recording) void finishRecording();
                 else if (voiceResult) void handlePlay(voiceResult);
                 else void startRecording();
@@ -1215,10 +1331,68 @@ export function CaptureScreen({
                 </View>
               </View>
             ) : null}
+              </>
+            ) : (
+              <>
+                <PressableScale
+                  onPress={() => {
+                    if (dictating) finishDictation();
+                    else void startDictation();
+                  }}
+                  accessibilityLabel={dictating ? "说完了" : "开始语音转文字"}
+                  accessibilityState={{ disabled: dictateBusy }}
+                  disabled={dictateBusy}
+                  style={styles.voiceMicPress}
+                  contentStyle={[
+                    styles.voiceMic,
+                    { backgroundColor: tokens.accentFill, opacity: dictateBusy ? 0.72 : 1 },
+                  ]}
+                >
+                  {dictateBusy ? (
+                    <ActivityIndicator color={tokens.onAccent} size="large" />
+                  ) : dictating ? (
+                    <View style={[styles.voiceStopGlyph, { backgroundColor: tokens.onAccent }]} />
+                  ) : (
+                    <AppIcon name="mic" color={tokens.onAccent} size={46} />
+                  )}
+                </PressableScale>
+                <Text style={[styles.voiceState, { color: dictating ? tokens.text : tokens.muted }]}>
+                  {dictating
+                    ? "正在听…说完了点一下中央按钮"
+                    : dictateBusy
+                      ? "正在准备语音识别…"
+                      : "点麦克风开始说话，文字会写进采集正文"}
+                </Text>
+                <Text style={[styles.voiceHelper, { color: tokens.faint }]}>
+                  {speechCap
+                    ? speechCap.onDevice
+                      ? "本机支持离线识别，声音不会离开这台设备"
+                      : speechCap.reason ?? "识别结果会经过系统语音服务"
+                    : "正在检查本机语音识别能力…"}
+                </Text>
+                {dictatePartial ? (
+                  <View style={[styles.dictatePreview, { backgroundColor: tokens.track }]}>
+                    <Text numberOfLines={5} style={[styles.dictatePreviewText, { color: tokens.text }]}>
+                      {dictatePartial}
+                    </Text>
+                  </View>
+                ) : null}
+                {dictating ? (
+                  <PressableScale
+                    onPress={cancelDictation}
+                    accessibilityLabel="取消语音识别"
+                    style={styles.voiceCancelPress}
+                    contentStyle={styles.voiceCancelButton}
+                  >
+                    <Text style={[styles.voiceCancelText, { color: tokens.danger }]}>取消识别</Text>
+                  </PressableScale>
+                ) : null}
+              </>
+            )}
           </GlassCard>
           <Text style={[styles.voiceHint, { color: tokens.faint }]}>
-            录音只保存在这台手机上，不会自动上传。本机未接入离线语音识别，录完显示「尚未转写」；
-            原文音频始终保留，方便以后接识别服务。
+            录音只存这台手机，不会自动上传；「转成文字」用的是系统语音识别，是否离线取决于机型。
+            需要保留原始音频（方便以后补转写）就用「录音保存」。
           </Text>
         </ScrollView>
       ) : null}
@@ -1806,4 +1980,12 @@ const styles = StyleSheet.create({
   },
   voiceActionText: { fontSize: font.meta, fontWeight: "700", textAlign: "center" },
   voiceHint: { fontSize: font.label, lineHeight: 18 },
+  dictatePreview: {
+    width: "100%",
+    marginTop: space.sm,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: radius.control,
+  },
+  dictatePreviewText: { fontSize: font.body, lineHeight: 22 },
 });

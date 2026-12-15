@@ -1,4 +1,14 @@
+use std::time::Instant;
+
+use super::cache::*;
+use super::discover::*;
+use super::fetch::discover_icon;
+use super::image::*;
 use super::*;
+
+use crate::db::Db;
+use crate::error::AppError;
+use crate::shelf::url_download;
 
 fn base() -> reqwest::Url {
     reqwest::Url::parse("https://example.com/docs/page").unwrap()
@@ -211,7 +221,7 @@ fn fetched(url: &reqwest::Url, bytes: &[u8]) -> url_download::Fetched {
 }
 
 #[test]
-fn manifest_icons_are_sorted_and_skip_svg() {
+fn manifest_icons_are_sorted_and_keep_svg_as_fallback() {
     let manifest = r#"{
       "icons": [
         {"src": "/icons/48.png", "sizes": "48x48", "type": "image/png"},
@@ -220,9 +230,11 @@ fn manifest_icons_are_sorted_and_skip_svg() {
       ]
     }"#;
     let urls = parse_manifest_icons(manifest, &base());
-    assert_eq!(urls.len(), 2);
+    assert_eq!(urls.len(), 3);
     assert_eq!(urls[0].as_str(), "https://example.com/icons/192.png");
     assert_eq!(urls[1].as_str(), "https://example.com/icons/48.png");
+    // 栅格候选之后才轮到 SVG：站点同时提供时优先清晰位图。
+    assert_eq!(urls[2].as_str(), "https://example.com/icons/vector.svg");
 }
 
 #[test]
@@ -279,14 +291,14 @@ fn decode_rejects_truncated_bmp_and_oversize_png() {
 }
 
 fn png(width: u32, height: u32) -> Vec<u8> {
-    use image::ImageEncoder;
+    use ::image::ImageEncoder;
     let mut bytes = Vec::new();
-    image::codecs::png::PngEncoder::new(&mut bytes)
+    ::image::codecs::png::PngEncoder::new(&mut bytes)
         .write_image(
             &vec![255; (width * height * 4) as usize],
             width,
             height,
-            image::ExtendedColorType::Rgba8,
+            ::image::ExtendedColorType::Rgba8,
         )
         .unwrap();
     bytes
@@ -320,9 +332,58 @@ fn sniff_image_mime_rejects_markup_and_accepts_magic() {
     );
     assert_eq!(sniff_image_mime(b"GIF89a...."), Some("image/gif"));
     assert_eq!(sniff_image_mime(&[0, 0, 1, 0, 1, 0]), Some("image/x-icon"));
-    assert_eq!(sniff_image_mime(b"<svg xmlns=\"...\">"), None);
+    // 站点只提供 SVG 图标时也要能识别（后续走静态白名单校验）。
+    assert_eq!(
+        sniff_image_mime(b"<svg xmlns=\"http://www.w3.org/2000/svg\"><path/></svg>"),
+        Some("image/svg+xml")
+    );
+    assert_eq!(
+        sniff_image_mime(b"<?xml version=\"1.0\"?>\n<svg/>"),
+        Some("image/svg+xml")
+    );
     assert_eq!(sniff_image_mime(b"<html><body>"), None);
     assert_eq!(sniff_image_mime(b""), None);
+}
+
+#[test]
+fn svg_is_only_accepted_after_static_whitelist() {
+    let safe = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 62 56">
+        <path d="M1 1L2 2" fill="black"/></svg>"#;
+    assert_eq!(
+        normalize_decodable_icon(safe, "image/svg+xml"),
+        Some((safe.to_vec(), "image/svg+xml"))
+    );
+
+    // 脚本 / 外部引用 / 事件属性 / DOCTYPE 一律拒绝。
+    let unsafe_cases: &[&[u8]] = &[
+        br#"<svg><script>alert(1)</script></svg>"#,
+        br#"<svg><foreignObject><body onload="alert(1)"/></foreignObject></svg>"#,
+        br#"<svg><image href="https://evil.example/x.png"/></svg>"#,
+        br#"<svg><path onload="alert(1)"/></svg>"#,
+        br#"<svg><style>@import "https://evil.example/x.css";</style></svg>"#,
+        br#"<svg><path style="fill:url(http://evil.example/x)"/></svg>"#,
+        br#"<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg>&xxe;</svg>"#,
+        br#"<html><svg></svg></html>"#,
+    ];
+    for case in unsafe_cases {
+        assert!(
+            normalize_decodable_icon(case, "image/svg+xml").is_none(),
+            "必须拒绝: {case:?}"
+        );
+    }
+}
+
+#[test]
+fn svg_only_site_gets_candidates_and_does_not_beat_raster() {
+    let svg_only = r#"<link rel="icon" type="image/svg+xml" href="/favicon.svg">"#;
+    let urls = extract_icon_candidates(svg_only, &base());
+    assert_eq!(urls[0].as_str(), "https://example.com/favicon.svg");
+
+    let both = r#"<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+        <link rel="icon" type="image/png" href="/favicon.png">"#;
+    let urls = extract_icon_candidates(both, &base());
+    assert_eq!(urls[0].as_str(), "https://example.com/favicon.png");
+    assert_eq!(urls[1].as_str(), "https://example.com/favicon.svg");
 }
 
 #[test]

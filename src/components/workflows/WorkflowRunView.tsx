@@ -4,7 +4,8 @@
 //! 返回列表只离开视图、不取消后台执行；同一工作流/任一同刻运行由 store 与后端双重约束。
 
 import { useState } from "react";
-import { ArrowLeft, Loader2, Pause, Play, Square } from "lucide-react";
+import { ArrowLeft, Pause, Play, Square } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import {
   WORKFLOW_STEP_STATUS_LABELS,
   WORKFLOW_STEP_TYPE_LABELS,
@@ -164,7 +165,7 @@ export default function WorkflowRunView({
               disabled={busy || conflict || enabledSteps.length === 0}
               data-autofocus
             >
-              {busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
+              {busy ? <Spinner size={13} aria-hidden="true" /> : null}
               <Play size={13} aria-hidden="true" /> 运行
             </button>
           </div>
@@ -173,7 +174,7 @@ export default function WorkflowRunView({
         <div className="wf-run-progress" aria-live="polite">
           <div className="wf-run-meta">
             <span className={`wf-run-state kind-${display?.kind ?? detail.status}`}>
-              {display?.kind === "running" ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
+              {display?.kind === "running" ? <Spinner size={13} aria-hidden="true" /> : null}
               {display?.label ?? detail.status}
             </span>
             <span className="wf-run-count">

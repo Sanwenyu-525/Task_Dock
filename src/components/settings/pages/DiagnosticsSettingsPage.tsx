@@ -4,8 +4,9 @@
 //! 不再借用备份列表类名。
 
 import { useState } from "react";
-import { Gauge, RefreshCw } from "lucide-react";
+import { Gauge } from "lucide-react";
 import { NumberInput, Switch } from "../../ui";
+import Spinner from "../../ui/Spinner";
 import SettingsPageLayout from "../SettingsPageLayout";
 import SettingsGroup from "../SettingsGroup";
 import {
@@ -98,7 +99,7 @@ export default function DiagnosticsSettingsPage() {
         </div>
         <div className="settings-actions-row">
           <button className="btn sm" onClick={refreshDiag} disabled={busyKey === "diag"}>
-            {busyKey === "diag" ? <RefreshCw size={12} className="spin" /> : null}{" "}
+            {busyKey === "diag" ? <Spinner size={12} /> : null}{" "}
             {t("settings.diagnostics.refresh")}
           </button>
           <button className="btn sm" onClick={onRetentionRun} disabled={busyKey === "retention"}>

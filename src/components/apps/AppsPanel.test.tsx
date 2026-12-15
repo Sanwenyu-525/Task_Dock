@@ -64,7 +64,7 @@ vi.mock("../navigation/AppPicker", () => ({
 }));
 
 // 卡片复用实际网址看板；图标的获取与缓存有独立测试。
-vi.mock("./browser/WebsiteFavicon", () => ({
+vi.mock("../ui/WebsiteFavicon", () => ({
   default: () => null,
   refreshWebsiteFavicon: vi.fn(async () => undefined),
 }));
@@ -1226,5 +1226,201 @@ describe("AppsPanel 应用网格手动排序", () => {
     // 收藏筛选按名称排序（favorite=false 传给 sortTargetsForDisplay），
     // 不按手动序，也不受置顶叠加影响
     await waitFor(() => expect(tileNames()).toEqual(["VS Code"]));
+  });
+});
+
+describe("拖到左栏分类归类（应用）", () => {
+  beforeEach(() => {
+    setWindowHostRole("workbench");
+    vi.mocked(navTargetRunningStates).mockReset();
+    vi.mocked(navTargetRunningStates).mockResolvedValue({});
+    vi.mocked(navUpdateTarget).mockReset();
+    vi.mocked(navUpdateTarget).mockResolvedValue(undefined);
+  });
+
+  /** 与排序用例同一套指针手势：window 监听 + elementFromPoint 指向落点。 */
+  function dragPointer(el: Element, type: string, clientX: number) {
+    fireEvent(el, Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+      clientX, clientY: 20, pointerId: 7, isPrimary: true, button: 0,
+    }));
+  }
+
+  function pointingAt<T>(target: Element, action: () => T): T {
+    const original = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
+    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => target });
+    try {
+      return action();
+    } finally {
+      if (original) Object.defineProperty(document, "elementFromPoint", original);
+      else Reflect.deleteProperty(document, "elementFromPoint");
+    }
+  }
+
+  function seedTwoCategories() {
+    seed([
+      targetFix({ id: "a", app_key: "obsidian", display_name: "Obsidian", category: "dev" }),
+      targetFix({ id: "b", app_key: "wechat", display_name: "微信", category: "im" }),
+    ]);
+  }
+
+  function dragTo(source: Element, railItem: Element, clientX = 400) {
+    pointingAt(railItem, () => {
+      dragPointer(source, "pointerdown", 0);
+      dragPointer(source, "pointermove", clientX);
+      dragPointer(source, "pointerup", clientX);
+    });
+  }
+
+  it("拖到另一个分类即写 category，命中项高亮，且不触发启动", async () => {
+    seedTwoCategories();
+    render(<AppsPanel />);
+    await screen.findByText("Obsidian");
+    const source = mainButtonOf("Obsidian");
+    Object.defineProperty(source, "setPointerCapture", { value: vi.fn() });
+    const dev = screen.getByRole("button", { name: "分类：开发" });
+    const im = screen.getByRole("button", { name: "分类：通讯" });
+
+    pointingAt(im, () => {
+      dragPointer(source, "pointerdown", 0);
+      dragPointer(source, "pointermove", 400);
+      // 可放置 = 虚线；命中 = 实心。同一时刻只亮一个分类。
+      expect(im.className).toContain("is-drop-available");
+      expect(im.className).toContain("is-drop-target");
+      expect(dev.className).toContain("is-drop-available");
+      expect(dev.className).not.toContain("is-drop-target");
+      dragPointer(source, "pointerup", 400);
+    });
+
+    await waitFor(() => expect(navUpdateTarget).toHaveBeenCalledWith("a", { category: "im" }));
+    expect(navNavigate).not.toHaveBeenCalled();
+    await waitFor(() => expect(useUiStore.getState().toast?.message ?? "").toContain("已归入「通讯」"));
+    // 落点高亮随松手清空，不留在常态里。
+    expect(im.className).not.toContain("is-drop-target");
+  });
+
+  it("拖到「全部应用」「运行中」这类视图条目既不写库也不启动", async () => {
+    seedTwoCategories();
+    render(<AppsPanel />);
+    await screen.findByText("Obsidian");
+    const source = mainButtonOf("Obsidian");
+    Object.defineProperty(source, "setPointerCapture", { value: vi.fn() });
+
+    for (const name of [/全部应用/, /运行中/]) {
+      const railItem = screen.getByRole("button", { name });
+      expect(railItem.hasAttribute("data-rail-drop")).toBe(false);
+      dragTo(source, railItem);
+      expect(railItem.className).not.toContain("is-drop-target");
+    }
+    expect(navUpdateTarget).not.toHaveBeenCalled();
+    expect(navNavigate).not.toHaveBeenCalled();
+  });
+
+  it("拖到当前分类只提示不重复写库", async () => {
+    seedTwoCategories();
+    render(<AppsPanel />);
+    await screen.findByText("Obsidian");
+    const source = mainButtonOf("Obsidian");
+    Object.defineProperty(source, "setPointerCapture", { value: vi.fn() });
+
+    dragTo(source, screen.getByRole("button", { name: "分类：开发" }));
+
+    await waitFor(() => expect(useUiStore.getState().toast?.message ?? "").toContain("已在「开发」分类"));
+    expect(navUpdateTarget).not.toHaveBeenCalled();
+  });
+
+  it("写入失败如实报错，磁贴仍在原位", async () => {
+    vi.mocked(navUpdateTarget).mockRejectedValueOnce(new Error("写入被拒"));
+    seedTwoCategories();
+    render(<AppsPanel />);
+    await screen.findByText("Obsidian");
+    const source = mainButtonOf("Obsidian");
+    Object.defineProperty(source, "setPointerCapture", { value: vi.fn() });
+
+    dragTo(source, screen.getByRole("button", { name: "分类：通讯" }));
+
+    await waitFor(() => expect(useUiStore.getState().toast?.message ?? "").toContain("调整分类失败"));
+    expect(useUiStore.getState().toast?.message ?? "").toContain("写入被拒");
+    expect(useUiStore.getState().toast?.kind).toBe("error");
+    expect(mainButtonOf("Obsidian")).toBeTruthy();
+  });
+
+  it("菜单提供等价入口：当前分类禁用，可移动到其他分类", async () => {
+    seedTwoCategories();
+    render(<AppsPanel />);
+    await screen.findByText("Obsidian");
+    fireEvent.click(screen.getByRole("button", { name: "更多操作：Obsidian" }));
+
+    const current = await screen.findByRole("menuitem", { name: "移动到分类「开发」" });
+    expect((current as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("menuitem", { name: "移动到分类「通讯」" }));
+
+    await waitFor(() => expect(navUpdateTarget).toHaveBeenCalledWith("a", { category: "im" }));
+  });
+
+  it("没有任何分类时菜单不出现分类入口", async () => {
+    seed([targetFix({ id: "a", app_key: "obsidian", display_name: "Obsidian", category: "" })]);
+    render(<AppsPanel />);
+    await screen.findByText("Obsidian");
+    fireEvent.click(screen.getByRole("button", { name: "更多操作：Obsidian" }));
+    await screen.findByRole("menuitem", { name: "编辑配置" });
+    expect(screen.queryByRole("menuitem", { name: /移动到分类/ })).toBeNull();
+  });
+
+  it("应用拖到网址分区上既不写库也不亮落点（两类落点互不串味）", async () => {
+    seed([
+      targetFix({ id: "a", app_key: "obsidian", display_name: "Obsidian", category: "dev" }),
+      targetFix({
+        id: "u1",
+        target_type: "url",
+        app_key: "",
+        exe_path: "",
+        url: "https://github.com/Sanwenly/task_dock",
+        display_name: "TaskDock 仓库",
+        category: "",
+      }),
+    ]);
+    render(<AppsPanel />);
+    await screen.findByText("Obsidian");
+    const source = mainButtonOf("Obsidian");
+    Object.defineProperty(source, "setPointerCapture", { value: vi.fn() });
+    const ungrouped = document.querySelector<HTMLElement>(
+      '[data-rail-drop="website-group"][data-rail-key="none"]',
+    )!;
+    expect(ungrouped).toBeTruthy();
+    expect(ungrouped.getAttribute("data-rail-drop")).toBe("website-group");
+
+    dragTo(source, ungrouped);
+
+    expect(ungrouped.className).not.toContain("is-drop-target");
+    expect(navUpdateTarget).not.toHaveBeenCalled();
+    expect(navNavigate).not.toHaveBeenCalled();
+  });
+
+  it("网址卡片拖到应用分类上不写库（反向同样隔离）", async () => {
+    seed([
+      targetFix({ id: "a", app_key: "obsidian", display_name: "Obsidian", category: "dev" }),
+      targetFix({
+        id: "u1",
+        target_type: "url",
+        app_key: "",
+        exe_path: "",
+        url: "https://github.com/Sanwenly/task_dock",
+        display_name: "TaskDock 仓库",
+        category: "",
+      }),
+    ]);
+    render(<AppsPanel />);
+    const open = await screen.findByRole("button", { name: "打开 TaskDock 仓库" });
+    const dev = screen.getByRole("button", { name: "分类：开发" });
+
+    pointingAt(dev, () => {
+      dragPointer(open, "pointerdown", 0);
+      dragPointer(open, "pointermove", 400);
+      expect(dev.className).not.toContain("is-drop-target");
+      dragPointer(open, "pointerup", 400);
+    });
+
+    expect(dev.className).not.toContain("is-drop-target");
+    expect(navUpdateTarget).not.toHaveBeenCalled();
   });
 });

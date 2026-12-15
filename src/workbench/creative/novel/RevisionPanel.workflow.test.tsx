@@ -52,6 +52,39 @@ it("默认比较当前正文，切为历史快照后仍可明确切回当前正�
   await waitFor(() => expect(api.novelManuscriptRevisionDiff).toHaveBeenLastCalledWith("p1", "ch1", "r2", null));
 });
 
+it("切到差异较少的版本后，上一处从当前显示的行立即向前定位", async () => {
+  api.novelManuscriptRevisionDiff.mockImplementation(async (_project, _chapter, fromId, toId) => {
+    const count = toId ? 2 : 7;
+    return {
+      from: { revisionId: fromId, revisionNo: 2, label: "选中快照", wordCount: count },
+      to: { revisionId: toId, revisionNo: toId ? 1 : null, label: toId ? "另一快照" : "当前正文", wordCount: count },
+      stats: { equal: 0, added: 0, removed: 0, changed: count },
+      lines: Array.from({ length: count }, (_, index) => ({
+        kind: "changed" as const, oldLine: index + 1, newLine: index + 1,
+        oldText: `旧内容 ${index + 1}`, newText: `${toId ? "历史" : "正文"}差异 ${index + 1}`,
+      })),
+    };
+  });
+  render(<RevisionPanel {...props()} />);
+  function expectActive(text: string) {
+    const panel = screen.getByRole("article", { name: "对比版本内容" });
+    expect(panel.querySelector(".novel-rev-line.is-active .novel-rev-line-text")?.textContent).toBe(text);
+  }
+  await screen.findByText("正文差异 7");
+  for (let index = 0; index < 6; index++) {
+    fireEvent.click(screen.getByRole("button", { name: /下一处/ }));
+  }
+  expectActive("正文差异 7");
+
+  await chooseCompare("第 1 版 · 手动快照");
+  await screen.findByText("历史差异 2");
+  expectActive("历史差异 2");
+  fireEvent.click(screen.getByRole("button", { name: /上一处/ }));
+  expectActive("历史差异 1");
+  fireEvent.click(screen.getByRole("button", { name: /下一处/ }));
+  expectActive("历史差异 2");
+});
+
 it("较早快照也标明与正文一致，版本信息始终归属于选中快照", async () => {
   api.novelManuscriptRevisionList.mockResolvedValue(list(true));
   render(<RevisionPanel {...props()} />);

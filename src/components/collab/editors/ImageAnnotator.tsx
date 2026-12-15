@@ -5,21 +5,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import {
-  ArrowUpRight,
-  Circle,
-  Download,
-  Highlighter,
-  ImagePlus,
-  Loader2,
-  MousePointer2,
-  Save,
-  Square,
-  Trash2,
-  Type,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
+import { ArrowUpRight, Circle, Download, Highlighter, ImagePlus, MousePointer2, Save, Square, Trash2, Type, ZoomIn, ZoomOut } from "lucide-react";
+import Spinner from "../../ui/Spinner";
 import { Dialog } from "../../ui";
 import Select from "../../ui/Select";
 import {
@@ -424,7 +411,7 @@ function AnnotationEditor({ doc, onSaved, onError, registerEditSession }: ImageA
     <div className="image-annotator" inert={busy} aria-busy={busy}>
       <div className="image-annotator-toolbar" role="toolbar" aria-label="图片标注工具栏">
         <button className="btn small" onClick={() => void importImage()} disabled={busy}>
-          {busy ? <Loader2 size={14} className="spin" /> : <ImagePlus size={14} />} 导入图片
+          {busy ? <Spinner size={14} /> : <ImagePlus size={14} />} 导入图片
         </button>
         {assets.length ? (
           <Select
@@ -493,7 +480,7 @@ function AnnotationEditor({ doc, onSaved, onError, registerEditSession }: ImageA
           onChange={(e) => setSummary(e.target.value)}
         />
         <button className="btn small" onClick={() => void save()} disabled={busy || !dirty}>
-          {busy ? <Loader2 size={14} className="spin" /> : <Save size={14} />} 保存{dirty ? " *" : ""}
+          {busy ? <Spinner size={14} /> : <Save size={14} />} 保存{dirty ? " *" : ""}
         </button>
       </div>
 

@@ -249,13 +249,6 @@
 }
 .ws-btn-danger { color: var(--ws-error); border-color: color-mix(in srgb, var(--ws-error) 45%, var(--ws-border)); }
 .ws-btn-danger:hover { background: color-mix(in srgb, var(--ws-error) 10%, var(--ws-surface)); }
-.ws-btn-primary .ws-spin { color: inherit; }
-
-.ws-spin { animation: ws-spin 0.9s linear infinite; }
-@keyframes ws-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) {
-  .ws-spin { animation: none; }
-}
 
 .ws-gap { height: 6px; }
 .ws-flex { flex: 1; min-width: 0; }

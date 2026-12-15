@@ -2,15 +2,8 @@
 //!
 //! 归档时只读仍允许切换目录和看历史状态；写按钮由 `archived` 与后端双门禁。
 
-import {
-  AlertCircle,
-  FolderOpen,
-  Loader2,
-  RefreshCw,
-  ShieldAlert,
-  Trash2,
-  X,
-} from "lucide-react";
+import { AlertCircle, FolderOpen, RefreshCw, ShieldAlert, Trash2, X } from "lucide-react";
+import Spinner from "../../../components/ui/Spinner";
 import { Select } from "../../../components/ui";
 
 import type { NovelSourceRoot, NovelSourceScanRun } from "../../../lib/bridge";
@@ -79,7 +72,7 @@ export function NovelSourcesToolbar({
           disabled={!activeRoot || archived || scanning || scanBusy}
           onClick={onStartScan}
         >
-          {scanning ? <Loader2 size={12} className="ws-spin" /> : <RefreshCw size={12} />}
+          {scanning ? <Spinner size={12} /> : <RefreshCw size={12} />}
           扫描
         </button>
         <button type="button" className="ws-btn" disabled={!activeRoot || archived || scanning || scanBusy}

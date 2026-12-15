@@ -4,15 +4,8 @@
 //! 完整包名与包名片段。列表仍与设备 UID 绑定，父组件负责丢弃过期响应。
 
 import { useEffect, useMemo, useState } from "react";
-import {
-  AppWindow,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Loader2,
-  RefreshCw,
-  Star,
-} from "lucide-react";
+import { AppWindow, Check, ChevronDown, ChevronUp, RefreshCw, Star } from "lucide-react";
+import Spinner from "../../ui/Spinner";
 
 import type { VdApp } from "../../../lib/bridge";
 import { SearchField } from "../../ui";
@@ -225,7 +218,7 @@ export default function AppPicker({
             onClick={onRefresh}
             disabled={disabled || loading}
           >
-            <RefreshCw size={12} className={loading ? "spin" : undefined} />
+            {loading ? <Spinner size={12} /> : <RefreshCw size={12} />}
           </button>
         ) : null}
       </div>
@@ -274,7 +267,7 @@ export default function AppPicker({
 
           {loading && apps.length === 0 ? (
             <div className="vd-app-state" role="status">
-              <Loader2 size={14} className="spin" aria-hidden="true" />
+              <Spinner size={14} aria-hidden="true" />
               {t("virtualDisplay.app.loading")}
             </div>
           ) : error ? (

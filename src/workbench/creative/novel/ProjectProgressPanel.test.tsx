@@ -92,6 +92,20 @@ describe("ProjectProgressPanel 真实派生口径", () => {
     expect(chapterCard.textContent).toContain("按章节字数 > 0 统计");
   });
 
+  it("章节列表被截断时不把已返回章节当作全书完成率", async () => {
+    api.novelChapterList.mockResolvedValue({ chapters: [chapterA, chapterC], truncated: true });
+    render(<ProjectProgressPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    const chapterCard = await screen.findByTestId("progress-chapters");
+    expect(await within(chapterCard).findByText("章节列表未完整返回，暂不统计全书章节完成率")).toBeTruthy();
+    expect(chapterCard.querySelector(".ui-data-card__value")?.textContent).toBe("—");
+    expect(chapterCard.textContent).not.toContain("2 / 2 章");
+    expect(chapterCard.textContent).not.toContain("%");
+    expect(within(chapterCard).queryByRole("progressbar")).toBeNull();
+    expect(within(chapterCard).getByRole("button", { name: "查看正文" })).toBeTruthy();
+    expect(await within(screen.getByTestId("progress-words")).findByText(/完成 7%/)).toBeTruthy();
+  });
+
   it("场景总数来自场景规划快照，不编造分母与完成率", async () => {
     render(<ProjectProgressPanel {...base} archived={false} onNotice={vi.fn()} />);
 

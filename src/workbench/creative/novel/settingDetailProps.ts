@@ -13,12 +13,12 @@
 //! 1. `entry` 只保证 name / description / tags —— 原型里的成员、持有记录、状态变化、
 //!    等级、参与者、影响、星级、图集、组织架构等**本地无字段**，不得编造，也不得写入
 //!    本地 state 假装已保存。
-//! 2. 可核对的派生只允许：`characters[].faction` 与条目 name 精确匹配（势力成员）、
-//!    `refs`（章节引用）。**人物关系（relations）本轮不加载**：面板固定传空数组与
+//! 2. 势力成员优先使用 `characters[].factionEntryId`；仅旧适配器缺字段时按已加载文字降级。
+//!    章节关联使用 `refs`。**人物关系（relations）本轮不加载**：面板固定传空数组与
 //!    `relationsLoaded=false`，视图不得消费 `relations`，也不得据此显示「0 条关系」。
 //! 3. `charactersLoaded === false` / `relationsLoaded === false` 表示**读取失败或未加载**：
 //!    必须显示「暂未提供」或省略该区块，**不允许**显示「0 人 / 0 条」。
-//! 4. 派生区块必须自带说明（例如「按人物档案『所属组织』精确匹配」），让人能判断口径。
+//! 4. 关联区块必须说明稳定关联与旧版文字降级的区别，让人能判断口径。
 //! 5. `entries` 只是当前 `entry.kind` 的**已加载窗口**（服务端按该 kind 过滤、单页 200），
 //!    既不是全项目六类混合，也不保证同类全量；是否截断见 `entriesTruncated`，全量分母见
 //!    `entriesTotal`。缺失这两个字段时按「未提供」降级，不得把 `entries.length` 当全量。
@@ -59,6 +59,9 @@ export interface SettingDetailProps {
   charactersTotal?: number;
   /** 后端标明人物列表仍有未加载条目（>limit）。 */
   charactersTruncated?: boolean;
+  charactersLoadingMore?: boolean;
+  charactersMoreError?: string | null;
+  onLoadMoreCharacters?: () => void;
   /**
    * 人物关系：**本轮不加载**，面板固定传 `[]` 与 `relationsLoaded=false`。
    * 视图不得消费本字段派生关系节点；`relationsLoaded=false` 时必须按「暂未提供」处理，
@@ -83,19 +86,21 @@ export interface SettingDetailProps {
 }
 
 /**
- * 势力/组织成员派生：`characters[].faction` 与条目名称**精确相等**（trim 后比较）。
- * 返回 `derived: false` 表示无法核对（人物档案未加载/无命中），调用方必须据此降级。
+ * 势力成员使用稳定 ID。新契约 null 明确未关联，不能用文字猜测；
+ * 旧版缺字段时只保留已加载范围内的文字匹配，并显式标记 legacy。
  */
 export function deriveFactionMembers(
-  entryName: string,
+  entry: Pick<NovelWorldviewEntry, "id" | "name" | "projectId">,
   characters: NovelCharacter[],
   charactersLoaded: boolean,
-): { members: NovelCharacter[]; derived: boolean } {
-  if (!charactersLoaded) return { members: [], derived: false };
-  const target = entryName.trim();
-  if (!target) return { members: [], derived: false };
-  const members = characters.filter((item) => item.faction.trim() === target);
-  return { members, derived: true };
+): { members: NovelCharacter[]; derived: boolean; legacy: boolean } {
+  if (!charactersLoaded) return { members: [], derived: false, legacy: false };
+  const scoped = characters.filter((item) => item.projectId === entry.projectId);
+  const legacy = scoped.some((item) => item.factionEntryId === undefined);
+  const members = scoped.filter((item) => item.factionEntryId === undefined
+    ? Boolean(entry.name.trim()) && item.faction.trim() === entry.name.trim()
+    : item.factionEntryId === entry.id);
+  return { members, derived: true, legacy };
 }
 
 /** 章节引用按章节去重后的条数（同一章多次引用只算一章，口径与 RefSection 一致）。 */

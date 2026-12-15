@@ -3,6 +3,7 @@
 //! 只做展示与回调分发；探测 IPC 由主组件 hook 发起，本区块不自行请求。
 
 import { AlertCircle, ChevronRight, RefreshCw } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import AgentIcon from "../ui/AgentIcon";
 import CollapsibleSection from "../ui/CollapsibleSection";
 import StatusBadge from "../ui/StatusBadge";
@@ -55,7 +56,7 @@ export default function AgentExportCompatSection({
     >
       {probing && (
         <div className="clip-agent-probe" role="status">
-          <RefreshCw size={12} className="spin" aria-hidden="true" />
+          <Spinner size={12} />
           <span>正在探测本机 Agent 安装与窗口，首次可能需要十几秒；不影响本地导出。</span>
         </div>
       )}

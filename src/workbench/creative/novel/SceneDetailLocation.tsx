@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { Dialog, type SelectOption } from "../../../components/ui";
 import { Field } from "./shared";
 import { NovelChapterPicker } from "./NovelChapterPicker";
+import { NovelAdjacentStepper } from "./NovelAdjacentStepper";
 import type { useSceneEditor } from "./useSceneEditor";
 import type { useSceneData } from "./useSceneData";
 import type { useScenePlanningNavigation } from "./useScenePlanningNavigation";
@@ -42,10 +43,16 @@ export function SceneDetailLocation({ editor, data, navigation, chapterOptions, 
           data-tip={navigation.blocked ? "请先保存或放弃场景草稿" : undefined}>打开本章正文</button>}
         {editor.selected && !editor.creating && <button type="button" className="novel-btn novel-btn-ghost"
           disabled={!canOpen} onClick={editor.openChapterMove} data-tip={moveHint}>移动到其他章节</button>}
-        <button type="button" className="novel-btn novel-btn-ghost" disabled={!prevScene}
-          aria-label="上一个场景" onClick={() => prevScene && editor.selectScene(prevScene)}>← 上一个场景</button>
-        <button type="button" className="novel-btn novel-btn-ghost" disabled={!nextScene}
-          aria-label="下一个场景" onClick={() => nextScene && editor.selectScene(nextScene)}>下一个场景 →</button>
+        <NovelAdjacentStepper
+          previous={prevScene} next={nextScene} label="场景切换"
+          previousLabel="上一个场景" nextLabel="下一个场景"
+          firstHint="已经是本章第一个场景" lastHint="已经是本章最后一个场景"
+          showLabels
+          onSelect={(id) => {
+            const item = id === prevScene?.id ? prevScene : id === nextScene?.id ? nextScene : null;
+            if (item) editor.selectScene(item);
+          }}
+        />
       </div>
     </div>
     {editor.selected && !editor.creating && moveHint && <p className="novel-muted">{moveHint}</p>}

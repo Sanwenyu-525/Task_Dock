@@ -13,14 +13,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { save as saveFileDialog } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
-import {
-  CheckCircle2,
-  Loader2,
-  Monitor,
-  Play,
-  ShieldAlert,
-  Smartphone,
-} from "lucide-react";
+import { CheckCircle2, Monitor, Play, ShieldAlert, Smartphone } from "lucide-react";
+import Spinner from "../ui/Spinner";
 
 import {
   shelfAddPaths,
@@ -821,7 +815,7 @@ export default function VirtualDisplaySection() {
       <div className="vd-panel">
         {initializing ? (
           <div className="vd-initializing" role="status">
-            <Loader2 size={14} className="spin" aria-hidden="true" />
+            <Spinner size={14} aria-hidden="true" />
             {t("virtualDisplay.loading")}
           </div>
         ) : null}
@@ -980,7 +974,7 @@ export default function VirtualDisplaySection() {
               disabled={!canStart}
             >
               {busy || launchSession?.status === "starting" ? (
-                <Loader2 size={13} className="spin" />
+                <Spinner size={13} />
               ) : launchSession?.status === "running" ? (
                 <CheckCircle2 size={13} />
               ) : (

@@ -1,7 +1,7 @@
 import { useEffect, useState, type RefObject } from "react";
 import { Dialog } from "../../../components/ui";
 import { novelChapterGet } from "../../../lib/bridge";
-import { ManuscriptReviewDiff } from "./ManuscriptReviewDiff";
+import { ManuscriptReviewDiff, type LocateReviewChange } from "./ManuscriptReviewDiff";
 import { ReviewIssueWorkflow } from "./ReviewIssueWorkflow";
 import type { ReviewComparison } from "./reviewWorkflowComparison";
 import type { ReviewWorkflowActionResult } from "./reviewWorkflowIpc";
@@ -17,6 +17,7 @@ type Props = {
   flush: RefObject<() => Promise<boolean>>;
   archived: boolean;
   next?: NovelReviewIssue;
+  onLocate?: LocateReviewChange;
   onClose: (destination: "editor" | "list" | "next") => void;
 };
 
@@ -28,7 +29,7 @@ const outcomes = {
 };
 
 /** 保留当前编辑器和选区。只有保存成功、落库正文与眼前稿件一致时才允许建立修订凭证。 */
-export function ManuscriptIssueReview({ issue, chapterTitle, draft, flush, archived, next, onClose }: Props) {
+export function ManuscriptIssueReview({ issue, chapterTitle, draft, flush, archived, next, onClose, onLocate }: Props) {
   const [body] = useState(() => draft.replace(/\r\n?/g, "\n"));
   const [hash, setHash] = useState("");
   const [error, setError] = useState("");
@@ -82,7 +83,8 @@ export function ManuscriptIssueReview({ issue, chapterTitle, draft, flush, archi
         onActivityChange={setBusy} onChanged={setSaved} onCompare={setComparison} />}
     </div>
     {comparison && chapterId && <ManuscriptReviewDiff projectId={projectId} chapterId={chapterId}
+      issueId={issue.id} issueRevision={saved?.issueRevision ?? issue.revision}
       chapterTitle={chapterTitle} issueTitle={issue.title} comparison={comparison}
-      currentHash={changed ? null : hash} onClose={() => setComparison(null)} />}
+      currentHash={changed ? null : hash} onClose={() => setComparison(null)} onLocate={onLocate} />}
   </Dialog>;
 }

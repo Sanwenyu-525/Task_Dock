@@ -132,13 +132,18 @@
   gap: var(--space-1-5);
   border-radius: var(--radius-md);
   background: var(--cap-chip-face);
-  box-shadow: 0 0 0 1px var(--border-subtle);
+  /* `--border-subtle` 在玻璃白面板上几乎不可见（用户反馈输入框没边框）：
+     胶囊内统一改用 `--cap-field-border` 的发丝线。 */
+  box-shadow: 0 0 0 1px var(--cap-field-border);
   transition: box-shadow 0.12s ease, background 0.12s ease;
 }
 
 .ui-search.ui-search--capsule:focus-within {
   background: var(--cap-chip-face-hover);
-  box-shadow: 0 0 0 1px var(--accent);
+  /* 与 `.cap-input:focus-within` 同一套聚焦表达：1.5px 强调色 + 极淡外扩 */
+  box-shadow:
+    0 0 0 1.5px var(--accent),
+    0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 /* 胶囊搜索容器固定 30px，仍用 compact 档的常规字号与统一行高；

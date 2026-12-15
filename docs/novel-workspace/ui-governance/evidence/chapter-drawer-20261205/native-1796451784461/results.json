@@ -1,0 +1,170 @@
+{
+  "head": "7aac124e74575fda0cbbd48582bb38a52a578e18",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src/workbench/NovelManuscriptPanel.tsx": "af8c031d28a14db178faa399bca828b1b361ec7183f1874798af3ecb93759788",
+    "src/workbench/creative/novel/ChapterContextPanel.tsx": "fda5cc76383a914aa271b27921d5d5a8b9134acb088656833124b2333c08c248",
+    "src/workbench/creative/novel/manuscript.css": "95c0303a9922d97dbf75ea5119a9e10a57c1ae8ef6833f702ce7e860aa725cef",
+    "src/workbench/manuscriptEditor.css": "6f5fe3dde6bb21bf45bef11f585f1f1736198202c01c3718e90d408c33975467",
+    "src/workbench/workspaceSplit.css": "bf50e44e06d32238157acaeb6fe634725100907000719853d3c5ead017b99346",
+    "src/workbench/WorkspaceNavigation.tsx": "766bfcfc37c7c2802aa4b6d0d6a6f94e821918b10c2570b676e1ab9e130826ed",
+    "src/workbench/immersiveWorkspace.css": "39c0f30cd0fb643f1132c2b8e360e112bd215b889ab06370ca90fb6fd689b493",
+    "src/styles-ui/chrome.css": "6afe4f521e10a49ef2a0d08de175b7d47d8bba8a44f9f4889626c291bf02d629"
+  },
+  "startedAt": "2026-12-05T06:23:04.512Z",
+  "steps": [
+    {
+      "name": "wide-docked-directory-expanded",
+      "result": "PASS",
+      "detail": {
+        "editor": {
+          "x": 507.6000061035156,
+          "y": 210.0124969482422,
+          "width": 764.8000183105469,
+          "height": 642.3875274658203
+        },
+        "drawer": {
+          "x": 1278.4000244140625,
+          "y": 210.0124969482422,
+          "width": 300,
+          "height": 642.3875274658203
+        }
+      }
+    },
+    {
+      "name": "wide-folded-directory",
+      "result": "PASS",
+      "detail": {
+        "frame": {
+          "x": 221.60000610351562,
+          "y": 210.0124969482422,
+          "width": 1356.8000183105469,
+          "height": 642.3875274658203
+        }
+      }
+    },
+    {
+      "name": "narrow-drawer-during-resize",
+      "result": "PASS",
+      "detail": {
+        "scrim": {
+          "x": 265.6000061035156,
+          "y": 305.4125061035156,
+          "width": 526.3999938964844,
+          "height": 332.0124816894531
+        },
+        "drawer": {
+          "x": 472,
+          "y": 305.4125061035156,
+          "width": 320,
+          "height": 332.0124816894531
+        },
+        "editor": {
+          "x": 265.6000061035156,
+          "y": 261.4125061035156,
+          "width": 526.3999938964844,
+          "height": 444.8000183105469
+        },
+        "header": {
+          "x": 277.6000061035156,
+          "y": 269.4125061035156,
+          "width": 502.3999938964844,
+          "height": 36
+        },
+        "footer": {
+          "x": 277.6000061035156,
+          "y": 637.4125366210938,
+          "width": 502.3999938964844,
+          "height": 60.79998779296875
+        }
+      }
+    },
+    {
+      "name": "narrow-draft-selection-scroll-dark",
+      "result": "PASS",
+      "detail": {
+        "range": [
+          2,
+          5,
+          100
+        ],
+        "persisted": true
+      }
+    },
+    {
+      "name": "explicit-close-survives-dock-and-mode",
+      "result": "PASS",
+      "detail": {
+        "frame": {
+          "x": 213.60000610351562,
+          "y": 88.4000015258789,
+          "width": 472.8000183105469,
+          "height": 592.0000228881836
+        }
+      }
+    },
+    {
+      "name": "extreme-width-reduced-motion",
+      "result": "PASS",
+      "detail": {
+        "detail": {
+          "scrim": {
+            "x": 261.6000061035156,
+            "y": 157.4499969482422,
+            "width": 144.79998779296875,
+            "height": 372.6750030517578
+          },
+          "drawer": {
+            "x": 277.0249938964844,
+            "y": 157.4499969482422,
+            "width": 129.375,
+            "height": 372.6750030517578
+          },
+          "editor": {
+            "x": 261.6000061035156,
+            "y": 88.4000015258789,
+            "width": 144.79998779296875,
+            "height": 592.0000228881836
+          },
+          "header": {
+            "x": 273.6000061035156,
+            "y": 96.4000015258789,
+            "width": 120.79998779296875,
+            "height": 61.04999542236328
+          },
+          "footer": {
+            "x": 273.6000061035156,
+            "y": 530.125,
+            "width": 120.79998779296875,
+            "height": 142.2750244140625
+          }
+        },
+        "w": {
+          "viewport": 420,
+          "scroll": 420
+        }
+      }
+    }
+  ],
+  "screenshots": [
+    "01-wide-dock.png",
+    "02-wide-rail.png",
+    "03-narrow-drawer.png",
+    "04-narrow-closed.png",
+    "05-560-dark-drawer.png",
+    "06-700-focus-drawer.png",
+    "07-420-reduced-motion.png"
+  ],
+  "pageErrors": [],
+  "sourceAfter": {
+    "src/workbench/NovelManuscriptPanel.tsx": "af8c031d28a14db178faa399bca828b1b361ec7183f1874798af3ecb93759788",
+    "src/workbench/creative/novel/ChapterContextPanel.tsx": "fda5cc76383a914aa271b27921d5d5a8b9134acb088656833124b2333c08c248",
+    "src/workbench/creative/novel/manuscript.css": "95c0303a9922d97dbf75ea5119a9e10a57c1ae8ef6833f702ce7e860aa725cef",
+    "src/workbench/manuscriptEditor.css": "6f5fe3dde6bb21bf45bef11f585f1f1736198202c01c3718e90d408c33975467",
+    "src/workbench/workspaceSplit.css": "bf50e44e06d32238157acaeb6fe634725100907000719853d3c5ead017b99346",
+    "src/workbench/WorkspaceNavigation.tsx": "766bfcfc37c7c2802aa4b6d0d6a6f94e821918b10c2570b676e1ab9e130826ed",
+    "src/workbench/immersiveWorkspace.css": "39c0f30cd0fb643f1132c2b8e360e112bd215b889ab06370ca90fb6fd689b493",
+    "src/styles-ui/chrome.css": "6afe4f521e10a49ef2a0d08de175b7d47d8bba8a44f9f4889626c291bf02d629"
+  },
+  "finishedAt": "2026-12-05T06:23:17.359Z"
+}

@@ -13,6 +13,7 @@ vi.mock("./creative/novel/ChapterContextPanel", () => ({ ChapterContextPanel: ()
 vi.mock("./creative/novel/ManuscriptDirectoryActionDialog", () => ({ ManuscriptDirectoryActionDialog: () => null }));
 vi.mock("./creative/novel/ChapterWordGoal", () => ({ ChapterWordGoal: () => null }));
 vi.mock("./creative/novel/ChapterResearchPanel", () => ({ ChapterResearchHistory: () => null, ChapterResearchPanel: () => null }));
+vi.mock("./creative/novel/manuscriptRecoveryIpc", async () => (await import("./creative/novel/manuscriptRecovery.testFixtures")).emptyManuscriptRecoveryApi);
 import NovelManuscriptPanel from "./NovelManuscriptPanel";
 
 const stamp = "2026-12-09T00:00:00Z";

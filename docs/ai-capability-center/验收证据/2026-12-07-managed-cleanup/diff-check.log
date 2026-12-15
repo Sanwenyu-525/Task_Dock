@@ -1,0 +1,4 @@
+warning: in the working copy of 'docs/adr/0042-knowledge-managed-delete.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src-tauri/src/capability/knowledge/cleanup.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src-tauri/src/capability/knowledge/tests/managed_cleanup.rs', LF will be replaced by CRLF the next time Git touches it
+exit=0

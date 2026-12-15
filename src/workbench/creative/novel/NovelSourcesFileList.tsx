@@ -1,7 +1,8 @@
 //! 来源文件列表：路径搜索、状态筛选、多选与预览入口。
 //! 按文件建章可选择不同名的重复内容，读取失败等不可用文件保持只读。
 
-import { FileText, Loader2, Search } from "lucide-react";
+import { FileText, Search } from "lucide-react";
+import Spinner from "../../../components/ui/Spinner";
 import { Select } from "../../../components/ui";
 
 import type { NovelImportMode, NovelSourceFile, NovelSourceParseStatus } from "../../../lib/bridge";
@@ -88,7 +89,7 @@ export function NovelSourcesFileList({
       <div className="novel-sources-list" role="list">
         {loading ? (
           <div className="novel-sources-placeholder">
-            <Loader2 size={14} className="ws-spin" /> 正在读取文件…
+            <Spinner size={14} /> 正在读取文件…
           </div>
         ) : files.length === 0 ? (
           <div className="novel-sources-placeholder">

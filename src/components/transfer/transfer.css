@@ -543,20 +543,7 @@
   line-height: 1.6;
 }
 
-.tp-spin {
-  animation: tp-spin 900ms linear infinite;
-}
-
-@keyframes tp-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .tp-spin {
-    animation: none;
-  }
   .tp-progress span {
     transition: none;
   }

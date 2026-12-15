@@ -103,8 +103,11 @@ export function NovelGraphDetailPanel({
             <dd>{node.alias.trim() || "暂无别名"}</dd>
             <dt>状态</dt>
             <dd>{node.sub || "状态未知"}</dd>
-            <dt>所属组织</dt>
+            <dt>阵营 / 身份文字</dt>
             <dd>{factionText || "暂未提供"}</dd>
+            <dt>关联势力</dt>
+            <dd>{node.factionEntryId ? `已关联：${node.factionEntryName?.trim() || "名称暂未提供"}`
+              : node.factionEntryId === undefined ? "旧版记录未提供关联信息，文字匹配待确认" : "仅文本，未关联势力"}</dd>
             <dt>标签</dt>
             <dd>{node.tags.length > 0 ? node.tags.join("、") : "暂无标签"}</dd>
             <dt>出场章节</dt>

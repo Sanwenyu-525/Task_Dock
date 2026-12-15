@@ -12,21 +12,8 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import {
-  Download,
-  Eye,
-  LayoutGrid,
-  Link2,
-  Loader2,
-  Pencil,
-  Plus,
-  Redo2,
-  Save,
-  Sparkles,
-  Trash2,
-  Undo2,
-  X,
-} from "lucide-react";
+import { Download, Eye, LayoutGrid, Link2, Pencil, Plus, Redo2, Save, Sparkles, Trash2, Undo2, X } from "lucide-react";
+import Spinner from "../../ui/Spinner";
 import Select from "../../ui/Select";
 import { GraphCanvas, screenToWorld, useGraphViewport } from "../../graph-canvas";
 import {
@@ -535,7 +522,7 @@ export default function GraphEditor({ doc, onSaved, onError, registerEditSession
           onChange={(e) => setSummary(e.target.value)}
         />
         <button className="btn small" onClick={() => void save()} disabled={busy || preview || !dirty}>
-          {busy ? <Loader2 size={14} className="spin" /> : <Save size={14} />} 保存
+          {busy ? <Spinner size={14} /> : <Save size={14} />} 保存
           {dirty ? " *" : ""}
         </button>
       </div>
@@ -877,7 +864,7 @@ export default function GraphEditor({ doc, onSaved, onError, registerEditSession
           />
           <div className="collab-form-actions">
             <button className="btn small" onClick={() => void requestProposal()} disabled={busy}>
-              {busy ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />} 生成建议
+              {busy ? <Spinner size={14} /> : <Sparkles size={14} />} 生成建议
             </button>
             {proposal ? (
               <button

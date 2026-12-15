@@ -89,14 +89,17 @@ it("从事件查看另一位同名参与者，保留来源事件与起始人物�
 it("从正文按 ID 打开分页外的同名人物，键盘定位后可返回来源章", async () => {
   api.novelCharacterGet.mockResolvedValue({ character: { ...charB, name: charA.name } });
   const onNavigationConsumed = vi.fn();
-  render(<CharactersPanel {...props} onNavigationConsumed={onNavigationConsumed} navigationRequest={{
+  const navigateTo = vi.fn();
+  render(<CharactersPanel {...props} navigateTo={navigateTo} onNavigationConsumed={onNavigationConsumed} navigationRequest={{
     id: "source-request", createdAt: Date.now(), target: { moduleId: "characters", characterId: charB.id, fromChapterId: "source-chapter" },
   }} />);
   const back = await screen.findByRole("button", { name: "返回来源章节" });
   expect(document.querySelector("[data-character-id]")?.getAttribute("data-character-id")).toBe(charB.id);
   expect(document.activeElement).toBe(screen.getByRole("group", { name: "关联档案定位" }));
   fireEvent.click(back);
-  expect(props.openManuscriptChapter).toHaveBeenCalledWith("source-chapter");
+  expect(navigateTo).toHaveBeenCalledExactlyOnceWith({ moduleId: "manuscript", chapterId: "source-chapter",
+    returnTo: { moduleId: "characters", characterId: charB.id, fromChapterId: "source-chapter" } });
+  expect(props.openManuscriptChapter).not.toHaveBeenCalled();
   expect(onNavigationConsumed).toHaveBeenCalledExactlyOnceWith("source-request");
 });
 

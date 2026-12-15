@@ -221,12 +221,7 @@ fn request_key(actor: &Actor, root: &str, plan: &str, request: &str) -> AppResul
     if request.is_empty() || request.len() > 128 || request.chars().any(char::is_control) {
         return Err(AppError::Validation("登记请求 ID 无效".into()));
     }
-    let mut digest = Sha256::new();
-    for field in [&actor.id[..], root, plan, request] {
-        digest.update((field.len() as u64).to_be_bytes());
-        digest.update(field.as_bytes());
-    }
-    Ok(format!("lifecycle-issue-v1:{:x}", digest.finalize()))
+    Ok(super::intake::legacy_event_id(actor, root, plan, request))
 }
 
 fn replay(
@@ -296,6 +291,7 @@ pub(super) fn create(
         if let Some(result) = replay(conn, root, plan, &key, &digest)? {
             return Ok(result);
         }
+        super::intake::reject_signed_receipt(conn, actor, root, client_request_id)?;
         let (mut duplicate_candidates, current) = cohort(conn, root, plan, &input)?;
         {
             let mut entries = previews
@@ -322,26 +318,7 @@ pub(super) fn create(
             review.claimed_by = Some(key.clone());
         }
         let mut result = Core::new(conn).create_issue(actor, plan, &input)?;
-        conn.execute(
-            "UPDATE collab_issues SET workspace_project_id=?2 WHERE id=?1",
-            params![result.issue.id, root],
-        )?;
-        conn.execute(
-            "INSERT INTO project_events
-             (id, project_id, kind, actor, summary, payload_json, created_at)
-             VALUES (?1, ?2, 'development_issue_created', 'user', '登记需求或 Bug', ?3, ?4)",
-            params![
-                key,
-                root,
-                serde_json::json!({
-                    "issueId": result.issue.id,
-                    "inputDigest": digest,
-                    "planningProjectId": plan,
-                })
-                .to_string(),
-                chrono::Utc::now().to_rfc3339()
-            ],
-        )?;
+        super::intake::record_creation(conn, &key, root, plan, &digest, &result.issue.id)?;
         duplicate_candidates.truncate(DISPLAY_LIMIT);
         result.duplicate_candidates = duplicate_candidates
             .into_iter()
@@ -349,4 +326,89 @@ pub(super) fn create(
             .collect();
         Ok(result)
     })
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mcp::auth::{McpAgentRow, McpScope};
+
+    #[test]
+    fn project_writer_confirmation_flag_does_not_authorize_manual_issue_creation() {
+        let db = Db::open_in_memory().unwrap();
+        db.with_transaction(|conn| {
+            conn.execute_batch(
+                "INSERT INTO workspace_projects(id,name,kind,status,created_at,updated_at)
+                   VALUES ('confirm-root','Fixture','development','active','2026-12-05','2026-12-05');
+                 INSERT INTO planning_projects(id,name,workspace_project_id,is_active,archived,created_at,updated_at)
+                   VALUES ('confirm-plan','Fixture plan','confirm-root',1,0,'2026-12-05','2026-12-05');
+                 UPDATE workspace_projects SET active_plan_id='confirm-plan' WHERE id='confirm-root';
+                 INSERT INTO mcp_agents(id,agent_id,display_name,token_hash,scope,created_at,updated_at)
+                   VALUES ('confirm-agent-row','confirm-agent','Fixture agent','test-only','project_rw','2026-12-05','2026-12-05');
+                 INSERT INTO mcp_agent_grants(id,agent_row_id,project_id,created_at)
+                   VALUES ('confirm-grant','confirm-agent-row','confirm-root','2026-12-05');",
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let actor = Actor::agent(
+            &McpAgentRow {
+                row_id: "confirm-agent-row".into(),
+                agent_id: "confirm-agent".into(),
+                display_name: "Fixture agent".into(),
+                scope: McpScope::ProjectRw,
+            },
+            "mcp",
+        );
+        actor.require(Capability::IssuesWrite).unwrap();
+        db.with_read(|conn| assert_project_scope(conn, &actor, "confirm-plan"))
+            .unwrap();
+        let counts = || {
+            db.with_read(|conn| {
+                Ok(conn.query_row(
+                    "SELECT (SELECT count(*) FROM collab_issues),
+                            (SELECT count(*) FROM collab_audit),
+                            (SELECT count(*) FROM project_events)",
+                    [],
+                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get::<_, i64>(2)?)),
+                )?)
+            })
+            .unwrap()
+        };
+        let before = counts();
+        let previews = LifecycleIssuePreviews::new(PREVIEW_TTL);
+        let input = IssueInput {
+            kind: "feature".into(),
+            title: "Manual confirmation fixture".into(),
+            description: "Synthetic authorization check".into(),
+            ..Default::default()
+        };
+        let reviewed = preview(
+            &db,
+            &previews,
+            &Actor::ui(),
+            "workspace",
+            "confirm-root",
+            "confirm-plan",
+            &input,
+        )
+        .unwrap();
+        assert!(matches!(
+            create(
+                &db,
+                &previews,
+                &actor,
+                "workspace",
+                "confirm-root",
+                "confirm-plan",
+                &input,
+                "confirm-test",
+                &reviewed.preview_id,
+                true,
+            ),
+            Err(AppError::Forbidden(_))
+        ));
+        assert_eq!(counts(), before);
+    }
 }

@@ -34,6 +34,8 @@
 import { useEffect } from "react";
 import { getCurrentWindow, cursorPosition, currentMonitor } from "@tauri-apps/api/window";
 import { availableMonitors } from "@tauri-apps/api/window";
+import { listen } from "@tauri-apps/api/event";
+import { NATIVE_DRAG_EVENT } from "../lib/dragCursorSession";
 import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
 import {
   applyMode,
@@ -48,6 +50,7 @@ import {
   setMagneticDock,
   setMagneticDragConfig,
   setUndockAnchor,
+  takeStartupAutodock,
   takeUndockAnchorApplied,
   type CapsuleRegionMode,
   type SnapDisplayInfo,
@@ -158,6 +161,14 @@ const UNDOCK_RETRY_MS = 500;
 const DOCK_RETRY_MS = 500;
 /** 重启恢复的有界重试次数：首拍可能在窗口尚未显示时读不到 currentMonitor。 */
 const RESTORE_MAX_ATTEMPTS = 6;
+/**
+ * 没有可用停靠记录时的默认落位边。
+ *
+ * 主窗只承载胶囊（完整界面在独立工作台窗口），自由态没有任何可渲染的界面；
+ * 停在自由态等于给用户一个空白窗口。首次运行统一落到主屏右缘垂直居中，
+ * 与常见侧边工具栏位置一致，也是屏幕边缘里最不容易挡住任务栏/托盘的一侧。
+ */
+const DEFAULT_DOCK_EDGE: SnapEdge = "right";
 /** 解除后模式尺寸恢复的最大尝试次数（回读验证失败才重试）。 */
 const MODE_RESTORE_MAX_ATTEMPTS = 4;
 
@@ -241,8 +252,17 @@ function chooseRestoreMonitor(
   return monitorForRect(rect, monitors);
 }
 
-/** 设置值 → 停靠形态；缺失/未知值一律回退到胶囊（老用户默认兼容）。 */
-function dockFormFromSetting(_v: unknown): DockForm {
+/**
+ * 设置值 → 停靠形态（长期偏好，读侧归一化）。
+ *
+ * 只有 `"capsule"` 是**当前有效**的停靠形态：主窗是胶囊宿主，`App` 在停靠期只渲染
+ * `CapsuleDock`，没有「完整面板」界面可渲染；`docked-full` 只剩历史几何清理的验证
+ * 用途（`formSwitch("full")`）——产品入口与持久化偏好均已退役。
+ * 因此老库 / 备份里残留的 `"full"` 必须收敛到 `capsule`，否则窗口会停在一块空白的
+ * 大面板上。是否留诊断由调用方决定（见设置订阅里的 `warnRetiredForm`）。
+ */
+function dockFormFromSetting(v: unknown): DockForm {
+  void v; // 只认 capsule：显式吞掉入参，避免「参数被悄悄丢掉」的假象
   return "capsule";
 }
 
@@ -373,6 +393,15 @@ export function useEdgeSnap(enabled: boolean) {
     let lastMoveAt = 0; // 最近 onMoved（含程序移动；拖拽活动信号）
     let lastMoveTarget: SnapPoint | null = null; // 最近一次成功程序移动目标（幂等）
     let domPointerAt = 0; // 最近 DOM 指针事件时刻（原生拖拽期间不产生 → 松手信号）
+    /**
+     * 最近一次原生移动循环结束（`WM_EXITSIZEMOVE` → `window-drag` end）的时刻。
+     *
+     * 这是唯一**真正的松手信号**：DOM 指针事件要等用户松手后再动一下鼠标才恢复，
+     * 而光标读取在窗口压着屏幕边缘时又会判成「仍在窗内」，两个条件都不满足时
+     * 旧实现只能等 8s 超时回 free（拖到边缘松手不吸附）。与 `lastMoveAt` 比较
+     * 即可把信号限定在本次手势内（下一次拖动会推进 lastMoveAt）。
+     */
+    let nativeDragEndAt = 0;
     let leftSince: number | null = null; // 连续离开胶囊可见区起点
     let healthCheckTick = 0; // 健康检查计数（每 20 tick ≈3s 一次）
     let pendingRestore: {
@@ -2200,8 +2229,32 @@ export function useEdgeSnap(enabled: boolean) {
      * 不与拖拽确认竞争。
      */
     async function redockFree(target: RedockDockTarget): Promise<boolean> {
-      if (disposed || tabAnimating) return false;
-      if (machine.phase !== "free") return false;
+      // 这是唯一不依赖拖拽的停靠入口（托盘 / 设置页 / 工作台「贴边为胶囊」）。
+      // 旧实现任何非 free 相位都静默 return false，托盘唤回失败时只弹一个
+      // toast，诊断里查不到原因——「停靠能力没了」正是这么发生的。现在每条
+      // 失败分支都必须留下 module=snap / action=redock 的终态事件。
+      const fail = (
+        reason: string,
+        extra?: Record<string, string | number | boolean>,
+      ): false => {
+        logEvent({
+          level: "WARN",
+          module: "snap",
+          action: "redock",
+          event: "failed",
+          status: "failed",
+          message: `程序化停靠失败：${reason}`,
+          metadata: {
+            target,
+            phase: machine.phase,
+            edge: machine.edge ?? "none",
+            ...extra,
+          },
+        });
+        return false;
+      };
+      if (disposed) return fail("引擎已卸载");
+      if (tabAnimating) return fail("标签动画进行中");
       // 解除后的后台几何恢复还在写窗口尺寸/位置时必须先等它收尾（有界：
       // restoreDone 是一定会 resolve 的收尾事务），否则两路几何写入交错、
       // 双方回读验证互相失败——与 candidate 确认路径的 `!restoreInFlight`
@@ -2209,15 +2262,50 @@ export function useEdgeSnap(enabled: boolean) {
       if (restoreInFlight) {
         const settled = restoreDone;
         if (settled) await settled;
-        if (disposed || machine.phase !== "free") return false;
+        if (disposed) return fail("等恢复事务期间引擎已卸载");
       }
+      // 已在停靠位：语义从「吸附」变成「揭示」——不换边、不重置几何，
+      // 只把当前形态恢复到可见（极简标签→极简标签，折叠/可见→功能面板）。
+      if (isDockedPhase(machine.phase) && machine.edge) {
+        if (machine.phase === "docked-full" || machine.phase === "docked-revealed") return true;
+        const revealed =
+          (await runExclusiveResult(() =>
+            machine.phase === "docked-tab" ? restoreFromTab() : expandPanel(),
+          )) === true;
+        if (!revealed) return fail("已停靠但揭示失败");
+        logEvent({
+          level: "INFO",
+          module: "snap",
+          action: "redock",
+          event: "revealed",
+          status: "success",
+          metadata: { target, phase: machine.phase, edge: machine.edge ?? "none" },
+        });
+        return true;
+      }
+      // 拖拽刚留下的候选不是「用户已选定停靠」，先收敛回 free 再按几何重算。
+      // 旧实现在这里直接失败：拖到边缘松手后立刻点托盘「显示胶囊」必失败。
+      if (machine.phase === "candidate") {
+        setPhase("free");
+        logEvent({
+          level: "DEBUG",
+          module: "snap",
+          action: "redock",
+          event: "converge-candidate",
+          status: "recovered",
+          message: "程序化停靠前把拖拽候选收敛回自由态",
+          metadata: { target, edge: machine.edge ?? "none" },
+        });
+      }
+      if (machine.phase !== "free") return fail("相位不可停靠");
       const rect = await fetchRectOnly();
-      if (disposed) return false;
+      if (disposed) return fail("读取窗口矩形期间引擎已卸载");
       const monitors = await availableMonitors();
-      if (disposed || monitors.length === 0) return false;
+      if (disposed) return fail("读取显示器期间引擎已卸载");
+      if (monitors.length === 0) return fail("没有可用显示器");
       const wa = toWorkArea(monitorForRect(rect, monitors as MonitorLike[]));
       const edge = nearestDockEdge(rect, wa);
-      if (!edge) return false;
+      if (!edge) return fail("窗口矩形无法收敛到任一屏幕边缘", { rect_w: rect.w, rect_h: rect.h });
       const center = alongCenterOf(edge, rect);
       const ok =
         (await runExclusiveResult(() =>
@@ -2231,13 +2319,42 @@ export function useEdgeSnap(enabled: boolean) {
                 "capsule",
               ),
         )) === true;
-      if (!ok && !disposed && machine.phase === "free") {
-        // 仅在动作仍「该做而没做成」时反馈：拖拽已接管的失败不提示。
-        useUiStore
-          .getState()
-          .showToast("吸附失败，请把窗口拖向屏幕边缘吸附", { kind: "error", code: "redock" });
+      if (!ok) {
+        if (disposed) return fail("停靠事务执行期间引擎已卸载");
+        // 拖拽已接管（相位离开 free）时不提示，避免和手势反馈打架。
+        if (machine.phase === "free") {
+          fail("停靠事务未提交", {
+            rect_x: rect.x,
+            rect_y: rect.y,
+            rect_w: rect.w,
+            rect_h: rect.h,
+            work_x: wa.x,
+            work_y: wa.y,
+            work_w: wa.w,
+            work_h: wa.h,
+          });
+          useUiStore
+            .getState()
+            .showToast("吸附失败，请把窗口拖向屏幕边缘吸附", { kind: "error", code: "redock" });
+        }
+        return false;
       }
-      return ok;
+      logEvent({
+        level: "INFO",
+        module: "snap",
+        action: "redock",
+        event: "docked",
+        status: "success",
+        metadata: {
+          target,
+          edge,
+          rect_x: rect.x,
+          rect_y: rect.y,
+          rect_w: rect.w,
+          rect_h: rect.h,
+        },
+      });
+      return true;
     }
 
     /** 拖拽解除：用户把胶囊拖离停靠位超过阈值。不内推——窗口已在用户手上。
@@ -2443,8 +2560,10 @@ export function useEdgeSnap(enabled: boolean) {
           const sinceMove = now - lastMoveAt;
           const { rect, monitor } = await fetchRect();
           if (disposed || !monitor) return;
-          // 静默期后收到过 DOM 指针事件 = 原生拖拽已结束（拖拽期间无 DOM 指针事件）
+          // 松手信号（按可靠性排序）：原生移动循环已结束 > 静默期后收到 DOM 指针事件
+          // > 光标已离开窗口。三者都没有时保持候选提示（有超时兜底）。
           const domAfterMove = domPointerAt > lastMoveAt;
+          const dragReleased = nativeDragEndAt > lastMoveAt;
           const inside =
             cursor !== null &&
             cursor.x >= rect.x && cursor.x <= rect.x + rect.w && cursor.y >= rect.y && cursor.y <= rect.y + rect.h;
@@ -2457,7 +2576,14 @@ export function useEdgeSnap(enabled: boolean) {
             !regionUnknown &&
             !restoreInFlight &&
             now >= dockRetryAt &&
-            shouldConfirmDock(machine.phase, machine.edge, sinceMove, inside, domAfterMove) &&
+            shouldConfirmDock(
+              machine.phase,
+              machine.edge,
+              sinceMove,
+              inside,
+              domAfterMove,
+              dragReleased,
+            ) &&
             machine.edge
           ) {
             await dockTo(machine.edge, alongCenterOf(machine.edge, rect), "docked-visible", true);
@@ -2941,7 +3067,44 @@ export function useEdgeSnap(enabled: boolean) {
     window.addEventListener("pointermove", onDomPointer, { passive: true });
     window.addEventListener("pointerdown", onDomPointerDown, { passive: true });
 
+    // 原生移动循环结束（`WM_EXITSIZEMOVE`）= 用户已松手。这是唯一不依赖
+    // 「松手后再动一下鼠标」的结束信号：候选态收到就立刻做一次确认，
+    // 让「拖到边缘 → 原地松手」当拍停靠，而不是等 DOM 指针恢复或 8s 超时。
+    // 载荷协议与 `dragCursorSession` 同一份（`{ phase, generation, token? }`）。
+    scope.add(
+      listen<unknown>(NATIVE_DRAG_EVENT, (event) => {
+        if (disposed) return;
+        const phase = (event.payload as { phase?: unknown } | null)?.phase;
+        if (phase !== "end") return;
+        nativeDragEndAt = Date.now();
+        if (machine.phase === "candidate") runExclusive(tickBody);
+      }),
+    );
+
     // 重启恢复：读取持久化 snap_state，交给 tick 串行执行（避免与 onMoved 竞态）。
+    //
+    // 没有**可用**记录时不再直接放行：主窗自由态不渲染任何界面（App 只挂胶囊，
+    // 完整界面在工作台窗口），把 1×1 空白解除后用户看到的就是一块空白窗口。
+    // 吸附开启时按「主屏右缘 + 垂直居中」直接落位成折叠胶囊，与「上次停靠」
+    // 复用同一条恢复路径（同一套几何校验、区域写入与有界重试）。
+    const scheduleFirstRunDock = (): void => {
+      pendingRestore = {
+        edge: DEFAULT_DOCK_EDGE,
+        center: null,
+        centerRatio: 0.5,
+        display: null,
+        form: "capsule",
+      };
+      logEvent({
+        level: "INFO",
+        module: "snap",
+        action: "restore_first_run",
+        event: "scheduled",
+        status: "started",
+        message: "没有可用停靠记录：按主屏右缘自动落位成折叠胶囊",
+        metadata: { edge: DEFAULT_DOCK_EDGE },
+      });
+    };
     void (async () => {
       try {
         const saved = await getSnapState();
@@ -2961,8 +3124,12 @@ export function useEdgeSnap(enabled: boolean) {
             form: saved.form === "tab" ? "tab" : "capsule",
           };
         } else {
-          // 无停靠记录：窗口无需等恢复，立即放行显示
-          markReady();
+          // 没有可用记录：只有后端确认「本次启动就是为了露出胶囊」才自动落位。
+          // 自启动/发送到不抢焦点，`take_startup_autodock` 会返回 false。
+          const autoDock = await takeStartupAutodock().catch(() => false);
+          if (disposed) return;
+          if (autoDock) scheduleFirstRunDock();
+          else markReady();
         }
       } catch {
         // 读取失败按未停靠处理（不阻塞窗口显示）
@@ -3005,8 +3172,25 @@ export function useEdgeSnap(enabled: boolean) {
       endDrag: endTabDrag,
     });
 
+    // 已退役的停靠形态只留一条诊断（老库/备份里可能残留 `snap_display_mode="full"`）：
+    // 说明「设置写着完整面板、界面却是胶囊」不是丢配置，而是该档位已收敛到胶囊。
+    let retiredFormWarned = false;
+    const warnRetiredForm = (raw: unknown) => {
+      if (raw !== "full" || retiredFormWarned) return;
+      retiredFormWarned = true;
+      logEvent({
+        level: "INFO",
+        module: "snap",
+        action: "docked_form_retired",
+        event: "normalized",
+        status: "success",
+        message: "snap_display_mode=\"full\" 已退役，按胶囊停靠",
+      });
+    };
+
     const unsubSettings = useSettingsStore.subscribe((state, prev) => {
       if (disposed) return;
+      warnRetiredForm(state.settings?.snap_display_mode);
       // 面板宽度：旧备份/其他窗口写入后，当前会话按新值重写区域；同值幂等。
       if (state.settings?.capsule_panel_width !== prev.settings?.capsule_panel_width) {
         syncPanelWidthFromSettings();

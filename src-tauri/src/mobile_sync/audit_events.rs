@@ -32,6 +32,9 @@ pub const CATEGORY_AUTH: &str = "auth";
 pub const CATEGORY_MCP: &str = "mcp";
 /// 剪贴板安全事件：Agent 明文导出、导出目录清理。只记录范围/计数，不含正文、路径。
 pub const CATEGORY_CLIPBOARD: &str = "clipboard";
+/// 远程动作通道（S4.1）：手机提交的白名单动作。只记动作类型与结果，
+/// 不记目标 ID、payload 正文（剪贴板文本绝不进审计）。
+pub const CATEGORY_ACTION: &str = "action";
 
 pub const EVENT_PAIRING_REQUESTED: &str = "PAIRING_REQUESTED";
 pub const EVENT_PAIRING_SUCCEEDED: &str = "PAIRING_SUCCEEDED";
@@ -49,6 +52,14 @@ pub const EVENT_CLIPBOARD_EXPORT_PURGED: &str = "CLIPBOARD_EXPORT_PURGED";
 /// 采集授权决策（首次授权 / 升级确认 / 拒绝 / 撤回）。只记录动作与范围开关，
 /// 绝不记录历史内容或路径。
 pub const EVENT_CLIPBOARD_CONSENT_UPDATED: &str = "CLIPBOARD_CONSENT_UPDATED";
+/// 远程动作被受理（通过白名单、参数、幂等与限流检查，开始执行）。
+pub const EVENT_REMOTE_ACTION_ACCEPTED: &str = "REMOTE_ACTION_ACCEPTED";
+/// 远程动作执行成功。
+pub const EVENT_REMOTE_ACTION_SUCCEEDED: &str = "REMOTE_ACTION_SUCCEEDED";
+/// 远程动作执行失败（宿主返回错误）。
+pub const EVENT_REMOTE_ACTION_FAILED: &str = "REMOTE_ACTION_FAILED";
+/// 远程动作被拒绝（白名单 / 参数 / 幂等键 / 宿主未就绪）。限流不写审计。
+pub const EVENT_REMOTE_ACTION_REJECTED: &str = "REMOTE_ACTION_REJECTED";
 
 pub const RESULT_OK: &str = "ok";
 pub const RESULT_DENIED: &str = "denied";

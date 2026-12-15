@@ -9,10 +9,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import {
-  ChevronLeft, ChevronRight, Copy, FolderOpen, Info, Loader2, Minus, Plus, RotateCcw,
-  Scan, Star, Trash2, X,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, FolderOpen, Info, Minus, Plus, RotateCcw, Scan, Star, Trash2, X } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type { ShelfItem } from "../../lib/contracts/models";
 import type { ShelfImageProvider } from "./shelfDependencyTypes";
 import { useFocusTrap, useOverlayLayer } from "../ui/overlay";
@@ -292,7 +290,7 @@ export default function ShelfImageLightbox({
       >
         {state === "loading" && (
           <div className="shelf-lightbox-hint" aria-live="polite">
-            <Loader2 size={18} className="spin" aria-hidden="true" /> 加载中…
+            <Spinner size={18} aria-hidden="true" /> 加载中…
           </div>
         )}
         {state === "error" && (
@@ -370,7 +368,7 @@ export default function ShelfImageLightbox({
         </span>
         {total > 1 && (
           <span className="shelf-lightbox-count" aria-live="polite">
-            {loadingMore && <Loader2 size={11} className="spin" aria-hidden="true" />}
+            {loadingMore && <Spinner size={11} aria-hidden="true" />}
             {index + 1} / {total}
           </span>
         )}

@@ -14,7 +14,7 @@ import {
   WorkspaceState,
   type SelectOption,
 } from "../../../components/ui";
-import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
+import { useCharacterExternalRefresh } from "./useCharacterExternalRefresh";
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
 import {
@@ -49,7 +49,6 @@ const RELATION_OPTIONS: SelectOption<RelationType>[] = (
 
 /** 首屏与后续分页单页条数；服务端 clamp：默认 200、单页最大 500。 */
 const PAGE_LIMIT = 200;
-const EXTERNAL_KINDS = ["novel.character"];
 
 type Props = CreativeModuleProps & { openManuscriptChapter?: (chapterId: string | null) => void };
 
@@ -215,9 +214,9 @@ export function CharactersPanel({ projectId, archived, onNotice, openManuscriptC
     read: characterEditorAdapter.get, select: editor.select, reveal: () => setSearch(""),
     blocked: characterDirty || saving || creating || referencePending || relationInput || relationBusy || Boolean(editor.problem || deleteTarget || removal),
   });
-  useProjectOperationRefresh(projectId, EXTERNAL_KINDS, () => {
-    void loadCurrentCharacters();
-  }, characterDirty || saving || creating || relationBusy);
+  const factionNameRefreshKey = useCharacterExternalRefresh(projectId, loadCurrentCharacters, {
+    dirty: characterDirty, saving, creating, relationBusy,
+  });
 
   // 首次出场：取出场记录中最早创建的一条；无记录时显示「未设置」，不编造章节。
   const firstRef = useMemo(() => {
@@ -514,7 +513,7 @@ export function CharactersPanel({ projectId, archived, onNotice, openManuscriptC
             <div className="novel-form novel-form--profile">
               <CharacterResearchControls projectId={projectId} characterId={selectedId} draft={draft} setDraft={setDraft}
                 disabled={archived || saving || Boolean(editor.problem)} onNotice={onNotice} />
-              <CharacterProfileFields draft={draft} setDraft={setDraft} disabled={archived || saving} firstRef={firstRef} />
+              <CharacterProfileFields key={`${projectId}:${selectedId ?? "new"}`} projectId={projectId} draft={draft} setDraft={setDraft} disabled={archived || saving} firstRef={firstRef} factionNameRefreshKey={factionNameRefreshKey} />
 
               {editor.problem && <p className="novel-inline-error" role="alert">{editor.problem}</p>}
               {saveError && (

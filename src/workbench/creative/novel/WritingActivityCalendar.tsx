@@ -86,7 +86,12 @@ function WritingActivityContent({ projectId, archived }: { projectId: string; ar
           {" "}归档时区：{data.settings.timezone === "system" ? "跟随系统时区" : `固定 UTC ${data.settings.timezone}`}。历史日期保持原归档结果。
         </p>
         <dl className="novel-writing-summary">
-          <div><dt>今日净增（{data.today}）</dt><dd>{formatNetWords(data.todayDay?.netWords ?? 0)} 字</dd><small>{data.todayDay ? `${data.todayDay.saveCount} 次保存` : "今天还没有保存记录"}</small></div>
+          <div>
+            <dt>今日净增（{data.today}）</dt>
+            <dd>{data.todayError ? "—" : `${formatNetWords(data.todayDay?.netWords ?? 0)} 字`}</dd>
+            {data.todayError ? <small role="status">今日统计暂无法读取：{data.todayError}</small>
+              : <small>{data.todayDay ? `${data.todayDay.saveCount} 次保存` : "今天还没有保存记录"}</small>}
+          </div>
           <div><dt>{data.month === data.today.slice(0, 7) ? "本月" : "所选月"}净增</dt><dd>{formatNetWords(data.days.reduce((sum, day) => sum + day.netWords, 0))} 字</dd></div>
           <div><dt>所选月写作天数</dt><dd>{data.days.filter((day) => day.saveCount > 0).length} 天</dd><small>有成功保存即计入，含零增量</small></div>
           <div><dt>当前连续写作</dt><dd>{data.streak} 天</dd><small>今天未保存时从昨天起算</small></div>

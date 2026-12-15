@@ -30,7 +30,7 @@ pub fn novel_chapter_recent_list_in_conn(
     )?;
     let mut stmt = conn.prepare(
         "SELECT id, project_id, volume_id, title, word_count, sort_order,
-                created_at, updated_at, content_sha256
+                created_at, updated_at, content_sha256, target_words, goal_revision
          FROM novel_active_chapters WHERE project_id = ?1
          ORDER BY updated_at DESC, created_at DESC, id
          LIMIT ?2",

@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { GraphCanvas, useGraphViewport } from "../../../../components/graph-canvas";
 import { CARD_H, CARD_W, layoutNovelGraph, edgeCurve } from "./novelGraph.layout";
-import type { GraphEdge, GraphNode } from "./novelGraph.project";
+import { graphEdgeOriginLabel, type GraphEdge, type GraphNode } from "./novelGraph.project";
 
 interface Props {
   nodes: GraphNode[];
@@ -79,7 +79,7 @@ export function NovelGraphStage({ nodes, edges, selectedId, selectedEdgeId, onSe
         const pos = selectedId ? layout.positions.get(selectedId) : null;
         if (pos) { setFocusBox({ ...pos, width: CARD_W, height: CARD_H }); setFitKey(k => k + 1); }
       }}>聚焦所选实体</button>
-      <span className="novel-meta">实线：登记关系 · 虚线：派生所属</span>
+      <span className="novel-meta">实线：已保存关系 · 虚线：旧版文字推断（待确认）</span>
     </div>
     <GraphCanvas ariaLabel="关系图谱画布" className="novel-global-viewport"
       worldSize={bounds} viewport={viewport} onViewportChange={setViewport} interactionMode="browse"
@@ -89,8 +89,8 @@ export function NovelGraphStage({ nodes, edges, selectedId, selectedEdgeId, onSe
         {edgeShapes.map(({ edge, d, x, y }) => {
           const isSelected = selectedEdgeId === edge.id;
           const lit = isSelected || hovered === edge.id || [edge.from, edge.to].includes(hovered ?? selectedId ?? "");
-          return <g key={edge.id} role="button" tabIndex={0} aria-label={`${nodeById.get(edge.from)?.label} → ${edge.label} → ${nodeById.get(edge.to)?.label}`}
-            aria-pressed={isSelected} data-graph-interactive="" className="novel-global-edge" data-active={lit || undefined} data-derived={edge.source === "faction" || undefined}
+          return <g key={edge.id} role="button" tabIndex={0} aria-label={`${nodeById.get(edge.from)?.label} → ${edge.label} → ${nodeById.get(edge.to)?.label}${edge.source === "faction" ? `，${graphEdgeOriginLabel(edge)}` : ""}`}
+            aria-pressed={isSelected} data-graph-interactive="" className="novel-global-edge" data-active={lit || undefined} data-derived={edge.inferred || undefined}
             onMouseEnter={() => setHovered(edge.id)} onMouseLeave={() => setHovered(null)}
             onFocus={() => setHovered(edge.id)} onBlur={() => setHovered(null)}
             onClick={() => onSelectEdge(edge.id)} onKeyDown={(event) => {

@@ -11,7 +11,8 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { planningListProjects } from "../../lib/bridge";
 import type { VisualSourceFeature } from "../../store/workspaceVisualFocus";
 import { openVisualCollabTarget, openVisualTask } from "./visualTargetNavigation";
-import { ChevronLeft, ChevronRight, FileImage, LibraryBig, Loader2, Plus, RefreshCw, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileImage, LibraryBig, Plus, RefreshCw, X } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { EmptyState, StatusBadge } from "../ui";
 import VisualViewer from "../collab/VisualViewer";
 import type { VisualEditGuard, VisualLeaveResult } from "../collab/editors/visual-edit-session";
@@ -591,7 +592,7 @@ function ProjectVisualWorkbench({
             <VisualViewer key={selected.id} doc={selected} onUpdate={onSaved} readOnly={archived} fitGraphPreview registerEditGuard={registerEditGuard} />
           ) : loading || listLoading ? (
             <div className="vwb-main-state">
-              <Loader2 size={20} className="spin" /> 正在读取可视化工作台…
+              <Spinner size={20} /> 正在读取可视化工作台…
             </div>
           ) : documents.length ? (
             <EmptyState className="vwb-choose" title="选择一个画布"

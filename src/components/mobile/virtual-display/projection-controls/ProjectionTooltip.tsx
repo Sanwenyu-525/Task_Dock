@@ -261,7 +261,10 @@ export function ProjectionTooltipLayer({
       {children}
       {state && visible && position ? (
         <div
-          className="projection-tooltip"
+          // 皮肤来自全局 `.ui-tooltip`（与主窗同一条提示外观）；`is-full` 关掉两行截断，
+          // 投屏提示里有「最近任务被禁用」这类长句，必须完整可读。
+          // 本组件只补投屏窗口特有的绝对定位（见 projection-controls.css）。
+          className="ui-tooltip is-full projection-tooltip"
           role="tooltip"
           style={{ left: position.x, top: position.y, width: bubbleWidth }}
         >

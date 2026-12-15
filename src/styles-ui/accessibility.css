@@ -26,20 +26,6 @@
   .ui-checkbox input:active:not(:disabled) + .ui-checkbox-box {
     transform: none;
   }
-  /* 加载指示改成呼吸而不是持续旋转——同样是「还在转」的信号，但没有连续旋转 */
-  .spin {
-    animation: td-pulse 1.6s ease-in-out infinite;
-  }
-}
-
-@keyframes td-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.3;
-  }
 }
 
 /* ── 系统高对比度：把「靠颜色区分」的状态补上边框与文字 ────────── */

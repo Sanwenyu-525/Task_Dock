@@ -51,6 +51,8 @@ pub fn row_to_chapter_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<Novel
         volume_id: row.get("volume_id")?,
         title: row.get("title")?,
         word_count: row.get("word_count")?,
+        target_words: row.get("target_words")?,
+        goal_revision: row.get("goal_revision")?,
         sort_order: row.get("sort_order")?,
         created_at: row.get("created_at")?,
         updated_at: row.get("updated_at")?,
@@ -72,7 +74,7 @@ pub fn read_volume(conn: &Connection, id: &str) -> AppResult<NovelVolume> {
 pub fn read_chapter_summary(conn: &Connection, id: &str) -> AppResult<NovelChapterSummary> {
     conn.query_row(
         "SELECT id, project_id, volume_id, title, word_count, sort_order, created_at, updated_at,
-                content_sha256
+                content_sha256, target_words, goal_revision
          FROM novel_chapters WHERE id = ?1",
         params![id],
         row_to_chapter_summary,
@@ -92,7 +94,7 @@ pub fn read_chapter_summary_in_project(
 ) -> AppResult<NovelChapterSummary> {
     conn.query_row(
         "SELECT id, project_id, volume_id, title, word_count, sort_order, created_at, updated_at,
-                content_sha256
+                content_sha256, target_words, goal_revision
          FROM novel_chapters WHERE id = ?1 AND project_id = ?2",
         params![id, project_id],
         row_to_chapter_summary,
@@ -104,7 +106,7 @@ pub fn read_chapter_summary_in_project(
 pub fn read_chapter(conn: &Connection, id: &str) -> AppResult<NovelChapter> {
     conn.query_row(
         "SELECT id, project_id, volume_id, title, content, word_count, sort_order,
-                created_at, updated_at, content_sha256
+                created_at, updated_at, content_sha256, target_words, goal_revision
          FROM novel_chapters WHERE id = ?1",
         params![id],
         |row| {
@@ -132,7 +134,7 @@ pub fn read_chapter_in_project(
 ) -> AppResult<NovelChapter> {
     conn.query_row(
         "SELECT id, project_id, volume_id, title, content, word_count, sort_order,
-                created_at, updated_at, content_sha256
+                created_at, updated_at, content_sha256, target_words, goal_revision
          FROM novel_chapters WHERE id = ?1 AND project_id = ?2",
         params![id, project_id],
         |row| {
@@ -222,8 +224,7 @@ pub fn count_chapter_words(raw: &str) -> i64 {
     raw.chars().filter(|c| !c.is_whitespace()).count() as i64
 }
 
-/// 章节列表的防御性上限：Agent 入口另有 50/200 的分页窗口，这里只是避免
-/// 桌面端在异常数据下一次性装载无限行（正常项目远低于该值）。
+/// 旧桌面列表的一次装载上限；长篇目录使用分页，不限制项目总章数。
 pub const MAX_NOVEL_CHAPTER_ROWS: i64 = 5000;
 
 pub fn novel_chapter_list_impl(db: &Db, project_id: &str) -> AppResult<Vec<NovelChapterSummary>> {
@@ -257,7 +258,7 @@ pub fn novel_chapter_list_page_in_conn(
     )?;
     let mut stmt = conn.prepare(
         "SELECT id, project_id, volume_id, title, word_count, sort_order,
-                created_at, updated_at, content_sha256
+                created_at, updated_at, content_sha256, target_words, goal_revision
          FROM novel_active_chapters WHERE project_id = ?1
          ORDER BY sort_order, created_at, id
          LIMIT ?2 OFFSET ?3",

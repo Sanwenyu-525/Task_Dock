@@ -222,6 +222,31 @@ $env:TASKDOCK_UPLOAD_KEY_PASSWORD = "<从密钥库管理员处获取>"
 prebuild 后用 `aapt2 dump permissions` 或 `adb shell dumpsys package dev.taskdock.mobile`
 核对；不要手改生成的 `AndroidManifest.xml`。
 
+### 8.5 改了 app.json 必须重跑 prebuild（2026-12-14 实测）
+
+`npm run build:android` 是 `cd android && gradlew assembleRelease`，**不会重新 prebuild**；
+`expo run:android` 在 `android/` 已存在时同样不会重新生成。因此只要改了 `app.json`
+（版本号、`allowBackup`、`blockedPermissions`、插件配置），而没重跑 prebuild，
+构建出来的包用的仍是旧清单。
+
+2026-12-14 审计实测：`android/` 生成于 2026-11-19，而 `allowBackup: false` 与
+`blockedPermissions` 是 2026-11-26（commit `1a4a7c3`）才加的，导致当时目录里的清单为
+`allowBackup="true"` 且带 `SYSTEM_ALERT_WINDOW` / `READ_EXTERNAL_STORAGE`。
+执行 `npx expo prebuild --platform android --clean --no-install` 后恢复为
+`allowBackup="false"` 与两条 `tools:node="remove"`，`build.gradle` 也补回了
+`TASKDOCK_UPLOAD_STORE_FILE` 条件签名。
+
+出包前的四项静态核对（不依赖真机）：
+
+| 检查 | 期望 | 命令（`apps/mobile` 下） |
+|---|---|---|
+| 备份 | `allowBackup="false"` | `Select-String android\app\src\main\AndroidManifest.xml -Pattern 'allowBackup'` |
+| 悬浮窗 | `SYSTEM_ALERT_WINDOW` 带 `tools:node="remove"` | 同上 `-Pattern 'SYSTEM_ALERT_WINDOW'` |
+| 读存储 | `READ_EXTERNAL_STORAGE` 带 `tools:node="remove"` | 同上 `-Pattern 'READ_EXTERNAL_STORAGE'` |
+| 正式签名入口 | 出现 `TASKDOCK_UPLOAD_STORE_FILE`（3 处） | `Select-String android\app\build.gradle -Pattern 'TASKDOCK_UPLOAD_STORE_FILE'` |
+
+四项任一不符，先重跑 prebuild 再继续；不要手改生成目录。
+
 ## 配对与相机（2026-11-08）
 
 - `expo-camera` 已加入依赖并在 `app.json` 声明插件（中文相机用途说明、关闭录音权限）；

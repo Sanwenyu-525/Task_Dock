@@ -23,6 +23,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.util.Collections
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -46,6 +47,9 @@ class MediaStoreModule : Module() {
   /** PDF 单页保留的最大像素：PdfDocument 按原像素嵌入位图，12MP 会让两页 PDF 达到 40MB。 */
   private val pdfPagePixels = 1_600_000L
 
+  /** 透视校正输出的像素上限：12MP ≈ 48MB ARGB_8888，中端机也扛得住，再大收益有限。 */
+  private val maxWarpPixels = 12_000_000L
+
   override fun definition() = ModuleDefinition {
     Name("TaskDockMedia")
 
@@ -59,6 +63,13 @@ class MediaStoreModule : Module() {
 
     AsyncFunction("transformImageAsync") { sourceUri: String, rotate: Int, cropX: Int, cropY: Int, cropWidth: Int, cropHeight: Int, quality: Int ->
       transformImage(sourceUri, rotate, cropX, cropY, cropWidth, cropHeight, quality)
+    }
+
+    // 文档扫描：按四个角把四边形区域透视校正成正矩形。
+    // 四角是归一化坐标（0..1，相对「屏幕方向」整张图，顺序 tl/tr/br/bl），
+    // 与 JS 预览共用同一坐标系，因此预览里画在哪里，出来就是哪里。
+    AsyncFunction("warpQuadAsync") { sourceUri: String, quad: List<Double>, maxDimension: Int, quality: Int ->
+      warpQuad(sourceUri, quad, maxDimension, quality)
     }
 
     AsyncFunction("imageInfoAsync") { sourceUri: String ->
@@ -324,6 +335,150 @@ class MediaStoreModule : Module() {
         "mime" to "image/jpeg",
         "size" to file.length(),
       )
+    } finally {
+      if (!working.isRecycled) working.recycle()
+    }
+  }
+
+  // ── 文档扫描：四角透视校正 ───────────────────────────────
+
+  /**
+   * 把 `quad` 圈出的四边形透视拉伸成矩形（Matrix.setPolyToPoly 四点映射）。
+   *
+   * 坐标系：四角为归一化坐标（0..1），原点在「屏幕方向」（已应用 EXIF 方向）图的左上，
+   * 顺序 tl/tr/br/bl。换算时乘以解码后位图的实际宽高，因此与预览缩放、采样率无关。
+   *
+   * 边界：
+   * - 输出尺寸与 JS `estimateOutputSize` 同一算法（宽=上下边均值，高=左右边均值），
+   *   长边不超过 maxDimension、总像素不超过 12MP，防止 48MP 原图把内存打爆；
+   * - 解码按目标像素的 4 倍采样，避免整张全分辨率解码；
+   * - 输出先铺白底：透视校正后角落会出现空区，白底比黑块更接近纸张；
+   * - 重新编码为 JPEG，EXIF（含 GPS）随之丢弃。
+   */
+  private fun warpQuad(
+    sourceUri: String,
+    quadRaw: List<Double>,
+    maxDimensionRaw: Int,
+    qualityRaw: Int,
+  ): Map<String, Any> {
+    if (quadRaw.size != 8) throw IllegalArgumentException("需要 4 个角点（8 个坐标）")
+    val quad = quadRaw.map { value ->
+      if (value.isNaN() || value.isInfinite()) throw IllegalArgumentException("角点坐标无效")
+      value.coerceIn(0.0, 1.0)
+    }
+    val maxDimension = maxDimensionRaw.coerceIn(512, 4096)
+    val quality = qualityRaw.coerceIn(60, 100)
+
+    val (rawWidth, rawHeight) = decodeBounds(sourceUri)
+    val orientation = readOrientation(sourceUri)
+    val swap = orientation == ExifInterface.ORIENTATION_ROTATE_90 ||
+      orientation == ExifInterface.ORIENTATION_ROTATE_270 ||
+      orientation == ExifInterface.ORIENTATION_TRANSPOSE ||
+      orientation == ExifInterface.ORIENTATION_TRANSVERSE
+    val orientedWidth = if (swap) rawHeight else rawWidth
+    val orientedHeight = if (swap) rawWidth else rawHeight
+
+    val tlX = quad[0] * orientedWidth
+    val tlY = quad[1] * orientedHeight
+    val trX = quad[2] * orientedWidth
+    val trY = quad[3] * orientedHeight
+    val brX = quad[4] * orientedWidth
+    val brY = quad[5] * orientedHeight
+    val blX = quad[6] * orientedWidth
+    val blY = quad[7] * orientedHeight
+
+    val rawTargetWidth = ((hypot(trX - tlX, trY - tlY) + hypot(brX - blX, brY - blY)) / 2)
+      .roundToInt().coerceAtLeast(1)
+    val rawTargetHeight = ((hypot(blX - tlX, blY - tlY) + hypot(brX - trX, brY - trY)) / 2)
+      .roundToInt().coerceAtLeast(1)
+    if (rawTargetWidth < 8 || rawTargetHeight < 8) {
+      throw IllegalArgumentException("选区太小，请重新调整四角")
+    }
+
+    var targetWidth = rawTargetWidth
+    var targetHeight = rawTargetHeight
+    val longSide = max(targetWidth, targetHeight)
+    if (longSide > maxDimension) {
+      val ratio = maxDimension.toDouble() / longSide.toDouble()
+      targetWidth = (targetWidth * ratio).roundToInt().coerceAtLeast(1)
+      targetHeight = (targetHeight * ratio).roundToInt().coerceAtLeast(1)
+    }
+    val targetPixels = targetWidth.toLong() * targetHeight.toLong()
+    if (targetPixels > maxWarpPixels) {
+      val ratio = sqrt(maxWarpPixels.toDouble() / targetPixels.toDouble())
+      targetWidth = (targetWidth * ratio).roundToInt().coerceAtLeast(1)
+      targetHeight = (targetHeight * ratio).roundToInt().coerceAtLeast(1)
+    }
+
+    val options = BitmapFactory.Options().apply {
+      inSampleSize = sampleSize(rawWidth, rawHeight, targetPixels * 4 + 1_000_000L)
+      inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    var working = openStream(sourceUri).use { BitmapFactory.decodeStream(it, null, options) }
+      ?: throw IllegalArgumentException("无法解析图片，可能是损坏文件或不受支持的编码")
+
+    try {
+      val orientationTransform = orientationMatrix(orientation)
+      if (!orientationTransform.isIdentity) {
+        val rotated = Bitmap.createBitmap(
+          working, 0, 0, working.width, working.height, orientationTransform, true,
+        )
+        if (rotated !== working) {
+          working.recycle()
+          working = rotated
+        }
+      }
+
+      // 采样后位图仍是整帧，直接用它的实际宽高换算归一化坐标，采样取整不会引入偏移。
+      val frameWidth = working.width.toDouble()
+      val frameHeight = working.height.toDouble()
+      val source = floatArrayOf(
+        (quad[0] * frameWidth).toFloat(), (quad[1] * frameHeight).toFloat(),
+        (quad[2] * frameWidth).toFloat(), (quad[3] * frameHeight).toFloat(),
+        (quad[4] * frameWidth).toFloat(), (quad[5] * frameHeight).toFloat(),
+        (quad[6] * frameWidth).toFloat(), (quad[7] * frameHeight).toFloat(),
+      )
+      val destination = floatArrayOf(
+        0f, 0f,
+        targetWidth.toFloat(), 0f,
+        targetWidth.toFloat(), targetHeight.toFloat(),
+        0f, targetHeight.toFloat(),
+      )
+      val warp = Matrix()
+      if (!warp.setPolyToPoly(source, 0, destination, 0, 4)) {
+        throw IllegalArgumentException("四角位置无效（可能自交或重合），请重新调整")
+      }
+
+      val output = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+      try {
+        val canvas = Canvas(output)
+        canvas.drawColor(Color.WHITE)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+          isFilterBitmap = true
+          isDither = true
+        }
+        canvas.drawBitmap(working, warp, paint)
+
+        val file = newCacheFile("taskdock-scan")
+        FileOutputStream(file).use { stream ->
+          if (!output.compress(Bitmap.CompressFormat.JPEG, quality, stream)) {
+            throw IllegalStateException("图片编码失败")
+          }
+        }
+        if (file.length() <= 0L) throw IllegalStateException("透视校正结果为空文件")
+        return mapOf(
+          "uri" to Uri.fromFile(file).toString(),
+          "width" to targetWidth,
+          "height" to targetHeight,
+          "sourceWidth" to rawWidth,
+          "sourceHeight" to rawHeight,
+          "orientation" to orientation,
+          "mime" to "image/jpeg",
+          "size" to file.length(),
+        )
+      } finally {
+        if (!output.isRecycled) output.recycle()
+      }
     } finally {
       if (!working.isRecycled) working.recycle()
     }

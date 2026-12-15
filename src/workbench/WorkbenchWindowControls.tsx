@@ -20,10 +20,11 @@
 //   无障碍名称，只是动作为 no-op，不抛错、不阻断渲染。
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Copy, Minus, Square, X } from "lucide-react";
+import { Copy, Minus, PanelRight, Square, X } from "lucide-react";
 import { useLocale } from "../hooks/useLocale";
 import { logEvent } from "../lib/diagnostics";
 import { errorMessage } from "../lib/errors";
+import { showCapsule } from "../lib/bridge";
 import { preserveModalFocus } from "../components/ui/windowChrome";
 import type { WorkbenchCloseState } from "./workbenchCloseGuard";
 
@@ -55,6 +56,7 @@ export default function WorkbenchWindowControls({
   quitBusy = false,
   onRetrySetup,
   onRequestClose,
+  onDockCapsule,
 }: {
   /** 测试注入点；不传时取当前 WebView 窗口。 */
   window?: WorkbenchWindowHandle | null;
@@ -81,6 +83,16 @@ export default function WorkbenchWindowControls({
   quitBusy?: boolean;
   /** X 按钮统一入口；不传时退化为直接 `win.close()`（仅预览/旧调用）。 */
   onRequestClose?: () => void;
+  /**
+   * 「贴边为胶囊」入口（P0-3）：把当前工作台让位给屏幕边缘的胶囊。
+   *
+   * 为什么入口放在这里：磁力吸附只安装在主窗（胶囊宿主）上，工作台窗口拖到
+   * 屏幕边缘不会、也不应该有停靠反应——用户拖大窗口贴边时的「没反应」正是
+   * 停靠能力看起来丢失的直接原因。这里改为一个明确动作：请求主窗落位成胶囊，
+   * 成功后本窗口最小化让位。默认行为走 `show_capsule`（后端允许 workspace
+   * 调用），单测注入替身即可。
+   */
+  onDockCapsule?: () => Promise<void>;
 }) {
   const { t } = useLocale();
   const win = useMemo<WorkbenchWindowHandle | null>(
@@ -96,6 +108,9 @@ export default function WorkbenchWindowControls({
    */
   const clickLock = useRef(false);
   const [fallbackError, setFallbackError] = useState<string | null>(null);
+  /** 「贴边为胶囊」的在途状态：请求只在主窗落地，这里只防重复点击。 */
+  const [dockBusy, setDockBusy] = useState(false);
+  const [dockError, setDockError] = useState<string | null>(null);
 
   const closing =
     closeState === "saving" ||
@@ -219,6 +234,47 @@ export default function WorkbenchWindowControls({
       });
   };
 
+  const dockToCapsule = () => {
+    if (dockBusy) return;
+    setDockBusy(true);
+    setDockError(null);
+    logEvent({
+      level: "INFO",
+      module: "workbench",
+      action: "dock-capsule",
+      event: "requested",
+      window_id: label,
+    });
+    const request = onDockCapsule ?? (() => showCapsule());
+    void request()
+      .then(() => {
+        logEvent({
+          level: "INFO",
+          module: "workbench",
+          action: "dock-capsule",
+          event: "request-accepted",
+          status: "success",
+          window_id: label,
+        });
+        // 让位：胶囊在主窗贴边，工作台最小化而不是关闭（用户随时可还原）。
+        void win?.minimize().catch(() => {});
+      })
+      .catch((error) => {
+        const message = errorMessage(error);
+        logEvent({
+          level: "ERROR",
+          module: "workbench",
+          action: "dock-capsule",
+          event: "failed",
+          status: "failed",
+          window_id: label,
+          message,
+        });
+        setDockError(message);
+      })
+      .finally(() => setDockBusy(false));
+  };
+
   const saving =
     closeState === "saving" || closeState === "retrying-close";
   const canRetrySetup = !closeReady && !busy && typeof onRetrySetup === "function";
@@ -246,6 +302,23 @@ export default function WorkbenchWindowControls({
       data-tauri-drag-region="false"
       onMouseDown={preserveModalFocus}
     >
+      <button
+        type="button"
+        className="wb-window-btn"
+        aria-label={t("workbench.windowDockCapsule")}
+        aria-busy={dockBusy || undefined}
+        data-tip={
+          dockBusy
+            ? t("workbench.windowDockCapsuleBusy")
+            : dockError
+              ? t("workbench.windowDockCapsuleFailed", { message: dockError })
+              : t("workbench.windowDockCapsule")
+        }
+        disabled={dockBusy}
+        onClick={dockToCapsule}
+      >
+        <PanelRight size={13} strokeWidth={2} aria-hidden="true" />
+      </button>
       <button
         type="button"
         className="wb-window-btn"
@@ -279,7 +352,6 @@ export default function WorkbenchWindowControls({
         aria-label={t("workbench.windowClose")}
         aria-busy={(saving || quitBusy) || undefined}
         data-tip={tip}
-        title={tip}
         disabled={busy || (!closeReady && !canRetrySetup)}
         onClick={close}
       >

@@ -6,21 +6,8 @@
 
 import { useEffect, useId, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import {
-  AlertTriangle,
-  Bug,
-  CheckCircle2,
-  FileText,
-  GitBranch,
-  ImagePlus,
-  Loader2,
-  Plus,
-  RefreshCw,
-  Search,
-  Send,
-  Sparkles,
-  Workflow,
-} from "lucide-react";
+import { AlertTriangle, Bug, CheckCircle2, FileText, GitBranch, ImagePlus, Plus, RefreshCw, Search, Send, Sparkles, Workflow } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { planningListProjects, type PlanningProject } from "../../lib/bridge";
 import {
   collabAiGenerate,
@@ -473,7 +460,7 @@ export default function CollabPanel() {
             返回原画布
           </button>
         )}
-        {loading ? <Loader2 size={16} className="spin" aria-label="加载中" /> : null}
+        {loading ? <Spinner size={16} aria-label="加载中" /> : null}
       </div>
 
       {notice && notice.textProvider === "local-structured" && !noticeDismissed ? (
@@ -772,7 +759,7 @@ export default function CollabPanel() {
                 }
               }}
             >
-              {visualBusy ? <Loader2 size={14} className="spin" /> : <Plus size={14} />}
+              {visualBusy ? <Spinner size={14} /> : <Plus size={14} />}
               {visualDraft.kind === "static_image" || visualDraft.kind === "bug_annotation"
                 ? "选择图片并创建"
                 : "创建并编辑"}
@@ -873,7 +860,7 @@ export default function CollabPanel() {
               disabled={visualBusy}
               onClick={() => void handleImportVisual(visualDraft.kind === "bug_annotation" ? "bug_annotation" : "static_image")}
             >
-              {visualBusy ? <Loader2 size={14} className="spin" /> : <ImagePlus size={14} />} 选择文件并创建
+              {visualBusy ? <Spinner size={14} /> : <ImagePlus size={14} />} 选择文件并创建
             </button>
             <button className="btn ghost small" onClick={() => setVisualDialog(null)}>
               取消
@@ -1392,7 +1379,7 @@ function AiGenerateBar({
           onChange={(e) => setPrompt(e.target.value)}
         />
         <button className="btn" onClick={generate} disabled={busy}>
-          {busy ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />} 生成
+          {busy ? <Spinner size={14} /> : <Sparkles size={14} />} 生成
         </button>
       </div>
       {jobs.length ? (

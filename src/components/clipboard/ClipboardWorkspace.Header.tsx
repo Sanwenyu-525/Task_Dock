@@ -4,18 +4,8 @@
 //! 纯展示区块：不自行发起 IPC、不持有状态；暂停/恢复、设置、关闭、重试等动作
 //! 全部由父组件通过回调注入。DOM 结构、class 名、aria/data-tip 与原实现保持一致。
 
-import {
-  AlertTriangle,
-  Clipboard,
-  Info,
-  Link2,
-  Loader2,
-  Pause,
-  Play,
-  Settings as SettingsIcon,
-  ShieldAlert,
-  X,
-} from "lucide-react";
+import { AlertTriangle, Clipboard, Info, Link2, Pause, Play, Settings as SettingsIcon, ShieldAlert, X } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
 import type { ClipboardStatus } from "../../lib/bridge";
 import type { LinkTask } from "./types";
@@ -95,7 +85,7 @@ export default function ClipboardWorkspaceHeader({
           onClick={onTogglePause}
         >
           {pauseBusy ? (
-            <Loader2 size={13} className="spin" aria-hidden="true" />
+            <Spinner size={13} aria-hidden="true" />
           ) : paused ? (
             <Play size={13} aria-hidden="true" />
           ) : (

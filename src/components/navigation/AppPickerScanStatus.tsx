@@ -1,6 +1,7 @@
 /** Rendered discovery status shared by page and modal app pickers. */
 import type { ReactNode } from "react";
 import { Monitor, Plus, RefreshCw } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type { ScanProgress } from "../../store/useNavigationStore";
 
 /**
@@ -195,7 +196,7 @@ export function appPickerScanStatus({
       content = (
         <div className="empty-hint picker-scanning" role="status">
           <span className="picker-scanning-line">
-            <RefreshCw size={12} className="spin" /> 正在扫描本机应用…
+            <Spinner size={12} /> 正在扫描本机应用…
           </span>
           {progress && <span className="picker-scan-progress">{progress}</span>}
           {/* 明确的取消入口：点击只通知后端停止后续来源，界面仍等真实返回再结束加载态。 */}

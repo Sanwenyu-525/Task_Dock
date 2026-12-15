@@ -6,7 +6,8 @@
 //! 捕获正文或状态；附件仍留在原收集箱条目，不随投递迁移。
 
 import { useEffect, useMemo, useState } from "react";
-import { FolderInput, Loader2, RotateCcw } from "lucide-react";
+import { FolderInput, RotateCcw } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { Dialog, Select } from "../ui";
 import { useLocale } from "../../hooks/useLocale";
 import {
@@ -133,7 +134,7 @@ export default function CaptureDeliveryDialog({
     <Dialog open={open} title={t("capture.deliver.title")} onClose={handleClose}>
       {loadingGroups ? (
         <p className="capture-deliver-loading">
-          <Loader2 size={14} className="notes-spin" /> {t("capture.focus.loadingMore")}
+          <Spinner size={14} /> {t("capture.focus.loadingMore")}
         </p>
       ) : groups.length === 0 ? (
         <p className="capture-deliver-empty">{t("capture.deliver.empty")}</p>

@@ -101,6 +101,19 @@ describe("ScenePlanningPanel", () => {
     expect(screen.getByText(/可以直接写正文/)).toBeTruthy();
     expect(screen.getByText(/切换章节不会改写正文/)).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "场景所属章节" })).toBeTruthy();
+    // 空态是一块完整工作面，并给出可执行的规划流程；流程来自操作说明，不是示例数据。
+    expect(empty.closest(".novel-scb-empty")).toBeTruthy();
+    expect(screen.getByText("场景规划从这里开始")).toBeTruthy();
+    expect(
+      empty.querySelector(".novel-scb-empty-steps")?.querySelectorAll("li"),
+    ).toHaveLength(5);
+    expect(screen.getByText(/按场景顺序组织本章/)).toBeTruthy();
+    expect(screen.getByText(/不会复制或覆盖正文/)).toBeTruthy();
+    // 章节选择器明确是快捷定位，目录仍是主入口。
+    expect(screen.getByText(/长目录可先在这里跳转/)).toBeTruthy();
+    // 调研历史是次要入口：按钮放在横向排列的容器里，不随窄栏拉成整行空框。
+    const research = screen.getByRole("button", { name: /场景调研历史/ });
+    expect(research.closest(".novel-scb-rail-research")).toBeTruthy();
   });
 
   it("没有章节：EmptyState size=lg，主操作跳转正文创建章节", async () => {
@@ -114,6 +127,24 @@ describe("ScenePlanningPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "前往正文创建章节" }));
     expect(base.switchModule).toHaveBeenCalledWith("manuscript");
+  });
+
+  it.each([false, true])("归档空态只说明只读，不引导创建或写正文（其他章有场景：%s）", async (hasOtherScene) => {
+    if (hasOtherScene) {
+      const emptyChapter = { ...chapter, id: "ch2", title: "第二章 空章验收", sortOrder: 1 };
+      api.novelChapterList.mockResolvedValue({ chapters: [chapter, emptyChapter] });
+      api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [scene], links: [] });
+    }
+    render(<ScenePlanningPanel {...props({ archived: true })} />);
+    if (hasOtherScene) {
+      fireEvent.click(await screen.findByRole("button", { name: /空章验收/ }));
+    }
+    const empty = within(await screen.findByTestId("scene-empty"));
+    expect(empty.getByText(hasOtherScene ? "本章还没有场景规划" : "还没有任何场景")).toBeTruthy();
+    expect(empty.getByText("项目已归档，此处仅供查看。")).toBeTruthy();
+    expect(empty.queryByText(/写正文|场景规划从这里开始/)).toBeNull();
+    expect(empty.queryByRole("list", { name: "场景规划步骤" })).toBeNull();
+    expect(empty.queryByRole("button", { name: "新建场景" })).toBeNull();
   });
 
   it("筛选无结果：回显关键词并可清除搜索", async () => {
@@ -140,6 +171,10 @@ describe("ScenePlanningPanel", () => {
     expect(screen.getByText("人物选择暂不可用")).toBeTruthy();
     expect(screen.getByText(/部分辅助数据/)).toBeTruthy();
     expect(screen.getByText(/人物读取失败/)).toBeTruthy();
+    // 右栏必须区分「数据不可用」与「确实没有关联」，不能把失败显示成空关联。
+    const aside = within(screen.getByRole("region", { name: "场景关联" }));
+    expect(aside.getByText("人物暂不可用")).toBeTruthy();
+    expect(aside.queryByText("尚无关联")).toBeNull();
   });
 
   it("编辑场景字段后注册未保存守卫，卸载即注销", async () => {
@@ -167,7 +202,7 @@ describe("ScenePlanningPanel", () => {
     expect(screen.getByRole("tab", { name: "关联" })).toBeTruthy();
     // 切换回列表选中已有场景不应再次重建 draft 循环
     fireEvent.click(screen.getByRole("button", { name: "场景 北门夜战" }));
-    await waitFor(() => expect(screen.getByText("场景详情")).toBeTruthy());
+    expect(await screen.findByRole("heading", { name: "北门夜战" })).toBeTruthy();
   });
 
   it("归档态的新建、删除与保存入口全部禁用", async () => {
@@ -241,6 +276,30 @@ describe("ScenePlanningPanel · 状态矩阵与错误处理", () => {
     expect(screen.getByRole("heading", { name: "北门夜战" })).toBeTruthy();
   });
 
+  it("新建场景后刷新失败，目录保留回执中的场景；重试成功不重复", async () => {
+    api.novelScenePlanningSnapshot.mockResolvedValueOnce({ sceneRevision: 1, scenes: [], links: [] })
+      .mockRejectedValueOnce(new Error("刷新失败"))
+      .mockResolvedValue({ sceneRevision: 2, scenes: [scene], links: [] });
+    api.novelSceneSave.mockResolvedValue({ ...scene, revision: 2, links: [] });
+    render(<ScenePlanningPanel {...props()} />);
+    fireEvent.click(within(await screen.findByTestId("scene-empty")).getByRole("button", { name: "新建场景" }));
+    fireEvent.change(screen.getByLabelText(/场景标题/), { target: { value: scene.title } });
+    fireEvent.click(screen.getByRole("button", { name: "创建场景" }));
+
+    await screen.findByText("场景数据刷新失败，正在显示上次读取的结果");
+    expect(screen.getByRole("heading", { name: scene.title })).toBeTruthy();
+    const row = { name: `场景 ${scene.title}`, current: true };
+    expect(screen.getByRole("button", row)).toBeTruthy();
+    expect(screen.getByText("共 1 章 · 1 个场景")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "重新加载场景" }));
+    await waitFor(() => {
+      expect(screen.queryByText("场景数据刷新失败，正在显示上次读取的结果")).toBeNull();
+      expect(screen.getAllByRole("button", { name: row.name })).toHaveLength(1);
+      expect((screen.getByRole("button", { name: "保存场景" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+  });
+
   it("切换项目时旧场景不闪现，先回到加载态", async () => {
     api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [scene], links: [] });
     const base = props();
@@ -301,15 +360,18 @@ describe("ScenePlanningPanel · 状态矩阵与错误处理", () => {
     expect(linksPanel.id).toBe("scene-panel-links");
   });
 
-  it("关联为空时右栏按分组显示空态与计数徽标", async () => {
+  it("关联全空时右栏只显示一处空态，并可定位关联编辑页签", async () => {
     api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [scene], links: [] });
     render(<ScenePlanningPanel {...props()} />);
     await screen.findByRole("heading", { name: "北门夜战" });
 
-    expect(screen.getByText("还没有关联人物。")).toBeTruthy();
-    expect(screen.getByText("还没有关联剧情线。")).toBeTruthy();
-    expect(screen.getByText("还没有关联大纲节点。")).toBeTruthy();
-    expect(screen.getByText("还没有关联时间事件。")).toBeTruthy();
+    const summary = within(screen.getByRole("region", { name: "场景关联" }));
+    expect(summary.getAllByText("尚无关联")).toHaveLength(1);
+    expect(summary.queryByText("还没有关联人物。")).toBeNull();
+    fireEvent.click(summary.getByRole("button", { name: "管理关联" }));
+    expect(screen.getByRole("tabpanel", { name: "关联" })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "关联" }));
+    expect(summary.queryByRole("button", { name: "管理关联" })).toBeNull();
   });
 
   it("已关联人物按真实名称回显在右栏分组内", async () => {
@@ -347,7 +409,9 @@ describe("ScenePlanningPanel · 状态矩阵与错误处理", () => {
     render(<ScenePlanningPanel {...props()} />);
     await screen.findByRole("heading", { name: "北门夜战" });
 
-    expect(await screen.findByText("林夜")).toBeTruthy();
+    const summary = within(screen.getByRole("region", { name: "场景关联" }));
+    expect(await summary.findByText("林夜")).toBeTruthy();
+    expect(summary.queryByText("还没有关联剧情线。")).toBeNull();
   });
 });
 

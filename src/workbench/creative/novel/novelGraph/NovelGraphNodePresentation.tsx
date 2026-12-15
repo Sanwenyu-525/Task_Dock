@@ -36,7 +36,8 @@ export function kindLabelOf(node: GraphNode): string {
 export function nodeContext(node: GraphNode): string {
   if (node.kind === "character") {
     const identity = [node.alias.trim() ? `别名 ${node.alias.trim()}` : "",
-      node.faction.trim() ? `所属 ${node.faction.trim()}` : ""].filter(Boolean).join(" · ");
+      node.factionEntryId && node.factionEntryName?.trim() ? `关联势力 ${node.factionEntryName.trim()}` : "",
+      node.faction.trim() ? `阵营文字 ${node.faction.trim()}` : ""].filter(Boolean).join(" · ");
     if (identity) return identity;
   }
   return node.description.trim().slice(0, 40) || node.tags.join("、");

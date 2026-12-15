@@ -10,20 +10,8 @@
 import { formatLocalizedDateTime } from "../../i18n/format";
 import { useCreateFocus } from "./useCreateFocus";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  CheckCircle2,
-  CircleDashed,
-  ExternalLink,
-  FileSearch,
-  FolderOpen,
-  History,
-  Loader2,
-  PackageCheck,
-  Pencil,
-  Plus,
-  Trash2,
-  XCircle,
-} from "lucide-react";
+import { CheckCircle2, CircleDashed, ExternalLink, FileSearch, FolderOpen, History, PackageCheck, Pencil, Plus, Trash2, XCircle } from "lucide-react";
+import Spinner from "../../components/ui/Spinner";
 
 import {
   fsOpen,
@@ -806,7 +794,7 @@ function DeliverableHistory({
     return (
       <div className="pm-delivery-history">
         <p className="ws-meta" role="status">
-          <Loader2 size={12} className="ws-spin" /> 正在读取验收记录…
+          <Spinner size={12} /> 正在读取验收记录…
         </p>
       </div>
     );
@@ -869,7 +857,7 @@ function DeletedDeliverables({
       ) : null}
       {loading ? (
         <p className="ws-meta" role="status">
-          <Loader2 size={12} className="ws-spin" /> 正在读取已删除登记…
+          <Spinner size={12} /> 正在读取已删除登记…
         </p>
       ) : null}
       {items.length > 0 ? (

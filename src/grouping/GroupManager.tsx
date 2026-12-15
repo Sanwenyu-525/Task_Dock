@@ -459,7 +459,7 @@ export default function GroupManager({
                   type="button"
                   className="btn sm danger"
                   disabled={busy || selected.builtin}
-                  title={selected.builtin ? "内置分区不可删除" : undefined}
+                  data-tip={selected.builtin ? "内置分区不可删除" : undefined}
                   onClick={() => remove(selected)}
                 >
                   <Trash2 size={13} aria-hidden="true" />

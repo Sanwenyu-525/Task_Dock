@@ -4,7 +4,8 @@
 //! 数据只在当前工作流页展示，离开视图即清理，避免上次历史串页。
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import {
   workflowRunDetail,
   WORKFLOW_STEP_STATUS_LABELS,
@@ -104,7 +105,7 @@ export default function WorkflowHistoryView({
 
       {history.loading && !page ? (
         <p className="wf-empty-steps">
-          <Loader2 size={13} className="spin" aria-hidden="true" /> 加载中…
+          <Spinner size={13} aria-hidden="true" /> 加载中…
         </p>
       ) : null}
       {history.error ? (
@@ -149,7 +150,7 @@ export default function WorkflowHistoryView({
                 <div className="wf-history-detail">
                   {expandLoading ? (
                     <p className="wf-empty-steps">
-                      <Loader2 size={13} className="spin" aria-hidden="true" /> 加载回执…
+                      <Spinner size={13} aria-hidden="true" /> 加载回执…
                     </p>
                   ) : null}
                   {expandError ? <p className="wf-error-text">{expandError}</p> : null}

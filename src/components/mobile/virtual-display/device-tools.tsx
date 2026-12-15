@@ -4,15 +4,8 @@
 //! 不推断、不把未授权设备显示为已连接。完整序列号/UID 不在此出现（见高级诊断）。
 
 import { useState } from "react";
-import {
-  ChevronRight,
-  Loader2,
-  RefreshCw,
-  ShieldAlert,
-  Smartphone,
-  Usb,
-  Wifi,
-} from "lucide-react";
+import { ChevronRight, RefreshCw, ShieldAlert, Smartphone, Usb, Wifi } from "lucide-react";
+import Spinner from "../../ui/Spinner";
 
 import type { VdDevice, VdProbe } from "../../../lib/bridge";
 import { EmptyState, Select, StatusBadge } from "../../ui";
@@ -124,7 +117,7 @@ export default function DeviceTools({
       <section className="vd-device-card" aria-label={t("virtualDisplay.device")}>
         {loading && !hasDevice ? (
           <div className="vd-device-loading" role="status">
-            <Loader2 size={15} className="spin" aria-hidden="true" />
+            <Spinner size={15} aria-hidden="true" />
             {t("virtualDisplay.device.detecting")}
           </div>
         ) : !hasDevice ? (
@@ -136,7 +129,7 @@ export default function DeviceTools({
             action={
               <div className="vd-device-empty-actions">
                 <button className="btn sm" onClick={onRefresh} disabled={refreshing}>
-                  <RefreshCw size={12} className={refreshing ? "spin" : undefined} />
+                  {refreshing ? <Spinner size={12} /> : <RefreshCw size={12} />}
                   {refreshing
                     ? t("virtualDisplay.device.detecting")
                     : t("virtualDisplay.device.detect")}
@@ -217,7 +210,7 @@ export default function DeviceTools({
                   onClick={onRefresh}
                   disabled={refreshing}
                 >
-                  <RefreshCw size={12} className={refreshing ? "spin" : undefined} />
+                  {refreshing ? <Spinner size={12} /> : <RefreshCw size={12} />}
                 </button>
                 {selected ? (
                   <button
@@ -345,7 +338,7 @@ export default function DeviceTools({
               onClick={onRecheck}
               disabled={probeBusy}
             >
-              <RefreshCw size={12} className={probeBusy ? "spin" : undefined} />
+              {probeBusy ? <Spinner size={12} /> : <RefreshCw size={12} />}
             </button>
             <button
               type="button"

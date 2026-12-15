@@ -69,7 +69,9 @@ export function ProjectProgressPanel({
   const [refreshing, setRefreshing] = useState(false);
 
   // ── 局部维度：失败只降级对应卡片，不顶替整页统计 ──────────────────
-  const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
+  const [chapterWindow, setChapterWindow] = useState<{ rows: NovelChapterSummary[]; truncated: boolean }>(
+    { rows: [], truncated: false },
+  );
   const [chaptersError, setChaptersError] = useState<string | null>(null);
   const [sceneCount, setSceneCount] = useState(0);
   const [sceneError, setSceneError] = useState<string | null>(null);
@@ -98,7 +100,7 @@ export function ProjectProgressPanel({
   const resetState = useCallback(() => {
     statsRef.current = null;
     setStats(null);
-    setChapters([]);
+    setChapterWindow({ rows: [], truncated: false });
     setChaptersError(null);
     setSceneCount(0);
     setSceneError(null);
@@ -176,7 +178,7 @@ export function ProjectProgressPanel({
               setChaptersError("章节数据返回为空");
               return;
             }
-            setChapters(value.chapters);
+            setChapterWindow({ rows: value.chapters, truncated: value.truncated === true });
             setChaptersError(null);
           },
           (error) => setChaptersError(errorText(error)),
@@ -253,13 +255,14 @@ export function ProjectProgressPanel({
     stats && stats.targetWords && stats.targetWords > 0 ? stats.targetWords : null;
   const wordRate = wordCompletionRate(stats);
 
+  const { rows: chapters, truncated: chaptersTruncated } = chapterWindow;
   const totalChapters = chapters.length;
   const writtenChapters = useMemo(
     () => chapters.filter((chapter) => chapter.wordCount > 0).length,
     [chapters],
   );
   const chapterRate =
-    totalChapters > 0
+    !chaptersTruncated && totalChapters > 0
       ? Math.min(100, Math.max(0, (writtenChapters / totalChapters) * 100))
       : null;
 
@@ -281,21 +284,19 @@ export function ProjectProgressPanel({
   const lastChapter = stats?.lastChapter ?? null;
 
   // 后台刷新失败：分区保留上次数值，只挂弱化提示；首载失败才用「—」顶替数值。
-  const chapterValue = chaptersError
-    ? reloadHadData && totalChapters > 0
-      ? `${writtenChapters} / ${totalChapters} 章`
-      : "—"
-    : totalChapters > 0
-      ? `${writtenChapters} / ${totalChapters} 章`
-      : "—";
+  const chapterValue = chapterRate !== null && (!chaptersError || reloadHadData)
+    ? `${writtenChapters} / ${totalChapters} 章`
+    : "—";
   const chapterDescription = chaptersError
-    ? reloadHadData
+    ? reloadHadData && !chaptersTruncated
       ? "本次刷新失败，显示上次数据"
       : `章节数据读取失败：${chaptersError}`
-    : totalChapters > 0
-      ? `按章节字数 > 0 统计 · 完成 ${Math.round(chapterRate ?? 0)}%`
-      : "还没有章节，暂不统计完成率";
-  const chapterTone = chaptersError && !reloadHadData ? "muted" : totalChapters > 0 ? "default" : "muted";
+    : chaptersTruncated
+      ? "章节列表未完整返回，暂不统计全书章节完成率"
+      : chapterRate !== null
+        ? `按章节字数 > 0 统计 · 完成 ${Math.round(chapterRate)}%`
+        : "还没有章节，暂不统计完成率";
+  const chapterTone = chapterRate === null || (chaptersError && !reloadHadData) ? "muted" : "default";
 
   const sceneValue = sceneError
     ? reloadHadData
@@ -325,6 +326,7 @@ export function ProjectProgressPanel({
     stats !== null &&
     (stats.words ?? 0) === 0 &&
     totalChapters === 0 &&
+    !chaptersTruncated &&
     sceneCount === 0 &&
     activeItems.length === 0 &&
     !planHasContent &&
@@ -490,7 +492,7 @@ export function ProjectProgressPanel({
                   <button type="button" className="novel-prog-link" onClick={retry}>
                     重试
                   </button>
-                ) : totalChapters > 0 ? (
+                ) : totalChapters > 0 || chaptersTruncated ? (
                   <button type="button" className="novel-prog-link" onClick={goManuscript}>
                     查看正文
                   </button>

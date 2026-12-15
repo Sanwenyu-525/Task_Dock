@@ -3,7 +3,8 @@
 //! 从 ImageLightbox.tsx 拆出；只负责工具栏 DOM 渲染与事件转发，动作编排与
 //! 异步链路由主组件及 useSaveActions 承担。
 
-import { Copy, Download, Loader2, Minus, Plus, Scan, SquareEqual, X } from "lucide-react";
+import { Copy, Download, Minus, Plus, Scan, SquareEqual, X } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type { ClipboardItem } from "../../lib/bridge";
 import { formatBytes, type ClipSourceInfo } from "../../lib/clipboardUi";
 import type { LargeImageState } from "./Media";
@@ -63,7 +64,7 @@ export default function ImageLightboxToolbar({
             {/* 首屏序列未就绪时占位索引不是真实位置，不显示错误序号 */}
             {sequenceReady ? `${index + 1} / ${totalCount}` : `… / ${totalCount}`}
             {(listLoading || !sequenceReady) && orderedLength < totalCount && (
-              <Loader2 size={11} className="spin" aria-hidden="true" />
+              <Spinner size={11} aria-hidden="true" />
             )}
           </span>
         )}

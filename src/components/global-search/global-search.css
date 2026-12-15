@@ -124,16 +124,6 @@
     flex: none;
   }
 
-  .gs-spin {
-    animation: gs-rotate 0.9s linear infinite;
-  }
-
-  @keyframes gs-rotate {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
   /* 分类筛选行：8 个分类在 400 宽下放不进一行。原实现横向滚动且隐藏
      滚动条，最后一个分类被裁成「Ag…」且无任何提示（验收 UI-21）。
      改为换行展示：多占约 28px 高度，但所有分类始终可见、可点。 */
@@ -304,11 +294,21 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: var(--font-size-10);
     border-radius: var(--radius-sm, 8px);
     background: var(--color-bg-hover);
     color: var(--text-secondary);
     overflow: hidden;
+  }
+
+  /* 类型图标：数据条目与命令条目共用同一套线性图标语言，图标自身承担识别。
+     不再用两字占位字形——10px 中文在 30px 图标位里会折断/叠字。 */
+  .gs-item-icon > svg {
+    flex: none;
+  }
+
+  /* 真实应用图标：不再叠灰色占位底，图标本身承担识别（与「应用」页磁贴一致）。 */
+  .gs-item-icon.is-real {
+    background: transparent;
   }
 
   .gs-item-main {
@@ -377,7 +377,7 @@
   }
 
   /* ── 命令分组（v0.16）：独立于数据结果的可辨识视觉 ──
-     组头用强调色 + 命令图标；条目图标用强调色底衬（数据条目是中性字母色块）。
+     组头用强调色 + 命令图标；命令条目图标用强调色底衬，数据条目是中性线性图标。
      仅使用语义 Token，不自造颜色。 */
   .gs-commands {
     display: flex;
@@ -627,13 +627,6 @@
     padding: var(--space-1-5) var(--space-2-5);
     border-bottom: 1px solid var(--divider);
     background: var(--color-bg-hover);
-  }
-
-  /* reduced-motion：关闭旋转动画以外的持续动画（旋转本身尊重用户偏好则停用） */
-  @media (prefers-reduced-motion: reduce) {
-    .gs-spin {
-      animation: none;
-    }
   }
 
   /* 窄窗：320/400 全宽贴合 */

@@ -326,7 +326,7 @@ export default function PlanningLite() {
           }
         />
         {navigationFeedback}
-        <div className="cap-list">
+        <div className="cap-list cap-list--rows">
           {!bootedState || (plansLoading && plans.length === 0) ? (
             <EmptyState
               icon={<MapIcon size={22} strokeWidth={1.6} aria-hidden="true" />}
@@ -456,13 +456,23 @@ export default function PlanningLite() {
         value={source}
         onChange={setSource}
       />
+      {/* 二级筛选降级为 chip 组（2026-12-14 精修）：两级同宽的 segmented 会把
+          内容挤到面板下半部，视线也被四个控件切碎。来源仍是 segmented，筛选是
+          28px chip，紧贴搜索框上方。 */}
       {!showingBuiltin && (
-        <Segmented
-          label={t("capsule.planning.filterAria")}
-          options={filters}
-          value={filter}
-          onChange={setFilter}
-        />
+        <div className="cap-filters" role="group" aria-label={t("capsule.planning.filterAria")}>
+          {filters.map((f) => (
+            <button
+              key={f.value}
+              type="button"
+              className="cap-filter-chip"
+              aria-pressed={filter === f.value}
+              onClick={() => setFilter(f.value)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
       )}
 
       <SearchField
@@ -476,7 +486,7 @@ export default function PlanningLite() {
       />
 
       {showingBuiltin ? (
-        <div className="cap-list">
+        <div className="cap-list cap-list--rows">
           {builtinGroups.map(({ category, items }) => (
             <section
               key={category}
@@ -500,7 +510,7 @@ export default function PlanningLite() {
           ))}
         </div>
       ) : (
-        <div className="cap-list">
+        <div className="cap-list cap-list--rows">
         {bootedState && plansError && plans.length === 0 && (
           <EmptyState
             icon={<MapIcon size={22} strokeWidth={1.6} aria-hidden="true" />}

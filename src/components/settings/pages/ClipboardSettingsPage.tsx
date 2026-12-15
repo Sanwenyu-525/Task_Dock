@@ -15,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { NumberInput, Switch } from "../../ui";
+import Spinner from "../../ui/Spinner";
 import { ConfirmDialog, Dialog } from "../../ui/Dialog";
 import SettingsPageLayout from "../SettingsPageLayout";
 import {
@@ -691,7 +692,7 @@ export default function ClipboardSettingsPage() {
         <span>{t("settings.clipboard.cryptoFirstEnableNote")}</span>
         <div className="clip-config-actions">
           <button className="btn sm" onClick={() => void onRunCryptoSelfCheck()} disabled={busyKey !== null}>
-            {busyKey === "clip-crypto-check" ? <RefreshCw size={11} className="spin" /> : <KeyRound size={11} />}{" "}
+            {busyKey === "clip-crypto-check" ? <Spinner size={11} /> : <KeyRound size={11} />}{" "}
             {t("settings.clipboard.cryptoCheck")}
           </button>
           <button
@@ -746,7 +747,7 @@ export default function ClipboardSettingsPage() {
             {t("settings.clipboard.probe")}
           </button>
           <button className="btn sm" onClick={onClipCleanup} disabled={busyKey !== null}>
-            {busyKey === "clip-cleanup" ? <RefreshCw size={11} className="spin" /> : <Trash2 size={11} />}{" "}
+            {busyKey === "clip-cleanup" ? <Spinner size={11} /> : <Trash2 size={11} />}{" "}
             {t("settings.clipboard.cleanup")}
           </button>
           <button
@@ -754,7 +755,7 @@ export default function ClipboardSettingsPage() {
             onClick={onEncryptHistory}
             disabled={busyKey !== null || !settings.clipboard_encrypt_history}
           >
-            {busyKey === "clip-encrypt" ? <RefreshCw size={11} className="spin" /> : null}
+            {busyKey === "clip-encrypt" ? <Spinner size={11} /> : null}
             {t("settings.clipboard.encryptExisting")}
           </button>
         </div>
@@ -787,7 +788,7 @@ export default function ClipboardSettingsPage() {
             disabled={busyKey !== null}
           >
             {busyKey === "clip-exports" ? (
-              <RefreshCw size={11} className="spin" />
+              <Spinner size={11} />
             ) : (
               <Trash2 size={11} />
             )}{" "}

@@ -5,7 +5,8 @@
 //! 追加只写正文与来源关系；附件不迁移。
 
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Search, StickyNote } from "lucide-react";
+import { Search, StickyNote } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { Dialog, SearchField } from "../ui";
 import {
   notesList,
@@ -172,7 +173,7 @@ export default function CaptureAppendDialog({
             disabled={busy || !selected || captureIds.length === 0}
             onClick={() => void append()}
           >
-            {busy ? <Loader2 size={12} className="notes-spin" /> : <StickyNote size={12} />}
+            {busy ? <Spinner size={12} /> : <StickyNote size={12} />}
             {t("notes.append.confirmCount", { count: captureIds.length })}
           </button>
           <button type="button" className="btn sm" disabled={busy} onClick={onClose}>

@@ -1,7 +1,8 @@
 //! 导入计划对话框：统计、逐节动作与冲突预警。
 //! 计划在 10 分钟内有效；应用前后端重算全部源文件哈希，页面停留不会导致脏写。
 
-import { AlertCircle, ArrowRight, CheckCircle2, Loader2, ShieldAlert } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCircle2, ShieldAlert } from "lucide-react";
+import Spinner from "../../../components/ui/Spinner";
 import { useRef, useState } from "react";
 
 import { Dialog } from "../../../components/ui";
@@ -59,7 +60,7 @@ export function NovelImportPlanDialog({
                 disabled={busy}
                 onClick={hasChanges ? onApply : onClose}
               >
-                {busy ? <Loader2 size={12} className="ws-spin" aria-hidden="true" />
+                {busy ? <Spinner size={12} aria-hidden="true" />
                   : hasChanges ? <ArrowRight size={12} aria-hidden="true" /> : <CheckCircle2 size={12} aria-hidden="true" />}
                 {busy ? "正在应用…" : hasChanges ? confirmLabel : "完成预览"}
               </button>

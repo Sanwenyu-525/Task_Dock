@@ -4,7 +4,8 @@
 //! 归档项目仍可浏览与预览，但扫描/导入/冲突解决按钮全部禁用；所有写操作由后端
 //! 再次按 `kind=novel + status=active` 门禁，前端禁用不是唯一防线。
 
-import { ArrowRight, CheckCircle2, Loader2, Search, ShieldAlert } from "lucide-react";
+import { ArrowRight, CheckCircle2, Search, ShieldAlert } from "lucide-react";
+import Spinner from "../../../components/ui/Spinner";
 import { useId, useRef } from "react";
 
 import { ConfirmDialog, Dialog, Select, type SelectOption } from "../../../components/ui";
@@ -96,7 +97,7 @@ export function NovelSourcesDialog({
                 disabled={!c.canImport || c.planBusy}
                 onClick={() => void c.buildPlan()}
               >
-                {c.planBusy ? <Loader2 size={12} className="ws-spin" /> : <ArrowRight size={12} />}
+                {c.planBusy ? <Spinner size={12} /> : <ArrowRight size={12} />}
                 预览导入（{c.selectedFiles.length}）
               </button>
             </span>

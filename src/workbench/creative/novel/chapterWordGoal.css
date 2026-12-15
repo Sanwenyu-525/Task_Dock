@@ -1,0 +1,52 @@
+.chapter-word-goal {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+  gap: var(--space-1) var(--space-3);
+  width: 100%;
+  max-width: var(--msx-body-max);
+  min-width: 0;
+  margin-inline: auto;
+  padding-block: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.chapter-word-goal-summary,
+.chapter-word-goal-reached {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.chapter-word-goal-summary strong {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.chapter-word-goal-reached {
+  color: var(--color-success);
+}
+
+.chapter-word-goal-message {
+  color: var(--color-text-tertiary);
+}
+
+.chapter-word-goal-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.chapter-word-goal-chapter {
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.chapter-word-goal-error {
+  color: var(--color-error);
+  overflow-wrap: anywhere;
+}

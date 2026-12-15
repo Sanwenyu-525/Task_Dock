@@ -11,6 +11,7 @@
 //! 本组件补的是「状态分类 + 行内密度 + 语义徽标」，不新建第二套皮肤。
 
 import type { ReactNode } from "react";
+import Spinner from "./Spinner";
 import "./workspace-state.css";
 
 export type WorkspaceStateKind =
@@ -44,6 +45,9 @@ const KIND_META: Record<
   archived: { tone: "info", role: "status", badge: "只读" },
   prerequisite: { tone: "warn", role: "status", badge: "缺少前置" },
 };
+
+/** 进行中的状态才画加载环：空数据、失败等静止状态不加动画，避免「还在转」的误读。 */
+const BUSY_KINDS: ReadonlySet<WorkspaceStateKind> = new Set(["loading", "refreshing"]);
 
 export interface WorkspaceStateProps {
   kind: WorkspaceStateKind;
@@ -86,6 +90,11 @@ export default function WorkspaceState({
       data-testid={testId}
     >
       {meta.badge ? <span className="ws-badge ws-state__badge">{meta.badge}</span> : null}
+      {BUSY_KINDS.has(kind) ? (
+        <span className="ws-state__spinner">
+          <Spinner size={density === "inline" ? "sm" : "lg"} tone={kind === "refreshing" ? "brand" : "muted"} />
+        </span>
+      ) : null}
       {icon ? <span className="ws-state__icon" aria-hidden="true">{icon}</span> : null}
       <span className="ws-state__title">{title}</span>
       {hint ? <span className="ws-state__hint">{hint}</span> : null}

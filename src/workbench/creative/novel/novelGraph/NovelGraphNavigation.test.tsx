@@ -66,7 +66,7 @@ describe("小说图谱精确导航", () => {
   it("同名人物按选中的稳定 ID 打开，不使用首条记录或图谱命名空间", async () => {
     const p = props();
     render(<SettingsGraphPanel {...p} />);
-    const detail = await selectNode(/^人物 同名人物.*别名 队医 · 所属 校医室/);
+    const detail = await selectNode(/^人物 同名人物.*别名 队医 · 阵营文字 校医室/);
     fireEvent.click(detail.getByRole("button", { name: "打开人物档案" }));
     expect(p.navigateTo).toHaveBeenCalledWith({ moduleId: "characters", characterId: "real:c2" });
     expect(p.switchModule).not.toHaveBeenCalled();

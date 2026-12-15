@@ -23,10 +23,10 @@ export function BetaReadReviewRoundDialog({ chapter, source, busy, error, onClos
 
   return <Dialog open title="新建审校轮次" size="sm" dismissOnScrim={!busy} onClose={() => { if (!busy) onClose(); }}
     footer={<>
-      <button type="button" className="btn" disabled={busy} onClick={onClose}>取消</button>
       <button type="submit" className="btn primary" form={formId} disabled={busy || Boolean(invalidName)}>
         {busy ? "正在创建…" : "创建并选中"}
       </button>
+      <button type="button" className="btn" disabled={busy} onClick={onClose}>取消</button>
     </>}>
     <form id={formId} className="novel-form" onSubmit={event => {
       event.preventDefault();

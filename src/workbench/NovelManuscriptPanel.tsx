@@ -20,8 +20,6 @@ import {
   GripVertical,
   Info,
   Layers,
-  Loader2,
-  MapPin,
   MoreHorizontal,
   MousePointerClick,
   PanelLeftOpen,
@@ -31,15 +29,16 @@ import {
   Plus,
   Search,
   Trash2,
-  Users,
   X,
 } from "lucide-react";
 
-import { ConfirmDialog, DropdownMenu, EmptyState, WorkspaceState, type DropdownMenuItem } from "../components/ui";
+import { DropdownMenu, EmptyState, WorkspaceState, type DropdownMenuItem } from "../components/ui";
+import { useOverlayLayer } from "../components/ui/overlay";
 import WorkspaceSplit from "./WorkspaceSplit";
 import { ManuscriptDeleteDialog } from "./ManuscriptDeleteDialog";
 import { deleteManuscriptStructure, readManuscriptStructureDeletePreview, type ManuscriptStructureDeletePreview } from "./manuscriptStructureDeletion";
 import { ManuscriptDirectoryHeader } from "./creative/novel/ManuscriptDirectoryHeader";
+import { NovelDirectoryChapterLine, NovelDirectoryVolumeBadge, NovelDirectoryWordCount } from "./creative/novel/NovelDirectoryLabels";
 import { ManuscriptDirectoryActionDialog, type ManuscriptDirectoryAction } from "./creative/novel/ManuscriptDirectoryActionDialog";
 import { manuscriptChapterDirectoryMenu } from "./creative/novel/manuscriptChapterDirectoryMenu";
 import type { ManuscriptChapterMergeResult } from "./creative/novel/manuscriptChapterMergeIpc";
@@ -66,9 +65,13 @@ import {
 } from "../lib/bridge";
 import { ChapterContextPanel } from "./creative/novel/ChapterContextPanel";
 import type { ManuscriptObjectActions } from "./useWorkspaceCreativeNavigation";
+import { ManuscriptMentionBackdrop, ManuscriptMentionControls } from "./creative/novel/ManuscriptMentions";
+import { useManuscriptMentions } from "./creative/novel/useManuscriptMentions";
 import { ChapterResearchHistory, ChapterResearchPanel } from "./creative/novel/ChapterResearchPanel";
 import { chapterResearchWriter } from "./creative/novel/chapterResearchManuscript";
 import { useManuscriptWritingFocus } from "./creative/novel/useManuscriptWritingFocus";
+import { ChapterWordGoal } from "./creative/novel/ChapterWordGoal";
+import { openChapterGoalReadWindow, type ChapterGoalReadWindow } from "./creative/novel/chapterGoalReadWindow";
 import { ManuscriptChapterStepper, ManuscriptCrossModuleActions, type ManuscriptIssueReturn } from "./creative/novel/ManuscriptChapterNavigation";
 import { refChapterLabel } from "./creative/novel/chapterLabels";
 import {
@@ -80,6 +83,9 @@ import { elapsedMs, manuscriptTrace } from "./manuscriptDiagnostics";
 import { useProjectOperationRefresh } from "../hooks/useProjectOperationRefresh";
 import { useManuscriptResume } from "./creative/novel/useManuscriptResume";
 import { useManuscriptChapterEntry } from "./creative/novel/useManuscriptChapterEntry";
+import { useManuscriptRecovery } from "./creative/novel/useManuscriptRecovery";
+import { ManuscriptRecovery } from "./creative/novel/ManuscriptRecovery";
+import { useManuscriptConflict } from "./creative/novel/useManuscriptConflict";
 
 const AUTOSAVE_MS = 900;
 const EXTERNAL_KINDS = ["novel.volume", "novel.chapter"];
@@ -153,9 +159,9 @@ export interface NovelManuscriptPanelProps extends ManuscriptObjectActions {
    */
   registerFlush?: (flush: (() => Promise<boolean>) | null) => void;
   /**
-   * 概览「继续写这一章」带来的目标章节（第四轮）。
+   * 概览续写或章纲写作带来的明确目标章节。
    * 只在首次加载章节树时消费一次：章节仍存在且属于当前项目才选中，
-   * 否则回退到第一章；普通进入正文不传，保持原有选择逻辑。
+   * 否则回退到第一章；普通进入正文不传，优先恢复本机上次写作章节。
    */
   initialChapterId?: string | null;
   /** 已消费 initialChapterId；父级据此清掉暂存的章节 ID，避免下次进入反复跳转。 */
@@ -174,7 +180,7 @@ export interface NovelManuscriptPanelProps extends ManuscriptObjectActions {
 function countWords(text: string): number {
   let count = 0;
   for (const ch of text) {
-    if (!/\s/.test(ch)) count += 1;
+    if (!/\p{White_Space}/u.test(ch)) count += 1;
   }
   return count;
 }
@@ -233,10 +239,6 @@ export default function NovelManuscriptPanel({
   const [busy, setBusy] = useState(false);
   /** 冲突提示是否展开：「稍后处理」只收起提示，`conflictRef` 仍保持禁用自动保存。 */
   const [conflictOpen, setConflictOpen] = useState(false);
-  /** 冲突处理请求在途：避免「保存我的版本」被重复点击。 */
-  const [conflictBusy, setConflictBusy] = useState(false);
-  /** 「载入最新正文」会丢弃本地未保存修改，先弹确认框。 */
-  const [confirmReloadOpen, setConfirmReloadOpen] = useState(false);
 
   const [frameWidth, setFrameWidth] = useState<number | null>(null);
   // null means responsive defaults; a snapshot is an exact intention, not a new default.
@@ -252,8 +254,35 @@ export default function NovelManuscriptPanel({
   const inspectorMaxWidth = inspectorMaxForFrame(frameWidth, treeCollapsed);
   const narrowLayout = inspectorMaxWidth === null;
   const inspectorOpen = inspectorIntent?.open ?? (!immersiveMode && !narrowLayout);
+  const drawerActive = narrowLayout && inspectorOpen && Boolean(selectedId) && !chapterLoading;
+  const inspectorRef = useRef<HTMLElement>(null);
+  const inspectorToggleRef = useRef<HTMLButtonElement>(null);
+  const manuscriptEditorRef = useRef<HTMLElement>(null);
+  const restoreInspectorFocus = useRef(false);
+  const lastDrawerActive = useRef(false);
+  const dismissInspector = () => {
+    restoreInspectorFocus.current = drawerActive;
+    setInspectorIntent({ open: false, source: "manual" });
+  };
+  useOverlayLayer("drawer", drawerActive, dismissInspector, inspectorRef);
+
+  useLayoutEffect(() => {
+    const previouslyOpen = lastDrawerActive.current;
+    lastDrawerActive.current = drawerActive;
+    if (drawerActive) {
+      const aside = inspectorRef.current;
+      if (aside && !aside.contains(document.activeElement)) {
+        (aside.querySelector<HTMLElement>(".chapter-context-title-main") ?? aside)
+          .focus({ preventScroll: true });
+      }
+    } else if (restoreInspectorFocus.current || (previouslyOpen && document.activeElement === document.body)) {
+      restoreInspectorFocus.current = false;
+      (inspectorToggleRef.current ?? manuscriptEditorRef.current)?.focus({ preventScroll: true });
+    }
+  }, [drawerActive]);
 
   const directoryId = useId();
+  const editorHintId = useId();
   const directoryCollapseRef = useRef<HTMLButtonElement>(null);
   const directoryExpandRef = useRef<HTMLButtonElement>(null);
   const restoreDirectoryFocus = useRef(false);
@@ -299,11 +328,12 @@ export default function NovelManuscriptPanel({
     initialChapterId, onInitialChapterApplied, issueReturn, onNotice,
   });
   const chapterReady = chapter?.id === selectedId && chapter?.projectId === projectId && !chapterLoading;
+  const mentions = useManuscriptMentions(projectId, chapterReady ? selectedId : null, draft);
+  const mentionRanges = mentions.activeCategory ? mentions.matches[mentions.activeCategory].ranges : undefined;
   const emptyGuide = draft.length === 0 && !archived && !editorEngaged;
   const rememberPosition = useManuscriptResume(projectId, selectedId, chapterReady, textareaRef, initialFocusRef.current, emptyGuide);
   const treeScrollRef = useRef<HTMLDivElement | null>(null);
   const workbenchFrameRef = useRef<HTMLDivElement | null>(null);
-  const previousFrameWidth = useRef<number | null>(null);
   const [chapterCounts, setChapterCounts] = useState<ChapterRefCounts>(
     EMPTY_CHAPTER_REF_COUNTS,
   );
@@ -311,6 +341,7 @@ export default function NovelManuscriptPanel({
   const mountedRef = useRef(true);
   const projectRef = useRef(projectId);
   const projectChangeTokenRef = useRef(0);
+  const chapterSelectionSeqRef = useRef(0);
   const archivedRef = useRef(archived);
   const selectedRef = useRef<string | null>(null);
   const draftRef = useRef("");
@@ -324,6 +355,7 @@ export default function NovelManuscriptPanel({
   const timerRef = useRef<number | null>(null);
   const loadTokenRef = useRef(0);
   const chapterTokenRef = useRef(0);
+  const chapterGoalReadWindowRef = useRef<ChapterGoalReadWindow | null>(null);
   const skipRenameBlurRef = useRef(false);
   const deleteBusyRef = useRef(false);
   /** 影响请求代次：项目/目标变化、重新查询、关闭对话框时递增，作废旧响应。 */
@@ -335,6 +367,15 @@ export default function NovelManuscriptPanel({
 
   selectedRef.current = selectedId;
   draftRef.current = draft;
+  const recovery = useManuscriptRecovery({ projectId, chapterId: selectedId, ready: chapterReady, archived,
+    project: projectRef, selected: selectedRef, draft: draftRef, saved: savedRef, sha: shaRef,
+    saving: savePromiseRef, flush: flushRef, editor: textareaRef, rememberPosition,
+    onApply: (content, current) => {
+      chapterTokenRef.current++; setChapter(current); setDraft(content); draftRef.current = content;
+      savedRef.current = current.content; shaRef.current = current.contentSha256 ?? null;
+      conflictRef.current = false; setConflictOpen(false); setSaveState("pending"); setEditorEngaged(true);
+      if (narrowLayout && inspectorOpen) setInspectorIntent({ open: false, source: "manual" });
+    } });
   const { requestWritingFocus, openTextSearchHit, openResearchRecord } = useManuscriptWritingFocus({
     projectId, selectedId, chapterReady, issueReturn, drawerActive: narrowLayout && inspectorOpen,
     textarea: textareaRef, currentProject: projectRef, currentChapter: selectedRef,
@@ -443,28 +484,20 @@ export default function NovelManuscriptPanel({
     return () => observer.disconnect();
   }, []);
 
-  useLayoutEffect(() => {
-    const previous = previousFrameWidth.current;
-    previousFrameWidth.current = frameWidth;
-    // An ordinary resize entering the drawer defaults a manually opened dock shut.
-    // A directory toggle changes R, not the user's choice. Restored intent always wins,
-    // including observer notifications already queued behind the mode transition.
-    if (immersiveMode || focusModeRef.current !== immersiveMode || previous === frameWidth || previous === null
-      || inspectorMaxForFrame(previous, treeCollapsed) === null || !narrowLayout) return;
-    setInspectorIntent((intent) => intent?.source === "manual" && intent.open ? null : intent);
-  }, [frameWidth, immersiveMode, narrowLayout, treeCollapsed]);
-
   // The overlay covers the writing surface, not the persistent header/footer controls.
   useLayoutEffect(() => {
-    if (!narrowLayout || !inspectorOpen || !selectedId || chapterLoading) return;
+    if (!narrowLayout || !selectedId || chapterLoading) return;
     const frame = workbenchFrameRef.current;
     const head = frame?.querySelector(".manuscript-editor-head");
     const footer = frame?.querySelector(".novel-msx-footer");
-    if (!frame || !head || !footer) return;
+    const editor = manuscriptEditorRef.current;
+    if (!frame || !head || !footer || !editor) return;
     const placeDrawer = () => {
       const bounds = frame.getBoundingClientRect();
       const top = Math.max(0, head.getBoundingClientRect().bottom - bounds.top);
       const bottom = Math.max(0, bounds.bottom - footer.getBoundingClientRect().top);
+      const start = Math.max(0, editor.getBoundingClientRect().left - bounds.left);
+      frame.style.setProperty("--msx-drawer-start", start + "px");
       frame.style.setProperty("--msx-drawer-top", top + "px");
       frame.style.setProperty("--msx-drawer-bottom", bottom + "px");
     };
@@ -473,12 +506,14 @@ export default function NovelManuscriptPanel({
     observer?.observe(frame);
     observer?.observe(head);
     observer?.observe(footer);
+    observer?.observe(editor);
     return () => {
       observer?.disconnect();
       frame.style.removeProperty("--msx-drawer-top");
       frame.style.removeProperty("--msx-drawer-bottom");
+      frame.style.removeProperty("--msx-drawer-start");
     };
-  }, [narrowLayout, inspectorOpen, selectedId, chapterLoading]);
+  }, [narrowLayout, selectedId, chapterLoading, treeCollapsed]);
 
   // 项目切换后目录筛选必须回到完整树；搜索只是导航层，不跨项目保留。
   useEffect(() => {
@@ -663,6 +698,7 @@ export default function NovelManuscriptPanel({
   // 在 flush 成功前保留旧项目的唯一草稿与界面状态；失败则保留原稿并提示，绝不先清空。
   useEffect(() => {
     if (projectRef.current === projectId) return;
+    chapterSelectionSeqRef.current += 1;
     const token = projectChangeTokenRef.current + 1;
     projectChangeTokenRef.current = token;
     void (async () => {
@@ -679,7 +715,7 @@ export default function NovelManuscriptPanel({
       conflictRef.current = false;
       shaRef.current = null;
       setConflictOpen(false);
-      setConfirmReloadOpen(false);
+      conflict.close();
       setVolumes([]);
       setChapters([]);
       setSelectedId(null);
@@ -715,11 +751,9 @@ export default function NovelManuscriptPanel({
       });
       if (mountedRef.current) setSaveState("saving");
       try {
-        // 基线为空（旧章节未回填哈希）时省略第三个参数，保持旧的无条件保存行为；
-        // 有基线时后端会在库内正文已被改写时返回 content_conflict 且不写库。
-        const result = expectedSha
-          ? await novelChapterSaveContent(chapterId, content, expectedSha)
-          : await novelChapterSaveContent(chapterId, content);
+        if (!expectedSha) throw new Error("正文版本信息缺失，请重新读取正文后再保存；本地草稿仍保留。");
+        const result = await novelChapterSaveContent(chapterId, content, expectedSha);
+        recovery.saved(targetProject, chapterId, content);
         // 数据已落库：同一项目/同一章内即使组件已卸载，也要更新已保存基线，
         // 否则卸载后的 flush 循环会误判草稿仍脏并无限重复写库。
         if (projectRef.current === targetProject && selectedRef.current === chapterId) {
@@ -728,7 +762,7 @@ export default function NovelManuscriptPanel({
           if (!nextSha && mountedRef.current) {
             // 保存成功后后端必定返回新哈希；旧后端或异常路径缺失时重读一次摘要，
             // 避免下次保存拿旧哈希被误判为冲突；重读也失败则基线下沉为 null，
-            // 下次保存退化为无条件写（不会因此伪造冲突）。
+            // 下次保存明确失败并保留草稿，绝不能退化为无条件覆盖。
             try {
               const fresh = await novelChapterGet(chapterId);
               nextSha = fresh.chapter.contentSha256 ?? null;
@@ -808,6 +842,16 @@ export default function NovelManuscriptPanel({
     [onNotice],
   );
 
+  const conflict = useManuscriptConflict({ project: projectRef, selected: selectedRef, draft: draftRef,
+    mounted: mountedRef, archived: archivedRef,
+    onNotice, open: conflictOpen, setOpen: setConflictOpen, review: () => recovery.review(), reviewBusy: recovery.busy,
+    onReload: current => {
+      recovery.discardOwn();
+      chapterTokenRef.current++; setChapter(current); setDraft(current.content); draftRef.current = current.content;
+      savedRef.current = current.content; shaRef.current = current.contentSha256 ?? null;
+      conflictRef.current = false; setSaveState("idle");
+    } });
+
   /**
    * 单章节串行落盘：同一时刻只允许一个请求；请求结束后若最新草稿仍未保存，
    * 自动再写一次最新版本。并发调用者共享同一轮在途请求，不会产生乱序写入。
@@ -842,26 +886,28 @@ export default function NovelManuscriptPanel({
       onNotice("error", "项目已归档，未保存的正文无法写入；请先恢复为进行中");
       return done(false, "archived");
     };
-    if (archivedRef.current) {
-      if (draftRef.current === savedRef.current) {
-        manuscriptTrace("MANUSCRIPT_FLUSH_SKIPPED_CLEAN", { chapterId, archived: true });
-        return done(true, "clean");
-      }
-      return archivedBlocked();
-    }
-    // 冲突态绝不强行覆盖：保持本地草稿，等待用户选择载入最新或强制保存。
-    if (conflictRef.current) {
-      if (mountedRef.current) setSaveState("conflict");
-      return done(false, "conflict");
-    }
     while (true) {
       if (selectedRef.current !== chapterId || projectRef.current !== targetProject) {
         // 已离开该章节/项目，旧请求不再影响新界面。
         return done(true, "left");
       }
-      if (archivedRef.current) {
-        return archivedBlocked();
+      const inflight = savePromiseRef.current;
+      if (inflight) {
+        // 草稿可能刚改回旧基线；在途写入仍会改变实际基线，必须先等待。
+        manuscriptTrace("MANUSCRIPT_FLUSH_WAIT_EXISTING_SAVE", {
+          chapterId,
+          dirty: draftRef.current !== savedRef.current,
+          inflight: true,
+        });
+        if (!(await inflight)) return done(false, "inflight-failed");
+        continue;
       }
+      if (archivedRef.current) {
+        if (draftRef.current !== savedRef.current) return archivedBlocked();
+        manuscriptTrace("MANUSCRIPT_FLUSH_SKIPPED_CLEAN", { chapterId, archived: true });
+        return done(true, "clean");
+      }
+      // 冲突态绝不强行覆盖：保持本地草稿，等待用户选择如何处理。
       if (conflictRef.current) {
         if (mountedRef.current) setSaveState("conflict");
         return done(false, "conflict");
@@ -872,16 +918,6 @@ export default function NovelManuscriptPanel({
         }
         manuscriptTrace("MANUSCRIPT_FLUSH_SKIPPED_CLEAN", { chapterId });
         return done(true, "clean");
-      }
-      if (savePromiseRef.current) {
-        // 复用同一笔在途保存：并发 flush 不产生第二次写入。
-        manuscriptTrace("MANUSCRIPT_FLUSH_WAIT_EXISTING_SAVE", {
-          chapterId,
-          dirty: true,
-          inflight: true,
-        });
-        if (!(await savePromiseRef.current)) return done(false, "inflight-failed");
-        continue;
       }
       const content = draftRef.current;
       const promise = persistOnce(chapterId, targetProject, content, shaRef.current);
@@ -947,7 +983,7 @@ export default function NovelManuscriptPanel({
       shaRef.current = null;
       conflictRef.current = false;
       setConflictOpen(false);
-      setConfirmReloadOpen(false);
+      conflict.close();
       setChapterLoading(false);
       return;
     }
@@ -957,7 +993,9 @@ export default function NovelManuscriptPanel({
     setSaveState("idle");
     conflictRef.current = false;
     setConflictOpen(false);
-    setConfirmReloadOpen(false);
+    conflict.close();
+    const goalReadWindow = openChapterGoalReadWindow(projectRef.current, selectedId);
+    chapterGoalReadWindowRef.current = goalReadWindow;
     novelChapterGet(selectedId)
       .then((result) => {
         if (!mountedRef.current || token !== chapterTokenRef.current) return;
@@ -969,6 +1007,7 @@ export default function NovelManuscriptPanel({
         shaRef.current = result.chapter.contentSha256 ?? null;
       })
       .catch((e) => {
+        goalReadWindow.close();
         if (!mountedRef.current || token !== chapterTokenRef.current) return;
         setChapter(null);
         setDraft("");
@@ -980,6 +1019,7 @@ export default function NovelManuscriptPanel({
         if (mountedRef.current && token === chapterTokenRef.current) setChapterLoading(false);
       });
     return () => {
+      goalReadWindow.close();
       chapterTokenRef.current += 1;
     };
   }, [selectedId]);
@@ -997,7 +1037,11 @@ export default function NovelManuscriptPanel({
 
   const selectChapter = useCallback(
     async (id: string) => {
-      if (id === selectedRef.current) return;
+      // 再点当前章也是明确选择，撤销仍在等待保存的旧跳转。
+      const intent = ++chapterSelectionSeqRef.current;
+      const fromChapter = selectedRef.current;
+      const fromProject = projectRef.current;
+      if (id === fromChapter) return;
       // 冲突未处理时不切章：切走会用新章节内容覆盖本地未保存草稿，且保存必然失败。
       if (conflictRef.current) {
         setConflictOpen(true);
@@ -1005,67 +1049,12 @@ export default function NovelManuscriptPanel({
       }
       // 保存失败时停留在当前章，避免用下一章覆盖未落盘的草稿。
       if (!(await flushRef.current())) return;
+      if (!mountedRef.current || intent !== chapterSelectionSeqRef.current ||
+          fromChapter !== selectedRef.current || fromProject !== projectRef.current) return;
       setSelectedId(id);
     },
     [],
   );
-
-  /** 冲突处理：强制保存本地版本（不带 expectedSha256），成功后以返回哈希作为新基线。 */
-  const forceSaveConflict = useCallback(async () => {
-    const chapterId = selectedRef.current;
-    if (!chapterId) return;
-    const targetProject = projectRef.current;
-    setConflictBusy(true);
-    try {
-      const ok = await persistOnce(chapterId, targetProject, draftRef.current, null);
-      if (!ok) {
-        // 其他窗口恰好在强写前又改了一次：继续停留在冲突态，提示仍在。
-        if (conflictRef.current && mountedRef.current) setConflictOpen(true);
-        return;
-      }
-      onNotice("ok", "已保存本地版本，后续保存以本次写入为基线");
-      // 强写等待期间用户继续输入：立即补交一次，避免残留草稿等不到防抖计时器。
-      if (draftRef.current !== savedRef.current) void flushRef.current();
-    } finally {
-      if (mountedRef.current) setConflictBusy(false);
-    }
-  }, [persistOnce, onNotice]);
-
-  /**
-   * 冲突处理：载入最新正文。会丢弃本地未保存修改，因此必须走确认框；
-   * 载入后把最新哈希作为新基线，并退出冲突态。
-   */
-  const loadLatestConflict = useCallback(async () => {
-    const chapterId = selectedRef.current;
-    if (!chapterId) return;
-    const targetProject = projectRef.current;
-    setConflictBusy(true);
-    try {
-      const result = await novelChapterGet(chapterId);
-      if (
-        !mountedRef.current ||
-        selectedRef.current !== chapterId ||
-        projectRef.current !== targetProject
-      ) {
-        return;
-      }
-      chapterTokenRef.current += 1;
-      setChapter(result.chapter);
-      setDraft(result.chapter.content);
-      draftRef.current = result.chapter.content;
-      savedRef.current = result.chapter.content;
-      shaRef.current = result.chapter.contentSha256 ?? null;
-      conflictRef.current = false;
-      setSaveState("idle");
-      setConfirmReloadOpen(false);
-      setConflictOpen(false);
-      onNotice("ok", "已载入最新正文，本地未保存修改已丢弃");
-    } catch (e) {
-      onNotice("error", `载入最新正文失败：${errorMessage(e)}`);
-    } finally {
-      if (mountedRef.current) setConflictBusy(false);
-    }
-  }, [onNotice]);
 
   const { sortedVolumes, unfiledChapters, chaptersOf, chapterIndexes, orderedChapters, bookIndexes,
     orderedIndex, chapterPosition, treeFiltering, treeNoResults, currentTreeTitle, currentTreeHidden,
@@ -1544,7 +1533,7 @@ export default function NovelManuscriptPanel({
       <div
         key={item.id}
         data-chapter-drag-id={item.id}
-        className={`manuscript-chapter ${isSelected ? "is-active" : ""} ${
+        className={`manuscript-chapter novel-directory-child ${isSelected ? "is-active" : ""} ${
           searching ? "is-filtered" : ""
         } ${isDragging ? "is-dragging" : ""} ${dropState ? `is-drop-${dropState}` : ""}`}
       >
@@ -1570,8 +1559,10 @@ export default function NovelManuscriptPanel({
         ) : (
           <>
             {/* 第一行只放序号与标题；字数与操作下沉为次级行，标题不被按钮挤占。 */}
-            <div className="manuscript-chapter-main">
-              {canDrag && (
+            <NovelDirectoryChapterLine
+              className="manuscript-chapter-main"
+              ordinal={searching ? undefined : (displayIndex >= 0 ? displayIndex + 1 : null)}
+              leading={canDrag && (
                 <span
                   className="manuscript-drag-handle"
                   style={{ touchAction: "none" }}
@@ -1582,11 +1573,7 @@ export default function NovelManuscriptPanel({
                   <GripVertical size={11} />
                 </span>
               )}
-              {!searching && (
-                <span className="manuscript-chapter-index" aria-hidden="true">
-                  {displayIndex >= 0 ? displayIndex + 1 : "·"}
-                </span>
-              )}
+            >
               <button
                 type="button"
                 className="manuscript-chapter-title"
@@ -1597,9 +1584,9 @@ export default function NovelManuscriptPanel({
               >
                 {item.title}
               </button>
-            </div>
+            </NovelDirectoryChapterLine>
             <div className="manuscript-chapter-sub">
-              <span className="manuscript-count">{item.wordCount} 字</span>
+              <NovelDirectoryWordCount count={item.wordCount} />
               {!searching && (
                 <span className="manuscript-row-actions">
                   <DropdownMenu
@@ -1709,13 +1696,7 @@ export default function NovelManuscriptPanel({
                 {collapsed ? <ChevronRight size={11} /> : <ChevronDown size={11} />}
               </button>
             )}
-            <span
-              className="manuscript-node-kind"
-              data-kind={volume ? "volume" : "unfiled"}
-              aria-hidden="true"
-            >
-              {volume ? "卷" : "章"}
-            </span>
+            <NovelDirectoryVolumeBadge volume={Boolean(volume)} />
             {isRenaming && volume ? (
               <input
                 className="ws-input manuscript-rename-input"
@@ -1748,7 +1729,7 @@ export default function NovelManuscriptPanel({
             )}
           </div>
           <div className="manuscript-volume-head-sub">
-            <span className="manuscript-count">{words} 字</span>
+            <NovelDirectoryWordCount count={words} />
             {volume && !isRenaming && !searching && (
               <span className="manuscript-row-actions manuscript-volume-actions">
                 <DropdownMenu
@@ -1783,7 +1764,7 @@ export default function NovelManuscriptPanel({
             )}
             {visibleRows.map((row) => renderChapterRow(row, { searching }))}
             {!searching && (
-              <div className="manuscript-add">
+              <div className="manuscript-add novel-directory-child">
                 <button
                   type="button"
                   className="ws-btn manuscript-add-btn"
@@ -2079,7 +2060,7 @@ export default function NovelManuscriptPanel({
                 />
                 <button
                   type="button"
-                  className="ws-btn ws-btn-primary manuscript-new-volume"
+                  className="ws-btn manuscript-new-volume"
                   disabled={archived || busy || !newVolumeTitle.trim()}
                   onClick={() => void addVolume()}
                 >
@@ -2242,12 +2223,15 @@ export default function NovelManuscriptPanel({
             </button>
           </div>
         )}
-        <section className="manuscript-editor" aria-label="正文编辑器">
+        <section className="manuscript-editor" aria-label="正文编辑器" tabIndex={-1} ref={manuscriptEditorRef}>
           {!selectedId && !chapterLoading && blankEditor}
           {selectedId && chapterLoading && (
-            <div className="ws-state" data-tone="muted">
-              <Loader2 size={12} className="ws-spin" /> 正在读取正文…
-            </div>
+            <WorkspaceState
+              kind="loading"
+              density="block"
+              className="manuscript-editor-state"
+              title="正在读取正文…"
+            />
           )}
           {selectedId && !chapterLoading && (
             <>
@@ -2303,10 +2287,11 @@ export default function NovelManuscriptPanel({
                   <button
                     type="button"
                     className="ws-btn manuscript-inspector-toggle"
+                    ref={inspectorToggleRef}
                     aria-expanded={inspectorOpen}
                     aria-controls="manuscript-chapter-context"
                     data-tip={inspectorOpen ? "收起本章资料" : "展开本章资料"}
-                    onClick={() => setInspectorIntent({ open: !inspectorOpen, source: "manual" })}
+                    onClick={() => inspectorOpen ? dismissInspector() : setInspectorIntent({ open: true, source: "manual" })}
                   >
                     {inspectorOpen ? <PanelRightClose size={12} /> : <PanelRightOpen size={12} />}
                     本章资料
@@ -2314,48 +2299,13 @@ export default function NovelManuscriptPanel({
                 </div>
               </header>
               {archived && (
-                <div className="ws-notice manuscript-archived-note" data-tone="info">
+                <div className="ws-notice manuscript-archived-note" data-tone="info" inert={drawerActive}>
                   项目已归档：正文可查看，恢复为进行中后才能继续编辑。
                 </div>
               )}
-              {conflictOpen && !archived && (
-                <div className="ws-notice manuscript-conflict-note" data-tone="error" role="alert">
-                  <AlertCircle size={13} />
-                  <div className="manuscript-conflict-copy">
-                    <strong>正文冲突，草稿已保留</strong>
-                    <span>
-                      本章正文已在其他窗口或 Agent 中被修改。请选择载入最新正文，
-                      或保存我的版本覆盖远端。
-                    </span>
-                  </div>
-                  <div className="ws-resource-toolbar">
-                    <button
-                      type="button"
-                      className="ws-btn"
-                      disabled={conflictBusy}
-                      onClick={() => setConfirmReloadOpen(true)}
-                    >
-                      载入最新正文
-                    </button>
-                    <button
-                      type="button"
-                      className="ws-btn ws-btn-primary"
-                      disabled={conflictBusy}
-                      onClick={() => void forceSaveConflict()}
-                    >
-                      保存我的版本
-                    </button>
-                    <button
-                      type="button"
-                      className="ws-btn ws-btn-quiet"
-                      disabled={conflictBusy}
-                      onClick={() => setConflictOpen(false)}
-                    >
-                      稍后处理
-                    </button>
-                  </div>
-                </div>
-              )}
+              {!archived && conflict.notice(drawerActive)}
+              {chapterReady && <ManuscriptRecovery key={`recovery:${projectId}:${selectedId}`} recovery={recovery}
+                archived={archived} chapterTitle={chapter?.title ?? "本章"} inert={drawerActive} />}
               {emptyGuide ? (
                 <EmptyState
                   size="fill"
@@ -2367,6 +2317,7 @@ export default function NovelManuscriptPanel({
                     <button
                       type="button"
                       className="ws-btn ws-btn-primary"
+                      inert={drawerActive}
                       onClick={startWriting}
                     >
                       开始写这一章
@@ -2375,23 +2326,35 @@ export default function NovelManuscriptPanel({
                   testId="manuscript-blank-chapter"
                 />
               ) : (
-                <textarea
-                  ref={textareaRef}
-                  className="manuscript-textarea"
-                  value={draft}
-                  readOnly={archived}
-                  spellCheck={false}
-                  placeholder="在这里写正文…（纯文本，自动保存）"
-                  aria-label={`${chapter?.title ?? "章节"}正文`}
-                  onChange={(e) => { setDraft(e.target.value); rememberPosition(e.currentTarget); }}
-                  onSelect={(e) => rememberPosition(e.currentTarget)}
-                  onScroll={(e) => rememberPosition(e.currentTarget)}
-                  onBlur={(e) => {
-                    rememberPosition(e.currentTarget);
-                    if (!archived) void flushRef.current();
-                  }}
-                />
+                <div className="manuscript-textarea-stack">
+                  {mentionRanges?.length ? <ManuscriptMentionBackdrop editor={textareaRef} text={draft} ranges={mentionRanges} /> : null}
+                  <textarea
+                    ref={textareaRef}
+                    className="manuscript-textarea"
+                    inert={drawerActive}
+                    value={draft}
+                    readOnly={archived}
+                    spellCheck={false}
+                    placeholder="在这里写正文…（纯文本，自动保存）"
+                    aria-label={`${chapter?.title ?? "章节"}正文`}
+                    aria-describedby={editorHintId}
+                    onChange={(e) => { setDraft(e.target.value); recovery.capture(e.currentTarget); rememberPosition(e.currentTarget); }}
+                    onSelect={(e) => rememberPosition(e.currentTarget)}
+                    onScroll={(e) => rememberPosition(e.currentTarget)}
+                    onBlur={(e) => {
+                      rememberPosition(e.currentTarget);
+                      if (!archived) void flushRef.current();
+                    }}
+                  />
+                </div>
               )}
+              {chapterReady && chapter && <ChapterWordGoal key={`${projectId}:${selectedId}`} chapter={chapter}
+                readWindow={chapterGoalReadWindowRef.current}
+                wordCount={currentWordCount} archived={archived} disabled={busy || (narrowLayout && inspectorOpen)}
+                onChanged={result => setChapter(previous => previous?.id === result.id && previous.projectId === result.projectId
+                  && (result.goalRevision ?? 0) >= (previous.goalRevision ?? 0)
+                  ? { ...previous, targetWords: result.targetWords ?? null, goalRevision: result.goalRevision ?? 0 }
+                  : previous)} />}
               <div className="novel-msx-footer">
                 <div className="novel-msx-footer-group">
                   {showSavedAt && (
@@ -2404,23 +2367,7 @@ export default function NovelManuscriptPanel({
                     <span aria-hidden="true">·</span>
                     <span>全书 {totalWords} 字</span>
                   </span>
-                  <span className="manuscript-editor-facts">
-                    <span
-                      className="manuscript-fact"
-                      data-tip={`本章 ${chapterCounts.characters} 位人物（实际出场 ${chapterCounts.onStage}，仅提及 ${chapterCounts.mentioned}）`}
-                    >
-                      <Users size={11} aria-hidden="true" />
-                      <span>
-                        人物 <strong>{chapterCounts.characters}</strong>
-                      </span>
-                    </span>
-                    <span className="manuscript-fact" data-tip={`本章 ${chapterCounts.locations} 处地点`}>
-                      <MapPin size={11} aria-hidden="true" />
-                      <span>
-                        地点 <strong>{chapterCounts.locations}</strong>
-                      </span>
-                    </span>
-                  </span>
+                  <ManuscriptMentionControls mentions={mentions} editor={textareaRef} inert={drawerActive} related={chapterCounts} />
                 </div>
                 <div className="novel-msx-footer-group">
                   <div className="novel-msx-width-switch" role="group" aria-label="正文阅读宽度">
@@ -2448,16 +2395,34 @@ export default function NovelManuscriptPanel({
                   </div>
                   <span
                     className="novel-msx-footer-item novel-msx-hint"
+                    role="img"
+                    tabIndex={0}
+                    aria-label="正文编辑说明"
+                    aria-describedby={editorHintId}
                     data-tip={EDITOR_HINT}
                   >
                     <Info size={12} aria-hidden="true" />
-                    <span className="sr-only">{EDITOR_HINT}</span>
                   </span>
+                  <span id={editorHintId} hidden>{EDITOR_HINT}</span>
                 </div>
               </div>
             </>
           )}
         </section>
+
+        {/*
+          遮罩与抽屉共用一份显隐标记：两者都以 hidden 驱动 CSS 离散 display 过渡，
+          关闭时同步淡出 / 退出，而不是遮罩先被卸载、抽屉单独收尾。
+          隐藏期间 display:none + pointer-events:none，不参与命中测试。
+        */}
+        {narrowLayout && selectedId && (
+          <div
+            className="manuscript-inspector-scrim"
+            aria-hidden="true"
+            hidden={!drawerActive}
+            onClick={dismissInspector}
+          />
+        )}
 
         {/*
           本章资料检查器：选中章节后才挂载；折叠用 hidden 而不是卸载，
@@ -2491,23 +2456,14 @@ export default function NovelManuscriptPanel({
         {selectedId && (
           <aside
             id="manuscript-chapter-context"
+            ref={inspectorRef}
+            tabIndex={-1}
             className="manuscript-inspector"
             data-drawer={narrowLayout ? "true" : undefined}
             aria-label="本章资料"
-            hidden={!inspectorOpen}
+            hidden={!inspectorOpen || (narrowLayout && chapterLoading)}
+            inert={!inspectorOpen || (narrowLayout && chapterLoading)}
           >
-            {narrowLayout && (
-              <div className="manuscript-inspector-drawer-head">
-                <button
-                  type="button"
-                  className="ws-btn ws-btn-quiet"
-                  aria-label="收起本章资料"
-                  onClick={() => setInspectorIntent({ open: false, source: "manual" })}
-                >
-                  <PanelRightClose size={12} /> 收起
-                </button>
-              </div>
-            )}
             <ChapterContextPanel
               projectId={projectId}
               chapterId={selectedId}
@@ -2516,6 +2472,7 @@ export default function NovelManuscriptPanel({
               archived={archived}
               onNotice={onNotice}
               onCountsChange={setChapterCounts}
+              onDismissDrawer={drawerActive ? dismissInspector : undefined}
               active={inspectorOpen && !(narrowLayout && chapterLoading)}
               onResumeWriting={archived ? undefined : resumeWriting}
               researchSection={inspectorOpen && researchWriter && <ChapterResearchPanel key={JSON.stringify([projectId, selectedId])}
@@ -2554,17 +2511,7 @@ export default function NovelManuscriptPanel({
         />
       )}
 
-      <ConfirmDialog
-        open={confirmReloadOpen}
-        title="载入最新正文？"
-        detail="当前编辑器里未保存的本地修改会被丢弃，替换为数据库中保存的最新正文。"
-        confirmLabel="丢弃并载入最新正文"
-        cancelLabel="取消"
-        danger
-        busy={conflictBusy}
-        onConfirm={() => void loadLatestConflict()}
-        onCancel={() => setConfirmReloadOpen(false)}
-      />
+      {conflict.confirmation}
     </div>
   );
 }

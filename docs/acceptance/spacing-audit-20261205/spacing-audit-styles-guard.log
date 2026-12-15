@@ -1,0 +1,19 @@
+
+> task-dock@0.5.0 styles:guard
+> node scripts/styles-guard.mjs --all
+
+
+[styles-guard] 发现 1 个文件新增字面值（基线 HEAD）：
+
+  src/components/shelf/shelf-ui.css
+    间距字面值：39 → 43（+4）
+      · L115 gap: 5px
+      · L116 padding: 2px var(--space-3-5) 2px
+      · L131 padding: 0 7px
+      · L148 padding: 0 5px
+    裸 z-index：0 → 1（+1）
+      · L1692 z-index: 24
+
+  改用 Token：间距 --space-*、字号 --font-size-*、圆角 --radius-*、层级 --z-*；
+  页面不要覆写 .btn（用 .btn + 尺寸修饰或改用 icon-btn）；排版/定位属性（flex、order、margin、宽高、position）不计。
+  内联颜色改用语义 Token（var(--text-*) / var(--surface-*) / var(--status-*)），动态值请落到数据。

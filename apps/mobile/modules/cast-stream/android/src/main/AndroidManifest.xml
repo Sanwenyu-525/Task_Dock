@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 投屏会话的临时前台服务（唯一允许的类型：mediaProjection）。
+         边界见 apps/mobile/AGENTS.md §1.1：只能由用户显式开始、结束即停、不保活。 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- Android 13+ 前台服务通知需要该权限（主清单通常已由 notifications 插件声明，这里兜底）。 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <service
+            android:name=".CastForegroundService"
+            android:exported="false"
+            android:stopWithTask="true"
+            android:foregroundServiceType="mediaProjection" />
+    </application>
+</manifest>

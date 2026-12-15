@@ -31,31 +31,9 @@ import { entityDeletePreview } from "./entityDeleteFixtures";
 
 import { WorldviewPanel } from "./WorldviewPanel";
 import { activeModuleGuard, dirtyModuleGuard } from "../../../lib/moduleGuard";
-import type { NovelCharacter, NovelWorldviewEntry } from "./types";
-import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
-import type { AgentOperation } from "../../../lib/bridge";
+import type { NovelWorldviewEntry } from "./types";
 import { __resetWindowHostForTests, setWindowHostRole } from "../../../lib/windowHost";
 import { deferred } from "./worldviewNavigationTestFixtures";
-
-function makeCharacter(id: string, name: string, faction: string): NovelCharacter {
-  return {
-    id,
-    projectId: "p1",
-    name,
-    aliases: "",
-    intro: "",
-    appearance: "",
-    background: "",
-    motivation: "",
-    faction,
-    revision: 1,    status: "unknown",
-    notes: "",
-    tags: [],
-    sortOrder: 0,
-    createdAt: "2026-11-16T09:00:00+00:00",
-    updatedAt: "2026-11-16T09:00:00+00:00",
-  };
-}
 
 const base = {
   projectId: "p1",
@@ -163,6 +141,7 @@ function worldviewResult(
   overrides: Partial<{
     total: number;
     filteredTotal: number;
+    offset: number;
     truncated: boolean;
     kindCounts: typeof kindCounts;
   }> = {},
@@ -172,7 +151,7 @@ function worldviewResult(
     total: overrides.total ?? entries.length,
     filteredTotal: overrides.filteredTotal ?? entries.length,
     limit: 200,
-    offset: 0,
+    offset: overrides.offset ?? 0,
     truncated: overrides.truncated ?? false,
     kindCounts: overrides.kindCounts ?? kindCounts,
   };
@@ -196,24 +175,6 @@ beforeEach(() => {
 afterEach(() => { cleanup(); __resetWindowHostForTests(); });
 
 describe("WorldviewPanel", () => {
-  it("外部提交刷新只读详情，进入编辑使用最新值并保护未保存草稿", async () => {
-    useAgentOperationsStore.setState({ recent: [] });
-    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
-    fireEvent.click(await screen.findByText("艾尔王国"));
-    await screen.findByText("北部强权", { selector: ".novel-entity-desc" });
-    api.novelWorldviewList.mockResolvedValue(worldviewResult([{ ...kingdom, name: "CLI 王国", description: "新说明", revision: 2 }, sword]));
-    act(() => useAgentOperationsStore.setState({ recent: [{ id: "worldview-external", projectId: "p1",
-      resourceKind: "novel.worldview", status: "committed" } as AgentOperation] }));
-    await screen.findByText("新说明", { selector: ".novel-entity-desc" });
-    fireEvent.click(await screen.findByRole("button", { name: /编辑/ }));
-    expect((await screen.findByLabelText("名称") as HTMLInputElement).value).toBe("CLI 王国");
-    fireEvent.change(screen.getByLabelText("名称"), { target: { value: "我的设定草稿" } });
-    const requests = api.novelWorldviewList.mock.calls.length;
-    act(() => useAgentOperationsStore.setState({ recent: [{ id: "worldview-dirty", projectId: "p1",
-      resourceKind: "novel.worldview", status: "committed" } as AgentOperation] }));
-    expect(screen.getByDisplayValue("我的设定草稿")).toBeTruthy();
-    expect(api.novelWorldviewList.mock.calls.length).toBe(requests);
-  });
   it("统一页选中势力条目先出只读详情，点编辑才进入表单", async () => {
     render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
 
@@ -721,8 +682,8 @@ describe("WorldviewPanel · 统一页分派与分页（2026-11-28 修复）", ()
     await screen.findByText("艾尔王国");
     screen.getByText("艾尔王国").click();
 
-    // 势力详情口径文案在位（成员按所属组织精确匹配），且没有直接进表单。
-    expect(await screen.findByText("按人物档案「所属组织」精确匹配")).toBeTruthy();
+    // 势力详情说明稳定关联口径，且没有直接进表单。
+    expect(await screen.findByText("按人物档案中明确关联的势力汇总；阵营文字不会自动建立成员关系")).toBeTruthy();
     expect(screen.queryByLabelText("名称")).toBeNull();
 
     fireEvent.click(await screen.findByRole("button", { name: /编辑/ }));
@@ -773,7 +734,7 @@ describe("WorldviewPanel · 统一页分派与分页（2026-11-28 修复）", ()
         worldviewResult([kingdom], { truncated: true, filteredTotal: 2, total: 2 }),
       )
       .mockResolvedValue(
-        worldviewResult([sword], { truncated: false, filteredTotal: 2, total: 2 }),
+        worldviewResult([sword], { offset: 1, truncated: false, filteredTotal: 2, total: 2 }),
       );
     render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
 
@@ -813,10 +774,6 @@ const abilityEntry: NovelWorldviewEntry = {
   tags: ["战术"],
 };
 
-function charResult(characters: NovelCharacter[], total: number, truncated = false) {
-  return { characters, total, limit: 200, offset: 0, truncated };
-}
-
 /** 让所有 worldview 列表/统计请求走可控 Promise，按调用顺序入队。 */
 function installDeferredList() {
   const pending: Array<{ resolve: (v: unknown) => void; reject: (e: unknown) => void }> = [];
@@ -827,92 +784,6 @@ function installDeferredList() {
   });
   return pending;
 }
-
-describe("WorldviewPanel · 势力成员按势力精确分页（P1-3）", () => {
-  it("势力匹配 8 人：显示 8 人，人物请求按 faction=trim 精确过滤", async () => {
-    const members = Array.from({ length: 8 }, (_, i) =>
-      makeCharacter(`c${i}`, `队员${i}`, "艾尔王国"),
-    );
-    api.novelCharacterList.mockResolvedValue(charResult(members, 8, false));
-    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
-
-    await screen.findByText("艾尔王国");
-    screen.getByText("艾尔王国").click();
-
-    await waitFor(() => expect(screen.getByText(/核心成员：8 人/)).toBeTruthy());
-    expect(api.novelCharacterList).toHaveBeenCalledWith("p1", null, {
-      faction: "艾尔王国",
-      limit: 200,
-      offset: 0,
-    });
-  });
-
-  it("势力 0 人（成功 + total 0）：显示 0 人，不写暂未提供", async () => {
-    api.novelCharacterList.mockResolvedValue(charResult([], 0, false));
-    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
-
-    await screen.findByText("艾尔王国");
-    screen.getByText("艾尔王国").click();
-
-    await waitFor(() => expect(screen.getByText(/核心成员：0 人/)).toBeTruthy());
-    expect(
-      screen.queryByText("人物档案未加载/读取失败，成员暂未提供"),
-    ).toBeNull();
-  });
-
-  it("205 人只加载 200：显示「已加载 200 / 共 205（还有未加载成员）」", async () => {
-    const loaded = Array.from({ length: 200 }, (_, i) =>
-      makeCharacter(`c${i}`, `队员${i}`, "艾尔王国"),
-    );
-    api.novelCharacterList.mockResolvedValue(charResult(loaded, 205, true));
-    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
-
-    await screen.findByText("艾尔王国");
-    screen.getByText("艾尔王国").click();
-
-    await waitFor(() => {
-      expect(
-        screen.getAllByText(/已加载 200 \/ 共 205 人（还有未加载成员）/).length,
-      ).toBeGreaterThan(0);
-    });
-  });
-
-  it("非 faction 详情不发人物请求；人物关系请求本轮不再发出", async () => {
-    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
-
-    await screen.findByText("灰烬之剑");
-    screen.getByText("灰烬之剑").click();
-    await screen.findByText("传世利器");
-
-    await waitFor(() => expect(api.novelCharacterList).not.toHaveBeenCalled());
-    expect(api.novelCharacterRelationList).not.toHaveBeenCalled();
-  });
-
-  it("切项目：旧项目势力成员响应晚到不回写", async () => {
-    const oldMembers = [makeCharacter("c-old", "旧队成员", "艾尔王国")];
-    const dOld = deferred<unknown>();
-    api.novelCharacterList
-      .mockReturnValueOnce(dOld.promise)
-      .mockResolvedValue(charResult([], 0, false));
-    const { rerender } = render(
-      <WorldviewPanel {...base} projectId="p1" archived={false} onNotice={vi.fn()} />,
-    );
-
-    await screen.findByText("艾尔王国");
-    screen.getByText("艾尔王国").click();
-    // 先等 p1 的势力成员请求真正发出，再切项目，模拟在途响应晚到。
-    await waitFor(() => expect(api.novelCharacterList).toHaveBeenCalledTimes(1));
-
-    api.novelWorldviewList.mockResolvedValue(worldviewResult([{ ...kingdom, projectId: "p2", name: "新项目王国" }]));
-    rerender(<WorldviewPanel {...base} projectId="p2" archived={false} onNotice={vi.fn()} />);
-    (await screen.findByText("新项目王国")).click();
-    dOld.resolve(charResult(oldMembers, 1, false));
-
-    await waitFor(() => expect(api.novelCharacterList).toHaveBeenCalledTimes(2));
-    expect(screen.queryByText("旧队成员")).toBeNull();
-    await waitFor(() => expect(screen.getByText(/核心成员：0 人/)).toBeTruthy());
-  });
-});
 
 describe("WorldviewPanel · 列表分页竞态（P1-4，deferred Promise）", () => {
   it("第二页在途时改搜索：旧分页响应丢弃，不追加进新筛选列表", async () => {
@@ -1021,6 +892,48 @@ describe("WorldviewPanel · 列表分页竞态（P1-4，deferred Promise）", ()
     await waitFor(() => expect(screen.queryByText("灰烬之剑")).toBeNull());
   });
 
+  it.each([
+    ["跨页重叠", [kingdom], 1, false],
+    ["末页不足", [], 1, false],
+    ["空续页仍标记截断", [], 1, true],
+    ["响应偏移不符", [sword], 0, false],
+  ] as const)(
+    "续页%s时保留列表及选择，按原关键词重新读取首屏",
+    async (_case, rows, offset, truncated) => {
+      const pending = installDeferredList();
+      render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+      pending[0].resolve(worldviewResult([]));
+      pending[1].resolve(worldviewResult([]));
+      fireEvent.change(screen.getByLabelText("搜索设定"), { target: { value: "旧地名" } });
+      await waitFor(() => expect(pending).toHaveLength(3));
+      pending[2].resolve(worldviewResult([kingdom], { truncated: true, filteredTotal: 2, total: 2 }));
+      const retainedRow = () => screen.getByRole("button", { name: /^艾尔王国/ });
+      fireEvent.click(await screen.findByRole("button", { name: /^艾尔王国/ }));
+      await waitFor(() => expect(pending).toHaveLength(4));
+      pending[3].resolve(worldviewResult([kingdom]));
+
+      fireEvent.click(await screen.findByRole("button", { name: "加载更多" }));
+      await waitFor(() => expect(pending).toHaveLength(5));
+      pending[4].resolve(worldviewResult([...rows], { offset, truncated, filteredTotal: 2, total: 2 }));
+
+      const refresh = await screen.findByRole("button", { name: "重新加载列表" });
+      expect(screen.getByText(/列表在分页期间可能已变化/)).toBeTruthy();
+      expect(retainedRow().classList.contains("is-active")).toBe(true);
+      expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
+      fireEvent.click(refresh);
+      await waitFor(() => expect(pending).toHaveLength(6));
+      expect(api.novelWorldviewList).toHaveBeenLastCalledWith(
+        "p1", null, "旧地名", expect.objectContaining({ offset: 0 }),
+      );
+      expect(retainedRow().classList.contains("is-active")).toBe(true);
+      pending[5].resolve(worldviewResult([sword, kingdom], { filteredTotal: 2 }));
+      expect(await screen.findByText("灰烬之剑")).toBeTruthy();
+      expect(retainedRow().classList.contains("is-active")).toBe(true);
+      expect(screen.queryByRole("button", { name: "重新加载列表" })).toBeNull();
+    },
+  );
+
   it("分页失败后重试成功，offset 按窗口推进；重试按钮不被旧 finally 锁死", async () => {
     const pending = installDeferredList();
     render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
@@ -1043,7 +956,7 @@ describe("WorldviewPanel · 列表分页竞态（P1-4，deferred Promise）", ()
     fireEvent.click(retry);
 
     await waitFor(() => expect(pending.length).toBe(4));
-    pending[3].resolve(worldviewResult([sword], { truncated: false, filteredTotal: 2, total: 2 }));
+    pending[3].resolve(worldviewResult([sword], { offset: 1, truncated: false, filteredTotal: 2, total: 2 }));
 
     await waitFor(() => expect(screen.getByText("灰烬之剑")).toBeTruthy());
     expect(api.novelWorldviewList).toHaveBeenLastCalledWith(

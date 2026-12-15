@@ -45,6 +45,8 @@ mod manuscript_action_tests;
 mod manuscript_tests;
 #[path = "cli_novel_overview_tests.rs"]
 mod overview_tests;
+#[path = "cli_novel_chapter_goal_tests.rs"]
+mod chapter_goal_tests;
 #[path = "cli_novel_process_tests.rs"]
 mod process_tests;
 #[path = "cli_novel_relation_delete_tests.rs"]

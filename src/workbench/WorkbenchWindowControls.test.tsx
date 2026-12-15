@@ -133,7 +133,7 @@ describe("WorkbenchWindowControls · 关闭状态由协调器驱动", () => {
     const closeBtn = screen.getByRole("button", { name: "关闭工作台" }) as HTMLButtonElement;
     expect(closeBtn.disabled).toBe(true);
     expect(closeBtn.getAttribute("aria-busy")).toBe("true");
-    expect(closeBtn.getAttribute("title")).toBe("正在保存并关闭工作台");
+    expect(closeBtn.getAttribute("data-tip")).toBe("正在保存并关闭工作台");
   });
 
   it("retrying-close：仍在关闭中，不得因为 close IPC 已返回而解锁", () => {
@@ -162,7 +162,7 @@ describe("WorkbenchWindowControls · 关闭状态由协调器驱动", () => {
     const closeBtn = screen.getByRole("button", { name: "关闭工作台" }) as HTMLButtonElement;
     expect(closeBtn.disabled).toBe(true);
     expect(closeBtn.getAttribute("aria-busy")).toBeNull();
-    expect(closeBtn.getAttribute("title")).toBe("关闭工作台");
+    expect(closeBtn.getAttribute("data-tip")).toBe("关闭工作台");
   });
 
   it("重复点击只产生一次关闭请求", () => {
@@ -203,7 +203,7 @@ describe("WorkbenchWindowControls · 关闭状态由协调器驱动", () => {
     );
     closeBtn = screen.getByRole("button", { name: "关闭工作台" }) as HTMLButtonElement;
     expect(closeBtn.disabled).toBe(false);
-    expect(closeBtn.getAttribute("title")).toContain("正文尚未保存");
+    expect(closeBtn.getAttribute("data-tip")).toContain("正文尚未保存");
 
     fireEvent.click(closeBtn);
     expect(onRequestClose).toHaveBeenCalledTimes(1);
@@ -228,7 +228,7 @@ describe("WorkbenchWindowControls · 关闭状态由协调器驱动", () => {
 
     const closeBtn = screen.getByRole("button", { name: "关闭工作台" }) as HTMLButtonElement;
     expect(closeBtn.disabled).toBe(false);
-    expect(closeBtn.getAttribute("title")).toContain("IPC 断连");
+    expect(closeBtn.getAttribute("data-tip")).toContain("IPC 断连");
   });
 
   it("Alt+F4 触发的关闭状态也会同步到标题栏", () => {
@@ -250,7 +250,7 @@ describe("WorkbenchWindowControls · 关闭状态由协调器驱动", () => {
     );
     const closeBtn = screen.getByRole("button", { name: "关闭工作台" }) as HTMLButtonElement;
     expect(closeBtn.disabled).toBe(true);
-    expect(closeBtn.getAttribute("title")).toBe("正在保存并关闭工作台");
+    expect(closeBtn.getAttribute("data-tip")).toBe("正在保存并关闭工作台");
   });
 });
 
@@ -267,7 +267,7 @@ describe("WorkbenchWindowControls · 关闭链路就绪状态（P0 2026-11-22）
 
     const closeBtn = screen.getByRole("button", { name: "关闭工作台" }) as HTMLButtonElement;
     expect(closeBtn.disabled).toBe(true);
-    expect(closeBtn.getAttribute("title")).toBe("关闭保护初始化中，请稍候…");
+    expect(closeBtn.getAttribute("data-tip")).toBe("关闭保护初始化中，请稍候…");
 
     fireEvent.click(closeBtn);
     expect(onRequestClose).not.toHaveBeenCalled();
@@ -309,7 +309,7 @@ describe("WorkbenchWindowControls · 关闭链路就绪状态（P0 2026-11-22）
 
     const closeBtn = screen.getByRole("button", { name: "关闭工作台" }) as HTMLButtonElement;
     expect(closeBtn.disabled).toBe(true);
-    expect(closeBtn.getAttribute("title")).toContain("工作台关闭保护未启用");
+    expect(closeBtn.getAttribute("data-tip")).toContain("工作台关闭保护未启用");
     fireEvent.click(closeBtn);
     expect(onRequestClose).not.toHaveBeenCalled();
   });
@@ -329,8 +329,8 @@ describe("WorkbenchWindowControls · 关闭链路就绪状态（P0 2026-11-22）
 
     const closeBtn = screen.getByRole("button", { name: "关闭工作台" }) as HTMLButtonElement;
     expect(closeBtn.disabled).toBe(false);
-    expect(closeBtn.getAttribute("title")).toContain("app-exit-blocked");
-    expect(closeBtn.getAttribute("title")).toContain("点击重试");
+    expect(closeBtn.getAttribute("data-tip")).toContain("app-exit-blocked");
+    expect(closeBtn.getAttribute("data-tip")).toContain("点击重试");
     fireEvent.click(closeBtn);
     expect(onRetrySetup).toHaveBeenCalledTimes(1);
     expect(onRequestClose).not.toHaveBeenCalled();
@@ -361,7 +361,7 @@ describe("WorkbenchWindowControls · 关闭链路就绪状态（P0 2026-11-22）
     let closeBtn = screen.getByRole("button", { name: "关闭工作台" }) as HTMLButtonElement;
     expect(closeBtn.disabled).toBe(true);
     expect(closeBtn.getAttribute("aria-busy")).toBe("true");
-    expect(closeBtn.getAttribute("title")).toBe("正在保存并退出应用…");
+    expect(closeBtn.getAttribute("data-tip")).toBe("正在保存并退出应用…");
 
     // 退出被取消（app-exit-blocked）：外壳把 quitBusy 复位，按钮恢复可重试。
     view.rerender(
@@ -400,5 +400,69 @@ describe("WorkbenchWindowControls · 关闭链路就绪状态（P0 2026-11-22）
     );
     fireEvent.click(screen.getByRole("button", { name: "关闭工作台" }));
     expect(onRequestClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("WorkbenchWindowControls · 贴边为胶囊（P0-3）", () => {
+  it("点击请求主窗落位成胶囊，成功后最小化本窗口让位", async () => {
+    const win = fakeWindow();
+    const onDockCapsule = vi.fn(async () => {});
+    render(<WorkbenchWindowControls window={win} onDockCapsule={onDockCapsule} />);
+
+    const button = screen.getByRole("button", { name: "贴边为胶囊" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+
+    await act(async () => {
+      fireEvent.click(button);
+    });
+
+    expect(onDockCapsule).toHaveBeenCalledTimes(1);
+    // 让位而不是关闭：胶囊在主窗贴边后，工作台随时可还原
+    expect(win.minimize).toHaveBeenCalledTimes(1);
+    expect((screen.getByRole("button", { name: "贴边为胶囊" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+  });
+
+  it("请求失败：按钮恢复可点，提示里带真实原因（不静默吞掉）", async () => {
+    const win = fakeWindow();
+    const onDockCapsule = vi.fn(async () => {
+      throw new Error("胶囊宿主尚未就绪");
+    });
+    render(<WorkbenchWindowControls window={win} onDockCapsule={onDockCapsule} />);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "贴边为胶囊" }));
+    });
+
+    const button = screen.getByRole("button", { name: "贴边为胶囊" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute("data-tip")).toContain("胶囊宿主尚未就绪");
+    expect(win.minimize).not.toHaveBeenCalled();
+  });
+
+  it("在途期间按钮禁用，重复点击不会重复请求", async () => {
+    let resolveDock: (() => void) | null = null;
+    const onDockCapsule = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveDock = resolve;
+        }),
+    );
+    render(<WorkbenchWindowControls window={fakeWindow()} onDockCapsule={onDockCapsule} />);
+
+    const button = screen.getByRole("button", { name: "贴边为胶囊" }) as HTMLButtonElement;
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(onDockCapsule).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveDock?.();
+      await Promise.resolve();
+    });
+    expect(button.disabled).toBe(false);
   });
 });

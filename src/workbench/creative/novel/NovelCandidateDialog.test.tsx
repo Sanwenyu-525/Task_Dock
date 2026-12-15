@@ -101,6 +101,37 @@ it("立项失败后按已保存的版本重试，不重复保存样稿", async (
   expect(api.adopt.mock.calls[0]).toEqual(api.adopt.mock.calls[1]);
 });
 
+it("后续调研笔记页失败后可原页重试，空页只提示返回并保留已有选择", async () => {
+  const first = Array.from({ length: 13 }, (_, index) => ({
+    id: `research-${index + 1}`, title: `调研记录 ${index + 1}`, excerpt: "",
+  }));
+  api.list.mockResolvedValueOnce(first)
+    .mockRejectedValueOnce(new Error("暂时无法读取调研笔记"))
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce(first.slice(0, 12));
+  api.invoke.mockResolvedValue({ title: "调研记录 1", content: "保留这条调研关联。" });
+
+  await show();
+  fireEvent.click(screen.getByText("选择调研笔记"));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "调研记录 1" }));
+  expect(await screen.findByRole("button", { name: "移除关联 调研记录 1" })).toBeTruthy();
+  click("下一页");
+  expect(await screen.findByText("暂时无法读取调研笔记")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "移除关联 调研记录 1" })).toBeTruthy();
+
+  click("重试");
+  expect(await screen.findByText("本页已没有匹配的调研笔记，可返回上一页。")).toBeTruthy();
+  expect(screen.queryByText(/在笔记中使用「同类作品与读者观察」模板/)).toBeNull();
+  expect(screen.getByRole("button", { name: "移除关联 调研记录 1" })).toBeTruthy();
+  expect(api.list.mock.calls.map(([options]) => options.offset)).toEqual([0, 12, 12]);
+
+  click("上一页");
+  expect(await screen.findByRole("checkbox", { name: "调研记录 1" })).toHaveProperty("checked", true);
+  expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0, limit: 13 }));
+  click("保存试写");
+  await waitFor(() => expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ researchNoteIds: ["research-1"] })));
+});
+
 it("可就地展开调研笔记完整原文，收起时保留未保存的样稿和决定", async () => {
   const content = `${"同类作品的背景摘记。".repeat(22)}\n\n调研结论：重复使用时间能力会削弱人物选择。`;
   api.get.mockResolvedValue({ ...base, researchNoteIds: ["research"] });

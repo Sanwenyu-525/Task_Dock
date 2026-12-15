@@ -1,0 +1,197 @@
+/* 责任功能域：components/ui 公共组件（组件共置样式，随组件 chunk 加载）
+   职责：分区卡 `GroupBoardSection` 的两种堆叠方式、标题行、行卡与空态
+   作用域：只作用于 `.group-board-*`，不写裸根布局，不覆盖全局组件选择器
+   相邻关系：卡面 / 圆角 / 边缘来自全局 `.surface-card` 与 `--card-*` Token；
+   下沉底与行卡底色只在这里引用 `--surface-sunken` / `--card-face`，不新增基类
+   层归属：组件层（晚于 styles-ui、早于页面层；不进窗口入口契约） */
+
+.group-board-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+/* 下沉底：凹槽面 + 1px 描边；白卡面变体直接用全局 `.surface-card`。 */
+.group-board-section--sunken {
+  border-radius: var(--radius-card);
+  background: var(--surface-sunken);
+  box-shadow: 0 0 0 1px var(--border-subtle);
+}
+
+.group-board-section-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-3);
+}
+
+/* 卡内只留一条标题分隔线；折叠时内容不渲染，隐藏这条线避免残线贴边。 */
+.group-board-section-head::after {
+  content: "";
+  position: absolute;
+  inset-inline: calc(var(--space-3) + var(--space-1));
+  inset-block-end: -1px;
+  block-size: 1px;
+  background: var(--border-subtle);
+  pointer-events: none;
+}
+
+.group-board-section.is-collapsed .group-board-section-head::after {
+  display: none;
+}
+
+.group-board-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--space-2) 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.group-board-section-chevron {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+}
+
+.group-board-section-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+}
+
+.group-board-section-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.group-board-section-count {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.group-board-section-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+}
+
+.group-board-section-body {
+  min-width: 0;
+  padding: var(--space-3);
+}
+
+.group-board-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 行卡：白卡面变体是透明底 + 描边；下沉底变体换成白卡面浮起。 */
+.group-board-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--card-pad-y) var(--card-pad-x);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: transparent;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.group-board-section--sunken .group-board-row {
+  background: var(--card-face);
+}
+
+.group-board-row:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.group-board-row-leading {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.group-board-row-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.group-board-row-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.group-board-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.group-board-row-subtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+}
+
+.group-board-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+}
+
+.group-board-section-empty {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
+}

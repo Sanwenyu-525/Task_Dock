@@ -7,6 +7,7 @@ import { ArrowUpRight, Check, RefreshCw, TriangleAlert } from "lucide-react";
 import type { KeyboardEvent, RefObject } from "react";
 import type { PasteTarget } from "../../lib/bridge";
 import { fileBaseName } from "../../lib/clipboardUi";
+import Spinner from "../ui/Spinner";
 import { radioTabIndex } from "../ui/radioGroup";
 import TargetIcon from "./TargetIcon";
 import type { BusyKind } from "./PastePanel.helpers";
@@ -56,7 +57,7 @@ export default function PastePanelTargetList({
       <div className="clip-block-head">
         <span>目标窗口</span>
         <button className="btn sm" onClick={onRefresh} disabled={busy === "refresh" || running}>
-          {busy === "refresh" ? <RefreshCw size={11} className="spin" /> : <RefreshCw size={11} />} 刷新
+          {busy === "refresh" ? <Spinner size={11} /> : <RefreshCw size={11} />} 刷新
         </button>
       </div>
       {targetsError && (
@@ -131,7 +132,7 @@ export default function PastePanelTargetList({
                   aria-label={`跳转到该窗口：${t.title || "无标题窗口"}`}
                 >
                   {isJumping ? (
-                    <RefreshCw size={12} className="spin" />
+                    <Spinner size={12} />
                   ) : (
                     <ArrowUpRight size={12} />
                   )}

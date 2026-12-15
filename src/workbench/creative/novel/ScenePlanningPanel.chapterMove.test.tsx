@@ -19,6 +19,7 @@ let scenes: typeof source[];
 let revision: number | undefined;
 let rejectNext: boolean;
 let failRefresh: boolean;
+let staleRefresh: boolean;
 const detail = () => within(screen.getByRole("region", { name: "场景详情" }));
 const open = () => detail().getByRole<HTMLButtonElement>("button", { name: "移动到其他章节" });
 const dialog = () => within(screen.getByRole("dialog", { name: "移动场景" }));
@@ -32,10 +33,12 @@ beforeEach(() => {
   revision = 4;
   rejectNext = false;
   failRefresh = false;
+  staleRefresh = false;
   ipc.mockImplementation(async (name, args) => {
     switch (name) {
       case "novel_scene_planning_snapshot":
         if (failRefresh && revision !== 4) throw new Error("无法读取快照");
+        if (staleRefresh && revision !== 4) return { scenes: [source, sibling], links: [link], sceneRevision: 4 };
         return { scenes, links: [link], sceneRevision: revision };
       case "novel_chapter_list":
         return { chapters: chapters.slice(args.offset, args.offset + args.limit), volumes, truncated: chapters.length > args.offset + args.limit,
@@ -134,6 +137,33 @@ it("移章已提交而回读失败时保留确认后的章节与场景，只重�
   failRefresh = false;
   fireEvent.click(screen.getByRole("button", { name: "重新加载场景" }));
   await waitFor(() => expect(open().disabled).toBe(false));
+  expect(moves()).toHaveLength(1);
+});
+
+it("移章回读到旧快照时，目录按回执替换归属；追上版本后往返两章不重复", async () => {
+  staleRefresh = true;
+  render(<ScenePlanningPanel {...props} />);
+  await enter();
+  pick("第二卷 / 第十二章 渡口");
+  fireEvent.click(confirm());
+  const visibleSceneIds = () => Array.from(document.querySelectorAll("[data-scene-tree-id]"),
+    row => row.getAttribute("data-scene-tree-id"));
+  const chapterRow = (id: string) => document.querySelector<HTMLButtonElement>(`[data-chapter-tree-id="${id}"]`)!;
+
+  await screen.findByText(/场景或关联已变化/);
+  expect(visibleSceneIds()).toEqual([sibling.id, source.id]);
+  expect(document.querySelector('[data-scene-tree-id="s"][aria-current="true"]')).toBeTruthy();
+  expect(screen.getByText("共 2 章 · 2 个场景")).toBeTruthy();
+  expect(open().disabled).toBe(true);
+
+  staleRefresh = false;
+  fireEvent.click(screen.getByRole("button", { name: "重新读取场景" }));
+  await waitFor(() => expect(open().disabled).toBe(false));
+  fireEvent.click(chapterRow(first.id));
+  await screen.findByTestId("scene-empty");
+  expect(visibleSceneIds()).toEqual([]);
+  fireEvent.click(chapterRow(last.id));
+  expect(visibleSceneIds()).toEqual([sibling.id, source.id]);
   expect(moves()).toHaveLength(1);
 });
 

@@ -9,17 +9,8 @@
 //!   删除计划必须经 ConfirmDialog 明确影响面（最后一个计划的保护在后端）。
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Archive,
-  ArchiveRestore,
-  ArrowRight,
-  Flag,
-  LayoutDashboard,
-  Loader2,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRight, Flag, LayoutDashboard, Pencil, Plus, Trash2 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { formatLocalizedDate } from "../../i18n/format";
 import { ConfirmDialog, EmptyState } from "../ui";
 import {
@@ -196,7 +187,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
 
       {plansLoading && plans.length === 0 ? (
         <div className="planning-loading" role="status">
-          <Loader2 size={14} className="spin" aria-hidden="true" /> 加载计划…
+          <Spinner size={14} aria-hidden="true" /> 加载计划…
         </div>
       ) : (
         <div className="planning-overview-layout">
@@ -240,7 +231,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
                 <p className="planning-side-empty">当前项目还没有可用计划。</p>
               ) : milestonesLoading && activeMilestones.length === 0 ? (
                 <p className="planning-side-empty">
-                  <Loader2 size={12} className="spin" aria-hidden="true" /> 加载里程碑…
+                  <Spinner size={12} aria-hidden="true" /> 加载里程碑…
                 </p>
               ) : activeMilestones.length === 0 ? (
                 <button className="planning-side-add" onClick={onOpenMilestones}>
@@ -450,7 +441,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
                       onClick={() => void loadMoreActivity(null)}
                     >
                       {activityLoading ? (
-                        <Loader2 size={12} className="spin" aria-hidden="true" />
+                        <Spinner size={12} aria-hidden="true" />
                       ) : null}
                       加载更早记录
                     </button>

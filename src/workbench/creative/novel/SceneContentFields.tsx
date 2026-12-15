@@ -9,7 +9,7 @@ export function SceneContentFields({ draft, setDraft, disabled, preconditionsErr
   preconditionsError?: string;
 }) {
   return (
-    <section className="novel-scb-card" aria-label="场景内容">
+    <section className="novel-scb-card novel-scb-content-card" aria-label="场景内容">
       <header className="novel-scb-card-head">
         <h3 className="novel-scb-card-title">
           <FileText size={14} /> 场景内容

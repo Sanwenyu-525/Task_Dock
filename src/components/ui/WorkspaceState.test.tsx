@@ -47,9 +47,19 @@ describe("WorkspaceState", () => {
     expect(node.getAttribute("aria-busy")).toBeNull();
   });
 
-  it("加载中标记 aria-busy", () => {
-    render(<WorkspaceState kind="loading" title="正在读取卷章…" />);
+  it("加载中标记 aria-busy 并画出加载环，静止状态不画", () => {
+    const { container, rerender } = render(<WorkspaceState kind="loading" title="正在读取卷章…" />);
     expect(screen.getByRole("status").getAttribute("aria-busy")).toBe("true");
+    expect(container.querySelector(".ws-state__spinner .ui-spinner")).not.toBeNull();
+
+    rerender(<WorkspaceState kind="refreshing" density="inline" title="正在刷新" />);
+    expect(container.querySelector(".ws-state__spinner .ui-spinner")).not.toBeNull();
+
+    // 空数据/失败：静止语义，不允许出现旋转指示
+    rerender(<WorkspaceState kind="no-data" title="还没有章节" />);
+    expect(container.querySelector(".ui-spinner")).toBeNull();
+    rerender(<WorkspaceState kind="error" title="读取失败" />);
+    expect(container.querySelector(".ui-spinner")).toBeNull();
   });
 
   it("未接入不渲染任何业务按钮，且与空数据区分", () => {

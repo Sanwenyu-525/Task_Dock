@@ -1,0 +1,49 @@
+/* 写作工作台：正文/场景复用的相邻对象导航。 */
+.novel-adjacent-stepper {
+  display: inline-flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+
+.novel-adjacent-stepper-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  column-gap: var(--space-1);
+  min-width: var(--btn-height-sm);
+  min-height: calc(var(--btn-height-sm) - 2px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.novel-adjacent-stepper-button[data-labeled="true"] {
+  padding-inline: var(--space-2);
+}
+
+.novel-adjacent-stepper-button + .novel-adjacent-stepper-button {
+  border-inline-start: 1px solid var(--border-subtle);
+}
+
+.novel-adjacent-stepper-button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.novel-adjacent-stepper-button:disabled {
+  color: var(--text-tertiary);
+  opacity: 0.55;
+  cursor: default;
+}
+
+.novel-adjacent-stepper-button:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
+}

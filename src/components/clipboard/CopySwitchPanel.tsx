@@ -11,7 +11,8 @@
 //! - 不自动选择第一个窗口。目标列表只在挂载时读取一次 + 手动刷新，无常驻轮询。
 //! 视觉全部复用既有 `.clip-detail*` / `.clip-target-*` 类，不新增 CSS。
 
-import { ArrowLeft, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
+import { ArrowLeft, RefreshCw, TriangleAlert } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type { ClipboardItem } from "../../lib/bridge";
 import { kindLabel, objectHint } from "../../lib/clipboardUi";
 import { useClipboardCopySwitch } from "../../hooks/useClipboardCopySwitch";
@@ -94,7 +95,7 @@ export default function CopySwitchPanel({
             onClick={() => void refresh()}
             disabled={loadingTargets || busyAny}
           >
-            <RefreshCw size={11} className={loadingTargets ? "spin" : undefined} /> 刷新
+            {loadingTargets ? <Spinner size={11} /> : <RefreshCw size={11} />} 刷新
           </button>
         </div>
 
@@ -135,7 +136,7 @@ export default function CopySwitchPanel({
 
         {phase === "pasting" && (
           <div className="clip-hint" role="status">
-            <Loader2 size={12} className="spin" /> 正在切换到目标窗口并发送一次 Ctrl+V…
+            <Spinner size={12} /> 正在切换到目标窗口并发送一次 Ctrl+V…
           </div>
         )}
 
@@ -151,7 +152,7 @@ export default function CopySwitchPanel({
             </span>
             {feedback.kind === "focus-failed" && (
               <button className="btn sm" onClick={() => void retryFocus()} disabled={retrying || busy}>
-                {retrying ? <RefreshCw size={11} className="spin" /> : <RefreshCw size={11} />} 仅重试切换
+                {retrying ? <Spinner size={11} /> : <RefreshCw size={11} />} 仅重试切换
               </button>
             )}
           </div>

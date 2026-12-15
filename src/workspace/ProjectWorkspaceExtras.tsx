@@ -7,7 +7,8 @@
 //! - 归档项目：读取允许，新增/解除按后端 fail-closed 规则禁用。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link2, Loader2, RefreshCw } from "lucide-react";
+import { Link2, RefreshCw } from "lucide-react";
+import Spinner from "../components/ui/Spinner";
 
 import { ConfirmDialog, SearchField, Select } from "../components/ui";
 import {
@@ -109,7 +110,7 @@ export function ProjectProgressCard({
       <div className="ws-card-head">
         <h3>项目进度</h3>
         <span className="ws-card-actions">
-          {loading && <Loader2 size={12} className="ws-spin" aria-hidden="true" />}
+          {loading && <Spinner size={12} aria-hidden="true" />}
           <button
             type="button"
             className="ws-btn ws-btn-quiet"
@@ -456,7 +457,7 @@ export function ProjectResourcesCard({
             </>
           )}
           <button type="button" className="ws-btn ws-btn-primary" disabled={saving} onClick={() => void add()}>
-            {saving ? <Loader2 size={13} className="ws-spin" aria-hidden="true" /> : <Link2 size={13} aria-hidden="true" />}
+            {saving ? <Spinner size={13} aria-hidden="true" /> : <Link2 size={13} aria-hidden="true" />}
             关联
           </button>
         </div>

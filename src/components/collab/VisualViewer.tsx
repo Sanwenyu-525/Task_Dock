@@ -7,15 +7,8 @@
 //! 所有内容来自结构化 `sourceContent`，不执行 HTML/JS；高亮/编辑均走 IPC。
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-  ArrowLeftRight,
-  ChevronLeft,
-  Download,
-  History,
-  Loader2,
-  Pencil,
-  Eye,
-} from "lucide-react";
+import { ArrowLeftRight, ChevronLeft, Download, History, Pencil, Eye } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { EmptyState, StatusBadge } from "../ui";
 import {
   collabVisualCompare,
@@ -325,7 +318,7 @@ export default function VisualViewer({
             </div>
           ) : null}
           <div className="collab-version-list">
-            {versionsLoading && !versions.length ? <Loader2 size={16} className="spin" /> : null}
+            {versionsLoading && !versions.length ? <Spinner size={16} /> : null}
             {versions.map((v) => (
               <div key={v.id} className="collab-version-row">
                 <span className="collab-version-tag">v{v.version}</span>

@@ -4,6 +4,7 @@ import { AlertTriangle, Plus, Settings2 } from "lucide-react";
 import { useLocale } from "../../../hooks/useLocale";
 import type { GroupPresentation } from "../../../lib/contracts/models/grouping";
 import { groupColorClass, groupIcon } from "../../../grouping/visuals";
+import { RAIL_UNGROUPED_KEY, railDropAttrs } from "../railDrop";
 import type { BrowserScope } from "./browserModel";
 
 const UngroupedIcon = groupIcon("inbox");
@@ -17,12 +18,14 @@ interface Props {
   onManage: () => void;
   onCreate: () => void;
   onRefresh: () => void;
+  /** 网址卡片正在被拖动：分区项显示「可放置」态；只有分区吃网址卡片。 */
+  dragActive: boolean;
   isDropTarget: (groupId: string | null) => boolean;
 }
 
 export default function BrowserGroupNavigation({
   groups, scope, ungroupedCount, loadError, onScopeChange, onManage, onCreate, onRefresh,
-  isDropTarget,
+  dragActive, isDropTarget,
 }: Props) {
   const { t } = useLocale();
   const isGroupScope = typeof scope === "object";
@@ -59,10 +62,11 @@ export default function BrowserGroupNavigation({
               key={group.id}
               type="button"
               className={`browser-rail-group${active ? " is-active" : ""}${
-                isDropTarget(group.id) ? " is-drop-target" : ""
-              }`}
+                dragActive ? " is-drop-available" : ""
+              }${isDropTarget(group.id) ? " is-drop-target" : ""}`}
               aria-pressed={active}
               aria-label={t("browser.group.viewAria", { name: group.name })}
+              {...railDropAttrs("website-group", group.id)}
               onClick={() => onScopeChange({ kind: "group", groupId: group.id })}
               data-browser-group={group.id}
             >
@@ -80,10 +84,11 @@ export default function BrowserGroupNavigation({
           <button
             type="button"
             className={`browser-rail-group${isGroupScope && currentGroupId === null ? " is-active" : ""}${
-              isDropTarget(null) ? " is-drop-target" : ""
-            }`}
+              dragActive ? " is-drop-available" : ""
+            }${isDropTarget(null) ? " is-drop-target" : ""}`}
             aria-pressed={isGroupScope && currentGroupId === null}
             onClick={() => onScopeChange({ kind: "group", groupId: null })}
+            {...railDropAttrs("website-group", RAIL_UNGROUPED_KEY)}
             data-browser-group={"none"}
           >
             <span className="browser-group-dot is-neutral">

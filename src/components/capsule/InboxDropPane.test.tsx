@@ -2441,7 +2441,7 @@ describe("InboxDropPane 重试失败项（W4）", () => {
     const busy = await screen.findByText("正在读取拖入内容…");
     const busyRow = busy.closest(".cap-drop-notice") as HTMLElement;
     expect(busyRow.getAttribute("data-drag-notice")).toBe("busy");
-    expect(busyRow.querySelector(".spin")).toBeTruthy();
+    expect(busyRow.querySelector(".ui-spinner")).toBeTruthy();
     expect(screen.queryByText("读取文件失败")).toBeNull();
     expect(container.querySelector('[data-drag-notice="error"]')).toBeNull();
 

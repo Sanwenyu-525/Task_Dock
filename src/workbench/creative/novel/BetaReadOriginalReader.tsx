@@ -49,7 +49,10 @@ function OriginalChapterReader({ projectId, roundId, chapters, initialReadingCha
   const [page, setPage] = useState(Math.floor(initialIndex / CHAPTER_PAGE_SIZE));
   const searchId = useId();
   const query = normalizeChapterSearch(search);
-  const matching = query ? chapters.filter(row => matchesChapterSearch(row.chapterTitle, query)
+  // 裸数字也可查本批稿内序号；不覆盖同一数字命中的原章号或卷名。
+  const ordinal = /^\d+$/.test(query) ? Number(query) : null;
+  const matching = query ? chapters.filter(row => row.position + 1 === ordinal
+    || matchesChapterSearch(row.chapterTitle, query)
     || matchesChapterSearch(row.volumeTitle || "未分卷", query)) : chapters;
   const pageCount = Math.max(1, Math.ceil(matching.length / CHAPTER_PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
@@ -58,14 +61,14 @@ function OriginalChapterReader({ projectId, roundId, chapters, initialReadingCha
   if (!targetId) return <p className="novel-meta">没有可读取的交付章节，请返回本次导出记录核对清单。</p>;
   return <>
     <Field label="搜索交付原稿章节" htmlFor={searchId}><input id={searchId} type="search" className="novel-input" value={search}
-      placeholder="输入卷名、章号或章名" onChange={event => { setSearch(event.target.value); setPage(0); }} /></Field>
+      placeholder="输入卷名、章号、章名或稿内序号" onChange={event => { setSearch(event.target.value); setPage(0); }} /></Field>
     <p className="novel-meta">{query ? `匹配 ${matching.length} / 本批 ${chapters.length} 章` : `本批共 ${chapters.length} 章`}；筛选或翻页保留当前阅读的原稿。</p>
     <Field label="交付原稿章节"><Select ariaLabel="交付原稿章节"
       value={visible.some(row => row.chapterId === targetId) ? targetId : ""} block onChange={setSelectedId}
       disabled={!matching.length} placeholder="选择本页章节"
       options={visible.map(row => ({ value: row.chapterId,
         label: `稿内第 ${row.position + 1} 项 · ${row.volumeTitle || "未分卷"} / ${row.chapterTitle} · v${row.revisionNo}` }))} /></Field>
-    {!matching.length && <p>没有匹配的交付章节，请换个卷名、章号或章名。</p>}
+    {!matching.length && <p>没有匹配的交付章节，请换个卷名、章号、章名或稿内序号。</p>}
     {pageCount > 1 && <div className="novel-beta-read-actions">
       <span>第 {currentPage + 1} / {pageCount} 页</span>
       <button type="button" className="novel-btn-ghost" disabled={!currentPage}

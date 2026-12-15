@@ -38,6 +38,17 @@ vi.mock("../../lib/bridge", () => ({
   applyWindowRadius: async () => true,
 }));
 
+vi.mock("../../lib/workbenchNav", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/workbenchNav")>();
+  // 完整界面已迁到 workspace 窗口：胶囊轨道的「工作台」按钮改走真实导航事务，
+  // 不再切停靠形态（`docked-full` 已退役）。这里拦成 spy 以便断言。
+  // 路线 C：页面槽位（文件工作区 / 手机互传 / 工作空间）走 `openWorkbench({tab})`。
+  return {
+    ...actual,
+    openWorkbench: vi.fn(async () => ({ ok: true } as never)),
+    openWorkbenchHome: vi.fn(async () => ({ ok: true } as never)),
+  };
+});
 vi.mock("./TasksLite", () => ({ default: () => <div>tasks-lite</div> }));
 vi.mock("./InboxLite", () => ({ default: () => <div>inbox-lite</div> }));
 vi.mock("./AgentsLite", () => ({ default: () => <div>agents-lite</div> }));
@@ -48,6 +59,7 @@ vi.mock("../focus/FocusCapsuleBadge", () => ({ default: () => null }));
 
 import CapsuleDock from "./CapsuleDock";
 import { CATEGORY_LABELS } from "./CapsuleRail";
+import { openWorkbench, openWorkbenchHome } from "../../lib/workbenchNav";
 import { useEdgeSnapStore } from "../../store/useEdgeSnapStore";
 import { useCapsuleStore } from "../../store/useCapsuleStore";
 import { useTasksStore } from "../../store/useTasksStore";
@@ -118,10 +130,17 @@ function mount(phase: "docked-hidden" | "docked-revealed" = "docked-revealed") {
   return render(<CapsuleDock />);
 }
 
-/** 轨道分类按钮的悬停文案（就是分类名），按渲染顺序。 */
+/** 轨道分类槽位的悬停文案（就是分类名），按渲染顺序。 */
 function categoryTips(container: HTMLElement): string[] {
-  return Array.from(container.querySelectorAll<HTMLElement>(".cap-nav .cap-btn:not(.cap-direct)")).map(
-    (el) => el.dataset.tip ?? "",
+  return Array.from(
+    container.querySelectorAll<HTMLElement>('.cap-nav .cap-btn[data-slot="category"]'),
+  ).map((el) => el.dataset.tip ?? "");
+}
+
+/** 轨道槽位 id，按渲染顺序（含「更多」槽的 `more`）。 */
+function slotIds(container: HTMLElement): string[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(".cap-nav .cap-btn")).map(
+    (el) => el.dataset.slotId ?? el.dataset.slot ?? "",
   );
 }
 
@@ -131,11 +150,14 @@ const CAPSULE_IDS = entriesForSurface("capsule").map((entry) => entry.id);
 beforeEach(() => {
   reveal.mockReset();
   collapse.mockReset();
+  vi.mocked(openWorkbench).mockClear();
+  vi.mocked(openWorkbenchHome).mockClear();
   useCapsuleStore.setState({ active: "tasks" });
   useTasksStore.setState({ stats: null });
   useAgentsStore.setState({ snapshot: null, snapshotError: null });
   useCaptureStore.setState({ inboxCount: 0, inboxCountLoaded: false });
-  useLayout(CAPSULE_IDS);
+  // 默认产品态：胶囊可见入口 = 注册中心默认可见集合（7 个槽位，无溢出）。
+  useLayout(defaultVisibleIds("capsule"));
 });
 
 afterEach(() => {
@@ -146,8 +168,19 @@ afterEach(() => {
 
 describe("C1 · 注册中心与胶囊入口集合一致", () => {
   it("胶囊面入口唯一，默认可见与默认顺序同源", () => {
-    expect(CAPSULE_IDS).toEqual(["agents", "tasks", "inbox", "clipboard", "apps", "roadmap", "workspace"]);
-    expect(defaultVisibleIds("capsule")).toEqual(CAPSULE_IDS);
+    expect(CAPSULE_IDS).toEqual([
+      "agents",
+      "tasks",
+      "inbox",
+      "clipboard",
+      "apps",
+      "roadmap",
+      "files",
+      "mobile",
+      "workspace",
+    ]);
+    // 路线 C：槽位上限 7，默认让「工作空间」让位给文件工作区/手机互传（仍可在设置里打开）
+    expect(defaultVisibleIds("capsule")).toEqual(["agents", "tasks", "inbox", "clipboard", "apps", "roadmap", "files", "mobile"]);
     // 注册中心里没有任何「只在胶囊出现但没被 entriesForSurface 收录」的孤儿入口
     const declared = NAV_ENTRIES.filter((entry) => entry.surfaces.includes("capsule")).map(
       (entry) => entry.id,
@@ -156,42 +189,67 @@ describe("C1 · 注册中心与胶囊入口集合一致", () => {
   });
 
   /**
-   * P0-01（2026-11-13）：工作空间入口必须**不占用分类组长度**。
-   *
-   * 轨道是 Win32 区域裁剪窗口：7 个 36px 控件塞进同一个居中纵列会把两端推进
-   * 肩部收窄区（内容 375 / 外框 446，端点 ±187.5 处厚度仅 ~13.7px），
-   * Agent 球与形态出口都会被裁掉一角。工作空间入口因此作为 26px 次级按钮
-   * 落在底部 `.cap-quick`，分类组保持 5 个 36px 控件。
+   * 路线 C（2026-12-14）：所有入口合并成**同一条 36px 槽位序列**，每个槽位都是
+   * 一个面板（页面直达通道已于同日删除，见 `lib/capsuleSlots.ts` 头注释）。
+   * 顺序完全由用户配置决定，不再有「分类组 + 直达组」两段式排布。
    */
-  it("工作空间直接入口位于底部快捷区，不占用分类组长度", () => {
+  it("所有槽位共用同一条 36px 序列，顺序即配置顺序", () => {
     const { container } = mount("docked-hidden");
-    expect(container.querySelectorAll(".cap-nav .cap-btn").length).toBe(5);
+    expect(slotIds(container)).toEqual([
+      "tasks",
+      "inbox",
+      "clipboard",
+      "apps",
+      "roadmap",
+      "files",
+      "mobile",
+    ]);
+    // 折叠态翼片只有 56px 厚：5 字分类用 2 字紧凑文案，手机互传用「手机」
+    expect(categoryTips(container)).toEqual([
+      "任务",
+      "收集箱",
+      "剪贴板",
+      "应用",
+      "规划",
+      "文件",
+      "手机",
+    ]);
+    // 底部快捷区只剩两个 26px 动作；旧的 26px 直达按钮（.cap-direct）已退役
     const quick = container.querySelector(".cap-quick") as HTMLElement;
-    expect(quick).toBeTruthy();
-    const direct = container.querySelector(".cap-direct") as HTMLButtonElement;
-    expect(direct).toBeTruthy();
-    expect(quick.contains(direct)).toBe(true);
-    expect(direct.getAttribute("aria-label")).toBe("工作空间");
-    // 快捷区：工作空间 + 完整面板 + 极简标签，三个按钮同一 26px 命中区
-    expect(quick.querySelectorAll("button").length).toBe(3);
-    expect(direct.className).toContain("cap-quick-btn");
-  });
-
-  it("隐藏工作空间入口后快捷区回流，其余入口与分类组不受影响", () => {
-    useLayout(CAPSULE_IDS.filter((id) => id !== "workspace"));
-    const { container } = mount("docked-hidden");
+    expect(quick.querySelectorAll("button").length).toBe(2);
     expect(container.querySelector(".cap-direct")).toBeNull();
-    expect(container.querySelectorAll(".cap-quick button").length).toBe(2);
-    expect(container.querySelectorAll(".cap-nav .cap-btn").length).toBe(5);
   });
 
-  it("每个胶囊入口都有分类身份或直接入口标记，且分类身份不重复（一人一个面板）", () => {
-    const direct = CAPSULE_IDS.filter((id) => navEntry(id)!.directCapsule);
-    expect(direct).toEqual(["workspace"]);
-    const categorized = CAPSULE_IDS.filter((id) => !navEntry(id)!.directCapsule);
-    const categories = categorized.map((id) => navEntry(id)!.capsuleCategory);
+  it("隐藏其中一个分类后同序列回流，其余槽位顺序不变", () => {
+    useLayout(["agents", "tasks", "inbox", "clipboard", "apps", "roadmap", "mobile"]);
+    const { container } = mount("docked-hidden");
+    expect(slotIds(container)).toEqual([
+      "tasks",
+      "inbox",
+      "clipboard",
+      "apps",
+      "roadmap",
+      "mobile",
+    ]);
+    expect(categoryTips(container)).toEqual(["任务", "收集箱", "剪贴板", "应用", "规划", "手机"]);
+  });
+
+  it("每个胶囊入口都有分类身份，且分类身份不重复（一人一个面板）", () => {
+    // 2026-12-14：胶囊里没有「直达页面」的槽位了，全部走面板
+    const categories = CAPSULE_IDS.map((id) => navEntry(id)!.capsuleCategory);
     expect(categories.every(Boolean)).toBe(true);
     expect(new Set(categories).size).toBe(categories.length);
+    expect(categories).toEqual([
+      "agents",
+      "tasks",
+      "inbox",
+      "clipboard",
+      "apps",
+      "roadmap",
+      "files",
+      "mobile",
+      "workspace",
+    ]);
     // 逻辑 Tab 归属与分类身份一致，避免「入口叫 A、面板开 B」
     expect(navEntry("tasks")!.tabs).toEqual(["tasks"]);
     expect(navEntry("inbox")!.tabs).toEqual(["inbox"]);
@@ -200,12 +258,16 @@ describe("C1 · 注册中心与胶囊入口集合一致", () => {
     expect(navEntry("roadmap")!.tabs).toEqual(["roadmap"]);
     expect(navEntry("agents")!.tabs).toEqual(["agents"]);
     expect(navEntry("workspace")!.tabs).toEqual(["workspace"]);
+    expect(navEntry("files")!.tabs).toEqual(["files"]);
+    expect(navEntry("mobile")!.tabs).toEqual(["mobile"]);
   });
 
   it("每个分类都能打开对应面板（新增分类必须同时补面板映射）", () => {
-    const categories = CAPSULE_IDS
-      .filter((id) => !navEntry(id)!.directCapsule)
-      .map((id) => navEntry(id)!.capsuleCategory!) as CapsuleCategory[];
+    // 全部入口都打开：工作空间默认不上轨，不铺满布局它会因「不可见分类」被跳过
+    useLayout([...CAPSULE_IDS]);
+    const categories = CAPSULE_IDS.map(
+      (id) => navEntry(id)!.capsuleCategory!,
+    ) as CapsuleCategory[];
     for (const category of categories) {
       cleanup();
       useCapsuleStore.setState({ active: category });
@@ -224,9 +286,17 @@ describe("C1 · Agent 状态球是全局入口，不是分类页签", () => {
     const { container } = mount();
     expect(container.querySelector(".cap-orb")).toBeTruthy();
     expect(container.querySelector(".cap-nav .cap-orb")).toBeNull();
-    expect(container.querySelectorAll(".cap-nav .cap-btn").length).toBe(5);
+    expect(container.querySelectorAll(".cap-nav .cap-btn").length).toBe(7);
     // 分类里没有「Agent」按钮：Agent 只经状态球直达
-    expect(categoryTips(container)).toEqual(["任务", "收集箱", "剪贴板", "应用", "规划中心"]);
+    expect(categoryTips(container)).toEqual([
+      "任务",
+      "收集箱",
+      "剪贴板",
+      "应用",
+      "规划中心",
+      "文件工作区",
+      "手机互传",
+    ]);
     expect(categoryTips(container)).not.toContain(CATEGORY_LABELS.agents);
   });
 
@@ -234,7 +304,7 @@ describe("C1 · Agent 状态球是全局入口，不是分类页签", () => {
     useCapsuleStore.setState({ active: "agents" });
     const { container } = mount();
     expect(container.querySelector(".cap-orb")!.getAttribute("aria-pressed")).toBe("true");
-    for (const btn of container.querySelectorAll(".cap-nav .cap-btn")) {
+    for (const btn of container.querySelectorAll('.cap-nav .cap-btn[data-slot="category"]')) {
       expect(btn.getAttribute("aria-pressed")).toBe("false");
     }
   });
@@ -308,7 +378,7 @@ describe("C1 · 隐藏 / 排序后不出现空白面板与死入口", () => {
     );
   });
 
-  it("全部隐藏：请求收起面板，轨道仍保留「切换为完整面板」作为恢复路径（不死锁）", () => {
+  it("全部隐藏：请求收起面板，轨道仍保留「打开完整工作台」作为恢复路径（不死锁）", () => {
     const formSwitch = vi.fn();
     useEdgeSnapStore.setState({ formSwitch });
     useLayout([]);
@@ -317,11 +387,13 @@ describe("C1 · 隐藏 / 排序后不出现空白面板与死入口", () => {
     expect(container.querySelectorAll(".cap-nav .cap-btn").length).toBe(0);
     // 展开态下没有可用入口 → 收起，而不是显示一个没有入口的面板
     expect(collapse).toHaveBeenCalled();
-    // 轨道本身仍是可用控件：形态切换按钮不依赖导航配置
+    // 轨道本身仍是可用控件：形态按钮不依赖导航配置
     const form = container.querySelector(".cap-form") as HTMLButtonElement | null;
     expect(form).toBeTruthy();
     act(() => form!.click());
-    expect(formSwitch).toHaveBeenCalledWith("full");
+    // 完整面板停靠已退役：按钮打开 workspace 的完整工作台，不再切停靠形态
+    expect(vi.mocked(openWorkbenchHome)).toHaveBeenCalled();
+    expect(formSwitch).not.toHaveBeenCalled();
   });
 
   it("折叠态与展开态都不渲染空面板容器（面板只在有分类时可挂载）", () => {
@@ -361,7 +433,7 @@ describe("C1 · 排序与显隐持久化，两套配置互不影响", () => {
 
     const stored = useSettingsStore.getState().settings![NAV_LAYOUT_SETTING_KEY] as NavLayoutConfig;
     expect(stored.capsule).not.toContain("apps");
-    expect(stored.capsule).toEqual(["agents", "tasks", "inbox", "clipboard", "roadmap", "workspace"]);
+    expect(stored.capsule).toEqual(["agents", "tasks", "inbox", "clipboard", "roadmap", "files", "mobile", "workspace"]);
     // 完整面板一栏完全未被触碰
     expect(stored.left).toEqual(layout([...CAPSULE_IDS]).left);
     expect(stored.version).toBe(NAV_LAYOUT_VERSION);
@@ -383,6 +455,8 @@ describe("C1 · 排序与显隐持久化，两套配置互不影响", () => {
       "clipboard",
       "apps",
       "roadmap",
+      "files",
+      "mobile",
       "workspace",
     ]);
     expect(stored.left).toEqual(layout([...CAPSULE_IDS]).left);
@@ -396,7 +470,14 @@ describe("C1 · 排序与显隐持久化，两套配置互不影响", () => {
     });
     cleanup();
     const { container } = mount();
-    expect(categoryTips(container)).toEqual(["收集箱", "任务", "剪贴板", "应用", "规划中心"]);
+    expect(categoryTips(container)).toEqual([
+      "收集箱",
+      "任务",
+      "剪贴板",
+      "应用",
+      "规划中心",
+      "文件工作区",
+    ]);
   });
 
   it("隐藏完整面板入口不影响胶囊入口集合", async () => {
@@ -419,5 +500,98 @@ describe("C1 · 排序与显隐持久化，两套配置互不影响", () => {
     const selected = selectNavigationLayout(useSettingsStore.getState().settings);
     expect(selected.capsule).toEqual((stored as NavLayoutConfig).capsule);
     expect(selected.left).toEqual((stored as NavLayoutConfig).left);
+  });
+});
+
+describe("C2 · 路线 C：槽位溢出与「更多」面板", () => {
+  it("超过槽位上限：前 6 个上轨，其余进「更多」，点开后列出溢出入口", async () => {
+    // 9 个可见入口（把工作空间也打开）→ 6 个槽位 + 「更多」(2)
+    useLayout([...CAPSULE_IDS]);
+    const { container } = mount("docked-revealed");
+    expect(slotIds(container)).toEqual([
+      "tasks",
+      "inbox",
+      "clipboard",
+      "apps",
+      "roadmap",
+      "files",
+      "more",
+    ]);
+    const more = container.querySelector(".cap-more") as HTMLButtonElement;
+    expect(more.getAttribute("aria-label")).toContain("2");
+
+    await act(async () => {
+      more.click();
+    });
+    const panel = container.querySelector(".capsule-panel")!;
+    expect(panel.getAttribute("aria-label")).toBe("更多入口");
+    expect(
+      Array.from(panel.querySelectorAll(".cap-more-item")).map((el) => el.textContent),
+    ).toEqual(["手机互传", "工作空间"]);
+  });
+
+  it("溢出列表里点入口：切到该入口的面板，并关闭溢出视图", async () => {
+    useLayout([...CAPSULE_IDS]);
+    const { container } = mount("docked-revealed");
+    await act(async () => {
+      (container.querySelector(".cap-more") as HTMLButtonElement).click();
+    });
+    const first = container.querySelector(".cap-more-item") as HTMLButtonElement;
+    await act(async () => {
+      first.click();
+    });
+    // 溢出入口同样是面板：不跳窗口，直接把面板切过去
+    expect(vi.mocked(openWorkbench)).not.toHaveBeenCalled();
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe(
+      "手机互传面板",
+    );
+  });
+
+  it("展开态再次点击「更多」= 关闭面板（复现：旧实现只把 moreOpen 置回，面板切回分类像没关掉）", async () => {
+    useLayout([...CAPSULE_IDS]);
+    const { container } = mount("docked-revealed");
+    const more = () => container.querySelector(".cap-more") as HTMLButtonElement;
+    collapse.mockClear();
+
+    await act(async () => {
+      more().click();
+    });
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe("更多入口");
+    expect(more().getAttribute("aria-expanded")).toBe("true");
+    expect(more().getAttribute("aria-label")).toBe("关闭更多入口面板");
+
+    await act(async () => {
+      more().click();
+    });
+    // 收起面板 = 走既有的 closePanel → collapse，而不是留下一个分类面板
+    expect(collapse).toHaveBeenCalledTimes(1);
+    expect(more().getAttribute("aria-expanded")).toBe("false");
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe("任务面板");
+  });
+
+  it("折叠态点「更多」先展开面板：翼片上放不下溢出列表", async () => {
+    useLayout([...CAPSULE_IDS]);
+    const { container } = mount("docked-hidden");
+    await act(async () => {
+      (container.querySelector(".cap-more") as HTMLButtonElement).click();
+    });
+    expect(reveal).toHaveBeenCalled();
+  });
+
+  it("文件工作区 / 手机互传点一下都是开面板，不把用户甩到别的窗口", async () => {
+    const { container } = mount("docked-revealed");
+    await act(async () => {
+      (container.querySelector('[data-slot-id="files"]') as HTMLButtonElement).click();
+    });
+    expect(vi.mocked(openWorkbench)).not.toHaveBeenCalled();
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe("文件工作区面板");
+
+    await act(async () => {
+      (container.querySelector('[data-slot-id="mobile"]') as HTMLButtonElement).click();
+    });
+    expect(vi.mocked(openWorkbench)).not.toHaveBeenCalled();
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe("手机互传面板");
+    // 首页入口只属于底部「工作台」按钮
+    expect(vi.mocked(openWorkbenchHome)).not.toHaveBeenCalled();
   });
 });

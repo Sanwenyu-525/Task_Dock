@@ -7,7 +7,8 @@
 //! - IPC 只经本目录 `./ipc.ts` 的包装（内部走 `creativeInvoke`）。
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Plus, Pencil, Trash2, Flag, Activity } from "lucide-react";
+import { Plus, Pencil, Trash2, Flag, Activity } from "lucide-react";
+import Spinner from "../../../components/ui/Spinner";
 
 import type { CreativeModuleProps } from "../types";
 import { errorMessage } from "../../../lib/errors";
@@ -256,7 +257,7 @@ export default function MilestonesPanel({ projectId, archived }: CreativeModuleP
 
       {loading ? (
         <div className="ws-state" data-tone="muted">
-          <Loader2 size={12} className="ws-spin" /> 正在读取阶段与进度…
+          <Spinner size={12} /> 正在读取阶段与进度…
         </div>
       ) : (
         <>
@@ -307,7 +308,7 @@ export default function MilestonesPanel({ projectId, archived }: CreativeModuleP
                 disabled={archived || applying}
                 onClick={() => void applyTemplate()}
               >
-                {applying ? <Loader2 size={12} className="ws-spin" /> : <Plus size={12} />}
+                {applying ? <Spinner size={12} /> : <Plus size={12} />}
                 应用模板
               </button>
             </div>
@@ -396,7 +397,7 @@ export default function MilestonesPanel({ projectId, archived }: CreativeModuleP
                     disabled={saving}
                     onClick={() => void saveDraft()}
                   >
-                    {saving ? <Loader2 size={12} className="ws-spin" /> : null} 保存
+                    {saving ? <Spinner size={12} /> : null} 保存
                   </button>
                   <button type="button" className="ws-btn" onClick={() => setDraft(null)}>
                     取消

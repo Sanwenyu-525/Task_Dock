@@ -508,16 +508,6 @@
   color: var(--text-tertiary);
 }
 
-.notes-spin {
-  animation: notes-spin 0.9s linear infinite;
-}
-
-@keyframes notes-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* 窄内容区（按 `.wb-content` 容器宽度判断，不按窗口视口）：上下布局，
    列表限高独立滚动，编辑器占据剩余空间；编辑器头动作组允许落到第二行。 */
 @container wb-content (max-width: 719px) {
@@ -548,10 +538,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .notes-spin {
-    animation: none;
-  }
-
   .notes-item {
     transition: none;
   }

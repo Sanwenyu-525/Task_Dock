@@ -13,7 +13,8 @@
 //! - 关闭时广播变更事件，让设置分区刷新状态与设备列表。
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, Loader2, XCircle } from "lucide-react";
+import { CheckCircle2, XCircle } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import {
   applyMode,
   mobileSyncCancelPairing,
@@ -358,7 +359,7 @@ export default function MobilePairingDialog() {
       ) : phase === "starting" || phase === "loading" ? (
         <div className="mobile-sync-pair">
           <span className="mobile-sync-starting">
-            <Loader2 size={14} className="spin" aria-hidden="true" />
+            <Spinner size={14} aria-hidden="true" />
             {phase === "starting"
               ? t("settings.mobileSync.serviceStarting")
               : t("settings.mobileSync.statusStarting")}

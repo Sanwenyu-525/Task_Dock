@@ -48,14 +48,10 @@ describe("导航注册中心", () => {
         expect(["left", "capsule"]).toContain(surface);
       }
       if (entry.surfaces.includes("capsule")) {
-        // P0-01（2026-11-13）：工作空间这类直接入口打开独立窗口，不参与分类页签，
-        // 因此没有 capsuleCategory 是合法状态；但必须有可读名称（提示/aria）。
-        if (entry.directCapsule) {
-          expect(entry.capsuleCategory).toBeUndefined();
-          expect(entry.label || entry.labelKey).toBeTruthy();
-        } else {
-          expect(entry.capsuleCategory).toBeTruthy();
-        }
+        // 2026-12-14：胶囊里每个槽位都是一个面板，因此胶囊入口**必须**声明分类身份
+        // （原先「肩部直达」的 directCapsule 通道已删除，不再有例外）。
+        expect(entry.capsuleCategory).toBeTruthy();
+        expect(entry.label || entry.labelKey).toBeTruthy();
       }
     }
   });

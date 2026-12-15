@@ -6,7 +6,8 @@
 import { useEffect, useState } from "react";
 import type { StoreApi } from "zustand";
 import { useStore } from "zustand";
-import { Link2, Loader2 } from "lucide-react";
+import { Link2 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type { ShelfBatchLinkReport } from "../../lib/contracts/models";
 import { errorMessage } from "../../lib/errors";
 import type { ShelfState } from "../../store/useShelfStore";
@@ -142,7 +143,7 @@ export default function ShelfBatchLinkDialog({
             onClick={() => void submit()}
             disabled={busy || !targetId}
           >
-            {busy ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Link2 size={14} aria-hidden="true" />}
+            {busy ? <Spinner size={14} aria-hidden="true" /> : <Link2 size={14} aria-hidden="true" />}
             关联 {ids.length} 项
           </button>
           <button type="button" className="btn" onClick={onClose} disabled={busy}>

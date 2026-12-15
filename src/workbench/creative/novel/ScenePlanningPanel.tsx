@@ -8,7 +8,7 @@
 //! 章节结构进度条、完成度百分比、主题/重点描写等本地无字段，统一标「暂未提供」，
 //! 不编造数字、不放假色块与进度条。
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   FileText,
@@ -674,6 +674,7 @@ function SceneAside({
   availability,
   sceneIndex,
   sceneCount,
+  onOpenLinks,
 }: {
   selected: NovelScenePlan | null;
   links: SceneLinkDraft[];
@@ -689,6 +690,7 @@ function SceneAside({
   availability: SceneAuxAvailability;
   sceneIndex: number;
   sceneCount: number;
+  onOpenLinks?: () => void;
 }) {
   function itemsFor(type: SceneLinkDraft["entityType"], getName: (id: string) => string | undefined) {
     return links.filter(link => link.entityType === type).map(({ entityId }) => {
@@ -730,6 +732,7 @@ function SceneAside({
     },
   ];
 
+  const visibleGroups = groups.filter(group => !group.available || group.items.length > 0);
   const updated = selected ? formatSceneTime(selected.updatedAt) : null;
   const orderLabel =
     selected && sceneCount > 0 ? `第 ${sceneIndex + 1} / 共 ${sceneCount} 个场景` : null;
@@ -770,7 +773,20 @@ function SceneAside({
             <Link2 size={14} /> 关联
           </h3>
         </header>
-        {groups.map(group => <SceneLinkedObjectGroup key={group.type} group={group} savedLinks={savedLinks}
+        {visibleGroups.length === 0 ? (
+          selected ? (
+            <WorkspaceState
+              kind="no-data"
+              density="inline"
+              title="尚无关联"
+              action={onOpenLinks && <button type="button" className="novel-btn-ghost" onClick={onOpenLinks}>管理关联</button>}
+            />
+          ) : (
+            // 还没保存场景时没有可管理的关联：用一句说明，不渲染「缺少前置」
+            // 这类系统徽章，避免把正常的编辑前置条件显示成异常。
+            <p className="novel-scb-aside-empty">保存场景后可添加关联；保存后可在「关联」页签维护人物、地点与剧情线。</p>
+          )
+        ) : visibleGroups.map(group => <SceneLinkedObjectGroup key={group.type} group={group} savedLinks={savedLinks}
           navigateTo={navigateTo} navigationBlocked={navigationBlocked} />)}
       </section>
     </div>
@@ -800,8 +816,24 @@ function ScenePlanningContent({
   const linksError = null;
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"fields" | "links">("fields");
+  const mainRef = useRef<HTMLElement>(null);
+  const railRef = useRef<HTMLElement>(null);
+  const railTitleRef = useRef<HTMLHeadingElement>(null);
+  function openLinks() {
+    setTab("links");
+    mainRef.current?.querySelector<HTMLButtonElement>('[role="tab"][data-section-tab-id="links"]')?.focus();
+  }
   const navigation = useScenePlanningNavigation({ projectId, data, editor, navigationRequest, onNavigationConsumed,
     navigateTo, onNotice, reveal: () => { setQuery(""); setTab("fields"); } });
+  function jumpTo(target: HTMLElement | null | undefined) {
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }
+  function returnToSceneList() {
+    // 筛选或分页可能隐藏当前场景；不修改目录状态，回到可见的标题。
+    const current = railRef.current?.querySelector<HTMLButtonElement>('[data-scene-tree-id][aria-current="true"]');
+    jumpTo(current && !current.disabled ? current : railTitleRef.current);
+  }
   const chapterScenes = useMemo(() => sceneChapterScenes({ scenes: editor.scenes, links: data.links }, chapterId), [editor.scenes, data.links, chapterId]);
   const chapterOptions = useMemo(() => buildTimelineChapterOptions(data.chapters, data.volumes)
     .map(item => ({ value: item.id, label: item.label })), [data.chapters, data.volumes]);
@@ -987,9 +1019,9 @@ function ScenePlanningContent({
           />
         ) : (
           <div className="novel-scb-layout">
-            <aside className="novel-scb-rail" aria-label="章节与场景列表">
+            <aside ref={railRef} className="novel-scb-rail" aria-label="章节与场景列表">
               <div className="novel-scb-rail-head">
-                <span className="novel-scb-rail-title"><BookOpen size={14} /> 章节列表</span>
+                <h2 ref={railTitleRef} className="novel-scb-rail-title" tabIndex={-1}><BookOpen size={14} aria-hidden="true" /> 章节列表</h2>
                 <button
                   type="button"
                   className="novel-btn"
@@ -999,7 +1031,15 @@ function ScenePlanningContent({
                   <Plus size={13} /> 新建
                 </button>
               </div>
-              <ObjectResearchHistory projectId={projectId} targetKind="scene" navigateTo={navigateTo} />
+              {(selected || creating) && (
+                <button type="button" className="novel-btn-ghost novel-scb-narrow-jump"
+                  onClick={() => jumpTo(navigation.titleRef.current)}>
+                  查看场景详情
+                </button>
+              )}
+              <div className="novel-scb-rail-research">
+                <ObjectResearchHistory projectId={projectId} targetKind="scene" navigateTo={navigateTo} />
+              </div>
               <SearchField
                 value={query}
                 onChange={setQuery}
@@ -1009,7 +1049,7 @@ function ScenePlanningContent({
               />
               <div className="novel-scb-count">
                 <span>
-                  共 {data.chapters.length} 章 · {data.scenes.length} 个场景
+                  共 {data.chapters.length} 章 · {editor.scenes.length} 个场景
                 </span>
               </div>
               {data.auxErrors.volumes !== null && (
@@ -1022,18 +1062,21 @@ function ScenePlanningContent({
                   hint="章节仍可正常切换；恢复后按真实分卷展示。"
                 />
               )}
-              <Field label="选择章节">
-                <NovelChapterPicker
-                  ariaLabel="场景所属章节"
-                  value={chapterId}
-                  options={chapterOptions}
-                  disabled={saving}
-                  placeholder={data.auxErrors.chapters ? "章节列表暂不可用" : undefined}
-                  onChange={(id) => selectChapter(id)}
-                />
-              </Field>
+              <div className="novel-scb-anchor">
+                <Field label="快速定位章节">
+                  <NovelChapterPicker
+                    ariaLabel="场景所属章节"
+                    value={chapterId}
+                    options={chapterOptions}
+                    disabled={saving}
+                    placeholder={data.auxErrors.chapters ? "章节列表暂不可用" : undefined}
+                    onChange={(id) => selectChapter(id)}
+                  />
+                </Field>
+                <p className="novel-scb-anchor-hint">长目录可先在这里跳转；下方章节目录仍是主入口，两者保持同步。</p>
+              </div>
               <p className="novel-muted">
-                切换章节不会改写正文；章节已写内容：{chapter?.wordCount ?? 0} 字。
+                切换章节不会改写正文。
               </p>
               <ScenePlanningTree
                 revealRequestId={navigation.activeLocation?.requestId}
@@ -1055,25 +1098,65 @@ function ScenePlanningContent({
               />
             </aside>
 
-            <section className="novel-scb-main" aria-label="场景详情" data-scene-id={selectedId ?? undefined}>
+            <section ref={mainRef} className="novel-scb-main" aria-label="场景详情" data-scene-id={selectedId ?? undefined}>
               {!selected && !creating ? (
-                <EmptyState
-                  size="lg"
-                  icon={<FileText size={22} />}
-                  title={data.scenes.length === 0 ? "还没有任何场景" : "本章还没有场景规划"}
-                  hint="可以直接写正文；场景是可选拆解，不会复制或覆盖正文。新建场景后，可在「关联」里挂人物、剧情线、大纲 Beat 与时间事件。"
-                  action={
-                    <button
-                      type="button"
-                      className="novel-btn"
-                      disabled={editor.blocked || saving}
-                      onClick={startCreate}
-                    >
-                      新建场景
-                    </button>
-                  }
-                  testId="scene-empty"
-                />
+                <div className="novel-scb-empty">
+                  <EmptyState
+                    size="lg"
+                    className="novel-scb-empty-state"
+                    icon={<FileText size={22} />}
+                    title={data.scenes.length === 0 ? "还没有任何场景" : "本章还没有场景规划"}
+                    hint={
+                      archived
+                        ? "项目已归档，此处仅供查看。"
+                        : data.scenes.length === 0
+                        ? "可以直接写正文；场景是可选拆解层，不会复制或覆盖正文。需要拆节奏时再建场景，不写场景也能完成章节。"
+                        : "可以直接写正文；这一章还没有拆场景。新建后可在「关联」里挂人物、剧情线、大纲 Beat 与时间事件。"
+                    }
+                    action={!archived && (
+                      <button
+                        type="button"
+                        className="novel-btn"
+                        disabled={editor.blocked || saving}
+                        onClick={startCreate}
+                      >
+                        新建场景
+                      </button>
+                    )}
+                    testId="scene-empty"
+                  >
+                    {!archived && data.scenes.length === 0 && (
+                      <div className="novel-scb-empty-guide">
+                        <p className="novel-scb-empty-guide-title">场景规划从这里开始</p>
+                        <ol className="novel-scb-empty-steps" aria-label="场景规划步骤">
+                          <li>
+                            <span className="novel-scb-step-no" aria-hidden="true">1</span>
+                            <span>确认要拆解的章节（上方目录随时可切换）</span>
+                          </li>
+                          <li>
+                            <span className="novel-scb-step-no" aria-hidden="true">2</span>
+                            <span>创建场景，起一个能识别场次的名字</span>
+                          </li>
+                          <li>
+                            <span className="novel-scb-step-no" aria-hidden="true">3</span>
+                            <span>填写场景目标、冲突与结局</span>
+                          </li>
+                          <li>
+                            <span className="novel-scb-step-no" aria-hidden="true">4</span>
+                            <span>关联人物、地点与剧情线</span>
+                          </li>
+                          <li>
+                            <span className="novel-scb-step-no" aria-hidden="true">5</span>
+                            <span>按场景顺序组织本章，再回正文写作</span>
+                          </li>
+                        </ol>
+                        <p className="novel-scb-empty-note">
+                          场景只承载规划信息；人物、剧情线、大纲 Beat 和时间事件都来自各自模块的真实数据。
+                        </p>
+                      </div>
+                    )}
+                  </EmptyState>
+                </div>
               ) : (
                 <>
                   <SceneDetailLocation editor={editor} data={data} navigation={navigation} chapterOptions={chapterOptions}
@@ -1081,32 +1164,35 @@ function ScenePlanningContent({
 
                   <section className="novel-scb-hero">
                     <div className="novel-scb-hero-main">
-                      <p className="novel-muted">{creating ? "新建场景" : "场景详情"}</p>
-                      <h2 className="novel-scb-hero-title" ref={navigation.titleRef} tabIndex={-1}>
-                        {creating ? "未命名场景" : selected?.title ?? "场景"}
-                      </h2>
-                      <div className="novel-scb-tags">
+                      {creating && <p className="novel-muted">新建场景</p>}
+                      <div className="novel-scb-hero-heading">
+                        <h2 className="novel-scb-hero-title" ref={navigation.titleRef} tabIndex={-1}>
+                          {creating ? "未命名场景" : selected?.title ?? "场景"}
+                        </h2>
                         <span className="novel-scb-tag is-accent">
                           {SCENE_STATUS_LABELS[draft.status]}
                         </span>
                       </div>
-                      <p className="novel-scb-hero-summary">
-                        {draft.summary.trim() || <Placeholder />}
-                      </p>
+                      {draft.summary.trim() && <p className="novel-scb-hero-summary">{draft.summary.trim()}</p>}
+                      <button type="button" className="novel-btn-ghost novel-scb-narrow-jump" onClick={returnToSceneList}>
+                        返回场景列表
+                      </button>
                     </div>
                   </section>
-                  {!creating && selected && <ObjectResearchControls projectId={projectId} targetKind="scene" targetId={selected.id}
-                    targetTitle={selected.title} disabled={archived || saving} onNotice={onNotice} />}
-                  <SectionTabs
-                    items={[
-                      { id: "fields" as const, label: "场景信息" },
-                      { id: "links" as const, label: "关联" },
-                    ]}
-                    activeId={tab}
-                    onChange={(id) => setTab(id)}
-                    aria-label="场景详情页签"
-                    idPrefix="scene"
-                  />
+                  <div className="novel-scb-detail-toolbar">
+                    <SectionTabs
+                      items={[
+                        { id: "fields" as const, label: "场景信息" },
+                        { id: "links" as const, label: "关联" },
+                      ]}
+                      activeId={tab}
+                      onChange={setTab}
+                      aria-label="场景详情页签"
+                      idPrefix="scene"
+                    />
+                    {!creating && selected && <ObjectResearchControls projectId={projectId} targetKind="scene" targetId={selected.id}
+                      targetTitle={selected.title} disabled={archived || saving} onNotice={onNotice} />}
+                  </div>
 
                   {saveError && (
                     <div className="novel-banner novel-banner-error" role="alert">
@@ -1214,6 +1300,7 @@ function ScenePlanningContent({
                 availability={availability}
                 sceneIndex={selectedIndex}
                 sceneCount={chapterScenes.length}
+                onOpenLinks={selected && !creating && !archived && tab !== "links" ? openLinks : undefined}
               />
               {selected && !creating && (
                 <div className="novel-scb-actions">

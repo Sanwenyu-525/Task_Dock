@@ -718,11 +718,15 @@ export function cursorNearTriggerStrip(
 
 /**
  * 停靠确认条件（磁吸释放判定）：
- * - candidate 相位 + 拖动已静默 settle；
- * - 且「光标已离开窗口」**或**「静默期后收到过 DOM 指针事件」。
- * 原生标题栏拖拽期间 WebView2 收不到任何 DOM 指针事件；一旦松手恢复
- * 事件流，domPointerAfterMove 即为 true——这是比「光标出窗」更可靠的
- * 松手信号（不要求用户松手后把鼠标移开）。
+ * - candidate 相位；
+ * - 拖动已静默 settle（或已收到原生「移动循环结束」= 松手）；
+ * - 且「光标已离开窗口」**或**「静默期后收到过 DOM 指针事件」**或**「已松手」。
+ *
+ * 三个松手信号按可靠性排序：`dragReleased`（原生 `WM_EXITSIZEMOVE`，见
+ * `drag_signal.rs`）> `domPointerAfterMove`（松手后指针事件恢复）> 光标出窗。
+ * 原生标题栏拖拽期间 WebView2 收不到任何 DOM 指针事件，而用户在窗口仍压在
+ * 边缘时原地松手、之后不再移动鼠标，前两条信号都不会出现——旧实现只能等
+ * `SNAP_CANDIDATE_TIMEOUT_MS` 超时回到 free，表现为「拖到边缘松手不吸附」。
  */
 export function shouldConfirmDock(
   phase: SnapPhase,
@@ -730,12 +734,13 @@ export function shouldConfirmDock(
   sinceLastMoveMs: number,
   cursorInsideWindow: boolean,
   domPointerAfterMove: boolean = false,
+  dragReleased: boolean = false,
 ): boolean {
   return (
     phase === "candidate" &&
     edge !== null &&
-    sinceLastMoveMs >= SNAP_DRAG_SETTLE_MS &&
-    (!cursorInsideWindow || domPointerAfterMove)
+    (dragReleased || sinceLastMoveMs >= SNAP_DRAG_SETTLE_MS) &&
+    (!cursorInsideWindow || domPointerAfterMove || dragReleased)
   );
 }
 

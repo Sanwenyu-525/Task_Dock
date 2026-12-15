@@ -26,13 +26,16 @@
 | [14-capture-and-quick-entry.md](14-capture-and-quick-entry.md) | 统一采集中心、拍照/相册/文件、语音速记、分享接收增强、系统快捷方式、前台自动同步与附件传送 | —（手机端专项） |
 | [15-workbench-entries.md](15-workbench-entries.md) | 工作台入口自定义：注册表、`workbench_entries` 配置、迁移与合并规则、管理页/全部功能页、两端隔离 | —（手机端专项） |
 | [16-dev-tools-network-review.md](16-dev-tools-network-review.md) | 开发者工具与 API 调试网络边界：威胁模型、禁止复用 `secure-http` 的理由、发送阻塞与准入清单 | —（手机端专项） |
+| [19-doc-scan-and-speech.md](19-doc-scan-and-speech.md) | 文档扫描（手动四角 + `setPolyToPoly` 透视校正）与语音转文字（系统 `SpeechRecognizer`）：坐标系、拒绝条件、能力矩阵、错误码 | —（手机端专项） |
+| [20-cast-streaming.md](20-cast-streaming.md) | 手机投屏 3A：手机推流 → 桌面窗口（`MediaProjection` 抓帧、TLS 帧协议、一次性票据、`mediaProjection` 前台服务、性能预算与降级） | —（手机端专项） |
+| [21-remote-actions.md](21-remote-actions.md) | 手机 → 桌面远程动作通道：`POST /v1/actions` 与状态查询、四个白名单动作、幂等、限流、审计、安全边界 | —（手机端专项） |
 | [design-refs/](design-refs/README.md) | 移动端视觉参照：用户选定的《开发效率中枢 · 蓝青专业版》概念稿（1122×1402） | 设计稿/参考图 |
 | [../MOBILE_STACK.md](../MOBILE_STACK.md) | 选型与共享边界**设计稿**（含未实现能力的规划，不是现状） | 选型报告 |
 | [../../apps/mobile/AGENTS.md](../../apps/mobile/AGENTS.md) | 本目录的开发红线与提交前自检 | 根 `AGENTS.md` |
 
 任务级验收报告在 `tmp/acceptance/mobile-app-skeleton/report.md`（`tmp/` 不入库）。
 
-## 当前状态（2026-11-12 更新）
+## 当前状态（2026-12-14 更新）
 
 > 更正（2026-11-12）：配对与同步自 2026-11-09 起已实现并真机验证；本节此前部分条目
 > 仍写「未实现」，以代码为事实源已更正。传输自 2026-11-12 起为 TLS-only（协议 v2）。
@@ -72,11 +75,13 @@
 - 收集箱：录入（`client_id` 幂等）、删除、一键转任务（单事务）、搜索
 - 设置：主题三态、通知权限状态与申请、测试通知、本地数据概览
 - 提醒：本地通知排期（上限 64）、启动对账、通知动作「完成 / 10 分钟后」、处理完收起通知
-- 数据：SQLite v5（WAL）、迁移事务化、`rev` 自增、`outbox` 同事务入队
+- 数据：SQLite（WAL）、迁移事务化、`rev` 自增、`outbox` 同事务入队；**当前 schema v13**
+  （2026-11-09 该基线为 v5，后续 v6–v13 见 [02-data-model.md](02-data-model.md)）
 - 传输安全（协议 v2）使用 TLS 和固定的证书 SPKI。2026-12-06 在 Windows 签名密钥隔离修复后，以原有证书完成了 Android 真机配对与文件传输。参见 [06-pairing.md](06-pairing.md) 和 [12-transport-security.md](12-transport-security.md)。
-- 自动化测试（2026-11-12 集成后）：`npm test`（vitest）**118 例**，覆盖协议/加密/客户端/
-  DB 迁移/同步编排（95）与小组件快照/深链白名单/分享载荷队列纯函数（23）；
-  `npm run typecheck` 通过。真机运行时仍待验证，见 [04-testing.md](04-testing.md)。
+- 自动化测试（**2026-12-14 实测**）：`npx tsc --noEmit` exit 0；`npx vitest run`
+  **107 文件 / 1201 例全过**（约 20–37s，视机器负载）。2026-11-12 集成时为 118 例，此后随
+  P1 加固（981 例）、采集增强（561→…）、四角校正、语音双模式、投屏票据解析与远程动作校验
+  累积到当前数字；真机运行时仍待验证，见 [04-testing.md](04-testing.md)。
 
 ### 已实现（本轮 UI 落地；真机走查结果见 2026-11-13 更正）
 
@@ -106,7 +111,11 @@
 | 系统分享接收（`ACTION_SEND` text/plain） | **已实现并在真机验证**（2026-11-12，vivo V2323A）：冷启动、运行中 `onNewIntent`、4500 字截断（DB 实测 4000）、确认后落收集箱均 PASS；取消空态与图片分享未执行。见 [09-share-receive.md](09-share-receive.md) |
 | 系统分享接收（图片 / 文件 / 多选，`SEND_MULTIPLE`） | **已实现**（2026-11-14）：流式复制到私有目录、9 项/50MB/200MB 上限、逐项失败隔离、签名去重，落地页为统一采集中心；真机实测结果见 `tmp/acceptance/mobile-efficiency/report.md`。见 [14-capture-and-quick-entry.md](14-capture-and-quick-entry.md) |
 | 统一采集中心（拍照 / 相册 / 文件 / 文本 / 语音） | **已实现**（2026-11-14）：私有目录 + `capture_stash` 暂存、单事务保存到收集箱/任务/笔记、`clientId` 幂等、附件与实体稳定关联；见 14 |
-| 语音速记 | **已实现**（2026-11-14）：本地 AAC 录制、计时、试听、取消清理；**无转写**（界面明示「尚未转写」），不调用云端识别 |
+| 语音速记 | **已实现**（2026-11-14）：本地 AAC 录制、计时、试听、取消清理。2026-12-14 起语音页为双模式：**录音保存**（保留音频，界面明示「尚未转写」）与**转成文字**（系统 `SpeechRecognizer`，见下行） |
+| 语音转文字 | **已实现（2026-12-14，代码层）**：`modules/speech-recognition`，Android 13+ 且装中文离线包时走 `createOnDeviceSpeechRecognizer` 纯离线，否则回退系统服务并在界面明示「经过系统语音服务」；与录音互斥（同一麦克风）。真机未验证，见 [19](19-doc-scan-and-speech.md) §2 |
+| 文档扫描：手动四角 + 透视校正 | **已实现（2026-12-14，代码层）**：编辑页第三模式，拖四角 → `TaskDockMedia.warpQuadAsync`（`Matrix.setPolyToPoly`）→ JPEG；拒绝退化/自交/过小选区，输出上限 12MP。自动边缘检测与 OCR 未实现。真机未验证，见 [19](19-doc-scan-and-speech.md) §1 |
+| 手机投屏（3A：手机推流 → 桌面窗口） | **已实现（2026-12-14，代码层）**：`modules/cast-stream` 的 `MediaProjection` 抓帧 → JPEG(q70, 长边≤1280, 5fps) → TLS 帧流（一次性票据 + SPKI 固定）→ 桌面「手机互传 → 手机投屏」显示；会话以 `mediaProjection` 类型前台服务运行，通知带「停止」。**同轮新增的唯一前台服务例外**（`AGENTS.md` §1.1）。真机未验证（无设备在位），见 [20](20-cast-streaming.md) |
+| 远程动作通道（S4.1：手机让桌面做事） | **已实现（2026-12-14，代码层）**：`POST /v1/actions` + `GET /v1/actions/{id}`，白名单只有 `workflow.run` / `workflow.cancel` / `scenario.launch` / `clipboard.push`；含参数校验、幂等键、每设备 20 次/分钟限流、`security_audit_log` 留痕。**动作记录只在内存**（桌面重启即丢），不做推送，手机轮询。真机未验证，见 [21](21-remote-actions.md) |
 | 系统快捷方式（长按图标） | **已实现**（2026-11-14）：4 个静态 shortcut + 跳板 Activity，冷/热启动统一入口；磁贴与通知常驻未做 |
 | 前台自动同步 / 待同步计数 / 失败退避 | **已实现**（2026-11-14）：回前台与本地写入后自动同步，单飞 + 8s 防抖 + 5min 最小间隔 + 30s–5min 退避；**仅前台**，后台同步仍未实现 |
 | 采集附件传送（独立生命周期） | **已实现**（2026-11-14）：`transfer_state` pending→uploading→sent/failed/skipped，复用 `/v1/files`；默认不自动传 |
@@ -227,3 +236,49 @@
   模拟器（960×1920/480 = 320dp）补验：取色 `#C8C6A0`、压缩 `111.5KB → 39.5KB` 并落盘
   40,476B JPEG、原图保留，暗色/大字体/搜索焦点回归通过；320dp 取色器底部按钮截断列为 P3。
   详见验收报告。
+- 2026-12-14 发布链收口 + 文档扫描/语音转文字：新增
+  [19-doc-scan-and-speech.md](19-doc-scan-and-speech.md)。三件事：
+
+  1. **原生工程与 `app.json` 重新对齐**：`npx expo prebuild --platform android --clean`
+     重跑后 `allowBackup` 回到 `false`，`SYSTEM_ALERT_WINDOW` / `READ_EXTERNAL_STORAGE`
+     变为 `tools:node="remove"`，`build.gradle` 恢复
+     `signingConfigs.release` 环境变量分支（`TASKDOCK_UPLOAD_STORE_FILE` 等 3 处）；
+     版本升到 0.1.21 / vc69。**`app.json` 改动后必须重跑 prebuild**，
+     规则与静态核对表见 [05-build.md](05-build.md) §8.5。
+  2. **文档扫描**：`src/domain/scan/corners.ts` 纯几何函数 + `TaskDockMedia.warpQuadAsync`
+     透视校正 + `QuadCropOverlay` 四角拖动 + 编辑页第三模式（25 + 4 例单测）。
+  3. **语音转文字**：新模块 `modules/speech-recognition`（系统 `SpeechRecognizer`，
+     13+ 可纯离线，`<queries>` 声明识别服务），采集页语音改为「录音保存 / 转成文字」双模式。
+     14 号文档同步更正（§3 透视校正、§4 双模式、§8 表格拆行：多图导 PDF 实为已实现）。
+
+  验证：`tsc --noEmit` exit 0；`vitest` 105 文件 / 1172 例通过；
+  `:media-store` 与 `:speech-recognition` 的 `compileDebugKotlin` BUILD SUCCESSFUL。
+  **真机全程未执行**（无 ADB 设备），扫描与识别的真机场景标注未验证。
+- 2026-12-14 手机投屏 3A（手机推流 → 桌面窗口）：新增
+  [20-cast-streaming.md](20-cast-streaming.md)。手机端第 12 个模块 `modules/cast-stream`
+  （`MediaProjection` + `ImageReader` + JPEG + TLS 帧流 + `mediaProjection` 前台服务），
+  桌面端 `mobile_sync::cast`（票据签发/核销、独立监听端口 = 手机接入端口 + 1、帧事件），
+  桌面 UI 在「手机互传」新增第三个功能区「手机投屏」。`AGENTS.md` §1.1 把这条前台服务
+  写成了**唯一允许的例外**并限定边界（仅 `mediaProjection`、用户显式开始、通知可停止、
+  断开即停、不保活重连）。验证：`tsc --noEmit` exit 0（移动端）；
+  `vitest` 106 文件 / 1184 例通过（移动端，+1 文件 12 例）；
+  `:cast-stream:compileDebugKotlin` BUILD SUCCESSFUL；桌面 `cargo check` EXIT 0；
+  `tests/mobile_cast_protocol.rs` 6 例、`tests/mobile_tls_shutdown.rs` 1 例通过，
+  前端两组件测试 9 例通过。验收中修掉两处：端口推导补上「跳过手机接入默认端口 47822」
+  （原先 47820+1/2 会落到 47822），以及 `spawn_supervisor` 加 `AppHandle` 后集成测试
+  编译失败（改成 `CastEmitter` 闭包 + 泛型，测试用 `MockRuntime`）。
+  验收报告：`tmp/acceptance/mobile-cast-3a/report.md`。
+  **真机与 30 分钟长连未执行**（`adb devices` 为空），锁屏/切后台/Wi-Fi 断开/桌面重启
+  全部标 ENVIRONMENT BLOCKED。
+- 2026-12-14 远程动作通道 S4.1（手机让桌面做事）：新增
+  [21-remote-actions.md](21-remote-actions.md)。桌面 `mobile_sync::remote_actions`
+  （白名单四个动作 + 参数校验 + 幂等 + 每设备 20 次/分钟限流 + 内存动作表 + 状态机 +
+  `security_audit_log` 留痕），路由 `POST /v1/actions`、`GET /v1/actions/{id}`，
+  宿主在 `lib.rs` 接 `AppActionHost`（走既有命令层，不新开端口）。
+  手机端 `src/features/actions/`（`types` / `validate` / `service`，17 例），**本刀不出页面**。
+  验证：桌面 `cargo check` EXIT 0；`tests/mobile_remote_actions.rs` **11 例通过**；
+  手机端 `tsc --noEmit` exit 0、`vitest` **107 文件 / 1201 例全过**。
+  注意：本机有运行中的 `task-dock.exe` 占着 bin 产物，`cargo test --test …` 无法刷新，
+  测试二进制是手工 `rustc` 编的（见验收报告 §2），下次需用标准命令复核。
+  **真机未验**（连点幂等、429、503、剪贴板落库全部 ENVIRONMENT BLOCKED）。
+  验收报告：`tmp/acceptance/mobile-actions-s4-1/report.md`。

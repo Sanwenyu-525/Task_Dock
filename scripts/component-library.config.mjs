@@ -14,6 +14,11 @@ export const COMPONENT_LIBRARY_CONFIG = {
       ".fw-text-editor-status": "在文本编辑器底部将状态信息与阅读字号控件分列两端。",
     },
   },
+  /** 分类修正：按稳定键指定语义分类，避免新组件落到 unknown。 */
+  categories: {
+    "src/components/ui/GroupBoardSection.tsx#GroupBoardCard": "layout",
+    "src/components/ui/GroupBoardSection.tsx#GroupBoardSunken": "layout",
+  },
   /** 公共导出事实源；用于 visibility=public 判定。 */
   publicIndexes: ["src/components/ui/index.ts"],
   thumbnailComponents: [
@@ -80,7 +85,7 @@ export const COMPONENT_LIBRARY_CONFIG = {
       componentId: "taskdock:src/components/files/FilePaneMenu.tsx#FilePaneMenu",
       kind: "partial",
     },
-    "src/components/files/FilePane.tsx#FreeMenu": {
+    "src/components/files/pane/paneWidgets.tsx#FreeMenu": {
       componentId: "taskdock:src/components/files/FilePaneMenu.tsx#FilePaneMenu",
       kind: "owner",
     },

@@ -342,6 +342,48 @@ export const PREVIEW_REGISTRATIONS: PreviewRegistration[] = [
     interaction: "interactive",
     playground: false,
   },
+  {
+    componentId: PREVIEW_COMPONENT_ID.GroupBoardCard,
+    load: named(() => import("../../ui/GroupBoardSection"), "GroupBoardCard"),
+    name: "GroupBoardCard",
+    interaction: "interactive",
+  },
+  {
+    componentId: PREVIEW_COMPONENT_ID.GroupBoardSunken,
+    load: named(() => import("../../ui/GroupBoardSection"), "GroupBoardSunken"),
+    name: "GroupBoardSunken",
+    interaction: "interactive",
+  },
+  {
+    componentId: PREVIEW_COMPONENT_ID.Spinner,
+    load: () => import("../../ui/Spinner"),
+    name: "Spinner",
+    interaction: "display-only",
+  },
+  {
+    componentId: PREVIEW_COMPONENT_ID.LoadingState,
+    load: () => import("../../ui/LoadingState"),
+    name: "LoadingState",
+    interaction: "display-only",
+  },
+  {
+    componentId: PREVIEW_COMPONENT_ID.WebsiteFavicon,
+    load: () => import("../../ui/WebsiteFavicon"),
+    name: "WebsiteFavicon",
+    interaction: "display-only",
+  },
+  {
+    componentId: PREVIEW_COMPONENT_ID.InlineDisclosure,
+    load: named(() => import("../../ui/InlineDisclosure"), "InlineDisclosure"),
+    name: "InlineDisclosure",
+    interaction: "interactive",
+  },
+  {
+    componentId: PREVIEW_COMPONENT_ID.TextNavigationButton,
+    load: () => import("../../ui/TextNavigationButton"),
+    name: "TextNavigationButton",
+    interaction: "interactive",
+  },
 ];
 
 /** 生产注册表：稳定 ID 唯一键。 */

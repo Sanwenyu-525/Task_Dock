@@ -5,8 +5,10 @@
 //! 全部由父组件回调注入；列表容器 ref 由父组件持有（滚动锚点/焦点接管需要访问）。
 //! DOM 结构、class 名、aria/data-tip 与原实现保持一致。
 
-import { Clipboard, RefreshCw } from "lucide-react";
+import { Clipboard } from "lucide-react";
 import EmptyState from "../ui/EmptyState";
+import Spinner from "../ui/Spinner";
+import LoadingState from "../ui/LoadingState";
 import ClipboardGroupCard from "./ClipboardGroupCard";
 import ClipboardItemCard from "./ClipboardItemCard";
 import type { ClipboardGroup, ClipboardItem, ClipboardView, ClipboardStatus } from "../../lib/bridge";
@@ -98,7 +100,7 @@ export default function ClipboardWorkspaceItemList({
 }: ClipboardWorkspaceItemListProps) {
   if (section === "groups") {
     const groups = view?.groups ?? [];
-    if (loading && !view) return <div className="clip-loading">正在加载分组…</div>;
+    if (loading && !view) return <LoadingState density="block" title="正在加载分组…" />;
     if (error) {
       return (
         <div className="clip-empty">
@@ -143,7 +145,7 @@ export default function ClipboardWorkspaceItemList({
   }
 
   const items = view?.items ?? [];
-  if (loading && !view) return <div className="clip-loading">正在加载剪贴板历史…</div>;
+  if (loading && !view) return <LoadingState density="block" title="正在加载剪贴板历史…" />;
   if (error) {
     return (
       <div className="clip-empty">
@@ -204,7 +206,7 @@ export default function ClipboardWorkspaceItemList({
       </div>
       {view && view.items.length < view.total_items && (
         <button className="btn sm clip-more" onClick={onLoadMore} disabled={loadingMore}>
-          {loadingMore ? <RefreshCw size={12} className="spin" /> : null}
+          {loadingMore ? <Spinner size={12} /> : null}
           加载更多（{view.items.length}/{view.total_items}）
         </button>
       )}

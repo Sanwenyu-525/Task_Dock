@@ -38,7 +38,9 @@ export function useSceneEditor({ projectId, data, archived, refresh, onNotice }:
   const committed = behind ? session?.row : null;
   const scenes = useMemo(() => {
     const rows = data.scenes.filter(row => !deletedIds.has(row.id));
-    return committed ? rows.map(row => row.id === committed.id ? committed : row) : rows;
+    if (!committed) return rows;
+    if (!rows.some(row => row.id === committed.id)) return [...rows, committed];
+    return rows.map(row => row.id === committed.id ? committed : row);
   }, [data.scenes, deletedIds, committed]);
   const conflict = behind || Boolean(session && session.revision !== revision);
   const missingVersion = !Number.isSafeInteger(revision) || revision! < 0;

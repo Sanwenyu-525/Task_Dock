@@ -4,6 +4,7 @@
 //! 命令名必须与 `lib.rs` `generate_handler!` 登记一致（注册由集成负责人完成）。
 
 import { creativeInvoke } from "../ipc";
+import { characterFactionBinding } from "./characterFactionBinding";
 import type { NovelDirectoryPage, NovelDirectoryPageRequest } from "../../../lib/contracts/models/novel-directory";
 import type { EntityDeleteConfirmation } from "./entityIpc";
 export { novelEntityDeleteImpact } from "./entityIpc";
@@ -37,6 +38,8 @@ export interface NovelCharacterListOptions {
   limit?: number | null;
   offset?: number | null;
   faction?: string | null;
+  /** 按稳定关联 ID 过滤势力成员；新界面不再按名称猜测。 */
+  factionEntryId?: string | null;
   order?: "manual" | "updated" | null;
 }
 
@@ -60,6 +63,7 @@ export function novelCharacterList(
     limit: options.limit ?? null,
     offset: options.offset ?? null,
     faction: options.faction ?? null,
+    factionEntryId: options.factionEntryId ?? null,
     order: options.order ?? null,
   });
 }
@@ -84,6 +88,7 @@ export function novelCharacterSave(
     background: draft.background,
     motivation: draft.motivation,
     faction: draft.faction,
+    ...characterFactionBinding(draft),
     status: draft.status,
     notes: draft.notes,
     tags: draft.tags,

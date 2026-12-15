@@ -74,11 +74,49 @@ it("整稿意见只按固定交付清单选章，同名章不凭标题匹配", a
     content: chapterId === "first" ? "第一项交付内容" : "第二项交付内容" }));
   render(<BetaReadOriginalReader projectId="p" roundId="round" chapters={chapters} defaultOpen />);
   await screen.findByText("第一项交付内容");
+  fireEvent.change(screen.getByRole("searchbox", { name: "搜索交付原稿章节" }), { target: { value: "　２　" } });
+  expect(screen.getByText("第一项交付内容")).toBeTruthy();
+  expect(novelBetaReadOriginalGet).toHaveBeenCalledExactlyOnceWith("p", "round", "first");
   fireEvent.click(screen.getByRole("combobox", { name: "交付原稿章节" }));
+  expect(screen.getAllByRole("option")).toHaveLength(1);
   fireEvent.click(screen.getByRole("option", { name: "稿内第 2 项 · 卷一 / 同名 · v2" }));
   expect(await screen.findByText("第二项交付内容")).toBeTruthy();
   expect(screen.queryByText("第一项交付内容")).toBeNull();
   expect(novelBetaReadOriginalGet).toHaveBeenLastCalledWith("p", "round", "second");
+});
+
+it("稿内序号与原章号发生冲突时，裸数字显示两条而显式章号只匹配原章名", async () => {
+  const manifest = [
+    { ...chapters[0], chapterTitle: "第二章 开端" },
+    { ...chapters[1], chapterTitle: "第六十章 尾声" },
+  ];
+  vi.mocked(novelBetaReadOriginalGet).mockImplementation(async (_project, _round, chapterId) => ({
+    ...original, chapterId, content: `稿内原文 ${chapterId}`,
+  }));
+  render(<BetaReadOriginalReader projectId="p" roundId="round" chapters={manifest} defaultOpen />);
+  await screen.findByText("稿内原文 first");
+
+  const search = screen.getByRole("searchbox", { name: "搜索交付原稿章节" });
+  const picker = screen.getByRole("combobox", { name: "交付原稿章节" });
+  const first = "稿内第 1 项 · 卷一 / 第二章 开端 · v1";
+  const second = "稿内第 2 项 · 卷一 / 第六十章 尾声 · v2";
+  const filterAndRead = (query: string, names: string[], current: string, pick: string) => {
+    fireEvent.change(search, { target: { value: query } });
+    expect(screen.getByText(`稿内原文 ${current}`)).toBeTruthy();
+    fireEvent.click(picker);
+    expect(screen.getAllByRole("option")).toHaveLength(names.length);
+    for (const name of names) expect(screen.getByRole("option", { name })).toBeTruthy();
+    fireEvent.click(screen.getByRole("option", { name: pick }));
+  };
+
+  filterAndRead("　２　", [first, second], "first", second);
+  await screen.findByText("稿内原文 second");
+  filterAndRead("第２章", [first], "second", first);
+  await screen.findByText("稿内原文 first");
+  filterAndRead("６０", [second], "first", second);
+  expect(await screen.findByText("稿内原文 second")).toBeTruthy();
+  expect(vi.mocked(novelBetaReadOriginalGet).mock.calls.map(([, , chapterId]) => chapterId))
+    .toEqual(["first", "second", "first", "second"]);
 });
 
 it("快切章时立即清空旧正文，旧请求晚到不会覆盖新原稿", async () => {
@@ -132,6 +170,6 @@ it("长交付清单可分页浏览并搜索全批卷名、章号与章名，后�
   expect(await screen.findByText("交付原文 chapter-5000")).toBeTruthy();
   expect(novelBetaReadOriginalGet).toHaveBeenLastCalledWith("p", "round", "chapter-5000");
   fireEvent.change(search, { target: { value: "没有此章" } });
-  expect(screen.getByText("没有匹配的交付章节，请换个卷名、章号或章名。")).toBeTruthy();
+  expect(screen.getByText("没有匹配的交付章节，请换个卷名、章号、章名或稿内序号。")).toBeTruthy();
   expect(screen.getByText("交付原文 chapter-5000")).toBeTruthy();
 });

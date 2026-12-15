@@ -3,7 +3,8 @@
 //! useZoomPan 提供，分组切换由主组件编排。
 
 import type { RefObject } from "react";
-import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type { LargeImageState } from "./Media";
 import type { View } from "./ImageLightbox.math";
 
@@ -52,7 +53,7 @@ export default function ImageLightboxCanvas({
     >
       {viewState === "loading" && (
         <div className="clip-lightbox-status" role="status">
-          <Loader2 size={18} className="spin" aria-hidden="true" /> 正在加载原图…
+          <Spinner size={18} aria-hidden="true" /> 正在加载原图…
         </div>
       )}
       {viewState === "missing" && (

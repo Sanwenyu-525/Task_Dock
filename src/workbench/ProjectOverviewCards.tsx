@@ -3,13 +3,8 @@
 //! 已持有的上下文与快照，不自行发起 IPC；颜色沿用项目语义 Token。
 
 import { useMemo } from "react";
-import {
-  ArrowUpRight,
-  FolderOpen,
-  GitBranch,
-  Loader2,
-  RefreshCw,
-} from "lucide-react";
+import { ArrowUpRight, FolderOpen, GitBranch, RefreshCw } from "lucide-react";
+import Spinner from "../components/ui/Spinner";
 
 import type { WorkspaceProject } from "../lib/bridge";
 import { formatLocalizedDateTime } from "../i18n/format";
@@ -159,7 +154,7 @@ export default function ProjectOverviewCards({
           <>
             {(ctx.status === "loading" || ctx.status === "idle") && (
               <div className="ws-state" data-tone="muted">
-                <Loader2 size={12} className="ws-spin" /> 正在加载事项…
+                <Spinner size={12} /> 正在加载事项…
               </div>
             )}
             {ctx.status === "error" && contextReadFailed(card.title, hasItems)}
@@ -187,7 +182,7 @@ export default function ProjectOverviewCards({
           <>
             {(ctx.status === "loading" || ctx.status === "idle") && (
               <div className="ws-state" data-tone="muted">
-                <Loader2 size={12} className="ws-spin" /> 正在加载关联任务…
+                <Spinner size={12} /> 正在加载关联任务…
               </div>
             )}
             {ctx.status === "error" && contextReadFailed(card.title, hasLinks)}
@@ -307,7 +302,7 @@ export default function ProjectOverviewCards({
         return (
           <>
             {agentLoading && (
-              <div className="ws-state" data-tone="muted"><Loader2 size={12} className="ws-spin" /> 正在读取 Agent 实时快照…</div>
+              <div className="ws-state" data-tone="muted"><Spinner size={12} /> 正在读取 Agent 实时快照…</div>
             )}
             {agentError && <div className="ws-state" data-tone="error">读取失败：{agentError}</div>}
             {agents && !agentLoading && (

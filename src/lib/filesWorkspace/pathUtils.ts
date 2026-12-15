@@ -74,13 +74,20 @@ export function isSameOrChildPath(outer: string, inner: string): boolean {
   return i.startsWith(base);
 }
 
-/** 面包屑分段：[{ name, path }]；根目录至少一段。 */
+/**
+ * 面包屑分段：[{ name, path }]；根目录至少一段。
+ *
+ * `path` 是**可直接展示**的目录路径：只有根段（`D:\`）保留尾部分隔符，
+ * 其后每一段都不带尾部 `\`。历史实现给每段都补了尾部分隔符，导致段的
+ * `data-tip`（全局提示条统一展示 `path`）出现 `D:\a\b\` 这种多余斜杠，
+ * 而同一行面包屑的可读文本是 `b`——悬停看到的路径与当前目录不一致。
+ */
 export function breadcrumbSegments(raw: string): Array<{ name: string; path: string }> {
   const p = normalizePath(raw);
   if (!p) return [];
   const out: Array<{ name: string; path: string }> = [];
   if (p.startsWith("\\\\")) {
-    // UNC：\\server\share\...
+    // UNC：\\server\share\...（share 之下才是目录，同样不带尾部分隔符）
     const parts = p.split("\\").filter(Boolean);
     let acc = "";
     for (const part of parts) {
@@ -96,8 +103,8 @@ export function breadcrumbSegments(raw: string): Array<{ name: string; path: str
   if (rest) {
     let acc = `${driveMatch[1]}:\\`;
     for (const part of rest.split("\\").filter(Boolean)) {
+      out.push({ name: part, path: `${acc}${part}` });
       acc = `${acc}${part}\\`;
-      out.push({ name: part, path: acc });
     }
   }
   return out;

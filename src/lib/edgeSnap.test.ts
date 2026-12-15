@@ -593,6 +593,20 @@ describe("唤出驻留 / 展开保护期 / 连续离开确认 / 坐标静默期"
     // 光标已出窗（传统信号）→ 确认
     expect(shouldConfirmDock("candidate", "left", SNAP_DRAG_SETTLE_MS, false, false)).toBe(true);
   });
+
+  it("原生移动循环结束（P1-1）：原地松手即确认，不必等静默期与指针恢复", () => {
+    // 刚结束移动（静默期未到）+ 光标仍在窗口上 + 无 DOM 指针事件，但已收到
+    // WM_EXITSIZEMOVE → 必须确认，否则用户「拖到边缘原地松手」只能等 8s 超时。
+    expect(shouldConfirmDock("candidate", "left", 0, true, false, true)).toBe(true);
+    expect(shouldConfirmDock("candidate", "left", 0, true, false, false)).toBe(false);
+    // 没有松手信号的任何组合都不确认（拖拽进行中不得提前停靠）
+    expect(shouldConfirmDock("candidate", "left", SNAP_DRAG_SETTLE_MS - 1, true, false, false)).toBe(
+      false,
+    );
+    // 松手信号不改变相位/边的前提
+    expect(shouldConfirmDock("docked-visible", "left", 0, false, false, true)).toBe(false);
+    expect(shouldConfirmDock("candidate", null, 0, false, false, true)).toBe(false);
+  });
 });
 
 describe("胶囊交互走廊 cursorInCapsuleCorridor", () => {

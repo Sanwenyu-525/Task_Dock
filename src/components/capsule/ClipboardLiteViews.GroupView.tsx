@@ -2,7 +2,8 @@
 //! 有界读取（limit 9 / imagesOnly），点缩略图再进原图预览；后台分页逐页追加，不一次性拉整组。
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileText, Loader2 } from "lucide-react";
+import { FileText } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type { ClipboardGroup, ClipboardGroupPage, ClipboardItem } from "../../lib/bridge";
 import { groupFamily } from "../../lib/clipboardUi";
 import { normalizeError } from "../../lib/errors";
@@ -159,7 +160,7 @@ export function ClipboardLiteGroupView({
     >
       {phase === "loading" ? (
         <div className="cap-clip-state" role="status">
-          <Loader2 size={16} className="spin" aria-hidden="true" />
+          <Spinner size={16} aria-hidden="true" />
           <span>正在读取截图组…</span>
         </div>
       ) : phase === "error" ? (
@@ -231,7 +232,7 @@ export function ClipboardLiteGroupView({
                 onClick={loadMore}
               >
                 {morePhase === "loading" ? (
-                  <Loader2 size={14} className="spin" aria-hidden="true" />
+                  <Spinner size={14} aria-hidden="true" />
                 ) : (
                   <span>
                     还有

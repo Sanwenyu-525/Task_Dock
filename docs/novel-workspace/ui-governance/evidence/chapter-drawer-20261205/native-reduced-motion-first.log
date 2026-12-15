@@ -1,0 +1,20 @@
+PASS wide-docked-directory-expanded
+PASS wide-folded-directory
+PASS narrow-drawer-during-resize
+PASS narrow-draft-selection-scroll-dark
+PASS explicit-close-survives-dock-and-mode
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+'1e-05s' !== '0s'
+
+    at file:///D:/Develop/task_dock/docs/novel-workspace/ui-governance/evidence/chapter-drawer-20261205/native-drawer.mjs:204:12
+    at async record (file:///D:/Develop/task_dock/docs/novel-workspace/ui-governance/evidence/chapter-drawer-20261205/native-drawer.mjs:45:16)
+    at async file:///D:/Develop/task_dock/docs/novel-workspace/ui-governance/evidence/chapter-drawer-20261205/native-drawer.mjs:197:3 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: '1e-05s',
+  expected: '0s',
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+evidence D:\Develop\task_dock\docs\novel-workspace\ui-governance\evidence\chapter-drawer-20261205\native-1796451711679

@@ -54,6 +54,7 @@ import { notifyWidgetDataChanged } from "./src/lib/widgetSnapshot";
 import { rebuildAllReminders, rescheduleAllReminders } from "./src/notifications/reminderEngine";
 import { ensureReminderCategory, installNotificationHandler } from "./src/notifications/reminders";
 import { CaptureScreen } from "./src/screens/CaptureScreen";
+import { CastScreen } from "./src/screens/CastScreen";
 import { ConflictScreen } from "./src/screens/ConflictScreen";
 import { DeviceScreen } from "./src/screens/DeviceScreen";
 import { DiagnosticScreen } from "./src/screens/DiagnosticScreen";
@@ -447,6 +448,8 @@ function Shell() {
         );
       case "notifications":
         return <NotificationsScreen nav={nav} />;
+      case "cast":
+        return <CastScreen nav={nav} />;
       case "inbox":
         return (
           <InboxScreen

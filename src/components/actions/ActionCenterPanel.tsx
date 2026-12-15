@@ -21,6 +21,7 @@ import {
   Zap,
 } from "lucide-react";
 import AgentIcon from "../ui/AgentIcon";
+import LoadingState from "../ui/LoadingState";
 import {
   useActionsStore,
   actionViewKey,
@@ -608,7 +609,7 @@ export default function ActionCenterPanel() {
 
           <div className="page-scroll action-body">
             {error && <div className="empty-hint error-text">加载失败：{error}</div>}
-            {!current && !error && <div className="empty-hint">加载中…</div>}
+            {!current && !error && <LoadingState density="block" title="正在读取行动条目…" />}
             {current && displayedItems.length === 0 && (
               <EmptyState
                 icon={<Inbox size={22} />}
@@ -651,7 +652,7 @@ export default function ActionCenterPanel() {
                       className="action-main"
                       onClick={() => setSelectedId(item.id)}
                       aria-pressed={selectedId === item.id}
-                      title="查看动作详情与上下文"
+                      data-tip="查看动作详情与上下文"
                     >
                       <div className="action-head">
                         <span className={`priority-tag p${item.priority}`}>
@@ -688,7 +689,7 @@ export default function ActionCenterPanel() {
                           className="icon-btn sm"
                           onClick={() => void onOpen(item)}
                           disabled={busy === item.id}
-                          title={item.kind === "reminder" ? "打开任务" : "打开 Agent 会话"}
+                          data-tip={item.kind === "reminder" ? "打开任务" : "打开 Agent 会话"}
                           aria-label={item.kind === "reminder" ? "打开任务" : "打开会话"}
                         >
                           <ExternalLink size={12} />
@@ -699,7 +700,7 @@ export default function ActionCenterPanel() {
                           className="icon-btn sm"
                           onClick={() => void onOpenTaskContext(item)}
                           disabled={busy === item.id}
-                          title="任务上下文（现场 / 关联目标）"
+                          data-tip="任务上下文（现场 / 关联目标）"
                           aria-label="打开任务上下文"
                         >
                           <Layers size={12} />
@@ -710,7 +711,7 @@ export default function ActionCenterPanel() {
                           className={`icon-btn sm action-ack ${item.acked ? "acked" : ""}`}
                           onClick={() => void onAck(item)}
                           disabled={busy === item.id}
-                          title={item.acked ? "恢复为待处理" : "标记已处理"}
+                          data-tip={item.acked ? "恢复为待处理" : "标记已处理"}
                           aria-label={item.acked ? "恢复为待处理" : "标记已处理"}
                         >
                           {item.acked ? <Undo2 size={13} /> : <Check size={13} />}

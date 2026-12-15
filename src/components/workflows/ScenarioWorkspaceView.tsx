@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Check, Copy, FolderOpen, Loader2, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, FolderOpen, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
   shelfCheckExists,
@@ -736,7 +737,7 @@ export default function ScenarioWorkspaceView({ onBack }: { onBack: () => void }
             })()}
             {(shelfFileOffset < shelfFileTotal || shelfFolderOffset < shelfFolderTotal) ? (
               <button type="button" className="btn sm" disabled={shelfLoading} onClick={() => void loadMoreShelf()}>
-                {shelfLoading ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
+                {shelfLoading ? <Spinner size={13} aria-hidden="true" /> : null}
                 {shelfLoading ? "加载中…" : "加载更多暂存条目"}
               </button>
             ) : null}
@@ -759,7 +760,7 @@ export default function ScenarioWorkspaceView({ onBack }: { onBack: () => void }
           {viewError || error ? <p className="wf-error-text" role="alert">{viewError ?? error}</p> : null}
           <div className="wf-editor-actions">
             <button type="button" className="btn primary" onClick={() => void saveDraft()} disabled={saving || !draft.name.trim()}>
-              {saving ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null} 保存场景
+              {saving ? <Spinner size={13} aria-hidden="true" /> : null} 保存场景
             </button>
             <button type="button" className="btn" onClick={requestLeave} disabled={saving}>取消</button>
           </div>
@@ -787,7 +788,7 @@ export default function ScenarioWorkspaceView({ onBack }: { onBack: () => void }
       <SearchField value={query} onChange={setQuery} ariaLabel="搜索场景" placeholder="搜索场景名称" className="scenario-search" />
       {error || viewError ? <p className="wf-error-text" role="alert">{viewError ?? error}</p> : null}
       {refError ? <p className="wf-error-text" role="status">{refError}</p> : null}
-      {loading && !loaded ? <p className="wf-empty-steps"><Loader2 size={13} className="spin" aria-hidden="true" /> 加载场景…</p> : null}
+      {loading && !loaded ? <p className="wf-empty-steps"><Spinner size={13} aria-hidden="true" /> 加载场景…</p> : null}
       {loaded && summaries.length === 0 ? (
         <EmptyState
           framed
@@ -831,11 +832,11 @@ export default function ScenarioWorkspaceView({ onBack }: { onBack: () => void }
                 </ol>
               ) : null}
               {summary ? <p className="wf-hint-text scenario-stop-summary" role="status">{summary}</p> : null}
-              {entering ? <p className="wf-empty-steps" role="status"><Loader2 size={13} className="spin" aria-hidden="true" /> 正在进入场景…</p> : null}
+              {entering ? <p className="wf-empty-steps" role="status"><Spinner size={13} aria-hidden="true" /> 正在进入场景…</p> : null}
               <div className="scenario-actions">
                 <button type="button" className="btn primary sm" disabled={enteringId !== null || actionId !== null}
                   onClick={() => void perform(scene.id, () => enter(scene.id))}>
-                  {entering ? <Loader2 size={13} className="spin" aria-hidden="true" /> : <Play size={13} aria-hidden="true" />} 进入
+                  {entering ? <Spinner size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />} 进入
                 </button>
                 {entering ? (
                   <button type="button" className="btn sm" disabled={cancellingId !== null}

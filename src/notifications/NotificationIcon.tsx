@@ -9,13 +9,12 @@ import {
   Info,
   Layers,
   Link2Off,
-  LoaderCircle,
 } from "lucide-react";
+import Spinner from "../components/ui/Spinner";
 import type { NotificationKind } from "./notificationTypes";
 import { normalizeKind } from "./notificationUtils";
 
 const KIND_ICON = {
-  agent_running: LoaderCircle,
   agent_waiting: CirclePause,
   agent_done: CircleCheck,
   agent_failed: CircleX,
@@ -33,14 +32,17 @@ export default function NotificationIcon({
   size?: number;
 }) {
   const normalized = normalizeKind(kind);
+  if (normalized === "agent_running") {
+    return (
+      <span className={`ntf-status-icon tone-${normalized}`} aria-hidden="true">
+        <Spinner size={size} />
+      </span>
+    );
+  }
   const Icon = KIND_ICON[normalized] ?? Info;
   return (
     <span className={`ntf-status-icon tone-${normalized}`} aria-hidden="true">
-      <Icon
-        size={size}
-        strokeWidth={2.5}
-        className={`ntf-status-glyph${normalized === "agent_running" ? " ntf-spin" : ""}`}
-      />
+      <Icon size={size} strokeWidth={2.5} className="ntf-status-glyph" />
     </span>
   );
 }

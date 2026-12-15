@@ -7,10 +7,9 @@
    透明留白、没有第二层卡片：区域圆角就是气泡圆角，边缘不会被 Win32
    区域切出残片。
 
-   视觉与主窗 `.ui-tooltip` 完全同源：同一组 Popover Token
-   （--menu-face / --menu-text / --menu-border / --menu-shadow）、
-   同一圆角与内边距。区别只有一处：宽度由内容决定、不换行、不做两行截断
-   （提示本身就是一句话，换行会把气泡撑高到贴到光标上）。
+   视觉与主窗 `.ui-tooltip` **同一份定义**（`src/styles-ui/overlay.css`）：
+   本文件不再抄写底色/描边/圆角/阴影/字号，只保留本窗口特有的三条约束——
+   宽度随内容、单行不换行、不做两行截断。主窗改气泡外观时这里自动跟随。
 
    性能约定：唯一动画是显示时一次的 100ms 淡入（与 .ui-tooltip 一致）；
    无轮询、无循环光效、无持续合成。
@@ -46,20 +45,14 @@ html.tab-hint-page #root {
 }
 
 .tab-hint {
+  /* 以下是本窗口唯一的差异：全局 `.ui-tooltip` 的皮肤照用，只改尺寸行为。 */
   /* 宽度由文字决定：测量阶段可以超出当前视口，后端随后把窗口收到同一尺寸 */
   width: max-content;
   max-width: none;
-  padding: 5px 9px;
-  font-size: 11px;
-  line-height: 1.45;
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
   white-space: nowrap;
-  color: var(--menu-text);
-  background: var(--menu-face);
-  border: 1px solid var(--menu-border);
-  border-radius: 8px;
-  box-shadow: var(--menu-shadow);
-  /* 双击兜底：即使原生 click-through 未生效，提示条也不拦截任何鼠标语义 */
-  pointer-events: none;
   animation: tab-hint-in 0.1s ease-out;
 }
 

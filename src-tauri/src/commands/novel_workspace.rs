@@ -25,6 +25,7 @@ use crate::error::{AppError, AppResult};
 mod chapters;
 pub mod character_adoptions;
 mod character_text;
+mod character_writes;
 mod characters;
 mod faction_membership;
 mod gate;
@@ -36,6 +37,8 @@ mod worldview;
 
 pub use chapters::*;
 pub use characters::*;
+pub use character_writes::*;
+pub use faction_membership::FactionBinding;
 pub(crate) use faction_membership::unique_legacy_faction_entry;
 pub use gate::*;
 pub use overview::*;
@@ -46,6 +49,7 @@ pub use worldview::*;
 // ── Tauri 薄包装（注册进 lib.rs 由集成负责人完成） ──────────────────────
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn novel_character_list(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -54,15 +58,17 @@ pub fn novel_character_list(
     offset: Option<u32>,
     faction: Option<String>,
     order: Option<String>,
+    faction_entry_id: Option<String>,
 ) -> AppResult<NovelCharactersList> {
     let window = normalize_list_window(limit, offset);
-    novel_character_list_impl(
+    novel_character_list_with_faction_impl(
         &db,
         &project_id,
         query.as_deref(),
         faction.as_deref(),
         order.as_deref(),
         window,
+        faction_entry_id.as_deref(),
     )
 }
 
@@ -99,9 +105,10 @@ pub fn novel_character_save(
     tags: Vec<String>,
     sort_order: Option<i64>,
     expected_revision: Option<i64>,
+    faction_binding: Option<FactionBinding>,
 ) -> AppResult<NovelCharacterSaved> {
     Ok(NovelCharacterSaved {
-        character: novel_character_save_checked_impl(
+        character: novel_character_save_with_faction_checked_impl(
             &db,
             id,
             project_id,
@@ -117,6 +124,7 @@ pub fn novel_character_save(
             tags,
             sort_order,
             expected_revision,
+            faction_binding,
         )?,
     })
 }

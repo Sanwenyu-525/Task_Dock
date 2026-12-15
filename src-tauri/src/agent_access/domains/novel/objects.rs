@@ -23,6 +23,8 @@ pub struct SaveCharacterInput {
     pub background: Option<String>,
     pub motivation: Option<String>,
     pub faction: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub faction_binding: Option<business::FactionBinding>,
     pub status: Option<String>,
     pub notes: Option<String>,
     pub tags: Option<Vec<String>>,
@@ -134,7 +136,7 @@ pub fn save_character(
                 .name
                 .or_else(|| before.as_ref().map(|r| r.name.clone()))
                 .ok_or_else(|| AppError::Validation("创建人物必须提供 name".into()))?;
-            let saved = business::novel_character_save_in_conn(
+            let saved = business::novel_character_save_with_faction_in_conn(
                 conn,
                 input.id,
                 project.clone(),
@@ -176,6 +178,7 @@ pub fn save_character(
                     .or_else(|| before.as_ref().map(|r| r.tags.clone()))
                     .unwrap_or_default(),
                 input.sort_order,
+                input.faction_binding,
             )?;
             let revision = bump_revision_from(
                 conn,

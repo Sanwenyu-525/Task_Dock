@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Loader2 } from "lucide-react";
+import { ExternalLink } from "lucide-react";
+import Spinner from "../ui/Spinner";
 
 import {
   planningListAgentFeatureLinks,
@@ -57,7 +58,7 @@ export default function AgentPlanningLinks({
       <div className="empty-hint">关联项目功能</div>
       {loading ? (
         <div className="empty-hint" role="status">
-          <Loader2 size={12} className="spin" aria-hidden="true" /> 正在读取关联…
+          <Spinner size={12} aria-hidden="true" /> 正在读取关联…
         </div>
       ) : error ? (
         <div className="empty-hint error-text" role="alert">

@@ -10,29 +10,8 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import {
-  AlertTriangle,
-  Check,
-  ClipboardCopy,
-  Clock3,
-  Eye,
-  EyeOff,
-  FileKey2,
-  Fingerprint,
-  KeyRound,
-  Loader2,
-  Lock,
-  LockKeyhole,
-  Pencil,
-  Plus,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-  Trash2,
-  Upload,
-  Download,
-  X,
-} from "lucide-react";
+import { AlertTriangle, Check, ClipboardCopy, Clock3, Eye, EyeOff, FileKey2, Fingerprint, KeyRound, Lock, LockKeyhole, Pencil, Plus, RefreshCw, Search, ShieldCheck, Trash2, Upload, Download, X } from "lucide-react";
+import Spinner from "../ui/Spinner";
 
 import { ConfirmDialog, Dialog, EmptyState, Select, Switch } from "../ui";
 import { errorMessage } from "../../lib/errors";
@@ -161,7 +140,7 @@ export default function VaultPanel() {
   if (!status) {
     return (
       <div className="vault-shell vault-centered">
-        <Loader2 className="spin" size={20} />
+        <Spinner size={20} />
         <span>正在读取保险箱状态…</span>
       </div>
     );
@@ -287,7 +266,7 @@ function VaultOnboarding({ startupError }: { startupError?: string }) {
             disabled={!acked || busy}
             onClick={() => void finish()}
           >
-            {busy ? <Loader2 size={15} className="spin" /> : <Check size={15} />}
+            {busy ? <Spinner size={15} /> : <Check size={15} />}
             进入安全保险箱
           </button>
           <details className="vault-details">
@@ -352,7 +331,7 @@ function VaultOnboarding({ startupError }: { startupError?: string }) {
           ) : null}
           {error ? <div className="vault-error">{error}</div> : null}
           <button type="submit" className="btn primary vault-wide" disabled={busy}>
-            {busy ? <Loader2 size={15} className="spin" /> : <ShieldCheck size={15} />}
+            {busy ? <Spinner size={15} /> : <ShieldCheck size={15} />}
             创建并生成恢复密钥
           </button>
         </form>
@@ -457,7 +436,7 @@ function VaultLockScreen({ startupError }: { startupError?: string }) {
           )}
           {error ? <div className="vault-error">{error}</div> : null}
           <button type="submit" className="btn primary vault-wide" disabled={busy || !value.trim()}>
-            {busy ? <Loader2 size={15} className="spin" /> : <KeyRound size={15} />}
+            {busy ? <Spinner size={15} /> : <KeyRound size={15} />}
             解锁
           </button>
         </form>
@@ -699,7 +678,7 @@ function VaultHome({ recoveryMode }: { recoveryMode: boolean }) {
         </aside>
 
         <main className="vault-list" aria-busy={loading}>
-          {loading ? <div className="vault-list-loading"><Loader2 className="spin" size={18} /></div> : null}
+          {loading ? <div className="vault-list-loading"><Spinner size={18} /></div> : null}
           {!loading && items.length === 0 ? (
             <EmptyState
               icon={<ShieldCheck size={26} />}
@@ -1109,7 +1088,7 @@ function RecordEditor({
       footer={
         <>
           <button type="submit" form="vault-record-form" className="btn primary" disabled={busy}>
-            {busy ? <Loader2 size={14} className="spin" /> : <Check size={14} />}
+            {busy ? <Spinner size={14} /> : <Check size={14} />}
             保存
           </button>
           <button type="button" className="btn ghost" onClick={onClose}>
@@ -1889,7 +1868,7 @@ function RecoverySetupDialog({
           />
         </label>
         <button type="submit" className="btn primary" disabled={busy}>
-          {busy ? <Loader2 className="spin" size={14} /> : null} 设置并继续
+          {busy ? <Spinner size={14} /> : null} 设置并继续
         </button>
       </form>
     </Dialog>

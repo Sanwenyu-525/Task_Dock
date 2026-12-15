@@ -1,0 +1,23 @@
+TS syntax OK src/components/files/FilesWorkspacePanel.tsx
+TS syntax OK src/components/files/FilePane.tsx
+TS syntax OK src/components/files/FilesWorkspacePanel.keyboardSafety.test.tsx
+TS syntax OK src/components/files/FileList.tsx
+TS syntax OK src/components/files/FileList.marquee.test.tsx
+TS syntax OK src/lib/filesWorkspace/interactions.ts
+TS syntax OK src/lib/filesWorkspace/interactions.test.ts
+TS syntax OK src/lib/filesWorkspace/fileJobs.ts
+TS syntax OK src/lib/filesWorkspace/fileJobs.test.ts
+TS syntax OK src/components/files/preview/csvParse.test.ts
+TS syntax OK src/lib/filesWorkspace/events.ts
+TS syntax OK src/lib/filesWorkspace/workspaceSearch.ts
+TS syntax OK src/lib/filesWorkspace/workspaceSearch.test.ts
+TS syntax OK src/lib/filesWorkspace/persist.ts
+TS syntax OK src/store/useFilesWorkspaceStore.ts
+TS syntax OK src/store/useFilesWorkspaceStore.test.ts
+TS syntax OK src/components/files/preview/csvParse.ts
+TS syntax OK src/locales/en-US/files-inspection.ts
+TS syntax OK src/locales/zh-CN/files-inspection.ts
+Clipboard ownership: delayed metadata cannot restore earlier or cleared paths
+Keyboard wiring: Ctrl+Z targets current pane; Delete mode travels with each action
+Cut completion cannot clear a newer copy.
+EXIT_CODE=0

@@ -15,6 +15,7 @@ import {
   type NavLogRow, type NavTarget,
 } from "../../lib/navigation";
 import { ConfirmDialog, NumberInput, Select, Switch } from "../ui";
+import Spinner from "../ui/Spinner";
 import AppPicker from "../navigation/AppPicker";
 import TargetEditForm from "../apps/TargetEditForm";
 import { useLocale } from "../../hooks/useLocale";
@@ -370,7 +371,7 @@ export default function AppManagement({
               {showHidden ? <Eye size={12} /> : <EyeOff size={12} />}
             </button>
             <button className="btn sm" onClick={refresh} disabled={scanning}>
-              <RefreshCw size={12} className={scanning ? "spin" : ""} />{" "}
+              {scanning ? <Spinner size={12} /> : <RefreshCw size={12} />}{" "}
               {tr("appMgmt.targets.rescan")}
             </button>
           </div>

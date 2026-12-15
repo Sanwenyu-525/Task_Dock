@@ -6,6 +6,7 @@ vi.mock("./ipc", () => api);
 import { useChapterRefEditor } from "./useChapterRefEditor";
 import { refHero, refAlly } from "./chapterContextFixtures";
 import { __resetChapterRefOpsForTests } from "./chapterRefOps";
+import { __resetWindowHostForTests, setWindowHostRole } from "../../../lib/windowHost";
 import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
 import type { AgentOperation } from "../../../lib/bridge";
 import type { NovelEntityRef } from "./types";
@@ -18,13 +19,16 @@ async function setup() {
   await waitFor(() => expect(h.result.current.refsReady).toBe(true)); return { h, onNotice };
 }
 beforeEach(() => {
+  // 外部改动刷新由 useFullViewVisible() 门控，只有工作台宿主才订阅；
+  // 本用例验证 CLI 写入后的补读与草稿冲突，必须按真实工作台窗口运行。
+  setWindowHostRole("workbench");
   vi.resetAllMocks(); __resetChapterRefOpsForTests(); useAgentOperationsStore.setState({ recent: [] });
   api.novelEntityRefList.mockResolvedValue({ refs: [refHero, refAlly], refsRevision: 1 });
   api.novelEntityRefUpdate.mockResolvedValue({ reference: { ...refHero, note: "保存后的备注", revision: 2 } });
   api.novelEntityRefAdd.mockResolvedValue({ reference: refAlly }); api.novelEntityRefDelete.mockResolvedValue({ ok: true });
   api.novelEntityRefReorder.mockResolvedValue({ refs: [{ ...refAlly, sortOrder: 0 }, { ...refHero, sortOrder: 1 }], refsRevision: 2 });
 });
-afterEach(() => { cleanup(); __resetChapterRefOpsForTests(); });
+afterEach(() => { cleanup(); __resetChapterRefOpsForTests(); __resetWindowHostForTests(); });
 
 it("四种写操作都发送读取时的聚合版本，零版本有效", async () => {
   api.novelEntityRefList.mockResolvedValue({ refs: [refHero, refAlly], refsRevision: 0 });

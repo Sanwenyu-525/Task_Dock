@@ -15,16 +15,8 @@
 //! - Agent 快照为 null 时不显示假 0；读取失败保留旧快照并提供重试。
 
 import { useEffect, useRef, useState } from "react";
-import {
-  AlertTriangle,
-  ExternalLink,
-  FolderOpen,
-  GitBranch,
-  Loader2,
-  PlayCircle,
-  RefreshCw,
-  Settings2,
-} from "lucide-react";
+import { AlertTriangle, ExternalLink, FolderOpen, GitBranch, PlayCircle, RefreshCw, Settings2 } from "lucide-react";
+import Spinner from "../components/ui/Spinner";
 import { useActionsStore } from "../store/useActionsStore";
 import { openPath as openSystemPath } from "@tauri-apps/plugin-opener";
 import type { ReactNode } from "react";
@@ -249,7 +241,7 @@ export default function WorkbenchContextPane({
         <p className="wb-context-scope">{t("workbench.contextScopeTask")}</p>
         {taskState.status === "loading" && (
           <p className="wb-muted">
-            <Loader2 size={12} className="ws-spin" aria-hidden="true" /> {t("workbench.contextTaskLoading")}
+            <Spinner size={12} aria-hidden="true" /> {t("workbench.contextTaskLoading")}
           </p>
         )}
         {taskState.status === "unset" && (
@@ -353,7 +345,7 @@ export default function WorkbenchContextPane({
           <h4 id="wb-context-dev">开发项目</h4>
           {dev.status === "loading" && (
             <p className="wb-muted">
-              <Loader2 size={12} className="ws-spin" aria-hidden="true" /> 正在读取…
+              <Spinner size={12} aria-hidden="true" /> 正在读取…
             </p>
           )}
           {dev.status === "missing" && <p className="wb-inline-warn">{dev.reason}</p>}
@@ -401,7 +393,7 @@ export default function WorkbenchContextPane({
         <p className="wb-context-scope">{t("workbench.contextScopeAgents")}</p>
         {!snapshot && !snapshotError && (
           <p className="wb-muted">
-            <Loader2 size={12} className="ws-spin" aria-hidden="true" /> {t("workbench.agentSnapshotLoading")}
+            <Spinner size={12} aria-hidden="true" /> {t("workbench.agentSnapshotLoading")}
           </p>
         )}
         {snapshotError && (
@@ -419,7 +411,7 @@ export default function WorkbenchContextPane({
               disabled={agentsRetrying}
             >
               {agentsRetrying ? (
-                <Loader2 size={12} className="ws-spin" aria-hidden="true" />
+                <Spinner size={12} aria-hidden="true" />
               ) : (
                 <RefreshCw size={12} aria-hidden="true" />
               )}{" "}
@@ -451,7 +443,7 @@ export default function WorkbenchContextPane({
         <p className="wb-context-scope">{t("workbench.contextScopePending")}</p>
         {pending.status === "loading" && pending.items.length === 0 && (
           <p className="wb-muted">
-            <Loader2 size={12} className="ws-spin" aria-hidden="true" /> {t("workbench.contextPendingLoading")}
+            <Spinner size={12} aria-hidden="true" /> {t("workbench.contextPendingLoading")}
           </p>
         )}
         {pending.status === "ready" && pending.items.length === 0 && (
@@ -481,7 +473,7 @@ export default function WorkbenchContextPane({
                     onClick={() => void openActionItem(item)}
                   >
                     {jumpingId === item.id ? (
-                      <Loader2 size={12} className="ws-spin" aria-hidden="true" />
+                      <Spinner size={12} aria-hidden="true" />
                     ) : (
                       <ExternalLink size={12} aria-hidden="true" />
                     )}

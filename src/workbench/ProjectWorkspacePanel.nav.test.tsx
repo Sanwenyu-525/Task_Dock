@@ -1475,6 +1475,15 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     activeModule,
   });
 
+  it("概览的流程入口切到研发管理并定位对应视图", async () => {
+    renderPanel({ kind: "development", layout: devLayout("overview") });
+    const flow = await screen.findByRole("group", { name: "研发管理流程入口" });
+    fireEvent.click(within(flow).getByRole("button", { name: "工作项" }));
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "工作项" }).getAttribute("aria-selected")).toBe("true"),
+    );
+  });
+
   it("开发概览 loading 时统计显示占位，事项与接续卡不落空态", async () => {
     renderPanel({
       kind: "development",

@@ -10,7 +10,8 @@
 //!   大文件由后端流式处理，本对话框只展示统计元数据。
 
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { Checkbox, Dialog } from "../ui";
 import { errorMessage } from "../../lib/errors";
 import { useLocale } from "../../hooks/useLocale";
@@ -119,7 +120,7 @@ export default function ExportPreviewDialog({
             disabled={loading || Boolean(error) || recordsEmpty || exporting}
           >
             {exporting ? (
-              <Loader2 size={13} className="spin" aria-hidden="true" />
+              <Spinner size={13} aria-hidden="true" />
             ) : null}
             <span>
               {exporting

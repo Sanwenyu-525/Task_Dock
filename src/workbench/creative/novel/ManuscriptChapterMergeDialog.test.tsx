@@ -88,6 +88,36 @@ it("大目录可用 End 和 Enter 选择末章，预览前不写入", async () =
   expect(api.apply).not.toHaveBeenCalled();
 });
 
+it("来源目录更新后保留章节高亮，移除高亮章时 Enter 不预览邻章", async () => {
+  const before = { ...source, id: "before", title: "第十一章 前序" };
+  const view = render(<ManuscriptChapterMergeDialog {...props} chapters={[chapter, before, source, other]} />);
+  const picker = screen.getByRole("combobox", { name: "来源章" });
+  const highlighted = () => document.getElementById(picker.getAttribute("aria-activedescendant") ?? "");
+
+  fireEvent.keyDown(picker, { key: "ArrowDown" });
+  fireEvent.keyDown(picker, { key: "ArrowDown" });
+  await waitFor(() => expect(highlighted()?.textContent).toContain(source.title));
+
+  view.rerender(<ManuscriptChapterMergeDialog {...props} chapters={[chapter, source, other]} />);
+  expect(highlighted()?.textContent).toContain(source.title);
+  view.rerender(<ManuscriptChapterMergeDialog {...props} chapters={[chapter, other]} />);
+  expect(picker.getAttribute("aria-activedescendant")).toBeNull();
+  fireEvent.keyDown(picker, { key: "Enter" });
+  expect(api.preview).not.toHaveBeenCalled();
+  expect(api.apply).not.toHaveBeenCalled();
+  expect(confirm().disabled).toBe(true);
+
+  api.preview.mockResolvedValue({ ...preview, source: { ...preview.source, id: other.id } });
+  fireEvent.keyDown(picker, { key: "ArrowDown" });
+  expect(highlighted()?.textContent).toContain(other.title);
+  fireEvent.keyDown(picker, { key: "Enter" });
+  await ready();
+  expect(api.preview).toHaveBeenCalledExactlyOnceWith({
+    projectId: "p1", input: { targetChapterId: chapter.id, sourceChapterId: other.id },
+  });
+  expect(api.apply).not.toHaveBeenCalled();
+});
+
 it("确认只提交已预览哈希一次，进行中不能关闭，成功交回同一目标章", async () => {
   const pending = deferred<ManuscriptChapterMergeResult>(); api.apply.mockReturnValue(pending.promise);
   render(<ManuscriptChapterMergeDialog {...props} />); choose(); await ready();

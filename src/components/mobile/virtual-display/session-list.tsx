@@ -3,16 +3,8 @@
 //! 会话标题只用「设备 · 屏幕 / 设备 · 应用」，UUID/PID/完整包名不进标题；
 //! 关闭只调用 vd_stop（后端按记录 PID 收尾），不会误杀手动启动的 scrcpy。
 
-import {
-  AppWindow,
-  Camera,
-  CircleAlert,
-  LocateFixed,
-  MonitorSmartphone,
-  ShieldAlert,
-  Square,
-  Loader2,
-} from "lucide-react";
+import { AppWindow, Camera, CircleAlert, LocateFixed, MonitorSmartphone, ShieldAlert, Square } from "lucide-react";
+import Spinner from "../../ui/Spinner";
 
 import type { VdDevice, VdSession } from "../../../lib/bridge";
 import { EmptyState, StatusBadge } from "../../ui";
@@ -201,7 +193,7 @@ export default function SessionList({
                       }
                     >
                       {capturingId === session.id ? (
-                        <Loader2 size={12} className="spin" />
+                        <Spinner size={12} />
                       ) : (
                         <Camera size={12} />
                       )}
@@ -215,7 +207,7 @@ export default function SessionList({
                       disabled={closing}
                     >
                       {closing ? (
-                        <Loader2 size={12} className="spin" />
+                        <Spinner size={12} />
                       ) : (
                         <Square size={12} />
                       )}

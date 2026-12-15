@@ -67,6 +67,10 @@ export function OutlineProgressPanel({ projectId, snapshot, pausedAt, initialVie
     [progress, query, kind, volume, onlyIssues]);
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const activePage = Math.min(page, pages - 1);
+  // 回退也要写回状态；否则数据恢复时会无操作地跳回已经离开的旧页。
+  useEffect(() => {
+    setPage((currentPage) => Math.min(currentPage, pages - 1));
+  }, [pages]);
   // 补写后行 ID 由章节变为节点，按原章节找回；已不匹配筛选时留在最近的有效页。
   useLayoutEffect(() => {
     const origin = returnRow.current?.rowId;

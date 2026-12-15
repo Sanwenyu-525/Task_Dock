@@ -16,6 +16,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentType,
@@ -26,15 +27,21 @@ import CapsuleLeaveGuard from "./CapsuleLeaveGuard";
 import EdgeTab from "./EdgeTab";
 import PanelResizeHandle from "./PanelResizeHandle";
 import TasksLite from "./TasksLite";
+import { PanelHead } from "./PanelKit";
 import AgentsLite from "./AgentsLite";
 import ClipboardLite from "./ClipboardLite";
 import InboxLite from "./InboxLite";
 import AppsLite from "./AppsLite";
 import PlanningLite from "./PlanningLite";
+import FilesLite from "./FilesLite";
+import MobileLite from "./MobileLite";
+import WorkspaceLite from "./WorkspaceLite";
 import FocusCapsuleBadge from "../focus/FocusCapsuleBadge";
 import { PanelCloseProvider } from "./panelClose";
 import { railStatus, railAriaLabel } from "../../lib/capsuleModel";
 import type { CapsuleCategory } from "../../lib/capsuleModel";
+import { capsuleSlotPlan, type CapsuleSlot } from "../../lib/capsuleSlots";
+import { useNavigationLayout } from "../../lib/navigationLayout";
 import { useEdgeSnapStore } from "../../store/useEdgeSnapStore";
 import { useCapsuleStore } from "../../store/useCapsuleStore";
 import { useTasksStore } from "../../store/useTasksStore";
@@ -42,8 +49,7 @@ import { useAgentsStore } from "../../store/useAgentsStore";
 import { useCaptureStore } from "../../store/useCaptureStore";
 import { registerOverlay } from "../../lib/overlayStack";
 import { openWorkbenchHome } from "../../lib/workbenchNav";
-import { errorMessage } from "../../lib/errors";
-import { logEvent } from "../../lib/diagnostics";
+import { t } from "../../i18n";
 
 /**
  * 把引擎的面板宽度写到面板的 CSS 变量。
@@ -69,7 +75,50 @@ const PANELS: Record<CapsuleCategory, ComponentType> = {
   clipboard: ClipboardLite,
   apps: AppsLite,
   roadmap: PlanningLite,
+  files: FilesLite,
+  mobile: MobileLite,
+  workspace: WorkspaceLite,
 };
+
+/**
+ * 「更多入口」列表（路线 C 的溢出层）。
+ *
+ * 为什么不做成悬浮气泡：胶囊窗口是 Win32 `SetWindowRgn` 裁剪窗口，画在翼片
+ * 之外的浮层不会被绘制；折叠态可见区只剩 56px 厚的一条翼片，根本放不下菜单。
+ * 因此溢出入口直接复用**面板区**（已有几何、已有 Escape/关闭/自动收起语义），
+ * 只是面板内容换成一个入口列表——不新增窗口区域、不改动任何几何常量。
+ */
+function MorePanel({
+  slots,
+  onOpen,
+}: {
+  slots: readonly CapsuleSlot[];
+  onOpen: (slot: CapsuleSlot) => void;
+}) {
+  return (
+    <>
+      <PanelHead title={t("capsule.morePanelTitle")} sub={t("capsule.morePanelSub")} />
+      <div className="cap-more-list">
+        {slots.map((slot) => {
+          const Icon = slot.entry.icon;
+          const label = slot.entry.labelKey ? t(slot.entry.labelKey) : slot.entry.label;
+          return (
+            <button
+              key={slot.id}
+              type="button"
+              className="cap-more-item"
+              data-slot-id={slot.id}
+              onClick={() => onOpen(slot)}
+            >
+              <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
+              <span className="cap-more-item-label">{label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
 
 export default function CapsuleDock() {
   const phase = useEdgeSnapStore((s) => s.phase);
@@ -86,6 +135,10 @@ export default function CapsuleDock() {
   const snapshot = useAgentsStore((s) => s.snapshot);
   const inboxCount = useCaptureStore((s) => s.inboxCount);
   const inboxCountLoaded = useCaptureStore((s) => s.inboxCountLoaded);
+  /** 「更多入口」面板：轨道槽位放不下的入口在里面列出（路线 C）。 */
+  const [moreOpen, setMoreOpen] = useState(false);
+  const layout = useNavigationLayout();
+  const overflowSlots = useMemo(() => capsuleSlotPlan(layout.capsule).overflow, [layout.capsule]);
 
   const expanded = phase === "docked-revealed";
   // 稳定形态：docked-tab 且没有过渡 → 只画标签；过渡中同时保留轨道与标签做交叉淡入淡出。
@@ -94,11 +147,6 @@ export default function CapsuleDock() {
   // 未加载（false）传 null：徽标显示中性，不把未知伪装成 0
   const status = railStatus(stats, snapshot, Date.now(), inboxCountLoaded ? inboxCount : null);
   const [pulse, setPulse] = useState(0);
-  // 直接入口失败反馈（P1-03）：胶囊可能处于折叠态，不能只依赖主窗口 Toast。
-  // 失败写入轨道按钮自身（红色 +「!」+ 提示气泡 + aria-live），折叠态同样可见。
-  const [directError, setDirectError] = useState<{ id: string; message: string } | null>(null);
-  const directErrorTimer = useRef<number | null>(null);
-  const mountedRef = useRef(true);
   /** 面板根节点：PanelWidthStyle 把引擎宽度写到它的 CSS 变量上。 */
   const panelRef = useRef<HTMLElement | null>(null);
   /**
@@ -131,52 +179,6 @@ export default function CapsuleDock() {
     return () => window.clearTimeout(t);
   }, [feedback]);
 
-  // 直接入口失败提示 8s 自动消退；卸载时清定时器，避免卸载后 setState
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      if (directErrorTimer.current !== null) window.clearTimeout(directErrorTimer.current);
-    };
-  }, []);
-
-  /**
-   * 直接入口（唯一大型工作台）：
-   * 不再只「打开窗口」就当作成功 —— 必须等工作台回执（窗口已就绪/导航已生效）。
-   * 打开失败不再 `catch(() => {})`：胶囊通常在折叠态，主窗口 Toast 看不见。
-   * 失败写到按钮自身（红点 + 提示 + aria-live），并进入既有诊断通道。
-   */
-  const openDirectEntry = useCallback((id: string) => {
-    if (directErrorTimer.current !== null) {
-      window.clearTimeout(directErrorTimer.current);
-      directErrorTimer.current = null;
-    }
-    setDirectError(null);
-    const fail = (message: string) => {
-      if (!mountedRef.current) return;
-      setDirectError({ id, message });
-      logEvent({
-        level: "WARN",
-        module: "workspace-window",
-        action: "open-direct-entry",
-        event: "direct-entry-failed",
-        message,
-      });
-      directErrorTimer.current = window.setTimeout(() => {
-        if (mountedRef.current) setDirectError(null);
-      }, 8000);
-    };
-    void openWorkbenchHome()
-      .then((outcome) => {
-        // pending 表示工作台已弹出未保存确认条：不算打开失败，也不宣称已切页。
-        if (outcome.status === "succeeded" || outcome.status === "pending") return;
-        fail(outcome.error ?? "打开工作台失败");
-      })
-      .catch((e) => {
-        fail(errorMessage(e));
-      });
-  }, []);
-
   // 收起只切相位，不改分类：`active` 恒有值，「哪个分类」与「面板是否可见」
   // 不再由同一个字段兼职，因此不会出现「相位已展开、分类已清空」的中间帧。
   const closePanel = useCallback(() => {
@@ -192,6 +194,7 @@ export default function CapsuleDock() {
   }, [expanded, closePanel]);
 
   const onSelect = (c: CapsuleCategory) => {
+    setMoreOpen(false);
     if (expanded) {
       // 再次点击当前分类 = 收起面板；点其他分类只换内容，不重新展开
       if (active === c) closePanel();
@@ -203,13 +206,51 @@ export default function CapsuleDock() {
     reveal?.();
   };
 
+  /**
+   * 「更多」入口：折叠态先展开面板（溢出列表必须落在面板可见区，翼片上画不下），
+   * 展开态直接替换面板内容。不新增窗口/区域状态，只切一个面板视图。
+   *
+   * 展开态再次点击 = **关闭面板**（与「再点当前分类 = 收起」同一套语义）：
+   * 只把 `moreOpen` 置回 false 会让面板跳回当前分类，用户感觉「点了没关掉」。
+   */
+  const openMore = () => {
+    if (!expanded) {
+      reveal?.();
+      setMoreOpen(true);
+      return;
+    }
+    if (moreOpen) {
+      setMoreOpen(false);
+      closePanel();
+      return;
+    }
+    setMoreOpen(true);
+  };
+
+  /** 溢出列表点击：一律切到对应分类面板（路线 C 后没有「直达页面」的槽位）。 */
+  const onOverflowPick = (slot: CapsuleSlot) => {
+    setMoreOpen(false);
+    if (expanded && active === slot.category) return; // 已是当前分类：收起由轨道按钮负责
+    setActive(slot.category);
+    if (!expanded) reveal?.();
+  };
+
+  // 面板收起/切标签时清掉溢出视图：下一次展开必须回到正常分类面板，
+  // 否则用户会看到「上次点开的更多列表」而不是自己选中的分类。
+  useEffect(() => {
+    if (!expanded) setMoreOpen(false);
+  }, [expanded]);
+
   if (!edge) return null;
   const vertical = edge === "left" || edge === "right";
   // 面板可见性：展开态恒有内容；离场阶段（phase 已推进）仍保留挂载做收合动画，
   // 否则「展开 → 收为标签」会在动画开始前面板瞬间消失。
   const panelMounted = (expanded || panelExiting) && !transitioning;
-  const activeCategory: CapsuleCategory | null = panelMounted ? active : null;
+  // 溢出视图优先于分类面板：两者共用同一块面板区（同一套区域/动画/关闭语义）。
+  const showMore = moreOpen && panelMounted;
+  const activeCategory: CapsuleCategory | null = panelMounted && !showMore ? active : null;
   const Panel = activeCategory ? PANELS[activeCategory] : null;
+  const panelKey = showMore ? "more" : activeCategory;
 
   return (
     <div
@@ -238,34 +279,45 @@ export default function CapsuleDock() {
           onCollapse={closePanel}
           onForm={() => { void openWorkbenchHome(); }}
           onTab={collapseToTab ?? undefined}
-          directEntryError={directError}
-          onDirectEntry={openDirectEntry}
+          onMore={openMore}
+          moreOpen={showMore}
         />
       )}
-      {Panel && activeCategory && (
+      {panelKey && (
         <section
-          key={activeCategory}
+          key={panelKey}
           ref={attachPanel}
           className={`capsule-panel panel-${edge}${panelExiting ? " is-closing" : ""}`}
-          aria-label={`${CATEGORY_LABELS[activeCategory]}面板`}
+          aria-label={
+            showMore ? t("capsule.morePanelTitle") : `${CATEGORY_LABELS[activeCategory as CapsuleCategory]}面板`
+          }
           /* 仅供样式层做容器查询（应用网格列数按面板实际宽度收敛）：
              data 值不参与任何业务判断，不落库、不经 IPC。 */
-          data-panel={activeCategory}
+          data-panel={panelKey}
           /* 离场阶段只剩 160ms 的收合动画且 pointer-events:none：同步置 inert，
              键盘/读屏也不再进入一块已经不可交互、正在消失的面板。 */
           inert={panelExiting}
         >
           {/* 面板宽度 → CSS 变量（拖拽时只重渲染这个空组件，不重渲染面板内容） */}
           <PanelWidthStyle panelRef={panelRef} />
-          {/* 专注状态徽标：无活动会话时返回 null，不占位、不新增轮询 */}
-          <FocusCapsuleBadge className="capsule-focus-slot" showControls={activeCategory === "tasks"} />
-          {/* 胶囊内的未保存草稿确认：全局确认条在 inert 的完整窗口里，面板内必须
-              有一份可见入口，否则拦截后的导航看起来像没反应。 */}
-          <CapsuleLeaveGuard />
-          {/* 统一的右上角关闭入口：六个面板共用同一个收起动作（closePanel），
-              不新增第二套关闭状态机；provider 只作用于面板子树。 */}
-          <PanelCloseProvider onClose={closePanel}>
-            <Panel />
+          {showMore ? null : (
+            <>
+              {/* 专注状态徽标：无活动会话时返回 null，不占位、不新增轮询 */}
+              <FocusCapsuleBadge className="capsule-focus-slot" showControls={activeCategory === "tasks"} />
+              {/* 胶囊内的未保存草稿确认：全局确认条在 inert 的完整窗口里，面板内必须
+                  有一份可见入口，否则拦截后的导航看起来像没反应。 */}
+              <CapsuleLeaveGuard />
+            </>
+          )}
+          {/* 统一的右上角关闭入口：六类面板与「更多」列表共用同一个收起动作
+              （closePanel），不新增第二套关闭状态机；provider 只作用于面板子树。 */}
+          <PanelCloseProvider
+            onClose={() => {
+              setMoreOpen(false);
+              closePanel();
+            }}
+          >
+            {showMore ? <MorePanel slots={overflowSlots} onOpen={onOverflowPick} /> : Panel && <Panel />}
           </PanelCloseProvider>
           {/* 面板宽度拖拽手柄：只在展开态、且引擎已注入 resizePanel 时渲染
               （面板收起/离场时不留下可聚焦的死控件）。 */}

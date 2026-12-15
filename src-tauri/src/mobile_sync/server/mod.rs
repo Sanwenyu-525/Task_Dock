@@ -31,6 +31,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::db::Db;
 use crate::error::AppError;
+use crate::mobile_sync::cast::CastState;
 use crate::mobile_sync::files;
 use crate::mobile_sync::sync::{
     apply_push_with_trace, decrypt_envelope, derive_key, encrypt_envelope, pull_with_trace,
@@ -69,12 +70,18 @@ pub(crate) struct ServerCtx {
     /// 后续 pull 共用同一 trace_id。只用于诊断事件关联，**不参与鉴权**；
     /// 进程内有界 Map，撤销设备后不主动清理（条目数受配对设备数约束）。
     pub(crate) trace_sessions: Arc<Mutex<HashMap<String, String>>>,
+    /// 手机投屏状态：仅用于签发票据（帧流在独立端口，见 `mobile_sync::cast`）。
+    pub(crate) cast: CastState,
+    /// 远程动作状态：白名单动作的提交与查询（见 `mobile_sync::remote_actions`）。
+    pub(crate) actions: crate::mobile_sync::remote_actions::RemoteActions,
 }
 
 /// 会话 trace 映射的条目上限：配对设备数量很少，超限后淘汰一个任意旧条目兜底。
 const MAX_TRACE_SESSIONS: usize = 32;
 
 mod auth;
+mod cast_routes;
+mod action_routes;
 mod file_handlers;
 mod file_routes;
 /// 解析本次同步请求应使用的链路 ID（按设备会话关联）：
@@ -91,6 +98,8 @@ mod serve;
 mod sync;
 
 pub use auth::*;
+pub use cast_routes::*;
+pub use action_routes::*;
 pub use file_handlers::*;
 pub use file_routes::*;
 pub use http::*;

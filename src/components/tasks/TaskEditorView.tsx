@@ -10,10 +10,8 @@
 //! 保留编辑草稿，选择或返回后回到原编辑上下文，不再叠一层弹窗。
 
 import { useEffect, useRef, useState } from "react";
-import {
-  ArrowLeft, ArrowUp, ArrowDown, Trash2, Link2, Unlink, AppWindow, Star, ClipboardList, Layers,
-  AlarmClock, Loader2,
-} from "lucide-react";
+import { ArrowLeft, ArrowUp, ArrowDown, Trash2, Link2, Unlink, AppWindow, Star, ClipboardList, Layers, AlarmClock } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import {
   clipboardTaskLinks,
   clipboardUnlinkTask,
@@ -1243,14 +1241,14 @@ export default function TaskEditorView({ task, defaultCategory, onClose }: TaskE
               onClose();
               openContext(task);
             }}
-            title="查看现场 / Agent / 关联目标 / 剪贴板 / 动作"
+            data-tip="查看现场 / Agent / 关联目标 / 剪贴板 / 动作"
           >
             <Layers size={13} /> 上下文
           </button>
         )}
         <div className="flex-spacer" />
         <button className="btn primary" onClick={() => void onSave()} disabled={busy}>
-          {busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
+          {busy ? <Spinner size={13} aria-hidden="true" /> : null}
           保存
         </button>
         <button className="btn" onClick={requestLeave} disabled={busy}>

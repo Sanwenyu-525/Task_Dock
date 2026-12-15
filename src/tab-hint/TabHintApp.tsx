@@ -129,7 +129,9 @@ export default function TabHintApp() {
   }, [hint]);
 
   return (
-    <div className="tab-hint" role="tooltip" ref={bubbleRef}>
+    // 皮肤由全局 `.ui-tooltip` 提供，`.tab-hint` 只补「宽度随内容、不换行、
+    // 不做两行截断」这三条本窗口特有约束（见 styles-tab-hint.css）。
+    <div className="ui-tooltip tab-hint" role="tooltip" ref={bubbleRef}>
       {hint.text}
     </div>
   );

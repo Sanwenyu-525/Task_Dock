@@ -75,6 +75,8 @@ interface World {
       scaleFactor?: number;
     } | null;
   } | null;
+  /** 启动落位信号：后端判定本次启动要露胶囊但没有记录可恢复 */
+  startupAutodock: boolean;
   /** 持续移动失败（真机形态：setPosition 被系统拒绝，用于验证不写幻影基准） */
   failSetPosition: boolean;
   /** 持续缩放失败（模拟区域撑容器时 setSize 被系统拒绝） */
@@ -141,6 +143,7 @@ const world: World = {
   failApplyMode: false,
   swallowModeSizeCalls: 0,
   snapState: null,
+  startupAutodock: false,
   failSetPosition: false,
   failSetSize: false,
   swallowSizeCalls: 0,
@@ -184,6 +187,7 @@ function resetWorld() {
   world.failApplyMode = false;
   world.swallowModeSizeCalls = 0;
   world.snapState = null;
+  world.startupAutodock = false;
   world.failSetPosition = false;
   world.failSetSize = false;
   world.swallowSizeCalls = 0;
@@ -292,6 +296,9 @@ vi.mock("@tauri-apps/api/dpi", () => ({
 
 vi.mock("../lib/bridge", () => ({
   getSnapState: async () => world.snapState,
+  // 启动落位信号：默认 false（模拟「主窗本来就在自由态」的既有用例），
+  // 需要验证首次自动落位的用例把它置 true。
+  takeStartupAutodock: async () => world.startupAutodock,
   saveSnapState: async (
     edge: string,
     hidden: boolean,
@@ -493,17 +500,17 @@ describe("停靠：窗口贴边 + 区域切轨道", () => {
     expect(saved.center).toBe(580);
   });
 
-  it("窗口小于胶囊容器时先撑到 544×476（否则面板放不下）", async () => {
+  it("窗口小于胶囊容器时先撑到 544×536（否则面板放不下）", async () => {
     world.size = { width: 280, height: 140 }; // minimal 模式
     mount();
     await advance(50);
     await dockLeft();
 
-    expect(world.sizeCalls.at(-1)).toEqual({ w: 544, h: 476 });
+    expect(world.sizeCalls.at(-1)).toEqual({ w: 544, h: 536 });
     expect(phase()).toBe("docked-visible");
   });
 
-  it("Aero Snap 半屏尺寸（1280×690）在停靠时归一为容器 544×476", async () => {
+  it("Aero Snap 半屏尺寸（1280×690）在停靠时归一为容器 544×536", async () => {
     world.pos = { x: 320, y: 300 };
     world.size = { width: 1280, height: 690 }; // Windows 先把窗口吸成左半屏
     mount();
@@ -513,7 +520,7 @@ describe("停靠：窗口贴边 + 区域切轨道", () => {
     await advance(400);
 
     expect(phase()).toBe("docked-visible");
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    expect(world.size).toEqual({ width: 544, height: 536 });
     expect(world.pos.x).toBe(0);
     expect(lastRegion()).toEqual({ mode: "rail", edge: "left" });
   });
@@ -700,9 +707,9 @@ describe("重启恢复与唤回", () => {
 
     expect(phase()).toBe("docked-hidden");
     expect(world.pos.x).toBe(0);
-    // 停靠时窗口归一为容器高 476，中心 516 → y = 516 - 238 = 278
-    expect(world.pos.y).toBe(278);
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    // 停靠时窗口归一为容器高 536，中心 516 → y = 516 - 268 = 248
+    expect(world.pos.y).toBe(248);
+    expect(world.size).toEqual({ width: 544, height: 536 });
     expect(lastRegion()).toEqual({ mode: "rail", edge: "left" });
   });
 
@@ -754,6 +761,35 @@ describe("重启恢复与唤回", () => {
     await advance(400);
     expect(phase()).toBe("free");
     expect(world.regionCalls).toHaveLength(0);
+  });
+
+  it("无记录 + 启动落位信号（P0-1）→ 自动停靠到主屏右缘垂直居中", async () => {
+    // 主窗只承载胶囊，自由态没有任何可渲染界面。后端判定「本次启动要露出
+    // 胶囊」但没有记录可恢复时，引擎按默认边直接落位成折叠轨道。
+    world.snapState = null;
+    world.startupAutodock = true;
+    mount();
+    await advance(400);
+
+    expect(phase()).toBe("docked-hidden");
+    // 窗口贴右缘齐平、归一为容器尺寸（544×536），沿边中心取工作区中点 516
+    expect(world.pos.x).toBe(1920 - 544);
+    expect(world.pos.y).toBe(516 - 268);
+    expect(world.size).toEqual({ width: 544, height: 536 });
+    expect(lastRegion()).toEqual({ mode: "rail", edge: "right" });
+    // 区域生效后才放行启动显示门，避免露出空白主窗
+    expect(world.notifyReadyCalls).toBe(1);
+  });
+
+  it("无记录但启动落位信号为 false（自启动/发送到）→ 保持 free，不抢屏", async () => {
+    world.snapState = null;
+    world.startupAutodock = false;
+    mount();
+    await advance(400);
+
+    expect(phase()).toBe("free");
+    expect(world.regionCalls).toHaveLength(0);
+    expect(world.notifyReadyCalls).toBe(1);
   });
 });
 
@@ -867,7 +903,7 @@ describe("解除吸附", () => {
     mount();
     await advance(50);
     await dockLeft();
-    expect(world.size).toEqual({ width: 544, height: 476 }); // 停靠容器
+    expect(world.size).toEqual({ width: 544, height: 536 }); // 停靠容器
 
     world.swallowModeSizeCalls = 1; // 第一次 applyMode 返回成功但尺寸未变
     await dragTo(120, 300);
@@ -877,7 +913,7 @@ describe("解除吸附", () => {
     expect(world.modeCalls.filter((m) => m === "full").length).toBeGreaterThanOrEqual(2);
     expect(world.size).toEqual({ width: 400, height: 560 }); // full 模式已真正恢复
     // 任何写入都不得是胶囊容器尺寸
-    expect(world.rectWrites.some((r) => r.w === 544 && r.h === 476)).toBe(false);
+    expect(world.rectWrites.some((r) => r.w === 544 && r.h === 536)).toBe(false);
   });
 
   it("重试用尽仍被吞掉：有界停止并把容器尺寸挡在 window_rect 之外", async () => {
@@ -890,7 +926,7 @@ describe("解除吸附", () => {
 
     expect(phase()).toBe("free");
     expect(world.modeCalls.filter((m) => m === "full")).toHaveLength(4);
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    expect(world.size).toEqual({ width: 544, height: 536 });
     expect(world.rectWrites).toHaveLength(0);
     expect(diagMock.logEvent).toHaveBeenCalledWith(
       expect.objectContaining({ module: "window", level: "WARN" }),
@@ -1122,7 +1158,7 @@ describe("停靠失败后的窗口几何回滚", () => {
     await advance(600);
 
     expect(phase()).toBe("candidate");
-    expect(world.sizeCalls.at(-1)).toEqual({ w: 280, h: 140 }); // 不遗留 544×476
+    expect(world.sizeCalls.at(-1)).toEqual({ w: 280, h: 140 }); // 不遗留 544×536
     expect(world.setPositionCalls).toHaveLength(0);
     expect(world.regionCalls).toHaveLength(0);
     expect(world.snapWrites).toHaveLength(0);
@@ -1139,7 +1175,7 @@ describe("停靠失败后的窗口几何回滚", () => {
 
     // §5.1：setSize 失败后不得继续 move/region
     expect(phase()).toBe("candidate");
-    expect(world.sizeCalls.every((c) => c.w === 544 && c.h === 476)).toBe(true);
+    expect(world.sizeCalls.every((c) => c.w === 544 && c.h === 536)).toBe(true);
     expect(world.setPositionCalls).toHaveLength(0);
     expect(world.regionCalls).toHaveLength(0);
     expect(world.snapWrites).toHaveLength(0);
@@ -1252,7 +1288,7 @@ describe("磁力层联动", () => {
     mount();
     await advance(50);
     await dockLeft();
-    expect(world.magnetDockCalls.at(-1)).toEqual({ edge: "left", x: 0, y: 342 }); // 轨道中心 = y 342 + 476/2
+    expect(world.magnetDockCalls.at(-1)).toEqual({ edge: "left", x: 0, y: 312 }); // 轨道中心 = y 312 + 536/2
 
     await dragTo(120, 300);
     await advance(2200);
@@ -1288,9 +1324,9 @@ describe("磁力层联动", () => {
     expect(phase()).toBe("docked-visible");
     expect(lastRegion()).toEqual({ mode: "rail", edge: "left" });
     // 沿边位置写回基准与持久化（重启/断连恢复不会回到旧位置）
-    // 窗口左上角基准（沿边 = y）；胶囊中心另算 = 340 + 476/2
+    // 窗口左上角基准（沿边 = y）；胶囊中心另算 = 340 + 536/2
     expect(world.magnetDockCalls.at(-1)).toEqual({ edge: "left", x: 0, y: 340 });
-    expect(world.snapWrites.at(-1)?.center).toBe(340 + 238);
+    expect(world.snapWrites.at(-1)?.center).toBe(340 + 268);
   });
 
   it("法向拖出超过提交阈值：解除", async () => {
@@ -1460,7 +1496,7 @@ describe("完整面板与停靠形态事务", () => {
     expect(phase()).toBe("docked-visible");
     // 完整形态只允许一次「清胶囊区域」的 off，不得出现 rail/panel 裁剪。
     expect(lastRegion()).toEqual({ mode: "rail", edge: "left" });
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    expect(world.size).toEqual({ width: 544, height: 536 });
     expect(world.pos.x).toBe(0);
   });
 
@@ -1488,7 +1524,7 @@ describe("完整面板与停靠形态事务", () => {
     mount();
     await advance(50);
     await dockLeft();
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    expect(world.size).toEqual({ width: 544, height: 536 });
 
     await dragTo(120, 300);
     await advance(2600);
@@ -1520,7 +1556,7 @@ describe("完整面板与停靠形态事务", () => {
     await advance(800);
     expect(phase()).toBe("docked-hidden");
 
-    expect(world.rectWrites.some((r) => r.w === 544 && r.h === 476)).toBe(false);
+    expect(world.rectWrites.some((r) => r.w === 544 && r.h === 536)).toBe(false);
   });
 
   it("6) full → capsule：原地收成胶囊（容器尺寸 + 轨道区域）", async () => {
@@ -1536,7 +1572,7 @@ describe("完整面板与停靠形态事务", () => {
     await setPref("capsule");
 
     expect(phase()).toBe("docked-hidden");
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    expect(world.size).toEqual({ width: 544, height: 536 });
     expect(lastRegion()).toEqual({ mode: "rail", edge: "left" });
   });
 
@@ -1565,7 +1601,7 @@ describe("完整面板与停靠形态事务", () => {
     // 等待切换结果期间光标不在轨道上，相位会先自动折叠；关键是**没有**进入
     // docked-full，且几何仍是胶囊容器、偏好回滚到胶囊。
     expect(phase()).toBe("docked-hidden");
-    expect(world.size).toEqual({ width: 544, height: 476 }); // 几何回滚到胶囊容器
+    expect(world.size).toEqual({ width: 544, height: 536 }); // 几何回滚到胶囊容器
     expect(useSettingsStore.getState().settings?.snap_display_mode ?? "capsule").toBe("capsule");
   });
 
@@ -1608,7 +1644,7 @@ describe("完整面板与停靠形态事务", () => {
     await advance(3400);
 
     expect(world.pos.x).toBe(1056); // 1600 - 544
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    expect(world.size).toEqual({ width: 544, height: 536 });
     // 高频推进会让光标离开轨道而自动隐藏；隐藏不改变窗口位置（新模型只换区域）。
     expect(phase()).toBe("docked-hidden");
   });
@@ -1617,7 +1653,7 @@ describe("完整面板与停靠形态事务", () => {
     mount();
     await advance(50);
     await dockLeft();
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    expect(world.size).toEqual({ width: 544, height: 536 });
 
     world.monitors = [
       {
@@ -1630,8 +1666,8 @@ describe("完整面板与停靠形态事务", () => {
     ];
     await advance(3400);
 
-    expect(world.sizeCalls.at(-1)).toEqual({ w: 816, h: 714 });
-    expect(world.size).toEqual({ width: 816, height: 714 });
+    expect(world.sizeCalls.at(-1)).toEqual({ w: 816, h: 804 });
+    expect(world.size).toEqual({ width: 816, height: 804 });
     expect(world.pos.x).toBe(0);
     expect(phase()).toBe("docked-hidden");
   });
@@ -1663,8 +1699,8 @@ describe("完整面板与停靠形态事务", () => {
     await advance(500);
 
     expect(phase()).toBe("docked-hidden");
-    expect(world.pos).toEqual({ x: 3296, y: 278 }); // 1920+1920-544；0+516-223
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    expect(world.pos).toEqual({ x: 3296, y: 248 }); // 1920+1920-544；0+516-268
+    expect(world.size).toEqual({ width: 544, height: 536 });
   });
 
   it("13) 旧记录兼容（无比例/显示器）：用记录里的绝对中心", async () => {
@@ -1673,7 +1709,7 @@ describe("完整面板与停靠形态事务", () => {
     await advance(500);
 
     expect(phase()).toBe("docked-hidden");
-    expect(world.pos).toEqual({ x: 0, y: 278 });
+    expect(world.pos).toEqual({ x: 0, y: 248 });
   });
 
   it("14) 比例优先：越界的旧绝对中心被忽略，按比例重新落点", async () => {
@@ -1682,7 +1718,7 @@ describe("完整面板与停靠形态事务", () => {
     await advance(500);
 
     expect(phase()).toBe("docked-hidden");
-    expect(world.pos).toEqual({ x: 0, y: 20 }); // 0.25*1032 = 258 → 258-238
+    expect(world.pos).toEqual({ x: 0, y: 0 }); // 0.25*1032 = 258 → 258-268 = -10 → 钳制到 0
   });
 });
 
@@ -1833,7 +1869,7 @@ describe("临时停靠形态与会话隔离", () => {
 
     await dockLeft();
     expect(phase()).toBe("docked-visible");
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    expect(world.size).toEqual({ width: 544, height: 536 });
     expect(pref()).toBe("capsule");
   });
 
@@ -1849,7 +1885,7 @@ describe("临时停靠形态与会话隔离", () => {
 
     await tempForm("capsule");
     expect(phase()).toBe("docked-hidden");
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    expect(world.size).toEqual({ width: 544, height: 536 });
     expect(pref()).toBe("full");
 
     await dragTo(120, 300);
@@ -1858,7 +1894,7 @@ describe("临时停靠形态与会话隔离", () => {
 
     await dockLeft();
     expect(phase()).toBe("docked-visible");
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    expect(world.size).toEqual({ width: 544, height: 536 });
     expect(pref()).toBe("full");
   });
 
@@ -1874,7 +1910,7 @@ describe("临时停靠形态与会话隔离", () => {
     // 没有进入 docked-full，几何仍是胶囊容器；偏好保持 capsule（区别于
     // requestDockForm 的「偏好回滚」，这里本来就没写过偏好）。
     expect(phase()).not.toBe("docked-full");
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    expect(world.size).toEqual({ width: 544, height: 536 });
     expect(pref()).toBe("capsule");
   });
 
@@ -1918,7 +1954,7 @@ describe("临时停靠形态与会话隔离", () => {
     await advance(300);
     await dockLeft();
     expect(phase()).toBe("docked-visible");
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    expect(world.size).toEqual({ width: 544, height: 536 });
   });
 
   it("A6) 快速连续临时切换：只落最后一次目标，偏好不变", async () => {
@@ -1957,7 +1993,7 @@ describe("临时停靠形态与会话隔离", () => {
     await advance(1200);
 
     expect(["docked-visible", "docked-hidden"]).toContain(phase());
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    expect(world.size).toEqual({ width: 544, height: 536 });
     expect(pref()).toBe("capsule");
   });
 
@@ -2006,25 +2042,25 @@ describe("临时停靠形态与会话隔离", () => {
       name: "左缘",
       drag: [20, 300] as const,
       fullSize: { width: 400, height: 560 },
-      capsuleSize: { width: 544, height: 476 },
+      capsuleSize: { width: 544, height: 536 },
     },
     {
       name: "右缘",
       drag: [1500, 300] as const,
       fullSize: { width: 400, height: 560 },
-      capsuleSize: { width: 544, height: 476 },
+      capsuleSize: { width: 544, height: 536 },
     },
     {
       name: "上缘",
       drag: [600, 20] as const,
       fullSize: { width: 400, height: 560 },
-      capsuleSize: { width: 480, height: 504 },
+      capsuleSize: { width: 536, height: 504 },
     },
     {
       name: "下缘",
       drag: [600, 472] as const,
       fullSize: { width: 400, height: 560 },
-      capsuleSize: { width: 480, height: 504 },
+      capsuleSize: { width: 536, height: 504 },
     },
   ])("A8) $name：临时展开/收缩的形态与几何正确", async ({ drag, fullSize, capsuleSize }) => {
     mount();
@@ -2150,9 +2186,9 @@ describe("沿边拖动的吸附意图", () => {
     await move(0, 700);
     await advance(2200);
     expect(["docked-visible", "docked-hidden"]).toContain(phase());
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    expect(world.size).toEqual({ width: 544, height: 536 });
     // 沿边位置更新、形态未被误切。
-    expect(world.snapWrites.at(-1)?.center).toBe(savedBefore.center === null ? null : 938);
+    expect(world.snapWrites.at(-1)?.center).toBe(savedBefore.center === null ? null : 968);
   });
 });
 
@@ -2429,7 +2465,7 @@ describe("Edge Tab：收起 / 恢复（复用胶囊区域事务）", () => {
 
     expect(phase()).toBe("docked-tab");
     expect(world.pos.x).toBe(0);
-    expect(world.pos.y).toBe(278);
+    expect(world.pos.y).toBe(248);
     expect(lastRegion()).toEqual({ mode: "tab", edge: "left" });
   });
 });
@@ -2480,7 +2516,7 @@ describe("拖离后重新吸附（capsule-redock 回归）", () => {
     await advance(50);
     await dockLeft();
     expect(phase()).toBe("docked-visible");
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    expect(world.size).toEqual({ width: 544, height: 536 });
 
     // ① 抓起胶囊拖离：首个越过磁吸退出阈值的事件触发解除（几何恢复随之启动）
     await dragTo(40, 300);
@@ -2501,7 +2537,7 @@ describe("拖离后重新吸附（capsule-redock 回归）", () => {
     await advance(4000);
     expect(["docked-visible", "docked-hidden"]).toContain(phase());
     expect(world.pos.x).toBe(0);
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    expect(world.size).toEqual({ width: 544, height: 536 });
     expect(lastRegion()).toEqual({ mode: "rail", edge: "left" });
     // 偏好不得被拖离/再吸附改写（store 未加载设置时引擎按缺省 capsule 回退）
     expect(useSettingsStore.getState().settings?.snap_display_mode ?? "capsule").toBe("capsule");
@@ -2557,7 +2593,7 @@ describe("拖离后重新吸附（capsule-redock 回归）", () => {
     // 光标可能已触发空闲收起（docked-hidden 只能从停靠相位到达，同样证明吸附）
     expect(["docked-visible", "docked-hidden"]).toContain(phase());
     expect(world.pos.x).toBe(0);
-    expect(world.size).toEqual({ width: 544, height: 476 });
+    expect(world.size).toEqual({ width: 544, height: 536 });
   });
 
   it("D4) 同一手势内拖离再拖回原边：识别为新一轮吸附", async () => {
@@ -2623,9 +2659,9 @@ describe("拖离后重新吸附（capsule-redock 回归）", () => {
     await advance(3400);
     expect(["docked-visible", "docked-hidden"]).toContain(phase());
     const restoreWrite = world.sizeCalls.findIndex((s) => s.w === 1000 && s.h === 700);
-    // 首次停靠也写过 544×476：只找恢复写回**之后**的那次（再吸附的容器重建）
+    // 首次停靠也写过 544×536：只找恢复写回**之后**的那次（再吸附的容器重建）
     const dockWrite = world.sizeCalls.findIndex(
-      (s, i) => i > restoreWrite && s.w === 544 && s.h === 476,
+      (s, i) => i > restoreWrite && s.w === 544 && s.h === 536,
     );
     expect(restoreWrite).toBeGreaterThanOrEqual(0);
     expect(dockWrite).toBeGreaterThan(restoreWrite);
@@ -2666,7 +2702,7 @@ describe("拖离后重新吸附（capsule-redock 回归）", () => {
     await advance(50);
     await dockLeft();
     expect(phase()).toBe("docked-visible");
-    expect(world.size).toEqual({ width: 680, height: 595 }); // 544×476 × 1.25
+    expect(world.size).toEqual({ width: 680, height: 670 }); // 544×536 × 1.25
 
     await dragTo(48, 300); // 物理像素：48 > 38 退出阈值
     await anchorDragTo(375, 375);
@@ -2680,7 +2716,7 @@ describe("拖离后重新吸附（capsule-redock 回归）", () => {
 
     expect(["docked-visible", "docked-hidden"]).toContain(phase());
     expect(world.pos.x).toBe(0);
-    expect(world.size).toEqual({ width: 680, height: 595 });
+    expect(world.size).toEqual({ width: 680, height: 670 });
     expect(lastRegion()).toEqual({ mode: "rail", edge: "left" });
   });
 
@@ -2693,7 +2729,7 @@ describe("拖离后重新吸附（capsule-redock 回归）", () => {
 
     for (let round = 1; round <= 3; round += 1) {
       expect(["docked-visible", "docked-hidden"]).toContain(phase());
-      expect(world.size).toEqual({ width: 544, height: 476 });
+      expect(world.size).toEqual({ width: 544, height: 536 });
       const anchorCallsBefore = world.undockAnchorCalls.length;
 
       // 与 D1 相同的时序：拖离触发解除（后台恢复启动）→ 锚定帧 →
@@ -2711,7 +2747,7 @@ describe("拖离后重新吸附（capsule-redock 回归）", () => {
 
       expect(["docked-visible", "docked-hidden"]).toContain(phase());
       expect(world.pos.x).toBe(0);
-      expect(world.size).toEqual({ width: 544, height: 476 });
+      expect(world.size).toEqual({ width: 544, height: 536 });
       expect(lastRegion()).toEqual({ mode: "rail", edge: "left" });
       // 每轮恰好一次锚定请求：解除路径不跨轮重复请求、不泄漏
       expect(world.undockAnchorCalls.length).toBe(anchorCallsBefore + 1);
@@ -2722,7 +2758,7 @@ describe("拖离后重新吸附（capsule-redock 回归）", () => {
     expect(world.snapWrites.at(-1)?.edge).toBe("left");
   });
 
-  it("D10) 顶缘：拖离后立即反向拖回，重新吸附为胶囊（水平容器 480×504）", async () => {
+  it("D10) 顶缘：拖离后立即反向拖回，重新吸附为胶囊（水平容器 536×504）", async () => {
     world.savedWindowRect = { x: 500, y: 300, w: 1000, h: 700 };
     world.undockAnchorApplied = true;
     mount();
@@ -2733,7 +2769,7 @@ describe("拖离后重新吸附（capsule-redock 回归）", () => {
     await advance(400);
     expect(phase()).toBe("docked-visible");
     expect(world.pos.y).toBe(0);
-    expect(world.size).toEqual({ width: 480, height: 504 });
+    expect(world.size).toEqual({ width: 536, height: 504 });
     expect(lastRegion()).toEqual({ mode: "rail", edge: "top" });
 
     await dragTo(500, 40); // 向下越过退出阈值触发解除
@@ -2749,7 +2785,7 @@ describe("拖离后重新吸附（capsule-redock 回归）", () => {
 
     expect(["docked-visible", "docked-hidden"]).toContain(phase());
     expect(world.pos.y).toBe(0);
-    expect(world.size).toEqual({ width: 480, height: 504 });
+    expect(world.size).toEqual({ width: 536, height: 504 });
     expect(lastRegion()).toEqual({ mode: "rail", edge: "top" });
   });
 
@@ -2787,7 +2823,7 @@ describe("拖离后重新吸附（capsule-redock 回归）", () => {
 
     expect(["docked-visible", "docked-hidden"]).toContain(phase());
     expect(world.pos.x).toBe(0);
-    expect(world.size).toEqual({ width: 680, height: 595 }); // 容器 544×476 × 1.25
+    expect(world.size).toEqual({ width: 680, height: 670 }); // 容器 544×536 × 1.25
     expect(lastRegion()).toEqual({ mode: "rail", edge: "left" });
   });
 
@@ -2936,7 +2972,7 @@ describe("Edge Tab 异步拖动一致性", () => {
     });
     await advance(1000);
     // 两轮位移累加（基准是上一轮终态），旧目标不得排在新目标之后覆盖
-    // 向上拖动：476 高的容器在 1040 工作区里向下只剩 ~214px 余量，避免触底夹紧
+    // 向上拖动：536 高的容器在 1040 工作区里向下只剩 ~214px 余量，避免触底夹紧
     expect(world.pos.y).toBe(baseY - 60 - 160);
     expect(world.snapWrites.at(-1)?.center).toBe(tabCenter());
   });
@@ -3085,8 +3121,8 @@ describe("Edge Tab 异步拖动一致性", () => {
       await Promise.resolve();
     });
     await advance(800);
-    // 目标中心 700 → 窗口 y = 700 - 476/2 = 462（容器高度 P0-01 后为 476）
-    expect(world.pos.y).toBe(462);
+    // 目标中心 700 → 窗口 y = 700 - 536/2 = 432（容器高度 536）
+    expect(world.pos.y).toBe(432);
     const saved = world.snapWrites.at(-1)!;
     expect(saved.center).toBe(tabCenter());
     expect(saved.center).toBe(700);

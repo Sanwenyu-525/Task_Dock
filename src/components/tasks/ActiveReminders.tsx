@@ -13,7 +13,8 @@
 //! 提醒调度在后端，折叠状态不影响任何到期触发。
 
 import { useCallback, useEffect, useId, useState } from "react";
-import { AlarmClock, BellOff, ChevronDown, Clock3, Timer, X } from "lucide-react";
+import { AlarmClock, BellOff, ChevronDown, Clock3, Timer } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import {
   activeReminders,
   cancelReminders,
@@ -128,7 +129,7 @@ function ReminderRows({
                 disabled={busy}
                 onClick={() => onCancel(item)}
               >
-                {busy ? <X size={12} className="spin" /> : <BellOff size={12} />}
+                {busy ? <Spinner size={12} /> : <BellOff size={12} />}
               </button>
             )}
           </div>

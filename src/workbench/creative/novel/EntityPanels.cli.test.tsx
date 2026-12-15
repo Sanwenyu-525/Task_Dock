@@ -12,6 +12,7 @@ vi.mock("./ipc", () => api);
 vi.mock("./entityIpc", async (original) => ({ ...await original<typeof import("./entityIpc")>(), novelEntityDeleteImpact: vi.fn() }));
 import { novelEntityDeleteImpact } from "./entityIpc";
 import type { AgentOperation } from "../../../lib/bridge";
+import { __resetWindowHostForTests, setWindowHostRole } from "../../../lib/windowHost";
 import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
 import { entityDeletePreview } from "./entityDeleteFixtures";
 import { charA, charB, relation } from "./characterRelationFixtures";
@@ -21,6 +22,9 @@ import { WorldviewPanel } from "./WorldviewPanel";
 
 const props = { projectId: "p1", projectName: "小说", kind: "novel" as const, rootPath: null, rootExists: false, devProjectId: null, switchModule: vi.fn(), archived: false, onNotice: vi.fn() };
 beforeEach(() => {
+  // 外部改动刷新由 useFullViewVisible() 门控，只有工作台宿主才订阅；
+  // 本组用例验证 CLI 写入后的补读，必须按真实工作台窗口运行。
+  setWindowHostRole("workbench");
   vi.resetAllMocks();
   useAgentOperationsStore.setState({ recent: [] });
   api.novelCharacterList.mockResolvedValue({ characters: [charA], total: 1 });
@@ -30,7 +34,7 @@ beforeEach(() => {
   api.novelChapterList.mockResolvedValue({ chapters: [] }); api.novelVolumeList.mockResolvedValue({ volumes: [] });
   api.novelCharacterDelete.mockResolvedValue({ ok: true }); api.novelWorldviewDelete.mockResolvedValue({ ok: true });
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); __resetWindowHostForTests(); });
 
 it("外部关系更新保留新增描述，解除前确认阶段影响与版本", async () => {
   api.novelCharacterList.mockResolvedValue({ characters: [charA, charB] });

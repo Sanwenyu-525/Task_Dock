@@ -189,6 +189,12 @@ kv 键：`workbench_entries`（移动端专属；桌面端是 settings 表的 `n
   拖拽几何（78 高、18×18 手柄）不变。入口 7 文件 / 114 例与 `tsc --noEmit` 通过；
   vc64 管理页已截图确认 6 点（`62-grip-manager.png`），网格编辑态手柄截图待补。
 
+- 2026-12-14（S3 投屏落地）：`cast` 入口从 `unavailable`（原因「投屏依赖桌面端接收能力，移动端未实现」）
+  改为 `available`，`launch` 指向新路由 `cast`（手机投屏页）；`defaultVisible` 仍为 `false`
+  —— 投屏是低频动作，由用户在「全部功能」里自行加入工作台。id / label / order 未变，
+  老用户配置里若已隐藏该入口，行为不受影响。同轮 `DeviceScreen` 的投屏占位卡替换为真实入口。
+  实现见 `docs/mobile/20-cast-streaming.md`。
+
 ## 10. 开发者工具入口（2026-11-16 第十一轮，历史状态）
 
 > 本节记录的是第十一轮的 11 个开发者工具入口；同日产品整改后已被 §12 取代。

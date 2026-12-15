@@ -710,4 +710,85 @@
   .ui-data-card[data-tone="muted"] .ui-data-card__value {
     color: var(--color-text-muted);
   }
+
+  /* ── 加载指示（LoadingState，2026-12-13）─────────────────────────
+     全项目唯一的加载语汇：带箭头的圆环匀速旋转（`Spinner`）+ 两级文案（`LoadingState`）。
+     Spinner 的圆环/箭头/旋转基元在共享链 `styles-ui/primitives.css`（所有 webview 入口
+     都能加载）；本层只保留 LoadingState 的区块/整页占位布局与排版规则。
+     尺寸只从 `--space-*` 派生（12 / 14 / 16 / 20 / 24），颜色只走语义 Token。
+     规范见 docs/ui-themes/24-loading-states.md。 */
+  .ui-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-width: 0;
+    text-align: center;
+  }
+
+  /* 整页占位：占满内容槽，换页时布局不跳；延迟出现避免短命加载闪烁。 */
+  .ui-loading--page {
+    height: 100%;
+    padding: var(--space-6);
+  }
+
+  .ui-loading--block {
+    padding: var(--space-5) var(--space-4);
+    border-radius: var(--radius-card);
+  }
+
+  .ui-loading--inline {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--space-1-5);
+    padding: 0;
+    text-align: left;
+  }
+
+  .ui-loading__title {
+    font-size: var(--font-size-secondary);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--line-height-secondary);
+    color: var(--color-text-secondary);
+    overflow-wrap: anywhere;
+  }
+
+  .ui-loading__hint {
+    max-width: 46ch;
+    font-size: var(--font-size-caption);
+    line-height: var(--line-height-secondary);
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .ui-loading--inline .ui-loading__title {
+    font-size: var(--font-size-caption);
+    font-weight: var(--font-weight-regular);
+    color: var(--color-text-muted);
+  }
+
+  .ui-loading--inline .ui-loading__hint {
+    font-size: var(--font-size-micro);
+  }
+
+  .ui-loading.is-delayed {
+    opacity: 0;
+    animation: ui-loading-reveal 180ms ease-out 240ms forwards;
+  }
+
+  @keyframes ui-loading-reveal {
+    to {
+      opacity: 1;
+    }
+  }
+
+  /* 减少动效：延迟出现的占位直接可见（Spinner 的呼吸降级在 primitives.css）。 */
+  @media (prefers-reduced-motion: reduce) {
+    .ui-loading.is-delayed {
+      opacity: 1;
+      animation: none;
+    }
+  }
 }

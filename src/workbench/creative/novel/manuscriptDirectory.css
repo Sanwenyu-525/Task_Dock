@@ -1,3 +1,51 @@
+/* Shared volume/chapter directory labels for Manuscript and Scene. */
+.novel-directory-child {
+  margin-inline-start: var(--space-6);
+  min-inline-size: 0;
+}
+
+/* 卷 / 未分卷 / 章：树形层级的可视标签。卷徽标用强调色，未分卷桶保持中性。 */
+.manuscript-node-kind {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 18px;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+  font-size: var(--font-size-10);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.manuscript-node-kind[data-kind="volume"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* 章序号：固定窄列右对齐，配合缩进与卷徽标区分「卷 / 章 / 未分卷章」。 */
+.manuscript-chapter-index {
+  flex: 0 0 auto;
+  min-width: 14px;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+
+.manuscript-count {
+  flex: 0 0 auto;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 @container workspace-split (max-width: 820px) {
   .manuscript-root.novel-msx-root .manuscript-tree-head {
     width: max-content;

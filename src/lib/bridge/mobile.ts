@@ -5,7 +5,13 @@
 //! 不直连 `@tauri-apps/api/core`。
 
 import { invokeCommand as invoke } from "../errors";
-import type { MobileDevice, MobileSyncStatus, MobileSyncPairingOffer, MobileFile } from "../contracts/models";
+import type {
+  MobileCastStatus,
+  MobileDevice,
+  MobileSyncStatus,
+  MobileSyncPairingOffer,
+  MobileFile,
+} from "../contracts/models";
 export const mobileSyncStatus = () =>
   invoke<MobileSyncStatus>("mobile_sync_status");
 
@@ -41,3 +47,9 @@ export const mobileFileImportShelf = (id: string, groupId?: string | null) =>
 /** 图片缩略图 PNG data URL；非图片/不可用返回 null（UI 回落类型图标）。路径只由后端解析，前端不传路径。 */
 export const mobileFileThumbnail = (id: string, maxPx = 128) =>
   invoke<string | null>("mobile_file_thumbnail", { id, maxPx });
+
+/** 手机投屏状态：监听是否就绪、端口与会话统计（面板打开时读取一次，之后靠事件）。 */
+export const mobileCastStatus = () => invoke<MobileCastStatus>("mobile_cast_status");
+
+/** 停止当前投屏会话；没有会话时返回 false，不视为错误。 */
+export const mobileCastStop = () => invoke<boolean>("mobile_cast_stop");

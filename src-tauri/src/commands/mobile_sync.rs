@@ -11,6 +11,7 @@ use tauri::State;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::file_workspace as fw;
+use crate::mobile_sync::cast::CastStatus;
 use crate::mobile_sync::files::MobileFile;
 use crate::mobile_sync::{self, MobileDevice, MobileSyncState, MobileSyncStatus, PairingOffer};
 use crate::shelf::ShelfState;
@@ -50,6 +51,30 @@ pub fn mobile_sync_list_devices(db: State<'_, Arc<Db>>) -> AppResult<Vec<MobileD
 #[tauri::command]
 pub fn mobile_sync_revoke_device(db: State<'_, Arc<Db>>, device_id: String) -> AppResult<bool> {
     mobile_sync::revoke_device(&db, &device_id)
+}
+
+/// 手机投屏状态：监听是否就绪、端口、会话统计。面板打开时读取并订阅事件。
+///
+/// `fingerprint` 取 TLS 身份（尚未加载时为空串），供排查「手机端指纹不符」。
+#[tauri::command]
+pub fn mobile_cast_status(
+    db: State<'_, Arc<Db>>,
+    state: State<'_, MobileSyncState>,
+) -> AppResult<CastStatus> {
+    let settings = crate::db::Settings::load(&db).unwrap_or_default();
+    let fingerprint = state
+        .tls_identity()
+        .map(|identity| identity.fingerprint().to_string())
+        .unwrap_or_default();
+    Ok(state
+        .cast_state()
+        .status(settings.mobile_sync_enabled, fingerprint))
+}
+
+/// 停止当前投屏会话（用户点「停止」）。没有会话时返回 false，不报错。
+#[tauri::command]
+pub fn mobile_cast_stop(state: State<'_, MobileSyncState>) -> AppResult<bool> {
+    Ok(state.cast_state().request_stop())
 }
 
 /// 文件互传记录（最近 100 条，桌面端设置页展示）。

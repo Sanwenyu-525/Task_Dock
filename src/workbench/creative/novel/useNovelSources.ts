@@ -129,10 +129,21 @@ export function useNovelSources({
   const [error, setError] = useState<string | null>(null);
   const [rootToDelete, setRootToDelete] = useState<NovelSourceRoot | null>(null);
   const [addBusy, setAddBusy] = useState(false);
+  const addLock = useRef(false);
+  const applyInFlight = useRef(false);
+  const dialogMounted = useRef(false);
+  const dialogScope = JSON.stringify([open, projectId, archived]);
+  const dialogScopeRef = useRef({ key: dialogScope });
+  if (dialogScopeRef.current.key !== dialogScope) dialogScopeRef.current = { key: dialogScope };
+  useEffect(() => {
+    dialogMounted.current = true;
+    return () => { dialogMounted.current = false; };
+  }, []);
   const openRef = useRef(open);
   const projectRef = useRef(projectId);
   projectRef.current = projectId;
   const fileRead = useRef(0);
+  const conflictRead = useRef(0);
   const filesScope = JSON.stringify([projectId, activeRootId, importMode, statusFilter, debouncedQuery, open]);
   const filesScopeRef = useRef(filesScope);
   filesScopeRef.current = filesScope;
@@ -160,23 +171,24 @@ export function useNovelSources({
   const selectableFiles = files.filter((file) => file.rootId === activeRootId && canChooseSourceFile(file.parseStatus, importMode));
   const changingFiles = loadingFiles || fileQuery.trim() !== debouncedQuery;
 
-  const loadRoots = useCallback(async () => {
+  const loadRoots = useCallback(async (ownsRead?: () => boolean) => {
     try {
       const result = await novelSourceRootList(projectId);
-      if (!openRef.current || projectRef.current !== projectId) return;
+      if (!openRef.current || projectRef.current !== projectId || ownsRead?.() === false) return;
       setRoots(result.items);
       setActiveRootId((current) => {
         if (current && result.items.some((root) => root.id === current)) return current;
         return result.items[0]?.id ?? null;
       });
     } catch (err) {
-      if (openRef.current && projectRef.current === projectId) setError(errorMessage(err));
+      if (openRef.current && projectRef.current === projectId && ownsRead?.() !== false) setError(errorMessage(err));
     }
   }, [projectId]);
 
-  const loadFiles = useCallback(async () => {
+  const loadFiles = useCallback(async (ownsRead?: () => boolean) => {
     const request = ++fileRead.current;
-    const isCurrent = () => fileRead.current === request && filesScopeRef.current === filesScope && openRef.current;
+    const matchesView = () => fileRead.current === request && filesScopeRef.current === filesScope && openRef.current;
+    const isCurrent = () => matchesView() && ownsRead?.() !== false;
     if (!activeRootId) {
       setFiles([]);
       setFileTotal(0);
@@ -199,18 +211,22 @@ export function useNovelSources({
     } catch (err) {
       if (isCurrent()) setError(errorMessage(err));
     } finally {
-      if (isCurrent()) setLoadingFiles(false);
+      if (matchesView()) setLoadingFiles(false);
     }
   }, [activeRootId, debouncedQuery, filesScope, projectId, reconcileFiles, statusFilter]);
 
-  const loadConflicts = useCallback(async () => {
+  const loadConflicts = useCallback(async (ownsRead?: () => boolean) => {
+    if (!openRef.current || projectRef.current !== projectId) return;
+    const request = ++conflictRead.current;
+    const isCurrent = () => conflictRead.current === request && openRef.current && projectRef.current === projectId &&
+      ownsRead?.() !== false;
     try {
       const result = await novelImportConflictList(projectId, "open", 100);
-      if (!openRef.current || projectRef.current !== projectId) return;
+      if (!isCurrent()) return;
       setConflicts(result.items);
       setConflictTotal(result.total);
     } catch (err) {
-      if (openRef.current && projectRef.current === projectId) setError(errorMessage(err));
+      if (isCurrent()) setError(errorMessage(err));
     }
   }, [projectId]);
 
@@ -268,20 +284,29 @@ export function useNovelSources({
   }, [activeRootId, projectId]);
 
   const addRoot = async () => {
-    if (archived || addBusy) return;
+    const scope = dialogScopeRef.current;
+    if (!open || archived || addLock.current) return;
+    const isCurrent = () => dialogMounted.current && dialogScopeRef.current === scope;
+    addLock.current = true;
+    setAddBusy(true);
     try {
       const picked = await openDialog({ directory: true, multiple: false, title: "选择资料来源目录" });
-      if (typeof picked !== "string" || !picked.trim()) return;
-      setAddBusy(true);
+      if (!isCurrent() || typeof picked !== "string" || !picked.trim()) return;
       const saved = await novelSourceRootSave(projectId, { folderPath: picked });
-      if (!openRef.current) return;
+      if (!isCurrent()) {
+        // Reopening the same project while saving may have loaded the old roots.
+        if (dialogMounted.current && openRef.current && projectRef.current === projectId) await loadRoots();
+        return;
+      }
       await loadRoots();
+      if (!isCurrent()) return;
       setActiveRootId(saved.id);
       onNotice("ok", "来源目录已登记，请扫描");
     } catch (err) {
-      if (openRef.current) setError(errorMessage(err));
+      if (isCurrent()) setError(errorMessage(err));
     } finally {
-      if (openRef.current) setAddBusy(false);
+      addLock.current = false;
+      if (dialogMounted.current) setAddBusy(false);
     }
   };
 
@@ -361,12 +386,16 @@ export function useNovelSources({
   };
 
   const applyPlan = async () => {
-    if (archived || !plan || applyBusy) return;
+    if (!open || archived || !plan || applyInFlight.current) return;
+    const scope = dialogScopeRef.current;
+    const isCurrent = () => dialogMounted.current && dialogScopeRef.current === scope;
+    // 已提交的写入不随弹窗关闭而取消；等它结束才允许下一次提交。
+    applyInFlight.current = true;
     setApplyBusy(true);
     setError(null);
     try {
       const result = await novelImportApply(projectId, plan.planId);
-      if (!openRef.current) return;
+      if (!isCurrent()) return;
       if (result.conflicts > 0 && result.created + result.updated + result.linked === 0) {
         onNotice("info", `已登记 ${result.conflicts} 个冲突，正文保留`);
       } else {
@@ -374,14 +403,17 @@ export function useNovelSources({
       }
       setPlan(null);
       clearSelection();
-      await loadFiles();
-      await loadRoots();
-      await loadConflicts();
-      onImported?.();
+      await loadFiles(isCurrent);
+      if (!isCurrent()) return;
+      await loadRoots(isCurrent);
+      if (!isCurrent()) return;
+      await loadConflicts(isCurrent);
+      if (isCurrent()) onImported?.();
     } catch (err) {
-      if (openRef.current) setError(errorMessage(err));
+      if (isCurrent()) setError(errorMessage(err));
     } finally {
-      if (openRef.current) setApplyBusy(false);
+      applyInFlight.current = false;
+      if (dialogMounted.current) setApplyBusy(false);
     }
   };
 

@@ -81,7 +81,18 @@ describe("breadcrumbSegments", () => {  it("盘符路径分段", () => {
     const segs = breadcrumbSegments("D:\\Games\\MyGame\\Source");
     expect(segs[0]).toEqual({ name: "D:盘", path: "D:\\" });
     expect(segs.map((s) => s.name)).toEqual(["D:盘", "Games", "MyGame", "Source"]);
-    expect(segs[segs.length - 1].path).toBe("D:\\Games\\MyGame\\Source\\");
+    // 只有根段保留尾部分隔符：段的 path 直接进提示条，带 `\` 会显示成 `D:\Games\`。
+    expect(segs[segs.length - 1].path).toBe("D:\\Games\\MyGame\\Source");
+  });
+
+  it("中间段的 path 也不带尾部分隔符（可直接展示/导航）", () => {
+    const segs = breadcrumbSegments("D:\\Develop\\task_dock\\src");
+    expect(segs.map((s) => s.path)).toEqual([
+      "D:\\",
+      "D:\\Develop",
+      "D:\\Develop\\task_dock",
+      "D:\\Develop\\task_dock\\src",
+    ]);
   });
 
   it("UNC 路径分段", () => {

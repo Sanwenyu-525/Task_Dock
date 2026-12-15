@@ -7,7 +7,8 @@
 //! - 明确区分「全部成功 / 部分成功 / 存在失败」；任务完成状态不受影响。
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { X, Rocket, Ban, CheckCircle2, AlertTriangle, CircleDashed, Loader2 } from "lucide-react";
+import { X, Rocket, Ban, CheckCircle2, AlertTriangle, CircleDashed } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type { Task } from "../../lib/bridge";
 import { useUiStore } from "../../store/useUiStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
@@ -217,7 +218,7 @@ export default function WorkspaceLauncher() {
                 <div key={l.id} className={`workspace-item st-${st.phase}`} role="listitem">
                   <span className="workspace-item-icon">
                     {st.phase === "pending" && <CircleDashed size={13} />}
-                    {st.phase === "running" && <Loader2 size={13} className="spin" />}
+                    {st.phase === "running" && <Spinner size={13} />}
                     {st.phase === "skipped" && <Ban size={13} />}
                     {st.phase === "done" && st.result.success && <CheckCircle2 size={13} />}
                     {st.phase === "done" && !st.result.success && <AlertTriangle size={13} />}

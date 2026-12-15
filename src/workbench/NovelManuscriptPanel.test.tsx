@@ -37,6 +37,7 @@ vi.mock("../lib/bridge", () => api);
 vi.mock("./creative/novel/ipc", () => novelContextApi);
 vi.mock("./manuscriptStructureDeletion", async () => (await import("./manuscriptStructureDeletion.testFixtures")).manuscriptStructureDeletionFixture(api));
 
+vi.mock("./creative/novel/manuscriptRecoveryIpc", async () => (await import("./creative/novel/manuscriptRecovery.testFixtures")).emptyManuscriptRecoveryApi);
 import NovelManuscriptPanel from "./NovelManuscriptPanel";
 import { manuscriptProjectFixture } from "./manuscriptProject.testFixtures";
 import {
@@ -54,6 +55,7 @@ const volume = {
 };
 
 const chapter = {
+  contentSha256: "sha-initial",
   id: "c1",
   projectId: "p1",
   volumeId: "v1",
@@ -328,6 +330,87 @@ describe("NovelManuscriptPanel · 串行保存", () => {
     expect(textarea.value).toBe("最终版");
   });
 
+  it.each([false, true])("保存中改回上一基线，离开须等待实际落盘（archived=%s）", async (archived) => {
+    const second = { ...chapter, id: "c2", title: "第二章", sortOrder: 1 };
+    api.novelChapterList.mockResolvedValue({ chapters: [chapter, second] });
+    api.novelChapterGet.mockImplementation(async (id: string) => ({
+      chapter: id === "c2" ? { ...second, content: "第二章正文" } : { ...chapter, content: "初稿内容" },
+    }));
+    const pending = deferred<ReturnType<typeof saveResult>>();
+    const reverted = deferred<ReturnType<typeof saveResult>>();
+    api.novelChapterSaveContent.mockReturnValueOnce(pending.promise);
+    if (!archived) api.novelChapterSaveContent.mockReturnValueOnce(reverted.promise);
+
+    const { flushRef, onNotice, view } = renderPanel();
+    const textarea = await getPanel(flushRef);
+    const original = textarea.value;
+    fireEvent.change(textarea, { target: { value: "在途版本" } });
+    await act(async () => { void flushRef.current?.(); });
+    expect(api.novelChapterSaveContent).toHaveBeenCalledTimes(1);
+    fireEvent.change(textarea, { target: { value: original } });
+
+    if (archived) {
+      view.rerender(
+        <NovelManuscriptPanel projectId="p1" archived onNotice={onNotice} registerFlush={(flush) => {
+          flushRef.current = flush;
+        }} />,
+      );
+      expect(textarea.readOnly).toBe(true);
+    }
+    const left = vi.fn();
+    await act(async () => {
+      void flushRef.current?.().then(left);
+      fireEvent.click(screen.getByRole("button", { name: "第二章" }));
+    });
+    expect(left).not.toHaveBeenCalled();
+    expect(api.novelChapterGet).not.toHaveBeenCalledWith("c2");
+
+    await act(async () => { pending.resolve(saveResult("c1", "在途版本")); });
+    if (archived) {
+      expect(left).toHaveBeenCalledWith(false);
+      expect(api.novelChapterSaveContent).toHaveBeenCalledTimes(1);
+      expect(api.novelChapterGet).not.toHaveBeenCalledWith("c2");
+      expect(screen.getByLabelText("第一章正文")).toHaveProperty("value", original);
+      expect(onNotice).toHaveBeenCalledWith("error", expect.stringContaining("项目已归档"));
+    } else {
+      expect(api.novelChapterSaveContent).toHaveBeenCalledTimes(2);
+      expect(api.novelChapterSaveContent).toHaveBeenLastCalledWith("c1", original, "sha-在途版本");
+      expect(left).not.toHaveBeenCalled();
+      expect(api.novelChapterGet).not.toHaveBeenCalledWith("c2");
+      await act(async () => { reverted.resolve(saveResult("c1", original)); });
+      expect(left).toHaveBeenCalledWith(true);
+      expect(await screen.findByLabelText("第二章正文")).toBeTruthy();
+    }
+  });
+
+  it.each([false, true])("保存期间的最新选章意图决定是否跳转（stay=%s）", async (stay) => {
+    const second = { ...chapter, id: "c2", title: "第二章", sortOrder: 1 };
+    api.novelChapterList.mockResolvedValue({ chapters: [chapter, second] });
+    api.novelChapterGet.mockImplementation(async (id: string) => ({
+      chapter: id === "c2" ? { ...second, content: "第二章正文" } : { ...chapter, content: "初稿内容" },
+    }));
+    const pending = deferred<ReturnType<typeof saveResult>>();
+    api.novelChapterSaveContent.mockReturnValueOnce(pending.promise);
+    const { flushRef } = renderPanel();
+    const textarea = await getPanel(flushRef);
+
+    fireEvent.change(textarea, { target: { value: "待保存的正文" } });
+    fireEvent.click(screen.getByRole("button", { name: "第二章" }));
+    expect(api.novelChapterSaveContent).toHaveBeenCalledTimes(1);
+    expect(api.novelChapterGet).not.toHaveBeenCalledWith("c2");
+    if (stay) fireEvent.click(screen.getByRole("button", { name: "第一章" }));
+
+    await act(async () => { pending.resolve(saveResult("c1", "待保存的正文")); });
+    if (stay) {
+      expect(screen.getByLabelText("第一章正文")).toHaveProperty("value", "待保存的正文");
+      expect(api.novelChapterGet).not.toHaveBeenCalledWith("c2");
+    } else {
+      expect(await screen.findByLabelText("第二章正文")).toBeTruthy();
+      expect(api.novelChapterGet).toHaveBeenCalledWith("c2");
+    }
+    expect(api.novelChapterSaveContent).toHaveBeenCalledTimes(1);
+  });
+
   it("保存失败后保留草稿，重试成功才允许切换章节", async () => {
     const second = { ...chapter, id: "c2", title: "第二章", sortOrder: 1 };
     api.novelChapterList.mockResolvedValue({ chapters: [chapter, second] });
@@ -451,47 +534,35 @@ describe("NovelManuscriptPanel · 正文冲突", () => {
     ).toBeTruthy();
   });
 
-  it("保存我的版本：不带 expectedSha256 强制保存成功并退出冲突态", async () => {
-    api.novelChapterGet.mockResolvedValue({
-      chapter: { ...chapter, content: "初稿内容", contentSha256: "sha-v1" },
+  it("保存我的版本必须审阅现稿；确认前再次外部改稿仍受CAS保护", async () => {
+    let remote = { ...chapter, content: "初稿内容", contentSha256: "sha-v1" };
+    api.novelChapterGet.mockImplementation(async () => ({ chapter: { ...remote } }));
+    api.novelChapterSaveContent.mockImplementation(async (id: string, content: string, expected: string) => {
+      if (expected !== remote.contentSha256) throw conflictError();
+      const result = saveResult(id, content); remote = { ...remote, content, contentSha256: result.chapter.contentSha256 }; return result;
     });
-    const calls: Array<unknown[]> = [];
-    api.novelChapterSaveContent.mockImplementation(async (...args: unknown[]) => {
-      calls.push(args);
-      if (calls.length === 1) throw conflictError();
-      const content = String(args[1]);
-      return {
-        chapter: {
-          ...chapter,
-          id: "c1",
-          content,
-          wordCount: content.replace(/\s/g, "").length,
-          contentSha256: "sha-forced",
-        },
-      };
-    });
-
-    const { flushRef } = renderPanel();
-    const textarea = await getPanel(flushRef);
+    const { flushRef } = renderPanel(); const textarea = await getPanel(flushRef);
     fireEvent.change(textarea, { target: { value: "我的版本" } });
-    await act(async () => {
-      await flushRef.current?.();
-    });
-    expect(calls).toHaveLength(1);
-
+    remote = { ...remote, content: "外部第一次修改", contentSha256: "sha-remote-1" };
+    await act(async () => { await flushRef.current?.(); });
     fireEvent.click(screen.getByRole("button", { name: "保存我的版本" }));
-    await waitFor(() => expect(calls).toHaveLength(2));
-    // 用户明确选择覆盖：不带第三个参数（无冲突检测）。
-    expect(calls[1]).toEqual(["c1", "我的版本"]);
-    await waitFor(() => expect(screen.getByText("已自动保存")).toBeTruthy());
-    expect(screen.queryByText(/本章正文已在其他窗口或 Agent 中被修改/)).toBeNull();
-
-    // 强制保存返回的哈希成为新基线：后续自动保存不再误报冲突。
-    fireEvent.change(textarea, { target: { value: "冲突后的新版本" } });
-    await act(async () => {
-      await flushRef.current?.();
-    });
-    expect(calls[2]).toEqual(["c1", "冲突后的新版本", "sha-forced"]);
+    const firstReview = await screen.findByRole("dialog", { name: "审阅正文冲突" });
+    await within(firstReview).findByDisplayValue("外部第一次修改");
+    expect(api.novelChapterSaveContent).toHaveBeenCalledTimes(1);
+    remote = { ...remote, content: "外部第二次修改", contentSha256: "sha-remote-2" };
+    fireEvent.click(within(firstReview).getByRole("button", { name: "保存已审阅的我的版本" }));
+    await waitFor(() => expect(api.novelChapterSaveContent).toHaveBeenCalledTimes(2));
+    expect(api.novelChapterSaveContent).toHaveBeenLastCalledWith("c1", "我的版本", "sha-remote-1");
+    expect(remote.content).toBe("外部第二次修改"); expect(textarea.value).toBe("我的版本");
+    fireEvent.click(await screen.findByRole("button", { name: "保存我的版本" }));
+    const nextReview = await screen.findByRole("dialog", { name: "审阅正文冲突" });
+    await within(nextReview).findByDisplayValue("外部第二次修改");
+    fireEvent.click(within(nextReview).getByRole("button", { name: "保存已审阅的我的版本" }));
+    await waitFor(() => expect(remote.content).toBe("我的版本"));
+    expect(api.novelChapterSaveContent).toHaveBeenLastCalledWith("c1", "我的版本", "sha-remote-2");
+    fireEvent.change(textarea, { target: { value: "继续编辑" } });
+    await act(async () => { await flushRef.current?.(); });
+    expect(api.novelChapterSaveContent).toHaveBeenLastCalledWith("c1", "继续编辑", "sha-我的版本");
   });
 
   it("载入最新正文：确认后替换编辑器内容并采用远端哈希作为新基线", async () => {
@@ -864,7 +935,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       expect(within(dialog).getByText(/未保存草稿：有/)).toBeTruthy();
       fireEvent.click(within(dialog).getByRole("button", { name: "保存正文并更新影响" }));
       await waitFor(() =>
-        expect(api.novelChapterSaveContent).toHaveBeenCalledWith("c1", "删除前的最后草稿"),
+        expect(api.novelChapterSaveContent).toHaveBeenCalledWith("c1", "删除前的最后草稿", expect.any(String)),
       );
       expect(api.novelChapterDelete).not.toHaveBeenCalled();
       await act(async () => {
@@ -981,7 +1052,7 @@ describe("NovelManuscriptPanel · 离开与卸载", () => {
     const textarea = (await screen.findByLabelText("第一章正文")) as HTMLTextAreaElement;
     fireEvent.change(textarea, { target: { value: "离开前正文" } });
     fireEvent.click(screen.getByRole("button", { name: "切换模块" }));
-    await waitFor(() => expect(api.novelChapterSaveContent).toHaveBeenCalledWith("c1", "离开前正文"));
+    await waitFor(() => expect(api.novelChapterSaveContent).toHaveBeenCalledWith("c1", "离开前正文", expect.any(String)));
     expect(screen.getByTestId("module").textContent).toBe("manuscript");
     await act(async () => {
       d.resolve(saveResult("c1", "离开前正文"));
@@ -996,7 +1067,7 @@ describe("NovelManuscriptPanel · 离开与卸载", () => {
     const textarea = (await screen.findByLabelText("第一章正文")) as HTMLTextAreaElement;
     fireEvent.change(textarea, { target: { value: "失败后保留" } });
     fireEvent.click(screen.getByRole("button", { name: "切换模块" }));
-    await waitFor(() => expect(api.novelChapterSaveContent).toHaveBeenCalledWith("c1", "失败后保留"));
+    await waitFor(() => expect(api.novelChapterSaveContent).toHaveBeenCalledWith("c1", "失败后保留", expect.any(String)));
     expect(screen.getByTestId("module").textContent).toBe("manuscript");
     expect(textarea.value).toBe("失败后保留");
   });
@@ -1045,7 +1116,7 @@ describe("NovelManuscriptPanel · 离开与卸载", () => {
     expect(textarea.value).toBe("P1 正文");
     fireEvent.change(textarea, { target: { value: "P1 未保存" } });
     fireEvent.click(screen.getByRole("button", { name: "切换项目" }));
-    await waitFor(() => expect(api.novelChapterSaveContent).toHaveBeenCalledWith("c1", "P1 未保存"));
+    await waitFor(() => expect(api.novelChapterSaveContent).toHaveBeenCalledWith("c1", "P1 未保存", expect.any(String)));
     expect(screen.getByTestId("project").textContent).toBe("p1");
 
     await act(async () => {
@@ -1073,7 +1144,7 @@ describe("NovelManuscriptPanel · 离开与卸载", () => {
     fireEvent.change(textarea, { target: { value: "卸载前草稿" } });
     dirty.view.unmount();
     await waitFor(() =>
-      expect(api.novelChapterSaveContent).toHaveBeenCalledWith("c1", "卸载前草稿"),
+      expect(api.novelChapterSaveContent).toHaveBeenCalledWith("c1", "卸载前草稿", expect.any(String)),
     );
 
     // 失败：通过 onNotice 报告，不当作成功。
@@ -1151,7 +1222,7 @@ describe("NovelManuscriptPanel · 归档只读", () => {
       await flushRef.current?.();
     });
     await waitFor(() =>
-      expect(api.novelChapterSaveContent).toHaveBeenCalledWith("c1", "归档瞬间的草稿"),
+      expect(api.novelChapterSaveContent).toHaveBeenCalledWith("c1", "归档瞬间的草稿", expect.any(String)),
     );
   });
 });
@@ -1232,7 +1303,7 @@ describe("NovelManuscriptPanel · 关闭门禁", () => {
 
     h.fireClose();
     await waitFor(() =>
-      expect(api.novelChapterSaveContent).toHaveBeenCalledWith("c1", "关闭前草稿"),
+      expect(api.novelChapterSaveContent).toHaveBeenCalledWith("c1", "关闭前草稿", expect.any(String)),
     );
     expect(h.close).not.toHaveBeenCalled();
 

@@ -7,7 +7,7 @@
 //! - 执行使用**快照参数**，不是当前表单状态；重新预览会重新校验目标目录。
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+
 import { Checkbox, Dialog, Select } from "../ui";
 import { errorMessage } from "../../lib/errors";
 import * as client from "../../lib/crossTab/transferClient";
@@ -22,6 +22,7 @@ import type { TransferBatch, TransferOptions, TransferPreview, TransferTarget } 
 import { useTransferStore } from "../../store/useTransferStore";
 import { useLocale } from "../../hooks/useLocale";
 import type { Notify } from "./ActionDispatcher";
+import Spinner from "../ui/Spinner";
 
 export interface TransferConfirmDialogProps {
   open: boolean;
@@ -143,7 +144,7 @@ export default function TransferConfirmDialog({
       footer={
         <>
           <button type="button" className="btn" disabled={!!pending} onClick={() => void run("preview")}>
-            {previewing ? <Loader2 size={12} className="tp-spin" /> : null} {t("transfer.repreview")}
+            {previewing ? <Spinner size={12} /> : null} {t("transfer.repreview")}
           </button>
           <button
             type="button"
@@ -152,7 +153,7 @@ export default function TransferConfirmDialog({
             data-tip={preview && !fresh ? t("transfer.previewStale") : undefined}
             onClick={() => void run("confirm")}
           >
-            {pending === "confirm" ? <Loader2 size={12} className="tp-spin" /> : null} {t("transfer.confirmSend")}
+            {pending === "confirm" ? <Spinner size={12} /> : null} {t("transfer.confirmSend")}
           </button>
           <button type="button" className="btn" onClick={dismiss}>
             {t("common.cancel")}
@@ -315,7 +316,7 @@ export default function TransferConfirmDialog({
         </div>
       ) : (
         <div className="tp-empty">
-          {previewing ? <Loader2 size={15} className="tp-spin" /> : null}
+          {previewing ? <Spinner size={15} /> : null}
           <p>{previewing ? t("common.loading") : t("transfer.previewHint")}</p>
         </div>
       )}

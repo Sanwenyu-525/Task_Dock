@@ -182,7 +182,9 @@ export default function KbEditDialog({
             />
           </label>
         ) : null}
-        {kind !== "personal" ? <p className="cap-muted">{t("cap.kb.bindingHint")}</p> : null}
+        <p className="cap-muted">
+          {t(`cap.kb.bindingHint.${kind}` as "cap.kb.bindingHint.personal")}
+        </p>
         {formError ? (
           <p className="cap-danger" role="alert">
             {formError}

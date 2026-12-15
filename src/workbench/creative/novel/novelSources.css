@@ -415,11 +415,33 @@
 @media (max-width: 960px) {
   .novel-sources-main {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(220px, 1fr) minmax(220px, 1fr);
   }
 
-  .novel-sources-dialog {
+  .ui-dialog.novel-sources-dialog {
     height: min(92vh, 900px);
+  }
+}
+
+/* 窄窗上下排列或短窗可用高度不足时，内容可自然延伸并由弹窗主体滚动。
+   保留独立列表的高度上限，避免文件或分节数量把下一块面板推得太远。 */
+@media (max-width: 960px), (max-height: 760px) {
+  .novel-sources-dialog .ui-dialog-body {
+    display: block;
+    overflow-y: auto;
+  }
+
+  .novel-sources-shell {
+    height: auto;
+  }
+
+  .novel-sources-main {
+    flex: none;
+  }
+
+  .novel-sources-list,
+  .novel-sources-section-list {
+    flex: 0 1 auto;
+    max-height: 12.5rem;
   }
 }
 

@@ -35,6 +35,8 @@ pub struct CharacterResearchDraft {
     pub background: String,
     pub motivation: String,
     pub faction: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub faction_binding: Option<FactionBinding>,
     pub status: String,
     pub notes: String,
     pub tags: Vec<String>,
@@ -190,7 +192,7 @@ pub fn save_character_with_adoptions_as_actor_in_conn(
         &before,
         Some(expected_revision),
     )?;
-    let mut saved = novel_character_save_in_conn(
+    let mut saved = novel_character_save_with_faction_in_conn(
         conn,
         character_id,
         project_id.into(),
@@ -205,6 +207,7 @@ pub fn save_character_with_adoptions_as_actor_in_conn(
         draft.notes,
         draft.tags,
         None,
+        draft.faction_binding,
     )?;
     saved.revision = crate::agent_access::domains::revision::bump_revision_from(
         conn,

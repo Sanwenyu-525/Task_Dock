@@ -974,7 +974,7 @@ export default function TaskContextDrawer() {
                                     <button
                                       className="icon-btn sm"
                                       onClick={() => void onUnlinkSnapshotLink(s.id, l)}
-                                      title="解除关联（不删除剪贴板内容）"
+                                      data-tip="解除关联（不删除剪贴板内容）"
                                       aria-label="解除素材关联"
                                     >
                                       <Unlink size={11} />
@@ -1112,7 +1112,7 @@ export default function TaskContextDrawer() {
                         {AGENT_STATE_LABELS[a.state] ?? a.state}
                         {a.last_seen_at ? ` · ${formatRelative(a.last_seen_at)}` : ""}
                       </span>
-                      <button className="btn sm" onClick={() => void onAgentJump(a)} title="跳回该 Agent 会话">
+                      <button className="btn sm" onClick={() => void onAgentJump(a)} data-tip="跳回该 Agent 会话">
                         打开
                       </button>
                     </div>
@@ -1138,7 +1138,7 @@ export default function TaskContextDrawer() {
                           <em>{TARGET_TYPE_LABELS[l.target.target_type] ?? l.target.target_type}</em>
                         </span>
                         <span className={`context-state tone-${badge.tone}`}>{badge.label}</span>
-                        <button className="btn sm" onClick={() => void onNav(l)} title="打开该目标">
+                        <button className="btn sm" onClick={() => void onNav(l)} data-tip="打开该目标">
                           打开
                         </button>
                       </div>
@@ -1160,7 +1160,7 @@ export default function TaskContextDrawer() {
                         close();
                         openClipboard({ linkTask: task });
                       }}
-                      title="打开智能剪贴板并关联条目/分组"
+                      data-tip="打开智能剪贴板并关联条目/分组"
                     >
                       <ClipboardList size={12} /> 管理关联…
                     </button>
@@ -1192,7 +1192,7 @@ export default function TaskContextDrawer() {
                         close();
                         setTab("actions");
                       }}
-                      title="前往行动中心"
+                      data-tip="前往行动中心"
                     >
                       全部…
                     </button>
@@ -1203,7 +1203,7 @@ export default function TaskContextDrawer() {
                       key={item.id}
                       className={`context-row context-row-btn context-action p${item.priority}`}
                       onClick={() => void onAction(item)}
-                      title={item.kind === "reminder" ? "查看任务" : "跳转到该 Agent 会话"}
+                      data-tip={item.kind === "reminder" ? "查看任务" : "跳转到该 Agent 会话"}
                     >
                       <span className={`action-kind k-${item.kind}`}>
                         {item.kind === "reminder" ? <Bell size={10} /> : <AgentIcon size={10} />}

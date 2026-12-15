@@ -376,9 +376,9 @@ describe("Select 宽度策略", () => {
       const host = document.querySelector(".ui-popover-host") as HTMLElement;
       await waitFor(() => expect(host.dataset.popupWidth).toBe("exact"));
       expect(host.style.getPropertyValue("--popover-exact-w")).toBe("184px");
-      // 选项 title 提供完整文字（宽度锁死后只能省略）
+      // 选项 data-tip 提供完整文字（宽度锁死后只能省略）
       const option = screen.getByRole("option", { name: /Codex/ });
-      expect(option.getAttribute("title")).toContain("Codex");
+      expect(option.getAttribute("data-tip")).toContain("Codex");
     } finally {
       spy.mockRestore();
       if (clientWidth) {

@@ -1,0 +1,55 @@
+/*! 网站图标：全局共享视觉，只使用语义 Token。
+    「网址」页卡片与全局搜索结果共用同一组类名与尺寸契约；
+    具体 width/height 由组件按 size 注入，这里只管形状、回退与动效。 */
+
+.website-favicon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  object-fit: contain;
+}
+
+.website-favicon.is-loading {
+  color: var(--text-tertiary);
+  animation: browser-favicon-pulse 1.2s ease-in-out infinite;
+}
+
+/* 失败回退：主题色首字符头像。淡色底衬保证浅色图标/深色主题下都看得见，
+   颜色仍由下面 6 个主题色 token 决定，不写死色值。 */
+.website-favicon.is-fallback {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.website-favicon-letter {
+  line-height: 1;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.02em;
+  /* 字号由组件按图标位尺寸计算，避免不同入口（22px/28px）比例漂移。 */
+}
+
+.website-favicon.is-token-0 { color: var(--icon-violet); }
+.website-favicon.is-token-1 { color: var(--accent); }
+.website-favicon.is-token-2 { color: var(--color-success); }
+.website-favicon.is-token-3 { color: var(--color-warning); }
+.website-favicon.is-token-4 { color: var(--color-error); }
+.website-favicon.is-token-5 { color: var(--color-info); }
+
+@keyframes browser-favicon-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .website-favicon.is-loading {
+    animation: none;
+  }
+}

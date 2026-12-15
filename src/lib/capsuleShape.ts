@@ -56,9 +56,13 @@ export const WING_THICKNESS_CSS = 56;
  * 新增「工作空间」26px 快捷入口 + 4px 间距（见 `CapsuleRail` 的 `.cap-quick`），
  * 因此**内容组两端进入肩部的深度与扩展前完全相同**（都是 30.5px），
  * 每个既有按钮相对肩部曲线的位置不变；没有缩小任何既有命中区。
+ *
+ * 2026-12-14 由 300 扩到 360，外框 = 360 + 2×88 = 536。扩展量 60 = 新增
+ * 「文件工作区」「手机互传」两个 26px 直入入口 + 两条 4px 间距；内容组 357→417，
+ * 伸入肩部深度仍是 28.5px，端头翼片厚度仍 ≥36（`capsuleLayout.test.ts` 锁定）。
  * 该数字是跨端契约：Rust `commands/system.rs::CAPSULE_LENGTH_CSS` 必须同步。
  */
-export const WING_LENGTH_CSS = 300;
+export const WING_LENGTH_CSS = 360;
 /**
  * 单侧液态肩部的沿边跨度（CSS px）：厚度的 1.57 倍。
  *
@@ -107,7 +111,7 @@ export interface WingBox {
 
 export interface WingShape {
   metrics: WingMetrics;
-  /** 轨道外框尺寸（含两侧肩部）：垂直停靠为 56×(300+2×88)=56×476 */
+  /** 轨道外框尺寸（含两侧肩部）：垂直停靠为 56×(360+2×88)=56×536 */
   box: WingBox;
   /** 局部坐标轮廓（0..box.w / 0..box.h），已按 `inflate` 外扩 */
   outline: Point[];

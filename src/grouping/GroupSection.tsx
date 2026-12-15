@@ -4,7 +4,8 @@
 //! 打开网址 / 投递文件等动作全部由业务层通过 children 与 headerActions 注入。
 
 import type { DragEvent, ReactNode } from "react";
-import { AlertTriangle, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight } from "lucide-react";
+import Spinner from "../components/ui/Spinner";
 
 import type { GroupColorToken, GroupIconKey } from "../lib/contracts/models/grouping";
 import { groupColorClass, groupIcon } from "./visuals";
@@ -136,7 +137,7 @@ export default function GroupSection({
         ) : loading && !hasItems ? (
           <div className={`${classPrefix}-empty is-loading`} role="status" aria-live="polite">
             <span className={`${classPrefix}-empty-icon`} aria-hidden="true">
-              <Loader2 size={18} className="spin" />
+              <Spinner size={18} />
             </span>
             <p className={`${classPrefix}-empty-title`}>{loadingTitle}</p>
             <p className={`${classPrefix}-empty-hint`}>{loadingHint}</p>

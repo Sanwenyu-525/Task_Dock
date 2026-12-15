@@ -247,3 +247,88 @@
   padding-block: var(--layout-page-pad, var(--space-3-5));
   padding-inline: var(--layout-page-gutter, var(--layout-page-pad, var(--space-3-5)));
 }
+
+/* ════════════════════════════════════════════════════════════════
+   加载环基元（Spinner，2026-12-13）
+   ────────────────────────────────────────────────────────────────
+   放在共享链 primitives：main / workspace / previewHarness 之外，
+   capture / notifications / toolbar / widgets 等独立 webview 也能拿到圆环与旋转；
+   区块/整页占位的布局排版规则留在 styles-components.css。
+   尺寸只从 `--space-*` 派生，颜色走 currentColor / 语义 Token，不写硬编码 hex。
+   规范见 docs/ui-themes/24-loading-states.md。
+   ════════════════════════════════════════════════════════════════ */
+@layer ui {
+  .ui-spinner {
+    --spinner-size: var(--space-4);
+    --spinner-speed: 900ms;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--spinner-size);
+    height: var(--spinner-size);
+    flex: 0 0 auto;
+    line-height: 0;
+    /* 行内跟着文字排时与文字视觉中心对齐，不把行高顶开。 */
+    vertical-align: -0.14em;
+    /* 默认跟随宿主文字色：实心按钮里不必单独指定白色。 */
+    color: inherit;
+  }
+
+  .ui-spinner[data-tone="brand"] {
+    color: var(--color-brand);
+  }
+
+  .ui-spinner[data-tone="muted"] {
+    color: var(--color-text-muted);
+  }
+
+  .ui-spinner__svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transform-origin: 50% 50%;
+    animation: ui-spinner-rotate var(--spinner-speed) linear infinite;
+  }
+
+  .ui-spinner__track,
+  .ui-spinner__arc {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: calc(var(--spinner-size) * 0.105);
+  }
+
+  .ui-spinner__track {
+    stroke-opacity: 0.18;
+  }
+
+  .ui-spinner__arc {
+    stroke-linecap: round;
+  }
+
+  .ui-spinner__arrow {
+    fill: currentColor;
+  }
+
+  @keyframes ui-spinner-rotate {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+
+  /* 减少动效：旋转改成低频呼吸，指示不直接消失。 */
+  @media (prefers-reduced-motion: reduce) {
+    .ui-spinner__svg {
+      animation: ui-spinner-breathe 1.8s ease-in-out infinite;
+    }
+  }
+
+  @keyframes ui-spinner-breathe {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.4;
+    }
+  }
+}

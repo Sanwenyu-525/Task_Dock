@@ -4,7 +4,8 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from "react";
-import { X, Mic, Loader2, Pause, ImagePlus, ChevronLeft, ChevronRight } from "lucide-react";
+import { X, Mic, Pause, ImagePlus, ChevronLeft, ChevronRight } from "lucide-react";
+import Spinner from "../components/ui/Spinner";
 import { listen } from "@tauri-apps/api/event";
 import {
   getSettings,
@@ -1138,7 +1139,7 @@ export default function CaptureApp() {
                     )}
                     {view.state === "saving" && (
                       <span className="capture-attachment-badge" aria-hidden="true">
-                        <Loader2 size={11} className="spin" />
+                        <Spinner size={11} />
                       </span>
                     )}
                   </button>
@@ -1245,7 +1246,7 @@ export default function CaptureApp() {
               onClick={toggleVoice}
             >
               {voicePhase === "starting" || voiceStopping ? (
-                <Loader2 size={14} className="spin" aria-hidden="true" />
+                <Spinner size={14} aria-hidden="true" />
               ) : voicePhase === "listening" ? (
                 <Pause size={14} aria-hidden="true" />
               ) : (
@@ -1347,7 +1348,7 @@ export default function CaptureApp() {
               />
             ) : (
               <span className="capture-preview-loading">
-                <Loader2 size={16} className="spin" aria-hidden="true" />
+                <Spinner size={16} aria-hidden="true" />
                 正在读取原图…
               </span>
             )}

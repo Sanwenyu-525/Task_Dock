@@ -1,6 +1,79 @@
 use super::*;
 
 #[test]
+fn adoption_binding_preserves_author_text_after_faction_rename_and_plain_save() {
+    let (db, project, note, link) = fixture();
+    let faction = novel_worldview_save_impl(
+        &db,
+        None,
+        project.clone(),
+        "faction".into(),
+        "旧势力".into(),
+        "".into(),
+        vec![],
+        None,
+    )
+    .unwrap();
+    let mut research = draft();
+    research.faction = "作者原称\n身份说明".into();
+    research.faction_binding = Some(FactionBinding {
+        entry_id: Some(faction.id.clone()),
+    });
+    let mut source = adoption(&note, &link);
+    source.field = "faction".into();
+    source.applied_text = "作者原称\n身份说明".into();
+    let saved =
+        save_character_with_adoptions_impl(&db, &project, None, 0, research, vec![source]).unwrap();
+    novel_worldview_save_impl(
+        &db,
+        Some(faction.id.clone()),
+        project.clone(),
+        "faction".into(),
+        "新势力".into(),
+        "".into(),
+        vec![],
+        None,
+    )
+    .unwrap();
+    let current = novel_character_get_impl(&db, &saved.id).unwrap();
+    assert_eq!(current.faction, "作者原称\n身份说明");
+    assert_eq!(current.faction_entry_name.as_deref(), Some("新势力"));
+    let plain = novel_character_save_checked_impl(
+        &db,
+        Some(saved.id.clone()),
+        project.clone(),
+        saved.name,
+        saved.aliases,
+        saved.intro,
+        saved.appearance,
+        saved.background,
+        saved.motivation,
+        saved.faction,
+        saved.status,
+        saved.notes,
+        saved.tags,
+        None,
+        Some(saved.revision),
+    )
+    .unwrap();
+    assert_eq!(plain.faction_entry_id.as_deref(), Some(faction.id.as_str()));
+    let history = history(&db, &project, Some(&plain.id));
+    assert_eq!(history[0].applied_text, "作者原称\n身份说明");
+    assert_eq!(notes::get(&db, &note.id).unwrap(), note);
+}
+
+#[test]
+fn old_research_draft_omits_binding_in_serialized_fingerprint() {
+    let value = serde_json::to_value(draft()).unwrap();
+    assert!(value.get("factionBinding").is_none());
+    let mut invalid = value.clone();
+    invalid["factionBinding"] = serde_json::json!({});
+    assert!(serde_json::from_value::<CharacterResearchDraft>(invalid).is_err());
+    let legacy = serde_json::from_value::<CharacterResearchDraft>(value).unwrap();
+    assert!(legacy.faction_binding.is_none());
+}
+
+#[test]
 fn saves_real_fields_and_normalized_source_snapshots_atomically() {
     let (db, project, note, link) = fixture();
     let mut conclusion = adoption(&note, &link);

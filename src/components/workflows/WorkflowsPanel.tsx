@@ -6,21 +6,8 @@
 //! 重新挂载用 refreshActive() 按需查询，不做轮询；子视图不重复订阅。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ArrowDown,
-  ArrowUp,
-  Copy,
-  History,
-  Layers,
-  Loader2,
-  MoreHorizontal,
-  Pencil,
-  Play,
-  Plus,
-  Sparkles,
-  Trash2,
-  Workflow as WorkflowIcon,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, History, Layers, MoreHorizontal, Pencil, Play, Plus, Sparkles, Trash2, Workflow as WorkflowIcon } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import {
   workflowGet,
   WORKFLOW_STEP_TYPE_LABELS,
@@ -406,7 +393,7 @@ export default function WorkflowsPanel() {
         ) : null}
         {activeRun ? (
           <div className="wf-active-banner" role="status">
-            <Loader2 size={13} className="spin" aria-hidden="true" />
+            <Spinner size={13} aria-hidden="true" />
             <span>
               正在执行「{activeWorkflowName}」
               {activeDisplay
@@ -498,7 +485,7 @@ export default function WorkflowsPanel() {
                           <span className="wf-rail-badge is-muted">停用</span>
                         ) : activeRun?.workflow_id === w.id ? (
                           <span className="wf-rail-badge is-running">
-                            <Loader2 size={10} className="spin" aria-hidden="true" /> 执行中
+                            <Spinner size={10} aria-hidden="true" /> 执行中
                           </span>
                         ) : last ? (
                           <span className={`wf-rail-badge kind-${runStatusKind(last.status)}`}>
@@ -520,7 +507,7 @@ export default function WorkflowsPanel() {
               <div className="wf-detail-empty">
                 {workflowsError && !workflows ? null : workflowsLoading && !workflows ? (
                   <p className="wf-empty-steps" role="status">
-                    <Loader2 size={13} className="spin" aria-hidden="true" /> 加载中…
+                    <Spinner size={13} aria-hidden="true" /> 加载中…
                   </p>
                 ) : workflows?.length === 0 ? (
                   <EmptyState
@@ -568,7 +555,7 @@ export default function WorkflowsPanel() {
                 <div className="wf-detail-actions" role="group" aria-label="工作流操作">
                   {activeRun?.workflow_id === selectedSummary.id ? (
                     <button type="button" className="btn primary sm" onClick={() => void openActiveRun()} data-tip="查看本次执行进度">
-                      <Loader2 size={13} className="spin" aria-hidden="true" /> 查看执行
+                      <Spinner size={13} aria-hidden="true" /> 查看执行
                     </button>
                   ) : (
                     <button
@@ -652,7 +639,7 @@ export default function WorkflowsPanel() {
                     menuLabel={`更多操作 ${selectedSummary.name}`}
                     placement="bottom-end"
                   />
-                  {selectedBusy ? <Loader2 size={12} className="spin wf-detail-busy" aria-hidden="true" /> : null}
+                  {selectedBusy ? <Spinner size={12} className="wf-detail-busy" aria-hidden="true" /> : null}
                 </div>
 
                 <div className="wf-detail-stats">
@@ -676,7 +663,7 @@ export default function WorkflowsPanel() {
                   </div>
                   {selectedLoading ? (
                     <p className="wf-empty-steps">
-                      <Loader2 size={13} className="spin" aria-hidden="true" /> 读取步骤…
+                      <Spinner size={13} aria-hidden="true" /> 读取步骤…
                     </p>
                   ) : selectedError ? (
                     <p className="wf-error-text" role="alert">

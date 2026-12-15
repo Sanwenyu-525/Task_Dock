@@ -5,10 +5,8 @@
 //! 与既有测试的稳定入口。窄容器下添加/筛选收敛为图标按钮，不换行。
 
 import { useRef, useState, type RefObject } from "react";
-import {
-  ClipboardPaste, CopyCheck, FolderCog, FolderInput, HardDrive, HelpCircle, LayoutGrid, List,
-  Loader2, MoreHorizontal, Plus, Send, SlidersHorizontal, Trash2,
-} from "lucide-react";
+import { ClipboardPaste, CopyCheck, FolderCog, FolderInput, HardDrive, HelpCircle, LayoutGrid, List, MoreHorizontal, Plus, Send, SlidersHorizontal, Trash2 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { DropdownMenu, SearchField, SplitButton } from "../ui";
 import type { DropdownMenuItem } from "../ui/DropdownMenu";
 import { useUiStore } from "../../store/useUiStore";
@@ -261,7 +259,7 @@ export default function ShelfToolbar({
           onClick={onPasteCurrent}
         >
           {pasteBusy ? (
-            <Loader2 size={14} className="spin" aria-hidden="true" />
+            <Spinner size={14} aria-hidden="true" />
           ) : (
             <ClipboardPaste size={14} aria-hidden="true" />
           )}

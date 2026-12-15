@@ -5,7 +5,8 @@
 //! 飘开的独立按钮。菜单仍由 DropdownMenu 提供键盘与定位语义。
 
 import type { ReactNode } from "react";
-import { ChevronDown, Loader2 } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import Spinner from "./Spinner";
 import DropdownMenu, { type DropdownMenuItem } from "./DropdownMenu";
 import type { PopupAlignment, PopupSide } from "./positioning";
 
@@ -81,7 +82,7 @@ export default function SplitButton({
         disabled={disabled || busy}
         onClick={onQuickAction}
       >
-        {busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : icon}
+        {busy ? <Spinner size={13} aria-hidden="true" /> : icon}
         <span className={`split-btn__label${labelClassName ? ` ${labelClassName}` : ""}`}>
           {label}
         </span>

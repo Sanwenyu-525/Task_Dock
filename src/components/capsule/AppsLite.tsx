@@ -10,11 +10,12 @@
 //! - 搜索框做的是对已加载目标的本地过滤（真实可用），不是装饰；
 //! - 启动失败如实提示后端返回的 `reason`，不显示「已启动」。
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Eye, LayoutGrid, Loader2, Plus, Power, Search, SquareX, Star, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { Eye, LayoutGrid, Plus, Power, Search, SquareX, Star, X } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import {
   navCloseTargetWindows, navDeleteTarget, navKillTargetProcesses, navNavigate,
-  navQuitTargetProcesses, navTargetRunningStates, navUpdateTarget, avatarHue,
+  navQuitTargetProcesses, navTargetRunningStates, navUpdateTarget,
   isTargetRunning, resultMessage,
   type NavTarget,
 } from "../../lib/navigation";
@@ -257,6 +258,28 @@ export default function AppsLite() {
   }, [ranked, rankedExtras, query]);
 
   const extraList = filtered.extras;
+
+  /**
+   * 网址 / 文件夹 / 文件按类型分区渲染（用户反馈「网址没有图标也没有分区」）。
+   * 顺序固定（网址 → 文件夹 → 文件），空分区不渲染。
+   * 图标与类型名**复用主窗口应用中心的既有实现**：`AppIcon`（aux 不请求可执行
+   * 文件图标，走同一套色相字母回退）+ `appMgmt.type.*` 文案，不在胶囊另造一套。
+   */
+  const auxGroups = useMemo(() => {
+    const order: Array<{ type: NavTarget["target_type"]; titleKey: MessageKey }> = [
+      { type: "url", titleKey: "appMgmt.type.url" },
+      { type: "directory", titleKey: "appMgmt.type.directory" },
+      { type: "file", titleKey: "appMgmt.type.file" },
+    ];
+    return order
+      .map((def) => ({
+        type: def.type,
+        title: tr(def.titleKey),
+        items: extraList.filter((t) => t.target_type === def.type),
+      }))
+      .filter((group) => group.items.length > 0);
+    // tr 随语言切换变化：分区标题必须跟着重算
+  }, [extraList, tr]);
 
   /** 完整网格（所有应用 + 加号），手动顺序在此生效。 */
   const fullGrid = useMemo(
@@ -892,7 +915,7 @@ export default function AppsLite() {
       <div className="cap-list cap-list--apps">
         {isLoading && (
           <EmptyState
-            icon={<Loader2 size={22} strokeWidth={1.6} className="spin" aria-hidden="true" />}
+            icon={<Spinner size={22} aria-hidden="true" />}
             text={tr("capsule.apps.loading")}
           />
         )}
@@ -958,13 +981,8 @@ export default function AppsLite() {
                     disabled={restoreBusyId === t.id}
                     onClick={() => void restoreHiddenItem(t)}
                   >
-                    <i
-                      className="cap-recent-dot"
-                      style={{ "--app-hue": String(avatarHue(t.app_key || t.display_name)) } as CSSProperties}
-                      aria-hidden="true"
-                    >
-                      {(t.display_name || "?").slice(0, 1).toUpperCase()}
-                    </i>
+                    {/* 与磁贴同一套图标实现：aux 目标不请求可执行文件图标 */}
+                    <AppIcon targetId={t.id} name={t.display_name} size={16} enabled={false} />
                     <span>{t.display_name}</span>
                     <span>
                       {restoreBusyId === t.id
@@ -1096,12 +1114,9 @@ export default function AppsLite() {
                         <i className="cap-app-dot" aria-hidden="true" />
                       )}
                       {busy && (
-                        <Loader2
-                          size={17}
-                          strokeWidth={2.2}
-                          className="spin cap-app-spinner"
-                          aria-hidden="true"
-                        />
+                        <Spinner
+                          size={17} className="cap-app-spinner"
+                          aria-hidden="true" />
                       )}
                     </span>
                     <span className="cap-app-name">{t.display_name}</span>
@@ -1124,7 +1139,7 @@ export default function AppsLite() {
                           onClick={() => void closeWindow(t)}
                         >
                           {closingIds.has(t.id) ? (
-                            <Loader2 size={13} className="spin" aria-hidden="true" />
+                            <Spinner size={13} aria-hidden="true" />
                           ) : (
                             <SquareX size={13} aria-hidden="true" />
                           )}
@@ -1141,7 +1156,7 @@ export default function AppsLite() {
                         onClick={(e) => void quitApp(t, e.currentTarget)}
                       >
                         {quitId === t.id ? (
-                          <Loader2 size={13} className="spin" aria-hidden="true" />
+                          <Spinner size={13} aria-hidden="true" />
                         ) : (
                           <Power size={13} aria-hidden="true" />
                         )}
@@ -1168,7 +1183,7 @@ export default function AppsLite() {
                     onClick={() => void toggleFavorite(t)}
                   >
                     {favBusyId === t.id ? (
-                      <Loader2 size={11} className="spin" aria-hidden="true" />
+                      <Spinner size={11} aria-hidden="true" />
                     ) : (
                       <Star
                         size={11}
@@ -1234,7 +1249,7 @@ export default function AppsLite() {
                         onClick={() => void closeWindow(t)}
                       >
                         {closingIds.has(t.id) ? (
-                          <Loader2 size={12} className="spin" aria-hidden="true" />
+                          <Spinner size={12} aria-hidden="true" />
                         ) : (
                           <SquareX size={12} aria-hidden="true" />
                         )}
@@ -1251,7 +1266,7 @@ export default function AppsLite() {
                       onClick={(e) => void quitApp(t, e.currentTarget)}
                     >
                       {quitId === t.id ? (
-                        <Loader2 size={12} className="spin" aria-hidden="true" />
+                        <Spinner size={12} aria-hidden="true" />
                       ) : (
                         <Power size={12} aria-hidden="true" />
                       )}
@@ -1263,43 +1278,38 @@ export default function AppsLite() {
           </div>
         )}
 
-        {extras.length > 0 && !loadFailedFresh && extraList.length > 0 && (
-          <div className="cap-recent">
-            <span className="cap-recent-title">
-              {query.trim()
-                ? tr("capsule.apps.extrasMatched")
-                : tr("capsule.apps.extras")}
-            </span>
+        {/* 网址 / 文件夹 / 文件：**按类型分区**（用户反馈「网址没有图标也没有分区」）。
+            三个分区各自有小标题与类型图标，条目图标用真实语义（Globe / Folder / FileText），
+            `--app-hue` 只保留作识别底色——不再用「首字母圆点」冒充图标。 */}
+        {auxGroups.map((group) => (
+          <div className="cap-recent" key={group.type} data-aux-group={group.type}>
+            <span className="cap-recent-title">{group.title}</span>
             <span className="cap-recent-list">
-              {extraList.map((t) => (
-                <button
-                  type="button"
-                  key={t.id}
-                  className="cap-recent-chip"
-                  aria-label={tr("capsule.apps.openAria", {
-                    name: t.display_name,
-                  })}
-                  disabled={launchingIds.has(t.id)}
-                  onClick={() => void launch(t.id, t.display_name)}
-                  // 与磁贴同一规则：只在名称被省略时提示完整名称，不把网址/路径弹成浮层。
-                  onMouseEnter={(e) => syncTruncatedTip(e.currentTarget, ".cap-recent-name", t.display_name)}
-                  onMouseLeave={(e) => clearTip(e.currentTarget)}
-                  onFocus={(e) => syncTruncatedTip(e.currentTarget, ".cap-recent-name", t.display_name)}
-                  onBlur={(e) => clearTip(e.currentTarget)}
-                >
-                  <i
-                    className="cap-recent-dot"
-                    style={{ "--app-hue": String(avatarHue(t.app_key || t.display_name)) } as CSSProperties}
-                    aria-hidden="true"
+              {group.items.map((t) => {
+                return (
+                  <button
+                    type="button"
+                    key={t.id}
+                    className="cap-recent-chip"
+                    aria-label={tr("capsule.apps.openAria", {
+                      name: t.display_name,
+                    })}
+                    disabled={launchingIds.has(t.id)}
+                    onClick={() => void launch(t.id, t.display_name)}
+                    // 与磁贴同一规则：只在名称被省略时提示完整名称，不把网址/路径弹成浮层。
+                    onMouseEnter={(e) => syncTruncatedTip(e.currentTarget, ".cap-recent-name", t.display_name)}
+                    onMouseLeave={(e) => clearTip(e.currentTarget)}
+                    onFocus={(e) => syncTruncatedTip(e.currentTarget, ".cap-recent-name", t.display_name)}
+                    onBlur={(e) => clearTip(e.currentTarget)}
                   >
-                    {(t.display_name || "?").slice(0, 1).toUpperCase()}
-                  </i>
-                  <span className="cap-recent-name">{t.display_name}</span>
-                </button>
-              ))}
+                    <AppIcon targetId={t.id} name={t.display_name} size={16} enabled={false} />
+                    <span className="cap-recent-name">{t.display_name}</span>
+                  </button>
+                );
+              })}
             </span>
           </div>
-        )}
+        ))}
 
         {query.trim() && filtered.apps.length === 0 && extraList.length === 0 && !loadFailedFresh && (
           <EmptyState

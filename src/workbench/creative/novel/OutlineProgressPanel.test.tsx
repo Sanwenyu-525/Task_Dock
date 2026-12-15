@@ -114,6 +114,30 @@ it("5000章只挂载一页，搜索中文末章一步命中，整本字数不随
   expect(screen.queryByRole("navigation", { name: "进度对照分页" })).toBeNull();
 });
 
+it("刷新缩小结果后将回退页码写回，结果再增长不会复活旧页", async () => {
+  const pagesOf = (count: number) => data({ nodes: [], chapters: Array.from({ length: count }, (_, index) => ({
+    id: `c${index + 1}`, volumeId: null, volumeTitle: null, title: `第${index + 1}章 归途`, wordCount: 2, sortOrder: index,
+  })) });
+  api.read.mockResolvedValueOnce(pagesOf(101));
+  render(<OutlineProgressPanel {...props} />);
+  await screen.findByRole("list", { name: "进度对照结果" });
+  const filter = screen.getByRole("textbox", { name: "搜索进度对照" });
+  fireEvent.change(filter, { target: { value: "归途" } });
+  const pagination = screen.getByRole("navigation", { name: "进度对照分页" });
+  fireEvent.click(within(pagination).getByRole("button", { name: "下一页" }));
+  fireEvent.click(within(pagination).getByRole("button", { name: "下一页" }));
+  expect(within(pagination).getByText("第 3 / 3 页")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "第101章 归途" })).toBeTruthy();
+
+  api.read.mockResolvedValueOnce(pagesOf(51)); refresh();
+  expect(await within(pagination).findByText("第 2 / 2 页")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "第51章 归途" })).toBeTruthy();
+  api.read.mockResolvedValueOnce(pagesOf(101)); refresh();
+  expect(await within(pagination).findByText("第 2 / 3 页")).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "第101章 归途" })).toBeNull();
+  expect(filter).toHaveProperty("value", "归途");
+});
+
 it("不完整结果保留错误语义；无定位能力时不宣称可以查看具体正文", async () => {
   api.read.mockResolvedValueOnce({ projectId: "p1", nodes: [], chapters: [] });
   render(<OutlineProgressPanel {...props} openManuscriptChapter={undefined} />);

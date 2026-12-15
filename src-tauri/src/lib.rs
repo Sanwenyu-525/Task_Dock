@@ -166,13 +166,22 @@ fn startup_opens_workbench(intent: StartupIntent, headless: bool) -> bool {
     !headless && matches!(intent, StartupIntent::Normal)
 }
 
-/// 主窗口（快捷入口宿主）在启动时是否可见。
+/// 主窗口（胶囊宿主）在启动时是否可见。
 ///
-/// 普通启动默认不显示它（否则旧完整面板会先闪一下，再被工作台取代）；
-/// 只有上次退出就停在贴边胶囊态时保留胶囊，快捷入口不断档。
-/// 任意启动意图都只能恢复胶囊，不再显示退役的小面板。
-fn startup_shows_quick_surface(_intent: StartupIntent, docked_restore: bool) -> bool {
-    docked_restore
+/// 普通启动默认不显示它（否则旧完整面板会先闪一下，再被工作台取代）。
+/// **但吸附开启时例外**：没有停靠记录也必须显示，否则屏幕上根本不存在可拖
+/// 的胶囊——而磁力（WM_MOVING 子类化）只装在主窗上，用户只能拖工作台大窗口，
+/// 表现为「停靠到屏幕边缘的能力没了」（P0-1）。首次落位由前端在无 snap_state
+/// 时按「记忆边 → 主屏右缘」自动停靠，窗口在区域裁好前保持 1×1 空白。
+///
+/// 自启动 / 发送到不抢焦点、不弹大窗口：仍然只恢复上次的胶囊态。
+fn startup_shows_quick_surface(intent: StartupIntent, snap_enabled: bool, docked_restore: bool) -> bool {
+    match intent {
+        StartupIntent::Autostart | StartupIntent::SendTo => docked_restore,
+        // docked_restore 本身蕴含 snap_enabled，这里显式带上以便「有记录但开关被关」
+        // 的异常库仍能恢复一次（前端随后会把开关同步成真实值）。
+        StartupIntent::Normal => snap_enabled || docked_restore,
+    }
 }
 
 /// 把「发送到 Task Dock」的路径写入暂存架（引用模式），并通知前端刷新。
@@ -1166,9 +1175,15 @@ pub fn run() {
                     })
                     .is_some_and(|s| s.is_valid() && s.edge != "none");
             // 启动意图只判定一次：后面的工作台启动与回退都用同一个结果。
-            let show_quick_surface = startup_shows_quick_surface(startup_intent, docked_restore);
+            let show_quick_surface =
+                startup_shows_quick_surface(startup_intent, settings.snap_enabled, docked_restore);
+            // 要露胶囊但没有记录可恢复：把「本次启动需要首次落位」作为一次性信号
+            // 交给前端引擎（落位几何只在前端算，Rust 不猜边与中心）。
+            commands::system::set_startup_autodock(show_quick_surface && !docked_restore);
             if let Some(win) = handle.get_webview_window("main") {
-                if docked_restore {
+                // 只在「要露出胶囊」时才走空白区域路径：无记录 + 吸附开启属于
+                // P0-1 的首次自动落位，同样不能先闪一帧完整主窗矩形。
+                if show_quick_surface {
                     if let Ok(h) = win.hwnd() {
                         window_shape::set_blank(h.0 as isize, true);
                         // 必须在 show() 之前真正裁好：否则窗口会带着上一次的
@@ -1292,8 +1307,15 @@ pub fn run() {
                     Err(error) => tracing::warn!("手机文件互传恢复失败: {error}"),
                 };
                 let mobile_state = mobile_sync::MobileSyncState::new(&db, files_root);
+                // 远程动作（S4.1）需要真实 AppHandle 才能调工作流引擎/场景进入/剪贴板落库；
+                // 在这里接线（而不是主管里），主管保持泛型以便集成测试用 MockRuntime。
+                mobile_state
+                    .remote_actions_state()
+                    .attach_host(std::sync::Arc::new(
+                        mobile_sync::remote_actions::AppActionHost::new(handle.clone()),
+                    ));
                 handle.manage(mobile_state.clone());
-                mobile_sync::spawn_supervisor(db.clone(), mobile_state);
+                mobile_sync::spawn_supervisor(handle.clone(), db.clone(), mobile_state);
             }
 
             // 异常重启恢复：重启前遗留的活跃轮次按失联规则归位
@@ -1570,6 +1592,8 @@ pub fn run() {
             commands::mobile_sync::mobile_sync_cancel_pairing,
             commands::mobile_sync::mobile_sync_list_devices,
             commands::mobile_sync::mobile_sync_revoke_device,
+            commands::mobile_sync::mobile_cast_status,
+            commands::mobile_sync::mobile_cast_stop,
             // 手机文件互传（v1；文件本体在 data_dir/mobile_files）
             commands::mobile_sync::mobile_file_list,
             commands::mobile_sync::mobile_file_offer,
@@ -1648,6 +1672,7 @@ pub fn run() {
             commands::system::show_main_window,
             commands::system::show_capsule,
             commands::system::take_capsule_show_request,
+            commands::system::take_startup_autodock,
             commands::system::save_snap_state,
             commands::system::get_snap_state,
             commands::system::hub_health,
@@ -1656,6 +1681,8 @@ pub fn run() {
             commands::system::app_runtime_git_info,
             commands::system::apply_window_material,
             commands::system::apply_window_radius,
+            // 透视模式的背景磨砂（工作台窗口最大化时挂 Acrylic）
+            commands::system::apply_see_through_backdrop,
             // 工作台窗口半径（与主窗同一口径，按视觉预设由前端下发）
             project_workspace_window::set_workspace_window_radius,
             // 工作台角部曲线（连续圆角；前端确认 corner-shape 支持后下发）
@@ -3370,8 +3397,12 @@ mod tests {
             "手动启动 / npm run tauri dev 必须首屏大型工作台"
         );
         assert!(
-            !startup_shows_quick_surface(StartupIntent::Normal, false),
-            "普通启动不得先展示旧完整面板"
+            !startup_shows_quick_surface(StartupIntent::Normal, false, false),
+            "关闭吸附时普通启动不得先展示旧完整面板"
+        );
+        assert!(
+            startup_shows_quick_surface(StartupIntent::Normal, true, false),
+            "吸附开启时必须露出胶囊宿主，否则没有可拖窗口（P0-1）"
         );
     }
 
@@ -3387,7 +3418,7 @@ mod tests {
             "开机自启动不应弹大窗口抢焦点"
         );
         assert!(
-            !startup_shows_quick_surface(StartupIntent::Autostart, false),
+            !startup_shows_quick_surface(StartupIntent::Autostart, true, false),
             "自启动时后台主窗不得暴露退役小面板"
         );
 
@@ -3398,7 +3429,7 @@ mod tests {
         ];
         assert_eq!(startup_intent_from_args(&send_to), StartupIntent::SendTo);
         assert!(!startup_opens_workbench(StartupIntent::SendTo, false));
-        assert!(!startup_shows_quick_surface(StartupIntent::SendTo, false));
+        assert!(!startup_shows_quick_surface(StartupIntent::SendTo, true, false));
     }
 
     #[test]
@@ -3420,15 +3451,19 @@ mod tests {
             StartupIntent::SendTo,
         ] {
             assert!(
-                startup_shows_quick_surface(intent, true),
+                startup_shows_quick_surface(intent, true, true),
                 "上次停在胶囊态时必须保留快捷入口"
-            );
-            assert!(
-                !startup_shows_quick_surface(intent, false),
-                "无胶囊状态时不得显示退役面板"
             );
             assert!(!startup_opens_workbench(intent, true), "无头启动不得打开工作台");
         }
+        // 无停靠记录时：自启动/发送到不弹窗，普通启动靠吸附开关决定（P0-1）。
+        assert!(!startup_shows_quick_surface(StartupIntent::Autostart, true, false));
+        assert!(!startup_shows_quick_surface(StartupIntent::SendTo, true, false));
+        assert!(startup_shows_quick_surface(StartupIntent::Normal, true, false));
+        assert!(
+            !startup_shows_quick_surface(StartupIntent::Normal, false, false),
+            "吸附关闭时不得显示空白的主窗（主窗只承载胶囊）"
+        );
     }
 
     #[test]

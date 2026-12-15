@@ -1,0 +1,21 @@
+[2026-12-05T09:27:45.465Z] HEAD=7aac124e74575fda0cbbd48582bb38a52a578e18 dirty=true exe=36225838289641C21F2107229851FD97D150B4A8DC3CE3CDDF0935D69F82D022
+[2026-12-05T09:27:46.019Z] clipboard before: {"formatAvailable":false,"sequence":4548,"files":[],"text":"恢复验证 ABC\r\n"}
+[2026-12-05T09:27:48.189Z] runExe=D:\Develop\task_dock\tmp\acceptance\files-workspace\b2-r2-20261205\run-20261205-172745\task-dock-b2.exe sha=36225838289641C21F2107229851FD97D150B4A8DC3CE3CDDF0935D69F82D022
+[2026-12-05T09:27:48.201Z] vite=reused port=1420
+[2026-12-05T09:27:58.379Z] app url=http://localhost:1420/ cdp=18240
+[2026-12-05T09:28:00.940Z] PASS 01 单文件导出（真实 IPC + CF_HDROP） :: ipc={"status":"written","copied":1,"requested":1} cf_hdrop=true files=["D:\\Develop\\task_dock\\tmp\\acceptance\\files-workspace\\b2-r2-20261205\\run-20261205-172745\\fixtures\\单文件 说明.txt"] seq=4554
+[2026-12-05T09:28:04.059Z] PASS 02 多文件导出（顺序保持、去重） :: ipc={"status":"written","copied":2,"requested":2} files=["D:\\Develop\\task_dock\\tmp\\acceptance\\files-workspace\\b2-r2-20261205\\run-20261205-172745\\fixtures\\multi-a.txt","D:\\Develop\\task_dock\\tmp\\acceptance\\files-workspace\\b2-r2-20261205\\run-20261205-172745\\fixtures\\多文件 B.md"]
+[2026-12-05T09:28:04.607Z] PASS 03 文件夹导出 :: ipc={"status":"written","copied":1,"requested":1} files=["D:\\Develop\\task_dock\\tmp\\acceptance\\files-workspace\\b2-r2-20261205\\run-20261205-172745\\fixtures\\资料文件夹"]
+[2026-12-05T09:28:11.432Z] explorer paste attempt 1: code=0 WINDOW=4329334 
+[2026-12-05T09:28:13.328Z] PASS 04 Explorer Ctrl+V 得到真实文件对象 :: export={"status":"written","copied":2,"requested":2} paste={"copied":["multi-a.txt","多文件 B.md"],"match":true,"shot":"D:\\Develop\\task_dock\\tmp\\acceptance\\files-workspace\\b2-r2-20261205\\run-20261205-172745\\screenshots\\04-explorer-paste.png"}
+[2026-12-05T09:28:15.598Z] PASS 05 路径失效拒绝且不改写剪贴板 :: ipc={"status":"unavailablePath"} seq 4572->4572
+[2026-12-05T09:28:17.022Z] PASS 06 受保护目录拒绝（含父目录规则） :: ipc={"status":"protectedPath"} seq 4572->4572
+[2026-12-05T09:28:20.747Z] NOT_RUN 07 并发占用剪贴板 → writeFailed 且不写文件对象 :: 3 次并发改写未命中 writeFailed（最后 {"status":"written","copied":1,"requested":1}）；Win11 允许并发 OpenClipboard，occupying 分支由 Rust 单测 Err→writeFailed 覆盖，不冒充原生通过
+[2026-12-05T09:28:21.543Z] PASS 08 剪贴板序列号变化 → 取消写入 :: ipc={"status":"changed"}
+[2026-12-05T09:28:27.674Z] PASS 09 调用方超时 + 超时后不启动第二个任务 :: timeout after 6015ms；第二次请求={"status":"busy"}
+[2026-12-05T09:28:54.262Z] PASS 10 原生工作返回后执行槽释放 :: probe={"status":"empty"}
+[2026-12-05T09:28:54.262Z] NOT_RUN 11 部分路径失效（部分成功语义） :: validate 与 CF_HDROP 写入在同一原生任务内，外部删除无法稳定落在窗口内；部分成功由 Rust 单测 written.copied<requested 覆盖，不冒充原生通过
+[2026-12-05T09:28:54.263Z] NOT_RUN 12 非 Windows 隐藏入口 :: Windows 宿主无法原生验证；由 FilePane 组件用例与 platform::supports_file_export 单测覆盖
+[2026-12-05T09:28:54.263Z] pageErrors=0 consoleErrors=0
+[2026-12-05T09:28:54.263Z] PASS 13 运行期控制台 :: pageErrors=0 consoleErrors=0
+[2026-12-05T09:28:55.293Z] clipboard restore code=0 files=0 textLength=10 

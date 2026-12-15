@@ -14,6 +14,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Activity, AlertTriangle, BarChart3, Clock3, RefreshCw, Timer } from "lucide-react";
 import Select from "../../ui/Select";
+import Spinner from "../../ui/Spinner";
 import { useLocale } from "../../../hooks/useLocale";
 import { formatLocalizedDateTime, formatLocalizedPercent } from "../../../i18n/format";
 import { localizedErrorMessage } from "../../../i18n/errors";
@@ -247,7 +248,7 @@ export default function AgentStatsView() {
           disabled={loading}
           aria-label={t("agentStats.refreshAria")}
         >
-          <RefreshCw size={12} className={loading ? "spin" : ""} /> {t("agentStats.refresh")}
+          {loading ? <Spinner size={12} /> : <RefreshCw size={12} />} {t("agentStats.refresh")}
         </button>
       </div>
 

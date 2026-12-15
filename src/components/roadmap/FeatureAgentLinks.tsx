@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, History, Link2, Loader2, Unlink } from "lucide-react";
+import { ExternalLink, History, Link2, Unlink } from "lucide-react";
+import Spinner from "../ui/Spinner";
 
 import {
   planningListFeatureAgentLinks,
@@ -82,7 +83,7 @@ export default function FeatureAgentLinks({ featureId }: { featureId: string }) 
       </h4>
       {loading ? (
         <p className="planning-section-empty" role="status">
-          <Loader2 size={12} className="spin" aria-hidden="true" /> 正在读取 Agent 关联…
+          <Spinner size={12} aria-hidden="true" /> 正在读取 Agent 关联…
         </p>
       ) : error ? (
         <p className="planning-history-error" role="alert">
@@ -133,7 +134,7 @@ export default function FeatureAgentLinks({ featureId }: { featureId: string }) 
                       onClick={() => void unlink(link)}
                     >
                       {busyId === link.id ? (
-                        <Loader2 size={12} className="spin" aria-hidden="true" />
+                        <Spinner size={12} aria-hidden="true" />
                       ) : (
                         <Unlink size={12} aria-hidden="true" />
                       )}

@@ -6,15 +6,8 @@
 //! - 响应区支持格式化 JSON / 原始文本切换、复制与错误诊断（耗时、错误码/消息）。
 
 import { useEffect, useMemo, useState } from "react";
-import {
-  AlertTriangle,
-  Check,
-  Copy,
-  Loader2,
-  ShieldAlert,
-  ShieldCheck,
-  X,
-} from "lucide-react";
+import { AlertTriangle, Check, Copy, ShieldAlert, ShieldCheck, X } from "lucide-react";
+import Spinner from "../../ui/Spinner";
 import {
   capabilityMcpServerCall,
   type ExternalMcpServer,
@@ -409,7 +402,7 @@ export default function McpCallDebugger({ server, tool, onCallCompleted }: McpCa
             disabled={busy || disabled}
             onClick={submit}
           >
-            {busy ? <Loader2 size={12} className="spin" aria-hidden="true" /> : null}
+            {busy ? <Spinner size={12} aria-hidden="true" /> : null}
             {t("cap.mcp.call")}
           </button>
           {disabled ? (
@@ -444,7 +437,7 @@ export default function McpCallDebugger({ server, tool, onCallCompleted }: McpCa
               disabled={busy}
               onClick={() => void call(confirmation.outcome.authorizationId, confirmation.argsJson)}
             >
-              {busy ? <Loader2 size={12} className="spin" aria-hidden="true" /> : null}
+              {busy ? <Spinner size={12} aria-hidden="true" /> : null}
               {t("cap.mcp.confirmPanel.confirm")}
             </button>
             <button

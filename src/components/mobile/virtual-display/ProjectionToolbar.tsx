@@ -9,17 +9,8 @@
 //! - 锁定后不参与全屏自动隐藏；「更多」展开当前 Session 的高级操作。
 
 import type { ReactNode } from "react";
-import {
-  ArrowLeft,
-  Camera,
-  Home,
-  List,
-  Loader2,
-  Lock,
-  LockOpen,
-  MoreHorizontal,
-  X,
-} from "lucide-react";
+import { ArrowLeft, Camera, Home, List, Lock, LockOpen, MoreHorizontal, X } from "lucide-react";
+import Spinner from "../../ui/Spinner";
 
 import { useLocale } from "../../../hooks/useLocale";
 import type {
@@ -134,7 +125,7 @@ export default function ProjectionToolbar({
           onClick={handleBack}
         >
           {busyAction === "back" ? (
-            <Loader2 size={16} className="spin" aria-hidden="true" />
+            <Spinner size={16} aria-hidden="true" />
           ) : (
             <ArrowLeft size={16} aria-hidden="true" />
           )}
@@ -149,7 +140,7 @@ export default function ProjectionToolbar({
           onClick={handleHome}
         >
           {busyAction === "home" ? (
-            <Loader2 size={16} className="spin" aria-hidden="true" />
+            <Spinner size={16} aria-hidden="true" />
           ) : (
             <Home size={16} aria-hidden="true" />
           )}
@@ -164,7 +155,7 @@ export default function ProjectionToolbar({
           onClick={handleRecents}
         >
           {busyAction === "recents" ? (
-            <Loader2 size={16} className="spin" aria-hidden="true" />
+            <Spinner size={16} aria-hidden="true" />
           ) : (
             <List size={16} aria-hidden="true" />
           )}
@@ -192,7 +183,7 @@ export default function ProjectionToolbar({
           onClick={handleScreenshot}
         >
           {busyAction === "screenshot" ? (
-            <Loader2 size={16} className="spin" aria-hidden="true" />
+            <Spinner size={16} aria-hidden="true" />
           ) : (
             <Camera size={16} aria-hidden="true" />
           )}
@@ -228,7 +219,7 @@ export default function ProjectionToolbar({
           onClick={handleClose}
         >
           {busyAction === "close" ? (
-            <Loader2 size={16} className="spin" aria-hidden="true" />
+            <Spinner size={16} aria-hidden="true" />
           ) : (
             <X size={16} aria-hidden="true" />
           )}

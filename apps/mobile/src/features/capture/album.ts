@@ -9,6 +9,7 @@ import { PermissionsAndroid, Platform } from "react-native";
 import { requireNativeModule } from "expo-modules-core";
 
 import { AppError } from "../../lib/errors";
+import { quadToFlatArray, type Quad } from "../../domain/scan/corners";
 
 interface NativeSavedMedia {
   uri: string;
@@ -114,6 +115,29 @@ export async function transformImage(
   );
   if (!result?.uri) {
     throw new AppError("storage", "图片处理失败，请重试");
+  }
+  return result as NativeTransformResult;
+}
+
+/**
+ * 文档扫描：把四角圈出的四边形透视校正成正矩形（`Matrix.setPolyToPoly` 四点映射）。
+ *
+ * 四角用归一化坐标（0..1，相对「屏幕方向」整图，顺序 tl/tr/br/bl），与预览共用坐标系。
+ * 输出是缓存目录里的 JPEG，调用方负责搬进 staging 并清理缓存源文件。
+ */
+export async function warpQuad(
+  sourceUri: string,
+  quad: Quad,
+  options?: { maxDimension?: number; quality?: number },
+): Promise<NativeTransformResult> {
+  const result = await native().warpQuadAsync(
+    sourceUri,
+    quadToFlatArray(quad),
+    options?.maxDimension ?? 3000,
+    options?.quality ?? 92,
+  );
+  if (!result?.uri) {
+    throw new AppError("storage", "透视校正失败，请重试");
   }
   return result as NativeTransformResult;
 }

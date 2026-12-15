@@ -92,6 +92,16 @@ export const PREVIEW_COMPONENT_ID = {
     "WorkbenchThemeMenu",
   ),
   ShelfPanel: previewComponentId("src/components/shelf/ShelfPanel.tsx", "ShelfPanel"),
+  GroupBoardCard: previewComponentId("src/components/ui/GroupBoardSection.tsx", "GroupBoardCard"),
+  GroupBoardSunken: previewComponentId("src/components/ui/GroupBoardSection.tsx", "GroupBoardSunken"),
+  Spinner: previewComponentId("src/components/ui/Spinner.tsx", "Spinner"),
+  LoadingState: previewComponentId("src/components/ui/LoadingState.tsx", "LoadingState"),
+  WebsiteFavicon: previewComponentId("src/components/ui/WebsiteFavicon.tsx", "WebsiteFavicon"),
+  InlineDisclosure: previewComponentId("src/components/ui/InlineDisclosure.tsx", "InlineDisclosure"),
+  TextNavigationButton: previewComponentId(
+    "src/components/ui/TextNavigationButton.tsx",
+    "TextNavigationButton",
+  ),
 } as const;
 
 export type PreviewComponentName = keyof typeof PREVIEW_COMPONENT_ID;

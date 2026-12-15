@@ -9,12 +9,9 @@
 //!   切换主 Tab 卸载组件不丢结果、不重复执行、不误报取消。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  RefreshCw, Power, PowerOff, ExternalLink, Copy, CheckCircle2, AlertTriangle,
-  ShieldQuestion, ListChecks, Radar, PlugZap, Trash2, Plus, ChevronRight, ChevronDown,
-  Activity, Eye, EyeOff, CircleSlash, MonitorUp, BarChart3, ArrowLeft, Loader2,
-} from "lucide-react";
-import { AgentIcon, CollapsibleSection, EmptyState, SearchField, StatusBadge, Tooltip, type StatusTone } from "../ui";
+import { RefreshCw, Power, PowerOff, ExternalLink, Copy, CheckCircle2, AlertTriangle, ShieldQuestion, ListChecks, Radar, PlugZap, Trash2, Plus, ChevronRight, ChevronDown, Activity, Eye, EyeOff, CircleSlash, MonitorUp, BarChart3, ArrowLeft } from "lucide-react";
+import Spinner from "../ui/Spinner";
+import { AgentIcon, CollapsibleSection, EmptyState, LoadingState, SearchField, StatusBadge, Tooltip, type StatusTone } from "../ui";
 import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
 import { WorkbenchPageDetail, useWorkbenchDetailHost } from "../../workbench/pageDetail";
 import WorkspaceSplit from "../../workbench/WorkspaceSplit";
@@ -1298,7 +1295,7 @@ export default function AgentPanel() {
                   }}
                 />
                 <button className="btn sm" onClick={() => void runScan()} disabled={scanning}>
-                  <RefreshCw size={12} className={scanning ? "spin" : ""} />{" "}
+                  {scanning ? <Spinner size={12} /> : <RefreshCw size={12} />}{" "}
                   {scanning ? "扫描中…" : scanData ? "重新扫描" : "扫描"}
                 </button>
               </div>
@@ -1527,7 +1524,7 @@ function SourceCard({
               onClick={verify}
               disabled={busy !== null}
             >
-              {busy === "verify" ? <RefreshCw size={12} className="spin" /> : null}
+              {busy === "verify" ? <Spinner size={12} /> : null}
               {busy === "verify" ? "验证中…" : "验证"}
             </button>
           )}
@@ -1541,7 +1538,7 @@ function SourceCard({
               disabled={busy !== null}
             >
               {busy === "toggle" ? (
-                <RefreshCw size={12} className="spin" />
+                <Spinner size={12} />
               ) : agent.enabled ? (
                 <PowerOff size={12} />
               ) : (
@@ -1614,7 +1611,7 @@ function SourceCard({
           )}
           {agent.configured && canInstall && (
             <button className="btn sm danger" onClick={uninstall} disabled={busy !== null}>
-              {busy === "uninstall" ? <RefreshCw size={12} className="spin" /> : <Trash2 size={12} />}
+              {busy === "uninstall" ? <Spinner size={12} /> : <Trash2 size={12} />}
               {busy === "uninstall" ? "卸载中…" : "卸载钩子"}
             </button>
           )}
@@ -2256,7 +2253,7 @@ function SessionList({
         </div>
       )}
       {historyOpen && !history.error && history.loading && (
-        <div className="empty-hint">正在加载历史会话…</div>
+        <LoadingState density="inline" title="正在加载历史会话…" />
       )}
       {historyOpen &&
         !history.error &&
@@ -2579,7 +2576,12 @@ function RunList({
         {!history.loading && !history.error && (
           <span className="tree-meta"> {total}</span>
         )}
-        {history.loading && <span className="tree-meta"> 加载中…</span>}
+        {history.loading && (
+          <span className="tree-meta">
+            {" "}
+            <Spinner size="xs" tone="inherit" /> 加载中…
+          </span>
+        )}
       </button>
       {open && history.error && (
         <div className="empty-hint error-text" role="alert">
@@ -2753,7 +2755,7 @@ function AgentOnboardView({
         <h2 className="wf-subpage-title">接入 {state.agent.display_name}</h2>
         {busy ? (
           <span className="wf-subpage-note" role="status">
-            <Loader2 size={12} className="spin" aria-hidden="true" />{" "}
+            <Spinner size={12} aria-hidden="true" />{" "}
             {state.step === "uninstalling" ? "正在回滚…" : "操作进行中，离开此页或切换主 Tab 不会取消"}
           </span>
         ) : null}
@@ -2796,17 +2798,17 @@ function AgentOnboardView({
 
       {state.step === "installing" && (
         <div className="empty-hint" role="status">
-          <Loader2 size={13} className="spin" aria-hidden="true" /> 正在写入配置（备份 → 原子写入 → 校验）…
+          <Spinner size={13} aria-hidden="true" /> 正在写入配置（备份 → 原子写入 → 校验）…
         </div>
       )}
       {state.step === "verifying" && (
         <div className="empty-hint" role="status">
-          <Loader2 size={13} className="spin" aria-hidden="true" /> 正在执行真实链路验证（Hook 脚本 → Task Dock → 数据库）…
+          <Spinner size={13} aria-hidden="true" /> 正在执行真实链路验证（Hook 脚本 → Task Dock → 数据库）…
         </div>
       )}
       {state.step === "uninstalling" && (
         <div className="empty-hint" role="status">
-          <Loader2 size={13} className="spin" aria-hidden="true" /> 正在卸载 Task Dock 写入的配置（第三方配置保留）…
+          <Spinner size={13} aria-hidden="true" /> 正在卸载 Task Dock 写入的配置（第三方配置保留）…
         </div>
       )}
 

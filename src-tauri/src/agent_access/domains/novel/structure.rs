@@ -42,6 +42,15 @@ pub struct SaveChapterInput {
     pub expected_revision: Option<i64>,
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SaveChapterGoalInput {
+    pub id: String,
+    pub target_words: i64,
+    /// 来自章节摘要的 goalRevision，不是正文 revision。
+    pub expected_revision: i64,
+}
+
 fn volume_value(conn: &Connection, project: &str, id: &str) -> AppResult<Value> {
     let row = business::read_volume_in_project(conn, project, id).map_err(hide_missing_resource)?;
     let revision = read_revision_snapshot(conn, "novel.volume", id, &row.updated_at)?.revision;
@@ -234,6 +243,49 @@ pub fn save_chapter(
             let mut value = json!(saved);
             value["revision"] = json!(revision);
             Ok(value)
+        },
+    )
+}
+
+pub fn save_chapter_goal(
+    db: &Db,
+    p: &Principal,
+    project: &str,
+    input: SaveChapterGoalInput,
+    request: &str,
+    guard: &dyn WriteGuard,
+) -> AppResult<Value> {
+    const KIND: &str = "novel.chapter_goal";
+    let payload = json!({"projectId":project,"input":input});
+    idempotency::execute_atomic(
+        db,
+        p,
+        "novel.chapter_goal.save",
+        project,
+        request,
+        &payload,
+        guard,
+        |conn, kind, id| {
+            if kind != KIND {
+                return Err(super::super::policy::resource_access_error());
+            }
+            let project = resolve_authorized_project(conn, p, project, DomainKind::Novel, false)?;
+            let row = business::read_chapter_summary_in_project(conn, &project, id)
+                .map_err(hide_missing_resource)?;
+            Ok(json!(super::chapter_dto(conn, row)?))
+        },
+        |conn, stacked| {
+            let project = resolve_authorized_project(conn, p, project, DomainKind::Novel, true)?;
+            let saved = business::novel_chapter_goal::novel_chapter_goal_save_in_conn(
+                conn,
+                &project,
+                &input.id,
+                input.target_words,
+                input.expected_revision,
+            )
+            .map_err(hide_missing_resource)?;
+            stacked.record_operation_at_revision(conn, KIND, &saved.id, saved.goal_revision)?;
+            Ok(json!(super::chapter_dto(conn, saved)?))
         },
     )
 }

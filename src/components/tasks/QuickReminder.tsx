@@ -9,7 +9,8 @@
 //! 不传 props 时保持原有自管理折叠行为（其它调用方与测试不受影响）。
 
 import { useState } from "react";
-import { BellRing, ChevronDown, Loader2 } from "lucide-react";
+import { BellRing, ChevronDown } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { useUiStore } from "../../store/useUiStore";
 import { useTasksStore } from "../../store/useTasksStore";
 import { formatDue } from "../../lib/format";
@@ -134,7 +135,7 @@ export default function QuickReminder({ open: controlledOpen, onClose }: QuickRe
                 }
               }}
             />
-            {creating && <Loader2 size={12} className="spin quick-add-spinner" />}
+            {creating && <Spinner size={12} tone="muted" />}
           </div>
           <div className="quick-reminder-presets">
             {PRESET_MINUTES.map((minutes) => (

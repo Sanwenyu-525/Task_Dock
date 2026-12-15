@@ -1,0 +1,519 @@
+    Blocking waiting for file lock on build directory
+   Compiling task-dock v0.5.0 (D:\Develop\task_dock\src-tauri)
+error[E0428]: the name `__tauri_command_name_capability_skill_scan` is defined multiple times
+   --> src\capability\skill_commands.rs:32:1
+    |
+ 32 | #[tauri::command]
+    | ^^^^^^^^^^^^^^^^^ `__tauri_command_name_capability_skill_scan` redefined here
+    |
+   ::: src\capability\commands.rs:316:1
+    |
+316 | #[tauri::command]
+    | ----------------- previous definition of the macro `__tauri_command_name_capability_skill_scan` here
+    |
+    = note: `__tauri_command_name_capability_skill_scan` must be defined only once in the macro namespace of this module
+    = note: this error originates in the attribute macro `tauri::command` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0428]: the name `__cmd__capability_skill_scan` is defined multiple times
+   --> src\capability\skill_commands.rs:32:1
+    |
+ 32 | #[tauri::command]
+    | ^^^^^^^^^^^^^^^^^ `__cmd__capability_skill_scan` redefined here
+    |
+   ::: src\capability\commands.rs:316:1
+    |
+316 | #[tauri::command]
+    | ----------------- previous definition of the macro `__cmd__capability_skill_scan` here
+    |
+    = note: `__cmd__capability_skill_scan` must be defined only once in the macro namespace of this module
+    = note: this error originates in the attribute macro `tauri::command` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unused import: `OptionalExtension`
+  --> src\agent_access\project_creation.rs:13:28
+   |
+13 | use rusqlite::{Connection, OptionalExtension};
+   |                            ^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `list_projects_impl`
+  --> src\agent_access\projection.rs:14:75
+   |
+14 | use crate::commands::planning::{list_features_impl, list_milestones_impl, list_projects_impl};
+   |                                                                           ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `load_project_tx`
+  --> src\agent_access\service.rs:19:5
+   |
+19 |     load_project_tx, PlanningActivity, PlanningFeature, PlanningMilestone, PlanningProject,
+   |     ^^^^^^^^^^^^^^^
+
+warning: unused import: `toggle_task_inner`
+  --> src\agent_access\service.rs:26:67
+   |
+26 |     create_task_tx, get_task, get_task_in_conn, list_tasks_inner, toggle_task_inner,
+   |                                                                   ^^^^^^^^^^^^^^^^^
+
+warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+  --> src\clipboard\store\mod.rs:76:9
+   |
+76 | pub use capture::*;
+   |         ^^^^^^^^^^
+   |
+note: the most public imported item is `pub(crate)`
+  --> src\clipboard\store\mod.rs:76:9
+   |
+76 | pub use capture::*;
+   |         ^^^^^^^^^^
+   = help: reduce the glob import's visibility or increase visibility of imported items
+
+warning: unused import: `Datelike`
+  --> src\command_phrases.rs:10:24
+   |
+10 | use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone, Utc};
+   |                        ^^^^^^^^
+
+warning: unused import: `dpi_scale`
+  --> src\commands\projection_window.rs:30:56
+   |
+30 |     bottom_client_height, calculate_projection_layout, dpi_scale, should_use_bottom_layout,
+   |                                                        ^^^^^^^^^
+
+warning: unused import: `crate::mcp::auth::McpScope`
+  --> src\mcp\knowledge_tools.rs:21:5
+   |
+21 | use crate::mcp::auth::McpScope;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `PathBuf`
+  --> src\recycle\scan.rs:17:23
+   |
+17 | use std::path::{Path, PathBuf};
+   |                       ^^^^^^^
+
+warning: unused import: `SystemTime`
+  --> src\recycle\scan.rs:19:26
+   |
+19 | use std::time::{Instant, SystemTime, UNIX_EPOCH};
+   |                          ^^^^^^^^^^
+
+warning: unused doc comment
+   --> src\workflows\engine.rs:399:5
+    |
+399 |     /// 回执丢失 / 落库异常的运行级备注（收尾并入 error，不静默丢回执）。
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+400 |     let mut persist_notes: Vec<String> = Vec::new();
+    |     ------------------------------------------------ rustdoc does not generate documentation for statements
+    |
+    = help: use `//` for a plain comment
+    = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::sync::Arc`
+  --> src\workflows\store.rs:11:5
+   |
+11 | use std::sync::Arc;
+   |     ^^^^^^^^^^^^^^
+
+warning: use of deprecated function `base64::encode`: Use Engine::encode
+   --> src\capability\skill_files.rs:580:65
+    |
+580 |         let data_url = format!("data:{mime};base64,{}", base64::encode(&bytes));
+    |                                                                 ^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+
+error[E0308]: mismatched types
+   --> src\capability\adapters.rs:500:34
+    |
+500 |                 diagnostics.push("未在 Task Dock 登记为 Agent 身份；目录发现不代表 Agent 已加载。");
+    |                             ---- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `String`, found `&str`
+    |                             |
+    |                             arguments to this method are incorrect
+    |
+note: method defined here
+   --> /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\alloc\src\vec\mod.rs:991:11
+help: try using a conversion method
+    |
+500 |                 diagnostics.push("未在 Task Dock 登记为 Agent 身份；目录发现不代表 Agent 已加载。".to_string());
+    |                                                                                                   ++++++++++++
+
+error[E0308]: mismatched types
+   --> src\capability\adapters.rs:502:34
+    |
+502 |                 diagnostics.push("已接入 Task Dock，但当前授权范围为 disabled。");
+    |                             ---- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `String`, found `&str`
+    |                             |
+    |                             arguments to this method are incorrect
+    |
+note: method defined here
+   --> /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\alloc\src\vec\mod.rs:991:11
+help: try using a conversion method
+    |
+502 |                 diagnostics.push("已接入 Task Dock，但当前授权范围为 disabled。".to_string());
+    |                                                                                 ++++++++++++
+
+error[E0308]: `match` arms have incompatible types
+   --> src\capability\adapters.rs:532:14
+    |
+524 |       match agent_ids {
+    |       --------------- `match` arms have incompatible types
+525 |           Some(ids) if !ids.is_empty() => SPECS
+    |  _________________________________________-
+526 | |             .iter()
+527 | |             .filter(|s| {
+528 | |                 ids.iter()
+529 | |                     .any(|id| s.agent_id == id || s.aliases.iter().any(|a| *a == id))
+530 | |             })
+531 | |             .collect(),
+    | |______________________- this is found to be of type `Vec<&'static AdapterSpec>`
+532 |           _ => SPECS.to_vec(),
+    |                ^^^^^^^^^^^^^^ expected `Vec<&AdapterSpec>`, found `Vec<AdapterSpec>`
+    |
+    = note: expected struct `Vec<&'static AdapterSpec>`
+               found struct `Vec<AdapterSpec>`
+
+error[E0308]: mismatched types
+    --> src\capability\external_mcp.rs:1563:21
+     |
+1563 |                 .or(outcome.confirmation_reason)
+     |                  -- ^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Option<String>`, found `String`
+     |                  |
+     |                  arguments to this method are incorrect
+     |
+     = note: expected enum `std::option::Option<std::string::String>`
+              found struct `std::string::String`
+note: method defined here
+    --> /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\core\src\option.rs:1621:17
+help: try wrapping the expression in `Some`
+     |
+1563 |                 .or(Some(outcome.confirmation_reason))
+     |                     +++++                           +
+
+error[E0599]: cannot write into `std::string::String`
+  --> src\capability\mcp_auth.rs:71:24
+   |
+71 |         let _ = write!(out, "{byte:02x}");
+   |                        ^^^
+   |
+  --> /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\core\src\fmt\mod.rs:212:7
+   |
+   = note: the method is available for `std::string::String` here
+note: must implement `io::Write`, `fmt::Write`, or have a `write_fmt` method
+  --> src\capability\mcp_auth.rs:71:24
+   |
+71 |         let _ = write!(out, "{byte:02x}");
+   |                        ^^^
+   = help: items from traits can only be used if the trait is in scope
+help: trait `Write` which provides `write_fmt` is implemented but not in scope; perhaps you want to import it
+   |
+12 + use std::fmt::Write;
+   |
+
+error[E0308]: mismatched types
+   --> src\capability\skill_files.rs:250:25
+    |
+249 |                     chrono::DateTime::<chrono::Utc>::from_timestamp(
+    |                     ----------------------------------------------- arguments to this function are incorrect
+250 |                         d.as_secs(),
+    |                         ^^^^^^^^^^^ expected `i64`, found `u64`
+    |
+note: associated function defined here
+   --> C:\Users\ASUS\.cargo\registry\src\rsproxy.cn-e3de039b2554c837\chrono-0.4.45\src\datetime\mod.rs:803:18
+    |
+803 |     pub const fn from_timestamp(secs: i64, nsecs: u32) -> Option<Self> {
+    |                  ^^^^^^^^^^^^^^
+help: you can convert a `u64` to an `i64` and panic if the converted value doesn't fit
+    |
+250 |                         d.as_secs().try_into().unwrap(),
+    |                                    ++++++++++++++++++++
+
+error[E0308]: mismatched types
+   --> src\capability\skill_files.rs:537:61
+    |
+537 |             chrono::DateTime::<chrono::Utc>::from_timestamp(d.as_secs(), d.subsec_nanos())
+    |             ----------------------------------------------- ^^^^^^^^^^^ expected `i64`, found `u64`
+    |             |
+    |             arguments to this function are incorrect
+    |
+note: associated function defined here
+   --> C:\Users\ASUS\.cargo\registry\src\rsproxy.cn-e3de039b2554c837\chrono-0.4.45\src\datetime\mod.rs:803:18
+    |
+803 |     pub const fn from_timestamp(secs: i64, nsecs: u32) -> Option<Self> {
+    |                  ^^^^^^^^^^^^^^
+help: you can convert a `u64` to an `i64` and panic if the converted value doesn't fit
+    |
+537 |             chrono::DateTime::<chrono::Utc>::from_timestamp(d.as_secs().try_into().unwrap(), d.subsec_nanos())
+    |                                                                        ++++++++++++++++++++
+
+error[E0308]: `if` and `else` have incompatible types
+   --> src\capability\skill_files.rs:634:9
+    |
+631 |       } else if ext.is_empty() {
+    |  ____________-
+632 | |         ("unsupported", "无扩展名的未知格式")
+    | |         ------------------------------------- expected because of this
+633 | |     } else {
+634 | |         ("binary", format!("二进制/不支持格式 .{ext}"))
+    | |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `(&str, &str)`, found `(&str, String)`
+635 | |     };
+    | |_____- `if` and `else` have incompatible types
+    |
+    = note: expected tuple `(&_, &str)`
+               found tuple `(&_, std::string::String)`
+
+error[E0308]: mismatched types
+   --> src\capability\skill_files.rs:761:13
+    |
+760 |         return Err(AppError::Validation(
+    |                    -------------------- arguments to this enum variant are incorrect
+761 |             "保存被拒绝：原 SKILL.md 的 Frontmatter 已被删除或破坏，请保留 --- 块。",
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `String`, found `&str`
+    |
+note: tuple variant defined here
+   --> src\error.rs:27:5
+    |
+ 27 |     Validation(String),
+    |     ^^^^^^^^^^
+help: try using a conversion method
+    |
+761 |             "保存被拒绝：原 SKILL.md 的 Frontmatter 已被删除或破坏，请保留 --- 块。".to_string(),
+    |                                                                                     ++++++++++++
+
+error[E0599]: no method named `optional` found for enum `Result<T, E>` in the current scope
+   --> src\capability\skill_scan.rs:146:26
+    |
+140 |                       let row = conn
+    |  _______________________________-
+141 | |                         .query_row(
+142 | |                             "SELECT id, root_path FROM workspace_projects WHERE id=?1 AND status='active'",
+143 | |                             [id],
+...   |
+146 | |                         .optional()?;
+    | |                         -^^^^^^^^ method not found in `Result<(std::string::String, std::string::String), rusqlite::Error>`
+    | |_________________________|
+    |
+    |
+   ::: C:\Users\ASUS\.cargo\registry\src\rsproxy.cn-e3de039b2554c837\rusqlite-0.32.1\src\lib.rs:280:8
+    |
+280 |       fn optional(self) -> Result<Option<T>>;
+    |          -------- the method is available for `Result<(std::string::String, std::string::String), rusqlite::Error>` here
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `OptionalExtension` which provides `optional` is implemented but not in scope; perhaps you want to import it
+    |
+ 10 + use rusqlite::OptionalExtension;
+    |
+
+error[E0599]: no method named `optional` found for enum `Result<T, E>` in the current scope
+   --> src\capability\skill_scan.rs:247:10
+    |
+240 |       let existing: Option<(String, String, String)> = conn
+    |  ______________________________________________________-
+241 | |         .query_row(
+242 | |             "SELECT id, manifest_hash, package_hash FROM capability_skills \
+243 | |              WHERE adapter_id=?1 AND source_path=?2",
+...   |
+247 | |         .optional()
+    | |         -^^^^^^^^ method not found in `Result<(_, _, _), rusqlite::Error>`
+    | |_________|
+    |
+    |
+   ::: C:\Users\ASUS\.cargo\registry\src\rsproxy.cn-e3de039b2554c837\rusqlite-0.32.1\src\lib.rs:280:8
+    |
+280 |       fn optional(self) -> Result<Option<T>>;
+    |          -------- the method is available for `Result<(_, _, _), rusqlite::Error>` here
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `OptionalExtension` which provides `optional` is implemented but not in scope; perhaps you want to import it
+    |
+ 10 + use rusqlite::OptionalExtension;
+    |
+
+error[E0599]: no method named `optional` found for enum `Result<T, E>` in the current scope
+   --> src\capability\skill_scan.rs:377:10
+    |
+371 |       let existing: Option<String> = conn
+    |  ____________________________________-
+372 | |         .query_row(
+373 | |             "SELECT id FROM capability_skills WHERE adapter_id=?1 AND source_path=?2",
+374 | |             params![root.agent_id, source_path],
+...   |
+377 | |         .optional()
+    | |         -^^^^^^^^ method not found in `Result<_, rusqlite::Error>`
+    | |_________|
+    |
+    |
+   ::: C:\Users\ASUS\.cargo\registry\src\rsproxy.cn-e3de039b2554c837\rusqlite-0.32.1\src\lib.rs:280:8
+    |
+280 |       fn optional(self) -> Result<Option<T>>;
+    |          -------- the method is available for `Result<_, rusqlite::Error>` here
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `OptionalExtension` which provides `optional` is implemented but not in scope; perhaps you want to import it
+    |
+ 10 + use rusqlite::OptionalExtension;
+    |
+
+error[E0277]: the trait bound `SkillScanStats: serde::Deserialize<'de>` is not satisfied
+    --> src\capability\skill_scan.rs:626:31
+     |
+ 626 |                 .and_then(|s| serde_json::from_str(&s).ok())
+     |                               ^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+     |
+help: the trait `actions::_::_serde::Deserialize<'_>` is not implemented for `SkillScanStats`
+    --> src\capability\skill_scan.rs:39:1
+     |
+  39 | pub struct SkillScanStats {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for local types consider adding `#[derive(serde::Deserialize)]` to your `SkillScanStats` type
+     = note: for types from other crates check whether the crate offers a `serde` feature flag
+     = help: the following other types implement trait `actions::_::_serde::Deserialize<'de>`:
+               `&'a [u8]` implements `actions::_::_serde::Deserialize<'de>`
+               `&'a serde_json::value::RawValue` implements `actions::_::_serde::Deserialize<'de>`
+               `&'a std::path::Path` implements `actions::_::_serde::Deserialize<'de>`
+               `&'a str` implements `actions::_::_serde::Deserialize<'de>`
+               `&'p jsonptr::pointer::Pointer` implements `actions::_::_serde::Deserialize<'de>`
+               `()` implements `actions::_::_serde::Deserialize<'de>`
+               `(T,)` implements `actions::_::_serde::Deserialize<'de>`
+               `(T0, T1)` implements `actions::_::_serde::Deserialize<'de>`
+             and 838 others
+note: required by a bound in `serde_json::from_str`
+    --> C:\Users\ASUS\.cargo\registry\src\rsproxy.cn-e3de039b2554c837\serde_json-1.0.154\src\de.rs:2711:8
+     |
+2709 | pub fn from_str<'a, T>(s: &'a str) -> Result<T>
+     |        -------- required by a bound in this function
+2710 | where
+2711 |     T: de::Deserialize<'a>,
+     |        ^^^^^^^^^^^^^^^^^^^ required by this bound in `from_str`
+     = note: the full name for the type has been written to 'D:\Develop\task_dock\src-tauri\target\debug\deps\task_dock_lib-1364562bea8fbc8b.long-type-2368205142965991946.txt'
+     = note: consider using `--verbose` to print the full type name to the console
+
+warning: variable does not need to be mutable
+   --> src\agent_access\store.rs:341:13
+    |
+341 |         let mut push_ids = |clauses: &mut Vec<String>,
+    |             ----^^^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `clauses`
+   --> src\agent_access\store.rs:341:29
+    |
+341 |         let mut push_ids = |clauses: &mut Vec<String>,
+    |                             ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_clauses`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `kind`
+    --> src\agent_access\store.rs:1931:45
+     |
+1931 |             Some((fp, text, state, code, _, kind, id, _)) if state == "done" => CacheClaim::Done {
+     |                                             ^^^^ help: if this is intentional, prefix it with an underscore: `_kind`
+
+warning: unused variable: `id`
+    --> src\agent_access\store.rs:1931:51
+     |
+1931 |             Some((fp, text, state, code, _, kind, id, _)) if state == "done" => CacheClaim::Done {
+     |                                                   ^^ help: if this is intentional, prefix it with an underscore: `_id`
+
+warning: value assigned to `report` is never read
+   --> src\clipboard\secure_migration.rs:208:17
+    |
+208 |                 report.leftovers = count_pending(db).unwrap_or(-1);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `scale`
+   --> src\commands\projection_layout.rs:246:9
+    |
+246 |     let scale = dpi_scale(dpi);
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_scale`
+
+warning: value assigned to `item_ref` is never read
+   --> src\commands\scenario.rs:985:40
+    |
+985 |     let mut item_ref: Option<String> = None;
+    |                                        ^^^^
+    |
+    = help: maybe it is overwritten before being read?
+
+warning: unused variable: `item`
+    --> src\file_workspace\mod.rs:2630:17
+     |
+2630 |             for item in read {
+     |                 ^^^^ help: if this is intentional, prefix it with an underscore: `_item`
+
+error[E0382]: borrow of moved value: `rel`
+   --> src\capability\skill_files.rs:465:46
+    |
+456 |             .map(|(rel, is_dir, size, modified, category)| {
+    |                    --- move occurs because `rel` has type `std::string::String`, which does not implement the `Copy` trait
+...
+459 |                     relative_path: rel,
+    |                                    --- value moved here
+...
+465 |                     child_count: child_count(&rel),
+    |                                              ^^^^ value borrowed here after move
+    |
+    = note: borrow occurs due to deref coercion to `str`
+help: consider cloning the value if the performance cost is acceptable
+    |
+459 |                     relative_path: rel.clone(),
+    |                                       ++++++++
+
+error[E0382]: borrow of moved value: `page`
+   --> src\capability\skill_files.rs:477:32
+    |
+440 |         let page: Vec<_> = matched
+    |             ---- move occurs because `page` has type `Vec<(String, i64, i64, Option<String>, String)>`, which does not implement the `Copy` trait
+...
+455 |             .into_iter()
+    |              ----------- `page` moved due to this method call
+...
+477 |             has_more: offset + page.len() < total as usize,
+    |                                ^^^^ value borrowed here after move
+    |
+note: `into_iter` takes ownership of the receiver `self`, which moves `page`
+   --> /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\core\src\iter\traits\collect.rs:312:17
+    = note: the full name for the type has been written to 'D:\Develop\task_dock\src-tauri\target\debug\deps\task_dock_lib-1364562bea8fbc8b.long-type-8855743057095135698.txt'
+    = note: consider using `--verbose` to print the full type name to the console
+help: you can `clone` the value and consume it, but this might not be your desired behavior
+    |
+454 |         let nodes = page.clone()
+    |                         ++++++++
+
+error[E0507]: cannot move out of `root.agent_id` which is behind a shared reference
+   --> src\capability\skill_scan.rs:561:29
+    |
+561 |                 .query_map([root.agent_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+    |                             ^^^^^^^^^^^^^ move occurs because `root.agent_id` has type `std::string::String`, which does not implement the `Copy` trait
+    |
+help: consider cloning the value if the performance cost is acceptable
+    |
+561 |                 .query_map([root.agent_id.clone()], |r| Ok((r.get(0)?, r.get(1)?)))?
+    |                                          ++++++++
+
+warning: variable does not need to be mutable
+   --> src\capability\skill_scan.rs:520:9
+    |
+520 |     let mut diagnostics = enumerated.diagnostics.clone();
+    |         ----^^^^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> src\quick_capture\store.rs:626:13
+    |
+626 |         let mut sql = format!(
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+Some errors have detailed explanations: E0277, E0308, E0382, E0428, E0507, E0599.
+For more information about an error, try `rustc --explain E0277`.
+warning: `task-dock` (lib) generated 23 warnings
+error: could not compile `task-dock` (lib) due to 18 previous errors; 23 warnings emitted

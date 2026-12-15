@@ -15,6 +15,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ListTree, RefreshCw } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import {
   type ResourceProcessAssociation,
   type ResourceProcessBasis,
@@ -292,7 +293,7 @@ export default function ProcessDiagnostics({
               aria-label={t("settings.resourceCleanup.processRefresh")}
               data-tip={t("settings.resourceCleanup.processRefresh")}
             >
-              <RefreshCw size={12} className={loading ? "spin" : undefined} aria-hidden="true" />
+              {loading ? <Spinner size={12} /> : <RefreshCw size={12} aria-hidden="true" />}
             </button>
           )}
           <button

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Check, LoaderCircle, Pencil, Play, Plus, Square, Trash2, Upload, X } from "lucide-react";
-import { Select, Switch } from "../ui";
+import { Check, Pencil, Play, Plus, Square, Trash2, Upload, X } from "lucide-react";
+import { Select, Spinner, Switch } from "../ui";
 import { formatBytes } from "../../lib/clipboardUi";
 import { getAudioService } from "../../lib/audioNotification";
 import {
@@ -564,7 +564,7 @@ export default function VoicePackManager() {
                       onClick={() => void deletePack(pack)}
                       aria-label={t("settings.voicePack.confirmDeleteAction", { name: pack.name })}
                     >
-                      {busy === `delete:${pack.id}` ? <LoaderCircle size={12} className="spin" /> : t("settings.voicePack.deleteAction")}
+                      {busy === `delete:${pack.id}` ? <Spinner size={12} /> : t("settings.voicePack.deleteAction")}
                     </button>
                     <button
                       type="button"
@@ -589,7 +589,7 @@ export default function VoicePackManager() {
                         aria-label={t("settings.voicePack.importAction", { name: pack.name })}
                       >
                         {busy === `import:${pack.id}` ? (
-                          <LoaderCircle size={12} className="spin" />
+                          <Spinner size={12} />
                         ) : (
                           <Upload size={12} />
                         )} {t("settings.voicePack.importActionShort")}

@@ -11,6 +11,7 @@ import { File as FsFile } from "expo-file-system";
 
 import * as repo from "../../db/captureAssets";
 import { loadConnection, readToken } from "../../db/syncConnection";
+import type { Quad } from "../../domain/scan/corners";
 import { AppError, describeError } from "../../lib/errors";
 import { deriveSyncKey } from "../../lib/sync/crypto";
 import { isLegacyConnection } from "../../lib/sync/connectionState";
@@ -31,7 +32,7 @@ import {
   type TransferFailure,
 } from "../../lib/sync/transferError";
 
-import { createPdfFromImages, createThumbnail, resolveDisplayName, saveToSystemGallery, transformImage } from "./album";
+import { createPdfFromImages, createThumbnail, resolveDisplayName, saveToSystemGallery, transformImage, warpQuad } from "./album";
 import type { TransferCancelToken } from "./cancel";
 import {
   deleteFileQuietly,
@@ -1039,12 +1040,14 @@ export async function retryShelfImport(
   }
 }
 
-/** 旋转/裁剪：结果替换 staging 源文件，随后上传/保存都使用新文件。 */
+/** 旋转/裁剪/透视校正：结果替换 staging 源文件，随后上传/保存都使用新文件。 */
 export async function transformStagedAsset(
   asset: repo.CaptureAsset,
   options: {
     rotate?: number;
     crop?: { x: number; y: number; width: number; height: number } | null;
+    /** 文档扫描的四角（归一化 0..1，顺序 tl/tr/br/bl）；给值时忽略 rotate/crop。 */
+    warp?: Quad | null;
   },
 ): Promise<repo.CaptureAsset> {
   if (asset.state !== "staged") {
@@ -1053,15 +1056,17 @@ export async function transformStagedAsset(
   if (!asset.localPath || !fileExists(asset.localPath)) {
     throw new AppError("validation", "采集文件已不存在");
   }
-  const result = await transformImage(asset.localPath, {
-    rotate: options.rotate ?? 0,
-    crop: options.crop ?? null,
-    quality: 95,
-  });
+  const result = options.warp
+    ? await warpQuad(asset.localPath, options.warp)
+    : await transformImage(asset.localPath, {
+        rotate: options.rotate ?? 0,
+        crop: options.crop ?? null,
+        quality: 95,
+      });
   const staged = await stageFromTemp(result.uri, extensionOf(result.uri, "jpg"));
   const previous = asset.localPath;
   const nextName =
-    (options.rotate || options.crop) && !/\.(jpe?g)$/i.test(asset.name)
+    (options.rotate || options.crop || options.warp) && !/\.(jpe?g)$/i.test(asset.name)
       ? asset.name.replace(/\.[^.]+$/, "") + ".jpg"
       : asset.name;
   const thumb = await createThumbnail(staged.uri, 512);

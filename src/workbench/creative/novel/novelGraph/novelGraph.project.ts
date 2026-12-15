@@ -12,6 +12,8 @@ export interface GraphNode {
   alias: string;
   tags: string[];
   faction: string;
+  factionEntryId?: string | null;
+  factionEntryName?: string | null;
   status: CharacterStatus | "";
   description: string;
 }
@@ -24,6 +26,17 @@ export interface GraphEdge {
   description: string;
   relationType?: RelationType;
   evidence?: string;
+  /** 仅旧接口缺关联字段、在前端按唯一名称推断时为 true。 */
+  inferred?: boolean;
+}
+
+const EDGE_ORIGIN_LABELS: Record<EdgeOrigin, string> = {
+  faction: "人物档案（已保存势力 ID）", relation: "人物关系（登记）", scene: "场景规划",
+  timeline: "故事时间线", story: "故事规划",
+};
+export function graphEdgeOriginLabel(edge: GraphEdge): string {
+  return edge.source === "faction" && edge.inferred
+    ? "人物档案（旧版文字推断，待确认）" : EDGE_ORIGIN_LABELS[edge.source];
 }
 
 export function projectNovelGraph(projectId: string, characters: NovelCharacter[], entries: NovelWorldviewEntry[], relations: NovelCharacterRelation[], factionsComplete: boolean) {
@@ -33,6 +46,8 @@ export function projectNovelGraph(projectId: string, characters: NovelCharacter[
     ...Array.from(charactersById.values(), c => ({
       id: `character:${c.id}`, entityId: c.id, kind: "character" as const, label: c.name,
       sub: CHARACTER_STATUS_LABELS[c.status] ?? "", alias: c.aliases, tags: c.tags, faction: c.faction,
+      factionEntryId: c.factionEntryId,
+      factionEntryName: c.factionEntryId ? entriesById.get(c.factionEntryId)?.name ?? c.factionEntryName : c.factionEntryName,
       status: c.status, description: c.intro,
     })),
     ...Array.from(entriesById.values(), e => ({
@@ -48,7 +63,9 @@ export function projectNovelGraph(projectId: string, characters: NovelCharacter[
     group.push(e.id);
     factions.set(name, group);
   }
-  const ambiguousFactions = [...factions].filter(([, group]) => group.length > 1).map(([name, group]) => ({ name, count: group.length }));
+  const ambiguousFactions = [...factions].filter(([name, group]) => group.length > 1
+    && [...charactersById.values()].some((c) => c.factionEntryId === undefined && c.faction.trim() === name))
+    .map(([name, group]) => ({ name, count: group.length }));
   const edges = new Map<string, GraphEdge>();
   let unresolvedRelations = 0;
   for (const r of relations) {
@@ -63,14 +80,18 @@ export function projectNovelGraph(projectId: string, characters: NovelCharacter[
       label: RELATION_TYPE_LABELS[r.relationType] ?? "其他", relationType: r.relationType, description: r.description,
     });
   }
-  // In a truncated page an apparently unique faction cannot be proven unique.
-  if (factionsComplete) for (const c of charactersById.values()) {
-    const group = factions.get(c.faction.trim());
-    if (group?.length !== 1) continue;
-    const id = `faction:${c.id}:${group[0]}`;
+  for (const c of charactersById.values()) {
+    // 明确 ID 不依赖名称或全量唯一性；null 禁止回退到文字猜测。
+    const legacy = c.factionEntryId === undefined;
+    const group = legacy && factionsComplete ? factions.get(c.faction.trim()) : undefined;
+    const target = legacy ? (group?.length === 1 ? group[0] : undefined) : c.factionEntryId;
+    if (!target || entriesById.get(target)?.kind !== "faction") continue;
+    const id = `faction:${c.id}:${target}`;
     edges.set(id, {
-      id, source: "faction", from: `character:${c.id}`, to: `worldview:${group[0]}`,
-      label: "所属/成员", description: "由人物档案所属组织精确匹配派生。",
+      id, source: "faction", from: `character:${c.id}`, to: `worldview:${target}`,
+      label: "所属/成员", description: legacy ? "旧版接口缺少势力关联字段；仅按完整已加载设定中的唯一名称推断，关联待确认。" : "依据人物档案中已保存的势力 ID 关联。",
+      evidence: legacy ? undefined : `character.factionEntryId:${c.id}`,
+      inferred: legacy,
     });
   }
   return { nodes, edges: [...edges.values()], ambiguousFactions, unresolvedRelations };

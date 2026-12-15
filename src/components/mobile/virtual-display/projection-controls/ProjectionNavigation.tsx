@@ -3,7 +3,8 @@
 //! **图标方向保持既有实现，禁止修改**（ArrowLeft / Home / List，上轮验收已确认）。
 //! 最近任务在虚拟屏不受支持时禁用并显示原因，绝不发送 IPC。
 
-import { ArrowLeft, Home, List, Loader2 } from "lucide-react";
+import { ArrowLeft, Home, List } from "lucide-react";
+import Spinner from "../../../ui/Spinner";
 
 import { useLocale } from "../../../../hooks/useLocale";
 import { useProjectionTooltip } from "./ProjectionTooltip";
@@ -62,7 +63,7 @@ export function ProjectionNavigation({
         {...bind(t("projectionToolbar.back"))}
       >
         {busyAction === "back" ? (
-          <Loader2 size={20} className="spin" aria-hidden="true" />
+          <Spinner size={20} aria-hidden="true" />
         ) : (
           <ArrowLeft size={20} aria-hidden="true" />
         )}
@@ -77,7 +78,7 @@ export function ProjectionNavigation({
         {...bind(t("projectionToolbar.home"))}
       >
         {busyAction === "home" ? (
-          <Loader2 size={20} className="spin" aria-hidden="true" />
+          <Spinner size={20} aria-hidden="true" />
         ) : (
           <Home size={20} aria-hidden="true" />
         )}
@@ -92,7 +93,7 @@ export function ProjectionNavigation({
         {...bind(recentsTip)}
       >
         {busyAction === "recents" ? (
-          <Loader2 size={20} className="spin" aria-hidden="true" />
+          <Spinner size={20} aria-hidden="true" />
         ) : (
           <List size={20} aria-hidden="true" />
         )}

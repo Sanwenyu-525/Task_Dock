@@ -13,6 +13,8 @@ import { navigationScenarios } from "./navigation";
 import { navIconScenarios } from "./navIcons";
 import { overlayDialogScenarios } from "./overlayDialog";
 import { overlayMenuScenarios } from "./overlayMenu";
+import { boardScenarios } from "./board";
+import { uiExtrasScenarios } from "./uiExtras";
 
 /** 合并场景并校验：键必须是稳定 ID，重复 ID 直接失败。 */
 export function buildScenarioTable(
@@ -43,4 +45,6 @@ export const SCENARIOS: Record<string, PreviewScenario[]> = buildScenarioTable([
   navigationScenarios,
   navIconScenarios,
   displayScenarios,
+  boardScenarios,
+  uiExtrasScenarios,
 ]);

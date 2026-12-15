@@ -28,29 +28,35 @@ describe("MS-LAYOUT-01：正文阅读宽度有上限且两档一致", () => {
     expect(wide).toContain("--msx-body-max: 100%");
     const column = declarationBlock(
       editorCss,
-      "\n.novel-msx-root :is(.manuscript-editor-head, .manuscript-textarea, .novel-msx-footer) {",
+      "\n.novel-msx-root :is(.manuscript-editor-head, .manuscript-textarea-stack, .novel-msx-footer) {",
     );
     expect(column).toContain("width: 100%;");
     expect(column).toContain("max-width: var(--msx-body-max)");
     expect(column).toContain("margin-inline: auto;");
     expect(editorCss).not.toContain("var(--msx-body-max) +");
+    const stack = declarationBlock(editorCss, "\n.novel-msx-root .manuscript-textarea-stack {");
+    expect(stack).toContain("flex: 1 1 0;");
+    expect(stack).toContain("min-height: 0;");
+    expect(panelTsx).toMatch(/className="manuscript-textarea-stack"[\s\S]*?<textarea[\s\S]*?ref=\{textareaRef\}/);
   });
 });
 
 describe("MS-LAYOUT-01A：稿纸不继承全局输入框边线", () => {
-  it("普通态透明且无边框阴影，键盘聚焦仅强调纸面起始侧", () => {
+  it("透明稿纸在聚焦时也不加描边、阴影或左侧竖线", () => {
+    const sharedPaper = declarationBlock(editorCss, "\n.novel-msx-root :is(.manuscript-textarea, .manuscript-mention-backdrop) {");
+    expect(sharedPaper).toContain("border: 0;");
+    expect(sharedPaper).toContain("background: transparent;");
+    expect(sharedPaper).toContain("box-shadow: none;");
+    expect(sharedPaper).toContain("white-space: pre-wrap;");
     const textarea = declarationBlock(editorCss, "\n.novel-msx-root .manuscript-textarea {");
-    expect(textarea).toContain("border: 0;");
-    expect(textarea).toContain("background: transparent;");
-    expect(textarea).toContain("box-shadow: none;");
     expect(textarea).toContain("overflow-anchor: none;");
+    const backdrop = declarationBlock(editorCss, "\n.novel-msx-root .manuscript-mention-backdrop {");
+    expect(backdrop).toContain("pointer-events: none;");
     const focused = declarationBlock(editorCss, "\n.novel-msx-root .manuscript-textarea:focus-visible {");
     expect(focused).toContain("box-shadow: none;");
-    const paperFocus = declarationBlock(
-      editorCss,
-      "\n.novel-msx-root .manuscript-editor:has(> .manuscript-textarea:focus-visible) {",
-    );
-    expect(paperFocus.trim()).toBe("border-inline-start-color: var(--color-border-focus);");
+    expect(focused).toContain("outline: none;");
+    expect(editorCss).not.toContain(".manuscript-editor:has(> .manuscript-textarea:focus-visible)");
+    expect(editorCss).not.toMatch(/caret-color:\s*transparent/);
   });
 });
 
@@ -91,12 +97,14 @@ describe("MS-LAYOUT-02：资料布局唯一事实源为 React 的 E ≤ 820.5", 
     expect(panelTsx).toContain('data-inspector-layout={narrowLayout ? "drawer" : "docked"}');
     expect(manuscriptCss).not.toContain("@container manuscript-workbench (max-width: 820.5px)");
     const selector = '.novel-msx-root .manuscript-workbench-frame[data-inspector-layout="drawer"]';
-    const drawer = declarationBlock(manuscriptCss, selector + " .manuscript-inspector:not([hidden]) {");
+    const drawer = declarationBlock(manuscriptCss, selector + " .manuscript-inspector {");
     expect(drawer).toContain("position: absolute;");
     expect(drawer).toContain("var(--msx-drawer-top, 0px) 0 var(--msx-drawer-bottom, 0px) auto");
     expect(drawer).toMatch(/width:\s*min\(320px,\s*92%\)/);
     expect(drawer).toContain("max-height: none");
-    expect(declarationBlock(manuscriptCss, selector + " .manuscript-inspector-drawer-head {")).toContain("display: flex");
+    expect(drawer).toContain("z-index: var(--z-drawer)");
+    expect(manuscriptCss).toContain(".manuscript-inspector-scrim {");
+    expect(panelTsx).not.toContain("manuscript-inspector-drawer-head");
     expect(manuscriptCss).not.toContain("@container manuscript-workbench (max-width: 560px)");
     expect(manuscriptCss).not.toContain("@container manuscript-workbench (min-width: 561px)");
     expect(manuscriptCss).not.toMatch(/\.manuscript-inspector\s*\{[^}]*width:\s*min\(560px/s);
@@ -117,9 +125,75 @@ it("目录折叠有 48px 水平字轨，窄档正文回到唯一网格列", () =
   expect(narrow).toMatch(/is-tree-collapsed[^}]*\.workspace-split__main[^}]*grid-column:\s*1;\s*grid-row:\s*1;/);
 });
 
-it("正文面板围合纸张灰，非 textarea 边框，也不增加阴影", () => {
+it("正文面板不画围合边框与圆角，纸张灰连续铺满中间栏，也不增加阴影", () => {
   const editor = declarationBlock(editorCss, ".novel-msx-root .manuscript-editor {");
-  expect(editor).toContain("border: 1px solid var(--border-subtle)");
+  expect(editor).toContain("border: 0;");
+  expect(editor).toContain("border-radius: 0;");
   expect(editor).toContain("background: var(--msx-paper-bg)");
   expect(editor).toContain("box-shadow: none");
+  // 分界只由两条 ui-resizer 细线承担；面板不得再自带边框。
+  expect(editor).not.toContain("border: 1px");
+});
+
+describe("MS-LAYOUT-02A：遮罩与抽屉共用退出生命周期", () => {
+  const drawerSelector = '.novel-msx-root .manuscript-workbench-frame[data-inspector-layout="drawer"]';
+
+  it("同一 hidden 标记驱动相同 160ms 离散 display 过渡，遮罩不再单独卸载/播放 keyframes", () => {
+    const scrim = declarationBlock(manuscriptCss, "\n.manuscript-inspector-scrim {");
+    const drawer = declarationBlock(manuscriptCss, drawerSelector + " .manuscript-inspector {");
+    expect(scrim).toContain("transition: opacity 160ms ease-out, display 160ms allow-discrete;");
+    expect(drawer).toContain("transition: opacity 160ms ease-out, translate 160ms ease-out, display 160ms allow-discrete;");
+    const scrimHidden = declarationBlock(manuscriptCss, "\n.manuscript-inspector-scrim[hidden] {");
+    expect(scrimHidden).toContain("opacity: 0;");
+    expect(scrimHidden).toContain("pointer-events: none;");
+    expect(manuscriptCss).toContain("@starting-style {");
+    expect(manuscriptCss).toContain(".manuscript-inspector-scrim:not([hidden])");
+    expect(manuscriptCss).not.toContain("manuscript-inspector-scrim-in");
+    expect(manuscriptCss).not.toContain("@keyframes manuscript-inspector-scrim");
+    expect(panelTsx).toContain("hidden={!drawerActive}");
+    expect(panelTsx).toContain("hidden={!inspectorOpen || (narrowLayout && chapterLoading)}");
+  });
+
+  it("宽档不渲染遮罩；窄档遮罩与抽屉同属一个布局标记", () => {
+    expect(panelTsx).toContain("{narrowLayout && selectedId && (");
+    expect(panelTsx).toContain('data-inspector-layout={narrowLayout ? "drawer" : "docked"}');
+    expect(panelTsx).toContain('className="manuscript-inspector-scrim"');
+    expect(panelTsx).toContain('aria-hidden="true"');
+  });
+
+  it("Reduced Motion 同时取消遮罩与抽屉过渡，不保留单独遮罩动画", () => {
+    const reduced = manuscriptCss.slice(manuscriptCss.indexOf("@media (prefers-reduced-motion: reduce) {"));
+    expect(reduced).toContain(".manuscript-inspector-scrim {\n    transition: none;");
+    expect(reduced).toContain(".manuscript-workbench-frame[data-inspector-layout=\"drawer\"] .manuscript-inspector {\n    transition: none;");
+    expect(manuscriptCss).not.toContain("animation: manuscript-inspector-scrim");
+  });
+});
+
+describe("MS-LAYOUT-03：顶栏按页面容器降级为位置行 + 工具行", () => {
+  it("窄档顶栏改为两行：位置行取满整行，工具簇整行左起排", () => {
+    // 编辑器本身不做查询容器：加 container-type 会改变它在 workbench 里的
+    // flex 基准尺寸，宽档顶栏会被连带挤成两行。
+    const editor = declarationBlock(editorCss, ".novel-msx-root .manuscript-editor {");
+    expect(editor).not.toContain("container");
+
+    const narrowStart = editorCss.indexOf("@container ui-page (max-width: 1480px) {");
+    expect(narrowStart).toBeGreaterThanOrEqual(0);
+    const narrow = editorCss.slice(narrowStart, narrowStart + 760);
+    expect(narrow).toContain(".manuscript-editor-head {");
+    expect(narrow).toContain("flex-direction: column;");
+    expect(narrow).toContain(".novel-msx-breadcrumb {");
+    expect(narrow).toContain("inline-size: 100%;");
+    expect(narrow).toContain(".novel-msx-head-right {");
+    expect(narrow).toContain("justify-content: flex-start;");
+    expect(narrow).toContain("margin-inline-start: 0;");
+  });
+
+  it("宽档保留「位置与工具同排」的原样，工具簇仍靠右且可整簇换行", () => {
+    const cluster = declarationBlock(editorCss, "\n.novel-msx-head-right {");
+    expect(cluster).toContain("justify-content: flex-end;");
+    expect(cluster).toContain("flex-wrap: wrap;");
+    expect(cluster).toContain("margin-inline-start: auto;");
+    // 降级只由容器查询承担，不引入视口断点。
+    expect(editorCss).not.toMatch(/@media[^{]*max-width:\s*1480px/);
+  });
 });

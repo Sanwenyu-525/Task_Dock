@@ -13,7 +13,8 @@
 //! - 组件卸载即丢弃在途结果（hook 的存活守卫），重新打开不会重放旧请求。
 
 import { useEffect, useRef } from "react";
-import { AppWindow, ArrowLeft, Loader2, RefreshCw } from "lucide-react";
+import { AppWindow, ArrowLeft, RefreshCw } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type { ClipboardItem, PasteTarget } from "../../lib/bridge";
 import { useDragRegion } from "../../lib/dragCursorSession";
 import { useClipboardCopySwitch } from "../../hooks/useClipboardCopySwitch";
@@ -137,7 +138,7 @@ export default function ClipboardTargetView({
             onClick={() => void refresh()}
           >
             {loadingTargets ? (
-              <Loader2 size={15} className="spin" aria-hidden="true" />
+              <Spinner size={15} aria-hidden="true" />
             ) : (
               <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
             )}
@@ -206,7 +207,7 @@ export default function ClipboardTargetView({
           targets === null ? (
             loadingTargets || !targetsError ? (
               <div className="cap-clip-state" role="status">
-                <Loader2 size={16} className="spin" aria-hidden="true" />
+                <Spinner size={16} aria-hidden="true" />
                 <span>正在读取可见窗口…</span>
               </div>
             ) : (

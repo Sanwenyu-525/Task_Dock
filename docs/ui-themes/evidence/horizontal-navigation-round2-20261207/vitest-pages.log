@@ -1,0 +1,55 @@
+npx vitest run --maxWorkers=1 src/components/transfer/TransferPanel.test.tsx src/components/settings/SettingsNavigation.test.tsx src/components/mobile/MobileTransferPanel.test.tsx src/components/roadmap/PlanningWorkspace.focus.test.tsx src/components/files/FilePreviewPane.test.tsx src/components/clipboard/clipboard-page.nav.test.ts src/components/capability/SkillsSection.test.tsx src/components/capability/skills/SkillDetailPane.test.tsx src/workbench/creative/development/lifecycle/LifecycleWorkspace.test.tsx
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+stderr | src/components/files/FilePreviewPane.test.tsx > 页面生命周期（keep 挂载下的 active/suspended） > 页面未激活：视频卸载并释放媒体 token，不留下后台播放器
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/FilePreviewPane.test.tsx > 页面生命周期（keep 挂载下的 active/suspended） > 快速切换文件：旧媒体 token 先释放，任何时刻只有一个播放器
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/FilePreviewPane.test.tsx > 页面生命周期（keep 挂载下的 active/suspended） > 快速切换文件：旧媒体 token 先释放，任何时刻只有一个播放器
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/FilePreviewPane.test.tsx > 无障碍关系 > 详情页激活时预览内容卸载：不保留播放器，切回后只重建一个
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+ ✓ src/components/files/FilePreviewPane.test.tsx (25 tests) 968ms
+ ✓ src/workbench/creative/development/lifecycle/LifecycleWorkspace.test.tsx (13 tests) 5890ms
+   ✓ 研发工作项真实工作区用户路径 > 从需求直接查看影响 Bug 再返回来源，列表与看板均展示影响范围  732ms
+   ✓ 研发工作项真实工作区用户路径 > 同设备按项目和视图恢复搜索与列表滚动，损坏的偏好回到默认值  592ms
+   ✓ 研发工作项真实工作区用户路径 > 沿关系进入同名对象后能按引用返回原需求，并保留原选择和搜索  617ms
+   ✓ 研发工作项真实工作区用户路径 > 新建需求显式传入用户所选计划，成功后重新读取列表和当前对象详情  565ms
+   ✓ 研发工作项真实工作区用户路径 > 两个项目有同名需求时按引用打开，在途保存不能把旧项目的弹窗带回来  466ms
+   ✓ 研发工作项真实工作区用户路径 > A→B→A 后旧列表、旧详情迟到都不能覆盖新一轮 A 的结果  389ms
+   ✓ 研发工作项真实工作区用户路径 > 无右栏宿主时选中对象仍出现详情，完整详情关闭后可返回并恢复焦点  432ms
+   ✓ 研发工作项真实工作区用户路径 > 看板修复动作先收集说明并确认，专门 IPC 使用新读取的 revision；失败保留原列和输入  852ms
+   ✓ 研发工作项真实工作区用户路径 > 看板动作确认成功后重读权威状态，关闭动作表单且不会再次自动弹出  521ms
+ ✓ src/components/capability/SkillsSection.test.tsx (13 tests) 3001ms
+   ✓ SkillsSection v118 > 只为溢出正文显示底部展开按钮，安装操作始终可用  406ms
+   ✓ SkillsSection v118 > 目录树可展开/折叠，面包屑随目录更新，超过 60 个文件通过分页继续加载  424ms
+   ✓ SkillsSection v118 > 按 category 渲染对应预览分支：Markdown/脚本/参考/提示词/图片/不支持格式  775ms
+   ✓ SkillsSection v118 > 发现型 Skill 编辑前弹确认，保存时传完整 rawContent  463ms
+ ✓ src/components/roadmap/PlanningWorkspace.focus.test.tsx (32 tests) 1999ms
+ ✓ src/components/transfer/TransferPanel.test.tsx (10 tests) 2225ms
+   ✓ TransferPanel > 选择条目后发送前必须先出预览，而不是直接执行  325ms
+   ✓ 剪贴板 Tab 边界 > 剪贴板 Tab 只显示剪贴板自身操作，不渲染工作篮发送区  337ms
+   ✓ 剪贴板 Tab 边界 > 剪贴板 Tab 不使用工作篮 selection：头部计数改读剪贴板自身选择  374ms
+   ✓ 剪贴板 Tab 边界 > 剪贴板选中项加入工作篮：只提交 clipSelected 并给出真实结果反馈  450ms
+   ✓ 剪贴板 Tab 边界 > 打开完整剪贴板走真实导航（openWorkbenchPageWithToast），不是本地占位  357ms
+ ✓ src/components/capability/skills/SkillDetailPane.test.tsx (9 tests) 838ms
+   ✓ SkillDetailPane 使用指南与预览 > 首屏展示输入、步骤和产出，预览提示词后可复制并返回原步骤  314ms
+ ✓ src/components/settings/SettingsNavigation.test.tsx (16 tests) 415ms
+ ✓ src/components/mobile/MobileTransferPanel.test.tsx (4 tests) 423ms
+ ✓ src/components/clipboard/clipboard-page.nav.test.ts (4 tests) 3ms
+
+ Test Files  9 passed (9)
+      Tests  126 passed (126)
+   Start at  20:47:11
+   Duration  50.26s (transform 5.83s, setup 114ms, collect 17.75s, tests 15.76s, environment 13.80s, prepare 1.01s)
+
+EXIT=0

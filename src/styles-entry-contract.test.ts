@@ -33,7 +33,14 @@ const entries: Record<string, string[]> = {
     "src/widgets/widgets-desktop.css",
   ],
   "src/context-menu/main.tsx": [themes, flat, "src/context-menu/styles-context-menu.css"],
-  "src/tab-hint/main.tsx": [themes, flat, "src/tab-hint/styles-tab-hint.css"],
+  // 提示气泡复用全局 `.ui-tooltip`（overlay.css）：气泡皮肤只允许一处定义。
+  "src/tab-hint/main.tsx": [
+    themes,
+    flat,
+    "src/styles-tokens.css",
+    "src/styles-ui/overlay.css",
+    "src/tab-hint/styles-tab-hint.css",
+  ],
   "src/components/component-library/previewHarness.tsx": ["src/styles.css", shared, "src/styles-components.css"],
 };
 

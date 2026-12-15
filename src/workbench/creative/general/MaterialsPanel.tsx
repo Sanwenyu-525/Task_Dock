@@ -6,7 +6,8 @@
 //! - 归档项目只读；IPC 只经本目录 `./ipc.ts` 的包装。
 
 import { useEffect, useRef, useState } from "react";
-import { Folder, FileText, Link2, StickyNote, Loader2, Trash2, FolderOpen, Plus } from "lucide-react";
+import { Folder, FileText, Link2, StickyNote, Trash2, FolderOpen, Plus } from "lucide-react";
+import Spinner from "../../../components/ui/Spinner";
 
 import type { CreativeModuleProps } from "../types";
 import { errorMessage } from "../../../lib/errors";
@@ -267,7 +268,7 @@ export default function MaterialsPanel({ projectId, archived }: CreativeModulePr
               disabled={saving}
               onClick={() => void saveDraft()}
             >
-              {saving ? <Loader2 size={12} className="ws-spin" /> : null} 保存
+              {saving ? <Spinner size={12} /> : null} 保存
             </button>
             <button type="button" className="ws-btn" onClick={() => setDraft(null)}>
               取消
@@ -284,7 +285,7 @@ export default function MaterialsPanel({ projectId, archived }: CreativeModulePr
 
       {loading ? (
         <div className="ws-state" data-tone="muted">
-          <Loader2 size={12} className="ws-spin" /> 正在读取资料…
+          <Spinner size={12} /> 正在读取资料…
         </div>
       ) : filtered.length === 0 ? (
         <div className="ws-empty">还没有关联资料；可添加文件、文件夹、链接或笔记。</div>

@@ -1,9 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useProjectOperationRefresh } from "../../../../hooks/useProjectOperationRefresh";
 import { novelChapterList, novelVolumeList, novelStoryPlanningSnapshot, novelTimelineSnapshot } from "../ipc";
 import { readNovelDirectory } from "../readNovelDirectory";
 import { novelScenePlanningSnapshot } from "../sceneIpc";
 import { errorText } from "../shared";
 import { NARRATIVE_SOURCES, type NarrativeSource, type NarrativeSourceData } from "./novelGraph.providers";
+
+const EXTERNAL_KINDS = ["novel.character", "novel.worldview"];
+
+/** 世界观与人物外部提交统一作废图谱和所选节点引用，保留视图及选中 ID。 */
+export function useNovelGraphRefresh(projectId: string) {
+  const [reloadCounter, setReloadCounter] = useState(0);
+  const [refsReloadCounter, setRefsReloadCounter] = useState(0);
+  useProjectOperationRefresh(projectId, EXTERNAL_KINDS, () => {
+    setReloadCounter((counter) => counter + 1);
+    setRefsReloadCounter((counter) => counter + 1);
+  });
+  return { reloadCounter, setReloadCounter, refsReloadCounter, setRefsReloadCounter };
+}
 
 type Stage = { state: "idle" | "loading" | "ready" | "error"; message?: string; truncated?: boolean };
 type Scope = {

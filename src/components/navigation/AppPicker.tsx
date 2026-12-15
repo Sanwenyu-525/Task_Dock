@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { AgentIcon, radioTabIndex, SearchField, useFocusTrap, useOverlayLayer, useRovingRadioGroup } from "../ui";
 import AppIcon from "../ui/AppIcon";
+import Spinner from "../ui/Spinner";
 import { searchApps, APP_PAGE_SIZE } from "../../lib/appSearch";
 import { clearTip, syncTruncatedTip } from "../../lib/nameTip";
 import {
@@ -880,7 +881,7 @@ export default function AppPicker({
             <div className="app-picker-page-tools">
               {scan !== null && (
                 <button className="btn sm" onClick={() => void loadApps(true)} disabled={scanning}>
-                  <RefreshCw size={12} className={scanning ? "spin" : ""} />
+                  {scanning ? <Spinner size={12} /> : <RefreshCw size={12} />}
                   {scanning ? "扫描中…" : "重新扫描"}
                 </button>
               )}
@@ -1287,9 +1288,9 @@ export default function AppPicker({
                 className="btn sm"
                 onClick={() => loadApps(true)}
                 disabled={scanning}
-                title="重新扫描开始菜单 / 注册表 / 应用商店（不扫描全盘）"
+                data-tip="重新扫描开始菜单 / 注册表 / 应用商店（不扫描全盘）"
               >
-                <RefreshCw size={12} className={scanning ? "spin" : ""} /> {scanning ? "扫描中…" : "重新扫描"}
+                {scanning ? <Spinner size={12} /> : <RefreshCw size={12} />} {scanning ? "扫描中…" : "重新扫描"}
               </button>
             )}
             {scan !== null && scanning && (
@@ -1434,7 +1435,8 @@ export default function AppPicker({
                       className="picker-window-item"
                       disabled={!!busyKey}
                       onClick={() => pickAgentSession(s)}
-                      title={`${s.source_id} · ${s.external_id}`}
+                      data-tip={`${s.source_id} · ${s.external_id}`}
+                      data-tip-full=""
                     >
                       <span className="picker-window-title">
                         {s.title || s.external_id}
@@ -1474,7 +1476,8 @@ export default function AppPicker({
                           aria-selected={linked}
                           disabled={!!busyKey}
                           onClick={() => pickDiscovered(a)}
-                          title={a.exe_path || a.app_user_model_id}
+                          data-tip={a.exe_path || a.app_user_model_id}
+                          data-tip-full=""
                         >
                           <AppIcon appKey={a.app_key} name={a.display_name} size={26} />
                           <span className="picker-app-name">{a.display_name}</span>

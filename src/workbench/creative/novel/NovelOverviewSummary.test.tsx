@@ -279,6 +279,23 @@ describe("NovelOverviewSummary：真实展示与目标", () => {
     expect(api.novelOverviewStats).toHaveBeenCalledTimes(2);
   });
 
+  it("全书字数进度和分卷有正文比例有各自的可见口径", async () => {
+    const chapters = chapterFixtures();
+    const written = [{ ...chapters[0], wordCount: 500 }, { ...chapters[6], wordCount: 500 }];
+    api.novelOverviewStats.mockResolvedValue(overviewStatsFixture({
+      chapters: written.length, volumes: 2, words: 1000, targetWords: 200000,
+    }));
+    api.novelChapterList.mockResolvedValue({ chapters: written, truncated: false });
+    api.novelChapterRecentList.mockResolvedValue({ chapters: written, truncated: false });
+    render(<NovelOverviewSummary {...baseProps} onOpenManuscript={vi.fn()} />);
+
+    expect(await screen.findByText("全书字数目标")).toBeTruthy();
+    expect(screen.getByText("分卷：有正文的章节 / 已建章节")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "全书目标完成率" }).getAttribute("aria-valuetext")).toBe("0.5%");
+    const volumes = screen.getAllByRole("progressbar", { name: /卷.*章节完成度/ });
+    expect(volumes.map((bar) => bar.getAttribute("aria-valuetext"))).toEqual(["100%", "100%"]);
+  });
+
   it("没有章节时章节完成度是 null，不画假 0%，也不冒充目标完成率", async () => {
     api.novelOverviewStats.mockResolvedValue(zeroStats());
     api.novelChapterList.mockResolvedValue({ chapters: [], truncated: false });
@@ -615,10 +632,18 @@ describe("NovelOverviewSummary：错误态、归档与交互", () => {
     await screen.findByText(/345,678/);
 
     const activity = screen.getByLabelText("最近编辑");
+    const activityList = within(activity).getByRole("list", { name: "最近编辑列表" });
+    expect(activityList.tabIndex).toBe(0);
+    expect(within(activityList).getAllByRole("listitem")).toHaveLength(4);
     expect(within(activity).queryByText("查看全部")).toBeNull();
-    expect(within(activity).getByRole("button", { name: /展开更多/ })).toBeTruthy();
-    fireEvent.click(within(activity).getByRole("button", { name: /展开更多/ }));
-    expect(within(activity).getByRole("button", { name: /收起/ })).toBeTruthy();
+    const expand = within(activity).getByRole("button", { name: /展开更多/ });
+    expect(expand.closest("header")).toBeTruthy();
+    expect(expand.getAttribute("aria-controls")).toBe(activityList.id);
+    expect(expand.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(expand);
+    expect(within(activity).getByRole("button", { name: /收起/ })).toBe(expand);
+    expect(expand.getAttribute("aria-expanded")).toBe("true");
+    expect(within(activityList).getAllByRole("listitem").length).toBeGreaterThan(4);
   });
 
   it("卷章列表展开与收起独立于卷展开状态，长列表有收起入口", async () => {
@@ -631,6 +656,10 @@ describe("NovelOverviewSummary：错误态、归档与交互", () => {
     const structure = await screen.findByLabelText("卷章结构");
     const volumeButton = await within(structure).findByRole("button", { name: /第一卷 启航之章/ });
     await waitFor(() => expect(volumeButton.getAttribute("aria-expanded")).toBe("true"));
+    const structureList = within(structure).getByRole("list", { name: "卷章列表" });
+    expect(structureList.tabIndex).toBe(0);
+    expect(structureList.contains(volumeButton)).toBe(true);
+    expect(within(structure).getByRole("button", { name: "管理卷章" }).closest("header")).toBeTruthy();
 
     fireEvent.click(within(structure).getByRole("button", { name: /展开其余 2 章/ }));
     expect(within(structure).getByRole("button", { name: "收起章节列表" })).toBeTruthy();
@@ -654,7 +683,7 @@ describe("NovelOverviewSummary：错误态、归档与交互", () => {
     expect(openChapter).toHaveBeenCalledWith("ch-12");
 
     const personButton = within(activity).getByRole("button", { name: /打开人物档案，不定位具体条目/ });
-    expect(personButton.getAttribute("title")).toContain("仅切换模块，不定位具体条目");
+    expect(personButton.getAttribute("data-tip")).toContain("仅切换模块，不定位具体条目");
     fireEvent.click(personButton);
     expect(openModule).toHaveBeenCalledWith("characters");
   });

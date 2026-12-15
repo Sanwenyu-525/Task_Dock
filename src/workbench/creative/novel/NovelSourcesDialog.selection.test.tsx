@@ -1,16 +1,18 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { NovelImportMode, NovelImportPlan, NovelSourceFile, NovelSourceRoot } from "../../../lib/contracts/models/novel-sources";
+import type { NovelImportMode, NovelImportPlan, NovelImportResult, NovelSourceFile, NovelSourceRoot } from "../../../lib/contracts/models/novel-sources";
 import { NovelSourcesDialog } from "./NovelSourcesDialog";
 import { useNovelSources } from "./useNovelSources";
 import { useNovelSourceFileSelection } from "./useNovelSourceFileSelection";
 
 const api = vi.hoisted(() => ({
-  novelSourceRootList: vi.fn(), novelImportConflictList: vi.fn(), novelSourceFileList: vi.fn(),
-  novelSourceScanList: vi.fn(), novelImportPreview: vi.fn(), novelSourceFilePreview: vi.fn(),
+  novelSourceRootList: vi.fn(), novelImportConflictList: vi.fn(), novelSourceFileList: vi.fn(), novelSourceRootSave: vi.fn(),
+  novelSourceScanList: vi.fn(), novelImportPreview: vi.fn(), novelImportApply: vi.fn(), novelSourceFilePreview: vi.fn(),
 }));
 vi.mock("../../../lib/novelSources", () => api);
+const pickDirectory = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: pickDirectory }));
 
 const root: NovelSourceRoot = {
   id: "r1", projectId: "p1", folderPath: "D:\\隔离样本", sourceKind: "project_folder", role: "source", enabled: true,
@@ -52,6 +54,49 @@ beforeEach(() => {
   });
 });
 afterEach(cleanup);
+
+it("冲突列表刷新后，先发出的旧响应不能恢复已清理的冲突数量", async () => {
+  const hook = renderHook(() => useNovelSources({ open: true, projectId: "p1", archived: false, onNotice: notice }));
+  await waitFor(() => expect(hook.result.current.files).toHaveLength(3));
+  const pending = deferred<{ items: []; total: number }>();
+  api.novelImportConflictList
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce({ items: [], total: 2 });
+  let previous!: Promise<void>;
+  act(() => { previous = hook.result.current.reloadConflicts(); });
+  await act(async () => hook.result.current.reloadConflicts());
+  expect(hook.result.current.conflictTotal).toBe(2);
+  await act(async () => {
+    pending.resolve({ items: [], total: 5 });
+    await previous;
+  });
+  expect(hook.result.current.conflictTotal).toBe(2);
+});
+
+it("保存目录期间关闭窗口不会锁死再次登记，也不会回写已关闭窗口", async () => {
+  const saving = deferred<NovelSourceRoot>();
+  api.novelSourceRootSave.mockReset().mockReturnValueOnce(saving.promise).mockResolvedValueOnce(root);
+  pickDirectory.mockReset().mockResolvedValue(root.folderPath);
+  const hook = renderHook(({ open }) => useNovelSources({ open, projectId: "p1", archived: false, onNotice: notice }), {
+    initialProps: { open: true },
+  });
+  let request!: Promise<void>;
+  act(() => {
+    request = hook.result.current.addRoot();
+    void hook.result.current.addRoot();
+  });
+  await waitFor(() => expect(api.novelSourceRootSave).toHaveBeenCalledTimes(1));
+  expect(pickDirectory).toHaveBeenCalledTimes(1);
+  expect(hook.result.current.addBusy).toBe(true);
+  hook.rerender({ open: false });
+  await act(async () => { saving.resolve(root); await request; });
+  hook.rerender({ open: true });
+  expect(hook.result.current.addBusy).toBe(false);
+  expect(notice).not.toHaveBeenCalled();
+  await act(async () => { await hook.result.current.addRoot(); });
+  expect(api.novelSourceRootSave).toHaveBeenCalledTimes(2);
+  expect(notice).toHaveBeenCalledTimes(1);
+});
 
 async function search(value: string) {
   fireEvent.change(screen.getByRole("searchbox", { name: "搜索来源文件" }), { target: { value } });
@@ -214,6 +259,44 @@ it("关闭再打开和切模式会释放旧预览忙状态，过期响应不能�
   await act(async () => { pending.resolve({ ...plan, planId: "stale" }); await request; });
   expect(hook.result.current.plan).toBeNull();
   expect(hook.result.current.planBusy).toBe(false);
+});
+
+it("宿主关闭再打开后，旧导入回包不会清除新计划或通知新窗口", async () => {
+  const pending = deferred<NovelImportResult>();
+  const onImported = vi.fn();
+  api.novelImportApply.mockReturnValueOnce(pending.promise);
+  const props = { open: true, projectId: "p1", archived: false, onNotice: notice, onImported };
+  const hook = renderHook(options => useNovelSources(options), { initialProps: props });
+  await waitFor(() => expect(hook.result.current.files).toHaveLength(3));
+  act(() => hook.result.current.toggleFile(a));
+  await act(async () => hook.result.current.buildPlan());
+  expect(hook.result.current.plan?.planId).toBe("plan");
+
+  let request!: Promise<void>;
+  act(() => { request = hook.result.current.applyPlan(); });
+  await waitFor(() => expect(api.novelImportApply).toHaveBeenCalledExactlyOnceWith("p1", "plan"));
+  expect(hook.result.current.applyBusy).toBe(true);
+
+  hook.rerender({ ...props, open: false });
+  hook.rerender(props);
+  await waitFor(() => expect(hook.result.current.loadingFiles).toBe(false));
+  act(() => {
+    if (hook.result.current.selectedFileIds.has(a.id)) hook.result.current.toggleFile(a);
+    hook.result.current.toggleFile(b);
+  });
+  api.novelImportPreview.mockResolvedValueOnce({ ...plan, planId: "new-plan" });
+  await act(async () => hook.result.current.buildPlan());
+  expect(hook.result.current.plan?.planId).toBe("new-plan");
+  expect([...hook.result.current.selectedFileIds]).toEqual([b.id]);
+
+  await act(async () => {
+    pending.resolve({ planId: "plan", appliedAt: "", created: 1, updated: 0, linked: 0, skipped: 0, conflicts: 0, chapters: [] });
+    await request;
+  });
+  expect(hook.result.current.plan?.planId).toBe("new-plan");
+  expect([...hook.result.current.selectedFileIds]).toEqual([b.id]);
+  expect(notice).not.toHaveBeenCalled();
+  expect(onImported).not.toHaveBeenCalled();
 });
 
 it("预览在途切换搜索只改变可见列表，原完整选集计划完成后忙状态正常释放", async () => {

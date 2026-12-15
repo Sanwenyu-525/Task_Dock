@@ -8,15 +8,8 @@
 //! - 删除走 ProjectsView 的确认框；离开动画由 leaving 标记驱动，CSS 尊重 prefers-reduced-motion。
 
 import { useEffect, useRef, useState } from "react";
-import {
-  ChevronDown,
-  History,
-  Loader2,
-  Pencil,
-  Plus,
-  Send,
-  Trash2,
-} from "lucide-react";
+import { ChevronDown, History, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { DatePicker, Select, Checkbox, ConfirmDialog, StatusBadge } from "../ui";
 import { formatRelative } from "../../lib/format";
 import {
@@ -455,7 +448,7 @@ export function PlanningFeatureCard({
                 onClick={() => void loadMoreActivity(feature.id)}
               >
                 {activityLoading ? (
-                  <Loader2 size={12} className="spin" aria-hidden="true" />
+                  <Spinner size={12} aria-hidden="true" />
                 ) : null}
                 加载更早记录
               </button>

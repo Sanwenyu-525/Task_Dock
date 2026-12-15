@@ -9,19 +9,8 @@
 //! 「添加步骤」复用统一 `Select`（内部 Popover：锚定、翻转、边界收敛与层级由基础组件负责）。
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  AppWindow,
-  ArrowDown,
-  ArrowLeft,
-  ArrowUp,
-  FolderOpen,
-  Globe,
-  Layers,
-  ListPlus,
-  Loader2,
-  MonitorUp,
-  Trash2,
-} from "lucide-react";
+import { AppWindow, ArrowDown, ArrowLeft, ArrowUp, FolderOpen, Globe, Layers, ListPlus, MonitorUp, Trash2 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import {
   WORKFLOW_STEP_TYPE_LABELS,
   scenarioList,
@@ -557,7 +546,7 @@ export default function WorkflowEditorView({
 
       <div className="wf-editor-actions">
         <button type="button" className="btn primary" onClick={() => void save()} disabled={busy}>
-          {busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
+          {busy ? <Spinner size={13} aria-hidden="true" /> : null}
           保存
         </button>
         <button type="button" className="btn" onClick={requestLeave} disabled={busy}>

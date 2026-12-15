@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NavTarget } from "../../../lib/navigation";
 import browserCss from "./browser-page.css?raw";
 import BrowserWorkspace from "./BrowserWorkspace";
-import { resetFaviconCacheForTests } from "./WebsiteFavicon";
+import { resetFaviconCacheForTests } from "../../ui/websiteFaviconCache";
 
 const navMock = vi.hoisted(() => ({
   navWebsiteFavicon: vi.fn(),
@@ -446,6 +446,23 @@ describe("BrowserWorkspace 分区与批量", () => {
     expect(screen.getAllByText("未分组").length).toBeGreaterThan(0);
   });
 
+  it("每个分区是一张独立的卡：卡面走全局 surface-card，卡内只留一条标题分隔线", () => {
+    render(<BrowserWorkspace onBack={() => undefined} />);
+    for (const name of ["开发工具", "学习资料", "未分组"]) {
+      const section = screen.getByRole("region", { name: `分区：${name}` });
+      expect(section.classList.contains("surface-card"), `${name} 缺少 surface-card`).toBe(true);
+    }
+    // 卡面 / 圆角 / 边缘来自全局卡 Token，页面不再自己画一遍。
+    expect(declarationBlock(browserCss, ".browser-group-section")).not.toContain("border-radius");
+    // 折叠后标题分隔线隐藏，避免贴着卡片下边缘留一道残线。
+    expect(declarationBlock(
+      browserCss,
+      ".browser-group-section.is-collapsed .browser-group-section-head::after",
+    )).toContain("display: none");
+    expect(declarationBlock(browserCss, ".browser-group-section-content:not([hidden])"))
+      .toContain("padding: var(--space-3)");
+  });
+
   it("未分组的左栏、看板与单分区标题统一显示收件箱图标", () => {
     render(<BrowserWorkspace onBack={() => undefined} />);
     const rail = document.querySelector<HTMLElement>(".browser-rail-group-list")!;
@@ -844,6 +861,22 @@ describe("BROWSER-CARD-01：卡片内距走全局卡片 Token", () => {
   });
 });
 
+describe("BROWSER-GM-01：分区管理的外观选择不借用键盘焦点环", () => {
+  it("选中色块不画紫色框，靠中性描边 + 色点放大表达选中", () => {
+    const active = declarationBlock(browserCss, ".browser-group-manager-color-choice.is-active");
+    expect(active).toContain("border-color: var(--border-strong)");
+    expect(active).not.toContain("accent");
+    expect(active).not.toContain("focus-ring");
+    expect(active).not.toContain("box-shadow");
+    expect(
+      declarationBlock(
+        browserCss,
+        ".browser-group-manager-color-choice.is-active .browser-group-manager-color-fill",
+      ),
+    ).toMatch(/width:\s*14px/);
+  });
+});
+
 describe("BROWSER-GRID-01：网址网格按内容宽度自适应", () => {
   it("使用 auto-fit 与合理最小列宽，不再写死 auto-fill", () => {
     const grid = declarationBlock(browserCss, ".browser-grid");
@@ -868,5 +901,109 @@ describe("BROWSER-GRID-01：网址网格按内容宽度自适应", () => {
     // 「列数由网格自身内容宽算出」的契约。
     expect((browserCss.match(/\.browser-grid\s*\{/g) ?? []).length).toBe(1);
     expect(browserCss).not.toMatch(/@media[^{]*max-width[^{]*\{[^}]*\.browser-grid/);
+  });
+});
+
+describe("拖到左栏分区归类（网址）", () => {
+  const devGroup = {
+    id: "dev",
+    name: "开发工具",
+    sort_order: 1,
+    icon_key: "code",
+    color_token: "blue",
+    item_count: 1,
+  };
+  // 与截图同场景：左栏存在一个 0 项分区，空分区同样要能接住拖进来的网址。
+  const emptyGroup = {
+    id: "study",
+    name: "学习资料",
+    sort_order: 2,
+    icon_key: "book",
+    color_token: "green",
+    item_count: 0,
+  };
+
+  beforeEach(() => {
+    storeMock.state.browserGroups = [devGroup, emptyGroup];
+    storeMock.state.targets = [
+      chrome,
+      { ...github, browser_group_id: "dev" },
+      docs,
+    ];
+  });
+
+  it("整卡直接拖（不点手柄）就能落到 0 项分区，命中高亮随松手清除", async () => {
+    render(<BrowserWorkspace onBack={() => undefined} />);
+    const rail = screen.getByRole("button", { name: "查看分区 学习资料" });
+    expect(rail.getAttribute("data-rail-drop")).toBe("website-group");
+    const open = screen.getByRole("button", { name: "打开 内部文档" });
+
+    withPointerDropTarget(rail, () => {
+      dispatchWebsitePointer(open, "pointerdown", 0);
+      dispatchWebsitePointer(open, "pointermove", 40);
+      expect(rail.classList.contains("is-drop-available")).toBe(true);
+      expect(rail.classList.contains("is-drop-target")).toBe(true);
+      expect(navMock.navBrowserUrlsAssign).not.toHaveBeenCalled();
+      dispatchWebsitePointer(open, "pointerup", 40);
+    });
+
+    await waitFor(() => expect(navMock.navBrowserUrlsAssign).toHaveBeenCalledWith(["docs"], "study"));
+    expect(navMock.navBrowserUrlsAssign).toHaveBeenCalledTimes(1);
+    expect(rail.classList.contains("is-drop-target")).toBe(false);
+    expect(rail.classList.contains("is-drop-available")).toBe(false);
+
+    // 松手后浏览器补发的指针 click 不能当成「打开网址」
+    fireEvent.click(open, { detail: 1 });
+    expect(navMock.navNavigate).not.toHaveBeenCalled();
+  });
+
+  it("已经在目标分区里的卡片拖回该分区：不写库也不亮落点", async () => {
+    render(<BrowserWorkspace onBack={() => undefined} />);
+    const rail = screen.getByRole("button", { name: "查看分区 开发工具" });
+    const open = screen.getByRole("button", { name: "打开 GitHub" });
+
+    withPointerDropTarget(rail, () => {
+      dispatchWebsitePointer(open, "pointerdown", 0);
+      dispatchWebsitePointer(open, "pointermove", 40);
+      expect(rail.classList.contains("is-drop-target")).toBe(false);
+      dispatchWebsitePointer(open, "pointerup", 40);
+    });
+
+    await waitFor(() => expect(rail.classList.contains("is-drop-available")).toBe(false));
+    expect(navMock.navBrowserUrlsAssign).not.toHaveBeenCalled();
+  });
+
+  it("拖到「全部网址」这类视图条目：零写入", async () => {
+    render(<BrowserWorkspace onBack={() => undefined} />);
+    const rail = within(document.querySelector<HTMLElement>(".browser-rail")!)
+      .getByRole("button", { name: /全部网址/ });
+    expect(rail.hasAttribute("data-rail-drop")).toBe(false);
+    const open = screen.getByRole("button", { name: "打开 内部文档" });
+
+    withPointerDropTarget(rail, () => {
+      dispatchWebsitePointer(open, "pointerdown", 0);
+      dispatchWebsitePointer(open, "pointermove", 40);
+      expect(rail.classList.contains("is-drop-target")).toBe(false);
+      dispatchWebsitePointer(open, "pointerup", 40);
+    });
+
+    expect(navMock.navBrowserUrlsAssign).not.toHaveBeenCalled();
+    expect(navMock.navNavigate).not.toHaveBeenCalled();
+  });
+
+  it("拖到分组区块标题仍按原路径归入（左栏不是唯一入口）", async () => {
+    render(<BrowserWorkspace onBack={() => undefined} />);
+    const board = screen.getByRole("region", { name: "分区：学习资料" });
+    const title = within(board).getByRole("button", { name: /学习资料/, expanded: true });
+    const open = screen.getByRole("button", { name: "打开 内部文档" });
+
+    withPointerDropTarget(title, () => {
+      dispatchWebsitePointer(open, "pointerdown", 0);
+      dispatchWebsitePointer(open, "pointermove", 40);
+      expect(board.classList.contains("is-drop-target")).toBe(true);
+      dispatchWebsitePointer(open, "pointerup", 40);
+    });
+
+    await waitFor(() => expect(navMock.navBrowserUrlsAssign).toHaveBeenCalledWith(["docs"], "study"));
   });
 });

@@ -1,0 +1,193 @@
+/* 手机投屏面板（3A）：容器沿用 .mobile-transfer-panel，这里只管本区块。
+   颜色/间距/圆角全部走语义 token（styles-tokens.css），不写字面值。 */
+
+.mobile-cast-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: 1180px;
+  margin-inline: auto;
+}
+
+.mobile-cast-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-3-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.mobile-cast-head-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.mobile-cast-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.mobile-cast-state {
+  margin: 0;
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-cast-state[data-live="true"] {
+  color: var(--status-ok);
+  font-weight: 600;
+}
+
+.mobile-cast-stop {
+  flex: 0 0 auto;
+}
+
+/* 画面区：等比舞台，手机竖屏与横屏都用 contain 适配，不裁切。 */
+.mobile-cast-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+
+.mobile-cast-stage img {
+  display: block;
+  max-width: 100%;
+  max-height: min(72vh, 720px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+
+.mobile-cast-stage-badge {
+  position: absolute;
+  right: var(--space-2-5);
+  bottom: var(--space-2-5);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-10-5);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--surface-raised) 82%, transparent);
+  border: 1px solid var(--border-subtle);
+}
+
+.mobile-cast-stage-badge[data-stale="true"] {
+  color: var(--status-warning);
+  border-color: var(--status-warning-border);
+}
+
+.mobile-cast-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-4) var(--space-3-5);
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.mobile-cast-empty strong {
+  font-size: var(--font-size-secondary);
+  color: var(--text-primary);
+}
+
+.mobile-cast-empty p {
+  margin: 0;
+  font-size: var(--font-size-10-5);
+  line-height: 1.6;
+  color: var(--text-tertiary);
+}
+
+.mobile-cast-note {
+  margin: 0;
+  padding: var(--space-1-5) var(--space-2-5);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-10-5);
+  line-height: 1.6;
+  border: 1px solid var(--border-subtle);
+}
+
+.mobile-cast-note.is-warn {
+  color: var(--status-warning);
+  background: var(--status-warning-soft);
+  border-color: var(--status-warning-border);
+}
+
+.mobile-cast-note.is-error {
+  color: var(--status-danger);
+  background: var(--status-danger-soft);
+  border-color: var(--status-danger-border);
+}
+
+.mobile-cast-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  padding: var(--space-3) var(--space-3-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.mobile-cast-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.mobile-cast-facts dt {
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+}
+
+.mobile-cast-facts dd {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-cast-privacy {
+  margin: 0;
+  font-size: var(--font-size-10-5);
+  line-height: 1.6;
+  color: var(--text-tertiary);
+}
+
+/* 13 寸笔记本（窄）与 24 寸宽屏同一套自适应：窄时统计卡两列，宽时自动铺开。 */
+@container mobile-body (max-width: 720px) {
+  .mobile-cast-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mobile-cast-stage img {
+    max-height: min(60vh, 520px);
+  }
+}

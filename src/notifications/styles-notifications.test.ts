@@ -112,12 +112,12 @@ describe("动效约束", () => {
     expect(ntfCss).toContain("@media (prefers-reduced-motion: reduce)");
   });
 
-  it("无限循环动画只允许 图标旋转 与 不确定进度（无常驻高频动效）", () => {
+  it("无限循环动画只允许 不确定进度（无常驻高频动效；加载环已迁至共享链 primitives）", () => {
     const infiniteRules = RULES.filter((r) => r.body.includes("infinite"));
-    expect(infiniteRules.length).toBe(2);
+    expect(infiniteRules.length).toBe(1);
     for (const r of infiniteRules) {
       expect(
-        r.selector.includes(".ntf-spin") || r.selector.includes(".indeterminate"),
+        r.selector.includes(".indeterminate"),
         `意外的 infinite 动画：${r.selector}`,
       ).toBe(true);
     }

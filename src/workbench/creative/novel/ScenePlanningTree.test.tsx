@@ -26,6 +26,53 @@ const sceneRow = (id: string) => document.querySelector<HTMLElement>(`[data-scen
 const bounded = () => expect(document.querySelectorAll(".novel-scb-tree-row").length).toBeLessThanOrEqual(102);
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it("复用正文目录的卷徽标、章序号和字数，搜索时保留真实卷内顺序和卷字数", () => {
+  const rows = [chapters[0], { ...chapters[1], wordCount: 90 }];
+  render(<ScenePlanningTree {...props({ chapters: rows, volumes: [volumes[0]], query: rows[1].title })} />);
+  const volume = screen.getByRole("button", { name: "第一卷，匹配 1 章" });
+  expect(volume.querySelector(".manuscript-node-kind")?.textContent).toBe("卷");
+  expect(volume.querySelector(".manuscript-count")?.textContent).toBe("91 字");
+  expect(chapterRow(rows[1].id)?.querySelector(".manuscript-chapter-index")?.textContent).toBe("2");
+  expect(chapterRow(rows[1].id)?.querySelector(".manuscript-count")?.textContent).toBe("90 字");
+  expect(chapterRow(rows[0].id)).toBeNull();
+});
+
+it("卷目录的箭头随展开和折叠改变方向", () => {
+  render(<ScenePlanningTree {...props({ chapters: [chapters[0]], volumes: [volumes[0]] })} />);
+  const volume = screen.getByRole("button", { name: "第一卷，1 章" });
+  expect(volume.getAttribute("aria-expanded")).toBe("true");
+  expect(volume.querySelector(".lucide-chevron-down")).toBeTruthy();
+  fireEvent.click(volume);
+  expect(volume.getAttribute("aria-expanded")).toBe("false");
+  expect(volume.querySelector(".lucide-chevron-right")).toBeTruthy();
+  expect(chapterRow(first.chapterId)).toBeNull();
+  fireEvent.click(volume);
+  expect(volume.querySelector(".lucide-chevron-down")).toBeTruthy();
+  expect(chapterRow(first.chapterId)).toBeTruthy();
+});
+
+it("搜索时不能暗中折叠正常目录，清除后原选中场景仍可定位", () => {
+  const selected = props({ chapterId: last.chapterId, selectedId: last.id });
+  const view = render(<ScenePlanningTree {...selected} />);
+  expect(sceneRow(last.id)?.getAttribute("aria-current")).toBe("true");
+
+  view.rerender(<ScenePlanningTree {...selected} query={last.title} />);
+  const searchVolume = screen.getByRole<HTMLButtonElement>("button", { name: "第二卷，匹配 1 章" });
+  fireEvent.click(searchVolume);
+  expect(searchVolume.disabled).toBe(true);
+  expect(searchVolume.getAttribute("aria-expanded")).toBe("true");
+
+  view.rerender(<ScenePlanningTree {...selected} />);
+  expect(sceneRow(last.id)?.getAttribute("aria-current")).toBe("true");
+  expect(screen.getByText("第 51 / 51 页")).toBeTruthy();
+  const normalVolume = screen.getByRole<HTMLButtonElement>("button", { name: "第二卷，2501 章" });
+  expect(normalVolume.disabled).toBe(false);
+  fireEvent.click(normalVolume);
+  expect(sceneRow(last.id)).toBeNull();
+  expect(selected.onSelectScene).not.toHaveBeenCalled();
+  expect(selected.onSelectChapter).not.toHaveBeenCalled();
+});
+
 it("数字章号在目录与选章控件一致，缺卷资料的旧章与未分卷章分别呈现", () => {
   const initial = props();
   const missing = { ...initial.chapters[0], id: "missing", volumeId: "not-loaded", title: "第十二章 回声" };
@@ -42,13 +89,16 @@ it("数字章号在目录与选章控件一致，缺卷资料的旧章与未分�
 it("5002 章仅挂当前批，普通选择第二卷同名末章会翻页并保留真实章/场景 ID", async () => {
   const initial = props();
   const view = render(<ScenePlanningTree {...initial} />);
-  expect(chapterRow(first.chapterId)?.getAttribute("aria-current")).toBe("true");
+  expect(chapterRow(first.chapterId)?.classList.contains("is-selected")).toBe(true);
+  expect(chapterRow(first.chapterId)?.getAttribute("aria-current")).toBeNull();
+  expect(sceneRow(first.id)?.getAttribute("aria-current")).toBe("true");
   expect(chapterRow(last.chapterId)).toBeNull();
   bounded();
   view.rerender(<ScenePlanningTree {...initial} chapterId={last.chapterId} selectedId={last.id} />);
-  await waitFor(() => expect(chapterRow(last.chapterId)?.getAttribute("aria-current")).toBe("true"));
+  await waitFor(() => expect(sceneRow(last.id)?.getAttribute("aria-current")).toBe("true"));
   expect(screen.getByText("第 51 / 51 页")).toBeTruthy();
-  expect(sceneRow(last.id)?.getAttribute("aria-current")).toBe("true");
+  expect(chapterRow(last.chapterId)?.classList.contains("is-selected")).toBe(true);
+  expect(chapterRow(last.chapterId)?.getAttribute("aria-current")).toBeNull();
   expect(sceneRow(first.id)).toBeNull();
   expect(chapterRow(first.chapterId)).toBeNull();
   bounded();
@@ -70,6 +120,54 @@ it("手动翻页不抢回选章，可用公共分页定位当前章", () => {
   expect(selected.onSelectChapter).not.toHaveBeenCalled();
 });
 
+it("场景名先筛后分页，移动仍按本章实际顺序", () => {
+  const before = Array.from({ length: 110 }, (_, index) => ({ ...first, id: `other-${index}`, title: "其他场景" }));
+  const hit = { ...first, id: "target", title: "唯一匹配" };
+  const after = { ...first, id: "after", title: "尾部场景" };
+  const initial = props({ chapters: [chapters[0]], volumes: [volumes[0]], query: hit.title,
+    scenesByChapter: new Map([[first.chapterId, [...before, hit, after]]]), selectedId: before[0].id });
+  const view = render(<ScenePlanningTree {...initial} />);
+  expect(sceneRow(hit.id)).toBeTruthy();
+  expect(sceneRow(before[0].id)).toBeNull();
+  expect(chapterRow(first.chapterId)?.getAttribute("aria-current")).toBe("true");
+  expect(chapterRow(first.chapterId)?.getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByRole("list", { name: "章节与场景目录" }).querySelectorAll('[aria-current="true"]')).toHaveLength(1);
+  expect(sceneRow(after.id)).toBeNull();
+  expect(screen.queryByRole("button", { name: "目录下一页" })).toBeNull();
+  const up = screen.getByRole<HTMLButtonElement>("button", { name: `上移场景 ${hit.title}` });
+  const down = screen.getByRole<HTMLButtonElement>("button", { name: `下移场景 ${hit.title}` });
+  expect(up.disabled).toBe(false);
+  expect(down.disabled).toBe(false);
+  fireEvent.click(up);
+  fireEvent.click(down);
+  expect(initial.onMove).toHaveBeenNthCalledWith(1, hit, -1);
+  expect(initial.onMove).toHaveBeenNthCalledWith(2, hit, 1);
+  view.rerender(<ScenePlanningTree {...initial} query={chapters[0].title} />);
+  expect(sceneRow(before[0].id)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "目录下一页" })).toBeTruthy();
+});
+
+it("直接打开其他章节的场景搜索结果，不先选中该章首个场景", () => {
+  const unrelated = { ...last, id: "unrelated", title: "无关开篇" };
+  const match = { ...last, title: "北门夜战", sortOrder: 1 };
+  const base = props({ chapters: [chapters[0], chapters[5001]],
+    scenesByChapter: new Map([[first.chapterId, [first]], [last.chapterId, [unrelated, match]]]) });
+  const view = render(<ScenePlanningTree {...base} />);
+  expect(sceneRow(match.id)).toBeNull();
+
+  view.rerender(<ScenePlanningTree {...base} query="北门夜战" />);
+  expect(sceneRow(unrelated.id)).toBeNull();
+  expect(screen.queryByRole("button", { name: "删除场景 北门夜战" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "场景 北门夜战" }));
+  expect(base.onSelectScene).toHaveBeenCalledExactlyOnceWith(match);
+  expect(base.onSelectChapter).not.toHaveBeenCalled();
+
+  view.rerender(<ScenePlanningTree {...base} chapterId={match.chapterId} selectedId={match.id} />);
+  expect(sceneRow(match.id)?.getAttribute("aria-current")).toBe("true");
+  expect(sceneRow(unrelated.id)).toBeTruthy();
+  expect(sceneRow(first.id)).toBeNull();
+});
+
 it("空结果不清除真实选择，场景名搜索区分两卷同名章，清除后回到选中页", () => {
   const selected = props({ chapterId: last.chapterId, selectedId: last.id });
   const view = render(<ScenePlanningTree {...selected} />);
@@ -80,7 +178,7 @@ it("空结果不清除真实选择，场景名搜索区分两卷同名章，清�
   expect(selected.onClearQuery).toHaveBeenCalledOnce();
   view.rerender(<ScenePlanningTree {...selected} query="同名场景" />);
   expect(document.querySelectorAll("[data-chapter-tree-id]")).toHaveLength(2);
-  expect(chapterRow(last.chapterId)?.getAttribute("aria-current")).toBe("true");
+  expect(chapterRow(last.chapterId)?.getAttribute("aria-current")).toBeNull();
   expect(chapterRow(first.chapterId)?.getAttribute("aria-current")).toBeNull();
   expect(sceneRow(last.id)?.getAttribute("aria-current")).toBe("true");
   view.rerender(<ScenePlanningTree {...selected} />);
@@ -88,6 +186,23 @@ it("空结果不清除真实选择，场景名搜索区分两卷同名章，清�
   expect(sceneRow(last.id)?.getAttribute("aria-current")).toBe("true");
   expect(selected.onSelectScene).not.toHaveBeenCalled();
   expect(selected.onSelectChapter).not.toHaveBeenCalled();
+});
+
+it("只有可见选中场景是当前项，翻到只有所属章的页时回退到章且不报告展开", () => {
+  const target = chapters[98];
+  const scene = { ...first, chapterId: target.id };
+  render(<ScenePlanningTree {...props({ chapters: chapters.slice(0, 99), volumes: [volumes[0]],
+    chapterId: target.id, selectedId: scene.id, scenesByChapter: new Map([[target.id, [scene]]]) })} />);
+  const currentRows = () => [...screen.getByRole("list", { name: "章节与场景目录" }).querySelectorAll('[aria-current="true"]')];
+  expect(currentRows()).toEqual([sceneRow(scene.id)]);
+  expect(chapterRow(target.id)?.getAttribute("aria-expanded")).toBe("true");
+
+  fireEvent.click(screen.getByRole("button", { name: "目录第一页" }));
+  expect(sceneRow(scene.id)).toBeNull();
+  expect(currentRows()).toEqual([chapterRow(target.id)]);
+  expect(chapterRow(target.id)?.getAttribute("aria-expanded")).toBe("false");
+  expect(chapterRow(target.id)?.classList.contains("is-selected")).toBe(true);
+  expect(chapterRow(chapters[0].id)?.getAttribute("aria-expanded")).toBeNull();
 });
 
 it("返回原场景时重新展开原卷并定位，普通重渲染尊重作者手动折叠", () => {

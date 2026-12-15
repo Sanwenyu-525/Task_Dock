@@ -287,20 +287,18 @@ body.projection-window #root {
   overflow-wrap: anywhere;
 }
 
-/* ── Tooltip（层本身不拦截鼠标）────────────────────────── */
+/* ── Tooltip（仅定位；外观统一走全局 `.ui-tooltip`）─────
+ *
+ * 气泡皮肤（底色/描边/圆角/阴影/字号/换行）只有一个定义处：
+ * `src/styles-ui/overlay.css` 的 `.ui-tooltip`。本文件只负责投屏窗口特有的
+ * 绝对定位、层序与宽度——投屏 WebView 覆盖在 scrcpy 画面上，无法走主窗的
+ * Popover 定位。曾在此重复声明整份皮肤，导致投屏提示与主窗提示颜色/圆角不一致。
+ */
 
 .projection-tooltip {
   position: absolute;
   z-index: 3;
-  padding: 5px 9px;
-  border-radius: var(--radius-9);
-  background: var(--surface-overlay);
-  box-shadow: var(--shadow-raised);
-  color: var(--text-secondary);
-  font-size: var(--font-size-micro);
-  line-height: 1.4;
   text-align: center;
-  overflow-wrap: anywhere;
   pointer-events: none;
   animation: projection-tooltip-in 120ms ease-out;
 }
@@ -364,20 +362,9 @@ body.projection-window #root {
   color: var(--text-tertiary);
 }
 
-.spin {
-  animation: projection-spin 900ms linear infinite;
-}
-
-@keyframes projection-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .projection-controls .projection-more,
-  .projection-tooltip,
-  .spin {
+  .projection-tooltip {
     animation: none;
     transition: none;
   }

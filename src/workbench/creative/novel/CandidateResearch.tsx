@@ -68,7 +68,9 @@ export function CandidateResearch({ noteId, ids, disabled, onChange }: {
         value={query} onChange={(e) => { setQuery(e.target.value); setOffset(0); }} />
       {error && <p role="alert">{error} <button type="button" className="btn sm" onClick={() => setRetry(retry + 1)}>重试</button></p>}
       {loading && <p role="status">正在查找笔记…</p>}
-      {!error && !loading && !page.length && <p>没有匹配的调研笔记。在笔记中使用「同类作品与读者观察」模板，或给已有笔记添加同名标签。</p>}
+      {!error && !loading && !page.length && <p>{offset > 0
+        ? "本页已没有匹配的调研笔记，可返回上一页。"
+        : "没有匹配的调研笔记。在笔记中使用「同类作品与读者观察」模板，或给已有笔记添加同名标签。"}</p>}
       {page.slice(0, limit).map((note) => <label className="candidate-option" key={note.id}>
         <input type="checkbox" disabled={note.id === noteId} checked={ids.includes(note.id)} onChange={(e) => onChange(e.target.checked
           ? [...ids, note.id] : ids.filter((id) => id !== note.id))} />

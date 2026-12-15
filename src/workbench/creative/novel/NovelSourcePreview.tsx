@@ -1,7 +1,8 @@
 //! 切分预览：编码、行数、切分方式、分节边界与正文开头。
 //! 预览只读；渲染不触发任何写库，归档项目同样可用。
 
-import { FileText, Loader2 } from "lucide-react";
+import { FileText } from "lucide-react";
+import Spinner from "../../../components/ui/Spinner";
 
 import { EmptyState } from "../../../components/ui";
 import type { NovelSourceFilePreview } from "../../../lib/bridge";
@@ -45,7 +46,7 @@ export function NovelSourcePreview({
       </div>
       {busy ? (
         <div className="novel-sources-placeholder">
-          <Loader2 size={14} className="ws-spin" /> 正在严格解码并切分…
+          <Spinner size={14} /> 正在严格解码并切分…
         </div>
       ) : !preview ? (
         <EmptyState

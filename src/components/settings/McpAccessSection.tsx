@@ -47,6 +47,7 @@ import { localizedErrorMessage } from "../../i18n/errors";
 import { useLocale } from "../../hooks/useLocale";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { EmptyState, SearchField, Switch } from "../ui";
+import Spinner from "../ui/Spinner";
 import SettingsGroup from "./SettingsGroup";
 import ContextHelpButton from "../help/ContextHelpButton";
 import type { MessageKey } from "../../i18n";
@@ -492,7 +493,7 @@ export default function McpAccessSection() {
             onClick={() => void refresh()}
             disabled={loading}
           >
-            <RefreshCw size={13} className={loading ? "spin" : undefined} />
+            {loading ? <Spinner size={13} /> : <RefreshCw size={13} />}
           </button>
         }
       >

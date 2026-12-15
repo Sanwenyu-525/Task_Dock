@@ -7,27 +7,8 @@
 //! 由 `panelMode` 决定，这里是第二道守卫（防止调用方同时渲染两个入口）。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Archive,
-  Check,
-  ChevronDown,
-  ExternalLink,
-  File as FileIcon,
-  Folder,
-  Image as ImageIcon,
-  Link2,
-  Loader2,
-  MoreHorizontal,
-  Package,
-  Pin,
-  PinOff,
-  RefreshCw,
-  Search,
-  Send,
-  Trash2,
-  Type,
-  X,
-} from "lucide-react";
+import { Archive, Check, ChevronDown, ExternalLink, File as FileIcon, Folder, Image as ImageIcon, Link2, MoreHorizontal, Package, Pin, PinOff, RefreshCw, Search, Send, Trash2, Type, X } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { clipboardView } from "../../lib/bridge";
 import { copyText } from "../../lib/clipboard";
 import type { ClipboardItem } from "../../lib/contracts/models";
@@ -743,7 +724,7 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
               <div className="tp-batch-head">
                 <span>
                   {activeBatch.status === "running" || activeBatch.status === "pending" ? (
-                    <Loader2 size={13} className="tp-spin" aria-hidden="true" />
+                    <Spinner size={13} aria-hidden="true" />
                   ) : (
                     <Check size={13} aria-hidden="true" />
                   )}{" "}
@@ -802,7 +783,7 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
                     disabled={busy}
                     data-tip={activeBatch.undoReason}
                   >
-                    {busy ? <Loader2 size={11} className="tp-spin" /> : null} {t("transfer.undo")}
+                    {busy ? <Spinner size={11} /> : null} {t("transfer.undo")}
                   </button>
                 )}
               </div>
@@ -812,7 +793,7 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
           {error && <p className="tp-error">{error}</p>}
           {loading && items.length === 0 ? (
             <div className="tp-empty">
-              <Loader2 size={15} className="tp-spin" aria-hidden="true" /> {t("common.loading")}
+              <Spinner size={15} aria-hidden="true" /> {t("common.loading")}
             </div>
           ) : items.length === 0 ? (
             <div className="tp-empty">
@@ -1000,7 +981,7 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
           {clipError && <p className="tp-error">{clipError}</p>}
           {clipLoading ? (
             <div className="tp-empty">
-              <Loader2 size={15} className="tp-spin" aria-hidden="true" /> {t("common.loading")}
+              <Spinner size={15} aria-hidden="true" /> {t("common.loading")}
             </div>
           ) : clipItems.length === 0 ? (
             <div className="tp-empty">

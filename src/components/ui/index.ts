@@ -13,6 +13,12 @@ export {
   type WorkspaceStateKind,
   type WorkspaceStateProps,
 } from "./WorkspaceState";
+export { default as Spinner, type SpinnerProps, type SpinnerSize, type SpinnerTone } from "./Spinner";
+export {
+  default as LoadingState,
+  type LoadingDensity,
+  type LoadingStateProps,
+} from "./LoadingState";
 export {
   default as WorkspacePanel,
   type WorkspacePanelProps,
@@ -89,3 +95,19 @@ export {
   type ExpandableSideNavigationGroup,
   type ExpandableSideNavigationProps,
 } from "./ExpandableSideNavigation";
+export {
+  default as WebsiteFavicon,
+  type WebsiteFaviconProps,
+} from "./WebsiteFavicon";
+export {
+  refreshWebsiteFavicon,
+  type FaviconEntry,
+  type FaviconSnapshot,
+} from "./websiteFaviconCache";
+export {
+  GroupBoardCard,
+  GroupBoardSunken,
+  type GroupBoardRow,
+  type GroupBoardSectionProps,
+  type GroupBoardSurface,
+} from "./GroupBoardSection";

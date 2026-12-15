@@ -189,11 +189,12 @@ pub(super) fn call(
                     (json!({ "summary": summary, "revision": new_revision }), id)
                 }
                 "novel.character.list" => {
-                    let (items, page) = novel::list_characters(
+                    let (items, page) = novel::list_characters_filtered(
                         db,
                         &principal,
                         &raw_project,
                         arg_str(args, "query"),
+                        arg_str(args, "faction_entry_id"),
                         opt_i64(args, "limit"),
                         opt_i64(args, "offset"),
                     )?;

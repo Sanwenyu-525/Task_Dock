@@ -397,7 +397,7 @@ describe("开发工作台", () => {
     expect(screen.getByText(/需要确认补丁/)).toBeTruthy();
     // 与当前任务关联的条目带「当前任务」标记（intervention 与提醒均可能命中）
     expect(screen.getAllByRole("img", { name: "当前任务" }).length).toBeGreaterThanOrEqual(1);
-    fireEvent.click(screen.getByTitle("跳转到该 Agent 会话"));
+    fireEvent.click(document.querySelector('[data-tip="跳转到该 Agent 会话"]') as HTMLElement);
     await waitFor(() => {
       expect(actionsOpenSession).toHaveBeenCalledWith("codex", "sess-1");
     });
@@ -464,7 +464,7 @@ describe("开发工作台", () => {
     render(<DevWorkbenchPanel />);
     expect(await screen.findByText("任务提醒：重构剪贴板模块")).toBeTruthy();
     expect(screen.getByText(/今天 18:00 截止/)).toBeTruthy();
-    fireEvent.click(screen.getByTitle("查看任务上下文"));
+    fireEvent.click(document.querySelector('[data-tip="查看任务上下文"]') as HTMLElement);
     await waitFor(() => expect(useUiStore.getState().context.open).toBe(true));
     expect(useUiStore.getState().context.task?.id).toBe("a");
   });

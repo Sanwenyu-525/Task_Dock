@@ -5,7 +5,8 @@
 
 import { useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, Loader2, X } from "lucide-react";
+import { AlertTriangle, X } from "lucide-react";
+import Spinner from "./Spinner";
 import { useFocusTrap, useOverlayLayer, useOverlayPortalTarget } from "./overlay";
 import { t as i18n } from "../../i18n";
 
@@ -149,7 +150,7 @@ export function ConfirmDialog({
       disabled={busy}
       data-autofocus={danger ? undefined : true}
     >
-      {busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
+      {busy ? <Spinner size={13} aria-hidden="true" /> : null}
       {confirmLabel}
     </button>
   );

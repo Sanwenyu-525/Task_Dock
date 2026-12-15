@@ -4,7 +4,8 @@
 //! 规则保存在设置键 `shelf_collect_rules`，结构与后端 `shelf::rules` 一致。
 
 import { useEffect, useMemo, useState } from "react";
-import { Eye, Loader2, Play, Plus, Trash2 } from "lucide-react";
+import { Eye, Play, Plus, Trash2 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import {
   getSettings,
   shelfRulesApply,
@@ -227,7 +228,7 @@ export default function ShelfRulesDialog({ open, onClose }: ShelfRulesDialogProp
             disabled={!loaded || busy !== null || enabledCount === 0}
           >
             {busy === "apply" ? (
-              <Loader2 size={14} className="spin" aria-hidden="true" />
+              <Spinner size={14} aria-hidden="true" />
             ) : (
               <Play size={14} aria-hidden="true" />
             )}

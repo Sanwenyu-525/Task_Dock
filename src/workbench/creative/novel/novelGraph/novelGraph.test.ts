@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NovelCharacter, NovelCharacterRelation, NovelWorldviewEntry } from "../types";
 import { edgeCurve, layoutNovelGraph } from "./novelGraph.layout";
-import { projectNovelGraph } from "./novelGraph.project";
+import { graphEdgeOriginLabel, projectNovelGraph } from "./novelGraph.project";
 
 const STAMP = "2026-12-04T00:00:00Z";
 function character(id: string, faction = "", projectId = "scope"): NovelCharacter {
@@ -41,6 +41,39 @@ describe("projectNovelGraph", () => {
       edges: [], ambiguousFactions: [{ name: "hub", count: 2 }],
     });
     expect(projectNovelGraph("scope", c, e, [], true).edges).toHaveLength(1);
+  });
+
+  it("uses stable faction IDs across duplicate names, renamed entries and truncated pages", () => {
+    const bound = { ...character("a", "old free text"), factionEntryId: "org2", factionEntryName: "old name" };
+    const entries = [faction("org1", "same"), faction("org2", "same")];
+    const graph = projectNovelGraph("scope", [bound], entries, [], false);
+    expect(graph.edges).toMatchObject([{ from: "character:a", to: "worldview:org2", evidence: "character.factionEntryId:a" }]);
+    expect(graph.ambiguousFactions).toEqual([]);
+    expect(projectNovelGraph("scope", [bound], [faction("org2", "renamed")], [], false).edges[0].id).toBe(graph.edges[0].id);
+  });
+
+  it("distinguishes persisted IDs from legacy missing-field inference without claiming how an ID was saved", () => {
+    const rows = [
+      { ...character("persisted", "team"), factionEntryId: "org1" },
+      character("legacy", "team"),
+      { ...character("text-only", "team"), factionEntryId: null },
+    ];
+    const graph = projectNovelGraph("scope", rows, [faction("org1", "team")], [], true);
+    const saved = graph.edges.find((edge) => edge.from === "character:persisted")!;
+    const inferred = graph.edges.find((edge) => edge.from === "character:legacy")!;
+    expect(saved.inferred).toBe(false);
+    expect(saved.description).toBe("依据人物档案中已保存的势力 ID 关联。");
+    expect(graphEdgeOriginLabel(saved)).toBe("人物档案（已保存势力 ID）");
+    expect(inferred.inferred).toBe(true);
+    expect(graphEdgeOriginLabel(inferred)).toBe("人物档案（旧版文字推断，待确认）");
+    expect(graph.edges).toHaveLength(2);
+  });
+
+  it("explicit null, deleted, foreign and non-faction IDs never fall back to a name match", () => {
+    const entries = [faction("org1", "same"), { ...faction("foreign", "foreign"), projectId: "other" },
+      { ...faction("location", "place"), kind: "location" as const }];
+    const chars = [null, "deleted", "foreign", "location"].map((factionEntryId, i) => ({ ...character(String(i), "same"), factionEntryId }));
+    expect(projectNovelGraph("scope", chars, entries, [], true).edges).toEqual([]);
   });
 
   it.each([100, 300, 500])("lays out %i nodes deterministically without overlap", (count) => {

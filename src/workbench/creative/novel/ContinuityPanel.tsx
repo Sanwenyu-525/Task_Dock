@@ -148,17 +148,20 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
             }`,
           }))
         : [], [scopeKind, chapters, scenes]);
+  const validScopeId = scopeOptions.some(option => option.value === scopeId) ? scopeId : "";
+  const scopeNeedsSelection = scopeKind !== "book" && !validScopeId;
   useEffect(() => {
-    setScopeId(current => scopeKind === "book" ? "" : scopeOptions.some(option => option.value === current) ? current : scopeOptions[0]?.value ?? "");
-  }, [scopeKind, scopeOptions]);
+    // 刷新使原对象消失时宁可清空，也不能代替作者选择另一章或场景。
+    if (scopeId && scopeNeedsSelection) setScopeId(current => current === scopeId ? "" : current);
+  }, [scopeId, scopeNeedsSelection]);
 
   const scopeText =
     scopeKind === "book"
       ? CONTINUITY_SCOPE_LABELS.book
-      : scopeOptions.find((option) => option.value === scopeId)?.label ??
+      : scopeOptions.find((option) => option.value === validScopeId)?.label ??
         CONTINUITY_SCOPE_LABELS[scopeKind];
   const { busy: findingBusy, running, actionError, setActionError, runCheck, updateFinding, previewDelete, deleteFinding } = useContinuityActions({
-    projectId, archived, onNotice, data, scopeKind, scopeId, selectedRules, reasonTarget: reasonView?.target ?? null, deleteTarget,
+    projectId, archived, onNotice, data, scopeKind, scopeId: validScopeId, selectedRules, reasonTarget: reasonView?.target ?? null, deleteTarget,
     onDeletePreview: setDeleteTarget, onUpdated: id => { setReasonDraft(null); setSelectedId(id); },
     onDeleted: id => { setDeleteTarget(null); setSelectedId(null); setReasonDraft(current => current?.target.id === id ? null : current); },
   });
@@ -311,7 +314,7 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
                     <Select
                       id="continuity-scope-target"
                       ariaLabel={scopeKind === "chapter" ? "检查章节" : "检查场景"}
-                      value={scopeId}
+                      value={validScopeId}
                       options={scopeOptions}
                       placeholder={scopeOptions.length === 0 ? "暂无可检查对象" : "请选择"}
                       disabled={archived || busy}
@@ -324,6 +327,11 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
               <p className="novel-meta">
                 当前范围：{scopeText}。全书会检查所有章节；章节 / 场景只检查所选对象。
               </p>
+              {scopeNeedsSelection && !archived && (
+                <p className="novel-meta" role="status">
+                  当前没有有效检查对象，请选择{CONTINUITY_SCOPE_LABELS[scopeKind]}后再运行。
+                </p>
+              )}
 
               <section className="novel-cnt-rule-picker" aria-label="检查规则">
                 <header className="novel-cnt-section-head">
@@ -400,7 +408,7 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
                   <button
                     type="button"
                     className="novel-btn novel-btn-primary"
-                    disabled={archived || busy || reasonDirty || selectedRules.length === 0}
+                    disabled={archived || busy || reasonDirty || selectedRules.length === 0 || scopeNeedsSelection}
                     onClick={() => void runCheck()}
                   >
                     <Play size={13} /> {running ? "检查中…" : "运行检查"}
@@ -459,7 +467,7 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
                     <button
                       type="button"
                       className="novel-btn novel-btn-primary"
-                      disabled={archived || busy || reasonDirty || selectedRules.length === 0}
+                      disabled={archived || busy || reasonDirty || selectedRules.length === 0 || scopeNeedsSelection}
                       onClick={() => void runCheck()}
                     >
                       <Play size={13} /> 运行检查

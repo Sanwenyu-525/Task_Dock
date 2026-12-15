@@ -286,7 +286,7 @@ export default function Combobox<T extends string = string>({
                 className={`ui-option ${isSelected ? "is-selected" : ""} ${i === highlightedIndex ? "is-active" : ""} ${
                   o.disabled ? "is-disabled" : ""
                 }`}
-                title={o.hint ? `${o.label} · ${o.hint}` : o.label}
+                data-tip={o.hint ? `${o.label} · ${o.hint}` : o.label}
                 onMouseDown={(e) => e.preventDefault()}
                 onMouseEnter={() => setActiveValue(o.value)}
                 onClick={() => commit(i)}

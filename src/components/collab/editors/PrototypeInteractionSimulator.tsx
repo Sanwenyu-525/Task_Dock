@@ -4,7 +4,7 @@
 //! - 本地模式：编辑器中预览未保存内容时使用同一套动作语义。
 
 import { useEffect, useMemo, useState } from "react";
-import { Loader2 } from "lucide-react";
+
 import StatusBadge from "../../ui/StatusBadge";
 import {
   collabPrototypeDispatch,
@@ -19,6 +19,7 @@ import {
   type ProtoContent,
   type ProtoEvent,
 } from "./prototype-types";
+import Spinner from "../../ui/Spinner";
 
 export interface SimulatorState {
   currentPage: string;
@@ -119,7 +120,7 @@ export default function PrototypeInteractionSimulator({
             当前 {state.currentPage}
           </StatusBadge>
         ) : (
-          <Loader2 size={14} className="spin" aria-label="加载交互状态" />
+          <Spinner size={14} aria-label="加载交互状态" />
         )}
         <div className="collab-width-switch" role="group" aria-label="原型预览宽度">
           {[320, 400, 600].map((w) => (
@@ -134,7 +135,7 @@ export default function PrototypeInteractionSimulator({
             </button>
           ))}
         </div>
-        {busy ? <Loader2 size={14} className="spin" aria-label="处理中" /> : null}
+        {busy ? <Spinner size={14} aria-label="处理中" /> : null}
       </div>
       {error ? <div className="collab-inline-error">{error}</div> : null}
       <div className="collab-prototype-scroll">

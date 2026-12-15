@@ -30,3 +30,13 @@ E. 直接调用大模型提取：第一阶段拒绝。未来模型输出仍只�
 
 ## 未决
 FTS5 跨平台能力、中文 tokenizer 质量、索引备份策略、分页 cursor、后台任务调度复用、候选 operation ledger。必须在 Phase 0 后冻结。
+
+## 2026-12-05 补充：Phase 0 验证与冻结
+
+- 状态更新：**Accepted（架构冻结，实施状态 planned）**；原文保留为 2026-11-28 的决策记录。
+- 决策 7 已实测：SQLite 3.46.0 / `rusqlite 0.32` bundled，`ENABLE_FTS5=1`；`contentless_delete=1` 可建/删/改/integrity-check；单 trigram 对 1～2 字与 emoji 命中为 0，因此冻结为"1 字 unigram / 2 字 bigram / 3+ trigram / 1～2 位 ASCII 整词 / emoji 码点"五索引路由，FTS 只召回章节，命中位置回正文 literal 扫描。
+- 决策 3/10 细化：索引独立为 `novel_index.db`（不进备份、自有连接 + WAL），主库只保留 `novel_search_jobs` 队列；原因是主库 WAL 下跨附件库不保证原子提交，且备份覆盖测试会枚举 FTS 影子表。
+- 决策 8 已验证：scalar `[4,6)` 对应 UTF-16 `[5,7)`（emoji 代理对），Node 22.23.2 对照一致；证据携带 `content_hash`，哈希不符禁止跳转。
+- 未决项（备份恢复、真实语料、10k 章、候选 ledger）转入 `source-ingestion/00-Phase0-架构冻结报告-20261205.md` §10 与 Phase 1 计划。
+- 外部文件来源与导入所有权另立 [ADR-NOVEL-014](source-ingestion/ADR-NOVEL-014-外部资料与正文唯一事实来源.md)。
+

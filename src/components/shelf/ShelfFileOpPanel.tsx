@@ -12,7 +12,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { StoreApi } from "zustand";
 import { useStore } from "zustand";
-import { AlertTriangle, FolderOpen, Loader2, Pin, PinOff, X } from "lucide-react";
+import { AlertTriangle, FolderOpen, Pin, PinOff, X } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type {
   ShelfConflictStrategy,
   ShelfItem,
@@ -505,7 +506,7 @@ export default function ShelfFileOpPanel({
               disabled={busy || batchWroteFiles || !targetDir || request.ids.length === 0}
               onClick={() => void execute()}
             >
-              {busy && <Loader2 size={13} className="spin" aria-hidden="true" />}
+              {busy && <Spinner size={13} aria-hidden="true" />}
               {busy ? "正在处理…" : actionLabel}
             </button>
           </div>

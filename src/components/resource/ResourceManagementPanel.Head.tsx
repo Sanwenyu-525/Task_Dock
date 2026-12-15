@@ -4,6 +4,7 @@
 //! 刷新动作由主面板通过 `onRefresh` 传入。页头不持有快照/分区状态，不发起 IPC。
 
 import { HardDrive, RefreshCw, ShieldCheck } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
 import { useLocale } from "../../hooks/useLocale";
 import { REFRESH_SCOPE, type Segment } from "./ResourceManagementPanel.segments";
@@ -55,11 +56,7 @@ export default function ResourceManagementPanelHead({
             data-tip={`${t("resource.refresh")} · ${scopeText}`}
             data-refresh-scope={segment}
           >
-            <RefreshCw
-              size={13}
-              className={refreshing ? "spin" : undefined}
-              aria-hidden="true"
-            />{" "}
+            {refreshing ? <Spinner size={13} /> : <RefreshCw size={13} aria-hidden="true" />}{" "}
             {t(refreshing ? "settings.resourceCleanup.refreshing" : "resource.refresh")}
           </button>
         </div>

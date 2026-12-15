@@ -80,6 +80,27 @@ it("关联列表复用已有项目和批量任务名称，标签独立保留，�
   expect(api.workflowList).not.toHaveBeenCalled();
 });
 
+it("详情头部返回入口同行最左，右侧操作成组贴边排列", () => {
+  render(<DocDetailColumn {...props} />);
+  const head = document.querySelector(".kb-head");
+  expect(head).not.toBeNull();
+  const back = head!.querySelector(".kb-back");
+  expect(back).not.toBeNull();
+  expect(head!.firstElementChild).toBe(back);
+  expect(screen.getByRole("button", { name: "返回文档列表" })).toBe(back);
+  // 窄档切纯图标时文案隐藏，但 aria-label / data-tip 必须保留，可访问名与悬停提示不丢。
+  expect(back!.getAttribute("aria-label")).toBe(t("cap.kb.backToList"));
+  expect(back!.getAttribute("data-tip")).toBe(t("cap.kb.backToList"));
+  expect(back!.querySelector(".kb-back-label")).not.toBeNull();
+  const title = head!.querySelector(".cap-ellipsis");
+  expect(title).not.toBeNull();
+  expect(title!.textContent).toBe(doc.title);
+  const actions = head!.querySelector(".cap-inline");
+  expect(actions).not.toBeNull();
+  // 右侧操作组内至少包含关闭按钮，且不随标题换行。
+  expect(actions!.querySelectorAll(".icon-btn").length).toBeGreaterThan(0);
+});
+
 it("旧文档的迟到批量候选不能为新文档提供错误名称", async () => {
   let resolveOld!: (value: unknown) => void;
   api.capabilityPickerOptions.mockReturnValueOnce(new Promise((resolve) => {resolveOld = resolve;}));

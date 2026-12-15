@@ -22,25 +22,8 @@
 //! - 进入完整收集箱复用 `openFullApp("inbox")`（既有 Tab，不发明新导航）。
 
 import { useEffect, useRef, useState } from "react";
-import {
-  AlignLeft,
-  ArrowUpRight,
-  Check,
-  ChevronRight,
-  Copy,
-  FolderPlus,
-  Inbox,
-  Lightbulb,
-  Link2,
-  ListPlus,
-  ListTodo,
-  Loader2,
-  MoreVertical,
-  Plus,
-  SquareCheckBig,
-  StickyNote,
-  Trash2,
-} from "lucide-react";
+import { AlignLeft, ArrowUpRight, Check, ChevronRight, Copy, FolderPlus, Inbox, Lightbulb, Link2, ListPlus, ListTodo, MoreVertical, Plus, SquareCheckBig, StickyNote, Trash2 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type { CaptureItem, CaptureKind } from "../../lib/bridge";
 import { copyText } from "../../lib/clipboard";
 import { errorMessage } from "../../lib/errors";
@@ -50,10 +33,10 @@ import { useCaptureStore } from "../../store/useCaptureStore";
 import { useDropTargetsStore } from "../../store/useDropTargetsStore";
 import { useNotesStore } from "../../store/useNotesStore";
 import { useShelfStore } from "../../store/useShelfStore";
-import { DropdownMenu, SectionTabs, type SectionTabItem } from "../ui";
+import { DropdownMenu } from "../ui";
 import { openFullApp, openWorkbenchTarget } from "./actions";
 import InboxDropPane from "./InboxDropPane";
-import { EmptyState, PanelHead } from "./PanelKit";
+import { EmptyState, PanelHead, Segmented, type SegOption } from "./PanelKit";
 
 /** 上次使用的子页：纯前端偏好，损坏/不可读写时回落到快速收集。 */
 const SUB_STORAGE_KEY = "taskdock.capsule.inbox.sub.v1";
@@ -234,9 +217,9 @@ export default function InboxLite() {
     }
   };
 
-  const subOptions: readonly SectionTabItem<InboxSub>[] = [
-    { id: "capture", label: t("capsule.inbox.sub.capture") },
-    { id: "drop", label: t("capsule.inbox.sub.drop") },
+  const subOptions: readonly SegOption<InboxSub>[] = [
+    { value: "capture", label: t("capsule.inbox.sub.capture") },
+    { value: "drop", label: t("capsule.inbox.sub.drop") },
   ];
   const emptyContent = t("capsule.inbox.emptyContent");
 
@@ -271,7 +254,7 @@ export default function InboxLite() {
                 onClick={() => void openQuickRecord()}
               >
                 {opening ? (
-                  <Loader2 size={14} className="spin" aria-hidden="true" />
+                  <Spinner size={14} aria-hidden="true" />
                 ) : (
                   <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
                 )}
@@ -294,17 +277,19 @@ export default function InboxLite() {
         }
       />
 
-      <SectionTabs
-        aria-label={t("capsule.inbox.subAria")}
-        idPrefix="capsule-inbox"
-        className="cap-inbox-tabs"
-        size="sm"
-        items={subOptions}
-        activeId={sub}
+      {/* 子页切换与其它面板同一套 segmented（2026-12-14 精修：不再用下划线 tab）。
+          idPrefix + panelId 打开 ARIA Tabs 模式：方向键/Home/End 与 aria-controls
+          由 `Segmented` 统一提供，这里只负责持久化选择。 */}
+      <Segmented
+        label={t("capsule.inbox.subAria")}
+        options={subOptions}
+        value={sub}
         onChange={(next) => {
           setSub(next);
           writeSub(next);
         }}
+        idPrefix="capsule-inbox"
+        panelId={`capsule-inbox-panel-${sub}`}
       />
 
       <div
@@ -317,7 +302,7 @@ export default function InboxLite() {
         <InboxDropPane />
       ) : (
         <>
-          <div className="cap-list">
+          <div className="cap-list cap-list--rows">
             {/* 错误优先于空态：有旧数据时叠加错误提示条（可重试），没有则错误空态 */}
             {hasError && items.length > 0 && (
               <div className="cap-item cap-error-row" role="alert">

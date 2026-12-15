@@ -9,7 +9,8 @@ import { openShelfItem } from "./actions";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { ClipboardPaste, FolderInput, Loader2, MoreVertical, Plus, Trash2 } from "lucide-react";
+import { ClipboardPaste, FolderInput, MoreVertical, Plus, Trash2 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import {
   clipboardCopyText,
   shelfCopyFiles,
@@ -401,7 +402,7 @@ export default function InboxRecentShelf({
             onClick={onPasteCurrent}
           >
             {pasteBusy ? (
-              <Loader2 size={11} className="spin" aria-hidden="true" />
+              <Spinner size={11} aria-hidden="true" />
             ) : (
               <ClipboardPaste size={12} strokeWidth={2.2} aria-hidden="true" />
             )}
@@ -416,7 +417,7 @@ export default function InboxRecentShelf({
           onClick={() => void addFiles()}
         >
           {adding ? (
-            <Loader2 size={11} className="spin" aria-hidden="true" />
+            <Spinner size={11} aria-hidden="true" />
           ) : (
             <Plus size={12} strokeWidth={2.4} aria-hidden="true" />
           )}
@@ -515,7 +516,7 @@ export default function InboxRecentShelf({
                         onClick={() => void removeItem(item)}
                       >
                         {deleteBusy ? (
-                          <Loader2 size={11} className="spin" aria-hidden="true" />
+                          <Spinner size={11} aria-hidden="true" />
                         ) : null}
                         {t("capsule.recentShelf.delete")}
                       </button>

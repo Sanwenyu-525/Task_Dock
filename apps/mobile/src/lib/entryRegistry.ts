@@ -55,7 +55,7 @@ export interface MobileEntry {
 }
 
 /**
- * 注册表。id 与 label 是用户可见契约，改动前必须同步 docs/mobile/17-workbench-entries.md。
+ * 注册表。id 与 label 是用户可见契约，改动前必须同步 docs/mobile/15-workbench-entries.md。
  *
  * 默认可见集合刻意保持与改造前的工作台一致（采集 / 新建任务 / 工作区 / 本机素材暂存 / 工具面板），
  * 只把两个「未接入占位」磁贴移出工作台：它们没有真实能力，按新模型属于「暂不可用」。
@@ -363,14 +363,16 @@ export const MOBILE_ENTRIES = [
     defaultVisible: false,
     order: 260,
   },
+  // 投屏（2026-12-14，S3-3A）：手机推流 → 桌面投屏窗口，能力已实现，从「暂不可用」转为可用。
+  // 仍默认隐藏：投屏是低频动作，需要用户在「全部功能」里自己加进工作台。
   {
     id: "cast",
     label: "投屏",
     icon: "smartphone",
-    description: "把手机内容投到电脑",
+    description: "把手机屏幕投到已配对的电脑上",
     category: "device",
-    availability: "unavailable",
-    reason: "投屏依赖桌面端接收能力，移动端未实现。",
+    availability: "available",
+    launch: { kind: "route", route: "cast" },
     defaultVisible: false,
     order: 270,
   },

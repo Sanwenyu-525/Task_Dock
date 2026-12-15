@@ -57,6 +57,7 @@ function makeCharacter(
     background: "",
     motivation: "",
     faction,
+    factionEntryId: faction.trim() === "江城篮球队" ? "w1" : null,
     status: "unknown",
     notes: "",
     tags: [],
@@ -90,6 +91,8 @@ function makeProps(overrides: Partial<SettingDetailProps> = {}): SettingDetailPr
     entries: [],
     characters: [],
     charactersLoaded: true,
+    charactersTotal: overrides.characters?.filter((row) => row.projectId === (overrides.entry?.projectId ?? "p1")
+      && row.factionEntryId === (overrides.entry?.id ?? "w1")).length ?? 0,
     relations: [],
     relationsLoaded: true,
     refs: [],
@@ -137,8 +140,31 @@ describe("FactionDetailView · 真实字段回显", () => {
   });
 });
 
-describe("FactionDetailView · 成员派生（按所属组织精确匹配）", () => {
-  it("只有 faction 精确命中的人物进入成员区，非命中人物不展示", () => {
+describe("FactionDetailView · 成员稳定关联", () => {
+  it("同名、改名和仅文本不会覆盖已明确的稳定关联；外项目人物不混入", () => {
+    render(<FactionDetailView {...makeProps({ entry: makeEntry({ name: "改名后的球队" }), characters: [
+      { ...makeCharacter("c1", "已绑定成员", "旧身份文字"), factionEntryId: "w1" },
+      { ...makeCharacter("c2", "同名其他队成员", "改名后的球队"), factionEntryId: "w2" },
+      { ...makeCharacter("c3", "仅文字人物", "改名后的球队"), factionEntryId: null },
+      { ...makeCharacter("c4", "外项目人物", ""), projectId: "p2", factionEntryId: "w1" },
+    ], charactersTotal: 1 })} />);
+    expect(screen.getByText("已绑定成员")).toBeTruthy();
+    expect(screen.queryByText("同名其他队成员")).toBeNull();
+    expect(screen.queryByText("仅文字人物")).toBeNull();
+    expect(screen.queryByText("外项目人物")).toBeNull();
+    expect(screen.getByText(/核心成员：1 人/)).toBeTruthy();
+  });
+
+  it("旧版缺字段只能显示已加载文字匹配，不使用服务端总数冒充关联全量", () => {
+    const legacy = { ...makeCharacter("c1", "旧版文字成员", "江城篮球队"), factionEntryId: undefined };
+    render(<FactionDetailView {...makeProps({ characters: [legacy], charactersTotal: 1000 })} />);
+    expect(screen.getByText("旧版文字成员")).toBeTruthy();
+    expect(screen.getByText(/核心成员：已加载范围内 1 人（旧版文字匹配，未确认关联）/)).toBeTruthy();
+    expect(screen.getByText(/以上仅为已加载范围内的文字匹配/)).toBeTruthy();
+    expect(screen.queryByText(/1000 人/)).toBeNull();
+  });
+
+  it("只有 factionEntryId 命中的人物进入成员区，非命中人物不展示", () => {
     const members = [
       makeCharacter("c1", "林激", "江城篮球队"),
       makeCharacter("c2", "周屿", "江城篮球队", "小前锋"),

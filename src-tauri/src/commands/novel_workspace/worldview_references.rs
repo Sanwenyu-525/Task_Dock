@@ -12,6 +12,17 @@ pub(super) fn validate_worldview_kind_change(
     if before.kind == next {
         return Ok(());
     }
+    if before.kind == "faction" {
+        let bound: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM novel_characters WHERE project_id=?1 AND faction_entry_id=?2)",
+            params![project, id], |row| row.get(0),
+        )?;
+        if bound {
+            return Err(AppError::Validation(
+                "该势力仍有人物归属，请先解除人物所属势力再修改类型".into(),
+            ));
+        }
+    }
     if before.kind == "location" {
         let bound: bool = conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM novel_scene_plans WHERE project_id=?1 AND location_id=?2) OR EXISTS(SELECT 1 FROM novel_timeline_events WHERE project_id=?1 AND location_id=?2)",

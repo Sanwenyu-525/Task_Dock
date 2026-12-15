@@ -178,6 +178,35 @@ describe("CharacterArcPanel · 人物候选服务端搜索", () => {
     expect(await screen.findByRole("button", { name: "选择人物「新关键词人物」" })).toBeTruthy();
   });
 
+  it.each(["在途", "已返回"])("改关键词时，%s的旧候选不在防抖和新请求加载期间出现", async (oldStatus) => {
+    const oldQuery = deferred<{ characters: NovelCharacter[]; total: number }>();
+    const nextQuery = deferred<{ characters: NovelCharacter[]; total: number }>();
+    const oldResult = { characters: [makeCharacter(999, "旧关键词人物")], total: 1 };
+    api.novelCharacterList.mockReturnValueOnce(oldQuery.promise).mockReturnValueOnce(nextQuery.promise);
+    render(<CharacterArcPanel {...props()} />);
+
+    const input = await screen.findByLabelText("搜索人物");
+    const echo = await screen.findByRole("button", { name: "选择人物「沈砚」" });
+    fireEvent.click(echo);
+    fireEvent.change(input, { target: { value: "旧关键词" } });
+    await waitFor(() => expect(api.novelCharacterList).toHaveBeenCalledTimes(1));
+    if (oldStatus === "已返回") {
+      await act(async () => oldQuery.resolve(oldResult));
+      expect(screen.getByRole("button", { name: "选择人物「旧关键词人物」" })).toBeTruthy();
+    }
+
+    fireEvent.change(input, { target: { value: "新关键词" } });
+    expect(screen.queryByRole("button", { name: "选择人物「旧关键词人物」" })).toBeNull();
+    if (oldStatus === "在途") await act(async () => oldQuery.resolve(oldResult));
+    expect(screen.queryByRole("button", { name: "选择人物「旧关键词人物」" })).toBeNull();
+
+    await waitFor(() => expect(api.novelCharacterList).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("button", { name: "选择人物「旧关键词人物」" })).toBeNull();
+    expect(screen.getByRole("button", { name: "选择人物「沈砚」" }).classList.contains("is-selected")).toBe(true);
+    await act(async () => nextQuery.resolve({ characters: [makeCharacter(998, "新关键词人物")], total: 1 }));
+    expect(screen.getByRole("button", { name: "选择人物「新关键词人物」" })).toBeTruthy();
+  });
+
   it("归档态新建弧光入口保持禁用", async () => {
     render(<CharacterArcPanel {...props({ archived: true })} />);
     expect(await screen.findByText(/项目已归档，人物弧光与关系阶段只读/)).toBeTruthy();
@@ -314,6 +343,33 @@ describe("CharacterArcPanel · 成长轨迹与局部降级", () => {
     expect(await screen.findByText("人物关系读取失败")).toBeTruthy();
     expect(screen.getByText(/关系 IPC 失败/)).toBeTruthy();
     expect(screen.queryByText("还没有人物关系")).toBeNull();
+  });
+
+  it.each(["弧光设定", "节点"])("切换人物或弧光时保留未保存的%s，主动取消后仍能切换", async (draftKind) => {
+    const nextArc = { ...arc, id: "arc-2", title: "另一条弧光", sortOrder: arc.sortOrder + 1 };
+    const otherPersonArc = { ...arc, id: "arc-3", characterId: "other-char", characterName: "另一人物", title: "另一人物的弧光" };
+    api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [arc, nextArc, otherPersonArc], nodes: [], relationStages: [] });
+    const p = props();
+    render(<CharacterArcPanel {...p} />);
+    await screen.findByRole("heading", { name: "从复仇到守城" });
+
+    fireEvent.click(screen.getByRole("button", { name: draftKind === "节点" ? "新增节点" : "编辑设定" }));
+    const draftLabel = draftKind === "节点" ? /节点标题/ : /弧光名称/;
+    const draftInput = await screen.findByLabelText(draftLabel);
+    fireEvent.change(draftInput, { target: { value: "尚未保存的作者草稿" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "选择人物「另一人物」" }));
+    expect(screen.getByLabelText(draftLabel)).toHaveProperty("value", "尚未保存的作者草稿");
+    fireEvent.click(screen.getByRole("button", { name: "弧光 另一条弧光" }));
+    expect(screen.getByLabelText(draftLabel)).toHaveProperty("value", "尚未保存的作者草稿");
+    expect(p.onNotice).toHaveBeenCalledTimes(2);
+    expect(p.onNotice).toHaveBeenLastCalledWith("info", "请先保存或放弃当前草稿，再切换人物或弧光。");
+
+    fireEvent.click(screen.getByRole("button", { name: draftKind === "节点" ? "收起" : "取消" }));
+    fireEvent.click(screen.getByRole("button", { name: "弧光 另一条弧光" }));
+    expect(await screen.findByRole("heading", { name: "另一条弧光" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "选择人物「另一人物」" }));
+    expect(await screen.findByRole("heading", { name: "另一人物的弧光" })).toBeTruthy();
   });
 
   it("编辑表单注册模块守卫：草稿变化即 dirty，discard 恢复基线", async () => {

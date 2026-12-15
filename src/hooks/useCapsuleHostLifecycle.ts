@@ -64,6 +64,10 @@ export function useCapsuleHostLifecycle(): void {
       }
       const snap = useEdgeSnapStore.getState();
       const docked = isDockedPhase(snap.phase);
+      // 完整面板停靠（`docked-full`）已退役：主窗在停靠期只渲染 `CapsuleDock`，
+      // 没有可渲染的完整面板，停留在该相位就是一个空白大窗口。这里主动降级回胶囊
+      // 作为兜底（长期偏好侧同样把 `snap_display_mode="full"` 归一到 capsule，
+      // 见 `useEdgeSnap` 的 `dockFormFromSetting`），保留分支只为兼容老库/外部请求。
       if (snap.phase === "docked-full") {
         void snap.formSwitch?.("capsule");
         return;

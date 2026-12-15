@@ -25,7 +25,14 @@
 //! - 恢复回执订阅在本面板只有一条（createSubscriptionScope 管理），区域 A/D 共用；
 //!   语义与 TaskContextDrawer 的恢复进度一致（done 汇总 toast、error 明确报错）。
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+} from "react";
 import {
   BookmarkCheck,
   Check,
@@ -36,13 +43,12 @@ import {
   Code2,
   Layers,
   ListTodo,
-  Loader2,
   Pencil,
   Save,
   WifiOff,
   Zap,
-  type LucideIcon,
 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import AgentIcon from "../ui/AgentIcon";
 import {
   actionsFeed,
@@ -823,11 +829,11 @@ function AgentSummarySection() {
     label: string;
     count: number;
     tone: string;
-    icon: LucideIcon;
+    icon: ComponentType<{ size?: number; className?: string }>;
   }[] = [
     { label: t("workbench.stateWaiting"), count: summary.waiting, tone: "waiting", icon: Clock3 },
     { label: t("workbench.stateFailed"), count: summary.failed, tone: "failed", icon: CircleAlert },
-    { label: t("workbench.stateRunning"), count: summary.running, tone: "running", icon: Loader2 },
+    { label: t("workbench.stateRunning"), count: summary.running, tone: "running", icon: Spinner },
     { label: t("workbench.stateDisconnected"), count: summary.disconnected, tone: "disconnected", icon: WifiOff },
     { label: t("workbench.stateCompleted"), count: recentCompleted, tone: "idle", icon: CheckCircle2 },
   ];
@@ -851,7 +857,7 @@ function AgentSummarySection() {
             role="listitem"
           >
             <span className={`wb-chip-glyph glyph-${c.tone}`} aria-hidden="true">
-              <c.icon size={11} className={c.tone === "running" ? "spin" : undefined} />
+              {c.tone === "running" ? <Spinner size={11} /> : <c.icon size={11} />}
             </span>
             {/* 未加载显示中性占位，不把未知伪装成 0 */}
             <em>{snapshot ? c.count : "–"}</em>
@@ -1046,7 +1052,7 @@ function AttentionSection({ currentId }: { currentId: string | null }) {
           type="button"
           className={`wb-row wb-row-btn p${item.priority}`}
           onClick={() => void onOpen(item)}
-          title={item.kind === "reminder" ? t("workbench.openTask") : t("workbench.jumpSession")}
+          data-tip={item.kind === "reminder" ? t("workbench.openTask") : t("workbench.jumpSession")}
         >
           <span className={`action-kind k-${item.kind}`}>{kindText(item.kind)}</span>
           <span className="wb-row-main">

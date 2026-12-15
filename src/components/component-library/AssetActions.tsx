@@ -141,7 +141,7 @@ function PromptView({ snapshot, onBack, onClose, copying, write }: {
   return (
     <section className="cl-prompt-view" aria-label={snapshot.heading}>
       <header className="cl-prompt-head">
-        <button ref={back} type="button" className="btn ghost sm" data-prompt-back title={snapshot.backLabel} onClick={onBack}>
+        <button ref={back} type="button" className="btn ghost sm" data-prompt-back onClick={onBack}>
           <ChevronLeft size={15} aria-hidden="true" /><span>{snapshot.backLabel}</span>
         </button>
         <strong title={snapshot.heading}>{snapshot.heading}</strong>

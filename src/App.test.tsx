@@ -336,7 +336,7 @@ describe("App · 胶囊宿主外壳", () => {
 });
 
 describe("App · 吸附形态事件同步", () => {
-  it("snap-form-changed=full：同步 snap_display_mode=full", async () => {
+  it("已退役的 snap-form-changed=full：按胶囊归一", async () => {
     await renderApp();
     act(() => bridgeMock.emit("snap-form-changed", "full"));
     expect(settingsMock.syncCalls).toEqual([{ snap_display_mode: "capsule" }]);

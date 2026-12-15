@@ -30,7 +30,6 @@ export function AssetCard({
         type="button"
         className="cl-card-hit"
         aria-pressed={selected}
-        title={asset.name}
         aria-label={`${asset.name} · ${typeLabel(asset)}`}
         onClick={onOpen}
       />

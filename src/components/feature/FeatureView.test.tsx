@@ -60,8 +60,8 @@ describe("FeatureView", () => {
     });
 
     renderView({ id: "test:view" });
-    // 本地 chunk 通常很快，但加载态必须在代码就绪前存在。
-    expect(screen.getByRole("status").textContent).toBe("");
+    // 本地 chunk 通常很快，但加载态必须在代码就绪前存在：加载环 + 页面名。
+    expect(screen.getByRole("status").textContent).toContain("测试页");
     expect(await screen.findByText("PAGE_CONTENT")).toBeTruthy();
     expect(getFeatureSnapshot("test:view")?.state).toBe("active");
   });

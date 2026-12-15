@@ -7,6 +7,10 @@ pub struct MobileSyncState {
     /// 文件互传根目录（data_dir/mobile_files）。不可变，不需要放进互斥锁。
     files_root: std::path::PathBuf,
     pub(super) supervisor: Arc<Mutex<Option<tauri::async_runtime::JoinHandle<()>>>>,
+    /// 手机投屏（3A）状态：票据与会话快照。与监听任务共享同一实例。
+    cast: cast::CastState,
+    /// 远程动作通道（S4.1）：白名单动作的进程内记录与限流状态。
+    remote_actions: crate::mobile_sync::remote_actions::RemoteActions,
 }
 
 pub(crate) struct Inner {
@@ -142,7 +146,19 @@ impl MobileSyncState {
             })),
             files_root,
             supervisor: Arc::new(Mutex::new(None)),
+            cast: cast::CastState::new(),
+            remote_actions: crate::mobile_sync::remote_actions::RemoteActions::new(),
         }
+    }
+
+    /// 手机投屏状态（票据 + 会话快照）；命令层与监听任务共用同一实例。
+    pub fn cast_state(&self) -> cast::CastState {
+        self.cast.clone()
+    }
+
+    /// 远程动作状态（白名单动作的提交/查询）；HTTP 路由与执行线程共用同一实例。
+    pub fn remote_actions_state(&self) -> crate::mobile_sync::remote_actions::RemoteActions {
+        self.remote_actions.clone()
     }
 
     /// 文件互传根目录（只读）。

@@ -2,13 +2,12 @@
 //
 // 归属收口（第九轮 IA）：同步中心归「我的」、文件互传归「工作区」，本页不再重复这两个目录入口；
 // - 已配对时先看到连接状态与待发送/冲突数量；未配对状态卡上只留「配对新设备」主操作；
-// - 配对是真实 TLS 链路；投屏属于桌面端能力，移动端只做降饱和占位。
+// - 配对是真实 TLS 链路；投屏（2026-12-14 起）已实现，从本页进入手机投屏页。
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { AppBar } from "../components/AppBar";
 import { EntryRow } from "../components/EntryRow";
-import { FeatureIconPlaceholder } from "../components/FeatureIconPlaceholder";
 import { GlassCard } from "../components/GlassCard";
 import { PressableScale } from "../components/PressableScale";
 import { SettingSection } from "../components/SettingSection";
@@ -209,15 +208,19 @@ export function DeviceScreen({
           </SettingSection>
         ) : null}
 
-        {/* 投屏是桌面端能力，移动端没有对应链路：只降饱和占位，不可点、不挂箭头与数字 */}
-        <GlassCard style={styles.placeholderCard}>
-          <FeatureIconPlaceholder
-            icon="desktop"
-            label="投屏"
-            hint="桌面端能力，移动端未接入"
-            variant="inline"
+        {/* 投屏（2026-12-14 落地）：手机推流 → 桌面投屏窗口，走配对连接同一套证书与令牌 */}
+        <SettingSection icon="smartphone" title="投屏">
+          <EntryRow
+            icon="smartphone"
+            label="手机投屏"
+            helper={
+              paired
+                ? `把手机屏幕投到 ${connection?.serverName ?? "电脑"}（局域网内 TLS 传输）`
+                : "需要先配对电脑；投屏端口与证书都来自配对信息"
+            }
+            onPress={() => nav.push("cast")}
           />
-        </GlassCard>
+        </SettingSection>
 
         {paired ? (
           <PressableScale
@@ -297,10 +300,6 @@ const styles = StyleSheet.create({
   primaryText: {
     fontSize: font.title,
     fontWeight: "700",
-  },
-  placeholderCard: {
-    paddingHorizontal: space.md,
-    paddingVertical: space.xs,
   },
   unpair: {
     minHeight: 44,

@@ -56,4 +56,17 @@ describe("全局间距规范", () => {
     expect(body).toContain("padding: var(--space-6) var(--layout-page-gutter)");
     expect(body).not.toContain("26px");
   });
+
+  it("工作台卡片左右内距与行起排线共用全局卡片内距 Token", () => {
+    // 卡片内距不再写死 18px：左右同值只能来自 --card-pad-x，
+    // 否则「今日重点」的行（内距 + 行内距）与「工作空间项目」的项目卡
+    // 起排线相差 4px，同页两张卡的左右内距不一致。
+    const clean = stripComments(workbenchCss).replace(/\s+/g, " ");
+    expect(clean).toContain("padding: var(--card-pad-y) var(--card-pad-x)");
+    expect(clean).not.toMatch(/padding: var\(--space-4\) 18px var\(--space-4\)/);
+    expect(clean).toContain(".wb-home .wb-row { padding-inline: 0; }");
+
+    const row = ruleBody(workbenchCss, ".wb-home .wb-row");
+    expect(row).toContain("padding-inline: 0");
+  });
 });

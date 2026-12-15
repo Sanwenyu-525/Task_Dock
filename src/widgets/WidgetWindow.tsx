@@ -11,7 +11,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { AlertTriangle, Loader2, Pin, PinOff, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, Pin, PinOff, RefreshCw, X } from "lucide-react";
+import Spinner from "../components/ui/Spinner";
 
 import { getSettings } from "../lib/bridge";
 import { logEvent } from "../lib/diagnostics";
@@ -463,7 +464,7 @@ export default function WidgetWindow() {
             </>
           ) : (
             <>
-              <Loader2 size={16} className="spin" aria-hidden="true" />
+              <Spinner size={16} aria-hidden="true" />
               <span>{t("widgetWindow.waiting")}</span>
             </>
           )}

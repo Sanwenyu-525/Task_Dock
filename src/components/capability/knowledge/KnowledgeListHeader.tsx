@@ -15,15 +15,13 @@ interface KnowledgeListHeaderProps {
 export default function KnowledgeListHeader({ t, base, totalLabel, searchMode, onBackToNav }: KnowledgeListHeaderProps) {
   return (
     <>
-      <div className="cap-col-head">
+      <div className="cap-col-head kb-head">
+        <button type="button" className="btn xs kb-back" onClick={onBackToNav}>
+          <ArrowLeft size={12} aria-hidden="true" /> {t("cap.kb.backToNav")}
+        </button>
         <span className="cap-ellipsis">{base.name}</span>
-        <span className="cap-inline">
-          <span className={`cap-muted kb-doc-total${searchMode ? " is-search" : ""}`}>
-            {totalLabel}
-          </span>
-          <button type="button" className="btn xs kb-back" onClick={onBackToNav}>
-            <ArrowLeft size={12} aria-hidden="true" /> {t("cap.kb.backToNav")}
-          </button>
+        <span className={`cap-muted kb-doc-total${searchMode ? " is-search" : ""}`}>
+          {totalLabel}
         </span>
       </div>
 

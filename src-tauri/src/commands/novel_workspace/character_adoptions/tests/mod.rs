@@ -46,6 +46,7 @@ fn draft() -> CharacterResearchDraft {
         background: "成长\r经历".into(),
         motivation: "目标\n动机".into(),
         faction: "身份\n组织".into(),
+        faction_binding: None,
         status: "unknown".into(),
         notes: "作者补充\n原文".into(),
         tags: vec!["主角".into()],

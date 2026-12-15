@@ -4,7 +4,8 @@
 //! 仍由父级注入（父级负责 IPC、错误提示与项目切换守卫）。颜色只用语义 Token。
 
 import { type ReactNode, type Ref, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Info, Link2, Loader2, Plus, RefreshCw } from "lucide-react";
+import { Info, Link2, Plus, RefreshCw } from "lucide-react";
+import Spinner from "../components/ui/Spinner";
 
 import DataCard from "../components/ui/DataCard";
 import EmptyState from "../components/ui/EmptyState";
@@ -432,7 +433,7 @@ export default function ProjectTaskLinksPanel({
 
           {pendingLink && (
             <p className="ws-links-feedback" role="status" aria-live="polite">
-              <Loader2 size={12} className="ws-spin" aria-hidden="true" />
+              <Spinner size={12} aria-hidden="true" />
               {pendingLink.action === "add"
                 ? `正在关联「${pendingLink.title}」…`
                 : `正在解除关联「${pendingLink.title}」…`}

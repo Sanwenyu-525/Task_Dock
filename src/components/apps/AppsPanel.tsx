@@ -23,11 +23,8 @@ import {
   type PointerEvent as ReactPointerEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import {
-  AlertTriangle, AppWindow, Code2, FolderOpen, Globe2, Info, LayoutGrid, Loader2,
-  MessageCircle, MoreHorizontal, Music, OctagonX, Pencil, Plus, Power, SquareX,
-  Star, Tag, Trash2, EyeOff, Eye, X, type LucideIcon,
-} from "lucide-react";
+import { AlertTriangle, AppWindow, Code2, FolderOpen, Globe2, Info, LayoutGrid, MessageCircle, MoreHorizontal, Music, OctagonX, Pencil, Plus, Power, SquareX, Star, Tag, Trash2, EyeOff, Eye, X, type LucideIcon } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { useUiStore } from "../../store/useUiStore";
 import { WorkbenchPageDetail, WorkbenchDetailFacts } from "../../workbench/pageDetail";
 import { useNavigationStore, type RefreshOutcome } from "../../store/useNavigationStore";
@@ -49,11 +46,13 @@ import { useFullViewVisible } from "../../hooks/useMainUiVisible";
 import { clearTip, syncTruncatedTip } from "../../lib/nameTip";
 import AppIcon from "../ui/AppIcon";
 import { ConfirmDialog, DropdownMenu, EmptyState } from "../ui";
+import type { DropdownMenuItem } from "../ui";
 import AppPicker from "../navigation/AppPicker";
 import TargetEditForm from "./TargetEditForm";
 import AppsLauncherLayout, { type AppsLauncherArea, type AppsLauncherFilter as AppFilter } from "./AppsLauncherLayout";
 import BrowserWorkspace from "./browser/BrowserWorkspace";
 import { browserItems, browserViewCounts, type BrowserScope } from "./browser/browserModel";
+import { hitRailDropTarget } from "./railDrop";
 import { useLocale } from "../../hooks/useLocale";
 import type { MessageKey } from "../../i18n";
 import "./apps-ui.css";
@@ -75,6 +74,18 @@ const APP_CATEGORIES = new Map<string, { label: MessageKey; icon: LucideIcon }>(
   ["uwp", { label: "apps.category.uwp", icon: AppWindow }],
   ["other", { label: "apps.category.other", icon: Tag }],
 ]);
+
+/**
+ * 后端分类 key → 本地化文案；未知分类原样显示，不吞数据。
+ * 放在模块级是为了让渲染与写入（拖拽 / 菜单）共用同一份映射，
+ * 不必把组件内的 `categoryLabel` 塞进 useCallback 依赖。
+ */
+function categoryLabelFor(tr: (key: MessageKey) => string, category: string): string {
+  const value = category.trim();
+  if (!value) return "";
+  const info = APP_CATEGORIES.get(value);
+  return info ? tr(info.label) : value;
+}
 
 /**
  * 只有名称真的被省略号截断时才给卡片挂 `data-tip`（值为应用名），
@@ -99,8 +110,7 @@ export default function AppsPanel() {
   const categoryLabel = (category: string | null | undefined) => {
     const value = category?.trim();
     if (!value) return "";
-    const categoryInfo = APP_CATEGORIES.get(value);
-    return categoryInfo ? tr(categoryInfo.label) : value;
+    return categoryLabelFor(tr, value);
   };
   const showToast = useUiStore((s) => s.showToast);
   const requestAppConfig = useUiStore((s) => s.requestAppConfig);
@@ -153,6 +163,8 @@ export default function AppsPanel() {
   const [savedOrder, setSavedOrder] = useState<string[] | null>(() => readAppGridOrder());
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropHint, setDropHint] = useState<{ id: string; after: boolean } | null>(null);
+  /** 拖动中悬停到的左栏分类 key：`is-drop-target` 高亮用，松手才写库。 */
+  const [railCategory, setRailCategory] = useState<string | null>(null);
   const appDragRef = useRef<{
     id: string; pointerId: number; x: number; y: number;
     source: HTMLButtonElement; active: boolean;
@@ -419,11 +431,11 @@ export default function AppsPanel() {
   }
 
   /** 写入已成功、界面刷新失败时：保留成功事实 + 刷新失败说明 + 只读重试。 */
-  function notifyRefresh(
+  const notifyRefresh = useCallback((
     successMessage: string,
     outcome: RefreshOutcome,
     retry: () => Promise<RefreshOutcome>,
-  ) {
+  ) => {
     if (outcome === "ok") {
       showToast(successMessage, { kind: "success" });
       return;
@@ -440,7 +452,42 @@ export default function AppsPanel() {
         }),
       },
     });
-  }
+  }, [showToast, tr]);
+
+  /**
+   * 拖到左栏分类 / 菜单「移动到分类」：两条入口共用一处写入。
+   * category 传空串 = 清除分类（后端 `category = COALESCE(?6, category)`，
+   * 只对 null 保留原值，空串会如实写空）。
+   */
+  const assignCategory = useCallback(async (id: string, category: string) => {
+    const target = useNavigationStore.getState().targets.find((entry) => entry.id === id);
+    const name = target?.display_name ?? "";
+    const label = category ? categoryLabelFor(tr, category) : "";
+    if (target && (target.category?.trim() ?? "") === category) {
+      showToast(
+        category
+          ? tr("apps.category.assignSame", { name, category: label })
+          : tr("apps.category.clearSame", { name }),
+        { kind: "info" },
+      );
+      return;
+    }
+    try {
+      await navUpdateTarget(id, { category });
+    } catch (e) {
+      showToast(tr("apps.category.assignFailed", { error: errorMessage(e) }), { kind: "error" });
+      return;
+    }
+    // 分类已写入；刷新失败只影响计数与左侧导航，不能把归入结果说成失败。
+    const outcome = await loadTargets(true);
+    notifyRefresh(
+      category
+        ? tr("apps.category.assigned", { name, category: label })
+        : tr("apps.category.cleared", { name }),
+      outcome,
+      () => loadTargets(true),
+    );
+  }, [loadTargets, notifyRefresh, showToast, tr]);
 
   /** 启动或聚焦：复用后端 Router；只有后端确认成功才刷新「最近使用」。 */
   async function launch(t: NavTarget) {
@@ -669,7 +716,37 @@ export default function AppsPanel() {
   }
 
   /** 次要操作统一走菜单，避免每个网格堆一排按钮。 */
-  function menuItems(t: NavTarget) {
+  function menuItems(t: NavTarget): DropdownMenuItem[] {
+    const currentCategory = t.category?.trim() ?? "";
+    /**
+     * 拖拽是改分类的主路径，但它是纯指针手势：菜单里必须有一条等价入口，
+     * 键盘用户和辅助技术才能做同一件事（与网址卡片「移动到「分区」」同口径：
+     * 平铺 + 当前项 disabled，不做子菜单，避免两处交互样式分叉）。
+     * 分类只列左栏已有的分类 —— 这里不造新分类，避免和扫描来源的 key 冲突。
+     */
+    const categoryMenu: DropdownMenuItem[] =
+      appCategories.length > 0
+        ? [
+            { key: "category-sep", separator: true },
+            ...appCategories.map(({ category }) => ({
+              key: `category-${category}`,
+              label: `移动到分类「${categoryLabel(category)}」`,
+              icon: <Tag size={12} aria-hidden="true" />,
+              disabled: category === currentCategory,
+              onSelect: () => void assignCategory(t.id, category),
+            })),
+            ...(currentCategory
+              ? [
+                  {
+                    key: "category-remove",
+                    label: "清除分类",
+                    icon: <X size={12} aria-hidden="true" />,
+                    onSelect: () => void assignCategory(t.id, ""),
+                  },
+                ]
+              : []),
+          ]
+        : [];
     return [
       ...(t.target_type === "application"
         ? [
@@ -687,6 +764,7 @@ export default function AppsPanel() {
         icon: <Pencil size={12} aria-hidden="true" />,
         onSelect: () => requestEdit(t),
       },
+      ...categoryMenu,
       // 关闭窗口是高频动作，已上卡片操作区（见 renderTile），菜单不再重复。
       // 退出应用 = WM_QUIT 优雅档（等价托盘退出）；结束进程 = 强杀（破坏性，
       // 仅运行中提供且需确认弹窗）。
@@ -724,7 +802,10 @@ export default function AppsPanel() {
   }
 
   // 排序偏好与胶囊共享；本页用指针手势，避开 Windows WebView2 的原生 OLE 拖入。
-  const canManualSort = area !== "websites" && filter === "all" && !query.trim() && !addOpen && fullViewVisible;
+  /** 能拖的判定：只要应用磁贴可见就能拖（拖到左栏分类随时可用）。 */
+  const canDragApp = area !== "websites" && !addOpen && fullViewVisible;
+  /** 能重排的判定：只在「全部」视图、无搜索时开放同格换位（原语义不变）。 */
+  const canManualSort = canDragApp && filter === "all" && !query.trim();
   const commitOrder = useCallback((next: string[]) => {
     if (next.length === 0 || next.every((id, index) => id === fullOrder[index])) return;
     writeAppGridOrder(next);
@@ -734,7 +815,7 @@ export default function AppsPanel() {
   }, [fullOrder, showToast]);
 
   const beginAppDrag = (event: ReactPointerEvent<HTMLButtonElement>, id: string) => {
-    if (!canManualSort || !event.isPrimary || event.button !== 0 || appDragRef.current) return;
+    if (!canDragApp || !event.isPrimary || event.button !== 0 || appDragRef.current) return;
     appDragRef.current = {
       id, pointerId: event.pointerId, x: event.clientX, y: event.clientY,
       source: event.currentTarget, active: false,
@@ -746,11 +827,14 @@ export default function AppsPanel() {
     appDragRef.current = null;
     setDragId(null);
     setDropHint(null);
+    setRailCategory(null);
   }, []);
 
   useEffect(() => {
-    if (!canManualSort) { endAppDrag(); return; }
-    const hitTarget = (event: PointerEvent, drag: NonNullable<typeof appDragRef.current>) => {
+    if (!canDragApp) { endAppDrag(); return; }
+    /** 同格换位落点：只有「全部」视图里才判，其他视图拖动只服务左栏归类。 */
+    const hitTile = (event: PointerEvent, drag: NonNullable<typeof appDragRef.current>) => {
+      if (!canManualSort) return null;
       const grid = drag.source.closest(".apps-grid");
       const tile = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>(".apps-tile[data-grid-id]");
       const id = tile?.dataset.gridId;
@@ -758,6 +842,9 @@ export default function AppsPanel() {
       const bounds = tile.getBoundingClientRect();
       return { id, after: event.clientX > bounds.left + bounds.width / 2 };
     };
+    /** 左栏分类落点：命中层已做类型隔离，这里拿到的只会是分类。 */
+    const hitRail = (event: PointerEvent) =>
+      hitRailDropTarget(event.clientX, event.clientY, "app-category");
     const move = (event: PointerEvent) => {
       const drag = appDragRef.current;
       if (!drag || event.pointerId !== drag.pointerId) return;
@@ -768,15 +855,20 @@ export default function AppsPanel() {
         drag.active = true;
         setDragId(drag.id);
       }
-      const target = hitTarget(event, drag);
+      // 左栏优先：悬在分类上时不再显示网格插入线，避免两个落点同时亮。
+      const rail = hitRail(event);
+      setRailCategory(rail?.category ?? null);
+      const target = rail ? null : hitTile(event, drag);
       setDropHint(previous => previous?.id === target?.id && previous?.after === target?.after ? previous : target);
     };
     const finish = (event: PointerEvent) => {
       const drag = appDragRef.current;
       if (!drag || event.pointerId !== drag.pointerId) return;
-      const target = drag.active ? hitTarget(event, drag) : null;
+      const rail = drag.active ? hitRail(event) : null;
+      const target = drag.active && !rail ? hitTile(event, drag) : null;
       endAppDrag();
-      if (target) commitOrder(moveAppGridId(fullOrder, drag.id, target.id, target.after));
+      if (rail) void assignCategory(drag.id, rail.category);
+      else if (target) commitOrder(moveAppGridId(fullOrder, drag.id, target.id, target.after));
     };
     const cancel = (event: PointerEvent) => {
       if (appDragRef.current?.pointerId === event.pointerId) endAppDrag();
@@ -798,7 +890,7 @@ export default function AppsPanel() {
       window.removeEventListener("blur", endAppDrag);
       window.removeEventListener("keydown", escape);
     };
-  }, [canManualSort, commitOrder, endAppDrag, fullOrder]);
+  }, [assignCategory, canDragApp, canManualSort, commitOrder, endAppDrag, fullOrder]);
 
   useEffect(() => () => { appDragRef.current = null; }, []);
 
@@ -855,7 +947,7 @@ export default function AppsPanel() {
         onClick={() => void closeWindows(t)}
       >
         {closing ? (
-          <Loader2 size={12} className="spin" aria-hidden="true" />
+          <Spinner size={12} aria-hidden="true" />
         ) : (
           <SquareX size={12} aria-hidden="true" />
         )}
@@ -953,7 +1045,7 @@ export default function AppsPanel() {
               </span>
             ) : null}
           </span>
-          {busy && <Loader2 size={13} className="spin" aria-hidden="true" />}
+          {busy && <Spinner size={13} aria-hidden="true" />}
         </button>
         <div className="apps-tile-actions">
           {renderStar(t)}
@@ -1020,7 +1112,7 @@ export default function AppsPanel() {
           <span className="apps-extra-icon" aria-hidden="true"><FolderOpen size={15} /></span>
           <span className="apps-tile-name">{t.display_name}</span>
           <span className="apps-extra-type">{TARGET_TYPE_LABELS[t.target_type]}</span>
-          {busy && <Loader2 size={12} className="spin" aria-hidden="true" />}
+          {busy && <Spinner size={12} aria-hidden="true" />}
         </button>
         {renderStar(t)}
         <DropdownMenu
@@ -1083,7 +1175,7 @@ export default function AppsPanel() {
     </div>
   ) : !targetsLoaded ? (
     <div className="wf-empty-steps" role="status">
-      <Loader2 size={13} className="spin" aria-hidden="true" /> {tr("apps.loading")}
+      <Spinner size={13} aria-hidden="true" /> {tr("apps.loading")}
     </div>
   ) : null;
   const AppHeadingIcon = sceneCategory ? APP_CATEGORIES.get(sceneCategory)?.icon ?? Tag : LayoutGrid;
@@ -1301,7 +1393,7 @@ export default function AppsPanel() {
               onClick={() => void launch(selectedApp)}
             >
               {launchingIds.has(selectedApp.id) ? (
-                <Loader2 size={12} className="spin" aria-hidden="true" />
+                <Spinner size={12} aria-hidden="true" />
               ) : (
                 <Power size={12} aria-hidden="true" />
               )}
@@ -1444,6 +1536,8 @@ export default function AppsPanel() {
               }))}
               selectedCategory={sceneCategory}
               onSelectCategory={selectAppCategory}
+              appDragActive={dragId !== null}
+              appDropCategory={railCategory}
               websiteAllSelected={area === "websites" && browserScope === "all"}
               onSelectWebsites={() => selectWebsiteScope("all")}
               websiteGroups={website.groupNavigation}

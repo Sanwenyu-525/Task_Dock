@@ -8,7 +8,8 @@
 //! - 「更多」面板展示会话信息、真实诊断与结束投屏。
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, ShieldAlert } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
+import Spinner from "../components/ui/Spinner";
 
 import { localizedErrorMessage } from "../i18n/errors";
 import { useLocale } from "../hooks/useLocale";
@@ -184,7 +185,7 @@ export default function ToolbarApp() {
           aria-label={t("projectionToolbar.retry")}
           onClick={reload}
         >
-          <Loader2 size={16} aria-hidden="true" />
+          <Spinner size={16} aria-hidden="true" />
         </button>
       </div>
     );
@@ -193,7 +194,7 @@ export default function ToolbarApp() {
   if (!session) {
     return (
       <div className="projection-loading" role="status">
-        <Loader2 size={16} className="spin" aria-hidden="true" />
+        <Spinner size={16} aria-hidden="true" />
       </div>
     );
   }

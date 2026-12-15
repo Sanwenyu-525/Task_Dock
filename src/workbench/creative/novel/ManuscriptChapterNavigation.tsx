@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { NovelAdjacentStepper } from "./NovelAdjacentStepper";
 import { useEffect, useState, type MouseEvent } from "react";
 import { useOptionalProjectContext } from "../../ProjectContext";
 import type { ManuscriptReturnTarget } from "../types";
@@ -54,7 +54,7 @@ export function ManuscriptCrossModuleActions({
         <button type="button" className="ws-btn" disabled={disabled} onMouseDown={keepEditorFocused} onClick={issueReturn.onReturn}>
           {issueReturn.target.moduleId === "storyPlanning" && "progress" in issueReturn.target
             ? "返回进度对照"
-            : { publish: "返回试读反馈", storyPlanning: "返回大纲节点", review: "返回审校问题", continuity: "返回连续性问题", threads: "返回伏笔与线索", scenePlanning: "返回场景规划", timeline: "返回叙事呈现", characterArcs: "返回弧光节点" }[issueReturn.target.moduleId]}
+            : { publish: "返回试读反馈", storyPlanning: "返回大纲节点", review: "返回审校问题", continuity: "返回连续性问题", threads: "返回伏笔与线索", scenePlanning: "返回场景规划", timeline: "返回叙事呈现", characterArcs: "返回弧光节点", characters: "返回人物档案", worldview: "返回世界观条目" }[issueReturn.target.moduleId]}
         </button>
       )}
       {currentBook && <BookResearchResources projectId={currentBook.id} projectName={currentBook.name}
@@ -75,27 +75,11 @@ export function ManuscriptChapterStepper({
   onSelectChapter,
 }: ManuscriptChapterStepperProps) {
   return (
-    <div className="novel-msx-chapter-nav" role="group" aria-label="章节切换">
-      <button
-        type="button"
-        className="novel-msx-chapter-btn"
-        aria-label="上一章"
-        data-tip={previous ? `上一章：${previous.title}` : "已经是第一章"}
-        disabled={!previous}
-        onClick={() => previous && void onSelectChapter(previous.id)}
-      >
-        <ChevronLeft size={12} aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        className="novel-msx-chapter-btn"
-        aria-label="下一章"
-        data-tip={next ? `下一章：${next.title}` : "已经是最后一章"}
-        disabled={!next}
-        onClick={() => next && void onSelectChapter(next.id)}
-      >
-        <ChevronRight size={12} aria-hidden="true" />
-      </button>
-    </div>
+    <NovelAdjacentStepper
+      previous={previous} next={next} label="章节切换"
+      previousLabel="上一章" nextLabel="下一章"
+      firstHint="已经是第一章" lastHint="已经是最后一章"
+      onSelect={onSelectChapter}
+    />
   );
 }

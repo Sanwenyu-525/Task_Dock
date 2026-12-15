@@ -6,7 +6,8 @@
 //! - 结束投屏来自 `vd_stop`。
 //! 绝不放 Windows 原生窗口已提供的最小化/最大化/关闭。
 
-import { Loader2, Stethoscope } from "lucide-react";
+import { Stethoscope } from "lucide-react";
+import Spinner from "../../../ui/Spinner";
 
 import { useLocale } from "../../../../hooks/useLocale";
 import type { VdSessionStatus } from "../../../../lib/bridge";
@@ -82,7 +83,7 @@ export function ProjectionMoreMenu({
         disabled={diagBusy}
       >
         {diagBusy ? (
-          <Loader2 size={14} className="spin" aria-hidden="true" />
+          <Spinner size={14} aria-hidden="true" />
         ) : (
           <Stethoscope size={14} aria-hidden="true" />
         )}

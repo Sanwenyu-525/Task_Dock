@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { useLocale } from "../../hooks/useLocale";
 import { useUiStore } from "../../store/useUiStore";
 import {
@@ -234,7 +235,7 @@ export default function DiagnosticsLogsSection() {
             aria-label={t("settings.diagnosticsLogs.action.refresh")}
             data-tip={t("settings.diagnosticsLogs.action.refresh")}
           >
-            <RefreshCw size={12} className={busy === "load" ? "spin" : undefined} aria-hidden="true" />
+            {busy === "load" ? <Spinner size={12} /> : <RefreshCw size={12} />}
           </button>
         </div>
       </div>

@@ -5,7 +5,8 @@
 
 import { useEffect, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { Image as ImageIcon, Loader2, ShieldAlert } from "lucide-react";
+import { Image as ImageIcon, ShieldAlert } from "lucide-react";
+import Spinner from "../../ui/Spinner";
 
 import type { VdScreenshot, VdSession } from "../../../lib/bridge";
 import { Dialog } from "../../ui";
@@ -59,7 +60,7 @@ export default function ScreenshotPreview({
               loadFailed ? t("virtualDisplay.screenshot.unreadable") : undefined
             }
           >
-            {busy ? <Loader2 size={12} className="spin" /> : <ImageIcon size={12} />}
+            {busy ? <Spinner size={12} /> : <ImageIcon size={12} />}
             {t("virtualDisplay.screenshot.saveShelf")}
           </button>
           <button
@@ -102,7 +103,7 @@ export default function ScreenshotPreview({
         )}
         {!loaded && !loadFailed ? (
           <span className="vd-shot-loading" role="status">
-            <Loader2 size={14} className="spin" aria-hidden="true" />
+            <Spinner size={14} aria-hidden="true" />
             {t("virtualDisplay.screenshot.loading")}
           </span>
         ) : null}

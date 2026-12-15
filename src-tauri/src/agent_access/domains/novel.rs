@@ -40,7 +40,8 @@ pub use objects::{
 };
 mod structure;
 pub use structure::{
-    get_volume, list_volumes, save_chapter, save_volume, SaveChapterInput, SaveVolumeInput,
+    get_volume, list_volumes, save_chapter, save_chapter_goal, save_volume, SaveChapterGoalInput,
+    SaveChapterInput, SaveVolumeInput,
 };
 mod overview;
 pub use overview::{overview_stats, save_goal, SaveGoalInput};
@@ -100,7 +101,7 @@ pub use chapter_reads::{
 };
 
 mod queries;
-pub use queries::{list_characters, list_refs, list_worldview};
+pub use queries::{list_characters, list_characters_filtered, list_refs, list_worldview};
 
 /// 正文更新（REST / 独立调用）：入口已持有守卫，本函数负责唯一业务事务。
 pub fn update_chapter_content_with_guard(
@@ -329,6 +330,5 @@ pub use entity_deletion::*;
 
 mod projections;
 pub use projections::*;
-
 pub(crate) mod source_operations;
 pub(crate) mod source_access;

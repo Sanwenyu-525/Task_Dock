@@ -13,9 +13,9 @@ import {
   Check,
   ChevronDown,
   Info,
-  Loader2,
   X,
 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { useLocale } from "../../hooks/useLocale";
 
 export type DragStatusTone = "busy" | "success" | "warn" | "error" | "info";
@@ -35,12 +35,13 @@ export interface DragStatusNoticeProps {
 }
 
 const TONE_ICON = {
-  busy: Loader2,
   success: Check,
   warn: AlertTriangle,
   error: AlertTriangle,
   info: Info,
 } as const;
+
+type NoticeIconTone = Exclude<DragStatusTone, "busy">;
 
 export default function DragStatusNotice({
   tone,
@@ -54,7 +55,7 @@ export default function DragStatusNotice({
   const { t } = useLocale();
   const [expanded, setExpanded] = useState(false);
   const detailId = useId();
-  const Icon = TONE_ICON[tone];
+  const Icon = TONE_ICON[tone as NoticeIconTone];
   const canExpand = Boolean(detail);
 
   return (
@@ -64,11 +65,11 @@ export default function DragStatusNotice({
       data-drag-notice={tone}
     >
       <span className="cap-drop-notice-icon" aria-hidden="true">
-        <Icon
-          size={14}
-          strokeWidth={2.2}
-          className={tone === "busy" ? "spin" : undefined}
-        />
+        {tone === "busy" ? (
+          <Spinner size={14} />
+        ) : (
+          <Icon size={14} strokeWidth={2.2} />
+        )}
       </span>
       <div className="cap-drop-notice-body">
         <div className="cap-drop-notice-line">

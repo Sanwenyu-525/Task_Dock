@@ -1,4 +1,5 @@
 import { creativeInvoke } from "../ipc";
+import { characterFactionBinding } from "./characterFactionBinding";
 import type { NoteExcerptSelection } from "./NovelNoteExcerpt";
 import type { CharacterDraft, NovelCharacter } from "./types";
 
@@ -36,8 +37,9 @@ export function novelCharacterSaveWithAdoptions(
   projectId: string, characterId: string | null, expectedRevision: number,
   draft: CharacterDraft, adoptions: CharacterAdoptionInput[],
 ) {
+  const { factionEntryId: _factionEntryId, factionEntryName: _factionEntryName, ...fields } = draft;
   return creativeInvoke<{ character: NovelCharacter }>("novel_character_save_with_adoptions", {
-    projectId, characterId, expectedRevision, draft, adoptions,
+    projectId, characterId, expectedRevision, draft: { ...fields, ...characterFactionBinding(draft) }, adoptions,
   });
 }
 

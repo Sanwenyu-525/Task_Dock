@@ -8,7 +8,8 @@
 //! - 列表紧凑可滚动、支持筛选与键盘上下导航，复用设置页既有卡片与 Token。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Loader2, Play, Square } from "lucide-react";
+import { Check, Play, Square } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { Select } from "../ui";
 import {
   getAudioService,
@@ -294,7 +295,7 @@ export default function VoicePicker({
             >
               {preview?.id === AUTO_VOICE_ROW ? (
                 preview.stage === "synthesizing" ? (
-                  <Loader2 size={12} className="spin" aria-hidden />
+                  <Spinner size={12} aria-hidden />
                 ) : (
                   <Square size={11} aria-hidden />
                 )
@@ -367,7 +368,7 @@ export default function VoicePicker({
                 >
                   {previewing ? (
                     preview.stage === "synthesizing" ? (
-                      <Loader2 size={12} className="spin" aria-hidden />
+                      <Spinner size={12} aria-hidden />
                     ) : (
                       <Square size={11} aria-hidden />
                     )

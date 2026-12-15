@@ -70,6 +70,10 @@ const PREVIEW_INTERACTIVE = new Set([
   "PageHeader",
   "CollapsibleSection",
   "ExpandableSideNavigation",
+  "GroupBoardCard",
+  "GroupBoardSunken",
+  "InlineDisclosure",
+  "TextNavigationButton",
 ]);
 
 const PREVIEW_DISPLAY = new Set([
@@ -77,6 +81,9 @@ const PREVIEW_DISPLAY = new Set([
   "WorkspaceState",
   "WorkspacePanel",
   "DataCard",
+  "Spinner",
+  "LoadingState",
+  "WebsiteFavicon",
   "AgentIcon",
   "PointerClickIcon",
   "HomeChartIcon",

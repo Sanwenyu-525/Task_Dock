@@ -9,21 +9,8 @@
 //! 键盘与按钮都走同一组动作入口，同一动作不允许出现第二套实现。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  FolderInput,
-  Lightbulb,
-  Link2,
-  ListPlus,
-  Loader2,
-  SkipForward,
-  SquareCheck,
-  StickyNote,
-  X,
-} from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, FolderInput, Lightbulb, Link2, ListPlus, SkipForward, SquareCheck, StickyNote, X } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { useNotesStore } from "../../store/useNotesStore";
 import { useUiStore } from "../../store/useUiStore";
 import { useLocale } from "../../hooks/useLocale";
@@ -374,7 +361,7 @@ export default function CaptureFocusPane({
 
       {loading ? (
         <div className="capture-focus-empty">
-          <Loader2 size={16} className="notes-spin" /> {t("capture.focus.loading")}
+          <Spinner size={16} /> {t("capture.focus.loading")}
         </div>
       ) : error && !current ? (
         <div className="capture-focus-empty">
@@ -385,7 +372,7 @@ export default function CaptureFocusPane({
         </div>
       ) : !current && loadingMore ? (
         <div className="capture-focus-empty">
-          <Loader2 size={16} className="notes-spin" /> {t("capture.focus.loadingMore")}
+          <Spinner size={16} /> {t("capture.focus.loadingMore")}
         </div>
       ) : completed || !current ? (
         <div className="capture-focus-empty">

@@ -2,7 +2,8 @@
 //! 复制/搜索历史/设为标题操作、空结果与不可用/失败提示。面板状态由主组件持有，
 //! 本分区只按 ocr 状态渲染，识别请求与取消由主组件的动作分发负责。
 
-import { Copy, Loader2, Pencil, ScanText, Search } from "lucide-react";
+import { Copy, Pencil, ScanText, Search } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { ocrSearchKeyword, type OcrView } from "./ClipboardItemDetail.helpers";
 
 interface OcrSectionProps {
@@ -35,7 +36,7 @@ export default function OcrSection({
             data-tip="使用本机 Windows 文字识别，离线执行，不上传图片"
           >
             {ocr.kind === "running" ? (
-              <Loader2 size={11} className="spin" aria-hidden="true" />
+              <Spinner size={11} aria-hidden="true" />
             ) : (
               <ScanText size={11} aria-hidden="true" />
             )}

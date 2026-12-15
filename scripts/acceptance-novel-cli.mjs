@@ -45,10 +45,11 @@ const { values } = parseArgs({ options: {
   "brief-adoptions-only": { type: "boolean" },
   "character-adoptions-only": { type: "boolean" }, "chapter-research-only": { type: "boolean" },
   "object-research-only": { type: "boolean" },
-  "beta-read-flow-only": { type: "boolean" }, help: { type: "boolean" },
+  "beta-read-flow-only": { type: "boolean" }, "faction-membership-only": { type: "boolean" }, help: { type: "boolean" },
 } });
 if (values.help) {
   console.log("--lifecycle-only 在同一隔离项目贯通企划、场景、正文、审校、试读和最终交付，需独立 --cli。");
+  console.log("--faction-membership-only 用独立 CLI 和桌面验证势力绑定、改名、同名、解除、重开和删除。");
   console.log("--project-resources-only 核对项目设置与正文的关联资料原文、续写位置、重开回查及解除关联。只使用桌面，允许省略 --cli。");
   console.log("node scripts/acceptance-novel-cli.mjs [--cli <taskdock.exe>] --gui <Dev exe> --origin http://localhost:1422 [--authoring-only | --export-only | --export-desktop-only | --notes-only | --candidate-only | --daily-writing-only | --overview-layout-only | --revision-flow-only | --review-flow-only | --continuity-flow-only | --beta-read-flow-only]");
   console.log("--candidate-only、--daily-writing-only、--overview-layout-only、--revision-flow-only、--review-flow-only、--continuity-flow-only 和 --beta-read-flow-only 只使用桌面，允许省略 --cli。");
@@ -71,8 +72,11 @@ if (values.help) {
 await import("./acceptance/isolated-desktop-entry.mjs");
 assert(process.platform === "win32", "需要 Windows Tauri Dev 与 WebView2");
 const desktopOnlyModes = ["candidate-only", "project-resources-only", "daily-writing-only", "overview-layout-only", "revision-flow-only", "review-flow-only", "review-workflow-only", "continuity-flow-only", "continuity-observations-only", "continuity-review-only", "continuity-objects-only", "selected-export-only", "beta-read-flow-only", "brief-adoptions-only", "character-adoptions-only", "chapter-research-only", "object-research-only", "writing-activity-only", "file-research-only", "graph-location-only"];
-assert(!values["graph-location-only"] || !Object.entries(values).some(([mode, enabled]) =>
-  enabled && mode.endsWith("-only") && mode !== "graph-location-only"), "--graph-location-only 必须单独选择");
+for (const special of ["graph-location-only", "faction-membership-only"]) {
+  assert(!values[special] || !Object.entries(values).some(([mode, enabled]) =>
+    enabled && mode.endsWith("-only") && mode !== special), `--${special} 必须单独选择`);
+}
+assert(!values["faction-membership-only"] || values.cli, "势力归属验收需要 --cli 指定独立 CLI 程序");
 assert(!(values.cli && values["embedded-cli"]), "--cli 和 --embedded-cli 只能选一个");
 assert(values.gui && values.origin && (values.cli || values["embedded-cli"] || desktopOnlyModes.some((mode) => values[mode])), "必须指定 Dev 二进制与前端 origin；此模式还需要 CLI 入口");
 const origin = new URL(values.origin);
@@ -439,6 +443,12 @@ async function verifyWorkspace() {
     evidence.projectId = project.id;
     workspace = await openWorkspace(dev, project.id);
     return verifyNovelLifecycle({ workspace, check, until, visible, readDb, runDir, restartWorkspace, cli, projectId: project.id });
+  }
+  if (values["faction-membership-only"]) {
+    const { verifyFactionMembership } = await import("./acceptance/novel-faction-membership.mjs");
+    return verifyFactionMembership({ cli, evidence, runDir, check, visible, until, getPage: () => workspace,
+      openProject: async id => { workspace = await openWorkspace(dev, id); },
+      restart: () => restartWorkspace({ graceful: true, projectId: evidence.projectId }), read: readAll });
   }
   if (values["graph-location-only"]) return runGraphLocation({ dev, evidence, runDir, digest, check, visible, until, button,
     read: readAll, getWorkspace: () => workspace, openProject: async id => { workspace = await openWorkspace(dev, id); },

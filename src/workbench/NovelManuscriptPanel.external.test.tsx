@@ -20,6 +20,7 @@ const novelContextApi = vi.hoisted(() => ({
 }));
 vi.mock("../lib/bridge", () => api);
 vi.mock("./creative/novel/ipc", () => novelContextApi);
+vi.mock("./creative/novel/manuscriptRecoveryIpc", async () => (await import("./creative/novel/manuscriptRecovery.testFixtures")).emptyManuscriptRecoveryApi);
 import NovelManuscriptPanel from "./NovelManuscriptPanel";
 import { useAgentOperationsStore } from "../store/useAgentOperationsStore";
 import type { AgentOperation } from "../lib/bridge";
@@ -33,6 +34,7 @@ const volume = {
 };
 
 const chapter = {
+  contentSha256: "sha-initial",
   id: "c1",
   projectId: "p1",
   volumeId: "v1",

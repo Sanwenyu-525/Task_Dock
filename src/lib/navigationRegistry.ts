@@ -116,8 +116,11 @@ export interface NavEntry {
   badge?: NavBadge;
   /** 胶囊分类身份（仅胶囊入口）：决定该入口打开哪个轻量面板。 */
   capsuleCategory?: CapsuleCategory;
-  /** 胶囊肩部直接入口：不打开轻量面板，直接打开独立专业窗口（如工作空间）。 */
-  directCapsule?: boolean;
+  /**
+   * 胶囊折叠态短名（≤4 字）。折叠态只剩 56px 厚的翼片可画，气泡横跨方向
+   * 就是文案宽度，5 字以上会被 `SetWindowRgn` 裁掉两侧；展开态仍用完整名。
+   */
+  capsuleShortLabelKey?: MessageKey;
   /**
    * 仅工作台窗口（workspace）可见：主窗口完整面板不渲染该入口（主面板待退役，
    * 新页面只接入唯一工作台宿主）。navVisibility 配置仍按 ID 保留用户选择。
@@ -157,31 +160,40 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     surfaces: ["left", "capsule"],
     labelKey: "nav.workspace",
     label: "工作空间",
+    // 折叠态翼片 56px：4 字「工作空间」贴满会被裁，短名「空间」保守留白。
+    capsuleShortLabelKey: "capsule.category.workspaceShort",
     icon: FolderKanban,
     tabs: ["workspace"],
     group: "core",
-    directCapsule: true,
+    // 2026-12-14：工作空间同样是胶囊面板（`WorkspaceLite`），不再是「点了就开窗口」。
+    capsuleCategory: "workspace",
     defaults: {
       left: { order: 0.6, visible: true },
-      capsule: { order: 7, visible: true },
+      // 槽位上限 7，默认六个分类 + 手机互传已占满；工作空间默认不上轨，
+      // 需要的人在设置 › 导航里打开（或从「更多」进）。
+      capsule: { order: 8, visible: false },
     },
   },
   {
     // 文件工作区（多目录分栏文件浏览器）：完整面板独立页面，不占 Ctrl+数字；
-    // 与「资源管理」（系统运行资源监控）完全无关，不提供胶囊入口。
-    // 仅接入统一工作台（U0 唯一宿主），主窗口完整面板不渲染。
+    // 与「资源管理」（系统运行资源监控）完全无关。
+    // 2026-12-14 路线 C：接入胶囊作为**页面槽位**（36px，与分类 tab 混排），
+    // 点击直达 `/files` 页面，不展开面板。
     id: "files",
     kind: "page",
     workbenchOnly: true,
-    surfaces: ["left"],
+    surfaces: ["left", "capsule"],
     labelKey: "nav.files",
     label: "文件工作区",
     icon: FolderOpen,
     tabs: ["files"],
     group: "core",
+    // 2026-12-14：文件工作区从「肩部直达」改为**分类面板**（`FilesLite`）——
+    // 点一下就跳走会打断胶囊的「随手看一眼」；面板里给收藏/最近目录与完整页出口。
+    capsuleCategory: "files",
     defaults: {
       left: { order: 0.7, visible: true },
-      capsule: { order: 0, visible: false },
+      capsule: { order: 7.2, visible: true },
     },
   },
   {
@@ -323,16 +335,20 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   {
     id: "mobile",
     kind: "visual",
-    surfaces: ["left"],
+    // 2026-12-14：手机互传也是胶囊面板（`MobileLite`），不再直达页面。
+    surfaces: ["left", "capsule"],
     labelKey: "nav.mobile",
     label: "手机互传",
+    // 4 字折叠态刚好贴满 56px 翼片，仍按短名「手机」保守留白。
+    capsuleShortLabelKey: "capsule.page.mobileShort",
     icon: Smartphone,
     tabs: ["mobile"],
     group: "capture",
+    capsuleCategory: "mobile",
     defaults: {
       // 放在剪贴板之后、收集与暂存之前：都是「内容进出」类操作。
       left: { order: 6.5, visible: true },
-      capsule: { order: 0, visible: false },
+      capsule: { order: 7.4, visible: true },
     },
   },
   {

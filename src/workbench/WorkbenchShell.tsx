@@ -59,6 +59,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PanelRight,
+  PenLine,
   Plus,
   RotateCcw,
   RefreshCw,
@@ -77,6 +78,7 @@ import Toast from "../components/Toast";
 import TooltipLayer from "../components/ui/TooltipLayer";
 import WindowResizeGrips from "../components/WindowResizeGrips";
 import { ConfirmDialog, Dialog, DropdownMenu, HomeChartIcon, Select } from "../components/ui";
+import Spinner from "../components/ui/Spinner";
 import type { DropdownMenuItem } from "../components/ui/DropdownMenu";
 import ClipboardDrawer from "../components/clipboard/ClipboardDrawer";
 import { WIDGET_SOURCES } from "../components/widgets/liveSources";
@@ -91,6 +93,8 @@ import WorkbenchContextPane from "./WorkbenchContextPane";
 import WorkbenchThemeMenu from "./WorkbenchThemeMenu";
 import WorkbenchPresetMenu from "./WorkbenchPresetMenu";
 import WorkbenchPinButton from "./WorkbenchPinButton";
+import WorkbenchSeeThroughButton from "./WorkbenchSeeThroughButton";
+import { useSeeThroughDocument } from "./useWorkbenchSeeThrough";
 import WorkbenchToolbarMore from "./WorkbenchToolbarMore";
 import WorkbenchWindowControls from "./WorkbenchWindowControls";
 import { buildWorkbenchNavSections, navGroupDragStyle } from "./workbenchNavSections";
@@ -101,6 +105,7 @@ import { useLocale } from "../hooks/useLocale";
 import { useNavDragSort } from "../hooks/useNavDragSort";
 import { useNavOrderDraft } from "../hooks/useNavOrderDraft";
 import { useProjectOperationRefresh } from "../hooks/useProjectOperationRefresh";
+import { useQuickRecord } from "../hooks/useQuickRecord";
 import { useTasksStore } from "../store/useTasksStore";
 import { useWidgetsStore } from "../store/useWidgetsStore";
 import { connectWidgetManagement } from "../lib/widgets/managementSync";
@@ -398,6 +403,9 @@ function toStatusDisks(disks: ResourceSnapshot["disks"]): StatusDiskRow[] {
 export default function WorkbenchShell() {
   useEffect(() => connectWidgetManagement("workspace", useWidgetsStore), []);
   const { t } = useLocale();
+  // 透视的唯一 DOM 写入点（`html[data-see-through]`）：挂在 shell 顶层而不是按钮里，
+  // 顶栏被「更多工具」收纳时状态仍一致。细节见 useWorkbenchSeeThrough。
+  useSeeThroughDocument();
   const settingsReady = useWorkbenchLayoutReady();
   const settingsError = useSettingsStore((s) => s.loadError);
   const loadSettings = useSettingsStore((s) => s.load);
@@ -417,6 +425,8 @@ export default function WorkbenchShell() {
     return () => { disposed = true; stop?.(); };
   }, []);
   const showToast = useUiStore((s) => s.showToast);
+  /** 快速记录：与「收集与暂存」页同一入口，只是把独立捕获窗口叫到前台。 */
+  const { openQuickRecord } = useQuickRecord((message) => showToast(message, { kind: "warning" }));
 
   const stats = useTasksStore((s) => s.stats);
   const actionFeed = useActionsStore((s) => s.feed);
@@ -3258,7 +3268,9 @@ export default function WorkbenchShell() {
             </div>
             <DropdownMenu
               menuLabel={t("workbench.createAria")}
-              placement="bottom-end"
+              /* 快速创建按钮位于顶栏中段（窄窗只留「+」图标），菜单按触发器水平居中，
+                 不用右缘对齐：右对齐会让菜单整块挂到按钮左侧，看起来像错位。 */
+              placement="bottom"
               trigger={({ ref, expanded, onClick, onKeyDown }) => (
                 <button
                   ref={ref}
@@ -3274,6 +3286,8 @@ export default function WorkbenchShell() {
                   <span>{t("workbench.create")}</span>
                 </button>
               )}
+              /* 菜单只放「新建」类动作：跳转到模块页不是创建，入口应留在左侧导航。
+                 快速记录与「收集与暂存」页同一个入口，打开的是独立捕获窗口。 */
               items={[
                 {
                   key: "new-task",
@@ -3289,6 +3303,12 @@ export default function WorkbenchShell() {
                   label: t("workbench.createProject"),
                   icon: <Plus size={14} />,
                   onSelect: openCreateProject,
+                },
+                {
+                  key: "quick-record",
+                  label: t("workbench.quickRecord"),
+                  icon: <PenLine size={14} />,
+                  onSelect: () => { void openQuickRecord(); },
                 },
                 {
                   key: "collect",
@@ -3341,6 +3361,8 @@ export default function WorkbenchShell() {
                   `visual_preset`；工作台圆角随预设变化由 windowFrame 重算。 */}
               <WorkbenchPresetMenu />
               <WorkbenchPinButton />
+              {/* 透视：单击整窗半透明，箭头选三档（与置顶同一件事的正反面）。 */}
+              <WorkbenchSeeThroughButton />
             </div>
             <WorkbenchToolbarMore />
           </div>
@@ -3458,7 +3480,6 @@ export default function WorkbenchShell() {
               id="files"
               feature="page:files"
               active={route === "files"}
-              loadingText={`${t("nav.loading")}: ${t("nav.files")}`}
             >
               {(Panel) => <Panel project={selected} />}
             </RouteSlot>
@@ -3663,11 +3684,7 @@ export default function WorkbenchShell() {
                 disabled={statusDiskLoading}
                 onClick={() => void reloadStatusDisks(true)}
               >
-                <RefreshCw
-                  size={11}
-                  className={statusDiskLoading ? "spin" : undefined}
-                  aria-hidden="true"
-                />
+                {statusDiskLoading ? <Spinner size={11} /> : <RefreshCw size={11} />}
               </button>
             </span>
           )}

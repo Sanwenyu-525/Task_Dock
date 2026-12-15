@@ -3,10 +3,19 @@
 
 use std::{fs, net::TcpListener, sync::Arc, time::Duration};
 use task_dock_lib::{agents::shutdown_signal, db::Db, mobile_sync};
+use tauri::test::{mock_builder, mock_context, noop_assets};
 
 #[path = "support/mobile_tls_containers.rs"]
 mod containers;
 use containers::owned_containers;
+
+/// 主管现在要 AppHandle 才能把投屏帧推给前端，这里用 MockRuntime 顶替。
+/// 主管只打日志/推事件，不碰窗口，MockRuntime 足够；真 WebView 投屏仍属真机验收。
+fn mock_app() -> tauri::App<tauri::test::MockRuntime> {
+    mock_builder()
+        .build(mock_context(noop_assets()))
+        .expect("mock app")
+}
 
 #[test]
 fn application_shutdown_releases_tls_without_dropping_managed_state() {
@@ -26,7 +35,8 @@ fn application_shutdown_releases_tls_without_dropping_managed_state() {
     // 用生产加载路径预热身份，避免把首次 RSA 生成耗时当作主管停止超时。
     let identity = mobile_sync::tls::load_or_create(&root).unwrap();
     state.set_tls_identity(identity);
-    mobile_sync::spawn_supervisor(db.clone(), state.clone());
+    let app = mock_app();
+    mobile_sync::spawn_supervisor(app.handle().clone(), db.clone(), state.clone());
     tauri::async_runtime::block_on(async {
         tokio::time::timeout(Duration::from_secs(10), async {
             loop {

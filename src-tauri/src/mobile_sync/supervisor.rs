@@ -1,7 +1,11 @@
 //! 移动服务主管的任务所有权与退出收尾。
 use super::*;
 
-pub fn spawn_supervisor(db: Arc<Db>, state: MobileSyncState) {
+pub fn spawn_supervisor<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    db: Arc<Db>,
+    state: MobileSyncState,
+) {
     let mut task = state
         .supervisor
         .lock()
@@ -9,6 +13,8 @@ pub fn spawn_supervisor(db: Arc<Db>, state: MobileSyncState) {
     if task.is_some() {
         return;
     }
+    // 投屏事件（帧/状态）要推给前端，先把 AppHandle 挂到投屏状态上。
+    state.cast_state().attach_app(app);
     let worker_state = state.clone();
     *task = Some(tauri::async_runtime::spawn(async move {
         run_supervisor(db, worker_state).await;
@@ -99,7 +105,16 @@ pub(crate) async fn run_supervisor(db: Arc<Db>, state: MobileSyncState) {
                     "手机接入监听 0.0.0.0:{}（TLS-only，仅局域网，需用户开启）",
                     port
                 );
+                // 投屏监听与手机接入同生共死：主监听退出（关服务/换端口/应用退出）
+                // 时一起 abort，避免留下一个还开着但没人管的端口。
+                let cast_state = state.cast_state();
+                let cast_tls = tls.clone();
+                let cast_handle = tokio::spawn(async move {
+                    cast::serve(port, cast_state, cast_tls).await;
+                });
                 server::serve(listener, db.clone(), state.clone(), port, tls.clone()).await;
+                cast_handle.abort();
+                state.cast_state().set_stopped(None);
                 state.set_stopped();
             }
             Err(e) => {

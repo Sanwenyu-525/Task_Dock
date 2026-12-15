@@ -7,16 +7,8 @@
 //! - 宽/中/窄窗口分别使用双栏、窄双栏、单栏，不引入页面级固定宽度。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  AlertCircle,
-  Loader2,
-  Pencil,
-  Plus,
-  ReceiptText,
-  ShoppingBasket,
-  Trash2,
-  X,
-} from "lucide-react";
+import { AlertCircle, Pencil, Plus, ReceiptText, ShoppingBasket, Trash2, X } from "lucide-react";
+import Spinner from "../ui/Spinner";
 
 import {
   lifeDocumentLinkCreate,
@@ -967,7 +959,7 @@ export default function LifePanel() {
                     </>
                   ) : (
                     <div className="life-loading">
-                      <Loader2 size={14} className="spin" aria-hidden="true" /> 加载中…
+                      <Spinner size={14} aria-hidden="true" /> 加载中…
                     </div>
                   )}
                 </div>
@@ -984,7 +976,7 @@ export default function LifePanel() {
                     </div>
                   ) : itemsLoading ? (
                     <div className="life-loading" role="status">
-                      <Loader2 size={14} className="spin" aria-hidden="true" /> 正在读取商品…
+                      <Spinner size={14} aria-hidden="true" /> 正在读取商品…
                     </div>
                   ) : items.length === 0 ? (
                     <EmptyState size="sm" title={activeQuery ? "没有找到匹配的商品" : "还没有商品记录"}
@@ -1030,7 +1022,7 @@ export default function LifePanel() {
         footer={
           <>
             <button type="button" className="btn sm primary" disabled={saving} onClick={() => void savePurchase()}>
-              {saving ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
+              {saving ? <Spinner size={13} aria-hidden="true" /> : null}
               保存
             </button>
             <button type="button" className="btn sm" disabled={saving} onClick={() => setForm(null)}>
@@ -1176,7 +1168,7 @@ export default function LifePanel() {
         footer={
           <>
             <button type="button" className="btn sm primary" disabled={linking || receiptChoicesLoading || !shelfChoiceId} onClick={() => void saveLink()}>
-              {linking ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
+              {linking ? <Spinner size={13} aria-hidden="true" /> : null}
               关联
             </button>
             <button type="button" className="btn sm" disabled={linking} onClick={() => setLinkDialogOpen(false)}>
@@ -1235,7 +1227,7 @@ export default function LifePanel() {
 
       {previewBusy && (
         <div className="life-preview-busy" role="status">
-          <Loader2 size={14} className="spin" aria-hidden="true" /> 正在打开票据…
+          <Spinner size={14} aria-hidden="true" /> 正在打开票据…
         </div>
       )}
       {previewShelf && (

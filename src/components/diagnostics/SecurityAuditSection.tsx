@@ -19,6 +19,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { ConfirmDialog, Select } from "../ui";
+import Spinner from "../ui/Spinner";
 import { errorMessage } from "../../lib/errors";
 import { useLocale } from "../../hooks/useLocale";
 import { useUiStore } from "../../store/useUiStore";
@@ -287,7 +288,7 @@ export default function SecurityAuditSection({ verbose }: SecurityAuditSectionPr
           aria-label={t("diagnosticsCenter.action.refresh")}
           data-tip={t("diagnosticsCenter.action.refresh")}
         >
-          <RefreshCw size={12} className={loading ? "spin" : undefined} aria-hidden="true" />
+          {loading ? <Spinner size={12} /> : <RefreshCw size={12} />}
           <span>{t("diagnosticsCenter.action.refresh")}</span>
         </button>
         <button

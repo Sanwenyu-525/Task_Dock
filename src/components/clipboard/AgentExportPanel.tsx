@@ -9,8 +9,9 @@
 //! 拆分说明：纯计算见 AgentExportPanel.compute.ts；导出结果卡片见 AgentExportPanel.ResultCard.tsx；
 //! 状态与异步生命周期见 AgentExportPanel.useExport.ts；Agent 兼容信息区块见 AgentExportPanel.CompatSection.tsx。
 
-import { AlertCircle, FolderOutput, RefreshCw } from "lucide-react";
+import { AlertCircle, FolderOutput } from "lucide-react";
 import AgentIcon from "../ui/AgentIcon";
+import Spinner from "../ui/Spinner";
 import CollapsibleSection from "../ui/CollapsibleSection";
 import { ConfirmDialog } from "../ui/Dialog";
 import AgentExportCompatSection from "./AgentExportPanel.CompatSection";
@@ -92,7 +93,7 @@ export default function AgentExportPanel({
             aria-busy={previewing || busy}
           >
             {previewing || busy ? (
-              <RefreshCw size={12} className="spin" aria-hidden="true" />
+              <Spinner size={12} />
             ) : (
               <FolderOutput size={12} aria-hidden="true" />
             )}{" "}

@@ -12,7 +12,7 @@ import {
 } from "./writingActivityIpc";
 
 const OPERATION_KINDS = ["novel.writing_activity", "novel.chapter"];
-type LoadedActivity = WritingActivitySnapshot & { todayDay?: WritingActivityDay };
+type LoadedActivity = WritingActivitySnapshot & { todayDay?: WritingActivityDay; todayError?: string };
 
 /** 只发布当前月份的最新请求；写入只由明确的用户操作触发，不自动重试。 */
 export function useWritingActivity(projectId: string, archived: boolean, blocked: boolean) {
@@ -35,12 +35,21 @@ export function useWritingActivity(projectId: string, archived: boolean, blocked
       if (!snapshot || !Array.isArray(snapshot.days)) throw new Error("写作活动返回为空，请重试");
       if (token !== request.current) return;
       const todayMonth = snapshot.today.slice(0, 7);
-      const today = snapshot.month === todayMonth
-        ? snapshot
-        : await novelWritingActivityGet(projectId, todayMonth);
-      if (token === request.current) {
-        setData({ ...snapshot, todayDay: today.days.find((day) => day.date === snapshot.today) });
+      let todayDay: WritingActivityDay | undefined;
+      let todayError: string | undefined;
+      try {
+        const today = snapshot.month === todayMonth
+          ? snapshot
+          : await novelWritingActivityGet(projectId, todayMonth);
+        if (!Array.isArray(today?.days) || today.month !== todayMonth || today.today !== snapshot.today) {
+          throw new Error("今日写作统计返回不完整，请刷新核对。");
+        }
+        todayDay = today.days.find((day) => day.date === snapshot.today);
+      } catch (error) {
+        // 历史月份已成功读取；今日补查失败只影响今日统计。
+        todayError = errorText(error);
       }
+      if (token === request.current) setData({ ...snapshot, todayDay, todayError });
     } catch (error) {
       if (token === request.current) setLoadError(errorText(error));
     } finally {

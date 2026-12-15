@@ -1,0 +1,563 @@
+    Blocking waiting for file lock on artifact directory
+   Compiling task-dock v0.5.0 (D:\Develop\task_dock\src-tauri)
+warning: unused import: `list_projects_impl`
+  --> src\agent_access\projection.rs:14:75
+   |
+14 | use crate::commands::planning::{list_features_impl, list_milestones_impl, list_projects_impl};
+   |                                                                           ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `load_project_tx`
+  --> src\agent_access\service.rs:19:5
+   |
+19 |     load_project_tx, PlanningActivity, PlanningFeature, PlanningMilestone, PlanningProject,
+   |     ^^^^^^^^^^^^^^^
+
+warning: unused import: `toggle_task_inner`
+  --> src\agent_access\service.rs:26:67
+   |
+26 |     create_task_tx, get_task, get_task_in_conn, list_tasks_inner, toggle_task_inner,
+   |                                                                   ^^^^^^^^^^^^^^^^^
+
+warning: unused import: `Mutex`
+ --> src\agent_access\tests_domain.rs:3:22
+  |
+3 | use std::sync::{Arc, Mutex};
+  |                      ^^^^^
+
+warning: unused import: `Datelike`
+  --> src\command_phrases.rs:10:24
+   |
+10 | use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone, Utc};
+   |                        ^^^^^^^^
+
+warning: unused doc comment
+   --> src\commands\file_workspace.rs:462:1
+    |
+462 |   /// `ShellExecuteW(open, OpenWith.exe, path)`：由 shell 激活原生「选取应用」窗口。
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+463 |   #[link(name = "shell32")]
+464 | / extern "system" {
+465 | |     fn ShellExecuteW(
+466 | |         hwnd: isize,
+467 | |         verb: *const u16,
+...   |
+472 | |     ) -> isize;
+473 | | }
+    | |_- rustdoc does not generate documentation for extern blocks
+    |
+    = help: use `//` for a plain comment
+    = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `dpi_scale`
+  --> src\commands\projection_window.rs:30:56
+   |
+30 |     bottom_client_height, calculate_projection_layout, dpi_scale, should_use_bottom_layout,
+   |                                                        ^^^^^^^^^
+
+warning: unused import: `crate::mcp::auth::McpScope`
+  --> src\mcp\knowledge_tools.rs:21:5
+   |
+21 | use crate::mcp::auth::McpScope;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `std::path::PathBuf`
+    --> src\mobile_sync\server.rs:1371:9
+     |
+1371 |     use std::path::PathBuf;
+     |         ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `HWND`
+    --> src\navigation\window_manager.rs:1570:46
+     |
+1570 |         use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
+     |                                              ^^^^
+
+warning: unused imports: `HWND`, `LPARAM`, and `WPARAM`
+    --> src\navigation\window_manager.rs:1773:46
+     |
+1773 |         use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
+     |                                              ^^^^  ^^^^^^  ^^^^^^
+
+warning: unused import: `std::sync::Arc`
+  --> src\workflows\store.rs:11:5
+   |
+11 | use std::sync::Arc;
+   |     ^^^^^^^^^^^^^^
+
+warning: unused import: `std::os::windows::ffi::OsStrExt`
+ --> src\commands\file_workspace.rs:6:5
+  |
+6 | use std::os::windows::ffi::OsStrExt;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+   --> src\agent_access\store.rs:341:13
+    |
+341 |         let mut push_ids = |clauses: &mut Vec<String>,
+    |             ----^^^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `clauses`
+   --> src\agent_access\store.rs:341:29
+    |
+341 |         let mut push_ids = |clauses: &mut Vec<String>,
+    |                             ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_clauses`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `kind`
+    --> src\agent_access\store.rs:1926:45
+     |
+1926 |             Some((fp, text, state, code, _, kind, id, _)) if state == "done" => CacheClaim::Done {
+     |                                             ^^^^ help: if this is intentional, prefix it with an underscore: `_kind`
+
+warning: unused variable: `id`
+    --> src\agent_access\store.rs:1926:51
+     |
+1926 |             Some((fp, text, state, code, _, kind, id, _)) if state == "done" => CacheClaim::Done {
+     |                                                   ^^ help: if this is intentional, prefix it with an underscore: `_id`
+
+warning: value assigned to `report` is never read
+   --> src\clipboard\secure_migration.rs:208:17
+    |
+208 |                 report.leftovers = count_pending(db).unwrap_or(-1);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `scale`
+   --> src\commands\projection_layout.rs:246:9
+    |
+246 |     let scale = dpi_scale(dpi);
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_scale`
+
+warning: unused variable: `item`
+    --> src\file_workspace\mod.rs:2630:17
+     |
+2630 |             for item in read {
+     |                 ^^^^ help: if this is intentional, prefix it with an underscore: `_item`
+
+warning: unnecessary `unsafe` block
+    --> src\mobile_sync\mod.rs:1236:9
+     |
+1236 |         unsafe {
+     |         ^^^^^^ unnecessary `unsafe` block
+     |
+     = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+  --> src\workflows\engine\tests.rs:69:17
+   |
+69 |     fn fail_nth(mut self, n: usize, reason: &str) -> Self {
+   |                 ----^^^^
+   |                 |
+   |                 help: remove this `mut`
+
+warning: variable does not need to be mutable
+  --> src\workflows\engine\tests.rs:76:18
+   |
+76 |     fn panic_nth(mut self, n: usize) -> Self {
+   |                  ----^^^^
+   |                  |
+   |                  help: remove this `mut`
+
+warning: variable does not need to be mutable
+  --> src\workflows\engine\tests.rs:87:13
+   |
+87 |     fn hook(mut self, step_type: &str, f: impl Fn(&StepExecContext<'_>) + Send + 'static) -> Self {
+   |             ----^^^^
+   |             |
+   |             help: remove this `mut`
+
+warning: type `projection_window::LayoutCache` is more private than the item `projection_window::ProjectionWindowRegistry::layout_cache`
+   --> src\commands\projection_window.rs:531:5
+    |
+531 |     pub fn layout_cache(&self, session_id: &str) -> LayoutCache {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method `projection_window::ProjectionWindowRegistry::layout_cache` is reachable at visibility `pub`
+    |
+note: but type `projection_window::LayoutCache` is only usable at visibility `pub(self)`
+   --> src\commands\projection_window.rs:206:1
+    |
+206 | struct LayoutCache {
+    | ^^^^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `projection_window::LayoutCache` is more private than the item `projection_window::ProjectionWindowRegistry::set_layout_cache`
+   --> src\commands\projection_window.rs:540:5
+    |
+540 |     pub fn set_layout_cache(&self, session_id: &str, cache: LayoutCache) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method `projection_window::ProjectionWindowRegistry::set_layout_cache` is reachable at visibility `pub`
+    |
+note: but type `projection_window::LayoutCache` is only usable at visibility `pub(self)`
+   --> src\commands\projection_window.rs:206:1
+    |
+206 | struct LayoutCache {
+    | ^^^^^^^^^^^^^^^^^^
+
+warning: type `creation::Prepared` is more private than the item `creation::create_in_conn`
+    --> src\project_hub\creation.rs:1354:1
+     |
+1354 | / pub fn create_in_conn(
+1355 | |     conn: &Connection,
+1356 | |     prepared: &Prepared,
+1357 | |     directory: &DirectoryPlan,
+1358 | | ) -> AppResult<ProjectCreateResult> {
+     | |___________________________________^ function `creation::create_in_conn` is reachable at visibility `pub`
+     |
+note: but type `creation::Prepared` is only usable at visibility `pub(self)`
+    --> src\project_hub\creation.rs:303:1
+     |
+ 303 | struct Prepared {
+     | ^^^^^^^^^^^^^^^
+
+warning: type `DirectoryPlan` is more private than the item `creation::create_in_conn`
+    --> src\project_hub\creation.rs:1354:1
+     |
+1354 | / pub fn create_in_conn(
+1355 | |     conn: &Connection,
+1356 | |     prepared: &Prepared,
+1357 | |     directory: &DirectoryPlan,
+1358 | | ) -> AppResult<ProjectCreateResult> {
+     | |___________________________________^ function `creation::create_in_conn` is reachable at visibility `pub`
+     |
+note: but type `DirectoryPlan` is only usable at visibility `pub(self)`
+    --> src\project_hub\creation.rs:577:1
+     |
+ 577 | struct DirectoryPlan {
+     | ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `project_markdown` is never used
+   --> src\agent_access\projection.rs:112:4
+    |
+112 | fn project_markdown(db: &Db, id: &str, name: &str, kind: &str) -> AppResult<String> {
+    |    ^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `port` is never read
+   --> src\agent_access\rest.rs:239:5
+    |
+237 | struct RestState {
+    |        --------- field in this struct
+238 |     db: Arc<Db>,
+239 |     port: u16,
+    |     ^^^^
+
+warning: field `port` is never read
+   --> src\agent_access\rest.rs:245:5
+    |
+244 | struct RunningRest {
+    |        ----------- field in this struct
+245 |     port: u16,
+    |     ^^^^
+
+warning: field `removed_files` is never read
+   --> src\audio\voice_packs.rs:124:9
+    |
+123 | pub(crate) struct CleanupReport {
+    |                   ------------- field in this struct
+124 |     pub removed_files: u64,
+    |         ^^^^^^^^^^^^^
+    |
+    = note: `CleanupReport` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: function `insert_link` is never used
+    --> src\commands\novel_continuity.rs:2485:8
+     |
+2485 |     fn insert_link(
+     |        ^^^^^^^^^^^
+
+warning: field `reason` is never read
+   --> src\commands\life_tests.rs:497:5
+    |
+490 | struct VectorCurrency {
+    |        -------------- field in this struct
+...
+497 |     reason: Option<String>,
+    |     ^^^^^^
+    |
+    = note: `VectorCurrency` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+warning: field `reason` is never read
+   --> src\commands\life_tests.rs:510:5
+    |
+503 | struct VectorScale {
+    |        ----------- field in this struct
+...
+510 |     reason: Option<String>,
+    |     ^^^^^^
+    |
+    = note: `VectorScale` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+warning: function `is_minimized` is never used
+    --> src\commands\projection_window.rs:1491:12
+     |
+1491 |     pub fn is_minimized(hwnd: isize) -> bool {
+     |            ^^^^^^^^^^^^
+
+warning: function `parent_of` is never used
+    --> src\commands\projection_window.rs:1511:12
+     |
+1511 |     pub fn parent_of(hwnd: isize) -> Option<isize> {
+     |            ^^^^^^^^^
+
+warning: function `get_projection_window_icon` is never used
+    --> src\commands\projection_window.rs:1876:12
+     |
+1876 |     pub fn get_projection_window_icon() -> Option<(HICON, HICON)> {
+     |            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `count_pending` is never used
+   --> src\mcp\task_tools.rs:585:15
+    |
+585 | pub(crate) fn count_pending(conn: &Connection) -> Result<i64, AppError> {
+    |               ^^^^^^^^^^^^^
+
+warning: function `optional_text` is never used
+   --> src\mobile_sync\life_sync.rs:608:4
+    |
+608 | fn optional_text(patch: &Map<String, Value>, key: &str, max: usize) -> AppResult<Option<String>> {
+    |    ^^^^^^^^^^^^^
+
+warning: field `status` is never read
+    --> src\project_hub\service.rs:1781:5
+     |
+1774 | struct PlanRow {
+     |        ------- field in this struct
+...
+1781 |     status: String,
+     |     ^^^^^^
+
+warning: struct `TokenGuard` is never constructed
+    --> src\resource_cleanup\user_junk.rs:1248:8
+     |
+1248 | struct TokenGuard(windows_sys::Win32::Foundation::HANDLE);
+     |        ^^^^^^^^^^
+
+warning: function `current_user_sid` is never used
+    --> src\resource_cleanup\user_junk.rs:1259:4
+     |
+1259 | fn current_user_sid() -> Option<String> {
+     |    ^^^^^^^^^^^^^^^^
+
+warning: function `serve` is never used
+   --> src\shelf\url_file.rs:124:8
+    |
+124 |     fn serve(
+    |        ^^^^^
+
+warning: fields `label` and `size` are never read
+   --> src\transfer\execute.rs:114:5
+    |
+112 | struct PlannedPath {
+    |        ----------- fields in this struct
+113 |     item_id: String,
+114 |     label: String,
+    |     ^^^^^
+...
+117 |     size: u64,
+    |     ^^^^
+    |
+    = note: `PlannedPath` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: structure field `pendingBefore` should have a snake case name
+  --> src\clipboard\secure_migration.rs:76:9
+   |
+76 |     pub pendingBefore: i64,
+   |         ^^^^^^^^^^^^^ help: convert the identifier to snake case: `pending_before`
+   |
+   = note: `#[warn(non_snake_case)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: structure field `encryptedItems` should have a snake case name
+  --> src\clipboard\secure_migration.rs:77:9
+   |
+77 |     pub encryptedItems: i64,
+   |         ^^^^^^^^^^^^^^ help: convert the identifier to snake case: `encrypted_items`
+
+warning: structure field `verifiedItems` should have a snake case name
+  --> src\clipboard\secure_migration.rs:78:9
+   |
+78 |     pub verifiedItems: i64,
+   |         ^^^^^^^^^^^^^ help: convert the identifier to snake case: `verified_items`
+
+warning: structure field `walCheckpointed` should have a snake case name
+  --> src\clipboard\secure_migration.rs:80:9
+   |
+80 |     pub walCheckpointed: bool,
+   |         ^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `wal_checkpointed`
+
+warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe
+   --> src\commands\file_workspace.rs:334:30
+    |
+334 |         fn PeekMessageW(msg: *mut Msg, hwnd: isize, min: u32, max: u32, remove: u32) -> i32;
+    |                              ^^^^^^^^ not FFI-safe
+    |
+    = help: consider using a struct instead
+    = note: tuples have unspecified layout
+    = note: `#[warn(improper_ctypes)]` on by default
+
+warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe
+   --> src\commands\file_workspace.rs:335:34
+    |
+335 |         fn TranslateMessage(msg: *const Msg) -> i32;
+    |                                  ^^^^^^^^^^ not FFI-safe
+    |
+    = help: consider using a struct instead
+    = note: tuples have unspecified layout
+
+warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe
+   --> src\commands\file_workspace.rs:336:34
+    |
+336 |         fn DispatchMessageW(msg: *const Msg) -> isize;
+    |                                  ^^^^^^^^^^ not FFI-safe
+    |
+    = help: consider using a struct instead
+    = note: tuples have unspecified layout
+
+warning: function `浏览器图片拖拽按_HTML_而不是拖拽预览_DIB` should have a snake case name
+   --> src\dragdrop\classify.rs:348:8
+    |
+348 |     fn 浏览器图片拖拽按_HTML_而不是拖拽预览_DIB() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `浏览器图片拖拽按_html_而不是拖拽预览_dib`
+
+warning: function `无扩展名的图片_CDN_地址按_HTML_里的图片语义归类` should have a snake case name
+   --> src\dragdrop\classify.rs:368:8
+    |
+368 |     fn 无扩展名的图片_CDN_地址按_HTML_里的图片语义归类() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `无扩展名的图片_cdn_地址按_html_里的图片语义归类`
+
+warning: function `只有_URI_没有_HTML_的签名图片链接仍按图片` should have a snake case name
+   --> src\dragdrop\classify.rs:411:8
+    |
+411 |     fn 只有_URI_没有_HTML_的签名图片链接仍按图片() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `只有_uri_没有_html_的签名图片链接仍按图片`
+
+warning: function `只有_HTML_没有正文但有图片时按图片链接` should have a snake case name
+   --> src\dragdrop\classify.rs:457:8
+    |
+457 |     fn 只有_HTML_没有正文但有图片时按图片链接() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `只有_html_没有正文但有图片时按图片链接`
+
+warning: function `真实_PNG_字节优先于同批_DIB_预览` should have a snake case name
+   --> src\dragdrop\classify.rs:510:8
+    |
+510 |     fn 真实_PNG_字节优先于同批_DIB_预览() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `真实_png_字节优先于同批_dib_预览`
+
+warning: function `命名_PNG_格式才是图片字节` should have a snake case name
+   --> src\dragdrop\classify.rs:648:8
+    |
+648 |     fn 命名_PNG_格式才是图片字节() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `命名_png_格式才是图片字节`
+
+warning: function `只有_DIB_的截图工具仍能识别为图片` should have a snake case name
+   --> src\dragdrop\classify.rs:658:8
+    |
+658 |     fn 只有_DIB_的截图工具仍能识别为图片() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `只有_dib_的截图工具仍能识别为图片`
+
+warning: unused `BOOL` that must be used
+   --> src\file_workspace\thumbnail.rs:164:14
+    |
+164 |     unsafe { DeleteObject(windows::Win32::Graphics::Gdi::HGDIOBJ(hbmp.0)) };
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+help: use `let _ = ...` to ignore the resulting value
+    |
+164 |     unsafe { let _ = DeleteObject(windows::Win32::Graphics::Gdi::HGDIOBJ(hbmp.0)); };
+    |              +++++++                                                             +
+
+warning: `task-dock` (lib test) generated 60 warnings (run `cargo fix --lib -p task-dock --tests` to apply 20 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 07s
+     Running unittests src\lib.rs (target\debug\deps\task_dock_lib-bfcab5485cff9e31.exe)
+
+running 79 tests
+test commands::novel_arcs_threads::tests::migration_creates_phase3_tables_and_empty_snapshots ... ok
+test commands::novel_arcs_threads::tests::deleting_arc_cascades_nodes_and_deleting_thread_clears_history_and_links ... ok
+test commands::novel_arcs_threads::tests::deleted_or_cross_project_thread_targets_mark_link_invalid_without_dropping_evidence ... ok
+test commands::novel_arcs_threads::tests::resolved_status_without_actual_payoff_is_warning_not_silent ... ok
+test commands::novel_arcs_threads::tests::thread_links_validate_roles_targets_and_warn_on_reached_expected_position ... ok
+test commands::novel_arcs_threads::tests::relation_stages_keep_history_and_only_one_current ... ok
+test commands::novel_revisions::tests::review_round_and_issue_keep_status_history_and_stale_location ... ok
+test commands::novel_story_planning::tests::brief_rejects_bad_date_and_archived_writes ... ok
+test commands::novel_revisions::tests::revision_list_marks_current_and_rejects_duplicate_content ... ok
+test commands::novel_story_planning::tests::deleting_chapter_keeps_node_and_clears_target ... ok
+test commands::novel_story_planning::tests::brief_saves_partial_and_stays_in_project ... ok
+test commands::novel_story_planning::tests::migration_v102_creates_tables_and_snapshot_is_empty ... ok
+test commands::novel_continuity::tests::timeline_rules_report_interval_and_hard_order_conflicts ... ok
+test commands::novel_revisions::tests::issue_must_match_round_scope ... ok
+test commands::novel_revisions::tests::empty_chapter_and_invalid_source_cannot_snapshot ... ok
+test commands::novel_arcs_threads::tests::thread_status_history_is_appended_only_on_change ... ok
+test commands::novel_revisions::tests::deleting_round_cascades_issues_and_history ... ok
+test commands::novel_continuity::tests::status_transitions_require_reason_and_archive_blocks_writes ... ok
+test commands::novel_arcs_threads::tests::archived_project_rejects_arc_and_thread_writes_but_snapshot_still_reads ... ok
+test commands::novel_continuity::tests::ai_import_is_a_suggestion_and_does_not_touch_facts ... ok
+test commands::novel_arcs_threads::tests::character_may_have_multiple_arcs_and_nodes_keep_text_when_target_deleted ... ok
+test commands::novel_continuity::tests::run_deduplicates_and_marks_stale_then_reactivates ... ok
+test commands::novel_continuity::tests::scene_rules_show_conflict_and_missing_scene_link_with_evidence ... ok
+test commands::novel_continuity::tests::migration_creates_continuity_tables_and_rule_metadata ... ok
+test commands::novel_arcs_threads::tests::arc_node_save_rejects_cross_project_target ... ok
+test commands::novel_continuity::tests::project_isolation_keeps_findings_local ... ok
+test commands::novel_timeline_scene::tests::migration_creates_tables_and_empty_snapshots ... ok
+test commands::novel_timeline_scene::tests::hard_relation_cycle_is_rejected_soft_cycle_allowed ... ok
+test commands::novel_timeline_scene::tests::event_validation_rejects_missing_anchor_and_values_on_unknown ... ok
+test commands::novel_revisions::tests::migration_creates_phase4_tables_and_revision_is_immutable ... ok
+test commands::novel_timeline_scene::tests::outline_node_can_be_linked_to_event_and_scene ... ok
+test commands::novel_timeline_scene::tests::presentation_rejects_scene_from_other_chapter ... ok
+test commands::novel_timeline_scene::tests::presentation_separates_narrative_order_from_story_time ... ok
+test commands::novel_revisions::tests::restore_is_guarded_and_creates_pre_restore_snapshot ... ok
+test commands::novel_revisions::tests::line_diff_reports_equal_changed_and_added_lines ... ok
+test commands::novel_story_planning::tests::outline_builds_tree_and_rejects_cycle ... ok
+test commands::novel_story_planning::tests::outline_rejects_cross_project_parent_and_chapter ... ok
+test commands::novel_story_planning::tests::outline_delete_requires_confirm_and_cascades ... ok
+test commands::novel_timeline_scene::tests::event_links_worldview_rejects_entry_from_other_project ... ok
+test commands::novel_story_planning::tests::outline_reorder_requires_exact_siblings ... ok
+test commands::novel_timeline_scene::tests::archived_project_and_non_novel_project_are_rejected ... ok
+test commands::novel_timeline_scene::tests::event_links_worldview_generic_relation_accepts_all_kinds ... ok
+test commands::novel_timeline_scene::tests::event_links_validate_entity_project_and_replace ... ok
+test commands::novel_timeline_scene::tests::chapter_delete_cascades_scenes_and_clears_presentations ... ok
+test commands::novel_timeline_scene::tests::event_links_worldview_history_role_requires_event_kind ... ok
+test commands::novel_timeline_scene::tests::event_links_legacy_empty_role_row_is_readable_and_unlinkable ... ok
+test commands::novel_story_planning::tests::plotlines_link_nodes_and_delete_only_links ... ok
+test commands::novel_story_planning::tests::write_commands_reject_other_project_kind ... ok
+test commands::novel_timeline_scene::tests::event_time_kinds_persist_and_unknown_is_allowed ... ok
+test commands::novel_workspace::tests::limit_is_clamped_and_offset_beyond_range_returns_empty ... ok
+test commands::novel_workspace::tests::entity_ref_reorder_rejects_foreign_or_missing_entity_owner ... ok
+test commands::novel_workspace::tests::limit_zero_returns_stats_only ... ok
+test commands::novel_workspace::tests::list_counts_and_entries_are_project_scoped ... ok
+test commands::novel_workspace::tests::list_is_limited_and_server_search_filters ... ok
+test commands::novel_timeline_scene::tests::relation_cross_project_and_self_are_rejected ... ok
+test commands::novel_timeline_scene::tests::relative_anchor_cycle_is_rejected_and_delete_is_blocked ... ok
+test commands::novel_workspace::tests::archived_project_list_readable_writes_still_rejected ... ok
+test commands::novel_timeline_scene::tests::scene_must_belong_to_project_chapter_and_location_kind ... ok
+test commands::novel_workspace::tests::archived_project_is_readonly_and_wrong_kind_rejected ... ok
+test commands::novel_timeline_scene::tests::scene_fields_links_reorder_and_delete ... ok
+test commands::novel_workspace::tests::novel_b2_tables_roundtrip_in_full_and_quick_backup ... ok
+test commands::novel_workspace::tests::character_delete_clears_event_and_scene_links_with_project_isolation ... ok
+test commands::novel_workspace::tests::character_faction_filter_is_exact_and_trims ... ok
+test commands::novel_workspace::tests::character_delete_keeps_story_thread_link_as_weak_reference_marked_invalid ... ok
+test commands::novel_workspace::tests::character_order_updated_pins_latest_edited_first ... ok
+test commands::novel_workspace::tests::character_delete_failure_rolls_back_link_cleanup ... ok
+test commands::novel_workspace::tests::character_save_read_update_and_project_isolation ... ok
+test commands::novel_workspace::tests::character_pagination_exposes_total_offset_truncated ... ok
+test commands::novel_workspace::tests::entity_ref_reorder_is_atomic_and_group_scoped ... ok
+test commands::novel_workspace::tests::ref_exposes_chapter_volume_order_facts_and_missing_chapter_flag ... ok
+test commands::novel_workspace::tests::novel_chapter_refs_track_appearance_note_and_order ... ok
+test commands::novel_workspace::tests::overview_stats_aggregate_and_hide_rate_without_goal ... ok
+test commands::novel_workspace::tests::refs_link_chapter_unbind_keeps_entity_and_chapter ... ok
+test commands::novel_workspace::tests::relation_update_retains_ownership_and_rejects_cross_project ... ok
+test commands::novel_workspace::tests::relations_bidirectional_and_unbind_keeps_characters ... ok
+test commands::novel_workspace::tests::worldview_crud_kind_filter_and_tags ... ok
+test commands::novel_workspace::tests::worldview_delete_clears_event_links_with_project_isolation ... ok
+test commands::novel_workspace::tests::v95_migration_preserves_entity_refs_and_backfills_appearance ... ok
+test commands::novel_workspace::tests::worldview_kind_counts_aggregated_server_side ... ok
+
+test result: ok. 79 passed; 0 failed; 0 ignored; 0 measured; 3305 filtered out; finished in 122.13s
+

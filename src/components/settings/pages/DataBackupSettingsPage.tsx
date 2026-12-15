@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, Copy, Database, KeyRound, RefreshCw } from "lucide-react";
 import { save, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Checkbox, EmptyState, NumberInput, Switch } from "../../ui";
+import Spinner from "../../ui/Spinner";
 import { ConfirmDialog } from "../../ui/Dialog";
 import SettingsPageLayout from "../SettingsPageLayout";
 import SettingsGroup from "../SettingsGroup";
@@ -383,7 +384,7 @@ export default function DataBackupSettingsPage() {
             disabled={busyKey === "backup"}
             onClick={() => void runBackup(false, "backup")}
           >
-            {busyKey === "backup" ? <RefreshCw size={12} className="spin" /> : null}{" "}
+            {busyKey === "backup" ? <Spinner size={12} /> : null}{" "}
             {t("settings.data.quickBackup")}
           </button>
           <button
@@ -391,7 +392,7 @@ export default function DataBackupSettingsPage() {
             disabled={busyKey === "backup-full"}
             onClick={() => void runBackup(true, "backup-full")}
           >
-            {busyKey === "backup-full" ? <RefreshCw size={12} className="spin" /> : null}{" "}
+            {busyKey === "backup-full" ? <Spinner size={12} /> : null}{" "}
             {t("settings.data.fullBackup")}
           </button>
           <button className="btn sm" onClick={onExport} disabled={busyKey === "export"}>
@@ -457,11 +458,11 @@ export default function DataBackupSettingsPage() {
       <SettingsGroup title={t("settings.data.group.audit")} description={t("settings.data.group.auditDesc")}>
         <div className="settings-actions-row">
           <button className="btn sm" onClick={onAuditPreview} disabled={busyKey === "audit-preview"}>
-            {busyKey === "audit-preview" ? <RefreshCw size={12} className="spin" /> : null}{" "}
+            {busyKey === "audit-preview" ? <Spinner size={12} /> : null}{" "}
             {t("settings.data.auditPreview")}
           </button>
           <button className="btn sm" onClick={onAuditApply} disabled={busyKey === "audit-apply"}>
-            {busyKey === "audit-apply" ? <RefreshCw size={12} className="spin" /> : null}{" "}
+            {busyKey === "audit-apply" ? <Spinner size={12} /> : null}{" "}
             {t("settings.data.auditApply")}
           </button>
         </div>

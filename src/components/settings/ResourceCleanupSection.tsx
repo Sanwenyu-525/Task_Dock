@@ -15,6 +15,7 @@ import { useLocale } from "../../hooks/useLocale";
 import type { MessageKey } from "../../i18n";
 import { SETTINGS_TTS_CACHE_REFRESH_EVENT } from "../../lib/settingsSections";
 import { Checkbox, StatusBadge } from "../ui";
+import Spinner from "../ui/Spinner";
 
 const CATEGORIES: readonly ResourceCleanupCategory[] = [
   "temporary",
@@ -390,7 +391,7 @@ export default function ResourceCleanupSection({
       <div className="resource-cleanup-actions">
         <button className="btn sm" type="button" onClick={() => void scan()} disabled={busy}>
           {phase === "scanning" ? (
-            <RefreshCw size={12} className="spin" aria-hidden="true" />
+            <Spinner size={12} />
           ) : (
             <RefreshCw size={12} aria-hidden="true" />
           )}{" "}

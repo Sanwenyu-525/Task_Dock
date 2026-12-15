@@ -3,7 +3,8 @@
 //! 纯展示 + 回调：状态值由主骨架传入，本组件不订阅 store、不写设置键。
 //! 监听关闭 / 配置异常 ≠ 已暂停：六态各自成文，不合并。
 
-import { Loader2, Pause, Play } from "lucide-react";
+import { Pause, Play } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { useLocale } from "../../hooks/useLocale";
 import { PanelHead } from "./PanelKit";
 import type { MonitorInfo } from "./ClipboardLite.compute";
@@ -59,7 +60,7 @@ export default function ClipboardLitePanelHead({
             onClick={() => void onTogglePause()}
           >
             {pausePending ? (
-              <Loader2 size={15} strokeWidth={2} className="spin" aria-hidden="true" />
+              <Spinner size={15} aria-hidden="true" />
             ) : paused ? (
               <Play size={15} strokeWidth={2} aria-hidden="true" />
             ) : (

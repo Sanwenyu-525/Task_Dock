@@ -5,9 +5,8 @@
 //! 不发起任何资源请求；未知格式只展示元数据，不自动执行。
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ArrowRightLeft, Copy, ExternalLink, FolderOpen, Link2, Loader2, Maximize2, Plus, Save, Trash2, X,
-} from "lucide-react";
+import { ArrowRightLeft, Copy, ExternalLink, FolderOpen, Link2, Maximize2, Plus, Save, Trash2, X } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import {
   listTasks,
   shelfCopyPaths,
@@ -460,7 +459,7 @@ export default function ShelfDetail({
               onClick={() => void runOcr()}
             >
               {ocrBusy ? (
-                <Loader2 size={13} className="spin" aria-hidden="true" />
+                <Spinner size={13} aria-hidden="true" />
               ) : (
                 <span aria-hidden="true">文</span>
               )}
@@ -531,7 +530,7 @@ export default function ShelfDetail({
             <div className="shelf-text-error">{textError}</div>
           ) : textContent === null ? (
             <div className="shelf-text-loading">
-              <Loader2 size={14} className="spin" aria-hidden="true" /> 加载预览…
+              <Spinner size={14} aria-hidden="true" /> 加载预览…
             </div>
           ) : renderTextPreview()}
         </div>
@@ -805,7 +804,7 @@ export default function ShelfDetail({
             onClick={() => void saveNote()}
           >
             {savingNote ? (
-              <Loader2 size={13} className="spin" aria-hidden="true" />
+              <Spinner size={13} aria-hidden="true" />
             ) : (
               <Save size={13} aria-hidden="true" />
             )}

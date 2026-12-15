@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, HardDrive, Play, RefreshCw, Trash2, Volume2 } from "lucide-react";
 import { NumberInput, Select, Switch } from "../ui";
+import Spinner from "../ui/Spinner";
 import { formatBytes } from "../../lib/clipboardUi";
 import { errorMessage } from "../../lib/errors";
 import { getAudioService } from "../../lib/audioNotification";
@@ -156,7 +157,7 @@ export function AudioSoundSettingsPage() {
             disabled={busy !== null}
             aria-label={t("settings.audio.previewSound")}
           >
-            {busy === "tone" ? <RefreshCw size={11} className="spin" /> : <Play size={11} />}{" "}
+            {busy === "tone" ? <Spinner size={11} /> : <Play size={11} />}{" "}
             {t("settings.audio.preview")}
           </button>
         </div>
@@ -510,7 +511,7 @@ export function TtsCacheSettingsPage() {
           aria-label={t("settings.ttsCache.clear")}
         >
           {busy === "cache-clear" ? (
-            <RefreshCw size={11} className="spin" />
+            <Spinner size={11} />
           ) : (
             <Trash2 size={11} />
           )}{" "}

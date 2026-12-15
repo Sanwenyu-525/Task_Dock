@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
-import { Check, ChevronLeft, FileImage, Loader2, Network, PanelsTopLeft } from "lucide-react";
+import { Check, ChevronLeft, FileImage, Network, PanelsTopLeft } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { EmptyState, Select } from "../ui";
 import type { VisualDocument } from "../../lib/collab";
 import { FILTER_OPTIONS, KIND_LABEL, formatTime } from "./visual-workbench-model";
@@ -101,7 +102,7 @@ export default function VisualCanvasSidebar({
         )}
         {loading ? (
           <div className="vwb-loading">
-            <Loader2 size={16} className="spin" /> 加载画布…
+            <Spinner size={16} /> 加载画布…
           </div>
         ) : documents.length ? (
           documents.map(renderDocument)

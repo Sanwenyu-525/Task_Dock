@@ -83,6 +83,39 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("窄栏跳转仅在显式触发时聚焦详情，返回优先原场景，筛掉场景后回列表标题", async () => {
+  render(<ScenePlanningPanel {...props({ navigationRequest: request() })} />);
+  await waitFor(() => expect(detail().getAttribute("data-scene-id")).toBe(target.id));
+  const rail = screen.getByRole("complementary", { name: "章节与场景列表" });
+  const title = within(detail()).getByRole("heading", { name: target.title });
+  const selectedRow = await waitFor(() => {
+    const current = rail.querySelector<HTMLElement>(`[data-scene-tree-id="${target.id}"]`);
+    if (!current) throw new Error("目标场景尚未显示在目录");
+    return current;
+  });
+  const toDetail = within(rail).getByRole("button", { name: "查看场景详情" });
+  const toList = within(detail()).getByRole("button", { name: "返回场景列表" });
+  const search = within(rail).getByRole("textbox", { name: "搜索章节或场景" });
+  selectedRow.focus();
+  fireEvent.click(selectedRow);
+  expect(document.activeElement).toBe(selectedRow);
+  fireEvent.click(toDetail);
+  expect(document.activeElement).toBe(title);
+  fireEvent.click(toList);
+  expect(document.activeElement).toBe(selectedRow);
+
+  search.focus();
+  fireEvent.change(search, { target: { value: "不会匹配的场景" } });
+  expect(document.activeElement).toBe(search);
+  expect(rail.querySelector(`[data-scene-tree-id="${target.id}"]`)).toBeNull();
+  fireEvent.click(toDetail);
+  fireEvent.click(toList);
+  expect(document.activeElement).toBe(within(rail).getByRole("heading", { name: "章节列表" }));
+  expect((search as HTMLInputElement).value).toBe("不会匹配的场景");
+  expect(detail().getAttribute("data-scene-id")).toBe(target.id);
+  expect(api.novelSceneSave).not.toHaveBeenCalled();
+});
+
 it("旧场景补写前置条件，按正文返回目标准确回读，再单独清除此字段", async () => {
   const legacy = { ...target, sceneGoal: "进入北门", conflict: "城门落锁", outcome: "改走水路" };
   delete legacy.preconditions;

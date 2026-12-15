@@ -47,6 +47,17 @@ it("归档日历包含列表第 50 条以后的事件，按年、月、日逐层
   const onSelect = vi.fn();
   render(board("清晨关门", undefined, onSelect));
   openCalendar();
+  const switcher = screen.getByRole("tablist", { name: "时间线视图" });
+  const calendar = screen.getByRole("tabpanel", { name: "故事日历" });
+  const scale = within(calendar).getByRole("tablist", { name: "故事日历刻度" });
+  for (const localControl of [switcher, scale]) {
+    expect(localControl.getAttribute("data-tab-appearance")).toBe("segmented");
+    expect(localControl.classList.contains("ui-horizontal-tabs")).toBe(false);
+  }
+  const year = within(scale).getByRole("tab", { selected: true });
+  const yearPanel = document.getElementById(year.getAttribute("aria-controls")!);
+  expect(yearPanel?.getAttribute("aria-labelledby")).toBe(year.id);
+  expect(calendar.contains(yearPanel)).toBe(true);
   expect((button("新建事件") as HTMLButtonElement).disabled).toBe(true);
   expect(within(screen.getByRole("group", { name: "各月事件分布" })).getAllByRole("button")).toHaveLength(12);
   expect(screen.queryByRole("navigation", { name: "时间线事件分页" })).toBeNull();

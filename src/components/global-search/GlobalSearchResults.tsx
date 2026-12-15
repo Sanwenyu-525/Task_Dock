@@ -5,11 +5,11 @@ import { memo, useEffect, useRef } from "react";
 import { useLocale } from "../../hooks/useLocale";
 import {
   GLOBAL_SEARCH_CATEGORY_LABELS,
-  GLOBAL_SEARCH_KIND_LABELS,
   type GlobalSearchCategory,
   type GlobalSearchGroup,
   type GlobalSearchResult,
 } from "../../lib/globalSearchBridge";
+import { SearchResultIcon } from "./SearchResultIcon";
 
 /** 把 title 中首个 keyword 出现片段标记为高亮（大小写不敏感；无命中返回原文本）。 */
 function highlight(title: string, keyword: string): Array<{ text: string; hit: boolean }> {
@@ -22,10 +22,6 @@ function highlight(title: string, keyword: string): Array<{ text: string; hit: b
   parts.push({ text: title.slice(idx, idx + q.length), hit: true });
   if (idx + q.length < title.length) parts.push({ text: title.slice(idx + q.length), hit: false });
   return parts;
-}
-
-function kindLabel(kind: string): string {
-  return GLOBAL_SEARCH_KIND_LABELS[kind] ?? kind;
 }
 
 /** 时间展示：ISO → MM-DD HH:mm（与全应用 format_local 一致的口径，前端轻量实现）。 */
@@ -99,9 +95,7 @@ export const GlobalSearchResults = memo(function GlobalSearchResults({
                 onClick={() => onSelect(item)}
                 onMouseEnter={() => onHoverIndex(idx)}
               >
-                <span className={`gs-item-icon gs-kind-${item.kind}`} aria-hidden="true">
-                  {kindLabel(item.kind).slice(0, 2)}
-                </span>
+                <SearchResultIcon item={item} />
                 <span className="gs-item-main">
                   <span className="gs-item-title">
                     {highlight(item.title, keyword).map((p, i) =>

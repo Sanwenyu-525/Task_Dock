@@ -3,7 +3,8 @@
 //! 只有真实检测到残留/异常时才显示恢复操作；危险操作（重连 ADB）由父组件弹确认框。
 //! 完整设备序列号、UID、transport 只出现在这里，并提供复制。
 
-import { ChevronRight, Copy, Loader2, Stethoscope } from "lucide-react";
+import { ChevronRight, Copy, Stethoscope } from "lucide-react";
+import Spinner from "../../ui/Spinner";
 
 import type { VdDevice, VdDiagnostics, VdProbe } from "../../../lib/bridge";
 import { Select, Switch } from "../../ui";
@@ -198,7 +199,7 @@ export default function AdvancedSection({
                 disabled={!selectedDevice || diagBusy}
               >
                 {diagBusy ? (
-                  <Loader2 size={12} className="spin" />
+                  <Spinner size={12} />
                 ) : (
                   <Stethoscope size={12} />
                 )}

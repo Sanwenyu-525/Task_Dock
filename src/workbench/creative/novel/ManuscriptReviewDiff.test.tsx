@@ -1,17 +1,20 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ManuscriptIssueReview } from "./ManuscriptIssueReview";
 import { ManuscriptReviewDiff } from "./ManuscriptReviewDiff";
 import { ManuscriptReviewDiffView } from "./ManuscriptReviewDiffView";
+import { ManuscriptSelectionActions } from "./ManuscriptSelectionActions";
 import type { NovelRevisionDiff } from "./manuscriptTypes";
-import { issue } from "./reviewCliFixtures";
+import { reviewDiffRange } from "./reviewEvidenceLocation";
+import { issue, round } from "./reviewCliFixtures";
 import { workflowAfter, workflowBefore, workflowEntry, workflowSnapshot } from "./reviewWorkflowFixtures";
 
-const api = vi.hoisted(() => ({ diff: vi.fn(), read: vi.fn(), workflow: vi.fn() }));
+const api = vi.hoisted(() => ({ diff: vi.fn(), read: vi.fn(), workflow: vi.fn(), issues: vi.fn() }));
 vi.mock("./manuscriptIpc", () => ({ novelManuscriptRevisionDiff: api.diff }));
 vi.mock("../../../lib/bridge", () => ({ novelChapterGet: api.read }));
 vi.mock("./reviewWorkflowIpc", () => ({ novelReviewWorkflowSnapshot: api.workflow }));
+vi.mock("./reviewIpc", () => ({ novelReviewSnapshot: api.issues }));
 
 const from = { ...workflowBefore, label: "原文", wordCount: 2, charCount: 2 };
 const to = { ...from, ...workflowAfter };
@@ -25,6 +28,7 @@ const diff: NovelRevisionDiff = {
 };
 const props = {
   projectId: "p1", chapterId: "ch1", chapterTitle: "第一章", issueTitle: "灯光",
+  issueId: "issue-1", issueRevision: 1,
   comparison: { kind: "history", before: workflowBefore, after: workflowAfter } as const,
   currentHash: "body-c", onClose: vi.fn(),
 };
@@ -34,6 +38,7 @@ const list = () => screen.findByRole("list", { name: "正文差异" });
 
 beforeEach(() => {
   vi.resetAllMocks();
+  api.workflow.mockResolvedValue(workflowSnapshot({ currentEvidence: { ...workflowAfter, willCreateSnapshot: false } }));
   api.diff.mockResolvedValue(diff);
   api.read.mockResolvedValue({ chapter: { id: "ch1", projectId: "p1", content: "新稿", contentSha256: "body-b" } });
 });
@@ -130,4 +135,109 @@ it("分页只渲染改动行，保留增删行号、空行、Unicode 及键盘�
   expect(button("正文差异下一页")).toHaveProperty("disabled", true);
   fireEvent.click(button("正文差异上一页"));
   expect(within(changes).getAllByRole("listitem")).toHaveLength(20);
+});
+
+const chapter = { projectId: "p1", id: "ch1", contentSha256: "body-b", content: "相同首行\n冷白" };
+
+it("按新稿行号定位重复文字，正确换算 CRLF、空行和 UTF-16 坐标", () => {
+  const text = "𠮷舟🌊\r\n\r\n𠮷舟🌊";
+  const lines = text.split("\n").map((newText, i) => ({ ...diff.lines[1], newLine: i + 1, newText }));
+  expect(reviewDiffRange(text, lines, lines[0])).toEqual({ start: 0, end: 5 });
+  expect(reviewDiffRange(text, lines, lines[1])).toEqual({ start: 6, end: 6 });
+  expect(reviewDiffRange(text, lines, lines[2])).toEqual({ start: 7, end: 12 });
+  expect(reviewDiffRange(text, lines.slice(1), lines[2])).toBeNull();
+  expect(reviewDiffRange(text + "改动", lines, lines[0])).toBeNull();
+});
+
+it("连续删除行指向同一个空选区，章首与章末不吞掉相邻正文", () => {
+  const removed = { ...diff.lines[1], kind: "removed" as const, newLine: null, newText: "" };
+  const lines = [removed, diff.lines[0], { ...removed }, { ...removed }, diff.lines[1], { ...removed }];
+  expect(reviewDiffRange(chapter.content, lines, lines[0])).toEqual({ start: 0, end: 0 });
+  for (const i of [2, 3]) expect(reviewDiffRange(chapter.content, lines, lines[i])).toEqual({ start: 5, end: 5 });
+  expect(reviewDiffRange(chapter.content, lines, lines[5])).toEqual({ start: 7, end: 7 });
+  expect(reviewDiffRange(chapter.content, lines, lines[1])).toBeNull();
+});
+
+it("复核历史不按旧行号定位，也不读取现稿", async () => {
+  render(<ManuscriptReviewDiff {...props} onLocate={vi.fn()} />);
+  expect(within(await list()).queryByRole("button", { name: /^定位/ })).toBeNull();
+  expect(api.read).not.toHaveBeenCalled();
+});
+
+it("点击定位后校验最新稿件，再把本次选区交还编辑器", async () => {
+  api.diff.mockResolvedValue({ ...diff, to: current });
+  api.read.mockResolvedValue({ chapter });
+  const locate = vi.fn().mockReturnValue(true);
+  render(<ManuscriptReviewDiff {...props} comparison={active} currentHash="body-b" onLocate={locate} />);
+  await list();
+  expect(api.read).not.toHaveBeenCalled();
+  fireEvent.click(button("定位正文第 2 行"));
+  await waitFor(() => expect(locate).toHaveBeenCalledExactlyOnceWith(chapter.content, { start: 5, end: 7 }));
+  expect(api.read).toHaveBeenCalledExactlyOnceWith("ch1");
+  expect(api.workflow).toHaveBeenCalledExactlyOnceWith("p1", "issue-1");
+});
+
+it.each([{ issueRevision: 2 }, { currentEvidence: null },
+  { currentEvidence: { ...workflowAfter, chapterId: "ch2", willCreateSnapshot: false } }])(
+  "原章正文未变时也要拒绝已改绑或更新的问题 %o", async patch => {
+    api.diff.mockResolvedValue({ ...diff, to: current });
+    api.read.mockResolvedValue({ chapter });
+    api.workflow.mockResolvedValue(workflowSnapshot(patch));
+    const locate = vi.fn().mockReturnValue(true);
+    render(<ManuscriptReviewDiff {...props} comparison={active} currentHash="body-b" onLocate={locate} />);
+    await list();
+    fireEvent.click(button("定位正文第 2 行"));
+    expect((await screen.findByRole("alert")).textContent).toContain("未跳转");
+    expect(locate).not.toHaveBeenCalled();
+  },
+);
+
+it.each([{ id: "ch2" }, { projectId: "p2" }, { contentSha256: "external" }, { content: "另一行\n冷白" }])(
+  "拒绝跨章、跨书或已过期的差异，保留当前窗口 %o", async patch => {
+    api.diff.mockResolvedValue({ ...diff, to: current });
+    api.read.mockResolvedValue({ chapter: { ...chapter, ...patch } });
+    const locate = vi.fn();
+    render(<ManuscriptReviewDiff {...props} comparison={active} currentHash="body-b" onLocate={locate} />);
+    await list();
+    fireEvent.click(button("定位正文第 2 行"));
+    expect((await screen.findByRole("alert")).textContent).toContain("未跳转");
+    expect(locate).not.toHaveBeenCalled();
+    expect(props.onClose).not.toHaveBeenCalled();
+  },
+);
+
+it("关闭差异窗口后迟到的正文回读不能再移动光标", async () => {
+  let finish!: (value: unknown) => void;
+  api.diff.mockResolvedValue({ ...diff, to: current });
+  api.read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const locate = vi.fn();
+  const view = render(<ManuscriptReviewDiff {...props} comparison={active} currentHash="body-b" onLocate={locate} />);
+  await list();
+  fireEvent.click(button("定位正文第 2 行"));
+  expect(button("定位正文第 2 行")).toHaveProperty("disabled", true);
+  view.unmount();
+  await act(async () => finish({ chapter }));
+  expect(locate).not.toHaveBeenCalled();
+});
+
+it("空章的编辑器尚未挂载时，删除处可以从章首恢复写作并保留来源问题", async () => {
+  const onLocateIssue = vi.fn(), onResume = vi.fn();
+  api.issues.mockResolvedValue({ rounds: [round], issues: [issue({ status: "in_progress" })] });
+  api.read.mockResolvedValue({ chapter: { ...chapter, content: "" } });
+  api.workflow.mockResolvedValue(workflowSnapshot({ issueStatus: "in_progress", activeCycleNo: 1, currentCycleNo: 1,
+    currentEvidence: { ...workflowAfter, willCreateSnapshot: false }, entries: [workflowEntry("revision_started")] }));
+  api.diff.mockResolvedValue({ ...diff, to: current, lines: [
+    { ...diff.lines[1], oldLine: 1, newLine: 1, newText: "" },
+    { ...diff.lines[1], kind: "removed", newLine: null, newText: "" },
+  ] });
+  render(<ManuscriptSelectionActions chapter={{ ...chapter, title: "本章", volumeId: null }} editor={{ current: null }}
+    draft="" emptyGuide disabled={false} readOnly={false} flush={{ current: async () => true }}
+    onResume={onResume} onLocateIssue={onLocateIssue} onOpenIssue={vi.fn()} onNotice={vi.fn()} />);
+  fireEvent.click(button("本章问题"));
+  fireEvent.click(await screen.findByRole("button", { name: /^修订与复核 灯/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "查看本轮修订差异" }));
+  fireEvent.click(await screen.findByRole("button", { name: "定位原文第 2 行的删除处" }));
+  await waitFor(() => expect(onResume).toHaveBeenCalledWith({ start: 0, end: 0, text: "" }));
+  expect(onLocateIssue).toHaveBeenCalledWith("ch1", "issue-1");
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

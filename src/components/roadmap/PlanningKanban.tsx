@@ -8,7 +8,8 @@
 //! - 每列默认最多渲染 40 张，超出用「显示更多」，避免一次渲染数千卡片。
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, ChevronRight, Loader2, PauseCircle, Plus } from "lucide-react";
+import { AlertTriangle, ChevronRight, PauseCircle, Plus } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { Select } from "../ui";
 import {
   PLANNING_FEATURE_STATUS_LABELS,
@@ -248,7 +249,7 @@ export default function PlanningKanban({ onOpenFeature, onOpenFeatureList }: Pla
 
       {featuresLoading ? (
         <div className="planning-loading" role="status">
-          <Loader2 size={14} className="spin" aria-hidden="true" /> 加载看板…
+          <Spinner size={14} aria-hidden="true" /> 加载看板…
         </div>
       ) : features.length === 0 ? (
         <div className="planning-empty-features">

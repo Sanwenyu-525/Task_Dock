@@ -8,13 +8,18 @@
 //! 契约不变：写库仍走 `useSettingsStore.update`，失败仍用工作台自己的 Toast
 //! 报出真实原因（不静默、不吞异常）。
 
-import { Monitor, Moon, Palette, Sun } from "lucide-react";
+import { EyeOff, Monitor, Moon, Palette, Sun } from "lucide-react";
 import type { DropdownMenuItem } from "../components/ui";
 import { useLocale } from "../hooks/useLocale";
 import { PRESET_LABELS, VISUAL_PRESETS, resolveVisualPreset } from "../lib/theme";
 import { errorMessage } from "../lib/errors";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useUiStore } from "../store/useUiStore";
+import {
+  SEE_THROUGH_LEVELS,
+  useWorkbenchSeeThrough,
+  type SeeThroughLevel,
+} from "./useWorkbenchSeeThrough";
 
 /** 与主窗口标题栏、右键菜单同一组取值与顺序（`id` 即 `settings.theme`）。 */
 export const THEME_OPTIONS = [
@@ -101,3 +106,64 @@ export function usePresetMenuItems(): {
 
 /** 视觉主题的表意图标（与 `WorkbenchPresetMenu` 触发器一致）。 */
 export const PRESET_ICON = Palette;
+
+/**
+ * 透视菜单项（2026-12）：三档单选 + 「恢复不透明」。
+ *
+ * 与置顶按钮同一归属（顶栏功能工具组），内联触发器与「更多工具」菜单共用本
+ * hook 的菜单项，不复制第二套写入管道；档位色点用 `opacity` 直观示意该档
+ * 有多透——用户在菜单里就能看出三档差别，不必先点击再回退。
+ */
+export function useSeeThroughMenuItems(options?: { withOff?: boolean }): {
+  items: DropdownMenuItem[];
+  enabled: boolean;
+  level: SeeThroughLevel;
+  label: string;
+  toggle: () => Promise<void>;
+} {
+  const { t } = useLocale();
+  const seeThrough = useWorkbenchSeeThrough();
+  // 「更多工具」把开/关做成顶层项，子菜单里只留三档，避免同一个动作出现两次。
+  const withOff = options?.withOff !== false;
+
+  const items: DropdownMenuItem[] = SEE_THROUGH_LEVELS.map((option) => ({
+    key: `see-through-${option.id}`,
+    label: t(option.labelKey),
+    icon: (
+      <span
+        className="see-through-swatch"
+        // 点的实心程度 = 该档「卡片面」的实心程度：越深越透，菜单里一眼可比。
+        style={{ opacity: option.card }}
+        aria-hidden="true"
+      />
+    ),
+    radio: true as const,
+    checked: seeThrough.enabled && seeThrough.level === option.id,
+    onSelect: () => {
+      void seeThrough.selectLevel(option.id);
+    },
+  }));
+
+  if (withOff) {
+    items.push(
+      { key: "see-through-separator", separator: true as const },
+      {
+        key: "see-through-off",
+        label: t("workbench.seeThrough.off"),
+        icon: <EyeOff size={14} aria-hidden="true" />,
+        disabled: !seeThrough.enabled,
+        onSelect: () => {
+          if (seeThrough.enabled) void seeThrough.toggle();
+        },
+      },
+    );
+  }
+
+  return {
+    items,
+    enabled: seeThrough.enabled,
+    level: seeThrough.level,
+    label: seeThrough.label,
+    toggle: seeThrough.toggle,
+  };
+}

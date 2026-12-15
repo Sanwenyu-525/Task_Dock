@@ -114,12 +114,18 @@
   outline-offset: 1px;
 }
 
-/* 文件现场作用域切换：选中项使用强调色底，长项目名允许截断。 */
+/* 文件现场作用域切换：一整块分段控件，长项目名允许截断。
+   轨道（边框 / 圆角 / 底色）只由容器画一次，两半只负责填色：间距与内边距都是 0，
+   所以选中态和悬停态占的矩形完全相同（各自撑满整半），中间不会再露出轨道底色。
+   内侧圆角归零让两半对接成一块，外侧圆角内缩 1px 贴合 1px 边框；这里不用
+   overflow: hidden 收边，是为了不把两个按钮上的 data-tip 浮层裁掉。 */
 .fw-scope-switch {
   flex: 0 1 auto;
+  align-items: stretch;
+  gap: 0;
   min-width: 0;
   max-width: 320px;
-  padding: var(--space-0-5);
+  padding: 0;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-raised);
@@ -131,18 +137,28 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/* 收缩下限：图标 12 + 间距 4 + 「当前项目」四个字 44 + 左右内边距 16 ≈ 76px。
+   没有下限时这一半会被右侧动作区压成「当…」，作用域名直接失去可读性；
+   这里是可交互控件的文字，优先保住，静态的页标题先让位。 */
 .fw-scope-btn {
-  min-width: 0;
+  min-width: 80px;
+  border-radius: 0;
 }
 
+/* 外侧跟随轨道圆角（减掉 1px 边框），内侧保持直角。 */
 .fw-scope-btn:first-child {
-  border-start-end-radius: 0;
-  border-end-end-radius: 0;
+  border-start-start-radius: calc(var(--radius-control) - 1px);
+  border-end-start-radius: calc(var(--radius-control) - 1px);
 }
 
 .fw-scope-btn:last-child {
-  border-start-start-radius: 0;
-  border-end-start-radius: 0;
+  border-start-end-radius: calc(var(--radius-control) - 1px);
+  border-end-end-radius: calc(var(--radius-control) - 1px);
+}
+
+/* 填色贴到轨道边缘后，焦点环要收回按钮内部，否则会压到容器边框上。 */
+.fw-scope-btn:focus-visible {
+  outline-offset: -2px;
 }
 
 .fw-scope-btn:last-child,

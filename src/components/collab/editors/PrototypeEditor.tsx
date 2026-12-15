@@ -11,19 +11,8 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import {
-  Download,
-  Eye,
-  Loader2,
-  Pencil,
-  Plus,
-  Redo2,
-  Save,
-  ShieldCheck,
-  Sparkles,
-  Undo2,
-  X,
-} from "lucide-react";
+import { Download, Eye, Pencil, Plus, Redo2, Save, ShieldCheck, Sparkles, Undo2, X } from "lucide-react";
+import Spinner from "../../ui/Spinner";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
   collabAiModify,
@@ -634,7 +623,7 @@ export default function PrototypeEditor({ doc, onSaved, onError, registerEditSes
           onChange={(e) => setSummary(e.target.value)}
         />
         <button className="btn small" onClick={() => { if (dirty) void save(); else setError("没有需要保存的修改"); }} disabled={busy || preview}>
-          {busy ? <Loader2 size={14} className="spin" /> : <Save size={14} />} 保存{dirty ? " *" : ""}
+          {busy ? <Spinner size={14} /> : <Save size={14} />} 保存{dirty ? " *" : ""}
         </button>
       </div>
 

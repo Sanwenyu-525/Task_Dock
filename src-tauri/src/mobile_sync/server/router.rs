@@ -3,6 +3,22 @@
 
 use super::*;
 
+/// 从 `/v1/actions/{id}` 里取动作 ID。
+///
+/// 只接受单段、非空、32 位十六进制（动作 ID 由服务端生成，形状固定）；
+/// 形状不对就当接口不存在，避免把任意路径当资源探测。
+fn action_id_from_path(path: &str) -> Option<String> {
+    let rest = path.strip_prefix("/v1/actions/")?;
+    if rest.is_empty() || rest.contains('/') {
+        return None;
+    }
+    let bytes = rest.as_bytes();
+    if bytes.len() != 32 || !bytes.iter().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(rest.to_ascii_lowercase())
+}
+
 pub(crate) async fn handle_health() -> Response<Full<Bytes>> {
     json_response(
         StatusCode::OK,
@@ -45,7 +61,9 @@ pub(crate) async fn route(
         ("GET", "/v1/changes") => handle_changes(req, ctx, peer).await,
         ("POST", "/v1/ops") => handle_ops(req, ctx, peer).await,
         ("GET", "/v1/shelf/groups") => handle_shelf_groups(req, ctx, peer).await,
-        ("GET" | "POST", "/v1/health" | "/v1/pair" | "/v1/ping" | "/v1/changes" | "/v1/ops") => {
+        ("POST", "/v1/cast/ticket") => handle_cast_ticket(req, ctx, peer).await,
+        ("POST", "/v1/actions") => handle_action_submit(req, ctx, peer).await,
+        ("GET", "/v1/health" | "/v1/pair" | "/v1/ping" | "/v1/changes" | "/v1/ops" | "/v1/cast/ticket" | "/v1/actions") => {
             let mut resp = api_error(
                 StatusCode::METHOD_NOT_ALLOWED,
                 "method_not_allowed",
@@ -55,7 +73,25 @@ pub(crate) async fn route(
                 .insert(ALLOW, hyper::header::HeaderValue::from_static("GET, POST"));
             resp
         }
-        _ => api_error(StatusCode::NOT_FOUND, "not_found", "接口不存在"),
+        _ => {
+            // 动作状态查询带路径参数，不能走上面的精确匹配。
+            match action_id_from_path(&path) {
+                Some(action_id) if method == hyper::Method::GET => {
+                    handle_action_status(req, ctx, peer, &action_id).await
+                }
+                Some(_) => {
+                    let mut resp = api_error(
+                        StatusCode::METHOD_NOT_ALLOWED,
+                        "method_not_allowed",
+                        "方法不允许",
+                    );
+                    resp.headers_mut()
+                        .insert(ALLOW, hyper::header::HeaderValue::from_static("GET"));
+                    resp
+                }
+                None => api_error(StatusCode::NOT_FOUND, "not_found", "接口不存在"),
+            }
+        }
     };
     // 端口与路由信息可用于诊断，但不记录 Authorization / 请求体 / 设备名。
     tracing::debug!("手机接入 {} {} -> {}", method, path, response.status());

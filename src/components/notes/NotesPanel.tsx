@@ -6,15 +6,8 @@
 //! 所有可见文案走 `notes.*` 词条，时间用本地化格式化，不硬编码中文。
 
 import { useEffect, useState } from "react";
-import {
-  FileText,
-  Loader2,
-  Pin,
-  Plus,
-  Settings2,
-  Star,
-  Tag,
-} from "lucide-react";
+import { FileText, Pin, Plus, Settings2, Star, Tag } from "lucide-react";
+import Spinner from "../ui/Spinner";
 
 import { useLocale } from "../../hooks/useLocale";
 import { formatLocalizedRelative } from "../../i18n/format";
@@ -310,7 +303,7 @@ export default function NotesPanel() {
 
         {loading && items.length === 0 ? (
           <div className="notes-list-hint" aria-busy="true">
-            <Loader2 size={13} className="notes-spin" aria-hidden="true" />
+            <Spinner size={13} aria-hidden="true" />
             {t("notes.loading")}
           </div>
         ) : listError ? null : displayItems.length === 0 ? (
@@ -400,7 +393,7 @@ export default function NotesPanel() {
                 disabled={loadingMore}
                 onClick={() => void loadMore()}
               >
-                {loadingMore && <Loader2 size={12} className="notes-spin" aria-hidden="true" />}
+                {loadingMore && <Spinner size={12} aria-hidden="true" />}
                 {loadingMore ? t("notes.loading") : t("transfer.loadMore")}
               </button>
             </div>
@@ -417,7 +410,7 @@ export default function NotesPanel() {
             <div className="notes-main-empty">
               {loadingNote ? (
                 <>
-                  <Loader2 size={18} className="notes-spin" aria-hidden="true" />
+                  <Spinner size={18} aria-hidden="true" />
                   <p>{t("notes.loadingNote")}</p>
                 </>
               ) : (

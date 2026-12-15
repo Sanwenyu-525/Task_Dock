@@ -117,12 +117,19 @@ export default function DocDetailColumn({
 
   return (
     <div className="cap-col kb-detail">
-      <div className="cap-col-head">
+      <div className="cap-col-head kb-head">
+        <button
+          type="button"
+          className="btn xs kb-back"
+          aria-label={t("cap.kb.backToList")}
+          data-tip={t("cap.kb.backToList")}
+          onClick={onBackToList}
+        >
+          <ArrowLeft size={12} aria-hidden="true" />
+          <span className="kb-back-label">{t("cap.kb.backToList")}</span>
+        </button>
         <span className="cap-ellipsis">{doc?.title ?? t("cap.doc.detailTitle")}</span>
         <span className="cap-inline">
-          <button type="button" className="btn xs kb-back" onClick={onBackToList}>
-            <ArrowLeft size={12} aria-hidden="true" /> {t("cap.kb.backToList")}
-          </button>
           {stable ? (
             <>
               <button

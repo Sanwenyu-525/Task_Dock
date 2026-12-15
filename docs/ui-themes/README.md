@@ -8,7 +8,7 @@
 
 - [16 全局 UI 架构总览](16-style-and-component-inventory.md)：样式体系与组件体系的关系、CSS Layer 与加载顺序、组件库层次、Overlay 基础设施依赖、窗口样式入口契约、17–21 阅读顺序与权威边界。
 
-## 当前工程实现规范（17–22）
+## 当前工程实现规范（17–24）
 
 - [17 全局样式架构](17-css-layer-and-style-architecture.md)：CSS Layer 层序、文件职责与实测体量、组件共置 CSS、加载顺序、页面 CSS 与动态 chunk 边界。
 - [18 主题、Token 与多 WebView 契约](18-theme-token-and-webview-contract.md)：Token 三层、主题四维模型、别名覆盖与未定义引用、窗口加载矩阵。
@@ -16,6 +16,8 @@
 - [20 弹层与交互基础设施](20-overlay-and-interaction-infrastructure.md)：定位引擎、overlay stack、焦点、Escape 与键盘。
 - [21 样式与组件工程治理](21-style-component-governance.md)：新增页面/组件/CSS/Token/WebView 流程、禁止项、守卫、多 Agent 约束与待处置项。
 - [22 可排序导航拖拽视觉与状态规范](22-navigation-drag-visual-spec.md)：全局侧边栏的拖拽几何契约（手柄轨道 / 独立指示器 / 槽位吸附预览）、层级、状态表、测试与验收标准，以及其它可排序列表现状。
+- [24 加载状态规范](24-loading-states.md)：inline / section / overlay 三档语义、尺寸与间距 Token、reduced-motion 降级、ARIA 契约、加载中按钮约束、旧写法迁移映射表与遗留清点口径。
+- [25 胶囊工具面板 UI 规范](25-capsule-panel-ui-spec.md)：四档字号 / 四级表面 / 三档控件高度 / 4px 节奏、行解剖、组件清单、焦点单一实现与例外，配 `capsuleUiSpec.test.ts` 守卫。
 
 ## 设计意图与辅助规范（非当前实现事实）
 

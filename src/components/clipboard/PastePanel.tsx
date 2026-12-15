@@ -10,7 +10,8 @@
 //! - `PastePanel.ts`：纯计算、展示常量与类型（不发起 IPC、不订阅事件）。
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, Play, RefreshCw } from "lucide-react";
+import { ArrowLeft, Play } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import {
   clipboardFocusTarget,
   clipboardPasteCancel,
@@ -429,7 +430,7 @@ export default function PastePanel({
             onClick={onStart}
             disabled={!selected || running || busy === "start"}
           >
-            {busy === "start" ? <RefreshCw size={12} className="spin" /> : <Play size={12} />} 开始逐项粘贴
+            {busy === "start" ? <Spinner size={12} /> : <Play size={12} />} 开始逐项粘贴
           </button>
           {!selected && <span className="clip-hint">请先选择目标窗口</span>}
         </div>

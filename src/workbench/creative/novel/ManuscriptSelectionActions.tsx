@@ -65,7 +65,7 @@ export function ManuscriptSelectionActions(props: Props) {
     {onOpenIssue && !showIssues && <button type="button" className="ws-btn" disabled={disabled}
       data-tip="查看各轮次关联到本章的审校问题" onClick={() => setShowIssues(true)}>本章问题</button>}
     {showIssues && onOpenIssue && <ChapterIssues chapter={chapter} readOnly={readOnly} disabled={disabled}
-      editor={editor} draft={draft} onLocateIssue={emptyGuide ? undefined : props.onLocateIssue}
+      editor={editor} draft={draft} emptyGuide={emptyGuide} onLocateIssue={props.onLocateIssue}
       flush={props.flush} onOpenIssue={onOpenIssue} onResume={onResume} onEnd={() => setShowIssues(false)} />}
     {selection && <ReviewSelection {...props} selection={selection} onClose={() => {
       setSelection(null);
@@ -75,8 +75,8 @@ export function ManuscriptSelectionActions(props: Props) {
 }
 
 /** 首次打开时读取，定位后在本章内继续核对。结束、切书或换章即卸载。 */
-function ChapterIssues({ chapter, readOnly, disabled, flush, editor, draft, onLocateIssue, onOpenIssue, onResume, onEnd }:
-  Pick<Props, "chapter" | "readOnly" | "disabled" | "flush" | "editor" | "draft" | "onLocateIssue" | "onResume"> & {
+function ChapterIssues({ chapter, readOnly, disabled, flush, editor, draft, emptyGuide, onLocateIssue, onOpenIssue, onResume, onEnd }:
+  Pick<Props, "chapter" | "readOnly" | "disabled" | "flush" | "editor" | "draft" | "emptyGuide" | "onLocateIssue" | "onResume"> & {
   onOpenIssue: (id: string) => void; onEnd: () => void;
 }) {
   const { projectId, id } = chapter;
@@ -142,20 +142,29 @@ function ChapterIssues({ chapter, readOnly, disabled, flush, editor, draft, onLo
   }
 
   // 使用眼前的草稿，不能为定位而读回或覆盖尚未保存的编辑。
-  function locate(issue: NovelReviewIssue, text: string, match: ReviewEvidenceMatch, filter: IssueFilter) {
-    if (opening || loading || disabled) return;
-    if (!onLocateIssue || editor.current?.value !== text || draft.replace(/\r\n?/g, "\n") !== text) {
+  function locate(issue: NovelReviewIssue, text: string, match: Pick<ReviewEvidenceMatch, "start" | "end">, filter: IssueFilter) {
+    if (opening || loading || disabled) return false;
+    // 空白章的引导页尚未挂载编辑器，删除处仍可从章首开始写。
+    const editorText = editor.current?.value ?? (emptyGuide ? "" : null);
+    if (!onLocateIssue || editorText !== text || draft.replace(/\r\n?/g, "\n") !== text) {
+      if (review) return false;
       setLookup(null);
       setShowing(true);
       setError("正文已变化，请重新定位原文。");
-      return;
+      return false;
     }
     onLocateIssue(id, issue.id);
+    if (review) {
+      setReview(null);
+      setLoading(true);
+      refresh();
+    }
     setLookup(null);
     setListPosition(null);
     setCursor({ id: issue.id, filter });
     setShowing(false);
     onResume({ start: match.start, end: match.end, text: text.slice(match.start, match.end) });
+    return true;
   }
 
   function find(issue: NovelReviewIssue, filter: IssueFilter) {
@@ -187,7 +196,7 @@ function ChapterIssues({ chapter, readOnly, disabled, flush, editor, draft, onLo
     const rows = chapterIssueResults(issues, filter).results;
     const at = rows.findIndex(row => row.id === issue.id);
     if (at < 0) return;
-    setReview({ issue, filter, next: onLocateIssue ? rows[at + 1] : undefined });
+    setReview({ issue, filter, next: !emptyGuide && onLocateIssue ? rows[at + 1] : undefined });
   }
 
   // 关闭问题后列表会重排。先按原筛选重读，只定位作者点“继续”时指定的下一条。
@@ -202,6 +211,7 @@ function ChapterIssues({ chapter, readOnly, disabled, flush, editor, draft, onLo
   });
 
   if (review) return <ManuscriptIssueReview issue={review.issue} chapterTitle={chapter.title} draft={draft}
+    onLocate={onLocateIssue ? (text, range) => locate(review.issue, text, range, review.filter) : undefined}
     flush={flush} archived={readOnly} next={review.next} onClose={destination => {
       setReview(null);
       setLoading(true);
@@ -227,7 +237,7 @@ function ChapterIssues({ chapter, readOnly, disabled, flush, editor, draft, onLo
     loading={loading} error={error} onRetry={refresh} onClose={() => close()} onOpen={open} opening={opening}
     resume={lookup ? { id: lookup.issue.id, filter: lookup.filter } : listPosition ?? cursor}
     onWorkflow={openReview}
-    onLocate={onLocateIssue ? find : undefined}
+    onLocate={!emptyGuide && onLocateIssue ? find : undefined}
     lookup={lookup && <div className="novel-review-reference-content">
       <strong className="novel-manuscript-issues-text">{lookup.issue.title} · {lookup.issue.roundName}</strong>
       <div className="novel-form-actions">

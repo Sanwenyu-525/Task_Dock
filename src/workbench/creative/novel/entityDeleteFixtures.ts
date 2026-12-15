@@ -6,7 +6,7 @@ export function entityDeletePreview(projectId = "p1", id = "ca", name = "林雷"
     charactersDeleted: kind === "character" ? 1 : 0, worldviewsDeleted: kind === "worldview" ? 1 : 0,
     relationsDeleted: 0, arcsDeleted: 0, arcNodesDeleted: 0, relationStagesDeleted: 0, entityRefsDeleted: 0,
     timelineLinksRemoved: 0, sceneLinksRemoved: 0, scenePovDetached: 0, sceneLocationsDetached: 0,
-    eventLocationsDetached: 0, weakThreadLinksPreserved: 0, weakContinuityEvidencePreserved: 0,
+    eventLocationsDetached: 0, factionMembersDetached: 0, weakThreadLinksPreserved: 0, weakContinuityEvidencePreserved: 0,
     chaptersDeleted: 0, manuscriptsDeleted: 0,
   } };
 }

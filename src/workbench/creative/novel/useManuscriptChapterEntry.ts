@@ -40,12 +40,14 @@ export function useManuscriptChapterEntry(projectId: string, entry: Entry) {
         issueReturn.onReturn();
         return;
       }
+      const origin = issueReturn?.target.moduleId;
       if (!chapter && issueReturn?.chapterId === requested &&
-        (issueReturn.target.moduleId === "threads" || issueReturn.target.moduleId === "characterArcs")) {
+        (origin === "threads" || origin === "characterArcs" || origin === "characters" || origin === "worldview")) {
         onInitialChapterApplied?.();
-        onNotice("info", issueReturn.target.moduleId === "characterArcs"
+        onNotice("info", origin === "characterArcs"
           ? "当前目录已找不到弧光节点关联的章节，请重新核对。"
-          : "当前目录已找不到这条伏笔关联的章节，请重新核对位置。");
+          : origin === "threads" ? "当前目录已找不到这条伏笔关联的章节，请重新核对位置。"
+            : "当前目录已找不到来源章节，已返回档案。");
         issueReturn.onReturn();
         return;
       }

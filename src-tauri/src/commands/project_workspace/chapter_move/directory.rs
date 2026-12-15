@@ -7,7 +7,8 @@ pub(super) fn read_bucket(
     volume: Option<&str>,
 ) -> AppResult<Vec<NovelChapterSummary>> {
     let mut stmt = conn.prepare(
-        "SELECT id,project_id,volume_id,title,word_count,sort_order,created_at,updated_at,content_sha256
+        "SELECT id,project_id,volume_id,title,word_count,sort_order,created_at,updated_at,content_sha256,
+                target_words,goal_revision
          FROM novel_active_chapters WHERE project_id=?1 AND volume_id IS ?2
          ORDER BY sort_order,created_at,id",
     )?;

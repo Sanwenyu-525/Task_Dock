@@ -13,10 +13,12 @@ pub async fn serve(
 ) {
     let ctx = Arc::new(ServerCtx {
         db: db.clone(),
-        state,
+        state: state.clone(),
         request_sem: Arc::new(Semaphore::new(MAX_INFLIGHT)),
         tls,
         trace_sessions: Arc::new(Mutex::new(HashMap::new())),
+        cast: state.cast_state(),
+        actions: state.remote_actions_state(),
     });
     let conn_sem = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     // 在途连接任务台账：监听器退出（关服务/换端口/应用退出）时必须把它们一起

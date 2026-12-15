@@ -4,7 +4,8 @@
 //! 没有目标或目标失效时不允许进入发送预览。
 
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Folder, FolderSearch, Loader2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, Folder, FolderSearch, TriangleAlert } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { pickFolder } from "../../lib/filesWorkspace/folderPicker";
 import { errorMessage } from "../../lib/errors";
 import { validateTarget } from "../../lib/crossTab/transferClient";
@@ -85,7 +86,7 @@ export default function TargetPicker({
     >
       {state.checking ? (
         <>
-          <Loader2 size={11} className="tp-spin" aria-hidden="true" /> {t("common.loading")}
+          <Spinner size={11} aria-hidden="true" /> {t("common.loading")}
         </>
       ) : state.valid ? (
         <>

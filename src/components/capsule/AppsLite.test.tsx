@@ -324,8 +324,8 @@ describe("AppsLite 空状态区分（数据不丢失）", () => {
   it("只有网址：显示网址分区，不误报未配置", async () => {
     seed([urlTarget("u1", "示例站点")]);
     render(<AppsLite />);
-    // 网址走 extras 分区，不进入应用网格；空态不得出现
-    await screen.findByText("网址 / 文件夹 / 文件");
+    // 网址走 extras 分区（按类型分区后标题就是「网址」），不进入应用网格；空态不得出现
+    await screen.findByText("网址");
     expect(screen.queryByText("尚未配置快捷应用")).toBeNull();
   });
 

@@ -1087,7 +1087,9 @@ describe("胶囊面板共享输入与添加入口", () => {
   it("胶囊搜索变体只由容器 :focus-within 表达焦点", () => {
     const rule = /\.ui-search\.ui-search--capsule:focus-within\s*\{([\s\S]*?)\}/.exec(uiCss);
     expect(rule?.[1], "缺少胶囊搜索焦点规则").toBeTruthy();
-    expect(rule![1]).toMatch(/box-shadow:\s*0 0 0 1px var\(--accent\)/);
+    // 2026-12-14：聚焦改为 1.5px 强调色 + 极淡外扩（空态描边不可见时，1px 换色看不出来）
+    expect(rule![1]).toMatch(/box-shadow:\s*0 0 0 1\.5px var\(--accent\)/);
+    expect(rule![1]).toMatch(/color-mix\(in srgb, var\(--accent\) 14%, transparent\)/);
     expect(rule![1]).not.toMatch(/var\(--focus-ring\)/);
   });
 
@@ -1136,11 +1138,12 @@ describe("胶囊面板共享输入与添加入口", () => {
     expect(appCss).toMatch(/\.cap-app-spinner\s*\{[^}]*background:\s*color-mix\([^)]*--cap-panel-base/);
   });
 
-  it("工具面板关闭按钮：28×28、默认透明、hover/active 用中性半透明、不投阴影", () => {
+  it("工具面板关闭按钮：与图标按钮同高（--cap-control-h）、默认透明、hover/active 用中性半透明、不投阴影", () => {
     const close = /(?:^|\n)\.cap-close\s*\{([\s\S]*?)\}/.exec(appCss);
     expect(close?.[1], "缺少 .cap-close 基础规则").toBeTruthy();
-    expect(close![1]).toMatch(/width:\s*28px/);
-    expect(close![1]).toMatch(/height:\s*28px/);
+    // 2026-12-14 精修：关闭按钮并入 32px 主控件档（原先 28，和 30 的图标按钮各说各话）
+    expect(close![1]).toMatch(/width:\s*var\(--cap-control-h\)/);
+    expect(close![1]).toMatch(/height:\s*var\(--cap-control-h\)/);
     expect(close![1]).toMatch(/background:\s*transparent/);
     expect(close![1]).toMatch(/border:\s*0/);
     expect(close![1]).not.toMatch(/box-shadow/);
@@ -1190,7 +1193,7 @@ describe("胶囊面板共享输入与添加入口", () => {
 
   // 2026-11-07：18px 是热区下限（继续缩小会牺牲可用性），窄窗改为收敛列数。
   // 34px 图标在 W 宽磁贴里距右边缘 (W-34)/2，要完整放下 18px 删除按钮需 W ≥ 70。
-  // 2026-11-09：面板宽度可在 280–480 拖拽，窗口按最大容器 544×476 预留，
+  // 2026-11-09：面板宽度可在 280–480 拖拽，窗口按最大容器 544×536 预留，
   // 不再有「404 窗口触发 336 兜底」的口径；默认面板 340（内容盒 312）仍是 4 列，
   // 4 列需内容盒 ≥ 308（≥71/列），5 列需 ≥ 392（≥73.6/列），3 列 ≥ 262，
   // 2 列 ≥ 184。容器查询取面板**内容盒**（面板宽 - 28）。
@@ -1246,6 +1249,8 @@ describe("胶囊面板共享输入与添加入口", () => {
     const capsuleBox = /\.ui-search\.ui-search--capsule\s*\{([\s\S]*?)\}/.exec(uiCss);
     expect(capsuleBox?.[1], "缺少胶囊搜索容器规则").toBeTruthy();
     expect(capsuleBox![1]).toMatch(/height:\s*var\(--input-height-sm\)/);
+    // 空态必须有一条看得见的描边：`--border-subtle` 在玻璃白面板上等于没有轮廓
+    expect(capsuleBox![1]).toMatch(/box-shadow:\s*0 0 0 1px var\(--cap-field-border\)/);
 
     const quickAdd = /\.cap-input input\s*\{([\s\S]*?)\}/.exec(appCss);
     expect(quickAdd?.[1], "缺少胶囊快捷输入规则").toBeTruthy();

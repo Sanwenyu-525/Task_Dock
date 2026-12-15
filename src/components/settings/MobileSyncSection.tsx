@@ -56,6 +56,7 @@ import {
 } from "../../lib/mobilePairing";
 import { ConfirmDialog } from "../ui/Dialog";
 import { DropdownMenu, NumberInput, Switch } from "../ui";
+import Spinner from "../ui/Spinner";
 
 function formatStamp(iso: string | null | undefined): string | null {
   const stamp = formatLocalStamp(iso);
@@ -847,7 +848,7 @@ export default function MobileSyncSection() {
             onClick={() => void refresh()}
             disabled={loading}
           >
-            <RefreshCw size={12} className={loading ? "spin" : undefined} />
+            {loading ? <Spinner size={12} /> : <RefreshCw size={12} />}
           </button>
         </div>
       </div>
@@ -966,7 +967,7 @@ export default function MobileSyncSection() {
       {filesLoading && files.length === 0 ? (
         <div className="mobile-file-empty" role="status">
           <span className="mobile-file-empty-icon" aria-hidden="true">
-            <RefreshCw size={14} className="spin" />
+            <Spinner size={14} />
           </span>
           <div className="mobile-file-empty-main">
             <span className="mobile-file-empty-title">

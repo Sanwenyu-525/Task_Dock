@@ -62,6 +62,49 @@ describe("写作日历的真实统计", () => {
     await loaded();
   });
 
+  it("今日补查失败时保留历史月；今日不冒充零，刷新后恢复", async () => {
+    const past = { ...snapshot, month: "2026-11", days: [{ date: "2026-11-30", netWords: 40, saveCount: 1 }] };
+    render(<WritingActivityCalendar {...props} />);
+    await loaded();
+    api.novelWritingActivityGet.mockResolvedValueOnce(past).mockRejectedValueOnce(new Error("今日库忙"));
+    fireEvent.click(button("上个月"));
+
+    const table = await screen.findByRole("table", { name: "2026 年 11 月写作记录" });
+    expect(within(table).getByRole("button", { name: "2026-11-30，净增 +40 字，保存 1 次" })).toBeTruthy();
+    expect(screen.getByText("+40 字")).toBeTruthy();
+    expect(screen.getByText("3 天")).toBeTruthy();
+    expect(screen.getByText("今日统计暂无法读取：今日库忙")).toBeTruthy();
+    const todayCard = screen.getByText("今日净增（2026-12-07）").parentElement!;
+    expect(within(todayCard).getByText("—")).toBeTruthy();
+    expect(within(todayCard).queryByText("0 字")).toBeNull();
+    expect(within(todayCard).queryByText("今天还没有保存记录")).toBeNull();
+    expect(screen.queryByText("写作活动读取失败")).toBeNull();
+
+    api.novelWritingActivityGet.mockResolvedValueOnce(past).mockResolvedValueOnce(snapshot);
+    fireEvent.click(button("刷新日历"));
+    expect(await within(todayCard).findByText("-25 字")).toBeTruthy();
+    expect(within(todayCard).queryByText(/今日统计暂无法读取/)).toBeNull();
+  });
+
+  it("历史月的旧今日补查失败不能覆盖同月更新后的今日统计", async () => {
+    const past = { ...snapshot, month: "2026-11", days: [{ date: "2026-11-30", netWords: 40, saveCount: 1 }] };
+    let failOld!: (error: Error) => void;
+    const oldToday = new Promise<WritingActivitySnapshot>((_, reject) => { failOld = reject; });
+    render(<WritingActivityCalendar {...props} />);
+    await loaded();
+    api.novelWritingActivityGet.mockResolvedValueOnce(past).mockReturnValueOnce(oldToday);
+    fireEvent.click(button("上个月"));
+    await waitFor(() => expect(api.novelWritingActivityGet).toHaveBeenLastCalledWith("p1", "2026-12"));
+
+    api.novelWritingActivityGet.mockResolvedValueOnce(past).mockResolvedValueOnce(snapshot);
+    act(() => vi.mocked(useProjectOperationRefresh).mock.lastCall![2]());
+    await screen.findByRole("table", { name: "2026 年 11 月写作记录" });
+    expect(screen.getByText("-25 字")).toBeTruthy();
+    await act(async () => failOld(new Error("过期的今日补查")));
+    expect(screen.getByText("-25 字")).toBeTruthy();
+    expect(screen.queryByText(/过期的今日补查/)).toBeNull();
+  });
+
   it("首载失败与旧后端不伪装成零产出，允许重试", async () => {
     api.novelWritingActivityGet.mockRejectedValueOnce(new Error("Command novel_writing_activity_get not found"));
     render(<WritingActivityCalendar {...props} />);

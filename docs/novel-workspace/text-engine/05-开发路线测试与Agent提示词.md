@@ -3,13 +3,18 @@
 > 执行授权：本文是领域路线与测试提示词，不构成永久开发授权。实际开发/测试必须绑定当前用户授权与当前任务分配单；审查与验收默认只读；已完成阶段不得自动重跑。
 
 ## 1. Phase 0：技术探针与架构冻结
-- 验证 Windows/MSVC、CI、release 的 FTS5 可用性。
-- 对比 unicode61/trigram/CJK n-gram fallback。
-- 建立中文/英文/混合搜索样本。
-- 1000/5000/10000 章索引基准。
-- 追踪正文保存、修订快照、Db read/write、归档门禁、迁移、备份和删除链路。
-- 冻结 offset、索引一致性、候选状态机和 DTO。
-验收：无未验证依赖假设；不改正文存储。
+
+**状态（2026-12-05）：完成，CONDITIONAL PASS。** 证据与结论见 [Phase 0 架构冻结报告](../source-ingestion/00-Phase0-架构冻结报告-20261205.md)。已确认：SQLite 3.46.0 + FTS5、contentless-delete 可删可改、五索引路由、offset→UTF-16、独立索引库可行；未确认：真实语料、10k 章、备份恢复、CI（仓库当前无 workflow）。
+
+- 验证 Windows/MSVC release 的 FTS5 可用性（已通过；默认 GNU 工具链编不了 bundled，必须 MSVC）。
+- 对比 unicode61/trigram/CJK n-gram fallback（已测：1 字 unigram、2 字 bigram、3+ trigram、ASCII 整词、emoji 码点）。
+- 建立中文/英文/混合搜索样本（已建人工语料矩阵；真实语料待补）。
+- 1000/5000/10000 章索引基准（1000/5000 已测；10k 与真实语料待补）。
+- 追踪正文保存、修订快照、Db read/write、归档门禁、迁移、备份和删除链路（已核对）。
+- 冻结 offset、索引一致性、候选状态机和 DTO（已完成）。
+验收：无未验证依赖假设；不改正文存储（本轮未改生产代码）。
+
+> 编号提示：本文的 Phase 1～5 是"文本引擎"路线（搜索→实体→场景→候选→性能）；`source-ingestion` 任务书的 Phase 1～6 是"外部资料接入"路线（扫描/导入→搜索→分析→格式扩展）。两套编号不可混用，落地时以任务书表格为准。
 
 ## 2. Phase 1：全文搜索 MVP
 标题+正文检索、项目隔离、卷章过滤、上下文、精确定位、分页、增量更新、dirty、rebuild/verify/repair、搜索 UI。暂不做跨章替换。

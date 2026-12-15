@@ -124,8 +124,34 @@
   color: var(--color-text-secondary);
 }
 
-.kb-usage summary {
+/* 用法说明的触发行做成小块：白面板上不再留一行游离的裸文字，
+   底色与工具条分块同源（--surface-sunken），展开后正文仍在块外。 */
+.kb-usage > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  list-style: none;
   cursor: pointer;
+}
+
+.kb-usage > summary::-webkit-details-marker {
+  display: none;
+}
+
+.kb-usage > summary::before {
+  content: "";
+  inline-size: 0;
+  block-size: 0;
+  border-inline-start: 4px solid var(--text-tertiary);
+  border-block: 4px solid transparent;
+  transition: transform 0.12s ease;
+}
+
+.kb-usage[open] > summary::before {
+  transform: rotate(90deg);
 }
 
 .kb-usage p {

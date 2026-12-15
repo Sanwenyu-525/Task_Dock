@@ -28,6 +28,7 @@ import WidgetDesktopBridge from "./components/widgets/WidgetDesktopBridge";
 import { useEdgeTabMenuActions } from "./hooks/useEdgeTabMenuActions";
 import { useEdgeSnapStore } from "./store/useEdgeSnapStore";
 import { isCapsuleMode } from "./lib/edgeSnap";
+import { resolveWindowMode } from "./lib/windowMode";
 import { useCapsuleHostLifecycle } from "./hooks/useCapsuleHostLifecycle";
 import { openWorkbenchTarget } from "./components/capsule/actions";
 import { createSubscriptionScope } from "./lib/subscriptions";
@@ -76,7 +77,7 @@ export default function App() {
 
   // 显示模式是外壳唯一的视图判据：非法/缺失值必须在渲染前收敛，否则三个
   // `.view-slot` 可能同时不是 active（只剩标题栏与窗口背景的空白窗口）。
-  const mode = "full";
+  const mode = resolveWindowMode(settings?.mode);
   // 设置就绪门：`mode` 与 `navigation_layout` 都来自设置。设置未到达前不挂载任何
   // 模式视图（只渲染中性占位），避免「先显示默认完整面板与默认导航、再跳到真实
   // 配置」的启动闪烁；读取失败时由占位提供原因与重试入口，不会永久空白。
@@ -293,21 +294,34 @@ export default function App() {
       // 托盘路径：后端已写库，这里同步 store 并应用 DOM 主题
       syncExternal({ theme: t });
     }));
-    scope.add(onSnapFormChanged((_form) => {
+    scope.add(onSnapFormChanged(() => {
       // 右键菜单已持久化；这里同步偏好，吸附引擎订阅 store 后原地切换形态。
+      // 停靠形态已收敛为唯一值 capsule（`docked-full` / `snap_display_mode="full"`
+      // 退役：主窗停靠期只渲染 CapsuleDock，完整界面在 workspace 窗口）。
+      // 因此无论事件带什么值都按 capsule 归一，绝不把不可渲染的形态写进偏好。
       syncExternal({ snap_display_mode: "capsule" });
     }));
     // 其他窗口（工作台）写入设置：重新读取权威值，避免两个 WebView 的导航/开关
     // 长期不一致。事件只带键名，不含值；读取失败保留当前值（不制造半套默认）。
     // 工作台路由/右栏宽度只属于工作台自己的布局，主窗口不消费，跳过以免每次切页
-    // 都多付一次设置读取。
+    // 都多付一次设置读取。透视（workbench_see_through_*）同理：只影响工作台窗口，
+    // 主窗每次开关都全量重读设置没有意义。
     scope.add(onSettingsChanged(({ keys, revision }) => {
       // 修订号单调递增：倒序/重复的旧事件不覆盖新设置（缺省 revision 的旧后端兼容放行）。
       if (typeof revision === "number") {
         if (revision <= lastSettingsRevision) return;
         lastSettingsRevision = revision;
       }
-      if (keys.every((key) => key === "workbench_layout")) return;
+      if (
+        keys.every(
+          (key) =>
+            key === "workbench_layout" ||
+            key === "workbench_see_through_enabled" ||
+            key === "workbench_see_through_level",
+        )
+      ) {
+        return;
+      }
       void useSettingsStore.getState().load();
     }));
     scope.add(onAppReady(() => {

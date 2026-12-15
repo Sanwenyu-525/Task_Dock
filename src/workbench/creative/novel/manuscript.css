@@ -108,38 +108,9 @@
 /* 卷头 / 卷标题 / 章行 / 章标题 / 字数 / 新建按钮的唯一主定义集中在
    本文件后段「正文树视觉」块；这里不再保留早期覆盖副本。 */
 
-/* 卷 / 未分卷 / 章：树形层级的可视标签。卷徽标用强调色，未分卷桶保持中性。 */
-.manuscript-node-kind {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  min-height: 18px;
-  padding-inline: var(--space-1);
-  border-radius: var(--radius-pill);
-  background: var(--surface-hover);
-  color: var(--text-secondary);
-  font-size: var(--font-size-10);
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.manuscript-node-kind[data-kind="volume"] {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-/* 章序号：固定窄列右对齐，配合缩进与卷徽标区分「卷 / 章 / 未分卷章」。 */
-.manuscript-chapter-index {
-  flex: 0 0 auto;
-  min-width: 14px;
-  font-size: var(--font-size-10);
-  color: var(--text-tertiary);
-  text-align: end;
-  font-variant-numeric: tabular-nums;
-}
-
 .manuscript-chapter.is-active .manuscript-chapter-index {
   color: var(--accent);
+  font-weight: 600;
 }
 
 .manuscript-row-actions {
@@ -659,6 +630,12 @@
   line-height: 1.45;
 }
 
+/* 「人物 N」是头部统计的主项，其余分项（出场 / 仅提及 / 地点）降一级。 */
+.chapter-context-counts > span:first-child {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
 .chapter-context-count-sep {
   color: var(--border-subtle);
 }
@@ -684,7 +661,7 @@
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font: inherit;
   font-size: var(--font-size-10-5);
   cursor: pointer;
@@ -692,7 +669,7 @@
 
 .chapter-context-tab:hover {
   background: var(--surface-hover);
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 .chapter-context-tab:focus-visible {
@@ -1079,6 +1056,7 @@
   font-size: var(--font-size-11-5);
 }
 
+/* 「其他设定」比人物 / 地点低一级：字号、字重、颜色都退一档，不与主分组同级并列。 */
 .chapter-context-collapse {
   appearance: none;
   display: flex;
@@ -1089,16 +1067,16 @@
   padding: var(--space-1) 2px;
   border: none;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   font: inherit;
-  font-size: var(--font-size-12-5);
-  font-weight: 650;
+  font-size: var(--font-size-11-5);
+  font-weight: 600;
   text-align: left;
   cursor: pointer;
 }
 
 .chapter-context-collapse:hover {
-  color: var(--text-primary);
+  color: var(--text-secondary);
 }
 
 .chapter-context-collapse > span:nth-child(2) {
@@ -1307,10 +1285,10 @@
 }
 
 .manuscript-toolbar .manuscript-volume-input {
-  min-height: 30px;
+  min-height: 28px;
   border-radius: var(--radius-sm);
   background: var(--surface-base);
-  font-size: var(--font-size-12-5);
+  font-size: var(--font-size-micro);
 }
 
 .manuscript-tree-scroll {
@@ -1440,7 +1418,15 @@
   gap: 0;
   min-width: 0;
   padding: 1px 2px 3px;
-  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* A short guide under the volume, not a full-width separator between peers. */
+.manuscript-volume-head::after {
+  content: "";
+  align-self: flex-start;
+  inline-size: var(--space-6);
+  margin-inline-start: var(--space-5);
+  border-block-end: 1px solid var(--border-subtle);
 }
 
 .manuscript-volume-head-main {
@@ -1475,8 +1461,8 @@
   outline-offset: 1px;
 }
 
-.manuscript-volume.is-collapsed .manuscript-volume-head {
-  border-bottom: 0;
+.manuscript-volume.is-collapsed .manuscript-volume-head::after {
+  content: none;
 }
 
 .manuscript-volume-head-sub {
@@ -1547,15 +1533,15 @@
   background: var(--surface-hover);
 }
 
-/* 选中态走主题强调浅底，保持低对比；不再画页面私有左侧竖条。 */
+/* 选中态走主题强调浅底（实底，不再稀释），保持低对比；不画页面私有左侧竖条。 */
 .manuscript-chapter.is-active {
   border-color: transparent;
-  background: color-mix(in srgb, var(--accent-soft) 72%, transparent);
+  background: var(--accent-soft);
   box-shadow: none;
 }
 
 .manuscript-chapter.is-active:hover {
-  background: color-mix(in srgb, var(--accent-soft) 86%, transparent);
+  background: color-mix(in srgb, var(--accent-soft) 86%, var(--surface-hover));
 }
 
 .manuscript-chapter-main {
@@ -1658,18 +1644,7 @@
 }
 
 .manuscript-chapter.is-active .manuscript-chapter-title {
-  font-weight: 600;
-}
-
-.manuscript-count {
-  flex: 0 0 auto;
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-  font-size: var(--font-size-10);
-  color: var(--text-tertiary);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  font-weight: 650;
 }
 
 .manuscript-chapter.is-active .manuscript-count {
@@ -1773,24 +1748,90 @@
 }
 
 /* 资料形态由 React 的实测有效宽度派生，CSS 只读取该布局标记。 */
-/* 抽屉头部只在覆盖式抽屉宽度出现；宽屏保持原布局。 */
-.manuscript-inspector-drawer-head {
-  display: none;
+/* 文稿局部遮罩，位置复用同一次书写表面测量，不遮住卷章折叠轨。
+   与抽屉共用同一份 hidden 标记和 160ms 离散 display 过渡：打开时淡入、
+   关闭时随抽屉一起淡出，避免遮罩先被 React 卸载而抽屉仍在退场。 */
+.manuscript-inspector-scrim {
+  position: absolute;
+  inset: var(--msx-drawer-top, 0px) 0 var(--msx-drawer-bottom, 0px) var(--msx-drawer-start, 0px);
+  z-index: var(--z-sticky);
+  background: color-mix(in srgb, var(--dialog-scrim) 62%, transparent);
+  opacity: 1;
+  transition: opacity 160ms ease-out, display 160ms allow-discrete;
 }
 
-.novel-msx-root .manuscript-workbench-frame[data-inspector-layout="drawer"] .manuscript-inspector:not([hidden]) {
+.manuscript-inspector-scrim[hidden] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@starting-style {
+  .manuscript-inspector-scrim:not([hidden]) {
+    opacity: 0;
+  }
+}
+
+/* 始终保留抽屉定位，让 [hidden] 也能在支持离散过渡的 WebView2 中反向退出。 */
+.novel-msx-root .manuscript-workbench-frame[data-inspector-layout="drawer"] .manuscript-inspector {
   position: absolute;
   inset: var(--msx-drawer-top, 0px) 0 var(--msx-drawer-bottom, 0px) auto;
-  z-index: var(--z-sticky);
+  z-index: var(--z-drawer);
   width: min(320px, 92%);
-  max-width: none;
+  /* 极窄时保留可点遮罩并且不盖住 48px 目录轨。 */
+  max-width: calc(92% - var(--msx-drawer-start, 0px));
   max-height: none;
   padding: 0;
   border: 0;
-  border-right: none;
   border-radius: 0;
   background: var(--color-bg-sidebar);
   box-shadow: var(--wing-panel-shadow);
+  opacity: 1;
+  translate: 0 0;
+  transition: opacity 160ms ease-out, translate 160ms ease-out, display 160ms allow-discrete;
+}
+
+.novel-msx-root .manuscript-workbench-frame[data-inspector-layout="drawer"] .manuscript-inspector[hidden] {
+  opacity: 0;
+  translate: 8% 0;
+  pointer-events: none;
+}
+
+@starting-style {
+  .novel-msx-root .manuscript-workbench-frame[data-inspector-layout="drawer"] .manuscript-inspector:not([hidden]) {
+    opacity: 0;
+    translate: 8% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .manuscript-inspector-scrim {
+    transition: none;
+  }
+
+  .novel-msx-root .manuscript-workbench-frame[data-inspector-layout="drawer"] .manuscript-inspector {
+    transition: none;
+  }
+}
+
+.chapter-context-head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+}
+
+.chapter-context-head-actions .chapter-context-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--btn-height-sm);
+  min-height: var(--btn-height-sm);
+  padding: 0;
+}
+
+.manuscript-inspector-toggle[aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 
 /* 覆盖抽屉不参与高度分配，正文必须把状态条留在可视区内：
@@ -1814,25 +1855,6 @@
   flex: 0 0 auto;
 }
 
-/* 抽屉关闭入口浮在面板顶部；资料面板标题顺势下移，避免与关闭按钮重叠。 */
-.novel-msx-root .manuscript-workbench-frame[data-inspector-layout="drawer"] .manuscript-inspector[data-drawer="true"] .chapter-context-head {
-  padding-top: 34px;
-}
-
-.novel-msx-root .manuscript-workbench-frame[data-inspector-layout="drawer"] .manuscript-inspector-drawer-head {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-3);
-  z-index: var(--z-content);
-  display: flex;
-  align-items: center;
-}
-
-.novel-msx-root .manuscript-workbench-frame[data-inspector-layout="drawer"] .manuscript-inspector-drawer-head .ws-btn {
-  background: var(--color-bg-sidebar);
-  border: 1px solid var(--border-subtle);
-}
-
 @container manuscript-workbench (max-width: 620px) {
   .manuscript-editor-head {
     gap: var(--space-1-5);
@@ -1840,6 +1862,26 @@
 
   /* 实际正文头部很窄时允许操作另行，优先保留章节路径与名称的可读宽度。 */
   @container manuscript-workbench (max-width: 460px) {
+    .manuscript-inspector[data-drawer="true"] .chapter-context-tabs {
+      display: flex;
+      flex-wrap: wrap;
+    }
+
+    .manuscript-inspector[data-drawer="true"] .chapter-context-tab {
+      flex: 1 0 max(48px, calc((100% - 3 * var(--space-1)) / 4));
+      white-space: nowrap;
+    }
+
+    /* 极窄且书写表面很矮时，先让位给分类页签：标题与关闭保留，统计行收起。
+       只影响工作帧 ≤460px 的覆盖抽屉，不改变正常宽度和资料宽度预算。 */
+    .manuscript-inspector[data-drawer="true"] .chapter-context-counts {
+      display: none;
+    }
+
+    .chapter-context-refresh span {
+      display: none;
+    }
+
     .novel-msx-root .manuscript-editor-head {
       flex-wrap: wrap;
       gap: var(--space-1-5);

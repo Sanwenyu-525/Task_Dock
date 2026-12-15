@@ -68,6 +68,8 @@ pub struct NovelCharacter {
     pub background: String,
     pub motivation: String,
     pub faction: String,
+    pub faction_entry_id: Option<String>,
+    pub faction_entry_name: Option<String>,
     pub status: String,
     pub notes: String,
     pub tags: Vec<String>,

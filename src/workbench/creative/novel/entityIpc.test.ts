@@ -5,6 +5,7 @@ import { novelEntityDeleteImpact, validEntityDeletePreview, type EntityDeletePre
 import { novelCharacterDelete, novelWorldviewDelete, novelEntityRefAdd, novelEntityRefUpdate, novelEntityRefReorder, novelEntityRefDelete } from "./ipc";
 
 import { entityDeletePreview } from "./entityDeleteFixtures";
+import { entityDeleteText } from "./entityDeleteText";
 const preview = () => entityDeletePreview("p", "id", "对象", "character", 0);
 beforeEach(() => invoke.mockReset());
 describe("人物设定删除契约", () => {
@@ -21,10 +22,17 @@ describe("人物设定删除契约", () => {
       (v: EntityDeletePreview) => { v.previewHash = ""; },
       (v: EntityDeletePreview) => { v.impact = {}; },
       (v: EntityDeletePreview) => { delete v.impact.arcNodesDeleted; },
+      (v: EntityDeletePreview) => { delete v.impact.factionMembersDetached; },
       (v: EntityDeletePreview) => { v.impact.manuscriptsDeleted = 1; },
       (v: EntityDeletePreview) => { v.impact.entityRefsDeleted = -1; },
       (v: EntityDeletePreview) => { v.target.projectId = "foreign"; },
     ]) { const v = preview(); mutate(v); expect(validEntityDeletePreview(v, "p", "id")).toBe(false); }
+  });
+  it("势力删除确认展示解除的成员关联数量，并明确保留人物原文字", () => {
+    const value = entityDeletePreview("p", "id", "青云盟", "worldview");
+    value.impact.factionMembersDetached = 3;
+    expect(validEntityDeletePreview(value, "p", "id")).toBe(true);
+    expect(entityDeleteText(value, "势力")).toContain("解除的人物势力关联（人物及原阵营文字保留） 3 项");
   });
   it("人物与设定删除传递原预览版本和指纹，零版本不丢失", async () => {
     for (const [remove, command] of [[novelCharacterDelete, "novel_character_delete"], [novelWorldviewDelete, "novel_worldview_delete"]] as const) {

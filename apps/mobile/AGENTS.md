@@ -13,25 +13,58 @@
   同步与文件互传可在前台自动触发，见下一条；协议 v2，TLS-only + SPKI 指纹固定，见
   `docs/mobile/06-pairing.md`、`docs/mobile/14-capture-and-quick-entry.md`）。
   更正（2026-11-14）：此前本条写「不得新增自动同步」，与用户要求（减少手动步骤）冲突，现改为
-  **允许仅前台的自动同步**：不注册后台任务、不做常驻轮询/网络监听、不申请前台服务；
+  **允许仅前台的自动同步**：不注册后台任务、不做常驻轮询/网络监听、不申请前台服务
+  （投屏会话是唯一例外，见 §1.1）；
   判定链与退避见 `src/lib/sync/autoSync.ts`。后台同步仍归 A3 设计，不得在代码中宣称支持。
 - 所有请求必须走 `src/lib/sync/secureFetch.ts`（本地原生模块 `modules/secure-http/`，
   仅接受 `https://`）；不得引入绕过指纹固定的网络路径，不得恢复明文放行插件。
   已配对连接缺少已钉住的 SPKI 指纹时必须 **fail-closed**（提示重新配对），
   不得退回「首用信任」继续发送设备令牌。
-- 本地 Expo 模块共十个，均由 autolinking 链接、由 `plugins/` 里的 config plugin 写清单：
+- 本地 Expo 模块共十二个，均由 autolinking 链接、由 `plugins/` 里的 config plugin 写清单：
   `secure-http`（TLS + 指纹固定）、`share-intent`（ACTION_SEND / SEND_MULTIPLE 接收）、
   `taskdock-widget`（AppWidgetProvider 2×2 / 4×2）、`voice-recorder`（AAC 录音与本地回放）、
   `network-state`（计费网络判定，仅前台查询）、`launch-intent`（快捷方式跳板）、`clipboard`（剪贴板）、
-  `media-store`（MediaStore 写入）、`device-identity`（Personal Hub 设备身份：Ed25519 + Keystore
-  包装 seed）、`logger`（SafeLog 原生落盘）。模块清单以 `modules/` 目录为准；
-  改原生代码后必须重跑 `npx expo prebuild --platform android` 并做 Gradle 编译验证；
-  `android/` 仍不入库。
+  `media-store`（MediaStore 写入 + 图片裁剪/透视校正）、`device-identity`（Personal Hub 设备身份：
+  Ed25519 + Keystore 包装 seed）、`logger`（SafeLog 原生落盘）、
+  `speech-recognition`（系统 `SpeechRecognizer`，13+ 可纯离线）、
+  `cast-stream`（`MediaProjection` 投屏推流 + `mediaProjection` 前台服务，边界见 §1.1）。
+  模块清单以 `modules/` 目录为准；改原生代码后必须重跑 `npx expo prebuild --platform android`
+  并做 Gradle 编译验证；`android/` 仍不入库。
 - 小组件、分享接收、录音与网络判定**只允许事件驱动**：小组件 `updatePeriodMillis=0`，
   不得引入后台轮询、常驻服务、定时刷新或录音常驻；网络类型只在同步前按需查询一次。
+  （投屏会话的临时前台服务不在此列，边界见 §1.1。）
   快照只写标题/勾选态/计数/时间戳，绝不写令牌、密钥或同步元数据。
 - 桌面端 `http_ingest` 只监听 `127.0.0.1`，不得改成局域网/公网监听，也不得把它当作手机接入点。
 - 不新增依赖（新增必须单独说明理由、体积影响与回退路径并取得同意）。
+
+### 1.1 前台服务的唯一例外：投屏会话（2026-12-14 修订）
+
+§1 此前一律禁止前台服务，用于守住「不后台常驻、不耗待机电量」的承诺。屏幕投送
+（`MediaProjection`）自 Android 10 起被系统强制要求运行在 `mediaProjection` 类型的前台服务里，
+没有其它合法实现路径，因此开此**唯一**例外，其余禁止项一律不变：
+
+- 允许的 `foregroundServiceType` **只有** `mediaProjection`；权限只加 `FOREGROUND_SERVICE` 与
+  `FOREGROUND_SERVICE_MEDIA_PROJECTION`。其它类型（`dataSync` / `camera` / `location` /
+  `connectedDevice` / `microphone` …）一律不得使用。
+- 只能由用户显式操作触发，顺序不可颠倒：用户点「开始投屏」→ 系统一次性授权 →
+  `startForeground()` → `getMediaProjection()`。禁止退到后台后自行拉起，禁止复用上次授权
+  （Android 14+ 每次会话都必须重新征得同意）。
+- 通知必须如实写明「正在投屏到 <设备名>」，点击进投屏页，页面提供一键停止；
+  不得伪装成同步或「正在优化」之类文案。
+- 会话结束、用户停止、投屏页退出、TCP 连接断开、客户端 10s 无响应、进程被杀，
+  都必须 `stopForeground(STOP_FOREGROUND_REMOVE)` 并释放 `MediaProjection`；
+  **不允许「保活待重连」**，也不得靠重启服务续命。
+- 同一时刻只允许一个投屏会话；投屏期间不得顺带同步、上传附件、录音或跑其它后台工作。
+- 仍然禁止：`WorkManager` / `JobScheduler` / `AlarmManager` 周期任务 / `BOOT_COMPLETED` 自启 /
+  后台网络监听 / 其它任何类型的前台服务。后台同步与远程推送仍未实现，代码与界面都不得宣称支持。
+- 落地时必须同步：主清单只多出上述两个权限与一个 `service` 声明，`allowBackup` 仍为 `false`；
+  改完重跑 prebuild 并对照 `docs/mobile/05-build.md` §8.5 的静态核对表。
+
+> 状态（2026-12-14 更新）：边界已按此落地。`modules/cast-stream/` 是**目前唯一**的前台服务实现
+> （`CastForegroundService`，`foregroundServiceType="mediaProjection"`），协议与降级口径见
+> `docs/mobile/20-cast-streaming.md`；主清单仍只有 `FOREGROUND_SERVICE` +
+> `FOREGROUND_SERVICE_MEDIA_PROJECTION` + `POST_NOTIFICATIONS` 与一个 `service` 声明。
+> 新增第二个前台服务、改成常驻/自启动/自动重连，都属于越界，必须先改本节。
 
 ## 2. 分层红线
 

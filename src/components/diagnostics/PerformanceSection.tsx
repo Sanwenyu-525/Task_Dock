@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { errorMessage } from "../../lib/errors";
 import { useLocale } from "../../hooks/useLocale";
 import { diagnosticsMetricsSummary, type DiagnosticsMetricsEntry, type DiagnosticsMetricsSummary } from "../../lib/bridge";
@@ -127,7 +128,7 @@ export default function PerformanceSection({ verbose }: PerformanceSectionProps)
           aria-label={t("diagnosticsCenter.action.refresh")}
           data-tip={t("diagnosticsCenter.action.refresh")}
         >
-          <RefreshCw size={12} className={loading ? "spin" : undefined} aria-hidden="true" />
+          {loading ? <Spinner size={12} /> : <RefreshCw size={12} />}
           <span>{t("diagnosticsCenter.action.refresh")}</span>
         </button>
       </div>

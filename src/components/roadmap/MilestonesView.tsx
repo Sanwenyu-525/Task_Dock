@@ -7,14 +7,8 @@
 //! - 操作：新建/编辑/删除、查看关联功能（跳转功能视图并预选该里程碑）。
 
 import { useRef, useState } from "react";
-import {
-  CalendarDays,
-  Flag,
-  Loader2,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { CalendarDays, Flag, Pencil, Plus, Trash2 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { ConfirmDialog } from "../ui";
 import {
   type PlanningMilestone,
@@ -137,7 +131,7 @@ export default function MilestonesView({ onOpenFeatures }: MilestonesViewProps) 
 
       {!milestonesError && (milestonesLoading && milestones.length === 0 ? (
         <div className="planning-loading" role="status">
-          <Loader2 size={14} className="spin" aria-hidden="true" /> 加载里程碑…
+          <Spinner size={14} aria-hidden="true" /> 加载里程碑…
         </div>
       ) : milestones.length === 0 ? (
         <div className="planning-empty-features">

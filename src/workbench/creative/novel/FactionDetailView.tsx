@@ -7,7 +7,7 @@
 //! - 真实字段：entry.name / description / tags / kind；refs（章节引用）；
 //!   characters（面板已按本势力精确过滤的成员快照）。`entries` 为同类条目已加载窗口，
 //!   本视图不消费；人物关系本轮不加载，视图不得据此显示「0 条关系」。
-//! - 可核对派生：成员 = characters[].faction 与条目名 trim 后精确相等（deriveFactionMembers）；
+//! - 成员按稳定 factionEntryId 关联；旧版缺字段仅在已加载范围内降级文字匹配；
 //!   关联章节数 = countRefChapters(refs)。
 //! - 本地无字段（简称、所属机构、成立时间、重要性、当前状态、组织目标、核心特征、
 //!   近期动态、势力间关系图、相关地点/事件/规则/物品、组织架构、头像图片）一律
@@ -55,7 +55,7 @@ export function FactionDetailView(props: SettingDetailProps) {
   } = props;
 
   // 成员派生：人物档案未加载/读取失败时 derived=false，成员区必须降级为「暂未提供」。
-  const { members, derived } = deriveFactionMembers(entry.name, characters, charactersLoaded);
+  const { members, derived, legacy } = deriveFactionMembers(entry, characters, charactersLoaded);
   const chapterCount = countRefChapters(refs);
   const description = entry.description.trim();
   const tags = entry.tags.filter((tag) => tag.trim() !== "");
@@ -72,14 +72,16 @@ export function FactionDetailView(props: SettingDetailProps) {
   function memberCountText(): string | null {
     if (!derived) return null;
     const loaded = members.length;
+    if (legacy) return `已加载范围内 ${loaded} 人（旧版文字匹配，未确认关联）`;
     if (charactersTruncated === true) {
-      const total = typeof charactersTotal === "number" ? charactersTotal : loaded;
-      return `已加载 ${loaded} / 共 ${total} 人（还有未加载成员）`;
+      return typeof charactersTotal === "number"
+        ? `已加载 ${loaded} / 共 ${charactersTotal} 人（还有未加载成员）`
+        : `已加载 ${loaded} 人（还有未加载成员，总数未提供）`;
     }
     if (typeof charactersTotal === "number" && charactersTotal !== loaded) {
       return `${charactersTotal} 人（已加载 ${loaded}）`;
     }
-    return `${loaded} 人`;
+    return typeof charactersTotal === "number" ? `${loaded} 人` : `已加载 ${loaded} 人`;
   }
 
   return (
@@ -148,11 +150,11 @@ export function FactionDetailView(props: SettingDetailProps) {
             <p className="novel-entity-placeholder">暂未提供核心特征</p>
           </EntityDetailCard>
 
-          {/* ── 成员（主要角色）：按人物档案『所属组织』精确匹配派生 ── */}
+          {/* ── 成员（主要角色）：稳定势力关联；旧字段缺失时标记降级 ── */}
           <EntityDetailCard
             title="成员（主要角色）"
             ariaLabel="成员（主要角色）"
-            hint="按人物档案「所属组织」精确匹配"
+            hint="按人物档案中明确关联的势力汇总；阵营文字不会自动建立成员关系"
           >
             {!derived ? (
               <p className="novel-entity-placeholder">
@@ -160,7 +162,7 @@ export function FactionDetailView(props: SettingDetailProps) {
               </p>
             ) : members.length === 0 ? (
               <p className="novel-entity-placeholder">
-                按人物档案「所属组织」精确匹配，暂无成员记录
+                暂无成员记录；可在人物档案中选择本势力建立关联。
               </p>
             ) : (
               <div className="novel-faction-members">
@@ -169,6 +171,12 @@ export function FactionDetailView(props: SettingDetailProps) {
                 ))}
               </div>
             )}
+            {legacy && <p className="novel-meta">旧版记录未提供稳定关联，以上仅为已加载范围内的文字匹配；请在人物档案中确认势力。</p>}
+            {props.charactersMoreError && <p className="novel-inline-error" role="alert">加载成员失败：{props.charactersMoreError}</p>}
+            {(charactersTruncated || props.charactersMoreError) && props.onLoadMoreCharacters && <button type="button"
+              className="novel-btn" disabled={props.charactersLoadingMore} onClick={props.onLoadMoreCharacters}>
+              {props.charactersLoadingMore ? "正在加载成员…" : props.charactersMoreError ? "重试加载成员" : "加载更多成员"}
+            </button>}
           </EntityDetailCard>
 
           {/* ── 近期动态：本地无时间/动态表，整块占位 ── */}

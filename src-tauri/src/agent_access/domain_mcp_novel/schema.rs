@@ -33,7 +33,8 @@ pub(super) fn schema_for(op_id: &str) -> Option<Value> {
             ],
         ),
         "novel.character.list" => (
-            list_props(json!({"query": str_prop("按名称/别名模糊搜索", 200)})),
+            list_props(json!({"query": str_prop("按名称/别名模糊搜索", 200),
+                "faction_entry_id": str_prop("按所属势力 ID 筛选", 128)})),
             &["project_id"],
         ),
         "novel.worldview.list" => (

@@ -4,12 +4,12 @@
 //! 空状态与底栏，避免出现五套圆角、边框、间距。样式全部落在 `styles.css`
 //! 的 `cap-*` 类上，组件这里只做结构，不内联颜色。
 //!
-//! 设计口径（对照 `docs/design-refs/v07/停靠效果图/01..04`）：
-//! - 标题 19px / 说明 11.5px，右侧 30px 玻璃图标按钮；
-//! - 分段筛选是内凹容器 + 白色凸起药丸；
-//! - 列表项是单层白玻璃卡（14px 圆角），层级只靠内高光与极轻投影。
+//! 设计口径（2026-12-14 精修，见 `docs/ui-themes/25-capsule-panel-ui-spec.md`）：
+//! - 标题 18px / 说明 11px，右侧 32px 玻璃图标按钮；
+//! - 分段筛选是内凹容器 + 白色凸起药丸（唯一的「多选一」语言）；
+//! - 「一格一实体」用 14px 卡片，长列表用扁平行 + 1px 发丝线。
 
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { useDragRegion } from "../../lib/dragCursorSession";
 import { useLocale } from "../../hooks/useLocale";
@@ -49,8 +49,10 @@ export function PanelCloseButton({ label }: { label?: string }) {
       type="button"
       className="cap-close"
       aria-label={resolvedLabel}
-      // 标题区在面板顶边：气泡朝下才不会落在 Win32 可见区域之外被裁掉
-      data-tip-placement="bottom"
+      // 关闭按钮在面板**右上角**：气泡朝下会横向溢出面板右边界（面板 340 宽，
+      // 气泡按锚点居中后有 ~47px 落在面板外），被 `SetWindowRgn` 裁掉一截；
+      // 朝左则整体落在面板可见区内，垂直/水平停靠都成立。
+      data-tip-placement="left"
       onClick={() => onClose()}
     >
       <X size={15} strokeWidth={2} aria-hidden="true" />
@@ -113,30 +115,78 @@ export interface SegOption<T extends string> {
 }
 
 /**
- * 分段筛选。`role="tablist"` + `aria-selected` 让读屏能读出当前筛选，
- * 视觉上只用白色药丸表达选中（不加粗边框，避免「四个按钮四个框」）。
+ * 分段筛选（唯一的「多选一」视觉语言）。
+ *
+ * `role="tablist"` + `aria-selected` 让读屏能读出当前筛选；视觉上只用白色药丸
+ * 表达选中（不加粗边框，避免「四个按钮四个框」）。
+ *
+ * 传入 `idPrefix` 时按 ARIA 的 Tabs 模式补齐 `id` / `aria-controls` 与 roving
+ * tabindex（←/→/Home/End 移动焦点并切换），供真正的「切换子页」场景使用
+ * （收集箱的快速收集 / 文件）。只做筛选时不需要传，保持默认行为不变。
  */
 export function Segmented<T extends string>({
   label,
   options,
   value,
   onChange,
+  idPrefix,
+  panelId,
 }: {
   label: string;
   options: readonly SegOption<T>[];
   value: T;
   onChange: (v: T) => void;
+  /** 提供后启用 Tabs 模式：生成 `${idPrefix}-tab-${value}` 与 roving tabindex */
+  idPrefix?: string;
+  /** 与 tabs 关联的面板 id（`aria-controls`）；调用方负责给面板加 aria-labelledby */
+  panelId?: string;
 }) {
+  const tabId = (v: T) => (idPrefix ? `${idPrefix}-tab-${v}` : undefined);
+  const index = Math.max(0, options.findIndex((o) => o.value === value));
+  const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  /** 键盘切换：先改值，再把焦点落到新选中的 tab（roving tabindex 的标准行为） */
+  const select = (nextIndex: number) => {
+    const option = options[nextIndex];
+    if (!option) return;
+    onChange(option.value);
+    refs.current[nextIndex]?.focus();
+  };
+  const move = (delta: number) => {
+    if (options.length === 0) return;
+    select((index + delta + options.length) % options.length);
+  };
   return (
     <div className="cap-seg" role="tablist" aria-label={label}>
-      {options.map((o) => (
+      {options.map((o, i) => (
         <button
           key={o.value}
+          id={tabId(o.value)}
+          ref={(node) => {
+            refs.current[i] = node;
+          }}
           type="button"
           role="tab"
           className="cap-seg-btn"
           aria-selected={value === o.value}
+          aria-controls={idPrefix && panelId ? panelId : undefined}
+          tabIndex={idPrefix ? (i === index ? 0 : -1) : undefined}
           onClick={() => onChange(o.value)}
+          onKeyDown={
+            idPrefix
+              ? (e) => {
+                  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    move(e.key === "ArrowRight" ? 1 : -1);
+                  } else if (e.key === "Home") {
+                    e.preventDefault();
+                    select(0);
+                  } else if (e.key === "End") {
+                    e.preventDefault();
+                    select(options.length - 1);
+                  }
+                }
+              : undefined
+          }
         >
           {o.label}
         </button>
@@ -151,15 +201,20 @@ export function EmptyState({
   actionLabel,
   onAction,
   className,
+  tone = "normal",
 }: {
   icon: ReactNode;
   text: string;
   actionLabel?: string;
   onAction?: () => void;
   className?: string;
+  /** 读取失败用 `error`：图标与标题进入语义色，说明仍是中性色（不整块飘红） */
+  tone?: "normal" | "error";
 }) {
   return (
-    <div className={`cap-empty${className ? ` ${className}` : ""}`}>
+    <div
+      className={`cap-empty${tone === "error" ? " is-error" : ""}${className ? ` ${className}` : ""}`}
+    >
       {icon}
       <p>{text}</p>
       {actionLabel && onAction ? (

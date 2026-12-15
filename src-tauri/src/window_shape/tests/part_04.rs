@@ -50,7 +50,7 @@ fn capsule_region_applies_and_verifies_on_real_win32_window() {
             WS_POPUP,
             -2000,
             -2000,
-            476,
+            536,
             504,
             std::ptr::null_mut(),
             std::ptr::null_mut(),
@@ -65,15 +65,15 @@ fn capsule_region_applies_and_verifies_on_real_win32_window() {
         let apply_region = |edge: u8, expanded: bool| -> CapsuleRegionSet {
             use windows_sys::Win32::Foundation::POINT;
             use windows_sys::Win32::Graphics::Gdi::{CreatePolygonRgn, WINDING};
-            // 默认 340 面板的最小窗口：垂直 404×476 / 水平 476×504；
-            // 生产容器按最大宽度 480 预留（544×476 / 480×504），这里保留
+            // 默认 340 面板的最小窗口：垂直 404×536 / 水平 536×504；
+            // 生产容器按最大宽度 480 预留（544×536 / 536×504），这里保留
             // 最小窗口口径以同时覆盖「刚好放下」的边界。
             let cap = CapsuleParams {
                 edge,
                 expanded,
                 ..CAP
             };
-            let (w, h) = if edge <= 1 { (404, 476) } else { (476, 504) };
+            let (w, h) = if edge <= 1 { (404, 536) } else { (536, 504) };
             let set = capsule_regions(w, h, 1.0, &cap).unwrap();
             let pts: Vec<POINT> = set
                 .rail_polygon
@@ -107,13 +107,13 @@ fn capsule_region_applies_and_verifies_on_real_win32_window() {
 
         // 四边折叠：只有轨道，外框尺寸随方向变化（主体 300 + 两侧肩部 88）
         let left = apply_region(0, false);
-        assert_eq!((left.rail.width, left.rail.height), (56, 476));
+        assert_eq!((left.rail.width, left.rail.height), (56, 536));
         assert!(left.panel.is_none());
         let top = apply_region(2, false);
         assert_eq!(
             (top.rail.width, top.rail.height),
-            (476, 56),
-            "顶边必须横向 476×56"
+            (536, 56),
+            "顶边必须横向 536×56"
         );
 
         // 四边展开：轨道 + 面板联合区域，间隙处不连通
@@ -131,9 +131,9 @@ fn capsule_region_applies_and_verifies_on_real_win32_window() {
             expanded: true,
             ..CAP
         };
-        assert!(apply_capsule_pass(hwnd as isize, 476, 504, 1.0, cap, false));
+        assert!(apply_capsule_pass(hwnd as isize, 536, 504, 1.0, cap, false));
         assert!(
-            apply_capsule_pass(hwnd as isize, 476, 504, 1.0, cap, false),
+            apply_capsule_pass(hwnd as isize, 536, 504, 1.0, cap, false),
             "缓存命中后回读校验必须仍然成立"
         );
 
@@ -361,7 +361,7 @@ fn borderless_frame_toggles_real_window_style() {
             -2000,
             -2000,
             404,
-            476,
+            536,
             std::ptr::null_mut(),
             std::ptr::null_mut(),
             std::ptr::null_mut(),

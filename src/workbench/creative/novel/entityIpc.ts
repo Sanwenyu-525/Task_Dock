@@ -21,7 +21,7 @@ export function validEntityDeletePreview(value: EntityDeletePreview, projectId: 
     && value.impact != null && typeof value.impact === "object" && !Array.isArray(value.impact)
     && ["charactersDeleted", "worldviewsDeleted", "relationsDeleted", "arcsDeleted", "arcNodesDeleted",
       "relationStagesDeleted", "entityRefsDeleted", "timelineLinksRemoved", "sceneLinksRemoved", "scenePovDetached",
-      "sceneLocationsDetached", "eventLocationsDetached", "weakThreadLinksPreserved", "weakContinuityEvidencePreserved",
+      "sceneLocationsDetached", "eventLocationsDetached", "factionMembersDetached", "weakThreadLinksPreserved", "weakContinuityEvidencePreserved",
       "chaptersDeleted", "manuscriptsDeleted"]
       .every((key) => Number.isSafeInteger(value.impact[key]) && value.impact[key] >= 0)
     && value.impact.chaptersDeleted === 0 && value.impact.manuscriptsDeleted === 0

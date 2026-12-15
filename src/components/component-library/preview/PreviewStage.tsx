@@ -13,6 +13,7 @@ import {
 
 import { buildPreviewHandlers } from "../../../lib/componentLibrary/previewState";
 import type { BuiltinComponentMeta } from "../../../lib/componentLibrary/manifestTypes";
+import LoadingState from "../../ui/LoadingState";
 import type { PreviewRegistryEntry } from "./registry";
 import type { PreviewLogEntry, PreviewScenario } from "./types";
 import { PreviewHost, type PreviewSize, type PreviewThemeMode } from "./PreviewHost";
@@ -160,7 +161,11 @@ export default function PreviewStage({
       >
         <div className="cl-preview-content" style={contentStyle} data-preview-component={entry.name}>
           <PreviewErrorBoundary componentName={entry.name}>
-            <Suspense fallback={<div className="cl-preview-loading">正在加载真实组件…</div>}>
+            <Suspense
+              fallback={
+                <LoadingState className="cl-preview-loading" density="block" title="正在加载真实组件…" />
+              }
+            >
               <div className={fill ? "cl-preview-fill" : "cl-preview-intrinsic"}>
                 {Adapter ? (
                   <Adapter props={props} log={log} setProp={onPropChange} />

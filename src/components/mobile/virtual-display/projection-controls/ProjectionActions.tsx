@@ -2,7 +2,8 @@
 //!
 //! 更多按钮的价值边界见 projection-actions.ts：只有次级功能 ≥2 才显示。
 
-import { Camera, Loader2, MoreHorizontal } from "lucide-react";
+import { Camera, MoreHorizontal } from "lucide-react";
+import Spinner from "../../../ui/Spinner";
 
 import { useLocale } from "../../../../hooks/useLocale";
 import { useProjectionTooltip } from "./ProjectionTooltip";
@@ -68,7 +69,7 @@ export function ProjectionActions({
         {...bind(t("projectionToolbar.screenshot"))}
       >
         {busyAction === "screenshot" ? (
-          <Loader2 size={20} className="spin" aria-hidden="true" />
+          <Spinner size={20} aria-hidden="true" />
         ) : (
           <Camera size={20} aria-hidden="true" />
         )}

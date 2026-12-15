@@ -230,6 +230,23 @@
   outline-offset: -2px;
 }
 
+/* ── 拖拽到左栏归类：可放置 / 命中 ────────────────────────────
+   只在应用卡片真的被拖动时出现（由 `data-rail-drag` 与 state 共同决定），
+   常态不挂这两个类，因此行高、宽度、字号都不受影响，不推动已登录基线。
+   可放置用虚线表示「这里能接」，命中用实心强调边 + 浅底表示「松手就落这里」；
+   分区（网址）用同口径的两条规则写在 browser-page.css。 */
+.apps-rail-item.is-drop-available {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border-subtle));
+}
+
+.apps-rail-item.is-drop-target {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+
 .apps-rail-note {
   margin: 0;
   padding: 7px var(--space-2);

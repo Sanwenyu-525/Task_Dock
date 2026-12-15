@@ -262,22 +262,8 @@
     background: color-mix(in srgb, var(--text-primary) 16%, transparent);
   }
 
-  @keyframes wd-spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  .wd-state .spin {
-    animation: wd-spin 1s linear infinite;
-  }
-
   /* 拖动/缩放过程中不做材质过渡，避免停止后出现透明度闪动。 */
   @media (prefers-reduced-motion: reduce) {
-    .wd-state .spin {
-      animation: none;
-    }
-
     .wd-btn {
       transition: none;
     }

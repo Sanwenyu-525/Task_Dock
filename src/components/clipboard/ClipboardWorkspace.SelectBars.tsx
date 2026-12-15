@@ -4,7 +4,8 @@
 //! 纯展示与回调注入：选中态与忙态由父组件传入，本组件不读写 store；
 //! DOM 结构、class 名、aria/data-tip 与原实现保持一致。
 
-import { Copy, FolderPlus, ListChecks, Merge, Play, RefreshCw, Trash2, X } from "lucide-react";
+import { Copy, FolderPlus, ListChecks, Merge, Play, Trash2, X } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type { ClipboardItem } from "../../lib/bridge";
 
 export interface ClipboardWorkspaceSelectBarsProps {
@@ -91,7 +92,7 @@ export default function ClipboardWorkspaceSelectBars({
             disabled={busy !== null}
             data-tip="按选择顺序整合文字与图片，写入富文本"
           >
-            {busy === "copy-selected-rich" ? <RefreshCw size={11} className="spin" /> : <Copy size={11} />} 复制所选
+            {busy === "copy-selected-rich" ? <Spinner size={11} /> : <Copy size={11} />} 复制所选
           </button>
           <button
             className="btn sm"
@@ -103,7 +104,7 @@ export default function ClipboardWorkspaceSelectBars({
                 : "把所选文件/图片作为文件列表复制；普通文字不包含在内"
             }
           >
-            {busy === "copy-selected-files" ? <RefreshCw size={11} className="spin" /> : <Copy size={11} />} 复制为文件
+            {busy === "copy-selected-files" ? <Spinner size={11} /> : <Copy size={11} />} 复制为文件
           </button>
           <button
             className="btn sm"
@@ -121,7 +122,7 @@ export default function ClipboardWorkspaceSelectBars({
             maxLength={80}
           />
           <button className="btn sm primary" onClick={onCreateGroup} disabled={busy !== null}>
-            {busy === "create-group" ? <RefreshCw size={11} className="spin" /> : <FolderPlus size={11} />} 创建分组
+            {busy === "create-group" ? <Spinner size={11} /> : <FolderPlus size={11} />} 创建分组
           </button>
           <button className="btn sm danger" onClick={onDeleteSelectedItems} disabled={busy !== null}>
             <Trash2 size={11} /> 删除所选
@@ -148,7 +149,7 @@ export default function ClipboardWorkspaceSelectBars({
             disabled={selectedGroups.length < 2 || busy !== null}
             data-tip={selectedGroups.length < 2 ? "至少选择两个分组" : "按选择顺序合并"}
           >
-            {busy === "merge" ? <RefreshCw size={11} className="spin" /> : <Merge size={11} />} 合并
+            {busy === "merge" ? <Spinner size={11} /> : <Merge size={11} />} 合并
           </button>
           <button className="icon-btn sm" onClick={onClearSelection} data-tip="取消选择" aria-label="取消选择">
             <X size={12} />

@@ -205,6 +205,29 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("SettingsGraphPanel", () => {
+  it("图谱视图页签支持方向键环绕、Home/End 和双向面板关联", async () => {
+    render(<SettingsGraphPanel {...props()} />);
+    const tabs = within(await screen.findByRole("tablist", { name: "图谱视图切换" })).getAllByRole("tab");
+    const assertSelected = (index: number) => {
+      const tab = tabs[index];
+      expect(document.activeElement).toBe(tab);
+      expect(tabs.map((item) => item.tabIndex)).toEqual(tabs.map((_, i) => i === index ? 0 : -1));
+      expect(tabs.map((item) => item.getAttribute("aria-selected"))).toEqual(tabs.map((_, i) => String(i === index)));
+      expect(screen.getByRole("tabpanel", { name: tab.textContent!.trim() }).id).toBe(tab.getAttribute("aria-controls"));
+      for (const item of tabs) {
+        const panel = document.getElementById(item.getAttribute("aria-controls")!);
+        expect(panel?.getAttribute("aria-labelledby")).toBe(item.id);
+        expect(panel?.hidden).toBe(item !== tab);
+      }
+    };
+    tabs[0].focus();
+    assertSelected(0);
+    for (const [key, index] of [["ArrowLeft", 2], ["ArrowRight", 0], ["End", 2], ["Home", 0], ["ArrowRight", 1]] as const) {
+      fireEvent.keyDown(document.activeElement!, { key });
+      assertSelected(index);
+    }
+  });
+
   it("初始全局子图不自动选中，也不会自动读取节点章节；关系可以从画布打开详情", async () => {
     render(<SettingsGraphPanel {...props()} />);
     const network = await screen.findByRole("group", { name: NETWORK });
@@ -1023,7 +1046,7 @@ describe("SettingsGraphPanel", () => {
     await selectFixtureNode();
 
     expect(
-      screen.getByText(/设定中存在 2 个同名势力『江城篮球队』，所属关系无法唯一确定，已跳过/),
+      screen.getByText(/设定中存在 2 个同名势力『江城篮球队』，旧版文字所属关系无法唯一确定，已跳过/),
     ).toBeTruthy();
 
     // 没有任何可核对边：列表为空态，且不经过误挂势力形成路径。

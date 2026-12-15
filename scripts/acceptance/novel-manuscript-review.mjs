@@ -58,6 +58,7 @@ export async function verifyManuscriptReview({ driver, query, openManuscript, bu
     const text = await entries.first().textContent();
     assert(text.includes(quote) && text.includes(body.split('\n').at(-2)));
     assert(!text.includes(nextQuote));
+    assert.equal(await changes().getByRole('button', { name: /^定位/ }).count(), direction.includes('当前') ? 1 : 0);
     if (body === passed) {
       const file = direction.includes('当前') ? 'review-diff-current.png' : 'review-diff-history.png';
       await page().screenshot({ path: path.join(driver.runDir, file) });
@@ -168,6 +169,7 @@ export async function verifyManuscriptReview({ driver, query, openManuscript, bu
     const records = events();
     const count = versionCount();
     const extra = Array.from({ length: 21 }, (_, i) => '第' + (i + 1) + '条航海日志。' + (i ? '' : '雾灯'.repeat(180)));
+    extra[1] = extra[20] = '🌊𠮷舟在雾中再次抛锚。';
     const current = passed + '\n' + extra.join('\n');
     await page().setViewportSize({ width: 960, height: 780 });
     await editor().fill(current);
@@ -193,9 +195,14 @@ export async function verifyManuscriptReview({ driver, query, openManuscript, bu
     assert.equal(await changes().getByRole('listitem').count(), 1);
     assert((await changes().textContent()).includes(extra[20]));
     assert(await button(diff(), '正文差异下一页').isDisabled());
-    await closeDiff(since);
-    await button(review(), '返回正文').click();
+    await button(changes(), '定位正文第 ' + current.split('\n').length + ' 行').click();
     await visible(editor());
+    await until(() => editor().evaluate((el, text) => document.activeElement === el &&
+      el.selectionStart === el.value.lastIndexOf(text) && el.selectionEnd === el.value.length && el.scrollTop > 0,
+    extra[20]), '第二页定位同文的最后一行');
+    await visible(button(page(), '返回审校问题'));
+    assert((await button(bar(), '本章问题').textContent()).includes('2/2'));
+    await page().screenshot({ path: path.join(driver.runDir, 'review-diff-located-960.png') });
     assert.equal(await editor().inputValue(), current);
     assert.equal(chapter(), current);
     assert.equal(versionCount(), count);
@@ -203,6 +210,96 @@ export async function verifyManuscriptReview({ driver, query, openManuscript, bu
     assert.equal(state(issue.id), 'fixed');
     await editor().fill(passed);
     await until(() => chapter() === passed, '还原测试副本通过时的正文');
-    return { versions, changes: extra.length, readOnly: true, restored: true };
+    return { versions, changes: extra.length, readOnly: true, restored: true, locatedLast: current.lastIndexOf(extra[20]) };
+  });
+
+  await driver.step('从差异回正文，改写行选中现稿，删除处只放光标，保留本章核对进度', async () => {
+    const count = versionCount();
+    const records = events();
+    const approvedLine = passed.split('\n').at(-2);
+    const revisedLine = '四更时潮水退尽。🌊𠮷舟';
+    const edited = passed.replace(approvedLine, revisedLine);
+    const targetLine = passed.split('\n').length - 1;
+    const compare = async text => {
+      await editor().fill(text);
+      await button(bar(), '修订与复核').click();
+      await button(review(), '查看复核通过后的改动').click();
+      await visible(changes());
+    };
+    await compare(edited);
+    await button(changes(), '定位正文第 ' + targetLine + ' 行').press('Enter');
+    await visible(editor());
+    const start = passed.indexOf(approvedLine);
+    await until(() => editor().evaluate((el, expected) => document.activeElement === el &&
+      el.selectionStart === expected.start && el.value.slice(el.selectionStart, el.selectionEnd) === expected.text,
+    { start, text: revisedLine }), '按行号定位改写后的完整一行');
+    const removed = passed.replace(approvedLine + '\n', '');
+    await compare(removed);
+    await page().screenshot({ path: path.join(driver.runDir, 'review-diff-deletion.png') });
+    await button(changes(), '定位原文第 ' + targetLine + ' 行的删除处').click();
+    await visible(editor());
+    await until(() => editor().evaluate((el, at) => document.activeElement === el &&
+      el.selectionStart === at && el.selectionEnd === at, start), '删除位置只还原光标，不误选下一行');
+    assert.equal(await editor().inputValue(), removed);
+    assert.equal(chapter(), removed);
+    assert((await button(bar(), '本章问题').textContent()).includes('2/2'));
+    assert.equal(versionCount(), count);
+    assert.deepEqual(events(), records);
+    await editor().fill(passed);
+    await until(() => chapter() === passed, '还原测试副本通过时的正文');
+    return { targetLine, start, restored: true, unchangedHistory: true };
+  });
+
+  await driver.step('差异打开后将审校问题改绑到他章，原章未改也应拒绝旧定位', async () => {
+    const other = query('SELECT id FROM novel_active_chapters WHERE project_id=? AND id<>? LIMIT 1', target.id)[0];
+    const baseline = JSON.parse(events()[0].detail).before;
+    const name = scope + ' · 改绑核对';
+    const draft = { roundId: issue.roundId, title: name, chapterId: target.id, revisionId: baseline.revisionId };
+    const probe = await call('novel_review_issue_save', { draft });
+    await selectIssues();
+    await button(list(), '修订与复核 ' + name + ' · ' + scope).click();
+    await button(review(), '对比第 ' + baseline.revisionNo + ' 版与当前正文').click();
+    const locate = changes().getByRole('button', { name: /^定位正文第/ });
+    await visible(locate);
+    await call('novel_review_issue_save', { id: probe.id, expectedRevision: probe.revision,
+      draft: { ...draft, chapterId: other.id, revisionId: null } });
+    await locate.click();
+    await visible(diff().getByRole('alert').filter({ hasText: /审校问题或关联章节已变化/ }));
+    assert.equal(await changes().count(), 0);
+    assert.equal(chapter(), passed);
+    assert.equal(query('SELECT chapter_id FROM novel_review_issues WHERE project_id=? AND id=?', probe.id)[0].chapter_id, other.id);
+    await diff().screenshot({ path: path.join(driver.runDir, 'review-diff-rebound.png') });
+    await button(diff(), '返回复核').click();
+    await button(review(), '返回正文').click();
+    await visible(editor());
+    await until(async () => (await button(bar(), '本章问题').textContent()).includes(title), '保留之前核对的问题');
+    return { originalUnchanged: true, rejectedRebind: true, previousIssueRetained: true };
+  });
+
+  await driver.step('查看差异期间外部改稿，拒绝旧行号并保留另一位编辑者的新稿', async () => {
+    const prior = events();
+    const count = versionCount();
+    const edited = passed + '\n雾中再度响起汽笛。';
+    await editor().fill(edited);
+    await button(bar(), '修订与复核').click();
+    await button(review(), '查看复核通过后的改动').click();
+    const locate = button(changes(), '定位正文第 ' + edited.split('\n').length + ' 行');
+    await visible(locate);
+    const external = '另一位编辑者新增的段落。\n' + edited;
+    await driver.rpc(page(), 'novel_chapter_save_content', { id: target.id, content: external });
+    if (await locate.isVisible()) await locate.click();
+    await visible(diff().getByRole('alert').filter({ hasText: /正文.*变化/ }));
+    assert.equal(await changes().count(), 0);
+    assert.equal(chapter(), external);
+    assert.equal(versionCount(), count);
+    assert.deepEqual(events(), prior);
+    await diff().screenshot({ path: path.join(driver.runDir, 'review-diff-stale.png') });
+    await button(diff(), '返回复核').click();
+    await button(review(), '返回正文').click();
+    await visible(editor());
+    assert.equal(chapter(), external);
+    await driver.rpc(page(), 'novel_chapter_save_content', { id: target.id, content: passed });
+    assert.equal(chapter(), passed);
+    return { refusedStaleLocation: true, externalPreserved: true, restored: true };
   });
 }

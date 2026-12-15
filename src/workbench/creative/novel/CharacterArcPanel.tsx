@@ -111,63 +111,51 @@ const IDLE_CANDIDATES: CharacterCandidateState = {
 /**
  * 人物选择器的服务端候选搜索：
  * - 不预加载全量目录，输入关键词后才按姓名 / 别名 / 标签检索；
- * - 每次请求带独立代次序号，快速输入时旧响应不得覆盖新结果；
+ * - 以项目和当前关键词隔离结果；防抖等待期间也不显示过期候选；
  * - 已选中但不在当前候选里的人物由调用方按快照姓名回显，不因过滤清空。
  */
 function useCharacterSearch(projectId: string) {
   const [keyword, setKeyword] = useState("");
-  const [state, setState] = useState<CharacterCandidateState>(IDLE_CANDIDATES);
   const [retryTick, setRetryTick] = useState(0);
-  const seqRef = useRef(0);
-  const mountedRef = useRef(true);
+  const trimmed = keyword.trim();
+  const scope = JSON.stringify([projectId, trimmed, retryTick]);
+  const [completed, setCompleted] = useState<{ scope: string; result: CharacterCandidateState } | null>(null);
 
   useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      seqRef.current += 1;
-    };
-  }, []);
-
-  useEffect(() => {
-    const trimmed = keyword.trim();
-    if (!trimmed) {
-      seqRef.current += 1;
-      setState(IDLE_CANDIDATES);
-      return;
-    }
+    let active = true;
+    setCompleted(null);
+    if (!trimmed) return;
     const timer = setTimeout(async () => {
-      const token = ++seqRef.current;
-      setState((prev) => ({ ...prev, status: "loading", error: null }));
       try {
         const result = await novelCharacterList(projectId, trimmed, {
           limit: CHARACTER_CANDIDATE_LIMIT,
         });
-        if (!mountedRef.current || token !== seqRef.current) return;
+        if (!active) return;
         const rows = result.characters ?? [];
         const total = result.total ?? rows.length;
-        setState({
+        setCompleted({ scope, result: {
           status: "ready",
           items: rows,
           total,
           truncated:
             rows.length >= CHARACTER_CANDIDATE_LIMIT || result.truncated || total > rows.length,
           error: null,
-        });
+        } });
       } catch (error) {
-        if (!mountedRef.current || token !== seqRef.current) return;
-        setState({
-          status: "error",
-          items: [],
-          total: 0,
-          truncated: false,
-          error: errorText(error),
-        });
+        if (!active) return;
+        setCompleted({ scope, result: { ...IDLE_CANDIDATES, status: "error", error: errorText(error) } });
       }
     }, SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [keyword, projectId, retryTick]);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [projectId, scope, trimmed]);
 
+  // 在渲染时立即隔离旧结果，不等下一轮防抖发起；独立的快照姓名回显由调用方保留。
+  const state: CharacterCandidateState = completed?.scope === scope
+    ? completed.result
+    : trimmed ? { ...IDLE_CANDIDATES, status: "loading" } : IDLE_CANDIDATES;
   return {
     keyword,
     setKeyword,
@@ -1332,6 +1320,7 @@ export function CharacterArcPanel(props: CreativeModuleProps) {
   }
 
   function selectArc(arc: NovelCharacterArc) {
+    if (!canSwitchArc()) return;
     arcRevision.current = arc.revision;
     const next = arcDraftFrom(arc);
     setCreating(false);
@@ -1385,9 +1374,27 @@ export function CharacterArcPanel(props: CreativeModuleProps) {
     setNodeBaseline(next);
   }
 
-  /** 表单是否与进入编辑 / 新建时的基线不同：只用于模块级未保存离开保护。 */
+  /** 页内切换同样不可静默关闭表单或覆盖未保存草稿。 */
   const arcDirty = editing && !sameDraft(draft, baseline);
   const nodeDirty = nodeTarget !== null && !sameDraft(nodeDraft, nodeBaseline);
+
+  function canSwitchArc() {
+    if (saving) return false;
+    if (!arcDirty && !nodeDirty) return true;
+    onNotice("info", "请先保存或放弃当前草稿，再切换人物或弧光。");
+    return false;
+  }
+
+  function selectCharacter(id: string) {
+    if (!canSwitchArc()) return;
+    deletion.cancel();
+    setCharacterId(id);
+    setCreating(false);
+    setEditing(false);
+    setSelectedId(null);
+    setNodeTarget(null);
+  }
+
   const navigation = useArcNodeNavigation({
     ...props, data, selectedArcId: resolvedSelectedId, nodeTarget, tab,
     blocked: arcDirty || nodeDirty || saving || creating || editing || Boolean(deletion.target),
@@ -1592,14 +1599,7 @@ export function CharacterArcPanel(props: CreativeModuleProps) {
             <div className="novel-arc-workbench">
               <ArcList
                 characterId={resolvedCharacterId}
-                onCharacterChange={(id) => {
-                  deletion.cancel();
-                  setCharacterId(id);
-                  setCreating(false);
-                  setEditing(false);
-                  setSelectedId(null);
-                  setNodeTarget(null);
-                }}
+                onCharacterChange={selectCharacter}
                 characterNames={data.characterNames}
                 search={{
                   keyword: characterSearch.keyword,

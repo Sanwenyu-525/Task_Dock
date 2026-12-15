@@ -14,7 +14,8 @@
 //! - full：`.clip-target-row` / `.clip-target` / `.icon-btn.sm`（与逐项粘贴的目标列表同视觉）；
 //! - compact：`.cap-item` / `.cap-tile` / `.cap-main` / `.cap-mini`（与胶囊列表同视觉）。
 
-import { ArrowUpRight, ClipboardPaste, Loader2 } from "lucide-react";
+import { ArrowUpRight, ClipboardPaste } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type { PasteTarget } from "../../lib/bridge";
 import { fileBaseName } from "../../lib/clipboardUi";
 import TargetIcon from "../clipboard/TargetIcon";
@@ -79,7 +80,7 @@ export default function CopySwitchTargetRow({
           onClick={onSelect}
         >
           {busy === "copy" ? (
-            <Loader2 size={13} className="spin" aria-hidden="true" />
+            <Spinner size={13} aria-hidden="true" />
           ) : (
             <ArrowUpRight size={13} strokeWidth={2} aria-hidden="true" />
           )}
@@ -93,7 +94,7 @@ export default function CopySwitchTargetRow({
           onClick={onPaste}
         >
           {busy === "paste" ? (
-            <Loader2 size={13} className="spin" aria-hidden="true" />
+            <Spinner size={13} aria-hidden="true" />
           ) : (
             <ClipboardPaste size={13} strokeWidth={2} aria-hidden="true" />
           )}
@@ -123,7 +124,7 @@ export default function CopySwitchTargetRow({
         {/* 状态/复制切换图示：全部在按钮内部，纯展示，不单独接收事件。 */}
         <span className="clip-target-state" aria-hidden="true">
           {busy === "copy" ? (
-            <Loader2 size={12} className="spin" />
+            <Spinner size={12} />
           ) : (
             <ArrowUpRight size={13} strokeWidth={2.2} />
           )}
@@ -139,7 +140,7 @@ export default function CopySwitchTargetRow({
         onClick={onPaste}
       >
         {busy === "paste" ? (
-          <Loader2 size={12} className="spin" aria-hidden="true" />
+          <Spinner size={12} aria-hidden="true" />
         ) : (
           <ClipboardPaste size={12} aria-hidden="true" />
         )}

@@ -84,6 +84,104 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   color: var(--text-primary);
 }
 
+/* ── 透视（2026-12-15 三审）：背景磨砂 + 面做实 ──────────────────────────
+   演进过程（别再走回头路）：
+   1) 整窗 `opacity`：文字跟着一起淡，背景和内容都看不清——否决；
+   2) 只降「面」的 alpha：内容清楚了，但后面应用的**文字**原样透上来，压在
+      顶栏与卡片上（真机截图：后台对话正文从卡片里穿出来）——还不够；
+   3) 现在：原生 Acrylic 把窗口后面的内容糊成色块（看清是哪个应用，但读不到
+      它的字）+ 面再实一档。文字 / 图标 / 描边始终 100% 不透明。
+
+   为什么必须动原生：CSS 的 `backdrop-filter` 模糊不到 WebView2 窗口**外面**的
+   其他应用（它只能糊网页内部像素），纯 CSS 做不到"背景在、字不在"。
+
+   两种模式各有一套 alpha：
+   - `data-see-through-blur="true"`（原生磨砂生效，只在最大化时挂）：
+     背景已糊，面可以留一点透 —— soft .40/.93 · medium .28/.89 · deep .16/.84；
+   - 兜底（非最大化 / 系统不支持 / 调用失败）：面做实，只靠间隙透背景 ——
+     soft .50/.96 · medium .42/.94 · deep .30/.90。
+   预设的 `--window-fill` 是不透明多层渐变，没法直接降 alpha，这里换成语义等价的
+   半透明 tint；深浅主题与「梦幻渐变」各自保留一点点色相。
+   菜单 / 对话框走 portal、不在 `.wb-root` 里，保持不透明。 */
+html[data-see-through="true"] {
+  /* 兜底基线（= medium，面无原生模糊） */
+  --wb-see-through-app: 0.42;
+  --wb-see-through-card: 0.94;
+  --wb-see-through-tint: 255 255 255;
+  /* 落在「没有面」的位置上的文字（页头、状态栏）靠这层极淡的光晕保可读性：
+     背景再花也不能把字糊掉。浅色用白晕，深色用黑晕。 */
+  --wb-see-through-halo: rgb(255 255 255 / 0.85);
+}
+html[data-see-through="true"][data-theme="dark"] {
+  --wb-see-through-tint: 18 26 42;
+  --wb-see-through-halo: rgb(0 0 0 / 0.8);
+}
+/* 预设色相保留一点点：换成纯中性白/灰会让「梦幻渐变」在透视态彻底失去品牌感。
+   只调 tint，不动 alpha 结构。 */
+html[data-see-through="true"][data-preset="dream-gradient"] {
+  --wb-see-through-tint: 252 250 255;
+}
+html[data-see-through="true"][data-preset="dream-gradient"][data-theme="dark"] {
+  --wb-see-through-tint: 24 20 38;
+}
+/* 档位 · 兜底模式（背景没被糊，面必须更实） */
+html[data-see-through="true"][data-see-through-level="soft"] {
+  --wb-see-through-app: 0.5;
+  --wb-see-through-card: 0.96;
+}
+html[data-see-through="true"][data-see-through-level="deep"] {
+  --wb-see-through-app: 0.3;
+  --wb-see-through-card: 0.9;
+}
+/* 档位 · 原生磨砂生效：背景已被 DWM 糊掉，面可以再透一档 */
+html[data-see-through="true"][data-see-through-blur="true"] {
+  --wb-see-through-app: 0.28;
+  --wb-see-through-card: 0.89;
+}
+html[data-see-through="true"][data-see-through-blur="true"][data-see-through-level="soft"] {
+  --wb-see-through-app: 0.4;
+  --wb-see-through-card: 0.93;
+}
+html[data-see-through="true"][data-see-through-blur="true"][data-see-through-level="deep"] {
+  --wb-see-through-app: 0.16;
+  --wb-see-through-card: 0.84;
+}
+/* 只给「直接压在透明底上」的区域加文字光晕：卡片里本来就实，不必再叠。 */
+html[data-see-through="true"] .wb-content,
+html[data-see-through="true"] .wb-content *,
+html[data-see-through="true"] .wb-statusbar,
+html[data-see-through="true"] .wb-statusbar * {
+  text-shadow: 0 1px 2px var(--wb-see-through-halo);
+}
+/* 工作区给一层很薄的奶白（窗口底 +14pp）：页头/段标题这些直接落在背景上的
+   文字需要一个比窗口底更干净的落点，否则下层代码行会从字缝里穿过去。
+   仍远低于卡片面，所以「看清背景」不受影响。 */
+html[data-see-through="true"] .wb-workarea {
+  background: rgb(var(--wb-see-through-tint) / calc(var(--wb-see-through-app) + 0.14));
+}
+html[data-see-through="true"] .wb-root {
+  /* 窗口底：`.wb-root` 的 background 直接吃 `--surface-base` */
+  --surface-base: rgb(var(--wb-see-through-tint) / var(--wb-see-through-app));
+  --color-bg-app: rgb(var(--wb-see-through-tint) / var(--wb-see-through-app));
+  /* 卡片 / 顶栏 / 导航等「面」：比窗口底更实，保证文字对比度 */
+  --color-bg-surface: rgb(var(--wb-see-through-tint) / var(--wb-see-through-card));
+  --color-bg-surface-secondary: rgb(
+    var(--wb-see-through-tint) / calc(var(--wb-see-through-card) - 0.08)
+  );
+  --color-bg-elevated: rgb(var(--wb-see-through-tint) / calc(var(--wb-see-through-card) + 0.12));
+  --color-bg-sidebar: rgb(var(--wb-see-through-tint) / calc(var(--wb-see-through-app) + 0.05));
+  --color-bg-hover: rgb(var(--wb-see-through-tint) / calc(var(--wb-see-through-card) + 0.1));
+  --color-bg-active: rgb(var(--wb-see-through-tint) / calc(var(--wb-see-through-card) + 0.16));
+  /* 旧语义别名（在 :root 已解析成具体值，必须在这里重新声明才生效） */
+  --surface-raised: rgb(var(--wb-see-through-tint) / var(--wb-see-through-card));
+  --surface-overlay: rgb(var(--wb-see-through-tint) / calc(var(--wb-see-through-card) + 0.12));
+  --surface-hover: rgb(var(--wb-see-through-tint) / calc(var(--wb-see-through-card) + 0.1));
+  --surface-sunken: rgb(var(--wb-see-through-tint) / calc(var(--wb-see-through-app) + 0.06));
+  --card-face: rgb(var(--wb-see-through-tint) / var(--wb-see-through-card));
+  --inset-face: rgb(var(--wb-see-through-tint) / calc(var(--wb-see-through-app) + 0.1));
+  --rail-bg: transparent;
+}
+
 /* 沉浸模式（ADR-0013）：全局导航与拖拽条同时让位，nav/res 两列归零。
    顶栏、工作区、状态栏仍跨全宽；右侧上下文栏与工作篮由 `.wb-workarea`
    自己负责，不在这里改动。不用负边距抵消旧宽度，也不留空白列。 */
@@ -740,6 +838,36 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   color: var(--accent);
 }
 
+/* 透视按钮（2026-12）：左段 30×30 = 开/关，右段 14×30 = 档位菜单，
+   两段共享外轮廓（各自去掉相邻圆角），与顶栏其它无框图标同一语言。
+   激活态沿用 `.wb-icon-btn.is-on`，图标再补 accent 色（与置顶同一口径）。 */
+.wb-see-through {
+  display: inline-flex;
+  align-items: center;
+}
+.wb-see-through .wb-see-through-btn {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.wb-see-through .wb-see-through-btn.is-on {
+  color: var(--accent);
+}
+.wb-see-through .wb-see-through-caret {
+  width: 14px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+/* 菜单里的档位示意点：点的不透明度就是该档的整窗不透明度，
+   三档差别在菜单里一眼可见，不必先点开再看效果。 */
+.see-through-swatch {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
 /* 注意：不要复用 `.wb-body`——该名称是开发工作台面板内部的既有类
    （styles.css 中 `flex-direction: column` + padding），外壳复用会让
    内容区与右栏纵向堆叠。外壳专用名 `wb-workarea`。 */
@@ -1155,6 +1283,14 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   flex-direction: column;
   gap: var(--space-4);
 }
+/* 首页卡片内的行与嵌套项目卡共用卡片内距起排线：行保留 9px 块内距，
+   左右不再叠加自己的 var(--space-1)——否则「今日重点」的行文字比
+   「工作空间项目」的项目卡多进 4px，两张卡内部的左右内距就变成 22 对 18，
+   与全局卡片内距（--card-pad-x）不一致。 */
+.wb-home .wb-row {
+  padding-inline: 0;
+}
+
 /* v0.8 2D：问候区不再叠径向渐变，改为实面 + 细边；层级由边框和间距表达。 */
 .wb-home-head {
   display: flex;
@@ -2457,9 +2593,10 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
-  /* 卡片内距 16/18：标题、行、操作之间保持 4px 基准节奏；过窄的 12px
-     会让密集页显得拥挤（效果图也是 16px 侧内距）。 */
-  padding: var(--space-4) 18px var(--space-4);
+  /* 卡片内距统一走全局卡片内距 Token（16/18）：标题、行、操作之间保持
+     4px 基准节奏，左右同值；页面不再自带第三套字面值（原来写死 18px），
+     同页所有卡片才能共用同一条左右起排线。 */
+  padding: var(--card-pad-y) var(--card-pad-x);
   min-width: 0;
   min-height: 0;
 }

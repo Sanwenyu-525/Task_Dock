@@ -12,7 +12,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { AlertTriangle, ChevronDown, FolderOpen, Loader2, X } from "lucide-react";
+import { AlertTriangle, ChevronDown, FolderOpen, X } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type { DropTargetOpMode, ShelfConflictStrategy, ShelfDropTarget } from "../../lib/bridge";
 import { errorMessage } from "../../lib/errors";
 import { useDropTargetsStore } from "../../store/useDropTargetsStore";
@@ -272,7 +273,7 @@ export default function DropTargetForm({
       {!hideActions && (
         <div className={s.actions}>
           <button type="submit" className={s.primary} disabled={busy}>
-            {busy ? <Loader2 size={11} className="spin" aria-hidden="true" /> : null}
+            {busy ? <Spinner size={11} aria-hidden="true" /> : null}
             {target ? "保存" : variant === "capsule" ? "添加" : "添加目标"}
           </button>
           <button type="button" className={s.ghost} disabled={busy} onClick={() => onDone()}>

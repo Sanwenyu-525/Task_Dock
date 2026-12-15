@@ -282,6 +282,10 @@ pub(super) fn execute_novel(
             let input = parse_payload::<novel::SaveChapterInput>(args, "novel.chapter.save")?;
             novel::save_chapter(db, principal, &project, input, request_id, guard)?
         }
+        ("chapter", "goal-save") => {
+            let input = parse_payload::<novel::SaveChapterGoalInput>(args, "novel.chapter_goal.save")?;
+            novel::save_chapter_goal(db, principal, &project, input, request_id, guard)?
+        }
         ("chapter", "list") => {
             let (items, p) = novel::list_chapters(db, principal, &project, limit, offset)?;
             page = Some(p);
@@ -305,11 +309,12 @@ pub(super) fn execute_novel(
             json!({ "summary": summary, "revision": revision })
         }
         ("character", "list") => {
-            let (items, p) = novel::list_characters(
+            let (items, p) = novel::list_characters_filtered(
                 db,
                 principal,
                 &project,
                 take_flag(args, "--query").as_deref(),
+                take_flag(args, "--faction-entry-id").as_deref(),
                 limit,
                 offset,
             )?;

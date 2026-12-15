@@ -3,7 +3,8 @@
 //!
 //! 纯展示与回调注入；DOM 结构、class 名、aria/data-tip 与原实现保持一致。
 
-import { RefreshCw, Settings as SettingsIcon, Trash2 } from "lucide-react";
+import { Settings as SettingsIcon, Trash2 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { formatBytes } from "../../lib/clipboardUi";
 
 export interface ClipboardWorkspaceFooterProps {
@@ -41,7 +42,7 @@ export default function ClipboardWorkspaceFooter({
           aria-label="清空剪贴板历史"
         >
           {busy === "clear-history"
-            ? <RefreshCw size={11} className="spin" />
+            ? <Spinner size={11} />
             : <Trash2 size={11} />} 清空历史
         </button>
         <button className="link-btn" onClick={onGoSettings}>

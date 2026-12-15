@@ -1,0 +1,224 @@
+    Blocking waiting for file lock on build directory
+   Compiling task-dock v0.5.0 (D:\Develop\task_dock\src-tauri)
+error[E0433]: cannot find `__tauri_command_name_capability_skill_scan` in `commands`
+    --> src\lib.rs:1423:25
+     |
+1423 |           .invoke_handler(tauri::generate_handler![
+     |  _________________________^
+1424 | |             // 任务
+1425 | |             commands::tasks::list_tasks,
+1426 | |             commands::tasks::fetch_task,
+...    |
+2525 | |             component_library::storybook::component_library_storybook_close,
+2526 | |         ])
+     | |_________^ could not find `__tauri_command_name_capability_skill_scan` in `commands`
+     |
+     = note: this error originates in the macro `tauri::generate_handler` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find `__cmd__capability_skill_scan` in `commands`
+    --> src\lib.rs:1776:35
+     |
+1776 |             capability::commands::capability_skill_scan,
+     |                                   ^^^^^^^^^^^^^^^^^^^^^ could not find `__cmd__capability_skill_scan` in `commands`
+
+warning: unused import: `OptionalExtension`
+  --> src\agent_access\project_creation.rs:13:28
+   |
+13 | use rusqlite::{Connection, OptionalExtension};
+   |                            ^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `list_projects_impl`
+  --> src\agent_access\projection.rs:14:75
+   |
+14 | use crate::commands::planning::{list_features_impl, list_milestones_impl, list_projects_impl};
+   |                                                                           ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `load_project_tx`
+  --> src\agent_access\service.rs:19:5
+   |
+19 |     load_project_tx, PlanningActivity, PlanningFeature, PlanningMilestone, PlanningProject,
+   |     ^^^^^^^^^^^^^^^
+
+warning: unused import: `toggle_task_inner`
+  --> src\agent_access\service.rs:26:67
+   |
+26 |     create_task_tx, get_task, get_task_in_conn, list_tasks_inner, toggle_task_inner,
+   |                                                                   ^^^^^^^^^^^^^^^^^
+
+warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+  --> src\clipboard\store\mod.rs:76:9
+   |
+76 | pub use capture::*;
+   |         ^^^^^^^^^^
+   |
+note: the most public imported item is `pub(crate)`
+  --> src\clipboard\store\mod.rs:76:9
+   |
+76 | pub use capture::*;
+   |         ^^^^^^^^^^
+   = help: reduce the glob import's visibility or increase visibility of imported items
+
+warning: unused import: `Datelike`
+  --> src\command_phrases.rs:10:24
+   |
+10 | use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone, Utc};
+   |                        ^^^^^^^^
+
+warning: unused import: `dpi_scale`
+  --> src\commands\projection_window.rs:30:56
+   |
+30 |     bottom_client_height, calculate_projection_layout, dpi_scale, should_use_bottom_layout,
+   |                                                        ^^^^^^^^^
+
+warning: unused import: `crate::mcp::auth::McpScope`
+  --> src\mcp\knowledge_tools.rs:21:5
+   |
+21 | use crate::mcp::auth::McpScope;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `PathBuf`
+  --> src\recycle\scan.rs:17:23
+   |
+17 | use std::path::{Path, PathBuf};
+   |                       ^^^^^^^
+
+warning: unused import: `SystemTime`
+  --> src\recycle\scan.rs:19:26
+   |
+19 | use std::time::{Instant, SystemTime, UNIX_EPOCH};
+   |                          ^^^^^^^^^^
+
+warning: unused doc comment
+   --> src\workflows\engine.rs:399:5
+    |
+399 |     /// 回执丢失 / 落库异常的运行级备注（收尾并入 error，不静默丢回执）。
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+400 |     let mut persist_notes: Vec<String> = Vec::new();
+    |     ------------------------------------------------ rustdoc does not generate documentation for statements
+    |
+    = help: use `//` for a plain comment
+    = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::sync::Arc`
+  --> src\workflows\store.rs:11:5
+   |
+11 | use std::sync::Arc;
+   |     ^^^^^^^^^^^^^^
+
+error[E0599]: no method named `encode` found for struct `GeneralPurpose` in the current scope
+   --> src\capability\skill_files.rs:584:55
+    |
+584 |             base64::engine::general_purpose::STANDARD.encode(&bytes)
+    |                                                       ^^^^^^
+    |
+   ::: C:\Users\ASUS\.cargo\registry\src\rsproxy.cn-e3de039b2554c837\base64-0.23.1\src\engine\mod.rs:148:8
+    |
+148 |     fn encode<T: AsRef<[u8]>>(&self, input: T) -> String {
+    |        ------ the method is available for `GeneralPurpose` here
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: there is a method `encode_slice` with a similar name, but with different arguments
+   --> C:\Users\ASUS\.cargo\registry\src\rsproxy.cn-e3de039b2554c837\base64-0.23.1\src\engine\mod.rs:227:5
+    |
+227 | /     fn encode_slice<T: AsRef<[u8]>>(
+228 | |         &self,
+229 | |         input: T,
+230 | |         output_buf: &mut [u8],
+231 | |     ) -> Result<usize, EncodeSliceError> {
+    | |________________________________________^
+help: trait `Engine` which provides `encode` is implemented but not in scope; perhaps you want to import it
+    |
+ 10 + use base64::Engine;
+    |
+
+warning: variable does not need to be mutable
+   --> src\agent_access\store.rs:341:13
+    |
+341 |         let mut push_ids = |clauses: &mut Vec<String>,
+    |             ----^^^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `clauses`
+   --> src\agent_access\store.rs:341:29
+    |
+341 |         let mut push_ids = |clauses: &mut Vec<String>,
+    |                             ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_clauses`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `kind`
+    --> src\agent_access\store.rs:1931:45
+     |
+1931 |             Some((fp, text, state, code, _, kind, id, _)) if state == "done" => CacheClaim::Done {
+     |                                             ^^^^ help: if this is intentional, prefix it with an underscore: `_kind`
+
+warning: unused variable: `id`
+    --> src\agent_access\store.rs:1931:51
+     |
+1931 |             Some((fp, text, state, code, _, kind, id, _)) if state == "done" => CacheClaim::Done {
+     |                                                   ^^ help: if this is intentional, prefix it with an underscore: `_id`
+
+warning: value assigned to `report` is never read
+   --> src\clipboard\secure_migration.rs:208:17
+    |
+208 |                 report.leftovers = count_pending(db).unwrap_or(-1);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `scale`
+   --> src\commands\projection_layout.rs:246:9
+    |
+246 |     let scale = dpi_scale(dpi);
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_scale`
+
+warning: value assigned to `item_ref` is never read
+   --> src\commands\scenario.rs:985:40
+    |
+985 |     let mut item_ref: Option<String> = None;
+    |                                        ^^^^
+    |
+    = help: maybe it is overwritten before being read?
+
+warning: unused variable: `item`
+    --> src\file_workspace\mod.rs:2630:17
+     |
+2630 |             for item in read {
+     |                 ^^^^ help: if this is intentional, prefix it with an underscore: `_item`
+
+error[E0382]: borrow of moved value: `rel`
+   --> src\capability\skill_files.rs:276:40
+    |
+239 |         let rel = path
+    |             --- move occurs because `rel` has type `std::string::String`, which does not implement the `Copy` trait
+...
+272 |                 rel,
+    |                 --- value moved here
+...
+276 |                 category: category_for(&rel).to_string(),
+    |                                        ^^^^ value borrowed here after move
+    |
+    = note: borrow occurs due to deref coercion to `str`
+help: consider cloning the value if the performance cost is acceptable
+    |
+272 |                 rel: rel.clone(),
+    |                    +++++++++++++
+
+warning: variable does not need to be mutable
+   --> src\quick_capture\store.rs:626:13
+    |
+626 |         let mut sql = format!(
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+Some errors have detailed explanations: E0382, E0433, E0599.
+For more information about an error, try `rustc --explain E0382`.
+warning: `task-dock` (lib) generated 21 warnings
+error: could not compile `task-dock` (lib) due to 4 previous errors; 21 warnings emitted

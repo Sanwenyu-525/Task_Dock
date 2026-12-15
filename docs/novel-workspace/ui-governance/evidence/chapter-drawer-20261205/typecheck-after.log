@@ -1,0 +1,6 @@
+
+> task-dock@0.5.0 typecheck
+> tsc --noEmit
+
+src/workbench/creative/development/GitRiskPanel.tsx(566,17): error TS2367: This comparison appears to be unintentional because the types '"branch"' and '"commits"' have no overlap.
+src/workbench/creative/development/GitRiskPanel.tsx(755,40): error TS2304: Cannot find name 'ShieldCheck'.

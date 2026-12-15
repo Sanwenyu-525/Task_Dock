@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-preset="frosted" data-see-through="true">
+<head>
+<meta charset="utf-8" />
+<title>透视机制验证 · 生产 CSS</title>
+<!--
+  机制验证页：只做一件事——把「面透、字不透」的真实效果跑出来。
+  样式全部来自生产 CSS（styles / themes / flat / tokens / ui / components / workbench），
+  结构使用工作台真实类名（.wb-root / .wb-topbar / .wb-nav / .wb-content / .ui-data-card），
+  内容与下层编辑器是示意数据（不是应用截图）。
+
+  档位通过 URL 参数切换：glass-harness.html?level=soft|medium|deep&theme=light|dark
+-->
+<link rel="stylesheet" href="../../../../src/styles.css" />
+<link rel="stylesheet" href="../../../../src/styles-themes.css" />
+<link rel="stylesheet" href="../../../../src/styles-flat.css" />
+<link rel="stylesheet" href="../../../../src/styles-tokens.css" />
+<link rel="stylesheet" href="../../../../src/styles-ui.css" />
+<link rel="stylesheet" href="../../../../src/styles-components.css" />
+<link rel="stylesheet" href="../../../../src/styles-pages.css" />
+<link rel="stylesheet" href="../../../../src/workbench/workbench.css" />
+<style>
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    display: grid;
+    place-items: center;
+    background: #0b0d12;
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  .stage {
+    position: relative;
+    width: 1200px;
+    height: 742px;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #14161c;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .6);
+  }
+  .stage > .wb-root { position: absolute; inset: 0; }
+
+  /* ── 被遮住的下层：编辑器示意（CSS 绘制，非截图） ── */
+  .under {
+    position: absolute; inset: 0;
+    display: grid;
+    grid-template-columns: 200px 1fr 110px;
+    grid-template-rows: 30px 1fr 18px;
+    grid-template-areas: "tabs tabs tabs" "side code mini" "status status status";
+    background: #101319;
+  }
+  .under .tabs { grid-area: tabs; display: flex; align-items: flex-end; gap: 2px; padding: 0 10px; background: #171b23; border-bottom: 1px solid #222836; }
+  .under .tab { height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 9px; color: #8b96ad; border-radius: 5px 5px 0 0; }
+  .under .tab.active { background: #101319; color: #cfd8ea; box-shadow: inset 0 1px 0 #7aa2f7; }
+  .under .tab i { width: 6px; height: 6px; border-radius: 2px; background: #7aa2f7; }
+  .under .tab.active i { background: #9ece6a; }
+  .under .side { grid-area: side; padding: 10px 8px; display: flex; flex-direction: column; gap: 7px; background: #171b23; border-right: 1px solid #222836; }
+  .under .grp { font-size: 8px; color: #5c667c; letter-spacing: .6px; }
+  .under .file { display: flex; align-items: center; gap: 5px; font-size: 9px; color: #97a2b8; }
+  .under .file i { width: 5px; height: 5px; border-radius: 1px; background: #7dcfff; }
+  .under .file.sel { color: #e3e9f5; }
+  .under .file.sel i { background: #7aa2f7; }
+  .under .code { grid-area: code; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .under .ln { display: flex; align-items: center; gap: 8px; }
+  .under .ln b { width: 14px; text-align: right; font-size: 8px; font-weight: 400; color: #39425a; }
+  .under .ln s { display: block; height: 5px; border-radius: 2px; }
+  .under .mini { grid-area: mini; padding: 8px 6px; display: flex; flex-direction: column; gap: 4px; background: #0d1015; border-left: 1px solid #222836; }
+  .under .mini i { height: 3px; border-radius: 1px; background: #2b3244; }
+  .under .status { grid-area: status; display: flex; align-items: center; gap: 12px; padding: 0 10px; font-size: 8px; color: #6f7a90; background: #171b23; border-top: 1px solid #222836; }
+  .under .status em { font-style: normal; color: #8fa0c0; }
+
+  /* ── 页面示意内容（只用真实类名，不写业务样式） ── */
+  .demo-page { padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; }
+  .demo-hero { display: flex; align-items: center; gap: 12px; }
+  .demo-hero h1 { margin: 0; font-size: 20px; color: var(--text-primary); }
+  .demo-hero span { font-size: 11px; color: var(--text-secondary); }
+  .demo-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .demo-list { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; }
+  .demo-panel { background: var(--color-bg-surface); border: 1px solid var(--color-border-default); border-radius: var(--radius-card); padding: 14px 16px; }
+  .demo-panel h2 { margin: 0 0 10px; font-size: 13px; color: var(--text-primary); }
+  .demo-row { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; color: var(--text-secondary); padding: 5px 0; border-bottom: 1px solid var(--border-subtle); }
+  .demo-row:last-child { border-bottom: 0; }
+  .demo-row b { color: var(--text-primary); font-weight: 600; }
+  .wb-nav-item { pointer-events: none; }
+
+  /* 原生 Acrylic 的替身：这里用 backdrop-filter 糊页面内的"下层编辑器"，
+     与 DWM 对窗口后面其他应用做的是同一件事（真实运行时由 Rust 挂 Acrylic，
+     CSS 里没有这条规则）。 */
+  html[data-see-through-blur="true"] .wb-root {
+    backdrop-filter: blur(10px) saturate(120%);
+  }
+</style>
+<script>
+  // 档位/主题由 URL 决定：变量与真实实现同名（useWorkbenchSeeThrough 写的就是这两个）。
+  (function () {
+    var p = new URLSearchParams(location.search);
+    var theme = p.get("theme") === "dark" ? "dark" : "light";
+    var level = p.get("level");
+    var root = document.documentElement;
+    root.dataset.theme = theme;
+    root.dataset.preset = "frosted";
+    if (!level || level === "off") {
+      root.removeAttribute("data-see-through");
+      return;
+    }
+    root.dataset.seeThrough = "true";
+    root.dataset.seeThroughLevel = level;
+    // blur=0 用来演示「非最大化 / 系统不支持」时的兜底档（面更实）。
+    root.dataset.seeThroughBlur = p.get("blur") === "0" ? "false" : "true";
+  })();
+</script>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="under">
+    <div class="tabs"><span class="tab"><i></i>relay.ts</span><span class="tab active"><i></i>workbench.css</span><span class="tab"><i></i>README.md</span></div>
+    <div class="side">
+      <div class="grp">SRC / WORKBENCH</div>
+      <div class="file"><i></i>WorkbenchShell.tsx</div>
+      <div class="file sel"><i></i>workbench.css</div>
+      <div class="file"><i></i>useWorkbenchPin.ts</div>
+      <div class="grp">SRC / STORE</div>
+      <div class="file"><i></i>useSettingsStore.ts</div>
+      <div class="file"><i></i>useUiStore.ts</div>
+    </div>
+    <div class="code">
+      <div class="ln"><b>1</b><s style="width:42%;background:#4b5468"></s></div>
+      <div class="ln"><b>2</b><s style="width:18%;background:#7aa2f7"></s><s style="width:34%;background:#3a4255"></s></div>
+      <div class="ln"><b>3</b><s style="width:56%;background:#3a4255"></s></div>
+      <div class="ln"><b>4</b><s style="width:26%;background:#7aa2f7"></s><s style="width:22%;background:#7dcfff"></s></div>
+      <div class="ln"><b>5</b><s style="width:38%;background:#9ece6a"></s></div>
+      <div class="ln"><b>6</b><s style="width:64%;background:#3a4255"></s></div>
+      <div class="ln"><b>7</b><s style="width:14%;background:#7aa2f7"></s><s style="width:46%;background:#3a4255"></s></div>
+      <div class="ln"><b>8</b><s style="width:30%;background:#7dcfff"></s><s style="width:24%;background:#3a4255"></s></div>
+      <div class="ln"><b>9</b><s style="width:52%;background:#4b5468"></s></div>
+      <div class="ln"><b>10</b><s style="width:40%;background:#3a4255"></s></div>
+    </div>
+    <div class="mini"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="status"><em>main</em><span>0 problems</span><span>UTF-8</span></div>
+  </div>
+
+  <div class="wb-root" style="--wb-nav-width: 196px">
+    <header class="wb-topbar">
+      <div class="wb-topbar-brand">
+        <span class="wb-brand-mark" aria-hidden="true"></span>
+        <span class="wb-brand-name">TaskDock</span>
+      </div>
+      <div class="wb-topbar-context"><span>Task Dock 桌面端重构</span></div>
+      <div class="wb-topbar-actions">
+        <div class="wb-search-field"><button type="button" class="wb-search-trigger">搜索任务、项目、资源或输入指令…</button></div>
+        <button type="button" class="wb-create-btn">＋ 快速创建</button>
+        <div class="wb-titlebar-tools">
+          <div class="wb-toolbar-appearance">
+            <button type="button" class="wb-icon-btn" aria-label="明暗">◐</button>
+            <button type="button" class="wb-icon-btn" aria-label="视觉主题">◧</button>
+            <button type="button" class="wb-icon-btn" aria-label="置顶">⌖</button>
+            <span class="wb-see-through">
+              <button type="button" class="wb-icon-btn wb-see-through-btn is-on" aria-label="退出透视">◉</button>
+              <button type="button" class="wb-icon-btn wb-see-through-caret" aria-label="透视档位">⌄</button>
+            </span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <nav class="wb-nav" aria-label="主导航">
+      <div class="wb-nav-head"><span class="wb-nav-group-label">工作协同</span></div>
+      <div class="wb-nav-items">
+        <button type="button" class="wb-nav-item active"><span class="wb-nav-icon">▦</span><span class="wb-nav-label">工作台主页</span></button>
+        <button type="button" class="wb-nav-item"><span class="wb-nav-icon">◈</span><span class="wb-nav-label">工作空间</span></button>
+        <button type="button" class="wb-nav-item"><span class="wb-nav-icon">▤</span><span class="wb-nav-label">任务</span></button>
+        <button type="button" class="wb-nav-item"><span class="wb-nav-icon">◧</span><span class="wb-nav-label">文件工作区</span></button>
+        <button type="button" class="wb-nav-item"><span class="wb-nav-icon">▣</span><span class="wb-nav-label">智能剪贴板</span></button>
+        <button type="button" class="wb-nav-item"><span class="wb-nav-icon">◉</span><span class="wb-nav-label">Agent</span></button>
+      </div>
+    </nav>
+
+    <div class="wb-workarea">
+      <main class="wb-content">
+        <div class="tab-content wb-route active demo-page">
+        <div class="demo-hero">
+          <h1>Task Dock 桌面端重构</h1>
+          <span>18 个开发事项 · 6 项进行中 · 3 个 Agent 接续</span>
+        </div>
+
+        <div class="demo-cards">
+          <div class="ui-data-card" data-tone="default">
+            <div class="ui-data-card__head"><span class="ui-data-card__label">开发事项</span></div>
+            <span class="ui-data-card__value">18</span>
+            <span class="ui-data-card__description">全部阶段合计</span>
+          </div>
+          <div class="ui-data-card" data-tone="accent">
+            <div class="ui-data-card__head"><span class="ui-data-card__label">进行中</span></div>
+            <span class="ui-data-card__value">6</span>
+            <span class="ui-data-card__description">含 2 项等待验收</span>
+          </div>
+          <div class="ui-data-card" data-tone="success">
+            <div class="ui-data-card__head"><span class="ui-data-card__label">已完成</span></div>
+            <span class="ui-data-card__value">9</span>
+            <span class="ui-data-card__description">近 30 天关闭</span>
+          </div>
+          <div class="ui-data-card" data-tone="warning">
+            <div class="ui-data-card__head"><span class="ui-data-card__label">关联任务</span></div>
+            <span class="ui-data-card__value">7</span>
+            <span class="ui-data-card__description">跨 3 个项目</span>
+          </div>
+        </div>
+
+        <div class="demo-list">
+          <div class="demo-panel">
+            <h2>最近开发事项</h2>
+            <div class="demo-row"><span>DEV-018 优化工作空间导航切换体验</span><b>开发中</b></div>
+            <div class="demo-row"><span>DEV-017 完善构建记录的验收关联</span><b>测试中</b></div>
+            <div class="demo-row"><span>DEV-016 修复文件工作区预览加载异常</span><b>待验证</b></div>
+            <div class="demo-row"><span>DEV-015 透视模式三档表面透明度</span><b>进行中</b></div>
+          </div>
+          <div class="demo-panel">
+            <h2>仓库概览</h2>
+            <div class="demo-row"><span>仓库</span><b>task_dock</b></div>
+            <div class="demo-row"><span>当前分支</span><b>main</b></div>
+            <div class="demo-row"><span>工作区改动</span><b>12 项</b></div>
+            <div class="demo-row"><span>最近构建</span><b>BUILD-2046</b></div>
+          </div>
+        </div>
+      </div>
+    </main>
+    </div>
+
+    <footer class="wb-statusbar" role="contentinfo">
+      <span>本地数据已同步</span>
+      <span>3 个 Agent 在线</span>
+    </footer>
+  </div>
+</div>
+</body>
+</html>

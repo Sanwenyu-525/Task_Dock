@@ -13,9 +13,9 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  Loader2,
   Plus,
   RefreshCw,
+  X,
   Trash2,
 } from "lucide-react";
 
@@ -40,6 +40,7 @@ import {
   type NovelWorldviewEntry,
   type WorldviewKind,
 } from "./types";
+import Spinner from "../../../components/ui/Spinner";
 import { Select, type SelectOption } from "../../../components/ui";
 import type { CreativeNoticeKind } from "../types";
 
@@ -159,6 +160,8 @@ export interface ChapterContextPanelProps extends ChapterContextReferencesProps 
   onNotice: (kind: CreativeNoticeKind, text: string) => void;
   /** 把本章资料计数回传给正文头部（人物 / 地点）。 */
   onCountsChange?: (counts: ChapterRefCounts) => void;
+  /** 窄档局部抽屉才提供；停靠状态只用正文顶栏的开合按钮。 */
+  onDismissDrawer?: () => void;
 }
 
 export function ChapterContextPanel({
@@ -168,6 +171,7 @@ export function ChapterContextPanel({
   archived,
   onNotice,
   onCountsChange,
+  onDismissDrawer,
   active = true,
   onResumeWriting,
   researchSection,
@@ -629,7 +633,7 @@ export function ChapterContextPanel({
     if (candidates.status === "loading") {
       return (
         <p className="chapter-context-hint chapter-context-search-state" role="status">
-          <Loader2 size={11} className="ws-spin" aria-hidden="true" />
+          <Spinner size={11} />
           <span>正在搜索…</span>
         </p>
       );
@@ -773,19 +777,33 @@ export function ChapterContextPanel({
       <header className="chapter-context-head">
         <div className="chapter-context-head-main">
           <div className="chapter-context-title">
-            <h4 className="chapter-context-title-main">本章资料</h4>
+            <h4 className="chapter-context-title-main" tabIndex={onDismissDrawer ? -1 : undefined}>本章资料</h4>
             <strong data-tip={chapterLabel}>{chapterLabel}</strong>
           </div>
-          <button
-            type="button"
-            className="chapter-context-refresh"
-            aria-label="重新读取本章资料"
-            disabled={busy}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => void refEditor.load()}
-          >
-            <RefreshCw size={11} aria-hidden="true" /> 重新读取
-          </button>
+          <div className="chapter-context-head-actions">
+            <button
+              type="button"
+              className="chapter-context-refresh"
+              aria-label="重新读取本章资料"
+              data-tip="重新读取本章资料"
+              disabled={busy}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => void refEditor.load()}
+            >
+              <RefreshCw size={11} aria-hidden="true" /> <span>重新读取</span>
+            </button>
+            {onDismissDrawer && (
+              <button
+                type="button"
+                className="ws-btn ws-btn-quiet chapter-context-dismiss"
+                aria-label="收起本章资料"
+                data-tip="收起本章资料"
+                onClick={onDismissDrawer}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
         <span className="chapter-context-counts">
           {refsFailed ? (

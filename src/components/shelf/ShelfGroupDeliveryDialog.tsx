@@ -5,7 +5,8 @@
 //! removeAfter 一律由后端按目标配置解析，前端不参与决策。
 
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Send } from "lucide-react";
+import { Send } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type { MessageKey } from "../../i18n";
 import {
   shelfGroupDeliver,
@@ -177,7 +178,7 @@ export default function ShelfGroupDeliveryDialog({
                 onClick={retryFailed}
                 disabled={deliverBusy}
               >
-                {deliverBusy ? <Loader2 size={14} className="spin" aria-hidden="true" /> : null}
+                {deliverBusy ? <Spinner size={14} aria-hidden="true" /> : null}
                 {t("shelf.delivery.retryFailed")}
               </button>
             ) : null
@@ -189,7 +190,7 @@ export default function ShelfGroupDeliveryDialog({
               disabled={!canConfirm}
             >
               {deliverBusy || previewBusy ? (
-                <Loader2 size={14} className="spin" aria-hidden="true" />
+                <Spinner size={14} aria-hidden="true" />
               ) : (
                 <Send size={14} aria-hidden="true" />
               )}

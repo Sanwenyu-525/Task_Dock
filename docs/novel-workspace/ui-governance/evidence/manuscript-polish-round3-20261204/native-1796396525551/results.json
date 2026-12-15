@@ -1,0 +1,154 @@
+{
+  "head": "b74d908701821bbe6ffc23c6c23f6192e5d711a7",
+  "exeSha256": "8f843155bd5e64335622105b2b24f2fc246e028b033ca9fae5369aac93e5d7d2",
+  "source": {
+    "src/workbench/NovelManuscriptPanel.tsx": "c138643bdad03ba01d0df3024e77e7dae3ba3a697a8d6e4df74f978309def83c",
+    "src/workbench/creative/novel/manuscript.css": "b0671d4cc8aba8b4473cbfc3191061cc60e34d028fde3b7b5e04d10b458be0cf",
+    "src/workbench/manuscriptEditor.css": "6f5fe3dde6bb21bf45bef11f585f1f1736198202c01c3718e90d408c33975467",
+    "src/workbench/workspaceSplit.css": "bf50e44e06d32238157acaeb6fe634725100907000719853d3c5ead017b99346",
+    "src/workbench/WorkspaceNavigation.tsx": "766bfcfc37c7c2802aa4b6d0d6a6f94e821918b10c2570b676e1ab9e130826ed",
+    "src/workbench/immersiveWorkspace.css": "39c0f30cd0fb643f1132c2b8e360e112bd215b889ab06370ca90fb6fd689b493",
+    "src/styles-ui/chrome.css": "6afe4f521e10a49ef2a0d08de175b7d47d8bba8a44f9f4889626c291bf02d629"
+  },
+  "startedAt": "2026-12-04T15:02:05.586Z",
+  "steps": [
+    {
+      "name": "inspector-open-ordinary-1536",
+      "result": "PASS",
+      "detail": {
+        "frame": {
+          "x": 507.6,
+          "y": 210,
+          "w": 698.8,
+          "h": 642.4,
+          "right": 1206.4
+        },
+        "workbench": {
+          "x": 507.6,
+          "y": 210,
+          "w": 698.8,
+          "h": 642.4,
+          "right": 1206.4
+        },
+        "editor": {
+          "x": 507.6,
+          "y": 210,
+          "w": 698.8,
+          "h": 642.4,
+          "right": 1206.4
+        },
+        "inspector": {
+          "x": 886.4,
+          "y": 254,
+          "w": 320,
+          "h": 556.4,
+          "right": 1206.4
+        },
+        "tree": {
+          "x": 235.6,
+          "y": 226,
+          "w": 252,
+          "h": 610.4,
+          "right": 487.6
+        },
+        "body": {
+          "x": 519.6,
+          "y": 254,
+          "w": 674.8,
+          "h": 556.4,
+          "right": 1194.4
+        }
+      }
+    },
+    {
+      "name": "tree-hierarchy-1536",
+      "result": "PASS",
+      "detail": {
+        "newVolumeClass": "ws-btn manuscript-new-volume",
+        "active": {
+          "bg": "rgb(238, 242, 255)",
+          "border": "0.8px",
+          "borderColor": "rgba(0, 0, 0, 0)",
+          "titleWeight": "650"
+        }
+      }
+    },
+    {
+      "name": "context-hierarchy",
+      "result": "PASS",
+      "detail": {
+        "tab": {
+          "bg": "rgb(238, 242, 255)",
+          "shadow": "color(srgb 0.309804 0.27451 0.898039 / 0.34) 0px 0px 0px 1px inset",
+          "weight": "600",
+          "color": "rgb(79, 70, 229)"
+        },
+        "other": {
+          "size": "11.5px",
+          "weight": "600",
+          "color": "rgb(71, 85, 105)"
+        },
+        "group": {
+          "size": "12.5px",
+          "weight": "650",
+          "color": "rgb(17, 24, 39)"
+        },
+        "countsFirst": "rgb(71, 85, 105)"
+      }
+    },
+    {
+      "name": "inspector-docked-focus-1536",
+      "result": "PASS",
+      "detail": {
+        "frame": {
+          "x": 213.6,
+          "y": 65.6,
+          "w": 1000.8,
+          "h": 794.8,
+          "right": 1214.4
+        },
+        "workbench": {
+          "x": 213.6,
+          "y": 65.6,
+          "w": 1000.8,
+          "h": 794.8,
+          "right": 1214.4
+        },
+        "editor": {
+          "x": 261.6,
+          "y": 65.6,
+          "w": 952.8,
+          "h": 794.8,
+          "right": 1214.4
+        },
+        "inspector": null,
+        "tree": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "right": 0
+        },
+        "body": {
+          "x": 318,
+          "y": 114.4,
+          "w": 840,
+          "h": 704,
+          "right": 1158
+        }
+      }
+    },
+    {
+      "name": "dark-inspector",
+      "result": "PASS",
+      "detail": null
+    }
+  ],
+  "screenshots": [
+    "01-普通模式-资料栏打开-1536.png",
+    "04-专注模式-资料栏停靠-1536.png",
+    "05-暗色-资料栏.png"
+  ],
+  "pageErrors": [],
+  "finishedAt": "2026-12-04T15:02:34.731Z"
+}

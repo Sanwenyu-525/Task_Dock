@@ -34,6 +34,7 @@ import { useUiStore } from "../../store/useUiStore";
 import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
 import { WorkbenchPageDetail, useWorkbenchDetailHost } from "../../workbench/pageDetail";
 import { ConfirmDialog, SectionTabs, Select } from "../ui";
+import Spinner from "../ui/Spinner";
 import { errorMessage } from "../../lib/errors";
 import {
   diagnosticsClear,
@@ -1117,11 +1118,7 @@ export default function DiagnosticsCenterPanel() {
                   aria-label={t("diagnosticsCenter.action.refresh")}
                   data-tip={t("diagnosticsCenter.action.refresh")}
                 >
-                  <RefreshCw
-                    size={12}
-                    className={(chain ? chain.loading : loading) ? "spin" : undefined}
-                    aria-hidden="true"
-                  />
+                  {(chain ? chain.loading : loading) ? <Spinner size={12} /> : <RefreshCw size={12} />}
                   <span>{t("diagnosticsCenter.action.refresh")}</span>
                 </button>
                 <button type="button" className="btn sm" onClick={() => void onCopySummary()}>

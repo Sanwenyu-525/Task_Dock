@@ -10,11 +10,19 @@
 
 小说 Agent 接入复用公共 Agent Access Layer，不创建第二套小说 Agent 身份、权限、会话或审计系统。领域适配器位于 `src-tauri/src/agent_access/domains/novel.rs`；MCP 定义在 `domain_mcp.rs`；导入路径在 `domain_import.rs`；底层复用 `novel_workspace.rs` 和 `project_workspace.rs` 的领域函数。
 
+### 人物势力归属
+
+人物详情和列表保留 `faction` 文字，附加 `factionEntryId` 与读取时的 `factionEntryName`。普通人物保存在顶层、调研采纳保存在 `draft` 中接受可选 `factionBinding`。传 `{"entryId":"势力ID"}` 绑定，传 `{"entryId":null}` 解除。省略时沿用旧调用语义，已有文字未改则保留当前归属；新建或改写阵营文字时，只对同一作品内的唯一匹配建立关系。空对象、跨项目及非势力目标会被拒绝。仍使用原版本和请求幂等契约。
+
+人物成员列表可与关键词和分页组合。桌面 `novel_character_list` 和 REST 使用 `factionEntryId`，CLI 使用 `--faction-entry-id`，MCP `taskdock_novel_list_characters` 使用 `faction_entry_id`。原有桌面 `faction` 文字筛选保留。删除预览的 `impact.factionMembersDetached` 为待解除的成员数。兼容性为 Breaking Change: No。
+
 ### 试读历史原稿
 
 `novel_beta_read_original_get({projectId,roundId,chapterId})` 是桌面只读 IPC，归档项目可用。由试读轮次解析实际交付批次，返回 `exportId`、原章标识/章名、快照 ID、版号及摘要。`chapterState` 为 `active | merged | deleted`，可携带现章名与合章目标 ID。成功时 `readFrom` 为 `snapshot` 或 `export_file`；无法校验正文时保留元信息并返回 `content=null` 及 `unavailableReason`。原问题来源读取追加原章、快照与摘要字段。章卷删除预览的 `impact.weakInvalid.pendingBetaFeedback` 为未转章级反馈数。旧调用兼容（Breaking Change: No）。
 
 ## 2. 已观察到的 operation/tool
+
+在途 v159 的四个桌面 IPC `novel_manuscript_recovery_{list,get,write,clear}` 只服务本机正文编辑器。列表只返回元数据，预览和清除校验记录序号，写入校验项目、章节和窗口会话。外部 Agent 继续沿用正式稿的查询、受版本保护的写入和不可变交付清单。现有 CLI/MCP/REST 请求与响应兼容（Breaking Change: No）。
 
 建库时检索到：
 - `novel.chapter.list` → `taskdock_novel_list_chapters`
@@ -119,6 +127,7 @@ v147 候选支持 `taskdock novel writing-activity get --project-id ID [--month 
 | `novel_review_issue_delete` | `review-issue delete-impact/delete`。真实 WebView2 确认删除一条问题及其两条状态历史，独立 CLI 回读轮次和同轮其他问题保留。 |
 | `novel_story_planning_snapshot` | `planning snapshot`。真实 CLI 与桌面核对大纲和剧情线的外部创建、双向保存及节点关联解除。 |
 | `novel_story_brief_save` | `brief get/save`；共享版本、冻结重放、长梗概文件与真实进程通过，原生概览已验证自动接收 CLI 修改 |
+| `novel_story_brief_save_with_adoptions`、`novel_story_brief_adoptions_list`、`novel_story_brief_adoption_note` | 对应 `brief save-with-adoptions`、`brief adoptions`、`brief adoption-note`。独立 CLI 还可通过 `brief source-notes/source-note` 读取本书已关联且授权的笔记。旧 `brief save` 更新企划文字时保留既有来源记录。Breaking Change: No。 |
 | `novel_outline_node_save` | `outline save`。真实 CLI 和 WebView2 验证外部新建节点带剧情线关联，桌面改名及 CLI 回读。 |
 | `novel_outline_node_delete` | `outline delete-impact/delete`。桌面预览并确认子树和剧情线关联的影响，独立 CLI 回读已删除子节点及保留的其他节点、剧情线和正文。 |
 | `novel_outline_node_move` | `outline move`。真实 CLI 将节点换到另一父级，已打开的桌面大纲树更新归属。 |
@@ -165,6 +174,7 @@ v147 候选支持 `taskdock novel writing-activity get --project-id ID [--month 
 | `novel_chapter_list` | `chapter list`；2026-12-05 新版真实 CLI 复验通过 |
 | 同一 IPC 的完整目录读取 | 正文、版本和选章导出在首批传 `{limit:1000,offset:0,directorySnapshot:true}`，同一读事务返回章节摘要、完整有序的 `volumes` 和不含首批的 `pageTokens`。续页使用相同 limit、对应 offset 和 `expectedPageToken`。页内章标识、归属、标题、排序或总数不符时报 `directory_snapshot_stale`，整轮重读。正文自动保存独立于目录位置。旧无参 IPC 保留前 5000 条与截断标志，原 CLI 分页契约兼容。Breaking Change: No。 |
 | `novel_chapter_get` | `chapter get / content`；新版真实 CLI 复验通过 |
+| `novel_chapter_goal_save` | `chapter goal-save --project-id ID --payload JSON`。输入 `{id,targetWords,expectedRevision}`，从章节摘要取 `goalRevision` 作为预期版本，传 0 字清除目标。成功返回章节摘要和正文版本 `revision`。CLI Operation `novel.chapter_goal.save` 携带独立的目标版本，已打开的正文据此刷新目标。新增 IPC 与 CLI 操作，Breaking Change: No。 |
 | `novel_chapter_save` | `chapter save --payload JSON`。独立 CLI 新建的章节显示在已打开的桌面章节树，并正确改变卷删除预览；改名、移动和排序另有真实 CLI 验证。 |
 | `novel_chapter_save_content` | `chapter update-content`；新版真实 CLI 写入、回读与旧版本拒绝通过 |
 | `novel_chapter_delete` | `chapter delete`。真实 CLI 与 WebView2 验证章节删除解除审校定位，问题、证据及其他章正文保留。 |
@@ -384,6 +394,14 @@ taskdock novel relation-stage save --project-id ID --payload '{"relationId":"REL
 新增两项操作，源码定义共74项；本批新增一项既有业务覆盖，累计 **54/79，仍有25项待接通**。定向后端6项、隔离全小说198项、Agent Access 474项、显式真实进程专项1项及前端六文件36项通过；独立TypeScript通过。大纲/剧情线的其余8项、时间线、场景、删除和引用写入继续开发；通用联合、旧读取正例补充与原生桌面联动尚未完成。
 
 Breaking Change: No。新增CLI与快照字段、可选IPC版本参数；无迁移、新依赖或部署变化。旧内部 impl 可省略版本，当前 UI 缺少版本时禁止编辑。背景与验证边界见[开发记录](../development/novel-story-planning-cli.md)，取舍见 [ADR-NOVEL-007](ADR-NOVEL-007-大纲节点模型与章节弱引用.md)。
+
+### 企划摘录来源（v143）
+
+1. `novel brief source-notes --project-id ID [--limit N --offset N]` 列出当前可读的项目笔记，返回 `linkId`、`noteId`、标题与版本。`novel brief source-note --project-id ID --link-id ID` 读取关联笔记的当前正文与版本。
+2. 读取 `brief get` 的企划版本后，运行 `novel brief save-with-adoptions --project-id ID --payload-file PATH --request-id ID`。统一载荷为 `{expectedRevision,draft,adoptions}`，每条来源填写 `{linkId,noteId,noteRevision,field,sourceExcerpts,appliedText}`。字段可为 `audience`、`premise`、`synopsis`。`sourceExcerpts` 可空以记录作者自己的结论，`appliedText` 应确实写入对应企划字段。支持 `--payload`，文件和内联载荷上限均为 4 MiB。
+3. `novel brief adoptions --project-id ID [--limit N --offset N]` 查询有权限的历史记录。`novel brief adoption-note --project-id ID --adoption-id ID` 才会读取仍经原关联可访问的笔记当前正文。单条历史保存的是当时实际选中的片段。
+
+采纳保存同时校验企划版本、本书原关联、笔记读取权限、笔记版本和原文选区，成功时在同一事务推进企划并登记历史及响应。旧笔记版本或任一来源失效会回滚整个保存。相同请求重复提交只在仍有权限时返回初次响应。解除关联不删除已保存的来源历史，原笔记回查需要原关联持续有效。此组入口为 CLI-only，现有 `brief get/save` 契约兼容。
 
 ### 人物调研来源（v144）
 

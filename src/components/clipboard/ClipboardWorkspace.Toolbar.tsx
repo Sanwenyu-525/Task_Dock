@@ -4,16 +4,8 @@
 //! 纯展示与回调注入：筛选条件更新走 onSetFilters，不在本文件读写 store；
 //! DOM 结构、class 名、aria/data-tip 与原实现保持一致。
 
-import {
-  Archive,
-  ArrowUpDown,
-  Eraser,
-  Filter,
-  FolderKanban,
-  ListChecks,
-  Loader2,
-  Star,
-} from "lucide-react";
+import { Archive, ArrowUpDown, Eraser, Filter, FolderKanban, ListChecks, Star } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import DropdownMenu from "../ui/DropdownMenu";
 import SearchField from "../ui/SearchField";
 import { CLIPBOARD_DENSITY_OPTIONS, type ClipboardDensity } from "../../lib/clipboardDensity";
@@ -236,7 +228,7 @@ export default function ClipboardWorkspaceToolbar({
             onClick={onAddSelectedToTray}
             data-tip="把选中的剪贴板内容加入全局工作篮，随后可批量发送到文件工作区"
           >
-            {busy === "tray" ? <Loader2 size={13} className="spin" /> : <Archive size={13} aria-hidden="true" />} 加入工作篮
+            {busy === "tray" ? <Spinner size={13} /> : <Archive size={13} aria-hidden="true" />} 加入工作篮
           </button>
           <button
             className="btn sm"

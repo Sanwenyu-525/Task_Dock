@@ -183,6 +183,17 @@ export interface Settings {
    */
   workbench_layout?: unknown;
   /**
+   * 工作台透视（2026-12）：开启后工作台窗口内容整层半透明（约 55% 不透明），
+   * 置顶挡住 IDE / 浏览器时能直接看到下层界面；再次关闭恢复不透明。
+   * 只由工作台顶栏「透视」按钮写入；旧库缺键视为关闭。主窗口不消费这两个键。
+   */
+  workbench_see_through_enabled?: boolean;
+  /**
+   * 透视档位：soft（80% 不透明）| medium（55%，默认）| deep（30%）。
+   * 与 Rust `normalized_workbench_see_through_level` 同一枚举；未知值前端回退 medium。
+   */
+  workbench_see_through_level?: "soft" | "medium" | "deep";
+  /**
    * 文件工作区布局（U2）：global/项目态布局快照 + 自定义模板 + 最近模板。
    * 版本化 JSON 对象，结构见 `src/lib/filesWorkspace/persist.ts`；缺失或损坏时
    * 前端回退默认布局，后端只做结构边界校验，不参与语义合并。

@@ -1,0 +1,15 @@
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/files/FilePane.contextMenuClose.test.tsx (21 tests) 4942ms
+   ✓ 右键菜单关闭生命周期 > 点击菜单外部关闭  314ms
+   ✓ B1 Windows context menu > reports a clipboard write failure without reporting success  315ms
+   ✓ B1 Windows context menu > skips separators during keyboard navigation and opens confirmation without deleting  498ms
+   ✓ B1 Windows context menu > reports accurate system export feedback for { status: 'unavailable' }  328ms
+ ✓ src/lib/filesWorkspace/systemFileClipboard.test.ts (1 test) 3ms
+
+ Test Files  2 passed (2)
+      Tests  22 passed (22)
+   Start at  12:06:12
+   Duration  12.23s (transform 1.47s, setup 55ms, collect 4.09s, tests 4.95s, environment 2.50s, prepare 221ms)
+

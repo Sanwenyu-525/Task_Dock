@@ -12,6 +12,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw, ShieldCheck } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import {
   resourceMemoryCatalog,
   resourceMemoryRelease,
@@ -368,11 +369,7 @@ export default function MemorySegment({
                  但绝不能据此再次释放（一次用户意图只执行一次）。 */
               disabled={releaseLocked}
             >
-              <RefreshCw
-                size={12}
-                className={releaseLocked ? "spin" : undefined}
-                aria-hidden="true"
-              />{" "}
+              {releaseLocked ? <Spinner size={12} /> : <RefreshCw size={12} aria-hidden="true" />}{" "}
               {t(releasing ? "resource.memory.releasing" : "resource.memory.release")}
             </button>
             <span className="resource-cleanup-selection-summary">

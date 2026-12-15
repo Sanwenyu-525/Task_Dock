@@ -112,7 +112,7 @@
 .kb-nav-group {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-1-5);
 }
 
 /* 导航列表占满剩余高度并独立滚动，统计/筛选区不被挤压。 */
@@ -123,26 +123,40 @@
 }
 
 .kb-nav-group-title {
-  padding: var(--space-1) var(--space-2) 0;
+  padding: var(--space-1) var(--space-2-5) 0;
   font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 
-/* 条目是网格：选择按钮与收藏/恢复按钮是兄弟节点，绝不嵌套。 */
+/* 条目是网格：选择按钮与收藏/恢复按钮是兄弟节点，绝不嵌套。
+   外观沿用全局卡片（与 .cap-card 同一组语义 Token：面/边/圆角），
+   不再用「透明底 + 悬停填充」的行样式。 */
 .kb-nav-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  transition: border-color 0.14s ease;
 }
 
 .kb-nav-item:hover {
-  background: var(--surface-hover);
+  border-color: var(--border-strong);
 }
 
 .kb-nav-item.active {
   border-color: var(--accent);
   background: var(--accent-soft);
+}
+
+/* 键盘焦点画在整张卡片上：按钮本身不描边，避免卡片内出现方角内框。 */
+.kb-nav-item:has(> .kb-nav-select:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.kb-nav-item > .kb-nav-select:focus-visible {
+  outline: none;
 }
 
 .kb-nav-select > .cap-list-meta:empty {
@@ -157,7 +171,7 @@
   gap: var(--space-1);
   width: 100%;
   min-width: 0;
-  padding: var(--space-2);
+  padding: var(--space-2) var(--space-2-5);
   border: 0;
   background: transparent;
   text-align: left;
@@ -170,7 +184,7 @@
   grid-row: 1;
   display: flex;
   align-items: flex-start;
-  padding: var(--space-1) var(--space-1) 0 0;
+  padding: var(--space-1-5) var(--space-1-5) 0 0;
 }
 
 .kb-favorite-button {
@@ -214,15 +228,12 @@
   font-weight: 600;
 }
 
-/* 三组工具栏用虚线分隔：导入 / 检索筛选 / 文档管理互不混排。 */
+/* 三组工具条各自成块：底色 + 圆角区分「导入 / 检索筛选 / 文档管理」，
+   不再用虚线切分裸行；块内按钮保持白面，控件层级高于列表卡片。 */
 .kb-toolbar-group {
-  padding: 0;
-}
-
-.kb-query-group,
-.kb-manage-group {
-  padding-top: var(--space-2);
-  border-top: 1px dashed var(--border-subtle);
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-card);
+  background: var(--surface-sunken);
 }
 
 .kb-search-state {
@@ -370,6 +381,46 @@
 
 .kb-detail {
   min-height: 0;
+}
+
+/* 返回入口与标题同行左侧：列表头与详情头共用。
+   - 返回入口固定在最左、默认可见，可见性不再由 ≤1020px 容器查询分支单独决定；
+   - 头部最小高度对齐返回按钮块高（--space-8 = 32px）：有无返回入口、有无右侧操作时头高一致，不跳动；
+   - 标题吸收剩余宽度，min-width:0 + 单行省略，长标题不把右侧操作挤到第二行；
+   - 右侧操作固定贴边，不换行、不收缩。 */
+.kb-head {
+  min-block-size: var(--space-8);
+}
+
+.kb-head > .kb-back {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+.kb-head > .cap-ellipsis {
+  flex: 1 1 auto;
+  /* 标题区下限 ≈ 6 个 13px 汉字，长标题省略但不塌成空条；不收缩到 0。 */
+  min-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kb-head > .cap-inline {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.kb-head > .cap-inline > .icon-btn {
+  flex: 0 0 auto;
+}
+
+/* 列表头统计：不参与压缩、不换行，完整可读；标题吸收剩余宽度并省略。 */
+.kb-head > .kb-doc-total {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .kb-detail-links {
@@ -549,11 +600,6 @@
   gap: var(--space-2);
 }
 
-/* 窄屏返回按钮默认隐藏，只在中等/窄窗口出现。 */
-.kb-back {
-  display: none;
-}
-
 /* ── 导入报告 ── */
 
 .kb-import-report {
@@ -598,7 +644,8 @@
 /*
  * 中等宽度（761–1020px）：
  * - 无文档：导航 + 文档列表；
- * - 有文档：导航 + 文档详情，文档列表暂时隐藏，详情提供「返回文档列表」。
+ * - 有文档：导航 + 列表头窄轨 + 详情。列表槽位不再整体隐藏，仅收起列表体，
+ *   头部「返回知识库」入口与库名保留在窄轨最左；窄轨与详情分栏，不挤成一行。
  */
 @container cap-body (max-width: 1020px) {
   .knowledge-section,
@@ -609,18 +656,29 @@
   .knowledge-section.nav-collapsed.has-detail {
     grid-template-columns: minmax(0, 1fr);
   }
-  .knowledge-section.has-detail .kb-docs-slot {
+
+  /* 有文档且导航列展开：三栏。
+     预算（视口 960，列间距 --space-2-5 = 10px ×2）：
+     导航 190 + 窄轨 292 + 详情 420 = 902，加间距 20 = 922 ≤ 960，详情余量约 38px。
+     窄轨 292 = 返回按钮 109 + 标题下限 104（≈8 个 13px 汉字）+ 统计 55 + 列内边距 24。
+     详情列 minmax(420px,1fr)：边框盒可读下限 420px（内容 ≈396px ≈28 个 14px 汉字/行）。 */
+  .knowledge-section.has-detail:not(.nav-collapsed):not(.without-base) {
+    grid-template-columns: minmax(190px, 230px) minmax(292px, 300px) minmax(420px, 1fr);
+  }
+  .knowledge-section.has-detail:not(.nav-collapsed):not(.without-base) .kb-docs-slot {
+    display: flex;
+  }
+  .knowledge-section.has-detail:not(.nav-collapsed):not(.without-base)
+    .kb-docs-slot > .kb-docs > :not(.kb-head) {
+    display: none;
+  }
+  /* 导航折叠 / 无库态沿用既有单栏策略，列表槽位保持隐藏。 */
+  .knowledge-section:is(.nav-collapsed, .without-base) .kb-docs-slot,
+  .knowledge-section.nav-collapsed.has-detail .kb-docs-slot {
     display: none;
   }
   .knowledge-section.has-detail .kb-detail-slot {
     display: flex;
-  }
-  .kb-back {
-    display: inline-flex;
-  }
-  /* 中等宽度仍保留导航列；列表页无需再显示“返回知识库”。 */
-  .knowledge-section:not(.has-detail) .kb-docs .kb-back {
-    display: none;
   }
 }
 /*
@@ -647,15 +705,33 @@
   .knowledge-section .kb-docs-slot.is-scope-status {
     display: flex;
   }
+  /* 窄栏头部收紧：间距与标题下限下调，保证返回入口 / 标题 / 操作三元素不溢出、不换行。 */
+  .kb-head {
+    gap: var(--space-1-5);
+  }
+  .kb-head > .cap-ellipsis {
+    min-width: 52px;
+  }
+  .kb-head > .cap-inline {
+    gap: var(--space-1);
+  }
   .kb-workspace-toolbar .kb-toggle-nav {
     display: none;
   }
-  .kb-back {
-    display: inline-flex;
+}
+
+/*
+ * ≤400px 兜底窄栏：详情头返回入口收成纯图标按钮。
+ * 文案节点隐藏但 aria-label / data-tip 保留，可访问名与悬停提示不丢；
+ * 不改动全局按钮视觉语言，沿用现有 btn 语义与间距 Token。
+ */
+@container cap-body (max-width: 400px) {
+  .kb-detail .kb-back {
+    gap: 0;
+    padding: 0 var(--space-1-5);
   }
-  /* 单栏步骤式下必须保留“返回知识库/文档列表”。 */
-  .knowledge-section:not(.has-detail) .kb-docs .kb-back {
-    display: inline-flex;
+  .kb-detail .kb-back-label {
+    display: none;
   }
 }
 

@@ -360,6 +360,15 @@ pub struct Settings {
     /// `normalized_window_close_behavior`。
     #[serde(default = "default_window_close_behavior")]
     pub window_close_behavior: String,
+    /// 工作台透视（2026-12）：开启后工作台窗口内容整层半透明，置顶遮住
+    /// IDE / 浏览器时能直接看到下层界面。默认关闭；旧库缺键按关闭处理。
+    #[serde(default = "default_workbench_see_through_enabled")]
+    pub workbench_see_through_enabled: bool,
+    /// 透视档位：`soft`（80% 不透明）| `medium`（55%，默认）| `deep`（30%）。
+    /// 读侧归一化见 `normalized_workbench_see_through_level`，写侧枚举校验在
+    /// `commands/settings.rs`；一档一个语义值，前端只做档位→CSS 变量映射。
+    #[serde(default = "default_workbench_see_through_level")]
+    pub workbench_see_through_level: String,
 }
 
 impl Default for Settings {
@@ -446,6 +455,18 @@ impl Settings {
             );
             s.window_close_behavior =
                 normalized_window_close_behavior(&s.window_close_behavior).to_string();
+        }
+        // 透视档位读侧归一化：缺键由 serde 默认补 medium；备份恢复/手工改库
+        // 带来的未知档位回退 medium，不把无法映射的档位带进运行时。
+        if s.workbench_see_through_level
+            != normalized_workbench_see_through_level(&s.workbench_see_through_level)
+        {
+            tracing::warn!(
+                value = %s.workbench_see_through_level,
+                "非法透视档位已回退为 medium"
+            );
+            s.workbench_see_through_level =
+                normalized_workbench_see_through_level(&s.workbench_see_through_level).to_string();
         }
         if legacy_alert_sound_off {
             // 只映射旧开关实际控制的两类事件，不清空其他默认可播事件。

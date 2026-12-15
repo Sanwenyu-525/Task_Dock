@@ -1,0 +1,9 @@
+vitest exit=1
+vitest final exit=0
+node docs/novel-workspace/ui-governance/evidence/chapter-drawer-20261205/native-drawer.mjs exit=1
+npm run styles:guard -- --files src/workbench/creative/novel/manuscript.css exit=0
+npm run docs:check exit=0
+npm run typecheck exit=0
+native final exit=0
+native extreme refinement exit=0
+styles final exit=0

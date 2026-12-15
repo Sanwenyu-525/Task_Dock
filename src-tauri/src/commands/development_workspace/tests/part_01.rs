@@ -488,6 +488,7 @@ fn git_risk_probe_reads_real_repo_files_flags_public_touch_and_degrades_non_repo
     assert!(repo_risk.exists);
     assert_eq!(repo_risk.git.status, DevGitStatus::Ok);
     assert!(repo_risk.git.branch.is_some());
+    assert!(repo_risk.changed_files_known);
     assert!(repo_risk.changed_files.len() >= 2);
     let codes: Vec<&str> = repo_risk.risks.iter().map(|r| r.code.as_str()).collect();
     assert!(
@@ -509,6 +510,7 @@ fn git_risk_probe_reads_real_repo_files_flags_public_touch_and_degrades_non_repo
     .unwrap();
     let degraded = dws_git_risk_probe_impl(&db, &pa, None).unwrap();
     assert_eq!(degraded.repos[0].git.status, DevGitStatus::NotARepo);
+    assert!(!degraded.repos[0].changed_files_known);
     assert!(degraded.repos[0]
         .risks
         .iter()

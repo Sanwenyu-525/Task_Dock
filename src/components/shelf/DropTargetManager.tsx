@@ -14,22 +14,8 @@
 //! 所有的删除都只是「移除快捷入口」：真实目录与其中的文件一律不动。
 
 import { useEffect, useState } from "react";
-import {
-  AlertTriangle,
-  ArrowDown,
-  ArrowLeft,
-  ArrowUp,
-  Check,
-  ChevronDown,
-  Eye,
-  EyeOff,
-  Folder,
-  Loader2,
-  Pencil,
-  Plus,
-  RefreshCw,
-  Trash2,
-} from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Eye, EyeOff, Folder, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import type {
   DropTargetOpMode,
   ShelfConflictStrategy,
@@ -164,7 +150,7 @@ export default function DropTargetManager({
             onClick={() => void load({ force: true })}
           >
             {loading ? (
-              <Loader2 size={13} className="spin" aria-hidden="true" />
+              <Spinner size={13} aria-hidden="true" />
             ) : (
               <RefreshCw size={13} aria-hidden="true" />
             )}
@@ -228,7 +214,7 @@ export default function DropTargetManager({
 
       {targets.length === 0 && loading && (
         <p className="shelf-targets-loading" role="status">
-          <Loader2 size={14} className="spin" aria-hidden="true" /> 正在检查目标目录…
+          <Spinner size={14} aria-hidden="true" /> 正在检查目标目录…
         </p>
       )}
 
@@ -621,7 +607,7 @@ function TargetReport({ report, target }: { report: ShelfDropReport; target: She
             disabled={retrying}
             onClick={() => void retryPending()}
           >
-            {retrying ? <Loader2 size={11} className="spin" aria-hidden="true" /> : null}
+            {retrying ? <Spinner size={11} aria-hidden="true" /> : null}
             重试失败项（{pending.length}）
           </button>
         )}

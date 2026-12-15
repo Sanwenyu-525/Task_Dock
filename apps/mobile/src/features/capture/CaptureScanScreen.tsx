@@ -1,7 +1,9 @@
-// 文档扫描：连续拍摄多页 → 页序调整/旋转/裁剪/重拍 → 合成 A4 PDF → 走统一处理页。
+// 文档扫描：连续拍摄多页 → 页序调整/旋转/裁剪/四角透视校正/重拍 → 合成 A4 PDF → 走统一处理页。
 //
 // 边界：
-// - 复用已安装 expo-camera 与 `TaskDockMedia` 的 PDF 能力，不引入第三方扫描 SDK；
+// - 复用已安装 expo-camera 与 `TaskDockMedia` 的 PDF/透视校正能力，不引入第三方扫描 SDK；
+// - 边缘检测不做自动识别：取景框只做对齐辅助，四角由用户在编辑页手动拖到纸边，
+//   原生 `warpQuadAsync` 按这四点做 setPolyToPoly 透视拉伸（不猜角点）；
 // - 每一页都是 staged 采集记录（文件在应用 staging 目录），离开页面后仍可回来继续，
 //   进程被杀也只丢失「页序」（恢复时按拍摄顺序排列）；
 // - PDF 落盘成功后才删除页面记录（页面已嵌入 PDF）；生成失败时保留全部原页；
@@ -26,6 +28,13 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { AppIcon } from "../../components/icons/AppIcon";
 import { useToastBottomAnchor, useToastTopAnchor } from "../../feedback/ToastLayoutProvider";
 import * as repo from "../../db/captureAssets";
+import {
+  defaultQuad,
+  denormalizeQuad,
+  estimateOutputSize,
+  validateQuad,
+  type Quad,
+} from "../../domain/scan/corners";
 import { AppError, describeError } from "../../lib/errors";
 import { useWindowInsets } from "../../lib/insets";
 import type { Nav } from "../../lib/nav";
@@ -35,9 +44,13 @@ import { font, radius, space } from "../../theme/tokens";
 
 import { imageInfo } from "./album";
 import { CROP_DEFAULT, ImageCropOverlay, ZoomableImage, type CropFraction } from "./components/ImageCropOverlay";
+import { QuadCropOverlay } from "./components/QuadCropOverlay";
 import { deleteFileQuietly, stageFromTemp } from "./files";
 import { bumpCaptureRevision } from "./revision";
 import { createScanPdf, transformStagedAsset } from "./service";
+
+/** 四角默认值：归一化坐标与图片尺寸无关，1×1 即 4% 内缩的矩形。 */
+const QUAD_DEFAULT: Quad = defaultQuad(1, 1);
 
 function pageName(index: number): string {
   return `扫描页-${String(index + 1).padStart(2, "0")}.jpg`;
@@ -316,7 +329,7 @@ export function CaptureScanScreen({ nav }: { nav: Nav }) {
         </View>
       )}
 
-      {/* 取景引导框：只做对齐辅助，不做自动边缘检测与透视校正（这两项后端未实现） */}
+      {/* 取景引导框：只做对齐辅助，不做自动边缘检测；四角在编辑页手动调整后做透视校正 */}
       {foreground ? (
         <View pointerEvents="none" style={styles.guide}>
           <View style={[styles.guideCorner, styles.guideTL, { borderColor: tokens.onInkMuted }]} />
@@ -503,6 +516,8 @@ function PageEditor({
   const [busy, setBusy] = useState(false);
   const [cropActive, setCropActive] = useState(false);
   const [fraction, setFraction] = useState<CropFraction>(CROP_DEFAULT);
+  const [correctActive, setCorrectActive] = useState(false);
+  const [quad, setQuad] = useState<Quad>(QUAD_DEFAULT);
   const [layout, setLayout] = useState({ width: 0, height: 0 });
 
   const display = useMemo(() => {
@@ -520,12 +535,28 @@ function PageEditor({
     };
   }, [layout.height, layout.width, page.height, page.width]);
 
+  // 校正框用归一化坐标，校验与尺寸估算需要按源图像素换算一次。
+  const quadCheck = useMemo(() => {
+    if (!page.width || !page.height) return null;
+    return validateQuad(denormalizeQuad(quad, page.width, page.height), {
+      imageWidth: page.width,
+      imageHeight: page.height,
+    });
+  }, [page.height, page.width, quad]);
+
+  const quadHint = useMemo(() => {
+    if (!page.width || !page.height) return "拖动四个角到纸张的四个角上";
+    const size = estimateOutputSize(denormalizeQuad(quad, page.width, page.height), 3000);
+    return `校正后约 ${size.width}×${size.height} px`;
+  }, [page.height, page.width, quad]);
+
   const rotate = useCallback(async () => {
     if (busy) return;
     setBusy(true);
     try {
       const updated = await transformStagedAsset(page, { rotate: 90 });
       setFraction(CROP_DEFAULT);
+      setQuad(QUAD_DEFAULT);
       onChanged(updated);
     } catch (error) {
       Alert.alert("旋转失败", describeError(error));
@@ -555,6 +586,29 @@ function PageEditor({
       setBusy(false);
     }
   }, [busy, fraction, onChanged, page]);
+
+  const applyCorrect = useCallback(async () => {
+    if (busy || !page.width || !page.height) return;
+    const check = validateQuad(denormalizeQuad(quad, page.width, page.height), {
+      imageWidth: page.width,
+      imageHeight: page.height,
+    });
+    if (!check.ok) {
+      Alert.alert("四角位置需要调整", check.message);
+      return;
+    }
+    setBusy(true);
+    try {
+      const updated = await transformStagedAsset(page, { warp: quad });
+      setCorrectActive(false);
+      setQuad(QUAD_DEFAULT);
+      onChanged(updated);
+    } catch (error) {
+      Alert.alert("透视校正失败", describeError(error));
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, onChanged, page, quad]);
 
   return (
     <View style={[styles.editorRoot, { backgroundColor: tokens.ink }]}>
@@ -594,6 +648,21 @@ function PageEditor({
                 }
               />
             </>
+          ) : correctActive ? (
+            <>
+              <Image
+                source={{ uri: page.localPath }}
+                resizeMode="contain"
+                style={StyleSheet.absoluteFill}
+              />
+              <QuadCropOverlay
+                quad={quad}
+                onChange={setQuad}
+                display={display}
+                hint={quadHint}
+                invalidMessage={quadCheck && !quadCheck.ok ? quadCheck.message : null}
+              />
+            </>
           ) : (
             <ZoomableImage uri={page.localPath} />
           )
@@ -608,7 +677,42 @@ function PageEditor({
       </View>
 
       <View style={[styles.editorTools, { paddingBottom: insets.bottom + space.md }]}>
-        {cropActive ? (
+        {correctActive ? (
+          <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: busy || (quadCheck ? !quadCheck.ok : false) }}
+              style={[
+                styles.editorButton,
+                styles.editorButtonPrimary,
+                { backgroundColor: tokens.accentFill },
+                (busy || (quadCheck ? !quadCheck.ok : false)) && styles.disabled,
+              ]}
+              onPress={() => void applyCorrect()}
+              disabled={busy || (quadCheck ? !quadCheck.ok : false)}
+            >
+              <Text style={[styles.editorButtonText, { color: tokens.onInk }]}>应用校正</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              style={[styles.editorButton, styles.editorButtonNeutral, { backgroundColor: tokens.inkBorder }]}
+              onPress={() => {
+                setCorrectActive(false);
+                setQuad(QUAD_DEFAULT);
+              }}
+            >
+              <Text style={[styles.editorButtonText, { color: tokens.onInk }]}>取消校正</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              style={[styles.editorButton, styles.editorButtonNeutral, { backgroundColor: tokens.inkBorder }]}
+              onPress={() => setQuad(QUAD_DEFAULT)}
+              disabled={busy}
+            >
+              <Text style={[styles.editorButtonText, { color: tokens.onInk }]}>重置四角</Text>
+            </Pressable>
+          </>
+        ) : cropActive ? (
           <>
             <Pressable
               accessibilityRole="button"
@@ -647,6 +751,20 @@ function PageEditor({
               disabled={busy}
             >
               <Text style={[styles.editorButtonText, { color: tokens.onInk }]}>裁剪</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="四角校正"
+              style={[styles.editorButton, styles.editorButtonNeutral, { backgroundColor: tokens.inkBorder }]}
+              onPress={() => {
+                setCropActive(false);
+                setFraction(CROP_DEFAULT);
+                setQuad(QUAD_DEFAULT);
+                setCorrectActive(true);
+              }}
+              disabled={busy}
+            >
+              <Text style={[styles.editorButtonText, { color: tokens.onInk }]}>四角校正</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"

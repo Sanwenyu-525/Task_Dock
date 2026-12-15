@@ -13,20 +13,8 @@
 //!   重开面板仍能看到，底层文件操作不会被界面卸载打断。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  Check,
-  ChevronDown,
-  Folder,
-  FolderInput,
-  Loader2,
-  MoreVertical,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Check, ChevronDown, Folder, FolderInput, MoreVertical, Pencil, Plus, Trash2 } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import {
   discardOperation,
   dropTargetAt,
@@ -1487,7 +1475,7 @@ export default function InboxDropPane() {
                     onClick={() => void retryPending()}
                   >
                     {retryBusy ? (
-                      <Loader2 size={11} className="spin" aria-hidden="true" />
+                      <Spinner size={11} aria-hidden="true" />
                     ) : null}
                     {t("capsule.inboxDrop.retryFailed", { count: pendingEntries.length })}
                   </button>
@@ -1575,7 +1563,7 @@ export default function InboxDropPane() {
               className="cap-mini is-primary"
               disabled={formBusy}
             >
-              {formBusy ? <Loader2 size={11} className="spin" aria-hidden="true" /> : null}
+              {formBusy ? <Spinner size={11} aria-hidden="true" /> : null}
               {editing === "new"
                 ? t("capsule.inboxDrop.addTarget")
                 : t("capsule.inboxDrop.save")}
@@ -1742,7 +1730,7 @@ function DropCard({
       <span className="cap-drop-meta">
         {op ? (
           <span className="cap-drop-busy" role="status">
-            <Loader2 size={11} className="spin" aria-hidden="true" />
+            <Spinner size={11} aria-hidden="true" />
             {target.op_mode === "move"
               ? t("capsule.inboxDrop.busyMove", { count: op.total })
               : t("capsule.inboxDrop.busyCopy", { count: op.total })}

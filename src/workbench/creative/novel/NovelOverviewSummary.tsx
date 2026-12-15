@@ -27,7 +27,7 @@
 //! - 未设置全书目标时不显示完成率，避免用 0 当分母算出假的 100%；
 //! - 异步纪律：项目作用域 + 独立请求序号，切项目后旧响应不得写回。
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   BookOpenText,
@@ -42,7 +42,6 @@ import {
   Info,
   Layers3,
   ListTree,
-  Loader2,
   PenLine,
   Plus,
   RefreshCw,
@@ -53,6 +52,7 @@ import {
 
 import DataCard from "../../../components/ui/DataCard";
 import EmptyState from "../../../components/ui/EmptyState";
+import Spinner from "../../../components/ui/Spinner";
 import { errorText } from "./shared";
 import {
   novelChapterList,
@@ -289,6 +289,7 @@ export function NovelOverviewSummary({
   const [expandedVolumes, setExpandedVolumes] = useState<Set<string>>(new Set());
   const [expandedChapterLists, setExpandedChapterLists] = useState<Set<string>>(new Set());
   const [showAllActivity, setShowAllActivity] = useState(false);
+  const activityListId = useId();
 
   const projectRef = useRef(projectId);
   projectRef.current = projectId;
@@ -718,7 +719,7 @@ export function NovelOverviewSummary({
   }, [chapterMetricsReady, stats, statsReady, totalWrittenChapters]);
 
   const overallPercent = rate ?? chapterCompletion;
-  const overallLabel = rate !== null ? "整体进度" : "章节完成度";
+  const overallLabel = rate !== null ? "全书字数目标" : "全书有正文的章节比例";
 
   const weekly = useMemo(() => {
     if (!chapterMetricsReady) return null;
@@ -1299,8 +1300,15 @@ export function NovelOverviewSummary({
                   )}
                 </div>
 
+                {volumeRows.length > 0 && (
+                  <p className="novel-ov-note">分卷：有正文的章节 / 已建章节</p>
+                )}
                 {volumeRows.length > 0 ? (
-                  <ul className="novel-ov-volume-progress">
+                  <ul
+                    className="novel-ov-volume-progress novel-ov-list-viewport"
+                    aria-label="分卷创作进度"
+                    tabIndex={0}
+                  >
                     {volumeRows.map((volume) => (
                       <li key={volume.id} className="novel-ov-vp-row">
                         <span className="novel-ov-vp-icon" aria-hidden="true">
@@ -1622,14 +1630,14 @@ export function NovelOverviewSummary({
               </div>
             ) : structureLoading && chaptersState !== "ready" && chapters.length === 0 ? (
               <p className="novel-ov-note">
-                <Loader2 size={11} className="ws-spin" /> 正在读取章节与分卷…
+                <Spinner size={11} /> 正在读取章节与分卷…
               </p>
             ) : structureLoading && volumeRows.length === 0 ? (
               <p className="novel-ov-note">
-                <Loader2 size={11} className="ws-spin" /> 正在读取章节与分卷…
+                <Spinner size={11} /> 正在读取章节与分卷…
               </p>
             ) : volumeRows.length > 0 ? (
-              <ul className="novel-ov-tree">
+              <ul className="novel-ov-tree novel-ov-list-viewport" aria-label="卷章列表" tabIndex={0}>
                 {volumeRows.map((volume) => {
                   const expanded = expandedVolumes.has(volume.id);
                   const showAll = expandedChapterLists.has(volume.id);
@@ -1802,6 +1810,8 @@ export function NovelOverviewSummary({
                   <button
                     type="button"
                     className="novel-ov-link"
+                    aria-controls={activityListId}
+                    aria-expanded={showAllActivity}
                     onClick={() => setShowAllActivity((value) => !value)}
                   >
                     {showAllActivity ? "收起" : "展开更多"}{" "}
@@ -1820,13 +1830,19 @@ export function NovelOverviewSummary({
                   disabled={isRefreshing}
                   onClick={refreshAll}
                 >
-                  {isRefreshing ? <Loader2 size={12} className="ws-spin" /> : <RefreshCw size={12} />}
+                  {isRefreshing ? <Spinner size={12} /> : <RefreshCw size={12} />}
                 </button>
               </div>
             </header>
 
             {visibleActivity.length > 0 ? (
-              <ul className="novel-ov-activity-list">
+              <ul
+                id={activityListId}
+                className="novel-ov-activity-list novel-ov-list-viewport"
+                aria-label="最近编辑列表"
+                data-expandable={canExpandActivity || undefined}
+                tabIndex={0}
+              >
                 {visibleActivity.map((row) => {
                   const moduleLabel =
                     row.kind === "character"
@@ -1844,7 +1860,7 @@ export function NovelOverviewSummary({
                           row.chapterId && row.chapterId === lastChapter?.chapterId ? "true" : "false"
                         }
                         disabled={row.kind !== "chapter" && !onOpenModule}
-                        title={
+                        data-tip={
                           row.kind === "chapter"
                             ? `打开章节「${row.title}」`
                             : `打开${moduleLabel}（仅切换模块，不定位具体条目）`
@@ -1880,7 +1896,7 @@ export function NovelOverviewSummary({
               </ul>
             ) : activitySourceLoading ? (
               <p className="novel-ov-note">
-                <Loader2 size={11} className="ws-spin" /> 正在读取最近编辑…
+                <Spinner size={11} /> 正在读取最近编辑…
               </p>
             ) : activityFailureSources.length > 0 ||
               recentChaptersState === "error" ||
@@ -2045,7 +2061,7 @@ export function NovelOverviewSummary({
             </>
           ) : itemsStatus !== "ready" ? (
             <p className="novel-ov-note">
-              <Loader2 size={11} className="ws-spin" /> 正在读取写作事项…
+              <Spinner size={11} /> 正在读取写作事项…
             </p>
           ) : statsFailed ? (
             <div className="novel-ov-local-error" role="alert">
@@ -2056,7 +2072,7 @@ export function NovelOverviewSummary({
             </div>
           ) : !statsReady ? (
             <p className="novel-ov-note">
-              <Loader2 size={11} className="ws-spin" /> 正在汇总全书数据…
+              <Spinner size={11} /> 正在汇总全书数据…
             </p>
           ) : focusSuggestions.length > 0 ? (
             <FocusSuggestionList suggestions={focusSuggestions} />

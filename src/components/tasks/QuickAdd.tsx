@@ -3,7 +3,8 @@
 //! 解析/创建期间禁用重复提交并提供错误反馈。
 
 import { useEffect, useRef, useState } from "react";
-import { Sparkles, X, Loader2 } from "lucide-react";
+import { Sparkles, X } from "lucide-react";
+import Spinner from "../ui/Spinner";
 import { parseQuickAdd, type ParsedInput } from "../../lib/bridge";
 import { useUiStore } from "../../store/useUiStore";
 import { useTasksStore } from "../../store/useTasksStore";
@@ -151,7 +152,7 @@ export default function QuickAdd({ compact }: Props) {
             }
           }}
         />
-        {busy && <Loader2 size={12} className="spin quick-add-spinner" />}
+        {busy && <Spinner size={12} tone="muted" />}
         <button
           className="btn primary sm quick-add-btn"
           onClick={parsed ? onCreate : onParse}

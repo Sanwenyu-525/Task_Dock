@@ -120,18 +120,20 @@
   background: var(--msx-paper-bg);
 }
 
+/* 纸面连续铺满整个中间栏：不画面板边框与圆角，左右分界只由 WorkspaceSplit 的
+   `ui-resizer--edge-line` 与资料栏 `ui-resizer--edge-end` 两条 1px 细线承担。 */
 .novel-msx-root .manuscript-editor {
   gap: 0;
   padding: var(--space-3) var(--msx-pad-x) var(--space-2);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  border: 0;
+  border-radius: 0;
   background: var(--msx-paper-bg);
   box-shadow: none;
   min-width: 0;
 }
 
 /* 顶部、正文、底部共用同一内容列；只有外层编辑器持有水平留白。 */
-.novel-msx-root :is(.manuscript-editor-head, .manuscript-textarea, .novel-msx-footer) {
+.novel-msx-root :is(.manuscript-editor-head, .manuscript-textarea-stack, .novel-msx-footer) {
   width: 100%;
   max-width: var(--msx-body-max);
   margin-inline: auto;
@@ -148,44 +150,27 @@
   flex: 0 0 auto;
 }
 
-.novel-msx-breadcrumb {
+/* 用正文顶栏的实际宽度分行，不依赖包含资料栏的外层断点。
+   标题保留一段可读宽度；放不下时整组工具下移，再按原顺序在组内换行。 */
+.novel-msx-root .novel-msx-breadcrumb {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-width: 0;
-  flex: 1 1 auto;
+  min-inline-size: 0;
+  flex: 1 1 min(100%, 28ch);
 }
 
 .novel-msx-head-right {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  flex: 0 0 auto;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-1-5) var(--space-2);
+  flex: 0 1 auto;
+  inline-size: max-content;
+  max-inline-size: 100%;
+  min-inline-size: 0;
   margin-inline-start: auto;
-}
-
-/* 上下章切换：两枚方按钮，只承载导航，不参与保存状态表达。 */
-.novel-msx-chapter-nav {
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
-  overflow: hidden;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  background: transparent;
-}
-
-.novel-msx-chapter-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--msx-tool-height);
-  min-height: calc(var(--msx-tool-height) - 2px);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
 }
 
 .novel-msx-root .novel-msx-head-right > .ws-btn {
@@ -193,24 +178,31 @@
   border-radius: var(--radius-control);
 }
 
-.novel-msx-chapter-btn + .novel-msx-chapter-btn {
-  border-inline-start: 1px solid var(--border-subtle);
-}
+/* 工具簇是一整块 max-content：整簇挤不进顶栏时它只能在自己内部换行，于是出现
+   「前几个动作 + 右对齐的 ‹ › 本章资料」这种半行空档，或让静默的保存状态单独
+   落到下一行左侧（1280 / 960 实测）。这里按页面容器降级：章节位置独占一行，
+   工具簇整行左起排，换行只发生在按钮之间，不再留下半行空档。 */
+@container ui-page (max-width: 1480px) {
+  .novel-msx-root .manuscript-editor-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1-5);
+  }
 
-.novel-msx-chapter-btn:hover:not(:disabled) {
-  background: var(--surface-hover);
-  color: var(--text-primary);
-}
+  /* 位置行取满整行：路径与章名的百分比上限只有在定宽容器里才成立，
+     宽度交给内容撑开会被压成 0，只剩分隔符。 */
+  .novel-msx-root .novel-msx-breadcrumb {
+    inline-size: 100%;
+    max-inline-size: 100%;
+    flex: 0 0 auto;
+  }
 
-.novel-msx-chapter-btn:disabled {
-  color: var(--text-tertiary);
-  opacity: 0.55;
-  cursor: default;
-}
-
-.novel-msx-chapter-btn:focus-visible {
-  outline: 2px solid var(--color-border-focus);
-  outline-offset: -1px;
+  .novel-msx-root .novel-msx-head-right {
+    inline-size: 100%;
+    max-inline-size: 100%;
+    justify-content: flex-start;
+    margin-inline-start: 0;
+  }
 }
 
 .novel-msx-root .manuscript-editor-stats {
@@ -239,6 +231,28 @@
   white-space: nowrap;
 }
 
+.novel-msx-root .manuscript-mention-toggle {
+  border: 0;
+  border-radius: var(--radius-xs);
+  padding-inline: var(--space-1);
+  cursor: pointer;
+}
+
+.novel-msx-root .manuscript-mention-toggle:disabled {
+  cursor: default;
+}
+
+.novel-msx-root .manuscript-mention-toggle[aria-pressed="true"],
+.novel-msx-root .manuscript-mention-toggle:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.novel-msx-root .manuscript-mention-toggle:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 1px;
+}
+
 .novel-msx-root .manuscript-fact > svg {
   flex: 0 0 auto;
   opacity: 0.8;
@@ -254,7 +268,7 @@
 .novel-msx-breadcrumb-path {
   font-size: var(--msx-row-font);
   font-weight: 400;
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -274,7 +288,8 @@
   color: var(--text-tertiary);
 }
 
-/* 紧凑状态胶囊：仅由真实保存状态 / 归档 / 读取中派生，不展示未接入指标。 */
+/* 紧凑状态胶囊：仅由真实保存状态 / 归档 / 读取中派生，不展示未接入指标。
+   语义色 + 图标表达状态，不做大面积彩色徽章。 */
 .novel-msx-pill {
   display: inline-flex;
   align-items: center;
@@ -282,6 +297,7 @@
   flex: 0 0 auto;
   min-height: var(--msx-tool-height);
   font-size: var(--msx-row-font);
+  font-weight: 500;
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -310,14 +326,15 @@
   color: var(--text-tertiary);
 }
 
-/* 章标题保留 h2 语义，在章节位置行与路径同一基线。 */
+/* 章标题保留 h2 语义，在章节位置行与路径同一基线；是顶栏最重的一级。 */
 .novel-msx-root .manuscript-editor-title {
   margin: 0;
   padding-inline: 0;
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-card-title);
+  font-weight: 650;
   letter-spacing: -0.015em;
   line-height: 1.35;
+  color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -331,7 +348,16 @@
 }
 
 /* 正文稿纸：灰色画布连续铺底，不再有内层卡片边框/圆角/独立底色。 */
-.novel-msx-root .manuscript-textarea {
+.novel-msx-root .manuscript-textarea-stack {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.novel-msx-root :is(.manuscript-textarea, .manuscript-mention-backdrop) {
+  box-sizing: border-box;
   min-height: 0;
   padding: var(--space-3) 0 var(--space-4);
   border: 0;
@@ -340,27 +366,50 @@
   box-shadow: none;
   background: transparent;
   color: var(--text-primary);
+  font-family: var(--font-reading, var(--font-sans, system-ui, sans-serif));
   font-size: var(--msx-body-font);
   line-height: var(--msx-body-lh);
   letter-spacing: 0.012em;
-  caret-color: var(--accent);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  tab-size: 8;
+}
+
+.novel-msx-root .manuscript-textarea {
+  position: relative;
+  max-width: none;
   /* 专注模式改变侧栏宽度时，不让浏览器锚定算法替换正文滚动位置。 */
   overflow-anchor: none;
   scrollbar-width: thin;
 }
 
-/* 键盘焦点只点亮已有纸面起始侧边界；不挪动文字、不围住稿纸。 */
+.novel-msx-root .manuscript-mention-backdrop {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 100%;
+  overflow: hidden;
+  color: transparent;
+  pointer-events: none;
+  user-select: none;
+}
+
+.novel-msx-root .manuscript-mention-backdrop mark {
+  padding: 0;
+  background: var(--status-warning-soft);
+  color: transparent;
+  box-shadow: inset 0 -1px var(--status-warning);
+}
+
+/* 正文聚焦保留插入光标，不给纸面增加竖线、描边或阴影。 */
 .novel-msx-root .manuscript-textarea:focus-visible {
   outline: none;
   box-shadow: none;
 }
 
-.novel-msx-root .manuscript-editor:has(> .manuscript-textarea:focus-visible) {
-  border-inline-start-color: var(--color-border-focus);
-}
-
 /* 底部状态条：左侧真实保存时间 + 人物/地点计数；右侧信息图标承载自动保存 / 纯文本说明。
-   写作笔记 / 版本 / 目标均无后端，不放假入口（见交付报告诚实缺口）。 */
+   本章目标由 ChapterWordGoal 独立呈现，版本入口位于正文顶栏。
+   层级：标签 tertiary → 数值 secondary → 「本章 N 字」primary + semibold。 */
 .novel-msx-footer {
   display: flex;
   align-items: center;
@@ -372,8 +421,13 @@
   padding-top: 8px;
   border-top: 1px solid var(--msx-paper-line);
   font-size: var(--font-size-11-5);
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
+}
+
+/* 「最近保存 HH:mm」与右侧信息图标是次级说明，不与数值争对比度。 */
+.novel-msx-footer-group > .novel-msx-footer-item:not(.manuscript-editor-stats) {
+  color: var(--text-tertiary);
 }
 
 .novel-msx-footer-group {
@@ -463,7 +517,7 @@
 }
 
 .novel-msx-footer .manuscript-editor-stats > span:last-child {
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
 }
 
 /* ── 右侧本章资料检查器：停靠区，无独立卡片边框 ─────────────────── */

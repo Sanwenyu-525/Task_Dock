@@ -2,8 +2,8 @@
 //!
 //! ## 数据口径（只绘制本地可核对的两类关系，其余一律「未接入」）
 //! - 节点：人物（NovelCharacter）+ 世界观条目（六类 kind：location/faction/event/item/ability/custom）。
-//! - 边 1「所属/成员」：人物 → 势力条目，当且仅当
-//!   `character.faction.trim() === entry.name.trim()`（kind=faction），精确匹配，不做包含/模糊匹配。
+//! - 边 1「所属/成员」：人物 → 势力条目，优先使用人物已持久化的 factionEntryId。
+//!   仅旧版缺字段时在完整已加载设定中按唯一名称降级；新契约 null 禁止按名称猜测。
 //! - 边 2「人物关系」：NovelCharacterRelation 的 from→to，边标签取 RELATION_TYPE_LABELS。
 //! - 事件参与方、物品持有流转、地点归属、规则适用、因果影响等边本地无字段：不画、不计数。
 //!
@@ -27,6 +27,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -44,6 +45,7 @@ import {
   WorkspacePanel,
   WorkspaceState,
 } from "../../../components/ui";
+import { isNavKey, nextNavIndex } from "../../../components/ui/sectionNavKeyboard";
 import type { CreativeModuleProps } from "../types";
 import {
   novelCharacterList,
@@ -57,19 +59,15 @@ import {
 } from "./types";
 import { errorText } from "./shared";
 import { NovelGraphStage } from "./novelGraph/NovelGraphStage";
-import { projectNovelGraph, type EdgeOrigin, type GraphEdge, type GraphNode, type GraphNodeKind, type NarrativeNodeKind } from "./novelGraph/novelGraph.project";
+import { graphEdgeOriginLabel, projectNovelGraph, type EdgeOrigin, type GraphEdge, type GraphNode, type GraphNodeKind, type NarrativeNodeKind } from "./novelGraph/novelGraph.project";
 import { NARRATIVE_SOURCES, projectNarrativeProviders } from "./novelGraph/novelGraph.providers";
-import { useNovelGraphSources } from "./novelGraph/useNovelGraphSources";
+import { useNovelGraphRefresh, useNovelGraphSources } from "./novelGraph/useNovelGraphSources";
 import { useNovelRelationPage } from "./novelGraph/useNovelRelationPage";
 import { NovelGraphDetailPanel, type GraphPath } from "./novelGraph/NovelGraphDetailPanel";
 import { KIND_ICONS, KindIcon, NARRATIVE_LABELS, kindLabelOf, nodeContexts } from "./novelGraph/NovelGraphNodePresentation";
 import "./settingsGraph.css";
 
 const SOURCE_LABELS = { scene: "场景规划", timeline: "故事时间线", story: "故事规划", chapter: "章节元数据" };
-const EDGE_ORIGIN_LABELS: Record<EdgeOrigin, string> = {
-  faction: "人物档案（派生）", relation: "人物关系（登记）", scene: "场景规划",
-  timeline: "故事时间线", story: "故事规划",
-};
 
 /** 首屏与翻页单页条数；服务端 clamp 默认 200，单页最大 500。 */
 const PAGE_LIMIT = 200;
@@ -184,7 +182,7 @@ export function SettingsGraphPanel({ projectId, archived, switchModule, navigate
   /** 分页局部错误：失败时保留已加载人物/条目与图谱，仅在分页区展示错误与重试。 */
   const [moreError, setMoreError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [reloadCounter, setReloadCounter] = useState(0);
+  const { reloadCounter, setReloadCounter, refsReloadCounter, setRefsReloadCounter } = useNovelGraphRefresh(projectId);
   const relationPage = useNovelRelationPage(projectId, reloadCounter);
   const [narrativeEnabled, setNarrativeEnabled] = useState(false);
   const narrative = useNovelGraphSources(projectId, narrativeEnabled);
@@ -192,6 +190,7 @@ export function SettingsGraphPanel({ projectId, archived, switchModule, navigate
   const edgeFilters = narrativeEnabled ? [...EDGE_FILTERS, ...NARRATIVE_EDGE_FILTERS] : EDGE_FILTERS;
 
   const [view, setView] = useState<GraphView>("graph");
+  const viewTabsId = useId();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [smallPanel, setSmallPanel] = useState<"filters" | "detail" | null>(null);
@@ -208,7 +207,6 @@ export function SettingsGraphPanel({ projectId, archived, switchModule, navigate
   const [refs, setRefs] = useState<NovelEntityRef[]>([]);
   const [refsLoading, setRefsLoading] = useState(false);
   const [refsError, setRefsError] = useState<string | null>(null);
-  const [refsReloadCounter, setRefsReloadCounter] = useState(0);
 
   const mountedRef = useRef(true);
   /** 首屏代次：项目切换/重载递增，作废旧首屏在途响应。 */
@@ -648,7 +646,7 @@ export function SettingsGraphPanel({ projectId, archived, switchModule, navigate
       <p className="novel-meta novel-graph-relation-note">
         人物关系已加载 {relationPage.rows.length} / 共 {relationPage.total ?? "未知"}。
         {unresolvedRelations > 0 && ` ${unresolvedRelations} 条关系端点不在已加载人物中，暂未绘制。`}
-        {entriesTruncated && " 未加载完整设定，涉及唯一性核对的势力归属暂不绘制。"}
+        {entriesTruncated && " 未加载完整设定，旧版文字归属暂不绘制；已保存关联且端点已加载的势力仍会显示。"}
         {relationPage.loading && " 正在读取人物关系…"}
         {relationPage.error && <span role="alert"> 人物关系读取失败：{relationPage.error}。</span>}
         {(relationPage.hasMore || relationPage.error) && <button type="button" className="novel-btn"
@@ -661,7 +659,7 @@ export function SettingsGraphPanel({ projectId, archived, switchModule, navigate
         <div className="novel-graph-ambiguity" role="status">
           {ambiguousFactions.map(({ name, count }) => (
             <p key={name}>
-              {`设定中存在 ${count} 个同名势力『${name}』，所属关系无法唯一确定，已跳过。`}
+              {`设定中存在 ${count} 个同名势力『${name}』，旧版文字所属关系无法唯一确定，已跳过；已保存 ID 关联的成员不受影响。`}
             </p>
           ))}
         </div>
@@ -796,7 +794,25 @@ export function SettingsGraphPanel({ projectId, archived, switchModule, navigate
           <p className="novel-meta novel-graph-main-note">
             默认绘制所属/成员与人物关系。叙事来源需手动加载，只有真实可核对的关系才显示。
           </p>
-          <div className="novel-graph-view-tabs" role="tablist" aria-label="图谱视图切换" data-tab-appearance="segmented">
+          <div
+            className="novel-graph-view-tabs"
+            role="tablist"
+            aria-label="图谱视图切换"
+            data-tab-appearance="segmented"
+            onKeyDown={(event) => {
+              if (!isNavKey(event.key)) return;
+              const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+              const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+              if (current < 0) return;
+              const next = nextNavIndex(event.key, current, buttons.length);
+              const target = buttons[next];
+              const nextView = VIEW_TABS[next];
+              if (!target || !nextView) return;
+              event.preventDefault();
+              target.focus();
+              setView(nextView.key);
+            }}
+          >
             {VIEW_TABS.map((tab) => {
               const Icon = tab.icon;
               return (
@@ -805,11 +821,13 @@ export function SettingsGraphPanel({ projectId, archived, switchModule, navigate
                   type="button"
                   role="tab"
                   aria-selected={view === tab.key}
-                  aria-controls="novel-graph-stage"
+                  id={`${viewTabsId}-tab-${tab.key}`}
+                  aria-controls={`${viewTabsId}-panel-${tab.key}`}
+                  tabIndex={view === tab.key ? 0 : -1}
                   className={`novel-graph-view-tab${view === tab.key ? " is-active" : ""}`}
                   onClick={() => setView(tab.key)}
                 >
-                  <Icon size={13} /> {tab.label}
+                  <Icon size={13} aria-hidden="true" /> {tab.label}
                 </button>
               );
             })}
@@ -854,7 +872,13 @@ export function SettingsGraphPanel({ projectId, archived, switchModule, navigate
           </div>
         ) : null}
 
-        <div id="novel-graph-stage" className="novel-graph-stage-wrap">
+        <div
+          id={`${viewTabsId}-panel-${view}`}
+          role="tabpanel"
+          aria-labelledby={`${viewTabsId}-tab-${view}`}
+          tabIndex={0}
+          className="novel-graph-stage-wrap"
+        >
           {noNodes ? (
             <div className="novel-graph-stage novel-graph-stage--empty">
               <EmptyState
@@ -910,6 +934,15 @@ export function SettingsGraphPanel({ projectId, archived, switchModule, navigate
             <ListStage nodes={visibleNodes} edges={visibleEdges} nodeById={nodeById} onSelect={selectNode} onSelectEdge={selectEdge} contextById={contextById} />
           )}
         </div>
+        {VIEW_TABS.filter((tab) => tab.key !== view).map((tab) => (
+          <div
+            key={tab.key}
+            id={`${viewTabsId}-panel-${tab.key}`}
+            role="tabpanel"
+            aria-labelledby={`${viewTabsId}-tab-${tab.key}`}
+            hidden
+          />
+        ))}
       </div>
 
       {/* ── 右栏：选中节点详情（名称 / 类型 / 关系 / 路径分析） ── */}
@@ -923,7 +956,7 @@ export function SettingsGraphPanel({ projectId, archived, switchModule, navigate
           <div className="novel-graph-detail-body">
             <h3>{selectedEdge.label}</h3>
             <p>{nodeById.get(selectedEdge.from)?.label} → {nodeById.get(selectedEdge.to)?.label}</p>
-            <p>来源：{EDGE_ORIGIN_LABELS[selectedEdge.source]}</p>
+            <p>来源：{graphEdgeOriginLabel(selectedEdge)}</p>
             <p>{selectedEdge.description || "暂无关系说明"}</p>
             <p className="novel-meta">{selectedEdge.evidence || "当前关系记录没有独立的章节或场景证据字段。"}</p>
             {[selectedEdge.from, selectedEdge.to].map((id, index) => <button type="button" className="novel-btn"

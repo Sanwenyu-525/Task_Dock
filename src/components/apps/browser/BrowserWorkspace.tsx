@@ -10,29 +10,11 @@
 //! - 拖拽使用指针事件并仅在释放时提交，pointermove 不写数据库。
 
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type MouseEvent, type ReactNode } from "react";
-import {
-  AlertTriangle,
-  ArrowLeft,
-  ChevronLeft,
-  ClipboardPaste,
-  Clock3,
-  Copy,
-  Globe2,
-  GripVertical,
-  Loader2,
-  MoreHorizontal,
-  Pencil,
-  Play,
-  Plus,
-  RefreshCw,
-  Settings2,
-  Star,
-  Trash2,
-  X,
-} from "lucide-react";
+import { AlertTriangle, ArrowLeft, ChevronLeft, ClipboardPaste, Clock3, Copy, Globe2, GripVertical, MoreHorizontal, Pencil, Play, Plus, RefreshCw, Settings2, Star, Trash2, X } from "lucide-react";
+import Spinner from "../../ui/Spinner";
 import WorkbenchPageHeader from "../../../workbench/WorkbenchPageHeader";
 import WorkspaceSplit from "../../../workbench/WorkspaceSplit";
-import { ConfirmDialog, Dialog, DropdownMenu, EmptyState, SearchField, Select } from "../../ui";
+import { ConfirmDialog, Dialog, DropdownMenu, EmptyState, SearchField, Select, WebsiteFavicon, refreshWebsiteFavicon } from "../../ui";
 import type { DropdownMenuItem } from "../../ui";
 import { useUiStore } from "../../../store/useUiStore";
 import { useNavigationStore, type RefreshOutcome } from "../../../store/useNavigationStore";
@@ -55,13 +37,13 @@ import { copyText } from "../../../lib/clipboard";
 import { errorMessage } from "../../../lib/errors";
 import { useLocale } from "../../../hooks/useLocale";
 import type { GroupColorToken, GroupIconKey, GroupPresentation } from "../../../lib/contracts/models/grouping";
-import WebsiteFavicon, { refreshWebsiteFavicon } from "./WebsiteFavicon";
 import WebsiteEditorDialog from "./WebsiteEditorDialog";
 import BrowserGroupNavigation from "./BrowserGroupNavigation";
 import GroupManager from "../../../grouping/GroupManager";
 import GroupSection from "../../../grouping/GroupSection";
 import { useGroupCollapseState } from "../../../grouping/useGroupCollapseState";
 import { groupColorClass, groupIcon } from "../../../grouping/visuals";
+import { hitRailDropTarget } from "../railDrop";
 import {
   browserCandidates,
   browserGroupCounts,
@@ -201,6 +183,10 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
   const [anchorId, setAnchorId] = useState<string | null>(null);
   const websiteDrag = useRef<WebsiteDrag | null>(null);
+  /** 拖拽已越过阈值：用于点亮左栏「可放置」态（没有有效落点时 overKey 为 null）。 */
+  const [dragActive, setDragActive] = useState(false);
+  /** 拖拽结束后补发的 click 不能当成「打开网址」。 */
+  const suppressCardClick = useRef(false);
   const [overKey, setOverKey] = useState<string | null>(null);
   const [pendingOpen, setPendingOpen] = useState<PendingOpen | null>(null);
   const [openRun, setOpenRun] = useState<OpenRun | null>(null);
@@ -240,7 +226,10 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
   );
   const collapse = useGroupCollapseState("browser", browserGroupsLoaded ? groupIds : null);
   const isGroupScope = typeof scope === "object";
-  const canManualSort = scope === "all" || isGroupScope;
+  /** 能被拖动：有卡片就行 —— 拖到左栏分区随时可用，不受当前视图限制。 */
+  const canDragWebsite = items.length > 0;
+  /** 能同格重排：只在「全部网址」或某个分区视图内，避免对过滤后的子集写顺序。 */
+  const canReorderWebsite = scope === "all" || isGroupScope;
   const currentGroupId = isGroupScope ? scope.groupId : null;
   const currentGroup =
     currentGroupId != null ? groups.find((group) => group.id === currentGroupId) ?? null : null;
@@ -501,15 +490,21 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
 
   /* ── 拖拽会话：只在 drop 提交，pointermove 不写库 ───────────────── */
 
-  const beginDrag = useCallback((event: ReactPointerEvent<HTMLElement>, item: BrowserItem) => {
-    if (!canManualSort || !event.isPrimary || event.button !== 0 || websiteDrag.current) return;
-    event.preventDefault();
+  const beginDrag = useCallback((
+    event: ReactPointerEvent<HTMLElement>,
+    item: BrowserItem,
+    source: "grip" | "card" = "grip",
+  ) => {
+    if (!canDragWebsite || !event.isPrimary || event.button !== 0 || websiteDrag.current) return;
+    // 手柄只承担拖拽，可以吃掉默认行为；卡片主体同时要响应「单击打开」，
+    // 这里不 preventDefault，改由松手后抑制补发的 click（见 shouldIgnoreCardClick）。
+    if (source === "grip") event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     websiteDrag.current = {
       pointerId: event.pointerId, x: event.clientX, y: event.clientY, active: false,
       ids: selection.has(item.id) && selection.size > 1 ? [...selection] : [item.id],
     };
-  }, [canManualSort, selection]);
+  }, [canDragWebsite, selection]);
 
   const dropOnCard = useCallback(
     async (ids: string[], target: BrowserItem, side: CardDropSide) => {
@@ -546,15 +541,30 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
   );
 
   useEffect(() => {
-    if (!canManualSort) {
+    if (!canDragWebsite) {
       websiteDrag.current = null;
       setOverKey(null);
+      setDragActive(false);
       return;
     }
     const hitTarget = (event: PointerEvent, ids: string[]) => {
-      const hit = document.elementFromPoint(event.clientX, event.clientY);
+      const x = event.clientX;
+      const y = event.clientY;
+      // 左栏优先：分区是「整卡归类」，不该被主区卡片或分区区块的插入位抢走。
+      // 类型隔离由命中层完成（只查 website-group），应用分类永远拿不到网址卡片。
+      const rail = hitRailDropTarget(x, y, "website-group");
+      if (rail) {
+        const settled = ids.every((id) => items.some(
+          (item) => item.id === id && item.groupId === rail.groupId,
+        ));
+        // 已经整组在目标分区里：不写库、不提示「无变化」、也不亮落点。
+        if (settled) return null;
+        return { key: groupDropKey(rail.groupId), commit: () => void assignTo(ids, rail.groupId) };
+      }
+      const hit = document.elementFromPoint(x, y);
       const card = hit?.closest<HTMLElement>(".browser-card[data-card-id]");
       if (card) {
+        if (!canReorderWebsite) return null;
         const target = items.find((item) => item.id === card.dataset.cardId);
         if (!target || ids.includes(target.id)) return null;
         const bounds = card.getBoundingClientRect();
@@ -580,8 +590,11 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
       return { key: groupDropKey(groupId), commit: () => void assignTo(ids, groupId) };
     };
     const clearDrag = () => {
+      // 真的拖动过就把随后的 click 判为拖拽尾巴，避免松手误开网址。
+      if (websiteDrag.current?.active) suppressCardClick.current = true;
       websiteDrag.current = null;
       setOverKey(null);
+      setDragActive(false);
     };
     const move = (event: PointerEvent) => {
       const drag = websiteDrag.current;
@@ -589,6 +602,7 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
       if (!drag.active) {
         if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < WEBSITE_DRAG_THRESHOLD_PX) return;
         drag.active = true;
+        setDragActive(true);
       }
       setOverKey(hitTarget(event, drag.ids)?.key ?? null);
     };
@@ -618,9 +632,19 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
       window.removeEventListener("blur", clearDrag);
       window.removeEventListener("keydown", keyDown);
     };
-  }, [assignTo, canManualSort, dropOnCard, items]);
+  }, [assignTo, canDragWebsite, canReorderWebsite, dropOnCard, items]);
 
   useEffect(() => () => { websiteDrag.current = null; }, []);
+
+  /**
+   * 拖拽结束只拦截补发的指针 click；键盘与辅助技术的语义激活（detail=0）
+   * 不经过 pointerdown，必须照常打开，不能被拖拽尾巴误吞。
+   */
+  const shouldIgnoreCardClick = (detail: number) => {
+    if (detail === 0 || !suppressCardClick.current) return false;
+    suppressCardClick.current = false;
+    return true;
+  };
 
 
   /* ── 批量选择 ─────────────────────────────────────────────────── */
@@ -1101,7 +1125,8 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
         }`}
         data-card-id={item.id}
       >
-        {canManualSort ? (
+        {/* 手柄是「排序」的显式把手：只在可重排视图出现（收藏/最近仍走菜单与整卡拖到分区）。 */}
+        {canReorderWebsite ? (
           <span
             className="browser-card-grip"
             role="button"
@@ -1109,7 +1134,7 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
             aria-label={t("browser.card.move")}
             data-tip={t("browser.card.move")}
             onClick={(event) => event.stopPropagation()}
-            onPointerDown={(event) => beginDrag(event, item)}
+            onPointerDown={(event) => beginDrag(event, item, "grip")}
           >
             <GripVertical size={13} aria-hidden="true" />
           </span>
@@ -1117,7 +1142,15 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
         <button
           type="button"
           className="browser-card-open"
-          onClick={(event) => activateCard(event, item)}
+          // 整卡可直接拖到左栏分区；单击仍然打开网址（拖动尾巴由 click 抑制挡掉）。
+          onPointerDown={(event) => beginDrag(event, item, "card")}
+          // 卡片里是 <img> 图标，默认允许原生拖拽；原生 dragstart 会和指针手势
+          // 抢同一串事件，这里拦掉（本页拖拽只用 pointer）。
+          onDragStart={(event) => event.preventDefault()}
+          onClick={(event) => {
+            if (shouldIgnoreCardClick(event.detail)) return;
+            activateCard(event, item);
+          }}
           disabled={launching}
           aria-label={t("browser.card.openAria", { name: item.name })}
           aria-pressed={selected}
@@ -1150,7 +1183,7 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
               </span>
             ) : null}
           </span>
-          {launching ? <Loader2 size={14} className="spin" aria-hidden="true" /> : null}
+          {launching ? <Spinner size={14} aria-hidden="true" /> : null}
         </button>
         <div className="browser-card-actions">
           <button
@@ -1201,7 +1234,7 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
     if (!targetsLoaded && !targetsError) {
       return (
         <div className="wf-empty-steps" role="status">
-          <Loader2 size={13} className="spin" aria-hidden="true" /> {t("browser.loading")}
+          <Spinner size={13} aria-hidden="true" /> {t("browser.loading")}
         </div>
       );
     }
@@ -1264,6 +1297,7 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
       onManage={() => setGroupManagerMode("manage")}
       onCreate={() => setGroupManagerMode("create")}
       onRefresh={() => void loadBrowserGroups()}
+      dragActive={dragActive}
       isDropTarget={(id) => overKey === groupDropKey(id)}
     />
   );
@@ -1399,7 +1433,7 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
 
       {openRun ? (
         <div className="browser-open-progress" role="status">
-          <Loader2 size={13} className="spin" aria-hidden="true" />
+          <Spinner size={13} aria-hidden="true" />
           <span>{t("browser.openAll.progress", { done: openRun.done, total: openRun.total })}</span>
           <button
             type="button"
@@ -1509,7 +1543,7 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
                 }
                 onToggle={() => collapse.toggle(key)}
                 classPrefix="browser-group"
-                sectionClassName={`browser-group-section ${groupColorClass(section.colorToken)}`}
+                sectionClassName={`browser-group-section surface-card ${groupColorClass(section.colorToken)}`}
                 dropTarget={overKey === groupDropKey(section.id)}
                 dataAttributes={{ "data-browser-group": section.id ?? "none" }}
                 headerActions={
@@ -1815,7 +1849,7 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
         >
           {clipboard.status === "reading" ? (
             <div className="browser-empty-actions" role="status">
-              <Loader2 size={13} className="spin" aria-hidden="true" />
+              <Spinner size={13} aria-hidden="true" />
               {t("browser.clipboard.reading")}
             </div>
           ) : clipboard.status === "error" ? (

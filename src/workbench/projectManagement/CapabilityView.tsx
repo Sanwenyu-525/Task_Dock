@@ -9,7 +9,8 @@
 
 import { useCreateFocus } from "./useCreateFocus";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Boxes, Loader2, Pencil, Plus, Trash2, Unlink } from "lucide-react";
+import { Boxes, Pencil, Plus, Trash2, Unlink } from "lucide-react";
+import Spinner from "../../components/ui/Spinner";
 
 import {
   projectHubCapabilityRequirementCreate,
@@ -894,7 +895,7 @@ function ResourceSection({
       {!linksError &&
         (linksLoading && detailLinks.length === 0 ? (
           <p className="ws-meta" role="status">
-            <Loader2 size={12} className="ws-spin" /> 正在读取关联资源…
+            <Spinner size={12} /> 正在读取关联资源…
           </p>
         ) : detailLinks.length === 0 ? (
           <WorkspaceState
@@ -980,7 +981,7 @@ function ResourceSection({
       {!candidatesError &&
         (candidatesLoading && candidates.length === 0 ? (
           <p className="ws-meta" role="status">
-            <Loader2 size={12} className="ws-spin" /> 正在读取可关联资源…
+            <Spinner size={12} /> 正在读取可关联资源…
           </p>
         ) : candidates.length === 0 ? (
           <p className="ws-meta">

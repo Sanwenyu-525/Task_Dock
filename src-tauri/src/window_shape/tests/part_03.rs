@@ -15,7 +15,7 @@ fn capsule_contract_matches_frontend_constants() {
     assert_eq!(CAPSULE_PANEL_HEIGHT_CSS, 440);
     assert_eq!(CAPSULE_GAP_CSS, 8);
     assert_eq!(CAPSULE_PANEL_RADIUS_CSS, 24);
-    // 前端 capsuleContainerSize：垂直 56+8+480 = 544、水平 max(476,480) = 480
+    // 前端 capsuleContainerSize：垂直 56+8+480 = 544、水平 max(536,480) = 536
     assert_eq!(
         CAP.thickness_css + CAPSULE_GAP_CSS + CAPSULE_PANEL_MAX_WIDTH_CSS,
         544
@@ -29,12 +29,12 @@ fn wing_outline_golden_points_match_frontend() {
     // 金标准点位（100%、bottom、inflate=0）：前端 capsuleShape.test.ts 断言同一组
     // 数字。任何一侧改动采样段数/映射/参数都会让这里先红。
     let (bw, bh, pts) = wing_outline(3, 1.0, 56, 300, 0.0);
-    assert_eq!((bw, bh), (476, 56), "外框 = 平直主体 300 + 两侧肩部 88");
+    assert_eq!((bw, bh), (536, 56), "外框 = 平直主体 360 + 两侧肩部 88");
     assert_eq!(pts.len(), 38, "两侧各 19 个贝塞尔采样点（含端点）");
     let at = |i: usize| (pts[i].0.round() as i32, pts[i].1.round() as i32);
     // 贴边尖端：切线水平，落在下缘（局部 y = 高度）
     assert_eq!(at(0), (0, 56));
-    assert_eq!(at(37), (476, 56));
+    assert_eq!(at(37), (536, 56));
     // 肩部中段（v = 厚度/2）与接近贴边处
     assert_eq!(at(9), (48, 28));
     assert_eq!(at(13), (63, 11));
@@ -74,15 +74,15 @@ fn wing_region_is_flush_not_bounding_box() {
 
 #[test]
 fn capsule_rail_is_flush_to_dock_side_and_centered() {
-    // 100%：left → 轨道贴窗口左缘、垂直居中、外框 56×476（主体 300 + 两侧肩部 88）
+    // 100%：left → 轨道贴窗口左缘、垂直居中、外框 56×536（主体 360 + 两侧肩部 88）
     let s = capsule_regions(CONTAINER_W, CONTAINER_H, 1.0, &CAP).unwrap();
     assert_eq!(
         (s.rail.x, s.rail.y, s.rail.width, s.rail.height),
-        (0, (476 - 476) / 2, 56, 476)
+        (0, (536 - 536) / 2, 56, 536)
     );
     assert!(s.panel.is_none(), "折叠态不得包含面板区域");
     // 区域多边形含 2px AA 外扩：内侧与两端各多 2px，贴边侧被窗口裁掉
-    assert_eq!(s.bounds(), (0, 0, 58, 476));
+    assert_eq!(s.bounds(), (0, 0, 58, 536));
 
     // right → 贴窗口右缘
     let s = capsule_regions(
@@ -93,7 +93,7 @@ fn capsule_rail_is_flush_to_dock_side_and_centered() {
     )
     .unwrap();
     assert_eq!((s.rail.x, s.rail.y), (CONTAINER_W - 56, 0));
-    // top → 贴窗口上缘的横向轨道 476×56（x 由容器宽度居中）
+    // top → 贴窗口上缘的横向轨道 536×56（x 由容器宽度居中）
     let s = capsule_regions(
         CONTAINER_W_HORIZ,
         CONTAINER_H_HORIZ,
@@ -103,7 +103,7 @@ fn capsule_rail_is_flush_to_dock_side_and_centered() {
     .unwrap();
     assert_eq!(
         (s.rail.x, s.rail.y, s.rail.width, s.rail.height),
-        ((CONTAINER_W_HORIZ - 476) / 2, 0, 476, 56)
+        ((CONTAINER_W_HORIZ - 536) / 2, 0, 536, 56)
     );
     // bottom → 贴窗口下缘
     let s = capsule_regions(
@@ -115,7 +115,7 @@ fn capsule_rail_is_flush_to_dock_side_and_centered() {
     .unwrap();
     assert_eq!(
         (s.rail.x, s.rail.y, s.rail.width, s.rail.height),
-        ((CONTAINER_W_HORIZ - 476) / 2, 504 - 56, 476, 56)
+        ((CONTAINER_W_HORIZ - 536) / 2, 504 - 56, 536, 56)
     );
 }
 
@@ -131,7 +131,7 @@ fn wing_mirrors_across_four_edges() {
         )
         .unwrap();
         assert_eq!((s.rail.x, s.rail.y), expect_flush, "edge={edge}");
-        assert_eq!((s.rail.width, s.rail.height), (56, 476), "edge={edge}");
+        assert_eq!((s.rail.width, s.rail.height), (56, 536), "edge={edge}");
         let (nx, ny) = s.notch_probe.unwrap();
         assert!(
             !poly_contains(&s.rail_polygon, nx, ny),
@@ -139,8 +139,8 @@ fn wing_mirrors_across_four_edges() {
         );
     }
     for (edge, expect_flush) in [
-        (2u8, ((CONTAINER_W_HORIZ - 476) / 2, 0)),
-        (3, ((CONTAINER_W_HORIZ - 476) / 2, 504 - 56)),
+        (2u8, ((CONTAINER_W_HORIZ - 536) / 2, 0)),
+        (3, ((CONTAINER_W_HORIZ - 536) / 2, 504 - 56)),
     ] {
         let s = capsule_regions(
             CONTAINER_W_HORIZ,
@@ -150,7 +150,7 @@ fn wing_mirrors_across_four_edges() {
         )
         .unwrap();
         assert_eq!((s.rail.x, s.rail.y), expect_flush, "edge={edge}");
-        assert_eq!((s.rail.width, s.rail.height), (476, 56), "edge={edge}");
+        assert_eq!((s.rail.width, s.rail.height), (536, 56), "edge={edge}");
         let (nx, ny) = s.notch_probe.unwrap();
         assert!(
             !poly_contains(&s.rail_polygon, nx, ny),
@@ -270,14 +270,14 @@ fn capsule_expanded_region_is_rail_or_panel_with_gap() {
     let p = s.panel.expect("展开态必须有面板区域");
     assert_eq!(
         (p.x, p.y, p.width, p.height),
-        (56 + 8, (476 - 440) / 2, CAPSULE_PANEL_WIDTH_CSS as i32, 440)
+        (56 + 8, (536 - 440) / 2, CAPSULE_PANEL_WIDTH_CSS as i32, 440)
     );
     assert_eq!(
         p.radius, 24,
         "面板区域半径必须与 CSS 24px 一致（减小半径会让角部成为超集，露出圆角外背景）"
     );
     // 联合包围盒 = 整块容器
-    assert_eq!(s.bounds(), (0, 0, 404, 476));
+    assert_eq!(s.bounds(), (0, 0, 404, 536));
     // 间隙中点必须落在区域之外（两块区域不连通）
     let (gx, gy) = s.gap_probe.expect("展开态应有间隙探针");
     assert!(!poly_contains(&s.rail_polygon, gx, gy));
@@ -424,7 +424,7 @@ fn panel_width_is_resizable_within_limits() {
     // 旧容器（404 宽）放不下 480 面板：必须整体失败，而不是把面板裁小
     assert!(capsule_regions(
         404,
-        476,
+        536,
         1.0,
         &CapsuleParams {
             panel_w_css: CAPSULE_PANEL_MAX_WIDTH_CSS,
@@ -437,9 +437,9 @@ fn panel_width_is_resizable_within_limits() {
 
 #[test]
 fn capsule_region_scales_with_dpi() {
-    // 厚度 56→70→84；沿边外框 = 主体 + 2×肩宽（100%: 300+176=476，
-    // 125%: 375+220=595，150%: 450+264=714）
-    for (scale, t, along) in [(1.0f64, 56i32, 476i32), (1.25, 70, 595), (1.5, 84, 714)] {
+    // 厚度 56→70→84；沿边外框 = 主体 + 2×肩宽（100%: 360+176=536，
+    // 125%: 450+220=670，150%: 540+264=804）
+    for (scale, t, along) in [(1.0f64, 56i32, 536i32), (1.25, 70, 670), (1.5, 84, 804)] {
         let s = capsule_regions(2000, 2000, scale, &CAP).unwrap();
         assert_eq!((s.rail.width, s.rail.height), (t, along), "scale={scale}");
         // 缺角探针在任何 DPI 下都必须落在翼片之外

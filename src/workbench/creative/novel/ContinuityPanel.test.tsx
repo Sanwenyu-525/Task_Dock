@@ -376,6 +376,42 @@ describe("ContinuityPanel", () => {
     ).toBeTruthy();
   });
 
+  it.each([false, true])("刷新移除当前检查章节时不替换目标，已有检查结果：%s", async (hasExistingResult) => {
+    const chapterA = { id: "ch1", projectId: "p1", volumeId: null, title: "B 第一章", wordCount: 92, sortOrder: 0,
+      createdAt: "2026-11-27T09:00:00+08:00", updatedAt: "2026-11-27T09:00:00+08:00" };
+    const chapterB = { ...chapterA, id: "ch2", title: "B 第二章", sortOrder: 1 };
+    api.novelChapterList.mockResolvedValue({ chapters: [chapterA, chapterB] });
+    api.novelContinuitySnapshot.mockResolvedValue(snapshot(hasExistingResult ? [finding()] : [], 1));
+    render(<ContinuityPanel {...props()} />);
+
+    fireEvent.click(await screen.findByRole("combobox", { name: "检查范围" }));
+    fireEvent.click(await screen.findByRole("option", { name: "章节" }));
+    const target = screen.getByRole("combobox", { name: "检查章节" });
+    expect(target.textContent).toContain("B 第一章");
+    fireEvent.click(target);
+    fireEvent.click(await screen.findByRole("option", { name: "B 第二章" }));
+    expect(target.textContent).toContain("B 第二章");
+
+    api.novelChapterList.mockResolvedValue({ chapters: [chapterA] });
+    act(() => useAgentOperationsStore.setState({ recent: [
+      { id: "op-remove-scope-ch2", resourceKind: "novel.chapter", projectId: "p1", status: "committed" } as AgentOperation,
+    ] }));
+    expect(await screen.findByText("当前没有有效检查对象，请选择章节后再运行。")).toBeTruthy();
+    expect(target.textContent).not.toContain("B 第一章");
+    const run = screen.getByRole("button", { name: "运行检查" });
+    expect(run).toHaveProperty("disabled", true);
+    fireEvent.click(run);
+    expect(api.novelContinuityRun).not.toHaveBeenCalled();
+
+    fireEvent.click(target);
+    fireEvent.click(await screen.findByRole("option", { name: "B 第一章" }));
+    expect(run).toHaveProperty("disabled", false);
+    fireEvent.click(run);
+    await waitFor(() => expect(api.novelContinuityRun).toHaveBeenCalledExactlyOnceWith(
+      "p1", "chapter", "ch1", expect.any(Array), 1,
+    ));
+  });
+
   it("筛选无结果时给出无结果态与清空入口，不退回首次创建引导", async () => {
     api.novelContinuitySnapshot.mockResolvedValue(
       snapshot([

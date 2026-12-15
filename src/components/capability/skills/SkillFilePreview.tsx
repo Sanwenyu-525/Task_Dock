@@ -7,7 +7,8 @@
 //! - 内容截断、加载、错误态完整可见。
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, Copy, FileWarning, Loader2, Pencil } from "lucide-react";
+import { Check, Copy, FileWarning, Pencil } from "lucide-react";
+import Spinner from "../../ui/Spinner";
 import { capabilitySkillFileContent } from "../../../lib/bridge";
 import { useLocale } from "../../../hooks/useLocale";
 import { copyText } from "../../../lib/clipboard";
@@ -105,7 +106,7 @@ export default function SkillFilePreview({
   if (loading) {
     return (
       <div className="sk-preview sk-preview-state">
-        <Loader2 size={16} className="spin" aria-hidden="true" />
+        <Spinner size={16} aria-hidden="true" />
         <span>{t("cap.skill.previewLoading")}</span>
       </div>
     );

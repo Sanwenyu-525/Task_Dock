@@ -38,6 +38,16 @@
   color: var(--accent);
 }
 
+/* 进行中状态（loading / refreshing）的加载环：与标题同列（块级）或同行（行内），
+   不额外撑高占位；空数据、失败等静止状态不出现，避免误读成「还在转」。 */
+.ws-state__spinner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+}
+
 .ws-state__title {
   color: var(--text-primary);
   font-size: var(--font-size-secondary);

@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { Select, type SelectOption } from "../../../components/ui";
 import type { CharacterEditorDraft } from "./characterAdoptionIpc";
+import { CharacterFactionPicker } from "./CharacterFactionPicker";
 import { refChapterLabel } from "./chapterLabels";
 import { Field, FormSection, TagEditor } from "./shared";
 import { CHARACTER_STATUS_LABELS, type CharacterStatus, type NovelEntityRef } from "./types";
@@ -8,11 +9,13 @@ import { CHARACTER_STATUS_LABELS, type CharacterStatus, type NovelEntityRef } fr
 const STATUS_OPTIONS: SelectOption<CharacterStatus>[] = (Object.keys(CHARACTER_STATUS_LABELS) as CharacterStatus[])
   .map((value) => ({ value, label: CHARACTER_STATUS_LABELS[value] }));
 
-export function CharacterProfileFields({ draft, setDraft, disabled, firstRef }: {
+export function CharacterProfileFields({ projectId, draft, setDraft, disabled, firstRef, factionNameRefreshKey }: {
+  projectId: string;
   draft: CharacterEditorDraft;
   setDraft: Dispatch<SetStateAction<CharacterEditorDraft>>;
   disabled: boolean;
   firstRef?: NovelEntityRef | null;
+  factionNameRefreshKey?: number;
 }) {
   return (
     <div className="cp-profile-grid">
@@ -61,6 +64,9 @@ export function CharacterProfileFields({ draft, setDraft, disabled, firstRef }: 
                 onChange={(event) => setDraft({ ...draft, faction: event.target.value })}
               />
             </Field>
+            <div className="novel-field-span">
+              <CharacterFactionPicker projectId={projectId} draft={draft} setDraft={setDraft} disabled={disabled} nameRefreshKey={factionNameRefreshKey} />
+            </div>
             <div className="novel-field-span">
               <Field label="标签">
                 <TagEditor

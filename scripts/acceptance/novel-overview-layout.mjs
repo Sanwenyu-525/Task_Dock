@@ -40,8 +40,10 @@ export async function verifyOverviewLayout({ workspace, check, runDir }) {
         return { x, y, width, height };
       };
       const cards = names.map(n => overview.querySelector(`section[aria-label="${n}"]`));
-      return { frame: rect(overview), cards: cards.map(rect),
-        overflow: [overview, ...cards].filter(el => el.scrollWidth > el.clientWidth + 2)
+      const stats = overview.querySelector('.novel-ov-stats');
+      const statsRows = new Set([...stats.children].map(card => Math.round(rect(card).y))).size;
+      return { frame: rect(overview), cards: cards.map(rect), statsWidth: rect(stats).width, statsRows,
+        overflow: [overview, stats, ...stats.children, ...cards].filter(el => el.scrollWidth > el.clientWidth + 2)
           .map(el => el.getAttribute("aria-label") || el.className) };
     }, names);
   }
@@ -52,8 +54,13 @@ export async function verifyOverviewLayout({ workspace, check, runDir }) {
         el.scrollIntoView({ block: "start", behavior: "instant" });
         await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)));
       });
-      const { frame, cards, overflow } = await geometry();
+      const { frame, cards, statsWidth, statsRows, overflow } = await geometry();
+      const expectedStatsRows = statsWidth > 760 ? 1 : statsWidth > 560 ? 2 : statsWidth > 280 ? 3 : 5;
+      assert.equal(statsRows, expectedStatsRows, "统计卡应随内容区宽度紧凑排列");
       const [structure, activity, actions, focus, about] = cards;
+      const contentBottom = Math.max(focus.y + focus.height, about.y + about.height);
+      assert(Math.abs(frame.y + frame.height - contentBottom) <= 2,
+        "概览应在最后一张卡片结束，不得额外撑出空白滚动区");
       const aligned = (a, b) => Math.abs(a - b) < 3;
       assert.deepEqual(overflow, [], "各区块不应出现横向溢出");
       for (const [i, a] of cards.entries()) {

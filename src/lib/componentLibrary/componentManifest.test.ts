@@ -151,7 +151,7 @@ describe("内置组件 Manifest", () => {
   it("使用约束与私有组件宿主关系来自实际源码", () => {
     const search = BUILTIN_MANIFEST.assets.find((asset) => asset.name === "SearchField");
     expect(search?.usageNotes).toContain("不负责过滤、请求、防抖");
-    const menu = BUILTIN_MANIFEST.assets.find((asset) => asset.id === "taskdock:src/components/files/FilePane.tsx#FreeMenu");
+    const menu = BUILTIN_MANIFEST.assets.find((asset) => asset.id === "taskdock:src/components/files/pane/paneWidgets.tsx#FreeMenu");
     expect(menu?.hostComponentId).toBe("taskdock:src/components/files/FilePaneMenu.tsx#FilePaneMenu");
     const pane = BUILTIN_MANIFEST.assets.find((asset) => asset.id === "taskdock:src/components/files/FilePane.tsx#FilePane");
     expect(pane?.hostPreviewKind).toBe("partial");
