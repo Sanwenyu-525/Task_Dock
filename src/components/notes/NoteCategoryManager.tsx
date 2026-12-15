@@ -16,7 +16,7 @@ import {
   Tag,
   Trash2,
 } from "lucide-react";
-import { Dialog } from "../ui";
+import { Dialog, Select } from "../ui";
 import type { NoteCategory } from "../../store/useNotesStore";
 import { errorMessage } from "../../lib/errors";
 import { useLocale } from "../../hooks/useLocale";
@@ -109,6 +109,10 @@ export default function NoteCategoryManager({
     () => ordered.find((category) => category.id === selectedId) ?? null,
     [ordered, selectedId],
   );
+
+  // 外观选择同样走全局 Select：原生 select 元素的主题与键盘契约都不受控。
+  const iconOptions = ICON_KEYS.map((key) => ({ value: key, label: iconLabel(key) }));
+  const colorOptions = COLOR_KEYS.map((key) => ({ value: key, label: colorLabel(key) }));
 
   useEffect(() => {
     if (!selected) return;
@@ -211,30 +215,20 @@ export default function NoteCategoryManager({
               if (event.key === "Enter") void create();
             }}
           />
-          <select
-            className="input sm"
+          <Select
+            size="sm"
+            ariaLabel={t("notes.catManager.newIconAria")}
             value={newIcon}
-            aria-label={t("notes.catManager.newIconAria")}
-            onChange={(event) => setNewIcon(event.target.value as NoteCategory["icon_key"])}
-          >
-            {ICON_KEYS.map((key) => (
-              <option key={key} value={key}>
-                {iconLabel(key)}
-              </option>
-            ))}
-          </select>
-          <select
-            className="input sm"
+            options={iconOptions}
+            onChange={setNewIcon}
+          />
+          <Select
+            size="sm"
+            ariaLabel={t("notes.catManager.newColorAria")}
             value={newColor}
-            aria-label={t("notes.catManager.newColorAria")}
-            onChange={(event) => setNewColor(event.target.value as NoteCategory["color_token"])}
-          >
-            {COLOR_KEYS.map((key) => (
-              <option key={key} value={key}>
-                {colorLabel(key)}
-              </option>
-            ))}
-          </select>
+            options={colorOptions}
+            onChange={setNewColor}
+          />
           <button
             type="button"
             className="btn primary sm"
@@ -310,30 +304,20 @@ export default function NoteCategoryManager({
                 aria-label={t("notes.catManager.nameAria")}
                 onChange={(event) => setNameDraft(event.target.value)}
               />
-              <select
-                className="input sm"
+              <Select
+                size="sm"
+                ariaLabel={t("notes.catManager.iconAria")}
                 value={icon}
-                aria-label={t("notes.catManager.iconAria")}
-                onChange={(event) => setIcon(event.target.value as NoteCategory["icon_key"])}
-              >
-                {ICON_KEYS.map((key) => (
-                  <option key={key} value={key}>
-                    {iconLabel(key)}
-                  </option>
-                ))}
-              </select>
-              <select
-                className="input sm"
+                options={iconOptions}
+                onChange={setIcon}
+              />
+              <Select
+                size="sm"
+                ariaLabel={t("notes.catManager.colorAria")}
                 value={color}
-                aria-label={t("notes.catManager.colorAria")}
-                onChange={(event) => setColor(event.target.value as NoteCategory["color_token"])}
-              >
-                {COLOR_KEYS.map((key) => (
-                  <option key={key} value={key}>
-                    {colorLabel(key)}
-                  </option>
-                ))}
-              </select>
+                options={colorOptions}
+                onChange={setColor}
+              />
               <button
                 type="button"
                 className="btn sm primary"

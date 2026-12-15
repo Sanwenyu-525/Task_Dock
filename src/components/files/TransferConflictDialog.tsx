@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { MessageKey, MessageParams } from "../../i18n";
-import { Dialog } from "../ui";
+import { Dialog, Select, type SelectOption } from "../ui";
 import type { FsTransferDecision } from "../../lib/contracts/models/file-workspace";
 import { basename } from "../../lib/filesWorkspace/pathUtils";
 import type { ConflictStrategy, TransferConflict } from "../../lib/filesWorkspace/transfer";
@@ -54,21 +54,23 @@ export function TransferConflictDialog({ targetDir, conflicts, t, onCancel, onCo
       </div>
       <p className="fw-template-hint">{t("fw.conflict.safeReplaceHint")}</p>
       <ul className="fw-conflict-list">
-        {conflicts.map(c => (
+        {conflicts.map(c => {
+          // 每行一个全局 Select：策略项随该行能否覆盖而变，不能用固定清单。
+          const strategies: SelectOption<ConflictStrategy>[] = [
+            { value: "rename", label: t("fw.conflict.keepBoth") },
+            { value: "skip", label: t("fw.conflict.skip") },
+          ];
+          if (canReplace(c)) strategies.push({ value: "overwrite", label: t("fw.conflict.replace") });
+          return (
           <li key={c.source}>
             <span className="fw-conflict-name" title={c.source}>{basename(c.source)} · {c.source}</span>
-            <select aria-label={t("fw.conflict.itemChoice", { path: c.source })} title={c.target}
+            <Select size="sm" ariaLabel={t("fw.conflict.itemChoice", { path: c.source })} title={c.target}
               value={choices.get(c.source) ?? "rename"}
-              onChange={event => {
-                const strategy = event.currentTarget.value as ConflictStrategy;
-                setChoices(current => new Map(current).set(c.source, strategy));
-              }}>
-              <option value="rename">{t("fw.conflict.keepBoth")}</option>
-              <option value="skip">{t("fw.conflict.skip")}</option>
-              {canReplace(c) && <option value="overwrite">{t("fw.conflict.replace")}</option>}
-            </select>
+              options={strategies}
+              onChange={strategy => setChoices(current => new Map(current).set(c.source, strategy))} />
           </li>
-        ))}
+          );
+        })}
       </ul>
     </Dialog>
   );

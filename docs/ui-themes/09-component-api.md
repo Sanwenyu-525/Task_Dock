@@ -46,6 +46,8 @@ interface SelectProps<T extends string = string> {
   block?: boolean;                   // true = 触发按钮撑满容器宽度
   /** 菜单目标最小宽度（px）；仅在本次可用宽度内生效，不会为满足它而越界 */
   menuMinWidth?: number;
+  /** 触发器悬停提示：只用于截断或补充信息（如完整目标路径），不作控件标签 */
+  title?: string;
 }
 ```
 
@@ -55,6 +57,9 @@ interface SelectProps<T extends string = string> {
 - `onChange` **只在用户真正选中时触发**，打开/关闭不触发——避免父组件把「打开」
   当成「改值」。
 - 禁用项渲染为 `aria-disabled="true"`，键盘导航会跳过。
+- `title` 只承担「截断/补充信息」的悬停提示（例如每行的完整目标路径）；控件标签仍走
+  `ariaLabel` 与可见文案，不用 `title` 当标签
+  （见 [21 §7](21-style-component-governance.md#7-禁止项原因与例外)）。
 - **定位（2026-11-19 统一）**：默认由 `bottom-end` 改为 `bottom-start`；设置行/顶栏右侧等
   原本依赖右缘对齐的调用点必须显式 `align="end"`（见
   [../architecture/ui/global-popup-positioning-standard.md](../architecture/ui/global-popup-positioning-standard.md)）。

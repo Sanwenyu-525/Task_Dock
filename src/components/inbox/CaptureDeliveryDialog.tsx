@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { FolderInput, Loader2, RotateCcw } from "lucide-react";
-import { Dialog } from "../ui";
+import { Dialog, Select } from "../ui";
 import { useLocale } from "../../hooks/useLocale";
 import {
   shelfGroups,
@@ -140,21 +140,19 @@ export default function CaptureDeliveryDialog({
       ) : (
         <div className="capture-deliver-body">
           <p className="capture-deliver-hint">{t("capture.deliver.hint")}</p>
-          <label className="capture-deliver-field">
+          <div className="capture-deliver-field">
             <span>{t("capture.deliver.target")}</span>
-            <select
+            {/* 目标分区用全局 Select：原生下拉在深色/预设下不可着色。 */}
+            <Select
+              block
+              ariaLabel={t("capture.deliver.target")}
+              placeholder={t("select.placeholder")}
               value={groupId}
-              onChange={(event) => setGroupId(event.target.value)}
               disabled={busy}
-            >
-              <option value="">—</option>
-              {groups.map((group) => (
-                <option key={group.id} value={group.id}>
-                  {group.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={groups.map((group) => ({ value: group.id, label: group.name }))}
+              onChange={setGroupId}
+            />
+          </div>
 
           {report && (
             <div className="capture-deliver-result" role="status">

@@ -538,8 +538,14 @@ describe("ComponentLibraryPanel V3", () => {
     fireEvent.change(screen.getByLabelText("搜索组件"), { target: { value: "Button" } });
     const trigger = catalogCard("Button").querySelector<HTMLButtonElement>(".cl-card-hit")!;
     fireEvent.click(trigger);
-    fireEvent.change(await screen.findByRole("combobox", { name: "变体" }), { target: { value: "primary" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "尺寸" }), { target: { value: "sm" } });
+    // 变体/尺寸是全局 Select：先展开 listbox，再点选真实选项（文案取清单里的 label）。
+    const buttonAsset = BUILTIN_MANIFEST.styleAssets.find((asset) => asset.name === "Button")!;
+    const variantLabel = buttonAsset.variants.find((item) => item.id === "primary")!.label;
+    const sizeLabel = buttonAsset.sizes.find((item) => item.id === "sm")!.label;
+    fireEvent.click(await screen.findByRole("combobox", { name: "变体" }));
+    fireEvent.click(await screen.findByRole("option", { name: variantLabel }));
+    fireEvent.click(screen.getByRole("combobox", { name: "尺寸" }));
+    fireEvent.click(await screen.findByRole("option", { name: sizeLabel }));
     expect(document.querySelector(".cl-style-stage button.btn.primary.sm")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "关闭侧栏预览" }));
     expect(document.querySelector(".cl-focus-workbench")).toBeNull();

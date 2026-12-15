@@ -44,7 +44,7 @@
   color: var(--color-text-muted);
 }
 
-.novel-sources-root-select .ws-input {
+.novel-sources-root-select :is(.ws-input, .ui-select-trigger) {
   width: 100%;
   min-width: 0;
   text-overflow: ellipsis;

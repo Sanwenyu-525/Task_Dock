@@ -43,6 +43,8 @@ export interface SelectProps<T extends string = string> {
   /** 列表目标最小宽度（px）：只在极少数需要额外留白的场景使用。
    *  默认策略是「严格等于触发按钮宽度」（exact-match），长选项在内部省略。 */
   menuMinWidth?: number;
+  /** 触发器悬停提示：只用于截断或补充信息（如完整目标路径），不作控件标签。 */
+  title?: string;
 }
 
 export default function Select<T extends string = string>({
@@ -60,6 +62,7 @@ export default function Select<T extends string = string>({
   placement,
   block = false,
   menuMinWidth,
+  title,
 }: SelectProps<T>) {
   // 默认左对齐（浮层左边缘与按钮左边缘一致，向右展开）；显式 placement 优先。
   // auto 以 start 为基准，由 Popover 的 flipAlignment 按可用空间切换。
@@ -153,6 +156,7 @@ export default function Select<T extends string = string>({
         aria-controls={open ? listId : undefined}
         aria-activedescendant={open && activeIndex >= 0 ? `${listId}-opt-${activeIndex}` : undefined}
         aria-label={ariaLabel}
+        title={title}
         aria-disabled={disabled || undefined}
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : openMenu())}

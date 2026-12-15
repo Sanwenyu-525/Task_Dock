@@ -97,7 +97,9 @@ describe("CaptureDeliveryDialog", () => {
       />,
     );
 
-    expect(await screen.findByRole("option", { name: "工作" })).toBeTruthy();
+    // 分区选择是全局 Select：只有一个分区时自动选中，触发器直接显示分区名。
+    const target = await screen.findByRole("combobox", { name: "目标分区" });
+    expect(target.textContent).toContain("工作");
     await user.click(screen.getByRole("button", { name: /投递 3 条/ }));
 
     await waitFor(() =>

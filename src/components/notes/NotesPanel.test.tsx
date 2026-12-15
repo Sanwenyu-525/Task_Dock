@@ -176,7 +176,9 @@ describe("NotesPanel", () => {
     expect(screen.getByText("工作")).toBeTruthy();
     expect(screen.getByText("#项目A")).toBeTruthy();
 
-    await user.selectOptions(screen.getByLabelText("按笔记分类筛选"), "cat-work");
+    // 分类筛选是全局 Select（combobox + listbox），不是原生 <select>。
+    await user.click(screen.getByRole("combobox", { name: "按笔记分类筛选" }));
+    await user.click(await screen.findByRole("option", { name: /工作/ }));
     expect(store.setCategoryFilter).toHaveBeenCalledWith("cat-work");
 
     const tagGroup = screen.getByRole("group", { name: "按标签筛选" });

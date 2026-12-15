@@ -245,15 +245,11 @@
   color: var(--text-tertiary);
 }
 
-.cl-preview-control select,
-.cl-full-control select {
-  height: 26px;
-  padding: 0 6px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--surface-raised);
-  color: var(--text-secondary);
-  font-size: 11px;
+/* 变体/尺寸选择已统一为全局 Select：外观交给 ui 层 Token，这里只收宽度，
+   避免长变体名把工具条顶开。 */
+.cl-preview-control > .ui-select-trigger,
+.cl-full-control > .ui-select-trigger {
+  max-width: 180px;
 }
 
 .cl-scenario-bar {

@@ -2,6 +2,7 @@
 //! 按文件建章可选择不同名的重复内容，读取失败等不可用文件保持只读。
 
 import { FileText, Loader2, Search } from "lucide-react";
+import { Select } from "../../../components/ui";
 
 import type { NovelImportMode, NovelSourceFile, NovelSourceParseStatus } from "../../../lib/bridge";
 import { canChooseSourceFile, STATUS_LABEL, STATUS_TONE, formatBytes } from "./novelSourcesShared";
@@ -72,19 +73,17 @@ export function NovelSourcesFileList({
             onChange={(event) => onFileQuery(event.target.value)}
           />
         </label>
-        <select
-          className="ws-input novel-sources-status-filter"
+        <Select
+          className="novel-sources-status-filter"
+          size="sm"
+          ariaLabel="按文件状态筛选"
           value={statusFilter}
-          aria-label="按文件状态筛选"
-          onChange={(event) => onStatusFilter(event.target.value as NovelSourceParseStatus | "")}
-        >
-          <option value="">全部状态</option>
-          {Object.entries(STATUS_LABEL).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: "", label: "全部状态" },
+            ...Object.entries(STATUS_LABEL).map(([value, label]) => ({ value, label })),
+          ]}
+          onChange={(value) => onStatusFilter(value as NovelSourceParseStatus | "")}
+        />
       </div>
       <div className="novel-sources-list" role="list">
         {loading ? (

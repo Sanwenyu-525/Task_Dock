@@ -95,7 +95,8 @@ describe("FocusWorkbench 资产类型覆盖", () => {
       />,
     );
     expect(document.querySelector(".cl-style-detail")).not.toBeNull();
-    expect(document.querySelectorAll(".cl-style-controls select").length).toBe(2);
+    // 变体/尺寸是全局 Select 触发器（combobox），不是原生 select。
+    expect(document.querySelectorAll(".cl-style-controls .ui-select-trigger").length).toBe(2);
     expect(document.querySelectorAll(".cl-style-gallery-item").length).toBeGreaterThan(0);
     expect(screen.getByRole("tab", { name: "样式规则" })).toBeTruthy();
   });

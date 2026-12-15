@@ -24,7 +24,7 @@ import {
 import { errorMessage } from "../../../lib/errors";
 import { copyText } from "../../../lib/clipboard";
 import { useLocale } from "../../../hooks/useLocale";
-import { StatusBadge, Switch, type StatusTone } from "../../ui";
+import { StatusBadge, Switch, Select, type StatusTone } from "../../ui";
 import {
   fieldType,
   parseArgsJson,
@@ -323,21 +323,20 @@ export default function McpCallDebugger({ server, tool, onCallCompleted }: McpCa
                       <span className="cap-muted mcp-field-desc">{prop.description}</span>
                     ) : null}
                     {type === "enum" ? (
-                      <select
-                        className="ws-input"
+                      <Select
+                        size="sm"
+                        ariaLabel={field}
+                        placeholder="—"
                         value={typeof value === "string" ? value : ""}
                         disabled={disabled}
-                        onChange={(event) =>
-                          setFormValues((current) => ({ ...current, [field]: event.target.value }))
+                        options={(prop.enum ?? []).map((option) => ({
+                          value: String(option),
+                          label: String(option),
+                        }))}
+                        onChange={(next) =>
+                          setFormValues((current) => ({ ...current, [field]: next }))
                         }
-                      >
-                        <option value="">—</option>
-                        {(prop.enum ?? []).map((option) => (
-                          <option key={String(option)} value={String(option)}>
-                            {String(option)}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     ) : type === "boolean" ? (
                       <Switch
                         checked={Boolean(value)}

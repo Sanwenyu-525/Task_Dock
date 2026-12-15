@@ -336,7 +336,7 @@
 }
 
 .cl-focus-header-controls .cl-preview-control > span { font-size: 10px; }
-.cl-focus-header-controls select { max-width: 150px; }
+.cl-focus-header-controls .cl-preview-control > .ui-select-trigger { max-width: 150px; }
 
 .cl-focus-workspace {
   display: grid;

@@ -6,6 +6,7 @@
 import { useState } from "react";
 
 import { t, type MessageKey } from "../../i18n";
+import { Select } from "../ui";
 import type { StyleAssetMeta } from "../../lib/componentLibrary/manifestTypes";
 
 export interface StyleAssetPreviewProps {
@@ -113,26 +114,26 @@ export default function StyleAssetPreview({ asset, interactive = false, onAction
   return (
     <div className="cl-style-detail">
       <div className="cl-style-controls">
-        <label className="cl-preview-control">
+        <div className="cl-preview-control">
           <span>{t("cl.style.variant")}</span>
-          <select value={variantId} onChange={(event) => setVariantId(event.target.value)}>
-            {asset.variants.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="cl-preview-control">
+          <Select
+            size="sm"
+            ariaLabel={t("cl.style.variant")}
+            value={variantId}
+            options={asset.variants.map((item) => ({ value: item.id, label: item.label }))}
+            onChange={setVariantId}
+          />
+        </div>
+        <div className="cl-preview-control">
           <span>{t("cl.style.size")}</span>
-          <select value={sizeId} onChange={(event) => setSizeId(event.target.value)}>
-            {asset.sizes.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
+          <Select
+            size="sm"
+            ariaLabel={t("cl.style.size")}
+            value={sizeId}
+            options={asset.sizes.map((item) => ({ value: item.id, label: item.label }))}
+            onChange={setSizeId}
+          />
+        </div>
         <span className="cl-muted">{t("cl.style.realStateHint")}</span>
       </div>
 

@@ -40,6 +40,7 @@ import {
   EmptyState,
   PageHeader,
   SearchField,
+  Select,
   WorkspacePanel,
   WorkspaceState,
 } from "../../../components/ui";
@@ -934,12 +935,20 @@ export function SettingsGraphPanel({ projectId, archived, switchModule, navigate
             <input type="checkbox" checked={directed} onChange={(event) => setDirected(event.target.checked)} />
             路径遵守方向（取消后允许反向探索）
           </label>
-          <label className="novel-graph-check">
-            路径深度
-            <select value={pathDepth} onChange={(event) => setPathDepth(Number(event.target.value))}>
-              <option value={1}>1 跳</option><option value={2}>2 跳</option><option value={3}>3 跳</option>
-            </select>
-          </label>
+          <div className="novel-graph-check novel-graph-depth">
+            <span className="novel-graph-check-label">路径深度</span>
+            <Select
+              size="sm"
+              ariaLabel="路径深度"
+              value={String(pathDepth)}
+              options={[
+                { value: "1", label: "1 跳" },
+                { value: "2", label: "2 跳" },
+                { value: "3", label: "3 跳" },
+              ]}
+              onChange={(value) => setPathDepth(Number(value))}
+            />
+          </div>
           <NovelGraphDetailPanel
             node={selected}
             incident={incident}

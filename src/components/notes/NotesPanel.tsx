@@ -26,7 +26,7 @@ import {
   type NotesFilter,
 } from "../../store/useNotesStore";
 import { locateElement } from "../global-search/locate";
-import { SearchField } from "../ui";
+import { SearchField, Select, type SelectOption } from "../ui";
 import NoteEditor from "./NoteEditor";
 import NoteCategoryManager from "./NoteCategoryManager";
 import { AgentOperationHighlight } from "../agents/operations/AgentOperationHighlight";
@@ -145,6 +145,18 @@ export default function NotesPanel() {
     ["favorite", t("notes.filter.favorite")],
   ];
   const categoryById = new Map(categories.map((category) => [category.id, category]));
+  // 分类筛选走全局 Select：原生 select 元素无法跟两套预设 + 深色主题，系统弹层
+  // 也不遵守本项目的键盘契约（↑↓ / Home / End / typeahead），见
+  // docs/ui-themes/21-style-component-governance.md §4「原生表单控件」。
+  const categoryOptions: SelectOption[] = [
+    { value: "all", label: t("notes.category.all") },
+    { value: "none", label: t("notes.category.placeholder") },
+    ...categories.map((category) => ({
+      value: category.id,
+      label: category.name,
+      hint: String(category.note_count),
+    })),
+  ];
   // 标签筛选默认收起前 8 个；可展开全部标签，避免长尾标签无法选中过滤。
   const visibleTags = showAllTags ? tags : tags.slice(0, 8);
   const untitled = t("notes.untitled");
@@ -231,20 +243,15 @@ export default function NotesPanel() {
 
         <div className="notes-taxonomy-filters">
           <div className="notes-category-filter-row">
-            <select
-              className="input sm notes-category-filter"
+            <Select
+              className="notes-category-filter"
+              size="sm"
+              block
+              ariaLabel={t("notes.category.filterAria")}
               value={categoryId}
-              aria-label={t("notes.category.filterAria")}
-              onChange={(event) => setCategoryFilter(event.target.value)}
-            >
-              <option value="all">{t("notes.category.all")}</option>
-              <option value="none">{t("notes.category.placeholder")}</option>
-              {categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}（{category.note_count}）
-                </option>
-              ))}
-            </select>
+              options={categoryOptions}
+              onChange={setCategoryFilter}
+            />
             <button
               type="button"
               className="icon-btn sm"

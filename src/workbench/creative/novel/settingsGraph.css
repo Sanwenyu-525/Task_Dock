@@ -109,6 +109,12 @@
   flex: 0 0 auto;
 }
 
+/* 路径深度是「标签 + 全局 Select」的只读行，不是可点整行的复选框：
+   `cursor: pointer` 会让人以为整行可点，这里收回默认指针。 */
+.novel-graph-depth {
+  cursor: default;
+}
+
 .novel-graph-check-label {
   flex: 1 1 auto;
   min-width: 0;

@@ -11,6 +11,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { Select } from "../../../components/ui";
 
 import type { NovelSourceRoot, NovelSourceScanRun } from "../../../lib/bridge";
 import { formatWhen, ROOT_STATUS_LABEL, scanLabel, sourceFolderLabel } from "./novelSourcesShared";
@@ -55,22 +56,20 @@ export function NovelSourcesToolbar({
   return (
     <>
       <header className="novel-sources-toolbar">
-        <label className="novel-sources-root-select">
+        <div className="novel-sources-root-select">
           <span className="novel-sources-label">来源目录</span>
-          <select
-            className="ws-input"
+          <Select
+            block
+            ariaLabel="选择来源目录"
+            placeholder="尚未登记目录"
             value={activeRootId ?? ""}
-            onChange={(event) => onSelectRoot(event.target.value || null)}
-            aria-label="选择来源目录"
-          >
-            {roots.length === 0 && <option value="">尚未登记目录</option>}
-            {roots.map((root) => (
-              <option key={root.id} value={root.id}>
-                {sourceFolderLabel(root.folderPath)}
-              </option>
-            ))}
-          </select>
-        </label>
+            options={roots.map((root) => ({
+              value: root.id,
+              label: sourceFolderLabel(root.folderPath),
+            }))}
+            onChange={(id) => onSelectRoot(id || null)}
+          />
+        </div>
         <button type="button" className="ws-btn" disabled={archived || addBusy} onClick={onAddRoot}>
           <FolderOpen size={12} /> 添加目录
         </button>

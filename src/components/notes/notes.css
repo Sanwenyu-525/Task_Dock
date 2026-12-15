@@ -713,8 +713,9 @@
   margin-bottom: var(--space-2);
 }
 
+/* 全局 Select 触发器（`block` 已铺满），这里只负责在 flex 行里收缩。 */
 .notes-category-filter {
-  width: 100%;
+  min-width: 0;
 }
 
 .notes-tag-filter {
@@ -976,6 +977,13 @@
 
 .note-category-create .input,
 .note-category-edit-row .input { flex: 1 1 110px; min-width: 90px; }
+
+/* 外观选择改用全局 Select：触发器按内容收缩，不与名称输入框抢宽度。 */
+.note-category-create > .ui-select-trigger,
+.note-category-edit-row > .ui-select-trigger {
+  flex: 0 0 auto;
+  max-width: 108px;
+}
 
 .note-category-list {
   display: flex;

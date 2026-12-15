@@ -91,7 +91,8 @@ function button(name: string | RegExp): HTMLButtonElement {
 describe("NovelSourcesToolbar", () => {
   it("有待扫描目录时允许添加与扫描，并展示目录统计", () => {
     const { onStartScan, onVerify } = renderToolbar();
-    expect((screen.getByLabelText("选择来源目录") as HTMLSelectElement).value).toBe("root-1");
+    // 目录选择是全局 Select：选中项由触发器文案体现。
+    expect(screen.getByRole("combobox", { name: "选择来源目录" }).textContent).toContain("draft");
     expect(screen.getByText(/12 个文件/)).toBeTruthy();
     expect(button(/添加目录/).disabled).toBe(false);
     fireEvent.click(button(/扫描/));
@@ -110,7 +111,7 @@ describe("NovelSourcesToolbar", () => {
 
   it("归档后仍显示目录，但所有写按钮禁用", () => {
     renderToolbar({ archived: true });
-    expect((screen.getByLabelText("选择来源目录") as HTMLSelectElement).disabled).toBe(false);
+    expect((screen.getByRole("combobox", { name: "选择来源目录" }) as HTMLButtonElement).disabled).toBe(false);
     expect(button(/添加目录/).disabled).toBe(true);
     expect(button(/扫描/).disabled).toBe(true);
     expect(button("重新核验").disabled).toBe(true);
