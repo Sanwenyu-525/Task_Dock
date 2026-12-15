@@ -6,6 +6,7 @@ import { queryLifecycleQualityQueue } from "../../../../lib/developmentLifecycle
 import { errorMessage } from "../../../../lib/errors";
 import { formatLocalizedDateTime } from "../../../../i18n/format";
 import LifecycleQualityPanel from "./LifecycleQualityPanel";
+import CapabilityGapsHint from "./CapabilityGapsHint";
 import { useLifecycleResource } from "./useLifecycleResource";
 import "./lifecycleQualityRelease.css";
 
@@ -14,12 +15,14 @@ const QUALITY_STATES: Record<string, { label: string; tone: "neutral" | "info" |
   unrecorded: { label: "未登记人工验收", tone: "neutral" },
   current: { label: "对应当前读取快照", tone: "info" },
   stale: { label: "范围有变化，待复验", tone: "warning" },
+  unverified: { label: "制品待核验", tone: "neutral" },
 };
 const STATE_FILTERS = [
   { value: "all", label: "全部人工验收状态" },
   { value: "unrecorded", label: "未登记人工验收" },
   { value: "current", label: "对应当前读取快照" },
   { value: "stale", label: "范围有变化，待复验" },
+  { value: "unverified", label: "制品待核验" },
 ];
 
 /** 尚未核实完整数据范围的指标：如实列出，不给 0 值也不画图。 */
@@ -27,15 +30,14 @@ const UNMEASURED = "任务阻塞、Bug 修复与回归、版本通过率、构�
 
 const hours = (value: number | null) => (value === null ? "—" : `${value.toFixed(1)} 小时`);
 
-export default function LifecycleQualityView({ request, selected, active, revision, readOnly, onSelect, onFeature, onEvidence, onPlans, onChanged, onDetailChange }: {
+export default function LifecycleQualityView({ request, selected, active, revision, readOnly, onSelect, onClear, onFeature, onEvidence, onPlans, onCapability, onChanged, onDetailChange }: {
   request: LifecycleRequest; selected: EntityRef | null; active: boolean; revision: number; readOnly: boolean;
-  onSelect: (ref: EntityRef) => void; onFeature: (ref: EntityRef) => void; onEvidence: () => void;
-  onPlans: () => void; onChanged: () => void; onDetailChange?: (open: boolean) => void;
+  onSelect: (ref: EntityRef) => void; onClear: () => void; onFeature: (ref: EntityRef) => void; onEvidence: () => void;
+  onPlans: () => void; onCapability?: () => void; onChanged: () => void; onDetailChange?: (open: boolean) => void;
 }) {
   const [qualityFilter, setQualityFilter] = useState("all");
   const [nativeFilter, setNativeFilter] = useState("all");
-  const [feature, setFeature] = useState<EntityRef | null>(selected?.kind === "feature" ? selected : null);
-  useEffect(() => { setFeature(selected?.kind === "feature" ? selected : null); }, [selected?.id, selected?.kind]);
+  const feature = selected?.kind === "feature" ? selected : null;
   const [refresh, setRefresh] = useState(0);
   const queue = useLifecycleResource(JSON.stringify(request), () => queryLifecycleQualityQueue(request), active, revision + refresh);
   const data = queue.data;
@@ -49,13 +51,15 @@ export default function LifecycleQualityView({ request, selected, active, revisi
     (nativeFilter === "all" || row.nativeStatus.value === nativeFilter)
     && (qualityFilter === "all" || row.qualityState === qualityFilter));
   const counts = features.reduce((total, row) => ({ ...total, [row.qualityState]: (total[row.qualityState] ?? 0) + 1 }), {} as Record<string, number>);
-  const pending = (counts.unrecorded ?? 0) + (counts.stale ?? 0);
+  const currentCount = counts.current ?? 0;
   const filtered = qualityFilter !== "all" || nativeFilter !== "all";
   const statistics = data?.statistics;
   const emptyProject = Boolean(data) && data!.total === 0;
-  function select(ref: EntityRef) { setFeature(ref); onSelect(ref); onDetailChange?.(true); }
+  const showingPrevious = data !== null && (queue.busy || Boolean(queue.error));
+  const detailOpen = active && Boolean(feature);
+  useEffect(() => { onDetailChange?.(detailOpen); }, [detailOpen, onDetailChange]);
   if (active && feature) return <LifecycleQualityPanel key={feature.id} workspaceProjectId={request.workspaceProjectId} featureId={feature.id}
-    readOnly={readOnly} onClose={() => { setFeature(null); onDetailChange?.(false); }} onFeature={() => onFeature(feature)} onEvidence={onEvidence}
+    readOnly={readOnly} onClose={onClear} onFeature={() => onFeature(feature)} onEvidence={onEvidence}
     onChanged={() => { setRefresh((value) => value + 1); onChanged(); }} />;
 
   const scope = data && data.total > 0
@@ -67,8 +71,10 @@ export default function LifecycleQualityView({ request, selected, active, revisi
     <header className="lq-head">
       <div className="lq-head-copy">
         <h3>质量与验收</h3>
-        <p className="lq-lead">{emptyProject ? "当前范围内还没有功能；先在目标与计划中创建功能并填写验收标准。"
-          : `人工验收独立留痕，不会自动完成功能或任务。${scope || "人工结论只对应保存时的读取快照，不代表当前代码通过。"}`}</p>
+        <p className="lq-lead">{emptyProject ? (showingPrevious ? "上次读取时，当前范围内没有可验收的功能；是否仍为空尚未确认。"
+          : readOnly ? "当前范围内没有可验收的功能。项目已归档，只能查看记录。"
+          : "当前范围内还没有功能；先在目标与计划中创建功能并填写验收标准。")
+          : `人工验收独立留痕，不会自动完成功能或任务。记录覆盖不等于通过，制品结论仅限所选制品。${scope || "人工结论只对应保存时的读取快照，不代表当前代码通过。"}`}</p>
       </div>
       <div className="lq-head-actions">
         {readOnly ? <StatusBadge tone="neutral" size="sm" icon={<ShieldCheck size={13} aria-hidden="true" />}>只读</StatusBadge> : null}
@@ -78,7 +84,11 @@ export default function LifecycleQualityView({ request, selected, active, revisi
     </header>
     {readOnly ? <WorkspaceState kind="archived" density="inline" title="项目已归档：本页只读"
       hint="仍可查看验收待办、历史记录与证据正文；登记人工验收与更新代码快照已停用。" /> : null}
+    <CapabilityGapsHint workspaceProjectId={request.workspaceProjectId} active={active} revision={revision + refresh}
+      readOnly={readOnly} onCapability={onCapability} />
     {active && queue.busy && !data && <WorkspaceState kind="loading" title="正在读取功能与人工验收记录" hint="同时核对验收记录对应的读取快照。" />}
+    {active && queue.busy && data && <p className="lq-banner" role="status"><Info size={14} aria-hidden="true" />
+      正在刷新，仍显示上次读取结果。</p>}
     {queue.error && <WorkspaceState kind={data ? "stale-error" : "error"} density={data ? "inline" : "block"}
       title={data ? "刷新失败，正在显示上次读取结果" : "质量与验收读取失败"}
       hint={<>{errorMessage(queue.error)}{data ? " 当前数值与待办可能已过期。" : ""}</>}
@@ -98,38 +108,44 @@ export default function LifecycleQualityView({ request, selected, active, revisi
           description={statistics
             ? `口径：评审中或完成后回退到待开始 / 进行中 · 有状态历史 ${statistics.reworkSample} / ${features.length} 项`
             : "统计尚未读取"} />
-        <DataCard label="待人工处理" value={`${pending} 项`}
-          description={`未登记 ${counts.unrecorded ?? 0} · 待复验 ${counts.stale ?? 0} · 已有记录 ${counts.current ?? 0}；按本次读取范围计数`} />
+        <DataCard label="当前快照记录覆盖" value={`${currentCount} / ${features.length} 项`}
+            description={`未登记 ${counts.unrecorded ?? 0} · 待复验 ${counts.stale ?? 0}${counts.unverified ? ` · 待核验 ${counts.unverified}` : ""} · 已有当前快照记录 ${currentCount}。按本次读取范围计数，表示记录覆盖，不是通过率。`} />
       </section>
       <p className="lq-scope-note"><Info size={14} aria-hidden="true" />
         {UNMEASURED}尚未核实完整数据范围，本页不展示这些指标，也不以 0 值代替。</p>
       <div className="lq-filter-bar" role="group" aria-label="质量筛选">
         <label className="lq-field"><span>原生状态</span>
-          <Select ariaLabel="原生状态筛选" value={nativeFilter} onChange={setNativeFilter} options={nativeOptions} /></label>
+          <Select ariaLabel="原生状态筛选" value={nativeFilter} onChange={(value) => { setNativeFilter(value); onClear(); }} options={nativeOptions} /></label>
         <label className="lq-field"><span>人工验收</span>
-          <Select ariaLabel="人工验收状态筛选" value={qualityFilter} onChange={setQualityFilter} options={STATE_FILTERS} /></label>
+          <Select ariaLabel="人工验收状态筛选" value={qualityFilter} onChange={(value) => { setQualityFilter(value); onClear(); }} options={STATE_FILTERS} /></label>
         <span className="lq-filter-sum" role="status">显示 {rows.length} / {features.length} 项</span>
-        {filtered && <button className="btn ghost small" type="button" onClick={() => { setQualityFilter("all"); setNativeFilter("all"); }}>清除质量筛选</button>}
+        {filtered && <button className="btn ghost small" type="button" onClick={() => { setQualityFilter("all"); setNativeFilter("all"); onClear(); }}>清除质量筛选</button>}
       </div>
       </>}
       {!features.length && data.total === 0
-        ? <EmptyState size="lg" icon={<ClipboardCheck size={22} aria-hidden="true" />} title="当前范围内没有可验收的功能"
-            hint="已按当前计划范围查询；功能若在历史或已归档计划中，把「筛选 → 范围」切换为历史计划即可。确实还没有功能时，先在目标与计划中创建功能并填写验收标准。"
-            action={<button className="btn" type="button" onClick={onPlans}>前往规划创建功能与标准</button>} />
+        ? <EmptyState size="lg" icon={<ClipboardCheck size={22} aria-hidden="true" />} title={showingPrevious ? "上次读取未发现可验收的功能" : "当前范围内没有可验收的功能"}
+            hint={showingPrevious ? "刷新成功后再确认当前范围是否为空。" : readOnly ? "当前项目只读。若要查看历史或已归档计划的功能，可将查询范围切换为历史计划。"
+              : "已按当前计划范围查询；功能若在历史或已归档计划中，可将查询范围切换为历史计划。确实还没有功能时，先在目标与计划中创建功能并填写验收标准。"}
+            action={readOnly || showingPrevious ? undefined : <button className="btn" type="button" onClick={onPlans}>前往规划创建功能与标准</button>} />
         : !rows.length
-          ? <EmptyState size="md" icon={<SearchX size={20} aria-hidden="true" />} title="当前筛选没有匹配的功能"
-              hint="功能与验收记录都已读取，只是没有符合当前原生状态或人工验收状态的项目。"
-              action={<button className="btn" type="button" onClick={() => { setQualityFilter("all"); setNativeFilter("all"); }}>清除质量筛选</button>} />
+          ? <EmptyState size="md" icon={<SearchX size={20} aria-hidden="true" />} title={showingPrevious ? "上次读取结果中没有符合当前筛选的功能" : "当前筛选没有匹配的功能"}
+              hint={showingPrevious ? "可以清除筛选查看上次读取的功能；刷新成功后再确认当前结果。"
+                : "功能与验收记录都已读取，只是没有符合当前原生状态或人工验收状态的项目。"}
+              action={<button className="btn" type="button" onClick={() => { setQualityFilter("all"); setNativeFilter("all"); onClear(); }}>清除质量筛选</button>} />
           : <ul className="lq-rows" aria-label="验收待办">
             <li className="lq-row lq-row-head" aria-hidden="true"><span>功能</span><span>原生状态</span><span>人工验收</span><span>最近记录</span><span /></li>
             {rows.map((row) => <li className="lq-row" key={row.ref.id} data-state={row.qualityState}>
               <div className="lq-row-main">
-                <button className="dwl-item-title" type="button" aria-pressed={feature?.id === row.ref.id} onClick={() => select(row.ref)}>{row.title}</button>
+                <button className="dwl-item-title" type="button" onClick={() => onSelect(row.ref)}>{row.title}</button>
+                {row.revision != null && <p className="lq-section-note">功能修订 {row.revision}
+                  {row.reviewedRevision != null && ` · 验收修订 ${row.reviewedRevision}`}
+                  {row.artifactName ? ` · 仅限 ${row.artifactName}` : row.reviewedRevision != null && " · 仅人工记录"}</p>}
+                {row.staleReason && <p className="lq-section-note lq-stale">{row.staleReason}</p>}
               </div>
               <span className="lq-row-native"><StatusBadge tone="neutral" size="sm">{row.nativeStatus.label}</StatusBadge></span>
               <span className="lq-row-state"><StatusBadge tone={QUALITY_STATES[row.qualityState].tone} size="sm">{QUALITY_STATES[row.qualityState].label}</StatusBadge></span>
               <span className="lq-row-time">{row.lastAt ? formatLocalizedDateTime(row.lastAt) : "尚无记录"}</span>
-              <button className="btn ghost small lq-row-open" type="button" aria-label={`进入功能验收：${row.title}`} onClick={() => select(row.ref)}>查看验收</button>
+              <button className="btn ghost small lq-row-open" type="button" aria-label={`进入功能验收：${row.title}`} onClick={() => onSelect(row.ref)}>查看验收</button>
             </li>)}</ul>}
     </>}
   </section>;

@@ -1,0 +1,107 @@
+.lq-run-field,
+.lq-run {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.lq-run {
+  padding-block: var(--space-2);
+  border-block: 1px solid var(--color-border-subtle);
+  font-size: var(--font-size-secondary);
+  color: var(--color-text-secondary);
+}
+
+.lq-run-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.lq-run-title strong {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+}
+
+.lq-run-field .ui-select-hint {
+  flex: none;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.lq-run dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+
+.lq-run dd {
+  margin: 0;
+  color: var(--color-text-primary);
+  user-select: text;
+}
+
+.lq-run-assertion,
+.lq-run-summary,
+.lq-run-unavailable {
+  font-size: var(--font-size-secondary);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.lq-run-summary {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.lq-run-unavailable {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+  max-block-size: 20vh;
+  overflow: auto;
+}
+
+.lq-history-title,
+.lq-history-meta,
+.lq-history-results > li,
+.lq-criterion-grid > label {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.lq-row-main .lq-stale,
+.lq-history-title .lq-stale,
+.lq-run-unavailable {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+.lq-form .lq-criterion-list {
+  min-inline-size: 0;
+  padding: var(--space-1);
+}
+
+.lq-form .lq-criterion-list:has(> li:nth-child(3)) {
+  max-block-size: 52vh;
+  overflow: auto;
+}
+
+.lq-form .lq-criterion textarea {
+  min-block-size: var(--control-height);
+  resize: vertical;
+}
+
+.lq-criterion-list > li {
+  min-inline-size: 0;
+}
+
+.lq-form .lq-criterion-grid > label {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+}

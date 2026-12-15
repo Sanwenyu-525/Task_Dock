@@ -122,6 +122,7 @@ export interface DwsLedgerArtifact {
 
 export interface DwsLedgerBuild {
   id: string;
+  ledgerDigest?: string | null;
   snapshot: string | null;
   commit: string | null;
   shortCommit: string | null;

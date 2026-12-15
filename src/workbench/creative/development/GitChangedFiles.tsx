@@ -112,6 +112,7 @@ export function GitChangedFiles({
           <Search size={14} aria-hidden="true" />
           <input
             type="search"
+            className="input-embedded"
             aria-label="搜索变更文件"
             placeholder="搜索文件路径…"
             value={query}

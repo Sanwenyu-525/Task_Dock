@@ -1,21 +1,29 @@
 // @vitest-environment jsdom
+import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Issue, IssueDetail } from "../../../../lib/collab";
+import type { Issue, IssueDetail, IssueInput } from "../../../../lib/collab";
 import type { EntityRef, LifecycleDetail, LifecyclePage, WorkItem } from "../../../../lib/developmentLifecycle";
 
 const api = vi.hoisted(() => ({
-  projectHubGetProject: vi.fn(), writeLifecycleIssue: vi.fn(), writeLifecyclePlan: vi.fn(), collabIssueGet: vi.fn(), collabPlanGet: vi.fn(),
+  queryLifecycleRoadmap: vi.fn(), queryLifecycleQuality: vi.fn(), queryLifecycleQualityQueue: vi.fn(), queryLifecycleReleases: vi.fn(),
   queryLifecycleItems: vi.fn(), queryLifecycleObject: vi.fn(), createLifecycleIssue: vi.fn(), previewLifecycleIssue: vi.fn(),
+  fetchTask: vi.fn(), projectHubGetProject: vi.fn(), writeLifecycleIssue: vi.fn(), writeLifecyclePlan: vi.fn(), collabIssueGet: vi.fn(), collabPlanGet: vi.fn(),
 }));
 
+vi.mock("../../../../lib/developmentLifecycleDelivery", async (original) => ({
+  ...await original<typeof import("../../../../lib/developmentLifecycleDelivery")>(),
+  queryLifecycleRoadmap: api.queryLifecycleRoadmap,
+  queryLifecycleQuality: api.queryLifecycleQuality, queryLifecycleQualityQueue: api.queryLifecycleQualityQueue,
+  queryLifecycleReleases: api.queryLifecycleReleases,
+}));
 vi.mock("../../../../lib/developmentLifecycle", async (importOriginal) => ({
   ...await importOriginal<typeof import("../../../../lib/developmentLifecycle")>(),
   queryLifecycleItems: api.queryLifecycleItems,
   queryLifecycleObject: api.queryLifecycleObject,
-  createLifecycleIssue: api.createLifecycleIssue,
   previewLifecycleIssue: api.previewLifecycleIssue,
+  createLifecycleIssue: api.createLifecycleIssue,
   writeLifecycleIssue: api.writeLifecycleIssue,
   writeLifecyclePlan: api.writeLifecyclePlan,
 }));
@@ -26,10 +34,13 @@ vi.mock("../../../../lib/collab", async (importOriginal) => ({
 
 vi.mock("../../../../lib/bridge", async (importOriginal) => ({
   ...await importOriginal<typeof import("../../../../lib/bridge")>(),
+  fetchTask: api.fetchTask,
   projectHubGetProject: api.projectHubGetProject,
 }));
-import type { ProjectHubSnapshot, WorkspaceProject } from "../../../../lib/bridge";
-import ProjectManagementPanel from "../../../ProjectManagementPanel";
+import type { ProjectHubDeliverable, ProjectHubSnapshot, WorkspaceProject } from "../../../../lib/bridge";
+import ProjectManagementPanel, { type ProjectManagementView } from "../../../ProjectManagementPanel";
+import { useUiStore } from "../../../../store/useUiStore";
+import { lifecycleItem, lifecycleQuality } from "./lifecycleFixtures.testHelpers";
 import { LifecycleWorkspace } from "./LifecycleWorkspace";
 
 const STAMP = "2026-12-05T12:00:00Z";
@@ -58,6 +69,27 @@ function detail(value: WorkItem, description = "需求正文"): LifecycleDetail 
   return { item: value, description, relations: [], relationsTruncated: false };
 }
 
+/** 已验收交付物：验证「交付与验收 → 版本与发布」的入口与只读边界。 */
+function deliverable(patch: Partial<ProjectHubDeliverable> = {}): ProjectHubDeliverable {
+  return {
+    id: "deliverable-a", title: "验收通过的登录文档", kind: "document", status: "accepted",
+    phaseId: null, targetPath: "docs/login.md", externalUrl: "", evidence: "docs/login.md",
+    producedAt: STAMP, acceptedAt: STAMP, submittedAt: STAMP, reviewNote: "已核对导出步骤",
+    rejectReason: "", rejectedAt: null, revision: 3, ...patch,
+  };
+}
+
+function projectSnapshot(id: string, deliverables: readonly ProjectHubDeliverable[] = []): ProjectHubSnapshot {
+  return {
+    project: { id, name: "研发项目", kind: "development", status: "active", description: "", goal: "",
+      targetDate: null, activePlanId: "plan-root-a", createdAt: STAMP, updatedAt: STAMP, revision: 1,
+      phaseCount: 0, taskCount: 0, completedTaskCount: 0, capabilityCount: 0, capabilityGapCount: 0,
+      deliverableCount: deliverables.length },
+    planId: "plan-root-a", goals: [], phases: [], milestones: [], features: [], capabilities: [],
+    tasks: [], deliverables: [...deliverables], events: [], risks: [],
+  };
+}
+
 function issue(ref: EntityRef, title = "需求标题"): Issue {
   return {
     id: ref.id, projectId: ref.planningProjectId!, kind: "feature", title, description: "需求正文",
@@ -84,14 +116,20 @@ function workspace(root = "root-a", archived = false, onNotice = vi.fn()) {
     onPlans={vi.fn()} onOpenFeature={vi.fn()} onNotice={onNotice} />;
 }
 
+function managementProject(patch: Partial<WorkspaceProject> = {}): WorkspaceProject {
+  return {
+    id: "root-a", name: "研发项目", kind: "development", status: "active", rootPath: "", rootExists: false,
+    devProjectId: null, devProjectExists: false, devProjectName: null, note: "", itemCount: 0, taskLinkCount: 0,
+    createdAt: STAMP, updatedAt: STAMP, ...patch,
+  };
+}
+
 beforeEach(() => {
   localStorage.clear();
   vi.resetAllMocks();
-  api.previewLifecycleIssue.mockImplementation(async (root, plan, input) => ({
-    previewId: "scoped-preview", workspaceProjectId: root, planningProjectId: plan,
-    inputSummary: { kind: input.kind, title: input.title, priority: input.priority },
-    duplicateCandidates: [], previewedAt: STAMP, truncated: false,
-  }));
+  api.queryLifecycleQualityQueue.mockResolvedValue({ features: [], total: 0, truncated: false });
+  api.queryLifecycleQuality.mockImplementation(async () => new Promise(() => {}));
+  api.queryLifecycleReleases.mockResolvedValue({ releases: [], deliverables: [], builds: [], truncated: false, readOnly: false, nextBeforeId: null });
   api.projectHubGetProject.mockImplementation(async (id: string): Promise<ProjectHubSnapshot> => ({
     project: { id, name: "研发项目", kind: "development", status: "active", description: "", goal: "", targetDate: null,
       activePlanId: "plan-root-a", createdAt: STAMP, updatedAt: STAMP, revision: 1, phaseCount: 0, taskCount: 0,
@@ -104,11 +142,266 @@ beforeEach(() => {
   api.collabIssueGet.mockImplementation(async (id: string) => issueDetail(issue({
     workspaceProjectId: "root-a", kind: "issue", id, planningProjectId: "plan-root-a",
   })));
+  api.previewLifecycleIssue.mockImplementation(async (workspaceProjectId: string, planningProjectId: string, input: IssueInput) => ({
+    workspaceProjectId, planningProjectId, inputDigest: "input-digest", candidateDigest: "candidate-digest",
+    previewToken: "checked-issue-preview", previewedAt: STAMP, expiresAt: "2099-12-08T08:10:00Z", candidates: [],
+    scope: { samePlanningProject: true, kind: input.kind, includeArchived: false,
+      total: 0, scanned: 0, scanLimit: 40, candidateLimit: 8, truncated: false },
+  }));
 });
 
 afterEach(cleanup);
 
 describe("研发工作项真实工作区用户路径", () => {
+  it("研发管理六个业务页签平级，工作项内部保留五种显示", async () => {
+    localStorage.setItem("task-dock:lifecycle:root-a:view:quality:filters", JSON.stringify({
+      planScope: "history", planningProjectId: "previous-plan", type: "feature", status: "all", priority: "all", query: "",
+    }));
+    render(<ProjectManagementPanel project={managementProject()} archived={false} onNotice={vi.fn()} />);
+    const management = within(screen.getByRole("region", { name: "研发管理" }));
+    const user = userEvent.setup();
+    const main = within(management.getByRole("tablist", { name: "研发管理视图" }));
+    expect(main.getAllByRole("tab").map(tab => tab.textContent)).toEqual(
+      ["工作项", "目标与计划", "能力与资源", "交付与验收", "质量与验收", "版本与发布"],
+    );
+    const workModes = within(management.getByRole("tablist", { name: "工作项视图" }));
+    expect(workModes.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["列表", "待分诊", "看板", "关系图", "路线图"]);
+    workModes.getByRole("tab", { name: "列表" }).focus();
+    await user.keyboard("{ArrowRight}");
+    expect(workModes.getByRole("tab", { name: "待分诊" })).toBe(document.activeElement);
+    await user.keyboard("{ArrowRight}");
+    expect(workModes.getByRole("tab", { name: "看板" })).toBe(document.activeElement);
+
+    const quality = main.getByRole("tab", { name: "质量与验收" });
+    await user.click(quality);
+    expect(quality.getAttribute("aria-selected")).toBe("true");
+    expect(management.queryByRole("tablist", { name: "工作项视图" })).toBeNull();
+    expect(await management.findByRole("heading", { name: "质量与验收" })).toBeTruthy();
+    await waitFor(() => expect(api.queryLifecycleQualityQueue).toHaveBeenCalledWith(
+      expect.objectContaining({ planScope: "history", planningProjectId: undefined })));
+    expect(document.getElementById(quality.getAttribute("aria-controls")!)).toBeTruthy();
+
+    const releases = main.getByRole("tab", { name: "版本与发布" });
+    await user.click(releases);
+    expect(releases.getAttribute("aria-selected")).toBe("true");
+    expect(await management.findByRole("heading", { name: "版本清单与发布记录" })).toBeTruthy();
+    await user.click(main.getByRole("tab", { name: "工作项" }));
+
+    const returned = within(management.getByRole("tablist", { name: "工作项视图" })).getByRole("tab", { name: "看板" });
+    expect(returned.getAttribute("aria-selected")).toBe("true");
+    const panel = document.getElementById(returned.getAttribute("aria-controls")!);
+    expect(panel?.getAttribute("aria-labelledby")).toBe(returned.id);
+  });
+
+  it("从旧版本入口偏好进入一级版本页，并仍能恢复最后工作项视图", async () => {
+    localStorage.setItem("task-dock:lifecycle:root-a:view", "releases");
+    localStorage.setItem("task-dock:lifecycle:root-a:view:lastWorkItemMode", "board");
+    render(<ProjectManagementPanel project={managementProject()} archived={false} onNotice={vi.fn()} />);
+    expect(screen.getByRole("tab", { name: "版本与发布" }).getAttribute("aria-selected")).toBe("true");
+    expect(await screen.findByRole("heading", { name: "版本清单与发布记录" })).toBeTruthy();
+    expect(screen.queryByRole("tablist", { name: "工作项视图" })).toBeNull();
+    await userEvent.click(screen.getByRole("tab", { name: "工作项" }));
+    expect(screen.getByRole("tab", { name: "看板" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("外部定位请求只在新 token 时切视图，不覆盖用户后续手动选择", async () => {
+    const project = managementProject();
+    const onNotice = vi.fn();
+    const panel = (viewRequest: { token: number; view: ProjectManagementView }) => (
+      <ProjectManagementPanel project={project} archived={false} onNotice={onNotice} viewRequest={viewRequest} />
+    );
+    const view = render(panel({ token: 1, view: "quality" }));
+    const main = within(within(screen.getByRole("region", { name: "研发管理" }))
+      .getByRole("tablist", { name: "研发管理视图" }));
+    await waitFor(() => expect(main.getByRole("tab", { name: "质量与验收" }).getAttribute("aria-selected")).toBe("true"));
+    expect(main.getByRole("tab", { name: "工作项" }).getAttribute("aria-selected")).toBe("false");
+
+    await userEvent.click(main.getByRole("tab", { name: "工作项" }));
+    expect(main.getByRole("tab", { name: "工作项" }).getAttribute("aria-selected")).toBe("true");
+
+    // 同一 token 的重渲染不是新请求：不得把用户手动切回的视图拉走。
+    view.rerender(panel({ token: 1, view: "quality" }));
+    expect(main.getByRole("tab", { name: "工作项" }).getAttribute("aria-selected")).toBe("true");
+
+    view.rerender(panel({ token: 2, view: "releases" }));
+    await waitFor(() => expect(main.getByRole("tab", { name: "版本与发布" }).getAttribute("aria-selected")).toBe("true"));
+  });
+
+  it("普通项目仍仅有三个通用业务入口，交付物不出现版本入口", async () => {
+    const user = userEvent.setup();
+    api.projectHubGetProject.mockImplementation(async (id: string) => projectSnapshot(id, [deliverable()]));
+    render(<ProjectManagementPanel project={managementProject({ kind: "general" })} archived={false} onNotice={vi.fn()} />);
+    const tabs = within(screen.getByRole("tablist", { name: "项目管理视图" }));
+    expect(tabs.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["目标与计划", "能力与资源", "交付与验收"]);
+    await user.click(tabs.getByRole("tab", { name: "交付与验收" }));
+    const detail = await screen.findByRole("region", { name: "交付物详情" });
+    expect(within(detail).queryByRole("button", { name: "带入版本草稿" })).toBeNull();
+    expect(within(detail).getByRole("button", { name: "编辑" })).toBeTruthy();
+  });
+
+  it("关系图内嵌详情读取失败时显示原因，重试后恢复同一对象", async () => {
+    const row = item();
+    api.queryLifecycleObject.mockRejectedValueOnce(new Error("详情暂时不可用")).mockResolvedValue(detail(row));
+    const user = userEvent.setup();
+    render(workspace());
+    await screen.findByText(row.title);
+    await user.click(screen.getByRole("tab", { name: "关系图" }));
+    await user.click(await screen.findByRole("combobox", { name: "关系图中心对象" }));
+    await user.click(screen.getByRole("option", { name: new RegExp(row.title) }));
+    const panel = within(await screen.findByRole("region", { name: "工作项详情" }));
+    await panel.findByText("详情暂时不可用");
+    expect(panel.queryByRole("button", { name: "打开完整详情" })).toBeNull();
+    await user.click(panel.getByRole("button", { name: "重试" }));
+    expect(await panel.findByRole("heading", { name: row.title })).toBeTruthy();
+    expect(panel.queryByText("详情暂时不可用")).toBeNull();
+    expect(api.queryLifecycleObject.mock.calls.map(([ref]) => ref)).toEqual([row.ref, row.ref]);
+  });
+
+  it.each(["选择", "展开详情"])("从工作项%s直达验收详情时隐藏工作项筛选，返回待办后恢复", async (entry) => {
+    const row = item("root-a", {
+      ref: { ...item().ref, kind: "feature", id: "feature-direct" },
+      displayKind: "feature", title: "待验收的功能",
+    });
+    api.queryLifecycleItems.mockResolvedValue(page("root-a", [row]));
+    api.queryLifecycleObject.mockResolvedValue(detail(row));
+    const user = userEvent.setup();
+    render(<ProjectManagementPanel project={managementProject()} archived={false} onNotice={vi.fn()} />);
+    await user.click(await screen.findByRole("button", { name: new RegExp(entry + ".*待验收的功能") }));
+    await user.click(await screen.findByRole("button", { name: "查看质量与验收" }));
+    const back = await screen.findByRole("button", { name: "返回验收待办" });
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "搜索工作项" })).toBeNull());
+    await user.click(back);
+    expect(await screen.findByRole("textbox", { name: "搜索工作项" })).toBeTruthy();
+  });
+
+  it("没有可写计划时，空列表和看板都只引导去建立计划", async () => {
+    const onPlans = vi.fn();
+    api.queryLifecycleItems.mockResolvedValue(page("root-a", [], { plans: [] }));
+    render(<LifecycleWorkspace workspaceProjectId="root-a" active archived={false}
+      onPlans={onPlans} onOpenFeature={vi.fn()} onNotice={vi.fn()} />);
+    const user = userEvent.setup();
+    await screen.findByText("先建立计划");
+    expect(screen.queryByText(/没有匹配的工作项/)).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "看板" }));
+    expect(screen.getAllByText("先建立计划")).toHaveLength(1);
+    expect(screen.queryByText(/没有匹配的工作项/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "前往目标与计划" }));
+    expect(onPlans).toHaveBeenCalledTimes(1);
+  });
+
+  it("有可写计划时，筛选不匹配仍显示普通无结果提示", async () => {
+    api.queryLifecycleItems.mockImplementation(async ({ query }: { query?: string }) =>
+      query === "不存在的工作项" ? page("root-a", []) : page());
+    render(workspace());
+    await screen.findByText("root-a 的需求");
+    fireEvent.change(screen.getByLabelText("搜索工作项"), { target: { value: "不存在的工作项" } });
+    await screen.findByText(/没有匹配的工作项/);
+    expect(screen.queryByText("先建立计划")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "看板" }));
+    await screen.findByText(/没有匹配的工作项/);
+    expect(screen.queryByText("先建立计划")).toBeNull();
+  });
+
+  it("没有可写计划也不隐藏已经可读取的工作项", async () => {
+    const readable = item("root-a", { title: "既有项目需求" });
+    api.queryLifecycleItems.mockResolvedValue(page("root-a", [readable], { plans: [] }));
+    render(workspace());
+    await screen.findByText("先建立计划");
+    expect(screen.getByRole("button", { name: /选择功能需求：既有项目需求/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "看板" }));
+    expect(await screen.findByText(readable.title)).toBeTruthy();
+    expect(screen.getByText("先建立计划")).toBeTruthy();
+  });
+
+  it.each([
+    ["保留详情", false],
+    ["关闭详情", true],
+  ] as const)("任务来源读取迟到：%s", async (_label, closeBeforeResult) => {
+    const ref: EntityRef = { workspaceProjectId: "root-a", planningProjectId: "plan-root-a", kind: "task", id: "task-source" };
+    const row = item("root-a", { ref, displayKind: "task", title: "来源读取中的任务" });
+    const task = {
+      id: ref.id, title: row.title, description: "", priority: 2, status: "pending" as const,
+      category: "", tags: [], due_at: null, remind_at: null, advance_minutes: 0, recurrence: null,
+      created_at: STAMP, updated_at: STAMP, completed_at: null, linked_agents: 0,
+    };
+    api.queryLifecycleItems.mockResolvedValue(page("root-a", [row]));
+    api.queryLifecycleObject.mockResolvedValue({
+      ...detail(row),
+      fields: { kind: "task", writableSource: true, task },
+    } satisfies LifecycleDetail);
+    const pending = deferred<typeof task>();
+    api.fetchTask.mockReturnValueOnce(pending.promise);
+    const openContext = vi.spyOn(useUiStore.getState(), "openContext").mockImplementation(() => {});
+    try {
+      render(workspace());
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: `展开详情：${row.title}` }));
+      await user.click(await within(screen.getByRole("region", { name: "行内工作项详情" })).findByRole("button", { name: "打开完整详情" }));
+      await user.click(await screen.findByRole("button", { name: "打开任务来源与 Agent 记录" }));
+      await waitFor(() => expect(api.fetchTask).toHaveBeenCalledWith(ref.id));
+      if (closeBeforeResult) {
+        await user.keyboard("{Escape}");
+        expect(screen.queryByRole("dialog")).toBeNull();
+      }
+      await act(async () => { pending.resolve(task); await pending.promise; });
+      if (closeBeforeResult) expect(openContext).not.toHaveBeenCalled();
+      else expect(openContext).toHaveBeenCalledExactlyOnceWith(task, "root-a");
+    } finally {
+      openContext.mockRestore();
+    }
+  });
+
+  it("从关系图切到待分诊，不保留旧中心的详情和操作", async () => {
+    render(workspace());
+    fireEvent.click(await screen.findByRole("button", { name: "选择功能需求：root-a 的需求" }));
+    fireEvent.click(screen.getByRole("tab", { name: "关系图" }));
+    await screen.findByRole("heading", { name: "root-a 的需求" });
+    fireEvent.click(screen.getByRole("tab", { name: "待分诊" }));
+    expect(screen.queryByRole("region", { name: "工作项详情" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "添加追溯关系" })).toBeNull();
+  });
+
+  it("从关系图切到路线图清除旧中心详情，再选择排期行可查看对应详情", async () => {
+    const feature = lifecycleItem("feature", "scheduled", "待验收功能");
+    api.queryLifecycleRoadmap.mockResolvedValue({ total: 1, truncated: false, rows: [
+      { ...feature.ref, title: feature.title, startAt: null, dueAt: "2026-12-20", dependsOn: [] },
+    ] });
+    api.queryLifecycleObject.mockImplementation(async (ref: EntityRef) => detail(ref.id === "scheduled" ? feature : item()));
+    render(workspace());
+    fireEvent.click(await screen.findByRole("button", { name: "选择功能需求：root-a 的需求" }));
+    fireEvent.click(screen.getByRole("tab", { name: "关系图" }));
+    await screen.findByRole("heading", { name: "root-a 的需求" });
+    fireEvent.click(screen.getByRole("tab", { name: "路线图" }));
+    const row = await screen.findByRole("button", { name: "待验收功能" });
+    expect(screen.queryByRole("region", { name: "工作项详情" })).toBeNull();
+    fireEvent.click(row);
+    await screen.findByRole("heading", { name: "待验收功能" });
+    expect(api.queryLifecycleObject).toHaveBeenLastCalledWith(feature.ref);
+  });
+
+  it("质量返回待办后筛选或切到版本，不再显示旧功能的详情与关联操作", async () => {
+    const user = userEvent.setup();
+    const feature = lifecycleItem("feature", "feature-a", "验收目标");
+    api.queryLifecycleItems.mockResolvedValue(page("root-a", [feature]));
+    api.queryLifecycleObject.mockResolvedValue(detail(feature));
+    api.queryLifecycleQualityQueue.mockResolvedValue({ features: [{ ...feature, qualityState: "unrecorded" }], total: 1 });
+    api.queryLifecycleQuality.mockResolvedValue(lifecycleQuality());
+    render(<ProjectManagementPanel project={managementProject()} archived={false} onNotice={vi.fn()} />);
+    await user.click(screen.getByRole("tab", { name: "质量与验收" }));
+    await user.click(await screen.findByRole("button", { name: "验收目标" }));
+    await user.click(await screen.findByRole("button", { name: "返回验收待办" }));
+    await user.click(screen.getByRole("combobox", { name: "人工验收状态筛选" }));
+    await user.click(screen.getByRole("option", { name: "范围有变化，待复验" }));
+    expect(screen.getByText("当前筛选没有匹配的功能")).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "工作项" }));
+    expect(screen.queryByRole("region", { name: "工作项详情" })).toBeNull();
+    await user.click(await screen.findByRole("button", { name: "选择功能：验收目标" }));
+    await screen.findByRole("button", { name: "添加追溯关系" });
+    await user.click(screen.getByRole("tab", { name: "版本与发布" }));
+    await screen.findByRole("button", { name: "建立第一份版本清单" });
+    expect(screen.queryByRole("region", { name: "工作项详情" })).toBeNull();
+  });
+
   it("从需求直接查看影响 Bug 再返回来源，列表与看板均展示影响范围", async () => {
     const source = item();
     const feature = { ref: { ...source.ref, kind: "feature" as const, id: "csv" }, title: "导出 CSV", status: "in_progress" };
@@ -196,6 +489,35 @@ describe("研发工作项真实工作区用户路径", () => {
     expect((screen.getByLabelText("搜索工作项") as HTMLInputElement).value).toBe("研发");
   });
 
+  it("加载更多失败保留已有工作项，重试直接请求同一游标", async () => {
+    const second = item("root-a", { title: "第二页需求", ref: { ...item().ref, id: "second" } });
+    api.queryLifecycleItems.mockImplementation(async ({ cursor }) => cursor ? page("root-a", [second])
+      : page("root-a", [item()], { nextCursor: "next" }));
+    render(workspace());
+    const more = await screen.findByRole("button", { name: "加载更多" });
+    api.queryLifecycleItems.mockRejectedValueOnce(new Error("读取下一页失败"));
+    fireEvent.click(more);
+    const retryMore = await screen.findByRole("button", { name: "重试加载更多" });
+    expect(screen.getByRole("button", { name: "选择功能需求：root-a 的需求" })).toBeTruthy();
+    fireEvent.click(retryMore);
+    await screen.findByRole("button", { name: "选择功能需求：第二页需求" });
+    expect(api.queryLifecycleItems.mock.calls.map(([request]) => request.cursor)).toEqual([undefined, "next", "next"]);
+  });
+
+  it("分页校验拒绝时重试重新读取列表，不循环提交失效游标", async () => {
+    api.queryLifecycleItems.mockResolvedValue(page("root-a", [item()], { nextCursor: "next" }));
+    render(workspace());
+    const more = await screen.findByRole("button", { name: "加载更多" });
+    api.queryLifecycleItems.mockRejectedValueOnce({ code: "VALIDATION_ERROR", message: "分页游标失效，请刷新列表" });
+    fireEvent.click(more);
+    const retry = await screen.findByRole("button", { name: "重试" });
+    expect(screen.queryByRole("button", { name: "重试加载更多" })).toBeNull();
+    fireEvent.click(retry);
+    await waitFor(() => expect(api.queryLifecycleItems.mock.calls.map(([request]) => request.cursor))
+      .toEqual([undefined, "next", undefined]));
+    expect(screen.getByRole("button", { name: "选择功能需求：root-a 的需求" })).toBeTruthy();
+  });
+
   it("翻页后刷新时重新读取已浏览的两页并保留第二页对象", async () => {
     const second = item("root-a", { title: "第二页需求", ref: { ...item().ref, id: "second" } });
     api.queryLifecycleItems.mockImplementation(async ({ cursor }) => cursor ? page("root-a", [second])
@@ -218,6 +540,152 @@ describe("研发工作项真实工作区用户路径", () => {
     expect(screen.getByRole("combobox", { name: "工作项范围" }).textContent).toContain("历史计划");
     expect(api.queryLifecycleItems).toHaveBeenLastCalledWith(expect.objectContaining({ workspaceProjectId: "root-a", planScope: "history" }));
   });
+  it("关系图定位使用临时历史筛选，消费请求后不覆盖项目的图谱偏好", async () => {
+    const key = "task-dock:lifecycle:root-a:view";
+    const daily = { planScope: "project", query: "常用查询", type: "all", status: "all", priority: "all" };
+    localStorage.setItem(key, "graph");
+    localStorage.setItem(key + ":graph:filters", JSON.stringify(daily));
+    const ref = { ...item().ref, id: "archived-target", planningProjectId: "archived-plan" };
+    function FocusedGraph() {
+      const [request, setRequest] = useState<{ token: number; ref: EntityRef } | null>({ token: 9, ref });
+      return <LifecycleWorkspace workspaceProjectId="root-a" active archived={false} onPlans={vi.fn()}
+        onOpenFeature={vi.fn()} onNotice={vi.fn()} focusRequest={request} onFocusConsumed={() => setRequest(null)} />;
+    }
+    const view = render(<FocusedGraph />);
+    await waitFor(() => expect(api.queryLifecycleObject).toHaveBeenCalledWith(ref));
+    await waitFor(() => expect(api.queryLifecycleItems).toHaveBeenLastCalledWith(
+      expect.objectContaining({ planScope: "history", query: "" }),
+    ));
+    expect(JSON.parse(localStorage.getItem(key + ":graph:filters")!)).toEqual(daily);
+    view.unmount();
+
+    render(workspace());
+    const restored = await screen.findByRole<HTMLInputElement>("textbox", { name: "搜索工作项" });
+    expect(restored.value).toBe(daily.query);
+    await waitFor(() => expect(api.queryLifecycleItems).toHaveBeenLastCalledWith(
+      expect.objectContaining({ planScope: "project", query: daily.query }),
+    ));
+  });
+
+  it("由历史关系图切回未保存的列表，不继承定位筛选或覆盖常用看板筛选", async () => {
+    const key = "task-dock:lifecycle:root-a:view";
+    const daily = { planScope: "current", query: "当期任务", type: "all", status: "all", priority: "all" };
+    localStorage.setItem(key, "board");
+    localStorage.setItem(key + ":board:filters", JSON.stringify(daily));
+    const ref = { ...item().ref, id: "archived-target", planningProjectId: "archived-plan" };
+    const focused = render(<LifecycleWorkspace workspaceProjectId="root-a" active archived={false} onPlans={vi.fn()}
+      onOpenFeature={vi.fn()} onNotice={vi.fn()} focusRequest={{ token: 10, ref }} />);
+    await waitFor(() => expect(api.queryLifecycleItems).toHaveBeenLastCalledWith(expect.objectContaining({ planScope: "history" })));
+    expect(localStorage.getItem(key + ":list:filters")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "列表" }));
+    fireEvent.click(screen.getByRole("button", { name: "返回工作项" }));
+    await waitFor(() => expect(api.queryLifecycleItems).toHaveBeenLastCalledWith(
+      expect.objectContaining({ planScope: "current", query: daily.query }),
+    ));
+    expect(JSON.parse(localStorage.getItem(key + ":list:filters")!)).toEqual(daily);
+    expect(JSON.parse(localStorage.getItem(key + ":board:filters")!)).toEqual(daily);
+    expect(localStorage.getItem(key + ":graph:filters")).toBeNull();
+    focused.unmount();
+
+    render(workspace());
+    expect(screen.getByRole("tab", { name: "列表" }).getAttribute("aria-selected")).toBe("true");
+    const restored = screen.getByRole<HTMLInputElement>("textbox", { name: "搜索工作项" });
+    expect(restored.value).toBe(daily.query);
+  });
+
+  it("当前计划范围的新建需求只查重当前未归档计划", async () => {
+    const user = userEvent.setup();
+    const plans = [
+      { id: "plan-root-a", title: "当前研发计划", archived: false, active: true },
+      { id: "plan-second", title: "第二研发计划", archived: false, active: false },
+    ];
+    api.queryLifecycleItems.mockResolvedValue(page("root-a", [], { plans }));
+    render(workspace());
+    await user.click(await screen.findByRole("combobox", { name: "工作项范围" }));
+    await user.click(screen.getByRole("option", { name: "当前计划" }));
+    await waitFor(() => expect(api.queryLifecycleItems).toHaveBeenLastCalledWith(
+      expect.objectContaining({ planScope: "current" }),
+    ));
+    await user.click(await screen.findByRole("button", { name: "新建需求" }));
+    const create = screen.getByRole("dialog", { name: "新建需求" });
+    await user.click(within(create).getByRole("combobox", { name: "所属计划" }));
+    expect(screen.queryByRole("option", { name: "第二研发计划" })).toBeNull();
+    await user.click(screen.getByRole("option", { name: "当前研发计划" }));
+    await user.type(within(create).getByRole("textbox", { name: "标题" }), "当前计划限定");
+    await user.click(within(create).getByRole("button", { name: "检查相似需求" }));
+    await waitFor(() => expect(api.previewLifecycleIssue).toHaveBeenCalledWith(
+      "root-a", "plan-root-a", expect.objectContaining({ title: "当前计划限定" }),
+    ));
+    expect(api.createLifecycleIssue).not.toHaveBeenCalled();
+  });
+
+  it("当前计划变化保留草稿并丢弃旧计划迟到的查重结果", async () => {
+    const user = userEvent.setup();
+    const plans = [
+      { id: "plan-root-a", title: "当前研发计划", archived: false, active: true },
+      { id: "plan-second", title: "第二研发计划", archived: false, active: false },
+    ];
+    api.queryLifecycleItems.mockResolvedValue(page("root-a", [], { plans }));
+    const pending = deferred<{
+      previewToken: string; workspaceProjectId: string; planningProjectId: string;
+      candidates: []; previewedAt: string; expiresAt: string;
+    }>();
+    api.previewLifecycleIssue.mockReturnValueOnce(pending.promise);
+    render(workspace());
+
+    await user.click(await screen.findByRole("combobox", { name: "工作项范围" }));
+    await user.click(screen.getByRole("option", { name: "当前计划" }));
+    await waitFor(() => expect(api.queryLifecycleItems).toHaveBeenLastCalledWith(
+      expect.objectContaining({ planScope: "current" }),
+    ));
+    const refresh = await screen.findByRole("button", { name: "刷新工作项" });
+    await user.click(await screen.findByRole("button", { name: "新建需求" }));
+    const dialog = screen.getByRole("dialog", { name: "新建需求" });
+    const title = within(dialog).getByRole<HTMLInputElement>("textbox", { name: "标题" });
+    await user.type(title, "保留草稿");
+    await user.click(within(dialog).getByRole("button", { name: "检查相似需求" }));
+    expect(api.previewLifecycleIssue).toHaveBeenCalledWith(
+      "root-a", "plan-root-a", expect.objectContaining({ title: "保留草稿" }),
+    );
+
+    api.queryLifecycleItems.mockResolvedValue(page("root-a", [], {
+      plans: plans.map((plan) => ({ ...plan, active: plan.id === "plan-second" })),
+    }));
+    fireEvent.click(refresh);
+    await waitFor(() => expect(
+      within(dialog).getByRole<HTMLButtonElement>("button", { name: "检查相似需求" }).disabled,
+    ).toBe(true));
+    await act(async () => pending.resolve({
+      previewToken: "late-old", workspaceProjectId: "root-a", planningProjectId: "plan-root-a",
+      candidates: [], previewedAt: STAMP, expiresAt: "2099-12-08T08:10:00Z",
+    }));
+    expect(title.value).toBe("保留草稿");
+    expect(screen.queryByRole("button", { name: /创建新需求/ })).toBeNull();
+    await user.click(within(dialog).getByRole("combobox", { name: "所属计划" }));
+    await user.click(screen.getByRole("option", { name: "第二研发计划" }));
+    await user.click(within(dialog).getByRole("button", { name: "检查相似需求" }));
+    await waitFor(() => expect(api.previewLifecycleIssue).toHaveBeenLastCalledWith(
+      "root-a", "plan-second", expect.objectContaining({ title: "保留草稿" }),
+    ));
+    expect(api.createLifecycleIssue).not.toHaveBeenCalled();
+  });
+
+  it("当前计划已归档时不使用另一个未归档计划创建需求", async () => {
+    const user = userEvent.setup();
+    api.queryLifecycleItems.mockResolvedValue(page("root-a", [], {
+      plans: [
+        { id: "plan-root-a", title: "已归档当前计划", archived: true, active: true },
+        { id: "plan-second", title: "第二研发计划", archived: false, active: false },
+      ],
+    }));
+    render(workspace());
+    await user.click(await screen.findByRole("combobox", { name: "工作项范围" }));
+    await user.click(screen.getByRole("option", { name: "当前计划" }));
+    expect(await screen.findByText("没有可写的当前计划")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "新建需求" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "新建 Bug" })).toBeNull();
+  });
+
   it("新建需求显式传入用户所选计划，成功后重新读取列表和当前对象详情", async () => {
     const user = userEvent.setup();
     const onNotice = vi.fn();
@@ -242,13 +710,12 @@ describe("研发工作项真实工作区用户路径", () => {
     await user.click(screen.getByRole("option", { name: "第二研发计划" }));
     await user.type(within(create).getByRole("textbox", { name: "标题" }), created.title);
     await user.click(within(create).getByRole("button", { name: "检查相似需求" }));
-    const confirm = await within(create).findByRole("button", { name: "仍然创建新需求" });
     expect(api.createLifecycleIssue).not.toHaveBeenCalled();
-    await user.click(confirm);
+    await user.click(await screen.findByRole("button", { name: "确认创建新需求" }));
 
     await waitFor(() => expect(api.createLifecycleIssue).toHaveBeenCalledWith("root-a", "plan-second",
-      expect.objectContaining({ title: created.title, kind: "feature" }),
-      { clientRequestId: expect.any(String), previewId: "scoped-preview", confirmed: true }));
+      expect.objectContaining({ title: created.title, kind: "feature", clientRequestId: expect.any(String) }),
+      { previewToken: "checked-issue-preview", confirmed: true }));
     await waitFor(() => expect(api.queryLifecycleItems).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(api.queryLifecycleObject).toHaveBeenCalledWith(created.ref));
     const opened = await screen.findByRole("dialog", { name: created.title });
@@ -262,24 +729,55 @@ describe("研发工作项真实工作区用户路径", () => {
     api.queryLifecycleObject.mockResolvedValue(detail(candidate, "已有需求的真实详情"));
     api.collabIssueGet.mockResolvedValue(issueDetail(issue(candidate.ref, candidate.title)));
     api.previewLifecycleIssue.mockImplementationOnce(async (root, plan, input) => ({
-      previewId: "with-candidate", workspaceProjectId: root, planningProjectId: plan,
-      inputSummary: { kind: input.kind, title: input.title }, previewedAt: STAMP, truncated: false,
-      duplicateCandidates: [{ id: candidate.ref.id, title: candidate.title, kind: "feature",
-        status: "open", priority: "p1", score: 0.92, reason: "标题一致", revision: 2 }],
+      previewToken: "with-candidate", workspaceProjectId: root, planningProjectId: plan,
+      inputDigest: "input-digest", candidateDigest: "candidate-digest", previewedAt: STAMP, expiresAt: "2099-12-08T08:10:00Z",
+      scope: { samePlanningProject: true, kind: input.kind, includeArchived: false,
+        total: 1, scanned: 1, scanLimit: 40, candidateLimit: 8, truncated: false },
+      candidates: [{ id: candidate.ref.id, title: candidate.title, kind: "feature",
+        status: "open", priority: "P1", score: 0.92, reason: "标题一致", revision: 2 }],
     }));
     render(workspace("root-a", false, vi.fn()));
     await user.click(await screen.findByRole("button", { name: "新建需求" }));
     const create = screen.getByRole("dialog", { name: "新建需求" });
     await user.type(within(create).getByRole("textbox", { name: "标题" }), "我正在填写的原始草稿");
     await user.click(within(create).getByRole("button", { name: "检查相似需求" }));
-    await user.click(await within(create).findByRole("button", { name: "查看候选详情：已有相似需求" }));
+    await user.click(await screen.findByRole("button", { name: "查看已有需求：已有相似需求" }));
     const opened = await screen.findByRole("dialog", { name: "已有相似需求" });
     expect(within(opened).getByText("已有需求的真实详情")).toBeTruthy();
     expect(api.queryLifecycleObject).toHaveBeenCalledWith(candidate.ref);
     await user.click(within(opened).getByRole("button", { name: "关闭" }));
-    await user.click(within(create).getByRole("button", { name: "返回编辑" }));
-    expect((within(create).getByRole("textbox", { name: "标题" }) as HTMLInputElement).value)
+    await user.click(await screen.findByRole("button", { name: "返回继续编辑" }));
+    expect((screen.getByRole("textbox", { name: "标题" }) as HTMLInputElement).value)
       .toBe("我正在填写的原始草稿");
+    expect(api.createLifecycleIssue).not.toHaveBeenCalled();
+  });
+
+  it("查重候选打开统一完整详情，关闭后恢复原预览与输入且不创建", async () => {
+    const existing = item("root-a", { title: "已有 CSV 导出需求", ref: { ...item().ref, id: "existing-csv" } });
+    api.previewLifecycleIssue.mockResolvedValue({ workspaceProjectId: "root-a", planningProjectId: "plan-root-a",
+      inputDigest: "input-digest", candidateDigest: "candidate-digest", previewToken: "checked-issue-preview",
+      previewedAt: STAMP, expiresAt: "2099-12-08T08:10:00Z",
+      candidates: [{ id: existing.ref.id, revision: 1, title: existing.title, kind: "feature", status: "open", priority: "P1", score: 0.9, reason: "标题相似" }],
+      scope: { samePlanningProject: true, kind: "feature", includeArchived: false, total: 1, scanned: 1, scanLimit: 40, candidateLimit: 8, truncated: false } });
+    api.queryLifecycleObject.mockResolvedValue(detail(existing, "已有需求的完整说明"));
+    api.collabIssueGet.mockResolvedValue(issueDetail(issue(existing.ref, existing.title)));
+    render(workspace());
+    fireEvent.click(await screen.findByRole("button", { name: "新建需求" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "标题" }), { target: { value: "新增 CSV 导出" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "描述" }), { target: { value: "保留中文列名" } });
+    fireEvent.click(screen.getByRole("button", { name: "检查相似需求" }));
+    fireEvent.click(await screen.findByRole("button", { name: `查看已有需求：${existing.title}` }));
+    const opened = await screen.findByRole("dialog", { name: existing.title });
+    expect(within(opened).getByText("已有需求的完整说明")).toBeTruthy();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(api.queryLifecycleObject).toHaveBeenLastCalledWith(existing.ref);
+    fireEvent.click(within(opened).getByRole("button", { name: "关闭" }));
+    await screen.findByRole("dialog", { name: "检查相似需求" });
+    expect(screen.getByRole("button", { name: "仍然创建新需求" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "返回继续编辑" }));
+    expect(screen.getByRole("textbox", { name: "标题" })).toHaveProperty("value", "新增 CSV 导出");
+    expect(screen.getByRole("textbox", { name: "描述" })).toHaveProperty("value", "保留中文列名");
+    expect(api.previewLifecycleIssue).toHaveBeenCalledTimes(1);
     expect(api.createLifecycleIssue).not.toHaveBeenCalled();
   });
 
@@ -299,7 +797,7 @@ describe("研发工作项真实工作区用户路径", () => {
     const create = screen.getByRole("dialog", { name: "新建需求" });
     fireEvent.change(within(create).getByRole("textbox", { name: "标题" }), { target: { value: saved.title } });
     fireEvent.click(within(create).getByRole("button", { name: "检查相似需求" }));
-    fireEvent.click(await within(create).findByRole("button", { name: "仍然创建新需求" }));
+    fireEvent.click(await screen.findByRole("button", { name: "确认创建新需求" }));
     await waitFor(() => expect(api.createLifecycleIssue).toHaveBeenCalledTimes(1));
 
     for (const value of [b, a]) {
@@ -348,8 +846,10 @@ describe("研发工作项真实工作区用户路径", () => {
       oldDetailA.resolve(detail(original, "迟到 A 详情"));
       await Promise.all([oldA.promise, oldB.promise, oldDetailA.promise]);
     });
-    expect(screen.getByRole("button", { name: "选择功能需求：新一轮 A 需求" })).toBeTruthy();
     expect(screen.getByText("新一轮 A 的准确详情")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "选择功能需求：新一轮 A 需求" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "返回工作项" }));
+    expect(screen.getByRole("button", { name: "选择功能需求：新一轮 A 需求" })).toBeTruthy();
     expect(screen.queryByText("迟到 A 列表")).toBeNull();
     expect(screen.queryByText("迟到 B 列表")).toBeNull();
     expect(screen.queryByText("迟到 A 详情")).toBeNull();
@@ -378,13 +878,38 @@ describe("研发工作项真实工作区用户路径", () => {
     expect(api.writeLifecyclePlan).not.toHaveBeenCalled();
   });
 
+  it("行尾箭头展开与收起同一行，不会先弹出完整详情", async () => {
+    const user = userEvent.setup();
+    render(workspace());
+    const arrow = await screen.findByRole("button", { name: "展开详情：root-a 的需求" });
+    await user.click(arrow);
+    const inline = screen.getByRole("region", { name: "行内工作项详情" });
+    expect(await within(inline).findByText("需求正文")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "收起详情：root-a 的需求" })).toBe(arrow);
+    await user.click(within(inline).getByRole("button", { name: "打开完整详情" }));
+    await screen.findByRole("dialog", { name: "root-a 的需求" });
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("region", { name: "行内工作项详情" })).toBe(inline);
+    await user.click(arrow);
+    expect(screen.queryByRole("region", { name: "行内工作项详情" })).toBeNull();
+    expect(screen.getByRole("button", { name: "展开详情：root-a 的需求" })).toBe(arrow);
+  });
+
   it("无右栏宿主时选中对象仍出现详情，完整详情关闭后可返回并恢复焦点", async () => {
     const user = userEvent.setup();
     render(workspace());
     const title = await screen.findByRole("button", { name: "选择功能需求：root-a 的需求" });
+    const search = screen.getByLabelText("搜索工作项");
+    expect(title.closest("[hidden]")).toBeNull();
+    expect(search.closest("[hidden]")).toBeNull();
     await user.click(title);
     const summary = await screen.findByRole("region", { name: "工作项详情" });
     expect(await within(summary).findByText("需求正文")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "选择功能需求：root-a 的需求" })).toBeNull();
+    expect(title.closest("[hidden]")).not.toBeNull();
+    expect(search.closest("[hidden]")).not.toBeNull();
     await user.click(within(summary).getByRole("button", { name: "打开完整详情" }));
     const opened = await screen.findByRole("dialog", { name: "root-a 的需求" });
     await user.click(within(opened).getByRole("button", { name: "关闭" }));
@@ -393,6 +918,9 @@ describe("研发工作项真实工作区用户路径", () => {
     expect(screen.queryByRole("region", { name: "工作项详情" })).toBeNull();
     expect(document.activeElement).toBe(title);
     expect(screen.getByRole("button", { name: "选择功能需求：root-a 的需求" })).toBe(title);
+    expect(title.closest("[hidden]")).toBeNull();
+    expect(screen.getByLabelText("搜索工作项")).toBe(search);
+    expect(search.closest("[hidden]")).toBeNull();
   });
 
   it("看板修复动作先收集说明并确认，专门 IPC 使用新读取的 revision；失败保留原列和输入", async () => {
@@ -418,10 +946,15 @@ describe("研发工作项真实工作区用户路径", () => {
     expect(api.writeLifecycleIssue).not.toHaveBeenCalled();
     const confirm = within(action).getByRole("button", { name: "确认" });
     expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    // Wait for the nested dialog's initial focus handoff before typing.
+    await waitFor(() => expect(action.contains(document.activeElement)).toBe(true));
     const resolution = within(action).getByRole("textbox", { name: "修复说明" });
     await user.type(resolution, "缩小拖拽预览并把落点线移到卡片外部");
+    expect(resolution).toHaveProperty("value", "缩小拖拽预览并把落点线移到卡片外部");
     expect(api.writeLifecycleIssue).not.toHaveBeenCalled();
-    await user.click(confirm);
+    const readyConfirm = within(action).getByRole("button", { name: "确认" });
+    expect(readyConfirm).toHaveProperty("disabled", false);
+    await user.click(readyConfirm);
 
     await waitFor(() => expect(api.writeLifecycleIssue).toHaveBeenCalledWith(bug.ref, 9, {
       kind: "resolve", resolution: "缩小拖拽预览并把落点线移到卡片外部",
@@ -467,5 +1000,50 @@ describe("研发工作项真实工作区用户路径", () => {
       name: "选择Bug：待开始的 Bug",
     })).toBeNull();
     expect(api.writeLifecycleIssue).toHaveBeenCalledTimes(1);
+  });
+
+  it("交付物可带入版本草稿：交付与验收 → 版本与发布，新建表单已预选该项", async () => {
+    const user = userEvent.setup();
+    api.projectHubGetProject.mockImplementation(async (id: string) => projectSnapshot(id, [deliverable()]));
+    render(<ProjectManagementPanel project={managementProject()} archived={false} onNotice={vi.fn()} />);
+    const main = within(within(screen.getByRole("region", { name: "研发管理" }))
+      .getByRole("tablist", { name: "研发管理视图" }));
+    await user.click(main.getByRole("tab", { name: "交付与验收" }));
+    const detail = await screen.findByRole("region", { name: "交付物详情" });
+    await user.click(within(detail).getByRole("button", { name: "带入版本草稿" }));
+
+    expect(main.getByRole("tab", { name: "版本与发布" }).getAttribute("aria-selected")).toBe("true");
+    expect(await screen.findByRole("heading", { name: "建立版本清单" })).toBeTruthy();
+    const chosen = screen.getByRole("region", { name: "已选择的版本范围" });
+    expect(within(chosen).getByRole("button", { name: "移除交付物：验收通过的登录文档" })).toBeTruthy();
+    // 预选来自本次入口，不是后端默认全选：版本清单初始为空，编辑器另开即清空预选。
+    expect(api.queryLifecycleReleases).toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "返回版本" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "建立版本清单" })).toBeNull());
+    const reopened = await screen.findByRole("heading", { name: "版本清单与发布记录" });
+    expect(reopened).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "已选择的版本范围" })).toBeNull();
+  });
+
+  it("外部定位带功能 ID 时直接打开该功能的质量详情，不带 ID 则回到验收待办", async () => {
+    const feature = lifecycleItem("feature", "feature-a", "验收目标");
+    api.queryLifecycleItems.mockResolvedValue(page("root-a", [feature]));
+    api.queryLifecycleQualityQueue.mockResolvedValue({ features: [{ ...feature, qualityState: "unrecorded" }], total: 1 });
+    api.queryLifecycleQuality.mockResolvedValue(lifecycleQuality());
+    const panel = (request: { token: number; view: "quality"; qualityFeatureId?: string }) =>
+      <ProjectManagementPanel project={managementProject()} archived={false} onNotice={vi.fn()} viewRequest={request} />;
+    const view = render(panel({ token: 1, view: "quality", qualityFeatureId: "feature-a" }));
+
+    const main = within(within(screen.getByRole("region", { name: "研发管理" }))
+      .getByRole("tablist", { name: "研发管理视图" }));
+    await waitFor(() => expect(main.getByRole("tab", { name: "质量与验收" }).getAttribute("aria-selected")).toBe("true"));
+    // 只带功能 ID 也定位到该功能：后端按项目 + 功能读取质量详情。
+    await waitFor(() => expect(api.queryLifecycleQuality).toHaveBeenCalledWith("root-a", "feature-a"));
+    expect(await screen.findByRole("button", { name: "返回验收待办" })).toBeTruthy();
+
+    // 同一个质量页被「只看队列」的入口再次请求：清掉旧定位，回到待办列表。
+    view.rerender(panel({ token: 2, view: "quality" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "返回验收待办" })).toBeNull());
+    expect(await screen.findByRole("heading", { name: "质量与验收" })).toBeTruthy();
   });
 });

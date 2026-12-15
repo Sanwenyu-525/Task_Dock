@@ -8,7 +8,7 @@
 //! 42 次构建）不会被搬进界面；读取中显示「—」，失败显示原因与重试，不把未知当 0。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import type { ComponentType, CSSProperties } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -23,7 +23,6 @@ import {
   Info,
   Link2,
   ListChecks,
-  Loader2,
   PackageCheck,
   Plus,
   RefreshCw,
@@ -32,21 +31,24 @@ import { errorMessage } from "../../../lib/errors";
 import { projectHubGetProject } from "../../../lib/bridge";
 import type { ProjectHubSnapshot } from "../../../lib/contracts/models/project-hub";
 import { dwsBuildTrace, dwsGitRiskProbe, dwsTaskHandoff } from "./ipc";
+import { buildStatusTone, describeBuildStatus } from "./buildStatus";
 import type { DwsBuildTrace, DwsGitRisk, DwsTaskHandoff } from "./types";
 import type { DevPageProps } from "./pageProps";
+import Spinner from "../../../components/ui/Spinner";
+import LoadingState from "../../../components/ui/LoadingState";
 import {
   D1Card,
   D1Chip,
   D1Empty,
   D1Note,
   D1Stat,
-  buildLabel,
-  buildTone,
+  D1TableEmptyRow,
   formatDateTime,
   statusLabel,
   statusTone,
   verdictTone,
 } from "./ui";
+import { buildGroup, summarizeBuilds } from "./buildSummary";
 import { VERDICT_LABELS } from "./types";
 import "./d1.css";
 import "./overview.css";
@@ -81,6 +83,9 @@ export default function OverviewPanel({
   devError,
   refreshDev,
   switchModule,
+  onOpenManagementView,
+  onCreateItem,
+  onLinkDevProject,
   onNavigateWorkbench,
   onOpenDevWorkbench,
 }: DevPageProps) {
@@ -113,6 +118,8 @@ export default function OverviewPanel({
     const seq = ++seqRef.current;
     setData((prev) => ({
       ...prev,
+      risk: null,
+      trace: null,
       loadingRisk: true,
       loadingTrace: true,
       loadingPlan: true,
@@ -204,14 +211,14 @@ export default function OverviewPanel({
 
   const plan = data.plan?.project.id === projectId ? data.plan : null;
   const planPhases = plan?.phases ?? [];
-  const planTasksDone = plan?.tasks.filter((task) => task.status === "done").length ?? 0;
+  const planTasksDone = plan?.tasks.filter((task) => task.status === "completed").length ?? 0;
   const planDeliverablesAccepted =
     plan?.deliverables.filter((item) => item.status === "accepted" || item.acceptedAt).length ?? 0;
   const planNextPhase = useMemo(
     () =>
-      planPhases.find((phase) => phase.taskCount > phase.completedTaskCount) ??
-      planPhases[0] ??
-      null,
+      planPhases.find((phase) =>
+        phase.taskCount > phase.completedTaskCount || phase.featureCount > phase.completedFeatureCount,
+      ) ?? null,
     [planPhases],
   );
   const planLatestEvent = useMemo(() => {
@@ -225,47 +232,48 @@ export default function OverviewPanel({
     [items],
   );
 
-  const repo = data.risk?.repos[0] ?? null;
+  const repo = data.risk?.repos.find((entry) => entry.devProjectId === devProject?.id) ?? null;
   const git = repo?.git ?? null;
   const gitUsable = Boolean(repo?.exists && git?.status === "ok");
   const blockerRisks = data.risk?.risks.filter((r) => r.severity === "blocker").length ?? 0;
   const attentionRisks =
     data.risk?.risks.filter((r) => r.severity === "blocker" || r.severity === "high" || r.severity === "medium").length ?? 0;
 
-  const builds = data.trace?.builds ?? [];
-  const latestBuild = useMemo(() => {
-    const sorted = [...builds].sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""));
-    return sorted[0] ?? null;
-  }, [builds]);
-
-  /** 构建的人工验收结论只能来自验收记录：按 buildId → 关联 → 记录逐层取。 */
-  const buildVerdict = useCallback(
-    (buildId: string): string | null => {
-      const trace = data.trace;
-      if (!trace) return null;
-      const linked = trace.links.filter((l) => l.buildId === buildId && l.acceptanceRecordId);
-      if (linked.length === 0) return null;
-      const record = trace.acceptanceRecords.find((r) =>
-        linked.some((l) => l.acceptanceRecordId === r.id),
-      );
-      return record?.verdict ?? null;
-    },
-    [data.trace],
-  );
-
-  const pendingBuilds = builds.filter((b) => b.status === "success" && !buildVerdict(b.id)).length;
+  const summary = useMemo(() => summarizeBuilds(data.trace), [data.trace]);
+  const { builds, verdict: buildVerdict } = summary;
+  const latestBuild = builds[0];
+  const successes = builds.filter((build) => buildGroup(build) === "success");
+  const pendingBuilds = successes.filter((build) => !buildVerdict(build)).length;
+  const notPassed = successes.filter((build) => buildVerdict(build) && buildVerdict(build) !== "pass").length;
+  const incomplete = summary.partial || summary.ledgerPartial || summary.unresolved.size > 0;
   const openItems = items.filter((it) => it.status === "todo" || it.status === "doing" || it.status === "blocked").length;
 
   const nextSteps: Array<{
     id: string;
     tone: "warning" | "danger" | "brand";
-    icon: typeof AlertTriangle;
+    icon: ComponentType<{ size?: number }>;
     title: string;
     sub: string;
     go: () => void;
   }> = [];
 
-  if (data.errorRisk) {
+  if (devStatus === "error" || devStatus === "missing") {
+    nextSteps.push({
+      id: "repo-error", tone: "warning", icon: AlertTriangle,
+      title: devStatus === "missing" ? "关联的开发项目已不存在" : "开发项目读取失败",
+      sub: devError ?? "重新读取开发项目", go: () => void refreshDev(),
+    });
+  } else if (devStatus === "loading" || (devStatus === "idle" && project.devProjectId) || data.loadingRisk) {
+    nextSteps.push({
+      id: "risk-loading", tone: "brand", icon: Spinner, title: "正在读取仓库状态",
+      sub: "查看仓库与风险", go: () => switchModule("git"),
+    });
+  } else if (!devProject) {
+    nextSteps.push({
+      id: "repo-missing", tone: "brand", icon: FolderGit2, title: "关联开发仓库",
+      sub: "关联后可检查 Git 风险", go: onLinkDevProject ?? (() => switchModule("settings")),
+    });
+  } else if (data.errorRisk) {
     nextSteps.push({
       id: "risk-error",
       tone: "warning",
@@ -292,6 +300,17 @@ export default function OverviewPanel({
       sub: git?.dirtyCount ? `工作区仍有 ${git.dirtyCount} 处未提交改动` : "风险来自只读探测，不做自动修改",
       go: () => switchModule("git"),
     });
+  } else if (!gitUsable || data.risk?.repos.some((entry) =>
+    !entry.exists || entry.git.status !== "ok" || !entry.changedFilesKnown || entry.truncated || entry.git.dirtyCount == null)) {
+    nextSteps.push({
+      id: "risk-unknown", tone: "warning", icon: AlertTriangle, title: "仓库状态未完整读取",
+      sub: "查看探测结果和原因", go: () => switchModule("git"),
+    });
+  } else if (data.risk?.risks.length || data.risk?.repos.some((entry) => entry.git.dirtyCount)) {
+    nextSteps.push({
+      id: "risk-review", tone: "brand", icon: FileDiff, title: "核对仓库变更",
+      sub: git?.dirtyCount ? `工作区有 ${git.dirtyCount} 处改动` : "查看仓库提示", go: () => switchModule("git"),
+    });
   } else {
     nextSteps.push({
       id: "risk-clean",
@@ -303,21 +322,33 @@ export default function OverviewPanel({
     });
   }
 
+  const acceptanceTitle = () => {
+    if (data.errorTrace) return "构建台账读取失败";
+    if (data.loadingTrace || !data.trace) return "正在读取构建台账";
+    if (!data.trace.ledgerAvailable) return "构建台账不可用";
+    if (incomplete) return "核对构建与验收数据";
+    if (!builds.length) return "暂无构建记录";
+    if (!successes.length) return "暂无已确认成功的构建";
+    if (pendingBuilds) return `复核 ${pendingBuilds} 个待人工验收构建`;
+    if (notPassed) return `复核 ${notPassed} 个验收未通过或待核实的构建`;
+    return `${successes.length} 个成功构建已通过人工验收`;
+  };
   nextSteps.push({
     id: "acceptance",
-    tone: pendingBuilds > 0 ? "danger" : "brand",
+    tone: data.errorTrace || pendingBuilds || notPassed || incomplete ? "warning" : "brand",
     icon: PackageCheck,
-    title: pendingBuilds > 0 ? `复核 ${pendingBuilds} 个待人工验收构建` : "构建台账已全部登记验收",
-    sub: pendingBuilds > 0 ? "核对构建台账与验收记录的一致性" : "台账只读，验收结论来自人工记录",
-    go: () => switchModule("builds"),
+    title: acceptanceTitle(),
+    sub: data.errorTrace ? "重新读取构建与验收数据" : incomplete ? "部分台账或验收记录无法完整核对" : "查看构建历史和关联的人工验收记录",
+    go: data.errorTrace ? () => void load() : () => switchModule("builds"),
   });
 
   nextSteps.push({
     id: "items",
     tone: "brand",
     icon: ListChecks,
-    title: openItems > 0 ? `推进 ${openItems} 项未收口事项` : "开发事项已全部收口",
-    sub: openItems > 0 ? "看板按状态分栏，可直接切换状态" : "可在「开发事项」继续新建",
+    title: !statsReady ? "查看开发事项" : !items.length ? "暂无开发事项" :
+      openItems > 0 ? `推进 ${openItems} 项未收口事项` : "开发事项已全部收口",
+    sub: openItems > 0 ? "看板按状态分栏，可直接切换状态" : "查看事项看板",
     go: () => switchModule("items"),
   });
 
@@ -345,11 +376,11 @@ export default function OverviewPanel({
         </D1Note>
       ) : null}
 
-      <div className="d1-overview-grid" aria-label="开发统计">
-        <D1Stat icon={ClipboardList} tone="brand" label="开发事项" value={value(items.length)} />
-        <D1Stat icon={Clock} tone="info" label="进行中" value={value(doing)} />
-        <D1Stat icon={CheckCircle2} tone="success" label="已完成" value={value(done)} />
-        <D1Stat icon={Link2} tone="info" label="关联任务" value={value(links.length)} />
+      <div className="d1-overview-stats" role="group" aria-label="开发统计">
+        <D1Stat size="sm" icon={ClipboardList} tone="brand" label="开发事项" value={value(items.length)} />
+        <D1Stat size="sm" icon={Clock} tone="info" label="进行中" value={value(doing)} />
+        <D1Stat size="sm" icon={CheckCircle2} tone="success" label="已完成" value={value(done)} />
+        <D1Stat size="sm" icon={Link2} tone="info" label="关联任务" value={value(links.length)} />
       </div>
 
       <div className="d1-overview-grid">
@@ -358,9 +389,18 @@ export default function OverviewPanel({
             title="研发计划"
             ariaLabel="研发计划快照"
             actions={<D1Chip tone="neutral" plain size="sm">Project Hub 只读快照</D1Chip>}
+            footer={onOpenManagementView ? (
+              <div className="d1-flow-links" role="group" aria-label="研发管理流程入口">
+                <span className="d1-flow-label">继续研发流程</span>
+                <button type="button" className="d1-card-link" onClick={() => onOpenManagementView("plan")}>目标与计划</button>
+                <button type="button" className="d1-card-link" onClick={() => onOpenManagementView("workItems")}>工作项</button>
+                <button type="button" className="d1-card-link" onClick={() => onOpenManagementView("quality")}>质量与验收</button>
+                <button type="button" className="d1-card-link" onClick={() => onOpenManagementView("releases")}>版本与发布</button>
+              </div>
+            ) : undefined}
           >
             {data.loadingPlan ? (
-              <div className="d1-table-empty"><Loader2 size={12} /> 正在读取项目计划…</div>
+              <LoadingState density="inline" title="正在读取项目计划…" />
             ) : data.errorPlan ? (
               <D1Empty
                 actions={
@@ -377,7 +417,7 @@ export default function OverviewPanel({
               <D1Empty>当前项目没有活动计划。到项目中枢选定当前计划后，这里才展示阶段、任务与交付物。</D1Empty>
             ) : (
               <>
-                <div className="d1-fields">
+                <div className="d1-fields d1-overview-plan-fields">
                   <div className="d1-field">
                     <span className="d1-field-label"><ListChecks size={14} /> 当前计划</span>
                     <span className="d1-field-value">{plan.project.name}</span>
@@ -387,7 +427,7 @@ export default function OverviewPanel({
                     <span className="d1-field-value">{plan.phases.length} 个</span>
                   </div>
                   <div className="d1-field">
-                    <span className="d1-field-label"><ClipboardList size={14} /> 计划任务</span>
+                    <span className="d1-field-label"><ClipboardList size={14} /> 项目任务</span>
                     <span className="d1-field-value">{planTasksDone} / {plan.tasks.length} 完成</span>
                   </div>
                   <div className="d1-field">
@@ -432,7 +472,7 @@ export default function OverviewPanel({
                   type="button"
                   className="d1-btn"
                   data-variant="primary"
-                  onClick={() => switchModule("items")}
+                  onClick={onCreateItem ?? (() => switchModule("items"))}
                   disabled={archived}
                   data-tip={archived ? "项目已归档，恢复后可新建事项" : undefined}
                 >
@@ -446,21 +486,19 @@ export default function OverviewPanel({
           >
             <div className="d1-table d1-overview-items" role="table" aria-label="最近开发事项列表">
               <div className="d1-table-head" role="row">
-                <span>事项标题</span>
-                <span>阶段</span>
-                <span>状态 / 更新时间</span>
+                <span role="columnheader">事项标题</span>
+                <span role="columnheader">阶段</span>
+                <span role="columnheader">状态 / 更新时间</span>
               </div>
               {loadStatus === "loading" && !items.length ? (
-                <div className="d1-table-empty">
-                  <Loader2 size={12} /> 正在加载开发事项…
-                </div>
+                <LoadingState density="inline" title="正在加载开发事项…" />
               ) : loadStatus === "error" && !items.length ? (
                 // 读取失败且没有任何缓存：说清原因，绝不退化成「空集合」。
                 <div className="d1-table-empty">
                   开发事项读取失败{loadError ? `：${loadError}` : ""}
                 </div>
               ) : recentItems.length === 0 ? (
-                <div className="d1-table-empty">还没有开发事项；从「新建开发事项」开始记录这一步要做的事。</div>
+                <D1TableEmptyRow columns={3}>还没有开发事项；从「新建开发事项」开始记录这一步要做的事。</D1TableEmptyRow>
               ) : (
                 recentItems.map((item) => (
                   <div
@@ -489,7 +527,7 @@ export default function OverviewPanel({
           </D1Card>
         </div>
 
-        <div>
+        <div className="d1-overview-paired">
           <D1Card
             title="仓库概览"
             ariaLabel="仓库概览"
@@ -499,17 +537,19 @@ export default function OverviewPanel({
               </button>
             }
           >
-            {!devProject ? (
+            {devStatus === "loading" || (devStatus === "idle" && project.devProjectId) ? (
+              <D1Empty>正在读取开发项目…</D1Empty>
+            ) : !devProject && devStatus !== "missing" && devStatus !== "error" ? (
               <D1Empty
                 actions={
-                  <button type="button" className="d1-btn" data-size="sm" onClick={() => switchModule("settings")}>
+                  <button type="button" className="d1-btn" data-size="sm" onClick={onLinkDevProject ?? (() => switchModule("settings"))}>
                     去设置关联仓库
                   </button>
                 }
               >
                 未关联开发仓库。关联后这里展示分支、HEAD、改动与风险。
               </D1Empty>
-            ) : devStatus === "missing" || devStatus === "error" ? (
+            ) : !devProject || devStatus === "missing" || devStatus === "error" ? (
               <D1Empty
                 actions={
                   <button type="button" className="d1-btn" data-size="sm" onClick={() => void refreshDev()}>
@@ -558,7 +598,7 @@ export default function OverviewPanel({
                 <div className="d1-field">
                   <span className="d1-field-label"><AlertTriangle size={14} /> 风险项</span>
                   <span className="d1-field-value">
-                    {data.risk ? `${data.risk.risks.length} 项（阻断 ${blockerRisks} / 待处理 ${attentionRisks}）` : "读取中…"}
+                    {data.risk && gitUsable && repo?.changedFilesKnown ? `${data.risk.risks.length} 项（阻断 ${blockerRisks} / 待处理 ${attentionRisks}）` : data.loadingRisk ? "读取中…" : "未完整读取"}
                   </span>
                 </div>
                 {devProbe?.isWorktree ? (
@@ -572,7 +612,7 @@ export default function OverviewPanel({
           </D1Card>
         </div>
 
-        <div>
+        <div className="d1-overview-paired">
           <D1Card title="下一步" ariaLabel="下一步">
             <div>
               {nextSteps.map((step) => {
@@ -620,9 +660,7 @@ export default function OverviewPanel({
             }
           >
             {loadStatus === "loading" && !links.length ? (
-              <div className="d1-table-empty">
-                <Loader2 size={12} /> 正在加载关联任务…
-              </div>
+              <LoadingState density="inline" title="正在加载关联任务…" />
             ) : loadStatus === "error" && !links.length ? (
               // 关联任务未知 ≠ 没有关联：失败时给原因，避免误导成空集合。
               <D1Empty>关联任务读取失败{loadError ? `：${loadError}` : ""}</D1Empty>
@@ -641,9 +679,7 @@ export default function OverviewPanel({
                 接续记录读取失败：{data.errorHandoff}（任务「{links[0]?.title}」）
               </D1Empty>
             ) : data.loadingHandoff && !data.handoff ? (
-              <div className="d1-table-empty">
-                <Loader2 size={12} /> 正在读取接续记录…
-              </div>
+              <LoadingState density="inline" title="正在读取接续记录…" />
             ) : data.handoff ? (
               <div className="d1-table" role="table" aria-label="Agent 接续摘要">
                 <div className="d1-table-head" role="row" style={{ "--d1-cols": "minmax(0,1fr) 96px 96px 110px" } as CSSProperties}>
@@ -686,13 +722,18 @@ export default function OverviewPanel({
                 查看构建与验收 <ChevronRight size={13} />
               </button>
             }
+            footer={onOpenManagementView ? (
+              <div className="d1-flow-links" role="group" aria-label="构建完成后的后续入口">
+                <span className="d1-flow-label">构建完成后</span>
+                <button type="button" className="d1-card-link" onClick={() => onOpenManagementView("quality")}>核对功能验收</button>
+                <button type="button" className="d1-card-link" onClick={() => onOpenManagementView("releases")}>登记版本发布</button>
+              </div>
+            ) : undefined}
           >
             {data.errorTrace ? (
               <D1Empty>构建台账读取失败：{data.errorTrace}</D1Empty>
             ) : data.loadingTrace && !data.trace ? (
-              <div className="d1-table-empty">
-                <Loader2 size={12} /> 正在解析集成台账…
-              </div>
+              <LoadingState density="inline" title="正在解析集成台账…" />
             ) : !data.trace?.ledgerAvailable ? (
               <D1Empty
                 actions={
@@ -712,11 +753,11 @@ export default function OverviewPanel({
                   <span>来源仓库</span>
                   <span>人工验收</span>
                 </div>
-                {[...builds]
-                  .sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""))
+                {builds
                   .slice(0, 3)
                   .map((build) => {
-                    const verdict = buildVerdict(build.id);
+                    const verdict = buildVerdict(build);
+                    const status = describeBuildStatus(build.status, build.exitCode);
                     return (
                       <div
                         key={`${build.repoRoot}:${build.id}`}
@@ -726,13 +767,13 @@ export default function OverviewPanel({
                       >
                         <span className="d1-cell" data-mono="true" title={build.id}>{build.id}</span>
                         <span className="d1-cell">
-                          <D1Chip tone={buildTone(build.status)} size="sm">{buildLabel(build.status)}</D1Chip>
+                          <D1Chip tone={buildStatusTone(status)} size="sm" title={status.hint ?? undefined}>{status.label}</D1Chip>
                         </span>
                         <span className="d1-cell" data-mono="true">{build.exitCode ?? "—"}</span>
                         <span className="d1-cell" data-muted="true" title={build.repoName}>{build.repoName}</span>
                         <span className="d1-cell">
                           <D1Chip tone={verdictTone(verdict)} size="sm">
-                            {verdict ? VERDICT_LABELS[verdict] ?? verdict : "待验收"}
+                            {summary.acceptanceLabel(build)}
                           </D1Chip>
                         </span>
                       </div>

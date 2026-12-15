@@ -214,10 +214,31 @@ pub fn dws_git_risk_probe_impl(
         return Err(AppError::Validation("project_id 不能为空".into()));
     }
 
-    let (archived, bases) = db.with_read(|conn| {
+    let (archived, linked, fallback) = db.with_read(|conn| {
         let (_, status) = ensure_development_project(conn, project_id, false)?;
-        Ok((status != "active", dev_project_bases(conn, project_id)?))
+        let linked = dev_project_bases(conn, project_id)?;
+        let fallback = if linked.is_empty() {
+            Some(conn.query_row(
+                "SELECT name, root_path FROM workspace_projects WHERE id = ?1",
+                params![project_id],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+            )?)
+        } else {
+            None
+        };
+        Ok((status != "active", linked, fallback))
     })?;
+    // This ephemeral repository has no development-project ID and is not an association.
+    let mut bases: Vec<_> = linked
+        .into_iter()
+        .map(|repo| (Some(repo.dev_project_id), repo.name, repo.root_path, None))
+        .collect();
+    if let Some((name, root_path)) = fallback {
+        let root_path = root_path.trim();
+        if let Some(probe) = git::probe_detailed_exact(root_path, CHANGED_FILE_CAP) {
+            bases.push((None, name, root_path.to_string(), Some(probe)));
+        }
+    }
 
     // 显式台账目录只作用于本次调用；无效则忽略（记录原因，绝不回退读别的项目台账）。
     let explicit_dir = trim_optional(ledger_dir).and_then(|d| normalize_explicit_ledger(&d).ok());
@@ -226,7 +247,7 @@ pub fn dws_git_risk_probe_impl(
     let mut repos: Vec<DwsRepoRisk> = Vec::new();
     let mut aggregated: Vec<DwsRiskFlag> = Vec::new();
 
-    for repo in &bases {
+    for (dev_project_id, name, root_path, automatic_probe) in bases {
         let mut risks: Vec<DwsRiskFlag> = Vec::new();
         let mut changed_files: Vec<DwsChangedFile> = Vec::new();
         let mut truncated = false;
@@ -242,7 +263,7 @@ pub fn dws_git_risk_probe_impl(
             probed_at: now_iso(),
         };
 
-        let exists = !repo.root_path.is_empty() && Path::new(&repo.root_path).is_dir();
+        let exists = !root_path.is_empty() && Path::new(&root_path).is_dir();
         if !exists {
             risks.push(DwsRiskFlag::new(
                 "warn",
@@ -253,7 +274,8 @@ pub fn dws_git_risk_probe_impl(
         } else {
             // 一次探测同时得到 Git 摘要与改动条目：不再重复执行 `git status`，
             // 也避免两次读取之间工作树已变化导致「计数与清单不一致」。
-            let probe = git::probe_detailed(&repo.root_path, CHANGED_FILE_CAP);
+            let probe = automatic_probe
+                .unwrap_or_else(|| git::probe_detailed(&root_path, CHANGED_FILE_CAP));
             info = probe.info;
             truncated = probe.status_truncated;
             let info = &info;
@@ -318,8 +340,8 @@ pub fn dws_git_risk_probe_impl(
                     ));
                 }
                 None => {
-                    changed_files_known = true;
                     if let Some(entries) = &probe.status_entries {
+                        changed_files_known = true;
                         for e in entries {
                             changed_files.push(DwsChangedFile {
                                 path: e.path.clone(),
@@ -333,17 +355,22 @@ pub fn dws_git_risk_probe_impl(
 
             // 跨任务重叠的对照范围**只限本仓库自己的台账**：多仓库项目里，
             // 绝不能拿 A 项目的任务声明去判定 B 项目的改动是否重叠。
-            let ledger_tasks = match ledger_for_repo(&repo.root_path, explicit_dir.as_deref()).dir {
-                Some(dir) => {
+            let ledger_tasks = dev_project_id
+                .as_ref()
+                .and_then(|id| {
+                    ledger_for_repo(&root_path, explicit_dir.as_deref())
+                        .dir
+                        .map(|dir| (id, dir))
+                })
+                .map(|(id, dir)| {
                     let owner = LedgerOwner {
-                        dev_project_id: Some(repo.dev_project_id.clone()),
-                        name: repo.name.clone(),
-                        root: repo.root_path.clone(),
+                        dev_project_id: Some(id.clone()),
+                        name: name.clone(),
+                        root: root_path.clone(),
                     };
                     parse_ledger_tasks(&dir, &owner, &mut ledger_budget).0
-                }
-                None => Vec::new(),
-            };
+                })
+                .unwrap_or_default();
 
             // 公共文件触碰风险。
             let public_touched: Vec<String> = changed_files
@@ -419,9 +446,9 @@ pub fn dws_git_risk_probe_impl(
 
         aggregated.extend(risks.iter().cloned());
         repos.push(DwsRepoRisk {
-            dev_project_id: Some(repo.dev_project_id.clone()),
-            name: repo.name.clone(),
-            root_path: repo.root_path.clone(),
+            dev_project_id,
+            name,
+            root_path,
             exists,
             git: info.clone(),
             changed_files,

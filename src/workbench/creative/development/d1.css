@@ -9,11 +9,13 @@
  * 任务关联 / 设置。
  */
 
+/* 局部尺寸变量一律引用全局 Token：间距 --space-*、圆角 --radius-*，
+   页面层不再自带一套与设计系统平行的数值。 */
 .wb-project.wb-project-dev {
-  --d1-gap: 16px;
-  --d1-gap-sm: 12px;
-  --d1-radius: 14px;
-  --d1-radius-sm: 10px;
+  --d1-gap: var(--space-4);
+  --d1-gap-sm: var(--space-3);
+  --d1-radius: var(--radius-xl);
+  --d1-radius-sm: var(--radius-md);
   --d1-border: var(--color-border-subtle);
   --d1-surface: var(--color-bg-surface);
   --d1-surface-soft: var(--color-bg-surface-secondary);
@@ -89,6 +91,8 @@
 .wb-project-dev .wb-page-header {
   gap: var(--space-4);
   padding: var(--space-1) 2px 2px;
+  /* 操作按钮与标题行顶对齐：页头变高后仍停在第一行，不随整体垂直居中漂移。 */
+  align-items: flex-start;
 }
 
 .wb-project-dev .wb-ph-icon {
@@ -108,10 +112,8 @@
   height: 26px;
 }
 
+/* 标题沿用全局页头字号（--font-size-page-title 24px），不再单独写小一号。 */
 .wb-project-dev .wb-ph-title {
-  font-size: 23px;
-  line-height: 1.25;
-  font-weight: 700;
   letter-spacing: -0.015em;
 }
 
@@ -120,33 +122,29 @@
 }
 
 .wb-project-dev .wb-ph-sub {
-  font-size: 13.5px;
+  font-size: var(--font-size-body);
   color: var(--d1-secondary);
   margin-top: var(--space-1-5);
 }
 
-/* 目标 / 工作目录：竖线分隔，目录用文件夹图标收口。 */
+/* 目标 / 工作目录：目标最多两行（完整内容仍可悬停查看），目录单独一行，
+   不再用竖线把两段信息挤在同一行里互相截断。 */
 .d1-hero-meta {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
   min-width: 0;
 }
 
 .d1-hero-goal {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
   max-width: 100%;
-}
-
-.d1-hero-split {
-  width: 1px;
-  height: 14px;
-  background: var(--color-border-default);
-  flex: 0 0 auto;
 }
 
 .d1-hero-path {
@@ -162,7 +160,16 @@
   flex: 0 0 auto;
 }
 
+button.d1-hero-path {
+  min-block-size: var(--space-6);
+  max-inline-size: 100%;
+  padding: 0 var(--space-1);
+  margin-inline-start: calc(-1 * var(--space-1));
+  border-width: 0;
+}
+
 .d1-hero-path-text {
+  min-inline-size: 0;
   font-family: var(--font-mono, ui-monospace, "Cascadia Mono", Consolas, monospace);
   font-size: var(--font-size-12-5);
   max-width: 420px;
@@ -173,9 +180,21 @@
 
 /* ── 一级模块导航行留白 ─────────────────────────────────────── */
 .wb-project-dev .ws-tabs {
-  padding: 2px 0 var(--space-1-5);
+  flex-wrap: nowrap;
+  padding-block: 0;
+  margin-block-end: var(--space-2);
   background: transparent;
 }
+.wb-project-dev .ws-tabs > .section-nav {
+  --horizontal-tab-hover-end-radius: calc(var(--radius-control) - 2px);
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+.wb-project-dev .ws-tabs > .section-nav > .section-nav-item {
+  gap: var(--space-1);
+  padding-inline: var(--space-1-5);
+}
+.wb-project-dev .ws-tabs-spacer { min-inline-size: 0; }
 
 /* ── 页面骨架 ───────────────────────────────────────────────── */
 .d1-page {
@@ -184,6 +203,11 @@
   gap: var(--d1-gap);
   min-width: 0;
   padding-bottom: var(--space-2);
+}
+
+/* 页面占满内容列的剩余高度：内容不足一屏时不再在窗口下方留出大块空白。 */
+.wb-project-dev .d1-page {
+  flex: 1 1 auto;
 }
 
 .d1-cols {
@@ -219,7 +243,7 @@
   background: var(--d1-surface);
   border: 1px solid var(--d1-border);
   border-radius: var(--d1-radius);
-  padding: 18px var(--space-5);
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-3-5);
@@ -243,8 +267,9 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: 17px;
-  font-weight: 700;
+  font-size: var(--font-size-section-title);
+  line-height: var(--line-height-section-title);
+  font-weight: var(--font-weight-section-title);
   letter-spacing: -0.01em;
   color: var(--d1-strong);
   min-width: 0;
@@ -296,11 +321,27 @@
   background: var(--d1-surface);
   border: 1px solid var(--d1-border);
   border-radius: var(--d1-radius);
-  padding: var(--space-4) 18px;
+  padding: var(--space-4) var(--space-5);
   display: flex;
   align-items: center;
   gap: var(--space-4);
   min-width: 0;
+}
+
+/* 可点击的指标卡（按状态筛选）：按钮语义不改变卡片外观，只补交互态。 */
+button.d1-stat {
+  appearance: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+button.d1-stat:hover { border-color: var(--color-border-default); }
+button.d1-stat:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--d1-ring); }
+button.d1-stat[aria-pressed="true"] {
+  border-color: var(--d1-tone);
+  box-shadow: 0 0 0 1px var(--d1-tone) inset;
 }
 
 .d1-stat-icon {
@@ -349,7 +390,7 @@
   color: var(--d1-tone-text);
   background: var(--d1-tone-soft);
   border-radius: var(--radius-pill);
-  padding: 1px 7px;
+  padding: 1px var(--space-2);
   align-self: flex-start;
 }
 
@@ -357,9 +398,9 @@
 .d1-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-1);
   border-radius: var(--radius-pill);
-  padding: 2px 9px;
+  padding: 2px var(--space-2-5);
   font-size: var(--font-size-caption);
   line-height: 1.7;
   background: var(--d1-tone-soft);
@@ -392,7 +433,7 @@
   font-weight: 600;
   letter-spacing: 0.01em;
   border-radius: var(--radius-xs);
-  padding: 1px 7px;
+  padding: 1px var(--space-2);
   background: color-mix(in srgb, var(--color-brand) 9%, var(--color-bg-surface));
   color: var(--color-brand);
   white-space: nowrap;
@@ -462,7 +503,18 @@
 
 .d1-btn[data-variant="soft"]:hover:not(:disabled) { background: color-mix(in srgb, var(--color-brand) 16%, var(--color-bg-surface)); }
 
-.d1-btn[data-size="sm"] { height: 28px; padding: 0 9px; font-size: var(--font-size-12-5); }
+/* 破坏性操作（删除等）统一走 danger 变体，页面不再用内联颜色临时染红。 */
+.d1-btn[data-variant="danger"] {
+  color: var(--color-error);
+  border-color: color-mix(in srgb, var(--color-error) 40%, transparent);
+}
+
+.d1-btn[data-variant="danger"]:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+  border-color: var(--color-error);
+}
+
+.d1-btn[data-size="sm"] { height: 28px; padding: 0 var(--space-2-5); font-size: var(--font-size-12-5); }
 .d1-btn[data-size="lg"] { height: 34px; padding: 0 var(--space-3-5); }
 
 .d1-icon-btn {
@@ -513,9 +565,9 @@
 
 .d1-table-row {
   min-height: 48px;
-  padding: 7px var(--space-3-5);
+  padding: var(--space-2) var(--space-3-5);
   border-bottom: 1px solid var(--color-border-subtle);
-  font-size: 13.5px;
+  font-size: var(--font-size-body);
   color: var(--d1-strong);
 }
 
@@ -540,7 +592,7 @@
 .d1-cell[data-align="center"] { text-align: center; }
 
 .d1-table-empty {
-  padding: 18px var(--space-3-5);
+  padding: var(--space-5) var(--space-3-5);
   font-size: var(--font-size-secondary);
   color: var(--d1-muted);
 }
@@ -568,13 +620,13 @@
 .d1-board-col-head {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 2px 2px var(--space-1);
+  gap: var(--space-1-5);
+  padding: 0 0 var(--space-1);
   min-width: 0;
 }
 
 .d1-board-col-title {
-  font-size: 13.5px;
+  font-size: var(--font-size-body);
   font-weight: 600;
   color: var(--d1-strong);
   white-space: nowrap;
@@ -618,7 +670,7 @@
   align-items: baseline;
   gap: var(--space-1-5);
   min-width: 0;
-  font-size: 13.5px;
+  font-size: var(--font-size-body);
   font-weight: 600;
   color: var(--d1-strong);
   line-height: 1.4;
@@ -635,7 +687,7 @@
 .d1-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: var(--space-1);
 }
 
 .d1-task-card-foot {
@@ -650,7 +702,7 @@
 .d1-task-card-meta {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -697,7 +749,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);
-  height: 30px;
+  /* 与同排 .d1-btn 同高（32px），工具栏里不再出现两种按钮高度。 */
+  height: 32px;
   padding: 0 var(--space-3);
   border-radius: var(--radius-control);
   border: 1px solid transparent;
@@ -751,10 +804,14 @@
 
 .d1-filterbar .d1-search { flex: 1 1 220px; min-width: 160px; }
 
+/* 筛选行控件等高：搜索框 / 下拉 / 图标按钮统一 32px。 */
+.d1-filterbar .ui-select-trigger { min-height: 32px; padding-block: 0; }
+.d1-filterbar .d1-icon-btn { width: 32px; height: 32px; }
+
 .d1-search {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-1-5);
   height: 32px;
   padding: 0 var(--space-2-5);
   border-radius: var(--radius-control);
@@ -762,6 +819,8 @@
   background: var(--d1-surface-soft);
   min-width: 0;
 }
+
+.d1-search:not(input):focus-within { border-color: var(--color-border-focus); }
 
 .d1-search svg { color: var(--d1-muted); flex: 0 0 auto; }
 
@@ -797,7 +856,7 @@
   background: var(--d1-surface);
   border: 1px solid var(--d1-border);
   border-radius: var(--d1-radius);
-  padding: 18px var(--space-5);
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-3-5);
@@ -812,7 +871,7 @@
 .d1-drawer-head .d1-drawer-close { margin-left: auto; }
 
 .d1-drawer-title {
-  font-size: 20px;
+  font-size: var(--font-size-section-title);
   font-weight: 700;
   line-height: 1.35;
   letter-spacing: -0.015em;
@@ -872,7 +931,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: 14.5px;
+  font-size: var(--font-size-card-title);
   font-weight: 600;
   color: var(--d1-strong);
 }
@@ -927,32 +986,6 @@
 
 .d1-check svg { width: 10px; height: 10px; }
 
-.d1-drawer-tabs {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  border-top: 1px solid var(--color-border-subtle);
-  padding-top: var(--space-2-5);
-  margin-top: auto;
-}
-
-.d1-drawer-tabs button {
-  appearance: none;
-  background: none;
-  border: none;
-  padding: 0 0 var(--space-1-5);
-  font-size: var(--font-size-secondary);
-  color: var(--d1-secondary);
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-}
-
-.d1-drawer-tabs button[data-active="true"] {
-  color: var(--color-brand);
-  border-bottom-color: var(--color-brand);
-  font-weight: 600;
-}
-
 /* ── 「下一步」行动行：图标方块 + 标题/说明 + 箭头 ─────────────── */
 .d1-next-row {
   appearance: none;
@@ -961,7 +994,7 @@
   grid-template-columns: 30px minmax(0, 1fr) 16px;
   align-items: center;
   gap: var(--space-2-5);
-  padding: 9px var(--space-1);
+  padding: var(--space-2-5) var(--space-1);
   border: none;
   border-bottom: 1px solid var(--color-border-subtle);
   background: transparent;
@@ -990,7 +1023,7 @@
   display: flex;
   align-items: flex-start;
   flex-wrap: wrap;
-  gap: 9px;
+  gap: var(--space-2-5);
   padding: var(--space-2-5) var(--space-3-5);
   border-radius: var(--d1-radius-sm);
   background: var(--d1-tone-soft);
@@ -1028,7 +1061,7 @@
   grid-template-columns: 120px minmax(0, 1fr) 74px;
   align-items: center;
   gap: var(--space-2-5);
-  padding: 5px 0;
+  padding: var(--space-1) 0;
   font-size: var(--font-size-12-5);
   color: var(--d1-secondary);
   min-width: 0;
@@ -1145,6 +1178,51 @@
 .d1-flag-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
 .d1-flag-title { color: var(--d1-strong); font-size: var(--font-size-secondary); line-height: 1.5; }
 .d1-flag-sub { color: var(--d1-muted); font-size: var(--font-size-caption); line-height: 1.55; }
+
+/* 可点击的清单行（风险清单等）：整行是按钮，沿用 .d1-flag 的行式排版，
+   页面不再用内联样式把 div 临时改成按钮外观。 */
+.d1-flag-btn {
+  appearance: none;
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--color-border-subtle);
+  text-align: left;
+  cursor: pointer;
+}
+
+.d1-flag-btn:last-child { border-bottom: none; }
+.d1-flag-btn:hover { background: var(--color-bg-hover); }
+.d1-flag-btn[aria-pressed="true"] { background: var(--color-bg-selected); }
+.d1-flag-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--d1-ring); }
+
+/* Windows 强制色模式会隐藏阴影，改用不改变尺寸的系统色描边。 */
+@media (forced-colors: active) {
+  button.d1-stat:focus-visible,
+  .d1-btn:focus-visible,
+  .d1-icon-btn:focus-visible,
+  .d1-task-card:focus-visible,
+  .d1-next-row:focus-visible,
+  .d1-flag-btn:focus-visible,
+  .d1-search:not(input):focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* 交接包正文：保留原始换行的长文本块，超出高度时在块内滚动。 */
+.d1-handoff-body {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--d1-radius-sm);
+  background: var(--color-bg-surface-secondary);
+  padding: var(--space-3) var(--space-3-5);
+  max-height: 260px;
+  overflow: auto;
+  font-size: var(--font-size-secondary);
+  line-height: 1.75;
+  white-space: pre-wrap;
+  color: var(--color-text-secondary);
+}
 
 .d1-sev {
   display: inline-flex;
@@ -1556,8 +1634,7 @@
     text-overflow: clip;
     white-space: normal;
   }
-  .wb-project-dev .d1-hero-split { display: none; }
-  .wb-project-dev .d1-hero-goal,
+  .wb-project-dev .d1-hero-goal { overflow-wrap: anywhere; }
   .wb-project-dev .d1-hero-path-text {
     overflow: visible;
     text-overflow: clip;
@@ -1723,7 +1800,7 @@
   align-items: start;
 }
 
-@media (max-width: 1199px) {
+@container ui-page (max-width: 1040px) {
   .wb-project-dev .ws-settings { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -1783,11 +1860,21 @@
 .d1-drawer-sub { font-size: var(--font-size-caption); color: var(--color-text-muted); }
 .d1-close-glyph { font-size: 16px; line-height: 1; }
 
-/* 任务关联页（对照 50d02ef6）：560px 半栏内五列收窄，标题列优先。 */
-.wb-project-dev .ws-task-table-head,
-.wb-project-dev .ws-task-table-row {
-  grid-template-columns: minmax(0, 1fr) 44px 68px 104px 84px;
-  gap: var(--space-2);
+/* 来源表有自己的列定义。半栏不足以容纳五列时，先让可关联任务移到下方。 */
+@container ui-page (max-width: 78rem) {
+  .wb-project-dev .ws-links-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container ui-page (min-width: 761px) {
+  .wb-project-dev .ws-links-grid :is(.ws-task-table-head, .ws-task-table-row) {
+    grid-template-columns: minmax(0, 1fr) 3rem 4.25rem 7rem 5.75rem;
+    gap: var(--space-2);
+  }
+}
+
+.wb-project-dev .ws-task-name > span:last-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .wb-project-dev .ws-task-card-head {
@@ -1821,6 +1908,7 @@
 .wb-project-dev .ws-task-status {
   display: inline-flex;
   align-items: center;
+  white-space: nowrap;
   padding: 1px var(--space-2);
   border-radius: var(--radius-pill);
   font-size: var(--font-size-caption);
@@ -1888,29 +1976,117 @@
   .wb-project-dev .ws-settings-security-row > :nth-child(3) { justify-self: start; }
 }
 
-/* 开发事项：五个泳道按看板实际宽度换行，详情打开也不会裁掉后半列。 */
+/* 紧凑指标条按实际内容宽度适配，避免两个工作页分别维护窗口断点。 */
+.d1-metrics-page { container: d1-metrics / inline-size; }
+
+.d1-metrics {
+  --d1-metric-cols: 4;
+  display: grid;
+  grid-template-columns: repeat(var(--d1-metric-cols), minmax(0, 1fr));
+  gap: var(--d1-gap);
+  min-inline-size: 0;
+}
+
+.d1-metrics[data-count="5"] { --d1-metric-cols: 5; }
+.d1-metrics .d1-stat-value { overflow-wrap: anywhere; }
+
+@container d1-metrics (max-width: 42rem) {
+  .d1-metrics[data-count="5"] { --d1-metric-cols: 3; }
+}
+
+@container d1-metrics (max-width: 36rem) {
+  .d1-metrics { --d1-metric-cols: 2; }
+}
+
+@container d1-metrics (max-width: 32rem) {
+  .d1-metrics[data-count="5"] { --d1-metric-cols: 2; }
+}
+
+@container d1-metrics (max-width: 20rem) {
+  .d1-metrics:is([data-count="4"], [data-count="5"]) { --d1-metric-cols: 1; }
+}
+
+/* 筛选条只保留控件表面，不再给整行套白底。 */
+.d1-filterbar.d1-items-filterbar {
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.d1-items-filterbar > .d1-search { background: var(--d1-surface); }
+
+/* 空表和有数据时共享列宽，窄窗只滚动表格本身。 */
+.d1-items-list-table { overflow-x: auto; }
+
+.d1-items-list-table > :is(.d1-table-head, .d1-table-row) { min-inline-size: 42rem; }
+
+.d1-empty-table-row {
+  align-items: stretch;
+  color: var(--d1-muted);
+  font-size: var(--font-size-secondary);
+}
+
+.d1-table > .d1-table-row.d1-empty-table-row {
+  border-block-end: 1px solid var(--color-border-subtle);
+  padding-block: 0;
+}
+
+.d1-empty-table-row > [role="cell"] {
+  display: flex;
+  align-items: center;
+  padding-block: var(--space-2);
+}
+
+.d1-empty-table-row > [role="cell"] + [role="cell"] {
+  padding-inline-start: var(--space-2);
+  border-inline-start: 1px solid var(--color-border-subtle);
+}
+
+/* 看板只随卡片增长到上限，详情、列头和添加按钮不进入列内滚动。 */
 .d1-items-split {
   display: flex;
   flex-wrap: wrap;
   gap: var(--d1-gap);
   min-inline-size: 0;
+  align-items: flex-start;
 }
 
 .d1-items-board-main {
   flex: 1 1 min(100%, 420px);
   min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .d1-items-split .d1-board {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   align-items: stretch;
-  overflow: visible;
 }
+
+/* 空看板换行后也共享紧凑行高；有数据时各行按自己的内容定高。 */
+.d1-items-split .d1-board:not(:has(.d1-task-card)) { grid-auto-rows: 1fr; }
+
+.d1-items-split .d1-board-add { margin-block-start: auto; }
+
+.d1-items-split .d1-board-cards {
+  max-block-size: 18rem;
+  overflow-y: auto;
+}
+
+.d1-items-split .d1-board-cards:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+.d1-items-split .d1-board-cards > .d1-task-card { flex: none; }
+.d1-items-split .d1-task-card:focus-visible { box-shadow: inset 0 0 0 2px var(--d1-ring); }
 
 .d1-items-split > .d1-drawer {
   inline-size: auto;
   flex: 0 1 clamp(280px, 36%, 380px);
   min-inline-size: 0;
+  align-self: flex-start;
 }
 
 .d1-items-split .d1-task-card-title > span[title] {
@@ -1924,5 +2100,10 @@
   .d1-items-split > .d1-drawer {
     flex-basis: auto;
     inline-size: 100%;
+  }
+  /* 详情栏落到看板下方后不再吸顶，避免滚动时盖住看板。 */
+  .d1-items-split > .d1-drawer {
+    position: static;
+    max-height: none;
   }
 }

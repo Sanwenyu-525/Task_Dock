@@ -8,7 +8,7 @@ export function readViewFilters(key: string, fallback: LifecycleFilters): Lifecy
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? "null") as Partial<LifecycleFilters> | null;
     if (!value || !["project", "current", "history"].includes(value.planScope ?? "")
-      || !["all", "requirement", "bug", "feature", "task", "collab_plan"].includes(value.type ?? "")
+      || !["all", "requirement", "bug", "feature", "task", "collab_plan", "triage"].includes(value.type ?? "")
       || typeof value.query !== "string" || [...value.query].length > 500
       || ![value.status, value.priority].every(filter => typeof filter === "string" && filter.length <= 100
         && (filter === "all" || /^(issue|feature|task|collab_plan):.+$/.test(filter)))) return fallback;

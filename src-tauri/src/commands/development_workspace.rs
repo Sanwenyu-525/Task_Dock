@@ -81,12 +81,14 @@ CREATE INDEX idx_dws_workspace_probes_project
 "#,
 );
 
+mod build_commit;
 mod gate;
 mod ledger;
 mod links;
 mod risk;
 mod types;
 
+pub use build_commit::*;
 pub use gate::*;
 pub use ledger::*;
 pub use links::*;
@@ -171,6 +173,26 @@ pub fn dws_build_trace(
     Ok(DwsTraceOut {
         trace: dws_build_trace_impl(&db, &project_id, ledger_dir)?,
     })
+}
+
+#[tauri::command]
+pub async fn dws_build_commit<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    dev_project_id: String,
+    build_id: String,
+    ledger_digest: String,
+) -> AppResult<DwsBuildCommit> {
+    if !matches!(window.label(), "main" | "workspace") {
+        return Err(AppError::Forbidden("请从开发工作空间核对构建提交".into()));
+    }
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        dws_build_commit_impl(&db, &project_id, &dev_project_id, &build_id, &ledger_digest)
+    })
+    .await
+    .map_err(|_| AppError::Unavailable("构建提交核对任务未完成".into()))?
 }
 
 #[tauri::command]

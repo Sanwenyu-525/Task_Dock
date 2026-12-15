@@ -17,7 +17,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardList, Pencil, Plus, ScrollText, ShieldAlert, X } from "lucide-react";
-import { Checkbox, Combobox, ConfirmDialog, Dialog } from "../ui";
+import { Checkbox, Combobox, ConfirmDialog, Dialog, InlineDisclosure } from "../ui";
 import {
   agentHistorySessions,
   devHandoffDelete,
@@ -154,6 +154,7 @@ export function revealDevHandoff(): void {
 export interface DevHandoffSectionProps {
   /** 显式任务上下文；省略时沿用 DevWorkbench 全局当前任务。null = 明确无任务。 */
   taskId?: string | null;
+  linkedTaskLabel?: string;
   /** 显式项目上下文；省略时沿用全局当前项目。 */
   projectId?: string | null;
   /** 开发仓库（dev_projects.id）；只用于项目背景预填，不改变保存归属。 */
@@ -162,6 +163,7 @@ export interface DevHandoffSectionProps {
 
 export default function DevHandoffSection({
   taskId: explicitTaskId,
+  linkedTaskLabel,
   projectId: explicitProjectId,
   devProjectId: explicitDevProjectId,
 }: DevHandoffSectionProps = {}) {
@@ -700,7 +702,7 @@ export default function DevHandoffSection({
         <span className="flex-spacer" />
         {dirty && <span className="badge subtle">{t("notes.save.unsavedBadge")}</span>}
         {taskId ? (
-          <span className="badge subtle">{t("devwork.handoff.linkedToTask")}</span>
+          <span className="badge subtle">{linkedTaskLabel ?? t("devwork.handoff.linkedToTask")}</span>
         ) : (
           <span className="badge subtle">{t("devwork.handoff.draftBadge")}</span>
         )}
@@ -781,7 +783,7 @@ export default function DevHandoffSection({
         </div>
       )}
 
-      <div className={`wb-handoff-body${editing ? " is-open" : " is-collapsed"}`}>
+      <div hidden={!editing} className={`wb-handoff-body${editing ? " is-open" : " is-collapsed"}`}>
       <p className="endpoint-hint">{t("devwork.handoff.hint")}</p>
 
       <label className="field">
@@ -877,8 +879,7 @@ export default function DevHandoffSection({
       </div>
 
       {/* 其余 8 节默认折叠：它们仍是完整模板的一部分，但不应把首屏卡片拉到一屏高。 */}
-      <details className="wb-handoff-more">
-        <summary>{t("devwork.handoff.moreSections")}</summary>
+      <InlineDisclosure className="wb-handoff-more" title={t("devwork.handoff.moreSections")}>
         <div className="wb-handoff-grid">
           {HANDOFF_SECTIONS.slice(4).map((s) => (
             <label className="field wb-handoff-field" key={s.key}>
@@ -892,7 +893,7 @@ export default function DevHandoffSection({
             </label>
           ))}
         </div>
-      </details>
+      </InlineDisclosure>
 
       {/* 资料选择（Round 2a）：仅有关联任务时显示；只选条目名，不带入正文。
           勾选结果在预览「项目背景」末尾实时生成追加块，不写回编辑态。 */}
@@ -1161,6 +1162,12 @@ export default function DevHandoffSection({
         title={<span className="ui-confirm-title is-danger">{t("appMgmt.leave.title")}</span>}
         footer={
           <>
+            <button type="button" className="btn" onClick={collapseKeepDraft}>
+              收起并保留草稿
+            </button>
+            <button type="button" className="btn danger" onClick={discardDraft}>
+              放弃修改
+            </button>
             <button
               type="button"
               className="btn"
@@ -1168,12 +1175,6 @@ export default function DevHandoffSection({
               onClick={() => setDirtyCloseOpen(false)}
             >
               {t("common.cancel")}
-            </button>
-            <button type="button" className="btn" onClick={collapseKeepDraft}>
-              收起并保留草稿
-            </button>
-            <button type="button" className="btn danger" onClick={discardDraft}>
-              放弃修改
             </button>
           </>
         }

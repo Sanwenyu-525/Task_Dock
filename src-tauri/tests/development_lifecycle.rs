@@ -8,16 +8,36 @@ use task_dock_lib::error::AppError;
 
 #[path = "development_lifecycle/actions.rs"]
 mod actions;
+#[path = "development_lifecycle/artifact_tests.rs"]
+mod artifact_tests;
 #[path = "development_lifecycle/backup.rs"]
 mod backup;
+#[path = "development_lifecycle/build_commit.rs"]
+mod build_commit;
+#[path = "development_lifecycle/build_reviews.rs"]
+mod build_reviews;
+#[path = "development_lifecycle/capability_gaps.rs"]
+mod capability_gaps;
 #[path = "development_lifecycle/delivery.rs"]
 mod delivery;
 #[path = "development_lifecycle/detail.rs"]
 mod detail;
 #[path = "development_lifecycle/evidence_detail.rs"]
 mod evidence_detail;
+#[path = "development_lifecycle/feature_design.rs"]
+mod feature_design;
+#[path = "development_lifecycle/feature_task_create.rs"]
+mod feature_task_create;
+#[path = "development_lifecycle/git_review.rs"]
+mod git_review;
+#[path = "development_lifecycle/intake.rs"]
+mod intake;
 #[path = "development_lifecycle/ipc.rs"]
 mod ipc;
+#[path = "development_lifecycle/item_operations.rs"]
+mod item_operations;
+#[path = "development_lifecycle/item_link.rs"]
+mod item_link;
 #[path = "development_lifecycle/queries.rs"]
 mod queries;
 #[path = "development_lifecycle/relations.rs"]
@@ -26,6 +46,10 @@ mod relations;
 mod release_candidates;
 #[path = "development_lifecycle/requirement_trace.rs"]
 mod requirement_trace;
+#[path = "development_lifecycle/task_execution.rs"]
+mod task_execution;
+#[path = "development_lifecycle/triage.rs"]
+mod triage;
 #[cfg(debug_assertions)]
 #[path = "development_lifecycle/upgrade.rs"]
 mod upgrade;

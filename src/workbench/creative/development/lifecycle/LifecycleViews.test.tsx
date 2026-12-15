@@ -42,6 +42,24 @@ function dragTransfer() {
 }
 
 describe("研发工作项视图", () => {
+  it("列表和看板给同名任务加相同编号，打开详情使用对应引用", () => {
+    const items = ["a", "b"].map(id => item({ title: "验收说明", displayKind: "task",
+      ref: { workspaceProjectId: "root-a", kind: "task", id, planningProjectId: null },
+      priority: { namespace: "task", raw: 2, label: "2" } }));
+    const props = { items, selectedRef: null, onSelect: vi.fn(), onOpen: vi.fn() };
+    const view = render(<LifecycleList {...props} />);
+    for (const element of [<LifecycleList {...props} />, <LifecycleBoard {...props} typeFilter="all" />]) {
+      view.rerender(element);
+      expect(screen.getAllByText("中")).toHaveLength(2);
+      for (const task of items) {
+        const label = `验收说明 · #${task.ref.id}`;
+        expect(screen.getByRole("button", { name: `选择任务：${label}` }).textContent).toBe(label);
+        fireEvent.click(screen.getByRole("button", { name: `打开详情：${label}` }));
+        expect(props.onOpen).toHaveBeenLastCalledWith(task.ref, expect.any(HTMLElement));
+      }
+    }
+  });
+
   it("同屏区分无关联、来源不可用与截断，优先露出有 Bug 的功能", () => {
     const requirement = (id: string): WorkItem => item({
       ref: { workspaceProjectId: "root-a", kind: "issue", id, planningProjectId: "plan-a" },
@@ -152,7 +170,7 @@ describe("研发工作项视图", () => {
     expect(within(table).getByRole("rowheader").querySelector("button")).toBeTruthy();
     expect(within(table).queryByRole("columnheader", { name: "负责人" })).toBeNull();
     expect(within(table).queryByRole("columnheader", { name: "目标日期" })).toBeNull();
-    expect(screen.getByText("十二月计划")).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "十二月计划" })).toBeTruthy();
   });
 
   it("同名异类工作项按类型化引用多选复制，保留独立的详情选择", async () => {
@@ -186,7 +204,7 @@ describe("研发工作项视图", () => {
     fireEvent.click(title);
     expect(onSelect).toHaveBeenCalledWith(value.ref, title);
     expect(onSelect).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByText("十二月计划"));
+    fireEvent.click(screen.getByRole("cell", { name: "十二月计划" }));
     expect(onSelect).toHaveBeenLastCalledWith(value.ref, title);
     fireEvent.keyDown(title, { key: "Enter" });
     expect(onOpen).toHaveBeenCalledWith(value.ref, title);
@@ -235,7 +253,12 @@ describe("研发工作项视图", () => {
     expect(empty.statusOptions.some((option) => option.value === "task:in_progress")).toBe(false);
     expect(empty.priorityOptions.some((option) => option.value === "issue:P3")).toBe(true);
     expect(empty.priorityOptions.some((option) => option.value === "feature:P3")).toBe(false);
-    expect(empty.priorityOptions.some((option) => option.value === "task:3")).toBe(true);
+    for (const [value, label] of ["紧急", "高", "中", "低"].entries()) {
+      expect(empty.priorityOptions).toContainEqual({ value: `task:${value}`, label: `${label}（任务）` });
+      expect(getLifecycleFilterOptions([], "task").priorityOptions).toContainEqual({
+        value: `task:${value}`, label,
+      });
+    }
     const unknown = item({ nativeStatus: { namespace: "feature", value: "future_status", label: "新状态" } });
     expect(getLifecycleFilterOptions([unknown], "feature").statusOptions)
       .toContainEqual({ value: "feature:future_status", label: "新状态" });

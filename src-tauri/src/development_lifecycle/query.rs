@@ -31,6 +31,17 @@ pub(super) fn list_items(
     request: &LifecycleRequest,
 ) -> AppResult<LifecyclePage> {
     let scope = scope::resolve(conn, request)?;
+    if request.type_filter.as_deref() == Some("triage") {
+        // 队列只能由真实 Issue 与重复关系确认；读取失败不得降级成空队列。
+        return read_page(
+            conn,
+            request,
+            &scope,
+            &sql::for_sources(&["issue"]),
+            &["issue"],
+            &[],
+        );
+    }
     match read_page(conn, request, &scope, sql::WORK_ITEMS, &sql::SOURCES, &[]) {
         Ok(page) => Ok(page),
         Err(original @ AppError::Db(_)) => {
@@ -134,7 +145,10 @@ fn read_page(
             },
         })
         .collect();
-    let type_filter = request.type_filter.as_deref().filter(|s| !s.is_empty());
+    let type_filter = request
+        .type_filter
+        .as_deref()
+        .filter(|s| !s.is_empty() && *s != "triage");
     let total = counts
         .iter()
         .filter(|count| type_filter.is_none_or(|kind| count.kind == kind))
@@ -247,9 +261,9 @@ fn read_page(
     })
 }
 
-pub(super) fn validate_filters(request: &LifecycleRequest) -> AppResult<()> {
+pub(super) fn validate_filters(request: &LifecycleRequest, allow_triage: bool) -> AppResult<()> {
     if let Some(kind) = request.type_filter.as_deref().filter(|s| !s.is_empty()) {
-        if !KINDS.contains(&kind) {
+        if !KINDS.contains(&kind) && !(allow_triage && kind == "triage") {
             return Err(AppError::Validation("不支持的工作项类型".into()));
         }
     }
@@ -271,8 +285,14 @@ pub(super) fn validate_filters(request: &LifecycleRequest) -> AppResult<()> {
 }
 
 fn filters(request: &LifecycleRequest, mut values: Vec<Value>) -> AppResult<(String, Vec<Value>)> {
-    validate_filters(request)?;
+    validate_filters(request, true)?;
     let mut where_sql = "1=1".to_string();
+    if request.type_filter.as_deref() == Some("triage") {
+        where_sql.push_str(&format!(
+            " AND kind='issue' AND status='open' AND archived=0 AND NOT ({})",
+            sql::effective_duplicate_predicate("work_items.id", "work_items.plan_id")
+        ));
+    }
     if let Some(query) = request
         .query
         .as_deref()

@@ -1,0 +1,52 @@
+/* 普通模式由路由滚动，沉浸模式由侧栏旁的主列滚动。只给实际滚动层预留槽位。 */
+.tab-content-workspace:has(> .wb-project-dev:not(.wb-project-immersive)),
+.wb-project-dev.wb-project-immersive > .wb-project-main {
+  scrollbar-gutter: stable both-edges;
+}
+
+.wb-project-dev .wb-project-main > .wb-page-header {
+  padding: 0;
+  gap: var(--space-3);
+}
+
+.wb-project-dev .wb-project-main .wb-ph-icon {
+  width: calc(var(--space-6) * 2);
+  height: calc(var(--space-6) * 2);
+}
+
+.wb-project-dev .wb-project-main .wb-ph-title {
+  font-size: var(--font-size-section-title);
+}
+
+.wb-project-dev .wb-project-main .wb-ph-sub {
+  margin-block-start: var(--space-1);
+  font-size: var(--font-size-secondary);
+}
+
+/* 先压缩装饰，再交给公共导航横滚。按钮与导航独立，焦点仍由 SectionNavigation 管理。 */
+.wb-project-dev .wb-project-main > .ws-tabs {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: var(--space-1-5);
+  padding-block: var(--space-1-5);
+}
+
+.wb-project-dev .ws-tabs > .section-nav {
+  flex: 1 1 auto;
+  scrollbar-width: thin;
+}
+
+.wb-project-dev .ws-tabs > .section-nav::-webkit-scrollbar { display: initial; }
+.wb-project-dev .ws-tabs > .ws-tabs-spacer { display: none; }
+.wb-project-dev .ws-tabs > .ws-layout-trigger { flex: none; }
+
+@container ui-page (max-width: 60rem) {
+  .wb-project-dev .ws-tabs .section-nav-item {
+    gap: var(--space-1);
+    padding-inline: var(--space-1-5);
+  }
+}
+
+@container ui-page (max-width: 52rem) {
+  .wb-project-dev .ws-tabs .section-nav-icon { display: none; }
+}

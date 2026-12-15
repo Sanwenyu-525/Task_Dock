@@ -17,6 +17,32 @@
 .lifecycle-delivery-heading > h4 { flex: 1 1 var(--layout-card-min); min-width: 0; overflow-wrap: anywhere; }
 .lifecycle-delivery-heading > .lifecycle-actions { min-width: 0; }
 .lifecycle-delivery-hint { color: var(--color-text-secondary); font-size: var(--font-size-secondary); overflow-wrap: anywhere; }
+
+/* 版本页头把“版本与构建的职责边界”放在标题下，列表自身不再重复说明。 */
+.lifecycle-release-heading-copy { display: grid; flex: 1 1 var(--layout-card-min); gap: var(--space-1); min-width: 0; }
+.lifecycle-release-heading-copy > h3 { overflow-wrap: anywhere; }
+.lifecycle-release-heading-copy .lifecycle-delivery-hint { max-width: 46rem; margin: 0; }
+.lifecycle-release-note,
+.lifecycle-release-refreshing {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-secondary);
+  overflow-wrap: anywhere;
+}
+.lifecycle-release-note { border: 1px dashed var(--color-border-default); background: var(--color-warning-bg); color: var(--color-text-primary); }
+.lifecycle-release-refreshing { color: var(--color-text-secondary); }
+.lifecycle-release-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  margin-block-start: var(--space-2);
+  min-width: 0;
+}
+.lifecycle-release-list-head > h4 { font-size: var(--font-size-body); color: var(--color-text-primary); }
+/* 版本空态说明本身是两句业务边界，不要被全局 236px 的提示宽挤成多行。 */
+.lifecycle-delivery-view .empty-state .empty-hint { max-width: 36rem; }
 .lifecycle-delivery-section { display: grid; gap: var(--space-2); min-width: 0; }
 .lifecycle-delivery-section > h5 { font-size: var(--font-size-body); }
 
@@ -50,23 +76,23 @@
 .lifecycle-delivery-status[data-state="stale"] { background: var(--color-warning-bg); color: var(--color-warning); }
 .lifecycle-delivery-status[data-state="current"],
 .lifecycle-delivery-status[data-state="published"] { background: var(--color-bg-selected); color: var(--color-text-primary); }
+.lifecycle-delivery-view .lifecycle-delivery-list,
+.lq-rows, .lq-criteria, .lq-evidence, .lq-history { max-block-size: 40vh; overflow: auto; }
 .lifecycle-delivery-list { gap: 0; padding: 0; list-style: none; }
 .lifecycle-delivery-list > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); padding-block: var(--space-3); min-width: 0; }
 .lifecycle-delivery-record { display: grid; flex: 1 1 var(--layout-card-min); gap: var(--space-1); min-width: 0; }
 .lifecycle-delivery-record > .dwl-item-title { display: block; overflow-wrap: anywhere; }
-.lifecycle-delivery-list > li > details { flex: 1 1 var(--layout-card-min); min-width: 0; }
-.lifecycle-delivery-list summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
-.lifecycle-delivery-list details[open] > summary { margin-block-end: var(--space-2); }
-.lifecycle-delivery-list details > time { display: block; margin-block-start: var(--space-1); color: var(--color-text-secondary); font-size: var(--font-size-secondary); }
-.lifecycle-delivery-list details h6 { margin-block: var(--space-3) var(--space-2); font-size: var(--font-size-secondary); }
-.lifecycle-delivery-list details > ul { display: grid; gap: var(--space-2); padding-inline-start: var(--space-4); }
+.lifecycle-delivery-list > li > .lifecycle-record-details { flex: 1 1 var(--layout-card-min); min-width: 0; }
+.lifecycle-delivery-list .lifecycle-record-details time { display: block; margin-block-start: var(--space-1); color: var(--color-text-secondary); font-size: var(--font-size-secondary); }
+.lifecycle-delivery-list .lifecycle-record-details h6 { margin-block: var(--space-3) var(--space-2); font-size: var(--font-size-secondary); }
+.lifecycle-delivery-list .lifecycle-record-details ul { display: grid; gap: var(--space-2); padding-inline-start: var(--space-4); }
 .lifecycle-release-list > li { padding-inline: var(--space-3); border-radius: var(--radius-sm); }
 .lifecycle-release-list > li[data-selected="true"] { background: var(--color-bg-selected); }
 .lifecycle-release-detail { padding-block-start: var(--space-2); }
 .lifecycle-release-history > li { display: grid; justify-items: start; }
 
 .lifecycle-delivery-fields { display: flex; flex-wrap: wrap; gap: var(--space-3); min-width: 0; }
-.lifecycle-delivery-fields > label { display: flex; flex: 1 1 var(--layout-card-min); flex-direction: column; gap: var(--space-1); min-width: 0; }
+.lifecycle-delivery-fields > :is(label, div) { display: flex; flex: 1 1 var(--layout-card-min); flex-direction: column; gap: var(--space-1); min-width: 0; }
 .lifecycle-delivery-form p { margin: 0; }
 .lifecycle-delivery-form legend { max-width: 100%; overflow-wrap: anywhere; }
 .lifecycle-release-chosen { max-height: calc(var(--layout-row-min) * 5); overflow: auto; }
@@ -162,7 +188,7 @@
   min-width: 0;
 }
 .lq-row:last-child { border-block-end: 0; }
-.lq-row-head { padding-block: var(--space-1); color: var(--color-text-muted); font-size: var(--font-size-caption); }
+.lq-row-head { position: sticky; inset-block-start: 0; background: var(--color-bg-surface); padding-block: var(--space-1); color: var(--color-text-muted); font-size: var(--font-size-caption); }
 .lq-row-head > span { white-space: nowrap; }
 .lq-row-main { min-width: 0; }
 .lq-row-main > .dwl-item-title { text-align: start; }
@@ -222,15 +248,12 @@
 .lq-evidence > li:last-child { border-block-end: 0; }
 .lq-evidence-main { display: grid; flex: 1 1 var(--layout-card-min); gap: var(--space-1); min-width: 0; }
 .lq-evidence-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--color-text-muted); font-size: var(--font-size-caption); }
-.lq-evidence details > summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
-.lq-evidence details[open] > summary { margin-block-end: var(--space-1); }
 
 .lq-history { display: grid; margin: 0; padding: 0; list-style: none; min-width: 0; }
 .lq-history > li { padding-block: var(--space-2); border-block-end: 1px solid var(--color-border-subtle); min-width: 0; }
 .lq-history > li:last-child { border-block-end: 0; }
-.lq-history summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); cursor: pointer; }
-.lq-history summary > time { font-weight: 600; font-variant-numeric: tabular-nums; }
-.lq-history details[open] > summary { margin-block-end: var(--space-2); }
+.lq-history-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.lq-history-title > time { font-weight: 600; font-variant-numeric: tabular-nums; }
 .lq-history-meta { color: var(--color-text-secondary); font-size: var(--font-size-caption); }
 .lq-history-results { display: grid; gap: var(--space-1); margin-block-start: var(--space-2); padding-inline-start: var(--space-4); font-size: var(--font-size-secondary); }
 .lq-history-results > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); min-width: 0; }

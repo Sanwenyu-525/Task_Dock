@@ -284,6 +284,71 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("OverviewPanel 项目切换隔离", () => {
+  it("最近构建的状态与退出码矛盾时不显示成功色，退出码吻合才确认成功", async () => {
+    const fixture = buildTrace("build-conflict");
+    const build = fixture.trace.builds[0];
+    api.dwsGitRiskProbe.mockResolvedValue(risk("p1", "main"));
+    api.dwsBuildTrace.mockResolvedValue({
+      trace: {
+        ...fixture.trace,
+        builds: [
+          { ...build, status: "success", exitCode: 1 },
+          { ...build, id: "build-success", status: "succeeded", exitCode: 0 },
+          { ...build, id: "build-unverified", status: "success", exitCode: null },
+        ],
+      },
+    });
+
+    render(<OverviewPanel {...overviewProps("p1")} />);
+    const table = within(await screen.findByRole("table", { name: "最近构建" }));
+    const conflict = table.getByText("成功（退出码 1，状态冲突）");
+    const success = table.getByText("成功");
+    const unverified = table.getByText("成功（退出码未记录）");
+    expect(conflict.getAttribute("data-tone")).toBe("danger");
+    expect(success.getAttribute("data-tone")).toBe("success");
+    expect(unverified.getAttribute("data-tone")).toBe("warning");
+  });
+
+  it.each([
+    { scenario: "仅有未完成功能", includeCompleted: true, includePending: true, expected: "功能仍待推进" },
+    { scenario: "已有事项均完成", includeCompleted: true, includePending: false, expected: null },
+    { scenario: "仅有空阶段", includeCompleted: false, includePending: false, expected: null },
+  ])("根据真实任务与功能数量展示当前推进阶段：$scenario", async ({ includeCompleted, includePending, expected }) => {
+    const empty = {
+      id: "empty", revision: 1, name: "未安排内容", description: "", targetDate: null, startDate: null,
+      sortOrder: 0, taskCount: 0, completedTaskCount: 0, featureCount: 0, completedFeatureCount: 0,
+    };
+    const phases = [
+      empty,
+      ...(includeCompleted ? [{
+        ...empty, id: "completed", name: "已完阶段", sortOrder: 1,
+        taskCount: 1, completedTaskCount: 1, featureCount: 1, completedFeatureCount: 1,
+      }] : []),
+      ...(includePending ? [{
+        ...empty, id: "pending", name: "功能仍待推进", sortOrder: 2,
+        taskCount: 1, completedTaskCount: 1, featureCount: 1,
+      }] : []),
+    ];
+    const snapshot = blankSnapshot("p1");
+    bridgeApi.projectHubGetProject.mockResolvedValue({
+      ...snapshot,
+      planId: "plan-p1",
+      project: { ...snapshot.project, activePlanId: "plan-p1", phaseCount: phases.length },
+      phases,
+    });
+    api.dwsGitRiskProbe.mockResolvedValue(risk("p1", "main"));
+    api.dwsBuildTrace.mockResolvedValue(buildTrace("build-A"));
+
+    render(<OverviewPanel {...overviewProps("p1")} />);
+    const plan = within(screen.getByRole("region", { name: "研发计划快照" }));
+    await plan.findByText("当前计划");
+    if (expected) {
+      expect(plan.getByText(/当前推进：功能仍待推进.*任务 1\/1.*功能 0\/1/)).toBeTruthy();
+    } else {
+      expect(plan.queryByText(/当前推进：/)).toBeNull();
+    }
+  });
+
   it("A → B 时首帧不展示 A 的风险/构建/交接，B 无任务不读取 handoff", async () => {
     const bRisk = deferred<ReturnType<typeof risk>>();
     const bTrace = deferred<ReturnType<typeof buildTrace>>();
@@ -490,6 +555,35 @@ describe("ItemsPanel 项目切换隔离", () => {
     return overviewProps(projectId, { items });
   }
 
+  it("完整阶段和分拆标签都正确筛选，统计使用相同口径", async () => {
+    const compoundStage = "前端 / 工作空间";
+    render(<ItemsPanel {...itemsProps("p1", [
+      { ...item("compound", "复合阶段事项"), stage: ` ${compoundStage} ` },
+      { ...item("frontend", "单标签事项"), stage: "前端" },
+      { ...item("backend", "无关阶段事项"), stage: "后端" },
+    ])} />);
+
+    const filter = screen.getByRole("combobox", { name: "事项阶段筛选" });
+    fireEvent.click(filter);
+    fireEvent.click(await screen.findByRole("option", { name: `阶段：${compoundStage}` }));
+    expect(screen.getByRole("button", { name: "事项 复合阶段事项" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "事项 单标签事项" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "事项 无关阶段事项" })).toBeNull();
+
+    fireEvent.click(filter);
+    fireEvent.click(await screen.findByRole("option", { name: "阶段：前端" }));
+    expect(screen.getByRole("button", { name: "事项 复合阶段事项" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "事项 单标签事项" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "事项 无关阶段事项" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "统计" }));
+    const distribution = within(screen.getByRole("region", { name: "事项阶段分布" }));
+    const compoundRow = distribution.getByText(compoundStage).closest(".d1-ranking-row") as HTMLElement;
+    const tagRow = distribution.getByText("前端").closest(".d1-ranking-row") as HTMLElement;
+    expect(within(compoundRow).getByText("1 项 · 50%")).toBeTruthy();
+    expect(within(tagRow).getByText("2 项 · 100%")).toBeTruthy();
+  });
+
   it("切项目清空搜索、选中与编辑草稿，B 默认展示自己的第一条事项", async () => {
     const aItems = [item("a1", "A 事项一"), item("a2", "A 事项二")];
     const bItems = [item("b1", "B 事项一", "p2"), item("b2", "B 事项二", "p2")];
@@ -520,6 +614,28 @@ describe("ItemsPanel 项目切换隔离", () => {
     expect(api.dwsDevelopmentSummary).not.toHaveBeenCalled();
   });
 
+  it.each(["看板", "列表", "统计"])("%s 视图的新建入口都展示同一表单", async (mode) => {
+    render(<ItemsPanel {...itemsProps("p1", [])} />);
+    fireEvent.click(screen.getByRole("button", { name: mode }));
+    fireEvent.click(screen.getByRole("button", { name: "新建事项" }));
+    const title = screen.getByRole("textbox", { name: "新事项标题" });
+    await waitFor(() => expect(document.activeElement).toBe(title));
+    fireEvent.change(title, { target: { value: "新事项草稿" } });
+    fireEvent.keyDown(title, { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: "新事项标题" })).toBeNull();
+  });
+
+  it("空清单保留六列表头和六格空白表体，不生成操作按钮", () => {
+    render(<ItemsPanel {...itemsProps("p1", [])} />);
+    fireEvent.click(screen.getByRole("button", { name: "列表" }));
+    const table = screen.getByRole("table", { name: "开发事项列表" });
+    expect(within(table).getAllByRole("columnheader")).toHaveLength(6);
+    const row = within(table).getAllByRole("row")[1];
+    expect(within(row).getAllByRole("cell")).toHaveLength(6);
+    expect(within(row).getByText(/还没有开发事项/)).toBeTruthy();
+    expect(within(row).queryByRole("button")).toBeNull();
+  });
+
   it("切项目清空创建草稿，B 没有事项时显示真实空态且不写入 A 草稿", async () => {
     const view = render(
       <ItemsPanel key="dev-items:p1" {...itemsProps("p1", [item("a1", "A 事项一")])} />,
@@ -534,7 +650,7 @@ describe("ItemsPanel 项目切换隔离", () => {
 
     expect(screen.queryByDisplayValue("A 创建草稿")).toBeNull();
     expect(screen.queryByLabelText("新事项标题")).toBeNull();
-    expect(screen.getAllByText(/本轮筛选下没有事项/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("暂无事项").length).toBeGreaterThan(0);
     expect(api.dwsDevelopmentSummary).not.toHaveBeenCalled();
     expect((screen.getByRole("button", { name: /新建事项/ }) as HTMLButtonElement).disabled).toBe(false);
   });

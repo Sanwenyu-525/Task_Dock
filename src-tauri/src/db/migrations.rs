@@ -205,6 +205,10 @@ impl MigrationTable {
                 table.push((163, include_str!("migrations/novel_scene_worldview_links.sql")));
                 table.push((164, crate::project_hub::schema::MIGRATION_164.1));
                 table.push((165, crate::project_hub::schema::MIGRATION_165.1));
+                table.push((
+                    166,
+                    include_str!("migrations/collab_issue_item_links.sql"),
+                ));
                 table
             });
         TABLE.as_slice()

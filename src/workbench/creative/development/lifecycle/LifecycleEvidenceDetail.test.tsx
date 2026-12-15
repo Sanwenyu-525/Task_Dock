@@ -68,6 +68,24 @@ describe("证据详情与来源上下文", () => {
     expect(screen.queryByText(/没有文本正文/)).toBeNull();
   });
 
+  it("核对原验收时保存的制品与断言，不向普通证据接口发出执行 ID", async () => {
+    const artifact = { buildLinkId: "link", runId: "job-1", digest: "digest", repoName: "桌面仓库", devProjectId: "repo",
+      buildId: "build-1", artifactName: "client.zip", artifactSha256: "aa", bytes: 8, commit: "1234567890abcdef",
+      sourceName: "smoke", reportFile: "report.json", reportSha256: "bb", observedAt: FIXTURE_TIME, verdict: "pass" };
+    api.readDevelopmentEvidence.mockResolvedValue({ ...record("review", "r1"), record: { feature_revision: 7,
+      results_json: JSON.stringify([{ criterion: "打开应用", verdict: "pass", note: "", evidenceId: "job-1",
+        evidenceKind: "artifact_test", assertionName: "smoke launch", assertionStatus: "passed", artifact }]) } });
+    render(<LifecycleEvidenceDetail workspaceProjectId="root-a" evidence={{ kind: "review", id: "r1" }} sourceLabel="历史" onClose={vi.fn()} />);
+    const area = within(await screen.findByRole("region", { name: "人工验收原结果" }));
+    expect(area.getByText(/登记时功能修订 7/)).toBeTruthy();
+    expect(area.getByText("client.zip")).toBeTruthy();
+    expect(area.getByText("测试断言 · smoke launch · 通过")).toBeTruthy();
+    expect(area.queryByRole("button", { name: /查看引用证据/ })).toBeNull();
+    await userEvent.setup().click(area.getByRole("button", { name: "查看完整提交与摘要" }));
+    expect(area.getByText(artifact.reportSha256)).toBeTruthy();
+    expect(api.readDevelopmentEvidence).toHaveBeenCalledTimes(1);
+  });
+
   it("真实 review 的 results_json 按标准呈现中文结论、备注、引用、快照与验收人", async () => {
     const user = userEvent.setup();
     const source = { id: "review-a", workspace_project_id: "root-a", feature_id: "feature-a", feature_revision: 4,

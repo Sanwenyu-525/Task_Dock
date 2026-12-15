@@ -21,16 +21,8 @@
 //! 仍在项目资源卡与设置里。规范见 `docs/project-hub/13-项目管理业务闭环规范.md`。
 
 import { useCallback, useEffect, lazy, Suspense, useMemo, useRef, useState } from "react";
-import {
-  Boxes,
-  ClipboardCheck,
-  KanbanSquare,
-  Layers,
-  ListChecks,
-  Loader2,
-  Package,
-  Target,
-} from "lucide-react";
+import { Boxes, ClipboardCheck, KanbanSquare, Layers, ListChecks, Package, Target } from "lucide-react";
+import Spinner from "../components/ui/Spinner";
 
 import { projectHubGetProject, type ProjectHubSnapshot, type WorkspaceProject } from "../lib/bridge";
 import { openPlanningFeature } from "../workspace/featureTaskNavigation";
@@ -44,6 +36,7 @@ import { SectionTabs, WorkspaceState } from "../components/ui";
 import ProjectPlanContainers from "./ProjectPlanContainers";
 import CapabilityView from "./projectManagement/CapabilityView";
 import DeliveryView from "./projectManagement/DeliveryView";
+import { deliverableKindLabel } from "./projectManagement/labels";
 import GoalsSection from "./projectManagement/GoalsSection";
 import PlanGoalLinks from "./projectManagement/PlanGoalLinks";
 import ProjectBasicsEditor from "./projectManagement/ProjectBasicsEditor";
@@ -151,8 +144,8 @@ export interface ProjectManagementPanelProps {
   focusLifecycleObject?: { token: number; ref: EntityRef } | null;
   onLifecycleFocusConsumed?: (token: number) => void;
   visible?: boolean;
-  /** 外部一次性定位：token 变化时切到指定子视图。 */
-  viewRequest?: { token: number; view: ProjectManagementView } | null;
+  /** 外部一次性定位：token 变化时切到指定子视图；qualityFeatureId 为要打开的功能。 */
+  viewRequest?: { token: number; view: ProjectManagementView; qualityFeatureId?: string } | null;
 }
 
 export default function ProjectManagementPanel({
@@ -181,6 +174,9 @@ export default function ProjectManagementPanel({
   const [view, setView] = useState<ProjectManagementView>(initialView);
   const [qualityTarget, setQualityTarget] = useState<EntityRef | null>(null);
   const [releaseOrigin, setReleaseOrigin] = useState<{ projectId: string; id: string } | null>(null);
+  /** 从「交付与验收」带入的新版本草稿预选；按 token 消费一次，切项目清空。 */
+  const [releaseDraft, setReleaseDraft] = useState<{ token: number; items: readonly { kind: "deliverable"; id: string; title: string; detail: string }[] } | null>(null);
+  const releaseDraftToken = useRef(0);
   const routeToken = useRef(0);
   const [releaseReturn, setReleaseReturn] = useState<{ projectId: string; token: number } | null>(null);
   const [feedbackTarget, setFeedbackTarget] = useState<{ token: number; ref: EntityRef } | null>(null);
@@ -261,6 +257,7 @@ export default function ProjectManagementPanel({
     setPlanningReturn(null);
     setQualityTarget(null);
     setReleaseOrigin(null);
+    setReleaseDraft(null);
     setReleaseReturn(null);
     setFeedbackTarget(null);
   }, [projectId, isDevelopment]);
@@ -277,10 +274,18 @@ export default function ProjectManagementPanel({
   // 外部定位请求：token 变化时切视图；只消费 token，不重复执行。
   const requestToken = viewRequest?.token ?? 0;
   const requestView = viewRequest?.view;
+  const requestFeatureId = viewRequest?.qualityFeatureId;
   useEffect(() => {
     if (!requestView || (isDevelopmentOnly(requestView) && !isDevelopment)) return;
     setView(requestView);
-  }, [requestToken, requestView, isDevelopment]);
+    // 构建页只知道功能 ID：这里补上当前项目与规划计划，只定位到质量页的那条功能。
+    if (requestView === "quality" && requestFeatureId) {
+      setQualityTarget({ workspaceProjectId: projectId, kind: "feature", id: requestFeatureId, planningProjectId: null });
+    } else if (requestView === "quality") {
+      // 只要求进入质量页（如概览入口）：清掉上一次的定位，回到待办队列。
+      setQualityTarget(null);
+    }
+  }, [requestToken, requestView, requestFeatureId, isDevelopment, projectId]);
 
   /**
    * 旧 roadmap 深链仍用 `roadmapFocusRequest` 携带功能/里程碑定位：
@@ -355,12 +360,12 @@ export default function ProjectManagementPanel({
       </span>
     ) : phase === "loading" ? (
       <span className="ws-meta" role="status">
-        <Loader2 size={12} className="ws-spin" /> 正在读取项目快照…
+        <Spinner size={12} /> 正在读取项目快照…
       </span>
     ) : null}
     {refreshing ? (
       <span className="ws-meta" role="status">
-        <Loader2 size={12} className="ws-spin" /> 正在更新…
+        <Spinner size={12} /> 正在更新…
       </span>
     ) : null}
     <button
@@ -472,9 +477,11 @@ export default function ProjectManagementPanel({
             {view === "quality" ? <LifecycleQualityPage key={projectId} root={projectId}
               active={visible} readOnly={Boolean(readOnly)} feature={qualityTarget}
               onFeature={openFeature} onPlans={openPlans}
+              onCapability={() => setView("capability")}
               onEvidence={() => { if (onSwitchModule) onSwitchModule("agents"); else openPlans(); }} />
             : <LifecycleReleasesPage key={projectId} root={projectId} active={visible} readOnly={Boolean(readOnly)}
               releaseId={releaseOrigin?.projectId === projectId ? releaseOrigin.id : undefined}
+              newDraftRequest={releaseDraft}
               onReturn={releaseOrigin?.projectId === projectId ? () => {
                 setReleaseOrigin(null);
                 setReleaseReturn({ projectId, token: ++routeToken.current });
@@ -552,6 +559,14 @@ export default function ProjectManagementPanel({
                 onChanged={refreshAfterWrite}
                 loading={phase === "loading" && !active}
                 onRetry={() => setReloadToken((n) => n + 1)}
+                onOpenRelease={isDevelopment ? (item) => {
+                  if (readOnly || projectIdRef.current !== projectId) return;
+                  setReleaseDraft({
+                    token: ++releaseDraftToken.current,
+                    items: [{ kind: "deliverable", id: item.id, title: item.title, detail: deliverableKindLabel(item.kind) }],
+                  });
+                  setView("releases");
+                } : undefined}
               />
             ) : null}
           </>

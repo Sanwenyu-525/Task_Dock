@@ -1,7 +1,7 @@
 //! 只读 git 探测：判断目录是否为 git 仓库/worktree、当前分支、HEAD 与脏文件数。
 //!
 //! 边界与安全：
-//! - 全部命令只读（rev-parse / status / worktree list），绝不执行任何写操作；
+//! - 全部命令只读（rev-parse / status / worktree list / merge-base / diff），绝不执行任何写操作；
 //! - 不引入 git2 等依赖，直接调用用户 PATH 上的 `git` 可执行文件；
 //! - 参数全部以数组传递，无 shell 拼接；Windows 下抑制控制台窗口（复用
 //!   `winproc::hidden`，与 winproc.rs 既有 CREATE_NO_WINDOW 写法一致）；
@@ -104,7 +104,53 @@ pub struct GitStatusSnapshot {
 /// program 一般为 "git"；probe_with_program 测试缝可注入必然不存在的名字，
 /// 触发与「git 未安装」一致的 spawn NotFound 路径。
 fn run_git(program: &str, root_path: &str, args: &[&str]) -> Result<GitRead, GitReadError> {
+    run_git_read(program, root_path, args, false)
+}
+
+/// 集成提交核验只读本地对象，忽略替换对象和旧式 graft，不按需拉取。
+pub(crate) fn read_history(root: &str, args: &[&str]) -> Result<GitRead, GitReadError> {
+    let mut command = vec!["--no-replace-objects", "--no-lazy-fetch"];
+    command.extend_from_slice(args);
+    run_git_read("git", root, &command, true)
+}
+
+fn run_git_read(
+    program: &str,
+    root_path: &str,
+    args: &[&str],
+    exact: bool,
+) -> Result<GitRead, GitReadError> {
     let mut cmd = crate::winproc::hidden(program);
+    if exact {
+        // Automatic inspection must not use inherited repository overrides or
+        // invoke a configured fsmonitor hook or refresh the index on disk.
+        for key in [
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_COMMON_DIR",
+            "GIT_INDEX_FILE",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_CEILING_DIRECTORIES",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_PARAMETERS",
+        ] {
+            cmd.env_remove(key);
+        }
+        cmd.env("GIT_OPTIONAL_LOCKS", "0");
+        if args.first() == Some(&"--no-replace-objects") {
+            cmd.env_remove("GIT_NAMESPACE")
+                .env_remove("GIT_SHALLOW_FILE")
+                .env_remove("GIT_REPLACE_REF_BASE")
+                .env("GIT_GRAFT_FILE", "/dev/null");
+        }
+        cmd.args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "submodule.recurse=false",
+        ]);
+    }
     cmd.args(["-C", root_path]);
     cmd.args(args);
     run_command(&mut cmd, STDOUT_BYTE_CAP)
@@ -302,12 +348,26 @@ pub struct DevGitProbe {
 
 /// 只读探测一个目录的 git 状态。永不 panic：任何一步失败都降级为对应字段为空。
 pub fn probe(root_path: &str) -> DevGitInfo {
-    probe_core(root_path, "git", DIRTY_LINE_CAP, false).info
+    probe_core(root_path, "git", DIRTY_LINE_CAP, false, false).info
 }
 
 /// 探测并同时返回改动条目（`-uall` 展开未跟踪目录）。条目数上限由调用方给定。
 pub fn probe_detailed(root_path: &str, entry_cap: usize) -> DevGitProbe {
-    probe_core(root_path, "git", entry_cap, true)
+    probe_core(root_path, "git", entry_cap, true, false)
+}
+
+/// Probe only this explicitly configured Git worktree root. Never adopt its parent repo.
+pub fn probe_detailed_exact(root_path: &str, entry_cap: usize) -> Option<DevGitProbe> {
+    let path = std::path::Path::new(root_path);
+    if !path.is_absolute() || !path.is_dir() {
+        return None;
+    }
+    let marker = std::fs::symlink_metadata(path.join(".git")).ok()?;
+    if !marker.is_dir() && !marker.is_file() {
+        return None;
+    }
+    let probe = probe_core(root_path, "git", entry_cap, true, true);
+    (probe.info.status != DevGitStatus::NotARepo).then_some(probe)
 }
 
 /// probe 的测试缝：`git_program` 为 Some(name) 时用 name 替代 "git"。
@@ -325,15 +385,23 @@ pub fn probe_detailed(root_path: &str, entry_cap: usize) -> DevGitProbe {
 ///   单步超时」形态由 `run_command` 的 Timeout 分支覆盖，不属本缝范围。
 pub fn probe_with_program(root_path: &str, git_program: Option<&str>) -> DevGitInfo {
     let program = git_program.unwrap_or("git");
-    probe_core(root_path, program, DIRTY_LINE_CAP, false).info
+    probe_core(root_path, program, DIRTY_LINE_CAP, false, false).info
 }
 
 /// 探测主体：`expand_untracked=true` 时额外返回逐文件改动条目。
+fn parse_head_oid(stdout: &[u8]) -> Option<String> {
+    let oid = String::from_utf8_lossy(stdout);
+    let oid = oid.trim();
+    (matches!(oid.len(), 40 | 64) && oid.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then(|| oid.to_owned())
+}
+
 fn probe_core(
     root_path: &str,
     program: &str,
     entry_cap: usize,
     expand_untracked: bool,
+    exact: bool,
 ) -> DevGitProbe {
     let probed_at = chrono::Utc::now().to_rfc3339();
     let missing = DevGitInfo {
@@ -362,9 +430,23 @@ fn probe_core(
         };
     }
 
-    // ① 是否位于 git 工作树内：失败则终止（不是仓库 / git 不可用）。
-    match run_git(program, root_path, &["rev-parse", "--is-inside-work-tree"]) {
-        Ok(read) if read.success && read.stdout.starts_with(b"true") => {}
+    let read_git = |args: &[&str]| run_git_read(program, root_path, args, exact);
+    // Exact mode also verifies that Git found no path prefix below the worktree root.
+    let root_args: &[&str] = if exact {
+        &["rev-parse", "--is-inside-work-tree", "--show-prefix"]
+    } else {
+        &["rev-parse", "--is-inside-work-tree"]
+    };
+    let root_confirmed = |read: &GitRead| {
+        read.success
+            && if exact {
+                read.stdout == b"true\n\n" || read.stdout == b"true\r\n\r\n"
+            } else {
+                read.stdout.starts_with(b"true")
+            }
+    };
+    match read_git(root_args) {
+        Ok(read) if root_confirmed(&read) => {}
         // 非成功退出：git 2.x 对非仓库目录输出 "fatal: not a git repository..."；
         // 其他失败（权限异常等）同样无法继续探测，统一按 not_a_repo 降级。
         Ok(_) => {
@@ -395,7 +477,7 @@ fn probe_core(
     //    用 symbolic-ref 兜底拿分支名。
     let mut branch: Option<String> = None;
     let mut detached = false;
-    match run_git(program, root_path, &["rev-parse", "--abbrev-ref", "HEAD"]) {
+    match read_git(&["rev-parse", "--abbrev-ref", "HEAD"]) {
         Ok(read) if read.success => {
             let name = String::from_utf8_lossy(&read.stdout).trim().to_string();
             if name == "HEAD" {
@@ -406,7 +488,7 @@ fn probe_core(
         }
         Ok(_) => {
             // 未born 分支：symbolic-ref 直接解析 HEAD 指向的引用名。
-            if let Ok(read) = run_git(program, root_path, &["symbolic-ref", "--short", "HEAD"]) {
+            if let Ok(read) = read_git(&["symbolic-ref", "--short", "HEAD"]) {
                 if read.success {
                     let name = String::from_utf8_lossy(&read.stdout).trim().to_string();
                     if !name.is_empty() {
@@ -419,15 +501,8 @@ fn probe_core(
     }
 
     // ③ HEAD SHA：未born 分支必然失败，保持 None 即可。
-    let head_sha = match run_git(program, root_path, &["rev-parse", "HEAD"]) {
-        Ok(read) if read.success => {
-            let sha = String::from_utf8_lossy(&read.stdout).trim().to_string();
-            if sha.len() == 40 && sha.chars().all(|c| c.is_ascii_hexdigit()) {
-                Some(sha)
-            } else {
-                None
-            }
-        }
+    let head_sha = match read_git(&["rev-parse", "HEAD"]) {
+        Ok(read) if read.success => parse_head_oid(&read.stdout),
         _ => None,
     };
 
@@ -436,23 +511,15 @@ fn probe_core(
     //    --path-format=absolute 需要 git >= 2.31；旧 git 上该参数报错，按非
     //    worktree 降级（is_worktree=false），不影响其余字段。
     let (is_worktree, main_repo_path) = match (
-        run_git(
-            program,
-            root_path,
-            &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-        ),
-        run_git(
-            program,
-            root_path,
-            &["rev-parse", "--path-format=absolute", "--git-dir"],
-        ),
+        read_git(&["rev-parse", "--path-format=absolute", "--git-common-dir"]),
+        read_git(&["rev-parse", "--path-format=absolute", "--git-dir"]),
     ) {
         (Ok(common), Ok(git_dir)) if common.success && git_dir.success => {
             let common = String::from_utf8_lossy(&common.stdout).trim().to_string();
             let git_dir = String::from_utf8_lossy(&git_dir.stdout).trim().to_string();
             if !common.is_empty() && common != git_dir {
                 // worktree list --porcelain 首行：`worktree <主仓库路径>`
-                let main = match run_git(program, root_path, &["worktree", "list", "--porcelain"]) {
+                let main = match read_git(&["worktree", "list", "--porcelain"]) {
                     Ok(read) if read.success => stdout_lines(&read.stdout)
                         .first()
                         .and_then(|line| line.strip_prefix("worktree "))
@@ -468,7 +535,15 @@ fn probe_core(
     };
 
     // ⑤ 改动条目：`-z` 输出（NUL 分隔、无引号转义），一次读取同时得到计数与清单。
-    let status_args: &[&str] = if expand_untracked {
+    let status_args: &[&str] = if exact {
+        &[
+            "status",
+            "--porcelain",
+            "-z",
+            "-uall",
+            "--ignore-submodules=dirty",
+        ]
+    } else if expand_untracked {
         &["status", "--porcelain", "-z", "-uall"]
     } else {
         &["status", "--porcelain", "-z"]
@@ -476,7 +551,7 @@ fn probe_core(
     let mut status_error: Option<GitReadError> = None;
     let mut status_truncated = false;
     let mut status_entries: Option<Vec<GitStatusEntry>> = None;
-    let dirty_count = match run_git(program, root_path, status_args) {
+    let dirty_count = match read_git(status_args) {
         Ok(read) if read.success => {
             let (mut entries, tail_partial) = parse_status_z(&read.stdout);
             let over_cap = entries.len() > entry_cap;
@@ -615,14 +690,10 @@ mod tests {
         }
         let dir = temp_sub("repo");
         git_in(&dir, &["init", "-q"]);
+        git_in(&dir, &["symbolic-ref", "HEAD", "refs/heads/feature/probe"]);
         let info = probe(dir.to_str().unwrap());
         assert_eq!(info.status, DevGitStatus::Ok);
-        // 未born 分支也必须给出分支名（master 或 main，取决于 git 版本与配置）
-        let branch = info.branch.expect("git init 后必须有分支名");
-        assert!(
-            branch == "master" || branch == "main",
-            "默认分支应为 master/main，实际 {branch}"
-        );
+        assert_eq!(info.branch.as_deref(), Some("feature/probe"));
         assert!(!info.detached);
         assert!(!info.is_worktree);
         assert!(info.main_repo_path.is_none());
@@ -638,6 +709,23 @@ mod tests {
         assert!(sha.chars().all(|c| c.is_ascii_hexdigit()));
         assert_eq!(info.dirty_count, Some(0));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_sha1_and_sha256_head_ids_only() {
+        for length in [40, 64] {
+            let oid = "aB01".repeat(length / 4);
+            let output = format!("{oid}\r\n");
+            assert_eq!(parse_head_oid(output.as_bytes()), Some(oid));
+        }
+        for length in [0, 39, 41, 63, 65] {
+            assert_eq!(parse_head_oid(&vec![b'a'; length]), None);
+        }
+        for non_hex in [b'z', b' ', 0xff] {
+            let mut output = [b'a'; 64];
+            output[5] = non_hex;
+            assert_eq!(parse_head_oid(&output), None);
+        }
     }
 
     #[test]

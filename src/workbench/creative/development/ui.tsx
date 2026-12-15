@@ -151,7 +151,7 @@ export function stemPath(path: string): string {
   return parts[parts.length - 1] || path;
 }
 
-/** 指标卡：图标方块 + 标签 + 数值。 */
+/** 指标卡：图标方块 + 标签 + 数值。传入 onClick 时渲染为按钮（可按状态筛选）。 */
 export function D1Stat({
   icon: Icon,
   label,
@@ -160,6 +160,8 @@ export function D1Stat({
   note,
   size,
   ariaLabel,
+  onClick,
+  pressed,
 }: {
   icon: IconComponent;
   label: string;
@@ -168,9 +170,12 @@ export function D1Stat({
   note?: ReactNode;
   size?: "sm";
   ariaLabel?: string;
+  /** 传入后整卡成为按钮；pressed 表达当前是否处于该卡对应的筛选。 */
+  onClick?: () => void;
+  pressed?: boolean;
 }) {
-  return (
-    <div className="d1-stat" data-tone={tone} data-size={size} aria-label={ariaLabel}>
+  const body = (
+    <>
       <span className="d1-stat-icon" aria-hidden="true">
         <Icon size={22} strokeWidth={1.8} />
       </span>
@@ -179,6 +184,25 @@ export function D1Stat({
         <span className="d1-stat-value">{value}</span>
         {note ? <span className="d1-stat-note">{note}</span> : null}
       </span>
+    </>
+  );
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        className="d1-stat"
+        data-tone={tone}
+        data-size={size}
+        aria-pressed={pressed}
+        onClick={onClick}
+      >
+        {body}
+      </button>
+    );
+  }
+  return (
+    <div className="d1-stat" data-tone={tone} data-size={size} aria-label={ariaLabel}>
+      {body}
     </div>
   );
 }
@@ -228,6 +252,16 @@ export function D1Card({
 }
 
 /** 通用徽标 / 标签。 */
+/** 状态行沿用表头的列轨道；占位格不代表真实记录，也不生成操作。 */
+export function D1TableEmptyRow({ columns, children }: { columns: number; children: ReactNode }) {
+  return <div className="d1-table-row d1-empty-table-row" role="row">
+    <span role="cell">{children}</span>
+    {Array.from({ length: Math.max(0, columns - 1) }, (_, index) => (
+      <span role="cell" key={index}><span aria-hidden="true">—</span></span>
+    ))}
+  </div>;
+}
+
 export function D1Chip({
   children,
   tone = "neutral",

@@ -1,0 +1,78 @@
+.d1-agent-page .d1-cols-12 > :not(.d1-agent-console-stack) {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  gap: var(--d1-gap);
+}
+
+.d1-agent-page .d1-card-title,
+.d1-agent-page .wb-section-head,
+.d1-agent-paused {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.d1-agent-paused {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+}
+
+.d1-agent-target {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-secondary);
+  color: var(--color-text-secondary);
+}
+
+/* 末步还要显示验收记录数，按协作任务卡片的实际宽度分配空间。 */
+.d1-agent-page .d1-flow {
+  container: agent-flow / inline-size;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr) var(--space-4)) minmax(0, 1.6fr);
+}
+
+.d1-agent-page .d1-flow-node,
+.d1-agent-page .d1-flow-link {
+  min-inline-size: 0;
+}
+
+.d1-agent-page .d1-flow-link {
+  margin: var(--space-3-5) 0 0;
+}
+
+.d1-agent-page .d1-flow-label,
+.d1-agent-page .d1-flow-sub {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+@container agent-flow (max-width: 23rem) {
+  .d1-agent-page .d1-flow-link { display: none; }
+
+  .d1-agent-page .d1-flow-node {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+    text-align: start;
+    gap: var(--space-2);
+    padding-block: var(--space-1);
+  }
+}
+
+.d1-agent-page .wb-accept-actions {
+  container: agent-verdicts / inline-size;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+@container agent-verdicts (max-width: 24rem) {
+  .d1-agent-page .wb-accept-verdict { grid-column: span 2; }
+}
+
+@container agent-verdicts (max-width: 12rem) {
+  .d1-agent-page .wb-accept-verdict { grid-column: 1 / -1; }
+}

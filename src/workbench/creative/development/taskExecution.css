@@ -1,0 +1,67 @@
+.task-execution-confirm,
+.task-execution-dialog,
+.task-execution-picker,
+.task-execution-grid,
+.task-execution-actions,
+.task-execution-fields {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.task-execution-grid,
+.task-execution-picker,
+.task-execution-fields,
+.task-execution-grid label,
+.task-execution-picker label {
+  display: grid;
+  gap: var(--space-2);
+}
+.task-execution-grid > *,
+.task-execution-fields > *,
+.task-execution-actions > *,
+.task-execution-picker > * { min-inline-size: 0; }
+.task-execution-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(16em, (100% - var(--space-2)) / 2)), 1fr));
+}
+.task-execution-dialog :is(h4, p),
+.task-execution-picker p { margin: 0; }
+.task-execution-dialog :is(article, section, form) {
+  border-block-start: 1px solid var(--color-border-subtle);
+  padding-block-start: var(--space-3);
+}
+.task-execution-dialog small,
+.task-execution-picker + .task-execution-actions span { color: var(--color-text-secondary); }
+.task-execution-dialog [role="alert"] { color: var(--color-error); }
+.task-execution-dialog .input,
+.task-execution-picker .input { inline-size: 100%; min-inline-size: 0; }
+.task-execution-dialog code { user-select: text; }
+.task-execution-facts :is(p, li) { white-space: pre-wrap; }
+.task-execution-facts ul { padding-inline-start: var(--space-5); margin-block: var(--space-1); }
+.task-execution-actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.task-execution-list {
+  max-block-size: 28vh;
+  overflow-y: auto;
+}
+.task-execution-list > button {
+  max-inline-size: 100%;
+  justify-content: flex-start;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+  padding-block: var(--space-1);
+}
+.task-execution-picker .task-execution-list button[data-size] { height: auto; padding-block: var(--space-1); }
+.task-execution-dialog [aria-pressed="true"] {
+  background: var(--color-bg-hover);
+  font-weight: var(--font-weight-semibold);
+}
+.task-execution-dialog [tabindex]:focus-visible,
+.task-execution-list > button:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
+}

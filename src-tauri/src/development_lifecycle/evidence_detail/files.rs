@@ -4,9 +4,7 @@ use crate::{
         model::{MAX_TEXT_EVIDENCE_BYTES, MAX_VISUAL_ASSET_READ_BYTES},
         util::{assert_file_in_root, collab_evidence_root, sha256_bytes},
     },
-    commands::development_workspace::{
-        ledger_for_repo, read_json_entry, valid_linked_build_id, MAX_LEDGER_JSON_BYTES,
-    },
+    commands::development_workspace::{load_build_record, verify_build_commit},
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use std::{io::Read, path::Path};
@@ -100,43 +98,17 @@ pub(super) fn build(detail: &mut EvidenceDetail) {
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_owned();
-    match build_record(&repo, &id) {
-        Ok(build) => {
+    let scoped = record["dev_project_id"]
+        .as_str()
+        .is_some_and(|v| !v.is_empty());
+    match load_build_record(&repo, &id) {
+        Ok((ledger, build)) => {
+            detail.build_commit_verification =
+                Some(verify_build_commit(&repo, &ledger, &build, scoped));
             detail.text = serde_json::to_string_pretty(&build).ok();
             detail.record.as_mut().expect("scoped record")["build"] = build;
             detail.mime = Some("application/json".into());
         }
         Err(reason) => detail.unavailable(reason),
     }
-}
-
-fn build_record(repo: &str, id: &str) -> Result<serde_json::Value, &'static str> {
-    if !valid_linked_build_id(id) || !Path::new(repo).is_absolute() {
-        return Err("构建关联的仓库或构建标识已失效");
-    }
-    let root = Path::new(repo)
-        .canonicalize()
-        .map_err(|_| "关联仓库已缺失或不可访问")?;
-    let ledger = ledger_for_repo(repo, None)
-        .dir
-        .ok_or("关联仓库没有可读构建台账")?
-        .canonicalize()
-        .map_err(|_| "构建台账目录不可访问")?;
-    if ledger == root || !ledger.starts_with(&root) {
-        return Err("构建台账超出关联仓库");
-    }
-    let dir = ledger.join("builds").join(id);
-    let canonical = dir
-        .canonicalize()
-        .map_err(|_| "该构建原记录已缺失或不可访问")?;
-    if canonical != dir {
-        return Err("构建记录目录被重定向，已拒绝读取");
-    }
-    let mut budget = MAX_LEDGER_JSON_BYTES;
-    let build = read_json_entry(&canonical.join("build.json"), &canonical, &mut budget)
-        .map_err(|_| "构建原记录缺失、损坏、超出体积或安全边界")?;
-    if build["id"].as_str() != Some(id) {
-        return Err("构建原记录的 ID 与关联不一致");
-    }
-    Ok(build)
 }

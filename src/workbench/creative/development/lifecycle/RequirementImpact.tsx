@@ -1,3 +1,5 @@
+import { Unlink } from "lucide-react";
+import { InlineDisclosure } from "../../../../components/ui";
 import type { EntityRef, RequirementTraceTarget, WorkItem } from "../../../../lib/developmentLifecycle";
 import { LIFECYCLE_NATIVE_STATUS_LABELS } from "./lifecycleStatus";
 import "./requirementImpact.css";
@@ -12,7 +14,9 @@ export function RequirementImpact({ item, onInspect, compact = false }: {
   if (item.ref.kind !== "issue" || item.displayKind === "bug") return null;
   const trace = item.requirementTrace;
   if (!trace) return <p className="dwl-impact-note">功能与 Bug 关联暂不可用</p>;
-  if (!trace.features.length && !trace.truncated) return <p className="dwl-impact-note">尚未关联实现功能</p>;
+  if (!trace.features.length && !trace.truncated) return <p className={compact ? "dwl-impact-note dwl-impact-empty-inline" : "dwl-impact-note"}>
+    {compact && <Unlink size={12} aria-hidden="true" />}<span>尚未关联实现功能</span>
+  </p>;
 
   function targetButton(target: RequirementTraceTarget) {
     const bug = target.ref.kind === "issue";
@@ -33,10 +37,9 @@ export function RequirementImpact({ item, onInspect, compact = false }: {
       {feature.bugs.length ? <div className="dwl-impact-bugs">
         <span className="dwl-impact-bug-label">影响 Bug</span>
         <ul>{visibleBugs.map(bug => <li key={bug.ref.id}>{targetButton(bug)}</li>)}</ul>
-        {visibleBugs.length < feature.bugs.length && <details>
-          <summary>另 {feature.bugs.length - visibleBugs.length} 条 Bug</summary>
+        {visibleBugs.length < feature.bugs.length && <InlineDisclosure className="dwl-impact-more" title={`另 ${feature.bugs.length - visibleBugs.length} 条 Bug`}>
           <ul>{feature.bugs.slice(visibleBugs.length).map(bug => <li key={bug.ref.id}>{targetButton(bug)}</li>)}</ul>
-        </details>}
+        </InlineDisclosure>}
       </div> : <span className="dwl-impact-note">{trace?.truncated ? "当前结果未列出影响 Bug" : "暂无待跟进的关联 Bug"}</span>}
     </li>;
   }
@@ -45,10 +48,9 @@ export function RequirementImpact({ item, onInspect, compact = false }: {
   return <div className="dwl-impact" role="group" aria-label={`${item.title}的功能与 Bug`}>
     <span className="dwl-impact-label">实现功能</span>
     <ul>{visibleFeatures.map(featureRow)}</ul>
-    {visibleFeatures.length < features.length && <details>
-      <summary>另 {features.length - visibleFeatures.length} 项功能</summary>
+    {visibleFeatures.length < features.length && <InlineDisclosure title={`另 ${features.length - visibleFeatures.length} 项功能`}>
       <ul>{features.slice(visibleFeatures.length).map(featureRow)}</ul>
-    </details>}
+    </InlineDisclosure>}
     {trace.truncated && <span className="dwl-impact-note">仅显示部分关联，可在关系图中继续查看。</span>}
   </div>;
 }

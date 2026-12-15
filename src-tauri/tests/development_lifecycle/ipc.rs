@@ -59,6 +59,74 @@ fn invoke(
 }
 
 #[test]
+fn ipc_signed_issue_create_requires_bound_confirmation_and_replays() {
+    let app = app();
+    let window = tauri::WebviewWindowBuilder::new(&app, "workspace", Default::default())
+        .build()
+        .unwrap();
+    let mut request = json!({
+        "workspaceProjectId": "a",
+        "planningProjectId": "current",
+        "input": {
+            "kind": "feature",
+            "title": "IPC 创建的需求",
+            "clientRequestId": "ipc-confirmed-create"
+        }
+    });
+    let missing = invoke(
+        &window,
+        "development_lifecycle_create_issue",
+        request.clone(),
+    )
+    .unwrap_err();
+    assert_eq!(missing["code"], "PERMISSION_DENIED");
+    let preview = invoke(
+        &window,
+        "development_lifecycle_preview_issue",
+        request.clone(),
+    )
+    .unwrap();
+    assert_eq!(preview["workspaceProjectId"], "a");
+    assert_eq!(preview["planningProjectId"], "current");
+    assert_eq!(preview["scope"]["kind"], "feature");
+    assert!(preview["candidates"].is_array());
+    request["confirmation"] = json!({
+        "previewToken": preview["previewToken"],
+        "confirmed": true
+    });
+    let mut mixed = request.clone();
+    mixed["confirmed"] = json!(true);
+    let rejected = invoke(&window, "development_lifecycle_create_issue", mixed).unwrap_err();
+    assert_eq!(rejected["code"], "PERMISSION_DENIED");
+    let other = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let wrong_window = invoke(
+        &other,
+        "development_lifecycle_create_issue",
+        request.clone(),
+    )
+    .unwrap_err();
+    assert_eq!(wrong_window["code"], "CONFLICT");
+    let mut spoofed = request.clone();
+    spoofed["input"]["sourceSession"] = json!("untrusted");
+    let denied = invoke(&window, "development_lifecycle_preview_issue", spoofed).unwrap_err();
+    assert_eq!(denied["code"], "VALIDATION_ERROR");
+    let result = invoke(
+        &window,
+        "development_lifecycle_create_issue",
+        request.clone(),
+    )
+    .unwrap();
+    let id = result["issue"]["id"].as_str().unwrap();
+    let replay = invoke(&window, "development_lifecycle_create_issue", request).unwrap();
+    assert_eq!(replay["issue"]["id"], id);
+    assert_eq!(replay["idempotentReplay"], true);
+    assert_eq!(result["idempotentReplay"], false);
+    check_created_issue(&window, id, "IPC 创建的需求");
+}
+
+#[test]
 fn ipc_issue_create_read_write_preserves_scope_and_revision_errors() {
     let app = app();
     let window = tauri::WebviewWindowBuilder::new(&app, "workspace", Default::default())
@@ -105,10 +173,17 @@ fn ipc_issue_create_read_write_preserves_scope_and_revision_errors() {
 
     let result = create(preview_id, true).unwrap();
     let id = result["issue"]["id"].as_str().unwrap();
+    let replay = create(preview_id, true).unwrap();
+    assert_eq!(replay["issue"]["id"], id);
+    assert_eq!(replay["idempotentReplay"], true);
+    check_created_issue(&window, id, title);
+}
+
+fn check_created_issue(window: &tauri::WebviewWindow<MockRuntime>, id: &str, title: &str) {
     let target =
         json!({"workspaceProjectId":"a","planningProjectId":"current","kind":"issue","id":id});
     let list = invoke(
-        &window,
+        window,
         "development_lifecycle_items",
         json!({
             "request":{"workspaceProjectId":"a","query":title}
@@ -121,7 +196,7 @@ fn ipc_issue_create_read_write_preserves_scope_and_revision_errors() {
         .iter()
         .any(|item| item["ref"]["id"] == id));
     let started = invoke(
-        &window,
+        window,
         "development_lifecycle_write_issue",
         json!({
             "target":target,"expectedRevision":1,"action":{"kind":"start"}
@@ -131,7 +206,7 @@ fn ipc_issue_create_read_write_preserves_scope_and_revision_errors() {
     assert_eq!(started["status"], "in_progress");
     assert_eq!(started["revision"], 2);
     let stale = invoke(
-        &window,
+        window,
         "development_lifecycle_write_issue",
         json!({
             "target":target,"expectedRevision":1,"action":{"kind":"close","reason":"过期提交"}
@@ -140,7 +215,7 @@ fn ipc_issue_create_read_write_preserves_scope_and_revision_errors() {
     .unwrap_err();
     assert_eq!(stale["code"], "CONFLICT");
     let detail = invoke(
-        &window,
+        window,
         "development_lifecycle_object",
         json!({
             "request":{"ref":target}
@@ -148,7 +223,7 @@ fn ipc_issue_create_read_write_preserves_scope_and_revision_errors() {
     )
     .unwrap();
     assert_eq!(detail["item"]["nativeStatus"]["value"], "in_progress");
-    let foreign = invoke(&window, "development_lifecycle_object", json!({
+    let foreign = invoke(window, "development_lifecycle_object", json!({
         "request":{"ref":{"workspaceProjectId":"b","planningProjectId":"current","kind":"issue","id":id}}
     })).unwrap_err();
     assert_eq!(foreign["code"], "PERMISSION_DENIED");

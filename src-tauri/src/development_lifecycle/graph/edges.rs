@@ -35,22 +35,28 @@ WITH edges(domain,relation_id,from_kind,from_id,to_kind,to_id,relation,editable)
    FROM collab_visual_links WHERE workspace_project_id=?4 AND target_kind<>'workspace_item'
 )
 SELECT domain,relation_id,from_kind,from_id,to_kind,to_id,relation,editable FROM edges
- WHERE (from_kind=?1 AND from_id=?2) OR (to_kind=?1 AND to_id=?2)
+ WHERE ((from_kind=?1 AND from_id=?2) OR (to_kind=?1 AND to_id=?2))
+   AND (?5 IS NULL OR (domain,relation_id)>(?5,?6))
  ORDER BY domain,relation_id LIMIT ?3
 "#;
+// Each UNION arm has a distinct domain and emits each source primary key once.
 pub(super) fn neighbors(
     conn: &Connection,
     entity: &EntityRef,
+    after: Option<(&str, &str)>,
     cap: usize,
 ) -> AppResult<(Vec<RawEdge>, bool)> {
-    let mut stmt = conn.prepare(EDGES)?;
+    let (domain, id) = after.map_or((None, None), |(domain, id)| (Some(domain), Some(id)));
+    let mut stmt = conn.prepare_cached(EDGES)?;
     let mut edges = stmt
         .query_map(
             params![
                 entity.kind,
                 entity.id,
                 (cap + 1) as i64,
-                entity.workspace_project_id
+                entity.workspace_project_id,
+                domain,
+                id
             ],
             |r| {
                 Ok(RawEdge {

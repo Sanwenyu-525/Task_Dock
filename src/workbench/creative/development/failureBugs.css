@@ -1,0 +1,71 @@
+.failure-bugs-panel .ui-dialog-foot { flex-wrap: wrap; }
+.failure-bugs,
+.failure-bugs-source,
+.failure-bugs li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.failure-bugs {
+  container-type: inline-size;
+  gap: var(--space-3);
+}
+
+.failure-bugs p,
+.failure-bugs ul { margin: 0; }
+.failure-bugs small,
+.failure-bugs-source span {
+  font-size: var(--font-size-secondary);
+  color: var(--color-text-secondary);
+}
+
+.failure-bugs-source {
+  gap: var(--space-1);
+  max-block-size: 15vh;
+  overflow: auto;
+}
+
+.failure-bugs-source strong,
+.failure-bugs [role="alert"] { color: var(--color-error); }
+.failure-bugs form {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.failure-bugs form > * { min-width: 0; }
+.failure-bugs ul {
+  padding: 0;
+  list-style: none;
+  max-block-size: 44vh;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.failure-bugs li {
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--color-border-default);
+}
+
+.failure-bugs li > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.failure-bugs li > div > strong { flex: 1 1 16rem; }
+.failure-bugs button { justify-self: start; }
+.failure-bugs [tabindex]:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
+}
+
+@container (max-width: 28rem) {
+  .failure-bugs form { grid-template-columns: minmax(0, 1fr) auto; }
+  .failure-bugs form > :first-child { grid-column: 1 / -1; }
+}

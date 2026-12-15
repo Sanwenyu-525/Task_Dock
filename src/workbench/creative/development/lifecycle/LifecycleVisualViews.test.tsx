@@ -23,6 +23,7 @@ describe("关系图筛选与路线图信息层次", () => {
     const center = lifecycleItem("issue", "center", "来源需求");
     const feature = lifecycleItem("feature", "feature", "预览功能");
     const task = lifecycleItem("task", "task", "实现任务");
+    task.priority = { namespace: "task", raw: 2, label: "2" };
     api.queryLifecycleGraph.mockResolvedValue({ workspaceProjectId: "root-a", center: center.ref,
       nodes: [center, feature, task], edges: [feature, task].map((node) => ({ id: node.ref.id, from: center.ref,
         to: node.ref, relation: "related", origin: "persisted", sourceRef: null, via: [], writable: false })),
@@ -31,6 +32,15 @@ describe("关系图筛选与路线图信息层次", () => {
     render(<LifecycleGraphView request={{ workspaceProjectId: "root-a" }} center={center.ref} items={[center, feature, task]}
       active revision={0} readOnly onSelect={vi.fn()} onOpen={onOpen} onList={vi.fn()} onChanged={vi.fn()} />);
     await screen.findByRole("button", { name: "预览功能" });
+    expect(screen.getByText(/中心 · 功能需求/)).toBeTruthy();
+    expect(screen.getByText(/任务 · .* · 中$/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /查看关系与来源/ }));
+    const origin = screen.getByRole("button", { name: /来源需求 → .* → 预览功能/ });
+    origin.focus();
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "关系详情" }));
+    await user.click(screen.getByRole("button", { name: "关闭关系详情" }));
+    expect(document.activeElement).toBe(origin);
     await user.click(screen.getByRole("button", { name: "打开预览功能详情" }));
     expect(onOpen).toHaveBeenCalledWith(feature.ref, expect.any(HTMLElement));
     await user.click(screen.getByRole("combobox", { name: "关系图对象类型" }));
@@ -47,16 +57,51 @@ describe("关系图筛选与路线图信息层次", () => {
     expect(api.queryLifecycleGraph).toHaveBeenCalledTimes(1);
   });
 
+  it("按需读取并显示不可解除的真实版本来源", async () => {
+    const center = lifecycleItem("feature", "feature", "真实功能");
+    const source = vi.fn();
+    api.queryLifecycleGraph.mockImplementation(async (request) => ({ workspaceProjectId:"root-a", center:center.ref,
+      nodes:[center], edges:[], coverage:{state:"complete",loaded:1,total:null,truncated:false,observedAt:FIXTURE_TIME},
+      artifacts:request.includeArtifacts ? [{kind:"release",id:"release-id",title:"v1.2",observedAt:FIXTURE_TIME,
+        sourceDomain:"development_releases",sourceContext:"published"}] : [] }));
+    render(<LifecycleGraphView request={{workspaceProjectId:"root-a"}} center={center.ref} items={[center]} active
+      revision={0} readOnly={false} onSelect={vi.fn()} onOpen={vi.fn()} onList={vi.fn()} onChanged={vi.fn()} onVersion={source} />);
+    await screen.findByRole("button",{name:"真实功能"});
+    expect(screen.queryByRole("button",{name:/^v1\.2$/})).toBeNull();
+    fireEvent.click(screen.getByRole("button",{name:"交付证据"}));
+    fireEvent.click(await screen.findByRole("button",{name:/^v1\.2$/}));
+    fireEvent.click(screen.getByRole("button",{name:"打开来源版本"}));
+    expect(source).toHaveBeenCalledWith("release-id");
+    expect(api.queryLifecycleGraph).lastCalledWith(expect.objectContaining({includeArtifacts:true,maxNodes:80,depth:1}));
+    expect(screen.queryByRole("button",{name:"解除这条关系"})).toBeNull();
+  });
+
+  it("同名任务跨已排期和待排程也能区分", async () => {
+    api.queryLifecycleRoadmap.mockResolvedValue({ total: 2, truncated: false, rows: ["a", "b"].map(id => ({
+      id, kind: "task", title: "验收说明", startAt: null, dueAt: id === "a" ? "2026-12-12" : null, dependsOn: [],
+    })) });
+    const onOpen = vi.fn();
+    render(<LifecycleRoadmapView request={{ workspaceProjectId: "root-a" }} active revision={0}
+      onSelect={vi.fn()} onOpen={onOpen} onPlans={vi.fn()} />);
+    await screen.findByRole("button", { name: "验收说明 · #a" });
+    fireEvent.click(screen.getByRole("button", { name: "打开详情：验收说明 · #a" }));
+    expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ id: "a" }), expect.any(HTMLElement));
+    fireEvent.click(screen.getByRole("button", { name: "验收说明 · #b" }));
+    expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ id: "b" }), expect.any(HTMLElement));
+  });
+
   it("路线图按已有日期排序，待排程也保留前置依赖与来源导航", async () => {
-    api.queryLifecycleRoadmap.mockResolvedValue({ total: 3, truncated: false, rows: [
+    api.queryLifecycleRoadmap.mockResolvedValue({ total: 5, truncated: false, rows: [
       { id: "feature", kind: "feature", title: "目标日期功能", planningProjectId: "plan-a", startAt: "invalid", dueAt: "2026-12-20", dependsOn: [] },
       { id: "phase", kind: "phase", title: "先行阶段", planningProjectId: "old-plan", startAt: "2026-12-01", dueAt: "2026-12-05", dependsOn: [] },
       { id: "task", kind: "task", title: "待排程任务", planningProjectId: "plan-a", startAt: null, dueAt: null,
         dependsOn: [{ id: "dependency", title: "前置功能" }] },
+      { id: "pending-phase", kind: "phase", title: "待排程阶段", planningProjectId: "plan-a", startAt: null, dueAt: null, dependsOn: [] },
+      { id: "pending-mile", kind: "milestone", title: "待排程里程碑", planningProjectId: "plan-a", startAt: null, dueAt: null, dependsOn: [] },
     ] });
-    const onPlans = vi.fn(); const onOpen = vi.fn();
+    const onPlans = vi.fn(); const onOpen = vi.fn(); const onSelect = vi.fn();
     const { container } = render(<LifecycleRoadmapView request={{ workspaceProjectId: "root-a" }} active revision={0}
-      onSelect={vi.fn()} onOpen={onOpen} onPlans={onPlans} />);
+      onSelect={onSelect} onOpen={onOpen} onPlans={onPlans} />);
     await screen.findByRole("button", { name: "先行阶段" });
     const tableRows = within(screen.getByRole("table")).getAllByRole("row");
     expect(within(tableRows[1]).getByRole("button", { name: "先行阶段" })).toBeTruthy();
@@ -67,8 +112,76 @@ describe("关系图筛选与路线图信息层次", () => {
     expect(onPlans).toHaveBeenCalledWith("old-plan", "phase");
     const pending = screen.getByRole("region", { name: "待排程" });
     expect(within(pending).getByText("前置功能")).toBeTruthy();
-    fireEvent.click(within(pending).getByRole("button", { name: "待排程任务" }));
-    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ kind: "task", id: "task", planningProjectId: "plan-a" }));
+    const pendingPhase = within(pending).getByRole("button", { name: "查看计划：待排程阶段" });
+    expect(pendingPhase.getAttribute("data-tip")).toBe("查看计划");
+    fireEvent.click(pendingPhase);
+    expect(onPlans).toHaveBeenCalledWith("plan-a", "pending-phase");
+    fireEvent.click(within(pending).getByRole("button", { name: "查看计划：待排程里程碑" }));
+    expect(onPlans).toHaveBeenCalledWith("plan-a", "pending-mile");
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(onSelect).not.toHaveBeenCalled();
+
+    const scheduledTitle = screen.getByRole("button", { name: "目标日期功能" });
+    const scheduledOpen = screen.getByRole("button", { name: "打开详情：目标日期功能" });
+    const scheduledRef = expect.objectContaining({ kind: "feature", id: "feature", planningProjectId: "plan-a" });
+    fireEvent.click(scheduledTitle);
+    expect(onSelect).toHaveBeenCalledWith(scheduledRef, scheduledTitle);
+    fireEvent.keyDown(scheduledTitle, { key: "Enter" });
+    expect(onOpen).toHaveBeenLastCalledWith(scheduledRef, scheduledTitle);
+    fireEvent.click(scheduledOpen);
+    expect(onOpen).toHaveBeenLastCalledWith(scheduledRef, scheduledOpen);
+
+    const pendingOpen = within(pending).getByRole("button", { name: "打开详情：待排程任务" });
+    const pendingTitle = within(pending).getByRole("button", { name: "待排程任务" });
+    const pendingRef = expect.objectContaining({ kind: "task", id: "task", planningProjectId: "plan-a" });
+    fireEvent.click(pendingOpen);
+    expect(onOpen).toHaveBeenLastCalledWith(pendingRef, pendingOpen);
+    fireEvent.click(pendingTitle);
+    expect(onOpen).toHaveBeenLastCalledWith(pendingRef, pendingTitle);
+  });
+
+  it("路线图保留日历日期、对齐本地任务日期并拒绝不存在的日期", async () => {
+    const localInstant = new Date(2026, 11, 1, 0, 30).toISOString();
+    api.queryLifecycleRoadmap.mockResolvedValue({ total: 4, truncated: false, rows: [
+      { id: "feature", kind: "feature", title: "日历目标", planningProjectId: "plan-a", startAt: null, dueAt: "2026-12-01", dependsOn: [] },
+      { id: "task", kind: "task", title: "本地时刻", planningProjectId: "plan-a", startAt: null, dueAt: localInstant, dependsOn: [] },
+      { id: "phase", kind: "phase", title: "同日起止", planningProjectId: "plan-a", startAt: "2026-12-01", dueAt: "2026-12-01", dependsOn: [] },
+      { id: "bad", kind: "milestone", title: "无效日历日", planningProjectId: "plan-a", startAt: null, dueAt: "2026-02-30", dependsOn: [] },
+    ] });
+    render(<LifecycleRoadmapView request={{ workspaceProjectId: "root-a" }} active revision={0}
+      onSelect={vi.fn()} onOpen={vi.fn()} onPlans={vi.fn()} />);
+    await screen.findByRole("button", { name: "日历目标" });
+    const feature = screen.getByRole("button", { name: "日历目标" }).closest("tr")!;
+    const task = screen.getByRole("button", { name: "本地时刻" }).closest("tr")!;
+    const phase = screen.getByRole("button", { name: "同日起止" }).closest("tr")!;
+    const featureMark = feature.querySelector<HTMLElement>(".lifecycle-date-point")!;
+    expect(featureMark.style.left).toBe("0%");
+    expect(task.querySelector<HTMLElement>(".lifecycle-date-point")?.style.left).toBe(featureMark.style.left);
+    expect(task.querySelector(".dwl-roadmap-dates")?.textContent).toBe(feature.querySelector(".dwl-roadmap-dates")?.textContent);
+    expect(feature.querySelector(".dwl-roadmap-dates")?.textContent).toMatch(/12月01日|Dec 01, 2026/);
+    expect(phase.querySelector(".lifecycle-date-point")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "待排程" })).getByRole("button", { name: "无效日历日" })).toBeTruthy();
+  });
+
+  it("异常起止日期保留原值和提示，按绘制的目标单点排序且不拉长时间轴", async () => {
+    api.queryLifecycleRoadmap.mockResolvedValue({ total: 2, truncated: false, rows: [
+      { id: "normal", kind: "milestone", title: "正常目标", planningProjectId: "plan-a",
+        startAt: null, dueAt: "2026-12-15", dependsOn: [] },
+      { id: "reverse", kind: "phase", title: "逆序阶段", planningProjectId: "plan-a",
+        startAt: "2026-12-31", dueAt: "2026-12-01", dependsOn: [] },
+    ] });
+    render(<LifecycleRoadmapView request={{ workspaceProjectId: "root-a" }} active revision={0}
+      onSelect={vi.fn()} onOpen={vi.fn()} onPlans={vi.fn()} />);
+    await screen.findByRole("button", { name: "逆序阶段" });
+    const [, reverse, normal] = within(screen.getByRole("table")).getAllByRole("row");
+    expect(within(reverse).getByRole("button", { name: "逆序阶段" })).toBeTruthy();
+    expect(within(normal).getByRole("button", { name: "正常目标" })).toBeTruthy();
+    const shownDates = reverse.querySelector(".dwl-roadmap-dates")?.textContent;
+    expect(shownDates).toMatch(/12月31日|Dec 31, 2026/);
+    expect(shownDates).toMatch(/12月01日|Dec 01, 2026/);
+    expect(within(reverse).getByText("开始晚于目标，请在来源编辑器核对。")).toBeTruthy();
+    expect(reverse.querySelector<HTMLElement>(".lifecycle-date-point")?.style.left).toBe("0%");
+    expect(normal.querySelector<HTMLElement>(".lifecycle-date-point")?.style.left).toBe("100%");
   });
 
   it("路线图失败能重试，空范围提供目标与计划入口", async () => {

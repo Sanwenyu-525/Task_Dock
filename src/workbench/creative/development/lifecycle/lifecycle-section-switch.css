@@ -1,0 +1,40 @@
+/* Display modes and business pages share a controller, not a navigation group. */
+.dwl-view-bar.dwl-section-switch {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: var(--space-4);
+  row-gap: var(--space-2);
+}
+.dwl-work-view-switch,
+.dwl-business-navigation {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  gap: var(--space-2);
+}
+.dwl-business-navigation {
+  flex-wrap: wrap;
+}
+.dwl-work-view-switch {
+  align-items: stretch;
+}
+.dwl-work-view-switch > .dwl-refresh {
+  inline-size: var(--space-8);
+  block-size: auto;
+  padding: 0;
+  border: 0;
+}
+.dwl-work-view-switch > .dwl-refresh:disabled {
+  background: transparent;
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+.dwl-work-view-switch > .section-nav {
+  flex: 0 1 auto;
+}
+.dwl-business-navigation button[aria-pressed="true"] {
+  background: var(--surface-sunken);
+  border-color: var(--border-subtle);
+  font-weight: var(--font-weight-semibold);
+}

@@ -1,6 +1,7 @@
 //! Typed Collab relationships. All endpoint checks, idempotency and audit share a write transaction.
 mod create_feature;
 pub mod guard;
+mod item_links;
 mod operations;
 mod read;
 mod types;
@@ -8,6 +9,7 @@ use crate::collab::actor::{conceal_object_existence, write_audit, Actor};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 pub use create_feature::create_feature;
+pub use item_links::{item_links, ItemIssueLink, ItemIssuesRequest};
 pub use operations::{operation_replay, record_operation, request_digest};
 pub use read::list_in_conn;
 use rusqlite::{params, Connection};
@@ -40,7 +42,12 @@ pub(super) fn insert_link(
     let (table, column) = match request.target_kind.as_str() {
         "feature" => ("collab_issue_feature_links", "feature_id"),
         "task" => ("collab_issue_task_links", "task_id"),
-        _ => unreachable!(),
+        "item" => ("collab_issue_item_links", "item_id"),
+        _ => {
+            return Err(AppError::Validation(
+                "关联目标仅支持功能、任务或开发事项".into(),
+            ))
+        }
     };
     let id = uuid::Uuid::new_v4().to_string();
     let changed=conn.execute(&format!("INSERT OR IGNORE INTO {table}(id,workspace_project_id,issue_id,{column},relation,created_by,created_at) VALUES (?1,?2,?3,?4,?5,?6,?7)"),
@@ -63,41 +70,26 @@ pub(super) fn insert_link(
     Ok((read::load(conn, root, &actual)?, changed))
 }
 pub fn link(db: &Db, actor: &Actor, request: &LinkRequest) -> AppResult<LinkResult> {
-    conceal_object_existence(
-        actor,
-        db.with_transaction(|conn| {
-            guard::root(conn, actor, &request.workspace_project_id, true)?;
-            let digest = request_digest(request)?;
-            if let Some(mut old) = operation_replay::<LinkResult>(
-                conn,
-                actor,
-                &request.workspace_project_id,
-                &request.operation_id,
-                "link",
-                &digest,
-            )? {
-                old.replayed = true;
-                old.changed = false;
-                return Ok(old);
-            }
-            let (link, changed) = insert_link(conn, actor, request)?;
-            let result = LinkResult {
-                link,
-                replayed: false,
-                changed,
-            };
-            record_operation(
-                conn,
-                actor,
-                &request.workspace_project_id,
-                &request.operation_id,
-                "link",
-                &digest,
-                &result,
-            )?;
-            Ok(result)
-        }),
-    )
+    conceal_object_existence(actor, db.with_transaction(|conn| link_in_conn(conn, actor, request)))
+}
+
+/// Shared with the MCP dispatcher, which owns its write transaction.
+pub(crate) fn link_in_conn(conn: &Connection, actor: &Actor, request: &LinkRequest) -> AppResult<LinkResult> {
+    guard::root(conn, actor, &request.workspace_project_id, true)?;
+    let digest = request_digest(request)?;
+    if let Some(mut old) = operation_replay::<LinkResult>(
+        conn, actor, &request.workspace_project_id, &request.operation_id, "link", &digest,
+    )? {
+        old.replayed = true;
+        old.changed = false;
+        return Ok(old);
+    }
+    let (link, changed) = insert_link(conn, actor, request)?;
+    let result = LinkResult { link, replayed: false, changed };
+    record_operation(
+        conn, actor, &request.workspace_project_id, &request.operation_id, "link", &digest, &result,
+    )?;
+    Ok(result)
 }
 pub fn unlink(db: &Db, actor: &Actor, request: &UnlinkRequest) -> AppResult<LinkResult> {
     conceal_object_existence(actor, db.with_transaction(|conn|{
@@ -108,7 +100,16 @@ pub fn unlink(db: &Db, actor: &Actor, request: &UnlinkRequest) -> AppResult<Link
         let link=read::load(conn,root,&request.link_id)?;
         let issue=guard::issue(conn,root,&link.issue.id,Some(request.expected_issue_revision),true)?;
         guard::target(conn,root,&link.target.kind,&link.target.id,None,true)?;
-        let table=if link.target.kind=="feature" {"collab_issue_feature_links"}else{"collab_issue_task_links"};
+        let table = match link.target.kind.as_str() {
+            "feature" => "collab_issue_feature_links",
+            "task" => "collab_issue_task_links",
+            "item" => "collab_issue_item_links",
+            _ => {
+                return Err(AppError::Validation(
+                    "关联目标仅支持功能、任务或开发事项".into(),
+                ))
+            }
+        };
         conn.execute(&format!("DELETE FROM {table} WHERE id=?1 AND workspace_project_id=?2"),params![link.id,root])?;
         write_audit(conn,&issue.project_id,"issue",&issue.id,"lifecycle_unlink",actor,Some(issue.revision),Some(issue.revision),
             serde_json::json!({"linkId":link.id,"targetKind":link.target.kind,"targetId":link.target.id,"relation":link.relation}))?;
@@ -159,6 +160,14 @@ pub fn development_lifecycle_links(
     request: LinksRequest,
 ) -> AppResult<LinksPage> {
     list_links(&db, &Actor::ui(), &request)
+}
+
+#[tauri::command]
+pub fn development_lifecycle_item_links(
+    db: State<'_, Arc<Db>>,
+    request: ItemIssuesRequest,
+) -> AppResult<item_links::ItemIssueLinksPage> {
+    item_links(&db, &Actor::ui(), &request)
 }
 #[tauri::command]
 pub fn development_lifecycle_create_feature(

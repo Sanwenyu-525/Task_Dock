@@ -1,0 +1,45 @@
+.dwl-table--triage .dwl-col-type {
+  width: calc(var(--font-size-secondary) * 4 + var(--space-3) * 2);
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.lifecycle-triage-form,
+.lifecycle-triage-history { min-width: 0; overflow-wrap: anywhere; }
+.lifecycle-triage-form p,
+.lifecycle-triage-history p { margin: 0; }
+.lifecycle-triage-form > [role="alert"] { color: var(--color-error); }
+.lifecycle-triage-history { display: grid; gap: var(--space-2); }
+.lifecycle-triage-history > h4 { margin-block: var(--space-3) 0; }
+.lifecycle-triage-history .lifecycle-records > li { display: grid; gap: var(--space-1); }
+.lifecycle-triage-context { min-width: 0; }
+.lifecycle-decisions {
+  padding-block-end: var(--space-3);
+  border-block-end: 1px solid var(--color-border-default);
+}
+.lifecycle-triage-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-3);
+}
+.lifecycle-triage-fields > div {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  row-gap: var(--space-1);
+  min-width: 0;
+}
+.lifecycle-triage-fields label { align-self: center; }
+.lifecycle-triage-fields textarea { width: 100%; }
+.lifecycle-triage-context-body {
+  display: grid;
+  gap: var(--space-2);
+  max-block-size: 28vh;
+  overflow: auto;
+  margin-block-start: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+}
+.lifecycle-triage-context-body h4 { margin: 0 0 var(--space-1); font-size: var(--font-size-secondary); }
+.lifecycle-triage-context-body p { white-space: pre-wrap; }

@@ -34,7 +34,7 @@ describe("人工处置与失败回归恢复", () => {
     const user=userEvent.setup(); const data=detail(action); const changed=vi.fn();
     render(<LifecycleObjectDetail detail={data} readOnly={false} onSelect={vi.fn()} onClose={vi.fn()} onChanged={changed} />);
     await user.click(await screen.findByRole("button",{name:label}));
-    const dialog=screen.getByRole("dialog",{name:label}); const confirm=within(dialog).getByRole("button",{name:"确认"});
+    const dialog=screen.getByRole("dialog",{name:label}); const confirm=within(dialog).getByRole("button",{name:action === "reject" ? "拒绝并关闭" : "确认"});
     expect(confirm).toHaveProperty("disabled",true);
     if(action==="reject") expect(within(dialog).getByText(/不代表功能完成或验收通过/)).toBeTruthy();
     await user.type(within(dialog).getByRole("textbox",{name:"处置理由"}),"人工核对后的具体决定");
@@ -64,10 +64,10 @@ describe("人工处置与失败回归恢复", () => {
     await user.click(screen.getByRole("button",{name:"标记重复关系"}));
     const dialog=screen.getByRole("dialog",{name:"标记重复关系"});
     await user.type(within(dialog).getByRole("textbox",{name:"处置理由"}),"同一原始问题的重复输入");
-    expect(within(dialog).getByRole("button",{name:"确认"})).toHaveProperty("disabled",true);
+    expect(within(dialog).getByRole("button",{name:"标记重复"})).toHaveProperty("disabled",true);
     await user.click(within(dialog).getByRole("combobox",{name:"重复指向的工作项"}));
     await user.click(await screen.findByRole("option",{name:"需求 · 原始需求"}));
-    await user.click(within(dialog).getByRole("button",{name:"确认"}));
+    await user.click(within(dialog).getByRole("button",{name:"标记重复"}));
     await waitFor(()=>expect(api.writeLifecycleIssue).toHaveBeenCalledWith(data.item.ref,3,{kind:"duplicate",reason:"同一原始问题的重复输入",
       target:{workspaceProjectId:"root-a",planningProjectId:"plan-a",kind:"issue",id:"original"},expectedTargetRevision:3}));
   });

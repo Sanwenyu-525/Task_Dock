@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { Dialog } from "../../../../components/ui";
+import { Dialog, InlineDisclosure } from "../../../../components/ui";
 import { readDevelopmentEvidence } from "../../../../lib/developmentEvidence";
 import { errorMessage } from "../../../../lib/errors";
 import { useLifecycleResource } from "./useLifecycleResource";
+import { BuildCommitEvidence } from "../BuildCommit";
+import { ReviewArtifact, assertionStatus } from "./ReviewArtifact";
 import "./lifecycleEvidence.css";
 
 export interface LifecycleEvidenceRef { kind: string; id: string; title?: string }
@@ -12,6 +14,7 @@ const KINDS: Record<string, string> = { collab: "协作证据", evidence: "协�
 const canonicalKind = (kind: string) => kind === "evidence" ? "collab" : kind;
 const VERDICTS = { pass: "通过", fail: "失败", blocked: "阻塞", waived: "豁免", not_verified: "未验证" };
 type ReviewResult = { criterion: string; verdict: keyof typeof VERDICTS; note: string; evidenceKind: string; evidenceId: string;
+  assertionName?: string; assertionStatus?: string; artifact?: React.ComponentProps<typeof ReviewArtifact>["run"];
   evidenceTitle?: string; evidenceDetail?: string };
 const textValue = (value: unknown) => typeof value === "string" ? value : "";
 
@@ -22,6 +25,12 @@ function reviewResults(record: Record<string, unknown> | null): ReviewResult[] |
     return Array.isArray(rows) && rows.length > 0 && rows.every((row: unknown) => {
       if (!row || typeof row !== "object") return false;
       const entry = row as Record<string, unknown>;
+      if (entry.artifact != null) {
+        const target = entry.artifact as Record<string, unknown>;
+        if (typeof target.bytes !== "number" || !["buildLinkId", "runId", "digest", "commit", "repoName",
+          "devProjectId", "buildId", "artifactName", "artifactSha256", "reportSha256", "reportFile", "sourceName",
+          "observedAt", "verdict"].every(key => typeof target[key] === "string")) return false;
+      }
       return typeof entry.criterion === "string" && entry.criterion.trim()
         && typeof entry.verdict === "string" && Object.hasOwn(VERDICTS, entry.verdict)
         && [entry.note, entry.evidenceKind, entry.evidenceId].every((value) => typeof value === "string");
@@ -42,6 +51,9 @@ export default function LifecycleEvidenceDetail({ workspaceProjectId, evidence, 
     return result;
   }, true, refresh);
   const data = detail.data;
+  // 旧版纯文本没有关联对象，仍按证据正文显示。结构化台账必须核对仓库归属。
+  const unboundBuild = data?.kind === "build" && (data.record != null || data.buildCommitVerification != null)
+    && !textValue(data.record?.dev_project_id).trim();
   const review = data?.kind === "review" ? reviewResults(data.record) : null;
   const acceptance = data?.kind === "acceptance" && typeof data.record?.summary === "string"
     && typeof data.record.verdict === "string" && Object.hasOwn(VERDICTS, data.record.verdict) ? data.record : null;
@@ -60,12 +72,17 @@ export default function LifecycleEvidenceDetail({ workspaceProjectId, evidence, 
         {data.previewDataUrl && <section aria-label="证据图片"><h4>证据图片</h4>
           <img className="lifecycle-evidence-image" src={data.previewDataUrl} alt={data.title || evidence.title || "证据原图"} /></section>}
         {review && <section aria-label="人工验收原结果"><h4>逐条验收原结果</h4>
-          {actor && <p>验收者：{actor}</p>}{snapshot && <p>代码快照：{snapshot}</p>}
+          {typeof data.record?.feature_revision === "number" && <p>登记时功能修订 {data.record.feature_revision}</p>}
+          {actor && <p>验收者：{actor}</p>}{snapshot && !review[0].artifact && <p>代码快照：{snapshot}</p>}
+          {review[0].artifact && <ReviewArtifact run={review[0].artifact} />}
           {!snapshot && textValue(data.record?.observed_head) && <p>读取时提交：{textValue(data.record?.observed_head)}</p>}
           <ol className="lifecycle-records">{review.map((result, index) => <li key={index}>
             <h4>{result.criterion}</h4><p>人工结论：{VERDICTS[result.verdict]}</p>
             <p>备注：{result.note || "未填写"}</p>
-            {result.evidenceId ? <><p>证据：{KINDS[result.evidenceKind] ?? "历史证据引用"} · {result.evidenceId}</p>
+            {result.evidenceKind === "artifact_test" ? <p className="lq-run-assertion">
+              {result.assertionName ? `测试断言 · ${textValue(result.assertionName)} · ${assertionStatus(textValue(result.assertionStatus))}`
+                : `测试执行 · ${result.evidenceId}`}</p>
+              : result.evidenceId ? <><p>证据：{KINDS[result.evidenceKind] ?? "历史证据引用"} · {result.evidenceId}</p>
               <button className="btn ghost small" type="button" onClick={() => setReference({ kind: result.evidenceKind,
                 id: result.evidenceId, title: textValue(result.evidenceTitle) })}>{textValue(result.evidenceTitle) || "查看引用证据"}</button>
               {textValue(result.evidenceDetail) && <p>{textValue(result.evidenceDetail)}</p>}</> : <p>证据：未关联</p>}
@@ -75,10 +92,16 @@ export default function LifecycleEvidenceDetail({ workspaceProjectId, evidence, 
           <p>人工结论：{VERDICTS[acceptance.verdict as keyof typeof VERDICTS]}</p>
           <p className="lifecycle-prose">摘要：{textValue(acceptance.summary) || "未填写"}</p>
         </section>}
-        {data.text && !review && !acceptance && <section aria-label="证据正文"><h4>证据正文与结果</h4><pre className="lifecycle-prose">{data.text}</pre></section>}
+        {unboundBuild && data.available && <p role="status">此历史关联未指定仓库，无法确认原构建的提交。请在「构建与验收」中按仓库核对。</p>}
+        {data.kind === "build" && !unboundBuild && data.buildCommitVerification && <section aria-label="构建提交来源">
+          <h4>当前仓库的 Git 提交 · {textValue(data.record?.repo_name) || "构建仓库"}</h4>
+          <p>关联时未保存仓库路径和提交。以下结果只核对当前登记仓库中的同号构建。</p>
+          <BuildCommitEvidence verification={data.buildCommitVerification} />
+        </section>}
+        {data.text && !review && !acceptance && !unboundBuild && !data.buildCommitVerification && <section aria-label="证据正文"><h4>证据正文与结果</h4><pre className="lifecycle-prose">{data.text}</pre></section>}
         {!data.text && !data.previewDataUrl && !review && !acceptance && data.available && <p>这条记录没有文本正文，可展开原始记录核对结果。</p>}
-        {data.record != null && <details><summary>原始记录</summary>
-          <pre className="lifecycle-prose">{JSON.stringify(data.record, null, 2)}</pre></details>}
+        {data.record != null && !unboundBuild && <InlineDisclosure title={data.kind === "build" ? "构建关联与当前台账" : "原始记录"}>
+          <pre className="lifecycle-prose">{JSON.stringify(data.record, null, 2)}</pre></InlineDisclosure>}
       </>}
     </div>
     {reference && <LifecycleEvidenceDetail workspaceProjectId={workspaceProjectId} evidence={reference}

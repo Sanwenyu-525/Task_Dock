@@ -5,7 +5,7 @@ mod records;
 
 use crate::{
     collab::actor::{assert_workspace_scope, Actor},
-    commands::development_workspace::ensure_development_project,
+    commands::development_workspace::{ensure_development_project, BuildCommitVerification},
     db::Db,
     error::{AppError, AppResult},
 };
@@ -35,6 +35,8 @@ pub struct EvidenceDetail {
     pub mime: Option<String>,
     pub preview_data_url: Option<String>,
     pub record: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub build_commit_verification: Option<BuildCommitVerification>,
 }
 
 impl EvidenceDetail {
@@ -75,6 +77,7 @@ pub fn read(db: &Db, request: &EvidenceRequest) -> AppResult<EvidenceDetail> {
             .unwrap_or("证据原记录")
             .into(),
         available: record.is_some(),
+        build_commit_verification: None,
         unavailable_reason: None,
         text: None,
         mime: None,

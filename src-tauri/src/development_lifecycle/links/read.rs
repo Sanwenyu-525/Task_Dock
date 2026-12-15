@@ -16,6 +16,12 @@ const TASK_SELECT: &str = "SELECT l.id,l.workspace_project_id,l.issue_id,i.proje
  AND (i.workspace_project_id='' OR i.workspace_project_id=?1)
  AND (EXISTS(SELECT 1 FROM workspace_task_links s WHERE s.project_id=?1 AND s.task_id=t.id)
  OR EXISTS(SELECT 1 FROM task_plan_links s WHERE s.project_id=?1 AND s.task_id=t.id))";
+/// 开发事项不是计划内对象：`planning_project_id` 恒为 NULL，用项目根直接限定归属。
+const ITEM_SELECT: &str = "SELECT l.id,l.workspace_project_id,l.issue_id,i.project_id,l.item_id,NULL,l.relation,l.created_by,l.created_at,'item'
+ FROM collab_issue_item_links l JOIN collab_issues i ON i.id=l.issue_id JOIN workspace_items t ON t.id=l.item_id
+ JOIN planning_projects ip ON ip.id=i.project_id WHERE l.workspace_project_id=?1 AND ip.workspace_project_id=?1
+ AND (i.workspace_project_id='' OR i.workspace_project_id=?1)
+ AND t.project_id=?1";
 
 fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<LifecycleLink> {
     let root: String = r.get(1)?;
@@ -40,7 +46,7 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<LifecycleLink> {
     })
 }
 pub(super) fn load(conn: &Connection, root: &str, id: &str) -> AppResult<LifecycleLink> {
-    let sql = format!("{SELECT} AND l.id=?2 UNION ALL {TASK_SELECT} AND l.id=?2");
+    let sql = format!("{SELECT} AND l.id=?2 UNION ALL {TASK_SELECT} AND l.id=?2 UNION ALL {ITEM_SELECT} AND l.id=?2");
     conn.query_row(&sql, params![root, id], row)
         .optional()?
         .ok_or_else(|| AppError::NotFound("关系不存在或不属于该项目".into()))
@@ -67,7 +73,7 @@ pub fn list_in_conn(
                 return Err(AppError::Forbidden("引用计划不属于此对象".into()));
             }
         }
-        "feature" | "task" => {
+        "feature" | "task" | "item" => {
             let target = guard::target(
                 conn,
                 &entity.workspace_project_id,
@@ -85,17 +91,18 @@ pub fn list_in_conn(
         }
         _ => {
             return Err(AppError::Validation(
-                "关系读取仅支持需求、功能或任务".into(),
+                "关系读取仅支持需求、功能、任务或开发事项".into(),
             ))
         }
     }
-    let (f, t) = match entity.kind.as_str() {
-        "issue" => ("l.issue_id", "l.issue_id"),
-        "feature" => ("l.feature_id", "''"),
-        _ => ("''", "l.task_id"),
+    let (f, t, i) = match entity.kind.as_str() {
+        "issue" => ("l.issue_id", "l.issue_id", "l.issue_id"),
+        "feature" => ("l.feature_id", "''", "''"),
+        "task" => ("''", "l.task_id", "''"),
+        _ => ("''", "''", "l.item_id"),
     };
     let limit = request.limit.unwrap_or(100).clamp(1, 200);
-    let sql=format!("SELECT * FROM ({SELECT} AND {f}=?2 UNION ALL {TASK_SELECT} AND {t}=?2) ORDER BY 1 LIMIT ?3");
+    let sql=format!("SELECT * FROM ({SELECT} AND {f}=?2 UNION ALL {TASK_SELECT} AND {t}=?2 UNION ALL {ITEM_SELECT} AND {i}=?2) ORDER BY 1 LIMIT ?3");
     let mut stmt = conn.prepare(&sql)?;
     let mut links = stmt
         .query_map(

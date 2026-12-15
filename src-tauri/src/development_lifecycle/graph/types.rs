@@ -15,6 +15,7 @@ pub struct GraphRequest {
     pub max_nodes: Option<usize>,
     pub max_edges: Option<usize>,
     pub include_derived: Option<bool>,
+    pub include_artifacts: Option<bool>,
 }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,7 +37,20 @@ pub struct TraceEdge {
 }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct GraphArtifact {
+    pub kind: String,
+    pub id: String,
+    pub title: String,
+    pub observed_at: String,
+    pub source_domain: String,
+    pub source_context: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GraphPage {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub artifacts: Vec<GraphArtifact>,
     pub workspace_project_id: String,
     pub center: EntityRef,
     pub nodes: Vec<WorkItem>,

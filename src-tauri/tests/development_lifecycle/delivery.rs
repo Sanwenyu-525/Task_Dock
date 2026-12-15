@@ -80,6 +80,353 @@ fn quality_queue_filters_and_a_partial_evidence_source_preserve_scoped_results()
     );
 }
 
+#[test]
+fn quality_build_evidence_reports_exit_code_without_changing_availability() {
+    struct LedgerFixture(std::path::PathBuf);
+    impl Drop for LedgerFixture {
+        fn drop(&mut self) {
+            let relative = "tmp/integration/builds/evid-01";
+            let _ = std::fs::remove_file(self.0.join(relative).join("build.json"));
+            for dir in [relative, "tmp/integration/builds", "tmp/integration", "tmp"] {
+                let _ = std::fs::remove_dir(self.0.join(dir));
+            }
+            let _ = std::fs::remove_dir(&self.0);
+        }
+    }
+
+    let root = std::env::temp_dir().join(format!("taskdock-evid-01-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&root).unwrap();
+    let fixture = LedgerFixture(root);
+    let dir = fixture.0.join("tmp/integration/builds/evid-01");
+    std::fs::create_dir_all(&dir).unwrap();
+    let ledger = dir.join("build.json");
+
+    let db = setup();
+    db.with_transaction(|conn| {
+        conn.execute(
+            "INSERT INTO dev_projects(id,name,root_path,created_at,updated_at)
+             VALUES('evid-repo','隔离台账',?1,'now','now')",
+            [fixture.0.to_str().unwrap()],
+        )?;
+        conn.execute(
+            "UPDATE dws_task_links SET dev_project_id='evid-repo',build_id='evid-01'
+             WHERE id='d1' AND project_id='a' AND task_id='t1'",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+
+    for (exit_code, expected_suffix) in [
+        (Some(0), "构建成功 · 退出码 0"),
+        (Some(1), "构建状态与退出码不一致 · 退出码 1"),
+        (None, "台账标记成功，但未记录退出码，证据不足"),
+    ] {
+        let mut record = json!({"id": "evid-01", "status": "succeeded"});
+        if let Some(code) = exit_code {
+            record["exitCode"] = json!(code);
+        }
+        std::fs::write(&ledger, serde_json::to_vec(&record).unwrap()).unwrap();
+        let quality = quality::read(&db, "a", "f1").unwrap();
+        let evidence = quality
+            .evidence
+            .iter()
+            .find(|row| row.kind == "build" && row.id == "d1")
+            .expect("real linked ledger evidence");
+        assert!(evidence.available, "{exit_code:?}");
+        assert_eq!(evidence.title, "evid-01");
+        assert!(evidence.detail.ends_with(expected_suffix), "{}", evidence.detail);
+        assert!(quality.history.is_empty(), "build evidence is not manual acceptance");
+    }
+}
+
+#[test]
+fn build_trace_orders_observed_repositories_before_global_build_limit() {
+    use std::{fs, path::PathBuf};
+    use task_dock_lib::commands::development_workspace::{
+        dws_build_trace_impl, MAX_LEDGER_BUILDS,
+    };
+
+    struct TempLedgers {
+        root: PathBuf,
+        builds: Vec<PathBuf>,
+    }
+    impl TempLedgers {
+        fn build(&mut self, repo: &str, id: &str, started: Option<&str>) {
+            let dir = self.root.join(repo).join("tmp/integration/builds").join(id);
+            fs::create_dir(&dir).unwrap();
+            self.builds.push(dir.clone());
+            let data = json!({"id": id, "startedAt": started, "status": "succeeded", "exitCode": 0});
+            fs::write(dir.join("build.json"), serde_json::to_vec(&data).unwrap()).unwrap();
+        }
+    }
+    impl Drop for TempLedgers {
+        fn drop(&mut self) {
+            for dir in &self.builds {
+                let _ = fs::remove_file(dir.join("build.json"));
+                let _ = fs::remove_dir(dir);
+            }
+            for repo in ["a-repo", "b-repo"] {
+                for dir in ["tmp/integration/builds", "tmp/integration", "tmp", ""] {
+                    let _ = fs::remove_dir(self.root.join(repo).join(dir));
+                }
+            }
+            let _ = fs::remove_dir(&self.root);
+        }
+    }
+
+    let root = std::env::temp_dir().join(format!("taskdock-ledger01-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&root).unwrap();
+    let mut ledger = TempLedgers { root, builds: Vec::new() };
+    let db = setup();
+    db.with_transaction(|conn| {
+        for (repo, link) in [("a-repo", "d1"), ("b-repo", "d2")] {
+            let dir = ledger.root.join(repo);
+            conn.execute(
+                "INSERT INTO dev_projects(id,name,root_path,created_at,updated_at)
+                 VALUES(?1,?1,?2,'now','now')",
+                rusqlite::params![repo, dir.to_str().unwrap()],
+            )?;
+            conn.execute(
+                "UPDATE dws_task_links SET dev_project_id=?1 WHERE id=?2 AND project_id='a'",
+                rusqlite::params![repo, link],
+            )?;
+        }
+        conn.execute("UPDATE workspace_projects SET dev_project_id='a-repo' WHERE id='a'", [])?;
+        Ok(())
+    })
+    .unwrap();
+    for repo in ["a-repo", "b-repo"] {
+        fs::create_dir_all(ledger.root.join(repo).join("tmp/integration/builds")).unwrap();
+    }
+    ledger.build("a-repo", "a-tie", Some("2026-12-11T13:00:00Z"));
+    ledger.build("a-repo", "older", Some("2026-12-11T14:30:00+02:00"));
+    ledger.build("a-repo", "unparsed", Some("unknown"));
+    ledger.build("b-repo", "newer", Some("2026-12-11T08:00:00.100-05:00"));
+    ledger.build("b-repo", "b-tie", Some("2026-12-11T08:00:00-05:00"));
+
+    let first = dws_build_trace_impl(&db, "a", None).unwrap();
+    assert_eq!(first.sources.len(), 2);
+    assert_eq!(first.sources[0].dev_project_id.as_deref(), Some("a-repo"));
+    assert_eq!(
+        first.builds.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+        ["newer", "a-tie", "b-tie", "older", "unparsed"]
+    );
+
+    // Both sources are under their read cap; only the combined result is over its cap.
+    for index in 0..(MAX_LEDGER_BUILDS - 4) {
+        let repo = if index % 2 == 0 { "a-repo" } else { "b-repo" };
+        ledger.build(repo, &format!("filler-{index:03}"), Some("2026-12-10T00:00:00Z"));
+    }
+    let limited = dws_build_trace_impl(&db, "a", None).unwrap();
+    assert!(limited.sources.iter().all(|source| source.available && !source.truncated));
+    assert_eq!(limited.sources.iter().map(|source| source.build_count).sum::<usize>(), MAX_LEDGER_BUILDS + 1);
+    assert_eq!(limited.builds.len(), MAX_LEDGER_BUILDS);
+    assert_eq!(limited.builds[0].id, "newer");
+    assert!(!limited.builds.iter().any(|row| row.id == "unparsed"));
+    assert!(limited.ledger_reason.as_deref().is_some_and(|reason| reason.contains("超过上限")));
+}
+
+#[test]
+fn development_risk_probe_preserves_sha256_head_on_branch_and_detached() {
+    use std::{fs, path::{Path, PathBuf}, process::{Command, Output, Stdio}};
+    use task_dock_lib::commands::development_workspace::dws_git_risk_probe_impl;
+
+    struct TempRepo {
+        parent: PathBuf,
+        path: PathBuf,
+    }
+    impl Drop for TempRepo {
+        fn drop(&mut self) {
+            // Only remove the UUID-named directory we created under the resolved temp root.
+            if fs::canonicalize(&self.path).is_ok_and(|path| {
+                path == self.path && path.parent() == Some(self.parent.as_path())
+                    && path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("taskdock-git-oid-"))
+            }) {
+                let _ = fs::remove_dir_all(&self.path);
+            }
+        }
+    }
+
+    fn run_git(repo: &Path, args: &[&str]) -> Output {
+        let mut cmd = Command::new("git");
+        for (key, _) in std::env::vars_os() {
+            if key.to_string_lossy().to_ascii_uppercase().starts_with("GIT_") {
+                cmd.env_remove(&key);
+            }
+        }
+        cmd.env("LC_ALL", "C")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", repo.join("no-global-config"))
+            .arg("-C")
+            .arg(repo)
+            .args(["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid"])
+            .args(["-c", "core.hooksPath=.git/no-hooks", "-c", "commit.gpgSign=false"])
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .expect("Git executable is required for this fixture")
+    }
+
+    fn git(repo: &Path, args: &[&str]) -> String {
+        let output = run_git(repo, args);
+        assert!(output.status.success(), "{args:?}: {}", String::from_utf8_lossy(&output.stderr));
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    }
+
+    let parent = fs::canonicalize(std::env::temp_dir()).unwrap();
+    let path = parent.join(format!("taskdock-git-oid-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&path).unwrap();
+    let fixture = TempRepo { parent, path };
+    let repo = &fixture.path;
+    let init_args = ["init", "--object-format=sha256", "--initial-branch=fixture", "--template="];
+    let init = run_git(repo, &init_args);
+    if !init.status.success() {
+        let stderr = String::from_utf8_lossy(&init.stderr);
+        // Inspect only the diagnostic, not the usage block which also lists these flags.
+        let unsupported = stderr.lines().any(|line| {
+            let line = line.to_ascii_lowercase();
+            (line.contains("unknown option") && line.contains("object-format"))
+                || ((line.contains("unknown hash algorithm") || line.contains("invalid object format"))
+                    && line.contains("sha256"))
+        });
+        if unsupported {
+            eprintln!("SHA-256 Git fixture not supported by installed Git: {stderr}");
+            return;
+        }
+        panic!("isolated Git initialization failed: {stderr}");
+    }
+    let tree = git(repo, &["mktree"]);
+    let oid = git(repo, &["commit-tree", &tree, "-m", "isolated fixture"]);
+    git(repo, &["update-ref", "refs/heads/fixture", &oid]);
+    assert_eq!(oid.len(), 64);
+    assert!(oid.bytes().all(|byte| byte.is_ascii_hexdigit()));
+
+    let db = setup();
+    db.with_transaction(|conn| {
+        conn.execute(
+            "UPDATE workspace_projects SET root_path=?1 WHERE id='a'",
+            [repo.to_str().unwrap()],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+
+    let branch = dws_git_risk_probe_impl(&db, "a", None).unwrap();
+    assert_eq!(branch.repos.len(), 1);
+    assert_eq!(branch.repos[0].git.branch.as_deref(), Some("fixture"));
+    assert!(!branch.repos[0].git.detached);
+    assert_eq!(branch.repos[0].git.head_sha.as_deref(), Some(oid.as_str()));
+
+    git(repo, &["update-ref", "--no-deref", "HEAD", &oid]);
+    let detached = dws_git_risk_probe_impl(&db, "a", None).unwrap();
+    assert_eq!(detached.repos.len(), 1);
+    assert!(detached.repos[0].git.detached);
+    assert_eq!(detached.repos[0].git.branch, None);
+    assert_eq!(detached.repos[0].git.head_sha.as_deref(), Some(oid.as_str()));
+}
+
+#[test]
+fn explicit_build_repo_remains_bound_when_project_default_changes() {
+    use std::{fs, path::PathBuf};
+    use task_dock_lib::commands::development_workspace::dws_task_link_save_impl;
+
+    struct TempBuilds(PathBuf);
+    impl Drop for TempBuilds {
+        fn drop(&mut self) {
+            for repo in ["default-a", "explicit-b"] {
+                let relative = "tmp/integration/builds/shared-id";
+                let path = self.0.join(repo);
+                let _ = fs::remove_file(path.join(relative).join("build.json"));
+                for dir in [relative, "tmp/integration/builds", "tmp/integration", "tmp", ""] {
+                    let _ = fs::remove_dir(path.join(dir));
+                }
+            }
+            let _ = fs::remove_dir(&self.0);
+        }
+    }
+
+    let path = std::env::temp_dir().join(format!("taskdock-build-ref-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&path).unwrap();
+    let fixture = TempBuilds(path);
+    let db = setup();
+    for (repo, status, code) in [("default-a", "failed", 7), ("explicit-b", "succeeded", 0)] {
+        let path = fixture.0.join(repo);
+        let dir = path.join("tmp/integration/builds/shared-id");
+        fs::create_dir_all(&dir).unwrap();
+        let record = json!({"id": "shared-id", "status": status, "exitCode": code});
+        fs::write(dir.join("build.json"), serde_json::to_vec(&record).unwrap()).unwrap();
+        db.with_transaction(|conn| {
+            conn.execute(
+                "INSERT INTO dev_projects(id,name,root_path,created_at,updated_at)
+                 VALUES(?1,?1,?2,'now','now')",
+                rusqlite::params![repo, path.to_str().unwrap()],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    }
+    let set_fixture_default = |repo: &str| {
+        db.with_transaction(|conn| {
+            conn.execute("UPDATE workspace_projects SET dev_project_id=?1 WHERE id='a'", [repo])?;
+            Ok(())
+        })
+        .unwrap()
+    };
+    set_fixture_default("default-a");
+    let explicit = dws_task_link_save_impl(
+        &db, "a", Some("t1".into()), Some("explicit-b".into()),
+        None, Some("shared-id".into()), None, None,
+    )
+    .unwrap();
+    assert_eq!(explicit.dev_project_id.as_deref(), Some("explicit-b"));
+
+    // Add a legacy unqualified link as a control; its repository follows the default.
+    db.with_transaction(|conn| {
+        conn.execute(
+            "UPDATE dws_task_links SET build_id='shared-id' WHERE id='d1' AND project_id='a'",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    for (repo, legacy_suffix) in [
+        ("default-a", "构建失败 · 退出码 7"),
+        ("explicit-b", "构建成功 · 退出码 0"),
+        ("default-a", "构建失败 · 退出码 7"),
+    ] {
+        set_fixture_default(repo);
+        let quality = quality::read(&db, "a", "f1").unwrap();
+        let explicit_evidence = quality.evidence.iter()
+            .find(|row| row.kind == "build" && row.id == explicit.id).unwrap();
+        assert!(explicit_evidence.available);
+        assert!(explicit_evidence.detail.contains("已绑定仓库「explicit-b」"));
+        assert!(explicit_evidence.detail.ends_with("构建成功 · 退出码 0"));
+        let legacy = quality.evidence.iter().find(|row| row.kind == "build" && row.id == "d1").unwrap();
+        assert!(legacy.available && legacy.detail.ends_with(legacy_suffix), "{}", legacy.detail);
+        assert!(legacy.detail.contains(&format!("未绑定来源（按当前默认仓库「{repo}」尝试）")));
+    }
+
+    db.with_transaction(|conn| {
+        conn.execute("UPDATE workspace_projects SET dev_project_id=NULL WHERE id='a'", [])?;
+        Ok(())
+    })
+    .unwrap();
+    let missing = dws_task_link_save_impl(
+        &db, "a", Some("t1".into()), Some("explicit-b".into()),
+        None, Some("not-in-ledger".into()), None, None,
+    )
+    .unwrap();
+    let quality = quality::read(&db, "a", "f1").unwrap();
+    let legacy = quality.evidence.iter().find(|row| row.kind == "build" && row.id == "d1").unwrap();
+    assert!(!legacy.available);
+    assert!(legacy.detail.contains("来源未知（未绑定仓库）"));
+    let missing = quality.evidence.iter().find(|row| row.kind == "build" && row.id == missing.id).unwrap();
+    assert!(!missing.available);
+    assert!(missing.detail.contains("已绑定仓库「explicit-b」"));
+    assert!(quality.evidence.iter().any(|row| row.id == explicit.id && row.available));
+}
+
 pub(super) fn seed(db: &Db) {
     db.with_transaction(|c|{
         c.execute_batch("UPDATE planning_features SET acceptance_criteria='打开预览\n显示下一页',target_date='2026-12-17' WHERE id='f1';

@@ -45,7 +45,10 @@ const SOURCES: &[(&str, &str)] = &[
             WHERE l.workspace_project_id=?1 AND l.feature_id=?2 AND l.issue_id=e.subject_id
               AND (i.workspace_project_id='' OR i.workspace_project_id=?1))))"),
     ("构建台账", "SELECT 'build',l.id,l.build_id,l.task_id,l.updated_at,'任务「'||t.title||'」'||
-        CASE WHEN d.name IS NOT NULL THEN ' · 仓库「'||d.name||'」' ELSE '' END,d.root_path FROM dws_task_links l
+        CASE WHEN l.dev_project_id IS NOT NULL AND d.id IS NOT NULL THEN ' · 已绑定仓库「'||d.name||'」'
+             WHEN l.dev_project_id IS NOT NULL THEN ' · 已绑定仓库登记不可用'
+             WHEN d.id IS NOT NULL THEN ' · 未绑定来源（按当前默认仓库「'||d.name||'」尝试）'
+             ELSE ' · 来源未知（未绑定仓库）' END,d.root_path FROM dws_task_links l
         JOIN linked_tasks t ON t.task_id=l.task_id JOIN workspace_projects w ON w.id=l.project_id
         LEFT JOIN dev_projects d ON d.id=COALESCE(l.dev_project_id,w.dev_project_id)
         WHERE l.project_id=?1 AND l.build_id<>''"),
@@ -127,15 +130,10 @@ pub fn inspect(rows: &mut [Evidence]) -> AppResult<()> {
                 row.available = record.is_some();
                 if let Some(build) = record {
                     let value = serde_json::to_value(build)?;
-                    let status = match value["status"].as_str() {
-                        Some("succeeded") => "构建成功",
-                        Some("failed") => "构建失败",
-                        Some("running") => "构建中",
-                        Some("interrupted") => "构建已中断",
-                        _ => "构建状态未知",
-                    };
+                    let exit_code = value["exitCode"].as_i64();
+                    let status = build_status_label(value["status"].as_str(), exit_code);
                     let mut info = vec![row.detail.clone(), status.into()];
-                    if let Some(code) = value["exitCode"].as_i64() {
+                    if let Some(code) = exit_code {
                         info.push(format!("退出码 {code}"));
                     }
                     if let Some(commit) = value["commit"].as_str() {
@@ -148,4 +146,45 @@ pub fn inspect(rows: &mut [Evidence]) -> AppResult<()> {
         }
     }
     Ok(())
+}
+
+fn build_status_label(status: Option<&str>, exit_code: Option<i64>) -> &'static str {
+    match (status, exit_code) {
+        (Some("succeeded"), Some(0)) => "构建成功",
+        (Some("succeeded"), None) => "台账标记成功，但未记录退出码，证据不足",
+        (Some("succeeded"), Some(_)) | (Some("failed"), Some(0)) => {
+            "构建状态与退出码不一致"
+        }
+        (Some("failed"), _) => "构建失败",
+        (Some("running"), _) => "构建中",
+        (Some("interrupted"), _) => "构建已中断",
+        _ => "构建状态未知",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_status_label;
+
+    #[test]
+    fn build_evidence_checks_exit_code_without_promoting_unknown_states() {
+        let cases = [
+            (Some("succeeded"), Some(0), "构建成功"),
+            (Some("succeeded"), Some(1), "构建状态与退出码不一致"),
+            (
+                Some("succeeded"),
+                None,
+                "台账标记成功，但未记录退出码，证据不足",
+            ),
+            (Some("failed"), Some(0), "构建状态与退出码不一致"),
+            (Some("failed"), Some(1), "构建失败"),
+            (Some("failed"), None, "构建失败"),
+            (Some("running"), Some(0), "构建中"),
+            (Some("interrupted"), Some(0), "构建已中断"),
+            (None, Some(0), "构建状态未知"),
+        ];
+        for (status, exit_code, expected) in cases {
+            assert_eq!(build_status_label(status, exit_code), expected);
+        }
+    }
 }

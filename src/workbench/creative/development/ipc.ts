@@ -2,6 +2,7 @@
 //! 不在组件里直接 `import { invoke }`，也不改 `src/lib/bridge.ts`。
 
 import { creativeInvoke } from "../ipc";
+import type { BuildCommitVerification } from "../../../lib/developmentEvidence";
 import type {
   DwsBuildTrace,
   DwsDevelopmentSummary,
@@ -55,6 +56,16 @@ export const dwsBuildTrace = (projectId: string, ledgerDir?: string | null) =>
     projectId,
     ledgerDir: ledgerDir ?? null,
   });
+
+export interface BuildCommitRequest {
+  projectId: string;
+  devProjectId: string;
+  buildId: string;
+  ledgerDigest: string;
+}
+
+export const dwsBuildCommit = (request: BuildCommitRequest) =>
+  creativeInvoke<BuildCommitRequest & { verification: BuildCommitVerification }>("dws_build_commit", { ...request });
 
 /** E4：Git / Worktree 风险探测（只读）。 */
 export const dwsGitRiskProbe = (projectId: string, ledgerDir?: string | null) =>

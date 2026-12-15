@@ -167,6 +167,7 @@ pub struct DwsLedgerArtifact {
 #[serde(rename_all = "camelCase")]
 pub struct DwsLedgerBuild {
     pub id: String,
+    pub ledger_digest: Option<String>,
     pub snapshot: Option<String>,
     pub commit: Option<String>,
     pub short_commit: Option<String>,

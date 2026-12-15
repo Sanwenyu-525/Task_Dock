@@ -1,14 +1,18 @@
-use super::{projection, scope, EntityRef, LifecycleRequest, NativeStatus};
+use super::{artifact_tests::review, projection, scope, EntityRef, LifecycleRequest, NativeStatus};
 use crate::{collab::util::sha256_bytes, db::Db, error::AppResult};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 use tauri::State;
 
 pub(super) struct ScopeVersions {
     pub head: Option<String>,
     pub hashes: HashMap<String, String>,
+    pub builds: HashSet<String>,
 }
 pub(super) fn versions(conn: &Connection, root: &str, ids: &[String]) -> AppResult<ScopeVersions> {
     let mut hashes = ids
@@ -17,14 +21,22 @@ pub(super) fn versions(conn: &Connection, root: &str, ids: &[String]) -> AppResu
         .map(|id| (id, Sha256::new()))
         .collect::<HashMap<_, _>>();
     let mut stmt=conn.prepare("WITH requested(id) AS (SELECT value FROM json_each(?2))
-       SELECT l.feature_id,'issue',i.id,CAST(i.revision AS TEXT) FROM collab_issue_feature_links l
+       SELECT f.id,'feature',f.project_id,json_array(f.title,f.description,f.status,f.priority,f.milestone_id,f.target_date)
+       FROM planning_features f JOIN requested q ON q.id=f.id
+       UNION ALL SELECT s.feature_id,'step',s.id,json_array(s.title,s.done,s.sort_order)
+       FROM planning_feature_steps s JOIN requested q ON q.id=s.feature_id
+       UNION ALL SELECT l.feature_id,'issue',i.id,json_array(i.revision,l.id,l.relation) FROM collab_issue_feature_links l
        JOIN requested q ON q.id=l.feature_id JOIN collab_issues i ON i.id=l.issue_id JOIN planning_projects p ON p.id=i.project_id AND p.workspace_project_id=?1
        WHERE l.workspace_project_id=?1 AND (i.workspace_project_id='' OR i.workspace_project_id=?1)
-       UNION ALL SELECT l.feature_id,'task',l.id,l.task_id FROM planning_feature_task_links l JOIN requested q ON q.id=l.feature_id WHERE l.workspace_project_id=?1
-       UNION SELECT l.feature_id,'build',d.id,d.build_id FROM planning_feature_task_links l JOIN requested q ON q.id=l.feature_id
+       UNION ALL SELECT l.feature_id,'task',l.id,json_array(l.task_id,l.relation) FROM planning_feature_task_links l JOIN requested q ON q.id=l.feature_id WHERE l.workspace_project_id=?1
+       UNION SELECT l.feature_id,'build',d.id,json_array(d.task_id,d.dev_project_id,d.build_id) FROM planning_feature_task_links l JOIN requested q ON q.id=l.feature_id
        JOIN dws_task_links d ON d.project_id=?1 AND d.task_id=l.task_id AND d.build_id<>'' WHERE l.workspace_project_id=?1 ORDER BY 1,2,3,4")?;
     let mut rows = stmt.query(params![root, serde_json::to_string(ids)?])?;
+    let mut builds = HashSet::new();
     while let Some(row) = rows.next()? {
+        if row.get::<_, String>(1)? == "build" {
+            builds.insert(row.get::<_, String>(0)?);
+        }
         if let Some(hash) = hashes.get_mut(&row.get::<_, String>(0)?) {
             for i in 1..4 {
                 let value = row.get::<_, String>(i)?;
@@ -89,7 +101,11 @@ pub(super) fn versions(conn: &Connection, root: &str, ids: &[String]) -> AppResu
             (id, format!("{:x}", hash.finalize()))
         })
         .collect();
-    Ok(ScopeVersions { head, hashes })
+    Ok(ScopeVersions {
+        head,
+        hashes,
+        builds,
+    })
 }
 
 #[derive(Serialize)]
@@ -100,16 +116,56 @@ pub struct QueueEntry {
     pub native_status: NativeStatus,
     pub quality_state: &'static str,
     pub last_at: Option<String>,
+    pub revision: i64,
+    pub reviewed_revision: Option<i64>,
+    pub artifact_name: Option<String>,
+    pub stale_reason: Option<String>,
+    #[serde(skip)]
+    target: Option<review::Artifact>,
 }
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueStatistics {
+    pub average_delivery_hours: Option<f64>,
+    pub delivery_sample: usize,
+    pub rework_count: Option<i64>,
+    pub rework_sample: usize,
+}
+
+#[derive(Serialize)]
 pub struct Queue {
+    pub statistics: QueueStatistics,
     pub features: Vec<QueueEntry>,
     pub total: usize,
     pub truncated: bool,
 }
 
 pub fn read(db: &Db, request: &LifecycleRequest) -> AppResult<Queue> {
-    db.with_read(|conn| read_transaction(conn, request))
+    let mut page = db.with_read(|conn| read_transaction(conn, request))?;
+    let mut inspection = review::Inspection::default();
+    for entry in &mut page.features {
+        if entry.quality_state == "current" {
+            if let Some(target) = &entry.target {
+                match inspection.recheck(
+                    db,
+                    &entry.r#ref.workspace_project_id,
+                    &entry.r#ref.id,
+                    target,
+                ) {
+                    review::Status::Verified => {}
+                    review::Status::Unavailable(reason) => {
+                        entry.quality_state = "stale";
+                        entry.stale_reason = Some(reason);
+                    }
+                    review::Status::Pending => {
+                        entry.quality_state = "unverified";
+                        entry.stale_reason = Some("本页核验量已达上限，请打开功能核对".into());
+                    }
+                }
+            }
+        }
+    }
+    Ok(page)
 }
 
 fn read_transaction(conn: &rusqlite::Connection, request: &LifecycleRequest) -> AppResult<Queue> {
@@ -118,7 +174,8 @@ fn read_transaction(conn: &rusqlite::Connection, request: &LifecycleRequest) -> 
     let scope = scope::resolve(&tx, request)?;
     let limit = request.limit.unwrap_or(100).clamp(1, 100);
     let mut stmt=tx.prepare("SELECT f.id,f.project_id,f.title,f.status,f.revision,f.acceptance_criteria,
-            r.feature_revision,r.criteria_version,r.scope_version,r.created_at,count(*) OVER(),r.code_snapshot
+            r.feature_revision,r.criteria_version,r.scope_version,r.created_at,count(*) OVER(),r.code_snapshot,
+            r.observed_head,json_extract(r.results_json,'$[0].artifact')
           FROM planning_features f
           LEFT JOIN development_feature_reviews r ON r.id=(SELECT v.id FROM development_feature_reviews v
             WHERE v.feature_id=f.id AND v.workspace_project_id=?1 ORDER BY v.created_at DESC,v.rowid DESC LIMIT 1)
@@ -143,11 +200,12 @@ fn read_transaction(conn: &rusqlite::Connection, request: &LifecycleRequest) -> 
         let status: String = r.get(3)?;
         let at: Option<String> = r.get(9)?;
         total = r.get::<_, i64>(10)? as usize;
-        let matches_revision = Some(r.get::<_, i64>(4)?) == r.get::<_, Option<i64>>(6)?
-            && Some(sha256_bytes(r.get::<_, String>(5)?.as_bytes()))
-                == r.get::<_, Option<String>>(7)?;
+        let target = r
+            .get::<_, Option<String>>(13)?
+            .map(|raw| serde_json::from_str::<review::Artifact>(&raw))
+            .transpose()?;
         let saved: Option<String> = r.get(8)?;
-        if matches_revision {
+        if saved.is_some() {
             ids.push(id.clone());
         }
         entries.push((
@@ -166,9 +224,17 @@ fn read_transaction(conn: &rusqlite::Connection, request: &LifecycleRequest) -> 
                 },
                 quality_state: if at.is_some() { "stale" } else { "unrecorded" },
                 last_at: at,
+                revision: r.get(4)?,
+                reviewed_revision: r.get(6)?,
+                artifact_name: target.as_ref().map(|t| t.artifact_name.clone()),
+                stale_reason: None,
+                target,
             },
             saved,
             r.get::<_, Option<String>>(11)?,
+            r.get::<_, Option<String>>(12)?,
+            Some(sha256_bytes(r.get::<_, String>(5)?.as_bytes()))
+                == r.get::<_, Option<String>>(7)?,
         ));
     }
     drop(rows);
@@ -176,31 +242,68 @@ fn read_transaction(conn: &rusqlite::Connection, request: &LifecycleRequest) -> 
     let versions = versions(&tx, &scope.root, &ids)?;
     let features = entries
         .into_iter()
-        .map(|(mut e, saved, code)| {
-            if saved.is_some()
-                && versions.hashes.get(&e.r#ref.id) == saved.as_ref()
-                && versions
-                    .head
-                    .as_ref()
-                    .is_none_or(|head| Some(head) == code.as_ref())
-            {
-                e.quality_state = "current";
+        .map(|(mut e, saved, code, observed, criteria_match)| {
+            if let Some(revision) = e.reviewed_revision {
+                e.stale_reason = review::reason(
+                    revision == e.revision,
+                    criteria_match,
+                    versions.hashes.get(&e.r#ref.id) == saved.as_ref() && observed == versions.head,
+                    versions.builds.contains(&e.r#ref.id),
+                    e.target.as_ref(),
+                    code.as_deref(),
+                    versions.head.as_deref(),
+                );
+                if e.stale_reason.is_none() {
+                    e.quality_state = "current";
+                }
             }
             e
         })
         .collect::<Vec<_>>();
+    let statistics = statistics(&tx, &features)?;
     tx.commit()?;
     Ok(Queue {
+        statistics,
         truncated: total > features.len(),
         total,
         features,
     })
 }
 
+fn statistics(conn: &Connection, entries: &[QueueEntry]) -> AppResult<QueueStatistics> {
+    let ids = entries
+        .iter()
+        .map(|entry| &entry.r#ref.id)
+        .collect::<Vec<_>>();
+    conn.query_row(
+        "WITH history AS (
+             SELECT f.id,f.status,julianday(f.completed_at) AS completed,
+               MIN(CASE WHEN a.new_status='in_progress' THEN julianday(a.created_at) END) AS started,
+               COUNT(a.id) AS samples,
+               SUM(CASE WHEN a.old_status IN ('review','completed') AND a.new_status IN ('planned','in_progress') THEN 1 ELSE 0 END) AS reworks
+             FROM json_each(?1) j JOIN planning_features f ON f.id=j.value
+             LEFT JOIN planning_activity a ON a.feature_id=f.id AND a.project_id=f.project_id
+               AND a.kind='status_change' AND julianday(a.created_at) IS NOT NULL
+             GROUP BY f.id
+         ), measured AS (
+             SELECT CASE WHEN status='completed' AND completed>=started THEN (completed-started)*24 END AS hours,
+               CASE WHEN samples>0 THEN reworks END AS reworks FROM history
+         ) SELECT avg(hours),count(hours),sum(reworks),count(reworks) FROM measured",
+        [serde_json::to_string(&ids)?],
+        |row| Ok(QueueStatistics {
+            average_delivery_hours: row.get(0)?,
+            delivery_sample: row.get(1)?,
+            rework_count: row.get(2)?,
+            rework_sample: row.get(3)?,
+        }),
+    ).map_err(Into::into)
+}
+
 #[tauri::command]
-pub fn development_lifecycle_quality_queue(
+pub async fn development_lifecycle_quality_queue<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
     db: State<'_, Arc<Db>>,
     request: LifecycleRequest,
 ) -> AppResult<Queue> {
-    read(&db, &request)
+    super::artifact_tests::desktop(window, db, move |db| read(db, &request)).await
 }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Dialog } from "../../../../components/ui";
+import { Dialog, InlineDisclosure } from "../../../../components/ui";
 import { projectHubDeliverableHistory, projectHubGetProject } from "../../../../lib/bridge";
 import { queryLifecycleObject, type EntityRef } from "../../../../lib/developmentLifecycle";
 import { errorMessage } from "../../../../lib/errors";
@@ -118,7 +118,7 @@ function SnapshotDeliverable({ root, source, onClose }: SourceProps) {
           {history.error && <p role="alert">验收历史读取失败：{errorMessage(history.error)}</p>}
           {history.data && !history.error && (history.data.length ? <ol className="lifecycle-records">{history.data.map((entry) => <li key={entry.id}>
             <p>{entry.summary || "交付物历史记录"}</p><p className="lifecycle-meta">{entry.actor} · {formatLocalizedDateTime(entry.createdAt)}</p>
-            {entry.payload && <details><summary>查看当次原始记录</summary><pre className="lifecycle-prose">{JSON.stringify(entry.payload, null, 2)}</pre></details>}
+            {entry.payload && <InlineDisclosure title="查看当次原始记录"><pre className="lifecycle-prose">{JSON.stringify(entry.payload, null, 2)}</pre></InlineDisclosure>}
           </li>)}</ol> : <p>没有保留的验收历史。</p>)}
         </section>
       </>}

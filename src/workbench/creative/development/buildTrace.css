@@ -1,0 +1,136 @@
+.d1-build-trace {
+  container: build-trace / inline-size;
+  overflow-wrap: anywhere;
+}
+
+.d1-build-trace .d1-stat {
+  align-items: flex-start;
+}
+
+.d1-build-trace .d1-stat-note {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.d1-build-trace :is(.d1-field-value, .d1-cell, .d1-chip, .d1-flow-sub, .d1-setting-desc, .d1-card-link) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+}
+
+.d1-build-trace .d1-use-build {
+  white-space: normal;
+  height: auto;
+  min-height: var(--space-7);
+  overflow-wrap: anywhere;
+}
+
+.d1-build-trace .d1-flow-node {
+  min-width: 0;
+  flex: 1;
+}
+
+.d1-build-trace .d1-flow-step {
+  align-items: flex-start;
+}
+
+.d1-build-trace .d1-flow-link {
+  margin-top: var(--space-4);
+  flex: 0 1 var(--space-4);
+}
+
+.d1-build-trace :is(.d1-table, .d1-build-list) {
+  max-block-size: min(45vh, 24rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: 3rem;
+}
+
+.d1-build-trace :is(.d1-table-head, .d1-table-row) {
+  min-width: 32rem;
+  flex: none;
+}
+
+.d1-build-trace .d1-table-head {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  border-radius: 0;
+  background: var(--color-bg-surface-secondary);
+  height: auto;
+  padding-block: var(--space-2);
+}
+
+.d1-build-trace .d1-build-search {
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: none;
+}
+
+.d1-build-origin {
+  min-inline-size: 0;
+  border-block-end: 1px solid var(--color-border-subtle);
+  padding-block-end: var(--space-3);
+}
+
+.d1-build-origin > .dws-build-commit {
+  margin-block-start: var(--space-2);
+}
+
+.d1-build-trace .d1-build-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+}
+
+.d1-build-facts .d1-field {
+  grid-template-columns: 8.5em minmax(0, 1fr);
+}
+
+.d1-build-facts .d1-field-label {
+  white-space: nowrap;
+}
+
+.d1-build-history {
+  --d1-cols: minmax(8rem, 1.5fr) minmax(5rem, 1fr) minmax(4rem, 0.85fr) 8.75rem 3.5rem 5rem;
+}
+
+.d1-build-trace .d1-build-history :is(.d1-table-head, .d1-table-row) {
+  min-width: 38rem;
+  column-gap: var(--space-2);
+  padding-inline: var(--space-2);
+}
+
+.d1-build-history .d1-card-link {
+  text-align: start;
+  justify-content: flex-start;
+  padding-inline: 0;
+}
+
+.d1-build-history .d1-cell-sub {
+  font-family: var(--font-mono);
+  color: var(--color-text-secondary);
+}
+
+.d1-build-history .d1-card-link:focus-visible {
+  outline-offset: 0;
+}
+
+@container build-trace (max-width: 860px) {
+  .d1-build-trace .d1-cols[data-cols="4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container build-trace (max-width: 460px) {
+  .d1-build-trace .d1-cols[data-cols="4"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .d1-build-trace .d1-flow-link {
+    display: none;
+  }
+
+  .d1-build-trace .d1-flow-step {
+    min-width: 4rem;
+  }
+}

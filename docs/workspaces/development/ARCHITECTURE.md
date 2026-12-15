@@ -5,9 +5,9 @@
 | 文档状态 | Current（九模块与研发生命周期） |
 | 文档类型 | Architecture |
 | 责任模块 | Development Workspace（D1）+ Workbench Integration |
-| 最后更新 | 2026-12-06 |
-| 最后源码核对 | 2026-12-06（工作项、关系、排期、验收、版本与复盘） |
-| 核对基准 | D1 基线 `main@0e83188`；工作项 L1 从 `main@885586c` 开始，关系、质量与版本部分从 `main@439f941` 的共享工作树继续实施 |
+| 最后更新 | 2026-12-12 |
+| 最后源码核对 | 2026-12-12（合并第三轮生命周期与 P1-01 至 P1-06、九模块界面修复） |
+| 核对基准 | 第三轮 `main@66c44f2` 共享工作树；D1、工作项 L1 与关系/质量/版本的历史基线依次为 `0e83188`、`885586c`、`439f941` |
 | 关联决策 | ADR-0013（沉浸式专业工作空间模式）、ADR-0027（公共项目管理模块） |
 
 ## 1. 架构结论
@@ -17,6 +17,8 @@
 开发工作空间不是一个新窗口，也不是独立项目管理系统。它是 `ProjectWorkspacePanel` 中由 `development` Profile 驱动的专业工作区。
 
 沉浸模式只改变导航呈现，不改变 D1 的业务状态、数据源、模块切换事务或权限。
+
+第三轮统一详情：正式项目归属的重复任务投影独立的「完成当前期次」操作，只走现有 Task 状态事务，不作为可拖到「已完成」的看板动作。归档来源调用同一 Task 上下文 IPC 的可选生命周期作用域：在单次 SQLite 读取中核验项目、计划、Task 归属，仅返回 Task 和本项目通过交接包或验收记录明确绑定的实际会话。无项目归属的全局会话链接不参与；仅有弱引用时允许读取已授权的 Task，但不返回 Agent 会话。原全局调用不传作用域，返回结构不变。
 
 ## 2. 当前组件结构
 
@@ -66,7 +68,35 @@ WorkbenchShell
 
 ### 研发工作项与追溯
 
-研发管理使用两级页签。上层切换工作项、目标与计划、能力与资源、交付与验收；工作项内的视图导航与搜索、创建、导入分行。工作项列表在窄内容区把类型、计划等信息收进标题下方，保留状态和详情入口。计划、能力和交付以清单定位详情；关系图始终保留中心对象，路线图区分已排程与待排程。质量页优先呈现当前验收状态和证据，版本页优先呈现所选版本范围及原记录入口。
+统一详情、MCP、局部证据及下一阶段数据方案见[生命周期操作与验收](LIFECYCLE-OPERATIONS.md)。
+
+任务交接的代码核对复用项目任务归属、交接与报告过滤、登记仓库清单和生命周期操作回执。桌面命令由 `task_execution::git_review` 提供，前端契约在 `src/lib/developmentGitReview.ts`。核对只允许主窗口和独立工作空间窗口，文件与 Git 读取在数据库写事务外执行。读回按项目、任务和可选的交接及报告过滤，归档后只可查看。
+
+| 桌面命令 | 作用 |
+|---|---|
+| `development_lifecycle_git_reviews` | 返回仓库选择、候选、跳过与截断信息、读取失败原因和最近 20 条人工回执。多仓库未选择时不读候选。 |
+| `development_lifecycle_preview_git_review` | 复核项目、任务、可选报告、仓库和集成任务。返回两端实际差异及 10 分钟有效的签名预览，未确认时不写入。 |
+| `development_lifecycle_confirm_git_review` | 校验确认标识、操作 ID、签名和范围。重读台账与 Git，在写锁内复查任务、交接、报告及仓库归属，原子写入回执和项目事件。 |
+
+兼容性为 Breaking Change: No。交接查询在任务及报告中新增可空的 `gitReviewCount`。未读到数量时不显示零。新增操作种类 `task_git_review`，在 `development_lifecycle_operations.result_json` 保留当次核对快照，`project_events` 只记录对象和范围标识。重放原请求返回原回执，重复事实或同一操作 ID 换参会冲突。没有新增表或迁移，不使用独立驾驶舱分支的专用关联表。
+
+手动创建需求或 Bug 的两个桌面命令保留现有名称，限主窗口和独立工作空间窗口。新版在预览前生成 `input.clientRequestId`，调用 `development_lifecycle_preview_issue` 得到绑定窗口、作用域和候选版本的签名。明确确认后调用 `development_lifecycle_create_issue`，传入原输入及 `confirmation.previewToken`、`confirmation.confirmed`。旧版在预览时不传请求编号，创建时仍传顶层 `clientRequestId`、`previewId`、`confirmed`。两种形态不能混用。
+
+确认事务先核对同协议回执，跨协议复用同一请求编号时拒绝重复登记。旧回执来自 `project_events`，新版通过 `development_lifecycle_operations` 重放，双方均写入一次项目创建事件。预览不写业务记录或项目事件。采纳时两个分诊入口均检查已有的有效重复关系。
+
+从已采纳需求进入功能规划时，工作台以真实分诊历史判断入口资格，用当前需求正文和验收要求初始化新功能草稿。`development_lifecycle_create_feature` 在同一事务内写入 `planning_features`、来源关系和操作回执。复用已有功能走 `development_lifecycle_link`，提交来源与目标修订号。界面根据返回的 `link.issue`、`link.target` 和实际 Feature ID 导航；反向来源由 `development_lifecycle_object` 读取既有关系。阶段与目标日期沿用规划编辑器。
+
+`development_lifecycle_feature_designs` 按项目根、计划和 Feature 精确读取实际设计关系，也支持在同项目分页查询候选。`development_lifecycle_feature_design_write` 接受新建或关联两种操作，校验功能修订，关联已有文档时再校验其计划与修订。新建沿用 Visual Workbench 的固定版本模板，在同一事务内写入文档、初始版本、模板来源、功能关系、审计及操作回执。幂等记录仅保存真实标识；重放会读取当前文档并核对原关系 ID。两个桌面 IPC 均为新增，Breaking Change: No。
+
+`development_lifecycle_create_feature_task` 接收开发项目、功能实际所属计划、功能 ID 与修订、任务内容、关系和操作标识。通过 `create_task_tx`、`workspace_task_link_add_tx` 和 `add_feature_task_link_inner` 在同一写事务创建全局任务、项目归属及功能关系，同步写项目事件与幂等回执。计划范围由功能关系投影，不创建阶段、里程碑或方案关系。重试须匹配原请求摘要、当前归属及原关系 ID。新增桌面 IPC，Breaking Change: No。沿用已有表及索引，无数据库迁移。
+
+任务执行交接通过 `development_lifecycle_task_execution` 分页读取本项目及任务的交接与工作报告，独立于 DevWorkbench 的交接包、候选轮次与验收。桌面写入经 `development_lifecycle_write_task_execution` 调用 Agent Access 业务服务，在该服务的写事务中核对任务修订、交接修订、身份和归属，并写项目事件和操作回执。通用桌面入口 `agent_access_handoff_transition` 增加 `cancel`，允许有权协调者收回失联交接。以上 IPC 为兼容扩展。各入口对开发任务的写入条件变更见[交接协议](../../agent-workspace/handoff-protocol.md)第 8 节。
+
+待分诊队列沿用 `development_lifecycle_items`，以 `typeFilter: "triage"` 在服务端限定 Collab Issue 来源。查询先按当前项目和计划取符合条件的待处理需求与 Bug，再做分页和计数。明确的同计划有效重复关系由队列和采纳守卫共用查验。
+
+统一详情通过 `development_lifecycle_write_issue` 的 `recordTriage` 动作采纳。服务端验证项目、计划、归档、对象 revision 和人工审阅权限，在同一事务更新 `collab_issues` 状态、优先级及影响范围，并在既有 `collab_audit` 中保存采纳依据。对象详情可选返回 `triageHistory`，只读取本计划、本对象的实际处分审计，区分空结果、截断与读取失败。历史数据结构和旧动作的 IPC 契约兼容。
+
+研发管理上层切换工作项、目标与计划、能力与资源、交付与验收、质量与验收、版本与发布。工作项内有列表、待分诊、看板、关系图和路线图五种视图。进入待分诊或路线图时清除旧对象详情。窄内容区把类型、计划等信息收进标题下方，保留状态和详情入口。质量页只提供计划范围选择，读取旧视图偏好时忽略不再可见的具体计划编号。版本页优先呈现所选版本范围及原记录入口。
 
 阶段列表分别显示功能和任务的完成数。阶段状态沿用已有推算顺序，有功能时按功能计算，没有功能时按任务计算。功能已全部完成、任务仍有剩余时，阶段徽标显示「功能已完成」。
 
@@ -97,6 +127,15 @@ Bug 回归、功能逐项验收和版本快照通过项目根、来源类型和�
 新建、维护版本清单时，`development_lifecycle_release_candidates` 按项目和类型搜索交付物或构建，并返回有界分页结果。交付物按标题、路径、外部链接和证据检索；构建按构建号、仓库或备注检索，勾选项以构建关联 ID 区分同号构建。切换类型、搜索和翻页均保留已选范围。原版本读取接口仍提供最近候选。两项新 IPC 均为向后兼容的桌面接口（Breaking Change: No），无需迁移数据库。
 
 功能验收逐项保存标准、人工结论与当时的证据摘要，并绑定需求修订、关联范围及人工指定的代码或构建快照。代码对照使用最近一次仓库探测。干净仓库重复探测同一提交可复用记录；工作树存在改动时，即使文件名相同，新探测也要求复验。已知当前提交与登记快照不符时保留历史记录。版本发布前再次比对草稿中的对象和追溯快照，变更需要用户重新核对。复盘与新建改进或缺陷共用事务。设计取舍见 [ADR-0031](../../adr/0031-development-lifecycle-trace-and-release.md)。
+
+**开发事项与需求/Bug 的关系（v166，2026-12-14）**：`workspace_items` 与 `collab_issues` 原本无关系字段，概览与事项页的统计无法回到具体需求。v166 新增 `collab_issue_item_links`，结构与 `collab_issue_feature_links`、`collab_issue_task_links` 对齐：`(id, workspace_project_id, issue_id, item_id, relation, created_by, created_at)`，两条索引按项目 + 事项、项目 + 需求。
+
+- 关系由白名单决定，不由调用方声明：`links/guard.rs::relation` 对 `(_, "item")` 恒返回 `tracked_by`；需求与 Bug 共用同一关系，标签按 `kind` 区分「跟进需求/Bug」「跟进事项」。
+- 写入沿用 `development_lifecycle_link` / `development_lifecycle_unlink`：校验项目根、归档拒写、两端项目归属，`expectedRevision` 对事项使用 `workspace_items.updated_at`（该表无 revision 列），幂等重放返回原关系 ID。
+- 事项侧读取用窄只读命令 `development_lifecycle_item_links`（`ItemIssuesRequest{itemId, limit}`，默认 50、上限 200，多取一行判 `truncated`），直接返回 `linkId` / `issueId` / `issueKind` / `title` / `status` / `issueRevision` / `relation` / `createdAt`，前端不再自行拼两套数据。需求侧反查由 `development_lifecycle_object` 的既有关系清单承担，标题查询对 `item` 走 `workspace_items.title`。
+- 口径边界：事项只是跟进容器。它不进入 `development_lifecycle_items` 的类型联合、不参与功能验收判定、不进追溯图（`detail.rs::project_item` 与 `work_items` 视图都不含事项），一个事项最多挂一条未结需求；能力、计划、版本的口径都不因该关系变化。
+
+**能力缺口的只读提示（FLOW-03 方案 D，2026-12-14）**：`development_lifecycle_capability_gaps` 只读 `project_capability_requirements` 中 `necessity='required' AND status='open'` 的行，返回 `gaps`（默认 5 条、上限 50）、`total`（不受 `limit` 影响）与 `truncated`。门禁为 `ensure_development_project(..., false)`，归档项目仍可读。它不生成 Issue、不改能力状态、不参与分诊与验收判定：能力需求有自己的 `open/resolved/waived` 状态机，并入 Collab 会产生两套状态同步。质量页顶部只在有缺口时占位，读取失败显示「暂未读取」而不是零缺口。
 
 ## 3. 状态所有权
 
@@ -194,6 +233,59 @@ SectionNavigation / WorkspaceNavigation
 - 960 / 1100 / 1200 / 1280 / 1400 / 1440 实测无几何重叠。
 - 该修复只针对共享呈现层，不改变导航或业务状态所有权。
 
+### 5.5 研发管理子视图定位（2026-12-14）
+
+概览等外围页面回到研发链路时，只提交一次「视图定位请求」，不复制研发管理的视图状态：
+
+```text
+OverviewPanel 的流程入口
+  -> onOpenManagementView(view)
+  -> ProjectWorkspacePanel.openManagementView
+  -> switchModule("projectManagement")   // 未保存守卫、布局保存、项目仍为当前
+  -> setManagementViewRequest({ token, view })
+  -> ProjectManagementPanel 仅在 token 变化时切子视图
+```
+
+约束：
+
+- 请求由壳层持有；切换项目立即清空，避免旧请求在重挂后重新定位。
+- 只有 `switchModule` 返回成功且项目未变才下发，切换被守卫取消时不得残留错误视图。
+- 同一 token 不重复消费：用户手动切回其它页签后，重渲染不得把视图拉回请求值。
+- 视图集合以 `ProjectManagementView` 为唯一事实源；非开发项目忽略 `workItems` / `quality` / `releases`。
+- 外围页面不得直接调用 `setView` 或写入研发管理筛选、对象选择；入口只承担导航。
+- 概览入口在当前宿主未注入回调时不渲染，不使用「看起来可点」的假入口。
+
+页面内的同类单向请求（交付物 → 版本草稿）：
+
+```text
+DeliveryView 交付物详情「带入版本草稿」
+  -> ProjectManagementPanel.setReleaseDraft({ token, items })
+  -> setView("releases")                      // 同一面板内切页签
+  -> LifecycleReleasesView 按 token 消费一次  // draftSeed + openNewDraft
+  -> LifecycleReleaseEditor(initialItems)      // 草稿已选 = 草稿项 ∪ 预选项
+```
+
+- 预选项只进入「新版本草稿」的版本范围，仍必须填版本号并保存；发布仍是独立的事后登记动作。
+- 预选不持久化：关闭编辑器、重新点新建、切项目都清空，避免被误读成默认选中。
+- 只有开发项目且 `readOnly` 为假时渲染入口；非开发项目不暴露版本发布能力。
+
+另一条单向请求（构建 → 功能验收），由壳层转发、研发管理解析：
+
+```text
+BuildTracePanel 构建详情「引用此构建的功能验收」
+  -> development_lifecycle_build_reviews(workspaceProjectId, devProjectId, buildId)   // 只读
+  -> 每个功能只取最新一次引用 + reviewCount，附记录时点版本与当前版本
+  -> 「在质量与验收中核对」-> 壳层 openManagementView("quality", featureId)
+  -> ProjectManagementPanel.viewRequest 解析成 qualityTarget -> 质量页打开该功能
+```
+
+- 反向索引只读 `development_feature_reviews.results_json` 的 `$[0].artifact`，不重算范围、不重读证据；`revisionMatches` / `criteriaMatches` 只作「记录时点 vs 当前」的漂移提示，不下「仍有效」结论。
+- 构建所属仓库不唯一（同一仓库根对应多个开发项目）时不发请求，明确提示无法反查，不猜仓库。
+- 单页 20 个功能，超出用 `truncated` 明示范围不完整；`unreadable` 表示有记录缺完整制品快照。
+- 未注入回调的宿主不渲染跳转按钮；入口只承担导航，写权限仍由质量页判定。
+
+质量页顶部的能力缺口提示（FLOW-03 方案 D）是同一面板内的单向导航：`CapabilityGapsHint` 只读取 `development_lifecycle_capability_gaps`，点击「去能力与资源」调用注入的 `onCapability`，由壳层 `setView("capability")` 切页签。提示不携带对象选择、不写能力状态、不生成 Issue；宿主未注入回调时不渲染入口，读取失败时保留提示位但明确「暂未读取」。
+
 ## 6. 数据流
 
 ### 6.1 D1 领域命令
@@ -225,7 +317,63 @@ D1 evidence association     -> dws_task_links       -> repo/task/handoff/build/a
 - 解析维持文件大小、数量和总预算上限。
 - `dws_build_trace` 的 DTO 以 camelCase 返回，包含 `acceptanceError`、`acceptanceRecordsTruncated`、`acceptanceTasksCovered`、`acceptanceTasksTotal`。
 
-人工验收查询的完整契约：
+构建提交核对沿用项目登记仓库、集成台账和本机 Git。兼容性为 Breaking Change: No。没有新增数据表或迁移。
+
+- `dws_build_trace` 的构建行新增可空的 `ledgerDigest`，覆盖仓库标识、登记路径及构建 JSON 内容。显式指定的无归属台账不签发摘要。读取列表时不逐行启动 Git。遇到构建目录和内部编号不符，跳过该项并报告来源异常。新旧任务数组分别按对象编号或字符串读取。
+- `dws_build_commit(projectId, devProjectId, buildId, ledgerDigest)` 只接受主窗口和工作空间窗口的标识查询。服务端核对当前项目仓库归属，从原目录重读构建并比对摘要。随后按快照编号读同一台账的快照，以禁用替换对象和按需拉取的只读 Git 核对登记根与完整提交。文件和 Git 访问均在数据库事务外，返回前再次核对仓库归属。
+- 返回原请求身份及 `verification`，包含判定和理由、构建声明、快照编号及提交、Git 对象的完整编号、标题、时间和核对时间。已变更的构建记录需要刷新列表。核对受限时原始构建状态仍独立可读。归档项目允许只读核对。
+- `development_lifecycle_evidence` 按明确的构建关联行 ID 打开原记录，共用核对逻辑并可选返回 `buildCommitVerification`。历史关联未指定仓库时保留原有读取行为，但不能给出已核验结论。
+
+#### 制品测试记录
+
+沿用项目登记仓库、只读集成台账、原始快照和本地提交核对。前端经 `artifactTestApi.ts` 调用，后端在 `development_lifecycle::artifact_tests` 处理，限本机主窗口和工作空间窗口。兼容性为 Breaking Change: No。
+
+| 桌面命令 | 行为 |
+|---|---|
+| `development_artifact_tests({ target })` | 目标由项目、登记仓库、构建号、台账摘要与制品名组成。读取当前文件、可选来源目录和最近 20 条已确认记录。当前文件不可核验时历史仍能查看。 |
+| `development_artifact_test_preview({ selection })` | 在目标上加执行目录名。复核文件与报告，返回选中断言、结果口径、清单及报告原始字节摘要和 10 分钟有效的进程签名。无业务写入。 |
+| `development_artifact_test_confirm({ request })` | 要求原选择、预览签名、操作 ID 和明确确认。提交前重读文件和测试证据，写事务内再次验证仓库归属与项目可写性，原子保存操作回执和项目事件。 |
+
+回执沿用 `development_lifecycle_operations`，操作种类为 `artifact_test_import`。事件只保存标识、摘要与计数。相同请求重放返回已保存记录，同一构建与制品再次关联相同报告字节会被拒绝。完整日志和制品不复制进数据库，无新增迁移。报告签名用于防止确认过期或变更的预览，不能证明外部运行器实际调用了哪个制品。清单格式与证据限制见[制品测试实施记录](evidence/ARTIFACT-TEST-P1-09-20261212.md)。
+
+#### 失败用例关联 Bug
+
+桌面窗口经 `failureBugApi.ts` 调用 `artifact_tests::failure_bugs`。兼容性为 Breaking Change: No。`development_artifact_tests` 增量返回 `failureBugCounts`，按可见执行、断言全名统计当前项目内仍存在的关联 Bug。桌面端不接收调用方声明的执行状态。
+
+| 桌面命令 | 约束与结果 |
+|---|---|
+| `development_failure_bugs({ failure })` | `failure` 由 `workspaceProjectId`、`runId`、`assertionName` 组成。按执行回执的操作 ID 和唯一断言全名查验失败，返回关联时间、Bug 当前状态、修复说明与有效的人工验证证据。 |
+| `development_bug_failures({ workspaceProjectId, bugId })` | 按真实 Bug 归属反查执行、仓库、构建、提交、制品和外部报告摘要。已不可用的执行或仓库单独计数。双向最多各读最近 50 条，超出标记截断。 |
+| `development_failure_bug_link({ request })` | 提交 `failure`、`planningProjectId`、`bugId`、`expectedRevision`、`operationId` 和 `confirmed: true`。事务内核对项目、仓库、计划、Bug 类型与版本。重复请求重放，换键重复绑定返回冲突。 |
+| `development_failure_bug_preview({ failure, planningProjectId, input })` | 仅接受 Bug。复用手工录入的同计划查重、10 分钟签名与只读事务，摘要额外包含失败引用和原始执行快照。 |
+| `development_failure_bug_create({ failure, planningProjectId, input, confirmation })` | 复验窗口、来源、原输入、计划和候选，`confirmation` 含预览签名和明确确认。新 Bug 与关联在同一写事务完成。原请求可按 `clientRequestId` 重放，普通录入与本入口的预览和回执不可互换。 |
+
+关联保存在 `development_lifecycle_operations` 的 `artifact_failure_bug_link` 回执，另记项目事件与协作审计。执行仍由 `artifact_test_import` 回执持有，Bug 仍由 `collab_issues` 持有。复用既有表，无迁移。删除计划后不再把已删除 Bug 计入活动关联，历史事件保留。详见[实施与验收](evidence/FAILURE-BUG-P1-10-20261212.md)。
+
+#### 功能版本与制品人工验收
+
+沿用桌面命令与 `development_feature_reviews`，不新增表、迁移或自动验收。Breaking Change: No（输入、返回结构增量扩展）。有构建关联时通过条件收紧，旧客户端仅提交手填快照和一般证据会收到校验错误，须更新后选择执行。历史 `results_json` 仍可读取。旧版范围摘要无法证明功能内容、步骤与仓库归属，首次按新版读取需重新核对。
+
+| 命令 | 读取或写入约束 |
+|---|---|
+| `development_lifecycle_quality` | 功能所属计划和项目验证后返回 `requiresArtifact`、`artifactRuns`、`runsTruncated`。通过功能任务关系、同项目任务构建关联的显式仓库 ID 与构建号，查找操作者已保存的测试执行。按执行去重后最多提供最近 20 次，默认仓库回退不能成为验收依据。 |
+| `development_lifecycle_accept` | 仍须带 `operationId`、`expectedRevision`、`criteriaVersion`、`scopeVersion`、`codeSnapshot` 与逐项 `results`。制品模式追加 `artifact { buildLinkId, runId, digest }`，快照必须等于完整提交。绑定断言时 `evidenceKind=artifact_test`、`evidenceId=runId`、`assertionName` 为原始全名。事务外核对台账、Git、制品字节和报告，写事务内重查修订、范围、归档和同一执行。验收和操作回执一同提交，相同请求重放返回原记录 ID。 |
+| `development_lifecycle_quality_queue` | 返回功能修订、验收修订、制品名、失效原因。最新记录按相同规则判定，状态为未登记、当前、待复验或超出本页文件核验额度的 `unverified`。Agent 只读摘要同样复查，不能据此执行验收。 |
+
+一个验收记录只绑定一次执行。为兼容既有结果数组，首项附带共用的 `artifact` 元数据快照，每项分别保存断言全名、实际状态和人工结论。历史详情与版本清单读取登记时的内容。功能范围摘要涵盖修订外可独立变化的字段与步骤次序，任务构建关联计入任务、仓库和构建 ID。核对文件只在单次读取中复用，一次读取按不同制品累计最多 1 GiB。超过额度的候选标为 `verificationPending`，提交时总是重新核验。详见[操作与验收](evidence/FEATURE-ACCEPTANCE-P1-11-20261212.md)。
+
+#### 版本与实际交付文件
+
+沿用 [ADR-0031](../../adr/0031-development-lifecycle-trace-and-release.md) 的清单快照与追加事件。Breaking Change: No（IPC 结构增量扩展）。有构建关联的登记校验收紧，旧客户端须更新后重新保存并确认草稿。历史版本仍能读取，缺少制品信息时不回填。无表结构变化或迁移。旧客户端编辑含绑定的草稿可能丢失新字段，应在当前版本维护。
+
+| 命令 | 约束 |
+|---|---|
+| `development_lifecycle_releases` | 功能清单项按保存时的内容返回可选的 `requiresArtifact`、`review`。快照保留验收 ID、功能修订、验收人和时间、标准版本、逐条断言与说明，以及 P1-11 的完整 `artifact`。旧的追溯文字只供查阅。 |
+| `development_lifecycle_write_release` | 仅本机主窗口和工作空间窗口。创建和编辑以 `items[].reviewId` 指定功能验收，后端从本项目重建快照。发布时对绑定清单追加 `approval { confirmed: true, files: [{ name, bytes, sha256 }] }`，文件三元组去重后必须与快照严格相等。撤回无须文件或发布授权。 |
+
+交付副本由桌面 UI 选择并在确认提交前复读，原件、构建台账、提交、测试清单和报告由后端在写锁外核对。写事务复核项目、版本修订、功能范围、最新验收、逐项通过依据及相同清单。登记事件、版本状态、项目核对事件 `development_release_artifacts_confirmed` 和幂等回执同时提交。项目事件保存发布事件 ID、草稿修订、操作 ID 与文件三元组。相同请求重放返回已保存 ID，换内容复用操作 ID 会冲突。历史查看和撤回不依赖原件仍可用。详见[版本制品操作与验收](evidence/RELEASE-ARTIFACT-P1-12-20261212.md)。
+
+#### DevWorkbench 任务人工验收查询
 
 | 层次 | 上限/行为 |
 |---|---|

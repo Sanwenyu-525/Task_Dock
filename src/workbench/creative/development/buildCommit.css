@@ -1,0 +1,54 @@
+.dws-build-commit,
+.dws-commit-evidence {
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  line-height: 1.5;
+}
+
+.dws-build-commit,
+.dws-commit-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+}
+
+.dws-build-commit > div {
+  flex: 1 1 22rem;
+  min-inline-size: 0;
+}
+
+.dws-commit-evidence {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.dws-commit-heading {
+  color: var(--color-text-primary);
+}
+
+.dws-commit-heading strong {
+  color: var(--color-warning);
+  font-weight: var(--font-weight-medium);
+}
+
+.dws-commit-evidence[data-state="verified"] .dws-commit-heading strong {
+  color: var(--color-success);
+}
+
+.dws-build-commit code,
+.dws-commit-evidence code {
+  font-family: var(--font-mono);
+  color: var(--color-text-primary);
+  user-select: text;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.dws-commit-evidence > code {
+  justify-self: start;
+  max-inline-size: 100%;
+}

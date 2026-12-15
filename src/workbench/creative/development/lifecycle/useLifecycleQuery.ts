@@ -3,7 +3,7 @@ import {
   lifecycleRefKey, queryLifecycleItems, queryLifecycleObject,
   type EntityRef, type LifecycleDetail, type LifecyclePage, type LifecycleRequest,
 } from "../../../../lib/developmentLifecycle";
-import { errorMessage } from "../../../../lib/errors";
+import { errorMessage, normalizeError } from "../../../../lib/errors";
 
 interface QueryState<T> {
   key: string;
@@ -18,7 +18,9 @@ function pending<T>(key: string, data: T | null = null): QueryState<T> {
 
 export function useLifecycleItems(request: LifecycleRequest, active: boolean, revision: number) {
   const key = JSON.stringify(request);
-  const [state, setState] = useState(() => pending<LifecyclePage>(key));
+  const [state, setState] = useState<QueryState<LifecyclePage> & { errorAction?: "load-more" | "reload-invalid-cursor" }>(
+    () => pending<LifecyclePage>(key),
+  );
   const sequence = useRef(0);
   const requesting = useRef(false);
   const loaded = useRef({ key: "", pages: 0 });
@@ -27,7 +29,13 @@ export function useLifecycleItems(request: LifecycleRequest, active: boolean, re
     const requestKey = JSON.stringify(scope);
     const id = ++sequence.current;
     requesting.current = true;
-    setState((previous) => pending(requestKey, previous.key === requestKey ? previous.data : null));
+    setState((previous) => {
+      if (previous.key !== requestKey) return pending<LifecyclePage>(requestKey);
+      const next = pending(requestKey, previous.data);
+      // Visible stale rows can retain a cursor already rejected by the backend.
+      return previous.errorAction === "reload-invalid-cursor"
+        ? { ...next, errorAction: previous.errorAction } : next;
+    });
     try {
       // 从编辑器返回或主动刷新时，重新读取用户已经翻过的页，保留原列表的可滚动范围。
       const pagesToRead = !cursor && loaded.current.key === requestKey ? Math.max(1, loaded.current.pages) : 1;
@@ -39,7 +47,8 @@ export function useLifecycleItems(request: LifecycleRequest, active: boolean, re
         page = await queryLifecycleItems({ ...scope, cursor: next });
         if (id !== sequence.current) return;
         if (page.workspaceProjectId !== scope.workspaceProjectId
-            || page.items.some((item) => item.ref.workspaceProjectId !== scope.workspaceProjectId)) {
+            || page.items.some((item) => item.ref.workspaceProjectId !== scope.workspaceProjectId
+              || (!!scope.planningProjectId && item.ref.planningProjectId !== scope.planningProjectId))) {
           throw new Error("工作项返回了不一致的项目范围");
         }
         rows.push(...page.items);
@@ -55,7 +64,16 @@ export function useLifecycleItems(request: LifecycleRequest, active: boolean, re
       });
     } catch (cause) {
       if (id === sequence.current) {
-        setState((previous) => ({ ...previous, busy: false, error: errorMessage(cause) }));
+        // The backend reports invalid cursors as VALIDATION_ERROR, with no cursor-specific code.
+        // A validation rejection is not fixed by asking for the same page again.
+        const errorAction = !cursor ? undefined
+          : normalizeError(cause).code === "VALIDATION_ERROR" ? "reload-invalid-cursor" : "load-more";
+        setState((previous) => ({
+          ...previous,
+          busy: false,
+          error: errorMessage(cause),
+          errorAction: previous.errorAction === "reload-invalid-cursor" ? previous.errorAction : errorAction,
+        }));
       }
     } finally {
       if (id === sequence.current) requesting.current = false;
@@ -68,11 +86,11 @@ export function useLifecycleItems(request: LifecycleRequest, active: boolean, re
     return () => { sequence.current += 1; requesting.current = false; };
   }, [active, key, revision]);
 
-  const visible = state.key === key ? state : pending<LifecyclePage>(key);
+  const visible: typeof state = state.key === key ? state : pending<LifecyclePage>(key);
   return {
     ...visible,
     loadMore: () => {
-      if (active && !requesting.current && visible.data?.nextCursor) {
+      if (active && !requesting.current && visible.errorAction !== "reload-invalid-cursor" && visible.data?.nextCursor) {
         void fetchPage(request, visible.data.nextCursor);
       }
     },

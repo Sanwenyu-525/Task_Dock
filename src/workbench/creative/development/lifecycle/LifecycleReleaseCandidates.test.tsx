@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DevelopmentReleaseCandidate, DevelopmentReleaseCandidateRequest } from "../../../../lib/developmentReleaseCandidates";
-import { lifecycleItem, lifecyclePage, lifecycleRelease } from "./lifecycleFixtures.testHelpers";
+import { lifecycleItem, lifecyclePage, lifecycleRelease, releaseCandidateFixture } from "./lifecycleFixtures.testHelpers";
 
 const api = vi.hoisted(() => ({ queryDevelopmentReleaseCandidates: vi.fn(), queryLifecycleItems: vi.fn(),
   queryLifecycleReleases: vi.fn(), writeLifecycleRelease: vi.fn() }));
@@ -37,7 +37,12 @@ describe("版本清单完整候选查询与稳定选择", () => {
         : page([row("deliverable", "same-id", "最旧交付物001")], "server-page-2", 205);
     });
     render(<LifecycleReleaseEditor root="root-a" release={null} snapshot={snapshot}
-      items={[lifecycleItem("feature", "feature-a", "本页功能")]} onClose={vi.fn()} onChanged={vi.fn()} />);
+      candidateBaseline={releaseCandidateFixture([lifecycleItem("feature", "feature-a", "本页功能")])} onClose={vi.fn()} onChanged={vi.fn()} />);
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "版本号" }));
+    expect(screen.getByRole("textbox", { name: "版本号" })).toHaveProperty("required", true);
+    expect(screen.getByText(/填写版本号并至少勾选一项/)).toBeTruthy();
+    expect(screen.getByText(/按功能标题或描述查找/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "保存版本清单" })).toHaveProperty("disabled", true);
     await user.click(screen.getByRole("checkbox", { name: "功能 · 本页功能" }));
     const pickKind = async (label: string) => {
       await user.click(screen.getByRole("combobox", { name: "查找版本对象类型" }));
@@ -60,6 +65,7 @@ describe("版本清单完整候选查询与稳定选择", () => {
     await search("另一个");
     await user.click(await screen.findByRole("checkbox", { name: "交付物 · 另一个旧产物" }));
     await pickKind("构建"); await search("build-001");
+    expect(screen.getByText(/按构建号、仓库或备注查找/)).toBeTruthy();
     await user.click(await screen.findByRole("checkbox", { name: "构建 · build-001" }));
     expect(within(screen.getByRole("region", { name: "已选择的版本范围" })).getAllByRole("listitem")).toHaveLength(5);
     await pickKind("交付物"); await search("历史");
@@ -76,10 +82,33 @@ describe("版本清单完整候选查询与稳定选择", () => {
     expect(api.queryLifecycleItems).not.toHaveBeenCalled();
   });
 
+  it("第二页候选失败不伪装成空结果，允许返回，而真正部分结果明示范围", async () => {
+    const user = userEvent.setup();
+    const failed = new Error("页读取失败");
+    api.queryDevelopmentReleaseCandidates.mockImplementation(async (request: DevelopmentReleaseCandidateRequest) => {
+      if (request.cursor) throw failed;
+      return page([row("deliverable", "one", "第一页交付物")], "page-2", 101);
+    });
+    render(<LifecycleReleaseEditor root="root-a" release={lifecycleRelease()} snapshot={snapshot}
+      candidateBaseline={{ state: "ready", items: [], total: 101, partial: true, hasNextPage: true, incompleteSources: false, readOnly: false }}
+      onClose={vi.fn()} onChanged={vi.fn()} />);
+    expect(screen.getByText(/不是完整的可选范围/)).toBeTruthy();
+    await user.click(screen.getByRole("combobox", { name: "查找版本对象类型" }));
+    await user.click(screen.getByRole("option", { name: "交付物" }));
+    await screen.findByText(/当前仅显示可核实的本页候选/);
+    await user.click(screen.getByRole("button", { name: "下一页候选" }));
+    await screen.findByText(/页读取失败/);
+    expect(screen.queryByText(/没有符合条件的本项目候选/)).toBeNull();
+    expect(screen.getByRole("button", { name: "保存版本清单" })).toHaveProperty("disabled", true);
+    await user.click(screen.getByRole("button", { name: "上一页候选" }));
+    await screen.findByRole("checkbox", { name: "交付物 · 第一页交付物" });
+    expect(screen.getByRole("button", { name: "保存版本清单" })).toHaveProperty("disabled", false);
+  });
+
   it("空结果和查询失败保留原草稿范围，并可从已选区移除当前页之外的对象", async () => {
     const user = userEvent.setup(); const release = lifecycleRelease();
     api.queryDevelopmentReleaseCandidates.mockResolvedValueOnce(page([])).mockRejectedValueOnce(new Error("搜索暂不可用"));
-    render(<LifecycleReleaseEditor root="root-a" release={release} snapshot={snapshot} items={[]}
+    render(<LifecycleReleaseEditor root="root-a" release={release} snapshot={snapshot} candidateBaseline={releaseCandidateFixture()}
       onClose={vi.fn()} onChanged={vi.fn()} />);
     await user.click(screen.getByRole("combobox", { name: "查找版本对象类型" }));
     await user.click(screen.getByRole("option", { name: "交付物" }));
@@ -87,6 +116,8 @@ describe("版本清单完整候选查询与稳定选择", () => {
     expect(screen.getByRole("button", { name: "保存版本清单" })).toHaveProperty("disabled", false);
     await user.click(screen.getByRole("button", { name: "查找本项目对象" }));
     await screen.findByRole("alert");
+    expect(screen.queryByText("没有符合条件的本项目候选，请调整查找条件。")).toBeNull();
+    expect(screen.getByRole("button", { name: "保存版本清单" })).toHaveProperty("disabled", true);
     expect(within(screen.getByRole("region", { name: "已选择的版本范围" })).getAllByRole("listitem")).toHaveLength(release.items.length);
     const first = release.items[0];
     await user.click(screen.getByRole("button", { name: `移除功能：${first.title}` }));

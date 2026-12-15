@@ -14,6 +14,7 @@ import type {
 } from "../../../lib/bridge";
 import type { WorkspaceActionResult, WorkspaceLoadStatus } from "../../../workspace/useWorkspaceProjectContext";
 import type { CreativeNoticeKind } from "../types";
+import type { ProjectManagementView } from "../../ProjectManagementPanel";
 
 export interface DevAgentSnapshot {
   running: number;
@@ -43,8 +44,17 @@ export interface DevPageProps {
   agentError: string | null;
   reloadAgents: () => void;
   switchModule: (id: string) => void;
+  /**
+   * 进入「研发管理」的指定子视图（概览等外围页面回到研发链路的唯一入口）。
+   * 只做模块切换与视图定位；页面不自行改写研发管理状态。未注入时不渲染此类入口。
+   */
+  onOpenManagementView?: (view: ProjectManagementView) => void;
   onNotice: (kind: CreativeNoticeKind, text: string) => void;
   onOpenDevWorkbench?: (devProjectId: string) => void;
+  onLinkDevProject?: () => void;
+  onCreateItem?: () => void;
+  createItemRequest?: number;
+  onCreateItemConsumed?: (request: number) => void;
   onNavigateWorkbench: () => void;
   openFolder: (path: string) => Promise<void>;
   addItem: (input: { title: string; stage: string; parentId?: string | null }) => Promise<WorkspaceActionResult>;

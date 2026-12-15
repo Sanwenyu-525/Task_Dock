@@ -6,12 +6,84 @@ use task_dock_lib::collab::{
     model::{IssueInput, IssuePatch},
 };
 use task_dock_lib::commands::development_lifecycle_actions::{
-    create_issue_for_lifecycle, preview_issue_for_lifecycle, write_issue_for_lifecycle,
+    create_issue_for_lifecycle as signed_create,
+    legacy_create_issue_for_lifecycle as create_issue_for_lifecycle,
+    legacy_preview_issue_for_lifecycle as preview_issue_for_lifecycle, write_issue_for_lifecycle,
     LifecycleIssueAction, LifecycleIssuePreviews, LifecycleWriteRef,
 };
 use task_dock_lib::commands::project_workspace::{
     workspace_task_link_add_impl, workspace_task_unlink_impl,
 };
+
+#[test]
+fn archived_task_source_projects_only_explicitly_linked_sessions_and_rechecks_access() {
+    use task_dock_lib::commands::context::lifecycle_task_source;
+    let db = setup();
+    db.with_transaction(|conn| {
+        conn.execute_batch(r#"
+          INSERT INTO workspace_task_links(project_id,task_id,created_at) VALUES ('b','t1','2026-12-06');
+          INSERT INTO planning_milestones(id,project_id,name,kind,created_at,updated_at)
+            VALUES ('arch-phase','arch','归档阶段','phase','2026-12-05','2026-12-05');
+          INSERT INTO task_plan_links(id,task_id,project_id,phase_id,created_at)
+            VALUES ('arch-t1','t1','a','arch-phase','2026-12-05');
+          INSERT INTO agent_sources(id,display_name,created_at,updated_at)
+            VALUES ('source','Sessions','2026-12-05','2026-12-05');
+          INSERT INTO agent_sessions(id,source_id,external_id,title,first_seen_at,last_seen_at)
+            VALUES ('sa','source','a-only','Project A','2026-12-05','2026-12-05'),
+                   ('sb','source','b-only','Project B','2026-12-05','2026-12-05'),
+                   ('sg','source','global-only','Global','2026-12-05','2026-12-05');
+          INSERT INTO task_agent_links(id,task_id,source_id,session_external_id,created_at)
+            VALUES ('global','t1','source','global-only','2026-12-05');
+          INSERT INTO dev_handoff_packs(id,task_id,title,version,content_md,created_at,agent_source_id,agent_session_external_id)
+            VALUES ('ha','t1','A handoff',1,'','2026-12-05','source','a-only');
+          INSERT INTO dev_acceptance_records(id,subject_kind,subject_id,verdict,created_at,agent_source_id,agent_session_external_id)
+            VALUES ('ab','task','t1','not_verified','2026-12-05','source','b-only');
+          UPDATE dws_task_links SET handoff_pack_id='ha' WHERE id='d1';
+          INSERT INTO dws_task_links(id,project_id,task_id,acceptance_record_id,created_at,updated_at)
+            VALUES ('d-b','b','t1','ab','2026-12-05','2026-12-05');
+        "#)?;
+        Ok(())
+    }).unwrap();
+
+    let mut a = object("task", "t1").r#ref;
+    a.planning_project_id = Some("arch".into());
+    let mut b = a.clone();
+    b.workspace_project_id = "b".into();
+    b.planning_project_id = None;
+    let read = |target: &EntityRef| serde_json::to_value(lifecycle_task_source(&db, "t1", target).unwrap()).unwrap();
+    let from_a = read(&a);
+    let from_b = read(&b);
+    assert_eq!(from_a["scope"]["planningProjectId"], "arch");
+    assert_eq!(from_a["task"], from_b["task"]);
+    assert_eq!(from_a["agents"].as_array().unwrap().len(), 1);
+    assert_eq!(from_a["agents"][0]["session_external_id"], "a-only");
+    assert_eq!(from_b["agents"].as_array().unwrap().len(), 1);
+    assert_eq!(from_b["agents"][0]["session_external_id"], "b-only");
+    let detail = |target: &EntityRef| {
+        serde_json::to_value(get_object(&db, &LifecycleObjectRequest { r#ref: target.clone() }).unwrap()).unwrap()
+    };
+    assert_eq!(detail(&a)["fields"]["projectAgentCount"], 1);
+    assert_eq!(detail(&b)["fields"]["task"]["linked_agents"], 1);
+    for field in ["clipboard", "navigation", "snapshots", "actions"] {
+        assert!(from_a.get(field).is_none());
+    }
+    b.planning_project_id = Some("arch".into());
+    assert!(lifecycle_task_source(&db, "t1", &b).is_err());
+    assert!(lifecycle_task_source(&db, "t2", &a).is_err());
+
+    db.with_transaction(|conn| {
+        conn.execute_batch("DELETE FROM workspace_task_links WHERE project_id='a' AND task_id='t1';
+            DELETE FROM task_plan_links WHERE project_id='a' AND task_id='t1';")?;
+        Ok(())
+    }).unwrap();
+    assert!(lifecycle_task_source(&db, "t1", &a).is_err());
+    a.planning_project_id = None;
+    assert!(read(&a)["agents"].as_array().unwrap().is_empty());
+    assert_eq!(read(&a)["task"]["linked_agents"], 0);
+    assert_eq!(detail(&a)["fields"]["projectAgentCount"], 0);
+    b.planning_project_id = None;
+    assert_eq!(read(&b)["agents"][0]["session_external_id"], "b-only");
+}
 
 fn target(id: &str, plan: &str) -> LifecycleWriteRef {
     serde_json::from_value(serde_json::json!({
@@ -348,11 +420,19 @@ fn archive_and_mismatched_compatibility_owner_block_writes() {
         ..Default::default()
     };
     assert!(matches!(
-        create_issue_for_lifecycle(&db, &previews, "a", "arch", &source, "arch-create", "invalid-preview", true),
+        signed_create(&db, "a", "arch", &source, None),
         Err(AppError::Forbidden(_))
     ));
     assert!(matches!(
-        create_issue_for_lifecycle(&db, &previews, "a", "foreign", &source, "foreign-create", "invalid-preview", true),
+        signed_create(&db, "a", "foreign", &source, None),
+        Err(AppError::NotFound(_))
+    ));
+    assert!(matches!(
+        create_issue_for_lifecycle(&db, &previews, "a", "arch", &source, "arch-create", &uuid::Uuid::new_v4().to_string(), true),
+        Err(AppError::Forbidden(_))
+    ));
+    assert!(matches!(
+        create_issue_for_lifecycle(&db, &previews, "a", "foreign", &source, "foreign-create", &uuid::Uuid::new_v4().to_string(), true),
         Err(AppError::NotFound(_))
     ));
     assert!(matches!(

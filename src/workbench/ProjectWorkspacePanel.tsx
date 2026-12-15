@@ -14,14 +14,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { openPath as openSystemPath } from "@tauri-apps/plugin-opener";
-import {
-  FolderOpen,
-  GitBranch,
-  Link2,
-  Loader2,
-  Plus,
-  Settings2,
-} from "lucide-react";
+import { FolderOpen, GitBranch, Link2, Plus, Settings2 } from "lucide-react";
+import Spinner from "../components/ui/Spinner";
 
 import NovelManuscriptPanel from "./NovelManuscriptPanel";
 // 小说专属概览摘要（第三轮）：仅 novel 项目渲染，通用项目概览不受影响。
@@ -29,7 +23,7 @@ import { NovelOverviewSummary } from "./creative/novel/NovelOverviewSummary";
 import { novelOverviewStats } from "./creative/novel/ipc";
 import type { NovelOverviewStats } from "./creative/novel/types";
 import CreativeModuleHost from "./creative/CreativeModuleHost";
-import ProjectManagementPanel from "./ProjectManagementPanel";
+import ProjectManagementPanel, { type ProjectManagementView } from "./ProjectManagementPanel";
 // 通用项目沿用跨领域摘要，专业概览各自读取所属领域数据。
 import ProjectHubDomainSummary from "../components/roadmap/ProjectHubDomainSummary";
 import OverviewPanel from "./creative/development/OverviewPanel";
@@ -252,6 +246,11 @@ export default function ProjectWorkspacePanel({
   } | null>(null);
   const lifecycleFocusToken = useRef(0);
   const [lifecycleReturnProject, setLifecycleReturnProject] = useState<string | null>(null);
+  /** 外围页面（概览、构建与验收等）进入研发管理时的一次性定位；由壳层持有，切项目即清空。 */
+  const [managementViewRequest, setManagementViewRequest] = useState<{
+    token: number; view: ProjectManagementView; qualityFeatureId?: string;
+  } | null>(null);
+  const managementViewToken = useRef(0);
   useEffect(() => {
     setCreateItemRequest(null);
     setLinkDevProjectId(null);
@@ -261,6 +260,7 @@ export default function ProjectWorkspacePanel({
     setGraphReturnProject(null);
     setLifecycleObjectFocus(null);
     setLifecycleReturnProject(null);
+    setManagementViewRequest(null);
   }, [selectedId]);
   /** 概览「继续写这一章」暂存的目标章节；正文面板消费后清空，普通切换模块不传。 */
   const [pendingManuscriptChapterId, setPendingManuscriptChapterId] = useState<string | null>(
@@ -786,6 +786,18 @@ export default function ProjectWorkspacePanel({
     [activeModule, switchModule],
   );
 
+  /**
+   * 外围页面进入研发管理的指定子视图：先走统一模块切换事务（含守卫与布局保存），
+   * 成功后再下发一次性 viewRequest，避免切模块失败时残留错误的视图定位。
+   */
+  const openManagementView = useCallback((view: ProjectManagementView, qualityFeatureId?: string) => {
+    const projectId = selectedIdRef.current;
+    void switchModule("projectManagement", () => selectedIdRef.current === projectId).then((opened) => {
+      if (!opened || selectedIdRef.current !== projectId) return;
+      setManagementViewRequest({ token: ++managementViewToken.current, view, qualityFeatureId });
+    });
+  }, [switchModule]);
+
   // 外部模块定位（如右栏「项目设置」）：只认 token 变化，避免 layout 变化
   // 反复把用户手动切换的模块重置回请求值。
   const moduleRequestToken = moduleRequest?.token ?? 0;
@@ -1014,6 +1026,7 @@ export default function ProjectWorkspacePanel({
     agentError,
     reloadAgents: () => void loadAgents(),
     switchModule: (id) => void switchModule(id as WorkspaceModuleId),
+    onOpenManagementView: openManagementView,
     onNotice,
     onOpenDevWorkbench,
     onNavigateWorkbench,
@@ -1158,7 +1171,7 @@ export default function ProjectWorkspacePanel({
               aria-label="工作空间模块"
             />
             {ctx.status === "loading" && (
-              <span className="ws-tab-loading"><Loader2 size={12} className="ws-spin" /> 加载中</span>
+              <span className="ws-tab-loading"><Spinner size={12} /> 加载中</span>
             )}
             <span className="ws-tabs-spacer" />
             <button
@@ -1287,7 +1300,7 @@ export default function ProjectWorkspacePanel({
                     </header>
                     {ctx.status === "loading" && card.body !== "agents" && card.body !== "git" ? (
                       <div className="ws-state" data-tone="muted">
-                        <Loader2 size={12} className="ws-spin" /> 正在加载…
+                        <Spinner size={12} /> 正在加载…
                       </div>
                     ) : (
                       <ProjectOverviewCards
@@ -1342,6 +1355,7 @@ export default function ProjectWorkspacePanel({
           visible={!graphCanvasOpen}
           focusLifecycleObject={lifecycleObjectFocus}
           onLifecycleFocusConsumed={(token) => setLifecycleObjectFocus((current) => current?.token === token ? null : current)}
+          viewRequest={managementViewRequest}
           onOpenVisual={(ref) => {
             if (ref.workspaceProjectId !== project.id || ref.kind !== "visual") return;
             setGraphReturnProject(project.id);
@@ -1457,6 +1471,10 @@ export default function ProjectWorkspacePanel({
           onOpenDevWorkbench={onOpenDevWorkbench}
           switchModule={(id) => switchModule(id as WorkspaceModuleId)}
           {...(profile.kind === "development" && (activeModule === "git" || activeModule === "builds") ? { onLinkDevProject } : {})}
+          // 构建与验收 → 质量与验收：只带功能 ID，由研发管理按项目门禁解析引用。
+          {...(profile.kind === "development" && activeModule === "builds"
+            ? { onOpenQualityFeature: (featureId: string) => openManagementView("quality", featureId) }
+            : {})}
           // 仅运行时透传的专业模块扩展（不进入 CreativeModuleProps 公共契约）：
           // 出版页「正文预览 / 新建」需要跳正文并定位章节。
           {...{ openManuscriptChapter, confirmModuleLeave, ...(storyPlanningEntry?.projectId === project.id ? { initialTab: storyPlanningEntry.initialTab } : {}) }}

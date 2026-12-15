@@ -3,6 +3,7 @@ import { Dialog, SearchField, Select } from "../../../../components/ui";
 import { queryLifecycleItems, queryLifecycleObject, type WorkItem } from "../../../../lib/developmentLifecycle";
 import { createLifecycleFeature, linkLifecycleObjects, unlinkLifecycleObjects, writeLifecycleFeatureTask,
   LIFECYCLE_RELATION_LABELS, type LifecycleRelation, type LifecycleTraceEdge } from "../../../../lib/developmentLifecycleTrace";
+import { duplicateTaskTitles, taskLabel } from "../../../../lib/taskDisplay";
 import { errorMessage } from "../../../../lib/errors";
 import { useLifecycleMutation, useLifecycleResource } from "./useLifecycleResource";
 
@@ -29,7 +30,13 @@ export function LifecycleRelationDialog({ source, initialTarget, onClose, onChan
   }), mode !== "new_feature", reload);
   const targetRows = [...new Map([...(initialTarget?.ref.kind === mode ? [initialTarget] : []), ...(candidates.data?.items ?? [])]
     .map((item) => [item.ref.id, item])).values()];
-  const target = targetRows.find((item) => item.ref.id === targetId);
+  const available = targetRows.filter(item => !item.archived);
+  const repeated = duplicateTaskTitles(available.map(item => item.title));
+  function display(item: WorkItem) {
+    if (item.ref.kind === "task") return taskLabel(item.title, item.ref.id, source.ref.kind === "task" || repeated.has(item.title));
+    return repeated.has(item.title) ? `${item.title} · ${item.ref.id}` : item.title;
+  }
+  const target = available.find((item) => item.ref.id === targetId);
   const relation: LifecycleRelation = mode === "task" ? bug ? "fixed_by" : "handled_by" : bug ? "affects" : "implemented_by";
   const feature = source.ref.kind === "feature" ? { ...source, nativeRevision: revision } : target;
   const task = source.ref.kind === "task" ? { ...source, nativeRevision: revision } : target;
@@ -60,7 +67,7 @@ export function LifecycleRelationDialog({ source, initialTarget, onClose, onChan
     footer={<button className="btn primary" type="button" disabled={!valid || mutation.busy || Boolean(candidates.error)}
       onClick={submit}>{mutation.busy ? "正在保存…" : mode === "new_feature" ? "确认创建功能并关联" : "确认关联"}</button>}>
     <div className="lifecycle-form">
-      <p>来源：{source.title}。建立关系不会关闭或删除任何对象。</p>
+      <p>来源：{display(source)}。建立关系不会关闭或删除任何对象。</p>
       <label>操作<Select ariaLabel="关联操作" value={mode} disabled={mutation.busy} onChange={(value) => {
         setMode(value); setTargetId("");
       }} options={[...(source.ref.kind !== "feature" ? [{ value: "feature" as const, label: "关联已有功能" }] : []),
@@ -81,12 +88,12 @@ export function LifecycleRelationDialog({ source, initialTarget, onClose, onChan
         {candidates.busy && <p role="status">正在读取本项目的可关联对象…</p>}
         {candidates.error && <p role="alert">{errorMessage(candidates.error)}</p>}
         <label>目标对象<Select ariaLabel="关联目标" value={targetId} onChange={setTargetId} disabled={mutation.busy || candidates.busy}
-          placeholder="选择本项目对象" options={targetRows.filter((item) => !item.archived).map((item) => ({
-            value: item.ref.id, label: `${item.title} · ${item.nativeStatus.label}`,
+          placeholder="选择本项目对象" options={available.map((item) => ({
+            value: item.ref.id, label: `${display(item)} · ${item.nativeStatus.label}`,
           }))} /></label>
         {candidates.data?.coverage.truncated && <p>仅显示前 50 项，请用搜索缩小范围。</p>}
-        {target && <p>{issueSource ? `${source.title} → ${LIFECYCLE_RELATION_LABELS[relation]} → ${target.title}`
-          : `${feature?.title} → ${LIFECYCLE_RELATION_LABELS[featureRelation]} → ${task?.title}`}</p>}
+        {target && <p>{issueSource ? `${display(source)} → ${LIFECYCLE_RELATION_LABELS[relation]} → ${display(target)}`
+          : `${feature && display(feature)} → ${LIFECYCLE_RELATION_LABELS[featureRelation]} → ${task && display(task)}`}</p>}
       </>}
       {mutation.error && <p role="alert">{errorMessage(mutation.error)}</p>}
       {mutation.error && <button className="btn" type="button" disabled={mutation.busy}

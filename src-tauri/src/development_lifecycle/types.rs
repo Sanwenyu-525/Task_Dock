@@ -187,8 +187,61 @@ pub enum LifecycleOrigin {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum LifecycleItemFields {
+    Feature {
+        acceptance_criteria: String,
+        milestone_id: Option<String>,
+        milestones: Vec<LifecycleMilestoneOption>,
+    },
+    Task {
+        task: Box<crate::db::models::Task>,
+        writable_source: bool,
+        project_agent_count: i64,
+    },
+}
+
+#[derive(Debug, Serialize)]
+pub struct LifecycleMilestoneOption {
+    pub id: String,
+    pub title: String,
+    pub kind: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LifecycleTriageEntry {
+    pub id: String,
+    pub action: String,
+    pub reason: String,
+    pub actor: String,
+    pub created_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub impact: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LifecycleTriageHistory {
+    pub state: String,
+    pub entries: Vec<LifecycleTriageEntry>,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LifecycleTriageContext {
+    pub impact: String,
+    pub acceptance: String,
+}
+
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LifecycleDetail {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fields: Option<LifecycleItemFields>,
     pub item: WorkItem,
     pub description: String,
     pub relations: Vec<LifecycleRelation>,
@@ -197,4 +250,8 @@ pub struct LifecycleDetail {
     pub relations_unavailable: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origin: Option<LifecycleOrigin>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub triage_history: Option<LifecycleTriageHistory>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub triage_context: Option<LifecycleTriageContext>,
 }

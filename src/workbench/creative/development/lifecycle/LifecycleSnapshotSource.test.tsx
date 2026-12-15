@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { releaseCandidateFixture } from "./lifecycleFixtures.testHelpers";
 import { useState } from "react";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -67,7 +68,7 @@ describe("版本快照到真实原对象", () => {
     const release = lifecycleRelease();
     release.items = [{ ...source(), kind: "feature", detail: "当时的状态", trace: [] }];
     api.queryLifecycleReleases.mockResolvedValue({ releases: [release], deliverables: [], builds: [], readOnly: false });
-    render(<LifecycleReleasesView root="root-a" targetReleaseId={release.id} items={[]} plans={[]} active revision={0}
+    render(<LifecycleReleasesView root="root-a" targetReleaseId={release.id} candidateBaseline={releaseCandidateFixture()} plans={[]} active revision={0}
       readOnly={false} onSelect={vi.fn()} onChanged={vi.fn()} />);
     const summary = await screen.findByText("功能快照 · 版本保存时的旧标题");
     await user.click(summary);
@@ -75,7 +76,7 @@ describe("版本快照到真实原对象", () => {
     await user.click(trigger);
     expect(await screen.findByText("当前正文 source-a")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "返回版本快照" }));
-    expect(summary.closest("details")?.open).toBe(true);
+    expect(summary.closest("button")?.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByText("当时的状态")).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });

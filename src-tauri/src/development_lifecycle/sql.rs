@@ -1,5 +1,8 @@
 //! 唯一集中读取：计划归属以 JOIN 为准；根兼容列不一致的 Collab 行被隔离。
 
+use crate::error::AppResult;
+use rusqlite::{params, Connection};
+
 macro_rules! source_sql {
     (prefix) => { r#"
 WITH owned_plans AS (
@@ -28,7 +31,7 @@ WITH owned_plans AS (
   SELECT m.task_id, CASE WHEN COUNT(DISTINCT m.plan_id)=1 THEN MIN(m.plan_id) END AS plan_id
     FROM task_memberships m JOIN selected_plans p ON p.id=m.plan_id GROUP BY m.task_id
 ), work_items(kind,id,display_kind,title,status,priority,revision,due_at,archived,plan_id,plan_title,
-  description,assignee,updated_at,has_evidence,has_drafts,task_count,incomplete_tasks) AS (
+  description,assignee,updated_at,has_evidence,has_drafts,task_count,incomplete_tasks,task_can_move,task_recurring) AS (
 "# };
     (issue) => { r#"
   SELECT 'issue' AS kind, i.id,
@@ -40,18 +43,24 @@ WITH owned_plans AS (
     EXISTS(SELECT 1 FROM collab_evidence e WHERE e.subject_id=i.id AND e.project_id=i.project_id
       AND e.subject_kind IN ('issue','bug') AND (e.workspace_project_id='' OR e.workspace_project_id=?1)) AS has_evidence,
     EXISTS(SELECT 1 FROM collab_plans c WHERE c.issue_id=i.id AND c.project_id=i.project_id
-      AND (c.workspace_project_id='' OR c.workspace_project_id=?1)) AS has_drafts, 0 AS task_count, 0 AS incomplete_tasks
+      AND (c.workspace_project_id='' OR c.workspace_project_id=?1)) AS has_drafts, 0 AS task_count, 0 AS incomplete_tasks, 0,0
     FROM collab_issues i JOIN selected_plans p ON p.id=i.project_id
     WHERE i.workspace_project_id='' OR i.workspace_project_id=?1
 "# };
     (feature) => { r#"
   SELECT 'feature', f.id, 'feature', f.title, f.status, f.priority, f.revision,
-    f.target_date, p.archived<>0, p.id, p.name, f.description, NULL, f.updated_at, 0,0,0,0
+    f.target_date, p.archived<>0, p.id, p.name, f.description, NULL, f.updated_at, 0,0,0,0,0,0
     FROM planning_features f JOIN selected_plans p ON p.id=f.project_id
 "# };
     (task) => { r#"
   SELECT 'task', t.id, 'task', t.title, t.status, t.priority, t.updated_at,
-    t.due_at, COALESCE(p.archived,0)<>0, p.id, p.name, t.description, NULL, t.updated_at, 0,0,0,0
+    t.due_at, COALESCE(p.archived,0)<>0, p.id, p.name, t.description, NULL, t.updated_at, 0,0,0,0,
+    (
+        EXISTS(SELECT 1 FROM workspace_task_links l WHERE l.project_id=?1 AND l.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM task_plan_links l
+          JOIN planning_milestones m ON m.id=l.phase_id OR m.id=l.milestone_id
+          JOIN selected_plans sp ON sp.id=m.project_id AND sp.archived=0
+          WHERE l.project_id=?1 AND l.task_id=t.id)), t.recurrence_rule_id IS NOT NULL
     FROM tasks t JOIN task_ids ids ON ids.task_id=t.id
     LEFT JOIN task_plans tp ON tp.task_id=t.id LEFT JOIN selected_plans p ON p.id=tp.plan_id
     WHERE ?3=0 OR EXISTS(SELECT 1 FROM task_memberships m JOIN selected_plans s ON s.id=m.plan_id
@@ -64,7 +73,7 @@ WITH owned_plans AS (
     CASE WHEN json_valid(c.breakdown_json) THEN json_array_length(c.breakdown_json)>0 ELSE 0 END,
     (SELECT COUNT(*) FROM collab_plan_links l WHERE l.plan_id=c.id AND l.target_kind='task'),
     (SELECT COUNT(*) FROM collab_plan_links l LEFT JOIN tasks t ON t.id=l.target_id
-      WHERE l.plan_id=c.id AND l.target_kind='task' AND (t.id IS NULL OR t.status<>'completed'))
+      WHERE l.plan_id=c.id AND l.target_kind='task' AND (t.id IS NULL OR t.status<>'completed')), 0,0
     FROM collab_plans c JOIN selected_plans p ON p.id=c.project_id
     WHERE c.workspace_project_id='' OR c.workspace_project_id=?1
 "# };
@@ -99,6 +108,33 @@ pub(super) fn for_sources(sources: &[&str]) -> String {
     format!("{}{projections})", source_sql!(prefix))
 }
 
-pub(super) const COLUMNS: &str = "kind,id,display_kind,title,status,priority,revision,due_at,archived,plan_id,plan_title,description,assignee,updated_at,has_evidence,has_drafts,task_count,incomplete_tasks";
+pub(super) const COLUMNS: &str = "kind,id,display_kind,title,status,priority,revision,due_at,archived,plan_id,plan_title,description,assignee,updated_at,has_evidence,has_drafts,task_count,incomplete_tasks,task_can_move,task_recurring";
 
 pub(super) const COUNT_KIND: &str = "CASE WHEN kind='issue' THEN CASE WHEN display_kind='bug' THEN 'bug' ELSE 'requirement' END ELSE kind END";
+
+/// 参数均为本模块调用方提供的固定 SQL 表达式；?1 始终是已授权的工作空间项目。
+pub(super) fn effective_duplicate_predicate(issue_id: &str, plan_id: &str) -> String {
+    format!(
+        "EXISTS(SELECT 1 FROM collab_issue_links l
+         JOIN collab_issues target ON target.id=l.target_id
+         JOIN planning_projects target_plan ON target_plan.id=target.project_id
+         WHERE l.issue_id={issue_id} AND l.target_kind='issue' AND l.relation='duplicate'
+           AND target.id<>{issue_id} AND target.project_id={plan_id}
+           AND target_plan.workspace_project_id=?1 AND target_plan.archived=0
+           AND target.status<>'archived'
+           AND (target.workspace_project_id='' OR target.workspace_project_id=?1))"
+    )
+}
+
+pub(super) fn has_effective_duplicate(
+    conn: &Connection,
+    root: &str,
+    plan: &str,
+    issue_id: &str,
+) -> AppResult<bool> {
+    Ok(conn.query_row(
+        &format!("SELECT {}", effective_duplicate_predicate("?3", "?2")),
+        params![root, plan, issue_id],
+        |row| row.get(0),
+    )?)
+}

@@ -187,6 +187,7 @@ afterEach(() => {
 describe("DevHandoffSection · 初始预填", () => {
   it("任务标题/备注进「任务目标」，标题输入预填任务标题", async () => {
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     const goal = (await screen.findByLabelText("任务目标")) as HTMLTextAreaElement;
     await waitFor(() => {
       expect(goal.value).toContain("重构剪贴板模块");
@@ -199,6 +200,7 @@ describe("DevHandoffSection · 初始预填", () => {
 
   it("项目背景预填：项目名 + 路径 + 分支 + 未提交数", async () => {
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     const bg = (await screen.findByLabelText("项目背景")) as HTMLTextAreaElement;
     await waitFor(() => {
       expect(bg.value).toContain("项目：Task Dock");
@@ -210,6 +212,7 @@ describe("DevHandoffSection · 初始预填", () => {
 
   it("D1 显式 devProjectId 可在 projectId 为空时预填项目背景，不回退全局项目", async () => {
     render(<DevHandoffSection taskId="t1" projectId={null} devProjectId="p1" />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     const bg = (await screen.findByLabelText("项目背景")) as HTMLTextAreaElement;
     await waitFor(() => {
       expect(bg.value).toContain("项目：Task Dock");
@@ -269,6 +272,7 @@ describe("DevHandoffSection · 初始预填", () => {
       },
     ]);
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     const criteria = (await screen.findByLabelText("验收标准")) as HTMLTextAreaElement;
     await waitFor(() => {
       expect(criteria.value).toBe("waiting/failed 不合并");
@@ -283,6 +287,7 @@ describe("DevHandoffSection · 初始预填", () => {
         ),
     );
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     const goal = (await screen.findByLabelText("任务目标")) as HTMLTextAreaElement;
     // 数据到达前先编辑：稍后到达的预填不得覆盖
     fireEvent.change(goal, { target: { value: "我自己的说明" } });
@@ -297,6 +302,7 @@ describe("DevHandoffSection · 初始预填", () => {
 describe("DevHandoffSection · Markdown 预览", () => {
   it("空节不输出：预览含已填节标题，不含未填节标题；标题行恒存在", async () => {
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     const preview = (await screen.findByLabelText("Markdown 预览")) as HTMLElement;
     await waitFor(() => {
       expect(preview.textContent).toContain("# 任务交接包：重构剪贴板模块");
@@ -320,6 +326,7 @@ describe("DevHandoffSection · 敏感扫描", () => {
       truncated: false,
     });
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     const goal = (await screen.findByLabelText("任务目标")) as HTMLTextAreaElement;
     await waitFor(() => expect(goal.value).toContain(SECRET));
     // 追加资料块也在扫描范围内
@@ -342,6 +349,7 @@ describe("DevHandoffSection · 敏感扫描", () => {
 
   it("无命中显示绿色「未发现敏感模式」；truncated 显示截断提示", async () => {
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     await screen.findByLabelText("任务目标");
     fireEvent.click(screen.getByRole("button", { name: "扫描敏感内容" }));
     expect(await screen.findByText("未发现敏感模式")).toBeTruthy();
@@ -361,6 +369,7 @@ describe("DevHandoffSection · 敏感扫描", () => {
 describe("DevHandoffSection · 复制", () => {
   it("复制成功：copyText 收到预览 Markdown；失败：错误提示且编辑内容不丢失", async () => {
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     const goal = (await screen.findByLabelText("任务目标")) as HTMLTextAreaElement;
     await waitFor(() => expect(goal.value).not.toBe(""));
     const before = goal.value;
@@ -387,6 +396,7 @@ describe("DevHandoffSection · 保存版本", () => {
       .mockResolvedValueOnce({ packs: [] })
       .mockResolvedValueOnce({ packs: [savedPack] });
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     const goal = (await screen.findByLabelText("任务目标")) as HTMLTextAreaElement;
     await waitFor(() => expect(goal.value).not.toBe(""));
     const preview = (screen.getByLabelText("Markdown 预览") as HTMLElement).textContent ?? "";
@@ -454,6 +464,7 @@ describe("DevHandoffSection · 保存版本", () => {
   it("保存失败：错误提示且编辑内容不丢失", async () => {
     devHandoffSave.mockRejectedValue(new Error("db locked"));
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     const goal = (await screen.findByLabelText("任务目标")) as HTMLTextAreaElement;
     await waitFor(() => expect(goal.value).not.toBe(""));
     fireEvent.click(screen.getByRole("button", { name: "保存版本" }));
@@ -492,6 +503,7 @@ describe("DevHandoffSection · 摘要/编辑两态（2026-11 治理）", () => {
     expect(
       document.querySelector(".wb-handoff-body")?.classList.contains("is-collapsed"),
     ).toBe(true);
+    expect(screen.queryByRole("textbox", { name: "交接包标题" })).toBeNull();
     const entry = screen.getByRole("button", { name: /编辑|创建/ });
     fireEvent.click(entry);
     await waitFor(() => {
@@ -499,6 +511,14 @@ describe("DevHandoffSection · 摘要/编辑两态（2026-11 治理）", () => {
         document.querySelector(".wb-handoff-body")?.classList.contains("is-collapsed"),
       ).toBe(false);
     });
+    expect(screen.getByRole("textbox", { name: "交接包标题" })).toBe(titleInput);
+    const more = screen.getByRole("button", { name: /其余 8 节/ });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(more);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+    expect(screen.queryByRole("textbox", { name: "交接包标题" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /其余 8 节/ })).toBeNull();
   });
 
   it("关闭确认三选一：取消留在编辑态、收起并保留草稿、放弃修改清空草稿", async () => {
@@ -658,6 +678,7 @@ describe("DevHandoffSection · 资料选择（Round 2a）", () => {
     notesList.mockResolvedValue(FIX_NOTES);
     shelfList.mockResolvedValue({ items: [FIX_SHELF], total: 1 });
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     expect(await screen.findByLabelText("部署备忘")).toBeTruthy();
     expect(screen.getByLabelText("联调结论")).toBeTruthy();
     expect(screen.getByLabelText("验收截图.png")).toBeTruthy();
@@ -673,6 +694,7 @@ describe("DevHandoffSection · 资料选择（Round 2a）", () => {
     ]);
     shelfList.mockResolvedValue({ items: [FIX_SHELF], total: 1 });
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     fireEvent.click(await screen.findByLabelText("部署备忘"));
     fireEvent.click(screen.getByLabelText("联调结论"));
     fireEvent.click(screen.getByLabelText("验收截图.png"));
@@ -696,6 +718,7 @@ describe("DevHandoffSection · 资料选择（Round 2a）", () => {
     notesList.mockResolvedValue(FIX_NOTES);
     shelfList.mockResolvedValue({ items: [], total: 0 });
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     // 数据未到齐前先编辑项目背景（含预填竞态：直接等预填落地再改）
     const bg = (await screen.findByLabelText("项目背景")) as HTMLTextAreaElement;
     await waitFor(() => expect(bg.value).not.toBe(""));
@@ -722,6 +745,7 @@ describe("DevHandoffSection · 资料选择（Round 2a）", () => {
     notesList.mockRejectedValue(new Error("boom"));
     shelfList.mockResolvedValue({ items: [FIX_SHELF], total: 1 });
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     expect(await screen.findByText(/笔记列表读取失败/)).toBeTruthy();
     expect(screen.getByLabelText("验收截图.png")).toBeTruthy();
     // 表单其他部分不受阻：任务目标 textarea 正常存在
@@ -731,6 +755,7 @@ describe("DevHandoffSection · 资料选择（Round 2a）", () => {
   it("无任务草稿：资料区隐藏，不发起两数据源请求", async () => {
     seedSettings({ workbench_current_task: "" });
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     expect(await screen.findByLabelText("任务目标")).toBeTruthy();
     expect(screen.queryByText("资料选择")).toBeNull();
     expect(notesList).not.toHaveBeenCalled();
@@ -741,6 +766,7 @@ describe("DevHandoffSection · 资料选择（Round 2a）", () => {
     notesList.mockResolvedValue(FIX_NOTES);
     shelfList.mockResolvedValue({ items: [FIX_SHELF], total: 1 });
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     fireEvent.click(await screen.findByLabelText("部署备忘"));
     fireEvent.click(screen.getByLabelText("验收截图.png"));
     fireEvent.click(screen.getByRole("button", { name: "保存版本" }));
@@ -760,6 +786,7 @@ describe("DevHandoffSection · 资料选择（Round 2a）", () => {
     notesList.mockResolvedValue(FIX_NOTES);
     shelfList.mockResolvedValue({ items: [FIX_SHELF], total: 1 });
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     await screen.findByLabelText("部署备忘");
     fireEvent.click(screen.getByRole("button", { name: "全选" }));
     const preview = await screen.findByLabelText("Markdown 预览");
@@ -794,6 +821,7 @@ describe("DevHandoffSection · Agent 会话关联（v50）", () => {
   it("选择真实会话后保存：dev_handoff_save 携带 source/external 身份", async () => {
     agentHistorySessions.mockResolvedValue({ items: [FIX_SESSION], total: 1, next_cursor: null });
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     const combo = (await screen.findByRole("combobox", {
       name: "执行 Agent 会话（可选）",
     })) as HTMLInputElement;
@@ -820,6 +848,7 @@ describe("DevHandoffSection · Agent 会话关联（v50）", () => {
   it("选择「不关联」后保存：两个身份字段为 null", async () => {
     agentHistorySessions.mockResolvedValue({ items: [FIX_SESSION], total: 1, next_cursor: null });
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     const combo = (await screen.findByRole("combobox", {
       name: "执行 Agent 会话（可选）",
     })) as HTMLInputElement;
@@ -869,6 +898,7 @@ describe("DevHandoffSection · Agent 会话关联（v50）", () => {
   it("会话列表读取失败：如实提示，不伪造候选", async () => {
     agentHistorySessions.mockRejectedValue(new Error("agent hub offline"));
     render(<DevHandoffSection />);
+    fireEvent.click(screen.getByRole("button", { name: /编辑|创建/ }));
     expect(await screen.findByText(/会话列表读取失败/)).toBeTruthy();
     // 失败时仍然可以保存「不关联」的交接包（标题异步预填完成后才可保存）
     const titleInput = screen.getByLabelText("交接包标题") as HTMLInputElement;

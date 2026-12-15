@@ -14,29 +14,72 @@ export interface LifecycleEvidence {
 }
 export interface LifecycleCriterionResult {
   criterion: string; verdict: "pass" | "fail" | "blocked" | "waived"; evidenceKind: string; evidenceId: string; note: string;
+  assertionName?: string;
+}
+export interface ReviewRun {
+  buildLinkId: string; runId: string; digest: string;
+  repoName: string; devProjectId: string; buildId: string; artifactName: string; artifactSha256: string; bytes: number;
+  commit: string; reportSha256: string; sourceName: string; reportFile: string; observedAt: string;
+  verdict: "pass" | "fail" | "incomplete";
+  assertions: { name: string; status: "passed" | "failed" | "skipped" }[];
+  unavailableReason?: string | null;
+  verificationPending?: boolean;
 }
 export interface LifecycleQuality {
   featureId: string; title: string; revision: number; criteria: string; criteriaVersion: string; scopeVersion: string;
   codeSnapshot: string | null; evidence: LifecycleEvidence[]; truncated: boolean; readOnly: boolean; unavailableSources: string[];
+  requiresArtifact?: boolean; artifactRuns?: ReviewRun[]; runsTruncated?: boolean;
   history: { id: string; featureRevision: number; criteriaVersion: string; codeSnapshot: string | null;
-    results: (LifecycleCriterionResult & { evidenceTitle?: string })[]; actor: string; at: string; current: boolean }[];
+    artifact?: Omit<ReviewRun, "assertions" | "unavailableReason" | "verificationPending"> | null; staleReason?: string | null;
+    results: (LifecycleCriterionResult & { evidenceTitle?: string; assertionStatus?: string | null })[];
+    actor: string; at: string; current: boolean }[];
 }
 export const queryLifecycleQuality = (workspaceProjectId: string, featureId: string) =>
   invokeCommand<LifecycleQuality>("development_lifecycle_quality", { workspaceProjectId, featureId });
 export interface LifecycleQualityQueue {
+  statistics?: { averageDeliveryHours: number | null; deliverySample: number; reworkCount: number | null; reworkSample: number };
   features: { ref: EntityRef; title: string; nativeStatus: { namespace: string; value: string; label: string };
-    qualityState: "unrecorded" | "current" | "stale"; lastAt: string | null }[];
+    revision?: number; reviewedRevision?: number | null; staleReason?: string | null; artifactName?: string | null;
+    qualityState: "unrecorded" | "current" | "stale" | "unverified"; lastAt: string | null }[];
   total: number; truncated: boolean;
 }
 export const queryLifecycleQualityQueue = (request: LifecycleRequest) =>
   invokeCommand<LifecycleQualityQueue>("development_lifecycle_quality_queue", { request });
+/**
+ * 构建 → 功能验收的反向索引（只读）。
+ *
+ * 描述的是**已保存的验收记录**：功能版本与验收标准哈希是否仍与当前一致由后端
+ * 标记，证据与范围不复核。是否仍为当前结论要到「质量与验收」逐项核对。
+ */
+export interface BuildFeatureReviewRef {
+  ref: EntityRef; title: string; featureRevision: number; currentRevision: number;
+  reviewId: string; reviewedAt: string; actor: string; verdict: string;
+  artifactName: string; runId: string; buildLinkId: string; reviewCount: number;
+  revisionMatches: boolean; criteriaMatches: boolean;
+}
+export interface BuildFeatureReviews {
+  reviews: BuildFeatureReviewRef[]; truncated: boolean; unreadable: boolean;
+}
+export const queryLifecycleBuildReviews = (workspaceProjectId: string, devProjectId: string, buildId: string) =>
+  invokeCommand<BuildFeatureReviews>("development_lifecycle_build_reviews", { workspaceProjectId, devProjectId, buildId });
 export const acceptLifecycleFeature = (workspaceProjectId: string, featureId: string, input: {
   operationId: string; expectedRevision: number; criteriaVersion: string; scopeVersion: string;
   codeSnapshot: string; results: LifecycleCriterionResult[];
+  artifact?: Pick<ReviewRun, "buildLinkId" | "runId" | "digest">;
 }) => invokeCommand<string>("development_lifecycle_accept", { workspaceProjectId, featureId, input });
 
 export type LifecycleReleaseKind = "feature" | "bug" | "deliverable" | "build";
+export interface ReleaseReview {
+  reviewId: string; featureRevision: number; reviewedAt: string; reviewer: string; criteriaVersion: string;
+  artifact: NonNullable<LifecycleQuality["history"][number]["artifact"]>;
+  criteria: { criterion: string; assertionName: string; note: string }[];
+}
+export interface ReleaseApproval {
+  confirmed: true;
+  files: { name: string; bytes: number; sha256: string }[];
+}
 export interface LifecycleReleaseItem { kind: LifecycleReleaseKind; id: string; title: string; detail: string;
+  requiresArtifact?: boolean; review?: ReleaseReview;
   trace: { kind: string; id: string; title: string; detail: string }[] }
 export interface LifecycleRelease {
   id: string; version: string; targetDate: string | null; notes: string; knownIssues: string; revision: number;
@@ -50,14 +93,24 @@ export interface LifecycleReleases {
 }
 export type LifecycleReleaseAction =
   | { kind: "create"; operationId: string; version: string; targetDate: string | null; notes: string; knownIssues: string;
-      items: { kind: LifecycleReleaseKind; id: string }[] }
+      items: { kind: LifecycleReleaseKind; id: string; reviewId?: string }[] }
   | { kind: "edit"; operationId: string; releaseId: string; expectedRevision: number; version: string;
-      targetDate: string | null; notes: string; knownIssues: string; items: { kind: LifecycleReleaseKind; id: string }[] }
+      targetDate: string | null; notes: string; knownIssues: string; items: { kind: LifecycleReleaseKind; id: string; reviewId?: string }[] }
   | { kind: "publish" | "withdraw"; operationId: string; releaseId: string; expectedRevision: number;
-      target: string; method: string; evidence: string }
+      target: string; method: string; evidence: string; approval?: ReleaseApproval }
   | { kind: "feedback"; operationId: string; releaseId: string; expectedRevision: number; planningProjectId: string;
       problem: string; cause: string; action: string; issueKind: "bug" | "improvement" };
 export const queryLifecycleReleases = (workspaceProjectId: string, options: { releaseId?: string; beforeId?: string } = {}) =>
   invokeCommand<LifecycleReleases>("development_lifecycle_releases", { workspaceProjectId, ...options });
 export const writeLifecycleRelease = (workspaceProjectId: string, action: LifecycleReleaseAction) =>
   invokeCommand<string>("development_lifecycle_write_release", { workspaceProjectId, action });
+
+/** 能力缺口只读提示（FLOW-03 方案 D）：只列「必需且未就绪」，不生成工作项、不改能力状态。 */
+export interface LifecycleCapabilityGap {
+  requirementId: string; capabilityName: string; category: string; targetLevel: string; impact: string;
+}
+export const queryLifecycleCapabilityGaps = (workspaceProjectId: string, limit = 5) =>
+  invokeCommand<{ gaps: LifecycleCapabilityGap[]; total: number; truncated: boolean }>(
+    "development_lifecycle_capability_gaps",
+    { request: { workspaceProjectId, limit } },
+  );

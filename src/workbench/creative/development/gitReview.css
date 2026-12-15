@@ -1,0 +1,107 @@
+.git-review-body,
+.git-review-group,
+.git-review-choices,
+.git-review-choices > div,
+.git-review-range,
+.git-review-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.git-review-body {
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+}
+
+.git-review-body :is(h4, p, ul, dl, dd) {
+  margin: 0;
+}
+
+.git-review-body section {
+  border-block-start: 1px solid var(--color-border-subtle);
+  padding-block-start: var(--space-3);
+}
+
+.git-review-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.git-review-row > :is(strong, p) {
+  flex: 1 1 16em;
+  min-inline-size: 0;
+}
+
+.git-review-choices {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(16em, (100% - var(--space-2)) / 2)), 1fr));
+}
+
+.git-review-range,
+.git-review-facts {
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--space-3);
+  color: var(--color-text-primary);
+  user-select: text;
+}
+
+.git-review-range dt,
+.git-review-facts dt,
+.git-review-body p,
+.git-review-files span {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+}
+
+.git-review-body code {
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-secondary);
+}
+
+.git-review-files,
+.git-review-history {
+  overflow-y: auto;
+  max-block-size: 34vh;
+  scrollbar-gutter: stable;
+}
+
+.git-review-files {
+  list-style: none;
+  padding: 0;
+  max-block-size: 24vh;
+  user-select: text;
+}
+
+.git-review-files li {
+  display: grid;
+  grid-template-columns: 4em minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-2);
+  padding-block: var(--space-1);
+}
+
+.git-review-files li code {
+  justify-self: start;
+  color: var(--color-text-primary);
+  background: transparent;
+  padding: 0;
+}
+
+.git-review-files li + li {
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+
+.git-review-body [role="alert"] {
+  color: var(--color-error);
+}
+
+.git-review-body [tabindex]:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
+}

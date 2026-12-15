@@ -1,0 +1,30 @@
+.lifecycle-feature-planning { min-width: 0; }
+.lifecycle-planning-form { min-width: 0; overflow-wrap: anywhere; }
+.lifecycle-planning-form p,
+.lifecycle-planning-receipt p { margin: 0; }
+.lifecycle-planning-form > label { font-size: var(--font-size-secondary); font-weight: 600; }
+.lifecycle-planning-form input,
+.lifecycle-planning-form textarea { font-weight: 400; }
+.lifecycle-planning-form textarea { resize: vertical; }
+.lifecycle-planning-form > [role="alert"] { color: var(--color-error); }
+.lifecycle-planning-source {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface-secondary);
+  overflow-wrap: anywhere;
+}
+.lifecycle-planning-source .lifecycle-prose { margin-block-start: var(--space-2); }
+.lifecycle-planning-search { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; min-width: 0; }
+.lifecycle-planning-search > .ui-search { flex: 1 1 var(--layout-card-min); min-width: 0; }
+.lifecycle-planning-receipt { display: grid; gap: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+.lifecycle-planning-receipt > svg { color: var(--color-success); }
+.lifecycle-planning-receipt h3 { margin: 0; }
+.lifecycle-planning-facts { display: grid; gap: var(--space-2); margin: 0; }
+.lifecycle-planning-facts > div { display: grid; gap: var(--space-1); min-width: 0; }
+.lifecycle-planning-facts dt { color: var(--color-text-secondary); font-size: var(--font-size-caption); }
+.lifecycle-planning-facts dd { margin: 0; overflow-wrap: anywhere; }
+.lifecycle-feature-planning .ui-dialog-foot { flex-wrap: wrap; }

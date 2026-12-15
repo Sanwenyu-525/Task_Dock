@@ -1,0 +1,138 @@
+/* 开发事项页局部布局。复用 d1.css 的看板、统计与表格，表头独立于滚动行。 */
+@container ui-page (max-width: 66rem) {
+  .d1-items-page .d1-stat {
+    padding: var(--space-2) var(--space-3);
+    gap: var(--space-2);
+  }
+  .d1-items-page .d1-stat-icon { width: var(--space-7); height: var(--space-7); }
+  .d1-items-page .d1-stat-icon svg { width: var(--space-4); height: var(--space-4); }
+  .d1-items-page .d1-stat-value { font-size: var(--font-size-section-title); }
+}
+
+@container ui-page (max-width: 42rem) {
+  .d1-items-page .d1-stat-icon { display: none; }
+  .d1-items-page .d1-stat { justify-content: center; padding-inline: var(--space-1); text-align: center; }
+  .d1-items-page .d1-stat-label { font-size: var(--font-size-caption); }
+}
+
+.d1-item-form {
+  display: grid;
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.d1-item-form > span {
+  color: var(--color-text-secondary);
+}
+
+.d1-item-form > [role="alert"] {
+  color: var(--color-error);
+}
+
+.d1-item-form-actions,
+.d1-item-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.d1-item-form-actions {
+  justify-content: flex-end;
+}
+
+.d1-items-page .d1-ranking,
+.d1-items-page .d1-item-rows {
+  max-block-size: 48vh;
+  overflow-y: auto;
+}
+
+.d1-items-page .d1-task-card-title > span[data-tip] {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.d1-items-page .d1-task-card-foot {
+  flex-wrap: wrap;
+}
+
+.d1-items-page .d1-ranking-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+
+.d1-items-page .d1-table {
+  --d1-cols: minmax(0, 1fr) minmax(6rem, 15%) 4.5rem 4rem 9rem 4.5rem;
+  container-type: inline-size;
+}
+
+.d1-items-page .d1-items-list-table > .d1-table-head,
+.d1-items-page .d1-item-rows {
+  min-inline-size: 0;
+  scrollbar-gutter: stable;
+  overflow-y: auto;
+  flex: none;
+}
+
+.d1-items-page .d1-table-row {
+  margin-inline-start: min(22%, calc(var(--d1-item-depth, 0) * var(--space-4)));
+}
+
+.d1-item-summary,
+.d1-item-stage {
+  overflow-wrap: anywhere;
+}
+
+.d1-item-stage,
+.d1-item-children,
+.d1-item-updated {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+@container (max-width: 52rem) {
+  .d1-items-page .d1-items-list-table > .d1-table-head {
+    position: absolute;
+    clip-path: inset(50%);
+    block-size: 1px;
+    inline-size: 1px;
+    overflow: hidden;
+  }
+
+  .d1-items-page .d1-table-row {
+    grid-template-columns: minmax(0, 1fr) 5rem 4.5rem 4.5rem;
+    gap: var(--space-2);
+    padding-inline: var(--space-1);
+  }
+
+  .d1-item-summary { grid-area: 1 / 1 / 2 / 3; }
+  .d1-item-status { grid-area: 1 / 3; }
+  .d1-item-actions { grid-area: 1 / 4; }
+  .d1-item-stage { grid-area: 2 / 1; }
+  .d1-item-children { grid-area: 2 / 2; }
+  .d1-item-updated { grid-area: 2 / 3 / 3 / 5; }
+
+  .d1-item-children::before {
+    content: "子事项 ";
+  }
+
+  .d1-item-updated::before {
+    content: "更新 ";
+  }
+
+  .d1-items-page .d1-empty-table-row {
+    grid-template-columns: minmax(0, 1fr) repeat(5, 1.5rem);
+    gap: 0;
+  }
+}
+
+@container (max-width: 28rem) {
+  .d1-items-page .d1-table-row:not(.d1-empty-table-row) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .d1-item-summary { grid-area: 1 / 1 / 2 / -1; }
+  .d1-item-stage { grid-area: 2 / 1; }
+  .d1-item-children { grid-area: 2 / 2; }
+  .d1-item-updated { grid-area: 3 / 1 / 4 / -1; }
+  .d1-item-status { grid-area: 4 / 1; }
+  .d1-item-actions { grid-area: 4 / 2; }
+}

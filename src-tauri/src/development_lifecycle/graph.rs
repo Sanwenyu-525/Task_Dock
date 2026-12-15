@@ -1,4 +1,5 @@
 //! Bounded, authorized neighborhood projection over real persisted domain relationships.
+mod artifacts;
 mod edges;
 mod nodes;
 mod types;
@@ -10,6 +11,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 use tauri::State;
 pub use types::*;
+
+const RAW_EDGE_BUDGET: usize = 4096;
+const RAW_EDGE_BATCH: usize = 64;
 
 fn key(entity: &EntityRef) -> String {
     format!("{}:{}", entity.kind, entity.id)
@@ -39,7 +43,7 @@ pub fn graph(db: &Db, actor: &Actor, request: &GraphRequest) -> AppResult<GraphP
                 priority_filter: request.priority_filter.clone(),
                 ..Default::default()
             };
-            super::query::validate_filters(&filters)?;
+            super::query::validate_filters(&filters, false)?;
             let scope = scope::resolve(&tx, &filters)?;
             let observed = crate::agents::now_iso();
             let (center, description) =
@@ -56,13 +60,39 @@ pub fn graph(db: &Db, actor: &Actor, request: &GraphRequest) -> AppResult<GraphP
             let mut direct = Vec::new();
             let mut derived = Vec::new();
             let mut truncated = false;
-            while let Some((entity, level, path)) = queue.pop_front() {
+            // Bound rows fetched into Rust, including lookahead, not SQL execution work.
+            let mut raw_remaining = RAW_EDGE_BUDGET;
+            'expand: while let Some((entity, level, path)) = queue.pop_front() {
                 if level >= depth || !expanded.insert(key(&entity)) {
                     continue;
                 }
-                let (neighbors, cut) = edges::neighbors(&tx, &entity, max_edges)?;
-                truncated |= cut;
-                for raw in neighbors {
+                let mut neighbors = Vec::<edges::RawEdge>::new().into_iter();
+                let mut after: Option<(String, String)> = None;
+                let mut more = true;
+                loop {
+                    let raw = match neighbors.next() {
+                        Some(raw) => raw,
+                        None if !more => break,
+                        None => {
+                            if raw_remaining == 0 {
+                                truncated = true;
+                                break 'expand;
+                            }
+                            // Reserve one row for checking whether this is the final page.
+                            let cap = RAW_EDGE_BATCH.min(raw_remaining - 1);
+                            let cursor = after
+                                .as_ref()
+                                .map(|(domain, id)| (domain.as_str(), id.as_str()));
+                            let (page, has_tail) = edges::neighbors(&tx, &entity, cursor, cap)?;
+                            raw_remaining -= page.len() + usize::from(has_tail);
+                            if let Some(last) = page.last() {
+                                after = Some((last.domain.clone(), last.id.clone()));
+                            }
+                            neighbors = page.into_iter();
+                            more = has_tail;
+                            continue;
+                        }
+                    };
                     let source = EntityRef {
                         workspace_project_id: scope.root.clone(),
                         kind: raw.from_kind,
@@ -81,14 +111,13 @@ pub fn graph(db: &Db, actor: &Actor, request: &GraphRequest) -> AppResult<GraphP
                         &source
                     };
                     let other_key = key(other);
-                    if !found.contains_key(&other_key) {
-                        if excluded.contains(&other_key) {
-                            continue;
-                        }
-                        if found.len() >= max_nodes {
-                            truncated = true;
-                            continue;
-                        }
+                    let edge_key = (key(&source), key(&target), raw.relation.clone());
+                    if edge_keys.contains(&edge_key) || excluded.contains(&other_key) {
+                        continue;
+                    }
+                    let new_node = if found.contains_key(&other_key) {
+                        None
+                    } else {
                         let (node, description) =
                             match nodes::load(&tx, actor, &scope, other, &observed) {
                                 Ok(v) => v,
@@ -102,6 +131,16 @@ pub fn graph(db: &Db, actor: &Actor, request: &GraphRequest) -> AppResult<GraphP
                             excluded.insert(other_key);
                             continue;
                         }
+                        Some(node)
+                    };
+                    // Only an eligible edge counts against projected caps. Do not
+                    // publish a node or derived path without its persisted edge.
+                    if direct.len() >= max_edges || (new_node.is_some() && found.len() >= max_nodes) {
+                        truncated = true;
+                        continue;
+                    }
+                    edge_keys.insert(edge_key);
+                    if let Some(node) = new_node {
                         let mut via = path.clone();
                         via.push(entity.clone());
                         queue.push_back((node.r#ref.clone(), level + 1, via.clone()));
@@ -118,14 +157,6 @@ pub fn graph(db: &Db, actor: &Actor, request: &GraphRequest) -> AppResult<GraphP
                             });
                         }
                         found.insert(other_key, node);
-                    }
-                    let edge_key = format!("{}>{}:{}", key(&source), key(&target), raw.relation);
-                    if !edge_keys.insert(edge_key) {
-                        continue;
-                    }
-                    if direct.len() >= max_edges {
-                        truncated = true;
-                        continue;
                     }
                     let from = found
                         .get(&key(&source))
@@ -165,8 +196,16 @@ pub fn graph(db: &Db, actor: &Actor, request: &GraphRequest) -> AppResult<GraphP
                 }
                 direct.push(edge);
             }
-            let loaded = found.len();
+            let mut extra = Vec::new();
+            if request.include_artifacts == Some(true) && actor.kind == crate::collab::actor::ActorKind::Ui {
+                let (artifacts, cut) = artifacts::read(&tx, &center_ref,
+                    (max_nodes - found.len()).min(max_edges - direct.len()))?;
+                extra = artifacts;
+                truncated |= cut;
+            }
+            let loaded = found.len() + extra.len();
             let page = GraphPage {
+                artifacts: extra,
                 workspace_project_id: scope.root,
                 center: center_ref,
                 nodes: found.into_values().collect(),

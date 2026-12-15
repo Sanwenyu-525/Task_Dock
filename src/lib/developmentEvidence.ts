@@ -7,7 +7,18 @@ export interface DevelopmentEvidenceRequest {
   id: string;
 }
 
+export interface BuildCommitVerification {
+  state: "verified" | "dirty" | "incomplete" | "conflict" | "unavailable";
+  reason: string;
+  declaredCommit: string | null;
+  snapshotId: string | null;
+  snapshotCommit: string | null;
+  gitCommit: { sha: string; subject: string; committedAt: string } | null;
+  observedAt: string;
+}
+
 export interface DevelopmentEvidenceDetail extends DevelopmentEvidenceRequest {
+  buildCommitVerification?: BuildCommitVerification | null;
   title: string;
   available: boolean;
   unavailableReason: string | null;

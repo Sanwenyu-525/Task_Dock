@@ -1,0 +1,123 @@
+.d1-build-trace .d1-build-file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+
+.d1-build-file .d1-setting-desc {
+  overflow-wrap: anywhere;
+}
+
+.artifact-tests,
+.artifact-test-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.artifact-tests {
+  gap: var(--space-3);
+}
+
+.artifact-tests :is(p, dl, dd, ul) {
+  margin: 0;
+}
+
+.artifact-tests section,
+.artifact-test-history > div + div,
+.artifact-test-cases li + li {
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+
+.artifact-tests section {
+  padding-block-start: var(--space-3);
+}
+
+.artifact-test-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.artifact-test-row > :is(strong, p, .artifact-test-select) {
+  min-inline-size: 0;
+  flex: 1 1 16em;
+}
+
+.artifact-tests :is(p, dt, code, li) {
+  font-size: var(--font-size-secondary);
+}
+
+.artifact-tests :is(p, dt) {
+  color: var(--color-text-secondary);
+}
+
+.artifact-tests dl,
+.artifact-test-cases li {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+  user-select: text;
+}
+
+.artifact-tests code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.artifact-test-history,
+.artifact-test-cases {
+  overflow-y: auto;
+  max-block-size: 34vh;
+  scrollbar-gutter: stable;
+}
+
+.artifact-test-cases {
+  list-style: none;
+  padding: 0;
+  max-block-size: 20vh;
+}
+
+.artifact-test-cases li {
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  align-items: center;
+  padding-block: var(--space-1);
+}
+
+.artifact-test-cases li code {
+  color: var(--color-text-primary);
+  padding: 0;
+  background: transparent;
+}
+
+.artifact-test-template {
+  max-block-size: 28vh;
+  overflow: auto;
+  font-size: var(--font-size-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.artifact-test-select input {
+  width: 100%;
+}
+
+.artifact-tests :is([role="alert"], [data-verdict="fail"], [data-result="failed"]) {
+  color: var(--color-error);
+}
+
+.artifact-tests :is([data-verdict="incomplete"], [data-result="skipped"]) {
+  color: var(--color-warning);
+}
+
+.artifact-tests [tabindex]:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
+}

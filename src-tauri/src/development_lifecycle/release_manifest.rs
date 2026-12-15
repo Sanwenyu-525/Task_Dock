@@ -8,6 +8,8 @@ use std::collections::HashSet;
 pub struct ItemRef {
     pub kind: String,
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_id: Option<String>,
 }
 #[derive(Serialize, Deserialize)]
 pub struct Trace {
@@ -23,6 +25,14 @@ pub struct ManifestItem {
     pub title: String,
     pub detail: String,
     pub trace: Vec<Trace>,
+    #[serde(
+        default,
+        rename = "requiresArtifact",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub requires_artifact: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<super::releases::artifacts::ReleaseReview>,
 }
 
 pub fn candidates(conn: &Connection, root: &str, kind: &str) -> AppResult<(Vec<Trace>, bool)> {
@@ -69,12 +79,15 @@ pub fn snapshot(conn: &Connection, root: &str, refs: &[ItemRef]) -> AppResult<Ve
             .optional()?
             .ok_or_else(|| AppError::NotFound("清单对象已失效或不属于当前可写项目".into()))?;
         let trace = trace(conn, root, item)?;
+        let (requires_artifact, review) = super::releases::artifacts::binding(conn, root, item)?;
         manifest.push(ManifestItem {
             kind: item.kind.clone(),
             id: item.id.clone(),
             title,
             detail,
             trace,
+            requires_artifact,
+            review,
         });
     }
     Ok(manifest)
@@ -87,7 +100,13 @@ fn trace(conn: &Connection, root: &str, item: &ItemRef) -> AppResult<Vec<Trace>>
             WHERE l.workspace_project_id=?1 AND l.feature_id=?2 AND (i.workspace_project_id='' OR i.workspace_project_id=?1)
           UNION ALL SELECT 'task',t.id,t.title,l.relation FROM planning_feature_task_links l JOIN tasks t ON t.id=l.task_id WHERE l.workspace_project_id=?1 AND l.feature_id=?2
           UNION ALL SELECT 'review',v.id,'功能验收 r'||v.feature_revision,
-            v.code_snapshot||' · '||v.actor||' · '||v.created_at||char(10)||COALESCE((
+            v.code_snapshot||' · '||v.actor||' · '||v.created_at||char(10)||
+            COALESCE('历史制品证据 · 仓库 '||json_extract(v.results_json,'$[0].artifact.devProjectId')
+              ||' · 构建 '||json_extract(v.results_json,'$[0].artifact.buildId')
+              ||' · '||json_extract(v.results_json,'$[0].artifact.artifactName')
+              ||' · SHA-256 '||json_extract(v.results_json,'$[0].artifact.artifactSha256')
+              ||' · 测试执行 '||json_extract(v.results_json,'$[0].artifact.runId')
+              ||' · 报告 SHA-256 '||json_extract(v.results_json,'$[0].artifact.reportSha256')||char(10),'')||COALESCE((
               SELECT group_concat(
                 json_extract(j.value,'$.criterion')||'：'||CASE json_extract(j.value,'$.verdict')
                   WHEN 'pass' THEN '通过' WHEN 'fail' THEN '未通过' WHEN 'blocked' THEN '阻塞' WHEN 'waived' THEN '豁免' END||

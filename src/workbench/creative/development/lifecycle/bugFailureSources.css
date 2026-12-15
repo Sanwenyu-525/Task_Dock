@@ -1,0 +1,43 @@
+.bug-failure-sources {
+  margin-block: var(--space-3);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.bug-failure-sources :is(h4, ul, dd, dl) {
+  margin: 0;
+}
+
+.bug-failure-sources ul {
+  list-style: none;
+  padding: 0;
+  overflow: auto;
+  max-block-size: 44vh;
+}
+
+.bug-failure-sources li,
+.bug-failure-sources dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-2);
+  font-size: var(--font-size-secondary);
+}
+
+.bug-failure-sources dl {
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+
+.bug-failure-sources li + li {
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+
+.bug-failure-sources li > span,
+.bug-failure-sources dt {
+  color: var(--color-text-secondary);
+}
+
+.bug-failure-sources ul:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
+}

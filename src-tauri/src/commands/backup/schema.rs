@@ -338,6 +338,7 @@ pub const EXTENDED_TABLES: &[&str] = &[
     // 研发生命周期。导入器使用本数组的实际顺序，强引用端点与版本父项先恢复。
     "collab_issue_feature_links",
     "collab_issue_task_links",
+    "collab_issue_item_links",
     "development_lifecycle_operations",
     "development_lifecycle_import_items",
     "development_feature_reviews",
@@ -2001,6 +2002,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     rule!("entity_links", "core", "all", 805, &[], true),
     rule!("collab_issue_feature_links", "core", "all", 810, &["workspace_projects","collab_issues","planning_features"], true),
     rule!("collab_issue_task_links", "core", "all", 811, &["workspace_projects","collab_issues","tasks"], true),
+    rule!("collab_issue_item_links", "core", "all", 820, &["workspace_projects","collab_issues","workspace_items"], true),
     rule!("development_lifecycle_operations", "core", "all", 812, &["workspace_projects"], true),
     rule!("development_lifecycle_import_items", "core", "all", 813, &["workspace_projects","collab_issues"], true),
     rule!("development_feature_reviews", "core", "all", 814, &["workspace_projects","planning_features"], true),

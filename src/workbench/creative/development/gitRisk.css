@@ -1,3 +1,36 @@
+.d1-git-layout {
+  container: d1-git-layout / inline-size;
+  min-inline-size: 0;
+}
+
+.d1-git-layout-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--d1-gap);
+  align-items: start;
+}
+
+@container d1-git-layout (min-width: 64rem) {
+  .d1-git-layout-grid {
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  }
+}
+
+.d1-git-risk-detail {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--d1-border);
+  overflow-wrap: anywhere;
+}
+
+.d1-git-risk-detail > h4 {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  color: var(--color-text-secondary);
+}
+
 .d1-git-column {
   display: flex;
   flex-direction: column;
@@ -34,6 +67,7 @@
 
 .d1-git-risk-row {
   appearance: none;
+  border-radius: var(--radius-sm);
   width: 100%;
   border: 0;
   border-bottom: 1px solid var(--color-border-subtle);
@@ -42,10 +76,153 @@
   cursor: pointer;
 }
 
-.d1-git-risk-row:hover {
+.d1-git-risk-row:hover:not([aria-pressed="true"]) {
   background: var(--color-bg-hover);
 }
 
 .d1-git-risk-row .d1-flag-main {
+  overflow-wrap: anywhere;
+}
+
+.d1-git-unlinked > .d1-empty,
+.d1-git-unlinked-snapshots > .d1-empty {
+  padding-inline: 0;
+}
+
+.d1-git-unlinked > .d1-git-unlinked-snapshots {
+  padding: var(--space-3) 0 0;
+  border: 0;
+  border-block-start: 1px solid var(--d1-border);
+  border-radius: 0;
+  background: transparent;
+}
+
+.d1-git-unlinked-history {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.d1-git-unlinked-snapshot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--d1-surface-soft);
+  min-inline-size: 0;
+  font-size: var(--font-size-secondary);
+  color: var(--d1-secondary);
+}
+
+.d1-git-snapshot-source,
+.d1-git-snapshot-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.d1-git-snapshot-source { flex: 1 1 14rem; }
+.d1-git-snapshot-facts { flex: 1 1 15rem; }
+
+.d1-git-snapshot-source > span:not(.d1-chip),
+.d1-git-snapshot-facts > span:not(.d1-chip) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.d1-git-unlinked-snapshot svg { flex: none; }
+.d1-git-unlinked-snapshot > time { margin-inline-start: auto; }
+
+.d1-git-snapshot-repeats {
+  flex: 1 0 100%;
+  min-inline-size: 0;
+}
+
+.d1-git-snapshot-repeats > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-1);
+  inline-size: 100%;
+  list-style: none;
+  cursor: pointer;
+}
+
+.d1-git-snapshot-repeats > summary::-webkit-details-marker { display: none; }
+
+.d1-git-snapshot-disclosure-icon {
+  display: grid;
+  place-items: center;
+  block-size: 1lh;
+}
+
+.d1-git-snapshot-repeats[open] > summary .d1-git-snapshot-disclosure-icon > svg { transform: rotate(90deg); }
+
+.d1-git-snapshot-repeats > summary:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+.d1-git-snapshot-repeats > ol {
+  margin: var(--space-2) 0 0;
+  padding-inline-start: var(--space-5);
+  overflow-wrap: anywhere;
+}
+
+.d1-git-snapshot-note {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.d1-git-fact-note {
+  min-inline-size: 0;
+}
+
+.d1-git-fact-note > .d1-note {
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+}
+
+.d1-git-fact-note > .d1-note > span {
+  flex: 1 1 0;
+}
+
+/* Only the Git module opts into project header actions. */
+.wb-project-dev .wb-ph-heading:has(.wb-ph-meta-action-host) {
+  flex-wrap: wrap;
+}
+
+.wb-project-dev .wb-ph-meta:has(> .wb-ph-meta-action-host) {
+  flex-wrap: wrap;
+  max-inline-size: 100%;
+}
+
+.wb-project-dev .wb-ph-meta-action-host {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.wb-project-dev .wb-ph-meta-action-host:empty {
+  display: none;
+}
+
+.d1-git-page .d1-field {
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+}
+
+.d1-git-page .d1-field-value,
+.d1-git-page .d1-stat-value {
+  white-space: normal;
   overflow-wrap: anywhere;
 }

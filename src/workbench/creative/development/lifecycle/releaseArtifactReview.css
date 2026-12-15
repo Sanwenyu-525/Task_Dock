@@ -1,0 +1,27 @@
+.release-artifact-review,
+.release-artifact-list {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.release-artifact-review p,
+.release-artifact-review ol { margin: 0; }
+.release-artifact-review ol { padding-inline-start: var(--space-5); }
+.release-artifact-review li + li { margin-block-start: var(--space-2); }
+
+.release-artifact-list {
+  max-block-size: 45vh;
+  overflow: auto;
+  align-content: start;
+}
+
+.release-artifact-list .lq-run time { display: inline; }
+
+.release-artifact-review ul.release-artifact-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-block-size: 20vh;
+}

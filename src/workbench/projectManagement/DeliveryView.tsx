@@ -18,6 +18,7 @@ import {
   FolderOpen,
   History,
   Loader2,
+  PackageCheck,
   Pencil,
   Plus,
   Trash2,
@@ -185,6 +186,11 @@ export interface DeliveryViewProps {
   /** 首次加载中（尚无任何快照）：与「真实空集合」区分。 */
   loading?: boolean;
   onRetry?: () => void;
+  /**
+   * 把这条交付物带入版本发布草稿。可选：未注入（如非开发项目）时不渲染入口，
+   * 不伪造「版本与发布」能力。
+   */
+  onOpenRelease?: (item: ProjectHubDeliverable) => void;
 }
 
 export default function DeliveryView({
@@ -196,6 +202,7 @@ export default function DeliveryView({
   onNotice,
   onChanged,
   loading = false,
+  onOpenRelease,
 }: DeliveryViewProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -599,6 +606,7 @@ export default function DeliveryView({
                   onEdit={editor ? undefined : () => openEdit(active)}
                   onDelete={() => setPendingDelete(active)}
                   onTransition={(action) => openTransition(active, action)}
+                  onOpenRelease={onOpenRelease ? () => onOpenRelease(active) : undefined}
                 />
               ) : null}
             </div>
@@ -912,6 +920,7 @@ function DeliverableDetail({
   onEdit,
   onDelete,
   onTransition,
+  onOpenRelease,
 }: {
   projectId: string;
   projectRoot: string;
@@ -922,6 +931,7 @@ function DeliverableDetail({
   onEdit?: () => void;
   onDelete: () => void;
   onTransition: (action: DeliverableAction) => void;
+  onOpenRelease?: () => void;
 }) {
   const history = useDeliverableHistory(projectId, item.id, item.revision);
   const [opening, setOpening] = useState<"file" | "url" | null>(null);
@@ -1077,6 +1087,18 @@ function DeliverableDetail({
           >
             <Pencil size={12} aria-hidden="true" /> 编辑
           </button>
+          {onOpenRelease ? (
+            <button
+              type="button"
+              className="ws-btn ws-btn-quiet"
+              data-tip={item.status === "accepted"
+                ? "把这条交付物预选进新版本草稿，保存前仍可移除"
+                : "尚未通过验收；可以先起草版本，发布前仍需核对验收"}
+              onClick={onOpenRelease}
+            >
+              <PackageCheck size={12} aria-hidden="true" /> 带入版本草稿
+            </button>
+          ) : null}
           <button type="button" className="ws-btn ws-btn-quiet" onClick={onDelete}>
             <Trash2 size={12} aria-hidden="true" /> 删除登记
           </button>

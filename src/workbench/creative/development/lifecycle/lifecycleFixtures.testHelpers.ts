@@ -1,3 +1,4 @@
+import type { ReleaseCandidateBaseline } from "./releaseCandidateBaseline";
 import type { EntityRef, LifecyclePage, WorkItem } from "../../../../lib/developmentLifecycle";
 import type { LifecycleQuality, LifecycleRelease } from "../../../../lib/developmentLifecycleDelivery";
 
@@ -15,6 +16,10 @@ export function lifecyclePage(items: WorkItem[] = [lifecycleItem()]): LifecycleP
     items, coverage: { state: "complete", loaded: items.length, total: items.length, truncated: false, observedAt: FIXTURE_TIME },
     counts: [], nextCursor: null, readOnly: false };
 }
+export function releaseCandidateFixture(items: WorkItem[] = []): ReleaseCandidateBaseline {
+  return { state: "ready", items, total: items.length, partial: false, hasNextPage: false, incompleteSources: false, readOnly: false };
+}
+
 export function lifecycleQuality(): LifecycleQuality {
   return { featureId: "feature-a", title: "预览功能", revision: 4, criteria: "切换后保留选择", criteriaVersion: "criteria-1",
     scopeVersion: "scope-1", codeSnapshot: null, evidence: [{ kind: "acceptance", id: "record-a", title: "人工回归记录",

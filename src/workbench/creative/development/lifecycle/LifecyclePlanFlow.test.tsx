@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Issue, Plan } from "../../../../lib/collab";
 import type { EntityRef } from "../../../../lib/developmentLifecycle";
 import { FIXTURE_TIME, lifecycleItem, lifecyclePage, lifecycleRelease } from "./lifecycleFixtures.testHelpers";
+vi.mock("../../../../lib/bridge", async (original) => ({
+  ...await original<typeof import("../../../../lib/bridge")>(),
+  projectHubGetProject: async () => { throw new Error("通用项目快照暂不可用"); },
+}));
 
 const api = vi.hoisted(() => ({ queryLifecycleItems: vi.fn(), queryLifecycleObject: vi.fn(), createLifecyclePlan: vi.fn(),
   writeLifecycleIssue: vi.fn(), writeLifecyclePlan: vi.fn(), collabIssueGet: vi.fn(), collabPlanGet: vi.fn(), queryLifecycleReleases: vi.fn() }));
@@ -17,6 +21,8 @@ vi.mock("../../../../lib/developmentLifecycle", async (original) => ({
 vi.mock("../../../../lib/collab", async (original) => ({
   ...await original<typeof import("../../../../lib/collab")>(), collabIssueGet: api.collabIssueGet, collabPlanGet: api.collabPlanGet,
 }));
+import type { WorkspaceProject } from "../../../../lib/bridge";
+import ProjectManagementPanel from "../../../ProjectManagementPanel";
 import { LifecycleWorkspace } from "./LifecycleWorkspace";
 
 function issue(): Issue {
@@ -48,7 +54,8 @@ describe("输入到方案和验证的可达路径", () => {
     api.queryLifecycleObject.mockResolvedValue({ item: source, description: "可衡量的维护工作", relations: [], relationsTruncated: false });
     api.writeLifecycleIssue.mockResolvedValue(issue());
     render(workspace());
-    await user.click(await screen.findByRole("button", { name: "打开详情：技术债清理" }));
+    await user.click(await screen.findByRole("button", { name: "展开详情：技术债清理" }));
+    await user.click(await within(screen.getByRole("region", { name: "行内工作项详情" })).findByRole("button", { name: "打开完整详情" }));
     const detail = await screen.findByRole("dialog", { name: "技术债清理" });
     await user.click(await within(detail).findByRole("button", { name: "添加验证记录" }));
     const action = screen.getByRole("dialog", { name: "添加验证记录" });
@@ -69,7 +76,8 @@ describe("输入到方案和验证的可达路径", () => {
       description: "", relations: [], relationsTruncated: false }));
     api.createLifecyclePlan.mockResolvedValue(plan()); api.writeLifecyclePlan.mockResolvedValue(plan());
     render(workspace());
-    await user.click(await screen.findByRole("button", { name: "打开详情：技术债清理" }));
+    await user.click(await screen.findByRole("button", { name: "展开详情：技术债清理" }));
+    await user.click(await within(screen.getByRole("region", { name: "行内工作项详情" })).findByRole("button", { name: "打开完整详情" }));
     await user.click(await within(await screen.findByRole("dialog", { name: "技术债清理" })).findByRole("button", { name: "创建研发方案" }));
     const create = screen.getByRole("dialog", { name: "创建研发方案" });
     expect(api.createLifecyclePlan).not.toHaveBeenCalled();
@@ -96,14 +104,53 @@ describe("输入到方案和验证的可达路径", () => {
       origin: { kind: "release", releaseId: "old-release", version: "0.1.0", problem: "导航待改进", cause: "操作反馈不明显", action: "改善提示" } });
     api.queryLifecycleReleases.mockResolvedValue({ releases: [{ ...lifecycleRelease(), id: "old-release", version: "0.1.0" }],
       deliverables: [], builds: [], readOnly: false, truncated: false, nextBeforeId: null });
-    render(workspace());
-    await user.click(await screen.findByRole("button", { name: "打开详情：回流改进需求" }));
+    const project: WorkspaceProject = {
+      id: "root-a", name: "研发项目", kind: "development", status: "active", rootPath: "", rootExists: false,
+      devProjectId: null, devProjectExists: false, devProjectName: null, note: "", itemCount: 0, taskLinkCount: 0,
+      createdAt: FIXTURE_TIME, updatedAt: FIXTURE_TIME,
+    };
+    const pref = "task-dock:lifecycle:root-a:managementView";
+    localStorage.setItem(pref, "workItems");
+    const view = render(<ProjectManagementPanel project={project} archived={false} onNotice={vi.fn()} />);
+    const search = () => screen.getByLabelText("搜索工作项") as HTMLInputElement;
+    fireEvent.change(search(), { target: { value: "回流改进" } });
+    await waitFor(() => expect(api.queryLifecycleItems).toHaveBeenCalledWith(expect.objectContaining({ query: "回流改进" })));
+
+    await user.click(await screen.findByRole("button", { name: "展开详情：回流改进需求" }));
+    await user.click(await within(screen.getByRole("region", { name: "行内工作项详情" })).findByRole("button", { name: "打开完整详情" }));
     const detail = await screen.findByRole("dialog", { name: "回流改进需求" });
     await user.click(within(detail).getByRole("button", { name: "查看来源版本" }));
     await screen.findByRole("heading", { name: "0.1.0 · 草稿" });
+    expect(screen.getByRole("tab", { name: "版本与发布" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.queryByRole("region", { name: "工作项详情" })).toBeNull();
     expect(api.queryLifecycleReleases).toHaveBeenCalledWith("root-a", { releaseId: "old-release" });
     await user.click(screen.getByRole("button", { name: "返回来源需求" }));
     expect(await screen.findByRole("dialog", { name: "回流改进需求" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "工作项" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "列表" }).getAttribute("aria-selected")).toBe("true");
+    expect(search().value).toBe("回流改进");
+    expect(await screen.findByRole("region", { name: "行内工作项详情" })).toBeTruthy();
+    expect(localStorage.getItem(pref)).toBe("workItems");
+
+    // 重走精确定位，再主动选择当前版本页。仅用户主动点击才写入首选业务页。
+    const restored = screen.getByRole("dialog", { name: "回流改进需求" });
+    await user.click(within(restored).getByRole("button", { name: "查看来源版本" }));
+    await screen.findByRole("heading", { name: "0.1.0 · 草稿" });
+    const releasesTab = screen.getByRole("tab", { name: "版本与发布" });
+    expect(localStorage.getItem(pref)).toBe("workItems");
+    await user.click(releasesTab);
+    expect(localStorage.getItem(pref)).toBe("releases");
+
+    // 同组件直接切换项目，任何已打开的精确版本/返回句柄都不得带到另一项目。
+    const other = { ...project, id: "root-b", name: "另一研发项目" };
+    api.queryLifecycleItems.mockImplementation(async ({ workspaceProjectId }) => ({
+      ...lifecyclePage([]), workspaceProjectId, plans: [],
+    }));
+    view.rerender(<ProjectManagementPanel project={other} archived={false} onNotice={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole("tab", { name: "工作项" }).getAttribute("aria-selected")).toBe("true"));
+    expect(screen.queryByRole("button", { name: "返回来源需求" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "0.1.0 · 草稿" })).toBeNull();
+    expect(api.queryLifecycleReleases.mock.calls.some(([root, options]) => root === "root-b" && options?.releaseId)).toBe(false);
+    expect(localStorage.getItem("task-dock:lifecycle:root-b:managementView")).toBeNull();
   });
 });

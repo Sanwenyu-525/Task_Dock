@@ -363,6 +363,18 @@ pub fn json_string_array(v: &serde_json::Value, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+// 当前集成工具写入任务对象，旧台账写入字符串。任务的 commit 不是构建提交。
+fn task_ids(record: &serde_json::Value) -> Vec<String> {
+    record["tasks"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.as_str().or_else(|| item["id"].as_str()))
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 pub fn parse_ledger_tasks(
     root: &Path,
     owner: &LedgerOwner,
@@ -460,7 +472,7 @@ pub fn parse_ledger_snapshots(
             branch: json_string(&v, "branch"),
             base: json_string(&v, "base"),
             commit: json_string(&v, "commit"),
-            tasks: json_string_array(&v, "tasks"),
+            tasks: task_ids(&v),
             note: json_string(&v, "note").unwrap_or_default(),
             created_at: json_string(&v, "createdAt"),
             repo_name: owner.name.clone(),
@@ -516,8 +528,17 @@ pub fn parse_ledger_builds(
                     .collect()
             })
             .unwrap_or_default();
+        let id = json_string(&v, "id").unwrap_or_default();
+        if d.file_name().and_then(|name| name.to_str()) != Some(id.as_str()) || id.is_empty() {
+            issues.skip("构建编号与台账目录不一致".into());
+            continue;
+        }
         out.push(DwsLedgerBuild {
-            id: json_string(&v, "id").unwrap_or_default(),
+            id,
+            ledger_digest: owner
+                .dev_project_id
+                .as_deref()
+                .map(|dev_id| build_commit::digest(dev_id, &owner.root, &v)),
             snapshot: json_string(&v, "snapshot"),
             commit: json_string(&v, "commit"),
             short_commit: json_string(&v, "shortCommit"),
@@ -529,7 +550,7 @@ pub fn parse_ledger_builds(
             started_at: json_string(&v, "startedAt"),
             finished_at: json_string(&v, "finishedAt"),
             duration_ms: json_i64(&v, "durationMs"),
-            tasks: json_string_array(&v, "tasks"),
+            tasks: task_ids(&v),
             log_path: json_string(&v, "logPath"),
             artifacts,
             host: json_string(&v, "host").unwrap_or_default(),
@@ -539,6 +560,76 @@ pub fn parse_ledger_builds(
     }
     out.sort_by(|a, b| b.started_at.cmp(&a.started_at));
     (out, issues)
+}
+
+// Rank the builds actually read. Per-repository file and byte caps may
+// already have omitted other records; this does not expand that read budget.
+fn retain_latest_observed_builds(builds: &mut Vec<DwsLedgerBuild>, limit: usize) -> bool {
+    builds.sort_by_cached_key(|build| {
+        let started = build
+            .started_at
+            .as_deref()
+            .and_then(|at| chrono::DateTime::parse_from_rfc3339(at.trim()).ok());
+        (
+            std::cmp::Reverse(started),
+            build.repo_root.clone(),
+            build.id.clone(),
+            build.repo_name.clone(),
+        )
+    });
+    let truncated = builds.len() > limit;
+    builds.truncate(limit);
+    truncated
+}
+
+#[cfg(test)]
+mod build_order_tests {
+    use super::*;
+
+    #[test]
+    fn observed_builds_are_ranked_across_repositories_before_truncation() {
+        fn build(repo: &str, id: &str, time: Option<&str>) -> DwsLedgerBuild {
+            DwsLedgerBuild {
+                id: id.into(),
+                repo_root: repo.into(),
+                started_at: time.map(str::to_owned),
+                ..DwsLedgerBuild::default()
+            }
+        }
+        let mut builds = vec![
+            build("a", "older", Some("2026-12-11T14:30:00+02:00")),
+            build("a", "unparsed", Some("z")),
+            build("a", "same-instant", Some("2026-12-11T13:00:00Z")),
+            build("b", "newer", Some("2026-12-11T08:00:00.100-05:00")),
+            build("b", "same-instant", Some("2026-12-11T08:00:00-05:00")),
+            build("b", "no-time", None),
+        ];
+        assert!(!retain_latest_observed_builds(&mut builds, 6));
+        let ordered: Vec<_> = builds
+            .iter()
+            .map(|row| (row.repo_root.as_str(), row.id.as_str()))
+            .collect();
+        assert_eq!(
+            ordered,
+            [
+                ("b", "newer"),
+                ("a", "same-instant"),
+                ("b", "same-instant"),
+                ("a", "older"),
+                ("a", "unparsed"),
+                ("b", "no-time"),
+            ]
+        );
+
+        assert!(retain_latest_observed_builds(&mut builds, 2));
+        assert_eq!(builds.len(), 2);
+        assert_eq!(builds[0].id, "newer");
+        assert_eq!(
+            builds[0].started_at.as_deref(),
+            Some("2026-12-11T08:00:00.100-05:00")
+        );
+        assert_eq!(builds[1].repo_root, "a");
+    }
 }
 
 pub fn dws_build_trace_impl(
@@ -756,15 +847,12 @@ pub fn dws_build_trace_impl(
         snapshots.truncate(MAX_LEDGER_SNAPSHOTS);
         aggregate_truncated = true;
     }
-    if builds.len() > MAX_LEDGER_BUILDS {
-        builds.truncate(MAX_LEDGER_BUILDS);
-        aggregate_truncated = true;
-    }
+    aggregate_truncated |= retain_latest_observed_builds(&mut builds, MAX_LEDGER_BUILDS);
 
     let ledger_available = out_sources.iter().any(|s| s.available);
     let ledger_reason = if ledger_available {
         if aggregate_truncated {
-            Some("多仓库台账记录总量超过上限，已按时间倒序截断".to_string())
+            Some("多仓库台账记录超过上限，部分记录未展示；已读取的构建按开始时间排序".to_string())
         } else {
             None
         }

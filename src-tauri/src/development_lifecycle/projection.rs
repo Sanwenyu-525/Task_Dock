@@ -87,6 +87,19 @@ pub(super) fn map_row(
                     allow("createTasks");
                 }
             }
+            "feature" => {
+                for target in crate::commands::planning::FEATURE_STATUSES {
+                    if *target != status.as_str() {
+                        allow(target);
+                    }
+                }
+            }
+            "task" if row.get::<_, bool>(18)? => match status.as_str() {
+                "pending" if row.get::<_, bool>(19)? => allow("completeOccurrence"),
+                "pending" => allow("completed"),
+                "completed" => allow("pending"),
+                _ => {}
+            },
             _ => {}
         }
     }

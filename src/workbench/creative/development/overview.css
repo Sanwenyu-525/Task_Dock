@@ -11,6 +11,55 @@
   min-width: 0;
 }
 
+.d1-overview-stats,
+.d1-fields.d1-overview-plan-fields {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.d1-overview-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--d1-gap);
+}
+
+.d1-fields.d1-overview-plan-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2-5) var(--d1-gap);
+}
+
+.d1-overview-stats .d1-stat-value {
+  overflow-wrap: anywhere;
+}
+
+@container d1-overview (max-width: 46rem) {
+  .d1-fields.d1-overview-plan-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container d1-overview (max-width: 42rem) {
+  .d1-overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container d1-overview (max-width: 29rem) {
+  .d1-fields.d1-overview-plan-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container d1-overview (max-width: 20rem) {
+  .d1-overview-stats { grid-template-columns: minmax(0, 1fr); }
+}
+
+.d1-overview-paired {
+  display: flex;
+  min-width: 0;
+}
+
+.d1-overview-paired > .d1-card {
+  flex: 1 1 auto;
+}
+
+.d1-overview-paired > .d1-card > .d1-card-foot {
+  margin-block-start: auto;
+}
+
 .d1-overview-full {
   grid-column: 1 / -1;
 }
@@ -53,4 +102,36 @@
     height: auto;
     padding-block: var(--space-2);
   }
+}
+
+.d1-overview-grid > div {
+  min-width: 0;
+}
+
+.d1-overview-grid > div > .d1-card {
+  height: 100%;
+  overflow-wrap: anywhere;
+}
+
+.d1-overview .d1-table:not(.d1-overview-items) :is(.d1-table-head, .d1-table-row) {
+  min-width: 34rem;
+}
+
+.d1-overview .d1-table :is(.d1-cell, .d1-chip) {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 概览 → 研发管理的流程入口：只承担导航，不重复展示研发管理内部数据。 */
+.d1-flow-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.d1-flow-label {
+  color: var(--color-text-muted);
 }

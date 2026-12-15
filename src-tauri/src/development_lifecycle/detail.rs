@@ -159,15 +159,68 @@ pub(super) fn get_object(
         },
     )?;
     let mut record = project_item(conn, &scope, entity, &chrono::Utc::now().to_rfc3339())?;
+    // Retain an explicit, validated Task plan context: the same global task may
+    // also belong to another active plan or have a workspace-level link.
+    if entity.kind == "task" {
+        if let Some(plan_id) = &entity.planning_project_id {
+            record.item.r#ref.planning_project_id = Some(plan_id.clone());
+            record.item.archived |= super::links::guard::plan(conn, &scope.root, plan_id, false)?;
+            if record.item.archived {
+                record.item.actions.clear();
+            }
+        }
+    }
+    let formal_task = entity.kind == "task" && super::has_formal_task_link(conn, &record.item.r#ref)?;
+    let fields = match record.item.r#ref.kind.as_str() {
+        "feature" => {
+            let feature = crate::commands::planning::load_feature_tx(conn, &entity.id)?;
+            let mut options = conn.prepare(
+                "SELECT id,name,kind FROM planning_milestones
+                 WHERE project_id=?1 ORDER BY sort_order,id",
+            )?;
+            let milestones = options
+                .query_map([&feature.project_id], |row| Ok(LifecycleMilestoneOption {
+                    id: row.get(0)?,
+                    title: row.get(1)?,
+                    kind: row.get(2)?,
+                }))?
+                .collect::<Result<Vec<_>, _>>()?;
+            Some(LifecycleItemFields::Feature {
+                acceptance_criteria: feature.acceptance_criteria,
+                milestone_id: feature.milestone_id,
+                milestones,
+            })
+        }
+        "task" => {
+            let target = &record.item.r#ref;
+            let mut task = crate::commands::tasks::get_task_in_conn(conn, &entity.id)?;
+            let project_agent_count = if formal_task {
+                crate::commands::context::count_lifecycle_task_agents(conn, target)?
+            } else {
+                0
+            };
+            task.linked_agents = project_agent_count;
+            Some(LifecycleItemFields::Task {
+                task: Box::new(task),
+                writable_source: super::item_write::task_has_writable_source(conn, target)?,
+                project_agent_count,
+            })
+        }
+        _ => None,
+    };
+    super::triage::restrict_action(conn, &mut record.item)?;
     super::requirement_trace::attach(conn, &scope.root, std::slice::from_mut(&mut record.item))?;
     let (relations, relations_truncated, relations_unavailable) =
-        match relations(conn, &scope, &record.item.r#ref) {
+        match relations(conn, &scope, &record.item.r#ref, formal_task) {
             Ok((relations, truncated)) => (relations, truncated, false),
             Err(AppError::Db(_)) => (Vec::new(), false, true),
             Err(error) => return Err(error),
         };
     Ok(LifecycleDetail {
+        fields,
         origin: origin(conn, &record.item.r#ref)?,
+        triage_history: super::triage::history(conn, &record.item.r#ref),
+        triage_context: super::triage::context(conn, &record.item.r#ref)?,
         item: record.item,
         description: record.description,
         relations,
@@ -180,6 +233,7 @@ fn relations(
     conn: &Connection,
     scope: &scope::Scope,
     entity: &EntityRef,
+    formal_task: bool,
 ) -> AppResult<(Vec<LifecycleRelation>, bool)> {
     let mut values = query::base_values(scope)?;
     values.extend([
@@ -210,7 +264,9 @@ fn relations(
         .collect::<Result<Vec<_>, _>>()?;
     let mut relations_truncated = relations.len() > 200;
     relations.truncate(200);
-    if matches!(entity.kind.as_str(), "issue" | "feature" | "task") {
+    // Typed links are read only here. Weak Task references remain readable in
+    // lifecycle detail, but do not qualify for the typed relationship service.
+    if matches!(entity.kind.as_str(), "issue" | "feature") || formal_task {
         let linked = super::links::list_in_conn(
             conn,
             &crate::collab::actor::Actor::ui(),
@@ -229,6 +285,7 @@ fn relations(
             let title_sql = match other.kind.as_str() {
                 "issue" => "SELECT title FROM collab_issues WHERE id=?1",
                 "feature" => "SELECT title FROM planning_features WHERE id=?1",
+                "item" => "SELECT title FROM workspace_items WHERE id=?1",
                 _ => "SELECT title FROM tasks WHERE id=?1",
             };
             let title: String = conn.query_row(title_sql, [&other.id], |row| row.get(0))?;

@@ -1,0 +1,56 @@
+/* Share a row track for each pair, so both columns keep the same edges and gaps. */
+.d1-build-trace-layout {
+  container: d1-build-trace / inline-size;
+  min-inline-size: 0;
+}
+
+.d1-build-trace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--d1-gap);
+  min-inline-size: 0;
+}
+
+@container d1-build-trace (min-width: 56rem) {
+  .d1-build-trace-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+/* Keep this notice compact even when the shared note actions switch to full width. */
+.d1-build-ledger-warning {
+  container: d1-build-ledger-warning / inline-size;
+  min-inline-size: 0;
+}
+
+.d1-build-ledger-warning > .d1-note {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  padding-block: var(--space-2);
+}
+
+.d1-build-ledger-warning > .d1-note > svg {
+  margin-block-start: 0;
+}
+
+.d1-build-ledger-warning > .d1-note > .d1-note-actions {
+  inline-size: auto;
+  justify-self: end;
+  margin: 0;
+}
+
+@container d1-build-ledger-warning (max-width: 22rem) {
+  .d1-build-ledger-warning > .d1-note {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .d1-build-ledger-warning > .d1-note > svg {
+    margin-block-start: var(--space-1);
+  }
+
+  .d1-build-ledger-warning > .d1-note > .d1-note-actions {
+    grid-column: 2;
+  }
+}

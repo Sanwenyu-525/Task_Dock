@@ -63,6 +63,21 @@ describe("真实追溯与清单导入", () => {
     expect(onChanged).toHaveBeenCalled();
   });
 
+  it("相同任务名在候选和关联摘要中带编号，提交用户选择的目标", async () => {
+    const user = userEvent.setup();
+    api.queryLifecycleItems.mockResolvedValue(lifecyclePage(["task-a", "task-b"].map(id => lifecycleItem("task", id, "验收说明"))));
+    render(<LifecycleRelationDialog source={lifecycleItem("feature", "feature-a")} onClose={vi.fn()} onChanged={vi.fn()} />);
+    const picker = screen.getByRole("combobox", { name: "关联目标" });
+    await waitFor(() => expect(picker).toHaveProperty("disabled", false));
+    await user.click(picker);
+    expect(screen.getByRole("option", { name: "验收说明 · #task-a · 待处理" })).toBeTruthy();
+    await user.click(screen.getByRole("option", { name: "验收说明 · #task-b · 待处理" }));
+    expect(screen.getByText(/→ 验收说明 · #task-b$/)).toBeTruthy();
+    expect(api.writeLifecycleFeatureTask).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "确认关联" }));
+    expect(api.writeLifecycleFeatureTask).toHaveBeenCalledWith(expect.objectContaining({ taskId: "task-b" }));
+  });
+
   it("Feature 与 Task 的合法组合使用专用并发保护命令，来源是 Task 也保持方向", async () => {
     const user = userEvent.setup(); const task = lifecycleItem("task", "task-a", "翻页实现");
     const feature = lifecycleItem("feature", "feature-a", "预览功能");
@@ -91,6 +106,41 @@ describe("真实追溯与清单导入", () => {
       expectedFeatureRevision: 3, expectedTaskRevision: FIXTURE_TIME,
     })));
     expect(api.unlinkLifecycleObjects).not.toHaveBeenCalled();
+  });
+
+  it("同名计划导入只预选无冲突项，返回候选后保留选择和焦点，明确提示重复项数量", async () => {
+    const user = userEvent.setup();
+    const plans = [...lifecyclePage().plans, { id: "plan-b", title: "研发计划", active: false, archived: false }];
+    const props = { workspaceProjectId: "root-a", plans, onOpenExisting: vi.fn(), onClose: vi.fn(), onChanged: vi.fn() };
+    api.previewLifecycleImport.mockResolvedValue({ workspaceProjectId: "root-a", planningProjectId: "plan-b",
+      previewHash: "hash-b", candidates: ["预览", "拖动", "审阅"].map((title, index) => ({
+        index, input: { title, kind: index === 1 ? "bug" : "feature" }, warnings: [],
+        duplicates: index === 2 ? [] : [{ title, id: `old-${index}`, kind: index === 1 ? "bug" : "feature" }],
+      })) });
+    api.commitLifecycleImport.mockResolvedValue({ created: 2, replayed: 0, failed: 0, results: [] });
+    const view = render(<LifecycleImportDialog {...props} />);
+    await user.click(screen.getByRole("combobox", { name: "导入计划" }));
+    expect(screen.getByRole("option", { name: "#plan-a · 当前 · 研发计划" })).toBeTruthy();
+    await user.click(screen.getByRole("option", { name: "#plan-b · 研发计划" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "粘贴清单" }), { target: { value: "预览\n[bug] 拖动\n审阅" } });
+    await user.click(screen.getByRole("button", { name: "预览清单" }));
+    expect(await screen.findByText(/写入计划：#plan-b · 研发计划/)).toBeTruthy();
+    expect(screen.getAllByRole("checkbox").map(box => (box as HTMLInputElement).checked)).toEqual([false, false, true]);
+    expect(screen.getByRole("button", { name: "确认导入 1 项" })).toBeTruthy();
+    await user.click(screen.getByRole("checkbox", { name: "预览" }));
+    const candidate = screen.getByRole("button", { name: "查看已有 Bug：拖动" });
+    await user.click(candidate);
+    expect(props.onOpenExisting).toHaveBeenCalledWith({ workspaceProjectId: "root-a", planningProjectId: "plan-b",
+      id: "old-1", kind: "issue" }, candidate);
+    view.rerender(<LifecycleImportDialog {...props} open={false} />);
+    view.rerender(<LifecycleImportDialog {...props} />);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "查看已有 Bug：拖动" }));
+    expect(screen.getByText("含 1 项疑似重复")).toBeTruthy();
+    expect(api.commitLifecycleImport).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "确认导入 2 项" }));
+    expect(api.commitLifecycleImport).toHaveBeenCalledWith(expect.objectContaining({
+      planningProjectId: "plan-b", selectedIndexes: [2, 0], confirmed: true, previewHash: "hash-b",
+    }));
   });
 
   it("导入预览不写库，逐项失败不掩盖成功，重试使用同一确认内容和幂等键", async () => {

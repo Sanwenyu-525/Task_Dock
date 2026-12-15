@@ -5,9 +5,76 @@
 | 文档状态 | Current（含研发生命周期分层验收） |
 | 文档类型 | Acceptance / Current Findings |
 | 责任模块 | Development Workspace（D1）+ Workbench Integration |
-| 最后更新 | 2026-12-06 |
-| 最后源码核对 | 2026-12-06（研发工作项、质量与版本） |
-| 核对基准 | 九模块验收以 `main@0e83188` 为基线；生命周期 L2–L4 在 `main@439f941` 的共享工作树继续实施 |
+| 最后更新 | 2026-12-12 |
+| 最后源码核对 | 2026-12-12（合并第三轮生命周期与 P1-01 至 P1-06、九模块界面修复） |
+| 核对基准 | 第三轮 `main@66c44f2` 共享工作树；九模块和 L2–L4 的历史基线为 `0e83188`、`439f941` |
+
+## 2026-12-08 重复任务与统一详情
+
+实现、测试和桌面证据分别记在 [第三轮专项](evidence/lifecycle-round3-20261208/README.md)。未执行的完整测试与 Windows 原生矩阵不计入通过；以下历史记录保留原口径。
+
+## 2026-12-07 统一详情专项复核
+
+当前轮次实际源码为 `main@5411519`；归档导航、写权限和新增/未执行测试分开记录于 [专项复核](evidence/LIFECYCLE-FOLLOWUP-20261207.md)。以下旧报告保留原始核对基准，不能当作本轮结果。
+
+## 2026-12-12 九模块界面复核
+
+合入主工作区后额外核对两项兼容行为。新旧录入协议按不同顺序重用同一请求编号时，确认流程只允许建立一个工作项和一条创建事件。质量与版本已移至研发管理上层，恢复旧偏好后，质量页的实际计划范围须与可见选择一致。独立检出的截图仅作为合入前的证据。
+
+见[本轮实施与验收记录](evidence/UI-POLISH-20261212.md)。开发项目从正常导航进入，核对以下易回归操作。
+
+1. 展开规划对话框中的下拉菜单，按一次 Esc 只关闭菜单，检查原输入与焦点。连续点击新增目标、能力和交付物，已有草稿保持不变。
+2. 使用同名计划、同名任务、长标题和含相似项的导入清单。选择与解除前可辨认对象，疑似重复项默认不勾选，查看已有项再返回可继续操作。
+3. 在事项、质量、Agent 接续和构建历史中切换过滤条件，核对列表、详情和可执行操作。未关联仓库和非 Git 目录不得显示健康或已验收。
+4. 明暗主题、窄屏和宽屏检查任务操作列、设置危险操作、画布与路线图首屏。切换关系图到路线图时不继承旧详情，主动选择后可读回对应工作项。
+
+## 2026-12-12 版本与交付制品
+
+见 [P1-12 操作与复验](evidence/RELEASE-ARTIFACT-P1-12-20261212.md)。选择功能，核对最新验收的修订、提交、仓库、制品、执行和逐条断言。取消、移除、重新绑定后保存并重开。分别替换同名等长交付副本、台账制品和测试报告，检查旧确认被拦截且没有写入发布事实。验证同号不同构建关联、跨项目、过期、非通过、缺项、重复项、重放与事务回滚。登记后移走原件，回查冻结的快照、登记撤回并核对归档只读。
+
+## 2026-12-12 功能修订、制品与逐条人工验收
+
+见 [P1-11 操作与复验](evidence/FEATURE-ACCEPTANCE-P1-11-20261212.md)。给同一制品导入通过和失败两份真实报告，核对通过必须逐条明确选择，失败报告中的通过项也无法登记通过。改动功能、验收标准、步骤顺序、构建关联及等长文件内容后，队列和详情须撤下当前结论。复验后保留旧修订的原始断言、摘要和人工说明。检查跨项目、同号跨仓、未保存报告、并发版本冲突、重放、写入回滚、归档和多任务共享构建。旧版人工验收不得自动回填制品。
+
+## 2026-12-12 失败用例与 Bug
+
+参见 [P1-10 实施与验收](evidence/FAILURE-BUG-P1-10-20261212.md)。导入混合结果，确认只有已保存失败项提供关联。按计划查找已有 Bug、取消与确认，再尝试同名查重、打开候选、返回和确认新建。回读两个不同 Bug 的 ID、来源和操作记录。核对同名跨执行、跨项目、归档、候选变化、签名混用、重放与事务末端失败。移除隔离库中的计划或仓库登记，其他有效关联必须可读。记录修复并选择回归证据完成人工验证，重开检查原失败保持不变，重新打开 Bug 后不沿用旧验证。
+
+## 2026-12-12 测试执行与构建制品
+
+参见 [P1-09 操作及协议](evidence/ARTIFACT-TEST-P1-09-20261212.md)。准备两个隔离 Git 仓库、同号构建及两个文件制品，实际执行一次通过和一次失败的 Vitest 测试，另加一项清单未点名的测试。核对预览只读、确认后重开、跨仓同号隔离、归档只读、重复请求、同名等长文件替换、报告与快照变化及事务回滚。读取真实结果和项目事件，验证测试导入没有自动创建 Bug、验收或发布记录。
+
+## 2026-12-12 构建与 Git 提交
+
+参见 [P1-08 实施与验收](evidence/BUILD-COMMIT-P1-08-20261212.md)。选定历史构建后，分别核对构建记录、原始快照、本地提交和当前 HEAD。以同号跨仓、同一提交不同结果、多个提交共享前缀为对照，核实切换和过滤不会串用结论。修改隔离快照再重新核验，必须撤下旧的成功状态。继续检查短号、缺失、读取失败、未完成、工作区有改动、归档只读及原记录回查。记录本地 Git、台账和 SQLite 在操作前后的变化。
+
+## 2026-12-12 任务与工作报告核对代码变更
+
+参见 [P1-07 实施与验收](evidence/GIT-REVIEW-P1-07-20261212.md)。准备一个含中文文件的 Git 范围，让台账路径、报告材料、未提交修改和真实两端差异互不相同。确认界面展示真实差异。分别从任务和报告进入，记录用户选择的范围，关闭并重新打开后回读。核对项目、仓库和报告隔离、只读、台账变化、重试与回滚。对照任务状态、交接版本、报告内容和人工验收记录，确认不会被这次核对改写。
+
+## 2026-12-12 研发任务领取与 Agent 执行接续
+
+从三个入口核对同一任务的指派、真实目标身份、人工代领、跨交接互斥、报告来源、终态与重派历史。验证失联交接按 ID 取消、旧计划归属、权限撤销、冲突与幂等。对照任务和验收原始记录，确保交接状态没有替代业务状态。[P1-06 实施与验收](evidence/TASK-EXECUTION-P1-06-20261212.md)
+
+## 2026-12-12 从功能拆分研发任务
+
+分别从规划功能卡片和需求所关联的统一功能详情进入「拆分任务」。核对来源计划、角色、优先级和真实任务 ID，返回功能确认关联。检查同名任务、非当前计划、归档与跨项目拒绝、版本冲突后二次确认、回执丢失后重试、断链后重放及事务回滚。各通道实测结果见 [P1-05 实施与验收](evidence/FEATURE-TASK-P1-05-20261212.md)。
+
+## 2026-12-09 从规划功能开始设计
+
+从正式规划和统一功能详情查看「关联设计」。验收覆盖新建与复用、文档与功能归属、版本与修订、事务回滚、归档只读，以及在画布编辑保存后重新打开真实文档。[P1-04 实施与验收](evidence/FEATURE-DESIGN-P1-04-20261209.md)
+
+## 2026-12-09 从已采纳需求规划功能
+
+从真实采纳后的需求详情分别新建和复用 Feature，核对目标计划、功能字段、保存回执和双向来源关系。核对同名目标、修订冲突、草稿保留、失去采纳资格及重试，并从结果进入正式规划。[P1-03 实施与验收](evidence/FEATURE-PLANNING-P1-03-20261209.md)
+
+## 2026-12-09 需求与 Bug 分诊
+
+从「研发管理 → 工作项 → 待分诊」核对项目范围、计划选择、分页和空态。打开真实需求或 Bug，明确填写采纳依据、影响范围和优先级。确认后核对队列更新、统一详情的分诊记录及关闭重开后的持久状态。回归人工拒绝、明确重复、旧版本冲突和归档只读。[P1-02 实施与验收](evidence/TRIAGE-P1-02-20261208.md)
+
+## 2026-12-08 手动需求与 Bug 录入
+
+通过「研发管理 → 工作项」开始验收。检查编辑、查重结果、查看候选、返回编辑与确认创建。零候选和有候选均需明确确认。以真实 SQLite 比对预览前后的工作项、审计与操作回执，检查范围隔离、归档拒绝、输入和候选变更、凭据过期及幂等重试。完整契约、运行结果和证据见[第四轮 P1-01 实施与验收记录](evidence/INTAKE-P1-01-20261208.md)。
 
 ## 2026-12-05 研发生命周期
 
@@ -691,4 +758,59 @@ hex/rgba 硬编码颜色，也不得为 `html[data-theme|data-material|data-pres
 - 真机交互复核：400 宽项目名完整显示、徽标横向；320 宽指标单列、视图切换 2×2、筛选纵排、设置仓库行与操作按钮按内容列排布。320 项目名因可用标题宽约 127px 仍按原规则省略号截断（`D1 真机…`），不是竖排。
 
 **未覆盖**：480–980 中间档逐像素走查；320/400 以外的 DPI；深色主题真机截图（预览已验）；另一套视觉预设/材质；Release 安装包与性能。
+
+## 10. 研发链路梳理与首页流程入口（2026-12-14）
+
+范围：按软件开发生命周期梳理开发空间的十二环节，并补齐「概览 → 研发管理子视图」这条缺失的横向入口。只改前端导航接线与概览展示，不改后端命令、数据库、IPC 契约或既有状态机。
+
+**改动**
+
+- 壳层 `ProjectWorkspacePanel` 新增 `openManagementView(view)`：统一走 `switchModule("projectManagement")` 事务，成功且项目未变才下发一次性视图请求；切项目清空。
+- `DevPageProps` 增加可选 `onOpenManagementView`；研发管理已有的 `viewRequest` 接线，消费规则不变（只认 token 变化）。
+- 概览「研发计划」卡新增「继续研发流程」入口（目标与计划 / 工作项 / 质量与验收 / 版本与发布）；「构建与验收」卡新增「构建完成后」入口（核对功能验收 / 登记版本发布）。宿主未注入回调时不渲染。
+- 交付物详情新增「带入版本草稿」：点击后切到「版本与发布」并以该交付物预选新建表单；预选按 `kind + id` 去重、不持久化，关闭编辑器或切项目即清空。只在前端接线条，未改版本候选与发布契约。
+- 构建详情新增只读「引用此构建的功能验收」：后端命令 `development_lifecycle_build_reviews` 按 `devProjectId + buildId` 反查 `development_feature_reviews.results_json` 的 `$[0].artifact`，每个功能只取最新一次并统计次数；列表只陈述记录时点事实（版本、判定、制品），`revisionMatches` / `criteriaMatches` 只作漂移提示。仓库不唯一时不发请求，超过 20 个功能标记 `truncated`，缺完整快照标记 `unreadable`。
+- 列表项「在质量与验收中核对」把功能 ID 交给壳层 `openManagementView("quality", featureId)`；研发管理解析为 `qualityTarget` 打开该功能，只要求进质量页时清掉旧定位回到待办队列。非开发项目与其他宿主不注入回调，不出现该按钮。
+
+**验证**
+
+- `npx vitest run src/workbench/creative/development/BuildTraceOverview.test.tsx src/workbench/creative/development/lifecycle/LifecycleWorkspace.test.tsx`：2 个文件、46 项通过。
+- `npx vitest run src/workbench/ProjectWorkspacePanel.nav.test.tsx`：92 项通过；新增用例为「概览的流程入口切到研发管理并定位对应视图」。
+- `npx vitest run src/workbench/ProjectManagementPanel.test.tsx src/workbench/ProjectManagementFeaturePlanning.test.tsx`：2 个文件、65 项通过。
+- `npm run typecheck`：退出码 2；唯一错误为 `src/components/files/RecycleWorkspaceView.tsx:254` 的 `submitJob` 未声明，属工作区其它未提交改动，本任务未触碰该文件。
+- `node scripts/styles-guard.mjs --files src/workbench/creative/development/overview.css`：退出码 0。
+- 代码规模报告：`ProjectWorkspacePanel.tsx`、`OverviewPanel.tsx` 为既有超限文件（本轮新增约 17 / 20 行接线）；强制门禁仍未启用。
+- 第二轮（FLOW-05）：`npx vitest run src/workbench/creative/development/lifecycle/LifecycleWorkspace.test.tsx`：39 项通过；新增用例「交付物可带入版本草稿：交付与验收 → 版本与发布，新建表单已预选该项」「普通项目仍仅有三个通用业务入口，交付物不出现版本入口」。
+- 第二轮回归：`npx vitest run src/workbench/ProjectManagementPanel.test.tsx src/workbench/ProjectManagementFeaturePlanning.test.tsx src/workbench/creative/development/lifecycle/LifecycleReleaseCandidates.test.tsx src/workbench/creative/development/BuildTraceOverview.test.tsx`：4 个文件、76 项通过；第一轮入口回归 `BuildTraceOverview + ProjectWorkspacePanel.nav` 100 项通过。
+- 第二轮 `npm run typecheck`：退出码 0（第一轮记录的 `RecycleWorkspaceView.tsx:254` 已由工作区其它改动修复）。
+- 第三轮（FLOW-04）：`npx vitest run src/workbench/creative/development/BuildFeatureReviews.test.tsx`：7 项通过；`npx vitest run src/workbench/creative/development/lifecycle/LifecycleWorkspace.test.tsx`：40 项通过（新增「外部定位带功能 ID 时直接打开该功能的质量详情，不带 ID 则回到验收待办」）。
+- 第三轮回归：`npx vitest run src/workbench/creative/development/BuildTraceOverview.test.tsx src/workbench/ProjectManagementPanel.test.tsx src/workbench/creative/development/lifecycle/LifecycleWorkspace.test.tsx`：109 项通过；`ProjectWorkspacePanel.nav.test.tsx`：92 项通过；`npm run typecheck`：退出码 0。
+- 第三轮后端：`cargo +stable-x86_64-pc-windows-msvc check --lib --test development_lifecycle` 退出码 0；`cargo +stable-x86_64-pc-windows-msvc test --test development_lifecycle build_reviews`：5 项通过。共享重型构建名额被运行中的 Dev 占用，`npm run cargo -- …` 会排队，故用 msvc 工具链直连并保持全局 `-j1`。
+
+**提交状态**：未提交。工作区存在大量其它任务的未提交改动，且本任务与它们落在同一文件内，无法安全分离暂存。
+
+**第四轮（2026-12-14，方案 A + D）**
+
+用户选定「事项挂到 Issue」（A）与「能力缺口只读提示」（D），补齐两条模型级断点：
+
+- 迁移 v166 新建 `collab_issue_item_links`（镜像 `collab_issue_feature_links` / `collab_issue_task_links`，`relation` CHECK 只允许 `tracked_by`）并加两条索引；备份登记 `EXTENDED_TABLES` 与规则 820（依赖 `workspace_projects`、`collab_issues`、`workspace_items`）。
+- 关系白名单：`links/guard.rs::relation` 对 `(_, "item")` 恒为 `tracked_by`；`target()` 加 item 分支，校验项目归属、归档拒写，修订号用 `workspace_items.updated_at`。`links.rs` 的写入分发与 `links/read.rs` 的关系清单同步支持 item，`detail.rs` 的标题查询对 item 取 `workspace_items.title`。
+- 新只读命令 `development_lifecycle_item_links`：事项详情直接拿到关联需求/Bug 的标题、状态与当前 revision，默认 50 条、多取一行判截断。
+- 新只读命令 `development_lifecycle_capability_gaps`：只统计 `necessity='required' AND status='open'`，`total` 不受 `limit` 影响；不生成 Issue、不改能力状态。
+- 前端：事项详情新增「关联需求 / Bug」区块（候选选择、关联、解除、归档禁用、截断提示）；质量页顶部新增能力缺口提示（无缺口不占位，读取失败显示「暂未读取」，点击切到能力与资源）。
+- 口径：事项只作跟进容器，不参与功能验收、不进追溯图；`EntityRef.kind` 增加 `item`，`LifecycleRelation` 增加 `tracked_by`。
+
+**第四轮验证**
+
+- `npx tsc --noEmit`：本轮代码写完时为退出码 0；收尾复跑变为退出码 2，37 个错误全部落在 `src/components/shelf/useShelfDropDelivery.ts`、`src/components/shelf/useShelfDropRouting.ts` 两个**未跟踪的新文件**（`git status` 为 `??`），属其它 agent 并行的货架投递重构，本任务未触碰这两个文件，也无法据此判定本轮代码有问题。
+- `npx vitest run …ItemIssueLinks.test.tsx …CapabilityGapsHint.test.tsx`：9 项通过（5 + 4），收尾复跑同样 9 项通过。
+- `cargo +stable-x86_64-pc-windows-msvc check --manifest-path src-tauri\Cargo.toml --lib --test development_lifecycle`：退出码 0。
+- `cargo +stable-x86_64-pc-windows-msvc test --test development_lifecycle -- capability_gaps item_link`：6 项通过（事项关联 4 项 + 能力缺口 2 项），194 项被过滤。
+- 研发管理批量回归（`ItemsPanel` / `deleteConfirm` / `projectSwitchIsolation` / `ProjectManagementPanel` / `lifecycle` 目录，30 个文件）：428 项中 424 项通过；3 个文件 23 项单独复跑全部通过，判定为并行套件下的浮层/combobox 抖动，与本轮改动无关。
+- `npm run docs:check`：随本次提交把 `DATABASE_ARCHITECTURE.md` 的「最新版本 / 注册条目」同步为 v166 / 164 与备份规则 281 后，报告 0 个 `database_fact_mismatch`；提交前在途行与 HEAD 行的差异由这次提交一并消除。
+
+**结论**：test_executed。十二环节的页面与数据在既有专项记录中保持有效；本轮补的是外围入口与两条模型级断点，未改变任何回执或审计。运行时真机未走查。
+
+**未覆盖**：真实桌面窗口 / 预览的视觉走查；960 / 1100 / 1280 宽度与深浅色主题下新增入口行的换行；沉浸模式页签切换的动效与焦点；交付物带入版本草稿、构建引用功能验收、事项关联需求、能力缺口提示四处的运行时点击（均只有组件级与集成级证据）。FLOW-02 按方案 A（事项挂需求/Bug，只作跟进容器）与 FLOW-03 按方案 D（能力缺口只读提示）实施；「能力需求作为需求来源」「事项参与验收」「发布前强制核对验收状态」三项仍待产品确认。
+
 

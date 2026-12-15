@@ -1,4 +1,6 @@
+mod criterion;
 use super::{
+    artifact_tests::review,
     evidence::{self, Evidence},
     links,
 };
@@ -11,6 +13,7 @@ use crate::{
     db::Db,
     error::{AppError, AppResult},
 };
+use criterion::bound_criterion;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -24,6 +27,8 @@ pub struct CriterionResult {
     pub evidence_kind: String,
     pub evidence_id: String,
     pub note: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assertion_name: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,6 +38,10 @@ pub struct SavedCriterion {
     pub evidence_title: Option<String>,
     pub evidence_detail: Option<String>,
     pub evidence_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assertion_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<review::Artifact>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -43,6 +52,8 @@ pub struct AcceptanceInput {
     pub scope_version: String,
     pub code_snapshot: String,
     pub results: Vec<CriterionResult>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<review::Choice>,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -55,6 +66,8 @@ pub struct Review {
     pub actor: String,
     pub at: String,
     pub current: bool,
+    pub stale_reason: Option<String>,
+    pub artifact: Option<review::Artifact>,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -71,6 +84,9 @@ pub struct Quality {
     pub unavailable_sources: Vec<String>,
     pub history: Vec<Review>,
     pub read_only: bool,
+    pub requires_artifact: bool,
+    pub artifact_runs: Vec<review::Candidate>,
+    pub runs_truncated: bool,
 }
 
 struct Baseline {
@@ -81,6 +97,7 @@ struct Baseline {
     scope_version: String,
     head: Option<String>,
     archived: bool,
+    requires_artifact: bool,
 }
 fn baseline(conn: &Connection, root: &str, feature: &str) -> AppResult<Baseline> {
     let (_, status) = ensure_development_project(conn, root, false)?;
@@ -100,21 +117,60 @@ fn baseline(conn: &Connection, root: &str, feature: &str) -> AppResult<Baseline>
         criteria,
         head: versions.head,
         archived: archived || status != "active",
+        requires_artifact: versions.builds.contains(feature),
     })
 }
 
 pub fn read(db: &Db, root: &str, feature: &str) -> AppResult<Quality> {
     let mut quality = db.with_read(|conn| read_transaction(conn, root, feature))?;
     evidence::inspect(&mut quality.evidence)?;
+    let mut inspection = review::Inspection::default();
+    recheck_current(db, root, &mut quality, &mut inspection);
+    for run in &mut quality.artifact_runs {
+        match inspection.check(db, run) {
+            review::Status::Unavailable(reason) => run.unavailable_reason = Some(reason),
+            review::Status::Pending => run.verification_pending = true,
+            review::Status::Verified => {}
+        }
+    }
     Ok(quality)
+}
+
+pub(super) fn recheck_current(
+    db: &Db,
+    root: &str,
+    quality: &mut Quality,
+    inspection: &mut review::Inspection,
+) {
+    if let Some(latest) = quality.history.first_mut().filter(|r| r.current) {
+        if let Some(target) = &latest.artifact {
+            latest.stale_reason = match inspection.recheck(db, root, &quality.feature_id, target) {
+                review::Status::Verified => None,
+                review::Status::Unavailable(reason) => Some(reason),
+                review::Status::Pending => Some("制品尚未核验".into()),
+            };
+            latest.current = latest.stale_reason.is_none();
+        }
+    }
 }
 
 fn read_transaction(conn: &Connection, root: &str, feature: &str) -> AppResult<Quality> {
     let tx = conn.unchecked_transaction()?;
-    let base = baseline(&tx, root, feature)?;
-    let evidence = evidence::records(&tx, root, feature);
+    let mut result = read_in_conn(&tx, root, feature)?;
+    if result.requires_artifact {
+        result.artifact_runs = review::candidates(&tx, root, feature, None)?;
+        result.runs_truncated = result.artifact_runs.len() > 20;
+        result.artifact_runs.truncate(20);
+    }
+    tx.commit()?;
+    Ok(result)
+}
+
+pub(super) fn read_in_conn(conn: &Connection, root: &str, feature: &str) -> AppResult<Quality> {
+    let base = baseline(conn, root, feature)?;
+    let evidence = evidence::records(conn, root, feature);
     let mut truncated = evidence.truncated;
-    let mut stmt=tx.prepare("SELECT id,feature_revision,criteria_version,scope_version,code_snapshot,results_json,actor,created_at,observed_head
+    let mut stmt=conn.prepare("SELECT id,feature_revision,criteria_version,scope_version,code_snapshot,results_json,actor,created_at,observed_head
            FROM development_feature_reviews WHERE workspace_project_id=?1 AND feature_id=?2 ORDER BY created_at DESC,rowid DESC LIMIT 101")?;
     let mut cursor = stmt.query(params![root, feature])?;
     let mut history = Vec::new();
@@ -126,26 +182,35 @@ fn read_transaction(conn: &Connection, root: &str, feature: &str) -> AppResult<Q
         let feature_revision = r.get(1)?;
         let criteria_version: String = r.get(2)?;
         let code_snapshot: String = r.get(4)?;
-        let current = history.is_empty()
-            && feature_revision == base.revision
-            && criteria_version == base.criteria_version
-            && r.get::<_, String>(3)? == base.scope_version
-            && base.head.as_ref().is_none_or(|head| head == &code_snapshot)
-            && r.get::<_, Option<String>>(8)? == base.head;
+        let mut results: Vec<SavedCriterion> = serde_json::from_str(&r.get::<_, String>(5)?)?;
+        let artifact = results.first_mut().and_then(|row| row.artifact.take());
+        let stale_reason = if history.is_empty() {
+            review::reason(
+                feature_revision == base.revision,
+                criteria_version == base.criteria_version,
+                r.get::<_, String>(3)? == base.scope_version
+                    && r.get::<_, Option<String>>(8)? == base.head,
+                base.requires_artifact,
+                artifact.as_ref(),
+                Some(&code_snapshot),
+                base.head.as_deref(),
+            )
+        } else {
+            Some("已有更新的人工验收记录".into())
+        };
         history.push(Review {
             id: r.get(0)?,
             feature_revision,
             criteria_version,
             code_snapshot,
-            results: serde_json::from_str(&r.get::<_, String>(5)?)?,
+            results,
             actor: r.get(6)?,
             at: r.get(7)?,
-            current,
+            current: stale_reason.is_none(),
+            stale_reason,
+            artifact,
         });
     }
-    drop(cursor);
-    drop(stmt);
-    tx.commit()?;
     Ok(Quality {
         feature_id: feature.into(),
         title: base.title,
@@ -159,23 +224,45 @@ fn read_transaction(conn: &Connection, root: &str, feature: &str) -> AppResult<Q
         truncated,
         history,
         read_only: base.archived,
+        requires_artifact: base.requires_artifact,
+        artifact_runs: vec![],
+        runs_truncated: false,
     })
 }
 
 pub fn accept(db: &Db, root: &str, feature: &str, input: &AcceptanceInput) -> AppResult<String> {
     let actor = Actor::ui();
     let digest = links::request_digest(&(feature, input))?;
-    let sampled = read(db, root, feature)?;
+    let op = validate_text(&input.operation_id, "操作标识", 180, true)?;
+    let mut sampled = Vec::new();
+    if let Some(choice) = &input.artifact {
+        let (replay, candidate) = db.with_read(|conn| {
+            let tx = conn.unchecked_transaction()?;
+            if baseline(&tx, root, feature)?.archived {
+                return Err(AppError::Forbidden("归档功能只能查看验收历史".into()));
+            }
+            let replay =
+                links::operation_replay::<String>(&tx, &actor, root, &op, "accept", &digest)?;
+            let candidate = if replay.is_none() {
+                Some(review::selected(&tx, root, feature, choice)?)
+            } else {
+                None
+            };
+            tx.commit()?;
+            Ok((replay, candidate))
+        })?;
+        if let Some(id) = replay {
+            return Ok(id);
+        }
+        if let Some(run) = candidate {
+            run.verify(db, &mut Default::default())
+                .map_err(|e| AppError::Conflict(format!("验收依据不可核验，请刷新后重试。{e}")))?;
+        }
+    } else {
+        sampled = read(db, root, feature)?.evidence;
+    }
     db.with_transaction(|conn| {
-        accept_transaction(
-            conn,
-            root,
-            feature,
-            input,
-            &actor,
-            &digest,
-            &sampled.evidence,
-        )
+        accept_transaction(conn, root, feature, input, &actor, &digest, &sampled)
     })
 }
 
@@ -205,6 +292,17 @@ fn accept_transaction(
         ));
     }
     let code = validate_text(&input.code_snapshot, "代码或构建快照", 256, true)?;
+    let target = input
+        .artifact
+        .as_ref()
+        .map(|choice| review::selected(conn, root, feature, choice))
+        .transpose()?;
+    if target
+        .as_ref()
+        .is_some_and(|run| run.artifact.commit != code)
+    {
+        return Err(AppError::Conflict("验收提交与制品的完整提交不一致".into()));
+    }
     let criteria = b
         .criteria
         .lines()
@@ -216,7 +314,11 @@ fn accept_transaction(
             "请先定义验收标准，再逐项记录结论".into(),
         ));
     }
-    let live = evidence::records(conn, root, feature).items;
+    let live = if target.is_none() {
+        evidence::records(conn, root, feature).items
+    } else {
+        vec![]
+    };
     let mut saved = Vec::with_capacity(input.results.len());
     for (criterion, result) in criteria.iter().zip(&input.results) {
         if *criterion != result.criterion
@@ -228,6 +330,15 @@ fn accept_transaction(
             return Err(AppError::Validation("标准或验收结论不匹配".into()));
         }
         validate_text(&result.note, "验收说明", 3000, result.verdict != "pass")?;
+        if let Some(run) = &target {
+            saved.push(bound_criterion(run, result)?);
+            continue;
+        }
+        if result.assertion_name.is_some() || (b.requires_artifact && result.verdict == "pass") {
+            return Err(AppError::Validation(
+                "有构建关联的功能必须选择制品、测试执行和通过的断言".into(),
+            ));
+        }
         let has_ref = !result.evidence_id.is_empty() || !result.evidence_kind.is_empty();
         let matches = |e: &Evidence| e.kind == result.evidence_kind && e.id == result.evidence_id;
         let record = sampled.iter().find(|e| matches(e) && e.available);
@@ -242,7 +353,13 @@ fn accept_transaction(
             evidence_title: record.map(|e| e.title.clone()),
             evidence_detail: record.map(|e| e.detail.clone()),
             evidence_at: record.map(|e| e.at.clone()),
+            assertion_status: None,
+            artifact: None,
         });
+    }
+    // 保持 results_json 的数组契约。整次验收只选一个执行，共用的快照随第一项保存一次。
+    if let Some(run) = target {
+        saved[0].artifact = Some(run.artifact);
     }
     let id = new_id("review");
     conn.execute("INSERT INTO development_feature_reviews(id,workspace_project_id,feature_id,feature_revision,criteria_version,scope_version,code_snapshot,observed_head,results_json,actor,created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
@@ -252,19 +369,27 @@ fn accept_transaction(
 }
 
 #[tauri::command]
-pub fn development_lifecycle_quality(
+pub async fn development_lifecycle_quality<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
     db: State<'_, Arc<Db>>,
     workspace_project_id: String,
     feature_id: String,
 ) -> AppResult<Quality> {
-    read(&db, &workspace_project_id, &feature_id)
+    super::artifact_tests::desktop(window, db, move |db| {
+        read(db, &workspace_project_id, &feature_id)
+    })
+    .await
 }
 #[tauri::command]
-pub fn development_lifecycle_accept(
+pub async fn development_lifecycle_accept<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
     db: State<'_, Arc<Db>>,
     workspace_project_id: String,
     feature_id: String,
     input: AcceptanceInput,
 ) -> AppResult<String> {
-    accept(&db, &workspace_project_id, &feature_id, &input)
+    super::artifact_tests::desktop(window, db, move |db| {
+        accept(db, &workspace_project_id, &feature_id, &input)
+    })
+    .await
 }

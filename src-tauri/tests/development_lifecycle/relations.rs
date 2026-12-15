@@ -69,14 +69,24 @@ fn typed_relations_support_many_targets_and_both_directions_without_changing_ent
     .unwrap();
     assert_eq!(reverse.links.len(), 2);
     let detail = get_object(&db, &object("issue", "b1")).unwrap();
-    assert_eq!(
-        detail
+    let mut fixes = detail
+        .relations
+        .iter()
+        .filter(|l| l.relation == "fixed_by")
+        .map(|l| (l.r#ref.kind.as_str(), l.r#ref.id.as_str()))
+        .collect::<Vec<_>>();
+    fixes.sort_unstable();
+    assert_eq!(fixes, vec![("task", "t1"), ("task", "t2")]);
+    for id in ["t1", "t2"] {
+        let task = get_object(&db, &object("task", id)).unwrap();
+        let related_bug = task
             .relations
             .iter()
-            .filter(|l| l.relation == "fixed_by")
-            .count(),
-        2
-    );
+            .filter(|link| link.r#ref.kind == "issue" && link.r#ref.id == "b1")
+            .map(|link| link.relation.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(related_bug, vec!["reverse:fixed_by"]);
+    }
     assert_eq!(
         get_object(&db, &object("feature", "f1"))
             .unwrap()
@@ -359,6 +369,113 @@ fn bounded_graph_reads_real_direct_edges_and_marks_two_hop_paths_read_only() {
     let mut filtered = graph_input("issue", "i1", 2);
     filtered.type_filter = Some("requirement".into());
     assert_eq!(graph::graph(&db, &actor, &filtered).unwrap().nodes.len(), 1);
+}
+
+#[test]
+fn node_cap_only_counts_neighbors_in_the_graph_filter() {
+    let db = setup();
+    let actor = Actor::ui();
+    links::link(
+        &db,
+        &actor,
+        &link_input("i1", "feature", "f1", "implemented_by", "graph-filtered-cap"),
+    )
+    .unwrap();
+    let mut request = graph_input("issue", "i1", 1);
+    request.max_nodes = Some(1);
+    request.max_edges = Some(10);
+    request.type_filter = Some("requirement".into());
+    let filtered = graph::graph(&db, &actor, &request).unwrap();
+    assert_eq!(filtered.nodes.len(), 1);
+    assert!(filtered.edges.is_empty());
+    assert!(!filtered.coverage.truncated);
+
+    request.type_filter = None;
+    let bounded = graph::graph(&db, &actor, &request).unwrap();
+    assert_eq!(bounded.nodes.len(), 1);
+    assert!(bounded.edges.is_empty());
+    assert!(bounded.coverage.truncated);
+}
+
+#[test]
+fn exhausted_edge_cap_does_not_publish_an_unconnected_second_hop_node() {
+    let db = setup();
+    let actor = Actor::ui();
+    links::link(
+        &db,
+        &actor,
+        &link_input("i1", "feature", "f1", "implemented_by", "graph-edge-cap"),
+    )
+    .unwrap();
+    // The fixture's edge between t1 and f1 puts f1 first; its i1 edge sorts before the
+    // back-edge. Once the output budget is used, i1 must not be published.
+    let mut request = graph_input("task", "t1", 2);
+    request.max_edges = Some(1);
+    let bounded = graph::graph(&db, &actor, &request).unwrap();
+    let ids = bounded
+        .nodes
+        .iter()
+        .map(|node| node.r#ref.id.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(ids, vec!["f1", "t1"]);
+    assert_eq!(bounded.edges.len(), 1);
+    assert_eq!(bounded.edges[0].origin, "persisted");
+    assert!(bounded.coverage.truncated);
+}
+
+#[test]
+fn duplicate_graph_aliases_do_not_consume_the_result_budget() {
+    let db = setup();
+    let actor = Actor::ui();
+    // The issue-plan alias already has this ID in a different source table.
+    execute(
+        &db,
+        "INSERT INTO collab_plan_links(id,plan_id,target_kind,target_id,created_at)
+         VALUES ('ip','c1','task','t1','2026-12-05')",
+    );
+    let mut request = graph_input("collab_plan", "c1", 1);
+    request.max_edges = Some(2);
+    let page = graph::graph(&db, &actor, &request).unwrap();
+    assert!(!page.coverage.truncated);
+    let persisted_sources = page
+        .edges
+        .iter()
+        .map(|edge| {
+            let source = edge.source_ref.as_ref().unwrap();
+            (source.domain.as_str(), source.relation_id.as_str())
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        persisted_sources,
+        vec![("collab_issue_links", "ip"), ("collab_plan_links", "ip")]
+    );
+}
+
+#[test]
+fn filtered_graph_neighbors_do_not_hide_later_matches() {
+    let db = setup();
+    let actor = Actor::ui();
+    links::link(
+        &db,
+        &actor,
+        &link_input("i1", "feature", "f1", "implemented_by", "graph-filtered-prefix"),
+    )
+    .unwrap();
+    execute(
+        &db,
+        "INSERT INTO collab_issues(id,project_id,kind,title,description,status,created_at,updated_at)
+         VALUES ('i2','current','feature','second requirement','','open','2026-12-05','2026-12-05');
+         INSERT INTO collab_issue_links(id,issue_id,target_kind,target_id,relation,created_at)
+         VALUES ('zz-requirement','i1','issue','i2','related','2026-12-05')",
+    );
+    let mut request = graph_input("issue", "i1", 1);
+    request.type_filter = Some("requirement".into());
+    request.max_edges = Some(1);
+    let page = graph::graph(&db, &actor, &request).unwrap();
+    assert!(!page.coverage.truncated);
+    assert_eq!(page.nodes.len(), 2);
+    assert_eq!(page.edges.len(), 1);
+    assert_eq!(page.edges[0].to.id, "i2");
 }
 
 #[test]

@@ -99,7 +99,32 @@ pub fn target(
             }
             None
         }
-        _ => return Err(AppError::Validation("关联目标仅支持功能或任务".into())),
+        "item" => {
+            let row: Option<(String, String, String)> = conn
+                .query_row(
+                    "SELECT project_id,updated_at,status FROM workspace_items WHERE id=?1",
+                    [id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()?;
+            let (project_id, revision, status) =
+                row.ok_or_else(|| AppError::NotFound("开发事项不存在".into()))?;
+            if project_id != root {
+                return Err(AppError::Forbidden("开发事项不属于该项目".into()));
+            }
+            if write && status == "archived" {
+                return Err(AppError::Forbidden("归档事项只能读取".into()));
+            }
+            if expected.is_some_and(|value| value.as_str() != Some(revision.as_str())) {
+                return Err(AppError::Conflict("开发事项已改变，请刷新后重试".into()));
+            }
+            None
+        }
+        _ => {
+            return Err(AppError::Validation(
+                "关联目标仅支持功能、任务或开发事项".into(),
+            ))
+        }
     };
     Ok(EntityRef {
         workspace_project_id: root.into(),
@@ -114,6 +139,8 @@ pub fn relation(issue: &Issue, kind: &str, relation: &str) -> AppResult<()> {
         (false, "feature") => "implemented_by",
         (true, "task") => "fixed_by",
         (false, "task") => "handled_by",
+        // 事项只作跟进容器：需求与 Bug 用同一关系，避免再分叉出「修复事项」这类没有写侧支持的语义。
+        (_, "item") => "tracked_by",
         _ => "",
     };
     if relation != allowed {
