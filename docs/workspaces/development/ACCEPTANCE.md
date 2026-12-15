@@ -802,12 +802,13 @@ hex/rgba 硬编码颜色，也不得为 `html[data-theme|data-material|data-pres
 
 **第四轮验证**
 
-- `npx tsc --noEmit`：本轮代码写完时为退出码 0；收尾复跑变为退出码 2，37 个错误全部落在 `src/components/shelf/useShelfDropDelivery.ts`、`src/components/shelf/useShelfDropRouting.ts` 两个**未跟踪的新文件**（`git status` 为 `??`），属其它 agent 并行的货架投递重构，本任务未触碰这两个文件，也无法据此判定本轮代码有问题。
+- `npx tsc --noEmit`：本轮代码写完时为退出码 0；中途因并行改动（`useShelfDropDelivery.ts` 等两个未跟踪文件）变成 2；收尾复跑回到 **0**。提交快照（独立 worktree + `--incremental false`）同样为 0。
 - `npx vitest run …ItemIssueLinks.test.tsx …CapabilityGapsHint.test.tsx`：9 项通过（5 + 4），收尾复跑同样 9 项通过。
 - `cargo +stable-x86_64-pc-windows-msvc check --manifest-path src-tauri\Cargo.toml --lib --test development_lifecycle`：退出码 0。
-- `cargo +stable-x86_64-pc-windows-msvc test --test development_lifecycle -- capability_gaps item_link`：6 项通过（事项关联 4 项 + 能力缺口 2 项），194 项被过滤。
-- 研发管理批量回归（`ItemsPanel` / `deleteConfirm` / `projectSwitchIsolation` / `ProjectManagementPanel` / `lifecycle` 目录，30 个文件）：428 项中 424 项通过；3 个文件 23 项单独复跑全部通过，判定为并行套件下的浮层/combobox 抖动，与本轮改动无关。
-- `npm run docs:check`：随本次提交把 `DATABASE_ARCHITECTURE.md` 的「最新版本 / 注册条目」同步为 v166 / 164 与备份规则 281 后，报告 0 个 `database_fact_mismatch`；提交前在途行与 HEAD 行的差异由这次提交一并消除。
+- **后端全量**：`cargo test --test development_lifecycle`（独立 `CARGO_TARGET_DIR`，默认目录被运行中的 Dev 实例锁住）→ **198 通过 / 0 失败 / 2 ignored**，861s。
+- **前端全量两轮**：715 项（711 通过，4 失败）与 623 项（620 通过，3 失败）失败集合不同，涉及的 5 个文件单独复跑 47 / 30 项全绿；改用 `npm run test:stable`（`--maxWorkers=2`）后 623 项**全通过**，122s。判定为默认并发下 jsdom + 浮层用例的抖动，与业务代码无关，故新增稳定跑法脚本而不改默认行为。
+- **备份注册表层**：`cargo test --lib` 在本机无法启动（退出码 `0xC0000139`，lib 单测二进制的 DLL 入口缺失，历史环境问题），改为静态核对：新表在 `EXTENDED_TABLES` 与 `BACKUP_TABLES` 各 +1，`docs:check` 的 281 条与源码一致。
+- `npm run docs:check`：0 个 `database_fact_mismatch`。`arch:guard` 报告模式退出码 0，`styles-guard` 通过。
 
 **结论**：test_executed。十二环节的页面与数据在既有专项记录中保持有效；本轮补的是外围入口与两条模型级断点，未改变任何回执或审计。运行时真机未走查。
 

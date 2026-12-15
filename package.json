@@ -44,6 +44,7 @@
     "worktree:cleanup": "node scripts/worktree-guard.mjs cleanup",
     "test": "vitest run",
     "test:raw": "vitest run",
+    "test:stable": "vitest run --maxWorkers=2",
     "test:watch": "vitest",
     "test:scripts": "node --test --test-concurrency=1 scripts/build-guard.test.mjs scripts/agent-build-command.test.mjs scripts/dev-cargo-run.test.mjs scripts/agent-build-entrypoints.test.mjs scripts/worktree-guard.test.mjs scripts/dev-launch.test.mjs scripts/dev-slot.test.mjs scripts/taskdock-integration.test.mjs scripts/build-candidate.test.mjs scripts/docs-check.test.mjs scripts/architecture/architecture-guard.test.mjs scripts/architecture/size-guard.test.mjs scripts/close-metrics.test.mjs scripts/styles-guard.test.mjs",
     "integrate": "node scripts/taskdock-integration.mjs",

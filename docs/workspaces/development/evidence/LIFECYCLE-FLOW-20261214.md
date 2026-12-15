@@ -148,12 +148,18 @@
 | Rust 反向索引用例（第三轮） | `cargo +stable-x86_64-pc-windows-msvc test --test development_lifecycle build_reviews` | 5 项通过（189 项被过滤），耗时 9.26s |
 | SQL 语义复核（第三轮） | 用 Python `sqlite3 3.53.1` 直接执行 `build_reviews.rs` 里的 `SQL` 常量 | 单功能去重 1 条 / reviewCount=2、LIMIT 21 取回 21 行用于判截断、其他仓库命中 1 条、未登记编号 0 条 |
 | 类型检查（第三轮） | `npm run typecheck` | 退出码 0 |
-| 类型检查（第四轮） | `npx tsc --noEmit` | 本轮代码写完时退出码 0；收尾复跑退出码 2，37 个错误全部在 `src/components/shelf/useShelfDropDelivery.ts`、`src/components/shelf/useShelfDropRouting.ts`（git 状态 `??`，其它 agent 并行的货架投递重构），本任务未触碰这两个文件 |
+| 类型检查（第四轮） | `npx tsc --noEmit` | 本轮代码写完时退出码 0；中途复跑退出码 2，37 个错误全在 `src/components/shelf/useShelfDropDelivery.ts`、`useShelfDropRouting.ts`（并行改动，未跟踪）；收尾复跑回到 **退出码 0**，那两个文件已由对方补齐 |
+| 类型检查（提交快照） | 独立 worktree + `tsc --noEmit --incremental false` | 退出码 0；这是整条前端接线的类型自洽证据，比逐组件测试更硬 |
 | 事项关联与能力缺口组件（第四轮） | `npx vitest run src/workbench/creative/development/ItemIssueLinks.test.tsx src/workbench/creative/development/lifecycle/CapabilityGapsHint.test.tsx` | 9 项通过（5 + 4） |
 | Rust 编译（第四轮） | `cargo +stable-x86_64-pc-windows-msvc check --manifest-path src-tauri\Cargo.toml --lib --test development_lifecycle` | 退出码 0 |
 | Rust 事项关联与能力缺口（第四轮） | `cargo +stable-x86_64-pc-windows-msvc test --manifest-path src-tauri\Cargo.toml --test development_lifecycle -- capability_gaps item_link` | 6 项通过（194 项被过滤），耗时 12.18s |
 | 研发管理批量回归（第四轮） | `npx vitest run`（`ItemsPanel`、`deleteConfirm`、`projectSwitchIsolation`、`ProjectManagementPanel` 与 `lifecycle` 目录共 30 个文件） | 428 项中 424 项通过；`LifecycleFeatureDesign`、`LifecyclePlanFlow`、`LifecycleReleaseCandidates` 的 4 项失败单独复跑 23 项全通过，判定为并行套件下的浮层/combobox 抖动，与本轮改动无关（本轮未触碰这三处） |
 | 文档检查（第四轮） | `npm run docs:check` | 随提交把 `DATABASE_ARCHITECTURE.md` 的最新版本 / 注册条目 / 备份规则同步为 v166 / 164 / 281 后，0 个 `database_fact_mismatch`；提交前那 4 项分别是 HEAD 行滞后与未提交表的 HEAD-工作区差异 |
+| 后端全量（收尾） | `cargo +… test --test development_lifecycle`（独立 `CARGO_TARGET_DIR`） | **198 通过 / 0 失败 / 2 ignored**，耗时 861s。默认 `target` 被运行中的 Dev 实例锁住 `task-dock.exe`，只能换独立目录 |
+| 前端全量 ×2（收尾） | `vitest run creative/development + projectManagement` | 第一轮 715 项：711 通过、4 失败（Delivery×2、FeatureDesign、GraphBranches）；第二轮 623 项：620 通过、3 失败（TaskExecution、FeatureDesign、PlanFlow）。**两轮失败集合不同**，5 个文件单跑 47+30 项全绿 |
+| 前端稳定跑法（收尾） | `npm run test:stable`（= `vitest run --maxWorkers=2`） | 50 个文件、**623 项全通过**，耗时 122s。默认并发下 jsdom + 浮层用例会因 CPU 抢占抖动，降并发即消失；据此新增该脚本，默认 `npm test` 行为不变 |
+| 真实库验收（收尾） | 真实 `task-dock.db` 副本 → 应用 v166 | v165 → v166，表 281 → 282，外键违规 0、`integrity_check=ok`；再造 1 需求 + 1 事项 + 1 关系，正向查回 1 行、反向取到事项标题，`relation='fixes'` 被 CHECK 拒绝 |
+| 真实库数据现状（收尾） | 同上 | `collab_issues=0`、`development_feature_reviews=0`、`development_releases=0`、`project_capability_requirements=0`、`project_deliverables=0`。四个断点在本机是纯空态，界面效果需要先造数据 |
 
 新增用例：
 
