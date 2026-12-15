@@ -24,6 +24,11 @@
 //! 绝不把没保存成功的任务伪装成已完成，也不把撤销失败说成已恢复。
 //! 重复任务完成后后端只推进期次（任务仍 pending）：此时不隐藏、不给「撤销」，
 //! 而是提示下一期并展示刷新后的新期次——第二次 toggle 会继续推进，不能当作撤销。
+//!
+//! 2026-12-15 第一批：分段扩为 7 段（可横向滚动），待办/今日/逾期/今日完成计数来自
+//! `useTasksStore.stats` 并作为徽标；「今日完成」用 completed_today 轻量范围（动态取数 +
+//! 本地自然日过滤，触顶标截断）。底部快速添加先走 `parseQuickAdd`：仅识别到截止/重复/
+//! 提前提醒时进入预览确认；快速提醒走 `useQuickReminderForm` 的面板内联视图。
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Bell, BellRing, BookmarkCheck, Check, CheckCircle2, ChevronRight, FolderGit2, ListTodo, Plus } from "lucide-react";
