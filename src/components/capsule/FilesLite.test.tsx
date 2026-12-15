@@ -5,7 +5,7 @@
 //! 首页收藏/最近 + 位置与驱动器入口；目录浏览/分页/错误态/切换目录竞态；
 //! 只做只读命令，不写文件工作区 store/设置。
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   FsDirListing,
@@ -21,6 +21,8 @@ const fsPlaces = vi.fn();
 const fsOpen = vi.fn();
 const fsReveal = vi.fn();
 const fsKnownFoldersList = vi.fn();
+const fsOpenTerminal = vi.fn();
+const fsShowProperties = vi.fn();
 
 vi.mock("../../lib/clipboard", () => ({ copyText: (text: string) => copyText(text) }));
 vi.mock("../../lib/workbenchNav", () => ({
@@ -36,6 +38,8 @@ vi.mock("../../lib/bridge", async (importOriginal) => {
     fsOpen: (...a: unknown[]) => fsOpen(...a),
     fsReveal: (...a: unknown[]) => fsReveal(...a),
     fsKnownFoldersList: (...a: unknown[]) => fsKnownFoldersList(...a),
+    fsOpenTerminal: (...a: unknown[]) => fsOpenTerminal(...a),
+    fsShowProperties: (...a: unknown[]) => fsShowProperties(...a),
   };
 });
 
@@ -106,6 +110,8 @@ beforeEach(() => {
   fsOpen.mockReset();
   fsReveal.mockReset();
   fsKnownFoldersList.mockReset().mockResolvedValue([]);
+  fsOpenTerminal.mockReset().mockResolvedValue(undefined);
+  fsShowProperties.mockReset().mockResolvedValue(undefined);
   vi.mocked(openWorkbench).mockClear();
   fsPlaces.mockResolvedValue([]);
   fsListDir.mockResolvedValue(listing("D:\\", []));
@@ -568,5 +574,123 @@ describe("FilesLite 目录工具栏", () => {
     await screen.findByText("inner.txt");
     const filter = screen.getByLabelText("筛选当前目录条目") as HTMLInputElement;
     expect(filter.value).toBe("");
+  });
+});
+
+describe("FilesLite 上一级导航", () => {
+  it("目录头部提供上一级：进入父目录后仍可返回原目录", async () => {
+    useFilesWorkspaceStore.setState({ pinnedDirs: [WORK], recentDirs: [] });
+    fsListDir.mockResolvedValueOnce(listing(WORK, [entry("sub", "dir")]));
+    render(<FilesLite />);
+    fireEvent.click(screen.getByRole("button", { name: "进入「TaskDock」" }));
+    await screen.findByText("sub");
+
+    const up = screen.getByRole("button", { name: "返回上一级目录" });
+    expect(up).toHaveProperty("disabled", false);
+    fsListDir.mockResolvedValueOnce(listing("D:\\Work", [entry("TaskDock", "dir")]));
+    fireEvent.click(up);
+    await waitFor(() => expect(fsListDir).toHaveBeenLastCalledWith("D:\\Work", false, 0));
+    await screen.findByRole("button", { name: "进入「TaskDock」" });
+
+    // 返回栈保留原子目录
+    fsListDir.mockResolvedValueOnce(listing(WORK, [entry("sub", "dir")]));
+    fireEvent.click(screen.getByRole("button", { name: "返回上一层" }));
+    await waitFor(() => expect(fsListDir).toHaveBeenLastCalledWith(WORK, false, 0));
+    await screen.findByText("sub");
+  });
+
+  it("盘符根目录没有父目录，上一级按钮禁用", async () => {
+    fsPlaces.mockResolvedValueOnce([place("本地磁盘 (C:)", "C:\\")]);
+    fsListDir.mockResolvedValueOnce(listing("C:\\", [entry("Users", "dir")]));
+    render(<FilesLite />);
+    fireEvent.click(screen.getByRole("button", { name: "打开位置与驱动器" }));
+    await screen.findByText("本地磁盘 (C:)");
+    fireEvent.click(screen.getByRole("button", { name: "进入位置「本地磁盘 (C:)」" }));
+    await screen.findByText("Users");
+    expect(screen.getByRole("button", { name: "返回上一级目录" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+  });
+});
+
+describe("FilesLite 行下操作条", () => {
+  it("目录条目「更多」展开复制路径/复制文件名/在终端中打开/属性，并可再次点击收起", async () => {
+    useFilesWorkspaceStore.setState({ pinnedDirs: [WORK], recentDirs: [] });
+    fsListDir.mockResolvedValueOnce(
+      listing(WORK, [entry("a.txt"), entry("sub", "dir")]),
+    );
+    render(<FilesLite />);
+    fireEvent.click(screen.getByRole("button", { name: "进入「TaskDock」" }));
+    await screen.findByText("a.txt");
+
+    const more = screen.getByRole("button", { name: "「a.txt」的更多操作" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("group", { name: "「a.txt」的操作" })).toBeNull();
+    fireEvent.click(more);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("group", { name: "「a.txt」的操作" })).toBeTruthy();
+
+    // 同时只展开一条：点另一个条目的「更多」会切换过去
+    fireEvent.click(screen.getByRole("button", { name: "「sub」的更多操作" }));
+    expect(screen.queryByRole("group", { name: "「a.txt」的操作" })).toBeNull();
+    expect(screen.getByRole("group", { name: "「sub」的操作" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "「a.txt」的更多操作" }));
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByRole("group", { name: "「a.txt」的操作" })).getByRole("button", {
+          name: "复制路径",
+        }),
+      );
+    });
+    await waitFor(() => expect(copyText).toHaveBeenLastCalledWith(`${WORK}\\a.txt`));
+    expect(screen.queryByRole("group", { name: "「a.txt」的操作" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "「a.txt」的更多操作" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "复制文件名" }));
+    });
+    await waitFor(() => expect(copyText).toHaveBeenLastCalledWith("a.txt"));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("已复制文件名"));
+
+    fireEvent.click(screen.getByRole("button", { name: "「a.txt」的更多操作" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "在终端中打开" }));
+    });
+    await waitFor(() => expect(fsOpenTerminal).toHaveBeenCalledWith(`${WORK}\\a.txt`));
+
+    fireEvent.click(screen.getByRole("button", { name: "「a.txt」的更多操作" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "属性" }));
+    });
+    await waitFor(() => expect(fsShowProperties).toHaveBeenCalledWith(`${WORK}\\a.txt`));
+  });
+
+  it("终端/属性失败只给内联提示，不伪装成功", async () => {
+    useFilesWorkspaceStore.setState({ pinnedDirs: [WORK], recentDirs: [] });
+    fsListDir.mockResolvedValueOnce(listing(WORK, [entry("a.txt")]));
+    fsOpenTerminal.mockRejectedValueOnce(new Error("no terminal"));
+    fsShowProperties.mockRejectedValueOnce(new Error("shell failed"));
+    render(<FilesLite />);
+    fireEvent.click(screen.getByRole("button", { name: "进入「TaskDock」" }));
+    await screen.findByText("a.txt");
+
+    fireEvent.click(screen.getByRole("button", { name: "「a.txt」的更多操作" }));
+    fireEvent.click(screen.getByRole("button", { name: "在终端中打开" }));
+    await screen.findByText("无法打开终端，请重试");
+
+    fireEvent.click(screen.getByRole("button", { name: "「a.txt」的更多操作" }));
+    fireEvent.click(screen.getByRole("button", { name: "属性" }));
+    await screen.findByText("无法打开属性，请重试");
+  });
+
+  it("首页收藏/最近目录同样可展开操作条（复制文件名/终端/属性）", async () => {
+    useFilesWorkspaceStore.setState({ pinnedDirs: [WORK], recentDirs: [] });
+    render(<FilesLite />);
+    fireEvent.click(screen.getByRole("button", { name: "「TaskDock」的更多操作" }));
+    expect(screen.getByRole("group", { name: "「TaskDock」的操作" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "在终端中打开" }));
+    await waitFor(() => expect(fsOpenTerminal).toHaveBeenCalledWith(WORK));
   });
 });

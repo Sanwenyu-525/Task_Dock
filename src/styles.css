@@ -9710,6 +9710,11 @@ code {
   --cap-text-1: var(--text-primary);
   --cap-text-2: var(--text-secondary);
   --cap-text-3: var(--text-tertiary);
+  /* 文件面板目录卡片：浅色面板上比面板底更深一档，配合 1px 描边与轻影从背景中分离 */
+  --cap-fs-card: color-mix(in srgb, var(--c-ink) 5%, var(--c-paper));
+  --cap-fs-card-hover: color-mix(in srgb, var(--c-ink) 8%, var(--c-paper));
+  --cap-fs-card-ring: color-mix(in srgb, var(--c-ink) 14%, transparent);
+  --cap-fs-card-shadow: 0 1px 2px -1px color-mix(in srgb, var(--c-ink) 18%, transparent);
   --cap-divider: color-mix(in srgb, var(--c-ink) 8%, transparent);
   --cap-track: color-mix(in srgb, var(--c-ink) 9%, transparent);
   --cap-accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
@@ -9797,6 +9802,10 @@ code {
   --cap-track: color-mix(in srgb, var(--c-paper) 12%, transparent);
   --cap-accent-soft: color-mix(in srgb, var(--accent) 20%, transparent);
   --cap-shadow-soft: 0 1px 2px -1px rgba(0, 0, 0, 0.45);
+  --cap-fs-card: color-mix(in srgb, var(--c-paper) 7%, transparent);
+  --cap-fs-card-hover: color-mix(in srgb, var(--c-paper) 11%, transparent);
+  --cap-fs-card-ring: color-mix(in srgb, var(--c-paper) 16%, transparent);
+  --cap-fs-card-shadow: 0 1px 2px -1px color-mix(in srgb, var(--c-night) 55%, transparent);
 }
 
 /* 主界面容器：停靠期整块隐藏（保留挂载以维持视图状态） */
@@ -13257,10 +13266,88 @@ code {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 条目图标统一走 `AppIcon`（与应用磁贴同一实现）：这里只约束尺寸与对齐。
-   原先的「首字母圆点」已删除——网址/文件夹/文件现在有分区，条目用主窗口同一套
-   图标回退（色相方块 + 首字母），不再由胶囊另画一个 dot。 */
+/* 条目图标统一走 `AppIcon`（与应用磁贴同一实现）：这里只约束尺寸与对齐。 */
 .cap-recent-chip .app-icon { flex: 0 0 auto; }
+
+/* 网址 / 目录 / 文件分区（2026-12-15 精修）：上方发丝线与「运行中」分开，
+   标题带类型图标与计数，条目走两列等宽网格；图标是语义图形（Globe / Folder /
+   FileText）配稳定色相浅底，不再用首字母圆点，也不随名称长短错位。 */
+.cap-aux {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin-top: var(--space-3);
+  padding-top: var(--space-2-5);
+  box-shadow: inset 0 1px 0 var(--cap-hairline);
+}
+.cap-aux-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--cap-text-2);
+}
+.cap-aux-head-icon { flex: 0 0 auto; color: var(--cap-text-3); }
+.cap-aux-title {
+  font-size: var(--cap-font-meta);
+  font-weight: 650;
+  line-height: 1.2;
+}
+.cap-aux-count {
+  margin-left: auto;
+  font-size: var(--cap-font-num);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--cap-text-3);
+}
+.cap-aux-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+.cap-aux-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  height: var(--cap-control-h-sm);
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border: 0;
+  border-radius: var(--cap-radius-control);
+  background: var(--cap-card-face);
+  box-shadow: var(--cap-card-shadow);
+  color: var(--cap-text-1);
+  font-size: var(--cap-font-meta);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.cap-aux-chip:hover { background: var(--cap-card-face-hover); }
+.cap-aux-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-aux-chip:disabled { opacity: 0.6; cursor: default; }
+.cap-aux-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-xs);
+  color: hsl(var(--aux-hue, 250) 58% 38%);
+  background: hsl(var(--aux-hue, 250) 65% 50% / 0.14);
+}
+:root[data-theme="dark"] .cap-aux-icon {
+  color: hsl(var(--aux-hue, 250) 72% 74%);
+  background: hsl(var(--aux-hue, 250) 65% 60% / 0.2);
+}
+.cap-aux-chip .cap-recent-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.2;
+}
 
 /* 胶囊面板控件键盘焦点统一：`--focus-ring` 引用 `--surface-base`，在预设主题下
    会解析成渐变（<image>），整条 box-shadow 声明失效。这里用实色 outline 统一
@@ -13643,10 +13730,39 @@ code {
 
 
 /* ── 胶囊 · 文件：位置/目录浏览（2026-12-15）────────────────────── */
+/* 目录卡片：每条目录/位置/文件是一张独立卡片（底色比面板深一档 + 1px 描边 + 轻影），
+   不再用「透明行 + 底部发丝线」——浅色面板上那样和背景分不开。 */
+.cap-list.cap-fs-list {
+  gap: var(--space-1-5);
+  padding: 2px 4px 4px;
+  mask-image: none;
+}
+.cap-fs-item {
+  flex: 0 0 auto;
+  border-radius: var(--cap-radius-control);
+  background: var(--cap-fs-card);
+  box-shadow: 0 0 0 1px var(--cap-fs-card-ring), var(--cap-fs-card-shadow);
+  overflow: hidden;
+  transition: background 0.12s ease, box-shadow 0.12s ease;
+}
+.cap-fs-item:hover { background: var(--cap-fs-card-hover); }
+.cap-fs-item.is-open {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent), var(--cap-fs-card-shadow);
+}
+.cap-fs-item.is-disabled { opacity: 0.58; }
+.cap-fs-item.is-disabled:hover { background: var(--cap-fs-card); }
 .cap-fs-entry { cursor: default; }
 .cap-fs-entry:hover { background: var(--wing-hover); }
+.cap-fs-item > .cap-fs-entry { background: transparent; }
+.cap-fs-item > .cap-fs-entry:hover { background: transparent; }
 .cap-fs-entry.is-disabled { opacity: 0.58; }
 .cap-fs-entry.is-disabled:hover { background: transparent; }
+/* 主文/副文/分区标题/底栏在玻璃面板上提高一档对比，避免小字发灰看不清 */
+.cap-fs-entry .cap-file-name { font-weight: 600; color: var(--cap-text-1); }
+.cap-fs-entry .cap-file-path { color: var(--cap-text-2); }
+.cap-fs-sub { color: var(--cap-text-2); }
+.cap-fs-list .cap-file-section { color: var(--cap-text-2); font-weight: 600; }
+.cap-fs-foot .cap-foot-note { color: var(--cap-text-2); }
 .cap-fs-main {
   flex: 1 1 auto;
   min-width: 0;
@@ -13674,7 +13790,7 @@ code {
   flex: 0 0 auto;
   background: transparent;
   box-shadow: none;
-  color: var(--cap-text-3);
+  color: var(--cap-text-2);
 }
 .cap-fs-trail.cap-mini:hover:not(:disabled) {
   background: var(--cap-accent-soft);
@@ -13685,7 +13801,7 @@ code {
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  color: var(--text-tertiary);
+  color: var(--cap-text-2);
 }
 .cap-fs-chevron-icon { transform: rotate(180deg); }
 .cap-fs-tone { color: var(--fs-tone, var(--text-secondary)); }
@@ -13700,7 +13816,7 @@ code {
   border-radius: var(--radius-pill);
   background: var(--cap-chip-face);
   box-shadow: 0 0 0 1px var(--cap-field-border);
-  color: var(--cap-text-2);
+  color: var(--cap-text-1);
   font: inherit;
   font-size: var(--cap-font-meta);
   font-weight: 600;
@@ -13714,14 +13830,34 @@ code {
 .cap-fs-more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cap-fs-pinned { color: var(--accent); }
 
-/* 首页快速访问：桌面 / 下载 / 文档 / 图片（系统目录，读不到自动隐藏） */
+/* 行下内联操作条（复制路径 / 复制文件名 / 在终端中打开 / 属性）：
+   挂在当前卡片内、等宽 2 列；不新增浮层菜单，也不把 4 个动作挤进 340px 行尾。 */
+.cap-fs-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  box-shadow: inset 0 1px 0 var(--cap-hairline);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+.cap-fs-actions .cap-mini {
+  justify-content: center;
+  min-width: 0;
+  height: var(--cap-control-h-sm);
+  padding: 0 var(--space-1-5);
+  white-space: nowrap;
+}
+
+/* 首页快速访问：桌面 / 下载 / 文档 / 图片（系统目录，读不到自动隐藏）
+   横向滚动容器会裁掉 1px 外描边：留 2px 内衬并用负外边距抵消，保证 chip 轮廓完整。 */
 .cap-fs-quick {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: var(--space-1-5);
   min-width: 0;
-  margin-bottom: var(--space-2);
+  padding: 2px;
+  margin: -2px -2px calc(var(--space-2) - 2px);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -13735,9 +13871,9 @@ code {
   padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--cap-chip-face);
-  box-shadow: 0 0 0 1px var(--cap-field-border);
-  color: var(--cap-text-2);
+  background: var(--cap-fs-card);
+  box-shadow: 0 0 0 1px var(--cap-fs-card-ring);
+  color: var(--cap-text-1);
   font: inherit;
   font-size: var(--cap-font-meta);
   font-weight: 600;
@@ -13791,9 +13927,9 @@ code {
   padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--cap-chip-face);
-  box-shadow: 0 0 0 1px var(--cap-field-border);
-  color: var(--cap-text-2);
+  background: var(--cap-fs-card);
+  box-shadow: 0 0 0 1px var(--cap-fs-card-ring);
+  color: var(--cap-text-1);
   font: inherit;
   font-size: var(--cap-font-meta);
   font-weight: 600;
@@ -13801,7 +13937,7 @@ code {
   white-space: nowrap;
   transition: background 0.12s ease, color 0.12s ease;
 }
-.cap-fs-tool:hover { background: var(--cap-chip-face-hover); color: var(--cap-text-1); }
+.cap-fs-tool:hover { background: var(--cap-fs-card-hover); color: var(--cap-text-1); }
 .cap-fs-tool.is-icon { width: var(--cap-control-h-sm); padding: 0; }
 .cap-fs-tool[aria-pressed="true"] {
   background: var(--cap-accent-soft);

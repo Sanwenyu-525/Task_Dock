@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fsListDir, fsPlaces, type FsEntry, type FsPlace } from "../../lib/bridge";
 import { errorMessage } from "../../lib/errors";
+import { parentOf } from "../../lib/filesWorkspace/pathUtils";
 
 export type FilesView =
   | { kind: "home" }
@@ -128,6 +129,17 @@ export function useFilesExplorer(showHidden = false) {
     setStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
   }, []);
 
+  /** 进入父目录（盘符/共享根没有父目录时不可用）；压栈，返回仍能回到原子目录。 */
+  const up = useCallback(() => {
+    setStack((prev) => {
+      const current = prev[prev.length - 1];
+      if (current.kind !== "dir") return prev;
+      const parent = parentOf(current.path);
+      if (!parent || parent === current.path) return prev;
+      return [...prev, { kind: "dir", path: parent }];
+    });
+  }, []);
+
   const refresh = useCallback(() => {
     setReloadToken((n) => n + 1);
   }, []);
@@ -160,6 +172,7 @@ export function useFilesExplorer(showHidden = false) {
   return {
     view,
     canGoBack: stack.length > 1,
+    canGoUp: view.kind === "dir" && parentOf(view.path) !== null,
     entries,
     loading,
     loadingMore,
@@ -172,6 +185,7 @@ export function useFilesExplorer(showHidden = false) {
     enterDir,
     openPlaces,
     back,
+    up,
     refresh,
     loadMore,
   };

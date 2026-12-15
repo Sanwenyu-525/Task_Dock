@@ -7,31 +7,44 @@
 //! - 位置与驱动器：按需 `fs_places` 列出真实可访问位置；常用位置/磁盘分区展示，
 //!   可用卷显示「可用/总量」与容量条，不可用卷按真实状态禁用。
 //! - 目录：`fs_list_dir` 分页浏览，目录优先；工具栏支持本地筛选、排序切换（名称/时间/大小）、
-//!   显示隐藏文件；点目录进入、点文件默认应用打开；行尾在资源管理器中打开；
+//!   显示隐藏文件；头部返回/上一级/刷新；点目录进入、点文件默认应用打开；行尾在资源管理器中打开；
+//!   行尾「更多」展开行下内联操作条（复制路径 / 复制文件名 / 在终端中打开 / 属性）；
 //!   底栏复制当前路径/进入完整文件工作区。
 //!
 //! 边界：
 //! - 只读：不拖拽、不重命名/删除/新建，不写文件工作区 store/设置（胶囊主窗口
 //!   store 未 hydrate，写回会覆盖工作台现场），不订阅 fs-dir-changed / 不轮询；
+//!   「更多」里的终端/属性只调系统集成命令，不改动文件内容；
 //! - 分页只用后端 `nextOffset`；切换目录/返回/刷新/隐藏文件开关以请求序号丢弃迟到响应；
-//! - 打开/显示/复制失败都用内联提示，不声称已成功；目录读取失败不伪装成空目录；
+//! - 打开/显示/复制/终端/属性失败都用内联提示，不声称已成功；目录读取失败不伪装成空目录；
 //! - 目录内筛选只针对已载入条目，还有下一页时页脚明示「匹配 / 已载入」，不冒充全目录结果。
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
+  ArrowUp,
   ArrowUpRight,
   ChevronLeft,
   Copy,
   ExternalLink,
+  FileText,
   Folder,
   FolderOpen,
   HardDrive,
+  Info,
+  MoreVertical,
   RefreshCw,
   SearchX,
+  SquareTerminal,
 } from "lucide-react";
 import Spinner from "../ui/Spinner";
 import { copyText } from "../../lib/clipboard";
-import { fsOpen, fsReveal, type FsPlace } from "../../lib/bridge";
+import {
+  fsOpen,
+  fsOpenTerminal,
+  fsReveal,
+  fsShowProperties,
+  type FsPlace,
+} from "../../lib/bridge";
 import { useLocale } from "../../hooks/useLocale";
 import { formatBytes } from "../../lib/format";
 import { collectCapsuleDirs } from "../../lib/filesWorkspace/capsuleDirs";
@@ -89,6 +102,8 @@ export default function FilesLite() {
 
   const [notice, setNotice] = useState<string | null>(null);
   const [busyPath, setBusyPath] = useState<string | null>(null);
+  // 当前展开行下操作条的条目键（同时只展开一条；切换视图时收起）。
+  const [openActionsKey, setOpenActionsKey] = useState<string | null>(null);
   const noticeTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -102,6 +117,7 @@ export default function FilesLite() {
   useEffect(() => {
     setNotice(null);
     setBusyPath(null);
+    setOpenActionsKey(null);
   }, [view]);
 
   // 切换目录（或离开目录）时清空筛选，避免带着上一个目录的关键词进入新目录。
@@ -120,6 +136,15 @@ export default function FilesLite() {
     (path: string) => {
       void copyText(path).then((ok) => {
         flash(ok ? t("capsule.files.copied") : t("capsule.files.copyFailed"));
+      });
+    },
+    [flash, t],
+  );
+
+  const copyName = useCallback(
+    (name: string) => {
+      void copyText(name).then((ok) => {
+        flash(ok ? t("capsule.files.copiedName") : t("capsule.files.copyFailed"));
       });
     },
     [flash, t],
@@ -160,6 +185,132 @@ export default function FilesLite() {
     [busyPath, flash, t],
   );
 
+  const openTerminalAt = useCallback(
+    async (path: string) => {
+      if (busyPath) return;
+      setBusyPath(path);
+      try {
+        await fsOpenTerminal(path);
+      } catch {
+        flash(t("capsule.files.terminalFailed"));
+      } finally {
+        setBusyPath(null);
+      }
+    },
+    [busyPath, flash, t],
+  );
+
+  const showPropertiesAt = useCallback(
+    async (path: string) => {
+      if (busyPath) return;
+      setBusyPath(path);
+      try {
+        await fsShowProperties(path);
+      } catch {
+        flash(t("capsule.files.propertiesFailed"));
+      } finally {
+        setBusyPath(null);
+      }
+    },
+    [busyPath, flash, t],
+  );
+
+  const toggleActions = useCallback((key: string) => {
+    setOpenActionsKey((current) => (current === key ? null : key));
+  }, []);
+
+  /** 行下内联操作条（与剪贴板面板同一形态）：不新增浮层菜单，也不把动作挤进行尾。 */
+  const renderEntryActions = (
+    actionsKey: string,
+    actionsId: string,
+    fullPath: string,
+    name: string,
+  ) => {
+    if (openActionsKey !== actionsKey) return null;
+    const busy = busyPath === fullPath;
+    return (
+      <div
+        className="cap-fs-actions"
+        id={actionsId}
+        role="group"
+        aria-label={t("capsule.files.actionsAria", { name })}
+      >
+        <button
+          type="button"
+          className="cap-mini"
+          disabled={busy}
+          onClick={() => {
+            setOpenActionsKey(null);
+            copyPath(fullPath);
+          }}
+        >
+          <Copy size={12} strokeWidth={1.9} aria-hidden="true" />
+          {t("capsule.files.copyPath")}
+        </button>
+        <button
+          type="button"
+          className="cap-mini"
+          disabled={busy}
+          onClick={() => {
+            setOpenActionsKey(null);
+            copyName(name);
+          }}
+        >
+          <FileText size={12} strokeWidth={1.9} aria-hidden="true" />
+          {t("capsule.files.copyName")}
+        </button>
+        <button
+          type="button"
+          className="cap-mini"
+          disabled={busy}
+          onClick={() => {
+            setOpenActionsKey(null);
+            void openTerminalAt(fullPath);
+          }}
+        >
+          <SquareTerminal size={12} strokeWidth={1.9} aria-hidden="true" />
+          {t("capsule.files.openTerminal")}
+        </button>
+        <button
+          type="button"
+          className="cap-mini"
+          disabled={busy}
+          onClick={() => {
+            setOpenActionsKey(null);
+            void showPropertiesAt(fullPath);
+          }}
+        >
+          <Info size={12} strokeWidth={1.9} aria-hidden="true" />
+          {t("capsule.files.properties")}
+        </button>
+      </div>
+    );
+  };
+
+  const renderMoreButton = (
+    actionsKey: string,
+    actionsId: string,
+    name: string,
+    fullPath: string,
+  ) => {
+    const open = openActionsKey === actionsKey;
+    return (
+      <button
+        type="button"
+        className={`cap-mini is-icon cap-fs-trail${open ? " is-open" : ""}`}
+        aria-label={t("capsule.files.moreAria", { name })}
+        aria-expanded={open}
+        aria-controls={actionsId}
+        data-tip={t("capsule.files.moreTip")}
+        data-tip-placement="left"
+        disabled={busyPath === fullPath}
+        onClick={() => toggleActions(actionsKey)}
+      >
+        <MoreVertical size={13} strokeWidth={2.2} aria-hidden="true" />
+      </button>
+    );
+  };
+
   const cycleSort = useCallback(() => {
     setSortField((cur) => {
       const index = FILES_SORT_ORDER.indexOf(cur);
@@ -196,39 +347,47 @@ export default function FilesLite() {
   const volumePlaces = explorer.places.filter((place) => place.entryKind !== "folder");
   const splitPlaceSections = folderPlaces.length > 0 && volumePlaces.length > 0;
 
-  const renderHomeRow = (path: string, isPinned: boolean) => {
+  const renderHomeRow = (path: string, isPinned: boolean, idSuffix: string) => {
     const name = basename(path) || path;
     const parent = parentOf(path);
+    const actionsKey = `home:${path}`;
+    const actionsId = `fs-actions-home-${idSuffix}`;
+    const open = openActionsKey === actionsKey;
     return (
-      <div className="cap-file-row cap-fs-entry" key={path}>
-        <button
-          type="button"
-          className="cap-fs-main"
-          title={path}
-          aria-label={t("capsule.files.enterAria", { name })}
-          onClick={() => explorer.enterDir(path)}
-        >
-          <span
-            className={`cap-file-icon${isPinned ? " cap-fs-pinned" : ""}`}
-            aria-hidden="true"
+      <div className={`cap-fs-item${open ? " is-open" : ""}`} key={path}>
+        <div className="cap-file-row cap-fs-entry">
+          <button
+            type="button"
+            className="cap-fs-main"
+            title={path}
+            aria-label={t("capsule.files.enterAria", { name })}
+            onClick={() => explorer.enterDir(path)}
           >
-            <Folder size={15} strokeWidth={1.8} />
-          </span>
-          <span className="cap-file-text">
-            <span className="cap-file-name">{name}</span>
-            <span className="cap-file-path">{parent ?? path}</span>
-          </span>
-        </button>
-        <button
-          type="button"
-          className="cap-mini is-icon cap-fs-trail"
-          aria-label={t("capsule.files.copyAria", { name })}
-          data-tip={t("capsule.files.copyPath")}
-          data-tip-placement="left"
-          onClick={() => copyPath(path)}
-        >
-          <Copy size={13} strokeWidth={1.9} aria-hidden="true" />
-        </button>
+            <span
+              className={`cap-file-icon${isPinned ? " cap-fs-pinned" : ""}`}
+              aria-hidden="true"
+            >
+              <Folder size={15} strokeWidth={1.8} />
+            </span>
+            <span className="cap-file-text">
+              <span className="cap-file-name">{name}</span>
+              <span className="cap-file-path">{parent ?? path}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="cap-mini is-icon cap-fs-trail"
+            aria-label={t("capsule.files.copyAria", { name })}
+            data-tip={t("capsule.files.copyPath")}
+            data-tip-placement="left"
+            disabled={busyPath === path}
+            onClick={() => copyPath(path)}
+          >
+            <Copy size={13} strokeWidth={1.9} aria-hidden="true" />
+          </button>
+          {renderMoreButton(actionsKey, actionsId, name, path)}
+        </div>
+        {renderEntryActions(actionsKey, actionsId, path, name)}
       </div>
     );
   };
@@ -263,47 +422,51 @@ export default function FilesLite() {
       : 0;
     return (
       <div
-        className={`cap-file-row cap-fs-entry${available ? "" : " is-disabled"}`}
+        className={`cap-fs-item${available ? "" : " is-disabled"}`}
         key={`${place.path}:${place.volumeId ?? place.name}`}
       >
-        <button
-          type="button"
-          className="cap-fs-main"
-          title={place.path}
-          disabled={!available}
-          aria-label={
-            available
-              ? t("capsule.files.placeOpenAria", { name: place.name })
-              : t("capsule.files.placeUnavailableAria", { name: place.name })
-          }
-          onClick={() => explorer.enterDir(place.path)}
-        >
-          <span className="cap-file-icon" aria-hidden="true">
-            <Icon size={15} strokeWidth={1.8} />
-          </span>
-          <span className="cap-file-text">
-            <span className="cap-file-name">{place.name}</span>
-            <span className="cap-file-path">{detail}</span>
-            {capacity && (
-              <span className="cap-fs-cap" aria-hidden="true">
-                <span className="cap-fs-cap-fill" style={{ width: `${usedPct}%` }} />
-              </span>
-            )}
-          </span>
-        </button>
+        <div className="cap-file-row cap-fs-entry">
+          <button
+            type="button"
+            className="cap-fs-main"
+            title={place.path}
+            disabled={!available}
+            aria-label={
+              available
+                ? t("capsule.files.placeOpenAria", { name: place.name })
+                : t("capsule.files.placeUnavailableAria", { name: place.name })
+            }
+            onClick={() => explorer.enterDir(place.path)}
+          >
+            <span className="cap-file-icon" aria-hidden="true">
+              <Icon size={15} strokeWidth={1.8} />
+            </span>
+            <span className="cap-file-text">
+              <span className="cap-file-name">{place.name}</span>
+              <span className="cap-file-path">{detail}</span>
+              {capacity && (
+                <span className="cap-fs-cap" aria-hidden="true">
+                  <span className="cap-fs-cap-fill" style={{ width: `${usedPct}%` }} />
+                </span>
+              )}
+            </span>
+          </button>
+        </div>
       </div>
     );
   };
 
-  // ── 头部（首页 / 位置 / 目录共用 PanelHead，返回/刷新放 actions 非拖拽区）──
+  // ── 头部（首页 / 位置 / 目录共用 PanelHead，返回/上一级/刷新放 actions 非拖拽区）──
   const head =
     view.kind === "home" ? (
       <PanelHead
         title={t("capsule.files.title")}
         sub={
-          homeRowCount === 0
-            ? t("capsule.files.subEmpty")
-            : t("capsule.files.sub", { pinned: pinned.length, recent: recentOnly.length })
+          <span className="cap-fs-sub">
+            {homeRowCount === 0
+              ? t("capsule.files.subEmpty")
+              : t("capsule.files.sub", { pinned: pinned.length, recent: recentOnly.length })}
+          </span>
         }
         actions={
           <button
@@ -322,11 +485,13 @@ export default function FilesLite() {
       <PanelHead
         title={t("capsule.files.placesTitle")}
         sub={
-          explorer.placesLoading && explorer.places.length === 0
-            ? t("capsule.files.placesLoading")
-            : explorer.placesError && explorer.places.length === 0
-              ? t("capsule.files.placesLoadFailed")
-              : t("capsule.files.placesCount", { count: explorer.places.length })
+          <span className="cap-fs-sub">
+            {explorer.placesLoading && explorer.places.length === 0
+              ? t("capsule.files.placesLoading")
+              : explorer.placesError && explorer.places.length === 0
+                ? t("capsule.files.placesLoadFailed")
+                : t("capsule.files.placesCount", { count: explorer.places.length })}
+          </span>
         }
         actions={
           <button
@@ -344,7 +509,7 @@ export default function FilesLite() {
     ) : (
       <PanelHead
         title={basename(view.path) || view.path}
-        sub={view.path}
+        sub={<span className="cap-fs-sub">{view.path}</span>}
         actions={
           <>
             <button
@@ -356,6 +521,17 @@ export default function FilesLite() {
               onClick={explorer.back}
             >
               <ChevronLeft size={16} strokeWidth={2.1} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="cap-iconbtn"
+              aria-label={t("capsule.files.upAria")}
+              data-tip={t("capsule.files.upAria")}
+              data-tip-placement="left"
+              disabled={!explorer.canGoUp}
+              onClick={explorer.up}
+            >
+              <ArrowUp size={16} strokeWidth={2.1} aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -381,35 +557,37 @@ export default function FilesLite() {
         <>
           <FilesQuickAccess onOpen={explorer.enterDir} />
 
-          <div className="cap-list cap-list--rows">
-            <div className="cap-file-row cap-fs-entry">
-              <button
-                type="button"
-                className="cap-fs-main"
-                aria-label={t("capsule.files.placesAria")}
-                onClick={explorer.openPlaces}
-              >
-                <span className="cap-file-icon" aria-hidden="true">
-                  <HardDrive size={15} strokeWidth={1.8} />
+          <div className="cap-list cap-list--rows cap-fs-list">
+            <div className="cap-fs-item">
+              <div className="cap-file-row cap-fs-entry">
+                <button
+                  type="button"
+                  className="cap-fs-main"
+                  aria-label={t("capsule.files.placesAria")}
+                  onClick={explorer.openPlaces}
+                >
+                  <span className="cap-file-icon" aria-hidden="true">
+                    <HardDrive size={15} strokeWidth={1.8} />
+                  </span>
+                  <span className="cap-file-text">
+                    <span className="cap-file-name">{t("capsule.files.placesTitle")}</span>
+                    <span className="cap-file-path">{t("capsule.files.placesSub")}</span>
+                  </span>
+                </button>
+                <span className="cap-fs-chevron" aria-hidden="true">
+                  <ChevronLeft size={13} strokeWidth={2} className="cap-fs-chevron-icon" />
                 </span>
-                <span className="cap-file-text">
-                  <span className="cap-file-name">{t("capsule.files.placesTitle")}</span>
-                  <span className="cap-file-path">{t("capsule.files.placesSub")}</span>
-                </span>
-              </button>
-              <span className="cap-fs-chevron" aria-hidden="true">
-                <ChevronLeft size={13} strokeWidth={2} className="cap-fs-chevron-icon" />
-              </span>
+              </div>
             </div>
 
             {splitHomeSections && (
               <div className="cap-file-section">{t("capsule.files.sectionPinned")}</div>
             )}
-            {pinnedRows.map((path) => renderHomeRow(path, true))}
+            {pinnedRows.map((path, index) => renderHomeRow(path, true, `p${index}`))}
             {splitHomeSections && (
               <div className="cap-file-section">{t("capsule.files.sectionRecent")}</div>
             )}
-            {recentRows.map((path) => renderHomeRow(path, false))}
+            {recentRows.map((path, index) => renderHomeRow(path, false, `r${index}`))}
 
             {homeRowCount === 0 && (
               <EmptyState
@@ -428,7 +606,7 @@ export default function FilesLite() {
           )}
 
           {homeRowCount > 0 && (
-            <div className="cap-foot">
+            <div className="cap-foot cap-fs-foot">
               <span className="cap-foot-note">
                 <Folder size={12} strokeWidth={1.8} aria-hidden="true" />
                 {t("capsule.files.footNote")}
@@ -444,7 +622,7 @@ export default function FilesLite() {
 
       {view.kind === "places" && (
         <>
-          <div className="cap-list cap-list--rows">
+          <div className="cap-list cap-list--rows cap-fs-list">
             {explorer.placesLoading && explorer.places.length === 0 && (
               <EmptyState
                 icon={<Spinner size={22} aria-hidden="true" />}
@@ -496,7 +674,7 @@ export default function FilesLite() {
           </div>
 
           {explorer.places.length > 0 && (
-            <div className="cap-foot">
+            <div className="cap-foot cap-fs-foot">
               <span className="cap-foot-note">
                 <HardDrive size={12} strokeWidth={1.8} aria-hidden="true" />
                 {t("capsule.files.placesSub")}
@@ -521,7 +699,7 @@ export default function FilesLite() {
             onToggleHidden={toggleHidden}
           />
 
-          <div className="cap-list cap-list--rows">
+          <div className="cap-list cap-list--rows cap-fs-list">
             {explorer.error && explorer.entries.length === 0 && (
               <EmptyState
                 icon={<FolderOpen size={22} strokeWidth={1.6} aria-hidden="true" />}
@@ -570,7 +748,7 @@ export default function FilesLite() {
                 />
               )}
 
-            {visibleEntries.map((entry) => {
+            {visibleEntries.map((entry, index) => {
               const fullPath = joinPath(view.path, entry.name);
               const isDir = entry.kind === "dir";
               const visual = fileVisual(isDir ? "folder" : entry.category);
@@ -582,45 +760,55 @@ export default function FilesLite() {
                 .filter(Boolean)
                 .join(" · ");
               const busy = busyPath === fullPath;
+              const actionsKey = `dir:${fullPath}`;
+              const actionsId = `fs-actions-dir-${index}`;
+              const actionsOpen = openActionsKey === actionsKey;
               return (
-                <div className="cap-file-row cap-fs-entry" key={`${entry.kind}:${entry.name}`}>
-                  <button
-                    type="button"
-                    className="cap-fs-main"
-                    title={entry.name}
-                    disabled={busy}
-                    aria-label={
-                      isDir
-                        ? t("capsule.files.enterAria", { name: entry.name })
-                        : t("capsule.files.openFileAria", { name: entry.name })
-                    }
-                    onClick={() =>
-                      isDir ? explorer.enterDir(fullPath) : void openEntry(fullPath)
-                    }
-                  >
-                    <span
-                      className="cap-file-icon cap-fs-tone"
-                      style={{ "--fs-tone": toneVar(visual.tone) } as CSSProperties}
-                      aria-hidden="true"
+                <div
+                  className={`cap-fs-item${actionsOpen ? " is-open" : ""}`}
+                  key={`${entry.kind}:${entry.name}`}
+                >
+                  <div className="cap-file-row cap-fs-entry">
+                    <button
+                      type="button"
+                      className="cap-fs-main"
+                      title={entry.name}
+                      disabled={busy}
+                      aria-label={
+                        isDir
+                          ? t("capsule.files.enterAria", { name: entry.name })
+                          : t("capsule.files.openFileAria", { name: entry.name })
+                      }
+                      onClick={() =>
+                        isDir ? explorer.enterDir(fullPath) : void openEntry(fullPath)
+                      }
                     >
-                      <Icon size={15} strokeWidth={1.8} />
-                    </span>
-                    <span className="cap-file-text">
-                      <span className="cap-file-name">{entry.name}</span>
-                      <span className="cap-file-path cap-fs-meta">{meta}</span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="cap-mini is-icon cap-fs-trail"
-                    aria-label={t("capsule.files.revealAria", { name: entry.name })}
-                    data-tip={t("capsule.files.revealTip")}
-                    data-tip-placement="left"
-                    disabled={busy}
-                    onClick={() => void revealEntry(fullPath)}
-                  >
-                    <ExternalLink size={13} strokeWidth={1.9} aria-hidden="true" />
-                  </button>
+                      <span
+                        className="cap-file-icon cap-fs-tone"
+                        style={{ "--fs-tone": toneVar(visual.tone) } as CSSProperties}
+                        aria-hidden="true"
+                      >
+                        <Icon size={15} strokeWidth={1.8} />
+                      </span>
+                      <span className="cap-file-text">
+                        <span className="cap-file-name">{entry.name}</span>
+                        <span className="cap-file-path cap-fs-meta">{meta}</span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="cap-mini is-icon cap-fs-trail"
+                      aria-label={t("capsule.files.revealAria", { name: entry.name })}
+                      data-tip={t("capsule.files.revealTip")}
+                      data-tip-placement="left"
+                      disabled={busy}
+                      onClick={() => void revealEntry(fullPath)}
+                    >
+                      <ExternalLink size={13} strokeWidth={1.9} aria-hidden="true" />
+                    </button>
+                    {renderMoreButton(actionsKey, actionsId, entry.name, fullPath)}
+                  </div>
+                  {renderEntryActions(actionsKey, actionsId, fullPath, entry.name)}
                 </div>
               );
             })}
@@ -661,7 +849,7 @@ export default function FilesLite() {
           )}
 
           {!explorer.loading && !explorer.error && (
-            <div className="cap-foot">
+            <div className="cap-foot cap-fs-foot">
               <span className="cap-foot-note">
                 {filterQuery !== ""
                   ? explorer.hasMore
