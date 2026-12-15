@@ -36,6 +36,11 @@ vi.mock("../../lib/bridge", () => ({
   updateSettings: async (patch: unknown) => patch,
   applyWindowMaterial: async () => ({ applied: false, effect: "none", os_version: "" }),
   applyWindowRadius: async () => true,
+  // 文件胶囊现在是只读资源管理器（首页不请求，进入目录/位置才用 fs_*）：补齐导出避免导入缺失。
+  fsListDir: async (path: string) => ({ path, entries: [], scanned: 0, nextOffset: 0, hasMore: false }),
+  fsPlaces: async () => [],
+  fsOpen: async () => undefined,
+  fsReveal: async () => undefined,
 }));
 
 vi.mock("../../lib/workbenchNav", async (importOriginal) => {

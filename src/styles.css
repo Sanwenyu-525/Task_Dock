@@ -13641,6 +13641,70 @@ code {
   color: var(--cap-text-3);
 }
 
+
+/* ── 胶囊 · 文件：位置/目录浏览（2026-12-15）────────────────────── */
+.cap-fs-entry { cursor: default; }
+.cap-fs-entry:hover { background: var(--wing-hover); }
+.cap-fs-entry.is-disabled { opacity: 0.58; }
+.cap-fs-entry.is-disabled:hover { background: transparent; }
+.cap-fs-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cap-fs-main:disabled { cursor: default; }
+.cap-fs-main:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+.cap-fs-main:hover:not(:disabled) .cap-file-name { color: var(--accent); }
+.cap-fs-trail { flex: 0 0 auto; color: var(--text-tertiary); }
+.cap-fs-trail:hover:not(:disabled) { color: var(--accent); }
+.cap-fs-chevron {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  color: var(--text-tertiary);
+}
+.cap-fs-chevron-icon { transform: rotate(180deg); }
+.cap-fs-tone { color: var(--fs-tone, var(--text-secondary)); }
+.cap-fs-meta { direction: ltr; }
+.cap-fs-more {
+  flex: 0 0 auto;
+  align-self: center;
+  margin: var(--space-2) 0;
+  height: var(--cap-control-h-sm);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--cap-chip-face);
+  box-shadow: 0 0 0 1px var(--cap-field-border);
+  color: var(--cap-text-2);
+  font: inherit;
+  font-size: var(--cap-font-meta);
+  font-weight: 600;
+  cursor: pointer;
+}
+.cap-fs-more:hover:not(:disabled) {
+  color: var(--cap-text-1);
+  background: var(--cap-chip-face-hover);
+}
+.cap-fs-more:disabled { opacity: 0.5; cursor: default; }
+.cap-fs-more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@container cap-panel (max-width: 300px) {
+  .cap-fs-entry { padding-left: var(--space-2); padding-right: var(--space-2); }
+}
+
 } /* @layer base（2474 处重新开启，覆盖到胶囊面板段落结束） */
 
 /* ═══ 规划中（FeatureRoadmapPanel，v0.7）═══
