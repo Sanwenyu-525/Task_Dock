@@ -12,7 +12,11 @@ import { useClipboardStore } from "../../store/useClipboardStore";
 import { clearGroupPageCache, loadGroupPage } from "./ClipboardLiteViews";
 import type { ClipboardLiteFilter } from "./ClipboardLite.compute";
 
-export function usePanelData(filter: ClipboardLiteFilter, search: string) {
+export function usePanelData(
+  filter: ClipboardLiteFilter,
+  search: string,
+  favoriteOnly: boolean,
+) {
   const lite = useClipboardStore((s) => s.lite);
   const liteStatus = useClipboardStore((s) => s.liteStatus);
   const liteFilter = useClipboardStore((s) => s.liteFilter);
@@ -47,10 +51,10 @@ export function usePanelData(filter: ClipboardLiteFilter, search: string) {
     };
   }, [loadMonitor, releaseLite, setLiteLive]);
 
-  // 分段/搜索变化 → 按该范围查询（同键最近结果在面板会话内缓存，不重发 IPC）。
+  // 分段/搜索/仅看收藏变化 → 按该范围查询（同键最近结果在面板会话内缓存，不重发 IPC）。
   useEffect(() => {
-    void loadLite({ kind: filter, search });
-  }, [loadLite, filter, search]);
+    void loadLite({ kind: filter, search, ...(favoriteOnly ? { favorite: true } : {}) });
+  }, [loadLite, filter, search, favoriteOnly]);
 
   // 列表快照变化 = 组内容可能变化（新增/删除/移动/分组修改）→ 封面与预览缓存整体失效。
   useEffect(() => {

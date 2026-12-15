@@ -5,7 +5,7 @@
 //! 以及 Escape 只关最上层的 overlayStack 行为。只跑本文件，不触碰其它面板用例。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ClipboardGroup, ClipboardGroupPage, ClipboardItem } from "../../lib/bridge";
 import { overlayStack, registerOverlay, resetOverlayStack } from "../../lib/overlayStack";
 import { resetClipboardRequestState, useClipboardStore } from "../../store/useClipboardStore";
@@ -31,6 +31,8 @@ const clipboardThumb = vi.fn();
 const clipboardVisibleTargets = vi.fn();
 const clipboardPasteActive = vi.fn();
 const clipboardGroup = vi.fn();
+const clipboardToggleItem = vi.fn();
+const clipboardDeleteItems = vi.fn();
 
 vi.mock("../../lib/bridge", () => ({
   onClipboardChanged: async () => () => {},
@@ -47,6 +49,8 @@ vi.mock("../../lib/bridge", () => ({
   clipboardVisibleTargets: (...a: unknown[]) => clipboardVisibleTargets(...a),
   clipboardPasteActive: (...a: unknown[]) => clipboardPasteActive(...a),
   clipboardGroup: (...a: unknown[]) => clipboardGroup(...a),
+  clipboardToggleItem: (...a: unknown[]) => clipboardToggleItem(...a),
+  clipboardDeleteItems: (...a: unknown[]) => clipboardDeleteItems(...a),
   clipboardSources: async () => [],
   onClipboardPaste: async () => () => {},
   applyMode: async () => undefined,
@@ -124,6 +128,8 @@ beforeEach(() => {
   clipboardVisibleTargets.mockReset();
   clipboardPasteActive.mockReset();
   clipboardGroup.mockReset();
+  clipboardToggleItem.mockReset();
+  clipboardDeleteItems.mockReset();
   clipboardView.mockResolvedValue(view([]));
   clipboardGroupPage.mockResolvedValue({ items: [], totalCount: 0, imageCount: 0, offset: 0 });
   clipboardGroupItemPosition.mockResolvedValue({
@@ -1642,5 +1648,86 @@ describe("列表口径与展示行数一致", () => {
     render(<ClipboardLite />);
     await screen.findByText("截图组口径");
     expect(screen.getByText("最近 1 条 · 含 1 个截图组")).toBeTruthy();
+  });
+});
+
+describe("轻量收藏/置顶/删除交互", () => {
+  it("仅看收藏走后端 favorite 查询；无收藏显示专属空态并可返回全部", async () => {
+    const fav = item({ id: "fav-a", kind: "text", title: "收藏文本", favorite: true });
+    clipboardView.mockResolvedValueOnce(view([fav]));
+    render(<ClipboardLite />);
+    await screen.findByText("收藏文本");
+
+    clipboardView.mockResolvedValueOnce(view([]));
+    fireEvent.click(screen.getByRole("button", { name: "仅看收藏" }));
+    await waitFor(() =>
+      expect(clipboardView).toHaveBeenLastCalledWith(
+        expect.objectContaining({ favorite: true, limit: 30 }),
+      ),
+    );
+    expect(await screen.findByText("还没有收藏的条目")).toBeTruthy();
+    expect(screen.queryByText("剪贴板暂无记录")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "查看全部" }));
+    // 回到全部范围：同键命中面板会话缓存（不重发 IPC），列表重新显示非收藏结果
+    await screen.findByText("收藏文本");
+    expect(screen.getAllByRole("button", { name: "仅看收藏" }).length).toBe(1);
+  });
+
+  it("行下内联操作条：收藏调命令、标记更新、复制并切换不刷新列表", async () => {
+    const base = item({ id: "act-a", kind: "text", title: "操作条目标" });
+    clipboardView.mockResolvedValueOnce(view([base]));
+    render(<ClipboardLite />);
+    await screen.findByText("操作条目标");
+
+    fireEvent.click(screen.getByRole("button", { name: "「操作条目标」更多操作" }));
+    const strip = screen.getByRole("group", { name: "「操作条目标」操作" });
+    expect(within(strip).getByRole("button", { name: /收藏/ })).toBeTruthy();
+    expect(within(strip).getByRole("button", { name: /置顶/ })).toBeTruthy();
+    expect(within(strip).getByRole("button", { name: /复制并切换/ })).toBeTruthy();
+    expect(within(strip).getByRole("button", { name: /删除/ })).toBeTruthy();
+
+    const updated = { ...base, favorite: true };
+    clipboardToggleItem.mockResolvedValueOnce(updated);
+    clipboardView.mockResolvedValueOnce(view([updated]));
+    fireEvent.click(within(strip).getByRole("button", { name: "收藏" }));
+    await waitFor(() => expect(clipboardToggleItem).toHaveBeenCalledWith("act-a", "favorite"));
+    expect(await screen.findByText("已收藏", { selector: ".cap-foot-note" })).toBeTruthy();
+    expect(screen.getByLabelText("已收藏")).toBeTruthy();
+
+    const viewCallsBefore = clipboardView.mock.calls.length;
+    const stripAgain = screen.getByRole("group", { name: "「操作条目标」操作" });
+    fireEvent.click(within(stripAgain).getByRole("button", { name: /复制并切换/ }));
+    // 复制并切换只打开目标窗口流程；本环境下目标清单为空，不触发列表刷新
+    await waitFor(() => expect(clipboardVisibleTargets).toHaveBeenCalled());
+    expect(clipboardView.mock.calls.length).toBe(viewCallsBefore);
+  });
+
+  it("删除需面板内确认：失败保留行并提示；成功后移除并刷新", async () => {
+    const base = item({ id: "del-a", kind: "text", title: "待删除记录" });
+    clipboardView.mockResolvedValueOnce(view([base]));
+    clipboardDeleteItems.mockRejectedValueOnce(new Error("denied"));
+    render(<ClipboardLite />);
+    await screen.findByText("待删除记录");
+
+    fireEvent.click(screen.getByRole("button", { name: "「待删除记录」更多操作" }));
+    const strip = screen.getByRole("group", { name: "「待删除记录」操作" });
+    fireEvent.click(within(strip).getByRole("button", { name: "删除" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "确认删除剪贴板记录" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
+    expect(await screen.findByText("删除失败，请重试")).toBeTruthy();
+    expect(screen.getByText("待删除记录")).toBeTruthy();
+
+    clipboardDeleteItems.mockResolvedValueOnce({
+      deleted: 1,
+      freed_bytes: 10,
+      retained_shared: 0,
+      groups_deleted: 0,
+    });
+    clipboardView.mockResolvedValueOnce(view([]));
+    fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
+    await waitFor(() => expect(clipboardDeleteItems).toHaveBeenCalledWith(["del-a"]));
+    expect(await screen.findByText("已删除", { selector: ".cap-foot-note" })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText("待删除记录")).toBeNull());
   });
 });

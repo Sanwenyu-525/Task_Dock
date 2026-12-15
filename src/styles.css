@@ -13446,6 +13446,59 @@ code {
   .cap-inbox-status .cap-filter-chip { padding: 0 var(--space-1-5); }
 }
 
+
+/* ── 胶囊 · 剪贴板：收藏开关/行下操作条（2026-12-15）────────────── */
+.cap-clip-search-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  margin-bottom: var(--space-2);
+}
+.cap-clip-search-row .cap-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.cap-fav-toggle { flex: 0 0 auto; }
+.cap-fav-toggle.is-active {
+  background: var(--cap-accent-soft);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent);
+  color: var(--accent);
+}
+.cap-clip-flag {
+  flex: 0 0 auto;
+  color: var(--accent);
+  opacity: 0.9;
+}
+.cap-clip-more {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-2) 54px;
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+  border-radius: 0 0 var(--cap-radius-control) var(--cap-radius-control);
+}
+.cap-clip-more .cap-mini {
+  justify-content: flex-start;
+  min-width: 0;
+  height: var(--cap-control-h-sm);
+  padding: 0 var(--space-2);
+  white-space: nowrap;
+}
+.cap-mini.is-danger { color: var(--status-error); }
+.cap-mini.is-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+}
+.cap-mini.is-open {
+  background: var(--cap-accent-soft);
+  color: var(--accent);
+}
+@container cap-panel (max-width: 300px) {
+  .cap-clip-more { padding-left: var(--space-2); }
+}
+
 } /* @layer base（2474 处重新开启，覆盖到胶囊面板段落结束） */
 
 /* ═══ 规划中（FeatureRoadmapPanel，v0.7）═══

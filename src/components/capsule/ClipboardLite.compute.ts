@@ -5,7 +5,11 @@
 
 import { FileText, Images } from "lucide-react";
 import type { ClipboardGroup, ClipboardItem } from "../../lib/bridge";
-import type { ClipboardLiteKind, ClipboardLiteStatus } from "../../store/useClipboardStore";
+import {
+  clipboardLiteFilterKey,
+  type ClipboardLiteKind,
+  type ClipboardLiteStatus,
+} from "../../store/useClipboardStore";
 import type { UseLocaleResult } from "../../hooks/useLocale";
 import type { SegOption } from "./PanelKit";
 import type { ClipboardLiteView } from "./ClipboardLiteViews";
@@ -79,6 +83,8 @@ export interface ListModelInput {
   liteFilter: string;
   filter: ClipboardLiteFilter;
   search: string;
+  /** 仅看收藏：当前范围是否叠加了后端 favorite 过滤 */
+  favorite: boolean;
   items: ClipboardItem[] | null;
   groups: ClipboardGroup[];
   liteTotal: number | null;
@@ -103,10 +109,16 @@ export interface ListModel {
  * 不拿其他分段/旧搜索的结果冒充当前筛选（同任务面板 liteScope 口径）。
  */
 export function deriveListModel(input: ListModelInput): ListModel {
-  const dataReady = input.liteFilter === `${input.filter}|${input.search.trim()}`;
+  const dataReady =
+    input.liteFilter ===
+    clipboardLiteFilterKey({ kind: input.filter, search: input.search, favorite: input.favorite });
   const list = dataReady && input.items !== null ? input.items : [];
+  // 收藏模式下不展示分组：后端分组列表不按收藏过滤，会混入非收藏内容。
   const showGroups =
-    dataReady && input.groups.length > 0 && (input.filter === "all" || input.filter === "image");
+    !input.favorite &&
+    dataReady &&
+    input.groups.length > 0 &&
+    (input.filter === "all" || input.filter === "image");
   const shownRows = list.length + (showGroups ? input.groups.length : 0);
   const totalKnown = dataReady && input.liteTotal !== null && input.liteTotal > shownRows;
   // 数据错误与监听状态分开：error 时有旧数据 → 旧列表 + 错误条；无数据 → 错误空态

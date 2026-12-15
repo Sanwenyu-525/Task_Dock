@@ -7,6 +7,7 @@ import { SEARCH_DEBOUNCE_MS, type ClipboardLiteFilter } from "./ClipboardLite.co
 
 export function useSearchQuery() {
   const [filter, setFilter] = useState<ClipboardLiteFilter>("all");
+  const [favoriteOnly, setFavoriteOnly] = useState(false);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
 
@@ -16,5 +17,13 @@ export function useSearchQuery() {
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  return { filter, setFilter, searchInput, setSearchInput, search };
+  return {
+    filter,
+    setFilter,
+    favoriteOnly,
+    setFavoriteOnly,
+    searchInput,
+    setSearchInput,
+    search,
+  };
 }

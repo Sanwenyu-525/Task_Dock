@@ -15,14 +15,30 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../lib/bridge", () => ({
   clipboardView: vi.fn(),
   clipboardStatus: vi.fn(),
+  clipboardToggleItem: vi.fn(),
+  clipboardDeleteItems: vi.fn(),
   onClipboardChanged: vi.fn(),
 }));
 
-import { clipboardStatus, clipboardView, type ClipboardStatus, type ClipboardView } from "../lib/bridge";
-import { clipboardMonitorState, resetClipboardRequestState, useClipboardStore } from "./useClipboardStore";
+import {
+  clipboardDeleteItems,
+  clipboardStatus,
+  clipboardToggleItem,
+  clipboardView,
+  type ClipboardStatus,
+  type ClipboardView,
+} from "../lib/bridge";
+import {
+  clipboardLiteFilterKey,
+  clipboardMonitorState,
+  resetClipboardRequestState,
+  useClipboardStore,
+} from "./useClipboardStore";
 
 const mockedView = vi.mocked(clipboardView);
 const mockedStatus = vi.mocked(clipboardStatus);
+const mockedToggle = vi.mocked(clipboardToggleItem);
+const mockedDelete = vi.mocked(clipboardDeleteItems);
 
 function viewOf(ids: string[]): ClipboardView {
   return {
@@ -244,5 +260,123 @@ describe("loadLite 分段/搜索查询（W1）", () => {
     expect(s.liteFilter).toBe("all|");
     expect(s.liteFilterTarget).toBe("text|");
     expect(s.liteStatus).toBe("error");
+  });
+});
+
+describe("loadLite 仅看收藏（favorite 过滤）", () => {
+  it("收藏模式传 favorite:true 并使用独立缓存键；默认请求不出现 favorite 字段", async () => {
+    mockedView.mockResolvedValue(viewOf(["plain"]));
+    await useClipboardStore.getState().loadLite({ kind: "all" });
+    expect(mockedView.mock.calls[0][0]).not.toHaveProperty("favorite");
+    expect(clipboardLiteFilterKey({ kind: "all", search: "" })).toBe("all|");
+
+    mockedView.mockResolvedValue(viewOf(["fav-1"]));
+    await useClipboardStore.getState().loadLite({ kind: "all", search: "", favorite: true });
+    expect(mockedView).toHaveBeenLastCalledWith(
+      expect.objectContaining({ favorite: true, limit: 30 }),
+    );
+    expect(useClipboardStore.getState().liteFilter).toBe("all||fav");
+    expect(useClipboardStore.getState().lite?.items.map((i) => i.id)).toEqual(["fav-1"]);
+  });
+});
+
+describe("轻量收藏/置顶/删除动作", () => {
+  it("切换收藏：成功后同步 lite 与 view 并按最近收藏筛选重载；收藏模式下取消收藏立即移出", async () => {
+    const base = {
+      id: "fav-1",
+      favorite: true,
+      pinned: false,
+    } as never;
+    mockedView.mockResolvedValue({
+      items: [base],
+      groups: [],
+      stats: {},
+      total_items: 1,
+    } as unknown as ClipboardView);
+    useClipboardStore.setState({
+      view: { items: [{ ...(base as object), id: "fav-1" }], groups: [], stats: {}, total_items: 1 } as never,
+    });
+    await useClipboardStore.getState().loadLite({ kind: "all", search: "", favorite: true });
+    expect(useClipboardStore.getState().lite?.items.map((i) => i.id)).toEqual(["fav-1"]);
+
+    mockedToggle.mockResolvedValue({ ...(base as object), favorite: false } as never);
+    mockedView.mockResolvedValue({
+      items: [],
+      groups: [],
+      stats: {},
+      total_items: 0,
+    } as unknown as ClipboardView);
+    const result = await useClipboardStore.getState().toggleLiteItemFlag("fav-1", "favorite");
+    expect(mockedToggle).toHaveBeenCalledWith("fav-1", "favorite");
+    expect(result.item.favorite).toBe(false);
+    expect(result.stale).toBe(false);
+    // 重载按最近一次目标（收藏筛选）执行
+    expect(mockedView).toHaveBeenLastCalledWith(
+      expect.objectContaining({ favorite: true }),
+    );
+    expect(useClipboardStore.getState().lite?.items).toEqual([]);
+    expect(useClipboardStore.getState().liteTotal).toBe(0);
+  });
+
+  it("切换失败不修改 lite 并抛出；刷新失败保留已成功 patch 并标记 stale", async () => {
+    const base = { id: "p1", favorite: false, pinned: false } as never;
+    mockedView.mockResolvedValue({
+      items: [base],
+      groups: [],
+      stats: {},
+      total_items: 1,
+    } as unknown as ClipboardView);
+    await useClipboardStore.getState().loadLite({ kind: "all" });
+
+    mockedToggle.mockRejectedValueOnce(new Error("denied"));
+    await expect(
+      useClipboardStore.getState().toggleLiteItemFlag("p1", "pinned"),
+    ).rejects.toThrow("denied");
+    expect(useClipboardStore.getState().lite?.items[0]?.pinned).toBe(false);
+
+    mockedToggle.mockResolvedValueOnce({ ...(base as object), pinned: true } as never);
+    mockedView.mockRejectedValueOnce(new Error("refresh failed"));
+    const res = await useClipboardStore.getState().toggleLiteItemFlag("p1", "pinned");
+    expect(res.item.pinned).toBe(true);
+    expect(res.stale).toBe(true);
+    expect(useClipboardStore.getState().lite?.items[0]?.pinned).toBe(true);
+  });
+
+  it("删除：只在回执 deleted>0 时移除并重载；未删除抛错保留原行", async () => {
+    const base = { id: "d1", favorite: false, pinned: false } as never;
+    mockedView.mockResolvedValue({
+      items: [base],
+      groups: [],
+      stats: {},
+      total_items: 1,
+    } as unknown as ClipboardView);
+    await useClipboardStore.getState().loadLite({ kind: "all" });
+
+    mockedDelete.mockResolvedValueOnce({
+      deleted: 0,
+      freed_bytes: 0,
+      retained_shared: 0,
+      groups_deleted: 0,
+    } as never);
+    await expect(useClipboardStore.getState().deleteLiteItem("d1")).rejects.toThrow();
+    expect(useClipboardStore.getState().lite?.items.map((i) => i.id)).toEqual(["d1"]);
+
+    mockedDelete.mockResolvedValueOnce({
+      deleted: 1,
+      freed_bytes: 10,
+      retained_shared: 0,
+      groups_deleted: 0,
+    } as never);
+    mockedView.mockResolvedValueOnce({
+      items: [],
+      groups: [],
+      stats: {},
+      total_items: 0,
+    } as unknown as ClipboardView);
+    const res = await useClipboardStore.getState().deleteLiteItem("d1");
+    expect(mockedDelete).toHaveBeenCalledWith(["d1"]);
+    expect(res.stale).toBe(false);
+    expect(useClipboardStore.getState().lite?.items).toEqual([]);
+    expect(useClipboardStore.getState().liteTotal).toBe(0);
   });
 });

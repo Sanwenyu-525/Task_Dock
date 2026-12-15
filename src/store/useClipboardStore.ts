@@ -10,7 +10,9 @@
 
 import { create } from "zustand";
 import {
+  clipboardDeleteItems,
   clipboardStatus,
+  clipboardToggleItem,
   clipboardView,
   onClipboardChanged,
   type ClipboardGroup,
@@ -102,18 +104,24 @@ export interface ClipboardFilters {
  */
 export type ClipboardLiteKind = "all" | "text" | "url" | "html" | "image" | "files";
 
-/** 胶囊轻量视图的查询：分段（后端 kind）+ 搜索词（后端 search）。 */
+/** 胶囊轻量视图的查询：分段（后端 kind）+ 搜索词（后端 search）+ 仅看收藏（后端 favorite）。 */
 export interface ClipboardLiteQuery {
   kind?: ClipboardLiteKind;
   search?: string;
+  /** true = 仅看收藏（后端 favorite 过滤）；默认/false 保持原查询形状。 */
+  favorite?: boolean;
 }
 
 /** 轻量视图每类上限：后端 limit 上限 200，这里取 30 与「范围说明」一致。 */
 export const CLIPBOARD_LITE_LIMIT = 30;
 
-/** 筛选键：`kind|search`，同一键的结果在面板会话内复用（切换分段不再重查）。 */
-function liteFilterKey(query: ClipboardLiteQuery): string {
-  return `${query.kind ?? "all"}|${(query.search ?? "").trim()}`;
+/**
+ * 筛选键：`kind|search`（仅看收藏追加 `|fav`），store 缓存/请求键与面板
+ * `deriveListModel` 共用同一拼法，避免两处拼键不一致。
+ */
+export function clipboardLiteFilterKey(query: ClipboardLiteQuery): string {
+  const base = `${query.kind ?? "all"}|${(query.search ?? "").trim()}`;
+  return query.favorite ? `${base}|fav` : base;
 }
 
 /**
@@ -279,6 +287,20 @@ export const useClipboardStore = create<{
   /** 收藏/置顶返回最新实体后就地替换，图标状态不必等整表刷新。 */
   patchItem: (item: ClipboardItem) => void;
   patchGroup: (group: ClipboardGroup) => void;
+  /**
+   * 胶囊轻量面板切换收藏/置顶：调既有 `clipboardToggleItem`，成功后同步替换
+   * `lite` 与已有 `view` 中同 id 条目（不改动分组与完整页分页/总数），清空
+   * 轻量缓存并按最近目标刷新校准排序；刷新失败保留已成功修改并返回 stale。
+   */
+  toggleLiteItemFlag: (
+    id: string,
+    flag: "favorite" | "pinned",
+  ) => Promise<{ item: ClipboardItem; stale: boolean }>;
+  /**
+   * 胶囊轻量面板单项删除：仅以 `clipboardDeleteItems` 回执 deleted > 0 认定
+   * 成功，从 `lite`/`view` 同 id 移除并按最近目标刷新校准；返回刷新是否过期。
+   */
+  deleteLiteItem: (id: string) => Promise<{ stale: boolean }>;
   /**
    * 标记这些 id 正在离场：快照当前行并按原位钉住，直到 `endExit`。
    * 只应在后端确认删除成功之后调用。
@@ -503,6 +525,59 @@ export const useClipboardStore = create<{
       return { view: { ...s.view, groups } };
     }),
 
+  toggleLiteItemFlag: async (id, flag) => {
+    const updated = await clipboardToggleItem(id, flag);
+    const favoritedOnly = lastLiteQuery.favorite === true;
+    set((s) => {
+      const next: Partial<ClipboardStore> = {};
+      if (s.lite) {
+        const exists = s.lite.items.some((x) => x.id === id);
+        if (exists) {
+          // 仅看收藏下取消收藏：该行应立即离开当前范围
+          const leavesScope = flag === "favorite" && favoritedOnly && !updated.favorite;
+          const items = leavesScope
+            ? s.lite.items.filter((x) => x.id !== id)
+            : s.lite.items.map((x) => (x.id === id ? updated : x));
+          next.lite = { ...s.lite, items };
+          if (leavesScope && s.liteTotal !== null) {
+            next.liteTotal = Math.max(0, s.liteTotal - 1);
+          }
+        }
+      }
+      if (s.view && s.view.items.some((x) => x.id === id)) {
+        next.view = {
+          ...s.view,
+          items: s.view.items.map((x) => (x.id === id ? updated : x)),
+        };
+      }
+      return next;
+    });
+    liteCache.clear();
+    await get().loadLite(undefined, { force: true });
+    return { item: updated, stale: get().liteStatus === "error" };
+  },
+
+  deleteLiteItem: async (id) => {
+    const report = await clipboardDeleteItems([id]);
+    if (!report || report.deleted < 1) {
+      throw new Error("clipboard item was not deleted");
+    }
+    set((s) => {
+      const next: Partial<ClipboardStore> = {};
+      if (s.lite && s.lite.items.some((x) => x.id === id)) {
+        next.lite = { ...s.lite, items: s.lite.items.filter((x) => x.id !== id) };
+        if (s.liteTotal !== null) next.liteTotal = Math.max(0, s.liteTotal - 1);
+      }
+      if (s.view && s.view.items.some((x) => x.id === id)) {
+        next.view = { ...s.view, items: s.view.items.filter((x) => x.id !== id) };
+      }
+      return next;
+    });
+    liteCache.clear();
+    await get().loadLite(undefined, { force: true });
+    return { stale: get().liteStatus === "error" };
+  },
+
   beginExit: (ids, kind) =>
     set((s) => {
       if (!s.view || ids.length === 0) return {};
@@ -634,7 +709,7 @@ export const useClipboardStore = create<{
     // 无参数 = 重复最近一次目标筛选：实时事件与错误重试都走这条路径。
     const target = query ?? lastLiteQuery;
     if (query) lastLiteQuery = query;
-    const key = liteFilterKey(target);
+    const key = clipboardLiteFilterKey(target);
     const kind = target.kind ?? "all";
     const search = (target.search ?? "").trim();
     // 命中缓存：切换分段/搜索不重发 IPC；面板会话内每类只查一次。
@@ -658,6 +733,7 @@ export const useClipboardStore = create<{
       const view = await clipboardView({
         kind: kind === "all" ? undefined : kind,
         search: search || undefined,
+        ...(target.favorite ? { favorite: true } : {}),
         limit: CLIPBOARD_LITE_LIMIT,
       });
       if (seq !== liteSeq) return; // 已有更新的请求，丢弃这次响应

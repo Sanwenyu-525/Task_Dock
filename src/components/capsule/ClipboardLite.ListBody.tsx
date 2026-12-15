@@ -2,7 +2,7 @@
 //!
 //! 纯展示 + 回调；可见性模型由主骨架派生后传入，本组件不判断数据范围一致性。
 
-import { Clipboard } from "lucide-react";
+import { Clipboard, Star } from "lucide-react";
 import type { RefObject } from "react";
 import type { ClipboardGroup, ClipboardItem } from "../../lib/bridge";
 import { useLocale } from "../../hooks/useLocale";
@@ -19,18 +19,23 @@ interface ClipboardLiteListBodyProps {
   empty: boolean;
   trulyEmpty: boolean;
   search: string;
+  favoriteOnly: boolean;
   groups: ClipboardGroup[];
   showGroups: boolean;
   covers: Record<string, string>;
   list: ClipboardItem[];
   copiedId: string | null;
+  busyId: string | null;
   onRefreshCurrent: () => void;
   onOpenFull: () => void;
+  onShowAll: () => void;
   onOpenView: (view: ClipboardLiteView) => void;
   onPasteGroup: (group: ClipboardGroup) => void;
   onCopyGroup: (group: ClipboardGroup) => void;
   onCopyItem: (id: string) => void;
   onCopySwitch: (item: ClipboardItem) => void;
+  onToggleFlag: (item: ClipboardItem, flag: "favorite" | "pinned") => void;
+  onRequestDelete: (item: ClipboardItem) => void;
 }
 
 export default function ClipboardLiteListBody({
@@ -41,18 +46,23 @@ export default function ClipboardLiteListBody({
   empty,
   trulyEmpty,
   search,
+  favoriteOnly,
   groups,
   showGroups,
   covers,
   list,
   copiedId,
+  busyId,
   onRefreshCurrent,
   onOpenFull,
+  onShowAll,
   onOpenView,
   onPasteGroup,
   onCopyGroup,
   onCopyItem,
   onCopySwitch,
+  onToggleFlag,
+  onRequestDelete,
 }: ClipboardLiteListBodyProps) {
   const { t } = useLocale();
 
@@ -89,7 +99,21 @@ export default function ClipboardLiteListBody({
         />
       )}
 
-      {empty && trulyEmpty && !search.trim() && (
+      {/* 仅看收藏的空态与全库为空分开：不把「没有收藏」说成「剪贴板为空」 */}
+      {empty && favoriteOnly && (
+        <EmptyState
+          icon={<Star size={20} strokeWidth={1.6} aria-hidden="true" />}
+          text={t(
+            search.trim()
+              ? "capsule.clipboard.emptyFavoriteSearch"
+              : "capsule.clipboard.emptyFavorite",
+          )}
+          actionLabel={t("capsule.clipboard.showAll")}
+          onAction={onShowAll}
+        />
+      )}
+
+      {empty && !favoriteOnly && trulyEmpty && !search.trim() && (
         <EmptyState
           icon={<Clipboard size={22} strokeWidth={1.6} aria-hidden="true" />}
           text={t("capsule.clipboard.emptyAll")}
@@ -98,14 +122,14 @@ export default function ClipboardLiteListBody({
         />
       )}
 
-      {empty && trulyEmpty && Boolean(search.trim()) && (
+      {empty && !favoriteOnly && trulyEmpty && Boolean(search.trim()) && (
         <EmptyState
           icon={<Clipboard size={22} strokeWidth={1.6} aria-hidden="true" />}
           text={t("capsule.clipboard.emptySearch")}
         />
       )}
 
-      {empty && !trulyEmpty && !search.trim() && (
+      {empty && !favoriteOnly && !trulyEmpty && !search.trim() && (
         <EmptyState
           icon={<Clipboard size={22} strokeWidth={1.6} aria-hidden="true" />}
           text={t("capsule.clipboard.emptyFiltered")}
@@ -135,9 +159,12 @@ export default function ClipboardLiteListBody({
             key={it.id}
             item={it}
             copiedId={copiedId}
+            busy={busyId === it.id}
             onOpenView={onOpenView}
             onCopy={onCopyItem}
             onCopySwitch={onCopySwitch}
+            onToggleFlag={onToggleFlag}
+            onRequestDelete={onRequestDelete}
           />
         ))}
     </div>

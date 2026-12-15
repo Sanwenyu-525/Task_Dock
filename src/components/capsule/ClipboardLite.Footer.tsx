@@ -7,15 +7,17 @@ import { CLIPBOARD_LITE_LIMIT } from "../../store/useClipboardStore";
 
 interface ClipboardLiteFooterProps {
   onOpenFull: () => void;
+  /** 临时内联提示（复制/收藏/置顶/删除的结果）；空则显示固定说明 */
+  notice?: string | null;
 }
 
-export default function ClipboardLiteFooter({ onOpenFull }: ClipboardLiteFooterProps) {
+export default function ClipboardLiteFooter({ onOpenFull, notice }: ClipboardLiteFooterProps) {
   const { t } = useLocale();
 
   return (
     <div className="cap-foot">
-      <span className="cap-foot-note">
-        {t("capsule.clipboard.footNote", { limit: CLIPBOARD_LITE_LIMIT })}
+      <span className="cap-foot-note" role={notice ? "status" : undefined}>
+        {notice ?? t("capsule.clipboard.footNote", { limit: CLIPBOARD_LITE_LIMIT })}
       </span>
       <button type="button" className="cap-link" onClick={onOpenFull}>
         {t("capsule.clipboard.openFullShort")}
