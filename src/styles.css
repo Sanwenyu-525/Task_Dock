@@ -13848,6 +13848,161 @@ code {
   white-space: nowrap;
 }
 
+/* 外部文件拖入：悬停落点高亮（当前目录 = 列表内描边；子文件夹行 = 卡片强调描边） */
+.cap-fs-list.is-drop-over {
+  border-radius: var(--cap-radius-control);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 58%, transparent);
+}
+.cap-fs-item.is-drop-over {
+  background: color-mix(in srgb, var(--accent) 11%, var(--cap-fs-card));
+  box-shadow: 0 0 0 1px var(--accent), var(--cap-fs-card-shadow);
+}
+
+/* 面板内传输确认（预演门禁 / 同名冲突逐项决策）：内容区二级视图，不弹全局 Dialog */
+.cap-fs-transfer {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 var(--space-1);
+}
+.cap-fs-transfer-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow-y: auto;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--cap-track) transparent;
+}
+.cap-fs-transfer-title {
+  flex: 0 0 auto;
+  font-size: var(--cap-font-body);
+  font-weight: 600;
+  color: var(--cap-text-1);
+}
+.cap-fs-transfer-body {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.45;
+  color: var(--cap-text-1);
+  overflow-wrap: anywhere;
+}
+.cap-fs-transfer-hint {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--cap-text-2);
+  overflow-wrap: anywhere;
+}
+.cap-fs-transfer-alert {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-2);
+  border-radius: var(--cap-radius-control);
+  background: color-mix(in srgb, var(--status-waiting) 10%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--status-waiting) 36%, transparent);
+}
+.cap-fs-transfer-alert-line {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--status-waiting);
+  overflow-wrap: anywhere;
+}
+.cap-fs-transfer-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.cap-fs-transfer-bulk .cap-mini,
+.cap-fs-conflict-options .cap-mini,
+.cap-fs-transfer-actions .cap-mini {
+  height: var(--cap-control-h-sm);
+  padding: 0 var(--space-2);
+  white-space: nowrap;
+}
+.cap-fs-conflict-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+.cap-fs-conflict-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--cap-radius-control);
+  background: var(--cap-fs-card);
+  box-shadow: 0 0 0 1px var(--cap-fs-card-ring);
+}
+.cap-fs-conflict-item.is-static {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.cap-fs-conflict-name {
+  min-width: 0;
+  font-size: var(--cap-font-meta);
+  font-weight: 600;
+  color: var(--cap-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-fs-conflict-kind {
+  flex: 0 0 auto;
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-2);
+}
+.cap-fs-conflict-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.cap-fs-preview-conflicts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+.cap-fs-preview-warnings {
+  margin: 0;
+  padding-left: var(--space-3);
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--cap-text-2);
+}
+.cap-fs-gate-ack {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--cap-text-1);
+  cursor: pointer;
+}
+.cap-fs-gate-ack input {
+  flex: 0 0 auto;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+.cap-fs-transfer-actions {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+  padding-top: var(--space-1);
+}
+
 /* 首页快速访问：桌面 / 下载 / 文档 / 图片（系统目录，读不到自动隐藏）
    横向滚动容器会裁掉 1px 外描边：留 2px 内衬并用负外边距抵消，保证 chip 轮廓完整。 */
 .cap-fs-quick {

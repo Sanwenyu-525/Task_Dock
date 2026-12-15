@@ -10,11 +10,14 @@
 //!   显示隐藏文件；头部返回/上一级/刷新；点目录进入、点文件默认应用打开；行尾在资源管理器中打开；
 //!   行尾「更多」展开行下内联操作条（复制路径 / 复制文件名 / 在终端中打开 / 属性）；
 //!   底栏复制当前路径/进入完整文件工作区。
+//! - 外部拖入：仅目录视图认领 `lib/fileDrop` 消费者，外部来源恒复制到当前目录或悬停的
+//!   子文件夹行；含目录/大批量先走预演确认，同名冲突在面板内逐项决策（默认保留两者，
+//!   仅可复核普通文件允许替换），行为与完整文件工作区一致（见 `FilesLite.useDrop.ts`）。
 //!
 //! 边界：
-//! - 只读：不拖拽、不重命名/删除/新建，不写文件工作区 store/设置（胶囊主窗口
+//! - 只读浏览：不移动/删除/新建/拖出，不重命名，不写文件工作区 store/设置（胶囊主窗口
 //!   store 未 hydrate，写回会覆盖工作台现场），不订阅 fs-dir-changed / 不轮询；
-//!   「更多」里的终端/属性只调系统集成命令，不改动文件内容；
+//!   外部拖入只做「复制到目录」；「更多」里的终端/属性只调系统集成命令；
 //! - 分页只用后端 `nextOffset`；切换目录/返回/刷新/隐藏文件开关以请求序号丢弃迟到响应；
 //! - 打开/显示/复制/终端/属性失败都用内联提示，不声称已成功；目录读取失败不伪装成空目录；
 //! - 目录内筛选只针对已载入条目，还有下一页时页脚明示「匹配 / 已载入」，不冒充全目录结果。
@@ -50,7 +53,7 @@ import { formatBytes } from "../../lib/format";
 import { collectCapsuleDirs } from "../../lib/filesWorkspace/capsuleDirs";
 import { readFilesWorkspacePersisted } from "../../lib/filesWorkspace/persist";
 import { fileVisual, formatModified, formatSize, toneVar } from "../../lib/filesWorkspace/fileMeta";
-import { basename, joinPath, parentOf } from "../../lib/filesWorkspace/pathUtils";
+import { basename, joinPath, parentOf, samePath } from "../../lib/filesWorkspace/pathUtils";
 import { sortDirEntries } from "../../lib/filesWorkspace/sortDirEntries";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
@@ -62,7 +65,9 @@ import FilesDirToolbar, {
   type FilesSortField,
 } from "./FilesLite.DirToolbar";
 import FilesQuickAccess from "./FilesLite.QuickAccess";
+import FilesTransferView from "./FilesLite.TransferView";
 import { useFilesExplorer } from "./FilesLite.useExplorer";
+import { useFilesLiteDrop } from "./FilesLite.useDrop";
 
 /** 首页收藏+最近合计最多展示条数（超出在内容区滚动）。 */
 const MAX_HOME_ROWS = 12;
@@ -125,6 +130,24 @@ export default function FilesLite() {
   useEffect(() => {
     setFilterInput("");
   }, [viewKey]);
+
+  // 外部拖入复制成功后：落在当前目录就刷新，落在子文件夹就进入实际目标（与完整面板一致）。
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const handleTransferDone = useCallback(
+    (targetDir: string) => {
+      const current = viewRef.current;
+      if (current.kind !== "dir") return;
+      if (samePath(current.path, targetDir)) explorer.refresh();
+      else explorer.enterDir(targetDir);
+    },
+    [explorer.enterDir, explorer.refresh],
+  );
+  const drop = useFilesLiteDrop({
+    viewDir: view.kind === "dir" ? view.path : null,
+    viewKey,
+    onTransferDone: handleTransferDone,
+  });
 
   const flash = useCallback((message: string) => {
     setNotice(message);
@@ -688,7 +711,17 @@ export default function FilesLite() {
         </>
       )}
 
-      {view.kind === "dir" && (
+      {view.kind === "dir" && drop.pending && (
+        <FilesTransferView
+          pending={drop.pending}
+          onConfirmPreview={drop.confirmPreview}
+          onCancelPreview={drop.cancelPending}
+          onConfirmConflict={drop.confirmConflict}
+          onCancelConflict={drop.cancelPending}
+        />
+      )}
+
+      {view.kind === "dir" && !drop.pending && (
         <>
           <FilesDirToolbar
             query={filterInput}
@@ -699,7 +732,11 @@ export default function FilesLite() {
             onToggleHidden={toggleHidden}
           />
 
-          <div className="cap-list cap-list--rows cap-fs-list">
+          <div
+            className={`cap-list cap-list--rows cap-fs-list${
+              drop.dropHover && !drop.dropHover.row ? " is-drop-over" : ""
+            }`}
+          >
             {explorer.error && explorer.entries.length === 0 && (
               <EmptyState
                 icon={<FolderOpen size={22} strokeWidth={1.6} aria-hidden="true" />}
@@ -763,10 +800,17 @@ export default function FilesLite() {
               const actionsKey = `dir:${fullPath}`;
               const actionsId = `fs-actions-dir-${index}`;
               const actionsOpen = openActionsKey === actionsKey;
+              const dropOverRow =
+                isDir &&
+                drop.dropHover?.row === true &&
+                samePath(drop.dropHover.targetDir, fullPath);
               return (
                 <div
-                  className={`cap-fs-item${actionsOpen ? " is-open" : ""}`}
+                  className={`cap-fs-item${actionsOpen ? " is-open" : ""}${
+                    dropOverRow ? " is-drop-over" : ""
+                  }`}
                   key={`${entry.kind}:${entry.name}`}
+                  data-fs-drop-dir={isDir ? fullPath : undefined}
                 >
                   <div className="cap-file-row cap-fs-entry">
                     <button
@@ -842,23 +886,27 @@ export default function FilesLite() {
             )}
           </div>
 
-          {notice && (
+          {(drop.status || notice) && (
             <p className="cap-file-notice" role="status" aria-live="polite">
-              {notice}
+              {drop.status ?? notice}
             </p>
           )}
 
           {!explorer.loading && !explorer.error && (
             <div className="cap-foot cap-fs-foot">
               <span className="cap-foot-note">
-                {filterQuery !== ""
-                  ? explorer.hasMore
-                    ? t("capsule.files.matchLoadedFoot", {
-                        matched: visibleEntries.length,
-                        loaded: explorer.entries.length,
-                      })
-                    : t("capsule.files.matchFoot", { count: visibleEntries.length })
-                  : t("capsule.files.dirFoot", { dirs: dirCount, files: fileCount })}
+                {drop.dropHover
+                  ? t("capsule.files.dropHint", {
+                      name: basename(drop.dropHover.targetDir) || drop.dropHover.targetDir,
+                    })
+                  : filterQuery !== ""
+                    ? explorer.hasMore
+                      ? t("capsule.files.matchLoadedFoot", {
+                          matched: visibleEntries.length,
+                          loaded: explorer.entries.length,
+                        })
+                      : t("capsule.files.matchFoot", { count: visibleEntries.length })
+                    : t("capsule.files.dirFoot", { dirs: dirCount, files: fileCount })}
               </span>
               <div className="cap-actions">
                 <button

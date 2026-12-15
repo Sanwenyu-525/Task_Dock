@@ -120,6 +120,13 @@ export const messages = {
   "capsule.files.terminalFailed": "Could not open the terminal. Try again.",
   "capsule.files.properties": "Properties",
   "capsule.files.propertiesFailed": "Could not open properties. Try again.",
+  "capsule.files.dropHint": "Release to copy into {name}",
+  "capsule.files.dropOutside": "Drop onto the folder list to copy",
+  "capsule.files.dropReading": "Reading dropped items…",
+  "capsule.files.dropPreparing": "Checking the destination…",
+  "capsule.files.dropCopying": "Copying {count} items…",
+  "capsule.files.dropWriting": "Writing…",
+  "capsule.files.dropBusy": "A copy is already in progress",
   // ── Capsule · Phone transfer panel ──
   "capsule.mobile.title": "Phone transfer",
   "capsule.mobile.loading": "Loading…",

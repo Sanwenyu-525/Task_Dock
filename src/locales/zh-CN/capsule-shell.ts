@@ -121,6 +121,13 @@ export const messages = {
   "capsule.files.terminalFailed": "无法打开终端，请重试",
   "capsule.files.properties": "属性",
   "capsule.files.propertiesFailed": "无法打开属性，请重试",
+  "capsule.files.dropHint": "松开即可复制到「{name}」",
+  "capsule.files.dropOutside": "请拖到目录列表里完成复制",
+  "capsule.files.dropReading": "正在读取拖入内容…",
+  "capsule.files.dropPreparing": "正在检查目标目录…",
+  "capsule.files.dropCopying": "正在复制 {count} 项…",
+  "capsule.files.dropWriting": "正在写入…",
+  "capsule.files.dropBusy": "已有一次复制正在进行，请稍候",
   // ── 胶囊 · 手机互传面板 ──
   "capsule.mobile.title": "手机互传",
   "capsule.mobile.loading": "读取中…",
