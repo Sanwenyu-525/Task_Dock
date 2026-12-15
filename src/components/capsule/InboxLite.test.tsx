@@ -22,6 +22,8 @@ const quickCaptureShow = vi.fn();
 const quickCaptureDelete = vi.fn();
 const markHandled = vi.fn();
 const convertToTask = vi.fn();
+const batchMarkHandled = vi.fn();
+const batchConvertToTask = vi.fn();
 const dropTargets = vi.fn();
 const shelfAddText = vi.fn();
 const shelfAddLink = vi.fn();
@@ -37,6 +39,8 @@ vi.mock("../../lib/bridge", () => ({
   quickCaptureMarkHandled: (...a: unknown[]) => markHandled(...a),
   quickCaptureDelete: (...a: unknown[]) => quickCaptureDelete(...a),
   quickCaptureConvertToTask: (...a: unknown[]) => convertToTask(...a),
+  quickCaptureBatchMarkHandled: (...a: unknown[]) => batchMarkHandled(...a),
+  quickCaptureBatchConvertToTask: (...a: unknown[]) => batchConvertToTask(...a),
   quickCaptureSaveDraft: vi.fn(),
   quickCaptureClearDraft: vi.fn(),
   quickCaptureSetLastType: vi.fn(),
@@ -122,6 +126,8 @@ beforeEach(() => {
   quickCaptureDelete.mockReset();
   markHandled.mockReset();
   convertToTask.mockReset();
+  batchMarkHandled.mockReset();
+  batchConvertToTask.mockReset();
   dropTargets.mockReset();
   shelfAddText.mockReset();
   shelfAddLink.mockReset();
@@ -191,13 +197,15 @@ describe("InboxLite", () => {
     quickCaptureState.mockResolvedValue({ draft: null, last_type: "text", inbox_count: 2 });
     render(<InboxLite />);
     await screen.findByText("周一提醒我修登录页");
-    expect(quickCaptureList).toHaveBeenCalledWith("inbox", null, null, 8, 0);
+    expect(quickCaptureList).toHaveBeenCalledWith("inbox", null, null, 30, 0);
     expect(screen.getByText("产品灵感：深色主题")).toBeTruthy();
     expect(screen.getByText(/未处理 2 条/)).toBeTruthy();
   });
 
   it("快捷转为任务：调用既有命令并立即移出未处理列表", async () => {
-    quickCaptureList.mockResolvedValue([item("c1", "周一提醒我修登录页")]);
+    quickCaptureList
+      .mockResolvedValueOnce([item("c1", "周一提醒我修登录页")])
+      .mockResolvedValue([]);
     quickCaptureState.mockResolvedValue({ draft: null, last_type: "text", inbox_count: 1 });
     convertToTask.mockResolvedValue(item("c1", "周一提醒我修登录页", { status: "converted", task_id: "t1" }));
     render(<InboxLite />);
@@ -485,7 +493,9 @@ describe("InboxLite", () => {
   });
 
   it("删除需要面板内二次确认，确认后移出列表", async () => {
-    quickCaptureList.mockResolvedValue([item("c9", "待办：写周报")]);
+    quickCaptureList
+      .mockResolvedValueOnce([item("c9", "待办：写周报")])
+      .mockResolvedValue([]);
     quickCaptureState.mockResolvedValue({ draft: null, last_type: "text", inbox_count: 1 });
     render(<InboxLite />);
     await screen.findByText("待办：写周报");
@@ -500,5 +510,164 @@ describe("InboxLite", () => {
     await waitFor(() => expect(quickCaptureDelete).toHaveBeenCalledWith("c9"));
     expect(await screen.findByText("已删除记录")).toBeTruthy();
     await waitFor(() => expect(screen.queryByText("待办：写周报")).toBeNull());
+  });
+
+  it("搜索防抖 + 类型/状态组合走后端查询", async () => {
+    quickCaptureList.mockResolvedValue([item("c1", "记录 A")]);
+    quickCaptureState.mockResolvedValue({ draft: null, last_type: "text", inbox_count: 1 });
+    render(<InboxLite />);
+    await screen.findByText("记录 A");
+    expect(quickCaptureList).toHaveBeenLastCalledWith("inbox", null, null, 30, 0);
+
+    fireEvent.click(screen.getByRole("button", { name: "任务" }));
+    await waitFor(() =>
+      expect(quickCaptureList).toHaveBeenLastCalledWith("inbox", "task", null, 30, 0),
+    );
+    await screen.findByText("记录 A");
+
+    fireEvent.click(screen.getByRole("button", { name: "全部" }));
+    await waitFor(() =>
+      expect(quickCaptureList).toHaveBeenLastCalledWith("all", "task", null, 30, 0),
+    );
+    await screen.findByText("记录 A");
+
+    fireEvent.change(screen.getByPlaceholderText("搜索收集箱记录…"), {
+      target: { value: "周报" },
+    });
+    await waitFor(
+      () => expect(quickCaptureList).toHaveBeenLastCalledWith("all", "task", "周报", 30, 0),
+      { timeout: 1500 },
+    );
+  });
+
+  it("全部筛选下标记已处理：记录保留并显示真实状态，不再给重复动作", async () => {
+    const raw = item("c1", "周一提醒我修登录页");
+    const handled = { ...raw, status: "handled" as const };
+    quickCaptureList.mockResolvedValueOnce([raw]);
+    quickCaptureState.mockResolvedValue({ draft: null, last_type: "text", inbox_count: 1 });
+    render(<InboxLite />);
+    await screen.findByText("周一提醒我修登录页");
+
+    quickCaptureList.mockResolvedValueOnce([raw]);
+    fireEvent.click(screen.getByRole("button", { name: "全部" }));
+    await waitFor(() =>
+      expect(quickCaptureList).toHaveBeenLastCalledWith("all", null, null, 30, 0),
+    );
+    await screen.findByText("周一提醒我修登录页");
+
+    markHandled.mockResolvedValue(handled);
+    quickCaptureList.mockResolvedValueOnce([handled]);
+    fireEvent.click(screen.getByRole("button", { name: "标记「周一提醒我修登录页」已处理" }));
+    await waitFor(() => expect(markHandled).toHaveBeenCalledWith("c1"));
+    await screen.findByText("已标记为已处理");
+    expect(screen.getByText("已处理", { selector: ".cap-tag" })).toBeTruthy();
+    expect(screen.getByText("周一提醒我修登录页")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "标记「周一提醒我修登录页」已处理" }),
+    ).toBeNull();
+  });
+
+  it("批量标记已处理：二次确认后只按回执移除成功项并退出批量", async () => {
+    quickCaptureList.mockResolvedValue([
+      item("c1", "记录一"),
+      item("c2", "记录二"),
+    ]);
+    quickCaptureState.mockResolvedValue({ draft: null, last_type: "text", inbox_count: 2 });
+    batchMarkHandled.mockResolvedValue({
+      requested: 2,
+      succeeded: 2,
+      skipped: 0,
+      succeeded_ids: ["c1", "c2"],
+      failed: [],
+    });
+    render(<InboxLite />);
+    await screen.findByText("记录一");
+
+    fireEvent.click(screen.getByRole("button", { name: "批量选择" }));
+    fireEvent.click(screen.getByRole("button", { name: "选择「记录一」" }));
+    fireEvent.click(screen.getByRole("button", { name: "选择「记录二」" }));
+    expect(screen.getByText("已选 2 条")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "标记已处理" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "确认批量操作" });
+    quickCaptureList.mockResolvedValue([]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认" }));
+
+    await waitFor(() =>
+      expect(batchMarkHandled).toHaveBeenCalledWith(["c1", "c2"]),
+    );
+    expect(await screen.findByText("已标记 2 条为已处理")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "批量选择" })).toBeTruthy();
+  });
+
+  it("批量部分失败：失败项留在选中集，不假称全部成功", async () => {
+    quickCaptureList.mockResolvedValue([
+      item("c1", "记录一"),
+      item("c2", "记录二"),
+    ]);
+    quickCaptureState.mockResolvedValue({ draft: null, last_type: "text", inbox_count: 2 });
+    batchConvertToTask.mockResolvedValue({
+      requested: 2,
+      succeeded: 1,
+      skipped: 0,
+      succeeded_ids: ["c1"],
+      failed: [{ id: "c2", error: "db busy" }],
+    });
+    render(<InboxLite />);
+    await screen.findByText("记录一");
+    fireEvent.click(screen.getByRole("button", { name: "批量选择" }));
+    fireEvent.click(screen.getByRole("button", { name: "全选当前" }));
+    fireEvent.click(screen.getByRole("button", { name: "转任务" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "确认批量操作" });
+    quickCaptureList.mockResolvedValue([item("c2", "记录二")]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认" }));
+
+    await waitFor(() => expect(batchConvertToTask).toHaveBeenCalledWith(["c1", "c2"]));
+    expect(await screen.findByText(/失败 1/)).toBeTruthy();
+    expect(screen.getByText("已选 1 条")).toBeTruthy();
+    expect(screen.getByText("记录二")).toBeTruthy();
+  });
+
+  it("批量命令抛错：不显示成功，保留记录与提示", async () => {
+    quickCaptureList.mockResolvedValue([item("c1", "记录一")]);
+    quickCaptureState.mockResolvedValue({ draft: null, last_type: "text", inbox_count: 1 });
+    batchMarkHandled.mockRejectedValue(new Error("boom"));
+    render(<InboxLite />);
+    await screen.findByText("记录一");
+    fireEvent.click(screen.getByRole("button", { name: "批量选择" }));
+    fireEvent.click(screen.getByRole("button", { name: "选择「记录一」" }));
+    fireEvent.click(screen.getByRole("button", { name: "标记已处理" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "确认批量操作" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认" }));
+
+    expect(await screen.findByText("批量操作失败，请重试")).toBeTruthy();
+    expect(screen.queryByText(/已标记 \d+ 条/)).toBeNull();
+    expect(screen.getByText("记录一")).toBeTruthy();
+    expect(screen.getByText("已选 1 条")).toBeTruthy();
+  });
+
+  it("筛选无结果给出可清空筛选的空态，不冒充收集箱为空", async () => {
+    quickCaptureList.mockResolvedValue([]);
+    quickCaptureState.mockResolvedValue({ draft: null, last_type: "text", inbox_count: 0 });
+    render(<InboxLite />);
+    await screen.findByText("没有未处理的记录");
+    quickCaptureList.mockResolvedValueOnce([]);
+    fireEvent.click(screen.getByRole("button", { name: "想法" }));
+    await screen.findByText("没有匹配的记录");
+    expect(screen.queryByText("没有未处理的记录")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "清空筛选" }));
+    await waitFor(() =>
+      expect(quickCaptureList).toHaveBeenLastCalledWith("inbox", null, null, 30, 0),
+    );
+    await screen.findByText("没有未处理的记录");
+  });
+
+  it("达到 30 条上限时显示截断说明", async () => {
+    const many = Array.from({ length: 30 }, (_, i) => item(`c${i}`, `记录 ${i}`));
+    quickCaptureList.mockResolvedValue(many);
+    quickCaptureState.mockResolvedValue({ draft: null, last_type: "text", inbox_count: 30 });
+    render(<InboxLite />);
+    await screen.findByText("记录 0");
+    expect(screen.getByText("仅显示最近 30 条")).toBeTruthy();
   });
 });

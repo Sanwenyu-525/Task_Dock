@@ -4,12 +4,15 @@
 
 import { create } from "zustand";
 import {
+  quickCaptureBatchConvertToTask,
+  quickCaptureBatchMarkHandled,
   quickCaptureConvertToTask,
   quickCaptureDelete,
   quickCaptureGet,
   quickCaptureList,
   quickCaptureMarkHandled,
   quickCaptureState,
+  type CaptureBatchReport,
   type CaptureItem,
   type CaptureKind,
 } from "../lib/bridge";
@@ -20,6 +23,36 @@ export type CaptureKindFilter = CaptureKind | "all";
 
 /** 一次拉取的条数：收集箱首屏 50 条，需要更多时由「加载更多」按 offset 续拉。 */
 export const CAPTURE_PAGE_SIZE = 50;
+
+/** 胶囊轻量切片单次条数：面板小但支持滚动，30 条覆盖常见检索且不引入翻页。 */
+export const CAPTURE_LITE_LIMIT = 30;
+
+export type CaptureLiteStatus = "inbox" | "all";
+
+/** 胶囊快速收集的查询（搜索/类型/状态全部由后端表达，前端不切假列表）。 */
+export interface CaptureLiteQuery {
+  status: CaptureLiteStatus;
+  kind: CaptureKind | null;
+  search: string;
+}
+
+export const DEFAULT_CAPTURE_LITE_QUERY: CaptureLiteQuery = {
+  status: "inbox",
+  kind: null,
+  search: "",
+};
+
+/** 查询键：数据/请求/面板筛选共用同一拼法，避免两处拼键不一致。 */
+export function captureLiteQueryKey(query: CaptureLiteQuery): string {
+  return `${query.status}|${query.kind ?? "all"}|${query.search.trim()}`;
+}
+
+/** 批量动作类别：标记已处理 / 转任务（对应既有两条批处理命令）。 */
+export type CaptureBatchKind = "handled" | "task";
+
+function normalizeLiteQuery(query: CaptureLiteQuery): CaptureLiteQuery {
+  return { status: query.status, kind: query.kind, search: query.search.trim() };
+}
 
 interface CaptureStore {
   items: CaptureItem[];
@@ -41,13 +74,20 @@ interface CaptureStore {
   totalCount: number;
   totalCountLoaded: boolean;
   /**
-   * 收集箱胶囊面板的轻量切片：未处理前 8 条。
+   * 收集箱胶囊面板的轻量切片（按 liteQuery 查询，最多 CAPTURE_LITE_LIMIT 条）。
    * null = 面板未打开。与完整页的 items/filter/loading 互不读写。
    */
   lite: CaptureItem[] | null;
   liteLoading: boolean;
   /** 轻量切片最近一次查询的错误；失败时旧 lite 原样保留 */
   liteError: string | null;
+  /** 最近一次请求的轻量查询（无参刷新/操作后重载重复它，保持当前筛选） */
+  liteQuery: CaptureLiteQuery;
+  /**
+   * 当前 `lite` 数据对应的查询键（成功后写入）。
+   * 面板据此判断「当前筛选的数据是否已就绪」：新筛选在途/失败时不展示旧筛选行。
+   */
+  liteDataKey: string;
   /** 定位越页补齐的单条；只用于渲染，不进入分页 offset/总数 */
   locateItem: CaptureItem | null;
   setFilter: (filter: CaptureFilter) => void;
@@ -61,8 +101,10 @@ interface CaptureStore {
   refresh: () => Promise<void>;
   /** 只刷新未处理/全部计数（App 收到 quick-capture-created 时调用） */
   refreshInboxCount: () => Promise<void>;
-  /** 读一次轻量切片（收集箱胶囊面板挂载时调用；失败不清除已成功数据） */
-  loadInboxLite: () => Promise<void>;
+  /** 读一次轻量切片（不传 query = 重复最近目标，保持当前筛选）；失败不清除同筛选旧数据 */
+  loadInboxLite: (query?: CaptureLiteQuery) => Promise<void>;
+  /** 批量标记已处理 / 转任务：回执返回给面板，成功后按当前查询重载；失败也按当前查询校准 */
+  runInboxBatch: (kind: CaptureBatchKind, ids: string[]) => Promise<CaptureBatchReport>;
   /** 面板卸载：作废在途请求并释放轻量切片 */
   releaseLite: () => void;
   /** 收到 quick-capture-created 后按可见性刷新（不新增第二套事件机制） */
@@ -115,6 +157,8 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
   lite: null,
   liteLoading: false,
   liteError: null,
+  liteQuery: DEFAULT_CAPTURE_LITE_QUERY,
+  liteDataKey: "",
 
   setFilter: (filter) => {
     if (get().filter === filter) return;
@@ -233,12 +277,20 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
     }
   },
 
-  loadInboxLite: async () => {
+  loadInboxLite: async (query) => {
     const seq = ++liteSeq;
-    set({ liteLoading: true });
+    const target = normalizeLiteQuery(query ?? get().liteQuery);
+    const targetKey = captureLiteQueryKey(target);
+    set({ liteQuery: target, liteLoading: true, liteError: null });
     try {
       const [items, state] = await Promise.all([
-        quickCaptureList("inbox", null, null, 8, 0),
+        quickCaptureList(
+          target.status === "inbox" ? "inbox" : "all",
+          target.kind,
+          target.search || null,
+          CAPTURE_LITE_LIMIT,
+          0,
+        ),
         quickCaptureState().catch(() => null),
       ]);
       if (seq !== liteSeq) return; // 已有更新的请求，丢弃这次响应
@@ -246,20 +298,48 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
         lite: items,
         liteLoading: false,
         liteError: null,
+        liteDataKey: targetKey,
         inboxCount: state ? state.inbox_count : s.inboxCount,
         inboxCountLoaded: state ? true : s.inboxCountLoaded,
       }));
     } catch (e) {
       if (seq !== liteSeq) return;
-      // 失败不清除已成功数据：旧切片保留展示并由面板叠加错误提示；
-      // 从未成功过（lite === null）时面板显示错误空态。两者都可重试。
+      // 失败不清除已成功数据：同筛选的旧切片保留展示并由面板叠加错误提示；
+      // 新筛选或从未成功过（liteDataKey 不匹配 / lite === null）时面板显示错误空态。
       set({ liteLoading: false, liteError: String(e) });
     }
   },
 
+  runInboxBatch: async (kind, ids) => {
+    const unique = Array.from(new Set(ids));
+    if (unique.length === 0) {
+      return { requested: 0, succeeded: 0, skipped: 0, succeeded_ids: [], failed: [] };
+    }
+    let report: CaptureBatchReport;
+    try {
+      report = kind === "handled"
+        ? await quickCaptureBatchMarkHandled(unique)
+        : await quickCaptureBatchConvertToTask(unique);
+    } catch (e) {
+      // 命令抛错时以前端未知真实状态：按当前筛选重拉校准，再抛给面板提示。
+      await get().loadInboxLite();
+      throw e;
+    }
+    // 无论成功/部分失败都按当前筛选重载（与 quickCaptureState 并行）；
+    // 回执先返回给面板决定选中项去留，重载失败只留 liteError 供重试。
+    await get().loadInboxLite();
+    return report;
+  },
+
   releaseLite: () => {
     liteSeq += 1; // 卸载后回来的响应一律作废
-    set({ lite: null, liteLoading: false, liteError: null });
+    set({
+      lite: null,
+      liteLoading: false,
+      liteError: null,
+      liteQuery: DEFAULT_CAPTURE_LITE_QUERY,
+      liteDataKey: "",
+    });
   },
 
   refreshAfterCreated: async (inboxVisible) => {

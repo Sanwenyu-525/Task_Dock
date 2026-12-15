@@ -5,7 +5,12 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CaptureItem } from "../lib/contracts/models";
-import { CAPTURE_PAGE_SIZE, useCaptureStore } from "./useCaptureStore";
+import {
+  CAPTURE_LITE_LIMIT,
+  CAPTURE_PAGE_SIZE,
+  captureLiteQueryKey,
+  useCaptureStore,
+} from "./useCaptureStore";
 
 vi.mock("../lib/bridge", () => ({
   quickCaptureList: vi.fn(),
@@ -14,9 +19,13 @@ vi.mock("../lib/bridge", () => ({
   quickCaptureMarkHandled: vi.fn(),
   quickCaptureConvertToTask: vi.fn(),
   quickCaptureDelete: vi.fn(),
+  quickCaptureBatchMarkHandled: vi.fn(),
+  quickCaptureBatchConvertToTask: vi.fn(),
 }));
 
 import {
+  quickCaptureBatchConvertToTask,
+  quickCaptureBatchMarkHandled,
   quickCaptureConvertToTask,
   quickCaptureDelete,
   quickCaptureGet,
@@ -31,6 +40,8 @@ const stateMock = vi.mocked(quickCaptureState);
 const deleteMock = vi.mocked(quickCaptureDelete);
 const convertMock = vi.mocked(quickCaptureConvertToTask);
 const markMock = vi.mocked(quickCaptureMarkHandled);
+const batchMarkMock = vi.mocked(quickCaptureBatchMarkHandled);
+const batchConvertMock = vi.mocked(quickCaptureBatchConvertToTask);
 
 function item(id: string, kind: CaptureItem["kind"] = "text"): CaptureItem {
   return {
@@ -67,6 +78,8 @@ function reset() {
     lite: null,
     liteLoading: false,
     liteError: null,
+    liteQuery: { status: "inbox", kind: null, search: "" },
+    liteDataKey: "",
   });
 }
 
@@ -281,7 +294,7 @@ describe("捕获事件刷新策略", () => {
     listMock.mockResolvedValueOnce([item("lite")]);
     await useCaptureStore.getState().refreshAfterCreated(false);
     expect(listMock).toHaveBeenCalledTimes(1);
-    expect(listMock).toHaveBeenCalledWith("inbox", null, null, 8, 0);
+    expect(listMock).toHaveBeenCalledWith("inbox", null, null, CAPTURE_LITE_LIMIT, 0);
     expect(useCaptureStore.getState().lite?.map((i) => i.id)).toEqual(["lite"]);
     expect(useCaptureStore.getState().items).toEqual([]);
   });
@@ -590,4 +603,62 @@ describe("转换/处理/删除后的定位一致性", () => {
   });
 });
 
+describe("胶囊轻量查询与批量动作", () => {
+  it("loadInboxLite 走后端筛选并记录数据键；无参刷新保持最近查询", async () => {
+    const query = { status: "all" as const, kind: "task" as const, search: "周报" };
+    listMock.mockResolvedValueOnce([item("q1", "task")]);
+    await useCaptureStore.getState().loadInboxLite(query);
+    expect(listMock).toHaveBeenLastCalledWith("all", "task", "周报", CAPTURE_LITE_LIMIT, 0);
+    expect(useCaptureStore.getState().liteDataKey).toBe(captureLiteQueryKey(query));
+    expect(useCaptureStore.getState().lite?.map((i) => i.id)).toEqual(["q1"]);
 
+    listMock.mockResolvedValueOnce([item("q2", "task")]);
+    await useCaptureStore.getState().loadInboxLite();
+    expect(listMock).toHaveBeenLastCalledWith("all", "task", "周报", CAPTURE_LITE_LIMIT, 0);
+    expect(useCaptureStore.getState().lite?.map((i) => i.id)).toEqual(["q2"]);
+  });
+
+  it("新查询失败的旧查询数据不被当成当前筛选结果；releaseLite 恢复默认查询", async () => {
+    listMock.mockResolvedValueOnce([item("old")]);
+    await useCaptureStore.getState().loadInboxLite({ status: "inbox", kind: null, search: "" });
+    const oldKey = useCaptureStore.getState().liteDataKey;
+
+    listMock.mockRejectedValueOnce(new Error("boom"));
+    await useCaptureStore.getState().loadInboxLite({ status: "all", kind: "idea", search: "" });
+    const s = useCaptureStore.getState();
+    expect(s.liteError).toBeTruthy();
+    expect(s.liteDataKey).toBe(oldKey);
+    expect(s.lite?.map((i) => i.id)).toEqual(["old"]);
+
+    useCaptureStore.getState().releaseLite();
+    expect(useCaptureStore.getState().liteQuery).toEqual({ status: "inbox", kind: null, search: "" });
+    expect(useCaptureStore.getState().liteDataKey).toBe("");
+  });
+
+  it("runInboxBatch 调批量命令并按当前查询重载；命令抛错也校准后再抛出", async () => {
+    useCaptureStore.setState({
+      lite: [],
+      liteQuery: { status: "inbox", kind: null, search: "" },
+    });
+    batchMarkMock.mockResolvedValueOnce({
+      requested: 2,
+      succeeded: 2,
+      skipped: 0,
+      succeeded_ids: ["a", "b"],
+      failed: [],
+    });
+    listMock.mockResolvedValueOnce([]);
+    const report = await useCaptureStore.getState().runInboxBatch("handled", ["a", "b", "a"]);
+    expect(batchMarkMock).toHaveBeenCalledWith(["a", "b"]);
+    expect(report.succeeded_ids).toEqual(["a", "b"]);
+    expect(listMock).toHaveBeenLastCalledWith("inbox", null, null, CAPTURE_LITE_LIMIT, 0);
+
+    reset();
+    useCaptureStore.setState({ lite: [], liteQuery: { status: "inbox", kind: "link", search: "" } });
+    batchConvertMock.mockRejectedValueOnce(new Error("offline"));
+    listMock.mockResolvedValueOnce([]);
+    await expect(useCaptureStore.getState().runInboxBatch("task", ["x"])).rejects.toThrow("offline");
+    expect(batchConvertMock).toHaveBeenCalledWith(["x"]);
+    expect(listMock).toHaveBeenLastCalledWith("inbox", "link", null, CAPTURE_LITE_LIMIT, 0);
+  });
+});
