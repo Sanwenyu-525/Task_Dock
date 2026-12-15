@@ -1,18 +1,21 @@
 //! 文件工作区面板（胶囊内，只读缩小版资源管理器）。
 //!
 //! 三层视图（面板内切换，不新开窗口）：
-//! - 首页：收藏/最近目录（数据来源不变：设置键 `file_workspace_layouts` 的
-//!   `pinnedDirs/recentDirs`，同窗口已 hydrate 时优先 store）+「位置与驱动器」入口；
-//!   点目录进入浏览，行尾按钮复制路径。
-//! - 位置与驱动器：按需 `fs_places` 列出真实可访问位置；不可用卷按真实状态禁用。
-//! - 目录：`fs_list_dir` 分页浏览，目录优先/名称排序；点目录进入、点文件默认应用打开；
-//!   行尾在资源管理器中打开；底栏复制当前路径/进入完整文件工作区。
+//! - 首页：系统目录快速访问（桌面/下载/文档/图片，读不到自动隐藏）+ 收藏/最近目录
+//!   （数据来源不变：设置键 `file_workspace_layouts` 的 `pinnedDirs/recentDirs`，
+//!   同窗口已 hydrate 时优先 store）+「位置与驱动器」入口；点目录进入浏览，行尾按钮复制路径。
+//! - 位置与驱动器：按需 `fs_places` 列出真实可访问位置；常用位置/磁盘分区展示，
+//!   可用卷显示「可用/总量」与容量条，不可用卷按真实状态禁用。
+//! - 目录：`fs_list_dir` 分页浏览，目录优先；工具栏支持本地筛选、排序切换（名称/时间/大小）、
+//!   显示隐藏文件；点目录进入、点文件默认应用打开；行尾在资源管理器中打开；
+//!   底栏复制当前路径/进入完整文件工作区。
 //!
 //! 边界：
 //! - 只读：不拖拽、不重命名/删除/新建，不写文件工作区 store/设置（胶囊主窗口
 //!   store 未 hydrate，写回会覆盖工作台现场），不订阅 fs-dir-changed / 不轮询；
-//! - 分页只用后端 `nextOffset`；切换目录/返回/刷新以请求序号丢弃迟到响应；
-//! - 打开/显示/复制失败都用内联提示，不声称已成功；目录读取失败不伪装成空目录。
+//! - 分页只用后端 `nextOffset`；切换目录/返回/刷新/隐藏文件开关以请求序号丢弃迟到响应；
+//! - 打开/显示/复制失败都用内联提示，不声称已成功；目录读取失败不伪装成空目录；
+//! - 目录内筛选只针对已载入条目，还有下一页时页脚明示「匹配 / 已载入」，不冒充全目录结果。
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
@@ -24,21 +27,28 @@ import {
   FolderOpen,
   HardDrive,
   RefreshCw,
-  Star,
+  SearchX,
 } from "lucide-react";
 import Spinner from "../ui/Spinner";
 import { copyText } from "../../lib/clipboard";
 import { fsOpen, fsReveal, type FsPlace } from "../../lib/bridge";
 import { useLocale } from "../../hooks/useLocale";
+import { formatBytes } from "../../lib/format";
 import { collectCapsuleDirs } from "../../lib/filesWorkspace/capsuleDirs";
 import { readFilesWorkspacePersisted } from "../../lib/filesWorkspace/persist";
 import { fileVisual, formatModified, formatSize, toneVar } from "../../lib/filesWorkspace/fileMeta";
-import { basename, joinPath } from "../../lib/filesWorkspace/pathUtils";
+import { basename, joinPath, parentOf } from "../../lib/filesWorkspace/pathUtils";
 import { sortDirEntries } from "../../lib/filesWorkspace/sortDirEntries";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { EmptyState, PanelHead } from "./PanelKit";
 import { openWorkbenchTarget } from "./actions";
+import FilesDirToolbar, {
+  FILES_SORT_ASC,
+  FILES_SORT_ORDER,
+  type FilesSortField,
+} from "./FilesLite.DirToolbar";
+import FilesQuickAccess from "./FilesLite.QuickAccess";
 import { useFilesExplorer } from "./FilesLite.useExplorer";
 
 /** 首页收藏+最近合计最多展示条数（超出在内容区滚动）。 */
@@ -71,7 +81,10 @@ export default function FilesLite() {
   const pinned = storePinned.length > 0 ? storePinned : fromSettings.pinned;
   const recent = storeRecent.length > 0 ? storeRecent : fromSettings.recent;
 
-  const explorer = useFilesExplorer();
+  const [showHidden, setShowHidden] = useState(false);
+  const [sortField, setSortField] = useState<FilesSortField>("name");
+  const [filterInput, setFilterInput] = useState("");
+  const explorer = useFilesExplorer(showHidden);
   const { view } = explorer;
 
   const [notice, setNotice] = useState<string | null>(null);
@@ -90,6 +103,12 @@ export default function FilesLite() {
     setNotice(null);
     setBusyPath(null);
   }, [view]);
+
+  // 切换目录（或离开目录）时清空筛选，避免带着上一个目录的关键词进入新目录。
+  const viewKey = view.kind === "dir" ? `${view.kind}:${view.path}` : view.kind;
+  useEffect(() => {
+    setFilterInput("");
+  }, [viewKey]);
 
   const flash = useCallback((message: string) => {
     setNotice(message);
@@ -141,19 +160,140 @@ export default function FilesLite() {
     [busyPath, flash, t],
   );
 
+  const cycleSort = useCallback(() => {
+    setSortField((cur) => {
+      const index = FILES_SORT_ORDER.indexOf(cur);
+      return FILES_SORT_ORDER[(index + 1) % FILES_SORT_ORDER.length];
+    });
+  }, []);
+
+  const toggleHidden = useCallback(() => setShowHidden((value) => !value), []);
+
   const pinnedSet = new Set(pinned);
   const recentOnly = recent.filter((p) => !pinnedSet.has(p));
-  const rows = [
-    ...pinned.map((p) => ({ path: p, pinned: true })),
-    ...recentOnly.map((p) => ({ path: p, pinned: false })),
-  ].slice(0, MAX_HOME_ROWS);
+  const pinnedRows = pinned.slice(0, MAX_HOME_ROWS);
+  const recentRows = recentOnly.slice(0, Math.max(0, MAX_HOME_ROWS - pinnedRows.length));
+  const homeRowCount = pinnedRows.length + recentRows.length;
+  const splitHomeSections = pinnedRows.length > 0 && recentRows.length > 0;
 
   const sortedEntries = useMemo(
-    () => sortDirEntries(explorer.entries, "name", true),
-    [explorer.entries],
+    () => sortDirEntries(explorer.entries, sortField, FILES_SORT_ASC[sortField]),
+    [explorer.entries, sortField],
+  );
+  const filterQuery = filterInput.trim().toLowerCase();
+  const visibleEntries = useMemo(
+    () =>
+      filterQuery
+        ? sortedEntries.filter((entry) => entry.name.toLowerCase().includes(filterQuery))
+        : sortedEntries,
+    [sortedEntries, filterQuery],
   );
   const dirCount = sortedEntries.filter((entry) => entry.kind === "dir").length;
   const fileCount = sortedEntries.length - dirCount;
+
+  // 位置视图：区分系统目录与磁盘（旧后端可能不返回 entryKind，就不分区）。
+  const folderPlaces = explorer.places.filter((place) => place.entryKind === "folder");
+  const volumePlaces = explorer.places.filter((place) => place.entryKind !== "folder");
+  const splitPlaceSections = folderPlaces.length > 0 && volumePlaces.length > 0;
+
+  const renderHomeRow = (path: string, isPinned: boolean) => {
+    const name = basename(path) || path;
+    const parent = parentOf(path);
+    return (
+      <div className="cap-file-row cap-fs-entry" key={path}>
+        <button
+          type="button"
+          className="cap-fs-main"
+          title={path}
+          aria-label={t("capsule.files.enterAria", { name })}
+          onClick={() => explorer.enterDir(path)}
+        >
+          <span
+            className={`cap-file-icon${isPinned ? " cap-fs-pinned" : ""}`}
+            aria-hidden="true"
+          >
+            <Folder size={15} strokeWidth={1.8} />
+          </span>
+          <span className="cap-file-text">
+            <span className="cap-file-name">{name}</span>
+            <span className="cap-file-path">{parent ?? path}</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          className="cap-mini is-icon cap-fs-trail"
+          aria-label={t("capsule.files.copyAria", { name })}
+          data-tip={t("capsule.files.copyPath")}
+          data-tip-placement="left"
+          onClick={() => copyPath(path)}
+        >
+          <Copy size={13} strokeWidth={1.9} aria-hidden="true" />
+        </button>
+      </div>
+    );
+  };
+
+  const renderPlaceRow = (place: FsPlace) => {
+    const available = place.available !== false;
+    const Icon = place.entryKind === "folder" ? Folder : HardDrive;
+    const capacity =
+      available &&
+      place.totalBytes !== null &&
+      place.totalBytes !== undefined &&
+      Number.isFinite(place.totalBytes) &&
+      place.totalBytes > 0 &&
+      place.availableBytes !== null &&
+      place.availableBytes !== undefined &&
+      Number.isFinite(place.availableBytes)
+        ? {
+            total: place.totalBytes,
+            available: Math.max(0, place.availableBytes),
+          }
+        : null;
+    const detail = !available
+      ? `${placeUnavailableLabel(place, t)} · ${place.path}`
+      : capacity
+        ? t("capsule.files.volumeCapacity", {
+            available: formatBytes(capacity.available),
+            total: formatBytes(capacity.total),
+          })
+        : place.path;
+    const usedPct = capacity
+      ? Math.min(100, Math.max(0, ((capacity.total - capacity.available) / capacity.total) * 100))
+      : 0;
+    return (
+      <div
+        className={`cap-file-row cap-fs-entry${available ? "" : " is-disabled"}`}
+        key={`${place.path}:${place.volumeId ?? place.name}`}
+      >
+        <button
+          type="button"
+          className="cap-fs-main"
+          title={place.path}
+          disabled={!available}
+          aria-label={
+            available
+              ? t("capsule.files.placeOpenAria", { name: place.name })
+              : t("capsule.files.placeUnavailableAria", { name: place.name })
+          }
+          onClick={() => explorer.enterDir(place.path)}
+        >
+          <span className="cap-file-icon" aria-hidden="true">
+            <Icon size={15} strokeWidth={1.8} />
+          </span>
+          <span className="cap-file-text">
+            <span className="cap-file-name">{place.name}</span>
+            <span className="cap-file-path">{detail}</span>
+            {capacity && (
+              <span className="cap-fs-cap" aria-hidden="true">
+                <span className="cap-fs-cap-fill" style={{ width: `${usedPct}%` }} />
+              </span>
+            )}
+          </span>
+        </button>
+      </div>
+    );
+  };
 
   // ── 头部（首页 / 位置 / 目录共用 PanelHead，返回/刷新放 actions 非拖拽区）──
   const head =
@@ -161,7 +301,7 @@ export default function FilesLite() {
       <PanelHead
         title={t("capsule.files.title")}
         sub={
-          rows.length === 0
+          homeRowCount === 0
             ? t("capsule.files.subEmpty")
             : t("capsule.files.sub", { pinned: pinned.length, recent: recentOnly.length })
         }
@@ -239,6 +379,8 @@ export default function FilesLite() {
 
       {view.kind === "home" && (
         <>
+          <FilesQuickAccess onOpen={explorer.enterDir} />
+
           <div className="cap-list cap-list--rows">
             <div className="cap-file-row cap-fs-entry">
               <button
@@ -260,44 +402,16 @@ export default function FilesLite() {
               </span>
             </div>
 
-            {rows.map((row) => {
-              const name = basename(row.path) || row.path;
-              return (
-                <div className="cap-file-row cap-fs-entry" key={row.path}>
-                  <button
-                    type="button"
-                    className="cap-fs-main"
-                    title={row.path}
-                    aria-label={t("capsule.files.enterAria", { name })}
-                    onClick={() => explorer.enterDir(row.path)}
-                  >
-                    <span className="cap-file-icon" aria-hidden="true">
-                      {row.pinned ? (
-                        <Star size={15} strokeWidth={1.8} />
-                      ) : (
-                        <Folder size={15} strokeWidth={1.8} />
-                      )}
-                    </span>
-                    <span className="cap-file-text">
-                      <span className="cap-file-name">{name}</span>
-                      <span className="cap-file-path">{row.path}</span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="cap-mini is-icon cap-fs-trail"
-                    aria-label={t("capsule.files.copyAria", { name })}
-                    data-tip={t("capsule.files.copyPath")}
-                    data-tip-placement="left"
-                    onClick={() => copyPath(row.path)}
-                  >
-                    <Copy size={13} strokeWidth={1.9} aria-hidden="true" />
-                  </button>
-                </div>
-              );
-            })}
+            {splitHomeSections && (
+              <div className="cap-file-section">{t("capsule.files.sectionPinned")}</div>
+            )}
+            {pinnedRows.map((path) => renderHomeRow(path, true))}
+            {splitHomeSections && (
+              <div className="cap-file-section">{t("capsule.files.sectionRecent")}</div>
+            )}
+            {recentRows.map((path) => renderHomeRow(path, false))}
 
-            {rows.length === 0 && (
+            {homeRowCount === 0 && (
               <EmptyState
                 icon={<FolderOpen size={22} strokeWidth={1.6} aria-hidden="true" />}
                 text={t("capsule.files.empty")}
@@ -313,7 +427,7 @@ export default function FilesLite() {
             </p>
           )}
 
-          {rows.length > 0 && (
+          {homeRowCount > 0 && (
             <div className="cap-foot">
               <span className="cap-foot-note">
                 <Folder size={12} strokeWidth={1.8} aria-hidden="true" />
@@ -369,40 +483,16 @@ export default function FilesLite() {
                   onAction={explorer.refresh}
                 />
               )}
-            {explorer.places.map((place) => {
-              const available = place.available !== false;
-              const Icon = place.entryKind === "folder" ? Folder : HardDrive;
-              const detail = available
-                ? place.path
-                : `${placeUnavailableLabel(place, t)} · ${place.path}`;
-              return (
-                <div
-                  className={`cap-file-row cap-fs-entry${available ? "" : " is-disabled"}`}
-                  key={`${place.path}:${place.volumeId ?? place.name}`}
-                >
-                  <button
-                    type="button"
-                    className="cap-fs-main"
-                    title={place.path}
-                    disabled={!available}
-                    aria-label={
-                      available
-                        ? t("capsule.files.placeOpenAria", { name: place.name })
-                        : t("capsule.files.placeUnavailableAria", { name: place.name })
-                    }
-                    onClick={() => explorer.enterDir(place.path)}
-                  >
-                    <span className="cap-file-icon" aria-hidden="true">
-                      <Icon size={15} strokeWidth={1.8} />
-                    </span>
-                    <span className="cap-file-text">
-                      <span className="cap-file-name">{place.name}</span>
-                      <span className="cap-file-path">{detail}</span>
-                    </span>
-                  </button>
-                </div>
-              );
-            })}
+            {splitPlaceSections ? (
+              <>
+                <div className="cap-file-section">{t("capsule.files.sectionFolders")}</div>
+                {folderPlaces.map(renderPlaceRow)}
+                <div className="cap-file-section">{t("capsule.files.sectionDrives")}</div>
+                {volumePlaces.map(renderPlaceRow)}
+              </>
+            ) : (
+              explorer.places.map(renderPlaceRow)
+            )}
           </div>
 
           {explorer.places.length > 0 && (
@@ -422,6 +512,15 @@ export default function FilesLite() {
 
       {view.kind === "dir" && (
         <>
+          <FilesDirToolbar
+            query={filterInput}
+            onQueryChange={setFilterInput}
+            sort={sortField}
+            onCycleSort={cycleSort}
+            showHidden={showHidden}
+            onToggleHidden={toggleHidden}
+          />
+
           <div className="cap-list cap-list--rows">
             {explorer.error && explorer.entries.length === 0 && (
               <EmptyState
@@ -459,8 +558,19 @@ export default function FilesLite() {
                   text={t("capsule.files.dirEmpty")}
                 />
               )}
+            {!explorer.error &&
+              explorer.entries.length > 0 &&
+              filterQuery !== "" &&
+              visibleEntries.length === 0 && (
+                <EmptyState
+                  icon={<SearchX size={22} strokeWidth={1.6} aria-hidden="true" />}
+                  text={t("capsule.files.emptyFilter")}
+                  actionLabel={t("capsule.files.clearFilter")}
+                  onAction={() => setFilterInput("")}
+                />
+              )}
 
-            {sortedEntries.map((entry) => {
+            {visibleEntries.map((entry) => {
               const fullPath = joinPath(view.path, entry.name);
               const isDir = entry.kind === "dir";
               const visual = fileVisual(isDir ? "folder" : entry.category);
@@ -553,7 +663,14 @@ export default function FilesLite() {
           {!explorer.loading && !explorer.error && (
             <div className="cap-foot">
               <span className="cap-foot-note">
-                {t("capsule.files.dirFoot", { dirs: dirCount, files: fileCount })}
+                {filterQuery !== ""
+                  ? explorer.hasMore
+                    ? t("capsule.files.matchLoadedFoot", {
+                        matched: visibleEntries.length,
+                        loaded: explorer.entries.length,
+                      })
+                    : t("capsule.files.matchFoot", { count: visibleEntries.length })
+                  : t("capsule.files.dirFoot", { dirs: dirCount, files: fileCount })}
               </span>
               <div className="cap-actions">
                 <button

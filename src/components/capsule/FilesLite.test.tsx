@@ -7,13 +7,20 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { FsDirListing, FsEntry, FsPlace } from "../../lib/contracts/models";
+import type {
+  FsDirListing,
+  FsEntry,
+  FsKnownFolder,
+  FsKnownFolderKind,
+  FsPlace,
+} from "../../lib/contracts/models";
 
 const copyText = vi.fn(async (_text: string) => true);
 const fsListDir = vi.fn();
 const fsPlaces = vi.fn();
 const fsOpen = vi.fn();
 const fsReveal = vi.fn();
+const fsKnownFoldersList = vi.fn();
 
 vi.mock("../../lib/clipboard", () => ({ copyText: (text: string) => copyText(text) }));
 vi.mock("../../lib/workbenchNav", () => ({
@@ -28,6 +35,7 @@ vi.mock("../../lib/bridge", async (importOriginal) => {
     fsPlaces: (...a: unknown[]) => fsPlaces(...a),
     fsOpen: (...a: unknown[]) => fsOpen(...a),
     fsReveal: (...a: unknown[]) => fsReveal(...a),
+    fsKnownFoldersList: (...a: unknown[]) => fsKnownFoldersList(...a),
   };
 });
 
@@ -67,6 +75,24 @@ function listing(path: string, entries: FsEntry[], over: Partial<FsDirListing> =
   };
 }
 
+function known(
+  kind: FsKnownFolderKind,
+  name: string,
+  path: string | null,
+  over: Partial<FsKnownFolder> = {},
+): FsKnownFolder {
+  return {
+    id: kind,
+    kind,
+    displayName: name,
+    path,
+    exists: path !== null,
+    available: path !== null,
+    source: "windows_known_folder",
+    ...over,
+  };
+}
+
 function place(name: string, path: string, over: Partial<FsPlace> = {}): FsPlace {
   return { name, path, driveKind: "fixed", entryKind: "volume", available: true, ...over };
 }
@@ -79,6 +105,7 @@ beforeEach(() => {
   fsPlaces.mockReset();
   fsOpen.mockReset();
   fsReveal.mockReset();
+  fsKnownFoldersList.mockReset().mockResolvedValue([]);
   vi.mocked(openWorkbench).mockClear();
   fsPlaces.mockResolvedValue([]);
   fsListDir.mockResolvedValue(listing("D:\\", []));
@@ -350,5 +377,196 @@ describe("FilesLite 目录浏览", () => {
     await screen.findByText("Downloads");
     expect(useFilesWorkspaceStore.getState().pinnedDirs).toEqual([WORK]);
     expect(useFilesWorkspaceStore.getState().recentDirs).toEqual([DOWNLOADS]);
+  });
+});
+
+describe("FilesLite 首页精修与新增能力", () => {
+  it("快速访问：只展示可用系统目录；点击直接进入对应目录", async () => {
+    fsKnownFoldersList.mockResolvedValueOnce([
+      known("desktop", "Desktop", "C:\\Users\\ASUS\\Desktop"),
+      known("downloads", "Downloads", "C:\\Users\\ASUS\\Downloads"),
+      known("documents", "Documents", "C:\\Users\\ASUS\\Documents", { available: false }),
+      known("pictures", "Pictures", "C:\\Users\\ASUS\\Pictures"),
+      known("music", "Music", "C:\\Users\\ASUS\\Music"),
+    ]);
+    fsListDir.mockResolvedValueOnce(listing("C:\\Users\\ASUS\\Downloads", [entry("a.txt")]));
+    render(<FilesLite />);
+
+    expect(await screen.findByRole("button", { name: "快速打开「桌面」" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "快速打开「下载」" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "快速打开「图片」" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "快速打开「文档」" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "快速打开「音乐」" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "快速打开「下载」" }));
+    await waitFor(() =>
+      expect(fsListDir).toHaveBeenCalledWith("C:\\Users\\ASUS\\Downloads", false, 0),
+    );
+    await screen.findByText("a.txt");
+  });
+
+  it("快速访问读取失败时整条隐藏，不影响收藏/最近列表", async () => {
+    useFilesWorkspaceStore.setState({ pinnedDirs: [WORK], recentDirs: [] });
+    fsKnownFoldersList.mockRejectedValueOnce(new Error("api down"));
+    render(<FilesLite />);
+    expect(screen.getByRole("button", { name: "进入「TaskDock」" })).toBeTruthy();
+    await waitFor(() => expect(fsKnownFoldersList).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("group", { name: "快速访问" })).toBeNull();
+  });
+
+  it("收藏与最近同时存在时分组展示，副文用父目录避免重复目录名", () => {
+    useFilesWorkspaceStore.setState({ pinnedDirs: [WORK], recentDirs: RECENT });
+    render(<FilesLite />);
+    expect(screen.getByText("收藏")).toBeTruthy();
+    expect(screen.getByText("最近")).toBeTruthy();
+    // WORK 的父目录作为副文；不再把目录名重复拼进路径副文
+    expect(screen.getByText("D:\\Work")).toBeTruthy();
+    expect(screen.getByText("C:\\Users\\ASUS")).toBeTruthy();
+  });
+});
+
+describe("FilesLite 位置视图精修", () => {
+  it("区分常用位置与磁盘分区，可用卷展示容量副文与占用条", async () => {
+    const GB = 1024 ** 3;
+    fsPlaces.mockResolvedValueOnce([
+      place("桌面", "C:\\Users\\ASUS\\Desktop", {
+        entryKind: "folder",
+        driveKind: "fixed",
+        volumeId: undefined,
+        available: true,
+      }),
+      place("本地磁盘 (C:)", "C:\\", {
+        entryKind: "volume",
+        totalBytes: 10 * GB,
+        availableBytes: 1 * GB,
+      }),
+    ]);
+    const { container } = render(<FilesLite />);
+    fireEvent.click(screen.getByRole("button", { name: "打开位置与驱动器" }));
+    await screen.findByText("本地磁盘 (C:)");
+    expect(screen.getByText("常用位置")).toBeTruthy();
+    expect(screen.getByText("磁盘")).toBeTruthy();
+    expect(screen.getByText("可用 1.0 GB / 共 10.0 GB")).toBeTruthy();
+    const fill = container.querySelector(".cap-fs-cap-fill") as HTMLElement | null;
+    expect(fill).toBeTruthy();
+    expect(fill?.style.width).toBe("90%");
+  });
+});
+
+describe("FilesLite 目录工具栏", () => {
+  it("本地筛选按名称忽略大小写；无匹配显示清空筛选空态并恢复", async () => {
+    useFilesWorkspaceStore.setState({ pinnedDirs: [WORK], recentDirs: [] });
+    fsListDir.mockResolvedValueOnce(
+      listing(WORK, [entry("Alpha.txt"), entry("beta.md"), entry("gamma.md")]),
+    );
+    render(<FilesLite />);
+    fireEvent.click(screen.getByRole("button", { name: "进入「TaskDock」" }));
+    await screen.findByText("Alpha.txt");
+
+    const filter = screen.getByLabelText("筛选当前目录条目");
+    fireEvent.change(filter, { target: { value: "A.TXT" } });
+    expect(screen.getByText("Alpha.txt")).toBeTruthy();
+    expect(screen.queryByText("beta.md")).toBeNull();
+    expect(screen.getByText("匹配 1 项")).toBeTruthy();
+
+    fireEvent.change(filter, { target: { value: "zzz" } });
+    expect(screen.getByText("没有匹配的条目")).toBeTruthy();
+    expect(screen.queryByText("此文件夹为空")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "清空筛选" }));
+    expect((filter as HTMLInputElement).value).toBe("");
+    expect(screen.getByText("beta.md")).toBeTruthy();
+  });
+
+  it("筛选且还有下一页时页脚标明匹配/已载入，不冒充全目录结果", async () => {
+    useFilesWorkspaceStore.setState({ pinnedDirs: [WORK], recentDirs: [] });
+    fsListDir.mockResolvedValueOnce(
+      listing(WORK, [entry("a.txt"), entry("b.txt")], { nextOffset: 2, hasMore: true }),
+    );
+    render(<FilesLite />);
+    fireEvent.click(screen.getByRole("button", { name: "进入「TaskDock」" }));
+    await screen.findByText("a.txt");
+    fireEvent.change(screen.getByLabelText("筛选当前目录条目"), {
+      target: { value: "a" },
+    });
+    expect(screen.getByText("匹配 1 / 已载入 2")).toBeTruthy();
+  });
+
+  it("排序按钮在名称/时间/大小间循环切换，目录始终优先", async () => {
+    useFilesWorkspaceStore.setState({ pinnedDirs: [WORK], recentDirs: [] });
+    fsListDir.mockResolvedValueOnce(
+      listing(WORK, [
+        entry("a-old.txt", "file", { size: 10, modifiedMs: 3000 }),
+        entry("sub", "dir", { size: null, modifiedMs: 500 }),
+        entry("b-new.txt", "file", { size: 999, modifiedMs: 1000 }),
+        entry("c-mid.txt", "file", { size: 50, modifiedMs: 2000 }),
+      ]),
+    );
+    render(<FilesLite />);
+    fireEvent.click(screen.getByRole("button", { name: "进入「TaskDock」" }));
+    await screen.findByText("a-old.txt");
+    const fileNames = () =>
+      screen
+        .getAllByText(/^(a-old|b-new|c-mid|sub)/)
+        .map((el) => el.textContent)
+        .filter((name) => ["a-old.txt", "b-new.txt", "c-mid.txt", "sub"].includes(name ?? ""));
+
+    // 名称升序
+    expect(fileNames()).toEqual(["sub", "a-old.txt", "b-new.txt", "c-mid.txt"]);
+
+    // 时间降序：a-old(3000) → c-mid(2000) → b-new(1000)，目录仍在最前
+    fireEvent.click(screen.getByRole("button", { name: "排序：名称，点击切换" }));
+    expect(fileNames()).toEqual(["sub", "a-old.txt", "c-mid.txt", "b-new.txt"]);
+
+    // 大小降序：b-new(999) → c-mid(50) → a-old(10)
+    fireEvent.click(screen.getByRole("button", { name: "排序：时间，点击切换" }));
+    expect(fileNames()).toEqual(["sub", "b-new.txt", "c-mid.txt", "a-old.txt"]);
+
+    // 回到名称升序
+    fireEvent.click(screen.getByRole("button", { name: "排序：大小，点击切换" }));
+    expect(fileNames()).toEqual(["sub", "a-old.txt", "b-new.txt", "c-mid.txt"]);
+    expect(screen.getByRole("button", { name: "排序：名称，点击切换" })).toBeTruthy();
+  });
+
+  it("隐藏文件开关带按下态与可访问名称，切换后以 showHidden=true 重新读取目录", async () => {
+    useFilesWorkspaceStore.setState({ pinnedDirs: [WORK], recentDirs: [] });
+    fsListDir.mockResolvedValueOnce(listing(WORK, [entry("visible.txt")]));
+    render(<FilesLite />);
+    fireEvent.click(screen.getByRole("button", { name: "进入「TaskDock」" }));
+    await screen.findByText("visible.txt");
+
+    fsListDir.mockResolvedValueOnce(
+      listing(WORK, [entry("visible.txt"), entry("secret.txt", "file", { hidden: true })]),
+    );
+    const toggle = screen.getByRole("button", { name: "显示隐藏文件" });
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(toggle);
+    await waitFor(() => expect(fsListDir).toHaveBeenLastCalledWith(WORK, true, 0));
+    expect(await screen.findByText("secret.txt")).toBeTruthy();
+    const pressed = screen.getByRole("button", { name: "不显示隐藏文件" });
+    expect(pressed.getAttribute("aria-pressed")).toBe("true");
+
+    fsListDir.mockResolvedValueOnce(listing(WORK, [entry("visible.txt")]));
+    fireEvent.click(pressed);
+    await waitFor(() => expect(fsListDir).toHaveBeenLastCalledWith(WORK, false, 0));
+  });
+
+  it("进入子目录后清空筛选词", async () => {
+    useFilesWorkspaceStore.setState({ pinnedDirs: [WORK], recentDirs: [] });
+    fsListDir.mockResolvedValueOnce(
+      listing(WORK, [entry("sub", "dir"), entry("a.txt")]),
+    );
+    render(<FilesLite />);
+    fireEvent.click(screen.getByRole("button", { name: "进入「TaskDock」" }));
+    await screen.findByText("a.txt");
+    fireEvent.change(screen.getByLabelText("筛选当前目录条目"), {
+      target: { value: "sub" },
+    });
+    expect(screen.queryByText("a.txt")).toBeNull();
+
+    fsListDir.mockResolvedValueOnce(listing(`${WORK}\\sub`, [entry("inner.txt")]));
+    fireEvent.click(screen.getByRole("button", { name: "进入「sub」" }));
+    await screen.findByText("inner.txt");
+    const filter = screen.getByLabelText("筛选当前目录条目") as HTMLInputElement;
+    expect(filter.value).toBe("");
   });
 });

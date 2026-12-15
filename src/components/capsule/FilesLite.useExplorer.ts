@@ -17,7 +17,7 @@ export type FilesView =
   | { kind: "places" }
   | { kind: "dir"; path: string };
 
-export function useFilesExplorer() {
+export function useFilesExplorer(showHidden = false) {
   const [stack, setStack] = useState<FilesView[]>([{ kind: "home" }]);
   const view = stack[stack.length - 1];
   const [reloadToken, setReloadToken] = useState(0);
@@ -89,7 +89,7 @@ export function useFilesExplorer() {
     }
     setLoading(true);
     setPlacesLoading(false);
-    fsListDir(path, false, 0)
+    fsListDir(path, showHidden, 0)
       .then((res) => {
         if (seq !== seqRef.current) return;
         loadedPathRef.current = path;
@@ -104,7 +104,7 @@ export function useFilesExplorer() {
         setLoading(false);
       });
     return cancel;
-  }, [view, reloadToken]);
+  }, [view, reloadToken, showHidden]);
 
   const enterDir = useCallback((path: string) => {
     const next = path.trim();
@@ -140,7 +140,7 @@ export function useFilesExplorer() {
     setLoadingMore(true);
     setMoreError(null);
     try {
-      const res = await fsListDir(path, false, offset);
+      const res = await fsListDir(path, showHidden, offset);
       if (seq !== seqRef.current) return;
       setEntries((prev) => {
         const known = new Set(prev.map((entry) => `${entry.kind}:${entry.name}`));
@@ -155,7 +155,7 @@ export function useFilesExplorer() {
       setMoreError(errorMessage(e));
       setLoadingMore(false);
     }
-  }, [view, loading, loadingMore, hasMore, nextOffset]);
+  }, [view, loading, loadingMore, hasMore, nextOffset, showHidden]);
 
   return {
     view,

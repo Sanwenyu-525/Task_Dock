@@ -41,6 +41,7 @@ vi.mock("../../lib/bridge", () => ({
   fsPlaces: async () => [],
   fsOpen: async () => undefined,
   fsReveal: async () => undefined,
+  fsKnownFoldersList: async () => [],
 }));
 
 vi.mock("../../lib/workbenchNav", async (importOriginal) => {
