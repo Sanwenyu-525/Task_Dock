@@ -1664,3 +1664,87 @@ describe("协作中心 → 工作空间可视化（P0-C）", () => {
     await waitFor(() => expect(workspacePanel.props?.visualDocumentRequest).toMatchObject({ documentId: "DOC-NEW", sourceFeature }));
   });
 });
+
+describe("workspace new-project 导航意图（胶囊工作空间面板新建入口）", () => {
+  it("从其他页导航到 workspace + new-project：切页并自动打开既有新建项目弹层", async () => {
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    bridge.workbenchTakeNav.mockResolvedValueOnce({
+      requestId: 9401,
+      target: { tab: "workspace", sub: "new-project" },
+    });
+    window.dispatchEvent(new Event("taskdock-workbench-nav-ping"));
+
+    expect(await screen.findByRole("dialog", { name: "新建项目" })).toBeTruthy();
+    expect(useUiStore.getState().tab).toBe("workspace");
+    await waitFor(() =>
+      expect(bridge.workbenchNavAck).toHaveBeenCalledWith({
+        requestId: 9401,
+        status: "succeeded",
+        error: null,
+      }),
+    );
+  });
+
+  it("已在 workspace 页再次请求也打开弹层并回执成功", async () => {
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    act(() => useUiStore.getState().setTab("workspace", { force: true }));
+    await waitFor(() => expect(useUiStore.getState().tab).toBe("workspace"));
+    expect(screen.queryByRole("dialog", { name: "新建项目" })).toBeNull();
+
+    bridge.workbenchTakeNav.mockResolvedValueOnce({
+      requestId: 9402,
+      target: { tab: "workspace", sub: "new-project" },
+    });
+    window.dispatchEvent(new Event("taskdock-workbench-nav-ping"));
+
+    expect(await screen.findByRole("dialog", { name: "新建项目" })).toBeTruthy();
+    await waitFor(() =>
+      expect(bridge.workbenchNavAck).toHaveBeenCalledWith({
+        requestId: 9402,
+        status: "succeeded",
+        error: null,
+      }),
+    );
+  });
+
+  it("被未保存草稿拦截并取消时不打开新建弹层、不切页", async () => {
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    const unregister = registerTabGuard({
+      id: "ws-new-project-guard",
+      label: () => "草稿",
+      isDirty: () => true,
+      isBusy: () => false,
+      discard: vi.fn(),
+    });
+    try {
+      bridge.workbenchTakeNav.mockResolvedValueOnce({
+        requestId: 9403,
+        target: { tab: "workspace", sub: "new-project" },
+      });
+      window.dispatchEvent(new Event("taskdock-workbench-nav-ping"));
+      await waitFor(() =>
+        expect(bridge.workbenchNavAck).toHaveBeenCalledWith({
+          requestId: 9403,
+          status: "pending",
+          error: null,
+        }),
+      );
+      expect(screen.queryByRole("dialog", { name: "新建项目" })).toBeNull();
+      act(() => useUiStore.getState().cancelPendingTab());
+      await waitFor(() =>
+        expect(bridge.workbenchNavAck).toHaveBeenCalledWith({
+          requestId: 9403,
+          status: "cancelled",
+          error: null,
+        }),
+      );
+      expect(screen.queryByRole("dialog", { name: "新建项目" })).toBeNull();
+      expect(useUiStore.getState().tab).toBe("tasks");
+    } finally {
+      unregister();
+    }
+  });
+});

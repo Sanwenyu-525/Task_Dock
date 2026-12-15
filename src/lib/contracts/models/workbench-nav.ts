@@ -14,7 +14,10 @@ export interface WorkbenchNavTarget {
   refId?: string | null;
   /** 开发项目 ID，与工作空间 projectId 独立。 */
   devProjectId?: string | null;
-  /** 合并入口子页（如 collection 的 inbox/shelf/notes）；roadmap 可用 plan:<计划 ID> 精确定位。 */
+  /**
+   * 合并入口子页（如 collection 的 inbox/shelf/notes）；roadmap 可用 plan:<计划 ID> 精确定位；
+   * workspace 可用 `new-project` 让工作台在导航成功后自动打开「新建项目」弹层。
+   */
   sub?: string | null;
 }
 

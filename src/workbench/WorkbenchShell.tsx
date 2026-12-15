@@ -1546,6 +1546,7 @@ export default function WorkbenchShell() {
       : target.sub && !planId && target.tab !== "inbox" && target.tab !== "shelf"
         && !(target.tab === "tasks" && ["new-task", "edit-task", "manage-reminders"].includes(target.sub))
         && !(target.tab === "clipboard" && target.sub === "paste-group")
+        && !(target.tab === "workspace" && target.sub === "new-project")
         ? "sub 仅支持收集与暂存子页或项目计划定位"
         : target.taskId && target.tab !== "tasks" && target.tab !== "workbench"
           ? "taskId 仅支持任务页或开发工作台"
@@ -1638,6 +1639,12 @@ export default function WorkbenchShell() {
       const sub = target.sub;
       if (sub === "inbox" || sub === "shelf" || sub === "notes") {
         setCollectionSub(sub);
+      }
+      // 胶囊工作空间面板的「新建项目」：导航成功（含草稿确认后的强制切换）后
+      // 打开既有新建项目弹层，沿用草案类型优先与全部校验/幂等；失败/取消不执行。
+      if (target.tab === "workspace" && sub === "new-project") {
+        setCreateKind(createDraft?.kind ?? "general");
+        setCreateOpen(true);
       }
     };
     /**
