@@ -20,6 +20,7 @@ const undoTaskCompletion = vi.fn();
 const taskStats = vi.fn();
 const fetchTask = vi.fn();
 const createFromQuickAdd = vi.fn();
+const parseQuickAdd = vi.fn();
 const clipboardView = vi.fn();
 const clipboardGroup = vi.fn();
 const clipboardCopyItem = vi.fn();
@@ -68,6 +69,7 @@ vi.mock("../../lib/bridge", () => ({
   taskStats: (...a: unknown[]) => taskStats(...a),
   fetchTask: (...a: unknown[]) => fetchTask(...a),
   createFromQuickAdd: (...a: unknown[]) => createFromQuickAdd(...a),
+  parseQuickAdd: (...a: unknown[]) => parseQuickAdd(...a),
   createTask: vi.fn(),
   updateTask: vi.fn(),
   deleteTask: vi.fn(),
@@ -176,6 +178,16 @@ beforeEach(() => {
   taskStats.mockReset();
   fetchTask.mockReset();
   createFromQuickAdd.mockReset();
+  parseQuickAdd.mockReset();
+  parseQuickAdd.mockImplementation(async (text: string) => ({
+    title: text,
+    due_at: null,
+    recurrence: null,
+    advance_minutes: null,
+    matched: [],
+    has_explicit_time: false,
+    date_only: false,
+  }));
   clipboardView.mockReset();
   clipboardGroup.mockReset();
   clipboardCopyItem.mockReset();
@@ -422,8 +434,10 @@ describe("任务面板", () => {
       limit: 12,
     });
 
-    const tabs = screen.getAllByRole("tab").map((el) => el.textContent);
-    expect(tabs).toEqual(["全部", "待办", "今日", "日程", "逾期", "已完成"]);
+    const tabs = screen
+      .getAllByRole("tab")
+      .map((el) => el.querySelector(".cap-seg-label")?.textContent ?? el.textContent);
+    expect(tabs).toEqual(["全部", "待办", "今日", "今日完成", "日程", "逾期", "已完成"]);
 
     act(() => screen.getByRole("tab", { name: "待办" }).click());
     await screen.findByText("整理产品周报");
@@ -638,7 +652,7 @@ describe("任务面板", () => {
     const input = screen.getByLabelText("快速添加任务") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "第一条" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(createFromQuickAdd).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(createFromQuickAdd).toHaveBeenCalledTimes(1));
 
     fireEvent.change(input, { target: { value: "第二条" } });
     await act(async () => {
@@ -661,6 +675,7 @@ describe("任务面板", () => {
     const input = screen.getByLabelText("快速添加任务") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "第一条" } });
     fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(createFromQuickAdd).toHaveBeenCalledTimes(1));
     // composition 期间 value 可能还没有新内容：不能按「未改动」清空旧文本
     fireEvent.compositionStart(input);
     await act(async () => {

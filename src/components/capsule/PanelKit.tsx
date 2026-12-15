@@ -112,6 +112,11 @@ export function PanelHead({
 export interface SegOption<T extends string> {
   value: T;
   label: string;
+  /**
+   * 可选计数徽标（如任务分段的待办/今日/逾期/今日完成）：仅作视觉数字，
+   * `aria-hidden` 不进入可访问名称，读屏仍读纯分段名；数据未加载时不传。
+   */
+  count?: number;
 }
 
 /**
@@ -131,6 +136,7 @@ export function Segmented<T extends string>({
   onChange,
   idPrefix,
   panelId,
+  className,
 }: {
   label: string;
   options: readonly SegOption<T>[];
@@ -140,6 +146,8 @@ export function Segmented<T extends string>({
   idPrefix?: string;
   /** 与 tabs 关联的面板 id（`aria-controls`）；调用方负责给面板加 aria-labelledby */
   panelId?: string;
+  /** 附加类名（例如任务面板 7 段需要横向滚动：`cap-seg--scroll`） */
+  className?: string;
 }) {
   const tabId = (v: T) => (idPrefix ? `${idPrefix}-tab-${v}` : undefined);
   const index = Math.max(0, options.findIndex((o) => o.value === value));
@@ -156,7 +164,11 @@ export function Segmented<T extends string>({
     select((index + delta + options.length) % options.length);
   };
   return (
-    <div className="cap-seg" role="tablist" aria-label={label}>
+    <div
+      className={`cap-seg${className ? ` ${className}` : ""}`}
+      role="tablist"
+      aria-label={label}
+    >
       {options.map((o, i) => (
         <button
           key={o.value}
@@ -188,7 +200,12 @@ export function Segmented<T extends string>({
               : undefined
           }
         >
-          {o.label}
+          <span className="cap-seg-label">{o.label}</span>
+          {typeof o.count === "number" && (
+            <span className="cap-seg-count" aria-hidden="true">
+              {o.count}
+            </span>
+          )}
         </button>
       ))}
     </div>

@@ -57,7 +57,14 @@ export function taskViewKey(f: TaskFilter): string {
  * 每个范围都由后端**先按真实条件过滤、排序，再 LIMIT**，
  * 今日/日程不再从「前 12 条 pending」里本地筛选，避免被逾期/无期限任务截断。
  */
-export type TaskLiteScope = "all" | "pending" | "today" | "scheduled" | "overdue" | "completed";
+export type TaskLiteScope =
+  | "all"
+  | "pending"
+  | "today"
+  | "scheduled"
+  | "overdue"
+  | "completed"
+  | "completed_today";
 
 /**
  * 每个范围对应的真实查询（全部复用 list_tasks，不另建 SQL）：
@@ -68,6 +75,9 @@ export type TaskLiteScope = "all" | "pending" | "today" | "scheduled" | "overdue
  *   让未逾期/未来任务排在逾期之前，避免积压的逾期任务占满 12 条把今天与未来挡住）
  * - overdue   已逾期且未完成（后端 view=overdue，due_at < now）
  * - completed 已完成，按完成时间倒序
+ * - completed_today 今天完成：后端无完成日期筛选，按 completed_today 统计动态取
+ *   最近若干条已完成（封顶 200），再按本地自然日过滤并截取 12 条；触顶仍少于
+ *   统计数时由 `liteLimited` 标明可能未取全，不伪造全量。
  * limit:12 与面板实际展示量一致（后端 clamp 1..=200）。
  */
 const LITE_QUERY: Record<TaskLiteScope, TaskFilter> = {
@@ -77,7 +87,19 @@ const LITE_QUERY: Record<TaskLiteScope, TaskFilter> = {
   scheduled: { view: "scheduled", status: "pending", sort: "scheduled", limit: 12 },
   overdue: { view: "overdue", status: "pending", sort: "due", limit: 12 },
   completed: { view: "all", status: "completed", sort: "completed", limit: 12 },
+  completed_today: { view: "all", status: "completed", sort: "completed", limit: 12 },
 };
+
+/** 今日完成最多展示条数（与其它范围一致）。 */
+const LITE_TODAY_COMPLETED_LIMIT = 12;
+/** 今日完成最多向后端取多少条（后端 clamp 1..=200）。 */
+const LITE_TODAY_FETCH_MAX = 200;
+
+function isCompletedOnLocalDay(task: Task, dayStart: number, dayEnd: number): boolean {
+  if (!task.completed_at) return false;
+  const ms = new Date(task.completed_at).getTime();
+  return Number.isFinite(ms) && ms >= dayStart && ms < dayEnd;
+}
 
 /**
  * 离场快照：任务完成后该行要退出当前筛选，动画期间整表刷新可能把它抽走。
@@ -135,6 +157,11 @@ export const useTasksStore = create<{
   /** 轻量列表最近一次查询的错误；null = 无错误。失败时旧 lite 原样保留 */
   liteError: string | null;
   /**
+   * 当前 lite 是否被截断（仅 completed_today 使用）：今天完成数超过 12 条，
+   * 或后端取数触顶仍少于统计数。面板据此提示「仅显示最近 N 条」，不冒称全量。
+   */
+  liteLimited: boolean;
+  /**
    * 读一次轻量列表（可按分段指定范围与搜索词；force 用于写入后的强制刷新）。
    * 同范围+同搜索词的在途请求合并为一次；搜索词变化不被合并，立即发新请求。
    */
@@ -178,6 +205,7 @@ export const useTasksStore = create<{
   liteSearch: "",
   liteSearchTarget: "",
   liteLoading: false,
+  liteLimited: false,
   liteError: null,
   exitHolds: [],
   setFilter: (f) => {
@@ -228,8 +256,35 @@ export const useTasksStore = create<{
     const seq = ++liteSeq;
     set({ liteLoading: true, liteTarget: target, liteSearchTarget: search });
     try {
-      const query = LITE_QUERY[target];
-      const lite = await listTasks(search ? { ...query, search } : query);
+      let lite: Task[];
+      let limited = false;
+      if (target === "completed_today") {
+        const expected = get().stats?.completed_today ?? null;
+        const fetchLimit = Math.min(
+          LITE_TODAY_FETCH_MAX,
+          Math.max(LITE_TODAY_COMPLETED_LIMIT, (expected ?? 0) + 5),
+        );
+        const query: TaskFilter = {
+          view: "all",
+          status: "completed",
+          sort: "completed",
+          limit: fetchLimit,
+          ...(search ? { search } : {}),
+        };
+        const rows = await listTasks(query);
+        if (seq !== liteSeq) return;
+        const now = new Date();
+        const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const dayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+        const today = rows.filter((task) => isCompletedOnLocalDay(task, dayStart, dayEnd));
+        limited =
+          today.length > LITE_TODAY_COMPLETED_LIMIT ||
+          (expected !== null && today.length < expected && rows.length >= fetchLimit);
+        lite = today.slice(0, LITE_TODAY_COMPLETED_LIMIT);
+      } else {
+        const query = LITE_QUERY[target];
+        lite = await listTasks(search ? { ...query, search } : query);
+      }
       if (seq !== liteSeq) return; // 已有更新的请求，丢弃这次响应
       set({
         lite,
@@ -237,6 +292,7 @@ export const useTasksStore = create<{
         liteSearch: search,
         liteLoading: false,
         liteError: null,
+        liteLimited: limited,
       });
     } catch (e) {
       if (seq !== liteSeq) return;
@@ -257,6 +313,7 @@ export const useTasksStore = create<{
       liteSearchTarget: "",
       liteLoading: false,
       liteError: null,
+      liteLimited: false,
     });
   },
   refresh: async () => {

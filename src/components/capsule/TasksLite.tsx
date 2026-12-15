@@ -26,13 +26,13 @@
 //! 而是提示下一期并展示刷新后的新期次——第二次 toggle 会继续推进，不能当作撤销。
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Bell, BookmarkCheck, Check, CheckCircle2, ChevronRight, FolderGit2, ListTodo, Plus } from "lucide-react";
+import { Bell, BellRing, BookmarkCheck, Check, CheckCircle2, ChevronRight, FolderGit2, ListTodo, Plus } from "lucide-react";
 import Spinner from "../ui/Spinner";
 import { useTasksStore, type TaskLiteScope } from "../../store/useTasksStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { useFocusStore } from "../../store/useFocusStore";
 import { fetchTask, undoTaskCompletion, type Task } from "../../lib/bridge";
-import { describeRecurrence } from "../../lib/format";
+import { describeRecurrence, formatDue } from "../../lib/format";
 import useImeComposition from "../../hooks/useImeComposition";
 import { resolveDevProjectChip } from "../devwork/DevProjectContext";
 import { useLocale, type UseLocaleResult } from "../../hooks/useLocale";
@@ -45,8 +45,18 @@ import {
 import { dueLabel, sortPending } from "./format";
 import { EmptyState, PanelHead, Segmented, type SegOption } from "./PanelKit";
 import { SearchField } from "../ui";
+import { useTaskQuickDraft } from "./TasksLite.useQuickDraft";
+import TasksLiteQuickAddPreview from "./TasksLite.QuickAddPreview";
+import TasksLiteReminderPanel from "./TasksLite.ReminderPanel";
 
-type Filter = "all" | "pending" | "today" | "scheduled" | "overdue" | "done";
+type Filter =
+  | "all"
+  | "pending"
+  | "today"
+  | "completed_today"
+  | "scheduled"
+  | "overdue"
+  | "done";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -54,7 +64,15 @@ const pad = (n: number) => String(n).padStart(2, "0");
 export const FILTER_STORAGE_KEY = "taskdock.capsule.tasks.sub.v1";
 /** 滚动位置恢复（localStorage）：键 = 分段，值 = 最后一次 scrollTop。 */
 const SCROLL_STORAGE_KEY = "taskdock.capsule.tasks.scroll.v1";
-const FILTER_VALUES: readonly Filter[] = ["all", "pending", "today", "scheduled", "overdue", "done"];
+const FILTER_VALUES: readonly Filter[] = [
+  "all",
+  "pending",
+  "today",
+  "completed_today",
+  "scheduled",
+  "overdue",
+  "done",
+];
 /** 搜索防抖：输入停顿 250ms 才发起查询（后端 search 参数）。 */
 const SEARCH_DEBOUNCE_MS = 250;
 
@@ -97,14 +115,40 @@ function momentLabel(iso: string | null | undefined, locale: string): string {
   return `${sameYear ? "" : `${d.getFullYear()}/`}${dateText} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** 分段与效果图一致：全部 / 待办 / 今日 / 日程 / 逾期 / 已完成。 */
-function filterOptions(t: UseLocaleResult["t"]): readonly SegOption<Filter>[] {
+/**
+ * 分段筛选（胶囊内 7 段横向滚动）：全部 / 待办 / 今日 / 今日完成 / 日程 / 逾期 / 已完成。
+ * 总览计数（待办/今日/逾期/今日完成）直接作为分段计数徽标展示，点击即按该范围
+ * 走真实查询；计数来自后端快照，统计未加载或失败时不显示数字（不写假 0）。
+ */
+function filterOptions(
+  t: UseLocaleResult["t"],
+  stats: { pending: number; overdue: number; due_today: number; completed_today: number } | null,
+  statsError: string | null,
+): readonly SegOption<Filter>[] {
+  const counts = stats && !statsError ? stats : null;
   return [
     { value: "all", label: t("capsule.tasks.filter.all") },
-    { value: "pending", label: t("capsule.tasks.filter.pending") },
-    { value: "today", label: t("capsule.tasks.filter.today") },
+    {
+      value: "pending",
+      label: t("capsule.tasks.filter.pending"),
+      ...(counts ? { count: counts.pending } : {}),
+    },
+    {
+      value: "today",
+      label: t("capsule.tasks.filter.today"),
+      ...(counts ? { count: counts.due_today } : {}),
+    },
+    {
+      value: "completed_today",
+      label: t("capsule.tasks.filter.completedToday"),
+      ...(counts ? { count: counts.completed_today } : {}),
+    },
     { value: "scheduled", label: t("capsule.tasks.filter.scheduled") },
-    { value: "overdue", label: t("capsule.tasks.filter.overdue") },
+    {
+      value: "overdue",
+      label: t("capsule.tasks.filter.overdue"),
+      ...(counts ? { count: counts.overdue } : {}),
+    },
     { value: "done", label: t("capsule.tasks.filter.done") },
   ];
 }
@@ -124,6 +168,8 @@ export default function TasksLite() {
   const liteScope = useTasksStore((s) => s.liteScope);
   const liteSearch = useTasksStore((s) => s.liteSearch);
   const liteError = useTasksStore((s) => s.liteError);
+  const liteLimited = useTasksStore((s) => s.liteLimited);
+  const statsError = useTasksStore((s) => s.statsError);
   const loadLite = useTasksStore((s) => s.loadLite);
   const releaseLite = useTasksStore((s) => s.releaseLite);
   const [filter, setFilter] = useState<Filter>(readStoredFilter);
@@ -131,8 +177,9 @@ export default function TasksLite() {
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const searchRef = useRef("");
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<"list" | "quick-add" | "reminder">("list");
+  const cancelPreviewRef = useRef<(() => void) | null>(null);
+  const segWrapRef = useRef<HTMLDivElement>(null);
   const [completing, setCompleting] = useState<ReadonlySet<string>>(new Set());
   /** 在途完成的同步锁：`completing` 是异步 state，同一 tick 的连点会都读到旧值。 */
   const completingRef = useRef(new Set<string>());
@@ -239,6 +286,8 @@ export default function TasksLite() {
    * 把旧范围数据作废，而面板误以为已有数据不再请求，最终停在空白。
    */
   const changeFilter = (next: Filter) => {
+    cancelPreviewRef.current?.();
+    setMode("list");
     if (next !== filterRef.current) {
       filterRef.current = next;
       // 「完成后移出」只属于完成时的分段：切段后按真实状态重新展示，
@@ -288,23 +337,55 @@ export default function TasksLite() {
     [later],
   );
 
-  const add = async () => {
-    const raw = text;
-    const v = raw.trim();
-    if (!v || busy) return;
-    setBusy(true);
-    try {
-      // store 的 quickCreate 内部 refresh()：面板打开时已含轻量列表刷新
-      await useTasksStore.getState().quickCreate(v, null, null, null);
-      // 只清空「提交后没有改动」的输入：提交期间新输入的第二条内容（含输入法
-      // 组合中的候选）不能被这次响应清空；组合态下 value 可能仍是旧文本。
-      setText((cur) => (ime.isComposingNow() || cur !== raw ? cur : ""));
-    } catch {
-      flash(t("capsule.tasks.addFailed")); // 失败保留输入，用户可重试
-    } finally {
-      setBusy(false);
+  const quickDraft = useTaskQuickDraft({
+    onCreated: () => {
+      setMode("list");
+      flash(t("capsule.tasks.added"));
+    },
+    isComposing: () => ime.isComposingNow(),
+  });
+  cancelPreviewRef.current = quickDraft.cancelPreview;
+
+  // 解析出结构化信息 → 进入预览内容；预览被取消/输入被改写 → 回到列表。
+  useEffect(() => {
+    if (quickDraft.preview && mode !== "quick-add") setMode("quick-add");
+  }, [quickDraft.preview, mode]);
+  useEffect(() => {
+    if (!quickDraft.preview && mode === "quick-add") setMode("list");
+  }, [quickDraft.preview, mode]);
+
+  // 选中分段滚入可见范围（7 段横向滚动，窄面板下保证当前筛选看得见）。
+  useEffect(() => {
+    const wrap = segWrapRef.current;
+    const active = wrap?.querySelector<HTMLElement>('.cap-seg-btn[aria-selected="true"]');
+    if (active && typeof active.scrollIntoView === "function") {
+      active.scrollIntoView({ inline: "nearest", block: "nearest" });
     }
+  }, [filter]);
+
+  const cancelQuickPreview = useCallback(() => {
+    quickDraft.cancelPreview();
+    inputRef.current?.focus();
+  }, [quickDraft]);
+
+  const openReminder = () => {
+    cancelPreviewRef.current?.();
+    setExpandedId(null);
+    setMode("reminder");
   };
+
+  const onReminderCreated = useCallback(
+    (task: Task) => {
+      setMode("list");
+      flash(
+        t("capsule.tasks.reminderCreated", {
+          title: task.title,
+          time: formatDue(task.remind_at),
+        }),
+      );
+    },
+    [flash, t],
+  );
 
   const complete = async (target: Task) => {
     const id = target.id;
@@ -467,13 +548,15 @@ export default function TasksLite() {
       ? t("capsule.tasks.empty.done")
       : filter === "today"
         ? t("capsule.tasks.empty.today")
-        : filter === "scheduled"
-          ? t("capsule.tasks.empty.scheduled")
-          : filter === "overdue"
-            ? t("capsule.tasks.empty.overdue")
-            : filter === "pending"
-              ? t("capsule.tasks.empty.pending")
-              : t("capsule.tasks.empty.all");
+        : filter === "completed_today"
+          ? t("capsule.tasks.empty.completedToday")
+          : filter === "scheduled"
+            ? t("capsule.tasks.empty.scheduled")
+            : filter === "overdue"
+              ? t("capsule.tasks.empty.overdue")
+              : filter === "pending"
+                ? t("capsule.tasks.empty.pending")
+                : t("capsule.tasks.empty.all");
 
   // 分段切换/搜索落地后恢复该分段记住的滚动位置（面板重开也生效）。
   useLayoutEffect(() => {
@@ -491,7 +574,10 @@ export default function TasksLite() {
     writeScrollMap(scrollMap.current);
   };
 
-  const filters = useMemo(() => filterOptions(t), [t]);
+  const filters = useMemo(
+    () => filterOptions(t, stats, statsError),
+    [t, stats, statsError],
+  );
 
   return (
     <>
@@ -503,28 +589,54 @@ export default function TasksLite() {
             : t("common.loading")
         }
         actions={
-          <button
-            type="button"
-            className="cap-iconbtn"
-            aria-label={t("capsule.tasks.quickAddAria")}
-            data-tip-placement="bottom"
-            onClick={() => inputRef.current?.focus()}
-          >
-            <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
-          </button>
+          <>
+            <button
+              type="button"
+              className="cap-iconbtn"
+              aria-label={t("capsule.tasks.reminderOpen")}
+              aria-pressed={mode === "reminder"}
+              data-tip={t("capsule.tasks.reminderOpen")}
+              data-tip-placement="bottom"
+              disabled={quickDraft.busy}
+              onClick={openReminder}
+            >
+              <BellRing size={15} strokeWidth={2} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="cap-iconbtn"
+              aria-label={t("capsule.tasks.quickAddAria")}
+              data-tip-placement="bottom"
+              onClick={() => {
+                if (mode === "reminder") setMode("list");
+                inputRef.current?.focus();
+              }}
+            >
+              <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
+            </button>
+          </>
         }
       />
 
-      <Segmented
-        label={t("capsule.tasks.filterAria")}
-        options={filters}
-        value={filter}
-        onChange={changeFilter}
-      />
+      <div ref={segWrapRef} className="cap-task-seg-wrap">
+        <Segmented
+          label={t("capsule.tasks.filterAria")}
+          options={filters}
+          value={filter}
+          onChange={changeFilter}
+          className="cap-seg--scroll"
+        />
+      </div>
 
       <SearchField
         value={searchInput}
-        onChange={setSearchInput}
+        onChange={(value) => {
+          if (mode !== "list") {
+            cancelPreviewRef.current?.();
+            setMode("list");
+          }
+          setSearchInput(value);
+        }}
         placeholder={t("capsule.tasks.searchPlaceholder")}
         ariaLabel={t("capsule.tasks.searchAria")}
         clearLabel={t("capsule.tasks.searchClear")}
@@ -532,6 +644,10 @@ export default function TasksLite() {
         className="cap-search ui-search--capsule"
       />
 
+      <div
+        className="cap-task-list-wrap"
+        style={{ display: mode === "list" ? undefined : "none" }}
+      >
       {/* 当前任务置顶条（开发工作台锚点）：一个点击直达工作台，继续工作不进任务列表翻找 */}
       {currentTask && (
         <div className={`cap-item cap-current-row${currentTask.status === "completed" ? " is-done" : ""}`}>
@@ -761,8 +877,35 @@ export default function TasksLite() {
             </div>
           );
         })}
+        {filter === "completed_today" && scopeReady && liteLimited && (
+          <p className="cap-task-limit" role="note">
+            {t("capsule.tasks.todayLimited", { limit: 12 })}
+          </p>
+        )}
+      </div>
       </div>
 
+      {mode === "quick-add" && quickDraft.preview && (
+        <TasksLiteQuickAddPreview
+          source={quickDraft.preview.source}
+          parsed={quickDraft.preview.parsed}
+          dueInput={quickDraft.dueInput}
+          onDueInput={quickDraft.setDueInput}
+          creating={quickDraft.creating}
+          error={quickDraft.error}
+          onConfirm={() => void quickDraft.confirmPreview()}
+          onCancel={cancelQuickPreview}
+        />
+      )}
+
+      {mode === "reminder" && (
+        <TasksLiteReminderPanel
+          onCreated={onReminderCreated}
+          onCancel={() => setMode("list")}
+        />
+      )}
+
+      {mode === "list" && (
       <div className="cap-foot">
         <span className="cap-foot-note">
           <CheckCircle2 size={12} strokeWidth={1.8} aria-hidden="true" />
@@ -795,33 +938,47 @@ export default function TasksLite() {
           </button>
         </div>
       </div>
+      )}
 
-      <div className="cap-input cap-task-add">
-        <Plus size={13} strokeWidth={2.2} aria-hidden="true" />
-        <input
-          className="input-embedded"
-          ref={inputRef}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onCompositionStart={ime.onCompositionStart}
-          onCompositionEnd={ime.onCompositionEnd}
-          onKeyDown={(e) => {
-            // 输入法确认候选的 Enter/Escape 不能触发新增或清空。
-            if (ime.isComposing(e)) return;
-            if (e.key === "Enter") {
-              e.preventDefault();
-              void add();
-            } else if (e.key === "Escape" && text) {
-              e.preventDefault();
-              e.stopPropagation();
-              setText("");
-            }
-          }}
-          placeholder={t("capsule.tasks.inputPlaceholder")}
-          aria-label={t("capsule.tasks.inputAria")}
-          maxLength={200}
-        />
-      </div>
+      {mode !== "reminder" && !quickDraft.preview && quickDraft.error && (
+        <p className="cap-task-mode-error" role="alert">
+          {quickDraft.error}
+        </p>
+      )}
+
+      {mode !== "reminder" && (
+        <div className="cap-input cap-task-add">
+          {quickDraft.busy ? (
+            <Spinner size={13} aria-hidden="true" />
+          ) : (
+            <Plus size={13} strokeWidth={2.2} aria-hidden="true" />
+          )}
+          <input
+            className="input-embedded"
+            ref={inputRef}
+            value={quickDraft.text}
+            onChange={(e) => quickDraft.setText(e.target.value)}
+            onCompositionStart={ime.onCompositionStart}
+            onCompositionEnd={ime.onCompositionEnd}
+            onKeyDown={(e) => {
+              // 输入法确认候选的 Enter/Escape 不能触发解析、创建或清空。
+              if (ime.isComposing(e)) return;
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void quickDraft.submit();
+              } else if (e.key === "Escape" && quickDraft.text) {
+                e.preventDefault();
+                e.stopPropagation();
+                quickDraft.setText("");
+              }
+            }}
+            disabled={quickDraft.busy}
+            placeholder={t("capsule.tasks.inputPlaceholder")}
+            aria-label={t("capsule.tasks.inputAria")}
+            maxLength={200}
+          />
+        </div>
+      )}
     </>
   );
 }
