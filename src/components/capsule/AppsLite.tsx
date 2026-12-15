@@ -10,11 +10,11 @@
 //! - 搜索框做的是对已加载目标的本地过滤（真实可用），不是装饰；
 //! - 启动失败如实提示后端返回的 `reason`，不显示「已启动」。
 
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Eye, LayoutGrid, Plus, Power, Search, SquareX, Star, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { Eye, FileText, FolderOpen, Globe2, LayoutGrid, Plus, Power, Search, SquareX, Star, X } from "lucide-react";
 import Spinner from "../ui/Spinner";
 import {
-  navCloseTargetWindows, navDeleteTarget, navKillTargetProcesses, navNavigate,
+  avatarHue, navCloseTargetWindows, navDeleteTarget, navKillTargetProcesses, navNavigate,
   navQuitTargetProcesses, navTargetRunningStates, navUpdateTarget,
   isTargetRunning, resultMessage,
   type NavTarget,
@@ -262,19 +262,24 @@ export default function AppsLite() {
   /**
    * 网址 / 文件夹 / 文件按类型分区渲染（用户反馈「网址没有图标也没有分区」）。
    * 顺序固定（网址 → 文件夹 → 文件），空分区不渲染。
-   * 图标与类型名**复用主窗口应用中心的既有实现**：`AppIcon`（aux 不请求可执行
-   * 文件图标，走同一套色相字母回退）+ `appMgmt.type.*` 文案，不在胶囊另造一套。
+   * 每个分区带类型图标与计数；条目图标用真实语义（Globe / Folder / FileText）
+   * 配稳定色相浅底，不再用「首字母圆点」冒充图标。
    */
   const auxGroups = useMemo(() => {
-    const order: Array<{ type: NavTarget["target_type"]; titleKey: MessageKey }> = [
-      { type: "url", titleKey: "appMgmt.type.url" },
-      { type: "directory", titleKey: "appMgmt.type.directory" },
-      { type: "file", titleKey: "appMgmt.type.file" },
+    const order: Array<{
+      type: NavTarget["target_type"];
+      titleKey: MessageKey;
+      icon: typeof Globe2;
+    }> = [
+      { type: "url", titleKey: "appMgmt.type.url", icon: Globe2 },
+      { type: "directory", titleKey: "appMgmt.type.directory", icon: FolderOpen },
+      { type: "file", titleKey: "appMgmt.type.file", icon: FileText },
     ];
     return order
       .map((def) => ({
         type: def.type,
         title: tr(def.titleKey),
+        icon: def.icon,
         items: extraList.filter((t) => t.target_type === def.type),
       }))
       .filter((group) => group.items.length > 0);
@@ -1279,37 +1284,56 @@ export default function AppsLite() {
         )}
 
         {/* 网址 / 文件夹 / 文件：**按类型分区**（用户反馈「网址没有图标也没有分区」）。
-            三个分区各自有小标题与类型图标，条目图标用真实语义（Globe / Folder / FileText），
-            `--app-hue` 只保留作识别底色——不再用「首字母圆点」冒充图标。 */}
-        {auxGroups.map((group) => (
-          <div className="cap-recent" key={group.type} data-aux-group={group.type}>
-            <span className="cap-recent-title">{group.title}</span>
-            <span className="cap-recent-list">
-              {group.items.map((t) => {
-                return (
-                  <button
-                    type="button"
-                    key={t.id}
-                    className="cap-recent-chip"
-                    aria-label={tr("capsule.apps.openAria", {
-                      name: t.display_name,
-                    })}
-                    disabled={launchingIds.has(t.id)}
-                    onClick={() => void launch(t.id, t.display_name)}
-                    // 与磁贴同一规则：只在名称被省略时提示完整名称，不把网址/路径弹成浮层。
-                    onMouseEnter={(e) => syncTruncatedTip(e.currentTarget, ".cap-recent-name", t.display_name)}
-                    onMouseLeave={(e) => clearTip(e.currentTarget)}
-                    onFocus={(e) => syncTruncatedTip(e.currentTarget, ".cap-recent-name", t.display_name)}
-                    onBlur={(e) => clearTip(e.currentTarget)}
-                  >
-                    <AppIcon targetId={t.id} name={t.display_name} size={16} enabled={false} />
-                    <span className="cap-recent-name">{t.display_name}</span>
-                  </button>
-                );
-              })}
-            </span>
-          </div>
-        ))}
+            三个分区各自有带类型图标与计数的小标题、上方发丝线与两列等宽网格；
+            条目图标用真实语义（Globe / Folder / FileText），`--aux-hue` 只作识别底色。 */}
+        {auxGroups.map((group) => {
+          const GroupIcon = group.icon;
+          return (
+            <section
+              className="cap-aux"
+              key={group.type}
+              data-aux-group={group.type}
+              aria-label={group.title}
+            >
+              <div className="cap-aux-head">
+                <GroupIcon size={12} strokeWidth={2} className="cap-aux-head-icon" aria-hidden="true" />
+                <span className="cap-aux-title">{group.title}</span>
+                <span className="cap-aux-count" aria-hidden="true">{group.items.length}</span>
+              </div>
+              <div className="cap-aux-grid">
+                {group.items.map((t) => {
+                  const busy = launchingIds.has(t.id);
+                  return (
+                    <button
+                      type="button"
+                      key={t.id}
+                      className="cap-aux-chip"
+                      style={{ "--aux-hue": avatarHue(t.id) } as CSSProperties}
+                      aria-label={tr("capsule.apps.openAria", {
+                        name: t.display_name,
+                      })}
+                      aria-busy={busy || undefined}
+                      disabled={busy}
+                      onClick={() => void launch(t.id, t.display_name)}
+                      // 与磁贴同一规则：只在名称被省略时提示完整名称，不把网址/路径弹成浮层。
+                      onMouseEnter={(e) => syncTruncatedTip(e.currentTarget, ".cap-recent-name", t.display_name)}
+                      onMouseLeave={(e) => clearTip(e.currentTarget)}
+                      onFocus={(e) => syncTruncatedTip(e.currentTarget, ".cap-recent-name", t.display_name)}
+                      onBlur={(e) => clearTip(e.currentTarget)}
+                    >
+                      <span className="cap-aux-icon" aria-hidden="true">
+                        {busy
+                          ? <Spinner size={12} aria-hidden="true" />
+                          : <GroupIcon size={13} strokeWidth={2} />}
+                      </span>
+                      <span className="cap-recent-name">{t.display_name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
 
         {query.trim() && filtered.apps.length === 0 && extraList.length === 0 && !loadFailedFresh && (
           <EmptyState
