@@ -100,6 +100,8 @@ interface World {
   recallHandlers: Array<() => void>;
   /** 前端就绪信号（撤销启动空白区域）的调用次数 */
   notifyReadyCalls: number;
+  /** 主窗 hide() 调用次数（停靠态清理隐藏宿主用） */
+  hideCalls: number;
   /** 磁力参数下发记录（原生 WM_MOVING 用；前端不得逐帧下发） */
   magnetConfigCalls: Array<{ enabled: boolean; range: number; maxLead: number; release: number }>;
   /** 停靠位下发记录（阻力基准；解除/关闭必须传 null） */
@@ -156,6 +158,7 @@ const world: World = {
   movedHandlers: [],
   recallHandlers: [],
   notifyReadyCalls: 0,
+  hideCalls: 0,
   magnetConfigCalls: [],
   magnetDockCalls: [],
   undockAnchorCalls: [],
@@ -200,6 +203,7 @@ function resetWorld() {
   world.movedHandlers = [];
   world.recallHandlers = [];
   world.notifyReadyCalls = 0;
+  world.hideCalls = 0;
   world.magnetConfigCalls = [];
   world.magnetDockCalls = [];
   world.undockAnchorCalls = [];
@@ -264,6 +268,9 @@ vi.mock("@tauri-apps/api/window", () => ({
       });
     },
     onResized: () => Promise.resolve(() => {}),
+    hide: async () => {
+      world.hideCalls += 1;
+    },
   }),
   cursorPosition: async () => {
     if (world.failCursor) throw new Error("mock cursorPosition rejected");
@@ -1734,6 +1741,44 @@ describe("异常注入：缺边清理、失准重试与真实几何回读", () =
 
     // off 与方向无关：缺边时也必须能清理，否则残留裁剪没有任何出口
     expect(world.regionCalls.at(-1)).toEqual({ mode: "off", edge: "left" });
+    // 自由态从未显示胶囊：清理不得误隐藏主窗
+    expect(world.hideCalls).toBe(0);
+  });
+
+  it("停靠中卸载清理：恢复整窗尺寸并隐藏主窗，不留下 free 相位空白壳", async () => {
+    const view = mount();
+    await advance(50);
+    await dockLeft();
+    expect(phase()).toBe("docked-visible");
+    const hideBefore = world.hideCalls;
+
+    view.unmount();
+    mounted.pop();
+    await advance(1);
+
+    expect(world.regionCalls.at(-1)).toEqual({ mode: "off", edge: "left" });
+    expect(world.modeCalls.at(-1)).toBe("full");
+    expect(world.snapWrites.at(-1)).toMatchObject({ edge: "none" });
+    expect(world.hideCalls).toBe(hideBefore + 1);
+    expect(phase()).toBe("free");
+  });
+
+  it("StrictMode 同轮卸载并重挂载：旧实例清理不隐藏主窗、不覆盖新引擎", async () => {
+    const first = mount();
+    await advance(50);
+    await dockLeft();
+    expect(phase()).toBe("docked-visible");
+    const hideBefore = world.hideCalls;
+
+    // 模拟 StrictMode：同一轮里旧实例卸载 + 新实例立即接管（世代号前进）
+    first.unmount();
+    mounted.pop();
+    mount();
+    await advance(1);
+
+    // 旧实例的延迟清理看到新世代必须直接退出：不得隐藏主窗、不得下发 off
+    expect(world.hideCalls).toBe(hideBefore);
+    expect(world.regionCalls.at(-1)).not.toEqual({ mode: "off", edge: "left" });
   });
 
   it("区域失准自动重试用尽 → 可见错误态，并可手动重新校准后恢复", async () => {

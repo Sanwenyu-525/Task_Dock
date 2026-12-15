@@ -3281,6 +3281,13 @@ export function useEdgeSnap(enabled: boolean) {
           void persistSnap(null, false, null);
           const mode = resolveWindowMode(useSettingsStore.getState().settings?.mode);
           void applyMode(mode).catch(() => {});
+          // 主窗在 free 相位没有任何可渲染的界面（ADR-0033：完整界面在工作台窗口）。
+          // 正常解除停靠由 `useCapsuleHostLifecycle` 的 detached 分支隐藏主窗；但引擎
+          // 因渲染异常 / 卸载被清理时该分支不会触发，窗口会停在模式尺寸的空白壳
+          // （2026-12-15 实测：胶囊停靠中 ErrorBoundary 卸载 App → 清理写入
+          // mode=full + snap_state=none，页面重载后停在 free 相位，留下 400×560 空窗）。
+          // 清理时一并隐藏宿主，避免留下无内容的主窗口。
+          void win.hide().catch(() => {});
         } else {
           void setCapsuleRegion("off");
         }
