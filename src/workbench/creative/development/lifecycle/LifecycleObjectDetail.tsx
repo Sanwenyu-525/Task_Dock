@@ -105,10 +105,10 @@ export function LifecycleObjectSummary({ detail, onOpen, onSelect, onVersion, pl
     {otherRelations.length > 0 && <section className={item.ref.kind === "feature" ? "dwl-relations feature-task-relations" : "dwl-relations"} aria-label="已有关系">
       <h4>已有关系</h4>
       <ul>{otherRelations.map((link, index) => <li key={`${link.relation}-${lifecycleRefKey(link.ref)}`}>
-        <button type="button" className="btn ghost small" onClick={(event) => onSelect(link.ref, event.currentTarget)}
+        {link.ref.kind === "capability" ? <span>{link.title}</span> : <button type="button" className="btn ghost small" onClick={(event) => onSelect(link.ref, event.currentTarget)}
           aria-describedby={link.ref.kind === "task" && taskTitles.has(link.title) ? `${relationListId}-${index}` : undefined}>
           {link.title}
-        </button><span>{relationLabels[link.relation] ?? link.relation}</span>
+        </button>}<span>{relationLabels[link.relation] ?? link.relation}</span>
         {link.ref.kind === "task" && taskTitles.has(link.title) && <span id={`${relationListId}-${index}`}>任务编号 · {link.ref.id}</span>}
       </li>)}</ul>
       {detail.relationsTruncated && <p>仅显示当前工作项的前 200 条关系。</p>}

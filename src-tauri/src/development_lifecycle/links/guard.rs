@@ -120,9 +120,28 @@ pub fn target(
             }
             None
         }
+        "capability" => {
+            let row: Option<(String, i64)> = conn
+                .query_row(
+                    "SELECT project_id,revision FROM project_capability_requirements WHERE id=?1",
+                    [id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            let (project_id, revision) =
+                row.ok_or_else(|| AppError::NotFound("能力需求不存在".into()))?;
+            if project_id != root {
+                return Err(AppError::Forbidden("能力需求不属于该项目".into()));
+            }
+            if expected.is_some_and(|value| value.as_i64() != Some(revision)) {
+                return Err(AppError::Conflict("能力需求已改变，请刷新后重试".into()));
+            }
+            // 能力需求不属于任何计划：与开发事项一样，planning_project_id 恒为 NULL。
+            None
+        }
         _ => {
             return Err(AppError::Validation(
-                "关联目标仅支持功能、任务或开发事项".into(),
+                "关联目标仅支持功能、任务、开发事项或能力需求".into(),
             ))
         }
     };
@@ -141,6 +160,8 @@ pub fn relation(issue: &Issue, kind: &str, relation: &str) -> AppResult<()> {
         (false, "task") => "handled_by",
         // 事项只作跟进容器：需求与 Bug 用同一关系，避免再分叉出「修复事项」这类没有写侧支持的语义。
         (_, "item") => "tracked_by",
+        // 能力需求只作来源：需求与 Bug 都可登记「源自某项能力需求」，不引入反向维护关系。
+        (_, "capability") => "sourced_from",
         _ => "",
     };
     if relation != allowed {

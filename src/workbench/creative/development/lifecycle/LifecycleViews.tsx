@@ -55,7 +55,7 @@ function namespaceFor(type: LifecycleFilters["type"]) {
 }
 
 /** 事项（item）不是生命周期工作项，但类型联合里保留它，避免为不存在的分支编造过滤器取值。 */
-function itemType(item: WorkItem): LifecycleTypeFilter | "visual" | "trace_artifact" | "item" {
+function itemType(item: WorkItem): LifecycleTypeFilter | "visual" | "trace_artifact" | "item" | "capability" {
   return item.ref.kind === "issue" ? item.displayKind === "bug" ? "bug" : "requirement" : item.ref.kind;
 }
 

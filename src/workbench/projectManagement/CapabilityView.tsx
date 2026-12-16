@@ -36,6 +36,8 @@ import {
 } from "../../lib/contracts/models";
 import { errorMessage } from "../../lib/errors";
 import { ConfirmDialog, Select, WorkspaceState } from "../../components/ui";
+import type { EntityRef } from "../../lib/developmentLifecycle";
+import CapabilityIssueLinks from "./CapabilityIssueLinks";
 import { parseSortOrder } from "./numericInput";
 import {
   AVAILABILITY_META,
@@ -161,6 +163,8 @@ export interface CapabilityViewProps {
   /** 首次加载中（尚无任何快照）：与「真实空集合」区分。 */
   loading?: boolean;
   onRetry?: () => void;
+  /** 打开来源需求（研发工作项）的完整详情；由宿主面板切换到工作项视图。 */
+  onOpenIssue?: (ref: EntityRef) => void;
 }
 
 export default function CapabilityView({
@@ -171,6 +175,7 @@ export default function CapabilityView({
   onNotice,
   onChanged,
   loading = false,
+  onOpenIssue,
 }: CapabilityViewProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -493,6 +498,17 @@ export default function CapabilityView({
                 ) : null}
               </div>
             </div>
+
+            {onOpenIssue ? (
+              <CapabilityIssueLinks
+                key={activeCapability.id}
+                projectId={projectId}
+                capability={activeCapability}
+                readOnly={readOnly}
+                onNotice={onNotice}
+                onOpenIssue={onOpenIssue}
+              />
+            ) : null}
 
             <ResourceSection
               projectId={projectId}

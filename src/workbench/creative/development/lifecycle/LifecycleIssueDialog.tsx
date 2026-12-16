@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Dialog, Select } from "../../../../components/ui";
 import { formatLocalizedDateTime } from "../../../../i18n/format";
 import { EMPTY_ISSUE_DRAFT, ISSUE_KIND_LABEL, IssueFields, draftToIssueInput, type IssueDraft } from "../../../../components/collab/IssueFields";
-import { createLifecycleIssue, previewLifecycleIssue, type EntityRef, type LifecycleIssueInput, type LifecycleIssuePreview, type LifecyclePlan } from "../../../../lib/developmentLifecycle";
+import { createLifecycleIssue, previewLifecycleIssue, createCapabilityIssue, previewCapabilityIssue, type EntityRef, type LifecycleIssueInput, type LifecycleIssuePreview, type LifecyclePlan } from "../../../../lib/developmentLifecycle";
 import { errorMessage, normalizeError } from "../../../../lib/errors";
 import { createRequestId, emptyRequestIdState, resolveRequestId } from "../../../../lib/projectHub/requestId";
 import "../../../../components/collab/collab.css";
@@ -30,6 +30,11 @@ interface LifecycleIssueDialogProps {
   bug: boolean;
   open?: boolean;
   readOnly?: boolean;
+  /** 能力需求来源：查重预览与创建都绑定该能力需求，创建时在同一事务内写入来源关联。 */
+  capabilitySource?: { requirementId: string; name: string };
+  /** 预填草稿（如由能力需求转研发需求）；会话由 sourceKey 隔离。 */
+  prefill?: IssueDraft;
+  sourceKey?: string;
   onClose: () => void;
   onCreated: (ref: EntityRef, duplicates: number) => void;
   onOpenExisting?: (ref: EntityRef, source?: HTMLElement) => void;
@@ -37,16 +42,17 @@ interface LifecycleIssueDialogProps {
 
 // 项目或录入类型切换后建立独立会话，旧请求的回包不能修改新会话。
 export function LifecycleIssueDialog(props: LifecycleIssueDialogProps) {
-  return <LifecycleIssueIntake key={JSON.stringify([props.workspaceProjectId, props.bug, props.failureSource?.failure])} {...props} />;
+  return <LifecycleIssueIntake key={JSON.stringify([props.workspaceProjectId, props.bug, props.failureSource?.failure, props.sourceKey ?? ""])} {...props} />;
 }
 
 function LifecycleIssueIntake({ workspaceProjectId, plans, allPlans = plans, preferredPlanId, bug, open = true, readOnly = false,
-  failureSource, onClose, onCreated, onOpenExisting }: LifecycleIssueDialogProps) {
+  failureSource, capabilitySource, prefill, onClose, onCreated, onOpenExisting }: LifecycleIssueDialogProps) {
   const writable = plans.filter((plan) => !plan.archived);
   const [planId, setPlanId] = useState(() => writable.find((plan) => plan.id === preferredPlanId)?.id
     ?? writable.find((plan) => plan.active)?.id ?? (writable.length === 1 ? writable[0].id : ""));
   const source = failureSource?.failure;
   const [draft, setDraft] = useState<IssueDraft>(() => {
+    if (prefill) return { ...prefill };
     if (!failureSource) return { ...EMPTY_ISSUE_DRAFT, kind: bug ? "bug" : "feature" };
     const { assertionName } = failureSource.failure;
     // 标题和描述共同参与查重。提交哈希、文件名与路径只展示在来源区。
@@ -123,6 +129,7 @@ function LifecycleIssueIntake({ workspaceProjectId, plans, allPlans = plans, pre
     setFailure(null);
     try {
       const result = source ? await previewFailureBug(source, planId, input)
+        : capabilitySource ? await previewCapabilityIssue(workspaceProjectId, capabilitySource.requirementId, planId, input)
         : await previewLifecycleIssue(workspaceProjectId, planId, input);
       if (operation.current !== intent) return;
       if (result.workspaceProjectId !== workspaceProjectId || result.planningProjectId !== planId || !result.previewToken) {
@@ -148,6 +155,7 @@ function LifecycleIssueIntake({ workspaceProjectId, plans, allPlans = plans, pre
     try {
       const confirmation = { previewToken: checked.result.previewToken, confirmed: true } as const;
       const result = source ? await createFailureBug(source, planId, checked.input, confirmation)
+        : capabilitySource ? await createCapabilityIssue(workspaceProjectId, capabilitySource.requirementId, planId, checked.input, confirmation)
         : await createLifecycleIssue(workspaceProjectId, planId, checked.input, confirmation);
       if (operation.current !== intent) return;
       if (result.issue.projectId !== planId) throw new Error("新建工作项返回了不一致的计划");
@@ -176,7 +184,7 @@ function LifecycleIssueIntake({ workspaceProjectId, plans, allPlans = plans, pre
     size={checked ? "lg" : "md"} dismissOnScrim={false} onClose={close}
     footer={checked ? <>
       <button type="button" className="btn primary" disabled={Boolean(busy) || created.current} onClick={() => void submit()}>
-        {busy === "create" ? "创建中…" : `${checked.result.candidates.length ? "仍然" : "确认"}创建${source ? "并关联 Bug" : bug ? " Bug" : "新需求"}`}</button>
+        {busy === "create" ? "创建中…" : `${checked.result.candidates.length ? "仍然" : "确认"}创建${source ? "并关联 Bug" : capabilitySource ? "并关联能力需求" : bug ? " Bug" : "新需求"}`}</button>
       <button type="button" className="btn" disabled={Boolean(busy) || created.current} onClick={() => { setPreview(null); setFailure(null); }}>返回继续编辑</button>
     </> : <>
       <button type="button" className="btn primary" disabled={Boolean(busy) || !usablePlan || shortTitle}
@@ -192,6 +200,9 @@ function LifecycleIssueIntake({ workspaceProjectId, plans, allPlans = plans, pre
           <span>提交 {failureSource.run.snapshot.current.commit.slice(0, 12)}</span>
           <span>报告 {failureSource.run.snapshot.report.sourceName}/{failureSource.run.snapshot.report.reportFile}</span>
         </p>
+      </div>}
+      {capabilitySource && <div>
+        <p>创建后将作为能力需求「{capabilitySource.name}」的来源需求，并自动建立来源关联；不会自动改变能力需求状态。</p>
       </div>}
       {busy && <p role="status">{busy === "preview" ? `正在检查相似${noun}…` : `正在创建${noun}…`}</p>}
       {failure && <p ref={failureTarget} role="alert" tabIndex={-1}>{failure}</p>}

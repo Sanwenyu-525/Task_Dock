@@ -286,6 +286,7 @@ fn relations(
                 "issue" => "SELECT title FROM collab_issues WHERE id=?1",
                 "feature" => "SELECT title FROM planning_features WHERE id=?1",
                 "item" => "SELECT title FROM workspace_items WHERE id=?1",
+                "capability" => "SELECT c.name FROM project_capability_requirements r JOIN project_capabilities c ON c.id=r.capability_id WHERE r.id=?1",
                 _ => "SELECT title FROM tasks WHERE id=?1",
             };
             let title: String = conn.query_row(title_sql, [&other.id], |row| row.get(0))?;

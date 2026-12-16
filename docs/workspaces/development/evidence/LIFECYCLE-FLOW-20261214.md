@@ -120,7 +120,23 @@
 | `src/workbench/creative/development/lifecycle/CapabilityGapsHint.tsx` | 质量页顶部提示：无缺口不占位；读取失败说「暂未读取」而不是零缺口；「去能力与资源」调用注入的 `onCapability`。 |
 | `LifecycleQualityView.tsx`、`LifecycleBusinessPages.tsx`、`ProjectManagementPanel.tsx` | 透传可选 `onCapability`，壳层落到 `setView("capability")`。 |
 
-行为边界：不生成 Issue、不动 `status`、不参与验收判定。能力需求有自己的 `open/resolved/waived` 状态机，并入 Collab 会制造两套状态同步，因此这里刻意只读。
+行为边界：提示本身不生成 Issue、不动 `status`、不参与验收判定。能力需求有自己的 `open/resolved/waived` 状态机，并入 Collab 会制造两套状态同步，因此这里刻意只读；能力需求到研发需求的显式来源关系见 2.6。
+
+### 2.6 能力需求作为研发需求来源（FLOW-03 扩展，v167）
+
+能力需求可以在详情里显式「转为研发需求」或「关联已有需求」，关系固定 `sourced_from`，只表达来源，不合并两套状态机。
+
+| 位置 | 行为 |
+|---|---|
+| `src-tauri/src/db/migrations/collab_issue_capability_links.sql`、`migrations.rs`、`commands/backup/schema.rs` | v167 新增 `collab_issue_capability_links`（`UNIQUE(issue_id, capability_requirement_id, relation)`，`CHECK relation IN ('sourced_from')`），备份规则 821，随 Full/Quick 保存并在 `collab_issues`、`project_capability_requirements` 之后恢复。 |
+| `src-tauri/src/development_lifecycle/links/guard.rs`、`links.rs`、`links/read.rs`、`detail.rs` | `target_kind` 增加 `capability`，校验目标属于同一工作区与能力需求 revision 未变化；读取层把来源关系映射为 `target kind='capability'`（`planning_project_id` 恒为空），详情标题查询补能力名称。 |
+| `src-tauri/src/development_lifecycle/capability_links.rs`、`lib.rs` | 只读命令 `development_lifecycle_capability_links`：按能力需求反查来源需求（含计划、类型、状态、revision、创建时间，默认 50、截断提示），跨项目或非本项目能力需求拒绝。 |
+| `src-tauri/src/development_lifecycle/capability_issue.rs`、`lib.rs` | 命令 `development_lifecycle_capability_issue_preview` / `_create`：查重预览沿用分诊 `Intake` + `binding`（绑定能力需求当前名称/revision/status），创建在单事务里完成「新建 Issue + 写 `sourced_from`」，幂等重放不重复写关联，失败整体回滚；预览后能力需求版本变化返回冲突。 |
+| `src/lib/developmentLifecycle.ts`、`developmentLifecycleDelivery.ts`、`developmentLifecycleTrace.ts` | 前端契约：`previewCapabilityIssue` / `createCapabilityIssue`、`queryLifecycleCapabilityLinks`、`EntityRef.kind` 增加 `capability`、关系标签「源自能力需求」。 |
+| `src/workbench/projectManagement/CapabilityIssueLinks.tsx`、`CapabilityView.tsx`、`ProjectManagementPanel.tsx` | 开发项目的能力需求详情显示「来源需求」区：列出、打开来源需求、解除关联；`open` 状态可「转为研发需求」（预填功能需求草稿）或「关联已有需求」（候选排除已归档与 Bug，用能力需求 revision 建立关系）；`resolved/waived` 保留历史展示与解除；只读时隐藏全部写入口；非开发项目不渲染。 |
+| `LifecycleIssueDialog.tsx`、`LifecycleObjectDetail.tsx` | 新建需求对话框支持来源预填与能力来源确认文案；需求详情关系列表把 `capability` 渲染为不可跳转的名称。 |
+
+行为边界：只有 `open` 的能力需求可建立新来源关系；创建/关联前后都不自动改能力需求的 `open/resolved/waived` 状态，转需求也不自动把能力需求标记 resolved；能力需求不属于任何计划；Bug 不能作为来源需求；关联不参与功能验收判定。
 
 ## 3. 验证
 
@@ -142,6 +158,12 @@
 | 架构门禁（第二轮复检） | `npm run arch:guard` | 退出码 0（报告模式）；仍为历史告警清单（`UI-IMPORT-001` 有效 361 条等），本轮未新增分层或公共组件绕过类别 |
 | 构建引用组件（第三轮） | `npx vitest run src/workbench/creative/development/BuildFeatureReviews.test.tsx` | 7 项通过（新增文件） |
 | 研发管理全量（第三轮） | `npx vitest run src/workbench/creative/development/lifecycle/LifecycleWorkspace.test.tsx` | 40 项通过（新增「外部定位带功能 ID」） |
+| 能力需求来源后端编译（第五批） | `cargo +stable-x86_64-pc-windows-msvc test --manifest-path src-tauri\Cargo.toml --test development_lifecycle --no-run`（独立 `CARGO_TARGET_DIR=src-tauri\target-acc`） | 退出码 0，测试二进制生成成功（首次依赖编译 18m11s；默认 target 被运行中 Dev 实例锁占用） |
+| 能力需求来源后端测试（第五批） | 同一测试二进制 `capability_links` / `item_link` / `capability_gaps` / `relations::` | 4 + 4 + 2 + 18 项通过，0 失败（`relations::` 2 项历史 ignored）；覆盖双向反查、解除、跨项目/错误关系/过期 revision 拒绝、转需求原子创建与幂等重放、Bug 与已结能力需求拒绝、预览后版本变化冲突 |
+| 能力需求来源前端测试（第五批） | `npx vitest run src/workbench/projectManagement/CapabilityIssueLinks.test.tsx src/workbench/creative/development/lifecycle/LifecycleIssueDialog.test.tsx src/workbench/creative/development/FailureBugs.test.tsx` | 6 + 36 + 9 项通过 |
+| 项目管理与能力页回归（第五批） | `npx vitest run src/workbench/ProjectManagementPanel.test.tsx src/workbench/creative/development/lifecycle/CapabilityGapsHint.test.tsx src/workbench/projectManagement/CapabilityIssueLinks.test.tsx` | 62 + 4 + 6 项通过 |
+| 样式 Token 与类型（第五批） | `node scripts/styles-guard.mjs --files …`、`npm run typecheck` | styles-guard 退出码 0；typecheck 仅剩仓库既有 4 个无关错误，本轮文件无类型错误 |
+| 文档事实核对（第五批） | `npm run docs:check` | 仅剩 `备份规则 HEAD/工作区数量、名称` 两项（因本轮备份规则未提交，HEAD 与工作区必然不同），提交后复检 |
 | 构建页与研发管理回归（第三轮） | `npx vitest run src/workbench/creative/development/BuildTraceOverview.test.tsx src/workbench/ProjectManagementPanel.test.tsx src/workbench/creative/development/lifecycle/LifecycleWorkspace.test.tsx` | 3 个文件 109 项通过 |
 | 壳层导航回归（第三轮） | `npx vitest run src/workbench/ProjectWorkspacePanel.nav.test.tsx` | 92 项通过 |
 | Rust 编译（第三轮） | `cargo +stable-x86_64-pc-windows-msvc check --lib --test development_lifecycle` | 退出码 0（lib 118 条历史告警，无新增 error） |
@@ -192,7 +214,9 @@
 - 前端（第四批，FLOW-02/03）：新增 `ItemIssueLinks.tsx`、`CapabilityGapsHint.tsx` 与各自测试；改 `lib/developmentLifecycle.ts`、`lib/developmentLifecycleTrace.ts`、`lib/developmentLifecycleDelivery.ts`、`ItemsPanel.tsx`、`LifecycleViews.tsx`、`LifecycleQualityView.tsx`、`LifecycleBusinessPages.tsx`、`ProjectManagementPanel.tsx`。
 - 后端：新增 `development_lifecycle/build_reviews.rs` 与只读命令 `development_lifecycle_build_reviews`，在 `lib.rs` 注册；`tests/development_lifecycle/build_reviews.rs` 5 项集成测试。
 - 后端（第四批）：新增 `development_lifecycle/links/item_links.rs`、`development_lifecycle/capability_gaps.rs` 与两条只读命令；改 `links.rs`、`links/guard.rs`、`links/read.rs`、`detail.rs`、`mod.rs`、`lib.rs`、`commands/backup/schema.rs`；测试新增 `tests/development_lifecycle/item_link.rs`、`capability_gaps.rs`。
-- 数据库、迁移：前三批无改动；第四批新增 v166 `collab_issue_item_links`（含两条索引）并登记备份规则 820。
+- 数据库、迁移：前三批无改动；第四批新增 v166 `collab_issue_item_links`（含两条索引）并登记备份规则 820；第五批（能力需求来源）新增 v167 `collab_issue_capability_links` 并登记备份规则 821。
+- 后端（第五批，能力需求来源）：新增 `development_lifecycle/capability_links.rs`、`capability_issue.rs` 与三条命令；改 `links/guard.rs`、`links.rs`、`links/read.rs`、`detail.rs`、`mod.rs`、`lib.rs`、`db/migrations.rs`、`commands/backup/schema.rs`；测试新增 `tests/development_lifecycle/capability_links.rs`。
+- 前端（第五批，能力需求来源）：新增 `projectManagement/CapabilityIssueLinks.tsx` 与测试；改 `lib/developmentLifecycle.ts`、`developmentLifecycleDelivery.ts`、`developmentLifecycleTrace.ts`、`LifecycleViews.tsx`、`LifecycleObjectDetail.tsx`、`LifecycleIssueDialog.tsx`、`CapabilityView.tsx`、`ProjectManagementPanel.tsx`、`ProjectManagementPanel.css`。
 - 文档：本记录、[README](../README.md) 文档地图、[ARCHITECTURE](../ARCHITECTURE.md) §2 与 §5.5、[ACCEPTANCE](../ACCEPTANCE.md) §10、[数据库架构](../../../architecture/DATABASE_ARCHITECTURE.md) §1.1 与 §6。
 - 提交状态：**未提交**。工作区当前已存在大量未提交改动（第四轮 P1 代码与小说工作区改造），且本任务的 `ProjectWorkspacePanel.tsx`、`OverviewPanel.tsx`、`overview.css`、`ProjectManagementPanel.tsx` 与其它任务改动落在同一文件内。按仓库 Git 边界，无法在不夹带其它任务改动的前提下分离暂存，故本轮只保留工作树改动并在此说明，不由代理自行提交。
 
@@ -201,10 +225,10 @@
 | 编号 | 断点 | 现状 | 结论 |
 |---|---|---|---|
 | FLOW-02 | 开发事项与研发管理工作项 | 已在 2.4 落地（方案 A）：事项可挂一条需求/Bug（`tracked_by`），Issue 详情反查「跟进事项」，事项详情反查关联需求。 | 已实施。事项只作跟进容器：不参与验收、不进追溯图、不改看板统计口径。 |
-| FLOW-03 | 能力与资源 → 工作项 | 已在 2.5 落地（方案 D）：质量页顶部只读提示必需且未就绪的能力数量与名称，可跳转能力页。 | 已实施（只读约束）。能力需求仍不作需求来源，不改能力状态机，不生成 Issue。 |
+| FLOW-03 | 能力与资源 → 工作项 | 已在 2.5 落地只读缺口提示，并在 2.6 扩展为显式来源关系：能力需求可转为研发需求或关联已有非 Bug 需求，两侧可反查并可解除。 | 已实施。关系固定 `sourced_from`，不自动改写能力需求状态机，不参与验收判定；「能力需求直接充当需求本身」的合并方案仍不采用。 |
 | FLOW-04 | 构建与验收 → 功能验收 | 已在 2.3 落地：构建详情新增只读反向索引「引用此构建的功能验收」，可跳到质量页的具体功能。 | 已实施（只读命令 + 壳层导航）；「引用即视为通过」的门槛未改变，仍需在质量页复核。 |
 | FLOW-05 | 交付物 → 版本发布 | 已在 2.2 落地：交付物详情「带入版本草稿」切到版本页并预选，仍走真实草稿保存与发布登记。 | 已实施（前端链路）；发布前是否强制核对验收状态仍待产品确认，当前只用提示表达。 |
 
-仍待产品决策（不自作主张）：能力需求是否作为需求来源、事项是否参与验收、发布前是否强制核对验收状态。三项都会改变状态机或验收门槛，不属于「补齐链路」。
+仍待产品决策（不自作主张）：事项是否参与验收、发布前是否强制核对验收状态。这两项都会改变状态机或验收门槛，不属于「补齐链路」。（「能力需求作为需求来源」已由产品确认，按 2.6 以显式来源关系落地，不做状态机合并。）
 
 历史入口一致性：第四轮各 P1 记录中的页面内动作保持有效；本轮只增加外围入口与两条模型级关系/提示，不改变任何既有回执、审计或状态机。

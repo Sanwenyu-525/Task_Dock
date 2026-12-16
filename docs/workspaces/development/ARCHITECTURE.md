@@ -135,7 +135,9 @@ Bug 回归、功能逐项验收和版本快照通过项目根、来源类型和�
 - 事项侧读取用窄只读命令 `development_lifecycle_item_links`（`ItemIssuesRequest{itemId, limit}`，默认 50、上限 200，多取一行判 `truncated`），直接返回 `linkId` / `issueId` / `issueKind` / `title` / `status` / `issueRevision` / `relation` / `createdAt`，前端不再自行拼两套数据。需求侧反查由 `development_lifecycle_object` 的既有关系清单承担，标题查询对 `item` 走 `workspace_items.title`。
 - 口径边界：事项只是跟进容器。它不进入 `development_lifecycle_items` 的类型联合、不参与功能验收判定、不进追溯图（`detail.rs::project_item` 与 `work_items` 视图都不含事项），一个事项最多挂一条未结需求；能力、计划、版本的口径都不因该关系变化。
 
-**能力缺口的只读提示（FLOW-03 方案 D，2026-12-14）**：`development_lifecycle_capability_gaps` 只读 `project_capability_requirements` 中 `necessity='required' AND status='open'` 的行，返回 `gaps`（默认 5 条、上限 50）、`total`（不受 `limit` 影响）与 `truncated`。门禁为 `ensure_development_project(..., false)`，归档项目仍可读。它不生成 Issue、不改能力状态、不参与分诊与验收判定：能力需求有自己的 `open/resolved/waived` 状态机，并入 Collab 会产生两套状态同步。质量页顶部只在有缺口时占位，读取失败显示「暂未读取」而不是零缺口。
+**能力缺口的只读提示（FLOW-03 方案 D，2026-12-14）**：`development_lifecycle_capability_gaps` 只读 `project_capability_requirements` 中 `necessity='required' AND status='open'` 的行，返回 `gaps`（默认 5 条、上限 50）、`total`（不受 `limit` 影响）与 `truncated`。门禁为 `ensure_development_project(..., false)`，归档项目仍可读。提示本身不生成 Issue、不改能力状态、不参与分诊与验收判定：能力需求有自己的 `open/resolved/waived` 状态机，并入 Collab 会产生两套状态同步。质量页顶部只在有缺口时占位，读取失败显示「暂未读取」而不是零缺口。
+
+**能力需求作为研发需求来源（v167）**：在保留只读提示和两套状态机的前提下，增加显式来源关系 `sourced_from`（表 `collab_issue_capability_links`，唯一约束 `issue_id + capability_requirement_id + relation`）。`links/guard.rs` 的 `target_kind` 增加 `capability`，校验两端同工作区与能力需求 revision；读取层把该类关系映射为 `target.kind='capability'`，`planning_project_id` 恒为空，能力侧由只读命令 `development_lifecycle_capability_links` 反查。能力需求侧只有 `status='open'` 可写：`development_lifecycle_capability_issue_preview` / `_create` 复用分诊 `Intake` + `binding` 查重，在单事务里创建需求并写来源关联（幂等重放不重复写，失败整体回滚）；也可通过通用 link 命令把已有非 Bug 需求关联为来源。只有 `capability`、`item`、`feature`、`task` 四种目标可挂到需求；Bug 不能作为来源需求。能力需求的 `status` 不因建立或解除关联而自动改写，关联也不进入功能验收判定；只读模式隐藏全部写入口，非开发项目不渲染来源区。
 
 ## 3. 状态所有权
 
@@ -284,7 +286,7 @@ BuildTracePanel 构建详情「引用此构建的功能验收」
 - 单页 20 个功能，超出用 `truncated` 明示范围不完整；`unreadable` 表示有记录缺完整制品快照。
 - 未注入回调的宿主不渲染跳转按钮；入口只承担导航，写权限仍由质量页判定。
 
-质量页顶部的能力缺口提示（FLOW-03 方案 D）是同一面板内的单向导航：`CapabilityGapsHint` 只读取 `development_lifecycle_capability_gaps`，点击「去能力与资源」调用注入的 `onCapability`，由壳层 `setView("capability")` 切页签。提示不携带对象选择、不写能力状态、不生成 Issue；宿主未注入回调时不渲染入口，读取失败时保留提示位但明确「暂未读取」。
+质量页顶部的能力缺口提示（FLOW-03 方案 D）是同一面板内的单向导航：`CapabilityGapsHint` 只读取 `development_lifecycle_capability_gaps`，点击「去能力与资源」调用注入的 `onCapability`，由壳层 `setView("capability")` 切页签。提示不携带对象选择、不写能力状态、不生成 Issue；宿主未注入回调时不渲染入口，读取失败时保留提示位但明确「暂未读取」。反向来源链路落在开发项目的能力需求详情（`CapabilityIssueLinks`，仅 `isDevelopment` 传入 `onOpenIssue` 时渲染）：展示「来源需求」列表、可打开来源需求详情或解除关联；`open` 状态提供「转为研发需求」（打开 `LifecycleIssueDialog`，预填功能需求草稿并声明来源）与「关联已有需求」（排除已归档与 Bug），`resolved/waived` 仅保留历史与解除；点击来源需求经壳层 `setFeedbackTarget` 切到 `workItems` 并定位详情。
 
 ## 6. 数据流
 

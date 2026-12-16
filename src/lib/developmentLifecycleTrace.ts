@@ -2,7 +2,7 @@ import { invokeCommand } from "./errors";
 import type { EntityRef, LifecycleRequest, WorkItem } from "./developmentLifecycle";
 import type { DuplicateCandidate, IssueInput } from "./collab";
 
-export type LifecycleRelation = "implemented_by" | "affects" | "fixed_by" | "handled_by" | "tracked_by";
+export type LifecycleRelation = "implemented_by" | "affects" | "fixed_by" | "handled_by" | "tracked_by" | "sourced_from";
 export interface LifecycleLink {
   id: string; workspaceProjectId: string; issue: EntityRef; target: EntityRef;
   relation: LifecycleRelation; createdBy: string; createdAt: string;
@@ -45,7 +45,7 @@ export const queryLifecycleGraph = (request: LifecycleRequest & {
 export const queryLifecycleLinks = (ref: EntityRef, limit = 100) =>
   invokeCommand<{ links: LifecycleLink[]; truncated: boolean }>("development_lifecycle_links", { request: { ref, limit } });
 export const linkLifecycleObjects = (request: {
-  workspaceProjectId: string; issueId: string; targetKind: "feature" | "task" | "item"; targetId: string;
+  workspaceProjectId: string; issueId: string; targetKind: "feature" | "task" | "item" | "capability"; targetId: string;
   relation: LifecycleRelation; expectedIssueRevision: number; expectedTargetRevision: number | string; operationId: string;
 }) => invokeCommand<{ link: LifecycleLink; replayed: boolean; changed: boolean }>("development_lifecycle_link", { request });
 export const unlinkLifecycleObjects = (request: {
@@ -76,6 +76,7 @@ export const LIFECYCLE_RELATION_LABELS: Record<string, string> = {
   plan_issue: "来源需求", plan_task: "拆解任务", task_plan: "来源方案", feature_task: "关联任务",
   task_feature: "关联功能", related: "相关", duplicate: "重复", blocks: "阻塞", caused_by: "由此引起",
   tracked_by: "跟进需求/Bug", "reverse:tracked_by": "跟进事项",
+  sourced_from: "源自能力需求",
   "reverse:implemented_by": "来源需求", "reverse:affects": "受影响 Bug", "reverse:fixed_by": "修复的 Bug", "reverse:handled_by": "处理的需求",
 };
 

@@ -545,6 +545,11 @@ export default function ProjectManagementPanel({
                 onChanged={refreshAfterWrite}
                 loading={phase === "loading" && !active}
                 onRetry={() => setReloadToken((n) => n + 1)}
+                onOpenIssue={isDevelopment ? (ref) => {
+                  if (ref.workspaceProjectId !== projectId || projectIdRef.current !== projectId) return;
+                  setFeedbackTarget({ token: -(++routeToken.current), ref });
+                  setView("workItems");
+                } : undefined}
               />
             ) : null}
 

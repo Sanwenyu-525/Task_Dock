@@ -18,6 +18,8 @@ mod build_commit;
 mod build_reviews;
 #[path = "development_lifecycle/capability_gaps.rs"]
 mod capability_gaps;
+#[path = "development_lifecycle/capability_links.rs"]
+mod capability_links;
 #[path = "development_lifecycle/delivery.rs"]
 mod delivery;
 #[path = "development_lifecycle/detail.rs"]

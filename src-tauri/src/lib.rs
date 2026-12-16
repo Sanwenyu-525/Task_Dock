@@ -1681,8 +1681,6 @@ pub fn run() {
             commands::system::app_runtime_git_info,
             commands::system::apply_window_material,
             commands::system::apply_window_radius,
-            // 透视模式的背景磨砂（工作台窗口最大化时挂 Acrylic）
-            commands::system::apply_see_through_backdrop,
             // 工作台窗口半径（与主窗同一口径，按视觉预设由前端下发）
             project_workspace_window::set_workspace_window_radius,
             // 工作台角部曲线（连续圆角；前端确认 corner-shape 支持后下发）
@@ -2477,6 +2475,9 @@ pub fn run() {
             development_lifecycle::links::development_lifecycle_links,
             development_lifecycle::links::development_lifecycle_item_links,
             development_lifecycle::capability_gaps::development_lifecycle_capability_gaps,
+            development_lifecycle::capability_links::development_lifecycle_capability_links,
+            development_lifecycle::capability_issue::development_lifecycle_capability_issue_preview,
+            development_lifecycle::capability_issue::development_lifecycle_capability_issue_create,
             development_lifecycle::links::development_lifecycle_create_feature,
             development_lifecycle::graph::development_lifecycle_graph,
             development_lifecycle::import::development_lifecycle_import_preview,

@@ -315,6 +315,72 @@
   color: var(--text-primary);
 }
 
+/* ── 能力需求 → 来源需求（FLOW-03 扩展） ─────────────────────────── */
+
+.pm-source-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.pm-source-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.pm-source-head h5 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.pm-source-actions,
+.pm-source-picker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.pm-source-list li {
+  flex-wrap: wrap;
+}
+
+.pm-source-link {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.pm-source-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.pm-source-error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
 .pm-resource-list li {
   align-items: center;
 }

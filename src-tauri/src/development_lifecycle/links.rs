@@ -43,9 +43,13 @@ pub(super) fn insert_link(
         "feature" => ("collab_issue_feature_links", "feature_id"),
         "task" => ("collab_issue_task_links", "task_id"),
         "item" => ("collab_issue_item_links", "item_id"),
+        "capability" => (
+            "collab_issue_capability_links",
+            "capability_requirement_id",
+        ),
         _ => {
             return Err(AppError::Validation(
-                "关联目标仅支持功能、任务或开发事项".into(),
+                "关联目标仅支持功能、任务、开发事项或能力需求".into(),
             ))
         }
     };
@@ -104,9 +108,10 @@ pub fn unlink(db: &Db, actor: &Actor, request: &UnlinkRequest) -> AppResult<Link
             "feature" => "collab_issue_feature_links",
             "task" => "collab_issue_task_links",
             "item" => "collab_issue_item_links",
+            "capability" => "collab_issue_capability_links",
             _ => {
                 return Err(AppError::Validation(
-                    "关联目标仅支持功能、任务或开发事项".into(),
+                    "关联目标仅支持功能、任务、开发事项或能力需求".into(),
                 ))
             }
         };

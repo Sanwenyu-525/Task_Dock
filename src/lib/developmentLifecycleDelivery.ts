@@ -105,6 +105,17 @@ export const queryLifecycleReleases = (workspaceProjectId: string, options: { re
 export const writeLifecycleRelease = (workspaceProjectId: string, action: LifecycleReleaseAction) =>
   invokeCommand<string>("development_lifecycle_write_release", { workspaceProjectId, action });
 
+/** 能力需求 → 研发需求反查（FLOW-03 扩展）：关系行自带需求标题/状态/计划与 revision。 */
+export interface LifecycleCapabilityIssueLink {
+  linkId: string; requirementId: string; capabilityName: string; requirementStatus: string; requirementRevision: number;
+  issueId: string; issueKind: string; planningProjectId: string; title: string; status: string;
+  issueRevision: number; relation: string; createdAt: string;
+}
+export const queryLifecycleCapabilityLinks = (workspaceProjectId: string, capabilityRequirementId: string, limit = 50) =>
+  invokeCommand<{ links: LifecycleCapabilityIssueLink[]; truncated: boolean }>("development_lifecycle_capability_links", {
+    request: { workspaceProjectId, capabilityRequirementId, limit },
+  });
+
 /** 能力缺口只读提示（FLOW-03 方案 D）：只列「必需且未就绪」，不生成工作项、不改能力状态。 */
 export interface LifecycleCapabilityGap {
   requirementId: string; capabilityName: string; category: string; targetLevel: string; impact: string;

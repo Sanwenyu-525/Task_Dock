@@ -7,8 +7,11 @@ export type LifecycleTypeFilter = "requirement" | "bug" | "feature" | "task" | "
 
 export interface EntityRef {
   workspaceProjectId: string;
-  /** `item` = 开发事项（workspace_items）：只作跟进容器，不属于任何计划，`planningProjectId` 恒为 null。 */
-  kind: "issue" | "feature" | "task" | "collab_plan" | "visual" | "trace_artifact" | "item";
+  /**
+   * `item` = 开发事项（workspace_items）：只作跟进容器，不属于任何计划，`planningProjectId` 恒为 null。
+   * `capability` = 能力需求（project_capability_requirements）：只作研发需求来源，不属于任何计划。
+   */
+  kind: "issue" | "feature" | "task" | "collab_plan" | "visual" | "trace_artifact" | "item" | "capability";
   id: string;
   planningProjectId: string | null;
 }
@@ -161,6 +164,14 @@ export const previewLifecycleIssue = (workspaceProjectId: string, planningProjec
 export const createLifecycleIssue = (workspaceProjectId: string, planningProjectId: string, input: LifecycleIssueInput,
   confirmation: { previewToken: string; confirmed: true }) =>
   invokeCommand<IssueCreateResult>("development_lifecycle_create_issue", { workspaceProjectId, planningProjectId, input, confirmation });
+
+/** 能力需求 → 研发需求（FLOW-03）：预览查重与创建均绑定能力需求来源；创建在事务内同时写入来源关联。 */
+export const previewCapabilityIssue = (workspaceProjectId: string, requirementId: string, planningProjectId: string, input: LifecycleIssueInput) =>
+  invokeCommand<LifecycleIssuePreview>("development_lifecycle_capability_issue_preview", { workspaceProjectId, requirementId, planningProjectId, input });
+
+export const createCapabilityIssue = (workspaceProjectId: string, requirementId: string, planningProjectId: string, input: LifecycleIssueInput,
+  confirmation: { previewToken: string; confirmed: true }) =>
+  invokeCommand<IssueCreateResult>("development_lifecycle_capability_issue_create", { workspaceProjectId, requirementId, planningProjectId, input, confirmation });
 
 export type LifecycleIssueAction =
   | { kind: "edit"; patch: Partial<Omit<IssueInput, "kind" | "clientRequestId">> }

@@ -209,6 +209,10 @@ impl MigrationTable {
                     166,
                     include_str!("migrations/collab_issue_item_links.sql"),
                 ));
+                table.push((
+                    167,
+                    include_str!("migrations/collab_issue_capability_links.sql"),
+                ));
                 table
             });
         TABLE.as_slice()

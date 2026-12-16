@@ -812,6 +812,14 @@ hex/rgba 硬编码颜色，也不得为 `html[data-theme|data-material|data-pres
 
 **结论**：test_executed。十二环节的页面与数据在既有专项记录中保持有效；本轮补的是外围入口与两条模型级断点，未改变任何回执或审计。运行时真机未走查。
 
-**未覆盖**：真实桌面窗口 / 预览的视觉走查；960 / 1100 / 1280 宽度与深浅色主题下新增入口行的换行；沉浸模式页签切换的动效与焦点；交付物带入版本草稿、构建引用功能验收、事项关联需求、能力缺口提示四处的运行时点击（均只有组件级与集成级证据）。FLOW-02 按方案 A（事项挂需求/Bug，只作跟进容器）与 FLOW-03 按方案 D（能力缺口只读提示）实施；「能力需求作为需求来源」「事项参与验收」「发布前强制核对验收状态」三项仍待产品确认。
+**未覆盖**：真实桌面窗口 / 预览的视觉走查；960 / 1100 / 1280 宽度与深浅色主题下新增入口行的换行；沉浸模式页签切换的动效与焦点；交付物带入版本草稿、构建引用功能验收、事项关联需求、能力缺口提示四处的运行时点击（均只有组件级与集成级证据）。FLOW-02 按方案 A（事项挂需求/Bug，只作跟进容器）与 FLOW-03 按方案 D（能力缺口只读提示）实施；「事项参与验收」「发布前强制核对验收状态」两项仍待产品确认。「能力需求作为需求来源」已由产品确认，按「显式来源关系」落地（v167 `sourced_from`，不合并状态机），验证见下一节。
+
+**第五轮验证（能力需求作为研发需求来源）**
+
+- 后端独立构建目录 `cargo +stable-x86_64-pc-windows-msvc test --manifest-path src-tauri\Cargo.toml --test development_lifecycle --no-run`（`CARGO_TARGET_DIR=src-tauri\target-acc`，默认 target 被运行中的 Dev 实例锁占用）退出码 0，生成测试二进制；首次依赖编译 18m11s。
+- 测试二进制定向结果：`capability_links` 4 项、`item_link` 4 项、`capability_gaps` 2 项、`relations::` 18 项（另 2 项历史 ignored）全部通过，0 失败。覆盖能力需求来源关系只写 `sourced_from`、双向反查与解除、不改任一状态、跨项目/错误关系/过期 revision 拒绝、转需求单事务原子创建与幂等重放、拒绝 Bug 与 `resolved/waived` 能力需求、预览后能力需求版本变化返回冲突且不落库。
+- 前端定向：`CapabilityIssueLinks.test.tsx` 6 项、`LifecycleIssueDialog.test.tsx` 36 项、`FailureBugs.test.tsx` 9 项、`ProjectManagementPanel.test.tsx` 62 项、`CapabilityGapsHint.test.tsx` 4 项全部通过；`styles-guard` 对本次 5 个样式相关文件通过；`npm run typecheck` 仅剩仓库既有 4 个无关错误，本轮文件无类型错误。
+- `npm run docs:check`：文档事实字段已对齐（工作区迁移 v167 / 165 条 / 备份规则 282 条）；提交前仅剩 `备份规则 HEAD/工作区数量/名称` 两项预期差异，来源于本轮备份规则尚未进入 HEAD，提交后复检。
+- **未覆盖**：能力需求详情「来源需求」区块的真实桌面窗口/浏览器视觉走查（960/1100/1280 宽度与深浅主题）、旧库 v166 → v167 升级回放、备份归档往返的运行时用例；当前证据为组件级、集成级与静态核对。
 
 

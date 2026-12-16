@@ -4,6 +4,8 @@ pub(crate) mod agent_projection;
 pub mod artifact_tests;
 pub mod build_reviews;
 pub mod capability_gaps;
+pub mod capability_issue;
+pub mod capability_links;
 mod detail;
 mod evidence;
 pub mod evidence_detail;
