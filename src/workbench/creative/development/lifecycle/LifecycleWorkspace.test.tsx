@@ -176,7 +176,8 @@ describe("研发工作项真实工作区用户路径", () => {
     await user.click(quality);
     expect(quality.getAttribute("aria-selected")).toBe("true");
     expect(management.queryByRole("tablist", { name: "工作项视图" })).toBeNull();
-    expect(await management.findByRole("heading", { name: "质量与验收" })).toBeTruthy();
+    // 质量与验收页按需懒加载（LifecycleBusinessPages），jsdom 首次加载可能超过默认 1s 等待。
+    expect(await management.findByRole("heading", { name: "质量与验收" }, { timeout: 10000 })).toBeTruthy();
     await waitFor(() => expect(api.queryLifecycleQualityQueue).toHaveBeenCalledWith(
       expect.objectContaining({ planScope: "history", planningProjectId: undefined })));
     expect(document.getElementById(quality.getAttribute("aria-controls")!)).toBeTruthy();
@@ -191,7 +192,7 @@ describe("研发工作项真实工作区用户路径", () => {
     expect(returned.getAttribute("aria-selected")).toBe("true");
     const panel = document.getElementById(returned.getAttribute("aria-controls")!);
     expect(panel?.getAttribute("aria-labelledby")).toBe(returned.id);
-  });
+  }, 30000);
 
   it("从旧版本入口偏好进入一级版本页，并仍能恢复最后工作项视图", async () => {
     localStorage.setItem("task-dock:lifecycle:root-a:view", "releases");

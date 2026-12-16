@@ -163,7 +163,8 @@ describe("从已规划功能管理设计资料", () => {
     await userEvent.click(screen.getByRole("button", { name: "重试" }));
     await userEvent.click(await screen.findByRole("button", { name: "只读预览：" + archived.title }));
     const preview = within(await screen.findByRole("dialog", { name: "设计只读预览" }));
-    expect(await preview.findByText(archived.title)).toBeTruthy();
+    // 预览内容由 Preview 内部动态 import VisualViewer 后渲染，jsdom 首次加载常超过默认 1s 等待。
+    expect(await preview.findByText(archived.title, {}, { timeout: 10000 })).toBeTruthy();
     expect(preview.queryByRole("button", { name: "编辑" })).toBeNull();
     expect(api.collabVisualWorkspaceGet).toHaveBeenCalledWith(scope.workspaceProjectId, archived.id);
     expect(screen.queryByRole("button", { name: "关联已有设计" })).toBeNull();
