@@ -523,3 +523,44 @@ details[open] > .dwl-description-toggle > .dwl-description-chevron {
   border-block-start: 1px solid var(--color-border-default);
   padding-block-start: var(--space-1);
 }
+
+/* 工作项详情弹窗（Dialog panelClassName="lifecycle-detail-dialog"）。
+   正文各区块统一走一条纵向节奏：间距交给容器 gap，子区块不再各带零散 margin。
+   列表内嵌详情（.dwl-list-detail）不受影响。 */
+.lifecycle-detail-dialog > .ui-dialog-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-4);
+}
+/* 内容为空的直接子区块（如无动作时的操作行）不占位，避免多出一个 gap。 */
+.lifecycle-detail-dialog .ui-dialog-body > :empty { display: none; }
+/* 网格子项默认拉伸：返回按钮这类行内按钮保持内容宽度。 */
+.lifecycle-detail-dialog .ui-dialog-body > button { justify-self: start; }
+/* 底部操作行与正文之间用一条断线分隔，不再和正文（如「分诊记录」空态）贴在一起。 */
+.lifecycle-detail-dialog .ui-dialog-body > .lifecycle-actions:not(.lifecycle-decisions):not(:empty) {
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-border-default);
+}
+/* 分诊决定条自带底线，下间距交给容器 gap，避免双倍留白。 */
+.lifecycle-detail-dialog .lifecycle-decisions { padding-block-end: 0; }
+/* 弹窗宽度固定（720px），事实不再铺 4 列卡片把最后一项挤成孤行；
+   改成单行「标签 值」的元信息流，超出宽度自然换行。 */
+.lifecycle-detail-dialog .lifecycle-object-summary-facts > .wb-detail-facts {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+.lifecycle-detail-dialog .lifecycle-object-summary-facts .wb-detail-fact {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+}
+/* 事实区与下方说明同属一个 12px 节奏，不另加 4px 顶距。 */
+.lifecycle-detail-dialog .lifecycle-object-summary-content > .dwl-impact-note { margin-block-start: 0; }
+.lifecycle-detail-dialog .lifecycle-triage-history > h4 { margin-block-start: 0; }

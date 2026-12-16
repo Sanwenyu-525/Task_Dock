@@ -174,7 +174,7 @@ export function LifecycleObjectDetail({ detail, onClose, onSelect, onChanged, in
   const decisions = (["triage", "reject", "duplicate"] as const).filter(id =>
     kind === "issue" && !readOnly && typeof item.nativeRevision === "number"
     && item.actions.some(entry => entry.id === id && entry.enabled) && (id !== "triage" || canRecordTriage(item)));
-  return <Dialog open title={item.title} onClose={onClose} size="lg">
+  return <Dialog open title={item.title} onClose={onClose} size="lg" panelClassName="lifecycle-detail-dialog">
     {onReturn && <button type="button" className="btn ghost small" onClick={onReturn}>{returnLabel}</button>}
     {decisions.length > 0 && <div className="lifecycle-actions lifecycle-decisions" role="group" aria-label="分诊决定">
       <strong>分诊决定</strong>
