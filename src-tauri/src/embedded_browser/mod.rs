@@ -14,7 +14,7 @@ pub mod url;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
