@@ -231,3 +231,16 @@
 验证：`capsuleUiSpec`、`EmptyState`（新增 1 例，覆盖默认不生成类名与 `is-inline` / `is-glow` 组合）、`styles-flat`、`styles-focus-and-accent`、`styles-entry-contract`、`styles-capsule-selection`、`styles-page-scroll` 共 69 例通过；静态夹具 `.tmp/batch2-harness.html` 明暗两套截图核对卡片三形态、卡片行、磁贴 B/C、空态四形态。
 
 未覆盖与遗留同批次 1：真机 960 / 1600 走查未执行；`src/styles.css` 的 07/08/10 改动仍随该共享文件留在工作区未提交。
+
+### 2026-12-18 · 批次 3（反馈层）
+
+| 组 | 落地内容 | 文件 |
+|---|---|---|
+| 11 | 默认锚点改窗口顶部居中（B 顶部滑入，`toast-in-top` 0.18s）；`.toast.kind-success` 改品牌实底胶囊（深色主题字面改深色，避免浅紫底压白字）；新增 `placement="corner"` → `data-placement="corner"` 右下角浮卡（矩形圆角、允许两行、保留关闭按钮）。胶囊停靠期仍由更高权重的 `.dock-window.is-capsule .toast-stack` 收进面板底边 | `src/components/Toast.tsx`、`src/styles-components.css` |
+| 12 | 核对：`.cap-confirm` 已是「面板内联卡」形态（面板内不弹全局 Dialog），按钮顺序沿用 21 §6-9，**无需改动** | — |
+| 13 | 核对：`.ui-tooltip` 已是跟随主题的浅色卡片 + 1px 描边（B）；面板内沿用同一套并按 `.capsule-panel` 收窄可用宽度。差异：**未加箭头**——Popover 不把方位传给样式层，加箭头要改定位契约，留待单独决策 | — |
+| 14 | `.cap-progress` 增加 `is-stepped`（分段刻度，调用方渲染多个 `<i>`，`.is-on` 为已完成段）与 `is-sweep`（未知时长流光，`reduced-motion` 下停） | `src/styles.css` |
+
+验证：`Toast`（新增 1 例覆盖 `placement` 默认与 `corner`）9 例、`capsuleUiSpec` 9 例通过；静态夹具 `.tmp/batch3-harness.html` 明暗两套截图核对顶部滑入、成功胶囊、右下浮卡、进度三形态与确认条。
+
+遗留：14 的两个变体与 11 的胶囊侧规则在 `src/styles.css`，随该共享文件暂未提交；13 的箭头未做。

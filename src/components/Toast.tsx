@@ -112,9 +112,18 @@ export interface ToastProps {
   toasts?: readonly ToastData[];
   /** 受控预览关闭回调；生产不传，继续调用 Store。 */
   onDismiss?: (id: number) => void;
+  /** 位置：top 顶部居中滑入（默认）；corner 右下角浮卡，适合需要停留或带操作的长提示。 */
+  placement?: ToastPlacement;
 }
 
-export default function Toast({ toasts: controlledToasts, onDismiss }: ToastProps = {}) {
+/** Toast 位置（2026-12-18 选型 11：B 顶部滑入是默认，D 浮卡带关闭走右下角）。 */
+export type ToastPlacement = "top" | "corner";
+
+export default function Toast({
+  toasts: controlledToasts,
+  onDismiss,
+  placement = "top",
+}: ToastProps = {}) {
   const storeToasts = useUiStore((s) => s.toasts);
   const storeDismiss = useUiStore((s) => s.dismissToast);
   const list = controlledToasts ?? storeToasts;
@@ -122,7 +131,12 @@ export default function Toast({ toasts: controlledToasts, onDismiss }: ToastProp
 
   if (list.length === 0) return null;
   return (
-    <div className="toast-stack" role="region" aria-label="操作提示">
+    <div
+      className="toast-stack"
+      role="region"
+      aria-label="操作提示"
+      data-placement={placement}
+    >
       {list.map((toast) => (
         <ToastItem key={toast.id} toast={toast} onDismiss={dismiss} />
       ))}

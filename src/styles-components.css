@@ -573,6 +573,74 @@
     }
   }
 
+  /* ── Toast（2026-12-18 选型 11，见 ui-themes/26）────────────────
+     B 顶部滑入是默认锚点；C 成功反馈用品牌胶囊；D 需要停留/可点操作的
+     提示走右下角浮卡（`.toast-stack[data-placement="corner"]`）。
+     胶囊停靠期的 `.dock-window.is-capsule .toast-stack`（更高权重）仍把
+     提示收进面板底边，不受这里影响。 */
+  .toast-stack {
+    top: var(--space-4);
+    transform: translateX(-50%);
+  }
+
+  @keyframes toast-in-top {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .toast {
+    animation: toast-in-top 0.18s var(--ease-out);
+  }
+
+  /* C 成功胶囊：品牌色实底，图标与操作跟随文字色；
+     深色主题强调色是浅紫，改用深色字面保证可读。 */
+  .toast.kind-success {
+    background: var(--accent);
+    color: var(--accent-text-on);
+    box-shadow: 0 14px 30px -16px var(--accent);
+  }
+
+  :root[data-theme="dark"] .toast.kind-success {
+    color: var(--color-bg-app);
+  }
+
+  .toast.kind-success .toast-icon,
+  .toast.kind-success .toast-action {
+    color: inherit;
+  }
+
+  .toast.kind-success .toast-action:hover {
+    background: color-mix(in srgb, currentColor 14%, transparent);
+  }
+
+  /* D 右下角浮卡：允许两行文案、矩形圆角、右下对齐，带常驻关闭按钮。 */
+  .toast-stack[data-placement="corner"] {
+    top: auto;
+    bottom: var(--space-4);
+    left: auto;
+    right: var(--space-4);
+    transform: none;
+    align-items: flex-end;
+    max-width: min(88%, 22rem);
+  }
+
+  .toast-stack[data-placement="corner"] .toast {
+    border-radius: var(--radius-card);
+    padding: var(--space-2-5) var(--space-3);
+    white-space: normal;
+  }
+
+  .toast-stack[data-placement="corner"] .toast-message {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .ui-list-row {
       transition: none;

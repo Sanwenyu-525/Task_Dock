@@ -66,6 +66,16 @@ describe("Toast · 状态与无障碍", () => {
     fireEvent.click(screen.getByLabelText("关闭提示"));
     expect(screen.queryByText("已复制")).toBeNull();
   });
+
+  it("placement 默认顶部，传 corner 时标记右下角浮卡", () => {
+    const { rerender } = render(<Toast />);
+    show("已保存");
+    const stack = document.querySelector(".toast-stack") as HTMLElement;
+    expect(stack.dataset.placement).toBe("top");
+
+    rerender(<Toast placement="corner" />);
+    expect(document.querySelector(".toast-stack")?.getAttribute("data-placement")).toBe("corner");
+  });
 });
 
 describe("Toast · 计时与交互", () => {
