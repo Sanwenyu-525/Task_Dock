@@ -49,6 +49,12 @@ vi.mock("../lib/navigation", () => ({
   navNavigate: (id: unknown, opts: unknown) => navNavigateMock(id, opts),
 }));
 
+vi.mock("../lib/globalSearchComponents", () => ({
+  COMPONENT_SEARCH_LIMIT: 6,
+  searchBuiltinComponents: vi.fn(async () => []),
+  mergeComponentSearchResults: vi.fn((response: unknown) => response),
+}));
+
 import { useGlobalSearchStore, resetGlobalSearchTimers } from "./useGlobalSearchStore";
 import { useUiStore } from "./useUiStore";
 import { useScenarioStore } from "./useScenarioStore";

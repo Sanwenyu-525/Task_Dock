@@ -21,7 +21,7 @@
 - 正文事实来源：`novel_chapters.content`，v58，DDL 在 `src-tauri/src/db/migrations/part_03.rs:306`；`content_sha256` 由 v116 追加。
 - 章节目录由 `project_workspace/chapter_directory.rs` 分批读取摘要；正文按稳定章节 ID 单独读取。旧版无参列表保留单次 5000 条上限，完整目录使用[分页读取契约](../10-Agent与外部接口接入规范.md)。
 - 小说领域实现：`commands/novel_workspace/`（目录，含 `entity_ref_writes.rs`、`gate.rs` 等）、`novel_story_planning.rs`、`novel_timeline_scene/`、`novel_arcs_threads.rs`、`novel_revisions.rs`、`novel_continuity.rs`。
-- 全局搜索：`src-tauri/src/global_search/mod.rs`，当前 11 类，不含 novel；它不是小说正文全文搜索引擎。
+- 全局搜索：`src-tauri/src/global_search/mod.rs`，当前 12 类，不含 novel；它不是小说正文全文搜索引擎。
 - 知识库检索：`src-tauri/src/capability/knowledge.rs`，当前分块 LIKE，不可代替章节正文搜索。
 - Rust 使用 `rusqlite 0.32` bundled；2026-12-05 探针确认 SQLite 3.46.0 且 `ENABLE_FTS5=1`，`contentless_delete=1` 可用（见 Phase 0 报告 §5）。
 - 连续性检查已确立只产生带证据 Finding、不自动改写正文或领域事实的原则。

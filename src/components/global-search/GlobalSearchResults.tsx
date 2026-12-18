@@ -46,6 +46,11 @@ interface ResultsProps {
   activeIndex: number;
   onSelect: (item: GlobalSearchResult) => void;
   onHoverIndex: (flatIndex: number) => void;
+  /**
+   * 胶囊面板变体：条目额外挂 `.cap-card.is-interactive`，卡面 / 1px ring / 圆角 /
+   * hover 走胶囊全局卡片样式（`styles.css` 的 `.cap-card`）；弹窗形态保持扁平行。
+   */
+  capsule?: boolean;
 }
 
 export const GlobalSearchResults = memo(function GlobalSearchResults({
@@ -54,6 +59,7 @@ export const GlobalSearchResults = memo(function GlobalSearchResults({
   activeIndex,
   onSelect,
   onHoverIndex,
+  capsule = false,
 }: ResultsProps) {
   const { t } = useLocale();
   const activeRef = useRef<HTMLButtonElement | null>(null);
@@ -67,7 +73,7 @@ export const GlobalSearchResults = memo(function GlobalSearchResults({
   return (
     <div className="gs-results" role="listbox" aria-label="搜索结果">
       {groups.map((g) => (
-        <section key={g.category} className="gs-group" aria-label={GLOBAL_SEARCH_CATEGORY_LABELS[g.category as GlobalSearchCategory] ?? g.category}>
+        <section key={g.category} className="gs-group" data-category={g.category} aria-label={GLOBAL_SEARCH_CATEGORY_LABELS[g.category as GlobalSearchCategory] ?? g.category}>
           <header className="gs-group-head">
             <span>{GLOBAL_SEARCH_CATEGORY_LABELS[g.category as GlobalSearchCategory] ?? g.category}</span>
             {g.has_more ? <span className="gs-group-more">还有更多</span> : null}
@@ -89,7 +95,7 @@ export const GlobalSearchResults = memo(function GlobalSearchResults({
                 type="button"
                 role="option"
                 aria-selected={active}
-                className={`gs-item${active ? " active" : ""}`}
+                className={`gs-item${capsule ? " cap-card is-interactive" : ""}${active ? " active" : ""}`}
                 data-gs-id={item.id}
                 ref={active ? activeRef : undefined}
                 onClick={() => onSelect(item)}

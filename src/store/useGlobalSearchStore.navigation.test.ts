@@ -25,6 +25,11 @@ vi.mock("../lib/globalSearchBridge", async (importOriginal) => ({
   ...await importOriginal<typeof import("../lib/globalSearchBridge")>(),
   globalSearch: vi.fn(async (query: string) => ({ query, groups: [], total_returned: 0 })),
 }));
+vi.mock("../lib/globalSearchComponents", () => ({
+  COMPONENT_SEARCH_LIMIT: 6,
+  searchBuiltinComponents: vi.fn(async () => []),
+  mergeComponentSearchResults: (response: unknown) => response,
+}));
 
 const search = useGlobalSearchStore.getState;
 const ui = useUiStore.getState;
@@ -75,6 +80,7 @@ describe("搜索跳转使用真实的切页确认", () => {
     ["tasks", "tasks"], ["workspace", "tasks"], ["clipboard", "clipboard"],
     ["capture", "inbox"], ["notes", "inbox"], ["shelf", "shelf"],
     ["life", "life"], ["planning", "roadmap"], ["knowledge", "capability"],
+    ["components", "component-library"],
   ])("%s 切至 %s，目标身份和根项目不丢失", (category, tab) => {
     search().openResult({ ...result(category), parent_id: "parent", workspace_project_id: "root" });
     expect(ui().tab).toBe(tab);

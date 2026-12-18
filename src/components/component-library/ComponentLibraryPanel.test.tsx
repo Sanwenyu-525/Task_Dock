@@ -22,6 +22,7 @@ vi.mock("../../lib/clipboard", () => ({ copyText: vi.fn() }));
 
 import ComponentLibraryPanel from "./ComponentLibraryPanel";
 import { BUILTIN_MANIFEST } from "../../lib/componentLibrary/builtinManifest.generated";
+import { splitCardAssets } from "../../lib/componentLibrary/catalogVisual";
 import { copyText } from "../../lib/clipboard";
 import { overlayStack } from "../../lib/overlayStack";
 import { getLocale } from "../../i18n";
@@ -89,7 +90,9 @@ describe("ComponentLibraryPanel V3", () => {
     expect(document.querySelector(".cl-filterbar")?.className).not.toContain("is-open");
     expect(document.querySelector(".cl-detail")).toBeNull();
     expect(document.querySelector(".cl-v32-inspector")?.hasAttribute("hidden")).toBe(true);
-    const count = BUILTIN_MANIFEST.assets.length + BUILTIN_MANIFEST.hooks.length + BUILTIN_MANIFEST.styleAssets.length + BUILTIN_MANIFEST.tokens.length;
+    // 卡片口径：非视觉条目与误收录不计数（Provider / 边界 / 常量别名 / 图标变量 / 透传容器）。
+    const count = splitCardAssets(BUILTIN_MANIFEST.assets).visible.length
+      + BUILTIN_MANIFEST.hooks.length + BUILTIN_MANIFEST.styleAssets.length + BUILTIN_MANIFEST.tokens.length;
     const resultCount = within(document.querySelector(".cl-workbench-search") as HTMLElement).getByRole("status");
     await waitFor(() => expect(resultCount.textContent).toBe(`当前结果：${count.toLocaleString(getLocale())} 项`));
     expect(document.documentElement.dataset.theme).toBeUndefined();
@@ -106,6 +109,23 @@ describe("ComponentLibraryPanel V3", () => {
       expect(cards[0].querySelector(".cl-card-name")?.textContent).toBe("WorkspacePanel");
     });
     expect(within(document.querySelector(".cl-workbench-search") as HTMLElement).getByRole("status").textContent).toMatch(/^当前结果：[\d,]+ 项$/);
+  });
+
+  it("卡片不列非视觉与误收录条目，覆盖情况如实交代隐藏数量", async () => {
+    render(<ComponentLibraryPanel />);
+    const search = await screen.findByLabelText("搜索组件");
+    for (const name of ["FALLBACK_ICON", "PRESET_ICON", "PanelCloseProvider", "DeferredView",
+      "PreviewToolbarPortal", "ContinuityObjectNavigation", "WorkbenchDetailHostProvider"]) {
+      fireEvent.change(search, { target: { value: name } });
+      await waitFor(() => {
+        const cardNames = [...document.querySelectorAll(".cl-card-name")].map((node) => node.textContent);
+        expect(cardNames, name).not.toContain(name);
+      });
+    }
+    const hidden = document.querySelector(".cl-coverage-summary [data-hidden-reasons]") as HTMLElement | null;
+    const expected = splitCardAssets(BUILTIN_MANIFEST.assets).summary;
+    expect(hidden?.textContent).toBe(String(expected.total));
+    expect(JSON.parse(hidden!.dataset.hiddenReasons!)).toEqual(expected.byReason);
   });
 
   it("在全量目录中切换列表、树形和分组视图", async () => {

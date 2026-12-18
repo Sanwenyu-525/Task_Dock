@@ -192,6 +192,8 @@ export const messages = {
   "cl.coverage.direct": "Standalone",
   "cl.coverage.host": "Hosted",
   "cl.coverage.missing": "Missing preview scenario",
+  "cl.coverage.hidden": "Non-visual entries (hidden from cards)",
+  "cl.coverage.hiddenHint": "Context {context} · Boundary {boundary} · Constant alias {constant} · Icon alias {iconAlias} · Pass-through {passthrough}; still listed in the engineering index",
   "cl.title": "Component Library",
   "cl.subtitle": "Browse components, props, examples and design tokens",
   "cl.tab.components": "Components",

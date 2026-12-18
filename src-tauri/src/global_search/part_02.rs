@@ -549,6 +549,12 @@ pub fn run_search_scoped(
         if want("apps") {
             push("apps", search_apps(conn, &query, &pat, sql_limit))?;
         }
+        if want("components") {
+            push(
+                "components",
+                search_components(conn, &query, &pat, sql_limit),
+            )?;
+        }
         if want("agents") {
             push("agents", search_agents(conn, &query, &pat, sql_limit))?;
         }

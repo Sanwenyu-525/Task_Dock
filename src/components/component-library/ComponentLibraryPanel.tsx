@@ -8,6 +8,7 @@ import { Boxes, ChartNoAxesColumn, ChevronDown, FolderPlus, Trash2 } from "lucid
 
 import { getLocale, t } from "../../i18n";
 import { builtinCatalogAssets, loadCatalogDetail } from "./builtinCatalog";
+import { splitCardAssets } from "../../lib/componentLibrary/catalogVisual";
 import type { ExternalAssetMeta, ExternalSourceSummary } from "../../lib/componentLibrary/externalTypes";
 import type { ComponentPropMeta } from "../../lib/componentLibrary/manifestTypes";
 import { scannedToCatalog, tokenToCatalog, type CatalogAsset } from "./catalogModel";
@@ -28,6 +29,7 @@ import { scanLocalProject, type ScanProgress } from "../../lib/componentLibrary/
 import { pickFolder } from "../../lib/filesWorkspace/folderPicker";
 import { useOptionalProjectContext } from "../../workbench/ProjectContext";
 import { useUiStore } from "../../store/useUiStore";
+import { useComponentLibraryLocate } from "./useComponentLibraryLocate";
 import "./component-library.css";
 import { ConfirmDialog, Dialog } from "../ui/Dialog";
 import EmptyState from "../ui/EmptyState";
@@ -141,6 +143,13 @@ export default function ComponentLibraryPanel() {
     sourceId === "builtin" || sourceBelongs(requestedSource) ? sourceId : "builtin";
   const isBuiltin = effectiveSourceId === "builtin";
   const currentSource = isBuiltin ? null : sourceOf(effectiveSourceId);
+  const libraryLocate = useComponentLibraryLocate({
+    showComponentsTab: () => {
+      setTab("components");
+      setNotice(null);
+    },
+    selectSource: setSourceId,
+  });
   const externalVisible =
     !isBuiltin &&
     externalSourceId === effectiveSourceId &&
@@ -270,7 +279,10 @@ export default function ComponentLibraryPanel() {
   const tokenCount = useMemo(() => designItems.filter(asset => asset.token).length, [designItems]);
   const reusableCount = useMemo(() => items.filter(asset => asset.catalogScope === "reusable").length, [items]);
 
-  const coverage = useMemo(() => isBuiltin ? previewCoverage(items) : null, [items, isBuiltin]);
+  // 卡片只挑能单独呈现 UI 的条目：Provider / 错误边界 / 图标常量与函数内图标变量
+  // 都是扫描收录的噪声。工程索引与资产详情仍展示完整清单，隐藏数量在覆盖情况里交代。
+  const cards = useMemo(() => splitCardAssets(items), [items]);
+  const coverage = useMemo(() => isBuiltin ? previewCoverage(cards.visible) : null, [cards, isBuiltin]);
   const report = currentSource?.lastScanReport;
   const incomplete = currentSource?.scanStatus === "partial" || currentSource?.publishedStatus === "partial";
   const scanProblem = incomplete || currentSource?.scanStatus === "failed" || currentSource?.scanStatus === "cancelled";
@@ -485,7 +497,22 @@ export default function ComponentLibraryPanel() {
             </summary>
             <dl>{(["direct", "host", "partial", "missing"] as const).map(kind =>
               <div key={kind}><dt>{t(("cl.coverage." + kind) as `cl.coverage.${typeof kind}`)}</dt><dd>{coverage[kind]}</dd></div>
-            )}</dl>
+            )}
+              {cards.summary.total > 0 && (
+                <div>
+                  <dt>{t("cl.coverage.hidden")}</dt>
+                  <dd title={t("cl.coverage.hiddenHint", {
+                    context: cards.summary.byReason.context,
+                    boundary: cards.summary.byReason.boundary,
+                    constant: cards.summary.byReason.constant,
+                    iconAlias: cards.summary.byReason["icon-alias"],
+                    passthrough: cards.summary.byReason.passthrough,
+                  })} data-hidden-reasons={JSON.stringify(cards.summary.byReason)}>
+                    {cards.summary.total}
+                  </dd>
+                </div>
+              )}
+            </dl>
           </details>
         )}
       </div>
@@ -497,6 +524,9 @@ export default function ComponentLibraryPanel() {
           <summary>{incomplete ? t("cl.scan.partialResult") : t("cl.scan.state." + currentSource.scanStatus as `cl.scan.state.${typeof currentSource.scanStatus}`)}{currentSource.lastScanAt && " · " + currentSource.lastScanAt}</summary>
           {scanProblem && currentSource.publishedStatus && <p>{t(currentSource.publishedStatus === "complete" ? "cl.scan.retained" : "cl.scan.firstPartial")}</p>}
           {currentSource.publishedScanAt && <p>{t("cl.scan.snapshot")} · {currentSource.publishedScanAt}</p>}
+          {!isBuiltin && cards.summary.total > 0 && (
+            <p>{t("cl.coverage.hidden")} · {cards.summary.total}</p>
+          )}
           {report && <><p>{t("cl.scan.files", { parsed: report.filesParsed, seen: report.filesSeen, skipped: report.filesSkipped })}</p>
             {Object.entries(report.skippedReasons).map(([reason, count]) => <div key={reason}>{reason} × {count}</div>)}
             {report.errors.map((message, index) => <div key={index}>{message}</div>)}</>}
@@ -538,12 +568,15 @@ export default function ComponentLibraryPanel() {
         ) : (
           <CatalogWorkbench
             key={effectiveSourceId}
-            assets={tab === "engineering" ? engineeringItems : tab === "design" ? designItems : items}
-            allAssets={items}
+            assets={tab === "engineering" ? engineeringItems : tab === "design" ? designItems : cards.visible}
+            allAssets={tab === "components" ? cards.visible : items}
             loadDetail={isBuiltin ? loadCatalogDetail : undefined}
             partial={incomplete}
             scope={tab}
             defaultView={tab === "engineering" ? "list" : "grid"}
+            locateKey={libraryLocate.locateKey}
+            locateNonce={libraryLocate.locateNonce}
+            onLocateConsumed={libraryLocate.clear}
             onNotice={(tone, text) => {
               if (tone === "success") {
                 useUiStore.getState().showToast(text, { kind: "success" });

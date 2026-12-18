@@ -192,6 +192,8 @@ export const messages = {
   "cl.coverage.direct": "独立预览",
   "cl.coverage.host": "宿主预览",
   "cl.coverage.missing": "待补预览场景",
+  "cl.coverage.hidden": "非视觉条目（不在卡片展示）",
+  "cl.coverage.hiddenHint": "上下文容器 {context} · 错误边界 {boundary} · 常量别名 {constant} · 图标变量 {iconAlias} · 透传容器 {passthrough}；仍保留在工程索引",
   "cl.title": "组件库",
   "cl.subtitle": "浏览项目组件、Props、示例与设计规范",
   "cl.tab.components": "组件",

@@ -376,6 +376,133 @@
     padding: 0 1px;
   }
 
+  /* ── 分类色 × 独立浮卡（弹窗形态） ─────────────────────
+     设计依据 output/global-search-cards/preview.html（用户确认稿）：
+     每条结果是独立浮卡（白底面、1px 描边、圆角、轻投影），分类色只出现在
+     图标底衬、命中高亮、组头色点与选中态——不再用左侧粗色条。
+     分类色只给一个色相 `--gs-cat`，浅底/描边/光晕都用 color-mix 从它派生，
+     因此跟随主题表面色，深浅主题都不需要另造一套底色。
+     胶囊面板（`.cap-gs-results`）沿用 `styles.css` 的 `.cap-card`，不受这里影响。 */
+  .gs-panel .gs-group[data-category="tasks"] { --gs-cat: #b45309; }
+  .gs-panel .gs-group[data-category="clipboard"] { --gs-cat: #0e7490; }
+  .gs-panel .gs-group[data-category="capture"] { --gs-cat: #6d28d9; }
+  .gs-panel .gs-group[data-category="shelf"] { --gs-cat: #15803d; }
+  .gs-panel .gs-group[data-category="apps"] { --gs-cat: #4f46e5; }
+  .gs-panel .gs-group[data-category="components"] { --gs-cat: #0f766e; }
+  .gs-panel .gs-group[data-category="agents"] { --gs-cat: #a21caf; }
+  .gs-panel .gs-group[data-category="workspace"] { --gs-cat: #2563eb; }
+  .gs-panel .gs-group[data-category="planning"] { --gs-cat: #0284c7; }
+  .gs-panel .gs-group[data-category="notes"] { --gs-cat: #4d7c0f; }
+  .gs-panel .gs-group[data-category="life"] { --gs-cat: #be123c; }
+  .gs-panel .gs-group[data-category="knowledge"] { --gs-cat: #475569; }
+
+  /* 深色主题：同一色相提亮一档，避免 700 档在深底上发闷。 */
+  :root[data-theme="dark"] .gs-panel .gs-group[data-category="tasks"] { --gs-cat: #f59e0b; }
+  :root[data-theme="dark"] .gs-panel .gs-group[data-category="clipboard"] { --gs-cat: #22d3ee; }
+  :root[data-theme="dark"] .gs-panel .gs-group[data-category="capture"] { --gs-cat: #a78bfa; }
+  :root[data-theme="dark"] .gs-panel .gs-group[data-category="shelf"] { --gs-cat: #4ade80; }
+  :root[data-theme="dark"] .gs-panel .gs-group[data-category="apps"] { --gs-cat: #818cf8; }
+  :root[data-theme="dark"] .gs-panel .gs-group[data-category="components"] { --gs-cat: #2dd4bf; }
+  :root[data-theme="dark"] .gs-panel .gs-group[data-category="agents"] { --gs-cat: #e879f9; }
+  :root[data-theme="dark"] .gs-panel .gs-group[data-category="workspace"] { --gs-cat: #60a5fa; }
+  :root[data-theme="dark"] .gs-panel .gs-group[data-category="planning"] { --gs-cat: #38bdf8; }
+  :root[data-theme="dark"] .gs-panel .gs-group[data-category="notes"] { --gs-cat: #a3e635; }
+  :root[data-theme="dark"] .gs-panel .gs-group[data-category="life"] { --gs-cat: #fb7185; }
+  :root[data-theme="dark"] .gs-panel .gs-group[data-category="knowledge"] { --gs-cat: #94a3b8; }
+
+  .gs-panel .gs-results {
+    gap: 0;
+  }
+
+  /* 浮卡需要一点呼吸位，否则描边贴着面板边缘会像分隔线。 */
+  .gs-panel .gs-body {
+    padding-inline: var(--space-2);
+  }
+
+  .gs-panel .gs-group + .gs-group {
+    margin-top: var(--space-1-5);
+  }
+
+  .gs-panel .gs-group-head > span:first-child {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+  }
+
+  /* 组头色点：分类色的最小剂量，选中态再展开成整条描边。 */
+  .gs-panel .gs-group-head > span:first-child::before {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin-inline-end: var(--space-1-5);
+    background: var(--gs-cat, var(--text-tertiary));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--gs-cat, transparent) 16%, transparent);
+  }
+
+  .gs-panel .gs-item {
+    position: relative;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    /* 用弹窗面作卡面：与面板同源，深色主题下不会比面板更暗；浮起靠描边与投影。 */
+    background: var(--dialog-face);
+    box-shadow: 0 1px 2px color-mix(in srgb, #0f172a 8%, transparent);
+    transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .gs-panel .gs-item + .gs-item {
+    margin-top: var(--space-1);
+  }
+
+  .gs-panel .gs-item:hover:not(.active) {
+    border-color: var(--border-strong);
+    background: var(--dialog-face);
+    box-shadow: 0 5px 12px -7px color-mix(in srgb, #0f172a 24%, transparent);
+  }
+
+  /* 选中：卡面→分类浅底渐变 + 分类色描边 + 同色系光晕（分类不同，选中色随之不同）。 */
+  .gs-panel .gs-item.active {
+    background: linear-gradient(
+      180deg,
+      var(--dialog-face) 0%,
+      color-mix(in srgb, var(--gs-cat, var(--accent)) 12%, var(--dialog-face)) 100%
+    );
+    border-color: color-mix(in srgb, var(--gs-cat, var(--accent)) 68%, var(--border-strong));
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--gs-cat, var(--accent)) 24%, transparent),
+      0 8px 18px -10px color-mix(in srgb, var(--gs-cat, var(--accent)) 42%, transparent);
+  }
+
+  .gs-panel .gs-item.active .gs-item-title {
+    font-weight: 600;
+  }
+
+  .gs-panel .gs-item-icon {
+    background: color-mix(in srgb, var(--gs-cat, var(--accent)) 14%, transparent);
+    color: var(--gs-cat, var(--text-secondary));
+  }
+
+  /* 真实应用图标自己承担识别，不叠分类底衬。 */
+  .gs-panel .gs-item-icon.is-real {
+    background: transparent;
+  }
+
+  /* 选中时图标底衬收成面板面，让分类色回到描边与光晕上。 */
+  .gs-panel .gs-item.active .gs-item-icon:not(.is-real) {
+    background: var(--dialog-face);
+    box-shadow: 0 1px 2px color-mix(in srgb, #0f172a 10%, transparent);
+  }
+
+  .gs-panel .gs-hit {
+    background: color-mix(in srgb, var(--gs-cat, var(--accent)) 18%, transparent);
+    color: inherit;
+  }
+
+  .gs-panel .gs-item.active .gs-hit {
+    background: var(--dialog-face);
+  }
+
   /* ── 命令分组（v0.16）：独立于数据结果的可辨识视觉 ──
      组头用强调色 + 命令图标；命令条目图标用强调色底衬，数据条目是中性线性图标。
      仅使用语义 Token，不自造颜色。 */

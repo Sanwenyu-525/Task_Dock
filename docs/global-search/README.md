@@ -23,7 +23,8 @@ GlobalSearchDialog（常挂载，open 控制渲染）
                                 ├─ tasks / clipboard_items / quick_capture_items / shelf_items
                                 ├─ navigation_targets / agent_sessions+runs / workspace_snapshots
                                 ├─ planning_projects / features / milestones
-                                └─ 笔记 / 生活 / 知识文档
+                                ├─ 笔记 / 生活 / 知识文档
+                                └─ components（全局作用域 component_entries / component_tokens）
 ```
 
 - **一次请求复用一条连接**：全部已选分类在一个 `with_read` 闭包中顺序查询。没有跨分类读事务，并发修改时不同分类可能观察到不同版本。
@@ -31,7 +32,7 @@ GlobalSearchDialog（常挂载，open 控制渲染）
 - **不建第二套数据库**：直接查询现有业务表；无复制表、无派生索引（见 §10 性能）。
 - **只读**：搜索不写任何业务表；`with_read` 连接本身 `query_only`。
 
-## 2. 数据源列表（11 类）
+## 2. 数据源列表（12 类）
 
 | 分类 | 表 | 搜索字段 | 备注 |
 |---|---|---|---|
@@ -40,6 +41,7 @@ GlobalSearchDialog（常挂载，open 控制渲染）
 | capture | `quick_capture_items` | 内容、链接、备注、类型 | 覆盖 inbox/handled/converted；未处理优先 |
 | shelf | `shelf_items` | 显示名、内容（含链接 URL）、备注、原始/托管路径 | 不读文件内容；`exists_state=missing` 如实标注「文件已失效」 |
 | apps | `navigation_targets` | 显示名、分类、URL、路径、app_key、窗口标题提示、exe 路径 | 仅已保存目标（`hidden=0`）；已发现（未登记）应用暂不搜索，见 §11 |
+| components | `component_entries` + `component_tokens`（JOIN `component_sources`） | 名称、导出名、描述、路径、分类、来源名；Token 名与值 | 只搜全局作用域（`scope='global'`）组件源的已发布扫描索引；内置组件目录由前端按需合并（组件 / Hook / Token） |
 | agents | `agent_sessions` + `agent_runs`（JOIN `agent_sources`） | 会话标题、外部 ID、来源名、轮次任务标题 | 强制 `origin='real'` 且来源 `hidden=0`（对齐 snapshot_query 隔离）；不触碰对话内容/payload/meta |
 | workspace | `workspace_snapshots`（LEFT JOIN `tasks`） | 现场名、备注、关联任务标题 | 恢复现场绝不因点击搜索结果触发 |
 | planning | `planning_projects` + `planning_features` + `planning_milestones` | 名称/标题、描述 | 含归档项目（副标题标注「已归档」）；与 featureCatalog 内置功能目录无关 |
@@ -89,15 +91,23 @@ interface GlobalSearchGroup { category: string; items: GlobalSearchResult[]; has
 interface GlobalSearchResponse { query: string; groups: GlobalSearchGroup[]; total_returned: number; }
 ```
 
-组顺序固定（tasks → clipboard → capture → shelf → apps → agents → workspace → planning → notes → life → knowledge），
+组顺序固定（tasks → clipboard → capture → shelf → apps → components → agents → workspace → planning → notes → life → knowledge），
 只返回有命中的分组；项目作用域下顺序不变，只是无关联分类整体缺席。
 
 ## 5. 分类规则
 
-前端分类筛选（全部 + 11 类）与后端一一对应；选择分类后仅查询该类别，避免无用请求。
+前端分类筛选（全部 + 12 类）与后端一一对应；选择分类后仅查询该类别，避免无用请求。
 分类名常量：后端 `global_search::CATEGORIES`、前端 `GLOBAL_SEARCH_CATEGORIES`，两侧一一对应。
+`components` 分类由两条来源合并：后端返回全局作用域外部组件源索引（`component_entries` / `component_tokens`），
+前端在「全部 / 组件库」分类且无项目作用域时按需动态加载内置静态目录（组件 / Hook / Token）并按匹配等级合并、
+截断到每类上限（`src/lib/globalSearchComponents.ts`）。
 项目作用域下只剩 `SCOPE_CATEGORIES`（tasks / shelf / workspace / planning）；前端
 `GLOBAL_SEARCH_SCOPE_CATEGORIES` 与后端同名常量必须同步修改。
+
+`components` 的结果与组件库卡片同一口径：上下文容器 `*Provider`、错误边界 `*Boundary`、
+全大写常量别名、函数体内取到的私有图标变量（`Icon` / `GroupIcon` 等）、只转投 children 或 portal 的容器
+不进入结果（内置目录按名称 + 可见性 + 稳定 ID 判定，外部来源只有名称可判，因此不猜图标变量）。
+判定实现在 `src/lib/componentLibrary/catalogVisual.ts`，由 `catalogVisual.test.ts` 对着真实内置目录守住。
 
 ## 6. 结果排序（确定性，可测试）
 
@@ -107,6 +117,21 @@ interface GlobalSearchResponse { query: string; groups: GlobalSearchGroup[]; tot
 
 SQL 全部参数绑定；LIKE 模式转义 `\ % _` + `ESCAPE '\'`（对齐 `clipboard::store::like_pattern`），
 用户输入不会变成通配符；SQLite LIKE 对 ASCII 不区分大小写，对中文等多字节无大小写概念（第一版口径，见 §11）。
+
+### 6.1 结果卡片与分类色（弹窗形态）
+
+弹窗结果每条是**独立浮卡**（`--dialog-face` 卡面、1px 描边、`--radius-lg` 圆角、轻投影、4px 间隔），
+分类色只用在四处：组头色点、图标底衬、命中高亮、选中态。不画左侧粗色条。
+
+- 分类色挂分组：`.gs-group[data-category]` 只给一个色相 `--gs-cat`；浅底、描边、光晕都由
+  `color-mix(in srgb, var(--gs-cat) …%, …)` 从它派生，因此跟随主题表面色，不需要为深浅主题各写一套底色。
+  深色主题只把 12 个色相提亮一档（`:root[data-theme="dark"]`）。
+- 选中态：卡面→分类浅底渐变 + 分类色描边 + 同色系光晕（`aria-selected` 与样式同源），分类不同、选中色不同；
+  选中时图标底衬与 `mark` 收成面板面，避免叠色。
+- 悬停：中性描边加深 + 轻投影，不抢分类色。
+- 胶囊面板（`.cap-gs-results`）沿用 `styles.css` 的 `.cap-card`，这套浮卡只作用于 `.gs-panel`。
+- 设计依据与对照截图：`output/global-search-cards/preview.html`（用户确认稿）、
+  `impl-check.html` + `capture-impl.mjs`（用生产 CSS 渲染的方式核对落地效果，含深色主题）。
 
 ## 7. 目标跳转机制
 
@@ -119,6 +144,7 @@ SQL 全部参数绑定；LIKE 模式转义 `\ % _` + `ESCAPE '\'`（对齐 `clip
 | capture | 切收集箱 → 切「全部」筛选确保已处理/已转可见 → 滚动高亮 `data-capture-id` | CaptureInboxPanel |
 | shelf | 切暂存架 → 清搜索过滤（详情数据源是当前列表）→ `setDetail(id)` 打开详情 | ShelfWorkspace |
 | apps | `navNavigate` 返回 `success:false` 或抛异常都显示原因。新搜索已经开始时用独立提示，保留新输入 | globalSearchNavigation |
+| components | 切组件库页 → 切回「全部资产」页签并选中目标来源（内置或外部来源 id），按资产 key 收窄关键词、选中并打开详情 | ComponentLibraryPanel / CatalogWorkbench |
 | agents | 会话：`focusAgent({sourceId, sessionId, refId:null})`；轮次：`refId=runId`（复用既有定位全链路） | AgentPanel（零新增） |
 | workspace | 找关联任务 → 打开上下文抽屉（`openContext`）→ 展开目标快照；**绝不自动恢复现场**；未关联任务时如实提示 | TaskContextDrawer |
 | planning | 工作台按项目根与计划 ID 进入工作空间的项目管理。功能展开并滚到标题，里程碑定位筛选栏。Agent 关联入口共用 [定位逻辑](../../src/workbench/useWorkbenchSearch.ts)。不可用、未关联或归属冲突时提示，取消离开则保留原页，不自动激活历史计划 | PlanningWorkspace |
@@ -136,6 +162,8 @@ SQL 全部参数绑定；LIKE 模式转义 `\ % _` + `ESCAPE '\'`（对齐 `clip
 - 每类默认 6 条、上限 20；总结果 = 分类数 × 每类上限。
 - Agent 只搜标题/外部 ID/来源名/任务标题；mock/benchmark/selftest 数据按既有隔离规则排除。
 - 已发现（未登记）应用不进入搜索结果（见 §11）。
+- 组件库只读元数据与短摘要：不读源码正文，不加载详情分片，不执行用户组件代码；项目作用域组件源不进入全局搜索；
+  内置目录只检索组件 / Hook / Token，1.7 万条 CSS 样式资产不参与（避免噪声）。
 
 ## 9. 隐私策略
 
@@ -161,12 +189,19 @@ SQL 全部参数绑定；LIKE 模式转义 `\ % _` + `ESCAPE '\'`（对齐 `clip
 - **大小写**：LIKE 对 ASCII 不区分大小写；如需全 Unicode 折叠，引入 `LOWER()` 表达式索引或 FTS5 时一并处理。
 - **快速笔记**：模块实现后按 §2 末尾的适配器步骤接入，分类自动出现（无虚假数据源）。
 - **FTS5**：见 §10，有实测依据后再议。
+- **组件库**：内置目录由前端首次命中组件库搜索时动态加载（约 3 MB 生成物，独立 chunk）并缓存归一化搜索行，
+  不进入首屏主包；项目作用域组件源与 CSS 样式资产暂不参与，后续按需再评估。
 
 ## 12. 测试与证据
 
 - Rust：`src-tauri/src/global_search/tests.rs`（转义/等级/全类命中/Agent 隔离/
-  排序/limit+1/空查询/特殊字符/超长/非法分类/同名异 ID/Unicode/失效标注/万级基准/项目作用域收敛）。
-- 前端：`src/lib/globalSearchBridge.contract.test.ts`（前后端分类、参数和响应字段）、`src/store/useGlobalSearchStore*.test.ts`（防抖、作用域、失败重试、门禁和最近搜索）、
+  排序/limit+1/空查询/特殊字符/超长/非法分类/同名异 ID/Unicode/失效标注/万级基准/项目作用域收敛）；
+  `component_tests.rs`（组件库组件 / Hook / Token 命中与项目作用域来源排除）。
+- 前端：`src/lib/globalSearchBridge.contract.test.ts`（前后端分类、参数和响应字段）、
+  `src/lib/globalSearchComponents.test.ts`（内置目录搜索与 components 分组合并）、
+  `src/store/useGlobalSearchStore.components.test.ts`（组件库来源触发条件）、
+  `src/components/component-library/ComponentLibraryPanel.locate.test.tsx`（组件库定位跳转）与
+  `src/store/useGlobalSearchStore*.test.ts`（防抖、作用域、失败重试、门禁和最近搜索）、
   `src/components/global-search/GlobalSearchDialog.test.tsx`（渲染/键盘循环/Enter/Escape 弹层/最近搜索/点击；
   2026-11-16 起含 5 个下拉形态用例：无遮罩+输入框聚焦、Escape 一次收起、层外点击收起、
   输入行 portal 到顶栏字段且面板不重复输入框、字段内输入的 ↑↓ 仍走同一键盘处理；
@@ -175,6 +210,50 @@ SQL 全部参数绑定；LIKE 模式转义 `\ % _` + `ESCAPE '\'`（对齐 `clip
 - 验收资料：`tmp/acceptance/global-search/`。
 
 ## 13. 变更记录
+
+### 2026-12-18：胶囊搜索交互打磨
+
+- **快捷键**：胶囊窗口内 `Ctrl+F` 打开搜索（兼容 `Ctrl+Shift+F`；key repeat 不来回翻转）；tooltip 同步「全局搜索 (Ctrl+F)」。
+- **Esc 逐级返回 + 焦点归还**：搜索视图内 Esc 先退回当前分类面板（与「返回面板」同一出口），再按一次才收面板；返回 / Esc / 快捷键退出后焦点还给面板头部的搜索入口 `[data-cap-search-trigger]`（走轨道切分类、收起面板不抢焦点）。
+- **输入法**：拼音/假名组合期间不发请求、不按 Enter 打开条目；`compositionend` 用最终落字文本立即检索（0ms 调度）。
+- **连续输入不闪空**：输入新关键词时保留上一份结果淡化占位（`.cap-gs-results[data-stale="true"]`，0.55 透明度 + 不可点 + `aria-busy`），刷新中 Enter 不开旧条目，新结果返回即替换。
+- **细节**：鼠标点分类 chip 后焦点回输入框可续打；新结果 / 切分类 / 重试后结果区回顶；`sr-only role=status` 播报结果数。
+- 测试：`CapsuleSearchLite.test.tsx` 17 例、`CapsuleDock.test.tsx`「全局搜索入口」8 例全过。
+
+### 2026-12-18：弹窗结果落成「独立浮卡 × 分类色」
+
+- 按用户确认稿（`output/global-search-cards/preview.html`）把弹窗结果从扁平行改成独立浮卡：
+  卡面/描边/圆角/投影 + 4px 间隔；分类色只进组头色点、图标底衬、命中高亮与选中态，不加左侧粗色条。
+- 分类色挂 `.gs-group[data-category]` 的单一色相 `--gs-cat`，浅底/描边/光晕由 `color-mix` 派生并跟随主题表面色；
+  `:root[data-theme="dark"]` 只提亮 12 个色相。选中态渐变、描边、光晕全部跟随所属分类。
+- 胶囊面板沿用 `.cap-card`，浮卡规则只作用于 `.gs-panel`，两个形态互不影响。
+- 校验：`impl-check.html` + `capture-impl.mjs` 用生产 CSS 渲染浅色/深色两版截图并回读计算样式；
+  `GlobalSearchResults.test.tsx` 增补「分组带 data-category」用例；样式守卫未新增字面值。
+
+### 2026-12-18：组件库结果与卡片统一可见性口径
+
+- 新增 `src/lib/componentLibrary/catalogVisual.ts`：按目录元数据判定五类不可单独呈现 UI 的条目
+  （上下文容器 / 错误边界 / 常量别名 / 函数内私有图标变量 / 只转投 children 的容器）。
+- 组件库「全部资产」卡片与全局搜索 `components` 分类都跳过这些条目；外部扫描来源按名称过滤，
+  可见性未知的图标变量不猜。工程索引、资产详情与覆盖情况里的「非视觉条目」数量保持完整事实。
+
+### 2026-12-17：胶囊面板内全局搜索（面板内二级视图 + 跨窗定位）
+
+- **入口**：胶囊一级面板头部统一增加「全局搜索」图标按钮（`PanelSearchProvider` → `PanelHead`，二级视图与搜索视图自身隐藏，不占轨道槽位）；胶囊窗口内 `Ctrl+Shift+F` 打开 / 再按一次退出；折叠态先展开面板再呈现搜索视图；切换分类槽位或收起面板时清掉搜索视图。
+- **形态**：不走弹窗/下拉层（胶囊窗口被 Win32 `SetWindowRgn` 裁剪），在面板区渲染 `CapsuleSearchLite`（`src/components/capsule/`）：`SearchField` 胶囊变体 + 分类横向滚动 `Segmented` + 结果区复用 `GlobalSearchResults` + 最近搜索（同一 `taskdock.global_search.recent`）+ 面板内 `.cap-gs-notice`（启动/导航失败不依赖被裁掉的 Toast）。
+- **数据**：直接复用 `global_search` 只读命令与 `lib/globalSearchComponents` 的组件库合并；输入防抖 220ms、`seq` 乱序防护、分类切换立即重查。
+- **跳转**：`apps` 在胶囊内 `navNavigate(..., { action: "focus_or_launch" })` 直接启动；`agents` 走既有 `agents + sourceId/sessionId/refId`；其余分类经 `openWorkbench({ tab, locate })` 跨窗提交。`WorkbenchNavTarget` 新增可选 `locate`（Rust `WorkbenchNavLocate`，camelCase），工作台导航提交后调用 `navigateToSearchTarget(..., requestLocate)` 复用现有 `pendingLocate` 定位链路；`WORKBENCH_TABS` 同步补上 `component-library`，与前端 `WORKBENCH_ROUTES` 对齐。
+- **测试**：`CapsuleSearchLite.test.tsx`、`CapsuleDock.test.tsx`（入口 / 快捷键 / 收起复位）、`WorkbenchShell.test.tsx`（locate 写入与无效拒绝）、Rust `workbench_nav_locate_normalizes_and_serializes_camel_case`。
+
+### 2026-12-17：接入组件库分类
+
+- `CATEGORIES` / `GLOBAL_SEARCH_CATEGORIES` 新增 `components`（组件库），位于 `apps` 之后。
+- 后端新增 `search_components`：查询全局作用域组件源的 `component_entries` / `component_tokens`
+  （组件 / Hook / 样式 / Token），返回类型、来源名与定位 id；不读源码正文，项目作用域组件源不进入。
+- 前端新增 `src/lib/globalSearchComponents.ts`：按需动态加载内置静态目录（组件/Hook/Token），
+  与后端结果合并排序并截断到每类上限；未进入项目作用域时不触发内置目录加载。
+- 结果跳转：`components` 切到组件库页，`ComponentLibraryPanel` 消费定位意图，`CatalogWorkbench`
+  收窄关键词并选中目标资产、打开详情面板。
 
 ### 2026-12-13：交互减摩擦（Esc 两段式、最近搜索前置、清空复位、重开整段选中）
 

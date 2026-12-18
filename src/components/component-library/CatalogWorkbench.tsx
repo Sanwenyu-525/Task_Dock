@@ -18,6 +18,7 @@ import { catalogNaturalOrder } from "./catalogSort";
 import { importExample } from "./assetPrompt";
 import { copyText } from "../../lib/clipboard";
 import { useInspectorDrawer } from "./useInspectorDrawer";
+import { useCatalogLocate } from "./useCatalogLocate";
 import { EmptyState, SearchField, Select } from "../ui";
 import type { DropdownMenuItem } from "../ui/DropdownMenu";
 
@@ -30,6 +31,10 @@ export interface CatalogWorkbenchProps {
   loadDetail?: (asset: CatalogAsset) => Promise<CatalogAsset>;
   partial?: boolean;
   defaultView?: CatalogView;
+  /** 全局搜索定位：目标资产 key 与请求序号（同一 key 重复定位也生效）。 */
+  locateKey?: string | null;
+  locateNonce?: number;
+  onLocateConsumed?: () => void;
   onNotice: (tone: "success" | "warning" | "error", text: string) => void;
   copyNotice?: ReactNode;
 }
@@ -50,6 +55,9 @@ export default function CatalogWorkbench({
   partial = false,
   scope = "reusable",
   defaultView = "grid",
+  locateKey = null,
+  locateNonce = 0,
+  onLocateConsumed,
   onNotice,
   copyNotice,
 }: CatalogWorkbenchProps) {
@@ -189,6 +197,27 @@ export default function CatalogWorkbench({
     setPurpose("all");
     setFeatures([]);
   };
+
+  // 全局搜索定位：清掉会隐藏目标的筛选，把关键词收窄为目标名称（大目录走虚拟网格，
+  // 只有目标确实进入渲染范围才能滚动到卡片），选中并打开右侧详情。
+  useCatalogLocate({
+    locateKey,
+    locateNonce,
+    allAssets,
+    onLocate: (asset) => {
+      resetCatalogScroll();
+      setQuery(asset.name);
+      setModuleFilter("all");
+      setFacets({});
+      setPurpose("all");
+      setFeatures([]);
+      setSelectedKey(asset.key);
+      setInspectorOpen(true);
+      setFocused(false);
+    },
+    scrollRoot: drawer.workbenchRef,
+    onConsumed: onLocateConsumed,
+  });
 
   const startDockResize = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault();

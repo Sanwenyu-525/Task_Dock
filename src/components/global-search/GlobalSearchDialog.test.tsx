@@ -42,6 +42,11 @@ vi.mock("../../lib/globalSearchBridge", () => ({
 }));
 
 vi.mock("../../lib/navigation", () => ({ navNavigate: vi.fn(() => Promise.resolve({})) }));
+vi.mock("../../lib/globalSearchComponents", () => ({
+  COMPONENT_SEARCH_LIMIT: 6,
+  searchBuiltinComponents: vi.fn(async () => []),
+  mergeComponentSearchResults: (response: unknown) => response,
+}));
 vi.mock("../../hooks/useGlobalSearchShortcut", () => ({ useGlobalSearchShortcut: () => {} }));
 
 import { GlobalSearchDialog } from "./GlobalSearchDialog";

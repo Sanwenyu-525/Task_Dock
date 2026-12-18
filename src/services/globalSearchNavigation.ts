@@ -60,8 +60,14 @@ export function navigateFromSearch(tab: Tab, after?: () => void) {
 const locateTabs = new Map<string, Tab>([
   ["tasks", "tasks"], ["workspace", "tasks"], ["clipboard", "clipboard"],
   ["capture", "inbox"], ["notes", "inbox"], ["shelf", "shelf"],
+  ["components", "component-library"],
   ["life", "life"], ["planning", "roadmap"], ["knowledge", "capability"],
 ]);
+
+/** 搜索分类 → 对应工作台页面；不支持的分类返回 null（胶囊跨窗定位共用这一份映射）。 */
+export function searchResultTab(category: string): Tab | null {
+  return locateTabs.get(category) ?? null;
+}
 
 /** 返回分类是否有对应页面，只有 after 回调能确认切页成功。 */
 export function navigateToSearchTarget(target: SearchLocateTarget, locate: Locate): boolean {

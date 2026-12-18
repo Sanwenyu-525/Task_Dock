@@ -10,6 +10,11 @@ vi.mock("../lib/globalSearchBridge", async (importOriginal) => ({
   ...await importOriginal<typeof import("../lib/globalSearchBridge")>(),
   globalSearch: vi.fn(),
 }));
+vi.mock("../lib/globalSearchComponents", () => ({
+  COMPONENT_SEARCH_LIMIT: 6,
+  searchBuiltinComponents: vi.fn(async () => []),
+  mergeComponentSearchResults: (response: unknown) => response,
+}));
 
 const search = useGlobalSearchStore.getState;
 const lookup = vi.mocked(globalSearch);

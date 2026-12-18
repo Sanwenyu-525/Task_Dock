@@ -42,6 +42,8 @@ export const GLOBAL_SEARCH_CATEGORIES = [
   "capture",
   "shelf",
   "apps",
+  // 组件库：外部组件索引（后端）+ 内置目录（前端静态索引合并）。
+  "components",
   "agents",
   "workspace",
   "planning",
@@ -72,6 +74,7 @@ export const GLOBAL_SEARCH_CATEGORY_LABELS: Record<GlobalSearchCategoryFilter, s
   capture: "收集箱",
   shelf: "文件暂存",
   apps: "应用",
+  components: "组件库",
   agents: "Agent",
   workspace: "工作现场",
   planning: "规划中心",
@@ -105,6 +108,10 @@ export const GLOBAL_SEARCH_KIND_LABELS: Record<string, string> = {
   file: "文件",
   folder: "文件夹",
   application: "应用",
+  component: "组件",
+  hook: "Hook",
+  style: "样式",
+  token: "Token",
   agent_session: "Agent 会话",
   directory: "目录",
 };

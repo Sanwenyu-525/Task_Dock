@@ -18,6 +18,11 @@ import {
   type GlobalSearchCategoryFilter,
   type GlobalSearchResult,
 } from "../lib/globalSearchBridge";
+import {
+  COMPONENT_SEARCH_LIMIT,
+  mergeComponentSearchResults,
+  searchBuiltinComponents,
+} from "../lib/globalSearchComponents";
 import type { CommandDef } from "../lib/commandRegistry";
 import { t as translate } from "../i18n";
 import { resolveCommandPhrase, type PhraseResolution } from "../lib/bridge";
@@ -310,8 +315,18 @@ export const useGlobalSearchStore = create<GlobalSearchState>((set, get) => ({
     set({ loading: true, error: null });
     try {
       const categories = activeCategory === "all" ? null : [activeCategory];
-      const res = await globalSearch(trimmed, categories, null, scopeProjectId);
+      let res = await globalSearch(trimmed, categories, null, scopeProjectId);
       if (seq !== searchSeq) return;
+      // 组件库 = 后端外部组件索引 + 前端内置静态目录；项目作用域内组件库分类不参与。
+      if (
+        res &&
+        scopeProjectId === null &&
+        (activeCategory === "all" || activeCategory === "components")
+      ) {
+        const builtinItems = await searchBuiltinComponents(trimmed, COMPONENT_SEARCH_LIMIT);
+        if (seq !== searchSeq) return;
+        res = mergeComponentSearchResults(res, builtinItems, trimmed, COMPONENT_SEARCH_LIMIT);
+      }
       // 保留句式的二次确认位置，避免数据迟到时 Enter 改选其他候选。
       const { phrase, activeIndex } = get();
       set({

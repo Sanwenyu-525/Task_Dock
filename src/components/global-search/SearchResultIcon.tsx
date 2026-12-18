@@ -24,6 +24,7 @@ import { useEffect } from "react";
 import {
   AppWindow,
   Bot,
+  Boxes,
   CalendarDays,
   Code2,
   File,
@@ -104,6 +105,7 @@ const CATEGORY_ICONS: Record<string, typeof Type> = {
   capture: StickyNote,
   shelf: File,
   apps: AppWindow,
+  components: Boxes,
   agents: Bot,
   workspace: PanelsTopLeft,
   planning: FolderKanban,

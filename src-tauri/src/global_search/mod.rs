@@ -22,12 +22,14 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
 /// 支持的搜索分类（前端分类筛选与后端一一对应）。
-pub const CATEGORIES: [&str; 11] = [
+pub const CATEGORIES: [&str; 12] = [
     "tasks",
     "clipboard",
     "capture",
     "shelf",
     "apps",
+    // 组件库：外部已发布组件索引（内置目录由前端静态索引合并）。
+    "components",
     "agents",
     "workspace",
     "planning",
@@ -70,10 +72,14 @@ pub const SCOPE_CATEGORIES: [&str; 4] = ["tasks", "shelf", "workspace", "plannin
 // ── 测试 ────────────────────────────────────────────────────
 
 #[cfg(test)]
+mod component_tests;
+#[cfg(test)]
 mod tests;
 
 mod part_01;
 mod part_02;
+mod part_03;
 
 pub use part_01::*;
 pub use part_02::*;
+pub use part_03::*;
