@@ -1,0 +1,219 @@
+# 26 · 视觉方案选型决策（2026-12-18 用户确认）
+
+> 状态：已确认（用户逐组选择，允许同组并存多案） · 适用：全局公共组件、胶囊面板 `.cap-*`、页面级卡片与动效
+> 来源：选择板 `output/component-four-options.html`（在线版 `app_17m5qyfkew7`），18 组 × 4 案
+> 上游约束：[21 样式治理](21-style-component-governance.md) §3.2/§7 · [25 胶囊面板刻度](25-capsule-panel-ui-spec.md) · [24 加载状态](24-loading-states.md) · [17 CSS 层序](17-css-layer-and-style-architecture.md)
+> 守卫：`src/lib/capsuleUiSpec.test.ts`（胶囊刻度）／`panelConsistencyContract.test.ts`（面板一致性）／各组件单测
+
+## 1. 选型结论总表
+
+「选定」是用户勾选的全部方案；「默认」是该组只能出现一种时的取值；多选组按 §3 的场景分配执行。
+
+| 组 | 组件 | 选定 | 默认 | 落地位置 |
+|---|---|---|---|---|
+| 00 | 面板表面质感 | A 哑光纯白 | A | 表面 Token（`--wing-panel-*` / `--card-face`），不动结构 |
+| 01 | 主按钮 | D 悬浮胶囊 | D | `styles-ui/form-controls.css` 主按钮族 |
+| 02 | 图标按钮 | A / B / C / D | A | `.cap-iconbtn` + 三个修饰词 |
+| 03 | 输入框 | 未选 | 保持现状 | `.cap-input` / `SearchField` 不改造 |
+| 04 | 分段控件 | A / C / D | A | `.cap-seg`、`SectionTabs`、筛选 chip |
+| 05 | 开关 | A / C / D | A | `Switch`（`Toggle.tsx`） |
+| 06 | 勾选 | B / C / D | B | `Checkbox` / `MotionCheck` / 胶囊行勾选 |
+| 07 | 卡片 | A / B / C / D | A | `.surface-card`、`.cap-card`、浮层卡 |
+| 08 | 列表行 | A / B | A | `.ui-list-row`、`.cap-item` |
+| 09 | 标签与徽标 | B 描边胶囊 | B | `.cap-tag` / `.cap-badge` / `StatusBadge` |
+| 10 | 应用磁贴 | A / B / C | A | `.cap-aux-chip`、应用面板磁贴 |
+| 11 | 提示条 Toast | A / B / C / D | B | `.toast-stack`、面板内 `.cap-file-notice` |
+| 12 | 确认交互 | A 面板内联卡 | A | 面板内 `.cap-confirm`；全局仍用 `ConfirmDialog` |
+| 13 | 气泡提示 | B / D | B | `TooltipLayer`、`Tooltip` |
+| 14 | 进度条 | A / B / C | A | `.cap-progress`、任务/同步进度 |
+| 15 | 空状态 | A / B / C / D | A | `EmptyState`、可拖入落区、列表内空态 |
+| 16 | 层级切换动效 | A / B | A | `FilesLite.motion.ts`、面板内二级视图 |
+| 17 | 悬停 / 按压反馈 | A / C / D | A | 卡片、磁贴、主按钮、引导入口 |
+
+## 2. 不可突破的统一约束
+
+选型只决定「形态方向」，刻度与契约仍以既有规范为准：
+
+- **字号**只有 18 / 13 / 11 / 10 四档（[25 §2.2](25-capsule-panel-ui-spec.md)），不得为贴合造型新增 12 / 12.5 / 9.5。
+- **间距**走 4px 节奏；面板左右边界只有 `--cap-pad-inline` 一个来源。
+- **1px 线**一律 `outline` / `box-shadow`，不用 `border`（125%/150% DPI 会被亚像素吞掉）。
+- **焦点**只有 `outline: 2px solid var(--accent); outline-offset: -2px`；容器型 focus 仍走 1.5px + 4px 淡外扩的既有例外。
+- **层级**走 `--z-*` 与 `overlayStack`，不得靠调 `z-index` 或第二套 Escape 监听。
+- **动效**必须有 `prefers-reduced-motion: reduce` 降级；新增位移 ≤ 6px、时长 ≤ 260ms，超出需说明理由。
+- **深色主题**与两套预设（`dream-gradient` / `liquid-glass`）逐一对照，禁止硬编码 hex 与浅色块残留。
+- **同页混用上限**：07 卡片同页最多两种变体；02 图标按钮同一区域只用一种（`A` 或 `C`，不并排混）。
+
+## 3. 逐组落地口径
+
+### 00 面板表面：A 哑光纯白
+
+- 面板与卡片走纯色表面 + 1px 发丝内描边，不再对面板本体叠 `backdrop-filter`；毛玻璃只保留给浮层（07-C）。
+- 浅色 `--cap-card-face` 继续按 [25 §2.1](25-capsule-panel-ui-spec.md) 把 `--c-ink` 压进 `--c-paper`（约 7%），保证卡面与面板可见区分。
+- 验收：真机像素采样，卡面 ≠ 面板，环线可见。
+
+### 01 主按钮：D 悬浮胶囊
+
+- 形态：全圆角（`--radius-pill`）、`--surface-raised` 底、1px ring + `--shadow-md`；文字/图标用 `--text-primary`，**不用反白**。
+- 交互：hover `translateY(-2px)` + `--shadow-lg`；active `translateY(0) scale(.95)`。
+- 危险动作不走本变体（仍用实心红），避免「删除」看起来像轻量操作。
+- 深色主题用 `--surface-raised` + `rgba(255,255,255,.10)` ring 保证可见。
+
+### 02 图标按钮：四案并存，按场景分配
+
+| 变体 | 类名修饰 | 用在哪 |
+|---|---|---|
+| A 中性幽灵 | 默认（现状） | 面板头、关闭、行尾常规操作 |
+| B 浮起圆底 | `.is-raised` | 需要明确"可点"的独立工具按钮、空态引导 |
+| C 描边显现 | `.is-outlined` | 工具栏成组按钮、目录工具栏 |
+| D 扩散填充 | `.is-flood` | 首次使用/新手引导、一次性强调 |
+
+- 命中区恒 ≥ 32×32；常态 `background: transparent`（[25 §4](25-capsule-panel-ui-spec.md)），变体只改 hover/active 表达。
+
+### 03 输入框：保持现状（用户未选）
+
+- 不改造 `.cap-input`、`SearchField`、`.input-embedded` 的聚焦环与 `.cap-ws-textarea` 的层叠修正。
+- 后续若补选，再单独开一条变更，不与本轮其它批次混提交。
+
+### 04 分段控件：A / C / D
+
+- **A 滑动胶囊**：面板主分段（任务 8 段、应用类型）、`Segmented`。
+  - 滑块位置用 `--i` 变量 + `transform: translateX(calc(var(--i) * 100%))`，过渡 260ms `cubic-bezier(.3,1.15,.4,1)`。
+- **C 下划线**：页面级横向页签（`SectionTabs`）。整组轨道画一条连续中性底线，选中强调线叠加在同一基线，**不再另画第二层下边线**（[21 §3.2-6](21-style-component-governance.md)）。
+- **D 强调胶囊**：chip 式筛选（`.cap-filters`、`.cap-fs-quick`）。
+- B 实心填充不采用，避免与主按钮抢强调。
+
+### 05 开关：A / C / D
+
+- **A 经典滑块**：全局默认（`Switch`）。
+- **C 状态文字**：需要「开/关」字面可读处（设置页长列表、无障碍要求高的位置）。文字 9px 不可用 → 按 [25 §2.2](25-capsule-panel-ui-spec.md) 用 10px，并保留 `aria-checked`。
+- **D 弹性发光**：仅首启引导、一次性开关，不做常态。
+
+### 06 勾选：B / C / D
+
+- **B 圆形勾选**：任务完成、待办勾选（默认）。
+- **C 描边勾画**：批量选择、列表多选，选中不填色块，避免整列色块过重。
+- **D 卡片勾选**：整行即卡片的候选列表（投递目标、能力缺口等）。
+- 命中区 ≥ 32px（`::after` 透明层扩命中，不改布局）。
+
+### 07 卡片：四案分工
+
+| 变体 | 类名/场景 | 规则 |
+|---|---|---|
+| A 浮雕白卡 | 默认信息卡（`.surface-card`） | 纯色卡面 + 1px ring + `--shadow-sm`，hover 上浮 3px |
+| B 发丝描边 | 次级 / 嵌套卡 | 无底无阴影，只留 1px 描边，hover 铺 `--surface-hover` |
+| C 柔光玻璃 | 浮层 / 悬浮卡 | 唯一允许 `backdrop-filter` 的卡片，需 1px 高光 |
+| D 渐变描边 | 可点跳转、推荐入口 | 每页 ≤ 1 个，`background: linear-gradient(...) padding-box, gradient border-box` |
+
+- 卡片内部不再自带卡面，形状差异只覆盖 `--cap-card-radius`（[25 §2.1·1](25-capsule-panel-ui-spec.md)）。
+
+### 08 列表行：A / B
+
+- **A 发丝线扁平行**：> 3 行的长列表（默认，`.ui-list-row` / `.cap-item`）。
+- **B 卡片行**：≤ 6 条的重点列表，行间 6px 卡缝，hover 上浮 1px。
+- 长列表**不用卡片**（[25 §2.1](25-capsule-panel-ui-spec.md) 硬规则）。
+
+### 09 标签与徽标：B 描边胶囊
+
+- 标签：透明底 + 1px 描边 + 次要色文字；hover 描边与文字转强调色；选中态才填充 `--accent-soft`。
+- 徽标：描边小胶囊，数字保持 10px/650 `tabular-nums`。
+- **状态色不靠底色辨认**：`.cap-state` 仍必须有文字（[25 §4](25-capsule-panel-ui-spec.md)）。
+- 字号档位不变，仅替换填充策略。
+
+### 10 应用磁贴：A / B / C
+
+- **A 圆角方形**：应用磁贴默认（40px、14 圆角、色相浅底 → hover 实心）。
+- **B 圆形描边**：网站 favicon、头像类条目（`WebsiteFavicon` 容器）。
+- **C 玻璃发光**：悬浮 dock / 胶囊轨道上的大图标。
+- 去掉「首字母圆点」以外的第二种占位表达，失败回退统一走 A 的浅底字形。
+
+### 11 提示条 Toast：四案按位置分配
+
+| 变体 | 位置 | 用途 |
+|---|---|---|
+| A 底栏内联 | 面板底边 | 面板内结果（替代部分 `.cap-file-notice`），带「撤销」 |
+| B 顶部滑入 | 整窗顶部居中 | 全局轻提示（默认） |
+| C 悬浮胶囊 | 整窗底部居中 | 成功反馈，2.4s 自动消失 |
+| D 浮卡带关闭 | 右下角 | 需停留/可操作的提示，带关闭按钮 |
+
+- 多条提示各自计时、不覆盖前一条（[21 §3.2-7](21-style-component-governance.md)）；层级走 `--z-toast`。
+
+### 12 确认交互：A 面板内联卡
+
+- 面板内（含胶囊被 Win32 裁切的场景）一律用 `.cap-confirm` 内联卡，不弹全局 `Dialog`。
+- 按钮顺序沿用 [21 §6-9](21-style-component-governance.md)：确认在前、取消最右；危险确认初始焦点在取消。
+- 全局页面仍用 `ConfirmDialog`，不因本决策改造。
+
+### 13 气泡提示：B / D
+
+- **B 浅色卡片 + 箭头**：全局 `Tooltip` 默认，跟随主题（`--surface-raised` + 1px ring + `--shadow-md`）。
+- **D 玻璃气泡**：面板内 `TooltipLayer`（`--cap-*` 主题化）。
+- 同一标签禁止同时挂 `data-tip` 与 `title`（守卫 `tooltip-guard`）；裁剪容器逻辑不变（[25 §6·6](25-capsule-panel-ui-spec.md)）。
+
+### 14 进度条：A / B / C
+
+- **A 细轨填充**：线性进度默认（6px 轨 + 强调色填充）。
+- **B 分段刻度**：多步任务（「x/y 步骤」、复制批次），可数剩余段数。
+- **C 流光光带**：时长未知的加载；此时**不显示百分比**（[24 加载规范](24-loading-states.md) 语义一致）。
+- 三者都需 `role="progressbar"` 与 `aria-valuenow`（未知时长时省略 `aria-valuenow`）。
+
+### 15 空状态：四案按场景
+
+| 变体 | 场景 |
+|---|---|
+| A 居中经典 | 页面级 / 整块空态（默认） |
+| B 虚线落区 | 可拖入区域（收集箱、文件面板） |
+| C 横向内联条 | 列表内单条空态，不撑高度 |
+| D 柔光浮标 | 首次引导，仅出现一次 |
+
+- 单一空态提示与主要操作成组居中，复用 `EmptyState`，不新造空态基类。
+
+### 16 层级切换动效：A / B
+
+- **A 横向滑入**：目录层级（列表 ↔ 目录 ↔ 详情），沿用 `FilesLite.motion.ts` 的 `in/out/none` 判定与 `viewKey` 重挂载。
+- **B 淡入上浮**：面板内二级视图（速录卡、解析预览、提醒面板）等非目录层级，位移 10px、时长 220ms。
+- 两者都保留 `prefers-reduced-motion: reduce` → `animation: none`。
+
+### 17 悬停 / 按压反馈：A / C / D
+
+- **A 上浮投影**：卡片、磁贴、列表卡行（位移 ≤ 4px）。
+- **C 光泽扫过**：主按钮 hover 一次扫光，`pointer-events: none`，不做循环。
+- **D 描边呼吸**：仅引导入口，`animation-iteration-count: 3` 后停，不做常驻呼吸（避免注意力噪音）。
+
+## 4. 实施批次
+
+| 批次 | 范围 | 涉及文件 | 验收 |
+|---|---|---|---|
+| 1 基础控件 | 01 主按钮、02 图标按钮、05 开关、06 勾选、09 标签徽标 | `styles-ui/form-controls.css`、`styles-ui/accessibility.css`、`styles.css` 的 `.cap-iconbtn/.cap-tag/.cap-badge`、`Toggle.tsx`、`MotionCheck.tsx` | `capsuleUiSpec`、`Toggle`/`MotionCheck` 单测、960/1280/1600 三档 × 明暗截图 |
+| 2 容器与列表 | 00 表面、07 卡片、08 列表行、10 磁贴、15 空状态 | `styles-tokens.css`、`styles-themes.css`、`styles-components.css`、`primitives.css`、`EmptyState` | 像素采样 + 长列表/空数据/长标题走查 |
+| 3 反馈层 | 11 Toast、12 确认、13 气泡、14 进度 | `styles.css`（toast/cap-confirm/cap-progress）、`TooltipLayer`、`Dialog` 调用点 | 多条提示并发、裁剪容器内气泡、`role/aria` 断言 |
+| 4 动效 | 04 分段、16 层级动效、17 悬停按压 | `.cap-seg`、`FilesLite.motion.ts`、卡片/按钮交互态 | `reduced-motion` 降级、方向与操作一致 |
+
+每批独立提交，产物与证据分开；批次之间不改动上批已验证的选择器契约。
+
+## 5. 落地前置条件与风险
+
+- **工作树现状**：当前分支 `main` 有大量未提交改动（274 文件，含 `src/styles.css` 8331 行变更），归属另一任务。落地前需确认这些改动的提交边界，本决策的改动只按精确路径 `git add`，不夹带他人改动。
+- **重型构建**：Windows 本机同一时间只允许一路重型构建；验收优先复用用户手动 Dev 实例（[AGENTS §5](../../AGENTS.md)）。
+- **未选组**：03 输入框保持现状，待用户补选后单独变更。
+- **冲突处理**：本文件与 25 / 21 冲突时，刻度与治理规则以 25、21 为准；本文件只决定形态方向。
+
+## 6. 实施记录
+
+### 2026-12-18 · 批次 1（基础控件）
+
+| 组 | 落地内容 | 文件 |
+|---|---|---|
+| 01 | `.btn.primary` 改「悬浮胶囊」：全圆角、`--surface-raised` 面、1px 环 + `--elev-1`、文字用 `--accent`；hover 抬 2px 换 `--elev-3`、active 回弹 `scale(.95)`；分裂按钮分隔线改用 accent 22% | `src/styles-components.css` |
+| 02 | 新增 `is-raised` / `is-outlined` / `is-flood` 三个 `.cap-iconbtn` 修饰词，常态仍无底无边，只改 hover/active 表达 | `src/styles.css` |
+| 05 | `Switch` 增加 `is-labeled`（轨道内 10px「开 / 关」字面，装饰性 content，真实状态仍由 input 提供）与 `is-glow`（首启引导专用回弹 + 泛光）；深色主题字面改深色（深色强调色为 `rgb(165,168,255)`） | `src/styles-ui/form-controls.css` |
+| 06 | `Checkbox` 默认改圆形；新增 `is-sketch`（描边勾画，选中不填色块、对勾 0.28s 画入）与 `is-card`（整行卡片式，选中铺柔底 + 强调描边） | `src/styles-ui/form-controls.css` |
+| 09 | `.cap-tag` / `.ui-status-badge` / `.cap-badge` 改「描边胶囊」：透明或 chip 底 + 1px 描边，hover 才铺柔底；字号与尺寸档位不变 | `src/styles.css`、`src/styles-ui/form-controls.css` |
+| 共性 | 减少动画时取消主按钮位移、`is-flood` 扩散与 `is-glow` 回弹 | `src/styles-ui/accessibility.css` |
+
+验证：
+
+- `capsuleUiSpec` / `styles-flat` / `styles-focus-and-accent` / `styles-entry-contract` / `styles-entry-scope` / `styles-page-scroll` / `styles-horizontal-navigation` / `styles-dialog` / `styles-capsule-selection` / `StatusBadge` / `MotionCheck` / `Toggle`：通过。
+- 新增守卫约束：`.cap-badge` 与 `.cap-iconbtn.is-raised` 不得写 `background: var(--cap-card-face)`（Card 级表面只能由 `.cap-card` 提供），改用 `--cap-chip-face` / `--cap-chip-face-hover`。
+- 静态夹具截图（`.tmp/batch1-controls-harness.html`、`batch1-zoom.html`，1280 宽 + 3× 放大 + 明暗两主题）：主按钮形态、开关字面对比度、圆形/描边/卡片勾选、描边标签均符合预期。
+- **未覆盖**：真机 Windows 原生窗口与 960 / 1600 两档宽度走查未执行（本机同一时间只允许一路重型构建，Dev 实例归属用户）；批次 1 的 02 三个修饰词尚无调用点，只提供可用形态，接入留给使用它们的页面改动。
+- **未提交**：`src/styles.css` 的 `.cap-iconbtn` / `.cap-tag` / `.cap-badge` 改动留在工作区——该文件同时包含其它任务的 8000+ 行未提交改动，按 [AGENTS §3](../../AGENTS.md) 不得与本任务混提交；等该文件归属明确后再单独提交。

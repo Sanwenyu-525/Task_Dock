@@ -171,7 +171,9 @@
   min-width: 0;
 }
 
-/* ── 状态徽标（StatusBadge）──────────────────────────────────── */
+/* ── 状态徽标（StatusBadge）────────────────────────────────────
+   2026-12-18 选型 09-B「描边胶囊」：透明底 + 1px 语义色描边，
+   颜色只用来辅助辨认，文字本身仍写明状态。 */
 .ui-status-badge {
   --ui-status-tone: var(--text-tertiary);
   display: inline-flex;
@@ -180,9 +182,9 @@
   flex-shrink: 0;
   max-width: 100%;
   padding: 1px var(--space-1-5);
-  border: 1px solid color-mix(in srgb, var(--ui-status-tone) 28%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-status-tone) 42%, transparent);
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--ui-status-tone) 12%, transparent);
+  background: transparent;
   color: var(--ui-status-tone);
   font-size: var(--font-size-10);
   line-height: 1.5;
@@ -264,7 +266,8 @@
   width: 15px;
   height: 15px;
   flex-shrink: 0;
-  border-radius: var(--radius-4);
+  /* 2026-12-18 选型 06-B「圆形勾选」：任务/待办默认形态。 */
+  border-radius: 50%;
   border: 1px solid var(--border-strong);
   background: var(--inset-face, var(--control-face));
   box-shadow: var(--inset-shadow-sm);
@@ -327,6 +330,101 @@
 
 .ui-switch input:checked + .ui-switch-track .ui-switch-thumb {
   transform: translateX(13px);
+}
+
+/* ── 勾选形态变体（2026-12-18 选型 B / C / D，见 ui-themes/26）──
+   B 圆形是上面的默认形态；这里补 C「描边勾画」与 D「卡片勾选」。
+   调用方只需在 Checkbox 上传 className，不新增组件。 */
+
+/* C 描边勾画：选中不填色块，只亮描边并让对勾用 0.28s 画出来。
+   批量多选时整列不会出现一片色块。 */
+.ui-checkbox.is-sketch .ui-checkbox-box {
+  background: transparent;
+  box-shadow: none;
+  color: var(--accent);
+}
+
+.ui-checkbox.is-sketch .ui-checkbox-box svg path {
+  stroke-dasharray: 26;
+  stroke-dashoffset: 26;
+  transition: stroke-dashoffset 0.28s var(--ease-out);
+}
+
+.ui-checkbox.is-sketch input:checked + .ui-checkbox-box {
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.ui-checkbox.is-sketch input:checked + .ui-checkbox-box svg path {
+  stroke-dashoffset: 0;
+}
+
+/* D 卡片勾选：整行即卡片，勾选后整块铺柔底 + 强调描边。 */
+.ui-checkbox.is-card {
+  display: flex;
+  width: 100%;
+  padding: var(--space-2) var(--space-2-5);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface-secondary);
+  box-shadow: var(--inset-shadow-sm);
+  transition: background-color 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out),
+    color 0.18s var(--ease-out);
+}
+
+.ui-checkbox.is-card .ui-checkbox-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-checkbox.is-card:has(input:checked) {
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent);
+  color: var(--accent);
+}
+
+/* ── 开关形态变体（2026-12-18 选型 A / C / D）──────────────────
+   A 经典滑块是默认；C 在轨道内补「开 / 关」字面（10px，随开关状态切换，
+   装饰性 content 不进可访问名称，真实状态仍由 input 提供）；D 只给首启
+   引导这类一次性场景用，滑块带回弹、开启时泛品牌光。 */
+.ui-switch.is-labeled .ui-switch-track {
+  width: 40px;
+  justify-content: flex-start;
+}
+
+.ui-switch.is-labeled .ui-switch-track::after {
+  content: "关";
+  position: absolute;
+  inset-inline-end: 5px;
+  font-size: var(--font-size-10);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
+  color: var(--text-tertiary);
+  transition: opacity 0.14s var(--ease-out);
+}
+
+.ui-switch.is-labeled input:checked + .ui-switch-track::after {
+  content: "开";
+  inset-inline-start: 6px;
+  inset-inline-end: auto;
+  color: #fff;
+}
+
+/* 深色主题的强调色是浅紫（rgb(165,168,255)），白字压不住：改回深色字面。 */
+:root[data-theme="dark"] .ui-switch.is-labeled input:checked + .ui-switch-track::after {
+  color: var(--color-bg-app);
+}
+
+.ui-switch.is-labeled input:checked + .ui-switch-track .ui-switch-thumb {
+  transform: translateX(23px);
+}
+
+.ui-switch.is-glow .ui-switch-thumb {
+  transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.ui-switch.is-glow input:checked + .ui-switch-track {
+  box-shadow: 0 0 0 3px var(--accent-soft), 0 0 10px var(--accent-soft);
 }
 
 /* ── 数值输入 ───────────────────────────────────────────────── */

@@ -18,6 +18,7 @@
 - [22 可排序导航拖拽视觉与状态规范](22-navigation-drag-visual-spec.md)：全局侧边栏的拖拽几何契约（手柄轨道 / 独立指示器 / 槽位吸附预览）、层级、状态表、测试与验收标准，以及其它可排序列表现状。
 - [24 加载状态规范](24-loading-states.md)：inline / section / overlay 三档语义、尺寸与间距 Token、reduced-motion 降级、ARIA 契约、加载中按钮约束、旧写法迁移映射表与遗留清点口径。
 - [25 胶囊工具面板 UI 规范](25-capsule-panel-ui-spec.md)：四档字号 / 四级表面 / 三档控件高度 / 4px 节奏、行解剖、组件清单、焦点单一实现与例外，配 `capsuleUiSpec.test.ts` 守卫。
+- [26 视觉方案选型决策（2026-12-18）](26-visual-variant-decisions-20261218.md)：18 组组件/样式/交互的选定方案、默认态与场景分配、实施批次与落地前置条件。
 
 ## 设计意图与辅助规范（非当前实现事实）
 

@@ -26,6 +26,19 @@
   .ui-checkbox input:active:not(:disabled) + .ui-checkbox-box {
     transform: none;
   }
+  /* 2026-12-18 选型 01-D / 02-B、D：悬浮上浮与扩散填充在减少动画时不位移。 */
+  .btn.primary:hover:not(:disabled),
+  .btn.primary:active:not(:disabled),
+  .cap-iconbtn.is-raised:hover,
+  .cap-iconbtn.is-raised:active {
+    transform: none;
+  }
+  .cap-iconbtn.is-flood::before {
+    transition: none;
+  }
+  .ui-switch.is-glow .ui-switch-thumb {
+    transition: none;
+  }
 }
 
 /* ── 系统高对比度：把「靠颜色区分」的状态补上边框与文字 ────────── */

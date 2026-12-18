@@ -56,23 +56,34 @@
     box-shadow: none;
   }
 
+  /* 主按钮（2026-12-18 选型 D「悬浮胶囊」，见 ui-themes/26）：
+     全圆角升起的表面 + 1px 环 + 投影，文字改用品牌强调色；hover 抬起 2px、
+     active 回弹到 0.95。危险动作仍走 .btn.danger 实心红，不套本变体。 */
   .btn.primary {
-    background: var(--btn-primary-face);
-    border-color: var(--btn-primary-face);
-    color: var(--btn-primary-text);
-    box-shadow: none;
+    border-color: transparent;
+    border-radius: var(--radius-pill);
+    background: var(--surface-raised);
+    color: var(--accent);
+    font-weight: var(--font-weight-semibold);
+    box-shadow: 0 0 0 1px var(--border-subtle), var(--elev-1);
+    transition: transform 0.16s var(--ease-out), box-shadow 0.16s var(--ease-out),
+      background-color 0.16s var(--ease-out);
   }
 
   .btn.primary:hover:not(:disabled) {
-    background: var(--btn-primary-face-hover);
-    border-color: var(--btn-primary-face-hover);
-    color: var(--btn-primary-text);
+    background: var(--surface-raised);
+    border-color: transparent;
+    color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: 0 0 0 1px var(--border-strong), var(--elev-3);
   }
 
   .btn.primary:active:not(:disabled) {
-    background: var(--btn-primary-face-active);
-    border-color: var(--btn-primary-face-active);
-    color: var(--btn-primary-text);
+    background: var(--surface-raised);
+    border-color: transparent;
+    color: var(--accent);
+    transform: translateY(0) scale(0.95);
+    box-shadow: 0 0 0 1px var(--border-subtle), var(--elev-1);
   }
 
   /* ── 分裂按钮：左侧快捷操作 + 右侧菜单触发，共享一个外轮廓 ──
@@ -99,11 +110,7 @@
   }
 
   .split-btn--primary .split-btn__caret {
-    border-inline-start-color: color-mix(
-      in srgb,
-      var(--btn-primary-text) 18%,
-      transparent
-    );
+    border-inline-start-color: color-mix(in srgb, var(--accent) 22%, transparent);
   }
 
   .btn.danger {
