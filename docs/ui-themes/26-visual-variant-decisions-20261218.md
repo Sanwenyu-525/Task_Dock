@@ -304,3 +304,19 @@ B 浮岛胶囊、D 分段胶囊已随 §7 全部并入 `Select appearance="islan
 
 - **预览**：`componentIds.ts` / `registry.ts` 注册 `PromptDialog`，`preview/scenarios/overlayDialog.tsx` 新增 `open` / `closed` 两个场景（默认值「任务面板」、`maxLength=24`）。
 - **提交边界**：`src/components/ui/index.ts`、`preview/componentIds.ts`、`preview/registry.ts`、`docs/ui-themes/19-ui-component-library.md` 同时含其它任务未提交的改动（BootSplash / 日期时间变体等），按选择性暂存只提交本任务新增行；`src/lib/componentLibrary/*.generated.ts` 已漂移（`manifest --check` 本来即失败），未重新生成，故 `previewIdentity` / `previewSourceProvenance` 对新组件缺清单项的失败属既有清单漂移，待清单统一重建后消除。
+
+## 9. 补充：P0 左侧主导航四案并入组件库
+
+四案已全部收敛为公共组件 `PrimarySideNav`（`src/components/ui/PrimarySideNav.tsx`），用 `appearance` 切换，四种外观共用同一组 `items` 与同一个受控 `value` / `onChange`：
+
+| 方案 | `appearance` | 样式要点 |
+|---|---|---|
+| A 图标轨 | `"rail"`（默认） | 62px 窄轨、44px 图标按钮、悬停气泡、选中柔底 + 强调色、`pinned` 项沉底 |
+| B 展开侧栏 | `"sidebar"` | 232px、工作区身份卡（`workspace`）、可折叠分类（`aria-expanded` / `aria-controls`）、1px 引导线、计数徽标 |
+| C 浮岛胶囊轨 | `"island"` | 60px 竖向胶囊 + 阴影、选中药丸弹性滑动、计数徽标、悬停气泡 |
+| D 可拖拽侧栏 | `"sortable"` | 232px、拖拽把手 + `.is-dragging` + 2px 插入指示线、`onReorder`、`Alt+↑/↓` 键盘重排 + `aria-live` 播报 |
+
+- **统一约束**：四案选中态只用柔底 + 强调色，不画左侧强调竖线（用户 2026-12-18 要求去掉蓝色竖线）；A/B/C/D 均支持 `↑/↓/←/→` 移动焦点、`Home/End` 跳首尾、`focus-visible` 焦点环、`prefers-reduced-motion` 降级。
+- **文件**：`src/components/ui/PrimarySideNav.tsx`、`src/components/ui/primary-side-nav.css`、`src/components/ui/PrimarySideNav.test.tsx`；`ui/index.ts` 导出 `PrimarySideNav` 及相关类型。
+- **组件库接入**：`preview/componentIds.ts` 新增 `PrimarySideNav`，`preview/registry.ts` 登记（`interactive`、`playground: false`），`preview/adapters/PrimarySideNavAdapter.tsx` + `preview/scenarios/navigation.tsx` 新增 `rail` / `sidebar` / `island` / `sortable` 四个场景（同一组 6 个入口：任务 / 文件 / 剪贴板 / 应用 / 组件库 / 设置，默认选中「任务」）。已执行 `node scripts/component-manifest.mjs` 重建内置清单（1332 个资产），四场景随清单一起进入组件库目录。
+- **验证**：`PrimarySideNav.test.tsx` 4 例通过（rail 选中与方向键、sidebar 折叠 / `aria-controls` / 计数、island 徽标与滑块、sortable 的 `Alt+↓` 重排与拖拽插入线）；`previewRegistry` / `previewScenarioSmoke` / `previewIdentity` / `previewSourceProvenance` 18 例通过；`tsc --noEmit` 仅剩 `desktop-shell` 其它任务既有报错。

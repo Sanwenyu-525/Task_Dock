@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import { CollapsibleSection, SectionNavigation, SectionTabs } from "../../../ui";
+import PrimarySideNavAdapter from "../adapters/PrimarySideNavAdapter";
 import type { PreviewAdapterProps, PreviewScenario } from "../types";
 import { PREVIEW_COMPONENT_ID } from "../componentIds";
 import { DemoNote, DemoStatus } from "../demoKit";
@@ -231,6 +232,48 @@ export const navigationScenarios: Record<string, PreviewScenario[]> = {
       contextRequirements: ["theme"],
       expectedInteractions: [],
       mode: "display",
+    },
+  ],
+  [PREVIEW_COMPONENT_ID.PrimarySideNav]: [
+    {
+      scenarioId: "rail",
+      title: "A 图标轨",
+      description: "62px 窄轨只显示图标，悬停出名称气泡，选中项柔底 + 强调色，设置沉底；点击切换页面。",
+      initialProps: { appearance: "rail", value: "tasks" },
+      Adapter: PrimarySideNavAdapter,
+      contextRequirements: [...ctx],
+      expectedInteractions: [{ id: "select", label: "点击「文件」", kind: "click", observable: "导航切换到「文件」" }],
+      mode: "interactive",
+    },
+    {
+      scenarioId: "sidebar",
+      title: "B 展开侧栏",
+      description: "232px 侧栏：工作区身份卡 + 可折叠分类（工作区 / 系统）+ 引导线，选中项柔底不画竖线。",
+      initialProps: { appearance: "sidebar", value: "tasks" },
+      Adapter: PrimarySideNavAdapter,
+      contextRequirements: [...ctx],
+      expectedInteractions: [{ id: "select", label: "点击「应用」", kind: "click", observable: "导航切换到「应用」" }],
+      mode: "interactive",
+    },
+    {
+      scenarioId: "island",
+      title: "C 浮岛胶囊轨",
+      description: "竖向胶囊 + 选中药丸弹性滑动 + 计数徽标（任务 12、文件 4、剪贴板 28、应用 9）。",
+      initialProps: { appearance: "island", value: "tasks" },
+      Adapter: PrimarySideNavAdapter,
+      contextRequirements: [...ctx],
+      expectedInteractions: [{ id: "select", label: "点击「剪贴板」", kind: "click", observable: "导航切换到「剪贴板」" }],
+      mode: "interactive",
+    },
+    {
+      scenarioId: "sortable",
+      title: "D 可拖拽侧栏",
+      description: "拖动条目出现 2px 插入指示线，松手重排；聚焦条目后 Alt+↑/↓ 也可重排并播报。",
+      initialProps: { appearance: "sortable", value: "tasks" },
+      Adapter: PrimarySideNavAdapter,
+      contextRequirements: [...ctx],
+      expectedInteractions: [{ id: "reorder", label: "拖动「任务」到「应用」下方", kind: "state", observable: "导航顺序更新为" }],
+      mode: "interactive",
     },
   ],
 };

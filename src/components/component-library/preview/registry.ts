@@ -204,6 +204,13 @@ export const PREVIEW_REGISTRATIONS: PreviewRegistration[] = [
     playground: false,
   },
   {
+    componentId: PREVIEW_COMPONENT_ID.PrimarySideNav,
+    load: () => import("../../ui/PrimarySideNav"),
+    name: "PrimarySideNav",
+    interaction: "interactive",
+    playground: false,
+  },
+  {
     componentId: PREVIEW_COMPONENT_ID.EmptyState,
     load: () => import("../../ui/EmptyState"),
     name: "EmptyState",

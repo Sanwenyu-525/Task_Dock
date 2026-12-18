@@ -31,6 +31,7 @@ export const PREVIEW_COMPONENT_ID = {
     "SectionNavigation",
   ),
   ExpandableSideNavigation: previewComponentId("src/components/ui/ExpandableSideNavigation.tsx", "ExpandableSideNavigation"),
+  PrimarySideNav: previewComponentId("src/components/ui/PrimarySideNav.tsx", "PrimarySideNav"),
   StatusBadge: previewComponentId("src/components/ui/StatusBadge.tsx", "StatusBadge"),
   EmptyState: previewComponentId("src/components/ui/EmptyState.tsx", "EmptyState"),
   WorkspaceState: previewComponentId(

@@ -96,6 +96,13 @@ export {
   type ExpandableSideNavigationProps,
 } from "./ExpandableSideNavigation";
 export {
+  default as PrimarySideNav,
+  type PrimarySideNavAppearance,
+  type PrimarySideNavItem,
+  type PrimarySideNavProps,
+  type PrimarySideNavWorkspace,
+} from "./PrimarySideNav";
+export {
   default as WebsiteFavicon,
   type WebsiteFaviconProps,
 } from "./WebsiteFavicon";
