@@ -130,4 +130,143 @@
   /* 确认框文案常含换行的风险说明（如备份恢复、数据清理），保留换行可读性 */
   white-space: pre-line;
 }
+
+/* ── 命令输入对话框（PromptDialog，2026-12-18 视觉选型 D） ─────
+   头部图标磁贴 + 标题 + 说明，正文是外层画聚焦环的输入框，底部左侧快捷键提示 + 右侧操作。 */
+
+.ui-dialog.ui-prompt-dialog {
+  max-width: 440px;
+  border-radius: 14px;
+}
+
+.ui-dialog.ui-prompt-dialog .ui-dialog-head {
+  align-items: flex-start;
+  padding: var(--space-4) var(--space-4) 0;
+  border-bottom: none;
+}
+
+.ui-prompt-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.ui-prompt-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.ui-prompt-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.ui-prompt-title {
+  font-size: var(--font-size-secondary);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.ui-prompt-desc {
+  font-size: var(--font-size-caption);
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.ui-dialog.ui-prompt-dialog .ui-dialog-body {
+  padding: var(--space-3-5) var(--space-4) var(--space-2);
+}
+
+.ui-prompt-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 40px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: 11px;
+  background: var(--field-bg, var(--control-face));
+  box-shadow: 0 0 0 1px var(--field-border, var(--color-border-strong));
+  transition: box-shadow 0.16s var(--ease-out);
+}
+
+.ui-prompt-field:focus-within {
+  box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.ui-prompt-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  outline: none;
+  background: none;
+  box-shadow: none;
+  font-size: var(--font-size-caption);
+  color: var(--text-primary);
+}
+
+/* 聚焦环只由外层 .ui-prompt-field 画一次：关掉输入框自身的焦点框。 */
+.ui-prompt-input:focus,
+.ui-prompt-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.ui-prompt-count {
+  flex: none;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-dialog.ui-prompt-dialog .ui-dialog-foot {
+  padding: 0 var(--space-4) var(--space-3-5);
+  border-top: none;
+}
+
+.ui-prompt-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2-5);
+  width: 100%;
+}
+
+.ui-prompt-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+.ui-prompt-kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 var(--space-1-5);
+  border-radius: 5px;
+  background: var(--inset-face);
+  box-shadow: 0 0 0 1px var(--dialog-border, var(--menu-border));
+  font: inherit;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.ui-prompt-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
 }

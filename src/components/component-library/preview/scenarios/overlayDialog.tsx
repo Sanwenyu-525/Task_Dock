@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { ConfirmDialog, Dialog, Popover } from "../../../ui";
+import { ConfirmDialog, Dialog, Popover, PromptDialog } from "../../../ui";
 import type { PreviewAdapterProps, PreviewScenario } from "../types";
 import { PREVIEW_COMPONENT_ID } from "../componentIds";
 import { DemoButton, DemoNote, DemoStatus } from "../demoKit";
@@ -95,6 +95,41 @@ function ConfirmDialogAdapter({ props, log, setProp }: PreviewAdapterProps) {
         onCancel={() => {
           update(false);
           log("已取消确认");
+        }}
+      />
+    </>
+  );
+}
+
+function PromptDialogAdapter({ props, log, setProp }: PreviewAdapterProps) {
+  const [open, update] = useControlledOpen(props, setProp, log, {
+    opened: "输入对话框已打开",
+    closed: "输入对话框已关闭",
+  });
+  const [status, setStatus] = useState("等待输入");
+  return (
+    <>
+      <DemoButton onClick={() => update(true)}>重命名工作区</DemoButton>
+      <DemoStatus label="当前结果" value={status} />
+      <PromptDialog
+        open={open}
+        title={typeof props.title === "string" ? props.title : "重命名工作区"}
+        description={
+          typeof props.description === "string" ? props.description : "输入新的工作区名称，修改后会立即同步到侧栏。"
+        }
+        defaultValue={typeof props.defaultValue === "string" ? props.defaultValue : "任务面板"}
+        maxLength={typeof props.maxLength === "number" ? props.maxLength : 24}
+        confirmLabel={typeof props.confirmLabel === "string" ? props.confirmLabel : "保存"}
+        cancelLabel={typeof props.cancelLabel === "string" ? props.cancelLabel : "取消"}
+        onConfirm={(value) => {
+          setStatus(`已重命名：${value}`);
+          update(false);
+          log(`已重命名：${value}`);
+        }}
+        onCancel={() => {
+          setStatus("已取消");
+          update(false);
+          log("已取消");
         }}
       />
     </>
@@ -344,6 +379,31 @@ export const overlayDialogScenarios: Record<string, PreviewScenario[]> = {
       contextRequirements: [...dialogContext, "host-state"],
       expectedInteractions: [{ id: "open", label: "关闭再打开并观察边界", kind: "click", observable: "弹层已打开" }],
       mode: "runtime",
+    },
+  ],
+  [PREVIEW_COMPONENT_ID.PromptDialog]: [
+    {
+      scenarioId: "open",
+      title: "命令输入对话框",
+      description: "图标磁贴 + 标题 + 说明 + 外层聚焦环输入框 + Enter / Esc 快捷键提示；打开即全选默认值。",
+      initialProps: { open: true, title: "重命名工作区", defaultValue: "任务面板", maxLength: 24 },
+      Adapter: PromptDialogAdapter,
+      contextRequirements: [...dialogContext],
+      expectedInteractions: [
+        { id: "submit", label: "输入新名称后按 Enter", kind: "input", observable: "已重命名：设计工作区" },
+        { id: "cancel", label: "按 Escape 或点取消", kind: "keyboard", observable: "已取消" },
+      ],
+      mode: "interactive",
+    },
+    {
+      scenarioId: "closed",
+      title: "默认关闭",
+      description: "等待用户触发后才展示输入对话框。",
+      initialProps: { open: false, title: "重命名工作区", defaultValue: "任务面板" },
+      Adapter: PromptDialogAdapter,
+      contextRequirements: [...dialogContext],
+      expectedInteractions: [{ id: "open", label: "点击「重命名工作区」", kind: "click", observable: "输入对话框已打开" }],
+      mode: "interactive",
     },
   ],
 };

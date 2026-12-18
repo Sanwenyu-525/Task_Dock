@@ -683,4 +683,177 @@
   padding: 3px var(--space-1-5);
   font-size: var(--font-size-micro);
 }
+
+/* ── 菜单外观变体（2026-12-18 视觉选型四案全部保留） ─────────
+   A 经典列表 = appearance-classic（默认，单行图标 + 快捷键 + 分隔线）
+   B 浮岛双行 = DropdownMenu appearance-island（大圆角浮岛 + 图标磁贴 + 副文）
+   C 右键上下文 = PointerMenu appearance-context（光标处弹出 + 紧凑单行）
+   D 图标磁贴面板 = DropdownMenu appearance-grid（双列磁贴网格） */
+
+/* B 浮岛双行 */
+.ui-menu-popover.appearance-island {
+  padding: var(--space-1-5);
+  border-radius: 16px;
+}
+
+.ui-menu-popover.appearance-island .ui-menu {
+  gap: 2px;
+}
+
+.ui-menu-popover.appearance-island .ui-menu-item {
+  gap: var(--space-2-5);
+  padding: 7px var(--space-2);
+  border-radius: 10px;
+}
+
+.ui-menu-popover.appearance-island .ui-menu-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  opacity: 1;
+}
+
+.ui-menu-popover.appearance-island .ui-menu-desc {
+  font-size: var(--font-size-10);
+  color: var(--menu-text-dim);
+}
+
+.ui-menu-popover.appearance-island .ui-menu-item.is-active:not(.is-disabled) {
+  background: var(--menu-hover);
+}
+
+.ui-menu-popover.appearance-island .ui-menu-item.is-active:not(.is-disabled) .ui-menu-label {
+  color: var(--accent);
+}
+
+.ui-menu-popover.appearance-island .ui-menu-item.is-danger .ui-menu-icon {
+  background: var(--menu-danger-hover);
+  color: var(--menu-danger);
+}
+
+/* D 图标磁贴面板 */
+.ui-menu-popover.appearance-grid {
+  padding: var(--space-3);
+  border-radius: 18px;
+}
+
+.ui-menu-popover.appearance-grid .ui-menu {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1-5);
+}
+
+.ui-menu-popover.appearance-grid .ui-menu-sep {
+  display: none;
+}
+
+.ui-menu-popover.appearance-grid .ui-menu-item {
+  justify-content: flex-start;
+  gap: var(--space-2);
+  min-height: 46px;
+  padding: 0 var(--space-2-5);
+  border-radius: 12px;
+  background: var(--menu-hover);
+  box-shadow: inset 0 0 0 1px var(--menu-border);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  color: var(--menu-text);
+  transition: background-color 0.14s var(--ease-out), box-shadow 0.14s var(--ease-out),
+    color 0.14s var(--ease-out);
+}
+
+.ui-menu-popover.appearance-grid .ui-menu-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  opacity: 1;
+}
+
+.ui-menu-popover.appearance-grid .ui-menu-desc,
+.ui-menu-popover.appearance-grid .ui-menu-trailing,
+.ui-menu-popover.appearance-grid .ui-menu-arrow {
+  display: none;
+}
+
+.ui-menu-popover.appearance-grid .ui-menu-item.is-active:not(.is-disabled) {
+  background: var(--menu-hover);
+  box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.ui-menu-popover.appearance-grid .ui-menu-item.is-checked {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.ui-menu-popover.appearance-grid .ui-menu-item.is-checked .ui-menu-icon {
+  background: var(--accent);
+  color: var(--accent-text-on);
+}
+
+.ui-menu-popover.appearance-grid .ui-menu-item.is-danger {
+  color: var(--menu-danger);
+}
+
+.ui-menu-popover.appearance-grid .ui-menu-item.is-danger .ui-menu-icon {
+  background: var(--menu-danger-hover);
+  color: var(--menu-danger);
+}
+
+/* C 右键上下文（PointerMenu appearance="context"）：业务不另写样式时的内置外观 */
+.ui-pointer-menu.appearance-context {
+  min-width: 184px;
+  padding: var(--space-1);
+  background: var(--menu-face);
+  border: 1px solid var(--menu-border);
+  border-radius: var(--menu-radius);
+  box-shadow: var(--menu-shadow);
+  color: var(--menu-text);
+  animation: ui-pop-in 0.1s var(--ease-out);
+}
+
+.ui-pointer-menu.appearance-context button[role="menuitem"] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 30px;
+  padding: 0 var(--space-2);
+  border-radius: calc(var(--menu-radius) - 4px);
+  font-size: var(--font-size-caption);
+  color: var(--menu-text);
+  text-align: left;
+  transition: background-color 0.1s ease;
+}
+
+.ui-pointer-menu.appearance-context button[role="menuitem"]:hover:not(:disabled),
+.ui-pointer-menu.appearance-context button[role="menuitem"]:focus-visible {
+  background: var(--menu-hover);
+  outline: none;
+}
+
+.ui-pointer-menu.appearance-context button[role="menuitem"].is-danger,
+.ui-pointer-menu.appearance-context button[role="menuitem"][data-danger="true"] {
+  color: var(--menu-danger);
+}
+
+.ui-pointer-menu.appearance-context button[role="menuitem"].is-danger:hover:not(:disabled),
+.ui-pointer-menu.appearance-context button[role="menuitem"].is-danger:focus-visible,
+.ui-pointer-menu.appearance-context button[role="menuitem"][data-danger="true"]:hover:not(:disabled),
+.ui-pointer-menu.appearance-context button[role="menuitem"][data-danger="true"]:focus-visible {
+  background: var(--menu-danger-hover);
+}
+
+.ui-pointer-menu.appearance-context button[role="menuitem"]:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ui-pointer-menu.appearance-context .ui-menu-sep {
+  margin: var(--space-1) var(--space-1-5);
+}
 }

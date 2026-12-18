@@ -21,6 +21,7 @@ export const PREVIEW_COMPONENT_ID = {
   SplitButton: previewComponentId("src/components/ui/SplitButton.tsx", "SplitButton"),
   Dialog: previewComponentId("src/components/ui/Dialog.tsx", "Dialog"),
   ConfirmDialog: previewComponentId("src/components/ui/Dialog.tsx", "ConfirmDialog"),
+  PromptDialog: previewComponentId("src/components/ui/Dialog.tsx", "PromptDialog"),
   Popover: previewComponentId("src/components/ui/Popover.tsx", "Popover"),
   DropdownMenu: previewComponentId("src/components/ui/DropdownMenu.tsx", "DropdownMenu"),
   Tooltip: previewComponentId("src/components/ui/Tooltip.tsx", "Tooltip"),

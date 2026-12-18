@@ -3,9 +3,9 @@
 //! 两套主题共用同一结构：遮罩 + 面板 + 头/体/脚。Escape 由全局弹层栈处理，
 //! 因此确认框永远优先于下层抽屉/菜单被关闭；关闭后焦点回到打开它的控件。
 
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, X } from "lucide-react";
+import { AlertTriangle, Pencil, X } from "lucide-react";
 import Spinner from "./Spinner";
 import { useFocusTrap, useOverlayLayer, useOverlayPortalTarget } from "./overlay";
 import { t as i18n } from "../../i18n";
@@ -171,6 +171,129 @@ export function ConfirmDialog({
       footer={[confirmButton, cancelButton]}
     >
       {detail ? <div className="ui-confirm-detail">{detail}</div> : null}
+    </Dialog>
+  );
+}
+
+export interface PromptDialogProps {
+  open: boolean;
+  title: string;
+  description?: string;
+  icon?: ReactNode;
+  defaultValue?: string;
+  placeholder?: string;
+  maxLength?: number;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  /** 输入框的无障碍名称；不给时沿用 title */
+  inputLabel?: string;
+  onConfirm: (value: string) => void;
+  onCancel: () => void;
+}
+
+/** 命令输入对话框（2026-12-18 视觉选型 D）：图标磁贴 + 标题 + 说明 + 外层聚焦环输入框 +
+ *  快捷键提示（Enter 提交 · Esc 取消）。打开即全选默认值，直接输入即可替换。 */
+export function PromptDialog({
+  open,
+  title,
+  description,
+  icon,
+  defaultValue = "",
+  placeholder,
+  maxLength,
+  confirmLabel = i18n("dialog.confirm"),
+  cancelLabel = i18n("dialog.cancel"),
+  inputLabel,
+  onConfirm,
+  onCancel,
+}: PromptDialogProps) {
+  const [value, setValue] = useState(defaultValue);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setValue(defaultValue);
+    // 等 Dialog 的焦点陷阱完成首轮聚焦后再接管：聚焦输入框并全选默认值。
+    const raf = requestAnimationFrame(() => {
+      inputRef.current?.focus({ preventScroll: true });
+      inputRef.current?.select();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [open, defaultValue]);
+
+  function submit() {
+    const next = value.trim();
+    if (!next) {
+      inputRef.current?.focus();
+      return;
+    }
+    onConfirm(next);
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onCancel}
+      size="sm"
+      dismissOnScrim={false}
+      ariaLabel={title}
+      panelClassName="ui-prompt-dialog"
+      title={title}
+      header={
+        <div className="ui-prompt-head">
+          <span className="ui-prompt-icon" aria-hidden="true">
+            {icon ?? <Pencil size={16} />}
+          </span>
+          <span className="ui-prompt-head-text">
+            <span className="ui-prompt-title">{title}</span>
+            {description ? <span className="ui-prompt-desc">{description}</span> : null}
+          </span>
+        </div>
+      }
+      footer={
+        <div className="ui-prompt-foot">
+          <span className="ui-prompt-keys" aria-hidden="true">
+            <kbd className="ui-prompt-kbd">Enter</kbd>
+            <span>确认</span>
+            <kbd className="ui-prompt-kbd">Esc</kbd>
+            <span>取消</span>
+          </span>
+          <span className="ui-prompt-actions">
+            <button type="button" className="btn" onClick={onCancel}>
+              {cancelLabel}
+            </button>
+            <button type="button" className="btn primary" onClick={submit}>
+              {confirmLabel}
+            </button>
+          </span>
+        </div>
+      }
+    >
+      <div className="ui-prompt-field">
+        <input
+          ref={inputRef}
+          className="ui-prompt-input"
+          type="text"
+          value={value}
+          placeholder={placeholder}
+          maxLength={maxLength}
+          aria-label={inputLabel ?? title}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => setValue(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              submit();
+            }
+          }}
+        />
+        {maxLength ? (
+          <span className="ui-prompt-count">
+            {value.length} / {maxLength}
+          </span>
+        ) : null}
+      </div>
     </Dialog>
   );
 }

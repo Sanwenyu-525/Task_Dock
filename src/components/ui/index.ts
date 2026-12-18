@@ -44,7 +44,7 @@ export { default as DateTimePicker, type DateTimePickerProps } from "./DateTimeP
 export { default as DatePicker, type DatePickerProps } from "./DatePicker";
 export { default as NumberInput, type NumberInputProps } from "./NumberInput";
 export { default as Tooltip, type TooltipProps } from "./Tooltip";
-export { Dialog, ConfirmDialog, type DialogProps, type ConfirmDialogProps } from "./Dialog";
+export { Dialog, ConfirmDialog, PromptDialog, type DialogProps, type ConfirmDialogProps, type PromptDialogProps } from "./Dialog";
 export { Checkbox, Switch, type CheckboxProps, type SwitchProps } from "./Toggle";
 export { useOverlayLayer, useFocusTrap, useFocusRestore } from "./overlay";
 export { default as AgentIcon, type AgentIconProps, type IconComponent } from "./AgentIcon";

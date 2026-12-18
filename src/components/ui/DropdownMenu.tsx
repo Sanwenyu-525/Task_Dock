@@ -58,6 +58,11 @@ export interface DropdownMenuTriggerProps {
   onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => void;
 }
 
+/** 菜单外观变体（2026-12-18 视觉选型，四案全部保留）：
+ *  classic = A 经典列表（默认）· island = B 浮岛双行 · grid = D 图标磁贴面板
+ *  （C 右键上下文见 PointerMenu appearance="context"）。 */
+export type DropdownMenuAppearance = "classic" | "island" | "grid";
+
 export interface DropdownMenuProps {
   trigger: (props: DropdownMenuTriggerProps) => ReactNode;
   items: ReadonlyArray<DropdownMenuItem>;
@@ -87,6 +92,8 @@ export interface DropdownMenuProps {
    *  内容更宽时仍会自然增长，绝不截断选项 */
   menuMinWidth?: number;
   className?: string;
+  /** 外观变体：classic 经典列表（默认）/ island 浮岛双行 / grid 图标磁贴面板 */
+  appearance?: DropdownMenuAppearance;
   disabled?: boolean;
   onOpenChange?: (open: boolean) => void;
   /** 右键菜单的真实来源；省略时记住打开前焦点，null 禁止主动恢复。 */
@@ -96,7 +103,7 @@ export interface DropdownMenuProps {
 export default function DropdownMenu({
   trigger, items, menuLabel, placement = "bottom-end", side, alignment, alignStartTo,
   collisionPadding, maxHeight, flipToSide = true, widthMode, matchWidth = false,
-  menuMinWidth, className, disabled = false, onOpenChange, restoreFocusTo,
+  menuMinWidth, appearance = "classic", className, disabled = false, onOpenChange, restoreFocusTo,
 }: DropdownMenuProps) {
   const [open, setOpen] = useState(false);
   const [openPath, setOpenPath] = useState<string[]>([]);
@@ -201,7 +208,7 @@ export default function DropdownMenu({
         widthMode={widthMode}
         matchWidth={matchWidth}
         style={menuMinWidth ? ({ "--menu-min-w": `${menuMinWidth}px` } as CSSProperties) : undefined}
-        className={`ui-menu-popover ${className ?? ""}`}
+        className={`ui-menu-popover appearance-${appearance} ${className ?? ""}`}
         role="menu"
         ariaLabel={menuLabel}
         restoreFocus={false}

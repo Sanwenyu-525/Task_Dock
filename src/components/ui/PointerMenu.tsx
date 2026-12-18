@@ -36,6 +36,9 @@ export interface PointerMenuProps {
   onClose: () => void;
   /** 业务视觉类名（`shelf-context-menu` / `rc-ctx-menu` / `fw-divider-menu`） */
   className?: string;
+  /** 外观变体：classic 不自带表面样式（默认，沿用业务类名）/ context 内置右键上下文样式
+   *  （2026-12-18 视觉选型 C：白底 1px 描边 + 单行项 + 危险项），业务未另写类名时直接用。 */
+  appearance?: "classic" | "context";
   /** 内容最小宽度；实际宽度由内容决定，但不会超出可用窗口 */
   minWidth?: number;
   maxWidth?: number;
@@ -55,6 +58,7 @@ export default function PointerMenu({
   label,
   onClose,
   className,
+  appearance = "classic",
   minWidth,
   maxWidth,
   maxHeight,
@@ -131,7 +135,7 @@ export default function PointerMenu({
   return createPortal(
     <div
       ref={ref}
-      className={`ui-pointer-menu ${className ?? ""}`}
+      className={`ui-pointer-menu appearance-${appearance} ${className ?? ""}`}
       role="menu"
       aria-label={label}
       tabIndex={-1}

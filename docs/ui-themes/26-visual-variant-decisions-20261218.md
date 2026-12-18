@@ -277,3 +277,30 @@
 - **组件库预览**：`preview/scenarios/basic.tsx` 新增 `Select/appearance-island`、`Select/appearance-chips`、`Combobox/appearance-command` 三个场景，组件库工作台「Select / Combobox」详情可见。
 - **验证**：`Select.test.tsx`、`Combobox.test.tsx`、`Combobox.pagination.test.tsx` 29 例通过；`previewRegistry` / `previewIdentity` / `previewInteractions` 通过；`previewScenarioSmoke` 中新增场景全部渲染通过（同一轮 `ShelfPanel/filled`、`ShelfPanel/empty` 两项等待超时失败，与本次改动无关）。
 - **提交边界**：`preview/scenarios/basic.tsx` 与 `docs/ui-themes/19-ui-component-library.md` 同时含其它任务未提交的 MotionCheck / MotionBackButton / BootSplash 改动，本任务按选择性暂存只提交自己新增的 45 行场景与 2 行 Props 说明，其它任务改动仍留在工作区；`src/lib/componentLibrary/*.generated.ts` 在本轮之前已被其它任务改动且与源码漂移（`manifest --check` 报漂移），未由本任务重新生成。
+
+## 8. 补充：P0 菜单与模态弹窗选型落地
+
+### 下拉选择（已选 B / D）
+B 浮岛胶囊、D 分段胶囊已随 §7 全部并入 `Select appearance="island" | "chips"`，本次无需追加代码。
+
+### 菜单（四案全选：A / B / C / D）
+
+| 方案 | 落点 | 触发方式 |
+|---|---|---|
+| A 经典列表 | 默认外观（`appearance-classic`） | `DropdownMenu` 默认 `appearance="classic"` |
+| B 浮岛双行 | `.ui-menu-popover.appearance-island`（大圆角浮岛、图标磁贴、标题 + 副文） | `DropdownMenu appearance="island"` |
+| C 右键上下文 | `.ui-pointer-menu.appearance-context`（内置表面 + 单行项 + 危险项，业务未另写类名时直接用） | `PointerMenu appearance="context"` |
+| D 图标磁贴面板 | `.ui-menu-popover.appearance-grid`（2 列磁贴网格、隐藏分隔线/副文/快捷键） | `DropdownMenu appearance="grid"`（建议同时传 `menuMinWidth≥320`） |
+
+- **文件**：`src/components/ui/DropdownMenu.tsx`、`src/components/ui/PointerMenu.tsx`、`src/styles-ui/dropdown.css`；预览场景 `preview/scenarios/overlayMenu.tsx` 新增 `appearance-island`、`appearance-grid`（与 A 同一组 6 个动作：打开 / 重命名 / 复制路径 / 移动到… / 收藏 / 删除）。
+- **验证**：`DropdownMenu`（含 cascade / geometry）、`PointerMenu`、`Dialog.focus`、`ConfirmDialog.order` 共 42 例通过。
+
+### 模态弹窗（已选 A / D）
+
+| 方案 | 落点 | 触发方式 |
+|---|---|---|
+| A 经典居中确认 | `Dialog` / `ConfirmDialog` 默认样式（`styles-ui/dialog.css` 原有规则），核对已符合，无需改动 | 原组件默认 |
+| D 命令输入对话框 | 新增 `PromptDialog`（`Dialog.tsx` 导出 + `index.ts` 导出）与 `.ui-prompt-*` 样式（`styles-ui/dialog.css`：图标磁贴 + 标题 + 说明 + 外层聚焦环输入框 + Enter/Esc 快捷键提示） | `PromptDialog` |
+
+- **预览**：`componentIds.ts` / `registry.ts` 注册 `PromptDialog`，`preview/scenarios/overlayDialog.tsx` 新增 `open` / `closed` 两个场景（默认值「任务面板」、`maxLength=24`）。
+- **提交边界**：`src/components/ui/index.ts`、`preview/componentIds.ts`、`preview/registry.ts`、`docs/ui-themes/19-ui-component-library.md` 同时含其它任务未提交的改动（BootSplash / 日期时间变体等），按选择性暂存只提交本任务新增行；`src/lib/componentLibrary/*.generated.ts` 已漂移（`manifest --check` 本来即失败），未重新生成，故 `previewIdentity` / `previewSourceProvenance` 对新组件缺清单项的失败属既有清单漂移，待清单统一重建后消除。

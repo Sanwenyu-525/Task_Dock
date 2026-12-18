@@ -3,15 +3,31 @@
 //! 所有菜单项都带真实 `onSelect`，点击后写入事件日志；不允许空回调。
 
 import { useState } from "react";
+import { Copy, ExternalLink, FolderInput, Pencil, Star, Trash2 } from "lucide-react";
 
 import { DropdownMenu, SplitButton, type DropdownMenuItem } from "../../../ui";
 import type { PreviewAdapterProps, PreviewScenario } from "../types";
 import { PREVIEW_COMPONENT_ID } from "../componentIds";
 import { DemoNote, DemoStatus, demoMenuItems, demoRadioItems } from "../demoKit";
 
+/** 菜单外观变体（B 浮岛双行 / D 图标磁贴面板）共用样例：与 A 经典列表同一组动作。 */
+function appearanceMenuItems(log: (message: string) => void): DropdownMenuItem[] {
+  const act = (label: string) => () => log(`菜单项「${label}」已执行`);
+  return [
+    { key: "open", label: "打开", icon: <ExternalLink size={14} />, onSelect: act("打开") },
+    { key: "rename", label: "重命名", icon: <Pencil size={14} />, description: "修改文件名或任务标题", onSelect: act("重命名") },
+    { key: "copy-path", label: "复制路径", icon: <Copy size={14} />, trailing: "Ctrl+C", description: "复制完整路径到剪贴板", onSelect: act("复制路径") },
+    { key: "move", label: "移动到…", icon: <FolderInput size={14} />, description: "选择另一个工作区目录", onSelect: act("移动到") },
+    { key: "separator", separator: true },
+    { key: "star", label: "收藏", icon: <Star size={14} />, onSelect: act("收藏") },
+    { key: "delete", label: "删除", icon: <Trash2 size={14} />, danger: true, onSelect: act("删除") },
+  ];
+}
+
 function DropdownAdapter({ props, log }: PreviewAdapterProps) {
   const disabled = Boolean(props.disabled);
   const radio = Boolean(props.radio);
+  const appearance = props.appearance === "island" || props.appearance === "grid" ? props.appearance : undefined;
   const [density, setDensity] = useState("standard");
   const [hidden, setHidden] = useState(false);
   const baseItems: DropdownMenuItem[] = props.cascade ? [
@@ -27,7 +43,7 @@ function DropdownAdapter({ props, log }: PreviewAdapterProps) {
         { key: "markdown", label: "Markdown", onSelect: () => log("新建 Markdown 已执行") },
       ] },
     ] },
-  ] : (props.items as DropdownMenuItem[] | undefined) ?? demoMenuItems(log);
+  ] : (props.items as DropdownMenuItem[] | undefined) ?? (appearance ? appearanceMenuItems(log) : demoMenuItems(log));
   const items: DropdownMenuItem[] = radio
     ? demoRadioItems(log, density, setDensity)
     : baseItems.map((item) =>
@@ -46,6 +62,8 @@ function DropdownAdapter({ props, log }: PreviewAdapterProps) {
       <DropdownMenu
         items={items}
         menuLabel={typeof props.menuLabel === "string" ? props.menuLabel : "示例菜单"}
+        appearance={appearance}
+        menuMinWidth={typeof props.menuMinWidth === "number" ? props.menuMinWidth : undefined}
         disabled={disabled}
         onOpenChange={(open) => log(open ? "菜单已展开" : "菜单已收起")}
         trigger={({ ref, expanded, onClick, onKeyDown }) => (
@@ -193,6 +211,26 @@ export const overlayMenuScenarios: Record<string, PreviewScenario[]> = {
       Adapter: DropdownAdapter,
       contextRequirements: [...menuContext],
       expectedInteractions: [{ id: "select", label: "选择最后一项", kind: "click", observable: "已执行" }],
+      mode: "interactive",
+    },
+    {
+      scenarioId: "appearance-island",
+      title: "外观 B · 浮岛双行",
+      description: "大圆角浮岛 + 图标磁贴 + 标题与一行副文，动作与经典列表相同。",
+      initialProps: { menuLabel: "对象操作", appearance: "island" },
+      Adapter: DropdownAdapter,
+      contextRequirements: [...menuContext],
+      expectedInteractions: [{ id: "select", label: "选择「收藏」", kind: "click", observable: "菜单项「收藏」已执行" }],
+      mode: "interactive",
+    },
+    {
+      scenarioId: "appearance-grid",
+      title: "外观 D · 图标磁贴面板",
+      description: "2 列图标磁贴网格，方向键在网格内移动，最近/选中态强调描边。",
+      initialProps: { menuLabel: "对象操作", appearance: "grid", menuMinWidth: 320 },
+      Adapter: DropdownAdapter,
+      contextRequirements: [...menuContext],
+      expectedInteractions: [{ id: "select", label: "选择「复制路径」", kind: "click", observable: "菜单项「复制路径」已执行" }],
       mode: "interactive",
     },
     {

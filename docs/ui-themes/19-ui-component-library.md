@@ -150,7 +150,7 @@ flowchart TD
 #### DropdownMenu
 - 路径/导出：`src/components/ui/DropdownMenu.tsx` · index ✓
 - 职责：操作菜单（`role=menu` / `menuitem` / `menuitemradio`），支持普通项、单选组、分界线（`{ key, separator: true }`）。
-- Props：`trigger(props: DropdownMenuTriggerProps)` 渲染函数（必须挂 `ref`）、`items: readonly DropdownMenuItem[]`、`menuLabel`、`placement`（旧接口）、`side` / `alignment`（默认 `bottom` + `end`）、`collisionPadding`、`maxHeight`、`flipToSide`、`widthMode`（默认 `content`）、`matchWidth?`（@deprecated）、`menuMinWidth`、`className`、`disabled`、`onOpenChange`。
+- Props：`trigger(props: DropdownMenuTriggerProps)` 渲染函数（必须挂 `ref`）、`items: readonly DropdownMenuItem[]`、`menuLabel`、`placement`（旧接口）、`side` / `alignment`（默认 `bottom` + `end`）、`collisionPadding`、`maxHeight`、`flipToSide`、`widthMode`（默认 `content`）、`matchWidth?`（@deprecated）、`menuMinWidth`、`appearance: "classic" | "island" | "grid"`（默认 `classic`；2026-12-18 视觉选型：`island` 浮岛双行、`grid` 图标磁贴面板，见 [26](26-visual-variant-decisions-20261218.md)）、`className`、`disabled`、`onOpenChange`。
 - 适用：行内操作、排序/筛选菜单。不适用：右键坐标菜单（`PointerMenu`）、超过 2 级层级（自建子树需评估）。
 - 使用：约 25 个文件。
 
@@ -167,7 +167,7 @@ flowchart TD
 #### Dialog / ConfirmDialog
 - 路径/导出：`src/components/ui/Dialog.tsx` · index ✓
 - 职责：模态弹窗与危险确认；遮罩吞点击，`useFocusTrap` 关焦点，关闭后焦点归还。
-- Props：`open`、`onClose`、`title`、`children`、`footer`、`size: "sm"|"md"|"lg"`、`className`、`ariaLabel`、`dismissOnScrim`（默认 true，危险确认应关）、`panelClassName`、`header`（自定义头部内容，替换默认标题文本；关闭按钮、焦点陷阱、Escape 仍由 Dialog 负责）、`headerAside`（关闭按钮左侧的头部附加信息，如文件序号）。`ConfirmDialog`：`open`、`title`、`detail`、`confirmLabel`、`cancelLabel`、`danger`、`busy`、`onConfirm`、`onCancel`。
+- Props：`open`、`onClose`、`title`、`children`、`footer`、`size: "sm"|"md"|"lg"`、`className`、`ariaLabel`、`dismissOnScrim`（默认 true，危险确认应关）、`panelClassName`、`header`（自定义头部内容，替换默认标题文本；关闭按钮、焦点陷阱、Escape 仍由 Dialog 负责）、`headerAside`（关闭按钮左侧的头部附加信息，如文件序号）。`ConfirmDialog`：`open`、`title`、`detail`、`confirmLabel`、`cancelLabel`、`danger`、`busy`、`onConfirm`、`onCancel`。`PromptDialog`（2026-12-18 视觉选型 D 命令输入对话框，A 经典居中确认即 Dialog / ConfirmDialog 默认样式）：`open`、`title`、`description?`、`icon?`、`defaultValue?`、`placeholder?`、`maxLength?`、`confirmLabel?`、`cancelLabel?`、`inputLabel?`、`onConfirm(value)`、`onCancel`；打开即全选默认值，Enter 提交、Esc 取消，聚焦环只由外层 `.ui-prompt-field` 画一次。
 - 头部插槽为向后兼容扩展（2026-12-05）：未传 `header` / `headerAside` 时 DOM 与样式保持旧版；调用方不得复制 Dialog 只为实现自定义头部，也不得移除 `aria-label`（视觉标题被替换时仍要显式传入）。
 - 适用：不可恢复删除、权限授权、严重风险确认、图片预览、命令面板。不适用：可返回的编辑流程（按 `08-interaction-spec.md` §2.5 用页面内二级视图）。
 - 重复实现：旧族 `.modal`（`AppPicker` / `WorkspaceLauncher`）仍存在，共用 `--dialog-*` 但未走 `Dialog`，属兼容现状；新代码不得再新增 `.modal` 变体。**[源码][测试]**
@@ -182,7 +182,7 @@ flowchart TD
 #### PointerMenu
 - 路径/导出：`src/components/ui/PointerMenu.tsx` · index ✗（按路径引入）
 - 职责：以指针坐标（`clientX/clientY`）为锚点的右键菜单：首帧同步测量、四边翻转/clamp、resize 重算、`useOverlayLayer`、外部点击关闭、菜单项键盘导航。
-- Props：`open`、`x`、`y`、`label`、`onClose`、`className`（业务视觉类名）、`minWidth`、`maxWidth`、`maxHeight`、`trapFocus`（右键菜单默认 true；比例菜单必须 false）、`onKeyDown`、`children`。
+- Props：`open`、`x`、`y`、`label`、`onClose`、`className`（业务视觉类名）、`appearance: "classic" | "context"`（默认 `classic` 沿用业务类名；`context` 内置右键上下文外观：白底 1px 描边 + 单行项 + 危险项，2026-12-18 视觉选型 C）、`minWidth`、`maxWidth`、`maxHeight`、`trapFocus`（右键菜单默认 true；比例菜单必须 false）、`onKeyDown`、`children`。
 - 适用：列表/图表右键菜单。已在 `FilesWorkspacePanel`、`RecycleWorkspaceView`、`ShelfContextMenu` 使用（3 个文件）。
 - 不适用：锚定在按钮上的菜单（用 `DropdownMenu`）。
 

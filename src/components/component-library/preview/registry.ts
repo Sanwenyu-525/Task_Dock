@@ -154,6 +154,12 @@ export const PREVIEW_REGISTRATIONS: PreviewRegistration[] = [
     interaction: "interactive",
   },
   {
+    componentId: PREVIEW_COMPONENT_ID.PromptDialog,
+    load: named(() => import("../../ui/Dialog"), "PromptDialog"),
+    name: "PromptDialog",
+    interaction: "interactive",
+  },
+  {
     componentId: PREVIEW_COMPONENT_ID.Popover,
     load: () => import("../../ui/Popover"),
     name: "Popover",
