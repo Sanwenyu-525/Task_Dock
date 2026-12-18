@@ -9624,19 +9624,25 @@ code {
 
   /* 玻璃层的不透明度固定，颜色一律从 `--c-paper` / `--accent` 派生：
      浅深主题只覆盖透明度与 inkshadow，不在胶囊内另造一套色板。 */
+  /* 卡面（Card 级）必须比面板底暗一档：浅色面板本身接近纯白，白色叠白色在
+     真机上像素完全相同（用户反馈「卡片和背景的区分度不高」，截图像素采样
+     卡面与面板都是 #FFFFFF）。这里沿用文件面板 `--cap-fs-card` 的配方——把 ink
+     压进 paper，再补一圈 1px ring：规范 §2.1 要求 Card 有 ring，此前只有顶部
+     高光与投影，在白底上等于没有轮廓。 */
   --cap-card-face: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--c-paper) 90%, transparent) 0%,
-    color-mix(in srgb, var(--c-paper) 66%, transparent) 100%
+    color-mix(in srgb, var(--c-ink) 4%, var(--c-paper)) 0%,
+    color-mix(in srgb, var(--c-ink) 7%, var(--c-paper)) 100%
   );
   --cap-card-face-hover: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--c-paper) 98%, transparent) 0%,
-    color-mix(in srgb, var(--c-paper) 82%, transparent) 100%
+    color-mix(in srgb, var(--c-ink) 2%, var(--c-paper)) 0%,
+    color-mix(in srgb, var(--c-ink) 4%, var(--c-paper)) 100%
   );
   --cap-card-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--c-ink) 9%, transparent),
     inset 0 1px 0 color-mix(in srgb, var(--c-paper) 98%, transparent),
-    0 1px 2px -1px color-mix(in srgb, var(--c-ink) 10%, transparent);
+    0 1px 2px -1px color-mix(in srgb, var(--c-ink) 12%, transparent);
 
   /* Edge Tab（极简标签）：玻璃面 + 深色内描边 + 贴屏侧高光。
      浅色壁纸上白色表面本身不可辨，必须靠 ink 内描边提供轮廓对比；
@@ -9686,6 +9692,7 @@ code {
   --cap-font-title: var(--font-size-section-title);
   --cap-font-body: var(--font-size-secondary);
   --cap-font-meta: var(--font-size-micro);
+  --cap-font-group-title: var(--font-size-group-title);
   --cap-font-num: var(--font-size-10);
   --cap-control-h: 32px;
   --cap-control-h-sm: 28px;
@@ -9719,6 +9726,10 @@ code {
   --cap-track: color-mix(in srgb, var(--c-ink) 9%, transparent);
   --cap-accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
   --cap-shadow-soft: 0 1px 2px -1px rgba(52, 60, 132, 0.12);
+  /* 头部图标按钮（.cap-iconbtn / .cap-close）软底：常态无底，仅 hover/active 叠。
+     浅色用 ink 低透明度在白面板上压出可辨中性灰；深色用 paper 低透明度。 */
+  --cap-iconbtn-face-hover: color-mix(in srgb, var(--c-ink) 8%, transparent);
+  --cap-iconbtn-face-active: color-mix(in srgb, var(--c-ink) 12%, transparent);
 }
 
 :root[data-theme="dark"] .capsule-dock {
@@ -9739,6 +9750,7 @@ code {
     color-mix(in srgb, var(--c-paper) 7%, transparent) 100%
   );
   --cap-card-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--c-paper) 10%, transparent),
     inset 0 1px 0 color-mix(in srgb, var(--c-paper) 12%, transparent),
     0 1px 2px -1px color-mix(in srgb, var(--c-night) 40%, transparent);
 
@@ -9781,6 +9793,7 @@ code {
   --cap-font-title: var(--font-size-section-title);
   --cap-font-body: var(--font-size-secondary);
   --cap-font-meta: var(--font-size-micro);
+  --cap-font-group-title: var(--font-size-group-title);
   --cap-font-num: var(--font-size-10);
   --cap-control-h: 32px;
   --cap-control-h-sm: 28px;
@@ -9802,6 +9815,9 @@ code {
   --cap-track: color-mix(in srgb, var(--c-paper) 12%, transparent);
   --cap-accent-soft: color-mix(in srgb, var(--accent) 20%, transparent);
   --cap-shadow-soft: 0 1px 2px -1px rgba(0, 0, 0, 0.45);
+  /* 头部图标按钮软底（与浅色同名同义，深色用 paper 低透明度叠在暗面板上）。 */
+  --cap-iconbtn-face-hover: color-mix(in srgb, var(--c-paper) 14%, transparent);
+  --cap-iconbtn-face-active: color-mix(in srgb, var(--c-paper) 20%, transparent);
   --cap-fs-card: color-mix(in srgb, var(--c-paper) 7%, transparent);
   --cap-fs-card-hover: color-mix(in srgb, var(--c-paper) 11%, transparent);
   --cap-fs-card-ring: color-mix(in srgb, var(--c-paper) 16%, transparent);
@@ -10071,21 +10087,18 @@ code {
   color: var(--text-primary);
 }
 .cap-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-/* 选中态：比悬停更实的色面 + 一圈 1.5px 强调色内描边 + 图标提色。
-   只用底色区分时，浅色主题下 20% 与 hover 的差别在 1080p 屏上仍难分辨；
-   加描边后「选中的是哪一个」不依赖对比度。
-   描边用 `outline` + 负 offset 画在盒内：不改盒子尺寸、也不算内高光材质。 */
+/* 选中态（2026-12-17）：只用中性更深底色 + 主文字色表达，不再出现紫色/强调色
+   底色、描边或指示条；与 hover 的轻染色区分开。不写 outline：键盘焦点仍由上方
+   :focus-visible 的 2px 主题色 outline 承担，选中项也能看见焦点环。 */
 .cap-btn.is-active {
-  background: var(--wing-active);
-  color: var(--accent);
-  outline: 1.5px solid color-mix(in srgb, var(--accent) 42%, transparent);
-  outline-offset: -1.5px;
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+  color: var(--text-primary);
   box-shadow: none;
 }
 /* 分类项悬停指示块（用户口中的「白色梯形 / 翼片」）：
    贴屏幕**内侧**的翼片边缘，与按钮同排、高度小于命中区，只由分类按钮自身
-   `:hover`（或选中）触发；Agent 端头球与轨道容器不参与，避免重复触发。
-   位置/圆角按停靠边镜像：内侧永远是朝屏幕内部的一侧。 */
+   `:hover` 触发；选中态不再放大/换强调色，Agent 端头球与轨道容器不参与，
+   避免重复触发。 */
 .cap-edge-tab {
   position: absolute;
   width: 6px;
@@ -10097,15 +10110,6 @@ code {
   pointer-events: none;
 }
 .cap-btn:hover .cap-edge-tab { opacity: 1; }
-/* 选中态的指示块换成强调色并加粗：悬停是白色（在白色翼片上几乎不可见），
-   只有真正选中的那一项才有颜色锚点。 */
-.cap-btn.is-active .cap-edge-tab {
-  opacity: 1;
-  background: var(--accent);
-  width: 8px;
-  height: 30px;
-}
-.cap-h .cap-btn.is-active .cap-edge-tab { width: 30px; height: 8px; }
 .cap-v.edge-right .cap-edge-tab { left: -8px; top: 50%; translate: 0 -50%; }
 .cap-v.edge-left .cap-edge-tab { right: -8px; top: 50%; translate: 0 -50%; border-radius: var(--radius-4) 0 0 var(--radius-4); }
 .cap-h.edge-top .cap-edge-tab {
@@ -10139,7 +10143,9 @@ code {
 .cap-dot.dot-failed { background: var(--status-error); }
 .cap-dot.dot-disconnected { background: var(--status-disconnected); }
 
-/* 数字徽标：更小、贴住图标右上角，与状态点共用环形规则 */
+/* 数字徽标：更小、贴住图标右上角，与状态点共用环形规则。
+   2026-12-18 选型 09-B「描边胶囊」：改为卡面底 + 1px 强调描边，
+   不再用实心强调块，避免叠在图标上时盖住主体。 */
 .cap-badge {
   position: absolute;
   top: -4px;
@@ -10148,14 +10154,14 @@ code {
   height: 14px;
   padding: 0 var(--space-1);
   border-radius: var(--radius-pill);
-  background: var(--wing-badge);
-  color: #fff;
+  background: var(--cap-chip-face);
+  color: var(--accent);
   font-size: var(--cap-font-num);
   font-weight: 650;
   line-height: 14px;
   text-align: center;
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 0 0 1.2px var(--wing-badge-ring);
+  box-shadow: 0 0 0 1.2px var(--cap-badge-ring), 0 0 0 2.6px var(--cap-chip-face);
 }
 
 /* 形态切换按钮（胶囊 → 完整面板 / 极简标签）：26px 尺寸与材质统一。
@@ -10236,21 +10242,21 @@ code {
 .cap-more-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-1-5);
   padding: var(--space-2) var(--space-3) var(--space-3);
   overflow-y: auto;
   min-height: 0;
 }
+/* 入口行复用全局 .cap-card：每项是一张独立卡片，悬停叠 --cap-row-hover 保留卡面 */
 .cap-more-item {
+  --cap-card-radius: var(--cap-radius-control);
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 var(--space-3);
   border: 0;
-  border-radius: var(--cap-radius-control);
-  background: transparent;
   color: var(--text-primary);
   font: inherit;
   font-size: var(--cap-font-body);
@@ -10258,9 +10264,171 @@ code {
   cursor: pointer;
   transition: background 0.12s ease;
 }
-.cap-more-item:hover { background: var(--wing-hover); }
+.cap-more-item:hover {
+  background-image:
+    linear-gradient(var(--cap-row-hover), var(--cap-row-hover)),
+    var(--cap-card-face);
+}
 .cap-more-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cap-more-item-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── 胶囊 · 全局搜索二级视图（2026-12-17）──────────────────────────
+   面板区内的内联搜索页：不弹浮层（胶囊窗口被 Win32 区域裁剪），
+   输入框 / 分类分段 / 结果列表 / 提示条 / 底栏自上而下排布，结果区内部滚动。
+   结果列表复用 GlobalSearchResults 的 .gs-* 结构，这里只按 --cap-* 语义
+   收敛表面与字号（非 sticky 分组头，避免半透明面板上出现实色底块）。 */
+.cap-gs {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cap-gs-field { flex: 0 0 auto; margin-bottom: var(--space-2); }
+.cap-gs-cats { flex: 0 0 auto; }
+.cap-gs-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 var(--space-0-5) var(--space-2);
+}
+.cap-gs-state {
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-2);
+  color: var(--cap-text-3);
+  font-size: var(--cap-font-meta);
+  text-align: center;
+}
+.cap-gs-state.is-error { color: var(--status-error); }
+.cap-gs-recent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-1) 0;
+}
+.cap-gs-recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-1-5) var(--space-1) 2px;
+  color: var(--cap-text-3);
+  font-size: var(--cap-font-meta);
+}
+.cap-gs-recent-clear {
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--cap-text-3);
+  font-size: var(--cap-font-meta);
+  padding: 0 var(--space-1);
+  cursor: pointer;
+}
+.cap-gs-recent-clear:hover { color: var(--cap-text-1); }
+.cap-gs-recent-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* 最近搜索行挂 `.cap-card.is-interactive`（卡面 / ring / hover / 焦点走全局卡片），
+   这里只定行内排版；形状差异用局部 --cap-card-radius 覆盖。 */
+.cap-gs-recent-item {
+  --cap-card-radius: var(--cap-radius-control);
+  width: 100%;
+  border: 0;
+  color: var(--cap-text-1);
+  font-size: var(--cap-font-body);
+  text-align: left;
+  padding: var(--space-2) var(--space-2-5);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-gs-notice {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--cap-chip-face);
+  box-shadow: 0 0 0 1px var(--cap-field-border);
+  color: var(--cap-text-1);
+  font-size: var(--cap-font-meta);
+}
+.cap-gs-notice > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-gs-notice-close {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--cap-text-3);
+  cursor: pointer;
+}
+.cap-gs-notice-close:hover { background: var(--cap-row-hover); color: var(--cap-text-1); }
+.cap-gs-notice-close:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-gs-foot { margin-top: var(--space-2); }
+
+/* 结果列表（GlobalSearchResults）在胶囊里的表面收敛：
+   胶囊变体给条目挂 `.cap-card.is-interactive`（卡面 / 1px ring / 圆角 / hover 走全局卡片），
+   组头按胶囊规范的分区标题层级（--cap-font-group-title + 700 + 主文字色），
+   组内条目之间留 6px 卡缝、组间留 8px。 */
+.cap-gs .gs-results { gap: var(--space-2); }
+/* 连续输入时保留上一份结果做淡化占位（data-stale），不把正文逐字闪成「搜索中…」；
+   刷新期间不可点（Enter 也在组件内 loading 守卫），新结果返回即替换。 */
+.cap-gs-results { transition: opacity 0.12s ease; }
+.cap-gs-results[data-stale="true"] {
+  opacity: 0.55;
+  pointer-events: none;
+}
+.cap-gs .gs-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+.cap-gs .gs-group-head {
+  position: static;
+  background: transparent;
+  padding: var(--space-2) var(--space-1) 0;
+  color: var(--cap-text-1);
+  font-size: var(--cap-font-group-title);
+  font-weight: var(--font-weight-group-title);
+}
+.cap-gs .gs-group-more { color: var(--cap-text-3); font-size: var(--cap-font-meta); font-weight: 400; }
+.cap-gs .gs-item {
+  --cap-card-radius: var(--cap-radius-control);
+  color: var(--cap-text-1);
+  padding: var(--space-2) var(--space-2-5);
+}
+/* 键盘选中项（active）：在卡面之上叠一圈强调 ring，鼠标 hover 仍由卡片 hover 卡面表达。 */
+.cap-gs .gs-item.active {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent),
+    var(--cap-card-shadow);
+}
+.cap-gs .gs-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-gs .gs-item-icon {
+  background: var(--cap-chip-face);
+  color: var(--cap-text-2);
+  border-radius: var(--radius-md);
+}
+.cap-gs .gs-item-icon.is-real { background: transparent; }
+.cap-gs .gs-item-title { font-size: var(--cap-font-body); font-weight: 600; }
+.cap-gs .gs-item-sub,
+.cap-gs .gs-item-side { font-size: var(--cap-font-meta); color: var(--cap-text-3); }
+.cap-gs .gs-hit { background: var(--cap-accent-soft); color: var(--cap-text-1); }
 
 /* 文件工作区面板：目录行（两行文本：目录名 + 完整路径）。
    路径可能很长，用省略号而不是换行——行高固定才能保证 6 行放得下。 */
@@ -10311,10 +10479,11 @@ code {
 .cap-file-section {
   margin: 6px 0 2px;
   padding: 0 var(--space-3);
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--text-tertiary);
-  letter-spacing: 0.02em;
+  font-size: var(--cap-font-group-title);
+  line-height: var(--line-height-group-title);
+  font-weight: var(--font-weight-group-title);
+  color: var(--cap-text-1);
+  letter-spacing: 0;
 }
 .cap-file-notice {
   margin: 0;
@@ -10322,6 +10491,470 @@ code {
   font-size: 11px;
   color: var(--text-secondary);
 }
+
+/* ── 手机互传面板（2026-12-15：从「只读摘要」升级为可操作面板）
+   340×440 里要同时放服务开关、配对/发送入口、设备与传输记录：
+   - 服务卡是唯一的卡面（`.cap-card`），其余保持扁平行 + 发丝线；
+   - 行内动作 28px 玻璃按钮，常驻 0.65 透明度，悬停/聚焦升到 1；
+   - 元信息行强制 ltr：`.cap-file-path` 默认 rtl（路径优先露末尾），
+     中文「手机 → 电脑 · 已接收」会被箭头位置带偏。 */
+.cap-mobile-service {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  /* 横向不再内缩：左右边缘与操作条、设备/传输卡片对齐（同一条 312 中线） */
+  margin: var(--space-1) 0 0;
+  padding: var(--space-2) var(--space-3);
+}
+.cap-mobile-service-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.cap-mobile-switch { flex: 0 0 auto; }
+.cap-mobile-service-meta {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.35;
+  color: var(--cap-text-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cap-mobile-service-meta.is-error { color: var(--status-error); }
+/* 局域网地址：整行可点的地址条（等宽 IP:端口 + 行尾复制图标），点一下复制。
+   不再用 pill：pill 看起来像标签，看不出「可点可复制」，也和卡内端口/指纹挤成三种底色。 */
+.cap-mobile-address {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1-5) var(--space-2);
+  border: 0;
+  border-radius: var(--cap-radius-control);
+  background: var(--cap-chip-face);
+  color: var(--cap-text-1);
+  font: inherit;
+  cursor: copy;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.cap-mobile-address-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace);
+  font-size: var(--cap-font-body);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.cap-mobile-address > svg { flex: 0 0 auto; color: var(--cap-text-3); }
+.cap-mobile-address:hover { background: var(--cap-chip-face-hover); color: var(--accent); }
+.cap-mobile-address:hover > svg { color: var(--accent); }
+.cap-mobile-address:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* 操作条：一条等高的 4 格工具条（配对 / 发送 / 接收文件夹 / 屏幕控制），
+   统一用中性玻璃格 + 发丝描边，强调色只在 hover/focus 出现——不再四个紫底药丸抢卡片的风头。 */
+.cap-mobile-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--cap-control-h) var(--cap-control-h);
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: 0 0 var(--space-1);
+}
+.cap-mobile-actions .cap-mini {
+  width: 100%;
+  height: var(--cap-control-h);
+  justify-content: center;
+  gap: var(--space-1-5);
+  padding: 0 var(--space-2);
+  border-radius: var(--cap-radius-control);
+  background: var(--cap-chip-face);
+  box-shadow: inset 0 0 0 1px var(--cap-hairline);
+  color: var(--cap-text-1);
+  white-space: nowrap;
+}
+.cap-mobile-actions .cap-mini:hover {
+  background: var(--cap-row-hover);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--accent);
+}
+.cap-mobile-actions .cap-mini.is-icon { width: 100%; padding: 0; color: var(--cap-text-2); }
+.cap-mobile-actions .cap-mini.is-icon:hover { color: var(--accent); }
+.cap-mobile-actions .cap-mini:disabled { opacity: 0.5; cursor: default; }
+/* 列表条目（设备 / 传输记录 / 投屏会话）复用全局 Card（`.cap-card`）：一行一张卡，
+   卡间由 `.cap-list` 的 6px gap 分隔。卡面 / 圆角 / 1px ring 全部来自 `.cap-card`，
+   这里只补行布局与内衬；不再挂 `.cap-file-row` 进 `.cap-list--rows`（那条规则给扁平
+   行画 `border-radius` + 底部发丝线，圆角裁切后只剩半截圆弧，看起来像没画完的卡片）。 */
+.cap-mobile-item {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--space-3);
+  color: var(--cap-text-1);
+}
+.cap-mobile-item .cap-file-icon { color: var(--cap-text-2); }
+.cap-mobile-item .cap-mobile-meta { direction: ltr; text-align: left; }
+.cap-mobile-item .cap-mobile-meta.is-error { color: var(--status-error); }
+/* 设备在线点：与完整页 presence dot 同语义（在线绿 / 离线灰） */
+.cap-mobile-presence {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--status-disconnected);
+}
+.cap-mobile-presence.is-online { background: var(--status-success); }
+.cap-mobile-presence.is-live { background: var(--status-running); }
+/* 投屏画面超过 5s 没更新（手机锁屏/断网）：用警示色，不把旧画面继续标成实时。 */
+.cap-mobile-presence.is-frozen { background: var(--status-warning); }
+/* 行内动作：透明幽灵按钮（常态 text-3 可见，不靠 opacity 变淡），hover/focus 才铺底；
+   破坏性动作（删除 / 撤销）hover 用错误色。之前常驻 0.65 透明 + 白底 chip，在浅色面板上
+   几乎看不见按钮，看起来像残影图标。 */
+.cap-mobile-acts {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.cap-mobile-acts .cap-mini.is-icon {
+  width: var(--cap-control-h-sm);
+  height: var(--cap-control-h-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--cap-text-3);
+}
+.cap-mobile-acts .cap-mini.is-icon:hover { background: var(--cap-iconbtn-face-hover); color: var(--accent); }
+.cap-mobile-acts .cap-mini.is-icon.is-ok { color: var(--status-success); }
+.cap-mobile-acts .cap-mini.is-icon.cap-confirm-danger { color: var(--cap-text-3); }
+.cap-mobile-acts .cap-mini.is-icon.cap-confirm-danger:hover {
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+  color: var(--status-error);
+}
+.cap-mobile-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-1-5) var(--space-3);
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+}
+/* 连接信息（2026-12-16）：监听端口可改 + TLS 指纹只读，同一行；上行发丝线分隔。
+   端口输入框压成卡内嵌的小控件（透明底 + 发丝描边），不再是白底大盒把注意力从状态上抢走；
+   指纹改成纯文本（原来 <code> 带全局行内代码底色，看起来像第三个按钮）。 */
+.cap-mobile-facts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5) var(--space-3);
+  padding-top: var(--space-1-5);
+  box-shadow: inset 0 1px 0 var(--cap-hairline);
+}
+.cap-mobile-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+  white-space: nowrap;
+}
+.cap-mobile-fact .ui-number { flex: 0 0 auto; }
+/* 面板内刻度（端口输入框的底色/宽度/字号覆盖在层外，见文件末尾「胶囊手机互传」段：
+   公共控件层 @layer ui 晚于 @layer base 生效，写在这一层里压不住白底大盒） */
+/* 传输记录为空时的占位：一行标题 + 一行说明，紧凑居中，不留大片白 */
+.cap-mobile-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-4) var(--space-2);
+  color: var(--cap-text-3);
+  text-align: center;
+}
+.cap-mobile-hint > p {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+  font-size: var(--cap-font-body);
+  font-weight: 600;
+  color: var(--cap-text-2);
+}
+.cap-mobile-hint > p > svg { color: var(--cap-text-3); }
+.cap-mobile-hint > span {
+  font-size: var(--cap-font-meta);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.cap-mobile-fingerprint {
+  font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace);
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-2);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+/* 面板内条带（确认 / 分组选择）：位于标题与滚动列表之间，不随列表滚出视野 */
+.cap-mobile-bar {
+  flex: 0 0 auto;
+  padding: var(--space-1) 0 var(--space-2);
+}
+.cap-mobile-bar > .cap-confirm { margin-bottom: 0; }
+/* 手机互传的列表：卡片之间已有 6px 卡缝（`.cap-list` gap），分区标题的上边距归零，
+   免得「稀疏态（1 设备 0 传输）」在 340×440 面板里把空态说明挤出列表可视区 */
+.cap-mobile-list .cap-file-section { margin-top: 0; }
+/* 传输行：图片缩略图 / 接收中进度条 */
+.cap-mobile-iconbox { width: 24px; height: 24px; }
+.cap-mobile-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  display: block;
+}
+.cap-mobile-progress {
+  display: block;
+  width: 100%;
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--cap-chip-face);
+  overflow: hidden;
+}
+.cap-mobile-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+/* 分组选择条：分组 chip 自动换行（2 行内可见；更多分组在条内纵向滚动），取消不被挤到裁切线外 */
+.cap-mobile-groups {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  max-height: 64px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+}
+.cap-mobile-groups .cap-mini { flex: 0 0 auto; }
+
+/* 配对子视图（面板内二级页）：二维码 / 6 位配对码 / 倒计时 */
+.cap-mobile-pair { align-items: center; }
+.cap-mobile-pairbox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1-5);
+  width: 100%;
+  padding: var(--space-2) var(--space-2);
+  text-align: center;
+}
+.cap-mobile-pairdone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-5) var(--space-3);
+  text-align: center;
+  color: var(--cap-text-1);
+}
+.cap-mobile-pairdone > svg { color: var(--status-success); }
+.cap-mobile-pairdone > p {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.5;
+  color: var(--cap-text-2);
+}
+.cap-mobile-pairhint {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--cap-text-3);
+  text-wrap: pretty;
+}
+.cap-mobile-pairerror {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--status-error);
+  text-align: left;
+}
+.cap-mobile-pairerror > svg { flex: 0 0 auto; margin-top: var(--space-1); }
+.cap-mobile-pairstart {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--cap-font-body);
+  color: var(--cap-text-1);
+}
+.cap-mobile-pairbtns {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  padding-top: var(--space-1);
+}
+/* 二维码必须黑模块白底：不随主题反色（保证扫码率） */
+.cap-mobile-qr {
+  padding: var(--space-2);
+  border-radius: var(--radius-lg);
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08);
+  line-height: 0;
+}
+.cap-mobile-code {
+  font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace);
+  font-size: var(--cap-font-title);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  font-variant-numeric: tabular-nums;
+  color: var(--cap-text-1);
+  line-height: 1.2;
+}
+.cap-mobile-countdown {
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.cap-mobile-countdown.is-expired { color: var(--status-error); }
+.cap-mobile-pairmeta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--cap-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 手机互传 · 投屏（2026-12-15 A+B：会话行实时缩略图 + 面板内沉浸预览）──
+   340×440 面板里整块让给画面也只有约 184×408：只适合确认「手机在投什么」
+   与实时/冻结，读正文靠沉浸视图底部「打开完整画面」深链。
+   缩略图 36×80 按 contain 适配竖屏 9:20 与横屏；帧在内核节流到 ~2fps，
+   所以只画状态点，不加过渡动画（避免看起来比实际帧率更流畅）。 */
+.cap-mobile-castthumb {
+  position: relative;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 80px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--cap-radius-control);
+  background: var(--cap-track);
+  color: var(--cap-text-2);
+  cursor: pointer;
+}
+.cap-mobile-castthumb:hover { color: var(--accent); }
+.cap-mobile-castthumb:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-mobile-castimg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.cap-mobile-castdot {
+  position: absolute;
+  right: var(--space-1);
+  bottom: var(--space-1);
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--cap-text-3);
+}
+.cap-mobile-castthumb.is-live .cap-mobile-castdot { background: var(--status-running); }
+.cap-mobile-castthumb.is-frozen .cap-mobile-castdot { background: var(--status-warning); }
+
+.cap-mobile-castview {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  overflow: hidden;
+}
+.cap-mobile-caststage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--cap-radius-card);
+  background: var(--cap-chip-face);
+}
+.cap-mobile-caststage-img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.cap-mobile-caststage-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  color: var(--cap-text-3);
+  font-size: var(--cap-font-meta);
+  text-align: center;
+}
+.cap-mobile-caststat {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--cap-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.cap-mobile-caststat-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--status-running);
+}
+.cap-mobile-caststat.is-frozen { color: var(--status-warning); }
+.cap-mobile-caststat.is-frozen .cap-mobile-caststat-dot { background: var(--status-warning); }
+.cap-mobile-castnote {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.45;
+  color: var(--cap-text-3);
+  text-wrap: pretty;
+}
+.cap-mobile-castnote.is-warn { color: var(--status-warning); }
+.cap-mobile-castnote.is-error { color: var(--status-error); }
+.cap-mobile-castfoot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.cap-mobile-castfoot .cap-mini { flex: 0 0 auto; }
 
 /* 形态切换按钮（胶囊 → 完整面板）：复用 26px 尺寸与材质，间距由 `.cap-quick`
    的 gap 提供。 */
@@ -10664,6 +11297,9 @@ code {
   height: 440px;
   display: flex;
   flex-direction: column;
+  /* 内容区共享横向 inset：标题 / 快捷访问行 / 列表卡片 / 底栏 / 行下操作条
+     都对齐到这同一条竖直线，不再各自留 padding 或用负 margin 找平。 */
+  --cap-pad-inline: var(--space-3-5);
   padding: 15px var(--space-3-5) 11px;
   border: 0;
   border-radius: var(--cap-radius-panel);
@@ -10688,6 +11324,101 @@ code {
 @keyframes capsule-panel-in {
   from { opacity: 0; transform: translate(var(--cap-from-x), var(--cap-from-y)); }
   to { opacity: 1; transform: none; }
+}
+
+/* ── 文件面板 · 层级切换动效（2026-12-15）────────────────────────
+   进入下一层 / 返回上一层用方向相反的水平位移表达：遮住内容也能感知
+   前进 / 后退；不是纯淡入淡出。动画一次性播放（`both` 填充），由视图
+   变化触发的 key 重挂载重放，不挂长 transition——快速连点不叠鬼影、
+   不动滚动容器、不卡滚动位置。reduced-motion 下退化为无位移。
+   节奏沿用胶囊既有词汇：160ms、cubic-bezier(0.22, 1, 0.36, 1)。 */
+.cap-fs-motion-slot { flex: 0 0 auto; }
+.cap-fs-motion-in,
+.cap-fs-motion-out {
+  animation-duration: 160ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: both;
+}
+.cap-fs-motion-in { animation-name: cap-fs-motion-in; }
+.cap-fs-motion-out { animation-name: cap-fs-motion-out; }
+
+@keyframes cap-fs-motion-in {
+  0% { opacity: 0; transform: translateX(14px) scale(0.985); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes cap-fs-motion-out {
+  0% { opacity: 0; transform: translateX(-14px) scale(0.985); }
+  100% { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cap-fs-motion-in,
+  .cap-fs-motion-out { animation: none; }
+}
+
+/* ── Card 级表面（全胶囊唯一入口 ·《25 胶囊面板 UI 规范》§2.1）──────────
+   Card =「一格一实体」。卡面只用 `--cap-card-face`，轮廓只由 `--cap-card-shadow`
+   里的 1px ring 表达；**任何面板都不要再自己抄一遍 background / box-shadow /
+   圆角**，直接挂 `.cap-card`：
+
+   - 形状不同 → 局部覆盖 `--cap-card-radius`（pill chip / 行内小卡 / 圆角 16 的投递卡）；
+   - 可点卡片 → 再加 `.is-interactive`：hover 换 `--cap-card-face-hover`、焦点统一
+     2px accent outline（`:where()` 把选择器权重压到 0,1,0，组件自己的状态
+     `.is-over` / `.is-error` 等不用提高权重就能压住 hover）；
+   - 静态卡片（结果条 / 确认条 / 提示条）只挂 `.cap-card`。
+
+   守卫：`capsuleUiSpec`「Card 级表面只能由 .cap-card 提供」——样式表通篇只允许
+   一处 `background: var(--cap-card-face)`。 */
+.cap-card {
+  border-radius: var(--cap-card-radius, var(--cap-radius-card));
+  background: var(--cap-card-face);
+  box-shadow: var(--cap-card-shadow);
+}
+:where(.cap-card.is-interactive):hover {
+  background: var(--cap-card-face-hover);
+}
+:where(.cap-card.is-interactive):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* 卡片形态（2026-12-18 选型 07：A 浮雕默认 / B 发丝 / C 玻璃 / D 渐变描边）
+   A 就是上面的默认；三个修饰词只换表面表达，圆角与内衬仍由 `.cap-card` 供。
+   同页最多两种形态（见 ui-themes/26 §2）。 */
+/* B 发丝描边：次级 / 嵌套卡，无底无投影，只有 1px 描边。
+   注意：这里必须是普通类选择器（0,2,0）才能压住上面的 `.cap-card`（0,1,0）；
+   不要写成 `:where(...)`，那会把权重降到 0 从而被默认卡面盖掉。 */
+.cap-card.is-flat {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--cap-hairline);
+}
+.cap-card.is-flat.is-interactive:hover {
+  background: var(--cap-row-hover);
+  box-shadow: inset 0 0 0 1px var(--cap-tab-ring, var(--color-border-strong));
+}
+/* C 柔光玻璃：浮层 / 悬浮卡，唯一允许在卡面上做背景模糊的形态。 */
+.cap-card.is-glass {
+  background: color-mix(in srgb, var(--cap-chip-face) 62%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: inset 0 0 0 1px var(--cap-hairline), var(--cap-shadow-soft);
+}
+.cap-card.is-glass.is-interactive:hover {
+  background: color-mix(in srgb, var(--cap-chip-face) 78%, transparent);
+}
+/* D 渐变描边：可点跳转 / 推荐入口，每页最多一个。
+   边框层需要真实 1px 透明边，否则 border-box 渐变不会显示。 */
+.cap-card.is-gradient {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--cap-chip-face), var(--cap-chip-face)) padding-box,
+    linear-gradient(
+        135deg,
+        var(--accent) 0%,
+        color-mix(in srgb, var(--accent) 52%, transparent) 58%,
+        var(--accent) 100%
+      )
+      border-box;
+  box-shadow: none;
 }
 
 /* ── 面板宽度拖拽手柄（2026-11-09）───────────────────────────
@@ -10756,9 +11487,22 @@ code {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: 0 var(--space-1) var(--space-3);
+  /* 横向不再自留 inset：标题/动作组外边线与面板共享 --cap-pad-inline 对齐 */
+  padding: 0 0 var(--space-3);
 }
 .cap-head-text { min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+/* 二级视图头部：返回按钮在左上角（与剪贴板二级页同位置），标题区占满剩余宽度；
+   返回键与标题首行（18px/1.2 → 21.6 行高）垂直居中对齐，而不是落在「标题+说明」两行块
+   的中线上——否则箭头看起来比右边的标题字低半行。28px 按钮上移 4px 抵消 21.6 与 28 的差。 */
+.cap-head.has-back { align-items: flex-start; }
+.cap-head.has-back .cap-head-text { flex: 1 1 auto; }
+.cap-head-back {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  margin-top: calc(var(--space-1) * -1);
+}
+.cap-head-back-btn.cap-iconbtn { width: var(--cap-control-h-sm); height: var(--cap-control-h-sm); }
 .cap-title {
   font-size: var(--cap-font-title);
   font-weight: 650;
@@ -10805,6 +11549,10 @@ code {
   .cap-head-text--inline .cap-sub { display: none; }
   .cap-title { letter-spacing: 0; }
 }
+/* 头部图标按钮（返回 / 上一级 / 刷新 等）：常态纯图标——无底、无边、无阴影，
+   与关闭按钮同一套扁平语言；反馈只出现在 hover / active / focus-visible。
+   旧版常态叠 58% 纸面半透底，在白面板上只剩一层似有若无的脏灰，用户要求
+   「要么去掉要么明显一点」，这里走彻底无底，hover/active 再给可辨的中性软底。 */
 .cap-iconbtn {
   width: var(--cap-control-h);
   height: var(--cap-control-h);
@@ -10812,18 +11560,72 @@ code {
   place-items: center;
   border: 0;
   border-radius: var(--radius-md);
-  background: var(--cap-chip-face);
-  box-shadow: var(--cap-shadow-soft);
+  background: transparent;
+  box-shadow: none;
   color: var(--accent);
   cursor: pointer;
-  transition: background 0.12s ease, transform 0.12s ease;
+  transition: background-color 0.12s ease, transform 0.12s ease;
 }
-.cap-iconbtn:hover { background: var(--cap-chip-face-hover); }
-.cap-iconbtn:active { transform: scale(0.96); }
-/* 工具面板右上角关闭（五个面板统一入口）：28×28 热区 + 15px X，
-   默认透明，hover/active 只叠极浅的中性半透明底，不投阴影、不用常驻红色。
-   负的上下外边距让 28px 热区在标题行内只贡献 22px 高度：新增按钮不会把
-   标题行撑高，应用面板刚压缩过的标题区与搜索框位置保持不变。 */
+.cap-iconbtn:hover { background: var(--cap-iconbtn-face-hover); }
+.cap-iconbtn:active {
+  background: var(--cap-iconbtn-face-active);
+  transform: scale(0.96);
+}
+.cap-iconbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* 禁用：弱化到三级文字色，不叠半透明底（旧版 opacity 0.5 属于半透明脏底，已移除）。 */
+.cap-iconbtn:disabled,
+.cap-iconbtn[aria-disabled="true"] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--cap-text-3);
+  cursor: default;
+}
+/* 图标按钮形态（2026-12-18 选型 02：A/B/C/D 并存，按区域取一种）
+   A 中性幽灵 = 上面的默认写法；以下三个修饰词只改 hover/active 的表达，
+   常态一律无底无边，命中区与焦点环口径不变。 */
+/* B 浮起圆底：独立工具按钮 / 空态引导，hover 变卡面圆底并抬起。 */
+.cap-iconbtn.is-raised { border-radius: 50%; }
+.cap-iconbtn.is-raised:hover {
+  background: var(--cap-chip-face-hover);
+  transform: translateY(-2px);
+  box-shadow: var(--cap-card-shadow), var(--cap-shadow-soft);
+}
+.cap-iconbtn.is-raised:active {
+  background: var(--cap-chip-face-hover);
+  transform: translateY(0) scale(0.96);
+  box-shadow: var(--cap-card-shadow);
+}
+/* C 描边显现：工具栏成组按钮，hover 才浮现 1px 描边。 */
+.cap-iconbtn.is-outlined:hover {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--cap-tab-ring, var(--border-strong));
+}
+.cap-iconbtn.is-outlined:active {
+  background: var(--cap-iconbtn-face-active);
+  box-shadow: inset 0 0 0 1px var(--cap-tab-ring, var(--border-strong));
+}
+/* D 扩散填充：首启 / 一次性强调，hover 时柔底由中心扩散铺满。 */
+.cap-iconbtn.is-flood {
+  position: relative;
+  border-radius: 50%;
+  overflow: hidden;
+  isolation: isolate;
+}
+.cap-iconbtn.is-flood::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--cap-accent-soft);
+  transform: scale(0);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: -1;
+}
+.cap-iconbtn.is-flood:hover { background: transparent; }
+.cap-iconbtn.is-flood:hover::before { transform: scale(1); }
+.cap-iconbtn.is-flood:active { background: transparent; }
+/* 工具面板右上角关闭（五个面板统一入口）：32×32 热区 + X，常态透明，
+   与 .cap-iconbtn 共用同一套中性软底 token；hover/active 才叠底，不投阴影、不用常驻红色。 */
 .cap-close {
   flex: 0 0 auto;
   width: var(--cap-control-h);
@@ -10840,18 +11642,16 @@ code {
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 .cap-close:hover {
-  background: color-mix(in srgb, var(--cap-text-1) 7%, transparent);
+  background: var(--cap-iconbtn-face-hover);
   color: var(--cap-text-1);
 }
 .cap-close:active {
-  background: color-mix(in srgb, var(--cap-text-1) 11%, transparent);
+  background: var(--cap-iconbtn-face-active);
 }
 .cap-close:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.cap-iconbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.cap-iconbtn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 
 /* 分段筛选（全部 / 今日 / 逾期 …）：平面容器 + 平面选中药丸。 */
 .cap-seg {
@@ -10898,15 +11698,26 @@ code {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  margin-bottom: var(--space-2);
+  /* 横向滚动容器会连带裁掉 chip 的 1px 外描边（overflow-x:auto 会把 overflow-y 一并
+     变成 auto，行高与 chip 同高时 28px 的胶囊上下两段描边整条被切，只剩左右两段弧，
+     看起来像「按钮被截断」）。留 2px 内衬再用负外边距抵消，与 .cap-fs-quick 同一处理。 */
+  padding: var(--space-0-5);
+  margin: calc(0px - var(--space-0-5)) calc(0px - var(--space-0-5)) calc(var(--space-2) - var(--space-0-5));
   overflow-x: auto;
   scrollbar-width: none;
 }
 .cap-filters::-webkit-scrollbar { display: none; }
 .cap-filter-chip {
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* 28px 高的胶囊圆角会钳到半高（14px），左右各吃掉 14px：标签两侧内边距太小时
+     文字会顶到圆弧上，整颗按钮看着像被压扁/截断。给最小宽度与更宽的左右内边距，
+     保证标签两侧始终留出一段直边。 */
+  min-width: 48px;
   height: var(--cap-control-h-sm);
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--cap-chip-face);
@@ -10943,9 +11754,9 @@ code {
   gap: var(--space-1-5);
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 0 var(--space-1) var(--space-1);
-  scrollbar-width: thin;
-  scrollbar-color: var(--cap-track) transparent;
+  padding: 0 0 var(--space-1);
+  /* 不用 scrollbar-gutter / scrollbar-width：写 scrollbar-width 会顶掉下方的
+     ::-webkit-scrollbar{width:4px}，退回原生宽滚动条（带箭头、占 ~10px）。 */
   mask-image: linear-gradient(
     to bottom,
     transparent 0,
@@ -11015,6 +11826,19 @@ code {
   background: var(--accent);
 }
 .cap-item.is-done { opacity: 0.62; }
+/* 卡片行（2026-12-18 选型 08-B）：≤6 条的重点列表可用，行间留 6px 卡缝；
+   长列表仍走上面的发丝线扁平行（[25 §2.1] 长列表不用卡片的硬规则）。 */
+.cap-item.is-card {
+  margin-block: var(--space-1);
+  background: var(--cap-chip-face);
+  box-shadow: inset 0 0 0 1px var(--cap-hairline);
+  transition: background 0.14s ease, box-shadow 0.14s ease, transform 0.14s ease;
+}
+.cap-item.is-card:hover {
+  background: var(--cap-chip-face-hover);
+  box-shadow: inset 0 0 0 1px var(--cap-tab-ring, var(--color-border-strong));
+  transform: translateY(-1px);
+}
 
 /* 图标/缩略图方块：40px，圆角 11px，浅色玻璃底 */
 .cap-tile {
@@ -11078,7 +11902,8 @@ code {
 }
 .cap-item-sub svg { flex: 0 0 auto; opacity: 0.75; }
 
-/* 分类标签（任务的「工作 / 会议 / 设计」）：极浅底色 + 语义色文字 */
+/* 分类标签（任务的「工作 / 会议 / 设计」）：2026-12-18 选型 09-B「描边胶囊」，
+   透明底 + 1px 强调色描边，hover 才铺柔底；字号仍只走 10 档。 */
 .cap-tag {
   display: inline-flex;
   align-items: center;
@@ -11087,13 +11912,19 @@ code {
   height: 18px;
   padding: 0 var(--space-2);
   border-radius: var(--radius-pill);
-  background: var(--cap-accent-soft);
+  background: transparent;
   color: var(--accent);
   font-size: var(--font-size-10);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent);
+  transition: background-color 0.14s ease, box-shadow 0.14s ease;
+}
+.cap-tag:hover {
+  background: var(--cap-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 /* 时间药丸（今天 10:00 / 逾期 2h）：中性玻璃底，逾期/临近用语义色 */
@@ -11281,7 +12112,8 @@ code {
   gap: var(--space-2);
   margin-top: var(--space-2);
   min-height: 36px;
-  padding: var(--space-2) 2px 0;
+  /* 横向不留独立 inset：底栏外边线与标题/列表共享 --cap-pad-inline 对齐 */
+  padding: var(--space-2) 0 0;
   /* 1px 线用 inset 阴影画：125%/150% DPI 下 border 会被亚像素吞掉 */
   box-shadow: inset 0 1px 0 var(--cap-hairline);
 }
@@ -11331,6 +12163,47 @@ code {
   border-radius: var(--radius-pill);
   background: var(--accent);
   transition: width 0.24s var(--ease-out, ease-out);
+}
+/* 进度形态（2026-12-18 选型 14：A 细轨默认 / B 分段刻度 / C 未知时长流光）
+   B 由调用方渲染多个 <i>（`.is-on` 表示已完成段），C 在单条填充上扫一条高光。 */
+.cap-progress.is-stepped {
+  display: flex;
+  gap: var(--space-1);
+  background: transparent;
+  overflow: visible;
+}
+.cap-progress.is-stepped > i {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: var(--radius-5);
+  background: var(--cap-track);
+  transition: background 0.18s ease;
+}
+.cap-progress.is-stepped > i.is-on { background: var(--accent); }
+.cap-progress.is-sweep > i {
+  position: relative;
+  overflow: hidden;
+}
+.cap-progress.is-sweep > i::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--accent-text-on) 62%, transparent),
+    transparent
+  );
+  animation: cap-progress-sweep 1.3s linear infinite;
+}
+@keyframes cap-progress-sweep {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(280%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cap-progress.is-sweep > i::after { animation: none; opacity: 0; }
 }
 
 /* 空状态 / 读取中：图标与文案之间 8px，动作按钮 28（次级档） */
@@ -11389,12 +12262,10 @@ code {
   flex-direction: column;
   gap: 2px;
   padding: var(--space-2) 9px 7px;
-  border-radius: var(--radius-xl);
-  background: var(--cap-card-face);
-  box-shadow: var(--cap-card-shadow);
+  /* 卡面 / 1px ring 全部来自 `.cap-card`，这里只声明形状与动效 */
+  --cap-card-radius: var(--radius-xl);
   transition: background 0.14s ease, box-shadow 0.14s ease, opacity 0.14s ease;
 }
-.cap-drop-card:hover { background: var(--cap-card-face-hover); }
 /* 拖入中：**不能只用透明度**表达「这里可以放」。未命中的卡片补一圈 1px
    强调内描边（inset box-shadow 不改变尺寸、不改变命中区域），透明度收在 0.86，
    保证它仍清晰可读，只是不与当前落点争夺注意力。 */
@@ -11588,10 +12459,11 @@ code {
 }
 .cap-shelf-recent-title {
   flex: 0 0 auto;
-  font-size: var(--font-size-10-5);
-  font-weight: 650;
+  font-size: var(--cap-font-group-title);
+  line-height: var(--line-height-group-title);
+  font-weight: var(--font-weight-group-title);
   white-space: nowrap;
-  color: var(--cap-text-2);
+  color: var(--cap-text-1);
 }
 .cap-shelf-recent-count {
   flex: 0 0 auto;
@@ -11615,10 +12487,8 @@ code {
   gap: 2px;
   min-width: 0;
   padding: 2px 3px 2px 5px;
-  border-radius: var(--radius-md);
-  background: var(--cap-card-face);
+  --cap-card-radius: var(--radius-md);
 }
-.cap-shelf-recent-item:hover { background: var(--cap-card-face-hover); }
 .cap-shelf-recent-main {
   flex: 1 1 auto;
   min-width: 0;
@@ -11843,9 +12713,7 @@ code {
   flex-direction: column;
   gap: var(--space-1);
   padding: 7px 9px;
-  border-radius: var(--radius-lg);
-  background: var(--cap-card-face);
-  box-shadow: var(--cap-card-shadow);
+  --cap-card-radius: var(--radius-lg);
   color: var(--status-success);
 }
 .cap-drop-result.is-warn { color: var(--status-waiting); }
@@ -12057,8 +12925,8 @@ code {
   min-width: 0;
   margin: 0;
   padding: var(--space-1-5) 7px var(--space-1-5) var(--space-2);
-  border-radius: var(--radius-md);
-  background: var(--cap-card-face);
+  --cap-card-radius: var(--radius-md);
+  /* 提示条自带语义描边（tone 决定颜色），只借用 `.cap-card` 的卡面 */
   box-shadow: inset 0 0 0 1px var(--cap-divider);
   color: var(--cap-text-2);
   font-size: var(--font-size-10);
@@ -12301,8 +13169,9 @@ code {
 .cap-capture-detail .cap-detail-desc { max-height: 112px; }
 
 /* ── 规划中心面板 ─────────────────────────────────────────────
-   胶囊里的轻量视图：项目行 / 功能行复用 cap-item 玻璃卡，详情复用
-   cap-task-detail；这里只补按钮复位、元信息排版与步骤勾选行。 */
+   胶囊里的轻量视图：项目行与功能卡都是「一格一实体」，统一走 Card 级表面
+   （`.cap-card`，见上方 §2.1）；详情复用 cap-task-detail；这里只补按钮复位、
+   卡内排版与步骤勾选行。两个来源的功能卡壳由 PlanningLite.FeatureCard 提供。 */
 .cap-plan-row {
   width: 100%;
   border: 0;
@@ -12313,11 +13182,48 @@ code {
 }
 .cap-plan-row:hover .cap-item-title { color: var(--accent); }
 .cap-plan-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.cap-plan-project { align-items: center; gap: var(--space-2); }
+/* 项目行不再挂 `.cap-item`（透明底 + 发丝线在样式表里更靠后，会把 `.cap-card`
+   的卡面盖掉）：卡内布局与内边距在这里自带，与 `.cap-item` 同一档 44px 行高。 */
+.cap-plan-project {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--cap-row-h);
+  padding: var(--space-2) var(--space-2-5);
+}
+/* 当前选中的项目（aria-pressed=true 对应的视觉）：卡面 ring 换成强调色。 */
+.cap-plan-project.is-active {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent), var(--cap-card-shadow);
+}
 .cap-plan-project .cap-main { gap: var(--space-1); }
 .cap-plan-project .planning-meter { height: 5px; margin-top: 2px; }
 
-.cap-plan-feature { display: flex; flex-direction: column; gap: var(--space-1); }
+/* 功能卡壳（我的计划 / 内置路线图共用，见 PlanningLite.FeatureCard.tsx）。
+   扁平行的发丝线在这里没有落点：规划中心常只有一个功能，`:last-child` 又把
+   最后一条的发丝线去掉，整块会退化成「一行悬空文字」（用户反馈「卡片没有底色」）。 */
+.cap-plan-feature {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow: hidden;
+  transition: background 0.14s ease, box-shadow 0.14s ease;
+}
+/* 卡面已经给出表面与 ring：行内自身的发丝线、圆角与 hover 底色都交还给卡片，
+   避免一行出现两层描边或两种表面。 */
+.cap-plan-feature > .cap-plan-feature-head {
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.cap-plan-feature > .cap-plan-feature-head:hover { background: var(--cap-card-face-hover); }
+/* 展开详情原先是行内缩进块（左 12 / 右 2）：进了卡片改成左右等距留白 */
+.cap-plan-feature > .cap-plan-detail { margin: 0 var(--space-2) var(--space-1); }
+/* 列表容器是 `gap: 0`（为扁平行准备）：卡片相邻时要留出 Card 之间的缝，
+   否则两张卡的 ring 贴成一条线，看起来像一块被横切开的板。分组里的卡片由
+   `.cap-plan-section` 的 gap 负责，不会命中这条。 */
+.cap-list--rows > .cap-plan-feature + .cap-plan-feature,
+.cap-list--rows > .cap-plan-project + .cap-plan-project { margin-top: var(--space-1); }
 .cap-plan-feature-head { align-items: flex-start; }
 .cap-plan-line {
   display: flex;
@@ -12333,10 +13239,30 @@ code {
   gap: var(--space-1) 7px;
   min-width: 0;
 }
-.cap-plan-prio { height: 17px; padding: 0 var(--space-1-5); font-size: 10px; }
+.cap-plan-prio,
+.cap-plan-state { height: 17px; padding: 0 var(--space-1-5); font-size: 10px; }
 .cap-plan-detail { gap: var(--space-1-5); }
+/* 验收标准：与完整面板同口径按行拆分；多行时用紧凑清单，单行仍是一行「验收 · 文本」 */
+.cap-plan-accept {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+  font-size: var(--font-size-10-5);
+  line-height: 1.35;
+}
+.cap-plan-acceptance {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-25);
+  margin: 0;
+  padding-left: var(--space-3-5);
+  color: var(--cap-text-2);
+  overflow-wrap: anywhere;
+}
+.cap-plan-acceptance li::marker { color: var(--cap-text-3); }
 
-/* 内置路线图分组（只读目录）：组头是弱化小标题，不与功能卡片争层级 */
+/* 内置路线图分组（只读目录）：组头同样是分区标题，必须比功能主文更醒目 */
 .cap-plan-section { display: flex; flex-direction: column; gap: var(--space-1); }
 .cap-plan-section + .cap-plan-section { margin-top: 5px; }
 .cap-plan-section-head {
@@ -12347,15 +13273,16 @@ code {
   padding: 1px var(--space-1) 0;
 }
 .cap-plan-section-title {
-  font-size: var(--font-size-10-5);
-  font-weight: 650;
-  color: var(--cap-text-3);
-  letter-spacing: 0.02em;
+  font-size: var(--cap-font-group-title);
+  line-height: var(--line-height-group-title);
+  font-weight: var(--font-weight-group-title);
+  color: var(--cap-text-1);
+  letter-spacing: 0;
 }
 .cap-plan-section-count {
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--cap-text-3);
+  font-size: var(--cap-font-meta);
+  font-weight: 500;
+  color: var(--cap-text-2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -12641,9 +13568,7 @@ code {
   flex-direction: column;
   gap: 2px;
   padding: 7px 9px;
-  border-radius: var(--radius-lg);
-  background: var(--cap-card-face);
-  box-shadow: var(--cap-card-shadow);
+  --cap-card-radius: var(--radius-lg);
 }
 .cap-clip-file-name {
   font-size: var(--font-size-11-5);
@@ -12734,9 +13659,7 @@ code {
   gap: var(--space-2);
   margin-bottom: var(--space-2);
   padding: 9px var(--space-2-5);
-  border-radius: var(--radius-lg);
-  background: var(--cap-card-face);
-  box-shadow: var(--cap-card-shadow);
+  --cap-card-radius: var(--radius-lg);
 }
 .cap-confirm-text {
   margin: 0;
@@ -13252,15 +14175,11 @@ code {
   height: 26px;
   padding: 0 var(--space-2-5) 0 var(--space-1-5);
   border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--cap-card-face);
-  box-shadow: var(--cap-card-shadow);
+  --cap-card-radius: var(--radius-pill);
   color: var(--cap-text-1);
   font-size: var(--font-size-10-5);
   cursor: pointer;
 }
-.cap-recent-chip:hover { background: var(--cap-card-face-hover); }
-.cap-recent-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cap-recent-chip span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -13290,9 +14209,10 @@ code {
 }
 .cap-aux-head-icon { flex: 0 0 auto; color: var(--cap-text-3); }
 .cap-aux-title {
-  font-size: var(--cap-font-meta);
-  font-weight: 650;
-  line-height: 1.2;
+  font-size: var(--cap-font-group-title);
+  font-weight: var(--font-weight-group-title);
+  line-height: var(--line-height-group-title);
+  color: var(--cap-text-1);
 }
 .cap-aux-count {
   margin-left: auto;
@@ -13301,6 +14221,264 @@ code {
   font-variant-numeric: tabular-nums;
   color: var(--cap-text-3);
 }
+/* 网址分区子分组（与完整应用中心「网址」页同一份 browser_groups）：位于「网址」
+   类型标题之下，只做识别——语义色图标 + 分区名 + 计数；不套卡片（卡面留给网址
+   条目，禁止卡里再套同色卡面）。空分区在胶囊里不占位，由组件过滤。 */
+.cap-aux-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+.cap-aux-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+.cap-aux-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  width: 100%;
+  padding: 1px 2px 1px 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--cap-text-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cap-aux-group-head:hover,
+.cap-aux-group-head:hover .cap-aux-group-name { color: var(--accent); }
+.cap-aux-group-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-aux-group-chevron {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  margin-left: -2px;
+  color: var(--cap-text-3);
+}
+/* 网址区头的分区管理入口：与计数并排的极小幽灵图标按钮（不抢「+」添加应用） */
+.cap-aux-manage {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--cap-text-3);
+  cursor: pointer;
+}
+.cap-aux-manage:hover { background: var(--cap-iconbtn-face-hover); color: var(--cap-text-1); }
+.cap-aux-manage:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-aux-group-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-xs);
+  color: var(--icon-violet);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.cap-aux-group-icon.is-neutral { color: var(--icon-violet); }
+.cap-aux-group-icon.is-accent { color: var(--accent); }
+.cap-aux-group-icon.is-green { color: var(--color-success); }
+.cap-aux-group-icon.is-amber { color: var(--color-warning); }
+.cap-aux-group-icon.is-red { color: var(--color-error); }
+.cap-aux-group-icon.is-blue { color: var(--color-info); }
+.cap-aux-group-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--cap-font-group-title);
+  font-weight: var(--font-weight-group-title);
+  line-height: var(--line-height-group-title);
+  color: var(--cap-text-1);
+}
+.cap-aux-group-count {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: var(--cap-font-num);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--cap-text-3);
+}
+/* 网址分区管理视图（面板内联二级页，不开弹窗）：新建行 + 分区行 + 行内编辑器。
+   行用 .cap-card 的卡面层级（--cap-card-radius 调成控件圆角），编辑区不另铺底色。 */
+.cap-app-groups { gap: var(--space-2); }
+.cap-gm-create { display: flex; align-items: center; gap: var(--space-1-5); min-width: 0; }
+.cap-gm-create .cap-gm-field,
+.cap-gm-editor .cap-gm-field { flex: 1 1 auto; width: auto; min-width: 0; }
+.cap-gm-create-btn { flex: 0 0 auto; }
+.cap-gm-list { display: flex; flex-direction: column; gap: var(--space-1-5); min-width: 0; }
+.cap-gm-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  padding: 5px var(--space-1-5);
+  --cap-card-radius: var(--cap-radius-control);
+}
+.cap-gm-row.is-editing {
+  flex-direction: column;
+  align-items: stretch;
+  padding: var(--space-2);
+}
+.cap-gm-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--cap-font-meta);
+  font-weight: 600;
+  color: var(--cap-text-1);
+}
+.cap-gm-count {
+  flex: 0 0 auto;
+  font-size: var(--cap-font-num);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--cap-text-3);
+}
+.cap-gm-actions { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 2px; }
+.cap-gm-act {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--cap-text-3);
+  cursor: pointer;
+}
+.cap-gm-act:hover:not(:disabled) { background: var(--cap-iconbtn-face-hover); color: var(--cap-text-1); }
+.cap-gm-act-danger:hover:not(:disabled) { color: var(--color-error); }
+.cap-gm-act:disabled { opacity: 0.35; cursor: default; }
+.cap-gm-act:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-gm-editor { display: flex; flex-direction: column; gap: var(--space-1-5); min-width: 0; }
+.cap-gm-color-row,
+.cap-gm-icon-grid { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.cap-gm-color {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.cap-gm-color.is-active { border-color: var(--accent); }
+.cap-gm-color:focus-visible,
+.cap-gm-icon-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-gm-color-dot { width: 12px; height: 12px; border-radius: 50%; }
+.cap-gm-color-dot.is-neutral { background: var(--text-secondary); }
+.cap-gm-color-dot.is-accent { background: var(--accent); }
+.cap-gm-color-dot.is-green { background: var(--color-success); }
+.cap-gm-color-dot.is-amber { background: var(--color-warning); }
+.cap-gm-color-dot.is-red { background: var(--color-error); }
+.cap-gm-color-dot.is-blue { background: var(--color-info); }
+.cap-gm-icon-choice {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--cap-text-2);
+  cursor: pointer;
+}
+.cap-gm-icon-choice:hover { background: var(--cap-iconbtn-face-hover); }
+.cap-gm-icon-choice.is-active {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 46%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.cap-gm-editor-actions { display: flex; justify-content: flex-end; gap: var(--space-1-5); }
+.cap-gm-error { margin: 0; font-size: var(--cap-font-meta); color: var(--color-error); }
+.cap-gm-empty {
+  margin: 0;
+  padding: var(--space-3) var(--space-2);
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+  text-align: center;
+}
+.cap-gm-empty-title { margin: 0 0 var(--space-1); color: var(--cap-text-2); font-weight: 600; }
+.cap-gm-empty-hint { margin: 0; line-height: 1.45; }
+/* 胶囊应用面板 · 搜索无已配置匹配时的本机扫描区：状态条（进度/失败/不完整）
+   + 扫描结果行（应用图标 + 名称 + 添加/恢复显示）。行复用 .cap-card 卡面层级。 */
+.cap-scan { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.cap-scan-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5);
+  border-radius: var(--cap-radius-control);
+  background: var(--cap-chip-face);
+  box-shadow: inset 0 0 0 1px var(--cap-hairline);
+  color: var(--cap-text-2);
+  font-size: var(--cap-font-meta);
+  line-height: 1.35;
+}
+.cap-scan-status.is-error {
+  color: var(--color-error);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-error) 34%, transparent);
+}
+.cap-scan-status-text { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+.cap-scan-progress {
+  flex: 1 0 100%;
+  font-size: var(--cap-font-num);
+  color: var(--cap-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.cap-scan-result { display: flex; flex-direction: column; gap: var(--space-1-5); min-width: 0; }
+.cap-scan-result-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  color: var(--cap-text-2);
+}
+.cap-scan-count { font-size: var(--cap-font-meta); font-weight: 600; }
+.cap-scan-advanced { margin-left: auto; flex: 0 0 auto; font-size: var(--cap-font-num); }
+.cap-scan-list { display: flex; flex-direction: column; gap: var(--space-1-5); min-width: 0; }
+.cap-scan-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  padding: 5px var(--space-1-5);
+  --cap-card-radius: var(--cap-radius-control);
+}
+.cap-scan-row .app-icon { flex: 0 0 auto; }
+.cap-scan-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--cap-font-meta);
+  font-weight: 600;
+  color: var(--cap-text-1);
+}
+.cap-scan-added { flex: 0 0 auto; font-size: var(--cap-font-num); color: var(--cap-text-3); }
 .cap-aux-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -13314,18 +14492,31 @@ code {
   height: var(--cap-control-h-sm);
   padding: 0 var(--space-2) 0 var(--space-1);
   border: 0;
-  border-radius: var(--cap-radius-control);
-  background: var(--cap-card-face);
-  box-shadow: var(--cap-card-shadow);
+  --cap-card-radius: var(--cap-radius-control);
   color: var(--cap-text-1);
   font-size: var(--cap-font-meta);
   font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
-.cap-aux-chip:hover { background: var(--cap-card-face-hover); }
-.cap-aux-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cap-aux-chip:disabled { opacity: 0.6; cursor: default; }
+/* 磁贴形态（2026-12-18 选型 10：A 圆角方形默认 / B 圆形描边 / C 玻璃发光）
+   B 用于网站 favicon 这类圆形条目，C 用于悬浮 dock 上的大图标。 */
+.cap-aux-chip.is-round {
+  --cap-card-radius: var(--radius-pill);
+}
+.cap-aux-chip.is-round .cap-aux-icon {
+  border-radius: 50%;
+}
+.cap-aux-chip.is-glass {
+  background: color-mix(in srgb, var(--cap-chip-face) 58%, transparent);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
+  backdrop-filter: blur(10px) saturate(1.15);
+}
+.cap-aux-chip.is-glass:hover {
+  background: color-mix(in srgb, var(--cap-chip-face) 76%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
 .cap-aux-icon {
   flex: 0 0 auto;
   display: grid;
@@ -13340,6 +14531,13 @@ code {
   color: hsl(var(--aux-hue, 250) 72% 74%);
   background: hsl(var(--aux-hue, 250) 65% 60% / 0.2);
 }
+/* 网址条目：站点真实 favicon 直接对在卡面上，不再垫色相底衬——垫了就变成
+   「一块彩色方块 + 里面一个 favicon」，与站点自己的配色打架。加载态由
+   `WebsiteFavicon` 画地球骨架、失败回退首字母头像，两者都自带形状。 */
+.cap-aux-icon.is-site {
+  background: transparent;
+}
+:root[data-theme="dark"] .cap-aux-icon.is-site { background: transparent; }
 .cap-aux-chip .cap-recent-name {
   flex: 1 1 auto;
   min-width: 0;
@@ -13587,14 +14785,109 @@ code {
 }
 
 
-/* ── 胶囊 · 任务：7 段滚动计数/解析预览/快速提醒（2026-12-15）────── */
-.cap-task-seg-wrap { flex: 0 0 auto; min-width: 0; }
+/* ── 胶囊 · 任务：8 段横向滚动分段（计数徽标/渐隐收边）/解析预览/快速提醒 ────── */
+.cap-task-seg-wrap, .cap-gs-cats { position: relative; flex: 0 0 auto; min-width: 0; }
+/* 渐隐遮罩会把容器自身的 box-shadow 描边一起淡掉，这一层浮在上面把外框描边补完整
+   （高度钉成 --cap-control-h，与 .cap-seg 的盒子一致，不受其 margin-bottom 影响）。 */
+.cap-task-seg-wrap::after, .cap-gs-cats::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--cap-control-h);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0 0 1px var(--cap-field-border);
+  pointer-events: none;
+}
 .cap-seg--scroll {
   overflow-x: auto;
   scrollbar-width: none;
   justify-content: flex-start;
 }
 .cap-seg--scroll::-webkit-scrollbar { display: none; }
+/* 分段条细滚动条（2026-12-18，用户反馈「这里筛选少了横向滚动」）：原生滚动条按
+   契约隐藏后，窄面板里只靠渐隐看不出「还能横滚、现在在哪」。这条 4px 轨道 + 滑块
+   画在分段盒（32px）下方既有的 8px 底距带里，不占布局高度、不改控件高度；
+   滑块宽/位由 SegScrollRail 按 clientWidth/scrollWidth/scrollLeft 写入，
+   可按住拖动、点轨道把滑块中心跳过去；无横向溢出时整条隐藏且不可点。 */
+.cap-seg-rail {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: var(--cap-control-h);
+  height: var(--space-2);
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  transition: opacity 0.14s ease;
+}
+.cap-seg-rail[data-visible="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+.cap-seg-rail::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 4px;
+  transform: translateY(-50%);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--cap-text-3) 18%, transparent);
+}
+.cap-seg-rail-thumb {
+  position: relative;
+  display: block;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--cap-text-3) 62%, transparent);
+  cursor: grab;
+  transition: background 0.14s ease;
+  will-change: transform;
+}
+/* 视觉 4px，可抓范围上下各扩 2px（共 8px，刚好占满 8px 底距带，不抢下方搜索框的点击） */
+.cap-seg-rail-thumb::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -2px;
+  bottom: -2px;
+}
+.cap-seg-rail:hover .cap-seg-rail-thumb,
+.cap-seg-rail.is-dragging .cap-seg-rail-thumb {
+  background: color-mix(in srgb, var(--cap-text-3) 90%, transparent);
+}
+.cap-seg-rail.is-dragging { cursor: grabbing; }
+/* 8 段在默认 312px 面板里装不下（约 417px）：可滚的那一侧用渐隐收边，
+   data-fade-* 由 TasksLite / CapsuleSearchLite 按 scrollLeft 实时写入。mask 作用在滚动容器整体上，
+   底色与药丸一起渐隐——深浅主题都不用另配遮罩色；滚到头的一侧即撤掉渐隐，
+   选中药丸留出 30px 边距（> 26px 渐隐带），不会被淡掉半截。 */
+.cap-task-seg-wrap[data-fade-right] .cap-seg--scroll,
+.cap-gs-cats[data-fade-right] .cap-seg--scroll {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent);
+}
+.cap-task-seg-wrap[data-fade-left] .cap-seg--scroll,
+.cap-gs-cats[data-fade-left] .cap-seg--scroll {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 26px);
+  mask-image: linear-gradient(to right, transparent, #000 26px);
+}
+.cap-task-seg-wrap[data-fade-left][data-fade-right] .cap-seg--scroll,
+.cap-gs-cats[data-fade-left][data-fade-right] .cap-seg--scroll {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 26px,
+    #000 calc(100% - 26px),
+    transparent
+  );
+  mask-image: linear-gradient(to right, transparent, #000 26px, #000 calc(100% - 26px), transparent);
+}
 .cap-seg--scroll .cap-seg-btn {
   flex: 0 0 auto;
   display: inline-flex;
@@ -13734,7 +15027,18 @@ code {
    不再用「透明行 + 底部发丝线」——浅色面板上那样和背景分不开。 */
 .cap-list.cap-fs-list {
   gap: var(--space-1-5);
-  padding: 2px 4px 4px;
+  /* 卡片描边是外扩 1px ring + 轻影：列表必须给描边留出绘制空间，否则
+     overflow-x:hidden 会把左右描边与圆角裁平。做法：列表向两侧各探出
+     2px（右侧再多 4px 给细滚动条），用等量 padding 把卡片收回
+     --cap-pad-inline 这条竖直线——卡片外框仍与标题/底栏齐平，
+     ring 画在 padding 区不被裁，滚动条槽在卡片右边线之外。 */
+  --cap-fs-edge-pad: 2px;
+  --cap-fs-scrollbar-w: 4px;
+  margin-inline: calc(var(--cap-fs-edge-pad) * -1)
+    calc((var(--cap-fs-edge-pad) + var(--cap-fs-scrollbar-w)) * -1);
+  padding: var(--cap-fs-edge-pad) var(--cap-fs-edge-pad) var(--space-1);
+  /* 只留 4px 细滚动条的槽（与 ::-webkit-scrollbar 同宽）：出现/消失都不移动卡片右边线 */
+  scrollbar-gutter: stable;
   mask-image: none;
 }
 .cap-fs-item {
@@ -13746,6 +15050,10 @@ code {
   transition: background 0.12s ease, box-shadow 0.12s ease;
 }
 .cap-fs-item:hover { background: var(--cap-fs-card-hover); }
+.cap-fs-item[draggable="true"] { cursor: grab; }
+.cap-fs-item.is-dragging { opacity: 0.55; }
+.cap-fs-chip.is-dragging,
+.cap-fs-chip-unit.is-dragging { opacity: 0.55; }
 .cap-fs-item.is-open {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent), var(--cap-fs-card-shadow);
 }
@@ -13761,7 +15069,16 @@ code {
 .cap-fs-entry .cap-file-name { font-weight: 600; color: var(--cap-text-1); }
 .cap-fs-entry .cap-file-path { color: var(--cap-text-2); }
 .cap-fs-sub { color: var(--cap-text-2); }
-.cap-fs-list .cap-file-section { color: var(--cap-text-2); font-weight: 600; }
+.cap-fs-list .cap-file-section {
+  /* 首页分组小标题（「最近」等）：比条目主文（13px）大一号；左侧不缩进，
+     文字起点与 .cap-fs-item 卡片左边界同一竖线；右侧保留原有 12px 内衬。 */
+  padding: 0 var(--space-3) 0 0;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-card-title);
+  font-weight: var(--font-weight-semibold);
+  color: var(--cap-text-1);
+}
+.cap-fs-list > .cap-file-section { margin: var(--space-2) 0 var(--space-1); }
 .cap-fs-foot .cap-foot-note { color: var(--cap-text-2); }
 .cap-fs-main {
   flex: 1 1 auto;
@@ -13829,6 +15146,8 @@ code {
 .cap-fs-more:disabled { opacity: 0.5; cursor: default; }
 .cap-fs-more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cap-fs-pinned { color: var(--accent); }
+/* 首页头部「新增目录」带文字按钮：沿用 .cap-mini 胶囊底，不换行、不参与拖拽热区。 */
+.cap-fs-adddir { white-space: nowrap; align-self: center; }
 
 /* 行下内联操作条（复制路径 / 复制文件名 / 在终端中打开 / 属性）：
    挂在当前卡片内、等宽 2 列；不新增浮层菜单，也不把 4 个动作挤进 340px 行尾。 */
@@ -13836,16 +15155,49 @@ code {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-1);
-  padding: var(--space-1) var(--space-2) var(--space-2);
+  /* 横向缩进与同卡片的 .cap-file-row（var(--space-3)）一致；纵向上下对称，
+     避免只有底部多出 var(--space-2) 时按钮视觉偏上。 */
+  padding: var(--space-2) var(--space-3);
   box-shadow: inset 0 1px 0 var(--cap-hairline);
   background: color-mix(in srgb, var(--accent) 5%, transparent);
 }
 .cap-fs-actions .cap-mini {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  gap: var(--space-1);
   min-width: 0;
   height: var(--cap-control-h-sm);
   padding: 0 var(--space-1-5);
+  line-height: 1.2;
+  text-align: center;
   white-space: nowrap;
+}
+
+/* 行内新建文件夹 / 重命名：输入直接占条目行，不弹窗；错误就地显示在输入行下方 */
+.cap-fs-name-edit { cursor: default; }
+.cap-fs-name-edit-item { cursor: default; }
+.cap-fs-name-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--cap-control-h-sm);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--cap-chip-face);
+  box-shadow: 0 0 0 1px var(--accent);
+  color: var(--cap-text-1);
+  font: inherit;
+  font-size: var(--cap-font-meta);
+}
+.cap-fs-name-input:focus { outline: none; }
+.cap-fs-name-input:disabled { opacity: 0.6; }
+.cap-fs-name-input::placeholder { color: var(--cap-text-2); }
+.cap-fs-name-error {
+  margin: 0;
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  font-size: var(--cap-font-meta);
+  color: var(--status-error);
 }
 
 /* 外部文件拖入：悬停落点高亮（当前目录 = 列表内描边；子文件夹行 = 卡片强调描边） */
@@ -14004,7 +15356,8 @@ code {
 }
 
 /* 首页快速访问：桌面 / 下载 / 文档 / 图片（系统目录，读不到自动隐藏）
-   横向滚动容器会裁掉 1px 外描边：留 2px 内衬并用负外边距抵消，保证 chip 轮廓完整。 */
+   横向滚动容器会裁掉 1px 外描边：保留 2px 内衬护 chip 轮廓；不再用两侧负外边距
+   找平——胶囊行外边线直接与面板内容边（--cap-pad-inline）齐平。 */
 .cap-fs-quick {
   flex: 0 0 auto;
   display: flex;
@@ -14012,7 +15365,8 @@ code {
   gap: var(--space-1-5);
   min-width: 0;
   padding: 2px;
-  margin: -2px -2px calc(var(--space-2) - 2px);
+  /* 仅顶部 -2px 抵消内衬、保持竖直节奏；横向负外边距已删除 */
+  margin: calc(0px - var(--space-0-5)) 0 calc(var(--space-2) - var(--space-0-5));
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -14040,6 +15394,227 @@ code {
   color: var(--accent);
 }
 .cap-fs-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* 首页目录 chips：与系统目录同一行（放不下横向滚动）；每个 chip 后带更多操作按钮，
+   展开的内联操作面板挂在行下方，不弹全局浮层（胶囊窗口有 Win32 区域裁剪）。 */
+.cap-fs-quick-area {
+  flex: 0 0 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.cap-fs-quick.has-actions { margin-bottom: var(--space-1); }
+.cap-fs-quick.is-drop-over {
+  border-radius: var(--cap-radius-control);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 58%, transparent);
+}
+.cap-fs-chip-unit {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+.cap-fs-chip--home[draggable="true"] { cursor: grab; }
+.cap-fs-chip--home .cap-fs-chip-icon { color: var(--accent); }
+.cap-fs-chip-label {
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-fs-chip-more.cap-mini {
+  flex: 0 0 auto;
+  background: transparent;
+  box-shadow: none;
+  color: var(--cap-text-2);
+}
+.cap-fs-chip-more.cap-mini:hover:not(:disabled),
+.cap-fs-chip-more.cap-mini.is-open {
+  background: var(--cap-accent-soft);
+  color: var(--accent);
+}
+.cap-fs-quick-actions {
+  /* 锚点 chip 居中 + 面板内容宽度内 clamp：left 由 JS 写入自定义属性；
+     宽度按内容 max-content，放不下时由 max-width:100% 收敛并允许按钮文字换行。 */
+  width: max-content;
+  max-width: 100%;
+  margin-left: var(--cap-fs-quick-actions-left, 0px);
+  margin-bottom: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--cap-radius-control);
+  box-shadow: 0 0 0 1px var(--cap-fs-card-ring);
+}
+.cap-fs-quick-actions .cap-mini {
+  height: auto;
+  min-height: var(--cap-control-h-sm);
+  padding: var(--space-1) var(--space-2);
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cap-fs-actions-label {
+  grid-column: 1 / -1;
+  font-size: var(--cap-font-meta);
+  font-weight: 600;
+  color: var(--cap-text-2);
+}
+/* 自定义目录分区：标题脱离普通分组小标题层级，用正文档字号 + 加粗主文字色；
+   折叠箭头/计数/更多仍保持次要色。区块同时是内部目录拖拽的 drop 区（含标题与卡片）。 */
+.cap-fs-section-drop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+  border-radius: var(--cap-radius-control);
+  transition: background 0.12s ease, box-shadow 0.12s ease;
+}
+.cap-fs-section-drop.is-drop-over {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 58%, transparent);
+}
+.cap-fs-section-drop.is-drop-over > .cap-fs-section-head .cap-fs-section-name {
+  color: var(--accent);
+}
+.cap-file-section.cap-fs-section-head {
+  margin: var(--space-2) 0 var(--space-1);
+  /* 仅去掉左内衬：名称文字与卡片左边界同一竖线；右侧计数/⋮ 保留原 12px 内衬不移动。 */
+  padding: 0 var(--space-3) 0 0;
+  font-size: var(--cap-font-group-title);
+  line-height: var(--line-height-group-title);
+  font-weight: var(--font-weight-group-title);
+  color: var(--cap-text-1);
+  letter-spacing: 0;
+}
+.cap-fs-list .cap-file-section.cap-fs-section-head {
+  /* 文件首页自定义分区头在 Group title 基础上再升一档（15px/700），
+     高于普通分组标题（14px/600）与条目主文（13px/600）。 */
+  padding: 0 var(--space-3) 0 0;
+  font-size: var(--font-size-card-title);
+  line-height: var(--line-height-card-title);
+  font-weight: var(--font-weight-group-title);
+  color: var(--cap-text-1);
+}
+.cap-fs-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.cap-fs-section-toggle {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0-5) 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cap-fs-section-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+.cap-fs-section-toggle:hover .cap-fs-section-name { color: var(--accent); }
+.cap-fs-section-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-fs-section-chevron {
+  flex: 0 0 auto;
+  color: var(--cap-text-2);
+  transition: transform 0.12s ease;
+}
+.cap-fs-section-chevron.is-open { transform: rotate(90deg); }
+.cap-fs-section-count {
+  flex: 0 0 auto;
+  color: var(--cap-text-2);
+  font-size: var(--cap-font-meta);
+  font-weight: 400;
+}
+.cap-fs-section-more.cap-mini {
+  flex: 0 0 auto;
+  background: transparent;
+  box-shadow: none;
+  color: var(--cap-text-2);
+}
+.cap-fs-section-more.cap-mini:hover:not(:disabled),
+.cap-fs-section-more.cap-mini.is-open {
+  background: var(--cap-accent-soft);
+  color: var(--accent);
+}
+.cap-fs-section-actions {
+  margin-bottom: var(--space-1);
+  border-radius: var(--cap-radius-control);
+  box-shadow: 0 0 0 1px var(--cap-fs-card-ring);
+}
+.cap-fs-section-move {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
+  box-shadow: inset 0 1px 0 var(--cap-hairline);
+}
+.cap-fs-danger { color: var(--status-error); }
+.cap-fs-add-section {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--cap-control-h-sm);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  box-shadow: 0 0 0 1px var(--cap-fs-card-ring);
+  color: var(--cap-text-2);
+  font: inherit;
+  font-size: var(--cap-font-meta);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.cap-fs-add-section:hover:not(:disabled) {
+  background: var(--cap-accent-soft);
+  color: var(--accent);
+}
+.cap-fs-add-section:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.cap-fs-add-section:disabled { opacity: 0.5; cursor: default; }
+.cap-fs-section-editor {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--cap-radius-control);
+  background: var(--cap-fs-card);
+  box-shadow: 0 0 0 1px var(--cap-fs-card-ring), var(--cap-fs-card-shadow);
+}
+.cap-fs-section-form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.cap-fs-section-form .cap-fs-name-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.cap-fs-section-editor .cap-fs-name-error { padding: 0; }
 
 /* 位置视图：卷容量条（可用/总量已写在副文，条只做视觉辅助） */
 .cap-fs-cap {
@@ -14111,7 +15686,865 @@ code {
 /* ── 胶囊 · 工作空间：项目摘要（2026-12-15）────────────────────── */
 .cap-ws-summary { direction: ltr; }
 
+/* ── 胶囊 · 工作空间：列表行与项目速览（2026-12-15 功能接入）──────
+   列表行 = 主按钮（进速览）+ 行尾 28px 开窗按钮；行本身复用全局 `.cap-card`
+   （卡面 / 圆角 / ring / hover 统一由 `.cap-card.is-interactive` 提供），
+   速览是内容区二级视图，只用卡片与段落，不引入绝对定位浮层（面板会被 Win32 区域裁切）。 */
+.cap-ws-item {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+/* 悬停保留卡面，只叠一层轻强调色：`.cap-card.is-interactive` 的 face-hover 在浅色下比
+   卡面更白，列表行会整块发亮；这里与速览记录卡片同口径，叠 --cap-row-hover。 */
+.cap-ws-item:hover {
+  background-image:
+    linear-gradient(var(--cap-row-hover), var(--cap-row-hover)),
+    var(--cap-card-face);
+}
+.cap-ws-item > .cap-ws-main {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  padding-right: var(--space-1);
+}
+/* 整行 hover 已由 `.cap-card.is-interactive` 铺满到行尾按钮，主按钮不再叠一层背景 */
+.cap-ws-item > .cap-ws-main:hover { background: transparent; }
+.cap-ws-item > .cap-mini { flex: 0 0 auto; margin-right: var(--space-2); }
+
+/* 摘要行：进度条 + 计数文案。不复用 `.cap-file-path` 的 rtl 长路径规则，
+   否则「任务 8/12」会被当成路径从尾部截断。 */
+.cap-ws-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  direction: ltr;
+}
+.cap-ws-meta-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-ws-bar {
+  flex: 0 0 44px;
+  margin-left: auto;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--cap-track);
+  overflow: hidden;
+}
+.cap-ws-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  transition: width 0.24s var(--ease-out, ease-out);
+}
+/* 行尾「开窗」：默认中性幽灵，hover/聚焦才亮起（与文件面板行尾动作同一口径），
+   否则 7 个项目就是 7 个强调色圆钮，列表主文反而被压下去。 */
+.cap-ws-trail.cap-mini {
+  flex: 0 0 auto;
+  background: transparent;
+  box-shadow: none;
+  color: var(--cap-text-2);
+}
+.cap-ws-trail.cap-mini:hover:not(:disabled) {
+  background: transparent;
+  color: var(--accent);
+}
+.cap-ws-item:hover > .cap-ws-trail:not(:disabled) { color: var(--accent); }
+
+/* 速览层：滚动区 + 顶部居中 toast 的共同容器（toast 不随内容滚动） */
+.cap-ws-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* 速览层：整块内容区滚动，卡片/分区之间 8px，与列表行节奏区分开 */
+.cap-ws-detail {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 var(--space-1) var(--space-1);
+  scrollbar-width: thin;
+  scrollbar-color: var(--cap-track) transparent;
+  /* 只淡出底沿：卡片滚到底栏前被硬切会像「内容丢了」 */
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 16px), transparent 100%);
+}
+.cap-ws-detail::-webkit-scrollbar { width: 4px; }
+.cap-ws-detail::-webkit-scrollbar-thumb {
+  background: var(--cap-track);
+  border-radius: var(--radius-pill);
+}
+.cap-ws-detail::-webkit-scrollbar-track { background: transparent; }
+.cap-ws-sub {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 进度卡：任务 / 事项两条进度（标签 + 6px 轨道 + 数值），下方计数标签行 */
+.cap-ws-card {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-2-5) var(--space-3);
+}
+.cap-ws-meter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.cap-ws-meter-label {
+  flex: 0 0 auto;
+  min-width: 24px;
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-2);
+}
+.cap-ws-meter .cap-ws-track { flex: 1 1 auto; min-width: 0; }
+.cap-ws-meter-value {
+  flex: 0 0 auto;
+  font-size: var(--cap-font-meta);
+  font-weight: 650;
+  color: var(--cap-text-1);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cap-ws-meter-sub {
+  margin: 0;
+  padding-left: var(--space-8);
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-ws-track {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--cap-track);
+  overflow: hidden;
+}
+.cap-ws-track > i {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  transition: width 0.24s var(--ease-out, ease-out);
+}
+.cap-ws-track.is-thin { height: 4px; }
+.cap-ws-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+/* 待验收是「要我做」的信号，用等待态色相与体量徽标区分于纯统计标签 */
+.cap-ws-pills .cap-tag.is-pending {
+  color: var(--status-waiting, var(--accent));
+  background: color-mix(in srgb, var(--status-waiting, var(--accent)) 16%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 分区（待我验收 / 阶段 / 动态）：标题 13px/700 主文字色，至少比下属卡片内容更显眼 */
+.cap-ws-section {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+.cap-ws-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-1);
+  font-size: var(--cap-font-group-title);
+  line-height: var(--line-height-group-title);
+  font-weight: var(--font-weight-group-title);
+  color: var(--cap-text-1);
+}
+.cap-ws-section-count {
+  font-size: var(--cap-font-meta);
+  font-weight: 500;
+  color: var(--cap-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.cap-ws-empty {
+  margin: 0;
+  padding: 0 var(--space-1);
+  font-size: var(--cap-font-meta);
+  line-height: 1.45;
+  color: var(--cap-text-3);
+}
+.cap-ws-accept {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5);
+}
+.cap-ws-accept-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+.cap-ws-accept-title {
+  font-size: var(--cap-font-body);
+  font-weight: 600;
+  color: var(--cap-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-ws-accept-meta {
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-ws-accept-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+/* 确认条落在交付物卡片内、横跨两列：不弹全局弹层（会被窗口区域裁掉）。
+   卡片里再叠同色卡面等于没有边界，这里改成内凹：chip 底 + 1px 发丝内描边。 */
+.cap-ws-accept > .cap-confirm {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
+  background: var(--cap-chip-face);
+  box-shadow: inset 0 0 0 1px var(--cap-hairline);
+}
+/* 交付证据：只露一行，完整内容在 title；验收时「有没有证据」必须一眼可见 */
+.cap-ws-evidence {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cap-ws-phase {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1-5) var(--space-2-5);
+  border-radius: var(--cap-radius-control);
+}
+.cap-ws-phase:hover { background: var(--cap-row-hover); }
+.cap-ws-phase-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.cap-ws-phase-name {
+  min-width: 0;
+  font-size: var(--cap-font-body);
+  font-weight: 500;
+  color: var(--cap-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-ws-phase-meta {
+  flex: 0 0 auto;
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.cap-ws-more {
+  margin: 0;
+  padding: 0 var(--space-1);
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+}
+
+.cap-ws-event {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1);
+}
+.cap-ws-event-dot {
+  flex: 0 0 auto;
+  width: 4px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--cap-text-3);
+}
+.cap-ws-event-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-ws-event-day {
+  flex: 0 0 auto;
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 速览：目标与说明卡（goal + description + 目标日）──
+   两行截断：长说明不把进度卡挤出首屏，完整内容在 title。 */
+.cap-ws-about {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-2-5) var(--space-3);
+}
+.cap-ws-goal {
+  margin: 0;
+  font-size: var(--cap-font-body);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--cap-text-1);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cap-ws-desc {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.45;
+  color: var(--cap-text-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cap-ws-target { margin-top: var(--space-0-5); }
+
+/* ── 速览：风险（后端派生列表，告警色只给图标与文字）── */
+.cap-ws-risks {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+}
+.cap-ws-risk {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--status-warning, var(--status-waiting));
+}
+.cap-ws-risk > svg { flex: 0 0 auto; margin-top: var(--space-0-5); }
+
+/* ── 速览：任务与事项清单（每条记录是一张卡片，记录之间留 6px 隔离）── */
+.cap-ws-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  /* `.cap-list` 顶/底各有 12px 渐隐遮罩；卡片有实体卡面，贴着遮罩会被洗亮，
+     用同高内边距让首/末张卡片避开遮罩带。 */
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+.cap-ws-list > .cap-card { --cap-card-radius: var(--cap-radius-control); }
+.cap-ws-task,
+.cap-ws-itemrow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 32px;
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--cap-radius-control);
+}
+.cap-ws-task:hover,
+.cap-ws-itemrow:hover,
+.cap-ws-issue:hover {
+  background-image:
+    linear-gradient(var(--cap-row-hover), var(--cap-row-hover)),
+    var(--cap-card-face);
+}
+.cap-ws-task-title,
+.cap-ws-item-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--cap-font-body);
+  font-weight: 500;
+  color: var(--cap-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-ws-task.is-done .cap-ws-task-title,
+.cap-ws-itemrow.is-done .cap-ws-item-title { color: var(--cap-text-3); }
+
+/* 任务完成勾选：复用公共 MotionCheck（果冻挤压），胶囊内用 18px 视觉圆、32px 命中区 */
+.cap-ws-task .ui-motion-check,
+.cap-ws-itemrow .ui-motion-check {
+  --mc-size: 18px;
+  --mc-border: var(--cap-field-border);
+  --mc-hover-ring: transparent;
+  --mc-focus-offset: -2px;
+  --mc-hit-inset: -7px;
+  --mc-checked-bg: var(--status-success);
+  --mc-check-color: var(--text-inverse);
+}
+
+.cap-ws-task-due {
+  flex: 0 0 auto;
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cap-ws-task-due.is-overdue { color: var(--status-error); }
+
+/* 优先级角标（仅 P0 / P1 与功能优先级出现）：10px 数字徽标档 */
+.cap-ws-pri {
+  flex: 0 0 auto;
+  height: 18px;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-pill);
+  background: var(--cap-accent-soft);
+  color: var(--accent);
+  font-size: var(--font-size-10);
+  font-weight: 650;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.cap-ws-pri.is-p0 {
+  color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+}
+
+/* 事项 / 目标 / 功能 / 交付物的状态词：必须有文字，色只做辅助 */
+.cap-ws-state {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-pill);
+  background: var(--cap-chip-face);
+  color: var(--cap-text-2);
+  font-size: var(--font-size-10);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cap-ws-state.is-active {
+  color: var(--accent);
+  background: var(--cap-accent-soft);
+}
+.cap-ws-state.is-done {
+  color: var(--status-success);
+  background: color-mix(in srgb, var(--status-success) 14%, transparent);
+}
+.cap-ws-state.is-blocked {
+  color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+}
+
+.cap-ws-stage {
+  flex: 0 1 auto;
+  max-width: 96px;
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-ws-row-meta {
+  flex: 0 0 auto;
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── 速览：分区头右侧「计数 + 新建」与需求 / Bug 类型徽标 ── */
+.cap-ws-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+.cap-ws-add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  height: 20px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--cap-accent-soft);
+  color: var(--accent);
+  font-size: var(--cap-font-meta);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.cap-ws-add:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.cap-ws-add:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-ws-kind {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-pill);
+  background: var(--cap-accent-soft);
+  color: var(--accent);
+  font-size: var(--font-size-10);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cap-ws-kind.is-bug {
+  color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+}
+.cap-ws-empty-line {
+  margin: 0;
+  padding: 0 var(--space-1);
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+}
+
+/* ── 速览：新建速录卡（需求 / Bug / 事项）── */
+.cap-ws-compose {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-3);
+}
+.cap-ws-compose .cap-seg { margin-bottom: 0; }
+.cap-ws-compose-title {
+  font-size: var(--cap-font-body);
+  font-weight: 650;
+  color: var(--cap-text-1);
+}
+.cap-ws-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.cap-ws-field-label {
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-2);
+}
+.cap-ws-pri-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+/* 优先级四选一：未选中保持中性，选中用强调色（不抄 .cap-mini 的常亮强调底） */
+.cap-ws-pri-chip {
+  height: var(--cap-control-h-sm);
+  padding: 0 var(--space-2-5);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--cap-chip-face);
+  box-shadow: inset 0 0 0 1px var(--cap-field-border);
+  color: var(--cap-text-2);
+  font-size: var(--cap-font-meta);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.cap-ws-pri-chip:hover:not(:disabled) {
+  color: var(--cap-text-1);
+  background: var(--cap-chip-face-hover);
+}
+.cap-ws-pri-chip[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--cap-accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 46%, transparent);
+  font-weight: 650;
+}
+.cap-ws-pri-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-ws-pri-chip:disabled { opacity: 0.5; cursor: default; }
+.cap-ws-compose-hint {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+}
+.cap-ws-compose-error {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--status-error);
+}
+.cap-ws-compose-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+/* 查重预览（开发工作空间的需求 / Bug 创建前） */
+.cap-ws-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+.cap-ws-preview-title {
+  margin: 0;
+  font-size: var(--cap-font-body);
+  font-weight: 600;
+  color: var(--cap-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-ws-preview-meta {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+}
+.cap-ws-preview-note {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--cap-text-2);
+}
+.cap-ws-candidates {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+.cap-ws-candidates > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--cap-radius-control);
+  background: var(--cap-chip-face);
+}
+.cap-ws-cand-title {
+  font-size: var(--cap-font-body);
+  font-weight: 500;
+  color: var(--cap-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 速览：开发项目需求 / Bug 行内操作（按钮 + 就地输入 / 回归证据选择）── */
+.cap-ws-issue {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-1-5) var(--space-2);
+}
+/* 需求 / Bug 行本身在卡片内，不再重复内边距与 hover 叠色 */
+.cap-ws-issue > .cap-ws-itemrow {
+  min-height: 0;
+  padding: 0;
+}
+.cap-ws-issue > .cap-ws-itemrow:hover { background-image: none; }
+.cap-ws-act {
+  flex: 0 0 auto;
+  height: 20px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--cap-accent-soft);
+  color: var(--accent);
+  font-size: var(--cap-font-meta);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.cap-ws-act:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.cap-ws-act:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-ws-act:disabled { opacity: 0.5; cursor: default; }
+.cap-ws-issue-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+  padding: 0;
+}
+.cap-ws-evidence-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 108px;
+  overflow-y: auto;
+  padding: 0 var(--space-1);
+}
+.cap-ws-ev {
+  width: 100%;
+  min-width: 0;
+  height: var(--cap-control-h-sm);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--cap-radius-control);
+  background: var(--cap-chip-face);
+  box-shadow: inset 0 0 0 1px var(--cap-field-border);
+  color: var(--cap-text-1);
+  font-size: var(--cap-font-meta);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cap-ws-ev[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--cap-accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 46%, transparent);
+  font-weight: 600;
+}
+.cap-ws-ev:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-ws-ev:disabled { opacity: 0.5; cursor: default; }
+.cap-ws-issue > .cap-ws-compose-error { padding: 0; }
+
+/* 速览 toast：浮在内容区正上方居中（不随滚动移动），2.4s 自动收起（逻辑在 Detail.tsx） */
+.cap-ws-body > .cap-ws-toast {
+  position: absolute;
+  top: var(--space-2);
+  left: 50%;
+  z-index: var(--z-sticky);
+  transform: translateX(-50%);
+  max-width: calc(100% - var(--space-4));
+  margin: 0;
+  padding: var(--space-1-5) var(--space-2-5);
+  border-radius: var(--radius-pill);
+  background: var(--cap-seg-active);
+  box-shadow: 0 0 0 1px var(--cap-field-border), var(--cap-card-shadow);
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--cap-text-1);
+  text-align: center;
+  pointer-events: none;
+  animation: cap-ws-toast-in 0.16s var(--ease-out, ease-out);
+}
+@keyframes cap-ws-toast-in {
+  from { opacity: 0; transform: translate(-50%, -4px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cap-ws-body > .cap-ws-toast { animation: none; }
+}
+
+/* 面板窄到 ≤300 时：摘要行只留文字、事项阶段让位给标题 */
+@container cap-panel (max-width: 300px) {
+  .cap-ws-meta .cap-ws-bar { display: none; }
+  .cap-ws-item > .cap-mini { margin-right: var(--space-1); }
+  .cap-ws-stage { display: none; }
+}
+/* 项目名可能很长：速览标题单行省略，不在 280px 档折成两行把内容顶下去 */
+.capsule-panel[data-panel="workspace"] .cap-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 } /* @layer base（2474 处重新开启，覆盖到胶囊面板段落结束） */
+
+/* 速录卡文本域：公共组件层的通用 textarea 默认样式（白底/直角/聚焦环）晚于
+   @layer base 生效，会盖掉胶囊里“与 .cap-input 同款”的写法；这里按胶囊字段外观
+   在层外覆盖，保持单层轮廓，不出现「框里套框」。输入框用 `.input-embedded` 走同一约定。 */
+.cap-ws-textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-1-5) var(--space-2-5);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--cap-chip-face);
+  box-shadow: 0 0 0 1px var(--cap-field-border);
+  color: var(--cap-text-1);
+  font-family: inherit;
+  font-size: var(--input-font-size);
+  line-height: var(--input-line-height);
+  resize: none;
+  outline: none;
+  transition: box-shadow 0.12s ease, background 0.12s ease;
+}
+.cap-ws-textarea::placeholder { color: var(--cap-text-3); opacity: 1; }
+.cap-ws-textarea:hover:not(:disabled) {
+  background: var(--cap-chip-face-hover);
+  border-color: transparent;
+}
+.cap-ws-textarea:focus {
+  background: var(--cap-chip-face-hover);
+  border-color: transparent;
+  box-shadow:
+    0 0 0 1.5px var(--accent),
+    0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.cap-ws-textarea:disabled {
+  opacity: 0.55;
+  cursor: default;
+  background: var(--cap-chip-face);
+  border-color: transparent;
+  box-shadow: 0 0 0 1px var(--cap-field-border);
+  color: var(--cap-text-1);
+}
+
+/* 胶囊手机互传 · 监听端口：复用 `.cap-input` 的胶囊字段配方（同 token：30px 高
+   `--input-height-sm`、`--radius-md`、`--cap-chip-face` 底 + 1px `--cap-field-border`
+   描边、focus-within 强调色描边 + 4px 14% 外扩、13px `--input-font-size`），只把内容
+   换成数字输入框。公共控件层（@layer ui）的 `.ui-number` 白底 + 投影晚于 `@layer base`
+   生效，会盖掉基础层里的同款写法，所以这条覆盖必须写在层外。 */
+.cap-mobile-fact .ui-number.cap-mobile-port {
+  flex: 0 0 auto;
+  /* 卡内连接信息行的行内小字段：20px 高——只比左侧 11px 标签文字（行高 17）高一点点，
+     上下居中、数字水平居中（tabular-nums + text-align center），左右/上下留白对称；
+     底色/描边/焦点外扩仍沿用 `.cap-input` 的配方 */
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--cap-chip-face);
+  box-shadow: 0 0 0 1px var(--cap-field-border);
+  transition: box-shadow 0.12s ease, background 0.12s ease;
+}
+.cap-mobile-fact .ui-number.cap-mobile-port:hover { background: var(--cap-chip-face-hover); }
+.cap-mobile-fact .ui-number.cap-mobile-port:focus-within {
+  background: var(--cap-chip-face-hover);
+  box-shadow:
+    0 0 0 1.5px var(--accent),
+    0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.cap-mobile-fact .ui-number.cap-mobile-port .ui-number-input {
+  width: 46px;
+  height: 20px;
+  padding: 0;
+  font-size: var(--cap-font-body);
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--cap-text-1);
+}
 
 /* ═══ 规划中（FeatureRoadmapPanel，v0.7）═══
    统一功能规划目录的展示层：只使用语义 Token，不做硬编码颜色；

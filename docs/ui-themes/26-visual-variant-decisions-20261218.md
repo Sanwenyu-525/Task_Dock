@@ -244,3 +244,7 @@
 验证：`Toast`（新增 1 例覆盖 `placement` 默认与 `corner`）9 例、`capsuleUiSpec` 9 例通过；静态夹具 `.tmp/batch3-harness.html` 明暗两套截图核对顶部滑入、成功胶囊、右下浮卡、进度三形态与确认条。
 
 遗留：14 的两个变体与 11 的胶囊侧规则在 `src/styles.css`，随该共享文件暂未提交；13 的箭头未做。
+
+### 2026-12-18 · 共享文件 `src/styles.css` 的提交（用户授权）
+
+用户明确授权将 `src/styles.css` 的整份工作区改动单独提交。该提交同时包含本任务（批次 1–3）的胶囊侧规则与其它任务此前未提交的约 8000 行改动，按用户要求一并落库，提交信息中已注明来源。本任务在 `styles.css` 内的部分：`.cap-iconbtn` 四形态（`is-raised` / `is-outlined` / `is-flood`）、`.cap-tag` / `.cap-badge` 描边胶囊、`.cap-card` 三形态（`is-flat` / `is-glass` / `is-gradient`）、`.cap-item.is-card`、`.cap-aux-chip.is-round` / `.is-glass`、`.cap-progress.is-stepped` / `.is-sweep`。
