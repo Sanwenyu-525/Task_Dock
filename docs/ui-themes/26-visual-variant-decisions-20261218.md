@@ -260,3 +260,20 @@
 验证：`PanelKit`（新增 1 例：滑层 `aria-hidden`、三项按钮、选中切换后几何变量写入）、`SegScrollRail`、`TasksLite`、`WorkspaceLite.compose`、`capsuleUiSpec`、`styles-capsule-selection`、`styles-entry-contract`、`styles-focus-and-accent` 共 73 例通过；静态夹具 `.tmp/batch4-harness.html`（带 `.capsule-dock` Token 作用域）明暗两套截图核对滑层三态（选中在首、选中在次、未就位兜底）与卡片上浮、主按钮扫光。
 
 提交边界：`src/styles.css`、`src/styles-components.css`、`TasksLite.QuickAddPreview.tsx`、`TasksLite.ReminderPanel.tsx` 只含本任务改动，已提交；`PanelKit.tsx` / `PanelKit.test.tsx` 同时含其它任务未提交的全局搜索入口与返回按钮改动、`WorkspaceLite.DetailCompose.tsx` 仍是其它任务未跟踪的新文件，这三处保留在工作区未提交（功能在本地工作区已生效，提交后 CSS 无滑层元素时自动走旧选中底色兜底）。
+
+## 7. 补充：P0 下拉选择四案（全部并入组件库）
+
+用户在四案选择页 `output/select-component-options.html` 后决定「都加到组件库」，四案全部成为真实组件外观变体，不再二选一：
+
+| 方案 | 落点 | 触发方式 |
+|---|---|---|
+| A 经典同宽 | 保持默认外观（无额外类） | `Select` 默认 `appearance="classic"` |
+| B 浮岛胶囊 | `.ui-select-trigger.appearance-island` + `.ui-select-popover.appearance-island`（柔底双行触发器、图标磁贴、圆形勾选徽章） | `Select appearance="island"` |
+| C 搜索分组 | `.ui-combobox.appearance-command` + `.ui-combobox-popover.appearance-command`（按 `SelectOption.group` 分组小标题、高亮项左侧强调条、底部快捷键提示与结果计数） | `Combobox appearance="command"` |
+| D 分段胶囊 | `.ui-select-trigger.appearance-chips` + `.ui-select-popover.appearance-chips`（胶囊触发器 + 双列 chip 矩阵，弹层 296px 居中） | `Select appearance="chips"` |
+
+- **Props**：`SelectOption` 新增可选 `group?: string`；`Select` 新增 `appearance?: "classic" | "island" | "chips"`；`Combobox` 新增 `appearance?: "classic" | "command"`。默认值均为 `classic`，既调用点无行为变化。
+- **文件**：`src/components/ui/Select.tsx`、`src/components/ui/Combobox.tsx`、`src/styles-ui/dropdown.css`（`@layer ui` 内新增变体段，颜色全部走 Token）。
+- **组件库预览**：`preview/scenarios/basic.tsx` 新增 `Select/appearance-island`、`Select/appearance-chips`、`Combobox/appearance-command` 三个场景，组件库工作台「Select / Combobox」详情可见。
+- **验证**：`Select.test.tsx`、`Combobox.test.tsx`、`Combobox.pagination.test.tsx` 29 例通过；`previewRegistry` / `previewIdentity` / `previewInteractions` 通过；`previewScenarioSmoke` 中新增场景全部渲染通过（同一轮 `ShelfPanel/filled`、`ShelfPanel/empty` 两项等待超时失败，与本次改动无关）。
+- **提交边界**：`preview/scenarios/basic.tsx` 与 `docs/ui-themes/19-ui-component-library.md` 同时含其它任务未提交的 MotionCheck / MotionBackButton / BootSplash 改动，本任务按选择性暂存只提交自己新增的 45 行场景与 2 行 Props 说明，其它任务改动仍留在工作区；`src/lib/componentLibrary/*.generated.ts` 在本轮之前已被其它任务改动且与源码漂移（`manifest --check` 报漂移），未由本任务重新生成。

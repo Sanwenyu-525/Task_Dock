@@ -99,7 +99,7 @@ flowchart TD
 #### Select
 - 路径/导出：`src/components/ui/Select.tsx` · index ✓
 - 职责：单选下拉，Select-Only Combobox 模式，焦点始终留在触发按钮，`aria-activedescendant` 指向高亮项。
-- Props：`value: T | "" | null | undefined`、`options: readonly SelectOption<T>[]`（`value/label/disabled/icon/hint`）、`onChange(value: T)`、`placeholder`、`disabled`、`ariaLabel`、`id`、`className`、`triggerClassName`、`size: "sm" | "md"`、`align: "start" | "center" | "end" | "auto"`（默认 `start`）、`placement?: Placement`、`block?: boolean`、`menuMinWidth?: number`。
+- Props：`value: T | "" | null | undefined`、`options: readonly SelectOption<T>[]`（`value/label/disabled/icon/hint/group`）、`onChange(value: T)`、`placeholder`、`disabled`、`ariaLabel`、`id`、`className`、`triggerClassName`、`size: "sm" | "md"`、`appearance: "classic" | "island" | "chips"`（默认 `classic`，2026-12-18 视觉选型四案，见 [26](26-visual-variant-decisions-20261218.md)）、`align: "start" | "center" | "end" | "auto"`（默认 `start`；`chips` 未显式指定时居中于触发器下方）、`placement?: Placement`、`block?: boolean`、`menuMinWidth?: number`。
 - 依赖：`Popover`、`overlayStack`、`positioning`。
 - 适用：所有单选枚举（筛选、排序、设置项）。不适用：需要输入过滤（用 `Combobox`）、多选（无对应基元，需业务组合）。
 - 重复实现：全仓 JSX 使用文件约 77 个；原生 `<select>` 现存 **0 处**（最后 3 处随 `ProjectHubPanel.tsx` 于 [ADR-0027](../adr/0027-project-workspace-single-lifecycle-entry.md) 退役删除，2026-12-01）。**[源码]**
@@ -107,7 +107,7 @@ flowchart TD
 #### Combobox
 - 路径/导出：`src/components/ui/Combobox.tsx` · index ✓
 - 职责：可搜索下拉，与 `Select` 共享 `SelectOption` 与键盘契约。
-- Props：`value`、`options`、`onChange`、`searchPlaceholder`、`emptyText`、`ariaLabel`、`id`、`disabled`、`className`、`size`、`filter(option, query)`、`placeholder`、`browse`（默认 `true`；`false` = 纯搜索模式）、`clearLabel`、`align`、`placement`。
+- Props：`value`、`options`、`onChange`、`searchPlaceholder`、`emptyText`、`ariaLabel`、`id`、`disabled`、`className`、`size`、`filter(option, query)`、`placeholder`、`browse`（默认 `true`；`false` = 纯搜索模式）、`clearLabel`、`align`、`placement`、`pageSize`、`appearance: "classic" | "command"`（默认 `classic`；`command` = 搜索分组：按 `SelectOption.group` 分组小标题 + 高亮强调条 + 底部计数栏）。
 - 适用：目标/应用选择、关联对象选择。不适用：纯文本搜索（用 `SearchField`）。
 - 使用：约 7 个文件。
 

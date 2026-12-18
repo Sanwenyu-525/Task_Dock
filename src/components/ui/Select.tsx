@@ -20,7 +20,13 @@ export interface SelectOption<T extends string = string> {
   disabled?: boolean;
   icon?: ReactNode;
   hint?: string;
+  /** 分组标题：仅 `Combobox` 的 `appearance="command"` 用于渲染分组小标题。 */
+  group?: string;
 }
+
+/** 下拉外观变体（2026-12-18 视觉选型，四案全部保留）：
+ *  classic = A 经典同宽 · island = B 浮岛胶囊 · chips = D 分段胶囊（C 搜索分组见 Combobox command）。 */
+export type SelectAppearance = "classic" | "island" | "chips";
 
 export interface SelectProps<T extends string = string> {
   value: T | "" | null | undefined;
@@ -33,6 +39,8 @@ export interface SelectProps<T extends string = string> {
   className?: string;
   triggerClassName?: string;
   size?: "sm" | "md";
+  /** 外观变体：classic 经典同宽（默认）/ island 浮岛胶囊 / chips 分段胶囊矩阵 */
+  appearance?: SelectAppearance;
   /** 浮层与触发按钮的水平对齐：默认 start（左边缘对齐，向右展开）。
    *  `end` 保留给右侧工具按钮/顶栏右缘；`auto` 允许按可用空间在 start/end 间切换。 */
   align?: "start" | "center" | "end" | "auto";
@@ -58,6 +66,7 @@ export default function Select<T extends string = string>({
   className,
   triggerClassName,
   size = "md",
+  appearance = "classic",
   align = "start",
   placement,
   block = false,
@@ -66,7 +75,12 @@ export default function Select<T extends string = string>({
 }: SelectProps<T>) {
   // 默认左对齐（浮层左边缘与按钮左边缘一致，向右展开）；显式 placement 优先。
   // auto 以 start 为基准，由 Popover 的 flipAlignment 按可用空间切换。
-  const resolvedPlacement: Placement = placement ?? (align === "center" ? "bottom" : `bottom-${align === "auto" ? "start" : align}`);
+  // 分段胶囊（chips）弹层固定宽且居中于触发器下方，其余外观保持既有 start 对齐语义。
+  const resolvedPlacement: Placement =
+    placement ??
+    (align === "center" || (appearance === "chips" && align === "start")
+      ? "bottom"
+      : `bottom-${align === "auto" ? "start" : align}`);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const anchorRef = useRef<HTMLButtonElement>(null);
@@ -147,9 +161,9 @@ export default function Select<T extends string = string>({
         ref={anchorRef}
         type="button"
         id={id}
-        className={`ui-select-trigger size-${size} ${block ? "block" : ""} ${open ? "is-open" : ""} ${
-          selected ? "" : "is-placeholder"
-        } ${triggerClassName ?? ""} ${className ?? ""}`}
+        className={`ui-select-trigger size-${size} appearance-${appearance} ${block ? "block" : ""} ${
+          open ? "is-open" : ""
+        } ${selected ? "" : "is-placeholder"} ${triggerClassName ?? ""} ${className ?? ""}`}
         role="combobox"
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -163,15 +177,34 @@ export default function Select<T extends string = string>({
         onKeyDown={onTriggerKeyDown}
       >
         <span className="ui-select-value">
+          {appearance === "chips" ? <span className="ui-select-dot" aria-hidden="true" /> : null}
           {selected ? (
-            <>
-              {selected.icon ? <span className="ui-select-icon">{selected.icon}</span> : null}
-              {/* 宽度已锁定为触发按钮宽度：长文案在按钮内省略，title 提供完整值 */}
-              <span className="ui-select-label" title={selected.label}>
-                {selected.label}
-              </span>
-              {selected.hint ? <span className="ui-select-hint">{selected.hint}</span> : null}
-            </>
+            appearance === "island" ? (
+              <>
+                {selected.icon ? <span className="ui-select-icon">{selected.icon}</span> : null}
+                <span className="ui-select-text">
+                  <span className="ui-select-label" title={selected.label}>
+                    {selected.label}
+                  </span>
+                  {selected.hint ? <span className="ui-select-hint">{selected.hint}</span> : null}
+                </span>
+              </>
+            ) : (
+              <>
+                {selected.icon ? <span className="ui-select-icon">{selected.icon}</span> : null}
+                {/* 宽度已锁定为触发按钮宽度：长文案在按钮内省略，title 提供完整值 */}
+                <span className="ui-select-label" title={selected.label}>
+                  {selected.label}
+                </span>
+                {appearance === "chips" ? null : selected.hint ? (
+                  <span className="ui-select-hint">{selected.hint}</span>
+                ) : null}
+              </>
+            )
+          ) : appearance === "island" ? (
+            <span className="ui-select-text">
+              <span className="ui-select-label">{placeholder}</span>
+            </span>
           ) : (
             <span className="ui-select-label">{placeholder}</span>
           )}
@@ -185,9 +218,9 @@ export default function Select<T extends string = string>({
         anchorRef={anchorRef}
         placement={resolvedPlacement}
         alignment={!placement && align === "auto" ? "auto" : undefined}
-        widthMode="exact-match"
+        widthMode={appearance === "chips" ? "content" : "exact-match"}
         style={menuMinWidth ? ({ "--menu-min-w": `${menuMinWidth}px` } as CSSProperties) : undefined}
-        className="ui-select-popover"
+        className={`ui-select-popover appearance-${appearance}`}
         role="listbox"
         id={listId}
         ariaLabel={ariaLabel}
@@ -214,12 +247,31 @@ export default function Select<T extends string = string>({
                 onMouseEnter={() => !o.disabled && setActiveIndex(i)}
                 onClick={() => commit(i)}
               >
-                {o.icon ? <span className="ui-option-icon">{o.icon}</span> : null}
-                <span className="ui-option-label">{o.label}</span>
-                {/* 勾选标记紧邻 hint（类型/说明）左侧，不再挂在行尾：
-                    名字始终左对齐，右侧只剩「✓ 类型」一组收束信息。 */}
-                {isSelected && <Check size={13} className="ui-option-check" aria-hidden="true" />}
-                {o.hint ? <span className="ui-option-hint">{o.hint}</span> : null}
+                {appearance === "island" ? (
+                  <>
+                    {o.icon ? <span className="ui-option-icon">{o.icon}</span> : null}
+                    <span className="ui-option-text">
+                      <span className="ui-option-label">{o.label}</span>
+                      {o.hint ? <span className="ui-option-hint">{o.hint}</span> : null}
+                    </span>
+                    {isSelected && (
+                      <span className="ui-option-check" aria-hidden="true">
+                        <Check size={12} />
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {o.icon ? <span className="ui-option-icon">{o.icon}</span> : null}
+                    <span className="ui-option-label">{o.label}</span>
+                    {/* 勾选标记紧邻 hint（类型/说明）左侧，不再挂在行尾：
+                        名字始终左对齐，右侧只剩「✓ 类型」一组收束信息。chips 用实底选中态代替勾。 */}
+                    {isSelected && appearance !== "chips" && (
+                      <Check size={13} className="ui-option-check" aria-hidden="true" />
+                    )}
+                    {o.hint ? <span className="ui-option-hint">{o.hint}</span> : null}
+                  </>
+                )}
               </div>
             );
           })}

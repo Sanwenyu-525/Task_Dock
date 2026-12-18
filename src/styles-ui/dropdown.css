@@ -340,6 +340,330 @@
   color: var(--menu-active-text);
 }
 
+/* ── 下拉外观变体（2026-12-18 视觉选型四案全部保留） ─────────
+   A 经典同宽 = 默认（无 appearance 类）
+   B 浮岛胶囊 = appearance-island
+   C 搜索分组 = Combobox appearance-command
+   D 分段胶囊 = appearance-chips（触发器胶囊 + 双列 chip 矩阵弹层） */
+
+/* B 浮岛胶囊 */
+.ui-select-trigger.appearance-island {
+  gap: var(--space-2-5);
+  padding: 7px var(--space-2-5) 7px 11px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--menu-hover);
+  box-shadow: inset 0 0 0 1px transparent;
+  text-align: left;
+  transition: background-color 0.16s var(--ease-out), box-shadow 0.16s var(--ease-out);
+}
+
+.ui-select-trigger.appearance-island:hover:not(:disabled) {
+  background: var(--menu-active-face);
+  box-shadow: inset 0 0 0 1px transparent;
+}
+
+.ui-select-trigger.appearance-island.is-open,
+.ui-select-trigger.appearance-island:focus-visible {
+  background: var(--menu-face);
+  box-shadow: var(--control-shadow-focus);
+  border-color: transparent;
+}
+
+.ui-select-trigger.appearance-island .ui-select-icon,
+.ui-select-popover.appearance-island .ui-option-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.ui-select-popover.appearance-island .ui-option-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.ui-select-trigger.appearance-island .ui-select-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ui-select-trigger.appearance-island .ui-select-label {
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+}
+
+.ui-select-trigger.appearance-island .ui-select-hint {
+  flex: none;
+  max-width: 100%;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+.ui-select-popover.appearance-island {
+  padding: var(--space-1-5);
+  border-radius: 16px;
+}
+
+.ui-select-popover.appearance-island .ui-listbox {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ui-select-popover.appearance-island .ui-option {
+  gap: var(--space-2-5);
+  padding: 7px var(--space-2);
+  border-radius: 10px;
+}
+
+.ui-select-popover.appearance-island .ui-option-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ui-select-popover.appearance-island .ui-option-label {
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  text-align: start;
+}
+
+.ui-select-popover.appearance-island .ui-option-hint {
+  flex: none;
+  max-width: none;
+  font-size: var(--font-size-10);
+  color: var(--menu-text-dim);
+}
+
+.ui-select-popover.appearance-island .ui-option.is-selected {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.ui-select-popover.appearance-island .ui-option.is-selected .ui-option-label {
+  color: var(--accent);
+}
+
+.ui-select-popover.appearance-island .ui-option.is-active:not(.is-selected) {
+  background: var(--menu-hover);
+}
+
+.ui-select-popover.appearance-island .ui-option.is-active.is-selected {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.ui-select-popover.appearance-island .ui-option-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text-on);
+  transform: scale(0.6);
+  opacity: 0;
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.16s ease;
+}
+
+.ui-select-popover.appearance-island .ui-option.is-selected .ui-option-check {
+  transform: scale(1);
+  opacity: 1;
+}
+
+/* D 分段胶囊 */
+.ui-select-trigger.appearance-chips {
+  gap: var(--space-1-5);
+  height: 34px;
+  padding: 0 var(--space-3) 0 var(--space-2-5);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+}
+
+.ui-select-trigger.appearance-chips.is-open,
+.ui-select-trigger.appearance-chips:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  border-color: transparent;
+}
+
+.ui-select-trigger.appearance-chips .ui-select-caret {
+  opacity: 0.7;
+  color: inherit;
+}
+
+.ui-select-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.ui-select-popover.appearance-chips {
+  width: min(296px, calc(100vw - 24px));
+  min-width: 0;
+  padding: var(--space-3);
+  border-radius: 18px;
+}
+
+.ui-select-popover.appearance-chips .ui-listbox {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1-5);
+}
+
+.ui-select-popover.appearance-chips .ui-option {
+  justify-content: flex-start;
+  gap: var(--space-1-5);
+  height: 36px;
+  padding: 0 var(--space-2-5);
+  border-radius: 999px;
+  background: var(--menu-hover);
+  box-shadow: inset 0 0 0 1px var(--menu-border);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  color: var(--menu-text);
+  transition: background-color 0.14s var(--ease-out), box-shadow 0.14s var(--ease-out),
+    color 0.14s var(--ease-out);
+}
+
+.ui-select-popover.appearance-chips .ui-option-hint {
+  display: none;
+}
+
+.ui-select-popover.appearance-chips .ui-option.is-active:not(.is-selected) {
+  background: var(--menu-hover);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+}
+
+.ui-select-popover.appearance-chips .ui-option.is-selected {
+  background: var(--accent);
+  color: var(--accent-text-on);
+  box-shadow: none;
+}
+
+.ui-select-popover.appearance-chips .ui-option.is-selected .ui-option-icon {
+  color: var(--accent-text-on);
+}
+
+/* C 搜索分组（Combobox command） */
+.ui-combobox.appearance-command {
+  gap: var(--space-2);
+  padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--space-3);
+  border-radius: 12px;
+}
+
+.ui-combobox.appearance-command.is-open .ui-combobox-icon,
+.ui-combobox.appearance-command:focus-within .ui-combobox-icon {
+  color: var(--accent);
+}
+
+.ui-combobox.appearance-command .ui-combobox-caret {
+  transition: transform 0.18s var(--ease-out);
+}
+
+.ui-combobox.appearance-command.is-open .ui-combobox-caret {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+
+.ui-combobox-popover.appearance-command {
+  padding: 0;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.ui-combobox-popover.appearance-command .ui-listbox {
+  padding: var(--space-1-5);
+}
+
+.ui-command-group + .ui-command-group {
+  margin-top: 2px;
+}
+
+.ui-command-group-title {
+  display: block;
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  font-size: var(--font-size-10);
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  color: var(--menu-text-dim);
+}
+
+.ui-combobox-popover.appearance-command .ui-option {
+  position: relative;
+  height: 34px;
+  padding: 0 var(--space-2) 0 var(--space-2-5);
+  border-radius: 8px;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.ui-combobox-popover.appearance-command .ui-option.is-active:not(.is-disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.ui-combobox-popover.appearance-command .ui-option.is-active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.ui-combobox-popover.appearance-command .ui-option.is-active .ui-option-icon,
+.ui-combobox-popover.appearance-command .ui-option.is-active .ui-option-hint {
+  color: var(--accent);
+}
+
+.ui-combobox-popover.appearance-command .ui-option.is-selected {
+  background: transparent;
+  color: var(--menu-text);
+  box-shadow: none;
+}
+
+.ui-combobox-popover.appearance-command .ui-option.is-selected.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.ui-command-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2-5);
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--menu-border);
+  background: var(--inset-face);
+  font-size: var(--font-size-10);
+  color: var(--menu-text-dim);
+}
+
+.ui-command-count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* ── 与既有样式类对接（保持旧布局尺寸） ─────────────────────── */
 
 .ui-select-trigger.sort-select {

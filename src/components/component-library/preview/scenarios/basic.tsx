@@ -4,6 +4,7 @@
 //! 回调不允许为空：每次选择/输入都会写事件日志。
 
 import type { PreviewScenario } from "../types";
+import { LayoutGrid, ListTree, Search, SlidersHorizontal } from "lucide-react";
 import { PREVIEW_COMPONENT_ID } from "../componentIds";
 import type { SelectOption } from "../../../ui";
 
@@ -22,6 +23,14 @@ const DISABLED_OPTIONS: SelectOption[] = [
   { value: "sm", label: "紧凑" },
   { value: "md", label: "标准（不可选）", disabled: true },
   { value: "lg", label: "宽松" },
+];
+
+/** 外观变体四案的共用样例：带图标、说明与分组（A 经典 / B 浮岛 / C 搜索分组 / D 分段胶囊）。 */
+const APPEARANCE_OPTIONS: SelectOption[] = [
+  { value: "tasks", label: "任务面板", hint: "工作区", group: "工作区", icon: <ListTree size={14} /> },
+  { value: "files", label: "文件面板", hint: "工作区", group: "工作区", icon: <LayoutGrid size={14} /> },
+  { value: "search", label: "全局搜索", hint: "系统", group: "系统", icon: <Search size={14} /> },
+  { value: "settings", label: "设置面板", hint: "系统", group: "系统", icon: <SlidersHorizontal size={14} /> },
 ];
 
 const baseContext = ["theme", "portal", "overlay-stack", "locale"] as const;
@@ -73,6 +82,24 @@ const selectScenarios: PreviewScenario[] = [
     initialProps: { value: "very-long", options: LONG_OPTIONS, ariaLabel: "长文本", size: "sm" },
     contextRequirements: [...baseContext],
     expectedInteractions: [{ id: "open", label: "展开长文本列表", kind: "click", observable: "标准" }],
+    mode: "interactive",
+  },
+  {
+    scenarioId: "appearance-island",
+    title: "外观 B · 浮岛胶囊",
+    description: "柔底触发器显示双行（名称 + 说明），浮层选项带图标磁贴与圆形勾选。",
+    initialProps: { value: "tasks", options: APPEARANCE_OPTIONS, appearance: "island", ariaLabel: "选择面板" },
+    contextRequirements: [...baseContext],
+    expectedInteractions: [{ id: "select", label: "选择「文件面板」", kind: "click", observable: "onChange → files" }],
+    mode: "interactive",
+  },
+  {
+    scenarioId: "appearance-chips",
+    title: "外观 D · 分段胶囊",
+    description: "胶囊触发器配双列 chip 矩阵弹层，选中项为强调实底胶囊。",
+    initialProps: { value: "tasks", options: APPEARANCE_OPTIONS, appearance: "chips", ariaLabel: "选择面板" },
+    contextRequirements: [...baseContext],
+    expectedInteractions: [{ id: "select", label: "选择「设置面板」", kind: "click", observable: "onChange → settings" }],
     mode: "interactive",
   },
 ];
@@ -139,6 +166,24 @@ const comboboxScenarios: PreviewScenario[] = [
     },
     contextRequirements: [...baseContext],
     expectedInteractions: [{ id: "search", label: "输入「标」", kind: "input", observable: "标准" }],
+    mode: "interactive",
+  },
+  {
+    scenarioId: "appearance-command",
+    title: "外观 C · 搜索分组",
+    description: "输入即筛；结果按 group 分组并带小标题，高亮项左侧显示强调条，底部是快捷键提示与结果计数。",
+    initialProps: {
+      value: "tasks",
+      options: APPEARANCE_OPTIONS,
+      appearance: "command",
+      ariaLabel: "搜索面板",
+      placeholder: "搜索面板或命令…",
+    },
+    contextRequirements: [...baseContext],
+    expectedInteractions: [
+      { id: "search", label: "输入「文件」", kind: "input", observable: "文件面板" },
+      { id: "select", label: "选择「文件面板」", kind: "click", observable: "onChange → files" },
+    ],
     mode: "interactive",
   },
 ];

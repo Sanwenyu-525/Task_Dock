@@ -38,6 +38,9 @@ export interface ComboboxProps<T extends string = string> {
   placement?: Placement;
   /** 可选的候选分批呈现；搜索与键盘仍覆盖全部选项，默认一次呈现全部。 */
   pageSize?: number;
+  /** 外观变体：classic 搜索下拉（默认）/ command 搜索分组（分组小标题 + 高亮强调条 + 底部计数栏）。
+   *  分组标题取 `SelectOption.group`，未提供时按原顺序平铺。 */
+  appearance?: "classic" | "command";
 }
 
 export default function Combobox<T extends string = string>({
@@ -58,6 +61,7 @@ export default function Combobox<T extends string = string>({
   align = "start",
   placement,
   pageSize,
+  appearance = "classic",
 }: ComboboxProps<T>) {
   // 与 Select 共用同一套对齐规则：默认左边缘对齐，auto 由 Popover 按空间切换。
   const resolvedPlacement: Placement =
@@ -183,11 +187,54 @@ export default function Combobox<T extends string = string>({
     }
   }
 
+  const commandMode = appearance === "command";
+
+  // command 搜索分组：按 `option.group` 保持原顺序切组，未填分组的项归入无标题组。
+  const commandGroups = useMemo(() => {
+    if (!commandMode) return [];
+    const groups: Array<{ title: string; items: Array<{ option: SelectOption<T>; index: number }> }> = [];
+    visible.forEach((option, position) => {
+      const index = batchStart + position;
+      const title = option.group ?? "";
+      const last = groups[groups.length - 1];
+      if (last && last.title === title) last.items.push({ option, index });
+      else groups.push({ title, items: [{ option, index }] });
+    });
+    return groups;
+  }, [commandMode, visible, batchStart]);
+
+  function renderOption(o: SelectOption<T>, i: number) {
+    const isSelected = o.value === value;
+    return (
+      <div
+        key={o.value}
+        id={`${listId}-opt-${i}`}
+        role="option"
+        aria-selected={isSelected}
+        aria-disabled={o.disabled || undefined}
+        aria-posinset={batched ? i + 1 : undefined}
+        aria-setsize={batched ? filtered.length : undefined}
+        className={`ui-option ${isSelected ? "is-selected" : ""} ${i === highlightedIndex ? "is-active" : ""} ${
+          o.disabled ? "is-disabled" : ""
+        }`}
+        data-tip={o.hint ? `${o.label} · ${o.hint}` : o.label}
+        onMouseDown={(e) => e.preventDefault()}
+        onMouseEnter={() => setActiveValue(o.value)}
+        onClick={() => commit(i)}
+      >
+        {o.icon ? <span className="ui-option-icon">{o.icon}</span> : null}
+        <span className="ui-option-label">{o.label}</span>
+        {o.hint ? <span className="ui-option-hint">{o.hint}</span> : null}
+        {isSelected && <Check size={13} className="ui-option-check" aria-hidden="true" />}
+      </div>
+    );
+  }
+
   return (
     <>
       <div
         ref={anchorRef}
-        className={`ui-combobox size-${size} ${open ? "is-open" : ""} ${className ?? ""}`}
+        className={`ui-combobox size-${size} appearance-${appearance} ${open ? "is-open" : ""} ${className ?? ""}`}
         onClick={() => {
           if (disabled) return;
           inputRef.current?.focus();
@@ -263,7 +310,7 @@ export default function Combobox<T extends string = string>({
         placement={resolvedPlacement}
         alignment={!placement && align === "auto" ? "auto" : undefined}
         widthMode="exact-match"
-        className={batched ? "ui-combobox-popover ui-combobox-paged" : "ui-combobox-popover"}
+        className={`ui-combobox-popover appearance-${appearance}${batched ? " ui-combobox-paged" : ""}`}
         role={batched ? undefined : "listbox"}
         id={batched ? undefined : listId}
         ariaLabel={batched ? undefined : ariaLabel}
@@ -271,33 +318,18 @@ export default function Combobox<T extends string = string>({
         <div className="ui-listbox" ref={listRef}>
           <div role={batched ? "listbox" : undefined} id={batched ? listId : undefined} aria-label={batched ? ariaLabel : undefined}>
           {filtered.length === 0 && <div className="ui-listbox-empty">{emptyText}</div>}
-          {visible.map((o, index) => {
-            const i = batchStart + index;
-            const isSelected = o.value === value;
-            return (
-              <div
-                key={o.value}
-                id={`${listId}-opt-${i}`}
-                role="option"
-                aria-selected={isSelected}
-                aria-disabled={o.disabled || undefined}
-                aria-posinset={batched ? i + 1 : undefined}
-                aria-setsize={batched ? filtered.length : undefined}
-                className={`ui-option ${isSelected ? "is-selected" : ""} ${i === highlightedIndex ? "is-active" : ""} ${
-                  o.disabled ? "is-disabled" : ""
-                }`}
-                data-tip={o.hint ? `${o.label} · ${o.hint}` : o.label}
-                onMouseDown={(e) => e.preventDefault()}
-                onMouseEnter={() => setActiveValue(o.value)}
-                onClick={() => commit(i)}
-              >
-                {o.icon ? <span className="ui-option-icon">{o.icon}</span> : null}
-                <span className="ui-option-label">{o.label}</span>
-                {o.hint ? <span className="ui-option-hint">{o.hint}</span> : null}
-                {isSelected && <Check size={13} className="ui-option-check" aria-hidden="true" />}
-              </div>
-            );
-          })}
+          {commandMode
+            ? commandGroups.map((group, groupIndex) => (
+                <div className="ui-command-group" key={`${group.title}-${groupIndex}`}>
+                  {group.title ? (
+                    <div className="ui-command-group-title" role="presentation">
+                      {group.title}
+                    </div>
+                  ) : null}
+                  {group.items.map(({ option, index }) => renderOption(option, index))}
+                </div>
+              ))
+            : visible.map((o, index) => renderOption(o, batchStart + index))}
           </div>
           {batched && filtered.length > batchSize && <div className="ui-listbox-empty">
             <p role="status">第 {batchStart + 1}–{batchEnd} 项 / 共 {filtered.length} 项；前面还有 {batchStart} 项，后面还有 {filtered.length - batchEnd} 项。可继续搜索。</p>
@@ -307,6 +339,12 @@ export default function Combobox<T extends string = string>({
               onMouseDown={event => event.preventDefault()} onClick={() => highlight(batchEnd)}>下一批</button>
           </div>}
         </div>
+        {commandMode && (
+          <div className="ui-command-foot">
+            <span className="ui-command-keys">↑↓ 选择 · Enter 确认 · Esc 关闭</span>
+            <span className="ui-command-count">{filtered.length} 项结果</span>
+          </div>
+        )}
       </Popover>
     </>
   );
