@@ -35,7 +35,7 @@ export default function TasksLiteReminderPanel({
   } = useQuickReminderForm({ onCreated });
 
   return (
-    <div className="cap-task-mode" role="region" aria-label={t("capsule.tasks.reminderAria")}>
+    <div className="cap-task-mode cap-view-rise" role="region" aria-label={t("capsule.tasks.reminderAria")}>
       <div className="cap-task-mode-head">
         <span className="cap-task-mode-title">{t("capsule.tasks.reminderTitle")}</span>
         <button type="button" className="cap-mini" disabled={creating} onClick={onCancel}>

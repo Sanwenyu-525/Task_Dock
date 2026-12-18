@@ -248,3 +248,15 @@
 ### 2026-12-18 · 共享文件 `src/styles.css` 的提交（用户授权）
 
 用户明确授权将 `src/styles.css` 的整份工作区改动单独提交。该提交同时包含本任务（批次 1–3）的胶囊侧规则与其它任务此前未提交的约 8000 行改动，按用户要求一并落库，提交信息中已注明来源。本任务在 `styles.css` 内的部分：`.cap-iconbtn` 四形态（`is-raised` / `is-outlined` / `is-flood`）、`.cap-tag` / `.cap-badge` 描边胶囊、`.cap-card` 三形态（`is-flat` / `is-glass` / `is-gradient`）、`.cap-item.is-card`、`.cap-aux-chip.is-round` / `.is-glass`、`.cap-progress.is-stepped` / `.is-sweep`。
+
+### 2026-12-18 · 批次 4（动效与按压）
+
+| 组 | 落地内容 | 文件 |
+|---|---|---|
+| 04 | **A 滑动胶囊**：`PanelKit.Segmented` 渲染 `.cap-seg-thumb`（绝对定位、`aria-hidden`），用 `useLayoutEffect` + `ResizeObserver` 实测选中按钮写入 `--cap-seg-thumb-x / -w`，下一帧置 `data-seg-thumb="ready"` 才打开 220ms 过渡（首帧不滑）；就位后选中药丸底交给滑层、按钮保持透明，未就位时退回旧的按钮选中底色（jsdom / 首帧安全）。**C 下划线**（`chrome.css` 的 `.ui-horizontal-tabs` + `useTabStrip` 滑动指示线）与 **D 强调胶囊**（`.cap-filter-chip[aria-pressed]`、`SectionTabs` segmented 的 `accent` pill）核对为已符合，无需改动 | `src/components/capsule/PanelKit.tsx`、`src/styles.css` |
+| 16 | **A 横向滑入**核对为已有（`FilesLite.motion.ts` + `.cap-fs-motion-in/out`）。**B 淡入上浮**：新增 `.cap-view-rise`（translateY(10px) → 0，220ms，`reduced-motion` 停），挂到快速解析预览 `.cap-task-mode`、快速提醒面板 `.cap-task-mode` 与工作区速录卡 `.cap-ws-compose` | `src/styles.css`、`TasksLite.QuickAddPreview.tsx`、`TasksLite.ReminderPanel.tsx`、`WorkspaceLite.DetailCompose.tsx` |
+| 17 | **A 上浮投影**：`.cap-card.is-interactive` 悬停上浮 2px（`reduced-motion` 取消）；**C 光泽扫过**：`.btn.primary::after` 悬停一次斜向强调色高光扫过（0.55s、不循环、`pointer-events:none`）；**D 描边呼吸**：`.ui-breathe`（1.4s × 3 次后停，仅引导入口用） | `src/styles.css`、`src/styles-components.css` |
+
+验证：`PanelKit`（新增 1 例：滑层 `aria-hidden`、三项按钮、选中切换后几何变量写入）、`SegScrollRail`、`TasksLite`、`WorkspaceLite.compose`、`capsuleUiSpec`、`styles-capsule-selection`、`styles-entry-contract`、`styles-focus-and-accent` 共 73 例通过；静态夹具 `.tmp/batch4-harness.html`（带 `.capsule-dock` Token 作用域）明暗两套截图核对滑层三态（选中在首、选中在次、未就位兜底）与卡片上浮、主按钮扫光。
+
+提交边界：`src/styles.css`、`src/styles-components.css`、`TasksLite.QuickAddPreview.tsx`、`TasksLite.ReminderPanel.tsx` 只含本任务改动，已提交；`PanelKit.tsx` / `PanelKit.test.tsx` 同时含其它任务未提交的全局搜索入口与返回按钮改动、`WorkspaceLite.DetailCompose.tsx` 仍是其它任务未跟踪的新文件，这三处保留在工作区未提交（功能在本地工作区已生效，提交后 CSS 无滑层元素时自动走旧选中底色兜底）。

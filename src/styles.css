@@ -11356,6 +11356,20 @@ code {
   .cap-fs-motion-out { animation: none; }
 }
 
+/* ── 面板内二级视图 · 淡入上浮（2026-12-18 选型 16-B）──────────────
+   非目录层级的二级视图（速录卡 / 解析预览 / 快速提醒）在挂载时用 10px 上浮
+   + 淡入，220ms；与目录层级的横向滑入（cap-fs-motion-*）分工，不混用。 */
+@keyframes cap-view-rise {
+  0% { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: none; }
+}
+.cap-view-rise {
+  animation: cap-view-rise 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cap-view-rise { animation: none; }
+}
+
 /* ── Card 级表面（全胶囊唯一入口 ·《25 胶囊面板 UI 规范》§2.1）──────────
    Card =「一格一实体」。卡面只用 `--cap-card-face`，轮廓只由 `--cap-card-shadow`
    里的 1px ring 表达；**任何面板都不要再自己抄一遍 background / box-shadow /
@@ -11374,8 +11388,15 @@ code {
   background: var(--cap-card-face);
   box-shadow: var(--cap-card-shadow);
 }
+:where(.cap-card.is-interactive) {
+  transition: background 0.14s ease, transform 0.14s ease;
+}
 :where(.cap-card.is-interactive):hover {
   background: var(--cap-card-face-hover);
+  transform: translateY(-2px);
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.cap-card.is-interactive):hover { transform: none; }
 }
 :where(.cap-card.is-interactive):focus-visible {
   outline: 2px solid var(--accent);
@@ -11653,8 +11674,12 @@ code {
   outline-offset: -2px;
 }
 
-/* 分段筛选（全部 / 今日 / 逾期 …）：平面容器 + 平面选中药丸。 */
+/* 分段筛选（全部 / 今日 / 逾期 …）：平面容器 + 平面选中药丸。
+   2026-12-18 选型 04-A「滑动胶囊」：选中药丸由 `.cap-seg-thumb` 一层绝对定位
+   元素承担，几何由 PanelKit.Segmented 实测写入 --cap-seg-thumb-x / -w；
+   首帧（未置 data-seg-thumb="ready"）退回旧的按钮选中底色，不滑动也不闪。 */
 .cap-seg {
+  position: relative;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -11666,7 +11691,28 @@ code {
   background: var(--cap-seg-face);
   box-shadow: 0 0 0 1px var(--cap-field-border);
 }
+.cap-seg-thumb {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  z-index: 0;
+  width: var(--cap-seg-thumb-w, 0px);
+  height: var(--cap-control-h-sm, 28px);
+  border-radius: var(--radius-9);
+  background: var(--cap-seg-active);
+  box-shadow: 0 0 0 1px var(--cap-field-border), var(--elev-1);
+  transform: translateX(var(--cap-seg-thumb-x, 0px));
+  visibility: hidden;
+  pointer-events: none;
+}
+.cap-seg[data-seg-thumb="ready"] > .cap-seg-thumb {
+  visibility: visible;
+  transition: transform 0.22s cubic-bezier(0.3, 1.15, 0.4, 1),
+    width 0.22s cubic-bezier(0.3, 1.15, 0.4, 1);
+}
 .cap-seg-btn {
+  position: relative;
+  z-index: 1;
   flex: 1 1 0;
   min-width: 0;
   height: var(--cap-control-h-sm);
@@ -11689,7 +11735,15 @@ code {
   font-weight: var(--font-weight-semibold);
   box-shadow: 0 0 0 1px var(--cap-field-border), var(--elev-1);
 }
+/* 滑动药丸就位后，选中底色交给 .cap-seg-thumb，按钮本身保持透明。 */
+.cap-seg[data-seg-thumb="ready"] > .cap-seg-btn[aria-selected="true"] {
+  background: transparent;
+  box-shadow: none;
+}
 .cap-seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  .cap-seg[data-seg-thumb="ready"] > .cap-seg-thumb { transition: none; }
+}
 
 /* 二级筛选 chip 组（规划中心）：28px 次级档，选中只换色不换尺寸。
    与 segmented 的分工：segmented 切「视图/来源」，chip 过滤「当前视图内的子集」。 */

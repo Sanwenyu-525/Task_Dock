@@ -37,7 +37,7 @@ export default function TasksLiteQuickAddPreview({
       : "";
 
   return (
-    <div className="cap-task-mode" role="region" aria-label={t("capsule.tasks.previewAria")}>
+    <div className="cap-task-mode cap-view-rise" role="region" aria-label={t("capsule.tasks.previewAria")}>
       <div className="cap-task-mode-head">
         <span className="cap-task-mode-title">{t("capsule.tasks.previewTitle")}</span>
         <button type="button" className="cap-mini" disabled={creating} onClick={onCancel}>
