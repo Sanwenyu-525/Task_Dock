@@ -193,7 +193,7 @@ pub fn confirm(db: &Db, request: &ConfirmGitReview) -> AppResult<GitReviewReceip
 }
 
 async fn desktop<R: tauri::Runtime, T: Send + 'static>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     action: impl FnOnce(&Db) -> AppResult<T> + Send + 'static,
 ) -> AppResult<T> {
@@ -210,7 +210,7 @@ async fn desktop<R: tauri::Runtime, T: Send + 'static>(
 
 #[tauri::command]
 pub async fn development_lifecycle_git_reviews<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     request: GitReviewQuery,
 ) -> AppResult<GitReviewPage> {
@@ -219,7 +219,7 @@ pub async fn development_lifecycle_git_reviews<R: tauri::Runtime>(
 
 #[tauri::command]
 pub async fn development_lifecycle_preview_git_review<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     selection: GitReviewSelection,
 ) -> AppResult<GitReviewPreview> {
@@ -228,7 +228,7 @@ pub async fn development_lifecycle_preview_git_review<R: tauri::Runtime>(
 
 #[tauri::command]
 pub async fn development_lifecycle_confirm_git_review<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     request: ConfirmGitReview,
 ) -> AppResult<GitReviewReceipt> {

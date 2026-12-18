@@ -461,7 +461,7 @@ pub fn development_lifecycle_releases(
 }
 #[tauri::command]
 pub async fn development_lifecycle_write_release<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     workspace_project_id: String,
     action: ReleaseAction,

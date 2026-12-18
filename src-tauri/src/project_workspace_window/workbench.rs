@@ -23,7 +23,7 @@ pub(crate) fn plan_workbench_open(has_existing_window: bool) -> WorkbenchOpenPla
 /// 显示并聚焦工作台（幂等）：已可见时只聚焦，最小化时先还原。
 /// 保存的最大化状态在这里兑现——先 show 再 maximize，保证系统记录的还原矩形
 /// 是用户保存的窗口位置，而不是隐藏创建时的默认位置。
-pub(crate) fn reveal_workbench(win: &WebviewWindow) -> AppResult<()> {
+pub(crate) fn reveal_workbench(win: &Window) -> AppResult<()> {
     if crate::headless_ui() {
         return Err(AppError::Unavailable("无头运行不允许显示工作台".into()));
     }
@@ -65,7 +65,7 @@ pub(crate) fn spawn_startup_reveal_watchdog(app: AppHandle) {
             serde_json::json!(STARTUP_REVEAL_TIMEOUT.as_millis() as u64),
         )
         .emit();
-        if let Some(win) = app.get_webview_window(WINDOW_LABEL) {
+        if let Some(win) = app.get_window(WINDOW_LABEL) {
             if let Err(error) = reveal_workbench(&win) {
                 tracing::warn!("超时后显示工作台失败: {error}");
             }
@@ -111,7 +111,7 @@ pub fn focus_or_open_workbench(app: &AppHandle) {
     if crate::headless_ui() {
         return;
     }
-    if let Some(win) = app.get_webview_window(WINDOW_LABEL) {
+    if let Some(win) = app.get_window(WINDOW_LABEL) {
         STARTUP_REVEAL.store(false, Ordering::SeqCst);
         let _ = reveal_workbench(&win);
         return;
@@ -149,7 +149,7 @@ pub async fn open_workbench_target_with_result(
         .transpose()
         .map_err(|error| error.to_string())?;
     if target.is_none() {
-        if let Some(win) = app.get_webview_window(WINDOW_LABEL) {
+        if let Some(win) = app.get_window(WINDOW_LABEL) {
             STARTUP_REVEAL.store(false, Ordering::SeqCst);
             return reveal_workbench(&win).map_err(|error| error.to_string());
         }
@@ -443,7 +443,7 @@ pub(crate) fn open_or_focus_workbench(
     window_layout::watch_monitor_changes(&win);
     match reveal {
         OpenReveal::Immediate => {
-            if let Err(e) = reveal_workbench(&win) {
+            if let Err(e) = reveal_workbench(&win.as_ref().window()) {
                 let _ = win.close();
                 rollback_nav(&nav_request);
                 return Err(e);

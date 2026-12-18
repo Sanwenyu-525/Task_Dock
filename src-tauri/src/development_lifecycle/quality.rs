@@ -370,7 +370,7 @@ fn accept_transaction(
 
 #[tauri::command]
 pub async fn development_lifecycle_quality<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     workspace_project_id: String,
     feature_id: String,
@@ -382,7 +382,7 @@ pub async fn development_lifecycle_quality<R: tauri::Runtime>(
 }
 #[tauri::command]
 pub async fn development_lifecycle_accept<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     workspace_project_id: String,
     feature_id: String,

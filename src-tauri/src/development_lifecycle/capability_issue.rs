@@ -84,7 +84,7 @@ fn binding(
     ))
 }
 
-fn require_manual_window<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) -> AppResult<()> {
+fn require_manual_window<R: tauri::Runtime>(window: &tauri::Window<R>) -> AppResult<()> {
     if !matches!(window.label(), "main" | "workspace") {
         return Err(AppError::Forbidden("手工登记只允许本机工作台".into()));
     }
@@ -181,7 +181,7 @@ pub fn create_capability_issue(
 
 #[tauri::command]
 pub async fn development_lifecycle_capability_issue_preview<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     workspace_project_id: String,
     requirement_id: String,
@@ -207,7 +207,7 @@ pub async fn development_lifecycle_capability_issue_preview<R: tauri::Runtime>(
 
 #[tauri::command]
 pub async fn development_lifecycle_capability_issue_create<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     workspace_project_id: String,
     requirement_id: String,

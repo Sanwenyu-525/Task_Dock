@@ -177,7 +177,7 @@ pub fn dws_build_trace(
 
 #[tauri::command]
 pub async fn dws_build_commit<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     project_id: String,
     dev_project_id: String,

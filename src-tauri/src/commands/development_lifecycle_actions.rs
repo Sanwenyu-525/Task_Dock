@@ -121,7 +121,7 @@ fn ui_issue_previews() -> &'static LifecycleIssuePreviews {
     PREVIEWS.get_or_init(LifecycleIssuePreviews::default)
 }
 
-fn require_manual_window<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) -> AppResult<()> {
+fn require_manual_window<R: tauri::Runtime>(window: &tauri::Window<R>) -> AppResult<()> {
     if !matches!(window.label(), "main" | "workspace") {
         return Err(AppError::Forbidden("手工登记只允许本机工作台".into()));
     }
@@ -130,7 +130,7 @@ fn require_manual_window<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) ->
 
 #[tauri::command]
 pub async fn development_lifecycle_preview_issue<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     workspace_project_id: String,
     planning_project_id: String,
@@ -170,7 +170,7 @@ pub async fn development_lifecycle_preview_issue<R: tauri::Runtime>(
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn development_lifecycle_create_issue<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     workspace_project_id: String,
     planning_project_id: String,

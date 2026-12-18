@@ -234,7 +234,7 @@ fn create_from(
 
 #[tauri::command]
 pub async fn development_failure_bugs<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     failure: FailureRef,
 ) -> AppResult<Page> {
@@ -243,7 +243,7 @@ pub async fn development_failure_bugs<R: tauri::Runtime>(
 
 #[tauri::command]
 pub async fn development_bug_failures<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     workspace_project_id: String,
     bug_id: String,
@@ -256,7 +256,7 @@ pub async fn development_bug_failures<R: tauri::Runtime>(
 
 #[tauri::command]
 pub async fn development_failure_bug_link<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     request: LinkRequest,
 ) -> AppResult<Receipt> {
@@ -265,7 +265,7 @@ pub async fn development_failure_bug_link<R: tauri::Runtime>(
 
 #[tauri::command]
 pub async fn development_failure_bug_preview<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     failure: FailureRef,
     planning_project_id: String,
@@ -280,7 +280,7 @@ pub async fn development_failure_bug_preview<R: tauri::Runtime>(
 
 #[tauri::command]
 pub async fn development_failure_bug_create<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     failure: FailureRef,
     planning_project_id: String,

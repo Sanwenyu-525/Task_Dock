@@ -291,7 +291,7 @@ pub(crate) fn set_startup_autodock(enabled: bool) {
 
 /// 领取一次性启动落位信号（只有胶囊宿主可以领取）。
 #[tauri::command]
-pub fn take_startup_autodock(window: tauri::WebviewWindow) -> AppResult<bool> {
+pub fn take_startup_autodock(window: tauri::Window) -> AppResult<bool> {
     if window.label() != "main" {
         return Err(crate::error::AppError::Validation(
             "只有胶囊宿主可以领取启动落位信号".into(),
@@ -312,7 +312,7 @@ pub(crate) fn show_capsule_inner(app: &AppHandle) -> AppResult<()> {
         .ok_or_else(|| crate::error::AppError::NotFound("胶囊宿主尚未就绪".into()))?;
     crate::commands::settings::update_settings(
         app.clone(),
-        main.clone(),
+        main.as_ref().window(),
         app.state::<Arc<Db>>(),
         serde_json::json!({ "snap_enabled": true, "snap_display_mode": "capsule" }),
     )?;
@@ -322,7 +322,7 @@ pub(crate) fn show_capsule_inner(app: &AppHandle) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub fn show_capsule(app: AppHandle, window: tauri::WebviewWindow) -> AppResult<()> {
+pub fn show_capsule(app: AppHandle, window: tauri::Window) -> AppResult<()> {
     if !matches!(window.label(), "main" | "workspace") {
         return Err(crate::error::AppError::Validation(
             "该窗口不能启用胶囊".into(),
@@ -333,7 +333,7 @@ pub fn show_capsule(app: AppHandle, window: tauri::WebviewWindow) -> AppResult<(
 
 /// 事件是快路径，未就绪/重载时的请求留待主窗挂载后领取。
 #[tauri::command]
-pub fn take_capsule_show_request(window: tauri::WebviewWindow) -> AppResult<bool> {
+pub fn take_capsule_show_request(window: tauri::Window) -> AppResult<bool> {
     if window.label() != "main" {
         return Err(crate::error::AppError::Validation(
             "只有胶囊宿主可以领取显示请求".into(),

@@ -23,7 +23,9 @@ fn background_error(context: &str, error: tauri::Error) -> AppError {
 /// （顶栏选择器随之更新），外部入口新建的项目不再需要手动「刷新」。
 /// 载荷只带来源窗口标签，不带项目数据——接收方重读权威列表
 /// （与 settings-changed 同一模式，origin="workspace" 的本窗口创建已自行刷新）。
-fn notify_projects_changed(app: &tauri::AppHandle, window: &tauri::WebviewWindow) {
+// 只取窗口 label 做广播，用 `Window` 而不是 `WebviewWindow`：内置浏览器给工作台窗口挂子 webview 后，
+// 后者取不到参数（Tauri: current webview is not a WebviewWindow）。
+fn notify_projects_changed(app: &tauri::AppHandle, window: &tauri::Window) {
     let _ = app.emit(
         "workspace-projects-changed",
         serde_json::json!({ "origin": window.label() }),
@@ -65,7 +67,7 @@ pub async fn project_hub_plan_list(
 #[tauri::command]
 pub async fn project_hub_plan_create(
     app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
+    window: tauri::Window,
     db: State<'_, Arc<Db>>,
     project_id: String,
     expected_project_revision: i64,
@@ -89,7 +91,7 @@ pub async fn project_hub_plan_create(
 #[tauri::command]
 pub async fn project_hub_plan_activate(
     app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
+    window: tauri::Window,
     db: State<'_, Arc<Db>>,
     project_id: String,
     plan_id: String,
@@ -122,7 +124,7 @@ pub async fn project_hub_plan_find_created(
 #[tauri::command]
 pub async fn project_hub_plan_restore(
     app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
+    window: tauri::Window,
     db: State<'_, Arc<Db>>,
     project_id: String,
     plan_id: String,
@@ -188,7 +190,7 @@ pub struct ProjectCreateCommand {
 #[tauri::command]
 pub async fn project_create(
     app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
+    window: tauri::Window,
     db: State<'_, Arc<Db>>,
     input: ProjectCreateCommand,
 ) -> AppResult<super::creation::ProjectCreateResult> {
@@ -248,7 +250,7 @@ pub async fn project_create(
 #[tauri::command]
 pub async fn project_hub_create_project(
     app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
+    window: tauri::Window,
     db: State<'_, Arc<Db>>,
     input: CreateProjectInput,
 ) -> AppResult<ProjectHubSnapshot> {

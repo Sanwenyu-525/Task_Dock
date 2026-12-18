@@ -165,7 +165,7 @@ pub(crate) struct GeometryStage {
 pub(crate) static GEOMETRY_STAGE: LazyLock<(Mutex<GeometryStage>, Condvar)> =
     LazyLock::new(|| (Mutex::new(GeometryStage::default()), Condvar::new()));
 
-pub(crate) fn assert_main_or_workspace(window: &WebviewWindow) -> AppResult<()> {
+pub(crate) fn assert_main_or_workspace(window: &Window) -> AppResult<()> {
     match window.label() {
         MAIN_LABEL | WINDOW_LABEL => Ok(()),
         _ => Err(AppError::Validation(

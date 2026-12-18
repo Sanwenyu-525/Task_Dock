@@ -175,7 +175,7 @@ pub fn transfer_undo(app: AppHandle, batch_id: String) -> AppResult<BatchUndoRes
 
 #[tauri::command]
 pub fn transfer_context_get(
-    window: tauri::WebviewWindow,
+    window: tauri::Window,
     state: State<'_, Arc<context::ContextState>>,
 ) -> AppResult<TransferContext> {
     Ok(state.get(window.label()))
@@ -184,7 +184,7 @@ pub fn transfer_context_get(
 #[tauri::command]
 pub fn transfer_context_update(
     app: AppHandle,
-    window: tauri::WebviewWindow,
+    window: tauri::Window,
     state: State<'_, Arc<context::ContextState>>,
     patch: TransferContext,
 ) -> AppResult<TransferContext> {
@@ -196,7 +196,7 @@ pub fn transfer_context_update(
 #[tauri::command]
 pub fn transfer_context_clear(
     app: AppHandle,
-    window: tauri::WebviewWindow,
+    window: tauri::Window,
     state: State<'_, Arc<context::ContextState>>,
 ) -> AppResult<TransferContext> {
     let next = state.clear(window.label());

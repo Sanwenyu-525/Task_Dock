@@ -1,7 +1,7 @@
 //! Desktop-only design import. The local workbench represents the local owner;
 //! no Agent, CLI, HTTP route or caller-provided actor/ACL enters this boundary.
 use std::sync::Arc;
-use tauri::{Runtime, State, WebviewWindow};
+use tauri::{Runtime, State, Window};
 
 use super::proposal::{Action, DesignProposalService, Query, Response};
 use super::{authorize_project, DesignMetadata, DesignPreview, DesignStore, ImportInput};
@@ -23,7 +23,7 @@ fn worker_error(_: impl std::fmt::Display) -> AppError {
 
 #[tauri::command]
 pub(crate) async fn ui_design_list<R: Runtime>(
-    window: WebviewWindow<R>,
+    window: Window<R>,
     db: State<'_, Arc<Db>>,
     store: State<'_, Arc<DesignStore>>,
     project_id: Option<String>,
@@ -44,7 +44,7 @@ pub(crate) async fn ui_design_list<R: Runtime>(
 
 #[tauri::command]
 pub(crate) async fn ui_design_read_preview<R: Runtime>(
-    window: WebviewWindow<R>,
+    window: Window<R>,
     db: State<'_, Arc<Db>>,
     store: State<'_, Arc<DesignStore>>,
     project_id: Option<String>,
@@ -65,7 +65,7 @@ pub(crate) async fn ui_design_read_preview<R: Runtime>(
 
 #[tauri::command]
 pub(crate) async fn ui_design_stage_preview<R: Runtime>(
-    window: WebviewWindow<R>,
+    window: Window<R>,
     db: State<'_, Arc<Db>>,
     store: State<'_, Arc<DesignStore>>,
     project_id: Option<String>,
@@ -88,7 +88,7 @@ pub(crate) async fn ui_design_stage_preview<R: Runtime>(
 
 #[tauri::command]
 pub(crate) async fn ui_design_proposal_read<R: Runtime>(
-    window: WebviewWindow<R>,
+    window: Window<R>,
     db: State<'_, Arc<Db>>,
     store: State<'_, Arc<DesignStore>>,
     project_id: Option<String>,
@@ -110,7 +110,7 @@ pub(crate) async fn ui_design_proposal_read<R: Runtime>(
 
 #[tauri::command]
 pub(crate) async fn ui_design_proposal_write<R: Runtime>(
-    window: WebviewWindow<R>,
+    window: Window<R>,
     db: State<'_, Arc<Db>>,
     store: State<'_, Arc<DesignStore>>,
     project_id: Option<String>,

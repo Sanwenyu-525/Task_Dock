@@ -161,7 +161,7 @@ fn read_rows(
 
 #[tauri::command]
 pub async fn development_lifecycle_build_reviews<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     workspace_project_id: String,
     dev_project_id: String,

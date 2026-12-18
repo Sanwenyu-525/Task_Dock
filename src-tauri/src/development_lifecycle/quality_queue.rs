@@ -301,7 +301,7 @@ fn statistics(conn: &Connection, entries: &[QueueEntry]) -> AppResult<QueueStati
 
 #[tauri::command]
 pub async fn development_lifecycle_quality_queue<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     request: LifecycleRequest,
 ) -> AppResult<Queue> {

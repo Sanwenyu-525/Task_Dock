@@ -230,8 +230,11 @@ pub fn confirm(db: &Db, request: &Confirm) -> AppResult<Run> {
     })
 }
 
+// 只取窗口 label，必须用 `Window`：内置浏览器会用 `window.add_child` 给工作台窗口挂子 webview，
+// 窗口里一旦有第二个 webview，`WebviewWindow` 参数提取直接失败（Tauri: current webview is not a WebviewWindow），
+// 届时整组验收命令都会以同一条错误不可用。同类命令（transfer / project_hub / 胶囊入口）同此约定。
 pub(super) async fn desktop<R: tauri::Runtime, T: Send + 'static>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     action: impl FnOnce(&Db) -> AppResult<T> + Send + 'static,
 ) -> AppResult<T> {
@@ -246,7 +249,7 @@ pub(super) async fn desktop<R: tauri::Runtime, T: Send + 'static>(
 
 #[tauri::command]
 pub async fn development_artifact_tests<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     target: Target,
 ) -> AppResult<Page> {
@@ -255,7 +258,7 @@ pub async fn development_artifact_tests<R: tauri::Runtime>(
 
 #[tauri::command]
 pub async fn development_artifact_test_preview<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     selection: Selection,
 ) -> AppResult<Preview> {
@@ -264,7 +267,7 @@ pub async fn development_artifact_test_preview<R: tauri::Runtime>(
 
 #[tauri::command]
 pub async fn development_artifact_test_confirm<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     request: Confirm,
 ) -> AppResult<Run> {

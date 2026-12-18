@@ -3,7 +3,7 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use serde::Serialize;
 use std::sync::{Arc, Mutex, OnceLock};
-use tauri::{Manager, State, WebviewWindow};
+use tauri::{Manager, State, Window};
 
 mod sessions;
 pub mod store;
@@ -13,7 +13,7 @@ pub const MIGRATION_SQL: &str = include_str!("migration.sql");
 
 static SESSIONS: OnceLock<Mutex<sessions::Sessions>> = OnceLock::new();
 
-fn sessions(window: &WebviewWindow) -> std::sync::MutexGuard<'static, sessions::Sessions> {
+fn sessions(window: &Window) -> std::sync::MutexGuard<'static, sessions::Sessions> {
     let mut registry = SESSIONS
         .get_or_init(Mutex::default)
         .lock()
@@ -36,7 +36,7 @@ pub struct RecoveryList {
 #[tauri::command]
 pub fn novel_manuscript_recovery_list(
     db: State<'_, Arc<Db>>,
-    window: WebviewWindow,
+    window: Window,
     project_id: String,
     chapter_id: String,
     editor_id: Option<String>,
@@ -85,7 +85,7 @@ pub fn novel_manuscript_recovery_list(
 #[tauri::command]
 pub fn novel_manuscript_recovery_get(
     db: State<'_, Arc<Db>>,
-    window: WebviewWindow,
+    window: Window,
     project_id: String,
     chapter_id: String,
     id: String,
@@ -102,7 +102,7 @@ pub fn novel_manuscript_recovery_get(
 #[tauri::command]
 pub fn novel_manuscript_recovery_write(
     db: State<'_, Arc<Db>>,
-    window: WebviewWindow,
+    window: Window,
     project_id: String,
     chapter_id: String,
     id: String,
@@ -138,7 +138,7 @@ pub fn novel_manuscript_recovery_write(
 #[tauri::command]
 pub fn novel_manuscript_recovery_clear(
     db: State<'_, Arc<Db>>,
-    window: WebviewWindow,
+    window: Window,
     project_id: String,
     chapter_id: String,
     id: String,

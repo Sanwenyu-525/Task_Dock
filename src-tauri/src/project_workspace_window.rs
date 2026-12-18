@@ -26,8 +26,8 @@ pub(crate) use std::time::{Duration, Instant};
 pub(crate) use rusqlite::OptionalExtension;
 pub(crate) use serde::{Deserialize, Serialize};
 pub(crate) use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, Window, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder,
 };
 
 pub(crate) use crate::commands::settings::is_rect_mostly_visible;
@@ -79,8 +79,11 @@ pub fn set_workspace_window_corner(app: AppHandle, corner: Option<f64>) -> AppRe
 }
 
 /// 工作台前端首帧就绪：启动路径挂起的显示请求在这里兑现（手动打开时是 no-op）。
+// 参数用 `Window` 而不是 `WebviewWindow`：内置浏览器会用 `window.add_child` 给工作台窗口
+// （label = "workspace"）挂子 webview，窗口里一旦有第二个 webview，`WebviewWindow` 参数提取
+// 就会失败（Tauri: current webview is not a WebviewWindow），工作台导航/就绪/回执整体不可用。
 #[tauri::command]
-pub fn workbench_ui_ready(window: WebviewWindow) -> AppResult<()> {
+pub fn workbench_ui_ready(window: Window) -> AppResult<()> {
     if window.label() != WINDOW_LABEL {
         return Err(AppError::Validation(
             "只有工作台窗口可以确认首帧就绪".to_string(),
@@ -165,7 +168,7 @@ const CLOSE_TRACE_STAGES: &[&str] = &[
 ///
 /// 安全边界：阶段名白名单、字段清洗截断、只允许工作台窗口调用。
 #[tauri::command]
-pub fn workbench_close_trace(window: WebviewWindow, payload: CloseTracePayload) -> AppResult<()> {
+pub fn workbench_close_trace(window: Window, payload: CloseTracePayload) -> AppResult<()> {
     if window.label() != WINDOW_LABEL {
         return Err(AppError::Validation(
             "只有工作台窗口可以上报关闭诊断".to_string(),
@@ -219,7 +222,7 @@ pub fn workbench_close_trace(window: WebviewWindow, payload: CloseTracePayload) 
 #[tauri::command]
 pub async fn workbench_open_window(
     app: AppHandle,
-    window: WebviewWindow,
+    window: Window,
     db: State<'_, Arc<Db>>,
     target: Option<WorkbenchNavTarget>,
     project_id: Option<String>,
@@ -259,7 +262,7 @@ pub async fn workbench_open_window(
 ///
 /// 只允许工作台窗口调用；队列为空返回 `null`（不是错误）。
 #[tauri::command]
-pub fn workbench_take_nav(window: WebviewWindow) -> AppResult<Option<WorkbenchNavRequest>> {
+pub fn workbench_take_nav(window: Window) -> AppResult<Option<WorkbenchNavRequest>> {
     if window.label() != WINDOW_LABEL {
         return Err(AppError::Validation(
             "只有工作台窗口可以拉取导航请求".to_string(),
@@ -284,7 +287,7 @@ pub fn workbench_take_nav(window: WebviewWindow) -> AppResult<Option<WorkbenchNa
 #[tauri::command]
 pub fn workbench_nav_ack(
     app: AppHandle,
-    window: WebviewWindow,
+    window: Window,
     request_id: i64,
     status: String,
     error: Option<String>,
@@ -328,7 +331,7 @@ pub fn workbench_nav_ack(
 #[tauri::command]
 pub async fn open_project_workspace_window(
     app: AppHandle,
-    window: WebviewWindow,
+    window: Window,
     db: State<'_, Arc<Db>>,
     project_id: Option<String>,
     request_id: Option<i64>,
@@ -389,7 +392,7 @@ pub async fn open_project_workspace_window(
 #[tauri::command]
 pub async fn project_workspace_open_dev_workbench(
     app: AppHandle,
-    window: WebviewWindow,
+    window: Window,
     db: State<'_, Arc<Db>>,
     project_id: String,
     request_id: Option<i64>,
@@ -448,7 +451,7 @@ pub async fn project_workspace_open_dev_workbench(
 #[tauri::command]
 pub fn project_workspace_open_dev_workbench_ack(
     app: AppHandle,
-    window: WebviewWindow,
+    window: Window,
     request_id: i64,
     ok: bool,
     pending: bool,

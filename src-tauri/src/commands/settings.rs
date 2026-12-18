@@ -725,7 +725,11 @@ fn normalize_patch(patch: &mut serde_json::Value) {
 #[tauri::command]
 pub fn update_settings(
     app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
+    // 只用来源窗口的 label 做跨窗口广播，因此必须取 `Window`：内置浏览器会用
+    // `window.add_child` 给工作台窗口挂子 webview，窗口里一旦有第二个 webview，
+    // `WebviewWindow` 参数提取就会直接失败（Tauri: current webview is not a WebviewWindow），
+    // 连带所有设置写入（含工作台布局持久化）整体不可用。
+    window: tauri::Window,
     db: State<'_, Arc<Db>>,
     mut patch: serde_json::Value,
 ) -> AppResult<Settings> {
