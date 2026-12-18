@@ -472,6 +472,107 @@
     cursor: not-allowed;
   }
 
+  /* 卡片行（2026-12-18 选型 08-B，见 ui-themes/26）：≤6 条的重点列表用，
+     行间留 6px 卡缝、悬停上浮 1px。长列表（>3 行）仍用默认扁平 + 发丝线。 */
+  .ui-list-row.is-card {
+    border-color: var(--color-border-default);
+    border-radius: var(--radius-card);
+    background: var(--surface-raised);
+    box-shadow: var(--card-shadow), var(--shadow-raised);
+    transition: background-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out),
+      transform 160ms var(--ease-out);
+  }
+
+  .ui-list-row.is-card:hover:not(.is-disabled) {
+    background: var(--surface-raised);
+    box-shadow: var(--card-shadow-hover), var(--shadow-raised);
+    transform: translateY(-1px);
+  }
+
+  .ui-list-row.is-card.is-selected {
+    border-color: var(--color-brand);
+    box-shadow: 0 0 0 1px var(--accent-soft), var(--card-shadow-hover), var(--shadow-raised);
+  }
+
+  /* ── 空状态形态（2026-12-18 选型 15，见 ui-themes/26）────────────
+     A 居中是 .empty-state 默认、B 虚线落区是 `framed`、D 柔光浮标是
+     `is-handoff` 之外的独立说明卡；这里补 C 横向内联条与 D 柔光浮标。
+     只扩展版面，不新造空态基类。 */
+  .empty-state.is-inline {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-2-5);
+    row-gap: 0;
+    flex: 0 0 auto;
+    padding: var(--space-2-5) var(--space-3);
+    border-radius: var(--radius-card);
+    background: var(--surface-raised);
+    box-shadow: var(--card-shadow);
+    text-align: left;
+  }
+
+  .empty-state.is-inline .empty-icon {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-md);
+    margin: 0;
+    flex: 0 0 auto;
+  }
+
+  .empty-state.is-inline .empty-title {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: end;
+  }
+
+  .empty-state.is-inline .empty-hint {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    max-width: none;
+    padding: 0;
+    text-align: left;
+  }
+
+  .empty-state.is-inline .empty-action {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    margin: 0;
+  }
+
+  /* D 柔光浮标：图标后一层径向柔光并轻微上下浮动；操作仍由调用方给文字链接。 */
+  .empty-state.is-glow .empty-icon {
+    background: transparent;
+    box-shadow: none;
+    animation: empty-glow-float 2.6s ease-in-out infinite alternate;
+  }
+
+  .empty-state.is-glow {
+    background: radial-gradient(
+      120px 64px at 50% 26%,
+      var(--accent-soft),
+      transparent 72%
+    );
+  }
+
+  @keyframes empty-glow-float {
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(-4px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .empty-state.is-glow .empty-icon {
+      animation: none;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .ui-list-row {
       transition: none;

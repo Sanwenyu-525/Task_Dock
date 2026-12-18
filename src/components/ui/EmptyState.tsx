@@ -13,6 +13,9 @@ import type { ReactNode } from "react";
 /** 空态尺寸：sm 紧凑卡片内；md 默认（既有视觉）；lg 页面级；fill 撑满大画布。 */
 export type EmptyStateSize = "sm" | "md" | "lg" | "fill";
 
+/** 空态版面：stack 竖版居中；inline 横向内联条。 */
+export type EmptyStateLayout = "stack" | "inline";
+
 export interface EmptyStateProps {
   /** 可选：只有一句说明、没有独立标题的空态可省略。 */
   title?: string;
@@ -26,6 +29,11 @@ export interface EmptyStateProps {
   children?: ReactNode;
   /** 添加类空态：虚线描边 + 近白底，与「筛选为空」区分。 */
   framed?: boolean;
+  /** 版面：stack 竖版居中（默认）；inline 横向内联条（图标 + 文字 + 右侧操作），
+   *  用于嵌在列表里、不占高度的单条空态。 */
+  layout?: EmptyStateLayout;
+  /** 柔光浮标：图标后加一层径向柔光并轻微上浮，仅首次引导这类一次性场景使用。 */
+  glow?: boolean;
   /** 尺寸档位；默认 md，不改变既有调用方类名与视觉。 */
   size?: EmptyStateSize;
   /** 根节点语义：错误空态传 alert，加载/状态说明传 status。 */
@@ -45,6 +53,8 @@ export default function EmptyState({
   secondaryAction,
   children,
   framed = false,
+  layout = "stack",
+  glow = false,
   size = "md",
   role,
   titleAs = "div",
@@ -54,9 +64,11 @@ export default function EmptyState({
   const TitleTag = titleAs;
   // md 是既有默认值：不追加类名，保持旧调用方的 DOM 与视觉完全不变。
   const sizeClass = size === "md" ? "" : ` is-${size}`;
+  const layoutClass = layout === "inline" ? " is-inline" : "";
+  const glowClass = glow ? " is-glow" : "";
   return (
     <div
-      className={`empty-state${framed ? " is-framed" : ""}${sizeClass}${className ? ` ${className}` : ""}`}
+      className={`empty-state${framed ? " is-framed" : ""}${sizeClass}${layoutClass}${glowClass}${className ? ` ${className}` : ""}`}
       role={role}
       data-testid={testId}
     >

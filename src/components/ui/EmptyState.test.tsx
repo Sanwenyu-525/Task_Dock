@@ -71,6 +71,24 @@ describe("EmptyState", () => {
     expect(root.classList.contains("is-sm")).toBe(true);
   });
 
+  it("版面在默认 stack 以外才生成 is-inline / is-glow 修饰类", () => {
+    const { container, rerender } = render(<EmptyState title="还没有内容" />);
+    const root = container.querySelector(".empty-state") as HTMLElement;
+    expect(root.className).toBe("empty-state");
+
+    rerender(<EmptyState title="还没有任务" hint="点右侧新建" layout="inline" />);
+    expect(root.classList.contains("is-inline")).toBe(true);
+    expect(root.classList.contains("is-glow")).toBe(false);
+
+    rerender(<EmptyState title="还没有任务" layout="inline" glow />);
+    expect(root.classList.contains("is-inline")).toBe(true);
+    expect(root.classList.contains("is-glow")).toBe(true);
+
+    rerender(<EmptyState title="还没有任务" />);
+    expect(root.classList.contains("is-inline")).toBe(false);
+    expect(root.classList.contains("is-glow")).toBe(false);
+  });
+
   it("secondaryAction 渲染在主操作之后，与主操作各占一行", () => {
     const { container } = render(
       <EmptyState

@@ -217,3 +217,17 @@
 - 静态夹具截图（`.tmp/batch1-controls-harness.html`、`batch1-zoom.html`，1280 宽 + 3× 放大 + 明暗两主题）：主按钮形态、开关字面对比度、圆形/描边/卡片勾选、描边标签均符合预期。
 - **未覆盖**：真机 Windows 原生窗口与 960 / 1600 两档宽度走查未执行（本机同一时间只允许一路重型构建，Dev 实例归属用户）；批次 1 的 02 三个修饰词尚无调用点，只提供可用形态，接入留给使用它们的页面改动。
 - **未提交**：`src/styles.css` 的 `.cap-iconbtn` / `.cap-tag` / `.cap-badge` 改动留在工作区——该文件同时包含其它任务的 8000+ 行未提交改动，按 [AGENTS §3](../../AGENTS.md) 不得与本任务混提交；等该文件归属明确后再单独提交。
+
+### 2026-12-18 · 批次 2（容器与列表）
+
+| 组 | 落地内容 | 文件 |
+|---|---|---|
+| 00 | 核对结论：面板与卡片本体本就不叠 `backdrop-filter`（只浮层用），浅色卡面已按 25 §2.1 压 ink 一档，**无需改动** | — |
+| 07 | 新增 `.cap-card.is-flat`（发丝描边）/ `.is-glass`（柔光玻璃，卡面上唯一可用背景模糊）/ `.is-gradient`（渐变描边，需 1px 透明边才能显示 border-box 渐变）；三个变体写成普通类选择器，不能用 `:where()`（权重 0 会被 `.cap-card` 盖掉） | `src/styles.css` |
+| 08 | `.ui-list-row.is-card` 卡片行（`--card-shadow` + `--shadow-raised`、悬停上浮 1px、选中强调描边）；`.cap-item.is-card` 同口径（间距走 `--space-1` 以保持 4px 节奏） | `src/styles-components.css`、`src/styles.css` |
+| 10 | `.cap-aux-chip.is-round`（圆形 favicon 条目）/ `.is-glass`（悬浮 dock 大图标） | `src/styles.css` |
+| 15 | `EmptyState` 新增 `layout="inline"`（C 横向内联条，grid 三列：图标 / 文字 / 右侧操作）与 `glow`（D 柔光浮标，径向柔光 + 上浮，`reduced-motion` 下停） | `src/components/ui/EmptyState.tsx`、`src/styles-components.css` |
+
+验证：`capsuleUiSpec`、`EmptyState`（新增 1 例，覆盖默认不生成类名与 `is-inline` / `is-glow` 组合）、`styles-flat`、`styles-focus-and-accent`、`styles-entry-contract`、`styles-capsule-selection`、`styles-page-scroll` 共 69 例通过；静态夹具 `.tmp/batch2-harness.html` 明暗两套截图核对卡片三形态、卡片行、磁贴 B/C、空态四形态。
+
+未覆盖与遗留同批次 1：真机 960 / 1600 走查未执行；`src/styles.css` 的 07/08/10 改动仍随该共享文件留在工作区未提交。
