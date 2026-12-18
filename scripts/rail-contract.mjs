@@ -18,7 +18,7 @@
 //!   事实源，Ctrl+5=快速收集 inbox、Ctrl+6=文件暂存 shelf、Ctrl+0=设置，
 //!   旧 setTab 调用不受视觉合并影响）；
 //! - `RAIL_ONLY_TABS`：仅视觉入口、不占快捷键的 Tab
-//!   （当前为 workbench/workspace/files/life/apps/widgets/mobile/help/diagnostics/resource）。
+//!   （当前为 workbench/workspace/files/life/apps/browser/widgets/mobile/help/diagnostics/resource）。
 //! 契约测试 src/components/FullView.navigationContract.test.tsx 校验两者与真实渲染一致，
 //! 导航增删/改名/换序时契约测试失败，避免脚本侧清单与真实导航漂移。
 
@@ -43,6 +43,7 @@ export const RAIL_ONLY_TABS = Object.freeze([
   "life",
   "vault",
   "apps",
+  "browser",
   "widgets",
   "mobile",
   "capability",
@@ -68,6 +69,8 @@ export const RAIL_ENTRIES = Object.freeze([
   // 安全保险箱：独立加密库，仅工作台宿主、不提供胶囊入口，不占 Ctrl+数字。
   { id: "vault", label: "安全保险箱", shortcut: "", workbenchOnly: true },
   { id: "apps", label: "应用", shortcut: "" },
+  // 浏览器：工作台一级模块（内嵌 WebView2，ADR-0046），不占 Ctrl+数字，仅工作台宿主。
+  { id: "browser", label: "浏览器", shortcut: "", workbenchOnly: true },
   { id: "widgets", label: "微件", shortcut: "" },
   { id: "actions", label: "行动", shortcut: "Ctrl+3" },
   { id: "clipboard", label: "剪贴板", shortcut: "Ctrl+4" },

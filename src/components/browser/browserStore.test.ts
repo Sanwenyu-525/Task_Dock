@@ -1,0 +1,422 @@
+//! 内嵌浏览器 store 单元测试：会话恢复、标签生命周期、原生子 WebView 编排与会话落库。
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../../lib/browser", () => ({
+  browserResolveInput: vi.fn(),
+  browserOpenTab: vi.fn(),
+  browserCloseTab: vi.fn(),
+  browserActivateTab: vi.fn(),
+  browserNavigate: vi.fn(),
+  browserBack: vi.fn(),
+  browserForward: vi.fn(),
+  browserReload: vi.fn(),
+  browserStop: vi.fn(),
+  browserFocus: vi.fn(),
+  browserSetBounds: vi.fn(),
+  browserHideAll: vi.fn(),
+  browserListDownloads: vi.fn(),
+  browserOpenDownload: vi.fn(),
+  browserRevealDownload: vi.fn(),
+  browserClearDownloads: vi.fn(),
+  browserHistoryList: vi.fn(),
+  browserHistoryClear: vi.fn(),
+  browserSessionLoad: vi.fn(),
+  browserSessionSave: vi.fn(),
+  browserSetZoom: vi.fn(),
+}));
+
+import * as bridge from "../../lib/browser";
+import {
+  SESSION_SAVE_DEBOUNCE_MS,
+  __resetBrowserStoreForTests,
+  browserErrorMessage,
+  flushBrowserSession,
+  hostHintOf,
+  useBrowserStore,
+} from "./browserStore";
+
+const bounds = { x: 40, y: 90, width: 900, height: 600 };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  __resetBrowserStoreForTests();
+  vi.mocked(bridge.browserSessionLoad).mockResolvedValue({
+    version: 1,
+    tabs: [],
+    activeIndex: 0,
+    updatedAt: "",
+  });
+  vi.mocked(bridge.browserListDownloads).mockResolvedValue([]);
+  vi.mocked(bridge.browserHistoryList).mockResolvedValue([]);
+  vi.mocked(bridge.browserHistoryClear).mockResolvedValue([]);
+  vi.mocked(bridge.browserOpenTab).mockImplementation(async ({ tabId, url }) => ({
+    tabId,
+    url,
+    title: "",
+    loading: true,
+    canGoBack: false,
+    canGoForward: false,
+  }));
+  vi.mocked(bridge.browserSessionSave).mockResolvedValue({
+    version: 1,
+    tabs: [],
+    activeIndex: 0,
+    updatedAt: "",
+  });
+  vi.mocked(bridge.browserHideAll).mockResolvedValue(undefined);
+  vi.mocked(bridge.browserActivateTab).mockResolvedValue(undefined);
+  vi.mocked(bridge.browserCloseTab).mockResolvedValue(undefined);
+  vi.mocked(bridge.browserNavigate).mockResolvedValue(undefined);
+  vi.mocked(bridge.browserSetBounds).mockResolvedValue(undefined);
+  vi.mocked(bridge.browserSetZoom).mockImplementation(async (_tabId, factor) => factor);
+  vi.mocked(bridge.browserResolveInput).mockImplementation(async (input) => {
+    const trimmed = input.trim();
+    if (!/^https?:\/\//i.test(trimmed)) throw new Error("仅支持 http/https 网址");
+    return new URL(trimmed).toString();
+  });
+});
+
+describe("browserStore", () => {
+  it("空会话初始化只创建一个空白起始页，不创建子 WebView", async () => {
+    await useBrowserStore.getState().init();
+    const state = useBrowserStore.getState();
+    expect(state.initialized).toBe(true);
+    expect(state.tabs).toHaveLength(1);
+    expect(state.tabs[0]!.url).toBeNull();
+    expect(state.tabs[0]!.hasWebview).toBe(false);
+    expect(state.activeId).toBe(state.tabs[0]!.id);
+    expect(bridge.browserOpenTab).not.toHaveBeenCalled();
+    expect(bridge.browserSessionLoad).toHaveBeenCalledTimes(1);
+    // 再次调用不重复加载
+    await useBrowserStore.getState().init();
+    expect(bridge.browserSessionLoad).toHaveBeenCalledTimes(1);
+  });
+
+  it("恢复会话：按 activeIndex 激活对应标签，子 WebView 等首次激活时再创建", async () => {
+    vi.mocked(bridge.browserSessionLoad).mockResolvedValue({
+      version: 1,
+      tabs: [
+        { url: "https://a.example/", title: "A" },
+        { url: "https://b.example/", title: "" },
+      ],
+      activeIndex: 1,
+      updatedAt: "",
+    });
+    await useBrowserStore.getState().init();
+    const state = useBrowserStore.getState();
+    expect(state.tabs.map((t) => t.url)).toEqual(["https://a.example/", "https://b.example/"]);
+    expect(state.tabs[1]!.title).toBe("b.example");
+    expect(state.activeId).toBe(state.tabs[1]!.id);
+    expect(state.tabs.every((tab) => !tab.hasWebview)).toBe(true);
+    expect(bridge.browserOpenTab).not.toHaveBeenCalled();
+  });
+
+  it("会话加载失败回退到一个空白起始页", async () => {
+    vi.mocked(bridge.browserSessionLoad).mockRejectedValue(new Error("db locked"));
+    await useBrowserStore.getState().init();
+    const state = useBrowserStore.getState();
+    expect(state.initialized).toBe(true);
+    expect(state.tabs).toHaveLength(1);
+    expect(state.tabs[0]!.url).toBeNull();
+  });
+
+  it("空白标签首次导航：写入 URL 后由 ensureActiveNative 创建子 WebView；再次导航走 browserNavigate", async () => {
+    await useBrowserStore.getState().init();
+    await useBrowserStore.getState().submitNavigation("https://example.com");
+    let state = useBrowserStore.getState();
+    const tabId = state.activeId!;
+    expect(state.tabs[0]!.url).toBe("https://example.com/");
+    expect(state.tabs[0]!.loading).toBe(true);
+    expect(state.tabs[0]!.hasWebview).toBe(false);
+
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    expect(bridge.browserOpenTab).toHaveBeenCalledWith({
+      tabId,
+      url: "https://example.com/",
+      bounds,
+      active: true,
+    });
+    state = useBrowserStore.getState();
+    expect(state.tabs[0]!.hasWebview).toBe(true);
+    // 页面创建后把键盘焦点交给子 WebView
+    expect(bridge.browserFocus).toHaveBeenCalledWith(tabId);
+
+    await useBrowserStore.getState().submitNavigation("https://second.example/page");
+    expect(bridge.browserNavigate).toHaveBeenCalledWith(tabId, "https://second.example/page");
+    expect(bridge.browserOpenTab).toHaveBeenCalledTimes(1);
+  });
+
+  it("地址栏输入非法时 submitNavigation 抛出校验错误且不修改标签", async () => {
+    await useBrowserStore.getState().init();
+    await expect(
+      useBrowserStore.getState().submitNavigation("javascript:alert(1)"),
+    ).rejects.toThrow("仅支持 http/https 网址");
+    const state = useBrowserStore.getState();
+    expect(state.tabs[0]!.url).toBeNull();
+    expect(state.tabs[0]!.hasWebview).toBe(false);
+  });
+
+  it("ensureActiveNative：空白标签调用 hideAll，已有 WebView 的标签调用 activateTab", async () => {
+    await useBrowserStore.getState().init();
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    expect(bridge.browserHideAll).toHaveBeenCalledTimes(1);
+    expect(bridge.browserActivateTab).not.toHaveBeenCalled();
+
+    await useBrowserStore.getState().submitNavigation("https://example.com/");
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    vi.mocked(bridge.browserActivateTab).mockClear();
+    vi.mocked(bridge.browserFocus).mockClear();
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    const tabId = useBrowserStore.getState().activeId!;
+    expect(bridge.browserActivateTab).toHaveBeenCalledWith(tabId, bounds);
+    expect(bridge.browserFocus).toHaveBeenCalledWith(tabId);
+  });
+
+  it("applyTabUpdated 只更新对应标签的字段，忽略未知标签", async () => {
+    await useBrowserStore.getState().init();
+    await useBrowserStore.getState().submitNavigation("https://example.com/");
+    const tabId = useBrowserStore.getState().activeId!;
+    useBrowserStore.getState().applyTabUpdated({
+      tabId,
+      url: "https://example.com/next",
+      title: "Example",
+      loading: false,
+      canGoBack: true,
+      canGoForward: false,
+    });
+    const tab = useBrowserStore.getState().tabs[0]!;
+    expect(tab.url).toBe("https://example.com/next");
+    expect(tab.title).toBe("Example");
+    expect(tab.loading).toBe(false);
+    expect(tab.canGoBack).toBe(true);
+    expect(tab.canGoForward).toBe(false);
+
+    useBrowserStore.getState().applyTabUpdated({ tabId: "missing", title: "X" });
+    expect(useBrowserStore.getState().tabs[0]!.title).toBe("Example");
+  });
+
+  it("新标签 / 切换 / 关闭：关闭活动标签切到相邻标签，关掉最后一个自动补空白页", async () => {
+    await useBrowserStore.getState().init();
+    useBrowserStore.getState().newTab();
+    const secondId = useBrowserStore.getState().activeId!;
+    expect(useBrowserStore.getState().tabs).toHaveLength(2);
+
+    await useBrowserStore.getState().closeTab(secondId);
+    expect(bridge.browserCloseTab).toHaveBeenCalledWith(secondId);
+    let state = useBrowserStore.getState();
+    expect(state.tabs).toHaveLength(1);
+    expect(state.activeId).toBe(state.tabs[0]!.id);
+    expect(state.tabs[0]!.url).toBeNull();
+
+    await useBrowserStore.getState().closeTab(state.activeId!);
+    state = useBrowserStore.getState();
+    expect(state.tabs).toHaveLength(1);
+    expect(state.tabs[0]!.url).toBeNull();
+    expect(state.activeId).toBe(state.tabs[0]!.id);
+  });
+
+  it("openRequestedTab 追加新标签并激活，等待页面 effect 创建子 WebView", async () => {
+    await useBrowserStore.getState().init();
+    useBrowserStore.getState().openRequestedTab("https://requested.example/a");
+    const state = useBrowserStore.getState();
+    expect(state.tabs).toHaveLength(2);
+    const active = state.tabs.find((tab) => tab.id === state.activeId)!;
+    expect(active.url).toBe("https://requested.example/a");
+    expect(active.title).toBe("requested.example");
+    expect(active.loading).toBe(true);
+    expect(active.hasWebview).toBe(false);
+  });
+
+  it("openTab 失败：记录 notice 并把 loading 复位为 false", async () => {
+    await useBrowserStore.getState().init();
+    await useBrowserStore.getState().submitNavigation("https://example.com/");
+    vi.mocked(bridge.browserOpenTab).mockRejectedValueOnce(new Error("WebView2 初始化失败"));
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    const state = useBrowserStore.getState();
+    expect(state.tabs[0]!.hasWebview).toBe(false);
+    expect(state.tabs[0]!.loading).toBe(false);
+    expect(state.notice).toBe("WebView2 初始化失败");
+  });
+
+  it("会话防抖保存只写有 URL 的标签，并把激活空白页映射到 0", async () => {
+    vi.useFakeTimers();
+    try {
+      await useBrowserStore.getState().init();
+      await useBrowserStore.getState().submitNavigation("https://a.example/");
+      await useBrowserStore.getState().ensureActiveNative(bounds);
+      useBrowserStore.getState().newTab();
+      await useBrowserStore.getState().submitNavigation("https://b.example/");
+      await useBrowserStore.getState().ensureActiveNative(bounds);
+      // 新开一个空白标签并激活：保存时跳过空白页，activeIndex 归一为 0
+      useBrowserStore.getState().newTab();
+      await vi.advanceTimersByTimeAsync(SESSION_SAVE_DEBOUNCE_MS + 10);
+      expect(bridge.browserSessionSave).toHaveBeenCalled();
+      const lastCall = vi.mocked(bridge.browserSessionSave).mock.calls.at(-1)!;
+      const [savedTabs, activeIndex] = lastCall;
+      expect(savedTabs.map((tab) => tab.url)).toEqual([
+        "https://a.example/",
+        "https://b.example/",
+      ]);
+      expect(activeIndex).toBe(0);
+      await flushBrowserSession();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("下载记录：列表刷新、清除与操作失败写入 notice", async () => {
+    const records = [
+      {
+        id: 1,
+        url: "https://example.com/a.zip",
+        fileName: "a.zip",
+        path: "C:/Downloads/a.zip",
+        state: "finished" as const,
+        startedAt: 1,
+        finishedAt: 2,
+      },
+    ];
+    vi.mocked(bridge.browserListDownloads).mockResolvedValue(records);
+    await useBrowserStore.getState().init();
+    await useBrowserStore.getState().refreshDownloads();
+    expect(useBrowserStore.getState().downloads).toEqual(records);
+
+    vi.mocked(bridge.browserOpenDownload).mockRejectedValueOnce(new Error("文件不存在"));
+    await useBrowserStore.getState().openDownload("C:/Downloads/a.zip");
+    expect(useBrowserStore.getState().notice).toBe("文件不存在");
+
+    vi.mocked(bridge.browserClearDownloads).mockResolvedValue([]);
+    await useBrowserStore.getState().clearDownloads();
+    expect(useBrowserStore.getState().downloads).toEqual([]);
+  });
+
+  it("浏览历史：初始化加载、刷新、事件覆盖与清空；清空失败写入 notice", async () => {
+    const entries = [
+      {
+        url: "https://example.com/",
+        title: "Example",
+        visitedAt: "2026-12-18T04:00:00Z",
+      },
+    ];
+    vi.mocked(bridge.browserHistoryList).mockResolvedValue(entries);
+    await useBrowserStore.getState().init();
+    await useBrowserStore.getState().refreshHistory();
+    expect(useBrowserStore.getState().history).toEqual(entries);
+
+    const updated = [
+      { url: "https://second.example/", title: "Second", visitedAt: "2026-12-18T05:00:00Z" },
+    ];
+    useBrowserStore.getState().setHistory(updated);
+    expect(useBrowserStore.getState().history).toEqual(updated);
+
+    vi.mocked(bridge.browserHistoryClear).mockResolvedValue([]);
+    await useBrowserStore.getState().clearHistory();
+    expect(useBrowserStore.getState().history).toEqual([]);
+
+    vi.mocked(bridge.browserHistoryClear).mockRejectedValueOnce(new Error("清空历史失败"));
+    await useBrowserStore.getState().clearHistory();
+    expect(useBrowserStore.getState().notice).toBe("清空历史失败");
+  });
+
+  it("辅助函数：hostHintOf 与 browserErrorMessage", () => {
+    expect(hostHintOf("https://example.com:8080/x")).toBe("example.com:8080");
+    expect(hostHintOf("not a url")).toBe("not a url");
+    expect(browserErrorMessage(new Error("boom"))).toBe("boom");
+    expect(browserErrorMessage("text")).toBe("text");
+    expect(browserErrorMessage(null)).toBeTruthy();
+  });
+
+  it("缩放：空白标签只记录缩放，首次打开 WebView 时应用；限幅 0.5–2.0", async () => {
+    await useBrowserStore.getState().init();
+    await useBrowserStore.getState().setZoom(1.5);
+    expect(useBrowserStore.getState().tabs[0]!.zoom).toBe(1.5);
+    expect(bridge.browserSetZoom).not.toHaveBeenCalled();
+
+    await useBrowserStore.getState().submitNavigation("https://example.com/");
+    const tabId = useBrowserStore.getState().activeId!;
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    expect(bridge.browserSetZoom).toHaveBeenCalledWith(tabId, 1.5);
+
+    vi.mocked(bridge.browserSetZoom).mockClear();
+    await useBrowserStore.getState().setZoom(1.1);
+    expect(useBrowserStore.getState().tabs[0]!.zoom).toBe(1.1);
+    expect(bridge.browserSetZoom).toHaveBeenCalledWith(tabId, 1.1);
+    await useBrowserStore.getState().setZoom(9);
+    expect(useBrowserStore.getState().tabs[0]!.zoom).toBe(2);
+    await useBrowserStore.getState().setZoom(0.01);
+    expect(useBrowserStore.getState().tabs[0]!.zoom).toBe(0.5);
+  });
+
+  it("会话恢复读取缩放（缺省按 1.0、越界限幅），首次创建子 WebView 时应用，保存时写回 zoom", async () => {
+    vi.mocked(bridge.browserSessionLoad).mockResolvedValue({
+      version: 2,
+      tabs: [
+        { url: "https://a.example/", title: "A", zoom: 1.5 },
+        { url: "https://b.example/", title: "B" },
+        { url: "https://c.example/", title: "C", zoom: 9 },
+      ],
+      activeIndex: 0,
+      updatedAt: "",
+    });
+    await useBrowserStore.getState().init();
+    const state = useBrowserStore.getState();
+    expect(state.tabs.map((tab) => tab.zoom)).toEqual([1.5, 1, 2]);
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    const tabId = state.activeId!;
+    expect(bridge.browserSetZoom).toHaveBeenCalledWith(tabId, 1.5);
+
+    vi.mocked(bridge.browserSessionSave).mockClear();
+    await flushBrowserSession();
+    expect(bridge.browserSessionSave).toHaveBeenCalled();
+    const [savedTabs] = vi.mocked(bridge.browserSessionSave).mock.calls.at(-1)!;
+    expect(savedTabs).toEqual([
+      { url: "https://a.example/", title: "A", zoom: 1.5 },
+      { url: "https://b.example/", title: "B", zoom: 1 },
+      { url: "https://c.example/", title: "C", zoom: 2 },
+    ]);
+  });
+
+  it("标签排序、关闭右侧、关闭其他与按标签重新加载", async () => {
+    await useBrowserStore.getState().init();
+    const first = useBrowserStore.getState().activeId!;
+    useBrowserStore.getState().newTab();
+    const second = useBrowserStore.getState().activeId!;
+    useBrowserStore.getState().newTab();
+    const third = useBrowserStore.getState().activeId!;
+    await useBrowserStore.getState().submitNavigation("https://third.example/");
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    expect(useBrowserStore.getState().tabs.map((tab) => tab.id)).toEqual([first, second, third]);
+
+    // 把第三个标签拖到第一个位置
+    useBrowserStore.getState().moveTab(third, first);
+    expect(useBrowserStore.getState().tabs.map((tab) => tab.id)).toEqual([third, first, second]);
+
+    // 关闭右侧（相对 first 右侧只有 second）
+    vi.mocked(bridge.browserCloseTab).mockClear();
+    await useBrowserStore.getState().closeTabsToRight(first);
+    expect(useBrowserStore.getState().tabs.map((tab) => tab.id)).toEqual([third, first]);
+    expect(bridge.browserCloseTab).toHaveBeenCalledWith(second);
+    expect(useBrowserStore.getState().activeId).toBe(third);
+
+    // 关闭其他（相对 first 关闭 third，first 成为活动标签）
+    vi.mocked(bridge.browserCloseTab).mockClear();
+    await useBrowserStore.getState().closeOtherTabs(first);
+    expect(useBrowserStore.getState().tabs.map((tab) => tab.id)).toEqual([first]);
+    expect(bridge.browserCloseTab).toHaveBeenCalledWith(third);
+    expect(useBrowserStore.getState().activeId).toBe(first);
+
+    // 非活动/无 WebView 标签 reloadTab 不调用桥接
+    vi.mocked(bridge.browserReload).mockClear();
+    await useBrowserStore.getState().reloadTab(first);
+    expect(bridge.browserReload).not.toHaveBeenCalled();
+
+    await useBrowserStore.getState().submitNavigation("https://reload.example/");
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    const reloadId = useBrowserStore.getState().activeId!;
+    vi.mocked(bridge.browserReload).mockClear();
+    await useBrowserStore.getState().reloadTab(reloadId);
+    expect(bridge.browserReload).toHaveBeenCalledWith(reloadId);
+    expect(useBrowserStore.getState().tabs.find((tab) => tab.id === reloadId)?.loading).toBe(true);
+  });
+});

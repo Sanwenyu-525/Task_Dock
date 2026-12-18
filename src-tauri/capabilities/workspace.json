@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "workspace",
-  "description": "项目工作空间专业窗口的最小能力集：事件、文件夹选择、在本机打开路径与关闭协调器的 destroy 放行（tauri v2 契约：前端注册 onCloseRequested 后 Rust 无条件 prevent_close，放行路径由 JS API 调 destroy，缺 allow-destroy 会导致窗口永不销毁）；不继承主窗口的导航/通知/贴边吸附等插件权限。",
-  "windows": ["workspace"],
+  "description": "项目工作空间专业窗口的最小能力集：事件、文件夹选择、在本机打开路径与关闭协调器的 destroy 放行（tauri v2 契约：前端注册 onCloseRequested 后 Rust 无条件 prevent_close，放行路径由 JS API 调 destroy，缺 allow-destroy 会导致窗口永不销毁）；不继承主窗口的导航/通知/贴边吸附等插件权限。只按 webviews 授予主 WebView（label=workspace）：Tauri 的 windows 字段会同时授予该窗口下所有子 WebView（内嵌浏览器的 browser-tab-* 将获得 IPC 权限），因此禁止改回 windows。",
+  "webviews": ["workspace"],
   "permissions": [
     "core:default",
     "core:event:default",

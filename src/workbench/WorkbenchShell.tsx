@@ -3534,6 +3534,11 @@ export default function WorkbenchShell() {
               {(Panel) => <Panel />}
             </RouteSlot>
 
+            {/* 内嵌浏览器（ADR-0046）：真实网页由 Rust 子 WebView2 渲染，页面只提供外壳与编排。 */}
+            <RouteSlot label={t("nav.browser")} id="browser" feature="page:browser" active={route === "browser"}>
+              {(Panel) => <Panel />}
+            </RouteSlot>
+
             <RouteSlot<WidgetsPanelProps>
               label={t("nav.widgets")}
               id="widgets"

@@ -69,6 +69,7 @@ export const WORKBENCH_ROUTES = [
   "vault",
   "agents",
   "apps",
+  "browser",
   "widgets",
   "actions",
   "clipboard",

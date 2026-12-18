@@ -42,6 +42,30 @@ export interface OverlayEntry {
 }
 
 const stack: OverlayEntry[] = [];
+const overlayListeners = new Set<() => void>();
+
+function notifyOverlayListeners(): void {
+  for (const listener of [...overlayListeners]) {
+    try {
+      listener();
+    } catch {
+      // 单个订阅回调失败不能影响其他订阅者（例如原生子 WebView 的显隐同步）。
+    }
+  }
+}
+
+/**
+ * 订阅弹层栈变化（供原生子 WebView 在弹层覆盖时隐藏/恢复）。
+ *
+ * 快照读取 `overlayStack()`；`useSyncExternalStore` 的 getSnapshot 需返回稳定值，
+ * 调用方用 `overlayStack().length` 等原始值。返回取消订阅函数。
+ */
+export function subscribeOverlayStack(listener: () => void): () => void {
+  overlayListeners.add(listener);
+  return () => {
+    overlayListeners.delete(listener);
+  };
+}
 
 /**
  * 层级优先级：确认框 > 下拉菜单 > 顶层模态 > 子弹层 > 模态 > 临时抽屉。
@@ -65,12 +89,16 @@ const KIND_PRIORITY: Record<OverlayKind, number> = {
 
 export function registerOverlay(entry: OverlayEntry): () => void {
   stack.push(entry);
+  notifyOverlayListeners();
   let released = false;
   return () => {
     if (released) return;
     released = true;
     const i = stack.indexOf(entry);
-    if (i >= 0) stack.splice(i, 1);
+    if (i >= 0) {
+      stack.splice(i, 1);
+      notifyOverlayListeners();
+    }
   };
 }
 
@@ -124,6 +152,7 @@ export function hasAutoHideBlockingOverlay(): boolean {
 /** 测试用：清空弹层栈。 */
 export function resetOverlayStack(): void {
   stack.length = 0;
+  notifyOverlayListeners();
 }
 
 let windowEscapeHandler: (() => void) | null = null;
@@ -154,7 +183,10 @@ export function installEscapeDispatcher(win: Window = window): () => void {
     if (!top) return;
     if (!top.releaseOnClose) {
       const i = stack.indexOf(top);
-      if (i >= 0) stack.splice(i, 1);
+      if (i >= 0) {
+        stack.splice(i, 1);
+        notifyOverlayListeners();
+      }
     }
     e.preventDefault();
     e.stopPropagation();

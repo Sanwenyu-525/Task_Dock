@@ -134,6 +134,7 @@ export const messages = {
   "nav.workspace": "Workspace",
   "nav.agents": "Agents",
   "nav.apps": "Apps",
+  "nav.browser": "Browser",
   "nav.widgets": "Widgets",
   "nav.actions": "Actions",
   "nav.clipboard": "Clipboard",

@@ -121,6 +121,7 @@ export const messages = {
   "nav.workspace": "工作空间",
   "nav.agents": "Agent",
   "nav.apps": "应用",
+  "nav.browser": "浏览器",
   "nav.widgets": "微件",
   "nav.actions": "行动",
   "nav.clipboard": "剪贴板",

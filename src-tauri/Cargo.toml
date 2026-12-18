@@ -32,7 +32,11 @@ tauri-build = { version = "2", features = [] }
 embed-resource = "3"
 
 [dependencies]
-tauri = { version = "2", features = ["protocol-asset", "tray-icon", "image-png"] }
+# unstable：内嵌浏览器需要 Window::add_child（子 WebView）；devtools：release 构建可开开发者工具。
+tauri = { version = "2", features = ["protocol-asset", "tray-icon", "image-png", "unstable", "devtools"] }
+# 内嵌浏览器：with_webview 取得 ICoreWebView2 以调用原生前进/后退/停止与历史状态；
+# 版本与 tauri/wry 在 Cargo.lock 中的传递依赖一致（0.39.1），不下载新 crate。
+webview2-com = "0.39"
 # 直接依赖 window-vibrancy（与 tauri 的 Windows 传递依赖同版本，零新增 crate）：
 # Tauri 原生 set_effects 在 Windows 上吞错（恒 Ok），无法判断毛玻璃是否真正生效
 window-vibrancy = "0.6"

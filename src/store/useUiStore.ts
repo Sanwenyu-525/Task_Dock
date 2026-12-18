@@ -12,6 +12,7 @@ export type Tab =
   | "vault"
   | "agents"
   | "apps"
+  | "browser"
   | "widgets"
   | "actions"
   | "clipboard"
@@ -66,6 +67,7 @@ export const RAIL_ORDER: readonly Tab[] = [
   "life",
   "vault",
   "apps",
+  "browser",
   "widgets",
   "actions",
   "clipboard",

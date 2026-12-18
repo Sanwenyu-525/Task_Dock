@@ -4544,6 +4544,7 @@ dependencies = [
  "tracing-subscriber",
  "unicode-normalization",
  "uuid",
+ "webview2-com",
  "window-vibrancy 0.6.0",
  "windows",
  "windows-core",

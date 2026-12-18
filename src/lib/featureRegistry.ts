@@ -35,6 +35,7 @@ const WORKBENCH_ROUTE_FEATURES: Partial<Record<WorkbenchRoute, string>> = {
   vault: "page:vault",
   agents: "page:agents",
   apps: "page:apps",
+  browser: "page:browser",
   widgets: "page:widgets",
   actions: "page:actions",
   clipboard: "page:clipboard",
@@ -147,6 +148,16 @@ export const FEATURE_DEFINITIONS = [
     label: "应用",
     load: () => import("../components/apps/AppsPanel"),
     tier: "standard",
+    instance: "keep",
+    preload: "hover",
+  },
+  {
+    // 内嵌浏览器（ADR-0046）：首次可见才加载页面代码；WebView2 在用户首次导航 /
+    // 会话恢复时才创建（按需加载 §9）。
+    id: "page:browser",
+    label: "浏览器",
+    load: () => import("../components/browser/BrowserPanel"),
+    tier: "heavy",
     instance: "keep",
     preload: "hover",
   },

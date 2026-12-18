@@ -67,7 +67,9 @@ describe("脚本侧导航契约与真实导航一致", () => {
     expect(visual[0]).toBe("workbench");
     expect(visual.indexOf("apps")).toBeGreaterThan(visual.indexOf("agents"));
     expect(visual.indexOf("apps")).toBeLessThan(visual.indexOf("actions"));
-    expect(visual.indexOf("widgets")).toBe(visual.indexOf("apps") + 1);
+    // 2026-12-17（ADR-0046）：浏览器一级入口紧随应用之后、位于微件之前。
+    expect(visual.indexOf("browser")).toBe(visual.indexOf("apps") + 1);
+    expect(visual.indexOf("widgets")).toBe(visual.indexOf("browser") + 1);
     expect(visual.indexOf("actions")).toBe(visual.indexOf("widgets") + 1);
     expect(visual.indexOf("mobile")).toBe(visual.indexOf("clipboard") + 1);
     expect(visual.indexOf("diagnostics")).toBe(visual.indexOf("help") + 1);

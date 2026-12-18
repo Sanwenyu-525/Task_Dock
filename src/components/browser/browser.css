@@ -1,0 +1,1044 @@
+/*
+ * 工作台一级模块「浏览器」（内嵌 WebView2）。
+ * 仅使用全局语义 Token（颜色/圆角/间距），深浅主题与预设自动跟随。
+ * 页面本身不滚动：内容区由原生子 WebView 覆盖，React 只提供工具栏、空白起始页与下载侧栏。
+ */
+
+.wb-content > .tab-content-browser {
+  padding-block: 0;
+  padding-inline: 0;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.browser-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+}
+
+/* ── 标签栏 ───────────────────────────────────────────── */
+.browser-tabstrip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 38px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  background: var(--color-bg-surface-secondary);
+  border-bottom: 1px solid var(--color-border-default);
+}
+
+.browser-tabstrip-scroll {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.browser-tabstrip-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.browser-tabstrip-fill {
+  flex: 1 1 auto;
+  min-width: 8px;
+  align-self: stretch;
+}
+
+.browser-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 176px;
+  width: 176px;
+  min-width: 104px;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 6px 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  color: var(--color-text-secondary);
+  cursor: default;
+  user-select: none;
+  outline: none;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.browser-tab:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.browser-tab:focus-visible {
+  box-shadow: var(--focus-ring, 0 0 0 2px var(--color-border-focus));
+}
+
+.browser-tab.is-active {
+  background: var(--color-bg-surface);
+  border-color: var(--color-border-default);
+  color: var(--color-text-primary);
+  box-shadow: 0 1px 2px var(--color-shadow-soft, rgba(15, 23, 42, 0.08));
+}
+
+.browser-tab-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-muted);
+}
+
+.browser-tab.is-active .browser-tab-icon {
+  color: var(--color-text-secondary);
+}
+
+.browser-tab-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+}
+
+.browser-tab.is-active .browser-tab-title {
+  font-weight: 500;
+}
+
+.browser-tab-spinner {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-pill, 999px);
+  border: 1.5px solid var(--color-border-default);
+  border-top-color: var(--accent);
+  animation: browser-spin 0.8s linear infinite;
+}
+
+@keyframes browser-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.browser-tab-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-4, 4px);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+/* 活动标签、悬停或键盘聚焦时才显示关闭按钮，减少多标签时的视觉噪音。 */
+.browser-tab.is-active .browser-tab-close,
+.browser-tab:hover .browser-tab-close,
+.browser-tab:focus-within .browser-tab-close {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.browser-tab-close:hover {
+  background: var(--color-bg-active);
+  color: var(--color-text-primary);
+}
+
+.browser-tab-new {
+  width: 28px;
+  height: 28px;
+}
+
+.browser-tab.is-dragging {
+  opacity: 0.5;
+}
+
+.browser-tab.is-drop-target {
+  border-color: var(--color-border-focus);
+  background: var(--color-bg-selected);
+}
+
+/* ── 标签右键菜单 ─────────────────────────────────────── */
+.browser-tab-menu {
+  position: fixed;
+  z-index: 950;
+  min-width: 168px;
+  padding: 4px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  box-shadow: 0 8px 24px var(--color-shadow-soft, rgba(15, 23, 42, 0.18));
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.browser-tab-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+  text-align: left;
+  cursor: pointer;
+}
+
+.browser-tab-menu-item:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+}
+
+.browser-tab-menu-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ── 通用图标按钮 ─────────────────────────────────────── */
+.browser-icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.browser-icon-btn:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.browser-icon-btn.is-active {
+  background: var(--color-bg-active);
+  color: var(--color-text-primary);
+}
+
+.browser-icon-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.browser-icon-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring, 0 0 0 2px var(--color-border-focus));
+}
+
+.browser-icon-badge {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--accent);
+  color: var(--color-text-inverse);
+  font-size: 9px;
+  line-height: 13px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* ── 工具栏 ───────────────────────────────────────────── */
+.browser-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-border-default);
+  background: var(--color-bg-surface);
+}
+
+.browser-nav-buttons,
+.browser-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.browser-address-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+}
+
+.browser-address-form {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+}
+
+.browser-address-suggestions {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 900;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 360px;
+  overflow-y: auto;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  box-shadow: 0 8px 24px var(--color-shadow-soft, rgba(15, 23, 42, 0.18));
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.browser-address-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+
+.browser-address-suggestion:hover,
+.browser-address-suggestion.is-highlighted {
+  background: var(--color-bg-hover);
+}
+
+.browser-address-suggestion-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  color: var(--color-text-muted);
+}
+
+.browser-address-suggestion-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.browser-address-suggestion-title {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.browser-address-suggestion-subtitle {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.browser-address-suggestion-kind {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.browser-address-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+  outline: none;
+  transition: border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.browser-address-input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.browser-address-input:hover {
+  border-color: var(--color-border-strong);
+}
+
+/* 聚焦只画一层：1.5px 强调色贴边 + 极淡外扩（与胶囊搜索 `.ui-search--capsule:focus-within`
+   一致）。此前叠加 `--focus-ring`（2px 表面色间隙 + 3.5px 强调环）与强调色 1px 边框，
+   同心边变成「蓝边 + 白缝 + 蓝环」两层聚焦，视觉上像两个输入框。 */
+.browser-address-input:focus {
+  border-color: transparent;
+  background: var(--color-bg-surface);
+  box-shadow:
+    0 0 0 1.5px var(--accent),
+    0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* ── 缩放菜单 ─────────────────────────────────────────── */
+.browser-zoom {
+  position: relative;
+  display: inline-flex;
+}
+
+.browser-zoom-trigger {
+  width: auto;
+  min-width: 40px;
+  padding: 0 6px;
+}
+
+.browser-zoom-value {
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.browser-zoom-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 900;
+  width: 160px;
+  padding: 4px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  box-shadow: 0 8px 24px var(--color-shadow-soft, rgba(15, 23, 42, 0.18));
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.browser-zoom-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+  text-align: left;
+  cursor: pointer;
+}
+
+.browser-zoom-item:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+}
+
+.browser-zoom-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ── 提示条 ───────────────────────────────────────────── */
+.browser-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--color-error-border);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+  font-size: var(--font-size-caption);
+}
+
+.browser-notice-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.browser-notice-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-4, 4px);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.browser-notice-close:hover {
+  background: var(--color-error-bg);
+}
+
+/* ── 内容区 ───────────────────────────────────────────── */
+.browser-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.browser-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-bg-app);
+}
+
+/* ── 空白起始页 ───────────────────────────────────────── */
+.browser-newtab {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+.browser-newtab-emblem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-muted);
+}
+
+/* 起始页居中搜索框：与工具栏地址栏是两处独立入口，共用同一套解析规则。
+   焦点只由容器 `:focus-within` 表达（内层 input 无边框/阴影），避免出现第二层描边。 */
+.browser-newtab-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(560px, 100%);
+  height: 44px;
+  padding: 0 16px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--color-bg-surface);
+  transition: border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.browser-newtab-search:hover {
+  border-color: var(--color-border-strong);
+}
+
+.browser-newtab-search:focus-within {
+  border-color: transparent;
+  box-shadow:
+    0 0 0 1.5px var(--accent),
+    0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.browser-newtab-search-icon {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+}
+
+.browser-newtab-search-input,
+.browser-newtab-search-input:hover,
+.browser-newtab-search-input:focus,
+.browser-newtab-search-input:focus-visible {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text-primary);
+  font-size: var(--input-font-size-lg, 14px);
+  line-height: var(--input-line-height, 1.45);
+  outline: none;
+}
+
+.browser-newtab-search-input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.browser-newtab-hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  text-align: center;
+}
+
+.browser-newtab-shortcuts {
+  width: min(720px, 100%);
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.browser-newtab-shortcuts-title {
+  margin: 0;
+  color: var(--color-text-secondary, var(--color-text-muted));
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.browser-newtab-shortcuts-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 12px;
+}
+
+/* 常用网站卡片：图标在上、名字在下（speed dial 版式），host 只留在 title 提示里。 */
+.browser-newtab-shortcut {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  flex: 0 0 112px;
+  width: 112px;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 12px 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.browser-newtab-shortcut:hover {
+  border-color: var(--color-border-default);
+  background: var(--color-bg-hover);
+}
+
+.browser-newtab-shortcut:focus-visible {
+  outline: none;
+  border-color: var(--color-border-focus);
+  box-shadow: var(--focus-ring, 0 0 0 2px var(--color-border-focus));
+}
+
+/* 图标位只提供尺寸与回退色：真实 favicon 直接贴在卡面上，不垫色块底衬
+   （与「网址」页 `WebsiteFavicon` 的呈现一致）。 */
+.browser-newtab-shortcut-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: var(--color-text-muted);
+}
+
+/* 名字最多两行（长站点名换行而不是只剩「Acceptance H…」），
+   卡片用 min-height 保证一行/两行的卡片高度一致，网格不会参差。 */
+.browser-newtab-shortcut-name {
+  width: 100%;
+  min-height: calc(var(--font-size-caption) * 1.35 * 2);
+  color: var(--color-text-secondary, var(--color-text-primary));
+  font-size: var(--font-size-caption);
+  line-height: 1.35;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+/* ── 书签菜单 ─────────────────────────────────────────── */
+.browser-bookmarks {
+  position: relative;
+  display: inline-flex;
+}
+
+.browser-bookmarks-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 900;
+  width: 328px;
+  max-height: 420px;
+  overflow-y: auto;
+  padding: 8px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  box-shadow: 0 8px 24px var(--color-shadow-soft, rgba(15, 23, 42, 0.18));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.browser-bookmarks-empty {
+  margin: 12px 8px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  text-align: center;
+}
+
+.browser-bookmarks-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.browser-bookmarks-section-title {
+  padding: 4px 8px 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+}
+
+/* 书签卡片：与起始页「常用网站」同一套 speed dial 版式（图标在上、名字在下），
+   三列网格；host 只留在 title 提示里。 */
+.browser-bookmarks-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.browser-bookmark-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 8px 4px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.browser-bookmark-card:hover {
+  border-color: var(--color-border-subtle, var(--color-border-default));
+  background: var(--color-bg-hover);
+}
+
+.browser-bookmark-card:focus-visible {
+  outline: none;
+  border-color: var(--color-border-focus);
+  box-shadow: var(--focus-ring, 0 0 0 2px var(--color-border-focus));
+}
+
+.browser-bookmark-card-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--color-text-muted);
+}
+
+.browser-bookmark-card-name {
+  width: 100%;
+  color: var(--color-text-secondary, var(--color-text-primary));
+  font-size: var(--font-size-micro);
+  line-height: 1.3;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+/* ── 历史记录菜单 ─────────────────────────────────────── */
+.browser-history {
+  position: relative;
+  display: inline-flex;
+}
+
+.browser-history-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 900;
+  width: 300px;
+  max-height: 420px;
+  overflow: hidden;
+  padding: 6px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  box-shadow: 0 8px 24px var(--color-shadow-soft, rgba(15, 23, 42, 0.18));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.browser-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 2px;
+}
+
+.browser-history-heading {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+}
+
+.browser-history-clear {
+  padding: 2px 4px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-micro);
+  cursor: pointer;
+}
+
+.browser-history-clear:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.browser-history-empty {
+  margin: 12px 8px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  text-align: center;
+}
+
+.browser-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.browser-history-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.browser-history-item:hover {
+  background: var(--color-bg-hover);
+}
+
+.browser-history-item-title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-caption);
+}
+
+.browser-history-item-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-micro);
+}
+
+.browser-history-item-url {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browser-history-item-time {
+  flex: none;
+}
+
+/* ── 下载侧栏 ─────────────────────────────────────────── */
+.browser-downloads-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 300px;
+  min-height: 0;
+  border-left: 1px solid var(--color-border-default);
+  background: var(--color-bg-surface-secondary);
+}
+
+.browser-downloads-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 10px 10px 8px 14px;
+  border-bottom: 1px solid var(--color-border-default);
+}
+
+.browser-downloads-title {
+  margin: 0;
+  font-size: var(--font-size-group-title);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.browser-downloads-empty {
+  margin: 24px 14px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  text-align: center;
+}
+
+.browser-downloads-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.browser-download-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+}
+
+.browser-download-name {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browser-download-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--font-size-micro);
+}
+
+.browser-download-state {
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+}
+
+.browser-download-state.is-finished {
+  color: var(--color-success);
+}
+
+.browser-download-state.is-failed {
+  color: var(--color-error);
+}
+
+.browser-download-host {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+
+.browser-download-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.browser-text-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--font-size-micro);
+  cursor: pointer;
+}
+
+.browser-text-btn:hover {
+  text-decoration: underline;
+}
+
+.browser-downloads-footer {
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border-top: 1px solid var(--color-border-default);
+}
+
+/* 窄宽度（工作台最小窗口 / 分栏较窄）：下载侧栏收窄，避免挤压内容区。 */
+@container wb-content (max-width: 760px) {
+  .browser-downloads-panel {
+    flex-basis: 240px;
+  }
+}

@@ -25,6 +25,7 @@ import {
   Clipboard,
   FolderKanban,
   FolderOpen,
+  Globe,
   HardDrive,
   History,
   Inbox,
@@ -73,6 +74,7 @@ export type NavEntryId =
   | "vault"
   | "agents"
   | "apps"
+  | "browser"
   | "widgets"
   | "actions"
   | "clipboard"
@@ -281,6 +283,23 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     defaults: {
       left: { order: 3, visible: true },
       capsule: { order: 5, visible: true },
+    },
+  },
+  {
+    // 内嵌浏览器（ADR-0046）：工作台一级模块，用子 WebView2 在窗口内渲染真实网页；
+    // 与「应用与网址」（网址管理与外部浏览器启动器）是两套能力。仅左侧可见，不占快捷键。
+    id: "browser",
+    kind: "page",
+    workbenchOnly: true,
+    surfaces: ["left"],
+    labelKey: "nav.browser",
+    label: "浏览器",
+    icon: Globe,
+    tabs: ["browser"],
+    group: "core",
+    defaults: {
+      left: { order: 3.2, visible: true },
+      capsule: { order: 0, visible: false },
     },
   },
   {

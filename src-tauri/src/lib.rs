@@ -21,6 +21,7 @@ pub mod desktop_ops;
 pub mod development_lifecycle;
 pub mod devwork;
 pub mod diagnostics;
+pub mod embedded_browser;
 mod drag_signal;
 mod drag_watch;
 pub mod dragdrop;
@@ -842,6 +843,8 @@ pub fn run() {
             // 2) 周期把过期 running 收敛为 interrupted（CLI 异常退出不再依赖重启）。
             agent_access::operations::start_runtime(db.clone(), true);
             handle.manage(db.clone());
+            // 内嵌浏览器（工作台一级模块「浏览器」）：仅托管标签元数据/下载记录，不建后台任务。
+            handle.manage(Arc::new(embedded_browser::BrowserState::new()));
             let design_store = Arc::new(ui_design::DesignStore::new(&data_dir));
             handle.manage(design_store.clone());
             ui_design::preview_lifecycle::spawn_maintenance(design_store);
@@ -1766,6 +1769,30 @@ pub fn run() {
             commands::navigation::nav_agent_capabilities,
             commands::navigation::nav_agent_action,
             commands::navigation::nav_agent_open_workspace,
+            // 内嵌浏览器（工作台一级模块「浏览器」；ADR-0046）
+            embedded_browser::browser_resolve_input,
+            embedded_browser::browser_open_tab,
+            embedded_browser::browser_close_tab,
+            embedded_browser::browser_activate_tab,
+            embedded_browser::browser_navigate,
+            embedded_browser::browser_back,
+            embedded_browser::browser_forward,
+            embedded_browser::browser_reload,
+            embedded_browser::browser_stop,
+            embedded_browser::browser_focus,
+            embedded_browser::browser_set_bounds,
+            embedded_browser::browser_hide_all,
+            embedded_browser::browser_open_devtools,
+            embedded_browser::browser_close_devtools,
+            embedded_browser::browser_set_zoom,
+            embedded_browser::browser_list_downloads,
+            embedded_browser::browser_open_download,
+            embedded_browser::browser_reveal_download,
+            embedded_browser::browser_clear_downloads,
+            embedded_browser::browser_history_list,
+            embedded_browser::browser_history_clear,
+            embedded_browser::browser_session_load,
+            embedded_browser::browser_session_save,
             // 规划中心（v0.7）：用户自建项目的功能规划、步骤、里程碑与进度历史
             commands::planning::planning_list_projects,
             commands::planning::planning_create_project,

@@ -18,6 +18,7 @@ export const NAV_ENTRY_KEYWORDS: Readonly<Record<NavEntryId, readonly string[]>>
   vault: ["保险箱", "密码", "密钥", "凭据", "vault", "credential", "secret"],
   agents: ["会话", "监控", "代理", "agent", "session"],
   apps: ["应用", "启动", "快捷方式", "app", "launcher"],
+  browser: ["浏览器", "网页", "网址", "browser", "web", "url"],
   widgets: ["微件", "小组件", "桌面", "widget"],
   actions: ["行动", "聚合", "action"],
   clipboard: ["剪贴板", "复制", "粘贴", "clipboard"],

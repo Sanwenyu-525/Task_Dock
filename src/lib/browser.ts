@@ -1,0 +1,197 @@
+//! 内嵌浏览器（工作台一级模块「浏览器」）的类型化桥接层。
+//!
+//! 后端：`src-tauri/src/embedded_browser/`（ADR-0046）。命令参数使用 camelCase，
+//! 与 Tauri 的 snake_case 参数自动映射；事件名以 `browser://` 为前缀。
+
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { invokeCommand as invoke } from "./errors";
+
+export const BROWSER_EVENT_TAB_UPDATED = "browser://tab-updated";
+export const BROWSER_EVENT_NEW_TAB_REQUESTED = "browser://new-tab-requested";
+export const BROWSER_EVENT_DOWNLOADS_CHANGED = "browser://downloads-changed";
+export const BROWSER_EVENT_HISTORY_CHANGED = "browser://history-changed";
+
+export interface BrowserBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface BrowserTabInfo {
+  tabId: string;
+  url: string;
+  title: string;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+}
+
+export interface BrowserTabUpdatedPayload {
+  tabId: string;
+  url?: string;
+  title?: string;
+  loading?: boolean;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
+}
+
+export interface BrowserNewTabRequestedPayload {
+  url: string;
+  sourceTabId: string;
+}
+
+export type BrowserDownloadState = "requested" | "finished" | "failed";
+
+export interface BrowserDownloadRecord {
+  id: number;
+  url: string;
+  fileName: string;
+  path: string;
+  state: BrowserDownloadState;
+  startedAt: number;
+  finishedAt: number | null;
+}
+
+export interface BrowserSessionTab {
+  url: string;
+  title: string;
+  /** 页面缩放因子（1 = 100%，范围 0.5–2.0）；旧会话缺省按 1.0 处理。 */
+  zoom?: number;
+}
+
+export interface BrowserHistoryEntry {
+  url: string;
+  title: string;
+  visitedAt: string;
+}
+
+export interface BrowserSession {
+  version: number;
+  tabs: BrowserSessionTab[];
+  activeIndex: number;
+  updatedAt: string;
+}
+
+export const browserResolveInput = (input: string) =>
+  invoke<string>("browser_resolve_input", { input });
+
+export const browserOpenTab = (args: {
+  tabId: string;
+  url: string;
+  bounds: BrowserBounds;
+  active: boolean;
+}) => invoke<BrowserTabInfo>("browser_open_tab", args);
+
+export const browserCloseTab = (tabId: string) =>
+  invoke<void>("browser_close_tab", { tabId });
+
+export const browserActivateTab = (tabId: string, bounds: BrowserBounds) =>
+  invoke<void>("browser_activate_tab", { tabId, bounds });
+
+export const browserNavigate = (tabId: string, url: string) =>
+  invoke<void>("browser_navigate", { tabId, url });
+
+export const browserBack = (tabId: string) => invoke<void>("browser_back", { tabId });
+
+export const browserForward = (tabId: string) => invoke<void>("browser_forward", { tabId });
+
+export const browserReload = (tabId: string) => invoke<void>("browser_reload", { tabId });
+
+export const browserStop = (tabId: string) => invoke<void>("browser_stop", { tabId });
+
+export const browserFocus = (tabId: string) => invoke<void>("browser_focus", { tabId });
+
+export const browserSetBounds = (tabId: string, bounds: BrowserBounds) =>
+  invoke<void>("browser_set_bounds", { tabId, bounds });
+
+export const browserHideAll = () => invoke<void>("browser_hide_all");
+
+export const browserOpenDevtools = (tabId: string) =>
+  invoke<void>("browser_open_devtools", { tabId });
+
+export const browserCloseDevtools = (tabId: string) =>
+  invoke<void>("browser_close_devtools", { tabId });
+
+export const browserSetZoom = (tabId: string, factor: number) =>
+  invoke<number>("browser_set_zoom", { tabId, factor });
+
+export const browserListDownloads = () => invoke<BrowserDownloadRecord[]>("browser_list_downloads");
+
+export const browserOpenDownload = (path: string) =>
+  invoke<void>("browser_open_download", { path });
+
+export const browserRevealDownload = (path: string) =>
+  invoke<void>("browser_reveal_download", { path });
+
+export const browserClearDownloads = () =>
+  invoke<BrowserDownloadRecord[]>("browser_clear_downloads");
+
+export const browserHistoryList = () => invoke<BrowserHistoryEntry[]>("browser_history_list");
+
+export const browserHistoryClear = () => invoke<BrowserHistoryEntry[]>("browser_history_clear");
+
+export const browserSessionLoad = () => invoke<BrowserSession>("browser_session_load");
+
+export const browserSessionSave = (tabs: BrowserSessionTab[], activeIndex: number) =>
+  invoke<BrowserSession>("browser_session_save", { tabs, activeIndex });
+
+export interface BrowserEventHandlers {
+  onTabUpdated: (payload: BrowserTabUpdatedPayload) => void;
+  onNewTabRequested: (payload: BrowserNewTabRequestedPayload) => void;
+  onDownloadsChanged: (records: BrowserDownloadRecord[]) => void;
+  onHistoryChanged: (entries: BrowserHistoryEntry[]) => void;
+}
+
+/**
+ * 订阅后端浏览器事件；返回统一取消函数。
+ * 任一监听注册失败时回滚已注册的监听，避免遗留悬空订阅。
+ */
+export async function subscribeBrowserEvents(
+  handlers: BrowserEventHandlers,
+): Promise<UnlistenFn> {
+  const unlisteners: UnlistenFn[] = [];
+  try {
+    unlisteners.push(
+      await listen<BrowserTabUpdatedPayload>(BROWSER_EVENT_TAB_UPDATED, (event) => {
+        handlers.onTabUpdated(event.payload);
+      }),
+    );
+    unlisteners.push(
+      await listen<BrowserNewTabRequestedPayload>(
+        BROWSER_EVENT_NEW_TAB_REQUESTED,
+        (event) => {
+          handlers.onNewTabRequested(event.payload);
+        },
+      ),
+    );
+    unlisteners.push(
+      await listen<BrowserDownloadRecord[]>(BROWSER_EVENT_DOWNLOADS_CHANGED, (event) => {
+        handlers.onDownloadsChanged(event.payload);
+      }),
+    );
+    unlisteners.push(
+      await listen<BrowserHistoryEntry[]>(BROWSER_EVENT_HISTORY_CHANGED, (event) => {
+        handlers.onHistoryChanged(event.payload);
+      }),
+    );
+  } catch (error) {
+    for (const unlisten of unlisteners) {
+      try {
+        unlisten();
+      } catch {
+        // 回滚清理失败不覆盖原始错误
+      }
+    }
+    throw error;
+  }
+  return () => {
+    for (const unlisten of unlisteners) {
+      try {
+        unlisten();
+      } catch {
+        // 单个取消订阅失败不影响其余清理
+      }
+    }
+  };
+}
