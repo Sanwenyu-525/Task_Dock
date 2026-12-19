@@ -129,7 +129,7 @@ Rust 侧监听前台事件：前台窗口根为 Progman 或 WorkerW 即「桌面
 | P1 桌面舱 | 普通窗口的舱与搜索，数据全部读现有模块 |
 | P2 接管图标 | 隐藏原生图标视图、补齐 §4 的原生操作、恢复兜底 |
 
-真机验收尚未完成。实现后按 [ACCEPTANCE_ROUTING](../../ACCEPTANCE_ROUTING.md) 执行：自动验收用独立桌面启动器 `scripts/acceptance/isolated_desktop.py`，输入法一项需真人操作。2026-12-19 的 P1 Dev 验收记录与阻塞项见[桌面层 P1 验收报告](../../acceptance/desktop-layer-p1-20261219/report.md)。
+真机验收尚未完成。实现后按 [ACCEPTANCE_ROUTING](../../ACCEPTANCE_ROUTING.md) 执行：自动验收用独立桌面启动器 `scripts/acceptance/isolated_desktop.py`，输入法一项需真人操作。2026-12-19 的 P1 Dev 验收记录与阻塞项见[桌面层 P1 验收报告](../../acceptance/desktop-layer-p1-20261219/report.md)；2026-12-20 的退化形态与桌面舱原生验收见[补充验收报告](../../acceptance/desktop-layer-p1-20261220/report.md)。
 
 1. 回到桌面可见胶囊，原生图标在上；Win+D、最大化、全屏往返后正常。
 2. Release 构建逐状态采 CPU 与 GPU，达到 §3 验收线，记录内存增量。
@@ -186,10 +186,11 @@ Rust 侧监听前台事件：前台窗口根为 Progman 或 WorkerW 即「桌面
 | 桌面舱窗口 | `src-tauri/src/desktop_layer/{cabin,windows,geometry}.rs`、`desktop-layer-cabin.html` | 独立普通可聚焦窗口 `desktop-layer-cabin`，默认 960×600 DIP 在工作区居中（随工作区夹取）；失焦 260ms 宽限收起 + 120ms 前台轮询兜底；关闭只隐藏，停用/退出销毁 |
 | 舱页面 | `src/desktop-layer/DesktopLayerCabin.tsx`、`cabin/*`、`desktop-layer-cabin*.css` | 三栏：左分区 + 暂存入口、中真实图标网格（`auto-fill` 自适应列数）、右时钟 / 专注 / 今日待办 / 系统状态 / 最近文件；`Ctrl K` 仅在舱聚焦时聚焦搜索框；Esc 先清搜索再收舱 |
 | 搜索 | `cabin/useCabinSearch.ts`、`useCabinActions.ts` | 复用 `global_search`（180ms 防抖）；应用经 `nav_navigate`，其余经统一工作台导航队列 `desktop_layer_open_in_workbench`；↑↓、Enter、点击；不支持分类明确提示 |
-| 桌面文件 | `src-tauri/src/desktop_layer/desktop_files.rs` | 用户桌面经现有 Known Folder、公共桌面经 `PUBLIC\\Desktop` 只读枚举；按类型归为开发项目 / 文档资料 / 常用应用 / 待整理；不移动磁盘文件；图标按可见项懒取 `fs_thumbnail`，失败回退内置线性图标 |
+| 桌面文件 | `src-tauri/src/desktop_layer/desktop_files.rs` | 用户桌面经现有 Known Folder、公共桌面经 `PUBLIC\\Desktop` 只读枚举；按类型归为开发项目 / 文档资料 / 常用应用 / 待整理；不移动磁盘文件；图标按可见项懒取 `fs_thumbnail`（`iconFallback=true`：缩略图优先，无处理器时取 Shell 真实文件类型图标），极端失败才回退内置线性图标 |
 | 待办与暂存 | `commands.rs`、`cabin/CabinTray.tsx` | 待办复用既有 `commands::tasks::list_tasks_inner` 按本地月份过滤（只读、不设条数上限、不新增表；含跨 UTC 月界用例），前端筛今日到期，勾选调用既有 `toggle_task`，点击经工作台导航定位；暂存复用 `shelf_list` / `shelf_open_item` |
 | 系统状态 | `src-tauri/src/desktop_layer/metrics.rs` | CPU 用 `GetSystemTimes` 差分（首次为 null）；内存 / 系统盘用 `GlobalMemoryStatusEx`、`GetLogicalDriveStringsW` + `GetDiskFreeSpaceExW` 轻量采样，不触发蓝牙 / WLAN 枚举；只在舱打开时每 2.5 秒采样，关闭即停 |
-| IPC 与权限 | `desktop_layer/commands.rs`、`capabilities/desktop-layer.json` | 新增 `set_scene`、`open_cabin`、`close_cabin`、`desktop_files`、`metrics`、`agenda`、`open_in_workbench`；按窗口 label 白名单；capability `windows` 加入桌面舱，权限仍只 `core:default` + `core:event:default` |
+| IPC 与权限 | `desktop_layer/commands.rs`、`capabilities/desktop-layer.json` | `set_scene`、`open_cabin`、`close_cabin`、`desktop_files`、`metrics`、`agenda`、`open_in_workbench`；按窗口 label 白名单（`open_cabin` 额外允许设置/主窗，用于挂载失败退化形态）；capability `windows` 加入桌面舱，权限仍只 `core:default` + `core:event:default` |
+| 退化形态入口 | `desktop_layer/mod.rs`、`DesktopLayerSection.tsx`、`context_menu/actions.rs`、`hotkeys/model.rs` | 壁纸层挂载失败（如无 Progman）时返回成功但 `enabled=false, desired=true, last_error=原因`，保留隐藏桌面舱窗口；设置页如实显示「未挂载」并提供「打开桌面舱 / 关闭桌面层」，托盘菜单新增「桌面舱」，系统级快捷键默认 `Ctrl+Alt+D`；退化形态下仍允许切场景以联动专注入口 |
 
 **与原型 / 修订口径的对应**：
 
@@ -202,9 +203,8 @@ Rust 侧监听前台事件：前台窗口根为 Progman 或 WorkerW 即「桌面
 
 - 未接入目录监听：桌面文件在舱重开时刷新；未做拖放、右键菜单、手动归类、重命名 / 删除（待 P2 接管）。
 - 暂存托盘只读打开条目，完整管理跳转暂存架；待办勾选不广播给主窗（下次刷新以数据库为准）。
-- 挂载失败退化形态与文档不一致：§1 / §6 描述「挂载失败时桌面层窗口不显示，舱由热键或托盘呼出」，当前 `enable_once` 失败会销毁桌面层与桌面舱窗口并返回错误，桌面舱不可用（验收发现，待确认后处理）。
-- 原生真机验收（挂载点击、输入法组字、失焦行为、Explorer 重启、DPI 缩放、桌面壳同时启用与资源占用）未完成：独立验收桌面无 Explorer 外壳/Progman，挂载链路 `ENVIRONMENT BLOCKED`；详见[验收报告](../../acceptance/desktop-layer-p1-20261219/report.md)。
-- 系统级文件图标采集未做；仅在可见时懒取缩略图/回退内置图标。
+- 桌面层真实挂载、默认态胶囊交互与 Explorer 重启 / DPI / 桌面壳共存仍未在真机验收：独立验收桌面无 Explorer 外壳/Progman，挂载链路 `ENVIRONMENT BLOCKED`；退化形态与桌面舱完整交互已在独立桌面原生验收通过，详见[验收报告](../../acceptance/desktop-layer-p1-20261220/report.md)。
+- 系统级文件图标采集通过 Shell ICONONLY 按需获取，未做后台批量预热或持久化缓存（仅在桌面舱打开且图标可见时懒取）。
 
 **检查记录（2026-12-19）**：
 
@@ -216,3 +216,9 @@ Rust 侧监听前台事件：前台窗口根为 Progman 或 WorkerW 即「桌面
 - 干净 HEAD 编译：`npm run dev:head` 独立 worktree + `target-dev-head` 在 `f6715fb` 上真实编译并启动成功；`f4a5e4b` 测试目标编译/链接成功。
 - Rust 定向单测（现有测试二进制嵌 manifest 运行）：18 个 `desktop_layer::` 用例中 17 通过；唯一失败为过时断言（已在 `42ddc8a` 修正，最终 `geometry.rs` 直接校验通过），最终 HEAD 全量复跑因共享重型构建槽位被其他会话 Dev 占用未执行。
 - Dev 验收：独立桌面原生启动通过；启用桌面层因 `Progman window not found` 阻塞，失败回滚验证通过（无残留页面/进程）；挂载与桌面舱原生交互待带 Explorer 的测试环境补验。
+
+**2026-12-20 补丁与验收**：
+
+- `6e881ef`：实现挂载失败退化形态（保留桌面舱窗口、持久化 `desired=true`、设置页显示未挂载并可打开/关闭、托盘菜单「桌面舱」、系统级快捷键 `Ctrl+Alt+D`）；`e17e4a6`：退化形态下允许切场景以联动专注入口；`5eae1f3`：桌面文件图标改走 Shell 真实图标回退并补设置区退化形态测试。
+- `npx tsc --noEmit` 通过；前端定向测试 9 文件 / 88 用例通过（含新增图标回退与设置区退化用例）；前端生产构建与 `check-entry-css.mjs` 通过；最终 HEAD `5eae1f3` 上 `cargo test --lib desktop_layer::` 18/18 通过，`hotkeys::` 41/41 通过。
+- Dev 验收（`5eae1f3` 干净 HEAD worktree，独立验收桌面）：27 项 PASS / 0 FAIL / 1 ENVIRONMENT BLOCKED；覆盖退化形态、设置/主窗开舱、托盘 `desktop-cabin` 动作开关舱、窗口尺寸 960×600、25/25 桌面文件真实 Shell 图标、搜索、待办、专注、系统状态采样、IPC 白名单、工作台导航与关闭清理；仅真实壁纸层挂载与默认态胶囊因无 Progman 阻塞。
