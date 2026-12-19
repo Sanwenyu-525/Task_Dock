@@ -3611,3 +3611,52 @@ html[data-see-through="true"] .wb-root {
     transition: none;
   }
 }
+
+/* ── 工作台顶栏外观（docs/ui-themes/26 §14 选型：D 极简透明）──────────────
+   仅由 `.wb-topbar--minimal` 开启（有效沉浸态时由 WorkbenchShell 挂在顶栏上）：
+   透明底、无底部分割线，项目选择器与搜索框静止时无背板/描边，新建按钮改为强调色文字按钮。 */
+.wb-topbar.wb-topbar--minimal {
+  background: transparent;
+  border-bottom-color: transparent;
+}
+
+.wb-topbar--minimal .wb-topbar-context > .ui-select-trigger {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.wb-topbar--minimal .wb-topbar-context > .ui-select-trigger:hover {
+  background: var(--surface-hover);
+}
+
+.wb-topbar--minimal .wb-search-field {
+  border-color: transparent;
+  background: transparent;
+}
+
+.wb-topbar--minimal .wb-search-field:hover {
+  border-color: transparent;
+  background: var(--surface-hover);
+}
+
+.wb-topbar--minimal .wb-search-field.is-open {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+}
+
+.wb-topbar--minimal .wb-titlebar-tools {
+  border-right-color: transparent;
+  padding-right: 0;
+  margin-right: 0;
+}
+
+.wb-topbar--minimal .wb-create-btn {
+  background: transparent;
+  color: var(--accent);
+  box-shadow: none;
+}
+
+.wb-topbar--minimal .wb-create-btn:hover {
+  background: var(--accent-soft);
+}

@@ -3148,7 +3148,9 @@ export default function WorkbenchShell() {
             可交互元素，因此搜索、创建、项目选择与右端窗口按钮都不会丢点击。 */}
         <header
           ref={topbarRef}
-          className="wb-topbar ui-drag-surface ui-drag-session"
+          className={`wb-topbar ui-drag-surface ui-drag-session${
+            effectiveImmersive ? " wb-topbar--minimal" : ""
+          }`}
           data-tauri-drag-region="deep"
         >
           <div className="wb-topbar-brand">

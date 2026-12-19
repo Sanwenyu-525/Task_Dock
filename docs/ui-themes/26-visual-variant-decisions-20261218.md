@@ -372,3 +372,12 @@ B 浮岛胶囊、D 分段胶囊已随 §7 全部并入 `Select appearance="islan
 - **文件**：`src/components/ui/Popover.tsx`（新增 `PopoverAppearance`、`appearance?: "default" | "island" | "glass"`，浮层根节点追加 `ui-popover--island` / `ui-popover--glass`）、`src/styles-ui/overlay.css`（追加两条外观规则）、新增 `src/components/ui/Popover.appearance.test.tsx`。
 - **组件库预览**：`preview/scenarios/overlayDialog.tsx` 的 `PopoverAdapter` 透传 `appearance`，`Popover` 场景表新增 `appearance-island`、`appearance-glass`；已重新执行 `node scripts/component-manifest.mjs`。
 - **验证**：`Popover.appearance.test.tsx` 2 例、`Popover.dialog.test.tsx` 7 例通过；`previewRegistry` / `previewScenarioSmoke` / `previewIdentity` / `previewSourceProvenance` 18 例通过；`tsc --noEmit` 无报错。选项页自检：四案展开 / 外部点击 / Esc 还焦点 / 「知道了」关闭 / `aria-labelledby` 关联全部一致，展开态截图核对浮层完整落在面板内。
+
+## 14. 补充：P1 工作台顶栏选型落地（跳过胶囊轨道；已选 D 极简透明）
+
+用户指出「胶囊轨道」项目已由 `CapsuleRail` / `CapsuleDock` 实现，故该项跳过、不改动任何代码。用户从 `output/topbar-component-options.html`（已发布 `app_17m9eeahx5n`）中选定 **D 极简透明**：
+
+- **落点**：工作台顶栏是 `WorkbenchShell` 内联结构（非独立公共组件），新增外观修饰类 `.wb-topbar--minimal`：**有效沉浸态**（`effectiveImmersive`）时由 `WorkbenchShell` 挂在 `header.wb-topbar` 上；默认态保持现有顶栏不变。
+- **样式**（`src/workbench/workbench.css` 末尾）：透明底 + `border-bottom-color: transparent`；项目选择器 `.ui-select-trigger` 透明无描边（悬停 `--surface-hover`）；搜索框 `.wb-search-field` 透明无描边（悬停柔底、展开时恢复强调描边 + 白面）；工具组去掉右分隔线；新建按钮 `.wb-create-btn` 改为透明底 + `--accent` 文字（悬停 `--accent-soft`）。
+- **文件**：`src/workbench/WorkbenchShell.tsx`（顶栏 `className` 条件追加）、`src/workbench/workbench.css`、新增 `src/workbench/workbenchTopbarMinimal.contract.test.ts`（守卫条件类名与 CSS 声明契约）。
+- **验证**：`workbenchTopbarMinimal.contract.test.ts` 2 例、`WorkbenchShell.test.tsx` 77 例全部通过（拖动语义、`header.wb-topbar` 选择器、视觉主题入口不受影响）；`tsc --noEmit` 无报错。选项页自检：四案项目切换 / 沉浸模式 / 搜索 / 新建 / 窗口按钮一致，沉浸态顶栏无横向溢出、关闭按钮完整可见。
