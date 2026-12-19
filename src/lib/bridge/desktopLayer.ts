@@ -133,13 +133,6 @@ export interface CabinAgendaTask {
 export interface CabinAgenda {
   month: string;
   tasks: CabinAgendaTask[];
-  notifications: Array<{
-    id: string;
-    kind: string;
-    title: string;
-    body: string;
-    created_at: string;
-  }>;
 }
 
 export const desktopLayerAgenda = (month?: string) =>

@@ -10,6 +10,7 @@
 //! 状态机：`Disabled → Enabled → Disabled`，所有转换由全局 `STATE` 互斥串行；
 //! `status()` 实时回读挂载状态，不缓存假值。
 
+pub mod agenda;
 mod cabin;
 pub mod commands;
 pub mod desktop_files;

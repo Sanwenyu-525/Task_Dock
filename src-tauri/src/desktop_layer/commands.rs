@@ -1,20 +1,20 @@
 //! 桌面层 IPC 命令层：按调用窗口白名单校验，业务逻辑在 `desktop_layer` 模块。
 //! 启停只走本文件的专用命令；通用设置写入只允许保存期望值。
 //!
-//! 桌面舱数据全部读现有模块：桌面文件只读枚举（本模块）、系统状态复用桌面壳层
-//! 的内存/磁盘采集、待办复用桌面壳层 agenda、工作台跳转复用统一导航队列。
+//! 桌面舱数据全部读现有模块：桌面文件只读枚举（本模块）、系统状态轻量采样、
+//! 待办复用既有任务列表查询、工作台跳转复用统一导航队列。
 
 use std::sync::Arc;
 
 use tauri::{AppHandle, State};
 
 use crate::db::Db;
+use crate::desktop_layer::agenda::{self, CabinAgenda};
 use crate::desktop_layer::desktop_files::{self, DesktopFiles};
 use crate::desktop_layer::metrics::CabinMetrics;
 use crate::desktop_layer::{
     self, close_cabin, open_cabin, DesktopLayerStatus, Scene, CABIN_LABEL, LAYER_LABEL,
 };
-use crate::desktop_shell::agenda::{self, ShellAgenda};
 use crate::error::{AppError, AppResult};
 use crate::project_workspace_window::{
     normalize_workbench_target, open_or_focus_workbench, OpenReveal, WorkbenchNavTarget,
@@ -139,9 +139,9 @@ pub fn desktop_layer_agenda(
     window: tauri::Window,
     db: State<'_, Arc<Db>>,
     month: Option<String>,
-) -> AppResult<ShellAgenda> {
+) -> AppResult<CabinAgenda> {
     assert_allowed(&window, CABIN_WINDOWS, "读取待办")?;
-    agenda::shell_agenda(db.inner(), month.as_deref())
+    agenda::cabin_agenda(db.inner(), month.as_deref())
 }
 
 /// 从桌面舱打开/聚焦工作台并投递结构化导航（复用统一导航队列与回执协议）。
