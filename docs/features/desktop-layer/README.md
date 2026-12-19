@@ -129,7 +129,7 @@ Rust 侧监听前台事件：前台窗口根为 Progman 或 WorkerW 即「桌面
 | P1 桌面舱 | 普通窗口的舱与搜索，数据全部读现有模块 |
 | P2 接管图标 | 隐藏原生图标视图、补齐 §4 的原生操作、恢复兜底 |
 
-真机验收均未执行。实现后按 [ACCEPTANCE_ROUTING](../../ACCEPTANCE_ROUTING.md) 执行：自动验收用独立桌面启动器 `scripts/acceptance/isolated_desktop.py`，输入法一项需真人操作。
+真机验收尚未完成。实现后按 [ACCEPTANCE_ROUTING](../../ACCEPTANCE_ROUTING.md) 执行：自动验收用独立桌面启动器 `scripts/acceptance/isolated_desktop.py`，输入法一项需真人操作。2026-12-19 的 P1 Dev 验收记录与阻塞项见[桌面层 P1 验收报告](../../acceptance/desktop-layer-p1-20261219/report.md)。
 
 1. 回到桌面可见胶囊，原生图标在上；Win+D、最大化、全屏往返后正常。
 2. Release 构建逐状态采 CPU 与 GPU，达到 §3 验收线，记录内存增量。
@@ -202,14 +202,17 @@ Rust 侧监听前台事件：前台窗口根为 Progman 或 WorkerW 即「桌面
 
 - 未接入目录监听：桌面文件在舱重开时刷新；未做拖放、右键菜单、手动归类、重命名 / 删除（待 P2 接管）。
 - 暂存托盘只读打开条目，完整管理跳转暂存架；待办勾选不广播给主窗（下次刷新以数据库为准）。
-- 原生真机验收（挂载点击、输入法组字、失焦行为、Explorer 重启、DPI 缩放、桌面壳同时启用与资源占用）未执行，按 §8 执行并归档。
+- 挂载失败退化形态与文档不一致：§1 / §6 描述「挂载失败时桌面层窗口不显示，舱由热键或托盘呼出」，当前 `enable_once` 失败会销毁桌面层与桌面舱窗口并返回错误，桌面舱不可用（验收发现，待确认后处理）。
+- 原生真机验收（挂载点击、输入法组字、失焦行为、Explorer 重启、DPI 缩放、桌面壳同时启用与资源占用）未完成：独立验收桌面无 Explorer 外壳/Progman，挂载链路 `ENVIRONMENT BLOCKED`；详见[验收报告](../../acceptance/desktop-layer-p1-20261219/report.md)。
 - 系统级文件图标采集未做；仅在可见时懒取缩略图/回退内置图标。
 
 **检查记录（2026-12-19）**：
 
+- 提交自包含修复（`f6715fb`）：移除对未提交 `desktop_shell::agenda` 的依赖，桌面舱待办改为只读复用 `commands::tasks::list_tasks_inner`；`f4a5e4b` 改为本地月份过滤并覆盖跨 UTC 月界用例；`42ddc8a` 修正小工作区居中留白单测断言。
 - `npx tsc --noEmit`：通过。
 - `npx vitest run src/desktop-layer`：4 个测试文件 / 34 个用例通过（`DesktopLayer` 7、`DesktopLayerCabin` 5、`layerModel` 13、`cabinModel` 9）。
 - `npx vitest run src/styles-entry-scope.test.ts`：12 个用例通过。
 - 前端构建：`node scripts/frontend-build.mjs --outDir .tmp/dl-p1-dist --emptyOutDir` 成功（生成 `desktop-layer-cabin.html`），`node scripts/check-entry-css.mjs .tmp/dl-p1-dist` 通过。
-- `cargo check --lib --message-format=short`：通过（`Finished dev profile`）。
-- Rust 定向单测（`desktop_layer` geometry / desktop_files / metrics / commands）已编写，因本机共享重型构建队列未单独执行；真机与性能验收均未执行。
+- 干净 HEAD 编译：`npm run dev:head` 独立 worktree + `target-dev-head` 在 `f6715fb` 上真实编译并启动成功；`f4a5e4b` 测试目标编译/链接成功。
+- Rust 定向单测（现有测试二进制嵌 manifest 运行）：18 个 `desktop_layer::` 用例中 17 通过；唯一失败为过时断言（已在 `42ddc8a` 修正，最终 `geometry.rs` 直接校验通过），最终 HEAD 全量复跑因共享重型构建槽位被其他会话 Dev 占用未执行。
+- Dev 验收：独立桌面原生启动通过；启用桌面层因 `Progman window not found` 阻塞，失败回滚验证通过（无残留页面/进程）；挂载与桌面舱原生交互待带 Explorer 的测试环境补验。
