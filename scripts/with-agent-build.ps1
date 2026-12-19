@@ -284,6 +284,27 @@ try {
     }
 
     if ($parent.HasExited) { exit 130 }
+    # 构建准入只看物理内存使用率：低于 85% 即可启动，达到或超过 85% 等回落。
+    $memoryAnnounced = $false
+    while ($true) {
+        if ($null -eq $parent -or $parent.HasExited) { exit 130 }
+        $memoryPercent = $null
+        try {
+            $os = Get-CimInstance Win32_OperatingSystem -Property FreePhysicalMemory, TotalVisibleMemorySize -ErrorAction Stop
+            if ($os.TotalVisibleMemorySize -gt 0) {
+                $memoryPercent = (1 - [double]$os.FreePhysicalMemory / [double]$os.TotalVisibleMemorySize) * 100
+            }
+        } catch {
+            # 查询失败时不拦构建（例如 CIM 服务暂不可用）。
+            $memoryPercent = $null
+        }
+        if ($null -eq $memoryPercent -or $memoryPercent -lt 85) { break }
+        if (-not $memoryAnnounced) {
+            [Console]::Error.WriteLine(('Waiting for physical memory usage to drop below 85% (currently {0:N0}%).' -f $memoryPercent))
+            $memoryAnnounced = $true
+        }
+        Start-Sleep -Seconds 2
+    }
     $context = [guid]::NewGuid().ToString('N')
     $childSlot = [System.Threading.Mutex]::new($false, "Global\TaskDock.AgentHeavyBuild.$context")
     $env:TASKDOCK_AGENT_BUILD_CONTEXT = $context
