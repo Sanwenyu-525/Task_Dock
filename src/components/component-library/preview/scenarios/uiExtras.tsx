@@ -52,6 +52,30 @@ export const uiExtrasScenarios: Record<string, PreviewScenario[]> = {
       initialProps: { density: "inline", title: "正在加载" },
       expectedInteractions: [],
     },
+    {
+      ...themeOnly,
+      scenarioId: "appearance-pill",
+      title: "外观 B · 柔底胶囊条",
+      description: "横向胶囊 + 柔底小环 + 左对齐双行文案，适合工具栏、列表顶部等窄条位置。",
+      initialProps: { density: "block", appearance: "pill", title: "正在加载组件…", hint: "首次打开需要编译资源，通常几秒内完成" },
+      expectedInteractions: [],
+    },
+    {
+      ...themeOnly,
+      scenarioId: "appearance-skeleton",
+      title: "外观 C · 骨架屏",
+      description: "三行 shimmer 骨架（头像块 + 56% / 78% 条形）并在下方保留主文案与说明。",
+      initialProps: { density: "block", appearance: "skeleton", title: "正在加载组件…", hint: "首次打开需要编译资源，通常几秒内完成" },
+      expectedInteractions: [],
+    },
+    {
+      ...themeOnly,
+      scenarioId: "appearance-dots",
+      title: "外观 D · 脉冲光点",
+      description: "三颗错峰跳动的强调色圆点 + 双行文案，无环无骨架。",
+      initialProps: { density: "block", appearance: "dots", title: "正在加载组件…", hint: "首次打开需要编译资源，通常几秒内完成" },
+      expectedInteractions: [],
+    },
   ],
   [PREVIEW_COMPONENT_ID.WebsiteFavicon]: [
     {

@@ -381,3 +381,18 @@ B 浮岛胶囊、D 分段胶囊已随 §7 全部并入 `Select appearance="islan
 - **样式**（`src/workbench/workbench.css` 末尾）：透明底 + `border-bottom-color: transparent`；项目选择器 `.ui-select-trigger` 透明无描边（悬停 `--surface-hover`）；搜索框 `.wb-search-field` 透明无描边（悬停柔底、展开时恢复强调描边 + 白面）；工具组去掉右分隔线；新建按钮 `.wb-create-btn` 改为透明底 + `--accent` 文字（悬停 `--accent-soft`）。
 - **文件**：`src/workbench/WorkbenchShell.tsx`（顶栏 `className` 条件追加）、`src/workbench/workbench.css`、新增 `src/workbench/workbenchTopbarMinimal.contract.test.ts`（守卫条件类名与 CSS 声明契约）。
 - **验证**：`workbenchTopbarMinimal.contract.test.ts` 2 例、`WorkbenchShell.test.tsx` 77 例全部通过（拖动语义、`header.wb-topbar` 选择器、视觉主题入口不受影响）；`tsc --noEmit` 无报错。选项页自检：四案项目切换 / 沉浸模式 / 搜索 / 新建 / 窗口按钮一致，沉浸态顶栏无横向溢出、关闭按钮完整可见。
+
+## 15. 补充：P1 加载状态四案落地（A / B / C / D 全选）
+
+用户从 `output/loading-component-options.html`（已发布 `app_17m9gpve61c`）中全选四案，并入公共组件 `LoadingState`（`appearance?: "default" | "pill" | "skeleton" | "dots"`）：
+
+| 方案 | `LoadingState appearance` | 样式要点 |
+|---|---|---|
+| A 经典加载环 | `"default"`（默认，未改动） | 既有 `Spinner` 环 + 主文案 + 说明 |
+| B 柔底胶囊条 | `"pill"` | 横向 `--radius-pill` 白底胶囊 + 1px 描边 + `--shadow-raised`；左侧 26px 柔底小环（`::after` 旋转），右侧左对齐双行文案 |
+| C 骨架屏 | `"skeleton"` | 三行 `.ui-loading-sk-row`（30px 头像块 + 56% / 78% 条形），1.3s shimmer 扫光；下方保留主文案与说明 |
+| D 脉冲光点 | `"dots"` | 三颗 8px 强调色圆点错峰跳动（0.14s / 0.28s，位移 7px，1s 循环）+ 双行文案 |
+
+- **文件**：`src/components/ui/LoadingState.tsx`（新增 `LoadingAppearance`、`appearance` 与 `data-appearance`，`pill` / `skeleton` / `dots` 分支；四案共享 `role=status` / `aria-live=polite` / `aria-busy=true` 与 `aria-label` 兜底）、`src/styles-components.css`（追加外观规则与 `prefers-reduced-motion` 降级）、新增 `LoadingState.appearance.test.tsx`。
+- **组件库预览**：`preview/scenarios/uiExtras.tsx` 的 `LoadingState` 场景表新增 `appearance-pill`、`appearance-skeleton`、`appearance-dots`；已重新执行 `node scripts/component-manifest.mjs`。
+- **验证**：`LoadingState.appearance.test.tsx` 5 例、`LoadingState.test.tsx` 4 例、`LoadingStates.styles.test.tsx` 4 例通过；`previewRegistry` / `previewScenarioSmoke` 9 例通过。选项页自检：四案 `aria-busy` / `role=status` / 标题 / 结构元素数（环 1、胶囊环 1、骨架 3 行、光点 3 颗）与「加载中 ↔ 加载完成 · 12 项」切换全部一致。

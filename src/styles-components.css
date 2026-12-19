@@ -1059,6 +1059,166 @@
     font-size: var(--font-size-micro);
   }
 
+  /* ── 加载占位外观（docs/ui-themes/26 §15 选型：B 柔底胶囊条 / C 骨架屏 / D 脉冲光点）──
+     default 保持现有加载环 + 文案；pill / skeleton / dots 由 appearance 开启。 */
+  .ui-loading.ui-loading--pill,
+  .ui-loading.ui-loading--skeleton,
+  .ui-loading.ui-loading--dots {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .ui-loading--pill .ui-loading-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    max-width: 100%;
+    padding: var(--space-3) var(--space-4) var(--space-3) var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-pill);
+    background: var(--surface-raised);
+    box-shadow: var(--shadow-raised);
+  }
+
+  .ui-loading--pill .ui-loading-pill-ring {
+    position: relative;
+    flex: none;
+    inline-size: 26px;
+    block-size: 26px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+  }
+
+  .ui-loading--pill .ui-loading-pill-ring::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2.5px solid transparent;
+    border-top-color: var(--accent);
+    border-right-color: var(--accent);
+    border-radius: 50%;
+    animation: ui-loading-spin 0.8s linear infinite;
+  }
+
+  .ui-loading--pill .ui-loading-pill-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-inline-size: 0;
+    text-align: start;
+  }
+
+  .ui-loading--pill .ui-loading__title {
+    color: var(--text-primary);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .ui-loading--skeleton .ui-loading-sk {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    inline-size: 100%;
+    max-inline-size: 360px;
+  }
+
+  .ui-loading--skeleton .ui-loading-sk-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .ui-loading--skeleton .ui-loading-sk-avatar {
+    flex: none;
+    inline-size: 30px;
+    block-size: 30px;
+    border-radius: 10px;
+  }
+
+  .ui-loading--skeleton .ui-loading-sk-lines {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .ui-loading--skeleton .ui-loading-sk-bar {
+    block-size: 10px;
+    border-radius: 999px;
+  }
+
+  .ui-loading--skeleton .ui-loading-sk-bar.is-short {
+    inline-size: 56%;
+  }
+
+  .ui-loading--skeleton .ui-loading-sk-bar.is-mid {
+    inline-size: 78%;
+  }
+
+  .ui-loading--skeleton .ui-loading-sk-avatar,
+  .ui-loading--skeleton .ui-loading-sk-bar {
+    position: relative;
+    overflow: hidden;
+    background: var(--border-subtle);
+  }
+
+  .ui-loading--skeleton .ui-loading-sk-avatar::after,
+  .ui-loading--skeleton .ui-loading-sk-bar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, var(--surface-raised), transparent);
+    animation: ui-loading-shimmer 1.3s ease-in-out infinite;
+  }
+
+  .ui-loading--dots .ui-loading-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    block-size: 20px;
+  }
+
+  .ui-loading--dots .ui-loading-dots span {
+    inline-size: 8px;
+    block-size: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: ui-loading-bounce 1s ease-in-out infinite;
+  }
+
+  .ui-loading--dots .ui-loading-dots span:nth-child(2) {
+    animation-delay: 0.14s;
+    opacity: 0.8;
+  }
+
+  .ui-loading--dots .ui-loading-dots span:nth-child(3) {
+    animation-delay: 0.28s;
+    opacity: 0.6;
+  }
+
+  @keyframes ui-loading-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes ui-loading-shimmer {
+    to {
+      transform: translateX(100%);
+    }
+  }
+
+  @keyframes ui-loading-bounce {
+    0%,
+    100% {
+      transform: translateY(0);
+      opacity: 0.45;
+    }
+    45% {
+      transform: translateY(-7px);
+      opacity: 1;
+    }
+  }
+
   .ui-loading.is-delayed {
     opacity: 0;
     animation: ui-loading-reveal 180ms ease-out 240ms forwards;
@@ -1074,6 +1234,13 @@
   @media (prefers-reduced-motion: reduce) {
     .ui-loading.is-delayed {
       opacity: 1;
+      animation: none;
+    }
+
+    .ui-loading--pill .ui-loading-pill-ring::after,
+    .ui-loading--skeleton .ui-loading-sk-avatar::after,
+    .ui-loading--skeleton .ui-loading-sk-bar::after,
+    .ui-loading--dots .ui-loading-dots span {
       animation: none;
     }
   }
