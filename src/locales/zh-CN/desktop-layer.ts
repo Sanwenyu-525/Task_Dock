@@ -1,0 +1,22 @@
+//! 桌面层（Desktop Layer）文案：设置页开关与状态 + 桌面层窗口
+export const messages = {
+  "settings.desktopLayer.title": "桌面层（桌面上的胶囊）",
+  "settings.desktopLayer.badge": "实验",
+  "settings.desktopLayer.desc": "在桌面壁纸层显示 Task Dock 的边缘胶囊，画在桌面图标之下；不改动桌面图标、右键菜单与系统设置。",
+  "settings.desktopLayer.enable": "启用桌面层",
+  "settings.desktopLayer.status": "当前状态",
+  "settings.desktopLayer.stateOff": "未启用",
+  "settings.desktopLayer.stateOn": "运行中：已挂到桌面壁纸层",
+  "settings.desktopLayer.stateHidden": "已隐身",
+  "settings.desktopLayer.stateDegraded": "未挂载：{error}。桌面层暂不显示，可关闭后重新启用。",
+  "settings.desktopLayer.watcherOff": "前台监听未生效：离开桌面时不会自动暂停动画。",
+  "settings.desktopLayer.confirmEnableTitle": "启用桌面层？",
+  "settings.desktopLayer.confirmEnableDetail": "将在桌面上显示 Task Dock 的边缘胶囊，位于桌面图标之下。不改动桌面图标、右键菜单与系统设置，随时可以在这里关闭。",
+  "settings.desktopLayer.confirmEnable": "启用",
+  "settings.desktopLayer.hide": "隐身",
+  "settings.desktopLayer.show": "显示桌面层",
+  "settings.desktopLayer.cancel": "取消",
+  "settings.desktopLayer.unsupported": "桌面层仅支持 Windows。",
+  "desktopLayer.hide": "隐藏桌面层",
+  "desktopLayer.restore": "显示桌面层",
+} as const;

@@ -39,6 +39,10 @@ pub struct Settings {
     /// 边缘吸附展示形态：`capsule`（默认，老库缺键自动兼容）| `full`。
     #[serde(default = "default_snap_display_mode")]
     pub snap_display_mode: String,
+    /// 桌面层：是否希望在桌面壁纸层显示边缘胶囊；默认关闭。这里只保存用户期望状态
+    /// （下次启动按此恢复），运行态（是否已挂载）以 `desktop_layer_status` 为准。
+    #[serde(default)]
+    pub desktop_layer_enabled: bool,
     /// 工具面板宽度（CSS px，280–480）：停靠期拖拽面板内侧边调整并持久化。
     /// 前端拖拽即设置入口；旧库缺键按默认 340，不做迁移。
     #[serde(default = "default_capsule_panel_width")]

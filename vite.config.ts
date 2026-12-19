@@ -50,6 +50,7 @@ export default defineConfig({
         widget: resolve(__dirname, "widget.html"),
         workspace: resolve(__dirname, "workspace.html"),
         toolbar: resolve(__dirname, "toolbar.html"),
+        "desktop-layer": resolve(__dirname, "desktop-layer.html"),
       },
     },
   },

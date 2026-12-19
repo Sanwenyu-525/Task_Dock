@@ -275,4 +275,5 @@ export const ENTRY_CSS_FILES = [
   "src/capture/styles-capture.css",
   "src/tab-hint/styles-tab-hint.css",
   "src/widgets/widgets-desktop.css",
+  "src/desktop-layer/desktop-layer.css",
 ];

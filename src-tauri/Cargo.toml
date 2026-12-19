@@ -51,6 +51,7 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
+tauri-plugin-wallpaper = "=4.1.0"
 serde = { version = "1", features = ["derive"] }
 # raw_value：分块备份的 section 行按原始 JSON 文本落盘，省掉中间 Value 树
 serde_json = { version = "1", features = ["raw_value"] }

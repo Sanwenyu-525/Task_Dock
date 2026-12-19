@@ -25,6 +25,8 @@ const ALLOWED_KEYS: &[&str] = &[
     "snap_display_mode",
     // 工具面板宽度（CSS px，280–480）：停靠期拖拽调整，拖拽即设置入口
     "capsule_panel_width",
+    // 桌面层：是否在桌面壁纸层显示胶囊（期望状态，运行态见 desktop_layer_status）
+    "desktop_layer_enabled",
     "autostart",
     "hotkey_enabled",
     "http_enabled",
@@ -238,6 +240,7 @@ pub fn validate_setting(key: &str, v: &serde_json::Value) -> AppResult<()> {
         // 工具面板宽度（CSS px）：与前端 PANEL_MIN/MAX_WIDTH_CSS、window_shape 同步
         "capsule_panel_width" => int_in_range(v, key, 280, 480),
         "snap_enabled"
+        | "desktop_layer_enabled"
         | "autostart"
         | "hotkey_enabled"
         | "http_enabled"

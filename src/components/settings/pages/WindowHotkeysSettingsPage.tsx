@@ -5,6 +5,7 @@ import { AppWindow } from "lucide-react";
 import { Select, Switch } from "../../ui";
 import SettingsPageLayout from "../SettingsPageLayout";
 import HotkeysSection from "../hotkeys/HotkeysSection";
+import DesktopLayerSection from "../DesktopLayerSection";
 import { setAutostart, setHotkeysEnabled, showCapsule } from "../../../lib/bridge";
 import { useSettingsStore } from "../../../store/useSettingsStore";
 import { reportError } from "../../../lib/errorReport";
@@ -104,6 +105,7 @@ export default function WindowHotkeysSettingsPage() {
         />
       </div>
       <HotkeysSection />
+      <DesktopLayerSection />
     </SettingsPageLayout>
   );
 }

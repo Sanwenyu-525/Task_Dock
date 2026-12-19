@@ -1,0 +1,22 @@
+//! Desktop layer messages: settings toggle and status + the layer window itself.
+export const messages = {
+  "settings.desktopLayer.title": "Desktop layer (capsules on the desktop)",
+  "settings.desktopLayer.badge": "Experimental",
+  "settings.desktopLayer.desc": "Shows Task Dock capsules on the wallpaper layer, beneath the desktop icons. Desktop icons, the right-click menu and system settings are left untouched.",
+  "settings.desktopLayer.enable": "Enable desktop layer",
+  "settings.desktopLayer.status": "Status",
+  "settings.desktopLayer.stateOff": "Off",
+  "settings.desktopLayer.stateOn": "Running: attached to the wallpaper layer",
+  "settings.desktopLayer.stateHidden": "Hidden",
+  "settings.desktopLayer.stateDegraded": "Not attached: {error}. The layer is not shown; turn it off and on again.",
+  "settings.desktopLayer.watcherOff": "Foreground watch is off: animations will not pause when you leave the desktop.",
+  "settings.desktopLayer.confirmEnableTitle": "Enable the desktop layer?",
+  "settings.desktopLayer.confirmEnableDetail": "Task Dock capsules will appear on your desktop beneath the icons. Desktop icons, the right-click menu and system settings stay unchanged, and you can turn it off here at any time.",
+  "settings.desktopLayer.confirmEnable": "Enable",
+  "settings.desktopLayer.hide": "Hide",
+  "settings.desktopLayer.show": "Show desktop layer",
+  "settings.desktopLayer.cancel": "Cancel",
+  "settings.desktopLayer.unsupported": "The desktop layer supports Windows only.",
+  "desktopLayer.hide": "Hide desktop layer",
+  "desktopLayer.restore": "Show desktop layer",
+} as const;

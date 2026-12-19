@@ -38,6 +38,7 @@ import { messages as capabilityKnowledge } from "./capability-knowledge";
 import { messages as capabilityMcp } from "./capability-mcp";
 import { messages as capabilityContext } from "./capability-context";
 import { messages as capabilityRecipes } from "./capability-recipes";
+import { messages as desktopLayer } from "./desktop-layer";
 
 export const zhCN = {
   ...core,
@@ -72,6 +73,7 @@ export const zhCN = {
   ...capabilityMcp,
   ...capabilityContext,
   ...capabilityRecipes,
+  ...desktopLayer,
 } as const;
 
 export type MessageKey = keyof typeof zhCN;

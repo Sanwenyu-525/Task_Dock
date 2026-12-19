@@ -79,7 +79,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | Personal Hub | [模块索引](personal-hub/README.md)与[架构基线](personal-hub/ARCHITECTURE_BASELINE_v1.0.md) |
 | Android 配对/同步/文件互传 | [移动端索引](mobile/README.md) + [移动端规范](../apps/mobile/AGENTS.md) |
 | 安全保险箱 | [专题索引](features/secure-vault/README.md) |
-| 桌面层（壁纸层上的常驻胶囊与桌面舱） | [落地方案、分期与验收清单](features/desktop-layer/README.md)（已确认，未实现）；[ADR-0048](adr/0048-desktop-layer-workerw-attachment.md) |
+| 桌面层（壁纸层上的常驻胶囊与桌面舱） | [落地方案、分期与验收清单](features/desktop-layer/README.md)（P0 骨架已实现，验收状态见文内）；[ADR-0048](adr/0048-desktop-layer-workerw-attachment.md) |
 | 诊断与资源清理 | [DIAGNOSTICS](DIAGNOSTICS.md)、[RESOURCE_CLEANUP](RESOURCE_CLEANUP.md) 对应章节 |
 | 产品状态与未来规划 | [产品介绍](../README.md)、[ROADMAP](ROADMAP.md)；功能目录事实源 `src/lib/featureCatalog.ts` |
 | 战略规划 | [战略](AGENT_ERA_STRATEGY.md) + [事实核对](AGENT_ERA_STRATEGY_FACTCHECK.md)，不把草案当实现 |

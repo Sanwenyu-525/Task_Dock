@@ -18,6 +18,7 @@ export * from "./bridge/novel";
 export * from "./bridge/workbench";
 export * from "./bridge/project";
 export * from "./bridge/capability";
+export * from "./bridge/desktopLayer";
 export * from "./bridge/capture";
 export * from "./bridge/notifications";
 export * from "./bridge/workflow";

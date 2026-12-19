@@ -34,6 +34,7 @@ import { messages as capabilityKnowledge } from "./capability-knowledge";
 import { messages as capabilityMcp } from "./capability-mcp";
 import { messages as capabilityContext } from "./capability-context";
 import { messages as capabilityRecipes } from "./capability-recipes";
+import { messages as desktopLayer } from "./desktop-layer";
 
 export const enUS: Record<MessageKey, string> = {
   ...core,
@@ -68,4 +69,5 @@ export const enUS: Record<MessageKey, string> = {
   ...capabilityMcp,
   ...capabilityContext,
   ...capabilityRecipes,
+  ...desktopLayer,
 };

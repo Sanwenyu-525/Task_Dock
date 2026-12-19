@@ -18,6 +18,7 @@ pub mod component_library;
 pub mod context_menu;
 pub mod db;
 pub mod desktop_ops;
+pub mod desktop_layer;
 pub mod development_lifecycle;
 pub mod devwork;
 pub mod diagnostics;
@@ -676,6 +677,8 @@ pub fn run() {
         )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // 桌面层：窗口挂到桌面壁纸层（ADR-0048）。
+        .plugin(tauri_plugin_wallpaper::init())
         // 快速预览媒体协议：只服务命令注册的短期 token，支持视频 Range；
         // 不扩大 tauri.conf.json 的 assetProtocol 全盘 scope。
         .register_uri_scheme_protocol("taskdock-preview", |_ctx, request| {
@@ -1384,6 +1387,14 @@ pub fn run() {
             }
 
             let open_workbench = startup_opens_workbench(startup_intent, headless);
+            // 桌面层：按设置期望值在工作台就绪后自动挂载（失败只记录，不影响启动）。
+            {
+                let layer_app = handle.clone();
+                let layer_db = db.clone();
+                tauri::async_runtime::spawn(async move {
+                    desktop_layer::auto_enable(layer_app, layer_db).await;
+                });
+            }
             let finish_startup = move || {
                 // 默认启动：大型完整工作台（workspace 窗口）是唯一的大型主界面。
                 // 位置：DB / 设置 / 托盘 / 快捷键 / 窗口服务全部就绪之后、启动里程碑之前，
@@ -2714,6 +2725,10 @@ pub fn run() {
             secure_vault::commands::vault_export_backup,
             secure_vault::commands::vault_backup_inspect,
             secure_vault::commands::vault_backup_import,
+            // 桌面层（Desktop Layer）：挂到桌面壁纸层的默认态胶囊
+            desktop_layer::commands::desktop_layer_status,
+            desktop_layer::commands::desktop_layer_set_enabled,
+            desktop_layer::commands::desktop_layer_set_hidden,
             // 组件库（v117）：本地项目组件源 + 只读扫描 + 索引查询
             component_library::component_library_source_list,
             component_library::component_library_source_add,
@@ -2753,6 +2768,8 @@ pub fn run() {
                 // scrcpy 子进程已加入 Job Object；这里再显式优雅关闭一次，
                 // 让虚拟屏在正常退出路径上也由 scrcpy 自行销毁（最多等 1.5s/会话）。
                 commands::virtual_display::shutdown_all();
+                // 桌面层：停前台监听、卸载并销毁窗口。
+                desktop_layer::shutdown_on_exit(app_handle);
             }
         });
 }

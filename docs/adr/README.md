@@ -78,7 +78,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0043](0043-windows-archive-publication.md) | Windows ZIP 文件按句柄发布，解压独占最终目录并按创建身份清理 | Proposed（实现已调整，独立架构批准待确认） |
 | [0044](0044-windows-new-menu.md) | 目录空白菜单通过 Windows 新建处理程序列出、执行本机注册项目 | Accepted（2026-12-06） |
 | [0045](0045-operation-ownership.md) | 工作篮、手机同步与控制面按发起对象校验异步结果，保留换机迁移边界 | Proposed（2026-12-12） |
-| [0048](0048-desktop-layer-workerw-attachment.md) | 桌面层：窗口挂到桌面壁纸层（WorkerW）承载常驻桌面层，应用自管暂停，接管原生图标为单独开关 | Accepted（2026-12-19；未实现） |
+| [0048](0048-desktop-layer-workerw-attachment.md) | 桌面层：窗口挂到桌面壁纸层（WorkerW）承载常驻桌面层，应用自管暂停，接管原生图标为单独开关 | Accepted（2026-12-19；P0 骨架已实现，验收状态见模块文档） |
 
 ## 战略草案决策（未正式 Accepted，待用户确认）
 
