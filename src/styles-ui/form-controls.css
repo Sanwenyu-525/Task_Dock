@@ -171,6 +171,78 @@
   min-width: 0;
 }
 
+/* ── 搜索框外观（docs/ui-themes/26 §10 选型：A 经典描边 / B 柔底胶囊）──────
+   仅由 appearance="outline" | "pill" 开启，未传时沿用宿主 .search-box 表面，
+   不影响存量调用。焦点同样只由容器 :focus-within 表达，内层 input 不另绘。 */
+.ui-search.ui-search--outline,
+.ui-search.ui-search--pill {
+  gap: var(--space-2);
+  transition:
+    background-color 0.14s var(--ease-out),
+    border-color 0.14s var(--ease-out),
+    box-shadow 0.14s var(--ease-out);
+}
+
+.ui-search.ui-search--outline:focus-within .ui-search-icon,
+.ui-search.ui-search--pill:focus-within .ui-search-icon {
+  color: var(--accent);
+}
+
+/* A 经典描边：40px 白底 + 1px 描边 + 10px 圆角，聚焦强调色边框 + 3px 外环。 */
+.ui-search.ui-search--outline {
+  height: 40px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.ui-search.ui-search--outline:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* B 柔底胶囊：42px 全圆角，柔底无描边；聚焦抬升为白面 + 强调色描边与外环。 */
+.ui-search.ui-search--pill {
+  height: 42px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--surface-base);
+}
+
+.ui-search.ui-search--pill:focus-within {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.ui-search.ui-search--pill .ui-search-clear {
+  border-radius: 50%;
+  background: var(--surface-raised);
+  box-shadow: 0 0 0 1px var(--border-subtle);
+}
+
+/* 尾随槽里的结果计数：A 为纯文字，B 为强调色胶囊徽标。 */
+.ui-search .ui-search-count {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-11-5);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ui-search.ui-search--pill .ui-search-count {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+
 /* ── 状态徽标（StatusBadge）────────────────────────────────────
    2026-12-18 选型 09-B「描边胶囊」：透明底 + 1px 语义色描边，
    颜色只用来辅助辨认，文字本身仍写明状态。 */

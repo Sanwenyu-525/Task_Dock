@@ -320,3 +320,16 @@ B 浮岛胶囊、D 分段胶囊已随 §7 全部并入 `Select appearance="islan
 - **文件**：`src/components/ui/PrimarySideNav.tsx`、`src/components/ui/primary-side-nav.css`、`src/components/ui/PrimarySideNav.test.tsx`；`ui/index.ts` 导出 `PrimarySideNav` 及相关类型。
 - **组件库接入**：`preview/componentIds.ts` 新增 `PrimarySideNav`，`preview/registry.ts` 登记（`interactive`、`playground: false`），`preview/adapters/PrimarySideNavAdapter.tsx` + `preview/scenarios/navigation.tsx` 新增 `rail` / `sidebar` / `island` / `sortable` 四个场景（同一组 6 个入口：任务 / 文件 / 剪贴板 / 应用 / 组件库 / 设置，默认选中「任务」）。已执行 `node scripts/component-manifest.mjs` 重建内置清单（1332 个资产），四场景随清单一起进入组件库目录。
 - **验证**：`PrimarySideNav.test.tsx` 4 例通过（rail 选中与方向键、sidebar 折叠 / `aria-controls` / 计数、island 徽标与滑块、sortable 的 `Alt+↓` 重排与拖拽插入线）；`previewRegistry` / `previewScenarioSmoke` / `previewIdentity` / `previewSourceProvenance` 18 例通过；`tsc --noEmit` 仅剩 `desktop-shell` 其它任务既有报错。
+
+## 10. 补充：P1 搜索框选型落地（A 经典描边 / B 柔底胶囊）
+
+用户从 `output/search-component-options.html`（已发布 `app_17m9b5mepkq`）中选定 A、B 两案，并入公共组件 `SearchField`（不改变存量 `.search-box` 调用）：
+
+| 方案 | `SearchField appearance` | 样式要点 |
+|---|---|---|
+| A 经典描边 | `"outline"` | 40px 白底 + 1px `--border-subtle` 描边 + 10px 圆角；`:focus-within` 强调色边框 + 3px `color-mix` 外环，图标转强调色 |
+| B 柔底胶囊 | `"pill"` | 42px 全圆角 999px 胶囊，`--surface-base` 柔底无描边；聚焦抬升白面 + 强调色描边 + 3px 外环；清空按钮为圆形描边键；`trailing` 里的 `.ui-search-count` 变为强调色胶囊徽标 |
+
+- **文件**：`src/components/ui/SearchField.tsx`（新增 `SearchFieldAppearance` 与 `appearance?: "default" | "outline" | "pill"`，默认 `default` 保持原样）、`src/styles-ui/form-controls.css`（追加 `--outline` / `--pill` / `.ui-search-count` 规则）、`src/components/ui/SearchField.test.tsx`。
+- **组件库预览**：`preview/scenarios/basic.tsx` 的 `searchFieldScenarios` 新增 `appearance-outline`、`appearance-pill`；已重新执行 `node scripts/component-manifest.mjs` 更新 Props 清单。
+- **验证**：`SearchField.test.tsx` 8 例通过；`previewRegistry` / `previewScenarioSmoke` / `previewIdentity` / `previewSourceProvenance` 18 例通过；`tsc --noEmit` 无本任务相关报错。选项页自检：四案输入「任务」均匹配 5 条、无结果均显示空态、清空恢复 12 条、Esc 均生效。

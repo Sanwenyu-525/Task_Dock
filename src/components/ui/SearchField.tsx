@@ -20,6 +20,14 @@ import useImeComposition from "../../hooks/useImeComposition";
 
 export type SearchFieldSize = "compact" | "default";
 
+/**
+ * 搜索框外观（docs/ui-themes/26 §10 选型）：
+ * - `default`：沿用宿主既有 `.search-box` 表面，不改变存量调用；
+ * - `outline`（A 经典描边）：40px 白底 + 1px 描边 + 10px 圆角，聚焦强调色边框 + 3px 外环；
+ * - `pill`（B 柔底胶囊）：42px 全圆角胶囊，柔底无描边，聚焦抬升白面 + 强调色描边与外环。
+ */
+export type SearchFieldAppearance = "default" | "outline" | "pill";
+
 export interface SearchFieldProps {
   value: string;
   /** 输入变化（只回传字符串，不暴露原生事件） */
@@ -37,6 +45,7 @@ export interface SearchFieldProps {
   disabled?: boolean;
   autoFocus?: boolean;
   size?: SearchFieldSize;
+  appearance?: SearchFieldAppearance;
   /** 尾随槽：贴右显示辅助信息或独立操作，清空按钮仍独立。 */
   trailing?: ReactNode;
   className?: string;
@@ -56,6 +65,7 @@ export default function SearchField({
   disabled = false,
   autoFocus = false,
   size = "default",
+  appearance = "default",
   trailing,
   className,
   inputRef,
@@ -63,6 +73,8 @@ export default function SearchField({
   const internalRef = useRef<HTMLInputElement>(null);
   const hasValue = value.length > 0;
   const ime = useImeComposition();
+  const appearanceClass =
+    appearance === "outline" ? " ui-search--outline" : appearance === "pill" ? " ui-search--pill" : "";
 
   function focusInput() {
     (inputRef?.current ?? internalRef.current)?.focus({ preventScroll: true });
@@ -78,7 +90,7 @@ export default function SearchField({
 
   return (
     <div
-      className={`ui-search search-box${size === "compact" ? " ui-search--compact" : ""}${
+      className={`ui-search search-box${size === "compact" ? " ui-search--compact" : ""}${appearanceClass}${
         className ? ` ${className}` : ""
       }`}
     >

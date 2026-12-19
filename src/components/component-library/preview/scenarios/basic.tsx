@@ -289,6 +289,30 @@ const searchFieldScenarios: PreviewScenario[] = [
     expectedInteractions: [],
     mode: "display",
   },
+  {
+    scenarioId: "appearance-outline",
+    title: "外观 A · 经典描边",
+    description: "40px 白底 + 1px 描边 + 10px 圆角，聚焦强调色边框 + 3px 外环；清空按钮占位不挤动输入。",
+    initialProps: { value: "组件", appearance: "outline", ariaLabel: "经典描边搜索", placeholder: "搜索组件…" },
+    contextRequirements: ["theme", "locale"],
+    expectedInteractions: [
+      { id: "type", label: "输入「搜索」", kind: "input", observable: "搜索" },
+      { id: "clear", label: "点击清空", kind: "click", observable: "onChange → " },
+    ],
+    mode: "interactive",
+  },
+  {
+    scenarioId: "appearance-pill",
+    title: "外观 B · 柔底胶囊",
+    description: "42px 全圆角胶囊，柔底无描边；聚焦抬升为白面 + 强调色描边与外环，清空按钮为圆形描边键。",
+    initialProps: { value: "", appearance: "pill", ariaLabel: "柔底胶囊搜索", placeholder: "搜索组件…" },
+    contextRequirements: ["theme", "locale"],
+    expectedInteractions: [
+      { id: "type", label: "输入「Design」", kind: "input", observable: "Design" },
+      { id: "clear", label: "点击清空", kind: "click", observable: "onChange → " },
+    ],
+    mode: "interactive",
+  },
 ];
 
 const checkboxScenarios: PreviewScenario[] = [

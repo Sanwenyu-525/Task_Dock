@@ -102,4 +102,30 @@ describe("SearchField", () => {
     expect(container.lastElementChild).toBe(trailingHost);
     expect(trailingHost.getAttribute("aria-hidden")).toBeNull();
   });
+
+  it("外观 A 经典描边 / B 柔底胶囊：只追加外观类，保留 search-box 与既有输入/清空行为", () => {
+    const onChange = vi.fn();
+    const { rerender, container } = render(
+      <SearchField value="" onChange={onChange} ariaLabel="经典描边搜索" appearance="outline" />,
+    );
+    const rootEl = container.querySelector(".ui-search") as HTMLElement;
+    expect(rootEl.classList.contains("search-box")).toBe(true);
+    expect(rootEl.classList.contains("ui-search--outline")).toBe(true);
+    expect(rootEl.classList.contains("ui-search--pill")).toBe(false);
+
+    rerender(
+      <SearchField value="设计" onChange={onChange} ariaLabel="柔底胶囊搜索" appearance="pill" trailing={<span className="ui-search-count">匹配 2 条</span>} />,
+    );
+    const pill = container.querySelector(".ui-search") as HTMLElement;
+    expect(pill.classList.contains("ui-search--pill")).toBe(true);
+    expect(pill.classList.contains("ui-search--outline")).toBe(false);
+    expect(pill.querySelector(".ui-search-count")?.textContent).toBe("匹配 2 条");
+    fireEvent.click(screen.getByRole("button", { name: "清除搜索" }));
+    expect(onChange).toHaveBeenLastCalledWith("");
+
+    rerender(<SearchField value="" onChange={onChange} ariaLabel="默认搜索" />);
+    const plain = container.querySelector(".ui-search") as HTMLElement;
+    expect(plain.classList.contains("ui-search--pill")).toBe(false);
+    expect(plain.classList.contains("ui-search--outline")).toBe(false);
+  });
 });
