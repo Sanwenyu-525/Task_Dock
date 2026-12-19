@@ -97,6 +97,12 @@ pub const ACTIONS: &[ActionDef] = &[
         "系统级：在其他程序复制后，一键读取当前剪贴板并写入暂存架",
         "Ctrl+Alt+G",
     ),
+    system(
+        "toggle_desktop_cabin",
+        "打开 / 收起桌面舱",
+        "系统级：打开或收起桌面舱（桌面层未挂载时同样可用）",
+        "Ctrl+Alt+D",
+    ),
     app(
         "quick_add_task",
         "快速添加任务",

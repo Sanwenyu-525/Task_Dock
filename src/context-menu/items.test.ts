@@ -26,16 +26,17 @@ const snap: MenuSnapshot = {
 };
 
 describe("菜单配置结构", () => {
-  it("按规范提供四组、共 10 项", () => {
+  it("按规范提供四组、共 11 项", () => {
     expect(MENU_GROUPS.map((g) => g.label)).toEqual([
       "常用操作",
       "界面入口",
       "外观与系统",
       "退出操作",
     ]);
-    expect(FLAT_ITEMS).toHaveLength(10);
+    expect(FLAT_ITEMS).toHaveLength(11);
     expect(FLAT_ITEMS.some((it) => it.action === "quick-capture")).toBe(true);
     expect(FLAT_ITEMS.some((it) => it.action === "show-capsule")).toBe(true);
+    expect(FLAT_ITEMS.some((it) => it.action === "desktop-cabin")).toBe(true);
     expect(FLAT_ITEMS.some((it) => it.action.startsWith("mode:") || it.action.startsWith("snap-form:"))).toBe(false);
   });
 
@@ -130,9 +131,9 @@ describe("tab 变体结构", () => {
     expect(validateTabMenuConfig()).toEqual([]);
   });
 
-  it("托盘菜单不受影响（仍是四组 10 项）", () => {
+  it("托盘菜单不受影响（仍是四组 11 项）", () => {
     expect(validateMenuConfig()).toEqual([]);
-    expect(flatItemsFor("tray")).toHaveLength(10);
+    expect(flatItemsFor("tray")).toHaveLength(11);
     expect(flatItemsFor("tab")).toHaveLength(3);
   });
 

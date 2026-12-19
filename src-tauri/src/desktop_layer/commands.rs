@@ -92,15 +92,24 @@ pub fn desktop_layer_set_scene(
     desktop_layer::set_scene(&app, parsed)
 }
 
-/// 打开桌面舱（只允许桌面层窗口：拉手 / 搜索入口）。
+/// 打开桌面舱（桌面层窗口：拉手 / 搜索入口；设置页窗口：挂载失败退化形态入口）。
 #[tauri::command]
 pub fn desktop_layer_open_cabin(
     app: AppHandle,
     window: tauri::Window,
     focus_search: Option<bool>,
 ) -> AppResult<DesktopLayerStatus> {
-    assert_allowed(&window, LAYER_WINDOWS, "打开桌面舱")?;
-    open_cabin(&app, focus_search.unwrap_or(false), "layer").map_err(AppError::Unavailable)?;
+    assert_allowed(
+        &window,
+        &[SETTINGS_WINDOWS, LAYER_WINDOWS].concat(),
+        "打开桌面舱",
+    )?;
+    let reason = if window.label() == LAYER_LABEL {
+        "layer"
+    } else {
+        "settings"
+    };
+    open_cabin(&app, focus_search.unwrap_or(false), reason).map_err(AppError::Unavailable)?;
     Ok(desktop_layer::status(&app))
 }
 
@@ -187,12 +196,17 @@ mod tests {
 
     #[test]
     fn layer_and_cabin_privileges_stay_separate() {
-        // 启停只归设置页；开舱只归桌面层；舱数据只归舱窗口。
+        // 启停只归设置页；开舱归桌面层与设置页（挂载失败退化入口）；舱数据只归舱窗口。
         assert!(SETTINGS_WINDOWS.contains(&"workspace"));
+        assert!(SETTINGS_WINDOWS.contains(&"main"));
         assert!(LAYER_WINDOWS.contains(&LAYER_LABEL));
         assert!(!LAYER_WINDOWS.contains(&CABIN_LABEL));
         assert!(CABIN_WINDOWS.contains(&CABIN_LABEL));
         assert!(!CABIN_WINDOWS.contains(&LAYER_LABEL));
+        let openers = [SETTINGS_WINDOWS, LAYER_WINDOWS].concat();
+        assert!(openers.contains(&"main"));
+        assert!(openers.contains(&LAYER_LABEL));
+        assert!(!openers.contains(&CABIN_LABEL));
     }
 
     #[test]

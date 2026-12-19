@@ -81,7 +81,7 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("渲染结构", () => {
-  it("渲染四组标题与全部 10 个菜单项", async () => {
+  it("渲染四组标题与全部 11 个菜单项", async () => {
     const { container } = render(<ContextMenuApp />);
     await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
     const groupLabels = ["常用操作", "界面入口", "外观与系统", "退出操作"];
@@ -93,11 +93,11 @@ describe("渲染结构", () => {
       groupLabels,
     );
     expect(container.querySelectorAll(".menu-sep")).toHaveLength(3);
-    expect(screen.getAllByRole("menuitem")).toHaveLength(6); // 显示/隐藏 · 快速添加 · 快速捕获 · 打开完整工作台 · 退出
+    expect(screen.getAllByRole("menuitem")).toHaveLength(7); // 显示/隐藏 · 快速添加 · 快速捕获 · 打开完整工作台 · 桌面舱 · 显示胶囊 · 退出
     expect(screen.getAllByRole("menuitemradio")).toHaveLength(3); // 3 形态 + 2 吸附方式 + 3 主题
     expect(screen.getAllByRole("menuitemcheckbox")).toHaveLength(1); // 自启动
-    // 14 个可交互项，没有多余的按钮混进菜单
-    expect(container.querySelectorAll("button")).toHaveLength(10);
+    // 全部菜单项均是可交互按钮
+    expect(container.querySelectorAll("button")).toHaveLength(11);
   });
 
   it("勾选态与设置快照同步（mode=compact / theme=dark / 自启动开）", async () => {
@@ -147,6 +147,14 @@ describe("动作分发", () => {
     await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
     await user.click(screen.getByRole("menuitem", { name: "显示胶囊" }));
     expect(lastInvoke("context_menu_action")?.[1]).toEqual({ action: "show-capsule" });
+  });
+
+  it("桌面舱菜单项调用 desktop-cabin 动作", async () => {
+    const user = userEvent.setup();
+    render(<ContextMenuApp />);
+    await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
+    await user.click(screen.getByRole("menuitem", { name: "桌面舱" }));
+    expect(lastInvoke("context_menu_action")?.[1]).toEqual({ action: "desktop-cabin" });
   });
 
   it("挂载即回传实测内容高度（首开前完成 fit，无跳动）", async () => {
@@ -235,9 +243,10 @@ describe("键盘交互", () => {
     invokeMock.mockImplementation((cmd) => cmd === "get_settings" ? Promise.resolve(settingsStub({ theme: "dark" })) : Promise.resolve());
     render(<ContextMenuApp />);
     await screen.findByRole("menu");
+    await waitFor(() => expect(fitCallCount()).toBe(1));
     fireShow();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "深色主题" })));
-    await user.keyboard("{ArrowUp}{ArrowUp}");
+    await user.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}");
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "显示胶囊" })));
     await user.keyboard("{Enter}");
     expect(lastInvoke("context_menu_action")?.[1]).toEqual({ action: "show-capsule" });
@@ -276,6 +285,7 @@ describe("入场动画去重（后端 first_show 权威）", () => {
   it("已显示时的重复请求（first_show=false）不重挂载、不重复 fit", async () => {
     const { container } = render(<ContextMenuApp />);
     await screen.findByRole("menu");
+    await waitFor(() => expect(fitCallCount()).toBe(1));
     fireShow({ variant: "tray", seq: 1, first_show: true });
     await waitFor(() => expect(fitCallCount()).toBe(2));
     const shown = container.querySelector(".liquid-context-menu");
@@ -290,6 +300,7 @@ describe("入场动画去重（后端 first_show 权威）", () => {
   it("同一 seq 的首帧事件被重复投递只播一次动画", async () => {
     const { container } = render(<ContextMenuApp />);
     await screen.findByRole("menu");
+    await waitFor(() => expect(fitCallCount()).toBe(1));
     fireShow({ variant: "tray", seq: 1, first_show: true });
     await waitFor(() => expect(fitCallCount()).toBe(2));
     const once = container.querySelector(".liquid-context-menu");
@@ -302,6 +313,7 @@ describe("入场动画去重（后端 first_show 权威）", () => {
   it("关闭后再次打开（seq 递增）重新播放动画", async () => {
     const { container } = render(<ContextMenuApp />);
     await screen.findByRole("menu");
+    await waitFor(() => expect(fitCallCount()).toBe(1));
     fireShow({ variant: "tray", seq: 1, first_show: true });
     await waitFor(() => expect(fitCallCount()).toBe(2));
     const firstOpening = container.querySelector(".liquid-context-menu");
@@ -318,6 +330,7 @@ describe("入场动画去重（后端 first_show 权威）", () => {
   it("已显示但切换变体（first_show=false）只换条目，不重挂载", async () => {
     const { container } = render(<ContextMenuApp />);
     await screen.findByRole("menu");
+    await waitFor(() => expect(fitCallCount()).toBe(1));
     fireShow({ variant: "tray", seq: 1, first_show: true });
     await waitFor(() => expect(fitCallCount()).toBe(2));
     const shown = container.querySelector(".liquid-context-menu");

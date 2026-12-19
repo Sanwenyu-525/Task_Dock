@@ -171,11 +171,30 @@ fn persist_desired(app: &AppHandle, db: &Db, enabled: bool) {
 
 // ── 启停事务 ────────────────────────────────────────────────
 
+/// 启用失败的两类结果：挂载失败可退化到「只有桌面舱」，建窗等致命错误必须整体回滚。
+enum EnableError {
+    /// 壁纸层挂载失败：桌面层窗口销毁，桌面舱窗口保留供退化形态呼出。
+    Attach(String),
+    /// 平台不支持或建窗失败：没有任何可用形态，清理后返回错误。
+    Fatal(String),
+}
+
+impl EnableError {
+    fn message(&self) -> &str {
+        match self {
+            Self::Attach(message) | Self::Fatal(message) => message.as_str(),
+        }
+    }
+}
+
 /// 单次启用：建窗 → 启动前台监听 → 挂载 → 显示。
 /// 必须在主线程之外调用（插件的挂载会与主线程互等）。
-fn enable_once(app: &AppHandle) -> Result<(), String> {
+///
+/// 挂载失败（无 Progman / 系统更新后层级不成立）时不销毁桌面舱窗口：进入退化形态，
+/// 由设置页按钮、托盘菜单或全局快捷键呼出桌面舱，设置页如实显示「未挂载」。
+fn enable_once(app: &AppHandle) -> Result<(), EnableError> {
     if !cfg!(windows) {
-        return Err("桌面层仅支持 Windows".into());
+        return Err(EnableError::Fatal("桌面层仅支持 Windows".into()));
     }
     if lock_state().enabled {
         return Ok(());
@@ -183,10 +202,15 @@ fn enable_once(app: &AppHandle) -> Result<(), String> {
     // 清掉上次失败可能遗留的窗口（正常路径不存在）。
     windows::destroy_layer_window(app);
     windows::destroy_cabin_window(app);
-    windows::create_layer_window(app)?;
+    {
+        let mut state = lock_state();
+        state.cabin_open = false;
+        state.cabin_opened_at = None;
+    }
+    windows::create_layer_window(app).map_err(EnableError::Fatal)?;
     if let Err(error) = windows::create_cabin_window(app) {
         windows::destroy_layer_window(app);
-        return Err(error);
+        return Err(EnableError::Fatal(error));
     }
 
     // 前台监听先于挂载启动：页面一显示就能拿到正确的前台状态。
@@ -205,8 +229,10 @@ fn enable_once(app: &AppHandle) -> Result<(), String> {
             watcher.stop();
         }
         windows::destroy_layer_window(app);
-        windows::destroy_cabin_window(app);
-        return Err(format!("挂到桌面壁纸层失败：{error}"));
+        // 保留 desktop-layer-cabin 隐藏窗口：退化形态下仍可正常搜索、看文件与待办。
+        return Err(EnableError::Attach(format!(
+            "挂到桌面壁纸层失败：{error}"
+        )));
     }
 
     {
@@ -257,11 +283,32 @@ pub async fn set_enabled(
     enabled: bool,
 ) -> AppResult<DesktopLayerStatus> {
     if enabled {
-        if let Err(error) = enable_once(&app) {
-            lock_state().last_error = Some(error.clone());
-            return Err(AppError::Unavailable(format!("启用桌面层失败：{error}")));
+        match enable_once(&app) {
+            Ok(()) => {
+                persist_desired(&app, &db, true);
+            }
+            Err(EnableError::Attach(error)) => {
+                // 退化形态：不把启用报成失败；期望值仍持久化为开（下次启动自动重试），
+                // 运行态保持未挂载，桌面舱窗口保留供设置页 / 托盘 / 热键呼出。
+                {
+                    let mut state = lock_state();
+                    state.enabled = false;
+                    state.hidden = false;
+                    state.cabin_open = false;
+                    state.cabin_opened_at = None;
+                    state.watcher = None;
+                    state.last_error = Some(error.clone());
+                }
+                persist_desired(&app, &db, true);
+                tracing::warn!("桌面层挂载失败，进入退化形态（仅桌面舱可用）: {error}");
+            }
+            Err(EnableError::Fatal(error)) => {
+                windows::destroy_cabin_window(&app);
+                windows::destroy_layer_window(&app);
+                lock_state().last_error = Some(error.clone());
+                return Err(AppError::Unavailable(format!("启用桌面层失败：{error}")));
+            }
         }
-        persist_desired(&app, &db, true);
     } else {
         disable_inner(&app);
         lock_state().last_error = None;
@@ -321,11 +368,14 @@ pub async fn auto_enable(app: AppHandle, db: Arc<Db>) {
                 return;
             }
             Err(error) if attempt == ATTACH_RETRIES => {
-                tracing::warn!("桌面层自动挂载失败（已重试 {ATTACH_RETRIES} 次）: {error}");
-                lock_state().last_error = Some(error);
+                tracing::warn!(
+                    "桌面层自动挂载失败（已重试 {ATTACH_RETRIES} 次），保留桌面舱退化入口: {}",
+                    error.message()
+                );
+                lock_state().last_error = Some(error.message().to_string());
             }
             Err(error) => {
-                tracing::warn!("桌面层自动挂载失败，稍后重试: {error}");
+                tracing::warn!("桌面层自动挂载失败，稍后重试: {}", error.message());
                 tauri::async_runtime::spawn_blocking(|| std::thread::sleep(ATTACH_RETRY_DELAY))
                     .await
                     .ok();

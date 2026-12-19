@@ -10,6 +10,7 @@
 import {
   Expand,
   Eye,
+  Layers,
   LayoutGrid,
   Monitor,
   Moon,
@@ -30,6 +31,7 @@ export type MenuAction =
   | "quick-add"
   | "quick-capture"
   | "open-workbench"
+  | "desktop-cabin"
   | "mode:minimal"
   | "mode:compact"
   | "mode:full"
@@ -96,6 +98,13 @@ export const MENU_GROUPS: readonly MenuGroupDef[] = [
     items: [
       { key: "open-workbench", label: "打开完整工作台", icon: LayoutGrid, action: "open-workbench" },
       { key: "show-capsule", label: "显示胶囊", icon: PanelsTopLeft, action: "show-capsule" },
+      {
+        key: "desktop-cabin",
+        label: "桌面舱",
+        labelKey: "desktopLayer.cabin.title",
+        icon: Layers,
+        action: "desktop-cabin",
+      },
     ],
   },
   {

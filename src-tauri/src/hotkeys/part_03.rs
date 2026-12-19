@@ -236,6 +236,12 @@ pub fn handle_shortcut(app: &AppHandle, shortcut: &tauri_plugin_global_shortcut:
             });
             true
         }
+        Some("toggle_desktop_cabin") => {
+            if let Err(error) = crate::desktop_layer::toggle_cabin(app, "hotkey") {
+                tracing::warn!("桌面舱快捷键未执行: {error}");
+            }
+            true
+        }
         Some(other) => {
             // 系统级动作尚未接执行器：明确告警，绝不伪装成功。
             tracing::warn!(action = other, "系统级快捷键缺少执行器");

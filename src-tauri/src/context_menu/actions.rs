@@ -212,6 +212,11 @@ pub(super) async fn perform_menu_action(app: &AppHandle, action: String) -> Menu
             crate::quick_capture::toggle(app);
             ok_result(&db)
         }
+        // 桌面舱入口：桌面层未挂载（退化形态）时也能从托盘呼出。
+        "desktop-cabin" => match crate::desktop_layer::toggle_cabin(app, "tray") {
+            Ok(()) => ok_result(&db),
+            Err(error) => err_result(&db, error),
+        },
         "mode:minimal" | "mode:compact" | "mode:full" | "snap-form:full" => {
             match project_workspace_window::open_or_focus_workbench_with_result(app).await {
                 Ok(()) => ok_result(&db),

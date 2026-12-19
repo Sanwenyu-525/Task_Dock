@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Eye, EyeOff, Layers } from "lucide-react";
 import { ConfirmDialog, Switch } from "../ui";
 import {
+  desktopLayerOpenCabin,
   desktopLayerSetEnabled,
   desktopLayerSetHidden,
   desktopLayerStatus,
@@ -73,6 +74,18 @@ export default function DesktopLayerSection() {
     }
   }
 
+  async function openCabin() {
+    setBusy(true);
+    try {
+      setStatus(await desktopLayerOpenCabin(false));
+    } catch (error) {
+      reportError(error, { operation: t("settings.desktopLayer.openCabin") });
+      await refreshStatus();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function onToggleEnable(next: boolean) {
     if (busy || !supported) return;
     if (next) {
@@ -107,6 +120,31 @@ export default function DesktopLayerSection() {
         {" · "}
         {stateText}
       </div>
+      {degraded ? (
+        <div className="setting-row" data-testid="desktop-layer-degraded">
+          <span>{t("settings.desktopLayer.degradedHint")}</span>
+          <span style={{ display: "inline-flex", gap: 6 }}>
+            <button
+              type="button"
+              className="btn sm"
+              data-testid="desktop-layer-open-cabin"
+              disabled={busy}
+              onClick={() => void openCabin()}
+            >
+              {t("settings.desktopLayer.openCabin")}
+            </button>
+            <button
+              type="button"
+              className="btn sm"
+              data-testid="desktop-layer-turn-off"
+              disabled={busy}
+              onClick={() => void applyEnabled(false)}
+            >
+              {t("settings.desktopLayer.turnOff")}
+            </button>
+          </span>
+        </div>
+      ) : null}
       {enabled && !status?.watcher_active ? (
         <div className="setting-note" data-testid="desktop-layer-watcher-off">
           {t("settings.desktopLayer.watcherOff")}

@@ -124,7 +124,8 @@ fn spawn_foreground_watch(_app: &AppHandle) {}
 pub fn open_cabin(app: &AppHandle, focus_search: bool, reason: &str) -> Result<(), String> {
     {
         let state = lock_state();
-        if !state.enabled {
+        // 挂载失败时 desired 仍为 true（退化形态），桌面舱窗口保留，可正常呼出。
+        if !state.enabled && !state.desired {
             return Err("桌面层未启用".into());
         }
     }
