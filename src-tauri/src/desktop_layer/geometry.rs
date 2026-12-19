@@ -68,8 +68,9 @@ mod tests {
     fn clamps_to_small_work_areas() {
         let monitor = [0, 0, 960, 540];
         let rect = cabin_window_rect(monitor, None, 1.0);
-        assert_eq!(rect[0], 0);
-        assert_eq!(rect[1], 0);
+        // 小工作区仍保留 16 DIP 留白：928×508 居中 → 左右 / 上下各 16。
+        assert_eq!(rect[0], 16);
+        assert_eq!(rect[1], 16);
         assert_eq!(rect[2] - rect[0], 928); // 960 − 2 × 16
         assert_eq!(rect[3] - rect[1], 508);
     }
