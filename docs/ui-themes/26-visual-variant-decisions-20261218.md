@@ -359,3 +359,16 @@ B 浮岛胶囊、D 分段胶囊已随 §7 全部并入 `Select appearance="islan
 - **文件**：`src/components/ui/SplitButton.tsx`（新增 `SplitButtonAppearance`、`appearance?: "default" | "island"`，根节点追加 `split-btn--island`）、`src/styles-components.css`（追加 `.split-btn--island` 规则）、`src/components/ui/SplitButton.test.tsx`。
 - **组件库预览**：`preview/scenarios/overlayMenu.tsx` 的 `SplitButtonAdapter` 透传 `appearance`，`SplitButton` 场景表新增 `appearance-island`；已重新执行 `node scripts/component-manifest.mjs`。
 - **验证**：`SplitButton.test.tsx` 4 例通过（含 island 类与主操作 / 菜单互不替代）；`previewRegistry` / `previewScenarioSmoke` / `previewIdentity` / `previewSourceProvenance` 18 例通过；`tsc --noEmit` 无报错。选项页自检：四案主操作计数、菜单展开、菜单项回显、`↑↓` 移动、`Esc` 关闭并归还焦点、`ArrowDown` 键盘打开全部一致。
+
+## 13. 补充：P1 Popover 气泡卡片选型落地（B 大圆角浮岛 / C 柔光玻璃）
+
+用户从 `output/popover-component-options.html`（已发布 `app_17m9ffa8ekp`）中选定 B、C 两案，并入公共组件 `Popover`（默认外观保持既有 `.ui-popover` 不变）：
+
+| 方案 | `Popover appearance` | 样式要点 |
+|---|---|---|
+| B 大圆角浮岛 | `"island"` | 20px 圆角 + `--menu-shadow` 叠加一层强调投影（`color-mix(text-primary 24%)`） |
+| C 柔光玻璃 | `"glass"` | 16px 圆角 + `--glass-tint` 半透明底 + 内高光描边（`inset 0 1px 0 color-mix(surface-raised 70%)`）+ 柔化边框 |
+
+- **文件**：`src/components/ui/Popover.tsx`（新增 `PopoverAppearance`、`appearance?: "default" | "island" | "glass"`，浮层根节点追加 `ui-popover--island` / `ui-popover--glass`）、`src/styles-ui/overlay.css`（追加两条外观规则）、新增 `src/components/ui/Popover.appearance.test.tsx`。
+- **组件库预览**：`preview/scenarios/overlayDialog.tsx` 的 `PopoverAdapter` 透传 `appearance`，`Popover` 场景表新增 `appearance-island`、`appearance-glass`；已重新执行 `node scripts/component-manifest.mjs`。
+- **验证**：`Popover.appearance.test.tsx` 2 例、`Popover.dialog.test.tsx` 7 例通过；`previewRegistry` / `previewScenarioSmoke` / `previewIdentity` / `previewSourceProvenance` 18 例通过；`tsc --noEmit` 无报错。选项页自检：四案展开 / 外部点击 / Esc 还焦点 / 「知道了」关闭 / `aria-labelledby` 关联全部一致，展开态截图核对浮层完整落在面板内。

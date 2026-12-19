@@ -53,6 +53,9 @@ import {
  */
 export type PopoverWidthMode = "content" | "min-match" | "exact-match";
 
+/** 气泡卡片外观（docs/ui-themes/26 §13 选型）：`island` = B 大圆角浮岛；`glass` = C 柔光玻璃。 */
+export type PopoverAppearance = "default" | "island" | "glass";
+
 export interface PopoverProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -67,6 +70,8 @@ export interface PopoverProps {
   /** 首选对齐；`auto` = 允许 start/end 按可用空间切换 */
   alignment?: PopupAlignment;
   className?: string;
+  /** 气泡卡片外观：`default` 保持既有 `.ui-popover`；`island` 大圆角浮岛；`glass` 柔光玻璃。 */
+  appearance?: PopoverAppearance;
   /** 注册到弹层栈的层级，决定 Escape 优先级；null = 不参与（提示条等瞬时层） */
   layer?: OverlayKind | null;
   /**
@@ -120,6 +125,7 @@ export default function Popover({
   side,
   alignment,
   className,
+  appearance = "default",
   layer = "menu",
   widthMode,
   matchWidth = false,
@@ -325,7 +331,7 @@ export default function Popover({
       data-popup-flipped={flipped ? "true" : undefined}
     >
       <div
-        className={`ui-popover ${className ?? ""}`}
+        className={`ui-popover${appearance === "island" ? " ui-popover--island" : appearance === "glass" ? " ui-popover--glass" : ""} ${className ?? ""}`}
         style={style}
         id={id ?? generatedId}
         role={role}

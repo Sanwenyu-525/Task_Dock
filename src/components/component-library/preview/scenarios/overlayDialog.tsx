@@ -150,6 +150,7 @@ export function PopoverAdapter({ props, log, setProp }: PreviewAdapterProps) {
     log(next ? "弹层已打开" : "弹层已关闭");
   };
   const placement = (props.placement as "bottom-start" | "bottom-end" | "top-start" | undefined) ?? "bottom-start";
+  const appearance = props.appearance === "island" ? "island" : props.appearance === "glass" ? "glass" : "default";
 
   return (
     <div className="cl-demo-pop-anchor">
@@ -171,6 +172,7 @@ export function PopoverAdapter({ props, log, setProp }: PreviewAdapterProps) {
         anchorRef={triggerRef}
         placement={placement}
         className="cl-demo-popover"
+        appearance={appearance}
         role="dialog"
         ariaLabel="示例弹层"
       >
@@ -379,6 +381,26 @@ export const overlayDialogScenarios: Record<string, PreviewScenario[]> = {
       contextRequirements: [...dialogContext, "host-state"],
       expectedInteractions: [{ id: "open", label: "关闭再打开并观察边界", kind: "click", observable: "弹层已打开" }],
       mode: "runtime",
+    },
+    {
+      scenarioId: "appearance-island",
+      title: "外观 B · 大圆角浮岛",
+      description: "20px 大圆角 + 加强投影；点击外部、Escape 与焦点归还行为不变。",
+      initialProps: { open: true, placement: "bottom-start", appearance: "island" },
+      Adapter: PopoverAdapter,
+      contextRequirements: [...dialogContext],
+      expectedInteractions: [{ id: "close", label: "点击「关闭弹层」", kind: "click", observable: "弹层已关闭" }],
+      mode: "interactive",
+    },
+    {
+      scenarioId: "appearance-glass",
+      title: "外观 C · 柔光玻璃",
+      description: "16px 圆角 + 半透明玻璃底与内高光描边；定位与关闭行为不变。",
+      initialProps: { open: true, placement: "bottom-start", appearance: "glass" },
+      Adapter: PopoverAdapter,
+      contextRequirements: [...dialogContext],
+      expectedInteractions: [{ id: "close", label: "点击「关闭弹层」", kind: "click", observable: "弹层已关闭" }],
+      mode: "interactive",
     },
   ],
   [PREVIEW_COMPONENT_ID.PromptDialog]: [

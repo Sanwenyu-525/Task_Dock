@@ -45,6 +45,24 @@
   user-select: none;
 }
 
+/* 气泡卡片外观（docs/ui-themes/26 §13 选型：B 大圆角浮岛 / C 柔光玻璃）。
+   仅由 appearance="island" | "glass" 开启，未传时沿用既有 .ui-popover 表面。 */
+.ui-popover.ui-popover--island {
+  border-radius: 20px;
+  box-shadow:
+    var(--menu-shadow),
+    0 20px 40px -20px color-mix(in srgb, var(--text-primary) 24%, transparent);
+}
+
+.ui-popover.ui-popover--glass {
+  border-radius: 16px;
+  background: var(--glass-tint);
+  border-color: color-mix(in srgb, var(--surface-raised) 55%, var(--border-subtle));
+  box-shadow:
+    var(--menu-shadow),
+    inset 0 1px 0 color-mix(in srgb, var(--surface-raised) 70%, transparent);
+}
+
 /* 主方向 → 入场位移方向（与 transform-origin 分离：位移表示「从哪里来」） */
 .ui-popover[data-placement^="top"] {
   --ui-pop-y: 2px;
