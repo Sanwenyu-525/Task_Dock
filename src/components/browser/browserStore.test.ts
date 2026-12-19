@@ -6,6 +6,8 @@ vi.mock("../../lib/browser", () => ({
   browserResolveInput: vi.fn(),
   browserOpenTab: vi.fn(),
   browserCloseTab: vi.fn(),
+  browserFindClear: vi.fn(),
+  browserFindInPage: vi.fn(),
   browserActivateTab: vi.fn(),
   browserNavigate: vi.fn(),
   browserBack: vi.fn(),
@@ -70,6 +72,9 @@ beforeEach(() => {
   vi.mocked(bridge.browserHideAll).mockResolvedValue(undefined);
   vi.mocked(bridge.browserActivateTab).mockResolvedValue(undefined);
   vi.mocked(bridge.browserCloseTab).mockResolvedValue(undefined);
+  vi.mocked(bridge.browserFindInPage).mockResolvedValue({ count: 0, active: -1 });
+  vi.mocked(bridge.browserFindClear).mockResolvedValue(undefined);
+  vi.mocked(bridge.browserFocus).mockResolvedValue(undefined);
   vi.mocked(bridge.browserNavigate).mockResolvedValue(undefined);
   vi.mocked(bridge.browserSetBounds).mockResolvedValue(undefined);
   vi.mocked(bridge.browserSetZoom).mockImplementation(async (_tabId, factor) => factor);
@@ -628,5 +633,195 @@ describe("快捷键分发 handleShortcut 与 DevTools 开关", () => {
     const id = useBrowserStore.getState().activeId!;
     useBrowserStore.getState().handleShortcut({ action: "open-devtools", tabId: id });
     await vi.waitFor(() => expect(bridge.browserOpenDevtools).toHaveBeenCalledWith(id));
+  });
+});
+
+describe("页面内查找（v17）", () => {
+  async function openWebviewTab(url = "https://find.example/"): Promise<string> {
+    await useBrowserStore.getState().init();
+    await useBrowserStore.getState().submitNavigation(url);
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    const id = useBrowserStore.getState().activeId!;
+    useBrowserStore.getState().applyTabUpdated({ tabId: id, loading: false });
+    return id;
+  }
+
+  it("openFind：空白起始页忽略；有子 WebView 时打开并递增聚焦请求；已有查询时重搜刷新", async () => {
+    await useBrowserStore.getState().init();
+    useBrowserStore.getState().openFind();
+    expect(useBrowserStore.getState().findOpen).toBe(false);
+    expect(useBrowserStore.getState().findFocusRequest).toBe(0);
+
+    await useBrowserStore.getState().submitNavigation("https://find.example/");
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    const id = useBrowserStore.getState().activeId!;
+    useBrowserStore.getState().applyTabUpdated({ tabId: id, loading: false });
+
+    const before = useBrowserStore.getState().findFocusRequest;
+    useBrowserStore.getState().openFind();
+    expect(useBrowserStore.getState().findOpen).toBe(true);
+    expect(useBrowserStore.getState().findFocusRequest).toBe(before + 1);
+    expect(bridge.browserFindInPage).not.toHaveBeenCalled();
+
+    vi.mocked(bridge.browserFindInPage).mockClear();
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 5, active: 0 });
+    useBrowserStore.getState().setFindQuery("needle");
+    await vi.waitFor(() => expect(useBrowserStore.getState().findCount).toBe(5));
+    expect(bridge.browserFindInPage).toHaveBeenCalledWith(id, "needle", "new");
+    expect(useBrowserStore.getState().findActive).toBe(0);
+
+    // 再次 Ctrl+F：聚焦请求递增，并沿用当前查询重新扫描
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 5, active: 1 });
+    useBrowserStore.getState().openFind();
+    expect(useBrowserStore.getState().findFocusRequest).toBe(before + 2);
+    await vi.waitFor(() => expect(useBrowserStore.getState().findActive).toBe(1));
+    expect(bridge.browserFindInPage).toHaveBeenLastCalledWith(id, "needle", "new");
+  });
+
+  it("setFindQuery：只采纳最新一次请求的响应；空查询清除高亮并清零", async () => {
+    const id = await openWebviewTab();
+    useBrowserStore.getState().openFind();
+    let resolveOld!: (value: { count: number; active: number }) => void;
+    let resolveNew!: (value: { count: number; active: number }) => void;
+    vi.mocked(bridge.browserFindInPage)
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveOld = resolve)))
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveNew = resolve)));
+
+    useBrowserStore.getState().setFindQuery("nee");
+    useBrowserStore.getState().setFindQuery("needle");
+    resolveNew({ count: 3, active: 1 });
+    await vi.waitFor(() => expect(useBrowserStore.getState().findCount).toBe(3));
+    expect(useBrowserStore.getState().findActive).toBe(1);
+
+    // 先发后到的旧响应被序号校验丢弃
+    resolveOld({ count: 99, active: 0 });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(useBrowserStore.getState().findCount).toBe(3);
+    expect(useBrowserStore.getState().findQuery).toBe("needle");
+
+    vi.mocked(bridge.browserFindClear).mockClear();
+    useBrowserStore.getState().setFindQuery("");
+    expect(useBrowserStore.getState().findQuery).toBe("");
+    expect(useBrowserStore.getState().findCount).toBe(0);
+    expect(useBrowserStore.getState().findActive).toBe(-1);
+    expect(bridge.browserFindClear).toHaveBeenCalledWith(id);
+  });
+
+  it("findNext/findPrev 守卫与分发；Esc（stop 动作）在查找条打开时优先关闭并还原焦点", async () => {
+    const id = await openWebviewTab();
+    vi.mocked(bridge.browserFindInPage).mockClear();
+    // 查找条未打开 / 查询为空：不发起请求
+    useBrowserStore.getState().findNext();
+    useBrowserStore.getState().openFind();
+    useBrowserStore.getState().findPrev();
+    expect(bridge.browserFindInPage).not.toHaveBeenCalled();
+
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 4, active: 0 });
+    useBrowserStore.getState().setFindQuery("ab");
+    await vi.waitFor(() => expect(useBrowserStore.getState().findCount).toBe(4));
+
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 4, active: 2 });
+    useBrowserStore.getState().handleShortcut({ action: "find-next", tabId: id });
+    await vi.waitFor(() => expect(useBrowserStore.getState().findActive).toBe(2));
+    expect(bridge.browserFindInPage).toHaveBeenLastCalledWith(id, "ab", "next");
+
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 4, active: 1 });
+    useBrowserStore.getState().handleShortcut({ action: "find-prev", tabId: id });
+    await vi.waitFor(() => expect(useBrowserStore.getState().findActive).toBe(1));
+    expect(bridge.browserFindInPage).toHaveBeenLastCalledWith(id, "ab", "prev");
+
+    // 加载中按 Esc：查找条打开 → 关查找条、清高亮、焦点还给页面，不调用 stop
+    useBrowserStore.getState().applyTabUpdated({ tabId: id, loading: true });
+    vi.mocked(bridge.browserStop).mockClear();
+    vi.mocked(bridge.browserFocus).mockClear();
+    vi.mocked(bridge.browserFindClear).mockClear();
+    useBrowserStore.getState().handleShortcut({ action: "stop", tabId: id });
+    expect(useBrowserStore.getState().findOpen).toBe(false);
+    expect(useBrowserStore.getState().findCount).toBe(0);
+    expect(useBrowserStore.getState().findActive).toBe(-1);
+    expect(useBrowserStore.getState().findQuery).toBe("ab");
+    expect(bridge.browserFindClear).toHaveBeenCalledWith(id);
+    expect(bridge.browserStop).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(bridge.browserFocus).toHaveBeenCalledWith(id));
+
+    // 查找条已关：Esc 恢复「加载中停止」原行为
+    useBrowserStore.getState().handleShortcut({ action: "stop", tabId: id });
+    await vi.waitFor(() => expect(bridge.browserStop).toHaveBeenCalledWith(id));
+  });
+
+  it("切换标签 / 新建标签 / 关闭活动标签：清除旧标签高亮并重置查找条", async () => {
+    const first = await openWebviewTab("https://first.example/");
+    useBrowserStore.getState().openFind();
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 3, active: 0 });
+    useBrowserStore.getState().setFindQuery("needle");
+    await vi.waitFor(() => expect(useBrowserStore.getState().findCount).toBe(3));
+
+    // 新建标签：清旧标签高亮、重置查找条
+    vi.mocked(bridge.browserFindClear).mockClear();
+    useBrowserStore.getState().handleShortcut({ action: "new-tab", tabId: first });
+    const second = useBrowserStore.getState().activeId!;
+    expect(second).not.toBe(first);
+    expect(bridge.browserFindClear).toHaveBeenCalledWith(first);
+    expect(useBrowserStore.getState().findOpen).toBe(false);
+    expect(useBrowserStore.getState().findQuery).toBe("");
+    expect(useBrowserStore.getState().findCount).toBe(0);
+    expect(useBrowserStore.getState().findActive).toBe(-1);
+
+    // 切回第一个标签再打开查找并输入 → 切换到第二标签时同样清理
+    useBrowserStore.getState().activateTab(first);
+    useBrowserStore.getState().openFind();
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 3, active: 0 });
+    useBrowserStore.getState().setFindQuery("abc");
+    await vi.waitFor(() => expect(useBrowserStore.getState().findCount).toBe(3));
+    vi.mocked(bridge.browserFindClear).mockClear();
+    useBrowserStore.getState().activateTab(second);
+    expect(bridge.browserFindClear).toHaveBeenCalledWith(first);
+    expect(useBrowserStore.getState().findOpen).toBe(false);
+    expect(useBrowserStore.getState().findQuery).toBe("");
+
+    // 切回第一个标签，打开查找后关闭当前活动标签 → 清理
+    useBrowserStore.getState().activateTab(first);
+    useBrowserStore.getState().openFind();
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 2, active: 0 });
+    useBrowserStore.getState().setFindQuery("xyz");
+    await vi.waitFor(() => expect(useBrowserStore.getState().findCount).toBe(2));
+    vi.mocked(bridge.browserFindClear).mockClear();
+    await useBrowserStore.getState().closeTab(first);
+    expect(bridge.browserFindClear).toHaveBeenCalledWith(first);
+    expect(useBrowserStore.getState().findOpen).toBe(false);
+    expect(useBrowserStore.getState().findQuery).toBe("");
+    expect(useBrowserStore.getState().findCount).toBe(0);
+  });
+
+  it("页面更新：导航开始/URL 变化清零计数并作废旧响应，loading=false 后按当前查询自动重跑", async () => {
+    const id = await openWebviewTab("https://find.example/one");
+    useBrowserStore.getState().openFind();
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 5, active: 0 });
+    useBrowserStore.getState().setFindQuery("needle");
+    await vi.waitFor(() => expect(useBrowserStore.getState().findCount).toBe(5));
+
+    // 开始新导航：计数清零
+    useBrowserStore.getState().applyTabUpdated({ tabId: id, loading: true });
+    expect(useBrowserStore.getState().findCount).toBe(0);
+    expect(useBrowserStore.getState().findActive).toBe(-1);
+
+    // URL 变化（不触发重跑，只清零）
+    vi.mocked(bridge.browserFindInPage).mockClear();
+    useBrowserStore.getState().applyTabUpdated({ tabId: id, url: "https://find.example/two" });
+    expect(useBrowserStore.getState().findCount).toBe(0);
+    expect(bridge.browserFindInPage).not.toHaveBeenCalled();
+
+    // 加载完成：按当前查询自动重跑并写回计数
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 2, active: 0 });
+    useBrowserStore.getState().applyTabUpdated({ tabId: id, loading: false });
+    await vi.waitFor(() => expect(useBrowserStore.getState().findCount).toBe(2));
+    expect(bridge.browserFindInPage).toHaveBeenLastCalledWith(id, "needle", "new");
+
+    // 非活动标签的加载完成事件不影响当前查找
+    vi.mocked(bridge.browserFindInPage).mockClear();
+    useBrowserStore.getState().applyTabUpdated({ tabId: "other-tab", loading: false });
+    await Promise.resolve();
+    expect(bridge.browserFindInPage).not.toHaveBeenCalled();
   });
 });

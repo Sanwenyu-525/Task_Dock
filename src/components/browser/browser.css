@@ -1276,3 +1276,68 @@
     flex-basis: 240px;
   }
 }
+/* ── 页面内查找条（v17，Ctrl+F） ───────────────────────── */
+/* 正常文档流的一行（工具栏与内容区之间）：显示时内容区高度变小，子 WebView 边界随之下移收缩。 */
+.browser-find-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+  flex: 0 0 auto;
+  height: 36px;
+  box-sizing: border-box;
+  padding: 0 var(--space-2-5);
+  border-bottom: 1px solid var(--color-border-default);
+  background: var(--color-bg-surface);
+}
+
+.browser-find-input {
+  flex: 0 1 240px;
+  min-width: 120px;
+  /* 与同排 28px 图标按钮等高（覆盖全局 input 的 min-height: var(--control-height) 32px） */
+  height: 28px;
+  min-height: 28px;
+  padding: 0 var(--space-2-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+  outline: none;
+  transition: border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.browser-find-input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.browser-find-input:hover {
+  border-color: var(--color-border-strong);
+}
+
+/* 与地址栏一致：聚焦只画一层 1.5px 强调色贴边 + 极淡外扩 */
+.browser-find-input:focus {
+  border-color: transparent;
+  background: var(--color-bg-surface);
+  box-shadow:
+    0 0 0 1.5px var(--accent),
+    0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.browser-find-count {
+  flex: 0 0 auto;
+  min-width: 44px;
+  text-align: right;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 窄宽度（工作台最小窗口 / 分栏较窄）：输入框让出宽度，整行不换行、按钮不挤掉。 */
+@container wb-content (max-width: 760px) {
+  .browser-find-input {
+    flex-basis: 160px;
+    min-width: 96px;
+  }
+}

@@ -12,6 +12,8 @@ import {
   browserBack,
   browserClearDownloads,
   browserCloseTab,
+  browserFindClear,
+  browserFindInPage,
   browserForward,
   browserFocus,
   browserHideAll,
@@ -32,6 +34,7 @@ import {
   browserStop,
   type BrowserBounds,
   type BrowserDownloadRecord,
+  type BrowserFindDirection,
   type BrowserHistoryEntry,
   type BrowserPageBlankPayload,
   type BrowserShortcutAction,
@@ -81,7 +84,34 @@ export function normalizeZoom(factor: number): number {
 let tabSeq = 0;
 let initStarted = false;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+/** 页面内查找请求序号：每次发起递增，响应只接受等于最新序号的那次（丢弃乱序/过期结果）。 */
+let findSeq = 0;
 const openingIds = new Set<string>();
+
+/** 清除指定标签页面上的查找高亮（best-effort，失败静默忽略）。 */
+function clearFindHighlight(tabId: string | null | undefined): void {
+  if (!tabId) return;
+  void browserFindClear(tabId).catch(() => undefined);
+}
+
+/** 发起一次页面内查找请求并写回计数；响应到达时校验序号、查找条仍打开、标签与查询未变。 */
+function applyFindRequest(
+  tabId: string,
+  query: string,
+  direction: BrowserFindDirection,
+  get: () => BrowserStoreState,
+  set: (partial: Partial<BrowserStoreState>) => void,
+): void {
+  const seq = ++findSeq;
+  void browserFindInPage(tabId, query, direction)
+    .then((result) => {
+      if (seq !== findSeq) return;
+      const current = get();
+      if (!current.findOpen || current.activeId !== tabId || current.findQuery !== query) return;
+      set({ findCount: result.count, findActive: result.active });
+    })
+    .catch(() => undefined);
+}
 
 function nextTabId(): string {
   tabSeq += 1;
@@ -146,6 +176,16 @@ interface BrowserStoreState {
   resyncToken: number;
   /** 地址栏聚焦请求序号：递增后 BrowserToolbar 聚焦并全选地址栏（Ctrl+L / Alt+D）。 */
   focusAddressRequest: number;
+  /** 页面内查找条是否打开（v17）；空白起始页 / 切标签后重置。 */
+  findOpen: boolean;
+  /** 查找查询文本：关闭查找条后保留（下次打开自动重搜），切标签时清空。 */
+  findQuery: string;
+  /** 当前页面匹配总数（上限 5000；0 表示无结果）。 */
+  findCount: number;
+  /** 当前匹配 0 起始下标；-1 表示无匹配。 */
+  findActive: number;
+  /** 查找输入框聚焦请求序号：递增后 BrowserFindBar 聚焦并全选输入框。 */
+  findFocusRequest: number;
 
   init: () => Promise<void>;
   applyTabUpdated: (payload: BrowserTabUpdatedPayload) => void;
@@ -167,6 +207,14 @@ interface BrowserStoreState {
   openDevtools: () => Promise<void>;
   /** 快捷键语义动作统一分发（宿主 `keydown` 与子 WebView 事件两条路径共用）。 */
   handleShortcut: (request: BrowserShortcutDispatch) => void;
+  /** 打开页面内查找条并聚焦输入框（Ctrl+F）；空白起始页（无子 WebView）忽略。 */
+  openFind: () => void;
+  /** 更新查找查询：空串清除高亮；非空重新扫描（丢弃过期响应）。 */
+  setFindQuery: (query: string) => void;
+  findNext: () => void;
+  findPrev: () => void;
+  /** 关闭查找条：清除高亮并（默认）把焦点还给页面；保留查询文本。 */
+  closeFind: (options?: { restoreFocus?: boolean }) => void;
 
   newTab: () => string;
   activateTab: (id: string) => void;
@@ -201,6 +249,11 @@ const INITIAL_STATE = {
   notice: null as string | null,
   resyncToken: 0,
   focusAddressRequest: 0,
+  findOpen: false,
+  findQuery: "",
+  findCount: 0,
+  findActive: -1,
+  findFocusRequest: 0,
 };
 
 function activeTabOf(state: Pick<BrowserStoreState, "tabs" | "activeId">): BrowserTab | null {
@@ -271,7 +324,19 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       patch.blank = false;
     }
     if (Object.keys(patch).length === 0) return;
-    set({ tabs: patchTab(state.tabs, payload.tabId, patch) });
+    const isActive = state.activeId === payload.tabId;
+    const urlChanged = patch.url !== undefined && patch.url !== target.url;
+    const next: Partial<BrowserStoreState> = { tabs: patchTab(state.tabs, payload.tabId, patch) };
+    // 活动标签开始新导航 / URL 变化：旧的匹配与在途响应作废，计数清零；加载完成后重跑当前查询
+    if (isActive && state.findOpen && (payload.loading === true || urlChanged)) {
+      findSeq += 1;
+      next.findCount = 0;
+      next.findActive = -1;
+    }
+    set(next);
+    if (isActive && state.findOpen && payload.loading === false && state.findQuery) {
+      applyFindRequest(payload.tabId, state.findQuery, "new", get, set);
+    }
     if (patch.url !== undefined || patch.title !== undefined) scheduleSessionSave();
   },
 
@@ -295,14 +360,21 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
 
   openRequestedTab: (url) => {
     if (!url) return;
+    const previous = get();
+    const resetFind = previous.findOpen;
+    if (resetFind) {
+      findSeq += 1;
+      clearFindHighlight(previous.activeId);
+    }
     const tab: BrowserTab = {
       ...createRestoredTab(url, hostHintOf(url)),
       loading: true,
     };
     set({
-      tabs: [...get().tabs, tab],
+      tabs: [...previous.tabs, tab],
       activeId: tab.id,
-      resyncToken: get().resyncToken + 1,
+      resyncToken: previous.resyncToken + 1,
+      ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
     });
     scheduleSessionSave();
   },
@@ -401,7 +473,18 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
         void get().reloadTab(activeId);
         break;
       case "stop":
-        if (activeTabOf(state)?.loading) void get().stop();
+        // 查找条打开时 Esc 优先关闭查找条，其次才是停止加载（两条快捷键路径共用）
+        if (state.findOpen) get().closeFind();
+        else if (activeTabOf(state)?.loading) void get().stop();
+        break;
+      case "find":
+        get().openFind();
+        break;
+      case "find-next":
+        if (state.findOpen && state.findQuery) get().findNext();
+        break;
+      case "find-prev":
+        if (state.findOpen && state.findQuery) get().findPrev();
         break;
       case "back":
         void get().back();
@@ -444,12 +527,77 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     }
   },
 
+  openFind: () => {
+    const state = get();
+    const tab = activeTabOf(state);
+    // 空白起始页 / 尚无子 WebView：没有页面可查，忽略
+    if (!tab || !tab.hasWebview || !tab.url) return;
+    set({
+      findOpen: true,
+      findFocusRequest: state.findFocusRequest + 1,
+    });
+    // 关闭查找条会清掉页面高亮；再次打开且保留着查询时自动重搜刷新
+    if (state.findQuery) applyFindRequest(tab.id, state.findQuery, "new", get, set);
+  },
+
+  setFindQuery: (query) => {
+    const state = get();
+    const tab = activeTabOf(state);
+    const next = String(query ?? "");
+    if (!tab || !tab.hasWebview) {
+      set({ findQuery: next });
+      return;
+    }
+    if (!next) {
+      findSeq += 1;
+      set({ findQuery: "", findCount: 0, findActive: -1 });
+      clearFindHighlight(tab.id);
+      return;
+    }
+    set({ findQuery: next });
+    applyFindRequest(tab.id, next, "new", get, set);
+  },
+
+  findNext: () => {
+    const state = get();
+    const tab = activeTabOf(state);
+    if (!state.findOpen || !state.findQuery || !tab?.hasWebview) return;
+    applyFindRequest(tab.id, state.findQuery, "next", get, set);
+  },
+
+  findPrev: () => {
+    const state = get();
+    const tab = activeTabOf(state);
+    if (!state.findOpen || !state.findQuery || !tab?.hasWebview) return;
+    applyFindRequest(tab.id, state.findQuery, "prev", get, set);
+  },
+
+  closeFind: (options) => {
+    const state = get();
+    if (!state.findOpen) return;
+    findSeq += 1;
+    const restoreFocus = options?.restoreFocus !== false;
+    const tab = activeTabOf(state);
+    set({ findOpen: false, findCount: 0, findActive: -1 });
+    if (tab?.hasWebview) {
+      clearFindHighlight(tab.id);
+      if (restoreFocus) void focusNativeQuietly(tab.id);
+    }
+  },
+
   newTab: () => {
+    const previous = get();
+    const resetFind = previous.findOpen;
+    if (resetFind) {
+      findSeq += 1;
+      clearFindHighlight(previous.activeId);
+    }
     const tab = createBlankTab();
     set({
-      tabs: [...get().tabs, tab],
+      tabs: [...previous.tabs, tab],
       activeId: tab.id,
-      resyncToken: get().resyncToken + 1,
+      resyncToken: previous.resyncToken + 1,
+      ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
     });
     scheduleSessionSave();
     return tab.id;
@@ -458,7 +606,16 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
   activateTab: (id) => {
     const state = get();
     if (state.activeId === id || !state.tabs.some((tab) => tab.id === id)) return;
-    set({ activeId: id, resyncToken: state.resyncToken + 1 });
+    const resetFind = state.findOpen;
+    if (resetFind) {
+      findSeq += 1;
+      clearFindHighlight(state.activeId);
+    }
+    set({
+      activeId: id,
+      resyncToken: state.resyncToken + 1,
+      ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
+    });
     scheduleSessionSave();
   },
 
@@ -467,6 +624,11 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     const index = state.tabs.findIndex((tab) => tab.id === id);
     if (index < 0) return;
     const closingActive = state.activeId === id;
+    const resetFind = closingActive && state.findOpen;
+    if (resetFind) {
+      findSeq += 1;
+      clearFindHighlight(id);
+    }
     try {
       await browserCloseTab(id);
     } catch {
@@ -480,6 +642,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
         tabs: [blank],
         activeId: blank.id,
         resyncToken: current.resyncToken + 1,
+        ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
       });
       scheduleSessionSave();
       return;
@@ -492,6 +655,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       tabs: remaining,
       activeId,
       resyncToken: current.resyncToken + 1,
+      ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
     });
     scheduleSessionSave();
   },
@@ -501,6 +665,11 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     if (!state.tabs.some((tab) => tab.id === id)) return;
     const others = state.tabs.filter((tab) => tab.id !== id);
     if (others.length === 0) return;
+    const resetFind = state.findOpen && state.activeId !== id;
+    if (resetFind) {
+      findSeq += 1;
+      clearFindHighlight(state.activeId);
+    }
     await Promise.all(others.map((tab) => browserCloseTab(tab.id).catch(() => undefined)));
     const current = get();
     const target = current.tabs.find((tab) => tab.id === id);
@@ -509,6 +678,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       tabs: [target],
       activeId: id,
       resyncToken: current.resyncToken + 1,
+      ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
     });
     scheduleSessionSave();
   },
@@ -519,9 +689,14 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     if (index < 0) return;
     const closing = state.tabs.slice(index + 1);
     if (closing.length === 0) return;
+    const closingIds = new Set(closing.map((tab) => tab.id));
+    const resetFind = state.findOpen && state.activeId !== null && closingIds.has(state.activeId);
+    if (resetFind) {
+      findSeq += 1;
+      clearFindHighlight(state.activeId);
+    }
     await Promise.all(closing.map((tab) => browserCloseTab(tab.id).catch(() => undefined)));
     const current = get();
-    const closingIds = new Set(closing.map((tab) => tab.id));
     const remaining = current.tabs.filter((tab) => !closingIds.has(tab.id));
     const activeId =
       current.activeId && remaining.some((tab) => tab.id === current.activeId)
@@ -531,6 +706,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       tabs: remaining,
       activeId,
       resyncToken: current.resyncToken + 1,
+      ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
     });
     scheduleSessionSave();
   },
@@ -786,5 +962,6 @@ export function __resetBrowserStoreForTests(): void {
   openingIds.clear();
   initStarted = false;
   tabSeq = 0;
+  findSeq = 0;
   useBrowserStore.setState({ ...INITIAL_STATE });
 }

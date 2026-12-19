@@ -56,4 +56,9 @@ export const messages = {
   "browser.historyOpenAria": "打开历史记录「{title}」",
   "browser.newTabQuickLinks": "常用网站",
   "browser.openSiteAria": "打开「{name}」",
+  "browser.findPlaceholder": "在页面中查找",
+  "browser.findPrev": "上一个",
+  "browser.findNext": "下一个",
+  "browser.findClose": "关闭查找",
+  "browser.findNoResults": "无结果",
 };

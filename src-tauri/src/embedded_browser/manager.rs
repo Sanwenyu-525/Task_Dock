@@ -597,6 +597,81 @@ fn inspect_page_blank(_webview: &Webview<Wry>) -> Option<super::blank::BlankResu
     None
 }
 
+/// 在子 WebView 执行查找脚本并等待 `ExecuteScript` 回调（会阻塞当前线程，调用方须在阻塞线程里调用）。
+#[cfg(windows)]
+fn run_find_script_blocking(
+    webview: &Webview<Wry>,
+    script: String,
+) -> Option<super::find::FindResult> {
+    use webview2_com::ExecuteScriptCompletedHandler;
+    use windows_core::{HSTRING, PCWSTR};
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    let scheduled = webview
+        .with_webview(move |platform| {
+            let controller = platform.controller();
+            let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
+                return;
+            };
+            let script = HSTRING::from(script);
+            let script_ptr = PCWSTR::from_raw(script.as_ptr());
+            let handler = ExecuteScriptCompletedHandler::create(Box::new(move |result, json| {
+                let _ = tx.send(match result {
+                    Ok(()) => Some(json),
+                    Err(_) => None,
+                });
+                Ok(())
+            }));
+            let _ = unsafe { core.ExecuteScript(script_ptr, &handler) };
+        })
+        .is_ok();
+    if !scheduled {
+        return None;
+    }
+    let raw = rx.recv_timeout(Duration::from_millis(1200)).ok()??;
+    super::find::parse_find_result(&raw)
+}
+
+#[cfg(not(windows))]
+fn run_find_script_blocking(
+    _webview: &Webview<Wry>,
+    _script: String,
+) -> Option<super::find::FindResult> {
+    None
+}
+
+/// 页面内查找（v17）：在指定标签的顶层主文档执行查找/移动当前匹配。
+/// 找不到子 WebView、脚本执行失败或超时都折算为无结果（[`super::find::FindResult::EMPTY`]），不弹错误提示。
+pub async fn find_in_page(
+    app: &AppHandle,
+    tab_id: &str,
+    query: &str,
+    direction: super::find::FindDirection,
+) -> super::find::FindResult {
+    let app = app.clone();
+    let tab_id = tab_id.to_string();
+    let script = super::find::build_find_script(query, direction);
+    let result = tokio::task::spawn_blocking(move || {
+        let webview = app.get_webview(&tab_label(&tab_id))?;
+        run_find_script_blocking(&webview, script)
+    })
+    .await
+    .unwrap_or(None);
+    result.unwrap_or(super::find::FindResult::EMPTY)
+}
+
+/// 清除指定标签页面上的查找高亮（best-effort：无 WebView、执行失败或超时都静默忽略）。
+pub async fn clear_find(app: &AppHandle, tab_id: &str) {
+    let app = app.clone();
+    let tab_id = tab_id.to_string();
+    let script = super::find::build_find_script("", super::find::FindDirection::New);
+    let _ = tokio::task::spawn_blocking(move || {
+        let webview = app.get_webview(&tab_label(&tab_id))?;
+        run_find_script_blocking(&webview, script)
+    })
+    .await;
+}
+
 /// 页面加载完成后延迟探测空白页：首次空白推送 `blank:true`，第二轮若页面已渲染出内容
 /// 则推送 `blank:false` 清除提示。期间文档已跳转/重载（href 变化）或标签已关闭则放弃。
 fn schedule_blank_check(app: AppHandle, tab_id: String, url: String) {

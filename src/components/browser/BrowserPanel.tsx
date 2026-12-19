@@ -29,6 +29,7 @@ import {
 import { domEventToShortcut } from "./browserShortcuts";
 import BrowserTabStrip from "./BrowserTabStrip";
 import BrowserToolbar from "./BrowserToolbar";
+import BrowserFindBar from "./BrowserFindBar";
 import BrowserNewTab from "./BrowserNewTab";
 import BrowserDownloadsPanel from "./BrowserDownloadsPanel";
 import "./browser.css";
@@ -46,6 +47,7 @@ export default function BrowserPanel() {
   const activeId = useBrowserStore((s) => s.activeId);
   const resyncToken = useBrowserStore((s) => s.resyncToken);
   const notice = useBrowserStore((s) => s.notice);
+  const findOpen = useBrowserStore((s) => s.findOpen);
   const overlayCount = useSyncExternalStore(
     subscribeOverlayStack,
     getOverlayCount,
@@ -227,6 +229,8 @@ export default function BrowserPanel() {
           });
         }}
       />
+      {/* 页面内查找条（v17）：正常文档流的行，显示时内容区高度变小 → 子 WebView 边界自动收缩 */}
+      {findOpen && activeHasWebview && <BrowserFindBar />}
       {activeTab?.url && activeTab.blank && (
         <div className="browser-blank-hint" role="status">
           <Info size={14} className="browser-blank-hint-icon" aria-hidden="true" />

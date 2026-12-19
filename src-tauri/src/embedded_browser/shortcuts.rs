@@ -27,6 +27,10 @@ pub enum ShortcutAction {
     /// 打开 DevTools。WebView2 没有关闭 DevTools 的 API（wry `close_devtools` 在 Windows 为空实现），
     /// 因此只负责打开；关闭用 DevTools 窗口自身的关闭按钮。
     OpenDevtools,
+    /// 打开页面内查找条并聚焦输入框（v17）。
+    Find,
+    FindNext,
+    FindPrev,
 }
 
 impl ShortcutAction {
@@ -47,6 +51,9 @@ impl ShortcutAction {
             Self::ZoomOut => "zoom-out",
             Self::ZoomReset => "zoom-reset",
             Self::OpenDevtools => "open-devtools",
+            Self::Find => "find",
+            Self::FindNext => "find-next",
+            Self::FindPrev => "find-prev",
         }
     }
 
@@ -69,6 +76,8 @@ const VK_1: u32 = 0x31;
 const VK_8: u32 = 0x38;
 const VK_9: u32 = 0x39;
 const VK_D: u32 = 0x44;
+const VK_F: u32 = 0x46;
+const VK_G: u32 = 0x47;
 const VK_I: u32 = 0x49;
 const VK_L: u32 = 0x4C;
 const VK_R: u32 = 0x52;
@@ -76,6 +85,7 @@ const VK_T: u32 = 0x54;
 const VK_W: u32 = 0x57;
 const VK_ADD: u32 = 0x6B;
 const VK_SUBTRACT: u32 = 0x6D;
+const VK_F3: u32 = 0x72;
 const VK_F5: u32 = 0x74;
 const VK_F12: u32 = 0x7B;
 const VK_OEM_MINUS: u32 = 0xBD;
@@ -84,10 +94,10 @@ const VK_OEM_PLUS: u32 = 0xBB;
 /// 把按键组合映射为浏览器动作；未命中返回 `None`（不拦截）。
 ///
 /// 规则：
-/// - `Ctrl` 类：Ctrl+T/W/L/R、Ctrl+Tab、Ctrl+Shift+Tab、Ctrl+1…9、Ctrl+=/-/0、Ctrl+Shift+I；
-///   多余修饰键的组合一律不命中，避免抢占系统或其他应用快捷键。
+/// - `Ctrl` 类：Ctrl+T/W/L/R/F/G、Ctrl+Tab、Ctrl+Shift+Tab、Ctrl+1…9、Ctrl+=/-/0、Ctrl+Shift+I、
+///   Ctrl+Shift+G；多余修饰键的组合一律不命中，避免抢占系统或其他应用快捷键。
 /// - `Alt` 类：Alt+←/→/D；不带其他修饰键。
-/// - 单键：F5、F12、Esc。
+/// - 单键：F5、F12、Esc、F3（Shift+F3 上一个）。
 /// - 缩放：`Ctrl+=`（含 Shift 的 `Ctrl++`）与小键盘加号放大；`Ctrl+-` 与小键盘减号缩小。
 pub fn map_shortcut(virtual_key: u32, ctrl: bool, shift: bool, alt: bool) -> Option<ShortcutAction> {
     if ctrl && !alt {
@@ -97,6 +107,8 @@ pub fn map_shortcut(virtual_key: u32, ctrl: bool, shift: bool, alt: bool) -> Opt
             VK_W if !shift => Some(ShortcutAction::CloseTab),
             VK_L if !shift => Some(ShortcutAction::FocusAddress),
             VK_R if !shift => Some(ShortcutAction::Reload),
+            VK_F if !shift => Some(ShortcutAction::Find),
+            VK_G => Some(if shift { ShortcutAction::FindPrev } else { ShortcutAction::FindNext }),
             VK_I if shift => Some(ShortcutAction::OpenDevtools),
             VK_1..=VK_8 if !shift => Some(ShortcutAction::SelectTab((virtual_key - VK_1) as usize)),
             VK_9 if !shift => Some(ShortcutAction::SelectTab(8)),
@@ -105,6 +117,9 @@ pub fn map_shortcut(virtual_key: u32, ctrl: bool, shift: bool, alt: bool) -> Opt
             VK_0 if !shift => Some(ShortcutAction::ZoomReset),
             _ => None,
         };
+    }
+    if !ctrl && !alt && virtual_key == VK_F3 {
+        return Some(if shift { ShortcutAction::FindPrev } else { ShortcutAction::FindNext });
     }
     if alt && !ctrl && !shift {
         return match virtual_key {
@@ -148,6 +163,20 @@ mod tests {
         assert_eq!(map(VK_OEM_MINUS, true, false, false), Some(ShortcutAction::ZoomOut));
         assert_eq!(map(VK_SUBTRACT, true, false, false), Some(ShortcutAction::ZoomOut));
         assert_eq!(map(VK_0, true, false, false), Some(ShortcutAction::ZoomReset));
+        assert_eq!(map(VK_F, true, false, false), Some(ShortcutAction::Find));
+        assert_eq!(map(VK_G, true, false, false), Some(ShortcutAction::FindNext));
+        assert_eq!(map(VK_G, true, true, false), Some(ShortcutAction::FindPrev));
+    }
+
+    #[test]
+    fn find_function_keys_and_unbound_find_combos() {
+        assert_eq!(map(VK_F3, false, false, false), Some(ShortcutAction::FindNext));
+        assert_eq!(map(VK_F3, false, true, false), Some(ShortcutAction::FindPrev));
+        assert_eq!(map(VK_F, true, true, false), None, "Ctrl+Shift+F 不接管");
+        assert_eq!(map(VK_F, true, false, true), None);
+        assert_eq!(map(VK_G, true, false, true), None);
+        assert_eq!(map(VK_F3, false, false, true), None, "Alt+F3 不接管");
+        assert_eq!(map(VK_F3, true, false, false), None, "Ctrl+F3 不接管");
     }
 
     #[test]
@@ -189,5 +218,9 @@ mod tests {
         assert_eq!(ShortcutAction::SelectTab(2).index(), Some(2));
         assert_eq!(ShortcutAction::ZoomReset.index(), None);
         assert_eq!(ShortcutAction::OpenDevtools.as_str(), "open-devtools");
+        assert_eq!(ShortcutAction::Find.as_str(), "find");
+        assert_eq!(ShortcutAction::FindNext.as_str(), "find-next");
+        assert_eq!(ShortcutAction::FindPrev.as_str(), "find-prev");
+        assert_eq!(ShortcutAction::Find.index(), None);
     }
 }

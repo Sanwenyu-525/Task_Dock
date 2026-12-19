@@ -56,4 +56,9 @@ export const messages = {
   "browser.historyOpenAria": "Open history item “{title}”",
   "browser.newTabQuickLinks": "Frequently visited",
   "browser.openSiteAria": "Open “{name}”",
+  "browser.findPlaceholder": "Find in page",
+  "browser.findPrev": "Previous match",
+  "browser.findNext": "Next match",
+  "browser.findClose": "Close find",
+  "browser.findNoResults": "No results",
 };

@@ -91,7 +91,40 @@ describe("domEventToShortcut", () => {
     expect(domEventToShortcut(keyEvent("a", { ctrlKey: true }))).toBeNull();
   });
 
-  it("可编辑控件内只放行 Ctrl+T/W/L/R、Ctrl+数字与缩放，其余留给输入框", () => {
+  it("页面内查找快捷键：Ctrl+F、Ctrl+G / Ctrl+Shift+G、F3 / Shift+F3", () => {
+    expect(domEventToShortcut(keyEvent("f", { ctrlKey: true }))).toEqual({ action: "find" });
+    expect(domEventToShortcut(keyEvent("g", { ctrlKey: true }))).toEqual({ action: "find-next" });
+    expect(domEventToShortcut(keyEvent("g", { ctrlKey: true, shiftKey: true }))).toEqual({
+      action: "find-prev",
+    });
+    expect(domEventToShortcut(keyEvent("F3"))).toEqual({ action: "find-next" });
+    expect(domEventToShortcut(keyEvent("F3", { shiftKey: true }))).toEqual({ action: "find-prev" });
+    // 多余修饰键 / 未定义组合不接管
+    expect(domEventToShortcut(keyEvent("f", { ctrlKey: true, shiftKey: true }))).toBeNull();
+    expect(domEventToShortcut(keyEvent("f", { ctrlKey: true, altKey: true }))).toBeNull();
+    expect(domEventToShortcut(keyEvent("g", { ctrlKey: true, altKey: true }))).toBeNull();
+    expect(domEventToShortcut(keyEvent("F3", { altKey: true }))).toBeNull();
+    expect(domEventToShortcut(keyEvent("F3", { ctrlKey: true }))).toBeNull();
+  });
+
+  it("可编辑控件内放行查找家族（Ctrl+F / Ctrl+G / F3），地址栏与查找框里也能用", () => {
+    const input = document.createElement("input");
+    expect(domEventToShortcut(keyEvent("f", { ctrlKey: true, target: input }))).toEqual({
+      action: "find",
+    });
+    expect(domEventToShortcut(keyEvent("g", { ctrlKey: true, target: input }))).toEqual({
+      action: "find-next",
+    });
+    expect(
+      domEventToShortcut(keyEvent("g", { ctrlKey: true, shiftKey: true, target: input })),
+    ).toEqual({ action: "find-prev" });
+    expect(domEventToShortcut(keyEvent("F3", { target: input }))).toEqual({ action: "find-next" });
+    expect(domEventToShortcut(keyEvent("F3", { shiftKey: true, target: input }))).toEqual({
+      action: "find-prev",
+    });
+  });
+
+  it("可编辑控件内只放行 Ctrl+T/W/L/R、查找家族、Ctrl+数字与缩放，其余留给输入框", () => {
     const input = document.createElement("input");
     const field = keyEvent("Tab", { ctrlKey: true, target: input });
     expect(domEventToShortcut(field)).toBeNull();

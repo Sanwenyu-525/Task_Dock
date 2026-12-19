@@ -73,6 +73,8 @@ vi.mock("../../lib/browser", () => ({
   browserOpenDevtools: vi.fn(async () => undefined),
   browserCloseDevtools: vi.fn(async () => undefined),
   browserSetZoom: vi.fn(async (_tabId: string, factor: number) => factor),
+  browserFindInPage: vi.fn(async () => ({ count: 0, active: -1 })),
+  browserFindClear: vi.fn(async () => undefined),
   subscribeBrowserEvents: vi.fn(async (handlers: typeof captured.handlers) => {
     captured.handlers = handlers;
     return () => {
@@ -721,5 +723,125 @@ describe("BrowserPanel", () => {
     await Promise.resolve();
     expect(useBrowserStore.getState().tabs.length).toBe(beforeTabs);
     act(() => release?.());
+  });
+
+  it("页面内查找：Ctrl+F 显示查找条并聚焦输入框；输入即查显示计数；Enter/Shift+Enter 切换；无结果与 Esc 关闭", async () => {
+    renderPanel();
+    await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+    await waitFor(() => expect(captured.handlers).not.toBeNull());
+    const addressInput = screen.getByLabelText("地址栏");
+    fireEvent.change(addressInput, { target: { value: "https://example.com" } });
+    fireEvent.submit(addressInput.closest("form")!);
+    await waitFor(() => expect(bridge.browserOpenTab).toHaveBeenCalled());
+    const tabId = useBrowserStore.getState().activeId!;
+    act(() => {
+      captured.handlers!.onTabUpdated({ tabId, loading: false });
+    });
+
+    // Ctrl+F → 查找条出现；先把焦点交还宿主主 WebView，再聚焦并全选查找输入框
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 5, active: 0 });
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByLabelText("在页面中查找");
+    expect(document.querySelector(".browser-find-bar")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    expect(bridge.browserFocusHost).toHaveBeenCalled();
+
+    // 输入即查：new 扫描并显示 1/5
+    fireEvent.change(input, { target: { value: "needle" } });
+    expect(await screen.findByText("1/5")).toBeTruthy();
+    expect(bridge.browserFindInPage).toHaveBeenLastCalledWith(tabId, "needle", "new");
+
+    // Enter = 下一个，Shift+Enter = 上一个
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 5, active: 1 });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await screen.findByText("2/5")).toBeTruthy();
+    expect(bridge.browserFindInPage).toHaveBeenLastCalledWith(tabId, "needle", "next");
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 5, active: 0 });
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(await screen.findByText("1/5")).toBeTruthy();
+    expect(bridge.browserFindInPage).toHaveBeenLastCalledWith(tabId, "needle", "prev");
+
+    // 无结果：显示「无结果」，上一个/下一个按钮禁用
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 0, active: -1 });
+    fireEvent.change(input, { target: { value: "zzz" } });
+    expect(await screen.findByText("无结果")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "上一个" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect((screen.getByRole("button", { name: "下一个" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    // 再次 Ctrl+F：保持打开并全选当前查询文本，同时重搜刷新计数
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 5, active: 0 });
+    vi.mocked(bridge.browserFindInPage).mockClear();
+    fireEvent.change(input, { target: { value: "needle" } });
+    expect(await screen.findByText("1/5")).toBeTruthy();
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 5, active: 0 });
+    fireEvent.keyDown(input, { key: "f", ctrlKey: true });
+    await waitFor(() => {
+      const el = input as HTMLInputElement;
+      expect(document.activeElement).toBe(el);
+      expect(el.selectionStart).toBe(0);
+      expect(el.selectionEnd).toBe("needle".length);
+    });
+    await waitFor(() =>
+      expect(bridge.browserFindInPage).toHaveBeenLastCalledWith(tabId, "needle", "new"),
+    );
+
+    // 查找条内 Esc：关闭查找条、清除高亮、焦点还给页面
+    vi.mocked(bridge.browserFindClear).mockClear();
+    vi.mocked(bridge.browserFocus).mockClear();
+    fireEvent.keyDown(input, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByLabelText("在页面中查找")).toBeNull());
+    expect(bridge.browserFindClear).toHaveBeenCalledWith(tabId);
+    await waitFor(() => expect(bridge.browserFocus).toHaveBeenCalledWith(tabId));
+  });
+
+  it("页面内查找：空白起始页忽略 Ctrl+F；Ctrl+G 切换；页面焦点 Esc 优先关闭查找条而非停止加载", async () => {
+    renderPanel();
+    await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+    await waitFor(() => expect(captured.handlers).not.toBeNull());
+    // 空白起始页没有子 WebView：Ctrl+F 忽略
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    await Promise.resolve();
+    expect(screen.queryByLabelText("在页面中查找")).toBeNull();
+    expect(useBrowserStore.getState().findOpen).toBe(false);
+
+    const addressInput = screen.getByLabelText("地址栏");
+    fireEvent.change(addressInput, { target: { value: "https://example.com" } });
+    fireEvent.submit(addressInput.closest("form")!);
+    await waitFor(() => expect(bridge.browserOpenTab).toHaveBeenCalled());
+    const tabId = useBrowserStore.getState().activeId!;
+    act(() => {
+      captured.handlers!.onTabUpdated({ tabId, loading: false });
+    });
+
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 3, active: 0 });
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByLabelText("在页面中查找");
+    fireEvent.change(input, { target: { value: "needle" } });
+    expect(await screen.findByText("1/3")).toBeTruthy();
+
+    // Ctrl+G / Ctrl+Shift+G：输入框聚焦时同样生效（可编辑控件放行查找家族）
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 3, active: 1 });
+    fireEvent.keyDown(input, { key: "g", ctrlKey: true });
+    expect(await screen.findByText("2/3")).toBeTruthy();
+    expect(bridge.browserFindInPage).toHaveBeenLastCalledWith(tabId, "needle", "next");
+    vi.mocked(bridge.browserFindInPage).mockResolvedValueOnce({ count: 3, active: 0 });
+    fireEvent.keyDown(input, { key: "g", ctrlKey: true, shiftKey: true });
+    expect(await screen.findByText("1/3")).toBeTruthy();
+    expect(bridge.browserFindInPage).toHaveBeenLastCalledWith(tabId, "needle", "prev");
+
+    // 页面加载中、查找条打开、焦点不在输入框（窗口级 keydown）按 Esc：关闭查找条、不停止加载
+    act(() => {
+      captured.handlers!.onTabUpdated({ tabId, loading: true });
+    });
+    vi.mocked(bridge.browserStop).mockClear();
+    vi.mocked(bridge.browserFocus).mockClear();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByLabelText("在页面中查找")).toBeNull());
+    expect(bridge.browserStop).not.toHaveBeenCalled();
+    await waitFor(() => expect(bridge.browserFocus).toHaveBeenCalledWith(tabId));
   });
 });

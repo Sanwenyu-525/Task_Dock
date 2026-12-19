@@ -6,6 +6,7 @@
 
 pub mod blank;
 pub mod downloads;
+pub mod find;
 pub mod history;
 pub mod manager;
 pub mod popups;
@@ -107,6 +108,28 @@ pub fn browser_focus_host(app: AppHandle) -> AppResult<()> {
         .get_webview(manager::WORKBENCH_WINDOW_LABEL)
         .ok_or_else(|| AppError::NotFound("工作台窗口不存在".into()))?;
     webview.set_focus()?;
+    Ok(())
+}
+
+/// 页面内查找（v17）：在活动标签的顶层主文档查找/移动当前匹配，返回 `{ count, active }`。
+/// 找不到子 WebView、脚本执行失败或超时都折算为无结果，不弹错误提示。
+#[tauri::command]
+pub async fn browser_find_in_page(
+    app: AppHandle,
+    tab_id: String,
+    query: String,
+    direction: find::FindDirection,
+) -> AppResult<find::FindResult> {
+    manager::validate_tab_id(&tab_id)?;
+    Ok(manager::find_in_page(&app, &tab_id, &query, direction).await)
+}
+
+/// 关闭查找条 / 切换标签 / 清空查询时清除页面高亮（best-effort，失败也返回成功）。
+#[tauri::command]
+pub async fn browser_find_clear(app: AppHandle, tab_id: String) -> AppResult<()> {
+    if manager::validate_tab_id(&tab_id).is_ok() {
+        manager::clear_find(&app, &tab_id).await;
+    }
     Ok(())
 }
 

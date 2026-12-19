@@ -28,7 +28,10 @@ export type BrowserShortcutAction =
   | "zoom-in"
   | "zoom-out"
   | "zoom-reset"
-  | "open-devtools";
+  | "open-devtools"
+  | "find"
+  | "find-next"
+  | "find-prev";
 
 /** 子 WebView 捕获到快捷键后发来的事件载荷；`index` 仅 `select-tab` 携带（0 起始）。 */
 export interface BrowserShortcutPayload {
@@ -155,6 +158,26 @@ export const browserCloseDevtools = (tabId: string) =>
 
 export const browserSetZoom = (tabId: string, factor: number) =>
   invoke<number>("browser_set_zoom", { tabId, factor });
+
+/** 页面内查找方向：`new` 重新扫描；`next` / `prev` 在当前缓存匹配上移动（循环回绕）。 */
+export type BrowserFindDirection = "new" | "next" | "prev";
+
+/** 页面内查找结果：`count` 为匹配总数（上限 5000）；`active` 为当前匹配 0 起始下标，`-1` 表示无匹配。 */
+export interface BrowserFindResult {
+  count: number;
+  active: number;
+}
+
+/** 在指定标签的顶层主文档执行页面内查找；无子 WebView、脚本失败或超时返回 `{ count: 0, active: -1 }`。 */
+export const browserFindInPage = (
+  tabId: string,
+  query: string,
+  direction: BrowserFindDirection,
+) => invoke<BrowserFindResult>("browser_find_in_page", { tabId, query, direction });
+
+/** 清除指定标签页面上的查找高亮（best-effort，失败也返回成功）。 */
+export const browserFindClear = (tabId: string) =>
+  invoke<void>("browser_find_clear", { tabId });
 
 export const browserListDownloads = () => invoke<BrowserDownloadRecord[]>("browser_list_downloads");
 
