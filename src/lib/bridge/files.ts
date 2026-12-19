@@ -151,8 +151,8 @@ export const fsOpenTerminal = (path: string, terminalKind?: FsTerminalKind) =>
   invoke<void>("fs_open_terminal", { path, ...(terminalKind ? { terminalKind } : {}) });
 
 /** 缩略图（PNG data URL）；无处理器返回 null，由前端回落类型图标。 */
-export const fsThumbnail = (path: string, maxPx: number) =>
-  invoke<string | null>("fs_thumbnail", { path, maxPx });
+export const fsThumbnail = (path: string, maxPx: number, iconFallback = false) =>
+  invoke<string | null>("fs_thumbnail", { path, maxPx, iconFallback });
 
 // 目录注册表（v111）：用户级目录与项目级绑定分表。参数 camelCase 对齐 Rust。
 export const fileWorkspaceFoldersList = () =>

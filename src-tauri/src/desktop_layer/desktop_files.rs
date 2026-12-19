@@ -1,7 +1,7 @@
 //! 桌面层文件枚举：只读遍历「用户桌面」与「公共桌面」，按类型规则归入分区视图。
 //!
 //! 边界（ADR-0048）：只读、不移动/不写磁盘文件、不建表；分区只是视图。
-//! 图标由前端按文件路径向现有 `fs_thumbnail` 懒取，本模块只给元数据。
+//! 图标由前端按文件路径向既有 `fs_thumbnail` 懒取（`iconFallback=true`：缩略图优先，无处理器时取 Shell 真实类型图标），本模块只给元数据。
 
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;

@@ -1242,18 +1242,35 @@ pub async fn fs_open_terminal(
 }
 
 /// 缩略图（PNG data URL）；无处理器/失败返回 None（前端回落类型图标，不伪造占位成功）。
+/// `icon_fallback=true` 时，无缩略图处理器（文档/文件夹/快捷方式等）改为取 Shell 真实类型图标。
 /// 并发上限与 LRU 缓存都在核心层（信号量 4 / 缓存 256）。
 #[tauri::command]
-pub async fn fs_thumbnail(app: AppHandle, path: String, max_px: u32) -> AppResult<Option<String>> {
+pub async fn fs_thumbnail(
+    app: AppHandle,
+    path: String,
+    max_px: u32,
+    icon_fallback: Option<bool>,
+) -> AppResult<Option<String>> {
     let path = fw::validate_abs_path(&path)?;
     fw::ensure_not_protected(&path, &protected_dirs(&app))?;
-    match fw::thumbnail::thumbnail_png(path, max_px).await {
-        Some(bytes) => Ok(Some(format!(
+    if let Some(bytes) = fw::thumbnail::thumbnail_png(path.clone(), max_px).await {
+        return Ok(Some(format!(
             "data:image/png;base64,{}",
             base64::engine::general_purpose::STANDARD.encode(&bytes)
-        ))),
-        None => Ok(None),
+        )));
     }
+    if icon_fallback == Some(true) {
+        let icon_path = path.to_string_lossy().to_string();
+        let size = max_px.clamp(32, 96) as i32;
+        let url = tokio::task::spawn_blocking(move || {
+            crate::navigation::app_icons::extract_file_icon_data_url(&icon_path, size)
+        })
+        .await
+        .ok()
+        .flatten();
+        return Ok(url);
+    }
+    Ok(None)
 }
 
 /// 大图快速预览（不写 256px LRU 缓存，单张按需解码）。

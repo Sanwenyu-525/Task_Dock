@@ -270,6 +270,21 @@ pub fn extract_icon_data_for_exe(exe_path: &str) -> Option<AppIconData> {
     extract_with_cache(&source)
 }
 
+/// 桌面层文件图标：对任意本机文件/文件夹/快捷方式走 Shell 真实图标（ICONONLY，不取缩略图）。
+/// 仅用于已通过桌面文件枚举或 `fs_thumbnail` 路径校验后的读取；返回 PNG data URL。
+pub fn extract_file_icon_data_url(path: &str, size: i32) -> Option<String> {
+    #[cfg(windows)]
+    {
+        // Shell ICONONLY 会为 .lnk 解析目标应用图标（含快捷方式叠标），文件夹取系统文件夹图标。
+        unsafe { png_from_shell_item(path, size.clamp(32, 96)) }.map(|icon| icon.url)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (path, size);
+        None
+    }
+}
+
 /// 带缓存的提取：缓存键 = 稳定身份；exe 额外按文件修改时间失效。
 fn extract_with_cache(source: &IconSource) -> Option<AppIconData> {
     let cache_key = if !source.aumid.is_empty() {

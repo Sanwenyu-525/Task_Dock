@@ -13,7 +13,8 @@ function loadThumbnail(path: string): Promise<string | null> {
   if (cache.has(path)) return Promise.resolve(cache.get(path) ?? null);
   const existing = inflight.get(path);
   if (existing) return existing;
-  const task = fsThumbnail(path, 64)
+  // 优先取缩略图；文档/文件夹/快捷方式无缩略图处理器时由后端回退 Shell 真实类型图标。
+  const task = fsThumbnail(path, 64, true)
     .then((url) => {
       const value = url && url.length > 0 ? url : null;
       cache.set(path, value);

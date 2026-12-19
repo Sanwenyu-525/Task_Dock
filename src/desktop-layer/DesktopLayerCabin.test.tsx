@@ -43,7 +43,7 @@ vi.mock("../lib/bridge/desktopLayer", async (importOriginal) => {
 });
 vi.mock("../lib/bridge/files", () => ({
   fsOpen: (path: string) => fsOpen(path),
-  fsThumbnail: (path: string, px: number) => fsThumbnail(path, px),
+  fsThumbnail: (path: string, px: number, iconFallback?: boolean) => fsThumbnail(path, px, iconFallback),
 }));
 vi.mock("../lib/bridge/shelf", () => ({
   shelfList: (opts?: unknown) => shelfList(opts),
@@ -245,6 +245,40 @@ describe("DesktopLayerCabin", () => {
     fireEvent.click(screen.getByTestId("desktop-layer-cabin-zone-dev"));
     await waitFor(() => expect(screen.getByTestId("desktop-layer-cabin-grid").textContent).toContain("Task_Dock"));
     expect(screen.getByTestId("desktop-layer-cabin-grid").textContent).not.toContain("report.md");
+  });
+
+  it("桌面文件图标复用 fs_thumbnail 并请求真实 Shell 图标回退（iconFallback=true）", async () => {
+    fsThumbnail.mockResolvedValue("data:image/png;base64,ICON");
+    const originalObserver = globalThis.IntersectionObserver;
+    class ImmediateObserver {
+      root = null;
+      rootMargin = "";
+      thresholds = [];
+      constructor(private readonly callback: IntersectionObserverCallback) {}
+      observe(target: Element) {
+        this.callback([{ isIntersecting: true, target } as IntersectionObserverEntry], this as never);
+      }
+      disconnect() {}
+      unobserve() {}
+      takeRecords() {
+        return [];
+      }
+    }
+    globalThis.IntersectionObserver = ImmediateObserver as unknown as typeof IntersectionObserver;
+    try {
+      render(<DesktopLayerCabin />);
+      await screen.findByTestId("desktop-layer-cabin-grid");
+      await waitFor(() =>
+        expect(document.querySelectorAll(".dlc-file-icon img").length).toBeGreaterThan(0),
+      );
+      const srcs = Array.from(document.querySelectorAll(".dlc-file-icon img")).map((img) =>
+        img.getAttribute("src"),
+      );
+      expect(srcs).toContain("data:image/png;base64,ICON");
+      expect(fsThumbnail).toHaveBeenCalledWith("C:/Desktop/report.md", 64, true);
+    } finally {
+      globalThis.IntersectionObserver = originalObserver;
+    }
   });
 
   it("打开暂存托盘并用现有 shelf_open_item 打开条目", async () => {
