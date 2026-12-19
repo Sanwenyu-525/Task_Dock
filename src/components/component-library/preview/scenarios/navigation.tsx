@@ -1,6 +1,7 @@
 //! 导航与折叠分组的预览场景。
 
 import { useEffect, useState, type ReactNode } from "react";
+import { Layers } from "lucide-react";
 
 import { CollapsibleSection, SectionNavigation, SectionTabs } from "../../../ui";
 import PrimarySideNavAdapter from "../adapters/PrimarySideNavAdapter";
@@ -81,6 +82,8 @@ function CollapsibleAdapter({ props, log, setProp }: PreviewAdapterProps) {
         title={typeof props.title === "string" ? props.title : "解析说明"}
         description={typeof props.description === "string" ? props.description : "只读扫描，不执行项目代码"}
         badge={props.badge as ReactNode}
+        icon={props.icon as ReactNode}
+        appearance={props.appearance === "divided" || props.appearance === "island" ? props.appearance : "default"}
         expanded={open}
         disabled={Boolean(props.disabled)}
         onExpandedChange={(next) => {
@@ -232,6 +235,39 @@ export const navigationScenarios: Record<string, PreviewScenario[]> = {
       contextRequirements: ["theme"],
       expectedInteractions: [],
       mode: "display",
+    },
+    {
+      scenarioId: "appearance-divided",
+      title: "外观 C · 分隔线极简",
+      description: "无卡片无背板，仅上下 1px 分隔线；箭头在标题左侧，展开旋转 90°，悬停标题与箭头转强调色。",
+      initialProps: {
+        title: "解析说明",
+        description: "只读扫描，不执行项目代码",
+        badge: "3",
+        expanded: true,
+        appearance: "divided",
+      },
+      Adapter: CollapsibleAdapter,
+      contextRequirements: [...ctx],
+      expectedInteractions: [{ id: "collapse", label: "点击标题收起", kind: "click", observable: "分组已收起" }],
+      mode: "interactive",
+    },
+    {
+      scenarioId: "appearance-island",
+      title: "外观 D · 浮岛分段",
+      description: "18px 圆角浮卡 + 强调色渐变图标磁贴 + 圆角箭头底座；展开内容为内嵌柔底块。",
+      initialProps: {
+        title: "解析说明",
+        description: "只读扫描，不执行项目代码",
+        badge: "3",
+        expanded: true,
+        appearance: "island",
+        icon: <Layers size={18} />,
+      },
+      Adapter: CollapsibleAdapter,
+      contextRequirements: [...ctx],
+      expectedInteractions: [{ id: "collapse", label: "点击标题收起", kind: "click", observable: "分组已收起" }],
+      mode: "interactive",
     },
   ],
   [PREVIEW_COMPONENT_ID.PrimarySideNav]: [

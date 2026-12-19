@@ -411,3 +411,17 @@ B 浮岛胶囊、D 分段胶囊已随 §7 全部并入 `Select appearance="islan
 - **文件**：`src/components/ui/WorkspaceState.tsx`（新增 `WorkspaceStateAppearance`、`appearance`、`data-appearance`，标题/说明加 `__body` 包裹）、`src/components/ui/workspace-state.css`（追加三条外观规则，无硬编码色值）、新增 `WorkspaceState.appearance.test.tsx`。
 - **组件库预览**：`preview/scenarios/display.tsx` 的 `WorkspaceStateAdapter` 透传 `appearance`，`WorkspaceState` 场景表新增 `appearance-bar`、`appearance-floating`、`appearance-dashed`（kind=no-results + 操作按钮）；已重新执行 `node scripts/component-manifest.mjs`。
 - **验证**：`WorkspaceState.appearance.test.tsx` 4 例、`WorkspaceState.test.tsx` 8 例通过；`previewRegistry` / `previewScenarioSmoke` 9 例通过；`tsc --noEmit` 无报错。选项页自检：四案 `data-state` / `role=status` / 标题 / 结构元素数与「清除筛选 ↔ 恢复筛选（12 项）」切换全部一致。
+
+## 17. P2 折叠分组 CollapsibleSection 四案落地（A / C / D，B 未选）
+
+用户从 `output/collapsible-component-options.html`（已发布 `app_17m9fhfatr7`）中选定 **A 经典卡片、C 分隔线极简、D 浮岛分段**（不选 B 柔底胶囊），并入公共组件 `CollapsibleSection`（`appearance?: "default" | "divided" | "island"`，默认 `default`）：
+
+| 方案 | `CollapsibleSection appearance` | 样式要点 |
+|---|---|---|
+| A 经典卡片 | `"default"`（默认，未改动） | 既有 `.collapsible-section` 白底 + 1px 描边 + `--radius-card`；标题按钮铺满整行、箭头在右 |
+| C 分隔线极简 | `"divided"` | 去卡片边框/背板，仅上下 1px `--border-subtle` 分隔线；`row-reverse` 把箭头移到标题左侧，展开旋转 90°；悬停标题与箭头转 `--accent`；描述与内容缩进 24px |
+| D 浮岛分段 | `"island"` | 18px 圆角浮卡 + `--shadow-overlay`、外内边距 `--space-2`；38px 强调色渐变图标磁贴（`--accent-gradient` / `--accent-text-on`）；箭头加 `--surface-sunken` 圆角底座；展开内容为内嵌柔底块（`--surface-sunken` + 1px 内描边） |
+
+- **文件**：`src/components/ui/CollapsibleSection.tsx`（新增 `CollapsibleSectionAppearance`、`appearance`、根节点 `data-appearance` 与 `collapsible-section--*` 类）、`src/styles.css`（追加外观规则，只用语义 Token）、新增 `CollapsibleSection.appearance.test.tsx`。
+- **组件库预览**：`preview/scenarios/navigation.tsx` 的 `CollapsibleAdapter` 透传 `appearance` / `icon`，`CollapsibleSection` 场景表新增 `appearance-divided`、`appearance-island`（island 带 `Layers` 图标）；已重新执行 `node scripts/component-manifest.mjs`。
+- **验证**：`CollapsibleSection.appearance.test.tsx` 6 例、`CollapsibleSection.test.tsx` 11 例、`previewRegistry` 8 例、`previewScenarioSmoke` 1 例全部通过；`tsc --noEmit` 本任务文件无报错。选项页自检：四案展开→折叠→再展开、内容行 3/0/3、`aria-expanded`、焦点回收与「重置不折叠」全部一致。

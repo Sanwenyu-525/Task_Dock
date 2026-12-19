@@ -13,6 +13,9 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 
+/** 折叠分组外观（docs/ui-themes/26 §17 选型）：default 经典卡片；divided 分隔线极简；island 浮岛分段。 */
+export type CollapsibleSectionAppearance = "default" | "divided" | "island";
+
 export interface CollapsibleSectionProps {
   /** 标题（纯文本，稳定展示；不用中文标题做持久化键） */
   title: string;
@@ -31,6 +34,8 @@ export interface CollapsibleSectionProps {
   /** 展开状态变化回调（受控与非受控都会调用） */
   onExpandedChange?: (expanded: boolean) => void;
   disabled?: boolean;
+  /** 视觉外观；默认 `default`（经典卡片）。 */
+  appearance?: CollapsibleSectionAppearance;
   /** 稳定 ID，用于 aria-controls；缺省时由 useId 生成 */
   id?: string;
   className?: string;
@@ -47,6 +52,7 @@ export default function CollapsibleSection({
   defaultExpanded = false,
   onExpandedChange,
   disabled = false,
+  appearance = "default",
   id,
   className,
   children,
@@ -91,9 +97,10 @@ export default function CollapsibleSection({
     <section
       ref={sectionRef}
       className={`collapsible-section${icon ? " has-icon" : ""}${
-        className ? ` ${className}` : ""
-      }`}
+        appearance === "default" ? "" : ` collapsible-section--${appearance}`
+      }${className ? ` ${className}` : ""}`}
       data-collapsible-section={sectionId}
+      data-appearance={appearance}
     >
       <div className="collapsible-head">
         <button
