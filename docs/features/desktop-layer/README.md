@@ -187,7 +187,7 @@ Rust 侧监听前台事件：前台窗口根为 Progman 或 WorkerW 即「桌面
 | 舱页面 | `src/desktop-layer/DesktopLayerCabin.tsx`、`cabin/*`、`desktop-layer-cabin*.css` | 三栏：左分区 + 暂存入口、中真实图标网格（`auto-fill` 自适应列数）、右时钟 / 专注 / 今日待办 / 系统状态 / 最近文件；`Ctrl K` 仅在舱聚焦时聚焦搜索框；Esc 先清搜索再收舱 |
 | 搜索 | `cabin/useCabinSearch.ts`、`useCabinActions.ts` | 复用 `global_search`（180ms 防抖）；应用经 `nav_navigate`，其余经统一工作台导航队列 `desktop_layer_open_in_workbench`；↑↓、Enter、点击；不支持分类明确提示 |
 | 桌面文件 | `src-tauri/src/desktop_layer/desktop_files.rs` | 用户桌面经现有 Known Folder、公共桌面经 `PUBLIC\\Desktop` 只读枚举；按类型归为开发项目 / 文档资料 / 常用应用 / 待整理；不移动磁盘文件；图标按可见项懒取 `fs_thumbnail`，失败回退内置线性图标 |
-| 待办与暂存 | `commands.rs`、`cabin/CabinTray.tsx` | 待办复用既有 `commands::tasks::list_tasks_inner` 按月过滤（只读、不新增表），前端筛今日到期，勾选调用既有 `toggle_task`，点击经工作台导航定位；暂存复用 `shelf_list` / `shelf_open_item` |
+| 待办与暂存 | `commands.rs`、`cabin/CabinTray.tsx` | 待办复用既有 `commands::tasks::list_tasks_inner` 按本地月份过滤（只读、不设条数上限、不新增表；含跨 UTC 月界用例），前端筛今日到期，勾选调用既有 `toggle_task`，点击经工作台导航定位；暂存复用 `shelf_list` / `shelf_open_item` |
 | 系统状态 | `src-tauri/src/desktop_layer/metrics.rs` | CPU 用 `GetSystemTimes` 差分（首次为 null）；内存 / 系统盘用 `GlobalMemoryStatusEx`、`GetLogicalDriveStringsW` + `GetDiskFreeSpaceExW` 轻量采样，不触发蓝牙 / WLAN 枚举；只在舱打开时每 2.5 秒采样，关闭即停 |
 | IPC 与权限 | `desktop_layer/commands.rs`、`capabilities/desktop-layer.json` | 新增 `set_scene`、`open_cabin`、`close_cabin`、`desktop_files`、`metrics`、`agenda`、`open_in_workbench`；按窗口 label 白名单；capability `windows` 加入桌面舱，权限仍只 `core:default` + `core:event:default` |
 

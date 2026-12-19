@@ -133,7 +133,7 @@ pub fn desktop_layer_metrics(window: tauri::Window) -> AppResult<CabinMetrics> {
     Ok(desktop_layer::metrics::collect())
 }
 
-/// 当月到期任务与未读通知（复用桌面壳层 agenda，不新增数据表）。
+/// 当月到期任务（复用既有任务查询，不新增数据表）。
 #[tauri::command]
 pub fn desktop_layer_agenda(
     window: tauri::Window,
