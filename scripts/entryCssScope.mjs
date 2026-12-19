@@ -276,4 +276,7 @@ export const ENTRY_CSS_FILES = [
   "src/tab-hint/styles-tab-hint.css",
   "src/widgets/widgets-desktop.css",
   "src/desktop-layer/desktop-layer.css",
+  "src/desktop-layer/desktop-layer-cabin.css",
+  "src/desktop-layer/desktop-layer-cabin-files.css",
+  "src/desktop-layer/desktop-layer-cabin-panels.css",
 ];

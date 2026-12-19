@@ -2725,10 +2725,17 @@ pub fn run() {
             secure_vault::commands::vault_export_backup,
             secure_vault::commands::vault_backup_inspect,
             secure_vault::commands::vault_backup_import,
-            // 桌面层（Desktop Layer）：挂到桌面壁纸层的默认态胶囊
+            // 桌面层（Desktop Layer）：挂到桌面壁纸层的默认态胶囊与桌面舱
             desktop_layer::commands::desktop_layer_status,
             desktop_layer::commands::desktop_layer_set_enabled,
             desktop_layer::commands::desktop_layer_set_hidden,
+            desktop_layer::commands::desktop_layer_set_scene,
+            desktop_layer::commands::desktop_layer_open_cabin,
+            desktop_layer::commands::desktop_layer_close_cabin,
+            desktop_layer::commands::desktop_layer_desktop_files,
+            desktop_layer::commands::desktop_layer_metrics,
+            desktop_layer::commands::desktop_layer_agenda,
+            desktop_layer::commands::desktop_layer_open_in_workbench,
             // 组件库（v117）：本地项目组件源 + 只读扫描 + 索引查询
             component_library::component_library_source_list,
             component_library::component_library_source_add,

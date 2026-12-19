@@ -1,18 +1,32 @@
 //! 桌面层 IPC 命令层：按调用窗口白名单校验，业务逻辑在 `desktop_layer` 模块。
 //! 启停只走本文件的专用命令；通用设置写入只允许保存期望值。
+//!
+//! 桌面舱数据全部读现有模块：桌面文件只读枚举（本模块）、系统状态复用桌面壳层
+//! 的内存/磁盘采集、待办复用桌面壳层 agenda、工作台跳转复用统一导航队列。
 
 use std::sync::Arc;
 
 use tauri::{AppHandle, State};
 
 use crate::db::Db;
-use crate::desktop_layer::{self, DesktopLayerStatus, LAYER_LABEL};
+use crate::desktop_layer::desktop_files::{self, DesktopFiles};
+use crate::desktop_layer::metrics::CabinMetrics;
+use crate::desktop_layer::{
+    self, close_cabin, open_cabin, DesktopLayerStatus, Scene, CABIN_LABEL, LAYER_LABEL,
+};
+use crate::desktop_shell::agenda::{self, ShellAgenda};
 use crate::error::{AppError, AppResult};
+use crate::project_workspace_window::{
+    normalize_workbench_target, open_or_focus_workbench, OpenReveal, WorkbenchNavTarget,
+    WorkbenchOpenResult,
+};
 
-/// 设置页所属窗口：可读状态、启停、隐身。
+/// 设置页所属窗口：可读状态、启停、隐身、切场景。
 const SETTINGS_WINDOWS: &[&str] = &["workspace", "main"];
-/// 桌面层窗口：可读状态、隐身/恢复（拉手）。
+/// 桌面层窗口：可读状态、隐身/恢复、切场景、开舱。
 const LAYER_WINDOWS: &[&str] = &[LAYER_LABEL];
+/// 桌面舱窗口：可读状态、切场景、收起舱、读取舱数据与打开工作台。
+const CABIN_WINDOWS: &[&str] = &[CABIN_LABEL];
 
 fn assert_allowed(window: &tauri::Window, allowed: &[&str], action: &str) -> AppResult<()> {
     let label = window.label();
@@ -30,7 +44,7 @@ pub async fn desktop_layer_status(
 ) -> AppResult<DesktopLayerStatus> {
     assert_allowed(
         &window,
-        &[SETTINGS_WINDOWS, LAYER_WINDOWS].concat(),
+        &[SETTINGS_WINDOWS, LAYER_WINDOWS, CABIN_WINDOWS].concat(),
         "读取桌面层状态",
     )?;
     Ok(desktop_layer::status(&app))
@@ -61,18 +75,132 @@ pub async fn desktop_layer_set_hidden(
     desktop_layer::set_hidden(app, hidden).await
 }
 
+/// 切换桌面层场景（daily / coding / writing / focus）：只改布局与主题。
+#[tauri::command]
+pub fn desktop_layer_set_scene(
+    app: AppHandle,
+    window: tauri::Window,
+    scene: String,
+) -> AppResult<DesktopLayerStatus> {
+    assert_allowed(
+        &window,
+        &[SETTINGS_WINDOWS, LAYER_WINDOWS, CABIN_WINDOWS].concat(),
+        "切换桌面层场景",
+    )?;
+    let parsed = Scene::parse(&scene)
+        .ok_or_else(|| AppError::Validation(format!("未知的桌面层场景：{scene}")))?;
+    desktop_layer::set_scene(&app, parsed)
+}
+
+/// 打开桌面舱（只允许桌面层窗口：拉手 / 搜索入口）。
+#[tauri::command]
+pub fn desktop_layer_open_cabin(
+    app: AppHandle,
+    window: tauri::Window,
+    focus_search: Option<bool>,
+) -> AppResult<DesktopLayerStatus> {
+    assert_allowed(&window, LAYER_WINDOWS, "打开桌面舱")?;
+    open_cabin(&app, focus_search.unwrap_or(false), "layer").map_err(AppError::Unavailable)?;
+    Ok(desktop_layer::status(&app))
+}
+
+/// 收起桌面舱（舱内关闭按钮 / Esc / 失焦兜底）。
+#[tauri::command]
+pub fn desktop_layer_close_cabin(
+    app: AppHandle,
+    window: tauri::Window,
+) -> AppResult<DesktopLayerStatus> {
+    assert_allowed(
+        &window,
+        &[LAYER_WINDOWS, CABIN_WINDOWS].concat(),
+        "收起桌面舱",
+    )?;
+    close_cabin(&app, "ui").map_err(AppError::Unavailable)?;
+    Ok(desktop_layer::status(&app))
+}
+
+/// 只读枚举用户桌面与公共桌面（按类型分区，不移动磁盘文件）。
+#[tauri::command]
+pub async fn desktop_layer_desktop_files(window: tauri::Window) -> AppResult<DesktopFiles> {
+    assert_allowed(&window, CABIN_WINDOWS, "读取桌面文件")?;
+    Ok(desktop_files::collect_desktop_files().await)
+}
+
+/// 桌面舱系统状态（CPU / 内存 / 系统盘占用）；只在舱打开时由页面按 ≥2 秒调用。
+#[tauri::command]
+pub fn desktop_layer_metrics(window: tauri::Window) -> AppResult<CabinMetrics> {
+    assert_allowed(&window, CABIN_WINDOWS, "读取系统状态")?;
+    Ok(desktop_layer::metrics::collect())
+}
+
+/// 当月到期任务与未读通知（复用桌面壳层 agenda，不新增数据表）。
+#[tauri::command]
+pub fn desktop_layer_agenda(
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+    month: Option<String>,
+) -> AppResult<ShellAgenda> {
+    assert_allowed(&window, CABIN_WINDOWS, "读取待办")?;
+    agenda::shell_agenda(db.inner(), month.as_deref())
+}
+
+/// 从桌面舱打开/聚焦工作台并投递结构化导航（复用统一导航队列与回执协议）。
+#[tauri::command]
+pub async fn desktop_layer_open_in_workbench(
+    app: AppHandle,
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+    target: WorkbenchNavTarget,
+    request_id: Option<i64>,
+) -> AppResult<WorkbenchOpenResult> {
+    assert_allowed(&window, CABIN_WINDOWS, "打开工作台")?;
+    let target = normalize_workbench_target(Some(target))?;
+    let (created, request_id) = open_or_focus_workbench(
+        &app,
+        db.inner(),
+        None,
+        Some(target),
+        request_id,
+        OpenReveal::Immediate,
+    )?;
+    Ok(WorkbenchOpenResult {
+        request_id: request_id.unwrap_or(0),
+        created,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn only_settings_and_layer_windows_are_whitelisted() {
-        let all = [SETTINGS_WINDOWS, LAYER_WINDOWS].concat();
-        for label in ["workspace", "main", LAYER_LABEL] {
+        let all = [SETTINGS_WINDOWS, LAYER_WINDOWS, CABIN_WINDOWS].concat();
+        for label in ["workspace", "main", LAYER_LABEL, CABIN_LABEL] {
             assert!(all.contains(&label));
         }
         assert!(SETTINGS_WINDOWS.contains(&"workspace"));
         assert!(!SETTINGS_WINDOWS.contains(&LAYER_LABEL));
+        assert!(!SETTINGS_WINDOWS.contains(&CABIN_LABEL));
         assert!(!all.contains(&"desktop-layer-unknown"));
+    }
+
+    #[test]
+    fn layer_and_cabin_privileges_stay_separate() {
+        // 启停只归设置页；开舱只归桌面层；舱数据只归舱窗口。
+        assert!(SETTINGS_WINDOWS.contains(&"workspace"));
+        assert!(LAYER_WINDOWS.contains(&LAYER_LABEL));
+        assert!(!LAYER_WINDOWS.contains(&CABIN_LABEL));
+        assert!(CABIN_WINDOWS.contains(&CABIN_LABEL));
+        assert!(!CABIN_WINDOWS.contains(&LAYER_LABEL));
+    }
+
+    #[test]
+    fn scene_parse_rejects_unknown_values() {
+        for value in ["daily", "coding", "writing", "focus"] {
+            assert!(Scene::parse(value).is_some());
+        }
+        assert!(Scene::parse("dark").is_none());
+        assert!(Scene::parse("").is_none());
     }
 }

@@ -3,10 +3,18 @@
 //!
 //! 坐标全部按主显示器物理像素计算，挂载（`SetParent`）不改窗口尺寸与位置。
 
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder,
+    WindowEvent,
+};
+
+use super::geometry;
 
 pub const LAYER_LABEL: &str = "desktop-layer";
+/// 桌面舱窗口 label：普通可聚焦窗口，不挂到桌面壁纸层。
+pub const CABIN_LABEL: &str = "desktop-layer-cabin";
 const LAYER_URL: &str = "desktop-layer.html";
+const CABIN_URL: &str = "desktop-layer-cabin.html";
 
 /// 主显示器矩形（物理像素）。
 pub fn primary_monitor_rect(
@@ -50,9 +58,70 @@ pub fn create_layer_window(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// 创建隐藏的桌面舱窗口（普通可聚焦窗口，不挂壁纸层，不入任务栏与 Alt+Tab）。
+pub fn create_cabin_window(app: &AppHandle) -> Result<(), String> {
+    let window = WebviewWindowBuilder::new(app, CABIN_LABEL, WebviewUrl::App(CABIN_URL.into()))
+        .title("Task Dock · 桌面舱")
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .closable(false)
+        .focused(false)
+        .visible(false)
+        .inner_size(geometry::CABIN_WIDTH, geometry::CABIN_HEIGHT)
+        .build()
+        .map_err(|error| format!("创建桌面舱窗口失败：{error}"))?;
+    apply_cabin_frame(app);
+    let app_for_focus = app.clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::Focused(false) = event {
+            super::cabin::on_cabin_blur(&app_for_focus);
+        }
+    });
+    Ok(())
+}
+
+/// 按主屏工作区居中摆放桌面舱窗口（固定逻辑尺寸，随工作区夹取）。
+pub fn apply_cabin_frame(app: &AppHandle) -> bool {
+    let Some(monitor) = app.primary_monitor().ok().flatten() else {
+        return false;
+    };
+    let position = monitor.position();
+    let size = monitor.size();
+    let monitor_rect = [
+        position.x,
+        position.y,
+        position.x + size.width as i32,
+        position.y + size.height as i32,
+    ];
+    let rect =
+        geometry::cabin_window_rect(monitor_rect, primary_work_area(), monitor.scale_factor());
+    let Some(window) = app.get_webview_window(CABIN_LABEL) else {
+        return false;
+    };
+    let _ = window.set_size(PhysicalSize::new(
+        (rect[2] - rect[0]).max(1) as u32,
+        (rect[3] - rect[1]).max(1) as u32,
+    ));
+    let _ = window.set_position(PhysicalPosition::new(rect[0], rect[1]));
+    true
+}
+
 /// 销毁桌面层窗口（不存在时忽略）。
 pub fn destroy_layer_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(LAYER_LABEL) {
+        let _ = window.destroy();
+    }
+}
+
+/// 销毁桌面舱窗口（不存在时忽略）。
+pub fn destroy_cabin_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(CABIN_LABEL) {
         let _ = window.destroy();
     }
 }

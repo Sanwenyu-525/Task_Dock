@@ -51,6 +51,7 @@ export default defineConfig({
         workspace: resolve(__dirname, "workspace.html"),
         toolbar: resolve(__dirname, "toolbar.html"),
         "desktop-layer": resolve(__dirname, "desktop-layer.html"),
+        "desktop-layer-cabin": resolve(__dirname, "desktop-layer-cabin.html"),
       },
     },
   },

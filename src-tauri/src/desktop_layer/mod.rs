@@ -10,14 +10,19 @@
 //! 状态机：`Disabled → Enabled → Disabled`，所有转换由全局 `STATE` 互斥串行；
 //! `status()` 实时回读挂载状态，不缓存假值。
 
+mod cabin;
 pub mod commands;
+pub mod desktop_files;
+mod geometry;
+pub mod metrics;
 mod visibility;
 mod windows;
 
-pub use windows::LAYER_LABEL;
+pub use cabin::{close_cabin, open_cabin, toggle_cabin};
+pub use windows::{CABIN_LABEL, LAYER_LABEL};
 
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -30,6 +35,41 @@ use crate::error::{AppError, AppResult};
 pub const EVENT_VISIBILITY: &str = "desktop-layer://visibility";
 /// 隐身状态变化事件（payload：`{ hidden: bool }`），供页面跨窗口同步。
 pub const EVENT_HIDDEN: &str = "desktop-layer://hidden";
+/// 桌面舱开合事件（payload：`{ open, reason, focus_search }`）。
+pub const EVENT_CABIN: &str = "desktop-layer://cabin";
+/// 场景变化事件（payload：`{ scene }`），供桌面层与桌面舱同步。
+pub const EVENT_SCENE: &str = "desktop-layer://scene";
+
+/// 桌面层场景：只变布局与主题，不换壁纸（ADR-0048 用户确认）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Scene {
+    Daily,
+    Coding,
+    Writing,
+    Focus,
+}
+
+impl Scene {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim() {
+            "daily" => Some(Self::Daily),
+            "coding" => Some(Self::Coding),
+            "writing" => Some(Self::Writing),
+            "focus" => Some(Self::Focus),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Daily => "daily",
+            Self::Coding => "coding",
+            Self::Writing => "writing",
+            Self::Focus => "focus",
+        }
+    }
+}
 
 const SETTING_KEY: &str = "desktop_layer_enabled";
 
@@ -51,6 +91,10 @@ pub struct DesktopLayerStatus {
     pub watcher_active: bool,
     /// 主屏工作区（物理像素）：胶囊避开任务栏的依据。
     pub work_area: Option<[i32; 4]>,
+    /// 当前场景：daily / coding / writing / focus（仅运行态，不持久化）。
+    pub scene: Scene,
+    /// 桌面舱当前是否打开。
+    pub cabin_open: bool,
     pub last_error: Option<String>,
 }
 
@@ -60,6 +104,9 @@ struct LayerState {
     hidden: bool,
     desktop_foreground: bool,
     watcher: Option<visibility::ForegroundWatcher>,
+    scene: Scene,
+    cabin_open: bool,
+    cabin_opened_at: Option<Instant>,
     last_error: Option<String>,
 }
 
@@ -69,6 +116,9 @@ static STATE: Mutex<LayerState> = Mutex::new(LayerState {
     hidden: false,
     desktop_foreground: true,
     watcher: None,
+    scene: Scene::Daily,
+    cabin_open: false,
+    cabin_opened_at: None,
     last_error: None,
 });
 
@@ -93,6 +143,8 @@ pub fn status(app: &AppHandle) -> DesktopLayerStatus {
         desktop_foreground: state.desktop_foreground,
         watcher_active: state.watcher.is_some(),
         work_area: windows::primary_work_area(),
+        scene: state.scene,
+        cabin_open: state.cabin_open,
         last_error: state.last_error.clone(),
     }
 }
@@ -129,7 +181,12 @@ fn enable_once(app: &AppHandle) -> Result<(), String> {
     }
     // 清掉上次失败可能遗留的窗口（正常路径不存在）。
     windows::destroy_layer_window(app);
+    windows::destroy_cabin_window(app);
     windows::create_layer_window(app)?;
+    if let Err(error) = windows::create_cabin_window(app) {
+        windows::destroy_layer_window(app);
+        return Err(error);
+    }
 
     // 前台监听先于挂载启动：页面一显示就能拿到正确的前台状态。
     let watcher = match visibility::ForegroundWatcher::start(app.clone()) {
@@ -147,6 +204,7 @@ fn enable_once(app: &AppHandle) -> Result<(), String> {
             watcher.stop();
         }
         windows::destroy_layer_window(app);
+        windows::destroy_cabin_window(app);
         return Err(format!("挂到桌面壁纸层失败：{error}"));
     }
 
@@ -154,6 +212,9 @@ fn enable_once(app: &AppHandle) -> Result<(), String> {
         let mut state = lock_state();
         state.enabled = true;
         state.hidden = false;
+        state.scene = Scene::Daily;
+        state.cabin_open = false;
+        state.cabin_opened_at = None;
         state.watcher = watcher;
         state.last_error = None;
     }
@@ -165,16 +226,26 @@ fn enable_once(app: &AppHandle) -> Result<(), String> {
 
 /// 关闭运行态（不写设置）。必须在主线程之外调用。
 fn disable_inner(app: &AppHandle) {
-    let watcher = {
+    let (watcher, cabin_was_open) = {
         let mut state = lock_state();
         state.enabled = false;
         state.hidden = false;
-        state.watcher.take()
+        let cabin_was_open = state.cabin_open;
+        state.cabin_open = false;
+        state.cabin_opened_at = None;
+        (state.watcher.take(), cabin_was_open)
     };
     if let Some(watcher) = watcher {
         watcher.stop();
     }
+    if cabin_was_open {
+        let _ = app.emit(
+            EVENT_CABIN,
+            serde_json::json!({ "open": false, "reason": "disable", "focus_search": false }),
+        );
+    }
     let _ = app.wallpaper().detach(DetachRequest::new(LAYER_LABEL));
+    windows::destroy_cabin_window(app);
     windows::destroy_layer_window(app);
 }
 
@@ -198,17 +269,37 @@ pub async fn set_enabled(
     Ok(status(&app))
 }
 
-/// 隐身 / 恢复：只切页面显示，不卸载、不改设置期望值。
+/// 隐身 / 恢复：只切页面显示，不卸载、不改设置期望值。隐身前先收起桌面舱。
 pub async fn set_hidden(app: AppHandle, hidden: bool) -> AppResult<DesktopLayerStatus> {
     {
         let mut state = lock_state();
         if !state.enabled {
             return Err(AppError::Unavailable("桌面层未启用".into()));
         }
-        state.hidden = hidden;
+        if hidden {
+            state.hidden = true;
+        } else {
+            state.hidden = false;
+        }
+    }
+    if hidden {
+        let _ = cabin::close_cabin(&app, "hidden");
     }
     let _ = app.emit(EVENT_HIDDEN, serde_json::json!({ "hidden": hidden }));
     Ok(status(&app))
+}
+
+/// 切换场景：只改运行态场景（布局与主题），不换壁纸、不持久化。
+pub fn set_scene(app: &AppHandle, scene: Scene) -> AppResult<DesktopLayerStatus> {
+    {
+        let mut state = lock_state();
+        if !state.enabled {
+            return Err(AppError::Unavailable("桌面层未启用".into()));
+        }
+        state.scene = scene;
+    }
+    let _ = app.emit(EVENT_SCENE, serde_json::json!({ "scene": scene.as_str() }));
+    Ok(status(app))
 }
 
 // ── 启动 / 退出 ─────────────────────────────────────────────
@@ -242,12 +333,14 @@ pub async fn auto_enable(app: AppHandle, db: Arc<Db>) {
     }
 }
 
-/// 进程退出清理：停前台监听、卸载并销毁窗口；保留设置期望值。
+/// 进程退出清理：停前台监听、卸载并销毁两个窗口；保留设置期望值。
 pub fn shutdown_on_exit(app: &AppHandle) {
     let watcher = {
         let mut state = lock_state();
         state.enabled = false;
         state.hidden = false;
+        state.cabin_open = false;
+        state.cabin_opened_at = None;
         state.watcher.take()
     };
     if let Some(watcher) = watcher {
@@ -258,5 +351,6 @@ pub fn shutdown_on_exit(app: &AppHandle) {
     std::thread::spawn(move || {
         let _ = handle.wallpaper().detach(DetachRequest::new(LAYER_LABEL));
     });
+    windows::destroy_cabin_window(app);
     windows::destroy_layer_window(app);
 }

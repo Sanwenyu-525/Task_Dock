@@ -1,8 +1,8 @@
 /* ═══════════════════════════════════════════════════════════
-   桌面层（Desktop Layer）：铺满主屏的透明窗口，只在右下角画默认态胶囊。
+   桌面层（Desktop Layer）：铺满主屏的透明窗口，只在右缘/底缘画默认态胶囊。
    自成 --dl-* 命名空间，不修改全局样式；窗口透明，阴影与圆角画在窗口内。
    透明 WebView2 的 backdrop-filter 模糊不到桌面（ADR-0048 实测），所以胶囊用
-   深色半透明实底，保证在任何壁纸上都可读；壁纸取色留到后续。
+   深色半透明实底，保证在任何壁纸上都可读；不使用 CDN 图片。
    没有无限循环的动画：只有悬停过渡，暂停态下连过渡也停。
    ═══════════════════════════════════════════════════════════ */
 
@@ -38,45 +38,153 @@ html.dl-window #root {
   cursor: default;
 }
 
+.dl-root[data-scene="coding"] { --dl-accent: #7dd3fc; }
+.dl-root[data-scene="writing"] { --dl-accent: #fcd34d; }
+.dl-root[data-scene="focus"] { --dl-accent: #c4b5fd; }
+
 .dl-root * { box-sizing: border-box; }
 .dl-root svg { display: block; flex: none; }
 
-.dl-cluster {
+/* 只有胶囊本身接收指针：空白桌面不拦截转发事件。 */
+.dl-chrome {
   position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease-out;
+}
+.dl-chrome > * { pointer-events: auto; }
+.dl-root[data-cabin-open] .dl-chrome {
+  opacity: 0;
+  pointer-events: none;
+}
+.dl-root[data-cabin-open] .dl-chrome > * { pointer-events: none; }
+
+.dl-top {
+  position: absolute;
+  top: var(--dl-top, 12px);
   right: var(--dl-right, 12px);
-  bottom: var(--dl-bottom, 12px);
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
 .dl-capsule,
-.dl-restore {
+.dl-restore,
+.dl-handle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 32px;
   border: 0;
   border-radius: 999px;
   background: var(--dl-fill);
   box-shadow: inset 0 0 0 1px var(--dl-line), 0 2px 8px -2px rgba(0, 0, 0, .35);
   color: var(--dl-ink);
   font: inherit;
-  transition: background-color 140ms ease-out;
+  transition: background-color 140ms ease-out, box-shadow 140ms ease-out;
 }
 
-.dl-capsule { padding: 0 12px; }
+.dl-capsule { height: 34px; padding: 0 12px; }
 button.dl-capsule,
-.dl-restore { cursor: pointer; padding: 0 10px; }
+.dl-restore,
+.dl-handle { cursor: pointer; }
 button.dl-capsule:hover,
-.dl-restore:hover { background: var(--dl-fill-hover); }
+.dl-restore:hover,
+.dl-handle:hover { background: var(--dl-fill-hover); }
 
 button:focus-visible {
   outline: 2px solid var(--dl-accent);
   outline-offset: 2px;
 }
 
-.dl-status { gap: 10px; }
+/* 场景胶囊：四段紧凑切换 */
+.dl-scenes { gap: 2px; padding: 3px; }
+.dl-scene {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dl-ink-2);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 140ms ease-out, color 140ms ease-out;
+}
+.dl-scene:hover { color: var(--dl-ink); background: rgba(255, 255, 255, .08); }
+.dl-scene[aria-pressed="true"] {
+  color: var(--dl-ink);
+  background: color-mix(in srgb, var(--dl-accent) 24%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dl-accent) 42%, transparent);
+}
+
+.dl-search-entry {
+  gap: 7px;
+  max-width: 210px;
+  color: var(--dl-ink-2);
+  font-size: 12px;
+}
+.dl-search-entry:hover { color: var(--dl-ink); }
+.dl-search-entry span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.dl-hide { width: 34px; padding: 0; }
+
+/* 桌面舱拉手：底边居中，点击打开桌面舱（不悬停触发） */
+.dl-handle {
+  position: absolute;
+  left: 50%;
+  bottom: var(--dl-bottom, 12px);
+  transform: translateX(-50%);
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px 0 7px;
+  background: rgba(15, 23, 42, .74);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18), 0 6px 18px -6px rgba(0, 0, 0, .55);
+}
+.dl-handle-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 999px;
+  color: #fff;
+  background: linear-gradient(135deg, #8b5cf6, #34d399);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35);
+}
+.dl-handle-label { font-size: 12px; font-weight: 600; letter-spacing: .1px; }
+
+/* 专注场景：只保留场景胶囊、隐身与状态胶囊（不造计时环） */
+.dl-root[data-scene="focus"] .dl-search-entry,
+.dl-root[data-scene="focus"] .dl-handle {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.dl-status {
+  position: absolute;
+  right: var(--dl-right, 12px);
+  bottom: var(--dl-bottom, 12px);
+  gap: 10px;
+  height: 32px;
+}
+.dl-status[data-focus] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dl-accent) 46%, transparent), 0 2px 8px -2px rgba(0, 0, 0, .35); }
+.dl-focus-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--dl-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dl-accent) 22%, transparent);
+}
+.dl-focus-label { font-size: 11px; color: var(--dl-accent); }
 .dl-time {
   font-size: 15px;
   font-weight: 600;
@@ -91,13 +199,17 @@ button:focus-visible {
   right: var(--dl-right, 12px);
   bottom: var(--dl-bottom, 12px);
   height: 28px;
+  padding: 0 10px;
   background: var(--dl-fill);
 }
 
 /* 暂停态：桌面不在前台，停掉过渡，只留静态一帧 */
 .dl-root[data-paused] .dl-capsule,
-.dl-root[data-paused] .dl-restore { transition: none; }
+.dl-root[data-paused] .dl-restore,
+.dl-root[data-paused] .dl-handle,
+.dl-root[data-paused] .dl-scene,
+.dl-root[data-paused] .dl-chrome { transition: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .dl-capsule, .dl-restore { transition: none; }
+  .dl-capsule, .dl-restore, .dl-handle, .dl-scene, .dl-chrome { transition: none; }
 }

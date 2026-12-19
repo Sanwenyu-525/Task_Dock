@@ -1,0 +1,124 @@
+/* 桌面舱中栏：分区图标网格与文件单元格。 */
+
+/* 中栏 */
+.dlc-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.dlc-main-head { flex: none; display: flex; align-items: center; gap: 9px; padding: 2px 2px 9px; }
+.dlc-main-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fbbf24;
+  background: rgba(251, 191, 36, .12);
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, .18);
+}
+.dlc-main-title { display: flex; flex-direction: column; min-width: 0; }
+.dlc-main-title b { font-size: 14.5px; font-weight: 650; }
+.dlc-main-title small { font-size: 10.5px; color: var(--dlc-ink-3); }
+.dlc-tray-btn {
+  margin-left: auto;
+  height: 29px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, .055);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+  color: var(--dlc-ink-2);
+  font-size: 11px;
+  cursor: pointer;
+  transition: background-color 130ms ease-out, color 130ms ease-out;
+}
+.dlc-tray-btn:hover { background: rgba(255, 255, 255, .1); color: var(--dlc-ink); }
+.dlc-tray-count {
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--dlc-accent) 36%, transparent);
+  color: #fff;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dlc-grid {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  align-content: start;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .028);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, .18) transparent;
+}
+.dlc-file {
+  min-height: 104px;
+  padding: 9px 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: transparent;
+  color: var(--dlc-ink);
+  cursor: pointer;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+.dlc-file:hover { background: rgba(255, 255, 255, .065); border-color: rgba(255, 255, 255, .08); }
+.dlc-file:active { background: rgba(255, 255, 255, .09); }
+.dlc-file-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, .055);
+  color: var(--dlc-ink-2);
+  overflow: hidden;
+}
+.dlc-file-icon img { width: 40px; height: 40px; object-fit: contain; }
+.dlc-file-icon.is-folder { color: #fbbf24; background: rgba(251, 191, 36, .10); }
+.dlc-file-icon.is-dev { color: #7dd3fc; background: rgba(125, 211, 252, .10); }
+.dlc-file-icon.is-web { color: #fb923c; background: rgba(251, 146, 60, .11); }
+.dlc-file-icon.is-doc { color: #60a5fa; background: rgba(96, 165, 250, .11); }
+.dlc-file-icon.is-app { color: #34d399; background: rgba(52, 211, 153, .10); }
+.dlc-file-name {
+  width: 100%;
+  font-size: 11.5px;
+  line-height: 1.3;
+  text-align: center;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+  color: var(--dlc-ink);
+}
+.dlc-empty {
+  flex: 1;
+  min-height: 160px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--dlc-ink-3);
+  background: rgba(255, 255, 255, .028);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05);
+}
+.dlc-empty.is-error { color: #fca5a5; padding: 16px; text-align: center; }

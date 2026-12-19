@@ -1,6 +1,6 @@
 # 桌面层（Desktop Layer）
 
-> 状态：方案已获用户确认（2026-12-19）。P0 骨架已实现，P1 桌面舱与 P2 接管图标未开始；实现与验收状态见 §11。
+> 状态：方案已获用户确认（2026-12-19）。P0 骨架与 P1 桌面舱已实现；P2 接管图标未开始；自动化检查见 §12，原生真机验收未执行。
 > 决策记录：[ADR-0048](../../adr/0048-desktop-layer-workerw-attachment.md)。
 > 视觉与交互基准：`output/desktop-layer-v2.html` 的 `#opt-ad` 分区，说明见 `output/desktop-layer-v2-AD方案.md`。两者在仓库外；与它们的差异见 §5。
 
@@ -174,3 +174,42 @@ Rust 侧监听前台事件：前台窗口根为 Progman 或 WorkerW 即「桌面
 - **只开鼠标转发。** 插件的键盘转发会在点击桌面时给壁纸窗口抢真实焦点；桌面层没有文本输入，所以关掉。
 
 **本期的已知局限**：分辨率、缩放、任务栏变化后窗口尺寸不重排（页面只在回到桌面时重读工作区）；胶囊用深色半透明实底，未做壁纸取色；搜索入口、桌面舱、场景与分区胶囊未接入。
+
+## 12. P1 实现记录（2026-12-19）
+
+**范围**：默认态胶囊补齐不依赖接管的部分（场景胶囊、搜索入口、隐身、状态胶囊、桌面舱拉手）；新增普通窗口桌面舱：分区文件网格、暂存托盘、今日待办、系统状态、最近文件、既有专注会话入口与全局搜索。分区胶囊、一键整理、双击空白隐身依赖 P2 接管原生桌面图标，本期不做。
+
+| 部件 | 位置 | 说明 |
+| --- | --- | --- |
+| 桌面层默认态 | `src/desktop-layer/DesktopLayer.tsx`、`desktop-layer.css` | 右上场景胶囊（日常 / 编码 / 写作 / 专注）+ 搜索入口 + 隐身；底边居中拉手；右下状态胶囊（专注进行中显示「专注中」）；舱打开时 A 侧淡出禁用 |
+| 场景与专注联动 | `useFocusSession.ts`、`layerModel.ts` | 场景只改布局与强调色、不换壁纸、不持久化；选「专注」且当前无会话时调用既有 `focus_start`，启动失败回退场景；桌面层不建计时器 |
+| 桌面舱窗口 | `src-tauri/src/desktop_layer/{cabin,windows,geometry}.rs`、`desktop-layer-cabin.html` | 独立普通可聚焦窗口 `desktop-layer-cabin`，默认 960×600 DIP 在工作区居中（随工作区夹取）；失焦 260ms 宽限收起 + 120ms 前台轮询兜底；关闭只隐藏，停用/退出销毁 |
+| 舱页面 | `src/desktop-layer/DesktopLayerCabin.tsx`、`cabin/*`、`desktop-layer-cabin*.css` | 三栏：左分区 + 暂存入口、中真实图标网格（`auto-fill` 自适应列数）、右时钟 / 专注 / 今日待办 / 系统状态 / 最近文件；`Ctrl K` 仅在舱聚焦时聚焦搜索框；Esc 先清搜索再收舱 |
+| 搜索 | `cabin/useCabinSearch.ts`、`useCabinActions.ts` | 复用 `global_search`（180ms 防抖）；应用经 `nav_navigate`，其余经统一工作台导航队列 `desktop_layer_open_in_workbench`；↑↓、Enter、点击；不支持分类明确提示 |
+| 桌面文件 | `src-tauri/src/desktop_layer/desktop_files.rs` | 用户桌面经现有 Known Folder、公共桌面经 `PUBLIC\\Desktop` 只读枚举；按类型归为开发项目 / 文档资料 / 常用应用 / 待整理；不移动磁盘文件；图标按可见项懒取 `fs_thumbnail`，失败回退内置线性图标 |
+| 待办与暂存 | `commands.rs`、`cabin/CabinTray.tsx` | 待办复用 `desktop_shell::agenda::shell_agenda`，前端筛今日到期，勾选调用既有 `toggle_task`，点击经工作台导航定位；暂存复用 `shelf_list` / `shelf_open_item` |
+| 系统状态 | `src-tauri/src/desktop_layer/metrics.rs` | CPU 用 `GetSystemTimes` 差分（首次为 null）；内存 / 系统盘用 `GlobalMemoryStatusEx`、`GetLogicalDriveStringsW` + `GetDiskFreeSpaceExW` 轻量采样，不触发蓝牙 / WLAN 枚举；只在舱打开时每 2.5 秒采样，关闭即停 |
+| IPC 与权限 | `desktop_layer/commands.rs`、`capabilities/desktop-layer.json` | 新增 `set_scene`、`open_cabin`、`close_cabin`、`desktop_files`、`metrics`、`agenda`、`open_in_workbench`；按窗口 label 白名单；capability `windows` 加入桌面舱，权限仍只 `core:default` + `core:event:default` |
+
+**与原型 / 修订口径的对应**：
+
+- 取消拉手悬停开舱；开舱仅点击拉手 / 搜索入口或舱快捷键。桌面层窗口不注册全局 `Ctrl K`，不接收文本输入。
+- 舱是普通窗口而非桌面层内面板；打开时根节点 `data-cabin-open` 让 A 侧淡出，关闭/隐藏/停用后恢复。
+- 材质为半透明深色实底 + 层次渐变（WebView2 毛玻璃不成立），不使用 CDN 外链图片。
+- 场景切换不换壁纸；专注只做既有会话的入口与状态，不新造计时环。
+
+**已知局限（本期未做）**：
+
+- 未接入目录监听：桌面文件在舱重开时刷新；未做拖放、右键菜单、手动归类、重命名 / 删除（待 P2 接管）。
+- 暂存托盘只读打开条目，完整管理跳转暂存架；待办勾选不广播给主窗（下次刷新以数据库为准）。
+- 原生真机验收（挂载点击、输入法组字、失焦行为、Explorer 重启、DPI 缩放、桌面壳同时启用与资源占用）未执行，按 §8 执行并归档。
+- 系统级文件图标采集未做；仅在可见时懒取缩略图/回退内置图标。
+
+**检查记录（2026-12-19）**：
+
+- `npx tsc --noEmit`：通过。
+- `npx vitest run src/desktop-layer`：4 个测试文件 / 34 个用例通过（`DesktopLayer` 7、`DesktopLayerCabin` 5、`layerModel` 13、`cabinModel` 9）。
+- `npx vitest run src/styles-entry-scope.test.ts`：12 个用例通过。
+- 前端构建：`node scripts/frontend-build.mjs --outDir .tmp/dl-p1-dist --emptyOutDir` 成功（生成 `desktop-layer-cabin.html`），`node scripts/check-entry-css.mjs .tmp/dl-p1-dist` 通过。
+- `cargo check --lib --message-format=short`：通过（`Finished dev profile`）。
+- Rust 定向单测（`desktop_layer` geometry / desktop_files / metrics / commands）已编写，因本机共享重型构建队列未单独执行；真机与性能验收均未执行。

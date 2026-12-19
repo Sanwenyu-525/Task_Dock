@@ -1,28 +1,36 @@
-//! 桌面层运行态：状态、可见性与隐身的唯一数据源。全部由后端事件驱动，不做轮询。
+//! 桌面层运行态：状态、可见性、隐身、场景与开舱的唯一数据源。
+//! 全部由后端事件驱动，不做轮询。
 
 import { useEffect, useState } from "react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import {
   desktopLayerStatus,
+  onDesktopLayerCabin,
   onDesktopLayerHidden,
+  onDesktopLayerScene,
   onDesktopLayerVisibility,
+  type DesktopLayerScene,
   type DesktopLayerStatus,
 } from "../lib/bridge/desktopLayer";
 import { workAreaInsets, type Insets } from "./layerModel";
 
 export interface DesktopLayerView {
-  /** 是否已读到后端状态；之前按「桌面前台、未隐身」显示。 */
+  /** 是否已读到后端状态；之前按「桌面前台、未隐身、日常场景」显示。 */
   ready: boolean;
   desktopForeground: boolean;
   hidden: boolean;
   insets: Insets;
+  scene: DesktopLayerScene;
+  cabinOpen: boolean;
 }
 
 const INITIAL: DesktopLayerView = {
   ready: false,
   desktopForeground: true,
   hidden: false,
-  insets: { right: 0, bottom: 0 },
+  insets: { right: 0, bottom: 0, top: 0 },
+  scene: "daily",
+  cabinOpen: false,
 };
 
 function readInsets(status: DesktopLayerStatus): Insets {
@@ -47,6 +55,8 @@ export function useDesktopLayer(): DesktopLayerView {
         desktopForeground: status.desktop_foreground,
         hidden: status.hidden,
         insets: readInsets(status),
+        scene: status.scene,
+        cabinOpen: status.cabin_open,
       });
     };
     // 状态读不到也不能白屏：按初始值显示，只是拿不到工作区留白。
@@ -71,7 +81,20 @@ export function useDesktopLayer(): DesktopLayerView {
     );
     track(
       onDesktopLayerHidden((hidden) => {
-        if (alive) setView((prev) => ({ ...prev, hidden }));
+        if (!alive) return;
+        setView((prev) => ({ ...prev, hidden, cabinOpen: hidden ? false : prev.cabinOpen }));
+      }),
+    );
+    track(
+      onDesktopLayerScene((scene) => {
+        if (!alive) return;
+        setView((prev) => ({ ...prev, scene }));
+      }),
+    );
+    track(
+      onDesktopLayerCabin((event) => {
+        if (!alive) return;
+        setView((prev) => ({ ...prev, cabinOpen: event.open }));
       }),
     );
 

@@ -1,0 +1,15 @@
+<!doctype html>
+<!-- class="dlc-window"：本入口的页面级根样式（html/body/#root）必须挂在这个作用域下。
+     所有入口共享同一份打包 CSS（cssCodeSplit=false），无作用域的根节点规则会作用到主窗，
+     见 src/desktop-layer/desktop-layer-cabin.css 顶部说明。 -->
+<html lang="zh-CN" class="dlc-window" data-theme="dark" data-preset="frosted">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Task Dock · 桌面舱</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/desktop-layer/cabin-main.tsx"></script>
+  </body>
+</html>
