@@ -2,7 +2,9 @@
  * 设置中心布局（2026-11-20 设置中心重构）。
  *
  * 结构：页头（wb-page-header）+ settings-body 两栏网格（树形导航 + 页面滚动区）
- * + 右栏摘要（Portal 到外壳，无本地样式）。响应式全部基于容器查询
+ * + 右栏摘要（Portal 到外壳，无本地样式）。宽屏下整个设置中心收在 1440px 页帧内
+ * 居中（与首页 .wb-home / 项目页 .wb-project 一致），不在右侧留下大片空白。
+ * 响应式全部基于容器查询
  * （容器 = .settings-panel.page-fill，container-name: settings-page），
  * 断点与 TS 侧 useSettingsResponsiveLayout 互为镜像，改一处必须同步另一处：
  *   ≥1100px  导航 200px，内容可双栏（配置 + 预览）
@@ -19,6 +21,14 @@
 
 .settings-panel.page-fill {
   gap: var(--space-2-5);
+  /* 宽屏页帧（2026-12-19）：与 .wb-home / .wb-project 同为 1440px 居中。
+     此前设置中心横跨整个 wb-content，宽窗下整组导航+内容贴左，页面卡右侧
+     留下 700–1200px 空白。必须显式 width: 100%：本元素是
+     container-type: inline-size（固有宽为 0），只写 max-width + auto margin
+     会在 flex 父级里被压成 0 宽（同 .wb-project 的约束）。 */
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
   /* 页面内容区查询容器：只测量自身宽度，后代布局按内容宽度响应。
      全局导航拖宽 / 详情栏开合会自然反映到容器宽度，不再依赖窗口宽度。 */
   container-type: inline-size;
@@ -166,10 +176,9 @@
   min-width: 0;
 }
 
-/* 标题和正文共用一张卡；标准模板仍约束整个阅读面。 */
-.settings-panel .settings-page--standard {
-  max-width: 880px;
-}
+/* 标题和正文共用一张卡；标准模板随 1440 页帧吃满内容列（最多约 1224px）。
+   原固定 max-width: 880px 在宽窗下让卡片右侧空出一大块（2026-12-19 移除），
+   页帧上限由 .settings-panel.page-fill 统一收口。 */
 
 /* ══ 配置 + 预览模板（导航自定义页）══════════════════════════════ */
 .settings-panel .settings-page--split {

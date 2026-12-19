@@ -78,7 +78,7 @@ settings-panel（容器查询容器 settings-page）
 
 | 模板类 | 适用页面 | 形态 |
 |---|---|---|
-| `settings-page--standard` | 通知/语音/功能/开发者/帮助等 | 内容限宽 880px，`setting-row` 列表 |
+| `settings-page--standard` | 通知/语音/功能/开发者/帮助等 | 标准表单页，内容随 1440px 页帧吃满内容列（最多约 1224px），`setting-row` 列表 |
 | `settings-page--split`（配置+预览） | navigation | ≥1100px 容器：列表 + `NavigationPreview` 两栏；中/窄单列 |
 | `settings-page--list` | apps / clipboard / data | 标题 + 操作栏 + 长列表（自然高度，页面滚动） |
 | `settings-page--diagnostic` | diagnostics / diagnostics-logs / resource-cleanup | 指标摘要 + 工具栏 + 条目列表 |
@@ -261,3 +261,25 @@ settings/
 脚本与结果在 `tmp/acceptance/settings-center-2/`，报告见
 `docs/acceptance/settings-center-phase2.md`。浏览器合成**不等于**原生窗口验收，原生侧仍需
 单独 Dev 走查。
+
+## 8. 宽屏页帧与标准页解除 880 限宽（2026-12-19）
+
+问题：设置中心根 `.settings-panel` 横跨整个 `.wb-content`，而标准页
+`settings-page--standard` 固定 `max-width: 880px` 且左对齐。2344 宽窗口（即使右栏
+304px 展开）卡片右侧仍空出 700px 以上；右栏关闭时空白超过 1100px，呈现「左侧
+一条内容、右侧大片空白」。
+
+处理（只改 `settings-page.css`，不改信息架构与 DOM）：
+
+| 项 | 改后 |
+|---|---|
+| 页帧 | `.settings-panel.page-fill` 收成与 `.wb-home` / `.wb-project` 相同的 `max-width: 1440px`、`width: 100%`、`margin-inline: auto`；显式 `width: 100%` 是因为本元素 `container-type: inline-size`，只写 `max-width` + auto margin 会被 flex 压成 0 宽（同 `.wb-project` 的约束） |
+| 标准页 | 删除 `.settings-page--standard { max-width: 880px }`：内容宿主在 1440 页帧下最多约 1224px，卡片随容器自然吃满，不再另设阈值跳变 |
+| 其它模板 | `--split` / `--list` / `--diagnostic` 本就不限宽，同样随 1440 页帧封顶 |
+| 容器查询 | 页帧上限不影响 `settings-page` 断点：1440 页帧仍命中 ≥1100 宽档（导航 200px） |
+
+实测（`dist` 产物预览 + Playwright，2344/1920/1600/1280/960，右栏开/关）：2344 宽
+右栏关闭时设置面板 1440 居中、设置卡 1222，右侧不再有脱离页帧的空白；1920 宽面板
+1390（右栏开）/ 1440（右栏关）、设置卡 1172 / 1222；1600 及以下页帧不封顶，设置卡
+876 / 1160，均贴宿主右缘；1280 / 960 布局不变、无横向滚动。守卫：
+`src/styles-pages.test.ts` 锁定页帧三条声明与「不再出现 880 限宽」。

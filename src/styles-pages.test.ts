@@ -154,6 +154,15 @@ describe("设置页卡面归位（settings-page.css）", () => {
     expect(body).not.toMatch(/background:|border:/);
   });
 
+  it("宽屏页帧：设置中心收在 1440px 内居中，标准页不再被 880px 限宽", () => {
+    const frame = ruleBody(settingsPageCss, ".settings-panel.page-fill");
+    expect(frame).toContain("width: 100%");
+    expect(frame).toContain("max-width: 1440px");
+    expect(frame).toContain("margin-inline: auto");
+    // 880 限宽是宽窗右侧大面积空白的根因：页帧已统一封顶，标准页吃满内容列。
+    expect(stripComments(settingsPageCss)).not.toContain("max-width: 880px");
+  });
+
   it("预设预览走语义面（暗色不再固定白纸色），归位到设置页 CSS", () => {
     const preview = ruleBody(settingsPageCss, ".settings-panel .preset-card .preset-preview");
     expect(preview).toContain("background: var(--color-bg-surface-secondary)");
