@@ -420,6 +420,28 @@ pub fn nav_forget_window(db: State<'_, Arc<Db>>, target_id: String) -> AppResult
     navigation::window_manager::forget_memory(&db, &target_id)
 }
 
+/// 列出本机可导入的书签来源（Chrome / Edge 各配置目录下的 `Bookmarks` 文件）。
+#[tauri::command]
+pub fn nav_bookmark_sources() -> Vec<navigation::bookmark_import::BookmarkSource> {
+    navigation::bookmark_import::discover_sources()
+}
+
+/// 从指定书签文件导入网址（只读原文件；网址落 `navigation_targets`，第一层文件夹映射为分区）。
+#[tauri::command]
+pub async fn nav_import_bookmarks(
+    db: State<'_, Arc<Db>>,
+    path: String,
+    create_groups: Option<bool>,
+) -> AppResult<navigation::bookmark_import::BookmarkImportReport> {
+    let db = db.inner().clone();
+    let create_groups = create_groups.unwrap_or(true);
+    tauri::async_runtime::spawn_blocking(move || {
+        navigation::bookmark_import::import_from_path(&db, std::path::Path::new(&path), create_groups)
+    })
+    .await
+    .map_err(|e| AppError::Unavailable(format!("书签导入任务失败: {e}")))?
+}
+
 /// 用户显式指定窗口身份：后端由 hwnd **即时**解析当前窗口（重新枚举核对，
 /// 不信任陈旧句柄），把稳定身份（类名+标题，origin=user）写入目标记忆。
 ///

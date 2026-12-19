@@ -1,6 +1,6 @@
 # 内嵌浏览器（工作台一级模块「浏览器」）
 
-> 文档状态：实现中（2026-12-18，含 v2：页面缩放/标签拖拽/标签右键菜单；v3：地址栏建议、新标签页常用网站、缩放随会话恢复；v4：浏览历史持久化、历史菜单、地址栏建议接入历史；v5：常用网站真实站点图标、地址栏聚焦单层焦点环；v6：起始页居中搜索框；v7：常用网站卡片改 speed dial 版式）。与 [应用与网址](../../apps/browser/README.md)（网址管理与外部浏览器启动器）是两套能力：本模块在大窗口内渲染真实网页。
+> 文档状态：实现中（2026-12-18，含 v2：页面缩放/标签拖拽/标签右键菜单；v3：地址栏建议、新标签页常用网站、缩放随会话恢复；v4：浏览历史持久化、历史菜单、地址栏建议接入历史；v5：常用网站真实站点图标、地址栏聚焦单层焦点环；v6：起始页居中搜索框；v7：常用网站卡片改 speed dial 版式；v8：`window.open` 登录弹窗保留真实窗口；v9：书签菜单卡片化；v10：导入 Chrome/Edge 本地书签；v11：标签页站点图标；v12：加载完成但页面空白时的重新加载提示条；v13：标签栏视觉精修与焦点/可读性打磨；v14：非活动标签隐藏满 1.2s 仍未被切回时经 WebView2 `TrySuspend` 挂起、重新显示前 `Resume`，释放后台渲染进程内存；v15：标签图标补全——未点击的后台恢复标签也通过全局图标服务主动加载 favicon，并优先使用栅格图标替代 WebView2 对暗色 SVG 的白字变体；v16：浏览器键盘快捷键——宿主页面 `keydown` 与子 WebView 的 WebView2 `AcceleratorKeyPressed` 两条路径共用一套动作分发：Ctrl+T/W/L/R、Ctrl+Tab/Ctrl+Shift+Tab、Ctrl+1…9、Ctrl+=/-/0、Ctrl+Shift+I/F12、Alt+←/→/D、F5、Esc）。与 [应用与网址](../../apps/browser/README.md)（网址管理与外部浏览器启动器）是两套能力：本模块在大窗口内渲染真实网页。
 
 ## 1. 产品定位
 
@@ -13,8 +13,16 @@
 - v5 能力（视觉缺陷修复）：常用网站卡片显示站点真实 favicon（复用 `WebsiteFavicon`，抓取失败回退站点名首字头像，不再用通用地球占位）；地址栏聚焦只保留一层焦点环。
 - v6 能力：空白起始页居中搜索框（与工具栏地址栏并存，两处入口共用同一解析规则；回车导航当前空白标签，Esc 清空，聚焦只有一层焦点环）。
 - v7 能力：常用网站卡片改为 speed dial 版式（图标在上、名字在下；名字最多两行、超长省略；host 移到 `title` 提示；默认无边框，hover 才出描边与浅底）。
-- v8 能力：书签菜单改为卡片网格（三列，图标在上、站名在下，与起始页常用网站同一套版式）；同时修掉「收藏项既在『已收藏』又在『未分组』出现两遍」的重复条目。
-- 非目标（v1–v8）：书签导入导出、扩展、账号同步、隐身、密码/自动填充、页面内查找、打印、独立设置页、历史搜索框/按时间分组、起始页搜索框的建议下拉。
+- v8 能力（缺陷修复）：`window.open` 不再一律改写成同标签导航。普通页面仍进应用内新标签，OAuth/SSO 登录弹窗（`accounts.google.com` 等登录域名、GitHub/X/Discord/Slack 的授权路径、`about:blank`）交回 WebView2 开真实弹窗，保留 `window.opener` 与可用的 `WindowProxy`，修复「用 Google 登录时弹出空白页」。
+- v11 能力：标签栏显示站点真实 favicon（由 WebView2 `ICoreWebView2_15::GetFavicon` 取 PNG data URL，经 `browser://tab-updated` 的 `favicon` 字段推送），加载中显示转圈、无图标（或页面未声明图标被清空）回退地球图标；图标不写入会话，重启后随子 WebView 重建重新获取。
+- v9 能力：书签菜单改为卡片网格（三列，图标在上、站名在下，与起始页常用网站同一套版式）；同时修掉「收藏项既在『已收藏』又在『未分组』出现两遍」的重复条目。
+- v10 能力：书签菜单可导入 Chrome / Edge 的本地书签（只读原 `Bookmarks` 文件）：只收 http/https、按规范化 URL 去重、第一层书签文件夹映射成浏览器分区、重复导入幂等；导入结果在菜单内显示汇总并立即刷新网址库与分区。
+- v12 能力：页面加载完成但文档没有任何可见内容（典型如 Google 付款中心那类只靠外链脚本启动的空壳页）时，工具栏下方显示提示条并说明「可能是站点脚本未加载完成」，提供「重新加载」与关闭提示；正常有内容的页面不显示。
+- v13 能力（视觉精修，参考 Chrome 桌面标签栏与文件工作区目录标签的肩线弧面）：标签栏改为 Chrome/Material You 式分区——背景标签不再带外框，以 1px 细竖线分隔相邻背景标签（悬停标签自身与紧邻处分隔线隐藏），悬停显示圆角矩形底；活动标签白底、四角 8px 圆角（底部两角为凸弧圆角），底部以 1px 同色分隔线收口——标签栏底部分隔线全程贯通，不再绘制两侧外扩的白色肩线弧面（2026-12-19 按实机反馈修订，实现见 §4.2 末条）；轨道 40px、页签 34px、最大 216px / 最小 108px 宽度（宽屏少截断长标题、窄屏收缩后横向滚动）、16px 站点图标、活动标题 600 字重；新建按钮 30px 并与页签圆角一致；仅活动页签的关闭按钮进入 Tab 顺序（`roving tabindex`），支持减少动效偏好。
+- v14 能力（内存）：非活动标签隐藏满 1.2s 仍未被切回时经 WebView2 `ICoreWebView2_3::TrySuspend` 挂起、重新显示前 `Resume`（暂停页面脚本定时器/动画并让系统回收渲染进程内存；窗口期内切回/重新显示则放弃挂起，避免快速切换标签的冻结-换页抖动）；离开浏览器模块/窗口不可见/回到空白起始页时连活动标签一并挂起，仅被全局弹层临时遮挡时只隐藏不挂起。
+- v15 能力（标签图标补全）：标签栏图标改为优先复用全局 `nav_website_favicon`（与「网址」页、书签、常用网站同一条带 7 天缓存的栅格图标链路）——恢复会话后尚未点击、尚未创建子 WebView 的后台标签也会立即主动加载图标；同时优先采用该服务返回的可见栅格图标，避免 ChatGPT 这类在 SVG 里内嵌 `prefers-color-scheme: dark` 白色变体的图标被 WebView2 光栅化成透明白字、在浅色活动标签上看不见。全局图标服务未就绪/失败（内网、登录后站点、本地验收站点）时回退到 WebView2 推送的 `tab.favicon`，仍没有则回退地球占位；图标仍不写入会话。
+- v16 能力（键盘快捷键）：Ctrl+T 新建标签、Ctrl+W 关闭当前标签、Ctrl+L / Alt+D 聚焦并全选地址栏、Ctrl+R / F5 重新加载、Esc 停止加载（仅加载中）、Alt+←/→ 后退/前进、Ctrl+Tab / Ctrl+Shift+Tab 循环切换标签、Ctrl+1…8 切到第 N 个标签、Ctrl+9 切到最后一个标签、Ctrl+= / Ctrl+- / Ctrl+0 放大/缩小/重置缩放、F12 / Ctrl+Shift+I 打开 DevTools（WebView2 无关闭 API，关闭用 DevTools 窗口自身关闭按钮）。焦点在主页面（工具栏/标签栏/空白起始页）时由宿主 `keydown` 处理；焦点在原生子 WebView 时由 WebView2 `AcceleratorKeyPressed` 拦截后经 `browser://shortcut-requested` 转发给宿主，两条路径共用同一个 store 分发动作；全局弹层打开时不响应。
+- 非目标（v1–v16）：书签导出、扩展、账号同步（Google/Edge 账号里的书签不会自动出现，见 §2.8）、隐身、密码/自动填充、页面内查找、打印、独立设置页、历史搜索框/按时间分组、起始页搜索框的建议下拉、快捷键自定义/设置页。
 
 ## 2. 架构
 
@@ -38,6 +46,7 @@ Rust src-tauri/src/embedded_browser/
 ├─ url.rs                    纯函数：地址栏输入归一化、协议白名单、Google 搜索拼装
 ├─ session.rs                纯函数：会话序列化/过滤/上限
 ├─ history.rs                纯函数：浏览历史规范化/去重/上限与设置值解析
+├─ blank.rs                  页面空白探测脚本与结果解析（加载完成后延迟两轮探测）
 └─ downloads.rs              纯函数 + 下载记录状态：命名去重、环形上限
 ```
 
@@ -47,7 +56,8 @@ Rust src-tauri/src/embedded_browser/
 - 同一时刻只显示 active 标签；其余隐藏（`Webview::hide`）。
 - 空白新标签没有 URL，不创建子 WebView；首次导航时才创建。
 - 地址输入有两处入口，行为一致（都走 `browser_resolve_input` 的同一套网址/Google 搜索规则）：工具栏地址栏（含建议下拉）与空白起始页居中搜索框。新建或切换到空白标签时自动聚焦工具栏地址栏；页面创建/激活后把键盘焦点交给子 WebView，避免地址栏失焦后按键无响应。
-- 标签栏：标签等宽（176px，拥挤时收缩到 104px 后横向滚动并自动把活动标签滚入视野）；「+」紧邻标签之后；活动/悬停时才显示关闭按钮；双击标签栏空白处新建标签页。
+- 标签栏（v13，参考 Chrome 桌面/Material You 与文件工作区目录标签）：轨道高 40px、左右内边距 10px、页签间距 6px；页签宽 216px（空间不足时等比收缩，下限 108px；仍不足时横向滚动并自动把活动标签滚入视野），高 34px，顶部圆角 8px；背景标签透明无边框、相邻背景标签间在间距中线画 1px 细竖线（悬停标签自身与紧邻处隐藏），悬停时在页签内显示圆角矩形淡底；站点图标/回退地球 16px；活动标签为 `--color-bg-surface` 白底四角圆角卡片（`border-radius: var(--radius-sm)`，底部两角为 8px 凸弧圆角，圆角外露出灰底与底线）+ 顶部 1px 边框，底边用 `border-bottom: 1px solid var(--color-border-default)` 接入轨道底部 `.browser-tabstrip::after` 的 1px 分隔线——分隔线贯穿整条标签栏，活动标签与两侧背景标签底部显示同一条灰线，不再绘制向外扩的白色肩线弧面（2026-12-19 按实机反馈修订，横向滚动容器不再需要为肩线留内边距），标题 600 字重；关闭按钮 20px 且仅在活动/悬停/键盘聚焦时显示（仅活动页签的关闭按钮 `tabIndex=0`，其余为 `-1`）；「+」为 30px、圆角 8px 图标按钮，紧邻最后一个标签，悬停升为表面底；双击标签栏空白处新建标签页；`prefers-reduced-motion` 下关闭过渡动画。
+- 标签图标（v11 基础 + v15 补全）：子 WebView 挂载后注册 `ICoreWebView2_15::FaviconChanged`；事件触发时读 `FaviconUri`，为空则推送 `favicon: null`（清空），否则 `GetFavicon(PNG)` 读流（上限 256 KB）转 `data:image/png;base64,...` 推送 `browser://tab-updated`，与上次相同不重复推送。图标由 WebView2 自己的会话/代理获取，登录后的站点（如 Gmail）也能拿到；前端只存在标签态 `favicon`，不写入会话。v15 起 `BrowserTabIcon` 通过 `useWebsiteFavicon` 订阅全局 `nav_website_favicon`：`http(s)` 标签在标签栏挂载时即发起加载（不等子 WebView，因此恢复后未点击的后台标签也能出图标），渲染优先级为「全局图标服务 `ready` 的 data URL → `tab.favicon`（WebView2 推送）→ 地球占位」；全局服务对加载中/失败保持回退，不阻塞标签切换。
 - 标签拖拽排序：HTML5 拖拽，`moveTab(sourceId, targetId)` 调整顺序并保存会话；拖拽中/落点有 `.is-dragging`/`.is-drop-target` 视觉反馈。
 - 标签右键菜单：重新加载（仅已创建子 WebView 的标签可用）、复制网址（写入剪贴板，失败提示）、关闭其他标签、关闭右侧标签；菜单打开期间注册 `overlayStack`（隐藏原生子 WebView），外部点击或 Esc 关闭。
 - 地址栏建议：输入非空时展开（`role=listbox`），首行固定「搜索「query」」（Google），其后匹配当前其他标签页（标题/URL，排除当前标签）、浏览历史（最新在前，标题/URL）与网址库 URL 目标（收藏优先，过滤隐藏/非 http(s)，按规范化 URL 去重，上限 7 条）。支持 ↑/↓ 高亮、Enter 选中、Esc 收起、Tab 收起、鼠标点击；打开期间注册 `overlayStack`（menu 层）隐藏原生子 WebView；Esc 收起时 `BrowserPanel` 传 `preserveHostFocus` 避免原生 WebView 抢走地址栏焦点。建议列表构建在纯函数 `addressSuggestions.ts`。
@@ -55,6 +65,8 @@ Rust src-tauri/src/embedded_browser/
 - 地址栏聚焦只画一层：1.5px 强调色贴边 + 4px 极淡外扩（与胶囊搜索 `.ui-search--capsule:focus-within` 同一套表达），聚焦时边框透明；不再叠 `--focus-ring`（2px 表面色间隙 + 3.5px 强调环）与 1px 强调边框，避免读成「两个输入框」。
 - 空白新标签页：居中搜索框（`role=search`，`input type=search`，回车导航当前空白标签、Esc 清空；焦点只由容器 `:focus-within` 画一层）、提示文案，以及「常用网站」快捷入口（来自网址库 URL 目标，收藏存在时只列收藏，最多 8 个；无则隐藏），点击后在当前空白标签内打开。卡片为 speed dial 版式：站点图标在上、站点名在下（最多两行，超长省略；host 只留在 `title` 提示里），卡片默认无边框底色，hover 才出现描边与浅底。图标复用全局组件 `WebsiteFavicon`（与「网址」页、全局搜索同一条 `nav_website_favicon` 抓取/缓存链路）：可用时显示站点真实 favicon，抓取失败时显示站点名首字符主题色头像，不再使用通用地球占位；图标位不垫色块底衬。居中搜索框暂不带建议下拉（建议只挂在工具栏地址栏）。
 - 离开浏览器模块、窗口不可见或存在全局弹层（`overlayStack`）时隐藏全部子 WebView；恢复后显示 active 标签并同步边界。
+- 隐藏标签挂起（v14）：切走/新建活动标签时对隐藏的子 WebView 登记延迟挂起（先 `hide()`；`TabMeta.suspend_token` 记代次、`BrowserInner.visible_tab` 记当前可见标签，等 `SUSPEND_DEBOUNCE` = 1.2s 后仍未被切回/重新显示才调用 WebView2 `ICoreWebView2_3::TrySuspend`，暂停页面脚本定时器/动画，降低 CPU 并让系统回收渲染进程内存）；重新显示前按 `IsSuspended` 调用 `Resume` 再 `show()`，并清掉该标签的挂起 token 使窗口期内到点的旧任务作废。离开浏览器模块、窗口不可见或回到空白起始页时 `browser_hide_all(suspend=true)` 清空可见标记并为全部标签登记延迟挂起（连活动标签一并挂起）；仅被全局弹层临时遮挡（地址建议/书签/历史/标签右键菜单）时只隐藏、不改变挂起计划，避免菜单开关触发挂起-恢复抖动。WebView2 判定不满足休眠条件（加载中、播放音频、被 DevTools/CDP 检查等）时保持运行，不影响浏览。
+- 键盘快捷键（v16）：`embedded_browser/shortcuts.rs` 把「虚拟键 + Ctrl/Shift/Alt」映射为语义动作（规则见 §1 v16）；`manager.rs::attach_webview_hooks` 给子 WebView 注册 `ICoreWebView2Controller::add_AcceleratorKeyPressed`，只处理按下（`KEY_DOWN` / `SYSTEM_KEY_DOWN`），修饰键由 user32 `GetKeyState` 读取；命中则 `SetHandled(true)` 屏蔽页面/WebView2 默认处理并 emit `browser://shortcut-requested`（`{ action, index?, tabId }`，`index` 仅 `select-tab` 携带，0 起始），未命中不拦截。宿主页面（焦点在工具栏/标签栏/空白起始页）由 `browserShortcuts.ts::domEventToShortcut` 从 `keydown` 映射同一套动作，输入框/可编辑控件内只放行 Ctrl+T/W/L/R、Ctrl+数字切换与缩放。两条路径统一交 `browserStore.handleShortcut` 分发：过期来源标签（事件 `tabId` ≠ 当前活动标签）忽略、Ctrl+9（index 8）选最后一个标签、Ctrl+1…8 越界忽略、缩放复用 `setZoom`（步进 0.1，0.5–2.0 限幅）、DevTools 由 `openDevtools` 复用 `browser_open_devtools`（工具栏按钮共用；wry 的 `close_devtools` 在 Windows 为空实现、WebView2 无关闭 API，只负责打开）。Ctrl+L / Alt+D 递增 `focusAddressRequest`，`BrowserToolbar` 先调用 `browser_focus_host`（主 WebView `set_focus`）把键盘焦点交还宿主，再聚焦并全选地址栏。全局弹层打开（`overlayCount > 0`）时不响应宿主快捷键，Esc/方向键仍归弹层。
 - 边界由前端占位元素 `getBoundingClientRect()` 取得（CSS px，与逻辑像素等价），经 `browser_set_bounds` 同步；尺寸为 0 时不显示。
 
 ### 2.2 导航与状态
@@ -63,12 +75,14 @@ Rust src-tauri/src/embedded_browser/
 - 前进/后退/停止：`with_webview` + `webview2-com` 的 `GoBack/GoForward/CanGoBack/CanGoForward/Stop`。
 - 页面缩放：工具栏 `BrowserZoomMenu` 读取活动标签的 `zoom`（默认 1，范围 0.5–2.0，步进 0.1）；`browser_set_zoom(tabId, factor)` 在 `with_webview` 中调用 `ICoreWebView2Controller::SetZoomFactor`，返回实际限幅后的值。空白标签只记录缩放值，首次创建子 WebView 时由 `ensureActiveNative` 在打开成功后补发一次 `browser_set_zoom`。缩放随标签会话保存（`zoom` 字段，Rust 归一化限幅 0.5–2.0，旧会话缺省 1.0），重启恢复后首次创建子 WebView 时重新应用。
 - 标题：`WebviewBuilder::on_document_title_changed`；加载状态与 URL：`on_page_load` + `on_navigation`。
-- 新标签桥接：wry 的 `on_new_window` 在子 WebView 上实测不触发，改为 `initialization_script` 注入脚本拦截 `a[target=_blank]`、`window.open`、Ctrl/Cmd+点击，跳转 `taskdock-newtab://open/?url=<encoded>`；Rust 侧 `NavigationStarting`（COM）取消该导航并发出 `browser://new-tab-requested`。
+- 新标签与弹窗分流：`a[target=_blank]` 与 Ctrl/Cmd+点击由 `initialization_script` 转成一次 `taskdock-newtab://open/?url=<encoded>` 导航，Rust 侧 `NavigationStarting`（COM）取消该导航并发出 `browser://new-tab-requested`，前端在应用内新建标签。`window.open` 改走 Tauri `WebviewBuilder::on_new_window`（wry 的 `NewWindowRequested`）：`embedded_browser::popups::classify_new_window` 判定为登录域名/授权路径/`about:blank` 时返回 `NewWindowResponse::Allow`（WebView2 自己开真实弹窗，`Handled=false` 时把可用 `WindowProxy` 还给 opener）；其余 http(s) 返回 `Deny`，由初始化脚本的 `window.open` 兜底（拿到的是立即关闭的占位窗口，`closed === true`）转成 `taskdock-newtab` 应用内标签。两条路径都不放行非 http(s)/`about:blank` 目标。
+- 空白页提示（v12）：`on_page_load(Finished)` 后在阻塞线程按延迟（2.5s、再 5s）通过 WebView2 `ICoreWebView2::ExecuteScript` 运行 `blank.rs::BLANK_PROBE_SCRIPT`：可见文本为空且没有具备实际尺寸的媒体/表单控件时判定空白；首次为空白推送 `browser://page-blank`（`{ tabId, url, blank: true }`），第二轮若页面已渲染出内容推送 `blank: false` 清除提示；期间文档 `href` 变化或标签关闭则放弃本次探测。提示条位于工具栏下方、`browser-body` 上方，占布局高度（原生子 WebView 边界随 ResizeObserver 缩短，不遮挡提示条与按钮）；前端在开始新导航、重新加载、`loading: true` 或收到 `blank: false` 时清除该标签的提示，也可点「关闭提示」手动收起。正常有内容的页面首轮即非空白，不推送事件。
 - 事件（emit 到 `workspace`）：
-  - `browser://tab-updated`：`{ tabId, url?, title?, loading?, canGoBack?, canGoForward? }`
+  - `browser://tab-updated`：`{ tabId, url?, title?, loading?, canGoBack?, canGoForward?, favicon? }`（`favicon` 缺省 = 不变；`null` = 清空；字符串 = PNG data URL）
   - `browser://new-tab-requested`：`{ url, sourceTabId }`
   - `browser://downloads-changed`：下载记录数组
   - `browser://history-changed`：`HistoryEntry[]`（最新在前，写入历史后推送）
+  - `browser://page-blank`：`{ tabId, url, blank }`（页面加载完成但无可见内容时为 `true`，后续探测发现内容后为 `false`）
 - 浏览历史写入：`on_page_load` 的 `Finished` 与 `on_document_title_changed` 在阻塞线程池调用 `record_history_for_url`（仅 http/https；读取 `browser_history` → `add_entry` 去重置顶/更新标题/限 200 条 → 写回并推送 `browser://history-changed`）；标题为空时回退为 URL host。前端 `init` 与打开历史菜单时读取 `browser_history_list`，通过事件实时更新 store。
 
 ### 2.3 安全
@@ -76,7 +90,7 @@ Rust src-tauri/src/embedded_browser/
 - `capabilities/workspace.json` 使用 `"webviews": ["workspace"]`（不是 `"windows"`）：只有主 WebView 获得能力；`browser-tab-*` 不匹配任何 capability，IPC 全部拒绝。
 - 协议白名单：仅 `http/https/about:blank`；地址栏与 `on_navigation` 双重校验；不允许 `file://`、`javascript:` 等。
 - 地址栏输入：裸域名补 `https://`；非网址拼 `https://www.google.com/search?q=<encoded>`；不合法输入返回校验错误。
-- `on_new_window` 由上面的 `taskdock-newtab` 桥接替代（页面无法直接弹出窗口）；`about:blank` 等非 http(s) 目标不转标签。
+- 页面不能任意弹窗：`window.open` 只对登录域名/授权路径/`about:blank` 放行真实弹窗（且弹窗是 WebView2 自己的窗口，不继承应用 chrome，也不匹配任何 capability），其余目标转应用内标签或被拒绝；`target=_blank` 一律转应用内标签。
 - 不配置任何 `remote` 能力。
 
 ### 2.4 下载
@@ -111,12 +125,21 @@ Rust src-tauri/src/embedded_browser/
 - 导航成功时 Rust 按 URL 匹配已登记 URL 目标并调用 `navigation::target_resolver::bump_use`（不新增 URL 记录）。
 - 现有「应用与网址」页网址卡片：保留外部打开，新增「在 Task Dock 浏览器中打开」入口（写入共享待打开请求后切到 `browser` 模块）。
 
+### 2.8 导入 Chrome / Edge 书签
+
+- 命令：`nav_bookmark_sources`（列出 `%LOCALAPPDATA%\Google\Chrome\User Data\` 与 `%LOCALAPPDATA%\Microsoft\Edge\User Data\` 下 `Default`/`Profile *` 里存在的 `Bookmarks` 文件）、`nav_import_bookmarks(path, createGroups)`（只读该文件，上限 20MB）。
+- 解析（`navigation/bookmark_import.rs`，纯函数可单测）：按 `roots.bookmark_bar → other → synced` 展开，其余根兜底；只收 http/https（`javascript:`/`file:`/`chrome://` 等逐条跳过并计数）；标题为空回退 host，最多 120 字符；按规范化 URL 去重保留首次出现。
+- 落库：网址仍写 `navigation_targets`（`target_type='url'`，不新建表）；书签的**第一层**文件夹映射成 `browser_groups` 同名分区（小写同名复用），直接挂在书签栏/其他书签根上的网址不建分区；单次最多导入 500 条，超出部分标记 `truncated`。
+- 幂等：重复导入同一文件只统计为 `existing`，不新增网址、不重复建分区。
+- 前端：书签菜单底部「导入浏览器书签」段，打开菜单时拉取来源；点某来源即导入，结果行显示「已导入 N 个网址（新增 A、已存在 B），新建 C 个分区」，随后刷新 `targets` 与 `browserGroups`，导入的书签与分区在同一菜单里立即可见。
+- 为什么不会自动带上 Google 账号里的书签：内嵌浏览器是 WebView2 实例，使用 Task Dock 自己的用户数据目录，与 Chrome/Edge 的 profile 隔离；WebView2 也不提供账号同步能力（同步是 Chrome/Edge 客户端功能）。因此只能用上面的方式从**本地书签文件**导入，密码/登录态不参与导入。
+
 ## 3. 按需加载（ON_DEMAND_LOADING §9）
 
 1. 页面代码何时加载：首次可见时由 `FeatureView` 加载 `page:browser` → `BrowserPanel`。
 2. 业务数据何时获取：进入模块时分页读取 `browser_session`、网址库；不预取。
 3. 重型服务何时初始化：用户首次导航或恢复会话时创建子 WebView（Rust `embedded_browser` 状态由 `manage` 托管，本身不做后台活动）。
-4. 页面离开后如何处理：`instance: keep`，页面隐藏；隐藏时释放子 WebView 可见性（`browser_hide_all`），不删除标签，返回时恢复。
+4. 页面离开后如何处理：`instance: keep`，页面隐藏；隐藏时释放子 WebView 可见性（`browser_hide_all`，离开模块/窗口不可见/空白起始页时 `suspend=true` 一并挂起），不删除标签，返回时恢复。
 5. 后台资源由谁管理：Rust `BrowserState`（标签/下载记录）；关闭标签时 `Webview::close()` 并从状态移除；窗口关闭由 Tauri 回收子 WebView；前端事件监听随页面卸载清理。
 6. 是否需要缓存：会话写入设置键 `browser_session`，标签集合/激活变化时保存，读侧归一化；下载记录仅内存。
 7. 是否允许预加载：`preload: hover`（仅取代码，不创建 WebView）。
@@ -147,8 +170,16 @@ Rust src-tauri/src/embedded_browser/
 | B19 | v5：常用网站卡片显示站点图标 | 已通过：`BrowserPanel.test.tsx` 断言图标位渲染 `WebsiteFavicon`（真实 data URL 图片）、不再出现通用地球 `svg` | 通过：卡片图标为站点图标组件，回环夹具站点按安全策略回退为站点名首字「A」头像（`C-08-newtab-quicklinks.png`）；公网站点探针见 B20 |
 | B20 | v5：地址栏聚焦只有一层焦点环 | 未单独自动化（组件测试只断言可达性） | 通过：聚焦后计算样式 `border-color` 为 `rgba(0,0,0,0)`、`box-shadow` 为 1.5px 强调色 + 4px 14% 外扩；截图 `C-12-address-focus.png` 逐像素采样只有一条强调色实线 + 外侧淡晕，无「白缝 + 第二圈」 |
 | B21 | v6：起始页居中搜索框（与地址栏并存、回车导航、Esc 清空、单层焦点） | 已通过：`BrowserPanel.test.tsx` 居中搜索框存在/combobox 仍为 1/默认焦点在地址栏/Esc 清空/回车导航且不新增标签 | 通过：空白标签内 `.browser-panel input` 为 2 且 combobox 为 1；居中框回车导航 `/second`（地址栏同步、标签标题更新、复用当前空白标签），聚焦计算样式为 `rgba(0,0,0,0)` 边框 + 1.5px/4px 外扩（`C-13-newtab-search-focus.png`） |
-| B22 | v7：常用网站卡片为「图标在上、名字在下」speed dial 版式 | 已通过：`BrowserPanel.test.tsx` 快捷入口断言（图标组件 + 名称按钮可点击），版式由样式承担 | 通过：`C-08-newtab-quicklinks.png` 显示 28px 图标在上、站点名在下（长名换行到两行），卡片默认无边框、hover 出描边；点击仍正常导航 |
-| B23 | v8：书签菜单卡片化（图标 + 站名）与收藏去重 | 已通过：`BrowserPanel.test.tsx` 新增用例——菜单内只有 1 张卡片、卡片含图标位与站名、不再出现「未分组」段 | 通过：种入 DeepSeek / QQ邮箱 两个公网书签后，菜单显示 3 张卡片（每个收藏只出现一次），DeepSeek 与 QQ邮箱 图标为真实 favicon 图片（`C-14-bookmarks-cards.png`），回环夹具站点回退首字「A」 |
+| B22 | v7：常用网站卡片为「图标在上、名字在下」speed dial 版式 | 已通过：`BrowserPanel.test.tsx` 快捷入口断言（图标组件 + 名称按钮可点击），版式由样式承担 | 通过：`C-08-newtab-quicklinks.png` 显示 32px 图标在上、站点名在下（长名换行到两行），卡片默认无边框、hover 出描边；点击仍正常导航 |
+| B23 | v9：书签菜单卡片化（图标 + 站名）与收藏去重 | 已通过：`BrowserPanel.test.tsx` 用例——菜单内每项只有 1 张卡片、卡片含图标位与站名 | 通过：种入 DeepSeek / QQ邮箱 两个公网书签后，菜单显示 3 张卡片（每个收藏只出现一次），两个公网站点图标为真实 favicon 图片（`C-14-bookmarks-cards.png`），回环夹具站点回退首字「A」 |
+| B24 | v10：导入 Chrome/Edge 本地书签（去重、分区映射、幂等、菜单可见） | 已通过：`BrowserPanel.test.tsx` 书签菜单「从 Chrome（Default）导入」→ 断言 IPC 参数、结果文案与网址库刷新；Rust `bookmark_import.rs` 解析单测 4 项已编写、未执行 | 通过：夹具书签 3 条 → 首次导入 `total 2 / created 2 / groupsCreated 1 / skippedInvalid 1`；二次导入 `created 0 / existing 2 / groupsCreated 0`；「验收分组」分区存在且导入网址归入该分区；重载工作台后书签菜单显示该分区与「验收历史页」卡片（`C-15-bookmarks-import.png`） |
+| B25 | v11：标签页显示站点真实 favicon；无图标回退地球；`null` 清空 | 已通过：`browserStore.test.ts` 18 项（含图标写入/保持/清空）、`BrowserPanel.test.tsx` 17 项（含标签栏渲染 `img.browser-tab-favicon` 与清空回退） | 通过（`tmp/acceptance/favicon-probe/run-20261218134612/trace.jsonl`）：夹具页声明 `<link rel=icon>` 后标签栏出现 `data:image/png;base64,...` 图片（naturalWidth 16、complete）；导航到无图标页清空并回退地球；返回后重新出现；真实站点 Google 首页图标（16px PNG）也能取到 |
+| B26 | v8：`window.open` 分流 —— 登录弹窗保留真实窗口（`window.opener` 可用、可 `postMessage`），普通页面仍进应用内标签 | 已通过：`popups.rs` 6 项单测（GSI 收尾页/授权路径/普通页/`about:blank`/登录域名匹配） | 通过（`tmp/acceptance/popup-probe/run-20261218135024/trace.jsonl`）：`window.open("")` 弹窗可被 opener 写入并回传 `MSG:PONG`；`https://accounts.google.com/gsi/transform` 为真实弹窗且 `window.opener` 存在；普通 `window.open("/plain")` 仍新增应用内标签「Plain Page」 |
+| B27 | v12：加载完成但页面空白时显示提示条，可重新加载/关闭，正常页面不误报 | 已通过：`blank.rs` 3 项单测（解析/异常/脚本常量）已编写、未执行；`browserStore.test.ts` 空白探测状态机（URL 校验/加载中忽略/导航与重载清除/手动关闭）、`BrowserPanel.test.tsx` 提示条文案/重新加载/关闭 | 通过（`tmp/acceptance/embedded-browser/run-20261218144048/`）：空白夹具页加载后出现 `.browser-blank-hint`（文案含「页面已加载完成，但没有显示任何内容」）；点击「重新加载」重新请求页面（`/blank-shell` 共 2 次）后提示短暂收起并再次出现；点击「关闭提示」后子 WebView `innerHeight` 由 552 复原为 590；正常页面 `/second` 等过探测窗口（3.2s）不出现提示条（截图 `C-16-blank-page-hint.png`） |
+| B28 | v13：标签栏视觉精修（Chrome 式分隔线 + 文件工作区式肩线弧面、宽屏标题空间、悬停/窄屏/多标签溢出、明暗主题） | 已通过：`BrowserPanel.test.tsx` 补充 roving tabindex 断言（57 项浏览器相关单测通过）；`styles-guard` 不再报告 `browser.css` 新增字面值；`impeccable detect` 返回 `[]` | 通过（`tmp/acceptance/browser-tabs-polish/`，隔离 Dev 实例 + 5 标签夹具）：1600 宽页签宽 199px（改前 176px，长标题多显示约 23px）、高 34px、轨道 40px、间距 6px；背景页签透明无框、相邻背景页签间显示 1px 竖线，悬停显示圆角矩形底，活动页签纯表面（`rgb(255,255,255)`）顶部圆角 8px、底部两侧 6×10px 肩线弧面并与工具栏同面、标题字重 600 vs 400、新建按钮 30px；1280/960 宽页签 135/133px 无溢出；960 宽 9 标签 `scrollW 1026 > clientW 688` 横向滚动且活动标签 `inView=true`、新建按钮仍在条内；明暗主题（1600/960）与悬停态截图见 `before-*`/`after-*` |
+| B29 | v14：隐藏标签挂起（`TrySuspend`）/ 恢复（`Resume`）；离开模块/窗口不可见/空白起始页连活动标签一并挂起，弹层遮挡只隐藏不挂起 | 已通过：`browserStore.test.ts` 20 项（空白起始页 `browserHideAll(true)`、`hideNative` 透传挂起标记）、`BrowserPanel.test.tsx` 18 项（弹层遮挡传 `false`、切走模块传 `true`）；`npx tsc --noEmit` 通过 | 通过（`tmp/acceptance/browser-tab-suspend/`，隔离 Dev 实例 + 只 attach workspace 的原始 CDP 探针）：8 标签时隐藏标签渲染进程 WS 0–33MB（未挂起基线 75–82MB）、Private 36–40MB，切回后标题/输入值/JS 标记保持；详见 §4.3 |
+| B30 | v15：标签图标补全——后台恢复标签免点击加载图标；ChatGPT 白色 SVG 变体不遮住可见栅格图标；全局服务失败回退 WebView2 图标/地球 | 已通过：`BrowserPanel.test.tsx` 19 项（新增「未点击的后台恢复标签主动加载图标并优先于 WebView2 图标」及回退用例）、`WebsiteFavicon.test.tsx` 15 项，浏览器相关前端单测合计 59 项通过；`npx tsc --noEmit` 通过；`impeccable detect` 返回 `[]` | 通过（前端单元测试 + 真实图标源核对 + 回归）：ChatGPT 站点同时声明含 `prefers-color-scheme: dark` 白色填充的 SVG 与 48×48 双色 PNG，WebView2 光栅化 SVG 得透明白字；全局图标服务优先抓取 PNG 48（白底深描边）或回退旧缓存 ICO（黑色），在浅/深主题均可见；恢复会话后未点击的后台标签只调用全局图标服务、不创建子 WebView。`node scripts/acceptance/embedded-browser.mjs` 在 `run-20261219100633` 退出码 0、v1–v15 回归通过 |
+| B31 | v16：浏览器键盘快捷键——宿主 `keydown` 与子 WebView 事件（`browser://shortcut-requested`）两条路径共用 `handleShortcut`：新建/关闭/切换/选择标签、聚焦地址栏、缩放、刷新/停止、前进/后退、打开 DevTools | 已通过：`browserShortcuts.test.ts` 9 项（映射/输入框例外/IME/辅助计算）、`browserStore.test.ts` 23 项（`handleShortcut` 分发/过期来源标签忽略/缩放/DevTools）、`BrowserPanel.test.tsx` 21 项（事件与宿主 keydown 两条路径、弹层不抢键），浏览器相关前端单测合计 58 项通过；`npx tsc --noEmit` 通过 | 部分通过（`tmp/acceptance/browser-shortcuts/run-20261219124813`，隔离桌面 + 新 debug exe）：13 项检查全过（宿主 `KeyboardEvent` 与真实 Tauri 事件总线发 `browser://shortcut-requested`，覆盖新标签/关标签/切换/选中/缩放/前进后退/reload/back/forward/停止/focus-address/open-devtools）；**子 WebView 的真实 OS 按键 → WebView2 `AcceleratorKeyPressed` 回调在非活动验收桌面 ENVIRONMENT BLOCKED**（见 §4.5）；需在真实交互桌面按 §4.5 清单人工冒烟 |
 
 ### 4.1 构建验证记录（2026-12-17）
 
@@ -160,7 +191,13 @@ Rust src-tauri/src/embedded_browser/
 
 - 命令（仓库根）：`node scripts/acceptance/embedded-browser.mjs [Dev task-dock.exe]`。
 - 机制：`isolated_desktop.py` 独立 Win32 桌面 + `TASK_DOCK_DATA_DIR`/`WEBVIEW2_USER_DATA_FOLDER` 隔离 + 本地 HTTP 夹具站 + Playwright CDP 真实交互；下载步骤断开 Playwright，用原始 CDP `Input.dispatchMouseEvent` 真实点击避免 CDP 对宿主 `DownloadStarting` 的抑制。
-- 最近通过记录（含 v4）：`tmp/acceptance/embedded-browser/run-20261218104510/`（`trace.jsonl`、`C-*.png`、`r1-app.log`/`r2-app.log`）；退出码 0，记录 `passed`。v3 基线：`run-20261218043822/`；v2 基线：`run-20261218022122/`；v1 基线：`run-20261218020718/`。
+- 最近通过记录（含 v15 回归）：`tmp/acceptance/embedded-browser/run-20261219100633/`（`trace.jsonl`、`C-*.png`、`r1-app.log`/`r2-app.log`）；退出码 0，记录 `passed`，v1–v15 全部回归通过（含 `v5-live-site-favicon`、`v11-blank-page-hint`、`v10-bookmark-import`）。此前基线：`run-20261218150431`（v13 回归）、`run-20261218144048`（v12）、`run-20261218134441`（v10）、`run-20261218114748`（v7 speed dial）、`run-20261218104429`（v4）、`run-20261218043822`（v3）、`run-20261218022122`（v2）、`run-20261218020718`（v1）。
+- v13 视觉验收（2026-12-18，`tmp/acceptance/browser-tabs-polish/`）：隔离 Dev 实例 + 本地五标签夹具（DeepSeek / QQ邮箱 / ChatGPT / X 长标题 / 设置），改前 `before-*` 与改后 `after-*` 同条件对照，覆盖 1600 / 1280 / 960 三档宽度、明暗主题（1600、960）、悬停态以及 960 宽 9 标签溢出；尺寸指标见 `after-*.json`。CDP 页面截图只覆盖工作台 DOM 层（原生子 WebView 内容区不在 CDP 截图中，显示为灰底），用于对照标签栏与工具栏的可见边缘、字重、悬停和溢出状态；改动按 `taskdock-ux-review` 整页走查与 `impeccable polish` 准则执行（`impeccable detect --json` 返回 `[]`）。回归：`node scripts/acceptance/embedded-browser.mjs` 在 `run-20261218150431` 通过，退出码 0。
+- v12 覆盖（2026-12-18 `run-20261218144048`）：新增 `v11-blank-page-hint`（空白夹具页 `/blank-shell` 加载后出现提示条；点击「重新加载」重新请求 `/blank-shell` 并再次探测出提示；点击「关闭提示」后子 WebView `innerHeight` 552 → 590，证明提示条占布局高度且原生视图同步让位；`/second` 正常页等过 3.2s 探测窗口不显示提示条）；其余 v1–v10 项全部回归通过（含 `v10-bookmark-import`）。前端单测 57 passed（`addressSuggestions` 5 + `browserStore` 19 + `BrowserPanel` 18 + `WebsiteFavicon` 15）；`npx tsc --noEmit` 通过。Rust 侧新增 `embedded_browser/blank.rs`（3 个单测已编写、未执行，受 Dev 监听占用重型构建名额限制），Dev 重编任务已通过并产出新 exe。
+- v10 覆盖（2026-12-18 `run-20261218134441`）：`v5-address-focus-single-ring`、`v5-live-site-favicon`、`v6-newtab-search`、`v9-bookmarks-cards`、`v10-bookmark-import`（夹具书签：首次 `total 2 / created 2 / groupsCreated 1 / skippedInvalid 1`，二次导入 `created 0 / existing 2 / groupsCreated 0`；「验收分组」实体 `itemCount ≥ 1`，导入网址归入该分区；重载工作台后书签菜单显示该分区与「验收历史页」卡片），其余 v1–v8 项全部回归通过。前端单测 53 passed（`addressSuggestions` 5 + `browserStore` 17 + `BrowserPanel` 16 + `WebsiteFavicon` 15）；`npx tsc --noEmit` 通过。Rust 侧本次新增 `navigation/bookmark_import.rs`（4 个解析单测已编写，`cargo test` 仍受重型构建名额限制未执行，解析/去重/跳过非法协议已在脚本验收里经真实 JSON 走通）。
+- v11 / v8 补充验证（2026-12-18，独立桌面探针，`tmp/acceptance/` 下临时脚本，未并入 `embedded-browser.mjs`）：
+  - v11 标签图标：`node tmp/acceptance/favicon-probe/probe.mjs` → `run-20261218134612` 通过（夹具页图标 → 无图标页清空 → 返回重现；Google 首页真实图标 16px PNG）。前端 `browserStore.test.ts` 18 + `BrowserPanel.test.tsx` 17 + `addressSuggestions.test.ts` 5 = 40 passed；`npx tsc --noEmit` 通过。
+  - v8 登录弹窗：`node tmp/acceptance/popup-probe/probe.mjs` → `run-20261218135024` 通过（`about:blank` 弹窗可写并回传 `MSG:PONG`；`accounts.google.com/gsi/transform` 为真实弹窗且 `window.opener` 存在；普通 `window.open` 仍进应用内标签）。Rust `popups.rs` 6 个单测已编写，受重型构建名额限制未单独执行（库已编译链接通过）。（首次探针失败均为探针自身时序/断言问题，非产品缺陷：`probe.mjs` 已修正。）
 - v4 覆盖（2026-12-18 `run-20261218104510`）：`v4-history-menu`（访问独立页 `/history-entry` 后离开，历史菜单列出历史页与首页）、`v4-history-suggestion`（空白新标签输入 `history entry` 显示带「历史」标记的建议并点击打开）、`v4-history-persistence-clear`（重启后历史仍保留；点击清空显示「暂无历史记录」且无历史条目）；v1–v3 全部项（B1–B6、B8–B15）回归通过。前端单测 `addressSuggestions.test.ts` 5 + `browserStore.test.ts` 17 + `BrowserPanel.test.tsx` 13 = 35 passed；`npx tsc --noEmit` 通过。
 - v3 覆盖（2026-12-18 `run-20261218043822`）：`v3-address-suggestions`（书签匹配、搜索行、Esc 保留焦点、↓ 重开、点击导航）、`v3-newtab-quicklinks`（常用网站展示 + 点击打开 + 子 WebView 加载）、`v3-zoom-persist`（130% 缩放重启后按钮显示 130% 且 `devicePixelRatio` 恢复 1.625）；v1/v2 全部项（B1–B6、B8–B12）回归通过。前端单测 `addressSuggestions.test.ts` 4 + `browserStore.test.ts` 16 + `BrowserPanel.test.tsx` 12 = 32 passed；`npx tsc --noEmit` 通过。
 - v2 覆盖（2026-12-18 `run-20261218022122`）：`v2-zoom`（120% 时 `devicePixelRatio` 1.25→1.5，再重置 100%）、`v2-tab-drag-reorder`、`v2-tab-context-menu`（菜单项齐全 + 后台标签重新加载）、`v2-tab-close-others`；其余 v1 项（B1–B6、B8、B9）全部回归通过。前端单测 `browserStore.test.ts` 15 + `BrowserPanel.test.tsx` 9 = 24 passed；`npx tsc --noEmit` 通过。
@@ -170,9 +207,56 @@ Rust src-tauri/src/embedded_browser/
 - v5 实现说明（视觉缺陷修复）：① 常用网站卡片图标由固定 Lucide 地球改为复用全局 `WebsiteFavicon`（与「网址」页/全局搜索同一条 `nav_website_favicon` 链路：真实 favicon → 失败回退站点名首字主题色头像），图标位去掉色块底衬；② 地址栏 `:focus` 只保留一层焦点表达（`border-color: transparent` + `1.5px` 强调贴边 + `4px` 14% 外扩），移除原来的「强调色 1px 边框 + `--focus-ring` 白隙 + 强调环」三层同心边。验收脚本新增 `v5-address-focus-single-ring`（等 320ms 过渡结束后读计算样式）、`v5-live-site-favicon`（国内可直连站点探针，抓取策略禁用系统代理，失败记为 skip 不伪造通过）与常用网站图标断言。
 - v6 实现说明：`BrowserNewTab.tsx` 新增居中搜索框（本地草稿状态 + `submitNavigation`，Esc 清空，`role=search` + `input type=search` 以便与地址栏 `combobox` 区分），`browser.css` 新增 `.browser-newtab-search*`（焦点只由容器 `:focus-within` 画，内层 input 重置边框/阴影）；`BrowserPanel` 的 `hostFieldFocused` 扩展到 `.browser-newtab-search`，弹层收起时不会抢走居中搜索框焦点；文案 `browser.newTabHint` 改为「在搜索框或地址栏输入网址、关键词…」并新增 `browser.newTabSearchAria`。验收脚本新增 `v6-newtab-search`，并把 B1 的「仅一个输入框」断言改为「`.browser-panel input` 为 2、combobox 仍为 1」。
 - v7 实现说明：`BrowserNewTab.tsx` 卡片结构改为「图标（`WebsiteFavicon` 28px）+ 名称」，移除卡片内的 host 行（host 仍在 `title` 提示里）；`browser.css` 的 `.browser-newtab-shortcut` 改为纵向居中、112px 宽、默认透明边框与背景（hover 才出现描边 + 浅底），名称用两行 `-webkit-line-clamp` 并给 `min-height` 保持卡片等高。
-- v8 实现说明：`BrowserBookmarksMenu.tsx` 的条目改为卡片（`WebsiteFavicon` 24px + 站名，host 移入 `title`），每段内容包进 `.browser-bookmarks-grid`（三列 grid）；`grouped`/`ungrouped` 过滤掉收藏项，修掉同一收藏既出现在「已收藏」又出现在「未分组」的重复；`browser.css` 菜单宽度 260→328px，新增 `.browser-bookmark-card*` 与 grid 样式（默认透明、hover 出描边与浅底、`focus-visible` 单层焦点环）。验收脚本新增 `v8-bookmarks-cards`：先经 IPC 种入 DeepSeek / QQ邮箱 两个公网书签（星标动作会 reloadTargets 带进前端），再断言每张卡片有图标位与站名、存在真实 favicon 图片、收藏项不重复。
+- v9 实现说明（书签卡片）：`BrowserBookmarksMenu.tsx` 的条目改为卡片（`WebsiteFavicon` 24px + 站名，host 移入 `title`），每段内容包进 `.browser-bookmarks-grid`（三列 grid）；`grouped`/`ungrouped` 过滤掉收藏项，修掉同一收藏既出现在「已收藏」又出现在「未分组」的重复；`browser.css` 菜单宽度 260→328px，新增 `.browser-bookmark-card*` 与 grid 样式（默认透明、hover 出描边与浅底、`focus-visible` 单层焦点环）。验收脚本新增 `v8-bookmarks-cards`：先经 IPC 种入 DeepSeek / QQ邮箱 两个公网书签（星标动作会 reloadTargets 带进前端），再断言每张卡片有图标位与站名、存在真实 favicon 图片、收藏项不重复。
+- v11 实现说明（标签页站点图标）：`embedded_browser/manager.rs` 在 `attach_webview_hooks` 注册 `ICoreWebView2_15::FaviconChanged`；`capture_favicon` 读 `FaviconUri`（空 → 推送 `favicon: null`），否则 `GetFavicon(PNG)` 读流（上限 256 KB）转 `data:image/png;base64,...`；`publish_favicon` 与 `BrowserState` 记录的图标比较，相同不重复推送；`TabUpdatedPayload` 增加 `favicon: Option<Option<String>>`（外层 None 不序列化、内层 None 序列化为 `null`）。前端 `BrowserTab` 增加 `favicon: string | null`，`applyTabUpdated` 仅当 `payload.favicon !== undefined` 时写入，`BrowserTabStrip` 在 `tab.loading` 为假且 `tab.favicon` 非空时渲染 `<img class="browser-tab-favicon">`（14px，`border-radius: 2px`），否则回退 `Globe`。图标不写会话。验证探针 `tmp/acceptance/favicon-probe/probe.mjs`（临时脚本，未纳入交付）。
+- v13 实现说明（标签栏视觉精修）：按 `taskdock-ux-review` 与 `impeccable polish` 走查，仅调整标签栏表现与一个可访问性细节，不改业务契约与选择器：`browser.css` 将轨道调为 40px、页签高 34px（顶部 6px 留白、底部贴工具栏）/ 宽度上限 216px / 下限 108px / 顶部圆角 `--radius-sm`（8px）/ 页签间距 `--space-1-5`（6px），图标位与 favicon 16px；参考 Chrome 桌面/Material You 与文件工作区目录标签：背景标签透明无外框，`::before` 在相邻背景标签间画 1px 竖线（`left: calc(var(--space-1-5) / -2)` 居中于间距），悬停用 `::after` 画内缩圆角矩形淡底（选择器均限定 `:not(.is-active)`，不干扰活动标签肩线）；活动页签使用 `--color-bg-surface` + 顶部 1px `--color-border-default`、无侧/底边框，`::before/::after` 各绘制 7×10px 的向外肩线弧面（`clip-path: path("M 0 10 C 4 10 6 8 6 0 H 7 V 10 Z")`，右侧 `scaleX(-1)`，`left/right: calc(-1px - var(--space-1-5))`，沿用文件工作区 `.fw-tab[aria-selected="true"]` 的弧线路径），弧面铺满两侧间距并覆盖标签栏 `::after` 底线，与下方工具栏同面连接；活动标题 600 字重；关闭按钮 20px/`--radius-xs`、悬停 12% 淡底，新建按钮 30px/`--radius-sm`（提高选择器优先级避免被 `.browser-icon-btn` 覆盖）；间距/圆角改用 `--space-*`/`--radius-*` Token，并补齐 `prefers-reduced-motion` 与关闭按钮 `focus-visible` 焦点环。`BrowserTabStrip.tsx` 将 favicon 尺寸同步为 16px、关闭图标 13px，并给关闭按钮加 `tabIndex={active ? 0 : -1}`，避免非活动标签的隐藏关闭按钮进入 Tab 顺序。验证：`browser-tabs-visual.mjs`（临时脚本，未纳入交付）抓取改前/改后 1600/1280/960 宽明暗主题与溢出截图；`BrowserPanel.test.tsx` 补充 roving tabindex 断言；全量 `embedded-browser.mjs` 回归通过。
+- v12 实现说明（空白页提示条）：新增 Rust `embedded_browser/blank.rs`（`BLANK_PROBE_SCRIPT` 统计可见文本与有尺寸的媒体/表单控件、`BLANK_CHECK_DELAYS_MS = [2500, 5000]`、`BlankResult` 与 `parse_blank_result`）；`manager.rs` 新增 `EVENT_PAGE_BLANK`/`PageBlankPayload`、`inspect_page_blank`（`with_webview` + `ICoreWebView2::ExecuteScript` + `ExecuteScriptCompletedHandler`，1.2s 超时）与 `schedule_blank_check`（加载完成后延迟两轮探测，`href` 变化或标签关闭放弃，首轮空白推送 `blank:true`，后续渲染出内容推送 `blank:false`，首轮非空白不推送）；前端 `lib/browser.ts` 增加事件常量/订阅，`browserStore` 增加 `blank` 状态、`applyPageBlank`（校验 URL、加载中忽略空白报告）与 `dismissBlank`，`newTab`/`submitNavigation`/`reloadTab`/`applyTabUpdated(loading:true 或 URL 变化)` 清除提示；`BrowserPanel` 在工具栏下方渲染 `.browser-blank-hint`（`role=status`，提示文案 +「重新加载」+ 关闭），占布局高度，子 WebView 随 `.browser-viewport` 尺寸变化缩短（验收实测 552 → 590）。验收脚本 `embedded-browser.mjs` 新增夹具 `/blank-shell` 与 `v11-blank-page-hint`（重载工作台后先新建空白标签再导航，避免与恢复标签的子 WebView 创建竞态）。
+- v8 实现说明（登录弹窗）：新增 `embedded_browser/popups.rs`（`AUTH_POPUP_HOSTS` / `AUTH_POPUP_PATHS`、`classify_new_window`、`js_rules` 与 6 个单测）；`manager.rs` 的 `WebviewBuilder::on_new_window` 对登录域名/授权路径/`about:blank` 返回 `NewWindowResponse::Allow`（WebView2 自己开真实弹窗并保留 `window.opener`），其余 `Deny`；初始化脚本改为按同一份规则（`new_tab_bridge_script()` 注入 `js_rules()`）决定 `window.open` 是 `nativeOpen` 还是 `taskdock-newtab` 应用内标签，`target=_blank`/Ctrl+点击仍走 `taskdock-newtab`。验证探针 `tmp/acceptance/popup-probe/probe.mjs`（临时脚本，未纳入交付）。
+- v15 实现说明（标签图标补全）：`WebsiteFavicon.tsx` 抽出并导出 `useWebsiteFavicon(url)`（校验 `http(s)`、共享全局 `faviconOrigin`/`subscribeFavicon`/`faviconSnapshot`/`loadFavicon`/`handleFaviconRenderError`，原 `WebsiteFavicon` 行为与测试保持不变）；新增 `BrowserTabIcon.tsx` 负责标签图标：`tab.loading` 显示 spinner，否则按「全局图标服务 `ready` 的栅格 data URL → `tab.favicon`（WebView2 推送）→ `Globe`」渲染 `<img class="browser-tab-favicon">`，全局服务仅在服务端缓存失效/数据 URL 渲染失败时回退。`BrowserTabStrip.tsx` 改为挂载 `<BrowserTabIcon tab={tab} />`，不再只在 `tab.favicon` 存在时显示图标；因此恢复会话里的非活动标签无需点击就会订阅/加载图标。根因核对：ChatGPT 首页同时声明 `favicon.6a33781f61.svg`（内嵌 `@media (prefers-color-scheme: dark) { :root { fill: #fff } }`）和 `favicon-48x48.7d42b2e65f.png`（白填充+深描边的双色栅格图），WebView2 `GetFavicon` 把 SVG 光栅化成透明白字，在浅色活动标签上读作空白；`nav_website_favicon` 的发现顺序固定「栅格优先、SVG 兜底」，返回的 PNG/ICO 在浅/深主题均可见。验证：`BrowserPanel.test.tsx` 新增恢复会话后台标签免点击加载与优先级用例，调整原 WebView2 图标用例显式模拟全局服务失败；`WebsiteFavicon.test.tsx` 15 项回归通过。
+- v14 实现说明（隐藏标签挂起）：`manager.rs` 新增 `suspend_webview`（`ICoreWebView2_3::TrySuspend` + `TrySuspendCompletedHandler`）与 `resume_webview`（`IsSuspended` 为真时 `Resume`）；`create_tab`（活动分支隐藏其余 / 非活动分支隐藏自身）、`activate_tab`（隐藏并挂起其余，恢复并显示目标）、`hide_all(suspend)` 调用；`browser_hide_all` 增加可选参数 `suspend: Option<bool>`（缺省 false 兼容旧调用），前端 `browserHideAll(suspend=false)` 透传，`BrowserPanel` 在 `!visible` 时 `hideNative(true)`、仅弹层遮挡/未量到尺寸时 `hideNative(false)`，`ensureActiveNative` 空白起始页分支传 `true`。单测：`browserStore.test.ts` 新增 `hideNative` 透传用例并断言空白起始页 `browserHideAll(true)`，`BrowserPanel.test.tsx` 断言弹层传 `false`、切走模块传 `true`；真机内存对比见 §4.3。
+- 标签栏底部圆角与分隔线贯通（2026-12-19，实机截图三轮反馈后定稿；取代 v13 的白色外扩肩线弧面做法）：首轮把肩线放大为 8×10px 四分之一椭圆后，用户反馈活动标签两侧外扩的白色弧面明显比相邻背景标签（如 ChatGPT）底部的灰线亮，希望「第一处（白弧）和第二处（灰线）一样」；去掉弧面改为直角卡片 + 贯通底线后，用户又指出「怎么变成直角了」（底部缺弧度）。最终形态：删除活动页签 `::before/::after` 的白色肩线弧面，`.browser-tab.is-active` 改为四角同圆角 `border-radius: var(--radius-sm)`（底部两角是 8px 凸弧圆角，圆角外侧的角隙露出与背景标签底部相同的 `--color-bg-surface-secondary` 灰底与底线），并用 `border-bottom: 1px solid var(--color-border-default)` 接入轨道底部 `.browser-tabstrip::after` 的 1px 分隔线，整条标签栏底线全程贯通（活动标签下也不断开）；撤回为肩线加的 `.browser-tabstrip-scroll` 内边距 / 负外边距 / `scroll-padding-inline` 及 `--browser-tab-shoulder`、`--browser-tab-gap` 局部变量（`gap` 与相邻背景标签竖线恢复直接使用 `--space-1-5`）。验证：`node scripts/styles-guard.mjs --files src/components/browser/browser.css` 通过（未新增字面值）；Playwright 以真实 `styles-tokens.css` + `browser.css` 在 125% DPI（明/暗主题）下渲染 3 标签（首/中/末分别为活动标签）与 9 标签横向溢出用例，确认活动页签伪元素已消失、活动标签底部两角为 8px 圆角（角隙像素露出 `#F8FAFC` 灰底与 `#E2E8F0` 底线）、底边线与两侧底线连续且同高同色、首/末页签与「+」按钮位置不变、溢出滚动正常；`BrowserPanel.test.tsx` 21 项 + `browserStore.test.ts` 23 项共 44 项通过；隔离 Dev 实例真机重截未执行（待在热更新后的应用里目视复核）。
 - 验收中发现并修复的问题：
   1. 子 WebView 上 Tauri `on_new_window` 与 `on_download` 回调不触发：改为 `initialization_script` + `taskdock-newtab` 协议导航（`NavigationStarting` 拦截）实现新标签；下载改为 `webview2-com` 直接注册 `DownloadStarting`/`StateChanged`。
   2. 子 WebView 无导航白名单事实校验：`NavigationStarting` 自定义处理器与 `on_navigation` 双重保留协议白名单。
   3. Playwright CDP 连接会抑制宿主下载事件（仅验收工具链边界，非产品缺陷）：验收脚本绕过方式见上。
 - 未覆盖边界：真实 Google 结果页（外网不可达）、下载取消/失败态与打开/定位按钮、真实弹层遮挡与 DPI/窗口缩放像素（B7）、Rust 单元测试（构建名额被旧 Dev 监听占用，未获授权结束）。
+
+### 4.3 隐藏标签挂起（v14）实测（2026-12-19）
+
+- 探针：`tmp/acceptance/browser-tab-suspend/probe.mjs`（独立 Win32 桌面 + 隔离数据目录/WebView2 缓存；只对 workspace 主页面建原始 CDP 会话，不 attach `browser-tab-*` 子页面，避免「被 DevTools 检查的页面不进入休眠」）。对比 exe：`bin/baseline-task-dock.exe`（改造前 22:37 构建，sha256 `aa8607bb…`）与 `bin/suspend-task-dock.exe`（含 v14，sha256 `4d845343…`）。
+- 夹具页（本地 HTTP，每个标签独立回环主机名 `127.0.0.<i>` 得到独立站点/渲染进程）：1400 个卡片 DOM + 6 张 Canvas 生成的 1000×700 解码图片 + 每 100ms 一次的定时器（含轻量计算并 ping 夹具服务器）。
+- 指标：只统计新建标签后才出现的 renderer 进程（按创建顺序归属到标签，排除应用自身 WebView 的渲染进程）；WS = `Win32_Process.WorkingSetSize`，Private = `PrivatePageCount`。
+- 单标签（Dev debug 实例）：活动 ~85–95MB WS / ~50–55MB Private；改造前隐藏 22s 后 ~75–82MB WS / ~37–41MB Private（Chromium 对隐藏页已回收部分提交内存）；挂起且工作集裁剪完成后 WS 0–33MB（多数 0–26MB）、Private ~36–40MB。
+- 全部标签隐藏（离开浏览器模块 22s 后，标签渲染进程合计）：
+
+| N | 基线 WS / Private (MB) | 挂起 WS / Private (MB) | 挂起组已裁剪标签 |
+|---|---|---|---|
+| 3 | 240.2 / 123.7 | 129.3 / 121.6 | 2/3 |
+| 5 | 391.5 / 195.2 | 291.9 / 203.3 | 2/5 |
+| 8 | 619.1 / 316.8 | 510.0 / 303.1 | 2/8 |
+
+  - 工作集裁剪由 Chromium 异步分批完成：同一轮 N=8 在约 25s 的 afterReturn 采样里 7 个隐藏标签 WS 合计 52.3MB（基线同态约 540MB）；上表是统一 22s 截面的保守值。
+  - 计时器/恢复：空白起始页触发 `hide_all(true)` 挂起后页面 `setInterval` 计数在约 7 秒窗口内零增长（`run-suspend-dry3-20261218155001`，`ticksBefore=ticksAfter=317`）；主对比轮里挂起标签的累计 CPU 时间在 16 秒采样窗口内不变，隐藏未挂起的基线标签被限流至约 2.5–3.6 tick/s 且 CPU 时间仍增长；切回被挂起标签后 `window.__memMarker`、输入框值与标题保持并继续运行。
+  - 说明：Dev debug 实例测量，数值受系统负载与裁剪时机影响，仅用于改造前后同条件对比，不作为 Release 内存承诺；`cargo test` 未执行（旧 Dev 监听与其他任务占用共享重型构建名额），Rust 编译由 Dev 监听重编产出新 exe 验证；`npx vitest run src/components/browser/browserStore.test.ts src/components/browser/BrowserPanel.test.tsx` 38 项通过。
+- 证据：`tmp/acceptance/browser-tab-suspend/run-steady-baseline-20261218162533/result.json`、`run-steady-suspend-20261218162214/result.json`（22s 截面对比）；`run-baseline-20261218161527/result.json`、`run-suspend-20261218160948/result.json`（1/3/5/8 全流程与恢复验证）；`trace.jsonl`、`app-*.log` 同目录。
+
+### 4.4 挂起去抖 1.2s 实测（2026-12-19）
+
+- 脚本：`tmp/acceptance/browser-tab-suspend/debounce-check.mjs`（独立 Win32 桌面 + 隔离数据目录/WebView2 缓存；沿用 §4.3 的夹具页与只 attach workspace 主页面的原始 CDP 方式），对象为含去抖的新 debug exe（`target/debug/task-dock.exe`，2026-12-19 19:15 构建，sha256 `7e2801d90307b8b83288d47d8f740f86e78cddb4ff324aa352733ab40012d70f`）。
+- 结果（`run-debounce-20261219111913/result.json`，`ok: true`，四项断言全部通过）：
+  - 窗口期内切回不挂起：tab3 活动 → 点 tab2（tab3 隐藏 269ms）→ 点回 tab3；tab3 的 100ms 定时器 `ping` 连续 36 次、`gaps=[]`（无 ≥1.8s 空档），隐藏期间工作集仍 ~57.7MB。
+  - 持续隐藏仍挂起：留在隐藏态的 tab2 在切走后只再 ping 5 次（ticks 到 21）即停止，之后 0 次 → 满 1.2s 后已挂起。
+  - 短离开模块不挂起：离开浏览器模块约 300ms 即返回，tab3 的 31 次 ping `gaps=[]` → 挂起计划被切回取消。
+  - 长离开模块全部挂起：离开 4s 后采样，tab2 的 ping 为 0，tab3 仅切走瞬间的 5 次 ping，离开窗口后的迟到 ping 数 `[0,0]` → tab2/tab3 均已挂起；切回后 tab3 工作集 ~60.5MB 恢复活动。
+- 说明：本轮 debug exe 由 `cargo build --manifest-path src-tauri/Cargo.toml --no-default-features` 直接产出（当时共享入口在等手动 Dev 监听与产物锁）；`cargo test` 仍未执行（Rust 单测 `deferred_suspend_token_cancels_on_show_and_reschedule` 仅编译进 lib，未单独运行）。首次脚本运行因初始空白标签晚于固定 600ms 延时出现而失败，改为轮询等待初始标签出现后通过。
+
+### 4.5 键盘快捷键（v16）实测（2026-12-19）
+
+- 脚本：`tmp/acceptance/browser-shortcuts/shortcut-check.mjs`（隔离 Win32 桌面 + 隔离数据目录/WebView2 缓存 + 只 attach workspace 的原始 CDP）；对象 exe `target/debug/task-dock.exe`（2026-12-19 20:46 构建，sha256 `393ad640424d0a08f918ca4244b5dfecd750f7f73cda57b0ef601a17127a5648`）。
+- 结果（`tmp/acceptance/browser-shortcuts/run-20261219124813/result.json`，`ok: true`，13 项检查全部通过）：
+  - 宿主焦点路径（真实页面里 `window.dispatchEvent(new KeyboardEvent('keydown', …))` → `window` 捕获监听 → `domEventToShortcut` → `handleShortcut`）：Ctrl+T 新建空白标签并聚焦地址栏、Ctrl+W 关闭、F5 重新加载（`/fast` 服务器命中 3→4）、Esc 中止 `/slow` 慢请求且加载中指示消失、Ctrl+= / Ctrl+0 缩放 110%→100%、Ctrl+1 / Ctrl+2 切换标签。
+  - 子 WebView 事件路径（经真实 Tauri 事件总线 `plugin:event|emit` 发送与 Rust 回调相同的事件 `browser://shortcut-requested` 与载荷）：`new-tab`、`select-tab`（index 0 / 8→最后一个）、`next-tab` / `prev-tab` 回绕、`zoom-in`×2 / `zoom-out` / `zoom-reset`（110/120/110/100%）、`back` / `forward` / `reload`、`focus-address`（地址栏聚焦且选区 0…长度全选）、`open-devtools`（devtools CDP 目标出现）、`close-tab`。
+  - 自动化：`browserShortcuts.test.ts` 9 项、`browserStore.test.ts` 23 项、`BrowserPanel.test.tsx` 21 项（含本次新增，浏览器相关前端单测合计 58 项通过）；`npx tsc --noEmit` 通过；Rust `shortcuts.rs` 单测 5 项通过（`cargo test --manifest-path src-tauri/Cargo.toml --lib --no-default-features embedded_browser::shortcuts` 编译，测试 exe 因既有 `0xC0000139` 清单问题按 `docs/TESTING.md` 用 `mt.exe` 给副本嵌入 `tests.manifest` 后运行：`5 passed; 0 failed`，见 `cargo-test-shortcuts.log`）。
+- **ENVIRONMENT BLOCKED**：独立验收桌面不是输入桌面（`isolated_desktop.py` 强制 current ≠ input），`keybd_event` / `SendInput` / CDP `Input.dispatchKeyEvent` / `PostMessage` 均无法把键盘焦点交给子 WebView（焦点停在主 WebView；诊断版 exe 确认 `controller.add_AcceleratorKeyPressed` 注册成功但从未收到按键回调，详见 `key-injection-diagnostics.txt` 与 `key-injection-registered.log`）。因此「真实按键 → WebView2 `AcceleratorKeyPressed` → `GetKeyState` 修饰键 → emit」这一段未完成自动化真机验证。
+- 真实交互桌面人工冒烟清单（未执行）：进入浏览器模块并打开一个页面，点进页面使其获得焦点后依次按 F5（重新加载）、Ctrl+Tab / Ctrl+Shift+Tab（切标签）、Ctrl+T（新增空白标签并聚焦地址栏）、Ctrl+W（关闭当前标签）、Ctrl+= / Ctrl+0（缩放 110%→100%）、Ctrl+L（地址栏聚焦全选，随后可立刻键入）、Alt+←/→（在有历史记录的标签后退/前进）、Esc（加载慢页时停止）、F12（DevTools 窗口出现）。
+- 实现说明：原计划的「DevTools 开关」改为只打开——wry `WebView::close_devtools()` 在 Windows 为空实现、WebView2 无 CloseDevTools API，`browser_close_devtools` 命令实际是 no-op（保留命令不改）。

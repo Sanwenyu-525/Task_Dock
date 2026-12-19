@@ -24,24 +24,42 @@
 
 /* ── 标签栏 ───────────────────────────────────────────── */
 .browser-tabstrip {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 4px;
-  height: 38px;
-  padding: 0 8px;
+  gap: var(--space-1-5);
+  height: 40px;
+  padding: 0 var(--space-2-5);
   box-sizing: border-box;
   flex: 0 0 auto;
   background: var(--color-bg-surface-secondary);
-  border-bottom: 1px solid var(--color-border-default);
+}
+
+/* 标签栏底部分隔线：贯穿整条标签栏；活动页签以同色 1px 底边接入，
+   与两侧背景页签底部显示同一条灰线（活动页签底部圆角为凸弧，圆角外也露出此线） */
+.browser-tabstrip::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--color-border-default);
+  pointer-events: none;
+  z-index: 0;
 }
 
 .browser-tabstrip-scroll {
+  position: relative;
+  z-index: var(--z-content);
   display: flex;
-  align-items: center;
-  gap: 4px;
+  align-items: flex-end;
+  gap: var(--space-1-5);
   flex: 0 1 auto;
   min-width: 0;
   height: 100%;
+  padding-top: var(--space-1-5);
+  box-sizing: border-box;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -57,28 +75,75 @@
   align-self: stretch;
 }
 
+/* 标签页（Chrome 桌面/Material You 思路）：背景标签无外框、仅以细竖线分区，
+   悬停显示圆角矩形底；活动标签为白底四角圆角卡片（底部两角同为 --radius-sm 的
+   凸弧，不再做向外扩的白色肩线），底边落在贯穿整条标签栏的 1px 分隔线上，
+   圆角外的角隙露出与背景标签底部相同的灰底和灰线。 */
 .browser-tab {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex: 0 1 176px;
-  width: 176px;
-  min-width: 104px;
-  height: 30px;
+  gap: var(--space-2);
+  flex: 0 1 216px;
+  width: 216px;
+  min-width: 108px;
+  height: 34px;
   box-sizing: border-box;
-  padding: 0 6px 0 10px;
-  border-radius: var(--radius-sm);
+  padding: 0 var(--space-1-5) 0 var(--space-2-5);
   border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: transparent;
   color: var(--color-text-secondary);
   cursor: default;
   user-select: none;
   outline: none;
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  transition: color 0.14s ease;
 }
 
-.browser-tab:hover {
-  background: var(--color-bg-hover);
+/* 相邻背景标签间的细竖线（画在 6px 间距中线，与文件工作区一致） */
+.browser-tab:not(.is-active) + .browser-tab:not(.is-active)::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--space-1-5) / -2);
+  top: 50%;
+  width: 1px;
+  height: 16px;
+  transform: translateY(-50%);
+  background: color-mix(in srgb, var(--color-border-default) 82%, var(--color-text-muted));
+  opacity: 0.85;
+  transition: opacity 0.14s ease;
+  pointer-events: none;
+}
+
+/* 悬停标签自身与紧邻标签的分隔线隐藏 */
+.browser-tab:not(.is-active):hover::before,
+.browser-tab:not(.is-active):hover + .browser-tab:not(.is-active)::before {
+  opacity: 0;
+}
+
+/* 背景标签悬停底：圆角矩形，不描边 */
+.browser-tab:not(.is-active)::after {
+  content: "";
+  position: absolute;
+  inset: var(--space-1) var(--space-0-5);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  transition: background-color 0.14s ease;
+  pointer-events: none;
+}
+
+.browser-tab:not(.is-active):hover::after {
+  background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
+}
+
+.browser-tab:not(.is-active):hover {
   color: var(--color-text-primary);
+}
+
+.browser-tab > * {
+  position: relative;
+  z-index: var(--z-content);
 }
 
 .browser-tab:focus-visible {
@@ -86,10 +151,14 @@
 }
 
 .browser-tab.is-active {
+  z-index: var(--z-content);
   background: var(--color-bg-surface);
-  border-color: var(--color-border-default);
+  border-top-color: var(--color-border-default);
+  /* 四角相同圆角（顶部 8px + 底部 8px 凸弧）；底边接入标签栏分隔线，
+     不做向外扩的白色肩线弧面，圆角外露出与两侧背景标签一致的灰底与灰线 */
+  border-radius: var(--radius-sm);
+  border-bottom: 1px solid var(--color-border-default);
   color: var(--color-text-primary);
-  box-shadow: 0 1px 2px var(--color-shadow-soft, rgba(15, 23, 42, 0.08));
 }
 
 .browser-tab-icon {
@@ -97,13 +166,23 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   color: var(--color-text-muted);
 }
 
 .browser-tab.is-active .browser-tab-icon {
-  color: var(--color-text-secondary);
+  color: var(--color-text-primary);
+}
+
+/* 站点真实 favicon（WebView2 GetFavicon 发出的 PNG data URL）；无图标时回退地球。 */
+.browser-tab-favicon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  border-radius: var(--radius-4);
+  pointer-events: none;
 }
 
 .browser-tab-title {
@@ -117,13 +196,13 @@
 }
 
 .browser-tab.is-active .browser-tab-title {
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .browser-tab-spinner {
   box-sizing: border-box;
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   border-radius: var(--radius-pill, 999px);
   border: 1.5px solid var(--color-border-default);
   border-top-color: var(--accent);
@@ -141,17 +220,17 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: none;
-  border-radius: var(--radius-4, 4px);
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--color-text-muted);
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+  transition: opacity 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
 
 /* 活动标签、悬停或键盘聚焦时才显示关闭按钮，减少多标签时的视觉噪音。 */
@@ -163,22 +242,43 @@
 }
 
 .browser-tab-close:hover {
-  background: var(--color-bg-active);
+  background: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
   color: var(--color-text-primary);
 }
 
-.browser-tab-new {
-  width: 28px;
-  height: 28px;
+.browser-tab-close:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring, 0 0 0 2px var(--color-border-focus));
+}
+
+.browser-icon-btn.browser-tab-new {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+}
+
+.browser-icon-btn.browser-tab-new:hover:not(:disabled) {
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
 }
 
 .browser-tab.is-dragging {
-  opacity: 0.5;
+  opacity: 0.45;
 }
 
 .browser-tab.is-drop-target {
-  border-color: var(--color-border-focus);
   background: var(--color-bg-selected);
+  box-shadow: inset 0 0 0 1px var(--color-border-focus);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .browser-tab,
+  .browser-tab::before,
+  .browser-tab::after,
+  .browser-tab-close {
+    transition: none;
+  }
 }
 
 /* ── 标签右键菜单 ─────────────────────────────────────── */
@@ -186,7 +286,7 @@
   position: fixed;
   z-index: 950;
   min-width: 168px;
-  padding: 4px;
+  padding: var(--space-1);
   box-sizing: border-box;
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-md);
@@ -194,7 +294,7 @@
   box-shadow: 0 8px 24px var(--color-shadow-soft, rgba(15, 23, 42, 0.18));
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--space-0-25);
 }
 
 .browser-tab-menu-item {
@@ -202,7 +302,7 @@
   align-items: center;
   width: 100%;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--space-2-5);
   border: none;
   border-radius: var(--radius-xs);
   background: transparent;
@@ -383,7 +483,11 @@
 .browser-address-input {
   flex: 1 1 auto;
   min-width: 0;
-  height: 30px;
+  /* 与同排 28px 图标按钮 / 缩放触发按钮等高；必须显式写 min-height，
+     否则全局 components 层的 input 规则（min-height: var(--control-height) = 32px）
+     会把 height 撑到 32px，地址栏显得比右侧图标高出一截。 */
+  height: 28px;
+  min-height: 28px;
   padding: 0 12px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-sm);
@@ -509,6 +613,75 @@
 
 .browser-notice-close:hover {
   background: var(--color-error-bg);
+}
+
+/* 加载完成但页面空白（疑似站点脚本未加载）：提示条占布局高度，子 WebView 边界随之下移/缩短 */
+.browser-blank-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 0 0 auto;
+  padding: var(--space-1-5) var(--space-2-5);
+  border-bottom: 1px solid var(--color-warning-border);
+  background: var(--color-warning-bg);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+}
+
+.browser-blank-hint-icon {
+  flex: 0 0 auto;
+  color: var(--color-warning);
+}
+
+.browser-blank-hint-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.browser-blank-hint-reload {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 var(--space-2-5);
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--radius-4);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+  cursor: pointer;
+}
+
+.browser-blank-hint-reload:hover {
+  background: var(--color-bg-hover);
+}
+
+.browser-blank-hint-reload:focus-visible,
+.browser-blank-hint-close:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring, 0 0 0 2px var(--color-border-focus));
+}
+
+.browser-blank-hint-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-4);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.browser-blank-hint-close:hover {
+  background: var(--color-warning-border);
+  color: var(--color-text-primary);
 }
 
 /* ── 内容区 ───────────────────────────────────────────── */
@@ -795,6 +968,67 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
+}
+
+/* 书签菜单底部：从 Chrome / Edge 导入本地书签（只读原文件）。 */
+.browser-bookmarks-import {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border-subtle, var(--color-border-default));
+}
+
+.browser-bookmarks-import-hint {
+  margin: 2px 8px 4px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-micro);
+}
+
+.browser-bookmarks-import-summary {
+  margin: 2px 8px 4px;
+  color: var(--color-success);
+  font-size: var(--font-size-micro);
+  line-height: 1.4;
+}
+
+.browser-bookmarks-import-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+  text-align: left;
+  cursor: pointer;
+}
+
+.browser-bookmarks-import-item:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+}
+
+.browser-bookmarks-import-item:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.browser-bookmarks-import-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browser-bookmarks-import-progress {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-micro);
 }
 
 /* ── 历史记录菜单 ─────────────────────────────────────── */

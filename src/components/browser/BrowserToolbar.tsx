@@ -9,7 +9,7 @@ import {
   browserErrorMessage,
   useBrowserStore,
 } from "./browserStore";
-import { browserOpenDevtools } from "../../lib/browser";
+import { browserFocusHost } from "../../lib/browser";
 import { navSaveTarget, navUpdateTarget, type NavTarget } from "../../lib/navigation";
 import { useNavigationStore } from "../../store/useNavigationStore";
 import BrowserBookmarksMenu from "./BrowserBookmarksMenu";
@@ -49,6 +49,7 @@ export default function BrowserToolbar({ downloadsOpen, onToggleDownloads }: Bro
   const downloads = useBrowserStore((s) => s.downloads);
   const history = useBrowserStore((s) => s.history);
   const activeTab = tabs.find((tab) => tab.id === activeId) ?? null;
+  const focusAddressRequest = useBrowserStore((s) => s.focusAddressRequest);
   const pageActive = useWorkbenchPageActive();
   const visible = pageActive !== false;
   const isBlankTab = activeTab !== null && !activeTab.url;
@@ -114,6 +115,24 @@ export default function BrowserToolbar({ downloadsOpen, onToggleDownloads }: Bro
     });
     return () => cancelAnimationFrame(frame);
   }, [visible, activeId, isBlankTab]);
+
+  // Ctrl+L / Alt+D：把键盘焦点从子 WebView 交还宿主主 WebView，再聚焦并全选地址栏。
+  const handledFocusRequest = useRef(0);
+  useEffect(() => {
+    if (!visible) return;
+    if (focusAddressRequest === handledFocusRequest.current) return;
+    handledFocusRequest.current = focusAddressRequest;
+    void browserFocusHost().catch(() => undefined);
+    const frame = requestAnimationFrame(() => {
+      const input = inputRef.current;
+      if (!input) return;
+      input.focus();
+      input.select();
+      setSuggestOpen(false);
+      setHighlightIndex(-1);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusAddressRequest, visible]);
 
   const navigateTo = async (raw: string) => {
     const value = raw.trim();
@@ -207,11 +226,7 @@ export default function BrowserToolbar({ downloadsOpen, onToggleDownloads }: Bro
 
   const openDevtools = async () => {
     if (!activeTab || !hasWebview) return;
-    try {
-      await browserOpenDevtools(activeTab.id);
-    } catch (error) {
-      useBrowserStore.getState().setNotice(browserErrorMessage(error));
-    }
+    await useBrowserStore.getState().openDevtools();
   };
 
   return (

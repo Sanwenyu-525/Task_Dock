@@ -99,6 +99,16 @@ const fixtureServer = http.createServer((req, res) => {
       '<h1 id="heading">Acceptance History Entry</h1><p>visited only for history verification</p>',
     );
   }
+  if (req.url === "/blank-shell") {
+    // 模拟 Google 付款中心那类「页面壳加载完成但没有可见内容」：无标题、无可见文本/控件
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+    return res.end(
+      '<!doctype html><html><head><meta charset="utf-8"></head><body>' +
+        '<div style="display:none">hidden shell</div>' +
+        '<button style="display:none">hidden button</button>' +
+        '</body></html>',
+    );
+  }
   if (req.url === "/download") {
     res.writeHead(200, {
       "content-type": "application/octet-stream",
@@ -116,6 +126,40 @@ const fixtureServer = http.createServer((req, res) => {
 });
 const fixturePort = await listen(fixtureServer);
 const fixtureBase = `http://127.0.0.1:${fixturePort}`;
+
+// ── 书签导入夹具：一份 Chrome 格式的 Bookmarks 文件（不触碰用户真实浏览器数据）──
+const bookmarkFixturePath = path.join(runDir, "fixture-bookmarks.json");
+fs.writeFileSync(
+  bookmarkFixturePath,
+  JSON.stringify(
+    {
+      checksum: "acceptance",
+      roots: {
+        bookmark_bar: {
+          type: "folder",
+          name: "书签栏",
+          children: [
+            { type: "url", name: "验收站点", url: `${fixtureBase}/second` },
+            {
+              type: "folder",
+              name: "验收分组",
+              children: [{ type: "url", name: "验收历史页", url: `${fixtureBase}/history-entry` }],
+            },
+            { type: "url", name: "坏书签", url: "javascript:alert(1)" },
+          ],
+        },
+        other: {
+          type: "folder",
+          name: "其他书签",
+          children: [{ type: "url", name: "验收站点重复", url: `${fixtureBase}/second` }],
+        },
+      },
+    },
+    null,
+    2,
+  ),
+  "utf8",
+);
 
 // ── 应用实例 ────────────────────────────────────────────────
 const exe = path.resolve(process.argv[2] ?? path.join(repo, "src-tauri", "target", "debug", "task-dock.exe"));
@@ -505,7 +549,7 @@ try {
   );
   // 收藏项只在「已收藏」出现一次：3 个收藏不该渲染成 6 张卡片
   assert.equal(cardState.length, 3, "每个收藏网址在菜单里只出现一次");
-  record("pass", { id: "v8-bookmarks-cards", cardState });
+  record("pass", { id: "v9-bookmarks-cards", cardState });
   await workspace.screenshot({ path: path.join(runDir, "C-14-bookmarks-cards.png"), timeout: 8000 });
   await workspace.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden", timeout: 5000 });
@@ -1037,6 +1081,176 @@ try {
   assert.equal(await workspace.getByRole("tab").count(), blankTabCount, "导航复用当前空白标签，不新增标签");
   assert.equal(await workspace.getByRole("searchbox", { name: "新标签页搜索框" }).count(), 0, "导航后起始页搜索框消失");
   record("pass", { id: "v6-newtab-search", centerFocusStyle });
+
+  // ── v10 导入 Chrome/Edge 书签：解析、分区映射、幂等与菜单可见性 ──────
+  const importOnce = await workspace.evaluate(async (fixturePath) => {
+    try {
+      return await window.__TAURI_INTERNALS__.invoke("nav_import_bookmarks", {
+        path: fixturePath,
+        createGroups: true,
+      });
+    } catch (error) {
+      return { error: String(error?.message ?? error).slice(0, 200) };
+    }
+  }, bookmarkFixturePath);
+  assert.equal(importOnce.error, undefined, `书签导入失败：${importOnce.error ?? ""}`);
+  assert.deepEqual(
+    {
+      total: importOnce.total,
+      imported: importOnce.imported,
+      created: importOnce.created,
+      existing: importOnce.existing,
+      groupsCreated: importOnce.groupsCreated,
+      skippedInvalid: importOnce.skippedInvalid,
+      truncated: importOnce.truncated,
+    },
+    { total: 2, imported: 2, created: 2, existing: 0, groupsCreated: 1, skippedInvalid: 1, truncated: false },
+    "首次导入应写入 2 条、去重 1 条、跳过 1 个非 http(s)、新建 1 个分区",
+  );
+
+  // 幂等：同一文件再导一次不新增网址、不重复建分区
+  const importTwice = await workspace.evaluate(async (fixturePath) => {
+    return window.__TAURI_INTERNALS__.invoke("nav_import_bookmarks", {
+      path: fixturePath,
+      createGroups: true,
+    });
+  }, bookmarkFixturePath);
+  assert.equal(importTwice.created, 0, "重复导入不应新增网址");
+  assert.equal(importTwice.existing, 2, "重复导入应全部计入已存在");
+  assert.equal(importTwice.groupsCreated, 0, "重复导入不应重复建分区");
+
+  // 数据落位：两条网址进了「验收分组」分区，分区实体存在
+  const importedState = await workspace.evaluate(async (fixtureBase) => {
+    const targets = await window.__TAURI_INTERNALS__.invoke("nav_list_targets", { includeHidden: true });
+    const groups = await window.__TAURI_INTERNALS__.invoke("nav_browser_groups_list");
+    const mine = targets.filter(
+      (target) => target.target_type === "url" && String(target.url).startsWith(fixtureBase),
+    );
+    const group = groups.find((item) => item.name === "验收分组");
+    return {
+      urls: mine.map((target) => ({ name: target.display_name, url: target.url, groupId: target.browser_group_id })),
+      group: group ? { id: group.id, name: group.name, itemCount: group.item_count } : null,
+    };
+  }, fixtureBase);
+  assert(importedState.group, "应创建「验收分组」分区");
+  const historyBookmark = importedState.urls.find((item) => item.url.endsWith("/history-entry"));
+  assert(historyBookmark, "导入的历史页书签应写入网址库");
+  assert.equal(historyBookmark.groupId, importedState.group.id, "书签应归入对应分区");
+  assert.equal(importedState.group.itemCount >= 1, true, "分区应统计到导入的网址");
+
+  // 重新载入工作台页面，让前端 store 重新读取网址库，再从 UI 确认导入结果可见
+  await workspace.reload({ waitUntil: "domcontentloaded" });
+  workspace = await waitFor(() => findWorkspacePage(app.browser), "重载后找到工作台页面", 20000, 150);
+  await workspace.locator("button[data-nav-page]").first().waitFor({ state: "visible", timeout: 30000 });
+  await openBrowserModule(workspace);
+  await workspace.getByRole("button", { name: "书签", exact: true }).click();
+  const importMenu = workspace.locator(".browser-bookmarks-menu");
+  await importMenu.waitFor({ state: "visible", timeout: 8000 });
+  await importMenu.getByText("导入浏览器书签").waitFor({ state: "visible", timeout: 5000 });
+  await waitFor(
+    () => importMenu.getByText("验收分组").first().isVisible(),
+    "书签菜单出现导入的分区",
+    8000,
+  );
+  const importedCard = importMenu.getByRole("menuitem", { name: "打开「验收历史页」" });
+  await importedCard.waitFor({ state: "visible", timeout: 8000 });
+  await workspace.screenshot({ path: path.join(runDir, "C-15-bookmarks-import.png"), timeout: 8000 });
+  record("pass", {
+    id: "v10-bookmark-import",
+    importOnce,
+    importTwice,
+    group: importedState.group,
+    importedUrls: importedState.urls.length,
+  });
+  await workspace.keyboard.press("Escape");
+  await importMenu.waitFor({ state: "hidden", timeout: 5000 });
+
+  // ── v11 加载完成但页面空白：提示条、重新加载/关闭与子 WebView 让位 ──────
+  // 重载工作台后先新建空白标签再导航，避免与恢复标签的子 WebView 创建时序竞争
+  await workspace.getByRole("button", { name: "新建标签页" }).click();
+  await workspace.getByRole("searchbox", { name: "新标签页搜索框" }).waitFor({
+    state: "visible",
+    timeout: 8000,
+  });
+  const addressReloaded = workspace.getByLabel("地址栏", { exact: true });
+  const blankHitsBefore = fixtureHits.filter((u) => u === "/blank-shell").length;
+  await addressReloaded.fill(`${fixtureBase}/blank-shell`);
+  await addressReloaded.press("Enter");
+  await waitFor(
+    () => fixtureHits.filter((u) => u === "/blank-shell").length > blankHitsBefore,
+    "导航到空白夹具页",
+    15000,
+  );
+  const blankHint = workspace.locator(".browser-blank-hint");
+  await blankHint.waitFor({ state: "visible", timeout: 12000 });
+  const blankHintText = (await blankHint.textContent()) ?? "";
+  assert.equal(
+    blankHintText.includes("页面已加载完成，但没有显示任何内容"),
+    true,
+    `空白页提示条文案不匹配：${blankHintText}`,
+  );
+  const blankPage = await waitFor(async () => {
+    for (const context of app.browser.contexts()) {
+      for (const page of context.pages()) {
+        if (page.url().includes("/blank-shell")) return page;
+      }
+    }
+    return null;
+  }, "找到空白夹具子 WebView", 8000, 150);
+  // 等子 WebView 边界随提示条占位同步完成后再记录高度
+  await workspace.waitForTimeout(350);
+  const innerWithHint = await blankPage.evaluate(() => window.innerHeight);
+  await workspace.screenshot({ path: path.join(runDir, "C-16-blank-page-hint.png"), timeout: 8000 });
+
+  // 重新加载：真实重新请求页面，提示先收起，第二轮探测再次显示
+  const hitsBeforeReload = fixtureHits.filter((u) => u === "/blank-shell").length;
+  await blankHint.getByRole("button", { name: "重新加载" }).click();
+  await waitFor(
+    () => fixtureHits.filter((u) => u === "/blank-shell").length > hitsBeforeReload,
+    "点击重新加载后重新请求页面",
+    12000,
+  );
+  await blankHint.waitFor({ state: "hidden", timeout: 5000 });
+  await blankHint.waitFor({ state: "visible", timeout: 12000 });
+
+  // 关闭提示：提示条消失，子 WebView 高度恢复（占布局高度而非覆盖）
+  await blankHint.getByRole("button", { name: "关闭提示" }).click();
+  await blankHint.waitFor({ state: "hidden", timeout: 5000 });
+  const innerAfterDismiss = await waitFor(
+    async () => {
+      const height = await blankPage.evaluate(() => window.innerHeight);
+      return height > innerWithHint ? height : null;
+    },
+    "关闭提示后子 WebView 高度恢复",
+    5000,
+    120,
+  );
+  assert.equal(
+    innerAfterDismiss > innerWithHint,
+    true,
+    `提示条应压缩子 WebView 高度：${innerWithHint} -> ${innerAfterDismiss}`,
+  );
+
+  // 正常有内容的页面不应出现空白提示（探测延迟 2.5s，等过探测窗口）
+  await addressReloaded.fill(`${fixtureBase}/second`);
+  await addressReloaded.press("Enter");
+  await waitFor(
+    async () => blankPage.evaluate(() => location.pathname === "/second").catch(() => false),
+    "离开空白页回到正常页面",
+    10000,
+  );
+  await workspace.waitForTimeout(3200);
+  assert.equal(
+    await blankHint.isVisible().catch(() => false),
+    false,
+    "正常有内容的页面不应显示空白提示条",
+  );
+  record("pass", {
+    id: "v11-blank-page-hint",
+    innerWithHint,
+    innerAfterDismiss,
+    blankHits: fixtureHits.filter((u) => u === "/blank-shell").length,
+  });
 
   record("passed", { runDir });
 } catch (error) {

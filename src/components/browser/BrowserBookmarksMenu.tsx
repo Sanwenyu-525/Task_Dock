@@ -1,13 +1,20 @@
-//! 书签菜单：列出既有网址库的收藏与分组网址，点击在当前标签内嵌打开。
+//! 书签菜单：列出既有网址库的收藏与分组网址，点击在当前标签内嵌打开；
+//! 底部可把 Chrome / Edge 的本地书签导入网址库（第一层文件夹映射为分区）。
 //!
 //! 下拉面板会覆盖内容区，而原生子 WebView 始终在 HTML 之上：打开期间注册
 //! `overlayStack`（menu 层），由 `BrowserPanel` 感知后隐藏子 WebView。
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Bookmark } from "lucide-react";
 import { useLocale } from "../../hooks/useLocale";
 import { useNavigationStore } from "../../store/useNavigationStore";
 import { registerOverlay } from "../../lib/overlayStack";
+import {
+  navBookmarkSources,
+  navImportBookmarks,
+  type BookmarkImportReport,
+  type BookmarkSource,
+} from "../../lib/navigation";
 import WebsiteFavicon from "../ui/WebsiteFavicon";
 import { useBrowserStore } from "./browserStore";
 import type { MessageKey } from "../../i18n";
@@ -29,7 +36,44 @@ export default function BrowserBookmarksMenu() {
   const targets = useNavigationStore((s) => s.targets);
   const groups = useNavigationStore((s) => s.browserGroups);
   const [open, setOpen] = useState(false);
+  const [sources, setSources] = useState<BookmarkSource[] | null>(null);
+  const [importingPath, setImportingPath] = useState<string | null>(null);
+  const [summary, setSummary] = useState<BookmarkImportReport | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+
+  const loadSources = useCallback(async () => {
+    try {
+      const list = await navBookmarkSources();
+      setSources(list);
+    } catch {
+      setSources([]);
+    }
+  }, []);
+
+  // 打开时刷新来源列表（各浏览器配置目录可能随时新增/删除）。
+  useEffect(() => {
+    if (!open) return;
+    void loadSources();
+  }, [open, loadSources]);
+
+  const runImport = async (source: BookmarkSource) => {
+    if (importingPath) return;
+    setImportingPath(source.path);
+    try {
+      const report = await navImportBookmarks(source.path, true);
+      setSummary(report);
+      // 导入后立刻刷新网址库与分区：菜单里的书签与分区随即可见。
+      await useNavigationStore.getState().loadTargets(true);
+      await useNavigationStore.getState().loadBrowserGroups();
+    } catch (error) {
+      setSummary(null);
+      useBrowserStore
+        .getState()
+        .setNotice(error instanceof Error && error.message ? error.message : "导入书签失败");
+    } finally {
+      setImportingPath(null);
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -141,6 +185,48 @@ export default function BrowserBookmarksMenu() {
               {section("browser.bookmarksUngrouped", "ungrouped", ungrouped)}
             </>
           )}
+          <div className="browser-bookmarks-import">
+            <div className="browser-bookmarks-section-title">{t("browser.importBookmarks")}</div>
+            {summary && (
+              <p className="browser-bookmarks-import-summary" role="status">
+                {t("browser.importBookmarksSummary", {
+                  imported: String(summary.imported),
+                  created: String(summary.created),
+                  existing: String(summary.existing),
+                  groups: String(summary.groupsCreated),
+                })}
+              </p>
+            )}
+            {sources === null ? (
+              <p className="browser-bookmarks-import-hint">{t("browser.importBookmarksLoading")}</p>
+            ) : sources.length === 0 ? (
+              <p className="browser-bookmarks-import-hint">{t("browser.importBookmarksEmpty")}</p>
+            ) : (
+              sources.map((source) => (
+                <button
+                  key={source.path}
+                  type="button"
+                  role="menuitem"
+                  className="browser-bookmarks-import-item"
+                  title={source.path}
+                  disabled={importingPath !== null}
+                  onClick={() => void runImport(source)}
+                >
+                  <span className="browser-bookmarks-import-label">
+                    {t("browser.importBookmarksFrom", {
+                      browser: source.label,
+                      profile: source.profile,
+                    })}
+                  </span>
+                  {importingPath === source.path && (
+                    <span className="browser-bookmarks-import-progress">
+                      {t("browser.importBookmarksRunning")}
+                    </span>
+                  )}
+                </button>
+              ))
+            )}
+          </div>
         </div>
       )}
     </div>

@@ -80,6 +80,32 @@ pub fn classify_new_window(url: &Url) -> NewWindowTarget {
     }
 }
 
+/// 把同一份规则渲染成初始化脚本用的 JS 字面量 `(AUTH_HOSTS, AUTH_PATHS)`。
+///
+/// 页面里的 `window.open` 必须先自己判断，否则普通「在新标签打开」也会走
+/// `NewWindowRequested`，被拒绝后拿到的占位窗口无法可靠识别；规则只在这里维护一份，
+/// Rust 判定与页面脚本不会漂移。
+pub fn js_rules() -> (String, String) {
+    let hosts = AUTH_POPUP_HOSTS
+        .iter()
+        .map(|host| format!("\"{host}\""))
+        .collect::<Vec<_>>()
+        .join(",");
+    let paths = AUTH_POPUP_PATHS
+        .iter()
+        .map(|(host, prefixes)| {
+            let list = prefixes
+                .iter()
+                .map(|prefix| format!("\"{prefix}\""))
+                .collect::<Vec<_>>()
+                .join(",");
+            format!("\"{host}\":[{list}]")
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    (format!("[{hosts}]"), format!("{{{paths}}}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -135,5 +161,14 @@ mod tests {
         assert!(!is_auth_popup_host("google.com"));
         assert!(!is_auth_popup_host("notaccounts.google.com"));
         assert!(!is_auth_popup_host(""));
+    }
+
+    #[test]
+    fn js_rules_render_hosts_and_paths() {
+        let (hosts, paths) = js_rules();
+        assert!(hosts.starts_with('[') && hosts.ends_with(']'));
+        assert!(hosts.contains("\"accounts.google.com\""));
+        assert!(paths.starts_with('{') && paths.ends_with('}'));
+        assert!(paths.contains("\"github.com\":[\"/login/oauth\",\"/login/device\"]"));
     }
 }

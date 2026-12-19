@@ -16,6 +16,7 @@
 pub mod agent_navigation;
 pub mod app_discovery;
 pub mod app_icons;
+pub mod bookmark_import;
 pub mod browser_groups;
 pub mod favicon;
 pub mod router;

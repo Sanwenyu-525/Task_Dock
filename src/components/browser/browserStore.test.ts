@@ -13,6 +13,9 @@ vi.mock("../../lib/browser", () => ({
   browserReload: vi.fn(),
   browserStop: vi.fn(),
   browserFocus: vi.fn(),
+  browserFocusHost: vi.fn(),
+  browserOpenDevtools: vi.fn(),
+  browserCloseDevtools: vi.fn(),
   browserSetBounds: vi.fn(),
   browserHideAll: vi.fn(),
   browserListDownloads: vi.fn(),
@@ -161,6 +164,8 @@ describe("browserStore", () => {
     await useBrowserStore.getState().init();
     await useBrowserStore.getState().ensureActiveNative(bounds);
     expect(bridge.browserHideAll).toHaveBeenCalledTimes(1);
+    // 空白起始页：活动页已不存在，其余后台标签一并请求挂起
+    expect(bridge.browserHideAll).toHaveBeenCalledWith(true);
     expect(bridge.browserActivateTab).not.toHaveBeenCalled();
 
     await useBrowserStore.getState().submitNavigation("https://example.com/");
@@ -171,6 +176,14 @@ describe("browserStore", () => {
     const tabId = useBrowserStore.getState().activeId!;
     expect(bridge.browserActivateTab).toHaveBeenCalledWith(tabId, bounds);
     expect(bridge.browserFocus).toHaveBeenCalledWith(tabId);
+  });
+
+  it("hideNative 透传挂起标记：默认只隐藏，传 true 时请求挂起", async () => {
+    await useBrowserStore.getState().init();
+    await useBrowserStore.getState().hideNative();
+    expect(bridge.browserHideAll).toHaveBeenLastCalledWith(false);
+    await useBrowserStore.getState().hideNative(true);
+    expect(bridge.browserHideAll).toHaveBeenLastCalledWith(true);
   });
 
   it("applyTabUpdated 只更新对应标签的字段，忽略未知标签", async () => {
@@ -194,6 +207,25 @@ describe("browserStore", () => {
 
     useBrowserStore.getState().applyTabUpdated({ tabId: "missing", title: "X" });
     expect(useBrowserStore.getState().tabs[0]!.title).toBe("Example");
+  });
+
+  it("applyTabUpdated 写入/清空标签图标：未带 favicon 字段时保持原图标", async () => {
+    await useBrowserStore.getState().init();
+    await useBrowserStore.getState().submitNavigation("https://example.com/");
+    const tabId = useBrowserStore.getState().activeId!;
+    expect(useBrowserStore.getState().tabs[0]!.favicon).toBeNull();
+
+    const dataUrl = "data:image/png;base64,iVBORw0KGgo=";
+    useBrowserStore.getState().applyTabUpdated({ tabId, favicon: dataUrl });
+    expect(useBrowserStore.getState().tabs[0]!.favicon).toBe(dataUrl);
+
+    // 只有标题变化的事件不应把图标冲掉
+    useBrowserStore.getState().applyTabUpdated({ tabId, title: "Example" });
+    expect(useBrowserStore.getState().tabs[0]!.favicon).toBe(dataUrl);
+
+    // null = 新页面没有图标，显式清空
+    useBrowserStore.getState().applyTabUpdated({ tabId, favicon: null });
+    expect(useBrowserStore.getState().tabs[0]!.favicon).toBeNull();
   });
 
   it("新标签 / 切换 / 关闭：关闭活动标签切到相邻标签，关掉最后一个自动补空白页", async () => {
@@ -418,5 +450,183 @@ describe("browserStore", () => {
     await useBrowserStore.getState().reloadTab(reloadId);
     expect(bridge.browserReload).toHaveBeenCalledWith(reloadId);
     expect(useBrowserStore.getState().tabs.find((tab) => tab.id === reloadId)?.loading).toBe(true);
+  });
+
+  it("空白页探测：仅匹配当前 URL 时置位，新导航/重新加载清除，可手动关闭", async () => {
+    await useBrowserStore.getState().init();
+    await useBrowserStore.getState().submitNavigation("https://blank.example/");
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    const id = useBrowserStore.getState().activeId!;
+    const tabOf = () => useBrowserStore.getState().tabs.find((tab) => tab.id === id)!;
+    // 模拟页面加载完成：探测只在 loading=false 后生效
+    useBrowserStore.getState().applyTabUpdated({ tabId: id, loading: false });
+    expect(tabOf().loading).toBe(false);
+    expect(tabOf().blank).toBe(false);
+
+    // URL 不匹配（旧页面的迟到探测）不置位
+    useBrowserStore.getState().applyPageBlank({
+      tabId: id,
+      url: "https://other.example/",
+      blank: true,
+    });
+    expect(tabOf().blank).toBe(false);
+
+    useBrowserStore.getState().applyPageBlank({
+      tabId: id,
+      url: "https://blank.example/",
+      blank: true,
+    });
+    expect(tabOf().blank).toBe(true);
+
+    // 第二轮探测发现内容已渲染 → 清除提示
+    useBrowserStore.getState().applyPageBlank({
+      tabId: id,
+      url: "https://blank.example/",
+      blank: false,
+    });
+    expect(tabOf().blank).toBe(false);
+
+    useBrowserStore.getState().applyPageBlank({
+      tabId: id,
+      url: "https://blank.example/",
+      blank: true,
+    });
+    useBrowserStore.getState().dismissBlank(id);
+    expect(tabOf().blank).toBe(false);
+
+    // 再次空白后，新导航开始或重新加载都应先清除提示
+    useBrowserStore.getState().applyPageBlank({
+      tabId: id,
+      url: "https://blank.example/",
+      blank: true,
+    });
+    useBrowserStore.getState().applyTabUpdated({ tabId: id, loading: true });
+    expect(tabOf().blank).toBe(false);
+    // 加载中迟到的空白报告不显示提示
+    useBrowserStore.getState().applyPageBlank({
+      tabId: id,
+      url: "https://blank.example/",
+      blank: true,
+    });
+    expect(tabOf().blank).toBe(false);
+    useBrowserStore.getState().applyTabUpdated({ tabId: id, loading: false });
+
+    useBrowserStore.getState().applyPageBlank({
+      tabId: id,
+      url: "https://blank.example/",
+      blank: true,
+    });
+    await useBrowserStore.getState().reloadTab(id);
+    expect(tabOf().blank).toBe(false);
+    expect(tabOf().loading).toBe(true);
+  });
+});
+
+describe("快捷键分发 handleShortcut 与 DevTools 开关", () => {
+  it("新标签/切换/关闭/聚焦地址栏按动作分发，过期来源标签忽略", async () => {
+    await useBrowserStore.getState().init();
+    const first = useBrowserStore.getState().activeId!;
+
+    // Ctrl+T：新增空白标签并激活
+    useBrowserStore.getState().handleShortcut({ action: "new-tab", tabId: first });
+    expect(useBrowserStore.getState().tabs).toHaveLength(2);
+    const second = useBrowserStore.getState().activeId!;
+    expect(second).not.toBe(first);
+
+    // 第三个标签，随后 Ctrl+2 切到第二个
+    useBrowserStore.getState().handleShortcut({ action: "new-tab", tabId: second });
+    const third = useBrowserStore.getState().activeId!;
+    useBrowserStore.getState().handleShortcut({ action: "select-tab", index: 1, tabId: third });
+    expect(useBrowserStore.getState().activeId).toBe(second);
+    // Ctrl+9 → 最后一个标签（标签不足 9 个时同样成立）
+    useBrowserStore.getState().handleShortcut({ action: "select-tab", index: 8, tabId: second });
+    expect(useBrowserStore.getState().activeId).toBe(third);
+    // 越界 Ctrl+8（index 7）忽略
+    useBrowserStore.getState().handleShortcut({ action: "select-tab", index: 7, tabId: third });
+    expect(useBrowserStore.getState().activeId).toBe(third);
+    // Ctrl+Tab / Ctrl+Shift+Tab 循环
+    useBrowserStore.getState().handleShortcut({ action: "next-tab", tabId: third });
+    expect(useBrowserStore.getState().activeId).toBe(first);
+    useBrowserStore.getState().handleShortcut({ action: "prev-tab", tabId: first });
+    expect(useBrowserStore.getState().activeId).toBe(third);
+
+    // 过期来源标签（事件来自后台标签）忽略
+    useBrowserStore.getState().handleShortcut({ action: "new-tab", tabId: first });
+    expect(useBrowserStore.getState().tabs).toHaveLength(3);
+
+    // 聚焦地址栏请求递增
+    const before = useBrowserStore.getState().focusAddressRequest;
+    useBrowserStore.getState().handleShortcut({ action: "focus-address", tabId: third });
+    expect(useBrowserStore.getState().focusAddressRequest).toBe(before + 1);
+
+    // Ctrl+W 关闭当前活动标签
+    vi.mocked(bridge.browserCloseTab).mockClear();
+    useBrowserStore.getState().handleShortcut({ action: "close-tab", tabId: third });
+    await vi.waitFor(() => {
+      expect(useBrowserStore.getState().tabs).toHaveLength(2);
+    });
+    expect(bridge.browserCloseTab).toHaveBeenCalledWith(third);
+  });
+
+  it("缩放/停止/前进后退按活动标签分发，空白标签不触发原生桥接", async () => {
+    await useBrowserStore.getState().init();
+    const blank = useBrowserStore.getState().activeId!;
+    vi.mocked(bridge.browserBack).mockClear();
+    vi.mocked(bridge.browserStop).mockClear();
+    useBrowserStore.getState().handleShortcut({ action: "back", tabId: blank });
+    useBrowserStore.getState().handleShortcut({ action: "stop", tabId: blank });
+    await Promise.resolve();
+    expect(bridge.browserBack).not.toHaveBeenCalled();
+    expect(bridge.browserStop).not.toHaveBeenCalled();
+
+    await useBrowserStore.getState().submitNavigation("https://zoom.example/");
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    const id = useBrowserStore.getState().activeId!;
+    useBrowserStore.getState().applyTabUpdated({ tabId: id, loading: false });
+
+    // Ctrl+= 两次 → 120%，Ctrl+0 → 100%，Ctrl+- → 90%
+    useBrowserStore.getState().handleShortcut({ action: "zoom-in", tabId: id });
+    await vi.waitFor(() =>
+      expect(useBrowserStore.getState().tabs.find((t) => t.id === id)?.zoom).toBeCloseTo(1.1),
+    );
+    useBrowserStore.getState().handleShortcut({ action: "zoom-in", tabId: id });
+    await vi.waitFor(() =>
+      expect(useBrowserStore.getState().tabs.find((t) => t.id === id)?.zoom).toBeCloseTo(1.2),
+    );
+    useBrowserStore.getState().handleShortcut({ action: "zoom-reset", tabId: id });
+    await vi.waitFor(() =>
+      expect(useBrowserStore.getState().tabs.find((t) => t.id === id)?.zoom).toBe(1),
+    );
+    useBrowserStore.getState().handleShortcut({ action: "zoom-out", tabId: id });
+    await vi.waitFor(() =>
+      expect(useBrowserStore.getState().tabs.find((t) => t.id === id)?.zoom).toBeCloseTo(0.9),
+    );
+
+    // 非加载中 Esc 不调用 stop；加载中 Esc 调用 browserStop
+    vi.mocked(bridge.browserStop).mockClear();
+    useBrowserStore.getState().handleShortcut({ action: "stop", tabId: id });
+    expect(bridge.browserStop).not.toHaveBeenCalled();
+    useBrowserStore.getState().applyTabUpdated({ tabId: id, loading: true });
+    useBrowserStore.getState().handleShortcut({ action: "stop", tabId: id });
+    await vi.waitFor(() => expect(bridge.browserStop).toHaveBeenCalledWith(id));
+
+    vi.mocked(bridge.browserForward).mockClear();
+    useBrowserStore.getState().handleShortcut({ action: "forward", tabId: id });
+    await vi.waitFor(() => expect(bridge.browserForward).toHaveBeenCalledWith(id));
+  });
+
+  it("DevTools：open-devtools 动作打开当前活动标签，空白标签不调用", async () => {
+    await useBrowserStore.getState().init();
+    const blank = useBrowserStore.getState().activeId!;
+    vi.mocked(bridge.browserOpenDevtools).mockClear();
+    useBrowserStore.getState().handleShortcut({ action: "open-devtools", tabId: blank });
+    await Promise.resolve();
+    expect(bridge.browserOpenDevtools).not.toHaveBeenCalled();
+
+    await useBrowserStore.getState().submitNavigation("https://devtools.example/");
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    const id = useBrowserStore.getState().activeId!;
+    useBrowserStore.getState().handleShortcut({ action: "open-devtools", tabId: id });
+    await vi.waitFor(() => expect(bridge.browserOpenDevtools).toHaveBeenCalledWith(id));
   });
 });

@@ -12,7 +12,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { X } from "lucide-react";
+import { Info, RotateCw, X } from "lucide-react";
 import { useLocale } from "../../hooks/useLocale";
 import { useWorkbenchPageActive } from "../../lib/windowHost";
 import { overlayStack, subscribeOverlayStack } from "../../lib/overlayStack";
@@ -26,6 +26,7 @@ import {
   flushBrowserSession,
   useBrowserStore,
 } from "./browserStore";
+import { domEventToShortcut } from "./browserShortcuts";
 import BrowserTabStrip from "./BrowserTabStrip";
 import BrowserToolbar from "./BrowserToolbar";
 import BrowserNewTab from "./BrowserNewTab";
@@ -94,6 +95,9 @@ export default function BrowserPanel() {
       onNewTabRequested: (payload) => useBrowserStore.getState().openRequestedTab(payload.url),
       onDownloadsChanged: (records) => useBrowserStore.getState().setDownloads(records),
       onHistoryChanged: (entries) => useBrowserStore.getState().setHistory(entries),
+      onPageBlank: (payload) => useBrowserStore.getState().applyPageBlank(payload),
+      // 子 WebView 聚焦时的浏览器快捷键：与宿主 keydown 共用 handleShortcut。
+      onShortcutRequested: (payload) => useBrowserStore.getState().handleShortcut(payload),
     })
       .then((fn) => {
         if (disposed) fn();
@@ -105,6 +109,23 @@ export default function BrowserPanel() {
       unlisten?.();
     };
   }, []);
+
+  // 宿主侧浏览器快捷键（焦点在工具栏/标签栏/空白起始页时）：映射规则与 Rust 子 WebView
+  // 拦截一致（见 browserShortcuts.ts），统一交给 store.handleShortcut 分发；弹层打开时不抢键。
+  useEffect(() => {
+    if (!visible || overlayCount > 0) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const request = domEventToShortcut(event);
+      if (!request) return;
+      const activeId = useBrowserStore.getState().activeId;
+      if (!activeId) return;
+      event.preventDefault();
+      event.stopPropagation();
+      useBrowserStore.getState().handleShortcut({ ...request, tabId: activeId });
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [visible, overlayCount]);
 
   // 离开页面时立即落库会话；卸载时额外隐藏原生视图。
   useEffect(() => {
@@ -171,7 +192,9 @@ export default function BrowserPanel() {
     if (!initialized) return;
     const current = boundsRef.current;
     if (!visible || overlayCount > 0 || !current) {
-      void useBrowserStore.getState().hideNative();
+      // 离开浏览器模块（含窗口不可见）时连活动标签一并挂起释放内存；
+      // 仅弹层遮挡或尚未量到尺寸时只隐藏不挂起，避免地址建议/书签菜单反复开关触发挂起-恢复抖动。
+      void useBrowserStore.getState().hideNative(!visible);
       return;
     }
     const hostFieldFocused =
@@ -204,6 +227,29 @@ export default function BrowserPanel() {
           });
         }}
       />
+      {activeTab?.url && activeTab.blank && (
+        <div className="browser-blank-hint" role="status">
+          <Info size={14} className="browser-blank-hint-icon" aria-hidden="true" />
+          <span className="browser-blank-hint-text">{t("browser.blankPageHint")}</span>
+          <button
+            type="button"
+            className="browser-blank-hint-reload"
+            onClick={() => void useBrowserStore.getState().reload()}
+          >
+            <RotateCw size={12} aria-hidden="true" />
+            <span>{t("browser.blankPageReload")}</span>
+          </button>
+          <button
+            type="button"
+            className="browser-blank-hint-close"
+            aria-label={t("browser.dismiss")}
+            title={t("browser.dismiss")}
+            onClick={() => useBrowserStore.getState().dismissBlank(activeTab.id)}
+          >
+            <X size={13} aria-hidden="true" />
+          </button>
+        </div>
+      )}
       {notice && (
         <div className="browser-notice" role="alert">
           <span className="browser-notice-text">{notice}</span>

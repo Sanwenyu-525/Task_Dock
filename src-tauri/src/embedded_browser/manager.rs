@@ -4,6 +4,8 @@
 //! - 标签由前端分配稳定 `tab_id`（`browser-tab-<tab_id>` 作为子 WebView label）；
 //! - 空白新标签不创建子 WebView，首次导航（`browser_open_tab`）时才创建；
 //! - 原生前进/后退/停止走 `with_webview` + `webview2-com`（Windows）；
+//! - 非活动标签隐藏后经 WebView2 `TrySuspend` 挂起（释放渲染进程内存），重新显示前 `Resume`；
+//!   挂起前有 1.2s 去抖窗口，窗口期内切回/重新显示会放弃挂起，避免快速切换标签的冻结-换页抖动；
 //! - 下载由 `on_download` 接管，记录保存在 [`BrowserState`] 内存环形列表中；
 //! - `window.open` 按 [`crate::embedded_browser::popups`] 分流：普通页面转应用内标签，
 //!   OAuth/SSO 登录弹窗交回 WebView2 开真实弹窗（保留 `window.opener`）。
@@ -36,20 +38,26 @@ pub const EVENT_TAB_UPDATED: &str = "browser://tab-updated";
 pub const EVENT_NEW_TAB_REQUESTED: &str = "browser://new-tab-requested";
 pub const EVENT_DOWNLOADS_CHANGED: &str = "browser://downloads-changed";
 pub const EVENT_HISTORY_CHANGED: &str = "browser://history-changed";
+pub const EVENT_PAGE_BLANK: &str = "browser://page-blank";
+/// 子 WebView 捕获到浏览器保留快捷键时发给宿主页面（见 [`super::shortcuts`]）。
+pub const EVENT_SHORTCUT_REQUESTED: &str = "browser://shortcut-requested";
 
-/// 页面内新标签桥接协议：初始化脚本把 `target=_blank` / Ctrl+点击转成一次该协议导航，
-/// 由宿主导航拦截转为应用内新标签。
+/// 页面内新标签桥接协议：初始化脚本把「普通页面的新标签意图」（`target=_blank` / Ctrl+点击 /
+/// 非登录类 `window.open`）转成一次该协议导航，由宿主导航拦截转为应用内新标签。
 ///
-/// 注意：`window.open` 不走这里。WebView2 的 `NewWindowRequested`（wry 的 `on_new_window`）
-/// 才能提供 `WindowProxy`/`window.opener`，OAuth 登录弹窗依赖它；改写成同标签导航会让
-/// 弹窗页面（如 `accounts.google.com/gsi/transform`）变成一张白页。
+/// 登录类 `window.open` 不走这里：那类请求交给 WebView2 `NewWindowRequested`
+/// （`WebviewBuilder::on_new_window`）开真实弹窗，才有 `WindowProxy` / `window.opener`
+/// 供 OAuth 回传凭据；改写成普通标签会让 `accounts.google.com/gsi/transform`
+/// 这类收尾页变成一张白页。
 pub const NEW_TAB_SCHEME: &str = "taskdock-newtab";
 
-const NEW_TAB_BRIDGE_SCRIPT: &str = r#"
+const NEW_TAB_BRIDGE_TEMPLATE: &str = r#"
 (function () {
   if (window.__taskdockNewTabBridge) return;
   window.__taskdockNewTabBridge = true;
   var SCHEME = "taskdock-newtab://open/?url=";
+  var AUTH_HOSTS = __AUTH_HOSTS__;
+  var AUTH_PATHS = __AUTH_PATHS__;
   var openInNewTab = function (raw) {
     try {
       var href = new URL(String(raw || ""), location.href).href;
@@ -58,6 +66,42 @@ const NEW_TAB_BRIDGE_SCRIPT: &str = r#"
       }
     } catch (e) {}
   };
+  var hostMatches = function (host, entry) {
+    return host === entry || host.slice(-(entry.length + 1)) === "." + entry;
+  };
+  // 登录弹窗与普通「在新标签打开」在这里分开：只有登录域名/授权路径（以及 about:blank）
+  // 才交给宿主开真实窗口，其余一律走应用内标签，保持原有体验。
+  var needsPopup = function (raw) {
+    try {
+      var url = new URL(String(raw || ""), location.href);
+      if (url.protocol === "about:") return true;
+      if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+      var host = url.hostname.toLowerCase();
+      for (var i = 0; i < AUTH_HOSTS.length; i++) {
+        if (hostMatches(host, AUTH_HOSTS[i])) return true;
+      }
+      var path = url.pathname.toLowerCase();
+      for (var key in AUTH_PATHS) {
+        if (!hostMatches(host, key)) continue;
+        var prefixes = AUTH_PATHS[key];
+        for (var j = 0; j < prefixes.length; j++) {
+          if (path.indexOf(prefixes[j]) === 0) return true;
+        }
+      }
+    } catch (e) {}
+    return false;
+  };
+  var nativeOpen = window.open;
+  var openWindow = function (url, name, features) {
+    // 空地址（window.open() → about:blank）必须给调用方一个可写的真实窗口。
+    if (!url) return nativeOpen.call(window, url, name, features);
+    if (needsPopup(url)) return nativeOpen.call(window, url, name, features);
+    openInNewTab(url);
+    return null;
+  };
+  try {
+    window.open = openWindow;
+  } catch (e) {}
   document.addEventListener(
     "click",
     function (event) {
@@ -72,15 +116,26 @@ const NEW_TAB_BRIDGE_SCRIPT: &str = r#"
       if (!/^https?:\/\//i.test(href)) return;
       event.preventDefault();
       event.stopPropagation();
-      openInNewTab(href);
+      openWindow(href);
     },
     true
   );
 })();
 "#;
 
+/// 渲染初始化脚本：登录域名/授权路径规则由 [`super::popups::js_rules`] 注入，
+/// 与 Rust 侧 `classify_new_window` 共用同一份常量。
+fn new_tab_bridge_script() -> String {
+    let (hosts, paths) = super::popups::js_rules();
+    NEW_TAB_BRIDGE_TEMPLATE
+        .replace("__AUTH_HOSTS__", &hosts)
+        .replace("__AUTH_PATHS__", &paths)
+}
+
 const MAX_TITLE_CHARS: usize = 300;
 const TAB_ID_MAX_CHARS: usize = 40;
+/// favicon 流读取上限：正常站点图标（PNG，16–256px）远小于此值。
+const MAX_FAVICON_BYTES: usize = 256 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -129,6 +184,18 @@ pub struct TabUpdatedPayload {
     pub can_go_back: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub can_go_forward: Option<bool>,
+    /// 跳过的语义：外层 `None` = 本事件不带图标；`Some(None)` = 清空（新页面没有图标）；
+    /// `Some(Some(dataUrl))` = 站点图标（PNG data URL）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub favicon: Option<Option<String>>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageBlankPayload {
+    pub tab_id: String,
+    pub url: String,
+    pub blank: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -138,11 +205,25 @@ pub struct NewTabRequestedPayload {
     pub source_tab_id: String,
 }
 
+/// 浏览器快捷键事件载荷：`action` 为 kebab-case 动作名；`index` 仅 `select-tab` 携带（0 起始）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShortcutRequestedPayload {
+    pub action: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index: Option<usize>,
+    pub tab_id: String,
+}
+
 #[derive(Debug, Clone)]
 struct TabMeta {
     url: String,
     title: String,
     loading: bool,
+    /// 当前页面站点图标（PNG data URL）；空白/无图标为 None。
+    favicon: Option<String>,
+    /// 延迟挂起代次：隐藏时登记新值，到点后仍一致且标签未重新显示才真正挂起；0 表示无待执行挂起。
+    suspend_token: u64,
 }
 
 #[derive(Default)]
@@ -150,6 +231,9 @@ struct BrowserInner {
     tabs: HashMap<String, TabMeta>,
     downloads: Vec<DownloadRecord>,
     next_download_id: u64,
+    /// 当前已显示的活动标签；延迟挂起到点时据此放弃给已切回/已显示的标签挂起。
+    visible_tab: Option<String>,
+    next_suspend_token: u64,
 }
 
 /// 内嵌浏览器的进程内状态（由 Tauri `manage` 托管，命令与 WebView 回调共享）。
@@ -180,6 +264,13 @@ impl BrowserState {
         inner
             .tabs
             .retain(|tab_id, _| app.get_webview(&tab_label(tab_id)).is_some());
+        let visible_missing = inner
+            .visible_tab
+            .as_ref()
+            .is_some_and(|tab_id| !inner.tabs.contains_key(tab_id));
+        if visible_missing {
+            inner.visible_tab = None;
+        }
     }
 
     pub fn has_tab(&self, tab_id: &str) -> bool {
@@ -197,12 +288,61 @@ impl BrowserState {
                 url: url.to_string(),
                 title: String::new(),
                 loading: true,
+                favicon: None,
+                suspend_token: 0,
             },
         );
     }
 
     fn remove_tab(&self, tab_id: &str) {
-        self.lock().tabs.remove(tab_id);
+        let mut inner = self.lock();
+        inner.tabs.remove(tab_id);
+        if inner.visible_tab.as_deref() == Some(tab_id) {
+            inner.visible_tab = None;
+        }
+    }
+
+    /// 标记标签重新可见：更新当前可见标签并取消它尚未到点的延迟挂起。
+    fn mark_visible(&self, tab_id: &str) {
+        let mut inner = self.lock();
+        if let Some(meta) = inner.tabs.get_mut(tab_id) {
+            meta.suspend_token = 0;
+        }
+        inner.visible_tab = Some(tab_id.to_string());
+    }
+
+    /// 全部子 WebView 被隐藏（并允许挂起）后，清除当前可见标签。
+    fn clear_visible(&self) {
+        self.lock().visible_tab = None;
+    }
+
+    /// 为隐藏标签登记一次新的延迟挂起代次并返回 token；标签不存在或正可见时返回 None。
+    fn begin_deferred_suspend(&self, tab_id: &str) -> Option<u64> {
+        let mut inner = self.lock();
+        if inner.visible_tab.as_deref() == Some(tab_id) {
+            return None;
+        }
+        inner.next_suspend_token = inner.next_suspend_token.wrapping_add(1).max(1);
+        let token = inner.next_suspend_token;
+        let meta = inner.tabs.get_mut(tab_id)?;
+        meta.suspend_token = token;
+        Some(token)
+    }
+
+    /// 延迟挂起到点：token 未被刷新（未重新调度/未重新显示）且标签仍非当前可见时，消费 token 并放行挂起。
+    fn take_deferred_suspend(&self, tab_id: &str, token: u64) -> bool {
+        let mut inner = self.lock();
+        if inner.visible_tab.as_deref() == Some(tab_id) {
+            return false;
+        }
+        let Some(meta) = inner.tabs.get_mut(tab_id) else {
+            return false;
+        };
+        if meta.suspend_token != token {
+            return false;
+        }
+        meta.suspend_token = 0;
+        true
     }
 
     fn tab_ids(&self) -> Vec<String> {
@@ -225,6 +365,19 @@ impl BrowserState {
         if let Some(meta) = self.lock().tabs.get_mut(tab_id) {
             meta.loading = loading;
         }
+    }
+
+    fn set_favicon(&self, tab_id: &str, favicon: Option<String>) {
+        if let Some(meta) = self.lock().tabs.get_mut(tab_id) {
+            meta.favicon = favicon;
+        }
+    }
+
+    fn favicon_of(&self, tab_id: &str) -> Option<String> {
+        self.lock()
+            .tabs
+            .get(tab_id)
+            .and_then(|meta| meta.favicon.clone())
     }
 
     fn url_of(&self, tab_id: &str) -> String {
@@ -407,9 +560,106 @@ pub fn query_history_state(_webview: &Webview<Wry>) -> (bool, bool) {
     (false, false)
 }
 
+/// 执行空白探测脚本，返回文档是否无可见内容与当前文档 URL。
+#[cfg(windows)]
+fn inspect_page_blank(webview: &Webview<Wry>) -> Option<super::blank::BlankResult> {
+    use webview2_com::ExecuteScriptCompletedHandler;
+    use windows_core::{HSTRING, PCWSTR};
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    let scheduled = webview
+        .with_webview(move |platform| {
+            let controller = platform.controller();
+            let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
+                return;
+            };
+            let script = HSTRING::from(super::blank::BLANK_PROBE_SCRIPT);
+            let script_ptr = PCWSTR::from_raw(script.as_ptr());
+            let handler = ExecuteScriptCompletedHandler::create(Box::new(move |result, json| {
+                let _ = tx.send(match result {
+                    Ok(()) => Some(json),
+                    Err(_) => None,
+                });
+                Ok(())
+            }));
+            let _ = unsafe { core.ExecuteScript(script_ptr, &handler) };
+        })
+        .is_ok();
+    if !scheduled {
+        return None;
+    }
+    let raw = rx.recv_timeout(Duration::from_millis(1200)).ok()??;
+    super::blank::parse_blank_result(&raw)
+}
+
+#[cfg(not(windows))]
+fn inspect_page_blank(_webview: &Webview<Wry>) -> Option<super::blank::BlankResult> {
+    None
+}
+
+/// 页面加载完成后延迟探测空白页：首次空白推送 `blank:true`，第二轮若页面已渲染出内容
+/// 则推送 `blank:false` 清除提示。期间文档已跳转/重载（href 变化）或标签已关闭则放弃。
+fn schedule_blank_check(app: AppHandle, tab_id: String, url: String) {
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        let mut last: Option<bool> = None;
+        for delay_ms in super::blank::BLANK_CHECK_DELAYS_MS {
+            std::thread::sleep(Duration::from_millis(delay_ms));
+            let Some(webview) = app.get_webview(&tab_label(&tab_id)) else {
+                return;
+            };
+            let Some(result) = inspect_page_blank(&webview) else {
+                continue;
+            };
+            if result.href != url {
+                return;
+            }
+            if last == Some(result.blank) {
+                continue;
+            }
+            // 首轮非空白无需通知前端（前端默认就是非空白），直接结束
+            if !result.blank && last.is_none() {
+                return;
+            }
+            last = Some(result.blank);
+            let _ = app.emit_to(
+                WORKBENCH_WINDOW_LABEL,
+                EVENT_PAGE_BLANK,
+                PageBlankPayload {
+                    tab_id: tab_id.clone(),
+                    url: url.clone(),
+                    blank: result.blank,
+                },
+            );
+            if !result.blank {
+                return;
+            }
+        }
+    });
+}
+
+#[cfg(windows)]
+const VK_SHIFT: i32 = 0x10;
+#[cfg(windows)]
+const VK_CONTROL: i32 = 0x11;
+#[cfg(windows)]
+const VK_MENU: i32 = 0x12;
+
+/// 读取当前线程键盘消息队列中的修饰键状态（WebView2 `AcceleratorKeyPressed` 在 UI 线程回调）。
+/// 只声明 `GetKeyState` 这一个 user32 导入，不为此扩 `windows` crate feature。
+#[cfg(windows)]
+fn key_is_down(virtual_key: i32) -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetKeyState(virtual_key: i32) -> i16;
+    }
+    // SAFETY: GetKeyState 无指针参数，可在任意线程查询当前线程的键状态。
+    unsafe { GetKeyState(virtual_key) < 0 }
+}
+
 /// 给子 WebView 挂载 WebView2 原生事件：
 /// - `NavigationStarting`：拦截 `taskdock-newtab://open/?url=`（初始化脚本把 `target=_blank` /
 ///   `window.open` / Ctrl+点击转成该协议导航），改发 `browser://new-tab-requested` 在应用内新建标签；
+/// - `AcceleratorKeyPressed`：子 WebView 持焦点时截获浏览器保留快捷键，转发 `browser://shortcut-requested`；
 /// - `DownloadStarting` / 下载状态变化：接管落盘路径（系统「下载」目录 + 去重），维护下载记录并通知前端。
 ///
 /// 说明：不依赖 wry 的 `on_download` 回调（子 WebView 上实测未触发）；新窗口请求走
@@ -424,12 +674,13 @@ fn attach_webview_hooks(
     tab_id: String,
 ) {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2_4, COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED,
-        COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS,
+        ICoreWebView2_15, ICoreWebView2_4, COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED,
+        COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS, COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
+        COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
     };
     use webview2_com::{
-        take_pwstr, DownloadStartingEventHandler, NavigationStartingEventHandler,
-        StateChangedEventHandler,
+        take_pwstr, AcceleratorKeyPressedEventHandler, DownloadStartingEventHandler,
+        FaviconChangedEventHandler, NavigationStartingEventHandler, StateChangedEventHandler,
     };
     use windows_core::{Interface, HSTRING, PWSTR};
 
@@ -438,6 +689,55 @@ fn attach_webview_hooks(
         let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
             return;
         };
+
+        // 浏览器保留快捷键：子 WebView 持焦点时由宿主截获（映射见 shortcuts::map_shortcut），
+        // 命中则 SetHandled(true) 屏蔽页面/WebView2 默认处理并转发给宿主页面；未命中不拦截。
+        let app_shortcut = app.clone();
+        let tab_shortcut = tab_id.clone();
+        let accelerator_handler = AcceleratorKeyPressedEventHandler::create(Box::new(
+            move |_sender, args| {
+                let Some(args) = args else {
+                    return Ok(());
+                };
+                let mut kind = COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN;
+                if unsafe { args.KeyEventKind(&mut kind) }.is_err() {
+                    return Ok(());
+                }
+                // 只处理按下；Alt 组合可能以 SYSTEM_KEY_DOWN 投递。
+                if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
+                    && kind != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN
+                {
+                    return Ok(());
+                }
+                let mut virtual_key = 0u32;
+                if unsafe { args.VirtualKey(&mut virtual_key) }.is_err() {
+                    return Ok(());
+                }
+                let Some(action) = super::shortcuts::map_shortcut(
+                    virtual_key,
+                    key_is_down(VK_CONTROL),
+                    key_is_down(VK_SHIFT),
+                    key_is_down(VK_MENU),
+                ) else {
+                    return Ok(());
+                };
+                let _ = unsafe { args.SetHandled(true) };
+                let payload = ShortcutRequestedPayload {
+                    action: action.as_str(),
+                    index: action.index(),
+                    tab_id: tab_shortcut.clone(),
+                };
+                let _ = app_shortcut.emit_to(
+                    WORKBENCH_WINDOW_LABEL,
+                    EVENT_SHORTCUT_REQUESTED,
+                    payload,
+                );
+                Ok(())
+            },
+        ));
+        let mut accelerator_token = 0i64;
+        let _ =
+            unsafe { controller.add_AcceleratorKeyPressed(&accelerator_handler, &mut accelerator_token) };
 
         // 页面内新标签意图：拦截自定义协议导航并通知前端。
         let app_navigation = app.clone();
@@ -480,6 +780,22 @@ fn attach_webview_hooks(
         ));
         let mut nav_token = 0i64;
         let _ = unsafe { core.add_NavigationStarting(&navigation_handler, &mut nav_token) };
+
+        // 标签图标：WebView2 自己解析页面 favicon（走子 WebView 的会话与代理，登录后的站点也能取到），
+        // 图标 URL 变化（含新页面没有图标）时读取 PNG 交给标签栏。
+        if let Ok(webview15) = core.cast::<ICoreWebView2_15>() {
+            let app_favicon = app.clone();
+            let state_favicon = state.clone();
+            let tab_favicon = tab_id.clone();
+            let favicon_handler = FaviconChangedEventHandler::create(Box::new(move |sender, _args| {
+                if let Some(sender) = sender {
+                    capture_favicon(&sender, &app_favicon, &state_favicon, &tab_favicon);
+                }
+                Ok(())
+            }));
+            let mut favicon_token = 0i64;
+            let _ = unsafe { webview15.add_FaviconChanged(&favicon_handler, &mut favicon_token) };
+        }
 
         let Ok(webview4) = core.cast::<ICoreWebView2_4>() else {
             return;
@@ -550,7 +866,7 @@ fn attach_webview_hooks(
                                 return Ok(());
                             };
                             let mut raw_state = COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS;
-                            if unsafe { operation.State(&mut raw_state) }.is_err() {
+                            if operation.State(&mut raw_state).is_err() {
                                 return Ok(());
                             }
                             if raw_state == COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS {
@@ -559,7 +875,7 @@ fn attach_webview_hooks(
                             let success = raw_state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED;
                             let final_path = if success {
                                 let mut path_ptr = PWSTR::null();
-                                if unsafe { operation.ResultFilePath(&mut path_ptr) }.is_ok() {
+                                if operation.ResultFilePath(&mut path_ptr).is_ok() {
                                     Some(PathBuf::from(take_pwstr(path_ptr)))
                                 } else {
                                     None
@@ -595,6 +911,99 @@ fn attach_webview_hooks(
     _state: Arc<BrowserState>,
     _tab_id: String,
 ) {
+}
+
+/// 响应 `FaviconChanged`：读当前图标 URI；页面没有图标则清空标签图标，否则异步取 PNG
+/// （WebView2 `ICoreWebView2_15::GetFavicon`）。
+#[cfg(windows)]
+fn capture_favicon(
+    sender: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+    app: &AppHandle,
+    state: &Arc<BrowserState>,
+    tab_id: &str,
+) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_15, COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
+    };
+    use webview2_com::{take_pwstr, GetFaviconCompletedHandler};
+    use windows_core::{Interface, PWSTR};
+
+    let Ok(webview) = sender.cast::<ICoreWebView2_15>() else {
+        return;
+    };
+    let mut uri_ptr = PWSTR::null();
+    let has_icon =
+        unsafe { webview.FaviconUri(&mut uri_ptr) }.is_ok() && !take_pwstr(uri_ptr).trim().is_empty();
+    if !has_icon {
+        publish_favicon(app, state, tab_id, None);
+        return;
+    }
+    let app_done = app.clone();
+    let state_done = state.clone();
+    let tab_done = tab_id.to_string();
+    let handler = GetFaviconCompletedHandler::create(Box::new(move |result, stream| {
+        let data_url = match (result, stream) {
+            (Ok(()), Some(stream)) => favicon_png_data_url(&stream),
+            _ => None,
+        };
+        publish_favicon(&app_done, &state_done, &tab_done, data_url);
+        Ok(())
+    }));
+    let _ = unsafe { webview.GetFavicon(COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG, &handler) };
+}
+
+/// 从 `GetFavicon` 返回的图标流生成 PNG data URL；空流或超过上限返回 None。
+#[cfg(windows)]
+fn favicon_png_data_url(stream: &windows::Win32::System::Com::IStream) -> Option<String> {
+    use base64::Engine as _;
+
+    let mut data: Vec<u8> = Vec::new();
+    let mut buf = vec![0u8; 16 * 1024];
+    loop {
+        let mut read: u32 = 0;
+        let hr = unsafe {
+            stream.Read(
+                buf.as_mut_ptr() as *mut core::ffi::c_void,
+                buf.len() as u32,
+                Some(&mut read),
+            )
+        };
+        if hr.is_err() || read == 0 {
+            break;
+        }
+        data.extend_from_slice(&buf[..read as usize]);
+        if data.len() > MAX_FAVICON_BYTES {
+            return None;
+        }
+    }
+    if data.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(&data)
+    ))
+}
+
+/// 图标变化时更新内存状态并推送前端；与上次相同则不重复推送。
+#[cfg(windows)]
+fn publish_favicon(app: &AppHandle, state: &BrowserState, tab_id: &str, data_url: Option<String>) {
+    if state.favicon_of(tab_id) == data_url {
+        return;
+    }
+    state.set_favicon(tab_id, data_url.clone());
+    emit_payload(
+        app,
+        TabUpdatedPayload {
+            tab_id: tab_id.to_string(),
+            url: None,
+            title: None,
+            loading: None,
+            can_go_back: None,
+            can_go_forward: None,
+            favicon: Some(data_url),
+        },
+    );
 }
 
 #[cfg(not(windows))]
@@ -662,6 +1071,83 @@ pub fn set_zoom(app: &AppHandle, tab_id: &str, factor: f64) -> AppResult<f64> {
     }
 }
 
+/// 隐藏后的标签尝试挂起（WebView2 `ICoreWebView2_3::TrySuspend`）：暂停页面脚本定时器与动画，
+/// 让系统可以回收渲染进程内存（类似 Edge 的标签休眠）。
+///
+/// 前置条件：子 WebView 已隐藏（`IsVisible == false`）；WebView2 判定当前不适合休眠时
+/// （页面正在播放音频、有活动下载、被 DevTools 检查等）会以 `isSuccessful = false` 结束，
+/// 保持原样即可，不影响浏览。调用方保证先 `hide()` 再调用本函数。
+#[cfg(windows)]
+fn suspend_webview(webview: &Webview<Wry>) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_3;
+    use webview2_com::TrySuspendCompletedHandler;
+    use windows_core::Interface;
+
+    let _ = webview.with_webview(move |platform| {
+        let controller = platform.controller();
+        let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
+            return;
+        };
+        let Ok(webview3) = core.cast::<ICoreWebView2_3>() else {
+            return;
+        };
+        let handler =
+            TrySuspendCompletedHandler::create(Box::new(move |_result, _suspended| Ok(())));
+        let _ = unsafe { webview3.TrySuspend(&handler) };
+    });
+}
+
+#[cfg(not(windows))]
+fn suspend_webview(_webview: &Webview<Wry>) {}
+
+/// 在重新显示被挂起的标签前恢复运行（WebView2 `ICoreWebView2_3::Resume`）。
+/// WebView2 在 WebView 重新可见时也会自动恢复，这里显式调用让恢复先于显示发生。
+#[cfg(windows)]
+fn resume_webview(webview: &Webview<Wry>) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_3;
+    use windows_core::{Interface, BOOL};
+
+    let _ = webview.with_webview(move |platform| {
+        let controller = platform.controller();
+        let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
+            return;
+        };
+        let Ok(webview3) = core.cast::<ICoreWebView2_3>() else {
+            return;
+        };
+        let mut suspended = BOOL(0);
+        if unsafe { webview3.IsSuspended(&mut suspended) }.is_ok() && suspended.as_bool() {
+            let _ = unsafe { webview3.Resume() };
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn resume_webview(_webview: &Webview<Wry>) {}
+
+/// 隐藏标签挂起前的去抖窗口：窗口期内切回/重新显示则放弃挂起，避免快速切换标签时反复冻结、裁剪与换页。
+const SUSPEND_DEBOUNCE: Duration = Duration::from_millis(1200);
+
+/// 延迟挂起隐藏标签：登记新代次后等 `SUSPEND_DEBOUNCE`，到点仍未被重新显示/重新调度才调用 `TrySuspend`。
+fn schedule_suspend(app: &AppHandle, state: &Arc<BrowserState>, tab_id: &str) {
+    let Some(token) = state.begin_deferred_suspend(tab_id) else {
+        return;
+    };
+    let app = app.clone();
+    let state = state.clone();
+    let tab_id = tab_id.to_string();
+    let label = tab_label(&tab_id);
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(SUSPEND_DEBOUNCE).await;
+        if !state.take_deferred_suspend(&tab_id, token) {
+            return;
+        }
+        if let Some(webview) = app.get_webview(&label) {
+            suspend_webview(&webview);
+        }
+    });
+}
+
 /// 新建一个标签对应的子 WebView（必须从 async 命令调用，避免在主线程阻塞等待）。
 pub async fn create_tab(
     app: AppHandle,
@@ -698,16 +1184,13 @@ pub async fn create_tab(
     let app_load = app.clone();
     let tab_load = tab_id.clone();
 
-    let app_new_window = app.clone();
-    let tab_new_window = tab_id.clone();
-
     let builder: WebviewBuilder<Wry> = WebviewBuilder::new(
         label.clone(),
         WebviewUrl::External(parsed),
     )
     .devtools(true)
     .focused(false)
-    .initialization_script(NEW_TAB_BRIDGE_SCRIPT)
+    .initialization_script(new_tab_bridge_script())
     .on_navigation(|target| {
         target.scheme() == NEW_TAB_SCHEME || is_allowed_navigation(target.as_str())
     })
@@ -721,14 +1204,7 @@ pub async fn create_tab(
             // 还给 opener 脚本，登录弹窗才能拿到 window.opener 回传凭据。
             return NewWindowResponse::Allow;
         }
-        let _ = app_new_window.emit_to(
-            WORKBENCH_WINDOW_LABEL,
-            EVENT_NEW_TAB_REQUESTED,
-            NewTabRequestedPayload {
-                url: target.to_string(),
-                source_tab_id: tab_new_window.clone(),
-            },
-        );
+        // 普通页面：拒绝真实窗口，由初始化脚本的 window.open 兜底转应用内新标签。
         NewWindowResponse::Deny
     })
     .on_document_title_changed(move |_webview, title| {
@@ -750,6 +1226,7 @@ pub async fn create_tab(
                 loading: None,
                 can_go_back: None,
                 can_go_forward: None,
+                favicon: None,
             },
         );
         let _ = tauri::async_runtime::spawn_blocking(move || {
@@ -771,6 +1248,7 @@ pub async fn create_tab(
                         loading: Some(true),
                         can_go_back: None,
                         can_go_forward: None,
+                        favicon: None,
                     },
                 );
             }
@@ -786,6 +1264,7 @@ pub async fn create_tab(
                         loading: Some(false),
                         can_go_back: None,
                         can_go_forward: None,
+                        favicon: None,
                     },
                 );
                 // 回调运行在主线程：把历史状态查询与使用计数放到阻塞线程池；
@@ -794,6 +1273,7 @@ pub async fn create_tab(
                 let tab_for_task = tab_load.clone();
                 let title_for_history = state_load.title_of(&tab_load);
                 let url_for_history = url_now.clone();
+                schedule_blank_check(app_load.clone(), tab_load.clone(), url_now);
                 let _ = tauri::async_runtime::spawn_blocking(move || {
                     bump_use_for_url(&app_for_task, &url_for_history);
                     record_history_for_url(&app_for_task, &url_for_history, &title_for_history);
@@ -810,6 +1290,7 @@ pub async fn create_tab(
                             loading: None,
                             can_go_back: Some(can_back),
                             can_go_forward: Some(can_forward),
+                            favicon: None,
                         },
                     );
                 });
@@ -824,20 +1305,23 @@ pub async fn create_tab(
     )?;
     // 新窗口转标签、下载接管通过 WebView2 原生事件挂载（见 attach_webview_hooks）。
     attach_webview_hooks(&webview, app.clone(), state.clone(), tab_id.clone());
+    state.insert_tab(&tab_id, &url);
     if active {
-        // 新建即为活动标签：先隐藏其余标签的子 WebView，避免旧页盖在新页上。
+        // 新建即为活动标签：先隐藏其余标签的子 WebView，避免旧页盖在新页上；延迟去抖后挂起释放后台内存。
         for other in state.tab_ids() {
             if other == tab_id {
                 continue;
             }
             if let Some(existing) = app.get_webview(&tab_label(&other)) {
                 let _ = existing.hide();
+                schedule_suspend(&app, &state, &other);
             }
         }
+        state.mark_visible(&tab_id);
     } else {
         let _ = webview.hide();
+        schedule_suspend(&app, &state, &tab_id);
     }
-    state.insert_tab(&tab_id, &url);
     Ok(TabInfo {
         tab_id,
         url,
@@ -866,23 +1350,26 @@ pub fn set_bounds(app: &AppHandle, tab_id: &str, bounds: Bounds) -> AppResult<()
     Ok(())
 }
 
-/// 激活标签：隐藏其余标签的子 WebView，显示并定位目标标签（空白标签只隐藏其余）。
+/// 激活标签：隐藏其余标签并登记延迟去抖挂起，恢复并显示目标标签（空白标签只隐藏其余）。
 pub fn activate_tab(
     app: &AppHandle,
-    state: &BrowserState,
+    state: &Arc<BrowserState>,
     tab_id: &str,
     bounds: Bounds,
 ) -> AppResult<()> {
+    state.mark_visible(tab_id);
     for other in state.tab_ids() {
         if other == tab_id {
             continue;
         }
         if let Some(webview) = app.get_webview(&tab_label(&other)) {
             let _ = webview.hide();
+            schedule_suspend(app, state, &other);
         }
     }
     if let Some(webview) = app.get_webview(&tab_label(tab_id)) {
         let b = bounds.sanitized();
+        resume_webview(&webview);
         let _ = webview.set_position(LogicalPosition::new(b.x, b.y));
         let _ = webview.set_size(LogicalSize::new(b.width, b.height));
         let _ = webview.show();
@@ -890,10 +1377,19 @@ pub fn activate_tab(
     Ok(())
 }
 
-pub fn hide_all(app: &AppHandle, state: &BrowserState) {
-    for tab_id in state.tab_ids() {
-        if let Some(webview) = app.get_webview(&tab_label(&tab_id)) {
+/// 隐藏全部子 WebView。`suspend` 为真时（离开浏览器模块、窗口不可见、回到空白起始页）清空可见标记，
+/// 并为全部标签登记延迟去抖挂起（连活动标签一并挂起）；仅被全局弹层临时遮挡时为假，只隐藏、不改变挂起计划。
+pub fn hide_all(app: &AppHandle, state: &Arc<BrowserState>, suspend: bool) {
+    let tab_ids = state.tab_ids();
+    for tab_id in &tab_ids {
+        if let Some(webview) = app.get_webview(&tab_label(tab_id)) {
             let _ = webview.hide();
+        }
+    }
+    if suspend {
+        state.clear_visible();
+        for tab_id in &tab_ids {
+            schedule_suspend(app, state, tab_id);
         }
     }
 }
@@ -981,5 +1477,41 @@ mod tests {
         assert_eq!(s.y, 0.0);
         assert_eq!(s.width, 1.0);
         assert_eq!(s.height, 1.0);
+    }
+
+    #[test]
+    fn deferred_suspend_token_cancels_on_show_and_reschedule() {
+        let state = BrowserState::new();
+        state.insert_tab("t1", "https://example.com/");
+        state.insert_tab("t2", "https://example.com/");
+        state.mark_visible("t2");
+
+        // 隐藏的 t1 登记一次挂起，到点可消费（只放行一次）
+        let token1 = state.begin_deferred_suspend("t1").expect("隐藏标签应可登记挂起");
+        assert!(state.take_deferred_suspend("t1", token1));
+        assert!(!state.take_deferred_suspend("t1", token1));
+
+        // 窗口期内重新显示（切回）→ 旧 token 作废
+        let token2 = state.begin_deferred_suspend("t1").expect("t1 仍隐藏可再次登记");
+        state.mark_visible("t1");
+        assert!(!state.take_deferred_suspend("t1", token2));
+
+        // 重新调度（例如反复重新激活其它标签）→ 旧 token 作废，新 token 生效
+        state.mark_visible("t2");
+        let token3 = state.begin_deferred_suspend("t1").unwrap();
+        let token4 = state.begin_deferred_suspend("t1").unwrap();
+        assert_ne!(token3, token4);
+        assert!(!state.take_deferred_suspend("t1", token3));
+        assert!(state.take_deferred_suspend("t1", token4));
+
+        // 当前可见标签不登记挂起；全部隐藏（clear_visible）后恢复可登记
+        assert!(state.begin_deferred_suspend("t2").is_none());
+        state.clear_visible();
+        assert!(state.begin_deferred_suspend("t2").is_some());
+
+        // 关闭标签后 token 失效
+        let token5 = state.begin_deferred_suspend("t1").unwrap();
+        state.remove_tab("t1");
+        assert!(!state.take_deferred_suspend("t1", token5));
     }
 }

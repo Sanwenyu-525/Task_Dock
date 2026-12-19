@@ -4,11 +4,13 @@
 //! 在 `workspace` 大窗口内渲染真实网页，不改变现有网址的存储与外部打开方式。
 //! 约束与验收见 `docs/features/embedded-browser/README.md` 与 ADR-0046。
 
+pub mod blank;
 pub mod downloads;
 pub mod history;
 pub mod manager;
 pub mod popups;
 pub mod session;
+pub mod shortcuts;
 pub mod url;
 
 use std::path::PathBuf;
@@ -59,7 +61,7 @@ pub fn browser_activate_tab(
     tab_id: String,
     bounds: manager::Bounds,
 ) -> AppResult<()> {
-    manager::activate_tab(&app, state.inner().as_ref(), &tab_id, bounds)
+    manager::activate_tab(&app, state.inner(), &tab_id, bounds)
 }
 
 #[tauri::command]
@@ -97,6 +99,17 @@ pub fn browser_focus(app: AppHandle, tab_id: String) -> AppResult<()> {
     manager::focus(&app, &tab_id)
 }
 
+/// 把键盘焦点交还给工作台主 WebView（子 WebView 聚焦时按 Ctrl+L / Alt+D 切回地址栏用）。
+#[tauri::command]
+pub fn browser_focus_host(app: AppHandle) -> AppResult<()> {
+    use tauri::Manager;
+    let webview = app
+        .get_webview(manager::WORKBENCH_WINDOW_LABEL)
+        .ok_or_else(|| AppError::NotFound("工作台窗口不存在".into()))?;
+    webview.set_focus()?;
+    Ok(())
+}
+
 #[tauri::command]
 pub fn browser_set_bounds(
     app: AppHandle,
@@ -106,9 +119,15 @@ pub fn browser_set_bounds(
     manager::set_bounds(&app, &tab_id, bounds)
 }
 
+/// 隐藏全部子 WebView；`suspend` 为真时同时尝试挂起（离开模块/窗口不可见/回到空白起始页），
+/// 仅弹层遮挡时传 false（只隐藏，避免菜单开关触发挂起-恢复抖动）。
 #[tauri::command]
-pub fn browser_hide_all(app: AppHandle, state: State<'_, Arc<BrowserState>>) -> AppResult<()> {
-    manager::hide_all(&app, state.inner().as_ref());
+pub fn browser_hide_all(
+    app: AppHandle,
+    state: State<'_, Arc<BrowserState>>,
+    suspend: Option<bool>,
+) -> AppResult<()> {
+    manager::hide_all(&app, state.inner(), suspend.unwrap_or(false));
     Ok(())
 }
 

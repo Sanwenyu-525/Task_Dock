@@ -213,6 +213,34 @@ export interface WebsiteFaviconData {
 export const navWebsiteFavicon = (url: string, force = false) =>
   invoke<WebsiteFaviconData>("nav_website_favicon", { url, force });
 
+// ── 浏览器书签导入（Chrome / Edge 本地 Bookmarks 文件）──
+export interface BookmarkSource {
+  /** `chrome` / `edge` */
+  browser: string;
+  /** 展示名：Chrome / Edge */
+  label: string;
+  /** 配置目录名：Default / Profile 1 … */
+  profile: string;
+  path: string;
+}
+
+export interface BookmarkImportReport {
+  total: number;
+  imported: number;
+  created: number;
+  existing: number;
+  groupsCreated: number;
+  skippedInvalid: number;
+  truncated: boolean;
+}
+
+/** 列出本机存在的书签来源（不含解析计数，打开菜单时才查）。 */
+export const navBookmarkSources = () => invoke<BookmarkSource[]>("nav_bookmark_sources");
+
+/** 从指定书签文件导入网址；`createGroups` 为真时把第一层书签文件夹建成浏览器分区。 */
+export const navImportBookmarks = (path: string, createGroups = true) =>
+  invoke<BookmarkImportReport>("nav_import_bookmarks", { path, createGroups });
+
 /** 某应用目标的候选窗口（后端按进程身份过滤，含微信/QQ 等多进程宿主的子窗口） */
 export const navListTargetWindows = (targetId: string) =>
   invoke<WindowInfo[]>("nav_list_target_windows", { targetId });

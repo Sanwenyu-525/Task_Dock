@@ -4,7 +4,7 @@
 //! 浏览器页面组件测试：空白起始页、地址栏导航、边界同步、事件更新、下载侧栏与弹层隐藏。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const captured = vi.hoisted(() => ({
   handlers: null as null | {
@@ -12,6 +12,8 @@ const captured = vi.hoisted(() => ({
     onNewTabRequested: (payload: Record<string, unknown>) => void;
     onDownloadsChanged: (records: unknown[]) => void;
     onHistoryChanged: (entries: unknown[]) => void;
+    onPageBlank: (payload: Record<string, unknown>) => void;
+    onShortcutRequested: (payload: Record<string, unknown>) => void;
   },
 }));
 
@@ -37,6 +39,7 @@ vi.mock("../../lib/browser", () => ({
   browserReload: vi.fn(async () => undefined),
   browserStop: vi.fn(async () => undefined),
   browserFocus: vi.fn(async () => undefined),
+  browserFocusHost: vi.fn(async () => undefined),
   browserSetBounds: vi.fn(async () => undefined),
   browserHideAll: vi.fn(async () => undefined),
   browserListDownloads: vi.fn(async () => [
@@ -91,6 +94,19 @@ vi.mock("../../lib/navigation", async (importOriginal) => {
       mime: "image/png",
       source_url: `${url.replace(/\/+$/, "")}/favicon.ico`,
       fetched_at: new Date().toISOString(),
+      cached: false,
+    })),
+    navBookmarkSources: vi.fn(async () => [
+      { browser: "chrome", label: "Chrome", profile: "Default", path: "C:/Users/test/Chrome/Bookmarks" },
+    ]),
+    navImportBookmarks: vi.fn(async () => ({
+      total: 3,
+      imported: 3,
+      created: 2,
+      existing: 1,
+      groupsCreated: 1,
+      skippedInvalid: 0,
+      truncated: false,
     })),
   };
 });
@@ -111,6 +127,13 @@ beforeEach(() => {
   __resetBrowserStoreForTests();
   resetFaviconCacheForTests();
   resetOverlayStack();
+  vi.mocked(navBridge.navWebsiteFavicon).mockImplementation(async (url: string) => ({
+    data_url: "data:image/png;base64,FAVICON",
+    mime: "image/png",
+    source_url: `${url.replace(/\/+$/, "")}/favicon.ico`,
+    fetched_at: new Date().toISOString(),
+    cached: false,
+  }));
   HTMLElement.prototype.getBoundingClientRect = function fakeRect() {
     return {
       x: 40,
@@ -237,6 +260,11 @@ describe("BrowserPanel", () => {
     expect(fill).toBeTruthy();
     fireEvent.doubleClick(fill!);
     await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(3));
+    // 标签栏使用 roving tabindex：仅活动标签及它的关闭按钮进入 Tab 顺序
+    expect(screen.getAllByRole("tab").map((tab) => tab.tabIndex)).toEqual([-1, -1, 0]);
+    expect(
+      screen.getAllByRole("button", { name: /^关闭「/ }).map((btn) => btn.tabIndex),
+    ).toEqual([-1, -1, 0]);
   });
 
   it("全局弹层出现时隐藏原生子 WebView，关闭后重新同步", async () => {
@@ -249,12 +277,12 @@ describe("BrowserPanel", () => {
     act(() => {
       release = registerOverlay({ kind: "menu", onEscape: () => undefined });
     });
-    await waitFor(() => expect(bridge.browserHideAll).toHaveBeenCalled());
+    await waitFor(() => expect(bridge.browserHideAll).toHaveBeenCalledWith(false));
 
     vi.mocked(bridge.browserHideAll).mockClear();
     act(() => release?.());
-    // 恢复可见：空白起始页仍保持隐藏原生视图（再次调用 hideAll）
-    await waitFor(() => expect(bridge.browserHideAll).toHaveBeenCalled());
+    // 恢复可见：空白起始页仍保持隐藏原生视图（再次调用 hideAll，并请求挂起后台标签）
+    await waitFor(() => expect(bridge.browserHideAll).toHaveBeenCalledWith(true));
   });
 
   it("页面不可见（切到其他模块）时隐藏全部原生子 WebView", async () => {
@@ -266,7 +294,7 @@ describe("BrowserPanel", () => {
         <BrowserPanel />
       </WorkbenchPageActiveContext.Provider>,
     );
-    await waitFor(() => expect(bridge.browserHideAll).toHaveBeenCalled());
+    await waitFor(() => expect(bridge.browserHideAll).toHaveBeenCalledWith(true));
   });
 
   it("下载按钮打开侧栏并显示下载记录与状态", async () => {
@@ -356,6 +384,27 @@ describe("BrowserPanel", () => {
     expect(card.querySelector(".browser-bookmark-card-name")?.textContent).toBe("Example Site");
     expect(card.querySelector(".browser-bookmark-card-icon .website-favicon")).toBeTruthy();
     expect(menu.textContent).not.toContain("未分组");
+  });
+
+  it("书签菜单可导入 Chrome/Edge 本地书签并显示导入结果", async () => {
+    renderPanel();
+    await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+    fireEvent.click(screen.getByRole("button", { name: "书签" }));
+    const menu = await screen.findByRole("menu", { name: "书签与网址分组" });
+    expect(await within(menu).findByText("导入浏览器书签")).toBeTruthy();
+    const item = await within(menu).findByRole("menuitem", { name: "从 Chrome（Default）导入" });
+    fireEvent.click(item);
+    await waitFor(() =>
+      expect(navBridge.navImportBookmarks).toHaveBeenCalledWith(
+        "C:/Users/test/Chrome/Bookmarks",
+        true,
+      ),
+    );
+    // 导入结果直接显示在菜单里，并刷新网址库（书签/分组随即可见）
+    expect(
+      await within(menu).findByText("已导入 3 个网址（新增 2、已存在 1），新建 1 个分区"),
+    ).toBeTruthy();
+    await waitFor(() => expect(navBridge.navListTargets).toHaveBeenCalledTimes(2));
   });
 
   it("地址栏输入弹出建议，方向键+回车选择书签建议打开", async () => {
@@ -466,5 +515,211 @@ describe("BrowserPanel", () => {
     fireEvent.click(clearButton);
     await waitFor(() => expect(bridge.browserHistoryClear).toHaveBeenCalled());
     expect(await screen.findByText("暂无历史记录")).toBeTruthy();
+  });
+
+  it("标签栏：图标服务不可用时回退到后端推送的站点图标，收到 null 后回退占位图标", async () => {
+    vi.mocked(navBridge.navWebsiteFavicon).mockRejectedValueOnce(new Error("图标服务暂不可用"));
+    renderPanel();
+    const addressInput = await screen.findByLabelText("地址栏");
+    fireEvent.change(addressInput, { target: { value: "https://example.com" } });
+    fireEvent.submit(addressInput.closest("form")!);
+    await waitFor(() => expect(captured.handlers).not.toBeNull());
+    const tabId = useBrowserStore.getState().activeId!;
+    expect(document.querySelector(".browser-tab-favicon")).toBeNull();
+
+    const dataUrl = "data:image/png;base64,iVBORw0KGgo=";
+    act(() => {
+      captured.handlers!.onTabUpdated({ tabId, loading: false, favicon: dataUrl });
+    });
+    const icon = document.querySelector<HTMLImageElement>(".browser-tab-favicon");
+    expect(icon).not.toBeNull();
+    expect(icon!.getAttribute("src")).toBe(dataUrl);
+
+    act(() => {
+      captured.handlers!.onTabUpdated({ tabId, favicon: null });
+    });
+    expect(document.querySelector(".browser-tab-favicon")).toBeNull();
+  });
+
+  it("未点击的后台恢复标签也会主动加载站点图标，并优先于子 WebView 推送的图标", async () => {
+    vi.mocked(bridge.browserSessionLoad).mockResolvedValueOnce({
+      version: 1,
+      tabs: [
+        { url: "https://chatgpt.com/", title: "ChatGPT", zoom: 1 },
+        { url: "https://mail.qq.com/", title: "QQ邮箱", zoom: 1 },
+      ],
+      activeIndex: 0,
+      updatedAt: "",
+    });
+    vi.mocked(navBridge.navWebsiteFavicon).mockImplementation(async (url: string) => ({
+      data_url: url.includes("mail.qq.com")
+        ? "data:image/png;base64,QQICON"
+        : "data:image/png;base64,GPTICON",
+      mime: "image/png",
+      source_url: `${url.replace(/\/+$/, "")}/favicon.ico`,
+      fetched_at: new Date().toISOString(),
+      cached: false,
+    }));
+
+    renderPanel();
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
+    await waitFor(() => expect(captured.handlers).not.toBeNull());
+    const chatGptId = useBrowserStore.getState().activeId!;
+    // 活动标签创建子 WebView 时先处于加载态（显示 spinner），加载完成后图标才显示
+    act(() => {
+      captured.handlers!.onTabUpdated({ tabId: chatGptId, loading: false });
+    });
+    await waitFor(() => {
+      const icons = Array.from(
+        document.querySelectorAll<HTMLImageElement>(".browser-tab-favicon"),
+      );
+      expect(icons).toHaveLength(2);
+    });
+
+    const [chatGptTab, qqTab] = screen.getAllByRole("tab");
+    expect(chatGptTab!.querySelector(".browser-tab-favicon")?.getAttribute("src")).toBe(
+      "data:image/png;base64,GPTICON",
+    );
+    // 后台 QQ 邮箱标签未点击、未创建子 WebView，也已通过全局图标服务拿到图标
+    expect(qqTab!.querySelector(".browser-tab-favicon")?.getAttribute("src")).toBe(
+      "data:image/png;base64,QQICON",
+    );
+    expect(bridge.browserOpenTab).toHaveBeenCalledTimes(1);
+    expect(bridge.browserOpenTab).not.toHaveBeenCalledWith(
+      expect.objectContaining({ url: "https://mail.qq.com/" }),
+    );
+
+    // 子 WebView 推送的白色变体图标不能盖掉全局图标服务返回的可见栅格图标
+    act(() => {
+      captured.handlers!.onTabUpdated({
+        tabId: chatGptId,
+        loading: false,
+        favicon: "data:image/png;base64,WHITEICON",
+      });
+    });
+    await waitFor(() =>
+      expect(useBrowserStore.getState().tabs[0]!.favicon).toBe(
+        "data:image/png;base64,WHITEICON",
+      ),
+    );
+    expect(chatGptTab!.querySelector(".browser-tab-favicon")?.getAttribute("src")).toBe(
+      "data:image/png;base64,GPTICON",
+    );
+  });
+
+  it("页面加载完成但空白时显示提示条，可重新加载或关闭提示", async () => {
+    renderPanel();
+    const addressInput = await screen.findByLabelText("地址栏");
+    fireEvent.change(addressInput, { target: { value: "https://blank.example/" } });
+    fireEvent.submit(addressInput.closest("form")!);
+    await waitFor(() => expect(captured.handlers).not.toBeNull());
+    await waitFor(() => expect(useBrowserStore.getState().tabs[0]!.hasWebview).toBe(true));
+    const tabId = useBrowserStore.getState().activeId!;
+    // 先模拟页面加载完成，空白探测只在非加载态生效
+    act(() => {
+      captured.handlers!.onTabUpdated({ tabId, loading: false });
+    });
+    expect(screen.queryByRole("status")).toBeNull();
+
+    act(() => {
+      captured.handlers!.onPageBlank({
+        tabId,
+        url: "https://blank.example/",
+        blank: true,
+      });
+    });
+    const hint = await screen.findByRole("status");
+    expect(hint.textContent).toContain("页面已加载完成，但没有显示任何内容");
+
+    fireEvent.click(within(hint).getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(bridge.browserReload).toHaveBeenCalledWith(tabId));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    // 重新加载完成后再次探测为空白
+    act(() => {
+      captured.handlers!.onTabUpdated({ tabId, loading: false });
+      captured.handlers!.onPageBlank({
+        tabId,
+        url: "https://blank.example/",
+        blank: true,
+      });
+    });
+    const hintAgain = await screen.findByRole("status");
+    fireEvent.click(within(hintAgain).getByRole("button", { name: "关闭提示" }));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    expect(useBrowserStore.getState().tabs[0]!.blank).toBe(false);
+  });
+
+  it("快捷键：子 WebView 事件与宿主 keydown 共用分发（新建/切换/关闭/聚焦地址栏）", async () => {
+    renderPanel();
+    await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+    await waitFor(() => expect(captured.handlers).not.toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("地址栏")));
+    const first = useBrowserStore.getState().activeId!;
+
+    // 子 WebView 聚焦路径：browser://shortcut-requested 新建标签
+    act(() => {
+      captured.handlers!.onShortcutRequested({ action: "new-tab", tabId: first });
+    });
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
+    const second = useBrowserStore.getState().activeId!;
+    expect(second).not.toBe(first);
+
+    // 宿主 keydown 路径：Ctrl+1 切回第一个、Ctrl+Tab 下一个
+    fireEvent.keyDown(window, { key: "1", ctrlKey: true });
+    expect(useBrowserStore.getState().activeId).toBe(first);
+    fireEvent.keyDown(window, { key: "Tab", ctrlKey: true });
+    expect(useBrowserStore.getState().activeId).toBe(second);
+
+    // Ctrl+L：请求宿主聚焦并全选地址栏
+    const addressInput = screen.getByLabelText("地址栏");
+    act(() => {
+      (addressInput as HTMLInputElement).blur();
+    });
+    fireEvent.keyDown(window, { key: "l", ctrlKey: true });
+    await waitFor(() => expect(bridge.browserFocusHost).toHaveBeenCalled());
+    await waitFor(() => expect(document.activeElement).toBe(addressInput));
+
+    // Ctrl+W：关闭当前活动标签
+    vi.mocked(bridge.browserCloseTab).mockClear();
+    fireEvent.keyDown(window, { key: "w", ctrlKey: true });
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(1));
+    expect(bridge.browserCloseTab).toHaveBeenCalledWith(second);
+  });
+
+  it("快捷键：Esc 仅加载中停止；全局弹层打开时不抢键", async () => {
+    renderPanel();
+    await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+    await waitFor(() => expect(captured.handlers).not.toBeNull());
+    const addressInput = screen.getByLabelText("地址栏");
+    fireEvent.change(addressInput, { target: { value: "https://example.com" } });
+    fireEvent.submit(addressInput.closest("form")!);
+    await waitFor(() => expect(bridge.browserOpenTab).toHaveBeenCalled());
+    const tabId = useBrowserStore.getState().activeId!;
+    vi.mocked(bridge.browserStop).mockClear();
+
+    // 加载中 Esc → browserStop
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(bridge.browserStop).toHaveBeenCalledWith(tabId));
+
+    // 加载完成后 Esc 不再调用
+    act(() => {
+      captured.handlers!.onTabUpdated({ tabId, loading: false });
+    });
+    vi.mocked(bridge.browserStop).mockClear();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await Promise.resolve();
+    expect(bridge.browserStop).not.toHaveBeenCalled();
+
+    // 全局弹层打开时不响应浏览器快捷键
+    let release: (() => void) | null = null;
+    act(() => {
+      release = registerOverlay({ kind: "menu", onEscape: () => undefined });
+    });
+    await waitFor(() => expect(bridge.browserHideAll).toHaveBeenCalledWith(false));
+    const beforeTabs = useBrowserStore.getState().tabs.length;
+    fireEvent.keyDown(window, { key: "t", ctrlKey: true });
+    await Promise.resolve();
+    expect(useBrowserStore.getState().tabs.length).toBe(beforeTabs);
+    act(() => release?.());
   });
 });

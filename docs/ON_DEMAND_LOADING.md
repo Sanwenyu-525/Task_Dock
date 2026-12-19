@@ -140,6 +140,7 @@ unregistered → registered → loading → loaded → activating → active
 | `page:vault` | 安全保险箱 | heavy | keep | hover | 挂载时按需解锁，不预取密文 |
 | `page:agents` | Agent | heavy | keep | hover | 全局 `useAgentsStore` + 事件驱动 |
 | `page:apps` | 应用 | standard | keep | hover | 挂载时扫描/读取 |
+| `page:browser` | 浏览器（内嵌 WebView2） | heavy | keep | hover | 首次可见才读 `browser_session` 与网址库；子 WebView 在首次导航/恢复会话时创建（Rust `embedded_browser` 托管），离开模块或弹层覆盖时全部隐藏（离开模块/窗口不可见/空白起始页时 `browser_hide_all(suspend=true)` 连活动标签一并挂起，弹层遮挡只隐藏） |
 | `page:widgets` | 微件 | standard | keep | hover | 页面只配置；桌面窗口由 `WidgetDesktopBridge` 常驻管理 |
 | `page:actions` | 行动 | standard | keep | hover | 可见时聚合（`useFullViewVisible` 门控） |
 | `page:clipboard` | 剪贴板 | light | keep | hover | 页面/抽屉 active 时订阅，二者互斥 |

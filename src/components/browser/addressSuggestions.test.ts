@@ -14,7 +14,9 @@ function tab(id: string, url: string | null, title = ""): BrowserTab {
     canGoBack: false,
     canGoForward: false,
     hasWebview: false,
+    favicon: null,
     zoom: 1,
+    blank: false,
   };
 }
 

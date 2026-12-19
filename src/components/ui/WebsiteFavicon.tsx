@@ -32,25 +32,44 @@ export interface WebsiteFaviconProps {
   size?: number;
 }
 
-export default function WebsiteFavicon({ url, name, size = 28 }: WebsiteFaviconProps) {
-  const { t } = useLocale();
-  const origin = useMemo(() => faviconOrigin(url), [url]);
+/** 共享的站点图标订阅：供 `WebsiteFavicon` 与标签栏等需要真 favicon 的入口复用。 */
+export function useWebsiteFavicon(url: string | null) {
+  const fetchable = typeof url === "string" && /^https?:\/\//i.test(url);
+  const origin = useMemo(
+    () => (fetchable && url ? faviconOrigin(url) : ""),
+    [fetchable, url],
+  );
 
   const snapshot = useSyncExternalStore(
-    useCallback((listener: () => void) => subscribeFavicon(origin, listener), [origin]),
-    useCallback(() => faviconSnapshot(origin, url), [origin, url]),
+    useCallback(
+      (listener: () => void) =>
+        origin ? subscribeFavicon(origin, listener) : () => undefined,
+      [origin],
+    ),
+    useCallback(
+      () => (origin && url ? faviconSnapshot(origin, url) : SERVER_FAVICON_SNAPSHOT),
+      [origin, url],
+    ),
     useCallback(() => SERVER_FAVICON_SNAPSHOT, []),
   );
 
   useEffect(() => {
+    if (!origin || !url) return;
     void loadFavicon(origin, url).catch(() => undefined);
   }, [origin, url]);
 
   const onImgError = useCallback(() => {
-    if (snapshot.status === "ready") {
+    if (snapshot.status === "ready" && origin && url) {
       handleFaviconRenderError(origin, snapshot.entry.dataUrl, url);
     }
   }, [origin, snapshot, url]);
+
+  return { origin, snapshot, onImgError, fetchable };
+}
+
+export default function WebsiteFavicon({ url, name, size = 28 }: WebsiteFaviconProps) {
+  const { t } = useLocale();
+  const { snapshot, onImgError } = useWebsiteFavicon(url);
 
   const dimension = { width: size, height: size } as const;
 

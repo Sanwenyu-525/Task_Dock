@@ -10,6 +10,32 @@ export const BROWSER_EVENT_TAB_UPDATED = "browser://tab-updated";
 export const BROWSER_EVENT_NEW_TAB_REQUESTED = "browser://new-tab-requested";
 export const BROWSER_EVENT_DOWNLOADS_CHANGED = "browser://downloads-changed";
 export const BROWSER_EVENT_HISTORY_CHANGED = "browser://history-changed";
+export const BROWSER_EVENT_PAGE_BLANK = "browser://page-blank";
+export const BROWSER_EVENT_SHORTCUT_REQUESTED = "browser://shortcut-requested";
+
+/** 浏览器保留快捷键动作（kebab-case，与 Rust `shortcuts::ShortcutAction::as_str` 一致）。 */
+export type BrowserShortcutAction =
+  | "new-tab"
+  | "close-tab"
+  | "focus-address"
+  | "reload"
+  | "stop"
+  | "back"
+  | "forward"
+  | "next-tab"
+  | "prev-tab"
+  | "select-tab"
+  | "zoom-in"
+  | "zoom-out"
+  | "zoom-reset"
+  | "open-devtools";
+
+/** 子 WebView 捕获到快捷键后发来的事件载荷；`index` 仅 `select-tab` 携带（0 起始）。 */
+export interface BrowserShortcutPayload {
+  action: BrowserShortcutAction;
+  index?: number;
+  tabId: string;
+}
 
 export interface BrowserBounds {
   x: number;
@@ -34,6 +60,14 @@ export interface BrowserTabUpdatedPayload {
   loading?: boolean;
   canGoBack?: boolean;
   canGoForward?: boolean;
+  /** 站点图标 PNG data URL；`null` 表示新页面没有图标（清空）。 */
+  favicon?: string | null;
+}
+
+export interface BrowserPageBlankPayload {
+  tabId: string;
+  url: string;
+  blank: boolean;
 }
 
 export interface BrowserNewTabRequestedPayload {
@@ -102,10 +136,16 @@ export const browserStop = (tabId: string) => invoke<void>("browser_stop", { tab
 
 export const browserFocus = (tabId: string) => invoke<void>("browser_focus", { tabId });
 
+/** 把键盘焦点交还给工作台主 WebView（子 WebView 聚焦时按 Ctrl+L/Alt+D 切回地址栏用）。 */
+export const browserFocusHost = () => invoke<void>("browser_focus_host");
+
 export const browserSetBounds = (tabId: string, bounds: BrowserBounds) =>
   invoke<void>("browser_set_bounds", { tabId, bounds });
 
-export const browserHideAll = () => invoke<void>("browser_hide_all");
+/** 隐藏全部子 WebView；`suspend` 为真时同时请求挂起（离开模块/窗口不可见/回到空白起始页），
+ * 仅被弹层临时遮挡时传 false，避免菜单开关触发挂起-恢复抖动。 */
+export const browserHideAll = (suspend = false) =>
+  invoke<void>("browser_hide_all", { suspend });
 
 export const browserOpenDevtools = (tabId: string) =>
   invoke<void>("browser_open_devtools", { tabId });
@@ -141,6 +181,8 @@ export interface BrowserEventHandlers {
   onNewTabRequested: (payload: BrowserNewTabRequestedPayload) => void;
   onDownloadsChanged: (records: BrowserDownloadRecord[]) => void;
   onHistoryChanged: (entries: BrowserHistoryEntry[]) => void;
+  onPageBlank: (payload: BrowserPageBlankPayload) => void;
+  onShortcutRequested: (payload: BrowserShortcutPayload) => void;
 }
 
 /**
@@ -173,6 +215,16 @@ export async function subscribeBrowserEvents(
     unlisteners.push(
       await listen<BrowserHistoryEntry[]>(BROWSER_EVENT_HISTORY_CHANGED, (event) => {
         handlers.onHistoryChanged(event.payload);
+      }),
+    );
+    unlisteners.push(
+      await listen<BrowserPageBlankPayload>(BROWSER_EVENT_PAGE_BLANK, (event) => {
+        handlers.onPageBlank(event.payload);
+      }),
+    );
+    unlisteners.push(
+      await listen<BrowserShortcutPayload>(BROWSER_EVENT_SHORTCUT_REQUESTED, (event) => {
+        handlers.onShortcutRequested(event.payload);
       }),
     );
   } catch (error) {

@@ -19,6 +19,7 @@ import {
   browserHistoryList,
   browserListDownloads,
   browserNavigate,
+  browserOpenDevtools,
   browserOpenDownload,
   browserOpenTab,
   browserReload,
@@ -32,8 +33,20 @@ import {
   type BrowserBounds,
   type BrowserDownloadRecord,
   type BrowserHistoryEntry,
+  type BrowserPageBlankPayload,
+  type BrowserShortcutAction,
   type BrowserTabUpdatedPayload,
 } from "../../lib/browser";
+import { tabCycleIndex, zoomFactorForShortcut } from "./browserShortcuts";
+
+/** 快捷键分发的输入：宿主 `keydown` 路径传 `tabId = activeId`；子 WebView 事件带来源 `tabId`。 */
+export interface BrowserShortcutDispatch {
+  action: BrowserShortcutAction;
+  /** 仅 `select-tab` 携带：0 起始标签序号（Ctrl+1 → 0 … Ctrl+9 → 8）。 */
+  index?: number;
+  /** 事件来源标签；与当前 activeId 不一致时忽略（过期事件）。 */
+  tabId?: string | null;
+}
 
 export interface BrowserTab {
   /** 前端分配的稳定标签 ID（仅 ASCII 字母数字，映射为子 WebView label `browser-tab-<id>`）。 */
@@ -46,8 +59,12 @@ export interface BrowserTab {
   canGoForward: boolean;
   /** Rust 侧子 WebView 是否已创建。 */
   hasWebview: boolean;
+  /** 站点图标 PNG data URL（WebView2 解析页面 favicon）；空白/无图标为 null。 */
+  favicon: string | null;
   /** 页面缩放因子（1 = 100%，范围 0.5–2.0，仅本会话内保存）。 */
   zoom: number;
+  /** 页面加载完成但无可见内容（疑似站点脚本未加载导致白屏），显示重新加载提示条。 */
+  blank: boolean;
 }
 
 export const SESSION_SAVE_DEBOUNCE_MS = 400;
@@ -95,7 +112,9 @@ function createBlankTab(): BrowserTab {
     canGoBack: false,
     canGoForward: false,
     hasWebview: false,
+    favicon: null,
     zoom: 1,
+    blank: false,
   };
 }
 
@@ -108,7 +127,9 @@ function createRestoredTab(url: string, title: string, zoom = 1): BrowserTab {
     canGoBack: false,
     canGoForward: false,
     hasWebview: false,
+    favicon: null,
     zoom: normalizeZoom(zoom),
+    blank: false,
   };
 }
 
@@ -123,9 +144,13 @@ interface BrowserStoreState {
   notice: string | null;
   /** 原生视图重新同步令牌（异步创建/关闭/切换后触发页面 effect 重新校准显隐）。 */
   resyncToken: number;
+  /** 地址栏聚焦请求序号：递增后 BrowserToolbar 聚焦并全选地址栏（Ctrl+L / Alt+D）。 */
+  focusAddressRequest: number;
 
   init: () => Promise<void>;
   applyTabUpdated: (payload: BrowserTabUpdatedPayload) => void;
+  applyPageBlank: (payload: BrowserPageBlankPayload) => void;
+  dismissBlank: (tabId: string) => void;
   openRequestedTab: (url: string) => void;
   setDownloads: (records: BrowserDownloadRecord[]) => void;
   refreshDownloads: () => Promise<void>;
@@ -136,6 +161,12 @@ interface BrowserStoreState {
   refreshHistory: () => Promise<void>;
   clearHistory: () => Promise<void>;
   setNotice: (message: string | null) => void;
+  /** 请求 BrowserToolbar 聚焦地址栏并全选（递增 `focusAddressRequest`）。 */
+  requestAddressFocus: () => void;
+  /** 打开当前活动标签的 DevTools（WebView2 无关闭 API，只负责打开；工具栏按钮与快捷键共用）。 */
+  openDevtools: () => Promise<void>;
+  /** 快捷键语义动作统一分发（宿主 `keydown` 与子 WebView 事件两条路径共用）。 */
+  handleShortcut: (request: BrowserShortcutDispatch) => void;
 
   newTab: () => string;
   activateTab: (id: string) => void;
@@ -157,7 +188,8 @@ interface BrowserStoreState {
     options?: { preserveHostFocus?: boolean },
   ) => Promise<void>;
   setActiveBounds: (bounds: BrowserBounds) => Promise<void>;
-  hideNative: () => Promise<void>;
+  /** 隐藏全部原生子 WebView；`suspend` 为真时同时请求后端挂起（离开模块/窗口不可见）释放内存。 */
+  hideNative: (suspend?: boolean) => Promise<void>;
 }
 
 const INITIAL_STATE = {
@@ -168,6 +200,7 @@ const INITIAL_STATE = {
   history: [] as BrowserHistoryEntry[],
   notice: null as string | null,
   resyncToken: 0,
+  focusAddressRequest: 0,
 };
 
 function activeTabOf(state: Pick<BrowserStoreState, "tabs" | "activeId">): BrowserTab | null {
@@ -232,9 +265,32 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     if (payload.loading !== undefined) patch.loading = payload.loading;
     if (payload.canGoBack !== undefined) patch.canGoBack = payload.canGoBack;
     if (payload.canGoForward !== undefined) patch.canGoForward = payload.canGoForward;
+    if (payload.favicon !== undefined) patch.favicon = payload.favicon;
+    // 新导航开始或 URL 变化时清除上一页的空白提示，等新页面加载完成后的探测结果
+    if (payload.loading === true || (patch.url !== undefined && patch.url !== target.url)) {
+      patch.blank = false;
+    }
     if (Object.keys(patch).length === 0) return;
     set({ tabs: patchTab(state.tabs, payload.tabId, patch) });
     if (patch.url !== undefined || patch.title !== undefined) scheduleSessionSave();
+  },
+
+  applyPageBlank: (payload) => {
+    if (!payload || typeof payload.tabId !== "string") return;
+    const state = get();
+    const target = state.tabs.find((tab) => tab.id === payload.tabId);
+    if (!target || target.url !== payload.url) return;
+    // 新导航进行中忽略迟到的空白报告，避免旧页面探测结果闪一下提示条
+    if (payload.blank && target.loading) return;
+    if (target.blank === payload.blank) return;
+    set({ tabs: patchTab(state.tabs, payload.tabId, { blank: payload.blank }) });
+  },
+
+  dismissBlank: (tabId) => {
+    const state = get();
+    const target = state.tabs.find((tab) => tab.id === tabId);
+    if (!target?.blank) return;
+    set({ tabs: patchTab(state.tabs, tabId, { blank: false }) });
   },
 
   openRequestedTab: (url) => {
@@ -313,6 +369,81 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
 
   setNotice: (message) => set({ notice: message }),
 
+  requestAddressFocus: () =>
+    set((state) => ({ focusAddressRequest: state.focusAddressRequest + 1 })),
+
+  openDevtools: async () => {
+    const tab = activeTabOf(get());
+    if (!tab?.hasWebview) return;
+    try {
+      await browserOpenDevtools(tab.id);
+    } catch (error) {
+      set({ notice: browserErrorMessage(error) });
+    }
+  },
+
+  handleShortcut: (request) => {
+    const state = get();
+    const activeId = state.activeId;
+    if (!activeId) return;
+    if (request.tabId && request.tabId !== activeId) return;
+    switch (request.action) {
+      case "new-tab":
+        get().newTab();
+        break;
+      case "close-tab":
+        void get().closeTab(activeId);
+        break;
+      case "focus-address":
+        get().requestAddressFocus();
+        break;
+      case "reload":
+        void get().reloadTab(activeId);
+        break;
+      case "stop":
+        if (activeTabOf(state)?.loading) void get().stop();
+        break;
+      case "back":
+        void get().back();
+        break;
+      case "forward":
+        void get().forward();
+        break;
+      case "next-tab":
+      case "prev-tab": {
+        const total = state.tabs.length;
+        if (total <= 1) break;
+        const index = state.tabs.findIndex((tab) => tab.id === activeId);
+        if (index < 0) break;
+        const next = tabCycleIndex(index, total, request.action === "next-tab" ? 1 : -1);
+        const target = state.tabs[next];
+        if (target) get().activateTab(target.id);
+        break;
+      }
+      case "select-tab": {
+        const rawIndex = Number.isInteger(request.index) ? (request.index as number) : 0;
+        if (rawIndex < 0) break;
+        // Ctrl+9（index 8）切到最后一个标签（标签不足 9 个时也成立）；Ctrl+1…8 越界忽略。
+        const target = rawIndex === 8 ? state.tabs[state.tabs.length - 1] : state.tabs[rawIndex];
+        if (target) get().activateTab(target.id);
+        break;
+      }
+      case "zoom-in":
+      case "zoom-out":
+      case "zoom-reset": {
+        const tab = activeTabOf(state);
+        if (!tab) break;
+        void get().setZoom(zoomFactorForShortcut(tab.zoom, request.action));
+        break;
+      }
+      case "open-devtools":
+        void get().openDevtools();
+        break;
+      default:
+        break;
+    }
+  },
+
   newTab: () => {
     const tab = createBlankTab();
     set({
@@ -357,7 +488,11 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     if (closingActive || !remaining.some((tab) => tab.id === activeId)) {
       activeId = remaining[Math.min(index, remaining.length - 1)]!.id;
     }
-    set({ tabs: remaining, activeId, resyncToken: current.resyncToken + 1 });
+    set({
+      tabs: remaining,
+      activeId,
+      resyncToken: current.resyncToken + 1,
+    });
     scheduleSessionSave();
   },
 
@@ -370,7 +505,11 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     const current = get();
     const target = current.tabs.find((tab) => tab.id === id);
     if (!target) return;
-    set({ tabs: [target], activeId: id, resyncToken: current.resyncToken + 1 });
+    set({
+      tabs: [target],
+      activeId: id,
+      resyncToken: current.resyncToken + 1,
+    });
     scheduleSessionSave();
   },
 
@@ -388,7 +527,11 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       current.activeId && remaining.some((tab) => tab.id === current.activeId)
         ? current.activeId
         : id;
-    set({ tabs: remaining, activeId, resyncToken: current.resyncToken + 1 });
+    set({
+      tabs: remaining,
+      activeId,
+      resyncToken: current.resyncToken + 1,
+    });
     scheduleSessionSave();
   },
 
@@ -409,7 +552,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     const state = get();
     const tab = state.tabs.find((item) => item.id === id);
     if (!tab?.hasWebview) return;
-    set({ tabs: patchTab(state.tabs, id, { loading: true }) });
+    set({ tabs: patchTab(state.tabs, id, { loading: true, blank: false }) });
     try {
       await browserReload(id);
     } catch (error) {
@@ -455,6 +598,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
         url: resolved,
         title: hadWebview ? target.title : hostHintOf(resolved),
         loading: true,
+        blank: false,
       }),
       notice: null,
       resyncToken: get().resyncToken + 1,
@@ -524,8 +668,8 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     const state = get();
     const tab = activeTabOf(state);
     if (!tab || !tab.url) {
-      // 空白起始页：隐藏所有原生子 WebView，避免旧页盖住起始页
-      await browserHideAll().catch(() => undefined);
+      // 空白起始页：隐藏并挂起所有原生子 WebView，避免旧页盖住起始页并释放后台内存
+      await browserHideAll(true).catch(() => undefined);
       return;
     }
     if (tab.hasWebview) {
@@ -597,8 +741,8 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     }
   },
 
-  hideNative: async () => {
-    await browserHideAll().catch(() => undefined);
+  hideNative: async (suspend = false) => {
+    await browserHideAll(suspend).catch(() => undefined);
   },
 }));
 

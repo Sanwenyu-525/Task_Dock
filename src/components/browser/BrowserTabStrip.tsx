@@ -1,11 +1,12 @@
 //! 浏览器标签栏：新建 / 切换 / 关闭 / 拖拽排序标签，右键菜单（重新加载、复制网址、
-//! 关闭其他/右侧标签），显示加载状态与标题。
+//! 关闭其他/右侧标签），显示加载状态、站点图标与标题。
 
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from "react";
-import { Globe, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useLocale } from "../../hooks/useLocale";
 import { registerOverlay } from "../../lib/overlayStack";
 import { hostHintOf, useBrowserStore } from "./browserStore";
+import BrowserTabIcon from "./BrowserTabIcon";
 
 interface TabMenuState {
   tabId: string;
@@ -155,11 +156,7 @@ export default function BrowserTabStrip() {
               }}
             >
               <span className="browser-tab-icon" aria-hidden="true">
-                {tab.loading ? (
-                  <span className="browser-tab-spinner" />
-                ) : (
-                  <Globe size={13} />
-                )}
+                <BrowserTabIcon tab={tab} />
               </span>
               <span className="browser-tab-title">{title}</span>
               <button
@@ -167,12 +164,13 @@ export default function BrowserTabStrip() {
                 className="browser-tab-close"
                 aria-label={t("browser.closeTabNamed", { title })}
                 title={t("browser.closeTab")}
+                tabIndex={active ? 0 : -1}
                 onClick={(event) => {
                   event.stopPropagation();
                   void useBrowserStore.getState().closeTab(tab.id);
                 }}
               >
-                <X size={12} aria-hidden="true" />
+                <X size={13} aria-hidden="true" />
               </button>
             </div>
           );
