@@ -94,6 +94,7 @@ function SplitButtonAdapter({ props, log }: PreviewAdapterProps) {
   const label = typeof props.label === "string" ? props.label : "新建";
   const variant = props.variant === "primary" ? "primary" : "secondary";
   const size = props.size === "md" ? "md" : "sm";
+  const appearance = props.appearance === "island" ? "island" : "default";
 
   const items: DropdownMenuItem[] = (props.menuItems as DropdownMenuItem[] | undefined)?.map((item) =>
     item.separator || item.children
@@ -123,6 +124,7 @@ function SplitButtonAdapter({ props, log }: PreviewAdapterProps) {
         label={label}
         variant={variant}
         size={size}
+        appearance={appearance}
         disabled={disabled}
         busy={busy}
         menuItems={items}
@@ -266,6 +268,19 @@ export const overlayMenuScenarios: Record<string, PreviewScenario[]> = {
       Adapter: SplitButtonAdapter,
       contextRequirements: [...menuContext],
       expectedInteractions: [{ id: "main", label: "点击主按钮", kind: "click", observable: "已创建草稿" }],
+      mode: "interactive",
+    },
+    {
+      scenarioId: "appearance-island",
+      title: "外观 C · 浮岛渐变",
+      description: "两段共享强调色渐变实底与浮起投影，中间半透明白色分隔线；主操作与菜单行为不变。",
+      initialProps: { label: "新建任务", appearance: "island", variant: "secondary", size: "md" },
+      Adapter: SplitButtonAdapter,
+      contextRequirements: [...menuContext],
+      expectedInteractions: [
+        { id: "main", label: "点击主按钮「新建任务」", kind: "click", observable: "已创建草稿" },
+        { id: "menu", label: "展开菜单并选择「复制一份」", kind: "click", observable: "已选择「复制一份」" },
+      ],
       mode: "interactive",
     },
     {

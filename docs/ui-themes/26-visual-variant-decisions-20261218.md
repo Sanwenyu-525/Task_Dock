@@ -346,3 +346,16 @@ B 浮岛胶囊、D 分段胶囊已随 §7 全部并入 `Select appearance="islan
 - **文件**：`src/components/ui/NumberInput.tsx`（新增 `NumberInputAppearance`、`appearance?: "default" | "pill" | "island"`、`caption?: ReactNode`）、`src/styles-ui/form-controls.css`（追加 `--pill` / `--island` 规则）、`src/components/ui/NumberInput.test.tsx`。
 - **组件库预览**：`preview/scenarios/basic.tsx` 的 `numberInputScenarios` 新增 `appearance-pill`、`appearance-island`（value 12、min 0、max 99、单位「个」、小标题「并发上限」）；已重新执行 `node scripts/component-manifest.mjs`。
 - **验证**：`NumberInput.test.tsx` 4 例通过（默认步进与边界禁用、输入钳制、pill 类与后缀、island 的 caption / 磁贴语义类 / showSteppers=false）；`taskEditorNumberInput.contract` 1 例、`QuickReminder` 9 例、`previewRegistry` / `previewScenarioSmoke` / `previewIdentity` / `previewSourceProvenance` 18 例通过；`tsc --noEmit` 无报错。选项页自检：四案均初始 12、+2 → 14、减到 0 时 − 禁用、输入 150 失焦钳制 99 且 + 禁用、↓ → 98。
+
+## 12. 补充：P1 SplitButton 拆分按钮选型落地（A 经典分段 / C 浮岛渐变）
+
+用户从 `output/split-btn-component-options.html`（已发布 `app_17m9eaxx2sq`）中选定 A、C 两案，并入公共组件 `SplitButton`（默认外观保持存量 `.split-btn` 不变）：
+
+| 方案 | `SplitButton appearance` | 样式要点 |
+|---|---|---|
+| A 经典分段 | `"default"`（默认，未改动） | 两段共享外轮廓 + 1px 分隔线，白底描边，沿用既有 `.split-btn` 规则 |
+| C 浮岛渐变 | `"island"` | 整组 `border-radius: 12px` + `--elev-3` 浮起投影；两段共享 `--accent-gradient` 实底与 `--accent-text-on` 字色，右段半透明分隔线 `color-mix(accent-text-on 28%)`；悬停提亮、按压变暗，`:has(:focus-visible)` 叠加 3px 外环 |
+
+- **文件**：`src/components/ui/SplitButton.tsx`（新增 `SplitButtonAppearance`、`appearance?: "default" | "island"`，根节点追加 `split-btn--island`）、`src/styles-components.css`（追加 `.split-btn--island` 规则）、`src/components/ui/SplitButton.test.tsx`。
+- **组件库预览**：`preview/scenarios/overlayMenu.tsx` 的 `SplitButtonAdapter` 透传 `appearance`，`SplitButton` 场景表新增 `appearance-island`；已重新执行 `node scripts/component-manifest.mjs`。
+- **验证**：`SplitButton.test.tsx` 4 例通过（含 island 类与主操作 / 菜单互不替代）；`previewRegistry` / `previewScenarioSmoke` / `previewIdentity` / `previewSourceProvenance` 18 例通过；`tsc --noEmit` 无报错。选项页自检：四案主操作计数、菜单展开、菜单项回显、`↑↓` 移动、`Esc` 关闭并归还焦点、`ArrowDown` 键盘打开全部一致。

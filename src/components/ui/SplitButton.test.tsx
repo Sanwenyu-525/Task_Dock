@@ -80,5 +80,29 @@ describe("SplitButton", () => {
     expect(group.className).toContain("split-btn--md");
     expect(group.querySelector(".split-btn__main")).toBeTruthy();
     expect(group.querySelector(".split-btn__caret")).toBeTruthy();
+    expect(group.className).not.toContain("split-btn--island");
+  });
+
+  it("外观 C 浮岛渐变：追加 split-btn--island，两段仍各自只触发主操作 / 只展开菜单", async () => {
+    const quick = vi.fn();
+    render(
+      <SplitButton
+        label="新建任务"
+        appearance="island"
+        size="md"
+        onQuickAction={quick}
+        menuItems={ITEMS}
+        menuAriaLabel="更多新建方式"
+      />,
+    );
+    const group = screen.getByRole("group", { name: "新建任务：快捷操作与更多方式" });
+    expect(group.className).toContain("split-btn--island");
+    expect(group.querySelector(".split-btn__main")?.classList.contains("btn")).toBe(true);
+    expect(group.querySelector(".split-btn__caret")?.classList.contains("btn")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "新建任务" }));
+    expect(quick).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "更多新建方式" }));
+    expect(await screen.findByRole("menu")).toBeTruthy();
+    expect(quick).toHaveBeenCalledTimes(1);
   });
 });

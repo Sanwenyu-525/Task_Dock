@@ -12,6 +12,8 @@ import type { PopupAlignment, PopupSide } from "./positioning";
 
 export type SplitButtonVariant = "primary" | "secondary";
 export type SplitButtonSize = "sm" | "md";
+/** 外观（docs/ui-themes/26 §12 选型）：`default` = A 经典分段；`island` = C 浮岛渐变。 */
+export type SplitButtonAppearance = "default" | "island";
 
 export interface SplitButtonProps {
   /** 左侧快捷按钮文案。 */
@@ -36,6 +38,8 @@ export interface SplitButtonProps {
   menuMinWidth?: number;
   variant?: SplitButtonVariant;
   size?: SplitButtonSize;
+  /** 外观：`default`（A 经典分段）或 `island`（C 浮岛渐变）。 */
+  appearance?: SplitButtonAppearance;
   /** 外层容器附加类；用于页面级宽度/隐藏策略，不改两段的分割外观。 */
   className?: string;
   /** 左侧文案附加类；页面可在窄容器隐藏文字、只留图标。 */
@@ -60,6 +64,7 @@ export default function SplitButton({
   menuMinWidth,
   variant = "secondary",
   size = "sm",
+  appearance = "default",
   className = "",
   labelClassName = "",
 }: SplitButtonProps) {
@@ -70,7 +75,9 @@ export default function SplitButton({
 
   return (
     <div
-      className={`split-btn split-btn--${variant} split-btn--${size}${className ? ` ${className}` : ""}`}
+      className={`split-btn split-btn--${variant} split-btn--${size}${
+        appearance === "island" ? " split-btn--island" : ""
+      }${className ? ` ${className}` : ""}`}
       role="group"
       aria-label={`${label}：快捷操作与更多方式`}
     >
