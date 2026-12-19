@@ -46,6 +46,10 @@ function EmptyStateAdapter({ props, log }: PreviewAdapterProps) {
 
 function WorkspaceStateAdapter({ props, log }: PreviewAdapterProps) {
   const kind = (props.kind as never) ?? "no-data";
+  const appearance =
+    props.appearance === "bar" || props.appearance === "floating" || props.appearance === "dashed"
+      ? props.appearance
+      : "default";
   return (
     <div className="cl-demo-state">
       <WorkspaceState
@@ -53,6 +57,7 @@ function WorkspaceStateAdapter({ props, log }: PreviewAdapterProps) {
         title={typeof props.title === "string" ? props.title : "这里还没有组件"}
         hint={props.hint as ReactNode}
         density={props.density === "inline" ? "inline" : "block"}
+        appearance={appearance}
         action={
           props.withAction ? (
             <DemoButton onClick={() => log("状态操作：重新扫描")}>重新扫描</DemoButton>
@@ -242,6 +247,54 @@ export const displayScenarios: Record<string, PreviewScenario[]> = {
       contextRequirements: [...ctx],
       expectedInteractions: [],
       mode: "display",
+    },
+    {
+      scenarioId: "appearance-bar",
+      title: "外观 B · 横向内联条",
+      description: "左图标 + 中间双行文案 + 右侧主操作；柔底 + 1px 内描边，适合工具栏下方与列表顶部。",
+      initialProps: {
+        kind: "no-results",
+        title: "没有匹配的结果",
+        hint: "换个关键词，或清除筛选条件后重试",
+        withAction: true,
+        appearance: "bar",
+      },
+      Adapter: WorkspaceStateAdapter,
+      contextRequirements: [...ctx],
+      expectedInteractions: [{ id: "retry", label: "点击「重新扫描」", kind: "click", observable: "状态操作：重新扫描" }],
+      mode: "interactive",
+    },
+    {
+      scenarioId: "appearance-floating",
+      title: "外观 C · 柔光浮卡",
+      description: "18px 圆角浮卡 + --shadow-overlay，强调色渐变图标磁贴，主操作居中。",
+      initialProps: {
+        kind: "no-results",
+        title: "没有匹配的结果",
+        hint: "换个关键词，或清除筛选条件后重试",
+        withAction: true,
+        appearance: "floating",
+      },
+      Adapter: WorkspaceStateAdapter,
+      contextRequirements: [...ctx],
+      expectedInteractions: [{ id: "retry", label: "点击「重新扫描」", kind: "click", observable: "状态操作：重新扫描" }],
+      mode: "interactive",
+    },
+    {
+      scenarioId: "appearance-dashed",
+      title: "外观 D · 虚线落区",
+      description: "1.5px 虚线描边透明落区 + 圆形虚线图标，适合可被后续内容替换的占位位置。",
+      initialProps: {
+        kind: "no-results",
+        title: "没有匹配的结果",
+        hint: "换个关键词，或清除筛选条件后重试",
+        withAction: true,
+        appearance: "dashed",
+      },
+      Adapter: WorkspaceStateAdapter,
+      contextRequirements: [...ctx],
+      expectedInteractions: [{ id: "retry", label: "点击「重新扫描」", kind: "click", observable: "状态操作：重新扫描" }],
+      mode: "interactive",
     },
   ],
   [PREVIEW_COMPONENT_ID.WorkspacePanel]: [

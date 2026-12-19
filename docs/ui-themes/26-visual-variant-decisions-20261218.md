@@ -396,3 +396,18 @@ B 浮岛胶囊、D 分段胶囊已随 §7 全部并入 `Select appearance="islan
 - **文件**：`src/components/ui/LoadingState.tsx`（新增 `LoadingAppearance`、`appearance` 与 `data-appearance`，`pill` / `skeleton` / `dots` 分支；四案共享 `role=status` / `aria-live=polite` / `aria-busy=true` 与 `aria-label` 兜底）、`src/styles-components.css`（追加外观规则与 `prefers-reduced-motion` 降级）、新增 `LoadingState.appearance.test.tsx`。
 - **组件库预览**：`preview/scenarios/uiExtras.tsx` 的 `LoadingState` 场景表新增 `appearance-pill`、`appearance-skeleton`、`appearance-dots`；已重新执行 `node scripts/component-manifest.mjs`。
 - **验证**：`LoadingState.appearance.test.tsx` 5 例、`LoadingState.test.tsx` 4 例、`LoadingStates.styles.test.tsx` 4 例通过；`previewRegistry` / `previewScenarioSmoke` 9 例通过。选项页自检：四案 `aria-busy` / `role=status` / 标题 / 结构元素数（环 1、胶囊环 1、骨架 3 行、光点 3 颗）与「加载中 ↔ 加载完成 · 12 项」切换全部一致。
+
+## 16. 补充：P1 WorkspaceState 状态块四案落地（A / B / C / D 全选）
+
+用户从 `output/workspace-state-component-options.html`（已发布 `app_17m9g4hct5y`）中全选四案，并入公共组件 `WorkspaceState`（`appearance?: "default" | "bar" | "floating" | "dashed"`）：
+
+| 方案 | `WorkspaceState appearance` | 样式要点 |
+|---|---|---|
+| A 经典居中 | `"default"`（默认，未改动） | 既有 `.ws-state--block` 居中排版；标题/说明包进 `.ws-state__body`（默认 `display: contents`，不改变既有布局） |
+| B 横向内联条 | `"bar"` | 横向：左 40px 白底图标块 + 中间双行文案（`__body` 恢复纵向列）+ 右侧 action；`--surface-sunken` 柔底 + 1px 内描边 |
+| C 柔光浮卡 | `"floating"` | 18px 圆角 + `--shadow-overlay` 浮卡；48px 强调色渐变图标磁贴（`--accent-gradient` / `--accent-text-on`）；标题 15px |
+| D 虚线落区 | `"dashed"` | 1.5px 虚线 `--border-strong` 描边透明落区 + 44px 圆形虚线图标（`--text-tertiary`） |
+
+- **文件**：`src/components/ui/WorkspaceState.tsx`（新增 `WorkspaceStateAppearance`、`appearance`、`data-appearance`，标题/说明加 `__body` 包裹）、`src/components/ui/workspace-state.css`（追加三条外观规则，无硬编码色值）、新增 `WorkspaceState.appearance.test.tsx`。
+- **组件库预览**：`preview/scenarios/display.tsx` 的 `WorkspaceStateAdapter` 透传 `appearance`，`WorkspaceState` 场景表新增 `appearance-bar`、`appearance-floating`、`appearance-dashed`（kind=no-results + 操作按钮）；已重新执行 `node scripts/component-manifest.mjs`。
+- **验证**：`WorkspaceState.appearance.test.tsx` 4 例、`WorkspaceState.test.tsx` 8 例通过；`previewRegistry` / `previewScenarioSmoke` 9 例通过；`tsc --noEmit` 无报错。选项页自检：四案 `data-state` / `role=status` / 标题 / 结构元素数与「清除筛选 ↔ 恢复筛选（12 项）」切换全部一致。

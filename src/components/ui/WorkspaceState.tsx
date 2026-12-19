@@ -49,6 +49,9 @@ const KIND_META: Record<
 /** 进行中的状态才画加载环：空数据、失败等静止状态不加动画，避免「还在转」的误读。 */
 const BUSY_KINDS: ReadonlySet<WorkspaceStateKind> = new Set(["loading", "refreshing"]);
 
+/** 状态块外观（docs/ui-themes/26 §16 选型）：default 经典居中；bar 横向内联条；floating 柔光浮卡；dashed 虚线落区。 */
+export type WorkspaceStateAppearance = "default" | "bar" | "floating" | "dashed";
+
 export interface WorkspaceStateProps {
   kind: WorkspaceStateKind;
   /** 一句话说明「当前发生什么」。必填：禁止用「暂无内容」兜底所有状态。 */
@@ -59,6 +62,8 @@ export interface WorkspaceStateProps {
   action?: ReactNode;
   /** 行内密度：工具栏 / 卡片内的单行提示；默认块级。 */
   density?: "block" | "inline";
+  /** 视觉外观；默认 `default`（居中的状态块）。 */
+  appearance?: WorkspaceStateAppearance;
   icon?: ReactNode;
   className?: string;
   testId?: string;
@@ -70,18 +75,22 @@ export default function WorkspaceState({
   hint,
   action,
   density = "block",
+  appearance = "default",
   icon,
   className,
   testId,
 }: WorkspaceStateProps) {
   const meta = KIND_META[kind];
-  const full = `ws-state ws-state--${density}${className ? ` ${className}` : ""}`;
+  const full = `ws-state ws-state--${density}${
+    appearance === "default" ? "" : ` ws-state--${appearance}`
+  }${className ? ` ${className}` : ""}`;
 
   return (
     <div
       className={full}
       data-state={kind}
       data-tone={meta.tone}
+      data-appearance={appearance}
       role={meta.role}
       // status 语义显式声明 polite live region（05 §6.1）：刷新/过期提示出现时
       // 由读屏软件播报，不打断用户；alert 语义自带 assertive，不重复声明。
@@ -96,8 +105,10 @@ export default function WorkspaceState({
         </span>
       ) : null}
       {icon ? <span className="ws-state__icon" aria-hidden="true">{icon}</span> : null}
-      <span className="ws-state__title">{title}</span>
-      {hint ? <span className="ws-state__hint">{hint}</span> : null}
+      <span className="ws-state__body">
+        <span className="ws-state__title">{title}</span>
+        {hint ? <span className="ws-state__hint">{hint}</span> : null}
+      </span>
       {action ? <span className="ws-state__action">{action}</span> : null}
     </div>
   );

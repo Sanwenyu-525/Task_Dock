@@ -38,6 +38,104 @@
   color: var(--accent);
 }
 
+/* 标题 + 说明的语义分组：默认 display:contents 不影响既有居中排版，
+   bar / floating / dashed 外观再把它变回纵向文本列。 */
+.ws-state__body {
+  display: contents;
+}
+
+/* ── 状态块外观（docs/ui-themes/26 §16 选型：B 横向内联条 / C 柔光浮卡 / D 虚线落区）──
+   default 保持既有居中状态块；bar / floating / dashed 由 appearance 开启。 */
+.ws-state.ws-state--bar {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  text-align: start;
+  border-radius: var(--radius-card);
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.ws-state--bar .ws-state__icon {
+  flex: none;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.ws-state--bar .ws-state__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.ws-state--bar .ws-state__hint {
+  max-inline-size: none;
+}
+
+.ws-state--bar .ws-state__action {
+  flex: none;
+  margin-top: 0;
+}
+
+.ws-state.ws-state--floating {
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-5);
+  border-radius: 18px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-overlay);
+}
+
+.ws-state--floating .ws-state__icon {
+  inline-size: 48px;
+  block-size: 48px;
+  margin-bottom: var(--space-1);
+  border-radius: 15px;
+  background: var(--accent-gradient, var(--accent));
+  color: var(--accent-text-on);
+  box-shadow: var(--shadow-raised);
+}
+
+.ws-state--floating .ws-state__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ws-state--floating .ws-state__title {
+  font-size: 15px;
+}
+
+.ws-state--floating .ws-state__action {
+  margin-top: var(--space-2);
+}
+
+.ws-state.ws-state--dashed {
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-card);
+  background: transparent;
+}
+
+.ws-state--dashed .ws-state__icon {
+  inline-size: 44px;
+  block-size: 44px;
+  margin-bottom: var(--space-1);
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 50%;
+  color: var(--text-tertiary);
+}
+
+.ws-state--dashed .ws-state__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 /* 进行中状态（loading / refreshing）的加载环：与标题同列（块级）或同行（行内），
    不额外撑高占位；空数据、失败等静止状态不出现，避免误读成「还在转」。 */
 .ws-state__spinner {
