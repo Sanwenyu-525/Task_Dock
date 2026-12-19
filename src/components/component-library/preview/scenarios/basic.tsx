@@ -247,6 +247,30 @@ const numberInputScenarios: PreviewScenario[] = [
     expectedInteractions: [],
     mode: "display",
   },
+  {
+    scenarioId: "appearance-pill",
+    title: "外观 B · 柔底胶囊",
+    description: "44px 全圆角柔底胶囊，− / + 为圆形描边键；聚焦抬升白面 + 强调色描边与外环，范围 0–99。",
+    initialProps: { value: 12, min: 0, max: 99, appearance: "pill", suffix: "个", ariaLabel: "并发上限" },
+    contextRequirements: ["theme", "locale"],
+    expectedInteractions: [
+      { id: "increase", label: "点击「增加」", kind: "click", observable: "13" },
+      { id: "decrease", label: "点击「减少」", kind: "click", observable: "11" },
+    ],
+    mode: "interactive",
+  },
+  {
+    scenarioId: "appearance-island",
+    title: "外观 C · 浮岛计数",
+    description: "68px 浮岛卡：小标题「并发上限」+ 24px 大号数值，右侧 − 描边磁贴 / + 强调色实底磁贴。",
+    initialProps: { value: 12, min: 0, max: 99, appearance: "island", caption: "并发上限", suffix: "个", ariaLabel: "并发上限" },
+    contextRequirements: ["theme", "locale"],
+    expectedInteractions: [
+      { id: "increase", label: "点击「增加」", kind: "click", observable: "13" },
+      { id: "decrease", label: "点击「减少」", kind: "click", observable: "11" },
+    ],
+    mode: "interactive",
+  },
 ];
 
 const searchFieldScenarios: PreviewScenario[] = [

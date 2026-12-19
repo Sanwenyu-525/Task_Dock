@@ -333,3 +333,16 @@ B 浮岛胶囊、D 分段胶囊已随 §7 全部并入 `Select appearance="islan
 - **文件**：`src/components/ui/SearchField.tsx`（新增 `SearchFieldAppearance` 与 `appearance?: "default" | "outline" | "pill"`，默认 `default` 保持原样）、`src/styles-ui/form-controls.css`（追加 `--outline` / `--pill` / `.ui-search-count` 规则）、`src/components/ui/SearchField.test.tsx`。
 - **组件库预览**：`preview/scenarios/basic.tsx` 的 `searchFieldScenarios` 新增 `appearance-outline`、`appearance-pill`；已重新执行 `node scripts/component-manifest.mjs` 更新 Props 清单。
 - **验证**：`SearchField.test.tsx` 8 例通过；`previewRegistry` / `previewScenarioSmoke` / `previewIdentity` / `previewSourceProvenance` 18 例通过；`tsc --noEmit` 无本任务相关报错。选项页自检：四案输入「任务」均匹配 5 条、无结果均显示空态、清空恢复 12 条、Esc 均生效。
+
+## 11. 补充：P1 数值输入选型落地（B 柔底胶囊 / C 浮岛计数）
+
+用户从 `output/number-component-options.html`（已发布 `app_17m9efnnsh5`）中选定 B、C 两案，并入公共组件 `NumberInput`（不改变存量默认外观）：
+
+| 方案 | `NumberInput appearance` | 样式要点 |
+|---|---|---|
+| B 柔底胶囊 | `"pill"` | 44px 全圆角胶囊，`--surface-base` 柔底无描边；步进键为 30px 圆形描边键（悬停描边转强调色）；聚焦抬升白面 + 强调色描边 + 3px 外环 |
+| C 浮岛计数 | `"island"` | 68px 浮岛卡（`--shadow-overlay`）+ 可选顶部 `caption` 小标题 + 24px 大号数值 + 40px 磁贴按钮（− 描边、+ 强调实底）；聚焦投影转强调色外环 |
+
+- **文件**：`src/components/ui/NumberInput.tsx`（新增 `NumberInputAppearance`、`appearance?: "default" | "pill" | "island"`、`caption?: ReactNode`）、`src/styles-ui/form-controls.css`（追加 `--pill` / `--island` 规则）、`src/components/ui/NumberInput.test.tsx`。
+- **组件库预览**：`preview/scenarios/basic.tsx` 的 `numberInputScenarios` 新增 `appearance-pill`、`appearance-island`（value 12、min 0、max 99、单位「个」、小标题「并发上限」）；已重新执行 `node scripts/component-manifest.mjs`。
+- **验证**：`NumberInput.test.tsx` 4 例通过（默认步进与边界禁用、输入钳制、pill 类与后缀、island 的 caption / 磁贴语义类 / showSteppers=false）；`taskEditorNumberInput.contract` 1 例、`QuickReminder` 9 例、`previewRegistry` / `previewScenarioSmoke` / `previewIdentity` / `previewSourceProvenance` 18 例通过；`tsc --noEmit` 无报错。选项页自检：四案均初始 12、+2 → 14、减到 0 时 − 禁用、输入 150 失焦钳制 99 且 + 禁用、↓ → 98。

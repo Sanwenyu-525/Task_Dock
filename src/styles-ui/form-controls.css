@@ -575,4 +575,160 @@
   font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
+
+/* ── 数值输入外观（docs/ui-themes/26 §11 选型：B 柔底胶囊 / C 浮岛计数）──────
+   仅由 appearance="pill" | "island" 开启，未传时沿用既有 .ui-number 表面。 */
+
+/* B 柔底胶囊：44px 全圆角，柔底无描边；聚焦抬升白面 + 强调色描边与外环。 */
+.ui-number.ui-number--pill {
+  height: 44px;
+  padding: 0 7px;
+  gap: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--surface-base);
+  box-shadow: none;
+  transition:
+    background-color 0.14s var(--ease-out),
+    border-color 0.14s var(--ease-out),
+    box-shadow 0.14s var(--ease-out);
+}
+
+.ui-number.ui-number--pill:focus-within {
+  background: var(--surface-raised);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.ui-number.ui-number--pill .ui-number-step {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--surface-raised);
+  box-shadow: 0 0 0 1px var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.ui-number.ui-number--pill .ui-number-step:hover:not(:disabled) {
+  background: var(--surface-raised);
+  color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.ui-number.ui-number--pill .ui-number-step:active:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.ui-number.ui-number--pill .ui-number-input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+
+.ui-number.ui-number--pill .ui-number-suffix {
+  padding-right: var(--space-1-5);
+}
+
+/* C 浮岛计数：浮岛卡 + 小标题 + 24px 大号数值 + 40px 磁贴按钮。 */
+.ui-number.ui-number--island {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 68px;
+  padding: 10px 12px 10px 14px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-overlay);
+  transition: box-shadow 0.16s var(--ease-out);
+}
+
+.ui-number.ui-number--island:focus-within {
+  border-color: transparent;
+  box-shadow:
+    var(--shadow-overlay),
+    0 0 0 1px var(--accent),
+    0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.ui-number--island .ui-number-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-inline-size: 0;
+}
+
+.ui-number--island .ui-number-caption {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-11-5);
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+
+.ui-number--island .ui-number-value {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.ui-number--island .ui-number-input {
+  width: 74px;
+  padding: 0;
+  text-align: start;
+  color: var(--text-primary);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.ui-number--island .ui-number-suffix {
+  padding-right: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 500;
+}
+
+.ui-number--island .ui-number-buttons {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-2);
+}
+
+.ui-number--island .ui-number-step {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-card);
+}
+
+.ui-number--island .ui-number-step.is-minus {
+  background: var(--surface-base);
+  color: var(--text-secondary);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.ui-number--island .ui-number-step.is-minus:hover:not(:disabled) {
+  background: var(--surface-base);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.ui-number--island .ui-number-step.is-plus {
+  background: var(--accent);
+  color: var(--accent-text-on);
+  box-shadow: var(--shadow-raised);
+}
+
+.ui-number--island .ui-number-step.is-plus:hover:not(:disabled) {
+  background: var(--accent-hover);
+  color: var(--accent-text-on);
+}
+
+.ui-number--island .ui-number-step:disabled {
+  opacity: 0.38;
+}
 }
