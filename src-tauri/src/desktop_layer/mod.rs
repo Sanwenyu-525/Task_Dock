@@ -338,10 +338,11 @@ pub async fn set_hidden(app: AppHandle, hidden: bool) -> AppResult<DesktopLayerS
 }
 
 /// 切换场景：只改运行态场景（布局与主题），不换壁纸、不持久化。
+/// 退化形态（挂载失败、桌面舱仍可用）同样允许切换，保证舱内专注入口联动。
 pub fn set_scene(app: &AppHandle, scene: Scene) -> AppResult<DesktopLayerStatus> {
     {
         let mut state = lock_state();
-        if !state.enabled {
+        if !state.enabled && !state.desired {
             return Err(AppError::Unavailable("桌面层未启用".into()));
         }
         state.scene = scene;
