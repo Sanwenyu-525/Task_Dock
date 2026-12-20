@@ -17,6 +17,7 @@ pub mod desktop_files;
 mod geometry;
 pub mod icons;
 pub mod metrics;
+pub mod shell_menu;
 mod visibility;
 mod windows;
 

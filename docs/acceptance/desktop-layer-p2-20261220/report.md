@@ -2,7 +2,7 @@
 
 - 功能文档：`docs/features/desktop-layer/README.md`「P2 接管原生图标（2026-12-20，第一阶段）」
 - 决策：`docs/adr/0048-desktop-layer-workerw-attachment.md`
-- 结论：**第一阶段已实现并通过自动化检查；完整 P2 原生操作与原生活跃桌面整链验收未完成**。接管开关独立、默认关闭、开启需确认；关闭/退出/崩溃由正常恢复、看护子进程与 crash marker 三重兜底。
+- 结论：**第一阶段已实现并通过自动化检查，并完成 Windows 原生右键菜单增量；完整 P2 原生操作与原生活跃桌面整链验收未完成**。接管开关独立、默认关闭、开启需确认；关闭/退出/崩溃由正常恢复、看护子进程与 crash marker 三重兜底。
 
 ## 1. 第二次原型验证（真实桌面）
 
@@ -40,14 +40,32 @@
 | 检查 | 结果 | 证据 |
 | --- | --- | --- |
 | `npx tsc --noEmit` | 通过 | 本机执行 |
-| 前端定向 Vitest（desktop-layer / DesktopLayerSection / DesktopLite） | 7 文件 / 53 用例通过 | 含新增 `DesktopIconSurface` 4 用例、`DesktopLayer` 接管图标视图 1 用例、设置区接管确认/未挂载禁用 2 用例 |
-| 前端生产构建 + 入口 CSS 检查 | 通过：生成成功；`CHECK-PASSED`（1 个 CSS / 18543 规则） | `.tmp/dl-p2-build.log`、`.tmp/dl-p2-dist` |
-| Rust 定向单测 `desktop_layer::` | 19 通过 / 0 失败 / 1 ignored（真实桌面往返用例默认忽略） | `tmp/acceptance/desktop-layer-p2/20261220/rust-tests-p2-final.log` |
+| 前端定向 Vitest（desktop-layer / DesktopLayerSection / DesktopLite） | 7 文件 / 55 用例通过 | 含新增 `DesktopIconSurface` 6 用例（原生菜单加载/子菜单/失败降级）、`DesktopLayer` 接管图标视图 1 用例、设置区接管确认/未挂载禁用 2 用例 |
+| 前端生产构建 + 入口 CSS 检查 | 通过：生成成功；`CHECK-PASSED`（1 个 CSS / 18549 规则） | `.tmp/dl-p2-build.log`、`.tmp/dl-p2-dist` |
+| Rust 定向单测 `desktop_layer::` | 21 通过 / 0 失败 / 2 ignored（真实桌面图标往返 + 真实 Shell COM 枚举默认忽略） | `tmp/acceptance/desktop-layer-p2/20261220/rust-tests-shell-menu.log` |
 | Rust 真实桌面隐藏/恢复往返 | 通过（仅在有其他窗口遮挡桌面时执行；恢复后复核 DefView enabled、ListView visible） | `tmp/acceptance/desktop-layer-p2/20261220/rust-live-icons.log` |
+| Rust 真实 Shell COM 菜单枚举 | 通过：临时文本文件经 `IContextMenu` 枚举到可执行项（不执行命令；部分扩展输出一次 `CreateFile() Error: 5` 未影响枚举） | `tmp/acceptance/desktop-layer-p2/20261220/rust-live-shell-menu.log` |
 | 独立桌面原生集成验收（挂载层 + 开启接管 + 实际点击） | 未执行 / `ENVIRONMENT BLOCKED` | 独立验收桌面无 Explorer/Progman；本轮未在用户当前桌面常驻开启桌面层 |
 
-## 4. 证据与后续
+## 4. 增量：Windows 原生 Shell 右键菜单（2026-12-20）
 
-证据目录（本机，未入库）：`tmp/acceptance/desktop-layer-p2/20261220/`。
+为补齐 P2「与原生右键菜单逐项对照、含第三方扩展项」缺口，新增原生 Shell 菜单接入：
 
-后续按 P2 发布清单补齐：Win32 Shell `IContextMenu`（含第三方扩展）→ 文件操作（重命名/删除到回收站/撤销/新建/剪切复制粘贴）→ 拖拽排序与拖到暂存架 → 分区手动归类/一键整理与可撤销 → 带 Explorer 的真实挂载整链验收与 Release 性能复测。
+- **后端** `src-tauri/src/desktop_layer/shell_menu.rs`：
+  - `SHParseDisplayName` + `SHBindToParent` 取得父 `IShellFolder` 与子 PIDL，`GetUIObjectOf` 取 `IContextMenu`（存在时转 `IContextMenu3`）；
+  - `QueryContextMenu` + `WM_INITMENUPOPUP` 后递归枚举菜单项（最多 3 层子菜单、保留禁用态、去掉快捷访问键标记）；
+  - 所选项目必须同一父目录（不同目录多选返回校验错误，前端降级只显示任务快捷项）；每个窗口同时只保留一个菜单会话（60s 过期）；
+  - 点击菜单项后在原 STA 线程 `InvokeCommand`，IPC 立即返回（不等可能弹出的属性/确认等模态窗口）；执行失败记 warn 日志；
+  - 新命令 `desktop_layer_shell_menu_prepare / invoke / dismiss`，仅桌面层与桌面舱窗口可调，路径走现有绝对路径与保护目录校验。
+- **前端** `src/lib/bridge/desktopLayer.ts`、`src/desktop-layer/DesktopIconSurface.tsx`、`desktop-layer.css`、locales：
+  - 右键图标时先显示任务快捷项，同时异步请求 Windows 原生菜单；加载中显示占位，失败显示降级提示；
+  - 原生菜单项显示在「Windows 菜单」分组，子菜单以缩进分组展开，禁用项不可点；
+  - 点击原生项调用 invoke 并消费会话；关闭/切换菜单或请求过期时调用 dismiss，避免泄漏 STA 工作线程。
+- **验证**：`cargo test --lib desktop_layer::` **21 passed / 0 failed / 2 ignored**；单独运行 `live_shell_menu_lists_items_for_temp_file --ignored` 通过（真实 Windows Shell COM 枚举到可执行项，不执行命令）；前端 **7 文件 / 55 用例**通过；`tsc` 通过；生产构建与入口 CSS 检查通过（18549 规则）。
+- **边界**：未做真实挂载层上的鼠标右键端到端点击（仍受独立验收桌面无 Explorer 限制）；多选跨目录、菜单项图标、第三方扩展的图标/自定义绘制暂不支持；Shell 命令本身的模态窗口与执行结果由 Windows 负责，无应用内撤销 Toast。
+
+## 5. 证据与后续
+
+证据目录（本机，未入库）：`tmp/acceptance/desktop-layer-p2/20261220/`（新增 `rust-tests-shell-menu.log`、`rust-live-shell-menu.log`）。
+
+后续按 P2 发布清单补齐：文件操作（应用内重命名/新建/剪切复制粘贴与撤销、删除到回收站/撤销）→ 拖拽排序与拖到暂存架 → 分区手动归类/一键整理与可撤销 → 带 Explorer 的真实挂载整链验收与 Release 性能复测。

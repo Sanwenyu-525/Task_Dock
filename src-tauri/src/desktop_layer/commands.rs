@@ -12,6 +12,7 @@ use crate::db::Db;
 use crate::desktop_layer::agenda::{self, CabinAgenda};
 use crate::desktop_layer::desktop_files::{self, DesktopFiles};
 use crate::desktop_layer::metrics::CabinMetrics;
+use crate::desktop_layer::shell_menu::{self, ShellMenuListing};
 use crate::desktop_layer::{
     self, close_cabin, open_cabin, DesktopLayerStatus, Scene, CABIN_LABEL, LAYER_LABEL,
 };
@@ -149,6 +150,58 @@ pub async fn desktop_layer_desktop_files(window: tauri::Window) -> AppResult<Des
         "读取桌面文件",
     )?;
     Ok(desktop_files::collect_desktop_files().await)
+}
+
+/// 原生 Windows Shell 右键菜单：解析所选桌面项目的 `IContextMenu` 条目（含第三方扩展项）。
+#[tauri::command]
+pub async fn desktop_layer_shell_menu_prepare(
+    app: AppHandle,
+    window: tauri::Window,
+    paths: Vec<String>,
+) -> AppResult<ShellMenuListing> {
+    assert_allowed(
+        &window,
+        &[CABIN_WINDOWS, LAYER_WINDOWS].concat(),
+        "读取桌面原生右键菜单",
+    )?;
+    if paths.is_empty() {
+        return Err(AppError::Validation("没有可操作的桌面项目".into()));
+    }
+    let owner = window.hwnd()?.0 as isize;
+    let validated = paths
+        .iter()
+        .map(|path| crate::file_workspace::validate_abs_path(path))
+        .collect::<AppResult<Vec<_>>>()?;
+    shell_menu::prepare(
+        window.label().to_owned(),
+        owner,
+        validated,
+        crate::commands::file_workspace::protected_dirs(&app),
+    )
+    .await
+}
+
+/// 执行原生 Windows Shell 菜单项（在持有菜单的 STA 线程执行，IPC 不等待可能弹出的模态窗口）。
+#[tauri::command]
+pub async fn desktop_layer_shell_menu_invoke(
+    window: tauri::Window,
+    session: String,
+    id: u32,
+) -> AppResult<()> {
+    assert_allowed(
+        &window,
+        &[CABIN_WINDOWS, LAYER_WINDOWS].concat(),
+        "执行桌面原生右键菜单",
+    )?;
+    shell_menu::activate(window.label().to_owned(), session, id).await
+}
+
+/// 收起/放弃原生右键菜单会话。
+#[tauri::command]
+pub fn desktop_layer_shell_menu_dismiss(window: tauri::Window, session: String) {
+    if CABIN_WINDOWS.contains(&window.label()) || LAYER_WINDOWS.contains(&window.label()) {
+        shell_menu::dismiss(window.label(), &session);
+    }
 }
 
 /// 桌面舱系统状态（CPU / 内存 / 系统盘占用）；只在舱打开时由页面按 ≥2 秒调用。

@@ -128,6 +128,29 @@ export interface DesktopFiles {
 export const desktopLayerDesktopFiles = () =>
   invoke<DesktopFiles>("desktop_layer_desktop_files");
 
+// ── 原生 Windows Shell 右键菜单（IContextMenu，含第三方扩展项）──────────
+
+export interface DesktopShellMenuItem {
+  id: number | null;
+  label: string;
+  disabled: boolean;
+  children?: DesktopShellMenuItem[];
+}
+
+export interface DesktopShellMenuListing {
+  session: string;
+  items: DesktopShellMenuItem[];
+}
+
+export const desktopLayerShellMenuPrepare = (paths: string[]) =>
+  invoke<DesktopShellMenuListing>("desktop_layer_shell_menu_prepare", { paths });
+
+export const desktopLayerShellMenuInvoke = (session: string, id: number) =>
+  invoke<void>("desktop_layer_shell_menu_invoke", { session, id });
+
+export const desktopLayerShellMenuDismiss = (session: string) =>
+  invoke<void>("desktop_layer_shell_menu_dismiss", { session });
+
 export interface CabinMetrics {
   cpu_percent: number | null;
   memory_percent: number;

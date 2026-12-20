@@ -5,11 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const setHidden = vi.fn();
+const shellPrepare = vi.fn();
+const shellInvoke = vi.fn();
+const shellDismiss = vi.fn();
 vi.mock("../lib/bridge/desktopLayer", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/bridge/desktopLayer")>();
   return {
     ...actual,
     desktopLayerSetHidden: (hidden: boolean) => setHidden(hidden),
+    desktopLayerShellMenuPrepare: (paths: string[]) => shellPrepare(paths),
+    desktopLayerShellMenuInvoke: (session: string, id: number) =>
+      shellInvoke(session, id),
+    desktopLayerShellMenuDismiss: (session: string) => shellDismiss(session),
   };
 });
 
@@ -71,6 +78,23 @@ const FILES: DesktopFiles = {
 beforeEach(() => {
   setHidden.mockReset();
   setHidden.mockResolvedValue({});
+  shellPrepare.mockReset();
+  shellPrepare.mockResolvedValue({
+    session: "shell-session-1",
+    items: [
+      { id: 101, label: "Windows 属性", disabled: false },
+      {
+        id: null,
+        label: "发送到",
+        disabled: false,
+        children: [{ id: 102, label: "桌面快捷方式", disabled: false }],
+      },
+    ],
+  });
+  shellInvoke.mockReset();
+  shellInvoke.mockResolvedValue(undefined);
+  shellDismiss.mockReset();
+  shellDismiss.mockResolvedValue(undefined);
   fsOpen.mockReset();
   fsOpen.mockResolvedValue(undefined);
   fsOpenWith.mockReset();
@@ -130,5 +154,29 @@ describe("DesktopIconSurface", () => {
     expect(setHidden).not.toHaveBeenCalled();
     fireEvent.click(surface);
     await waitFor(() => expect(setHidden).toHaveBeenCalledWith(true));
+  });
+
+  it("右键加载 Windows 原生菜单项与子菜单，点击走原生 invoke 并消费会话", async () => {
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
+    const item = screen.getAllByTestId("desktop-layer-desktop-item")[0];
+    fireEvent.contextMenu(item, { clientX: 120, clientY: 140 });
+    await waitFor(() => expect(shellPrepare).toHaveBeenCalledWith(["C:\\Users\\demo\\Desktop\\Task_Dock"]));
+    const shellMenu = await screen.findByTestId("desktop-layer-shell-menu");
+    expect(shellMenu.textContent).toContain("Windows 菜单");
+    expect(shellMenu.textContent).toContain("发送到");
+    expect(shellMenu.textContent).toContain("桌面快捷方式");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Windows 属性" }));
+    await waitFor(() => expect(shellInvoke).toHaveBeenCalledWith("shell-session-1", 101));
+    expect(screen.queryByTestId("desktop-layer-icon-menu")).toBeNull();
+    expect(shellDismiss).not.toHaveBeenCalledWith("shell-session-1");
+  });
+
+  it("原生菜单加载失败时保留任务快捷项并显示降级提示", async () => {
+    shellPrepare.mockRejectedValueOnce(new Error("所选项目不在同一目录"));
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
+    const item = screen.getAllByTestId("desktop-layer-desktop-item")[0];
+    fireEvent.contextMenu(item, { clientX: 120, clientY: 140 });
+    expect(await screen.findByTestId("desktop-layer-shell-menu-error")).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "暂存到 Task Dock" })).toBeTruthy();
   });
 });

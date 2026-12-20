@@ -1,14 +1,26 @@
 //! 接管原生桌面图标后的桌面层图标视图：四分区（开发项目 / 文档资料 / 常用应用 / 待整理）、
-//! 真实 Shell 图标、单选 / Ctrl 加选 / Shift 连选、双击打开、基础右键菜单、双击空白隐身。
+//! 真实 Shell 图标、单选 / Ctrl 加选 / Shift 连选、双击打开、右键菜单（任务快捷项 +
+//! Windows 原生 Shell 菜单，含第三方扩展项）、双击空白隐身。
 //!
-//! 位置来自现有只读桌面枚举；不移动磁盘文件。原生 Shell 右键扩展、拖拽排序、
-//! 重命名 / 新建 / 剪切粘贴仍属 P2 后续补齐项（设置页如实说明）。
+//! 位置来自现有只读桌面枚举；不移动磁盘文件。拖拽排序、重命名 / 新建 / 剪切粘贴
+//! 仍属 P2 后续补齐项（设置页如实说明）。
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from "react";
 import { AppWindow, FileText, FolderKanban, Inbox, type LucideIcon } from "lucide-react";
-import type { DesktopFileItem } from "../lib/bridge/desktopLayer";
+import type { DesktopFileItem, DesktopShellMenuItem } from "../lib/bridge/desktopLayer";
 import {
   desktopLayerSetHidden,
+  desktopLayerShellMenuDismiss,
+  desktopLayerShellMenuInvoke,
+  desktopLayerShellMenuPrepare,
   type DesktopFiles,
 } from "../lib/bridge/desktopLayer";
 import {
@@ -18,6 +30,7 @@ import {
   fsShowProperties,
 } from "../lib/bridge/files";
 import { shelfAddPaths } from "../lib/bridge/shelf";
+import { errorMessage } from "../lib/errors";
 import { reportError } from "../lib/errorReport";
 import { useLocale } from "../hooks/useLocale";
 import CabinFileIcon from "./cabin/CabinFileIcon";
@@ -44,6 +57,11 @@ interface MenuState {
   y: number;
   item: DesktopFileItem;
   paths: string[];
+  token: number;
+  shellSession: string | null;
+  shellItems: DesktopShellMenuItem[];
+  shellLoading: boolean;
+  shellError: string | null;
 }
 
 function zoneItems(files: DesktopFiles | null, zone: CabinZone): DesktopFileItem[] {
@@ -57,6 +75,13 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh }:
   const [busy, setBusy] = useState(false);
   const lastItemClick = useRef<{ id: string; at: number } | null>(null);
   const lastBlankClick = useRef(0);
+  const menuToken = useRef(0);
+  const consumedSession = useRef<string | null>(null);
+
+  const closeMenu = useCallback(() => {
+    menuToken.current += 1;
+    setMenu(null);
+  }, []);
 
   const orderedItems = useMemo(() => {
     const output: DesktopFileItem[] = [];
@@ -72,18 +97,28 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh }:
       const next = new Set([...previous].filter((id) => alive.has(id)));
       return next.size === previous.size ? previous : next;
     });
-    setMenu(null);
-  }, [files]);
+    closeMenu();
+  }, [files, closeMenu]);
+
+  // 菜单关闭 / 切换或卸载时释放尚未消费的原生 Shell 菜单会话。
+  useEffect(() => {
+    const session = menu?.shellSession ?? null;
+    return () => {
+      if (session && consumedSession.current !== session) {
+        void desktopLayerShellMenuDismiss(session).catch(() => {});
+      }
+    };
+  }, [menu?.shellSession]);
 
   useEffect(() => {
     if (!menu) return;
     const close = (event: PointerEvent) => {
       const target = event.target as HTMLElement | null;
       if (target?.closest(".dli-menu")) return;
-      setMenu(null);
+      closeMenu();
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenu(null);
+      if (event.key === "Escape") closeMenu();
     };
     window.addEventListener("pointerdown", close, true);
     window.addEventListener("keydown", onKey);
@@ -91,7 +126,7 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh }:
       window.removeEventListener("pointerdown", close, true);
       window.removeEventListener("keydown", onKey);
     };
-  }, [menu]);
+  }, [menu, closeMenu]);
 
   const openItem = useCallback(async (item: DesktopFileItem) => {
     try {
@@ -127,7 +162,7 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh }:
 
   function onItemClick(item: DesktopFileItem, event: ReactMouseEvent) {
     event.stopPropagation();
-    setMenu(null);
+    closeMenu();
     const now = Date.now();
     if (lastItemClick.current?.id === item.id && now - lastItemClick.current.at < DOUBLE_CLICK_MS) {
       lastItemClick.current = null;
@@ -147,17 +182,65 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh }:
     const paths = orderedItems
       .filter((candidate) => nextSelected.has(candidate.id))
       .map((candidate) => candidate.path);
+    const targetPaths = paths.length > 0 ? paths : [item.path];
+    const token = menuToken.current + 1;
+    menuToken.current = token;
+    consumedSession.current = null;
     setMenu({
       x: event.clientX,
       y: event.clientY,
       item,
-      paths: paths.length > 0 ? paths : [item.path],
+      paths: targetPaths,
+      token,
+      shellSession: null,
+      shellItems: [],
+      shellLoading: true,
+      shellError: null,
     });
+    void desktopLayerShellMenuPrepare(targetPaths).then(
+      (listing) => {
+        if (menuToken.current !== token) {
+          void desktopLayerShellMenuDismiss(listing.session).catch(() => {});
+          return;
+        }
+        setMenu((previous) =>
+          previous && previous.token === token
+            ? {
+                ...previous,
+                shellSession: listing.session,
+                shellItems: listing.items,
+                shellLoading: false,
+              }
+            : previous,
+        );
+      },
+      (cause) => {
+        if (menuToken.current !== token) return;
+        setMenu((previous) =>
+          previous && previous.token === token
+            ? { ...previous, shellLoading: false, shellError: errorMessage(cause) }
+            : previous,
+        );
+      },
+    );
+  }
+
+  async function activateShellItem(entry: DesktopShellMenuItem) {
+    if (!menu?.shellSession || entry.id == null || entry.disabled) return;
+    const session = menu.shellSession;
+    consumedSession.current = session;
+    closeMenu();
+    try {
+      await desktopLayerShellMenuInvoke(session, entry.id);
+    } catch (cause) {
+      void desktopLayerShellMenuDismiss(session).catch(() => {});
+      reportError(cause, { operation: t("settings.desktopLayer.iconsShellMenuInvokeError") });
+    }
   }
 
   function onSurfaceClick(event: ReactMouseEvent) {
     if ((event.target as HTMLElement).closest(".dli-item, .dli-menu")) return;
-    setMenu(null);
+    closeMenu();
     setSelected(new Set());
     const now = Date.now();
     if (now - lastBlankClick.current < DOUBLE_CLICK_MS) {
@@ -173,13 +256,13 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh }:
   function onSurfaceContextMenu(event: ReactMouseEvent) {
     event.preventDefault();
     if ((event.target as HTMLElement).closest(".dli-menu")) return;
-    setMenu(null);
+    closeMenu();
   }
 
   async function runMenuAction(action: () => Promise<unknown>) {
     if (busy) return;
     setBusy(true);
-    setMenu(null);
+    closeMenu();
     try {
       await action();
     } catch (cause) {
@@ -189,8 +272,55 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh }:
     }
   }
 
-  const menuLeft = menu ? Math.max(8, Math.min(menu.x, window.innerWidth - 220)) : 0;
-  const menuTop = menu ? Math.max(8, Math.min(menu.y, window.innerHeight - 250)) : 0;
+  function renderShellItems(items: DesktopShellMenuItem[], depth = 0): ReactNode[] {
+    const nodes: ReactNode[] = [];
+    items.forEach((entry, index) => {
+      if (entry.id == null) {
+        if (entry.children && entry.children.length > 0) {
+          nodes.push(
+            <div
+              key={`group-${depth}-${index}`}
+              className="dli-menu-group"
+              role="group"
+              aria-label={entry.label || undefined}
+            >
+              {entry.label ? (
+                <div
+                  className="dli-menu-group-title"
+                  style={{ paddingLeft: 10 + depth * 12 }}
+                >
+                  {entry.label}
+                </div>
+              ) : null}
+              {renderShellItems(entry.children, depth + 1)}
+            </div>,
+          );
+        } else {
+          nodes.push(
+            <div key={`sep-${depth}-${index}`} className="dli-menu-sep" role="separator" />,
+          );
+        }
+        return;
+      }
+      nodes.push(
+        <button
+          key={`cmd-${depth}-${index}-${entry.id}`}
+          type="button"
+          role="menuitem"
+          className="dli-menu-native"
+          style={{ paddingLeft: 10 + depth * 12 }}
+          disabled={entry.disabled}
+          onClick={() => void activateShellItem(entry)}
+        >
+          {entry.label}
+        </button>,
+      );
+    });
+    return nodes;
+  }
+
+  const menuLeft = menu ? Math.max(8, Math.min(menu.x, window.innerWidth - 300)) : 0;
+  const menuTop = menu ? Math.max(8, Math.min(menu.y, window.innerHeight - 480)) : 0;
 
   return (
     <div
@@ -313,6 +443,29 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh }:
           >
             {t("settings.desktopLayer.iconsProperties")}
           </button>
+          <div className="dli-menu-sep" role="separator" />
+          {menu.shellLoading ? (
+            <div className="dli-menu-note" data-testid="desktop-layer-shell-menu-loading">
+              {t("settings.desktopLayer.iconsShellMenuLoading")}
+            </div>
+          ) : null}
+          {menu.shellError ? (
+            <div
+              className="dli-menu-note"
+              data-testid="desktop-layer-shell-menu-error"
+              title={menu.shellError}
+            >
+              {t("settings.desktopLayer.iconsShellMenuUnavailable")}
+            </div>
+          ) : null}
+          {menu.shellSession && menu.shellItems.length > 0 ? (
+            <div className="dli-menu-native-section" data-testid="desktop-layer-shell-menu">
+              <div className="dli-menu-section-label">
+                {t("settings.desktopLayer.iconsShellMenuSection")}
+              </div>
+              {renderShellItems(menu.shellItems)}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

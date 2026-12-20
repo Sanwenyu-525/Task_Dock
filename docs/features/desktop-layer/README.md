@@ -223,7 +223,7 @@ Rust 侧监听前台事件：前台窗口根为 Progman 或 WorkerW 即「桌面
 - `npx tsc --noEmit` 通过；前端定向测试 9 文件 / 88 用例通过（含新增图标回退与设置区退化用例）；前端生产构建与 `check-entry-css.mjs` 通过；最终 HEAD `5eae1f3` 上 `cargo test --lib desktop_layer::` 18/18 通过，`hotkeys::` 41/41 通过。
 - Dev 验收（`5eae1f3` 干净 HEAD worktree，独立验收桌面）：27 项 PASS / 0 FAIL / 1 ENVIRONMENT BLOCKED；覆盖退化形态、设置/主窗开舱、托盘 `desktop-cabin` 动作开关舱、窗口尺寸 960×600、25/25 桌面文件真实 Shell 图标、搜索、待办、专注、系统状态采样、IPC 白名单、工作台导航与关闭清理；仅真实壁纸层挂载与默认态胶囊因无 Progman 阻塞。
 
-## P2 接管原生图标（2026-12-20，第一阶段）
+## P2 接管原生图标（2026-12-20，第一阶段 + 原生右键菜单增量）
 
 **第二次原型验证（真实桌面、被其他窗口遮挡时执行并自动恢复）**：
 
@@ -241,10 +241,12 @@ Rust 侧监听前台事件：前台窗口根为 Progman 或 WorkerW 即「桌面
 | 恢复兜底 | `desktop_layer/icons.rs`、`main.rs` | 看护子进程 `--desktop-layer-icons-watchdog <pid>` 在父进程退出/崩溃后恢复；启动 crash marker 自愈并复位接管设置；Explorer 重启后监听 `wallpaper://reattached` 按新句柄重新接管 |
 | 设置与命令 | `desktop_layer/{mod,commands}.rs`、`db/settings.rs`、`DesktopLayerSection.tsx` | `desktop_layer_take_over_icons` 默认 false；`desktop_layer_set_take_over_icons` 仅设置/主窗可调；关闭桌面层同步释放接管；状态新增 `take_over_icons`、`icons_last_error` |
 | 桌面层图标视图 | `desktop-layer/DesktopIconSurface.tsx`、`useDesktopLayerIcons.ts`、`desktop-layer.css` | 接管时渲染四分区（开发项目 / 文档资料 / 常用应用 / 待整理）与真实 Shell 图标；单选 / Ctrl 加选 / Shift 连选；双击打开；右键「打开 / 打开方式 / 在资源管理器中显示 / 暂存到 Task Dock / 属性」；双击空白隐身为恢复拉手；暂存为引用不移动文件 |
-| 权限 | `desktop_layer/commands.rs` | `desktop_layer_desktop_files` 允许桌面层与桌面舱读取；启停/接管仍只允许设置/主窗 |
+| Windows 原生右键菜单 | `desktop_layer/shell_menu.rs`、`commands.rs`、`lib/bridge/desktopLayer.ts`、`DesktopIconSurface.tsx` | 通过 `SHParseDisplayName` + `SHBindToParent` + `IShellFolder::GetUIObjectOf` 取得 `IContextMenu`/`IContextMenu3`，在 STA 工作线程枚举菜单项与子菜单（最多 3 层、保留禁用态）；点击后在原 STA 线程 `InvokeCommand`（不阻塞 IPC，会话 60s 过期）。前端在任务快捷项下方显示「Windows 菜单」分组，子菜单以缩进分组展示；加载失败降级保留任务快捷项。当前要求所选项目同父目录，暂不显示 Shell 菜单图标 |
+| 权限 | `desktop_layer/commands.rs` | `desktop_layer_desktop_files` 允许桌面层与桌面舱读取；启停/接管仍只允许设置/主窗；原生菜单三个命令仅桌面层/桌面舱窗口可调用 |
 
 **第一阶段未完成（不满足完整 P2 发布标准）**：
 
-- 原生 Shell 右键菜单（含第三方扩展项）、拖拽排序 / 拖到文件夹、重命名 / 删除到回收站 / 撤销、Windows 新建菜单、剪切 / 复制 / 粘贴（含贴图）、对齐网格 / 自动排列 / 刷新、手动归类与可撤销「一键整理」、第三方角标。
+- 原生 Shell 右键菜单已接入（见上）；仍缺：拖拽排序 / 拖到文件夹、应用内重命名 / 新建菜单 / 剪切复制粘贴与撤销（Windows Shell 菜单中的 Shell 自身命令由系统执行，应用内快捷键与撤销尚未实现）、对齐网格 / 自动排列 / 刷新、手动归类与可撤销「一键整理」、第三方角标。
+- 原生菜单限制：只支持同父目录多选；子菜单扁平缩进展示、不显示菜单项图标；未在真实挂载层做鼠标右键端到端验收（Shell COM 枚举与单元测试已跑）。
 - 真实挂载 + 接管联调、Explorer 重启重接管真机验证、多缩放/多宽度、输入法组字、桌面壳同时启用与 Release 性能验收；独立验收桌面无 Progman，整链仍为 `ENVIRONMENT BLOCKED`。
 - 详细记录见[P2 第一阶段验收记录](../../acceptance/desktop-layer-p2-20261220/report.md)。
