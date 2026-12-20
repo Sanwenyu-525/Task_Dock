@@ -2798,6 +2798,8 @@ pub fn run() {
             commands::desktop_shell::desktop_shell_integrations_status,
             commands::desktop_shell::desktop_shell_request_permission,
             commands::desktop_shell::desktop_shell_set_radio,
+            commands::desktop_shell::desktop_shell_wifi_networks,
+            commands::desktop_shell::desktop_shell_wifi_connect,
             commands::desktop_shell::desktop_shell_notification_center,
             commands::desktop_shell::desktop_shell_clear_system_notification,
             commands::desktop_shell::desktop_shell_clear_system_notifications,

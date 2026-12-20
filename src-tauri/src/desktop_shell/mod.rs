@@ -37,6 +37,7 @@ pub mod taskbar_pins;
 pub mod tray_items;
 pub mod watchdog;
 pub mod weather;
+pub mod wifi;
 pub mod windows;
 pub mod winrt;
 

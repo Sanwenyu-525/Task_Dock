@@ -54,6 +54,26 @@ export interface RadiosState {
   message: string | null;
 }
 
+/** 与 Rust `desktop_shell::wifi::WifiNetwork` 对齐。 */
+export interface DesktopShellWifiNetwork {
+  ssid: string;
+  /** 0–100 信号质量。 */
+  signal: number;
+  /** 安全类型展示文案（WPA2‑Personal / WPA3‑Personal / 开放等）。 */
+  security: string;
+  secured: boolean;
+  connected: boolean;
+  has_profile: boolean;
+  connectable: boolean;
+}
+
+export interface DesktopShellWifiNetworks {
+  available: boolean;
+  current_ssid: string | null;
+  networks: DesktopShellWifiNetwork[];
+  message: string | null;
+}
+
 /** 与 Rust `desktop_shell::ShellApp` 对齐。 */
 export interface DesktopShellApp {
   target_id: string;
@@ -393,6 +413,14 @@ export const desktopShellRequestPermission = (kind: "notifications" | "calendar"
 
 export const desktopShellSetRadio = (kind: "wifi" | "bluetooth" | "airplane", enabled: boolean) =>
   invoke<RadiosState>("desktop_shell_set_radio", { kind, enabled });
+
+/** 读取可用 Wi‑Fi 网络列表；`scan=true` 时先触发系统 WLAN 扫描（约 1 秒）。 */
+export const desktopShellWifiNetworks = (scan = false) =>
+  invoke<DesktopShellWifiNetworks>("desktop_shell_wifi_networks", { scan });
+
+/** 连接 Wi‑Fi；已保存/开放网络无需密码，WPA/WPA2‑Personal 新网络需提供密码。 */
+export const desktopShellWifiConnect = (ssid: string, password?: string | null) =>
+  invoke<string>("desktop_shell_wifi_connect", { ssid, password: password || null });
 
 export const desktopShellNotificationCenter = () =>
   invoke<NotificationCenter>("desktop_shell_notification_center");

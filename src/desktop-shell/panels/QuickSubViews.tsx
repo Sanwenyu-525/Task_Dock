@@ -1,5 +1,6 @@
-//! 快速设置详情子页：Wi‑Fi 当前连接 / 蓝牙设备电量，均来自真实系统指标；
+//! 快速设置详情子页：蓝牙设备电量（来自真实系统指标）；
 //! 底部操作贴底，主面板高度由 QuickPanel 锁定，列表区内部滚动。
+//! Wi‑Fi 网络子页位于 `WifiSubView.tsx`，共用本文件的 `SubHeader`。
 
 import type { CSSProperties } from "react";
 import type { DesktopShellMetrics } from "../../lib/bridge";
@@ -16,7 +17,7 @@ interface SubHeaderProps {
   onToggle?: () => void;
 }
 
-function SubHeader({
+export function SubHeader({
   title,
   subtitle,
   onBack,
@@ -48,98 +49,6 @@ function SubHeader({
         </button>
       ) : null}
     </header>
-  );
-}
-
-interface WifiSubProps {
-  onBack: () => void;
-  subtitle: string;
-  wifiOn: boolean;
-  wifiSupported: boolean;
-  radioReady: boolean;
-  airplaneOn: boolean;
-  busy: boolean;
-  network: DesktopShellMetrics["network"] | undefined;
-  onToggle: () => void;
-  onSettings: () => void;
-  onRefresh: () => void;
-  errorText: string | null;
-}
-
-export function WifiSubView({
-  onBack,
-  subtitle,
-  wifiOn,
-  wifiSupported,
-  radioReady,
-  airplaneOn,
-  busy,
-  network,
-  onToggle,
-  onSettings,
-  onRefresh,
-  errorText,
-}: WifiSubProps) {
-  const wifiOff = wifiSupported && !wifiOn;
-  const airplaneBlocked = radioReady && airplaneOn && !wifiOn;
-  return (
-    <div className="ds-qs-sub" aria-label="Wi‑Fi 网络">
-      <SubHeader
-        title="Wi‑Fi"
-        subtitle={subtitle}
-        onBack={onBack}
-        switchOn={wifiOn}
-        switchLabel="Wi‑Fi 开关"
-        switchDisabled={busy}
-        onToggle={wifiSupported ? onToggle : undefined}
-      />
-      <div className="ds-qs-subbody">
-        {wifiOff ? (
-          <div className="ds-panel-empty ds-bt-empty">
-            <strong>Wi‑Fi 已关闭</strong>
-            <span>打开右上角开关后，可连接 Windows 中的可用网络。</span>
-          </div>
-        ) : airplaneBlocked ? (
-          <div className="ds-panel-empty ds-bt-empty">
-            <strong>飞行模式已开启</strong>
-            <span>关闭飞行模式后，Wi‑Fi 才能连接网络。</span>
-          </div>
-        ) : network?.wifi_ssid ? (
-          <div className="ds-qs-net-card">
-            <span className="ds-qs-net-ic" aria-hidden="true"><ShellIcon name="wifi" size={18} /></span>
-            <span className="ds-qs-net-info">
-              <b title={network.wifi_ssid}>{network.wifi_ssid}</b>
-              <small>已连接 · 当前网络</small>
-            </span>
-            <span className="ds-qs-net-tag">在线</span>
-          </div>
-        ) : network?.connected ? (
-          <div className="ds-qs-net-card">
-            <span className="ds-qs-net-ic" aria-hidden="true"><ShellIcon name="wifi" size={18} /></span>
-            <span className="ds-qs-net-info">
-              <b>有线网络</b>
-              <small>网络已连接 · 当前未使用 Wi‑Fi</small>
-            </span>
-            <span className="ds-qs-net-tag">在线</span>
-          </div>
-        ) : (
-          <div className="ds-panel-empty ds-bt-empty">
-            <strong>未连接到 Wi‑Fi 网络</strong>
-            <span>可打开 Windows 网络设置查看并连接可用网络。</span>
-          </div>
-        )}
-        <div className="ds-panel-note">
-          {wifiSupported
-            ? "可用网络列表与连接由 Windows 管理；当前连接状态实时读取。"
-            : "当前环境无法读取或控制 Wi‑Fi 开关；请在 Windows 网络设置中查看可用网络。"}
-        </div>
-      </div>
-      <footer className="ds-qs-subfoot">
-        <button type="button" className="ds-qs-link" onClick={onSettings}>Wi‑Fi 设置</button>
-        <button type="button" className="ds-qs-link" onClick={onRefresh}>刷新</button>
-      </footer>
-      {errorText ? <div className="ds-panel-error" role="alert">{errorText}</div> : null}
-    </div>
   );
 }
 

@@ -7,7 +7,8 @@ use tauri::{AppHandle, State};
 use crate::db::Db;
 use crate::desktop_shell::{
     self, agenda, controls, identity, local_calendar, media, metrics, notifications, preview,
-    radios, tray_items, weather, windows as shell_windows, DesktopShellApps, DesktopShellStatus,
+    radios, tray_items, weather, wifi, windows as shell_windows, DesktopShellApps,
+    DesktopShellStatus,
 };
 use crate::error::{AppError, AppResult};
 use crate::navigation::NavigationResult;
@@ -415,6 +416,34 @@ pub async fn desktop_shell_set_radio(
     tauri::async_runtime::spawn_blocking(move || radios::set_radio(&kind, enabled))
         .await
         .map_err(|error| AppError::Agent(format!("切换无线电失败：{error}")))?
+        .map_err(AppError::Unavailable)
+}
+
+/// 读取 Windows 原生 WLAN API 的可用 Wi‑Fi 网络列表；`scan=true` 时先触发扫描。
+#[tauri::command]
+pub async fn desktop_shell_wifi_networks(
+    window: tauri::Window,
+    scan: Option<bool>,
+) -> AppResult<wifi::WifiNetworksState> {
+    assert_allowed(&window, &[shell_windows::MENU_LABEL])?;
+    let scan = scan.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || wifi::networks(scan))
+        .await
+        .map_err(|error| AppError::Agent(format!("读取 Wi‑Fi 网络列表失败：{error}")))
+}
+
+/// 连接指定 SSID（已保存/开放网络直接连接；WPA/WPA2-Personal 新网络需提供密码）。
+#[tauri::command]
+pub async fn desktop_shell_wifi_connect(
+    window: tauri::Window,
+    ssid: String,
+    password: Option<String>,
+) -> AppResult<String> {
+    assert_allowed(&window, &[shell_windows::MENU_LABEL])?;
+    let password = password.filter(|value| !value.is_empty());
+    tauri::async_runtime::spawn_blocking(move || wifi::connect(&ssid, password.as_deref()))
+        .await
+        .map_err(|error| AppError::Agent(format!("连接 Wi‑Fi 任务失败：{error}")))?
         .map_err(AppError::Unavailable)
 }
 

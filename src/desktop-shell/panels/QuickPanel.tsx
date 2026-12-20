@@ -13,7 +13,8 @@ import {
 import ShellIcon, { type ShellIconName } from "../shellIcons";
 import { useShellMetrics } from "../useShellMetrics";
 import { batteryPercentLabel, formatRemainingMinutes } from "../shellDataModel";
-import { BluetoothSubView, WifiSubView } from "./QuickSubViews";
+import { BluetoothSubView } from "./QuickSubViews";
+import WifiSubView from "./WifiSubView";
 import MediaCard from "./MediaCard";
 
 type QuickSubKind = "wifi" | "bt";
@@ -204,6 +205,7 @@ export default function QuickPanel() {
           onToggle={wifiToggle}
           onSettings={() => runAction("open_wifi_settings")}
           onRefresh={() => void refresh()}
+          onChanged={() => void refresh()}
           errorText={errorText}
         />
       ) : sub === "bt" ? (
