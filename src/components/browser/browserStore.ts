@@ -37,6 +37,7 @@ import {
   browserSetZoom,
   browserStop,
   type BrowserBounds,
+  type BrowserContextMenuActionPayload,
   type BrowserDownloadRecord,
   type BrowserFindDirection,
   type BrowserHistoryEntry,
@@ -45,7 +46,10 @@ import {
   type BrowserShortcutAction,
   type BrowserTabUpdatedPayload,
 } from "../../lib/browser";
+import { copyText } from "../../lib/clipboard";
+import { t } from "../../i18n";
 import { tabCycleIndex, zoomFactorForShortcut } from "./browserShortcuts";
+import { contextMenuCopyUrl, contextMenuOpenTabUrl, contextMenuShortcutAction } from "./contextMenu";
 import { DEFAULT_SEARCH_ENGINE, isSearchEngineId } from "./searchEngines";
 
 /** 快捷键分发的输入：宿主 `keydown` 路径传 `tabId = activeId`；子 WebView 事件带来源 `tabId`。 */
@@ -279,6 +283,8 @@ interface BrowserStoreState {
   openDevtools: () => Promise<void>;
   /** 快捷键语义动作统一分发（宿主 `keydown` 与子 WebView 事件两条路径共用）。 */
   handleShortcut: (request: BrowserShortcutDispatch) => void;
+  /** 页面内右键菜单动作分发（v23）：复用 handleShortcut / openRequestedTab / 受控剪贴板写入。 */
+  handleContextMenuAction: (payload: BrowserContextMenuActionPayload) => Promise<void>;
   /** 打开页面内查找条并聚焦输入框（Ctrl+F）；空白起始页（无子 WebView）忽略。 */
   openFind: () => void;
   /** 更新查找查询：空串清除高亮；非空重新扫描（丢弃过期响应）。 */
@@ -669,6 +675,30 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       default:
         break;
     }
+  },
+
+  handleContextMenuAction: async (payload) => {
+    const state = get();
+    const activeId = state.activeId;
+    // 子 WebView 右键只会发生在当前活动标签；过期/后台事件忽略。
+    if (!activeId || !payload || payload.tabId !== activeId) return;
+
+    const openUrl = contextMenuOpenTabUrl(payload);
+    if (openUrl) {
+      get().openRequestedTab(openUrl);
+      return;
+    }
+
+    const shortcut = contextMenuShortcutAction(payload.action);
+    if (shortcut) {
+      get().handleShortcut({ action: shortcut, tabId: payload.tabId });
+      return;
+    }
+
+    const copyUrl = contextMenuCopyUrl(payload, activeTabOf(state)?.url);
+    if (!copyUrl) return;
+    const ok = await copyText(copyUrl);
+    if (!ok) set({ notice: t("browser.copyFailed") });
   },
 
   openFind: () => {

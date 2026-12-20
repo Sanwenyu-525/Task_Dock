@@ -6,6 +6,7 @@
 
 pub mod audio;
 pub mod blank;
+pub mod context_menu;
 pub mod downloads;
 pub mod find;
 pub mod history;

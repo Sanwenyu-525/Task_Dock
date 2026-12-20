@@ -12,6 +12,7 @@ export const BROWSER_EVENT_DOWNLOADS_CHANGED = "browser://downloads-changed";
 export const BROWSER_EVENT_HISTORY_CHANGED = "browser://history-changed";
 export const BROWSER_EVENT_PAGE_BLANK = "browser://page-blank";
 export const BROWSER_EVENT_SHORTCUT_REQUESTED = "browser://shortcut-requested";
+export const BROWSER_EVENT_CONTEXT_MENU_ACTION = "browser://context-menu-action";
 
 /** 浏览器保留快捷键动作（kebab-case，与 Rust `shortcuts::ShortcutAction::as_str` 一致）。 */
 export type BrowserShortcutAction =
@@ -39,6 +40,25 @@ export interface BrowserShortcutPayload {
   action: BrowserShortcutAction;
   index?: number;
   tabId: string;
+}
+
+/** 页面内右键菜单动作（kebab-case，与 Rust `context_menu::ContextMenuAction::as_str` 一致）。 */
+export type BrowserContextMenuAction =
+  | "back"
+  | "forward"
+  | "reload"
+  | "find"
+  | "copy-page-url"
+  | "open-link-new-tab"
+  | "copy-link"
+  | "open-image-new-tab"
+  | "copy-image-url";
+
+/** 页面内右键菜单选中项事件载荷（v23）；`url` 仅打开/复制链接或图片动作携带。 */
+export interface BrowserContextMenuActionPayload {
+  tabId: string;
+  action: BrowserContextMenuAction;
+  url?: string;
 }
 
 export interface BrowserBounds {
@@ -235,6 +255,7 @@ export interface BrowserEventHandlers {
   onHistoryChanged: (entries: BrowserHistoryEntry[]) => void;
   onPageBlank: (payload: BrowserPageBlankPayload) => void;
   onShortcutRequested: (payload: BrowserShortcutPayload) => void;
+  onContextMenuAction: (payload: BrowserContextMenuActionPayload) => void;
 }
 
 /**
@@ -278,6 +299,14 @@ export async function subscribeBrowserEvents(
       await listen<BrowserShortcutPayload>(BROWSER_EVENT_SHORTCUT_REQUESTED, (event) => {
         handlers.onShortcutRequested(event.payload);
       }),
+    );
+    unlisteners.push(
+      await listen<BrowserContextMenuActionPayload>(
+        BROWSER_EVENT_CONTEXT_MENU_ACTION,
+        (event) => {
+          handlers.onContextMenuAction(event.payload);
+        },
+      ),
     );
   } catch (error) {
     for (const unlisten of unlisteners) {

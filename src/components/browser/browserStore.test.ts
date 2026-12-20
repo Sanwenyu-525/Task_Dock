@@ -35,7 +35,12 @@ vi.mock("../../lib/browser", () => ({
   browserSetMuted: vi.fn(),
 }));
 
+vi.mock("../../lib/clipboard", () => ({
+  copyText: vi.fn(async () => true),
+}));
+
 import * as bridge from "../../lib/browser";
+import * as clipboard from "../../lib/clipboard";
 import {
   SESSION_SAVE_DEBOUNCE_MS,
   __resetBrowserStoreForTests,
@@ -90,6 +95,7 @@ beforeEach(() => {
     if (!/^https?:\/\//i.test(trimmed)) throw new Error("仅支持 http/https 网址");
     return new URL(trimmed).toString();
   });
+  vi.mocked(clipboard.copyText).mockResolvedValue(true);
 });
 
 describe("browserStore", () => {
@@ -1257,5 +1263,115 @@ describe("搜索引擎切换（v21）", () => {
     await useBrowserStore.getState().setSearchEngine("yahoo" as never);
     expect(useBrowserStore.getState().searchEngine).toBe("google");
     expect(bridge.browserSearchEngineSet).not.toHaveBeenCalled();
+  });
+});
+
+describe("页面内右键菜单（v23）", () => {
+  async function openPage(url = "https://example.com/page") {
+    await useBrowserStore.getState().init();
+    await useBrowserStore.getState().submitNavigation(url);
+    const tabId = useBrowserStore.getState().activeId!;
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    return tabId;
+  }
+
+  it("back/forward/reload/find 委托到现有快捷键分发；非当前 tabId 事件忽略", async () => {
+    const tabId = await openPage();
+    vi.mocked(bridge.browserBack).mockClear();
+    vi.mocked(bridge.browserForward).mockClear();
+    vi.mocked(bridge.browserReload).mockClear();
+
+    await useBrowserStore.getState().handleContextMenuAction({ tabId, action: "back" });
+    expect(bridge.browserBack).toHaveBeenCalledWith(tabId);
+    await useBrowserStore.getState().handleContextMenuAction({ tabId, action: "forward" });
+    expect(bridge.browserForward).toHaveBeenCalledWith(tabId);
+    await useBrowserStore.getState().handleContextMenuAction({ tabId, action: "reload" });
+    expect(bridge.browserReload).toHaveBeenCalledWith(tabId);
+    expect(useBrowserStore.getState().findOpen).toBe(false);
+    await useBrowserStore.getState().handleContextMenuAction({ tabId, action: "find" });
+    expect(useBrowserStore.getState().findOpen).toBe(true);
+
+    vi.mocked(bridge.browserBack).mockClear();
+    const findFocus = useBrowserStore.getState().findFocusRequest;
+    await useBrowserStore.getState().handleContextMenuAction({ tabId: "stale-tab", action: "back" });
+    await useBrowserStore.getState().handleContextMenuAction({ tabId: "stale-tab", action: "find" });
+    expect(bridge.browserBack).not.toHaveBeenCalled();
+    expect(useBrowserStore.getState().findFocusRequest).toBe(findFocus);
+  });
+
+  it("在新标签页打开链接/图片：追加并激活新标签", async () => {
+    const tabId = await openPage();
+    await useBrowserStore.getState().handleContextMenuAction({
+      tabId,
+      action: "open-link-new-tab",
+      url: "https://example.com/link",
+    });
+    let state = useBrowserStore.getState();
+    expect(state.tabs).toHaveLength(2);
+    expect(state.activeId).not.toBe(tabId);
+    expect(state.tabs[1]).toMatchObject({ url: "https://example.com/link", hasWebview: false });
+
+    const firstTab = tabId;
+    await useBrowserStore.getState().handleContextMenuAction({
+      tabId: firstTab,
+      action: "open-link-new-tab",
+      url: "https://example.com/ignored",
+    });
+    // 已经切到新标签，旧 tabId 事件被忽略
+    expect(useBrowserStore.getState().tabs).toHaveLength(2);
+
+    const active = useBrowserStore.getState().activeId!;
+    await useBrowserStore.getState().handleContextMenuAction({
+      tabId: active,
+      action: "open-image-new-tab",
+      url: " http://127.0.0.1:8080/pixel.png ",
+    });
+    state = useBrowserStore.getState();
+    expect(state.tabs).toHaveLength(3);
+    expect(state.tabs[2]!.url).toBe("http://127.0.0.1:8080/pixel.png");
+  });
+
+  it("复制页面/链接/图片地址：走受控 copyText，失败写 browser.copyFailed notice；危险协议忽略", async () => {
+    const tabId = await openPage("https://example.com/page");
+    vi.mocked(clipboard.copyText).mockClear();
+
+    await useBrowserStore.getState().handleContextMenuAction({ tabId, action: "copy-page-url" });
+    expect(clipboard.copyText).toHaveBeenCalledWith("https://example.com/page");
+
+    await useBrowserStore.getState().handleContextMenuAction({
+      tabId,
+      action: "copy-link",
+      url: "https://example.com/link",
+    });
+    expect(clipboard.copyText).toHaveBeenLastCalledWith("https://example.com/link");
+
+    await useBrowserStore.getState().handleContextMenuAction({
+      tabId,
+      action: "copy-image-url",
+      url: "http://127.0.0.1:8080/pixel.png",
+    });
+    expect(clipboard.copyText).toHaveBeenLastCalledWith("http://127.0.0.1:8080/pixel.png");
+
+    vi.mocked(clipboard.copyText).mockClear();
+    await useBrowserStore.getState().handleContextMenuAction({
+      tabId,
+      action: "copy-link",
+      url: "javascript:alert(1)",
+    });
+    await useBrowserStore.getState().handleContextMenuAction({
+      tabId,
+      action: "open-link-new-tab",
+      url: "javascript:alert(1)",
+    });
+    await useBrowserStore.getState().handleContextMenuAction({
+      tabId,
+      action: "unknown-action" as never,
+    });
+    expect(clipboard.copyText).not.toHaveBeenCalled();
+    expect(useBrowserStore.getState().tabs).toHaveLength(1);
+
+    vi.mocked(clipboard.copyText).mockResolvedValueOnce(false);
+    await useBrowserStore.getState().handleContextMenuAction({ tabId, action: "copy-page-url" });
+    expect(useBrowserStore.getState().notice).toBe("复制网址失败");
   });
 });

@@ -100,6 +100,10 @@ export default function BrowserPanel() {
       onPageBlank: (payload) => useBrowserStore.getState().applyPageBlank(payload),
       // 子 WebView 聚焦时的浏览器快捷键：与宿主 keydown 共用 handleShortcut。
       onShortcutRequested: (payload) => useBrowserStore.getState().handleShortcut(payload),
+      // 页面内右键菜单动作（v23）：交给 store 复用快捷键/新标签/受控剪贴板路径。
+      onContextMenuAction: (payload) => {
+        void useBrowserStore.getState().handleContextMenuAction(payload);
+      },
     })
       .then((fn) => {
         if (disposed) fn();

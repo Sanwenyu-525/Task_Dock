@@ -1007,6 +1007,9 @@ fn attach_webview_hooks(
             return;
         };
 
+        // 页面内右键菜单（v23）：修改 WebView2 原生菜单（不隐藏子 WebView），见 context_menu。
+        super::context_menu::attach_context_menu_hook(&core, app.clone(), tab_id.clone());
+
         // 浏览器保留快捷键：子 WebView 持焦点时由宿主截获（映射见 shortcuts::map_shortcut），
         // 命中则 SetHandled(true) 屏蔽页面/WebView2 默认处理并转发给宿主页面；未命中不拦截。
         let app_shortcut = app.clone();

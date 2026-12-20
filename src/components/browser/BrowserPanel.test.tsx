@@ -14,6 +14,7 @@ const captured = vi.hoisted(() => ({
     onHistoryChanged: (entries: unknown[]) => void;
     onPageBlank: (payload: Record<string, unknown>) => void;
     onShortcutRequested: (payload: Record<string, unknown>) => void;
+    onContextMenuAction: (payload: Record<string, unknown>) => void;
   },
 }));
 
@@ -698,6 +699,32 @@ describe("BrowserPanel", () => {
     fireEvent.keyDown(window, { key: "w", ctrlKey: true });
     await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(1));
     expect(bridge.browserCloseTab).toHaveBeenCalledWith(second);
+  });
+
+  it("页面内右键菜单事件：经 store 分发打开查找条并在新标签打开链接", async () => {
+    renderPanel();
+    await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+    await waitFor(() => expect(captured.handlers).not.toBeNull());
+    const addressInput = screen.getByLabelText("地址栏");
+    fireEvent.change(addressInput, { target: { value: "https://example.com/" } });
+    fireEvent.submit(addressInput.closest("form")!);
+    await waitFor(() => expect(bridge.browserOpenTab).toHaveBeenCalled());
+    const tabId = useBrowserStore.getState().activeId!;
+
+    act(() => {
+      captured.handlers!.onContextMenuAction({ tabId, action: "find" });
+    });
+    expect(await screen.findByLabelText("在页面中查找")).toBeTruthy();
+
+    act(() => {
+      captured.handlers!.onContextMenuAction({
+        tabId,
+        action: "open-link-new-tab",
+        url: "https://example.com/link",
+      });
+    });
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
+    expect(useBrowserStore.getState().tabs[1]!.url).toBe("https://example.com/link");
   });
 
   it("快捷键：Esc 仅加载中停止；全局弹层打开时不抢键", async () => {
