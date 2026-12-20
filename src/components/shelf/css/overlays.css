@@ -1,0 +1,329 @@
+/*! 工具栏垃圾桶、Alt 拖动提示、外部文件回收站确认框、灯箱与右键菜单（原 shelf-ui.css 883–1211 行，按域拆分） */
+/* ── 工具栏垃圾桶：静置隐藏（与截图工具条一致），拖拽时出现并向外扩命中区 ── */
+.shelf-trash-slot {
+  position: relative;
+  flex: 0 0 auto;
+  display: none;
+  border-radius: var(--radius-control);
+  transition: background 0.12s ease;
+}
+
+.shelf-trash-slot.is-armed,
+.shelf-trash-slot.is-over {
+  display: inline-flex;
+}
+
+.shelf-trash-slot::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border: 1px dashed transparent;
+  border-radius: var(--radius-md);
+  pointer-events: none;
+  transition: border-color 0.12s ease, inset 0.12s ease;
+}
+
+.shelf-trash-slot.is-armed {
+  background: color-mix(in srgb, var(--status-error) 9%, transparent);
+}
+
+.shelf-trash-slot.is-armed::before {
+  inset: -8px;
+  border-color: color-mix(in srgb, var(--status-error) 40%, transparent);
+}
+
+.shelf-trash-slot.is-armed .shelf-trash-btn {
+  color: var(--status-error);
+}
+
+.shelf-trash-slot.is-over {
+  background: color-mix(in srgb, var(--status-error) 16%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-error) 35%, transparent);
+}
+
+.shelf-trash-slot.is-over .shelf-trash-btn {
+  color: var(--status-error);
+}
+
+.shelf-trash-btn {
+  color: var(--text-secondary);
+}
+
+/* Alt+拖动的跟随提示：fixed 浮层，不占列表布局。 */
+.shelf-trash-ghost {
+  position: fixed;
+  z-index: var(--z-toast);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 1px solid color-mix(in srgb, var(--status-error) 45%, transparent);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--status-error);
+  font-size: var(--font-size-10-5);
+  box-shadow: var(--card-shadow);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* ── 外部文件回收站确认框 ── */
+.shelf-recycle {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--font-size-11-5);
+}
+
+.shelf-recycle-summary {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.shelf-recycle-note,
+.shelf-recycle-hint {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.55;
+}
+
+.shelf-recycle-list {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1-5) var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  max-height: 180px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.shelf-recycle-list li,
+.shelf-recycle-blocked li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.shelf-recycle-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shelf-recycle-size {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.shelf-recycle-more {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+}
+
+.shelf-recycle-blocked {
+  padding: var(--space-1-5) var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--status-waiting) 38%, transparent);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--status-waiting) 7%, transparent);
+}
+
+.shelf-recycle-blocked-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--status-waiting);
+  font-weight: 600;
+}
+
+.shelf-recycle-blocked ul {
+  list-style: none;
+  margin: 5px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 120px;
+  overflow: auto;
+}
+
+.shelf-recycle-reason {
+  flex: 0 1 auto;
+  max-width: 58%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-tertiary);
+}
+
+/* ── 灯箱序列导航与快捷操作 ── */
+.shelf-lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: var(--z-sticky);
+  width: 34px;
+  height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface-raised) 82%, transparent);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.shelf-lightbox-nav.prev { left: 16px; }
+.shelf-lightbox-nav.next { right: 16px; }
+
+.shelf-lightbox-nav:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface-raised);
+}
+
+.shelf-lightbox-nav:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.shelf-lightbox-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 灯箱动作较多：窄视口允许动作组换行，按钮不被裁切或重叠。 */
+.shelf-lightbox-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.shelf-lightbox-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border-subtle);
+  margin-inline: 2px;
+}
+
+.shelf-lightbox .icon-btn .is-on {
+  color: var(--accent);
+  fill: currentColor;
+}
+
+.shelf-lightbox-hint.is-error {
+  color: var(--status-error);
+  text-align: center;
+}
+
+.shelf-lightbox-hint-actions {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-1-5);
+  margin-top: var(--space-1-5);
+}
+
+@container shelf-panel (max-width: 360px) {
+  .shelf-file-list.shelf-file-list--grid {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: var(--space-2);
+  }
+}
+
+/* 灯箱挂在 body：窄视口用媒体查询，不能依赖暂存架容器查询。 */
+@media (max-width: 560px) {
+  .shelf-lightbox-nav {
+    width: 28px;
+    height: 44px;
+  }
+
+  .shelf-lightbox-nav.prev { left: 8px; }
+  .shelf-lightbox-nav.next { right: 8px; }
+}
+
+/* ── 右键菜单（指针定位，按当前选择集合执行）── */
+.shelf-context-menu {
+  min-width: 184px;
+  max-width: 260px;
+  padding: var(--space-1);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  /* 不透明底：玻璃材质的 surface-raised 可能半透明，菜单文字不能被下层卡片穿透。 */
+  background: var(--surface-base);
+  box-shadow: var(--card-shadow);
+}
+
+.shelf-context-menu:focus {
+  outline: none;
+}
+
+.shelf-context-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 5px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--font-size-11-5);
+  text-align: start;
+  cursor: pointer;
+}
+
+.shelf-context-item:hover:not(:disabled),
+.shelf-context-item:focus-visible {
+  background: var(--control-face);
+  outline: none;
+}
+
+.shelf-context-item:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+}
+
+.shelf-context-item.is-danger {
+  color: var(--status-error);
+}
+
+.shelf-context-item.is-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--status-error) 10%, transparent);
+}
+
+.shelf-context-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: inherit;
+}
+
+/* 单选位（添加方式）：未选中项保持同宽空位，文字仍与勾选项对齐。 */
+.shelf-context-icon.is-radio {
+  width: 13px;
+  justify-content: center;
+}
+
+.shelf-context-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

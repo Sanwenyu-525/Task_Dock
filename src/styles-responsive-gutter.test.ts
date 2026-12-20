@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 import appCss from "./styles.css?raw";
 import themeCss from "./styles-themes.css?raw";
 import primitivesCss from "./styles-ui/primitives.css?raw";
-import shelfCss from "./components/shelf/shelf-ui.css?raw";
+import { shelfCss } from "./test/shelfCssSource";
 import { clipboardPageCss as clipboardCss } from "./test/clipboardPageCss";
 import lifeCss from "./components/life/life-ui.css?raw";
 import appsCss from "./components/apps/apps-page.css?raw";

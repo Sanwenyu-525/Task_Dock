@@ -1,0 +1,110 @@
+/*! 工具条、搜索框、双视图按钮与中窄内容区（原 shelf-ui.css 1–110 行，按域拆分） */
+/* 文件暂存架：单行工具条、筛选浮层、批量栏与拖出光标（2026-11-09）。
+   基础卡片/列表仍在 styles.css；这里只覆盖本次改版的结构，使用语义 Token。 */
+
+.shelf-workspace {
+  /* 工具条按面板自身宽度收敛，不按屏幕宽度推断。 */
+  container-type: inline-size;
+  container-name: shelf-panel;
+}
+
+.shelf-toolbar-wrap {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.shelf-workspace .shelf-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-2-5) var(--space-2);
+  flex-wrap: nowrap;
+}
+
+/* 搜索框吃掉剩余宽度，窄窗下允许收缩到 0，不换行。 */
+.shelf-toolbar .shelf-search {
+  flex: 1 1 120px;
+  min-width: 0;
+  max-width: none;
+  min-height: var(--control-height);
+}
+
+.shelf-filter-btn {
+  flex: 0 0 auto;
+  gap: var(--space-1);
+  min-height: var(--control-height);
+}
+
+.shelf-filter-btn-label {
+  white-space: nowrap;
+}
+
+.shelf-filter-btn.is-open {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* 双视图按钮：并排两个图标，当前视图浅紫底；不做分段边框。 */
+.shelf-view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+}
+
+.shelf-view-btn {
+  color: var(--text-secondary);
+}
+
+.shelf-view-btn.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.shelf-view-btn.is-active:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.shelf-filter-badge {
+  min-width: 15px;
+  height: 15px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-text-on);
+  font-size: 9.5px;
+  line-height: 15px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.shelf-overflow {
+  flex: 0 0 auto;
+}
+
+/* 中窄内容区（≤560px）：工具条允许换行，搜索框独占下一行；
+   各操作按钮不被互相压扁，功能入口不丢。 */
+@container shelf-panel (max-width: 560px) {
+  .shelf-workspace .shelf-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .shelf-workspace .shelf-toolbar .shelf-search {
+    flex-basis: 100%;
+    order: 99;
+  }
+}
+
+/* 文件操作内嵌面板：窄内容区两列堆叠，列宽不被 220px 最小宽撑破。 */
+@container shelf-panel (max-width: 480px) {
+  .shelf-workspace .shelf-fileop-col {
+    min-width: 0;
+    flex-basis: 100%;
+  }
+
+  .shelf-workspace .shelf-cleanup-row {
+    flex-wrap: wrap;
+  }
+}

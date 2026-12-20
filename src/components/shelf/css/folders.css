@@ -1,0 +1,194 @@
+/*! 固定文件夹 / 文件分区头、固定文件夹大卡、文件行列表与焦点 / 落点（原 shelf-ui.css 504–697 行，按域拆分） */
+/* ── 「固定文件夹 / 文件」分区头：计数与排序贴右，描述在标题后单行省略 ── */
+.shelf-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.shelf-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.shelf-section-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+}
+
+.shelf-section-title {
+  margin: 0;
+  font-size: var(--font-size-card-title);
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.shelf-section-desc {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.shelf-section-count {
+  margin-inline-start: auto;
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.shelf-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+  min-height: var(--btn-height-sm);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.shelf-sort-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+/* 固定文件夹：奶油色大卡，4 列自适应；卡片本体仍是原 folders 拖入落点。 */
+.shelf-section--folders {
+  --shelf-folder-card-bg: color-mix(
+    in srgb,
+    var(--file-tone-folder) 12%,
+    var(--surface-raised)
+  );
+  --shelf-folder-card-border: color-mix(
+    in srgb,
+    var(--file-tone-folder) 28%,
+    var(--border-subtle)
+  );
+}
+
+/* 固定文件夹：奶油色大卡，列数/左右余量交给共享 .ui-adaptive-grid。
+   单卡上限 320px：四张卡在常见内容宽（≥1290px）刚好排满一行，
+   行未放满时卡片沿轨道居中、两侧留白相等，不再全部堆在左侧。 */
+.shelf-folder-grid {
+  --ui-card-min: 200px;
+  --ui-card-max: 320px;
+  gap: var(--space-2-5);
+  align-items: stretch;
+}
+
+.shelf-item.shelf-item--folder-card {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  height: 200px;
+  min-height: 200px;
+  padding: var(--space-3) var(--space-3) var(--space-5);
+  border-color: var(--shelf-folder-card-border);
+  border-radius: var(--radius-card);
+  background: var(--shelf-folder-card-bg);
+}
+
+/* 旧 .shelf-thumb--folder 的 48×48 规则在后面定义，这里用更高优先级把
+   文件夹大卡从固定小缩略块改成整宽展示区；否则图标会贴左、被 48px 裁切。 */
+.shelf-item--folder-card .shelf-thumb.shelf-thumb--folder {
+  width: 100%;
+  height: 132px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--file-tone-folder);
+  align-items: center;
+  justify-content: center;
+}
+
+.shelf-item--folder-card .shelf-thumb.shelf-thumb--folder svg {
+  width: 82px;
+  height: 82px;
+}
+
+.shelf-item--folder-card .shelf-item-body {
+  flex: 0 0 auto;
+  gap: var(--space-1);
+  margin-top: auto;
+  padding-inline: var(--space-1);
+}
+
+.shelf-item--folder-card .shelf-item-name {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+
+.shelf-item--folder-card .shelf-item-meta {
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.shelf-item--folder-card .shelf-more {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
+  z-index: var(--z-content);
+}
+
+.shelf-item--folder-card .shelf-item-flags {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-5);
+}
+
+/* 文件行列表：单列高度 68，缩略块 44；网格视图沿用缩略图卡。 */
+.shelf-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.shelf-file-list .shelf-item--list {
+  min-height: 68px;
+  padding: var(--space-2) var(--space-2-5);
+  border-radius: var(--radius-card);
+}
+
+.shelf-file-list .shelf-item--list .shelf-thumb {
+  width: 44px;
+  height: 44px;
+}
+
+.shelf-file-list .shelf-item--list .shelf-item-name {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+
+.shelf-file-list .shelf-item--list .shelf-item-meta {
+  font-size: var(--font-size-micro);
+}
+
+/* 键盘焦点：与选中态分离的细描边，不改变卡片尺寸。 */
+.shelf-item.is-focused {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* 文件夹卡片作为落点：与投递目标卡同语义（accent-soft 面 + 内描边）。
+   只加样式层，不新增元素，不改变 elementFromPoint 命中的卡片本身。 */
+.shelf-item.is-drop-into {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { readCssSource } from "../../test/readCssSource";
 
 const filesCss = readCssSource("src/components/files/files.css");
-import shelfCss from "../shelf/shelf-ui.css?raw";
+import { shelfCss } from "../../test/shelfCssSource";
 
 describe("拖入保存成功的动效约定", () => {
   it("列表闪烁和选中使用同一个可视边界，不覆盖行尾空白", () => {

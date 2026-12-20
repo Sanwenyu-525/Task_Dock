@@ -1,0 +1,94 @@
+/*! 分区空状态 / Error / Loading、分页提示与落库动效（原 shelf-ui.css 1837–1929 行，按域拆分） */
+/* 分区空状态（2026-12-05 精修）：小图标 + 状态标题 + 一句操作说明。
+   低饱和底色 + 虚线边框，保留原有分区投放命中区域（命中仍走分区 section，
+   这里只改内容层，不动 data-shelf-group-id 所在节点）。 */
+.shelf-group-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-4) var(--space-3);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface-raised) 55%, transparent);
+  color: var(--text-tertiary);
+  text-align: center;
+}
+
+.shelf-group-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.shelf-group-empty-title {
+  margin: 0;
+  font-size: var(--font-size-12-5);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.shelf-group-empty-hint {
+  margin: 0;
+  max-width: 46ch;
+  font-size: var(--font-size-10-5);
+  line-height: 1.6;
+  color: var(--text-tertiary);
+  text-wrap: pretty;
+}
+
+/* Error 保留真实错误信息（不透传成「空」或「加载中」）。 */
+.shelf-group-empty.is-error {
+  border-color: color-mix(in srgb, var(--status-error) 34%, var(--border-subtle));
+  background: color-mix(in srgb, var(--status-error) 6%, transparent);
+}
+
+.shelf-group-empty.is-error .shelf-group-empty-icon {
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+  color: var(--status-error);
+}
+
+.shelf-group-empty.is-error .shelf-group-empty-title {
+  color: var(--status-error);
+}
+
+.shelf-group-empty.is-error .shelf-group-empty-hint {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* Loading 用强调色图标与「读取中」标题，语义与时序都明确。 */
+.shelf-group-empty.is-loading .shelf-group-empty-title {
+  color: var(--text-secondary);
+}
+
+.shelf-group-empty.is-loading .shelf-group-empty-hint {
+  color: var(--text-tertiary);
+}
+
+/* 分区看板独立分页提示（收集与暂存 V2，2026-12-02） */
+.shelf-group-section-more {
+  padding: 1px 6px;
+  font-size: 11px;
+}
+
+/* 仅已落库的拖入条目：不改选中、焦点或布局。 */
+.shelf-item[data-shelf-drop-saved="true"] {
+  outline: 2px solid var(--color-success);
+  outline-offset: -2px;
+  animation: shelf-drop-saved 360ms ease-out 2;
+}
+
+@keyframes shelf-drop-saved {
+  0%, 100% { outline-color: var(--color-success); }
+  60% { outline-color: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf-item[data-shelf-drop-saved="true"] { animation: none; }
+}

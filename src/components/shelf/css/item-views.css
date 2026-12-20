@@ -1,0 +1,185 @@
+/*! 列表 / 网格双视图、文件卡片预览、扩展名角标与元信息（原 shelf-ui.css 698–882 行，按域拆分） */
+/* ── 列表 / 网格双视图（只改变文件行的布局，固定文件夹区始终为大卡）── */
+.shelf-file-list.shelf-file-list--grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--shelf-grid-min, 148px), 1fr));
+  align-content: start;
+  gap: var(--space-2-5);
+}
+
+.shelf-grid-s { --shelf-grid-min: 108px; }
+.shelf-grid-m { --shelf-grid-min: 148px; }
+.shelf-grid-l { --shelf-grid-min: 196px; }
+
+/* Content padding comes from the group shell, not the grid or individual cards. */
+.shelf-group-section-content > .shelf-file-list.shelf-file-list--grid {
+  gap: var(--space-3);
+}
+
+@container shelf-panel (max-width: 360px) {
+  .shelf-group-section-content > .shelf-file-list.shelf-file-list--grid {
+    gap: var(--space-2-5);
+  }
+}
+
+.shelf-file-list--grid .shelf-empty,
+.shelf-file-list--grid .shelf-loading {
+  grid-column: 1 / -1;
+}
+
+.shelf-item.shelf-item--grid {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1-5);
+  padding: var(--space-2);
+  min-width: 0;
+}
+
+.shelf-item--grid .shelf-check {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-start: 6px;
+  z-index: var(--z-content);
+  background: color-mix(in srgb, var(--surface-raised) 88%, transparent);
+}
+
+.shelf-item--grid .shelf-check.on {
+  background: var(--accent);
+}
+
+.shelf-thumb.shelf-thumb--folder {
+  width: 48px;
+  height: 48px;
+  border-color: color-mix(in srgb, var(--file-tone-folder) 34%, var(--border-subtle));
+  background: color-mix(in srgb, var(--file-tone-folder) 10%, var(--surface-raised));
+}
+
+.shelf-thumb--folder svg {
+  color: var(--file-tone-folder);
+}
+
+.shelf-item--grid .shelf-thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-control);
+}
+
+/* ── 图片 vs 普通文件：预览区不再是同一块 4:3 空面（2026-12-05）──────
+   图片用真实缩略图铺满 4:3（cover），主体占卡片主要区域；普通文件改成
+   紧凑的定高预览，图标放大、底色取自 file-tone-* 语义色，避免「所有条目
+   都长得像图片加载失败」。文件夹仍走自己的大卡规则，不受这里影响。 */
+.shelf-item--grid .shelf-thumb--image {
+  padding: 0;
+  background: var(--surface-raised);
+}
+
+.shelf-item--grid .shelf-thumb--image img {
+  object-fit: cover;
+  transition: transform 0.18s ease;
+}
+
+/* Hover 只做轻微放大，不叠厚遮罩，标题与元信息仍压在图上方。 */
+.shelf-item--grid .shelf-thumb--image:hover img {
+  transform: scale(1.03);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf-item--grid .shelf-thumb--image img {
+    transition: none;
+  }
+
+  .shelf-item--grid .shelf-thumb--image:hover img {
+    transform: none;
+  }
+}
+
+/* 普通文件预览：比图片矮一档，视觉重心从「大空面」回到类型图标 + 标题。 */
+.shelf-thumb--file {
+  background: color-mix(in srgb, currentColor 9%, var(--surface-raised));
+  border-color: color-mix(in srgb, currentColor 26%, var(--border-subtle));
+}
+
+.shelf-item--grid .shelf-thumb--file {
+  --shelf-file-thumb-height: 58px;
+  aspect-ratio: auto;
+  height: var(--shelf-file-thumb-height);
+}
+
+/* 扩展名角标：类型信息补足图标语义，列表模式隐藏以保持 44px 紧凑行。 */
+.shelf-thumb-ext {
+  position: absolute;
+  inset-block-end: 5px;
+  inset-inline-end: 6px;
+  padding: 0 var(--space-1);
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: var(--radius-4);
+  background: color-mix(in srgb, var(--surface-raised) 86%, transparent);
+  color: currentColor;
+  font-size: var(--font-size-10);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.shelf-item--list .shelf-thumb-ext {
+  display: none;
+}
+
+.shelf-item--grid .shelf-item-body {
+  gap: 2px;
+}
+
+.shelf-item--grid .shelf-item-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow: hidden;
+  line-height: 1.35;
+}
+
+.shelf-item--grid .shelf-item-meta {
+  gap: 5px;
+  font-size: var(--font-size-10);
+  /* 元信息只占一行，超长省略：不能把两行标题挤成三行。 */
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.shelf-item--grid .shelf-item-meta > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 网格以缩略图为主：隐藏来源/时间/存储徽标，保留大小；详情仍可查看。 */
+.shelf-item--grid .shelf-item-src,
+.shelf-item--grid .shelf-item-meta-sep,
+.shelf-item--grid .shelf-item-meta .shelf-tag.mode,
+.shelf-item--grid .shelf-item-time {
+  display: none;
+}
+
+.shelf-item--grid .shelf-more {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 6px;
+  z-index: var(--z-content);
+  background: color-mix(in srgb, var(--surface-raised) 88%, transparent);
+}
+
+.shelf-item--grid .shelf-item-flags {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-end: 34px;
+}
+
+/* 网格下失效徽标保持可见，不被缩略图圆角裁掉。 */
+.shelf-item--grid .shelf-thumb-badge {
+  inset-block-end: 4px;
+  inset-inline-end: 4px;
+}

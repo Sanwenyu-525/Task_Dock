@@ -1,0 +1,168 @@
+/*! 激活筛选摘要、筛选浮层、批量操作栏与拖出光标（原 shelf-ui.css 111–278 行，按域拆分） */
+/* ── 激活筛选摘要：只在有筛选时占一行，横向滚动不撑破 ── */
+.shelf-active-filters {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px var(--space-3-5) 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.shelf-active-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.shelf-active-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--control-face);
+  color: var(--text-secondary);
+  font-size: var(--font-size-10-5);
+  cursor: pointer;
+}
+
+.shelf-active-filter:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.shelf-active-filter-clear {
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 5px;
+  border: 0;
+  background: none;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  cursor: pointer;
+}
+
+.shelf-active-filter-clear:hover {
+  color: var(--text-primary);
+}
+
+/* ── 筛选浮层：类型/分组 chips + 收藏开关 + 清除 ── */
+.ui-popover.shelf-filter-pop {
+  width: 280px;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  padding: 11px var(--space-3);
+}
+
+.shelf-filter-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.shelf-filter-label {
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+.shelf-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.shelf-filter-groups {
+  max-height: 132px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.shelf-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--control-face);
+  color: var(--text-secondary);
+  font-size: var(--font-size-10-5);
+  cursor: pointer;
+}
+
+.shelf-filter-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.shelf-filter-chip.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.shelf-filter-switch-row {
+  padding: 2px 0;
+}
+
+.shelf-filter-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ── 批量操作栏：单行内联卡，替代原来的两行按钮矩阵 ── */
+.shelf-workspace .shelf-selectbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: var(--space-1) var(--space-3-5) 0;
+  padding: var(--space-1-5) var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  box-shadow: var(--card-shadow);
+  flex-shrink: 0;
+}
+
+.shelf-workspace .shelf-selectbar-count {
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.shelf-workspace .shelf-selectbar .flex-spacer {
+  flex: 1 1 auto;
+}
+
+.shelf-workspace .shelf-selectbar .btn.sm {
+  height: 24px;
+  padding: 0 7px;
+}
+
+/* ── 拖出光标：卡片与胶囊最近暂存行都提示可按住拖出 ── */
+.shelf-item.is-draggable {
+  cursor: grab;
+}
+
+.shelf-item.is-draggable .shelf-thumb,
+.shelf-item.is-draggable .shelf-item-name {
+  cursor: grab;
+}
+
+.shelf-item.is-draggable:active,
+.shelf-item.is-draggable:active .shelf-thumb,
+.shelf-item.is-draggable:active .shelf-item-name,
+.cap-shelf-recent-item.is-draggable:active {
+  cursor: grabbing;
+}
+
+.cap-shelf-recent-item.is-draggable {
+  cursor: grab;
+}
