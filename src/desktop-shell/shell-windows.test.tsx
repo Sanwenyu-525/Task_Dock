@@ -296,6 +296,98 @@ describe("Dock", () => {
     await waitFor(() => expect(setDockOrderMock).toHaveBeenCalledWith(["p2", "p3", "p1"]));
     expect(launchMock).not.toHaveBeenCalled();
   });
+
+  it("固定项超过 8 个收进更多固定应用溢出菜单，点击启动并支持 Esc 关闭", async () => {
+    const user = userEvent.setup();
+    const pinned = Array.from({ length: 10 }, (_, index) => ({
+      target_id: `p${index + 1}`,
+      display_name: `应用${index + 1}`,
+      exe_path: `C:\\Apps\\App${index + 1}.exe`,
+      category: "工具",
+      favorite: true,
+      search_keys: [],
+      last_used_at: null,
+      use_count: 1,
+      running: false,
+      is_foreground: false,
+      is_pinned: true,
+    }));
+    appsMock.mockResolvedValueOnce({ dock: pinned, pinned, recent: [], all: pinned, total_apps: 10 });
+    render(<Dock />);
+    expect(await screen.findByRole("button", { name: "应用8" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "应用9" })).toBeNull();
+    const more = screen.getByRole("button", { name: "更多固定应用（2 个）" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    await user.click(more);
+    const overflow = await screen.findByRole("dialog", { name: "更多固定应用" });
+    expect(within(overflow).getByRole("button", { name: "应用9" })).toBeTruthy();
+    expect(within(overflow).getByRole("button", { name: "应用10" })).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "更多固定应用" })).toBeNull());
+
+    await user.click(more);
+    const reopened = await screen.findByRole("dialog", { name: "更多固定应用" });
+    await user.click(within(reopened).getByRole("button", { name: "应用9" }));
+    await waitFor(() => expect(launchMock).toHaveBeenCalledWith("p9"));
+    expect(screen.queryByRole("dialog", { name: "更多固定应用" })).toBeNull();
+  });
+
+  it("溢出菜单内右键打开跳转列表并启动应用", async () => {
+    const user = userEvent.setup();
+    const pinned = Array.from({ length: 10 }, (_, index) => ({
+      target_id: `p${index + 1}`,
+      display_name: `应用${index + 1}`,
+      exe_path: `C:\\Apps\\App${index + 1}.exe`,
+      category: "工具",
+      favorite: true,
+      search_keys: [],
+      last_used_at: null,
+      use_count: 1,
+      running: false,
+      is_foreground: false,
+      is_pinned: true,
+      windows: index === 8 ? [{ hwnd: 901, title: "溢出应用窗口", is_foreground: false }] : [],
+    }));
+    appsMock.mockResolvedValueOnce({ dock: pinned, pinned, recent: [], all: pinned, total_apps: 10 });
+    appsMock.mockResolvedValueOnce({ dock: pinned, pinned, recent: [], all: pinned, total_apps: 10 });
+    render(<Dock />);
+    await user.click(await screen.findByRole("button", { name: "更多固定应用（2 个）" }));
+    const overflow = await screen.findByRole("dialog", { name: "更多固定应用" });
+    fireEvent.contextMenu(within(overflow).getByRole("button", { name: "应用9" }));
+    const menu = await screen.findByRole("menu", { name: "应用9 跳转列表" });
+    expect(menu.textContent).toContain("溢出应用窗口");
+    await user.click(within(menu).getByRole("menuitem", { name: /溢出应用窗口/ }));
+    await waitFor(() => expect(launchMock).toHaveBeenCalledWith("running:hwnd:901"));
+  });
+
+  it("溢出存在时拖拽仍保存包含溢出项的完整固定顺序", async () => {
+    const pinned = Array.from({ length: 10 }, (_, index) => ({
+      target_id: `p${index + 1}`,
+      display_name: `应用${index + 1}`,
+      exe_path: `C:\\Apps\\App${index + 1}.exe`,
+      category: "工具",
+      favorite: true,
+      search_keys: [],
+      last_used_at: null,
+      use_count: 1,
+      running: false,
+      is_foreground: false,
+      is_pinned: true,
+    }));
+    appsMock.mockResolvedValueOnce({ dock: pinned, pinned, recent: [], all: pinned, total_apps: 10 });
+    render(<Dock />);
+    const first = await screen.findByRole("button", { name: "应用1" });
+    fireEvent.pointerDown(first, { button: 0, pointerId: 9, clientX: 100 });
+    fireEvent.pointerMove(window, { pointerId: 9, clientX: 260 });
+    fireEvent.pointerUp(window, { pointerId: 9, clientX: 260 });
+    await waitFor(() =>
+      expect(setDockOrderMock).toHaveBeenCalledWith([
+        "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p1", "p9", "p10",
+      ]),
+    );
+    expect(launchMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("TrayIsland", () => {

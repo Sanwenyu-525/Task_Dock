@@ -1,4 +1,4 @@
-/* Dock 窗口扩展交互：超过 8 项横向滚动、悬停窗口预览、右键跳转列表、固定项拖拽重排。
+/* Dock 窗口扩展交互：固定项溢出菜单、悬停窗口预览、右键跳转列表、固定项拖拽重排。
    仅由 dock-main.tsx 引入，叠加在 desktop-shell.css 的 Dock 基础样式之上。 */
 
 .ds-dock-window {
@@ -12,25 +12,6 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-}
-
-/* 固定项不再截断前 8 个：应用区可横向滚动，滚轮在应用区转换为横向滚动 */
-.ds-dock-apps {
-  max-width: 560px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  flex: none;
-}
-
-.ds-dock-apps::-webkit-scrollbar {
-  display: none;
-}
-
-.ds-dock-apps.is-scrollable {
-  padding: 0 var(--space-1);
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
 }
 
 .ds-dock-btn {

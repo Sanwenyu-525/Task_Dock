@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { DesktopShellApp } from "../lib/bridge";
-import { clampPopoverLeft, isPinnedDockApp, moveDockId, pinnedDockIds, sortDockByOrder } from "./dockModel";
+import {
+  clampPopoverLeft,
+  DOCK_VISIBLE_PINNED_CAPACITY,
+  isPinnedDockApp,
+  moveDockId,
+  pinnedDockIds,
+  sortDockByOrder,
+  splitDockForDisplay,
+} from "./dockModel";
 
 function app(id: string, overrides: Partial<DesktopShellApp> = {}): DesktopShellApp {
   return {
@@ -66,6 +74,21 @@ describe("dockModel", () => {
       app("b", { is_pinned: true }),
     ];
     expect(pinnedDockIds(apps)).toEqual(["a", "b"]);
+  });
+
+  it("拆分为主区固定位与溢出项，未固定运行中应用保留在主区末尾", () => {
+    const pinned = Array.from({ length: 10 }, (_, index) => app(`p${index + 1}`, { is_pinned: true }));
+    const running = app("run", { is_pinned: false });
+    const split = splitDockForDisplay([...pinned.slice(0, 8), running, ...pinned.slice(8)]);
+    expect(DOCK_VISIBLE_PINNED_CAPACITY).toBe(8);
+    expect(split.visible.map((item) => item.target_id)).toEqual([
+      "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "run",
+    ]);
+    expect(split.overflow.map((item) => item.target_id)).toEqual(["p9", "p10"]);
+
+    const small = splitDockForDisplay([app("a", { is_pinned: true }), app("b", { is_pinned: true })]);
+    expect(small.visible.map((item) => item.target_id)).toEqual(["a", "b"]);
+    expect(small.overflow).toEqual([]);
   });
 
   it("弹层 left 值按锚点偏移居中并夹紧在舞台内", () => {

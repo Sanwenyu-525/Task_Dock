@@ -1,0 +1,59 @@
+//! Dock「更多固定应用」溢出菜单：超过 8 个固定项收进玻璃浮层，点击启动/切换，右键打开跳转列表。
+
+import { forwardRef, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
+import type { DesktopShellApp } from "../lib/bridge";
+import ShellAppIcon from "./ShellAppIcon";
+
+interface DockOverflowProps {
+  apps: DesktopShellApp[];
+  onLaunch: (app: DesktopShellApp) => void;
+  onContextMenu: (app: DesktopShellApp, event: ReactMouseEvent<HTMLButtonElement>) => void;
+  style?: CSSProperties;
+}
+
+const DockOverflow = forwardRef<HTMLDivElement, DockOverflowProps>(function DockOverflow(
+  { apps, onLaunch, onContextMenu, style },
+  ref,
+) {
+  return (
+    <div
+      ref={ref}
+      id="dsDockOverflow"
+      className="ds-dock-pop ds-dock-overflow"
+      role="dialog"
+      aria-label="更多固定应用"
+      style={style}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      <div className="ds-dov-head">
+        <span>更多固定应用</span>
+        <em>{apps.length} 个</em>
+      </div>
+      <div className="ds-dov-grid">
+        {apps.map((app) => (
+          <button
+            key={app.target_id}
+            type="button"
+            className={`ds-dov-app${app.running ? " is-running" : ""}${app.is_foreground ? " is-active" : ""}`}
+            data-dock-id={app.target_id}
+            aria-label={app.display_name}
+            title={app.display_name}
+            aria-pressed={app.is_foreground}
+            onClick={() => onLaunch(app)}
+            onContextMenu={(event) => onContextMenu(app, event)}
+          >
+            <ShellAppIcon targetId={app.target_id} exePath={app.exe_path} name={app.display_name} size={38} />
+            <span className="ds-dov-name">{app.display_name}</span>
+            {app.running ? <span className="ds-run-dot" aria-hidden="true" /> : null}
+          </button>
+        ))}
+      </div>
+      <div className="ds-dov-foot">
+        <span>右键图标查看跳转列表</span>
+        <kbd>Esc</kbd>
+      </div>
+    </div>
+  );
+});
+
+export default DockOverflow;

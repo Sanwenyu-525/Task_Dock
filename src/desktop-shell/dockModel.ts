@@ -2,10 +2,33 @@
 
 import type { DesktopShellApp } from "../lib/bridge";
 
+/** Dock 主区固定位容量：多出的固定项收进「更多固定应用」溢出菜单（对齐原型 v12）。 */
+export const DOCK_VISIBLE_PINNED_CAPACITY = 8;
+
 /** 是否来自任务栏固定项；缺省字段时按旧数据分类回退（运行中合成条目不参与重排）。 */
 export function isPinnedDockApp(app: DesktopShellApp): boolean {
   if (typeof app.is_pinned === "boolean") return app.is_pinned;
   return app.category !== "运行中";
+}
+
+/** 拆分 Dock 展示：主区保留前 8 个固定位 + 未固定运行中应用，其余固定项进入溢出菜单。 */
+export function splitDockForDisplay(
+  apps: DesktopShellApp[],
+  capacity = DOCK_VISIBLE_PINNED_CAPACITY,
+): { visible: DesktopShellApp[]; overflow: DesktopShellApp[] } {
+  const visible: DesktopShellApp[] = [];
+  const overflow: DesktopShellApp[] = [];
+  let pinnedCount = 0;
+  for (const app of apps) {
+    if (!isPinnedDockApp(app)) {
+      visible.push(app);
+      continue;
+    }
+    pinnedCount += 1;
+    if (pinnedCount <= capacity) visible.push(app);
+    else overflow.push(app);
+  }
+  return { visible, overflow };
 }
 
 /** 按持久化顺序排列固定项；未记录的固定项与未固定运行中应用保持后端原顺序追加在后。 */

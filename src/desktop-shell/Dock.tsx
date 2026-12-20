@@ -1,6 +1,6 @@
-//! Dock 窗口（`desktop-shell-dock`）：居中液态浮岛 —— 开始钮 + 任务视图 + 全部固定/运行中应用
-//! + 搜索入口；窗口不聚焦，点击不抢当前应用焦点。
-//! 交互：固定项可拖拽重排（超出宽度横向滚动）、悬停展示运行窗口预览、右键打开跳转列表。
+//! Dock 窗口（`desktop-shell-dock`）：居中液态浮岛 —— 开始钮 + 任务视图 + 主区固定/运行中应用
+//! + 「更多固定应用」溢出菜单 + 搜索入口；窗口不聚焦，点击不抢当前应用焦点。
+//! 交互：固定项可拖拽重排、超出 8 个收进溢出菜单、悬停展示运行窗口预览、右键打开跳转列表。
 
 import {
   useCallback,
@@ -25,7 +25,8 @@ import {
 import { useLocale } from "../hooks/useLocale";
 import DockContextMenu from "./DockContextMenu";
 import DockHoverPreview from "./DockHoverPreview";
-import { clampPopoverLeft, isPinnedDockApp } from "./dockModel";
+import DockOverflow from "./DockOverflow";
+import { clampPopoverLeft, isPinnedDockApp, splitDockForDisplay } from "./dockModel";
 import ShellAppIcon from "./ShellAppIcon";
 import ShellIcon from "./shellIcons";
 import { useDockDrag } from "./useDockDrag";
@@ -56,13 +57,18 @@ export default function Dock() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [contextId, setContextId] = useState<string | null>(null);
+  const [overflowOpen, setOverflowOpen] = useState(false);
+  const [overflowDx, setOverflowDx] = useState(0);
   const [anchorDx, setAnchorDx] = useState(0);
   const [pillSize, setPillSize] = useState({ w: 0, h: 0 });
   const [popSize, setPopSize] = useState({ w: 0, h: 0 });
+  const [overflowSize, setOverflowSize] = useState({ w: 0, h: 0 });
   const backdrop = useShellBackdrop("dock");
   const pillRef = useRef<HTMLDivElement | null>(null);
   const appsRef = useRef<HTMLSpanElement | null>(null);
   const popRef = useRef<HTMLDivElement | null>(null);
+  const overflowBtnRef = useRef<HTMLButtonElement | null>(null);
+  const overflowPopRef = useRef<HTMLDivElement | null>(null);
   const previewTimerRef = useRef<number | null>(null);
   const previewCloseTimerRef = useRef<number | null>(null);
   const contextCloseTimerRef = useRef<number | null>(null);
@@ -125,6 +131,7 @@ export default function Dock() {
     clearContextCloseTimer();
     setPreviewId(null);
     setContextId(null);
+    setOverflowOpen(false);
   }, [clearPreviewTimers, clearContextCloseTimer]);
 
   const apps = data?.dock ?? [];
@@ -140,7 +147,9 @@ export default function Dock() {
     [refresh],
   );
   const dockDrag = useDockDrag({ apps, appsRef, onReorder: handleReorder });
-  const dockApps = dockDrag.orderedApps;
+  const allDockApps = dockDrag.orderedApps;
+  const { visible: dockApps, overflow: overflowApps } = splitDockForDisplay(allDockApps);
+  const overflowVisible = overflowOpen && overflowApps.length > 0;
   useDockWave(appsRef, dockApps.length, dockDrag.draggingId !== null);
 
   useEffect(() => {
@@ -149,7 +158,12 @@ export default function Dock() {
     clearContextCloseTimer();
     setPreviewId(null);
     setContextId(null);
+    setOverflowOpen(false);
   }, [dockDrag.draggingId, clearPreviewTimers, clearContextCloseTimer]);
+
+  useEffect(() => {
+    if (overflowApps.length === 0 && overflowOpen) setOverflowOpen(false);
+  }, [overflowApps.length, overflowOpen]);
 
   // 胶囊尺寸测量：舞台高度 = 胶囊 + 悬停预览 / 右键菜单展开区域，并上报给 Rust 重排窗口。
   useEffect(() => {
@@ -178,8 +192,8 @@ export default function Dock() {
     };
   }, [dockApps.length, loading, error]);
 
-  const contextApp = contextId ? dockApps.find((app) => app.target_id === contextId) ?? null : null;
-  const previewApp = previewId ? dockApps.find((app) => app.target_id === previewId) ?? null : null;
+  const contextApp = contextId ? allDockApps.find((app) => app.target_id === contextId) ?? null : null;
+  const previewApp = previewId ? allDockApps.find((app) => app.target_id === previewId) ?? null : null;
 
   useEffect(() => {
     const el = popRef.current;
@@ -210,11 +224,49 @@ export default function Dock() {
     };
   }, [contextApp?.target_id, previewApp?.target_id]);
 
+  useEffect(() => {
+    const el = overflowPopRef.current;
+    if (!el) {
+      setOverflowSize((prev) => (prev.w === 0 && prev.h === 0 ? prev : { w: 0, h: 0 }));
+      return;
+    }
+    let raf = 0;
+    const report = () => {
+      const rect = el.getBoundingClientRect();
+      const w = Math.ceil(rect.width);
+      const h = Math.ceil(rect.height);
+      if (w <= 0 || h <= 0) return;
+      setOverflowSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(() => {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(report);
+      });
+      observer.observe(el);
+    }
+    report();
+    return () => {
+      cancelAnimationFrame(raf);
+      observer?.disconnect();
+    };
+  }, [overflowVisible, overflowApps.length]);
+
   const popOpen = Boolean(contextApp || previewApp);
   const popW = popOpen ? popSize.w : 0;
   const popH = popOpen ? popSize.h : 0;
-  const stageW = pillSize.w > 0 ? Math.max(pillSize.w, popOpen ? popW + 24 : 0) : 0;
-  const stageH = pillSize.h > 0 ? pillSize.h + (popOpen && popH > 0 ? popH + 12 : 0) : 0;
+  const overflowW = overflowVisible ? overflowSize.w : 0;
+  const overflowH = overflowVisible ? overflowSize.h : 0;
+  const stageW =
+    pillSize.w > 0
+      ? Math.max(pillSize.w, popOpen ? popW + 24 : 0, overflowVisible ? overflowW + 24 : 0)
+      : 0;
+  const extraH = Math.max(
+    popOpen && popH > 0 ? popH + 12 : 0,
+    overflowVisible && overflowH > 0 ? overflowH + 12 : 0,
+  );
+  const stageH = pillSize.h > 0 ? pillSize.h + extraH : 0;
 
   useEffect(() => {
     if (stageW <= 0 || stageH <= 0) return;
@@ -229,31 +281,30 @@ export default function Dock() {
       popStyle = { left: "50%", bottom: (pillSize.h || 56) + 10, transform: "translateX(-50%)" };
     }
   }
+  let overflowStyle: CSSProperties | undefined;
+  if (overflowVisible) {
+    if (pillSize.w > 0 && overflowW > 0) {
+      overflowStyle = { left: clampPopoverLeft(stageW, overflowW, overflowDx), bottom: pillSize.h + 10 };
+    } else {
+      overflowStyle = { left: "50%", bottom: (pillSize.h || 56) + 10, transform: "translateX(-50%)" };
+    }
+  }
   const stageStyle = pillSize.w > 0 ? { width: stageW, height: stageH } : undefined;
 
-  // 固定项超出胶囊宽度时横向滚动：滚轮在应用区转换为横向滚动，并更新边缘渐隐标记。
-  useEffect(() => {
-    const host = appsRef.current;
-    if (!host) return;
-    const updateScrollable = () => {
-      host.classList.toggle("is-scrollable", host.scrollWidth > host.clientWidth + 1);
-    };
-    const onWheel = (event: WheelEvent) => {
-      if (host.scrollWidth <= host.clientWidth + 1) return;
-      if (Math.abs(event.deltaY) < Math.abs(event.deltaX)) return;
-      host.scrollLeft += event.deltaY;
-      event.preventDefault();
-    };
-    updateScrollable();
-    const raf = requestAnimationFrame(updateScrollable);
-    host.addEventListener("wheel", onWheel, { passive: false });
-    window.addEventListener("resize", updateScrollable);
-    return () => {
-      cancelAnimationFrame(raf);
-      host.removeEventListener("wheel", onWheel);
-      window.removeEventListener("resize", updateScrollable);
-    };
-  }, [dockApps.length, loading, error]);
+  const toggleOverflow = useCallback(() => {
+    if (overflowVisible) {
+      setOverflowOpen(false);
+      return;
+    }
+    clearPreviewTimers();
+    clearContextCloseTimer();
+    setPreviewId(null);
+    setContextId(null);
+    const pillRect = pillRef.current?.getBoundingClientRect();
+    const rect = overflowBtnRef.current?.getBoundingClientRect();
+    setOverflowDx(pillRect && rect ? rect.left + rect.width / 2 - (pillRect.left + pillRect.width / 2) : 0);
+    setOverflowOpen(true);
+  }, [overflowVisible, clearPreviewTimers, clearContextCloseTimer]);
 
   const toggleMenu = useCallback(async () => {
     closePopovers();
@@ -336,6 +387,7 @@ export default function Dock() {
 
   const showPreviewSoon = useCallback(
     (app: DesktopShellApp, el: HTMLElement) => {
+      if (overflowOpen) setOverflowOpen(false);
       if (contextId || dockDrag.draggingId) return;
       // 未运行的应用没有窗口可预览，不弹面板占用 Dock 舞台。
       if (!app.running && (app.windows?.length ?? 0) === 0) return;
@@ -355,7 +407,7 @@ export default function Dock() {
         setPreviewId(app.target_id);
       }, PREVIEW_DELAY_MS);
     },
-    [contextId, dockDrag.draggingId, previewId, keepPreviewOpen],
+    [contextId, overflowOpen, dockDrag.draggingId, previewId, keepPreviewOpen],
   );
 
   const openContextMenu = useCallback(
@@ -365,6 +417,7 @@ export default function Dock() {
       clearPreviewTimers();
       clearContextCloseTimer();
       setPreviewId(null);
+      setOverflowOpen(false);
       const pillRect = pillRef.current?.getBoundingClientRect();
       const rect = event.currentTarget.getBoundingClientRect();
       setAnchorDx(pillRect ? rect.left + rect.width / 2 - (pillRect.left + pillRect.width / 2) : 0);
@@ -374,17 +427,33 @@ export default function Dock() {
     [clearPreviewTimers, clearContextCloseTimer, refresh],
   );
 
-  // 右键菜单打开期间点击 Dock 窗口其他位置关闭菜单；点击菜单内部保持。
+  // 右键菜单 / 溢出菜单打开期间点击 Dock 窗口其他位置关闭弹层；点击菜单内部保持。
   useEffect(() => {
-    if (!contextId) return;
+    if (!contextId && !overflowOpen) return;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target && typeof target.closest === "function" && target.closest(".ds-dock-menu")) return;
+      const closest = target && typeof target.closest === "function" ? target.closest.bind(target) : null;
+      if (!closest) return;
+      if (closest(".ds-dock-menu")) return;
+      if (overflowOpen && closest(".ds-dock-overflow, .ds-dock-more-btn")) return;
       setContextId(null);
+      setOverflowOpen(false);
     };
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
-  }, [contextId]);
+  }, [contextId, overflowOpen]);
+
+  // Esc 关闭溢出菜单 / 右键菜单 / 窗口预览（对齐原型）。
+  useEffect(() => {
+    if (!overflowOpen && !contextId && !previewId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      closePopovers();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [overflowOpen, contextId, previewId, closePopovers]);
 
   const handleWindowPointerEnter = useCallback(() => {
     clearContextCloseTimer();
@@ -396,29 +465,30 @@ export default function Dock() {
     contextCloseTimerRef.current = window.setTimeout(() => {
       contextCloseTimerRef.current = null;
       setContextId(null);
+      setOverflowOpen(false);
     }, MENU_CLOSE_DELAY_MS);
   }, []);
 
   const handleWindowPointerLeave = useCallback(() => {
     if (previewId) schedulePreviewClose();
-    if (contextId) {
+    if (contextId || overflowOpen) {
       clearContextCloseTimer();
       scheduleContextClose();
     }
-  }, [previewId, contextId, schedulePreviewClose, scheduleContextClose, clearContextCloseTimer]);
+  }, [previewId, contextId, overflowOpen, schedulePreviewClose, scheduleContextClose, clearContextCloseTimer]);
 
-  // 右键菜单打开后，指针移入窗口内胶囊与菜单之外的透明区域时也延迟收起，避免弹层悬在桌面。
+  // 右键 / 溢出菜单打开后，指针移入窗口内胶囊与弹层之外的透明区域时也延迟收起，避免弹层悬在桌面。
   const handleWindowPointerMove = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (!contextId) return;
+      if (!contextId && !overflowOpen) return;
       const target = event.target as HTMLElement | null;
-      if (target && typeof target.closest === "function" && target.closest(".ds-dock-menu, .ds-dock-pill")) {
+      if (target && typeof target.closest === "function" && target.closest(".ds-dock-menu, .ds-dock-overflow, .ds-dock-pill")) {
         clearContextCloseTimer();
         return;
       }
       if (contextCloseTimerRef.current === null) scheduleContextClose();
     },
-    [contextId, clearContextCloseTimer, scheduleContextClose],
+    [contextId, overflowOpen, clearContextCloseTimer, scheduleContextClose],
   );
 
   const onAppPointerDown = useCallback(
@@ -508,6 +578,25 @@ export default function Dock() {
               })}
             </span>
           ) : null}
+          {overflowApps.length > 0 ? (
+            <>
+              <span className="ds-divider" aria-hidden="true" />
+              <button
+                ref={overflowBtnRef}
+                type="button"
+                className="ds-island-btn ds-dock-more-btn"
+                aria-label={`更多固定应用（${overflowApps.length} 个）`}
+                title={`更多固定应用 · ${overflowApps.length} 个`}
+                aria-haspopup="dialog"
+                aria-controls="dsDockOverflow"
+                aria-expanded={overflowVisible}
+                onClick={toggleOverflow}
+              >
+                <ShellIcon name="chevUp" size={16} />
+                <span className="ds-dov-badge" aria-hidden="true">{overflowApps.length}</span>
+              </button>
+            </>
+          ) : null}
           <span className="ds-divider" aria-hidden="true" />
           <button
             type="button"
@@ -520,6 +609,15 @@ export default function Dock() {
           </button>
         </div>
 
+        {overflowVisible ? (
+          <DockOverflow
+            ref={overflowPopRef}
+            apps={overflowApps}
+            style={overflowStyle}
+            onLaunch={launchFromMenu}
+            onContextMenu={openContextMenu}
+          />
+        ) : null}
         {previewApp ? (
           <DockHoverPreview
             ref={popRef}
