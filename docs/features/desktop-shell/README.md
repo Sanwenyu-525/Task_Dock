@@ -12,6 +12,7 @@
 > 开始菜单全局搜索（2026-12-20）：新增 `useStartMenuSearch.ts`、`startMenuSearchModel.ts`、`useStartMenuLaunchers.ts` 与 `StartMenuSearchResults.tsx`；输入关键词时本地应用过滤保持即时，同时防抖（180ms）复用既有只读 `global_search` 搜索 10 类 Task Dock 内容（任务/剪贴板/收集箱/暂存架/笔记/工作现场/规划/知识/Agent/生活，每类 3 条，排除重复的 apps 与开发者 components），分组展示并合并为统一 ↑↓/Enter 列表；内容结果经共享 `src/services/searchOpenPlan.ts` 映射后调用 `desktop_layer_open_in_workbench` 打开并定位主工作台（仅该命令白名单追加 `desktop-shell-menu`，其余桌面层命令权限不变）；内容搜索失败仅影响内容区，支持重试，过期响应自动丢弃。
 > 开始菜单搜索增强（2026-12-20）：新增 `search_history.rs` 与 `desktop_shell_search_history` / `desktop_shell_record_search` / `desktop_shell_clear_search_history`（仅 `desktop-shell-menu` 可调用；设置键 `desktop_shell_search_history` 最多 8 条，折叠空白、忽略大小写去重、单项限 80 字符）；搜索视图在内容命中非空时显示「全部 + 命中分类」筛选标签（横向滚动），按分类过滤内容并隐藏应用分组，切换筛选后焦点回到搜索框、键盘选择重置首行；主页右栏在历史非空时显示「最近搜索」紧凑标签，点击复用关键词并聚焦搜索框、可清除；仅在搜索状态下成功启动应用或打开内容结果时记录关键词。
 > 快速设置音量混合器（2026-12-20）：新增 `audio_mixer.rs`、`VolumeMixer.tsx` 与 `desktop_shell_audio_sessions` / `desktop_shell_set_audio_session_volume`；通过 Core Audio `IAudioSessionManager2` / `ISimpleAudioVolume` 枚举默认输出设备上的非过期应用会话，按 exe 合并同一应用（静音按 0 计入有效音量），排除系统声音（PID 0）与 Task Dock 自身；快速设置音量滑杆下方提供「音量混合器」折叠区，展开时按需加载并每 2.5 秒刷新、拖动滑杆提交逐应用音量（静音应用调高音量会解除静音），失败保留原值并提示重试。
+> 通知中心与通知横幅（2026-12-20）：新增 `notification_tracker.rs`（首次观察只建基线、不补弹历史；只弹新增 key；同来源队列上限 6 条，超出淘汰最旧）、`notification_monitor.rs`（1.5 秒轮询系统通知与 `notification_history` 未读，维护权威横幅队列并广播）与 `desktop-shell-banner` 窗口（主屏右下贴边，386×136 DIP 含透明投影边距）；日历通知面板的专注卡接入既有 Rust 专注子系统（开始 / 暂停 / 继续 / 结束 / 跳过休息，面板关闭后会话继续）；托盘铃铛未读红点统一统计系统通知未读 + Task Dock 未读并随事件实时更新。横幅同一时间展示队列首条，6.2 秒自动收起并切下一条，悬停 / 聚焦暂停计时；「查看」打开日历通知面板并滚动高亮对应通知 1.4 秒，「忽略」/ 关闭只移除横幅不把通知标记已读；原生任务栏预览期间抑制并清空，退出预览不补弹。不实现演示通知；未打包或未授权系统通知时仅 Task Dock 通知通道可产生横幅。
 
 ## 1. 定位与范围
 
@@ -33,8 +34,8 @@
 ```
 src-tauri/src/desktop_shell/
 ├─ mod.rs        状态机（Mutex 串行）、启停事务、菜单开合、启动对账、退出清理
-├─ geometry.rs   布局纯函数：DPI、Dock / 天气 / 托盘三岛、浮层锚点矩形（含单测）
-├─ windows.rs    四个主屏 Tauri 窗口与动态副屏任务栏窗口的创建/定位/销毁（无 SetWindowRgn 裁剪）
+├─ geometry.rs   布局纯函数：DPI、Dock / 天气 / 托盘三岛、浮层锚点、通知横幅窗口矩形（含单测）
+├─ windows.rs    主屏壳层窗口（三岛 / 共享浮层 / 原生返回 / 通知横幅）与动态副屏任务栏窗口的创建/定位/销毁（无 SetWindowRgn 裁剪）
 ├─ secondary.rs  多显示器副屏探测、预留条带几何、原生副屏任务栏空区域隐去/恢复（含单测）
 ├─ secondary_watch.rs 副屏热插拔 / Explorer 重启协调器（隐藏窗口事件 + 1 秒定时兜底、纯规划单测）
 ├─ search_history.rs 开始菜单搜索历史持久化（最多 8 条、空白折叠、大小写去重、限长，含纯函数单测）
@@ -50,24 +51,26 @@ src-tauri/src/desktop_shell/
 ├─ controls.rs   电源与系统动作、设置页 URI、WinMM 音量、Dxva2 亮度（不支持时返回 null）
 ├─ media.rs      Windows GSMTC 媒体会话状态、专辑封面与播放控制（无会话返回 available=false）
 ├─ audio_mixer.rs Core Audio 应用音频会话枚举、按应用分组与逐应用音量调整（含纯函数单测）
+├─ notification_tracker.rs 通知增量基线、key 去重、清理与待展示队列（含纯函数单测）
+├─ notification_monitor.rs 通知轮询线程、横幅窗口显示/隐藏、统一未读广播与点击激活
 ├─ tray_items.rs / tray_items/explorer.rs / explorer/win.rs  托盘面板系统项镜像（UIAutomation 读取 Windows 11 托盘按钮与隐藏溢出区）
 ├─ agenda.rs     当月到期任务（tasks.due_at）+ 未读通知（notification_history）
 ├─ weather.rs    Open-Meteo 天气（IP 粗定位，失败回退杭州，缓存 15 分钟）
 ├─ wifi.rs       Windows WLAN API 可用 Wi‑Fi 网络枚举与连接（配置 XML / 错误码映射 / 纯函数单测）
 ├─ pinyin_keys.rs 拼音首字母与全拼
 src-tauri/src/commands/desktop_shell.rs   IPC 命令 + 窗口白名单
-src/desktop-shell/                        WeatherIsland / Dock / TrayIsland / SecondaryTaskbar / FlyoutApp / StartMenuApp / StartMenuHistory / useStartMenuHistory / StartMenuSearchResults / useStartMenuSearch / useStartMenuLaunchers / startMenuSearchModel / panels/* / hooks / 图标 / 样式
+src/desktop-shell/                        WeatherIsland / Dock / TrayIsland / SecondaryTaskbar / NotificationBannerApp / FlyoutApp / StartMenuApp / StartMenuHistory / useStartMenuHistory / StartMenuSearchResults / useStartMenuSearch / useStartMenuLaunchers / startMenuSearchModel / panels/* / hooks / 图标 / 样式
 src/services/searchOpenPlan.ts            搜索结果打开计划（桌面舱与开始菜单共用：应用启动 / 工作台定位）
-desktop-shell-{weather,dock,tray,menu,secondary}.html  五个极轻入口（Vite 多页；secondary 为副屏整宽任务栏入口）
+desktop-shell-{weather,dock,tray,menu,secondary,banner}.html  主屏/副屏入口与通知横幅极轻入口（Vite 多页）
 src/components/settings/DesktopShellSection.tsx  设置页区块
 src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 ```
 
 ### 启停事务
 
-`enable_inner`：检查平台与主屏 → 销毁残留 → 创建四个隐藏窗口 → 多显示器准备（隐去副屏原生任务栏并创建副屏任务栏窗口，单屏为空）→ 读取并记录原始主屏工作区 → 写 crash marker（含原始工作区）→ 隐藏主屏任务栏（记录原可见性）→ 启动隐藏宿主并把工作区底部收缩 64 DIP → 抓取三岛背后的壁纸快照（天气/Dock/托盘）→ 拉起看护子进程 → 可选安装键盘钩子（失败只降级 `hook_active=false`）→ 给三岛上报初始矩形并显示主屏三岛与副屏任务栏 → 启动副屏协调线程（失败只告警不阻塞启用）。任一步失败按逆序回滚（含恢复原生副屏任务栏）。
+`enable_inner`：检查平台与主屏 → 销毁残留 → 创建全部隐藏壳层窗口（含通知横幅）→ 多显示器准备（隐去副屏原生任务栏并创建副屏任务栏窗口，单屏为空）→ 读取并记录原始主屏工作区 → 写 crash marker（含原始工作区）→ 隐藏主屏任务栏（记录原可见性）→ 启动隐藏宿主并把工作区底部收缩 64 DIP → 抓取三岛背后的壁纸快照（天气/Dock/托盘）→ 拉起看护子进程 → 可选安装键盘钩子（失败只降级 `hook_active=false`）→ 给三岛上报初始矩形并显示主屏三岛与副屏任务栏 → 启动副屏协调线程（失败只告警不阻塞启用）→ 启动通知监控线程。
 
-`disable_inner`：先停止副屏协调线程 → 停钩子 → 停宿主 → 显示任务栏 → 还原原始工作区 → 杀看护进程 → 删除 marker → 清理快照 → 在 `OP_LOCK` 内销毁全部壳层窗口（含副屏任务栏）并清空原生副屏任务栏隐去区域 → 广播浮层/菜单收起。临时预览原生任务栏时协调器暂停（`enter_preview` 置位预览标志、隐藏副屏任务栏并恢复原生副屏任务栏）；退出预览（`exit_preview`）恢复副屏任务栏并立即补一次协调，覆盖预览期间发生的 Explorer 重启或显示器变化。
+`disable_inner`：先停止副屏协调线程与通知监控线程 → 停钩子 → 停宿主 → 显示任务栏 → 还原原始工作区 → 杀看护进程 → 删除 marker → 清理快照 → 在 `OP_LOCK` 内销毁全部壳层窗口（含副屏任务栏与通知横幅）并清空原生副屏任务栏隐去区域 → 广播浮层/菜单收起。临时预览原生任务栏时协调器暂停（`enter_preview` 置位预览标志、隐藏副屏任务栏并恢复原生副屏任务栏，同时清空并隐藏通知横幅）；退出预览（`exit_preview`）恢复副屏任务栏并立即补一次协调，覆盖预览期间发生的 Explorer 重启或显示器变化；预览期间新增通知记为已见，退出后不补弹。
 
 ### 命令与事件（v2）
 
@@ -94,8 +97,10 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 | `desktop_shell_agenda` / `desktop_shell_clear_notifications` | `month?` / — | 四个壳层窗口 |
 | `desktop_shell_search_history` / `desktop_shell_record_search` / `desktop_shell_clear_search_history` | — / `keyword: string` / — | `desktop-shell-menu`（读写设置键 `desktop_shell_search_history`，最多 8 条） |
 | `desktop_shell_audio_sessions` / `desktop_shell_set_audio_session_volume` | — / `sessionId: string`, `percent: 0-100` | 四个壳层窗口（快速设置音量混合器枚举默认输出上的应用会话与调节逐应用音量） |
+| `desktop_shell_notification_banners` / `desktop_shell_dismiss_notification_banner` / `desktop_shell_open_notification_banner` | — / `key: string` / `key: string` | `desktop-shell-banner`（读取队列、忽略或关闭并返回新队列、打开日历通知面板并广播待定位 key） |
+| `desktop_shell_take_notification_focus` | — | 五个壳层窗口（通知中心挂载时一次性消费待定位 key） |
 
-事件：`desktop-shell://panel` `{ panel, open, reason, focusSearch? }`（v2 主事件）；`desktop-shell://menu-visibility`（兼容首版）；`desktop-shell://apps-changed`；设置变更沿用 `settings-changed`。
+事件：`desktop-shell://panel` `{ panel, open, reason, focusSearch? }`（v2 主事件）；`desktop-shell://menu-visibility`（兼容首版）；`desktop-shell://apps-changed`；`desktop-shell://notification-banner` `{ items }`（权威横幅队列快照）；`desktop-shell://notification-focus` `{ key }`（点击横幅后定位通知）；`desktop-shell://notifications-changed` `{ unread }`（统一未读数变化）；设置变更沿用 `settings-changed`。
 
 动态 label `desktop-shell-secondary-<index>` 的副屏任务栏窗口可调用全部壳层/岛屿通用命令（`status / apps / launch / open_menu / toggle_panel / system_action` 等），不可调用设置页专属命令；`open_menu / toggle_panel` 按来源窗口 label 把共享浮层锚定到对应副屏，`desktop_shell_backdrop` 对副屏返回 `None`（副屏任务栏使用 CSS 玻璃渐变）。
 
@@ -118,6 +123,7 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 - **电池 / 网络**：`GetSystemPowerStatus`、WLAN API 当前连接 SSID（失败降级已连接/未连接）。
 - **音量 / 亮度**：WinMM 默认输出、Dxva2 主显示器亮度（动态加载，失败返回 null 禁用滑杆）。
 - **日历 / 通知**：`tasks.due_at` 当月任务与 `notification_history` 未读通知；「全部清除」仅标记已读，不删除历史。
+- **通知中心与横幅**：`notification_monitor` 在壳层启用期间每 1.5 秒读取 Windows 系统通知（仅 `PermissionState::Allowed` 时，经既有 `notifications::list_system` 镜像）与 `notification_history` 未读（最多取 20 条用于增量比较），首次观察各来源只建基线，不把历史通知补弹为横幅；此后仅新增 key 入队（`sys-<id>` / `td-<id>`，同一来源最多 6 条，按 `created_at`、key 排序，超出淘汰最旧）。Task Dock `kind="focus"` 的来源标签为「专注」，其他为「Task Dock」，系统通知空应用名回退「系统通知」。托盘与通知中心未读数 = `notification_history` 未读数 + 最近一次成功读取的系统通知数；`desktop_shell_notification_center` 与系统通知清除命令会刷新缓存并广播统一未读数。横幅窗口固定主屏右下（卡片底边高于 64 DIP 工作区预留条带），忽略 / 关闭 / 自动收起仅移除队列项，不修改通知已读状态；「查看」通过 `open_panel_from(Cal, "notification-banner")` 打开共享浮层的日历通知面板，面板订阅定位事件或挂载时消费 `take_focus` 并滚动高亮 1.4 秒。专注卡直接调用既有 `focus_*` 命令并订阅 `focus-changed` / `focus-completed` / `focus-sedentary`，面板关闭后后端会话继续，完成时写入的 `notification_history` 经增量跟踪触发横幅。
 - **天气**：Open-Meteo + ipapi.co 定位（超时 4s，缓存 15 分钟，离线回退占位）。
 - **快速设置详情**：Wi‑Fi 子页通过 Windows 原生 WLAN API 枚举可用网络与当前连接（`wlanSignalQuality`、`dot11DefaultAuthAlgorithm`、`HAS_PROFILE`/`CONNECTED` 标志），按 SSID 去重排序；已保存/开放网络直接 `WlanConnect`，WPA/WPA2‑Personal 新网络用 `WlanSetProfile` 创建配置（per-user 失败回退默认）后连接并轮询当前连接至多 10 秒；WPA3 首次连接、企业 802.1X 与 WEP 返回明确降级文案，不伪造连接结果。蓝牙子页复用 SetupAPI 电量设备列表，不伪造扫描/配对结果。
 - **媒体会话（GSMTC）**：`GlobalSystemMediaTransportControlsSessionManager` 枚举系统媒体会话并按来源 AUMID 去重，优先当前会话、其次正在播放、再回退首个可用会话；指定 `sessionId` 时切到目标会话。标题、艺术家、专辑、播放状态、可用控制与时间轴全部来自系统回读；专辑封面从 `MediaProperties.Thumbnail()` 读取（限 2MB，按魔数识别 PNG/JPEG/GIF/WEBP 并编码为 data URL，按来源/标题/艺术家/专辑缓存单条避免 1 秒轮询重复读图）。没有活跃会话或非 Windows 时返回 `available=false`，前端隐藏媒体卡；不伪造曲目与进度。进度条拖动期间仅本地预览，松手提交一次 `seek`；操作失败时回滚并显示错误。
@@ -136,6 +142,7 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 - 开始菜单全局搜索：前端 `start-menu-search.test.tsx` 覆盖固定分类集与每类 3 条、分组渲染与「还有更多」、应用与内容合并键盘导航和跨窗打开计划、内容失败重试不阻塞应用、加载/过期响应丢弃与关闭清空、不支持分类提示；`src/services/searchOpenPlan.test.ts` 覆盖共享定位映射与规划/Agent 上下文，`cabinModel.test.ts` 回归桌面舱复用；`shell-windows.test.tsx` 回归原应用搜索；Rust `desktop_layer::commands` 单测覆盖仅 `desktop_layer_open_in_workbench` 白名单开始菜单窗口。真机开始菜单输入内容并跳转工作台的交互按验收清单第 9 项复核。
 - 开始菜单搜索筛选与历史：Rust `desktop_shell::search_history` 纯函数单测覆盖空白折叠与限长、重复置顶与 8 条上限、空关键词保持及损坏值容错；前端 `start-menu-search-history.test.ts` 覆盖筛选分组/回退/行构建与历史合并，`start-menu-filters-history.test.tsx` 覆盖历史复用与清除、分类筛选后焦点回到搜索框并用 Enter 打开、`全部`/换关键词重置筛选、仅成功打开结果后记录；真机交互按验收清单第 11 项复核。
 - 音量混合器：Rust `desktop_shell::audio_mixer` 纯函数单测覆盖按 exe 合并多会话与静音有效音量、过滤 PID 0、常见应用名映射与回退、非法会话标识/越界音量前置校验；前端 `volume-mixer.test.tsx` 覆盖折叠按需加载、按应用滑杆提交与回读、无会话空态、加载失败重试与提交失败回退；真机会话枚举与音量调节按验收清单第 12 项复核。
+- 通知中心与通知横幅：Rust `desktop_shell::notification_tracker` 单测覆盖首次基线不补弹、Task Dock 专注标签与 key、权限延迟可用、排序去重、清理 reconcile、6 条上限、预览抑制且退出不补弹、remove/clear；`desktop_shell::geometry` 单测覆盖横幅窗口各 DPI 位置/尺寸与窄屏夹紧；前端 `notification-banner.test.tsx` 覆盖队列首条、6.2 秒自动收起切下一条、悬停暂停与剩余时间、查看刷新队列、忽略/关闭、失败重试与队列事件；`panels.test.tsx` 覆盖专注卡开始/暂停/继续/结束/跳过休息命令流与通知定位高亮；`useShellMetrics.test.tsx` 覆盖托盘未读事件实时更新；真机系统通知 / 专注完成横幅、位置与主题按验收清单第 13 项复核。
 - 类型与守卫：`npm run typecheck`、`npm run size:guard`（报告模式，历史文件基线不阻断）、`npm run docs:check`。
 
 ## 5. 原生验收清单（Windows 11 真机）
@@ -151,6 +158,7 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 9. 开始菜单全局搜索：输入任务/笔记/剪贴板等关键词，本地应用结果立即显示、内容结果按分类分组且每类最多 3 条；↑↓ 可在应用与内容行间连续循环、Enter/点击应用可启动、Enter/点击内容可打开并聚焦主工作台并定位到对应条目；关闭菜单后不出现旧响应回填；错误/超时仅影响内容区且可重试；深/浅主题和 125% DPI 下结果区内部滚动正常、不遮挡底部账户区。
 11. 开始菜单搜索筛选与最近搜索：多分类命中时点击「全部 / 任务 / 笔记…」切换，筛选后应用分组隐藏、仅显示所选分类内容，焦点回到搜索框后 ↑↓ / Enter 仍可打开首行；切换关键词或关闭菜单后筛选回到「全部」；成功打开结果后主页右栏出现最近搜索且最新在前，点击可复用关键词，清除或重启菜单后不再出现（持久化到设置键 `desktop_shell_search_history`）；失败/不支持的结果不写入历史。
 12. 音量混合器：打开快速设置并展开「音量混合器」，列出默认输出设备上当前占用音频的应用（按应用合并，系统声音与 Task Dock 自身不出现）；拖动某应用滑杆松手后该应用实际音量变化、数值回读一致且其他应用不受影响；静音应用调高音量后恢复出声；无应用发声时显示空态，读取失败时提示并可重试，深浅主题、125% DPI 与多会话列表内部滚动正常。
+13. 通知中心与通知横幅：启用壳层后触发真实 Windows 系统通知与 Task Dock 通知（含专注完成）→ 主屏右下按队列依次出现横幅，进度条与 6.2 秒自动收起正常、悬停/聚焦暂停并切下一条；点击「查看」打开日历通知面板并滚动高亮对应通知约 1.4 秒；忽略 / 关闭仅移除横幅，通知中心仍保留该条未读；通知中心「全部清除」后对应横幅消失且托盘铃铛红点与未读数实时归零；进入原生任务栏预览或关闭壳层时横幅立即隐藏，预览期间新增通知退出后不补弹；未打包/未授权时只弹 Task Dock 通知；深浅主题与 125% DPI 下位置、卡片尺寸与文字截断正常。
 
 ## 6. 已知限制与风险
 
@@ -162,3 +170,4 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 - 浮层窗口标签仍为 `desktop-shell-menu`（历史兼容），实际语义已是共享浮层。
 - 媒体卡展示当前会话的标题/艺术家/专辑/封面/来源与进度，多会话时显示应用切换条；部分应用不提供封面缩略图时回退音符占位图。同一来源应用只保留一个会话（按 AUMID 去重），会话切换条最多列出 8 个会话；来源应用名称由前端按 AUMID 常见映射生成（未知时回退可执行名）。媒体应用不支持的动作（如不可跳转、不可切歌）对应按钮禁用或进度条只读；真实 Windows GSMTC 与全量应用启动真机行为需按验收清单复核。
 - 工作区占位与第三方任务栏工具可能相互覆盖：宿主窗口每秒校正并尊重保存原值；恢复时写回启用前工作区。多显示器副任务栏不改副屏工作区，仅覆盖 Explorer 为副屏任务栏预留的底部条带；副屏没有预留条带（无任务栏/自动隐藏/竖直任务栏）时不生成副任务栏。启用期间 `secondary_watch` 独立隐藏窗口监听 `TaskbarCreated` / `WM_DISPLAYCHANGE` 并以 1 秒定时兜底：副屏拓扑变化时销毁并重建副屏任务栏，Explorer 重启时只刷新并隐去新的原生副任务栏句柄，协调失败限频告警并在下次事件重试；预览期间协调器暂停，退出预览立即补一次协调。真实多屏热插拔、DPI 变化与 Explorer 重启自动恢复受当前单屏环境限制未真机验证，按验收清单第 7 项在双屏机器复核。
+- 通知横幅窗口固定主屏右下，不随副屏任务栏复制；系统通知横幅依赖 Windows 通知访问授权，未打包或未授权的开发实例只显示 Task Dock 通知（含专注完成）；监控为 1.5 秒轮询，首次启动/重新启用时不补弹既有历史，同一来源瞬时超过 6 条只保留最新 6 条；未实现演示通知，真实系统通知与专注完成横幅须在打包后的 Windows 11 环境按验收清单第 13 项复核。

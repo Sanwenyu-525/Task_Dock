@@ -1,10 +1,12 @@
 //! 壳层共用 hooks：壁纸快照、系统指标轮询与岛屿尺寸上报。
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import type { UnlistenFn } from "@tauri-apps/api/event";
 import {
   desktopShellBackdrop,
   desktopShellMetrics,
   desktopShellSetIslandMetrics,
+  onDesktopShellNotificationsChanged,
   type BackdropKind,
   type DesktopShellMetrics,
 } from "../lib/bridge";
@@ -69,12 +71,26 @@ export function useShellMetrics(pollMs = 5000): ShellMetricsState {
   useEffect(() => {
     mounted.current = true;
     void refresh();
+    let alive = true;
+    let unlisten: UnlistenFn | undefined;
+    // 托盘铃铛红点实时反映系统通知 + Task Dock 未读总数，不必等下一轮 5 秒轮询。
+    void onDesktopShellNotificationsChanged(({ unread }) => {
+      if (!mounted.current) return;
+      setMetrics((previous) =>
+        previous ? { ...previous, unread_notifications: unread } : previous,
+      );
+    }).then((fn) => {
+      if (alive) unlisten = fn;
+      else fn();
+    }).catch(() => {});
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void refresh();
     }, Math.max(1000, pollMs));
     return () => {
+      alive = false;
       mounted.current = false;
       window.clearInterval(timer);
+      unlisten?.();
     };
   }, [pollMs, refresh]);
 

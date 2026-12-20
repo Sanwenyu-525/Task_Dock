@@ -6,9 +6,9 @@ use tauri::{AppHandle, State};
 
 use crate::db::Db;
 use crate::desktop_shell::{
-    self, agenda, controls, identity, local_calendar, media, metrics, notifications, preview,
-    radios, search_history, tray_items, weather, wifi, windows as shell_windows, DesktopShellApps,
-    DesktopShellStatus,
+    self, agenda, controls, identity, local_calendar, media, metrics, notification_monitor,
+    notifications, preview, radios, search_history, tray_items, weather, wifi,
+    windows as shell_windows, DesktopShellApps, DesktopShellStatus,
 };
 use crate::error::{AppError, AppResult};
 use crate::navigation::NavigationResult;
@@ -40,6 +40,9 @@ const RESTORE_WINDOWS: &[&str] = &[
     shell_windows::WEATHER_LABEL,
     shell_windows::TRAY_LABEL,
 ];
+
+/// 通知横幅窗口专属命令白名单：不加入 `SHELL_WINDOWS`，避免横幅获得全部壳层权限。
+const BANNER_WINDOWS: &[&str] = &[shell_windows::BANNER_LABEL];
 
 /// 副屏任务栏窗口（动态 label）可调用全部壳层/岛屿通用命令，但不可调用设置页专属命令。
 fn label_allowed(label: &str, allowed: &[&str]) -> bool {
@@ -267,17 +270,7 @@ pub async fn desktop_shell_metrics(
     let db = db.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut data = metrics::collect();
-        let unread: i64 = db
-            .with_conn(|conn| {
-                let count = conn.query_row(
-                    "SELECT COUNT(*) FROM notification_history WHERE is_read = 0",
-                    [],
-                    |row| row.get(0),
-                )?;
-                Ok(count)
-            })
-            .unwrap_or(0);
-        data.unread_notifications = unread.max(0) as u32;
+        data.unread_notifications = notification_monitor::unified_unread(&db);
         Ok(data)
     })
     .await
@@ -455,30 +448,109 @@ pub async fn desktop_shell_notification_center(
 ) -> AppResult<notifications::NotificationCenter> {
     assert_allowed(&window, SHELL_WINDOWS)?;
     let db = db.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || notifications::notification_center(&db))
-        .await
-        .map_err(|error| AppError::Agent(format!("读取通知中心失败：{error}")))
+    tauri::async_runtime::spawn_blocking(move || {
+        let center = notifications::notification_center(&db);
+        if center.permission == identity::PermissionState::Allowed {
+            notification_monitor::set_system_unread(center.system.len());
+        } else {
+            notification_monitor::set_system_unread(0);
+        }
+        center
+    })
+    .await
+    .map_err(|error| AppError::Agent(format!("读取通知中心失败：{error}")))
 }
 
 #[tauri::command]
 pub async fn desktop_shell_clear_system_notification(
+    app: AppHandle,
     window: tauri::Window,
+    db: State<'_, Arc<Db>>,
     id: u32,
 ) -> AppResult<bool> {
     assert_allowed(&window, SHELL_WINDOWS)?;
-    tauri::async_runtime::spawn_blocking(move || notifications::remove_system_notification(id))
-        .await
-        .map_err(|error| AppError::Agent(format!("清除系统通知失败：{error}")))?
-        .map_err(AppError::Unavailable)
+    let db = db.inner().clone();
+    let (removed, remaining) = tauri::async_runtime::spawn_blocking(move || {
+        let removed = notifications::remove_system_notification(id)?;
+        let remaining = if removed {
+            notifications::list_system()
+                .map(|list| list.len())
+                .unwrap_or(0)
+        } else {
+            notification_monitor::cached_system_unread()
+        };
+        Ok::<_, String>((removed, remaining))
+    })
+    .await
+    .map_err(|error| AppError::Agent(format!("清除系统通知失败：{error}")))?
+    .map_err(AppError::Unavailable)?;
+    if removed {
+        notification_monitor::discard_system_notification(&app, id);
+        notification_monitor::set_system_unread(remaining);
+        notification_monitor::emit_unread_changed(&app, &db);
+    }
+    Ok(removed)
 }
 
 #[tauri::command]
-pub async fn desktop_shell_clear_system_notifications(window: tauri::Window) -> AppResult<bool> {
+pub async fn desktop_shell_clear_system_notifications(
+    app: AppHandle,
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+) -> AppResult<bool> {
     assert_allowed(&window, SHELL_WINDOWS)?;
-    tauri::async_runtime::spawn_blocking(notifications::clear_system_notifications)
+    let db = db.inner().clone();
+    let cleared = tauri::async_runtime::spawn_blocking(notifications::clear_system_notifications)
         .await
         .map_err(|error| AppError::Agent(format!("清除系统通知失败：{error}")))?
-        .map_err(AppError::Unavailable)
+        .map_err(AppError::Unavailable)?;
+    if cleared {
+        notification_monitor::discard_source(&app, "system");
+        notification_monitor::set_system_unread(0);
+        notification_monitor::emit_unread_changed(&app, &db);
+    }
+    Ok(cleared)
+}
+
+/// 当前待展示的通知横幅队列（横幅窗口加载 / 重连时对齐）。
+#[tauri::command]
+pub fn desktop_shell_notification_banners(
+    window: tauri::Window,
+) -> AppResult<Vec<desktop_shell::notification_tracker::NotificationBannerItem>> {
+    assert_allowed(&window, BANNER_WINDOWS)?;
+    Ok(notification_monitor::pending())
+}
+
+/// 忽略 / 关闭横幅：只从待展示队列移除，不删除通知中心条目。
+#[tauri::command]
+pub fn desktop_shell_dismiss_notification_banner(
+    app: AppHandle,
+    window: tauri::Window,
+    key: String,
+) -> AppResult<Vec<desktop_shell::notification_tracker::NotificationBannerItem>> {
+    assert_allowed(&window, BANNER_WINDOWS)?;
+    if key.trim().is_empty() {
+        return Err(AppError::Validation("通知标识不能为空".into()));
+    }
+    Ok(notification_monitor::dismiss(&app, &key))
+}
+
+/// 点击横幅「查看」：打开日历通知面板，并广播待定位 key。
+#[tauri::command]
+pub fn desktop_shell_open_notification_banner(
+    app: AppHandle,
+    window: tauri::Window,
+    key: String,
+) -> AppResult<()> {
+    assert_allowed(&window, BANNER_WINDOWS)?;
+    notification_monitor::activate(&app, &key).map_err(AppError::Unavailable)
+}
+
+/// 通知中心挂载时一次性消费待定位 key。
+#[tauri::command]
+pub fn desktop_shell_take_notification_focus(window: tauri::Window) -> AppResult<Option<String>> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    Ok(notification_monitor::take_focus())
 }
 
 /// Windows 本地系统日历（AppointmentStore 只读）。
@@ -555,14 +627,18 @@ pub fn desktop_shell_agenda(
     agenda::shell_agenda(db.inner(), month.as_deref())
 }
 
-/// 通知中心「全部清除」：未读通知标记已读。
+/// 通知中心「全部清除」：未读通知标记已读，并同步移除 Task Dock 来源的待展示横幅。
 #[tauri::command]
 pub fn desktop_shell_clear_notifications(
+    app: AppHandle,
     window: tauri::Window,
     db: State<'_, Arc<Db>>,
 ) -> AppResult<usize> {
     assert_allowed(&window, SHELL_WINDOWS)?;
-    agenda::clear_notifications(db.inner())
+    let cleared = agenda::clear_notifications(db.inner())?;
+    notification_monitor::discard_source(&app, "taskdock");
+    notification_monitor::emit_unread_changed(&app, db.inner());
+    Ok(cleared)
 }
 
 /// 开始菜单搜索历史仅允许共享菜单窗口读写（副屏共用同一菜单窗口标签）。
@@ -634,6 +710,8 @@ mod tests {
         assert!(ISLAND_WINDOWS.contains(&shell_windows::DOCK_LABEL));
         assert!(!ISLAND_WINDOWS.contains(&shell_windows::MENU_LABEL));
         assert_eq!(SHELL_WINDOWS.len(), 5);
+        assert_eq!(BANNER_WINDOWS, &[shell_windows::BANNER_LABEL]);
+        assert!(!SHELL_WINDOWS.contains(&shell_windows::BANNER_LABEL));
         assert!(NATIVE_PREVIEW_WINDOWS.contains(&shell_windows::NATIVE_RETURN_LABEL));
         assert!(!NATIVE_PREVIEW_WINDOWS.contains(&shell_windows::TRAY_LABEL));
         assert_eq!(SEARCH_HISTORY_WINDOWS, &[shell_windows::MENU_LABEL]);

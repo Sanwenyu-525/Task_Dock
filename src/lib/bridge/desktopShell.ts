@@ -403,6 +403,71 @@ export const desktopShellAgenda = (month?: string) =>
 export const desktopShellClearNotifications = () =>
   invoke<number>("desktop_shell_clear_notifications");
 
+/** 与 Rust `desktop_shell::notification_tracker::NotificationBannerItem` 对齐。 */
+export interface DesktopShellNotificationBanner {
+  key: string;
+  source: "system" | "taskdock";
+  app_name: string;
+  title: string;
+  body: string;
+  created_at: string;
+}
+
+export interface DesktopShellNotificationBannerEvent {
+  items: DesktopShellNotificationBanner[];
+}
+
+export interface DesktopShellNotificationFocusEvent {
+  key: string;
+}
+
+export interface DesktopShellNotificationsChangedEvent {
+  unread: number;
+}
+
+/** 当前待展示的通知横幅队列（横幅窗口加载 / 重连时对齐）。 */
+export const desktopShellNotificationBanners = () =>
+  invoke<DesktopShellNotificationBanner[]>("desktop_shell_notification_banners");
+
+/** 忽略 / 关闭当前横幅：仅从待展示队列移除，不删除通知中心条目。 */
+export const desktopShellDismissNotificationBanner = (key: string) =>
+  invoke<DesktopShellNotificationBanner[]>("desktop_shell_dismiss_notification_banner", { key });
+
+/** 点击横幅「查看」：打开日历通知面板并定位高亮对应通知。 */
+export const desktopShellOpenNotificationBanner = (key: string) =>
+  invoke<void>("desktop_shell_open_notification_banner", { key });
+
+/** 通知中心挂载时一次性消费待定位通知 key。 */
+export const desktopShellTakeNotificationFocus = () =>
+  invoke<string | null>("desktop_shell_take_notification_focus");
+
+export const onDesktopShellNotificationBanner = (
+  cb: (payload: DesktopShellNotificationBannerEvent) => void,
+): Promise<UnlistenFn> =>
+  listen<{ items?: DesktopShellNotificationBanner[] }>(
+    "desktop-shell://notification-banner",
+    (event) => {
+      const items = Array.isArray(event.payload?.items) ? event.payload.items : [];
+      cb({ items });
+    },
+  );
+
+export const onDesktopShellNotificationFocus = (
+  cb: (payload: DesktopShellNotificationFocusEvent) => void,
+): Promise<UnlistenFn> =>
+  listen<{ key?: string }>("desktop-shell://notification-focus", (event) => {
+    const key = event.payload?.key;
+    if (typeof key === "string" && key) cb({ key });
+  });
+
+export const onDesktopShellNotificationsChanged = (
+  cb: (payload: DesktopShellNotificationsChangedEvent) => void,
+): Promise<UnlistenFn> =>
+  listen<{ unread?: number }>("desktop-shell://notifications-changed", (event) => {
+    const value = Number(event.payload?.unread);
+    cb({ unread: Number.isFinite(value) && value > 0 ? Math.floor(value) : 0 });
+  });
+
 /** 开始菜单最近搜索历史（最多 8 条，最新在前）。 */
 export const desktopShellSearchHistory = () =>
   invoke<string[]>("desktop_shell_search_history");

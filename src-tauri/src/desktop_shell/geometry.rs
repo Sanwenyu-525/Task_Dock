@@ -40,6 +40,13 @@ pub const NATIVE_RETURN_WIDTH: f64 = 264.0;
 pub const NATIVE_RETURN_HEIGHT: f64 = 40.0;
 /// 返回浮窗底边到任务栏预留区顶边的间距（DIP）。
 pub const NATIVE_RETURN_GAP: f64 = 10.0;
+/// 通知横幅窗口尺寸（DIP）：354×104 卡片 + 四周 16 透明投影安全边距。
+pub const BANNER_WIDTH: f64 = 386.0;
+pub const BANNER_HEIGHT: f64 = 136.0;
+/// 横幅窗口右缘距主屏右缘 2 DIP（叠加 16 投影边距后卡片视觉右边距 18 DIP）。
+pub const BANNER_WINDOW_SIDE_GAP: f64 = 2.0;
+/// 横幅窗口底缘距主屏底缘 102 DIP（叠加 16 投影边距后卡片视觉底边高任务栏预留区 22 DIP）。
+pub const BANNER_WINDOW_BOTTOM_GAP: f64 = 102.0;
 /// 共享浮层各面板的默认尺寸（DIP），前端上报后会覆盖。
 pub const QUICK_PANEL_SIZE: (f64, f64) = (360.0, 340.0);
 pub const CAL_PANEL_SIZE: (f64, f64) = (356.0, 620.0);
@@ -285,6 +292,24 @@ pub fn native_return_window_rect(monitor: RectPx, scale: f64) -> RectPx {
     }
 }
 
+/// 通知横幅窗口：主屏右下角，卡片底边高于任务栏预留区；窗口含透明投影安全边距。
+pub fn banner_window_rect(monitor: RectPx, scale: f64) -> RectPx {
+    let w = scale_px(BANNER_WIDTH, scale).min(monitor.width().max(1));
+    let h = scale_px(BANNER_HEIGHT, scale).min(monitor.height().max(1));
+    let right_gap = (BANNER_WINDOW_SIDE_GAP * scale).round().max(0.0) as i32;
+    let right = monitor.right - right_gap;
+    let left = (right - w).max(monitor.left);
+    let bottom_gap = scale_px(BANNER_WINDOW_BOTTOM_GAP, scale);
+    let bottom = (monitor.bottom - bottom_gap).max(monitor.top + h);
+    let top = (bottom - h).max(monitor.top);
+    RectPx {
+        left,
+        top,
+        right: left + w,
+        bottom: top + h,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -423,6 +448,38 @@ mod tests {
             m.bottom - scale_px(RESERVED_HEIGHT + NATIVE_RETURN_GAP, 1.25)
         );
         assert!(r.top >= m.top);
+    }
+
+    #[test]
+    fn banner_anchors_bottom_right_above_reserved_strip_at_all_scales() {
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let m = monitor_1080(scale);
+            let r = banner_window_rect(m, scale);
+            assert_eq!(r.width(), scale_px(BANNER_WIDTH, scale));
+            assert_eq!(r.height(), scale_px(BANNER_HEIGHT, scale));
+            assert_eq!(
+                m.right - r.right,
+                (BANNER_WINDOW_SIDE_GAP * scale).round() as i32
+            );
+            assert_eq!(
+                m.bottom - r.bottom,
+                scale_px(BANNER_WINDOW_BOTTOM_GAP, scale)
+            );
+            // 卡片视觉底边（扣 16 DIP 投影边距）高于 64 DIP 任务栏预留区。
+            let card_bottom = r.bottom - scale_px(16.0, scale);
+            assert!(card_bottom < m.bottom - scale_px(RESERVED_HEIGHT, scale));
+            assert!(r.left >= m.left && r.right <= m.right);
+            assert!(r.top >= m.top && r.bottom <= m.bottom);
+        }
+    }
+
+    #[test]
+    fn banner_stays_inside_narrow_negative_origin_monitor() {
+        let m = RectPx { left: -1920, top: 0, right: 0, bottom: 1080 };
+        let r = banner_window_rect(m, 1.0);
+        assert!(r.left >= m.left && r.right <= m.right);
+        assert!(r.top >= m.top && r.bottom <= m.bottom);
+        assert_eq!(r.right, m.right - BANNER_WINDOW_SIDE_GAP as i32);
     }
 
     #[test]

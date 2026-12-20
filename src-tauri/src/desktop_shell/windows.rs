@@ -18,13 +18,16 @@ pub const WEATHER_LABEL: &str = "desktop-shell-weather";
 pub const TRAY_LABEL: &str = "desktop-shell-tray";
 /// 原生任务栏临时预览时的「返回 Task Dock 任务栏」小浮窗。
 pub const NATIVE_RETURN_LABEL: &str = "desktop-shell-native-return";
+/// 通知横幅窗口（右下角、不聚焦，由通知监控线程按需显示）。
+pub const BANNER_LABEL: &str = "desktop-shell-banner";
 /// 所有壳层窗口 label（IPC 白名单 / 生命周期遍历用）。
-pub const ALL_LABELS: [&str; 5] = [
+pub const ALL_LABELS: [&str; 6] = [
     DOCK_LABEL,
     MENU_LABEL,
     WEATHER_LABEL,
     TRAY_LABEL,
     NATIVE_RETURN_LABEL,
+    BANNER_LABEL,
 ];
 
 const DOCK_URL: &str = "desktop-shell-dock.html";
@@ -32,6 +35,7 @@ const MENU_URL: &str = "desktop-shell-menu.html";
 const WEATHER_URL: &str = "desktop-shell-weather.html";
 const TRAY_URL: &str = "desktop-shell-tray.html";
 const NATIVE_RETURN_URL: &str = "desktop-shell-native-return.html";
+const BANNER_URL: &str = "desktop-shell-banner.html";
 /// 动态副屏任务栏窗口 label 判定（`desktop-shell-secondary-<index>`）。
 pub fn is_secondary_label(label: &str) -> bool {
     secondary::is_label(label)
@@ -167,6 +171,26 @@ pub fn create_shell_windows(app: &AppHandle) -> Result<(), String> {
     // 预览返回浮窗初始隐藏，仅由 `preview::set_native_preview(true)` 显示。
     let _ = return_window.hide();
 
+    let banner_window = match build_island(
+        app,
+        BANNER_LABEL,
+        "Task Dock · 通知横幅",
+        BANNER_URL,
+        geometry::BANNER_WIDTH,
+        geometry::BANNER_HEIGHT,
+    ) {
+        Ok(window) => window,
+        Err(error) => {
+            let _ = dock.destroy();
+            let _ = weather.destroy();
+            let _ = tray.destroy();
+            let _ = menu.destroy();
+            let _ = return_window.destroy();
+            return Err(error);
+        }
+    };
+    let _ = banner_window.hide();
+
     let app_for_focus = app.clone();
     menu.on_window_event(move |event| {
         if let WindowEvent::Focused(false) = event {
@@ -179,6 +203,7 @@ pub fn create_shell_windows(app: &AppHandle) -> Result<(), String> {
     apply_tray_frame(app, geometry::TRAY_WIDTH, geometry::DOCK_HEIGHT);
     apply_menu_frame(app, 380.0);
     apply_native_return_frame(app);
+    apply_banner_frame(app);
     Ok(())
 }
 
@@ -302,6 +327,15 @@ pub fn apply_native_return_frame(app: &AppHandle) -> bool {
     };
     let rect = geometry::native_return_window_rect(monitor, scale);
     place_window(app, NATIVE_RETURN_LABEL, rect)
+}
+
+/// 通知横幅窗口位置（主屏右下角；显示前由通知监控调用以适配 DPI / 主屏变化）。
+pub fn apply_banner_frame(app: &AppHandle) -> bool {
+    let Some((monitor, scale)) = primary_monitor_info(app) else {
+        return false;
+    };
+    let rect = geometry::banner_window_rect(monitor, scale);
+    place_window(app, BANNER_LABEL, rect)
 }
 
 /// 更新共享浮层窗口位置与大小（按当前面板锚点定位；`monitor=None` 使用主屏）。

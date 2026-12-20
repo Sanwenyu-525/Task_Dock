@@ -60,6 +60,7 @@ export default defineConfig({
         "desktop-shell-tray": resolve(__dirname, "desktop-shell-tray.html"),
         "desktop-shell-native-return": resolve(__dirname, "desktop-shell-native-return.html"),
         "desktop-shell-secondary": resolve(__dirname, "desktop-shell-secondary.html"),
+        "desktop-shell-banner": resolve(__dirname, "desktop-shell-banner.html"),
       },
     },
   },

@@ -24,6 +24,8 @@ pub fn set_native_preview(app: &AppHandle, preview: bool) -> Result<DesktopShell
                 let _ = window.hide();
             }
         }
+        // 进入原生预览立即收起通知横幅并清空待展示队列；轮询线程继续把新通知记为已见。
+        super::notification_monitor::on_native_preview_changed(app, true);
         native::show_primary_taskbar();
         if let Some(window) = app.get_webview_window(windows::NATIVE_RETURN_LABEL) {
             let _ = window.show();

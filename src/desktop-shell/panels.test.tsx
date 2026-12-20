@@ -4,8 +4,12 @@
 //! 共享浮层各面板冒烟测试：真实数据渲染、系统设置动作调用、通知清除。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+
+const invokeMock = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 
 vi.mock("../lib/bridge", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/bridge")>();
@@ -68,6 +72,9 @@ vi.mock("../lib/bridge", async (importOriginal) => {
     })),
     desktopShellClearNotifications: vi.fn(async () => 1),
     desktopShellClearSystemNotifications: vi.fn(async () => true),
+    desktopShellTakeNotificationFocus: vi.fn(async () => null),
+    onDesktopShellNotificationFocus: vi.fn(async () => () => {}),
+    onDesktopShellNotificationsChanged: vi.fn(async () => () => {}),
     desktopShellLocalCalendar: vi.fn(async () => ({
       status: "unavailable",
       month: "2026-12",
@@ -163,12 +170,22 @@ import {
   desktopShellClearNotifications,
   desktopShellMedia,
   desktopShellMediaAction,
+  desktopShellNotificationCenter,
   desktopShellSetRadio,
   desktopShellSetNativePreview,
   desktopShellSystemAction,
+  desktopShellTakeNotificationFocus,
   desktopShellTogglePanel,
   desktopShellTrayAction,
+  onDesktopShellNotificationFocus,
+  onDesktopShellNotificationsChanged,
 } from "../lib/bridge";
+import {
+  resetFocusEventsForTest,
+  useFocusStore,
+  type FocusSessionView,
+  type FocusSnapshot,
+} from "../store/useFocusStore";
 
 const actionMock = vi.mocked(desktopShellSystemAction);
 const mediaMock = vi.mocked(desktopShellMedia);
@@ -178,16 +195,100 @@ const radioMock = vi.mocked(desktopShellSetRadio);
 const toggleMock = vi.mocked(desktopShellTogglePanel);
 const trayActionMock = vi.mocked(desktopShellTrayAction);
 const previewMock = vi.mocked(desktopShellSetNativePreview);
+const notificationCenterMock = vi.mocked(desktopShellNotificationCenter);
+const takeFocusMock = vi.mocked(desktopShellTakeNotificationFocus);
+const notificationFocusMock = vi.mocked(onDesktopShellNotificationFocus);
+const notificationsChangedMock = vi.mocked(onDesktopShellNotificationsChanged);
+
+function makeFocusSnapshot(active: FocusSessionView | null = null): FocusSnapshot {
+  return {
+    active,
+    prefs: {
+      focus_minutes: 25,
+      short_break_minutes: 5,
+      long_break_minutes: 15,
+      long_break_every: 4,
+      auto_start_break: false,
+      auto_start_next: false,
+      sedentary_enabled: false,
+      sedentary_interval_minutes: 60,
+    },
+    today: { day: "2026-12-20", focus_ms: 0, break_ms: 0, completed_focus: 0 },
+    rounds_since_long: 0,
+    sedentary: { enabled: false, interval_minutes: 60, next_at: null },
+    server_now: new Date().toISOString(),
+  };
+}
+
+function makeFocusSession(overrides: Partial<FocusSessionView> = {}): FocusSessionView {
+  return {
+    id: "focus-1",
+    kind: "focus",
+    state: "focusing",
+    task_id: null,
+    task_title: "",
+    task_deleted: false,
+    planned_seconds: 1500,
+    extension_seconds: 0,
+    accumulated_ms: 0,
+    remaining_ms: 25 * 60 * 1000,
+    started_at: new Date().toISOString(),
+    running_since: new Date().toISOString(),
+    paused_at: null,
+    pause_reason: null,
+    round_index: 1,
+    clock_jumps: 0,
+    ...overrides,
+  };
+}
+
+function installDefaultFocusInvoke() {
+  invokeMock.mockImplementation(async (command: string) => {
+    switch (command) {
+      case "focus_snapshot":
+        return makeFocusSnapshot();
+      case "focus_history":
+        return [];
+      case "focus_start":
+        return makeFocusSnapshot(makeFocusSession());
+      case "focus_pause":
+        return makeFocusSnapshot(makeFocusSession({ state: "paused", running_since: null, paused_at: new Date().toISOString() }));
+      case "focus_resume":
+        return makeFocusSnapshot(makeFocusSession());
+      case "focus_finish":
+      case "focus_cancel":
+      case "focus_skip_break":
+        return makeFocusSnapshot(null);
+      default:
+        return null;
+    }
+  });
+}
+
 
 beforeEach(() => {
-  actionMock.mockClear();
-  mediaMock.mockClear();
-  mediaActionMock.mockClear();
-  clearMock.mockClear();
-  radioMock.mockClear();
-  toggleMock.mockClear();
-  trayActionMock.mockClear();
-  previewMock.mockClear();
+  vi.clearAllMocks();
+  installDefaultFocusInvoke();
+  resetFocusEventsForTest();
+  useFocusStore.setState({
+    snapshot: null,
+    snapshotAt: 0,
+    history: [],
+    loading: false,
+    error: null,
+    busyAction: null,
+  });
+  notificationCenterMock.mockResolvedValue({
+    permission: "unavailable",
+    system: [],
+    taskdock: [
+      { id: "n1", kind: "reminder", title: "任务提醒", body: "桌面壳层真机验收", created_at: new Date().toISOString() },
+    ],
+    unread: 1,
+  });
+  takeFocusMock.mockResolvedValue(null);
+  notificationFocusMock.mockResolvedValue(() => {});
+  notificationsChangedMock.mockResolvedValue(() => {});
 });
 
 afterEach(() => cleanup());
@@ -325,6 +426,101 @@ describe("CalendarPanel", () => {
     expect(screen.getByText("任务提醒")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "全部清除" }));
     await waitFor(() => expect(clearMock).toHaveBeenCalledTimes(1));
+  });
+  it("专注卡接入 Rust 专注命令：开始、暂停、继续、结束", async () => {
+    const user = userEvent.setup();
+    render(<CalendarPanel />);
+    expect(await screen.findByText("完成桌面壳层真机验收")).toBeTruthy();
+    expect(await screen.findByText("25:00 · 准备开始")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "开始" }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("focus_start", { taskId: null }));
+    expect(await screen.findByRole("button", { name: "暂停" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "结束" })).toBeTruthy();
+    expect(screen.getByText(/· 进行中/)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "暂停" }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("focus_pause", undefined));
+    expect(await screen.findByRole("button", { name: "继续" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "取消" })).toBeTruthy();
+    expect(screen.getByText(/· 已暂停/)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "继续" }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("focus_resume", undefined));
+    expect(await screen.findByRole("button", { name: "暂停" })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "结束" }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("focus_finish", undefined));
+    expect(await screen.findByText("25:00 · 准备开始")).toBeTruthy();
+  });
+
+  it("短休息会话提供跳过休息", async () => {
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "focus_snapshot") {
+        return makeFocusSnapshot(
+          makeFocusSession({
+            id: "break-1",
+            kind: "short_break",
+            state: "break",
+            planned_seconds: 300,
+            remaining_ms: 5 * 60 * 1000,
+          }),
+        );
+      }
+      if (command === "focus_history") return [];
+      if (command === "focus_skip_break") return makeFocusSnapshot(null);
+      return null;
+    });
+    const user = userEvent.setup();
+    render(<CalendarPanel />);
+    expect(await screen.findByText("短休息")).toBeTruthy();
+    expect(screen.getByText(/· 休息中/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "跳过休息" }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("focus_skip_break", undefined));
+    expect(await screen.findByRole("button", { name: "开始" })).toBeTruthy();
+  });
+
+  it("横幅定位事件高亮通知并滚动，1.4 秒后移除高亮", async () => {
+    notificationCenterMock.mockResolvedValue({
+      permission: "allowed",
+      system: [],
+      taskdock: [
+        { id: "n1", kind: "reminder", title: "任务提醒", body: "桌面壳层真机验收", created_at: new Date().toISOString() },
+        { id: "n2", kind: "focus", title: "专注完成", body: "25 分钟", created_at: new Date().toISOString() },
+      ],
+      unread: 2,
+    });
+    const { container } = render(<CalendarPanel />);
+    expect(await screen.findByText("任务提醒")).toBeTruthy();
+    await waitFor(() => expect(notificationFocusMock).toHaveBeenCalled());
+    const focusCallback = notificationFocusMock.mock.calls[0][0];
+    const item = container.querySelector('[data-notif-id="td-n1"]') as HTMLElement;
+    const scrollIntoView = vi.fn();
+    item.scrollIntoView = scrollIntoView;
+
+    act(() => focusCallback({ key: "td-n1" }));
+    await waitFor(() => expect(item.classList.contains("is-new")).toBe(true));
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+
+    await waitFor(() => expect(item.classList.contains("is-new")).toBe(false), {
+      timeout: 2500,
+      interval: 100,
+    });
+  });
+
+  it("挂载时消费待定位通知，未读数事件触发通知列表刷新", async () => {
+    takeFocusMock.mockResolvedValueOnce("td-n1");
+    const { container } = render(<CalendarPanel />);
+    await waitFor(() =>
+      expect(container.querySelector('[data-notif-id="td-n1"]')?.classList.contains("is-new")).toBe(true),
+    );
+    expect(takeFocusMock).toHaveBeenCalledTimes(1);
+
+    await waitFor(() => expect(notificationsChangedMock).toHaveBeenCalled());
+    const changedCallback = notificationsChangedMock.mock.calls[0][0];
+    const callsBefore = notificationCenterMock.mock.calls.length;
+    act(() => changedCallback({ unread: 3 }));
+    await waitFor(() => expect(notificationCenterMock.mock.calls.length).toBeGreaterThan(callsBefore));
   });
 });
 

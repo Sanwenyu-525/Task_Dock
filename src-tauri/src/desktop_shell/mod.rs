@@ -24,6 +24,8 @@ mod menu;
 pub mod media;
 pub mod metrics;
 pub mod native;
+pub mod notification_monitor;
+pub mod notification_tracker;
 pub mod notifications;
 pub mod pinyin_keys;
 pub mod preview;
@@ -240,7 +242,7 @@ fn stop_hook_locked(state: &mut ShellState) {
     state.hook_active = false;
 }
 
-fn enable_inner(app: &AppHandle, win_key_enabled: bool) -> Result<(), String> {
+fn enable_inner(app: &AppHandle, win_key_enabled: bool, db: Arc<Db>) -> Result<(), String> {
     if !native::supported() {
         return Err("桌面壳层仅支持 Windows".into());
     }
@@ -375,6 +377,8 @@ fn enable_inner(app: &AppHandle, win_key_enabled: bool) -> Result<(), String> {
     }
     // 启动副屏协调器：即使当前单屏也运行，以便后续插入副屏时自动创建任务栏。
     secondary_watch::start(app);
+    // 通知监控：基线后的新增系统通知 / Task Dock 通知进入横幅队列。
+    notification_monitor::start(app, db);
     Ok(())
 }
 
@@ -399,6 +403,7 @@ fn disable_inner(app: &AppHandle, emergency: bool) {
     };
     // 先停止副屏协调线程（若正在协调会等其结束），避免后续清理与自动重建并发。
     secondary_watch::stop_watcher();
+    notification_monitor::stop();
     if let Some(hook) = hook {
         hook.stop();
     }
@@ -443,7 +448,7 @@ pub async fn set_enabled(
         let win_key_enabled = Settings::load(&db)
             .map(|settings| settings.desktop_shell_win_key)
             .unwrap_or(true);
-        if let Err(error) = enable_inner(&app, win_key_enabled) {
+        if let Err(error) = enable_inner(&app, win_key_enabled, db.clone()) {
             if let Ok(mut state) = STATE.lock() {
                 state.last_error = Some(error.clone());
             }
@@ -629,7 +634,7 @@ pub async fn auto_enable(app: AppHandle, db: Arc<Db>) {
     let win_key_enabled = Settings::load(&db)
         .map(|settings| settings.desktop_shell_win_key)
         .unwrap_or(true);
-    match enable_inner(&app, win_key_enabled) {
+    match enable_inner(&app, win_key_enabled, db.clone()) {
         Ok(()) => tracing::info!("桌面壳层已按上次设置自动启用"),
         Err(error) => {
             tracing::warn!("桌面壳层自动启用失败: {error}");
@@ -661,6 +666,7 @@ pub fn shutdown_on_exit(app: &AppHandle) {
         (hook, host, watchdog, was_enabled, prev_visible, original_work_area)
     };
     secondary_watch::stop_watcher();
+    notification_monitor::stop();
     if let Some(hook) = hook {
         hook.stop();
     }

@@ -1,0 +1,260 @@
+/* 通知横幅窗口：386×136 窗口（四周 16 DIP 透明投影边距），卡片 354×104。 */
+
+.ds-banner-body {
+  background: transparent !important;
+}
+
+.ds-banner-root {
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  pointer-events: none;
+}
+
+.ds-banner-card {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 12px 12px 11px;
+  border-radius: 18px;
+  color: var(--ds-ink);
+  background: var(--ds-glass-streak), var(--ds-panel-bg);
+  box-shadow: var(--ds-panel-shadow);
+  outline: none;
+  overflow: hidden;
+  pointer-events: auto;
+  cursor: pointer;
+  animation: ds-banner-in .22s cubic-bezier(.2, .8, .2, 1) both;
+  -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.05);
+  backdrop-filter: blur(28px) saturate(190%) brightness(1.05);
+  transition: transform .16s ease, box-shadow .16s ease;
+}
+
+.ds-banner-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--ds-panel-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.ds-banner-card:hover {
+  transform: translateY(-1px);
+}
+
+.ds-banner-card:focus-visible {
+  box-shadow: var(--ds-panel-shadow), 0 0 0 2px var(--ds-accent-ring);
+}
+
+@keyframes ds-banner-in {
+  from { opacity: 0; transform: translateY(10px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+
+.ds-banner-icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: var(--ds-solid-accent);
+  box-shadow: 0 6px 14px -8px rgba(48, 64, 180, .75), inset 0 1px 0 rgba(255, 255, 255, .36);
+}
+
+.ds-banner-icon.is-taskdock {
+  background: linear-gradient(135deg, #4f7cff 0%, #8b5cf6 100%);
+}
+
+.ds-banner-icon.is-system {
+  background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
+}
+
+.ds-banner-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ds-banner-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 20px;
+  min-width: 0;
+}
+
+.ds-banner-title {
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-banner-badge {
+  flex: none;
+  max-width: 108px;
+  height: 17px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 17px;
+  color: var(--ds-accent);
+  background: var(--ds-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--ds-accent-ring);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-banner-badge.is-system {
+  color: #38bdf8;
+  background: rgba(14, 165, 233, .14);
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, .34);
+}
+
+html[data-theme="light"] .ds-banner-badge.is-system {
+  color: #0369a1;
+  background: rgba(14, 165, 233, .10);
+  box-shadow: inset 0 0 0 1px rgba(14, 165, 233, .28);
+}
+
+.ds-banner-top time {
+  margin-left: auto;
+  flex: none;
+  font-size: 9px;
+  line-height: 16px;
+  color: var(--ds-ink-3);
+}
+
+.ds-banner-body-text {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ds-ink-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.ds-banner-actions {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+
+.ds-banner-btn {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--ds-accent);
+  background: var(--ds-accent-soft);
+  transition: background-color .14s ease, color .14s ease;
+}
+
+.ds-banner-btn:hover:not(:disabled) {
+  background: var(--ds-accent-ring);
+  color: var(--ds-on-solid);
+}
+
+.ds-banner-btn.is-ghost {
+  color: var(--ds-ink-2);
+  background: var(--ds-field-bg);
+  box-shadow: inset 0 0 0 1px var(--ds-field-ring);
+}
+
+.ds-banner-btn.is-ghost:hover:not(:disabled) {
+  color: var(--ds-ink);
+  background: var(--ds-hover);
+}
+
+.ds-banner-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--ds-ink-2);
+  transition: background-color .14s ease, color .14s ease;
+}
+
+.ds-banner-close:hover {
+  color: var(--ds-ink);
+  background: var(--ds-hover);
+}
+
+.ds-banner-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 10px;
+  color: var(--ds-error-ink);
+}
+
+.ds-banner-error span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-banner-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--ds-accent);
+  opacity: .7;
+  transform-origin: left center;
+  animation-name: ds-banner-countdown;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+.ds-banner-progress.is-paused {
+  animation-play-state: paused;
+}
+
+@keyframes ds-banner-countdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-banner-card {
+    animation: none;
+    transition: none;
+  }
+  .ds-banner-card:hover {
+    transform: none;
+  }
+}
