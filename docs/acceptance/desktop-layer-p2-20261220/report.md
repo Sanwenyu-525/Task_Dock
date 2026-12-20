@@ -93,8 +93,44 @@
 - 原生菜单仍限同父目录多选、无菜单项图标；真实挂载层上的鼠标右键 / 拖拽 / 提示窗端到端交互仍待带 Explorer 的测试环境补验。
 - 重命名输入窗的失焦取消依赖桌面层窗口 `Focused(false)` 事件与 450ms 宽限期，真实转发点击后的失焦时序需真机确认。
 
-## 6. 证据与后续
+## 6. 验收复跑：应用内文件操作与分区整理（2026-12-20 下午，独立桌面 Debug）
 
-证据目录（本机，未入库）：`tmp/acceptance/desktop-layer-p2/20261220/`（`rust-tests-fileops-2.log`、`rust-tests-clipboard-cut.log`、`rust-tests-clipboard-export.log`、`rust-tests-shell-menu.log`、`rust-live-shell-menu.log`）。
+**对象与环境**：干净 dev-head worktree 构建的 Debug 实例，验收提交 `ed03b45c801057ab650d3e4daf2c7ce1f0abf966`（包含本增量提交 `008a28f`、`986dd93`、`e75b5ad`、`999688f`；准备期间主仓 HEAD 已被并行任务推进到 `2e82223`，本轮固定以该干净构建为准）。构建命令：`cargo build --no-default-features --bin task-dock`（经共享构建入口，`CARGO_TARGET_DIR=target-dev-head`）；产物 `src-tauri/target-dev-head/debug/task-dock.exe`（129,953,792 字节，sha256 `ff1d2994dac8e5cfd404fdb6ff0c5490fd6cffcfc00c44afe6deb470c49de4a3`，构建于 12:56:24）。隔离数据 `tmp/acceptance/desktop-layer-p2/20261220/fileops/data`、`webview2`；独立 Win32 验收桌面执行（13:07:52–13:08:19）。证据：`tmp/acceptance/desktop-layer-p2/20261220/fileops/`（`report.json`、`verify.out.log`、`dev.log`、`vite.log`、`build.log`、`tsc.log`、`vitest.log`、`shots/01-cabin-degraded.png`）。
+
+**隔离说明**：Task Dock 启动后会离开 `isolated_desktop.py` 的 Job（与桌面壳 v3 稀疏 MSIX 身份/Windows 11 应用模型有关），官方 `isolated-cdp.mjs --check-port` 会报“进程不属于本次验收”。本轮改为核对 CDP 监听进程仅属于本轮唯一 `WEBVIEW2_USER_DATA_FOLDER`、随机 CDP 端口与 `task-dock.exe`，并单独用 Win32 枚举确认应用窗口只出现在独立桌面（私有桌面可见 `Tauri Window` 等窗口，输入桌面匹配窗口数为 0）。并行会话的 Vite 占用 `::1:1420`，本轮验收 Vite 绑定 `127.0.0.1:1420` 并让 WebView2 以 `--host-resolver-rules="MAP localhost 127.0.0.1"` 访问，已通过 `Get-NetTCPConnection` 确认应用连接建立在本轮 Vite 上。
+
+**原生验收结果：13 PASS / 0 FAIL / 1 ENVIRONMENT BLOCKED**
+
+| 验收项 | 结果 | 实测要点 |
+| --- | --- | --- |
+| 干净 HEAD Debug 实例启动与 CDP 归属 | PASS | 独立桌面启动，CDP 监听进程匹配唯一隔离 WebView2 目录与端口；`main` 页面就绪 |
+| 退化形态回归 | PASS | 无 Progman → `enabled=false, desired=true, watcher_active=false, last_error=Progman…`；桌面层窗口销毁，桌面舱保留且初始隐藏；设置/主窗可打开桌面舱 |
+| 桌面文件新字段 | PASS | `desktop_layer_desktop_files` 返回 124 项；全部含 `auto_zone` / `zone`（枚举值合法），`zone_overrides` 初始为空；用户桌面与公共桌面根目录均可解析 |
+| 分区 override 白名单 | PASS | 主窗调用 `desktop_layer_zone_overrides_replace` 被拒（`窗口 main 无权修改桌面分区归类`） |
+| override 写入 | PASS | 舱窗写入 1 项：`zone` 由自动 `apps` 改为 `dev`，`auto_zone` 保持 `apps`，返回整表 override，原文件仍存在 |
+| override 持久化 | PASS | 关闭并重开桌面舱后再次读取，`zone=dev`、`auto_zone=apps`、`overrideCount=1` 从隔离数据库回读一致 |
+| 非法输入整表拒绝 | PASS | 未知分区（`未知的桌面分区`）与桌面外路径（`路径不在桌面目录内`）均被拒，已有 override 保持不变 |
+| 清空与文件不动 | PASS | 传空 map 后 `zone` 恢复 `auto_zone=apps`、`overrideCount=0`；文件仍存在且大小/mtime 未变化 |
+| 重命名窗口 IPC 白名单 | PASS | 主窗与舱窗调用 `desktop_layer_prompt_open/state/submit/cancel` 全部被拒；无残留 `desktop-layer-prompt` 页面 |
+| 剪贴板 IPC 白名单与只读校验 | PASS | 主窗调用 `desktop_layer_clipboard_write` 被拒；舱窗空路径返回 `empty`、受保护路径返回 `protectedPath`（不写共享剪贴板）；`clipboard_read_files_for_paste` 返回 `effect=copy` |
+| 关闭清理 | PASS | 关闭总开关后 `enabled=false, desired=false, last_error=null`，桌面舱页面销毁；仅清理本轮 PID 树，未触碰其他会话实例（`target/debug/task-dock.exe`） |
+
+**ENVIRONMENT BLOCKED / 未执行**
+
+- **真实挂载 + 接管图标 + 文件操作/分区 UI 端到端**：`ENVIRONMENT BLOCKED`。独立验收桌面无 Explorer/Progman，桌面层窗口在挂载失败后退化销毁，无法渲染 `DesktopIconSurface` 与 prompt 窗口；因此右键菜单、重命名输入窗、删除确认/撤销 Toast、复制/剪切/粘贴、新建菜单、拖拽改分区、一键整理确认/撤销未做原生点击。对应前端交互由同 HEAD 的 Vitest/jsdom 7 文件 / 65 用例覆盖，分区/剪贴板后端由 Rust 定向单测覆盖。
+- **未执行（避免污染真实数据）**：真实系统剪贴板的剪切写入（`Preferred DropEffect`）、真实桌面文件的重命名/回收站删除与撤销/复制移动/新建、真实鼠标右键与拖拽端到端；需在带 Explorer 的测试会话或获授权的真机环境补验。
+
+**本轮复跑的自动化检查（同一干净 HEAD `ed03b45`）**
+
+| 检查 | 结果 | 证据 |
+| --- | --- | --- |
+| 前端定向 Vitest（desktop-layer / DesktopLayerSection / DesktopLite） | **7 文件 / 65 用例通过** | `fileops/vitest.log` |
+| `npx tsc --noEmit` | **失败 111 行 / 13 文件，均为并行任务遗留**：`src/components/browser/*` 的文案键类型与 `src/desktop-layer/cabin/*` 3 处 `WorkbenchNavTarget.locate`（修复在共享工作树未提交）；本增量新增文件（`DesktopIconSurface`、`PromptApp`、`useIconFileActions` 等）无报错 | `fileops/tsc.log` |
+| 前端生产构建 + 入口 CSS 检查 | 未通过（构建前置 `tsc` 同上失败；`check-entry-css` 因无产物跳过） | `fileops/frontend-build.log`、`check-entry-css.log` |
+| Rust 定向单测（实现阶段同代码，`999688f..HEAD` 未改本增量后端文件） | `desktop_layer::` 25/0/2 ignored；`clipboard::platform::tests` 47/0；`file_workspace::clipboard_export::` 5/0 | 上文 §5 对应日志 |
+
+## 7. 证据与后续
+
+证据目录（本机，未入库）：`tmp/acceptance/desktop-layer-p2/20261220/`（`rust-tests-fileops-2.log`、`rust-tests-clipboard-cut.log`、`rust-tests-clipboard-export.log`、`rust-tests-shell-menu.log`、`rust-live-shell-menu.log`），以及本轮复跑 `fileops/`（`verify.mjs`、`report.json`、`verify.out.log`、`dev.log`、`vite.log`、`build.log`、`tsc.log`、`vitest.log`、`shots/01-cabin-degraded.png`）。
 
 后续按 P2 发布清单补齐：拖拽排序 / 拖到文件夹 / 拖入暂存架 → 对齐网格 / 自动排列 / 第三方角标 → 带 Explorer 的真实挂载整链验收、Explorer 重启重接管与 Release 性能复测。
