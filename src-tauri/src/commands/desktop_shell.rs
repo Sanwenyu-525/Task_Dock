@@ -40,9 +40,22 @@ const RESTORE_WINDOWS: &[&str] = &[
     shell_windows::TRAY_LABEL,
 ];
 
+/// 副屏任务栏窗口（动态 label）可调用全部壳层/岛屿通用命令，但不可调用设置页专属命令。
+fn label_allowed(label: &str, allowed: &[&str]) -> bool {
+    if allowed.contains(&label) {
+        return true;
+    }
+    if !shell_windows::is_secondary_label(label) {
+        return false;
+    }
+    allowed
+        .iter()
+        .any(|item| ISLAND_WINDOWS.contains(item) || SHELL_WINDOWS.contains(item))
+}
+
 fn assert_allowed(window: &tauri::Window, allowed: &[&str]) -> AppResult<()> {
     let label = window.label();
-    if allowed.contains(&label) {
+    if label_allowed(label, allowed) {
         Ok(())
     } else {
         Err(AppError::Forbidden(format!(
@@ -57,7 +70,10 @@ pub fn desktop_shell_status(
     window: tauri::Window,
 ) -> AppResult<DesktopShellStatus> {
     let label = window.label();
-    if !SETTINGS_WINDOWS.contains(&label) && !SHELL_WINDOWS.contains(&label) {
+    if !SETTINGS_WINDOWS.contains(&label)
+        && !SHELL_WINDOWS.contains(&label)
+        && !shell_windows::is_secondary_label(label)
+    {
         return Err(AppError::Forbidden(format!(
             "窗口 {label} 无权读取桌面壳层状态"
         )));
@@ -133,7 +149,7 @@ pub async fn desktop_shell_open_menu(
     focus_search: Option<bool>,
 ) -> AppResult<DesktopShellStatus> {
     assert_allowed(&window, ISLAND_WINDOWS)?;
-    desktop_shell::open_menu(&app, focus_search.unwrap_or(false), "dock")
+    desktop_shell::open_menu_from(&app, focus_search.unwrap_or(false), "dock", window.label())
         .map_err(AppError::Unavailable)?;
     Ok(desktop_shell::status(&app))
 }
@@ -156,7 +172,8 @@ pub async fn desktop_shell_toggle_panel(
     panel: String,
 ) -> AppResult<DesktopShellStatus> {
     assert_allowed(&window, ISLAND_WINDOWS)?;
-    desktop_shell::toggle_panel(&app, &panel, "ui").map_err(AppError::Unavailable)?;
+    desktop_shell::toggle_panel_from(&app, &panel, "ui", window.label())
+        .map_err(AppError::Unavailable)?;
     Ok(desktop_shell::status(&app))
 }
 
@@ -218,6 +235,10 @@ pub fn desktop_shell_backdrop(
     kind: Option<String>,
 ) -> AppResult<Option<String>> {
     assert_allowed(&window, ISLAND_WINDOWS)?;
+    if shell_windows::is_secondary_label(window.label()) {
+        // 副屏任务栏使用 CSS 玻璃渐变，不抓取主屏三岛的壁纸快照。
+        return Ok(None);
+    }
     let expected = match window.label() {
         shell_windows::WEATHER_LABEL => "weather",
         shell_windows::TRAY_LABEL => "tray",

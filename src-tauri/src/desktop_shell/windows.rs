@@ -10,6 +10,7 @@
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 use super::geometry::{self, FlyoutAnchor, RectPx};
+use super::secondary::{self, SecondarySetup};
 
 pub const DOCK_LABEL: &str = "desktop-shell-dock";
 pub const MENU_LABEL: &str = "desktop-shell-menu";
@@ -31,6 +32,12 @@ const MENU_URL: &str = "desktop-shell-menu.html";
 const WEATHER_URL: &str = "desktop-shell-weather.html";
 const TRAY_URL: &str = "desktop-shell-tray.html";
 const NATIVE_RETURN_URL: &str = "desktop-shell-native-return.html";
+/// 动态副屏任务栏窗口 label 判定（`desktop-shell-secondary-<index>`）。
+pub fn is_secondary_label(label: &str) -> bool {
+    secondary::is_label(label)
+}
+
+const SECONDARY_URL: &str = "desktop-shell-secondary.html";
 
 /// 主显示器矩形（物理像素）与缩放系数。
 pub fn primary_monitor_info(app: &AppHandle) -> Option<(RectPx, f64)> {
@@ -175,10 +182,75 @@ pub fn create_shell_windows(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// 销毁全部壳层窗口（不存在时忽略）。
+/// 创建副屏任务栏窗口（每块副屏一个整宽贴底窗口；隐藏等待启用完成后再显示）。
+pub fn create_secondary_windows(app: &AppHandle, setups: &[SecondarySetup]) -> Result<(), String> {
+    for setup in setups {
+        let monitor = &setup.monitor;
+        let label = secondary::label(monitor.index);
+        let scale = monitor.scale.max(0.25);
+        let width_dip = (monitor.rect.width() as f64 / scale).max(120.0);
+        let height_dip = (monitor.bar_height as f64 / scale).max(24.0);
+        let window = match build_island(
+            app,
+            &label,
+            "Task Dock · 副屏任务栏",
+            SECONDARY_URL,
+            width_dip,
+            height_dip,
+        ) {
+            Ok(window) => window,
+            Err(error) => {
+                destroy_secondary_windows(app, setups);
+                return Err(error);
+            }
+        };
+        place_window(app, &label, secondary::bar_rect(monitor));
+        let _ = window.hide();
+    }
+    Ok(())
+}
+
+/// 显示/隐藏全部副屏任务栏窗口。
+pub fn set_secondary_windows_visible(app: &AppHandle, setups: &[SecondarySetup], visible: bool) {
+    for setup in setups {
+        if let Some(window) = app.get_webview_window(&secondary::label(setup.monitor.index)) {
+            if visible {
+                let _ = window.show();
+            } else {
+                let _ = window.hide();
+            }
+        }
+    }
+}
+
+/// 销毁副屏任务栏窗口（不存在时忽略）。
+pub fn destroy_secondary_windows(app: &AppHandle, setups: &[SecondarySetup]) {
+    for setup in setups {
+        if let Some(window) = app.get_webview_window(&secondary::label(setup.monitor.index)) {
+            let _ = window.destroy();
+        }
+    }
+}
+
+/// 按来源窗口 label 解析浮层应锚定的显示器：副屏 label 返回副屏；其余返回主屏。
+pub fn monitor_info_for_label(app: &AppHandle, label: &str) -> Option<(RectPx, f64)> {
+    if let Some(index) = secondary::index_from_label(label) {
+        if let Some(info) = secondary::monitor_for_index(app, index) {
+            return Some(info);
+        }
+    }
+    primary_monitor_info(app)
+}
+
+/// 销毁全部壳层窗口（含动态创建的副屏任务栏窗口；不存在时忽略）。
 pub fn destroy_shell_windows(app: &AppHandle) {
     for label in ALL_LABELS {
         if let Some(window) = app.get_webview_window(label) {
+            let _ = window.destroy();
+        }
+    }
+    for (label, window) in app.webview_windows() {
+        if secondary::is_label(&label) {
             let _ = window.destroy();
         }
     }
@@ -232,14 +304,15 @@ pub fn apply_native_return_frame(app: &AppHandle) -> bool {
     place_window(app, NATIVE_RETURN_LABEL, rect)
 }
 
-/// 更新共享浮层窗口位置与大小（按当前面板锚点定位）。
-pub fn apply_flyout_frame(
+/// 更新共享浮层窗口位置与大小（按当前面板锚点定位；`monitor=None` 使用主屏）。
+pub fn apply_flyout_frame_on(
     app: &AppHandle,
     width_css: f64,
     height_css: f64,
     anchor: FlyoutAnchor,
+    monitor_info: Option<(RectPx, f64)>,
 ) -> bool {
-    let Some((monitor, scale)) = primary_monitor_info(app) else {
+    let Some((monitor, scale)) = monitor_info.or_else(|| primary_monitor_info(app)) else {
         return false;
     };
     let rect = if anchor == FlyoutAnchor::Center && (width_css - geometry::MENU_WIDTH).abs() < 0.5 {
@@ -251,7 +324,32 @@ pub fn apply_flyout_frame(
     place_window(app, MENU_LABEL, rect)
 }
 
+/// 更新共享浮层窗口位置与大小（按当前面板锚点定位，默认主屏）。
+pub fn apply_flyout_frame(
+    app: &AppHandle,
+    width_css: f64,
+    height_css: f64,
+    anchor: FlyoutAnchor,
+) -> bool {
+    apply_flyout_frame_on(app, width_css, height_css, anchor, None)
+}
+
 /// 兼容首版命令：按开始菜单居中对齐更新浮层高度。
+pub fn apply_menu_frame_on(
+    app: &AppHandle,
+    window_height_css: f64,
+    monitor_info: Option<(RectPx, f64)>,
+) -> bool {
+    apply_flyout_frame_on(
+        app,
+        geometry::MENU_WIDTH,
+        window_height_css,
+        FlyoutAnchor::Center,
+        monitor_info,
+    )
+}
+
+/// 兼容首版命令：按开始菜单居中对齐更新浮层高度（默认主屏）。
 pub fn apply_menu_frame(app: &AppHandle, window_height_css: f64) -> bool {
-    apply_flyout_frame(app, geometry::MENU_WIDTH, window_height_css, FlyoutAnchor::Center)
+    apply_menu_frame_on(app, window_height_css, None)
 }

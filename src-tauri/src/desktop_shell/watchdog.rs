@@ -68,6 +68,7 @@ fn restore_taskbar_with_retry(original_work_area: Option<RectPx>) {
         if let Some(rect) = original_work_area {
             crate::desktop_shell::native::restore_primary_work_area(rect);
         }
+        crate::desktop_shell::secondary::restore_all_native();
         if attempt < 2 {
             std::thread::sleep(Duration::from_millis(200));
         }

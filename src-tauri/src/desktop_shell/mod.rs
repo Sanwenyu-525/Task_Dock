@@ -30,6 +30,7 @@ pub mod probe;
 pub mod radios;
 pub mod running;
 pub mod running_apps;
+pub mod secondary;
 mod snapshot;
 pub mod taskbar_pins;
 pub mod tray_items;
@@ -39,8 +40,9 @@ pub mod windows;
 pub mod winrt;
 
 pub use menu::{
-    close_menu, close_panel, on_menu_blur, open_menu, open_panel, set_dock_metrics,
-    set_flyout_metrics, set_island_metrics, set_menu_height, toggle_panel, PanelKind,
+    close_menu, close_panel, on_menu_blur, open_menu, open_menu_from, open_panel, open_panel_from,
+    set_dock_metrics, set_flyout_metrics, set_island_metrics, set_menu_height, toggle_panel,
+    toggle_panel_from, PanelKind,
 };
 pub use snapshot::{status, DesktopShellStatus};
 
@@ -79,6 +81,8 @@ struct ShellState {
     panel_opened_at: Option<Instant>,
     /// 当前共享浮层面板（menu / quick / cal / tray / bt / sysmon / weather）。
     panel: Option<PanelKind>,
+    /// 共享浮层锚定的显示器（物理矩形与缩放；None 使用主屏）。
+    flyout_monitor: Option<(RectPx, f64)>,
     panel_size: (f64, f64),
     hook_active: bool,
     win_key_enabled: bool,
@@ -91,6 +95,8 @@ struct ShellState {
     menu_height_css: f64,
     /// v3：当前是否处于「临时查看原生任务栏/托盘」预览（不写设置）。
     native_preview: bool,
+    /// 多显示器：当前副屏任务栏与原生副屏任务栏隐去句柄（停用/预览/退出时恢复）。
+    secondary: Vec<secondary::SecondarySetup>,
 }
 
 static STATE: Mutex<ShellState> = Mutex::new(ShellState {
@@ -104,6 +110,7 @@ static STATE: Mutex<ShellState> = Mutex::new(ShellState {
     menu_open: false,
     panel_opened_at: None,
     panel: None,
+    flyout_monitor: None,
     panel_size: geometry::QUICK_PANEL_SIZE,
     hook_active: false,
     win_key_enabled: true,
@@ -115,6 +122,7 @@ static STATE: Mutex<ShellState> = Mutex::new(ShellState {
     tray_size: (geometry::TRAY_WIDTH, geometry::DOCK_HEIGHT),
     menu_height_css: 380.0,
     native_preview: false,
+    secondary: Vec::new(),
 });
 
 fn lock_state() -> MutexGuard<'static, ShellState> {
@@ -250,10 +258,19 @@ fn enable_inner(app: &AppHandle, win_key_enabled: bool) -> Result<(), String> {
         return Err(error);
     }
 
+    // 1.1) 多显示器：隐去副屏原生任务栏并创建整宽副屏任务栏（单屏环境为空操作）
+    let secondary_setups = secondary::prepare(app);
+    if let Err(error) = windows::create_secondary_windows(app, &secondary_setups) {
+        secondary::restore_native(&secondary_setups);
+        windows::destroy_shell_windows(app);
+        return Err(error);
+    }
+
     // 2) 记录原始工作区；先写 crash marker（含原工作区），崩溃后启动/看护可还原
     let original_work_area = match native::primary_work_area() {
         Ok(rect) => rect,
         Err(error) => {
+            secondary::restore_native(&secondary_setups);
             windows::destroy_shell_windows(app);
             return Err(error);
         }
@@ -267,6 +284,7 @@ fn enable_inner(app: &AppHandle, win_key_enabled: bool) -> Result<(), String> {
         Ok(visible) => visible,
         Err(error) => {
             remove_marker(app);
+            secondary::restore_native(&secondary_setups);
             windows::destroy_shell_windows(app);
             return Err(error);
         }
@@ -282,6 +300,7 @@ fn enable_inner(app: &AppHandle, win_key_enabled: bool) -> Result<(), String> {
             }
             native::restore_primary_work_area(original_work_area);
             remove_marker(app);
+            secondary::restore_native(&secondary_setups);
             windows::destroy_shell_windows(app);
             return Err(error);
         }
@@ -335,6 +354,8 @@ fn enable_inner(app: &AppHandle, win_key_enabled: bool) -> Result<(), String> {
         state.tray_size = (geometry::TRAY_WIDTH, geometry::DOCK_HEIGHT);
         state.menu_height_css = 380.0;
         state.native_preview = false;
+        state.flyout_monitor = None;
+        state.secondary = secondary_setups;
     }
     windows::apply_dock_frame(app, 560.0, geometry::DOCK_HEIGHT);
     windows::apply_weather_frame(app, geometry::WEATHER_WIDTH, geometry::WEATHER_HEIGHT);
@@ -344,26 +365,39 @@ fn enable_inner(app: &AppHandle, win_key_enabled: bool) -> Result<(), String> {
             let _ = window.show();
         }
     }
+    let secondary_snapshot = lock_state().secondary.clone();
+    if secondary::is_active(&secondary_snapshot) {
+        windows::set_secondary_windows_visible(app, &secondary_snapshot, true);
+    }
     Ok(())
 }
 
 /// 关闭壳层运行态（不写设置；`emergency=true` 时无条件显示任务栏）。
 fn disable_inner(app: &AppHandle, emergency: bool) {
-    let (hook, host, mut watchdog, prev_visible, original_work_area) = {
+    let (hook, host, mut watchdog, prev_visible, original_work_area, secondary_setups) = {
         let mut state = lock_state();
         let prev_visible = state.taskbar_was_visible;
         let hook = state.hook.take();
         let host = state.appbar.take();
         let watchdog = state.watchdog.take();
         let original_work_area = state.original_work_area.take();
+        let secondary_setups = std::mem::take(&mut state.secondary);
         state.enabled = false;
         state.hook_active = false;
         state.menu_open = false;
         state.panel_opened_at = None;
         state.panel = None;
+        state.flyout_monitor = None;
         state.appbar_registered = false;
         state.native_preview = false;
-        (hook, host, watchdog, prev_visible, original_work_area)
+        (
+            hook,
+            host,
+            watchdog,
+            prev_visible,
+            original_work_area,
+            secondary_setups,
+        )
     };
     if let Some(hook) = hook {
         hook.stop();
@@ -384,6 +418,8 @@ fn disable_inner(app: &AppHandle, emergency: bool) {
     remove_marker(app);
     backdrop::clear(app);
     windows::destroy_shell_windows(app);
+    // 先销毁覆盖副屏条带的窗口，再清空原生副屏任务栏的隐去区域，避免原生任务栏闪现在窗口下方。
+    secondary::restore_native(&secondary_setups);
     let _ = app.emit(
         "desktop-shell://panel",
         serde_json::json!({ "panel": null, "open": false, "reason": "disable", "focusSearch": false }),
@@ -564,6 +600,7 @@ pub fn reconcile_on_startup(app: &AppHandle, db: &Db, data_dir: &Path) -> bool {
             if let Some(rect) = saved_work_area {
                 native::restore_primary_work_area(rect);
             }
+            secondary::restore_all_native();
         }
         let _ = db.set_setting("desktop_shell_enabled", serde_json::json!(false));
         state.desired = false;
@@ -602,7 +639,7 @@ pub async fn auto_enable(app: AppHandle, db: Arc<Db>) {
 
 /// 进程退出清理：恢复任务栏、移除 AppBar、停止钩子/看护、销毁窗口；保留设置期望值。
 pub fn shutdown_on_exit(app: &AppHandle) {
-    let (hook, host, mut watchdog, was_enabled, prev_visible, original_work_area) = {
+    let (hook, host, mut watchdog, was_enabled, prev_visible, original_work_area, secondary_setups) = {
         let mut state = lock_state();
         let was_enabled = state.enabled;
         let prev_visible = state.taskbar_was_visible;
@@ -610,14 +647,24 @@ pub fn shutdown_on_exit(app: &AppHandle) {
         let host = state.appbar.take();
         let watchdog = state.watchdog.take();
         let original_work_area = state.original_work_area.take();
+        let secondary_setups = std::mem::take(&mut state.secondary);
         state.enabled = false;
         state.hook_active = false;
         state.menu_open = false;
         state.panel_opened_at = None;
         state.panel = None;
+        state.flyout_monitor = None;
         state.appbar_registered = false;
         state.native_preview = false;
-        (hook, host, watchdog, was_enabled, prev_visible, original_work_area)
+        (
+            hook,
+            host,
+            watchdog,
+            was_enabled,
+            prev_visible,
+            original_work_area,
+            secondary_setups,
+        )
     };
     if let Some(hook) = hook {
         hook.stop();
@@ -640,6 +687,7 @@ pub fn shutdown_on_exit(app: &AppHandle) {
         backdrop::clear(app);
     }
     windows::destroy_shell_windows(app);
+    secondary::restore_native(&secondary_setups);
 }
 
 /// 供 `geometry` 之外的模块读取主屏物理矩形（测试/诊断用）。

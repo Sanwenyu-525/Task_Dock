@@ -200,28 +200,40 @@ fn emit_panel_state(app: &AppHandle, open: bool, panel: Option<PanelKind>, reaso
     }
 }
 
-/// 打开指定面板（已打开同一面板时仅聚焦）。
-pub fn open_panel(
+/// 打开指定面板（已打开同一面板时仅聚焦/移动到来源显示器）。
+/// `source_label` 为触发浮层的壳层窗口 label：副屏任务栏打开时把浮层锚定到对应副屏；
+/// 传 `None` 表示主屏（Win 键钩子等无窗口来源）。
+pub fn open_panel_from(
     app: &AppHandle,
     kind: PanelKind,
     focus_search: bool,
     reason: &str,
+    source_label: Option<&str>,
 ) -> Result<(), String> {
     let Some(flyout) = app.get_webview_window(windows::MENU_LABEL) else {
         return Err("桌面壳层浮层窗口不存在".into());
     };
-    let (previous, menu_height) = {
+    let target_monitor = source_label.and_then(|label| windows::monitor_info_for_label(app, label));
+    let (previous, menu_height, reopened_size) = {
         let mut state = super::lock_state();
         if !state.enabled {
             return Err("桌面壳层未启用".into());
         }
         if state.panel == Some(kind) {
+            state.flyout_monitor = target_monitor;
+            let size = if kind == PanelKind::Menu {
+                (geometry::MENU_WIDTH, state.menu_height_css)
+            } else {
+                state.panel_size
+            };
             drop(state);
+            windows::apply_flyout_frame_on(app, size.0, size.1, kind.anchor(), target_monitor);
             let _ = flyout.set_focus();
             return Ok(());
         }
         let previous = state.panel;
         state.panel = Some(kind);
+        state.flyout_monitor = target_monitor;
         state.menu_open = kind == PanelKind::Menu;
         state.panel_opened_at = Some(Instant::now());
         let menu_height = state.menu_height_css;
@@ -229,14 +241,14 @@ pub fn open_panel(
             // 非菜单面板每次打开先回到该面板默认尺寸，等待前端上报真实内容尺寸。
             state.panel_size = kind.default_size();
         }
-        (previous, menu_height)
+        (previous, menu_height, state.panel_size)
     };
     let (width, height) = if kind == PanelKind::Menu {
         (geometry::MENU_WIDTH, menu_height)
     } else {
-        kind.default_size()
+        reopened_size
     };
-    windows::apply_flyout_frame(app, width, height, kind.anchor());
+    windows::apply_flyout_frame_on(app, width, height, kind.anchor(), target_monitor);
     let _ = flyout.show();
     let _ = flyout.set_focus();
     #[cfg(windows)]
@@ -257,6 +269,16 @@ pub fn open_panel(
     Ok(())
 }
 
+/// 打开指定面板（默认锚定主屏；已打开同一面板时仅聚焦）。
+pub fn open_panel(
+    app: &AppHandle,
+    kind: PanelKind,
+    focus_search: bool,
+    reason: &str,
+) -> Result<(), String> {
+    open_panel_from(app, kind, focus_search, reason, None)
+}
+
 /// 收起当前浮层（隐藏窗口并广播状态）。
 pub fn close_panel(app: &AppHandle, reason: &str) -> Result<(), String> {
     let was = {
@@ -266,6 +288,7 @@ pub fn close_panel(app: &AppHandle, reason: &str) -> Result<(), String> {
             return Ok(());
         }
         state.panel = None;
+        state.flyout_monitor = None;
         state.menu_open = false;
         state.panel_opened_at = None;
         was
@@ -282,18 +305,49 @@ pub fn open_menu(app: &AppHandle, focus_search: bool, reason: &str) -> Result<()
     open_panel(app, PanelKind::Menu, focus_search, reason)
 }
 
+/// 从指定壳层窗口（主屏三岛或副屏任务栏）打开开始菜单，浮层锚定到来源显示器。
+pub fn open_menu_from(
+    app: &AppHandle,
+    focus_search: bool,
+    reason: &str,
+    source_label: &str,
+) -> Result<(), String> {
+    open_panel_from(
+        app,
+        PanelKind::Menu,
+        focus_search,
+        reason,
+        Some(source_label),
+    )
+}
+
 /// 兼容首版：收起当前浮层。
 pub fn close_menu(app: &AppHandle, reason: &str) -> Result<(), String> {
     close_panel(app, reason)
 }
 
-/// 切换指定面板：同一面板已打开则收起，否则打开（供三岛按钮调用）。
+/// 切换指定面板：同一面板已打开则收起，否则打开（默认锚定主屏）。
 pub fn toggle_panel(app: &AppHandle, name: &str, reason: &str) -> Result<(), String> {
     let kind = PanelKind::parse(name).ok_or_else(|| format!("未知的桌面壳层面板：{name}"))?;
     if super::lock_state().panel == Some(kind) {
         close_panel(app, "toggle")
     } else {
         open_panel(app, kind, kind == PanelKind::Menu, reason)
+    }
+}
+
+/// 从指定壳层窗口切换面板：浮层锚定到来源显示器。
+pub fn toggle_panel_from(
+    app: &AppHandle,
+    name: &str,
+    reason: &str,
+    source_label: &str,
+) -> Result<(), String> {
+    let kind = PanelKind::parse(name).ok_or_else(|| format!("未知的桌面壳层面板：{name}"))?;
+    if super::lock_state().panel == Some(kind) {
+        close_panel(app, "toggle")
+    } else {
+        open_panel_from(app, kind, kind == PanelKind::Menu, reason, Some(source_label))
     }
 }
 
@@ -360,7 +414,10 @@ pub fn set_flyout_metrics(app: &AppHandle, width_css: f64, height_css: f64) -> b
     if !width_css.is_finite() || !height_css.is_finite() {
         return false;
     }
-    let Some(kind) = super::lock_state().panel else {
+    let Some((kind, flyout_monitor)) = ({
+        let state = super::lock_state();
+        state.panel.map(|kind| (kind, state.flyout_monitor))
+    }) else {
         return false;
     };
     if kind == PanelKind::Menu {
@@ -371,14 +428,14 @@ pub fn set_flyout_metrics(app: &AppHandle, width_css: f64, height_css: f64) -> b
         if let Ok(mut state) = STATE.lock() {
             state.menu_height_css = height;
         }
-        return windows::apply_menu_frame(app, height);
+        return windows::apply_menu_frame_on(app, height, flyout_monitor);
     }
     let width = width_css.clamp(200.0, 760.0);
     let height = height_css.clamp(120.0, 1200.0);
     if let Ok(mut state) = STATE.lock() {
         state.panel_size = (width, height);
     }
-    windows::apply_flyout_frame(app, width, height, kind.anchor())
+    windows::apply_flyout_frame_on(app, width, height, kind.anchor(), flyout_monitor)
 }
 
 /// 兼容首版：前端上报菜单窗口内容高度（CSS px）→ 保持底边不动。

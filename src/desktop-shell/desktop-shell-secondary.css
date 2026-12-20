@@ -1,0 +1,243 @@
+/* 副屏任务栏窗口：整宽贴底玻璃任务栏（Windows 副屏预留条带高度内自适应）。 */
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+.ds2-root {
+  width: 100vw;
+  height: 100vh;
+  box-sizing: border-box;
+  color: var(--ds-ink, #eaf0fb);
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  font-size: 13px;
+  user-select: none;
+  display: flex;
+  align-items: stretch;
+}
+
+.ds2-bar {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 clamp(8px, 1vw, 16px);
+  box-sizing: border-box;
+  background: linear-gradient(180deg, rgba(24, 30, 54, 0.96) 0%, rgba(11, 15, 30, 0.98) 100%);
+  border-top: 1px solid rgba(220, 232, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme="light"] .ds2-bar {
+  background: linear-gradient(180deg, rgba(248, 250, 255, 0.97) 0%, rgba(231, 237, 250, 0.98) 100%);
+  border-top-color: rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 -1px 0 rgba(37, 54, 102, 0.12);
+}
+
+.ds2-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+  height: 100%;
+}
+
+.ds2-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  height: 100%;
+}
+
+.ds2-btn,
+.ds2-app,
+.ds2-clock,
+.ds2-showdesktop,
+.ds2-search {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+
+.ds2-btn {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+}
+
+.ds2-btn:hover,
+.ds2-search:hover,
+.ds2-clock:hover,
+.ds2-app:hover {
+  background: var(--ds-hover, rgba(126, 152, 255, 0.16));
+  border-color: var(--ds-line, rgba(255, 255, 255, 0.1));
+}
+
+.ds2-btn:active,
+.ds2-search:active,
+.ds2-clock:active,
+.ds2-app:active {
+  transform: scale(0.96);
+}
+
+.ds2-btn:focus-visible,
+.ds2-search:focus-visible,
+.ds2-clock:focus-visible,
+.ds2-app:focus-visible,
+.ds2-showdesktop:focus-visible {
+  outline: 2px solid var(--ds-accent-ring, rgba(124, 140, 255, 0.45));
+  outline-offset: 1px;
+}
+
+.ds2-start {
+  color: var(--ds-accent, #8b96ff);
+  background: var(--ds-accent-soft, rgba(124, 140, 255, 0.18));
+}
+
+.ds2-start.is-active {
+  background: var(--ds-hover-strong, rgba(126, 152, 255, 0.24));
+  border-color: var(--ds-accent-ring, rgba(124, 140, 255, 0.45));
+}
+
+.ds2-search {
+  height: 30px;
+  padding: 0 12px 0 10px;
+  gap: 6px;
+  min-width: 96px;
+  max-width: 220px;
+  justify-content: flex-start;
+  background: var(--ds-field-bg, rgba(6, 12, 30, 0.30));
+  border-color: var(--ds-field-ring, rgba(255, 255, 255, 0.12));
+  color: var(--ds-ink, #eaf0fb);
+  opacity: 0.88;
+  flex: 0 1 auto;
+}
+
+.ds2-search span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.ds2-divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 2px;
+  background: var(--ds-line, rgba(255, 255, 255, 0.12));
+  flex: 0 0 auto;
+}
+
+.ds2-apps {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  height: 100%;
+  padding: 0 2px;
+}
+
+.ds2-apps::-webkit-scrollbar {
+  display: none;
+}
+
+.ds2-app {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  padding: 0;
+}
+
+.ds2-app.is-active {
+  background: var(--ds-hover, rgba(126, 152, 255, 0.16));
+  border-color: var(--ds-line, rgba(255, 255, 255, 0.12));
+}
+
+.ds2-run-dot {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: var(--ds-accent, #8b96ff);
+  box-shadow: 0 0 6px var(--ds-accent-ring, rgba(124, 140, 255, 0.45));
+}
+
+.ds2-clock {
+  height: 100%;
+  max-height: 44px;
+  padding: 0 8px;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.05;
+  border-radius: 6px;
+}
+
+.ds2-time {
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ds2-date {
+  font-size: 10.5px;
+  opacity: 0.72;
+  white-space: nowrap;
+}
+
+.ds2-showdesktop {
+  width: 10px;
+  height: 100%;
+  border-radius: 0;
+  padding: 0;
+  position: relative;
+}
+
+.ds2-showdesktop span {
+  width: 100%;
+  height: 62%;
+  border-left: 1px solid var(--ds-line, rgba(255, 255, 255, 0.16));
+  display: block;
+}
+
+.ds2-showdesktop:hover {
+  background: var(--ds-hover, rgba(126, 152, 255, 0.16));
+}
+
+@media (max-width: 720px) {
+  .ds2-search {
+    min-width: 32px;
+    width: 32px;
+    padding: 0;
+  }
+
+  .ds2-search span {
+    display: none;
+  }
+}

@@ -6,7 +6,7 @@
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 
-use super::{lock_state, menu, native, status, windows, DesktopShellStatus};
+use super::{lock_state, menu, native, secondary, status, windows, DesktopShellStatus};
 
 pub fn set_native_preview(app: &AppHandle, preview: bool) -> Result<DesktopShellStatus, String> {
     let enabled = lock_state().enabled;
@@ -23,6 +23,9 @@ pub fn set_native_preview(app: &AppHandle, preview: bool) -> Result<DesktopShell
                 let _ = window.hide();
             }
         }
+        let secondary_setups = lock_state().secondary.clone();
+        windows::set_secondary_windows_visible(app, &secondary_setups, false);
+        secondary::restore_native(&secondary_setups);
         native::show_primary_taskbar();
         if let Some(window) = app.get_webview_window(windows::NATIVE_RETURN_LABEL) {
             let _ = window.show();
@@ -37,6 +40,9 @@ pub fn set_native_preview(app: &AppHandle, preview: bool) -> Result<DesktopShell
                 let _ = window.show();
             }
         }
+        let secondary_setups = lock_state().secondary.clone();
+        secondary::hide_native(&secondary_setups);
+        windows::set_secondary_windows_visible(app, &secondary_setups, true);
         lock_state().native_preview = false;
     }
     let _ = app.emit(

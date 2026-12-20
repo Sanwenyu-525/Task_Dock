@@ -6,6 +6,7 @@
 > 下一阶段增量方案：[v3-plan.md](v3-plan.md)（打包身份与系统深度集成：Radio 真实开关、系统通知镜像、Windows 本地日历、自动定位天气、原生任务栏临时预览）。
 > v3 增量已实施（2026-12-19）：`identity / radios / notifications / local_calendar / geolocation / tray_items / preview` 模块、设置页系统集成状态、托盘面板真实项与原生预览返回浮窗；决策记录 [ADR-0049](../../adr/0049-desktop-shell-v3-deep-integration.md)。未打包或未授权时按降级矩阵如实提示，不伪造状态。稀疏 MSIX 打包身份真机探针与 UI 验收已执行，随后完成无 Vite 依赖的 Release 独立启动复验（含 `app-manifest.xml` 纯 ASCII 构建期防护），结果与未执行项见 [验收报告](../../acceptance/desktop-shell-v3-20261219/report.md)。
 > 开始菜单全量应用索引（2026-12-20）：新增 `installed_apps.rs` 与 `desktop_shell_installed_apps`，复用 `navigation::app_discovery` 的扫描缓存把已安装应用并入搜索与「全部应用」视图；`installed:` 条目启动前按当前索引复核 app_key，图标走 `nav_app_icon(app_key)`。
+> 多显示器副任务栏（2026-12-20）：新增 `secondary.rs`、副屏入口 `desktop-shell-secondary.html` 与 `SecondaryTaskbar.tsx`；每块副屏底部预留条带生成整宽任务栏，隐去 `Shell_SecondaryTrayWnd` 并用空窗口区域保留 Explorer 工作区预留；共享浮层按来源窗口 label 锚定到对应副屏；单屏环境为空操作，多屏真机验证需在有双屏的 Windows 环境执行。
 
 ## 1. 定位与范围
 
@@ -18,8 +19,9 @@
 - **共享浮层**（`desktop-shell-menu`，可聚焦、失焦自动收起）：承载开始菜单、快速设置、日历通知、托盘面板、蓝牙设备、系统资源、天气面板；按面板锚点（开始菜单居中、天气左锚、其余右锚）动态定位。
 - **开始菜单**：620px 双栏拟态液态玻璃面板——搜索框（拼音首字母/英文/分类）、已固定 4 列网格（**来源为 Windows 任务栏固定应用**：读取 `%APPDATA%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\*.lnk`，数量与 Windows 固定项一致、不截断；未匹配 Task Dock 应用库的固定项以 `winpin:` 合成项保留并可直接搜索/启动，系统内置项显示中文名「文件资源管理器 / 任务管理器」，检索键含原文、紧凑英文名、首字母缩写与 `vscode` 等常见别名）、最近使用前 4、提示卡、搜索全宽结果（↑↓ / Enter / Esc）、底部账户区（Windows 用户名 + 打开 `ms-settings:yourinfo`）与电源菜单（锁定 / 睡眠 / 关机 / 重启，真实系统调用）。**全量应用索引**：`desktop_shell_installed_apps` 复用 `navigation::app_discovery`（开始菜单快捷方式 / 注册表 / UWP / 常用路径，进程内 5 分钟缓存）为「全部应用」视图与搜索补充未入库应用（排除 `advanced` 卸载/安装例程等项），按显示名排序、按 exe 路径/显示名与固定项及应用库目标去重；`installed:` 条目点击后由后端按当前索引复核 app_key 再启动（Win32 走 exe + 参数，UWP 走 `explorer.exe shell:AppsFolder\<AUMID>`），真实图标经 `nav_app_icon(app_key)` 提取。每次打开菜单都会重新读取 Windows 固定项与已安装索引，常驻 Dock 每 4 秒同步固定项（后端按固定目录签名缓存，目录未变化不重复解析快捷方式）；Dock 固定磁贴取同一列表前 8 个；任务栏固定目录不可用时回退到应用库收藏（前 12）。
 - **接管与恢复**：隐藏主屏 `Shell_TrayWnd`；用隐藏 Win32 宿主窗口通过 `SPI_GETWORKAREA / SPI_SETWORKAREA` 把主屏工作区底部收缩 64 DIP 并每秒自愈（不用 AppBar：实测 `ABM_QUERYPOS` 始终避开原生任务栏）；四层恢复兜底（正常关闭/退出、`Ctrl+Win+T`、看护进程、crash marker 自愈）。
+- **多显示器副任务栏**：检测非主屏显示器，仅当该副屏工作区底部存在 Explorer 预留条带时，为它生成标签为 `desktop-shell-secondary-<index>` 的整宽贴底窗口（高度严格等于条带高度，不修改副屏工作区）；用 `SetWindowRgn(空区域)` 隐去该副屏的 `Shell_SecondaryTrayWnd`（保留工作区预留），停用/临时预览原生任务栏/退出/看护恢复时清空区域恢复原生副屏任务栏。副屏任务栏提供开始/搜索/任务视图、固定与已运行应用、快速设置/托盘/日历/显示桌面入口，共享浮层按来源窗口 label 锚定到对应副屏。
 
-**仍不在范围（后续阶段）**：多显示器副任务栏（只替换主屏）。
+**后续阶段（不在当前范围）**：显示器热插拔与 Explorer 重启后的副屏任务栏自动重建；主屏仍为唯一支持工作区占位与壁纸快照的屏幕。
 
 ## 2. 架构
 
@@ -27,7 +29,8 @@
 src-tauri/src/desktop_shell/
 ├─ mod.rs        状态机（Mutex 串行）、启停事务、菜单开合、启动对账、退出清理
 ├─ geometry.rs   布局纯函数：DPI、Dock / 天气 / 托盘三岛、浮层锚点矩形（含单测）
-├─ windows.rs    四个 Tauri 窗口创建/定位/销毁（无 SetWindowRgn 裁剪）
+├─ windows.rs    四个主屏 Tauri 窗口与动态副屏任务栏窗口的创建/定位/销毁（无 SetWindowRgn 裁剪）
+├─ secondary.rs  多显示器副屏探测、预留条带几何、原生副屏任务栏空区域隐去/恢复（含单测）
 ├─ menu.rs       共享浮层面板状态机（PanelKind）、前台提升/轮询、失焦收起、尺寸上报
 ├─ native.rs     隐藏/恢复任务栏、读写主屏工作区、隐藏宿主窗口与 WndProc、区域截图
 ├─ backdrop.rs   三岛壁纸快照（天气/Dock/托盘）抓取、读取与清理
@@ -44,17 +47,17 @@ src-tauri/src/desktop_shell/
 ├─ weather.rs    Open-Meteo 天气（IP 粗定位，失败回退杭州，缓存 15 分钟）
 ├─ pinyin_keys.rs 拼音首字母与全拼
 src-tauri/src/commands/desktop_shell.rs   IPC 命令 + 窗口白名单
-src/desktop-shell/                        WeatherIsland / Dock / TrayIsland / FlyoutApp / StartMenuApp / panels/* / hooks / 图标 / 样式
-desktop-shell-{weather,dock,tray,menu}.html  四个极轻入口（Vite 多页）
+src/desktop-shell/                        WeatherIsland / Dock / TrayIsland / SecondaryTaskbar / FlyoutApp / StartMenuApp / panels/* / hooks / 图标 / 样式
+desktop-shell-{weather,dock,tray,menu,secondary}.html  五个极轻入口（Vite 多页；secondary 为副屏整宽任务栏入口）
 src/components/settings/DesktopShellSection.tsx  设置页区块
 src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 ```
 
 ### 启停事务
 
-`enable_inner`：检查平台与主屏 → 销毁残留 → 创建四个隐藏窗口 → 读取并记录原始主屏工作区 → 写 crash marker（含原始工作区）→ 隐藏主屏任务栏（记录原可见性）→ 启动隐藏宿主并把工作区底部收缩 64 DIP → 抓取三岛背后的壁纸快照（天气/Dock/托盘）→ 拉起看护子进程 → 可选安装键盘钩子（失败只降级 `hook_active=false`）→ 给三岛上报初始矩形并显示。任一步失败按逆序回滚。
+`enable_inner`：检查平台与主屏 → 销毁残留 → 创建四个隐藏窗口 → 多显示器准备（隐去副屏原生任务栏并创建副屏任务栏窗口，单屏为空）→ 读取并记录原始主屏工作区 → 写 crash marker（含原始工作区）→ 隐藏主屏任务栏（记录原可见性）→ 启动隐藏宿主并把工作区底部收缩 64 DIP → 抓取三岛背后的壁纸快照（天气/Dock/托盘）→ 拉起看护子进程 → 可选安装键盘钩子（失败只降级 `hook_active=false`）→ 给三岛上报初始矩形并显示主屏三岛与副屏任务栏。任一步失败按逆序回滚（含恢复原生副屏任务栏）。
 
-`disable_inner`：停钩子 → 停宿主 → 显示任务栏 → 还原原始工作区 → 杀看护进程 → 删除 marker → 清理快照 → 销毁四个窗口并广播浮层/菜单收起。
+`disable_inner`：停钩子 → 停宿主 → 显示任务栏 → 还原原始工作区 → 杀看护进程 → 删除 marker → 清理快照 → 销毁全部壳层窗口（含副屏任务栏）→ 清空原生副屏任务栏隐去区域并广播浮层/菜单收起。临时预览原生任务栏时同样隐藏副屏任务栏并恢复原生副屏任务栏，退出预览后重新隐去并显示。
 
 ### 命令与事件（v2）
 
@@ -80,6 +83,8 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 | `desktop_shell_agenda` / `desktop_shell_clear_notifications` | `month?` / — | 四个壳层窗口 |
 
 事件：`desktop-shell://panel` `{ panel, open, reason, focusSearch? }`（v2 主事件）；`desktop-shell://menu-visibility`（兼容首版）；`desktop-shell://apps-changed`；设置变更沿用 `settings-changed`。
+
+动态 label `desktop-shell-secondary-<index>` 的副屏任务栏窗口可调用全部壳层/岛屿通用命令（`status / apps / launch / open_menu / toggle_panel / system_action` 等），不可调用设置页专属命令；`open_menu / toggle_panel` 按来源窗口 label 把共享浮层锚定到对应副屏，`desktop_shell_backdrop` 对副屏返回 `None`（副屏任务栏使用 CSS 玻璃渐变）。
 
 **浮层焦点与收起**：`open_panel` 先 `apply_flyout_frame` 定位当前面板尺寸/锚点再 `show`，用 `AttachThreadInput + BringWindowToTop + SetForegroundWindow + SetFocus` 强制置前；前台轮询每 120ms，260ms 宽限，观察到浮层成为前台后失焦即收起，1.2s 从未获得前台同样收起；`Focused(false)` 与 WebView `blur` 兜底；Esc 优先收起电源菜单再收起面板。
 
@@ -112,6 +117,7 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 - 媒体模块：Rust `npm run cargo -- test --lib desktop_shell::media`（5 项纯函数单测通过；真机轨迹/封面读取需在 Windows 实机探针核对）；前端 `panels.test.tsx` 覆盖暂停/切歌/键盘与指针跳转、专辑封面渲染、会话切换与动作携带目标会话 id，浏览器 mock IPC 预览见 `.tmp/preview-shell-v2.mjs`。
 - 托盘镜像：Rust `npm run cargo -- test --lib desktop_shell::tray_items`（纯函数单测；真实桌面探针用 `-- --ignored` 手动执行，读取 Windows 11 托盘 UIA 树并在结束时恢复任务栏原状态）；前端 `panels.test.tsx` 覆盖 Windows 托盘分组与点击传 `explorer_tray:*` id。
 - 运行中应用/窗口切换：Rust `npm run cargo -- test --lib desktop_shell::running_apps` 覆盖窗口分组过滤、固定项去重、多窗口 Z 序循环（`cycle_target_hwnd`）与固定项 exe 解析；真机点击行为需在桌面壳层启用后按验收清单复核。
+- 多显示器副任务栏：Rust `npm run cargo -- test --lib desktop_shell::secondary` 覆盖 label 解析、副屏筛选/稳定编号、底部条带几何与副任务栏窗口归属；前端 `secondary-taskbar.test.tsx` 覆盖应用清单、开始/搜索、应用启动、面板切换与系统动作。当前单屏环境无法验证真实副屏显示、副屏工作区预留、原生副屏任务栏隐去/恢复与跨屏浮层锚定，相关真机验收未执行。
 - 类型与守卫：`npm run typecheck`、`npm run size:guard`（报告模式，历史文件基线不阻断）、`npm run docs:check`。
 
 ## 5. 原生验收清单（Windows 11 真机）
@@ -131,4 +137,4 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 - 开始菜单全量索引复用 `app_discovery` 缓存（5 分钟 TTL），首次打开冷扫描可能需要数秒并显示「正在索引已安装应用…」；卸载/安装例程等 `advanced` 项默认不进入开始菜单；仅扫描当前用户与公共开始菜单、注册表和 UWP 可发现项，不索引文件/网页/命令搜索。
 - 浮层窗口标签仍为 `desktop-shell-menu`（历史兼容），实际语义已是共享浮层。
 - 媒体卡展示当前会话的标题/艺术家/专辑/封面/来源与进度，多会话时显示应用切换条；部分应用不提供封面缩略图时回退音符占位图。同一来源应用只保留一个会话（按 AUMID 去重），会话切换条最多列出 8 个会话；来源应用名称由前端按 AUMID 常见映射生成（未知时回退可执行名）。媒体应用不支持的动作（如不可跳转、不可切歌）对应按钮禁用或进度条只读；真实 Windows GSMTC 与全量应用启动真机行为需按验收清单复核。
-- 工作区占位与第三方任务栏工具可能相互覆盖：宿主窗口每秒校正并尊重保存原值；恢复时写回启用前工作区。仅替换主显示器。
+- 工作区占位与第三方任务栏工具可能相互覆盖：宿主窗口每秒校正并尊重保存原值；恢复时写回启用前工作区。多显示器副任务栏不改副屏工作区，仅覆盖 Explorer 为副屏任务栏预留的底部条带；副屏没有预留条带（无任务栏/自动隐藏/竖直任务栏）时不生成副任务栏。显示器热插拔、DPI/排列变更与 Explorer 重启后副屏任务栏不会自动重建（需关闭后重新启用桌面壳层）；临时预览会复用启用时记录的副屏任务栏句柄，若期间 Explorer 重启需重新启用。
