@@ -15,7 +15,9 @@ import { useNavigationStore } from "../../store/useNavigationStore";
 import BrowserBookmarksMenu from "./BrowserBookmarksMenu";
 import BrowserHistoryMenu from "./BrowserHistoryMenu";
 import BrowserZoomMenu from "./BrowserZoomMenu";
+import BrowserSearchEngineMenu from "./BrowserSearchEngineMenu";
 import { buildAddressSuggestions, type AddressSuggestion } from "./addressSuggestions";
+import { searchEngineLabelKey } from "./searchEngines";
 
 function findTargetByUrl(targets: NavTarget[], url: string | null): NavTarget | undefined {
   if (!url) return undefined;
@@ -50,6 +52,8 @@ export default function BrowserToolbar({ downloadsOpen, onToggleDownloads }: Bro
   const history = useBrowserStore((s) => s.history);
   const activeTab = tabs.find((tab) => tab.id === activeId) ?? null;
   const focusAddressRequest = useBrowserStore((s) => s.focusAddressRequest);
+  const searchEngine = useBrowserStore((s) => s.searchEngine);
+  const searchEngineName = t(searchEngineLabelKey(searchEngine));
   const pageActive = useWorkbenchPageActive();
   const visible = pageActive !== false;
   const isBlankTab = activeTab !== null && !activeTab.url;
@@ -316,7 +320,7 @@ export default function BrowserToolbar({ downloadsOpen, onToggleDownloads }: Bro
                   : suggestion.title;
               const subtitle =
                 suggestion.kind === "search"
-                  ? t("browser.addressSearchGoogle")
+                  ? t("browser.addressSearchWith", { engine: searchEngineName })
                   : suggestion.subtitle;
               return (
                 <li
@@ -361,6 +365,7 @@ export default function BrowserToolbar({ downloadsOpen, onToggleDownloads }: Bro
       </div>
 
       <div className="browser-toolbar-actions">
+        <BrowserSearchEngineMenu />
         <BrowserZoomMenu />
         <button
           type="button"

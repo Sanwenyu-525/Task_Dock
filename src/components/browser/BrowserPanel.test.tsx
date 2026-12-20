@@ -18,10 +18,18 @@ const captured = vi.hoisted(() => ({
 }));
 
 vi.mock("../../lib/browser", () => ({
-  browserResolveInput: vi.fn(async (input: string) => {
+  browserResolveInput: vi.fn(async (input: string, engine = "google") => {
     const trimmed = input.trim();
-    if (!/^https?:\/\//i.test(trimmed)) throw new Error("仅支持 http/https 网址");
-    return new URL(trimmed).toString();
+    if (/^https?:\/\//i.test(trimmed)) return new URL(trimmed).toString();
+    if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) throw new Error("仅支持 http/https 网址");
+    const bases: Record<string, string> = {
+      google: "https://www.google.com/search",
+      bing: "https://www.bing.com/search",
+      baidu: "https://www.baidu.com/s",
+      duckduckgo: "https://duckduckgo.com/",
+    };
+    const param = engine === "baidu" ? "wd" : "q";
+    return `${bases[engine] ?? bases.google}?${param}=${encodeURIComponent(trimmed).replace(/%20/g, "+")}`;
   }),
   browserOpenTab: vi.fn(async ({ tabId, url }: { tabId: string; url: string }) => ({
     tabId,
@@ -75,6 +83,8 @@ vi.mock("../../lib/browser", () => ({
   browserCloseDevtools: vi.fn(async () => undefined),
   browserSetZoom: vi.fn(async (_tabId: string, factor: number) => factor),
   browserSetMuted: vi.fn(async (_tabId: string, muted: boolean) => muted),
+  browserSearchEngineGet: vi.fn(async () => "google"),
+  browserSearchEngineSet: vi.fn(async (engine: string) => engine),
   browserFindInPage: vi.fn(async () => ({ count: 0, active: -1 })),
   browserFindClear: vi.fn(async () => undefined),
   subscribeBrowserEvents: vi.fn(async (handlers: typeof captured.handlers) => {
@@ -1223,5 +1233,86 @@ describe("BrowserPanel", () => {
     fireEvent.click(unmuteItem);
     await waitFor(() => expect(useBrowserStore.getState().tabs[0]!.muted).toBe(false));
     expect(bridge.browserSetMuted).toHaveBeenLastCalledWith(tabId, false);
+  });
+
+  it("搜索引擎默认 Google：触发器与菜单 4 项、Google 选中；Esc 与外部点击关闭菜单", async () => {
+    renderPanel();
+    await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+    const trigger = await screen.findByRole("button", { name: "搜索引擎：Google" });
+    expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(trigger);
+    const menu = await screen.findByRole("menu", { name: "搜索引擎" });
+    expect(menu).toBeTruthy();
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getAllByRole("menuitemradio")).toHaveLength(4);
+    expect(screen.getByRole("menuitemradio", { name: "Google" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(screen.getByRole("menuitemradio", { name: "Bing" }).getAttribute("aria-checked")).toBe(
+      "false",
+    );
+    expect(screen.getByRole("menuitemradio", { name: "百度" })).toBeTruthy();
+    expect(screen.getByRole("menuitemradio", { name: "DuckDuckGo" })).toBeTruthy();
+
+    // Esc 经 overlayStack 关闭
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "搜索引擎" })).toBeNull());
+
+    // 外部 pointerdown 关闭
+    fireEvent.click(trigger);
+    expect(await screen.findByRole("menu", { name: "搜索引擎" })).toBeTruthy();
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "搜索引擎" })).toBeNull());
+  });
+
+  it("切换搜索引擎为 Bing：菜单关闭、触发器/起始页提示/建议副标题同步，查询按 Bing 解析", async () => {
+    renderPanel();
+    const addressInput = await screen.findByLabelText("地址栏");
+    const trigger = await screen.findByRole("button", { name: "搜索引擎：Google" });
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Bing" }));
+    await waitFor(() => expect(bridge.browserSearchEngineSet).toHaveBeenCalledWith("bing"));
+    expect(await screen.findByRole("button", { name: "搜索引擎：Bing" })).toBeTruthy();
+    expect(screen.queryByRole("menu", { name: "搜索引擎" })).toBeNull();
+    expect(
+      screen.getByText("在搜索框或地址栏输入网址、关键词（使用 Bing 搜索），回车打开"),
+    ).toBeTruthy();
+
+    fireEvent.change(addressInput, { target: { value: "task dock" } });
+    const option = await screen.findByRole("option", { name: /搜索「task dock」/ });
+    expect(within(option).getByText("Bing 搜索")).toBeTruthy();
+
+    vi.mocked(bridge.browserResolveInput).mockClear();
+    fireEvent.submit(addressInput.closest("form")!);
+    await waitFor(() => expect(bridge.browserResolveInput).toHaveBeenCalledWith("task dock", "bing"));
+    await waitFor(() =>
+      expect(bridge.browserOpenTab).toHaveBeenCalledWith(
+        expect.objectContaining({ url: "https://www.bing.com/search?q=task+dock" }),
+      ),
+    );
+    await waitFor(() =>
+      expect((addressInput as HTMLInputElement).value).toBe("https://www.bing.com/search?q=task+dock"),
+    );
+  });
+
+  it("启动时读取持久化搜索引擎（百度）：立即可见百度并用于提示、建议副标题与菜单选中", async () => {
+    vi.mocked(bridge.browserSearchEngineGet).mockResolvedValueOnce("baidu");
+    renderPanel();
+    expect(await screen.findByRole("button", { name: "搜索引擎：百度" })).toBeTruthy();
+    expect(
+      screen.getByText("在搜索框或地址栏输入网址、关键词（使用 百度 搜索），回车打开"),
+    ).toBeTruthy();
+
+    const addressInput = await screen.findByLabelText("地址栏");
+    fireEvent.change(addressInput, { target: { value: "测试" } });
+    const option = await screen.findByRole("option", { name: /搜索「测试」/ });
+    expect(within(option).getByText("百度 搜索")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "搜索引擎：百度" }));
+    expect(screen.getByRole("menuitemradio", { name: "百度" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
   });
 });

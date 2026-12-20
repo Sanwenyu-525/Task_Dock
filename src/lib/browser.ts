@@ -121,8 +121,18 @@ export interface BrowserSession {
   updatedAt: string;
 }
 
-export const browserResolveInput = (input: string) =>
-  invoke<string>("browser_resolve_input", { input });
+/** 内置搜索引擎 id（v21），与 Rust `embedded_browser/search.rs` 保持一致。 */
+export type BrowserSearchEngineId = "google" | "bing" | "baidu" | "duckduckgo";
+
+export const browserResolveInput = (input: string, engine?: string) =>
+  invoke<string>("browser_resolve_input", { input, engine });
+
+/** 读取当前搜索引擎 id（v21；缺失/损坏时后端回退 google）。 */
+export const browserSearchEngineGet = () => invoke<string>("browser_search_engine_get");
+
+/** 保存当前搜索引擎 id（v21；返回后端规范化后的 id）。 */
+export const browserSearchEngineSet = (engine: string) =>
+  invoke<string>("browser_search_engine_set", { engine });
 
 export const browserOpenTab = (args: {
   tabId: string;

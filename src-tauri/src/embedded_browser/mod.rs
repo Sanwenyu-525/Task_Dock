@@ -11,6 +11,7 @@ pub mod find;
 pub mod history;
 pub mod manager;
 pub mod popups;
+pub mod search;
 pub mod session;
 pub mod shortcuts;
 pub mod url;
@@ -24,10 +25,43 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 pub use manager::BrowserState;
 
-/// 地址栏输入 → 可打开 URL（网址规范化或 Google 搜索）；与工具箱/起始页共用同一规则。
+/// 地址栏输入 → 可打开 URL（网址规范化或按指定/默认 Google 搜索引擎搜索）；
+/// 与 toolbox/起始页共用同一规则；`engine` 省略或非法时回退 Google。
 #[tauri::command]
-pub fn browser_resolve_input(input: String) -> AppResult<String> {
-    url::normalize_address_input(&input)
+pub fn browser_resolve_input(input: String, engine: Option<String>) -> AppResult<String> {
+    let engine = engine
+        .as_deref()
+        .and_then(search::SearchEngine::from_id)
+        .unwrap_or(search::SearchEngine::Google);
+    url::normalize_address_input_for_engine(&input, engine)
+}
+
+/// 读取当前搜索引擎 id（v21）：设置键缺失/损坏/未知时回退 `google`。
+#[tauri::command]
+pub fn browser_search_engine_get(db: State<'_, Arc<Db>>) -> AppResult<String> {
+    let raw = db.get_setting(search::SEARCH_ENGINE_SETTING_KEY)?;
+    let engine = raw
+        .as_ref()
+        .and_then(|value| value.as_str())
+        .and_then(search::SearchEngine::from_id)
+        .unwrap_or(search::SearchEngine::Google);
+    Ok(engine.id().to_string())
+}
+
+/// 保存当前搜索引擎 id（v21）：非法 id 返回校验错误，成功返回规范 id。
+#[tauri::command]
+pub fn browser_search_engine_set(
+    db: State<'_, Arc<Db>>,
+    engine: String,
+) -> AppResult<String> {
+    let Some(parsed) = search::SearchEngine::from_id(&engine) else {
+        return Err(AppError::Validation("不支持的搜索引擎".into()));
+    };
+    db.set_setting(
+        search::SEARCH_ENGINE_SETTING_KEY,
+        serde_json::json!(parsed.id()),
+    )?;
+    Ok(parsed.id().to_string())
 }
 
 /// 新建一个标签对应的子 WebView（第一次导航或会话恢复时调用）。

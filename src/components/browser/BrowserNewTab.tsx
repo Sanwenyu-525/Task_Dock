@@ -1,5 +1,5 @@
 //! 空白新标签起始页：居中搜索框 + 常用网站快捷入口（来自网址库，收藏优先）。
-//! 搜索框与工具栏地址栏是两处独立入口，共用 `submitNavigation` 的解析规则（网址/Google 搜索）。
+//! 搜索框与工具栏地址栏是两处独立入口，共用 `submitNavigation` 的解析规则（网址/当前搜索引擎）。
 
 import { useState, useMemo, type FormEvent } from "react";
 import { Globe, Search } from "lucide-react";
@@ -7,6 +7,7 @@ import { useLocale } from "../../hooks/useLocale";
 import { useNavigationStore } from "../../store/useNavigationStore";
 import WebsiteFavicon from "../ui/WebsiteFavicon";
 import { browserErrorMessage, hostHintOf, useBrowserStore } from "./browserStore";
+import { searchEngineLabelKey } from "./searchEngines";
 
 const MAX_QUICK_LINKS = 8;
 
@@ -22,6 +23,8 @@ function isHttpUrl(raw: string): boolean {
 export default function BrowserNewTab() {
   const { t } = useLocale();
   const targets = useNavigationStore((s) => s.targets);
+  const searchEngine = useBrowserStore((s) => s.searchEngine);
+  const searchEngineName = t(searchEngineLabelKey(searchEngine));
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const shortcuts = useMemo(() => {
@@ -75,7 +78,7 @@ export default function BrowserNewTab() {
           }}
         />
       </form>
-      <p className="browser-newtab-hint">{t("browser.newTabHint")}</p>
+      <p className="browser-newtab-hint">{t("browser.newTabHint", { engine: searchEngineName })}</p>
       {shortcuts.length > 0 && (
         <section className="browser-newtab-shortcuts" aria-label={t("browser.newTabQuickLinks")}>
           <h2 className="browser-newtab-shortcuts-title">{t("browser.newTabQuickLinks")}</h2>

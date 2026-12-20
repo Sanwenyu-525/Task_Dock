@@ -30,6 +30,8 @@ import {
   browserResolveInput,
   browserSessionLoad,
   browserSessionSave,
+  browserSearchEngineGet,
+  browserSearchEngineSet,
   browserSetBounds,
   browserSetMuted,
   browserSetZoom,
@@ -39,10 +41,12 @@ import {
   type BrowserFindDirection,
   type BrowserHistoryEntry,
   type BrowserPageBlankPayload,
+  type BrowserSearchEngineId,
   type BrowserShortcutAction,
   type BrowserTabUpdatedPayload,
 } from "../../lib/browser";
 import { tabCycleIndex, zoomFactorForShortcut } from "./browserShortcuts";
+import { DEFAULT_SEARCH_ENGINE, isSearchEngineId } from "./searchEngines";
 
 /** 快捷键分发的输入：宿主 `keydown` 路径传 `tabId = activeId`；子 WebView 事件带来源 `tabId`。 */
 export interface BrowserShortcutDispatch {
@@ -111,6 +115,10 @@ const closingTabIds = new Set<string>();
 const muteTarget = new Map<string, boolean>();
 /** 每个标签的静音请求串行队列：避免并发 IPC 响应/事件乱序把最终状态改回旧值。 */
 const muteChains = new Map<string, Promise<void>>();
+/** 搜索引擎切换请求序号：只采纳最后一次用户选择的响应（v21）。 */
+let searchEngineSeq = 0;
+/** 搜索引擎设置写入串行队列：保证后端最终落盘的是最后一次选择。 */
+let searchEngineWriteQueue: Promise<void> = Promise.resolve();
 
 /** 清除指定标签页面上的查找高亮（best-effort，失败静默忽略）。 */
 function clearFindHighlight(tabId: string | null | undefined): void {
@@ -232,6 +240,8 @@ interface BrowserStoreState {
   history: BrowserHistoryEntry[];
   /** 最近一次可恢复失败/提示文案（地址栏输入错误等）。 */
   notice: string | null;
+  /** 当前搜索引擎 id（v21，持久化在设置键 browser_search_engine；仅合法值）。 */
+  searchEngine: BrowserSearchEngineId;
   /** 原生视图重新同步令牌（异步创建/关闭/切换后触发页面 effect 重新校准显隐）。 */
   resyncToken: number;
   /** 地址栏聚焦请求序号：递增后 BrowserToolbar 聚焦并全选地址栏（Ctrl+L / Alt+D）。 */
@@ -288,6 +298,8 @@ interface BrowserStoreState {
   moveTab: (sourceId: string, targetId: string) => void;
   reloadTab: (id: string) => Promise<void>;
   setZoom: (factor: number) => Promise<void>;
+  /** 切换搜索引擎（v21）：乐观更新、串行写入后端；失败回滚并写 notice。 */
+  setSearchEngine: (engine: BrowserSearchEngineId) => Promise<void>;
   /** 设置标签静音（v20）：无 WebView 时只记期望状态；有 WebView 时乐观更新并同步后端，失败回滚并写 notice。 */
   setTabMuted: (tabId: string, muted: boolean) => Promise<void>;
   /** 切换指定标签静音（v20，喇叭按钮与标签右键菜单共用）。 */
@@ -316,6 +328,7 @@ const INITIAL_STATE = {
   downloads: [] as BrowserDownloadRecord[],
   history: [] as BrowserHistoryEntry[],
   notice: null as string | null,
+  searchEngine: DEFAULT_SEARCH_ENGINE,
   resyncToken: 0,
   focusAddressRequest: 0,
   findOpen: false,
@@ -410,10 +423,17 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       tabs = [];
     }
     if (tabs.length === 0) tabs = [createBlankTab()];
+    let searchEngine: BrowserSearchEngineId = DEFAULT_SEARCH_ENGINE;
+    try {
+      const storedEngine = await browserSearchEngineGet();
+      if (isSearchEngineId(storedEngine)) searchEngine = storedEngine;
+    } catch {
+      // 读取失败保持默认 Google
+    }
     const activeId = tabs[activeIndex]?.id ?? tabs[0]?.id ?? null;
     // 只有会话读取完成才标记 initialized：期间到达的「内嵌打开」请求在
     // BrowserPanel 看到 initialized=true 后消费，避免被这里的 set 覆盖。
-    set({ initialized: true, tabs, activeId, resyncToken: get().resyncToken + 1 });
+    set({ initialized: true, tabs, activeId, searchEngine, resyncToken: get().resyncToken + 1 });
     void get().refreshDownloads();
     void get().refreshHistory();
   },
@@ -941,6 +961,30 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     }
   },
 
+  setSearchEngine: async (engine) => {
+    if (!isSearchEngineId(engine)) return;
+    const state = get();
+    if (state.searchEngine === engine) return;
+    const previous = state.searchEngine;
+    const seq = ++searchEngineSeq;
+    set({ searchEngine: engine });
+    const task = searchEngineWriteQueue.catch(() => undefined).then(async () => {
+      try {
+        const actual = await browserSearchEngineSet(engine);
+        if (seq !== searchEngineSeq) return;
+        const normalized = isSearchEngineId(actual) ? actual : engine;
+        if (get().searchEngine !== normalized) set({ searchEngine: normalized });
+      } catch (error) {
+        if (seq !== searchEngineSeq) return;
+        if (get().searchEngine === engine) {
+          set({ searchEngine: previous, notice: browserErrorMessage(error) });
+        }
+      }
+    });
+    searchEngineWriteQueue = task;
+    await task;
+  },
+
   setTabMuted: async (tabId, muted) => {
     const state = get();
     const tab = state.tabs.find((item) => item.id === tabId);
@@ -958,7 +1002,8 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
   },
 
   submitNavigation: async (input) => {
-    const resolved = await browserResolveInput(input);
+    const engine = get().searchEngine;
+    const resolved = await browserResolveInput(input, engine);
     const state = get();
     let active = activeTabOf(state);
     if (!active) {
@@ -1175,6 +1220,8 @@ export function __resetBrowserStoreForTests(): void {
   closingTabIds.clear();
   muteTarget.clear();
   muteChains.clear();
+  searchEngineSeq = 0;
+  searchEngineWriteQueue = Promise.resolve();
   initStarted = false;
   tabSeq = 0;
   findSeq = 0;

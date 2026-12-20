@@ -29,6 +29,8 @@ vi.mock("../../lib/browser", () => ({
   browserHistoryClear: vi.fn(),
   browserSessionLoad: vi.fn(),
   browserSessionSave: vi.fn(),
+  browserSearchEngineGet: vi.fn(),
+  browserSearchEngineSet: vi.fn(),
   browserSetZoom: vi.fn(),
   browserSetMuted: vi.fn(),
 }));
@@ -81,6 +83,8 @@ beforeEach(() => {
   vi.mocked(bridge.browserSetBounds).mockResolvedValue(undefined);
   vi.mocked(bridge.browserSetZoom).mockImplementation(async (_tabId, factor) => factor);
   vi.mocked(bridge.browserSetMuted).mockImplementation(async (_tabId, muted) => muted);
+  vi.mocked(bridge.browserSearchEngineGet).mockResolvedValue("google");
+  vi.mocked(bridge.browserSearchEngineSet).mockImplementation(async (engine) => engine);
   vi.mocked(bridge.browserResolveInput).mockImplementation(async (input) => {
     const trimmed = input.trim();
     if (!/^https?:\/\//i.test(trimmed)) throw new Error("仅支持 http/https 网址");
@@ -1170,5 +1174,88 @@ describe("标签音频状态与静音（v20）", () => {
     await second;
     expect(useBrowserStore.getState().tabs[0]!.muted).toBe(false);
     expect(bridge.browserSetMuted).toHaveBeenLastCalledWith(tabId, false);
+  });
+});
+
+describe("搜索引擎切换（v21）", () => {
+  it("init 读取持久化引擎（合法采用、非法/读取失败回退 Google）", async () => {
+    vi.mocked(bridge.browserSearchEngineGet).mockResolvedValueOnce("baidu");
+    await useBrowserStore.getState().init();
+    expect(useBrowserStore.getState().searchEngine).toBe("baidu");
+
+    __resetBrowserStoreForTests();
+    vi.mocked(bridge.browserSearchEngineGet).mockResolvedValueOnce("yahoo");
+    await useBrowserStore.getState().init();
+    expect(useBrowserStore.getState().searchEngine).toBe("google");
+
+    __resetBrowserStoreForTests();
+    vi.mocked(bridge.browserSearchEngineGet).mockRejectedValueOnce(new Error("读取设置失败"));
+    await useBrowserStore.getState().init();
+    expect(useBrowserStore.getState().searchEngine).toBe("google");
+  });
+
+  it("submitNavigation 将当前搜索引擎传给 browserResolveInput", async () => {
+    await useBrowserStore.getState().init();
+    vi.mocked(bridge.browserResolveInput).mockClear();
+    await useBrowserStore.getState().submitNavigation("https://example.com/");
+    expect(bridge.browserResolveInput).toHaveBeenLastCalledWith("https://example.com/", "google");
+
+    await useBrowserStore.getState().setSearchEngine("bing");
+    expect(useBrowserStore.getState().searchEngine).toBe("bing");
+    vi.mocked(bridge.browserResolveInput).mockResolvedValueOnce(
+      "https://www.bing.com/search?q=task+dock",
+    );
+    await useBrowserStore.getState().submitNavigation("task dock");
+    expect(bridge.browserResolveInput).toHaveBeenLastCalledWith("task dock", "bing");
+    expect(useBrowserStore.getState().tabs[0]!.url).toBe("https://www.bing.com/search?q=task+dock");
+  });
+
+  it("setSearchEngine：同值 no-op、后端校准、失败回滚并写 notice", async () => {
+    await useBrowserStore.getState().init();
+    vi.mocked(bridge.browserSearchEngineSet).mockClear();
+    await useBrowserStore.getState().setSearchEngine("google");
+    expect(bridge.browserSearchEngineSet).not.toHaveBeenCalled();
+
+    vi.mocked(bridge.browserSearchEngineSet).mockResolvedValueOnce("bing");
+    await useBrowserStore.getState().setSearchEngine("bing");
+    expect(bridge.browserSearchEngineSet).toHaveBeenCalledWith("bing");
+    expect(useBrowserStore.getState().searchEngine).toBe("bing");
+
+    vi.mocked(bridge.browserSearchEngineSet).mockClear();
+    await useBrowserStore.getState().setSearchEngine("bing");
+    expect(bridge.browserSearchEngineSet).not.toHaveBeenCalled();
+
+    vi.mocked(bridge.browserSearchEngineSet).mockRejectedValueOnce(new Error("不支持的搜索引擎"));
+    await useBrowserStore.getState().setSearchEngine("baidu");
+    expect(useBrowserStore.getState().searchEngine).toBe("bing");
+    expect(useBrowserStore.getState().notice).toBe("不支持的搜索引擎");
+  });
+
+  it("快速连续切换引擎：旧响应不覆盖最后选择，后端最终写入最后意图", async () => {
+    await useBrowserStore.getState().init();
+    let resolveFirst!: (value: string) => void;
+    vi.mocked(bridge.browserSearchEngineSet).mockClear();
+    vi.mocked(bridge.browserSearchEngineSet)
+      .mockImplementationOnce(() => new Promise<string>((resolve) => (resolveFirst = resolve)))
+      .mockImplementation(async (engine) => engine);
+
+    const first = useBrowserStore.getState().setSearchEngine("bing");
+    await vi.waitFor(() => expect(bridge.browserSearchEngineSet).toHaveBeenCalledWith("bing"));
+    const second = useBrowserStore.getState().setSearchEngine("baidu");
+    expect(useBrowserStore.getState().searchEngine).toBe("baidu");
+
+    resolveFirst("bing");
+    await first;
+    await second;
+    expect(useBrowserStore.getState().searchEngine).toBe("baidu");
+    expect(bridge.browserSearchEngineSet).toHaveBeenLastCalledWith("baidu");
+  });
+
+  it("非法引擎 id 不更新状态也不调用后端", async () => {
+    await useBrowserStore.getState().init();
+    vi.mocked(bridge.browserSearchEngineSet).mockClear();
+    await useBrowserStore.getState().setSearchEngine("yahoo" as never);
+    expect(useBrowserStore.getState().searchEngine).toBe("google");
+    expect(bridge.browserSearchEngineSet).not.toHaveBeenCalled();
   });
 });

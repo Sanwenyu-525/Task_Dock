@@ -613,6 +613,79 @@
   cursor: default;
 }
 
+/* ── 搜索引擎菜单（v21） ──────────────────────────────── */
+.browser-search-engine {
+  position: relative;
+  display: inline-flex;
+}
+
+.browser-search-engine-trigger {
+  width: auto;
+  min-width: 28px;
+  padding: 0 var(--space-2);
+  gap: var(--space-1);
+}
+
+.browser-search-engine-label {
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-micro);
+  line-height: 1;
+}
+
+.browser-search-engine-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: var(--z-menu);
+  min-width: 168px;
+  padding: var(--space-1);
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  box-shadow: 0 8px 24px var(--color-shadow-soft, rgba(15, 23, 42, 0.18));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-25);
+}
+
+.browser-search-engine-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+  text-align: left;
+  cursor: pointer;
+}
+
+.browser-search-engine-item:hover {
+  background: var(--color-bg-hover);
+}
+
+.browser-search-engine-item.is-selected {
+  font-weight: 600;
+}
+
+.browser-search-engine-check {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+
 /* ── 提示条 ───────────────────────────────────────────── */
 .browser-notice {
   display: flex;

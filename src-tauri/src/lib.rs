@@ -1796,6 +1796,8 @@ pub fn run() {
             commands::navigation::nav_agent_open_workspace,
             // 内嵌浏览器（工作台一级模块「浏览器」；ADR-0046）
             embedded_browser::browser_resolve_input,
+            embedded_browser::browser_search_engine_get,
+            embedded_browser::browser_search_engine_set,
             embedded_browser::browser_open_tab,
             embedded_browser::browser_close_tab,
             embedded_browser::browser_activate_tab,

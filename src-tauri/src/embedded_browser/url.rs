@@ -5,12 +5,13 @@
 //! - 其他显式协议（`javascript:` / `file:` / `data:` / `about:` 等）：拒绝；
 //! - 无协议但像主机（含 `.`、`localhost`、IPv4、`[IPv6]`，可带端口/路径）：
 //!   补 `https://`（本机回环地址补 `http://`）再校验；
-//! - 其余输入：拼 Google 搜索。
+//! - 其余输入：拼当前搜索引擎（默认 Google；见 [`super::search::SearchEngine`]）。
 
 use crate::error::{AppError, AppResult};
 use tauri::Url;
 
-pub const GOOGLE_SEARCH_BASE: &str = "https://www.google.com/search";
+use super::search::SearchEngine;
+
 pub const MAX_INPUT_CHARS: usize = 2048;
 
 fn invalid(message: &str) -> AppError {
@@ -72,13 +73,13 @@ pub fn urls_match(a: &str, b: &str) -> bool {
     }
 }
 
-fn build_google_search(query: &str) -> AppResult<String> {
+fn build_search(engine: SearchEngine, query: &str) -> AppResult<String> {
     let q = query.trim();
     if q.is_empty() {
         return Err(invalid("请输入搜索内容"));
     }
-    let mut url = Url::parse(GOOGLE_SEARCH_BASE).map_err(|_| invalid("搜索地址无效"))?;
-    url.query_pairs_mut().append_pair("q", q);
+    let mut url = Url::parse(engine.search_base()).map_err(|_| invalid("搜索地址无效"))?;
+    url.query_pairs_mut().append_pair(engine.query_param(), q);
     Ok(url.to_string())
 }
 
@@ -121,8 +122,13 @@ fn is_local_host(host: &str) -> bool {
         || lower.starts_with("127.")
 }
 
-/// 地址栏输入 → 可打开 URL（页面/搜索）。
+/// 地址栏输入 → 可打开 URL（页面/搜索），默认使用 Google 搜索（兼容旧调用）。
 pub fn normalize_address_input(raw: &str) -> AppResult<String> {
+    normalize_address_input_for_engine(raw, SearchEngine::Google)
+}
+
+/// 地址栏输入 → 可打开 URL（页面/搜索），非网址输入使用指定搜索引擎。
+pub fn normalize_address_input_for_engine(raw: &str, engine: SearchEngine) -> AppResult<String> {
     let input = raw.trim();
     if input.is_empty() {
         return Err(invalid("请输入网址或搜索内容"));
@@ -175,7 +181,7 @@ pub fn normalize_address_input(raw: &str) -> AppResult<String> {
         }
     }
 
-    build_google_search(input)
+    build_search(engine, input)
 }
 
 /// 下载未给文件名时的 URL 回退名（取末段路径，空则 download.bin）。
@@ -253,6 +259,35 @@ mod tests {
         assert!(url.starts_with("https://www.google.com/search?q="));
         assert!(url.contains("rust+tauri"));
         assert!(url.contains("%E5%86%85%E5%B5%8C"));
+    }
+
+    #[test]
+    fn non_url_text_uses_selected_search_engine() {
+        let bing = normalize_address_input_for_engine("task dock", SearchEngine::Bing).unwrap();
+        assert!(bing.starts_with("https://www.bing.com/search?q=task+dock"), "{bing}");
+
+        let baidu = normalize_address_input_for_engine("测试 query", SearchEngine::Baidu).unwrap();
+        assert!(baidu.starts_with("https://www.baidu.com/s?wd="), "{baidu}");
+        assert!(baidu.contains("%E6%B5%8B%E8%AF%95"), "{baidu}");
+        assert!(baidu.contains("+query") || baidu.contains("%20query"), "{baidu}");
+
+        let duck =
+            normalize_address_input_for_engine("rust tauri", SearchEngine::DuckDuckGo).unwrap();
+        assert!(duck.starts_with("https://duckduckgo.com/?q=rust+tauri"), "{duck}");
+
+        // 显式 URL / 裸域名在任意引擎下仍按网址处理，不进入搜索
+        assert_eq!(
+            normalize_address_input_for_engine("example.com/docs", SearchEngine::Bing).unwrap(),
+            "https://example.com/docs"
+        );
+        assert_eq!(
+            normalize_address_input_for_engine("https://example.com", SearchEngine::Baidu)
+                .unwrap(),
+            "https://example.com/"
+        );
+        assert!(
+            normalize_address_input_for_engine("javascript:alert(1)", SearchEngine::Bing).is_err()
+        );
     }
 
     #[test]
