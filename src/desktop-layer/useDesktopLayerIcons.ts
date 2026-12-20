@@ -10,6 +10,8 @@ export interface DesktopLayerIconsData {
   loading: boolean;
   error: string | null;
   reload: () => void;
+  /** 命令已返回最新桌面文件时直接应用，避免等待下一轮重读。 */
+  applyFiles: (files: DesktopFiles) => void;
 }
 
 export function useDesktopLayerIcons(active: boolean): DesktopLayerIconsData {
@@ -19,6 +21,11 @@ export function useDesktopLayerIcons(active: boolean): DesktopLayerIconsData {
   const [nonce, setNonce] = useState(0);
 
   const reload = useCallback(() => setNonce((value) => value + 1), []);
+  const applyFiles = useCallback((next: DesktopFiles) => {
+    setFiles(next);
+    setError(null);
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
     if (!active) return;
@@ -42,5 +49,5 @@ export function useDesktopLayerIcons(active: boolean): DesktopLayerIconsData {
     };
   }, [active, nonce]);
 
-  return { files, loading, error, reload };
+  return { files, loading, error, reload, applyFiles };
 }

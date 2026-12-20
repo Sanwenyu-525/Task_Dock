@@ -286,6 +286,32 @@ button.dl-hide { width: 34px; padding: 0; }
   cursor: pointer;
 }
 .dli-zone-refresh:hover { color: var(--dl-ink); background: rgba(255, 255, 255, .12); }
+.dli-zone-tidy {
+  height: 18px;
+  margin-left: 2px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dl-accent) 22%, transparent);
+  color: var(--dl-ink);
+  font: inherit;
+  font-size: 10px;
+  line-height: 18px;
+  cursor: pointer;
+}
+.dli-zone-tidy:hover:not(:disabled) { background: color-mix(in srgb, var(--dl-accent) 34%, transparent); }
+.dli-zone-tidy:disabled {
+  background: rgba(255, 255, 255, .06);
+  color: var(--dl-ink-2);
+  cursor: default;
+  opacity: .7;
+}
+.dli-zone[data-drop-target] {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--dl-accent) 20%, rgba(15, 23, 42, .32)), rgba(15, 23, 42, .16));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dl-accent) 62%, transparent), 0 0 0 1px color-mix(in srgb, var(--dl-accent) 22%, transparent);
+}
+.dli-item[draggable="true"] { cursor: grab; }
+.dli-item:active { cursor: grabbing; }
 .dli-zone-empty {
   margin-top: 8px;
   padding: 10px 4px;
@@ -452,6 +478,121 @@ button.dl-hide { width: 34px; padding: 0; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.dli-menu-new-section {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 删除确认 / 内嵌提示条：都浮在分区上方，不改变壁纸与分区布局。 */
+.dli-confirm {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(360px, calc(100vw - 32px));
+  padding: 12px 14px;
+  transform: translateX(-50%);
+  border-radius: 14px;
+  background: rgba(15, 23, 42, .94);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 16px 34px -12px rgba(0, 0, 0, .7);
+  color: var(--dl-ink);
+}
+.dli-confirm-title { font-size: 13px; font-weight: 600; }
+.dli-confirm-note {
+  color: var(--dl-ink-2);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.dli-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 4px;
+}
+.dli-confirm-btn {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .10);
+  color: var(--dl-ink-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.dli-confirm-btn:hover { color: var(--dl-ink); background: rgba(255, 255, 255, .16); }
+.dli-confirm-btn.is-danger {
+  color: #fee2e2;
+  background: rgba(220, 38, 38, .78);
+  font-weight: 600;
+}
+.dli-confirm-btn.is-danger:hover { background: rgba(239, 68, 68, .9); }
+.dli-confirm-btn.is-primary {
+  color: #0f172a;
+  background: var(--dl-accent);
+  font-weight: 600;
+}
+.dli-confirm-btn.is-primary:hover { background: #c7d2fe; }
+.dli-confirm-btn:disabled { opacity: .55; cursor: default; }
+
+.dli-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 8px 10px 8px 14px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, .92);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 10px 24px -8px rgba(0, 0, 0, .65);
+  color: var(--dl-ink);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.dli-toast[data-kind="error"] { box-shadow: inset 0 0 0 1px rgba(248, 113, 113, .6), 0 10px 24px -8px rgba(0, 0, 0, .65); }
+.dli-toast[data-kind="warning"] { box-shadow: inset 0 0 0 1px rgba(251, 191, 36, .55), 0 10px 24px -8px rgba(0, 0, 0, .65); }
+.dli-toast[data-kind="success"] { box-shadow: inset 0 0 0 1px rgba(52, 211, 153, .5), 0 10px 24px -8px rgba(0, 0, 0, .65); }
+.dli-toast-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dli-toast-action {
+  flex: none;
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(165, 180, 252, .24);
+  color: #e0e7ff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dli-toast-action:hover { background: rgba(165, 180, 252, .36); }
+.dli-toast-close {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dl-ink-2);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.dli-toast-close:hover { color: var(--dl-ink); background: rgba(255, 255, 255, .12); }
 
 @media (max-width: 1180px) {
   .dli-surface { grid-template-columns: repeat(2, minmax(0, 1fr)); }

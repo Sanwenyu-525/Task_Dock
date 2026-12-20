@@ -116,6 +116,8 @@ export interface DesktopFileItem {
   ext: string;
   size: number;
   modified_ms: number;
+  /** 自动归类（不受手动 override 影响）。 */
+  auto_zone?: "dev" | "docs" | "apps" | "inbox";
   zone: "dev" | "docs" | "apps" | "inbox";
 }
 
@@ -123,10 +125,15 @@ export interface DesktopFiles {
   items: DesktopFileItem[];
   user_desktop: string | null;
   public_desktop: string | null;
+  /** 手动归类：规范化小写路径 → 分区；只影响视图不移动文件。 */
+  zone_overrides?: Record<string, string>;
 }
 
 export const desktopLayerDesktopFiles = () =>
   invoke<DesktopFiles>("desktop_layer_desktop_files");
+
+export const desktopLayerZoneOverridesReplace = (overrides: Record<string, string>) =>
+  invoke<DesktopFiles>("desktop_layer_zone_overrides_replace", { overrides });
 
 // ── 原生 Windows Shell 右键菜单（IContextMenu，含第三方扩展项）──────────
 

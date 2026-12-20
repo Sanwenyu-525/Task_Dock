@@ -100,6 +100,7 @@ export default function DesktopLayer() {
           loading={icons.loading}
           error={icons.error}
           onRefresh={icons.reload}
+          onFiles={icons.applyFiles}
         />
       ) : null}
       {layer.hidden ? (

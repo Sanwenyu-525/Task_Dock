@@ -8,6 +8,10 @@ const setHidden = vi.fn();
 const shellPrepare = vi.fn();
 const shellInvoke = vi.fn();
 const shellDismiss = vi.fn();
+const promptOpen = vi.fn();
+const clipboardWrite = vi.fn();
+const zoneReplace = vi.fn();
+let promptResultListener: ((result: { request_id: string; path: string; target: string }) => void) | null = null;
 vi.mock("../lib/bridge/desktopLayer", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/bridge/desktopLayer")>();
   return {
@@ -17,6 +21,16 @@ vi.mock("../lib/bridge/desktopLayer", async (importOriginal) => {
     desktopLayerShellMenuInvoke: (session: string, id: number) =>
       shellInvoke(session, id),
     desktopLayerShellMenuDismiss: (session: string) => shellDismiss(session),
+    desktopLayerPromptOpen: (path: string) => promptOpen(path),
+    desktopLayerClipboardWrite: (paths: string[], cut: boolean) => clipboardWrite(paths, cut),
+    desktopLayerZoneOverridesReplace: (overrides: Record<string, string>) =>
+      zoneReplace(overrides),
+    onDesktopLayerPromptResult: (cb: (result: { request_id: string; path: string; target: string }) => void) => {
+      promptResultListener = cb;
+      return Promise.resolve(() => {
+        promptResultListener = null;
+      });
+    },
   };
 });
 
@@ -24,6 +38,13 @@ const fsOpen = vi.fn();
 const fsOpenWith = vi.fn();
 const fsReveal = vi.fn();
 const fsShowProperties = vi.fn();
+const fsDeleteJobStart = vi.fn();
+const fsUndoDeleteJobStart = vi.fn();
+const fsCopyJobStart = vi.fn();
+const fsMoveJobStart = vi.fn();
+const fsWindowsNewMenuList = vi.fn();
+const fsWindowsNewMenuCreate = vi.fn();
+const fsWindowsNewMenuDismiss = vi.fn();
 vi.mock("../lib/bridge/files", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/bridge/files")>();
   return {
@@ -32,6 +53,45 @@ vi.mock("../lib/bridge/files", async (importOriginal) => {
     fsOpenWith: (path: string) => fsOpenWith(path),
     fsReveal: (path: string) => fsReveal(path),
     fsShowProperties: (path: string) => fsShowProperties(path),
+    fsDeleteJobStart: (paths: string[], permanent: boolean) => fsDeleteJobStart(paths, permanent),
+    fsUndoDeleteJobStart: (jobId: string) => fsUndoDeleteJobStart(jobId),
+    fsCopyJobStart: (paths: string[], targetDir: string, conflict: string) =>
+      fsCopyJobStart(paths, targetDir, conflict),
+    fsMoveJobStart: (paths: string[], targetDir: string, conflict: string) =>
+      fsMoveJobStart(paths, targetDir, conflict),
+    fsWindowsNewMenuList: (dir: string) => fsWindowsNewMenuList(dir),
+    fsWindowsNewMenuCreate: (session: string, id: number) =>
+      fsWindowsNewMenuCreate(session, id),
+    fsWindowsNewMenuDismiss: (session: string) => fsWindowsNewMenuDismiss(session),
+  };
+});
+
+const clipboardReadFilesForPaste = vi.fn();
+vi.mock("../lib/bridge/clipboard", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/bridge/clipboard")>();
+  return {
+    ...actual,
+    clipboardReadFilesForPaste: () => clipboardReadFilesForPaste(),
+  };
+});
+
+const exportPathsToSystemClipboard = vi.fn();
+vi.mock("../lib/filesWorkspace/systemFileClipboard", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/filesWorkspace/systemFileClipboard")>();
+  return {
+    ...actual,
+    exportPathsToSystemClipboard: (paths: string[]) => exportPathsToSystemClipboard(paths),
+  };
+});
+
+const registerFileJob = vi.fn();
+const finishFileJob = vi.fn();
+vi.mock("../lib/filesWorkspace/fileJobs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/filesWorkspace/fileJobs")>();
+  return {
+    ...actual,
+    registerFileJob: (job: unknown) => registerFileJob(job),
+    finishFileJob: (jobId: string) => finishFileJob(jobId),
   };
 });
 
@@ -75,7 +135,28 @@ const FILES: DesktopFiles = {
   ],
 };
 
+const COMPLETED_JOB = {
+  id: "job-1",
+  kind: "delete",
+  status: "completed",
+  total: 1,
+  done: 1,
+  ok: 1,
+  failed: 0,
+  partial: 0,
+  skipped: 0,
+  phase: "done",
+  cancelable: false,
+  cancelRequested: false,
+  startedMs: 1,
+  finishedMs: 2,
+  failures: [],
+  message: null,
+  canUndoDelete: true,
+};
+
 beforeEach(() => {
+  promptResultListener = null;
   setHidden.mockReset();
   setHidden.mockResolvedValue({});
   shellPrepare.mockReset();
@@ -95,11 +176,44 @@ beforeEach(() => {
   shellInvoke.mockResolvedValue(undefined);
   shellDismiss.mockReset();
   shellDismiss.mockResolvedValue(undefined);
+  promptOpen.mockReset();
+  promptOpen.mockResolvedValue({ request_id: "req-1", name: "readme.md", is_dir: false });
+  clipboardWrite.mockReset();
+  clipboardWrite.mockResolvedValue({ status: "written", copied: 1, requested: 1 });
+  zoneReplace.mockReset();
+  zoneReplace.mockResolvedValue(FILES);
   fsOpen.mockReset();
   fsOpen.mockResolvedValue(undefined);
   fsOpenWith.mockReset();
   fsReveal.mockReset();
   fsShowProperties.mockReset();
+  fsDeleteJobStart.mockReset();
+  fsDeleteJobStart.mockResolvedValue(COMPLETED_JOB);
+  fsUndoDeleteJobStart.mockReset();
+  fsUndoDeleteJobStart.mockResolvedValue({ ...COMPLETED_JOB, id: "job-undo", kind: "restore" });
+  fsCopyJobStart.mockReset();
+  fsCopyJobStart.mockResolvedValue({ ...COMPLETED_JOB, id: "job-copy", kind: "copy" });
+  fsMoveJobStart.mockReset();
+  fsMoveJobStart.mockResolvedValue({ ...COMPLETED_JOB, id: "job-move", kind: "move" });
+  fsWindowsNewMenuList.mockReset();
+  fsWindowsNewMenuList.mockResolvedValue({
+    session: "new-session-1",
+    items: [{ id: 201, label: "文件夹", disabled: false }],
+  });
+  fsWindowsNewMenuCreate.mockReset();
+  fsWindowsNewMenuCreate.mockResolvedValue(undefined);
+  fsWindowsNewMenuDismiss.mockReset();
+  fsWindowsNewMenuDismiss.mockResolvedValue(undefined);
+  clipboardReadFilesForPaste.mockReset();
+  clipboardReadFilesForPaste.mockResolvedValue(null);
+  exportPathsToSystemClipboard.mockReset();
+  exportPathsToSystemClipboard.mockResolvedValue({ status: "written", copied: 1, requested: 1 });
+  registerFileJob.mockReset();
+  finishFileJob.mockReset();
+  finishFileJob.mockImplementation(async (jobId: string) => {
+    const job = jobId === "job-undo" ? { ...COMPLETED_JOB, id: jobId, kind: "restore" } : COMPLETED_JOB;
+    return { job, report: null };
+  });
   shelfAddPaths.mockReset();
   shelfAddPaths.mockResolvedValue({});
 });
@@ -178,5 +292,316 @@ describe("DesktopIconSurface", () => {
     fireEvent.contextMenu(item, { clientX: 120, clientY: 140 });
     expect(await screen.findByTestId("desktop-layer-shell-menu-error")).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "暂存到 Task Dock" })).toBeTruthy();
+  });
+
+  it("重命名打开临时输入窗口，提交结果事件刷新桌面并提示", async () => {
+    const onRefresh = vi.fn();
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={onRefresh} />);
+    const item = screen.getAllByTestId("desktop-layer-desktop-item")[1];
+    fireEvent.contextMenu(item, { clientX: 120, clientY: 140 });
+    fireEvent.click(screen.getByRole("menuitem", { name: "重命名" }));
+    await waitFor(() => expect(promptOpen).toHaveBeenCalledWith("C:\\Users\\demo\\Desktop\\readme.md"));
+    promptResultListener?.({
+      request_id: "req-1",
+      path: "C:\\Users\\demo\\Desktop\\readme.md",
+      target: "C:\\Users\\demo\\Desktop\\notes.md",
+    });
+    await waitFor(() => expect(onRefresh).toHaveBeenCalled());
+    expect(await screen.findByTestId("desktop-layer-toast")).toHaveProperty(
+      "textContent",
+      expect.stringContaining("已重命名为 notes.md"),
+    );
+  });
+
+  it("复制 / 剪切分别写入系统剪贴板与桌面层剪切标记", async () => {
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
+    const item = screen.getAllByTestId("desktop-layer-desktop-item")[1];
+    fireEvent.contextMenu(item, { clientX: 120, clientY: 140 });
+    fireEvent.click(screen.getByRole("menuitem", { name: "复制" }));
+    await waitFor(() =>
+      expect(exportPathsToSystemClipboard).toHaveBeenCalledWith(["C:\\Users\\demo\\Desktop\\readme.md"]),
+    );
+    expect(await screen.findByTestId("desktop-layer-toast")).toHaveProperty(
+      "textContent",
+      expect.stringContaining("已复制 1 项"),
+    );
+
+    fireEvent.contextMenu(item, { clientX: 120, clientY: 140 });
+    fireEvent.click(screen.getByRole("menuitem", { name: "剪切" }));
+    await waitFor(() =>
+      expect(clipboardWrite).toHaveBeenCalledWith(["C:\\Users\\demo\\Desktop\\readme.md"], true),
+    );
+    expect(await screen.findByTestId("desktop-layer-toast")).toHaveProperty(
+      "textContent",
+      expect.stringContaining("已剪切 1 项"),
+    );
+  });
+
+  it("删除先确认再进回收站，成功后 Toast 可撤销并刷新桌面", async () => {
+    const onRefresh = vi.fn();
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={onRefresh} />);
+    const item = screen.getAllByTestId("desktop-layer-desktop-item")[1];
+    fireEvent.contextMenu(item, { clientX: 120, clientY: 140 });
+    fireEvent.click(screen.getByTestId("desktop-layer-delete-action"));
+    expect(fsDeleteJobStart).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByTestId("desktop-layer-delete-confirm-btn"));
+    await waitFor(() =>
+      expect(fsDeleteJobStart).toHaveBeenCalledWith(["C:\\Users\\demo\\Desktop\\readme.md"], false),
+    );
+    const undo = await screen.findByTestId("desktop-layer-toast-action");
+    expect(screen.getByTestId("desktop-layer-toast").textContent).toContain("已移入回收站 1 项");
+    expect(onRefresh).toHaveBeenCalled();
+    fireEvent.click(undo);
+    await waitFor(() => expect(fsUndoDeleteJobStart).toHaveBeenCalledWith("job-1"));
+    expect(await screen.findByTestId("desktop-layer-toast")).toHaveProperty(
+      "textContent",
+      expect.stringContaining("已恢复 1 项"),
+    );
+  });
+
+  it("空白右键读取剪贴板，剪切粘贴走移动任务且同目录不移动", async () => {
+    const onRefresh = vi.fn();
+    clipboardReadFilesForPaste.mockResolvedValue({
+      sequence: 9,
+      files: ["C:\\Users\\demo\\Downloads\\a.txt"],
+      effect: "cut",
+    });
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={onRefresh} />);
+    const surface = screen.getByTestId("desktop-layer-icons");
+    fireEvent.contextMenu(surface, { clientX: 80, clientY: 90 });
+    const paste = await screen.findByTestId("desktop-layer-paste");
+    fireEvent.click(paste);
+    await waitFor(() =>
+      expect(fsMoveJobStart).toHaveBeenCalledWith(
+        ["C:\\Users\\demo\\Downloads\\a.txt"],
+        "C:\\Users\\demo\\Desktop",
+        "rename",
+      ),
+    );
+    expect(await screen.findByTestId("desktop-layer-toast")).toHaveProperty(
+      "textContent",
+      expect.stringContaining("已粘贴 1 项到桌面"),
+    );
+    expect(onRefresh).toHaveBeenCalled();
+
+    clipboardReadFilesForPaste.mockResolvedValue({
+      sequence: 10,
+      files: ["C:\\Users\\demo\\Desktop\\readme.md"],
+      effect: "cut",
+    });
+    fireEvent.contextMenu(surface, { clientX: 80, clientY: 90 });
+    fireEvent.click(await screen.findByTestId("desktop-layer-paste"));
+    await waitFor(() =>
+      expect(screen.getByTestId("desktop-layer-toast").textContent).toContain("已在桌面"),
+    );
+    expect(fsMoveJobStart).toHaveBeenCalledTimes(1);
+  });
+
+  it("空白右键复制粘贴走复制任务；非文件剪贴板不显示粘贴", async () => {
+    clipboardReadFilesForPaste.mockResolvedValueOnce(null);
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
+    const surface = screen.getByTestId("desktop-layer-icons");
+    fireEvent.contextMenu(surface, { clientX: 80, clientY: 90 });
+    await waitFor(() => expect(clipboardReadFilesForPaste).toHaveBeenCalled());
+    await screen.findByTestId("desktop-layer-new-menu");
+    expect(screen.queryByTestId("desktop-layer-paste")).toBeNull();
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => expect(fsWindowsNewMenuDismiss).toHaveBeenCalledWith("new-session-1"));
+
+    clipboardReadFilesForPaste.mockResolvedValue({
+      sequence: 11,
+      files: ["C:\\Users\\demo\\Downloads\\b.txt"],
+      effect: "copy",
+    });
+    fireEvent.contextMenu(surface, { clientX: 80, clientY: 90 });
+    fireEvent.click(await screen.findByTestId("desktop-layer-paste"));
+    await waitFor(() =>
+      expect(fsCopyJobStart).toHaveBeenCalledWith(
+        ["C:\\Users\\demo\\Downloads\\b.txt"],
+        "C:\\Users\\demo\\Desktop",
+        "rename",
+      ),
+    );
+  });
+
+  it("空白右键加载 Windows 新建菜单，点击执行创建并消费会话", async () => {
+    const onRefresh = vi.fn();
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={onRefresh} />);
+    const surface = screen.getByTestId("desktop-layer-icons");
+    fireEvent.contextMenu(surface, { clientX: 80, clientY: 90 });
+    await waitFor(() => expect(fsWindowsNewMenuList).toHaveBeenCalledWith("C:\\Users\\demo\\Desktop"));
+    const newMenu = await screen.findByTestId("desktop-layer-new-menu");
+    expect(newMenu.textContent).toContain("新建");
+    fireEvent.click(screen.getByRole("menuitem", { name: "文件夹" }));
+    await waitFor(() => expect(fsWindowsNewMenuCreate).toHaveBeenCalledWith("new-session-1", 201));
+    expect(onRefresh).toHaveBeenCalled();
+    expect(screen.queryByTestId("desktop-layer-blank-menu")).toBeNull();
+    expect(fsWindowsNewMenuDismiss).not.toHaveBeenCalledWith("new-session-1");
+  });
+
+  it("右键移到分区写入 override，同一自动分区则清除 override", async () => {
+    const onFiles = vi.fn();
+    const withOverride: DesktopFiles = {
+      ...FILES,
+      zone_overrides: { "c:\\users\\demo\\desktop\\readme.md": "dev" },
+      items: [
+        FILES.items[0],
+        { ...FILES.items[1], auto_zone: "docs", zone: "dev" },
+      ],
+    };
+    zoneReplace.mockResolvedValueOnce(withOverride).mockResolvedValueOnce(FILES);
+    render(
+      <DesktopIconSurface
+        files={FILES}
+        loading={false}
+        error={null}
+        onRefresh={() => {}}
+        onFiles={onFiles}
+      />,
+    );
+    const item = screen.getAllByTestId("desktop-layer-desktop-item")[1];
+    fireEvent.contextMenu(item, { clientX: 120, clientY: 140 });
+    const zoneMenu = await screen.findByTestId("desktop-layer-zone-menu");
+    expect(zoneMenu.textContent).toContain("移到分区");
+    fireEvent.click(screen.getByRole("menuitem", { name: "开发项目" }));
+    await waitFor(() =>
+      expect(zoneReplace).toHaveBeenCalledWith({
+        "c:\\users\\demo\\desktop\\readme.md": "dev",
+      }),
+    );
+    await waitFor(() => expect(onFiles).toHaveBeenCalledWith(withOverride));
+
+    // 当前 override 为 dev，再移到自动分区 docs → 应清除该条 override。
+    cleanup();
+    render(
+      <DesktopIconSurface
+        files={withOverride}
+        loading={false}
+        error={null}
+        onRefresh={() => {}}
+        onFiles={onFiles}
+      />,
+    );
+    const moved = screen.getAllByTestId("desktop-layer-desktop-item")[1];
+    fireEvent.contextMenu(moved, { clientX: 120, clientY: 140 });
+    fireEvent.click(screen.getByRole("menuitem", { name: "文档资料" }));
+    await waitFor(() => expect(zoneReplace).toHaveBeenLastCalledWith({}));
+  });
+
+  it("拖拽图标到分区卡片更新 override，不移动磁盘文件", async () => {
+    const inboxFiles: DesktopFiles = {
+      ...FILES,
+      items: [
+        ...FILES.items,
+        {
+          id: "C:\\Users\\demo\\Desktop\\archive.zip",
+          name: "archive.zip",
+          path: "C:\\Users\\demo\\Desktop\\archive.zip",
+          is_dir: false,
+          ext: "zip",
+          size: 10,
+          modified_ms: 3,
+          auto_zone: "inbox",
+          zone: "inbox",
+        },
+      ],
+    };
+    const onFiles = vi.fn();
+    render(
+      <DesktopIconSurface
+        files={inboxFiles}
+        loading={false}
+        error={null}
+        onRefresh={() => {}}
+        onFiles={onFiles}
+      />,
+    );
+    const source = screen
+      .getByTestId("desktop-layer-zone-inbox")
+      .querySelector('[data-testid="desktop-layer-desktop-item"]')!;
+    const targetZone = screen.getByTestId("desktop-layer-zone-docs");
+    const dataTransfer = { effectAllowed: "", dropEffect: "", setData: vi.fn() };
+    fireEvent.dragStart(source, { dataTransfer });
+    fireEvent.dragOver(targetZone, { dataTransfer });
+    expect(targetZone.getAttribute("data-drop-target")).toBe("true");
+    fireEvent.drop(targetZone, { dataTransfer });
+    await waitFor(() =>
+      expect(zoneReplace).toHaveBeenCalledWith({
+        "c:\\users\\demo\\desktop\\archive.zip": "docs",
+      }),
+    );
+    expect(onFiles).toHaveBeenCalled();
+  });
+
+  it("一键整理展示确认面板，确认写入 override 并可撤销恢复", async () => {
+    const inboxFiles: DesktopFiles = {
+      ...FILES,
+      zone_overrides: {},
+      items: [
+        ...FILES.items,
+        {
+          id: "C:\\Users\\demo\\Desktop\\archive.zip",
+          name: "archive.zip",
+          path: "C:\\Users\\demo\\Desktop\\archive.zip",
+          is_dir: false,
+          ext: "zip",
+          size: 10,
+          modified_ms: 3,
+          auto_zone: "inbox",
+          zone: "inbox",
+        },
+        {
+          id: "C:\\Users\\demo\\Desktop\\NewFolder",
+          name: "NewFolder",
+          path: "C:\\Users\\demo\\Desktop\\NewFolder",
+          is_dir: true,
+          ext: "",
+          size: 0,
+          modified_ms: 2,
+          auto_zone: "inbox",
+          zone: "inbox",
+        },
+      ],
+    };
+    const onFiles = vi.fn();
+    zoneReplace.mockResolvedValueOnce(inboxFiles).mockResolvedValueOnce(inboxFiles);
+    render(
+      <DesktopIconSurface
+        files={inboxFiles}
+        loading={false}
+        error={null}
+        onRefresh={() => {}}
+        onFiles={onFiles}
+      />,
+    );
+    const tidyButton = screen.getByTestId("desktop-layer-tidy-btn");
+    expect(tidyButton.textContent).toContain("整理 2 项");
+    fireEvent.click(tidyButton);
+    const confirm = await screen.findByTestId("desktop-layer-tidy-confirm");
+    expect(confirm.textContent).toContain("整理 2 个待整理项");
+    expect(screen.getByTestId("desktop-layer-tidy-summary").textContent).toContain("开发项目 1 项");
+    expect(screen.getByTestId("desktop-layer-tidy-summary").textContent).toContain("文档资料 1 项");
+    fireEvent.click(screen.getByTestId("desktop-layer-tidy-confirm-btn"));
+    await waitFor(() =>
+      expect(zoneReplace).toHaveBeenCalledWith({
+        "c:\\users\\demo\\desktop\\archive.zip": "docs",
+        "c:\\users\\demo\\desktop\\newfolder": "dev",
+      }),
+    );
+    const toast = await screen.findByTestId("desktop-layer-toast");
+    expect(toast.textContent).toContain("已整理 2 项");
+    fireEvent.click(screen.getByTestId("desktop-layer-toast-action"));
+    await waitFor(() => expect(zoneReplace).toHaveBeenLastCalledWith({}));
+    expect(await screen.findByTestId("desktop-layer-toast")).toHaveProperty(
+      "textContent",
+      expect.stringContaining("已撤销整理"),
+    );
+  });
+
+  it("待整理为空时整理按钮禁用并显示桌面已整理", () => {
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
+    const tidy = screen.getByTestId("desktop-layer-tidy-btn");
+    expect((tidy as HTMLButtonElement).disabled).toBe(true);
+    expect(tidy.textContent).toContain("桌面已整理");
   });
 });
