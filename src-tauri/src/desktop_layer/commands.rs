@@ -143,16 +143,34 @@ pub fn desktop_layer_close_cabin(
     Ok(desktop_layer::status(&app))
 }
 
-/// 只读枚举用户桌面与公共桌面（按类型分区，不移动磁盘文件）。
+/// 只读枚举用户桌面与公共桌面（按类型分区 + 手动归类 override，不移动磁盘文件）。
 /// 桌面舱与桌面层窗口都可读：接管原生图标时桌面层直接渲染图标视图。
 #[tauri::command]
-pub async fn desktop_layer_desktop_files(window: tauri::Window) -> AppResult<DesktopFiles> {
+pub async fn desktop_layer_desktop_files(
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+) -> AppResult<DesktopFiles> {
     assert_allowed(
         &window,
         &[CABIN_WINDOWS, LAYER_WINDOWS].concat(),
         "读取桌面文件",
     )?;
-    Ok(desktop_files::collect_desktop_files().await)
+    Ok(desktop_files::collect_desktop_files(db.inner()).await)
+}
+
+/// 替换桌面分区手动归类 override（整表校验通过才写入；传空 map 即清除全部）。
+#[tauri::command]
+pub async fn desktop_layer_zone_overrides_replace(
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+    overrides: std::collections::HashMap<String, String>,
+) -> AppResult<DesktopFiles> {
+    assert_allowed(
+        &window,
+        &[CABIN_WINDOWS, LAYER_WINDOWS].concat(),
+        "修改桌面分区归类",
+    )?;
+    desktop_files::replace_zone_overrides(db.inner(), overrides).await
 }
 
 /// 原生 Windows Shell 右键菜单：解析所选桌面项目的 `IContextMenu` 条目（含第三方扩展项）。

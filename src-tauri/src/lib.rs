@@ -2752,6 +2752,7 @@ pub fn run() {
             desktop_layer::commands::desktop_layer_open_cabin,
             desktop_layer::commands::desktop_layer_close_cabin,
             desktop_layer::commands::desktop_layer_desktop_files,
+            desktop_layer::commands::desktop_layer_zone_overrides_replace,
             desktop_layer::commands::desktop_layer_shell_menu_prepare,
             desktop_layer::commands::desktop_layer_shell_menu_invoke,
             desktop_layer::commands::desktop_layer_shell_menu_dismiss,
