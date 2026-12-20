@@ -9,8 +9,8 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use super::{
-    geolocation, identity, installed_apps, local_calendar, notifications, radios, tray_items,
-    weather,
+    geolocation, identity, installed_apps, local_calendar, media, notifications, radios,
+    running_apps, tray_items, weather,
 };
 
 fn emit(path: &PathBuf, line: impl AsRef<str>) {
@@ -51,6 +51,18 @@ pub fn run_cli(args: &[String]) -> i32 {
             format!(
                 "  installed target_id={:?} name={:?} exe={:?} source={}",
                 app.target_id, app.display_name, app.exe_path, app.source
+            ),
+        );
+    }
+
+    let running = running_apps::running_window_apps();
+    emit(&out, format!("step=running_apps count={}", running.len()));
+    for app in running.iter().take(8) {
+        emit(
+            &out,
+            format!(
+                "  running target_id={:?} name={:?} foreground={} title={:?}",
+                app.target_id, app.display_name, app.is_foreground, app.window_title
             ),
         );
     }
@@ -139,6 +151,31 @@ pub fn run_cli(args: &[String]) -> i32 {
             ),
             Err(error) => emit(&out, format!("step=geolocation_fix error={error}")),
         }
+    }
+
+    let media_state = media::get_state(None);
+    emit(
+        &out,
+        format!(
+            "step=media available={} session_id={:?} title={:?} status={} sessions={} has_art={}",
+            media_state.available,
+            media_state.session_id,
+            media_state.title.chars().take(40).collect::<String>(),
+            media_state.status,
+            media_state.sessions.len(),
+            media_state.art_url.is_some()
+        ),
+    );
+    for session in media_state.sessions.iter().take(5) {
+        emit(
+            &out,
+            format!(
+                "  media_session id={:?} title={:?} status={}",
+                session.id,
+                session.title.chars().take(40).collect::<String>(),
+                session.status
+            ),
+        );
     }
 
     let manual = weather::get_weather(true, Some("杭州".into()));

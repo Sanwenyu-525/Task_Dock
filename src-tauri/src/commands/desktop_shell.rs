@@ -93,10 +93,14 @@ pub async fn desktop_shell_apps(
     assert_allowed(&window, SHELL_WINDOWS)?;
     let db = db.inner().clone();
     // 读取 Windows 任务栏固定快捷方式（IShellLinkW COM + 文件元数据）属于阻塞调用，
-    // 放阻塞线程执行，避免主线程卡顿。
-    tauri::async_runtime::spawn_blocking(move || desktop_shell::apps::shell_apps(&db))
-        .await
-        .map_err(|error| AppError::Agent(format!("读取壳层应用清单失败：{error}")))?
+    // 放阻塞线程执行，避免主线程卡顿；同时追加当前可见窗口里的未固定运行中应用。
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut apps = desktop_shell::apps::shell_apps(&db)?;
+        desktop_shell::running_apps::append_running_to_dock(&mut apps.dock, &apps.pinned);
+        Ok::<_, AppError>(apps)
+    })
+    .await
+    .map_err(|error| AppError::Agent(format!("读取壳层应用清单失败：{error}")))?
 }
 
 #[tauri::command]
@@ -260,25 +264,31 @@ pub async fn desktop_shell_metrics(
 
 /// 读取系统当前媒体会话（GSMTC）；无活跃会话时返回 available=false。
 #[tauri::command]
-pub async fn desktop_shell_media(window: tauri::Window) -> AppResult<media::MediaState> {
+pub async fn desktop_shell_media(
+    window: tauri::Window,
+    session_id: Option<String>,
+) -> AppResult<media::MediaState> {
     assert_allowed(&window, SHELL_WINDOWS)?;
-    tauri::async_runtime::spawn_blocking(media::get_state)
+    tauri::async_runtime::spawn_blocking(move || media::get_state(session_id.as_deref()))
         .await
         .map_err(|error| AppError::Agent(format!("读取媒体会话失败：{error}")))
 }
 
-/// 执行媒体动作：play / pause / toggle / next / previous / seek（附毫秒位置）。
+/// 执行媒体动作：play / pause / toggle / next / previous / seek（附毫秒位置与会话 id）。
 #[tauri::command]
 pub async fn desktop_shell_media_action(
     window: tauri::Window,
     action: String,
     position_ms: Option<i64>,
+    session_id: Option<String>,
 ) -> AppResult<media::MediaState> {
     assert_allowed(&window, SHELL_WINDOWS)?;
-    tauri::async_runtime::spawn_blocking(move || media::run_action(&action, position_ms))
-        .await
-        .map_err(|error| AppError::Agent(format!("控制媒体会话失败：{error}")))?
-        .map_err(AppError::Unavailable)
+    tauri::async_runtime::spawn_blocking(move || {
+        media::run_action(&action, position_ms, session_id.as_deref())
+    })
+    .await
+    .map_err(|error| AppError::Agent(format!("控制媒体会话失败：{error}")))?
+    .map_err(AppError::Unavailable)
 }
 
 /// 设置系统音量（0–100）。

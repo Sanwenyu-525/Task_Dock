@@ -12,9 +12,9 @@
 用 Task Dock 自己的任务栏替换 Windows 11 原生任务栏和开始菜单，不注入 Explorer、不改系统文件/注册表，不新增数据表：
 
 - **左天气岛**（`desktop-shell-weather`，158×56 DIP，不聚焦）：Open-Meteo 当前天气与逐小时预报（后端缓存 15 分钟；定位/网络失败显示 `--°` 与「天气暂不可用」），点击开合天气面板。
-- **中 Dock**（`desktop-shell-dock`，不聚焦）：圆形开始按钮、任务视图（`SendInput Win+Tab`）、固定应用磁贴（46×46，36px 真实图标四边 5px 均匀间隙，运行点与前台应用高亮）、搜索入口；鼠标滑过应用区触发波浪放大（升余弦衰减、邻位推开、底部锚定向上生长，尊重 `prefers-reduced-motion`）。
+- **中 Dock**（`desktop-shell-dock`，不聚焦）：圆形开始按钮、任务视图（`SendInput Win+Tab`）、固定应用磁贴（46×46，36px 真实图标四边 5px 均匀间隙，运行点与前台应用高亮）、搜索入口；鼠标滑过应用区触发波浪放大（升余弦衰减、邻位推开、底部锚定向上生长，尊重 `prefers-reduced-motion`）。**已运行应用**：Dock 除 Windows 固定项前 8 个外，还会追加当前可见顶层窗口里未固定的应用（`running_apps.rs` 复用 `window_manager` 按 exe 分组，过滤任务栏/桌面/系统浮层与 Task Dock 自身，UWP `ApplicationFrameHost` 按窗口独立；保留首次出现顺序，按 exe / 名称 / target_id 与固定项去重），点击运行中条目只聚焦现有窗口（`running:hwnd:` 句柄目标同样先校验仍在顶层窗口列表），不重新启动进程；Dock 每 2 秒刷新一次以同步窗口开关与固定项变化。
 - **右托盘岛**（`desktop-shell-tray`，靠右，不聚焦）：托盘面板入口、输入法状态（前台键盘布局 中/英）、网络/音量（音量图标支持滚轮 ±5% 调节并合并写入 `desktop_shell_set_volume`）/电池（打开快速设置）、纵向紧凑的蓝牙设备电量芯片与磁盘/内存芯片、切回原生任务栏、时钟日期（未读通知红点）、显示桌面（`SendInput Win+D`）。
-- **快速设置**：顶部媒体卡接入 Windows GSMTC 真实媒体会话——显示来源应用、标题、艺术家/专辑与进度，支持播放/暂停、上一首、下一首以及进度条点击/拖动/键盘（←/→ ±5 秒、Home/End）跳转；没有活跃会话时隐藏卡片。Wi‑Fi / 蓝牙采用复合磁贴——左半区切真实 Radio 开关，右半区进入详情子页（当前 Wi‑Fi 连接 / 真实蓝牙设备电量，可返回、刷新或打开 Windows 设置）；进入子页时锁定主面板高度，列表区内部滚动，底部操作贴底。另有亮度/音量滑杆、飞行模式、节电模式与所有设置入口。
+- **快速设置**：顶部媒体卡接入 Windows GSMTC 真实媒体会话——显示来源应用、标题、艺术家/专辑、专辑封面与进度，多系统媒体会话时可切换目标会话，支持播放/暂停、上一首、下一首以及进度条点击/拖动/键盘（←/→ ±5 秒、Home/End）跳转；没有活跃会话时隐藏卡片。Wi‑Fi / 蓝牙采用复合磁贴——左半区切真实 Radio 开关，右半区进入详情子页（当前 Wi‑Fi 连接 / 真实蓝牙设备电量，可返回、刷新或打开 Windows 设置）；进入子页时锁定主面板高度，列表区内部滚动，底部操作贴底。另有亮度/音量滑杆、飞行模式、节电模式与所有设置入口。
 - **共享浮层**（`desktop-shell-menu`，可聚焦、失焦自动收起）：承载开始菜单、快速设置、日历通知、托盘面板、蓝牙设备、系统资源、天气面板；按面板锚点（开始菜单居中、天气左锚、其余右锚）动态定位。
 - **开始菜单**：620px 双栏拟态液态玻璃面板——搜索框（拼音首字母/英文/分类）、已固定 4 列网格（**来源为 Windows 任务栏固定应用**：读取 `%APPDATA%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\*.lnk`，数量与 Windows 固定项一致、不截断；未匹配 Task Dock 应用库的固定项以 `winpin:` 合成项保留并可直接搜索/启动，系统内置项显示中文名「文件资源管理器 / 任务管理器」，检索键含原文、紧凑英文名、首字母缩写与 `vscode` 等常见别名）、最近使用前 4、提示卡、搜索全宽结果（↑↓ / Enter / Esc）、底部账户区（Windows 用户名 + 打开 `ms-settings:yourinfo`）与电源菜单（锁定 / 睡眠 / 关机 / 重启，真实系统调用）。**全量应用索引**：`desktop_shell_installed_apps` 复用 `navigation::app_discovery`（开始菜单快捷方式 / 注册表 / UWP / 常用路径，进程内 5 分钟缓存）为「全部应用」视图与搜索补充未入库应用（排除 `advanced` 卸载/安装例程等项），按显示名排序、按 exe 路径/显示名与固定项及应用库目标去重；`installed:` 条目点击后由后端按当前索引复核 app_key 再启动（Win32 走 exe + 参数，UWP 走 `explorer.exe shell:AppsFolder\<AUMID>`），真实图标经 `nav_app_icon(app_key)` 提取。每次打开菜单都会重新读取 Windows 固定项与已安装索引，常驻 Dock 每 4 秒同步固定项（后端按固定目录签名缓存，目录未变化不重复解析快捷方式）；Dock 固定磁贴取同一列表前 8 个；任务栏固定目录不可用时回退到应用库收藏（前 12）。
 - **接管与恢复**：隐藏主屏 `Shell_TrayWnd`；用隐藏 Win32 宿主窗口通过 `SPI_GETWORKAREA / SPI_SETWORKAREA` 把主屏工作区底部收缩 64 DIP 并每秒自愈（不用 AppBar：实测 `ABM_QUERYPOS` 始终避开原生任务栏）；四层恢复兜底（正常关闭/退出、`Ctrl+Win+T`、看护进程、crash marker 自愈）。
@@ -38,7 +38,7 @@ src-tauri/src/desktop_shell/
 ├─ running.rs    Toolhelp 进程快照 + 前台窗口进程，exe 词干匹配
 ├─ metrics.rs    电池 / 内存 / 固定磁盘 / 蓝牙设备电量（SetupAPI 设备属性）/ Wi‑Fi SSID / 输入法布局
 ├─ controls.rs   电源与系统动作、设置页 URI、WinMM 音量、Dxva2 亮度（不支持时返回 null）
-├─ media.rs      Windows GSMTC 媒体会话只读状态与播放控制（无会话返回 available=false）
+├─ media.rs      Windows GSMTC 媒体会话状态、专辑封面与播放控制（无会话返回 available=false）
 ├─ agenda.rs     当月到期任务（tasks.due_at）+ 未读通知（notification_history）
 ├─ weather.rs    Open-Meteo 天气（IP 粗定位，失败回退杭州，缓存 15 分钟）
 ├─ pinyin_keys.rs 拼音首字母与全拼
@@ -70,8 +70,8 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 | `desktop_shell_backdrop` | `kind`: dock/weather/tray（必须与调用窗口一致） | 三岛 |
 | `desktop_shell_metrics` | — | 四个壳层窗口（异步 `spawn_blocking`） |
 | `desktop_shell_set_volume` / `desktop_shell_set_brightness` | `percent` | 四个壳层窗口 |
-| `desktop_shell_media` | — | 四个壳层窗口（异步 `spawn_blocking`，GSMTC 当前会话） |
-| `desktop_shell_media_action` | `action`: play/pause/toggle/next/previous/seek；seek 需 `positionMs` | 四个壳层窗口（异步 `spawn_blocking`，动作后回读状态） |
+| `desktop_shell_media` | `sessionId?` | 四个壳层窗口（异步 `spawn_blocking`，GSMTC 会话状态、封面 data URL 与会话列表） |
+| `desktop_shell_media_action` | `action`: play/pause/toggle/next/previous/seek；seek 需 `positionMs`；`sessionId?` | 四个壳层窗口（异步 `spawn_blocking`，按目标会话执行并回读状态） |
 | `desktop_shell_system_action` | `lock/sleep/shutdown/restart/task_view/show_desktop/open_*_settings/open_all_settings` | 四个壳层窗口 |
 | `desktop_shell_weather` | `refresh?` | 四个壳层窗口 |
 | `desktop_shell_agenda` / `desktop_shell_clear_notifications` | `month?` / — | 四个壳层窗口 |
@@ -99,13 +99,13 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 - **日历 / 通知**：`tasks.due_at` 当月任务与 `notification_history` 未读通知；「全部清除」仅标记已读，不删除历史。
 - **天气**：Open-Meteo + ipapi.co 定位（超时 4s，缓存 15 分钟，离线回退占位）。
 - **快速设置详情**：Wi‑Fi 子页只显示当前真实连接（后端暂无可用网络枚举/连接控制），可用网络入口交由 Windows 设置；蓝牙子页复用 SetupAPI 电量设备列表，不伪造扫描/配对结果。
-- **媒体会话（GSMTC）**：`GlobalSystemMediaTransportControlsSessionManager` 优先取系统当前会话，没有时回退到正在播放/首个可用会话；标题、艺术家、专辑、播放状态、可用控制与时间轴全部来自系统回读。没有活跃会话或非 Windows 时返回 `available=false`，前端隐藏媒体卡；不伪造曲目与进度。进度条拖动期间仅本地预览，松手提交一次 `seek`；操作失败时回滚并显示错误。
+- **媒体会话（GSMTC）**：`GlobalSystemMediaTransportControlsSessionManager` 枚举系统媒体会话并按来源 AUMID 去重，优先当前会话、其次正在播放、再回退首个可用会话；指定 `sessionId` 时切到目标会话。标题、艺术家、专辑、播放状态、可用控制与时间轴全部来自系统回读；专辑封面从 `MediaProperties.Thumbnail()` 读取（限 2MB，按魔数识别 PNG/JPEG/GIF/WEBP 并编码为 data URL，按来源/标题/艺术家/专辑缓存单条避免 1 秒轮询重复读图）。没有活跃会话或非 Windows 时返回 `available=false`，前端隐藏媒体卡；不伪造曲目与进度。进度条拖动期间仅本地预览，松手提交一次 `seek`；操作失败时回滚并显示错误。
 
 ## 4. 测试与检查
 
 - Rust：`npm run cargo -- check --lib`（构建槽位可用时）；定向 `npm run cargo -- test desktop_shell`（若测试 exe 环境允许）。
 - 前端定向：`npx vitest run src/desktop-shell/shellModel.test.ts src/desktop-shell/shellDataModel.test.ts src/desktop-shell/shell-windows.test.tsx src/desktop-shell/panels.test.tsx src/components/settings/DesktopShellSection.test.tsx`。
-- 媒体模块：Rust `npm run cargo -- test --lib desktop_shell::media`（测试 exe 可编译，但本机启动报 `STATUS_ENTRYPOINT_NOT_FOUND`，记为 `ENVIRONMENT BLOCKED`，未执行）；前端 `panels.test.tsx` 覆盖暂停/切歌/键盘与指针跳转，浏览器 mock IPC 预览见 `.tmp/preview-shell-v2.mjs`。
+- 媒体模块：Rust `npm run cargo -- test --lib desktop_shell::media`（5 项纯函数单测通过；真机轨迹/封面读取需在 Windows 实机探针核对）；前端 `panels.test.tsx` 覆盖暂停/切歌/键盘与指针跳转、专辑封面渲染、会话切换与动作携带目标会话 id，浏览器 mock IPC 预览见 `.tmp/preview-shell-v2.mjs`。
 - 类型与守卫：`npm run typecheck`、`npm run size:guard`（报告模式，历史文件基线不阻断）、`npm run docs:check`。
 
 ## 5. 原生验收清单（Windows 11 真机）
@@ -124,5 +124,5 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 - 托盘面板入口目前列出 Task Dock 自有面板与系统状态入口，不含 Explorer 第三方托盘图标枚举（临时查看原生托盘走「原生任务栏预览」）。
 - 开始菜单全量索引复用 `app_discovery` 缓存（5 分钟 TTL），首次打开冷扫描可能需要数秒并显示「正在索引已安装应用…」；卸载/安装例程等 `advanced` 项默认不进入开始菜单；仅扫描当前用户与公共开始菜单、注册表和 UWP 可发现项，不索引文件/网页/命令搜索。
 - 浮层窗口标签仍为 `desktop-shell-menu`（历史兼容），实际语义已是共享浮层。
-- 媒体卡仅展示当前活跃会话的标题/艺术家/专辑/来源与进度，不读取专辑封面缩略图，也不提供多会话切换列表；来源应用名称由前端按 AUMID 常见映射生成（未知时回退可执行名）。媒体应用不支持的动作（如不可跳转、不可切歌）对应按钮禁用或进度条只读；真实 Windows GSMTC 与全量应用启动真机行为需按验收清单复核。
+- 媒体卡展示当前会话的标题/艺术家/专辑/封面/来源与进度，多会话时显示应用切换条；部分应用不提供封面缩略图时回退音符占位图。同一来源应用只保留一个会话（按 AUMID 去重），会话切换条最多列出 8 个会话；来源应用名称由前端按 AUMID 常见映射生成（未知时回退可执行名）。媒体应用不支持的动作（如不可跳转、不可切歌）对应按钮禁用或进度条只读；真实 Windows GSMTC 与全量应用启动真机行为需按验收清单复核。
 - 工作区占位与第三方任务栏工具可能相互覆盖：宿主窗口每秒校正并尊重保存原值；恢复时写回启用前工作区。仅替换主显示器。

@@ -19,6 +19,18 @@ vi.mock("../lib/bridge", async (importOriginal) => {
     desktopShellApps: vi.fn(async () => ({
       dock: [
         { target_id: "wechat", display_name: "微信", category: "即时通信", favorite: true, search_keys: ["微信", "wechat", "wx"], last_used_at: null, use_count: 2, running: true, is_foreground: true },
+        {
+          target_id: "running:C:\\Windows\\System32\\notepad.exe",
+          display_name: "记事本",
+          exe_path: "C:\\Windows\\System32\\notepad.exe",
+          category: "运行中",
+          favorite: false,
+          search_keys: ["记事本", "notepad"],
+          last_used_at: null,
+          use_count: 0,
+          running: true,
+          is_foreground: false,
+        },
       ],
       pinned: [
         { target_id: "wechat", display_name: "微信", category: "即时通信", favorite: true, search_keys: ["微信", "wechat", "wx"], last_used_at: null, use_count: 2, running: true, is_foreground: true },
@@ -176,6 +188,18 @@ describe("Dock", () => {
     expect(appButton.className).toContain("is-active");
     await user.click(screen.getByRole("button", { name: "任务视图" }));
     await waitFor(() => expect(actionMock).toHaveBeenCalledWith("task_view"));
+  });
+
+  it("追加未固定的运行中应用并与固定项去重，点击聚焦运行窗口", async () => {
+    const user = userEvent.setup();
+    render(<Dock />);
+    const notesButton = await screen.findByRole("button", { name: "记事本" });
+    expect(notesButton.className).toContain("is-running");
+    expect(screen.getAllByRole("button", { name: "微信" })).toHaveLength(1);
+    await user.click(notesButton);
+    await waitFor(() =>
+      expect(launchMock).toHaveBeenCalledWith("running:C:\\Windows\\System32\\notepad.exe"),
+    );
   });
 });
 

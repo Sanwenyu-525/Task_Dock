@@ -26,6 +26,7 @@ const KEY_STEP_MS = 5000;
 
 export default function MediaCard() {
   const [media, setMedia] = useState<MediaSessionState | null>(null);
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [baseAt, setBaseAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   const [dragMs, setDragMs] = useState<number | null>(null);
@@ -38,6 +39,7 @@ export default function MediaCard() {
   const applyServer = (next: MediaSessionState | null | undefined) => {
     if (!next || !next.available) {
       setMedia(null);
+      setSelectedSessionId(null);
       return;
     }
     const stamp = Date.now();
@@ -46,17 +48,20 @@ export default function MediaCard() {
     setNow(stamp);
   };
 
-  // 轮询真实媒体会话（窗口不可见时跳过）。
+  // 轮询真实媒体会话（窗口不可见时跳过）；切换会话时立即按新会话重新读取。
   useEffect(() => {
     let alive = true;
     const load = () => {
-      void desktopShellMedia()
+      void desktopShellMedia(selectedSessionId ?? undefined)
         .then((next) => {
           if (alive) applyServer(next);
         })
         .catch(() => {
           // 后端不可用 / 无命令时不显示媒体卡，也不污染面板错误区。
-          if (alive) setMedia(null);
+          if (alive) {
+            setMedia(null);
+            setSelectedSessionId(null);
+          }
         });
     };
     load();
@@ -67,7 +72,17 @@ export default function MediaCard() {
       alive = false;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [selectedSessionId]);
+
+  // 用户选中的会话已消失时回退到系统自动会话。
+  useEffect(() => {
+    if (!media || !selectedSessionId) return;
+    const list = media.sessions ?? [];
+    if (list.length === 0) return;
+    if (!list.some((session) => session.id === selectedSessionId)) {
+      setSelectedSessionId(null);
+    }
+  }, [media, selectedSessionId]);
 
   // 播放中每 250ms 推进一次本地插值，避免进度条整秒跳动。
   useEffect(() => {
@@ -100,6 +115,8 @@ export default function MediaCard() {
   const durLabel = durationMs > 0 ? formatMediaTime(durationMs) : "--:--";
   const toggleAction: DesktopShellMediaAction = playing ? "pause" : "play";
   const canToggle = playing ? media.can_pause : media.can_play;
+  const sessions = media.sessions ?? [];
+  const activeSessionId = media.session_id || media.source;
 
   const runAction = (action: DesktopShellMediaAction, positionMs?: number) => {
     if (!media || busyRef.current) return;
@@ -113,7 +130,10 @@ export default function MediaCard() {
       setBaseAt(stamp);
       setNow(stamp);
     }
-    void desktopShellMediaAction(action, positionMs)
+    const request = selectedSessionId
+      ? desktopShellMediaAction(action, positionMs, selectedSessionId)
+      : desktopShellMediaAction(action, positionMs);
+    void request
       .then((next) => applyServer(next))
       .catch((cause) => {
         setError(String(cause));
@@ -209,8 +229,12 @@ export default function MediaCard() {
   return (
     <div className={`ds-qs-media${playing ? " is-playing" : ""}`} aria-label="媒体播放">
       <div className="ds-qm-row">
-        <span className="ds-qm-art" aria-hidden="true">
-          <ShellIcon name="music" size={19} />
+        <span className={`ds-qm-art${media.art_url ? " has-art" : ""}`} aria-hidden="true">
+          {media.art_url ? (
+            <img src={media.art_url} alt="" draggable={false} />
+          ) : (
+            <ShellIcon name="music" size={19} />
+          )}
         </span>
         <span className="ds-qm-info">
           <span className="ds-qm-src" title={media.source || undefined}>
@@ -251,6 +275,33 @@ export default function MediaCard() {
           </button>
         </span>
       </div>
+      {sessions.length > 1 ? (
+        <div className="ds-qm-sessions" role="tablist" aria-label="媒体会话">
+          {sessions.map((session) => {
+            const active = session.id === activeSessionId;
+            return (
+              <button
+                key={session.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`ds-qm-session${active ? " is-active" : ""}`}
+                title={session.title || session.source}
+                onClick={() => {
+                  if (active) return;
+                  setError(null);
+                  setSelectedSessionId(session.id);
+                }}
+              >
+                <span>{mediaSourceLabel(session.source)}</span>
+                {session.status === "playing" ? (
+                  <i className="ds-qm-session-dot" aria-hidden="true" />
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       <div className="ds-qm-progress">
         <span>{curLabel}</span>
         <div

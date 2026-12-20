@@ -29,6 +29,7 @@ pub mod preview;
 pub mod probe;
 pub mod radios;
 pub mod running;
+pub mod running_apps;
 mod snapshot;
 pub mod taskbar_pins;
 pub mod tray_items;
@@ -53,7 +54,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::db::{Db, Settings};
 use crate::error::{AppError, AppResult};
 use crate::navigation::router::{self, NavigateOptions};
-use crate::navigation::{NavigationResult, ACTION_OPEN_APP};
+use crate::navigation::{NavigationResult, ACTION_FOCUS_WINDOW, ACTION_OPEN_APP};
 
 use geometry::RectPx;
 use hook::{HookAction, KeyHook};
@@ -478,6 +479,24 @@ pub async fn launch_target(
                 },
                 Err(reason) => {
                     NavigationResult::failure(&target_for_task, ACTION_OPEN_APP, reason)
+                }
+            };
+        }
+        // 任务栏运行中应用条目：`running:` 前缀只聚焦当前仍存在的窗口（或 UWP 宿主句柄），
+        // 不启动新进程、不执行前端传入参数。
+        if target_for_task.starts_with(running_apps::RUNNING_TARGET_PREFIX) {
+            return match running_apps::focus_app(&target_for_task) {
+                Ok(()) => NavigationResult {
+                    success: true,
+                    requested_action: ACTION_FOCUS_WINDOW.to_string(),
+                    actual_action: Some(ACTION_FOCUS_WINDOW.to_string()),
+                    fallback_used: false,
+                    target_id: target_for_task,
+                    reason: None,
+                    verification_level: "window-confirmed".into(),
+                },
+                Err(reason) => {
+                    NavigationResult::failure(&target_for_task, ACTION_FOCUS_WINDOW, reason)
                 }
             };
         }

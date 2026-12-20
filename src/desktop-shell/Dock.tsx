@@ -13,7 +13,6 @@ import {
 import { useLocale } from "../hooks/useLocale";
 import ShellAppIcon from "./ShellAppIcon";
 import ShellIcon from "./shellIcons";
-import { pickDockItems } from "./shellModel";
 import { useShellData } from "./useShellData";
 import { useShellBackdrop } from "./useShellMetrics";
 import { useDockWave } from "./useDockWave";
@@ -57,12 +56,12 @@ export default function Dock() {
     };
   }, [refresh]);
 
-  // 常驻 Dock 定时刷新：Windows 任务栏固定项增删后无需打开菜单也能自动同步。
-  // Rust 端按固定目录签名缓存，目录未变化时不会重复解析快捷方式。
+  // 常驻 Dock 定时刷新：固定项增删与已运行应用窗口变化后无需打开菜单也能同步。
+  // Rust 端固定目录按签名缓存；运行中窗口枚举轻量（可见顶层窗口）。
   useEffect(() => {
     const timer = window.setInterval(() => {
       void refresh();
-    }, 4000);
+    }, 2000);
     return () => window.clearInterval(timer);
   }, [refresh]);
 
@@ -122,7 +121,8 @@ export default function Dock() {
     }
   }, []);
 
-  const dockApps = data ? pickDockItems(data.dock) : [];
+  // 后端 `dock` 已合并固定项前 8 个与未固定的运行中应用。
+  const dockApps = data?.dock ?? [];
   useDockWave(appsRef, dockApps.length);
 
   return (

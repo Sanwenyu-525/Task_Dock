@@ -22,16 +22,22 @@ function pump(): void {
 function loadAppIcon(targetId: string, exePath?: string, appKey?: string): Promise<AppIconData | null> {
   const cached = cache.get(targetId);
   if (cached !== undefined) return Promise.resolve(cached);
+  if (targetId.startsWith("running:hwnd:")) {
+    cache.set(targetId, null);
+    return Promise.resolve(null);
+  }
   const existing = inflight.get(targetId);
   if (existing) return existing;
   const identity = targetId.startsWith("winpin:")
     ? { exePath: (exePath ?? "").trim() }
-    : targetId.startsWith("installed:")
-      ? {
-          appKey: (appKey ?? "").trim() || undefined,
-          exePath: (exePath ?? "").trim() || undefined,
-        }
-      : { targetId };
+    : targetId.startsWith("running:")
+      ? { exePath: (exePath ?? "").trim() }
+      : targetId.startsWith("installed:")
+        ? {
+            appKey: (appKey ?? "").trim() || undefined,
+            exePath: (exePath ?? "").trim() || undefined,
+          }
+        : { targetId };
   const task = new Promise<AppIconData | null>((resolve) => {
     queue.push(() => {
       active += 1;

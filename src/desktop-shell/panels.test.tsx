@@ -104,9 +104,11 @@ vi.mock("../lib/bridge", async (importOriginal) => {
     desktopShellSetBrightness: vi.fn(async () => undefined),
     desktopShellMedia: vi.fn(async () => ({
       available: true,
+      session_id: "cloudmusic.exe",
       title: "拟态液态玻璃",
       artist: "Glasswave",
       album: "Liquid Dreams",
+      art_url: null,
       source: "cloudmusic.exe",
       status: "playing",
       can_play: true,
@@ -116,14 +118,20 @@ vi.mock("../lib/bridge", async (importOriginal) => {
       can_seek: true,
       position_ms: 48000,
       duration_ms: 214000,
+      sessions: [
+        { id: "cloudmusic.exe", source: "cloudmusic.exe", title: "拟态液态玻璃", artist: "Glasswave", status: "playing" },
+        { id: "Spotify.exe", source: "Spotify.exe", title: "Midnight Drive", artist: "Nova", status: "paused" },
+      ],
       message: null,
     })),
-    desktopShellMediaAction: vi.fn(async (action: string, positionMs?: number) => ({
+    desktopShellMediaAction: vi.fn(async (action: string, positionMs?: number, sessionId?: string) => ({
       available: true,
+      session_id: sessionId ?? "cloudmusic.exe",
       title: "拟态液态玻璃",
       artist: "Glasswave",
       album: "Liquid Dreams",
-      source: "cloudmusic.exe",
+      art_url: null,
+      source: sessionId ?? "cloudmusic.exe",
       status: action === "pause" ? "paused" : "playing",
       can_play: true,
       can_pause: true,
@@ -132,6 +140,10 @@ vi.mock("../lib/bridge", async (importOriginal) => {
       can_seek: true,
       position_ms: positionMs ?? 48000,
       duration_ms: 214000,
+      sessions: [
+        { id: "cloudmusic.exe", source: "cloudmusic.exe", title: "拟态液态玻璃", artist: "Glasswave", status: "playing" },
+        { id: "Spotify.exe", source: "Spotify.exe", title: "Midnight Drive", artist: "Nova", status: "paused" },
+      ],
       message: null,
     })),
     desktopShellSystemAction: vi.fn(async () => undefined),
@@ -148,6 +160,7 @@ import SysmonPanel from "./panels/SysmonPanel";
 import WeatherPanel from "./panels/WeatherPanel";
 import {
   desktopShellClearNotifications,
+  desktopShellMedia,
   desktopShellMediaAction,
   desktopShellSetRadio,
   desktopShellSetNativePreview,
@@ -157,6 +170,7 @@ import {
 } from "../lib/bridge";
 
 const actionMock = vi.mocked(desktopShellSystemAction);
+const mediaMock = vi.mocked(desktopShellMedia);
 const mediaActionMock = vi.mocked(desktopShellMediaAction);
 const clearMock = vi.mocked(desktopShellClearNotifications);
 const radioMock = vi.mocked(desktopShellSetRadio);
@@ -166,6 +180,7 @@ const previewMock = vi.mocked(desktopShellSetNativePreview);
 
 beforeEach(() => {
   actionMock.mockClear();
+  mediaMock.mockClear();
   mediaActionMock.mockClear();
   clearMock.mockClear();
   radioMock.mockClear();
@@ -208,7 +223,7 @@ describe("QuickPanel", () => {
     const user = userEvent.setup();
     render(<QuickPanel />);
     expect(await screen.findByText("拟态液态玻璃")).toBeTruthy();
-    expect(screen.getByText("网易云音乐")).toBeTruthy();
+    expect(screen.getAllByText("网易云音乐").length).toBeGreaterThan(0);
     expect(screen.getByText("Glasswave · Liquid Dreams")).toBeTruthy();
     expect(screen.getAllByText("3:34").length).toBeGreaterThan(0);
 
@@ -235,6 +250,69 @@ describe("QuickPanel", () => {
     fireEvent.pointerDown(slider, { button: 0, clientX: 100, pointerId: 1 });
     fireEvent.pointerUp(slider, { button: 0, clientX: 100, pointerId: 1 });
     await waitFor(() => expect(mediaActionMock).toHaveBeenLastCalledWith("seek", 107000));
+  });
+
+  it("媒体卡显示专辑封面，切换会话后按目标会话读取并发送操作", async () => {
+    const user = userEvent.setup();
+    const base = {
+      available: true,
+      title: "拟态液态玻璃",
+      artist: "Glasswave",
+      album: "Liquid Dreams",
+      status: "playing" as const,
+      can_play: true,
+      can_pause: true,
+      can_next: true,
+      can_prev: true,
+      can_seek: true,
+      duration_ms: 214000,
+      message: null,
+    };
+    mediaMock
+      .mockResolvedValueOnce({
+        ...base,
+        session_id: "cloudmusic.exe",
+        source: "cloudmusic.exe",
+        art_url: "data:image/png;base64,AAAA",
+        position_ms: 12000,
+        sessions: [
+          { id: "cloudmusic.exe", source: "cloudmusic.exe", title: "拟态液态玻璃", artist: "Glasswave", status: "playing" },
+          { id: "Spotify.exe", source: "Spotify.exe", title: "Midnight Drive", artist: "Nova", status: "paused" },
+        ],
+      })
+      .mockResolvedValueOnce({
+        ...base,
+        session_id: "Spotify.exe",
+        source: "Spotify.exe",
+        title: "Midnight Drive",
+        artist: "Nova",
+        album: "Neon Roads",
+        art_url: "data:image/jpeg;base64,BBBB",
+        position_ms: 30000,
+        status: "paused",
+        sessions: [
+          { id: "cloudmusic.exe", source: "cloudmusic.exe", title: "拟态液态玻璃", artist: "Glasswave", status: "playing" },
+          { id: "Spotify.exe", source: "Spotify.exe", title: "Midnight Drive", artist: "Nova", status: "paused" },
+        ],
+      });
+
+    const { container } = render(<QuickPanel />);
+    expect(await screen.findByText("拟态液态玻璃")).toBeTruthy();
+    const art = container.querySelector(".ds-qm-art img");
+    expect(art?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
+    expect(screen.getByRole("tablist", { name: "媒体会话" })).toBeTruthy();
+
+    await user.click(screen.getByRole("tab", { name: /Spotify/ }));
+    await waitFor(() => expect(mediaMock).toHaveBeenCalledWith("Spotify.exe"));
+    expect(await screen.findByText("Midnight Drive")).toBeTruthy();
+    expect(container.querySelector(".ds-qm-art img")?.getAttribute("src")).toBe(
+      "data:image/jpeg;base64,BBBB",
+    );
+
+    await user.click(screen.getByRole("button", { name: "播放" }));
+    await waitFor(() =>
+      expect(mediaActionMock).toHaveBeenCalledWith("play", undefined, "Spotify.exe"),
+    );
   });
 });
 

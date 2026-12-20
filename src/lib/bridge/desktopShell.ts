@@ -157,12 +157,26 @@ export interface DesktopShellMetrics {
   radios: RadiosState;
 }
 
+/** 系统媒体会话摘要（快速设置媒体卡切换用）。 */
+export interface MediaSessionSummary {
+  /** 来源应用 AUMID（同一应用一个会话）。 */
+  id: string;
+  source: string;
+  title: string;
+  artist: string;
+  status: string;
+}
+
 /** 与 Rust `desktop_shell::media::MediaState` 对齐（Windows GSMTC 媒体会话）。 */
 export interface MediaSessionState {
   available: boolean;
+  /** 当前返回状态对应的会话 id（来源 AUMID）。 */
+  session_id?: string;
   title: string;
   artist: string;
   album: string;
+  /** 当前曲目专辑封面 data URL；无封面为 null/undefined。 */
+  art_url?: string | null;
   /** 来源应用 AUMID，由前端映射为友好名称。 */
   source: string;
   status: "playing" | "paused" | "stopped" | "changing" | "opened" | "closed" | "unknown";
@@ -173,6 +187,8 @@ export interface MediaSessionState {
   can_seek: boolean;
   position_ms: number;
   duration_ms: number;
+  /** 可切换的系统媒体会话列表。 */
+  sessions?: MediaSessionSummary[];
   message: string | null;
 }
 
@@ -333,12 +349,20 @@ export const desktopShellBackdrop = (kind: BackdropKind = "dock") =>
 export const desktopShellMetrics = () => invoke<DesktopShellMetrics>("desktop_shell_metrics");
 
 /** v7：读取系统当前媒体会话（GSMTC）。 */
-export const desktopShellMedia = () => invoke<MediaSessionState>("desktop_shell_media");
+export const desktopShellMedia = (sessionId?: string | null) =>
+  invoke<MediaSessionState>("desktop_shell_media", {
+    sessionId: sessionId ?? null,
+  });
 
-export const desktopShellMediaAction = (action: DesktopShellMediaAction, positionMs?: number) =>
+export const desktopShellMediaAction = (
+  action: DesktopShellMediaAction,
+  positionMs?: number,
+  sessionId?: string | null,
+) =>
   invoke<MediaSessionState>("desktop_shell_media_action", {
     action,
     positionMs: positionMs == null ? null : Math.round(positionMs),
+    sessionId: sessionId ?? null,
   });
 
 export const desktopShellSetVolume = (percent: number) =>
