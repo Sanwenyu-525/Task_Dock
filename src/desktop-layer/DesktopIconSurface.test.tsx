@@ -2,7 +2,7 @@
 //! P2 桌面层图标视图：四分区、真实图标占位、双击打开、右键基础菜单、双击空白隐身。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const setHidden = vi.fn();
 const shellPrepare = vi.fn();
@@ -10,8 +10,6 @@ const shellInvoke = vi.fn();
 const shellDismiss = vi.fn();
 const promptOpen = vi.fn();
 const clipboardWrite = vi.fn();
-const clipboardImageInfo = vi.fn();
-const clipboardPasteImage = vi.fn();
 const zoneReplace = vi.fn();
 const orderReplace = vi.fn();
 let promptResultListener: ((result: { request_id: string; path: string; target: string }) => void) | null = null;
@@ -26,8 +24,6 @@ vi.mock("../lib/bridge/desktopLayer", async (importOriginal) => {
     desktopLayerShellMenuDismiss: (session: string) => shellDismiss(session),
     desktopLayerPromptOpen: (path: string) => promptOpen(path),
     desktopLayerClipboardWrite: (paths: string[], cut: boolean) => clipboardWrite(paths, cut),
-    desktopLayerClipboardImageInfo: () => clipboardImageInfo(),
-    desktopLayerClipboardPasteImage: () => clipboardPasteImage(),
     desktopLayerZoneOverridesReplace: (overrides: Record<string, string>) =>
       zoneReplace(overrides),
     desktopLayerItemOrderReplace: (order: string[]) => orderReplace(order),
@@ -188,10 +184,6 @@ beforeEach(() => {
   promptOpen.mockResolvedValue({ request_id: "req-1", name: "readme.md", is_dir: false });
   clipboardWrite.mockReset();
   clipboardWrite.mockResolvedValue({ status: "written", copied: 1, requested: 1 });
-  clipboardImageInfo.mockReset();
-  clipboardImageInfo.mockResolvedValue(null);
-  clipboardPasteImage.mockReset();
-  clipboardPasteImage.mockResolvedValue({ status: "notImage" });
   zoneReplace.mockReset();
   zoneReplace.mockResolvedValue(FILES);
   orderReplace.mockReset();
@@ -721,192 +713,5 @@ describe("DesktopIconSurface", () => {
     const tidy = screen.getByTestId("desktop-layer-tidy-btn");
     expect((tidy as HTMLButtonElement).disabled).toBe(true);
     expect(tidy.textContent).toContain("桌面已整理");
-  });
-
-  it("键盘 Ctrl+C / Ctrl+X 操作选中项，空选区与编辑态不拦截", async () => {
-    exportPathsToSystemClipboard.mockResolvedValue({ status: "written", copied: 2, requested: 2 });
-    clipboardWrite.mockResolvedValue({ status: "written", copied: 2, requested: 2 });
-    render(
-      <>
-        <DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />
-        <input data-testid="shortcut-input" />
-      </>,
-    );
-    const items = screen.getAllByTestId("desktop-layer-desktop-item");
-    const folder = items.find((el) => el.textContent?.includes("Task_Dock"))!;
-    const readme = items.find((el) => el.textContent?.includes("readme.md"))!;
-    fireEvent.click(folder);
-    fireEvent.click(readme, { ctrlKey: true });
-
-    fireEvent.keyDown(window, { key: "c", ctrlKey: true });
-    await waitFor(() =>
-      expect(exportPathsToSystemClipboard).toHaveBeenCalledWith([
-        "C:\\Users\\demo\\Desktop\\Task_Dock",
-        "C:\\Users\\demo\\Desktop\\readme.md",
-      ]),
-    );
-    expect(await screen.findByTestId("desktop-layer-toast")).toHaveProperty(
-      "textContent",
-      expect.stringContaining("已复制 2 项"),
-    );
-
-    fireEvent.keyDown(window, { key: "X", ctrlKey: true });
-    await waitFor(() =>
-      expect(clipboardWrite).toHaveBeenCalledWith(
-        ["C:\\Users\\demo\\Desktop\\Task_Dock", "C:\\Users\\demo\\Desktop\\readme.md"],
-        true,
-      ),
-    );
-    expect(await screen.findByTestId("desktop-layer-toast")).toHaveProperty(
-      "textContent",
-      expect.stringContaining("已剪切 2 项"),
-    );
-
-    exportPathsToSystemClipboard.mockClear();
-    clipboardWrite.mockClear();
-    fireEvent.keyDown(screen.getByTestId("shortcut-input"), { key: "c", ctrlKey: true });
-    fireEvent.keyDown(screen.getByTestId("shortcut-input"), { key: "x", ctrlKey: true });
-    expect(exportPathsToSystemClipboard).not.toHaveBeenCalled();
-    expect(clipboardWrite).not.toHaveBeenCalled();
-
-    cleanup();
-    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
-    fireEvent.keyDown(window, { key: "c", ctrlKey: true });
-    fireEvent.keyDown(window, { key: "x", ctrlKey: true });
-    expect(exportPathsToSystemClipboard).not.toHaveBeenCalled();
-    expect(clipboardWrite).not.toHaveBeenCalled();
-  });
-
-  it("键盘 Ctrl+V 优先粘贴文件剪贴板，不调用图片粘贴", async () => {
-    const onRefresh = vi.fn();
-    clipboardReadFilesForPaste.mockResolvedValue({
-      sequence: 1,
-      files: ["C:\\Users\\demo\\Downloads\\a.txt"],
-      effect: "copy",
-    });
-    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={onRefresh} />);
-    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
-    await waitFor(() =>
-      expect(fsCopyJobStart).toHaveBeenCalledWith(
-        ["C:\\Users\\demo\\Downloads\\a.txt"],
-        "C:\\Users\\demo\\Desktop",
-        "rename",
-      ),
-    );
-    expect(clipboardPasteImage).not.toHaveBeenCalled();
-    expect(await screen.findByTestId("desktop-layer-toast")).toHaveProperty(
-      "textContent",
-      expect.stringContaining("已粘贴 1 项到桌面"),
-    );
-    expect(onRefresh).toHaveBeenCalled();
-
-    cleanup();
-    fsMoveJobStart.mockClear();
-    clipboardReadFilesForPaste.mockResolvedValue({
-      sequence: 2,
-      files: ["C:\\Users\\demo\\Downloads\\b.txt"],
-      effect: "cut",
-    });
-    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
-    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
-    await waitFor(() =>
-      expect(fsMoveJobStart).toHaveBeenCalledWith(
-        ["C:\\Users\\demo\\Downloads\\b.txt"],
-        "C:\\Users\\demo\\Desktop",
-        "rename",
-      ),
-    );
-    expect(clipboardPasteImage).not.toHaveBeenCalled();
-  });
-
-  it("键盘 Ctrl+V 无文件时粘贴图片，成功刷新并提示，空/占用有明确提示", async () => {
-    const onRefresh = vi.fn();
-    clipboardPasteImage.mockResolvedValueOnce({
-      status: "saved",
-      path: "C:\\Users\\demo\\Desktop\\截图 2026-12-20 164501.png",
-      name: "截图 2026-12-20 164501.png",
-      width: 800,
-      height: 600,
-    });
-    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={onRefresh} />);
-    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
-    await waitFor(() => expect(clipboardPasteImage).toHaveBeenCalledTimes(1));
-    expect(onRefresh).toHaveBeenCalled();
-    expect(await screen.findByTestId("desktop-layer-toast")).toHaveProperty(
-      "textContent",
-      expect.stringContaining("已粘贴图片：截图 2026-12-20 164501.png"),
-    );
-
-    clipboardPasteImage.mockResolvedValueOnce({ status: "notImage" });
-    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
-    await waitFor(() =>
-      expect(screen.getByTestId("desktop-layer-toast").textContent).toContain("没有可粘贴"),
-    );
-    await waitFor(() => expect(clipboardPasteImage).toHaveBeenCalledTimes(2));
-
-    clipboardPasteImage.mockResolvedValueOnce({ status: "busy" });
-    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
-    await waitFor(() =>
-      expect(screen.getByTestId("desktop-layer-toast").textContent).toContain("剪贴板正忙"),
-    );
-  });
-
-  it("粘贴进行中再次按下 Ctrl+V 不会重复触发", async () => {
-    let resolveClipboard: ((value: null) => void) | null = null;
-    clipboardReadFilesForPaste.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveClipboard = resolve;
-      }),
-    );
-    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
-    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
-    await waitFor(() => expect(clipboardReadFilesForPaste).toHaveBeenCalledTimes(1));
-    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
-    expect(clipboardReadFilesForPaste).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      resolveClipboard?.(null);
-      await Promise.resolve();
-    });
-    await waitFor(() => expect(clipboardPasteImage).toHaveBeenCalledTimes(1));
-  });
-
-  it("空白右键在剪贴板为图片时显示粘贴图片，点击保存并刷新；文件优先时不探测图片", async () => {
-    const onRefresh = vi.fn();
-    clipboardImageInfo.mockResolvedValue({ width: 800, height: 600 });
-    clipboardPasteImage.mockResolvedValueOnce({
-      status: "saved",
-      path: "C:\\Users\\demo\\Desktop\\截图 x.png",
-      name: "截图 x.png",
-      width: 800,
-      height: 600,
-    });
-    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={onRefresh} />);
-    const surface = screen.getByTestId("desktop-layer-icons");
-    fireEvent.contextMenu(surface, { clientX: 80, clientY: 90 });
-    const pasteImage = await screen.findByTestId("desktop-layer-paste-image");
-    expect(screen.queryByTestId("desktop-layer-paste")).toBeNull();
-    fireEvent.click(pasteImage);
-    await waitFor(() => expect(clipboardPasteImage).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(onRefresh).toHaveBeenCalled());
-    expect(await screen.findByTestId("desktop-layer-toast")).toHaveProperty(
-      "textContent",
-      expect.stringContaining("已粘贴图片：截图 x.png"),
-    );
-
-    cleanup();
-    clipboardImageInfo.mockClear();
-    clipboardPasteImage.mockClear();
-    clipboardReadFilesForPaste.mockResolvedValue({
-      sequence: 3,
-      files: ["C:\\Users\\demo\\Downloads\\a.txt"],
-      effect: "copy",
-    });
-    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
-    const nextSurface = screen.getByTestId("desktop-layer-icons");
-    fireEvent.contextMenu(nextSurface, { clientX: 80, clientY: 90 });
-    await screen.findByTestId("desktop-layer-paste");
-    expect(screen.queryByTestId("desktop-layer-paste-image")).toBeNull();
-    expect(clipboardImageInfo).not.toHaveBeenCalled();
   });
 });

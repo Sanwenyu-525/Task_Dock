@@ -32,7 +32,6 @@ import DesktopIconMenus from "./DesktopIconMenus";
 import DesktopIconZones from "./DesktopIconZones";
 import { useIconFileActions } from "./useIconFileActions";
 import { useIconDrag } from "./useIconDrag";
-import { useIconKeyboard } from "./useIconKeyboard";
 import { useIconMenus } from "./useIconMenus";
 import { useIconOverlays } from "./useIconOverlays";
 import {
@@ -79,8 +78,6 @@ export default function DesktopIconSurface({
     copyOrCut,
     confirmDelete,
     pasteFiles,
-    pasteImageFromClipboard,
-    pasteShortcut,
     createFromNewMenu,
     movePathsToZone,
     reorderItems,
@@ -136,30 +133,6 @@ export default function DesktopIconSurface({
     },
     onDragOut: (paths) => {
       void dragOutPaths(paths);
-    },
-  });
-
-  useIconKeyboard({
-    enabled: !busy && !deleteConfirm && !tidyPreview,
-    getSelectedPaths: () =>
-      orderedItems.filter((item) => selected.has(item.id)).map((item) => item.path),
-    onCopy: (paths) => {
-      closeAllMenus();
-      void runFileAction(
-        () => copyOrCut(paths, false),
-        t("settings.desktopLayer.iconsFileOpError"),
-      );
-    },
-    onCut: (paths) => {
-      closeAllMenus();
-      void runFileAction(
-        () => copyOrCut(paths, true),
-        t("settings.desktopLayer.iconsFileOpError"),
-      );
-    },
-    onPaste: () => {
-      closeAllMenus();
-      void pasteShortcut();
     },
   });
 
@@ -331,7 +304,6 @@ export default function DesktopIconSurface({
         onActivateShell={(entry) => void activateShellItem(entry)}
         onRefresh={() => void runMenuAction(async () => onRefresh())}
         onPaste={(clipboard) => void runMenuAction(() => pasteFiles(clipboard))}
-        onPasteImage={() => void runMenuAction(() => pasteImageFromClipboard())}
         onNewItem={handleNewItem}
       />
 

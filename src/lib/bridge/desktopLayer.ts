@@ -233,23 +233,6 @@ export type DesktopClipboardWriteResult =
 export const desktopLayerClipboardWrite = (paths: string[], cut: boolean) =>
   invoke<DesktopClipboardWriteResult>("desktop_layer_clipboard_write", { paths, cut });
 
-export interface DesktopClipboardImageInfo {
-  width: number;
-  height: number;
-}
-
-export type DesktopClipboardImagePaste =
-  | { status: "saved"; path: string; name: string; width: number; height: number }
-  | { status: "notImage" | "empty" | "busy" };
-
-/** 只读探测剪贴板是否有图片；文件剪贴板、空或占用返回 null。 */
-export const desktopLayerClipboardImageInfo = () =>
-  invoke<DesktopClipboardImageInfo | null>("desktop_layer_clipboard_image_info");
-
-/** 把剪贴板图片保存为桌面上的新 PNG（不覆盖已有文件）。 */
-export const desktopLayerClipboardPasteImage = () =>
-  invoke<DesktopClipboardImagePaste>("desktop_layer_clipboard_paste_image");
-
 export interface CabinMetrics {
   cpu_percent: number | null;
   memory_percent: number;
