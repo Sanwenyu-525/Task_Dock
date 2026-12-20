@@ -2813,6 +2813,8 @@ pub fn run() {
             commands::desktop_shell::desktop_shell_search_history,
             commands::desktop_shell::desktop_shell_record_search,
             commands::desktop_shell::desktop_shell_clear_search_history,
+            commands::desktop_shell::desktop_shell_audio_sessions,
+            commands::desktop_shell::desktop_shell_set_audio_session_volume,
             // 组件库（v117）：本地项目组件源 + 只读扫描 + 索引查询
             component_library::component_library_source_list,
             component_library::component_library_source_add,

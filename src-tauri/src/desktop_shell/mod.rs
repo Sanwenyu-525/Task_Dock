@@ -11,6 +11,7 @@
 
 pub mod agenda;
 pub mod apps;
+pub mod audio_mixer;
 pub mod backdrop;
 pub mod controls;
 pub mod geolocation;

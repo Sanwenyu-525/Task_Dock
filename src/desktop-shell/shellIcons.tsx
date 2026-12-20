@@ -13,6 +13,7 @@ export type ShellIconName =
   | "wifi"
   | "wifiOff"
   | "volume"
+  | "mixer"
   | "battery"
   | "bluetooth"
   | "plane"
@@ -72,6 +73,8 @@ function body(name: ShellIconName): string {
       return `<path d="M3.5 9.5a13 13 0 0 1 5.2-2.9M11.8 6.2a13 13 0 0 1 8.7 3.3"/><path d="M6.5 13a8.5 8.5 0 0 1 3.8-2.2M14 11.2a8.5 8.5 0 0 1 3.5 1.8"/><path d="M9.5 16.4a4 4 0 0 1 5 0"/><path d="m4 4 16 16"/>`;
     case "volume":
       return `<path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6"/><path d="M18 6.5a8 8 0 0 1 0 11"/>`;
+    case "mixer":
+      return `<path d="M6 4v6M12 4v10M18 4v4M6 14v6M12 18v2M18 12v8"/><circle cx="6" cy="12" r="1.8"/><circle cx="12" cy="16" r="1.8"/><circle cx="18" cy="10" r="1.8"/>`;
     case "battery":
       return `<rect x="2.5" y="8" width="18" height="8" rx="2.2"/><path d="M23 11v2"/><rect x="4.5" y="10" width="11.5" height="4" rx="1" fill="currentColor" stroke="none"/>`;
     case "bluetooth":

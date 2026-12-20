@@ -16,6 +16,7 @@ import { batteryPercentLabel, formatRemainingMinutes } from "../shellDataModel";
 import { BluetoothSubView } from "./QuickSubViews";
 import WifiSubView from "./WifiSubView";
 import MediaCard from "./MediaCard";
+import VolumeMixer from "./VolumeMixer";
 
 type QuickSubKind = "wifi" | "bt";
 
@@ -302,6 +303,8 @@ export default function QuickPanel() {
             />
             <span>{shownVolume != null ? `${shownVolume}%` : "--"}</span>
           </label>
+
+          <VolumeMixer />
 
           <div className="ds-qs-footer">
             <span className="ds-qs-batt">

@@ -493,3 +493,29 @@ export const onDesktopShellPanel = (
 
 export const onDesktopShellAppsChanged = (cb: () => void): Promise<UnlistenFn> =>
   listen("desktop-shell://apps-changed", () => cb());
+
+/** 与 Rust `desktop_shell::audio_mixer::AudioMixerSession` 对齐（按应用合并后的音频会话）。 */
+export interface DesktopShellAudioMixerSession {
+  id: string;
+  name: string;
+  process: string | null;
+  volume: number;
+  session_count: number;
+}
+
+/** 与 Rust `desktop_shell::audio_mixer::AudioMixerState` 对齐（默认输出设备上的应用音量）。 */
+export interface DesktopShellAudioMixerState {
+  available: boolean;
+  sessions: DesktopShellAudioMixerSession[];
+  message: string | null;
+}
+
+export const desktopShellAudioSessions = () =>
+  invoke<DesktopShellAudioMixerState>("desktop_shell_audio_sessions");
+
+/** 调整指定应用分组的音量（0-100）；`sessionId` 必须来自 `desktopShellAudioSessions`。 */
+export const desktopShellSetAudioSessionVolume = (sessionId: string, percent: number) =>
+  invoke<DesktopShellAudioMixerState>("desktop_shell_set_audio_session_volume", {
+    sessionId,
+    percent: Math.round(percent),
+  });

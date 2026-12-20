@@ -11,6 +11,7 @@
 > 快速设置 Wi‑Fi 网络列表（2026-12-20）：新增 `wifi.rs`、`desktop_shell_wifi_networks` / `desktop_shell_wifi_connect` 与 `WifiSubView.tsx`；通过 Windows 原生 WLAN API（`WlanGetAvailableNetworkList` / `WlanQueryInterface` / `WlanConnect` / `WlanSetProfile`）枚举可用网络、展示信号/安全/已保存/已连接状态，并支持已保存网络、开放网络与 WPA/WPA2‑Personal 密码连接。
 > 开始菜单全局搜索（2026-12-20）：新增 `useStartMenuSearch.ts`、`startMenuSearchModel.ts`、`useStartMenuLaunchers.ts` 与 `StartMenuSearchResults.tsx`；输入关键词时本地应用过滤保持即时，同时防抖（180ms）复用既有只读 `global_search` 搜索 10 类 Task Dock 内容（任务/剪贴板/收集箱/暂存架/笔记/工作现场/规划/知识/Agent/生活，每类 3 条，排除重复的 apps 与开发者 components），分组展示并合并为统一 ↑↓/Enter 列表；内容结果经共享 `src/services/searchOpenPlan.ts` 映射后调用 `desktop_layer_open_in_workbench` 打开并定位主工作台（仅该命令白名单追加 `desktop-shell-menu`，其余桌面层命令权限不变）；内容搜索失败仅影响内容区，支持重试，过期响应自动丢弃。
 > 开始菜单搜索增强（2026-12-20）：新增 `search_history.rs` 与 `desktop_shell_search_history` / `desktop_shell_record_search` / `desktop_shell_clear_search_history`（仅 `desktop-shell-menu` 可调用；设置键 `desktop_shell_search_history` 最多 8 条，折叠空白、忽略大小写去重、单项限 80 字符）；搜索视图在内容命中非空时显示「全部 + 命中分类」筛选标签（横向滚动），按分类过滤内容并隐藏应用分组，切换筛选后焦点回到搜索框、键盘选择重置首行；主页右栏在历史非空时显示「最近搜索」紧凑标签，点击复用关键词并聚焦搜索框、可清除；仅在搜索状态下成功启动应用或打开内容结果时记录关键词。
+> 快速设置音量混合器（2026-12-20）：新增 `audio_mixer.rs`、`VolumeMixer.tsx` 与 `desktop_shell_audio_sessions` / `desktop_shell_set_audio_session_volume`；通过 Core Audio `IAudioSessionManager2` / `ISimpleAudioVolume` 枚举默认输出设备上的非过期应用会话，按 exe 合并同一应用（静音按 0 计入有效音量），排除系统声音（PID 0）与 Task Dock 自身；快速设置音量滑杆下方提供「音量混合器」折叠区，展开时按需加载并每 2.5 秒刷新、拖动滑杆提交逐应用音量（静音应用调高音量会解除静音），失败保留原值并提示重试。
 
 ## 1. 定位与范围
 
@@ -19,7 +20,7 @@
 - **左天气岛**（`desktop-shell-weather`，158×56 DIP，不聚焦）：Open-Meteo 当前天气与逐小时预报（后端缓存 15 分钟；定位/网络失败显示 `--°` 与「天气暂不可用」），温度旁显示 AQI 等级徽标（优/良/轻度污染/中重度分色，无 AQI 数据时不显示），点击开合天气面板。
 - **中 Dock**（`desktop-shell-dock`，不聚焦）：圆形开始按钮、任务视图（`SendInput Win+Tab`）、固定应用磁贴（46×46，36px 真实图标四边 5px 均匀间隙，运行点与前台应用高亮）、搜索入口；鼠标滑过应用区触发波浪放大（升余弦衰减、邻位推开、底部锚定向上生长，尊重 `prefers-reduced-motion`）。**已运行应用**：Dock 除 Windows 固定项前 8 个外，还会追加当前可见顶层窗口里未固定的应用（`running_apps.rs` 复用 `window_manager` 按 exe 分组，过滤任务栏/桌面/系统浮层与 Task Dock 自身，UWP `ApplicationFrameHost` 按窗口独立；保留首次出现顺序，按 exe / 名称 / target_id 与固定项去重），点击运行中条目只聚焦现有窗口（`running:hwnd:` 句柄目标同样先校验仍在顶层窗口列表），不重新启动进程；点击固定项或应用库条目时若对应 exe 已有运行窗口，也会先聚焦现有窗口（`focus_existing_for_target`），没有窗口才走原启动流程；同一 exe 多窗口时重复点击按 Z 序循环切换（`cycle_target_hwnd`）；Dock 每 2 秒刷新一次以同步窗口开关与固定项变化。
 - **右托盘岛**（`desktop-shell-tray`，靠右，不聚焦）：托盘面板入口（托盘面板含 Windows 托盘图标镜像）、输入法状态（前台键盘布局 中/英）、网络/音量（音量图标支持滚轮 ±5% 调节并合并写入 `desktop_shell_set_volume`）/电池（打开快速设置）、纵向紧凑的蓝牙设备电量芯片与磁盘/内存芯片、切回原生任务栏、时钟日期（未读通知红点）、显示桌面（`SendInput Win+D`）。
-- **快速设置**：顶部媒体卡接入 Windows GSMTC 真实媒体会话——显示来源应用、标题、艺术家/专辑、专辑封面与进度，多系统媒体会话时可切换目标会话，支持播放/暂停、上一首、下一首以及进度条点击/拖动/键盘（←/→ ±5 秒、Home/End）跳转；没有活跃会话时隐藏卡片。Wi‑Fi / 蓝牙采用复合磁贴——左半区切真实 Radio 开关，右半区进入详情子页（Wi‑Fi 当前连接与可用网络列表 / 真实蓝牙设备电量，可返回、刷新或打开 Windows 设置）；**Wi‑Fi 详情**：进入时通过 WLAN API 扫描并列出附近网络（按已连接、已保存、信号排序），显示信号强度与安全类型；已保存或开放网络一键连接，WPA/WPA2‑Personal 新网络内联输入密码创建配置后连接，连接成功后回读刷新；WPA3 首次连接、企业 802.1X 与 WEP 明确提示使用 Windows 设置。进入子页时锁定主面板高度，列表区内部滚动，底部操作贴底。另有亮度/音量滑杆、飞行模式、节电模式与所有设置入口。
+- **快速设置**：顶部媒体卡接入 Windows GSMTC 真实媒体会话——显示来源应用、标题、艺术家/专辑、专辑封面与进度，多系统媒体会话时可切换目标会话，支持播放/暂停、上一首、下一首以及进度条点击/拖动/键盘（←/→ ±5 秒、Home/End）跳转；没有活跃会话时隐藏卡片。Wi‑Fi / 蓝牙采用复合磁贴——左半区切真实 Radio 开关，右半区进入详情子页（Wi‑Fi 当前连接与可用网络列表 / 真实蓝牙设备电量，可返回、刷新或打开 Windows 设置）；**Wi‑Fi 详情**：进入时通过 WLAN API 扫描并列出附近网络（按已连接、已保存、信号排序），显示信号强度与安全类型；已保存或开放网络一键连接，WPA/WPA2‑Personal 新网络内联输入密码创建配置后连接，连接成功后回读刷新；WPA3 首次连接、企业 802.1X 与 WEP 明确提示使用 Windows 设置。进入子页时锁定主面板高度，列表区内部滚动，底部操作贴底。**音量混合器**：音量滑杆下方提供可折叠「音量混合器 · 按应用」入口，展开后列出默认输出设备上正在占用音频的应用会话（按应用合并，排除系统声音与 Task Dock 自身），每条显示应用名与 0-100 滑杆，拖动松手即写入系统音量；无会话或不可用时如实提示并支持重试。另有亮度/音量滑杆、飞行模式、节电模式与所有设置入口。
 - **共享浮层**（`desktop-shell-menu`，可聚焦、失焦自动收起）：承载开始菜单、快速设置、日历通知、托盘面板、蓝牙设备、系统资源、天气面板；按面板锚点（开始菜单居中、天气左锚、其余右锚）动态定位。
 - **开始菜单**：620px 双栏拟态液态玻璃面板——搜索框（拼音首字母/英文/分类）、已固定 4 列网格（**来源为 Windows 任务栏固定应用**：读取 `%APPDATA%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\*.lnk`，数量与 Windows 固定项一致、不截断；未匹配 Task Dock 应用库的固定项以 `winpin:` 合成项保留并可直接搜索/启动，系统内置项显示中文名「文件资源管理器 / 任务管理器」，检索键含原文、紧凑英文名、首字母缩写与 `vscode` 等常见别名）、最近使用前 4、提示卡、搜索全宽结果（↑↓ / Enter / Esc）、底部账户区（Windows 用户名 + 打开 `ms-settings:yourinfo`）与电源菜单（锁定 / 睡眠 / 关机 / 重启，真实系统调用）。**全量应用索引**：`desktop_shell_installed_apps` 复用 `navigation::app_discovery`（开始菜单快捷方式 / 注册表 / UWP / 常用路径，进程内 5 分钟缓存）为「全部应用」视图与搜索补充未入库应用（排除 `advanced` 卸载/安装例程等项），按显示名排序、按 exe 路径/显示名与固定项及应用库目标去重；`installed:` 条目点击后由后端按当前索引复核 app_key 再启动（Win32 走 exe + 参数，UWP 走 `explorer.exe shell:AppsFolder\<AUMID>`），真实图标经 `nav_app_icon(app_key)` 提取。每次打开菜单都会重新读取 Windows 固定项与已安装索引，常驻 Dock 每 4 秒同步固定项（后端按固定目录签名缓存，目录未变化不重复解析快捷方式）；Dock 固定磁贴取同一列表前 8 个；任务栏固定目录不可用时回退到应用库收藏（前 12）。**Task Dock 内容搜索**：输入关键词时除本地应用过滤外，防抖调用 `global_search` 搜索任务、剪贴板、收集箱、暂存架、笔记、工作现场、规划、知识、Agent 与生活记录 10 类内容（每类最多 3 条，排除 apps 与 components）；结果按「应用」与各内容分类分组展示，分组标题显示命中数，超出时标注「还有更多」；结果区固定最大高度内部滚动，应用与内容合并为统一 ↑↓ / Enter 列表，内容结果打开并聚焦主工作台对应条目，不支持的类型与打开失败在菜单内明确提示。**筛选与最近搜索**：内容命中非空时在结果区上方显示「全部 + 各命中分类」标签（横向滚动），选择分类后仅显示该分类内容行并隐藏应用分组，键盘选择重置到首行、焦点回到搜索框；切换关键词或重新打开菜单时回到「全部」。主页右栏展示持久化「最近搜索」标签（最多 8 条），点击复用关键词并聚焦搜索框、支持「清除」；仅在搜索状态下成功启动应用或打开内容结果时记录。
 - **接管与恢复**：隐藏主屏 `Shell_TrayWnd`；用隐藏 Win32 宿主窗口通过 `SPI_GETWORKAREA / SPI_SETWORKAREA` 把主屏工作区底部收缩 64 DIP 并每秒自愈（不用 AppBar：实测 `ABM_QUERYPOS` 始终避开原生任务栏）；四层恢复兜底（正常关闭/退出、`Ctrl+Win+T`、看护进程、crash marker 自愈）。
@@ -48,6 +49,7 @@ src-tauri/src/desktop_shell/
 ├─ metrics.rs    电池 / 内存 / 固定磁盘 / 蓝牙设备电量（SetupAPI 设备属性）/ Wi‑Fi SSID / 输入法布局
 ├─ controls.rs   电源与系统动作、设置页 URI、WinMM 音量、Dxva2 亮度（不支持时返回 null）
 ├─ media.rs      Windows GSMTC 媒体会话状态、专辑封面与播放控制（无会话返回 available=false）
+├─ audio_mixer.rs Core Audio 应用音频会话枚举、按应用分组与逐应用音量调整（含纯函数单测）
 ├─ tray_items.rs / tray_items/explorer.rs / explorer/win.rs  托盘面板系统项镜像（UIAutomation 读取 Windows 11 托盘按钮与隐藏溢出区）
 ├─ agenda.rs     当月到期任务（tasks.due_at）+ 未读通知（notification_history）
 ├─ weather.rs    Open-Meteo 天气（IP 粗定位，失败回退杭州，缓存 15 分钟）
@@ -91,6 +93,7 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 | `desktop_shell_weather` | `refresh?` | 四个壳层窗口 |
 | `desktop_shell_agenda` / `desktop_shell_clear_notifications` | `month?` / — | 四个壳层窗口 |
 | `desktop_shell_search_history` / `desktop_shell_record_search` / `desktop_shell_clear_search_history` | — / `keyword: string` / — | `desktop-shell-menu`（读写设置键 `desktop_shell_search_history`，最多 8 条） |
+| `desktop_shell_audio_sessions` / `desktop_shell_set_audio_session_volume` | — / `sessionId: string`, `percent: 0-100` | 四个壳层窗口（快速设置音量混合器枚举默认输出上的应用会话与调节逐应用音量） |
 
 事件：`desktop-shell://panel` `{ panel, open, reason, focusSearch? }`（v2 主事件）；`desktop-shell://menu-visibility`（兼容首版）；`desktop-shell://apps-changed`；设置变更沿用 `settings-changed`。
 
@@ -118,6 +121,7 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 - **天气**：Open-Meteo + ipapi.co 定位（超时 4s，缓存 15 分钟，离线回退占位）。
 - **快速设置详情**：Wi‑Fi 子页通过 Windows 原生 WLAN API 枚举可用网络与当前连接（`wlanSignalQuality`、`dot11DefaultAuthAlgorithm`、`HAS_PROFILE`/`CONNECTED` 标志），按 SSID 去重排序；已保存/开放网络直接 `WlanConnect`，WPA/WPA2‑Personal 新网络用 `WlanSetProfile` 创建配置（per-user 失败回退默认）后连接并轮询当前连接至多 10 秒；WPA3 首次连接、企业 802.1X 与 WEP 返回明确降级文案，不伪造连接结果。蓝牙子页复用 SetupAPI 电量设备列表，不伪造扫描/配对结果。
 - **媒体会话（GSMTC）**：`GlobalSystemMediaTransportControlsSessionManager` 枚举系统媒体会话并按来源 AUMID 去重，优先当前会话、其次正在播放、再回退首个可用会话；指定 `sessionId` 时切到目标会话。标题、艺术家、专辑、播放状态、可用控制与时间轴全部来自系统回读；专辑封面从 `MediaProperties.Thumbnail()` 读取（限 2MB，按魔数识别 PNG/JPEG/GIF/WEBP 并编码为 data URL，按来源/标题/艺术家/专辑缓存单条避免 1 秒轮询重复读图）。没有活跃会话或非 Windows 时返回 `available=false`，前端隐藏媒体卡；不伪造曲目与进度。进度条拖动期间仅本地预览，松手提交一次 `seek`；操作失败时回滚并显示错误。
+- **音量混合器（Core Audio 会话）**：默认输出设备通过 `IMMDeviceEnumerator::GetDefaultAudioEndpoint(eRender, eConsole)` 获取，`Activate(IAudioSessionManager2)` 后枚举 `GetSessionEnumerator`；跳过已过期会话、PID 0（系统声音）与 Task Dock 自身；会话分组 GUID 经 `GetSimpleAudioVolume` 取得 `ISimpleAudioVolume`，读取 `GetMasterVolume` / `GetMute`，静音会话按有效音量 0 统计；同一 exe 词干（`running::exe_stem`）的多个会话合并为一个应用条目，显示音量取有效音量算术平均，调整时遍历该应用当前全部会话调用 `SetMasterVolume`，静音且目标音量大于 0 时调用 `SetMute(false)`；应用名常见进程映射为中文/产品名（Chrome、Edge、微信、网易云音乐等），未命中时回退 exe 词干首字母大写，进程路径不可读时显示「未知应用」并回退 `pid:` 标识；无会话返回 `available=true` 空列表，默认设备缺失或读取失败返回 `available=false` 与原因，不伪造示例会话。
 - **Windows 托盘镜像（UIAutomation）**：`tray_items/explorer/win.rs` 用 `CUIAutomation` 读取 `Shell_TrayWnd` 常显通知按钮（`NotifyItemIcon`），并临时打开 `TopLevelWindowForOverflowXamlIsland` 隐藏图标溢出区枚举其余按钮；枚举时把溢出窗口移到屏外后立即关闭，点击时恢复原位调用 `Invoke`。桌面壳层接管时原生任务栏处于隐藏状态（隐藏窗口 UIA 子树为空），读取期间临时给 `Shell_TrayWnd` 设空窗口区域并不激活显示，结束后按原可见性隐藏并清空区域（不绘制任务栏像素）；与宿主每秒隐藏任务栏存在极小竞争时最多重试 3 次。只镜像名称（取首行）与点击，不读取第三方像素图标，失败/非 Windows 仅返回空列表，不影响固定系统项。真实桌面探针（原生任务栏可见/隐藏两种状态）均读取到 11 个隐藏溢出区托盘项；常显第三方图标会以 `explorer_tray:v:*` 一并列出。
 
 ## 4. 测试与检查
@@ -131,6 +135,7 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 - Wi‑Fi 网络列表与连接：Rust `desktop_shell::wifi` 纯函数单测覆盖安全类型文案、开放/WPA2/WPA 配置判定、PSK 密码规则、XML 转义、去重排序；Windows 实机 `-- --ignored` 探针通过真实 WLAN API 枚举本机网络并验证已连接 SSID 幂等连接。前端 `wifi-subview.test.tsx` 覆盖列表加载/已保存/已连接状态、开放与已保存网络连接、密码表单校验与错误提示。
 - 开始菜单全局搜索：前端 `start-menu-search.test.tsx` 覆盖固定分类集与每类 3 条、分组渲染与「还有更多」、应用与内容合并键盘导航和跨窗打开计划、内容失败重试不阻塞应用、加载/过期响应丢弃与关闭清空、不支持分类提示；`src/services/searchOpenPlan.test.ts` 覆盖共享定位映射与规划/Agent 上下文，`cabinModel.test.ts` 回归桌面舱复用；`shell-windows.test.tsx` 回归原应用搜索；Rust `desktop_layer::commands` 单测覆盖仅 `desktop_layer_open_in_workbench` 白名单开始菜单窗口。真机开始菜单输入内容并跳转工作台的交互按验收清单第 9 项复核。
 - 开始菜单搜索筛选与历史：Rust `desktop_shell::search_history` 纯函数单测覆盖空白折叠与限长、重复置顶与 8 条上限、空关键词保持及损坏值容错；前端 `start-menu-search-history.test.ts` 覆盖筛选分组/回退/行构建与历史合并，`start-menu-filters-history.test.tsx` 覆盖历史复用与清除、分类筛选后焦点回到搜索框并用 Enter 打开、`全部`/换关键词重置筛选、仅成功打开结果后记录；真机交互按验收清单第 11 项复核。
+- 音量混合器：Rust `desktop_shell::audio_mixer` 纯函数单测覆盖按 exe 合并多会话与静音有效音量、过滤 PID 0、常见应用名映射与回退、非法会话标识/越界音量前置校验；前端 `volume-mixer.test.tsx` 覆盖折叠按需加载、按应用滑杆提交与回读、无会话空态、加载失败重试与提交失败回退；真机会话枚举与音量调节按验收清单第 12 项复核。
 - 类型与守卫：`npm run typecheck`、`npm run size:guard`（报告模式，历史文件基线不阻断）、`npm run docs:check`。
 
 ## 5. 原生验收清单（Windows 11 真机）
@@ -145,6 +150,7 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 8. Wi‑Fi 网络列表与连接：打开快速设置 Wi‑Fi 子页能扫描并列出附近网络（信号/安全/已保存/已连接）；点击已保存或开放网络成功连接并刷新当前网络；WPA2‑Personal 新网络输入正确密码连接成功、错误密码超时提示；WPA3 首次连接/企业/WEP 显示明确降级提示；断开或关闭 Wi‑Fi 后列表按预期清空/提示。
 9. 开始菜单全局搜索：输入任务/笔记/剪贴板等关键词，本地应用结果立即显示、内容结果按分类分组且每类最多 3 条；↑↓ 可在应用与内容行间连续循环、Enter/点击应用可启动、Enter/点击内容可打开并聚焦主工作台并定位到对应条目；关闭菜单后不出现旧响应回填；错误/超时仅影响内容区且可重试；深/浅主题和 125% DPI 下结果区内部滚动正常、不遮挡底部账户区。
 11. 开始菜单搜索筛选与最近搜索：多分类命中时点击「全部 / 任务 / 笔记…」切换，筛选后应用分组隐藏、仅显示所选分类内容，焦点回到搜索框后 ↑↓ / Enter 仍可打开首行；切换关键词或关闭菜单后筛选回到「全部」；成功打开结果后主页右栏出现最近搜索且最新在前，点击可复用关键词，清除或重启菜单后不再出现（持久化到设置键 `desktop_shell_search_history`）；失败/不支持的结果不写入历史。
+12. 音量混合器：打开快速设置并展开「音量混合器」，列出默认输出设备上当前占用音频的应用（按应用合并，系统声音与 Task Dock 自身不出现）；拖动某应用滑杆松手后该应用实际音量变化、数值回读一致且其他应用不受影响；静音应用调高音量后恢复出声；无应用发声时显示空态，读取失败时提示并可重试，深浅主题、125% DPI 与多会话列表内部滚动正常。
 
 ## 6. 已知限制与风险
 
@@ -152,6 +158,7 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 - Wi‑Fi 真实开关与状态读取已接入 WinRT Radio（`radios.rs`）；可用网络列表与连接已接入 Windows 原生 WLAN API（`wifi.rs`），支持已保存/开放网络与 WPA/WPA2‑Personal 密码配置；WPA3 首次连接、企业 802.1X、WEP 与热点创建仍进 Windows 设置；Wi‑Fi 关闭/飞行模式或 WLAN AutoConfig 服务未运行时列表按降级文案提示，不伪造网络。
 - Windows 托盘镜像依赖 Windows 11 的 UI Automation 树（`SystemTray.NormalButton` / `NotifyItemIcon` / 溢出窗口类名）；只展示名称与通用托盘图标，点击按重新枚举后的 scope + index 定位，若图标顺序变化会提示重新打开托盘面板；部分第三方图标的右键菜单/拖拽排序不在镜像范围，失败时仍可用「原生任务栏预览」。
 - 开始菜单全量索引复用 `app_discovery` 缓存（5 分钟 TTL），首次打开冷扫描可能需要数秒并显示「正在索引已安装应用…」；卸载/安装例程等 `advanced` 项默认不进入开始菜单；仅扫描当前用户与公共开始菜单、注册表和 UWP 可发现项，不索引文件/网页/命令搜索；开始菜单内容搜索复用只读 `global_search`（10 类 Task Dock 内容、每类 3 条），不新增独立索引；提供内容分类筛选标签与本地最近搜索历史（最多 8 条，仅记录成功打开结果时的关键词，保存在本地 `application_settings`），仍不提供文件/网页/命令搜索。
+- 音量混合器仅枚举默认输出设备上的非过期应用会话，按 exe 词干合并同一应用的多进程/多会话；系统声音（PID 0）与 Task Dock 自身不显示；静音会话按 0 显示，调高音量会解除静音；独占模式/受保护音频或无法读取进程路径的应用可能不出现或显示为未知应用，失败不伪造会话。
 - 浮层窗口标签仍为 `desktop-shell-menu`（历史兼容），实际语义已是共享浮层。
 - 媒体卡展示当前会话的标题/艺术家/专辑/封面/来源与进度，多会话时显示应用切换条；部分应用不提供封面缩略图时回退音符占位图。同一来源应用只保留一个会话（按 AUMID 去重），会话切换条最多列出 8 个会话；来源应用名称由前端按 AUMID 常见映射生成（未知时回退可执行名）。媒体应用不支持的动作（如不可跳转、不可切歌）对应按钮禁用或进度条只读；真实 Windows GSMTC 与全量应用启动真机行为需按验收清单复核。
 - 工作区占位与第三方任务栏工具可能相互覆盖：宿主窗口每秒校正并尊重保存原值；恢复时写回启用前工作区。多显示器副任务栏不改副屏工作区，仅覆盖 Explorer 为副屏任务栏预留的底部条带；副屏没有预留条带（无任务栏/自动隐藏/竖直任务栏）时不生成副任务栏。启用期间 `secondary_watch` 独立隐藏窗口监听 `TaskbarCreated` / `WM_DISPLAYCHANGE` 并以 1 秒定时兜底：副屏拓扑变化时销毁并重建副屏任务栏，Explorer 重启时只刷新并隐去新的原生副任务栏句柄，协调失败限频告警并在下次事件重试；预览期间协调器暂停，退出预览立即补一次协调。真实多屏热插拔、DPI 变化与 Explorer 重启自动恢复受当前单屏环境限制未真机验证，按验收清单第 7 项在双屏机器复核。

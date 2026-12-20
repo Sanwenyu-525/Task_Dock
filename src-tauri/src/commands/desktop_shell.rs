@@ -599,6 +599,27 @@ pub fn desktop_shell_clear_search_history(
     search_history::clear(db.inner())
 }
 
+/// 读取默认输出设备上的应用音量会话（快速设置「音量混合器」使用）。
+#[tauri::command]
+pub fn desktop_shell_audio_sessions(
+    window: tauri::Window,
+) -> AppResult<desktop_shell::audio_mixer::AudioMixerState> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    Ok(desktop_shell::audio_mixer::state())
+}
+
+/// 调整指定应用分组的音量（0-100）；`sessionId` 必须来自 `desktop_shell_audio_sessions`。
+#[tauri::command]
+pub fn desktop_shell_set_audio_session_volume(
+    window: tauri::Window,
+    session_id: String,
+    percent: u8,
+) -> AppResult<desktop_shell::audio_mixer::AudioMixerState> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    desktop_shell::audio_mixer::set_session_volume(&session_id, percent)
+        .map_err(AppError::Unavailable)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
