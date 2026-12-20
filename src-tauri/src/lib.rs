@@ -2768,6 +2768,8 @@ pub fn run() {
             desktop_layer::commands::desktop_layer_prompt_submit,
             desktop_layer::commands::desktop_layer_prompt_cancel,
             desktop_layer::commands::desktop_layer_clipboard_write,
+            desktop_layer::commands::desktop_clipboard::desktop_layer_clipboard_image_info,
+            desktop_layer::commands::desktop_clipboard::desktop_layer_clipboard_paste_image,
             desktop_layer::commands::desktop_layer_metrics,
             desktop_layer::commands::desktop_layer_agenda,
             desktop_layer::commands::desktop_layer_open_in_workbench,

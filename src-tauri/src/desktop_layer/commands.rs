@@ -23,6 +23,7 @@ use crate::project_workspace_window::{
     WorkbenchOpenResult,
 };
 
+pub mod desktop_clipboard;
 pub mod desktop_view;
 
 /// 设置页所属窗口：可读状态、启停、隐身、切场景。

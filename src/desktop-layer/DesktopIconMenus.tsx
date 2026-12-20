@@ -41,6 +41,7 @@ interface MenusProps {
   onActivateShell: (entry: DesktopShellMenuItem) => void;
   onRefresh: () => void;
   onPaste: (clipboard: ClipboardFilesForPaste) => void;
+  onPasteImage: () => void;
   onNewItem: (session: string, entry: NewMenuItem) => void;
 }
 
@@ -97,6 +98,7 @@ export default function DesktopIconMenus(props: MenusProps) {
   const { t } = useLocale();
   const { menu, blankMenu, busy, menuLeft, menuTop, blankLeft, blankTop, viewPrefs } = props;
   const canPaste = Boolean(blankMenu?.clipboard?.files.length);
+  const canPasteImage = !canPaste && Boolean(blankMenu?.imageInfo);
 
   return (
     <>
@@ -268,6 +270,17 @@ export default function DesktopIconMenus(props: MenusProps) {
               onClick={() => props.onPaste(blankMenu.clipboard as ClipboardFilesForPaste)}
             >
               {t("settings.desktopLayer.iconsPaste")}
+            </button>
+          ) : null}
+          {canPasteImage ? (
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="desktop-layer-paste-image"
+              disabled={busy}
+              onClick={props.onPasteImage}
+            >
+              {t("settings.desktopLayer.iconsPasteImage")}
             </button>
           ) : null}
           <div className="dli-menu-sep" role="separator" />
