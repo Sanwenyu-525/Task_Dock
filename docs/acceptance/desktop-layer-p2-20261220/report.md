@@ -272,15 +272,15 @@
 | 桌面层全量 Vitest（`src/desktop-layer`） | **21 文件 / 160 用例通过**（exit 0） | `.tmp/drawer-final-all-layer-tests.log` |
 | 真实 Chromium（Edge）+ Vite + Tauri IPC 桩页面验收 | **3 PASS / 0 FAIL**；截图 3 张 | `drawer/ui-report.json`、`drawer/verify-ui.out.log`、`drawer/shots/01-drawer-docs.png`、`02-drawer-shelf.png`、`03-layer-rail-hover.png` |
 | 样式守卫 `scripts/styles-guard.mjs` | 通过（无待检查的样式改动；本模块新 CSS 已在 `0981a23` 提交） | `.tmp/drawer-final-styles-guard.log` |
-| `npx tsc --noEmit`（主工作树） | 未通过（exit 2，仅并行任务 `src/desktop-shell/panels/SearchPanel.tsx` 的 `SEARCH_QUICK_ACTIONS` 未定义与 `src/desktop-shell/search-panel.test.tsx` 的 `DesktopFiles.total` 类型错误；本模块文件 0 报错） | `.tmp/drawer-final-tsc.log` |
+| `npx tsc --noEmit`（主工作树） | **通过（exit 0，74s）**；首次运行因并行任务 `desktop-shell` WIP 报 `SearchPanel.tsx` `SEARCH_QUICK_ACTIONS` 未定义与 `search-panel.test.tsx` 类型错，其修复后复跑通过，本模块文件 0 报错 | `.tmp/drawer-final-tsc2.log`（首次失败：`.tmp/drawer-final-tsc.log`） |
 | 文件规模守卫 `scripts/architecture/size-guard.mjs` | 报告模式（exit 0，仅报告不阻断）；本模块新增/修改文件未出现在超限记录中 | `.tmp/drawer-final-size-guard.log` |
-| Rust 全仓检查 `cargo check --no-default-features` | **未通过（exit 101）**，被并行任务 `desktop_shell` WIP 阻断：`appearance.rs:103` self 参数、`taskview.rs:228` `PW_RENDERFULLCONTENT` 导入、`commands/desktop_shell.rs:521` 与 `appearance.rs:123` `ShellAppearance::encode` 缺失、`autohide.rs:195` `stop_flag` 可变性共 5 错；过滤日志无 `desktop_layer` / 抽屉相关 error | `.tmp/drawer-final-cargo-check.log` |
-| Rust 定向单测 `desktop_layer::` | **未执行**（同上编译阻断） | — |
+| Rust 全仓检查 `cargo check --no-default-features` | **通过（exit 0，148s）**；首次运行曾因并行 `desktop_shell` WIP 报 5 错（exit 101），其修复后复跑通过，`desktop_layer` / 抽屉相关 0 错 | `.tmp/drawer-final-cargo-check2.log`（首次失败：`.tmp/drawer-final-cargo-check.log`） |
+| Rust 定向单测 `desktop_layer::` | **未执行（编译测试目标被并行 WIP 阻断）**：`src-tauri/src/agent_access/cli/project_update_tests.rs:228` `root_of` 缺少闭合分隔符（文件非本模块改动），lib test 无法编译；本模块 Rust 代码已通过 `cargo check` | `.tmp/drawer-final-rust-tests.log` |
 | 独立桌面原生验收（隔离数据目录） | **未执行 / ENVIRONMENT BLOCKED**（前置：无包含本轮抽屉命令的新 Debug 构建，现有 `target-dev-head` 二进制 mtime 18:55 早于本模块；独立验收桌面无 Progman，真实挂载仍阻塞） | — |
 
 ### 真实页面验收细节与偏差
 
 - 脚本 `tmp/acceptance/desktop-layer-p2/20261220/drawer/verify-ui.mjs` 在真实 Edge Chromium（Playwright `channel: "msedge"`）中加载主工作树 Vite 的 `desktop-layer-drawer.html` 与 `desktop-layer.html`，通过 `window.__TAURI_INTERNALS__` IPC 桩驱动。首次运行因系统物理内存接近满载导致 Vite 入口 `fetch` 2s 超时失败；放宽入口探测与页面等待超时后通过（3 PASS / 0 FAIL），根因为验收脚本超时参数过紧，非产品代码问题。
 - PASS 覆盖：抽屉挂载调用 `desktop_layer_drawer_state` 并按 `docs` 渲染 14 项中前 12 项真实图标网格、数量「14 项」、路径与「还有 2 项」提示；暂存抽屉调用 `shelf_list({sort:"recent",limit:4})` 渲染最近 4 项（总数 6）与提示；桌面层左侧分区胶囊悬停 90ms 不请求抽屉、170ms 后请求 `desktop_layer_drawer_show(docs)`、移出调用 `desktop_layer_drawer_hide`，点击分区与暂存胶囊分别以 `{zone:"docs",panel:null}` 与 `{zone:null,panel:"shelf"}` 调用 `desktop_layer_open_cabin`。
-- 未执行 / 阻塞：Rust 编译与单测被并行 `desktop_shell` WIP 阻断；前端全仓 `tsc` 仅并行 `desktop-shell` WIP 报错；独立桌面原生窗口显示、点击穿透、几何定位与真实挂载下的悬停/开舱定位未执行（无新构建且独立桌面无 Progman），由前端 jsdom 用例、真实页面渲染与 Rust 代码审阅覆盖，待并行任务收敛后补跑 Rust 检查与原生构建验收。
+- 未执行 / 阻塞：Rust 全仓 `cargo check` 在并行 `desktop_shell` 修复后通过（exit 0）；Rust 定向单测因无关并行文件 `src-tauri/src/agent_access/cli/project_update_tests.rs:228` 缺少闭合分隔符导致测试目标无法编译而未执行；前端全仓 `tsc` 见上表；独立桌面原生窗口显示、点击穿透、几何定位与真实挂载下的悬停/开舱定位未执行（无新构建且独立桌面无 Progman），由前端 jsdom 用例、真实页面渲染与 Rust 类型检查覆盖，待并行任务收敛后补跑 Rust 单测与原生构建验收。
 
