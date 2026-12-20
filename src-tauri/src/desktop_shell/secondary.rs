@@ -195,6 +195,16 @@ pub fn restore_all_native() {
     imp::restore_all_native();
 }
 
+/// 协调器用：枚举当前所有原生副屏任务栏窗口（句柄与屏幕矩形）。
+pub(crate) fn secondary_taskbar_windows() -> Vec<(isize, RectPx)> {
+    imp::enumerate_secondary_taskbars()
+}
+
+/// 协调器用：隐去单个原生副屏任务栏窗口（Explorer 重启后新句柄）。
+pub(crate) fn hide_taskbar_hwnd(hwnd: isize) {
+    imp::hide_taskbar(hwnd);
+}
+
 /// 按 label 解析目标显示器矩形与缩放（主屏 label 返回 None，由调用方回退主屏）。
 pub fn monitor_for_index(app: &AppHandle, index: usize) -> Option<(RectPx, f64)> {
     detect_secondary_monitors(app)

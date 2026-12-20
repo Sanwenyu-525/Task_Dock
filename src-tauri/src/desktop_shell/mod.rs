@@ -31,6 +31,7 @@ pub mod radios;
 pub mod running;
 pub mod running_apps;
 pub mod secondary;
+mod secondary_watch;
 mod snapshot;
 pub mod taskbar_pins;
 pub mod tray_items;
@@ -369,19 +370,20 @@ fn enable_inner(app: &AppHandle, win_key_enabled: bool) -> Result<(), String> {
     if secondary::is_active(&secondary_snapshot) {
         windows::set_secondary_windows_visible(app, &secondary_snapshot, true);
     }
+    // 启动副屏协调器：即使当前单屏也运行，以便后续插入副屏时自动创建任务栏。
+    secondary_watch::start(app);
     Ok(())
 }
 
 /// 关闭壳层运行态（不写设置；`emergency=true` 时无条件显示任务栏）。
 fn disable_inner(app: &AppHandle, emergency: bool) {
-    let (hook, host, mut watchdog, prev_visible, original_work_area, secondary_setups) = {
+    let (hook, host, mut watchdog, prev_visible, original_work_area) = {
         let mut state = lock_state();
         let prev_visible = state.taskbar_was_visible;
         let hook = state.hook.take();
         let host = state.appbar.take();
         let watchdog = state.watchdog.take();
         let original_work_area = state.original_work_area.take();
-        let secondary_setups = std::mem::take(&mut state.secondary);
         state.enabled = false;
         state.hook_active = false;
         state.menu_open = false;
@@ -390,15 +392,10 @@ fn disable_inner(app: &AppHandle, emergency: bool) {
         state.flyout_monitor = None;
         state.appbar_registered = false;
         state.native_preview = false;
-        (
-            hook,
-            host,
-            watchdog,
-            prev_visible,
-            original_work_area,
-            secondary_setups,
-        )
+        (hook, host, watchdog, prev_visible, original_work_area)
     };
+    // 先停止副屏协调线程（若正在协调会等其结束），避免后续清理与自动重建并发。
+    secondary_watch::stop_watcher();
     if let Some(hook) = hook {
         hook.stop();
     }
@@ -417,6 +414,9 @@ fn disable_inner(app: &AppHandle, emergency: bool) {
     }
     remove_marker(app);
     backdrop::clear(app);
+    let _secondary_guard = secondary_watch::lock_ops();
+    // 协调线程停止后再取最新 setups，覆盖停止前刚完成的一次自动重建。
+    let secondary_setups = std::mem::take(&mut lock_state().secondary);
     windows::destroy_shell_windows(app);
     // 先销毁覆盖副屏条带的窗口，再清空原生副屏任务栏的隐去区域，避免原生任务栏闪现在窗口下方。
     secondary::restore_native(&secondary_setups);
@@ -639,7 +639,7 @@ pub async fn auto_enable(app: AppHandle, db: Arc<Db>) {
 
 /// 进程退出清理：恢复任务栏、移除 AppBar、停止钩子/看护、销毁窗口；保留设置期望值。
 pub fn shutdown_on_exit(app: &AppHandle) {
-    let (hook, host, mut watchdog, was_enabled, prev_visible, original_work_area, secondary_setups) = {
+    let (hook, host, mut watchdog, was_enabled, prev_visible, original_work_area) = {
         let mut state = lock_state();
         let was_enabled = state.enabled;
         let prev_visible = state.taskbar_was_visible;
@@ -647,7 +647,6 @@ pub fn shutdown_on_exit(app: &AppHandle) {
         let host = state.appbar.take();
         let watchdog = state.watchdog.take();
         let original_work_area = state.original_work_area.take();
-        let secondary_setups = std::mem::take(&mut state.secondary);
         state.enabled = false;
         state.hook_active = false;
         state.menu_open = false;
@@ -656,16 +655,9 @@ pub fn shutdown_on_exit(app: &AppHandle) {
         state.flyout_monitor = None;
         state.appbar_registered = false;
         state.native_preview = false;
-        (
-            hook,
-            host,
-            watchdog,
-            was_enabled,
-            prev_visible,
-            original_work_area,
-            secondary_setups,
-        )
+        (hook, host, watchdog, was_enabled, prev_visible, original_work_area)
     };
+    secondary_watch::stop_watcher();
     if let Some(hook) = hook {
         hook.stop();
     }
@@ -686,6 +678,8 @@ pub fn shutdown_on_exit(app: &AppHandle) {
         remove_marker(app);
         backdrop::clear(app);
     }
+    let _secondary_guard = secondary_watch::lock_ops();
+    let secondary_setups = std::mem::take(&mut lock_state().secondary);
     windows::destroy_shell_windows(app);
     secondary::restore_native(&secondary_setups);
 }

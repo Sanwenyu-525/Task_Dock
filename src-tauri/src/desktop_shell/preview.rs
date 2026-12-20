@@ -6,7 +6,7 @@
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 
-use super::{lock_state, menu, native, secondary, status, windows, DesktopShellStatus};
+use super::{lock_state, menu, native, secondary_watch, status, windows, DesktopShellStatus};
 
 pub fn set_native_preview(app: &AppHandle, preview: bool) -> Result<DesktopShellStatus, String> {
     let enabled = lock_state().enabled;
@@ -14,8 +14,9 @@ pub fn set_native_preview(app: &AppHandle, preview: bool) -> Result<DesktopShell
         return Err("桌面壳层未启用".into());
     }
     if preview {
-        // 先置预览标志，避免宿主 1s 自愈在显示任务栏后立刻把它重新隐藏。
-        lock_state().native_preview = true;
+        // 在 OP_LOCK 内原子化置位预览标志、隐藏副屏任务栏并恢复原生副屏任务栏；
+        // 同时避免宿主 1s 自愈与副屏协调器在预览期间重新隐藏任务栏。
+        secondary_watch::enter_preview(app);
         // 关闭浮层，避免预览时浮层残留/失焦逻辑干扰。
         let _ = menu::close_panel(app, "native-preview");
         for label in [windows::WEATHER_LABEL, windows::DOCK_LABEL, windows::TRAY_LABEL] {
@@ -23,9 +24,6 @@ pub fn set_native_preview(app: &AppHandle, preview: bool) -> Result<DesktopShell
                 let _ = window.hide();
             }
         }
-        let secondary_setups = lock_state().secondary.clone();
-        windows::set_secondary_windows_visible(app, &secondary_setups, false);
-        secondary::restore_native(&secondary_setups);
         native::show_primary_taskbar();
         if let Some(window) = app.get_webview_window(windows::NATIVE_RETURN_LABEL) {
             let _ = window.show();
@@ -40,10 +38,9 @@ pub fn set_native_preview(app: &AppHandle, preview: bool) -> Result<DesktopShell
                 let _ = window.show();
             }
         }
-        let secondary_setups = lock_state().secondary.clone();
-        secondary::hide_native(&secondary_setups);
-        windows::set_secondary_windows_visible(app, &secondary_setups, true);
-        lock_state().native_preview = false;
+        if let Err(error) = secondary_watch::exit_preview(app) {
+            tracing::warn!("退出原生预览时协调副屏任务栏失败: {error}");
+        }
     }
     let _ = app.emit(
         "desktop-shell://native-preview",
