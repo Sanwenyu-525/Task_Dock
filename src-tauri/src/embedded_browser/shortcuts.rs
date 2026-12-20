@@ -12,6 +12,8 @@
 pub enum ShortcutAction {
     NewTab,
     CloseTab,
+    /// 重新打开最近关闭的网页标签（v19，Ctrl+Shift+T）。
+    ReopenTab,
     FocusAddress,
     Reload,
     Stop,
@@ -39,6 +41,7 @@ impl ShortcutAction {
         match self {
             Self::NewTab => "new-tab",
             Self::CloseTab => "close-tab",
+            Self::ReopenTab => "reopen-tab",
             Self::FocusAddress => "focus-address",
             Self::Reload => "reload",
             Self::Stop => "stop",
@@ -94,8 +97,8 @@ const VK_OEM_PLUS: u32 = 0xBB;
 /// 把按键组合映射为浏览器动作；未命中返回 `None`（不拦截）。
 ///
 /// 规则：
-/// - `Ctrl` 类：Ctrl+T/W/L/R/F/G、Ctrl+Tab、Ctrl+Shift+Tab、Ctrl+1…9、Ctrl+=/-/0、Ctrl+Shift+I、
-///   Ctrl+Shift+G；多余修饰键的组合一律不命中，避免抢占系统或其他应用快捷键。
+/// - `Ctrl` 类：Ctrl+T/W/L/R/F/G、Ctrl+Shift+T（重新打开关闭的标签）、Ctrl+Tab、Ctrl+Shift+Tab、
+///   Ctrl+1…9、Ctrl+=/-/0、Ctrl+Shift+I、Ctrl+Shift+G；多余修饰键的组合一律不命中，避免抢占系统或其他应用快捷键。
 /// - `Alt` 类：Alt+←/→/D；不带其他修饰键。
 /// - 单键：F5、F12、Esc、F3（Shift+F3 上一个）。
 /// - 缩放：`Ctrl+=`（含 Shift 的 `Ctrl++`）与小键盘加号放大；`Ctrl+-` 与小键盘减号缩小。
@@ -103,6 +106,7 @@ pub fn map_shortcut(virtual_key: u32, ctrl: bool, shift: bool, alt: bool) -> Opt
     if ctrl && !alt {
         return match virtual_key {
             VK_TAB => Some(if shift { ShortcutAction::PrevTab } else { ShortcutAction::NextTab }),
+            VK_T if shift => Some(ShortcutAction::ReopenTab),
             VK_T if !shift => Some(ShortcutAction::NewTab),
             VK_W if !shift => Some(ShortcutAction::CloseTab),
             VK_L if !shift => Some(ShortcutAction::FocusAddress),
@@ -151,6 +155,7 @@ mod tests {
     #[test]
     fn ctrl_shortcuts_map_to_expected_actions() {
         assert_eq!(map(VK_T, true, false, false), Some(ShortcutAction::NewTab));
+        assert_eq!(map(VK_T, true, true, false), Some(ShortcutAction::ReopenTab));
         assert_eq!(map(VK_W, true, false, false), Some(ShortcutAction::CloseTab));
         assert_eq!(map(VK_L, true, false, false), Some(ShortcutAction::FocusAddress));
         assert_eq!(map(VK_R, true, false, false), Some(ShortcutAction::Reload));
@@ -166,6 +171,15 @@ mod tests {
         assert_eq!(map(VK_F, true, false, false), Some(ShortcutAction::Find));
         assert_eq!(map(VK_G, true, false, false), Some(ShortcutAction::FindNext));
         assert_eq!(map(VK_G, true, true, false), Some(ShortcutAction::FindPrev));
+    }
+
+    #[test]
+    fn ctrl_shift_t_reopens_closed_tab() {
+        assert_eq!(map(VK_T, true, true, false), Some(ShortcutAction::ReopenTab));
+        assert_eq!(ShortcutAction::ReopenTab.as_str(), "reopen-tab");
+        assert_eq!(ShortcutAction::ReopenTab.index(), None);
+        assert_eq!(map(VK_T, true, true, true), None, "Ctrl+Alt+Shift+T 不接管");
+        assert_eq!(map(VK_W, true, true, false), None, "Ctrl+Shift+W 不接管");
     }
 
     #[test]
@@ -201,7 +215,8 @@ mod tests {
     #[test]
     fn unbound_or_extra_modifier_combos_are_not_consumed() {
         // 未定义组合 / 多余修饰键都不接管，保留页面与系统默认行为。
-        assert_eq!(map(VK_T, true, true, false), None, "Ctrl+Shift+T 留给后续「重新打开关闭标签」");
+        assert_eq!(map(VK_T, true, true, true), None, "Ctrl+Alt+Shift+T 不接管");
+        assert_eq!(map(VK_W, true, true, false), None, "Ctrl+Shift+W 不接管");
         assert_eq!(map(VK_T, true, false, true), None);
         assert_eq!(map(VK_W, false, false, false), None);
         assert_eq!(map(VK_ESCAPE, true, false, false), None);
@@ -214,6 +229,9 @@ mod tests {
     #[test]
     fn action_names_and_index_match_wire_contract() {
         assert_eq!(ShortcutAction::NewTab.as_str(), "new-tab");
+        assert_eq!(ShortcutAction::CloseTab.as_str(), "close-tab");
+        assert_eq!(ShortcutAction::ReopenTab.as_str(), "reopen-tab");
+        assert_eq!(ShortcutAction::ReopenTab.index(), None);
         assert_eq!(ShortcutAction::SelectTab(2).as_str(), "select-tab");
         assert_eq!(ShortcutAction::SelectTab(2).index(), Some(2));
         assert_eq!(ShortcutAction::ZoomReset.index(), None);

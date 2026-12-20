@@ -75,6 +75,16 @@ export const SESSION_SAVE_DEBOUNCE_MS = 400;
 export const ZOOM_MIN = 0.5;
 export const ZOOM_MAX = 2;
 export const ZOOM_STEP = 0.1;
+/** 最近关闭网页标签的保留条数（与 Chrome 最近关闭栈同量级，超出淘汰最旧）。 */
+export const MAX_CLOSED_TABS = 20;
+
+/** 最近关闭的网页标签快照（v19）：仅当前运行期内存保存，用于 Ctrl+Shift+T / 标签菜单恢复。 */
+export interface ClosedTabEntry {
+  url: string;
+  title: string;
+  zoom: number;
+  favicon: string | null;
+}
 
 /** 归一化缩放因子：非有限值回退 1，限幅到 [ZOOM_MIN, ZOOM_MAX] 并保留两位小数。 */
 export function normalizeZoom(factor: number): number {
@@ -88,6 +98,8 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
 /** 页面内查找请求序号：每次发起递增，响应只接受等于最新序号的那次（丢弃乱序/过期结果）。 */
 let findSeq = 0;
 const openingIds = new Set<string>();
+/** 正在等待 `browserCloseTab` 返回的标签 id：防止长按 Ctrl+W / 重复触发把同一标签重复压入关闭栈。 */
+const closingTabIds = new Set<string>();
 
 /** 清除指定标签页面上的查找高亮（best-effort，失败静默忽略）。 */
 function clearFindHighlight(tabId: string | null | undefined): void {
@@ -149,25 +161,50 @@ function createBlankTab(): BrowserTab {
   };
 }
 
-function createRestoredTab(url: string, title: string, zoom = 1): BrowserTab {
+function createRestoredTab(
+  url: string,
+  title: string,
+  zoom = 1,
+  favicon: string | null = null,
+  loading = false,
+): BrowserTab {
   return {
     id: nextTabId(),
     url,
     title: title || hostHintOf(url),
-    loading: false,
+    loading,
     canGoBack: false,
     canGoForward: false,
     hasWebview: false,
-    favicon: null,
+    favicon,
     zoom: normalizeZoom(zoom),
     blank: false,
   };
+}
+
+/** 可压入最近关闭栈的标签：仅非空 http/https 网页（空白起始页与 about:blank 不记）。 */
+function closedEntryOf(tab: BrowserTab): ClosedTabEntry | null {
+  if (!tab.url || !/^https?:\/\//i.test(tab.url)) return null;
+  return { url: tab.url, title: tab.title, zoom: tab.zoom, favicon: tab.favicon };
+}
+
+/** 按传入顺序把网页标签压入关闭栈并应用上限，返回新数组（不原地修改）。 */
+function appendClosedTabs(existing: ClosedTabEntry[], tabs: BrowserTab[]): ClosedTabEntry[] {
+  const entries: ClosedTabEntry[] = [];
+  for (const tab of tabs) {
+    const entry = closedEntryOf(tab);
+    if (entry) entries.push(entry);
+  }
+  if (entries.length === 0) return existing;
+  return [...existing, ...entries].slice(-MAX_CLOSED_TABS);
 }
 
 interface BrowserStoreState {
   initialized: boolean;
   tabs: BrowserTab[];
   activeId: string | null;
+  /** 最近关闭的网页标签栈（v19，后进先出，上限 MAX_CLOSED_TABS）。 */
+  closedTabs: ClosedTabEntry[];
   downloads: BrowserDownloadRecord[];
   /** 持久化浏览历史（最新在前），由后端在页面加载/标题变化时写入并推送。 */
   history: BrowserHistoryEntry[];
@@ -224,6 +261,8 @@ interface BrowserStoreState {
   closeTab: (id: string) => Promise<void>;
   closeOtherTabs: (id: string) => Promise<void>;
   closeTabsToRight: (id: string) => Promise<void>;
+  /** 恢复最近关闭的网页标签（v19，Ctrl+Shift+T / 标签菜单）：返回新标签 id，栈为空返回 null。 */
+  reopenClosedTab: () => string | null;
   moveTab: (sourceId: string, targetId: string) => void;
   reloadTab: (id: string) => Promise<void>;
   setZoom: (factor: number) => Promise<void>;
@@ -247,6 +286,7 @@ const INITIAL_STATE = {
   initialized: false,
   tabs: [] as BrowserTab[],
   activeId: null as string | null,
+  closedTabs: [] as ClosedTabEntry[],
   downloads: [] as BrowserDownloadRecord[],
   history: [] as BrowserHistoryEntry[],
   notice: null as string | null,
@@ -477,6 +517,9 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       case "close-tab":
         void get().closeTab(activeId);
         break;
+      case "reopen-tab":
+        get().reopenClosedTab();
+        break;
       case "focus-address":
         get().requestAddressFocus();
         break;
@@ -633,7 +676,13 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
   closeTab: async (id) => {
     const state = get();
     const index = state.tabs.findIndex((tab) => tab.id === id);
-    if (index < 0) return;
+    if (index < 0 || closingTabIds.has(id)) return;
+    closingTabIds.add(id);
+    const closingTab = state.tabs[index]!;
+    // 同步入栈：保证关闭 IPC 尚未返回时立刻按 Ctrl+Shift+T 也能恢复；空白起始页不入栈。
+    if (closedEntryOf(closingTab)) {
+      set({ closedTabs: appendClosedTabs(state.closedTabs, [closingTab]) });
+    }
     const closingActive = state.activeId === id;
     const resetFind = closingActive && state.findOpen;
     if (resetFind) {
@@ -641,85 +690,141 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       clearFindHighlight(id);
     }
     try {
-      await browserCloseTab(id);
-    } catch {
-      // 子 WebView 可能已不存在；本地状态仍要关闭标签
-    }
-    const current = get();
-    const remaining = current.tabs.filter((tab) => tab.id !== id);
-    if (remaining.length === 0) {
-      const blank = createBlankTab();
+      try {
+        await browserCloseTab(id);
+      } catch {
+        // 子 WebView 可能已不存在；本地状态仍要关闭标签
+      }
+      const current = get();
+      const remaining = current.tabs.filter((tab) => tab.id !== id);
+      if (remaining.length === 0) {
+        const blank = createBlankTab();
+        set({
+          tabs: [blank],
+          activeId: blank.id,
+          resyncToken: current.resyncToken + 1,
+          ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
+        });
+        scheduleSessionSave();
+        return;
+      }
+      let activeId = current.activeId;
+      // 仅当 active 仍是正在关闭的标签或已不存在时才回退到邻居：等待关闭 IPC 期间用户可能
+      // 已切换标签或用 Ctrl+Shift+T 恢复了新标签，不覆盖用户的新选择。
+      if (!activeId || !remaining.some((tab) => tab.id === activeId)) {
+        activeId = remaining[Math.min(index, remaining.length - 1)]!.id;
+      }
       set({
-        tabs: [blank],
-        activeId: blank.id,
+        tabs: remaining,
+        activeId,
         resyncToken: current.resyncToken + 1,
         ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
       });
       scheduleSessionSave();
-      return;
+    } finally {
+      closingTabIds.delete(id);
     }
-    let activeId = current.activeId;
-    if (closingActive || !remaining.some((tab) => tab.id === activeId)) {
-      activeId = remaining[Math.min(index, remaining.length - 1)]!.id;
-    }
-    set({
-      tabs: remaining,
-      activeId,
-      resyncToken: current.resyncToken + 1,
-      ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
-    });
-    scheduleSessionSave();
   },
 
   closeOtherTabs: async (id) => {
     const state = get();
     if (!state.tabs.some((tab) => tab.id === id)) return;
-    const others = state.tabs.filter((tab) => tab.id !== id);
+    const others = state.tabs.filter((tab) => tab.id !== id && !closingTabIds.has(tab.id));
     if (others.length === 0) return;
+    others.forEach((tab) => closingTabIds.add(tab.id));
+    // 批量关闭按标签栏从左到右入栈，连续 Ctrl+Shift+T 先恢复最右侧再向左。
+    if (others.some((tab) => closedEntryOf(tab))) {
+      set({ closedTabs: appendClosedTabs(state.closedTabs, others) });
+    }
     const resetFind = state.findOpen && state.activeId !== id;
     if (resetFind) {
       findSeq += 1;
       clearFindHighlight(state.activeId);
     }
-    await Promise.all(others.map((tab) => browserCloseTab(tab.id).catch(() => undefined)));
-    const current = get();
-    const target = current.tabs.find((tab) => tab.id === id);
-    if (!target) return;
-    set({
-      tabs: [target],
-      activeId: id,
-      resyncToken: current.resyncToken + 1,
-      ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
-    });
-    scheduleSessionSave();
+    try {
+      await Promise.all(others.map((tab) => browserCloseTab(tab.id).catch(() => undefined)));
+      const current = get();
+      const target = current.tabs.find((tab) => tab.id === id);
+      if (!target) return;
+      set({
+        tabs: [target],
+        activeId: id,
+        resyncToken: current.resyncToken + 1,
+        ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
+      });
+      scheduleSessionSave();
+    } finally {
+      others.forEach((tab) => closingTabIds.delete(tab.id));
+    }
   },
 
   closeTabsToRight: async (id) => {
     const state = get();
     const index = state.tabs.findIndex((tab) => tab.id === id);
     if (index < 0) return;
-    const closing = state.tabs.slice(index + 1);
+    const closing = state.tabs
+      .slice(index + 1)
+      .filter((tab) => !closingTabIds.has(tab.id));
     if (closing.length === 0) return;
+    closing.forEach((tab) => closingTabIds.add(tab.id));
     const closingIds = new Set(closing.map((tab) => tab.id));
+    if (closing.some((tab) => closedEntryOf(tab))) {
+      set({ closedTabs: appendClosedTabs(state.closedTabs, closing) });
+    }
     const resetFind = state.findOpen && state.activeId !== null && closingIds.has(state.activeId);
     if (resetFind) {
       findSeq += 1;
       clearFindHighlight(state.activeId);
     }
-    await Promise.all(closing.map((tab) => browserCloseTab(tab.id).catch(() => undefined)));
-    const current = get();
-    const remaining = current.tabs.filter((tab) => !closingIds.has(tab.id));
-    const activeId =
-      current.activeId && remaining.some((tab) => tab.id === current.activeId)
-        ? current.activeId
-        : id;
+    try {
+      await Promise.all(closing.map((tab) => browserCloseTab(tab.id).catch(() => undefined)));
+      const current = get();
+      const remaining = current.tabs.filter((tab) => !closingIds.has(tab.id));
+      const activeId =
+        current.activeId && remaining.some((tab) => tab.id === current.activeId)
+          ? current.activeId
+          : id;
+      set({
+        tabs: remaining,
+        activeId,
+        resyncToken: current.resyncToken + 1,
+        ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
+      });
+      scheduleSessionSave();
+    } finally {
+      closing.forEach((tab) => closingTabIds.delete(tab.id));
+    }
+  },
+
+  reopenClosedTab: () => {
+    const state = get();
+    if (!state.initialized || state.closedTabs.length === 0) return null;
+    const entry = state.closedTabs[state.closedTabs.length - 1]!;
+    const closedTabs = state.closedTabs.slice(0, -1);
+    const restored = createRestoredTab(
+      entry.url,
+      entry.title,
+      entry.zoom,
+      entry.favicon,
+      true,
+    );
+    const resetFind = state.findOpen;
+    if (resetFind) {
+      findSeq += 1;
+      clearFindHighlight(state.activeId);
+    }
+    // 关闭最后一个网页标签后只剩一个未使用的空白占位页：直接替换它，避免多留一个空白标签。
+    const onlyBlank =
+      state.tabs.length === 1 && state.tabs[0]!.url === null && !state.tabs[0]!.hasWebview;
     set({
-      tabs: remaining,
-      activeId,
-      resyncToken: current.resyncToken + 1,
+      closedTabs,
+      tabs: onlyBlank ? [restored] : [...state.tabs, restored],
+      activeId: restored.id,
+      resyncToken: state.resyncToken + 1,
       ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
     });
     scheduleSessionSave();
+    return restored.id;
   },
 
   moveTab: (sourceId, targetId) => {
@@ -971,8 +1076,9 @@ export function __resetBrowserStoreForTests(): void {
     saveTimer = null;
   }
   openingIds.clear();
+  closingTabIds.clear();
   initStarted = false;
   tabSeq = 0;
   findSeq = 0;
-  useBrowserStore.setState({ ...INITIAL_STATE });
+  useBrowserStore.setState({ ...INITIAL_STATE, closedTabs: [] });
 }

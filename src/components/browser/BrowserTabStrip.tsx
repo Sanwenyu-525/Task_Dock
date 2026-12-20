@@ -1,5 +1,5 @@
 //! 浏览器标签栏：新建 / 切换 / 关闭 / 拖拽排序标签，右键菜单（重新加载、复制网址、
-//! 关闭其他/右侧标签），显示加载状态、站点图标与标题。
+//! 关闭其他/右侧标签、重新打开关闭的标签），显示加载状态、站点图标与标题。
 
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { Plus, X } from "lucide-react";
@@ -18,6 +18,7 @@ export default function BrowserTabStrip() {
   const { t } = useLocale();
   const tabs = useBrowserStore((s) => s.tabs);
   const activeId = useBrowserStore((s) => s.activeId);
+  const canReopenClosedTab = useBrowserStore((s) => s.closedTabs.length > 0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -91,7 +92,7 @@ export default function BrowserTabStrip() {
     setMenu({
       tabId,
       x: Math.max(8, Math.min(event.clientX, width - 200)),
-      y: Math.max(8, Math.min(event.clientY, height - 190)),
+      y: Math.max(8, Math.min(event.clientY, height - 224)),
     });
   };
 
@@ -243,6 +244,18 @@ export default function BrowserTabStrip() {
             }}
           >
             {t("browser.tabCloseRight")}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="browser-tab-menu-item"
+            disabled={!canReopenClosedTab}
+            onClick={() => {
+              setMenu(null);
+              useBrowserStore.getState().reopenClosedTab();
+            }}
+          >
+            {t("browser.tabReopenClosed")}
           </button>
         </div>
       )}

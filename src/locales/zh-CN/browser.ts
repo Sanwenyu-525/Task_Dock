@@ -48,6 +48,7 @@ export const messages = {
   "browser.tabCopyUrl": "复制网址",
   "browser.tabCloseOthers": "关闭其他标签",
   "browser.tabCloseRight": "关闭右侧标签",
+  "browser.tabReopenClosed": "重新打开关闭的标签",
   "browser.copyFailed": "复制网址失败",
   "browser.zoom": "缩放",
   "browser.zoomIn": "放大",

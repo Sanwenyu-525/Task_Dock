@@ -29,6 +29,9 @@ function keyEvent(
 describe("domEventToShortcut", () => {
   it("Ctrl 类快捷键映射到对应动作", () => {
     expect(domEventToShortcut(keyEvent("t", { ctrlKey: true }))).toEqual({ action: "new-tab" });
+    expect(domEventToShortcut(keyEvent("t", { ctrlKey: true, shiftKey: true }))).toEqual({
+      action: "reopen-tab",
+    });
     expect(domEventToShortcut(keyEvent("W", { ctrlKey: true }))).toEqual({ action: "close-tab" });
     expect(domEventToShortcut(keyEvent("l", { ctrlKey: true }))).toEqual({ action: "focus-address" });
     expect(domEventToShortcut(keyEvent("r", { ctrlKey: true }))).toEqual({ action: "reload" });
@@ -79,8 +82,13 @@ describe("domEventToShortcut", () => {
   });
 
   it("未定义组合、多余修饰键与输入法组合不命中", () => {
-    expect(domEventToShortcut(keyEvent("t", { ctrlKey: true, shiftKey: true }))).toBeNull();
     expect(domEventToShortcut(keyEvent("t", { ctrlKey: true, altKey: true }))).toBeNull();
+    expect(
+      domEventToShortcut(keyEvent("t", { ctrlKey: true, shiftKey: true, altKey: true })),
+    ).toBeNull();
+    expect(
+      domEventToShortcut(keyEvent("T", { ctrlKey: true, shiftKey: true, metaKey: true })),
+    ).toBeNull();
     expect(domEventToShortcut(keyEvent("1", { ctrlKey: true, shiftKey: true }))).toBeNull();
     expect(domEventToShortcut(keyEvent("-", { ctrlKey: true, shiftKey: true }))).toBeNull();
     expect(domEventToShortcut(keyEvent("k", { ctrlKey: true, metaKey: true }))).toBeNull();
@@ -124,7 +132,7 @@ describe("domEventToShortcut", () => {
     });
   });
 
-  it("可编辑控件内只放行 Ctrl+T/W/L/R、查找家族、Ctrl+数字与缩放，其余留给输入框", () => {
+  it("可编辑控件内只放行 Ctrl+T/W/L/R、Ctrl+Shift+T、查找家族、Ctrl+数字与缩放，其余留给输入框", () => {
     const input = document.createElement("input");
     const field = keyEvent("Tab", { ctrlKey: true, target: input });
     expect(domEventToShortcut(field)).toBeNull();
@@ -133,6 +141,12 @@ describe("domEventToShortcut", () => {
     expect(domEventToShortcut(keyEvent("ArrowLeft", { altKey: true, target: input }))).toBeNull();
     expect(domEventToShortcut(keyEvent("t", { ctrlKey: true, target: input }))).toEqual({
       action: "new-tab",
+    });
+    expect(
+      domEventToShortcut(keyEvent("t", { ctrlKey: true, shiftKey: true, target: input })),
+    ).toEqual({ action: "reopen-tab" });
+    expect(domEventToShortcut(keyEvent("w", { ctrlKey: true, target: input }))).toEqual({
+      action: "close-tab",
     });
     expect(domEventToShortcut(keyEvent("l", { ctrlKey: true, target: input }))).toEqual({
       action: "focus-address",

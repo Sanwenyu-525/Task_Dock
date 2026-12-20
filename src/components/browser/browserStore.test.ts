@@ -648,6 +648,212 @@ describe("快捷键分发 handleShortcut 与 DevTools 开关", () => {
   });
 });
 
+describe("重新打开已关闭标签（v19）", () => {
+  /** 在当前空白/新标签里打开一个网页并设置标题、缩放、图标。 */
+  async function pageTab(
+    url: string,
+    title: string,
+    options: { zoom?: number; favicon?: string | null } = {},
+  ): Promise<string> {
+    await useBrowserStore.getState().init();
+    const state = useBrowserStore.getState();
+    const active = state.tabs.find((tab) => tab.id === state.activeId);
+    if (!active || active.url !== null) useBrowserStore.getState().newTab();
+    await useBrowserStore.getState().submitNavigation(url);
+    const id = useBrowserStore.getState().activeId!;
+    useBrowserStore.getState().applyTabUpdated({
+      tabId: id,
+      loading: false,
+      title,
+      favicon: options.favicon ?? null,
+    });
+    if (options.zoom && options.zoom !== 1) {
+      await useBrowserStore.getState().setZoom(options.zoom);
+    }
+    return id;
+  }
+
+  it("关闭网页标签入栈，恢复时沿用 URL/标题/缩放/图标并以新 id 激活", async () => {
+    const favicon = "data:image/png;base64,iVBORw0KGgo=";
+    const first = await pageTab("https://a.example/", "Page A", { zoom: 1.2, favicon });
+    await useBrowserStore.getState().closeTab(first);
+
+    let state = useBrowserStore.getState();
+    expect(state.tabs).toHaveLength(1);
+    expect(state.tabs[0]!.url).toBeNull();
+    expect(state.closedTabs).toEqual([
+      { url: "https://a.example/", title: "Page A", zoom: 1.2, favicon },
+    ]);
+
+    const reopened = useBrowserStore.getState().reopenClosedTab();
+    expect(reopened).toBeTruthy();
+    expect(reopened).not.toBe(first);
+    state = useBrowserStore.getState();
+    expect(state.closedTabs).toEqual([]);
+    expect(state.tabs).toHaveLength(1);
+    expect(state.activeId).toBe(reopened);
+    const restored = state.tabs[0]!;
+    expect(restored).toMatchObject({
+      id: reopened,
+      url: "https://a.example/",
+      title: "Page A",
+      zoom: 1.2,
+      favicon,
+      hasWebview: false,
+      loading: true,
+      blank: false,
+    });
+  });
+
+  it("连续关闭按后进先出恢复；空栈静默无操作", async () => {
+    const a = await pageTab("https://a.example/", "Page A");
+    const b = await pageTab("https://b.example/", "Page B");
+    const c = await pageTab("https://c.example/", "Page C");
+    await useBrowserStore.getState().closeTab(c);
+    await useBrowserStore.getState().closeTab(b);
+    await useBrowserStore.getState().closeTab(a);
+    expect(useBrowserStore.getState().closedTabs.map((entry) => entry.title)).toEqual([
+      "Page C",
+      "Page B",
+      "Page A",
+    ]);
+
+    const order: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const id = useBrowserStore.getState().reopenClosedTab();
+      expect(id).toBeTruthy();
+      order.push(useBrowserStore.getState().tabs.find((tab) => tab.id === id)!.title);
+    }
+    expect(order).toEqual(["Page A", "Page B", "Page C"]);
+    let state = useBrowserStore.getState();
+    expect(state.tabs).toHaveLength(3);
+    expect(state.activeId).toBe(state.tabs[2]!.id);
+    expect(state.tabs.map((tab) => tab.title)).toEqual(["Page A", "Page B", "Page C"]);
+
+    const before = useBrowserStore.getState();
+    expect(useBrowserStore.getState().reopenClosedTab()).toBeNull();
+    state = useBrowserStore.getState();
+    expect(state.tabs).toEqual(before.tabs);
+    expect(state.activeId).toBe(before.activeId);
+    expect(state.notice).toBeNull();
+  });
+
+  it("关闭空白起始页不入栈；栈为空时恢复无操作", async () => {
+    await useBrowserStore.getState().init();
+    const blank = useBrowserStore.getState().activeId!;
+    await useBrowserStore.getState().closeTab(blank);
+    const state = useBrowserStore.getState();
+    expect(state.tabs).toHaveLength(1);
+    expect(state.tabs[0]!.url).toBeNull();
+    expect(state.tabs[0]!.id).not.toBe(blank);
+    expect(state.closedTabs).toEqual([]);
+    expect(useBrowserStore.getState().reopenClosedTab()).toBeNull();
+    expect(useBrowserStore.getState().tabs).toHaveLength(1);
+  });
+
+  it("关闭栈上限 20 条，超出后淘汰最旧记录", async () => {
+    for (let i = 0; i < 21; i += 1) {
+      await pageTab(`https://p${i}.example/`, `P${i}`);
+      await useBrowserStore.getState().closeTab(useBrowserStore.getState().activeId!);
+    }
+    const entries = useBrowserStore.getState().closedTabs;
+    expect(entries).toHaveLength(20);
+    expect(entries[0]!.url).toBe("https://p1.example/");
+    expect(entries[19]!.url).toBe("https://p20.example/");
+  });
+
+  it("批量关闭从左到右入栈：关闭右侧/关闭其他后按最右到左恢复", async () => {
+    await pageTab("https://a.example/", "Page A");
+    const b = await pageTab("https://b.example/", "Page B");
+    await pageTab("https://c.example/", "Page C");
+    await pageTab("https://d.example/", "Page D");
+
+    await useBrowserStore.getState().closeTabsToRight(b);
+    let state = useBrowserStore.getState();
+    expect(state.tabs.map((tab) => tab.title)).toEqual(["Page A", "Page B"]);
+    expect(state.closedTabs.map((entry) => entry.title)).toEqual(["Page C", "Page D"]);
+    // 重复触发不会重复入栈
+    await useBrowserStore.getState().closeTabsToRight(b);
+    expect(useBrowserStore.getState().closedTabs).toHaveLength(2);
+    expect(state.tabs.map((tab) => tab.title)).toEqual(["Page A", "Page B"]);
+
+    useBrowserStore.getState().reopenClosedTab();
+    expect(useBrowserStore.getState().tabs.map((tab) => tab.title)).toEqual(["Page A", "Page B", "Page D"]);
+    useBrowserStore.getState().reopenClosedTab();
+    expect(useBrowserStore.getState().tabs.map((tab) => tab.title)).toEqual([
+      "Page A",
+      "Page B",
+      "Page D",
+      "Page C",
+    ]);
+
+    // 现在标签为 A/B/D/C：关闭 B 之外的标签按 A→D→C 入栈，恢复顺序 C→D→A，且 B 保持原对象
+    await useBrowserStore.getState().closeOtherTabs(b);
+    state = useBrowserStore.getState();
+    expect(state.tabs.map((tab) => tab.title)).toEqual(["Page B"]);
+    expect(state.tabs[0]!.id).toBe(b);
+    expect(state.closedTabs.map((entry) => entry.title)).toEqual(["Page A", "Page D", "Page C"]);
+    await useBrowserStore.getState().closeOtherTabs(b);
+    expect(useBrowserStore.getState().closedTabs).toHaveLength(3);
+    useBrowserStore.getState().reopenClosedTab();
+    expect(useBrowserStore.getState().tabs.at(-1)!.title).toBe("Page C");
+    useBrowserStore.getState().reopenClosedTab();
+    expect(useBrowserStore.getState().tabs.at(-1)!.title).toBe("Page D");
+    useBrowserStore.getState().reopenClosedTab();
+    expect(useBrowserStore.getState().tabs.at(-1)!.title).toBe("Page A");
+  });
+
+  it("关闭 IPC 未返回时：重复关闭只入栈一次，恢复的新标签保持激活", async () => {
+    const a = await pageTab("https://a.example/", "Page A");
+    const b = await pageTab("https://b.example/", "Page B");
+    let releaseClose!: () => void;
+    vi.mocked(bridge.browserCloseTab).mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          releaseClose = resolve;
+        }),
+    );
+    vi.mocked(bridge.browserCloseTab).mockClear();
+    const firstClose = useBrowserStore.getState().closeTab(b);
+    const secondClose = useBrowserStore.getState().closeTab(b);
+    await Promise.resolve();
+    expect(bridge.browserCloseTab).toHaveBeenCalledTimes(1);
+    expect(useBrowserStore.getState().closedTabs.map((entry) => entry.title)).toEqual(["Page B"]);
+
+    // 慢关闭未完成时立刻恢复：新标签激活；关闭返回后不得把 active 改回旧邻居。
+    const reopened = useBrowserStore.getState().reopenClosedTab();
+    expect(reopened).toBeTruthy();
+    expect(useBrowserStore.getState().activeId).toBe(reopened);
+    releaseClose();
+    await firstClose;
+    await secondClose;
+    const state = useBrowserStore.getState();
+    expect(state.tabs.map((tab) => tab.id)).toEqual([a, reopened]);
+    expect(state.activeId).toBe(reopened);
+    expect(state.closedTabs).toEqual([]);
+  });
+
+  it("handleShortcut 分发 reopen-tab，过期来源标签忽略", async () => {
+    await useBrowserStore.getState().init();
+    const blank = useBrowserStore.getState().activeId!;
+    useBrowserStore.getState().handleShortcut({ action: "reopen-tab", tabId: blank });
+    expect(useBrowserStore.getState().tabs).toHaveLength(1);
+
+    const a = await pageTab("https://a.example/", "Page A");
+    await useBrowserStore.getState().closeTab(a);
+    const currentBlank = useBrowserStore.getState().activeId!;
+    useBrowserStore.getState().handleShortcut({ action: "reopen-tab", tabId: "stale-tab" });
+    expect(useBrowserStore.getState().tabs).toHaveLength(1);
+    expect(useBrowserStore.getState().tabs[0]!.url).toBeNull();
+
+    useBrowserStore.getState().handleShortcut({ action: "reopen-tab", tabId: currentBlank });
+    const state = useBrowserStore.getState();
+    expect(state.tabs).toHaveLength(1);
+    expect(state.tabs[0]!.title).toBe("Page A");
+    expect(state.tabs[0]!.url).toBe("https://a.example/");
+  });
+});
+
 describe("页面内查找（v17）", () => {
   async function openWebviewTab(url = "https://find.example/"): Promise<string> {
     await useBrowserStore.getState().init();

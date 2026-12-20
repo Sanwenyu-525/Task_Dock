@@ -970,4 +970,112 @@ describe("BrowserPanel", () => {
     expect(screen.getAllByRole("button", { name: "打开文件" })).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: "在文件夹中显示" })).toHaveLength(1);
   });
+
+  it("重新打开已关闭标签：宿主 Ctrl+W 关闭后 Ctrl+Shift+T 恢复并重建子 WebView", async () => {
+    renderPanel();
+    await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+    await waitFor(() => expect(captured.handlers).not.toBeNull());
+    const addressInput = screen.getByLabelText("地址栏");
+    fireEvent.change(addressInput, { target: { value: "https://reopen.example/path" } });
+    fireEvent.submit(addressInput.closest("form")!);
+    await waitFor(() => expect(bridge.browserOpenTab).toHaveBeenCalled());
+    const oldTabId = useBrowserStore.getState().activeId!;
+    act(() => {
+      captured.handlers!.onTabUpdated({ tabId: oldTabId, loading: false, title: "Reopen Page" });
+    });
+    expect(await screen.findByRole("tab", { name: /Reopen Page/ })).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: "w", ctrlKey: true });
+    await waitFor(() => {
+      const state = useBrowserStore.getState();
+      expect(state.tabs).toHaveLength(1);
+      expect(state.tabs[0]!.url).toBeNull();
+      expect(state.closedTabs).toHaveLength(1);
+    });
+
+    vi.mocked(bridge.browserOpenTab).mockClear();
+    fireEvent.keyDown(window, { key: "t", ctrlKey: true, shiftKey: true });
+    await waitFor(() => {
+      const state = useBrowserStore.getState();
+      expect(state.tabs).toHaveLength(1);
+      expect(state.tabs[0]!.url).toBe("https://reopen.example/path");
+      expect(state.closedTabs).toHaveLength(0);
+      expect(state.tabs[0]!.id).not.toBe(oldTabId);
+    });
+    const restoredId = useBrowserStore.getState().activeId!;
+    await waitFor(() =>
+      expect(bridge.browserOpenTab).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tabId: restoredId,
+          url: "https://reopen.example/path",
+          active: true,
+        }),
+      ),
+    );
+    expect(await screen.findByRole("tab", { name: /Reopen Page/ })).toBeTruthy();
+  });
+
+  it("重新打开已关闭标签：右键菜单入口有记录时可用，子 WebView 事件路径可恢复", async () => {
+    renderPanel();
+    await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+    await waitFor(() => expect(captured.handlers).not.toBeNull());
+    // 初始无关闭记录：菜单项禁用
+    fireEvent.contextMenu(screen.getByRole("tab"));
+    expect(
+      (screen.getByRole("menuitem", { name: "重新打开关闭的标签" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "标签页操作" })).toBeNull());
+
+    const addressInput = screen.getByLabelText("地址栏");
+    fireEvent.change(addressInput, { target: { value: "https://menu.example/" } });
+    fireEvent.submit(addressInput.closest("form")!);
+    await waitFor(() => expect(bridge.browserOpenTab).toHaveBeenCalled());
+    const pageId = useBrowserStore.getState().activeId!;
+    act(() => {
+      captured.handlers!.onTabUpdated({ tabId: pageId, loading: false, title: "Menu Page" });
+    });
+    fireEvent.keyDown(window, { key: "w", ctrlKey: true });
+    await waitFor(() => expect(useBrowserStore.getState().closedTabs).toHaveLength(1));
+
+    // 关闭后只剩空白页：右键该标签 → 菜单项可用 → 点击恢复
+    fireEvent.contextMenu(screen.getByRole("tab"));
+    const reopenItem = screen.getByRole("menuitem", {
+      name: "重新打开关闭的标签",
+    }) as HTMLButtonElement;
+    expect(reopenItem.disabled).toBe(false);
+    vi.mocked(bridge.browserOpenTab).mockClear();
+    fireEvent.click(reopenItem);
+    await waitFor(() => {
+      const state = useBrowserStore.getState();
+      expect(state.tabs).toHaveLength(1);
+      expect(state.tabs[0]!.url).toBe("https://menu.example/");
+      expect(state.closedTabs).toHaveLength(0);
+    });
+    await waitFor(() =>
+      expect(bridge.browserOpenTab).toHaveBeenCalledWith(
+        expect.objectContaining({ url: "https://menu.example/", active: true }),
+      ),
+    );
+    expect(screen.queryByRole("menu", { name: "标签页操作" })).toBeNull();
+
+    // 再次关闭，走子 WebView 事件路径
+    fireEvent.keyDown(window, { key: "w", ctrlKey: true });
+    await waitFor(() => expect(useBrowserStore.getState().tabs[0]!.url).toBeNull());
+    const blankId = useBrowserStore.getState().activeId!;
+    vi.mocked(bridge.browserOpenTab).mockClear();
+    act(() => {
+      captured.handlers!.onShortcutRequested({ action: "reopen-tab", tabId: blankId });
+    });
+    await waitFor(() => {
+      const state = useBrowserStore.getState();
+      expect(state.tabs).toHaveLength(1);
+      expect(state.tabs[0]!.url).toBe("https://menu.example/");
+    });
+    await waitFor(() =>
+      expect(bridge.browserOpenTab).toHaveBeenCalledWith(
+        expect.objectContaining({ url: "https://menu.example/", active: true }),
+      ),
+    );
+  });
 });

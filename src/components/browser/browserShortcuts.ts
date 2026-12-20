@@ -46,9 +46,9 @@ function normalizeKey(key: string): string {
 /**
  * 宿主页面 `keydown` → 浏览器动作；未命中返回 `null`（不拦截）。
  *
- * 规则与 Rust `shortcuts::map_shortcut` 对齐：Ctrl 类（T/W/L/R/F/G、Tab、1–9、=/-/0、Shift+I、Shift+G）、
+ * 规则与 Rust `shortcuts::map_shortcut` 对齐：Ctrl 类（T/W/L/R/F/G、Shift+T、Tab、1–9、=/-/0、Shift+I、Shift+G）、
  * Alt 类（←/→/D）、单键（F3、F5、F12、Esc；Shift+F3 上一个）。输入法组合中不处理；多余修饰键不命中。
- * 可编辑控件内只放行 Ctrl+T/W/L/R、查找家族（Ctrl+F/G/F3）、Ctrl+数字切换与缩放，其余键留给输入框本身。
+ * 可编辑控件内只放行 Ctrl+T/W/L/R、Ctrl+Shift+T、查找家族（Ctrl+F/G/F3）、Ctrl+数字切换与缩放，其余键留给输入框本身。
  */
 export function domEventToShortcut(event: KeyboardEvent): ShortcutRequest | null {
   if (event.isComposing || event.metaKey) return null;
@@ -63,6 +63,7 @@ export function domEventToShortcut(event: KeyboardEvent): ShortcutRequest | null
       if (editable) return null;
       return { action: shift ? "prev-tab" : "next-tab" };
     }
+    if (key === "t" && shift) return { action: "reopen-tab" };
     if (key === "t" && !shift) return { action: "new-tab" };
     if (key === "w" && !shift) return { action: "close-tab" };
     if (key === "l" && !shift) return { action: "focus-address" };

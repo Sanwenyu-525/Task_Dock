@@ -48,6 +48,7 @@ export const messages = {
   "browser.tabCopyUrl": "Copy URL",
   "browser.tabCloseOthers": "Close other tabs",
   "browser.tabCloseRight": "Close tabs to the right",
+  "browser.tabReopenClosed": "Reopen closed tab",
   "browser.copyFailed": "Failed to copy URL",
   "browser.zoom": "Zoom",
   "browser.zoomIn": "Zoom in",

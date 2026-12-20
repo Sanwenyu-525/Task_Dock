@@ -17,6 +17,7 @@ export const BROWSER_EVENT_SHORTCUT_REQUESTED = "browser://shortcut-requested";
 export type BrowserShortcutAction =
   | "new-tab"
   | "close-tab"
+  | "reopen-tab"
   | "focus-address"
   | "reload"
   | "stop"
