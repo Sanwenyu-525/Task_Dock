@@ -1,0 +1,223 @@
+/*! 世界观类型统计、类型色板与窄主区适配（原 novel.css 996–1218 行，按域拆分） */
+/* ── 世界观：顶部类型统计 + 带类型图标的条目列表 ───────────────────── */
+.novel-worldview-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.novel-worldview-shell .novel-split-root {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.novel-worldview-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.novel-world-stat {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: 11px 11px var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--shadow-raised);
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.novel-world-stat:hover {
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent-soft) 34%, var(--surface-raised));
+}
+
+.novel-world-stat[data-active="true"] {
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent-soft) 58%, var(--surface-raised));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 7%, transparent),
+    var(--shadow-raised);
+}
+
+.novel-world-stat:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.novel-world-stat-icon,
+.novel-row-kind-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-9);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-base));
+}
+
+.novel-world-stat-icon[data-kind="location"],
+.novel-row-kind-icon[data-kind="location"] {
+  color: var(--color-success);
+  background: var(--color-success-bg);
+}
+
+.novel-world-stat-icon[data-kind="faction"],
+.novel-row-kind-icon[data-kind="faction"] {
+  color: var(--color-info);
+  background: var(--color-info-bg);
+}
+
+.novel-world-stat-icon[data-kind="event"],
+.novel-row-kind-icon[data-kind="event"] {
+  color: var(--color-warning);
+  background: var(--color-warning-bg);
+}
+
+.novel-world-stat-icon[data-kind="item"],
+.novel-row-kind-icon[data-kind="item"] {
+  color: var(--icon-violet);
+  background: color-mix(in srgb, var(--icon-violet) 10%, var(--surface-base));
+}
+
+.novel-world-stat-icon[data-kind="ability"],
+.novel-row-kind-icon[data-kind="ability"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.novel-world-stat-icon[data-kind="custom"],
+.novel-row-kind-icon[data-kind="custom"] {
+  color: var(--text-secondary);
+  background: var(--surface-hover);
+}
+
+.novel-world-stat-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.novel-world-stat-body strong {
+  font-size: 17px;
+  line-height: 1.15;
+  font-weight: 650;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.novel-world-stat-body > span {
+  font-size: var(--font-size-10-5);
+  line-height: 1.3;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-world-stat-body small {
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.novel-row-kind-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+
+.novel-world-counts-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+  padding: 7px var(--space-2-5);
+  border: 1px solid var(--color-error-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+  font-size: var(--font-size-micro);
+}
+
+.novel-avatar-xl[data-kind="location"] {
+  color: var(--color-success);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-success) 25%, transparent);
+}
+
+.novel-avatar-xl[data-kind="faction"] {
+  color: var(--color-info);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-info) 25%, transparent);
+}
+
+.novel-avatar-xl[data-kind="event"] {
+  color: var(--color-warning);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-warning) 25%, transparent);
+}
+
+.novel-avatar-xl[data-kind="item"] {
+  color: var(--icon-violet);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--icon-violet) 25%, transparent);
+}
+
+/* ── 窄主区（WorkspaceSplit 变窄）：字段网格降单列 ────────────────── */
+@container workspace-split (max-width: 820px) {
+  .novel-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-profile-sections {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-detail {
+    padding: var(--space-3-5) var(--space-3) 18px;
+  }
+}
+
+@container workspace-split (max-width: 559px) {
+  .novel-detail {
+    padding: var(--space-2-5);
+  }
+
+  .novel-form-section {
+    padding: var(--space-2-5);
+  }
+
+  /* 上下分区时侧栏只剩 42% 高，纵向叠「设定 / 人物 / N 人」会把列表压到一行半。
+     这里只把标题块压成一行并隐去重复的眉题（上方二级导航已经标明是人物还是世界观），
+     列表本身的滚动与结构不变。 */
+  .novel-sidebar-head {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--space-1-5);
+  }
+
+  .novel-sidebar-head .novel-eyebrow {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .novel-btn,
+  .novel-btn-ghost,
+  .novel-list-row,
+  .novel-kind-chip {
+    transition: none;
+  }
+}

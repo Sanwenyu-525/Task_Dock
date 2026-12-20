@@ -1,0 +1,275 @@
+/*! Phase 3 人物弧光 / 关系阶段 / 伏笔与线索（上）：布局、行列表与弧光节点（原 novel.css 1983–2257 行，按域拆分） */
+/* ── Phase 3：人物弧光 / 关系阶段 / 伏笔与线索（v106） ─────────────── */
+
+.novel-arc-layout,
+.novel-stage-layout,
+.novel-thread-layout {
+  display: grid;
+  grid-template-columns: minmax(250px, 0.85fr) minmax(0, 1.35fr);
+  gap: var(--space-3-5);
+  align-items: start;
+  margin-top: var(--space-3-5);
+}
+
+.novel-arc-list,
+.novel-arc-detail,
+.novel-stage-list,
+.novel-stage-detail,
+.novel-thread-filters,
+.novel-thread-list,
+.novel-thread-detail {
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface-raised) 74%, transparent);
+}
+
+.novel-arc-list,
+.novel-stage-list,
+.novel-thread-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  max-height: 720px;
+  overflow: auto;
+}
+
+.novel-arc-detail,
+.novel-stage-detail,
+.novel-thread-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  max-height: 720px;
+  overflow: auto;
+}
+
+.novel-arc-list-head,
+.novel-arc-detail-head,
+.novel-arc-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.novel-arc-list-head h2,
+.novel-arc-detail-head h2,
+.novel-arc-section-head h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+.novel-arc-section-head h3 {
+  font-size: var(--font-size-secondary);
+}
+
+.novel-arc-list-head p,
+.novel-arc-detail-head p,
+.novel-arc-section-head p {
+  margin: 2px 0 0;
+}
+
+.novel-arc-list-head > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+
+/* 轮次列表头部：编辑与新建并排，窄栏时允许换行。 */
+.novel-review-round-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+}
+
+.novel-arc-rows,
+.novel-arc-node-rows,
+.novel-stage-rows,
+.novel-thread-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 弧光 / 线索人物候选：服务端搜索结果竖排行，不再铺全量目录。 */
+.novel-arc-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-arc-candidate {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-caption);
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-arc-candidate:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-subtle);
+}
+
+.novel-arc-candidate.is-selected {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-subtle));
+  background: var(--accent-soft);
+}
+
+.novel-arc-candidate:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.novel-arc-candidate-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.novel-thread-rows > li {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.novel-arc-row,
+.novel-arc-node-row,
+.novel-stage-row,
+.novel-thread-row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-thread-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.novel-arc-row:hover,
+.novel-arc-node-row:hover,
+.novel-stage-row:hover,
+.novel-thread-row:hover {
+  border-color: var(--border-strong);
+}
+
+.novel-arc-row.is-selected,
+.novel-arc-node-row.is-selected,
+.novel-stage-row.is-selected,
+.novel-thread-row.is-selected {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-subtle));
+  background: var(--accent-soft);
+}
+
+.novel-arc-row > span:not(.novel-arc-node-kind),
+.novel-stage-row > span:not(.novel-arc-node-kind) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.novel-arc-row strong,
+.novel-stage-row strong,
+.novel-thread-row strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium, 500);
+}
+
+.novel-arc-node-kind,
+.novel-thread-kind {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  padding: 2px 5px;
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: var(--font-size-10);
+  line-height: 1.4;
+}
+
+.novel-thread-kind.kind-clue {
+  background: color-mix(in srgb, var(--status-info, var(--accent)) 14%, transparent);
+  color: var(--status-info, var(--accent));
+}
+
+.novel-thread-kind.kind-mystery {
+  background: color-mix(in srgb, var(--status-warning, var(--accent)) 14%, transparent);
+  color: var(--status-warning, var(--accent));
+}
+
+.novel-thread-kind.kind-unresolved {
+  background: color-mix(in srgb, var(--status-error, var(--accent)) 12%, transparent);
+  color: var(--status-error, var(--accent));
+}
+
+.novel-arc-nodes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-2-5);
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.novel-arc-node-row {
+  padding: var(--space-1-5) var(--space-2);
+}
+
+.novel-arc-node-row strong {
+  font-size: var(--font-size-caption);
+}
+
+.novel-arc-node-row .novel-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-arc-node-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  padding: var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+}

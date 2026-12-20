@@ -1,0 +1,176 @@
+/*! 卷章结构（原 novelOverview.css 752–927 行，按域拆分） */
+/* ── 卷章结构 ───────────────────────────────────────────────────── */
+.novel-ov-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.novel-ov-tree-volume {
+  min-width: 0;
+  padding-bottom: 2px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 72%, transparent);
+}
+
+.novel-ov-tree-volume:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.novel-ov-volume {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 7px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-ov-volume:hover {
+  background: var(--surface-hover);
+}
+
+.novel-ov-volume:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.novel-ov-chevron {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  transition: transform 120ms ease;
+}
+
+.novel-ov-chevron[data-open="false"] {
+  transform: rotate(-90deg);
+}
+
+.novel-ov-volume strong {
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-12-5);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-ov-volume-meta {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.novel-ov-chapters {
+  padding: 0 0 var(--space-1-5) 22px;
+  min-width: 0;
+}
+
+.novel-ov-chapter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.novel-ov-chapter {
+  display: grid;
+  grid-template-columns: 7px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-1-5) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-ov-chapter:hover {
+  background: var(--surface-hover);
+}
+
+.novel-ov-chapter:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.novel-ov-chapter[data-current="true"] {
+  background: var(--accent-soft);
+}
+
+.novel-ov-chapter-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.novel-ov-chapter[data-current="true"] .novel-ov-chapter-dot {
+  background: var(--accent);
+}
+
+.novel-ov-chapter-title {
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-ov-chapter[data-current="true"] .novel-ov-chapter-title {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.novel-ov-chapter-words {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.novel-ov-chapter-words[data-empty="true"] {
+  color: var(--color-warning);
+}
+
+.novel-ov-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1) var(--space-1-5);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.novel-ov-more:hover {
+  background: var(--surface-hover);
+}

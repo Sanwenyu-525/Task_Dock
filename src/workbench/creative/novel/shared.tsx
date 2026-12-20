@@ -1,6 +1,6 @@
 //! 小说 B2 模块共享的轻量 UI 辅助：错误文案、归档提示、加载失败重试、标签编辑器。
 //!
-//! 只复用语义 Token 与既有 `ui/*` 基元；本目录内的新样式写在 `novel.css`。
+//! 只复用语义 Token 与既有 `ui/*` 基元；本目录内的新样式按功能域写入 `css/*.css` 并由 `novel.css` 按序 `@import`。
 
 import { useEffect, useState } from "react";
 import { errorMessage } from "../../../lib/errors";

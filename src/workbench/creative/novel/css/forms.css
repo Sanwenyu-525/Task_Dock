@@ -1,0 +1,396 @@
+/*! 表单、章节引用与提示空态（原 novel.css 225–620 行，按域拆分） */
+/* ── 表单 ─────────────────────────────────────────────────────────── */
+.novel-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3-5);
+  min-width: 0;
+}
+
+.novel-form-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface-raised) 66%, transparent);
+}
+
+.novel-form-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.novel-form-section-head h3 {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.novel-form-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.novel-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.novel-field-span {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.novel-field-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.novel-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.novel-field-label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  min-width: 0;
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+
+.novel-field-hint {
+  font-style: normal;
+  color: var(--text-tertiary);
+}
+
+.novel-input,
+.novel-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  border: 1px solid var(--field-border, var(--border-subtle));
+  border-radius: var(--radius-control);
+  background: var(--field-bg, var(--surface-raised));
+  color: var(--text-primary);
+  padding: var(--space-2) var(--space-2-5);
+  font-size: var(--font-size-secondary);
+  font-family: inherit;
+}
+
+.novel-input:focus-visible,
+.novel-textarea:focus-visible {
+  outline: none;
+  border-color: var(--field-border-focus, var(--accent));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.novel-textarea {
+  resize: vertical;
+  line-height: 1.65;
+  min-height: 84px;
+}
+
+.novel-textarea-lg {
+  min-height: 200px;
+}
+
+.novel-input:disabled,
+.novel-textarea:disabled,
+.novel-btn:disabled,
+.novel-btn-ghost:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.novel-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--btn-primary-text);
+  min-height: var(--btn-height, 30px);
+  padding: 0 var(--space-3-5);
+  font-size: var(--font-size-secondary, 13px);
+  font-weight: var(--font-weight-medium, 500);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.novel-btn:hover:not(:disabled) {
+  background: var(--accent-hover, var(--accent));
+}
+
+.novel-btn-ghost {
+  appearance: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  min-height: var(--btn-height, 30px);
+  padding: 0 var(--space-3);
+  font-size: var(--font-size-secondary, 13px);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.novel-btn-ghost:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.novel-btn-ghost.is-danger {
+  border-color: color-mix(in srgb, var(--status-error) 50%, transparent);
+  color: var(--status-error);
+}
+
+.novel-form-actions {
+  display: flex;
+  gap: var(--space-2-5);
+  align-items: center;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+
+/* ── 关系 / 章节引用 ──────────────────────────────────────────────── */
+.novel-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-width: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.novel-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.novel-section-title {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.novel-ref-add {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.novel-ref-add > :first-child {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.novel-ref-add .novel-input {
+  flex: 1 1 170px;
+  min-width: 0;
+}
+
+.novel-ref-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.novel-ref-row {
+  display: flex;
+  gap: var(--space-2-5);
+  align-items: center;
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-2-5);
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+}
+
+.novel-ref-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-ref-note {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-tag-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.novel-tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+
+.novel-tag {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  padding: 2px var(--space-2);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  background: var(--surface-hover);
+}
+
+/* ── 提示 / 空态 ──────────────────────────────────────────────────── */
+.novel-banner {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  padding: var(--space-2-5) var(--space-3);
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+  background: var(--surface-raised);
+}
+
+.novel-banner-archived {
+  border-color: color-mix(in srgb, var(--status-warning) 40%, transparent);
+  color: var(--text-primary);
+}
+
+.novel-load-error {
+  display: flex;
+  gap: var(--space-2-5);
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid color-mix(in srgb, var(--status-error) 40%, transparent);
+  border-radius: var(--radius-control);
+  padding: var(--space-2-5) var(--space-3);
+  color: var(--status-error);
+  font-size: var(--font-size-caption);
+}
+
+.novel-inline-error {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  color: var(--status-error);
+}
+
+.novel-empty-hint {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  line-height: 1.6;
+  color: var(--text-tertiary);
+  padding: var(--space-1-5) 2px;
+}
+
+.novel-muted {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
+  padding: var(--space-1-5) 2px;
+}
+
+.novel-empty-panel {
+  padding: var(--space-2) 2px;
+}
+
+/* 集合为空时的首次创建引导：纯文本，不重复放创建按钮（入口只在 toolbar）。 */
+.novel-empty-guide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) 2px;
+}
+
+.novel-empty-guide-title {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.novel-empty-guide-hint {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  line-height: 1.6;
+  color: var(--text-tertiary);
+}
+
+/* 右侧详情区的紧凑状态说明（加载失败 / 集合为空 / 筛选无结果）。 */
+.novel-empty-note {
+  margin: 0;
+  padding: var(--space-3) 2px;
+  font-size: var(--font-size-caption);
+  line-height: 1.7;
+  color: var(--text-tertiary);
+}
+
+.novel-empty-note.is-error {
+  color: var(--status-error);
+}
+
+.novel-empty-panel .empty-title {
+  font-size: var(--font-size-secondary);
+}
+
+.novel-empty-panel .empty-hint {
+  font-size: var(--font-size-caption);
+  line-height: 1.6;
+}
+
+/* 详情区空态：自然的居中提示，不是「高而窄的虚线卡片」。
+   取消 framed（虚线框 + 近白底）后，空态在 280–300px 的窄栏里也能正常换行；
+   这里只做垂直居中与上下留白，居中的是内容块而不是一个被压缩的方框。 */
+.novel-empty-detail {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 160px;
+  max-width: none;
+  margin: 0;
+  padding: var(--space-6) var(--space-3);
+  text-align: center;
+}
+
+.novel-empty-detail .empty-title {
+  font-size: var(--font-size-12-5);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.novel-empty-detail .empty-hint {
+  max-width: 320px;
+  margin: 2px auto 0;
+  font-size: var(--font-size-11-5);
+  color: var(--text-tertiary);
+  line-height: 1.5;
+}

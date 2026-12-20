@@ -1,0 +1,221 @@
+/*! Phase 4 修订与审校（原 novel.css 2749–2969 行，按域拆分） */
+/* ── Phase 4：修订与审校 ───────────────────────────────────────────── */
+
+.novel-review-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.novel-review-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.novel-review-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.novel-review-summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--surface-raised);
+}
+
+.novel-review-summary .is-high,
+.novel-review-counts .is-high {
+  color: var(--color-error);
+  border-color: color-mix(in srgb, var(--color-error) 45%, transparent);
+}
+
+.novel-review-risks,
+.novel-review-error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 40%, var(--border-subtle));
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--color-warning) 10%, transparent);
+  color: var(--text-primary);
+  font-size: var(--font-size-caption);
+}
+
+.novel-review-error {
+  border-color: color-mix(in srgb, var(--color-error) 45%, var(--border-subtle));
+  background: color-mix(in srgb, var(--color-error) 9%, transparent);
+}
+
+.novel-review-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  min-width: 0;
+}
+
+.novel-review-rounds,
+.novel-review-issues {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.novel-review-round-row.is-active {
+  border-left: 2px solid var(--accent);
+}
+
+.novel-review-round-row.is-done {
+  opacity: 0.78;
+}
+
+.novel-review-counts {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-end;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+  font-variant-numeric: tabular-nums;
+}
+
+.novel-review-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  padding-top: var(--space-2-5);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.novel-review-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.novel-filter-chip {
+  padding: 3px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--surface-base);
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  cursor: pointer;
+}
+
+.novel-filter-chip.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+
+.novel-severity {
+  flex: 0 0 auto;
+  min-width: 34px;
+  padding: 2px var(--space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  font-size: var(--font-size-10);
+  text-align: center;
+}
+
+.novel-severity.is-high {
+  border-color: color-mix(in srgb, var(--color-error) 50%, transparent);
+  color: var(--color-error);
+  font-weight: 650;
+}
+
+.novel-badge.is-warn {
+  border-color: color-mix(in srgb, var(--color-warning) 48%, transparent);
+  color: var(--color-warning);
+}
+
+.novel-review-issue-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+}
+
+.novel-review-issue-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  font-size: var(--font-size-caption);
+  line-height: 1.65;
+}
+
+.novel-review-issue-detail p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.novel-review-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+}
+
+.novel-review-history h4 {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  font-weight: 650;
+}
+
+.novel-review-history ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--font-size-micro);
+}
+
+.novel-review-history li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+
+@container ui-page (max-width: 980px) {
+  .novel-revision-grid,
+  .novel-review-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .novel-revision-row,
+  .novel-review-round-row,
+  .novel-review-issue-row,
+  .novel-continuity-row {
+    transition: none;
+  }
+}

@@ -1,8 +1,10 @@
 import { parse, type Root } from "postcss";
 import { describe, expect, it } from "vitest";
+import { readCssSource } from "../../../test/readCssSource";
 import sceneCss from "./sceneBoard.css?raw";
-import novelCss from "./novel.css?raw";
 
+// novel.css 已拆为只做 @import 的聚合入口，按生产导入顺序展开后再解析。
+const novelCss = readCssSource("src/workbench/creative/novel/novel.css");
 const scene = parse(sceneCss);
 const novel = parse(novelCss);
 const actions = ".novel-scb-row-actions";

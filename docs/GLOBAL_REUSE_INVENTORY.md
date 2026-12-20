@@ -365,7 +365,7 @@ CSS 规则规模（prefix / 规则数 / 涉及文件）：`.novel` 2335/47、`.f
 风险：高。验收：13/24 寸 + 双主题逐页截图，novel/files/workbench 三域专项回归。
 
 ### P2-2 组件目录 CSS 碎片化合并
-- `src/workbench/creative/novel/`：**54 个 CSS 文件**（`novel.css` 73 KB、`manuscript.css` 46 KB、`novelOverview.css` 34 KB、`sceneBoard.css` 24 KB…），且 `.novel-cand-*` 5 条规则在 `sceneBoard.css` 与 `timelineAxis.css` 完整重复。
+- `src/workbench/creative/novel/`：**54 个 CSS 文件**（`manuscript.css` 46 KB、`sceneBoard.css` 24 KB…；`novel.css` 73 KB、`novelOverview.css` 34 KB 已于 2026-12-20 按功能域拆为 `css/` 下 21 个域文件，入口只做 `@import`，见 [17 §3.1.4](ui-themes/17-css-layer-and-style-architecture.md)），且 `.novel-cand-*` 5 条规则在 `sceneBoard.css` 与 `timelineAxis.css` 完整重复。
 - `development`：15 + `lifecycle/` 12；`files`：8；`capability/skills`：5。
 改法：每域合并为 `{域}.css`（页面）+ `{域}-shared.css`（复用骨架），共用档并入 `styles-ui`；`@import` 顺序由 `styles.css` 统一声明。
 风险：中。验收：样式体积与首屏时间对比（`npm run size:guard`）。

@@ -1,0 +1,287 @@
+/*! Phase 5 连续性检查（原 novel.css 2970–3256 行，按域拆分） */
+/* ── Phase 5：连续性检查 ───────────────────────────────────────────── */
+
+.novel-continuity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.novel-continuity-run {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.novel-continuity-run-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2-5);
+  align-items: flex-end;
+}
+
+.novel-continuity-run-row .novel-field {
+  min-width: 150px;
+}
+
+.novel-continuity-rules {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 5px var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.novel-continuity-rule {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  align-items: center;
+  font-size: var(--font-size-caption);
+  cursor: pointer;
+}
+
+.novel-continuity-rule input {
+  accent-color: var(--accent);
+}
+
+.novel-continuity-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  min-width: 0;
+}
+
+.novel-continuity-list,
+.novel-continuity-detail-wrap {
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.novel-continuity-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin: var(--space-2) 0 0;
+}
+
+.novel-continuity-rows li {
+  list-style: none;
+}
+
+.novel-continuity-row {
+  display: flex;
+  width: 100%;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2) 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.novel-continuity-row:hover,
+.novel-continuity-row.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.novel-continuity-row-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.novel-continuity-row-main strong {
+  overflow: hidden;
+  font-size: var(--font-size-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-continuity-row-meta {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+  overflow-wrap: anywhere;
+}
+
+.novel-continuity-row .novel-badge {
+  flex: 0 0 auto;
+}
+
+.novel-continuity-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  font-size: var(--font-size-caption);
+  line-height: 1.65;
+}
+
+.novel-continuity-detail-head {
+  display: flex;
+  gap: var(--space-2-5);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.novel-continuity-detail-head h3 {
+  margin: 0 0 3px;
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.novel-continuity-explanation,
+.novel-continuity-target,
+.novel-continuity-terminal {
+  margin: 0;
+  padding: 9px var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  overflow-wrap: anywhere;
+}
+
+.novel-continuity-target {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  align-items: center;
+}
+
+.novel-continuity-target > span:first-child {
+  color: var(--text-tertiary);
+}
+
+.novel-continuity-evidence {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: 9px var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+}
+
+.novel-continuity-evidence h4 {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  font-weight: 650;
+}
+
+.novel-continuity-evidence ul {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+}
+
+.novel-continuity-evidence li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  align-items: baseline;
+  list-style: none;
+  font-size: var(--font-size-micro);
+}
+
+.novel-continuity-evidence em {
+  color: var(--text-tertiary);
+  font-style: normal;
+}
+
+.novel-continuity-terminal {
+  display: flex;
+  gap: var(--space-1-5);
+  align-items: center;
+  border-color: color-mix(in srgb, var(--color-success) 40%, var(--border-subtle));
+}
+
+.novel-continuity-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.novel-continuity-reason {
+  min-height: 58px;
+  resize: vertical;
+}
+
+.novel-continuity-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+
+.novel-badge.is-accent {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.novel-badge.is-muted {
+  color: var(--text-tertiary);
+}
+
+.novel-badge.is-ok {
+  border-color: color-mix(in srgb, var(--color-success) 45%, transparent);
+  color: var(--color-success);
+}
+
+.novel-badge.is-danger {
+  border-color: color-mix(in srgb, var(--color-error) 45%, transparent);
+  color: var(--color-error);
+}
+
+@container ui-page (max-width: 980px) {
+  .novel-continuity-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container ui-page (max-width: 640px) {
+  .novel-continuity-run-row .novel-field {
+    flex: 1 1 100%;
+  }
+}
+
+@container ui-page (max-width: 420px) {
+  .novel-continuity,
+  .novel-continuity-run {
+    min-width: 0;
+  }
+
+  .novel-continuity-run {
+    padding: var(--space-2-5);
+  }
+
+  .novel-continuity-run-row .novel-field {
+    min-width: 0;
+  }
+
+  .novel-continuity-rules {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-continuity .novel-review-head,
+  .novel-continuity-detail-head {
+    flex-wrap: wrap;
+  }
+}

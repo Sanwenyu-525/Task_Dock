@@ -1,0 +1,251 @@
+/*! Phase 3 关系阶段与伏笔线索（下）：阶段、筛选、关联组、警示历史与共享按钮（原 novel.css 2258–2507 行，按域拆分） */
+.novel-stage-root {
+  display: flex;
+  flex-direction: column;
+}
+
+.novel-stage-current {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--accent);
+  font-size: var(--font-size-micro);
+}
+
+.novel-stage-layout {
+  margin-top: 0;
+}
+
+.novel-stage-list .novel-field-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.novel-thread-layout {
+  grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.35fr);
+}
+
+.novel-thread-filters {
+  grid-column: 1 / -1;
+  padding: var(--space-2-5) var(--space-3);
+}
+
+.novel-thread-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-2) var(--space-3);
+}
+
+.novel-thread-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.novel-thread-search svg {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+.novel-thread-search .novel-input {
+  width: 100%;
+}
+
+.novel-thread-link-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.novel-thread-link-group {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  overflow: hidden;
+}
+
+.novel-thread-link-group > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 7px 9px;
+  color: var(--text-primary);
+  font-size: var(--font-size-caption);
+  cursor: pointer;
+  list-style: none;
+}
+
+.novel-thread-link-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.novel-thread-link-group > summary em {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+  font-style: normal;
+}
+
+.novel-thread-link-type {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1-5) 9px var(--space-2);
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.novel-thread-link-type > strong {
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-medium, 500);
+}
+
+.novel-thread-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 3px var(--space-2-5);
+}
+
+.novel-check-compact {
+  gap: 5px;
+  min-width: 0;
+  font-size: var(--font-size-caption);
+}
+
+.novel-check-compact input {
+  flex: none;
+  margin: 0;
+}
+
+.novel-check-compact {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-thread-warnings,
+.novel-thread-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: 9px var(--space-2-5);
+  border: 1px solid color-mix(in srgb, var(--status-warning, var(--border-strong)) 35%, var(--border-subtle));
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--status-warning, var(--accent)) 5%, var(--surface-base));
+}
+
+.novel-thread-history {
+  border-color: var(--border-subtle);
+  background: var(--surface-base);
+}
+
+.novel-thread-warnings ul,
+.novel-thread-history ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-thread-warnings li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+}
+
+.novel-thread-warnings li strong {
+  color: var(--status-warning, var(--text-primary));
+  font-weight: var(--font-weight-medium, 500);
+}
+
+.novel-thread-history li {
+  display: flex;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+}
+
+.novel-thread-history-time {
+  flex: none;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.novel-thread-footnote {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: var(--space-2-5);
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.novel-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--layout-hit-target);
+  height: var(--layout-hit-target);
+  flex: none;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.novel-icon-btn:hover:not(:disabled) {
+  border-color: var(--border-subtle);
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.novel-icon-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.novel-btn-danger {
+  border-color: color-mix(in srgb, var(--status-error) 50%, transparent);
+  background: transparent;
+  color: var(--status-error);
+}
+
+.novel-btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--status-error) 9%, transparent);
+}
+
+@container ui-page (max-width: 900px) {
+  .novel-arc-layout,
+  .novel-stage-layout,
+  .novel-thread-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-arc-list,
+  .novel-stage-list,
+  .novel-thread-list {
+    max-height: 360px;
+  }
+
+  .novel-arc-detail,
+  .novel-stage-detail,
+  .novel-thread-detail {
+    max-height: none;
+  }
+
+  .novel-thread-filters {
+    grid-column: auto;
+  }
+
+  .novel-thread-filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,144 @@
+/*! Phase 2 场景规划（原 novel.css 1839–1982 行，按域拆分） */
+.novel-scene-layout {
+  grid-template-columns: minmax(240px, 0.82fr) minmax(0, 1.3fr);
+}
+
+.novel-scene-chapters {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3-5);
+}
+
+.novel-scene-chapters .novel-field {
+  width: min(280px, 100%);
+}
+
+.novel-scene-chapters .novel-meta {
+  padding-bottom: 2px;
+}
+
+.novel-scene-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 650px;
+  overflow: auto;
+}
+
+.novel-scene-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-scene-rows > li {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+}
+
+.novel-scene-rows > li:hover {
+  background: var(--surface-hover);
+}
+
+.novel-scene-row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 7px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-scene-row.is-selected {
+  background: var(--accent-soft);
+}
+
+.novel-scene-order {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  color: var(--text-secondary);
+  font-size: var(--font-size-10);
+}
+
+.novel-scene-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.novel-scene-row-main strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium, 500);
+}
+
+.novel-scene-row-main span {
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+}
+
+.novel-scene-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+}
+
+.novel-scene-context {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.novel-scene-context strong {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-medium, 500);
+}
+
+@container ui-page (max-width: 900px) {
+  .novel-timeline-layout,
+  .novel-scene-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-timeline-board,
+  .novel-scene-list {
+    max-height: 340px;
+  }
+
+  .novel-timeline-detail,
+  .novel-scene-detail {
+    max-height: none;
+  }
+
+  .novel-scene-chapters {
+    display: block;
+  }
+}

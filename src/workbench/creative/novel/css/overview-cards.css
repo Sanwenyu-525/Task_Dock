@@ -1,0 +1,186 @@
+/*! 概览卡片骨架与分行布局（原 novelOverview.css 307–492 行，按域拆分） */
+/* ── 卡片骨架 ───────────────────────────────────────────────────── */
+.novel-ov-card {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: var(--space-3-5) var(--space-4) 15px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-raised);
+  min-width: 0;
+}
+
+.novel-ov-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.novel-ov-card-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13.5px;
+  font-weight: var(--font-weight-semibold, 600);
+  min-width: 0;
+}
+
+.novel-ov-card-head h3 svg {
+  color: var(--text-tertiary);
+}
+
+.novel-ov-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--layout-hit-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--font-size-11-5);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.novel-ov-link:hover {
+  text-decoration: underline;
+}
+
+.novel-ov-link:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+  text-decoration: none;
+  opacity: 0.7;
+}
+
+.novel-ov-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+.novel-ov-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--layout-hit-target);
+  height: var(--layout-hit-target);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.novel-ov-icon-btn:hover {
+  border-color: var(--border-subtle);
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.novel-ov-icon-btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.novel-ov-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.novel-ov-note {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.55;
+}
+
+.novel-ov-note--warn {
+  color: var(--color-warning);
+}
+
+.novel-ov-sep {
+  margin: 0 5px;
+  color: var(--text-tertiary);
+}
+
+.novel-ov-inline-link {
+  margin-left: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.novel-ov-inline-link:hover {
+  text-decoration: underline;
+}
+
+.novel-ov-inline-link:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+  text-decoration: none;
+}
+
+/* ── 概览分行布局 ───────────────────────────────────────────────── */
+.novel-ov-row {
+  --novel-ov-list-max-block-size: min(12.5rem, 42dvh);
+  display: grid;
+  grid-template-columns: minmax(0, 0.77fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: stretch;
+  min-width: 0;
+}
+
+/* 上方继续创作 / 进度沿用原有分界；下方两排独立表达内容比例。 */
+.novel-ov-row--top {
+  grid-template-columns: minmax(0, 0.77fr) minmax(0, 1fr);
+}
+
+.novel-ov-row--bottom {
+  grid-template-columns: minmax(0, 1.32fr) minmax(0, 0.72fr) minmax(0, 0.96fr);
+}
+
+/* Long lists scroll independently; short/empty cards keep their natural content height. */
+:is(.novel-ov-row--top, .novel-ov-row--bottom) .novel-ov-list-viewport {
+  min-inline-size: 0;
+  max-block-size: var(--novel-ov-list-max-block-size);
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: var(--space-1);
+  scroll-padding-block: var(--space-1);
+  border-radius: var(--radius-sm);
+}
+
+/* Reserve the same viewport in the preview and expanded activity states. */
+.novel-ov-activity-list[data-expandable="true"] {
+  block-size: var(--novel-ov-list-max-block-size);
+}
+
+.novel-ov-list-viewport:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.novel-ov-row--details {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+}
+
+.novel-ov-row--details[data-empty="true"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}

@@ -1,0 +1,82 @@
+/*! 继续创作主卡（原 novelOverview.css 493–574 行，按域拆分） */
+/* ── 继续创作（主卡：明确的主操作）──────────────────────────────── */
+.novel-ov-continue {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border-subtle));
+  background:
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--accent-soft) 54%, var(--surface-raised)),
+      var(--surface-raised) 62%
+    );
+}
+
+.novel-ov-continue-body {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  min-width: 0;
+  padding: 2px 0 1px;
+}
+
+.novel-ov-continue-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.novel-ov-continue-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.novel-ov-continue-main .novel-ov-chip {
+  align-self: flex-start;
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface-raised));
+  color: var(--accent);
+}
+
+.novel-ov-continue-title {
+  color: var(--text-primary);
+  font-size: var(--font-size-card-title);
+  line-height: 1.35;
+  font-weight: 600;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+.novel-ov-continue-volume {
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-ov-continue-meta {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.novel-ov-continue-btn {
+  margin-left: auto;
+  min-height: 32px;
+  white-space: nowrap;
+}

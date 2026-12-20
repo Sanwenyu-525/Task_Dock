@@ -1,0 +1,94 @@
+/*! 项目简介与快速操作（原 novelOverview.css 1244–1337 行，按域拆分） */
+/* ── 项目简介 ───────────────────────────────────────────────────── */
+.novel-ov-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.novel-ov-facts > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: 7px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 72%, transparent);
+}
+
+.novel-ov-facts > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 1px;
+}
+
+.novel-ov-facts dt {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+}
+
+.novel-ov-facts dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-11-5);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 快速操作（低权重工具区，不抢主卡）──────────────────────────── */
+.novel-ov-quick {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  padding-inline: var(--space-1-5);
+}
+
+.novel-ov-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.novel-ov-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: var(--space-1-5) var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface-sunken) 42%, var(--surface-raised));
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-size-11-5);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.novel-ov-quick-btn svg {
+  color: var(--accent);
+}
+
+.novel-ov-quick-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border-subtle));
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+
+.novel-ov-quick-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.novel-ov-quick-btn:disabled {
+  cursor: default;
+  opacity: 0.52;
+}

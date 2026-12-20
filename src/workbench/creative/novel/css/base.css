@@ -1,0 +1,224 @@
+/*! 双栏骨架、侧栏列表与详情头（原 novel.css 1–224 行，按域拆分） */
+/*
+ * 小说人物 / 世界观模块样式（本目录独占，2026-11-20 双栏精修）。
+ *
+ * 结构：WorkspaceSplit（左侧列表 + 右侧详情）。颜色、圆角、间距全部走语义 Token；
+ * 响应式交给 WorkspaceSplit 的容器查询（container-name: workspace-split），
+ * 本文件不写视口断点，也不修改全局主题或 workspace.css / workbench.css。
+ * 所有选择器以 .novel- 前缀限定，避免影响其他模块。
+ */
+
+.novel-split-root {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: clamp(420px, 60vh, 880px);
+}
+
+.novel-split-root .workspace-split-frame {
+  min-height: inherit;
+}
+
+/* 侧栏自己管理滚动：标题与工具条固定，只有列表滚动。 */
+.novel-split-root .workspace-split__sidebar {
+  display: flex;
+  padding: var(--space-3) var(--space-2-5) var(--space-3) var(--space-3);
+  overflow: hidden;
+}
+
+.novel-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.novel-sidebar-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 2px;
+  min-width: 0;
+}
+
+.novel-eyebrow {
+  font-size: var(--font-size-10);
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.novel-sidebar-head strong {
+  font-size: var(--font-size-body);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.novel-count {
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.novel-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.novel-toolbar .novel-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.novel-new-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* 类型筛选：紧凑下拉（替代会常驻横向滚动条的类型标签栏）。 */
+.novel-type-filter {
+  display: flex;
+  min-width: 0;
+}
+
+.novel-type-filter > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.novel-kind-chip {
+  appearance: none;
+  flex: 0 0 auto;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  border-radius: var(--radius-pill);
+  padding: var(--space-1) var(--space-2-5);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.novel-kind-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.novel-kind-chip.is-active {
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--border-subtle));
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.novel-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.novel-list-row {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  padding: var(--space-2) var(--space-2-5);
+  cursor: pointer;
+  color: var(--text-primary);
+  position: relative;
+}
+
+.novel-list-row:hover {
+  background: var(--surface-hover);
+}
+
+/* 选中态统一走全局选中样式：只换底色与描边，不画页面私有左侧竖条。 */
+.novel-list-row.is-active {
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--border-subtle));
+  background: var(--color-bg-selected);
+}
+
+.novel-row-name {
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-row-meta {
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 右侧详情 ─────────────────────────────────────────────────────── */
+.novel-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px var(--space-1-5) 18px var(--space-3-5);
+}
+
+.novel-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+  min-width: 0;
+  padding-bottom: var(--space-2-5);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.novel-detail-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.novel-detail-title {
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-chip {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}

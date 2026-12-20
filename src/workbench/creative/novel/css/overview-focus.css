@@ -1,0 +1,115 @@
+/*! 下一步重点（原 novelOverview.css 1056–1170 行，按域拆分） */
+/* ── 下一步重点 ─────────────────────────────────────────────────── */
+.novel-ov-focus--primary {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border-subtle));
+  background:
+    linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--accent-soft) 40%, var(--surface-raised)),
+      var(--surface-raised) 58%
+    );
+}
+
+.novel-ov-focus-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.novel-ov-focus-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  padding: 7px var(--space-1-5);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-ov-focus-row:hover {
+  background: var(--surface-hover);
+}
+
+.novel-ov-focus-row:disabled {
+  cursor: default;
+  opacity: 0.68;
+}
+
+.novel-ov-focus-row:disabled:hover {
+  background: transparent;
+}
+
+.novel-ov-focus-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.novel-ov-focus-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-strong);
+  color: var(--text-tertiary);
+  background: var(--surface-raised);
+}
+
+.novel-ov-focus-mark[data-state="done"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface-raised);
+}
+
+.novel-ov-focus-mark[data-state="doing"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.novel-ov-focus-mark[data-state="blocked"] {
+  border-color: var(--color-warning-border);
+  color: var(--color-warning);
+}
+
+.novel-ov-focus-mark[data-state="suggested"] {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-subtle));
+  color: var(--accent);
+}
+
+.novel-ov-focus-title {
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-ov-focus-row[data-state="done"] .novel-ov-focus-title {
+  color: var(--text-tertiary);
+}
+
+.novel-ov-focus-stage {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding: 1px var(--space-1-5);
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+  white-space: nowrap;
+}

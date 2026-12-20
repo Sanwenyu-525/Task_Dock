@@ -1,0 +1,306 @@
+/*! 概览壳：根布局、书籍 Hero、提示错误与全书指标（原 novelOverview.css 1–306 行，按域拆分） */
+/*! 小说工作空间概览（第五轮视觉重构，2026-11-27）。
+ *
+ * 结构：书籍 Hero / 继续创作与进度 / DataCard 指标；
+ * 下方依次为「卷章结构 / 最近编辑 / 快速操作」与「下一步重点 / 项目简介」。
+ * 全新项目主区只渲染一个完整引导，保留项目简介与快速操作。
+ *
+ * 约束：
+ * - 只用 Design System v1.0 语义 Token；不写第二套色板，不硬编码颜色/圆角；
+ * - 响应式查询概览根容器 novel-overview，行布局作为其后代响应，不写视口断点；
+ * - 所有数据卡在窄容器下可单列；长标题、长题材名必须省略而不是撑破布局；
+ * - 动效只做 120–160ms 的宽度/颜色过渡，并尊重 prefers-reduced-motion。
+ */
+
+.novel-ov {
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap, var(--space-3-5));
+  container-type: inline-size;
+  container-name: novel-overview;
+  min-width: 0;
+}
+
+.novel-ov-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap, var(--space-3-5));
+  min-width: 0;
+}
+
+/* ── 书籍 Hero ───────────────────────────────────────────────────── */
+.novel-ov-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 140px;
+  padding: 18px 22px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  background:
+    radial-gradient(
+      120% 150% at 92% 0%,
+      color-mix(in srgb, var(--accent) 16%, transparent),
+      transparent 58%
+    ),
+    linear-gradient(
+      108deg,
+      color-mix(in srgb, var(--accent-soft) 78%, var(--surface-raised)) 0%,
+      color-mix(in srgb, var(--accent-soft) 42%, var(--surface-raised)) 44%,
+      var(--surface-raised) 100%
+    );
+  box-shadow: var(--shadow-raised);
+  overflow: hidden;
+  min-width: 0;
+}
+
+/* 装饰圆环按设计出血到右边界外。放进独立裁切层后，出血只在该层内部被裁掉，
+   不再计入 hero 的可滚动宽度（1280 下曾出现 scrollWidth 779 / clientWidth 733）。 */
+.novel-ov-hero-decor {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.novel-ov-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    118deg,
+    transparent 0 26px,
+    color-mix(in srgb, var(--accent) 5%, transparent) 26px 27px
+  );
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.novel-ov-hero-decor::after {
+  content: "";
+  position: absolute;
+  right: -46px;
+  top: -70px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow:
+    inset 0 0 0 20px color-mix(in srgb, var(--accent) 5%, transparent),
+    inset 0 0 0 58px color-mix(in srgb, var(--accent) 4%, transparent);
+  pointer-events: none;
+}
+
+.novel-ov-cover {
+  position: relative;
+  z-index: var(--z-content);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  flex: 0 0 auto;
+  width: 84px;
+  height: 116px;
+  padding: var(--space-3) var(--space-2-5) var(--space-2-5) var(--space-4);
+  border-radius: 4px var(--radius-md) var(--radius-md) 4px;
+  background: linear-gradient(
+    158deg,
+    color-mix(in srgb, var(--accent) 20%, var(--surface-raised)) 0%,
+    color-mix(in srgb, var(--accent) 7%, var(--surface-sunken)) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, var(--border-subtle)),
+    var(--shadow-raised);
+  overflow: hidden;
+}
+
+.novel-ov-cover::after {
+  content: "NOVEL";
+  margin-top: var(--space-1-5);
+  color: color-mix(in srgb, var(--accent) 72%, var(--text-tertiary));
+  font-size: var(--font-size-10);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+
+.novel-ov-cover-spine {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 7px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 44%, var(--surface-raised)),
+    color-mix(in srgb, var(--accent) 22%, var(--surface-sunken))
+  );
+}
+
+.novel-ov-cover-mark {
+  font-family: ui-serif, "Songti SC", "SimSun", "Noto Serif CJK SC", serif;
+  font-size: 34px;
+  line-height: 1.05;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.novel-ov-hero-body {
+  position: relative;
+  z-index: var(--z-content);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.novel-ov-hero-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.novel-ov-title {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--font-size-page-title);
+  line-height: 1.25;
+  font-weight: var(--font-weight-page-title, 650);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.novel-ov-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 0;
+  background: transparent;
+  color: var(--color-success);
+  font-size: var(--font-size-micro, 11px);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.novel-ov-status[data-archived="true"] {
+  background: transparent;
+  color: var(--color-neutral);
+}
+
+.novel-ov-status-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.novel-ov-tags {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.novel-ov-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 2px var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--border-subtle) 70%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface-raised) 62%, transparent);
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro, 11px);
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.novel-ov-tagline {
+  margin: 2px 0 0;
+  max-width: 760px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption, 12px);
+  line-height: 1.65;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+/* ── 提示 / 错误 ─────────────────────────────────────────────────── */
+.novel-ov-error,
+.novel-ov-local-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+  padding: 9px 11px;
+  border: 1px solid var(--color-error-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+  font-size: var(--font-size-micro, 11px);
+  line-height: 1.5;
+  min-width: 0;
+}
+
+.novel-ov-local-error {
+  border-left-width: 3px;
+  border-radius: var(--radius-xs) var(--radius-sm) var(--radius-sm) var(--radius-xs);
+  padding: var(--space-2) var(--space-2-5);
+  background: color-mix(in srgb, var(--color-error-bg) 74%, var(--surface-raised));
+}
+
+.novel-ov-local-error > span {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+/* ── 全书指标（统一 DataCard）────────────────────────────────────── */
+.novel-ov-stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: stretch;
+  min-width: 0;
+}
+
+.novel-ov-stats > .novel-ov-stat-card {
+  min-width: 0;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+}
+
+.novel-ov-stat-card--words .ui-data-card__value {
+  font-size: var(--font-size-page-title);
+}
+
+.novel-ov-stat-card .ui-data-card__value small {
+  margin-left: 2px;
+  font-size: var(--font-size-micro);
+  font-weight: 500;
+  color: var(--text-tertiary);
+}
+
+.novel-ov-onboarding {
+  display: flex;
+  min-width: 0;
+}
+
+.novel-ov-onboarding .empty-state {
+  flex: 0 1 auto;
+  width: 100%;
+  padding-block: var(--space-4);
+}

@@ -1,0 +1,110 @@
+/*! 概览容器响应式与减少动画（原 novelOverview.css 1338–1446 行，按域拆分） */
+/* ── 容器响应式 ─────────────────────────────────────────────────── */
+@container novel-overview (max-width: 1120px) {
+  .novel-ov-row--bottom {
+    grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+  }
+
+  .novel-ov-row--bottom > .novel-ov-quick {
+    grid-column: 1 / -1;
+  }
+}
+
+@container novel-overview (max-width: 980px) {
+  .novel-ov-row--top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container novel-overview (max-width: 760px) {
+  .novel-ov-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .novel-ov-stat-card--words {
+    grid-column: 1 / -1;
+  }
+
+  .novel-ov-row--bottom,
+  .novel-ov-row--details,
+  .novel-ov-row--details[data-empty="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-ov-row--bottom > .novel-ov-quick {
+    grid-column: auto;
+  }
+
+  .novel-ov-hero {
+    align-items: flex-start;
+    gap: var(--space-3-5);
+    padding: var(--space-4);
+  }
+
+  .novel-ov-cover {
+    width: 72px;
+    height: 100px;
+    padding: var(--space-2-5) var(--space-2) var(--space-2) var(--space-3-5);
+  }
+
+  .novel-ov-cover-mark {
+    font-size: 27px;
+  }
+
+  .novel-ov-title {
+    font-size: 21px;
+  }
+
+  .novel-ov-continue-body {
+    align-items: flex-start;
+  }
+
+  .novel-ov-continue-btn {
+    width: 100%;
+    justify-content: center;
+    margin-left: 0;
+  }
+}
+
+@container novel-overview (max-width: 560px) {
+  .novel-ov-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container novel-overview (max-width: 280px) {
+  .novel-ov-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container novel-overview (max-width: 580px) {
+  .novel-ov-cover {
+    display: none;
+  }
+
+  .novel-ov-hero {
+    min-height: 0;
+  }
+
+  .novel-ov-title {
+    font-size: 19px;
+  }
+
+  .novel-ov-vp-row {
+    grid-template-columns: 14px minmax(52px, 0.9fr) minmax(0, 1.6fr) 38px;
+  }
+
+  .novel-ov-quick-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .novel-ov-bar > span,
+  .novel-ov-rhythm-spark-col > span,
+  .novel-ov-chevron,
+  .novel-ov-quick-btn {
+    transition: none;
+  }
+}
