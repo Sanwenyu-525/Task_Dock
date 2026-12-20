@@ -52,10 +52,7 @@ export function NovelSourcesConflicts({
           刷新
         </button>
       </div>
-      {conflicts.length === 0 ? (
-        <div className="novel-sources-placeholder">没有未处理冲突。</div>
-      ) : (
-        conflicts.map((conflict) => {
+      {conflicts.length > 0 && conflicts.map((conflict) => {
           const busy = resolvingId !== null;
           return (
             <div key={conflict.id} className="novel-sources-conflict">
@@ -94,8 +91,7 @@ export function NovelSourcesConflicts({
               </div>
             </div>
           );
-        })
-      )}
+        })}
       {showHistory && <NovelSourceConflictHistory key={projectId} projectId={projectId} conflicts={conflicts} />}
       <ConfirmDialog
         open={Boolean(candidate) && !archived}

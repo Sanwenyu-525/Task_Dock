@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { novelSourceFileList } from "../../../lib/novelSources";
 import type { NovelImportMode, NovelSourceFile } from "../../../lib/contracts/models/novel-sources";
+import { chapterCandidateIds, isChapterCandidate } from "./novelSourceKinds";
 import { canChooseSourceFile } from "./novelSourcesShared";
 
 export const MAX_SELECTED_SOURCE_FILES = 200;
@@ -56,8 +57,52 @@ export function useNovelSourceFileSelection(projectId: string, rootId: string | 
     }
     replace(next);
   }
+  /** 单文件设为正文候选后的显式勾选（不反向取消）；受每批 200 个上限约束。 */
+  function selectFile(file: NovelSourceFile) {
+    if (file.projectId !== projectId || file.rootId !== rootId || !canChooseSourceFile(file.parseStatus, mode)) return false;
+    const current = stateRef.current.scope === scope ? stateRef.current.files : EMPTY_FILES;
+    if (current.has(file.id)) return true;
+    if (current.size >= MAX_SELECTED_SOURCE_FILES) { onError("每批最多选择 200 个文件，请先取消部分已选文件。"); return false; }
+    const next = new Map(current);
+    next.set(file.id, file);
+    replace(next);
+    return true;
+  }
+  function removeFile(fileId: string) {
+    const current = stateRef.current.scope === scope ? stateRef.current.files : EMPTY_FILES;
+    if (!current.has(fileId)) return;
+    const next = new Map(current);
+    next.delete(fileId);
+    clearSections(fileId);
+    replace(next);
+  }
+  /** 首次加载后默认只勾选正文候选，返回实际新增数与是否被 200 上限截断。 */
+  function selectChapterCandidates(files: NovelSourceFile[]) {
+    const current = stateRef.current.scope === scope ? stateRef.current.files : EMPTY_FILES;
+    const ids = chapterCandidateIds(files.filter(file => file.projectId === projectId && file.rootId === rootId &&
+      canChooseSourceFile(file.parseStatus, mode)), MAX_SELECTED_SOURCE_FILES);
+    const next = new Map(current);
+    let added = 0;
+    let truncated = false;
+    for (const file of files) {
+      if (!isChapterCandidate(file)) continue;
+      if (!ids.includes(file.id)) {
+        if (!current.has(file.id) && file.projectId === projectId && file.rootId === rootId &&
+          canChooseSourceFile(file.parseStatus, mode)) truncated = true;
+        continue;
+      }
+      if (!next.has(file.id) && next.size < MAX_SELECTED_SOURCE_FILES) {
+        next.set(file.id, file);
+        added += 1;
+      }
+    }
+    if (added > 0) replace(next);
+    return { added, truncated };
+  }
+  /** 全选/取消只作用于当前列表的正文候选；设定、大纲、未判断需逐个手动勾选。 */
   function toggleAllFiles(files: NovelSourceFile[]) {
-    const available = files.filter(file => file.projectId === projectId && file.rootId === rootId && canChooseSourceFile(file.parseStatus, mode));
+    const available = files.filter(file => file.projectId === projectId && file.rootId === rootId &&
+      canChooseSourceFile(file.parseStatus, mode) && isChapterCandidate(file));
     if (!available.length) return;
     const current = stateRef.current.scope === scope ? stateRef.current.files : EMPTY_FILES;
     const allSelected = available.every(file => current.has(file.id));
@@ -99,5 +144,6 @@ export function useNovelSourceFileSelection(projectId: string, rootId: string | 
     return [...captured.files.keys()].flatMap(id => available.has(id) ? [available.get(id)!] : []);
   }
 
-  return { selectedFiles, selectedFileIds, reconcileFiles, clear, toggleFile, toggleAllFiles, readCurrentSelection };
+  return { selectedFiles, selectedFileIds, reconcileFiles, clear, toggleFile, toggleAllFiles, selectFile, removeFile,
+    selectChapterCandidates, readCurrentSelection };
 }

@@ -186,11 +186,12 @@ fn read(
                     "注册 Agent 查询文件时须选定已授权的 rootId".into(),
                 ));
             }
-            to_value(files::list_files_impl(
+            to_value(files::list_files_kind_impl(
                 db,
                 project,
                 input.root_id.as_deref(),
                 input.status.as_deref(),
+                input.kind.as_deref(),
                 input.query.as_deref(),
                 input.limit.or(bounded_limit),
                 input.offset.or(bounded_offset),

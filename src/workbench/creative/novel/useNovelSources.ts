@@ -9,15 +9,8 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import { errorMessage } from "../../../lib/errors";
 import {
-  novelImportApply,
-  novelImportConflictList,
-  novelImportConflictResolve,
-  novelImportPreview,
-  novelSourceFileList,
-  novelSourceFilePreview,
-  novelSourceRootDelete,
-  novelSourceRootList,
-  novelSourceRootSave,
+  novelImportApply, novelImportPreview, novelSourceFileList, novelSourceRootDelete,
+  novelSourceRootList, novelSourceRootSave,
 } from "../../../lib/novelSources";
 import type {
   NovelImportConflict,
@@ -25,16 +18,24 @@ import type {
   NovelImportPlan,
   NovelSourceFile,
   NovelSourceFilePreview,
+  NovelSourceManualKind,
+  NovelSourceMaterialKind,
   NovelSourceParseStatus,
   NovelSourceRoot,
   NovelSourceScanRun,
+  NovelSourceSection,
 } from "../../../lib/contracts/models/novel-sources";
 import { canChooseSourceFile, scanLabel } from "./novelSourcesShared";
+import { findWorkspaceRoot, preferredRootId, useNovelWorkspaceRootSync, workspaceRootKey } from "./useNovelWorkspaceRoot";
 import { useNovelSourceScan } from "./useNovelSourceScan";
+import { useNovelSourceAutoSelect } from "./useNovelSourceAutoSelect";
+import { useNovelSourceConflicts } from "./useNovelSourceConflicts";
+import { useNovelSourcePreview } from "./useNovelSourcePreview";
 import { useNovelSourceFileSelection } from "./useNovelSourceFileSelection";
+import { useNovelSourceKindController } from "./useNovelSourceKindController";
+import { useSourceSectionSelection, type SourceSectionSelection } from "./useSourceSectionSelection";
 
 const SOURCE_OPERATIONS = ["novel.source_root", "novel.source_scan", "novel.chapter"] as const;
-import { useSourceSectionSelection, type SourceSectionSelection } from "./useSourceSectionSelection";
 
 export type NoticeTone = "ok" | "error" | "info";
 
@@ -44,6 +45,9 @@ export interface UseNovelSourcesOptions {
   archived: boolean;
   onNotice: (tone: NoticeTone, message: string) => void;
   onImported?: () => void;
+  /** 项目设置里绑定的工作目录；存在且可访问时自动登记为默认来源目录（不自动扫描）。 */
+  workspaceRootPath?: string | null;
+  workspaceRootExists?: boolean;
 }
 
 export interface NovelSourcesController {
@@ -57,6 +61,11 @@ export interface NovelSourcesController {
   setFileQuery: (value: string) => void;
   statusFilter: NovelSourceParseStatus | "";
   setStatusFilter: (value: NovelSourceParseStatus | "") => void;
+  kindFilter: NovelSourceMaterialKind | "";
+  setKindFilter: (value: NovelSourceMaterialKind | "") => void;
+  kindBusy: string | null;
+  setFileKind: (file: NovelSourceFile, kind: NovelSourceManualKind | null) => Promise<void>;
+  setSectionKind: (section: NovelSourceSection, kind: NovelSourceManualKind | null) => Promise<void>;
   selectedFileIds: Set<string>;
   selectedFiles: NovelSourceFile[];
   selectableFiles: NovelSourceFile[];
@@ -106,26 +115,24 @@ export function useNovelSources({
   archived,
   onNotice,
   onImported,
+  workspaceRootPath = null, workspaceRootExists = false,
 }: UseNovelSourcesOptions): NovelSourcesController {
   const [roots, setRoots] = useState<NovelSourceRoot[]>([]);
+  const [rootsLoaded, setRootsLoaded] = useState(false);
   const [activeRootId, setActiveRootId] = useState<string | null>(null);
+  const workspaceKey = workspaceRootKey(workspaceRootPath);
   const [files, setFiles] = useState<NovelSourceFile[]>([]);
   const [fileTotal, setFileTotal] = useState(0);
   const [fileQuery, setFileQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<NovelSourceParseStatus | "">("");
+  const [kindFilter, setKindFilter] = useState<NovelSourceMaterialKind | "">("");
   const [importMode, changeImportMode] = useState<NovelImportMode>("new_chapters");
   const [targetVolumeId, setTargetVolumeId] = useState("");
-  const [preview, setPreview] = useState<NovelSourceFilePreview | null>(null);
-  const [previewRequest, setPreviewRequest] = useState<{ id: string } | null>(null);
-  const [previewBusy, setPreviewBusy] = useState(false);
   const [loadingFiles, setLoadingFiles] = useState(false);
   const [plan, setPlan] = useState<NovelImportPlan | null>(null);
   const [planBusy, setPlanBusy] = useState(false);
   const [applyBusy, setApplyBusy] = useState(false);
-  const [conflicts, setConflicts] = useState<NovelImportConflict[]>([]);
-  const [conflictTotal, setConflictTotal] = useState(0);
-  const [resolveBusy, setResolveBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [rootToDelete, setRootToDelete] = useState<NovelSourceRoot | null>(null);
   const [addBusy, setAddBusy] = useState(false);
@@ -143,8 +150,7 @@ export function useNovelSources({
   const projectRef = useRef(projectId);
   projectRef.current = projectId;
   const fileRead = useRef(0);
-  const conflictRead = useRef(0);
-  const filesScope = JSON.stringify([projectId, activeRootId, importMode, statusFilter, debouncedQuery, open]);
+  const filesScope = JSON.stringify([projectId, activeRootId, importMode, statusFilter, kindFilter, debouncedQuery, open]);
   const filesScopeRef = useRef(filesScope);
   filesScopeRef.current = filesScope;
   const sectionSelection = useSourceSectionSelection();
@@ -171,19 +177,18 @@ export function useNovelSources({
   const selectableFiles = files.filter((file) => file.rootId === activeRootId && canChooseSourceFile(file.parseStatus, importMode));
   const changingFiles = loadingFiles || fileQuery.trim() !== debouncedQuery;
 
-  const loadRoots = useCallback(async (ownsRead?: () => boolean) => {
+  const loadRoots = useCallback(async (ownsRead?: () => boolean, preferWorkspace = false) => {
     try {
       const result = await novelSourceRootList(projectId);
       if (!openRef.current || projectRef.current !== projectId || ownsRead?.() === false) return;
       setRoots(result.items);
-      setActiveRootId((current) => {
-        if (current && result.items.some((root) => root.id === current)) return current;
-        return result.items[0]?.id ?? null;
-      });
+      setRootsLoaded(true);
+      const workspace = findWorkspaceRoot(result.items, workspaceKey);
+      setActiveRootId((current) => preferredRootId(current, result.items, workspace, preferWorkspace));
     } catch (err) {
       if (openRef.current && projectRef.current === projectId && ownsRead?.() !== false) setError(errorMessage(err));
     }
-  }, [projectId]);
+  }, [projectId, workspaceKey]);
 
   const loadFiles = useCallback(async (ownsRead?: () => boolean) => {
     const request = ++fileRead.current;
@@ -201,46 +206,61 @@ export function useNovelSources({
         projectId,
         rootId: activeRootId,
         status: statusFilter || null,
+        kind: kindFilter || null,
         query: debouncedQuery || null,
       });
       if (!isCurrent()) return;
       setFiles(result.items);
       setFileTotal(result.total);
-      reconcileFiles(result.items, !statusFilter && !debouncedQuery && !result.truncated);
+      reconcileFiles(result.items, !statusFilter && !kindFilter && !debouncedQuery && !result.truncated);
       setError(null);
     } catch (err) {
       if (isCurrent()) setError(errorMessage(err));
     } finally {
       if (matchesView()) setLoadingFiles(false);
     }
-  }, [activeRootId, debouncedQuery, filesScope, projectId, reconcileFiles, statusFilter]);
+  }, [activeRootId, debouncedQuery, filesScope, kindFilter, projectId, reconcileFiles, statusFilter]);
 
-  const loadConflicts = useCallback(async (ownsRead?: () => boolean) => {
-    if (!openRef.current || projectRef.current !== projectId) return;
-    const request = ++conflictRead.current;
-    const isCurrent = () => conflictRead.current === request && openRef.current && projectRef.current === projectId &&
-      ownsRead?.() !== false;
-    try {
-      const result = await novelImportConflictList(projectId, "open", 100);
-      if (!isCurrent()) return;
-      setConflicts(result.items);
-      setConflictTotal(result.total);
-    } catch (err) {
-      if (isCurrent()) setError(errorMessage(err));
-    }
-  }, [projectId]);
+  const kindSyncRef = useRef<((value: NovelSourceFilePreview) => void) | null>(null);
+  const previewState = useNovelSourcePreview({
+    open, projectId, activeRootId, files, setError,
+    onLoaded: (value) => kindSyncRef.current?.(value),
+  });
+  const kindController = useNovelSourceKindController({
+    open, archived, projectId, activeRootId, kindFilter, files, setFiles,
+    selectedFileIds, selectFile: selection.selectFile, removeFile: selection.removeFile,
+    sectionSelection, preview: previewState.preview, setPreview: previewState.setPreview,
+    reloadPreview: previewState.reloadPreview,
+    reloadFiles: () => { void loadFiles(); }, setError,
+  });
+  kindSyncRef.current = kindController.syncPreviewDefaults;
+  const { conflicts, conflictTotal, resolveBusy, loadConflicts, resolveConflict } = useNovelSourceConflicts({
+    open, projectId, archived, setError, onNotice, onImported,
+  });
+  const { openPreview } = previewState;
 
   useEffect(() => {
     if (!open) return;
-    setError(null);
-    void loadRoots();
+    setError(null); setRootsLoaded(false);
+    void loadRoots(undefined, true);
     void loadConflicts();
   }, [open, loadRoots, loadConflicts]);
+
+  useNovelWorkspaceRootSync({
+    open, archived, projectId, roots, rootsLoaded, workspaceRootPath, workspaceRootExists,
+    scopeKey: dialogScope, scopeRef: dialogScopeRef, mountedRef: dialogMounted, openRef, projectRef,
+    onSaved: (saved) => { setActiveRootId(saved.id); void loadRoots(undefined, true); }, onError: setError,
+  });
 
   useEffect(() => {
     if (!open) return;
     void loadFiles();
   }, [open, loadFiles]);
+
+  useNovelSourceAutoSelect({
+    open, archived, projectId, activeRootId, loadingFiles, changingFiles, statusFilter, kindFilter,
+    debouncedQuery, files, selectChapterCandidates: selection.selectChapterCandidates, onNotice,
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -271,11 +291,12 @@ export function useNovelSources({
 
   useEffect(() => {
     clearSelection();
-    setPreviewRequest(null);
+    previewState.resetPreviewRequest();
     setPlan(null);
     setFileQuery("");
     setDebouncedQuery("");
     setStatusFilter("");
+    setKindFilter("");
     setTargetVolumeId("");
     setPlanBusy(false);
     sectionSelection.reset();
@@ -329,27 +350,6 @@ export function useNovelSources({
     selection.toggleFile(file);
   };
 
-  const openPreview = (file: NovelSourceFile) => setPreviewRequest({ id: file.id });
-  const fileToPreview = files.find((file) => file.id === previewRequest?.id && file.rootId === activeRootId
-    && file.projectId === projectId && canChooseSourceFile(file.parseStatus, "chapter_files"));
-  const previewId = fileToPreview?.id;
-  const previewHash = fileToPreview?.contentHash;
-  useEffect(() => {
-    setPreview(null);
-    if (!open || !previewId) {
-      setPreviewBusy(false);
-      return;
-    }
-    let active = true;
-    setPreviewBusy(true);
-    setError(null);
-    void novelSourceFilePreview(projectId, previewId).then(
-      (value) => { if (active) setPreview(value); },
-      (err) => { if (active) setError(errorMessage(err)); },
-    ).finally(() => { if (active) setPreviewBusy(false); });
-    return () => { active = false; };
-  }, [projectId, open, previewRequest, previewId, previewHash]);
-
   const buildPlan = async () => {
     if (!canImport || planLock.current) return;
     const request = ++planRequest.current;
@@ -365,13 +365,18 @@ export function useNovelSources({
         setError("部分已选文件已不可用，已从选择中移除；请确认已选总数后重新预览。");
         return;
       }
+      let selections;
+      try {
+        selections = await kindController.buildSelections(currentFiles, importMode, isCurrent);
+      } catch (err) {
+        if (isCurrent()) setError(errorMessage(err));
+        return;
+      }
+      if (!selections || !isCurrent()) return;
       const value = await novelImportPreview(projectId, {
         mode: importMode,
         targetVolumeId: targetVolumeId || null,
-        selections: currentFiles.map((file) => ({
-          fileId: file.id,
-          sectionKeys: importMode === "new_chapters" ? sectionSelection.keysFor(file.id) ?? null : null,
-        })),
+        selections,
       });
       if (!isCurrent()) return;
       setPlan(value);
@@ -417,35 +422,8 @@ export function useNovelSources({
     }
   };
 
-  const resolveConflict = async (
-    conflict: NovelImportConflict,
-    resolution: "keep_local" | "use_source" | "unlink",
-  ) => {
-    if (archived || resolveBusy) return;
-    setResolveBusy(conflict.id);
-    setError(null);
-    try {
-      const result = await novelImportConflictResolve(projectId, conflict.id, resolution);
-      if (!openRef.current) return;
-      await loadConflicts();
-      const chapter = result.conflict.chapterTitle ? `「${result.conflict.chapterTitle}」` : "该章节";
-      if (resolution === "use_source") {
-        onNotice("ok", `${chapter}已用来源替换正文`);
-        onImported?.();
-      } else if (resolution === "unlink") {
-        onNotice("info", `${chapter}已解除来源关联，正文已保留`);
-      } else {
-        onNotice("info", `${chapter}已保留本地正文`);
-      }
-    } catch (err) {
-      if (openRef.current) setError(errorMessage(err));
-    } finally {
-      if (openRef.current) setResolveBusy(null);
-    }
-  };
-
   const deleteRoot = async () => {
-    if (!rootToDelete || archived) return;
+    if (!rootToDelete || archived || (workspaceKey && findWorkspaceRoot([rootToDelete], workspaceKey))) return;
     try {
       await novelSourceRootDelete(projectId, rootToDelete.id);
       if (!openRef.current) return;
@@ -472,6 +450,11 @@ export function useNovelSources({
     setFileQuery,
     statusFilter,
     setStatusFilter,
+    kindFilter,
+    setKindFilter,
+    kindBusy: kindController.kindBusy,
+    setFileKind: kindController.setFileKind,
+    setSectionKind: kindController.setSectionKind,
     selectedFileIds,
     selectedFiles,
     selectableFiles,
@@ -482,8 +465,8 @@ export function useNovelSources({
     sectionSelection,
     toggleFile,
     toggleAllFiles,
-    preview,
-    previewBusy,
+    preview: previewState.preview,
+    previewBusy: previewState.previewBusy,
     scan,
     scanning,
     scanBusy,
@@ -508,9 +491,7 @@ export function useNovelSources({
     applyPlan,
     resolveConflict,
     deleteRoot,
-    closePlan: () => {
-      if (!applyBusy) setPlan(null);
-    },
+    closePlan: () => { if (!applyBusy) setPlan(null); },
     reloadConflicts: loadConflicts,
   };
 }

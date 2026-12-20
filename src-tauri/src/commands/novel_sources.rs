@@ -20,12 +20,14 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
 mod chapter_files;
+mod classify;
 pub(crate) mod conflict;
 mod decode;
 pub(crate) mod files;
 mod gate;
 pub(crate) mod guarded_read;
 pub(crate) mod import;
+mod material_kind;
 mod read;
 pub(crate) mod root;
 mod scan;
@@ -35,7 +37,7 @@ mod schema;
 mod splitter;
 mod types;
 
-pub use schema::MIGRATION_127;
+pub use schema::{MIGRATION_127, MIGRATION_169};
 pub use types::*;
 
 const SCAN_SELECT: &str = "
@@ -164,15 +166,17 @@ pub fn novel_source_file_list(
     project_id: String,
     root_id: Option<String>,
     status: Option<String>,
+    kind: Option<String>,
     query: Option<String>,
     limit: Option<u32>,
     offset: Option<u32>,
 ) -> AppResult<NovelSourceFileList> {
-    files::list_files_impl(
+    files::list_files_kind_impl(
         &db,
         &project_id,
         root_id.as_deref(),
         status.as_deref(),
+        kind.as_deref(),
         query.as_deref(),
         limit,
         offset,
@@ -186,6 +190,42 @@ pub fn novel_source_file_preview(
     file_id: String,
 ) -> AppResult<NovelSourceFilePreview> {
     files::preview_file_impl(&db, &project_id, &file_id)
+}
+
+#[tauri::command]
+pub fn novel_source_file_set_kind(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    file_id: String,
+    kind: Option<String>,
+) -> AppResult<NovelSourceFile> {
+    material_kind::set_file_kind_impl(&db, &project_id, &file_id, kind.as_deref())
+}
+
+#[tauri::command]
+pub fn novel_source_section_set_kind(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    file_id: String,
+    section_key: String,
+    kind: Option<String>,
+) -> AppResult<NovelSourceSectionKindResult> {
+    material_kind::set_section_kind_impl(
+        &db,
+        &project_id,
+        &file_id,
+        &section_key,
+        kind.as_deref(),
+    )
+}
+
+#[tauri::command]
+pub fn novel_source_default_section_keys(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    file_ids: Vec<String>,
+) -> AppResult<Vec<NovelSourceDefaultSections>> {
+    material_kind::default_chapter_sections_impl(&db, &project_id, &file_ids)
 }
 
 #[tauri::command]

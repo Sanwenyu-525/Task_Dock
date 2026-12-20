@@ -1,0 +1,67 @@
+/* 外部资料类型筛选、类型下拉与分节类型控件；从 novelSources.css 拆出以控制单文件规模。 */
+
+.novel-sources-kind-filter {
+  width: 112px;
+  flex-shrink: 0;
+}
+
+.novel-sources-kind-select,
+.novel-sources-section-kind {
+  width: 136px;
+  flex-shrink: 0;
+}
+
+.novel-sources-kind-select {
+  align-self: center;
+  margin-right: var(--space-1);
+}
+
+.novel-sources-kind-trigger {
+  font-size: var(--font-size-10);
+}
+
+.novel-sources-kind-trigger.is-chapter {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-base));
+  color: var(--accent);
+}
+
+.novel-sources-kind-trigger.is-setting,
+.novel-sources-kind-trigger.is-outline,
+.novel-sources-kind-trigger.is-other {
+  color: var(--text-primary);
+}
+
+.novel-sources-kind-trigger.is-unknown {
+  color: var(--color-text-muted);
+}
+
+.novel-sources-section-main {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  flex: 1;
+  min-width: 0;
+}
+
+.novel-sources-section-main .novel-sources-check {
+  margin: 0 var(--space-1) 0 0;
+}
+
+@container novel-sources (max-width: 520px) {
+  .novel-sources-file {
+    flex-wrap: wrap;
+  }
+
+  .novel-sources-kind-select {
+    margin: 0 var(--space-1) var(--space-1) auto;
+  }
+
+  .novel-sources-section {
+    flex-wrap: wrap;
+  }
+
+  .novel-sources-section-kind {
+    margin-left: auto;
+  }
+}

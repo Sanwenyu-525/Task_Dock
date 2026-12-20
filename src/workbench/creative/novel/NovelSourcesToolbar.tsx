@@ -7,12 +7,13 @@ import Spinner from "../../../components/ui/Spinner";
 import { Select } from "../../../components/ui";
 
 import type { NovelSourceRoot, NovelSourceScanRun } from "../../../lib/bridge";
-import { formatWhen, ROOT_STATUS_LABEL, scanLabel, sourceFolderLabel } from "./novelSourcesShared";
+import { formatWhen, isWorkspaceFolder, ROOT_STATUS_LABEL, scanLabel, sourceFolderLabel } from "./novelSourcesShared";
 
 export interface NovelSourcesToolbarProps {
   roots: NovelSourceRoot[];
   activeRoot: NovelSourceRoot | null;
   activeRootId: string | null;
+  workspaceRootPath?: string | null;
   archived: boolean;
   addBusy: boolean;
   scanning: boolean;
@@ -32,6 +33,7 @@ export function NovelSourcesToolbar({
   roots,
   activeRoot,
   activeRootId,
+  workspaceRootPath = null,
   archived,
   addBusy,
   scanning,
@@ -46,6 +48,7 @@ export function NovelSourcesToolbar({
   onRequestDelete,
   onClearError,
 }: NovelSourcesToolbarProps) {
+  const activeIsWorkspace = Boolean(activeRoot && isWorkspaceFolder(activeRoot.folderPath, workspaceRootPath));
   return (
     <>
       <header className="novel-sources-toolbar">
@@ -58,7 +61,9 @@ export function NovelSourcesToolbar({
             value={activeRootId ?? ""}
             options={roots.map((root) => ({
               value: root.id,
-              label: sourceFolderLabel(root.folderPath),
+              label: isWorkspaceFolder(root.folderPath, workspaceRootPath)
+                ? `工作空间目录 · ${sourceFolderLabel(root.folderPath)}`
+                : sourceFolderLabel(root.folderPath),
             }))}
             onChange={(id) => onSelectRoot(id || null)}
           />
@@ -84,7 +89,7 @@ export function NovelSourcesToolbar({
             <X size={12} /> 取消
           </button>
         )}
-        {activeRoot && (
+        {activeRoot && !activeIsWorkspace && (
           <button
             type="button"
             className="ws-btn ws-btn-quiet novel-sources-remove"
@@ -101,25 +106,29 @@ export function NovelSourcesToolbar({
       {activeRoot ? (
         <div className="novel-sources-root-meta">
           <span className={`novel-sources-badge is-${activeRoot.status}`}>{ROOT_STATUS_LABEL[activeRoot.status]}</span>
+          {activeIsWorkspace && (
+            <span className="novel-sources-badge is-info" data-tip="来自项目设置的工作目录，默认作为来源目录">
+              工作空间目录
+            </span>
+          )}
           <span className="ws-meta">
             {activeRoot.fileCount} 个文件 · 可导入 {activeRoot.readyCount} · 最近扫描{" "}
             {formatWhen(activeRoot.lastScanAt)}
           </span>
+          {scan && (
+            <span className={`novel-sources-scan is-${scan.status}`} role="status">
+              <span>{scanLabel(scan)}</span>
+              {scan.budgetExceeded && (
+                <span className="novel-sources-warn">已触发扫描预算，结果可能不完整</span>
+              )}
+            </span>
+          )}
         </div>
       ) : (
         <div className="novel-sources-root-meta">
           <span className="ws-meta">
             尚未登记来源目录。添加本机 TXT / Markdown 文件夹后才能扫描与导入。
           </span>
-        </div>
-      )}
-
-      {scan && (
-        <div className={`novel-sources-scan is-${scan.status}`} role="status">
-          <span>{scanLabel(scan)}</span>
-          {scan.budgetExceeded && (
-            <span className="novel-sources-warn">已触发扫描预算，结果可能不完整</span>
-          )}
         </div>
       )}
 

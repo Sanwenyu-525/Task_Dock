@@ -152,6 +152,9 @@ type DeleteTarget =
 export interface NovelManuscriptPanelProps extends ManuscriptObjectActions {
   projectId: string;
   archived: boolean;
+  /** 项目设置绑定的工作目录；外部资料弹窗用它自动登记默认来源目录。 */
+  rootPath?: string | null;
+  rootExists?: boolean;
   onNotice: (kind: NoticeKind, text: string) => void;
   /**
    * 向父级注册「离开前落盘」回调：父级切换模块/项目时必须 await 它，
@@ -205,6 +208,8 @@ function formatSavedAt(iso: string | null | undefined): string | null {
 export default function NovelManuscriptPanel({
   projectId,
   archived,
+  rootPath = null,
+  rootExists = false,
   onNotice,
   registerFlush,
   initialChapterId,
@@ -2032,6 +2037,8 @@ export default function NovelManuscriptPanel({
             <ManuscriptDirectoryHeader
               projectId={projectId}
               archived={archived}
+              workspaceRootPath={rootPath}
+              workspaceRootExists={rootExists}
               totalWords={totalWords}
               chapters={chapters}
               volumes={sortedVolumes}

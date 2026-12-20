@@ -1441,6 +1441,8 @@ export default function ProjectWorkspacePanel({
           key={project.id}
           projectId={project.id}
           archived={project.status === "archived"}
+          rootPath={project.rootPath ?? null}
+          rootExists={project.rootExists}
           onNotice={onNotice}
           registerFlush={registerManuscriptFlush}
           initialChapterId={pendingManuscriptChapterId}

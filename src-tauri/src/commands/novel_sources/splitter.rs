@@ -20,7 +20,7 @@ const TARGET_SECTION_CHARS: usize = 5_000;
 
 static MD_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$").unwrap());
-static TXT_HEADING: LazyLock<Regex> = LazyLock::new(|| {
+pub(super) static TXT_HEADING: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)^\s*(第[0-9零〇一二三四五六七八九十百千万两]+[章回节卷部篇]|楔子|序章|序幕|引子|尾声|后记|番外|chapter\s+[0-9]+)",
     )

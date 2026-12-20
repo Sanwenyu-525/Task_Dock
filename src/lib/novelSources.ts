@@ -2,12 +2,16 @@
 import { invokeCommand as invoke } from "./errors";
 import type {
   NovelSourceLimits,
+  NovelSourceManualKind,
+  NovelSourceMaterialKind,
   NovelSourceParseStatus,
   NovelSourceRoot,
   NovelSourceRootDraft,
   NovelSourceScanRun,
   NovelSourceFile,
   NovelSourceFilePreview,
+  NovelSourceDefaultSections,
+  NovelSourceSectionKindResult,
   NovelImportPreviewRequest,
   NovelImportPlan,
   NovelImportResult,
@@ -49,6 +53,7 @@ export const novelSourceFileList = (input: {
   projectId: string;
   rootId?: string | null;
   status?: NovelSourceParseStatus | null;
+  kind?: NovelSourceMaterialKind | null;
   query?: string | null;
   limit?: number;
   offset?: number;
@@ -59,6 +64,7 @@ export const novelSourceFileList = (input: {
       projectId: input.projectId,
       rootId: input.rootId ?? null,
       status: input.status ?? null,
+      kind: input.kind ?? null,
       query: input.query ?? null,
       limit: input.limit ?? 200,
       offset: input.offset ?? 0,
@@ -67,6 +73,31 @@ export const novelSourceFileList = (input: {
 
 export const novelSourceFilePreview = (projectId: string, fileId: string) =>
   invoke<NovelSourceFilePreview>("novel_source_file_preview", { projectId, fileId });
+
+export const novelSourceFileSetKind = (
+  projectId: string,
+  fileId: string,
+  kind: NovelSourceManualKind | null,
+) => invoke<NovelSourceFile>("novel_source_file_set_kind", { projectId, fileId, kind });
+
+export const novelSourceSectionSetKind = (
+  projectId: string,
+  fileId: string,
+  sectionKey: string,
+  kind: NovelSourceManualKind | null,
+) =>
+  invoke<NovelSourceSectionKindResult>("novel_source_section_set_kind", {
+    projectId,
+    fileId,
+    sectionKey,
+    kind,
+  });
+
+export const novelSourceDefaultSectionKeys = (projectId: string, fileIds: string[]) =>
+  invoke<NovelSourceDefaultSections[]>("novel_source_default_section_keys", {
+    projectId,
+    fileIds,
+  });
 
 export const novelImportPreview = (
   projectId: string,

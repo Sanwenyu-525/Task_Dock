@@ -136,6 +136,15 @@ pub struct NovelSourceFile {
     pub last_scan_id: Option<String>,
     pub last_seen_at: String,
     pub error_code: Option<String>,
+    /// 生效资料类型：manual_kind 优先，否则候选类型，再否则 unknown。
+    pub material_kind: String,
+    /// manual | auto | unknown
+    pub material_source: String,
+    /// 本地结构规则的候选类型：chapter/setting/outline/other/unknown。
+    pub candidate_kind: String,
+    pub candidate_reason: String,
+    /// 用户手动改判类型；None 表示沿用候选。
+    pub manual_kind: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -163,6 +172,30 @@ pub struct NovelSourceSection {
     pub content_hash: String,
     pub excerpt: String,
     pub confidence: f64,
+    pub material_kind: String,
+    pub material_source: String,
+    pub candidate_kind: String,
+    pub candidate_reason: String,
+    pub manual_kind: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NovelSourceSectionKindResult {
+    pub file_id: String,
+    pub section_key: String,
+    pub manual_kind: Option<String>,
+    pub material_kind: String,
+    pub material_source: String,
+}
+
+/// 未手工改判分节时，按「分节手动类型 > 文件手动类型 > 分节候选」推导出的正文候选节。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NovelSourceDefaultSections {
+    pub file_id: String,
+    pub keys: Vec<String>,
+    pub total: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]

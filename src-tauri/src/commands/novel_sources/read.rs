@@ -53,6 +53,22 @@ pub fn scan_from_row(row: &Row<'_>) -> rusqlite::Result<NovelSourceScanRun> {
 }
 
 pub fn file_from_row(row: &Row<'_>) -> rusqlite::Result<NovelSourceFile> {
+    let candidate_kind: Option<String> = row.get(15)?;
+    let manual_kind: Option<String> = row.get(17)?;
+    let material_kind = manual_kind
+        .clone()
+        .or_else(|| candidate_kind.clone())
+        .unwrap_or_else(|| "unknown".into());
+    let material_source = if manual_kind.is_some() {
+        "manual"
+    } else if candidate_kind
+        .as_deref()
+        .is_some_and(|kind| kind != "unknown")
+    {
+        "auto"
+    } else {
+        "unknown"
+    };
     Ok(NovelSourceFile {
         id: row.get(0)?,
         project_id: row.get(1)?,
@@ -69,6 +85,11 @@ pub fn file_from_row(row: &Row<'_>) -> rusqlite::Result<NovelSourceFile> {
         last_scan_id: row.get(12)?,
         last_seen_at: row.get(13)?,
         error_code: row.get(14)?,
+        material_kind: material_kind.into(),
+        material_source: material_source.into(),
+        candidate_kind: candidate_kind.unwrap_or_else(|| "unknown".into()),
+        candidate_reason: row.get(16)?,
+        manual_kind,
     })
 }
 

@@ -56,6 +56,19 @@ struct ExistingFile {
     content_hash: Option<String>,
     parse_status: String,
     file_identity: Option<String>,
+    candidate_kind: Option<String>,
+    candidate_reason: String,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct PendingRow {
+    pub file: WalkedFile,
+    pub previous: Option<ExistingFile>,
+    pub parse_status: String,
+    pub content_hash: Option<String>,
+    pub error_code: Option<String>,
+    pub candidate_kind: Option<String>,
+    pub candidate_reason: String,
 }
 
 #[derive(Debug, Default)]

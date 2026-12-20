@@ -213,6 +213,7 @@ impl MigrationTable {
                     167,
                     include_str!("migrations/collab_issue_capability_links.sql"),
                 ));
+                table.push(crate::commands::novel_sources::MIGRATION_169);
                 table
             });
         TABLE.as_slice()

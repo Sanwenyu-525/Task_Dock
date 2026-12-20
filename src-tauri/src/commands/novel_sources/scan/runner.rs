@@ -17,8 +17,8 @@ use super::persist::{
 };
 use super::walk::walk;
 use super::{
-    error_code_for_read, is_cancel, Counters, ExistingFile, ScanCancellation, WalkedFile,
-    FLUSH_EVERY, MAX_SCAN_DURATION,
+    error_code_for_read, is_cancel, Counters, ExistingFile, PendingRow, ScanCancellation,
+    WalkedFile, FLUSH_EVERY, MAX_SCAN_DURATION,
 };
 pub(super) fn scan_inner(
     db: &Db,
@@ -67,13 +67,7 @@ pub(super) fn scan_inner(
     )?;
     walked.sort_by(|a, b| a.relative_path.cmp(&b.relative_path));
 
-    let mut pending_rows: Vec<(
-        WalkedFile,
-        Option<ExistingFile>,
-        String,
-        Option<String>,
-        Option<String>,
-    )> = Vec::new();
+    let mut pending_rows: Vec<PendingRow> = Vec::new();
     let mut hash_seen: HashMap<String, String> = HashMap::new();
 
     for mut file in walked {
@@ -90,6 +84,8 @@ pub(super) fn scan_inner(
         let mut parse_status = "pending".to_string();
         let mut error_code: Option<String> = None;
         let mut content_hash: Option<String> = None;
+        let mut candidate_kind: Option<String> = None;
+        let candidate_reason: String;
 
         // Even an incremental scan verifies the same open object. Legacy rows without
         // an identity are re-read on the next default scan, never silently trusted.
@@ -108,17 +104,21 @@ pub(super) fn scan_inner(
                     && row.content_hash.is_some()
                     && row.file_identity.is_some()
                     && row.file_identity == file.file_identity
+                    && row.candidate_kind.is_some()
             })
             .unwrap_or(false);
 
         if let Err(error) = &opened {
             parse_status = "unreadable".into();
             error_code = Some(error_code_for_read(error));
+            candidate_reason = "文件无法读取，未判断资料类型".into();
             counters.files_failed += 1;
         } else if mode == "incremental" && unchanged {
             counters.files_unchanged += 1;
             let row = previous.as_ref().unwrap();
             content_hash = row.content_hash.clone();
+            candidate_kind = row.candidate_kind.clone();
+            candidate_reason = row.candidate_reason.clone();
             parse_status = if matches!(row.parse_status.as_str(), "missing" | "duplicate") {
                 "pending".into()
             } else {
@@ -127,6 +127,7 @@ pub(super) fn scan_inner(
         } else if file.size_bytes > MAX_SOURCE_FILE_BYTES {
             parse_status = "too_large".into();
             error_code = Some("source_too_large".into());
+            candidate_reason = "文件超过 5 MiB，未判断资料类型".into();
             counters.files_failed += 1;
         } else {
             if counters.bytes_read as u64 + file.size_bytes > MAX_TOTAL_BYTES {
@@ -134,8 +135,10 @@ pub(super) fn scan_inner(
                 break;
             }
             match read_and_hash(opened.unwrap(), cancel, &mut counters.bytes_read) {
-                Ok((hash, _encoding)) => {
+                Ok((hash, _encoding, candidate)) => {
                     content_hash = Some(hash.clone());
+                    candidate_kind = Some(candidate.kind.to_string());
+                    candidate_reason = candidate.reason;
                     if let Some(previous_hash) =
                         previous.as_ref().and_then(|row| row.content_hash.as_ref())
                     {
@@ -154,6 +157,7 @@ pub(super) fn scan_inner(
                     }
                     parse_status = "unreadable".into();
                     error_code = Some(error_code_for_read(&error));
+                    candidate_reason = "文件无法解码，未判断资料类型".into();
                     counters.files_failed += 1;
                 }
             }
@@ -172,7 +176,15 @@ pub(super) fn scan_inner(
         if counters.bytes_read as u64 > MAX_TOTAL_BYTES {
             counters.budget_exceeded = true;
         }
-        pending_rows.push((file, previous, parse_status, content_hash, error_code));
+        pending_rows.push(PendingRow {
+            file,
+            previous,
+            parse_status,
+            content_hash,
+            error_code,
+            candidate_kind,
+            candidate_reason,
+        });
 
         if pending_rows.len() >= FLUSH_EVERY {
             flush_rows(

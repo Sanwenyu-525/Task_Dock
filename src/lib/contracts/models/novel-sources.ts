@@ -83,6 +83,10 @@ export interface NovelSourceScanRun {
   errorMessage: string | null;
 }
 
+export type NovelSourceMaterialKind = "chapter" | "setting" | "outline" | "other" | "unknown";
+export type NovelSourceManualKind = Exclude<NovelSourceMaterialKind, "unknown">;
+export type NovelSourceMaterialSource = "manual" | "auto" | "unknown";
+
 export interface NovelSourceFile {
   id: string;
   projectId: string;
@@ -99,6 +103,11 @@ export interface NovelSourceFile {
   lastScanId: string | null;
   lastSeenAt: string;
   errorCode: string | null;
+  materialKind: NovelSourceMaterialKind;
+  materialSource: NovelSourceMaterialSource;
+  candidateKind: NovelSourceMaterialKind;
+  candidateReason: string;
+  manualKind: NovelSourceManualKind | null;
 }
 
 export interface NovelSourceSection {
@@ -116,6 +125,25 @@ export interface NovelSourceSection {
   contentHash: string;
   excerpt: string;
   confidence: number;
+  materialKind: NovelSourceMaterialKind;
+  materialSource: NovelSourceMaterialSource;
+  candidateKind: NovelSourceMaterialKind;
+  candidateReason: string;
+  manualKind: NovelSourceManualKind | null;
+}
+
+export interface NovelSourceSectionKindResult {
+  fileId: string;
+  sectionKey: string;
+  manualKind: NovelSourceManualKind | null;
+  materialKind: NovelSourceMaterialKind;
+  materialSource: NovelSourceMaterialSource;
+}
+
+export interface NovelSourceDefaultSections {
+  fileId: string;
+  keys: string[];
+  total: number;
 }
 
 export interface NovelSourceFilePreview {

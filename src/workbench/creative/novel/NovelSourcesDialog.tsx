@@ -4,7 +4,7 @@
 //! 归档项目仍可浏览与预览，但扫描/导入/冲突解决按钮全部禁用；所有写操作由后端
 //! 再次按 `kind=novel + status=active` 门禁，前端禁用不是唯一防线。
 
-import { ArrowRight, CheckCircle2, Search, ShieldAlert } from "lucide-react";
+import { ArrowRight, Search, ShieldAlert } from "lucide-react";
 import Spinner from "../../../components/ui/Spinner";
 import { useId, useRef } from "react";
 
@@ -14,10 +14,12 @@ import { NovelImportPlanDialog } from "./NovelImportPlanDialog";
 import { NovelSourcePreview } from "./NovelSourcePreview";
 import { NovelSourcesConflicts } from "./NovelSourcesConflicts";
 import { NovelSourcesFileList } from "./NovelSourcesFileList";
+import { isChapterCandidate } from "./novelSourceKinds";
 import { NovelSourcesToolbar } from "./NovelSourcesToolbar";
 import { useNovelSources, type NoticeTone } from "./useNovelSources";
 import "./novelSources.css";
 import "./novelSourcesPanels.css";
+import "./novelSourceKinds.css";
 
 const IMPORT_MODES: SelectOption<NovelImportMode>[] = [
   { value: "new_chapters", label: "按正文分节建章" },
@@ -29,6 +31,9 @@ export interface NovelSourcesDialogProps {
   projectId: string;
   volumes: ReadonlyArray<Pick<NovelVolume, "id" | "title">>;
   archived: boolean;
+  /** 工作空间绑定目录：自动登记为默认来源目录，不自动扫描。 */
+  workspaceRootPath?: string | null;
+  workspaceRootExists?: boolean;
   onClose: () => void;
   onNotice: (tone: NoticeTone, message: string) => void;
   /** 导入/冲突采用来源后，父级重读章节目录与当前正文。 */
@@ -41,12 +46,16 @@ export function NovelSourcesDialog({
   projectId,
   volumes,
   archived,
+  workspaceRootPath = null,
+  workspaceRootExists = false,
   onClose,
   onNotice,
   onImported,
   onSearchExternal,
 }: NovelSourcesDialogProps) {
-  const c = useNovelSources({ open, projectId, archived, onNotice, onImported });
+  const c = useNovelSources({
+    open, projectId, archived, onNotice, onImported, workspaceRootPath, workspaceRootExists,
+  });
   const conflictsRef = useRef<HTMLElement>(null);
   const fieldId = useId();
   const targetOptions = [{ value: "", label: "未分卷" }, ...volumes.map(({ id, title }) => ({ value: id, label: title }))];
@@ -57,6 +66,9 @@ export function NovelSourcesDialog({
   const excludedSectionCount = previewSectionKeys.filter(
     (key) => !c.sectionSelection.isSelected(previewFileId ?? "", key),
   ).length;
+  const selectedOnPage = c.selectableFiles.filter((file) => c.selectedFileIds.has(file.id)).length;
+  const chapterCandidatesOnPage = c.selectableFiles.filter(isChapterCandidate);
+  const selectedChapterOnPage = chapterCandidatesOnPage.filter((file) => c.selectedFileIds.has(file.id)).length;
 
   return (
     <>
@@ -69,17 +81,14 @@ export function NovelSourcesDialog({
         footer={
           <div className="novel-sources-foot">
             <span className="novel-sources-foot-meta">
-              {c.conflictTotal > 0 ? (
+              <span>已选 {c.selectedFiles.length} 项 · 当前列表 {selectedOnPage} 项</span>
+              {c.conflictTotal > 0 && (
                 <button type="button" className="ws-btn ws-btn-quiet" onClick={() => {
                   conflictsRef.current?.scrollIntoView({ block: "nearest" });
                   conflictsRef.current?.focus({ preventScroll: true });
                 }}>
                   <ShieldAlert size={12} aria-hidden="true" /> 查看 {c.conflictTotal} 个未处理冲突
                 </button>
-              ) : (
-                <>
-                  <CheckCircle2 size={12} aria-hidden="true" /> 无未处理冲突
-                </>
               )}
             </span>
             <span className="novel-sources-foot-actions">
@@ -109,6 +118,7 @@ export function NovelSourcesDialog({
             roots={c.roots}
             activeRoot={c.activeRoot}
             activeRootId={c.activeRootId}
+            workspaceRootPath={workspaceRootPath}
             archived={archived}
             addBusy={c.addBusy}
             scanning={c.scanning}
@@ -124,16 +134,16 @@ export function NovelSourcesDialog({
             onClearError={() => c.setError(null)}
           />
 
-          <div className="novel-sources-toolbar">
-            <label className="novel-sources-root-select" htmlFor={`${fieldId}-mode`}>
+          <div className="novel-sources-import-row">
+            <label className="novel-sources-import-option" htmlFor={`${fieldId}-mode`}>
               <span className="novel-sources-label">建章方式</span>
-              <Select id={`${fieldId}-mode`} ariaLabel="建章方式" block size="sm"
+              <Select id={`${fieldId}-mode`} ariaLabel="建章方式" size="sm" className="novel-sources-import-select"
                 value={c.importMode} options={IMPORT_MODES} onChange={c.setImportMode}
                 disabled={archived || c.planBusy || c.applyBusy} />
             </label>
-            <label className="novel-sources-root-select" htmlFor={`${fieldId}-volume`}>
+            <label className="novel-sources-import-option" htmlFor={`${fieldId}-volume`}>
               <span className="novel-sources-label">目标卷</span>
-              <Select id={`${fieldId}-volume`} ariaLabel="目标卷" block size="sm"
+              <Select id={`${fieldId}-volume`} ariaLabel="目标卷" size="sm" className="novel-sources-import-select"
                 value={c.targetVolumeId} options={targetOptions} onChange={c.setTargetVolumeId}
                 disabled={archived || c.planBusy || c.applyBusy} />
             </label>
@@ -144,18 +154,22 @@ export function NovelSourcesDialog({
               files={c.files}
               total={c.fileTotal}
               importMode={c.importMode}
-              selectableCount={c.selectableFiles.length}
-              selectedCount={c.selectableFiles.filter(file => c.selectedFileIds.has(file.id)).length}
-              selectedTotal={c.selectedFiles.length}
+              chapterCandidateCount={chapterCandidatesOnPage.length}
+              selectedChapterCount={selectedChapterOnPage}
               loading={c.loadingFiles}
               fileQuery={c.fileQuery}
               onFileQuery={c.setFileQuery}
               statusFilter={c.statusFilter}
               onStatusFilter={c.setStatusFilter}
+              kindFilter={c.kindFilter}
+              onKindFilter={c.setKindFilter}
+              kindBusy={c.kindBusy}
+              onSetFileKind={(file, kind) => void c.setFileKind(file, kind)}
               selectedFileIds={c.selectedFileIds}
               previewFileId={c.preview?.file.id ?? null}
               archived={archived}
               hasRoot={Boolean(c.activeRoot)}
+              scanned={Boolean(c.scan || c.activeRoot?.lastScanAt)}
               onToggleFile={c.toggleFile}
               onToggleAll={c.toggleAllFiles}
               onPreview={(file) => void c.openPreview(file)}
@@ -165,6 +179,7 @@ export function NovelSourcesDialog({
               busy={c.previewBusy}
               fileSelected={previewSelected && c.importMode === "new_chapters"}
               archived={archived}
+              kindBusy={c.kindBusy}
               excludedCount={excludedSectionCount}
               isSectionSelected={(key) =>
                 c.sectionSelection.isSelected(previewFileId ?? "", key)
@@ -173,6 +188,7 @@ export function NovelSourcesDialog({
                 if (!previewFileId) return;
                 c.sectionSelection.toggle(previewFileId, key, previewSectionKeys);
               }}
+              onSetSectionKind={(section, kind) => void c.setSectionKind(section, kind)}
             />
           </div>
 

@@ -172,3 +172,25 @@ CREATE INDEX idx_novel_import_conflict_open
   ON novel_import_conflicts(project_id, status, detected_at);
 "#,
 );
+
+/// 资料类型候选与人工改判（本机瞬时来源表，不进备份内容）。
+///
+/// candidate_kind 为 NULL 表示旧行尚未按正文结构分类；增量扫描会补扫一次。
+/// manual_kind 为 NULL 表示沿用候选；候选与手动类型都只影响导入前默认勾选，
+/// 不改变已有章节正文或导入匹配规则。
+pub const MIGRATION_169: (i64, &'static str) = (
+    169,
+    r#"
+ALTER TABLE novel_source_files ADD COLUMN candidate_kind TEXT
+  CHECK (candidate_kind IS NULL OR candidate_kind IN ('chapter','setting','outline','other','unknown'));
+ALTER TABLE novel_source_files ADD COLUMN candidate_reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE novel_source_files ADD COLUMN manual_kind TEXT
+  CHECK (manual_kind IS NULL OR manual_kind IN ('chapter','setting','outline','other'));
+
+ALTER TABLE novel_source_file_sections ADD COLUMN candidate_kind TEXT NOT NULL DEFAULT 'unknown'
+  CHECK (candidate_kind IN ('chapter','setting','outline','other','unknown'));
+ALTER TABLE novel_source_file_sections ADD COLUMN candidate_reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE novel_source_file_sections ADD COLUMN manual_kind TEXT
+  CHECK (manual_kind IS NULL OR manual_kind IN ('chapter','setting','outline','other'));
+"#,
+);

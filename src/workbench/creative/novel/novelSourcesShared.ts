@@ -13,6 +13,23 @@ export function sourceFolderLabel(path: string): string {
   return path.replace(/^\\\\\?\\UNC\\/i, "\\\\").replace(/^\\\\\?\\(?=[a-z]:\\)/i, "");
 }
 
+/** 目录比较键：去掉 Windows verbatim 前缀、统一斜杠与大小写，仅用于判断是否同一目录。 */
+export function folderKey(path: string | null | undefined): string {
+  if (!path) return "";
+  const value = sourceFolderLabel(path.trim()).replace(/\//g, "\\");
+  if (!value) return "";
+  return (value.length > 3 ? value.replace(/\\+$/, "") : value).toLowerCase();
+}
+
+/** 判断来源目录是否就是小说工作空间绑定的工作目录（项目设置里的工作目录）。 */
+export function isWorkspaceFolder(
+  path: string | null | undefined,
+  workspaceRootPath: string | null | undefined,
+): boolean {
+  const key = folderKey(workspaceRootPath);
+  return Boolean(key) && folderKey(path) === key;
+}
+
 export const STATUS_LABEL: Record<NovelSourceParseStatus, string> = {
   pending: "待解析",
   parsed: "已解析",

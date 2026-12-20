@@ -43,6 +43,7 @@ pub(super) struct ScanList {
 pub(super) struct FileList {
     pub(super) root_id: Option<String>,
     pub(super) status: Option<String>,
+    pub(super) kind: Option<String>,
     pub(super) query: Option<String>,
     pub(super) limit: Option<u32>,
     pub(super) offset: Option<u32>,

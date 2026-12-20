@@ -189,8 +189,8 @@ fn persistent_cancellation_stops_checkpoints_and_rolls_back_pending_rows() {
     let stopped = (0..32).find_map(|_| control.checkpoint().err()).unwrap();
     assert!(is_cancel(&stopped));
 
-    let mut rows = vec![(
-        WalkedFile {
+    let mut rows = vec![PendingRow {
+        file: WalkedFile {
             file_identity: None,
             absolute_path: fixture.dir.join("source/late.txt"),
             relative_path: "late.txt".into(),
@@ -199,11 +199,13 @@ fn persistent_cancellation_stops_checkpoints_and_rolls_back_pending_rows() {
             size_bytes: 1,
             modified_ms: None,
         },
-        None,
-        "pending".into(),
-        Some("late-hash".into()),
-        None,
-    )];
+        previous: None,
+        parse_status: "pending".into(),
+        content_hash: Some("late-hash".into()),
+        error_code: None,
+        candidate_kind: None,
+        candidate_reason: String::new(),
+    }];
     let result = persist::flush_rows(
         &fixture.db,
         "p",

@@ -8,6 +8,8 @@ import "./manuscriptDirectory.css";
 interface Props {
   projectId: string;
   archived: boolean;
+  workspaceRootPath?: string | null;
+  workspaceRootExists?: boolean;
   totalWords: number;
   chapters: readonly NovelChapterSummary[];
   volumes: readonly NovelVolume[];
@@ -29,6 +31,8 @@ export function ManuscriptDirectoryHeader(props: Props) {
 function DirectoryHeader({
   projectId,
   archived,
+  workspaceRootPath,
+  workspaceRootExists,
   totalWords,
   chapters,
   volumes,
@@ -88,6 +92,8 @@ function DirectoryHeader({
         projectId={projectId}
         volumes={volumes}
         archived={archived}
+        workspaceRootPath={workspaceRootPath}
+        workspaceRootExists={workspaceRootExists}
         onClose={() => setDialog(null)}
         onNotice={onNotice}
         onImported={onImported}

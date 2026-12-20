@@ -11,7 +11,9 @@ use crate::agents::now_iso;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
+use super::classify::{classify_section, classify_text};
 use super::gate::ensure_project_readable;
+use super::material_kind::{load_section_manual_kinds, persist_sections};
 use super::read::file_from_row;
 use super::splitter::{parse_source, SectionDraft};
 use super::types::{
@@ -22,7 +24,7 @@ use super::types::{
 pub const FILE_SELECT: &str = "
 SELECT id, project_id, root_id, relative_path, file_name, ext, size_bytes, modified_ms,
        content_hash, parse_status, section_count, imported_chapter_count, last_scan_id,
-       last_seen_at, error_code
+       last_seen_at, error_code, candidate_kind, candidate_reason, manual_kind
 FROM novel_source_files
 ";
 
@@ -50,6 +52,20 @@ pub fn list_files_impl(
     limit: Option<u32>,
     offset: Option<u32>,
 ) -> AppResult<NovelSourceFileList> {
+    list_files_kind_impl(db, project_id, root_id, status, None, query, limit, offset)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn list_files_kind_impl(
+    db: &Db,
+    project_id: &str,
+    root_id: Option<&str>,
+    status: Option<&str>,
+    kind: Option<&str>,
+    query: Option<&str>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+) -> AppResult<NovelSourceFileList> {
     if let Some(status) = status {
         if !matches!(
             status,
@@ -64,6 +80,11 @@ pub fn list_files_impl(
             return Err(AppError::Validation("文件状态筛选值非法".into()));
         }
     }
+    let kind = match kind.map(str::trim).filter(|value| !value.is_empty()) {
+        None => None,
+        Some("chapter" | "setting" | "outline" | "other" | "unknown") => kind,
+        Some(_) => return Err(AppError::Validation("资料类型筛选值非法".into())),
+    };
     let limit = limit.unwrap_or(200).clamp(1, 500) as i64;
     let offset = offset.unwrap_or(0) as i64;
     db.with_read(|conn| {
@@ -73,17 +94,18 @@ pub fn list_files_impl(
               AND (?2 IS NULL OR root_id = ?2)
               AND (?3 IS NULL OR parse_status = ?3)
               AND (?4 IS NULL OR relative_path LIKE '%' || ?4 || '%')
+              AND (?5 IS NULL OR COALESCE(manual_kind, candidate_kind, 'unknown') = ?5)
         ";
         let total: i64 = conn.query_row(
             &format!("SELECT COUNT(*) FROM novel_source_files {where_sql}"),
-            params![project_id, root_id, status, query],
+            params![project_id, root_id, status, query, kind],
             |row| row.get(0),
         )?;
         let mut stmt = conn.prepare(&format!(
-            "{FILE_SELECT} {where_sql} ORDER BY relative_path COLLATE NOCASE ASC LIMIT ?5 OFFSET ?6"
+            "{FILE_SELECT} {where_sql} ORDER BY relative_path COLLATE NOCASE ASC LIMIT ?6 OFFSET ?7"
         ))?;
         let rows = stmt.query_map(
-            params![project_id, root_id, status, query, limit, offset],
+            params![project_id, root_id, status, query, kind, limit, offset],
             file_from_row,
         )?;
         let items = rows.collect::<Result<Vec<_>, _>>()?;
@@ -201,6 +223,13 @@ fn preview_file(
     }
     let content = read_file_content(&record.absolute_path, record.file.content_hash.as_deref())?;
     let parsed = parse_source(&content.text)?;
+    let file_candidate = classify_text(&content.text);
+    let section_candidates = parsed
+        .sections
+        .iter()
+        .map(|section| classify_section(&section.title, &section.content))
+        .collect::<Vec<_>>();
+    let manual_sections = load_section_manual_kinds(db, project_id, file_id)?;
 
     let active = db.with_read(|conn| {
         conn.query_row(
@@ -212,34 +241,101 @@ fn preview_file(
         .map(|status| status == "active")
         .ok_or_else(|| AppError::NotFound("工作空间项目不存在".into()))
     })?;
-    if cache_sections && active && !parsed.sections.is_empty() {
-        persist_sections(db, project_id, file_id, &parsed.sections)?;
+    let can_write = cache_sections && active;
+    if can_write {
+        if record.file.candidate_kind != file_candidate.kind
+            || record.file.candidate_reason != file_candidate.reason
+        {
+            let now = now_iso();
+            db.with_transaction(|conn| {
+                conn.execute(
+                    "UPDATE novel_source_files
+                     SET candidate_kind = ?3, candidate_reason = ?4, updated_at = ?5
+                     WHERE id = ?1 AND project_id = ?2",
+                    params![file_id, project_id, file_candidate.kind, file_candidate.reason, now],
+                )?;
+                Ok(())
+            })?;
+        }
+        if !parsed.sections.is_empty() {
+            persist_sections(db, project_id, file_id, &parsed.sections, &section_candidates)?;
+        }
     }
 
-    let file = db.with_read(|conn| {
-        ensure_project_readable(conn, project_id)?;
-        read_file_record(conn, project_id, file_id).map(|record| record.file)
-    })?;
+    let mut file = if can_write {
+        db.with_read(|conn| {
+            ensure_project_readable(conn, project_id)?;
+            read_file_record(conn, project_id, file_id).map(|record| record.file)
+        })?
+    } else {
+        let mut file = record.file.clone();
+        file.candidate_kind = file_candidate.kind.to_string();
+        file.candidate_reason = file_candidate.reason.clone();
+        file.material_kind = file
+            .manual_kind
+            .clone()
+            .unwrap_or_else(|| file_candidate.kind.to_string());
+        file.material_source = if file.manual_kind.is_some() {
+            "manual"
+        } else if file_candidate.kind != "unknown" {
+            "auto"
+        } else {
+            "unknown"
+        }
+        .into();
+        file
+    };
+    file.section_count = parsed.sections.len() as i64;
+    let file_manual = file.manual_kind.clone();
+
     let utf16 = utf16_offsets(&content.text, &parsed.sections);
     let sections = parsed
         .sections
         .iter()
         .zip(utf16)
-        .map(|(section, (start_utf16, end_utf16))| NovelSourceSection {
-            key: section.key.clone(),
-            title: section.title.clone(),
-            level: section.level,
-            ordinal: section.ordinal,
-            start_scalar: section.start_scalar as i64,
-            end_scalar: section.end_scalar as i64,
-            start_utf16,
-            end_utf16,
-            start_line: section.start_line,
-            end_line: section.end_line,
-            char_count: section.char_count as i64,
-            content_hash: section.content_hash.clone(),
-            excerpt: section.excerpt.clone(),
-            confidence: section.confidence,
+        .enumerate()
+        .map(|(index, (section, (start_utf16, end_utf16)))| {
+            let candidate = section_candidates.get(index);
+            let candidate_kind = candidate
+                .map(|value| value.kind)
+                .unwrap_or(super::classify::MATERIAL_KIND_UNKNOWN)
+                .to_string();
+            let candidate_reason = candidate
+                .map(|value| value.reason.clone())
+                .unwrap_or_else(|| "内容过短，暂不判断资料类型".into());
+            let manual_kind = manual_sections.get(&section.key).cloned();
+            let material_kind = manual_kind
+                .clone()
+                .or_else(|| file_manual.clone())
+                .unwrap_or_else(|| candidate_kind.clone());
+            let material_source = if manual_kind.is_some() || file_manual.is_some() {
+                "manual"
+            } else if candidate_kind != "unknown" {
+                "auto"
+            } else {
+                "unknown"
+            };
+            NovelSourceSection {
+                key: section.key.clone(),
+                title: section.title.clone(),
+                level: section.level,
+                ordinal: section.ordinal,
+                start_scalar: section.start_scalar as i64,
+                end_scalar: section.end_scalar as i64,
+                start_utf16,
+                end_utf16,
+                start_line: section.start_line,
+                end_line: section.end_line,
+                char_count: section.char_count as i64,
+                content_hash: section.content_hash.clone(),
+                excerpt: section.excerpt.clone(),
+                confidence: section.confidence,
+                material_kind,
+                material_source: material_source.into(),
+                candidate_kind,
+                candidate_reason,
+                manual_kind,
+            }
         })
         .collect::<Vec<_>>();
 
@@ -258,53 +354,6 @@ fn preview_file(
     })
 }
 
-pub fn persist_sections(
-    db: &Db,
-    project_id: &str,
-    file_id: &str,
-    sections: &[SectionDraft],
-) -> AppResult<()> {
-    let now = now_iso();
-    db.with_transaction(|conn| {
-        conn.execute(
-            "DELETE FROM novel_source_file_sections WHERE file_id = ?1",
-            params![file_id],
-        )?;
-        for section in sections {
-            conn.execute(
-                "INSERT INTO novel_source_file_sections
-                 (id, project_id, file_id, section_key, title, start_scalar, end_scalar,
-                  start_line, end_line, content_hash, split_method, confidence, section_index,
-                  created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14)",
-                params![
-                    uuid::Uuid::new_v4().to_string(),
-                    project_id,
-                    file_id,
-                    section.key,
-                    section.title,
-                    section.start_scalar as i64,
-                    section.end_scalar as i64,
-                    section.start_line,
-                    section.end_line,
-                    section.content_hash,
-                    section.split_method,
-                    section.confidence,
-                    section.ordinal,
-                    now
-                ],
-            )?;
-        }
-        conn.execute(
-            "UPDATE novel_source_files
-             SET parse_status = CASE WHEN parse_status = 'duplicate' THEN 'duplicate' ELSE 'parsed' END,
-                 section_count = ?2, updated_at = ?3
-             WHERE id = ?1",
-            params![file_id, sections.len() as i64, now],
-        )?;
-        Ok(())
-    })
-}
 
 pub fn utf16_offsets(text: &str, sections: &[SectionDraft]) -> Vec<(i64, i64)> {
     if sections.is_empty() {

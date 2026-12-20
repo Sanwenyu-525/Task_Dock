@@ -119,6 +119,13 @@ describe("NovelSourcesToolbar", () => {
     expect(screen.getByText(/项目已归档：可以浏览目录/)).toBeTruthy();
   });
 
+  it("工作空间目录带默认标识，且不提供解除登记入口", () => {
+    renderToolbar({ workspaceRootPath: "D:\\novel\\draft" });
+    expect(screen.getByRole("combobox", { name: "选择来源目录" }).textContent).toContain("工作空间目录 · D:\\novel\\draft");
+    expect(screen.getByText("工作空间目录")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "解除来源目录" })).toBeNull();
+  });
+
   it("未登记目录时扫描禁用，并提示先添加目录", () => {
     renderToolbar({ roots: [], activeRoot: null, activeRootId: null });
     expect(button(/扫描/).disabled).toBe(true);

@@ -9,6 +9,7 @@ import { useNovelSourceFileSelection } from "./useNovelSourceFileSelection";
 const api = vi.hoisted(() => ({
   novelSourceRootList: vi.fn(), novelImportConflictList: vi.fn(), novelSourceFileList: vi.fn(), novelSourceRootSave: vi.fn(),
   novelSourceScanList: vi.fn(), novelImportPreview: vi.fn(), novelImportApply: vi.fn(), novelSourceFilePreview: vi.fn(),
+  novelSourceFileSetKind: vi.fn(), novelSourceSectionSetKind: vi.fn(), novelSourceDefaultSectionKeys: vi.fn(),
 }));
 vi.mock("../../../lib/novelSources", () => api);
 const pickDirectory = vi.hoisted(() => vi.fn());
@@ -22,7 +23,13 @@ const root: NovelSourceRoot = {
 function file(id: string, patch: Partial<NovelSourceFile> = {}): NovelSourceFile {
   return { id, projectId: "p1", rootId: "r1", relativePath: `${id}.txt`, fileName: `${id}.txt`, ext: "txt",
     sizeBytes: 20, modifiedMs: 0, contentHash: `sha-${id}`, parseStatus: "parsed", sectionCount: 2,
-    importedChapterCount: 0, lastScanId: null, lastSeenAt: "", errorCode: null, ...patch };
+    importedChapterCount: 0, lastScanId: null, lastSeenAt: "", errorCode: null,
+    materialKind: "unknown", materialSource: "unknown", candidateKind: "unknown",
+    candidateReason: "内容特征不足，无法判断资料类型", manualKind: null, ...patch };
+}
+function chapterFile(id: string, patch: Partial<NovelSourceFile> = {}): NovelSourceFile {
+  return file(id, { materialKind: "chapter", materialSource: "auto", candidateKind: "chapter",
+    candidateReason: "识别到 2 个章节标题，叙事段落与对话特征较明显", ...patch });
 }
 const a = file("资料A");
 const b = file("资料B");
@@ -47,9 +54,10 @@ beforeEach(() => {
   api.novelImportConflictList.mockResolvedValue({ items: [], total: 0 });
   api.novelSourceScanList.mockResolvedValue({ items: [], total: 0 });
   api.novelImportPreview.mockResolvedValue(plan);
-  api.novelSourceFileList.mockImplementation(async ({ rootId, projectId, query, status, offset = 0, limit = 200 }) => {
+  api.novelSourceFileList.mockImplementation(async ({ rootId, projectId, query, status, kind, offset = 0, limit = 200 }) => {
     const matched = rows.filter(row => row.projectId === projectId && row.rootId === rootId &&
-      (!query || row.relativePath.includes(query)) && (!status || row.parseStatus === status));
+      (!query || row.relativePath.includes(query)) && (!status || row.parseStatus === status) &&
+      (!kind || row.materialKind === kind));
     return { items: matched.slice(offset, offset + limit), total: matched.length, truncated: offset + limit < matched.length };
   });
 });
@@ -111,12 +119,13 @@ it("从资料窗口跨搜索勾选A和B，区分已选总数，当前取消只�
   fireEvent.click(screen.getByRole("checkbox", { name: "选择 资料A.txt" }));
   await search("资料B");
   expect(screen.getByRole("button", { name: "预览导入（1）" })).toBeTruthy();
-  expect(screen.getByText("已选总数 1 / 200 · 当前列表已选 0")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "全选当前列表" }));
-  expect(screen.getByText("已选总数 2 / 200 · 当前列表已选 1")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "取消当前列表选择" }));
+  expect(screen.getByText("已选 1 项 · 当前列表 0 项")).toBeTruthy();
+  expect(screen.getByText("无正文候选")).toBeTruthy();
+  fireEvent.click(screen.getByRole("checkbox", { name: "选择 资料B.txt" }));
+  expect(screen.getByText("已选 2 项 · 当前列表 1 项")).toBeTruthy();
+  fireEvent.click(screen.getByRole("checkbox", { name: "选择 资料B.txt" }));
   expect(screen.getByRole("button", { name: "预览导入（1）" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "全选当前列表" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "选择 资料B.txt" }));
   fireEvent.click(screen.getByRole("button", { name: "预览导入（2）" }));
   await screen.findByRole("dialog", { name: "导入预览" });
   expect(api.novelImportPreview).toHaveBeenCalledExactlyOnceWith("p1", {
@@ -142,9 +151,10 @@ it("状态筛选不丢选择；预览前移除离屏且已不可用的文件，�
 });
 
 it("取消当前列表只清该文件分节，其他搜索已选的分节选择继续用于预览", async () => {
+  rows = [chapterFile("资料A"), chapterFile("资料B"), file("资料C", { parseStatus: "pending" })];
   const hook = renderHook(() => useNovelSources({ open: true, projectId: "p1", archived: false, onNotice: notice }));
   await waitFor(() => expect(hook.result.current.files).toHaveLength(3));
-  act(() => { hook.result.current.toggleFile(a); hook.result.current.toggleFile(b); });
+  await waitFor(() => expect([...hook.result.current.selectedFileIds].sort()).toEqual([a.id, b.id].sort()));
   act(() => {
     hook.result.current.sectionSelection.toggle(a.id, "section2", ["section1", "section2"]);
     hook.result.current.sectionSelection.toggle(b.id, "section2", ["section1", "section2"]);
@@ -181,7 +191,7 @@ it("同项目切根、切模式和跨项目立即清选择，旧预览回读不�
 });
 
 it("跨搜索合计最多200个，超限单选和全选明确拒绝且保留原集合，批量取消不影响离屏项", () => {
-  const files = Array.from({ length: 201 }, (_, index) => file(String(index)));
+  const files = Array.from({ length: 201 }, (_, index) => chapterFile(String(index)));
   const hook = renderHook(() => useNovelSourceFileSelection("p1", "r1", "chapter_files", clearSections, onError));
   act(() => hook.result.current.toggleAllFiles(files.slice(0, 199)));
   act(() => hook.result.current.toggleFile(files[199]));
@@ -355,4 +365,51 @@ it("跨项目后旧目录请求晚到不能带回旧项目的来源根与选择"
   expect(hook.result.current.activeRootId).toBe(otherRoot.id);
   expect(hook.result.current.roots).toEqual([otherRoot]);
   expect(hook.result.current.selectedFileIds).toEqual(new Set([otherFile.id]));
+});
+
+it("工作空间目录未登记时自动登记并默认选中，不覆盖其他来源目录", async () => {
+  const otherRoot = { ...root, id: "r0", folderPath: "D:\\资料库" };
+  const workspaceRoot = { ...root, id: "ws", folderPath: "\\\\?\\D:\\书稿\\群生纪", sourceKind: "project_root" };
+  api.novelSourceRootList
+    .mockResolvedValueOnce({ items: [otherRoot], total: 1 })
+    .mockResolvedValue({ items: [otherRoot, workspaceRoot], total: 2 });
+  api.novelSourceRootSave.mockResolvedValue(workspaceRoot);
+  rows = [file("书稿", { rootId: "ws", projectId: "p1" })];
+  const hook = renderHook(() => useNovelSources({
+    open: true, projectId: "p1", archived: false, onNotice: notice,
+    workspaceRootPath: "D:\\书稿\\群生纪", workspaceRootExists: true,
+  }));
+  await waitFor(() => expect(api.novelSourceRootSave).toHaveBeenCalledExactlyOnceWith("p1", { folderPath: "D:\\书稿\\群生纪" }));
+  await waitFor(() => expect(hook.result.current.activeRootId).toBe("ws"));
+  await waitFor(() => expect(hook.result.current.files.map((row) => row.id)).toEqual(["书稿"]));
+  expect(api.novelSourceRootSave).toHaveBeenCalledTimes(1);
+  expect(hook.result.current.roots.map((row) => row.id)).toEqual(["r0", "ws"]);
+});
+
+it("工作空间目录已登记时仍默认选中并标注为工作空间目录", async () => {
+  const workspaceRoot = { ...root, id: "ws", folderPath: "\\\\?\\D:\\书稿\\群生纪", sourceKind: "project_root" };
+  const otherRoot = { ...root, id: "r0", folderPath: "D:\\资料库" };
+  api.novelSourceRootList.mockResolvedValue({ items: [otherRoot, workspaceRoot], total: 2 });
+  render(<NovelSourcesDialog open projectId="p1" volumes={[]} archived={false} onClose={vi.fn()} onNotice={notice}
+    workspaceRootPath="d:/书稿/群生纪/" workspaceRootExists />);
+  const picker = await screen.findByRole("combobox", { name: "选择来源目录" });
+  await waitFor(() => expect(picker.textContent).toContain("工作空间目录"));
+  expect(picker.textContent).toContain("群生纪");
+  expect(screen.queryByRole("button", { name: "解除来源目录" })).toBeNull();
+  expect(api.novelSourceRootSave).not.toHaveBeenCalled();
+});
+
+it("归档或工作空间目录缺失时不自动登记来源", async () => {
+  api.novelSourceRootList.mockResolvedValue({ items: [], total: 0 });
+  const props = {
+    open: true, projectId: "p1", archived: false, onNotice: notice,
+    workspaceRootPath: "D:\\书稿\\群生纪", workspaceRootExists: false,
+  };
+  const hook = renderHook((options) => useNovelSources(options), { initialProps: props });
+  await waitFor(() => expect(api.novelSourceRootList).toHaveBeenCalled());
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  expect(api.novelSourceRootSave).not.toHaveBeenCalled();
+  hook.rerender({ ...props, workspaceRootExists: true, archived: true });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  expect(api.novelSourceRootSave).not.toHaveBeenCalled();
 });

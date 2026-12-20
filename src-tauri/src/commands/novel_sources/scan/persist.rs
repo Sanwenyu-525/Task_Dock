@@ -8,7 +8,8 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
 use super::super::guarded_read::{read_opened, GuardedFile};
-use super::{Counters, ExistingFile, RootConfig, ScanCancellation, WalkedFile};
+use super::super::classify::MaterialCandidate;
+use super::{Counters, ExistingFile, PendingRow, RootConfig, ScanCancellation};
 pub(super) fn load_root(db: &Db, project_id: &str, root_id: &str) -> AppResult<RootConfig> {
     db.with_read(|conn| {
         let row = conn
@@ -49,7 +50,8 @@ pub(super) fn load_root(db: &Db, project_id: &str, root_id: &str) -> AppResult<R
 pub(super) fn load_existing(db: &Db, root_id: &str) -> AppResult<HashMap<String, ExistingFile>> {
     db.with_read(|conn| {
         let mut stmt = conn.prepare(
-            "SELECT id, relative_path, size_bytes, modified_ms, content_hash, parse_status, file_identity
+            "SELECT id, relative_path, size_bytes, modified_ms, content_hash, parse_status,
+                    file_identity, candidate_kind, candidate_reason
              FROM novel_source_files WHERE root_id = ?1",
         )?;
         let rows = stmt.query_map(params![root_id], |row| {
@@ -61,6 +63,8 @@ pub(super) fn load_existing(db: &Db, root_id: &str) -> AppResult<HashMap<String,
                 content_hash: row.get(4)?,
                 parse_status: row.get(5)?,
                 file_identity: row.get(6)?,
+                candidate_kind: row.get(7)?,
+                candidate_reason: row.get(8)?,
             })
         })?;
         let mut out = HashMap::new();
@@ -77,20 +81,23 @@ pub(super) fn flush_rows(
     project_id: &str,
     root_id: &str,
     scan_id: &str,
-    rows: &mut Vec<(
-        WalkedFile,
-        Option<ExistingFile>,
-        String,
-        Option<String>,
-        Option<String>,
-    )>,
+    rows: &mut Vec<PendingRow>,
     counters: &Counters,
     cancellation: &ScanCancellation<'_>,
 ) -> AppResult<()> {
     let now = now_iso();
     db.with_transaction(|conn| {
         cancellation.check_in_conn(conn)?;
-        for (file, previous, parse_status, content_hash, error) in rows.drain(..) {
+        for row in rows.drain(..) {
+            let PendingRow {
+                file,
+                previous,
+                parse_status,
+                content_hash,
+                error_code: error,
+                candidate_kind,
+                candidate_reason,
+            } = row;
             let signature = format!(
                 "{}:{}",
                 file.size_bytes,
@@ -106,7 +113,7 @@ pub(super) fn flush_rows(
                              quick_signature = ?9, parse_status = ?10, last_scan_id = ?11,
                              last_seen_at = ?12, updated_at = ?12, error_code = ?13,
                              section_count = CASE WHEN ?14 THEN 0 ELSE section_count END,
-                             file_identity = ?15
+                             file_identity = ?15, candidate_kind = ?16, candidate_reason = ?17
                          WHERE id = ?1",
                         params![
                             previous.id,
@@ -123,7 +130,9 @@ pub(super) fn flush_rows(
                             now,
                             error,
                             if changed_hash { 1 } else { 0 },
-                            file.file_identity
+                            file.file_identity,
+                            candidate_kind,
+                            candidate_reason
                         ],
                     )?;
                     if changed_hash {
@@ -140,9 +149,10 @@ pub(super) fn flush_rows(
                          (id, project_id, root_id, relative_path, absolute_path, file_name, ext,
                           size_bytes, modified_ms, content_hash, quick_signature, parse_status,
                           section_count, imported_chapter_count, last_scan_id, last_seen_at,
-                          first_seen_at, updated_at, error_code, file_identity)
+                          first_seen_at, updated_at, error_code, file_identity,
+                          candidate_kind, candidate_reason)
                          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,
-                                 0, 0, ?13, ?14, ?14, ?14, ?15, ?16)",
+                                 0, 0, ?13, ?14, ?14, ?14, ?15, ?16, ?17, ?18)",
                         params![
                             id,
                             project_id,
@@ -159,7 +169,9 @@ pub(super) fn flush_rows(
                             scan_id,
                             now,
                             error,
-                            file.file_identity
+                            file.file_identity,
+                            candidate_kind,
+                            candidate_reason
                         ],
                     )?;
                 }
@@ -192,7 +204,7 @@ pub(super) fn read_and_hash(
     opened: GuardedFile,
     cancel: &AtomicBool,
     bytes_read: &mut i64,
-) -> AppResult<(String, String)> {
+) -> AppResult<(String, String, MaterialCandidate)> {
     if cancel.load(Ordering::Relaxed) {
         return Err(AppError::Validation("scan_cancelled".into()));
     }
@@ -201,7 +213,8 @@ pub(super) fn read_and_hash(
         .size
         .min(super::super::types::MAX_SOURCE_FILE_BYTES + 1) as i64;
     let content = read_opened(opened, None)?;
-    Ok((content.hash, content.encoding))
+    let candidate = super::super::classify::classify_text(&content.text);
+    Ok((content.hash, content.encoding, candidate))
 }
 
 pub(super) fn rebind_moved_provenance(
