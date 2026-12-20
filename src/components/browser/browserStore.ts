@@ -10,6 +10,7 @@ import { create } from "zustand";
 import {
   browserActivateTab,
   browserBack,
+  browserCancelDownload,
   browserClearDownloads,
   browserCloseTab,
   browserFindClear,
@@ -195,6 +196,8 @@ interface BrowserStoreState {
   setDownloads: (records: BrowserDownloadRecord[]) => void;
   refreshDownloads: () => Promise<void>;
   clearDownloads: () => Promise<void>;
+  /** 取消进行中的下载（v18）：成功等 downloads-changed 事件刷新，失败写 notice。 */
+  cancelDownload: (id: number) => Promise<void>;
   openDownload: (path: string) => Promise<void>;
   revealDownload: (path: string) => Promise<void>;
   setHistory: (entries: BrowserHistoryEntry[]) => void;
@@ -396,6 +399,14 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     try {
       const records = await browserClearDownloads();
       set({ downloads: records });
+    } catch (error) {
+      set({ notice: browserErrorMessage(error) });
+    }
+  },
+
+  cancelDownload: async (id) => {
+    try {
+      await browserCancelDownload(id);
     } catch (error) {
       set({ notice: browserErrorMessage(error) });
     }

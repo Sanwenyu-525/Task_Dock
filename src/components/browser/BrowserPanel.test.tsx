@@ -56,6 +56,7 @@ vi.mock("../../lib/browser", () => ({
   browserOpenDownload: vi.fn(async () => undefined),
   browserRevealDownload: vi.fn(async () => undefined),
   browserClearDownloads: vi.fn(async () => []),
+  browserCancelDownload: vi.fn(async () => undefined),
   browserHistoryList: vi.fn(async () => []),
   browserHistoryClear: vi.fn(async () => []),
   browserSessionLoad: vi.fn(async () => ({
@@ -843,5 +844,130 @@ describe("BrowserPanel", () => {
     await waitFor(() => expect(screen.queryByLabelText("在页面中查找")).toBeNull());
     expect(bridge.browserStop).not.toHaveBeenCalled();
     await waitFor(() => expect(bridge.browserFocus).toHaveBeenCalledWith(tabId));
+  });
+
+  it("下载进行中显示进度条与取消按钮，事件更新进度，点击取消调用取消命令", async () => {
+    const active = {
+      id: 7,
+      url: "https://example.com/big.bin",
+      fileName: "big.bin",
+      path: "C:/Users/test/Downloads/big.bin",
+      state: "requested" as const,
+      startedAt: 1,
+      finishedAt: null,
+      receivedBytes: 512 * 1024,
+      totalBytes: 2 * 1024 * 1024,
+    };
+    vi.mocked(bridge.browserListDownloads).mockResolvedValue([active]);
+    renderPanel();
+    await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+    fireEvent.click(screen.getByRole("button", { name: "下载" }));
+    expect(await screen.findByText("big.bin")).toBeTruthy();
+    expect(screen.getByText("下载中")).toBeTruthy();
+
+    const bar = screen.getByRole("progressbar", { name: "下载进度" });
+    expect(bar.getAttribute("aria-valuemin")).toBe("0");
+    expect(bar.getAttribute("aria-valuemax")).toBe(String(2 * 1024 * 1024));
+    expect(bar.getAttribute("aria-valuenow")).toBe(String(512 * 1024));
+    expect(screen.getByText("25% · 512.0 KB / 2.0 MB")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "打开文件" })).toBeNull();
+
+    // 进度事件更新：百分比与 aria-valuenow 同步刷新
+    act(() => {
+      captured.handlers!.onDownloadsChanged([{ ...active, receivedBytes: 1024 * 1024 }]);
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe(
+        String(1024 * 1024),
+      ),
+    );
+    expect(screen.getByText("50% · 1.0 MB / 2.0 MB")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "取消下载" }));
+    await waitFor(() => expect(bridge.browserCancelDownload).toHaveBeenCalledWith(7));
+  });
+
+  it("下载总量未知时显示不确定进度条与已下载字节", async () => {
+    vi.mocked(bridge.browserListDownloads).mockResolvedValue([
+      {
+        id: 8,
+        url: "https://example.com/chunked.bin",
+        fileName: "chunked.bin",
+        path: "C:/Users/test/Downloads/chunked.bin",
+        state: "requested",
+        startedAt: 1,
+        finishedAt: null,
+        receivedBytes: 300 * 1024,
+        totalBytes: 0,
+      },
+    ]);
+    renderPanel();
+    await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+    fireEvent.click(screen.getByRole("button", { name: "下载" }));
+    expect(await screen.findByText("chunked.bin")).toBeTruthy();
+
+    const bar = screen.getByRole("progressbar", { name: "下载进度" });
+    expect(bar.className).toContain("is-indeterminate");
+    expect(bar.getAttribute("aria-valuenow")).toBeNull();
+    expect(bar.getAttribute("aria-valuemax")).toBeNull();
+    expect(screen.getByText("已下载 300.0 KB")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "取消下载" })).toBeTruthy();
+  });
+
+  it("已取消与失败记录显示对应状态与原因，不显示进度条与取消按钮；已完成仍可打开/定位", async () => {
+    vi.mocked(bridge.browserListDownloads).mockResolvedValue([
+      {
+        id: 11,
+        url: "https://example.com/canceled.bin",
+        fileName: "canceled.bin",
+        path: "C:/Users/test/Downloads/canceled.bin",
+        state: "canceled",
+        startedAt: 1,
+        finishedAt: 3,
+        receivedBytes: 64,
+        totalBytes: 128,
+        interruptReason: "userCanceled",
+      },
+      {
+        id: 12,
+        url: "https://example.com/failed.bin",
+        fileName: "failed.bin",
+        path: "C:/Users/test/Downloads/failed.bin",
+        state: "failed",
+        startedAt: 2,
+        finishedAt: 4,
+        receivedBytes: 0,
+        totalBytes: 128,
+        interruptReason: "network",
+      },
+      {
+        id: 13,
+        url: "https://example.com/done.bin",
+        fileName: "done.bin",
+        path: "C:/Users/test/Downloads/done.bin",
+        state: "finished",
+        startedAt: 3,
+        finishedAt: 5,
+        receivedBytes: 100,
+        totalBytes: 100,
+        interruptReason: null,
+      },
+    ]);
+    renderPanel();
+    await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+    fireEvent.click(screen.getByRole("button", { name: "下载" }));
+    expect(await screen.findByText("canceled.bin")).toBeTruthy();
+    expect(screen.getByText("已取消")).toBeTruthy();
+    expect(screen.getByText("网络错误")).toBeTruthy();
+    expect(screen.getByText("已完成")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByRole("button", { name: "取消下载" })).toBeNull();
+
+    const canceledItem = screen.getByText("canceled.bin").closest("li")!;
+    expect(within(canceledItem).queryByRole("button")).toBeNull();
+    const failedItem = screen.getByText("failed.bin").closest("li")!;
+    expect(within(failedItem).queryByRole("button")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "打开文件" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "在文件夹中显示" })).toHaveLength(1);
   });
 });

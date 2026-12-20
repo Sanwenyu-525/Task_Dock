@@ -24,6 +24,7 @@ vi.mock("../../lib/browser", () => ({
   browserOpenDownload: vi.fn(),
   browserRevealDownload: vi.fn(),
   browserClearDownloads: vi.fn(),
+  browserCancelDownload: vi.fn(),
   browserHistoryList: vi.fn(),
   browserHistoryClear: vi.fn(),
   browserSessionLoad: vi.fn(),
@@ -326,6 +327,17 @@ describe("browserStore", () => {
     vi.mocked(bridge.browserClearDownloads).mockResolvedValue([]);
     await useBrowserStore.getState().clearDownloads();
     expect(useBrowserStore.getState().downloads).toEqual([]);
+  });
+
+  it("取消下载：调用桥接；失败写入 notice", async () => {
+    vi.mocked(bridge.browserCancelDownload).mockResolvedValue(undefined);
+    await useBrowserStore.getState().cancelDownload(7);
+    expect(bridge.browserCancelDownload).toHaveBeenCalledWith(7);
+    expect(useBrowserStore.getState().notice).toBeNull();
+
+    vi.mocked(bridge.browserCancelDownload).mockRejectedValueOnce(new Error("下载已结束，无法取消"));
+    await useBrowserStore.getState().cancelDownload(7);
+    expect(useBrowserStore.getState().notice).toBe("下载已结束，无法取消");
   });
 
   it("浏览历史：初始化加载、刷新、事件覆盖与清空；清空失败写入 notice", async () => {

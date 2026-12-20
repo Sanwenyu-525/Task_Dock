@@ -175,7 +175,11 @@ pub async fn browser_set_zoom(
 }
 
 #[tauri::command]
-pub fn browser_list_downloads(state: State<'_, Arc<BrowserState>>) -> Vec<downloads::DownloadRecord> {
+pub fn browser_list_downloads(
+    app: AppHandle,
+    state: State<'_, Arc<BrowserState>>,
+) -> Vec<downloads::DownloadRecord> {
+    manager::ensure_downloads_loaded_for_app(&app, state.inner());
     state.downloads()
 }
 
@@ -187,7 +191,7 @@ fn require_finished_download(
         .find_download(path)
         .ok_or_else(|| AppError::NotFound("下载记录不存在".into()))?;
     if record.state != downloads::DownloadState::Finished {
-        return Err(AppError::Validation("下载尚未完成或已失败".into()));
+        return Err(AppError::Validation("下载尚未完成、已失败或已取消".into()));
     }
     Ok(record)
 }
@@ -199,6 +203,7 @@ pub fn browser_open_download(
     path: String,
 ) -> AppResult<()> {
     use tauri_plugin_opener::OpenerExt;
+    manager::ensure_downloads_loaded_for_app(&app, state.inner());
     let record = require_finished_download(state.inner().as_ref(), &path)?;
     let target = PathBuf::from(&record.path);
     if !target.is_file() {
@@ -211,9 +216,11 @@ pub fn browser_open_download(
 
 #[tauri::command]
 pub fn browser_reveal_download(
+    app: AppHandle,
     state: State<'_, Arc<BrowserState>>,
     path: String,
 ) -> AppResult<()> {
+    manager::ensure_downloads_loaded_for_app(&app, state.inner());
     let record = require_finished_download(state.inner().as_ref(), &path)?;
     let target = PathBuf::from(&record.path);
     if !target.exists() {
@@ -237,9 +244,25 @@ pub fn browser_reveal_download(
 
 #[tauri::command]
 pub fn browser_clear_downloads(
+    app: AppHandle,
     state: State<'_, Arc<BrowserState>>,
 ) -> Vec<downloads::DownloadRecord> {
-    state.clear_downloads()
+    manager::ensure_downloads_loaded_for_app(&app, state.inner());
+    let remaining = state.clear_downloads();
+    manager::persist_downloads_for_app(&app, state.inner());
+    remaining
+}
+
+/// 取消进行中的下载：请求 WebView2 `DownloadOperation::Cancel()`，终态经
+/// `browser://downloads-changed` 事件刷新；已结束或不存在的记录返回错误。
+#[tauri::command]
+pub fn browser_cancel_download(
+    app: AppHandle,
+    state: State<'_, Arc<BrowserState>>,
+    id: u64,
+) -> AppResult<()> {
+    manager::ensure_downloads_loaded_for_app(&app, state.inner());
+    state.cancel_download_op(&app, id)
 }
 
 #[tauri::command]

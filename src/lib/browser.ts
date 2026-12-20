@@ -78,7 +78,7 @@ export interface BrowserNewTabRequestedPayload {
   sourceTabId: string;
 }
 
-export type BrowserDownloadState = "requested" | "finished" | "failed";
+export type BrowserDownloadState = "requested" | "finished" | "failed" | "canceled";
 
 export interface BrowserDownloadRecord {
   id: number;
@@ -88,6 +88,12 @@ export interface BrowserDownloadRecord {
   state: BrowserDownloadState;
   startedAt: number;
   finishedAt: number | null;
+  /** 已接收字节数（v18；旧负载/旧 mock 缺失时按 0 处理）。 */
+  receivedBytes?: number;
+  /** 预期总字节数（v18；0 表示总量未知）。 */
+  totalBytes?: number;
+  /** 失败原因类别（v18）：network/file/server/policy/appRestarted/other；userCanceled 走 canceled 状态。 */
+  interruptReason?: string | null;
 }
 
 export interface BrowserSessionTab {
@@ -189,6 +195,10 @@ export const browserRevealDownload = (path: string) =>
 
 export const browserClearDownloads = () =>
   invoke<BrowserDownloadRecord[]>("browser_clear_downloads");
+
+/** 取消进行中的下载（v18）：请求 WebView2 取消，终态经 downloads-changed 事件刷新。 */
+export const browserCancelDownload = (id: number) =>
+  invoke<void>("browser_cancel_download", { id });
 
 export const browserHistoryList = () => invoke<BrowserHistoryEntry[]>("browser_history_list");
 

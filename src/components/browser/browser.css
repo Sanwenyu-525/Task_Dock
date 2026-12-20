@@ -1341,3 +1341,70 @@
     min-width: 96px;
   }
 }
+
+/* ── 下载进度与取消（v18） ───────────────────────────────── */
+.browser-download-progress-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.browser-download-progress {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--space-1-5);
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-surface-secondary);
+}
+
+.browser-download-progress-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  transition: width 0.15s ease-out;
+}
+
+.browser-download-progress.is-indeterminate .browser-download-progress-fill {
+  width: 35%;
+  animation: browser-download-indeterminate 1.2s ease-in-out infinite;
+}
+
+@keyframes browser-download-indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+.browser-download-progress-text {
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.browser-download-reason {
+  color: var(--color-error);
+  font-size: var(--font-size-micro);
+}
+
+.browser-download-state.is-canceled {
+  color: var(--color-text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .browser-download-progress-fill {
+    transition: none;
+  }
+
+  .browser-download-progress.is-indeterminate .browser-download-progress-fill {
+    width: 100%;
+    animation: none;
+    opacity: 0.45;
+  }
+}

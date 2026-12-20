@@ -1817,6 +1817,7 @@ pub fn run() {
             embedded_browser::browser_open_download,
             embedded_browser::browser_reveal_download,
             embedded_browser::browser_clear_downloads,
+            embedded_browser::browser_cancel_download,
             embedded_browser::browser_history_list,
             embedded_browser::browser_history_clear,
             embedded_browser::browser_session_load,

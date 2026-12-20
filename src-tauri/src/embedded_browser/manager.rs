@@ -6,7 +6,9 @@
 //! - 原生前进/后退/停止走 `with_webview` + `webview2-com`（Windows）；
 //! - 非活动标签隐藏后经 WebView2 `TrySuspend` 挂起（释放渲染进程内存），重新显示前 `Resume`；
 //!   挂起前有 1.2s 去抖窗口，窗口期内切回/重新显示会放弃挂起，避免快速切换标签的冻结-换页抖动；
-//! - 下载由 `on_download` 接管，记录保存在 [`BrowserState`] 内存环形列表中；
+//! - 下载由 WebView2 `DownloadStarting` 接管落盘（系统「下载」目录 + 去重）：进度经
+//!   `BytesReceivedChanged` 按 ≥200ms 节流推送，支持取消（`DownloadOperation::Cancel()`），
+//!   记录经设置键 `browser_downloads` 持久化；
 //! - `window.open` 按 [`crate::embedded_browser::popups`] 分流：普通页面转应用内标签，
 //!   OAuth/SSO 登录弹窗交回 WebView2 开真实弹窗（保留 `window.opener`）。
 
@@ -24,7 +26,10 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
 use super::downloads::{
-    begin_record, finish_record, now_millis, unique_download_path, DownloadRecord, DownloadState,
+    begin_record, classify_interrupt_reason, downloads_from_value, downloads_to_value,
+    finish_record_by_id, normalize_on_load, now_millis, remove_terminal_records,
+    reuse_requested_record, unique_download_path, update_progress, BrowserDownloads, DownloadRecord, DownloadState,
+    DOWNLOADS_SETTING_KEY, DOWNLOADS_VERSION, PROGRESS_EMIT_INTERVAL_MS,
 };
 use super::url::{
     fallback_file_name_from_url, is_allowed_navigation, urls_match, validate_http_url,
@@ -226,11 +231,46 @@ struct TabMeta {
     suspend_token: u64,
 }
 
+#[cfg(windows)]
+/// WebView2 下载操作句柄的线程安全包装（仅用于临时存入 `BrowserState` 供取消命令取回）。
+///
+/// `windows-core` 生成的 COM 接口因含 `NonNull<c_void>` 不自动实现 `Send/Sync`，而
+/// `BrowserState` 需作为 Tauri 托管状态满足 `Send + Sync`。WebView2 线程模型要求所有调用
+/// 回到创建 WebView2 的 UI 线程，因此这里的句柄**不允许在命令线程解引用**：`cancel_download_op`
+/// 只把它 move 进目标标签 `with_webview` 的 UI 线程闭包再调用 `Cancel()`；`Sync` 仅用于
+/// `Mutex` 内共享读取/克隆入口，不跨线程并发调用 COM。
+#[cfg(windows)]
+#[derive(Clone)]
+struct DownloadOperationHandle(
+    webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2DownloadOperation,
+);
+#[cfg(windows)]
+unsafe impl Send for DownloadOperationHandle {}
+#[cfg(windows)]
+unsafe impl Sync for DownloadOperationHandle {}
+
+#[cfg(windows)]
+impl DownloadOperationHandle {
+    /// 只能在 WebView2 UI 线程闭包内调用（见类型注释）。
+    fn cancel(&self) -> windows_core::Result<()> {
+        unsafe { self.0.Cancel() }
+    }
+}
+
 #[derive(Default)]
 struct BrowserInner {
     tabs: HashMap<String, TabMeta>,
     downloads: Vec<DownloadRecord>,
     next_download_id: u64,
+    /// 是否已从 `Db` 懒加载过持久化下载记录（`browser_downloads`）。
+    downloads_loaded: bool,
+    /// 进行中下载：id →（所属标签 id，WebView2 操作句柄列表，仅 Windows 存在）。
+    /// 自动重试会复用同一记录 id 并产生多次 DownloadStarting；旧操作句柄保留到该记录落终态/清除，
+    /// 避免中途释放被 WebView2 自动续传链引用的操作对象导致后续终态事件不再送达。
+    #[cfg(windows)]
+    download_ops: HashMap<u64, Vec<(String, DownloadOperationHandle)>>,
+    /// 每个下载上次推送进度事件的时间（毫秒），用于节流。
+    last_download_emit: HashMap<u64, u64>,
     /// 当前已显示的活动标签；延迟挂起到点时据此放弃给已切回/已显示的标签挂起。
     visible_tab: Option<String>,
     next_suspend_token: u64,
@@ -400,12 +440,16 @@ impl BrowserState {
         self.lock().downloads.clone()
     }
 
-    /// 清除已结束的记录（保留仍在进行中的下载，保证完成事件能对上）。
+    /// 清除已结束的记录（保留仍在进行中的下载，保证完成事件能对上），并清理节流计时。
     pub fn clear_downloads(&self) -> Vec<DownloadRecord> {
         let mut inner = self.lock();
-        inner
-            .downloads
-            .retain(|record| record.state == DownloadState::Requested);
+        let inner = &mut *inner;
+        remove_terminal_records(&mut inner.downloads);
+        let remaining: std::collections::HashSet<u64> =
+            inner.downloads.iter().map(|record| record.id).collect();
+        inner.last_download_emit.retain(|id, _| remaining.contains(id));
+        #[cfg(windows)]
+        inner.download_ops.retain(|id, _| remaining.contains(id));
         inner.downloads.clone()
     }
 
@@ -418,23 +462,188 @@ impl BrowserState {
             .cloned()
     }
 
-    fn begin_download(&self, url: &str, path: &Path) {
-        let mut inner = self.lock();
-        let inner = &mut *inner;
-        begin_record(&mut inner.downloads, &mut inner.next_download_id, url, path, now_millis());
+    /// 首次需要下载记录时从 `Db` 懒加载 `browser_downloads`：把上次退出时仍未结束的记录
+    /// 归一化为 failed + `appRestarted`，续上 `next_download_id`，必要时回写归一化结果。
+    pub fn ensure_downloads_loaded(&self, db: &Db) {
+        if self.lock().downloads_loaded {
+            return;
+        }
+        let raw = db.get_setting(DOWNLOADS_SETTING_KEY).ok().flatten();
+        let mut records = downloads_from_value(raw).records;
+        let had_active = records
+            .iter()
+            .any(|record| record.state == DownloadState::Requested);
+        let base = normalize_on_load(&mut records, now_millis());
+        let normalized = if had_active { Some(records.clone()) } else { None };
+        {
+            let mut inner = self.lock();
+            if inner.downloads_loaded {
+                return;
+            }
+            inner.downloads = records;
+            inner.next_download_id = inner.next_download_id.max(base);
+            inner.downloads_loaded = true;
+        }
+        if let Some(records) = normalized {
+            write_downloads_setting(db, &records);
+        }
     }
 
-    fn finish_download(&self, url: &str, path: Option<&Path>, success: bool) {
+    /// 持久化当前下载记录到 `Db`（失败静默，不阻断下载流程）。
+    pub fn persist_downloads(&self, db: &Db) {
+        write_downloads_setting(db, &self.downloads());
+    }
+
+    fn begin_download(&self, url: &str, path: &Path, total_bytes: u64) -> (DownloadRecord, bool) {
         let mut inner = self.lock();
         let inner = &mut *inner;
-        finish_record(
+        let path_str = path.to_string_lossy();
+        if let Some(record) =
+            reuse_requested_record(&mut inner.downloads, url, &path_str, total_bytes)
+        {
+            let id = record.id;
+            inner.last_download_emit.remove(&id);
+            return (record, true);
+        }
+        let record = begin_record(
             &mut inner.downloads,
             &mut inner.next_download_id,
             url,
             path,
-            success,
+            total_bytes,
             now_millis(),
         );
+        (record, false)
+    }
+
+    fn update_download_progress(&self, id: u64, received: u64, total: u64) {
+        let mut inner = self.lock();
+        let inner = &mut *inner;
+        update_progress(&mut inner.downloads, id, received, total);
+    }
+
+    /// 进度事件节流：同一 id 两次推送至少间隔 `PROGRESS_EMIT_INTERVAL_MS`。
+    fn should_emit_progress(&self, id: u64, now_ms: u64) -> bool {
+        let mut inner = self.lock();
+        if let Some(last) = inner.last_download_emit.get(&id).copied() {
+            if now_ms.saturating_sub(last) < PROGRESS_EMIT_INTERVAL_MS {
+                return false;
+            }
+        }
+        inner.last_download_emit.insert(id, now_ms);
+        true
+    }
+
+    #[cfg(windows)]
+    fn register_download_op(
+        &self,
+        id: u64,
+        tab_id: String,
+        operation: webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2DownloadOperation,
+    ) {
+        self.lock()
+            .download_ops
+            .entry(id)
+            .or_default()
+            .push((tab_id, DownloadOperationHandle(operation)));
+    }
+
+    fn finish_download_by_id(
+        &self,
+        id: u64,
+        success: bool,
+        interrupt_reason: Option<&str>,
+        final_path: Option<&Path>,
+    ) -> Option<DownloadRecord> {
+        let mut inner = self.lock();
+        let inner = &mut *inner;
+        let record = finish_record_by_id(
+            &mut inner.downloads,
+            id,
+            success,
+            interrupt_reason,
+            final_path,
+            now_millis(),
+        );
+        inner.last_download_emit.remove(&id);
+        #[cfg(windows)]
+        inner.download_ops.remove(&id);
+        record
+    }
+
+    /// 请求取消进行中的下载：仅对仍为 `requested` 且有操作句柄的记录，把句柄 move 进所属标签的
+    /// WebView2 UI 线程闭包调用 `DownloadOperation::Cancel()`（WebView2 线程模型要求，不在命令
+    /// 线程直接调用 COM）；已结束/不存在/标签已关闭/超时返回校验或未找到错误。终态由
+    /// `StateChanged` 回调统一落定。
+    pub fn cancel_download_op(&self, app: &AppHandle, id: u64) -> AppResult<()> {
+        #[cfg(windows)]
+        {
+            let (tab_id, handle) = {
+                let inner = self.lock();
+                let Some(record) = inner.downloads.iter().rev().find(|r| r.id == id) else {
+                    return Err(AppError::NotFound("下载记录不存在".into()));
+                };
+                if record.state != DownloadState::Requested {
+                    return Err(AppError::Validation("下载已结束，无法取消".into()));
+                }
+                let Some(entry) = inner
+                    .download_ops
+                    .get(&id)
+                    .and_then(|handles| handles.last())
+                    .cloned()
+                else {
+                    return Err(AppError::Validation("下载操作已结束，无法取消".into()));
+                };
+                entry
+            };
+            let webview = require_webview(app, &tab_id)
+                .map_err(|_| AppError::Validation("下载所在标签已关闭，无法取消".into()))?;
+            let (tx, rx) = std::sync::mpsc::channel();
+            webview
+                .with_webview(move |_platform| {
+                    // 通过包装类型的方法调用，确保闭包捕获整个 Send 包装而不是内部 COM 字段。
+                    let result = handle.cancel();
+                    let _ = tx.send(result);
+                })
+                .map_err(|_| AppError::Validation("无法调度到界面线程取消下载".into()))?;
+            match rx.recv_timeout(std::time::Duration::from_millis(1500)) {
+                Ok(Ok(())) => Ok(()),
+                Ok(Err(e)) => Err(AppError::Validation(format!("取消下载失败: {e}"))),
+                Err(_) => Err(AppError::Validation("取消下载超时".into())),
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (app, id);
+            Err(AppError::Validation("当前平台不支持取消下载".into()))
+        }
+    }
+}
+
+/// 把一组下载记录写成设置键 `browser_downloads`（失败静默）。
+fn write_downloads_setting(db: &Db, records: &[DownloadRecord]) {
+    let payload = BrowserDownloads {
+        version: DOWNLOADS_VERSION,
+        records: records.to_vec(),
+    };
+    let _ = db.set_setting(DOWNLOADS_SETTING_KEY, downloads_to_value(&payload));
+}
+
+fn app_db(app: &AppHandle) -> Option<Arc<Db>> {
+    app.try_state::<Arc<Db>>().map(|state| state.inner().clone())
+}
+
+/// 命令入口：首次访问下载记录时懒加载持久化数据（无 `Db` 时保持内存态）。
+pub fn ensure_downloads_loaded_for_app(app: &AppHandle, state: &BrowserState) {
+    if let Some(db) = app_db(app) {
+        state.ensure_downloads_loaded(&db);
+    }
+}
+
+/// 命令入口：把当前下载记录落盘（无 `Db` 时忽略）。
+pub fn persist_downloads_for_app(app: &AppHandle, state: &BrowserState) {
+    if let Some(db) = app_db(app) {
+        state.persist_downloads(&db);
     }
 }
 
@@ -735,7 +944,8 @@ fn key_is_down(virtual_key: i32) -> bool {
 /// - `NavigationStarting`：拦截 `taskdock-newtab://open/?url=`（初始化脚本把 `target=_blank` /
 ///   `window.open` / Ctrl+点击转成该协议导航），改发 `browser://new-tab-requested` 在应用内新建标签；
 /// - `AcceleratorKeyPressed`：子 WebView 持焦点时截获浏览器保留快捷键，转发 `browser://shortcut-requested`；
-/// - `DownloadStarting` / 下载状态变化：接管落盘路径（系统「下载」目录 + 去重），维护下载记录并通知前端。
+/// - `DownloadStarting` / `BytesReceivedChanged` / `StateChanged`：接管落盘路径、进度节流推送、
+///   取消与终态落定、持久化下载记录并通知前端。
 ///
 /// 说明：不依赖 wry 的 `on_download` 回调（子 WebView 上实测未触发）；新窗口请求走
 /// [`WebviewBuilder::on_new_window`]（由分流规则决定应用内标签还是 WebView2 真实弹窗），
@@ -749,13 +959,15 @@ fn attach_webview_hooks(
     tab_id: String,
 ) {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2_15, ICoreWebView2_4, COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED,
-        COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS, COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
-        COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
+        ICoreWebView2_15, ICoreWebView2_4, COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON,
+        COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED, COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS,
+        COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
+        COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
     };
     use webview2_com::{
-        take_pwstr, AcceleratorKeyPressedEventHandler, DownloadStartingEventHandler,
-        FaviconChangedEventHandler, NavigationStartingEventHandler, StateChangedEventHandler,
+        take_pwstr, AcceleratorKeyPressedEventHandler, BytesReceivedChangedEventHandler,
+        DownloadStartingEventHandler, FaviconChangedEventHandler, NavigationStartingEventHandler,
+        StateChangedEventHandler,
     };
     use windows_core::{Interface, HSTRING, PWSTR};
 
@@ -876,9 +1088,10 @@ fn attach_webview_hooks(
             return;
         };
 
-        // 下载：改写到系统「下载」目录（重名去重），记录状态并通知前端。
+        // 下载：改写到系统「下载」目录（重名去重），推送进度/终态/取消并持久化记录。
         let app_download = app.clone();
         let state_download = state.clone();
+        let tab_download = tab_id.clone();
         let download_handler = DownloadStartingEventHandler::create(Box::new(
             move |_sender, args| {
                 let Some(args) = args else {
@@ -926,13 +1139,59 @@ fn attach_webview_hooks(
                 let _ = unsafe { args.SetResultFilePath(&path_hstring) };
                 let _ = unsafe { args.SetHandled(true) };
 
-                state_download.begin_download(&url, &path);
+                // 首次使用时懒加载持久化记录（重启后的旧记录与 id 续号），再登记本次下载。
+                if let Some(db) = app_db(&app_download) {
+                    state_download.ensure_downloads_loaded(&db);
+                }
+                let mut total_expected: i64 = 0;
+                let _ = unsafe { operation.TotalBytesToReceive(&mut total_expected) };
+                let (record, _reused) = state_download.begin_download(
+                    &url,
+                    &path,
+                    total_expected.max(0) as u64,
+                );
+                let download_id = record.id;
+                state_download.register_download_op(
+                    download_id,
+                    tab_download.clone(),
+                    operation.clone(),
+                );
                 emit_downloads(&app_download, &state_download);
+                persist_downloads_for_app(&app_download, &state_download);
 
-                // 下载完成/失败：更新记录并通知前端。
+                // 进度：按 id 更新内存记录；≥200ms 节流推送事件；不写盘。
+                let app_progress = app_download.clone();
+                let state_progress = state_download.clone();
+                let mut bytes_token = 0i64;
+                let _ = unsafe {
+                    operation.add_BytesReceivedChanged(
+                        &BytesReceivedChangedEventHandler::create(Box::new(move |operation, _| {
+                            let Some(operation) = operation else {
+                                return Ok(());
+                            };
+                            let mut received: i64 = 0;
+                            if unsafe { operation.BytesReceived(&mut received) }.is_err() {
+                                return Ok(());
+                            }
+                            let mut total: i64 = 0;
+                            let _ = unsafe { operation.TotalBytesToReceive(&mut total) };
+                            state_progress.update_download_progress(
+                                download_id,
+                                received.max(0) as u64,
+                                total.max(0) as u64,
+                            );
+                            if state_progress.should_emit_progress(download_id, now_millis()) {
+                                emit_downloads(&app_progress, &state_progress);
+                            }
+                            Ok(())
+                        })),
+                        &mut bytes_token,
+                    )
+                };
+
+                // 完成/失败/取消：按 id 落终态、清操作句柄、取消时清理残留文件，通知并落盘。
                 let app_finished = app_download.clone();
                 let state_finished = state_download.clone();
-                let url_finished = url.clone();
                 let mut state_token = 0i64;
                 let _ = unsafe {
                     operation.add_StateChanged(
@@ -941,29 +1200,47 @@ fn attach_webview_hooks(
                                 return Ok(());
                             };
                             let mut raw_state = COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS;
-                            if operation.State(&mut raw_state).is_err() {
+                            if unsafe { operation.State(&mut raw_state) }.is_err() {
                                 return Ok(());
                             }
                             if raw_state == COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS {
                                 return Ok(());
                             }
                             let success = raw_state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED;
-                            let final_path = if success {
+                            let mut final_path: Option<PathBuf> = None;
+                            let category = if success {
                                 let mut path_ptr = PWSTR::null();
-                                if operation.ResultFilePath(&mut path_ptr).is_ok() {
-                                    Some(PathBuf::from(take_pwstr(path_ptr)))
-                                } else {
-                                    None
+                                if unsafe { operation.ResultFilePath(&mut path_ptr) }.is_ok() {
+                                    final_path = Some(PathBuf::from(take_pwstr(path_ptr)));
                                 }
-                            } else {
                                 None
+                            } else {
+                                let mut reason = COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON(0);
+                                let raw_reason = if unsafe { operation.InterruptReason(&mut reason) }
+                                    .is_ok()
+                                {
+                                    reason.0
+                                } else {
+                                    0
+                                };
+                                Some(classify_interrupt_reason(raw_reason))
                             };
-                            state_finished.finish_download(
-                                &url_finished,
-                                final_path.as_deref(),
+                            let finished = state_finished.finish_download_by_id(
+                                download_id,
                                 success,
+                                category,
+                                final_path.as_deref(),
                             );
+                            // 用户取消：best-effort 清理本次分配目标路径的残留文件（只删该记录路径）。
+                            if let Some(record) = finished.as_ref() {
+                                if record.state == DownloadState::Canceled
+                                    && !record.path.is_empty()
+                                {
+                                    let _ = std::fs::remove_file(&record.path);
+                                }
+                            }
                             emit_downloads(&app_finished, &state_finished);
+                            persist_downloads_for_app(&app_finished, &state_finished);
                             Ok(())
                         })),
                         &mut state_token,

@@ -1,6 +1,6 @@
 # 内嵌浏览器（工作台一级模块「浏览器」）
 
-> 文档状态：实现中（2026-12-18，含 v2：页面缩放/标签拖拽/标签右键菜单；v3：地址栏建议、新标签页常用网站、缩放随会话恢复；v4：浏览历史持久化、历史菜单、地址栏建议接入历史；v5：常用网站真实站点图标、地址栏聚焦单层焦点环；v6：起始页居中搜索框；v7：常用网站卡片改 speed dial 版式；v8：`window.open` 登录弹窗保留真实窗口；v9：书签菜单卡片化；v10：导入 Chrome/Edge 本地书签；v11：标签页站点图标；v12：加载完成但页面空白时的重新加载提示条；v13：标签栏视觉精修与焦点/可读性打磨；v14：非活动标签隐藏满 1.2s 仍未被切回时经 WebView2 `TrySuspend` 挂起、重新显示前 `Resume`，释放后台渲染进程内存；v15：标签图标补全——未点击的后台恢复标签也通过全局图标服务主动加载 favicon，并优先使用栅格图标替代 WebView2 对暗色 SVG 的白字变体；v16：浏览器键盘快捷键——宿主页面 `keydown` 与子 WebView 的 WebView2 `AcceleratorKeyPressed` 两条路径共用一套动作分发：Ctrl+T/W/L/R、Ctrl+Tab/Ctrl+Shift+Tab、Ctrl+1…9、Ctrl+=/-/0、Ctrl+Shift+I/F12、Alt+←/→/D、F5、Esc；v17：页面内查找 Ctrl+F / Ctrl+G / F3，页内高亮与计数、Enter/Shift+Enter 切换、Esc 关闭）。与 [应用与网址](../../apps/browser/README.md)（网址管理与外部浏览器启动器）是两套能力：本模块在大窗口内渲染真实网页。
+> 文档状态：实现中（2026-12-18，含 v2：页面缩放/标签拖拽/标签右键菜单；v3：地址栏建议、新标签页常用网站、缩放随会话恢复；v4：浏览历史持久化、历史菜单、地址栏建议接入历史；v5：常用网站真实站点图标、地址栏聚焦单层焦点环；v6：起始页居中搜索框；v7：常用网站卡片改 speed dial 版式；v8：`window.open` 登录弹窗保留真实窗口；v9：书签菜单卡片化；v10：导入 Chrome/Edge 本地书签；v11：标签页站点图标；v12：加载完成但页面空白时的重新加载提示条；v13：标签栏视觉精修与焦点/可读性打磨；v14：非活动标签隐藏满 1.2s 仍未被切回时经 WebView2 `TrySuspend` 挂起、重新显示前 `Resume`，释放后台渲染进程内存；v15：标签图标补全——未点击的后台恢复标签也通过全局图标服务主动加载 favicon，并优先使用栅格图标替代 WebView2 对暗色 SVG 的白字变体；v16：浏览器键盘快捷键——宿主页面 `keydown` 与子 WebView 的 WebView2 `AcceleratorKeyPressed` 两条路径共用一套动作分发：Ctrl+T/W/L/R、Ctrl+Tab/Ctrl+Shift+Tab、Ctrl+1…9、Ctrl+=/-/0、Ctrl+Shift+I/F12、Alt+←/→/D、F5、Esc；v17：页面内查找 Ctrl+F / Ctrl+G / F3，页内高亮与计数、Enter/Shift+Enter 切换、Esc 关闭；v18：下载进度条与取消、中断原因归类、下载记录持久化与重启归一化）。与 [应用与网址](../../apps/browser/README.md)（网址管理与外部浏览器启动器）是两套能力：本模块在大窗口内渲染真实网页。
 
 ## 1. 产品定位
 
@@ -23,7 +23,8 @@
 - v15 能力（标签图标补全）：标签栏图标改为优先复用全局 `nav_website_favicon`（与「网址」页、书签、常用网站同一条带 7 天缓存的栅格图标链路）——恢复会话后尚未点击、尚未创建子 WebView 的后台标签也会立即主动加载图标；同时优先采用该服务返回的可见栅格图标，避免 ChatGPT 这类在 SVG 里内嵌 `prefers-color-scheme: dark` 白色变体的图标被 WebView2 光栅化成透明白字、在浅色活动标签上看不见。全局图标服务未就绪/失败（内网、登录后站点、本地验收站点）时回退到 WebView2 推送的 `tab.favicon`，仍没有则回退地球占位；图标仍不写入会话。
 - v16 能力（键盘快捷键）：Ctrl+T 新建标签、Ctrl+W 关闭当前标签、Ctrl+L / Alt+D 聚焦并全选地址栏、Ctrl+R / F5 重新加载、Esc 停止加载（仅加载中）、Alt+←/→ 后退/前进、Ctrl+Tab / Ctrl+Shift+Tab 循环切换标签、Ctrl+1…8 切到第 N 个标签、Ctrl+9 切到最后一个标签、Ctrl+= / Ctrl+- / Ctrl+0 放大/缩小/重置缩放、F12 / Ctrl+Shift+I 打开 DevTools（WebView2 无关闭 API，关闭用 DevTools 窗口自身关闭按钮）。焦点在主页面（工具栏/标签栏/空白起始页）时由宿主 `keydown` 处理；焦点在原生子 WebView 时由 WebView2 `AcceleratorKeyPressed` 拦截后经 `browser://shortcut-requested` 转发给宿主，两条路径共用同一个 store 分发动作；全局弹层打开时不响应。
 - v17 能力（页面内查找 Ctrl+F）：Ctrl+F 打开工具栏下方的查找条并聚焦输入框（空白起始页忽略；已打开时再按全选查询文本）；输入即查（大小写不敏感，仅活动标签顶层主文档，跳过隐藏文本，匹配上限 5000）：全部匹配黄色高亮、当前匹配橙色高亮，计数显示「当前/总数」，无匹配显示「无结果」；Enter / Ctrl+G / F3 下一个，Shift+Enter / Ctrl+Shift+G / Shift+F3 上一个，循环回绕并把当前匹配滚入视口；Esc 或关闭按钮关闭并清除高亮、把焦点还给页面（查找条打开时 Esc 优先关闭而不是停止加载）；切/关/新建标签时清除旧标签高亮并重置，页面加载完成后按当前查询自动重跑。不查 iframe / Shadow DOM / PDF / 输入框值，无正则、区分大小写、整词开关。
-- 非目标（v1–v17）：书签导出、扩展、账号同步（Google/Edge 账号里的书签不会自动出现，见 §2.8）、隐身、密码/自动填充、打印、独立设置页、历史搜索框/按时间分组、起始页搜索框的建议下拉、快捷键自定义/设置页；页面内查找的边界见 v17 能力说明（不查 iframe/Shadow DOM/PDF/输入框值，无正则/大小写/整词开关，各标签不独立保留查找条）。
+- v18 能力（下载进度 / 取消 / 记录持久化）：进行中的下载项显示进度条（`role="progressbar"`，`aria-valuenow/aria-valuemax` 为已接收/总字节；总量未知时显示不确定动画条 + 已下载字节）与「百分比 · 已下载 / 总量」文本；`BytesReceivedChanged` 更新内存记录并按 ≥200ms 节流推送 `browser://downloads-changed`；进行中项提供「取消下载」按钮调用 `browser_cancel_download(id)` → WebView2 `DownloadOperation.Cancel()`，终态 `canceled`（「已取消」）并 best-effort 删除本次分配目标路径的残留文件；中断终态读取 `InterruptReason` 归类为 `userCanceled / network / file / server / policy / other`，失败项显示原因（网络错误 / 文件错误 / 服务器错误 / 被策略阻止 / 应用重启中断 / 其他原因）；下载记录经设置键 `browser_downloads`（`version: 1`，上限 100）在开始/终态/清除/归一化时同步持久化，重启后恢复历史记录（已完成项可继续打开/定位），上次退出时仍在进行中的记录重启后归一化为 `failed` + `appRestarted`，新下载 id 从已存最大 id 续号；「清除记录」只清终态并落盘、保留进行中。
+- 非目标（v1–v18）：书签导出、扩展、账号同步（Google/Edge 账号里的书签不会自动出现，见 §2.8）、隐身、密码/自动填充、打印、独立设置页、历史搜索框/按时间分组、起始页搜索框的建议下拉、快捷键自定义/设置页；页面内查找的边界见 v17 能力说明（不查 iframe/Shadow DOM/PDF/输入框值，无正则/大小写/整词开关，各标签不独立保留查找条）；下载的边界见 v18 能力说明与 §2.4（断点续传、暂停/恢复、下载速度/预计剩余时间、下载中改文件名/另存为、批量操作、完成通知、下载历史搜索/导出/跨设备同步均不做）。
 
 ## 2. 架构
 
@@ -37,7 +38,8 @@
 ├─ BrowserHistoryMenu.tsx    工具栏历史记录菜单（最近访问、点击打开、清空）
 ├─ BrowserNewTab.tsx         空白起始页（提示文案 + 常用网站快捷入口，地址输入统一在工具栏地址栏）
 ├─ addressSuggestions.ts     纯函数：地址栏建议（搜索行 + 其他标签 + 浏览历史 + 网址库收藏/书签）
-├─ BrowserDownloadsPanel.tsx 下载记录面板
+├─ BrowserDownloadsPanel.tsx 下载记录面板（v18：进度条/取消/失败原因/持久化记录）
+├─ downloadProgress.ts       纯函数：字节格式化、进度百分比、中断原因映射（v18）
 ├─ browserStore.ts           zustand：tabs/activeId/downloads/history/会话初始化 + 事件订阅
 └─ browser.css
 src/lib/browser.ts           类型化 invoke / listen 桥接（事件名、返回类型）
@@ -50,7 +52,7 @@ Rust src-tauri/src/embedded_browser/
 ├─ history.rs                纯函数：浏览历史规范化/去重/上限与设置值解析
 ├─ blank.rs                  页面空白探测脚本与结果解析（加载完成后延迟两轮探测）
 ├─ find.rs                   页面内查找脚本构建与结果解析（v17）
-└─ downloads.rs              纯函数 + 下载记录状态：命名去重、环形上限
+└─ downloads.rs              纯函数 + 下载记录状态：命名去重、环形上限、按 id 进度/终态、中断原因归类、browser_downloads 持久化与重启归一化（v18）
 ```
 
 ### 2.1 标签与子 WebView
@@ -85,7 +87,7 @@ Rust src-tauri/src/embedded_browser/
 - 事件（emit 到 `workspace`）：
   - `browser://tab-updated`：`{ tabId, url?, title?, loading?, canGoBack?, canGoForward?, favicon? }`（`favicon` 缺省 = 不变；`null` = 清空；字符串 = PNG data URL）
   - `browser://new-tab-requested`：`{ url, sourceTabId }`
-  - `browser://downloads-changed`：下载记录数组
+  - `browser://downloads-changed`：下载记录数组（v18：开始/终态/取消/清除立即推送；`BytesReceivedChanged` 进度按 ≥200ms 节流推送）
   - `browser://history-changed`：`HistoryEntry[]`（最新在前，写入历史后推送）
   - `browser://page-blank`：`{ tabId, url, blank }`（页面加载完成但无可见内容时为 `true`，后续探测发现内容后为 `false`）
 - 浏览历史写入：`on_page_load` 的 `Finished` 与 `on_document_title_changed` 在阻塞线程池调用 `record_history_for_url`（仅 http/https；读取 `browser_history` → `add_entry` 去重置顶/更新标题/限 200 条 → 写回并推送 `browser://history-changed`）；标题为空时回退为 URL host。前端 `init` 与打开历史菜单时读取 `browser_history_list`，通过事件实时更新 store。
@@ -100,10 +102,16 @@ Rust src-tauri/src/embedded_browser/
 
 ### 2.4 下载
 
-- wry/Tauri 的 `on_download` 在子 WebView 上实测不触发，改为用 `webview2-com` 直接注册 `ICoreWebView2_4::DownloadStarting` 与下载操作 `StateChanged`：
-  - `DownloadStarting`：把 `ResultFilePath` 改到系统「下载」目录 + 不冲突文件名（重名追加 ` (n)` 后缀），`SetHandled(true)` 隐藏默认下载弹窗；写入下载记录（`requested`）。
-  - 下载操作 `StateChanged` 变为完成/中断：更新记录为 `finished` / `failed` 并推送。
-- 下载记录内存环形上限 100，不持久化；命令：`browser_list_downloads`、`browser_open_download`、`browser_reveal_download`、`browser_clear_downloads`。
+- wry/Tauri 的 `on_download` 在子 WebView 上实测不触发，改为用 `webview2-com` 直接注册 `ICoreWebView2_4::DownloadStarting`、`ICoreWebView2DownloadOperation::add_BytesReceivedChanged` 与 `add_StateChanged`，并持有 `ICoreWebView2DownloadOperation` 句柄（`BrowserState.download_ops`，按下载 id 索引）：
+  - `DownloadStarting`：把 `ResultFilePath` 改到系统「下载」目录 + 不冲突文件名（重名追加 ` (n)` 后缀），`SetHandled(true)` 隐藏默认下载弹窗；懒加载持久化记录后登记 `requested`（读取初始 `TotalBytesToReceive` 写入 `totalBytes`，0 表示未知）；若新事件与现有 `requested` 记录同 URL 且同目标路径（WebView2 对部分可自动恢复中断会自动重试、沿用同一目标路径再次触发 `DownloadStarting`），则复用该记录、更新总量并清零进度，不新建重复项；同一记录 id 的多次操作句柄按列表保存在 `download_ops` 中（取消取最新一次句柄），直到终态/清除才释放——实测提前释放旧操作句柄会让 WebView2 不再送达最终失败终态（记录停在 `requested`）；立即推送并落盘。
+  - 进度（`BytesReceivedChanged`）：读取 `BytesReceived` / `TotalBytesToReceive` 按 id 更新内存记录的 `receivedBytes` / `totalBytes`；距上次推送 ≥200ms（`PROGRESS_EMIT_INTERVAL_MS`，首次进度立即推送）才 emit `browser://downloads-changed`；进度 tick 不落盘。
+  - 终态（`StateChanged` 非 `IN_PROGRESS`）：`COMPLETED` → `finished`（`totalBytes` 为 0 时补成 `receivedBytes`，`receivedBytes` 对齐 `totalBytes`，记录 `ResultFilePath`）；中断 → 读取 `InterruptReason` 交由 `downloads.rs::classify_interrupt_reason` 归类为 `userCanceled / network / file / server / policy / other`，`userCanceled`（同一次运行内由取消按钮触发）落为 `canceled`，其余落为 `failed` + `interruptReason`；清理操作句柄与节流计时；`canceled` 时 best-effort `remove_file(record.path)` 删除本次分配目标路径的残留文件；立即推送并落盘。
+  - 取消命令 `browser_cancel_download(id)`：懒加载记录后校验记录存在且仍为 `requested` 且有操作句柄，否则返回 `NotFound` / `Validation` 错误（前端写 notice）；取到最新句柄后在锁外调度到所属标签的 WebView2 UI 线程闭包（`with_webview`，遵守 WebView2 线程模型）调用 `DownloadOperation.Cancel()` 并等待结果（1.5s 超时），终态由 `StateChanged` 回调统一落定并推送（已取消项由终态回调 best-effort 删除残留文件）。
+  - 持久化：设置键 `browser_downloads`（`application_settings`，JSON，`version: 1`，`{ version, records }` camelCase，最多 100 条，新记录追加、超出丢最旧）。开始、终态（完成/失败/取消）、清除与重启归一化时同步落盘（与 `record_history_for_url` 同模式，失败静默）；首次访问下载命令或开始下载时懒加载，上次退出时仍为 `requested` 的记录归一化为 `failed` + `interruptReason: "appRestarted"` 并补 `finishedAt` 后回写，`next_download_id` 从已存最大 id 续号（避免重启后 id 冲突串号）。进度 tick 不落盘，因此重启归一化记录的 `receivedBytes` 只反映最后一次落盘值（通常为 0），不承诺精确。
+  - 损坏容错：`downloads_from_value` 逐条校验必填字段、未知 state 归一化 failed、重复 id 丢后者、条数截断 100；解析失败/非对象回退空记录，不阻塞下载功能启动。
+  - 清除语义：`browser_clear_downloads` 只移除终态记录（`requested` 保留）并清理对应节流计时，随后落盘并返回剩余记录；`browser_open_download` / `browser_reveal_download` 懒加载后要求记录为 `finished`，重启后仍可打开/定位已完成文件。
+- 命令：`browser_list_downloads`、`browser_cancel_download`、`browser_open_download`、`browser_reveal_download`、`browser_clear_downloads`。
+- 前端：`downloadProgress.ts` 提供 `formatBytes` / `downloadPercent` / `isActiveDownload` / `interruptReasonKey`；`BrowserDownloadsPanel` 对进行中项渲染进度条与「百分比 · 已下载 / 总量」（总量未知显示不确定条 +「已下载 {size}」）和「取消下载」按钮，已完成项保留「打开文件 / 在文件夹中显示」，已取消显示「已取消」，失败项在状态下方显示归类后的原因；`browserStore.cancelDownload` 只调桥接，成功不本地改状态、失败写 notice，统一等 `browser://downloads-changed` 刷新（单一事实来源）。
 - 验收注意：Playwright 建立 CDP 连接会抑制 WebView2 宿主 `DownloadStarting` 事件；脚本验收在断开 CDP 后用原始 CDP `Input.dispatchMouseEvent` 真实点击下载链接，落盘后重连验证下载面板（真实用户无 CDP 连接不受影响）。
 
 ### 2.5 会话恢复
@@ -146,7 +154,7 @@ Rust src-tauri/src/embedded_browser/
 3. 重型服务何时初始化：用户首次导航或恢复会话时创建子 WebView（Rust `embedded_browser` 状态由 `manage` 托管，本身不做后台活动）。
 4. 页面离开后如何处理：`instance: keep`，页面隐藏；隐藏时释放子 WebView 可见性（`browser_hide_all`，离开模块/窗口不可见/空白起始页时 `suspend=true` 一并挂起），不删除标签，返回时恢复。
 5. 后台资源由谁管理：Rust `BrowserState`（标签/下载记录）；关闭标签时 `Webview::close()` 并从状态移除；窗口关闭由 Tauri 回收子 WebView；前端事件监听随页面卸载清理。
-6. 是否需要缓存：会话写入设置键 `browser_session`，标签集合/激活变化时保存，读侧归一化；下载记录仅内存。
+6. 是否需要缓存：会话写入设置键 `browser_session`，标签集合/激活变化时保存，读侧归一化；下载记录写入设置键 `browser_downloads`（`version: 1`，上限 100），首次访问下载记录命令或开始下载时懒加载，读侧归一化未完成记录。
 7. 是否允许预加载：`preload: hover`（仅取代码，不创建 WebView）。
 8. 如何释放资源：前端 `useEffect` 清理 ResizeObserver/事件订阅；Rust 标签关闭/清空/窗口销毁回收。
 
@@ -186,6 +194,7 @@ Rust src-tauri/src/embedded_browser/
 | B30 | v15：标签图标补全——后台恢复标签免点击加载图标；ChatGPT 白色 SVG 变体不遮住可见栅格图标；全局服务失败回退 WebView2 图标/地球 | 已通过：`BrowserPanel.test.tsx` 19 项（新增「未点击的后台恢复标签主动加载图标并优先于 WebView2 图标」及回退用例）、`WebsiteFavicon.test.tsx` 15 项，浏览器相关前端单测合计 59 项通过；`npx tsc --noEmit` 通过；`impeccable detect` 返回 `[]` | 通过（前端单元测试 + 真实图标源核对 + 回归）：ChatGPT 站点同时声明含 `prefers-color-scheme: dark` 白色填充的 SVG 与 48×48 双色 PNG，WebView2 光栅化 SVG 得透明白字；全局图标服务优先抓取 PNG 48（白底深描边）或回退旧缓存 ICO（黑色），在浅/深主题均可见；恢复会话后未点击的后台标签只调用全局图标服务、不创建子 WebView。`node scripts/acceptance/embedded-browser.mjs` 在 `run-20261219100633` 退出码 0、v1–v15 回归通过 |
 | B31 | v16：浏览器键盘快捷键——宿主 `keydown` 与子 WebView 事件（`browser://shortcut-requested`）两条路径共用 `handleShortcut`：新建/关闭/切换/选择标签、聚焦地址栏、缩放、刷新/停止、前进/后退、打开 DevTools | 已通过：`browserShortcuts.test.ts` 9 项（映射/输入框例外/IME/辅助计算）、`browserStore.test.ts` 23 项（`handleShortcut` 分发/过期来源标签忽略/缩放/DevTools）、`BrowserPanel.test.tsx` 21 项（事件与宿主 keydown 两条路径、弹层不抢键），浏览器相关前端单测合计 58 项通过；`npx tsc --noEmit` 通过 | 部分通过（`tmp/acceptance/browser-shortcuts/run-20261219124813`，隔离桌面 + 新 debug exe）：13 项检查全过（宿主 `KeyboardEvent` 与真实 Tauri 事件总线发 `browser://shortcut-requested`，覆盖新标签/关标签/切换/选中/缩放/前进后退/reload/back/forward/停止/focus-address/open-devtools）；**子 WebView 的真实 OS 按键 → WebView2 `AcceleratorKeyPressed` 回调在非活动验收桌面 ENVIRONMENT BLOCKED**（见 §4.5）；需在真实交互桌面按 §4.5 清单人工冒烟 |
 | B32 | v17：页面内查找 Ctrl+F——查找条显示/聚焦与子 WebView 边界收缩、输入即查高亮与计数、Enter/Shift+Enter/Ctrl+G/F3 循环切换与滚动、无结果、Esc 关闭清高亮、切标签清理、加载完成按当前查询重跑 | 已通过：`browserShortcuts.test.ts` 11 项（查找家族映射/未命中组合/可编辑控件放行）、`browserStore.test.ts` 28 项（`openFind`/`setFindQuery` 乱序丢弃/`findNext`/`findPrev`/Esc 优先关闭查找条/切关新建标签清理/加载完成重跑）、`BrowserPanel.test.tsx` 23 项（Ctrl+F 显示并聚焦、输入计数、Enter/Shift+Enter、无结果、再次 Ctrl+F 全选、Ctrl+G、页面焦点 Esc 优先级），浏览器相关前端单测合计 67 项通过；`npx tsc --noEmit` 通过；Rust `shortcuts.rs` 6 项 + `find.rs` 5 项单测通过（`cargo test --lib --no-default-features` 编译，测试副本按 `docs/TESTING.md` 用 `mt.exe` 嵌入 `tests.manifest` 运行） | 通过（`tmp/acceptance/browser-find/run-20261219141020/`，隔离桌面 + 新 debug exe sha256 `492b6115…`，13 项检查全过）：宿主 keydown 与 Tauri 事件两条路径；子页面真实 `CSS.highlights` 5 处/2 处、隐藏文本不计、底部匹配滚动 `scrollY 0→2143`、查找条显示时内容区与子页面 `innerHeight 592→556`（36px）、切标签旧高亮清零；详见 §4.6 |
+| B33 | v18：下载进度 / 取消 / 记录持久化——进行中进度条与 ≥200ms 节流刷新、取消与残留文件清理、完成/失败原因归类、`browser_downloads` 持久化与重启归一化、id 续号、清除记录持久化 | 已通过：`downloadProgress.test.ts` 4 项、`browserStore.test.ts` 29 项（新增取消下载成功/失败写 notice）、`BrowserPanel.test.tsx` 27 项（含工作树中他人未提交的 1 项样式隔离用例；本任务新增进度条与取消、未知总量不确定进度条、已取消/失败/已完成混合 3 项），浏览器相关前端单测合计 76 项通过；`npx tsc --noEmit` 通过；`styles-guard` 本任务新增下载进度块无新增字面值；Rust `downloads.rs` 15 项单测通过（`cargo-test-downloads.log`） | 通过（`tmp/acceptance/browser-downloads/run-20261220022023/`，隔离桌面 + 最终 debug exe sha256 `35c81326…`，11 项检查全过）：进度条 `aria-valuenow` 增长与文本变化、取消后 `canceled/userCanceled` + DOM「已取消」+ 残留文件删除 + 服务端连接中断、完成文件 sha256 一致、重名 `small (1).bin`、自动重试复用单条记录并终态 `failed/server`、重启记录完全一致、强杀重启归一化 `failed/appRestarted`、id 续号与 `small (2).bin`、清除记录与重启后空态；详见 §4.7 |
 
 ### 4.1 构建验证记录（2026-12-17）
 
@@ -280,3 +289,19 @@ Rust src-tauri/src/embedded_browser/
 - 自动化：`browserShortcuts.test.ts` 11 项、`browserStore.test.ts` 28 项、`BrowserPanel.test.tsx` 23 项、`addressSuggestions.test.ts` 5 项，合计 67 项通过；`npx tsc --noEmit` 通过；Rust `shortcuts.rs` 6 项 + `find.rs` 5 项单测通过（`cargo-test-browser-find.log`）；`node scripts/styles-guard.mjs --files src/components/browser/browser.css` 未新增字面值通过。
 - 验收中修复的问题：首轮真机运行查找条已出现但输入框未拿到焦点（`document.activeElement` 为 `BODY`）——开发态 StrictMode 的 mount → cleanup → 再 mount 让「已处理序号」ref 守卫跳过第二次 effect，第一次调度的 rAF 已被 cleanup 取消；改为每次 effect 执行都重新调度 `browserFocusHost()` + 聚焦并全选、cleanup 只取消 rAF 后通过（`run-20261219141020`）。
 - 既有全量脚本回归（`node scripts/acceptance/embedded-browser.mjs`，v1–v15）本轮 **ENVIRONMENT BLOCKED**：在 22:13 / 22:27 / 22:28 三次尝试均在脚本自身的 `isolated_desktop.py --check-port <随机端口>` 步骤报 `ENVIRONMENT BLOCKED: 进程 <msedgewebview2 pid> 不属于本次验收`（未进入任何用例即退出；与 v17 改动无关，疑似本机并发验收实例在该时间段的端口归属/作业检查问题）；v17 自身的独立脚本 `find-check.mjs` 与 v1–v16 前端/Rust 单测均已通过，v1–v15 真机回归待环境恢复后补跑。
+
+### 4.7 下载进度 / 取消 / 记录持久化（v18）实测（2026-12-20）
+
+- 脚本：`tmp/acceptance/browser-downloads/dl-check.mjs`（隔离 Win32 桌面 + 隔离数据目录/WebView2 缓存 + 只 attach workspace 的原始 CDP；触发下载前断开工作台 CDP 并用原始 CDP 向子页面发送真实鼠标点击，避免 Playwright/宿主连接抑制 `DownloadStarting`）。夹具服务器提供 `/slow.bin`（5MB、64KB/100ms，可观察进度并取消）、`/small.bin`（1MB 固定内容，校验 sha256）、`/drop.bin`（声明 512KB 仅发 16KB 后断开，触发 WebView2 自动重试与服务端中断失败）；文件名统一带 `taskdock-dl-<runId>-` 前缀，结束后只清理本次运行在系统下载目录产生的文件（`result.json` 的 `deletedDownloads` / `remainingOwnedFiles`）。
+- 对象 exe：`target/debug/task-dock-v18.exe`（2026-12-20 10:18 构建，sha256 `35c81326a4e59732aef64ef9072e2883b527dc51b56f4c1c22b9de24b3d6daba`）。由共享入口构建的 `deps\task_dock-6ec8cb3ab7e4983a.exe` 复制为同目录 `task-dock-v18.exe`：本机运行中的 Dev 实例占用了 `target/debug/task-dock.exe`，cargo 最后一步复制目标可执行文件报 `os error 32/5`，不影响已产出的 deps 二进制；验收期间临时启动 1420 Vite 服务，结束后已停止。
+- 结果（`tmp/acceptance/browser-downloads/run-20261220022023/result.json`，`ok: true`，11 项检查全部通过）：
+  - 进行中下载：`/slow.bin` 以 `requested` 登记（`totalBytes=5242880`），进度条 `aria-valuemax=5242880`、`aria-valuemin=0`，`aria-valuenow` 与记录 `receivedBytes`（2228224 → 2818048）同步增长，进度文本带百分比与已下载/总量，显示「取消下载」按钮。
+  - 取消下载：点击 `.browser-download-cancel` → 记录 `canceled` + `interruptReason=userCanceled`、DOM 显示「已取消」且进度条/取消按钮/操作按钮消失；记录路径残留文件已删除、下载目录无本 run 慢速残留；夹具服务端观察到慢速连接中断（`slowStarted=1, slowFinished=0, slowAborted=1`）；对已取消记录再次调用 `browser_cancel_download` 返回「下载已结束，无法取消」。
+  - 完成下载与重名：`/small.bin` 落盘大小 1MB 且 sha256 与夹具一致、`receivedBytes=totalBytes=1048576`、`interruptReason=null`，DOM「已完成」+「打开文件 / 在文件夹中显示」；第二次下载生成 `small (1).bin` 且 sha256 一致。
+  - 自动重试与失败：`/drop.bin` 触发 6 次 HTTP 请求与 6 次 `DownloadStarting`，同 URL + 同目标路径的自动重试复用同一条记录（仅 1 条 `drop.bin` 记录），最终 `failed` + `interruptReason=server`，DOM「下载失败」+「服务器错误」，无进度条/取消/操作按钮。
+  - 重启持久化：正常退出后重启（同一隔离数据目录），记录与关闭前逐字段一致（4 条：slow canceled、small/small (1) finished、drop failed），DOM 状态与按钮、失败原因一致。
+  - 强杀归一化：`/slow.bin` 进入 `requested` 且已有接收字节后直接杀进程；重启后该记录归一化为 `failed` + `interruptReason=appRestarted` + `finishedAt`，DOM「下载失败」+「应用重启中断」，全部记录无 `requested`；按方案约定进度 tick 不落盘，其 `receivedBytes` 为最后一次落盘值（0）。
+  - id 续号与清除：重启后再次下载 `small (2).bin` 完成，新 id 大于重启前最大 id；点击「清除记录」→ `browser_list_downloads` 空、DOM「暂无下载记录」；再次重启后仍为空列表与空态。
+- 验收中定位并修复的问题：① WebView2 对可自动恢复中断会自动重试并以同一目标路径再次触发 `DownloadStarting`，原实现每次新建记录导致 5 条僵尸 `requested`（首轮 `run-20261219171518` 暴露）→ 新增 `reuse_requested_record` 复用进行中记录并清零进度（单测覆盖）；② 复用记录时如果覆盖并释放旧 `ICoreWebView2DownloadOperation` 句柄，WebView2 不再送达最终失败终态（后续多轮调试运行 `run-20261219172520`/`172710`/`174625`/`015002` 停在 `requested`；调试日志确认 6 次 `add_StateChanged` 均 `Ok` 但回调从未触发）→ `download_ops` 改为按 id 保存句柄列表并保留到终态/清除（`run-20261220020022`、`run-20261220022023` 通过）；③ 取消下载改为经所属标签 `with_webview` 在 WebView2 UI 线程闭包调用 `Cancel()`（遵守 WebView2 线程模型），命令线程等待结果（1.5s 超时）。
+- 自动化：`npx vitest run src/components/browser` 5 文件 76 项通过；`npx tsc --noEmit` 在浏览器改动完成时通过（2026-12-20 10:23 复跑时全量报 3 个错误，均位于他人未提交进行中改动的 `src/desktop-shell/Dock.tsx`，与浏览器文件无关）；`node scripts/styles-guard.mjs --files src/components/browser/browser.css` 本任务新增下载样式块未新增字面值（报告中的 `L409/423/425/434` 字面值属工作树中他人未提交的页签肩线改动）；Rust `downloads.rs` 15 项单测通过（`cargo test --lib --no-default-features embedded_browser::downloads` 编译，测试副本按 `docs/TESTING.md` 用 `mt.exe` 嵌入 `tests.manifest` 后运行，见 `tmp/acceptance/browser-downloads/cargo-test-downloads.log`）。
+- 未覆盖/遗留：自动重试链路的旧操作句柄保留到记录终态或清除（通常重试 <1s 结束；若异常长期停留 `requested` 则随重启归一化释放）；进度 tick 不落盘，重启归一化后的 `receivedBytes` 不精确；无 `Content-Length` 时测试未单独覆盖不确定进度条的真机路径（前端单测已覆盖）；取消按钮点击调用的是 DOM `.click()`（Tauri 命令走真实 IPC 与 UI 线程调度，非 OS 鼠标点击）；v1–v15 全量脚本回归仍受 v17 记录的 `--check-port` 环境问题影响未重跑。
