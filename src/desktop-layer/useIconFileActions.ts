@@ -5,19 +5,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   desktopLayerClipboardWrite,
+  desktopLayerItemOrderReplace,
   desktopLayerZoneOverridesReplace,
   onDesktopLayerPromptResult,
   type DesktopClipboardWriteResult,
+  type DesktopFileItem,
   type DesktopFiles,
 } from "../lib/bridge/desktopLayer";
 import type { ClipboardFilesForPaste } from "../lib/bridge/clipboard";
 import {
   fsCopyJobStart,
   fsDeleteJobStart,
+  fsDragOut,
   fsMoveJobStart,
   fsUndoDeleteJobStart,
   fsWindowsNewMenuCreate,
 } from "../lib/bridge/files";
+import { shelfAddPaths } from "../lib/bridge/shelf";
 import { exportPathsToSystemClipboard } from "../lib/filesWorkspace/systemFileClipboard";
 import { finishFileJob, registerFileJob } from "../lib/filesWorkspace/fileJobs";
 import { errorMessage } from "../lib/errors";
@@ -27,12 +31,15 @@ import {
   applyTidyPreview,
   applyZoneMoves,
   buildTidyPreview,
+  canMoveIntoFolder,
   desktopDirectory,
   fileNameOf,
   parentKey,
   pathKey,
+  reorderItemOrder,
   zoneLabelKey,
   type DeleteConfirmState,
+  type DragPlacement,
   type LocalToastState,
   type TidyPreviewState,
 } from "./iconSurfaceModel";
@@ -269,6 +276,73 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
     }
   }
 
+  async function reorderItems(
+    paths: string[],
+    target: DesktopFileItem,
+    placement: DragPlacement,
+  ) {
+    await runFileAction(async () => {
+      const next = reorderItemOrder(files, paths, target, placement);
+      const updated = await desktopLayerItemOrderReplace(next);
+      applyFilesOrRefresh(updated);
+    }, t("settings.desktopLayer.iconsOrderOpError"));
+  }
+
+  async function moveToFolder(paths: string[], folder: DesktopFileItem) {
+    if (!canMoveIntoFolder(paths, folder)) {
+      showToast(t("settings.desktopLayer.iconsFolderInvalid"), { kind: "info" });
+      return;
+    }
+    await runFileAction(async () => {
+      const started = await fsMoveJobStart(paths, folder.path, "rename");
+      registerFileJob(started);
+      const { job } = await finishFileJob(started.id);
+      if (!job) throw new Error(t("settings.desktopLayer.iconsJobLost"));
+      applyFilesOrRefresh();
+      if (job.failed > 0) {
+        showToast(t("settings.desktopLayer.iconsOpPartial", { ok: job.ok, failed: job.failed }), {
+          kind: "warning",
+        });
+      } else if (job.ok > 0) {
+        showToast(
+          t("settings.desktopLayer.iconsMovedToFolder", { count: job.ok, name: folder.name }),
+          { kind: "success" },
+        );
+      }
+    }, t("settings.desktopLayer.iconsFileOpError"));
+  }
+
+  async function addPathsToShelf(paths: string[]) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const report = await shelfAddPaths(paths, "reference", "drag");
+      const added = report?.added?.length ?? 0;
+      const failed = report?.failed?.length ?? 0;
+      if (failed > 0) {
+        showToast(t("settings.desktopLayer.iconsShelfPartial", { ok: added, failed }), {
+          kind: "warning",
+        });
+      } else if (added > 0) {
+        showToast(t("settings.desktopLayer.iconsShelfAdded", { count: added }), { kind: "success" });
+      }
+    } catch (cause) {
+      showToast(errorMessage(cause), { kind: "error" });
+      reportError(cause, { operation: t("settings.desktopLayer.iconsShelfOpError") });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function dragOutPaths(paths: string[]) {
+    try {
+      await fsDragOut(paths);
+    } catch (cause) {
+      showToast(errorMessage(cause), { kind: "error" });
+      reportError(cause, { operation: t("settings.desktopLayer.iconsDragOutError") });
+    }
+  }
+
   function openTidyPreview() {
     const preview = buildTidyPreview(files);
     if (!preview) return;
@@ -326,6 +400,10 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
     pasteFiles,
     createFromNewMenu,
     movePathsToZone,
+    reorderItems,
+    moveToFolder,
+    addPathsToShelf,
+    dragOutPaths,
     openTidyPreview,
     confirmTidy,
   };

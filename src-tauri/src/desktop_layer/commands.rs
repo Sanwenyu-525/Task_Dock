@@ -173,6 +173,21 @@ pub async fn desktop_layer_zone_overrides_replace(
     desktop_files::replace_zone_overrides(db.inner(), overrides).await
 }
 
+/// 替换桌面图标手动排序（整表校验通过才写入；传空数组即恢复默认顺序）。
+#[tauri::command]
+pub async fn desktop_layer_item_order_replace(
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+    order: Vec<String>,
+) -> AppResult<DesktopFiles> {
+    assert_allowed(
+        &window,
+        &[CABIN_WINDOWS, LAYER_WINDOWS].concat(),
+        "修改桌面图标顺序",
+    )?;
+    desktop_files::replace_item_order(db.inner(), order).await
+}
+
 /// 原生 Windows Shell 右键菜单：解析所选桌面项目的 `IContextMenu` 条目（含第三方扩展项）。
 #[tauri::command]
 pub async fn desktop_layer_shell_menu_prepare(

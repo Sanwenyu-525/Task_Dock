@@ -127,6 +127,8 @@ export interface DesktopFiles {
   public_desktop: string | null;
   /** 手动归类：规范化小写路径 → 分区；只影响视图不移动文件。 */
   zone_overrides?: Record<string, string>;
+  /** 手动排序：规范化小写路径，按视图顺序；只影响视图不移动文件。 */
+  item_order?: string[];
 }
 
 export const desktopLayerDesktopFiles = () =>
@@ -134,6 +136,9 @@ export const desktopLayerDesktopFiles = () =>
 
 export const desktopLayerZoneOverridesReplace = (overrides: Record<string, string>) =>
   invoke<DesktopFiles>("desktop_layer_zone_overrides_replace", { overrides });
+
+export const desktopLayerItemOrderReplace = (order: string[]) =>
+  invoke<DesktopFiles>("desktop_layer_item_order_replace", { order });
 
 // ── 原生 Windows Shell 右键菜单（IContextMenu，含第三方扩展项）──────────
 

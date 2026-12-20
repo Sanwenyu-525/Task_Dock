@@ -1,13 +1,13 @@
-//! 桌面层图标视图的分区网格：四分区、真实图标、选择态、拖拽落点高亮与待整理标题操作。
-//! 只呈现分区与图标，不持有菜单 / 文件操作状态。
+//! 桌面层图标视图的分区网格：四分区、真实图标、选择态、拖拽落点指示、暂存架落点与待整理标题操作。
+//! 只呈现分区与图标，不持有菜单 / 文件操作 / 拖拽手势状态。
 
-import type { DragEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
-import { AppWindow, FileText, FolderKanban, Inbox, type LucideIcon } from "lucide-react";
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
+import { AppWindow, FileText, FolderKanban, Inbox, Layers, type LucideIcon } from "lucide-react";
 import type { DesktopFileItem, DesktopFiles } from "../lib/bridge/desktopLayer";
 import { useLocale } from "../hooks/useLocale";
 import CabinFileIcon from "./cabin/CabinFileIcon";
 import { CABIN_ZONES, type CabinZone } from "./cabin/cabinModel";
-import { zoneItems, type DragState } from "./iconSurfaceModel";
+import { overrideKey, zoneItems, type DragState } from "./iconSurfaceModel";
 
 const ZONE_ICONS: Record<CabinZone, LucideIcon> = {
   dev: FolderKanban,
@@ -22,25 +22,34 @@ interface Props {
   error: string | null;
   busy: boolean;
   selected: Set<string>;
-  dragItem: DragState | null;
-  dragOverZone: CabinZone | null;
+  drag: DragState | null;
   onRefresh: () => void;
   onTidy: () => void;
   onItemClick: (item: DesktopFileItem, event: ReactMouseEvent) => void;
   onItemContextMenu: (item: DesktopFileItem, event: ReactMouseEvent) => void;
-  onItemDragStart: (item: DesktopFileItem, event: DragEvent<HTMLButtonElement>) => void;
-  onDragEnd: () => void;
-  onPointerDown: (item: DesktopFileItem, event: ReactPointerEvent<HTMLButtonElement>) => void;
-  onPointerMove: (item: DesktopFileItem, event: ReactPointerEvent<HTMLButtonElement>) => void;
-  onPointerUp: () => void;
-  onZoneDragOver: (zone: CabinZone, event: DragEvent<HTMLElement>) => void;
-  onZoneDragLeave: (zone: CabinZone, event: DragEvent<HTMLElement>) => void;
-  onZoneDrop: (zone: CabinZone, event: DragEvent<HTMLElement>) => void;
+  onItemPointerDown: (item: DesktopFileItem, event: ReactPointerEvent<HTMLButtonElement>) => void;
+}
+
+function itemDropFlags(item: DesktopFileItem, drag: DragState | null) {
+  const target = drag?.target ?? null;
+  const reorder = target?.kind === "reorder" && target.targetId === item.id ? target.placement : null;
+  const folder = target?.kind === "folder" && target.targetId === item.id;
+  return {
+    "data-drop-role": "item",
+    "data-item-id": item.id,
+    "data-drop-folder": item.is_dir ? "true" : undefined,
+    "data-drop-before": reorder === "before" ? true : undefined,
+    "data-drop-after": reorder === "after" ? true : undefined,
+    "data-drop-target": folder ? true : undefined,
+    "data-dragging": drag?.paths.some((path) => overrideKey(path) === overrideKey(item.path))
+      ? true
+      : undefined,
+  };
 }
 
 export default function DesktopIconZones(props: Props) {
   const { t } = useLocale();
-  const { files, loading, error, busy, selected, dragItem, dragOverZone } = props;
+  const { files, loading, error, busy, selected, drag } = props;
 
   return (
     <>
@@ -59,16 +68,15 @@ export default function DesktopIconZones(props: Props) {
       {CABIN_ZONES.map((zone) => {
         const items = zoneItems(files, zone.key);
         const ZoneIcon = ZONE_ICONS[zone.key];
+        const zoneTarget = drag?.target?.kind === "zone" && drag.target.zone === zone.key;
         return (
           <section
             key={zone.key}
             className="dli-zone"
             data-zone={zone.key}
-            data-drop-target={dragItem && dragOverZone === zone.key ? true : undefined}
+            data-drop-role="zone"
+            data-drop-target={zoneTarget ? true : undefined}
             data-testid={`desktop-layer-zone-${zone.key}`}
-            onDragOver={(event) => props.onZoneDragOver(zone.key, event)}
-            onDragLeave={(event) => props.onZoneDragLeave(zone.key, event)}
-            onDrop={(event) => props.onZoneDrop(zone.key, event)}
           >
             <header className="dli-zone-head">
               <ZoneIcon size={12} aria-hidden="true" />
@@ -122,14 +130,10 @@ export default function DesktopIconZones(props: Props) {
                     data-testid="desktop-layer-desktop-item"
                     data-selected={selected.has(item.id) ? true : undefined}
                     title={`${item.name}\n${item.path}`}
-                    draggable
+                    {...itemDropFlags(item, drag)}
                     onClick={(event) => props.onItemClick(item, event)}
                     onContextMenu={(event) => props.onItemContextMenu(item, event)}
-                    onDragStart={(event) => props.onItemDragStart(item, event)}
-                    onDragEnd={props.onDragEnd}
-                    onPointerDown={(event) => props.onPointerDown(item, event)}
-                    onPointerMove={(event) => props.onPointerMove(item, event)}
-                    onPointerUp={props.onPointerUp}
+                    onPointerDown={(event) => props.onItemPointerDown(item, event)}
                   >
                     <CabinFileIcon item={item} />
                     <span className="dli-item-name">{item.name}</span>
@@ -140,6 +144,18 @@ export default function DesktopIconZones(props: Props) {
           </section>
         );
       })}
+
+      {drag ? (
+        <div
+          className="dli-shelf-drop"
+          data-testid="desktop-layer-shelf-drop"
+          data-drop-role="shelf"
+          data-active={drag.target?.kind === "shelf" ? true : undefined}
+        >
+          <Layers size={14} aria-hidden="true" />
+          <span>{t("settings.desktopLayer.iconsShelfDrop")}</span>
+        </div>
+      ) : null}
     </>
   );
 }

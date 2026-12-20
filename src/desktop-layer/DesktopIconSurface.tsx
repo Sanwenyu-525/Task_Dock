@@ -10,7 +10,6 @@ import {
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
   desktopLayerPromptOpen,
@@ -27,18 +26,16 @@ import {
 import { shelfAddPaths } from "../lib/bridge/shelf";
 import { reportError } from "../lib/errorReport";
 import { useLocale } from "../hooks/useLocale";
-import { CABIN_ZONES, type CabinZone } from "./cabin/cabinModel";
+import { CABIN_ZONES } from "./cabin/cabinModel";
 import DesktopIconDialogs from "./DesktopIconDialogs";
 import DesktopIconMenus from "./DesktopIconMenus";
 import DesktopIconZones from "./DesktopIconZones";
 import { useIconFileActions } from "./useIconFileActions";
+import { useIconDrag } from "./useIconDrag";
 import { useIconMenus } from "./useIconMenus";
 import {
   DOUBLE_CLICK_MS,
-  MENU_GUARD_PX,
   zoneItems,
-  type DragGuard,
-  type DragState,
   type NewMenuItem,
 } from "./iconSurfaceModel";
 
@@ -54,12 +51,8 @@ interface Props {
 export default function DesktopIconSurface({ files, loading, error, onRefresh, onFiles }: Props) {
   const { t } = useLocale();
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [dragItem, setDragItem] = useState<DragState | null>(null);
-  const [dragOverZone, setDragOverZone] = useState<CabinZone | null>(null);
   const lastItemClick = useRef<{ id: string; at: number } | null>(null);
   const lastBlankClick = useRef(0);
-  const dragGuard = useRef<DragGuard | null>(null);
-  const suppressClickItem = useRef<string | null>(null);
 
   const actions = useIconFileActions({ files, onRefresh, onFiles });
   const {
@@ -76,6 +69,10 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh, o
     pasteFiles,
     createFromNewMenu,
     movePathsToZone,
+    reorderItems,
+    moveToFolder,
+    addPathsToShelf,
+    dragOutPaths,
     openTidyPreview,
     confirmTidy,
   } = actions;
@@ -99,6 +96,31 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh, o
     for (const zone of CABIN_ZONES) output.push(...zoneItems(files, zone.key));
     return output;
   }, [files]);
+
+  const dragApi = useIconDrag({
+    files,
+    enabled: !busy,
+    resolvePaths: (item) =>
+      selected.has(item.id)
+        ? orderedItems.filter((candidate) => selected.has(candidate.id)).map((candidate) => candidate.path)
+        : [item.path],
+    onDragStart: closeAllMenus,
+    onReorder: (paths, target, placement) => {
+      void reorderItems(paths, target, placement);
+    },
+    onMoveFolder: (paths, folder) => {
+      void moveToFolder(paths, folder);
+    },
+    onMoveZone: (paths, zone) => {
+      void movePathsToZone(paths, zone);
+    },
+    onShelf: (paths) => {
+      void addPathsToShelf(paths);
+    },
+    onDragOut: (paths) => {
+      void dragOutPaths(paths);
+    },
+  });
 
   useEffect(() => {
     // 桌面文件刷新后清掉已不存在的选中项，避免菜单指向过期路径。
@@ -144,15 +166,7 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh, o
 
   function onItemClick(item: DesktopFileItem, event: ReactMouseEvent) {
     event.stopPropagation();
-    if (suppressClickItem.current === item.id) {
-      suppressClickItem.current = null;
-      dragGuard.current = null;
-      return;
-    }
-    if (dragGuard.current?.item.id === item.id) {
-      dragGuard.current = null;
-      return;
-    }
+    if (dragApi.shouldSuppressClick(item.id)) return;
     closeAllMenus();
     const now = Date.now();
     if (lastItemClick.current?.id === item.id && now - lastItemClick.current.at < DOUBLE_CLICK_MS) {
@@ -179,10 +193,7 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh, o
   function onSurfaceClick(event: ReactMouseEvent) {
     const target = event.target as HTMLElement;
     if (target.closest(".dli-item, .dli-menu, .dli-confirm, .dli-toast")) return;
-    if (dragGuard.current) {
-      dragGuard.current = null;
-      return;
-    }
+    if (dragApi.shouldSuppressClick()) return;
     closeAllMenus();
     setSelected(new Set());
     const now = Date.now();
@@ -223,62 +234,6 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh, o
     void runMenuAction(() => createFromNewMenu(session, id));
   }
 
-  function onItemDragStart(item: DesktopFileItem, event: React.DragEvent<HTMLButtonElement>) {
-    const paths = selected.has(item.id)
-      ? orderedItems.filter((candidate) => selected.has(candidate.id)).map((candidate) => candidate.path)
-      : [item.path];
-    event.stopPropagation();
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = "move";
-      event.dataTransfer.setData("text/plain", paths.join("\n"));
-    }
-    closeAllMenus();
-    setDragItem({ item, paths });
-  }
-
-  function onZoneDragOver(zone: CabinZone, event: React.DragEvent<HTMLElement>) {
-    if (!dragItem) return;
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-    setDragOverZone(zone);
-  }
-
-  function onZoneDragLeave(zone: CabinZone, event: React.DragEvent<HTMLElement>) {
-    const related = event.relatedTarget as Node | null;
-    if (related && event.currentTarget.contains(related)) return;
-    setDragOverZone((current) => (current === zone ? null : current));
-  }
-
-  function onZoneDrop(zone: CabinZone, event: React.DragEvent<HTMLElement>) {
-    event.preventDefault();
-    const dragging = dragItem;
-    setDragItem(null);
-    setDragOverZone(null);
-    if (!dragging) return;
-    void movePathsToZone(dragging.paths, zone);
-  }
-
-  function onItemPointerDown(item: DesktopFileItem, event: ReactPointerEvent<HTMLButtonElement>) {
-    if (event.button !== 0) return;
-    suppressClickItem.current = null;
-    dragGuard.current = { item, x: event.clientX, y: event.clientY };
-  }
-
-  function onItemPointerMove(item: DesktopFileItem, event: ReactPointerEvent<HTMLButtonElement>) {
-    const guard = dragGuard.current;
-    if (!guard || guard.item.id !== item.id) return;
-    if (
-      Math.abs(event.clientX - guard.x) > MENU_GUARD_PX ||
-      Math.abs(event.clientY - guard.y) > MENU_GUARD_PX
-    ) {
-      suppressClickItem.current = item.id;
-    }
-  }
-
-  function onItemPointerUp() {
-    dragGuard.current = null;
-  }
-
   return (
     <div
       className="dli-surface"
@@ -293,8 +248,7 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh, o
         error={error}
         busy={busy}
         selected={selected}
-        dragItem={dragItem}
-        dragOverZone={dragOverZone}
+        drag={dragApi.drag}
         onRefresh={onRefresh}
         onTidy={() => {
           closeAllMenus();
@@ -302,17 +256,7 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh, o
         }}
         onItemClick={onItemClick}
         onItemContextMenu={onItemContextMenu}
-        onItemDragStart={onItemDragStart}
-        onDragEnd={() => {
-          setDragItem(null);
-          setDragOverZone(null);
-        }}
-        onPointerDown={onItemPointerDown}
-        onPointerMove={onItemPointerMove}
-        onPointerUp={onItemPointerUp}
-        onZoneDragOver={onZoneDragOver}
-        onZoneDragLeave={onZoneDragLeave}
-        onZoneDrop={onZoneDrop}
+        onItemPointerDown={dragApi.onItemPointerDown}
       />
 
       <DesktopIconMenus

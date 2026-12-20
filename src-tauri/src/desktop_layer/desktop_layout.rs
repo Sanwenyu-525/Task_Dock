@@ -1,0 +1,286 @@
+//! 桌面层布局偏好：分区手动归类 override 与图标排序顺序的校验、编解码。
+//!
+//! 均存于既有 `application_settings`（不建表、不加迁移）；读取时容错忽略损坏值，
+//! 写入时整表校验、任一项非法整体拒绝。排序只影响图标视图顺序，不移动磁盘文件。
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use crate::error::{AppError, AppResult};
+
+/// 分区手动归类 override 设置键。
+pub const ZONE_OVERRIDES_KEY: &str = "desktop_layer_zone_overrides";
+/// 手动归类最多保存条目数。
+pub const MAX_ZONE_OVERRIDES: usize = 500;
+/// 图标排序顺序设置键。
+pub const ITEM_ORDER_KEY: &str = "desktop_layer_item_order";
+/// 图标排序最多保存条目数（与桌面枚举上限一致）。
+pub const MAX_ITEM_ORDER: usize = 500;
+
+const ZONES: &[&str] = &["dev", "docs", "apps", "inbox"];
+
+/// 路径键规范化：反斜杠、去尾分隔符、ASCII 小写（与 Windows 文件系统口径一致）。
+pub fn normalize_path_key(raw: &str) -> String {
+    raw.trim()
+        .replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_ascii_lowercase()
+}
+
+pub(crate) fn path_under_root(normalized_path: &str, root: &Path) -> bool {
+    let root_key = normalize_path_key(&root.to_string_lossy());
+    if root_key.is_empty() {
+        return false;
+    }
+    normalized_path == root_key || normalized_path.starts_with(&format!("{root_key}\\"))
+}
+
+fn validate_desktop_path(raw_path: &str, roots: &[PathBuf]) -> AppResult<String> {
+    let validated = crate::file_workspace::validate_abs_path(raw_path)?;
+    let key = normalize_path_key(&validated.to_string_lossy());
+    if !roots.iter().any(|root| path_under_root(&key, root)) {
+        return Err(AppError::Validation(format!(
+            "路径不在桌面目录内：{raw_path}"
+        )));
+    }
+    Ok(key)
+}
+
+/// 校验前端提交的完整 override map：分区枚举合法、路径位于桌面目录内、总数上限；
+/// 任一项失败整体拒绝，不做部分写入。
+pub fn validate_zone_overrides(
+    input: &HashMap<String, String>,
+    roots: &[PathBuf],
+) -> AppResult<HashMap<String, String>> {
+    if input.len() > MAX_ZONE_OVERRIDES {
+        return Err(AppError::Validation(format!(
+            "手动归类最多保存 {MAX_ZONE_OVERRIDES} 项"
+        )));
+    }
+    let mut out = HashMap::with_capacity(input.len());
+    for (raw_path, zone) in input {
+        if !ZONES.contains(&zone.as_str()) {
+            return Err(AppError::Validation(format!("未知的桌面分区：{zone}")));
+        }
+        let key = validate_desktop_path(raw_path, roots)?;
+        if out.insert(key, zone.clone()).is_some() {
+            return Err(AppError::Validation("手动归类包含重复路径".into()));
+        }
+    }
+    Ok(out)
+}
+
+/// 读取持久化的 override JSON：`{ version: 1, zones: { path: zone } }`；
+/// 损坏、未知分区或非对象一律忽略（不阻塞桌面文件读取）。
+pub fn decode_zone_overrides(value: Option<&serde_json::Value>) -> HashMap<String, String> {
+    let Some(zones) = value
+        .and_then(|value| value.get("zones"))
+        .and_then(|zones| zones.as_object())
+    else {
+        return HashMap::new();
+    };
+    let mut out = HashMap::new();
+    for (path, zone) in zones {
+        let Some(zone) = zone.as_str() else {
+            continue;
+        };
+        if !ZONES.contains(&zone) || path.trim().is_empty() {
+            continue;
+        }
+        if out.len() >= MAX_ZONE_OVERRIDES {
+            break;
+        }
+        out.insert(normalize_path_key(path), zone.to_string());
+    }
+    out
+}
+
+/// 持久化格式：保留版本号，便于后续兼容扩展。
+pub fn encode_zone_overrides(overrides: &HashMap<String, String>) -> serde_json::Value {
+    serde_json::json!({ "version": 1, "zones": overrides })
+}
+
+/// 校验前端提交的完整图标顺序：路径位于桌面目录内、不重复、总数上限；
+/// 任一项失败整体拒绝。返回规范化小写路径键数组。
+pub fn validate_item_order(input: &[String], roots: &[PathBuf]) -> AppResult<Vec<String>> {
+    if input.len() > MAX_ITEM_ORDER {
+        return Err(AppError::Validation(format!(
+            "桌面图标顺序最多保存 {MAX_ITEM_ORDER} 项"
+        )));
+    }
+    let mut out = Vec::with_capacity(input.len());
+    let mut seen = HashSet::with_capacity(input.len());
+    for raw_path in input {
+        let key = validate_desktop_path(raw_path, roots)?;
+        if !seen.insert(key.clone()) {
+            return Err(AppError::Validation("桌面图标顺序包含重复路径".into()));
+        }
+        out.push(key);
+    }
+    Ok(out)
+}
+
+/// 读取持久化的图标顺序 JSON：`{ version: 1, order: [key, ...] }`；
+/// 损坏、非数组或空路径一律忽略（不阻塞桌面文件读取）。
+pub fn decode_item_order(value: Option<&serde_json::Value>) -> Vec<String> {
+    let Some(items) = value
+        .and_then(|value| value.get("order"))
+        .and_then(|order| order.as_array())
+    else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for raw in items {
+        let Some(raw) = raw.as_str() else {
+            continue;
+        };
+        let key = normalize_path_key(raw);
+        if key.is_empty() || !seen.insert(key.clone()) {
+            continue;
+        }
+        if out.len() >= MAX_ITEM_ORDER {
+            break;
+        }
+        out.push(key);
+    }
+    out
+}
+
+/// 持久化格式：保留版本号，便于后续兼容扩展。
+pub fn encode_item_order(order: &[String]) -> serde_json::Value {
+    serde_json::json!({ "version": 1, "order": order })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "taskdock-layer-layout-{}",
+                uuid::Uuid::new_v4()
+            ));
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn zone_overrides_validate_paths_zones_and_cap() {
+        let dir = TempDir::new();
+        let desktop = dir.0.join("Desktop");
+        std::fs::create_dir_all(&desktop).unwrap();
+        let file = desktop.join("readme.md");
+        std::fs::write(&file, "hello").unwrap();
+        let roots = vec![desktop.clone()];
+
+        let mut ok = HashMap::new();
+        ok.insert(file.to_string_lossy().to_string(), "dev".to_string());
+        let normalized = validate_zone_overrides(&ok, &roots).expect("合法 override");
+        let key = normalize_path_key(&file.to_string_lossy());
+        assert_eq!(normalized.get(&key).map(String::as_str), Some("dev"));
+
+        let mut bad_zone = HashMap::new();
+        bad_zone.insert(file.to_string_lossy().to_string(), "unknown".to_string());
+        assert!(validate_zone_overrides(&bad_zone, &roots).is_err());
+
+        let outside = dir.0.join("elsewhere.txt");
+        let mut outside_map = HashMap::new();
+        outside_map.insert(outside.to_string_lossy().to_string(), "docs".to_string());
+        assert!(validate_zone_overrides(&outside_map, &roots).is_err());
+
+        let too_many: HashMap<String, String> = (0..=MAX_ZONE_OVERRIDES)
+            .map(|index| (format!("{}\\f{index}.txt", desktop.display()), "docs".into()))
+            .collect();
+        assert!(validate_zone_overrides(&too_many, &roots).is_err());
+    }
+
+    #[test]
+    fn decode_zone_overrides_ignores_corrupt_values() {
+        let decoded = decode_zone_overrides(Some(&serde_json::json!({
+            "version": 1,
+            "zones": {
+                "C:\\Users\\Demo\\Desktop\\readme.md": "docs",
+                "C:\\Users\\Demo\\Desktop\\bad.md": "nope",
+                "C:\\x": 12
+            }
+        })));
+        assert_eq!(decoded.len(), 1);
+        assert_eq!(
+            decoded.get("c:\\users\\demo\\desktop\\readme.md").map(String::as_str),
+            Some("docs")
+        );
+        assert!(decode_zone_overrides(Some(&serde_json::json!("bad"))).is_empty());
+    }
+
+    #[test]
+    fn item_order_validates_paths_duplicates_and_cap() {
+        let dir = TempDir::new();
+        let desktop = dir.0.join("Desktop");
+        std::fs::create_dir_all(&desktop).unwrap();
+        let a = desktop.join("a.md");
+        let b = desktop.join("b.md");
+        let roots = vec![desktop.clone()];
+
+        let validated = validate_item_order(
+            &[a.to_string_lossy().to_string(), b.to_string_lossy().to_string()],
+            &roots,
+        )
+        .expect("合法顺序");
+        assert_eq!(validated.len(), 2);
+        assert!(validated[0].ends_with("a.md"));
+
+        assert!(validate_item_order(
+            &[a.to_string_lossy().to_string(), a.to_string_lossy().to_string()],
+            &roots
+        )
+        .is_err());
+        let outside = dir.0.join("elsewhere.txt");
+        assert!(validate_item_order(&[outside.to_string_lossy().to_string()], &roots).is_err());
+        let too_many: Vec<String> = (0..=MAX_ITEM_ORDER)
+            .map(|index| format!("{}\\f{index}.txt", desktop.display()))
+            .collect();
+        assert!(validate_item_order(&too_many, &roots).is_err());
+    }
+
+    #[test]
+    fn decode_item_order_ignores_corrupt_and_duplicate_entries() {
+        let decoded = decode_item_order(Some(&serde_json::json!({
+            "version": 1,
+            "order": [
+                "C:\\Users\\Demo\\Desktop\\b.md",
+                "C:\\Users\\Demo\\Desktop\\b.md",
+                12,
+                "  ",
+                "C:\\Users\\Demo\\Desktop\\A.md"
+            ]
+        })));
+        assert_eq!(
+            decoded,
+            vec![
+                "c:\\users\\demo\\desktop\\b.md".to_string(),
+                "c:\\users\\demo\\desktop\\a.md".to_string()
+            ]
+        );
+        assert!(decode_item_order(Some(&serde_json::json!({ "order": "bad" }))).is_empty());
+        assert!(decode_item_order(None).is_empty());
+    }
+
+    #[test]
+    fn item_order_round_trips_with_version() {
+        let order = vec!["c:\\users\\demo\\desktop\\a.md".to_string()];
+        let encoded = encode_item_order(&order);
+        assert_eq!(encoded["version"], 1);
+        assert_eq!(decode_item_order(Some(&encoded)), order);
+    }
+}

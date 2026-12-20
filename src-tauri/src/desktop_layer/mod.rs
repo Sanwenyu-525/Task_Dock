@@ -13,6 +13,7 @@
 pub mod agenda;
 mod cabin;
 pub mod commands;
+mod desktop_layout;
 pub mod desktop_files;
 mod geometry;
 pub mod icons;

@@ -11,6 +11,7 @@ const shellDismiss = vi.fn();
 const promptOpen = vi.fn();
 const clipboardWrite = vi.fn();
 const zoneReplace = vi.fn();
+const orderReplace = vi.fn();
 let promptResultListener: ((result: { request_id: string; path: string; target: string }) => void) | null = null;
 vi.mock("../lib/bridge/desktopLayer", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/bridge/desktopLayer")>();
@@ -25,6 +26,7 @@ vi.mock("../lib/bridge/desktopLayer", async (importOriginal) => {
     desktopLayerClipboardWrite: (paths: string[], cut: boolean) => clipboardWrite(paths, cut),
     desktopLayerZoneOverridesReplace: (overrides: Record<string, string>) =>
       zoneReplace(overrides),
+    desktopLayerItemOrderReplace: (order: string[]) => orderReplace(order),
     onDesktopLayerPromptResult: (cb: (result: { request_id: string; path: string; target: string }) => void) => {
       promptResultListener = cb;
       return Promise.resolve(() => {
@@ -42,6 +44,7 @@ const fsDeleteJobStart = vi.fn();
 const fsUndoDeleteJobStart = vi.fn();
 const fsCopyJobStart = vi.fn();
 const fsMoveJobStart = vi.fn();
+const fsDragOut = vi.fn();
 const fsWindowsNewMenuList = vi.fn();
 const fsWindowsNewMenuCreate = vi.fn();
 const fsWindowsNewMenuDismiss = vi.fn();
@@ -59,6 +62,7 @@ vi.mock("../lib/bridge/files", async (importOriginal) => {
       fsCopyJobStart(paths, targetDir, conflict),
     fsMoveJobStart: (paths: string[], targetDir: string, conflict: string) =>
       fsMoveJobStart(paths, targetDir, conflict),
+    fsDragOut: (paths: string[]) => fsDragOut(paths),
     fsWindowsNewMenuList: (dir: string) => fsWindowsNewMenuList(dir),
     fsWindowsNewMenuCreate: (session: string, id: number) =>
       fsWindowsNewMenuCreate(session, id),
@@ -182,6 +186,8 @@ beforeEach(() => {
   clipboardWrite.mockResolvedValue({ status: "written", copied: 1, requested: 1 });
   zoneReplace.mockReset();
   zoneReplace.mockResolvedValue(FILES);
+  orderReplace.mockReset();
+  orderReplace.mockResolvedValue(FILES);
   fsOpen.mockReset();
   fsOpen.mockResolvedValue(undefined);
   fsOpenWith.mockReset();
@@ -195,6 +201,8 @@ beforeEach(() => {
   fsCopyJobStart.mockResolvedValue({ ...COMPLETED_JOB, id: "job-copy", kind: "copy" });
   fsMoveJobStart.mockReset();
   fsMoveJobStart.mockResolvedValue({ ...COMPLETED_JOB, id: "job-move", kind: "move" });
+  fsDragOut.mockReset();
+  fsDragOut.mockResolvedValue(undefined);
   fsWindowsNewMenuList.mockReset();
   fsWindowsNewMenuList.mockResolvedValue({
     session: "new-session-1",
@@ -488,6 +496,12 @@ describe("DesktopIconSurface", () => {
     await waitFor(() => expect(zoneReplace).toHaveBeenLastCalledWith({}));
   });
 
+  function pointerDrag(source: Element, target: Element | Document, x: number, y: number) {
+    fireEvent.pointerDown(source, { button: 0, buttons: 1, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(target, { buttons: 1, pointerId: 1, clientX: x, clientY: y });
+    fireEvent.pointerUp(document, { pointerId: 1, clientX: x, clientY: y });
+  }
+
   it("拖拽图标到分区卡片更新 override，不移动磁盘文件", async () => {
     const inboxFiles: DesktopFiles = {
       ...FILES,
@@ -520,17 +534,113 @@ describe("DesktopIconSurface", () => {
       .getByTestId("desktop-layer-zone-inbox")
       .querySelector('[data-testid="desktop-layer-desktop-item"]')!;
     const targetZone = screen.getByTestId("desktop-layer-zone-docs");
-    const dataTransfer = { effectAllowed: "", dropEffect: "", setData: vi.fn() };
-    fireEvent.dragStart(source, { dataTransfer });
-    fireEvent.dragOver(targetZone, { dataTransfer });
+    fireEvent.pointerDown(source, { button: 0, buttons: 1, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(targetZone, { buttons: 1, pointerId: 1, clientX: 60, clientY: 60 });
     expect(targetZone.getAttribute("data-drop-target")).toBe("true");
-    fireEvent.drop(targetZone, { dataTransfer });
+    fireEvent.pointerUp(document, { pointerId: 1 });
     await waitFor(() =>
       expect(zoneReplace).toHaveBeenCalledWith({
         "c:\\users\\demo\\desktop\\archive.zip": "docs",
       }),
     );
     expect(onFiles).toHaveBeenCalled();
+  });
+
+  it("拖拽同分区图标到另一图标前/后调用排序持久化并更新视图", async () => {
+    const alpha = {
+      id: "C:\\Users\\demo\\Desktop\\alpha.ts",
+      name: "alpha.ts",
+      path: "C:\\Users\\demo\\Desktop\\alpha.ts",
+      is_dir: false,
+      ext: "ts",
+      size: 1,
+      modified_ms: 5,
+      auto_zone: "dev" as const,
+      zone: "dev" as const,
+    };
+    const beta = { ...alpha, id: "C:\\Users\\demo\\Desktop\\beta.ts", name: "beta.ts", path: "C:\\Users\\demo\\Desktop\\beta.ts" };
+    const orderFiles: DesktopFiles = {
+      ...FILES,
+      items: [alpha, beta, FILES.items[0], FILES.items[1]],
+    };
+    const updated = { ...orderFiles, item_order: [] };
+    orderReplace.mockResolvedValueOnce(updated);
+    const onFiles = vi.fn();
+    render(
+      <DesktopIconSurface files={orderFiles} loading={false} error={null} onRefresh={() => {}} onFiles={onFiles} />,
+    );
+    const items = screen.getAllByTestId("desktop-layer-desktop-item");
+    const alphaEl = items.find((el) => el.textContent?.includes("alpha.ts"))!;
+    const betaEl = items.find((el) => el.textContent?.includes("beta.ts"))!;
+    alphaEl.getBoundingClientRect = () =>
+      ({ left: 100, top: 100, right: 180, bottom: 180, width: 80, height: 80, x: 100, y: 100, toJSON: () => ({}) }) as DOMRect;
+    pointerDrag(betaEl, alphaEl, 120, 140);
+    await waitFor(() =>
+      expect(orderReplace).toHaveBeenCalledWith([
+        "c:\\users\\demo\\desktop\\beta.ts",
+        "c:\\users\\demo\\desktop\\alpha.ts",
+        "c:\\users\\demo\\desktop\\task_dock",
+        "c:\\users\\demo\\desktop\\readme.md",
+      ]),
+    );
+    await waitFor(() => expect(onFiles).toHaveBeenCalledWith(updated));
+  });
+
+  it("拖拽文件到文件夹图标真实移动并提示结果", async () => {
+    const onRefresh = vi.fn();
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={onRefresh} />);
+    const items = screen.getAllByTestId("desktop-layer-desktop-item");
+    const readme = items.find((el) => el.textContent?.includes("readme.md"))!;
+    const folder = items.find((el) => el.textContent?.includes("Task_Dock"))!;
+    pointerDrag(readme, folder, 50, 50);
+    await waitFor(() =>
+      expect(fsMoveJobStart).toHaveBeenCalledWith(
+        ["C:\\Users\\demo\\Desktop\\readme.md"],
+        "C:\\Users\\demo\\Desktop\\Task_Dock",
+        "rename",
+      ),
+    );
+    expect(await screen.findByTestId("desktop-layer-toast")).toHaveProperty(
+      "textContent",
+      expect.stringContaining("已移动 1 项到「Task_Dock」"),
+    );
+    expect(onRefresh).toHaveBeenCalled();
+  });
+
+  it("拖拽时显示暂存架落点，放下后以引用模式添加", async () => {
+    shelfAddPaths.mockResolvedValueOnce({ added: [{ id: "shelf-1" }], failed: [] });
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
+    const readme = screen
+      .getAllByTestId("desktop-layer-desktop-item")
+      .find((el) => el.textContent?.includes("readme.md"))!;
+    fireEvent.pointerDown(readme, { button: 0, buttons: 1, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(readme, { buttons: 1, pointerId: 1, clientX: 20, clientY: 20 });
+    const shelfDrop = screen.getByTestId("desktop-layer-shelf-drop");
+    fireEvent.pointerMove(shelfDrop, { buttons: 1, pointerId: 1, clientX: 300, clientY: 500 });
+    expect(shelfDrop.getAttribute("data-active")).toBe("true");
+    fireEvent.pointerUp(document, { pointerId: 1 });
+    await waitFor(() =>
+      expect(shelfAddPaths).toHaveBeenCalledWith(
+        ["C:\\Users\\demo\\Desktop\\readme.md"],
+        "reference",
+        "drag",
+      ),
+    );
+    expect(await screen.findByTestId("desktop-layer-toast")).toHaveProperty(
+      "textContent",
+      expect.stringContaining("已暂存 1 项到 Task Dock"),
+    );
+  });
+
+  it("拖出窗口边界调用原生 OLE 拖出", async () => {
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
+    const readme = screen
+      .getAllByTestId("desktop-layer-desktop-item")
+      .find((el) => el.textContent?.includes("readme.md"))!;
+    fireEvent.pointerDown(readme, { button: 0, buttons: 1, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(document, { buttons: 1, pointerId: 1, clientX: -4, clientY: 20 });
+    await waitFor(() => expect(fsDragOut).toHaveBeenCalledWith(["C:\\Users\\demo\\Desktop\\readme.md"]));
+    expect(screen.queryByTestId("desktop-layer-shelf-drop")).toBeNull();
   });
 
   it("一键整理展示确认面板，确认写入 override 并可撤销恢复", async () => {

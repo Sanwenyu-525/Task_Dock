@@ -133,4 +133,36 @@
 
 证据目录（本机，未入库）：`tmp/acceptance/desktop-layer-p2/20261220/`（`rust-tests-fileops-2.log`、`rust-tests-clipboard-cut.log`、`rust-tests-clipboard-export.log`、`rust-tests-shell-menu.log`、`rust-live-shell-menu.log`），以及本轮复跑 `fileops/`（`verify.mjs`、`report.json`、`verify.out.log`、`dev.log`、`vite.log`、`build.log`、`tsc.log`、`vitest.log`、`shots/01-cabin-degraded.png`）。
 
-后续按 P2 发布清单补齐：拖拽排序 / 拖到文件夹 / 拖入暂存架 → 对齐网格 / 自动排列 / 第三方角标 → 带 Explorer 的真实挂载整链验收、Explorer 重启重接管与 Release 性能复测。
+后续按 P2 发布清单补齐（原顺序）：~~拖拽排序 / 拖到文件夹 / 拖入暂存架~~（见 §8 增量已实现）→ 对齐网格 / 自动排列 / 第三方角标 → 带 Explorer 的真实挂载整链验收、Explorer 重启重接管与 Release 性能复测。
+
+## 8. 增量：拖拽排序 / 拖到文件夹 / 拖入暂存架 / OLE 拖出（2026-12-20）
+
+在「拖到分区卡片改归类」的基础上升级为统一指针拖拽手势，不引入新表、不改壁纸、不移动文件除非用户显式拖入文件夹：
+
+- **布局偏好模块**：新增 `src-tauri/src/desktop_layer/desktop_layout.rs`，把原分区 override 的校验 / 编解码迁入并新增图标排序：既有 `application_settings` 键 `desktop_layer_item_order`（`{version:1, order:[规范化小写路径]}`，上限 500，损坏值读取容错）。`validate_item_order` 整表校验绝对路径位于桌面目录内、去重与上限，任一项非法整体拒绝；`DesktopFiles` 增加 `item_order`，枚举时按 order 排名优先、未登记项保持原默认排序（modified desc + name）。
+- **命令与权限**：`desktop_layer_item_order_replace` 仅桌面层 / 桌面舱窗口可调（主窗与设置窗被拒）；写入顺序与分区 override 互不覆盖，二者返回最新桌面文件列表。旧 `desktop_files.rs` 通过 re-export 保持公开函数名兼容，文件规模 419 行。
+- **前端拖拽**：新增 `useIconDrag.ts`（指针手势：左键移动超过 5px 进入拖拽，不使用 HTML5 `draggable` / `setPointerCapture`，短暂抑制拖拽后的 click），`iconSurfaceModel.ts` 增加 `orderedItems` / `zoneItems`（按 `item_order` 排序）/ `reorderItemOrder` / `canMoveIntoFolder` / `placementFromPointer` 纯函数：
+  - 同分区拖到图标前/后：显示插入线，松手调用 `desktop_layer_item_order_replace` 持久化并应用返回结果；
+  - 拖到文件夹图标：调用 `fsMoveJobStart(paths, folder.path, "rename")` 真实移动，禁止拖入自身、子目录、已在其中的位置或祖先；
+  - 拖到分区卡片或其他分区图标：继续写分区 override（只改视图）；
+  - 拖拽时底部出现「拖到这里暂存到 Task Dock」落点，放下调用 `shelfAddPaths(paths, "reference", "drag")` 并提示结果；
+  - 拖出窗口边界：调用既有 `fsDragOut(paths)`（OLE 复制语义）。
+- **测试**：`iconSurfaceModel.test.ts` 新增排序 / 文件夹校验 / 插入位置纯模型 4 用例；`DesktopIconSurface.test.tsx` 更新原 HTML5 拖拽用例为指针手势，并新增排序、拖入文件夹、暂存架落点、拖出窗口 4 个交互用例；中英文案 8 键。
+
+### 检查结果
+
+| 检查 | 结果 | 证据 |
+| --- | --- | --- |
+| `npx tsc --noEmit` | 通过（0 错误） | `tmp/acceptance/desktop-layer-p2/20261220/drag/tsc.log` |
+| 前端定向 Vitest（desktop-layer / DesktopLayerSection / DesktopLite） | **8 文件 / 73 用例通过**（新增 `iconSurfaceModel.test.ts` 4 用例；`DesktopIconSurface.test.tsx` 20 用例） | `drag/vitest.log` |
+| 前端生产构建 + 入口 CSS 检查 | 通过：`build_exit=0`；`CHECK-PASSED`（1 个 CSS / 18674 条规则） | `drag/frontend-build.log`、`drag/check-entry-css.log` |
+| Rust 定向单测 `desktop_layer::` | **29 通过 / 0 失败 / 2 ignored**（含 `desktop_layout` 5 个布局校验新用例与 `desktop_files` 排序应用用例） | `drag/rust-tests.log` |
+| 独立桌面 Debug 原生验收（隔离数据目录） | **11 PASS / 0 FAIL / 1 ENVIRONMENT BLOCKED** | `drag/report.json`、`drag/verify.out.log`、`drag/verify.mjs` |
+| 真实挂载 + 接管图标 + 鼠标拖拽端到端 | `ENVIRONMENT BLOCKED`；前端拖拽手势与落点由 jsdom 用例覆盖 | 同上报告 `blocked` 项 |
+
+### 原生验收（隔离桌面）细节与偏差
+
+- **验收对象偏差（如实记录）**：本轮 Debug 二进制由**主工作树当前代码**构建（`cargo build --no-default-features --bin task-dock`，`CARGO_TARGET_DIR=target-dev-head`，产物 `src-tauri/target-dev-head/debug/task-dock.exe`，130,440,704 字节，sha256 `e12ad44f407335d1174ae2b02d55cec8b9672dd7805593129698e6758f62a98a`，构建于 2026-12-20 13:59:19），构建时主仓 HEAD `9d7cc1d` 且包含其他并行任务未提交改动，**不是干净 HEAD 构建**；本报告结论仅针对本增量 IPC / 隔离数据库排序行为。独立验收桌面无 Explorer/Progman，启用仍进入退化形态；Vite 绑定 `127.0.0.1:1420`，应用使用 `--host-resolver-rules="MAP localhost 127.0.0.1"` 连接本轮 Vite。首次运行在启用后等待桌面舱页面超时（未执行到本增量检查）；改为先由主窗调用 `desktop_layer_open_cabin` 再定位页面后通过，其余环境与上一轮一致。
+- **PASS 覆盖**：实例启动与 CDP 归属；退化形态（`enabled=false, desired=true, last_error` 含 Progman）；主窗打开桌面舱；`desktop_layer_desktop_files` 返回 124 项、`item_order=[]` 且分区枚举合法；主窗调用 `desktop_layer_item_order_replace` 被拒（`无权修改桌面图标顺序`）；舱窗写入两项顺序后返回规范化 `item_order` 且视图 B 排在 A 前；关闭重开桌面舱从隔离 DB 回读一致；重复路径 / 桌面外路径 / 超 500 项分别返回明确校验错误并保留原顺序；写入分区 override 时 `item_order` 保持且 `auto_zone` 不变；清空顺序后 `item_order=[]` 且两项原文件大小/mtime 不变；关闭桌面层后期望值 / `last_error` 清除、桌面舱页面销毁。
+- **ENVIRONMENT BLOCKED / 未执行**：真实挂载 + 接管图标 + 真实鼠标排序指示 / 拖到文件夹移动 / 拖到暂存架 / 拖出窗口 OLE 拖出未执行（独立验收桌面无 Progman、桌面层窗口被销毁，且避免污染用户真实桌面与共享剪贴板）；由同代码 Vitest 8 文件 / 73 用例、Rust 定向单测与既有 `fs_drag_out` / `fsMoveJobStart` / `shelf_add_paths` 链路覆盖，待带 Explorer 的测试会话或真机授权环境补验。
+- **交互边界**：排序仅在同一分区图标之间显示插入线；拖到其他分区图标按分区归类处理并仅改视图；暂存架落点采用引用模式不复制文件；拖出窗口为复制语义且不提供应用内撤销；未做对齐网格 / 自动排列 / 第三方角标 / 键盘快捷键。

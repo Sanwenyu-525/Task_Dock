@@ -51,9 +51,21 @@ export interface LocalToastState {
   onAction?: () => void;
 }
 
+export type DragPlacement = "before" | "after";
+
+/** 拖拽落点：图标排序、文件夹（真实移动）、分区归类、暂存架。 */
+export type DragDropTarget =
+  | { kind: "reorder"; zone: CabinZone; targetId: string; placement: DragPlacement }
+  | { kind: "folder"; targetId: string }
+  | { kind: "zone"; zone: CabinZone }
+  | { kind: "shelf" };
+
 export interface DragState {
   item: DesktopFileItem;
   paths: string[];
+  x: number;
+  y: number;
+  target: DragDropTarget | null;
 }
 
 export interface DragGuard {
@@ -62,8 +74,78 @@ export interface DragGuard {
   y: number;
 }
 
+/** 按手动顺序（item_order）排好的全部桌面项；未登记项保持后端返回的默认顺序。 */
+export function orderedItems(files: DesktopFiles | null): DesktopFileItem[] {
+  const items = files?.items ?? [];
+  const rank = new Map<string, number>();
+  for (const [index, path] of (files?.item_order ?? []).entries()) {
+    rank.set(overrideKey(path), index);
+  }
+  if (rank.size === 0) return items;
+  return items
+    .map((item, index) => ({ item, index, rank: rank.get(overrideKey(item.path)) }))
+    .sort((left, right) => {
+      if (left.rank != null && right.rank != null) return left.rank - right.rank;
+      if (left.rank != null) return -1;
+      if (right.rank != null) return 1;
+      return left.index - right.index;
+    })
+    .map((entry) => entry.item);
+}
+
 export function zoneItems(files: DesktopFiles | null, zone: CabinZone): DesktopFileItem[] {
-  return (files?.items ?? []).filter((item) => item.zone === zone);
+  return orderedItems(files).filter((item) => item.zone === zone);
+}
+
+/** 生成完整排序数组（只含当前存在项，避免废弃路径长期累积）。 */
+export function desktopItemOrder(files: DesktopFiles | null): string[] {
+  return orderedItems(files).map((item) => overrideKey(item.path));
+}
+
+/** 将一组路径移到目标图标前/后，返回新的完整排序数组。 */
+export function reorderItemOrder(
+  files: DesktopFiles | null,
+  paths: string[],
+  target: DesktopFileItem,
+  placement: DragPlacement,
+): string[] {
+  const base = desktopItemOrder(files);
+  const dragged = new Set(paths.map(overrideKey));
+  const targetKey = overrideKey(target.path);
+  if (dragged.size === 0 || dragged.has(targetKey)) return base;
+  const moving = base.filter((key) => dragged.has(key));
+  const remaining = base.filter((key) => !dragged.has(key));
+  const targetIndex = remaining.indexOf(targetKey);
+  if (targetIndex < 0) return base;
+  const insertAt = placement === "after" ? targetIndex + 1 : targetIndex;
+  return [...remaining.slice(0, insertAt), ...moving, ...remaining.slice(insertAt)];
+}
+
+/** 文件夹落点校验：必须是目录；禁止拖入自身、自己的子目录、已在其中的位置或祖先。 */
+export function canMoveIntoFolder(
+  paths: string[],
+  folder: DesktopFileItem,
+): boolean {
+  if (!folder.is_dir || paths.length === 0) return false;
+  const folderKey = overrideKey(folder.path);
+  return paths.every((path) => {
+    const key = overrideKey(path);
+    if (!key || key === folderKey) return false;
+    if (key.startsWith(`${folderKey}\\`)) return false;
+    if (folderKey.startsWith(`${key}\\`)) return false;
+    return true;
+  });
+}
+
+/** 根据指针位置计算图标前/后插入位置（网格按中线，行外按上下）。 */
+export function placementFromPointer(
+  rect: { left: number; top: number; right: number; bottom: number; width: number },
+  x: number,
+  y: number,
+): DragPlacement {
+  if (y > rect.bottom) return "after";
+  if (y < rect.top) return "before";
+  return x < rect.left + rect.width / 2 ? "before" : "after";
 }
 
 export function desktopDirectory(files: DesktopFiles | null): string | null {
