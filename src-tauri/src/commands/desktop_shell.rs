@@ -13,6 +13,14 @@ use crate::desktop_shell::{
 use crate::error::{AppError, AppResult};
 use crate::navigation::NavigationResult;
 
+mod appearance; mod autohide; mod panels; mod search; mod taskview;
+
+pub use appearance::{desktop_shell_appearance_get, desktop_shell_set_appearance, __cmd__desktop_shell_appearance_get, __cmd__desktop_shell_set_appearance, __tauri_command_name_desktop_shell_appearance_get, __tauri_command_name_desktop_shell_set_appearance};
+pub use autohide::{desktop_shell_auto_hide_get, desktop_shell_set_auto_hide, __cmd__desktop_shell_auto_hide_get, __cmd__desktop_shell_set_auto_hide, __tauri_command_name_desktop_shell_auto_hide_get, __tauri_command_name_desktop_shell_set_auto_hide};
+pub use panels::{desktop_shell_open_panel, __cmd__desktop_shell_open_panel, __tauri_command_name_desktop_shell_open_panel};
+pub use search::{desktop_shell_desktop_files, __cmd__desktop_shell_desktop_files, __tauri_command_name_desktop_shell_desktop_files};
+pub use taskview::{desktop_shell_open_taskview, __cmd__desktop_shell_open_taskview, __tauri_command_name_desktop_shell_open_taskview, desktop_shell_close_taskview, __cmd__desktop_shell_close_taskview, __tauri_command_name_desktop_shell_close_taskview, desktop_shell_taskview_windows, __cmd__desktop_shell_taskview_windows, __tauri_command_name_desktop_shell_taskview_windows, desktop_shell_taskview_activate, __cmd__desktop_shell_taskview_activate, __tauri_command_name_desktop_shell_taskview_activate, desktop_shell_taskview_close_window, __cmd__desktop_shell_taskview_close_window, __tauri_command_name_desktop_shell_taskview_close_window};
+
 const SETTINGS_WINDOWS: &[&str] = &["workspace", "main"];
 /// 内部设置键：Dock 固定项拖拽后的自定义顺序（target_id 列表，仅影响 Dock 展示顺序）。
 const DOCK_ORDER_SETTING: &str = "desktop_shell_dock_order";
@@ -31,6 +39,7 @@ const SHELL_WINDOWS: &[&str] = &[
     shell_windows::WEATHER_LABEL,
     shell_windows::TRAY_LABEL,
     shell_windows::NATIVE_RETURN_LABEL,
+    shell_windows::DOCKPOP_LABEL,
 ];
 /// 可切换原生任务栏预览的窗口：返回浮窗（退出预览）、Dock 与共享浮层（进入预览）。
 const NATIVE_PREVIEW_WINDOWS: &[&str] = &[
@@ -48,7 +57,6 @@ const RESTORE_WINDOWS: &[&str] = &[
 ];
 /// 通知横幅窗口专属命令白名单：不加入 `SHELL_WINDOWS`，避免横幅获得全部壳层权限。
 const BANNER_WINDOWS: &[&str] = &[shell_windows::BANNER_LABEL];
-
 /// 副屏任务栏窗口（动态 label）可调用全部壳层/岛屿通用命令，但不可调用设置页专属命令。
 fn label_allowed(label: &str, allowed: &[&str]) -> bool {
     if allowed.contains(&label) {
@@ -212,6 +220,9 @@ pub fn desktop_shell_set_power_plan(
     desktop_shell::power::set_plan(&id).map_err(AppError::Unavailable)
 }
 
+/// 排序 target_id 单项长度上限：需容纳 `winpin:<AUMID>`（AUMID 上限 256 + 前缀）。
+const ORDER_ID_MAX_CHARS: usize = 300;
+
 /// 清理排序 target_id：去空白、去空项、限长并去重。
 fn clean_order(order: Vec<String>, max: usize, label: &str) -> AppResult<Vec<String>> {
     if order.len() > max {
@@ -220,7 +231,7 @@ fn clean_order(order: Vec<String>, max: usize, label: &str) -> AppResult<Vec<Str
     let mut cleaned: Vec<String> = Vec::with_capacity(order.len());
     for id in order {
         let id = id.trim();
-        if id.is_empty() || id.chars().count() > 260 {
+        if id.is_empty() || id.chars().count() > ORDER_ID_MAX_CHARS {
             continue;
         }
         if !cleaned.iter().any(|existing| existing == id) {
@@ -353,21 +364,6 @@ pub async fn desktop_shell_toggle_panel(
     Ok(desktop_shell::status(&app))
 }
 
-/// 右键菜单等入口直接打开指定浮层面板（已打开同一面板时仅聚焦）。
-#[tauri::command]
-pub async fn desktop_shell_open_panel(
-    app: AppHandle,
-    window: tauri::Window,
-    panel: String,
-) -> AppResult<DesktopShellStatus> {
-    assert_allowed(&window, ISLAND_WINDOWS)?;
-    let kind = desktop_shell::PanelKind::parse(&panel)
-        .ok_or_else(|| AppError::Unavailable(format!("未知的桌面壳层面板：{panel}")))?;
-    desktop_shell::open_panel_from(&app, kind, false, "ui", Some(window.label()))
-        .map_err(AppError::Unavailable)?;
-    Ok(desktop_shell::status(&app))
-}
-
 #[tauri::command]
 pub fn desktop_shell_set_dock_metrics(
     app: AppHandle,
@@ -377,6 +373,18 @@ pub fn desktop_shell_set_dock_metrics(
 ) -> AppResult<bool> {
     assert_allowed(&window, &[shell_windows::DOCK_LABEL])?;
     Ok(desktop_shell::set_dock_metrics(&app, width, height))
+}
+
+/// Dock 弹层窗口上报当前是否有弹层内容：打开时放行鼠标事件并在自动隐藏期间保持任务栏可见。
+#[tauri::command]
+pub fn desktop_shell_set_dock_pop_interactive(
+    app: AppHandle,
+    window: tauri::Window,
+    interactive: bool,
+) -> AppResult<bool> {
+    assert_allowed(&window, &[shell_windows::DOCKPOP_LABEL])?;
+    desktop_shell::set_dock_pop_open(interactive);
+    Ok(shell_windows::set_dock_pop_interactive(&app, interactive))
 }
 
 /// 三岛窗口上报自身内容尺寸（CSS px）：weather / dock / tray 各自更新窗口矩形。
@@ -393,6 +401,26 @@ pub fn desktop_shell_set_island_metrics(
         window.label(),
         width,
         height,
+    ))
+}
+
+/// 副屏任务栏窗口上报悬停提示占用的额外高度（CSS px）：向上临时扩展窗口，底边锚定不动。
+#[tauri::command]
+pub fn desktop_shell_set_secondary_stage(
+    app: AppHandle,
+    window: tauri::Window,
+    extra_height: f64,
+) -> AppResult<bool> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    if !shell_windows::is_secondary_label(window.label()) {
+        return Err(AppError::Forbidden(
+            "仅副屏任务栏窗口可上报提示扩展高度".into(),
+        ));
+    }
+    Ok(shell_windows::apply_secondary_stage(
+        &app,
+        window.label(),
+        extra_height,
     ))
 }
 
@@ -875,7 +903,9 @@ mod tests {
         assert!(!RESTORE_WINDOWS.contains(&shell_windows::MENU_LABEL));
         assert!(ISLAND_WINDOWS.contains(&shell_windows::DOCK_LABEL));
         assert!(!ISLAND_WINDOWS.contains(&shell_windows::MENU_LABEL));
-        assert_eq!(SHELL_WINDOWS.len(), 5);
+        assert_eq!(SHELL_WINDOWS.len(), 6);
+        assert!(SHELL_WINDOWS.contains(&shell_windows::DOCKPOP_LABEL));
+        assert!(!ISLAND_WINDOWS.contains(&shell_windows::DOCKPOP_LABEL));
         assert_eq!(BANNER_WINDOWS, &[shell_windows::BANNER_LABEL]);
         assert!(!SHELL_WINDOWS.contains(&shell_windows::BANNER_LABEL));
         assert!(NATIVE_PREVIEW_WINDOWS.contains(&shell_windows::NATIVE_RETURN_LABEL));

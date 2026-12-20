@@ -3,8 +3,12 @@
 //! 业务调用统一经 `../errors` 的 invokeCommand；事件走 `@tauri-apps/api/event`。
 
 import { invokeCommand as invoke } from "../errors";
-import { listen } from "@tauri-apps/api/event";
+import { emit, emitTo, listen } from "@tauri-apps/api/event";
 import type { UnlistenFn } from "@tauri-apps/api/event";
+import type { DesktopFiles } from "./desktopLayer";
+export * from "./desktopShellAppearance";
+export * from "./desktopShellTaskView";
+export * from "./desktopShellBanner";
 
 export type DesktopShellPanelName =
   | "menu"
@@ -14,7 +18,8 @@ export type DesktopShellPanelName =
   | "bt"
   | "sysmon"
   | "weather"
-  | "ime";
+  | "ime"
+  | "search";
 
 /** 与 Rust `desktop_shell::DesktopShellStatus` 对齐。 */
 export interface DesktopShellStatus {
@@ -32,6 +37,8 @@ export interface DesktopShellStatus {
   crash_recovered: boolean;
   /** v3：当前是否处于「临时查看原生任务栏/托盘」预览。 */
   native_preview: boolean;
+  /** 任务栏自动隐藏开关（设置 `desktop_shell_auto_hide`，默认关）。 */
+  auto_hide_enabled?: boolean;
 }
 
 export type PermissionState = "unspecified" | "allowed" | "denied" | "unavailable";
@@ -129,8 +136,10 @@ export interface DesktopShellWifiNetworks {
 export interface DesktopShellApp {
   target_id: string;
   display_name: string;
-  /** 真实可执行文件路径；未匹配应用库的 Windows 固定项用于 `winpin:` 图标回退。 */
+  /** 真实可执行文件路径；未匹配应用库的 Windows 固定项用于 `winpin:` 图标回退（打包应用为空）。 */
   exe_path?: string;
+  /** UWP / MSIX 打包应用的 AppUserModelID；`winpin:` 固定项图标经 `nav_app_icon(app_key)` 提取。 */
+  app_user_model_id?: string;
   /** 开始菜单全量索引条目的扫描身份（exe 小写路径或 UWP AUMID），用于 `nav_app_icon` 与启动复核。 */
   app_key?: string;
   /** 开始菜单全量索引条目来源：startmenu | registry | uwp | known | app_paths。 */
@@ -466,8 +475,75 @@ export const desktopShellOpenPanel = (panel: DesktopShellPanelName) =>
 export const desktopShellSetDockMetrics = (width: number, height: number) =>
   invoke<boolean>("desktop_shell_set_dock_metrics", { width, height });
 
+/** Dock 弹层窗口（`desktop-shell-dockpop`）独立渲染的弹层内容：溢出菜单 / 从溢出菜单打开的跳转列表。 */
+export type DockPopSpec =
+  | { kind: "overflow"; apps: DesktopShellApp[]; anchorDx: number; stageW: number }
+  | { kind: "context"; app: DesktopShellApp; anchorDx: number; stageW: number };
+
+const DOCKPOP_LABEL = "desktop-shell-dockpop";
+const DOCKPOP_SPEC_EVENT = "desktop-shell://dockpop-spec";
+const DOCKPOP_HOVER_EVENT = "desktop-shell://dockpop-hover";
+const DOCKPOP_DISMISS_EVENT = "desktop-shell://dockpop-dismiss";
+
+function normalizeDockPopSpec(raw: unknown): DockPopSpec | null {
+  if (!raw || typeof raw !== "object") return null;
+  const spec = raw as { kind?: unknown; apps?: unknown; app?: unknown; anchorDx?: unknown; stageW?: unknown };
+  const anchorDx =
+    typeof spec.anchorDx === "number" && Number.isFinite(spec.anchorDx) ? spec.anchorDx : 0;
+  const stageW =
+    typeof spec.stageW === "number" && Number.isFinite(spec.stageW) && spec.stageW > 0
+      ? spec.stageW
+      : 0;
+  if (spec.kind === "overflow" && Array.isArray(spec.apps)) {
+    const apps = (spec.apps as DesktopShellApp[]).filter(
+      (app) => app && typeof app.target_id === "string",
+    );
+    return { kind: "overflow", apps, anchorDx, stageW };
+  }
+  if (spec.kind === "context" && spec.app && typeof (spec.app as DesktopShellApp).target_id === "string") {
+    return { kind: "context", app: spec.app as DesktopShellApp, anchorDx, stageW };
+  }
+  return null;
+}
+
+/** Dock 弹层窗上报是否显示弹层：true 时窗口接收鼠标事件并参与自动隐藏判定，false 时完全穿透。 */
+export const desktopShellSetDockPopInteractive = (interactive: boolean) =>
+  invoke<boolean>("desktop_shell_set_dock_pop_interactive", { interactive });
+
+/** Dock 主窗 → 弹层窗：下发待渲染弹层内容；`null` 收起。 */
+export const emitDesktopShellDockPopSpec = (spec: DockPopSpec | null): Promise<void> =>
+  emitTo(DOCKPOP_LABEL, DOCKPOP_SPEC_EVENT, { spec });
+
+export const onDesktopShellDockPopSpec = (
+  cb: (spec: DockPopSpec | null) => void,
+): Promise<UnlistenFn> =>
+  listen<{ spec?: unknown }>(DOCKPOP_SPEC_EVENT, (event) => {
+    cb(normalizeDockPopSpec(event.payload?.spec));
+  });
+
+/** 弹层窗 → Dock 主窗：指针进入/离开弹层实际面板（true 取消关闭计时，false 重新计时）。 */
+export const emitDesktopShellDockPopHover = (hovering: boolean): Promise<void> =>
+  emit(DOCKPOP_HOVER_EVENT, { hovering });
+
+export const onDesktopShellDockPopHover = (
+  cb: (payload: { hovering: boolean }) => void,
+): Promise<UnlistenFn> =>
+  listen<{ hovering?: boolean }>(DOCKPOP_HOVER_EVENT, (event) => {
+    cb({ hovering: Boolean(event.payload?.hovering) });
+  });
+
+/** 弹层窗 → Dock 主窗：弹层已自行收起（Esc / 执行动作后），Dock 同步清理打开状态。 */
+export const emitDesktopShellDockPopDismiss = (): Promise<void> => emit(DOCKPOP_DISMISS_EVENT);
+
+export const onDesktopShellDockPopDismiss = (cb: () => void): Promise<UnlistenFn> =>
+  listen(DOCKPOP_DISMISS_EVENT, () => cb());
+
 export const desktopShellSetIslandMetrics = (width: number, height: number) =>
   invoke<boolean>("desktop_shell_set_island_metrics", { width, height });
+
+/** 副屏任务栏窗口上报悬停提示占用的额外高度（CSS px）：Rust 向上临时扩展窗口，底边锚定不动。 */
+export const desktopShellSetSecondaryStage = (extraHeight: number) =>
+  invoke<boolean>("desktop_shell_set_secondary_stage", { extraHeight });
 
 export const desktopShellSetMenuHeight = (height: number) =>
   invoke<boolean>("desktop_shell_set_menu_height", { height });
@@ -480,6 +556,10 @@ export const desktopShellBackdrop = (kind: BackdropKind = "dock") =>
   invoke<string | null>("desktop_shell_backdrop", { kind });
 
 export const desktopShellMetrics = () => invoke<DesktopShellMetrics>("desktop_shell_metrics");
+
+/** 独立搜索面板：读取桌面文件视图（复用桌面层只读枚举，不移动 / 不写磁盘文件）。 */
+export const desktopShellDesktopFiles = () =>
+  invoke<DesktopFiles>("desktop_shell_desktop_files");
 
 /** v7：读取系统当前媒体会话（GSMTC）。 */
 export const desktopShellMedia = (sessionId?: string | null) =>
@@ -498,6 +578,14 @@ export const desktopShellMediaAction = (
     sessionId: sessionId ?? null,
   });
 
+/** 读取任务栏自动隐藏开关当前值（设置 `desktop_shell_auto_hide`，默认关）。 */
+export const desktopShellAutoHideGet = () =>
+  invoke<boolean>("desktop_shell_auto_hide_get");
+
+/** 切换任务栏自动隐藏：立即生效并持久化；开启且壳层运行时启动底部热区/离开延迟协调。 */
+export const desktopShellSetAutoHide = (enabled: boolean) =>
+  invoke<boolean>("desktop_shell_set_auto_hide", { enabled });
+
 export const desktopShellSetVolume = (percent: number) =>
   invoke<void>("desktop_shell_set_volume", { percent: Math.round(percent) });
 
@@ -515,71 +603,6 @@ export const desktopShellAgenda = (month?: string) =>
 
 export const desktopShellClearNotifications = () =>
   invoke<number>("desktop_shell_clear_notifications");
-
-/** 与 Rust `desktop_shell::notification_tracker::NotificationBannerItem` 对齐。 */
-export interface DesktopShellNotificationBanner {
-  key: string;
-  source: "system" | "taskdock";
-  app_name: string;
-  title: string;
-  body: string;
-  created_at: string;
-}
-
-export interface DesktopShellNotificationBannerEvent {
-  items: DesktopShellNotificationBanner[];
-}
-
-export interface DesktopShellNotificationFocusEvent {
-  key: string;
-}
-
-export interface DesktopShellNotificationsChangedEvent {
-  unread: number;
-}
-
-/** 当前待展示的通知横幅队列（横幅窗口加载 / 重连时对齐）。 */
-export const desktopShellNotificationBanners = () =>
-  invoke<DesktopShellNotificationBanner[]>("desktop_shell_notification_banners");
-
-/** 忽略 / 关闭当前横幅：仅从待展示队列移除，不删除通知中心条目。 */
-export const desktopShellDismissNotificationBanner = (key: string) =>
-  invoke<DesktopShellNotificationBanner[]>("desktop_shell_dismiss_notification_banner", { key });
-
-/** 点击横幅「查看」：打开日历通知面板并定位高亮对应通知。 */
-export const desktopShellOpenNotificationBanner = (key: string) =>
-  invoke<void>("desktop_shell_open_notification_banner", { key });
-
-/** 通知中心挂载时一次性消费待定位通知 key。 */
-export const desktopShellTakeNotificationFocus = () =>
-  invoke<string | null>("desktop_shell_take_notification_focus");
-
-export const onDesktopShellNotificationBanner = (
-  cb: (payload: DesktopShellNotificationBannerEvent) => void,
-): Promise<UnlistenFn> =>
-  listen<{ items?: DesktopShellNotificationBanner[] }>(
-    "desktop-shell://notification-banner",
-    (event) => {
-      const items = Array.isArray(event.payload?.items) ? event.payload.items : [];
-      cb({ items });
-    },
-  );
-
-export const onDesktopShellNotificationFocus = (
-  cb: (payload: DesktopShellNotificationFocusEvent) => void,
-): Promise<UnlistenFn> =>
-  listen<{ key?: string }>("desktop-shell://notification-focus", (event) => {
-    const key = event.payload?.key;
-    if (typeof key === "string" && key) cb({ key });
-  });
-
-export const onDesktopShellNotificationsChanged = (
-  cb: (payload: DesktopShellNotificationsChangedEvent) => void,
-): Promise<UnlistenFn> =>
-  listen<{ unread?: number }>("desktop-shell://notifications-changed", (event) => {
-    const value = Number(event.payload?.unread);
-    cb({ unread: Number.isFinite(value) && value > 0 ? Math.floor(value) : 0 });
-  });
 
 /** 开始菜单最近搜索历史（最多 8 条，最新在前）。 */
 export const desktopShellSearchHistory = () =>

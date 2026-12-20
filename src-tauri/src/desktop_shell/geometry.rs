@@ -40,6 +40,13 @@ pub const ISLAND_SHADOW_PAD_BOTTOM: f64 = 8.0;
 /// 原生任务栏临时预览时的「返回 Task Dock 任务栏」小浮窗尺寸（DIP）。
 pub const NATIVE_RETURN_WIDTH: f64 = 264.0;
 pub const NATIVE_RETURN_HEIGHT: f64 = 40.0;
+/// Dock 弹层窗口（溢出菜单等）：胶囊顶边以上可用内容高度（DIP），与 Dock 舞台最大展开高度同源。
+pub const DOCK_POP_STAGE_HEIGHT: f64 = DOCK_STAGE_MAX_HEIGHT - DOCK_HEIGHT;
+/// Dock 胶囊顶边到弹层底边的间距（DIP，与 `.ds-dock-pop` 的 `bottom: pillH + 10` 对齐）。
+pub const DOCK_POP_GAP: f64 = 10.0;
+/// Dock 弹层窗口透明投影安全边距（DIP）：左右沿用岛屿边距，底边留 10 给弹层阴影。
+pub const DOCK_POP_PAD_TOP: f64 = ISLAND_SHADOW_PAD_TOP;
+pub const DOCK_POP_PAD_BOTTOM: f64 = 10.0;
 /// 返回浮窗底边到任务栏预留区顶边的间距（DIP）。
 pub const NATIVE_RETURN_GAP: f64 = 10.0;
 /// 通知横幅窗口尺寸（DIP）：354×104 卡片 + 四周 16 透明投影安全边距。
@@ -57,6 +64,8 @@ pub const BT_PANEL_SIZE: (f64, f64) = (336.0, 380.0);
 pub const SYSMON_PANEL_SIZE: (f64, f64) = (336.0, 430.0);
 pub const WEATHER_PANEL_SIZE: (f64, f64) = (300.0, 210.0);
 pub const IME_PANEL_SIZE: (f64, f64) = (300.0, 380.0);
+/// 独立搜索面板默认尺寸（DIP）：居中浮层，左侧结果 + 右侧预览栏。
+pub const SEARCH_PANEL_SIZE: (f64, f64) = (700.0, 564.0);
 
 /// 共享浮层的水平锚点：开始菜单居中，天气面板靠左，其余托盘面板靠右。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -86,9 +95,7 @@ impl RectPx {
 }
 
 /// DIP → 物理像素（四舍五入，至少 1）。
-pub fn scale_px(dip: f64, scale: f64) -> i32 {
-    ((dip * scale).round() as i32).max(1)
-}
+pub fn scale_px(dip: f64, scale: f64) -> i32 { ((dip * scale).round() as i32).max(1) }
 
 /// AppBar 需要占住的主屏底部条带。
 pub fn appbar_rect(monitor: RectPx, scale: f64) -> RectPx {
@@ -162,10 +169,42 @@ pub fn dock_window_rect(
     )
 }
 
+/// Dock 弹层窗口初始尺寸（DIP）：宽度与 Dock 窗口对齐（胶囊宽 + 两侧投影边距），高度固定。
+pub fn dock_pop_window_dip_size(pill_w_css: f64) -> (f64, f64) {
+    (
+        pill_w_css + ISLAND_SHADOW_PAD_X * 2.0,
+        DOCK_POP_STAGE_HEIGHT + DOCK_POP_PAD_TOP + DOCK_POP_PAD_BOTTOM,
+    )
+}
+
+/// Dock 弹层窗口：与 Dock 胶囊同宽同中心、底边贴胶囊顶边（不遮挡胶囊点击），
+/// 高度固定为最大弹层空间。窗口尺寸不随弹层内容变化，避免窗口顶边上移导致旧帧瞬移。
+pub fn dock_pop_window_rect(
+    monitor: RectPx,
+    scale: f64,
+    pill_width_css: f64,
+    pill_height_css: f64,
+) -> RectPx {
+    let (w_css, h_css) = dock_pop_window_dip_size(pill_width_css.max(160.0));
+    let w = scale_px(w_css, scale).min(monitor.width().max(1));
+    let h = scale_px(h_css, scale);
+    let gap = (DOCK_BOTTOM_GAP * scale).round().max(0.0) as i32;
+    let pill_h = scale_px(pill_height_css.max(32.0), scale);
+    let bottom = (monitor.bottom - gap - pill_h).max(monitor.top);
+    let left = monitor.left + (monitor.width() - w) / 2;
+    RectPx {
+        left,
+        top: (bottom - h).max(monitor.top),
+        right: left + w,
+        bottom,
+    }
+}
+
 /// 左侧天气胶囊在屏幕上的可视矩形（不含窗口透明投影边距）。
+/// 宽度 / 高度上限与托盘岛一致：悬停提示气泡计入舞台后窗口可向上临时扩展。
 pub fn weather_pill_rect(monitor: RectPx, scale: f64, width_css: f64, height_css: f64) -> RectPx {
-    let w = scale_px(width_css.clamp(96.0, 320.0), scale);
-    let h = scale_px(height_css.clamp(32.0, 96.0), scale);
+    let w = scale_px(width_css.clamp(96.0, TRAY_MAX_WIDTH), scale);
+    let h = scale_px(height_css.clamp(32.0, DOCK_STAGE_MAX_HEIGHT), scale);
     let gap = (DOCK_BOTTOM_GAP * scale).round().max(0.0) as i32;
     let side = (SIDE_GAP * scale).round().max(0.0) as i32;
     let left = monitor.left + side;
@@ -354,6 +393,33 @@ mod tests {
         assert_eq!(r.bottom, m.bottom);
         assert_eq!(r.bottom - pad_bottom, m.bottom - (DOCK_BOTTOM_GAP * 1.25).round() as i32);
         assert_eq!(r.height(), pill_h + pad_top + pad_bottom);
+    }
+
+    #[test]
+    fn dock_pop_window_sits_on_pill_top_and_never_covers_pill() {
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let m = monitor_1080(scale);
+            let pill = dock_window_rect(m, scale, 536.0, 56.0);
+            let pad_bottom = scale_px(ISLAND_SHADOW_PAD_BOTTOM, scale);
+            let pill_top = pill.bottom - pad_bottom - scale_px(DOCK_HEIGHT, scale);
+            let pop = dock_pop_window_rect(m, scale, 536.0, 56.0);
+            assert_eq!(pop.left, pill.left);
+            assert_eq!(pop.right, pill.right);
+            assert_eq!(pop.bottom, pill_top);
+            assert_eq!(pop.width(), scale_px(536.0, scale) + scale_px(ISLAND_SHADOW_PAD_X, scale) * 2);
+            assert_eq!(
+                pop.height(),
+                scale_px(
+                    DOCK_POP_STAGE_HEIGHT + DOCK_POP_PAD_TOP + DOCK_POP_PAD_BOTTOM,
+                    scale
+                )
+            );
+            // 弹层可视底边（窗口底边 − 下边距）与胶囊顶边的间距 = DOCK_POP_GAP（1px 取整误差内）。
+            let visual_bottom = pop.bottom - scale_px(DOCK_POP_PAD_BOTTOM, scale);
+            let gap_px = pill_top - visual_bottom;
+            let expected_gap = (DOCK_POP_GAP * scale).round() as i32;
+            assert!((gap_px - expected_gap).abs() <= 1, "gap={gap_px} expected={expected_gap}");
+        }
     }
 
     #[test]

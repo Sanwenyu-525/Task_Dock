@@ -10,7 +10,9 @@
 //! 全局 `STATE` 互斥串行；`status()` 实时回读任务栏可见性，不缓存假值。
 
 pub mod agenda;
+pub mod autohide;
 pub mod app_actions;
+pub mod appearance;
 pub mod apps;
 pub mod audio_mixer;
 pub mod backdrop;
@@ -42,6 +44,7 @@ pub mod search_history;
 mod secondary_watch;
 mod snapshot;
 pub mod taskbar_pins;
+pub mod taskview;
 pub mod tray_items;
 pub mod watchdog;
 pub mod weather;
@@ -51,8 +54,8 @@ pub mod winrt;
 
 pub use menu::{
     close_menu, close_panel, on_menu_blur, open_menu, open_menu_from, open_panel, open_panel_from,
-    set_dock_metrics, set_flyout_metrics, set_island_metrics, set_menu_height, toggle_panel,
-    toggle_panel_from, PanelKind,
+    set_dock_metrics, set_dock_pop_open, set_flyout_metrics, set_island_metrics, set_menu_height,
+    toggle_panel, toggle_panel_from, PanelKind,
 };
 pub use snapshot::{status, DesktopShellStatus};
 
@@ -102,11 +105,15 @@ struct ShellState {
     crash_recovered: bool,
     appbar_registered: bool,
     dock_pill: (f64, f64),
+    /// Dock 弹层窗口（溢出菜单等）当前是否可交互（打开弹层）；自动隐藏期间据此保持任务栏可见。
+    dock_pop_open: bool,
     weather_size: (f64, f64),
     tray_size: (f64, f64),
     menu_height_css: f64,
     /// v3：当前是否处于「临时查看原生任务栏/托盘」预览（不写设置）。
     native_preview: bool,
+    /// 任务栏自动隐藏开关（设置 `desktop_shell_auto_hide`，默认关）。
+    auto_hide: bool,
     /// 多显示器：当前副屏任务栏与原生副屏任务栏隐去句柄（停用/预览/退出时恢复）。
     secondary: Vec<secondary::SecondarySetup>,
 }
@@ -130,11 +137,13 @@ static STATE: Mutex<ShellState> = Mutex::new(ShellState {
     crash_recovered: false,
     appbar_registered: false,
     dock_pill: (560.0, geometry::DOCK_HEIGHT),
+    dock_pop_open: false,
     weather_size: (geometry::WEATHER_WIDTH, geometry::WEATHER_HEIGHT),
     tray_size: (geometry::TRAY_WIDTH, geometry::DOCK_HEIGHT),
     menu_height_css: 380.0,
     panel_return_hwnd: 0,
     native_preview: false,
+    auto_hide: false,
     secondary: Vec::new(),
 });
 
@@ -264,6 +273,7 @@ fn enable_inner(app: &AppHandle, win_key_enabled: bool, db: Arc<Db>) -> Result<(
     };
     // 清掉上次失败可能遗留的窗口（正常路径不存在）。
     windows::destroy_shell_windows(app);
+    taskview::reset_open();
 
     // 1) 创建两个隐藏窗口
     if let Err(error) = windows::create_shell_windows(app) {
@@ -363,21 +373,26 @@ fn enable_inner(app: &AppHandle, win_key_enabled: bool, db: Arc<Db>) -> Result<(
         state.win_key_enabled = win_key_enabled;
         state.last_error = None;
         state.dock_pill = (560.0, geometry::DOCK_HEIGHT);
+        state.dock_pop_open = false;
         state.weather_size = (geometry::WEATHER_WIDTH, geometry::WEATHER_HEIGHT);
         state.tray_size = (geometry::TRAY_WIDTH, geometry::DOCK_HEIGHT);
         state.menu_height_css = 380.0;
         state.native_preview = false;
+        state.auto_hide = autohide::read_setting(&*db);
         state.flyout_monitor = None;
         state.secondary = secondary_setups;
     }
     windows::apply_dock_frame(app, 560.0, geometry::DOCK_HEIGHT);
+    windows::apply_dock_pop_frame(app, 560.0);
     windows::apply_weather_frame(app, geometry::WEATHER_WIDTH, geometry::WEATHER_HEIGHT);
     windows::apply_tray_frame(app, geometry::TRAY_WIDTH, geometry::DOCK_HEIGHT);
-    for label in [windows::WEATHER_LABEL, windows::DOCK_LABEL, windows::TRAY_LABEL] {
+    for label in [windows::WEATHER_LABEL, windows::DOCK_LABEL, windows::TRAY_LABEL, windows::DOCKPOP_LABEL] {
         if let Some(window) = app.get_webview_window(label) {
             let _ = window.show();
         }
     }
+    // 自动隐藏开启时启动底部热区/离开延迟协调（未开启保持现状）。
+    autohide::start_if_enabled(app);
     let secondary_snapshot = lock_state().secondary.clone();
     if secondary::is_active(&secondary_snapshot) {
         windows::set_secondary_windows_visible(app, &secondary_snapshot, true);
@@ -406,11 +421,14 @@ fn disable_inner(app: &AppHandle, emergency: bool) {
         state.flyout_monitor = None;
         state.appbar_registered = false;
         state.native_preview = false;
+        state.dock_pop_open = false;
         (hook, host, watchdog, prev_visible, original_work_area)
     };
     // 先停止副屏协调线程（若正在协调会等其结束），避免后续清理与自动重建并发。
     secondary_watch::stop_watcher();
     notification_monitor::stop();
+    // 停止自动隐藏协调线程并立即恢复三岛显示，再进入窗口销毁清理。
+    autohide::stop_and_show(app);
     if let Some(hook) = hook {
         hook.stop();
     }
@@ -433,6 +451,7 @@ fn disable_inner(app: &AppHandle, emergency: bool) {
     // 协调线程停止后再取最新 setups，覆盖停止前刚完成的一次自动重建。
     let secondary_setups = std::mem::take(&mut lock_state().secondary);
     windows::destroy_shell_windows(app);
+    taskview::reset_open();
     // 先销毁覆盖副屏条带的窗口，再清空原生副屏任务栏的隐去区域，避免原生任务栏闪现在窗口下方。
     secondary::restore_native(&secondary_setups);
     let _ = app.emit(
@@ -604,6 +623,7 @@ pub fn reconcile_on_startup(app: &AppHandle, db: &Db, data_dir: &Path) -> bool {
     let mut state = lock_state();
     state.desired = settings.desktop_shell_enabled;
     state.win_key_enabled = settings.desktop_shell_win_key;
+    state.auto_hide = autohide::read_setting(db);
     if marker.exists() {
         let saved_work_area = std::fs::read_to_string(&marker)
             .ok()
@@ -670,10 +690,12 @@ pub fn shutdown_on_exit(app: &AppHandle) {
         state.flyout_monitor = None;
         state.appbar_registered = false;
         state.native_preview = false;
+        state.dock_pop_open = false;
         (hook, host, watchdog, was_enabled, prev_visible, original_work_area)
     };
     secondary_watch::stop_watcher();
     notification_monitor::stop();
+    autohide::stop_and_show(app);
     if let Some(hook) = hook {
         hook.stop();
     }
@@ -697,6 +719,7 @@ pub fn shutdown_on_exit(app: &AppHandle) {
     let _secondary_guard = secondary_watch::lock_ops();
     let secondary_setups = std::mem::take(&mut lock_state().secondary);
     windows::destroy_shell_windows(app);
+    taskview::reset_open();
     secondary::restore_native(&secondary_setups);
 }
 

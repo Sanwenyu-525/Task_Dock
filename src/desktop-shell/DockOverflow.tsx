@@ -8,11 +8,13 @@ interface DockOverflowProps {
   apps: DesktopShellApp[];
   onLaunch: (app: DesktopShellApp) => void;
   onContextMenu: (app: DesktopShellApp, event: ReactMouseEvent<HTMLButtonElement>) => void;
+  onPointerEnter?: () => void;
+  onPointerLeave?: () => void;
   style?: CSSProperties;
 }
 
 const DockOverflow = forwardRef<HTMLDivElement, DockOverflowProps>(function DockOverflow(
-  { apps, onLaunch, onContextMenu, style },
+  { apps, onLaunch, onContextMenu, onPointerEnter, onPointerLeave, style },
   ref,
 ) {
   return (
@@ -24,6 +26,8 @@ const DockOverflow = forwardRef<HTMLDivElement, DockOverflowProps>(function Dock
       aria-label="更多固定应用"
       style={style}
       onContextMenu={(event) => event.preventDefault()}
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
     >
       <div className="ds-dov-head">
         <span>更多固定应用</span>
@@ -37,12 +41,12 @@ const DockOverflow = forwardRef<HTMLDivElement, DockOverflowProps>(function Dock
             className={`ds-dov-app${app.running ? " is-running" : ""}${app.is_foreground ? " is-active" : ""}`}
             data-dock-id={app.target_id}
             aria-label={app.display_name}
-            title={app.display_name}
+            data-tip={app.display_name}
             aria-pressed={app.is_foreground}
             onClick={() => onLaunch(app)}
             onContextMenu={(event) => onContextMenu(app, event)}
           >
-            <ShellAppIcon targetId={app.target_id} exePath={app.exe_path} name={app.display_name} size={38} />
+            <ShellAppIcon targetId={app.target_id} exePath={app.exe_path} appKey={app.app_user_model_id} name={app.display_name} size={38} />
             <span className="ds-dov-name">{app.display_name}</span>
             {app.running ? <span className="ds-run-dot" aria-hidden="true" /> : null}
           </button>

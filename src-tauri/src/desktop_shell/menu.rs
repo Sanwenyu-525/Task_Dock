@@ -27,6 +27,7 @@ pub enum PanelKind {
     Sysmon,
     Weather,
     Ime,
+    Search,
 }
 
 impl PanelKind {
@@ -40,6 +41,7 @@ impl PanelKind {
             "sysmon" => Some(Self::Sysmon),
             "weather" => Some(Self::Weather),
             "ime" => Some(Self::Ime),
+            "search" => Some(Self::Search),
             _ => None,
         }
     }
@@ -54,13 +56,14 @@ impl PanelKind {
             Self::Sysmon => "sysmon",
             Self::Weather => "weather",
             Self::Ime => "ime",
+            Self::Search => "search",
         }
     }
 
-    /// 面板锚点：开始菜单居中、天气左锚、其余托盘面板右锚。
+    /// 面板锚点：开始菜单与独立搜索面板居中、天气左锚、其余托盘面板右锚。
     pub fn anchor(self) -> FlyoutAnchor {
         match self {
-            Self::Menu => FlyoutAnchor::Center,
+            Self::Menu | Self::Search => FlyoutAnchor::Center,
             Self::Weather => FlyoutAnchor::Left,
             _ => FlyoutAnchor::Right,
         }
@@ -77,6 +80,7 @@ impl PanelKind {
             Self::Sysmon => geometry::SYSMON_PANEL_SIZE,
             Self::Weather => geometry::WEATHER_PANEL_SIZE,
             Self::Ime => geometry::IME_PANEL_SIZE,
+            Self::Search => geometry::SEARCH_PANEL_SIZE,
         }
     }
 }
@@ -386,7 +390,16 @@ pub fn set_dock_metrics(app: &AppHandle, width_css: f64, height_css: f64) -> boo
     if let Ok(mut state) = STATE.lock() {
         state.dock_pill = (width, height);
     }
+    // 弹层窗口始终跟随胶囊宽度与中心；固定高度与贴胶囊顶边的定位保证它不遮挡胶囊点击。
+    windows::apply_dock_pop_frame(app, width);
     windows::apply_dock_frame(app, width, height)
+}
+
+/// 记录 Dock 弹层（溢出菜单等）是否处于打开状态；自动隐藏协调据此保持任务栏可见。
+pub fn set_dock_pop_open(open: bool) {
+    if let Ok(mut state) = STATE.lock() {
+        state.dock_pop_open = open;
+    }
 }
 
 /// 前端上报三岛窗口自身内容尺寸（CSS px），按窗口 label 更新对应窗口与状态。
@@ -405,11 +418,11 @@ pub fn set_island_metrics(app: &AppHandle, label: &str, width_css: f64, height_c
             windows::apply_dock_frame(app, width, dock_height)
         }
         windows::WEATHER_LABEL => {
-            let weather_height = height.min(96.0);
+            // 与 Dock / 托盘一致允许舞台向上临时扩展（悬停提示气泡计入舞台高度）。
             if let Ok(mut state) = STATE.lock() {
-                state.weather_size = (width, weather_height);
+                state.weather_size = (width, height);
             }
-            windows::apply_weather_frame(app, width, weather_height)
+            windows::apply_weather_frame(app, width, height)
         }
         windows::TRAY_LABEL => {
             if let Ok(mut state) = STATE.lock() {
@@ -453,4 +466,34 @@ pub fn set_flyout_metrics(app: &AppHandle, width_css: f64, height_css: f64) -> b
 /// 兼容首版：前端上报菜单窗口内容高度（CSS px）→ 保持底边不动。
 pub fn set_menu_height(app: &AppHandle, height_css: f64) -> bool {
     set_flyout_metrics(app, geometry::MENU_WIDTH, height_css)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn panel_kind_parse_roundtrip() {
+        for kind in [
+            PanelKind::Menu,
+            PanelKind::Quick,
+            PanelKind::Cal,
+            PanelKind::Tray,
+            PanelKind::Bt,
+            PanelKind::Sysmon,
+            PanelKind::Weather,
+            PanelKind::Ime,
+            PanelKind::Search,
+        ] {
+            assert_eq!(PanelKind::parse(kind.as_str()), Some(kind));
+        }
+        assert_eq!(PanelKind::parse("search"), Some(PanelKind::Search));
+        assert_eq!(PanelKind::parse("unknown"), None);
+    }
+
+    #[test]
+    fn search_panel_anchors_center_with_default_size() {
+        assert_eq!(PanelKind::Search.anchor(), FlyoutAnchor::Center);
+        assert_eq!(PanelKind::Search.default_size(), geometry::SEARCH_PANEL_SIZE);
+    }
 }

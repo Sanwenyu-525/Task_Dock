@@ -17,9 +17,13 @@ pub fn set_native_preview(app: &AppHandle, preview: bool) -> Result<DesktopShell
         // 在 OP_LOCK 内原子化置位预览标志、隐藏副屏任务栏并恢复原生副屏任务栏；
         // 同时避免宿主 1s 自愈与副屏协调器在预览期间重新隐藏任务栏。
         secondary_watch::enter_preview(app);
+        // 进入原生预览：停止自动隐藏协调线程并恢复三岛显示（退出预览后按设置恢复协调）。
+        super::autohide::stop_and_show(app);
         // 关闭浮层，避免预览时浮层残留/失焦逻辑干扰。
         let _ = menu::close_panel(app, "native-preview");
-        for label in [windows::WEATHER_LABEL, windows::DOCK_LABEL, windows::TRAY_LABEL] {
+        // 收起 Dock 弹层内容并恢复鼠标穿透（弹层窗口常驻透明显示，不随三岛隐藏销毁）。
+        windows::dismiss_dock_pop(app);
+        for label in [windows::WEATHER_LABEL, windows::DOCK_LABEL, windows::TRAY_LABEL, windows::TASKVIEW_LABEL] {
             if let Some(window) = app.get_webview_window(label) {
                 let _ = window.hide();
             }
@@ -40,6 +44,8 @@ pub fn set_native_preview(app: &AppHandle, preview: bool) -> Result<DesktopShell
                 let _ = window.show();
             }
         }
+        // 退出原生预览：若自动隐藏仍开启，恢复底部热区/离开延迟协调。
+        super::autohide::resume_if_enabled(app);
         if let Err(error) = secondary_watch::exit_preview(app) {
             tracing::warn!("退出原生预览时协调副屏任务栏失败: {error}");
         }

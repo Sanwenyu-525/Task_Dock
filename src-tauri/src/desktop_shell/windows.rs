@@ -1,13 +1,14 @@
-//! 桌面壳层的四个 Tauri 窗口：
+//! 桌面壳层的主屏窗口：
 //! `desktop-shell-weather`（左天气岛，不聚焦）、`desktop-shell-dock`（中 Dock，不聚焦）、
-//! `desktop-shell-tray`（右托盘岛，不聚焦）与共享浮层 `desktop-shell-menu`（可聚焦、初始隐藏、
+//! `desktop-shell-tray`（右托盘岛，不聚焦）、`desktop-shell-dockpop`（Dock 弹层：溢出菜单等，
+//! 不聚焦、固定尺寸、默认鼠标穿透）与共享浮层 `desktop-shell-menu`（可聚焦、初始隐藏、
 //! 失焦自动收起；承载开始菜单 / 快速设置 / 日历 / 托盘 / 蓝牙 / 系统资源 / 天气面板）。
 //!
 //! 坐标全部按主显示器物理像素计算（DPI 换算见 `geometry`），窗口透明、置顶、不占任务栏；
 //! 三岛窗口比胶囊可视矩形大一圈透明投影安全边距（见 `geometry::ISLAND_SHADOW_*`），
 //! 圆角/半透明/外阴影全部交给 CSS 在窗口内绘制（不用 `SetWindowRgn`），避免阴影被窗口矩形裁成方形底板。
 
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 use super::geometry::{self, FlyoutAnchor, RectPx};
 use super::secondary::{self, SecondarySetup};
@@ -20,22 +21,31 @@ pub const TRAY_LABEL: &str = "desktop-shell-tray";
 pub const NATIVE_RETURN_LABEL: &str = "desktop-shell-native-return";
 /// 通知横幅窗口（右下角、不聚焦，由通知监控线程按需显示）。
 pub const BANNER_LABEL: &str = "desktop-shell-banner";
+/// 任务视图全屏窗口（壳层自绘窗口概览；按需创建，覆盖主屏）。
+pub const TASKVIEW_LABEL: &str = "desktop-shell-taskview";
+/// Dock 弹层窗口（「更多固定应用」溢出菜单等；与 Dock 胶囊同宽、固定高度、不聚焦，
+/// 常驻透明且默认忽略鼠标事件，打开弹层时由前端切换为可交互）。
+pub const DOCKPOP_LABEL: &str = "desktop-shell-dockpop";
 /// 所有壳层窗口 label（IPC 白名单 / 生命周期遍历用）。
-pub const ALL_LABELS: [&str; 6] = [
+pub const ALL_LABELS: [&str; 8] = [
     DOCK_LABEL,
     MENU_LABEL,
     WEATHER_LABEL,
     TRAY_LABEL,
     NATIVE_RETURN_LABEL,
     BANNER_LABEL,
+    TASKVIEW_LABEL,
+    DOCKPOP_LABEL,
 ];
 
 const DOCK_URL: &str = "desktop-shell-dock.html";
+const DOCKPOP_URL: &str = "desktop-shell-dockpop.html";
 const MENU_URL: &str = "desktop-shell-menu.html";
 const WEATHER_URL: &str = "desktop-shell-weather.html";
 const TRAY_URL: &str = "desktop-shell-tray.html";
 const NATIVE_RETURN_URL: &str = "desktop-shell-native-return.html";
 const BANNER_URL: &str = "desktop-shell-banner.html";
+const TASKVIEW_URL: &str = "desktop-shell-taskview.html";
 /// 动态副屏任务栏窗口 label 判定（`desktop-shell-secondary-<index>`）。
 pub fn is_secondary_label(label: &str) -> bool {
     secondary::is_label(label)
@@ -191,6 +201,31 @@ pub fn create_shell_windows(app: &AppHandle) -> Result<(), String> {
     };
     let _ = banner_window.hide();
 
+    // Dock 弹层窗口：固定尺寸（胶囊宽 × 最大弹层空间），默认透明且忽略鼠标事件；
+    // 只负责渲染溢出菜单等弹层，避免为了弹层把 Dock 窗口顶边上下搬动导致旧帧瞬移。
+    let (dockpop_w, dockpop_h) =
+        geometry::dock_pop_window_dip_size(560.0);
+    let dockpop_window = match build_island(
+        app,
+        DOCKPOP_LABEL,
+        "Task Dock · Dock 弹层",
+        DOCKPOP_URL,
+        dockpop_w,
+        dockpop_h,
+    ) {
+        Ok(window) => window,
+        Err(error) => {
+            let _ = dock.destroy();
+            let _ = weather.destroy();
+            let _ = tray.destroy();
+            let _ = menu.destroy();
+            let _ = return_window.destroy();
+            let _ = banner_window.destroy();
+            return Err(error);
+        }
+    };
+    let _ = dockpop_window.set_ignore_cursor_events(true);
+
     let app_for_focus = app.clone();
     menu.on_window_event(move |event| {
         if let WindowEvent::Focused(false) = event {
@@ -204,6 +239,7 @@ pub fn create_shell_windows(app: &AppHandle) -> Result<(), String> {
     apply_menu_frame(app, 380.0);
     apply_native_return_frame(app);
     apply_banner_frame(app);
+    apply_dock_pop_frame(app, 560.0);
     Ok(())
 }
 
@@ -248,6 +284,41 @@ pub fn set_secondary_windows_visible(app: &AppHandle, setups: &[SecondarySetup],
     }
 }
 
+/// 副屏任务栏窗口向上临时扩展（悬停提示气泡）：底边保持贴住副屏底缘，`extra_css = 0` 收回原生条带。
+pub fn apply_secondary_stage(app: &AppHandle, label: &str, extra_css: f64) -> bool {
+    let setup = {
+        let state = super::lock_state();
+        state
+            .secondary
+            .iter()
+            .find(|setup| secondary::label(setup.monitor.index) == label)
+            .cloned()
+    };
+    let Some(setup) = setup else {
+        return false;
+    };
+    let rect = secondary::stage_rect(&setup.monitor, extra_css);
+    place_window(app, label, rect)
+}
+
+/// 显示主屏三岛（自动隐藏呼出 / 停用 / 退出预览恢复时调用；窗口本就不聚焦，不抢焦点）。
+pub fn show_primary_islands(app: &AppHandle) {
+    for label in [WEATHER_LABEL, DOCK_LABEL, TRAY_LABEL] {
+        if let Some(window) = app.get_webview_window(label) {
+            let _ = window.show();
+        }
+    }
+}
+
+/// 隐藏主屏三岛（自动隐藏收起；窗口不销毁）。
+pub fn hide_primary_islands(app: &AppHandle) {
+    for label in [WEATHER_LABEL, DOCK_LABEL, TRAY_LABEL] {
+        if let Some(window) = app.get_webview_window(label) {
+            let _ = window.hide();
+        }
+    }
+}
+
 /// 销毁副屏任务栏窗口（不存在时忽略）。
 pub fn destroy_secondary_windows(app: &AppHandle, setups: &[SecondarySetup]) {
     for setup in setups {
@@ -285,10 +356,50 @@ fn place_window(app: &AppHandle, label: &str, rect: RectPx) -> bool {
     let Some(window) = app.get_webview_window(label) else {
         return false;
     };
-    let _ = window.set_size(PhysicalSize::new(
-        rect.width().max(1) as u32,
-        rect.height().max(1) as u32,
-    ));
+    let width = rect.width().max(1);
+    let height = rect.height().max(1);
+
+    // 目标矩形与当前窗口一致时不重排：重复 SetWindowPos 会触发 WebView2 子窗重绘。
+    let unchanged = window
+        .outer_position()
+        .map(|pos| pos.x == rect.left && pos.y == rect.top)
+        .unwrap_or(false)
+        && window
+            .outer_size()
+            .map(|size| size.width == width as u32 && size.height == height as u32)
+            .unwrap_or(false);
+    if unchanged {
+        return true;
+    }
+
+    // 位置与尺寸一次 SetWindowPos 原子提交。Dock 舞台会随悬停预览、右键菜单向上扩展高度，
+    // 底边必须原地不动：若先 set_size（顶边不动向下撑高，胶囊被推出屏幕）再 set_position（上移），
+    // 两次异步 SetWindowPos 之间的中间态会被 DWM 呈现出来，真机表现为鼠标滑过 Dock 时画面闪动。
+    // 与 notification_window::set_rect_atomic 同一做法。
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SetWindowPos, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER,
+        };
+        if let Ok(hwnd) = window.hwnd() {
+            let ok = unsafe {
+                SetWindowPos(
+                    hwnd.0,
+                    std::ptr::null_mut(),
+                    rect.left,
+                    rect.top,
+                    width,
+                    height,
+                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+                )
+            };
+            if ok != 0 {
+                return true;
+            }
+        }
+    }
+
+    let _ = window.set_size(PhysicalSize::new(width as u32, height as u32));
     let _ = window.set_position(PhysicalPosition::new(rect.left, rect.top));
     true
 }
@@ -300,6 +411,40 @@ pub fn apply_dock_frame(app: &AppHandle, pill_width_css: f64, pill_height_css: f
     };
     let rect = geometry::dock_window_rect(monitor, scale, pill_width_css, pill_height_css);
     place_window(app, DOCK_LABEL, rect)
+}
+
+/// 更新 Dock 弹层窗口位置与大小：宽度/中心跟随 Dock 胶囊，高度固定，底边贴胶囊顶边。
+pub fn apply_dock_pop_frame(app: &AppHandle, pill_width_css: f64) -> bool {
+    let Some((monitor, scale)) = primary_monitor_info(app) else {
+        return false;
+    };
+    let rect = geometry::dock_pop_window_rect(monitor, scale, pill_width_css, geometry::DOCK_HEIGHT);
+    place_window(app, DOCKPOP_LABEL, rect)
+}
+
+/// 切换 Dock 弹层窗口是否接收鼠标事件：弹层打开时先对齐位置再放行点击，关闭后回到完全穿透。
+pub fn set_dock_pop_interactive(app: &AppHandle, interactive: bool) -> bool {
+    let pill_width = super::lock_state().dock_pill.0;
+    if interactive {
+        apply_dock_pop_frame(app, pill_width);
+    }
+    if let Some(window) = app.get_webview_window(DOCKPOP_LABEL) {
+        let _ = window.set_ignore_cursor_events(!interactive);
+    }
+    true
+}
+
+/// 强制收起 Dock 弹层（原生预览 / 停用壳层等 Rust 侧切换场景）：清空内容并恢复鼠标穿透。
+pub fn dismiss_dock_pop(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(DOCKPOP_LABEL) {
+        let _ = window.set_ignore_cursor_events(true);
+    }
+    let _ = app.emit_to(
+        DOCKPOP_LABEL,
+        "desktop-shell://dockpop-spec",
+        serde_json::json!({ "spec": null }),
+    );
+    super::lock_state().dock_pop_open = false;
 }
 
 /// 更新左侧天气岛窗口位置与大小。
@@ -386,4 +531,49 @@ pub fn apply_menu_frame_on(
 /// 兼容首版命令：按开始菜单居中对齐更新浮层高度（默认主屏）。
 pub fn apply_menu_frame(app: &AppHandle, window_height_css: f64) -> bool {
     apply_menu_frame_on(app, window_height_css, None)
+}
+
+/// 任务视图窗口按需创建（已存在则复用）；全屏覆盖主屏、置顶、可聚焦。
+pub fn get_or_create_taskview(app: &AppHandle) -> Result<tauri::WebviewWindow, String> {
+    if let Some(window) = app.get_webview_window(TASKVIEW_LABEL) {
+        return Ok(window);
+    }
+    let (monitor, scale) = primary_monitor_info(app).unwrap_or_else(|| {
+        (
+            RectPx {
+                left: 0,
+                top: 0,
+                right: 1920,
+                bottom: 1080,
+            },
+            1.0,
+        )
+    });
+    let width = (monitor.width() as f64 / scale).max(1.0);
+    let height = (monitor.height() as f64 / scale).max(1.0);
+    let window = WebviewWindowBuilder::new(app, TASKVIEW_LABEL, WebviewUrl::App(TASKVIEW_URL.into()))
+        .title("Task Dock · 任务视图")
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .closable(false)
+        .focused(true)
+        .visible(false)
+        .inner_size(width, height)
+        .build()
+        .map_err(|error| format!("创建任务视图窗口失败：{error}"))?;
+    Ok(window)
+}
+
+/// 把任务视图窗口铺满主屏（物理像素定位与尺寸）。
+pub fn place_taskview_fullscreen(app: &AppHandle) -> bool {
+    let Some((monitor, _scale)) = primary_monitor_info(app) else {
+        return false;
+    };
+    place_window(app, TASKVIEW_LABEL, monitor)
 }

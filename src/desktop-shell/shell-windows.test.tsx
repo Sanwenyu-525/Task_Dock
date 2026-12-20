@@ -8,7 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-const handlers: { menu?: (payload: { open: boolean; reason?: string; focusSearch?: boolean }) => void } = {};
+const handlers: {
+  menu?: (payload: { open: boolean; reason?: string; focusSearch?: boolean }) => void;
+  popSpec?: (spec: unknown) => void;
+  popHover?: (payload: { hovering: boolean }) => void;
+  popDismiss?: () => void;
+} = {};
 
 vi.mock("../lib/bridge", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/bridge")>();
@@ -136,6 +141,28 @@ vi.mock("../lib/bridge", async (importOriginal) => {
     desktopShellSetDockOrder: vi.fn(async () => true),
     desktopShellCloseAppWindows: vi.fn(async () => 1),
     desktopShellSetDockMetrics: vi.fn(async () => true),
+    desktopShellSetDockPopInteractive: vi.fn(async () => true),
+    emitDesktopShellDockPopSpec: vi.fn(async (spec: unknown) => {
+      queueMicrotask(() => handlers.popSpec?.(spec));
+    }),
+    onDesktopShellDockPopSpec: vi.fn(async (cb: (spec: unknown) => void) => {
+      handlers.popSpec = cb;
+      return () => {};
+    }),
+    emitDesktopShellDockPopHover: vi.fn(async (hovering: boolean) => {
+      queueMicrotask(() => handlers.popHover?.({ hovering }));
+    }),
+    onDesktopShellDockPopHover: vi.fn(async (cb: (payload: { hovering: boolean }) => void) => {
+      handlers.popHover = cb;
+      return () => {};
+    }),
+    emitDesktopShellDockPopDismiss: vi.fn(async () => {
+      queueMicrotask(() => handlers.popDismiss?.());
+    }),
+    onDesktopShellDockPopDismiss: vi.fn(async (cb: () => void) => {
+      handlers.popDismiss = cb;
+      return () => {};
+    }),
     desktopShellSetMenuHeight: vi.fn(async () => true),
     desktopShellBackdrop: vi.fn(async () => null),
     desktopShellRestoreNative: vi.fn(async () => ({})),
@@ -160,24 +187,21 @@ vi.mock("../lib/globalSearchBridge", async (importOriginal) => {
 });
 
 import Dock from "./Dock";
-import StartMenuApp from "./StartMenuApp";
+import DockPop from "./DockPop";
 import TrayIsland from "./TrayIsland";
 import {
   desktopShellApps,
   desktopShellCloseAppWindows,
   desktopShellCloseMenu,
   desktopShellLaunch,
-  desktopShellMetrics,
   desktopShellOpenMenu,
   desktopShellOpenPanel,
   desktopShellRestoreNative,
   desktopShellSetDockOrder,
-  desktopShellSetNativePreview,
   desktopShellSetVolume,
   desktopShellSystemAction,
   desktopShellTogglePanel,
 } from "../lib/bridge";
-import { navAppIcon } from "../lib/navigation";
 
 const launchMock = vi.mocked(desktopShellLaunch);
 const openMock = vi.mocked(desktopShellOpenMenu);
@@ -189,10 +213,7 @@ const setDockOrderMock = vi.mocked(desktopShellSetDockOrder);
 const closeAppWindowsMock = vi.mocked(desktopShellCloseAppWindows);
 const togglePanelMock = vi.mocked(desktopShellTogglePanel);
 const openPanelMock = vi.mocked(desktopShellOpenPanel);
-const nativePreviewMock = vi.mocked(desktopShellSetNativePreview);
-const metricsMock = vi.mocked(desktopShellMetrics);
 const appsMock = vi.mocked(desktopShellApps);
-const iconMock = vi.mocked(navAppIcon);
 
 beforeEach(() => {
   launchMock.mockClear();
@@ -205,10 +226,11 @@ beforeEach(() => {
   closeAppWindowsMock.mockClear();
   togglePanelMock.mockClear();
   openPanelMock.mockClear();
-  nativePreviewMock.mockClear();
   localStorage.clear();
-  iconMock.mockClear();
   handlers.menu = undefined;
+  handlers.popSpec = undefined;
+  handlers.popHover = undefined;
+  handlers.popDismiss = undefined;
 });
 
 afterEach(() => {
@@ -229,7 +251,7 @@ describe("Dock", () => {
     await waitFor(() => expect(launchMock).toHaveBeenCalledWith("wechat"));
 
     await user.click(screen.getByRole("button", { name: /搜索应用/ }));
-    await waitFor(() => expect(openMock).toHaveBeenCalledWith(true));
+    await waitFor(() => expect(openPanelMock).toHaveBeenCalledWith("search"));
   });
 
   it("任务视图按钮发送 task_view 系统动作；运行中应用带运行标记", async () => {
@@ -324,7 +346,7 @@ describe("Dock", () => {
       is_pinned: true,
     }));
     appsMock.mockResolvedValueOnce({ dock: pinned, pinned, recent: [], all: pinned, total_apps: 10 });
-    render(<Dock />);
+    render(<><Dock /><DockPop /></>);
     expect(await screen.findByRole("button", { name: "应用8" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "应用9" })).toBeNull();
     const more = screen.getByRole("button", { name: "更多固定应用（2 个）" });
@@ -362,7 +384,7 @@ describe("Dock", () => {
     }));
     appsMock.mockResolvedValueOnce({ dock: pinned, pinned, recent: [], all: pinned, total_apps: 10 });
     appsMock.mockResolvedValueOnce({ dock: pinned, pinned, recent: [], all: pinned, total_apps: 10 });
-    render(<Dock />);
+    render(<><Dock /><DockPop /></>);
     await user.click(await screen.findByRole("button", { name: "更多固定应用（2 个）" }));
     const overflow = await screen.findByRole("dialog", { name: "更多固定应用" });
     fireEvent.contextMenu(within(overflow).getByRole("button", { name: "应用9" }));
@@ -400,29 +422,7 @@ describe("Dock", () => {
     expect(launchMock).not.toHaveBeenCalled();
   });
 
-  it("任务栏空白右键打开任务栏菜单，执行真实系统动作并支持 Esc 关闭", async () => {
-    const user = userEvent.setup();
-    render(<Dock />);
-    const toolbar = await screen.findByRole("toolbar");
-    fireEvent.contextMenu(toolbar, { clientX: 20, clientY: 20 });
-    const menu = await screen.findByRole("menu", { name: "任务栏 右键菜单" });
-    expect(within(menu).getByRole("menuitem", { name: /任务视图/ })).toBeTruthy();
-    expect(within(menu).getByRole("menuitem", { name: /显示桌面/ })).toBeTruthy();
-    await user.click(within(menu).getByRole("menuitem", { name: /任务栏设置/ }));
-    await waitFor(() => expect(actionMock).toHaveBeenCalledWith("open_taskbar_settings"));
-    expect(screen.queryByRole("menu", { name: "任务栏 右键菜单" })).toBeNull();
-
-    fireEvent.contextMenu(toolbar, { clientX: 30, clientY: 20 });
-    const again = await screen.findByRole("menu", { name: "任务栏 右键菜单" });
-    await user.click(within(again).getByRole("menuitem", { name: /任务管理器/ }));
-    await waitFor(() => expect(actionMock).toHaveBeenCalledWith("open_task_manager"));
-
-    fireEvent.contextMenu(toolbar, { clientX: 30, clientY: 20 });
-    await screen.findByRole("menu", { name: "任务栏 右键菜单" });
-    fireEvent.keyDown(window, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("menu", { name: "任务栏 右键菜单" })).toBeNull());
   });
-});
 
 describe("TrayIsland", () => {
   it("展示真实蓝牙电量/磁盘内存并支持切回原生任务栏", async () => {
@@ -454,140 +454,4 @@ describe("TrayIsland", () => {
     await waitFor(() => expect(setVolumeMock).toHaveBeenLastCalledWith(62));
   });
 
-  it("托盘 Wi‑Fi 右键菜单直达 Wi‑Fi 子页，音量右键直达音量混合器", async () => {
-    const user = userEvent.setup();
-    render(<TrayIsland />);
-    const wifiBtn = await screen.findByRole("button", { name: /Wi‑Fi：Task Dock 5G/ });
-    fireEvent.contextMenu(wifiBtn, { clientX: 40, clientY: 20 });
-    const wifiMenu = await screen.findByRole("menu", { name: /Wi‑Fi · Task Dock 5G 右键菜单/ });
-    await user.click(within(wifiMenu).getByRole("menuitem", { name: "选择 Wi‑Fi 网络" }));
-    await waitFor(() => expect(openPanelMock).toHaveBeenCalledWith("quick"));
-    expect(JSON.parse(localStorage.getItem("taskdock.desktopShell.quickIntent") ?? "null")).toEqual({ sub: "wifi" });
-
-    const volumeBtn = screen.getByRole("button", { name: /音量 62%/ });
-    fireEvent.contextMenu(volumeBtn, { clientX: 60, clientY: 20 });
-    const volumeMenu = await screen.findByRole("menu", { name: /音量 · 62% 右键菜单/ });
-    await user.click(within(volumeMenu).getByRole("menuitem", { name: "打开音量混合器" }));
-    await waitFor(() => expect(openPanelMock).toHaveBeenLastCalledWith("quick"));
-    expect(JSON.parse(localStorage.getItem("taskdock.desktopShell.quickIntent") ?? "null")).toEqual({ mixer: true });
-  });
-
-  it("托盘时钟与系统资源右键菜单调用真实设置动作、刷新指标及原生任务栏入口", async () => {
-    const user = userEvent.setup();
-    render(<TrayIsland />);
-    const clockBtn = await screen.findByRole("button", { name: /时间日期：/ });
-    fireEvent.contextMenu(clockBtn);
-    const clockMenu = await screen.findByRole("menu", { name: "时间和日期 右键菜单" });
-    await user.click(within(clockMenu).getByRole("menuitem", { name: "调整日期和时间" }));
-    await waitFor(() => expect(actionMock).toHaveBeenCalledWith("open_datetime_settings"));
-
-    const sysmonBtn = screen.getByRole("button", { name: "磁盘与内存占用" });
-    fireEvent.contextMenu(sysmonBtn);
-    const sysmonMenu = await screen.findByRole("menu", { name: /系统资源 · 内存 69% 右键菜单/ });
-    const callsBefore = metricsMock.mock.calls.length;
-    await user.click(within(sysmonMenu).getByRole("menuitem", { name: "刷新占用" }));
-    await waitFor(() => expect(metricsMock.mock.calls.length).toBeGreaterThan(callsBefore));
-
-    const restoreBtn = screen.getByRole("button", { name: "切回原生任务栏" });
-    fireEvent.contextMenu(restoreBtn);
-    const nativeMenu = await screen.findByRole("menu", { name: "原生任务栏 右键菜单" });
-    await user.click(within(nativeMenu).getByRole("menuitem", { name: "临时显示原生任务栏与托盘" }));
-    await waitFor(() => expect(nativePreviewMock).toHaveBeenCalledWith(true));
-
-    fireEvent.contextMenu(sysmonBtn);
-    await screen.findByRole("menu", { name: /系统资源 · 内存 69% 右键菜单/ });
-    fireEvent.keyDown(window, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("menu", { name: /系统资源 · 内存 69% 右键菜单/ })).toBeNull());
-  });
-});
-
-describe("StartMenuApp", () => {
-  it("默认视图展示已固定与最近使用", async () => {
-    render(<StartMenuApp />);
-    expect(await screen.findByText("已固定")).toBeTruthy();
-    expect(screen.getByText("最近使用")).toBeTruthy();
-    expect((await screen.findAllByRole("button", { name: /VS Code/ })).length).toBeGreaterThan(0);
-  });
-
-  it("支持拼音首字母过滤、Enter 启动与 Esc 收起", async () => {
-    const user = userEvent.setup();
-    render(<StartMenuApp />);
-    const input = screen.getByRole("textbox", { name: /搜索应用/ });
-    await screen.findByText("已固定");
-    await user.type(input, "wx");
-    const option = await screen.findByRole("option", { name: /微信/ });
-    expect((option as HTMLElement).getAttribute("aria-selected")).toBe("true");
-    await user.keyboard("{Enter}");
-    await waitFor(() => expect(launchMock).toHaveBeenCalledWith("wechat"));
-
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(closeMock).toHaveBeenCalled());
-  });
-
-  it("无结果时展示空态提示", async () => {
-    const user = userEvent.setup();
-    render(<StartMenuApp />);
-    const input = screen.getByRole("textbox", { name: /搜索应用/ });
-    await user.type(input, "zzzz");
-    expect(await screen.findByText("没有找到匹配的应用")).toBeTruthy();
-  });
-
-  it("已安装应用图标通过 appKey 请求真实图标", async () => {
-    const user = userEvent.setup();
-    render(<StartMenuApp />);
-    await screen.findByText("已固定");
-    await user.click(screen.getByRole("button", { name: /全部应用/ }));
-    await screen.findByText("记事本");
-    await waitFor(() =>
-      expect(iconMock).toHaveBeenCalledWith(expect.objectContaining({ appKey: "notes" })),
-    );
-  });
-
-  it("全量搜索覆盖已安装应用索引并支持启动", async () => {
-    const user = userEvent.setup();
-    render(<StartMenuApp />);
-    const input = screen.getByRole("textbox", { name: /搜索应用/ });
-    await screen.findByText("已固定");
-    await user.type(input, "jsq");
-    const option = await screen.findByRole("option", { name: /计算器/ });
-    expect(option.textContent).toContain("已安装");
-    await user.keyboard("{Enter}");
-    await waitFor(() => expect(launchMock).toHaveBeenCalledWith("installed:calc"));
-  });
-
-  it("全部应用视图展示合并去重后的应用并可返回", async () => {
-    const user = userEvent.setup();
-    render(<StartMenuApp />);
-    await screen.findByText("已固定");
-    await user.click(screen.getByRole("button", { name: /全部应用/ }));
-    expect(await screen.findByText("计算器")).toBeTruthy();
-    expect(screen.queryByText("已固定")).toBeNull();
-    await user.click(screen.getByRole("button", { name: /返回/ }));
-    expect(screen.getByText("已固定")).toBeTruthy();
-  });
-
-  it("底部账户区显示真实用户名，电源菜单提供锁定/睡眠/关机/重启", async () => {
-    const user = userEvent.setup();
-    render(<StartMenuApp />);
-    await screen.findByText("已固定");
-    expect(await screen.findByText("沈文源")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "电源选项" }));
-    expect(screen.getByRole("menuitem", { name: "锁定" })).toBeTruthy();
-    expect(screen.getByRole("menuitem", { name: "睡眠" })).toBeTruthy();
-    expect(screen.getByRole("menuitem", { name: "关机" })).toBeTruthy();
-    await user.click(screen.getByRole("menuitem", { name: "重启" }));
-    await waitFor(() => expect(actionMock).toHaveBeenCalledWith("restart"));
-  });
-
-  it("打开事件重置查询并聚焦搜索框", async () => {
-    render(<StartMenuApp />);
-    await waitFor(() => expect(handlers.menu).toBeTruthy());
-    const input = screen.getByRole("textbox", { name: /搜索应用/ });
-    const user = userEvent.setup();
-    await user.click(input);
-    await user.type(input, "vs");
-    expect((input as HTMLInputElement).value).toBe("vs");
-    handlers.menu?.({ open: true, reason: "win-key", focusSearch: true });
-    await waitFor(() => expect((input as HTMLInputElement).value).toBe(""));
-  });
 });

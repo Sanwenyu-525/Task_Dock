@@ -1,0 +1,20 @@
+/* Dock 弹层窗口（`desktop-shell-dockpop`）：固定尺寸舞台，底边贴 Dock 胶囊顶边。
+   窗口尺寸 = 胶囊宽 + 左右 24 透明边距 × 高度 = 最大弹层空间 404 + 上 24 + 下 10，
+   与 geometry::dock_pop_window_rect 保持一致；弹层底边落在内容区底部（距胶囊顶边 10 DIP）。 */
+
+.ds-dockpop-window {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 24px 24px 10px;
+  box-sizing: border-box;
+}
+
+.ds-dockpop-stage {
+  position: relative;
+  flex: none;
+  width: 100%;
+  height: 100%;
+}
