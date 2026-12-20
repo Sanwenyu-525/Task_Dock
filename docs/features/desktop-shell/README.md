@@ -5,6 +5,7 @@
 > 实施方案：[v2-full-taskbar.md](v2-full-taskbar.md)。视觉基准：`output/taskbar-beautify.html`（「完整功能任务栏 · 拟态液态玻璃 v7」）。
 > 下一阶段增量方案：[v3-plan.md](v3-plan.md)（打包身份与系统深度集成：Radio 真实开关、系统通知镜像、Windows 本地日历、自动定位天气、原生任务栏临时预览）。
 > v3 增量已实施（2026-12-19）：`identity / radios / notifications / local_calendar / geolocation / tray_items / preview` 模块、设置页系统集成状态、托盘面板真实项与原生预览返回浮窗；决策记录 [ADR-0049](../../adr/0049-desktop-shell-v3-deep-integration.md)。未打包或未授权时按降级矩阵如实提示，不伪造状态。稀疏 MSIX 打包身份真机探针与 UI 验收已执行，随后完成无 Vite 依赖的 Release 独立启动复验（含 `app-manifest.xml` 纯 ASCII 构建期防护），结果与未执行项见 [验收报告](../../acceptance/desktop-shell-v3-20261219/report.md)。
+> 开始菜单全量应用索引（2026-12-20）：新增 `installed_apps.rs` 与 `desktop_shell_installed_apps`，复用 `navigation::app_discovery` 的扫描缓存把已安装应用并入搜索与「全部应用」视图；`installed:` 条目启动前按当前索引复核 app_key，图标走 `nav_app_icon(app_key)`。
 
 ## 1. 定位与范围
 
@@ -15,10 +16,10 @@
 - **右托盘岛**（`desktop-shell-tray`，靠右，不聚焦）：托盘面板入口、输入法状态（前台键盘布局 中/英）、网络/音量（音量图标支持滚轮 ±5% 调节并合并写入 `desktop_shell_set_volume`）/电池（打开快速设置）、纵向紧凑的蓝牙设备电量芯片与磁盘/内存芯片、切回原生任务栏、时钟日期（未读通知红点）、显示桌面（`SendInput Win+D`）。
 - **快速设置**：顶部媒体卡接入 Windows GSMTC 真实媒体会话——显示来源应用、标题、艺术家/专辑与进度，支持播放/暂停、上一首、下一首以及进度条点击/拖动/键盘（←/→ ±5 秒、Home/End）跳转；没有活跃会话时隐藏卡片。Wi‑Fi / 蓝牙采用复合磁贴——左半区切真实 Radio 开关，右半区进入详情子页（当前 Wi‑Fi 连接 / 真实蓝牙设备电量，可返回、刷新或打开 Windows 设置）；进入子页时锁定主面板高度，列表区内部滚动，底部操作贴底。另有亮度/音量滑杆、飞行模式、节电模式与所有设置入口。
 - **共享浮层**（`desktop-shell-menu`，可聚焦、失焦自动收起）：承载开始菜单、快速设置、日历通知、托盘面板、蓝牙设备、系统资源、天气面板；按面板锚点（开始菜单居中、天气左锚、其余右锚）动态定位。
-- **开始菜单**：620px 双栏拟态液态玻璃面板——搜索框（拼音首字母/英文/分类）、已固定 4 列网格（**来源为 Windows 任务栏固定应用**：读取 `%APPDATA%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\*.lnk`，数量与 Windows 固定项一致、不截断；未匹配 Task Dock 应用库的固定项以 `winpin:` 合成项保留并可直接搜索/启动，系统内置项显示中文名「文件资源管理器 / 任务管理器」，检索键含原文、紧凑英文名、首字母缩写与 `vscode` 等常见别名）、最近使用前 4、提示卡、搜索全宽结果（↑↓ / Enter / Esc）；底部账户区（Windows 用户名 + 打开 `ms-settings:yourinfo`）与电源菜单（锁定 / 睡眠 / 关机 / 重启，真实系统调用）。每次打开菜单都会重新读取 Windows 固定项，常驻 Dock 每 4 秒同步一次（后端按固定目录签名缓存，目录未变化不重复解析快捷方式）；Dock 固定磁贴取同一列表前 8 个；任务栏固定目录不可用时回退到应用库收藏（前 12）。
+- **开始菜单**：620px 双栏拟态液态玻璃面板——搜索框（拼音首字母/英文/分类）、已固定 4 列网格（**来源为 Windows 任务栏固定应用**：读取 `%APPDATA%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\*.lnk`，数量与 Windows 固定项一致、不截断；未匹配 Task Dock 应用库的固定项以 `winpin:` 合成项保留并可直接搜索/启动，系统内置项显示中文名「文件资源管理器 / 任务管理器」，检索键含原文、紧凑英文名、首字母缩写与 `vscode` 等常见别名）、最近使用前 4、提示卡、搜索全宽结果（↑↓ / Enter / Esc）、底部账户区（Windows 用户名 + 打开 `ms-settings:yourinfo`）与电源菜单（锁定 / 睡眠 / 关机 / 重启，真实系统调用）。**全量应用索引**：`desktop_shell_installed_apps` 复用 `navigation::app_discovery`（开始菜单快捷方式 / 注册表 / UWP / 常用路径，进程内 5 分钟缓存）为「全部应用」视图与搜索补充未入库应用（排除 `advanced` 卸载/安装例程等项），按显示名排序、按 exe 路径/显示名与固定项及应用库目标去重；`installed:` 条目点击后由后端按当前索引复核 app_key 再启动（Win32 走 exe + 参数，UWP 走 `explorer.exe shell:AppsFolder\<AUMID>`），真实图标经 `nav_app_icon(app_key)` 提取。每次打开菜单都会重新读取 Windows 固定项与已安装索引，常驻 Dock 每 4 秒同步固定项（后端按固定目录签名缓存，目录未变化不重复解析快捷方式）；Dock 固定磁贴取同一列表前 8 个；任务栏固定目录不可用时回退到应用库收藏（前 12）。
 - **接管与恢复**：隐藏主屏 `Shell_TrayWnd`；用隐藏 Win32 宿主窗口通过 `SPI_GETWORKAREA / SPI_SETWORKAREA` 把主屏工作区底部收缩 64 DIP 并每秒自愈（不用 AppBar：实测 `ABM_QUERYPOS` 始终避开原生任务栏）；四层恢复兜底（正常关闭/退出、`Ctrl+Win+T`、看护进程、crash marker 自愈）。
 
-**v2 后续阶段（未在本轮实现）**：Explorer 原生托盘图标跨进程枚举与点击、WinRT Radio 硬开关（本轮快速设置磁贴打开对应 Windows 设置页）、系统级通知镜像（本轮通知中心消费 Task Dock 自身 `notification_history`）、多显示器副任务栏（只替换主屏）。
+**仍不在范围（后续阶段）**：Explorer 第三方托盘图标跨进程枚举/点击/镜像、多显示器副任务栏（只替换主屏）。
 
 ## 2. 架构
 
@@ -119,8 +120,9 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 ## 6. 已知限制与风险
 
 - 新增 Win32 调用较多，亮度/蓝牙电量/Wi‑Fi SSID 依赖设备与驱动能力，失败均独立降级不阻塞主流程。
-- 快速设置磁贴本轮打开 Windows 对应设置页，不做 WinRT Radio 硬开关。
-- 托盘面板入口目前列出 Task Dock 自有面板与系统状态入口，不含 Explorer 第三方托盘图标枚举。
+- Wi‑Fi 真实开关与状态读取已接入 WinRT Radio（`radios.rs`）；热点列表与连接切换仍进 Windows 设置。
+- 托盘面板入口目前列出 Task Dock 自有面板与系统状态入口，不含 Explorer 第三方托盘图标枚举（临时查看原生托盘走「原生任务栏预览」）。
+- 开始菜单全量索引复用 `app_discovery` 缓存（5 分钟 TTL），首次打开冷扫描可能需要数秒并显示「正在索引已安装应用…」；卸载/安装例程等 `advanced` 项默认不进入开始菜单；仅扫描当前用户与公共开始菜单、注册表和 UWP 可发现项，不索引文件/网页/命令搜索。
 - 浮层窗口标签仍为 `desktop-shell-menu`（历史兼容），实际语义已是共享浮层。
-- 媒体卡仅展示当前活跃会话的标题/艺术家/专辑/来源与进度，不读取专辑封面缩略图，也不提供多会话切换列表；来源应用名称由前端按 AUMID 常见映射生成（未知时回退可执行名）。媒体应用不支持的动作（如不可跳转、不可切歌）对应按钮禁用或进度条只读。真实 Windows GSMTC 真机验收未执行（本轮仅完成 Rust 编译检查与浏览器 mock IPC 组件预览；定向 Rust 单测可执行文件能编译，但本机启动报 `STATUS_ENTRYPOINT_NOT_FOUND`，记为 `ENVIRONMENT BLOCKED`）。
+- 媒体卡仅展示当前活跃会话的标题/艺术家/专辑/来源与进度，不读取专辑封面缩略图，也不提供多会话切换列表；来源应用名称由前端按 AUMID 常见映射生成（未知时回退可执行名）。媒体应用不支持的动作（如不可跳转、不可切歌）对应按钮禁用或进度条只读；真实 Windows GSMTC 与全量应用启动真机行为需按验收清单复核。
 - 工作区占位与第三方任务栏工具可能相互覆盖：宿主窗口每秒校正并尊重保存原值；恢复时写回启用前工作区。仅替换主显示器。

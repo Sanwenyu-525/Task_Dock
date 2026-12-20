@@ -19,14 +19,19 @@ function pump(): void {
   }
 }
 
-function loadAppIcon(targetId: string, exePath?: string): Promise<AppIconData | null> {
+function loadAppIcon(targetId: string, exePath?: string, appKey?: string): Promise<AppIconData | null> {
   const cached = cache.get(targetId);
   if (cached !== undefined) return Promise.resolve(cached);
   const existing = inflight.get(targetId);
   if (existing) return existing;
   const identity = targetId.startsWith("winpin:")
     ? { exePath: (exePath ?? "").trim() }
-    : { targetId };
+    : targetId.startsWith("installed:")
+      ? {
+          appKey: (appKey ?? "").trim() || undefined,
+          exePath: (exePath ?? "").trim() || undefined,
+        }
+      : { targetId };
   const task = new Promise<AppIconData | null>((resolve) => {
     queue.push(() => {
       active += 1;
@@ -52,7 +57,12 @@ function loadAppIcon(targetId: string, exePath?: string): Promise<AppIconData | 
   return task;
 }
 
-export function useAppIcon(targetId: string, displayName: string, exePath?: string) {
+export function useAppIcon(
+  targetId: string,
+  displayName: string,
+  exePath?: string,
+  appKey?: string,
+) {
   const [icon, setIcon] = useState<AppIconData | null | undefined>(() => cache.get(targetId));
   useEffect(() => {
     let alive = true;
@@ -61,14 +71,14 @@ export function useAppIcon(targetId: string, displayName: string, exePath?: stri
       setIcon(cached);
     } else {
       setIcon(undefined);
-      void loadAppIcon(targetId, exePath).then((value) => {
+      void loadAppIcon(targetId, exePath, appKey).then((value) => {
         if (alive) setIcon(value);
       });
     }
     return () => {
       alive = false;
     };
-  }, [targetId, exePath]);
+  }, [targetId, exePath, appKey]);
   return { icon: icon ?? null, ready: icon !== undefined, displayName };
 }
 
@@ -77,12 +87,13 @@ interface Props {
   name: string;
   size: number;
   exePath?: string;
+  appKey?: string;
   className?: string;
 }
 
 /** 应用图标：有真实图标渲染图片（浅色图标加克制底衬），否则首字母渐变块。 */
-export default function ShellAppIcon({ targetId, name, size, exePath, className }: Props) {
-  const { icon } = useAppIcon(targetId, name, exePath);
+export default function ShellAppIcon({ targetId, name, size, exePath, appKey, className }: Props) {
+  const { icon } = useAppIcon(targetId, name, exePath, appKey);
   const baseStyle = { "--sz": `${size}px` } as CSSProperties;
   if (icon) {
     const light = Boolean(icon.light);

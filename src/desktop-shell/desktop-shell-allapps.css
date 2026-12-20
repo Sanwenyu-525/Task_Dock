@@ -1,0 +1,30 @@
+/* 开始菜单「全部应用」视图与入口按钮（从 desktop-shell.css 拆出，保持单文件 ≤500 行）。 */
+.ds-allapps-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; height: 38px; margin-top: 10px; padding: 0 12px;
+  border-radius: 13px; background: var(--ds-field-bg); box-shadow: inset 0 0 0 1px var(--ds-field-ring); color: var(--ds-ink-2); font-size: 12.5px; font-weight: 600;
+  transition: background-color .14s ease, box-shadow .14s ease;
+}
+.ds-allapps-btn:hover { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); }
+.ds-allapps-btn:focus-visible { outline-offset: -2px; }
+.ds-allapps-btn-main { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.ds-allapps-btn-count { color: var(--ds-ink-3); font-size: 11px; font-weight: 600; }
+.ds-allapps { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.ds-allapps-head { display: flex; align-items: center; gap: 10px; }
+.ds-allapps-head .ds-sec { flex: 1; padding: 0 2px; }
+.ds-back-btn {
+  display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: 9px; color: var(--ds-ink-2); font-size: 12px; font-weight: 600;
+  transition: background-color .14s ease, box-shadow .14s ease;
+}
+.ds-back-btn:hover { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); }
+.ds-back-btn:focus-visible { outline-offset: -2px; }
+.ds-allapps-note { padding: 0 2px; font-size: 11px; color: var(--ds-ink-3); }
+.ds-allapps-list {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 8px; max-height: 272px; overflow-y: auto;
+  padding-right: 2px; scrollbar-width: thin; scrollbar-color: var(--ds-line) transparent;
+}
+.ds-allapps-row {
+  display: flex; align-items: center; gap: 10px; height: 40px; min-width: 0; padding: 0 10px; border-radius: 12px;
+  text-align: left; color: var(--ds-ink); transition: background-color .14s ease, box-shadow .14s ease;
+}
+.ds-allapps-row:hover { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); }
+.ds-allapps-row:focus-visible { outline-offset: -2px; }

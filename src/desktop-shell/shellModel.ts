@@ -55,6 +55,48 @@ export function pickMenuPinned(pinned: DesktopShellApp[], limit = Number.POSITIV
   return pinned.slice(0, Math.max(0, limit));
 }
 
+function normalizeExePath(raw: string | undefined): string {
+  return (raw ?? "").trim().replace(/\//g, "\\").replace(/\\+$/g, "").toLowerCase();
+}
+
+/**
+ * 合并应用库/固定项（base）与全量已安装索引（installed）：
+ * 同一应用按 exe 路径、已安装 app_key 或显示名去重，保留先出现的基础条目
+ * （带使用次数 / 固定身份 / winpin 启动链路）；已安装索引只补充未入库应用。
+ */
+export function mergeInstalledApps(
+  base: DesktopShellApp[],
+  installed: DesktopShellApp[],
+): DesktopShellApp[] {
+  const seen = new Set<string>();
+  const out: DesktopShellApp[] = [];
+  for (const app of [...base, ...installed]) {
+    const keys: string[] = [];
+    const exe = normalizeExePath(app.exe_path);
+    if (exe) keys.push(`exe:${exe}`);
+    if (app.target_id.startsWith("installed:") && app.app_key) {
+      keys.push(`key:${app.app_key.trim().toLowerCase()}`);
+    }
+    const name = app.display_name.trim().toLowerCase();
+    if (name) keys.push(`name:${name}`);
+    if (keys.length === 0 || keys.some((key) => seen.has(key))) continue;
+    for (const key of keys) seen.add(key);
+    out.push(app);
+  }
+  return out;
+}
+
+/** 「全部应用」列表排序：按显示名不区分大小写排序，同名用 target_id 稳定兜底。 */
+export function sortAppsAlphabetically(apps: DesktopShellApp[]): DesktopShellApp[] {
+  return [...apps].sort((a, b) => {
+    const left = a.display_name.toLowerCase();
+    const right = b.display_name.toLowerCase();
+    if (left < right) return -1;
+    if (left > right) return 1;
+    return a.target_id.localeCompare(b.target_id);
+  });
+}
+
 /** 循环移动选中索引（total<=0 返回 0）。 */
 export function moveSelection(index: number, delta: number, total: number): number {
   if (total <= 0) return 0;

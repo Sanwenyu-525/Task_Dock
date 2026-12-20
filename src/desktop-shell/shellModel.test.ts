@@ -6,11 +6,13 @@ import {
   fallbackIconInitial,
   filterApps,
   formatRecentTime,
+  mergeInstalledApps,
   moveSelection,
   nextSelectionAfterFilter,
   normalizeQuery,
   pickDockItems,
   pickMenuPinned,
+  sortAppsAlphabetically,
 } from "./shellModel";
 import type { DesktopShellApp } from "../lib/bridge";
 
@@ -80,6 +82,39 @@ describe("selection helpers", () => {
     expect(nextSelectionAfterFilter(0, 2)).toBe(-1);
     expect(nextSelectionAfterFilter(3, 5)).toBe(2);
     expect(nextSelectionAfterFilter(3, -1)).toBe(0);
+  });
+});
+
+describe("installed apps merge", () => {
+  it("按 exe 路径 / 显示名去重，保留基础条目并补充未入库应用", () => {
+    const base = [
+      app("wechat", "微信", ["微信", "wx"], { exe_path: "C:\\Program Files\\WeChat\\WeChat.exe", use_count: 4 }),
+      app("winpin:code.lnk", "VS Code", ["vs code"], { exe_path: "D:\\Apps\\Code.exe" }),
+    ];
+    const installed = [
+      app("installed:c:\\program files\\wechat\\wechat.exe", "微信", ["微信"], {
+        exe_path: "c:/program files/wechat/wechat.exe",
+        app_key: "c:\\program files\\wechat\\wechat.exe",
+      }),
+      app("installed:d:\\apps\\code.exe", "Visual Studio Code", ["visual studio code"], {
+        exe_path: "D:/Apps/Code.exe",
+        app_key: "d:\\apps\\code.exe",
+      }),
+      app("installed:calc", "计算器", ["计算器", "jsq"], { app_key: "calc", source: "uwp" }),
+    ];
+    const merged = mergeInstalledApps(base, installed);
+    expect(merged.map((item) => item.target_id)).toEqual(["wechat", "winpin:code.lnk", "installed:calc"]);
+    expect(merged[0].use_count).toBe(4);
+  });
+
+  it("全部应用按显示名不区分大小写排序，同名保持稳定", () => {
+    const sorted = sortAppsAlphabetically([
+      app("b", "微信", []),
+      app("c", "alpha", []),
+      app("a", "Beta", []),
+      app("d", "alpha", []),
+    ]);
+    expect(sorted.map((item) => item.target_id)).toEqual(["c", "d", "a", "b"]);
   });
 });
 

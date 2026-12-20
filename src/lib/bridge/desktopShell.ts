@@ -60,6 +60,10 @@ export interface DesktopShellApp {
   display_name: string;
   /** 真实可执行文件路径；未匹配应用库的 Windows 固定项用于 `winpin:` 图标回退。 */
   exe_path?: string;
+  /** 开始菜单全量索引条目的扫描身份（exe 小写路径或 UWP AUMID），用于 `nav_app_icon` 与启动复核。 */
+  app_key?: string;
+  /** 开始菜单全量索引条目来源：startmenu | registry | uwp | known | app_paths。 */
+  source?: string;
   category: string;
   favorite: boolean;
   /** 名称、exe 词干、拼音首字母、全拼、分类（均已小写）。 */
@@ -293,6 +297,10 @@ export const desktopShellRestoreNative = () =>
   invoke<DesktopShellStatus>("desktop_shell_restore_native");
 
 export const desktopShellApps = () => invoke<DesktopShellApps>("desktop_shell_apps");
+
+/** 开始菜单全量已安装应用索引（复用 app_discovery 扫描缓存；不含 advanced 项）。 */
+export const desktopShellInstalledApps = () =>
+  invoke<DesktopShellApp[]>("desktop_shell_installed_apps");
 
 export const desktopShellLaunch = (targetId: string) =>
   invoke<DesktopShellLaunchResult>("desktop_shell_launch", { targetId });

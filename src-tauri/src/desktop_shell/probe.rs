@@ -8,7 +8,10 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
 
-use super::{geolocation, identity, local_calendar, notifications, radios, tray_items, weather};
+use super::{
+    geolocation, identity, installed_apps, local_calendar, notifications, radios, tray_items,
+    weather,
+};
 
 fn emit(path: &PathBuf, line: impl AsRef<str>) {
     let line = line.as_ref();
@@ -39,6 +42,18 @@ pub fn run_cli(args: &[String]) -> i32 {
     );
 
     emit(&out, format!("step=tray_items {}", serde_json::to_string(&tray_items::list()).unwrap_or_default()));
+
+    let installed = installed_apps::installed_shell_apps();
+    emit(&out, format!("step=installed_apps count={}", installed.len()));
+    for app in installed.iter().take(8) {
+        emit(
+            &out,
+            format!(
+                "  installed target_id={:?} name={:?} exe={:?} source={}",
+                app.target_id, app.display_name, app.exe_path, app.source
+            ),
+        );
+    }
 
     match super::taskbar_pins::list_taskbar_pins() {
         Some(pins) => {

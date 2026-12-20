@@ -17,6 +17,7 @@ pub mod geolocation;
 pub mod geometry;
 pub mod hook;
 pub mod identity;
+pub mod installed_apps;
 pub mod local_calendar;
 mod menu;
 pub mod media;
@@ -447,6 +448,25 @@ pub async fn launch_target(
         if let Some(key) = taskbar_pins::pin_key_from_target_id(&target_for_task) {
             let key = key.to_string();
             return match taskbar_pins::launch_pin_by_key(&key) {
+                Ok(()) => NavigationResult {
+                    success: true,
+                    requested_action: ACTION_OPEN_APP.to_string(),
+                    actual_action: Some(ACTION_OPEN_APP.to_string()),
+                    fallback_used: false,
+                    target_id: target_for_task,
+                    reason: None,
+                    verification_level: "launch-requested".into(),
+                },
+                Err(reason) => {
+                    NavigationResult::failure(&target_for_task, ACTION_OPEN_APP, reason)
+                }
+            };
+        }
+        // 开始菜单全量索引条目：target_id 带 `installed:` 前缀，按 app_key 在当前扫描索引中
+        // 复核后启动（不执行任意前端路径）；未命中/卸载后返回失败。
+        if let Some(app_key) = installed_apps::app_key_from_target_id(&target_for_task) {
+            let app_key = app_key.to_string();
+            return match installed_apps::launch_app(&app_key) {
                 Ok(()) => NavigationResult {
                     success: true,
                     requested_action: ACTION_OPEN_APP.to_string(),

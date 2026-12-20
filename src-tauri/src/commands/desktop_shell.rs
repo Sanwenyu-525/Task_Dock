@@ -100,6 +100,18 @@ pub async fn desktop_shell_apps(
 }
 
 #[tauri::command]
+pub async fn desktop_shell_installed_apps(
+    window: tauri::Window,
+) -> AppResult<Vec<desktop_shell::installed_apps::InstalledShellApp>> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    // 首次扫描会读取开始菜单快捷方式 / 注册表 / UWP，后续命中 app_discovery 进程内缓存；
+    // 统一放阻塞线程，避免卡住主线程或 IPC。
+    tauri::async_runtime::spawn_blocking(desktop_shell::installed_apps::installed_shell_apps)
+        .await
+        .map_err(|error| AppError::Agent(format!("读取已安装应用索引失败：{error}")))
+}
+
+#[tauri::command]
 pub async fn desktop_shell_launch(
     app: AppHandle,
     window: tauri::Window,

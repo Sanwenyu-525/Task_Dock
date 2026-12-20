@@ -2758,6 +2758,7 @@ pub fn run() {
             commands::desktop_shell::desktop_shell_set_enabled,
             commands::desktop_shell::desktop_shell_restore_native,
             commands::desktop_shell::desktop_shell_apps,
+            commands::desktop_shell::desktop_shell_installed_apps,
             commands::desktop_shell::desktop_shell_launch,
             commands::desktop_shell::desktop_shell_open_menu,
             commands::desktop_shell::desktop_shell_close_menu,

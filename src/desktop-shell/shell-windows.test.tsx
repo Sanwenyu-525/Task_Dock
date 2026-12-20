@@ -33,6 +33,50 @@ vi.mock("../lib/bridge", async (importOriginal) => {
       ],
       total_apps: 2,
     })),
+    desktopShellInstalledApps: vi.fn(async () => [
+      {
+        target_id: "installed:calc",
+        app_key: "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        display_name: "计算器",
+        exe_path: "",
+        category: "uwp",
+        source: "uwp",
+        favorite: false,
+        search_keys: ["计算器", "jsq", "calculator"],
+        last_used_at: null,
+        use_count: 0,
+        running: false,
+        is_foreground: false,
+      },
+      {
+        target_id: "installed:code",
+        app_key: "c:\\apps\\code.exe",
+        display_name: "VS Code",
+        exe_path: "C:\\Apps\\Code.exe",
+        category: "dev",
+        source: "startmenu",
+        favorite: false,
+        search_keys: ["vs code", "code"],
+        last_used_at: null,
+        use_count: 0,
+        running: false,
+        is_foreground: false,
+      },
+      {
+        target_id: "installed:notes",
+        app_key: "notes",
+        display_name: "记事本",
+        exe_path: "C:\\Windows\\System32\\notepad.exe",
+        category: "工具",
+        source: "startmenu",
+        favorite: false,
+        search_keys: ["记事本", "bjs", "notepad"],
+        last_used_at: null,
+        use_count: 0,
+        running: false,
+        is_foreground: false,
+      },
+    ]),
     desktopShellMetrics: vi.fn(async () => ({
       battery: { percent: 86, charging: false, on_ac: false, minutes_remaining: 260 },
       memory: { total_bytes: 32 * 1024 ** 3, used_bytes: 22 * 1024 ** 3, percent: 69 },
@@ -82,6 +126,7 @@ import {
   desktopShellSetVolume,
   desktopShellSystemAction,
 } from "../lib/bridge";
+import { navAppIcon } from "../lib/navigation";
 
 const launchMock = vi.mocked(desktopShellLaunch);
 const openMock = vi.mocked(desktopShellOpenMenu);
@@ -89,6 +134,7 @@ const closeMock = vi.mocked(desktopShellCloseMenu);
 const restoreMock = vi.mocked(desktopShellRestoreNative);
 const setVolumeMock = vi.mocked(desktopShellSetVolume);
 const actionMock = vi.mocked(desktopShellSystemAction);
+const iconMock = vi.mocked(navAppIcon);
 
 beforeEach(() => {
   launchMock.mockClear();
@@ -97,6 +143,7 @@ beforeEach(() => {
   restoreMock.mockClear();
   setVolumeMock.mockClear();
   actionMock.mockClear();
+  iconMock.mockClear();
   handlers.menu = undefined;
 });
 
@@ -186,6 +233,40 @@ describe("StartMenuApp", () => {
     expect(await screen.findByText("没有找到匹配的应用")).toBeTruthy();
   });
 
+  it("已安装应用图标通过 appKey 请求真实图标", async () => {
+    const user = userEvent.setup();
+    render(<StartMenuApp />);
+    await screen.findByText("已固定");
+    await user.click(screen.getByRole("button", { name: /全部应用/ }));
+    await screen.findByText("记事本");
+    await waitFor(() =>
+      expect(iconMock).toHaveBeenCalledWith(expect.objectContaining({ appKey: "notes" })),
+    );
+  });
+
+  it("全量搜索覆盖已安装应用索引并支持启动", async () => {
+    const user = userEvent.setup();
+    render(<StartMenuApp />);
+    const input = screen.getByRole("textbox", { name: /搜索应用/ });
+    await screen.findByText("已固定");
+    await user.type(input, "jsq");
+    const option = await screen.findByRole("option", { name: /计算器/ });
+    expect(option.textContent).toContain("已安装");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(launchMock).toHaveBeenCalledWith("installed:calc"));
+  });
+
+  it("全部应用视图展示合并去重后的应用并可返回", async () => {
+    const user = userEvent.setup();
+    render(<StartMenuApp />);
+    await screen.findByText("已固定");
+    await user.click(screen.getByRole("button", { name: /全部应用/ }));
+    expect(await screen.findByText("计算器")).toBeTruthy();
+    expect(screen.queryByText("已固定")).toBeNull();
+    await user.click(screen.getByRole("button", { name: /返回/ }));
+    expect(screen.getByText("已固定")).toBeTruthy();
+  });
+
   it("底部账户区显示真实用户名，电源菜单提供锁定/睡眠/关机/重启", async () => {
     const user = userEvent.setup();
     render(<StartMenuApp />);
@@ -203,7 +284,9 @@ describe("StartMenuApp", () => {
     render(<StartMenuApp />);
     await waitFor(() => expect(handlers.menu).toBeTruthy());
     const input = screen.getByRole("textbox", { name: /搜索应用/ });
-    await userEvent.setup().type(input, "vs");
+    const user = userEvent.setup();
+    await user.click(input);
+    await user.type(input, "vs");
     expect((input as HTMLInputElement).value).toBe("vs");
     handlers.menu?.({ open: true, reason: "win-key", focusSearch: true });
     await waitFor(() => expect((input as HTMLInputElement).value).toBe(""));

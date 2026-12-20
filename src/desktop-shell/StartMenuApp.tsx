@@ -13,46 +13,43 @@ import {
   type DesktopShellSystemAction,
 } from "../lib/bridge";
 import { useLocale } from "../hooks/useLocale";
+import AllAppsView from "./AllAppsView";
 import ShellAppIcon from "./ShellAppIcon";
 import ShellIcon from "./shellIcons";
+import StartMenuFooter from "./StartMenuFooter";
 import {
   filterApps,
   formatRecentTime,
+  mergeInstalledApps,
   moveSelection,
   nextSelectionAfterFilter,
   normalizeQuery,
   pickMenuPinned,
+  sortAppsAlphabetically,
 } from "./shellModel";
 import type { DesktopShellApp } from "../lib/bridge";
 import type { UnlistenFn } from "@tauri-apps/api/event";
+import { useInstalledApps } from "./useInstalledApps";
 import { useShellData } from "./useShellData";
 import { useShellTheme } from "./useShellTheme";
-
-function SearchGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="11" cy="11" r="6.5" />
-      <path d="m16 16 4 4" />
-    </svg>
-  );
-}
 
 interface StartMenuAppProps {
   /** 浮层每次打开都会重新挂载：挂载时直接把焦点放到搜索框。 */
   focusSearchOnMount?: boolean;
 }
 
-const POWER_ACTIONS: Array<{ action: DesktopShellSystemAction; label: string; icon: "lock" | "moon" | "power" | "restart"; danger?: boolean }> = [
-  { action: "lock", label: "锁定", icon: "lock" },
-  { action: "sleep", label: "睡眠", icon: "moon" },
-  { action: "shutdown", label: "关机", icon: "power", danger: true },
-  { action: "restart", label: "重启", icon: "restart" },
-];
 
 export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuAppProps = {}) {
   const { t, locale } = useLocale();
   const { data, loading, error, refresh } = useShellData();
+  const {
+    apps: installedApps,
+    loading: installedLoading,
+    error: installedError,
+    refresh: refreshInstalled,
+  } = useInstalledApps();
   const [query, setQuery] = useState("");
+  const [view, setView] = useState<"home" | "all">("home");
   const [selected, setSelected] = useState(0);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -94,11 +91,19 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
 
   const normalized = normalizeQuery(query);
   const searching = normalized.length > 0;
-  const results = useMemo(() => (data && searching ? filterApps(data.all, normalized) : []), [data, searching, normalized]);
+  const allApps = useMemo(
+    () => mergeInstalledApps(data?.all ?? [], installedApps),
+    [data, installedApps],
+  );
+  const results = useMemo(
+    () => (searching ? filterApps(allApps, normalized) : []),
+    [allApps, searching, normalized],
+  );
+  const sortedAllApps = useMemo(() => sortAppsAlphabetically(allApps), [allApps]);
   const selectedIndex = nextSelectionAfterFilter(results.length, selected);
   const pinned = useMemo(() => (data ? pickMenuPinned(data.pinned) : []), [data]);
   const recent = data?.recent ?? [];
-  const hasApps = (data?.total_apps ?? 0) > 0;
+  const hasApps = allApps.length > 0;
 
   const close = useCallback(() => {
     void desktopShellCloseMenu().catch(() => {});
@@ -112,11 +117,13 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
     void onDesktopShellMenuVisibility((payload) => {
       if (payload.open) {
         setQuery("");
+        setView("home");
         setSelected(0);
         setLaunchError(null);
         setPowerOpen(false);
-        // 每次打开菜单重新读取 Windows 任务栏固定项，避免固定/取消固定后列表滞后。
+        // 每次打开菜单重新读取 Windows 任务栏固定项与已安装应用索引，避免列表滞后。
         void refresh();
+        void refreshInstalled();
         const focus = () => {
           const input = inputRef.current;
           if (!input) return;
@@ -127,6 +134,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
         focusTimer = setTimeout(focus, 60);
       } else {
         setQuery("");
+        setView("home");
         setSelected(0);
         setLaunchError(null);
         setPowerOpen(false);
@@ -140,7 +148,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
       if (focusTimer) clearTimeout(focusTimer);
       unlisten?.();
     };
-  }, [refresh]);
+  }, [refresh, refreshInstalled]);
 
   // 高度上报：菜单外框（含 12px 透明投影内边距）变化时节流一帧通知 Rust，保持底边不动。
   useEffect(() => {
@@ -164,7 +172,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
       cancelAnimationFrame(raf);
       observer.disconnect();
     };
-  }, [data, searching, results.length, launchError]);
+  }, [data, searching, results.length, launchError, view, allApps.length, installedLoading, installedError]);
 
   const launch = useCallback(
     async (app: DesktopShellApp) => {
@@ -243,7 +251,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
   const resultCount = results.length;
   const liveText = searching
     ? t("desktopShell.resultCount", { count: resultCount })
-    : t("desktopShell.totalApps", { count: data?.total_apps ?? 0 });
+    : t("desktopShell.totalApps", { count: allApps.length });
 
   return (
     <div className="ds-menu-window" ref={rootRef} onPointerDown={onWindowPointerDown}>
@@ -260,7 +268,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
         }}
       >
         <label className="ds-search">
-          <SearchGlyph />
+          <ShellIcon name="search" size={16} />
           <input
             ref={inputRef}
             className="ds-search-input"
@@ -301,7 +309,11 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
           resultCount === 0 ? (
             <div className="ds-empty">
               <strong>{t("desktopShell.noResults")}</strong>
-              <span>{t("desktopShell.noResultsHint")}</span>
+              <span>
+                {installedLoading
+                  ? t("desktopShell.appsIndexing")
+                  : t("desktopShell.noResultsHint")}
+              </span>
             </div>
           ) : (
             <div className="ds-results">
@@ -323,9 +335,21 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
                       onMouseEnter={() => setSelected(index)}
                       onClick={() => void launch(app)}
                     >
-                      <ShellAppIcon targetId={app.target_id} exePath={app.exe_path} name={app.display_name} size={28} />
+                      <ShellAppIcon
+                        targetId={app.target_id}
+                        exePath={app.exe_path}
+                        appKey={app.app_key}
+                        name={app.display_name}
+                        size={28}
+                      />
                       <span className="ds-res-name">{app.display_name}</span>
-                      {app.category ? <span className="ds-res-cat">{app.category}</span> : null}
+                      {app.category ? (
+                        <span className="ds-res-cat">
+                          {app.target_id.startsWith("installed:")
+                            ? t("desktopShell.installedTag")
+                            : app.category}
+                        </span>
+                      ) : null}
                       <span className="ds-go" aria-hidden="true">↵</span>
                     </button>
                   );
@@ -333,11 +357,27 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
               </div>
             </div>
           )
+        ) : view === "all" ? (
+          <AllAppsView
+            apps={sortedAllApps}
+            loading={installedLoading}
+            error={installedError}
+            busyId={busyId}
+            onBack={() => {
+              setView("home");
+              inputRef.current?.focus({ preventScroll: true });
+            }}
+            onLaunch={(app) => void launch(app)}
+          />
         ) : !hasApps ? (
-          <div className="ds-empty">
-            <strong>{t("desktopShell.emptyTitle")}</strong>
-            <span>{t("desktopShell.emptyDesc")}</span>
-          </div>
+          installedLoading ? (
+            <div className="ds-empty">{t("desktopShell.appsIndexing")}</div>
+          ) : (
+            <div className="ds-empty">
+              <strong>{t("desktopShell.emptyTitle")}</strong>
+              <span>{t("desktopShell.emptyDesc")}</span>
+            </div>
+          )
         ) : (
           <div className="ds-body">
             <div className="ds-left">
@@ -356,7 +396,13 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
                       disabled={busyId === app.target_id}
                       onClick={() => void launch(app)}
                     >
-                      <ShellAppIcon targetId={app.target_id} exePath={app.exe_path} name={app.display_name} size={36} />
+                      <ShellAppIcon
+                        targetId={app.target_id}
+                        exePath={app.exe_path}
+                        appKey={app.app_key}
+                        name={app.display_name}
+                        size={36}
+                      />
                       <span className="ds-tname">{app.display_name}</span>
                     </button>
                   ))}
@@ -364,6 +410,22 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
               ) : (
                 <div className="ds-empty ds-empty--inline">{t("desktopShell.pinHint")}</div>
               )}
+              <button
+                type="button"
+                className="ds-allapps-btn"
+                onClick={() => {
+                  setView("all");
+                  setQuery("");
+                  setSelected(0);
+                  setLaunchError(null);
+                }}
+              >
+                <span className="ds-allapps-btn-main">
+                  <ShellIcon name="chevRight" size={14} />
+                  <span>{t("desktopShell.allApps")}</span>
+                </span>
+                <span className="ds-allapps-btn-count">{allApps.length}</span>
+              </button>
             </div>
             <div className="ds-right">
               <div className="ds-sec">
@@ -380,7 +442,13 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
                       disabled={busyId === app.target_id}
                       onClick={() => void launch(app)}
                     >
-                      <ShellAppIcon targetId={app.target_id} exePath={app.exe_path} name={app.display_name} size={24} />
+                      <ShellAppIcon
+                        targetId={app.target_id}
+                        exePath={app.exe_path}
+                        appKey={app.app_key}
+                        name={app.display_name}
+                        size={24}
+                      />
                       <span className="ds-rname">{app.display_name}</span>
                       <span className="ds-rmeta">{formatRecentTime(app.last_used_at, Date.now(), locale)}</span>
                     </button>
@@ -397,46 +465,18 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
           </div>
         )}
 
-        <div className="ds-menu-footer">
-          <button
-            type="button"
-            className="ds-account-btn"
-            title={`${userName} · 本地账户`}
-            onClick={() => {
-              setPowerOpen(false);
-              void desktopShellSystemAction("open_account").catch((cause) => setLaunchError(`系统操作失败：${String(cause)}`));
-            }}
-          >
-            <span className="ds-account-avatar"><ShellIcon name="user" size={17} /></span>
-            <span className="ds-account-name">{userName}</span>
-          </button>
-          <div className="ds-menu-footer-right">
-            <div className={`ds-power-menu${powerOpen ? " open" : ""}`} role="menu" aria-label="电源选项">
-              {POWER_ACTIONS.map((item) => (
-                <button
-                  key={item.action}
-                  type="button"
-                  role="menuitem"
-                  className={`ds-power-item${item.danger ? " danger" : ""}`}
-                  onClick={() => runPower(item.action)}
-                >
-                  <span className="ds-power-item-ic"><ShellIcon name={item.icon} size={16} /></span>
-                  {item.label}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="ds-power-btn"
-              aria-haspopup="menu"
-              aria-expanded={powerOpen}
-              aria-label="电源选项"
-              onClick={() => setPowerOpen((open) => !open)}
-            >
-              <ShellIcon name="power" />
-            </button>
-          </div>
-        </div>
+        <StartMenuFooter
+          userName={userName}
+          powerOpen={powerOpen}
+          onTogglePower={() => setPowerOpen((open) => !open)}
+          onAccount={() => {
+            setPowerOpen(false);
+            void desktopShellSystemAction("open_account").catch((cause) =>
+              setLaunchError(`系统操作失败：${String(cause)}`),
+            );
+          }}
+          onRunPower={runPower}
+        />
 
         <div className="ds-sr" role="status" aria-live="polite">{liveText}</div>
       </div>
