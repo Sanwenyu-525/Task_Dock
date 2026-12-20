@@ -1,0 +1,188 @@
+/*! 素材与产物工作区：列表 / 大图预览 / 元数据；含沉浸态工作空间适配（原 comic.css 2480–2666 行，按域拆分） */
+/* ── 素材与产物：列表 / 大图预览 / 元数据 ─────────────────────── */
+.comic-assets-grid {
+  display: grid;
+  grid-template-columns: 292px minmax(0, 1fr) 316px;
+  gap: var(--space-2-5);
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.comic-assets-sidebar,
+.comic-assets-stage,
+.comic-assets-detail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  overflow: hidden;
+}
+
+.comic-assets-sidebar {
+  padding: var(--space-2-5);
+  gap: var(--space-2);
+  background: var(--color-bg-surface-secondary);
+  overflow-y: auto;
+}
+
+.comic-assets-sidebar .comic-import-form,
+.comic-assets-sidebar .ws-card {
+  max-height: 42vh;
+  overflow-y: auto;
+}
+
+.comic-assets-stage {
+  padding: var(--space-2-5) var(--space-3);
+  gap: var(--space-2);
+  background: var(--color-bg-surface-secondary);
+  overflow: auto;
+}
+
+.comic-assets-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+.comic-assets-preview-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2-5);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border-default);
+}
+
+.comic-assets-preview-head h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 650;
+}
+
+.comic-assets-preview-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+
+.comic-assets-preview-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  flex: 1 1 auto;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-surface);
+  overflow: hidden;
+}
+
+.comic-assets-preview-stage > * {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.comic-assets-preview-path {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 缺失文件提示包含长路径说明与操作按钮，避免 flex 单行把按钮压成竖排文字。 */
+.comic-media-missing-notice {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.comic-media-missing-notice > p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.comic-media-missing-notice .ws-form-actions {
+  flex: 0 0 auto;
+  margin-top: 0;
+}
+
+.comic-media-missing-notice .ws-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.comic-assets-detail {
+  overflow-y: auto;
+}
+
+.comic-assets-detail > .comic-form,
+.comic-assets-detail > .comic-compare,
+.comic-assets-detail > .comic-generation-runs {
+  padding: var(--space-2-5) var(--space-3);
+}
+
+.comic-assets-detail .comic-form {
+  gap: var(--space-2-5);
+}
+
+.comic-assets-detail .comic-compare {
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-default);
+  border-radius: 0;
+}
+
+.comic-assets-detail .comic-generation-runs {
+  padding-top: var(--space-2-5);
+}
+
+@container ui-page (max-width: 1320px) {
+  .comic-assets-grid {
+    grid-template-columns: 262px minmax(0, 1fr) 286px;
+  }
+}
+
+@container ui-page (max-width: 960px) {
+  .comic-assets-grid {
+    grid-template-columns: 250px minmax(0, 1fr);
+    grid-template-rows: minmax(260px, 1fr) minmax(240px, 42%);
+  }
+  .comic-assets-detail {
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+@container ui-page (max-width: 600px) {
+  .comic-assets-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(180px, auto) minmax(260px, auto) minmax(280px, auto);
+    flex: 0 0 auto;
+  }
+  .comic-assets-sidebar {
+    max-height: 220px;
+  }
+  .comic-assets-stage,
+  .comic-assets-detail {
+    display: flex;
+  }
+  .comic-assets-detail {
+    grid-column: 1;
+    grid-row: 3;
+  }
+}
+
+/* 沉浸态工作空间（2026-11-29 布局契约，见 docs/ui-responsive-layout.md §12）：
+   主列 `.wb-project-main` 已是唯一页面滚动容器，且高度确定；本容器若继续
+   `height:100% + overflow-y:auto`，会比主列多出一个页头高度并各自滚一条。
+   改为按内容高度生长，滚动只保留主列一条。Global 模式不受影响。 */
+.wb-project-immersive .comic-workspace {
+  height: auto;
+  min-height: 100%;
+  overflow-y: visible;
+}

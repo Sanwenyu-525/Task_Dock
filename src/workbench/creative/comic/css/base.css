@@ -1,0 +1,164 @@
+/*! 基础布局、列表行、表单与导入（原 comic.css 1–164 行，按域拆分） */
+/* 漫剧 C1 剧集 / 分镜 / 角色场景 / 素材版本样式（本目录独占；颜色/间距/圆角全部走语义 Token）。 */
+
+.comic-layout {
+  display: flex;
+  gap: var(--space-3);
+  height: 100%;
+  min-height: 0;
+  padding: var(--space-1);
+}
+
+.comic-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.comic-pane-list {
+  width: 300px;
+  flex: 0 0 300px;
+  gap: var(--space-2-5);
+  min-height: 0;
+  overflow-y: auto;
+  max-height: 60vh;
+}
+
+.comic-pane-detail {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-y: auto;
+  gap: var(--space-4);
+  padding-right: var(--space-1);
+}
+
+@container ui-page (max-width: 720px) {
+  .comic-layout {
+    flex-direction: column;
+  }
+  .comic-pane-list {
+    width: 100%;
+    flex: 0 0 auto;
+    max-height: 40vh;
+  }
+}
+
+.comic-toolbar {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.comic-list-row {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  padding: var(--space-2) var(--space-2-5);
+  cursor: pointer;
+  color: var(--text-primary);
+}
+
+button.comic-list-row:hover {
+  background: var(--surface-hover);
+}
+
+.comic-list-row.is-active {
+  border-color: var(--border-strong);
+  background: var(--surface-raised);
+}
+
+.comic-row-main {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.comic-row-title {
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comic-row-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+}
+
+.comic-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.comic-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.comic-field-label {
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+
+.comic-field-hint {
+  font-style: normal;
+  color: var(--text-tertiary);
+  margin-left: var(--space-1-5);
+}
+
+.comic-script {
+  min-height: 220px;
+  line-height: 1.6;
+}
+
+.comic-check-group {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  padding: var(--space-2-5);
+  margin: 0;
+  /* fieldset 的 UA 默认 min-width:min-content：里面出现 nowrap 长路径时会把整栏顶宽，
+     在只设 overflow-y:auto 的详情栏长出横向滚动条。 */
+  min-width: 0;
+}
+
+.comic-check-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-1-5);
+}
+
+.comic-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-secondary);
+  color: var(--text-primary);
+}
+
+.comic-import-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.ws-btn-danger.is-armed {
+  border-color: var(--ws-error);
+  background: color-mix(in srgb, var(--ws-error) 12%, transparent);
+}

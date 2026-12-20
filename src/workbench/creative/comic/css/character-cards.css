@@ -1,0 +1,111 @@
+/*! 每集角色形象卡片（v96）（原 comic.css 487–597 行，按域拆分） */
+/* ── 每集角色形象卡片（v96）──────────────────────────────────────────── */
+
+.comic-character-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.comic-character-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.comic-character-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  padding: var(--space-2-5);
+}
+
+.comic-character-card-head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.comic-character-card-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.comic-character-global {
+  overflow-wrap: anywhere;
+}
+
+.comic-character-badge {
+  align-self: flex-start;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  padding: 1px var(--space-2);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.comic-character-badge[data-tone="override"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.comic-character-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: var(--space-1-5) var(--space-2-5);
+  margin: 0;
+}
+
+.comic-character-facts div {
+  min-width: 0;
+}
+
+.comic-character-facts dt {
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.comic-character-facts dd {
+  margin: 2px 0 0;
+  font-size: var(--font-size-caption);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.comic-character-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+
+.comic-appearance-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-2-5);
+  min-width: 0;
+}
+
+.comic-empty-roster {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.comic-empty-roster p {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}

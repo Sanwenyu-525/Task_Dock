@@ -1,0 +1,174 @@
+/*! 提示词与 Skill 工作区：模板 / 编辑与版本 / 预览上下文（原 comic.css 2306–2479 行，按域拆分） */
+/* ── 提示词与 Skill：模板 / 编辑与版本 / 预览上下文 ─────────────── */
+.comic-prompts-grid {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr) 372px;
+  gap: var(--space-2-5);
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.comic-prompts-sidebar,
+.comic-prompts-editor,
+.comic-prompts-context {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  overflow-y: auto;
+}
+
+.comic-prompts-sidebar,
+.comic-prompts-context {
+  padding: var(--space-2-5);
+  gap: var(--space-2-5);
+  background: var(--color-bg-surface-secondary);
+}
+
+.comic-prompts-editor {
+  padding: var(--space-3);
+  gap: var(--space-2-5);
+}
+
+.comic-prompts-sidebar .comic-prompts-section,
+.comic-prompts-editor .comic-prompts-section {
+  margin: 0;
+  padding: 0;
+}
+
+.comic-prompts-sidebar .comic-prompts-section[aria-label="Skill 列表"] {
+  flex: 0 1 auto;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.comic-prompts-sidebar .comic-prompts-section[aria-label="Skill 历史快照"] {
+  flex: 0 1 auto;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.comic-prompts-context .comic-prompt-skill-context {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding-top: var(--space-2-5);
+  border-top: 1px solid var(--color-border-default);
+}
+
+.comic-prompts-context .comic-prompt-skill-context h4 {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.comic-prompts-context .comic-prompt-skill-context ul {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comic-prompts-context .comic-prompt-skill-context li {
+  font-size: var(--font-size-micro);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comic-prompts-editor .comic-prompts-section[aria-label="版本历史"] {
+  flex: 0 0 auto;
+  max-height: 168px;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border-default);
+  overflow-y: auto;
+}
+
+.comic-prompts-editor .comic-prompts-section[aria-label="版本历史"] .ws-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: var(--space-1-5);
+  overflow-x: hidden;
+}
+
+.comic-prompts-editor .comic-prompts-section[aria-label="版本历史"] .ws-list > li {
+  flex: 0 0 auto;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+
+.comic-prompts-editor .comic-prompts-section[aria-label="版本历史"] .comic-list-row {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 5px 7px;
+  overflow: hidden;
+}
+
+.comic-prompts-editor .comic-prompts-section[aria-label="版本历史"] .comic-row-title {
+  font-size: var(--font-size-caption);
+}
+
+.comic-prompts-editor .comic-prompts-section[aria-label="版本历史"] .ws-meta {
+  font-size: var(--font-size-micro);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comic-prompts-context .comic-prompt-preview {
+  margin: 0;
+  padding: 0;
+}
+
+.comic-prompts-context .comic-prompt-preview .ws-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container ui-page (max-width: 1320px) {
+  .comic-prompts-grid {
+    grid-template-columns: 246px minmax(0, 1fr) 320px;
+  }
+}
+
+@container ui-page (max-width: 960px) {
+  .comic-prompts-grid {
+    grid-template-columns: 232px minmax(0, 1fr);
+    grid-template-rows: minmax(280px, 1fr) minmax(240px, 42%);
+  }
+  .comic-prompts-context {
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+@container ui-page (max-width: 600px) {
+  .comic-prompts-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(180px, auto) minmax(280px, auto) minmax(260px, auto);
+    flex: 0 0 auto;
+  }
+  .comic-prompts-sidebar {
+    max-height: 240px;
+  }
+  .comic-prompts-editor,
+  .comic-prompts-context {
+    display: flex;
+  }
+  .comic-prompts-context {
+    grid-column: 1;
+    grid-row: 3;
+  }
+}

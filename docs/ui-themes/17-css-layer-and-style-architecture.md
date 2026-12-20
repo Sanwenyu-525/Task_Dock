@@ -150,7 +150,7 @@ flowchart TD
 | `components/files/files.css` | 106.0KB / 4,695 行（2026-11-29）→ 28 行入口 + 23 个域文件（2026-12-14） | 顶部工具栏、分割树、分栏、列表/网格、拖拽、布局抽屉、打开文件夹对话框、空窗格、视频/音频/文本/PDF | 按源码注释域落地 23 个：base / toolbar / split-tree / panes / selection / address-bar / list-grid / list-header / list-states / drag / layout-drawer / empty-pane / open-folder / folder-search / dialog-aids / dialog-compare / preview-shell / preview-media / preview-doc / queue / narrow / inspector / registry | **已完成**（2026-12-13 拆分，2026-12-14 新增 `folder-search.css`；入口只做 `@import`） |
 | `workbench/workbench.css` | 95.0KB / 3,313 行 | 窗口外壳、顶栏、导航轨、页面头、详情宿主、滚动骨架 | 按「壳 / 顶栏 / 导航轨 / 页面骨架」分区；它是外壳事实源，不按业务页拆 | 仅建议（需单独立项 + 全量视觉验收） |
 | `workbench/creative/novel/novel.css` | 73.2KB / 3,256 行（2026-12-20 工作树）→ 17 行入口 + 12 个域文件（2026-12-20） | 双栏骨架与列表、表单与提示空态、档案目录/指标、世界观统计、Phase 1 故事规划、Phase 2 时间线与场景、Phase 3 弧光/阶段/线索、Phase 4 正文版本与修订审校、Phase 5 连续性 | 按源码分段落地 12 个：`css/` 下 base / forms / profile / worldview / story-planning / timeline / scene-planning / character-arc / stage-thread / manuscript-revisions / review / continuity | **已完成**（2026-12-20 拆分；入口只做 `@import`） |
-| `workbench/creative/comic/comic.css` | 57.0KB / 2,656 行 | 素材/版本、镜头关联、剧集统计、角色形象、提示词、生成记录、布局基元、概览控制台、分镜工作台、剧集编辑、角色与场景、素材与产物 | 5 个：`comic-overview.css`、`comic-storyboard.css`、`comic-episode.css`、`comic-characters.css`、`comic-assets.css` | 仅建议 |
+| `workbench/creative/comic/comic.css` | 60.8KB / 2,666 行（2026-12-20 工作树）→ 19 行入口 + 14 个域文件（2026-12-20） | 基础表单、素材预览/比较/镜头关联、剧集统计、角色形象卡、提示词基元、工作空间布局基元、概览控制台、分镜工作台、剧集/角色场景/提示词/素材工作区 | 按源码注释域落地 14 个：`css/` 下 base / media / episode-stats / character-cards / prompt-tools / workspace / overview / overview-panels / storyboard / storyboard-table / episodes / characters / prompts / assets | **已完成**（2026-12-20 拆分；入口只做 `@import`） |
 | `workbench/creative/development/d1.css` | 55.0KB / 1,899 行 | 色调变量、页头、模块导航、骨架、卡片、指标、徽标、按钮、表格、看板、工具栏、选项板、行动行、空态、流程线、风险、文件清单/diff、提交/分支、设置、响应式 | 5 个：`d1-shell.css`、`d1-cards.css`、`d1-tables.css`、`d1-detail.css`（选项板+diff+提交）、`d1-responsive.css` | 仅建议 |
 | `components/clipboard/clipboard-page.css` | 44.0KB / 1,410 行 | 列表网格与密度、卡片态、大图预览、分组卡片、工具栏、详情宽屏 | 4 个：`clipboard-list.css`、`clipboard-card.css`、`clipboard-preview.css`、`clipboard-toolbar.css` | 仅建议（剪贴板域有独立 owner） |
 | `components/mobile/virtual-display.css` | 37.0KB / 1,882 行 | 设备连接、工具链、通用块、模式卡、启动配置、应用选择器、会话、高级设置与诊断、按钮、提示 | 4 个：`virtual-display-connection.css`、`-launch.css`、`-session.css`、`-diagnostics.css` | 仅建议 |
@@ -201,12 +201,14 @@ flowchart TD
 
 校验方法：按 `@import` 顺序展开后与拆分前原文对比——`novel.css` 去注释归一化后 428 个顶层节点、445 条规则、1,731 条声明逐条同序一致；`novelOverview.css` 170 个顶层节点、184 条规则、788 条声明一致（仅把「写作节奏」1171–1243 行并入 `overview-progress.css`，与其余域无同名选择器、无同等特异性冲突，按规则多重集比对一致）。五类字面值指标总量不变（spacing 139 / fontSize 22 / radius 8 / zIndex 0 / btnOverride 0）。`ScenePlanningTree.styles.test.ts` 改走 `src/test/readCssSource.ts` 展开读取；`vite build` 产物与 `check-entry-css.mjs` 均通过。
 
+**2026-12-20 comic.css 拆分结果（`workbench/creative/comic/css/`，按源码注释域）**：`comic.css` 由 2,666 行（60.8KB）翻转为 19 行 `@import` 聚合入口 + 14 个域文件（物理行数：base 164 / media 267 / episode-stats 55 / character-cards 111 / prompt-tools 121 / workspace 316 / overview 240 / overview-panels 199 / storyboard 165 / storyboard-table 277 / episodes 248 / characters 142 / prompts 174 / assets 188，均含 1 行文件头，最大 316 行）。校验：按 `@import` 展开后 350 个顶层节点、383 条规则、1,467 条声明与原文件同序逐条一致；字面值指标总量不变（spacing 54 / fontSize 3 / radius 1 / zIndex 0 / btnOverride 0）。`comicResponsive.contract.test.ts` 改走 `readCssSource` 展开读取。
+
 #### 3.1.5 迁移顺序（2026-12-20 状态）
 
 1. **冻结增量**：新代码只能写进对应功能域文件；不得以「先放这里」为由继续往 > 8KB 老文件追加新功能样式。
 2. **已完成（2026-11-28）**：`widgets.css` 拆为 6 个功能文件；`styles-ui.css` 拆为 8 个功能文件、`styles-ui.css` 保留为聚合入口（规则文本只移动、六个入口导入位置不变）。两者均不再列为「未实施」。
 3. **已完成（2026-12-13）**：`components/files/files.css` 拆为 `css/` 下 22 个域文件，`files.css` 保留 27 行 `@import` 聚合入口；导入顺序即原文件顺序，层叠优先级不变。规则文本经去注释、去空白后逐条一致（654 条）；11 处读取该文件的测试改走 `src/test/readCssSource.ts`（递归展开 `@import`）与 `src/test/filesCssSource.ts`，样式守卫与隔离桌面回归均按拆分后结构验收。
-4. **已完成（2026-12-20）**：`workbench/creative/novel/novel.css`（3,256 行）与 `novelOverview.css`（1,446 行）拆为 `novel/css/` 下 21 个域文件，两个入口保留 17 / 14 行 `@import`；只移动不改值（428 / 170 个顶层节点逐条一致），`ScenePlanningTree.styles.test.ts` 改由 `readCssSource` 展开读取。`game-content.css` 等其他候选仍有在途改动，由当前任务所有者处理，避免覆盖。
+4. **已完成（2026-12-20）**：`workbench/creative/novel/novel.css`（3,256 行）与 `novelOverview.css`（1,446 行）拆为 `novel/css/` 下 21 个域文件，两个入口保留 17 / 14 行 `@import`；`workbench/creative/comic/comic.css`（2,666 行）拆为 `comic/css/` 下 14 个域文件，入口保留 19 行 `@import`。只移动不改值（428 / 170 / 350 个顶层节点逐条一致），`ScenePlanningTree.styles.test.ts` 与 `comicResponsive.contract.test.ts` 改由 `readCssSource` 展开读取。`game-content.css` 等其他候选仍有在途改动，由当前任务所有者处理，避免覆盖。
 5. **仅建议（未立项）**：`settings-page.css` 曾计划为下一批，本轮未执行；其余候选见 §3.1.4 状态列，按功能域可分且 owner 空闲时才立项。
 6. **不建议**：`styles-resource.css`（先做动态导入性能评估）、`styles.css`（按层分区独立立项）、`preview.css`（已是单一责任域）——不以「文件大」为唯一理由拆。
 7. **全局层最后**：`styles.css` 不按组件拆，按 `base` 层分区（窗口/标题栏/导航/面板/弹窗/响应式）独立立项；必须同步入口契约、层序与全量视觉验收。

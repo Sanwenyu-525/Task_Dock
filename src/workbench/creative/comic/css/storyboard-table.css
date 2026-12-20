@@ -1,0 +1,277 @@
+/*! 分镜工作台：分镜表、检查器与响应式（原 comic.css 1639–1915 行，按域拆分） */
+.comic-shots-table-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.comic-shots-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-primary);
+}
+
+.comic-shots-table th {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-content);
+  padding: 7px var(--space-2);
+  text-align: left;
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  color: var(--color-text-muted);
+  background: var(--color-bg-surface-secondary);
+  border-bottom: 1px solid var(--color-border-default);
+}
+
+.comic-shots-table th:nth-child(1) { width: 44px; }
+.comic-shots-table th:nth-child(2) { width: 58px; }
+.comic-shots-table th:nth-child(4) { width: 136px; }
+.comic-shots-table th:nth-child(5) { width: 98px; }
+.comic-shots-table th:nth-child(6) { width: 52px; }
+.comic-shots-table th:nth-child(7) { width: 70px; }
+.comic-shots-table th:nth-child(8) { width: 42px; }
+
+.comic-shots-table td {
+  padding: var(--space-1-5) var(--space-2);
+  border-bottom: 1px solid var(--color-border-default);
+  vertical-align: middle;
+  min-width: 0;
+}
+
+.comic-shots-table tbody tr {
+  cursor: pointer;
+}
+
+.comic-shots-table tbody tr:hover {
+  background: var(--color-bg-surface-secondary);
+}
+
+.comic-shots-table tbody tr.is-active {
+  background: var(--color-accent-soft, var(--color-bg-surface-secondary));
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--color-accent) 64%, transparent);
+}
+
+.comic-shots-table tbody tr:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.comic-shots-table-no {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  color: var(--color-text-secondary);
+}
+
+.comic-shots-thumb {
+  display: block;
+  width: 42px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: var(--radius-4);
+  background: var(--color-bg-surface-secondary);
+}
+
+.comic-shots-thumb > * {
+  width: 42px;
+  height: 32px;
+}
+
+.comic-shots-no-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 32px;
+  font-size: var(--font-size-10);
+  color: var(--color-text-muted);
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--radius-4);
+}
+
+.comic-shots-desc {
+  display: block;
+  font-size: var(--font-size-caption);
+  line-height: 1.45;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+.comic-shots-dialogue {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--font-size-micro);
+  line-height: 1.35;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comic-shots-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.comic-shots-chip {
+  display: inline-block;
+  max-width: 100%;
+  padding: 1px 5px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-4);
+  background: var(--color-bg-surface-secondary);
+  font-size: var(--font-size-10);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comic-shots-scene,
+.comic-shots-duration,
+.comic-shots-media-count {
+  font-size: var(--font-size-micro);
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comic-shots-duration,
+.comic-shots-media-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.comic-shots-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  padding: 2px var(--space-1-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-10);
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+  background: var(--color-bg-surface-secondary);
+  white-space: nowrap;
+}
+
+.comic-shots-status[data-status="done"] {
+  border-color: color-mix(in srgb, var(--color-success, #4f8a68) 34%, var(--color-border-default));
+  background: color-mix(in srgb, var(--color-success, #4f8a68) 10%, var(--color-bg-surface));
+  color: color-mix(in srgb, var(--color-success, #4f8a68) 72%, var(--color-text-primary));
+}
+
+.comic-shots-status[data-status="doing"] {
+  border-color: color-mix(in srgb, var(--color-accent) 34%, var(--color-border-default));
+  background: var(--color-accent-soft, var(--color-bg-surface-secondary));
+}
+
+.comic-shots-status[data-status="blocked"] {
+  border-color: color-mix(in srgb, var(--color-error, #b75d5d) 34%, var(--color-border-default));
+  background: color-mix(in srgb, var(--color-error, #b75d5d) 9%, var(--color-bg-surface));
+}
+
+.comic-shots-table-empty {
+  padding: var(--space-7) var(--space-3) !important;
+  text-align: center;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.comic-shots-loading {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-micro);
+  color: var(--color-text-muted);
+  border-top: 1px solid var(--color-border-default);
+}
+
+.comic-shots-inspector-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-3);
+  border-bottom: 1px solid var(--color-border-default);
+  flex: 0 0 auto;
+}
+
+.comic-shots-inspector-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-2-5) var(--space-3) var(--space-3-5);
+}
+
+.comic-shots-inspector .comic-form {
+  gap: var(--space-2-5);
+}
+
+@container ui-page (max-width: 1320px) {
+  .comic-shots-grid {
+    grid-template-columns: 218px minmax(0, 1fr) 286px;
+  }
+}
+
+@container ui-page (max-width: 960px) {
+  .comic-shots-grid {
+    grid-template-columns: 200px minmax(0, 1fr);
+    grid-template-rows: minmax(280px, 1fr) minmax(240px, 42%);
+  }
+  /* 两栏时中央表格按百分比分配 8 列，避免固定像素宽度制造横向滚动；
+     信息不隐藏，长描述仍按原有两行省略。 */
+  .comic-shots-table th:nth-child(1) { width: 9%; }
+  .comic-shots-table th:nth-child(2) { width: 10%; }
+  .comic-shots-table th:nth-child(3) { width: 22%; }
+  .comic-shots-table th:nth-child(4) { width: 15%; }
+  .comic-shots-table th:nth-child(5) { width: 14%; }
+  .comic-shots-table th:nth-child(6) { width: 9%; }
+  .comic-shots-table th:nth-child(7) { width: 12%; }
+  .comic-shots-table th:nth-child(8) { width: 9%; }
+  .comic-shots-thumb {
+    width: 28px;
+    height: 24px;
+  }
+  .comic-shots-inspector {
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+@container ui-page (max-width: 600px) {
+  .comic-shots-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(160px, auto) minmax(280px, auto) minmax(240px, auto);
+    flex: 0 0 auto;
+  }
+  .comic-shots-sidebar {
+    overflow-y: auto;
+  }
+  .comic-shots-inspector {
+    display: flex;
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .comic-shots-table th:nth-child(2),
+  .comic-shots-table td:nth-child(2),
+  .comic-shots-table th:nth-child(6),
+  .comic-shots-table td:nth-child(6),
+  .comic-shots-table th:nth-child(8),
+  .comic-shots-table td:nth-child(8) {
+    display: none;
+  }
+  .comic-shots-filters .ws-input {
+    min-width: 0;
+    width: 100%;
+  }
+}

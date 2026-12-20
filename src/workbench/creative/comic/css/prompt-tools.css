@@ -1,0 +1,121 @@
+/*! 提示词 / Skill 与外部生成记录基元（v96）（原 comic.css 598–718 行，按域拆分） */
+/* ── 提示词与 Skill（v96）──────────────────────────────────────────── */
+
+.comic-prompts-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.comic-prompt-version-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.comic-prompt-body {
+  min-height: 260px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  line-height: 1.55;
+}
+
+.comic-prompt-params {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+}
+
+.comic-prompt-vars {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-2-5);
+  min-width: 0;
+}
+
+.comic-prompt-vars summary {
+  cursor: pointer;
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+
+.comic-prompt-vars code {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  font-size: var(--font-size-micro);
+  color: var(--text-primary);
+}
+
+.comic-prompt-preview,
+.comic-prompt-skill,
+.comic-prompt-snapshot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  padding: var(--space-2-5);
+}
+
+.comic-prompt-preview-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.comic-prompt-pre {
+  margin: 0;
+  max-height: 420px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  font-size: var(--font-size-caption);
+  line-height: 1.6;
+  color: var(--text-primary);
+  background: var(--surface-sunken, var(--surface-raised));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-2-5);
+}
+
+.comic-prompt-manifest {
+  max-height: 240px;
+}
+
+.comic-prompt-skill-name {
+  margin: 0;
+  font-size: var(--font-size-card-title);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* ── 外部生成记录（v96）──────────────────────────────────────────── */
+
+.comic-generation-runs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-3);
+}
+
+.comic-generation-run {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-2-5);
+}
+
+.comic-generation-run-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2-5);
+  align-items: baseline;
+  justify-content: space-between;
+  min-width: 0;
+}

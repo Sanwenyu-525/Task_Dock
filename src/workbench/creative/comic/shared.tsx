@@ -1,6 +1,6 @@
 //! 漫剧 C1 模块共享轻量 UI 辅助：错误文案、归档提示、加载失败重试、表单字段外壳。
 //!
-//! 只复用语义 Token 与既有 `ws-*` 基元；本目录内的新布局样式写在 `comic.css`。
+//! 只复用语义 Token 与既有 `ws-*` 基元；本目录内的新布局样式按功能域写入 `css/*.css` 并由 `comic.css` 按序 `@import`。
 
 import { errorMessage } from "../../../lib/errors";
 

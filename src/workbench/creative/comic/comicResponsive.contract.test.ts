@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { readCssSource } from "../../../test/readCssSource";
 
-const css = readFileSync(fileURLToPath(new URL("./comic.css", import.meta.url)), "utf8");
+// comic.css 已拆为只做 @import 的聚合入口，按生产导入顺序展开后再断言。
+const css = readCssSource("src/workbench/creative/comic/comic.css");
 
 describe("漫剧响应式契约", () => {
   it("不在容器宿主上自引用 container-type，避免断点失效", () => {
