@@ -196,7 +196,8 @@ pub fn weather_window_rect(monitor: RectPx, scale: f64, width_css: f64, height_c
 /// 右侧托盘胶囊在屏幕上的可视矩形（不含窗口透明投影边距）。
 pub fn tray_pill_rect(monitor: RectPx, scale: f64, width_css: f64, height_css: f64) -> RectPx {
     let w = scale_px(width_css.clamp(160.0, TRAY_MAX_WIDTH), scale);
-    let h = scale_px(height_css.clamp(32.0, 96.0), scale);
+    // 允许托盘窗口向上临时扩展承载右键菜单（高度上限与 Dock 舞台一致），底边始终锚定胶囊。
+    let h = scale_px(height_css.clamp(32.0, DOCK_STAGE_MAX_HEIGHT), scale);
     let gap = (DOCK_BOTTOM_GAP * scale).round().max(0.0) as i32;
     let side = (SIDE_GAP * scale).round().max(0.0) as i32;
     let right = monitor.right - side;

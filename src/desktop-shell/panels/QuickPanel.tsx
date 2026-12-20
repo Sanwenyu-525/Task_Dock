@@ -19,8 +19,11 @@ import AudioSubView from "./AudioSubView";
 import PowerSubView from "./PowerSubView";
 import MediaCard from "./MediaCard";
 import VolumeMixer from "./VolumeMixer";
-
-type QuickSubKind = "wifi" | "bt" | "audio" | "power";
+import {
+  clearQuickPanelIntent,
+  readQuickPanelIntent,
+  type QuickSubKind,
+} from "../quickPanelIntent";
 
 interface TileProps {
   icon: ShellIconName;
@@ -93,9 +96,14 @@ export default function QuickPanel() {
   const [brightnessTouched, setBrightnessTouched] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [radioBusy, setRadioBusy] = useState<string | null>(null);
-  const [sub, setSub] = useState<QuickSubKind | null>(null);
+  const [initialIntent] = useState(() => readQuickPanelIntent());
+  const [sub, setSub] = useState<QuickSubKind | null>(initialIntent?.sub ?? null);
   const [lockedHeight, setLockedHeight] = useState<number | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    clearQuickPanelIntent();
+  }, []);
 
   useEffect(() => {
     if (!metrics) return;
@@ -347,7 +355,7 @@ export default function QuickPanel() {
             </button>
           </div>
 
-          <VolumeMixer />
+          <VolumeMixer defaultOpen={Boolean(initialIntent?.mixer)} />
 
           <div className="ds-qs-footer">
             <button

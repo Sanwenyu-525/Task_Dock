@@ -395,7 +395,7 @@ pub fn set_island_metrics(app: &AppHandle, label: &str, width_css: f64, height_c
         return false;
     }
     let width = width_css.clamp(96.0, geometry::TRAY_MAX_WIDTH);
-    let height = height_css.clamp(32.0, 96.0);
+    let height = height_css.clamp(32.0, geometry::DOCK_STAGE_MAX_HEIGHT);
     match label {
         windows::DOCK_LABEL => {
             let dock_height = height_css.clamp(32.0, geometry::DOCK_STAGE_MAX_HEIGHT);
@@ -405,10 +405,11 @@ pub fn set_island_metrics(app: &AppHandle, label: &str, width_css: f64, height_c
             windows::apply_dock_frame(app, width, dock_height)
         }
         windows::WEATHER_LABEL => {
+            let weather_height = height.min(96.0);
             if let Ok(mut state) = STATE.lock() {
-                state.weather_size = (width, height);
+                state.weather_size = (width, weather_height);
             }
-            windows::apply_weather_frame(app, width, height)
+            windows::apply_weather_frame(app, width, weather_height)
         }
         windows::TRAY_LABEL => {
             if let Ok(mut state) = STATE.lock() {

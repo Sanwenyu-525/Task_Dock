@@ -4,6 +4,7 @@ import "../windowControlStyles";
 import "./desktop-shell.css";
 import "./desktop-shell-dock.css";
 import "./desktop-shell-dock-overflow.css";
+import "./desktop-shell-context.css";
 
 import { mountWindow } from "../boot/mountWindow";
 import Dock from "./Dock";

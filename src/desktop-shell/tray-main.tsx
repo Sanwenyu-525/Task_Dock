@@ -2,6 +2,7 @@
 
 import "../windowControlStyles";
 import "./desktop-shell.css";
+import "./desktop-shell-context.css";
 
 import { mountWindow } from "../boot/mountWindow";
 import TrayIsland from "./TrayIsland";

@@ -1,9 +1,18 @@
 //! 右托盘岛（`desktop-shell-tray`）：纵向紧凑的蓝牙设备电量与磁盘/内存芯片、快速设置入口、
 //! 切回原生任务栏、时钟日期与显示桌面；数据来自真实系统指标轮询。
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import {
   desktopShellRestoreNative,
+  desktopShellSetIslandMetrics,
   desktopShellSetVolume,
   desktopShellSystemAction,
   desktopShellTogglePanel,
@@ -12,8 +21,16 @@ import {
 } from "../lib/bridge";
 import { useLocale } from "../hooks/useLocale";
 import ShellIcon from "./shellIcons";
+import ShellContextMenu from "./ShellContextMenu";
+import { clampPopoverLeft } from "./dockModel";
+import { runShellContextCommand } from "./shellContextActions";
+import {
+  buildShellContextSpec,
+  type ShellContextItem,
+  type ShellContextZone,
+} from "./shellContextModel";
 import { useActivePanel } from "./useActivePanel";
-import { useIslandMetrics, useShellBackdrop, useShellMetrics } from "./useShellMetrics";
+import { useShellBackdrop, useShellMetrics } from "./useShellMetrics";
 import { useShellTheme } from "./useShellTheme";
 import {
   batteryPercentLabel,
@@ -33,14 +50,20 @@ function primaryBluetoothPercent(metrics: DesktopShellMetrics | null): number | 
 
 export default function TrayIsland() {
   const { t } = useLocale();
-  const { metrics } = useShellMetrics(5000);
+  const { metrics, refresh } = useShellMetrics(5000);
   const activePanel = useActivePanel();
   const backdrop = useShellBackdrop("tray");
   const [now, setNow] = useState(() => new Date());
   const [volume, setVolume] = useState<number | null>(null);
   const [volumePulse, setVolumePulse] = useState(false);
+  const [pillSize, setPillSize] = useState({ w: 0, h: 0 });
+  const [ctxMenu, setCtxMenu] = useState<{ zone: ShellContextZone; anchorDx: number } | null>(null);
+  const [ctxSize, setCtxSize] = useState({ w: 0, h: 0 });
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const pillRef = useRef<HTMLDivElement | null>(null);
   const volumeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const ctxRef = useRef<HTMLDivElement | null>(null);
+  const ctxCloseTimerRef = useRef<number | null>(null);
   const volumeStateRef = useRef<{ value: number | null; pending: number | null; ignoreUntil: number }>({
     value: null,
     pending: null,
@@ -116,7 +139,156 @@ export default function TrayIsland() {
   const btPercent = useMemo(() => primaryBluetoothPercent(metrics), [metrics]);
   const battery = metrics?.battery ?? null;
   const unread = metrics?.unread_notifications ?? 0;
-  useIslandMetrics(pillRef, [metrics?.battery?.percent, btPercent, disk?.percent, memoryPercent]);
+
+  // 胶囊尺寸测量：右键菜单打开时舞台向上扩展承载菜单，并上报给 Rust 重排托盘窗口（底边锚定）。
+  useEffect(() => {
+    const el = pillRef.current;
+    if (!el) return;
+    let raf = 0;
+    const report = () => {
+      const rect = el.getBoundingClientRect();
+      const w = Math.ceil(rect.width);
+      const h = Math.ceil(rect.height);
+      if (w <= 0 || h <= 0) return;
+      setPillSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(() => {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(report);
+      });
+      observer.observe(el);
+    }
+    report();
+    return () => {
+      cancelAnimationFrame(raf);
+      observer?.disconnect();
+    };
+  }, [metrics?.battery?.percent, btPercent, disk?.percent, memoryPercent]);
+
+  useEffect(() => {
+    const el = ctxRef.current;
+    if (!el) {
+      setCtxSize((prev) => (prev.w === 0 && prev.h === 0 ? prev : { w: 0, h: 0 }));
+      return;
+    }
+    let raf = 0;
+    const report = () => {
+      const rect = el.getBoundingClientRect();
+      const w = Math.ceil(rect.width);
+      const h = Math.ceil(rect.height);
+      if (w <= 0 || h <= 0) return;
+      setCtxSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(() => {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(report);
+      });
+      observer.observe(el);
+    }
+    report();
+    return () => {
+      cancelAnimationFrame(raf);
+      observer?.disconnect();
+    };
+  }, [ctxMenu?.zone]);
+
+  const ctxOpen = ctxMenu !== null;
+  const ctxW = ctxOpen ? ctxSize.w : 0;
+  const ctxH = ctxOpen ? ctxSize.h : 0;
+  const stageW = pillSize.w > 0 ? Math.max(pillSize.w, ctxOpen ? ctxW + 24 : 0) : 0;
+  const stageH = pillSize.h > 0 ? pillSize.h + (ctxOpen && ctxH > 0 ? ctxH + 12 : 0) : 0;
+  const stageStyle = pillSize.w > 0 ? { width: stageW, height: stageH } : undefined;
+
+  useEffect(() => {
+    if (stageW <= 0 || stageH <= 0) return;
+    void desktopShellSetIslandMetrics(stageW, stageH).catch(() => {});
+  }, [stageW, stageH]);
+
+  const clearCtxCloseTimer = useCallback(() => {
+    if (ctxCloseTimerRef.current !== null) {
+      window.clearTimeout(ctxCloseTimerRef.current);
+      ctxCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleCtxClose = useCallback(() => {
+    clearCtxCloseTimer();
+    ctxCloseTimerRef.current = window.setTimeout(() => {
+      ctxCloseTimerRef.current = null;
+      setCtxMenu(null);
+    }, 260);
+  }, [clearCtxCloseTimer]);
+
+  useEffect(() => clearCtxCloseTimer, [clearCtxCloseTimer]);
+
+  const openContext = useCallback((zone: ShellContextZone, event: ReactMouseEvent<HTMLElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    clearCtxCloseTimer();
+    const stageRect = stageRef.current?.getBoundingClientRect();
+    const rect = event.currentTarget.getBoundingClientRect();
+    const dx =
+      stageRect && rect.width > 0
+        ? rect.left + rect.width / 2 - (stageRect.left + stageRect.width / 2)
+        : 0;
+    setCtxMenu({ zone, anchorDx: dx });
+  }, [clearCtxCloseTimer]);
+
+  const handleCtxSelect = useCallback(
+    (item: ShellContextItem) => {
+      setCtxMenu(null);
+      if (!item.action) return;
+      void runShellContextCommand(item.action, { refreshMetrics: refresh }).catch(() => {});
+    },
+    [refresh],
+  );
+
+  useEffect(() => {
+    if (!ctxMenu) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && typeof target.closest === "function" && target.closest(".ds-shell-ctx")) return;
+      setCtxMenu(null);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setCtxMenu(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [ctxMenu]);
+
+  const handleWindowPointerMove = useCallback(
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      if (!ctxMenu) return;
+      const target = event.target as HTMLElement | null;
+      if (target && typeof target.closest === "function" && target.closest(".ds-shell-ctx, .ds-tray")) {
+        clearCtxCloseTimer();
+        return;
+      }
+      if (ctxCloseTimerRef.current === null) scheduleCtxClose();
+    },
+    [ctxMenu, clearCtxCloseTimer, scheduleCtxClose],
+  );
+
+  const ctxSpec = ctxMenu ? buildShellContextSpec(ctxMenu.zone, metrics) : null;
+  let ctxStyle: CSSProperties | undefined;
+  if (ctxMenu) {
+    if (pillSize.w > 0 && ctxW > 0) {
+      ctxStyle = { left: clampPopoverLeft(stageW, ctxW, ctxMenu.anchorDx), bottom: pillSize.h + 10 };
+    } else {
+      ctxStyle = { left: "50%", bottom: (pillSize.h || 56) + 10, transform: "translateX(-50%)" };
+    }
+  }
 
   const toggle = useCallback((panel: DesktopShellPanelName) => {
     void desktopShellTogglePanel(panel).catch(() => {});
@@ -139,8 +311,22 @@ export default function TrayIsland() {
       : "网络未连接";
 
   return (
-    <div className="ds-window ds-tray-window">
-      <div ref={pillRef} className={`ds-island ds-tray${backdrop ? " has-backdrop" : ""}`}>
+    <div
+      className="ds-window ds-tray-window"
+      onPointerEnter={clearCtxCloseTimer}
+      onPointerLeave={scheduleCtxClose}
+      onPointerMove={handleWindowPointerMove}
+    >
+      <div ref={stageRef} className="ds-tray-stage" style={stageStyle}>
+        <div
+          ref={pillRef}
+          className={`ds-island ds-tray${backdrop ? " has-backdrop" : ""}`}
+          onContextMenu={(event) => {
+            const target = event.target as HTMLElement | null;
+            if (target && typeof target.closest === "function" && target.closest("button")) return;
+            openContext("tray", event);
+          }}
+        >
         {backdrop ? (
           <>
             <div
@@ -159,6 +345,7 @@ export default function TrayIsland() {
           title="显示托盘面板"
           aria-expanded={isActive("tray")}
           onClick={() => toggle("tray")}
+          onContextMenu={(event) => openContext("tray", event)}
         >
           <ShellIcon name="chevUp" />
         </button>
@@ -169,6 +356,7 @@ export default function TrayIsland() {
           title="输入法状态（点击打开输入法面板）"
           aria-expanded={isActive("ime")}
           onClick={() => toggle("ime")}
+          onContextMenu={(event) => openContext("ime", event)}
         >
           {metrics?.ime ?? "英"}
         </button>
@@ -179,6 +367,7 @@ export default function TrayIsland() {
           title={networkLabel}
           aria-expanded={isActive("quick")}
           onClick={() => toggle("quick")}
+          onContextMenu={(event) => openContext("wifi", event)}
         >
           <ShellIcon name={network?.connected || network?.wifi_ssid ? "wifi" : "wifiOff"} />
         </button>
@@ -190,6 +379,7 @@ export default function TrayIsland() {
           title={volume != null ? `音量 ${volume}%（滚轮调节）` : "音量与快速设置（滚轮调节）"}
           aria-expanded={isActive("quick")}
           onClick={() => toggle("quick")}
+          onContextMenu={(event) => openContext("volume", event)}
         >
           <ShellIcon name="volume" />
         </button>
@@ -201,6 +391,7 @@ export default function TrayIsland() {
             title={battery.charging ? "电池充电中" : "电池"}
             aria-expanded={isActive("quick")}
             onClick={() => toggle("quick")}
+            onContextMenu={(event) => openContext("battery", event)}
           >
             <ShellIcon name="battery" />
             <span>{batteryPercentLabel(battery.percent)}</span>
@@ -222,6 +413,7 @@ export default function TrayIsland() {
           }
           aria-expanded={isActive("bt")}
           onClick={() => toggle("bt")}
+          onContextMenu={(event) => openContext("bt", event)}
         >
           <span className="ds-chip-top">
             <ShellIcon name="bluetooth" size={12} />
@@ -245,6 +437,7 @@ export default function TrayIsland() {
           }
           aria-expanded={isActive("sysmon")}
           onClick={() => toggle("sysmon")}
+          onContextMenu={(event) => openContext("sysmon", event)}
         >
           <span className="ds-mono-row">
             <span className="ds-mini-ic"><ShellIcon name="disk" size={12} /></span>
@@ -266,6 +459,7 @@ export default function TrayIsland() {
           aria-label={t("desktopShell.restoreNative")}
           title={t("desktopShell.restoreNative")}
           onClick={restoreNative}
+          onContextMenu={(event) => openContext("native", event)}
         >
           <ShellIcon name="windows" />
         </button>
@@ -276,6 +470,7 @@ export default function TrayIsland() {
           title="日历与通知"
           aria-expanded={isActive("cal")}
           onClick={() => toggle("cal")}
+          onContextMenu={(event) => openContext("clock", event)}
         >
           <span className="ds-clock-time">{formatClockTime(now)}</span>
           <span className="ds-clock-date">{formatClockDate(now)}</span>
@@ -287,10 +482,22 @@ export default function TrayIsland() {
           aria-label="显示桌面"
           title="显示桌面"
           onClick={showDesktop}
+          onContextMenu={(event) => openContext("desktop", event)}
         />
         <span className="ds-sr" role="status" aria-live="polite">
           {volumePulse && volume != null ? `音量 ${volume}%` : ""}
         </span>
+        </div>
+        {ctxSpec ? (
+          <ShellContextMenu
+            ref={ctxRef}
+            spec={ctxSpec}
+            style={ctxStyle}
+            onSelect={handleCtxSelect}
+            onPointerEnter={clearCtxCloseTimer}
+            onPointerLeave={scheduleCtxClose}
+          />
+        ) : null}
       </div>
     </div>
   );

@@ -22,8 +22,8 @@ function initialOf(name: string): string {
   return first ? first.toUpperCase() : "♪";
 }
 
-export default function VolumeMixer() {
-  const [open, setOpen] = useState(false);
+export default function VolumeMixer({ defaultOpen = false }: { defaultOpen?: boolean } = {}) {
+  const [open, setOpen] = useState(defaultOpen);
   const [state, setState] = useState<DesktopShellAudioMixerState | null>(null);
   const [drafts, setDrafts] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);

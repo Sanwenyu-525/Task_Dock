@@ -209,6 +209,7 @@ vi.mock("../lib/bridge", async (importOriginal) => {
 });
 
 import QuickPanel from "./panels/QuickPanel";
+import { QUICK_PANEL_INTENT_KEY, setQuickPanelIntent } from "./quickPanelIntent";
 import CalendarPanel from "./panels/CalendarPanel";
 import TrayPanelList from "./panels/TrayPanelList";
 import BluetoothPanel from "./panels/BluetoothPanel";
@@ -385,6 +386,13 @@ describe("ImePanel", () => {
 });
 
 describe("QuickPanel", () => {
+  it("按右键菜单意图直接进入 Wi‑Fi 子页并消费意图", async () => {
+    setQuickPanelIntent({ sub: "wifi" });
+    render(<QuickPanel />);
+    expect(await screen.findByRole("dialog", { name: "Wi‑Fi 网络" })).toBeTruthy();
+    expect(localStorage.getItem(QUICK_PANEL_INTENT_KEY)).toBeNull();
+  });
+
   it("复合磁贴左半区切开关，右半区进入真实 Wi‑Fi / 蓝牙详情并保留设置入口", async () => {
     const user = userEvent.setup();
     render(<QuickPanel />);

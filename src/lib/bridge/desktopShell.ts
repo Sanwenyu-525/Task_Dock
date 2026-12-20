@@ -383,7 +383,11 @@ export type DesktopShellSystemAction =
   | "open_sound_settings"
   | "open_personalization_settings"
   | "open_language_settings"
-  | "open_all_settings";
+  | "open_all_settings"
+  | "open_taskbar_settings"
+  | "open_datetime_settings"
+  | "open_notification_settings"
+  | "open_task_manager";
 
 export type BackdropKind = "dock" | "weather" | "tray";
 
@@ -454,6 +458,10 @@ export const desktopShellCloseMenu = () =>
 
 export const desktopShellTogglePanel = (panel: DesktopShellPanelName) =>
   invoke<DesktopShellStatus>("desktop_shell_toggle_panel", { panel });
+
+/** 直接打开指定浮层面板（同面板已打开时仅聚焦，不切换为关闭）。 */
+export const desktopShellOpenPanel = (panel: DesktopShellPanelName) =>
+  invoke<DesktopShellStatus>("desktop_shell_open_panel", { panel });
 
 export const desktopShellSetDockMetrics = (width: number, height: number) =>
   invoke<boolean>("desktop_shell_set_dock_metrics", { width, height });

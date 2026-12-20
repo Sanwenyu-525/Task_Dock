@@ -121,7 +121,9 @@ vi.mock("../lib/bridge", async (importOriginal) => {
     desktopShellStatus: vi.fn(async () => ({ active_panel: null })),
     onDesktopShellPanel: vi.fn(async () => () => {}),
     desktopShellTogglePanel: vi.fn(async () => ({})),
+    desktopShellOpenPanel: vi.fn(async () => ({})),
     desktopShellSystemAction: vi.fn(async () => undefined),
+    desktopShellSetNativePreview: vi.fn(async () => ({})),
     desktopShellSetIslandMetrics: vi.fn(async () => true),
     onDesktopShellAppsChanged: vi.fn(async () => () => {}),
     onDesktopShellMenuVisibility: vi.fn(async (cb: (payload: { open: boolean; reason?: string; focusSearch?: boolean }) => void) => {
@@ -165,9 +167,12 @@ import {
   desktopShellCloseAppWindows,
   desktopShellCloseMenu,
   desktopShellLaunch,
+  desktopShellMetrics,
   desktopShellOpenMenu,
+  desktopShellOpenPanel,
   desktopShellRestoreNative,
   desktopShellSetDockOrder,
+  desktopShellSetNativePreview,
   desktopShellSetVolume,
   desktopShellSystemAction,
   desktopShellTogglePanel,
@@ -183,6 +188,9 @@ const actionMock = vi.mocked(desktopShellSystemAction);
 const setDockOrderMock = vi.mocked(desktopShellSetDockOrder);
 const closeAppWindowsMock = vi.mocked(desktopShellCloseAppWindows);
 const togglePanelMock = vi.mocked(desktopShellTogglePanel);
+const openPanelMock = vi.mocked(desktopShellOpenPanel);
+const nativePreviewMock = vi.mocked(desktopShellSetNativePreview);
+const metricsMock = vi.mocked(desktopShellMetrics);
 const appsMock = vi.mocked(desktopShellApps);
 const iconMock = vi.mocked(navAppIcon);
 
@@ -196,6 +204,9 @@ beforeEach(() => {
   setDockOrderMock.mockClear();
   closeAppWindowsMock.mockClear();
   togglePanelMock.mockClear();
+  openPanelMock.mockClear();
+  nativePreviewMock.mockClear();
+  localStorage.clear();
   iconMock.mockClear();
   handlers.menu = undefined;
 });
@@ -388,6 +399,29 @@ describe("Dock", () => {
     );
     expect(launchMock).not.toHaveBeenCalled();
   });
+
+  it("任务栏空白右键打开任务栏菜单，执行真实系统动作并支持 Esc 关闭", async () => {
+    const user = userEvent.setup();
+    render(<Dock />);
+    const toolbar = await screen.findByRole("toolbar");
+    fireEvent.contextMenu(toolbar, { clientX: 20, clientY: 20 });
+    const menu = await screen.findByRole("menu", { name: "任务栏 右键菜单" });
+    expect(within(menu).getByRole("menuitem", { name: /任务视图/ })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: /显示桌面/ })).toBeTruthy();
+    await user.click(within(menu).getByRole("menuitem", { name: /任务栏设置/ }));
+    await waitFor(() => expect(actionMock).toHaveBeenCalledWith("open_taskbar_settings"));
+    expect(screen.queryByRole("menu", { name: "任务栏 右键菜单" })).toBeNull();
+
+    fireEvent.contextMenu(toolbar, { clientX: 30, clientY: 20 });
+    const again = await screen.findByRole("menu", { name: "任务栏 右键菜单" });
+    await user.click(within(again).getByRole("menuitem", { name: /任务管理器/ }));
+    await waitFor(() => expect(actionMock).toHaveBeenCalledWith("open_task_manager"));
+
+    fireEvent.contextMenu(toolbar, { clientX: 30, clientY: 20 });
+    await screen.findByRole("menu", { name: "任务栏 右键菜单" });
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "任务栏 右键菜单" })).toBeNull());
+  });
 });
 
 describe("TrayIsland", () => {
@@ -418,6 +452,52 @@ describe("TrayIsland", () => {
     fireEvent.wheel(volumeBtn, { deltaY: 100 });
     expect(volumeBtn.getAttribute("aria-label")).toContain("音量 62%");
     await waitFor(() => expect(setVolumeMock).toHaveBeenLastCalledWith(62));
+  });
+
+  it("托盘 Wi‑Fi 右键菜单直达 Wi‑Fi 子页，音量右键直达音量混合器", async () => {
+    const user = userEvent.setup();
+    render(<TrayIsland />);
+    const wifiBtn = await screen.findByRole("button", { name: /Wi‑Fi：Task Dock 5G/ });
+    fireEvent.contextMenu(wifiBtn, { clientX: 40, clientY: 20 });
+    const wifiMenu = await screen.findByRole("menu", { name: /Wi‑Fi · Task Dock 5G 右键菜单/ });
+    await user.click(within(wifiMenu).getByRole("menuitem", { name: "选择 Wi‑Fi 网络" }));
+    await waitFor(() => expect(openPanelMock).toHaveBeenCalledWith("quick"));
+    expect(JSON.parse(localStorage.getItem("taskdock.desktopShell.quickIntent") ?? "null")).toEqual({ sub: "wifi" });
+
+    const volumeBtn = screen.getByRole("button", { name: /音量 62%/ });
+    fireEvent.contextMenu(volumeBtn, { clientX: 60, clientY: 20 });
+    const volumeMenu = await screen.findByRole("menu", { name: /音量 · 62% 右键菜单/ });
+    await user.click(within(volumeMenu).getByRole("menuitem", { name: "打开音量混合器" }));
+    await waitFor(() => expect(openPanelMock).toHaveBeenLastCalledWith("quick"));
+    expect(JSON.parse(localStorage.getItem("taskdock.desktopShell.quickIntent") ?? "null")).toEqual({ mixer: true });
+  });
+
+  it("托盘时钟与系统资源右键菜单调用真实设置动作、刷新指标及原生任务栏入口", async () => {
+    const user = userEvent.setup();
+    render(<TrayIsland />);
+    const clockBtn = await screen.findByRole("button", { name: /时间日期：/ });
+    fireEvent.contextMenu(clockBtn);
+    const clockMenu = await screen.findByRole("menu", { name: "时间和日期 右键菜单" });
+    await user.click(within(clockMenu).getByRole("menuitem", { name: "调整日期和时间" }));
+    await waitFor(() => expect(actionMock).toHaveBeenCalledWith("open_datetime_settings"));
+
+    const sysmonBtn = screen.getByRole("button", { name: "磁盘与内存占用" });
+    fireEvent.contextMenu(sysmonBtn);
+    const sysmonMenu = await screen.findByRole("menu", { name: /系统资源 · 内存 69% 右键菜单/ });
+    const callsBefore = metricsMock.mock.calls.length;
+    await user.click(within(sysmonMenu).getByRole("menuitem", { name: "刷新占用" }));
+    await waitFor(() => expect(metricsMock.mock.calls.length).toBeGreaterThan(callsBefore));
+
+    const restoreBtn = screen.getByRole("button", { name: "切回原生任务栏" });
+    fireEvent.contextMenu(restoreBtn);
+    const nativeMenu = await screen.findByRole("menu", { name: "原生任务栏 右键菜单" });
+    await user.click(within(nativeMenu).getByRole("menuitem", { name: "临时显示原生任务栏与托盘" }));
+    await waitFor(() => expect(nativePreviewMock).toHaveBeenCalledWith(true));
+
+    fireEvent.contextMenu(sysmonBtn);
+    await screen.findByRole("menu", { name: /系统资源 · 内存 69% 右键菜单/ });
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu", { name: /系统资源 · 内存 69% 右键菜单/ })).toBeNull());
   });
 });
 

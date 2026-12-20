@@ -1,0 +1,95 @@
+/* 任务栏 / 托盘右键菜单（原型 v7）：与 Dock 右键跳转列表同源的拟态液态玻璃浮层。 */
+
+.ds-tray-stage {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+
+.ds-shell-ctx {
+  position: absolute;
+  z-index: var(--z-toast);
+  width: 232px;
+  max-width: calc(100vw - 16px);
+  padding: var(--space-1-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  border-radius: var(--radius-2xl);
+  background: var(--ds-pop-bg);
+  color: var(--ds-pop-ink);
+  box-shadow: 0 20px 40px -18px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px var(--ds-line);
+  transform-origin: bottom center;
+  animation: ds-shell-ctx-in 0.14s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+@keyframes ds-shell-ctx-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ds-shell-ctx-title {
+  padding: var(--space-1) var(--space-2) var(--space-1-5);
+  font-size: var(--font-size-10);
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--ds-ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-shell-ctx-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-lg);
+  text-align: left;
+  font-size: var(--font-size-12-5);
+  font-weight: 550;
+  color: inherit;
+  transition: background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ds-shell-ctx-item:hover,
+.ds-shell-ctx-item:focus-visible {
+  background: var(--ds-btn-hover-bg);
+  box-shadow: var(--ds-btn-hover-shadow);
+  outline: none;
+}
+
+.ds-shell-ctx-hint {
+  flex: none;
+  font-size: var(--font-size-10);
+  font-weight: 500;
+  color: var(--ds-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-shell-ctx-sep {
+  height: 1px;
+  margin: var(--space-1) var(--space-1-5);
+  background: var(--ds-line);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-shell-ctx {
+    animation: none;
+  }
+
+  .ds-shell-ctx-item {
+    transition: none;
+  }
+}

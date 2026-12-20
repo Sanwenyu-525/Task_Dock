@@ -26,6 +26,10 @@ pub const ACTIONS: &[&str] = &[
     "open_personalization_settings",
     "open_language_settings",
     "open_all_settings",
+    "open_taskbar_settings",
+    "open_datetime_settings",
+    "open_notification_settings",
+    "open_task_manager",
 ];
 
 /// 纯函数：动作名对应的系统设置 URI（仅 `open_*` 动作）。
@@ -41,6 +45,9 @@ pub fn settings_uri(action: &str) -> Option<&'static str> {
         "open_personalization_settings" => Some("ms-settings:personalization"),
         "open_language_settings" => Some("ms-settings:regionlanguage"),
         "open_all_settings" => Some("ms-settings:"),
+        "open_taskbar_settings" => Some("ms-settings:taskbar"),
+        "open_datetime_settings" => Some("ms-settings:dateandtime"),
+        "open_notification_settings" => Some("ms-settings:notifications"),
         _ => None,
     }
 }
@@ -422,6 +429,10 @@ mod imp {
             }
             "task_view" => send_chord(VK_LWIN, VK_TAB),
             "show_desktop" => send_chord(VK_LWIN, VK_D),
+            "open_task_manager" => std::process::Command::new("taskmgr.exe")
+                .spawn()
+                .map(|_| ())
+                .map_err(|error| format!("打开任务管理器失败：{error}")),
             _ => Err(format!("不支持的桌面壳层动作：{action}")),
         }
     }
@@ -451,8 +462,13 @@ mod tests {
     #[test]
     fn settings_uris_cover_known_actions_and_reject_unknown() {
         assert_eq!(settings_uri("open_wifi_settings"), Some("ms-settings:network-wifi"));
+        assert_eq!(settings_uri("open_taskbar_settings"), Some("ms-settings:taskbar"));
+        assert_eq!(settings_uri("open_datetime_settings"), Some("ms-settings:dateandtime"));
+        assert_eq!(settings_uri("open_notification_settings"), Some("ms-settings:notifications"));
+        assert_eq!(settings_uri("open_task_manager"), None);
         assert_eq!(settings_uri("lock"), None);
         assert!(ACTIONS.contains(&"task_view"));
         assert!(ACTIONS.contains(&"show_desktop"));
+        assert!(ACTIONS.contains(&"open_task_manager"));
     }
 }

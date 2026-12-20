@@ -2792,6 +2792,7 @@ pub fn run() {
             commands::desktop_shell::desktop_shell_launch,
             commands::desktop_shell::desktop_shell_open_menu,
             commands::desktop_shell::desktop_shell_close_menu,
+            commands::desktop_shell::desktop_shell_open_panel,
             commands::desktop_shell::desktop_shell_set_dock_metrics,
             commands::desktop_shell::desktop_shell_set_island_metrics,
             commands::desktop_shell::desktop_shell_set_menu_height,
