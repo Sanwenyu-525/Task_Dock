@@ -502,3 +502,21 @@ html[data-theme="light"] .ds-power-item.danger { color: #d64545; }
 .ds-search-error { display: flex; align-items: center; gap: 8px; margin: 4px 0 2px; padding: 8px 10px; border-radius: 11px; background: var(--ds-error-bg); color: var(--ds-error-ink); font-size: 11.5px; font-weight: 500; }
 .ds-search-error span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ds-search-error .ds-link { flex: none; color: inherit; font-size: 11.5px; }
+
+/* 开始菜单搜索增强：内容分类筛选 + 最近搜索 */
+.ds-search-filters { display: flex; gap: 5px; overflow-x: auto; padding: 0 2px 7px; margin-bottom: 3px; scrollbar-width: none; }
+.ds-search-filters::-webkit-scrollbar { display: none; }
+.ds-search-filter { flex: none; height: 26px; padding: 0 10px; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--ds-line); color: var(--ds-ink-2); font-size: 11.5px; font-weight: 600; transition: background-color .14s ease, color .14s ease, box-shadow .14s ease; }
+.ds-search-filter:hover { background: var(--ds-btn-hover-bg); color: var(--ds-ink); }
+.ds-search-filter.is-active { background: var(--ds-accent-soft); color: var(--ds-accent); box-shadow: inset 0 0 0 1px var(--ds-accent); }
+.ds-search-filter:focus-visible { outline-offset: 2px; }
+.ds-history { margin-top: 12px; }
+.ds-history .ds-sec { padding-bottom: 5px; }
+.ds-history-clear { flex: none; padding: 2px 4px; border-radius: 6px; font-size: 11px; text-decoration: none; }
+.ds-history-clear:hover { text-decoration: underline; }
+.ds-history-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.ds-history-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 26px; padding: 0 9px; border-radius: 9px; background: var(--ds-field-bg); box-shadow: inset 0 0 0 1px var(--ds-field-ring); color: var(--ds-ink-2); font-size: 11.5px; font-weight: 550; transition: background-color .14s ease, box-shadow .14s ease, color .14s ease; }
+.ds-history-chip:hover { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); color: var(--ds-ink); }
+.ds-history-chip:focus-visible { outline-offset: -2px; }
+.ds-history-chip svg { flex: none; color: var(--ds-ink-3); }
+.ds-history-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

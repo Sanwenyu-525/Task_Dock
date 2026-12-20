@@ -403,6 +403,17 @@ export const desktopShellAgenda = (month?: string) =>
 export const desktopShellClearNotifications = () =>
   invoke<number>("desktop_shell_clear_notifications");
 
+/** 开始菜单最近搜索历史（最多 8 条，最新在前）。 */
+export const desktopShellSearchHistory = () =>
+  invoke<string[]>("desktop_shell_search_history");
+
+/** 记录一次搜索词（在打开/启动结果时调用），返回更新后的历史。 */
+export const desktopShellRecordSearch = (keyword: string) =>
+  invoke<string[]>("desktop_shell_record_search", { keyword });
+
+export const desktopShellClearSearchHistory = () =>
+  invoke<string[]>("desktop_shell_clear_search_history");
+
 // ── v3 系统深度集成 ─────────────────────────────────────────
 
 export const desktopShellIntegrationsStatus = () =>

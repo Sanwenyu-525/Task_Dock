@@ -6,8 +6,11 @@ import type { GlobalSearchGroup, GlobalSearchResult } from "../lib/globalSearchB
 import type { useLocale } from "../hooks/useLocale";
 import ShellAppIcon from "./ShellAppIcon";
 import {
+  availableSearchCategories,
   contentBusyKey,
   contentRowKey,
+  filterContentGroups,
+  SEARCH_FILTER_ALL,
   searchCategoryLabel,
   searchItemSubtitle,
 } from "./startMenuSearchModel";
@@ -15,6 +18,7 @@ import {
 interface StartMenuSearchResultsProps {
   results: DesktopShellApp[];
   contentGroups: GlobalSearchGroup[];
+  activeFilter: string;
   rowIndexByKey: Map<string, number>;
   selectedIndex: number;
   busyId: string | null;
@@ -23,6 +27,7 @@ interface StartMenuSearchResultsProps {
   installedLoading: boolean;
   listRef: RefObject<HTMLDivElement | null>;
   onSelect: (index: number) => void;
+  onFilterChange: (filter: string) => void;
   onLaunchApp: (app: DesktopShellApp) => void;
   onOpenContent: (item: GlobalSearchResult) => void;
   onRetryContent: () => void;
@@ -32,6 +37,7 @@ interface StartMenuSearchResultsProps {
 export default function StartMenuSearchResults({
   results,
   contentGroups,
+  activeFilter,
   rowIndexByKey,
   selectedIndex,
   busyId,
@@ -40,12 +46,16 @@ export default function StartMenuSearchResults({
   installedLoading,
   listRef,
   onSelect,
+  onFilterChange,
   onLaunchApp,
   onOpenContent,
   onRetryContent,
   t,
 }: StartMenuSearchResultsProps) {
   const resultCount = rowIndexByKey.size;
+  const filterCategories = availableSearchCategories(contentGroups);
+  const visibleGroups = filterContentGroups(contentGroups, activeFilter);
+  const visibleApps = activeFilter === SEARCH_FILTER_ALL ? results : [];
 
   return (
     <div className="ds-search-view">
@@ -55,19 +65,45 @@ export default function StartMenuSearchResults({
           <span>{t("desktopShell.keyboardTips")}</span>
         </div>
       ) : null}
+      {filterCategories.length > 0 ? (
+        <div
+          className="ds-search-filters"
+          role="group"
+          aria-label={t("desktopShell.searchFilterLabel")}
+        >
+          {[SEARCH_FILTER_ALL, ...filterCategories].map((category) => {
+            const active = category === activeFilter;
+            const label =
+              category === SEARCH_FILTER_ALL
+                ? t("desktopShell.searchFilterAll")
+                : searchCategoryLabel(category);
+            return (
+              <button
+                key={category}
+                type="button"
+                className={`ds-search-filter${active ? " is-active" : ""}`}
+                aria-pressed={active}
+                onClick={() => onFilterChange(category)}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       <div
         ref={listRef}
         className="ds-search-scroll"
         role="listbox"
         aria-label={t("desktopShell.resultCount", { count: resultCount })}
       >
-        {results.length > 0 ? (
+        {visibleApps.length > 0 ? (
           <div className="ds-search-group" role="group" aria-label={t("desktopShell.searchAppsGroup")}>
             <div className="ds-search-group-head">
               <span>{t("desktopShell.searchAppsGroup")}</span>
-              <small>{results.length}</small>
+              <small>{visibleApps.length}</small>
             </div>
-            {results.map((app) => {
+            {visibleApps.map((app) => {
               const index = rowIndexByKey.get(`app:${app.target_id}`) ?? -1;
               const isSelected = index === selectedIndex;
               return (
@@ -103,7 +139,7 @@ export default function StartMenuSearchResults({
             })}
           </div>
         ) : null}
-        {contentGroups.map((group) => {
+        {visibleGroups.map((group) => {
           const label = searchCategoryLabel(group.category);
           return (
             <div key={group.category} className="ds-search-group" role="group" aria-label={label}>

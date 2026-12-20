@@ -16,6 +16,7 @@ import AllAppsView from "./AllAppsView";
 import ShellAppIcon from "./ShellAppIcon";
 import ShellIcon from "./shellIcons";
 import StartMenuFooter from "./StartMenuFooter";
+import StartMenuHistory from "./StartMenuHistory";
 import StartMenuSearchResults from "./StartMenuSearchResults";
 import {
   filterApps,
@@ -33,7 +34,8 @@ import { useStartMenuLaunchers } from "./useStartMenuLaunchers";
 import { useStartMenuSearch } from "./useStartMenuSearch";
 import { useShellData } from "./useShellData";
 import { useShellTheme } from "./useShellTheme";
-import { buildStartMenuSearchRows } from "./startMenuSearchModel";
+import { useStartMenuHistory } from "./useStartMenuHistory";
+import { buildStartMenuSearchRows, resolveSearchFilter, SEARCH_FILTER_ALL } from "./startMenuSearchModel";
 
 interface StartMenuAppProps {
   /** 浮层每次打开都会重新挂载：挂载时直接把焦点放到搜索框。 */
@@ -51,6 +53,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
     refresh: refreshInstalled,
   } = useInstalledApps();
   const [query, setQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<string>(SEARCH_FILTER_ALL);
   const [view, setView] = useState<"home" | "all">("home");
   const [selected, setSelected] = useState(0);
   const [launchError, setLaunchError] = useState<string | null>(null);
@@ -59,6 +62,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
   const [powerOpen, setPowerOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const { history: searchHistory, record: recordSearch, clear: clearSearchHistory } = useStartMenuHistory();
   useShellTheme();
 
   // 账户区显示真实 Windows 用户名；读取失败保留「本地账户」。
@@ -110,9 +114,10 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
     error: contentError,
     retry: retryContentSearch,
   } = useStartMenuSearch(rawQuery, searching);
+  const activeFilter = resolveSearchFilter(contentGroups, categoryFilter);
   const searchRows = useMemo(
-    () => buildStartMenuSearchRows(results, contentGroups),
-    [results, contentGroups],
+    () => buildStartMenuSearchRows(results, contentGroups, activeFilter),
+    [results, contentGroups, activeFilter],
   );
   const rowIndexByKey = useMemo(
     () => new Map(searchRows.map((row, index) => [row.key, index])),
@@ -137,6 +142,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
     void onDesktopShellMenuVisibility((payload) => {
       if (payload.open) {
         setQuery("");
+        setCategoryFilter(SEARCH_FILTER_ALL);
         setView("home");
         setSelected(0);
         setLaunchError(null);
@@ -154,6 +160,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
         focusTimer = setTimeout(focus, 60);
       } else {
         setQuery("");
+        setCategoryFilter(SEARCH_FILTER_ALL);
         setView("home");
         setSelected(0);
         setLaunchError(null);
@@ -207,6 +214,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
     setLaunchError,
     keyword: rawQuery,
     t,
+    onSearchUsed: recordSearch,
   });
 
   const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -295,6 +303,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
             spellCheck={false}
             onChange={(event) => {
               setQuery(event.target.value);
+              setCategoryFilter(SEARCH_FILTER_ALL);
               setSelected(0);
               setLaunchError(null);
             }}
@@ -324,6 +333,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
           <StartMenuSearchResults
             results={results}
             contentGroups={contentGroups}
+            activeFilter={activeFilter}
             rowIndexByKey={rowIndexByKey}
             selectedIndex={selectedIndex}
             busyId={busyId}
@@ -332,6 +342,13 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
             installedLoading={installedLoading}
             listRef={searchListRef}
             onSelect={setSelected}
+            onFilterChange={(nextFilter) => {
+              setCategoryFilter(nextFilter);
+              setSelected(0);
+              setLaunchError(null);
+              // 点击筛选标签后把焦点还给搜索框，保证 ↑↓ / Enter 继续作用于结果行。
+              inputRef.current?.focus({ preventScroll: true });
+            }}
             onLaunchApp={(app) => void launch(app)}
             onOpenContent={(item) => void openContentResult(item)}
             onRetryContent={retryContentSearch}
@@ -396,6 +413,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
                 onClick={() => {
                   setView("all");
                   setQuery("");
+                  setCategoryFilter(SEARCH_FILTER_ALL);
                   setSelected(0);
                   setLaunchError(null);
                 }}
@@ -437,6 +455,17 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
               ) : (
                 <div className="ds-empty ds-empty--inline">{t("desktopShell.pinHint")}</div>
               )}
+              <StartMenuHistory
+                history={searchHistory}
+                onPick={(term) => {
+                  setQuery(term);
+                  setCategoryFilter(SEARCH_FILTER_ALL);
+                  setSelected(0);
+                  setLaunchError(null);
+                  inputRef.current?.focus({ preventScroll: true });
+                }}
+                onClear={clearSearchHistory}
+              />
               <div className="ds-tip">
                 <strong>{t("desktopShell.tipCardTitle")}</strong>
                 <div>{t("desktopShell.tipCardBody")}</div>

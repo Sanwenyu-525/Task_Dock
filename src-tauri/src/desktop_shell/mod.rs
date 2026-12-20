@@ -31,6 +31,7 @@ pub mod radios;
 pub mod running;
 pub mod running_apps;
 pub mod secondary;
+pub mod search_history;
 mod secondary_watch;
 mod snapshot;
 pub mod taskbar_pins;

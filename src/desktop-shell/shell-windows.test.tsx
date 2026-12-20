@@ -119,6 +119,9 @@ vi.mock("../lib/bridge", async (importOriginal) => {
     desktopShellBackdrop: vi.fn(async () => null),
     desktopShellRestoreNative: vi.fn(async () => ({})),
     desktopShellSetVolume: vi.fn(async () => undefined),
+    desktopShellSearchHistory: vi.fn(async () => []),
+    desktopShellRecordSearch: vi.fn(async (keyword: string) => [keyword]),
+    desktopShellClearSearchHistory: vi.fn(async () => []),
   };
 });
 

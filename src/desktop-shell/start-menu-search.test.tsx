@@ -20,6 +20,9 @@ const state = vi.hoisted(() => ({
   close: vi.fn(async () => ({})),
   openInWorkbench: vi.fn(async (_target: unknown, _requestId: number) => ({ request_id: 1, created: false })),
   globalSearch: vi.fn(),
+  searchHistory: vi.fn(async (): Promise<string[]> => []),
+  recordSearch: vi.fn(async (keyword: string): Promise<string[]> => [keyword]),
+  clearSearchHistory: vi.fn(async (): Promise<string[]> => []),
   menu: undefined as undefined | ((payload: { open: boolean; reason?: string; focusSearch?: boolean }) => void),
 }));
 
@@ -106,6 +109,9 @@ vi.mock("../lib/bridge", async (importOriginal) => {
     desktopShellBackdrop: vi.fn(async () => null),
     desktopShellRestoreNative: vi.fn(async () => ({})),
     desktopShellSetVolume: vi.fn(async () => undefined),
+    desktopShellSearchHistory: state.searchHistory,
+    desktopShellRecordSearch: state.recordSearch,
+    desktopShellClearSearchHistory: state.clearSearchHistory,
   };
 });
 
@@ -182,6 +188,12 @@ beforeEach(() => {
   state.openInWorkbench.mockResolvedValue({ request_id: 1, created: false });
   state.globalSearch.mockReset();
   state.globalSearch.mockResolvedValue(response("", []));
+  state.searchHistory.mockReset();
+  state.searchHistory.mockResolvedValue([]);
+  state.recordSearch.mockReset();
+  state.recordSearch.mockImplementation(async (keyword: string) => [keyword]);
+  state.clearSearchHistory.mockReset();
+  state.clearSearchHistory.mockResolvedValue([]);
 });
 
 afterEach(() => {

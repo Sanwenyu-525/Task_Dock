@@ -7,7 +7,7 @@ use tauri::{AppHandle, State};
 use crate::db::Db;
 use crate::desktop_shell::{
     self, agenda, controls, identity, local_calendar, media, metrics, notifications, preview,
-    radios, tray_items, weather, wifi, windows as shell_windows, DesktopShellApps,
+    radios, search_history, tray_items, weather, wifi, windows as shell_windows, DesktopShellApps,
     DesktopShellStatus,
 };
 use crate::error::{AppError, AppResult};
@@ -565,6 +565,40 @@ pub fn desktop_shell_clear_notifications(
     agenda::clear_notifications(db.inner())
 }
 
+/// 开始菜单搜索历史仅允许共享菜单窗口读写（副屏共用同一菜单窗口标签）。
+const SEARCH_HISTORY_WINDOWS: &[&str] = &[shell_windows::MENU_LABEL];
+
+/// 读取最近搜索历史（最多 8 条，最新在前）。
+#[tauri::command]
+pub fn desktop_shell_search_history(
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+) -> AppResult<Vec<String>> {
+    assert_allowed(&window, SEARCH_HISTORY_WINDOWS)?;
+    Ok(search_history::load(db.inner()))
+}
+
+/// 记录一次搜索（规范化、忽略大小写去重、最新在前），返回更新后的历史。
+#[tauri::command]
+pub fn desktop_shell_record_search(
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+    keyword: String,
+) -> AppResult<Vec<String>> {
+    assert_allowed(&window, SEARCH_HISTORY_WINDOWS)?;
+    search_history::record(db.inner(), &keyword)
+}
+
+/// 清空搜索历史。
+#[tauri::command]
+pub fn desktop_shell_clear_search_history(
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+) -> AppResult<Vec<String>> {
+    assert_allowed(&window, SEARCH_HISTORY_WINDOWS)?;
+    search_history::clear(db.inner())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -581,5 +615,6 @@ mod tests {
         assert_eq!(SHELL_WINDOWS.len(), 5);
         assert!(NATIVE_PREVIEW_WINDOWS.contains(&shell_windows::NATIVE_RETURN_LABEL));
         assert!(!NATIVE_PREVIEW_WINDOWS.contains(&shell_windows::TRAY_LABEL));
+        assert_eq!(SEARCH_HISTORY_WINDOWS, &[shell_windows::MENU_LABEL]);
     }
 }
