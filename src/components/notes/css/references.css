@@ -1,0 +1,115 @@
+/*! 笔记引用暂存（收集与暂存 V2）（原 notes.css 825–939 行，按域拆分） */
+/* ── 笔记引用暂存（收集与暂存 V2，2026-12-02）──────────────────── */
+.notes-shelf-links {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: 0 var(--space-3) var(--space-2);
+}
+
+.notes-shelf-link-chips {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+
+.notes-shelf-link-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.notes-shelf-link-chip.is-missing {
+  border-style: dashed;
+  border-color: var(--color-warning);
+  background: var(--surface-sunken);
+}
+
+.notes-shelf-link-open {
+  max-width: 220px;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 11px;
+  padding: 2px 4px 2px 7px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notes-shelf-link-open:hover { color: var(--accent); }
+.notes-shelf-link-chip.is-missing .notes-shelf-link-open { color: var(--color-warning); }
+
+.notes-shelf-link-remove {
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  font-size: 11px;
+  line-height: 1;
+  padding: 0 5px 0 2px;
+}
+
+.notes-shelf-link-remove:hover { color: var(--color-error); }
+
+.notes-shelf-link-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.notes-shelf-link-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.notes-shelf-link-candidate {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 12px;
+  text-align: left;
+}
+
+.notes-shelf-link-candidate:hover { border-color: var(--border-strong); }
+.notes-shelf-link-candidate.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.notes-shelf-link-candidate span {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notes-shelf-link-candidate em {
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-style: normal;
+}
+
+@container notes-panel (max-width: 560px) {
+  .notes-shelf-links { flex-direction: column; }
+}

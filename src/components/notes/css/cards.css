@@ -1,0 +1,262 @@
+/*! 笔记卡、覆盖保存危险动作与定位高亮（原 notes.css 168–429 行，按域拆分） */
+/* 笔记卡：整条可点 → surface-card--interactive；当前选中 → surface-card--selected。
+   卡面 / 圆角 / 阴影 / hover / 键盘焦点由共享卡片基础类提供，
+   这里只保留笔记列表自己的布局、内边距与文字样式。 */
+.notes-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  padding: var(--space-2) var(--space-2-5);
+  color: inherit;
+  text-align: left;
+}
+
+.notes-item-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.notes-item-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-12-5);
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notes-item-flags {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  flex: none;
+}
+
+.notes-item-excerpt {
+  font-size: var(--font-size-micro);
+  line-height: 1.45;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.notes-item-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+  min-width: 0;
+}
+
+.notes-item-tag {
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.notes-main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.notes-main-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  color: var(--text-tertiary);
+  text-align: center;
+  padding: var(--space-6);
+}
+
+.notes-main-empty p {
+  margin: 0;
+  font-size: var(--font-size-12-5);
+}
+
+.notes-main-empty-hint {
+  font-size: var(--font-size-micro) !important;
+  color: var(--text-tertiary);
+}
+
+.notes-editor {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 0;
+}
+
+.notes-editor-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.notes-title-input {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background: var(--card-face);
+  color: var(--text-primary);
+  font-size: var(--font-size-card-title);
+  font-weight: 600;
+  outline: none;
+}
+
+.notes-title-input:focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.notes-editor-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  flex: none;
+}
+
+.notes-template-select {
+  max-width: 96px;
+  min-width: 0;
+}
+
+.notes-danger.is-confirming {
+  color: var(--c-danger);
+  border-color: color-mix(in srgb, var(--c-danger) 45%, transparent);
+}
+
+.notes-confirm-text {
+  font-size: var(--font-size-micro);
+  padding: 0 2px;
+}
+
+.notes-meta-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.notes-save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  min-width: 0;
+}
+
+.notes-save-state.is-saved {
+  color: var(--accent);
+}
+
+.notes-save-state.is-failed {
+  color: var(--c-danger);
+  overflow-wrap: anywhere;
+}
+
+.notes-save-state.is-editing {
+  color: var(--text-secondary);
+}
+
+.notes-retry-btn {
+  font-size: var(--font-size-micro);
+  padding: 2px var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* 「覆盖保存」是危险动作（会覆盖其他窗口的修改），文字用危险色区分。 */
+.notes-retry-btn.notes-danger {
+  color: var(--c-danger);
+}
+
+/* 全局搜索定位到笔记时的短时高亮：类名由 locateElement 统一增删。 */
+.notes-item.gs-locate-flash {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: var(--accent-soft);
+  box-shadow: var(--card-shadow);
+}
+
+.notes-char-count {
+  margin-left: auto;
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.notes-restored {
+  padding: var(--space-1-5) 9px;
+  border-radius: var(--radius-control);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  background: var(--accent-soft);
+  color: var(--text-secondary);
+  font-size: var(--font-size-11-5);
+  line-height: 1.5;
+}
+
+.notes-link-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.notes-link-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 160px;
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+}
+
+.notes-link-field > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.notes-content-input {
+  flex: 1;
+  min-height: 160px;
+  min-width: 0;
+  width: 100%;
+  resize: none;
+  padding: var(--space-2-5) var(--space-3);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border-subtle);
+  background: var(--card-face);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-body);
+  line-height: 1.75;
+  outline: none;
+  overflow-y: auto;
+}

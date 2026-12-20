@@ -1,0 +1,132 @@
+/*! 分类 / 标签（收集与暂存 V2）（原 notes.css 693–824 行，按域拆分） */
+/* ── 分类 / 标签（收集与暂存 V2，2026-12-02）────────────────────
+   分类单选、标签多选；两者都是元数据，不改变正文 revision。 */
+.notes-taxonomy-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+/* 全局 Select 触发器（`block` 已铺满），这里只负责在 flex 行里收缩。 */
+.notes-category-filter {
+  min-width: 0;
+}
+
+.notes-tag-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 54px;
+  overflow-y: auto;
+}
+
+.notes-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.notes-tag-chip:hover { border-color: var(--border-strong); color: var(--text-primary); }
+.notes-tag-chip.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.notes-tag-chip > span { color: var(--text-tertiary); font-size: 10px; }
+.notes-tag-chip.is-clear { border-style: dashed; }
+
+.notes-item-tag-label {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notes-item-category {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.notes-taxonomy-row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: 0 var(--space-3) var(--space-2);
+}
+
+.notes-category-field { flex: 0 1 180px; }
+
+.notes-tags-field {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.notes-tags-label {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: var(--font-size-12);
+}
+
+.notes-tags-editor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  min-height: 28px;
+  padding: 3px 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+
+.notes-tag-editable {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 4px 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.notes-tag-editable button {
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  font-size: 11px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.notes-tag-editable button:hover { color: var(--color-error); }
+
+.notes-tag-input {
+  flex: 1 1 80px;
+  min-width: 80px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--font-size-12);
+}
+
+@container notes-panel (max-width: 560px) {
+  .notes-taxonomy-row { flex-direction: column; }
+  .notes-category-field { flex-basis: auto; width: 100%; }
+}

@@ -1,0 +1,116 @@
+/*! 正文阅读区、Markdown 渲染与窄内容区（原 notes.css 430–545 行，按域拆分） */
+/* 正文阅读区：限宽 760px 提升长文可读性；工具栏与正文同宽居中，
+   标题/属性区仍占满编辑器宽度。窄内容区自动收窄，不产生横向滚动。 */
+.notes-body-toolbar,
+.notes-body {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+  min-width: 0;
+}
+
+.notes-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.notes-body-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  flex: none;
+  padding-bottom: var(--space-1);
+}
+
+.notes-body-mode .seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.notes-markdown {
+  min-height: 0;
+  padding: var(--space-1) 0 var(--space-5);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+/* 复用文件预览的安全 Markdown 渲染器；阅读态不加载远程图片、
+   不执行 HTML，只使用其已清洗的 AST。 */
+.notes-markdown .fw-md-body {
+  max-width: none;
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-body);
+  line-height: 1.75;
+}
+
+.notes-markdown-hint {
+  margin: var(--space-2) 0 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-11-5);
+}
+
+.notes-draft-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.notes-draft-offer > span {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.notes-source-link {
+  flex: none;
+  gap: var(--space-1);
+}
+
+.notes-content-input:focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.notes-content-input::placeholder {
+  color: var(--text-tertiary);
+}
+
+/* 窄内容区（按 `.wb-content` 容器宽度判断，不按窗口视口）：上下布局，
+   列表限高独立滚动，编辑器占据剩余空间；编辑器头动作组允许落到第二行。 */
+@container wb-content (max-width: 719px) {
+  .notes-panel {
+    grid-template-columns: minmax(0, 1fr);
+    /* 行高在文件末尾统一为 minmax(150px, 46%)，这里不再重复声明。 */
+  }
+
+  .notes-sidebar {
+    min-height: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    padding-bottom: var(--space-2);
+  }
+
+  .notes-list {
+    max-height: none;
+  }
+
+  .notes-link-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .notes-body,
+  .notes-content-input {
+    min-height: 120px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notes-item {
+    transition: none;
+  }
+}
