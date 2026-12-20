@@ -4,6 +4,7 @@
 //! 在 `workspace` 大窗口内渲染真实网页，不改变现有网址的存储与外部打开方式。
 //! 约束与验收见 `docs/features/embedded-browser/README.md` 与 ADR-0046。
 
+pub mod audio;
 pub mod blank;
 pub mod downloads;
 pub mod find;
@@ -162,6 +163,18 @@ pub fn browser_open_devtools(app: AppHandle, tab_id: String) -> AppResult<()> {
 #[tauri::command]
 pub fn browser_close_devtools(app: AppHandle, tab_id: String) -> AppResult<()> {
     manager::close_devtools(&app, &tab_id)
+}
+
+/// 设置标签静音（v20）：调用 WebView2 `ICoreWebView2_8::SetIsMuted`，返回实际静音状态。
+#[tauri::command]
+pub async fn browser_set_muted(
+    app: AppHandle,
+    state: State<'_, Arc<BrowserState>>,
+    tab_id: String,
+    muted: bool,
+) -> AppResult<bool> {
+    manager::validate_tab_id(&tab_id)?;
+    manager::set_muted(&app, state.inner(), &tab_id, muted)
 }
 
 /// 设置活动标签的页面缩放；异步命令避免在主线程阻塞等待 WebView2 回调。

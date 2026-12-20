@@ -66,6 +66,10 @@ export interface BrowserTabUpdatedPayload {
   canGoForward?: boolean;
   /** 站点图标 PNG data URL；`null` 表示新页面没有图标（清空）。 */
   favicon?: string | null;
+  /** 文档是否正在播放音频（v20）。 */
+  playingAudio?: boolean;
+  /** 标签是否静音（v20）。 */
+  muted?: boolean;
 }
 
 export interface BrowserPageBlankPayload {
@@ -165,6 +169,10 @@ export const browserCloseDevtools = (tabId: string) =>
 
 export const browserSetZoom = (tabId: string, factor: number) =>
   invoke<number>("browser_set_zoom", { tabId, factor });
+
+/** 设置标签静音（v20）：调用 WebView2 静音，返回实际生效的静音状态。 */
+export const browserSetMuted = (tabId: string, muted: boolean) =>
+  invoke<boolean>("browser_set_muted", { tabId, muted });
 
 /** 页面内查找方向：`new` 重新扫描；`next` / `prev` 在当前缓存匹配上移动（循环回绕）。 */
 export type BrowserFindDirection = "new" | "next" | "prev";

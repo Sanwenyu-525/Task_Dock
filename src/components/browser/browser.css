@@ -175,6 +175,41 @@
   color: var(--color-text-primary);
 }
 
+/* 标签音频状态/静音按钮（v20）：播放中或已静音时替代站点图标位，点击切换静音且不激活标签 */
+.browser-tab-audio {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.browser-tab.is-active .browser-tab-audio {
+  color: var(--color-text-primary);
+}
+
+.browser-tab-audio:hover {
+  background: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
+  color: var(--color-text-primary);
+}
+
+.browser-tab-audio:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring, 0 0 0 2px var(--color-border-focus));
+}
+
+.browser-tab-audio.is-muted {
+  color: var(--color-text-muted);
+}
+
 /* 站点真实 favicon（WebView2 GetFavicon 发出的 PNG data URL）；无图标时回退地球。 */
 .browser-tab-favicon {
   display: block;
@@ -276,7 +311,8 @@
   .browser-tab,
   .browser-tab::before,
   .browser-tab::after,
-  .browser-tab-close {
+  .browser-tab-close,
+  .browser-tab-audio {
     transition: none;
   }
 }

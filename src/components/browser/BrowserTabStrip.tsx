@@ -1,8 +1,8 @@
-//! 浏览器标签栏：新建 / 切换 / 关闭 / 拖拽排序标签，右键菜单（重新加载、复制网址、
-//! 关闭其他/右侧标签、重新打开关闭的标签），显示加载状态、站点图标与标题。
+//! 浏览器标签栏：新建 / 切换 / 关闭 / 拖拽排序标签，显示加载、音频与静音状态、站点图标与标题；
+//! 右键菜单（重新加载、静音/取消静音、复制网址、关闭其他/右侧标签、重新打开关闭的标签）。
 
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus, Volume2, VolumeX, X } from "lucide-react";
 import { useLocale } from "../../hooks/useLocale";
 import { registerOverlay } from "../../lib/overlayStack";
 import { hostHintOf, useBrowserStore } from "./browserStore";
@@ -92,7 +92,7 @@ export default function BrowserTabStrip() {
     setMenu({
       tabId,
       x: Math.max(8, Math.min(event.clientX, width - 200)),
-      y: Math.max(8, Math.min(event.clientY, height - 224)),
+      y: Math.max(8, Math.min(event.clientY, height - 256)),
     });
   };
 
@@ -156,9 +156,33 @@ export default function BrowserTabStrip() {
                 }
               }}
             >
-              <span className="browser-tab-icon" aria-hidden="true">
-                <BrowserTabIcon tab={tab} />
-              </span>
+              {tab.playingAudio || tab.muted ? (
+                <button
+                  type="button"
+                  className={`browser-tab-audio${tab.muted ? " is-muted" : ""}`}
+                  aria-label={t(tab.muted ? "browser.unmuteTabNamed" : "browser.muteTabNamed", {
+                    title,
+                  })}
+                  title={t(tab.muted ? "browser.unmuteTabNamed" : "browser.muteTabNamed", {
+                    title,
+                  })}
+                  tabIndex={active ? 0 : -1}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void useBrowserStore.getState().toggleTabMuted(tab.id);
+                  }}
+                >
+                  {tab.muted ? (
+                    <VolumeX size={15} aria-hidden="true" />
+                  ) : (
+                    <Volume2 size={15} aria-hidden="true" />
+                  )}
+                </button>
+              ) : (
+                <span className="browser-tab-icon" aria-hidden="true">
+                  <BrowserTabIcon tab={tab} />
+                </span>
+              )}
               <span className="browser-tab-title">{title}</span>
               <button
                 type="button"
@@ -206,6 +230,18 @@ export default function BrowserTabStrip() {
             }}
           >
             {t("browser.tabReload")}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="browser-tab-menu-item"
+            disabled={!menuTab.url}
+            onClick={() => {
+              setMenu(null);
+              void useBrowserStore.getState().toggleTabMuted(menuTab.id);
+            }}
+          >
+            {t(menuTab.muted ? "browser.unmuteTab" : "browser.muteTab")}
           </button>
           {menuTab.url && (
             <button

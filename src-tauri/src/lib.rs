@@ -1811,6 +1811,7 @@ pub fn run() {
             embedded_browser::browser_open_devtools,
             embedded_browser::browser_close_devtools,
             embedded_browser::browser_set_zoom,
+            embedded_browser::browser_set_muted,
             embedded_browser::browser_find_in_page,
             embedded_browser::browser_find_clear,
             embedded_browser::browser_list_downloads,

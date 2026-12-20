@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, Webview, WebviewUrl, Wry};
 
+use super::audio::{update_audio_state, AudioStatePatch, TabAudioState};
 use super::popups::{classify_new_window, NewWindowTarget};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
@@ -193,6 +194,12 @@ pub struct TabUpdatedPayload {
     /// `Some(Some(dataUrl))` = 站点图标（PNG data URL）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub favicon: Option<Option<String>>,
+    /// 文档是否正在播放音频（v20）；`None` = 本事件不携带该字段。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub playing_audio: Option<bool>,
+    /// 标签是否静音（v20）；`None` = 本事件不携带该字段。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub muted: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -227,6 +234,10 @@ struct TabMeta {
     loading: bool,
     /// 当前页面站点图标（PNG data URL）；空白/无图标为 None。
     favicon: Option<String>,
+    /// 文档是否正在播放音频（v20）。
+    playing_audio: bool,
+    /// 标签是否静音（v20）。
+    muted: bool,
     /// 延迟挂起代次：隐藏时登记新值，到点后仍一致且标签未重新显示才真正挂起；0 表示无待执行挂起。
     suspend_token: u64,
 }
@@ -329,6 +340,8 @@ impl BrowserState {
                 title: String::new(),
                 loading: true,
                 favicon: None,
+                playing_audio: false,
+                muted: false,
                 suspend_token: 0,
             },
         );
@@ -411,6 +424,22 @@ impl BrowserState {
         if let Some(meta) = self.lock().tabs.get_mut(tab_id) {
             meta.favicon = favicon;
         }
+    }
+
+    /// 更新标签音频状态并返回真正变化的字段（无变化或标签不存在返回 None）。
+    fn update_audio_state(
+        &self,
+        tab_id: &str,
+        playing: Option<bool>,
+        muted: Option<bool>,
+    ) -> Option<AudioStatePatch> {
+        let mut inner = self.lock();
+        let meta = inner.tabs.get_mut(tab_id)?;
+        let current = TabAudioState::new(meta.playing_audio, meta.muted);
+        let (next, patch) = update_audio_state(current, playing, muted);
+        meta.playing_audio = next.playing;
+        meta.muted = next.muted;
+        (!patch.is_empty()).then_some(patch)
     }
 
     fn favicon_of(&self, tab_id: &str) -> Option<String> {
@@ -959,15 +988,16 @@ fn attach_webview_hooks(
     tab_id: String,
 ) {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2_15, ICoreWebView2_4, COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON,
+        ICoreWebView2_15, ICoreWebView2_4, ICoreWebView2_8, COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON,
         COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED, COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS,
         COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
         COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
     };
     use webview2_com::{
         take_pwstr, AcceleratorKeyPressedEventHandler, BytesReceivedChangedEventHandler,
-        DownloadStartingEventHandler, FaviconChangedEventHandler, NavigationStartingEventHandler,
-        StateChangedEventHandler,
+        DownloadStartingEventHandler, FaviconChangedEventHandler,
+        IsDocumentPlayingAudioChangedEventHandler, IsMutedChangedEventHandler,
+        NavigationStartingEventHandler, StateChangedEventHandler,
     };
     use windows_core::{Interface, HSTRING, PWSTR};
 
@@ -1082,6 +1112,48 @@ fn attach_webview_hooks(
             }));
             let mut favicon_token = 0i64;
             let _ = unsafe { webview15.add_FaviconChanged(&favicon_handler, &mut favicon_token) };
+        }
+
+        // 音频状态与静音（v20）：文档播放音频/静音属性变化时读取当前值并推送给前端。
+        if let Ok(webview8) = core.cast::<ICoreWebView2_8>() {
+            let app_audio = app.clone();
+            let state_audio = state.clone();
+            let tab_audio = tab_id.clone();
+            let audio_handler = IsDocumentPlayingAudioChangedEventHandler::create(Box::new(
+                move |sender, _args| {
+                    if let Some(sender) = sender {
+                        publish_audio_state_from_core(
+                            &sender,
+                            &app_audio,
+                            &state_audio,
+                            &tab_audio,
+                        );
+                    }
+                    Ok(())
+                },
+            ));
+            let mut audio_token = 0i64;
+            let _ = unsafe {
+                webview8.add_IsDocumentPlayingAudioChanged(&audio_handler, &mut audio_token)
+            };
+
+            let app_muted = app.clone();
+            let state_muted = state.clone();
+            let tab_muted = tab_id.clone();
+            let muted_handler =
+                IsMutedChangedEventHandler::create(Box::new(move |sender, _args| {
+                    if let Some(sender) = sender {
+                        publish_audio_state_from_core(
+                            &sender,
+                            &app_muted,
+                            &state_muted,
+                            &tab_muted,
+                        );
+                    }
+                    Ok(())
+                }));
+            let mut muted_token = 0i64;
+            let _ = unsafe { webview8.add_IsMutedChanged(&muted_handler, &mut muted_token) };
         }
 
         let Ok(webview4) = core.cast::<ICoreWebView2_4>() else {
@@ -1337,6 +1409,58 @@ fn favicon_png_data_url(stream: &windows::Win32::System::Com::IStream) -> Option
     ))
 }
 
+/// 更新标签音频状态并推送真正变化的字段；与上次相同则不重复推送。
+fn publish_audio_state(
+    app: &AppHandle,
+    state: &BrowserState,
+    tab_id: &str,
+    playing: Option<bool>,
+    muted: Option<bool>,
+) {
+    let Some(patch) = state.update_audio_state(tab_id, playing, muted) else {
+        return;
+    };
+    emit_payload(
+        app,
+        TabUpdatedPayload {
+            tab_id: tab_id.to_string(),
+            url: None,
+            title: None,
+            loading: None,
+            can_go_back: None,
+            can_go_forward: None,
+            favicon: None,
+            playing_audio: patch.playing,
+            muted: patch.muted,
+        },
+    );
+}
+
+/// 读取 WebView2 当前音频属性并交给 [`publish_audio_state`] 去重推送。
+#[cfg(windows)]
+fn publish_audio_state_from_core(
+    sender: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+    app: &AppHandle,
+    state: &Arc<BrowserState>,
+    tab_id: &str,
+) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_8;
+    use windows_core::{Interface, BOOL};
+
+    let Ok(webview8) = sender.cast::<ICoreWebView2_8>() else {
+        return;
+    };
+    let mut playing = BOOL(0);
+    let mut muted = BOOL(0);
+    let playing = unsafe { webview8.IsDocumentPlayingAudio(&mut playing) }
+        .ok()
+        .map(|_| playing.as_bool());
+    let muted = unsafe { webview8.IsMuted(&mut muted) }
+        .ok()
+        .map(|_| muted.as_bool());
+    publish_audio_state(app, state, tab_id, playing, muted);
+}
+
 /// 图标变化时更新内存状态并推送前端；与上次相同则不重复推送。
 #[cfg(windows)]
 fn publish_favicon(app: &AppHandle, state: &BrowserState, tab_id: &str, data_url: Option<String>) {
@@ -1354,6 +1478,8 @@ fn publish_favicon(app: &AppHandle, state: &BrowserState, tab_id: &str, data_url
             can_go_back: None,
             can_go_forward: None,
             favicon: Some(data_url),
+            playing_audio: None,
+            muted: None,
         },
     );
 }
@@ -1390,6 +1516,64 @@ pub fn stop_loading(webview: &Webview<Wry>) {
     });
     #[cfg(not(windows))]
     let _ = webview;
+}
+
+/// 设置标签静音（WebView2 `ICoreWebView2_8::SetIsMuted`），返回实际生效的静音状态。
+pub fn set_muted(
+    app: &AppHandle,
+    state: &BrowserState,
+    tab_id: &str,
+    muted: bool,
+) -> AppResult<bool> {
+    let webview = require_webview(app, tab_id)?;
+    #[cfg(windows)]
+    {
+        use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_8;
+        use windows_core::{Interface, BOOL};
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        let scheduled = webview
+            .with_webview(move |platform| {
+                let controller = platform.controller();
+                let result = match unsafe { controller.CoreWebView2() } {
+                    Ok(core) => match core.cast::<ICoreWebView2_8>() {
+                        Ok(webview8) => match unsafe { webview8.SetIsMuted(muted) } {
+                            Ok(()) => {
+                                let mut actual = BOOL(0);
+                                let actual = unsafe { webview8.IsMuted(&mut actual) }
+                                    .ok()
+                                    .map(|_| actual.as_bool())
+                                    .unwrap_or(muted);
+                                Ok(actual)
+                            }
+                            Err(_) => Err(()),
+                        },
+                        Err(_) => Err(()),
+                    },
+                    Err(_) => Err(()),
+                };
+                let _ = tx.send(result);
+            })
+            .is_ok();
+        let received = if scheduled {
+            rx.recv_timeout(Duration::from_millis(800)).ok()
+        } else {
+            None
+        };
+        match received {
+            Some(Ok(actual)) => {
+                publish_audio_state(app, state, tab_id, None, Some(actual));
+                Ok(actual)
+            }
+            _ => Err(AppError::Validation("设置标签静音失败".into())),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = webview;
+        publish_audio_state(app, state, tab_id, None, Some(muted));
+        Ok(muted)
+    }
 }
 
 /// 设置页面缩放因子（WebView2 `ICoreWebView2Controller::SetZoomFactor`），返回限幅后的值。
@@ -1579,6 +1763,8 @@ pub async fn create_tab(
                 can_go_back: None,
                 can_go_forward: None,
                 favicon: None,
+                playing_audio: None,
+                muted: None,
             },
         );
         let _ = tauri::async_runtime::spawn_blocking(move || {
@@ -1591,6 +1777,8 @@ pub async fn create_tab(
             PageLoadEvent::Started => {
                 state_load.set_loading(&tab_load, true);
                 state_load.set_url(&tab_load, &url_now);
+                // 新导航开始：旧文档卸载后不再有音频播放；主动清空播放态，静音状态保持不变。
+                let _ = state_load.update_audio_state(&tab_load, Some(false), None);
                 emit_payload(
                     &app_load,
                     TabUpdatedPayload {
@@ -1601,6 +1789,8 @@ pub async fn create_tab(
                         can_go_back: None,
                         can_go_forward: None,
                         favicon: None,
+                        playing_audio: Some(false),
+                        muted: None,
                     },
                 );
             }
@@ -1617,6 +1807,8 @@ pub async fn create_tab(
                         can_go_back: None,
                         can_go_forward: None,
                         favicon: None,
+                        playing_audio: None,
+                        muted: None,
                     },
                 );
                 // 回调运行在主线程：把历史状态查询与使用计数放到阻塞线程池；
@@ -1643,6 +1835,8 @@ pub async fn create_tab(
                             can_go_back: Some(can_back),
                             can_go_forward: Some(can_forward),
                             favicon: None,
+                            playing_audio: None,
+                            muted: None,
                         },
                     );
                 });
@@ -1865,5 +2059,33 @@ mod tests {
         let token5 = state.begin_deferred_suspend("t1").unwrap();
         state.remove_tab("t1");
         assert!(!state.take_deferred_suspend("t1", token5));
+    }
+
+    #[test]
+    fn audio_state_updates_dedupe_and_keep_other_field() {
+        let state = BrowserState::new();
+        state.insert_tab("t1", "https://example.com/");
+        assert!(state.update_audio_state("missing", Some(true), None).is_none());
+
+        let playing = state
+            .update_audio_state("t1", Some(true), None)
+            .expect("播放状态变化应返回补丁");
+        assert_eq!(playing.playing, Some(true));
+        assert_eq!(playing.muted, None);
+        // 同值重复上报不产生补丁（命令与 WebView2 事件去重）
+        assert!(state.update_audio_state("t1", Some(true), None).is_none());
+
+        let muted = state
+            .update_audio_state("t1", None, Some(true))
+            .expect("静音状态变化应返回补丁");
+        assert_eq!(muted.playing, None);
+        assert_eq!(muted.muted, Some(true));
+
+        let both = state
+            .update_audio_state("t1", Some(false), Some(false))
+            .expect("两个字段同时变化");
+        assert_eq!(both.playing, Some(false));
+        assert_eq!(both.muted, Some(false));
+        assert!(state.update_audio_state("t1", Some(false), Some(false)).is_none());
     }
 }

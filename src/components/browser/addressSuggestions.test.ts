@@ -17,6 +17,8 @@ function tab(id: string, url: string | null, title = ""): BrowserTab {
     favicon: null,
     zoom: 1,
     blank: false,
+    playingAudio: false,
+    muted: false,
   };
 }
 

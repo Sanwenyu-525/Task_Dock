@@ -31,6 +31,7 @@ import {
   browserSessionLoad,
   browserSessionSave,
   browserSetBounds,
+  browserSetMuted,
   browserSetZoom,
   browserStop,
   type BrowserBounds,
@@ -69,6 +70,10 @@ export interface BrowserTab {
   zoom: number;
   /** 页面加载完成但无可见内容（疑似站点脚本未加载导致白屏），显示重新加载提示条。 */
   blank: boolean;
+  /** 文档是否正在播放音频（v20，由 WebView2 事件推送）。 */
+  playingAudio: boolean;
+  /** 是否静音该标签（v20，用户期望状态；有 WebView 时同步到 WebView2）。 */
+  muted: boolean;
 }
 
 export const SESSION_SAVE_DEBOUNCE_MS = 400;
@@ -84,6 +89,8 @@ export interface ClosedTabEntry {
   title: string;
   zoom: number;
   favicon: string | null;
+  /** 关闭时的静音偏好（v20），恢复新标签并首次创建 WebView 后自动应用。 */
+  muted: boolean;
 }
 
 /** 归一化缩放因子：非有限值回退 1，限幅到 [ZOOM_MIN, ZOOM_MAX] 并保留两位小数。 */
@@ -100,6 +107,10 @@ let findSeq = 0;
 const openingIds = new Set<string>();
 /** 正在等待 `browserCloseTab` 返回的标签 id：防止长按 Ctrl+W / 重复触发把同一标签重复压入关闭栈。 */
 const closingTabIds = new Set<string>();
+/** 每个标签最新的静音目标（v20）：快速连续切换时合并请求，由串行队列按最后意图落地。 */
+const muteTarget = new Map<string, boolean>();
+/** 每个标签的静音请求串行队列：避免并发 IPC 响应/事件乱序把最终状态改回旧值。 */
+const muteChains = new Map<string, Promise<void>>();
 
 /** 清除指定标签页面上的查找高亮（best-effort，失败静默忽略）。 */
 function clearFindHighlight(tabId: string | null | undefined): void {
@@ -158,6 +169,8 @@ function createBlankTab(): BrowserTab {
     favicon: null,
     zoom: 1,
     blank: false,
+    playingAudio: false,
+    muted: false,
   };
 }
 
@@ -167,6 +180,7 @@ function createRestoredTab(
   zoom = 1,
   favicon: string | null = null,
   loading = false,
+  muted = false,
 ): BrowserTab {
   return {
     id: nextTabId(),
@@ -179,13 +193,21 @@ function createRestoredTab(
     favicon,
     zoom: normalizeZoom(zoom),
     blank: false,
+    playingAudio: false,
+    muted,
   };
 }
 
 /** 可压入最近关闭栈的标签：仅非空 http/https 网页（空白起始页与 about:blank 不记）。 */
 function closedEntryOf(tab: BrowserTab): ClosedTabEntry | null {
   if (!tab.url || !/^https?:\/\//i.test(tab.url)) return null;
-  return { url: tab.url, title: tab.title, zoom: tab.zoom, favicon: tab.favicon };
+  return {
+    url: tab.url,
+    title: tab.title,
+    zoom: tab.zoom,
+    favicon: tab.favicon,
+    muted: tab.muted,
+  };
 }
 
 /** 按传入顺序把网页标签压入关闭栈并应用上限，返回新数组（不原地修改）。 */
@@ -266,6 +288,10 @@ interface BrowserStoreState {
   moveTab: (sourceId: string, targetId: string) => void;
   reloadTab: (id: string) => Promise<void>;
   setZoom: (factor: number) => Promise<void>;
+  /** 设置标签静音（v20）：无 WebView 时只记期望状态；有 WebView 时乐观更新并同步后端，失败回滚并写 notice。 */
+  setTabMuted: (tabId: string, muted: boolean) => Promise<void>;
+  /** 切换指定标签静音（v20，喇叭按钮与标签右键菜单共用）。 */
+  toggleTabMuted: (tabId: string) => Promise<void>;
   submitNavigation: (input: string) => Promise<void>;
   back: () => Promise<void>;
   forward: () => Promise<void>;
@@ -320,6 +346,48 @@ function patchTab(
   return tabs.map((tab) => (tab.id === id ? { ...tab, ...patch } : tab));
 }
 
+/** 串行执行某标签的静音请求：每个任务取队列里最新的目标值，只把最新结果写回前端。 */
+async function runMuteQueue(
+  tabId: string,
+  get: () => BrowserStoreState,
+  set: (partial: Partial<BrowserStoreState>) => void,
+): Promise<void> {
+  const prev = muteChains.get(tabId) ?? Promise.resolve();
+  const task = prev.catch(() => undefined).then(async () => {
+    const target = muteTarget.get(tabId);
+    if (target === undefined) return;
+    muteTarget.delete(tabId);
+    const tab = get().tabs.find((item) => item.id === tabId);
+    if (!tab || !tab.url || !tab.hasWebview) return;
+    try {
+      const actual = await browserSetMuted(tabId, target);
+      // 等待期间用户又切了静音：不写回旧结果，由排队的下一个任务按最新目标收尾。
+      if (muteTarget.has(tabId)) return;
+      const current = get();
+      const latest = current.tabs.find((item) => item.id === tabId);
+      if (latest && latest.muted !== actual) {
+        set({ tabs: patchTab(current.tabs, tabId, { muted: actual }) });
+      }
+    } catch (error) {
+      if (muteTarget.has(tabId)) return;
+      const current = get();
+      const latest = current.tabs.find((item) => item.id === tabId);
+      if (latest) {
+        set({
+          tabs: patchTab(current.tabs, tabId, { muted: !target }),
+          notice: browserErrorMessage(error),
+        });
+      }
+    }
+  });
+  muteChains.set(tabId, task);
+  try {
+    await task;
+  } finally {
+    if (muteChains.get(tabId) === task) muteChains.delete(tabId);
+  }
+}
+
 export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
   ...INITIAL_STATE,
 
@@ -362,6 +430,8 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     if (payload.canGoBack !== undefined) patch.canGoBack = payload.canGoBack;
     if (payload.canGoForward !== undefined) patch.canGoForward = payload.canGoForward;
     if (payload.favicon !== undefined) patch.favicon = payload.favicon;
+    if (payload.playingAudio !== undefined) patch.playingAudio = payload.playingAudio;
+    if (payload.muted !== undefined) patch.muted = payload.muted;
     // 新导航开始或 URL 变化时清除上一页的空白提示，等新页面加载完成后的探测结果
     if (payload.loading === true || (patch.url !== undefined && patch.url !== target.url)) {
       patch.blank = false;
@@ -807,6 +877,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       entry.zoom,
       entry.favicon,
       true,
+      entry.muted,
     );
     const resetFind = state.findOpen;
     if (resetFind) {
@@ -868,6 +939,22 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     } catch (error) {
       set({ notice: browserErrorMessage(error) });
     }
+  },
+
+  setTabMuted: async (tabId, muted) => {
+    const state = get();
+    const tab = state.tabs.find((item) => item.id === tabId);
+    if (!tab || !tab.url || tab.muted === muted) return;
+    set({ tabs: patchTab(state.tabs, tabId, { muted }) });
+    if (!tab.hasWebview) return;
+    muteTarget.set(tabId, muted);
+    await runMuteQueue(tabId, get, set);
+  },
+
+  toggleTabMuted: async (tabId) => {
+    const tab = get().tabs.find((item) => item.id === tabId);
+    if (!tab || !tab.url) return;
+    await get().setTabMuted(tabId, !tab.muted);
   },
 
   submitNavigation: async (input) => {
@@ -1006,6 +1093,15 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
           // 缩放失败不影响浏览
         }
       }
+      // 创建期间可能切换过静音：按当前标签记录的期望状态应用（无 WebView 时先静音的后台恢复标签在此生效）
+      const openedMuted = get().tabs.find((item) => item.id === tab.id)?.muted ?? false;
+      if (openedMuted) {
+        try {
+          await browserSetMuted(tab.id, true);
+        } catch {
+          // 静音失败不影响浏览
+        }
+      }
       // 创建期间用户可能已切走：隐藏刚创建的子 WebView，等待页面 effect 重新同步
       if (get().activeId !== tab.id) {
         await browserHideAll().catch(() => undefined);
@@ -1077,6 +1173,8 @@ export function __resetBrowserStoreForTests(): void {
   }
   openingIds.clear();
   closingTabIds.clear();
+  muteTarget.clear();
+  muteChains.clear();
   initStarted = false;
   tabSeq = 0;
   findSeq = 0;

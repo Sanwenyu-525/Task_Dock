@@ -74,6 +74,7 @@ vi.mock("../../lib/browser", () => ({
   browserOpenDevtools: vi.fn(async () => undefined),
   browserCloseDevtools: vi.fn(async () => undefined),
   browserSetZoom: vi.fn(async (_tabId: string, factor: number) => factor),
+  browserSetMuted: vi.fn(async (_tabId: string, muted: boolean) => muted),
   browserFindInPage: vi.fn(async () => ({ count: 0, active: -1 })),
   browserFindClear: vi.fn(async () => undefined),
   subscribeBrowserEvents: vi.fn(async (handlers: typeof captured.handlers) => {
@@ -1077,5 +1078,150 @@ describe("BrowserPanel", () => {
         expect.objectContaining({ url: "https://menu.example/", active: true }),
       ),
     );
+  });
+
+  it("标签音频状态：播放时显示喇叭按钮，点击切换静音；事件推送与播放结束正确显隐", async () => {
+    renderPanel();
+    await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+    await waitFor(() => expect(captured.handlers).not.toBeNull());
+    const addressInput = screen.getByLabelText("地址栏");
+    fireEvent.change(addressInput, { target: { value: "https://audio.example/a" } });
+    fireEvent.submit(addressInput.closest("form")!);
+    await waitFor(() => expect(bridge.browserOpenTab).toHaveBeenCalled());
+    const tabId = useBrowserStore.getState().activeId!;
+    act(() => {
+      captured.handlers!.onTabUpdated({ tabId, loading: false, title: "Audio A" });
+    });
+    expect(await screen.findByRole("tab", { name: /Audio A/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "静音「Audio A」" })).toBeNull();
+
+    // 后端推送正在播放音频 → 图标位变为未静音喇叭按钮
+    act(() => {
+      captured.handlers!.onTabUpdated({ tabId, playingAudio: true });
+    });
+    const muteButton = await screen.findByRole("button", { name: "静音「Audio A」" });
+    expect(muteButton.classList.contains("browser-tab-audio")).toBe(true);
+    expect(muteButton.classList.contains("is-muted")).toBe(false);
+    expect(muteButton.getAttribute("tabindex")).toBe("0");
+
+    // 点击喇叭：调用后端并切换为已静音按钮（标签保持激活）
+    vi.mocked(bridge.browserSetMuted).mockClear();
+    fireEvent.click(muteButton);
+    await waitFor(() => expect(useBrowserStore.getState().tabs[0]!.muted).toBe(true));
+    expect(bridge.browserSetMuted).toHaveBeenCalledWith(tabId, true);
+    const unmuteButton = await screen.findByRole("button", { name: "取消静音「Audio A」" });
+    expect(unmuteButton.classList.contains("is-muted")).toBe(true);
+    expect(useBrowserStore.getState().activeId).toBe(tabId);
+
+    // 取消静音后播放结束：恢复普通图标，音频按钮消失
+    vi.mocked(bridge.browserSetMuted).mockClear();
+    fireEvent.click(unmuteButton);
+    await waitFor(() => expect(useBrowserStore.getState().tabs[0]!.muted).toBe(false));
+    expect(bridge.browserSetMuted).toHaveBeenCalledWith(tabId, false);
+    act(() => {
+      captured.handlers!.onTabUpdated({ tabId, playingAudio: false });
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "静音「Audio A」" })).toBeNull(),
+    );
+
+    // 静音状态不依赖是否在播放：只收到 muted=true 也显示带斜杠喇叭
+    act(() => {
+      captured.handlers!.onTabUpdated({ tabId, muted: true });
+    });
+    expect(await screen.findByRole("button", { name: "取消静音「Audio A」" })).toBeTruthy();
+  });
+
+  it("后台标签喇叭按钮只切静音不激活标签；右键菜单切换静音/取消静音", async () => {
+    renderPanel();
+    await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+    await waitFor(() => expect(captured.handlers).not.toBeNull());
+    const addressInput = screen.getByLabelText("地址栏");
+    fireEvent.change(addressInput, { target: { value: "https://audio.example/a" } });
+    fireEvent.submit(addressInput.closest("form")!);
+    await waitFor(() => expect(bridge.browserOpenTab).toHaveBeenCalled());
+    const firstId = useBrowserStore.getState().activeId!;
+    act(() => {
+      captured.handlers!.onTabUpdated({
+        tabId: firstId,
+        loading: false,
+        title: "Audio A",
+        playingAudio: true,
+      });
+    });
+    expect(await screen.findByRole("tab", { name: /Audio A/ })).toBeTruthy();
+
+    // 新建第二个标签并打开另一页，成为当前活动标签
+    fireEvent.keyDown(window, { key: "t", ctrlKey: true });
+    const secondInput = screen.getByLabelText("地址栏");
+    fireEvent.change(secondInput, { target: { value: "https://audio.example/b" } });
+    fireEvent.submit(secondInput.closest("form")!);
+    await waitFor(() => expect(bridge.browserOpenTab).toHaveBeenCalledTimes(2));
+    const secondId = useBrowserStore.getState().activeId!;
+    expect(secondId).not.toBe(firstId);
+    act(() => {
+      captured.handlers!.onTabUpdated({ tabId: secondId, loading: false, title: "Audio B" });
+    });
+    expect(await screen.findByRole("tab", { name: /Audio B/ })).toBeTruthy();
+
+    // 点击后台标签喇叭：只静音该标签，不切换活动标签
+    vi.mocked(bridge.browserSetMuted).mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "静音「Audio A」" }));
+    await waitFor(() => {
+      const tab = useBrowserStore.getState().tabs.find((item) => item.id === firstId)!;
+      expect(tab.muted).toBe(true);
+    });
+    expect(bridge.browserSetMuted).toHaveBeenCalledWith(firstId, true);
+    expect(useBrowserStore.getState().activeId).toBe(secondId);
+    expect(screen.getByRole("button", { name: "取消静音「Audio A」" })).toBeTruthy();
+
+    // 右键后台标签菜单：已静音显示「取消静音」，点击恢复且不切标签
+    fireEvent.contextMenu(screen.getByRole("tab", { name: /Audio A/ }));
+    const unmuteItem = screen.getByRole("menuitem", { name: "取消静音" }) as HTMLButtonElement;
+    expect(unmuteItem.disabled).toBe(false);
+    fireEvent.click(unmuteItem);
+    await waitFor(() => {
+      const tab = useBrowserStore.getState().tabs.find((item) => item.id === firstId)!;
+      expect(tab.muted).toBe(false);
+    });
+    expect(useBrowserStore.getState().activeId).toBe(secondId);
+    expect(screen.queryByRole("menu", { name: "标签页操作" })).toBeNull();
+  });
+
+  it("标签右键菜单：空白起始页静音项禁用；网页标签显示静音项并可点击切换", async () => {
+    renderPanel();
+    await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+    await waitFor(() => expect(captured.handlers).not.toBeNull());
+    fireEvent.contextMenu(screen.getByRole("tab"));
+    const blankItem = screen.getByRole("menuitem", { name: "静音标签页" }) as HTMLButtonElement;
+    expect(blankItem.disabled).toBe(true);
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "标签页操作" })).toBeNull());
+
+    const addressInput = screen.getByLabelText("地址栏");
+    fireEvent.change(addressInput, { target: { value: "https://menu-audio.example/" } });
+    fireEvent.submit(addressInput.closest("form")!);
+    await waitFor(() => expect(bridge.browserOpenTab).toHaveBeenCalled());
+    const tabId = useBrowserStore.getState().activeId!;
+    act(() => {
+      captured.handlers!.onTabUpdated({ tabId, loading: false, title: "Menu Audio" });
+    });
+    expect(await screen.findByRole("tab", { name: /Menu Audio/ })).toBeTruthy();
+
+    fireEvent.contextMenu(screen.getByRole("tab"));
+    const muteItem = screen.getByRole("menuitem", { name: "静音标签页" }) as HTMLButtonElement;
+    expect(muteItem.disabled).toBe(false);
+    vi.mocked(bridge.browserSetMuted).mockClear();
+    fireEvent.click(muteItem);
+    await waitFor(() => expect(useBrowserStore.getState().tabs[0]!.muted).toBe(true));
+    expect(bridge.browserSetMuted).toHaveBeenCalledWith(tabId, true);
+    expect(screen.queryByRole("menu", { name: "标签页操作" })).toBeNull();
+
+    fireEvent.contextMenu(screen.getByRole("tab"));
+    const unmuteItem = screen.getByRole("menuitem", { name: "取消静音" }) as HTMLButtonElement;
+    expect(unmuteItem.disabled).toBe(false);
+    fireEvent.click(unmuteItem);
+    await waitFor(() => expect(useBrowserStore.getState().tabs[0]!.muted).toBe(false));
+    expect(bridge.browserSetMuted).toHaveBeenLastCalledWith(tabId, false);
   });
 });

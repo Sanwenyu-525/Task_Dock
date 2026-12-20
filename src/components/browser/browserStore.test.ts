@@ -30,6 +30,7 @@ vi.mock("../../lib/browser", () => ({
   browserSessionLoad: vi.fn(),
   browserSessionSave: vi.fn(),
   browserSetZoom: vi.fn(),
+  browserSetMuted: vi.fn(),
 }));
 
 import * as bridge from "../../lib/browser";
@@ -79,6 +80,7 @@ beforeEach(() => {
   vi.mocked(bridge.browserNavigate).mockResolvedValue(undefined);
   vi.mocked(bridge.browserSetBounds).mockResolvedValue(undefined);
   vi.mocked(bridge.browserSetZoom).mockImplementation(async (_tabId, factor) => factor);
+  vi.mocked(bridge.browserSetMuted).mockImplementation(async (_tabId, muted) => muted);
   vi.mocked(bridge.browserResolveInput).mockImplementation(async (input) => {
     const trimmed = input.trim();
     if (!/^https?:\/\//i.test(trimmed)) throw new Error("仅支持 http/https 网址");
@@ -682,7 +684,7 @@ describe("重新打开已关闭标签（v19）", () => {
     expect(state.tabs).toHaveLength(1);
     expect(state.tabs[0]!.url).toBeNull();
     expect(state.closedTabs).toEqual([
-      { url: "https://a.example/", title: "Page A", zoom: 1.2, favicon },
+      { url: "https://a.example/", title: "Page A", zoom: 1.2, favicon, muted: false },
     ]);
 
     const reopened = useBrowserStore.getState().reopenClosedTab();
@@ -1041,5 +1043,132 @@ describe("页面内查找（v17）", () => {
     useBrowserStore.getState().applyTabUpdated({ tabId: "other-tab", loading: false });
     await Promise.resolve();
     expect(bridge.browserFindInPage).not.toHaveBeenCalled();
+  });
+});
+
+describe("标签音频状态与静音（v20）", () => {
+  it("applyTabUpdated 增量更新 playingAudio/muted，不影响其他字段并忽略未知标签", async () => {
+    await useBrowserStore.getState().init();
+    await useBrowserStore.getState().submitNavigation("https://audio.example/");
+    const tabId = useBrowserStore.getState().activeId!;
+    useBrowserStore.getState().applyTabUpdated({
+      tabId,
+      title: "Audio Page",
+      favicon: "data:image/png;base64,AAAA",
+    });
+    useBrowserStore.getState().applyTabUpdated({ tabId, playingAudio: true, muted: true });
+    let tab = useBrowserStore.getState().tabs[0]!;
+    expect(tab.playingAudio).toBe(true);
+    expect(tab.muted).toBe(true);
+    expect(tab.title).toBe("Audio Page");
+    expect(tab.favicon).toBe("data:image/png;base64,AAAA");
+
+    // 仅更新静音或仅更新播放态时保留另一字段
+    useBrowserStore.getState().applyTabUpdated({ tabId, playingAudio: false });
+    tab = useBrowserStore.getState().tabs[0]!;
+    expect(tab.playingAudio).toBe(false);
+    expect(tab.muted).toBe(true);
+    useBrowserStore.getState().applyTabUpdated({ tabId, muted: false });
+    tab = useBrowserStore.getState().tabs[0]!;
+    expect(tab.playingAudio).toBe(false);
+    expect(tab.muted).toBe(false);
+
+    useBrowserStore.getState().applyTabUpdated({ tabId: "missing", playingAudio: true, muted: true });
+    expect(useBrowserStore.getState().tabs[0]!.muted).toBe(false);
+  });
+
+  it("无 WebView 标签先静音只记期望状态，创建 WebView 时应用；空白标签忽略", async () => {
+    await useBrowserStore.getState().init();
+    const blank = useBrowserStore.getState().activeId!;
+    await useBrowserStore.getState().toggleTabMuted(blank);
+    expect(useBrowserStore.getState().tabs[0]!.muted).toBe(false);
+    expect(bridge.browserSetMuted).not.toHaveBeenCalled();
+
+    await useBrowserStore.getState().submitNavigation("https://audio.example/");
+    const tabId = useBrowserStore.getState().activeId!;
+    await useBrowserStore.getState().toggleTabMuted(tabId);
+    expect(useBrowserStore.getState().tabs[0]!.muted).toBe(true);
+    expect(bridge.browserSetMuted).not.toHaveBeenCalled();
+
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    expect(bridge.browserSetMuted).toHaveBeenCalledWith(tabId, true);
+    expect(useBrowserStore.getState().tabs[0]!.hasWebview).toBe(true);
+    expect(useBrowserStore.getState().tabs[0]!.muted).toBe(true);
+  });
+
+  it("有 WebView 标签切换静音：乐观更新、后端校准，失败回滚并写 notice", async () => {
+    await useBrowserStore.getState().init();
+    await useBrowserStore.getState().submitNavigation("https://audio.example/");
+    const tabId = useBrowserStore.getState().activeId!;
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+
+    vi.mocked(bridge.browserSetMuted).mockClear();
+    vi.mocked(bridge.browserSetMuted).mockResolvedValueOnce(true);
+    await useBrowserStore.getState().setTabMuted(tabId, true);
+    expect(bridge.browserSetMuted).toHaveBeenCalledWith(tabId, true);
+    expect(useBrowserStore.getState().tabs[0]!.muted).toBe(true);
+    expect(useBrowserStore.getState().notice).toBeNull();
+
+    // 同值重复设置 no-op
+    vi.mocked(bridge.browserSetMuted).mockClear();
+    await useBrowserStore.getState().setTabMuted(tabId, true);
+    expect(bridge.browserSetMuted).not.toHaveBeenCalled();
+
+    // 后端返回的实际状态与期望不同：以返回值为准
+    vi.mocked(bridge.browserSetMuted).mockResolvedValueOnce(true);
+    await useBrowserStore.getState().setTabMuted(tabId, false);
+    expect(useBrowserStore.getState().tabs[0]!.muted).toBe(true);
+
+    // 失败：回滚乐观状态并写入 notice
+    vi.mocked(bridge.browserSetMuted).mockRejectedValueOnce(new Error("设置标签静音失败"));
+    await useBrowserStore.getState().setTabMuted(tabId, false);
+    expect(useBrowserStore.getState().tabs[0]!.muted).toBe(true);
+    expect(useBrowserStore.getState().notice).toBe("设置标签静音失败");
+  });
+
+  it("关闭栈保留静音偏好，Ctrl+Shift+T 恢复并在重建 WebView 时应用", async () => {
+    await useBrowserStore.getState().init();
+    await useBrowserStore.getState().submitNavigation("https://muted.example/");
+    const tabId = useBrowserStore.getState().activeId!;
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    vi.mocked(bridge.browserSetMuted).mockClear();
+    await useBrowserStore.getState().setTabMuted(tabId, true);
+    expect(useBrowserStore.getState().tabs[0]!.muted).toBe(true);
+
+    await useBrowserStore.getState().closeTab(tabId);
+    expect(useBrowserStore.getState().closedTabs[0]!.muted).toBe(true);
+    const reopened = useBrowserStore.getState().reopenClosedTab();
+    expect(reopened).toBeTruthy();
+    const restored = useBrowserStore.getState().tabs[0]!;
+    expect(restored).toMatchObject({ id: reopened, muted: true, hasWebview: false });
+
+    vi.mocked(bridge.browserSetMuted).mockClear();
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    expect(bridge.browserSetMuted).toHaveBeenCalledWith(reopened, true);
+  });
+
+  it("快速连续切换静音：请求串行化并按最后意图落地，不被旧响应覆盖", async () => {
+    await useBrowserStore.getState().init();
+    await useBrowserStore.getState().submitNavigation("https://audio.example/");
+    const tabId = useBrowserStore.getState().activeId!;
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+
+    let resolveFirst!: (value: boolean) => void;
+    vi.mocked(bridge.browserSetMuted).mockClear();
+    vi.mocked(bridge.browserSetMuted)
+      .mockImplementationOnce(() => new Promise<boolean>((resolve) => (resolveFirst = resolve)))
+      .mockImplementation(async (_id, muted) => muted);
+
+    const first = useBrowserStore.getState().setTabMuted(tabId, true);
+    await vi.waitFor(() => expect(bridge.browserSetMuted).toHaveBeenCalledWith(tabId, true));
+    expect(useBrowserStore.getState().tabs[0]!.muted).toBe(true);
+    const second = useBrowserStore.getState().setTabMuted(tabId, false);
+    expect(useBrowserStore.getState().tabs[0]!.muted).toBe(false);
+
+    resolveFirst(true);
+    await first;
+    await second;
+    expect(useBrowserStore.getState().tabs[0]!.muted).toBe(false);
+    expect(bridge.browserSetMuted).toHaveBeenLastCalledWith(tabId, false);
   });
 });
