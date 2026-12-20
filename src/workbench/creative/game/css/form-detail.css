@@ -1,0 +1,102 @@
+/*! 表单、详情头、字段与子项（原 game-content.css 104–205 行，按域拆分） */
+.gc-form,
+.gc-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+}
+
+.gc-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2-5);
+}
+
+.gc-form label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--font-size-secondary);
+  color: var(--color-text-secondary);
+}
+
+.gc-form-full {
+  width: 100%;
+}
+
+.gc-form input,
+.gc-form textarea {
+  padding: var(--space-1-5) var(--space-2-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  resize: vertical;
+}
+
+.gc-form-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.gc-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.gc-detail-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.gc-detail-title h3 {
+  margin: 0;
+}
+
+.gc-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.gc-section h4 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.gc-field strong {
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.gc-field p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  color: var(--color-text-primary);
+}
+
+.gc-children,
+.gc-relations {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.gc-relations li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}

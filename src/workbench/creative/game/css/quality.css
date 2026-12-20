@@ -1,0 +1,209 @@
+/*! W5a 对象测试用例与只追加运行（原 game-content.css 897–1105 行，按域拆分） */
+/* W5a：对象测试用例与只追加运行 */
+.gc-quality-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+
+.gc-quality-form,
+.gc-quality-run-form {
+  margin: var(--space-2) 0;
+  padding: var(--space-2-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-subtle);
+}
+
+.gc-quality-form h5,
+.gc-quality-run-form h5 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-secondary);
+  overflow-wrap: anywhere;
+}
+
+.gc-quality-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.gc-quality-form-grid label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.gc-quality-form-grid input,
+.gc-quality-form-grid textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 5px var(--space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+
+.gc-quality-form-grid input:focus-visible,
+.gc-quality-form-grid textarea:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 1px;
+}
+
+.gc-quality-form-grid .gc-select {
+  width: 100%;
+}
+
+.gc-quality-check {
+  flex-direction: row !important;
+  align-items: center;
+  gap: var(--space-1-5) !important;
+  padding-top: var(--space-3-5);
+  color: var(--color-text-primary) !important;
+  font-size: var(--font-size-caption) !important;
+}
+
+.gc-quality-check input {
+  width: auto;
+  margin: 0;
+  padding: 0;
+}
+
+.gc-quality-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2-5);
+}
+
+.gc-quality-notice {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: var(--space-1-5) 0;
+  color: var(--color-success);
+  font-size: var(--font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.gc-quality-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin: 5px 0;
+  color: var(--color-error);
+  font-size: var(--font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.gc-quality-warn {
+  color: var(--color-error);
+}
+
+.gc-quality-cases,
+.gc-quality-run-history {
+  list-style: none;
+  margin: var(--space-1-5) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.gc-quality-cases > li {
+  min-width: 0;
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface);
+}
+
+.gc-quality-case-head,
+.gc-quality-run-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.gc-quality-case-head strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gc-quality-chip {
+  padding: 1px var(--space-1-5);
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+  overflow-wrap: anywhere;
+}
+
+.gc-quality-chip-required {
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-default);
+}
+
+.gc-quality-chip-optional {
+  color: var(--color-text-muted);
+}
+
+.gc-quality-result {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px var(--space-1-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-xs);
+  font-size: var(--font-size-micro);
+}
+
+.gc-quality-result-available {
+  color: var(--color-success);
+  border-color: var(--color-success-border);
+}
+
+.gc-quality-result-missing {
+  color: var(--color-error);
+  border-color: var(--color-error-border);
+}
+
+.gc-quality-result-unknown {
+  color: var(--color-text-muted);
+}
+
+.gc-quality-meta,
+.gc-quality-copy {
+  margin: var(--space-1) 0;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-caption);
+}
+
+.gc-quality-copy b {
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
+
+.gc-quality-case-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  margin-top: var(--space-1-5);
+}
+
+.gc-quality-run-history > li {
+  padding: 7px 9px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-subtle);
+}

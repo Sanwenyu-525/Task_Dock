@@ -1,0 +1,262 @@
+/*! W4b 试玩会话与观察（原 game-content.css 635–896 行，按域拆分） */
+/* W4b：试玩会话与观察 */
+.gc-playtest-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+
+.gc-playtest-form {
+  margin: var(--space-2) 0;
+  padding: var(--space-2-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-subtle);
+}
+
+.gc-playtest-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.gc-playtest-form label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.gc-playtest-form input,
+.gc-playtest-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 5px var(--space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+
+.gc-playtest-form input:focus-visible,
+.gc-playtest-form textarea:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 1px;
+}
+
+.gc-playtest-form .gc-select {
+  width: 100%;
+}
+
+.gc-playtest-objects {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px var(--space-2);
+  max-height: 120px;
+  overflow: auto;
+  padding: var(--space-1) var(--space-1-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface);
+}
+
+.gc-playtest-check {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 5px !important;
+  padding: 2px 0;
+  color: var(--color-text-primary) !important;
+  font-size: var(--font-size-caption) !important;
+}
+
+.gc-playtest-check input {
+  width: auto;
+  margin: 0;
+  padding: 0;
+}
+
+.gc-playtest-check span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gc-playtest-check small {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-micro);
+}
+
+.gc-playtest-version-bindings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--color-border-default);
+}
+
+.gc-playtest-version-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--font-size-caption);
+}
+
+.gc-playtest-version-row > span {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gc-playtest-version-row .gc-select {
+  flex: 0 1 220px;
+  min-width: 160px;
+}
+
+.gc-playtest-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2-5);
+}
+
+.gc-playtest-sessions,
+.gc-playtest-observations {
+  list-style: none;
+  margin: var(--space-1-5) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.gc-playtest-sessions > li {
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface);
+}
+
+.gc-playtest-session-head,
+.gc-playtest-observation-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.gc-playtest-session-head strong {
+  overflow-wrap: anywhere;
+}
+
+.gc-playtest-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  margin-top: var(--space-1);
+}
+
+.gc-playtest-counts span {
+  padding: 1px var(--space-1-5);
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+}
+
+.gc-playtest-observation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1-5);
+}
+
+.gc-playtest-observations > li {
+  padding: 7px 9px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-subtle);
+}
+
+.gc-playtest-observation-head strong {
+  font-size: var(--font-size-caption);
+}
+
+.gc-playtest-observations p {
+  margin: var(--space-1) 0;
+  overflow-wrap: anywhere;
+}
+
+.gc-playtest-observation-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1-5);
+  margin-top: var(--space-1);
+}
+
+.gc-playtest-observation-grid span {
+  min-width: 0;
+  padding: var(--space-1) var(--space-1-5);
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-surface);
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-caption);
+}
+
+.gc-playtest-observation-grid small {
+  display: block;
+  margin-bottom: 1px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-10);
+}
+
+.gc-playtest-observation-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin-top: var(--space-1-5);
+  padding-top: var(--space-1-5);
+  border-top: 1px dashed var(--color-border-default);
+}
+
+.gc-playtest-observation-controls input {
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 5px var(--space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+
+.gc-playtest-warn {
+  color: var(--color-error);
+}
+
+@media (max-width: 760px) {
+  .gc-playtest-form-grid,
+  .gc-playtest-observation-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .gc-playtest-objects {
+    grid-template-columns: 1fr;
+  }
+
+  .gc-playtest-version-row .gc-select {
+    flex-basis: 100%;
+  }
+}

@@ -1,0 +1,154 @@
+/*! W2 专属设计表单、三态与机制参数表（原 game-content.css 350–503 行，按域拆分） */
+/* W2：专属设计表单、三态与机制参数表 */
+.gc-form-title h3 {
+  margin: 0;
+  font-size: var(--font-size-card-title);
+}
+
+.gc-form-title p {
+  margin: 2px 0 var(--space-2-5);
+  line-height: 1.5;
+}
+
+.gc-status-editor {
+  margin: var(--space-3) 0;
+  padding: var(--space-2-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface-secondary);
+}
+
+.gc-status-editor h4,
+.gc-parameter-head h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-secondary);
+}
+
+.gc-status-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2-5);
+}
+
+.gc-status-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  margin: var(--space-2) 0;
+}
+
+.gc-status-chip {
+  font-size: var(--font-size-caption);
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.gc-status-chip--verification {
+  border-style: dashed;
+}
+
+.gc-parameter-editor {
+  margin-top: var(--space-1);
+  padding-top: var(--space-2-5);
+  border-top: 1px solid var(--color-border-default);
+}
+
+.gc-parameter-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.gc-parameter-list {
+  display: grid;
+  gap: var(--space-2-5);
+}
+
+.gc-parameter-row {
+  padding: var(--space-2-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface-secondary);
+}
+
+.gc-parameter-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  align-items: end;
+}
+
+.gc-parameter-grid label {
+  min-width: 0;
+}
+
+.gc-parameter-grid label > span,
+.gc-parameter-notes label > span {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.gc-parameter-grid input {
+  width: 100%;
+  min-width: 0;
+}
+
+.gc-parameter-remove {
+  align-self: end;
+  justify-self: start;
+}
+
+.gc-parameter-notes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.gc-parameter-notes textarea {
+  width: 100%;
+}
+
+.gc-parameter-view {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gc-parameter-view li {
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+}
+
+.gc-parameter-view-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.gc-parameter-view-meta {
+  margin-top: 2px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.gc-parameter-view p {
+  margin: var(--space-1) 0 0;
+}
