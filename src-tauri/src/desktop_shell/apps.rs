@@ -17,13 +17,20 @@ use super::pinyin_keys::{pinyin_full, pinyin_initials};
 use super::running::{self, RunningSnapshot};
 use super::taskbar_pins::{self, pin_target_id, TaskbarPin};
 
-/// Dock 上最多显示的固定应用数。
-pub const DOCK_LIMIT: usize = 8;
 /// 回退到应用库收藏时，「已固定」网格上限（多余的在菜单内滚动）。
 /// 读取 Windows 任务栏固定项时不截断，保持与 Windows 固定列表数量一致。
 pub const PINNED_LIMIT: usize = 12;
 /// 「最近使用」条数。
 pub const RECENT_LIMIT: usize = 4;
+
+/// Dock 悬停预览 / 右键跳转列表使用的运行中窗口摘要（仅运行时数据，不落库）。
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct ShellWindowInfo {
+    pub hwnd: isize,
+    pub title: String,
+    pub is_foreground: bool,
+    pub is_minimized: bool,
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct ShellApp {
@@ -41,11 +48,16 @@ pub struct ShellApp {
     pub running: bool,
     /// 当前前台窗口属于该 exe（Dock 当前应用高亮）。
     pub is_foreground: bool,
+    /// 是否来自任务栏固定项（Dock 拖拽重排只作用于固定项；未固定的运行中应用始终排在末尾）。
+    pub is_pinned: bool,
+    /// 当前运行窗口摘要（仅 Dock 条目填充，供悬停预览与右键跳转列表使用）。
+    #[serde(default)]
+    pub windows: Vec<ShellWindowInfo>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct DesktopShellApps {
-    /// Dock 固定应用（Windows 任务栏固定项前 8 个；回退时为应用库收藏前 8）。
+    /// Dock 应用：全部 Windows 任务栏固定项（不再截断前 8 个），外加未固定的运行中应用。
     pub dock: Vec<ShellApp>,
     /// 菜单「已固定」（读取 Windows 任务栏固定项时与 Windows 数量一致；回退时为收藏前 12）。
     pub pinned: Vec<ShellApp>,
@@ -89,6 +101,8 @@ fn to_shell_app(row: &NavTargetRow, snapshot: &RunningSnapshot) -> ShellApp {
         use_count: row.use_count,
         running: running::is_app_running(snapshot, &row.exe_path),
         is_foreground: running::is_app_foreground(snapshot, &row.exe_path),
+        is_pinned: false,
+        windows: Vec::new(),
     }
 }
 
@@ -199,7 +213,23 @@ fn pin_to_shell_app(pin: &TaskbarPin, snapshot: &RunningSnapshot) -> ShellApp {
         running: !pin.exe_path.is_empty() && running::is_app_running(snapshot, &pin.exe_path),
         is_foreground: !pin.exe_path.is_empty()
             && running::is_app_foreground(snapshot, &pin.exe_path),
+        is_pinned: true,
+        windows: Vec::new(),
     }
+}
+
+/// 按持久化的开始菜单固定项顺序重排；未出现在 order 中的项保持原相对顺序排在末尾。
+/// 与 Dock 顺序相互独立（只作用于 `DesktopShellApps.pinned`）。
+pub fn apply_pinned_order(pinned: &mut Vec<ShellApp>, order: &[String]) {
+    let mut remaining = std::mem::take(pinned);
+    let mut ordered: Vec<ShellApp> = Vec::with_capacity(remaining.len());
+    for id in order {
+        if let Some(index) = remaining.iter().position(|app| app.target_id == *id) {
+            ordered.push(remaining.remove(index));
+        }
+    }
+    ordered.extend(remaining);
+    *pinned = ordered;
 }
 
 fn by_usage(a: &NavTargetRow, b: &NavTargetRow) -> Ordering {
@@ -269,6 +299,7 @@ pub fn shell_apps_from_targets_with_running_and_pins(
             if let Some(row) = find_target_for_pin(pin, &apps) {
                 if seen_targets.insert(row.id.clone()) {
                     let mut app = to_shell_app(row, snapshot);
+                    app.is_pinned = true;
                     // 快捷方式解析出的真实 exe 可能比应用库登记的启动器/旧路径更准确
                     // （例如钉钉：库内是 launcher，固定快捷方式指向 main\current_new\DingTalk.exe）。
                     if !pin.exe_path.is_empty() {
@@ -293,10 +324,15 @@ pub fn shell_apps_from_targets_with_running_and_pins(
         pinned_rows
             .iter()
             .take(PINNED_LIMIT)
-            .map(|r| to_shell_app(r, snapshot))
+            .map(|r| {
+                let mut app = to_shell_app(r, snapshot);
+                app.is_pinned = true;
+                app
+            })
             .collect()
     };
-    let dock: Vec<ShellApp> = pinned.iter().take(DOCK_LIMIT).cloned().collect();
+    // Dock 固定项不再截断前 8 个：全部固定项都渲染，超出宽度时由前端横向滚动展示。
+    let dock: Vec<ShellApp> = pinned.clone();
 
     let mut all: Vec<ShellApp> = apps.iter().map(|r| to_shell_app(r, snapshot)).collect();
     all.extend(sample_pins);
@@ -439,7 +475,11 @@ mod tests {
             Some(&pins),
         );
         assert_eq!(apps.pinned.len(), 13);
-        assert_eq!(apps.dock.len(), DOCK_LIMIT);
+        // Dock 展示全部固定项（不再按旧上限 8 截断）。
+        assert_eq!(apps.dock.len(), 13);
+        assert_eq!(apps.dock[0].target_id, "wechat");
+        assert_eq!(apps.dock[12].target_id, "winpin:Extra9.lnk");
+        assert!(apps.dock.iter().all(|app| app.is_pinned));
         // exe 路径大小写不同也能匹配应用库目标；目标名回退到应用库显示名与 target_id。
         assert_eq!(apps.pinned[0].target_id, "wechat");
         assert_eq!(apps.pinned[0].display_name, "微信");
@@ -505,5 +545,35 @@ mod tests {
         assert_eq!(keys[0], "chrome");
         assert_eq!(keys.iter().filter(|k| k.as_str() == "chrome").count(), 1);
         assert!(keys.iter().any(|k| k == "浏览器"));
+    }
+
+    #[test]
+    fn apply_pinned_order_keeps_missing_items_and_ignores_unknown_ids() {
+        let app = |id: &str| ShellApp {
+            target_id: id.into(),
+            display_name: id.into(),
+            exe_path: format!("C:\\Apps\\{id}.exe"),
+            category: "Windows 固定".into(),
+            favorite: true,
+            search_keys: Vec::new(),
+            last_used_at: None,
+            use_count: 0,
+            running: false,
+            is_foreground: false,
+            is_pinned: true,
+            windows: Vec::new(),
+        };
+        let mut pinned = vec![app("a"), app("b"), app("c")];
+        apply_pinned_order(
+            &mut pinned,
+            &["c".into(), "ghost".into(), "a".into(), "c".into()],
+        );
+        let ids: Vec<&str> = pinned.iter().map(|item| item.target_id.as_str()).collect();
+        assert_eq!(ids, vec!["c", "a", "b"]);
+        apply_pinned_order(&mut pinned, &[]);
+        assert_eq!(
+            pinned.iter().map(|item| item.target_id.as_str()).collect::<Vec<_>>(),
+            vec!["c", "a", "b"]
+        );
     }
 }

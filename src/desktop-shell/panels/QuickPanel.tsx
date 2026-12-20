@@ -15,10 +15,12 @@ import { useShellMetrics } from "../useShellMetrics";
 import { batteryPercentLabel, formatRemainingMinutes } from "../shellDataModel";
 import { BluetoothSubView } from "./QuickSubViews";
 import WifiSubView from "./WifiSubView";
+import AudioSubView from "./AudioSubView";
+import PowerSubView from "./PowerSubView";
 import MediaCard from "./MediaCard";
 import VolumeMixer from "./VolumeMixer";
 
-type QuickSubKind = "wifi" | "bt";
+type QuickSubKind = "wifi" | "bt" | "audio" | "power";
 
 interface TileProps {
   icon: ShellIconName;
@@ -172,6 +174,13 @@ export default function QuickPanel() {
       : "已关闭"
     : "不可用 · 打开设置";
   const battery = metrics?.battery ?? null;
+  const powerSubtitle = !battery
+    ? "未检测到电池 · 打开电源方案"
+    : battery.charging
+      ? "充电中 · 打开电源方案"
+      : battery.on_ac
+        ? "接通电源 · 打开电源方案"
+        : "电池供电 · 打开电源方案";
   const volumeAvailable = metrics?.volume != null;
   const brightnessAvailable = metrics?.brightness != null;
   const shownVolume = volumeAvailable || volumeTouched ? volume : null;
@@ -191,7 +200,17 @@ export default function QuickPanel() {
       className={`ds-panel ds-quick-panel${sub ? " sub-open" : ""}`}
       style={lockedHeight != null ? { height: `${lockedHeight}px` } : undefined}
       role="dialog"
-      aria-label={sub === "wifi" ? "Wi‑Fi 网络" : sub === "bt" ? "蓝牙设备" : "快速设置"}
+      aria-label={
+        sub === "wifi"
+          ? "Wi‑Fi 网络"
+          : sub === "bt"
+            ? "蓝牙设备"
+            : sub === "audio"
+              ? "声音输出"
+              : sub === "power"
+                ? "电源与电池"
+                : "快速设置"
+      }
     >
       {sub === "wifi" ? (
         <WifiSubView
@@ -221,6 +240,19 @@ export default function QuickPanel() {
           onSettings={() => runAction("open_bluetooth_settings")}
           onRefresh={() => void refresh()}
           errorText={errorText}
+        />
+      ) : sub === "audio" ? (
+        <AudioSubView
+          onBack={closeSub}
+          onSettings={() => runAction("open_sound_settings")}
+          errorText={errorText}
+        />
+      ) : sub === "power" ? (
+        <PowerSubView
+          onBack={closeSub}
+          onSettings={() => runAction("open_battery_settings")}
+          errorText={errorText}
+          battery={battery}
         />
       ) : (
         <>
@@ -257,11 +289,11 @@ export default function QuickPanel() {
               }
             />
             <QuickTile
-              icon="leaf"
-              title="节电模式"
-              subtitle="打开设置"
+              icon="battery"
+              title="电源与电池"
+              subtitle={powerSubtitle}
               on={false}
-              onClick={() => runAction("open_battery_settings")}
+              onClick={() => openSub("power")}
             />
           </div>
 
@@ -286,33 +318,53 @@ export default function QuickPanel() {
             <div className="ds-qs-hint">当前显示器不支持系统亮度控制</div>
           ) : null}
 
-          <label className={`ds-qs-slider${shownVolume == null ? " is-disabled" : ""}`}>
-            <ShellIcon name="volume" />
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={shownVolume ?? 0}
-              disabled={!volumeAvailable && !volumeTouched}
-              style={{ "--fill": `${shownVolume ?? 0}%` } as CSSProperties}
-              aria-label="音量"
-              onChange={(event) => setVolume(Number(event.target.value))}
-              onPointerUp={commitVolume}
-              onKeyUp={commitVolume}
-              onBlur={commitVolume}
-            />
-            <span>{shownVolume != null ? `${shownVolume}%` : "--"}</span>
-          </label>
+          <div className="ds-qs-sliderrow">
+            <label className={`ds-qs-slider${shownVolume == null ? " is-disabled" : ""}`}>
+              <ShellIcon name="volume" />
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={shownVolume ?? 0}
+                disabled={!volumeAvailable && !volumeTouched}
+                style={{ "--fill": `${shownVolume ?? 0}%` } as CSSProperties}
+                aria-label="音量"
+                onChange={(event) => setVolume(Number(event.target.value))}
+                onPointerUp={commitVolume}
+                onKeyUp={commitVolume}
+                onBlur={commitVolume}
+              />
+              <span>{shownVolume != null ? `${shownVolume}%` : "--"}</span>
+            </label>
+            <button
+              type="button"
+              className="ds-qs-slider-more"
+              aria-label="选择声音输出设备"
+              title="声音输出设备"
+              onClick={() => openSub("audio")}
+            >
+              <ShellIcon name="chevRight" size={15} />
+            </button>
+          </div>
 
           <VolumeMixer />
 
           <div className="ds-qs-footer">
-            <span className="ds-qs-batt">
+            <button
+              type="button"
+              className="ds-qs-batt ds-qs-batt-btn"
+              aria-label="打开电源与电池"
+              title="电源与电池"
+              onClick={() => openSub("power")}
+            >
               <ShellIcon name="battery" size={18} />
-              {battery
-                ? `${batteryPercentLabel(battery.percent)}${battery.charging ? " · 充电中" : ""}${battery.minutes_remaining ? ` · ${formatRemainingMinutes(battery.minutes_remaining)}` : ""}`
-                : "未检测到系统电池"}
-            </span>
+              <span className="ds-qs-batt-txt">
+                {battery
+                  ? `${batteryPercentLabel(battery.percent)}${battery.charging ? " · 充电中" : ""}${battery.minutes_remaining ? ` · ${formatRemainingMinutes(battery.minutes_remaining)}` : ""}`
+                  : "未检测到系统电池"}
+              </span>
+              <ShellIcon name="chevRight" size={14} />
+            </button>
             <span className="ds-qs-actions">
               <button type="button" className="ds-island-btn" title="刷新系统状态" aria-label="刷新系统状态" onClick={() => void refresh()}>
                 <ShellIcon name="restart" size={15} />

@@ -4,21 +4,27 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  desktopShellAppAction,
   desktopShellCloseMenu,
   desktopShellMetrics,
   desktopShellSetMenuHeight,
+  desktopShellSetStartPinnedOrder,
   desktopShellSystemAction,
   onDesktopShellMenuVisibility,
+  type DesktopShellApp,
+  type DesktopShellAppAction,
   type DesktopShellSystemAction,
 } from "../lib/bridge";
 import { useLocale } from "../hooks/useLocale";
 import AllAppsView from "./AllAppsView";
 import ShellAppIcon from "./ShellAppIcon";
 import ShellIcon from "./shellIcons";
+import StartMenuContextMenu from "./StartMenuContextMenu";
 import StartMenuFooter from "./StartMenuFooter";
 import StartMenuHistory from "./StartMenuHistory";
 import StartMenuSearchResults from "./StartMenuSearchResults";
 import {
+  applyPinnedOrder,
   filterApps,
   formatRecentTime,
   mergeInstalledApps,
@@ -28,6 +34,7 @@ import {
   pickMenuPinned,
   sortAppsAlphabetically,
 } from "./shellModel";
+import { useStartMenuPinDrag } from "./useStartMenuPinDrag";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { useInstalledApps } from "./useInstalledApps";
 import { useStartMenuLaunchers } from "./useStartMenuLaunchers";
@@ -60,8 +67,16 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
   const [busyId, setBusyId] = useState<string | null>(null);
   const [userName, setUserName] = useState("本地账户");
   const [powerOpen, setPowerOpen] = useState(false);
+  const [pinnedOrder, setPinnedOrder] = useState<string[] | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    app: DesktopShellApp;
+    x: number;
+    y: number;
+    anchorTop: number;
+  } | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const pinnedGridRef = useRef<HTMLDivElement | null>(null);
   const { history: searchHistory, record: recordSearch, clear: clearSearchHistory } = useStartMenuHistory();
   useShellTheme();
 
@@ -125,7 +140,31 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
   );
   const sortedAllApps = useMemo(() => sortAppsAlphabetically(allApps), [allApps]);
   const selectedIndex = nextSelectionAfterFilter(searchRows.length, selected);
-  const pinned = useMemo(() => (data ? pickMenuPinned(data.pinned) : []), [data]);
+  const basePinned = useMemo(() => (data ? pickMenuPinned(data.pinned) : []), [data]);
+  const pinned = useMemo(
+    () => applyPinnedOrder(basePinned, pinnedOrder),
+    [basePinned, pinnedOrder],
+  );
+  const handlePinReorder = useCallback(
+    (nextOrder: string[]) => {
+      const previous = pinnedOrder;
+      setPinnedOrder(nextOrder);
+      setLaunchError(null);
+      void desktopShellSetStartPinnedOrder(nextOrder).catch((cause) => {
+        setPinnedOrder(previous);
+        setLaunchError(`保存开始菜单顺序失败：${String(cause)}`);
+      });
+    },
+    [pinnedOrder],
+  );
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
+  const pinDrag = useStartMenuPinDrag({
+    gridRef: pinnedGridRef,
+    onReorder: handlePinReorder,
+    onDragStart: closeContextMenu,
+  });
+  const cancelPinDrag = pinDrag.cancel;
+  const consumePinClick = pinDrag.consumeClick;
   const recent = data?.recent ?? [];
   const hasApps = allApps.length > 0;
   const searchListRef = useRef<HTMLDivElement | null>(null);
@@ -147,6 +186,8 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
         setSelected(0);
         setLaunchError(null);
         setPowerOpen(false);
+        setContextMenu(null);
+        setPinnedOrder(null);
         // 每次打开菜单重新读取 Windows 任务栏固定项与已安装应用索引，避免列表滞后。
         void refresh();
         void refreshInstalled();
@@ -165,6 +206,8 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
         setSelected(0);
         setLaunchError(null);
         setPowerOpen(false);
+        setContextMenu(null);
+        setPinnedOrder(null);
       }
     }).then((fn) => {
       if (alive) unlisten = fn;
@@ -199,7 +242,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
       cancelAnimationFrame(raf);
       observer.disconnect();
     };
-  }, [data, searching, searchRows.length, contentLoading, contentError, launchError, view, allApps.length, installedLoading, installedError]);
+  }, [data, searching, searchRows.length, contentLoading, contentError, launchError, view, allApps.length, installedLoading, installedError, pinnedOrder, pinned.length]);
 
   // 键盘移动到可视区外时把当前结果行滚入滚动容器（jsdom 无 scrollIntoView 时安全跳过）。
   useEffect(() => {
@@ -238,6 +281,10 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
+        if (contextMenu) {
+          setContextMenu(null);
+          return;
+        }
         if (powerOpen) {
           setPowerOpen(false);
           return;
@@ -254,7 +301,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("blur", onBlur);
     };
-  }, [close, powerOpen]);
+  }, [close, powerOpen, contextMenu]);
 
   const runPower = useCallback(
     (action: DesktopShellSystemAction) => {
@@ -264,6 +311,32 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
       });
     },
     [],
+  );
+
+  const runAppAction = useCallback(
+    async (action: DesktopShellAppAction) => {
+      const app = contextMenu?.app;
+      setContextMenu(null);
+      if (!app) return;
+      setLaunchError(null);
+      try {
+        await desktopShellAppAction(app.target_id, action);
+      } catch (cause) {
+        setLaunchError(`应用操作失败：${String(cause)}`);
+      }
+    },
+    [contextMenu],
+  );
+
+  const openTileContextMenu = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>, app: DesktopShellApp) => {
+      event.preventDefault();
+      cancelPinDrag();
+      setPowerOpen(false);
+      const rect = event.currentTarget.getBoundingClientRect();
+      setContextMenu({ app, x: event.clientX, y: event.clientY, anchorTop: rect.top });
+    },
+    [cancelPinDrag],
   );
 
   // 点击透明内边距（窗口空白）收起；点击面板内部不处理。
@@ -306,6 +379,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
               setCategoryFilter(SEARCH_FILTER_ALL);
               setSelected(0);
               setLaunchError(null);
+              setContextMenu(null);
             }}
             onKeyDown={onInputKeyDown}
           />
@@ -383,15 +457,31 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
                 <span>{pinned.length}</span>
               </div>
               {pinned.length > 0 ? (
-                <div className="ds-grid">
+                <div
+                  ref={pinnedGridRef}
+                  className={`ds-grid${pinDrag.draggingId ? " is-reordering" : ""}`}
+                  role="group"
+                  aria-label={t("desktopShell.pinned")}
+                >
                   {pinned.map((app) => (
                     <button
                       key={app.target_id}
                       type="button"
-                      className="ds-tile"
+                      className={`ds-tile${pinDrag.draggingId === app.target_id ? " is-dragging" : ""}`}
+                      data-pin-tile={app.target_id}
                       title={app.display_name}
                       disabled={busyId === app.target_id}
-                      onClick={() => void launch(app)}
+                      style={pinDrag.getTileStyle(app.target_id)}
+                      onPointerDown={(event) => pinDrag.onPointerDown(event, app.target_id)}
+                      onClick={(event) => {
+                        if (consumePinClick()) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          return;
+                        }
+                        void launch(app);
+                      }}
+                      onContextMenu={(event) => openTileContextMenu(event, app)}
                     >
                       <ShellAppIcon
                         targetId={app.target_id}
@@ -416,6 +506,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
                   setCategoryFilter(SEARCH_FILTER_ALL);
                   setSelected(0);
                   setLaunchError(null);
+                  setContextMenu(null);
                 }}
               >
                 <span className="ds-allapps-btn-main">
@@ -477,15 +568,30 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
         <StartMenuFooter
           userName={userName}
           powerOpen={powerOpen}
-          onTogglePower={() => setPowerOpen((open) => !open)}
+          onTogglePower={() => {
+            setContextMenu(null);
+            setPowerOpen((open) => !open);
+          }}
           onAccount={() => {
             setPowerOpen(false);
+            setContextMenu(null);
             void desktopShellSystemAction("open_account").catch((cause) =>
               setLaunchError(`系统操作失败：${String(cause)}`),
             );
           }}
           onRunPower={runPower}
         />
+
+        {contextMenu ? (
+          <StartMenuContextMenu
+            app={contextMenu.app}
+            x={contextMenu.x}
+            y={contextMenu.y}
+            anchorTop={contextMenu.anchorTop}
+            onAction={(action) => void runAppAction(action)}
+            onClose={closeContextMenu}
+          />
+        ) : null}
 
         <div className="ds-sr" role="status" aria-live="polite">{liveText}</div>
       </div>

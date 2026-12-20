@@ -19,10 +19,10 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-export function useDockWave(hostRef: RefObject<HTMLElement | null>, itemCount: number): void {
+export function useDockWave(hostRef: RefObject<HTMLElement | null>, itemCount: number, paused = false): void {
   useEffect(() => {
     const host = hostRef.current;
-    if (!host || itemCount <= 0) return;
+    if (!host || itemCount <= 0 || paused) return;
     if (typeof window === "undefined" || typeof requestAnimationFrame !== "function") return;
     if (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       return;
@@ -146,5 +146,5 @@ export function useDockWave(hostRef: RefObject<HTMLElement | null>, itemCount: n
       window.removeEventListener("resize", onResize);
       reset();
     };
-  }, [hostRef, itemCount]);
+  }, [hostRef, itemCount, paused]);
 }

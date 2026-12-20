@@ -8,7 +8,7 @@ use crate::db::Db;
 use crate::navigation::window_manager::{self, WindowInfo};
 use crate::navigation::{NavigationResult, ACTION_FOCUS_WINDOW};
 
-use super::apps::{build_search_keys, shell_apps, ShellApp};
+use super::apps::{build_search_keys, shell_apps, ShellApp, ShellWindowInfo};
 use super::taskbar_pins;
 
 pub const RUNNING_TARGET_PREFIX: &str = "running:";
@@ -231,6 +231,8 @@ pub fn shell_apps_from_running(apps: Vec<RunningWindowApp>) -> Vec<ShellApp> {
             use_count: 0,
             running: true,
             is_foreground: app.is_foreground,
+            is_pinned: false,
+            windows: Vec::new(),
         })
         .collect()
 }
@@ -278,6 +280,148 @@ pub fn append_running_list(dock: &mut Vec<ShellApp>, pinned: &[ShellApp], runnin
 
 pub fn append_running_to_dock(dock: &mut Vec<ShellApp>, pinned: &[ShellApp]) {
     append_running_list(dock, pinned, running_shell_apps());
+}
+
+/// 纯函数：按应用目标（固定项 target_id 或 `running:` 目标）过滤仍存在的顶层窗口。
+fn windows_matching_exe<'a>(windows: &'a [WindowInfo], exe: &str) -> Vec<&'a WindowInfo> {
+    let want = normalize_exe(exe);
+    if want.is_empty() {
+        return Vec::new();
+    }
+    windows
+        .iter()
+        .filter(|window| {
+            if is_ignored_window(window) {
+                return false;
+            }
+            window
+                .exe_path
+                .as_deref()
+                .map(normalize_exe)
+                .map(|got| got == want)
+                .unwrap_or(false)
+        })
+        .collect()
+}
+
+/// 纯函数：为单个 ShellApp 生成运行窗口摘要（句柄目标按 hwnd 精确匹配，其余按 exe 匹配）。
+pub fn window_summaries_for_app(
+    app: &ShellApp,
+    windows: &[WindowInfo],
+    foreground: isize,
+) -> Vec<ShellWindowInfo> {
+    let matched: Vec<&WindowInfo> = if let Some(raw) = app.target_id.strip_prefix(RUNNING_HWND_MARKER) {
+        let Some(hwnd) = raw.parse::<isize>().ok() else {
+            return Vec::new();
+        };
+        windows.iter().filter(|w| w.hwnd == hwnd).collect()
+    } else {
+        windows_matching_exe(windows, &app.exe_path)
+    };
+    matched
+        .into_iter()
+        .map(|window| {
+            let title = if window.title.trim().is_empty() {
+                app.display_name.clone()
+            } else {
+                window.title.clone()
+            };
+            ShellWindowInfo {
+                hwnd: window.hwnd,
+                title,
+                is_foreground: window.hwnd == foreground,
+                is_minimized: window.is_minimized,
+            }
+        })
+        .collect()
+}
+
+/// 纯函数：给 Dock 条目填充窗口摘要，并用窗口枚举结果校正运行 / 前台标记。
+pub fn attach_window_summaries(apps: &mut [ShellApp], windows: &[WindowInfo], foreground: isize) {
+    for app in apps.iter_mut() {
+        let summaries = window_summaries_for_app(app, windows, foreground);
+        if !summaries.is_empty() {
+            app.running = true;
+            app.is_foreground = summaries.iter().any(|window| window.is_foreground);
+        }
+        app.windows = summaries;
+    }
+}
+
+/// 命令入口：一次枚举同时刷新全部 Dock 条目的窗口摘要。
+pub fn attach_window_summaries_live(apps: &mut [ShellApp]) {
+    let windows = window_manager::top_windows_force();
+    let foreground = window_manager::foreground_window();
+    attach_window_summaries(apps, &windows, foreground);
+}
+
+/// 纯函数：按持久化的 Dock 顺序重排固定项；未固定的运行中应用始终排在固定项之后。
+pub fn apply_dock_order(dock: &mut Vec<ShellApp>, order: &[String]) {
+    let mut pinned: Vec<ShellApp> = Vec::new();
+    let mut rest: Vec<ShellApp> = Vec::new();
+    for app in dock.drain(..) {
+        if app.is_pinned {
+            pinned.push(app);
+        } else {
+            rest.push(app);
+        }
+    }
+    let mut ordered: Vec<ShellApp> = Vec::with_capacity(pinned.len());
+    for id in order {
+        if let Some(index) = pinned.iter().position(|app| app.target_id == *id) {
+            ordered.push(pinned.remove(index));
+        }
+    }
+    ordered.extend(pinned);
+    ordered.extend(rest);
+    *dock = ordered;
+}
+
+fn resolve_target_exe(db: &Db, target_id: &str) -> Option<String> {
+    if let Some(key) = taskbar_pins::pin_key_from_target_id(target_id) {
+        let pins = taskbar_pins::list_taskbar_pins()?;
+        let pin = pins.into_iter().find(|pin| pin.key == key)?;
+        if !pin_allows_exe_focus(&pin.launch_args, &pin.exe_path) {
+            return None;
+        }
+        return Some(pin.exe_path);
+    }
+    if let Some(exe) = exe_from_target_id(target_id) {
+        return Some(exe.to_string());
+    }
+    let apps = shell_apps(db).ok()?;
+    exe_for_pinned_target(&apps.pinned, &apps.all, target_id)
+}
+
+/// 关闭某个应用目标的窗口（`hwnd = Some` 只关闭指定窗口；`None` 关闭该目标全部窗口）。
+/// 只操作当前枚举得到的可见顶层窗口，返回投递关闭后已消失的窗口数。
+pub fn close_app_windows(db: &Db, target_id: &str, hwnd: Option<isize>) -> Result<usize, String> {
+    let windows = window_manager::top_windows_force();
+    let targets: Vec<WindowInfo> = if let Some(raw) = target_id.strip_prefix(RUNNING_HWND_MARKER) {
+        let target_hwnd = raw
+            .parse::<isize>()
+            .map_err(|_| "无效的运行中窗口标识".to_string())?;
+        if matches!(hwnd, Some(requested) if requested != target_hwnd) {
+            return Err("窗口句柄与应用目标不匹配".into());
+        }
+        windows
+            .into_iter()
+            .filter(|window| window.hwnd == target_hwnd)
+            .collect()
+    } else {
+        let exe = resolve_target_exe(db, target_id)
+            .ok_or_else(|| "未找到可关闭的应用窗口".to_string())?;
+        windows_matching_exe(&windows, &exe)
+            .into_iter()
+            .filter(|window| hwnd.map(|value| value == window.hwnd).unwrap_or(true))
+            .cloned()
+            .collect()
+    };
+    if targets.is_empty() {
+        return Err("应用窗口已关闭或已切换，请重试".into());
+    }
+    let outcomes = window_manager::close_windows(&targets);
+    Ok(outcomes.iter().filter(|outcome| outcome.closed).count())
 }
 
 fn focus_hwnd(hwnd: isize) -> Result<(), String> {

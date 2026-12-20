@@ -1,0 +1,221 @@
+/* 输入法独立面板：沿用共享浮层尺寸上报与 ds-panel 玻璃底板，只补充列表与状态样式。 */
+
+.ds-ime-panel {
+  width: 300px;
+  gap: var(--space-3);
+}
+
+.ds-ime-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.ds-ime-head-ic {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: var(--radius-md);
+  display: grid;
+  place-items: center;
+  color: var(--ds-accent);
+  background: var(--ds-hover-strong);
+  box-shadow: inset 0 0 0 1px var(--ds-accent-ring);
+}
+
+.ds-ime-head-txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.ds-ime-head-txt b {
+  font-size: var(--font-size-group-title);
+  font-weight: 650;
+  color: var(--ds-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-ime-head-txt small {
+  font-size: var(--font-size-10-5);
+  color: var(--ds-ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-ime-badge {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: var(--radius-9);
+  display: grid;
+  place-items: center;
+  font-size: var(--font-size-group-title);
+  font-weight: 750;
+  color: #fff;
+  background: var(--ds-accent);
+  box-shadow: 0 5px 12px -6px var(--ds-accent-ring), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.ds-ime-sec {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-1);
+  font-size: var(--font-size-10);
+  font-weight: 650;
+  letter-spacing: 0.4px;
+  color: var(--ds-ink-3);
+}
+
+.ds-ime-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 224px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: var(--space-0-5);
+  margin: calc(var(--space-0-5) * -1);
+}
+
+.ds-ime-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-2);
+  border-radius: var(--radius-lg);
+  text-align: left;
+  color: var(--ds-ink);
+  background: var(--ds-field-bg);
+  box-shadow: inset 0 0 0 1px var(--ds-field-ring);
+  transition: background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.ds-ime-row:hover:not(:disabled) {
+  background: var(--ds-btn-hover-bg);
+  box-shadow: var(--ds-btn-hover-shadow);
+}
+
+.ds-ime-row:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.ds-ime-row.is-active {
+  background: var(--ds-hover-strong);
+  box-shadow: inset 0 0 0 1px var(--ds-accent-ring);
+}
+
+.ds-ime-glyph {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: var(--radius-md);
+  display: grid;
+  place-items: center;
+  font-size: var(--font-size-group-title);
+  font-weight: 750;
+  color: var(--ds-ink-2);
+  background: var(--ds-hover);
+}
+
+.ds-ime-row.is-active .ds-ime-glyph {
+  color: #fff;
+  background: var(--ds-accent);
+  box-shadow: 0 4px 10px -5px var(--ds-accent-ring);
+}
+
+.ds-ime-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.ds-ime-info b {
+  font-size: var(--font-size-11-5);
+  font-weight: 600;
+  color: var(--ds-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-ime-info small {
+  font-size: var(--font-size-10);
+  color: var(--ds-ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-ime-pill {
+  flex: none;
+  padding: var(--space-0-5) var(--space-1-5);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-10);
+  font-weight: 650;
+  color: var(--ds-ink-3);
+  background: var(--ds-hover);
+}
+
+.ds-ime-row.is-active .ds-ime-pill {
+  color: var(--ds-accent);
+  background: var(--ds-hover-strong);
+}
+
+.ds-ime-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ds-line);
+}
+
+.ds-ime-hint {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-10);
+  line-height: 1.5;
+  color: var(--ds-ink-3);
+}
+
+.ds-ime-link {
+  flex: none;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-10-5);
+  font-weight: 650;
+  color: var(--ds-accent);
+  white-space: nowrap;
+  transition: background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.ds-ime-link:hover {
+  background: var(--ds-btn-hover-bg);
+  box-shadow: var(--ds-btn-hover-shadow);
+}
+
+.ds-ime-link:focus-visible,
+.ds-ime-row:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--ds-accent-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-ime-row,
+  .ds-ime-link {
+    transition: none;
+  }
+}

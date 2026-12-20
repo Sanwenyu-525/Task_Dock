@@ -1,0 +1,40 @@
+/* 开始菜单固定项：拖拽重排 + 右键菜单（对齐原型 v12 拟态液态玻璃菜单）。 */
+
+/* 拖拽重排：邻位让位时禁用悬停反馈，拖动项保持浮起 */
+.ds-grid.is-reordering .ds-tile:not(.is-dragging):hover { background: transparent; box-shadow: none; }
+.ds-tile.is-dragging { cursor: grabbing; }
+.ds-tile.is-dragging .ds-icon { transform: scale(1.06); }
+body.ds-menu-pin-dragging,
+body.ds-menu-pin-dragging * { cursor: grabbing !important; user-select: none; }
+
+/* 固定项右键菜单：fixed 挂载到 body，按指针位置夹紧视口 */
+.ds-start-ctx {
+  position: fixed; z-index: var(--z-toast); width: 204px; max-width: calc(100vw - 16px);
+  padding: var(--space-1-5); display: flex; flex-direction: column; gap: var(--space-0-5);
+  border-radius: var(--radius-2xl); background: var(--ds-pop-bg); color: var(--ds-pop-ink);
+  box-shadow: 0 20px 40px -18px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 0 0 1px var(--ds-line);
+  animation: ds-start-ctx-in 0.14s cubic-bezier(.2, .8, .3, 1) both;
+}
+
+@keyframes ds-start-ctx-in {
+  from { opacity: 0; transform: translateY(4px) scale(.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.ds-start-ctx-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1-5) var(--space-1-5) var(--space-2); min-width: 0; }
+.ds-start-ctx-head > :first-child { flex: none; }
+.ds-start-ctx-head-txt { display: flex; flex-direction: column; gap: var(--space-0-5); min-width: 0; }
+.ds-start-ctx-head-txt b { font-size: var(--font-size-12); font-weight: 650; color: var(--ds-pop-ink); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-start-ctx-head-txt small { font-size: var(--font-size-10); color: var(--ds-ink-3); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.ds-start-ctx-item {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%; height: 36px; padding: 0 var(--space-2);
+  border-radius: var(--radius-lg); text-align: left; font-size: var(--font-size-12-5); font-weight: 550; color: inherit;
+  transition: background-color .12s ease, box-shadow .12s ease;
+}
+
+.ds-start-ctx-item:hover,
+.ds-start-ctx-item:focus-visible { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); outline: none; }
+.ds-start-ctx-item svg { flex: none; color: var(--ds-ink-2); }
+.ds-start-ctx-sep { height: 1px; margin: var(--space-1) var(--space-1-5); background: var(--ds-line); }
+.ds-start-ctx-note { padding: var(--space-1) var(--space-2) var(--space-1-5); font-size: var(--font-size-10); line-height: 1.45; color: var(--ds-ink-3); }

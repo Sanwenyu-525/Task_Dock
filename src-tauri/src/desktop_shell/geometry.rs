@@ -5,6 +5,8 @@
 
 /// Dock 胶囊高度（DIP）。
 pub const DOCK_HEIGHT: f64 = 56.0;
+/// Dock 舞台最大高度（DIP）：胶囊 + 悬停窗口预览 / 右键跳转列表向上展开的空间。
+pub const DOCK_STAGE_MAX_HEIGHT: f64 = 460.0;
 /// 胶囊底边到屏幕底边的留白（DIP）。
 pub const DOCK_BOTTOM_GAP: f64 = 8.0;
 /// AppBar 在屏幕底边预留的高度（DIP）= 胶囊 + 底部留白。
@@ -54,6 +56,7 @@ pub const TRAY_PANEL_SIZE: (f64, f64) = (320.0, 260.0);
 pub const BT_PANEL_SIZE: (f64, f64) = (336.0, 380.0);
 pub const SYSMON_PANEL_SIZE: (f64, f64) = (336.0, 430.0);
 pub const WEATHER_PANEL_SIZE: (f64, f64) = (300.0, 210.0);
+pub const IME_PANEL_SIZE: (f64, f64) = (300.0, 380.0);
 
 /// 共享浮层的水平锚点：开始菜单居中，天气面板靠左，其余托盘面板靠右。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

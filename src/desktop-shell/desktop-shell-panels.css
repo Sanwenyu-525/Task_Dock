@@ -169,7 +169,7 @@ html[data-theme="light"] .ds-qs-split.on .ds-qs-txt small { color: var(--ds-ink-
 .ds-qs-sub { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
 .ds-qs-subhead { display: flex; align-items: center; gap: 9px; flex: none; }
 .ds-qs-back {
-  width: 30px; height: 30px; flex: none; border-radius: 10px; display: grid; place-items: center;
+  width: 30px; height: 30px; flex: none; border-radius: 999px; display: grid; place-items: center;
   color: var(--ds-ink-2); background: var(--ds-field-bg); box-shadow: inset 0 0 0 1px var(--ds-field-ring);
   transition: background-color .12s ease, box-shadow .12s ease, color .12s ease;
 }

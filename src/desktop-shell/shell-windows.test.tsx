@@ -5,7 +5,7 @@
 //! 过滤、键盘导航、Enter 启动、Esc 收起与 Dock 按钮调用。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const handlers: { menu?: (payload: { open: boolean; reason?: string; focusSearch?: boolean }) => void } = {};
@@ -18,7 +18,22 @@ vi.mock("../lib/bridge", async (importOriginal) => {
     onSettingsChanged: vi.fn(async () => () => {}),
     desktopShellApps: vi.fn(async () => ({
       dock: [
-        { target_id: "wechat", display_name: "微信", category: "即时通信", favorite: true, search_keys: ["微信", "wechat", "wx"], last_used_at: null, use_count: 2, running: true, is_foreground: true },
+        {
+          target_id: "wechat",
+          display_name: "微信",
+          category: "即时通信",
+          favorite: true,
+          search_keys: ["微信", "wechat", "wx"],
+          last_used_at: null,
+          use_count: 2,
+          running: true,
+          is_foreground: true,
+          is_pinned: true,
+          windows: [
+            { hwnd: 101, title: "项目群", is_foreground: true, is_minimized: false },
+            { hwnd: 102, title: "文件传输助手", is_foreground: false, is_minimized: true },
+          ],
+        },
         {
           target_id: "running:C:\\Windows\\System32\\notepad.exe",
           display_name: "记事本",
@@ -30,6 +45,8 @@ vi.mock("../lib/bridge", async (importOriginal) => {
           use_count: 0,
           running: true,
           is_foreground: false,
+          is_pinned: false,
+          windows: [{ hwnd: 201, title: "未命名 - 记事本", is_foreground: false, is_minimized: false }],
         },
       ],
       pinned: [
@@ -114,6 +131,8 @@ vi.mock("../lib/bridge", async (importOriginal) => {
     desktopShellCloseMenu: vi.fn(async () => ({})),
     desktopShellOpenMenu: vi.fn(async () => ({})),
     desktopShellLaunch: vi.fn(async () => ({ success: true })),
+    desktopShellSetDockOrder: vi.fn(async () => true),
+    desktopShellCloseAppWindows: vi.fn(async () => 1),
     desktopShellSetDockMetrics: vi.fn(async () => true),
     desktopShellSetMenuHeight: vi.fn(async () => true),
     desktopShellBackdrop: vi.fn(async () => null),
@@ -142,12 +161,16 @@ import Dock from "./Dock";
 import StartMenuApp from "./StartMenuApp";
 import TrayIsland from "./TrayIsland";
 import {
+  desktopShellApps,
+  desktopShellCloseAppWindows,
   desktopShellCloseMenu,
   desktopShellLaunch,
   desktopShellOpenMenu,
   desktopShellRestoreNative,
+  desktopShellSetDockOrder,
   desktopShellSetVolume,
   desktopShellSystemAction,
+  desktopShellTogglePanel,
 } from "../lib/bridge";
 import { navAppIcon } from "../lib/navigation";
 
@@ -157,6 +180,10 @@ const closeMock = vi.mocked(desktopShellCloseMenu);
 const restoreMock = vi.mocked(desktopShellRestoreNative);
 const setVolumeMock = vi.mocked(desktopShellSetVolume);
 const actionMock = vi.mocked(desktopShellSystemAction);
+const setDockOrderMock = vi.mocked(desktopShellSetDockOrder);
+const closeAppWindowsMock = vi.mocked(desktopShellCloseAppWindows);
+const togglePanelMock = vi.mocked(desktopShellTogglePanel);
+const appsMock = vi.mocked(desktopShellApps);
 const iconMock = vi.mocked(navAppIcon);
 
 beforeEach(() => {
@@ -166,6 +193,9 @@ beforeEach(() => {
   restoreMock.mockClear();
   setVolumeMock.mockClear();
   actionMock.mockClear();
+  setDockOrderMock.mockClear();
+  closeAppWindowsMock.mockClear();
+  togglePanelMock.mockClear();
   iconMock.mockClear();
   handlers.menu = undefined;
 });
@@ -206,11 +236,65 @@ describe("Dock", () => {
     render(<Dock />);
     const notesButton = await screen.findByRole("button", { name: "记事本" });
     expect(notesButton.className).toContain("is-running");
+    expect(notesButton.getAttribute("data-pinned")).toBe("false");
     expect(screen.getAllByRole("button", { name: "微信" })).toHaveLength(1);
     await user.click(notesButton);
     await waitFor(() =>
       expect(launchMock).toHaveBeenCalledWith("running:C:\\Windows\\System32\\notepad.exe"),
     );
+  });
+
+  it("悬停固定应用展示运行窗口预览，点击窗口精确切换到对应句柄", async () => {
+    render(<Dock />);
+    const wechat = await screen.findByRole("button", { name: "微信" });
+    fireEvent.pointerEnter(wechat);
+    const preview = await screen.findByRole("dialog", { name: "微信 窗口预览" });
+    expect(preview.textContent).toContain("运行中 · 2 个窗口");
+    expect(preview.textContent).toContain("项目群");
+    expect(preview.textContent).toContain("文件传输助手");
+    expect(preview.textContent).toContain("已最小化");
+    fireEvent.click(screen.getByRole("button", { name: /文件传输助手/ }));
+    await waitFor(() => expect(launchMock).toHaveBeenCalledWith("running:hwnd:102"));
+    expect(screen.queryByRole("dialog", { name: "微信 窗口预览" })).toBeNull();
+  });
+
+  it("右键固定应用打开跳转列表：单窗口关闭、切换窗口与关闭全部窗口", async () => {
+    const user = userEvent.setup();
+    render(<Dock />);
+    const wechat = await screen.findByRole("button", { name: "微信" });
+    fireEvent.contextMenu(wechat);
+    expect(await screen.findByRole("menu", { name: "微信 跳转列表" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "关闭 项目群" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "关闭 项目群" }));
+    await waitFor(() => expect(closeAppWindowsMock).toHaveBeenCalledWith("wechat", 101));
+    expect(launchMock).not.toHaveBeenCalled();
+
+    fireEvent.contextMenu(wechat);
+    const menu = await screen.findByRole("menu", { name: "微信 跳转列表" });
+    await user.click(within(menu).getByRole("menuitem", { name: /关闭所有窗口/ }));
+    await waitFor(() => expect(closeAppWindowsMock).toHaveBeenCalledWith("wechat", null));
+
+    fireEvent.contextMenu(wechat);
+    const menuAgain = await screen.findByRole("menu", { name: "微信 跳转列表" });
+    await user.click(within(menuAgain).getByRole("menuitem", { name: /项目群/ }));
+    await waitFor(() => expect(launchMock).toHaveBeenCalledWith("running:hwnd:101"));
+  });
+
+  it("拖拽固定项提交新的 Dock 顺序，只重排固定项", async () => {
+    const pinned = [
+      { target_id: "p1", display_name: "应用一", exe_path: "C:\\Apps\\One.exe", category: "工具", favorite: true, search_keys: [], last_used_at: null, use_count: 1, running: false, is_foreground: false, is_pinned: true },
+      { target_id: "p2", display_name: "应用二", exe_path: "C:\\Apps\\Two.exe", category: "工具", favorite: true, search_keys: [], last_used_at: null, use_count: 1, running: false, is_foreground: false, is_pinned: true },
+      { target_id: "p3", display_name: "应用三", exe_path: "C:\\Apps\\Three.exe", category: "工具", favorite: true, search_keys: [], last_used_at: null, use_count: 1, running: false, is_foreground: false, is_pinned: true },
+    ];
+    const running = { target_id: "running:C:\\Apps\\Run.exe", display_name: "运行中应用", exe_path: "C:\\Apps\\Run.exe", category: "运行中", favorite: false, search_keys: [], last_used_at: null, use_count: 0, running: true, is_foreground: false, is_pinned: false };
+    appsMock.mockResolvedValueOnce({ dock: [...pinned, running], pinned, recent: [], all: pinned, total_apps: 3 });
+    render(<Dock />);
+    const first = await screen.findByRole("button", { name: "应用一" });
+    fireEvent.pointerDown(first, { button: 0, pointerId: 7, clientX: 100 });
+    fireEvent.pointerMove(window, { pointerId: 7, clientX: 260 });
+    fireEvent.pointerUp(window, { pointerId: 7, clientX: 260 });
+    await waitFor(() => expect(setDockOrderMock).toHaveBeenCalledWith(["p2", "p3", "p1"]));
+    expect(launchMock).not.toHaveBeenCalled();
   });
 });
 
@@ -223,6 +307,14 @@ describe("TrayIsland", () => {
     expect(screen.getByText("69%")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "切回原生任务栏" }));
     await waitFor(() => expect(restoreMock).toHaveBeenCalledTimes(1));
+  });
+
+  it("输入法按钮打开独立输入法面板", async () => {
+    const user = userEvent.setup();
+    render(<TrayIsland />);
+    const imeButton = await screen.findByRole("button", { name: "输入法：中" });
+    await user.click(imeButton);
+    await waitFor(() => expect(togglePanelMock).toHaveBeenCalledWith("ime"));
   });
 
   it("音量图标支持滚轮调节并调用真实系统音量接口", async () => {

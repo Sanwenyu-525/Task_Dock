@@ -49,7 +49,9 @@ export type ShellIconName =
   | "pause"
   | "prev"
   | "next"
-  | "tray";
+  | "tray"
+  | "folder"
+  | "shield";
 
 const STROKE = 'fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"';
 
@@ -147,6 +149,10 @@ function body(name: ShellIconName): string {
       return `<path d="M18 5.5v13"/><path d="M5 5.5v13L15 12z" fill="currentColor" stroke="none"/>`;
     case "tray":
       return `<path d="M12 4v10"/><path d="m8 10 4 4 4-4"/><path d="M4.5 16.5h15v2A1.5 1.5 0 0 1 18 20H6a1.5 1.5 0 0 1-1.5-1.5z"/>`;
+    case "folder":
+      return `<path d="M3.5 7.2a1.7 1.7 0 0 1 1.7-1.7h4l1.8 2h7.8a1.7 1.7 0 0 1 1.7 1.7v8.6a1.7 1.7 0 0 1-1.7 1.7H5.2a1.7 1.7 0 0 1-1.7-1.7z"/><path d="M3.5 10h17"/>`;
+    case "shield":
+      return `<path d="M12 3.5 19 6v5.4c0 4.3-2.8 7.4-7 9.1-4.2-1.7-7-4.8-7-9.1V6z"/><path d="m9 12 2.1 2.1L15.2 10"/>`;
     default:
       return "";
   }

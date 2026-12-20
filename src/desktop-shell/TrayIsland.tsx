@@ -166,9 +166,9 @@ export default function TrayIsland() {
           type="button"
           className="ds-island-btn ds-tray-btn ds-ime-btn"
           aria-label={`输入法：${metrics?.ime ?? "英"}`}
-          title="输入法状态（点击打开快速设置）"
-          aria-expanded={isActive("quick")}
-          onClick={() => toggle("quick")}
+          title="输入法状态（点击打开输入法面板）"
+          aria-expanded={isActive("ime")}
+          onClick={() => toggle("ime")}
         >
           {metrics?.ime ?? "英"}
         </button>

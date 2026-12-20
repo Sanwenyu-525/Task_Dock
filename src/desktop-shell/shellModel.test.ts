@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  applyPinnedOrder,
   fallbackIconHue,
   fallbackIconInitial,
   filterApps,
@@ -12,6 +13,7 @@ import {
   normalizeQuery,
   pickDockItems,
   pickMenuPinned,
+  reorderPinnedIds,
   sortAppsAlphabetically,
 } from "./shellModel";
 import type { DesktopShellApp } from "../lib/bridge";
@@ -160,5 +162,22 @@ describe("fallback icon", () => {
     expect(h1).toBe(h2);
     expect(h1).toBeGreaterThanOrEqual(0);
     expect(h1).toBeLessThan(360);
+  });
+});
+
+describe("start menu pinned order", () => {
+  it("按持久化顺序重排固定项，未列出的项保持原相对顺序排在末尾", () => {
+    const pinned = [app("a", "A", []), app("b", "B", []), app("c", "C", [])];
+    const ordered = applyPinnedOrder(pinned, ["c", "ghost", "a"]);
+    expect(ordered.map((item) => item.target_id)).toEqual(["c", "a", "b"]);
+    expect(applyPinnedOrder(pinned, null)).toBe(pinned);
+    expect(applyPinnedOrder(pinned, [])).toBe(pinned);
+  });
+
+  it("拖拽落位：取出被拖项后插入目标格子，越界索引收敛到合法范围", () => {
+    expect(reorderPinnedIds(["a", "b", "c", "d"], "a", 2)).toEqual(["b", "c", "a", "d"]);
+    expect(reorderPinnedIds(["a", "b", "c", "d"], "d", 1)).toEqual(["a", "d", "b", "c"]);
+    expect(reorderPinnedIds(["a", "b"], "a", 99)).toEqual(["b", "a"]);
+    expect(reorderPinnedIds(["a", "b"], "a", -5)).toEqual(["a", "b"]);
   });
 });

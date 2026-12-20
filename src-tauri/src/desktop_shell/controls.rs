@@ -24,6 +24,7 @@ pub const ACTIONS: &[&str] = &[
     "open_display_settings",
     "open_sound_settings",
     "open_personalization_settings",
+    "open_language_settings",
     "open_all_settings",
 ];
 
@@ -38,6 +39,7 @@ pub fn settings_uri(action: &str) -> Option<&'static str> {
         "open_display_settings" => Some("ms-settings:display"),
         "open_sound_settings" => Some("ms-settings:sound"),
         "open_personalization_settings" => Some("ms-settings:personalization"),
+        "open_language_settings" => Some("ms-settings:regionlanguage"),
         "open_all_settings" => Some("ms-settings:"),
         _ => None,
     }

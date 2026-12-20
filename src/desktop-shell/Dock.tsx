@@ -1,23 +1,43 @@
-//! Dock 窗口（`desktop-shell-dock`）：居中液态浮岛 —— 开始钮 + 任务视图 + 固定/运行中应用
+//! Dock 窗口（`desktop-shell-dock`）：居中液态浮岛 —— 开始钮 + 任务视图 + 全部固定/运行中应用
 //! + 搜索入口；窗口不聚焦，点击不抢当前应用焦点。
+//! 交互：固定项可拖拽重排（超出宽度横向滚动）、悬停展示运行窗口预览、右键打开跳转列表。
 
-import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import {
+  desktopShellCloseAppWindows,
   desktopShellCloseMenu,
   desktopShellLaunch,
   desktopShellOpenMenu,
   desktopShellSetDockMetrics,
+  desktopShellSetDockOrder,
   desktopShellSystemAction,
   onDesktopShellMenuVisibility,
+  type DesktopShellApp,
 } from "../lib/bridge";
 import { useLocale } from "../hooks/useLocale";
+import DockContextMenu from "./DockContextMenu";
+import DockHoverPreview from "./DockHoverPreview";
+import { clampPopoverLeft, isPinnedDockApp } from "./dockModel";
 import ShellAppIcon from "./ShellAppIcon";
 import ShellIcon from "./shellIcons";
-import { useShellData } from "./useShellData";
-import { useShellBackdrop } from "./useShellMetrics";
+import { useDockDrag } from "./useDockDrag";
 import { useDockWave } from "./useDockWave";
+import { useShellBackdrop } from "./useShellMetrics";
+import { useShellData } from "./useShellData";
 import { useShellTheme } from "./useShellTheme";
 import type { UnlistenFn } from "@tauri-apps/api/event";
+
+const PREVIEW_DELAY_MS = 300;
+const PREVIEW_CLOSE_DELAY_MS = 160;
+const MENU_CLOSE_DELAY_MS = 260;
 
 function StartGlyph() {
   return (
@@ -34,9 +54,18 @@ export default function Dock() {
   const { t } = useLocale();
   const { data, loading, error, refresh } = useShellData();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [contextId, setContextId] = useState<string | null>(null);
+  const [anchorDx, setAnchorDx] = useState(0);
+  const [pillSize, setPillSize] = useState({ w: 0, h: 0 });
+  const [popSize, setPopSize] = useState({ w: 0, h: 0 });
   const backdrop = useShellBackdrop("dock");
   const pillRef = useRef<HTMLDivElement | null>(null);
   const appsRef = useRef<HTMLSpanElement | null>(null);
+  const popRef = useRef<HTMLDivElement | null>(null);
+  const previewTimerRef = useRef<number | null>(null);
+  const previewCloseTimerRef = useRef<number | null>(null);
+  const contextCloseTimerRef = useRef<number | null>(null);
   useShellTheme();
 
   useEffect(() => {
@@ -65,133 +94,454 @@ export default function Dock() {
     return () => window.clearInterval(timer);
   }, [refresh]);
 
-  // 胶囊尺寸上报：尺寸变化超过 0.5px 才通知 Rust 重排窗口，避免循环。
+  const clearPreviewTimers = useCallback(() => {
+    if (previewTimerRef.current !== null) {
+      window.clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
+    }
+    if (previewCloseTimerRef.current !== null) {
+      window.clearTimeout(previewCloseTimerRef.current);
+      previewCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const clearContextCloseTimer = useCallback(() => {
+    if (contextCloseTimerRef.current !== null) {
+      window.clearTimeout(contextCloseTimerRef.current);
+      contextCloseTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(
+    () => () => {
+      clearPreviewTimers();
+      clearContextCloseTimer();
+    },
+    [clearPreviewTimers, clearContextCloseTimer],
+  );
+
+  const closePopovers = useCallback(() => {
+    clearPreviewTimers();
+    clearContextCloseTimer();
+    setPreviewId(null);
+    setContextId(null);
+  }, [clearPreviewTimers, clearContextCloseTimer]);
+
+  const apps = data?.dock ?? [];
+  const handleReorder = useCallback(
+    async (pinnedIds: string[]) => {
+      try {
+        await desktopShellSetDockOrder(pinnedIds);
+        await refresh();
+      } catch {
+        // 保存失败时保留后端原始顺序，不伪造成功。
+      }
+    },
+    [refresh],
+  );
+  const dockDrag = useDockDrag({ apps, appsRef, onReorder: handleReorder });
+  const dockApps = dockDrag.orderedApps;
+  useDockWave(appsRef, dockApps.length, dockDrag.draggingId !== null);
+
+  useEffect(() => {
+    if (!dockDrag.draggingId) return;
+    clearPreviewTimers();
+    clearContextCloseTimer();
+    setPreviewId(null);
+    setContextId(null);
+  }, [dockDrag.draggingId, clearPreviewTimers, clearContextCloseTimer]);
+
+  // 胶囊尺寸测量：舞台高度 = 胶囊 + 悬停预览 / 右键菜单展开区域，并上报给 Rust 重排窗口。
   useEffect(() => {
     const el = pillRef.current;
     if (!el) return;
     let raf = 0;
-    let last = { w: 0, h: 0 };
     const report = () => {
       const rect = el.getBoundingClientRect();
-      const width = Math.ceil(rect.width);
-      const height = Math.ceil(rect.height);
-      if (width <= 0 || height <= 0) return;
-      if (Math.abs(width - last.w) < 0.5 && Math.abs(height - last.h) < 0.5) return;
-      last = { w: width, h: height };
-      void desktopShellSetDockMetrics(width, height).catch(() => {});
+      const w = Math.ceil(rect.width);
+      const h = Math.ceil(rect.height);
+      if (w <= 0 || h <= 0) return;
+      setPillSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
     };
-    const observer = new ResizeObserver(() => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(report);
-    });
-    observer.observe(el);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(() => {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(report);
+      });
+      observer.observe(el);
+    }
     report();
     return () => {
       cancelAnimationFrame(raf);
-      observer.disconnect();
+      observer?.disconnect();
     };
-  }, [data?.dock.length, loading, error]);
+  }, [dockApps.length, loading, error]);
+
+  const contextApp = contextId ? dockApps.find((app) => app.target_id === contextId) ?? null : null;
+  const previewApp = previewId ? dockApps.find((app) => app.target_id === previewId) ?? null : null;
+
+  useEffect(() => {
+    const el = popRef.current;
+    if (!el) {
+      setPopSize((prev) => (prev.w === 0 && prev.h === 0 ? prev : { w: 0, h: 0 }));
+      return;
+    }
+    let raf = 0;
+    const report = () => {
+      const rect = el.getBoundingClientRect();
+      const w = Math.ceil(rect.width);
+      const h = Math.ceil(rect.height);
+      if (w <= 0 || h <= 0) return;
+      setPopSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(() => {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(report);
+      });
+      observer.observe(el);
+    }
+    report();
+    return () => {
+      cancelAnimationFrame(raf);
+      observer?.disconnect();
+    };
+  }, [contextApp?.target_id, previewApp?.target_id]);
+
+  const popOpen = Boolean(contextApp || previewApp);
+  const popW = popOpen ? popSize.w : 0;
+  const popH = popOpen ? popSize.h : 0;
+  const stageW = pillSize.w > 0 ? Math.max(pillSize.w, popOpen ? popW + 24 : 0) : 0;
+  const stageH = pillSize.h > 0 ? pillSize.h + (popOpen && popH > 0 ? popH + 12 : 0) : 0;
+
+  useEffect(() => {
+    if (stageW <= 0 || stageH <= 0) return;
+    void desktopShellSetDockMetrics(stageW, stageH).catch(() => {});
+  }, [stageW, stageH]);
+
+  let popStyle: CSSProperties | undefined;
+  if (popOpen) {
+    if (pillSize.w > 0 && popW > 0) {
+      popStyle = { left: clampPopoverLeft(stageW, popW, anchorDx), bottom: pillSize.h + 10 };
+    } else {
+      popStyle = { left: "50%", bottom: (pillSize.h || 56) + 10, transform: "translateX(-50%)" };
+    }
+  }
+  const stageStyle = pillSize.w > 0 ? { width: stageW, height: stageH } : undefined;
+
+  // 固定项超出胶囊宽度时横向滚动：滚轮在应用区转换为横向滚动，并更新边缘渐隐标记。
+  useEffect(() => {
+    const host = appsRef.current;
+    if (!host) return;
+    const updateScrollable = () => {
+      host.classList.toggle("is-scrollable", host.scrollWidth > host.clientWidth + 1);
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (host.scrollWidth <= host.clientWidth + 1) return;
+      if (Math.abs(event.deltaY) < Math.abs(event.deltaX)) return;
+      host.scrollLeft += event.deltaY;
+      event.preventDefault();
+    };
+    updateScrollable();
+    const raf = requestAnimationFrame(updateScrollable);
+    host.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("resize", updateScrollable);
+    return () => {
+      cancelAnimationFrame(raf);
+      host.removeEventListener("wheel", onWheel);
+      window.removeEventListener("resize", updateScrollable);
+    };
+  }, [dockApps.length, loading, error]);
 
   const toggleMenu = useCallback(async () => {
+    closePopovers();
     try {
       if (menuOpen) await desktopShellCloseMenu();
       else await desktopShellOpenMenu(false);
     } catch {
       // 失败由 Rust 状态与事件兜底；Dock 不弹窗，保持安静降级。
     }
-  }, [menuOpen]);
+  }, [menuOpen, closePopovers]);
 
   const openSearch = useCallback(async () => {
+    closePopovers();
     try {
       await desktopShellOpenMenu(true);
     } catch {
       // 同上：打开失败保持静默，不遮挡桌面。
     }
-  }, []);
+  }, [closePopovers]);
 
   const openTaskView = useCallback(() => {
+    closePopovers();
     void desktopShellSystemAction("task_view").catch(() => {});
-  }, []);
+  }, [closePopovers]);
 
-  const launch = useCallback(async (targetId: string) => {
-    try {
-      await desktopShellLaunch(targetId);
-    } catch {
-      // 启动错误在开始菜单内展示；Dock 点击由系统错误提示兜底（不打断桌面）。
+  const launch = useCallback(
+    async (targetId: string) => {
+      closePopovers();
+      try {
+        await desktopShellLaunch(targetId);
+      } catch {
+        // 启动错误在开始菜单内展示；Dock 点击由系统错误提示兜底（不打断桌面）。
+      }
+    },
+    [closePopovers],
+  );
+
+  const focusWindow = useCallback(
+    (_app: DesktopShellApp, hwnd: number) => {
+      closePopovers();
+      void desktopShellLaunch(`running:hwnd:${hwnd}`).catch(() => {});
+    },
+    [closePopovers],
+  );
+
+  const launchFromMenu = useCallback(
+    (app: DesktopShellApp) => {
+      void launch(app.target_id);
+    },
+    [launch],
+  );
+
+  const closeWindows = useCallback(
+    (app: DesktopShellApp, hwnd: number | null) => {
+      closePopovers();
+      void desktopShellCloseAppWindows(app.target_id, hwnd)
+        .catch(() => {})
+        .finally(() => {
+          void refresh();
+        });
+    },
+    [closePopovers, refresh],
+  );
+
+  const keepPreviewOpen = useCallback(() => {
+    clearPreviewTimers();
+  }, [clearPreviewTimers]);
+
+  const schedulePreviewClose = useCallback(() => {
+    if (previewTimerRef.current !== null) {
+      window.clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
     }
+    if (previewCloseTimerRef.current !== null) window.clearTimeout(previewCloseTimerRef.current);
+    previewCloseTimerRef.current = window.setTimeout(() => {
+      previewCloseTimerRef.current = null;
+      setPreviewId(null);
+    }, PREVIEW_CLOSE_DELAY_MS);
   }, []);
 
-  // 后端 `dock` 已合并固定项前 8 个与未固定的运行中应用。
-  const dockApps = data?.dock ?? [];
-  useDockWave(appsRef, dockApps.length);
+  const showPreviewSoon = useCallback(
+    (app: DesktopShellApp, el: HTMLElement) => {
+      if (contextId || dockDrag.draggingId) return;
+      // 未运行的应用没有窗口可预览，不弹面板占用 Dock 舞台。
+      if (!app.running && (app.windows?.length ?? 0) === 0) return;
+      if (previewId === app.target_id) {
+        keepPreviewOpen();
+        return;
+      }
+      if (previewTimerRef.current !== null) window.clearTimeout(previewTimerRef.current);
+      if (previewCloseTimerRef.current !== null) window.clearTimeout(previewCloseTimerRef.current);
+      previewCloseTimerRef.current = null;
+      const pillRect = pillRef.current?.getBoundingClientRect();
+      const rect = el.getBoundingClientRect();
+      const dx = pillRect ? rect.left + rect.width / 2 - (pillRect.left + pillRect.width / 2) : 0;
+      previewTimerRef.current = window.setTimeout(() => {
+        previewTimerRef.current = null;
+        setAnchorDx(dx);
+        setPreviewId(app.target_id);
+      }, PREVIEW_DELAY_MS);
+    },
+    [contextId, dockDrag.draggingId, previewId, keepPreviewOpen],
+  );
+
+  const openContextMenu = useCallback(
+    (app: DesktopShellApp, event: ReactMouseEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      clearPreviewTimers();
+      clearContextCloseTimer();
+      setPreviewId(null);
+      const pillRect = pillRef.current?.getBoundingClientRect();
+      const rect = event.currentTarget.getBoundingClientRect();
+      setAnchorDx(pillRect ? rect.left + rect.width / 2 - (pillRect.left + pillRect.width / 2) : 0);
+      setContextId(app.target_id);
+      void refresh();
+    },
+    [clearPreviewTimers, clearContextCloseTimer, refresh],
+  );
+
+  // 右键菜单打开期间点击 Dock 窗口其他位置关闭菜单；点击菜单内部保持。
+  useEffect(() => {
+    if (!contextId) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && typeof target.closest === "function" && target.closest(".ds-dock-menu")) return;
+      setContextId(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [contextId]);
+
+  const handleWindowPointerEnter = useCallback(() => {
+    clearContextCloseTimer();
+    if (previewId) keepPreviewOpen();
+  }, [clearContextCloseTimer, previewId, keepPreviewOpen]);
+
+  const scheduleContextClose = useCallback(() => {
+    if (contextCloseTimerRef.current !== null) window.clearTimeout(contextCloseTimerRef.current);
+    contextCloseTimerRef.current = window.setTimeout(() => {
+      contextCloseTimerRef.current = null;
+      setContextId(null);
+    }, MENU_CLOSE_DELAY_MS);
+  }, []);
+
+  const handleWindowPointerLeave = useCallback(() => {
+    if (previewId) schedulePreviewClose();
+    if (contextId) {
+      clearContextCloseTimer();
+      scheduleContextClose();
+    }
+  }, [previewId, contextId, schedulePreviewClose, scheduleContextClose, clearContextCloseTimer]);
+
+  // 右键菜单打开后，指针移入窗口内胶囊与菜单之外的透明区域时也延迟收起，避免弹层悬在桌面。
+  const handleWindowPointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (!contextId) return;
+      const target = event.target as HTMLElement | null;
+      if (target && typeof target.closest === "function" && target.closest(".ds-dock-menu, .ds-dock-pill")) {
+        clearContextCloseTimer();
+        return;
+      }
+      if (contextCloseTimerRef.current === null) scheduleContextClose();
+    },
+    [contextId, clearContextCloseTimer, scheduleContextClose],
+  );
+
+  const onAppPointerDown = useCallback(
+    (app: DesktopShellApp, event: ReactPointerEvent<HTMLButtonElement>) => {
+      dockDrag.onPointerDown(app, event);
+    },
+    [dockDrag],
+  );
 
   return (
-    <div className="ds-dock-window">
-      <div
-        className={`ds-island ds-dock-pill${backdrop ? " has-backdrop" : ""}`}
-        ref={pillRef}
-        role="toolbar"
-        aria-label={t("desktopShell.startMenu")}
-      >
-        <div className="ds-dock-glass" aria-hidden="true">
-          {backdrop ? (
-            <>
-              <div
-                className="ds-island-backdrop ds-dock-backdrop"
-                style={{ backgroundImage: `url("${backdrop}")` }}
-              />
-              <div className="ds-dock-tint" />
-            </>
-          ) : null}
-          <span className="ds-liquid-sheen" />
-        </div>
-        <button
-          type="button"
-          className="ds-start"
+    <div
+      className="ds-dock-window"
+      onPointerEnter={handleWindowPointerEnter}
+      onPointerLeave={handleWindowPointerLeave}
+      onPointerMove={handleWindowPointerMove}
+    >
+      <div className="ds-dock-stage" style={stageStyle}>
+        <div
+          className={`ds-island ds-dock-pill${backdrop ? " has-backdrop" : ""}`}
+          ref={pillRef}
+          role="toolbar"
           aria-label={t("desktopShell.startMenu")}
-          aria-expanded={menuOpen}
-          onClick={() => void toggleMenu()}
         >
-          <StartGlyph />
-        </button>
-        <button
-          type="button"
-          className="ds-island-btn ds-taskview-btn"
-          aria-label={t("desktopShell.taskView")}
-          title={t("desktopShell.taskView")}
-          onClick={openTaskView}
-        >
-          <ShellIcon name="taskview" />
-        </button>
-        <span className="ds-divider" aria-hidden="true" />
-        {dockApps.length > 0 ? (
-          <span className="ds-dock-apps" ref={appsRef}>
-            {dockApps.map((app) => (
-              <button
-                key={app.target_id}
-                type="button"
-                className={`ds-dock-btn${app.running ? " is-running" : ""}${app.is_foreground ? " is-active" : ""}`}
-                aria-label={app.display_name}
-                title={app.display_name}
-                aria-pressed={app.is_foreground}
-                onClick={() => void launch(app.target_id)}
-              >
-                <ShellAppIcon targetId={app.target_id} exePath={app.exe_path} name={app.display_name} size={36} />
-                {app.running ? <span className="ds-run-dot" aria-hidden="true" /> : null}
-              </button>
-            ))}
-          </span>
+          <div className="ds-dock-glass" aria-hidden="true">
+            {backdrop ? (
+              <>
+                <div
+                  className="ds-island-backdrop ds-dock-backdrop"
+                  style={{ backgroundImage: `url("${backdrop}")` }}
+                />
+                <div className="ds-dock-tint" />
+              </>
+            ) : null}
+            <span className="ds-liquid-sheen" />
+          </div>
+          <button
+            type="button"
+            className="ds-start"
+            aria-label={t("desktopShell.startMenu")}
+            aria-expanded={menuOpen}
+            onClick={() => void toggleMenu()}
+          >
+            <StartGlyph />
+          </button>
+          <button
+            type="button"
+            className="ds-island-btn ds-taskview-btn"
+            aria-label={t("desktopShell.taskView")}
+            title={t("desktopShell.taskView")}
+            onClick={openTaskView}
+          >
+            <ShellIcon name="taskview" />
+          </button>
+          <span className="ds-divider" aria-hidden="true" />
+          {dockApps.length > 0 ? (
+            <span className="ds-dock-apps" ref={appsRef}>
+              {dockApps.map((app) => {
+                const pinned = isPinnedDockApp(app);
+                const isDragging = dockDrag.draggingId === app.target_id;
+                return (
+                  <button
+                    key={app.target_id}
+                    type="button"
+                    data-dock-id={app.target_id}
+                    data-pinned={pinned ? "true" : "false"}
+                    className={`ds-dock-btn${app.running ? " is-running" : ""}${app.is_foreground ? " is-active" : ""}${isDragging ? " is-dragging" : ""}`}
+                    aria-label={app.display_name}
+                    title={app.display_name}
+                    aria-pressed={app.is_foreground}
+                    draggable={false}
+                    onPointerDown={(event) => onAppPointerDown(app, event)}
+                    onPointerEnter={(event) => showPreviewSoon(app, event.currentTarget)}
+                    onPointerLeave={schedulePreviewClose}
+                    onContextMenu={(event) => openContextMenu(app, event)}
+                    onClick={(event) => {
+                      if (dockDrag.suppressClickRef.current) {
+                        event.preventDefault();
+                        return;
+                      }
+                      void launch(app.target_id);
+                    }}
+                  >
+                    <ShellAppIcon targetId={app.target_id} exePath={app.exe_path} name={app.display_name} size={36} />
+                    {app.running ? <span className="ds-run-dot" aria-hidden="true" /> : null}
+                  </button>
+                );
+              })}
+            </span>
+          ) : null}
+          <span className="ds-divider" aria-hidden="true" />
+          <button
+            type="button"
+            className="ds-island-btn ds-searchbtn"
+            aria-label={t("desktopShell.searchPlaceholder")}
+            title={t("desktopShell.searchPlaceholder")}
+            onClick={() => void openSearch()}
+          >
+            <ShellIcon name="search" />
+          </button>
+        </div>
+
+        {previewApp ? (
+          <DockHoverPreview
+            ref={popRef}
+            app={previewApp}
+            style={popStyle}
+            onFocusWindow={focusWindow}
+            onPointerEnter={keepPreviewOpen}
+            onPointerLeave={schedulePreviewClose}
+          />
         ) : null}
-        <span className="ds-divider" aria-hidden="true" />
-        <button
-          type="button"
-          className="ds-island-btn ds-searchbtn"
-          aria-label={t("desktopShell.searchPlaceholder")}
-          title={t("desktopShell.searchPlaceholder")}
-          onClick={() => void openSearch()}
-        >
-          <ShellIcon name="search" />
-        </button>
+        {contextApp ? (
+          <DockContextMenu
+            ref={popRef}
+            app={contextApp}
+            style={popStyle}
+            onFocusWindow={focusWindow}
+            onLaunch={launchFromMenu}
+            onCloseWindows={closeWindows}
+            onPointerEnter={handleWindowPointerEnter}
+            onPointerLeave={handleWindowPointerLeave}
+          />
+        ) : null}
       </div>
     </div>
   );

@@ -157,6 +157,54 @@ vi.mock("../lib/bridge", async (importOriginal) => {
     desktopShellSystemAction: vi.fn(async () => undefined),
     desktopShellTogglePanel: vi.fn(async () => ({})),
     desktopShellSetFlyoutMetrics: vi.fn(async () => true),
+    desktopShellImeState: vi.fn(async () => ({
+      available: true,
+      current_hkl: "0x8040804",
+      current_name: "微软拼音",
+      current_short: "中",
+      layouts: [
+        { hkl: "0x8040804", name: "微软拼音", short: "中", lang_id: 2052, active: true },
+        { hkl: "0x4090409", name: "英语（美国）", short: "英", lang_id: 1033, active: false },
+      ],
+      message: null,
+    })),
+    desktopShellSetImeLayout: vi.fn(async () => true),
+    desktopShellAudioState: vi.fn(async () => ({
+      available: true,
+      default_id: "{0.0.0.00000000}.{speaker}",
+      outputs: [
+        { id: "{0.0.0.00000000}.{speaker}", name: "扬声器 (Realtek High Definition Audio)", is_default: true },
+        { id: "{0.0.0.00000000}.{headset}", name: "耳机 (WH-1000XM5)", is_default: false },
+      ],
+      message: null,
+    })),
+    desktopShellSetAudioOutput: vi.fn(async (id: string) => ({
+      available: true,
+      default_id: id,
+      outputs: [
+        { id: "{0.0.0.00000000}.{speaker}", name: "扬声器 (Realtek High Definition Audio)", is_default: id === "{0.0.0.00000000}.{speaker}" },
+        { id: "{0.0.0.00000000}.{headset}", name: "耳机 (WH-1000XM5)", is_default: id === "{0.0.0.00000000}.{headset}" },
+      ],
+      message: null,
+    })),
+    desktopShellPowerState: vi.fn(async () => ({
+      available: true,
+      active_id: "6fecc5ae-f350-48a5-b669-b472cb895ccf",
+      plans: [
+        { id: "381b4222-f694-41f0-9685-ff5bb260df2e", name: "平衡", active: false },
+        { id: "6fecc5ae-f350-48a5-b669-b472cb895ccf", name: "Turbo", active: true },
+      ],
+      message: null,
+    })),
+    desktopShellSetPowerPlan: vi.fn(async (id: string) => ({
+      available: true,
+      active_id: id,
+      plans: [
+        { id: "381b4222-f694-41f0-9685-ff5bb260df2e", name: "平衡", active: id === "381b4222-f694-41f0-9685-ff5bb260df2e" },
+        { id: "6fecc5ae-f350-48a5-b669-b472cb895ccf", name: "Turbo", active: id === "6fecc5ae-f350-48a5-b669-b472cb895ccf" },
+      ],
+      message: null,
+    })),
   };
 });
 
@@ -166,11 +214,16 @@ import TrayPanelList from "./panels/TrayPanelList";
 import BluetoothPanel from "./panels/BluetoothPanel";
 import SysmonPanel from "./panels/SysmonPanel";
 import WeatherPanel from "./panels/WeatherPanel";
+import ImePanel from "./panels/ImePanel";
 import {
   desktopShellClearNotifications,
+  desktopShellImeState,
   desktopShellMedia,
   desktopShellMediaAction,
   desktopShellNotificationCenter,
+  desktopShellSetAudioOutput,
+  desktopShellSetImeLayout,
+  desktopShellSetPowerPlan,
   desktopShellSetRadio,
   desktopShellSetNativePreview,
   desktopShellSystemAction,
@@ -195,6 +248,10 @@ const radioMock = vi.mocked(desktopShellSetRadio);
 const toggleMock = vi.mocked(desktopShellTogglePanel);
 const trayActionMock = vi.mocked(desktopShellTrayAction);
 const previewMock = vi.mocked(desktopShellSetNativePreview);
+const imeStateMock = vi.mocked(desktopShellImeState);
+const imeSetMock = vi.mocked(desktopShellSetImeLayout);
+const audioSetMock = vi.mocked(desktopShellSetAudioOutput);
+const powerSetMock = vi.mocked(desktopShellSetPowerPlan);
 const notificationCenterMock = vi.mocked(desktopShellNotificationCenter);
 const takeFocusMock = vi.mocked(desktopShellTakeNotificationFocus);
 const notificationFocusMock = vi.mocked(onDesktopShellNotificationFocus);
@@ -265,7 +322,6 @@ function installDefaultFocusInvoke() {
   });
 }
 
-
 beforeEach(() => {
   vi.clearAllMocks();
   installDefaultFocusInvoke();
@@ -293,6 +349,41 @@ beforeEach(() => {
 
 afterEach(() => cleanup());
 
+describe("ImePanel", () => {
+  it("展示真实输入法列表，点击切换前台窗口输入法并可打开语言设置", async () => {
+    const user = userEvent.setup();
+    render(<ImePanel />);
+    const pinyin = await screen.findByRole("button", { name: "微软拼音" });
+    const english = screen.getByRole("button", { name: "英语（美国）" });
+    expect(screen.getByRole("dialog", { name: "输入法" })).toBeTruthy();
+    expect(screen.getByText("已安装 2 个输入法 · 当前前台窗口")).toBeTruthy();
+    expect(pinyin.getAttribute("aria-pressed")).toBe("true");
+    expect(english.getAttribute("aria-pressed")).toBe("false");
+
+    await user.click(english);
+    await waitFor(() => expect(imeSetMock).toHaveBeenCalledWith("0x4090409"));
+    await waitFor(() => expect(english.getAttribute("aria-pressed")).toBe("true"));
+    expect(pinyin.getAttribute("aria-pressed")).toBe("false");
+
+    await user.click(screen.getByRole("button", { name: "语言与区域设置" }));
+    await waitFor(() => expect(actionMock).toHaveBeenCalledWith("open_language_settings"));
+  });
+
+  it("系统输入法状态不可用时如实展示原因", async () => {
+    imeStateMock.mockResolvedValueOnce({
+      available: false,
+      current_hkl: "",
+      current_name: "",
+      current_short: "",
+      layouts: [],
+      message: "无法读取系统已安装的输入法",
+    });
+    render(<ImePanel />);
+    expect(await screen.findByText("无法读取系统已安装的输入法")).toBeTruthy();
+    expect(screen.getByText("系统输入法状态不可用")).toBeTruthy();
+  });
+});
+
 describe("QuickPanel", () => {
   it("复合磁贴左半区切开关，右半区进入真实 Wi‑Fi / 蓝牙详情并保留设置入口", async () => {
     const user = userEvent.setup();
@@ -319,6 +410,48 @@ describe("QuickPanel", () => {
 
     await user.click(screen.getByRole("button", { name: "所有设置" }));
     await waitFor(() => expect(actionMock).toHaveBeenCalledWith("open_all_settings"));
+  });
+
+  it("声音输出子页切换默认输出，电源与电池子页展示真实电池并切换电源方案", async () => {
+    const user = userEvent.setup();
+    render(<QuickPanel />);
+    expect(await screen.findByText("Task Dock 5G")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "选择声音输出设备" }));
+    expect(screen.getByRole("dialog", { name: "声音输出" })).toBeTruthy();
+    expect(screen.getByText("当前：扬声器 (Realtek High Definition Audio)")).toBeTruthy();
+    expect(screen.getByText("切换")).toBeTruthy();
+    const speaker = await screen.findByRole("button", { name: "扬声器 (Realtek High Definition Audio)" });
+    const headset = screen.getByRole("button", { name: "耳机 (WH-1000XM5)" });
+    expect(speaker.getAttribute("aria-pressed")).toBe("true");
+    expect(headset.getAttribute("aria-pressed")).toBe("false");
+    await user.click(headset);
+    await waitFor(() => expect(audioSetMock).toHaveBeenCalledWith("{0.0.0.00000000}.{headset}"));
+    await waitFor(() => expect(headset.getAttribute("aria-pressed")).toBe("true"));
+    expect(speaker.getAttribute("aria-pressed")).toBe("false");
+    await user.click(screen.getByRole("button", { name: "声音设置" }));
+    await waitFor(() => expect(actionMock).toHaveBeenCalledWith("open_sound_settings"));
+    await user.click(screen.getByRole("button", { name: "返回快速设置" }));
+    expect(screen.getByRole("dialog", { name: "快速设置" })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "打开电源与电池" }));
+    expect(screen.getByRole("dialog", { name: "电源与电池" })).toBeTruthy();
+    expect(screen.getByText("当前：Turbo")).toBeTruthy();
+    expect(screen.getByText("电池供电")).toBeTruthy();
+    expect(await screen.findByText("预计剩余 约 4 小时 20 分钟")).toBeTruthy();
+    const balanced = await screen.findByRole("button", { name: "平衡" });
+    const turbo = screen.getByRole("button", { name: "Turbo" });
+    expect(turbo.getAttribute("aria-pressed")).toBe("true");
+    await user.click(balanced);
+    await waitFor(() => expect(powerSetMock).toHaveBeenCalledWith("381b4222-f694-41f0-9685-ff5bb260df2e"));
+    await waitFor(() => expect(balanced.getAttribute("aria-pressed")).toBe("true"));
+    expect(turbo.getAttribute("aria-pressed")).toBe("false");
+    await user.click(screen.getByRole("button", { name: "电源与电池设置" }));
+    await waitFor(() => expect(actionMock).toHaveBeenCalledWith("open_battery_settings"));
+    await user.click(screen.getByRole("button", { name: "返回快速设置" }));
+
+    await user.click(screen.getByRole("button", { name: /^电源与电池/ }));
+    expect(screen.getByRole("dialog", { name: "电源与电池" })).toBeTruthy();
   });
 
   it("媒体卡显示真实会话，播放控制与进度跳转调用 GSMTC 后端", async () => {
@@ -427,6 +560,7 @@ describe("CalendarPanel", () => {
     await user.click(screen.getByRole("button", { name: "全部清除" }));
     await waitFor(() => expect(clearMock).toHaveBeenCalledTimes(1));
   });
+
   it("专注卡接入 Rust 专注命令：开始、暂停、继续、结束", async () => {
     const user = userEvent.setup();
     render(<CalendarPanel />);

@@ -6,14 +6,20 @@ use tauri::{AppHandle, State};
 
 use crate::db::Db;
 use crate::desktop_shell::{
-    self, agenda, controls, identity, local_calendar, media, metrics, notification_monitor,
-    notifications, preview, radios, search_history, tray_items, weather, wifi,
-    windows as shell_windows, DesktopShellApps, DesktopShellStatus,
+    self, agenda, app_actions, controls, identity, local_calendar, media, metrics,
+    notification_monitor, notifications, preview, radios, search_history, tray_items, weather,
+    wifi, windows as shell_windows, DesktopShellApps, DesktopShellStatus,
 };
 use crate::error::{AppError, AppResult};
 use crate::navigation::NavigationResult;
 
 const SETTINGS_WINDOWS: &[&str] = &["workspace", "main"];
+/// 内部设置键：Dock 固定项拖拽后的自定义顺序（target_id 列表，仅影响 Dock 展示顺序）。
+const DOCK_ORDER_SETTING: &str = "desktop_shell_dock_order";
+const DOCK_ORDER_MAX_ITEMS: usize = 64;
+/// 开始菜单固定项拖拽后的自定义顺序（与 Dock 顺序相互独立）。
+const START_PINNED_ORDER_SETTING: &str = "desktop_shell_start_pinned_order";
+const START_PINNED_ORDER_MAX_ITEMS: usize = 64;
 const ISLAND_WINDOWS: &[&str] = &[
     shell_windows::DOCK_LABEL,
     shell_windows::WEATHER_LABEL,
@@ -40,7 +46,6 @@ const RESTORE_WINDOWS: &[&str] = &[
     shell_windows::WEATHER_LABEL,
     shell_windows::TRAY_LABEL,
 ];
-
 /// 通知横幅窗口专属命令白名单：不加入 `SHELL_WINDOWS`，避免横幅获得全部壳层权限。
 const BANNER_WINDOWS: &[&str] = &[shell_windows::BANNER_LABEL];
 
@@ -117,10 +122,177 @@ pub async fn desktop_shell_apps(
     tauri::async_runtime::spawn_blocking(move || {
         let mut apps = desktop_shell::apps::shell_apps(&db)?;
         desktop_shell::running_apps::append_running_to_dock(&mut apps.dock, &apps.pinned);
+        // 读取并应用用户拖拽保存的 Dock 顺序；再为每个 Dock 条目补充运行窗口摘要（悬停预览 / 右键跳转列表）。
+        let order: Vec<String> = db
+            .get_setting(DOCK_ORDER_SETTING)?
+            .and_then(|value| serde_json::from_value(value).ok())
+            .unwrap_or_default();
+        desktop_shell::running_apps::apply_dock_order(&mut apps.dock, &order);
+        let pinned_order: Vec<String> = db
+            .get_setting(START_PINNED_ORDER_SETTING)?
+            .and_then(|value| serde_json::from_value(value).ok())
+            .unwrap_or_default();
+        desktop_shell::apps::apply_pinned_order(&mut apps.pinned, &pinned_order);
+        desktop_shell::running_apps::attach_window_summaries_live(&mut apps.dock);
         Ok::<_, AppError>(apps)
     })
     .await
     .map_err(|error| AppError::Agent(format!("读取壳层应用清单失败：{error}")))?
+}
+
+/// 读取当前前台窗口输入法与系统已安装键盘布局（输入法独立面板使用）。
+#[tauri::command]
+pub fn desktop_shell_ime_state(
+    window: tauri::Window,
+) -> AppResult<desktop_shell::ime::ImeState> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    Ok(desktop_shell::ime::state())
+}
+
+/// 切换当前前台窗口的键盘布局；`hkl` 必须来自 `desktop_shell_ime_state` 返回的列表。
+#[tauri::command]
+pub fn desktop_shell_set_ime_layout(window: tauri::Window, hkl: String) -> AppResult<bool> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    desktop_shell::ime::set_layout(&hkl).map_err(AppError::Unavailable)?;
+    Ok(true)
+}
+
+/// 读取系统活动声音输出设备与默认输出（快速设置「声音输出」子页使用）。
+#[tauri::command]
+pub fn desktop_shell_audio_state(window: tauri::Window) -> AppResult<desktop_shell::audio::AudioState> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    Ok(desktop_shell::audio::state())
+}
+
+/// 切换系统默认声音输出设备；`id` 必须来自 `desktop_shell_audio_state` 返回的列表。
+#[tauri::command]
+pub fn desktop_shell_set_audio_output(
+    window: tauri::Window,
+    id: String,
+) -> AppResult<desktop_shell::audio::AudioState> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    desktop_shell::audio::set_default_output(&id).map_err(AppError::Unavailable)
+}
+
+/// 读取默认输出设备上的应用音量会话（快速设置「音量混合器」使用）。
+#[tauri::command]
+pub fn desktop_shell_audio_sessions(
+    window: tauri::Window,
+) -> AppResult<desktop_shell::audio_mixer::AudioMixerState> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    Ok(desktop_shell::audio_mixer::state())
+}
+
+/// 调整指定应用分组的音量（0-100）；`sessionId` 必须来自 `desktop_shell_audio_sessions`。
+#[tauri::command]
+pub fn desktop_shell_set_audio_session_volume(
+    window: tauri::Window,
+    session_id: String,
+    percent: u8,
+) -> AppResult<desktop_shell::audio_mixer::AudioMixerState> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    desktop_shell::audio_mixer::set_session_volume(&session_id, percent)
+        .map_err(AppError::Unavailable)
+}
+
+/// 读取系统电源方案列表与活动方案（快速设置「电源与电池」子页使用）。
+#[tauri::command]
+pub fn desktop_shell_power_state(window: tauri::Window) -> AppResult<desktop_shell::power::PowerState> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    Ok(desktop_shell::power::state())
+}
+
+/// 切换系统活动电源方案；`id` 必须来自 `desktop_shell_power_state` 返回的列表。
+#[tauri::command]
+pub fn desktop_shell_set_power_plan(
+    window: tauri::Window,
+    id: String,
+) -> AppResult<desktop_shell::power::PowerState> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    desktop_shell::power::set_plan(&id).map_err(AppError::Unavailable)
+}
+
+/// 清理排序 target_id：去空白、去空项、限长并去重。
+fn clean_order(order: Vec<String>, max: usize, label: &str) -> AppResult<Vec<String>> {
+    if order.len() > max {
+        return Err(AppError::Unavailable(format!("{label}排序项过多")));
+    }
+    let mut cleaned: Vec<String> = Vec::with_capacity(order.len());
+    for id in order {
+        let id = id.trim();
+        if id.is_empty() || id.chars().count() > 260 {
+            continue;
+        }
+        if !cleaned.iter().any(|existing| existing == id) {
+            cleaned.push(id.to_string());
+        }
+    }
+    Ok(cleaned)
+}
+
+/// 保存 Dock 固定项拖拽后的顺序；下一次 `desktop_shell_apps` 返回时按该顺序排列固定项。
+#[tauri::command]
+pub fn desktop_shell_set_dock_order(
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+    order: Vec<String>,
+) -> AppResult<bool> {
+    assert_allowed(&window, &[shell_windows::DOCK_LABEL])?;
+    let cleaned = clean_order(order, DOCK_ORDER_MAX_ITEMS, "Dock ")?;
+    db.set_setting(DOCK_ORDER_SETTING, serde_json::json!(cleaned))?;
+    Ok(true)
+}
+
+/// 保存开始菜单固定项拖拽后的顺序（与 Dock 顺序相互独立）。
+#[tauri::command]
+pub fn desktop_shell_set_start_pinned_order(
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+    order: Vec<String>,
+) -> AppResult<bool> {
+    assert_allowed(&window, &[shell_windows::MENU_LABEL])?;
+    let cleaned = clean_order(order, START_PINNED_ORDER_MAX_ITEMS, "开始菜单固定项 ")?;
+    db.set_setting(START_PINNED_ORDER_SETTING, serde_json::json!(cleaned))?;
+    Ok(true)
+}
+
+/// 执行开始菜单固定项右键动作（`open_location` / `run_as_admin`）。
+#[tauri::command]
+pub async fn desktop_shell_app_action(
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+    target_id: String,
+    action: String,
+) -> AppResult<bool> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        app_actions::run_action(&db, &target_id, &action)
+    })
+    .await
+    .map_err(|error| AppError::Agent(format!("应用操作任务失败：{error}")))?
+    .map_err(AppError::Unavailable)
+}
+
+/// 关闭某个 Dock 应用目标的窗口（`hwnd = Some` 只关闭指定窗口；`None` 关闭全部窗口）。
+#[tauri::command]
+pub async fn desktop_shell_close_app_windows(
+    app: AppHandle,
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+    target_id: String,
+    hwnd: Option<isize>,
+) -> AppResult<usize> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    let db = db.inner().clone();
+    let closed = tauri::async_runtime::spawn_blocking(move || {
+        desktop_shell::running_apps::close_app_windows(&db, &target_id, hwnd)
+    })
+    .await
+    .map_err(|error| AppError::Agent(format!("关闭应用窗口任务失败：{error}")))?
+    .map_err(AppError::Unavailable)?;
+    let _ = tauri::Emitter::emit(&app, "desktop-shell://apps-changed", serde_json::json!({}));
+    Ok(closed)
 }
 
 #[tauri::command]
@@ -673,27 +845,6 @@ pub fn desktop_shell_clear_search_history(
 ) -> AppResult<Vec<String>> {
     assert_allowed(&window, SEARCH_HISTORY_WINDOWS)?;
     search_history::clear(db.inner())
-}
-
-/// 读取默认输出设备上的应用音量会话（快速设置「音量混合器」使用）。
-#[tauri::command]
-pub fn desktop_shell_audio_sessions(
-    window: tauri::Window,
-) -> AppResult<desktop_shell::audio_mixer::AudioMixerState> {
-    assert_allowed(&window, SHELL_WINDOWS)?;
-    Ok(desktop_shell::audio_mixer::state())
-}
-
-/// 调整指定应用分组的音量（0-100）；`sessionId` 必须来自 `desktop_shell_audio_sessions`。
-#[tauri::command]
-pub fn desktop_shell_set_audio_session_volume(
-    window: tauri::Window,
-    session_id: String,
-    percent: u8,
-) -> AppResult<desktop_shell::audio_mixer::AudioMixerState> {
-    assert_allowed(&window, SHELL_WINDOWS)?;
-    desktop_shell::audio_mixer::set_session_volume(&session_id, percent)
-        .map_err(AppError::Unavailable)
 }
 
 #[cfg(test)]

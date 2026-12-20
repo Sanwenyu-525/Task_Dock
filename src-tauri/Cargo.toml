@@ -162,6 +162,8 @@ windows-sys = { version = "0.60", features = [
   # 两个 feature 均在 windows-sys 0.60 内，无新增 crate 下载。
   "Win32_System_Pipes",
   "Win32_System_IO",
+  # 快速设置声音输出子页：Core Audio 播放端点枚举与 raw COM 切换默认输出。
+  "Win32_System_Com",
   # 桌面壳层 v2（ADR-0048）：电池/睡眠（Power）、电源操作（Shutdown）、本地磁盘（已有 FileSystem）、
   # SetupAPI 蓝牙设备电量与 WLAN SSID（均为现有 crate 的特性开关，不新增依赖）。
   "Win32_System_Power",
@@ -226,6 +228,9 @@ windows = { version = "0.62", features = [
   "Devices_Geolocation",
   "Devices_Radios",
   "Media_Control",
+  # 快速设置声音输出子页：IMMDeviceEnumerator / IPropertyStore 友好名称与端点属性。
+  "Win32_Media_Audio",
+  "Win32_Devices_FunctionDiscovery",
   "UI_Notifications",
   "UI_Notifications_Management",
 ] }

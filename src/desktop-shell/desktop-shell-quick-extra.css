@@ -1,0 +1,252 @@
+/* 快速设置「声音输出 / 电源与电池」子页补充样式：复用 ds-qs-sub 与 ds-dev-row，仅补选择态与电量概览。 */
+
+.ds-qs-sec {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-1);
+  margin-top: var(--space-0-5);
+  font-size: var(--font-size-10);
+  font-weight: 650;
+  letter-spacing: 0.4px;
+  color: var(--ds-ink-3);
+}
+
+.ds-choice {
+  width: 100%;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ds-ink);
+  background: var(--ds-tile-bg);
+  box-shadow: inset 0 0 0 1px var(--ds-line);
+  transition: background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.ds-choice:hover:not(:disabled):not(.is-active) {
+  background: var(--ds-btn-hover-bg);
+  box-shadow: var(--ds-btn-hover-shadow);
+}
+
+.ds-choice.is-active,
+.ds-choice.is-active:hover:not(:disabled) {
+  background: var(--ds-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--ds-accent-ring);
+}
+
+.ds-choice:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ds-choice:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--ds-accent-ring);
+}
+
+.ds-choice .ds-dev-ic {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-md);
+  color: var(--ds-ink-2);
+}
+
+.ds-choice .ds-dev-ic svg {
+  width: 15px;
+  height: 15px;
+}
+
+.ds-choice.is-active .ds-dev-ic {
+  background: var(--ds-solid-accent);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 5px 10px -5px var(--ds-accent-ring);
+}
+
+.ds-choice.is-active .ds-dev-info small {
+  color: var(--ds-ink-2);
+}
+
+.ds-choice-check {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ds-solid-accent);
+  color: #fff;
+  box-shadow: 0 4px 9px -5px var(--ds-accent-ring), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.ds-choice-check::before {
+  content: "";
+  width: 8px;
+  height: 4px;
+  border-left: 1.8px solid currentColor;
+  border-bottom: 1.8px solid currentColor;
+  transform: rotate(-45deg) translate(0.5px, -1px);
+}
+
+.ds-choice-hint {
+  flex: none;
+  font-size: var(--font-size-10);
+  font-weight: 600;
+  color: var(--ds-ink-3);
+}
+
+.ds-qs-sliderrow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.ds-qs-sliderrow .ds-qs-slider {
+  flex: 1;
+  min-width: 0;
+}
+
+.ds-qs-slider-more {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  color: var(--ds-ink-3);
+  transition: background-color 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
+}
+
+.ds-qs-slider-more:hover {
+  color: var(--ds-ink);
+  background: var(--ds-btn-hover-bg);
+  box-shadow: var(--ds-btn-hover-shadow);
+}
+
+.ds-qs-slider-more:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--ds-accent-ring);
+}
+
+.ds-power-hero {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  padding: var(--space-2-5);
+  border-radius: var(--radius-2xl);
+  background: var(--ds-tile-bg);
+  box-shadow: inset 0 0 0 1px var(--ds-line);
+}
+
+.ds-power-ic {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: var(--radius-xl);
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(140deg, rgba(34, 197, 94, 0.92), rgba(16, 185, 129, 0.78));
+  box-shadow: 0 8px 16px -9px rgba(16, 185, 129, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.ds-power-ic svg {
+  width: 22px;
+  height: 22px;
+}
+
+.ds-power-hero.is-empty .ds-power-ic {
+  color: var(--ds-accent);
+  background: var(--ds-hover-strong);
+  box-shadow: inset 0 0 0 1px var(--ds-accent-ring);
+}
+
+.ds-power-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  line-height: 1.3;
+}
+
+.ds-power-info b {
+  font-size: var(--font-size-section-title);
+  line-height: 1.1;
+  font-weight: 750;
+  color: var(--ds-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-power-info span {
+  font-size: var(--font-size-10-5);
+  color: var(--ds-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-power-chip {
+  flex: none;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-10);
+  font-weight: 650;
+  color: #34d399;
+  background: rgba(52, 211, 153, 0.14);
+  white-space: nowrap;
+}
+
+html[data-theme="light"] .ds-power-chip {
+  color: #047857;
+  background: rgba(5, 150, 105, 0.11);
+}
+
+.ds-power-chip.is-battery {
+  color: var(--ds-ink-2);
+  background: var(--ds-hover);
+}
+
+.ds-qs-batt-txt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-qs-batt-btn {
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--space-1) var(--space-1-5);
+  margin-left: calc(var(--space-1-5) * -1);
+  border-radius: var(--radius-sm);
+  transition: background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.ds-qs-batt-btn:hover {
+  background: var(--ds-btn-hover-bg);
+  box-shadow: var(--ds-btn-hover-shadow);
+}
+
+.ds-qs-batt-btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--ds-accent-ring);
+}
+
+.ds-qs-batt-btn svg:last-child {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--ds-ink-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-choice,
+  .ds-qs-slider-more,
+  .ds-qs-batt-btn {
+    transition: none;
+  }
+}

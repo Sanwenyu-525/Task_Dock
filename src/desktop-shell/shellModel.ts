@@ -55,6 +55,40 @@ export function pickMenuPinned(pinned: DesktopShellApp[], limit = Number.POSITIV
   return pinned.slice(0, Math.max(0, limit));
 }
 
+/**
+ * 应用持久化的开始菜单固定项顺序：先按 order 列出命中项，未列出的项保持原相对顺序排在末尾。
+ * 未知 id 会被忽略，不会产生空磁贴。
+ */
+export function applyPinnedOrder(
+  pinned: DesktopShellApp[],
+  order: string[] | null | undefined,
+): DesktopShellApp[] {
+  if (!order || order.length === 0) return pinned;
+  const remaining = [...pinned];
+  const ordered: DesktopShellApp[] = [];
+  for (const id of order) {
+    const index = remaining.findIndex((app) => app.target_id === id);
+    if (index >= 0) ordered.push(...remaining.splice(index, 1));
+  }
+  ordered.push(...remaining);
+  return ordered;
+}
+
+/**
+ * 计算固定项拖拽落位后的完整顺序：把 draggedId 从原位置取出后插入 targetIndex。
+ * targetIndex 基于拖拽开始时的格子位置（邻位实时让位算法，与原型一致）。
+ */
+export function reorderPinnedIds(
+  order: string[],
+  draggedId: string,
+  targetIndex: number,
+): string[] {
+  const others = order.filter((id) => id !== draggedId);
+  const index = Math.max(0, Math.min(others.length, Math.trunc(targetIndex)));
+  others.splice(index, 0, draggedId);
+  return others;
+}
+
 function normalizeExePath(raw: string | undefined): string {
   return (raw ?? "").trim().replace(/\//g, "\\").replace(/\\+$/g, "").toLowerCase();
 }

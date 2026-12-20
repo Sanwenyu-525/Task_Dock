@@ -71,6 +71,8 @@ fn appends_unpinned_running_apps_and_dedupes_by_exe_or_name() {
         use_count: 0,
         running,
         is_foreground: false,
+        is_pinned: true,
+        windows: Vec::new(),
     };
     let pinned = vec![
         shell_app("wechat", "微信", "C:\\Apps\\WeChat.exe", true),
@@ -173,6 +175,8 @@ fn resolves_exe_for_pinned_or_winpin_targets() {
         use_count: 0,
         running: false,
         is_foreground: false,
+        is_pinned: false,
+        windows: Vec::new(),
     };
     let pinned = vec![
         shell_app("wechat", "微信", "C:\\Apps\\WeChat.exe"),
@@ -212,4 +216,88 @@ fn only_direct_pins_allow_exe_focus() {
         r"C:\Windows\explorer.exe"
     ));
     assert!(!pin_allows_exe_focus("", "   "));
+}
+
+#[test]
+fn summarizes_running_windows_for_pinned_and_hwnd_targets() {
+    let app = |id: &str, name: &str, exe: &str, pinned: bool| ShellApp {
+        target_id: id.into(),
+        display_name: name.into(),
+        exe_path: exe.into(),
+        category: "应用".into(),
+        favorite: false,
+        search_keys: vec![],
+        last_used_at: None,
+        use_count: 0,
+        running: false,
+        is_foreground: false,
+        is_pinned: pinned,
+        windows: Vec::new(),
+    };
+    let windows = vec![
+        window(11, "c:/apps/wechat.exe", "微信", "WeChatMainWndForPC"),
+        window(12, "C:\\Apps\\WeChat.exe", "   ", "WeChatMainWndForPC"),
+        window(13, "C:\\Apps\\Other.exe", "别家窗口", "Other"),
+        window(14, "C:\\Windows\\explorer.exe", "Program Manager", "Progman"),
+        window(
+            7,
+            "C:\\Windows\\System32\\ApplicationFrameHost.exe",
+            "计算器",
+            "ApplicationFrameWindow",
+        ),
+        window(
+            8,
+            "C:\\Windows\\System32\\ApplicationFrameHost.exe",
+            "设置",
+            "ApplicationFrameWindow",
+        ),
+    ];
+    let mut apps = vec![
+        app("wechat", "微信", "C:\\Apps\\WeChat.exe", true),
+        app("running:hwnd:7", "计算器", "C:\\Windows\\System32\\ApplicationFrameHost.exe", false),
+    ];
+    attach_window_summaries(&mut apps, &windows, 12);
+    assert_eq!(apps[0].windows.len(), 2);
+    assert_eq!(apps[0].windows[0].hwnd, 11);
+    assert_eq!(apps[0].windows[1].hwnd, 12);
+    assert_eq!(apps[0].windows[1].title, "微信");
+    assert!(apps[0].running);
+    assert!(apps[0].is_foreground);
+    assert!(!apps[0].windows[0].is_foreground);
+    assert!(apps[0].windows[1].is_foreground);
+    assert_eq!(apps[1].windows.len(), 1);
+    assert_eq!(apps[1].windows[0].hwnd, 7);
+    assert_eq!(apps[1].windows[0].title, "计算器");
+    assert!(apps[1].running);
+}
+
+#[test]
+fn dock_order_reorders_pinned_and_keeps_running_tail() {
+    let app = |id: &str, pinned: bool| ShellApp {
+        target_id: id.into(),
+        display_name: id.into(),
+        exe_path: String::new(),
+        category: "应用".into(),
+        favorite: false,
+        search_keys: vec![],
+        last_used_at: None,
+        use_count: 0,
+        running: !pinned,
+        is_foreground: false,
+        is_pinned: pinned,
+        windows: Vec::new(),
+    };
+    let mut dock = vec![
+        app("a", true),
+        app("b", true),
+        app("c", true),
+        app("run1", false),
+        app("run2", false),
+    ];
+    apply_dock_order(
+        &mut dock,
+        &["c".to_string(), "missing".to_string(), "a".to_string()],
+    );
+    let ids: Vec<&str> = dock.iter().map(|item| item.target_id.as_str()).collect();
+    assert_eq!(ids, vec!["c", "a", "b", "run1", "run2"]);
 }

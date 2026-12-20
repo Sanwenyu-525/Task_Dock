@@ -17,6 +17,7 @@ import TrayPanelList from "./panels/TrayPanelList";
 import BluetoothPanel from "./panels/BluetoothPanel";
 import SysmonPanel from "./panels/SysmonPanel";
 import WeatherPanel from "./panels/WeatherPanel";
+import ImePanel from "./panels/ImePanel";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 
 interface FlyoutState {
@@ -41,6 +42,8 @@ function renderPanel(state: FlyoutState) {
       return <SysmonPanel key={`sysmon-${state.seq}`} />;
     case "weather":
       return <WeatherPanel key={`weather-${state.seq}`} />;
+    case "ime":
+      return <ImePanel key={`ime-${state.seq}`} />;
     default:
       return null;
   }

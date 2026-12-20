@@ -26,6 +26,7 @@ pub enum PanelKind {
     Bt,
     Sysmon,
     Weather,
+    Ime,
 }
 
 impl PanelKind {
@@ -38,6 +39,7 @@ impl PanelKind {
             "bt" => Some(Self::Bt),
             "sysmon" => Some(Self::Sysmon),
             "weather" => Some(Self::Weather),
+            "ime" => Some(Self::Ime),
             _ => None,
         }
     }
@@ -51,6 +53,7 @@ impl PanelKind {
             Self::Bt => "bt",
             Self::Sysmon => "sysmon",
             Self::Weather => "weather",
+            Self::Ime => "ime",
         }
     }
 
@@ -73,6 +76,7 @@ impl PanelKind {
             Self::Bt => geometry::BT_PANEL_SIZE,
             Self::Sysmon => geometry::SYSMON_PANEL_SIZE,
             Self::Weather => geometry::WEATHER_PANEL_SIZE,
+            Self::Ime => geometry::IME_PANEL_SIZE,
         }
     }
 }
@@ -215,6 +219,8 @@ pub fn open_panel_from(
     };
     let target_monitor = source_label.and_then(|label| windows::monitor_info_for_label(app, label));
     let (previous, menu_height, reopened_size) = {
+        // 浮层会抢走前台焦点；先记住此前的应用窗口，供输入法面板读取/切换其输入法。
+        let foreground_before = crate::navigation::window_manager::foreground_window();
         let mut state = super::lock_state();
         if !state.enabled {
             return Err("桌面壳层未启用".into());
@@ -232,6 +238,9 @@ pub fn open_panel_from(
             return Ok(());
         }
         let previous = state.panel;
+        if foreground_before != 0 && !super::ime::is_current_process_window(foreground_before) {
+            state.panel_return_hwnd = foreground_before;
+        }
         state.panel = Some(kind);
         state.flyout_monitor = target_monitor;
         state.menu_open = kind == PanelKind::Menu;
@@ -372,7 +381,8 @@ pub fn set_dock_metrics(app: &AppHandle, width_css: f64, height_css: f64) -> boo
         return false;
     }
     let width = width_css.clamp(160.0, 1400.0);
-    let height = height_css.clamp(32.0, 96.0);
+    // Dock 舞台在悬停预览 / 右键菜单展开时会临时高于胶囊本身，但底边始终锚定胶囊。
+    let height = height_css.clamp(32.0, geometry::DOCK_STAGE_MAX_HEIGHT);
     if let Ok(mut state) = STATE.lock() {
         state.dock_pill = (width, height);
     }
@@ -388,10 +398,11 @@ pub fn set_island_metrics(app: &AppHandle, label: &str, width_css: f64, height_c
     let height = height_css.clamp(32.0, 96.0);
     match label {
         windows::DOCK_LABEL => {
+            let dock_height = height_css.clamp(32.0, geometry::DOCK_STAGE_MAX_HEIGHT);
             if let Ok(mut state) = STATE.lock() {
-                state.dock_pill = (width, height);
+                state.dock_pill = (width, dock_height);
             }
-            windows::apply_dock_frame(app, width, height)
+            windows::apply_dock_frame(app, width, dock_height)
         }
         windows::WEATHER_LABEL => {
             if let Ok(mut state) = STATE.lock() {

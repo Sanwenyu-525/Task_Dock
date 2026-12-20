@@ -10,6 +10,7 @@
 //! 全局 `STATE` 互斥串行；`status()` 实时回读任务栏可见性，不缓存假值。
 
 pub mod agenda;
+pub mod app_actions;
 pub mod apps;
 pub mod audio_mixer;
 pub mod backdrop;
@@ -18,6 +19,9 @@ pub mod geolocation;
 pub mod geometry;
 pub mod hook;
 pub mod identity;
+pub mod ime;
+pub mod audio;
+pub mod power;
 pub mod installed_apps;
 pub mod local_calendar;
 mod menu;
@@ -90,6 +94,8 @@ struct ShellState {
     /// 共享浮层锚定的显示器（物理矩形与缩放；None 使用主屏）。
     flyout_monitor: Option<(RectPx, f64)>,
     panel_size: (f64, f64),
+    /// 打开共享浮层前的前台应用窗口句柄（浮层抢到焦点后，输入法面板仍切换它）。
+    panel_return_hwnd: isize,
     hook_active: bool,
     win_key_enabled: bool,
     last_error: Option<String>,
@@ -127,6 +133,7 @@ static STATE: Mutex<ShellState> = Mutex::new(ShellState {
     weather_size: (geometry::WEATHER_WIDTH, geometry::WEATHER_HEIGHT),
     tray_size: (geometry::TRAY_WIDTH, geometry::DOCK_HEIGHT),
     menu_height_css: 380.0,
+    panel_return_hwnd: 0,
     native_preview: false,
     secondary: Vec::new(),
 });

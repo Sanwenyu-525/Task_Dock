@@ -3,7 +3,10 @@
 import "../windowControlStyles";
 import "./desktop-shell.css";
 import "./desktop-shell-panels.css";
+import "./desktop-shell-ime.css";
+import "./desktop-shell-quick-extra.css";
 import "./desktop-shell-allapps.css";
+import "./desktop-shell-start-menu.css";
 
 import { mountWindow } from "../boot/mountWindow";
 import FlyoutApp from "./FlyoutApp";

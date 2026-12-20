@@ -13,7 +13,8 @@ export type DesktopShellPanelName =
   | "tray"
   | "bt"
   | "sysmon"
-  | "weather";
+  | "weather"
+  | "ime";
 
 /** 与 Rust `desktop_shell::DesktopShellStatus` 对齐。 */
 export interface DesktopShellStatus {
@@ -51,6 +52,56 @@ export interface RadiosState {
   airplane: boolean;
   wifi_supported: boolean;
   bluetooth_supported: boolean;
+  message: string | null;
+}
+
+/** 与 Rust `desktop_shell::ime::ImeLayout` 对齐。 */
+export interface DesktopShellImeLayout {
+  /** 键盘布局句柄的十六进制标识（不透明，仅回传给切换命令）。 */
+  hkl: string;
+  name: string;
+  short: string;
+  lang_id: number;
+  active: boolean;
+}
+
+/** 与 Rust `desktop_shell::ime::ImeState` 对齐。 */
+export interface DesktopShellImeState {
+  available: boolean;
+  current_hkl: string;
+  current_name: string;
+  current_short: string;
+  layouts: DesktopShellImeLayout[];
+  message: string | null;
+}
+
+/** 与 Rust `desktop_shell::audio::AudioOutputDevice` 对齐。 */
+export interface DesktopShellAudioOutput {
+  id: string;
+  name: string;
+  is_default: boolean;
+}
+
+/** 与 Rust `desktop_shell::audio::AudioState` 对齐（Core Audio 活动播放设备）。 */
+export interface DesktopShellAudioState {
+  available: boolean;
+  default_id: string | null;
+  outputs: DesktopShellAudioOutput[];
+  message: string | null;
+}
+
+/** 与 Rust `desktop_shell::power::PowerPlan` 对齐（powercfg /list）。 */
+export interface DesktopShellPowerPlan {
+  id: string;
+  name: string;
+  active: boolean;
+}
+
+/** 与 Rust `desktop_shell::power::PowerState` 对齐（系统电源方案）。 */
+export interface DesktopShellPowerState {
+  available: boolean;
+  active_id: string | null;
+  plans: DesktopShellPowerPlan[];
   message: string | null;
 }
 
@@ -94,6 +145,17 @@ export interface DesktopShellApp {
   running: boolean;
   /** 当前前台窗口属于该应用。 */
   is_foreground: boolean;
+  /** 是否来自任务栏固定项（Dock 拖拽重排只作用于固定项）。 */
+  is_pinned?: boolean;
+  /** 当前运行窗口摘要（Dock 悬停预览 / 右键跳转列表使用）。 */
+  windows?: DesktopShellWindowInfo[];
+}
+
+export interface DesktopShellWindowInfo {
+  hwnd: number;
+  title: string;
+  is_foreground: boolean;
+  is_minimized?: boolean;
 }
 
 export interface DesktopShellApps {
@@ -320,6 +382,7 @@ export type DesktopShellSystemAction =
   | "open_display_settings"
   | "open_sound_settings"
   | "open_personalization_settings"
+  | "open_language_settings"
   | "open_all_settings";
 
 export type BackdropKind = "dock" | "weather" | "tray";
@@ -333,6 +396,48 @@ export const desktopShellRestoreNative = () =>
   invoke<DesktopShellStatus>("desktop_shell_restore_native");
 
 export const desktopShellApps = () => invoke<DesktopShellApps>("desktop_shell_apps");
+
+/** 输入法面板：当前前台窗口输入法与系统已安装键盘布局列表。 */
+export const desktopShellImeState = () =>
+  invoke<DesktopShellImeState>("desktop_shell_ime_state");
+
+/** 切换当前前台窗口的键盘布局（`hkl` 必须来自 `desktopShellImeState`）。 */
+export const desktopShellSetImeLayout = (hkl: string) =>
+  invoke<boolean>("desktop_shell_set_ime_layout", { hkl });
+
+/** 快速设置「声音输出」子页：系统活动播放设备与默认输出。 */
+export const desktopShellAudioState = () =>
+  invoke<DesktopShellAudioState>("desktop_shell_audio_state");
+
+/** 切换系统默认声音输出设备（`id` 必须来自 `desktopShellAudioState`）。 */
+export const desktopShellSetAudioOutput = (id: string) =>
+  invoke<DesktopShellAudioState>("desktop_shell_set_audio_output", { id });
+
+/** 快速设置「电源与电池」子页：系统电源方案列表与活动方案。 */
+export const desktopShellPowerState = () =>
+  invoke<DesktopShellPowerState>("desktop_shell_power_state");
+
+/** 切换系统活动电源方案（`id` 必须来自 `desktopShellPowerState`）。 */
+export const desktopShellSetPowerPlan = (id: string) =>
+  invoke<DesktopShellPowerState>("desktop_shell_set_power_plan", { id });
+
+/** 保存 Dock 固定项拖拽后的自定义顺序（仅影响 Dock 展示顺序，不改 Windows 固定目录）。 */
+export const desktopShellSetDockOrder = (order: string[]) =>
+  invoke<boolean>("desktop_shell_set_dock_order", { order });
+
+/** 保存开始菜单固定项拖拽后的自定义顺序（与 Dock 顺序相互独立）。 */
+export const desktopShellSetStartPinnedOrder = (order: string[]) =>
+  invoke<boolean>("desktop_shell_set_start_pinned_order", { order });
+
+export type DesktopShellAppAction = "open_location" | "run_as_admin";
+
+/** 开始菜单固定项右键动作：由后端按 target_id 解析真实路径后执行。 */
+export const desktopShellAppAction = (targetId: string, action: DesktopShellAppAction) =>
+  invoke<boolean>("desktop_shell_app_action", { targetId, action });
+
+/** 关闭某个 Dock 应用目标的窗口；`hwnd` 为空时关闭该目标全部窗口，返回已消失的窗口数。 */
+export const desktopShellCloseAppWindows = (targetId: string, hwnd?: number | null) =>
+  invoke<number>("desktop_shell_close_app_windows", { targetId, hwnd: hwnd ?? null });
 
 /** 开始菜单全量已安装应用索引（复用 app_discovery 扫描缓存；不含 advanced 项）。 */
 export const desktopShellInstalledApps = () =>
