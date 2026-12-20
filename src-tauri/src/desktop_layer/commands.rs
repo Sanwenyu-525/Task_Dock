@@ -29,6 +29,8 @@ const SETTINGS_WINDOWS: &[&str] = &["workspace", "main"];
 const LAYER_WINDOWS: &[&str] = &[LAYER_LABEL];
 /// 桌面舱窗口：可读状态、切场景、收起舱、读取舱数据与打开工作台。
 const CABIN_WINDOWS: &[&str] = &[CABIN_LABEL];
+/// 允许打开/聚焦工作台并投递导航的窗口：桌面舱，以及需要跳转搜索结果的桌面壳层开始菜单。
+const WORKBENCH_OPEN_WINDOWS: &[&str] = &[CABIN_LABEL, crate::desktop_shell::windows::MENU_LABEL];
 /// 临时重命名输入窗口：只允许读取初始数据、提交与取消自己的请求。
 const PROMPT_WINDOWS: &[&str] = &[PROMPT_LABEL];
 
@@ -352,7 +354,7 @@ pub fn desktop_layer_agenda(
     agenda::cabin_agenda(db.inner(), month.as_deref())
 }
 
-/// 从桌面舱打开/聚焦工作台并投递结构化导航（复用统一导航队列与回执协议）。
+/// 从桌面舱或桌面壳层开始菜单打开/聚焦工作台并投递结构化导航（复用统一导航队列与回执协议）。
 #[tauri::command]
 pub async fn desktop_layer_open_in_workbench(
     app: AppHandle,
@@ -361,7 +363,7 @@ pub async fn desktop_layer_open_in_workbench(
     target: WorkbenchNavTarget,
     request_id: Option<i64>,
 ) -> AppResult<WorkbenchOpenResult> {
-    assert_allowed(&window, CABIN_WINDOWS, "打开工作台")?;
+    assert_allowed(&window, WORKBENCH_OPEN_WINDOWS, "打开工作台")?;
     let target = normalize_workbench_target(Some(target))?;
     let (created, request_id) = open_or_focus_workbench(
         &app,
@@ -415,6 +417,18 @@ mod tests {
         assert!(PROMPT_WINDOWS.contains(&PROMPT_LABEL));
         assert!(!PROMPT_WINDOWS.contains(&LAYER_LABEL));
         assert!(!LAYER_WINDOWS.contains(&PROMPT_LABEL));
+    }
+
+    #[test]
+    fn only_workbench_open_command_whitelists_shell_menu() {
+        // 开始菜单只获得「打开工作台」权限，桌面层其余命令仍只允许桌面层窗口。
+        let menu = crate::desktop_shell::windows::MENU_LABEL;
+        assert!(WORKBENCH_OPEN_WINDOWS.contains(&CABIN_LABEL));
+        assert!(WORKBENCH_OPEN_WINDOWS.contains(&menu));
+        assert!(!CABIN_WINDOWS.contains(&menu));
+        assert!(!LAYER_WINDOWS.contains(&menu));
+        assert!(!SETTINGS_WINDOWS.contains(&menu));
+        assert!(!PROMPT_WINDOWS.contains(&menu));
     }
 
     #[test]

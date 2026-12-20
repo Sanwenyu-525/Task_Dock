@@ -127,6 +127,14 @@ vi.mock("../lib/navigation", async (importOriginal) => {
   return { ...actual, navAppIcon: vi.fn(async () => null) };
 });
 
+vi.mock("../lib/globalSearchBridge", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/globalSearchBridge")>();
+  return {
+    ...actual,
+    globalSearch: vi.fn(async (query: string) => ({ query, groups: [], total_returned: 0 })),
+  };
+});
+
 import Dock from "./Dock";
 import StartMenuApp from "./StartMenuApp";
 import TrayIsland from "./TrayIsland";

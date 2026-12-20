@@ -9,6 +9,7 @@
 > 多显示器副任务栏（2026-12-20）：新增 `secondary.rs`、副屏入口 `desktop-shell-secondary.html` 与 `SecondaryTaskbar.tsx`；每块副屏底部预留条带生成整宽任务栏，隐去 `Shell_SecondaryTrayWnd` 并用空窗口区域保留 Explorer 工作区预留；共享浮层按来源窗口 label 锚定到对应副屏；单屏环境为空操作，多屏真机验证需在有双屏的 Windows 环境执行。
 > 副屏任务栏自动协调（2026-12-20）：新增 `secondary_watch.rs` 独立后台隐藏窗口，监听 `TaskbarCreated` / `WM_DISPLAYCHANGE` 广播并 1 秒定时兜底；显示器热插拔、分辨率/DPI/排列变化自动重建副屏任务栏，Explorer 重启只刷新并隐去新的原生副任务栏句柄；`OP_LOCK` 串行化协调与启停/原生预览生命周期。
 > 快速设置 Wi‑Fi 网络列表（2026-12-20）：新增 `wifi.rs`、`desktop_shell_wifi_networks` / `desktop_shell_wifi_connect` 与 `WifiSubView.tsx`；通过 Windows 原生 WLAN API（`WlanGetAvailableNetworkList` / `WlanQueryInterface` / `WlanConnect` / `WlanSetProfile`）枚举可用网络、展示信号/安全/已保存/已连接状态，并支持已保存网络、开放网络与 WPA/WPA2‑Personal 密码连接。
+> 开始菜单全局搜索（2026-12-20）：新增 `useStartMenuSearch.ts`、`startMenuSearchModel.ts`、`useStartMenuLaunchers.ts` 与 `StartMenuSearchResults.tsx`；输入关键词时本地应用过滤保持即时，同时防抖（180ms）复用既有只读 `global_search` 搜索 10 类 Task Dock 内容（任务/剪贴板/收集箱/暂存架/笔记/工作现场/规划/知识/Agent/生活，每类 3 条，排除重复的 apps 与开发者 components），分组展示并合并为统一 ↑↓/Enter 列表；内容结果经共享 `src/services/searchOpenPlan.ts` 映射后调用 `desktop_layer_open_in_workbench` 打开并定位主工作台（仅该命令白名单追加 `desktop-shell-menu`，其余桌面层命令权限不变）；内容搜索失败仅影响内容区，支持重试，过期响应自动丢弃。
 
 ## 1. 定位与范围
 
@@ -19,7 +20,7 @@
 - **右托盘岛**（`desktop-shell-tray`，靠右，不聚焦）：托盘面板入口（托盘面板含 Windows 托盘图标镜像）、输入法状态（前台键盘布局 中/英）、网络/音量（音量图标支持滚轮 ±5% 调节并合并写入 `desktop_shell_set_volume`）/电池（打开快速设置）、纵向紧凑的蓝牙设备电量芯片与磁盘/内存芯片、切回原生任务栏、时钟日期（未读通知红点）、显示桌面（`SendInput Win+D`）。
 - **快速设置**：顶部媒体卡接入 Windows GSMTC 真实媒体会话——显示来源应用、标题、艺术家/专辑、专辑封面与进度，多系统媒体会话时可切换目标会话，支持播放/暂停、上一首、下一首以及进度条点击/拖动/键盘（←/→ ±5 秒、Home/End）跳转；没有活跃会话时隐藏卡片。Wi‑Fi / 蓝牙采用复合磁贴——左半区切真实 Radio 开关，右半区进入详情子页（Wi‑Fi 当前连接与可用网络列表 / 真实蓝牙设备电量，可返回、刷新或打开 Windows 设置）；**Wi‑Fi 详情**：进入时通过 WLAN API 扫描并列出附近网络（按已连接、已保存、信号排序），显示信号强度与安全类型；已保存或开放网络一键连接，WPA/WPA2‑Personal 新网络内联输入密码创建配置后连接，连接成功后回读刷新；WPA3 首次连接、企业 802.1X 与 WEP 明确提示使用 Windows 设置。进入子页时锁定主面板高度，列表区内部滚动，底部操作贴底。另有亮度/音量滑杆、飞行模式、节电模式与所有设置入口。
 - **共享浮层**（`desktop-shell-menu`，可聚焦、失焦自动收起）：承载开始菜单、快速设置、日历通知、托盘面板、蓝牙设备、系统资源、天气面板；按面板锚点（开始菜单居中、天气左锚、其余右锚）动态定位。
-- **开始菜单**：620px 双栏拟态液态玻璃面板——搜索框（拼音首字母/英文/分类）、已固定 4 列网格（**来源为 Windows 任务栏固定应用**：读取 `%APPDATA%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\*.lnk`，数量与 Windows 固定项一致、不截断；未匹配 Task Dock 应用库的固定项以 `winpin:` 合成项保留并可直接搜索/启动，系统内置项显示中文名「文件资源管理器 / 任务管理器」，检索键含原文、紧凑英文名、首字母缩写与 `vscode` 等常见别名）、最近使用前 4、提示卡、搜索全宽结果（↑↓ / Enter / Esc）、底部账户区（Windows 用户名 + 打开 `ms-settings:yourinfo`）与电源菜单（锁定 / 睡眠 / 关机 / 重启，真实系统调用）。**全量应用索引**：`desktop_shell_installed_apps` 复用 `navigation::app_discovery`（开始菜单快捷方式 / 注册表 / UWP / 常用路径，进程内 5 分钟缓存）为「全部应用」视图与搜索补充未入库应用（排除 `advanced` 卸载/安装例程等项），按显示名排序、按 exe 路径/显示名与固定项及应用库目标去重；`installed:` 条目点击后由后端按当前索引复核 app_key 再启动（Win32 走 exe + 参数，UWP 走 `explorer.exe shell:AppsFolder\<AUMID>`），真实图标经 `nav_app_icon(app_key)` 提取。每次打开菜单都会重新读取 Windows 固定项与已安装索引，常驻 Dock 每 4 秒同步固定项（后端按固定目录签名缓存，目录未变化不重复解析快捷方式）；Dock 固定磁贴取同一列表前 8 个；任务栏固定目录不可用时回退到应用库收藏（前 12）。
+- **开始菜单**：620px 双栏拟态液态玻璃面板——搜索框（拼音首字母/英文/分类）、已固定 4 列网格（**来源为 Windows 任务栏固定应用**：读取 `%APPDATA%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\*.lnk`，数量与 Windows 固定项一致、不截断；未匹配 Task Dock 应用库的固定项以 `winpin:` 合成项保留并可直接搜索/启动，系统内置项显示中文名「文件资源管理器 / 任务管理器」，检索键含原文、紧凑英文名、首字母缩写与 `vscode` 等常见别名）、最近使用前 4、提示卡、搜索全宽结果（↑↓ / Enter / Esc）、底部账户区（Windows 用户名 + 打开 `ms-settings:yourinfo`）与电源菜单（锁定 / 睡眠 / 关机 / 重启，真实系统调用）。**全量应用索引**：`desktop_shell_installed_apps` 复用 `navigation::app_discovery`（开始菜单快捷方式 / 注册表 / UWP / 常用路径，进程内 5 分钟缓存）为「全部应用」视图与搜索补充未入库应用（排除 `advanced` 卸载/安装例程等项），按显示名排序、按 exe 路径/显示名与固定项及应用库目标去重；`installed:` 条目点击后由后端按当前索引复核 app_key 再启动（Win32 走 exe + 参数，UWP 走 `explorer.exe shell:AppsFolder\<AUMID>`），真实图标经 `nav_app_icon(app_key)` 提取。每次打开菜单都会重新读取 Windows 固定项与已安装索引，常驻 Dock 每 4 秒同步固定项（后端按固定目录签名缓存，目录未变化不重复解析快捷方式）；Dock 固定磁贴取同一列表前 8 个；任务栏固定目录不可用时回退到应用库收藏（前 12）。**Task Dock 内容搜索**：输入关键词时除本地应用过滤外，防抖调用 `global_search` 搜索任务、剪贴板、收集箱、暂存架、笔记、工作现场、规划、知识、Agent 与生活记录 10 类内容（每类最多 3 条，排除 apps 与 components）；结果按「应用」与各内容分类分组展示，分组标题显示命中数，超出时标注「还有更多」；结果区固定最大高度内部滚动，应用与内容合并为统一 ↑↓ / Enter 列表，内容结果打开并聚焦主工作台对应条目，不支持的类型与打开失败在菜单内明确提示。
 - **接管与恢复**：隐藏主屏 `Shell_TrayWnd`；用隐藏 Win32 宿主窗口通过 `SPI_GETWORKAREA / SPI_SETWORKAREA` 把主屏工作区底部收缩 64 DIP 并每秒自愈（不用 AppBar：实测 `ABM_QUERYPOS` 始终避开原生任务栏）；四层恢复兜底（正常关闭/退出、`Ctrl+Win+T`、看护进程、crash marker 自愈）。
 - **多显示器副任务栏**：检测非主屏显示器，仅当该副屏工作区底部存在 Explorer 预留条带时，为它生成标签为 `desktop-shell-secondary-<index>` 的整宽贴底窗口（高度严格等于条带高度，不修改副屏工作区）；用 `SetWindowRgn(空区域)` 隐去该副屏的 `Shell_SecondaryTrayWnd`（保留工作区预留），停用/临时预览原生任务栏/退出/看护恢复时清空区域恢复原生副屏任务栏。副屏任务栏提供开始/搜索/任务视图、固定与已运行应用、快速设置/托盘/日历/显示桌面入口，共享浮层按来源窗口 label 锚定到对应副屏。
 
@@ -51,7 +52,8 @@ src-tauri/src/desktop_shell/
 ├─ wifi.rs       Windows WLAN API 可用 Wi‑Fi 网络枚举与连接（配置 XML / 错误码映射 / 纯函数单测）
 ├─ pinyin_keys.rs 拼音首字母与全拼
 src-tauri/src/commands/desktop_shell.rs   IPC 命令 + 窗口白名单
-src/desktop-shell/                        WeatherIsland / Dock / TrayIsland / SecondaryTaskbar / FlyoutApp / StartMenuApp / panels/* / hooks / 图标 / 样式
+src/desktop-shell/                        WeatherIsland / Dock / TrayIsland / SecondaryTaskbar / FlyoutApp / StartMenuApp / StartMenuSearchResults / useStartMenuSearch / useStartMenuLaunchers / startMenuSearchModel / panels/* / hooks / 图标 / 样式
+src/services/searchOpenPlan.ts            搜索结果打开计划（桌面舱与开始菜单共用：应用启动 / 工作台定位）
 desktop-shell-{weather,dock,tray,menu,secondary}.html  五个极轻入口（Vite 多页；secondary 为副屏整宽任务栏入口）
 src/components/settings/DesktopShellSection.tsx  设置页区块
 src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
@@ -124,6 +126,7 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 - 运行中应用/窗口切换：Rust `npm run cargo -- test --lib desktop_shell::running_apps` 覆盖窗口分组过滤、固定项去重、多窗口 Z 序循环（`cycle_target_hwnd`）与固定项 exe 解析；真机点击行为需在桌面壳层启用后按验收清单复核。
 - 多显示器副任务栏：Rust `npm run cargo -- test --lib desktop_shell::secondary` 覆盖 label 解析、副屏筛选/稳定编号、底部条带几何与副任务栏窗口归属；`desktop_shell::secondary_watch` 纯规划单测覆盖拓扑不变、Explorer 重启句柄刷新、句柄消失、新增/移除/移动/条带高度/缩放变化与窗口缺失触发重建；前端 `secondary-taskbar.test.tsx` 覆盖应用清单、开始/搜索、应用启动、面板切换与系统动作。当前单屏环境无法验证真实副屏显示、副屏工作区预留、原生副屏任务栏隐去/恢复、热插拔/Explorer 重启自动恢复与跨屏浮层锚定，相关真机验收未执行。
 - Wi‑Fi 网络列表与连接：Rust `desktop_shell::wifi` 纯函数单测覆盖安全类型文案、开放/WPA2/WPA 配置判定、PSK 密码规则、XML 转义、去重排序；Windows 实机 `-- --ignored` 探针通过真实 WLAN API 枚举本机网络并验证已连接 SSID 幂等连接。前端 `wifi-subview.test.tsx` 覆盖列表加载/已保存/已连接状态、开放与已保存网络连接、密码表单校验与错误提示。
+- 开始菜单全局搜索：前端 `start-menu-search.test.tsx` 覆盖固定分类集与每类 3 条、分组渲染与「还有更多」、应用与内容合并键盘导航和跨窗打开计划、内容失败重试不阻塞应用、加载/过期响应丢弃与关闭清空、不支持分类提示；`src/services/searchOpenPlan.test.ts` 覆盖共享定位映射与规划/Agent 上下文，`cabinModel.test.ts` 回归桌面舱复用；`shell-windows.test.tsx` 回归原应用搜索；Rust `desktop_layer::commands` 单测覆盖仅 `desktop_layer_open_in_workbench` 白名单开始菜单窗口。真机开始菜单输入内容并跳转工作台的交互按验收清单第 9 项复核。
 - 类型与守卫：`npm run typecheck`、`npm run size:guard`（报告模式，历史文件基线不阻断）、`npm run docs:check`。
 
 ## 5. 原生验收清单（Windows 11 真机）
@@ -136,13 +139,14 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 6. 主题/DPI：深/浅主题 + 125% DPI 截图核对；多显示器和 200% 如环境不具备如实记录未执行。
 7. 多屏自动恢复（当前单屏环境未执行）：启用壳层后插拔副屏、切换副屏分辨率/DPI/排列，副任务栏自动按新条带重建；重启 Explorer 后副屏原生任务栏重新被隐去且副任务栏置顶可用；原生预览期间发生上述变化，退出预览后自动补齐；关闭壳层后无协调线程残留。
 8. Wi‑Fi 网络列表与连接：打开快速设置 Wi‑Fi 子页能扫描并列出附近网络（信号/安全/已保存/已连接）；点击已保存或开放网络成功连接并刷新当前网络；WPA2‑Personal 新网络输入正确密码连接成功、错误密码超时提示；WPA3 首次连接/企业/WEP 显示明确降级提示；断开或关闭 Wi‑Fi 后列表按预期清空/提示。
+9. 开始菜单全局搜索：输入任务/笔记/剪贴板等关键词，本地应用结果立即显示、内容结果按分类分组且每类最多 3 条；↑↓ 可在应用与内容行间连续循环、Enter/点击应用可启动、Enter/点击内容可打开并聚焦主工作台并定位到对应条目；关闭菜单后不出现旧响应回填；错误/超时仅影响内容区且可重试；深/浅主题和 125% DPI 下结果区内部滚动正常、不遮挡底部账户区。
 
 ## 6. 已知限制与风险
 
 - 新增 Win32 调用较多，亮度/蓝牙电量/Wi‑Fi SSID 依赖设备与驱动能力，失败均独立降级不阻塞主流程。
 - Wi‑Fi 真实开关与状态读取已接入 WinRT Radio（`radios.rs`）；可用网络列表与连接已接入 Windows 原生 WLAN API（`wifi.rs`），支持已保存/开放网络与 WPA/WPA2‑Personal 密码配置；WPA3 首次连接、企业 802.1X、WEP 与热点创建仍进 Windows 设置；Wi‑Fi 关闭/飞行模式或 WLAN AutoConfig 服务未运行时列表按降级文案提示，不伪造网络。
 - Windows 托盘镜像依赖 Windows 11 的 UI Automation 树（`SystemTray.NormalButton` / `NotifyItemIcon` / 溢出窗口类名）；只展示名称与通用托盘图标，点击按重新枚举后的 scope + index 定位，若图标顺序变化会提示重新打开托盘面板；部分第三方图标的右键菜单/拖拽排序不在镜像范围，失败时仍可用「原生任务栏预览」。
-- 开始菜单全量索引复用 `app_discovery` 缓存（5 分钟 TTL），首次打开冷扫描可能需要数秒并显示「正在索引已安装应用…」；卸载/安装例程等 `advanced` 项默认不进入开始菜单；仅扫描当前用户与公共开始菜单、注册表和 UWP 可发现项，不索引文件/网页/命令搜索。
+- 开始菜单全量索引复用 `app_discovery` 缓存（5 分钟 TTL），首次打开冷扫描可能需要数秒并显示「正在索引已安装应用…」；卸载/安装例程等 `advanced` 项默认不进入开始菜单；仅扫描当前用户与公共开始菜单、注册表和 UWP 可发现项，不索引文件/网页/命令搜索；开始菜单内容搜索复用只读 `global_search`（10 类 Task Dock 内容、每类 3 条），不新增独立索引，也不提供分类筛选标签、搜索历史或网页搜索。
 - 浮层窗口标签仍为 `desktop-shell-menu`（历史兼容），实际语义已是共享浮层。
 - 媒体卡展示当前会话的标题/艺术家/专辑/封面/来源与进度，多会话时显示应用切换条；部分应用不提供封面缩略图时回退音符占位图。同一来源应用只保留一个会话（按 AUMID 去重），会话切换条最多列出 8 个会话；来源应用名称由前端按 AUMID 常见映射生成（未知时回退可执行名）。媒体应用不支持的动作（如不可跳转、不可切歌）对应按钮禁用或进度条只读；真实 Windows GSMTC 与全量应用启动真机行为需按验收清单复核。
 - 工作区占位与第三方任务栏工具可能相互覆盖：宿主窗口每秒校正并尊重保存原值；恢复时写回启用前工作区。多显示器副任务栏不改副屏工作区，仅覆盖 Explorer 为副屏任务栏预留的底部条带；副屏没有预留条带（无任务栏/自动隐藏/竖直任务栏）时不生成副任务栏。启用期间 `secondary_watch` 独立隐藏窗口监听 `TaskbarCreated` / `WM_DISPLAYCHANGE` 并以 1 秒定时兜底：副屏拓扑变化时销毁并重建副屏任务栏，Explorer 重启时只刷新并隐去新的原生副任务栏句柄，协调失败限频告警并在下次事件重试；预览期间协调器暂停，退出预览立即补一次协调。真实多屏热插拔、DPI 变化与 Explorer 重启自动恢复受当前单屏环境限制未真机验证，按验收清单第 7 项在双屏机器复核。

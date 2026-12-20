@@ -1,11 +1,10 @@
 //! 开始菜单窗口（`desktop-shell-menu`）：D 双栏工作台 —— 620px 玻璃面板，
 //! 顶部搜索框；默认视图左「已固定」4 列网格 + 右「最近使用」与提示卡；
-//! 输入关键词切换全宽结果列表，支持 ↑↓ 选择、Enter 启动、Esc 收起。
+//! 输入关键词切换全宽结果列表（应用 + Task Dock 全局搜索内容），支持 ↑↓ 选择、Enter 打开、Esc 收起。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   desktopShellCloseMenu,
-  desktopShellLaunch,
   desktopShellMetrics,
   desktopShellSetMenuHeight,
   desktopShellSystemAction,
@@ -17,6 +16,7 @@ import AllAppsView from "./AllAppsView";
 import ShellAppIcon from "./ShellAppIcon";
 import ShellIcon from "./shellIcons";
 import StartMenuFooter from "./StartMenuFooter";
+import StartMenuSearchResults from "./StartMenuSearchResults";
 import {
   filterApps,
   formatRecentTime,
@@ -27,11 +27,13 @@ import {
   pickMenuPinned,
   sortAppsAlphabetically,
 } from "./shellModel";
-import type { DesktopShellApp } from "../lib/bridge";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { useInstalledApps } from "./useInstalledApps";
+import { useStartMenuLaunchers } from "./useStartMenuLaunchers";
+import { useStartMenuSearch } from "./useStartMenuSearch";
 import { useShellData } from "./useShellData";
 import { useShellTheme } from "./useShellTheme";
+import { buildStartMenuSearchRows } from "./startMenuSearchModel";
 
 interface StartMenuAppProps {
   /** 浮层每次打开都会重新挂载：挂载时直接把焦点放到搜索框。 */
@@ -78,6 +80,8 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
     const focus = () => {
       const input = inputRef.current;
       if (!input) return;
+      // 用户已在 60ms 兜底定时器前聚焦并开始输入时不重复全选，避免吞掉首字符。
+      if (document.activeElement === input) return;
       input.focus({ preventScroll: true });
       input.select();
     };
@@ -90,7 +94,8 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
   }, [focusSearchOnMount]);
 
   const normalized = normalizeQuery(query);
-  const searching = normalized.length > 0;
+  const rawQuery = query.trim();
+  const searching = rawQuery.length > 0;
   const allApps = useMemo(
     () => mergeInstalledApps(data?.all ?? [], installedApps),
     [data, installedApps],
@@ -99,11 +104,26 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
     () => (searching ? filterApps(allApps, normalized) : []),
     [allApps, searching, normalized],
   );
+  const {
+    groups: contentGroups,
+    loading: contentLoading,
+    error: contentError,
+    retry: retryContentSearch,
+  } = useStartMenuSearch(rawQuery, searching);
+  const searchRows = useMemo(
+    () => buildStartMenuSearchRows(results, contentGroups),
+    [results, contentGroups],
+  );
+  const rowIndexByKey = useMemo(
+    () => new Map(searchRows.map((row, index) => [row.key, index])),
+    [searchRows],
+  );
   const sortedAllApps = useMemo(() => sortAppsAlphabetically(allApps), [allApps]);
-  const selectedIndex = nextSelectionAfterFilter(results.length, selected);
+  const selectedIndex = nextSelectionAfterFilter(searchRows.length, selected);
   const pinned = useMemo(() => (data ? pickMenuPinned(data.pinned) : []), [data]);
   const recent = data?.recent ?? [];
   const hasApps = allApps.length > 0;
+  const searchListRef = useRef<HTMLDivElement | null>(null);
 
   const close = useCallback(() => {
     void desktopShellCloseMenu().catch(() => {});
@@ -172,38 +192,33 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
       cancelAnimationFrame(raf);
       observer.disconnect();
     };
-  }, [data, searching, results.length, launchError, view, allApps.length, installedLoading, installedError]);
+  }, [data, searching, searchRows.length, contentLoading, contentError, launchError, view, allApps.length, installedLoading, installedError]);
 
-  const launch = useCallback(
-    async (app: DesktopShellApp) => {
-      if (busyId) return;
-      setBusyId(app.target_id);
-      setLaunchError(null);
-      try {
-        const result = await desktopShellLaunch(app.target_id);
-        if (!result.success) {
-          setLaunchError(t("desktopShell.launchFailed", { reason: result.reason || "unknown" }));
-        }
-      } catch (cause) {
-        setLaunchError(t("desktopShell.launchFailed", { reason: String(cause) }));
-      } finally {
-        setBusyId(null);
-      }
-    },
-    [busyId, t],
-  );
+  // 键盘移动到可视区外时把当前结果行滚入滚动容器（jsdom 无 scrollIntoView 时安全跳过）。
+  useEffect(() => {
+    if (!searching || selectedIndex < 0) return;
+    const row = searchListRef.current?.querySelector<HTMLElement>(`[data-search-index="${selectedIndex}"]`);
+    row?.scrollIntoView?.({ block: "nearest" });
+  }, [searching, selectedIndex, searchRows.length]);
+
+  const { launch, openContentResult, activateRow } = useStartMenuLaunchers({
+    busyId,
+    setBusyId,
+    setLaunchError,
+    keyword: rawQuery,
+    t,
+  });
 
   const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      if (results.length === 0) return;
+      if (searchRows.length === 0) return;
       event.preventDefault();
       const delta = event.key === "ArrowDown" ? 1 : -1;
-      setSelected((prev) => moveSelection(nextSelectionAfterFilter(results.length, prev), delta, results.length));
+      setSelected((prev) => moveSelection(nextSelectionAfterFilter(searchRows.length, prev), delta, searchRows.length));
     } else if (event.key === "Enter") {
       if (selectedIndex < 0) return;
       event.preventDefault();
-      const app = results[selectedIndex];
-      if (app) void launch(app);
+      activateRow(searchRows[selectedIndex]);
     } else if (event.key === "Escape") {
       event.preventDefault();
       close();
@@ -248,7 +263,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
     if (event.target === rootRef.current) close();
   };
 
-  const resultCount = results.length;
+  const resultCount = searchRows.length;
   const liveText = searching
     ? t("desktopShell.resultCount", { count: resultCount })
     : t("desktopShell.totalApps", { count: allApps.length });
@@ -306,57 +321,22 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
         ) : loading && !data ? (
           <div className="ds-empty">{t("desktopShell.loading")}</div>
         ) : searching ? (
-          resultCount === 0 ? (
-            <div className="ds-empty">
-              <strong>{t("desktopShell.noResults")}</strong>
-              <span>
-                {installedLoading
-                  ? t("desktopShell.appsIndexing")
-                  : t("desktopShell.noResultsHint")}
-              </span>
-            </div>
-          ) : (
-            <div className="ds-results">
-              <div className="ds-sec">
-                <span>{t("desktopShell.resultCount", { count: resultCount })}</span>
-                <span>{t("desktopShell.keyboardTips")}</span>
-              </div>
-              <div className="ds-res-list" role="listbox" aria-label={t("desktopShell.resultCount", { count: resultCount })}>
-                {results.map((app, index) => {
-                  const isSelected = index === selectedIndex;
-                  return (
-                    <button
-                      key={app.target_id}
-                      type="button"
-                      role="option"
-                      aria-selected={isSelected}
-                      className={`ds-res-row${isSelected ? " is-sel" : ""}`}
-                      disabled={busyId === app.target_id}
-                      onMouseEnter={() => setSelected(index)}
-                      onClick={() => void launch(app)}
-                    >
-                      <ShellAppIcon
-                        targetId={app.target_id}
-                        exePath={app.exe_path}
-                        appKey={app.app_key}
-                        name={app.display_name}
-                        size={28}
-                      />
-                      <span className="ds-res-name">{app.display_name}</span>
-                      {app.category ? (
-                        <span className="ds-res-cat">
-                          {app.target_id.startsWith("installed:")
-                            ? t("desktopShell.installedTag")
-                            : app.category}
-                        </span>
-                      ) : null}
-                      <span className="ds-go" aria-hidden="true">↵</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )
+          <StartMenuSearchResults
+            results={results}
+            contentGroups={contentGroups}
+            rowIndexByKey={rowIndexByKey}
+            selectedIndex={selectedIndex}
+            busyId={busyId}
+            contentLoading={contentLoading}
+            contentError={contentError}
+            installedLoading={installedLoading}
+            listRef={searchListRef}
+            onSelect={setSelected}
+            onLaunchApp={(app) => void launch(app)}
+            onOpenContent={(item) => void openContentResult(item)}
+            onRetryContent={retryContentSearch}
+            t={t}
+          />
         ) : view === "all" ? (
           <AllAppsView
             apps={sortedAllApps}
