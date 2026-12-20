@@ -18,7 +18,7 @@ import { describe, expect, it, vi, afterEach } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import appCss from "../../styles.css?raw";
-import pageCss from "./clipboard-page.css?raw";
+import { clipboardPageCss as pageCss } from "../../test/clipboardPageCss";
 import ClipboardItemCard from "./ClipboardItemCard";
 import type { ClipboardItem } from "../../lib/bridge";
 

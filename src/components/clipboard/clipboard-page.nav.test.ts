@@ -7,7 +7,7 @@
 //! - 页面 CSS 不得再自带指示条或索引变量（动画只有一个来源，避免两套并存）。
 
 import { describe, expect, it } from "vitest";
-import pageCss from "./clipboard-page.css?raw";
+import { clipboardPageCss as pageCss } from "../../test/clipboardPageCss";
 
 interface Rule {
   selector: string;

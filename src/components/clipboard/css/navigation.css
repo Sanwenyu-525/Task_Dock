@@ -1,0 +1,291 @@
+/*! 左侧内容导航（历史 / 分组）（原 clipboard-page.css 975–1265 行，按域拆分） */
+/* ════════════════════════════════════════════════════════════════
+   八、左侧内容导航（2026-11-16）
+   ────────────────────────────────────────────────────────────────
+   历史/分组、类型与收藏从横向药丸提升为独立导航区；中央网格保留完整宽度，
+   搜索与批量动作仍在其中，不因侧栏而隐藏。工具栏的星标在页面态删除，
+   收藏筛选只在这里出现一次。
+   ════════════════════════════════════════════════════════════════ */
+.clip-filter-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 历史/分组同处一行，保留两列计数布局；页面导航的选中线由公共层绘制。 */
+.clip-side-sections {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+}
+
+/* 选中线由全局滑动指示条画（useTabStrip + components/ui/tab-strip.css），
+   这里只保留轨道布局；指示条的位移/过渡/reduced-motion 都在公共动画层。 */
+.clip-side-sections button {
+  position: relative;
+  z-index: var(--z-content);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.clip-side-sections button:not(.active):hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.clip-side-sections button span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: inherit;
+}
+
+.clip-side-sections button em {
+  flex: none;
+  font-style: normal;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+.clip-side-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.clip-side-label {
+  grid-column: 1 / -1;
+  margin: 0 2px 3px;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+}
+
+/* 高级筛选折叠头：与普通分组同一分隔语言，右侧箭头指示展开状态。 */
+.clip-advanced-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 30px;
+  padding: 8px 2px 0;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-align: left;
+  cursor: pointer;
+}
+
+.clip-advanced-toggle:hover {
+  color: var(--text-secondary);
+}
+
+.clip-advanced-toggle span {
+  flex: none;
+  text-transform: uppercase;
+}
+
+.clip-advanced-toggle em {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--accent);
+  text-align: right;
+}
+
+.clip-advanced-toggle svg {
+  flex: none;
+  transition: transform 0.14s ease;
+}
+
+.clip-advanced-toggle svg.is-open {
+  transform: rotate(180deg);
+}
+
+.clip-advanced-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.clip-advanced-filters .clip-side-group {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.clip-advanced-filters .clip-side-group + .clip-side-group {
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.clip-side-type {
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.clip-side-type:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.clip-side-type.active {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--border-subtle));
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+
+.clip-side-favorite {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  margin-top: 2px;
+  padding: 0 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.clip-side-favorite.active {
+  border-color: color-mix(in srgb, var(--status-waiting) 30%, var(--border-subtle));
+  color: var(--status-waiting);
+  background: color-mix(in srgb, var(--status-waiting) 8%, transparent);
+}
+
+/* 来源下拉占满侧栏一行，长进程名省略；选项仍由 DropdownMenu 统一键盘/边界处理。 */
+.clip-side-source-group {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.clip-side-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.clip-side-source span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip-side-source em {
+  flex: none;
+  font-style: normal;
+  font-size: 10px;
+  color: var(--text-tertiary);
+}
+
+.clip-side-source:hover,
+.clip-side-source.is-open {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.clip-filter-reset {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  margin-top: 2px;
+  padding-top: 8px;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.clip-filter-reset:not(:disabled):hover {
+  color: var(--text-primary);
+}
+
+.clip-filter-reset:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.clip-side-hint {
+  margin: 2px 2px 0;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--text-tertiary);
+}
+
+.clip-filter-pane > .clip-side-hint {
+  text-align: center;
+}
+
+/* 批量操作条在窄内容区允许换行：按钮再多也不横向溢出/被裁切 */
+.clipboard-page .clip-selectbar {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.clipboard-page .clip-selectbar input {
+  min-width: 140px;
+  flex: 1 1 160px;
+}
+
+.workspace-split__main .clip-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}

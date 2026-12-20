@@ -1,0 +1,173 @@
+/*! 详情宽屏排版与右栏所选内容预览（原 clipboard-page.css 802–974 行，按域拆分） */
+/* ════════════════════════════════════════════════════════════════
+   六、详情宽屏排版（≥1120px）
+   ────────────────────────────────────────────────────────────────
+   保留原两栏规则：所有面板先统一单列网格化（与原纵向 flex 等效，
+   对分组详情 / 逐项粘贴 / 复制切换三个共用了 .clip-detail-body 的面板
+   是零行为差异），只有条目详情升为两栏：「采集环境」移到右栏，
+   正文 / 图片 / OCR / 链接等类型专属区块占满左栏完整宽度。
+   ════════════════════════════════════════════════════════════════ */
+@container clip-page (min-width: 1120px) {
+  .clipboard-page .clip-detail-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 8px;
+    column-gap: 12px;
+    align-items: start;
+  }
+
+  .clipboard-page .clip-detail-body > * {
+    grid-column: 1;
+  }
+
+  .clipboard-page .clip-detail-item-body {
+    grid-template-columns: minmax(0, 1fr) 288px;
+  }
+
+  .clipboard-page .clip-detail-item-body > .clip-source-block {
+    grid-column: 2;
+    grid-row: 1 / span 12;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   七、右栏所选内容预览（2026-11-15 第二轮；2026-11-16 增强）
+   ────────────────────────────────────────────────────────────────
+   列表保持原位，详情只读投送到外壳右栏。右栏宽度固定 ~300px，
+   因此图片按 180px 高完整展示，正文可滚动，文件只列前 6 个。
+   ════════════════════════════════════════════════════════════════ */
+.clip-rail-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.clip-rail-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.clip-rail-kind {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+.clip-rail-dim {
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.clip-rail-flags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--accent);
+}
+.clip-rail-flags em {
+  display: inline-flex;
+  color: var(--text-tertiary);
+}
+.clip-rail-flags em.favorite {
+  color: var(--status-waiting);
+}
+
+/* 右栏图片：固定高度，完整比例；点击进灯箱看原图 */
+.clip-rail-hero-media {
+  margin: 2px 0 4px;
+}
+.clip-rail-hero-media .clip-hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 180px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-base) 88%, var(--text-tertiary) 4%);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.clip-rail-hero-media .clip-hero:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* 右栏同样按比例：竖图给 220–320px，避免 294px 宽的检查器里只剩窄条。 */
+.clip-rail-hero-media.is-tall .clip-hero {
+  height: clamp(220px, 34vh, 320px);
+}
+.clip-rail-hero-media .clip-hero-img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+/* 右栏正文：保留换行与缩进，限高滚动；不让长文撑破右栏 */
+.clip-rail-text {
+  max-height: 240px;
+  overflow: auto;
+  padding: 8px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-base);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.clip-rail-files {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.clip-rail-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 0;
+  border-bottom: 1px dashed color-mix(in srgb, var(--border-subtle) 70%, transparent);
+}
+.clip-rail-file:last-of-type {
+  border-bottom: 0;
+}
+.clip-rail-file-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.clip-rail-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.clip-rail-file-meta {
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+}
+.clip-rail-file-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+  opacity: 0.82;
+}
+.clip-rail-file-more {
+  font-size: 10px;
+  color: var(--text-tertiary);
+}

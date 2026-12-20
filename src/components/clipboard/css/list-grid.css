@@ -1,0 +1,374 @@
+/*! 列表网格与密度 + 卡片态（舒适 / 紧凑）网格模板（原 clipboard-page.css 93–466 行，按域拆分） */
+/* ════════════════════════════════════════════════════════════════
+   一、列表网格与密度
+   ────────────────────────────────────────────────────────────────
+   列数 = 可用宽度能放下几个「最小合理宽度」，不写死 3 列：
+   - 舒适：300px 起；
+   - 紧凑：240px 起；
+   - 列表：强制单列。
+   实际列数由 auto-fill 计算：414px 内容区舒适 1 列、718px 2 列、1294px 4 列、
+   1614px 5 列，不按窗口宽度硬塞 4–5 列（那正是本轮要修掉的问题）。
+   ════════════════════════════════════════════════════════════════ */
+.clipboard-page .clip-list-grid {
+  display: grid;
+  /* min(300px, 100%)：窄于最小卡宽的容器里轨道先收缩到 100%，不把卡片
+     顶出横向滚动；宽度足够时 auto-fill 按 300px 最小合理宽度自动增列。 */
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 12px;
+  /* 同一行等高、行与行之间允许不同高度：卡片内部用稳定的四段式结构
+     把多余空间收进正文区，动作行始终贴底，不再出现锯齿状底边。 */
+  align-items: stretch;
+}
+
+/* 列表密度是单行密排：行高由内容决定，不需要等高拉伸。 */
+.clipboard-page .clip-list-grid.clip-density-list {
+  align-items: start;
+}
+
+.clipboard-page .clip-list-grid.clip-density-compact {
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 8px;
+}
+
+.clipboard-page .clip-list-grid.clip-density-list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+
+/* 分组列表：同一套网格与卡片语言，分组自身仍是独立区块。 */
+.clipboard-page .clip-group-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+}
+
+/* 分组卡比条目卡宽：容器 760px 起两列、1160px 起三列、1600px 起四列。
+   1600 窗口内容约 1294px → 三列；1920 窗口内容约 1614px → 四列。 */
+@container clip-page (min-width: 760px) {
+  .clipboard-page .clip-group-grid.clip-density-comfort {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container clip-page (min-width: 1160px) {
+  .clipboard-page .clip-group-grid.clip-density-comfort {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container clip-page (min-width: 1600px) {
+  .clipboard-page .clip-group-grid.clip-density-comfort {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   二、卡片态（舒适 / 紧凑）的网格模板
+   ────────────────────────────────────────────────────────────────
+   具名区域让「顶行 / 图片 / 正文 / 动作」各有自己的位置，
+   图片按钮与正文按钮因此可以并列而不是互相嵌套。
+   ════════════════════════════════════════════════════════════════ */
+.clipboard-page .clip-item.is-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "top check"
+    "main main"
+    "actions actions";
+  align-items: stretch;
+  gap: 4px;
+  padding: 10px 14px 8px;
+  /* 短内容卡片也有一个稳定的最小高度，避免一行全是短文本时整行过矮；
+     行内有图片卡时由最高卡决定，其余卡在内部把余量收进正文区。
+     184px 只保证操作区不被压扁；短文本卡不再为了凑 200px 留下大片空洞。 */
+  min-height: 184px;
+  box-sizing: border-box;
+}
+
+/* 有缩略图（紧凑态 / 无大图）：缩略图只占正文行，顶行不被挤窄。 */
+.clipboard-page .clip-item.is-card.is-thumb {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "top top check"
+    "thumb main main"
+    "actions actions actions";
+  gap: 6px 10px;
+  min-height: 148px;
+}
+
+/* 舒适态图片：整行大图。 */
+.clipboard-page .clip-item.is-card.is-hero {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "top check"
+    "hero hero"
+    "main main"
+    "actions actions";
+  min-height: 224px;
+}
+
+.clipboard-page .clip-item.is-card > .clip-check {
+  opacity: 0.45;
+  transition: opacity 0.12s;
+  margin-top: 0;
+}
+
+.clipboard-page .clip-item.is-card:hover > .clip-check,
+.clipboard-page .clip-item.is-card > .clip-check:focus-visible,
+.clipboard-page .clip-item.is-card.selected > .clip-check {
+  opacity: 1;
+}
+
+.clipboard-page .clip-item.is-card > .clip-item-top {
+  min-height: 20px;
+}
+
+/* 顶行的时间靠右：给浮动的类型徽标与置顶/收藏留出稳定节奏 */
+.clipboard-page .clip-item.is-card .clip-time {
+  margin-left: auto;
+}
+
+.clipboard-page .clip-item.is-card > .clip-item-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 4px;
+  min-height: 0;
+}
+
+/* 元数据贴底：短正文留下的是「正文区余量」，不会把来源/大小/次数
+   悬在卡片中间；同一行所有卡片的元数据因此落在同一条基线上。 */
+.clipboard-page .clip-item.is-card .clip-meta {
+  margin-top: auto;
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.clipboard-page .clip-item.is-row .clip-meta {
+  margin-top: auto;
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.clipboard-page .clip-meta-facts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.clipboard-page .clip-item.is-card .clip-meta-app {
+  max-width: 34%;
+}
+
+.clipboard-page .clip-item.is-card .clip-meta-window {
+  max-width: 100%;
+}
+
+/* 正文区吃掉剩余高度，但不把内容拉到卡片边缘：超出的文件行/正文在
+   各自容器内裁掉，完整内容始终可通过右栏或完整详情查看。 */
+.clipboard-page .clip-item.is-card > .clip-item-main > .clip-preview {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.clipboard-page .clip-item.is-card > .clip-item-main > .clip-file-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 标题最多两行：舒适卡承担识别任务，长标题不再被一行省略成无法辨认。 */
+.clipboard-page .clip-item.is-card .clip-preview .clip-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  text-overflow: clip;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.clipboard-page .clip-density-compact .clip-item .clip-preview .clip-title {
+  display: block;
+  -webkit-line-clamp: unset;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 列表密度保持单行标题，行高不因长标题变化。 */
+.clipboard-page .clip-density-list .clip-item .clip-preview .clip-title {
+  display: block;
+  -webkit-line-clamp: unset;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+/* 列表行正文与标题同排；正文只占一行，完整内容仍在右栏/详情。 */
+.clipboard-page .clip-density-list .clip-item .clip-preview .clip-text {
+  display: block;
+  -webkit-line-clamp: unset;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+/* 底部动作行：贴底、右对齐、一条细分隔线；高度固定，不随悬停变化 */
+.clipboard-page .clip-item.is-card > .clip-actions {
+  width: 100%;
+  margin-left: 0;
+  justify-content: flex-end;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-subtle);
+  /* 单行不折行：卡片高度变化不把按钮挤到第二行；overflow:visible 保证
+     图标按钮的 hover 底/焦点环不被卡片边界裁掉。 */
+  flex-wrap: nowrap;
+  overflow: visible;
+  /* 复制是最高频操作，常显；收藏/置顶在空间足够时也常显（2026-11-19），
+     窄卡或关联模式收回「更多」菜单后同样无需悬停才能看见。 */
+  opacity: 1;
+}
+
+/* 复制按钮用文字标签区分于图标动作；hover 不改变尺寸（无边框增厚） */
+.clipboard-page .clip-copy-btn {
+  gap: 4px;
+  padding: 0 8px;
+  min-height: 24px;
+}
+
+/* 分体复制：组件层（styles-components.css @layer components）的 `.btn` 默认
+   「四角 8px 圆角 + 1px 边框」会压过 styles.css @layer base 里的分体规则——
+   CSS 层叠层优先于选择器权重，所以页面态必须在这里显式还原，否则复制按钮
+   会变回独立圆角矩形，右缘与箭头之间多出双层描边。
+   几何：复制段左圆右直，箭头段左直右圆，两段合成一块表面；右缘必须是直角。 */
+.clipboard-page .clip-copy-split > .clip-copy-btn {
+  border: 0;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  background: transparent;
+  box-shadow: none;
+  min-height: 22px;
+  padding: 0 8px;
+}
+
+.clipboard-page .clip-copy-split > .clip-copy-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.clipboard-page .clip-copy-split > .clip-copy-btn:disabled {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-tertiary);
+}
+
+/* 右栏预览态：左侧 2px 强调条 + 轻微描边；批量选中仍走 .selected 的
+   强调底色与勾选图标。两者同时存在时各自保留，不互相覆盖。 */
+.clipboard-page .clip-item.is-card.previewed,
+.clipboard-page .clip-group-card.previewed {
+  border-color: color-mix(in srgb, var(--accent) 46%, var(--border-subtle));
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.clipboard-page .clip-item.is-card.previewed.selected,
+.clipboard-page .clip-group-card.previewed.selected {
+  background: var(--accent-soft);
+}
+
+.clipboard-page .clip-item.is-card.previewed .clip-time {
+  color: var(--text-secondary);
+}
+
+/* 卡片态正文：更大的字号与行高，长英文/URL 不撑破卡片 */
+.clipboard-page .clip-item.is-card .clip-preview {
+  gap: 3px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.clipboard-page .clip-item.is-card .clip-preview .clip-title {
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.clipboard-page .clip-item.is-card .clip-preview .clip-preview-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+/* 正文行数：密度给基线，容器越宽给越多行（复用一个 CSS 变量，不做 JS 测量） */
+.clipboard-page .clip-density-comfort .clip-item {
+  --clip-text-lines: 3;
+}
+.clipboard-page .clip-density-compact .clip-item {
+  --clip-text-lines: 2;
+}
+.clipboard-page .clip-density-list .clip-item {
+  --clip-text-lines: 1;
+}
+.clipboard-page .clip-density-compact .clip-item.is-card {
+  min-height: 140px;
+  /* 紧凑态：收窄内边距与行间距，同屏容纳更多条目；核心内容（标题/正文/
+     来源/大小）保留，次要元数据按下条规则收敛。 */
+  padding: 8px 10px 6px;
+  gap: 4px;
+}
+
+/* 列表态：单行密排，内边距再收一档，保证多条快速浏览。 */
+.clipboard-page .clip-density-list .clip-item.is-row {
+  padding: 6px 10px;
+  gap: 3px 8px;
+}
+
+/* 紧凑卡宽度只有约 247px：来源名不能被「使用次数」挤成一个字，
+   次数对快速辨认不是必要信息，留给右栏/完整详情。 */
+.clipboard-page .clip-density-compact .clip-item.is-card .clip-meta-app {
+  max-width: 46%;
+  flex-shrink: 0;
+}
+
+.clipboard-page .clip-density-compact .clip-item.is-card .clip-meta-use {
+  display: none;
+}
+
+/* 紧凑/列表：窗口标题、使用次数、来源目录属于次要元数据，行内收敛；
+   这些信息仍在主按钮 aria-label、右栏与完整详情里可查，不丢失。
+   （窗口标题在组件层已按密度不渲染，这里补 CSS 兜底，避免抽屉以外的
+    行布局误显示。） */
+.clipboard-page .clip-density-compact .clip-item .clip-meta-window,
+.clipboard-page .clip-density-list .clip-item .clip-meta-window {
+  display: none;
+}
+
+.clipboard-page .clip-density-list .clip-item .clip-meta-use,
+.clipboard-page .clip-density-list .clip-item .clip-file-dir,
+.clipboard-page .clip-density-compact .clip-item .clip-file-dir {
+  display: none;
+}
+
+@container clip-page (min-width: 560px) {
+  .clipboard-page .clip-density-comfort .clip-item {
+    --clip-text-lines: 4;
+  }
+}
+@container clip-page (min-width: 1000px) {
+  .clipboard-page .clip-density-comfort .clip-item {
+    --clip-text-lines: 5;
+  }
+}
+
+/* 文件清单在窄卡片里隐藏「类型名」，把整行留给文件名 */
+@container clip-page (max-width: 700px) {
+  .clipboard-page .clip-item.is-card .clip-file-kind {
+    display: none;
+  }
+}

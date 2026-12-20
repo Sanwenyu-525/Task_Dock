@@ -1,0 +1,111 @@
+/*! 分组卡片（页面态）（原 clipboard-page.css 586–696 行，按域拆分） */
+/* ════════════════════════════════════════════════════════════════
+   四、分组卡片（页面态）：与条目卡片同一套卡片语言
+   ════════════════════════════════════════════════════════════════ */
+.clipboard-page .clip-group-card.density-comfort,
+.clipboard-page .clip-group-card.density-compact {
+  position: relative;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  align-self: stretch;
+  gap: 6px;
+  padding: 10px 12px 8px;
+  min-height: 224px;
+  box-sizing: border-box;
+}
+
+/* 分组主体是真按钮：清掉按钮默认外观，只保留与条目卡一致的信息层级。 */
+.clipboard-page .clip-group-main {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-height: 0;
+  cursor: pointer;
+}
+
+.clipboard-page .clip-group-main .clip-meta {
+  margin-top: auto;
+}
+
+.clipboard-page .clip-group-card.density-comfort > .clip-check,
+.clipboard-page .clip-group-card.density-compact > .clip-check {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  opacity: 0.45;
+  transition: opacity 0.12s;
+}
+
+.clipboard-page .clip-group-card.density-comfort:hover > .clip-check,
+.clipboard-page .clip-group-card.density-comfort > .clip-check:focus-visible,
+.clipboard-page .clip-group-card.density-compact:hover > .clip-check,
+.clipboard-page .clip-group-card.density-compact > .clip-check:focus-visible {
+  opacity: 1;
+}
+
+.clipboard-page .clip-group-card.density-comfort .clip-item-top,
+.clipboard-page .clip-group-card.density-compact .clip-item-top {
+  padding-right: 24px;
+}
+
+/* 图片组的大封面：横向三张代表图，共同占据一条 110px 高的封面带 */
+.clipboard-page .clip-group-card.density-comfort > .clip-group-preview.has-cover {
+  width: 100%;
+  height: 110px;
+  min-width: 0;
+  align-self: stretch;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 4px;
+}
+
+.clipboard-page .clip-group-card.density-comfort > .clip-group-preview.has-cover .clip-cover-stack {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  align-items: stretch;
+}
+
+.clipboard-page
+  .clip-group-card.density-comfort
+  > .clip-group-preview.has-cover
+  .clip-cover-stack
+  > .clip-thumb-open {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  height: 100%;
+  margin-left: 0;
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.clipboard-page
+  .clip-group-card.density-comfort
+  > .clip-group-preview.has-cover
+  .clip-cover-stack
+  > .clip-thumb-open
+  .clip-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 7px;
+}
+
+.clipboard-page .clip-group-card.density-comfort > .clip-actions,
+.clipboard-page .clip-group-card.density-compact > .clip-actions {
+  width: 100%;
+  margin-left: 0;
+  justify-content: flex-end;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+  opacity: 1;
+}
+
+.clipboard-page .clip-group-card .clip-group-name {
+  font-size: 13px;
+}

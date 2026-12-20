@@ -1,0 +1,105 @@
+/*! 工具栏：查找 / 视图 / 管理三组（原 clipboard-page.css 697–801 行，按域拆分） */
+/* ════════════════════════════════════════════════════════════════
+   五、工具栏：查找 / 视图 / 管理三组
+   ────────────────────────────────────────────────────────────────
+   搜索保留起始宽度，其余空间按按钮实际宽度分配。空间不足时整组换行，
+   管理按钮在更窄的内容区也可换行。
+   ════════════════════════════════════════════════════════════════ */
+.clipboard-page .clip-toolbar {
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding-block-end: var(--space-3);
+}
+
+.clipboard-page .clip-toolbar-query {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.clipboard-page .clip-toolbar-query .clip-search {
+  flex: 1 1 auto;
+  inline-size: 12rem;
+  min-inline-size: min(100%, 12rem);
+}
+
+.clipboard-page :is(.clip-toolbar-query, .clip-toolbar-manage) > button,
+.clipboard-page .clip-toolbar-query > .clip-search,
+.clipboard-page .clip-toolbar .clip-density-switch {
+  min-block-size: var(--layout-row-min);
+}
+
+.clipboard-page .clip-toolbar-query > .icon-btn {
+  inline-size: var(--layout-row-min);
+}
+
+.clipboard-page .clip-toolbar-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+}
+
+.clipboard-page .clip-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+}
+
+.clipboard-page .clip-toolbar-manage {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-inline-size: 100%;
+}
+
+/* 排序按钮保留文字标签，避免和筛选/密度图标混成一片；窄窗跟随工具栏换行。 */
+.clipboard-page .clip-sort-btn {
+  flex: none;
+  gap: 5px;
+  min-width: 86px;
+}
+
+.clip-sort-btn.is-open {
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--border-subtle));
+  background: var(--accent-soft);
+}
+
+.clip-density-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-base);
+  flex: none;
+}
+
+.clip-density-btn {
+  min-height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.clip-density-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.clip-density-btn.active {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-weight: 600;
+}
