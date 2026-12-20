@@ -19,6 +19,7 @@ pub mod desktop_files;
 mod geometry;
 pub mod icons;
 pub mod metrics;
+mod paste_image;
 pub(crate) mod prompt;
 pub mod shell_menu;
 mod visibility;

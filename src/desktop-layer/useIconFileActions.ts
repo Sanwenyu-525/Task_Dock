@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  desktopLayerClipboardPasteImage,
   desktopLayerClipboardWrite,
   desktopLayerItemOrderReplace,
   desktopLayerViewPrefsSet,
@@ -14,7 +15,10 @@ import {
   type DesktopFiles,
   type DesktopViewPrefs,
 } from "../lib/bridge/desktopLayer";
-import type { ClipboardFilesForPaste } from "../lib/bridge/clipboard";
+import {
+  clipboardReadFilesForPaste,
+  type ClipboardFilesForPaste,
+} from "../lib/bridge/clipboard";
 import {
   fsCopyJobStart,
   fsDeleteJobStart,
@@ -260,6 +264,44 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
     }
   }
 
+  async function pasteImageFromClipboard() {
+    try {
+      const result = await desktopLayerClipboardPasteImage();
+      if (result.status === "saved") {
+        applyFilesOrRefresh();
+        showToast(t("settings.desktopLayer.iconsImagePasted", { name: result.name }), {
+          kind: "success",
+        });
+      } else if (result.status === "busy") {
+        showToast(t("settings.desktopLayer.iconsImageClipboardBusy"), { kind: "warning" });
+      } else {
+        showToast(t("settings.desktopLayer.iconsImageClipboardEmpty"), { kind: "info" });
+      }
+    } catch (cause) {
+      showToast(errorMessage(cause), { kind: "error" });
+      reportError(cause, { operation: t("settings.desktopLayer.iconsImagePasteFailed") });
+    }
+  }
+
+  /** Ctrl+V：文件剪贴板优先（沿用复制/剪切语义），否则尝试粘贴剪贴板图片。 */
+  async function pasteShortcut() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const clipboard = await clipboardReadFilesForPaste();
+      if (clipboard && clipboard.files.length > 0) {
+        await pasteFiles(clipboard);
+      } else {
+        await pasteImageFromClipboard();
+      }
+    } catch (cause) {
+      showToast(errorMessage(cause), { kind: "error" });
+      reportError(cause, { operation: t("settings.desktopLayer.iconsPasteOpError") });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function createFromNewMenu(session: string, id: number) {
     await fsWindowsNewMenuCreate(session, id);
     onRefresh();
@@ -410,6 +452,8 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
     copyOrCut,
     confirmDelete,
     pasteFiles,
+    pasteImageFromClipboard,
+    pasteShortcut,
     createFromNewMenu,
     movePathsToZone,
     reorderItems,

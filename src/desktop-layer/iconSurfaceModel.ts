@@ -1,6 +1,11 @@
 //! 桌面层图标视图的纯模型与共享类型：分区计算、路径归一、归类建议与菜单 / 弹层状态形状。
 
-import type { DesktopFileItem, DesktopFiles, DesktopViewPrefs } from "../lib/bridge/desktopLayer";
+import type {
+  DesktopClipboardImageInfo,
+  DesktopFileItem,
+  DesktopFiles,
+  DesktopViewPrefs,
+} from "../lib/bridge/desktopLayer";
 import type { WindowsNewMenuListing } from "../lib/contracts/models";
 import { CABIN_ZONES, type CabinZone } from "./cabin/cabinModel";
 
@@ -28,6 +33,8 @@ export interface BlankMenuState {
   clipboard: import("../lib/bridge/clipboard").ClipboardFilesForPaste | null;
   clipboardLoading: boolean;
   clipboardError: string | null;
+  /** 文件剪贴板为空时探测到的图片剪贴板信息；无则为 null。 */
+  imageInfo?: DesktopClipboardImageInfo | null;
   newSession: string | null;
   newItems: NewMenuItem[];
   newLoading: boolean;

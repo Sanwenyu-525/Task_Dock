@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale } from "../hooks/useLocale";
 import {
+  desktopLayerClipboardImageInfo,
   desktopLayerShellMenuDismiss,
   desktopLayerShellMenuInvoke,
   desktopLayerShellMenuPrepare,
@@ -176,6 +177,7 @@ export function useIconMenus(files: DesktopFiles | null) {
       clipboard: null,
       clipboardLoading: true,
       clipboardError: null,
+      imageInfo: null,
       newSession: null,
       newItems: [],
       newLoading: Boolean(desktopDir),
@@ -184,17 +186,45 @@ export function useIconMenus(files: DesktopFiles | null) {
     void clipboardReadFilesForPaste().then(
       (clipboard) => {
         if (blankToken.current !== token) return;
-        setBlankMenu((previous) =>
-          previous && previous.token === token
-            ? { ...previous, clipboard, clipboardLoading: false }
-            : previous,
+        if (clipboard && clipboard.files.length > 0) {
+          setBlankMenu((previous) =>
+            previous && previous.token === token
+              ? { ...previous, clipboard, clipboardLoading: false, imageInfo: null }
+              : previous,
+          );
+          return;
+        }
+        // 文件剪贴板为空时再探测图片剪贴板；探测失败静默不显示图片粘贴入口。
+        void desktopLayerClipboardImageInfo().then(
+          (imageInfo) => {
+            if (blankToken.current !== token) return;
+            setBlankMenu((previous) =>
+              previous && previous.token === token
+                ? { ...previous, clipboard, clipboardLoading: false, imageInfo }
+                : previous,
+            );
+          },
+          () => {
+            if (blankToken.current !== token) return;
+            setBlankMenu((previous) =>
+              previous && previous.token === token
+                ? { ...previous, clipboard, clipboardLoading: false, imageInfo: null }
+                : previous,
+            );
+          },
         );
       },
       (cause) => {
         if (blankToken.current !== token) return;
         setBlankMenu((previous) =>
           previous && previous.token === token
-            ? { ...previous, clipboard: null, clipboardLoading: false, clipboardError: errorMessage(cause) }
+            ? {
+                ...previous,
+                clipboard: null,
+                clipboardLoading: false,
+                clipboardError: errorMessage(cause),
+                imageInfo: null,
+              }
             : previous,
         );
       },
