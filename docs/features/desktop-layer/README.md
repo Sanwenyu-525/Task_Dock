@@ -223,7 +223,7 @@ Rust 侧监听前台事件：前台窗口根为 Progman 或 WorkerW 即「桌面
 - `npx tsc --noEmit` 通过；前端定向测试 9 文件 / 88 用例通过（含新增图标回退与设置区退化用例）；前端生产构建与 `check-entry-css.mjs` 通过；最终 HEAD `5eae1f3` 上 `cargo test --lib desktop_layer::` 18/18 通过，`hotkeys::` 41/41 通过。
 - Dev 验收（`5eae1f3` 干净 HEAD worktree，独立验收桌面）：27 项 PASS / 0 FAIL / 1 ENVIRONMENT BLOCKED；覆盖退化形态、设置/主窗开舱、托盘 `desktop-cabin` 动作开关舱、窗口尺寸 960×600、25/25 桌面文件真实 Shell 图标、搜索、待办、专注、系统状态采样、IPC 白名单、工作台导航与关闭清理；仅真实壁纸层挂载与默认态胶囊因无 Progman 阻塞。
 
-## P2 接管原生图标（2026-12-20，第一阶段 + 原生右键菜单增量）
+## P2 接管原生图标（2026-12-20，第一阶段 + 原生菜单 + 文件操作与分区整理增量）
 
 **第二次原型验证（真实桌面、被其他窗口遮挡时执行并自动恢复）**：
 
@@ -242,11 +242,15 @@ Rust 侧监听前台事件：前台窗口根为 Progman 或 WorkerW 即「桌面
 | 设置与命令 | `desktop_layer/{mod,commands}.rs`、`db/settings.rs`、`DesktopLayerSection.tsx` | `desktop_layer_take_over_icons` 默认 false；`desktop_layer_set_take_over_icons` 仅设置/主窗可调；关闭桌面层同步释放接管；状态新增 `take_over_icons`、`icons_last_error` |
 | 桌面层图标视图 | `desktop-layer/DesktopIconSurface.tsx`、`useDesktopLayerIcons.ts`、`desktop-layer.css` | 接管时渲染四分区（开发项目 / 文档资料 / 常用应用 / 待整理）与真实 Shell 图标；单选 / Ctrl 加选 / Shift 连选；双击打开；右键「打开 / 打开方式 / 在资源管理器中显示 / 暂存到 Task Dock / 属性」；双击空白隐身为恢复拉手；暂存为引用不移动文件 |
 | Windows 原生右键菜单 | `desktop_layer/shell_menu.rs`、`commands.rs`、`lib/bridge/desktopLayer.ts`、`DesktopIconSurface.tsx` | 通过 `SHParseDisplayName` + `SHBindToParent` + `IShellFolder::GetUIObjectOf` 取得 `IContextMenu`/`IContextMenu3`，在 STA 工作线程枚举菜单项与子菜单（最多 3 层、保留禁用态）；点击后在原 STA 线程 `InvokeCommand`（不阻塞 IPC，会话 60s 过期）。前端在任务快捷项下方显示「Windows 菜单」分组，子菜单以缩进分组展示；加载失败降级保留任务快捷项。当前要求所选项目同父目录，暂不显示 Shell 菜单图标 |
-| 权限 | `desktop_layer/commands.rs` | `desktop_layer_desktop_files` 允许桌面层与桌面舱读取；启停/接管仍只允许设置/主窗；原生菜单三个命令仅桌面层/桌面舱窗口可调用 |
+| 重命名临时窗口 | `desktop_layer/{prompt,windows}.rs`、`desktop-layer-prompt.html`、`src/desktop-layer/PromptApp.tsx`、`desktop-layer-prompt.css` | 桌面层本身不放文本输入；右键「重命名」按需创建普通可聚焦小窗 `desktop-layer-prompt`，自动选中主名（保留扩展名）；Enter 提交 / Esc 或失焦取消；后端校验绝对路径与保护目录并复用既有 rename 核心，成功后发 `desktop-layer://prompt-result` 刷新桌面，失败保留窗口显示原因；关闭桌面层 / 退出时强制销毁 |
+| 删除到回收站与撤销 | `DesktopIconSurface.tsx`、既有 `fs_delete_job_start` / `fs_undo_delete_job_start` | 右键「删除」先弹层内确认条（无 `window.confirm`）→ `fsDeleteJobStart(paths, false)` → `finishFileJob`；完成后刷新并显示内嵌 Toast「已移入回收站 N 项 · 撤销」10 秒，撤销走既有 `fsUndoDeleteJobStart`；桌面层不提供永久删除 |
+| 复制 / 剪切 / 粘贴与新建 | `clipboard/platform*`、`file_workspace/clipboard_export.rs`、`desktop_layer/commands.rs`、`DesktopIconSurface.tsx` | 复制复用 `fs_copy_paths_to_system_clipboard`（CF_HDROP）；剪切走新命令 `desktop_layer_clipboard_write(paths, true)`，额外写 `Preferred DropEffect = DROPEFFECT_MOVE`（必需格式，失败整体回退原剪贴板）；`clipboard_read_files_for_paste` 增加 `effect: copy/cut`。空白右键读取剪贴板后显示「粘贴到桌面」（复制走 `fsCopyJobStart`、剪切走 `fsMoveJobStart`，冲突 `rename`，同目录剪切不移动）；「新建」复用 `fs_windows_new_menu_list/create/dismiss`；均带加载/失败降级与结果 Toast |
+| 分区手动归类与一键整理 | `desktop_layer/desktop_files.rs`、`commands.rs`、`DesktopIconSurface.tsx` | 手动归类存既有 `application_settings` 键 `desktop_layer_zone_overrides`（`{version:1, zones:{路径:分区}}`，最多 500 项，无新表）；`desktop_layer_zone_overrides_replace` 仅桌面层/桌面舱可调，逐项校验路径在桌面目录内与分区枚举、整表原子写入；`DesktopFiles` 增加 `auto_zone` 与 `zone_overrides`。右键「移到分区」/ 拖拽到分区卡片写 override（移到自动分区时清除）；待整理标题「整理 N 项」弹确认面板（目录→开发项目、exe/msi→常用应用、其余→文档资料），确认后一次性写 override 并给 10 秒撤销快照；只改视图不移动磁盘文件 |
+| 权限 | `desktop_layer/commands.rs`、`capabilities/desktop-layer.json` | `desktop_layer_desktop_files` / `zone_overrides_replace` / `clipboard_write` / 原生菜单允许桌面层与桌面舱；重命名打开仅桌面层、提交/状态/取消仅临时输入窗口；启停/接管仍只允许设置/主窗；capability `windows` 加入 `desktop-layer-prompt`，权限仍只 `core:default` + `core:event:default` |
 
-**第一阶段未完成（不满足完整 P2 发布标准）**：
+**仍待补齐（不满足完整 P2 发布标准）**：
 
-- 原生 Shell 右键菜单已接入（见上）；仍缺：拖拽排序 / 拖到文件夹、应用内重命名 / 新建菜单 / 剪切复制粘贴与撤销（Windows Shell 菜单中的 Shell 自身命令由系统执行，应用内快捷键与撤销尚未实现）、对齐网格 / 自动排列 / 刷新、手动归类与可撤销「一键整理」、第三方角标。
+- 拖拽排序 / 拖到文件夹、拖入暂存架（当前拖拽仅支持桌面层内改分区）；对齐网格 / 自动排列 / 刷新；第三方角标；应用内 Ctrl+C/X/V 键盘快捷键与贴图粘贴（当前只做菜单操作）。
 - 原生菜单限制：只支持同父目录多选；子菜单扁平缩进展示、不显示菜单项图标；未在真实挂载层做鼠标右键端到端验收（Shell COM 枚举与单元测试已跑）。
 - 真实挂载 + 接管联调、Explorer 重启重接管真机验证、多缩放/多宽度、输入法组字、桌面壳同时启用与 Release 性能验收；独立验收桌面无 Progman，整链仍为 `ENVIRONMENT BLOCKED`。
-- 详细记录见[P2 第一阶段验收记录](../../acceptance/desktop-layer-p2-20261220/report.md)。
+- 详细记录见[P2 验收记录](../../acceptance/desktop-layer-p2-20261220/report.md)。

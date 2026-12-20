@@ -1,8 +1,8 @@
-# 桌面层 P2 第一阶段 · 接管原生图标与第二次原型验证（2026-12-20）
+# 桌面层 P2 · 接管原生图标、原生右键菜单、文件操作与分区整理（2026-12-20）
 
-- 功能文档：`docs/features/desktop-layer/README.md`「P2 接管原生图标（2026-12-20，第一阶段）」
+- 功能文档：`docs/features/desktop-layer/README.md`「P2 接管原生图标（2026-12-20，第一阶段 + 原生菜单 + 文件操作与分区整理增量）」
 - 决策：`docs/adr/0048-desktop-layer-workerw-attachment.md`
-- 结论：**第一阶段已实现并通过自动化检查，并完成 Windows 原生右键菜单增量；完整 P2 原生操作与原生活跃桌面整链验收未完成**。接管开关独立、默认关闭、开启需确认；关闭/退出/崩溃由正常恢复、看护子进程与 crash marker 三重兜底。
+- 结论：**P2 第一阶段、Windows 原生右键菜单、应用内文件操作（重命名 / 回收站删除与撤销 / 复制剪切粘贴 / 新建）与分区手动归类 / 拖拽改分区 / 可撤销一键整理已实现并通过自动化检查；真实活跃桌面挂载整链与拖拽排序等仍待补齐**。接管开关独立、默认关闭、开启需确认；关闭/退出/崩溃由正常恢复、看护子进程与 crash marker 三重兜底。
 
 ## 1. 第二次原型验证（真实桌面）
 
@@ -64,8 +64,37 @@
 - **验证**：`cargo test --lib desktop_layer::` **21 passed / 0 failed / 2 ignored**；单独运行 `live_shell_menu_lists_items_for_temp_file --ignored` 通过（真实 Windows Shell COM 枚举到可执行项，不执行命令）；前端 **7 文件 / 55 用例**通过；`tsc` 通过；生产构建与入口 CSS 检查通过（18549 规则）。
 - **边界**：未做真实挂载层上的鼠标右键端到端点击（仍受独立验收桌面无 Explorer 限制）；多选跨目录、菜单项图标、第三方扩展的图标/自定义绘制暂不支持；Shell 命令本身的模态窗口与执行结果由 Windows 负责，无应用内撤销 Toast。
 
-## 5. 证据与后续
+## 5. 增量：应用内文件操作与分区整理（2026-12-20）
 
-证据目录（本机，未入库）：`tmp/acceptance/desktop-layer-p2/20261220/`（新增 `rust-tests-shell-menu.log`、`rust-live-shell-menu.log`）。
+在原生 Shell 右键菜单之上补齐日常操作闭环，仍不建表、不移动磁盘文件（剪切 / 粘贴为用户显式文件操作）：
 
-后续按 P2 发布清单补齐：文件操作（应用内重命名/新建/剪切复制粘贴与撤销、删除到回收站/撤销）→ 拖拽排序与拖到暂存架 → 分区手动归类/一键整理与可撤销 → 带 Explorer 的真实挂载整链验收与 Release 性能复测。
+- **重命名临时窗口**：`desktop_layer/{prompt,windows}.rs`、`desktop-layer-prompt.html`、`src/desktop-layer/{PromptApp,prompt-main}.tsx`、`desktop-layer-prompt.css`、`capabilities/desktop-layer.json`。桌面层本身不放文本输入；打开 `desktop-layer-prompt` 普通可聚焦小窗并自动选中主名（保留扩展名），Enter 提交 / Esc 或失焦取消；后端校验绝对路径与保护目录、复用既有 rename 核心，成功后广播 `desktop-layer://prompt-result`，失败保留窗口并显示原因；桌面层关闭 / 退出时强制销毁。
+- **删除到回收站与撤销**：右键先弹层内确认条（无 `window.confirm`），调用既有 `fsDeleteJobStart(paths, false)` + `finishFileJob`；成功后刷新并显示层内 Toast「已移入回收站 N 项 · 撤销」10 秒，撤销调用 `fsUndoDeleteJobStart`；不提供永久删除入口。
+- **文件剪贴板**：复制复用 `fs_copy_paths_to_system_clipboard`（CF_HDROP）；剪切走新命令 `desktop_layer_clipboard_write(paths, true)`，额外写 `Preferred DropEffect = DROPEFFECT_MOVE`（必需格式，写失败整体回退原剪贴板，不静默降级成复制）；`clipboard_read_files_for_paste` 增加 `effect: copy/cut`。空白右键读取剪贴板后显示「粘贴到桌面」（复制走 `fsCopyJobStart`、剪切走 `fsMoveJobStart`，冲突 `rename`，同目录剪切不移动）；「新建」复用 `fs_windows_new_menu_list/create/dismiss`。
+- **分区手动归类与一键整理**：手动归类存既有 `application_settings` 键 `desktop_layer_zone_overrides`（`{version:1, zones:{路径:分区}}`，最多 500 项）；`desktop_layer_zone_overrides_replace` 仅桌面层 / 桌面舱可调，逐项校验路径位于桌面目录内与分区枚举、整表原子写入；`DesktopFiles` 增加 `auto_zone` 与 `zone_overrides`。右键「移到分区」/ 拖拽到分区卡片写 override（移到自动分区时清除）；「整理 N 项」弹确认面板（目录→开发项目、exe/msi→常用应用、其余→文档资料），确认后一次性写 override 并给 10 秒快照撤销；只改视图不移动磁盘文件。
+- **前端模块拆分（控制文件规模）**：`DesktopIconSurface.tsx`（359 行）只做选择与组合；`useIconMenus.ts`（256）管理菜单与原生菜单 / 新建菜单会话释放；`useIconFileActions.ts`（332）管理文件操作与 Toast；`DesktopIconZones.tsx`（145）、`DesktopIconMenus.tsx`（274）、`DesktopIconDialogs.tsx`（133）、`iconSurfaceModel.ts`（162）负责展示与纯模型。
+
+### 检查结果
+
+| 检查 | 结果 | 证据 |
+| --- | --- | --- |
+| `npx tsc --noEmit` | 通过 | `.tmp/dl-fileops-tsc-final.log` |
+| 前端定向 Vitest（desktop-layer / DesktopLayerSection / DesktopLite） | **7 文件 / 65 用例通过** | `.tmp/dl-fileops-vitest-all.log` |
+| 前端生产构建 + 入口 CSS 检查 | 通过：生成 `desktop-layer-prompt.html` 等入口；`CHECK-PASSED`（1 个 CSS / 18611 规则） | `.tmp/dl-p2-build.log`、`.tmp/dl-p2-css.log`、`.tmp/dl-p2-dist` |
+| Rust 定向单测 `desktop_layer::` | **25 通过 / 0 失败 / 2 ignored**（真实桌面图标往返 + 真实 Shell COM 枚举默认忽略） | `tmp/acceptance/desktop-layer-p2/20261220/rust-tests-fileops-2.log` |
+| Rust 剪贴板平台单测 `clipboard::platform::tests` | **47 通过 / 0 失败**（含新增 `Preferred DropEffect` 解析 / 剪切标记必需格式用例） | `tmp/acceptance/desktop-layer-p2/20261220/rust-tests-clipboard-cut.log` |
+| Rust 文件剪贴板导出单测 `file_workspace::clipboard_export::` | **5 通过 / 0 失败** | `tmp/acceptance/desktop-layer-p2/20261220/rust-tests-clipboard-export.log` |
+| 真实桌面挂载 + 接管 + 鼠标端到端点击 / 提示窗输入 | 未执行 / `ENVIRONMENT BLOCKED` | 独立验收桌面无 Explorer/Progman；本轮未在用户当前桌面常驻开启桌面层 |
+
+### 边界（未覆盖项）
+
+- 本轮不做应用内 Ctrl+C/X/V 键盘快捷键与贴图粘贴（插件键盘转发收不到可靠 keydown），仅提供菜单操作与系统剪贴板互通。
+- 拖拽仅支持桌面层内改分区，不支持拖拽排序 / 拖到文件夹 / 拖入暂存架（OLE 拖出）；未做对齐网格 / 自动排列 / 第三方角标。
+- 原生菜单仍限同父目录多选、无菜单项图标；真实挂载层上的鼠标右键 / 拖拽 / 提示窗端到端交互仍待带 Explorer 的测试环境补验。
+- 重命名输入窗的失焦取消依赖桌面层窗口 `Focused(false)` 事件与 450ms 宽限期，真实转发点击后的失焦时序需真机确认。
+
+## 6. 证据与后续
+
+证据目录（本机，未入库）：`tmp/acceptance/desktop-layer-p2/20261220/`（`rust-tests-fileops-2.log`、`rust-tests-clipboard-cut.log`、`rust-tests-clipboard-export.log`、`rust-tests-shell-menu.log`、`rust-live-shell-menu.log`）。
+
+后续按 P2 发布清单补齐：拖拽排序 / 拖到文件夹 / 拖入暂存架 → 对齐网格 / 自动排列 / 第三方角标 → 带 Explorer 的真实挂载整链验收、Explorer 重启重接管与 Release 性能复测。
