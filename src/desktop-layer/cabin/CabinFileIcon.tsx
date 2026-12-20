@@ -38,7 +38,14 @@ function fallbackIcon(item: DesktopFileItem): { icon: LucideIcon; tone: string }
   return { icon: File, tone: "is-other" };
 }
 
-export default function CabinFileIcon({ item }: { item: DesktopFileItem }) {
+export default function CabinFileIcon({
+  item,
+  overlay,
+}: {
+  item: DesktopFileItem;
+  /** Windows Shell 叠标（快捷方式箭头 / 同步状态等）PNG data URL。 */
+  overlay?: string | null;
+}) {
   const holderRef = useRef<HTMLSpanElement>(null);
   const [thumb, setThumb] = useState<string | null>(() => cache.get(item.path) ?? null);
   const [visible, setVisible] = useState(false);
@@ -79,6 +86,9 @@ export default function CabinFileIcon({ item }: { item: DesktopFileItem }) {
   return (
     <span ref={holderRef} className={`dlc-file-icon ${fallback.tone}`} aria-hidden="true">
       {thumb ? <img src={thumb} alt="" draggable={false} /> : <Fallback size={30} strokeWidth={1.6} />}
+      {overlay ? (
+        <img className="dli-file-badge" src={overlay} alt="" draggable={false} data-testid="desktop-layer-file-badge" />
+      ) : null}
     </span>
   );
 }

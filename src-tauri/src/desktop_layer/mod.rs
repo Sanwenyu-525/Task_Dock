@@ -11,6 +11,7 @@
 //! `status()` 实时回读挂载状态，不缓存假值。
 
 pub mod agenda;
+mod badges;
 mod cabin;
 pub mod commands;
 mod desktop_layout;

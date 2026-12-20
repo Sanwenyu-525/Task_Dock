@@ -3,11 +3,13 @@
 import { describe, expect, it } from "vitest";
 import type { DesktopFileItem, DesktopFiles } from "../lib/bridge/desktopLayer";
 import {
+  autoArrangeItems,
   canMoveIntoFolder,
   desktopItemOrder,
   orderedItems,
   placementFromPointer,
   reorderItemOrder,
+  resolveViewPrefs,
   zoneItems,
 } from "./iconSurfaceModel";
 
@@ -114,5 +116,54 @@ describe("iconSurfaceModel drag helpers", () => {
     expect(placementFromPointer(rect, 160, 140)).toBe("after");
     expect(placementFromPointer(rect, 140, 90)).toBe("before");
     expect(placementFromPointer(rect, 140, 200)).toBe("after");
+  });
+
+  it("resolveViewPrefs 缺省关闭自动排列、开启网格对齐并兼容部分字段", () => {
+    expect(resolveViewPrefs(null)).toEqual({ auto_arrange: false, snap_to_grid: true });
+    expect(resolveViewPrefs(FILES)).toEqual({ auto_arrange: false, snap_to_grid: true });
+    expect(
+      resolveViewPrefs({ ...FILES, view_prefs: { auto_arrange: true, snap_to_grid: false } }),
+    ).toEqual({ auto_arrange: true, snap_to_grid: false });
+  });
+
+  it("自动排列忽略 item_order：文件夹优先、名称自然升序，关闭后恢复手动顺序", () => {
+    const manualOrder = [
+      "c:\\users\\demo\\desktop\\beta.txt",
+      "c:\\users\\demo\\desktop\\file2.txt",
+    ];
+    const items = [
+      item("file10.txt"),
+      item("file2.txt"),
+      item("Beta.txt"),
+      item("Alpha", { is_dir: true, ext: "" }),
+    ];
+    const autoFiles: DesktopFiles = {
+      ...FILES,
+      items,
+      item_order: manualOrder,
+      view_prefs: { auto_arrange: true, snap_to_grid: true },
+    };
+    expect(autoArrangeItems(autoFiles).map((entry) => entry.name)).toEqual([
+      "Alpha",
+      "Beta.txt",
+      "file2.txt",
+      "file10.txt",
+    ]);
+    expect(orderedItems(autoFiles).map((entry) => entry.name)).toEqual([
+      "Alpha",
+      "Beta.txt",
+      "file2.txt",
+      "file10.txt",
+    ]);
+    const manualFiles: DesktopFiles = {
+      ...autoFiles,
+      view_prefs: { auto_arrange: false, snap_to_grid: true },
+    };
+    expect(orderedItems(manualFiles).map((entry) => entry.name)).toEqual([
+      "Beta.txt",
+      "file2.txt",
+      "file10.txt",
+      "Alpha",
+    ]);
   });
 });

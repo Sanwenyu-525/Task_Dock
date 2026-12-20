@@ -397,6 +397,11 @@ unsafe fn hicon_to_png(hicon: HICON) -> Option<AppIconData> {
     out
 }
 
+#[cfg(windows)]
+pub(crate) unsafe fn hicon_png_data_url(hicon: HICON) -> Option<String> {
+    hicon_to_png(hicon).map(|icon| icon.url)
+}
+
 /// 用 Shell 的 IShellItemImageFactory 按指定尺寸取图标（exe / UWP 通用）。
 #[cfg(windows)]
 unsafe fn png_from_shell_item(path: &str, size: i32) -> Option<AppIconData> {

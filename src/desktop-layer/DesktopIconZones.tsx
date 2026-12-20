@@ -3,7 +3,7 @@
 
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { AppWindow, FileText, FolderKanban, Inbox, Layers, type LucideIcon } from "lucide-react";
-import type { DesktopFileItem, DesktopFiles } from "../lib/bridge/desktopLayer";
+import type { DesktopFileItem, DesktopFiles, DesktopViewPrefs } from "../lib/bridge/desktopLayer";
 import { useLocale } from "../hooks/useLocale";
 import CabinFileIcon from "./cabin/CabinFileIcon";
 import { CABIN_ZONES, type CabinZone } from "./cabin/cabinModel";
@@ -23,6 +23,9 @@ interface Props {
   busy: boolean;
   selected: Set<string>;
   drag: DragState | null;
+  viewPrefs: DesktopViewPrefs;
+  /** 规范化小写路径 → Shell 叠标 PNG data URL。 */
+  overlays: Record<string, string>;
   onRefresh: () => void;
   onTidy: () => void;
   onItemClick: (item: DesktopFileItem, event: ReactMouseEvent) => void;
@@ -49,7 +52,7 @@ function itemDropFlags(item: DesktopFileItem, drag: DragState | null) {
 
 export default function DesktopIconZones(props: Props) {
   const { t } = useLocale();
-  const { files, loading, error, busy, selected, drag } = props;
+  const { files, loading, error, busy, selected, drag, viewPrefs, overlays } = props;
 
   return (
     <>
@@ -121,7 +124,7 @@ export default function DesktopIconZones(props: Props) {
             {items.length === 0 ? (
               <div className="dli-zone-empty">{t("settings.desktopLayer.iconsEmptyZone")}</div>
             ) : (
-              <div className="dli-grid">
+              <div className="dli-grid" data-snap-grid={viewPrefs.snap_to_grid ? "true" : "false"}>
                 {items.map((item) => (
                   <button
                     key={item.id}
@@ -135,7 +138,7 @@ export default function DesktopIconZones(props: Props) {
                     onContextMenu={(event) => props.onItemContextMenu(item, event)}
                     onPointerDown={(event) => props.onItemPointerDown(item, event)}
                   >
-                    <CabinFileIcon item={item} />
+                    <CabinFileIcon item={item} overlay={overlays[overrideKey(item.path)]} />
                     <span className="dli-item-name">{item.name}</span>
                   </button>
                 ))}

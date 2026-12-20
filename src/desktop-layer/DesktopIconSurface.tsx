@@ -33,8 +33,10 @@ import DesktopIconZones from "./DesktopIconZones";
 import { useIconFileActions } from "./useIconFileActions";
 import { useIconDrag } from "./useIconDrag";
 import { useIconMenus } from "./useIconMenus";
+import { useIconOverlays } from "./useIconOverlays";
 import {
   DOUBLE_CLICK_MS,
+  resolveViewPrefs,
   zoneItems,
   type NewMenuItem,
 } from "./iconSurfaceModel";
@@ -46,9 +48,18 @@ interface Props {
   onRefresh: () => void;
   /** 归类命令直接返回最新桌面文件时立即应用（省略时退回 onRefresh）。 */
   onFiles?: (files: DesktopFiles) => void;
+  /** 每次重载递增：用于刷新 Shell 叠标缓存。 */
+  refreshKey?: number;
 }
 
-export default function DesktopIconSurface({ files, loading, error, onRefresh, onFiles }: Props) {
+export default function DesktopIconSurface({
+  files,
+  loading,
+  error,
+  onRefresh,
+  onFiles,
+  refreshKey = 0,
+}: Props) {
   const { t } = useLocale();
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const lastItemClick = useRef<{ id: string; at: number } | null>(null);
@@ -70,6 +81,7 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh, o
     createFromNewMenu,
     movePathsToZone,
     reorderItems,
+    setViewPrefs,
     moveToFolder,
     addPathsToShelf,
     dragOutPaths,
@@ -91,6 +103,8 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh, o
     markNewSessionConsumed,
   } = menus;
 
+  const viewPrefs = useMemo(() => resolveViewPrefs(files), [files]);
+  const overlays = useIconOverlays(files, refreshKey);
   const orderedItems = useMemo(() => {
     const output: DesktopFileItem[] = [];
     for (const zone of CABIN_ZONES) output.push(...zoneItems(files, zone.key));
@@ -249,6 +263,8 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh, o
         busy={busy}
         selected={selected}
         drag={dragApi.drag}
+        viewPrefs={viewPrefs}
+        overlays={overlays}
         onRefresh={onRefresh}
         onTidy={() => {
           closeAllMenus();
@@ -267,6 +283,15 @@ export default function DesktopIconSurface({ files, loading, error, onRefresh, o
         menuTop={menuTop}
         blankLeft={blankLeft}
         blankTop={blankTop}
+        viewPrefs={viewPrefs}
+        onToggleAutoArrange={() => {
+          closeAllMenus();
+          void setViewPrefs({ auto_arrange: !viewPrefs.auto_arrange });
+        }}
+        onToggleSnapGrid={() => {
+          closeAllMenus();
+          void setViewPrefs({ snap_to_grid: !viewPrefs.snap_to_grid });
+        }}
         onOpen={(item) => void runMenuAction(() => fsOpen(item.path))}
         onOpenWith={(path) => void runMenuAction(() => fsOpenWith(path))}
         onReveal={(path) => void runMenuAction(() => fsReveal(path))}

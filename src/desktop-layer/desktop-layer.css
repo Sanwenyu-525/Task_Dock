@@ -377,6 +377,17 @@ button.dl-hide { width: 34px; padding: 0; }
   gap: 4px;
   margin-top: 6px;
 }
+.dli-grid[data-snap-grid="true"] {
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  grid-auto-rows: 88px;
+}
+.dli-grid[data-snap-grid="true"] .dli-item { height: 88px; }
+.dli-grid[data-snap-grid="true"] .dli-item-name { height: calc(2 * 1.28em); }
+.dli-grid[data-snap-grid="false"] {
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  grid-auto-rows: auto;
+}
+.dli-grid[data-snap-grid="false"] .dli-item-name { -webkit-line-clamp: 3; }
 .dli-item {
   display: flex;
   flex-direction: column;
@@ -398,6 +409,7 @@ button.dl-hide { width: 34px; padding: 0; }
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dl-accent) 58%, transparent);
 }
 .dli-item .dlc-file-icon {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -414,6 +426,18 @@ button.dl-hide { width: 34px; padding: 0; }
   width: auto;
   height: auto;
   display: block;
+}
+.dli-item .dlc-file-icon img.dli-file-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 16px;
+  height: 16px;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgba(2, 6, 23, .85));
 }
 .dli-item .dlc-file-icon.is-folder { color: #fcd34d; }
 .dli-item .dlc-file-icon.is-app { color: #7dd3fc; }
@@ -525,6 +549,8 @@ button.dl-hide { width: 34px; padding: 0; }
   display: flex;
   flex-direction: column;
 }
+.dli-menu-check { gap: 6px; }
+.dli-menu-check svg[data-checked="false"] { opacity: 0; }
 .dli-menu-native {
   overflow: hidden;
   text-overflow: ellipsis;

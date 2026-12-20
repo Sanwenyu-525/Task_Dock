@@ -166,3 +166,32 @@
 - **PASS 覆盖**：实例启动与 CDP 归属；退化形态（`enabled=false, desired=true, last_error` 含 Progman）；主窗打开桌面舱；`desktop_layer_desktop_files` 返回 124 项、`item_order=[]` 且分区枚举合法；主窗调用 `desktop_layer_item_order_replace` 被拒（`无权修改桌面图标顺序`）；舱窗写入两项顺序后返回规范化 `item_order` 且视图 B 排在 A 前；关闭重开桌面舱从隔离 DB 回读一致；重复路径 / 桌面外路径 / 超 500 项分别返回明确校验错误并保留原顺序；写入分区 override 时 `item_order` 保持且 `auto_zone` 不变；清空顺序后 `item_order=[]` 且两项原文件大小/mtime 不变；关闭桌面层后期望值 / `last_error` 清除、桌面舱页面销毁。
 - **ENVIRONMENT BLOCKED / 未执行**：真实挂载 + 接管图标 + 真实鼠标排序指示 / 拖到文件夹移动 / 拖到暂存架 / 拖出窗口 OLE 拖出未执行（独立验收桌面无 Progman、桌面层窗口被销毁，且避免污染用户真实桌面与共享剪贴板）；由同代码 Vitest 8 文件 / 73 用例、Rust 定向单测与既有 `fs_drag_out` / `fsMoveJobStart` / `shelf_add_paths` 链路覆盖，待带 Explorer 的测试会话或真机授权环境补验。
 - **交互边界**：排序仅在同一分区图标之间显示插入线；拖到其他分区图标按分区归类处理并仅改视图；暂存架落点采用引用模式不复制文件；拖出窗口为复制语义且不提供应用内撤销；未做对齐网格 / 自动排列 / 第三方角标 / 键盘快捷键。
+
+## 9. 增量：查看菜单（自动排列 / 网格对齐 / 刷新）与第三方 Shell 叠标（2026-12-20）
+
+在分区网格语义上补齐 P2 的视图设置与图标叠标缺口，不建表、不改壁纸、不移动文件（除既有拖入文件夹）：
+
+- **视图偏好**：`desktop_layout.rs` 新增 `desktop_layer_view_prefs`（`{version:1, auto_arrange, snap_to_grid}`，默认 `false/true`，损坏/缺失容错）；`DesktopFiles` 增加 `view_prefs`；`replace_zone_overrides` / `replace_item_order` / 新增 `replace_view_prefs` 写入时互不覆盖其他布局偏好。三个新命令放在 `commands/desktop_view.rs`（保持 `commands.rs` 444 行、新文件 74 行），仅桌面层/桌面舱可调。
+- **查看菜单与行为**：空白右键新增「查看」分组（`自动排列图标` / `将图标与网格对齐` / `刷新`）。自动排列忽略 `item_order`（保留存储、关闭即恢复），分区内按「文件夹优先 → 名称自然升序（数字按数值）」并禁用手动排序拖拽；网格对齐默认开：固定列宽 84px、行高 88px 与两行名称高度，关闭后紧凑自适应行高、名称最多三行；刷新并入分组。
+- **自动刷新**：复用既有 `file_workspace::watch`（`ReadDirectoryChangesW` 注册表），新增 `desktop_layer_touch_desktop_watch` 保活桌面根目录；前端 `useDesktopLayerIcons` 在桌面前台立即保活并每 30s 续期、订阅 `fs-dir-changed` 匹配当前桌面根后 250ms 防抖重载，离开前台清理定时器与订阅。
+- **第三方 Shell 叠标**：新增 `desktop_layer/badges.rs` 与 `desktop_layer_shell_badges(paths, force)`（仅桌面层/桌面舱，200 项上限、桌面路径校验、重复拒绝、256 条缓存、`force` 强制重取）；Windows `SHGetFileInfoW` 使用 `SHGFI_ICON | SHGFI_LARGEICON | SHGFI_SYSICONINDEX | SHGFI_ADDOVERLAYS | SHGFI_OVERLAYINDEX`，叠标索引为 0 时不返回假角标，HICON 复用 `app_icons` 位图转换输出 PNG data URL。前端 `useIconOverlays` 批量缓存获取，`CabinFileIcon` 右下角叠加 16px 角标；普通文件夹等无叠标项不显示。
+- **测试**：`iconSurfaceModel.test.ts` 增加视图偏好默认值与自动排列纯模型用例；新增 `DesktopIconView.test.tsx`（查看菜单勾选态/写入偏好、自动排列排序与禁用排序拖拽、角标渲染与刷新强制重取）与 `useDesktopLayerIcons.test.tsx`（30s 保活、目录事件防抖重载、离开前台清理）；Rust 新增视图偏好编解码、叠标校验/缓存与 ignored live 用例。
+
+### 检查结果
+
+| 检查 | 结果 | 证据 |
+| --- | --- | --- |
+| `npx tsc --noEmit` | 通过（0 错误） | `tmp/acceptance/desktop-layer-p2/20261220/view/tsc.log` |
+| 前端定向 Vitest（desktop-layer / DesktopLayerSection / DesktopLite） | **10 文件 / 80 用例通过**（新增 3 文件 7 用例；`iconSurfaceModel.test.ts` 6 用例） | `view/vitest.log` |
+| 前端生产构建 + 入口 CSS 检查 | 通过：`build_exit=0`；`CHECK-PASSED`（1 个 CSS / 18785 条规则） | `view/frontend-build.log`、`view/check-entry-css.log` |
+| Rust 定向单测 `desktop_layer::`（独立验证 worktree） | **33 通过 / 0 失败 / 3 ignored** | `view/rust-tests.log` |
+| Rust Shell 叠标 ignored live 测试（真实 `.lnk`） | **1 通过 / 0 失败**（`TASK_DOCK_BADGE_TEST_PATH=D:\One Drive\OneDrive\桌面\抖音.lnk`，返回 PNG data URL） | `view/rust-live-badge.log` |
+| 独立桌面 Debug 原生验收（隔离数据目录） | **14 PASS / 0 FAIL / 1 ENVIRONMENT BLOCKED** | `view/report.json`、`view/verify.out.log`、`view/verify.mjs` |
+| 真实挂载 + 查看菜单鼠标点击 / 网格视觉对齐 / 自动刷新端到端 / 界面角标渲染 | `ENVIRONMENT BLOCKED`；由 jsdom/hook 用例、Rust live 测试与本轮隔离 IPC 覆盖 | 同上报告 `blocked` 项 |
+
+### 原生验收（隔离桌面）细节与偏差
+
+- **验收对象与构建偏差**：Rust 单测与 Debug 二进制在独立验证 worktree `D:\Develop\task_dock-worktrees\desktop-view-verify-20261220` 中完成（worktree HEAD `8cfc0b1de47dd4965d55929a49248c2782d0f3bf`，复制本增量 Rust 与前端改动文件，`cargo build --no-default-features --bin task-dock`，`CARGO_TARGET_DIR=target-dev-head`）；产物 `src-tauri/target-dev-head/debug/task-dock.exe`，130,250,240 字节，sha256 `24f7b02151053359996deb100ae62a29480b7ff9a368a1b1498b87e57b0eed59`，mtime 16:42:51。验收时主仓 HEAD 已推进到 `5d7013b48df61f29bc6cdf1663bff698d95cf8f0`，不包含本增量未提交改动；主工作树当时存在其他并行任务临时未完成文件阻断 Rust 编译，因此使用独立验证 worktree 完成 Rust 编译、测试与前端 Vite（`127.0.0.1:1420`，WebView2 host resolver 映射；通过 junction 复用主工作树 node_modules）；该 worktree 非干净 HEAD（含本增量副本），结论针对本增量 IPC / 隔离数据库行为。
+- **PASS 覆盖**：实例启动与 CDP 归属；退化形态（`enabled=false, desired=true, last_error` 含 Progman）；主窗打开桌面舱；`desktop_layer_desktop_files` 返回 124 项与默认 `view_prefs={auto_arrange:false,snap_to_grid:true}`；预置排序与分区 override；主窗调用 `desktop_layer_view_prefs_set` / `desktop_layer_touch_desktop_watch` / `desktop_layer_shell_badges` 全部被拒（无权）；舱窗写入 `{auto_arrange:true,snap_to_grid:false}` 并保留 `item_order` 与 `zone_overrides`；关闭重开桌面舱从隔离 DB 回读一致；`desktop_layer_touch_desktop_watch` 返回 `watched=2`；`desktop_layer_shell_badges` 空列表返回空 map，桌面外 / 重复 / 超 200 项分别返回明确校验错误；真实 `.lnk`（`C:\Users\Public\Desktop\ego (lite).lnk`）返回 PNG data URL（3094 字符），`force=true` 重取仍有效；普通文件夹不返回假角标；恢复默认偏好、清空排序/override 后两项原文件大小/mtime 不变；关闭桌面层后期望值 / `last_error` 清除、桌面舱页面销毁。
+- **ENVIRONMENT BLOCKED / 未执行**：真实挂载 + 接管图标后的查看菜单鼠标点击、网格视觉对齐、目录监听事件自动刷新端到端与界面角标渲染未执行（独立验收桌面无 Progman、桌面层窗口被销毁，且避免污染用户真实桌面）；由同代码 Vitest 10 文件 / 80 用例、Rust 定向单测 + 真实 `.lnk` live 测试与本轮隔离 IPC 验收覆盖，待带 Explorer 的测试会话或真机授权环境补验。
+- **交互边界**：自动排列仅按名称自然排序，不提供自定义排序字段，不清空手动 `item_order`；对齐网格在四分区 CSS 网格内实现固定单元/紧凑流式两档，不做自由画布像素定位；第三方角标仅显示 Windows Shell 实际返回的叠标，OneDrive 占位文件取叠标可能触发云状态读取（已用 200 项上限、批量请求、缓存与手动刷新强制重取控制，失败静默无角标）；自动刷新只在桌面前台运行，离开前台停止定时器与事件订阅。

@@ -6,6 +6,8 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
+
 use crate::error::{AppError, AppResult};
 
 /// 分区手动归类 override 设置键。
@@ -16,6 +18,30 @@ pub const MAX_ZONE_OVERRIDES: usize = 500;
 pub const ITEM_ORDER_KEY: &str = "desktop_layer_item_order";
 /// 图标排序最多保存条目数（与桌面枚举上限一致）。
 pub const MAX_ITEM_ORDER: usize = 500;
+/// 桌面图标视图偏好设置键。
+pub const VIEW_PREFS_KEY: &str = "desktop_layer_view_prefs";
+
+fn default_snap_to_grid() -> bool {
+    true
+}
+
+/// 桌面图标视图偏好：自动排列与网格对齐，仅影响视图，不移动磁盘文件。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DesktopViewPrefs {
+    #[serde(default)]
+    pub auto_arrange: bool,
+    #[serde(default = "default_snap_to_grid")]
+    pub snap_to_grid: bool,
+}
+
+impl Default for DesktopViewPrefs {
+    fn default() -> Self {
+        Self {
+            auto_arrange: false,
+            snap_to_grid: true,
+        }
+    }
+}
 
 const ZONES: &[&str] = &["dev", "docs", "apps", "inbox"];
 
@@ -152,6 +178,34 @@ pub fn encode_item_order(order: &[String]) -> serde_json::Value {
     serde_json::json!({ "version": 1, "order": order })
 }
 
+/// 读取持久化的视图偏好 JSON：`{ version: 1, auto_arrange, snap_to_grid }`；
+/// 缺失或损坏字段回到默认值，不阻塞桌面文件读取。
+pub fn decode_view_prefs(value: Option<&serde_json::Value>) -> DesktopViewPrefs {
+    let Some(object) = value.and_then(|value| value.as_object()) else {
+        return DesktopViewPrefs::default();
+    };
+    let defaults = DesktopViewPrefs::default();
+    DesktopViewPrefs {
+        auto_arrange: object
+            .get("auto_arrange")
+            .and_then(|entry| entry.as_bool())
+            .unwrap_or(defaults.auto_arrange),
+        snap_to_grid: object
+            .get("snap_to_grid")
+            .and_then(|entry| entry.as_bool())
+            .unwrap_or(defaults.snap_to_grid),
+    }
+}
+
+/// 持久化格式：保留版本号，便于后续兼容扩展。
+pub fn encode_view_prefs(prefs: &DesktopViewPrefs) -> serde_json::Value {
+    serde_json::json!({
+        "version": 1,
+        "auto_arrange": prefs.auto_arrange,
+        "snap_to_grid": prefs.snap_to_grid
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -282,5 +336,37 @@ mod tests {
         let encoded = encode_item_order(&order);
         assert_eq!(encoded["version"], 1);
         assert_eq!(decode_item_order(Some(&encoded)), order);
+    }
+
+    #[test]
+    fn view_prefs_decode_defaults_on_corrupt_and_round_trip() {
+        assert_eq!(
+            decode_view_prefs(None),
+            DesktopViewPrefs {
+                auto_arrange: false,
+                snap_to_grid: true
+            }
+        );
+        let partial = serde_json::json!({ "auto_arrange": true });
+        assert_eq!(
+            decode_view_prefs(Some(&partial)),
+            DesktopViewPrefs {
+                auto_arrange: true,
+                snap_to_grid: true
+            }
+        );
+        let corrupt = serde_json::json!({ "auto_arrange": "yes", "snap_to_grid": 0 });
+        assert_eq!(decode_view_prefs(Some(&corrupt)), DesktopViewPrefs::default());
+        assert_eq!(
+            decode_view_prefs(Some(&serde_json::json!("bad"))),
+            DesktopViewPrefs::default()
+        );
+        let prefs = DesktopViewPrefs {
+            auto_arrange: true,
+            snap_to_grid: false,
+        };
+        let encoded = encode_view_prefs(&prefs);
+        assert_eq!(encoded["version"], 1);
+        assert_eq!(decode_view_prefs(Some(&encoded)), prefs);
     }
 }

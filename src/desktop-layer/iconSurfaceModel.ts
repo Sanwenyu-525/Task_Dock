@@ -1,6 +1,6 @@
 //! 桌面层图标视图的纯模型与共享类型：分区计算、路径归一、归类建议与菜单 / 弹层状态形状。
 
-import type { DesktopFileItem, DesktopFiles } from "../lib/bridge/desktopLayer";
+import type { DesktopFileItem, DesktopFiles, DesktopViewPrefs } from "../lib/bridge/desktopLayer";
 import type { WindowsNewMenuListing } from "../lib/contracts/models";
 import { CABIN_ZONES, type CabinZone } from "./cabin/cabinModel";
 
@@ -74,8 +74,36 @@ export interface DragGuard {
   y: number;
 }
 
-/** 按手动顺序（item_order）排好的全部桌面项；未登记项保持后端返回的默认顺序。 */
+export const DEFAULT_VIEW_PREFS: DesktopViewPrefs = {
+  auto_arrange: false,
+  snap_to_grid: true,
+};
+
+/** 读取视图偏好；缺失字段使用默认值（测试夹具与旧数据兼容）。 */
+export function resolveViewPrefs(files: DesktopFiles | null): DesktopViewPrefs {
+  const stored = files?.view_prefs;
+  return {
+    auto_arrange: typeof stored?.auto_arrange === "boolean" ? stored.auto_arrange : DEFAULT_VIEW_PREFS.auto_arrange,
+    snap_to_grid: typeof stored?.snap_to_grid === "boolean" ? stored.snap_to_grid : DEFAULT_VIEW_PREFS.snap_to_grid,
+  };
+}
+
+const NAME_COLLATOR = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
+
+/** 自动排列：分区顺序 → 文件夹优先 → 名称自然升序（数字按数值）。 */
+export function autoArrangeItems(files: DesktopFiles | null): DesktopFileItem[] {
+  const zoneRank = new Map(CABIN_ZONES.map((zone, index) => [zone.key, index]));
+  return [...(files?.items ?? [])].sort((left, right) => {
+    const zoneDiff = (zoneRank.get(left.zone) ?? 99) - (zoneRank.get(right.zone) ?? 99);
+    if (zoneDiff !== 0) return zoneDiff;
+    if (left.is_dir !== right.is_dir) return left.is_dir ? -1 : 1;
+    return NAME_COLLATOR.compare(left.name, right.name) || left.name.localeCompare(right.name);
+  });
+}
+
+/** 按视图顺序排好的全部桌面项：自动排列优先于手动 item_order。 */
 export function orderedItems(files: DesktopFiles | null): DesktopFileItem[] {
+  if (resolveViewPrefs(files).auto_arrange) return autoArrangeItems(files);
   const items = files?.items ?? [];
   const rank = new Map<string, number>();
   for (const [index, path] of (files?.item_order ?? []).entries()) {

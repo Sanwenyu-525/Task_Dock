@@ -3,8 +3,13 @@
 //! 只负责呈现与转发点击，不持有业务流程状态。
 
 import type { ReactNode } from "react";
+import { Check } from "lucide-react";
 import { useLocale } from "../hooks/useLocale";
-import type { DesktopFileItem, DesktopShellMenuItem } from "../lib/bridge/desktopLayer";
+import type {
+  DesktopFileItem,
+  DesktopShellMenuItem,
+  DesktopViewPrefs,
+} from "../lib/bridge/desktopLayer";
 import type { ClipboardFilesForPaste } from "../lib/bridge/clipboard";
 import { CABIN_ZONES, type CabinZone } from "./cabin/cabinModel";
 import type {
@@ -21,6 +26,9 @@ interface MenusProps {
   menuTop: number;
   blankLeft: number;
   blankTop: number;
+  viewPrefs: DesktopViewPrefs;
+  onToggleAutoArrange: () => void;
+  onToggleSnapGrid: () => void;
   onOpen: (item: DesktopFileItem) => void;
   onOpenWith: (path: string) => void;
   onReveal: (path: string) => void;
@@ -87,7 +95,7 @@ function renderShellItems(
 
 export default function DesktopIconMenus(props: MenusProps) {
   const { t } = useLocale();
-  const { menu, blankMenu, busy, menuLeft, menuTop, blankLeft, blankTop } = props;
+  const { menu, blankMenu, busy, menuLeft, menuTop, blankLeft, blankTop, viewPrefs } = props;
   const canPaste = Boolean(blankMenu?.clipboard?.files.length);
 
   return (
@@ -204,9 +212,43 @@ export default function DesktopIconMenus(props: MenusProps) {
           onPointerDown={(event) => event.stopPropagation()}
           onContextMenu={(event) => event.preventDefault()}
         >
-          <button type="button" role="menuitem" onClick={props.onRefresh}>
-            {t("settings.desktopLayer.iconsRefresh")}
-          </button>
+          <div className="dli-menu-group" role="group" data-testid="desktop-layer-view-menu">
+            <div className="dli-menu-group-title">{t("settings.desktopLayer.iconsView")}</div>
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              className="dli-menu-check"
+              data-testid="desktop-layer-auto-arrange"
+              aria-checked={viewPrefs.auto_arrange}
+              disabled={busy}
+              onClick={props.onToggleAutoArrange}
+            >
+              <Check size={12} aria-hidden="true" data-checked={viewPrefs.auto_arrange ? "true" : "false"} />
+              <span>{t("settings.desktopLayer.iconsAutoArrange")}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              className="dli-menu-check"
+              data-testid="desktop-layer-snap-grid"
+              aria-checked={viewPrefs.snap_to_grid}
+              disabled={busy}
+              onClick={props.onToggleSnapGrid}
+            >
+              <Check size={12} aria-hidden="true" data-checked={viewPrefs.snap_to_grid ? "true" : "false"} />
+              <span>{t("settings.desktopLayer.iconsSnapGrid")}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="desktop-layer-refresh"
+              disabled={busy}
+              onClick={props.onRefresh}
+            >
+              {t("settings.desktopLayer.iconsRefresh")}
+            </button>
+          </div>
+          <div className="dli-menu-sep" role="separator" />
           {blankMenu.clipboardLoading ? (
             <div className="dli-menu-note" data-testid="desktop-layer-clipboard-loading">
               {t("settings.desktopLayer.iconsClipboardChecking")}

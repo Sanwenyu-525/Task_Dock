@@ -13,6 +13,7 @@ import {
   canMoveIntoFolder,
   overrideKey,
   placementFromPointer,
+  resolveViewPrefs,
   type DragDropTarget,
   type DragPlacement,
   type DragState,
@@ -73,6 +74,9 @@ function resolveDropTarget(
   if (draggedKeys.has(overrideKey(item.path))) return null;
   if (item.is_dir && canMoveIntoFolder(drag.paths, item)) {
     return { kind: "folder", targetId: item.id };
+  }
+  if (resolveViewPrefs(files).auto_arrange) {
+    return item.zone === drag.item.zone ? null : { kind: "zone", zone: item.zone };
   }
   if (item.zone === drag.item.zone) {
     const rect = drop.getBoundingClientRect();

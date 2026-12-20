@@ -23,6 +23,8 @@ use crate::project_workspace_window::{
     WorkbenchOpenResult,
 };
 
+pub mod desktop_view;
+
 /// 设置页所属窗口：可读状态、启停、隐身、切场景。
 const SETTINGS_WINDOWS: &[&str] = &["workspace", "main"];
 /// 桌面层窗口：可读状态、隐身/恢复、切场景、开舱。

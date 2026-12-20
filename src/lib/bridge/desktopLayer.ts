@@ -121,6 +121,13 @@ export interface DesktopFileItem {
   zone: "dev" | "docs" | "apps" | "inbox";
 }
 
+export interface DesktopViewPrefs {
+  /** 分区内按名称自动排列（暂时不启用手动拖拽排序）。 */
+  auto_arrange: boolean;
+  /** 统一固定网格单元；关闭后使用紧凑自适应行高。 */
+  snap_to_grid: boolean;
+}
+
 export interface DesktopFiles {
   items: DesktopFileItem[];
   user_desktop: string | null;
@@ -129,6 +136,8 @@ export interface DesktopFiles {
   zone_overrides?: Record<string, string>;
   /** 手动排序：规范化小写路径，按视图顺序；只影响视图不移动文件。 */
   item_order?: string[];
+  /** 视图偏好：自动排列 / 网格对齐。 */
+  view_prefs?: DesktopViewPrefs;
 }
 
 export const desktopLayerDesktopFiles = () =>
@@ -139,6 +148,17 @@ export const desktopLayerZoneOverridesReplace = (overrides: Record<string, strin
 
 export const desktopLayerItemOrderReplace = (order: string[]) =>
   invoke<DesktopFiles>("desktop_layer_item_order_replace", { order });
+
+export const desktopLayerViewPrefsSet = (prefs: DesktopViewPrefs) =>
+  invoke<DesktopFiles>("desktop_layer_view_prefs_set", { prefs });
+
+/** 保活桌面目录监听（返回成功监听根目录数）；失败由调用方静默降级。 */
+export const desktopLayerTouchDesktopWatch = () =>
+  invoke<number>("desktop_layer_touch_desktop_watch");
+
+/** 读取图标的 Windows Shell 叠标 PNG data URL map（key 为规范化小写路径）。 */
+export const desktopLayerShellBadges = (paths: string[], force = false) =>
+  invoke<Record<string, string>>("desktop_layer_shell_badges", { paths, force });
 
 // ── 原生 Windows Shell 右键菜单（IContextMenu，含第三方扩展项）──────────
 

@@ -13,9 +13,10 @@ use serde::Serialize;
 use crate::error::{AppError, AppResult};
 
 pub use crate::desktop_layer::desktop_layout::{
-    decode_item_order, decode_zone_overrides, encode_item_order, encode_zone_overrides,
-    normalize_path_key, validate_item_order, validate_zone_overrides, ITEM_ORDER_KEY,
-    MAX_ITEM_ORDER, MAX_ZONE_OVERRIDES, ZONE_OVERRIDES_KEY,
+    decode_item_order, decode_view_prefs, decode_zone_overrides, encode_item_order,
+    encode_view_prefs, encode_zone_overrides, normalize_path_key, validate_item_order,
+    validate_zone_overrides, DesktopViewPrefs, ITEM_ORDER_KEY, MAX_ITEM_ORDER, MAX_ZONE_OVERRIDES,
+    VIEW_PREFS_KEY, ZONE_OVERRIDES_KEY,
 };
 
 const ZONES: &[&str] = &["dev", "docs", "apps", "inbox"];
@@ -46,6 +47,8 @@ pub struct DesktopFiles {
     pub zone_overrides: HashMap<String, String>,
     /// 手动图标排序（规范化小写路径，按视图顺序）；未出现的项按默认排序排在后。
     pub item_order: Vec<String>,
+    /// 视图偏好：自动排列与网格对齐（仅影响视图）。
+    pub view_prefs: DesktopViewPrefs,
 }
 
 const MAX_ITEMS: usize = 200;
@@ -174,15 +177,22 @@ pub fn collect_with_overrides(
     public_desktop: Option<PathBuf>,
     overrides: &HashMap<String, String>,
 ) -> DesktopFiles {
-    collect_with_layout(user_desktop, public_desktop, overrides, &[])
+    collect_with_layout(
+        user_desktop,
+        public_desktop,
+        overrides,
+        &[],
+        DesktopViewPrefs::default(),
+    )
 }
 
-/// 枚举桌面文件并叠加手动归类与手动排序（均只改变视图，不移动磁盘文件）。
+/// 枚举桌面文件并叠加手动归类、手动排序与视图偏好（均只改变视图，不移动磁盘文件）。
 pub fn collect_with_layout(
     user_desktop: Option<PathBuf>,
     public_desktop: Option<PathBuf>,
     overrides: &HashMap<String, String>,
     order: &[String],
+    view_prefs: DesktopViewPrefs,
 ) -> DesktopFiles {
     let mut items = Vec::new();
     let mut seen = HashSet::new();
@@ -229,6 +239,7 @@ pub fn collect_with_layout(
         public_desktop: public_desktop.map(|path| path.to_string_lossy().to_string()),
         zone_overrides: overrides.clone(),
         item_order: order.to_vec(),
+        view_prefs,
     }
 }
 
@@ -254,6 +265,11 @@ fn stored_order(db: &crate::db::Db) -> Vec<String> {
     decode_item_order(stored.as_ref())
 }
 
+fn stored_view_prefs(db: &crate::db::Db) -> DesktopViewPrefs {
+    let stored = db.get_setting(VIEW_PREFS_KEY).ok().flatten();
+    decode_view_prefs(stored.as_ref())
+}
+
 fn desktop_roots(user: Option<&PathBuf>, public: Option<&PathBuf>) -> Vec<PathBuf> {
     [user, public]
         .into_iter()
@@ -266,9 +282,10 @@ fn desktop_roots(user: Option<&PathBuf>, public: Option<&PathBuf>) -> Vec<PathBu
 pub async fn collect_desktop_files(db: &crate::db::Db) -> DesktopFiles {
     let overrides = stored_overrides(db);
     let order = stored_order(db);
+    let view_prefs = stored_view_prefs(db);
     let (user_desktop, public_desktop) = resolve_desktop_roots().await;
     tauri::async_runtime::spawn_blocking(move || {
-        collect_with_layout(user_desktop, public_desktop, &overrides, &order)
+        collect_with_layout(user_desktop, public_desktop, &overrides, &order, view_prefs)
     })
     .await
     .unwrap_or_default()
@@ -280,12 +297,19 @@ pub async fn replace_zone_overrides(
     input: HashMap<String, String>,
 ) -> AppResult<DesktopFiles> {
     let order = stored_order(db);
+    let view_prefs = stored_view_prefs(db);
     let (user_desktop, public_desktop) = resolve_desktop_roots().await;
     let roots = desktop_roots(user_desktop.as_ref(), public_desktop.as_ref());
     let validated = validate_zone_overrides(&input, &roots)?;
     db.set_setting(ZONE_OVERRIDES_KEY, encode_zone_overrides(&validated))?;
     tauri::async_runtime::spawn_blocking(move || {
-        collect_with_layout(user_desktop, public_desktop, &validated, &order)
+        collect_with_layout(
+            user_desktop,
+            public_desktop,
+            &validated,
+            &order,
+            view_prefs,
+        )
     })
     .await
     .map_err(|_| AppError::Agent("读取桌面文件失败".into()))
@@ -294,12 +318,35 @@ pub async fn replace_zone_overrides(
 /// 替换图标排序顺序：整体校验通过后写入设置表，再返回应用后的桌面文件。
 pub async fn replace_item_order(db: &crate::db::Db, input: Vec<String>) -> AppResult<DesktopFiles> {
     let overrides = stored_overrides(db);
+    let view_prefs = stored_view_prefs(db);
     let (user_desktop, public_desktop) = resolve_desktop_roots().await;
     let roots = desktop_roots(user_desktop.as_ref(), public_desktop.as_ref());
     let validated = validate_item_order(&input, &roots)?;
     db.set_setting(ITEM_ORDER_KEY, encode_item_order(&validated))?;
     tauri::async_runtime::spawn_blocking(move || {
-        collect_with_layout(user_desktop, public_desktop, &overrides, &validated)
+        collect_with_layout(
+            user_desktop,
+            public_desktop,
+            &overrides,
+            &validated,
+            view_prefs,
+        )
+    })
+    .await
+    .map_err(|_| AppError::Agent("读取桌面文件失败".into()))
+}
+
+/// 替换视图偏好（自动排列 / 网格对齐）：写入设置表后返回应用后的桌面文件。
+pub async fn replace_view_prefs(
+    db: &crate::db::Db,
+    prefs: DesktopViewPrefs,
+) -> AppResult<DesktopFiles> {
+    let overrides = stored_overrides(db);
+    let order = stored_order(db);
+    db.set_setting(VIEW_PREFS_KEY, encode_view_prefs(&prefs))?;
+    let (user_desktop, public_desktop) = resolve_desktop_roots().await;
+    tauri::async_runtime::spawn_blocking(move || {
+        collect_with_layout(user_desktop, public_desktop, &overrides, &order, prefs)
     })
     .await
     .map_err(|_| AppError::Agent("读取桌面文件失败".into()))
@@ -411,7 +458,13 @@ mod tests {
         let c = root.join("c.md");
         let a = root.join("a.md");
         let order = vec![normalize_path_key(&c.to_string_lossy()), normalize_path_key(&a.to_string_lossy())];
-        let result = collect_with_layout(Some(root), None, &HashMap::new(), &order);
+        let result = collect_with_layout(
+            Some(root),
+            None,
+            &HashMap::new(),
+            &order,
+            DesktopViewPrefs::default(),
+        );
         let names: Vec<_> = result.items.iter().map(|item| item.name.as_str()).collect();
         assert_eq!(names, vec!["c.md", "a.md", "b.md"]);
         assert_eq!(result.item_order, order);

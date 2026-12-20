@@ -6,11 +6,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   desktopLayerClipboardWrite,
   desktopLayerItemOrderReplace,
+  desktopLayerViewPrefsSet,
   desktopLayerZoneOverridesReplace,
   onDesktopLayerPromptResult,
   type DesktopClipboardWriteResult,
   type DesktopFileItem,
   type DesktopFiles,
+  type DesktopViewPrefs,
 } from "../lib/bridge/desktopLayer";
 import type { ClipboardFilesForPaste } from "../lib/bridge/clipboard";
 import {
@@ -37,6 +39,7 @@ import {
   parentKey,
   pathKey,
   reorderItemOrder,
+  resolveViewPrefs,
   zoneLabelKey,
   type DeleteConfirmState,
   type DragPlacement,
@@ -281,11 +284,20 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
     target: DesktopFileItem,
     placement: DragPlacement,
   ) {
+    if (resolveViewPrefs(files).auto_arrange) return;
     await runFileAction(async () => {
       const next = reorderItemOrder(files, paths, target, placement);
       const updated = await desktopLayerItemOrderReplace(next);
       applyFilesOrRefresh(updated);
     }, t("settings.desktopLayer.iconsOrderOpError"));
+  }
+
+  async function setViewPrefs(patch: Partial<DesktopViewPrefs>) {
+    const next = { ...resolveViewPrefs(files), ...patch };
+    await runFileAction(async () => {
+      const updated = await desktopLayerViewPrefsSet(next);
+      applyFilesOrRefresh(updated);
+    }, t("settings.desktopLayer.iconsViewOpError"));
   }
 
   async function moveToFolder(paths: string[], folder: DesktopFileItem) {
@@ -401,6 +413,7 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
     createFromNewMenu,
     movePathsToZone,
     reorderItems,
+    setViewPrefs,
     moveToFolder,
     addPathsToShelf,
     dragOutPaths,
