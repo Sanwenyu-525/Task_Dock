@@ -151,6 +151,56 @@ export const desktopLayerShellMenuInvoke = (session: string, id: number) =>
 export const desktopLayerShellMenuDismiss = (session: string) =>
   invoke<void>("desktop_layer_shell_menu_dismiss", { session });
 
+// ── 重命名临时窗口与桌面文件剪贴板 ─────────────────────────────
+
+export interface DesktopPromptInitial {
+  request_id: string;
+  name: string;
+  is_dir: boolean;
+}
+
+export interface DesktopPromptResult {
+  request_id: string;
+  path: string;
+  target: string;
+}
+
+export const desktopLayerPromptOpen = (path: string) =>
+  invoke<DesktopPromptInitial>("desktop_layer_prompt_open", { path });
+
+export const desktopLayerPromptState = () =>
+  invoke<DesktopPromptInitial | null>("desktop_layer_prompt_state");
+
+export const desktopLayerPromptSubmit = (requestId: string, newName: string) =>
+  invoke<string>("desktop_layer_prompt_submit", { requestId, newName });
+
+export const desktopLayerPromptCancel = (requestId: string) =>
+  invoke<void>("desktop_layer_prompt_cancel", { requestId });
+
+export const onDesktopLayerPromptResult = (
+  cb: (result: DesktopPromptResult) => void,
+): Promise<UnlistenFn> =>
+  listen<DesktopPromptResult>("desktop-layer://prompt-result", (event) => cb(event.payload));
+
+export type DesktopClipboardWriteResult =
+  | { status: "written"; copied: number; requested: number }
+  | { status: "tooMany"; limit: number }
+  | {
+      status:
+        | "empty"
+        | "invalidPath"
+        | "unavailablePath"
+        | "protectedPath"
+        | "changed"
+        | "busy"
+        | "timeout"
+        | "unsupported"
+        | "writeFailed";
+    };
+
+export const desktopLayerClipboardWrite = (paths: string[], cut: boolean) =>
+  invoke<DesktopClipboardWriteResult>("desktop_layer_clipboard_write", { paths, cut });
+
 export interface CabinMetrics {
   cpu_percent: number | null;
   memory_percent: number;

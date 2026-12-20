@@ -17,12 +17,13 @@ pub mod desktop_files;
 mod geometry;
 pub mod icons;
 pub mod metrics;
+pub(crate) mod prompt;
 pub mod shell_menu;
 mod visibility;
 mod windows;
 
 pub use cabin::{close_cabin, open_cabin, toggle_cabin};
-pub use windows::{CABIN_LABEL, LAYER_LABEL};
+pub use windows::{CABIN_LABEL, LAYER_LABEL, PROMPT_LABEL};
 
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -224,6 +225,7 @@ fn enable_once(app: &AppHandle) -> Result<(), EnableError> {
     // 清掉上次失败可能遗留的窗口（正常路径不存在）。
     windows::destroy_layer_window(app);
     windows::destroy_cabin_window(app);
+    prompt::force_close(app);
     {
         let mut state = lock_state();
         state.cabin_open = false;
@@ -295,6 +297,7 @@ fn disable_inner(app: &AppHandle) {
         );
     }
     let _ = app.wallpaper().detach(DetachRequest::new(LAYER_LABEL));
+    prompt::force_close(app);
     windows::destroy_cabin_window(app);
     windows::destroy_layer_window(app);
 }
@@ -485,6 +488,7 @@ pub fn shutdown_on_exit(app: &AppHandle) {
     std::thread::spawn(move || {
         let _ = handle.wallpaper().detach(DetachRequest::new(LAYER_LABEL));
     });
+    prompt::force_close(app);
     windows::destroy_cabin_window(app);
     windows::destroy_layer_window(app);
 }

@@ -6,15 +6,16 @@
 
 use std::sync::Arc;
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::db::Db;
 use crate::desktop_layer::agenda::{self, CabinAgenda};
 use crate::desktop_layer::desktop_files::{self, DesktopFiles};
 use crate::desktop_layer::metrics::CabinMetrics;
+use crate::desktop_layer::prompt::{self, PromptInitial};
 use crate::desktop_layer::shell_menu::{self, ShellMenuListing};
 use crate::desktop_layer::{
-    self, close_cabin, open_cabin, DesktopLayerStatus, Scene, CABIN_LABEL, LAYER_LABEL,
+    self, close_cabin, open_cabin, DesktopLayerStatus, Scene, CABIN_LABEL, LAYER_LABEL, PROMPT_LABEL,
 };
 use crate::error::{AppError, AppResult};
 use crate::project_workspace_window::{
@@ -28,6 +29,8 @@ const SETTINGS_WINDOWS: &[&str] = &["workspace", "main"];
 const LAYER_WINDOWS: &[&str] = &[LAYER_LABEL];
 /// 桌面舱窗口：可读状态、切场景、收起舱、读取舱数据与打开工作台。
 const CABIN_WINDOWS: &[&str] = &[CABIN_LABEL];
+/// 临时重命名输入窗口：只允许读取初始数据、提交与取消自己的请求。
+const PROMPT_WINDOWS: &[&str] = &[PROMPT_LABEL];
 
 fn assert_allowed(window: &tauri::Window, allowed: &[&str], action: &str) -> AppResult<()> {
     let label = window.label();
@@ -204,6 +207,100 @@ pub fn desktop_layer_shell_menu_dismiss(window: tauri::Window, session: String) 
     }
 }
 
+/// 打开临时重命名窗口（仅桌面层窗口可触发）。
+#[tauri::command]
+pub async fn desktop_layer_prompt_open(
+    app: AppHandle,
+    window: tauri::Window,
+    path: String,
+) -> AppResult<PromptInitial> {
+    assert_allowed(&window, LAYER_WINDOWS, "打开重命名窗口")?;
+    prompt::open(&app, path)
+}
+
+/// 重命名窗口读取自己的初始数据。
+#[tauri::command]
+pub fn desktop_layer_prompt_state(window: tauri::Window) -> AppResult<Option<PromptInitial>> {
+    assert_allowed(&window, PROMPT_WINDOWS, "读取重命名数据")?;
+    Ok(prompt::initial())
+}
+
+/// 重命名窗口提交新名称；成功后广播结果事件并销毁窗口。
+#[tauri::command]
+pub async fn desktop_layer_prompt_submit(
+    app: AppHandle,
+    window: tauri::Window,
+    request_id: String,
+    new_name: String,
+) -> AppResult<String> {
+    assert_allowed(&window, PROMPT_WINDOWS, "提交重命名")?;
+    prompt::submit(app, request_id, new_name).await
+}
+
+/// 重命名窗口取消（Esc / 取消按钮）。
+#[tauri::command]
+pub fn desktop_layer_prompt_cancel(
+    app: AppHandle,
+    window: tauri::Window,
+    request_id: String,
+) -> AppResult<()> {
+    assert_allowed(&window, PROMPT_WINDOWS, "取消重命名")?;
+    prompt::cancel(&app, &request_id);
+    Ok(())
+}
+
+/// 桌面层文件剪贴板写入：`cut=false` 走既有复制导出；`cut=true` 额外写
+/// `Preferred DropEffect = DROPEFFECT_MOVE`，剪切标记失败整体回退。
+#[tauri::command]
+pub async fn desktop_layer_clipboard_write(
+    app: AppHandle,
+    window: tauri::Window,
+    paths: Vec<String>,
+    cut: bool,
+) -> AppResult<crate::file_workspace::clipboard_export::ClipboardExport> {
+    use std::sync::{Arc, OnceLock};
+    use crate::clipboard::{platform, ClipboardRuntime};
+    use crate::file_workspace::clipboard_export::{
+        dispatch, export_paths, export_paths_cut, ClipboardExport, ExportSlot, EXPORT_DEADLINE,
+    };
+
+    assert_allowed(
+        &window,
+        &[CABIN_WINDOWS, LAYER_WINDOWS].concat(),
+        "写入桌面文件剪贴板",
+    )?;
+    static SLOT: OnceLock<Arc<ExportSlot>> = OnceLock::new();
+    if !platform::supports_file_export() {
+        return Ok(ClipboardExport::Unsupported);
+    }
+    let Some(runtime) = app.try_state::<Arc<ClipboardRuntime>>() else {
+        return Ok(ClipboardExport::WriteFailed);
+    };
+    let runtime = Arc::clone(&runtime);
+    let protected = crate::commands::file_workspace::protected_dirs(&app);
+    let before = platform::current_sequence();
+    let slot = Arc::clone(SLOT.get_or_init(|| Arc::new(ExportSlot::default())));
+    Ok(tauri::async_runtime::spawn_blocking(move || {
+        dispatch(&slot, EXPORT_DEADLINE, move || {
+            let write = |payload: &crate::clipboard::platform::ClipboardPayload| {
+                platform::write_files_guarded_notifying(
+                    payload,
+                    platform::WriteGuard::Sequence(before),
+                    &runtime.self_write,
+                    cut,
+                )
+            };
+            if cut {
+                export_paths_cut(&paths, &protected, write)
+            } else {
+                export_paths(&paths, &protected, write)
+            }
+        })
+    })
+    .await
+    .map_err(|_| AppError::Unavailable("桌面文件剪贴板写入任务失败".into()))?)
+}
+
 /// 桌面舱系统状态（CPU / 内存 / 系统盘占用）；只在舱打开时由页面按 ≥2 秒调用。
 #[tauri::command]
 pub fn desktop_layer_metrics(window: tauri::Window) -> AppResult<CabinMetrics> {
@@ -253,8 +350,8 @@ mod tests {
 
     #[test]
     fn only_settings_and_layer_windows_are_whitelisted() {
-        let all = [SETTINGS_WINDOWS, LAYER_WINDOWS, CABIN_WINDOWS].concat();
-        for label in ["workspace", "main", LAYER_LABEL, CABIN_LABEL] {
+        let all = [SETTINGS_WINDOWS, LAYER_WINDOWS, CABIN_WINDOWS, PROMPT_WINDOWS].concat();
+        for label in ["workspace", "main", LAYER_LABEL, CABIN_LABEL, PROMPT_LABEL] {
             assert!(all.contains(&label));
         }
         assert!(SETTINGS_WINDOWS.contains(&"workspace"));
@@ -281,6 +378,10 @@ mod tests {
         assert!(desktop_readers.contains(&CABIN_LABEL));
         assert!(desktop_readers.contains(&LAYER_LABEL));
         assert!(!desktop_readers.contains(&"main"));
+        // 重命名输入窗口只归自己：桌面层不能替它提交，它也不能直接开新窗口。
+        assert!(PROMPT_WINDOWS.contains(&PROMPT_LABEL));
+        assert!(!PROMPT_WINDOWS.contains(&LAYER_LABEL));
+        assert!(!LAYER_WINDOWS.contains(&PROMPT_LABEL));
     }
 
     #[test]

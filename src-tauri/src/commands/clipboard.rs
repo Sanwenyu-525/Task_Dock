@@ -1825,26 +1825,24 @@ pub fn clipboard_sequence_now() -> AppResult<u32> {
 }
 
 /// 系统文件剪贴板读取（用户主动粘贴时调用）：仅当前载荷为 Files（CF_HDROP）时返回
-/// `{ sequence, files }`；文本/图片/标记跳过/占用一律返回 null，前端回落内部剪贴板。
-/// 复用 `platform::read_clipboard` 只读快照（尊重采集排除标记），无事件、无轮询；
+/// `{ sequence, files, effect }`；`effect` 为 `cut` 或 `copy`（读 `Preferred DropEffect`）。
+/// 文本/图片/标记跳过/占用一律返回 null，前端回落内部剪贴板。
+/// 复用平台只读快照（尊重采集排除标记），无事件、无轮询；
 /// 路径只随本响应返回，不写日志与审计。
 #[derive(Debug, Clone, Serialize)]
 pub struct ClipboardFilesForPaste {
     pub sequence: u32,
     pub files: Vec<String>,
+    pub effect: &'static str,
 }
 
 #[tauri::command]
 pub fn clipboard_read_files_for_paste() -> AppResult<Option<ClipboardFilesForPaste>> {
-    match platform::read_clipboard(false) {
-        platform::ClipboardRead::Content { sequence, content } if content.kind == KIND_FILES => {
-            Ok(Some(ClipboardFilesForPaste {
-                sequence,
-                files: content.file_paths,
-            }))
-        }
-        _ => Ok(None),
-    }
+    Ok(platform::read_file_clipboard().map(|snapshot| ClipboardFilesForPaste {
+        sequence: snapshot.sequence,
+        files: snapshot.files,
+        effect: if snapshot.cut { "cut" } else { "copy" },
+    }))
 }
 
 #[cfg(test)]

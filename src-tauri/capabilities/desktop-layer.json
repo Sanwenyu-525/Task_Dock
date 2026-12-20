@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "desktop-layer",
   "description": "桌面层窗口（壁纸层上的默认态胶囊）与桌面舱窗口（普通可聚焦面板）的最小能力集：只允许事件与核心能力，不继承主窗口的插件权限。",
-  "windows": ["desktop-layer", "desktop-layer-cabin"],
+  "windows": ["desktop-layer", "desktop-layer-cabin", "desktop-layer-prompt"],
   "permissions": [
     "core:default",
     "core:event:default"

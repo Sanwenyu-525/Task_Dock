@@ -993,6 +993,34 @@ pub fn read_clipboard(ignore_markers: bool) -> ClipboardRead {
     imp::read::read_clipboard(ignore_markers)
 }
 
+/// 系统剪贴板里当前文件载荷的粘贴语义快照（只读）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileClipboardRead {
+    pub sequence: u32,
+    pub files: Vec<String>,
+    /// `Preferred DropEffect` 为 DROPEFFECT_MOVE 时为 true（剪切），缺失或其它值按复制。
+    pub cut: bool,
+}
+
+/// `Preferred DropEffect` 原始字节是否为剪切（DROPEFFECT_MOVE = 2，且不带 COPY 位）。
+pub(crate) fn parse_file_drop_effect(bytes: Option<&[u8]>) -> bool {
+    let Some(bytes) = bytes else {
+        return false;
+    };
+    if bytes.len() < 4 {
+        return false;
+    }
+    let effect = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+    const DROPEFFECT_COPY: u32 = 1;
+    const DROPEFFECT_MOVE: u32 = 2;
+    (effect & DROPEFFECT_MOVE) != 0 && (effect & DROPEFFECT_COPY) == 0
+}
+
+/// 读取当前文件剪贴板（CF_HDROP）与剪切/复制语义；仅文件载荷返回 Some。
+pub fn read_file_clipboard() -> Option<FileClipboardRead> {
+    imp::read::read_file_clipboard()
+}
+
 /// 只读比较当前剪贴板内容，不写入；用于在发送按键前确认剪贴板仍是本项内容。
 ///
 /// 必须区分「内容不同」与「读不到」：前者是用户接管，后者只是短暂占用。
@@ -1060,6 +1088,18 @@ pub fn write_guarded_notifying(
     self_write: &AtomicU32,
 ) -> AppResult<WriteOutcome> {
     imp::write::write_guarded_notifying(payload, guard, self_write)
+}
+
+/// 桌面层文件剪贴板写入：在既有 CF_HDROP 写入基础上，`cut` 为 true 时额外写
+/// `Preferred DropEffect = DROPEFFECT_MOVE`。剪切标记属于必需格式：写失败即整体失败，
+/// 由守卫写入逻辑恢复原剪贴板，绝不静默降级成复制。
+pub fn write_files_guarded_notifying(
+    payload: &ClipboardPayload,
+    guard: WriteGuard<'_>,
+    self_write: &AtomicU32,
+    cut: bool,
+) -> AppResult<WriteOutcome> {
+    imp::write::write_files_guarded_notifying(payload, guard, self_write, cut)
 }
 
 /// 仅当剪贴板文本的 SHA-256 指纹等于 `digest` 时清空（非阻塞）。

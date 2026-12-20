@@ -205,6 +205,40 @@ pub unsafe fn read_files() -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// 只读文件剪贴板与 `Preferred DropEffect`（剪切/复制）；仅 CF_HDROP 非空时返回。
+pub fn read_file_clipboard() -> Option<FileClipboardRead> {
+    let _access = lock_access();
+    if !open_clipboard() {
+        return None;
+    }
+    let result = unsafe {
+        if os_marker().is_some() {
+            None
+        } else {
+            let files = read_files();
+            if files.is_empty() {
+                None
+            } else {
+                let effect_bytes = {
+                    let fmt = format_id("Preferred DropEffect");
+                    if fmt == 0 {
+                        None
+                    } else {
+                        get_bytes_format(fmt)
+                    }
+                };
+                Some(FileClipboardRead {
+                    sequence: current_sequence(),
+                    files,
+                    cut: parse_file_drop_effect(effect_bytes.as_deref()),
+                })
+            }
+        }
+    };
+    unsafe { close() };
+    result
+}
+
 /// 操作系统/密码管理器放置的敏感标记。
 pub unsafe fn os_marker() -> Option<&'static str> {
     for name in [

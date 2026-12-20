@@ -175,6 +175,19 @@ pub unsafe fn write_formats(payload: &ClipboardPayload) -> AppResult<FormatWrite
     write_formats_with(payload, |fmt, data| unsafe { set_bytes(fmt, data) })
 }
 
+/// 与 `write_formats` 相同；`file_cut` 为 true 时，Files 载荷额外写
+/// `Preferred DropEffect = DROPEFFECT_MOVE`（必需格式，失败即整体失败）。
+pub(crate) fn write_formats_with_effect<F>(
+    payload: &ClipboardPayload,
+    file_cut: bool,
+    set: F,
+) -> AppResult<FormatWrite>
+where
+    F: FnMut(u32, &[u8]) -> bool,
+{
+    write_formats_inner(payload, file_cut, set)
+}
+
 /// 每条内容只有一个必需格式，其余为辅助格式：
 /// - 必需格式失败 → 整体失败，调用方负责把清空前的内容放回去；
 /// - 辅助格式失败 → 记为降级，实际形态里剔除该字段，
@@ -228,6 +241,17 @@ pub(crate) fn payload_writable(payload: &ClipboardPayload) -> bool {
 /// 应当如实降级而不是中止整轮粘贴。
 pub(crate) fn write_formats_with<F>(
     payload: &ClipboardPayload,
+    set: F,
+) -> AppResult<FormatWrite>
+where
+    F: FnMut(u32, &[u8]) -> bool,
+{
+    write_formats_inner(payload, false, set)
+}
+
+fn write_formats_inner<F>(
+    payload: &ClipboardPayload,
+    file_cut: bool,
     mut set: F,
 ) -> AppResult<FormatWrite>
 where
@@ -316,6 +340,13 @@ where
             ) {
                 degraded.push("纯文本".to_string());
             }
+            if file_cut {
+                let fmt = format_id("Preferred DropEffect");
+                let effect = 2u32.to_le_bytes();
+                if fmt == 0 || !set(fmt, &effect) {
+                    return Err(AppError::Validation("写入剪贴板剪切标记失败".into()));
+                }
+            }
             Ok(FormatWrite {
                 effective: ClipboardPayload::Files { paths: valid },
                 degraded,
@@ -373,7 +404,7 @@ pub unsafe fn content_matches_open(expected: &ClipboardPayload) -> Option<bool> 
 }
 
 pub fn write_guarded(payload: &ClipboardPayload, guard: WriteGuard<'_>) -> AppResult<WriteOutcome> {
-    write_guarded_inner(payload, guard, None)
+    write_guarded_inner(payload, guard, None, false)
 }
 
 pub fn write_guarded_notifying(
@@ -381,13 +412,23 @@ pub fn write_guarded_notifying(
     guard: WriteGuard<'_>,
     self_write: &AtomicU32,
 ) -> AppResult<WriteOutcome> {
-    write_guarded_inner(payload, guard, Some(self_write))
+    write_guarded_inner(payload, guard, Some(self_write), false)
+}
+
+pub fn write_files_guarded_notifying(
+    payload: &ClipboardPayload,
+    guard: WriteGuard<'_>,
+    self_write: &AtomicU32,
+    cut: bool,
+) -> AppResult<WriteOutcome> {
+    write_guarded_inner(payload, guard, Some(self_write), cut)
 }
 
 pub fn write_guarded_inner(
     payload: &ClipboardPayload,
     guard: WriteGuard<'_>,
     notify: Option<&AtomicU32>,
+    file_cut: bool,
 ) -> AppResult<WriteOutcome> {
     let _access = lock_access();
     if !open_clipboard() {
@@ -428,7 +469,7 @@ pub fn write_guarded_inner(
     };
     let emptied = unsafe { EmptyClipboard() != 0 };
     let written = if emptied {
-        unsafe { write_formats(payload) }
+        unsafe { write_formats_with_effect(payload, file_cut, |fmt, data| set_bytes(fmt, data)) }
     } else {
         Err(AppError::Validation("写入剪贴板失败".into()))
     };

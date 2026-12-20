@@ -13,8 +13,11 @@ use super::geometry;
 pub const LAYER_LABEL: &str = "desktop-layer";
 /// 桌面舱窗口 label：普通可聚焦窗口，不挂到桌面壁纸层。
 pub const CABIN_LABEL: &str = "desktop-layer-cabin";
+/// 重命名输入窗口 label：临时普通可聚焦窗口，只在桌面层触发重命名时创建。
+pub const PROMPT_LABEL: &str = "desktop-layer-prompt";
 const LAYER_URL: &str = "desktop-layer.html";
 const CABIN_URL: &str = "desktop-layer-cabin.html";
+const PROMPT_URL: &str = "desktop-layer-prompt.html";
 
 /// 主显示器矩形（物理像素）。
 pub fn primary_monitor_rect(
@@ -122,6 +125,56 @@ pub fn destroy_layer_window(app: &AppHandle) {
 /// 销毁桌面舱窗口（不存在时忽略）。
 pub fn destroy_cabin_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(CABIN_LABEL) {
+        let _ = window.destroy();
+    }
+}
+
+/// 创建隐藏的临时重命名窗口（普通可聚焦、置顶、不入任务栏）；每次打开重建。
+pub fn create_prompt_window(app: &AppHandle) -> Result<(), String> {
+    destroy_prompt_window(app);
+    let window = WebviewWindowBuilder::new(app, PROMPT_LABEL, WebviewUrl::App(PROMPT_URL.into()))
+        .title("Task Dock · 重命名")
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .closable(false)
+        .focused(false)
+        .visible(false)
+        .inner_size(380.0, 130.0)
+        .build()
+        .map_err(|error| format!("创建重命名窗口失败：{error}"))?;
+    let app_for_blur = app.clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::Focused(false) = event {
+            super::prompt::on_prompt_blur(&app_for_blur);
+        }
+    });
+    Ok(())
+}
+
+/// 居中显示并聚焦重命名窗口。
+pub fn show_prompt_window(app: &AppHandle) -> Result<(), String> {
+    let Some(window) = app.get_webview_window(PROMPT_LABEL) else {
+        return Err("重命名窗口不存在".into());
+    };
+    let _ = window.center();
+    let _ = window.show();
+    let _ = window.set_focus();
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
+        super::cabin::force_foreground(hwnd.0 as isize);
+    }
+    Ok(())
+}
+
+/// 销毁临时重命名窗口（不存在时忽略）。
+pub fn destroy_prompt_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(PROMPT_LABEL) {
         let _ = window.destroy();
     }
 }

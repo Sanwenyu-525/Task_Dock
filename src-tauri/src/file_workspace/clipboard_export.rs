@@ -122,12 +122,38 @@ pub fn export_paths(
     )
 }
 
+/// 桌面层剪切导出：校验与截止语义和 `export_paths` 相同，写入动作由调用方完成
+/// （额外写 `Preferred DropEffect = DROPEFFECT_MOVE` 由平台写入层负责）。
+pub fn export_paths_cut(
+    paths: &[String],
+    protected: &[PathBuf],
+    write: impl FnOnce(&ClipboardPayload) -> AppResult<WriteOutcome>,
+) -> ClipboardExport {
+    export_with_probe(
+        paths,
+        protected,
+        |path| std::fs::metadata(path).is_ok_and(|meta| meta.is_file() || meta.is_dir()),
+        |ready| write(&ClipboardPayload::Files { paths: ready }),
+    )
+}
+
 /// 与 `export_paths` 相同，但可注入路径探测（测试用慢探测模拟网络共享阻塞）。
 pub(crate) fn export_paths_with_probe(
     paths: &[String],
     protected: &[PathBuf],
     probe: impl Fn(&Path) -> bool,
     write: impl FnOnce(&ClipboardPayload) -> AppResult<WriteOutcome>,
+) -> ClipboardExport {
+    export_with_probe(paths, protected, probe, |ready| {
+        write(&ClipboardPayload::Files { paths: ready })
+    })
+}
+
+fn export_with_probe(
+    paths: &[String],
+    protected: &[PathBuf],
+    probe: impl Fn(&Path) -> bool,
+    write: impl FnOnce(Vec<String>) -> AppResult<WriteOutcome>,
 ) -> ClipboardExport {
     if !platform::supports_file_export() {
         return ClipboardExport::Unsupported;
@@ -164,7 +190,7 @@ pub(crate) fn export_paths_with_probe(
     }
 
     let requested = ready.len();
-    match write(&ClipboardPayload::Files { paths: ready }) {
+    match write(ready) {
         Ok(WriteOutcome::Written {
             effective: ClipboardPayload::Files { paths },
             ..

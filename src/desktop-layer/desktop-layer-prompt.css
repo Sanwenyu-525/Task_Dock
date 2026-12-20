@@ -1,0 +1,122 @@
+/* ═══════════════════════════════════════════════════════════
+   桌面层重命名临时窗口（desktop-layer-prompt）：普通可聚焦小窗，
+   只承载单个输入框与取消/确定按钮。所有根规则挂在 html.dlp-window 下，
+   避免影响其它入口（共享同一份打包 CSS）。
+   ═══════════════════════════════════════════════════════════ */
+
+html.dlp-window,
+html.dlp-window body,
+html.dlp-window #root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+
+.dlp-root {
+  --dlp-ink: #f1f5f9;
+  --dlp-ink-2: rgba(241, 245, 249, .68);
+  --dlp-line: rgba(255, 255, 255, .14);
+  --dlp-accent: #a5b4fc;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 8px;
+  color: var(--dlp-ink);
+  font-family: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.35;
+  user-select: none;
+  -webkit-user-select: none;
+  background: transparent;
+}
+
+.dlp-root * { box-sizing: border-box; }
+
+.dlp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  height: 100%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, .92);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 12px 28px -10px rgba(0, 0, 0, .65);
+}
+
+.dlp-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dlp-title { font-size: 13px; font-weight: 600; }
+.dlp-hint {
+  color: var(--dlp-ink-2);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dlp-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .08);
+  box-shadow: inset 0 0 0 1px var(--dlp-line);
+  color: var(--dlp-ink);
+  font: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+  outline: none;
+}
+.dlp-input:focus {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dlp-accent) 65%, transparent);
+  background: rgba(255, 255, 255, .1);
+}
+.dlp-input:disabled { opacity: .6; }
+
+.dlp-error {
+  color: #fca5a5;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dlp-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.dlp-btn {
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .09);
+  color: var(--dlp-ink-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.dlp-btn:hover { color: var(--dlp-ink); background: rgba(255, 255, 255, .15); }
+.dlp-btn.is-primary {
+  color: #0f172a;
+  background: var(--dlp-accent);
+  font-weight: 600;
+}
+.dlp-btn.is-primary:hover { background: #c7d2fe; }
+.dlp-btn:disabled { opacity: .55; cursor: default; }
+
+.dlp-btn:focus-visible {
+  outline: 2px solid var(--dlp-accent);
+  outline-offset: 2px;
+}

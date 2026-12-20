@@ -15,7 +15,7 @@ use super::{lock_state, EVENT_CABIN};
 const FOCUS_GRACE: Duration = Duration::from_millis(260);
 
 #[cfg(windows)]
-fn force_foreground(hwnd_raw: isize) {
+pub(super) fn force_foreground(hwnd_raw: isize) {
     use windows_sys::Win32::Foundation::HWND;
     use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
@@ -46,7 +46,7 @@ fn force_foreground(hwnd_raw: isize) {
 }
 
 #[cfg(not(windows))]
-fn force_foreground(_hwnd_raw: isize) {}
+pub(super) fn force_foreground(_hwnd_raw: isize) {}
 
 fn emit_cabin(app: &AppHandle, open: bool, reason: &str, focus_search: bool) {
     let _ = app.emit(

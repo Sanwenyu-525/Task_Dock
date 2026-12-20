@@ -13,6 +13,19 @@ pub fn read_clipboard(_ignore_markers: bool) -> ClipboardRead {
     ClipboardRead::Empty("当前平台不支持剪贴板读取")
 }
 
+pub fn read_file_clipboard() -> Option<FileClipboardRead> {
+    None
+}
+
+pub fn write_files_guarded_notifying(
+    _payload: &ClipboardPayload,
+    _guard: WriteGuard<'_>,
+    _self_write: &AtomicU32,
+    _cut: bool,
+) -> AppResult<WriteOutcome> {
+    Err(AppError::Validation("当前平台不支持剪贴板写入".into()))
+}
+
 pub fn read_clipboard_for_event(
     _ignore_markers: bool,
     _event_sequence: u32,

@@ -3,6 +3,48 @@
 use super::*;
 
 #[test]
+fn file_drop_effect_parser_only_treats_pure_move_as_cut() {
+    assert!(!parse_file_drop_effect(None));
+    assert!(!parse_file_drop_effect(Some(&[1, 0, 0, 0])));
+    assert!(parse_file_drop_effect(Some(&[2, 0, 0, 0])));
+    assert!(!parse_file_drop_effect(Some(&[3, 0, 0, 0])));
+    assert!(!parse_file_drop_effect(Some(&[2, 0])));
+}
+
+#[cfg(windows)]
+#[test]
+fn cut_file_write_requires_preferred_drop_effect_marker() {
+    use super::imp::write::write_formats_with_effect;
+    let payload = ClipboardPayload::Files {
+        paths: vec![r"C:\Windows\explorer.exe".into()],
+    };
+    let mut seen: Vec<(u32, Vec<u8>)> = Vec::new();
+    let report = write_formats_with_effect(&payload, true, |fmt, data| {
+        seen.push((fmt, data.to_vec()));
+        true
+    })
+    .expect("剪切标记写入成功");
+    assert!(report.degraded.is_empty());
+    assert_eq!(seen.len(), 3, "剪切文件应写 CF_HDROP + 文本 + Preferred DropEffect");
+    assert_eq!(seen[2].1, [2, 0, 0, 0]);
+
+    let mut calls = 0usize;
+    let failed = write_formats_with_effect(&payload, true, |_, _| {
+        calls += 1;
+        calls != 3
+    });
+    assert!(failed.is_err(), "剪切标记是必需格式，失败必须整体失败");
+
+    let mut copy_calls = 0usize;
+    let copy = write_formats_with_effect(&payload, false, |_, _| {
+        copy_calls += 1;
+        true
+    });
+    assert!(copy.is_ok(), "复制不写剪切标记");
+    assert_eq!(copy_calls, 2);
+}
+
+#[test]
 fn capture_metrics_count_failure_as_call_plus_failure() {
     // §26.3：一次调用无论成败记一次耗时；失败额外记一次失败。
     // capture 失败路径曾只记失败不记耗时，导致失败率分母偏小。

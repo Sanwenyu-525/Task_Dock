@@ -161,10 +161,11 @@ export const clipboardCopyItemsFiles = (itemIds: string[]) =>
  */
 export const clipboardSequenceNow = () => invoke<number>("clipboard_sequence_now");
 
-/** 系统文件剪贴板读取（用户主动粘贴时调用）：仅 CF_HDROP Files 载荷返回 { sequence, files }。 */
+/** 系统文件剪贴板读取（用户主动粘贴时调用）：仅 CF_HDROP Files 载荷返回 { sequence, files, effect }。 */
 export interface ClipboardFilesForPaste {
   sequence: number;
   files: string[];
+  effect?: "copy" | "cut";
 }
 
 export const clipboardReadFilesForPaste = () =>
