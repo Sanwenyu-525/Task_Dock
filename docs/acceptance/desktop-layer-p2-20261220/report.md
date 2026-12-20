@@ -254,3 +254,33 @@
 - **ENVIRONMENT BLOCKED / 未执行**：真实挂载 + 接管图标后的鼠标框选、Ctrl/Shift 追加框选、`Enter` / `Ctrl+A` / `F2` / `Delete` / `Esc` / 方向键端到端未执行（独立验收桌面无 Progman，桌面层窗口被销毁无法渲染 `DesktopIconSurface`）；由同代码 Vitest 13 文件 / 105 用例、构建与 CSS 检查及本轮隔离桌面回归覆盖，待带 Explorer 的测试会话或真机授权环境补验。
 - **交互边界**：框选只在桌面图标区域空白处左键拖动生效，忽略控件与标题区域；追加框选保留起始快照，不因拖动途中列表刷新丢失已选项；`F2` 仅单选重命名，多选忽略；方向键按几何中心加权最近邻，不保证与 DOM 顺序一致；菜单/确认条/整理预览/进行中文件操作期间停用选择与快捷键；不改变原生菜单、拖拽、双击与空白双击隐身行为。
 
+## 12. 增量：默认态分区胶囊、暂存托盘胶囊与快速抽屉（2026-12-20）
+
+按「一个模块一起做」实现默认态左侧四分区胶囊 + 暂存托盘胶囊的悬停只读快速抽屉与点击开舱定位；抽屉、桌面舱与暂存托盘均为普通窗口，桌面层窗口不放文本输入：
+
+- **独立抽屉窗口（前后端基础，已提交 `0981a23`）**：新增 `src-tauri/src/desktop_layer/drawer.rs`（窗口 label `desktop-layer-drawer`、入口 `desktop-layer-drawer.html`、事件 `desktop-layer://drawer`、`show_drawer` / `hide_drawer` / `create_drawer_window` / `destroy_drawer_window` / `current_state` 与 2 个单测）、`commands/desktop_drawer.rs`（`desktop_layer_drawer_show` / `_hide` 仅允许 `LAYER_WINDOWS`，`desktop_layer_drawer_state` 仅允许抽屉窗口，含权限隔离 1 个测试）；`geometry.rs` 增加 340×380 DIP 抽屉矩形（主屏工作区左偏 176 DIP、顶偏 72 DIP、边距 12 并夹取，多屏/缩放测试）；前端新增 `drawer/drawerModel.ts`（`DRAWER_HOVER_DELAY_MS=170`、分区 12 项/暂存 4 项上限、分区路径与预览模型）、`drawer/useZoneCapsuleHover.ts`、`DesktopLayerDrawer.tsx`、`drawer-main.tsx`、`desktop-layer-drawer.html`、`desktop-layer-drawer.css`、`src/lib/bridge/desktopLayerDrawer.ts`、Vite 入口、capability 窗口与中英文 `desktopLayer.drawer.*` 文案。
+- **生命周期与命令接线**：`desktop_layer/mod.rs` 在 `enable_once` 清理旧抽屉、建舱后创建抽屉（失败回滚），挂载失败/Fatal/禁用/退出时销毁抽屉，隐身时先收起抽屉；`cabin.rs::open_cabin` 开舱前调用 `hide_drawer`；`commands.rs` 注册 `desktop_drawer` 子模块并将 `parse_panel` 扩展为允许 `"note"` 与 `"shelf"`；`lib.rs` 注册 3 个抽屉命令。
+- **前端接入**：`src/lib/bridge/desktopLayer.ts` 的 `panel` 类型扩展为 `"note" | "shelf" | null`；`cabin/useCabinRuntime.ts` 增加 `shelfNonce`（收到 `panel: "shelf"` 打开事件递增）；`DesktopLayerCabin.tsx` 只消费新的 shelf 事件自动展开暂存托盘，普通重开不自动展开；`DesktopLayer.tsx` 接入 `useZoneCapsuleHover`，隐身/离桌/开舱/专注场景/接管图标时禁用，悬停调用 `desktopLayerDrawerShow(zone)`、移出调用 `desktopLayerDrawerHide()`，点击与开舱入口前 `cancel()`，`openShelf()` 传 `{ zone: null, panel: "shelf" }`，左侧分区胶囊与暂存胶囊均挂 hover handlers。抽屉加载态按目标数据类型判断，避免从分区切到暂存时误显示空态。
+- **测试**：`DesktopLayer.test.tsx` 新增抽屉桥接 mock 与 4 个交互用例（悬停 170ms/提前离开取消/移出收起、跨胶囊先收旧再计时、点击先收抽屉再按 `zone` 或 `panel: "shelf"` 开舱、专注场景与接管图标禁用），共 15 用例；`DesktopLayerCabin.test.tsx` 新增 `panel=shelf` 自动展开与普通重开不展开用例，共 7 用例；抽屉 3 文件 10 用例。
+- **功能说明文档**：新增 `docs/features/desktop-layer/quick-drawer.md`（共享 `docs/features/desktop-layer/README.md` 当时被并行任务暂存/未暂存改动占用，未修改该共享文件）。
+
+### 检查结果
+
+| 检查 | 结果 | 证据 |
+| --- | --- | --- |
+| 定向 Vitest（抽屉 3 文件 + `DesktopLayer.test.tsx` + `DesktopLayerCabin.test.tsx`） | **5 文件 / 32 用例通过**（exit 0） | `.tmp/drawer-final-tests.log` |
+| 桌面层全量 Vitest（`src/desktop-layer`） | **21 文件 / 160 用例通过**（exit 0） | `.tmp/drawer-final-all-layer-tests.log` |
+| 真实 Chromium（Edge）+ Vite + Tauri IPC 桩页面验收 | **3 PASS / 0 FAIL**；截图 3 张 | `drawer/ui-report.json`、`drawer/verify-ui.out.log`、`drawer/shots/01-drawer-docs.png`、`02-drawer-shelf.png`、`03-layer-rail-hover.png` |
+| 样式守卫 `scripts/styles-guard.mjs` | 通过（无待检查的样式改动；本模块新 CSS 已在 `0981a23` 提交） | `.tmp/drawer-final-styles-guard.log` |
+| `npx tsc --noEmit`（主工作树） | 未通过（exit 2，仅并行任务 `src/desktop-shell/panels/SearchPanel.tsx` 的 `SEARCH_QUICK_ACTIONS` 未定义与 `src/desktop-shell/search-panel.test.tsx` 的 `DesktopFiles.total` 类型错误；本模块文件 0 报错） | `.tmp/drawer-final-tsc.log` |
+| 文件规模守卫 `scripts/architecture/size-guard.mjs` | 报告模式（exit 0，仅报告不阻断）；本模块新增/修改文件未出现在超限记录中 | `.tmp/drawer-final-size-guard.log` |
+| Rust 全仓检查 `cargo check --no-default-features` | **未通过（exit 101）**，被并行任务 `desktop_shell` WIP 阻断：`appearance.rs:103` self 参数、`taskview.rs:228` `PW_RENDERFULLCONTENT` 导入、`commands/desktop_shell.rs:521` 与 `appearance.rs:123` `ShellAppearance::encode` 缺失、`autohide.rs:195` `stop_flag` 可变性共 5 错；过滤日志无 `desktop_layer` / 抽屉相关 error | `.tmp/drawer-final-cargo-check.log` |
+| Rust 定向单测 `desktop_layer::` | **未执行**（同上编译阻断） | — |
+| 独立桌面原生验收（隔离数据目录） | **未执行 / ENVIRONMENT BLOCKED**（前置：无包含本轮抽屉命令的新 Debug 构建，现有 `target-dev-head` 二进制 mtime 18:55 早于本模块；独立验收桌面无 Progman，真实挂载仍阻塞） | — |
+
+### 真实页面验收细节与偏差
+
+- 脚本 `tmp/acceptance/desktop-layer-p2/20261220/drawer/verify-ui.mjs` 在真实 Edge Chromium（Playwright `channel: "msedge"`）中加载主工作树 Vite 的 `desktop-layer-drawer.html` 与 `desktop-layer.html`，通过 `window.__TAURI_INTERNALS__` IPC 桩驱动。首次运行因系统物理内存接近满载导致 Vite 入口 `fetch` 2s 超时失败；放宽入口探测与页面等待超时后通过（3 PASS / 0 FAIL），根因为验收脚本超时参数过紧，非产品代码问题。
+- PASS 覆盖：抽屉挂载调用 `desktop_layer_drawer_state` 并按 `docs` 渲染 14 项中前 12 项真实图标网格、数量「14 项」、路径与「还有 2 项」提示；暂存抽屉调用 `shelf_list({sort:"recent",limit:4})` 渲染最近 4 项（总数 6）与提示；桌面层左侧分区胶囊悬停 90ms 不请求抽屉、170ms 后请求 `desktop_layer_drawer_show(docs)`、移出调用 `desktop_layer_drawer_hide`，点击分区与暂存胶囊分别以 `{zone:"docs",panel:null}` 与 `{zone:null,panel:"shelf"}` 调用 `desktop_layer_open_cabin`。
+- 未执行 / 阻塞：Rust 编译与单测被并行 `desktop_shell` WIP 阻断；前端全仓 `tsc` 仅并行 `desktop-shell` WIP 报错；独立桌面原生窗口显示、点击穿透、几何定位与真实挂载下的悬停/开舱定位未执行（无新构建且独立桌面无 Progman），由前端 jsdom 用例、真实页面渲染与 Rust 代码审阅覆盖，待并行任务收敛后补跑 Rust 检查与原生构建验收。
+

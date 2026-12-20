@@ -3,7 +3,7 @@
 //! 只读：显示分区标题、桌面路径、文件数量与最多 12 个真实图标（暂存托盘显示最近 4 项）；
 //! 窗口由后端显示/隐藏并从事件同步；不抢焦点、不接收输入、不挂到壁纸层。
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppWindow, FileText, FolderKanban, Inbox, Layers, type LucideIcon } from "lucide-react";
 import { useLocale } from "../hooks/useLocale";
 import { shelfList } from "../lib/bridge/shelf";
@@ -58,7 +58,6 @@ export default function DesktopLayerDrawer() {
   const [shelf, setShelf] = useState<ShelfPage | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const startedRef = useRef(true);
 
   useEffect(() => {
     let alive = true;
@@ -101,7 +100,6 @@ export default function DesktopLayerDrawer() {
   useEffect(() => {
     if (!open || !zone) return;
     let alive = true;
-    startedRef.current = true;
     setLoading(true);
     setError(null);
     if (zone === "shelf") {
@@ -146,6 +144,7 @@ export default function DesktopLayerDrawer() {
   const shelfResult = useMemo(() => shelfPreview(shelf, DRAWER_SHELF_LIMIT), [shelf]);
   const total = isShelf ? shelfResult.total : (zoneResult?.total ?? 0);
   const path = isShelf ? null : zonePath(files);
+  const waiting = loading && (isShelf ? !shelf : !files);
 
   return (
     <div
@@ -176,7 +175,7 @@ export default function DesktopLayerDrawer() {
           </span>
         </header>
 
-        {loading && !files && !shelf ? (
+        {waiting ? (
           <div className="dld-empty" data-testid="desktop-layer-drawer-loading">
             {t("desktopLayer.drawer.loading")}
           </div>

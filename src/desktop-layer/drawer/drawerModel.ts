@@ -68,7 +68,7 @@ export function shelfPreview(shelf: ShelfPage | null | undefined, limit = DRAWER
   };
 }
 
-/** 暂存条目的图标类型中文/英文通用文案键（不拆分语言，复用同一键）。 */
+/** 暂存条目的类型图标字形（不区分语言）。 */
 export function shelfKindKey(kind: ShelfItem["kind"]): string {
   switch (kind) {
     case "image":
