@@ -1,0 +1,337 @@
+/*! 来源：src/styles.css 原 L13234–13568（capsule/capsule-agent-clipboard，按功能域拆分） */
+@layer base {
+/* ── Agent 面板 ──────────────────────────────────────────── */
+.cap-agent-row { padding: var(--space-2) var(--space-2-5); align-items: flex-start; }
+.cap-agent-head { display: flex; align-items: center; gap: var(--space-1-5); min-width: 0; }
+.cap-agent-name {
+  font-size: var(--font-size-12-5);
+  font-weight: 650;
+  color: var(--cap-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-agent-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-10-5);
+  color: var(--cap-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cap-agent-meta .sep { width: 1px; height: 9px; background: var(--cap-divider); }
+.cap-agent-pending { color: var(--status-waiting); }
+.cap-agent-pending-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--cap-text-2);
+}
+.cap-agent-side { display: flex; align-items: center; padding-top: 2px; }
+
+.cap-agent-initial {
+  font-size: var(--font-size-secondary);
+  font-weight: 700;
+  color: hsl(var(--app-hue, 250) 58% 40%);
+}
+:root[data-theme="dark"] .cap-agent-initial { color: hsl(var(--app-hue, 250) 72% 80%); }
+
+/* ── 剪贴板面板 ──────────────────────────────────────────── */
+.cap-clip-row { padding: 7px var(--space-2) 7px 9px; }
+.cap-inbox-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.cap-inbox-actions .cap-mini { width: 24px; }
+.cap-inbox-actions .cap-mini:disabled { opacity: 0.45; cursor: default; }
+.cap-clip-thumb {
+  flex: 0 0 auto;
+  width: 46px;
+  height: 38px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--cap-tile-face);
+  box-shadow: var(--cap-tile-ring), var(--cap-tile-shadow);
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+}
+.cap-clip-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 截图组：三张叠放缩略图 */
+.cap-stack { display: block; position: relative; width: 46px; height: 38px; }
+.cap-stack > i {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-9);
+  background: var(--cap-tile-face);
+  box-shadow: var(--cap-tile-ring), var(--cap-tile-shadow);
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  overflow: hidden;
+}
+.cap-stack > i:nth-child(1) { transform: translate(6px, -3px) scale(0.92); opacity: 0.42; }
+.cap-stack > i:nth-child(2) { transform: translate(3px, -1px) scale(0.96); opacity: 0.72; }
+.cap-stack > i:nth-child(3) { z-index: 1; }
+/* 多图封面：2～3 张真实缩略图扇形叠放，不再用空壳装饰层冒充封面。
+   缩略图之间保持可见错位，说明这是「一组」而不是单图。 */
+.cap-stack.is-multi > i {
+  inset: auto;
+  width: 26px;
+  height: 26px;
+  top: 6px;
+  left: 12px;
+  border-radius: var(--radius-7);
+  opacity: 1;
+  transform: none;
+  box-shadow: 0 1px 3px -1px var(--c-night);
+}
+.cap-stack.is-multi > i:nth-child(1) { left: 0; top: 10px; transform: rotate(-5deg); z-index: 1; }
+.cap-stack.is-multi > i:nth-child(2) { left: 8px; top: 6px; transform: rotate(1deg); z-index: 2; }
+.cap-stack.is-multi > i:nth-child(3) { left: 16px; top: 2px; transform: rotate(5deg); z-index: 3; }
+.cap-stack.is-multi .clip-thumb { border-radius: var(--radius-7); object-fit: cover; }
+
+/* ── 剪贴板 Lite 二级详情（列表 → 图片 / 文本 / 文件 / 截图组） ──
+   只替换面板内容：不新增窗口、不改面板尺寸，图片预览也不铺全屏遮罩。
+   沿用 cap-* 令牌，保持四个 Lite 面板的二级视图外观一致。 */
+.cap-clip-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cap-clip-view[hidden] { display: none; }
+.cap-clip-shell { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.cap-clip-head { align-items: center; padding-bottom: 9px; }
+.cap-clip-head-text { flex: 1 1 auto; min-width: 0; }
+.cap-clip-back { width: 28px; height: 28px; }
+.cap-clip-title {
+  font-size: var(--font-size-body);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-clip-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.cap-clip-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: 0 var(--space-1) var(--space-1);
+  scrollbar-width: thin;
+  scrollbar-color: var(--cap-track) transparent;
+}
+.cap-clip-scroll::-webkit-scrollbar { width: 4px; }
+.cap-clip-scroll::-webkit-scrollbar-thumb { background: var(--cap-track); border-radius: var(--radius-pill); }
+.cap-clip-scroll::-webkit-scrollbar-track { background: transparent; }
+
+.cap-clip-text {
+  margin: 0;
+  font-size: var(--font-size-11-5);
+  line-height: 1.6;
+  color: var(--cap-text-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.cap-clip-notice {
+  flex: 0 0 auto;
+  padding: var(--space-1-5) 9px;
+  border-radius: var(--radius-md);
+  background: var(--cap-chip-face);
+  color: var(--cap-text-2);
+  font-size: var(--font-size-10-5);
+  line-height: 1.45;
+}
+.cap-clip-state {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1-5);
+  padding: var(--space-4) var(--space-2-5);
+  text-align: center;
+  font-size: var(--font-size-micro);
+  color: var(--cap-text-3);
+}
+.cap-clip-state.is-error { color: var(--status-error); }
+.cap-clip-state .cap-link { height: 24px; }
+
+/* 图片预览：真实原图 contain，尺寸只服从面板可用区域 */
+.cap-clip-image-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-1-5);
+  border-radius: var(--radius-xl);
+  background: var(--cap-tile-face);
+  box-shadow: var(--cap-tile-ring), var(--cap-tile-shadow);
+  overflow: hidden;
+}
+/* 组内图片切换：按钮浮在图片两侧，保持面板内操作，不使用全屏 Modal。
+   首尾按钮保留但禁用，避免位置跳动。 */
+.cap-clip-image-nav {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  width: 28px;
+  height: 28px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--cap-panel-base) 82%, transparent);
+  color: var(--cap-text-1);
+  box-shadow: var(--cap-tile-ring);
+  cursor: pointer;
+}
+.cap-clip-image-nav.is-prev { left: 6px; }
+.cap-clip-image-nav.is-next { right: 6px; }
+.cap-clip-image-nav:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+.cap-clip-image-nav:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.cap-clip-image-counter {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--cap-panel-base) 78%, transparent);
+  color: var(--cap-text-2);
+  font-size: var(--font-size-10);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.cap-clip-notice {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 30px;
+  z-index: 3;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--cap-panel-base) 88%, transparent);
+  color: var(--cap-text-2);
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+}
+.cap-clip-notice.is-error { color: var(--status-error); }
+.cap-clip-notice .cap-link { margin-left: var(--space-1-5); }
+.cap-clip-image {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+  border-radius: var(--radius-sm);
+  user-select: none;
+}
+
+/* 文件列表：只列已有路径，不触发扫描 */
+.cap-clip-file {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 9px;
+  --cap-card-radius: var(--radius-lg);
+}
+.cap-clip-file-name {
+  font-size: var(--font-size-11-5);
+  font-weight: 600;
+  color: var(--cap-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-clip-file-dir {
+  font-size: var(--font-size-10);
+  color: var(--cap-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 截图组：固定 3 列，最多 9 张；点图进原图预览 */
+.cap-clip-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1-5);
+  padding: 0 var(--space-1) var(--space-1);
+}
+.cap-clip-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  cursor: zoom-in;
+  line-height: 0;
+}
+.cap-clip-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-md); }
+/* 「还有 N 张」分页入口：与缩略图同高，复用现有网格与分页缓存，不新建预览状态。 */
+.cap-clip-tile.is-more {
+  height: 86px;
+  width: 100%;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px dashed var(--border-subtle);
+  background: var(--cap-chip-face);
+  color: var(--cap-text-2);
+  font-size: var(--font-size-micro);
+  line-height: 1.3;
+  cursor: pointer;
+}
+.cap-clip-tile.is-more:hover { background: var(--cap-chip-face-hover); }
+.cap-clip-tile.is-more:disabled { opacity: 0.6; cursor: default; }
+
+.cap-clip-foot { margin-top: var(--space-2); }
+.cap-clip-foot-actions { flex: 0 0 auto; display: flex; align-items: center; gap: var(--space-1-5); }
+.cap-clip-foot .cap-mini:disabled { opacity: 0.5; cursor: default; }
+
+/* 列表行：内容区 / 封面变成真实按钮，排版沿用原玻璃卡 */
+.cap-clip-hit {
+  flex: 0 0 auto;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  line-height: 0;
+  cursor: pointer;
+}
+.cap-clip-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-clip-main {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.cap-clip-main:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-9); }
+}

@@ -1,0 +1,154 @@
+/*! 来源：src/styles.css 原 L17066–17219（pages/planning-center-history，按功能域拆分） */
+/* ── 进度历史 ── */
+
+.planning-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.planning-history-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.planning-history-hint {
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+.planning-history-error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--font-size-micro);
+  color: var(--status-disconnected);
+}
+
+.planning-act-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.planning-act {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: var(--font-size-micro);
+  padding: 3px 0;
+  border-bottom: 1px dashed var(--border-subtle);
+}
+
+.planning-act:last-child {
+  border-bottom: none;
+}
+
+.planning-act-kind {
+  flex-shrink: 0;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  min-width: 44px;
+}
+
+.planning-act-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.planning-act.k-note .planning-act-body {
+  color: var(--text-primary);
+}
+
+.planning-act-time {
+  flex-shrink: 0;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.planning-note-add {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-1-5);
+}
+
+.planning-note-add .input {
+  flex: 1 1 auto;
+  min-width: 0;
+  resize: vertical;
+}
+
+.planning-detail-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.planning-updated {
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+}
+
+/* ── 里程碑管理对话框 ── */
+
+
+
+
+
+
+
+
+
+
+
+
+/* 项目编辑表单（Dialog 内） */
+.form-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.form-label {
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+}
+
+/* 离开动画：轻量位移淡出；reduced-motion 直接跳变（无过渡） */
+@media (prefers-reduced-motion: reduce) {
+  .planning-card {
+    transition: none;
+  }
+}
+
+/* 窄窗：320/400px 下工具行换行、操作按钮跟随换行，概览统计不撑破 */
+@media (max-width: 400px) {
+  .planning-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .planning-detail-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

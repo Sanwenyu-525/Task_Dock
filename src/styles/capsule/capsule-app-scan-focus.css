@@ -1,0 +1,180 @@
+/*! 来源：src/styles.css 原 L14342–14518（capsule/capsule-app-scan-focus，按功能域拆分） */
+@layer base {
+/* 胶囊应用面板 · 搜索无已配置匹配时的本机扫描区：状态条（进度/失败/不完整）
+   + 扫描结果行（应用图标 + 名称 + 添加/恢复显示）。行复用 .cap-card 卡面层级。 */
+.cap-scan { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.cap-scan-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5);
+  border-radius: var(--cap-radius-control);
+  background: var(--cap-chip-face);
+  box-shadow: inset 0 0 0 1px var(--cap-hairline);
+  color: var(--cap-text-2);
+  font-size: var(--cap-font-meta);
+  line-height: 1.35;
+}
+.cap-scan-status.is-error {
+  color: var(--color-error);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-error) 34%, transparent);
+}
+.cap-scan-status-text { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+.cap-scan-progress {
+  flex: 1 0 100%;
+  font-size: var(--cap-font-num);
+  color: var(--cap-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.cap-scan-result { display: flex; flex-direction: column; gap: var(--space-1-5); min-width: 0; }
+.cap-scan-result-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  color: var(--cap-text-2);
+}
+.cap-scan-count { font-size: var(--cap-font-meta); font-weight: 600; }
+.cap-scan-advanced { margin-left: auto; flex: 0 0 auto; font-size: var(--cap-font-num); }
+.cap-scan-list { display: flex; flex-direction: column; gap: var(--space-1-5); min-width: 0; }
+.cap-scan-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  padding: 5px var(--space-1-5);
+  --cap-card-radius: var(--cap-radius-control);
+}
+.cap-scan-row .app-icon { flex: 0 0 auto; }
+.cap-scan-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--cap-font-meta);
+  font-weight: 600;
+  color: var(--cap-text-1);
+}
+.cap-scan-added { flex: 0 0 auto; font-size: var(--cap-font-num); color: var(--cap-text-3); }
+.cap-aux-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+.cap-aux-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  height: var(--cap-control-h-sm);
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border: 0;
+  --cap-card-radius: var(--cap-radius-control);
+  color: var(--cap-text-1);
+  font-size: var(--cap-font-meta);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.cap-aux-chip:disabled { opacity: 0.6; cursor: default; }
+/* 磁贴形态（2026-12-18 选型 10：A 圆角方形默认 / B 圆形描边 / C 玻璃发光）
+   B 用于网站 favicon 这类圆形条目，C 用于悬浮 dock 上的大图标。 */
+.cap-aux-chip.is-round {
+  --cap-card-radius: var(--radius-pill);
+}
+.cap-aux-chip.is-round .cap-aux-icon {
+  border-radius: 50%;
+}
+.cap-aux-chip.is-glass {
+  background: color-mix(in srgb, var(--cap-chip-face) 58%, transparent);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
+  backdrop-filter: blur(10px) saturate(1.15);
+}
+.cap-aux-chip.is-glass:hover {
+  background: color-mix(in srgb, var(--cap-chip-face) 76%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.cap-aux-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-xs);
+  color: hsl(var(--aux-hue, 250) 58% 38%);
+  background: hsl(var(--aux-hue, 250) 65% 50% / 0.14);
+}
+:root[data-theme="dark"] .cap-aux-icon {
+  color: hsl(var(--aux-hue, 250) 72% 74%);
+  background: hsl(var(--aux-hue, 250) 65% 60% / 0.2);
+}
+/* 网址条目：站点真实 favicon 直接对在卡面上，不再垫色相底衬——垫了就变成
+   「一块彩色方块 + 里面一个 favicon」，与站点自己的配色打架。加载态由
+   `WebsiteFavicon` 画地球骨架、失败回退首字母头像，两者都自带形状。 */
+.cap-aux-icon.is-site {
+  background: transparent;
+}
+:root[data-theme="dark"] .cap-aux-icon.is-site { background: transparent; }
+.cap-aux-chip .cap-recent-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+/* 胶囊面板控件键盘焦点统一：`--focus-ring` 引用 `--surface-base`，在预设主题下
+   会解析成渐变（<image>），整条 box-shadow 声明失效。这里用实色 outline 统一
+   替换本任务可维护的面板控件（轨道按钮/表单开关归另一个任务，未在此改动）。
+   内描边偏移避免被滚动容器裁掉，也不因焦点出现改变控件尺寸。 */
+.cap-iconbtn:focus-visible,
+.cap-seg-btn:focus-visible,
+.cap-row-open:focus-visible,
+.cap-mini:focus-visible,
+.cap-check:focus-visible,
+.cap-link:focus-visible,
+.cap-clip-tile:focus-visible,
+.cap-clip-hit:focus-visible,
+.cap-clip-main:focus-visible,
+.cap-app:focus-visible,
+.cap-app-add:focus-visible,
+.cap-recent-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* ── 宽/窄面板密度（2026-11-09，随宽度拖拽）────────────────────
+   列表面板保持单列（不改阅读顺序），只按面板**内容盒**宽度调整间距与字号：
+   - 内容盒 ≥ 392（面板 ≥ 420）：卡片/列表多 1–2px 呼吸感，缩略图略大；
+   - 内容盒 ≤ 271（面板 ≤ 299）：标题、分段筛选与卡片间距收紧，保证 280
+     面板下不换行溢出；文本仍走既有单行省略/两行 clamp。
+   必须放在各基础规则之后：@container 不增加选择器优先级，靠源码顺序覆盖。 */
+@container cap-panel (min-width: 392px) {
+  .cap-list { gap: var(--space-2); }
+  .cap-item { padding: 9px var(--space-3); }
+  .cap-task-row { padding: var(--space-2) var(--space-3) var(--space-2) 11px; }
+  .cap-clip-row { padding: var(--space-2) var(--space-2-5) var(--space-2) 11px; }
+  .cap-clip-thumb { width: 52px; height: 42px; }
+  .cap-app-grid { gap: var(--space-2); }
+}
+@container cap-panel (max-width: 271px) {
+  .cap-head { gap: var(--space-1-5); }
+  .cap-title { font-size: 18px; }
+  .cap-sub { font-size: var(--font-size-micro); }
+  .cap-seg-btn { font-size: var(--font-size-10-5); }
+  .cap-list { gap: var(--space-1); }
+  .cap-item { padding: 7px var(--space-2); gap: var(--space-2); }
+  .cap-task-row { padding: 7px var(--space-2) 7px 7px; }
+  .cap-clip-row { padding: 7px 7px 7px var(--space-2); }
+  .cap-task-tags .cap-tag { max-width: 76px; }
+  .cap-mini { padding: 0 var(--space-2); }
+}
+
+/* 2026-11-09：面板宽度改由 `--cap-panel-w` 驱动（280–480，拖拽手柄写入），
+   不再使用 `@media (max-width: 407px)` 的 336px 视口兜底——停靠期窗口已按
+   最大容器 544×536 / 536×504 预留，面板宽度与视口宽度解耦；异常小窗口由
+   `.capsule-panel` 的 `max-width: calc(100vw - 64px)` 兜底，不横向溢出。 */
+}

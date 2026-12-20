@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import themesCss from "./styles-themes.css?raw";
 import { stylesUiCss as uiCss } from "./styles-ui-source";
-import appCss from "./styles.css?raw";
+import { appStylesCss as appCss } from "./test/stylesCssSource";
 
 const stripComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
 

@@ -1,0 +1,294 @@
+/*! 来源：src/styles.css 原 L5611–5903（clipboard/clipboard-shell，按功能域拆分） */
+@layer base {
+/* ══ 智能剪贴板抽屉（v0.5）════════════════════════════════════
+   次级面板：仅标题栏一个入口，覆盖内容区，不占用主标签页。
+   叠加层级：内容 < 抽屉(45) < 弹窗(60) < 关联模式抽屉(70) < Toast(100)。 */
+
+.dock-body {
+  position: relative;
+}
+
+.clipboard-layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-drawer);
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+/* 关联模式由任务编辑器弹窗发起，必须叠在弹窗之上，
+   否则遮罩会拦掉所有点选，关联流程不可用。
+   同时脱离 .dock-body 的定位盒改用视口定位：只盖内容区的话，
+   编辑器的标题会被抽屉上沿切掉半截，看起来像渲染错位。 */
+.clipboard-layer.link-mode {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal-top);
+}
+
+.clipboard-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 14, 24, 0.28);
+  pointer-events: auto;
+}
+
+/* 完整模式：剪贴板是左侧导航里的独立页面，直接占据右侧内容区。
+   与抽屉共用同一套内部结构（头 / 工具条 / 列表 / 底栏），
+   但不再套一层带边框和圆角的外壳——页面与窗口表面连成一体。 */
+.clipboard-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.clipboard-page .clip-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.clipboard-page .clip-head {
+  padding: var(--space-2-5) var(--space-3-5) var(--space-1-5);
+  border-bottom: none;
+}
+
+.clipboard-page .clip-toolbar {
+  padding: var(--space-1) 0 2px;
+}
+
+
+
+.clipboard-page .clip-body {
+  padding: var(--space-2) var(--space-3-5) var(--space-3);
+}
+
+.clipboard-page .clip-selectbar {
+  margin-inline: 0;
+}
+
+/* 提示条在完整页是独立表面（左右留白、上下都有间隙），所以跟着切圆角，
+   不再是在留白里悬着的一块直角矩形；抽屉里它紧贴标题栏、属于连续容器的一部分，
+   保持通栏不切圆角。 */
+.clipboard-page .clip-link-banner {
+  margin: 2px 0 var(--space-1);
+  border-radius: var(--radius-control);
+}
+
+.clipboard-page .clip-foot {
+  position: relative;
+  padding: var(--space-2) 0 var(--space-2-5);
+  border-top: none;
+}
+
+/* 页脚分隔同样是两端渐隐的细线，避免又把页面切回“卡片” */
+.clipboard-page .clip-foot::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--divider) 18%, var(--divider) 82%, transparent);
+  pointer-events: none;
+}
+
+.clipboard-drawer {
+  position: relative;
+  width: min(500px, 100%);
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  /* 剪贴板抽屉必须不透明：玻璃/亚克力模式下也保持可读，
+     否则底层任务列表会透出来干扰逐项粘贴这类精细操作。 */
+  background: var(--surface-overlay);
+  border-left: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-overlay);
+  pointer-events: auto;
+  outline: none;
+  animation: clip-slide-in 0.18s ease-out;
+}
+
+@keyframes clip-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── 抽屉头部 ── */
+
+.clip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.clip-head-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  min-width: 0;
+}
+
+.clip-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.clip-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-10);
+  font-weight: 500;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.clip-status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.clip-status.tone-ok { color: var(--status-success); }
+.clip-status.tone-paused { color: var(--status-waiting); }
+.clip-status.tone-off { color: var(--text-tertiary); }
+/* 状态尚未确认（首次查询中）：中性灰，绝不使用「正常」的绿色。 */
+.clip-status.tone-idle { color: var(--text-tertiary); }
+.clip-status.tone-bad { color: var(--status-error); }
+
+.clip-link-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5) var(--space-3);
+  background: var(--accent-soft);
+  color: var(--text-secondary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.45;
+  flex-shrink: 0;
+}
+
+.clip-link-banner svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.clip-link-banner span {
+  flex: 1;
+  min-width: 0;
+}
+
+.clip-config-banner {
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+  color: var(--text-primary);
+}
+
+.clip-config-banner svg {
+  color: var(--status-error);
+}
+
+/* ── 搜索与筛选 ── */
+
+.clip-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  flex-shrink: 0;
+}
+
+/* 容器表面/间距由 SearchField 统一提供，这里只保留工具栏占位。 */
+.clip-search {
+  flex: 1;
+  min-width: 0;
+}
+
+
+
+
+
+
+
+/* ── 主体滚动区 ── */
+
+.clip-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.clip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.clip-loading {
+  padding: var(--space-5) var(--space-3);
+  text-align: center;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.clip-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: 30px 18px;
+  text-align: center;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  /* 空列表出现：轻量淡入，一次性，不占常驻开销 */
+  animation: soft-fade-in 0.18s ease-out;
+}
+
+@keyframes soft-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.clip-empty strong {
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+
+.clip-more {
+  align-self: center;
+  margin-top: var(--space-1-5);
+}
+}

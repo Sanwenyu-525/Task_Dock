@@ -1,0 +1,199 @@
+/*! 来源：src/styles.css 原 L5414–5610（panels/app-management，按功能域拆分） */
+@layer base {
+/* 选择器扫描失败提示与已隐藏目标恢复条 */
+
+
+
+
+/* 应用管理（设置） */
+.app-management {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.target-admin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.target-admin-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-2-5);
+  flex-wrap: wrap;
+  padding: 3px var(--space-1);
+  border-bottom: 1px dashed var(--border-subtle);
+  font-size: var(--font-size-caption);
+}
+
+.target-admin-row:last-child {
+  border-bottom: none;
+}
+
+/* 名称优先占用空间；类型与使用次数作为次级信息跟在后面 */
+.target-admin-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.target-admin-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.target-admin-meta {
+  flex-shrink: 0;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.target-admin-memory {
+  flex-shrink: 0;
+}
+
+/* 收藏/隐藏/编辑/启动/删除统一右对齐；窄窗整组移到第二行 */
+.target-admin-ops {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+/* 编辑已保存目标：纵向表单，窄窗也保持字段可输入 */
+.target-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+}
+
+.target-edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+
+.target-edit-field .input {
+  width: 100%;
+}
+
+.nav-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.nav-log-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  padding: 2px var(--space-1);
+}
+
+.nav-log-row.bad .nav-log-name {
+  color: var(--status-error);
+}
+
+.nav-log-time {
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.nav-log-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-log-action {
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.nav-log-fb {
+  font-size: 9.5px;
+  color: var(--status-waiting);
+  border: 1px solid var(--status-waiting);
+  border-radius: var(--radius-4);
+  padding: 0 3px;
+  flex-shrink: 0;
+}
+
+/* 紧凑模式收窄：目标图标行不撑爆卡片 */
+.mode-compact .task-nav-row {
+  gap: 3px;
+}
+
+.mode-compact .nav-avatar {
+  width: 16px !important;
+  height: 16px !important;
+}
+
+@media (max-width: 360px) {
+  /* 320px 窄窗：两列表单必须改为单列，否则 datetime-local 的
+     原生控件（含日历图标）会把字段挤到看不见，用户无法输入 */
+  .field-row {
+    flex-direction: column;
+    gap: var(--space-1-5);
+  }
+
+  /* 弹窗内边距收窄，给内容留出可点击宽度 */
+  .modal-mask {
+    padding: var(--space-2);
+  }
+
+  .modal-body {
+    padding: var(--space-2-5);
+  }
+
+  /* 目标菜单不得超出窗口：窄窗下改为跟随左边界并限宽 */
+  .target-menu {
+    min-width: 0;
+    max-width: calc(100vw - 24px);
+  }
+
+  /* 工作区条目：名称可换行，状态不被挤没 */
+  .workspace-item {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .workspace-item-name {
+    flex: 1 1 100%;
+  }
+
+  .workspace-item-state {
+    flex: 1 1 auto;
+    text-align: left;
+  }
+
+  /* 任务卡上的工作区按钮与编辑按钮在窄窗仍需可点（≥24px 触控目标） */
+  .task-item .icon-btn.sm {
+    min-width: 22px;
+    min-height: 22px;
+  }
+}
+}

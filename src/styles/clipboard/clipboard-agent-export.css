@@ -1,0 +1,380 @@
+/*! 来源：src/styles.css 原 L7811–8188（clipboard/clipboard-agent-export，按功能域拆分） */
+@layer base {
+/* ── 任务关联 / Agent 本地导出 ── */
+
+.clip-tasklink {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--border-subtle);
+  font-size: var(--font-size-micro);
+}
+
+.clip-tasklink-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-10-5);
+  color: var(--text-secondary);
+}
+
+.clip-tasklink select {
+  max-width: 240px;
+  font-size: var(--font-size-micro);
+}
+
+/* ── 剪贴板「导出给 Agent」面板 ──────────────────────────────
+   外层是唯一的卡片；内部「导出说明」「Agent 兼容信息」折叠分组扁平化，
+   不再嵌套卡面。文字分层：名称单行省略、状态不挤压、详情完整换行，
+   面板本身不设置内部滚动，交给 `.clip-body` 单一滚动容器。 */
+
+.clip-agent-export {
+  margin: 2px 0 0;
+}
+
+.clip-agent-export > .collapsible-head > .collapsible-toggle {
+  padding: var(--space-2) var(--space-2-5);
+}
+
+.clip-agent-export > .collapsible-body {
+  padding: 0 var(--space-2-5) 9px;
+}
+
+/* 内部折叠分组：去掉卡面，用虚线分隔，避免多层卡片。 */
+.clip-agent-export .collapsible-section {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.clip-agent-export .collapsible-section .collapsible-toggle {
+  padding: var(--space-1-5) 2px;
+  border-radius: var(--radius-control);
+}
+
+.clip-agent-export .collapsible-section .collapsible-body {
+  padding: 0 2px 7px;
+}
+
+.clip-agent-export .clip-agent-note {
+  border-top: 0;
+}
+
+.clip-agent-export .clip-agent-compat {
+  border-top: 1px dashed var(--border-subtle);
+  padding-top: 2px;
+}
+
+.clip-agent-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.clip-agent-note-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0 0 0 var(--space-3-5);
+  font-size: var(--font-size-10-5);
+  line-height: 1.55;
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.clip-agent-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5) var(--space-2);
+}
+
+.clip-agent-actions .btn {
+  flex-shrink: 0;
+}
+
+.clip-agent-actions-hint {
+  min-width: 0;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.clip-agent-probe {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+.clip-agent-probe svg,
+.clip-agent-error svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.clip-agent-probe span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.clip-agent-empty {
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.clip-agent-error {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5) var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--status-error) 35%, transparent);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--status-error) 10%, transparent);
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+  color: var(--status-error);
+}
+
+.clip-agent-error > span {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Agent 列表：名称优先完整，状态固定不挤压，只有名称允许单行省略。 */
+.clip-agent-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.clip-agent-item {
+  min-width: 0;
+}
+
+.clip-agent-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-1-5);
+  width: 100%;
+  min-width: 0;
+  padding: 5px var(--space-1-5);
+  border-radius: var(--radius-control);
+  text-align: left;
+}
+
+.clip-agent-row:hover {
+  background: var(--surface-hover);
+}
+
+.clip-agent-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.clip-agent-name {
+  min-width: 0;
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip-agent-state {
+  white-space: nowrap;
+}
+
+.clip-agent-chevron {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  transition: transform 140ms ease;
+}
+
+.clip-agent-chevron.is-open {
+  transform: rotate(90deg);
+}
+
+.clip-agent-detail {
+  padding: var(--space-1-5) var(--space-2) var(--space-2);
+  border-top: 1px dashed var(--border-subtle);
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.clip-agent-detail[hidden] {
+  display: none;
+}
+
+.clip-agent-caps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.clip-agent-cap,
+.clip-agent-limits {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.clip-agent-cap-label {
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+.clip-agent-cap-value {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-2);
+  min-width: 0;
+}
+
+.clip-agent-cap-result {
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.clip-agent-cap-value.is-off .clip-agent-cap-result {
+  color: var(--text-secondary);
+}
+
+.clip-agent-cap-evidence {
+  min-width: 0;
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.clip-agent-limits {
+  margin-top: var(--space-1-5);
+}
+
+.clip-agent-limits ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.clip-agent-limits li {
+  color: var(--text-tertiary);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* 探测时间只作参考：缓存状态可能过期，不能当成实时验证结果。 */
+.clip-agent-probed-at {
+  padding-top: var(--space-1-5);
+  font-size: var(--font-size-10);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.clip-agent-list-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1-5) var(--space-2);
+  padding-top: var(--space-1-5);
+  border-top: 1px dashed var(--border-subtle);
+  font-size: var(--font-size-10);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+.clip-agent-list-foot > span {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 导出结果：技术路径可换行，不靠省略号隐藏，也不产生横向滚动。 */
+.clip-export-result {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: var(--space-2) 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+}
+
+.clip-export-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--font-size-10-5);
+  font-weight: 600;
+  color: var(--status-success);
+}
+
+.clip-export-title svg {
+  flex: 0 0 auto;
+}
+
+.clip-export-line {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  font-size: var(--font-size-10);
+  color: var(--text-secondary);
+}
+
+.clip-export-key {
+  color: var(--text-tertiary);
+}
+
+.clip-export-line code {
+  min-width: 0;
+  max-width: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  line-height: 1.45;
+}
+
+.clip-export-meta {
+  font-size: var(--font-size-10);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.clip-export-warn {
+  font-size: var(--font-size-10);
+  line-height: 1.5;
+  color: var(--status-waiting);
+  overflow-wrap: anywhere;
+}
+}

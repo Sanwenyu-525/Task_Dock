@@ -1,0 +1,351 @@
+/*! 来源：src/styles.css 原 L10358–10706（capsule/capsule-mobile-panel，按功能域拆分） */
+@layer base {
+/* ── 手机互传面板（2026-12-15：从「只读摘要」升级为可操作面板）
+   340×440 里要同时放服务开关、配对/发送入口、设备与传输记录：
+   - 服务卡是唯一的卡面（`.cap-card`），其余保持扁平行 + 发丝线；
+   - 行内动作 28px 玻璃按钮，常驻 0.65 透明度，悬停/聚焦升到 1；
+   - 元信息行强制 ltr：`.cap-file-path` 默认 rtl（路径优先露末尾），
+     中文「手机 → 电脑 · 已接收」会被箭头位置带偏。 */
+.cap-mobile-service {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  /* 横向不再内缩：左右边缘与操作条、设备/传输卡片对齐（同一条 312 中线） */
+  margin: var(--space-1) 0 0;
+  padding: var(--space-2) var(--space-3);
+}
+.cap-mobile-service-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.cap-mobile-switch { flex: 0 0 auto; }
+.cap-mobile-service-meta {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.35;
+  color: var(--cap-text-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cap-mobile-service-meta.is-error { color: var(--status-error); }
+/* 局域网地址：整行可点的地址条（等宽 IP:端口 + 行尾复制图标），点一下复制。
+   不再用 pill：pill 看起来像标签，看不出「可点可复制」，也和卡内端口/指纹挤成三种底色。 */
+.cap-mobile-address {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1-5) var(--space-2);
+  border: 0;
+  border-radius: var(--cap-radius-control);
+  background: var(--cap-chip-face);
+  color: var(--cap-text-1);
+  font: inherit;
+  cursor: copy;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.cap-mobile-address-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace);
+  font-size: var(--cap-font-body);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.cap-mobile-address > svg { flex: 0 0 auto; color: var(--cap-text-3); }
+.cap-mobile-address:hover { background: var(--cap-chip-face-hover); color: var(--accent); }
+.cap-mobile-address:hover > svg { color: var(--accent); }
+.cap-mobile-address:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* 操作条：一条等高的 4 格工具条（配对 / 发送 / 接收文件夹 / 屏幕控制），
+   统一用中性玻璃格 + 发丝描边，强调色只在 hover/focus 出现——不再四个紫底药丸抢卡片的风头。 */
+.cap-mobile-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--cap-control-h) var(--cap-control-h);
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: 0 0 var(--space-1);
+}
+.cap-mobile-actions .cap-mini {
+  width: 100%;
+  height: var(--cap-control-h);
+  justify-content: center;
+  gap: var(--space-1-5);
+  padding: 0 var(--space-2);
+  border-radius: var(--cap-radius-control);
+  background: var(--cap-chip-face);
+  box-shadow: inset 0 0 0 1px var(--cap-hairline);
+  color: var(--cap-text-1);
+  white-space: nowrap;
+}
+.cap-mobile-actions .cap-mini:hover {
+  background: var(--cap-row-hover);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--accent);
+}
+.cap-mobile-actions .cap-mini.is-icon { width: 100%; padding: 0; color: var(--cap-text-2); }
+.cap-mobile-actions .cap-mini.is-icon:hover { color: var(--accent); }
+.cap-mobile-actions .cap-mini:disabled { opacity: 0.5; cursor: default; }
+/* 列表条目（设备 / 传输记录 / 投屏会话）复用全局 Card（`.cap-card`）：一行一张卡，
+   卡间由 `.cap-list` 的 6px gap 分隔。卡面 / 圆角 / 1px ring 全部来自 `.cap-card`，
+   这里只补行布局与内衬；不再挂 `.cap-file-row` 进 `.cap-list--rows`（那条规则给扁平
+   行画 `border-radius` + 底部发丝线，圆角裁切后只剩半截圆弧，看起来像没画完的卡片）。 */
+.cap-mobile-item {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--space-3);
+  color: var(--cap-text-1);
+}
+.cap-mobile-item .cap-file-icon { color: var(--cap-text-2); }
+.cap-mobile-item .cap-mobile-meta { direction: ltr; text-align: left; }
+.cap-mobile-item .cap-mobile-meta.is-error { color: var(--status-error); }
+/* 设备在线点：与完整页 presence dot 同语义（在线绿 / 离线灰） */
+.cap-mobile-presence {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--status-disconnected);
+}
+.cap-mobile-presence.is-online { background: var(--status-success); }
+.cap-mobile-presence.is-live { background: var(--status-running); }
+/* 投屏画面超过 5s 没更新（手机锁屏/断网）：用警示色，不把旧画面继续标成实时。 */
+.cap-mobile-presence.is-frozen { background: var(--status-warning); }
+/* 行内动作：透明幽灵按钮（常态 text-3 可见，不靠 opacity 变淡），hover/focus 才铺底；
+   破坏性动作（删除 / 撤销）hover 用错误色。之前常驻 0.65 透明 + 白底 chip，在浅色面板上
+   几乎看不见按钮，看起来像残影图标。 */
+.cap-mobile-acts {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.cap-mobile-acts .cap-mini.is-icon {
+  width: var(--cap-control-h-sm);
+  height: var(--cap-control-h-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--cap-text-3);
+}
+.cap-mobile-acts .cap-mini.is-icon:hover { background: var(--cap-iconbtn-face-hover); color: var(--accent); }
+.cap-mobile-acts .cap-mini.is-icon.is-ok { color: var(--status-success); }
+.cap-mobile-acts .cap-mini.is-icon.cap-confirm-danger { color: var(--cap-text-3); }
+.cap-mobile-acts .cap-mini.is-icon.cap-confirm-danger:hover {
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+  color: var(--status-error);
+}
+.cap-mobile-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-1-5) var(--space-3);
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+}
+/* 连接信息（2026-12-16）：监听端口可改 + TLS 指纹只读，同一行；上行发丝线分隔。
+   端口输入框压成卡内嵌的小控件（透明底 + 发丝描边），不再是白底大盒把注意力从状态上抢走；
+   指纹改成纯文本（原来 <code> 带全局行内代码底色，看起来像第三个按钮）。 */
+.cap-mobile-facts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5) var(--space-3);
+  padding-top: var(--space-1-5);
+  box-shadow: inset 0 1px 0 var(--cap-hairline);
+}
+.cap-mobile-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+  white-space: nowrap;
+}
+.cap-mobile-fact .ui-number { flex: 0 0 auto; }
+/* 面板内刻度（端口输入框的底色/宽度/字号覆盖在层外，见文件末尾「胶囊手机互传」段：
+   公共控件层 @layer ui 晚于 @layer base 生效，写在这一层里压不住白底大盒） */
+/* 传输记录为空时的占位：一行标题 + 一行说明，紧凑居中，不留大片白 */
+.cap-mobile-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-4) var(--space-2);
+  color: var(--cap-text-3);
+  text-align: center;
+}
+.cap-mobile-hint > p {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+  font-size: var(--cap-font-body);
+  font-weight: 600;
+  color: var(--cap-text-2);
+}
+.cap-mobile-hint > p > svg { color: var(--cap-text-3); }
+.cap-mobile-hint > span {
+  font-size: var(--cap-font-meta);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.cap-mobile-fingerprint {
+  font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace);
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-2);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+/* 面板内条带（确认 / 分组选择）：位于标题与滚动列表之间，不随列表滚出视野 */
+.cap-mobile-bar {
+  flex: 0 0 auto;
+  padding: var(--space-1) 0 var(--space-2);
+}
+.cap-mobile-bar > .cap-confirm { margin-bottom: 0; }
+/* 手机互传的列表：卡片之间已有 6px 卡缝（`.cap-list` gap），分区标题的上边距归零，
+   免得「稀疏态（1 设备 0 传输）」在 340×440 面板里把空态说明挤出列表可视区 */
+.cap-mobile-list .cap-file-section { margin-top: 0; }
+/* 传输行：图片缩略图 / 接收中进度条 */
+.cap-mobile-iconbox { width: 24px; height: 24px; }
+.cap-mobile-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  display: block;
+}
+.cap-mobile-progress {
+  display: block;
+  width: 100%;
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--cap-chip-face);
+  overflow: hidden;
+}
+.cap-mobile-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+/* 分组选择条：分组 chip 自动换行（2 行内可见；更多分组在条内纵向滚动），取消不被挤到裁切线外 */
+.cap-mobile-groups {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  max-height: 64px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+}
+.cap-mobile-groups .cap-mini { flex: 0 0 auto; }
+
+/* 配对子视图（面板内二级页）：二维码 / 6 位配对码 / 倒计时 */
+.cap-mobile-pair { align-items: center; }
+.cap-mobile-pairbox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1-5);
+  width: 100%;
+  padding: var(--space-2) var(--space-2);
+  text-align: center;
+}
+.cap-mobile-pairdone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-5) var(--space-3);
+  text-align: center;
+  color: var(--cap-text-1);
+}
+.cap-mobile-pairdone > svg { color: var(--status-success); }
+.cap-mobile-pairdone > p {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.5;
+  color: var(--cap-text-2);
+}
+.cap-mobile-pairhint {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--cap-text-3);
+  text-wrap: pretty;
+}
+.cap-mobile-pairerror {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--status-error);
+  text-align: left;
+}
+.cap-mobile-pairerror > svg { flex: 0 0 auto; margin-top: var(--space-1); }
+.cap-mobile-pairstart {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--cap-font-body);
+  color: var(--cap-text-1);
+}
+.cap-mobile-pairbtns {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  padding-top: var(--space-1);
+}
+/* 二维码必须黑模块白底：不随主题反色（保证扫码率） */
+.cap-mobile-qr {
+  padding: var(--space-2);
+  border-radius: var(--radius-lg);
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08);
+  line-height: 0;
+}
+.cap-mobile-code {
+  font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace);
+  font-size: var(--cap-font-title);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  font-variant-numeric: tabular-nums;
+  color: var(--cap-text-1);
+  line-height: 1.2;
+}
+.cap-mobile-countdown {
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.cap-mobile-countdown.is-expired { color: var(--status-error); }
+.cap-mobile-pairmeta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--cap-text-3);
+  font-variant-numeric: tabular-nums;
+}
+}

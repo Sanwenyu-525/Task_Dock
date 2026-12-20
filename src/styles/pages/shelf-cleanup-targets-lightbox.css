@@ -1,0 +1,441 @@
+/*! 来源：src/styles.css 原 L19240–19680（pages/shelf-cleanup-targets-lightbox，按功能域拆分） */
+/* ── 清理面板（与剪贴板筛选行同级的浮动小卡）── */
+.shelf-cleanup-panel {
+  margin: var(--space-1) var(--space-3-5) 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  box-shadow: var(--card-shadow);
+  padding: var(--space-2) var(--space-2-5);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-width: 640px;
+  flex-shrink: 0;
+}
+
+.shelf-cleanup-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.shelf-cleanup-head .icon-btn {
+  margin-left: auto;
+}
+
+.shelf-cleanup-stats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+}
+
+.shelf-cleanup-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-micro);
+  color: var(--text-primary);
+}
+
+.shelf-cleanup-row input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+
+.shelf-days-input {
+  width: 68px;
+  font-size: var(--input-font-size-sm);
+}
+
+.shelf-cleanup-preview {
+  margin: 0;
+  font-size: var(--font-size-10-5);
+  color: var(--text-secondary);
+}
+
+.shelf-cleanup-hint {
+  margin: 0;
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+  line-height: 1.5;
+}
+
+/* ── 投递目标管理（完整面板独立视图，v36） ──────────────────
+   与「文件暂存架」内容视图互斥：这里只出现目标配置，不再叠加搜索/筛选/空态。
+   与工具面板「文件」子页共用同一份配置，所以这里改完那边立刻生效。 */
+.shelf-targets-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-3-5) var(--space-3-5);
+}
+.shelf-targets-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.shelf-targets-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 26px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  cursor: pointer;
+}
+.shelf-targets-back:hover { background: var(--surface-base); color: var(--text-primary); }
+.shelf-targets-back:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.shelf-targets-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+.shelf-targets-title h2 {
+  margin: 0;
+  font-size: var(--font-size-body);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+.shelf-targets-count { font-size: var(--font-size-10-5); color: var(--text-tertiary); }
+.shelf-targets-head-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+}
+.shelf-targets-desc {
+  margin: 0;
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+.shelf-targets-error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5) var(--space-2-5);
+  border-radius: var(--radius-control);
+  border: 1px solid color-mix(in srgb, var(--status-error) 35%, transparent);
+  color: var(--status-error);
+  font-size: var(--font-size-micro);
+  flex-shrink: 0;
+}
+.shelf-targets-error span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.shelf-targets-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: 34px 18px;
+  text-align: center;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+}
+.shelf-targets-empty p { margin: 0; }
+.shelf-targets-empty-sub { font-size: var(--font-size-10-5); max-width: 380px; }
+.shelf-targets-empty .btn { margin-top: var(--space-1); }
+.shelf-targets-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 26px var(--space-3);
+  margin: 0;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+.shelf-drop-targets-note {
+  margin: 0;
+  font-size: var(--font-size-10-5);
+  line-height: 1.45;
+  color: var(--text-tertiary);
+}
+.shelf-targets-view .shelf-drop-targets-list {
+  flex: 1 1 auto;
+  min-height: 120px;
+  max-height: none;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.shelf-drop-targets-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.shelf-drop-targets-list.is-editing { overflow-y: visible; }
+.shelf-drop-targets-item { min-width: 0; }
+.shelf-drop-target-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 7px var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  border: 1px solid var(--border-subtle);
+}
+.shelf-drop-target-row.is-off { opacity: 0.72; }
+.shelf-drop-target-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  background: var(--control-face);
+  border: 1px solid var(--border-subtle);
+}
+.shelf-drop-target-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.shelf-drop-target-name-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.shelf-drop-target-name {
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--font-size-11-5);
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shelf-drop-target-path {
+  min-width: 0;
+  text-align: left;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.shelf-drop-target-path:hover { color: var(--accent); }
+.shelf-drop-target-path:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-4); }
+.shelf-drop-target-modes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  flex: 0 0 auto;
+}
+.shelf-drop-target-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+.shelf-drop-target-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-2) 9px;
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  border: 1px solid var(--border-subtle);
+}
+.shelf-drop-target-add-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+.shelf-drop-target-add-row > input.input-embedded {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--input-height-sm);
+  font-size: var(--input-font-size);
+  line-height: var(--input-line-height);
+}
+/* 与 .shelf-inline-form 同款输入表面：.input-embedded 只负责「去掉自身外观」，
+   容器提供边框/背景/焦点，避免出现没有边界的输入框。 */
+.shelf-drop-target-add-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: var(--input-height-sm);
+  padding: 0 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--control-face);
+}
+.shelf-drop-target-add-input .input-embedded {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--input-font-size);
+  line-height: var(--input-line-height);
+}
+/* 目录选择按钮里的路径：长路径截断，不挤掉按钮（表单与行内编辑共用） */
+.shelf-drop-target-add-row > .btn { min-width: 0; }
+.shelf-drop-target-add-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shelf-drop-target-warn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  font-size: var(--font-size-10);
+  line-height: 1.4;
+  color: var(--status-waiting);
+}
+.shelf-drop-target-advanced-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  cursor: pointer;
+  text-align: left;
+}
+.shelf-drop-target-advanced-toggle:hover { color: var(--text-secondary); }
+.shelf-drop-target-advanced-toggle:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-4); }
+.shelf-drop-target-advanced-toggle .is-open { transform: rotate(180deg); }
+.shelf-drop-target-advanced {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 窄窗（完整面板 < 900px）：模式与操作换行，不挤压名称与路径 */
+@media (max-width: 900px) {
+  .shelf-drop-target-row { flex-wrap: wrap; }
+  .shelf-drop-target-main { flex: 1 1 calc(100% - 40px); }
+  .shelf-drop-target-modes { flex: 1 1 auto; }
+  .shelf-drop-target-actions { margin-left: auto; }
+}
+
+/* ── 拖入遮罩（强调但不喧宾：accent-soft 面 + 虚线边）── */
+
+
+
+/* ── 灯箱（对齐 .clip-lightbox：scrim token + 悬浮信息条）── */
+.shelf-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal-top);
+  display: flex;
+  flex-direction: column;
+  background: var(--clip-lightbox-scrim, rgba(8, 10, 22, 0.78));
+}
+
+.shelf-lightbox-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.shelf-lightbox-stage img {
+  max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 96px);
+  transform-origin: center;
+  user-select: none;
+  cursor: grab;
+}
+
+.shelf-lightbox-hint {
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.shelf-lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+  margin: 0 var(--space-3) var(--space-3);
+  padding: var(--space-1-5) var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-overlay);
+  box-shadow: var(--card-shadow);
+}
+
+.shelf-lightbox-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-10-5);
+  color: var(--text-secondary);
+}
+
+.shelf-lightbox-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.shelf-lightbox-zoom {
+  min-width: 44px;
+  text-align: center;
+  font-size: var(--font-size-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+/* 窄窗：搜索占满整行 */
+@media (max-width: 480px) {
+  .shelf-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf-item {
+    transition: none;
+  }
+}

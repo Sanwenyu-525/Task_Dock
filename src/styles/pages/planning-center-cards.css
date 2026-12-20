@@ -1,0 +1,339 @@
+/*! 来源：src/styles.css 原 L16727–17065（pages/planning-center-cards，按功能域拆分） */
+/* ═══ 规划中心（PlanningCenterPanel，v0.7）═══
+   「我的项目」多项目功能规划：项目工具行 / 概览统计 / 里程碑分组卡片 /
+   步骤清单 / 进度历史。全部使用语义 Token（--surface-* / --border-* /
+   --text-* / --status-*），结构与内置路线图共用 roadmap-section 基类；
+   离开动画轻量且尊重 prefers-reduced-motion；320/400 窄窗不溢出。 */
+
+.planning-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-height: 100%;
+}
+
+.planning-source-switch {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.planning-projects {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-height: 100%;
+}
+
+.planning-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+
+
+.planning-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+}
+
+
+
+
+
+
+
+.planning-search {
+  flex: 0 1 200px;
+  min-width: 140px;
+}
+
+.planning-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--status-disconnected);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-11-5);
+  color: var(--status-disconnected);
+  background: var(--surface-raised);
+}
+
+.planning-loading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: 18px var(--space-3);
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
+}
+
+.planning-empty-hero,
+.planning-empty-features {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 36px var(--space-3);
+  text-align: center;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.planning-empty-hero h3 {
+  margin: 0;
+  font-size: var(--font-size-card-title);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.planning-empty-hero p,
+.planning-empty-features p {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+
+.planning-empty-sub {
+  font-size: var(--font-size-micro) !important;
+  color: var(--text-tertiary) !important;
+}
+
+/* ── 功能卡片（与 roadmap-card 同构，徽标/进度/里程碑信息更丰富）── */
+
+
+
+/* 卡面/圆角/阴影/内边距由统一壳 .task-card 下发；离场时只做淡出与横向位移。 */
+.planning-card {
+  overflow: hidden;
+}
+
+.planning-card.is-leaving {
+  opacity: 0;
+  transform: translateX(12px);
+}
+
+.planning-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+.planning-card-head:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.planning-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.planning-card-title {
+  font-size: var(--font-size-12-5);
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.planning-card-desc {
+  font-size: var(--font-size-11-5);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.planning-progress {
+  flex-shrink: 0;
+  font-size: var(--font-size-10);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.planning-progress.none {
+  color: var(--text-tertiary);
+  border-bottom: 1px dotted var(--border-strong);
+}
+
+.planning-milestone-chip {
+  flex-shrink: 0;
+  font-size: var(--font-size-10);
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-pill);
+  border: 1px dashed var(--border-strong);
+  color: var(--text-tertiary);
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.planning-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.planning-detail-summary {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.planning-detail-summary strong {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.planning-detail-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+}
+
+.planning-control {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.planning-control-label {
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+/* ── 步骤清单 ── */
+
+.planning-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.planning-steps-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.planning-steps-head h4,
+.planning-history-head h4 {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  font-size: var(--font-size-11-5);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.planning-steps-empty,
+.planning-history-empty {
+  margin: 0;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.planning-step-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.planning-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 5px 2px;
+  border-bottom: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.planning-step:last-child {
+  border-bottom: none;
+}
+
+.planning-step-title {
+  flex: 1 1 auto;
+  font-size: var(--font-size-11-5);
+  color: var(--text-primary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.planning-step.is-done .planning-step-title {
+  color: var(--text-tertiary);
+  text-decoration: line-through;
+  text-decoration-color: var(--border-strong);
+}
+
+.planning-step-ops {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.planning-step:hover .planning-step-ops,
+.planning-step:focus-within .planning-step-ops {
+  opacity: 1;
+}
+
+/* 键盘用户与触屏没有 hover：操作按钮保留可见下限 */
+.planning-step-ops .icon-btn {
+  opacity: 0.45;
+}
+
+.planning-step:hover .planning-step-ops .icon-btn,
+.planning-step:focus-within .planning-step-ops .icon-btn {
+  opacity: 1;
+}
+
+.planning-step-add {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.planning-step-add .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}

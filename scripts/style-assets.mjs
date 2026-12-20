@@ -115,7 +115,7 @@ export const STYLE_ASSET_DEFINITIONS = [
     name: "PanelBlock",
     description: "工作台面板区块的公共表面与标题结构。",
     selector: ".panel-block",
-    source: "src/styles.css",
+    source: "src/styles/panels/agent-discover.css",
     states: ["default"],
     variants: [{ id: "default", label: "Default", className: "" }],
     sizes: [{ id: "md", label: "默认", className: "" }],
@@ -127,7 +127,7 @@ export const STYLE_ASSET_DEFINITIONS = [
     name: "Toast",
     description: "轻提示表面：success / error / warning / info 四种真实状态色。",
     selector: ".toast",
-    source: "src/styles.css",
+    source: "src/styles/panels/toast.css",
     states: ["default", "enter"],
     variants: [
       { id: "success", label: "Success", className: "kind-success" },

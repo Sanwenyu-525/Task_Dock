@@ -1,0 +1,269 @@
+/*! 来源：src/styles.css 原 L21145–21417（pages/diagnostics-center-shell，按功能域拆分） */
+/* ══ 诊断中心（独立页面，v0.14）════════════════════════════════
+   只使用语义 Token（--text-secondary / --border-subtle / --card-face /
+   --status-error / --status-waiting / --accent）；深浅主题与两套视觉预设共用。
+   目标：320–400px 窄窗不横向溢出，长标识/路径/文案截断，详情与主行分行。 */
+
+.diag-center {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-width: 0;
+  padding: 2px 2px var(--space-4);
+  color: var(--text-primary);
+}
+
+
+
+
+
+.diag-center-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 1px 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: calc(var(--radius-control) * 2);
+  color: var(--text-secondary);
+  font-size: var(--font-size-10);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.diag-center-mode.is-verbose {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.diag-center-mode-dot {
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+
+
+
+.diag-center-overview,
+.diag-center-filters,
+.diag-center-list,
+.diag-center-chain,
+.diag-center-manage {
+  min-width: 0;
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md, 10px);
+  background: var(--card-face);
+}
+
+.diag-center-section-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-micro);
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+}
+
+.diag-center-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.diag-center-metric {
+  flex: 1 1 120px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: var(--space-1-5) var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm, 6px);
+}
+
+.diag-center-metric-wide {
+  flex: 2 1 240px;
+}
+
+.diag-center-metric-label {
+  font-size: var(--font-size-10);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.diag-center-metric-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-center-metric-value.is-error {
+  color: var(--status-error);
+}
+
+.diag-center-metric-value.is-warn {
+  color: var(--status-waiting);
+}
+
+.diag-center-metric-hint {
+  font-size: var(--font-size-10);
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+/* 按需加载分区：页面模块表（诊断中心内，只读） */
+.diag-center-section-hint {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-micro);
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.diag-feature-table {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm, 6px);
+  overflow: hidden;
+}
+
+.diag-feature-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) 88px 72px 84px;
+  gap: var(--space-2);
+  align-items: center;
+  padding: 5px var(--space-2);
+  font-size: var(--font-size-micro);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.diag-feature-row:first-child {
+  border-top: 0;
+}
+
+.diag-feature-head {
+  font-size: var(--font-size-10);
+  color: var(--text-secondary);
+  background: var(--surface-hover);
+}
+
+.diag-feature-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.diag-feature-id {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.diag-feature-state {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--font-size-10);
+  color: var(--text-secondary);
+}
+
+.diag-feature-state.is-failed {
+  color: var(--status-error);
+}
+
+.diag-feature-state.is-active {
+  color: var(--accent);
+}
+
+.diag-feature-events {
+  margin: var(--space-2-5) 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.diag-feature-event {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-10);
+  color: var(--text-secondary);
+}
+
+.diag-center-metric-capacity {
+  flex: 1 1 160px;
+}
+
+.diag-center-capacity-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.diag-center-capacity-track {
+  width: 100%;
+  height: 5px;
+  margin-top: 2px;
+  border-radius: calc(var(--radius-control) * 2);
+  background: var(--border-subtle);
+  overflow: hidden;
+}
+
+.diag-center-capacity-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text-tertiary, var(--text-secondary));
+}
+
+.diag-center-capacity-track.is-warn .diag-center-capacity-fill {
+  background: var(--status-waiting);
+}
+
+.diag-center-capacity-note {
+  font-size: var(--font-size-10);
+  line-height: 1.4;
+  color: var(--status-waiting);
+}
+
+.diag-center-latest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: var(--font-size-micro);
+  font-weight: 400;
+}
+
+.diag-center-mono {
+  font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace);
+  font-size: var(--font-size-10);
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-center-ellipsis {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

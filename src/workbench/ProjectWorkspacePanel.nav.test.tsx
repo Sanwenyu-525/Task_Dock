@@ -17,7 +17,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import globalStyles from "../styles.css?raw";
+import { appStylesCss as globalStyles } from "../test/stylesCssSource";
 import panelStyles from "./ProjectWorkspacePanel.css?raw";
 import { WorkbenchDetailHostProvider } from "./pageDetail";
 import { ProjectContextProvider } from "./ProjectContext";

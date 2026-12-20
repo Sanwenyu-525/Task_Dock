@@ -1,0 +1,260 @@
+/*! 来源：src/styles.css 原 L5904–6161（clipboard/clipboard-item-cards，按功能域拆分） */
+@layer base {
+/* ── 条目 / 分组卡片 ──
+   2026-11-16：条目卡片由 flex 行改为**具名网格区域**（check/thumb/top/main/actions）。
+   原因：图片大图预览、缩略图与正文按钮必须是同级兄弟（按钮不能嵌套按钮），
+   而视觉顺序仍要求「类型徽标 → 图片 → 标题/正文 → 动作」。具名区域让 DOM
+   （可访问性顺序）与视觉顺序解耦：焦点先到选择框，再到主预览按钮，再到动作。
+   分组卡片保持 flex，不受影响。 */
+.clip-item,
+.clip-group-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  transition: border-color 0.12s, background 0.12s;
+  min-width: 0;
+}
+
+.clip-group-card {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-1-5) var(--space-2);
+  cursor: pointer;
+}
+
+/* 行布局（抽屉 / 工具面板 / 页面列表模式）：选择框 | [缩略图] | 顶行+正文 | 动作 */
+.clip-item {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    "check thumb top actions"
+    "check thumb main actions";
+  align-items: start;
+  gap: var(--space-1) var(--space-1-5);
+  padding: var(--space-1-5) var(--space-2);
+  cursor: default;
+}
+
+.clip-item:not(.is-thumb) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "check top actions"
+    "check main actions";
+}
+
+.clip-item > .clip-check {
+  grid-area: check;
+}
+.clip-item > .clip-item-top {
+  grid-area: top;
+}
+/* 条目卡片的主预览入口是真实按钮：既占 `main` 区域，也清掉按钮默认外观，
+   只保留语义与焦点环。这样键盘 Enter/Space 只触发「打开预览」，
+   不会再叠加一次卡片级 click。 */
+.clip-item > .clip-item-main {
+  grid-area: main;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius-xs);
+}
+.clip-item > .clip-item-main:disabled {
+  cursor: default;
+}
+.clip-item > .clip-item-main:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.clip-item > .clip-actions {
+  grid-area: actions;
+}
+.clip-item > .clip-thumb-open,
+.clip-item > .clip-thumb-slot {
+  grid-area: thumb;
+  align-self: start;
+}
+
+.clip-item:hover,
+.clip-group-card:hover {
+  border-color: var(--border-strong);
+}
+
+.clip-item.selected,
+.clip-group-card.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* ── 删除退出反馈 ──
+   被删卡片收拢淡出，相邻卡片随之上移补位；`--clip-exit-h` 是删除瞬间测得的
+   卡片自身高度（只量一次，无常驻测量/轮询），时长与 `EXIT_MS`(190ms) 对齐。
+   `pointer-events: none` 避免动画期间误点已删除条目；reduced-motion 由全局规则收敛为瞬时。 */
+.clip-item.removing,
+.clip-group-card.removing {
+  pointer-events: none;
+  overflow: hidden;
+  max-height: var(--clip-exit-h, 160px);
+  animation: clip-remove 0.19s ease-in forwards;
+}
+
+/* 删除请求在途（后端尚未确认）：克制的执行中态。既挡住重复提交，
+   也先让用户认出「动的就是这一条」，确认成功后才进入上面的离场。 */
+.clip-item.pending,
+.clip-group-card.pending {
+  pointer-events: none;
+  opacity: 0.62;
+  border-color: var(--border-strong);
+  transition: opacity 0.12s, border-color 0.12s;
+}
+
+@keyframes clip-remove {
+  from {
+    max-height: var(--clip-exit-h, 160px);
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    max-height: 0;
+    opacity: 0;
+    /* 轻微侧移表示「这一条走了」，幅度小到不会把相邻卡片带得晃起来 */
+    transform: translateX(10px);
+    padding-top: 0;
+    padding-bottom: 0;
+    border-top-width: 0;
+    border-bottom-width: 0;
+    /* 抵消所在列表的 gap，收拢到底不留缝；分组内行距不同，各自给值 */
+    margin-bottom: var(--clip-exit-gap, -5px);
+  }
+}
+
+/* ── 筛选退出反馈（区别于删除）──
+   完成任务、标记已处理这类「条目离开当前筛选但内容仍在」的操作：
+   只淡出收拢，不做删除的侧移语言，避免被误读成删除。
+   `--clip-exit-h` 由组件在操作前实测一次；失败时组件移除 .leaving，
+   行立即弹回原位；reduced-motion 由全局规则收敛为瞬时。 */
+.task-item.leaving,
+.action-item.leaving {
+  --clip-exit-gap: -5px;
+  pointer-events: none;
+  overflow: hidden;
+  max-height: var(--clip-exit-h, 48px);
+  animation: list-collapse-out 0.19s ease-in forwards;
+}
+
+@keyframes list-collapse-out {
+  from {
+    max-height: var(--clip-exit-h, 48px);
+    opacity: 1;
+  }
+  to {
+    max-height: 0;
+    opacity: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-top-width: 0;
+    border-bottom-width: 0;
+    margin-bottom: var(--clip-exit-gap, -5px);
+  }
+}
+
+.clip-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: var(--radius-4);
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.clip-check:hover {
+  color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.clip-item-main {
+  flex: 1 1 160px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.clip-item-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.clip-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: var(--radius-4);
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--accent);
+  background: var(--accent-soft);
+  flex-shrink: 0;
+}
+
+.clip-kind.kind-url {
+  color: var(--status-running);
+  background: color-mix(in srgb, var(--status-running) 12%, transparent);
+}
+
+.clip-kind.kind-html {
+  color: var(--status-waiting);
+  background: color-mix(in srgb, var(--status-waiting) 12%, transparent);
+}
+
+.clip-kind.kind-image {
+  color: var(--status-success);
+  background: color-mix(in srgb, var(--status-success) 12%, transparent);
+}
+
+.clip-kind.kind-files {
+  color: var(--p1);
+  background: color-mix(in srgb, var(--p1) 12%, transparent);
+}
+
+.clip-flag {
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.clip-flag.favorite {
+  color: #f59e0b;
+}
+
+.clip-time {
+  margin-left: auto;
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.clip-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--font-size-11-5);
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+}

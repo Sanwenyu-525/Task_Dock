@@ -1,0 +1,257 @@
+/*! 来源：src/styles.css 原 L3275–3529（panels/settings-misc-resource，按功能域拆分） */
+@layer base {
+.mobile-sync-qr {
+  background: #fff;
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  line-height: 0;
+  box-shadow: 0 1px 10px rgb(0 0 0 / 12%);
+  /* 重新生成后 key 变化会重挂载：用一次极短淡入提示「二维码已换新」。 */
+  animation: mobile-sync-qr-in 180ms ease-out;
+}
+
+@keyframes mobile-sync-qr-in {
+  from {
+    opacity: 0.55;
+    transform: scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-sync-qr {
+    animation: none;
+  }
+}
+
+.mobile-sync-hint {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.mobile-sync-code {
+  font-size: 30px;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  padding-left: 0.22em;
+}
+
+.mobile-sync-countdown {
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-sync-countdown.is-expired {
+  color: var(--status-error);
+}
+
+.mobile-sync-pair-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  margin-top: 2px;
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control, 9px);
+  background: var(--inset-face);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.mobile-sync-success {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 18px var(--space-2-5) var(--space-2);
+  text-align: center;
+  color: var(--accent);
+}
+
+.mobile-sync-success strong {
+  font-size: var(--font-size-body);
+  color: var(--text-primary);
+}
+
+.mobile-sync-success p {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.setting-row select,
+.setting-row input[type="number"] {
+  width: 130px;
+  font-size: var(--input-font-size-sm);
+  flex-shrink: 0;
+}
+
+.setting-row input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.setting-note {
+  /* 功能说明文字统一 11px 下限（UI-22）。 */
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  padding: var(--space-1-5) 0 2px;
+  line-height: 1.5;
+}
+
+.resource-cleanup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.resource-cleanup-heading {
+  margin: 0;
+  color: var(--text-primary);
+  /* 分区小标题要能作为区块入口，与正文 11px 拉开层级。 */
+  font-size: var(--font-size-caption);
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.resource-cleanup-result ul {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.resource-cleanup-section-head,
+.resource-cleanup-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.resource-cleanup-categories {
+  min-width: 0;
+}
+
+.resource-cleanup-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, auto);
+  align-items: center;
+  gap: var(--space-2-5);
+  padding: var(--space-2) 0;
+  border-bottom: 1px dashed var(--border-subtle);
+}
+
+.resource-cleanup-row:last-child {
+  border-bottom: none;
+}
+
+.resource-cleanup-checkbox {
+  min-width: 0;
+  align-items: flex-start;
+}
+
+.resource-cleanup-label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.resource-cleanup-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+}
+
+.resource-cleanup-description,
+.resource-cleanup-category-stats,
+.resource-cleanup-row-status,
+.resource-cleanup-selection-summary {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.45;
+}
+
+.resource-cleanup-category-stats {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.resource-cleanup-category-stats strong {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.resource-cleanup-selection-summary {
+  flex: 1;
+  text-align: right;
+}
+
+.resource-cleanup-confirm,
+.resource-cleanup-result {
+  padding: var(--space-2) var(--space-2-5);
+}
+
+.resource-cleanup-confirm-title {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+}
+
+.resource-cleanup-confirm-list {
+  margin: var(--space-1-5) 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+}
+
+.resource-cleanup-result h3 {
+  margin: 0 0 5px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+}
+
+.resource-cleanup-result p,
+.resource-cleanup-result li {
+  margin: var(--space-1) 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.resource-cleanup-error {
+  color: var(--status-error);
+}
+
+/* ══════════ 资源管理（资源概览 / 缓存清理 / 进程诊断） ══════════
+   全部走语义 Token：明暗主题与两套视觉预设共用同一结构；
+   窄窗优先单列，不产生横向溢出；指标数字统一 tabular-nums。
+   2026-11-20 设置中心重构：旧「查找设置跳转行 + 一级分类网格磁贴」样式
+   （.settings-jump / .settings-categories / .settings-category*）随旧导航
+   组件一并移除；新树形导航样式在 settings-page.css。 */
+}

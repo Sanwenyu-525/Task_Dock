@@ -1,0 +1,32 @@
+/*! 来源：src/styles.css 原 L20617–20648（pages/lightweight-placeholders，按功能域拆分） */
+/* ══ 轻量化专项：低频页懒加载占位 + 导航显示设置 ══════════ */
+
+/* 懒加载 fallback：只占位不播放持续动画，避免切页闪烁 */
+
+/* 页面代码加载失败：只在真实失败时出现（正常路径不会看到这个块）。
+   与占位同高，切页后布局不跳；重试按钮复用统一 btn 语义。 */
+.panel-status {
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2-5);
+  padding: var(--space-4);
+  text-align: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card, 10px);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+}
+
+.panel-status-text {
+  margin: 0;
+  max-width: 420px;
+  font-size: var(--font-size-12-5);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* 启动占位（设置加载门）：设置到达前不渲染默认导航/默认模式，只给中性占位。
+   占满视图槽高度，避免占位 → 真实界面时整块内容跳动。 */

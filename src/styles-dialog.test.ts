@@ -19,7 +19,7 @@ import { describe, expect, it } from "vitest";
 import tokensCss from "./styles-tokens.css?raw";
 import { stylesUiCss as uiCss } from "./styles-ui-source";
 import themesCss from "./styles-themes.css?raw";
-import baseCss from "./styles.css?raw";
+import { appStylesCss as baseCss } from "./test/stylesCssSource";
 import { readCssSource } from "./test/readCssSource";
 
 const filesCss = readCssSource("src/components/files/files.css");

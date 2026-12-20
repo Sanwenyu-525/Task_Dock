@@ -1,0 +1,344 @@
+/*! 来源：src/styles.css 原 L19882–20229（pages/workflow-steps-history，按功能域拆分） */
+/* 运行状态徽标：kind-* 只映射语义状态色 */
+.wf-run-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-micro);
+  font-weight: 500;
+  color: var(--text-tertiary);
+}
+
+.wf-run-state.kind-running {
+  color: var(--status-running);
+}
+
+.wf-run-state.kind-waiting {
+  color: var(--status-waiting);
+}
+
+.wf-run-state.kind-success {
+  color: var(--status-success);
+}
+
+.wf-run-state.kind-danger {
+  color: var(--status-error);
+}
+
+/* 步骤列表（编辑器 / 运行进度 / 历史回执共用） */
+.wf-steps-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-2-5);
+}
+
+.wf-steps {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.wf-step {
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  padding: var(--space-1-5) var(--space-2);
+}
+
+.wf-step.is-disabled {
+  opacity: 0.6;
+}
+
+.wf-step.kind-success {
+  background: color-mix(in srgb, var(--status-success) 10%, transparent);
+}
+
+.wf-step.kind-danger {
+  background: color-mix(in srgb, var(--status-error) 10%, transparent);
+}
+
+.wf-step-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.wf-step-index {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: var(--font-size-10-5);
+  color: var(--text-secondary);
+  background: var(--surface-overlay);
+}
+
+.wf-step-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0;
+  background: none;
+  border: none;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button.wf-step-main:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-xs);
+}
+
+span.wf-step-main {
+  cursor: default;
+}
+
+.wf-step-type {
+  font-size: var(--font-size-11-5);
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.wf-step-summary {
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-step-status {
+  flex-shrink: 0;
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+}
+
+.wf-step-status.kind-running {
+  color: var(--status-running);
+}
+
+.wf-step-status.kind-success {
+  color: var(--status-success);
+}
+
+.wf-step-status.kind-danger {
+  color: var(--status-error);
+}
+
+/* 场景步骤逐项回执（enter_scene）：步骤卡片内的缩进清单，长文本换行不撑破窄窗 */
+.wf-scene-items {
+  list-style: none;
+  margin: var(--space-1) 0 2px 25px;
+  padding: var(--space-1) 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.wf-scene-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.wf-scene-item-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.wf-scene-item-label {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.wf-scene-item-status {
+  flex-shrink: 0;
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+}
+
+.wf-scene-item-status.kind-success {
+  color: var(--status-success);
+}
+
+.wf-scene-item-status.kind-danger {
+  color: var(--status-error);
+}
+
+.wf-scene-item-detail {
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.wf-step-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.wf-step-tools {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.wf-step-form {
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-overlay);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.wf-step-form-row {
+  display: flex;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+}
+
+.wf-step-form-row .form-field {
+  flex: 1;
+  min-width: 140px;
+}
+
+/* 运行进度 */
+.wf-run-confirm {
+  display: flex;
+  flex-direction: column;
+}
+
+.wf-run-note {
+  margin: 0 0 var(--space-1-5);
+  font-size: var(--font-size-11-5);
+  color: var(--text-secondary);
+}
+
+.wf-run-progress {
+  display: flex;
+  flex-direction: column;
+}
+
+.wf-run-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-1);
+}
+
+.wf-run-count {
+  font-size: var(--font-size-11-5);
+  color: var(--text-secondary);
+}
+
+
+/* 历史对话框 */
+.wf-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.wf-history-item {
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  padding: var(--space-1-5) var(--space-2);
+}
+
+.wf-history-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: none;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.wf-history-head:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-xs);
+}
+
+.wf-history-head .is-open {
+  transform: rotate(180deg);
+}
+
+.wf-history-time {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-11-5);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-history-error {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-micro);
+  color: var(--status-error);
+  overflow-wrap: anywhere;
+}
+
+.wf-history-detail {
+  margin-top: var(--space-1-5);
+}
+
+.wf-history-pager {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  justify-content: flex-end;
+}
+
+.wf-history-pager .wf-hint-text {
+  margin: 0;
+  flex: 1;
+}
+
+/* 窄窗口：标题行与卡片动作换行，操作按钮保持可点面积 */
+@media (max-width: 400px) {
+  .wf-head-row {
+    flex-direction: column;
+  }
+
+}

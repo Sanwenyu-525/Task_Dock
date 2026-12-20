@@ -1,0 +1,277 @@
+/*! 来源：src/styles.css 原 L8189–8463（clipboard/clipboard-paste-panel，按功能域拆分） */
+@layer base {
+/* ── 逐项粘贴面板 ── */
+
+.clip-target-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 170px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.clip-target {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  text-align: left;
+  padding: 5px var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  background: var(--surface-raised);
+  font-size: var(--font-size-micro);
+  min-width: 0;
+}
+
+/* 真实图标：固定尺寸容器，不参与撑高；缺失时显示统一通用窗口图标。 */
+.clip-target-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-5);
+  overflow: hidden;
+  color: var(--text-tertiary);
+  background: color-mix(in srgb, var(--text-tertiary) 10%, transparent);
+}
+
+.clip-target-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.clip-target-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 窄窗下卡片与状态/跳转按钮共享一行，卡片可收缩但文字省略。 */
+.clip-target-row .clip-target {
+  width: auto;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.clip-target:hover {
+  border-color: var(--border-strong);
+}
+
+.clip-target.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.clip-target:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.clip-target-title {
+  color: var(--text-primary);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip-target-meta {
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip-warn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-xs);
+  border: 1px solid color-mix(in srgb, var(--status-waiting) 35%, transparent);
+  background: color-mix(in srgb, var(--status-waiting) 10%, transparent);
+  font-size: var(--font-size-10-5);
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.clip-warn svg {
+  color: var(--status-waiting);
+  flex-shrink: 0;
+}
+
+.clip-warn span {
+  flex: 1;
+  min-width: 140px;
+}
+
+.clip-paste-job {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.clip-paste-job-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  flex-wrap: wrap;
+}
+
+.clip-paste-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px var(--space-1-5);
+  border-radius: var(--radius-4);
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--text-tertiary) 14%, transparent);
+}
+
+.clip-paste-status.status-running {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.clip-paste-status.status-completed {
+  color: var(--status-success);
+  background: color-mix(in srgb, var(--status-success) 14%, transparent);
+}
+
+.clip-paste-status.status-cancelled {
+  color: var(--text-tertiary);
+}
+
+.clip-paste-status.status-failed {
+  color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+}
+
+.clip-progress {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--surface-base);
+  overflow: hidden;
+}
+
+.clip-progress > div {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: width 0.15s linear;
+}
+
+.clip-paste-message {
+  font-size: var(--font-size-10);
+  line-height: 1.55;
+  color: var(--text-tertiary);
+}
+
+.clip-paste-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.clip-paste-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px var(--space-1-5);
+  border-radius: var(--radius-4);
+  font-size: 9.5px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+  background: color-mix(in srgb, var(--text-tertiary) 10%, transparent);
+}
+
+.clip-paste-item-idx {
+  font-size: 9px;
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+.clip-paste-item.st-preparing,
+.clip-paste-item.st-dispatching,
+.clip-paste-item.st-clipboard_written,
+.clip-paste-item.st-input_sent,
+.clip-paste-item.st-settling {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.clip-paste-item.st-uncertain,
+.clip-paste-item.st-unverified {
+  color: var(--status-waiting);
+  background: color-mix(in srgb, var(--status-waiting) 14%, transparent);
+}
+
+/* 结果不确定项的显式处置入口：必须让用户看到「哪一项」以及两种截然不同的动作。 */
+.clip-paste-uncertain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-xs);
+  border: 1px solid color-mix(in srgb, var(--status-waiting) 40%, transparent);
+  background: color-mix(in srgb, var(--status-waiting) 8%, transparent);
+}
+
+.clip-paste-uncertain-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+  font-size: var(--font-size-10-5);
+  color: var(--text-secondary);
+}
+
+.clip-paste-item.st-confirmed {
+  color: var(--status-success);
+  background: color-mix(in srgb, var(--status-success) 14%, transparent);
+}
+
+.clip-paste-item.st-unverified {
+  color: var(--status-waiting);
+  background: color-mix(in srgb, var(--status-waiting) 14%, transparent);
+}
+
+.clip-paste-item.st-failed {
+  color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+}
+
+.clip-paste-item.st-cancelled {
+  color: var(--text-tertiary);
+  text-decoration: line-through;
+}
+
+.clip-paste-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  padding-top: var(--space-1);
+}
+
+.clip-paste-actions .clip-hint {
+  flex: 1;
+  min-width: 160px;
+}
+}

@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest";
 import themesCss from "./styles-themes.css?raw";
 import tokensCss from "./styles-tokens.css?raw";
 import { stylesUiCss as uiCss } from "./styles-ui-source";
-import appCss from "./styles.css?raw";
+import { appStylesCss as appCss } from "./test/stylesCssSource";
 import componentsCss from "./styles-components.css?raw";
 
 interface Rule {

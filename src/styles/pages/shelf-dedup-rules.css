@@ -1,0 +1,212 @@
+/*! 来源：src/styles.css 原 L19028–19239（pages/shelf-dedup-rules，按功能域拆分） */
+/* 重复检测结果 */
+.shelf-dedup-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 48vh;
+  overflow: auto;
+}
+
+.shelf-dedup-group {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-2-5);
+}
+
+.shelf-dedup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1-5);
+}
+
+.shelf-dedup-kind {
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+}
+
+.shelf-dedup-kind.is-exact {
+  color: var(--status-error);
+}
+
+.shelf-dedup-kind.is-same_path {
+  color: var(--status-waiting);
+}
+
+.shelf-dedup-kind.is-similar_image {
+  color: var(--accent);
+}
+
+.shelf-dedup-kind.is-same_name {
+  color: var(--text-secondary);
+}
+
+.shelf-dedup-count {
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.shelf-dedup-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shelf-dedup-items > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  align-items: baseline;
+  font-size: var(--font-size-micro);
+}
+
+.shelf-dedup-name {
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 40%;
+}
+
+.shelf-dedup-meta,
+.shelf-dedup-path {
+  color: var(--text-tertiary);
+}
+
+.shelf-dedup-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 可选收集规则 */
+.shelf-rules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+}
+
+.shelf-rule-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 46vh;
+  overflow: auto;
+}
+
+.shelf-rule-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-2-5);
+}
+
+.shelf-rule-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.shelf-rule-enable {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.shelf-rule-priority {
+  width: 64px;
+  flex: 0 0 auto;
+}
+
+.shelf-rule-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.shelf-rule-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  min-width: 0;
+}
+
+.shelf-rule-result {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-2);
+}
+
+.shelf-rule-result h4 {
+  margin: 0 0 var(--space-1-5);
+  font-size: var(--font-size-caption);
+}
+
+.shelf-rule-result p {
+  margin: 0 0 var(--space-1-5);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.shelf-rule-matches {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 26vh;
+  overflow: auto;
+}
+
+.shelf-rule-matches > li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  font-size: var(--font-size-micro);
+}
+
+@media (max-width: 560px) {
+  .shelf-rule-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.shelf-note-input {
+  width: 100%;
+  resize: vertical;
+  padding: 5px 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--input-font-size);
+  line-height: var(--input-line-height);
+}
+
+.shelf-note-input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.shelf-note-save {
+  align-self: flex-end;
+}

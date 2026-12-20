@@ -1,0 +1,258 @@
+/*! 来源：src/styles.css 原 L7328–7583（clipboard/clipboard-lightbox，按功能域拆分） */
+@layer base {
+/* ── 图片大图预览层（灯箱）── */
+
+.clip-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal-top);
+  display: flex;
+  flex-direction: column;
+  background: var(--clip-lightbox-scrim, rgba(8, 10, 22, 0.78));
+  overscroll-behavior: contain;
+  animation: clip-lightbox-in 0.14s ease-out;
+}
+
+@keyframes clip-lightbox-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.clip-lightbox-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+
+/* 多图模式给左右箭头留出整条边距，图片主体不被按钮压住 */
+.clip-lightbox-stage.multi {
+  padding-left: 64px;
+  padding-right: 64px;
+}
+
+.clip-lightbox-stage.dragging {
+  cursor: grabbing;
+}
+
+.clip-lightbox-stage:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* 分组多图切换箭头：贴图片两侧的轻量半透明按钮，点击区够大且不遮挡主体。
+   灯箱在深浅主题下都用深色遮罩，箭头固定用亮色前景保证两种主题都清楚。 */
+.clip-lightbox-nav {
+  position: absolute;
+  top: 50%;
+  z-index: var(--z-content);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 64px;
+  transform: translateY(-50%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--radius-md);
+  background: rgba(12, 16, 32, 0.46);
+  color: #f2f4ff;
+  opacity: 0.88;
+  cursor: pointer;
+  transition: opacity 0.12s ease, background 0.12s ease;
+}
+
+.clip-lightbox-nav.prev {
+  left: 10px;
+}
+
+.clip-lightbox-nav.next {
+  right: 10px;
+}
+
+.clip-lightbox-nav:hover:not(:disabled) {
+  opacity: 1;
+  background: rgba(12, 16, 32, 0.66);
+}
+
+.clip-lightbox-nav:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.clip-lightbox-nav:disabled {
+  opacity: 0.24;
+  cursor: default;
+}
+
+.clip-lightbox-nav svg {
+  pointer-events: none;
+}
+
+/* 缩放完全由 transform 承担：img 不设 max-* 约束，保证几何计算精确 */
+.clip-lightbox-img {
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+  border-radius: var(--radius-xs);
+  box-shadow: 0 14px 56px rgba(0, 0, 0, 0.5);
+  user-select: none;
+  will-change: transform;
+  transform-origin: center center;
+}
+
+.clip-lightbox-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-caption);
+  color: #eef0fb;
+  user-select: none;
+}
+
+/* 底部信息 + 工具条：紧凑单条，浮动于图片下方，不遮挡主体 */
+.clip-lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+  margin: 0 var(--space-3) var(--space-3);
+  padding: var(--space-1-5) var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-overlay);
+  box-shadow: var(--card-shadow);
+}
+
+.clip-lightbox-info {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: var(--font-size-10-5);
+  color: var(--text-secondary);
+}
+
+.clip-lightbox-source {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip-lightbox-counter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 42px;
+  text-align: center;
+  font-size: var(--font-size-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+/* 分组图片列表分页/读取失败：工具栏内如实提示，不打断当前图片 */
+.clip-lightbox-list-error {
+  color: var(--status-error);
+  font-size: var(--font-size-micro);
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip-lightbox-zoom {
+  min-width: 44px;
+  text-align: center;
+  font-size: var(--font-size-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.clip-lightbox-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+/* 窄窗口：详情文件行收起完整路径、灯箱信息栏只留关键项 */
+@media (max-width: 480px) {
+  .clip-path-full {
+    display: none;
+  }
+
+  .clip-lightbox-source,
+  .clip-lightbox-info span:nth-child(2) {
+    display: none;
+  }
+
+  .clip-lightbox-bar {
+    margin: 0 var(--space-2) var(--space-2);
+  }
+}
+
+.clip-group-title {
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.clip-link-current {
+  align-self: flex-start;
+}
+
+.clip-group-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+}
+
+.clip-inline-edit {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.clip-inline-edit input {
+  flex: 1;
+  max-width: 240px;
+  font-size: var(--input-font-size-sm);
+  padding: var(--space-1) 7px;
+}
+
+.clip-group-items {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.clip-group-items li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  background: var(--surface-raised);
+  min-width: 0;
+}
+
+.clip-group-items li.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+}

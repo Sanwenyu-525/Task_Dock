@@ -7,7 +7,7 @@
 //! 只读文本，不依赖真实窗口——原生行为由真机验收覆盖（见 docs/ACCEPTANCE_ROUTING.md）。
 
 import { describe, expect, it } from "vitest";
-import appCss from "../styles.css?raw";
+import { appStylesCss as appCss } from "../test/stylesCssSource";
 import rustSource from "../../src-tauri/src/window_layout.rs?raw";
 import systemSource from "../../src-tauri/src/commands/system.rs?raw";
 import tauriConfRaw from "../../src-tauri/tauri.conf.json?raw";

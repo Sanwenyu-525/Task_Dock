@@ -9,7 +9,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { ShelfItem } from "../../lib/bridge";
 import { resetOverlayStack } from "../../lib/overlayStack";
 import { stylesUiCss as uiCss } from "../../styles-ui-source";
-import stylesCss from "../../styles.css?raw";
+import { appStylesCss as stylesCss } from "../../test/stylesCssSource";
 
 const bridge = vi.hoisted(() => ({ shelfReadImage: vi.fn() }));
 

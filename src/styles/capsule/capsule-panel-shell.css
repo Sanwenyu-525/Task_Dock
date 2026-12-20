@@ -1,0 +1,220 @@
+/*! 来源：src/styles.css 原 L11145–11362（capsule/capsule-panel-shell，按功能域拆分） */
+@layer base {
+/* ── 功能面板外壳 ─────────────────────────────────────────────
+   参考图的面板是一块**单层**玻璃卡：一个 24px 圆角、一圈 1px 白内描边、
+   一条向下的柔和投影，内部不再叠第二层圆角背景。
+   内容区只靠间距与 14px 圆角的小卡片分层。
+
+   宽度由引擎写入 `--cap-panel-w`（280–480，跟随拖拽手柄；默认 340），
+   `max-width` 只是窗口异常偏小时的兜底：正常情况下停靠期窗口已按最大容器
+   544×536 / 536×504 预留，面板不会触到这个上限。垂直停靠需要先扣掉同轴的
+   轨道 56 + 间隙 8（覆盖规则在文件下方 `.capsule-dock.dock-v` 处）；
+   水平停靠的面板与轨道上下排列，宽度可以占满容器。 */
+.capsule-panel {
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--cap-panel-w, 340px);
+  max-width: 100vw;
+  height: 440px;
+  display: flex;
+  flex-direction: column;
+  /* 内容区共享横向 inset：标题 / 快捷访问行 / 列表卡片 / 底栏 / 行下操作条
+     都对齐到这同一条竖直线，不再各自留 padding 或用负 margin 找平。 */
+  --cap-pad-inline: var(--space-3-5);
+  padding: 15px var(--space-3-5) 11px;
+  border: 0;
+  border-radius: var(--cap-radius-panel);
+  background-color: var(--wing-panel-base);
+  background-image: var(--wing-panel-face);
+  box-shadow: var(--cap-panel-inner), var(--cap-panel-ring), var(--cap-panel-shadow);
+  overflow: hidden;
+  /* 响应式布局的唯一参照：六个面板都按**自身宽度**（内容盒）响应，
+     与屏幕/窗口宽度解耦。`inline-size` 只包含水平轴，不改变竖直布局；
+     面板本身已是 position:relative，绝对定位子元素的包含块语义不变。 */
+  container-type: inline-size;
+  container-name: cap-panel;
+  /* 展开方向：面板从翼片一侧朝屏幕内部轻移 6px 并淡入（不缩放，避免文字抖动） */
+  --cap-from-x: 0px;
+  --cap-from-y: 0px;
+  animation: capsule-panel-in 0.18s var(--ease-out, ease-out);
+}
+.capsule-panel.panel-left { --cap-from-x: -6px; }
+.capsule-panel.panel-right { --cap-from-x: 6px; }
+.capsule-panel.panel-top { --cap-from-y: -6px; }
+.capsule-panel.panel-bottom { --cap-from-y: 6px; }
+@keyframes capsule-panel-in {
+  from { opacity: 0; transform: translate(var(--cap-from-x), var(--cap-from-y)); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ── 文件面板 · 层级切换动效（2026-12-15）────────────────────────
+   进入下一层 / 返回上一层用方向相反的水平位移表达：遮住内容也能感知
+   前进 / 后退；不是纯淡入淡出。动画一次性播放（`both` 填充），由视图
+   变化触发的 key 重挂载重放，不挂长 transition——快速连点不叠鬼影、
+   不动滚动容器、不卡滚动位置。reduced-motion 下退化为无位移。
+   节奏沿用胶囊既有词汇：160ms、cubic-bezier(0.22, 1, 0.36, 1)。 */
+.cap-fs-motion-slot { flex: 0 0 auto; }
+.cap-fs-motion-in,
+.cap-fs-motion-out {
+  animation-duration: 160ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: both;
+}
+.cap-fs-motion-in { animation-name: cap-fs-motion-in; }
+.cap-fs-motion-out { animation-name: cap-fs-motion-out; }
+
+@keyframes cap-fs-motion-in {
+  0% { opacity: 0; transform: translateX(14px) scale(0.985); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes cap-fs-motion-out {
+  0% { opacity: 0; transform: translateX(-14px) scale(0.985); }
+  100% { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cap-fs-motion-in,
+  .cap-fs-motion-out { animation: none; }
+}
+
+/* ── 面板内二级视图 · 淡入上浮（2026-12-18 选型 16-B）──────────────
+   非目录层级的二级视图（速录卡 / 解析预览 / 快速提醒）在挂载时用 10px 上浮
+   + 淡入，220ms；与目录层级的横向滑入（cap-fs-motion-*）分工，不混用。 */
+@keyframes cap-view-rise {
+  0% { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: none; }
+}
+.cap-view-rise {
+  animation: cap-view-rise 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cap-view-rise { animation: none; }
+}
+
+/* ── Card 级表面（全胶囊唯一入口 ·《25 胶囊面板 UI 规范》§2.1）──────────
+   Card =「一格一实体」。卡面只用 `--cap-card-face`，轮廓只由 `--cap-card-shadow`
+   里的 1px ring 表达；**任何面板都不要再自己抄一遍 background / box-shadow /
+   圆角**，直接挂 `.cap-card`：
+
+   - 形状不同 → 局部覆盖 `--cap-card-radius`（pill chip / 行内小卡 / 圆角 16 的投递卡）；
+   - 可点卡片 → 再加 `.is-interactive`：hover 换 `--cap-card-face-hover`、焦点统一
+     2px accent outline（`:where()` 把选择器权重压到 0,1,0，组件自己的状态
+     `.is-over` / `.is-error` 等不用提高权重就能压住 hover）；
+   - 静态卡片（结果条 / 确认条 / 提示条）只挂 `.cap-card`。
+
+   守卫：`capsuleUiSpec`「Card 级表面只能由 .cap-card 提供」——样式表通篇只允许
+   一处 `background: var(--cap-card-face)`。 */
+.cap-card {
+  border-radius: var(--cap-card-radius, var(--cap-radius-card));
+  background: var(--cap-card-face);
+  box-shadow: var(--cap-card-shadow);
+}
+:where(.cap-card.is-interactive) {
+  transition: background 0.14s ease, transform 0.14s ease;
+}
+:where(.cap-card.is-interactive):hover {
+  background: var(--cap-card-face-hover);
+  transform: translateY(-2px);
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.cap-card.is-interactive):hover { transform: none; }
+}
+:where(.cap-card.is-interactive):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* 卡片形态（2026-12-18 选型 07：A 浮雕默认 / B 发丝 / C 玻璃 / D 渐变描边）
+   A 就是上面的默认；三个修饰词只换表面表达，圆角与内衬仍由 `.cap-card` 供。
+   同页最多两种形态（见 ui-themes/26 §2）。 */
+/* B 发丝描边：次级 / 嵌套卡，无底无投影，只有 1px 描边。
+   注意：这里必须是普通类选择器（0,2,0）才能压住上面的 `.cap-card`（0,1,0）；
+   不要写成 `:where(...)`，那会把权重降到 0 从而被默认卡面盖掉。 */
+.cap-card.is-flat {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--cap-hairline);
+}
+.cap-card.is-flat.is-interactive:hover {
+  background: var(--cap-row-hover);
+  box-shadow: inset 0 0 0 1px var(--cap-tab-ring, var(--color-border-strong));
+}
+/* C 柔光玻璃：浮层 / 悬浮卡，唯一允许在卡面上做背景模糊的形态。 */
+.cap-card.is-glass {
+  background: color-mix(in srgb, var(--cap-chip-face) 62%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: inset 0 0 0 1px var(--cap-hairline), var(--cap-shadow-soft);
+}
+.cap-card.is-glass.is-interactive:hover {
+  background: color-mix(in srgb, var(--cap-chip-face) 78%, transparent);
+}
+/* D 渐变描边：可点跳转 / 推荐入口，每页最多一个。
+   边框层需要真实 1px 透明边，否则 border-box 渐变不会显示。 */
+.cap-card.is-gradient {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--cap-chip-face), var(--cap-chip-face)) padding-box,
+    linear-gradient(
+        135deg,
+        var(--accent) 0%,
+        color-mix(in srgb, var(--accent) 52%, transparent) 58%,
+        var(--accent) 100%
+      )
+      border-box;
+  box-shadow: none;
+}
+
+/* ── 面板宽度拖拽手柄（2026-11-09）───────────────────────────
+   10px 命中带压在面板 14px 内边距内，因此不会盖住滚动条（滚动条在列表padding
+   之后）或右上角关闭按钮（按钮右缘距面板边 14px）。视觉只是一条 3×26 的握把，
+   默认透明、hover/拖动/键盘聚焦时出现；不占布局、不改变面板尺寸。 */
+.cap-resize {
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  width: 10px;
+  z-index: var(--z-content);
+  cursor: ew-resize;
+  touch-action: none;
+  outline: none;
+}
+/* 左停靠：面板朝右展开，手柄在内侧（右）边；右停靠反之。
+   上/下停靠的面板水平居中，手柄固定放右边（宽度对称展开）。 */
+.capsule-panel.panel-left .cap-resize,
+.capsule-panel.panel-top .cap-resize,
+.capsule-panel.panel-bottom .cap-resize {
+  right: 0;
+}
+.capsule-panel.panel-right .cap-resize {
+  left: 0;
+}
+.cap-resize::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--cap-text-1) 22%, transparent);
+  opacity: 0;
+  transition: opacity 0.12s ease, background-color 0.12s ease;
+}
+.cap-resize:hover::after,
+.cap-resize:focus-visible::after,
+.cap-resize.is-active::after {
+  opacity: 1;
+}
+.cap-resize:focus-visible {
+  border-radius: var(--radius-sm);
+  /* 与胶囊面板其它控件同口径：`--focus-ring` 在预设主题下会解析成渐变而失效，
+     这里直接用实色 outline，偏移向内避免被 panel 的 overflow 裁掉。 */
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cap-resize::after {
+    transition: none;
+  }
+}
+}

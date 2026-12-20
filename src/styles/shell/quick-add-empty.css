@@ -1,0 +1,369 @@
+/*! 来源：src/styles.css 原 L1285–1651（shell/quick-add-empty，按功能域拆分） */
+@layer base {
+/* ══ 快速添加 ═════════════════════════════════════════════════ */
+
+.quick-add {
+  flex-shrink: 0;
+}
+
+.quick-add-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  padding: 5px var(--space-2);
+  transition: border-color 0.12s;
+}
+
+.quick-add-row:focus-within {
+  border-color: var(--accent);
+}
+
+.quick-add-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.quick-add-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  padding: 2px 0;
+  font-size: var(--input-font-size);
+  line-height: var(--input-line-height);
+}
+
+.quick-add-input:focus {
+  border: none;
+}
+
+.quick-add-preview {
+  margin-top: 7px;
+  padding: var(--space-2) var(--space-2-5);
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.preview-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-secondary);
+}
+
+.preview-line strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.preview-meta label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.preview-meta input {
+  padding: 2px 5px;
+  font-size: var(--input-font-size-sm);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-micro);
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  max-width: 100%;
+}
+
+.preview-hint {
+  font-size: var(--font-size-micro);
+  color: var(--status-waiting);
+}
+
+.preview-hint.error {
+  color: var(--status-error);
+}
+
+.preview-matched {
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+/* ══ 快速提醒与倒计时（智能日程提醒 2.0）══════════════════════ */
+
+.quick-reminder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  flex-shrink: 0;
+}
+
+/* 收起态只占一行（约 24px）；展开态保持原有输入 + 预设 + 自定义结构 */
+.quick-reminder-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: 3px var(--space-1-5);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  border-radius: var(--radius-control);
+  background: none;
+  border: none;
+  text-align: left;
+}
+
+.quick-reminder-toggle:hover,
+.quick-reminder-toggle:focus-visible {
+  color: var(--text-primary);
+  background: var(--surface-raised);
+}
+
+.quick-reminder-hint {
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+.quick-reminder-chevron {
+  margin-left: auto;
+  transition: transform 0.12s;
+}
+
+.quick-reminder.is-open .quick-reminder-chevron {
+  transform: rotate(180deg);
+}
+
+.quick-reminder-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quick-reminder-chevron {
+    transition: none;
+  }
+}
+
+.quick-reminder-presets {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.quick-reminder-custom {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.active-reminders {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+
+.active-reminder-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.reminder-countdown {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--accent);
+  min-width: 44px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.active-reminder-card.expired .reminder-countdown {
+  color: var(--status-waiting);
+  font-size: var(--font-size-micro);
+  font-weight: 500;
+}
+
+.reminder-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.reminder-title {
+  font-size: var(--font-size-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reminder-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.reminder-snoozed-chip {
+  font-size: 9px;
+  padding: 0 var(--space-1-5);
+}
+
+/* ══ 空状态 ═══════════════════════════════════════════════════ */
+
+/* 唯一事实源（2026-11-28）：本段合并了 styles-themes.css @layer theme 里
+   同一组 `.empty-state / .empty-title / .empty-hint / .empty-icon` 的无预设
+   限定副本。此前 theme 层整体高于 base 层，那份副本会压过这里——连
+   `.is-framed` / `.is-handoff` 自己的 padding 也被越层盖掉，形成「同一原语
+   两处定义、实际值取决于层序」的隐性事实源。合并后取原 theme 的实际生效值，
+   普通空态视觉不变；带框变体恢复为作者声明的 22px 内边距。
+
+   `flex: 1` 是任务页「空态撑满列表剩余高度」的既有行为，162 处调用都在
+   依赖当前值，所以保留在这个原语里。若将来要拆成 `flex: none` 基础 +
+   页面变体，必须逐页走视觉验收，不要在这里直接改。 */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 3px;
+  padding: var(--space-3-5) var(--space-3) 26px;
+  text-align: center;
+}
+
+/* 添加类空态：虚线描边表达「这里可以放东西」，与筛选为空的图标圆区分。
+   由 ui/EmptyState 的 framed 变体使用（验收 UI-09）。 */
+.empty-state.is-framed {
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  padding: 22px var(--space-3-5);
+}
+
+/* 「已迁移到工作台」的说明卡不是可放置区域，不能用虚线表达可拖放；
+   用实线细边 + 实面告诉用户这是一块静态说明。 */
+.empty-state.is-handoff {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  padding: 22px var(--space-3-5);
+}
+
+/* 尺寸档位（2026-11-29）：md 是默认值，不生成类名；以下只服务显式传入
+   size 的调用方，既有空态视觉不变。sm 用于侧栏 / 卡片内；lg 用于页面级；
+   fill 撑满父容器并在父容器内垂直居中（正文、图谱等大画布空态）。 */
+.empty-state.is-sm {
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-2-5);
+}
+
+.empty-state.is-lg {
+  gap: var(--space-1-5);
+  padding: var(--space-5) var(--space-4) var(--space-6);
+}
+
+.empty-state.is-lg .empty-title {
+  font-size: var(--font-size-card-title);
+}
+
+.empty-state.is-fill {
+  flex: 1 1 auto;
+  align-self: stretch;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-6) var(--space-4);
+}
+
+/* 次操作与主操作各自占一行：次操作不再重复顶部外边距，避免两行按钮
+   之间出现双倍间距；视觉降级由调用方传入的按钮样式决定。 */
+.empty-action.empty-action--secondary {
+  margin-top: 0;
+}
+
+/* 主窗迁移说明卡在页面里垂直居中：此前贴顶、下方留 290px 空区，
+   看起来像内容没加载完。说明卡不是列表，居中后页面重心才稳定。 */
+.handoff-scroll {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+.handoff-scroll .empty-state.is-handoff {
+  width: 100%;
+  max-width: 380px;
+}
+
+.empty-action {
+  margin-top: var(--space-1);
+}
+
+.empty-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+  margin-bottom: 2px;
+  box-shadow: none;
+}
+
+.empty-title {
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* 同时服务两种用法：EmptyState 组件内的说明行，以及直接挂在页面里的单行
+   提示（加载中 / 暂无数据 / 错误行）。原来「空状态」段与文末「通用提示」段
+   各写一份，11px 与 11.5px 互相打架，这里合并为一份。 */
+.empty-hint {
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  max-width: 236px;
+  line-height: 1.55;
+  text-align: center;
+  padding: 18px 0;
+}
+}

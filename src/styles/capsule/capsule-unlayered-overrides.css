@@ -1,0 +1,76 @@
+/*! 来源：src/styles.css 原 L16390–16464（capsule/capsule-unlayered-overrides，按功能域拆分） */
+/* 速录卡文本域：公共组件层的通用 textarea 默认样式（白底/直角/聚焦环）晚于
+   @layer base 生效，会盖掉胶囊里“与 .cap-input 同款”的写法；这里按胶囊字段外观
+   在层外覆盖，保持单层轮廓，不出现「框里套框」。输入框用 `.input-embedded` 走同一约定。 */
+.cap-ws-textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-1-5) var(--space-2-5);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--cap-chip-face);
+  box-shadow: 0 0 0 1px var(--cap-field-border);
+  color: var(--cap-text-1);
+  font-family: inherit;
+  font-size: var(--input-font-size);
+  line-height: var(--input-line-height);
+  resize: none;
+  outline: none;
+  transition: box-shadow 0.12s ease, background 0.12s ease;
+}
+.cap-ws-textarea::placeholder { color: var(--cap-text-3); opacity: 1; }
+.cap-ws-textarea:hover:not(:disabled) {
+  background: var(--cap-chip-face-hover);
+  border-color: transparent;
+}
+.cap-ws-textarea:focus {
+  background: var(--cap-chip-face-hover);
+  border-color: transparent;
+  box-shadow:
+    0 0 0 1.5px var(--accent),
+    0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.cap-ws-textarea:disabled {
+  opacity: 0.55;
+  cursor: default;
+  background: var(--cap-chip-face);
+  border-color: transparent;
+  box-shadow: 0 0 0 1px var(--cap-field-border);
+  color: var(--cap-text-1);
+}
+
+/* 胶囊手机互传 · 监听端口：复用 `.cap-input` 的胶囊字段配方（同 token：30px 高
+   `--input-height-sm`、`--radius-md`、`--cap-chip-face` 底 + 1px `--cap-field-border`
+   描边、focus-within 强调色描边 + 4px 14% 外扩、13px `--input-font-size`），只把内容
+   换成数字输入框。公共控件层（@layer ui）的 `.ui-number` 白底 + 投影晚于 `@layer base`
+   生效，会盖掉基础层里的同款写法，所以这条覆盖必须写在层外。 */
+.cap-mobile-fact .ui-number.cap-mobile-port {
+  flex: 0 0 auto;
+  /* 卡内连接信息行的行内小字段：20px 高——只比左侧 11px 标签文字（行高 17）高一点点，
+     上下居中、数字水平居中（tabular-nums + text-align center），左右/上下留白对称；
+     底色/描边/焦点外扩仍沿用 `.cap-input` 的配方 */
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--cap-chip-face);
+  box-shadow: 0 0 0 1px var(--cap-field-border);
+  transition: box-shadow 0.12s ease, background 0.12s ease;
+}
+.cap-mobile-fact .ui-number.cap-mobile-port:hover { background: var(--cap-chip-face-hover); }
+.cap-mobile-fact .ui-number.cap-mobile-port:focus-within {
+  background: var(--cap-chip-face-hover);
+  box-shadow:
+    0 0 0 1.5px var(--accent),
+    0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.cap-mobile-fact .ui-number.cap-mobile-port .ui-number-input {
+  width: 46px;
+  height: 20px;
+  padding: 0;
+  font-size: var(--cap-font-body);
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--cap-text-1);
+}

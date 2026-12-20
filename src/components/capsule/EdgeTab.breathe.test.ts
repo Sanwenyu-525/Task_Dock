@@ -8,7 +8,7 @@
 //! `prefers-reduced-motion: reduce` 下退回静态。
 
 import { describe, expect, it } from "vitest";
-import appCss from "../../styles.css?raw";
+import { appStylesCss as appCss } from "../../test/stylesCssSource";
 
 const CSS = appCss.replace(/\/\*[\s\S]*?\*\//g, "");
 

@@ -1,0 +1,122 @@
+/*! 来源：src/styles.css 原 L2735–2854（panels/history-unread，按功能域拆分） */
+@layer base {
+/* 未读标识：标题行首的小圆点（局部强调），不再复用任务卡左侧色条——
+   那条竖条属于优先级语义，历史卡用它会被误读成 P0–P3。 */
+.history-unread-dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.history-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-micro);
+  min-width: 0;
+}
+
+.history-kind {
+  font-size: 9px;
+  border-radius: var(--radius-4);
+  padding: 1px 5px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.history-kind.nk-agent_failed,
+.history-kind.ev-failed {
+  background: color-mix(in srgb, var(--status-error) 15%, transparent);
+  color: var(--status-error);
+}
+
+.history-kind.nk-agent_waiting,
+.history-kind.ev-waiting {
+  background: color-mix(in srgb, var(--status-waiting) 18%, transparent);
+  color: var(--status-waiting);
+}
+
+.history-kind.nk-agent_done,
+.history-kind.ev-completed {
+  background: color-mix(in srgb, var(--status-success) 15%, transparent);
+  color: var(--status-success);
+}
+
+.history-kind.ev-disconnected {
+  background: color-mix(in srgb, var(--text-tertiary) 14%, transparent);
+  color: var(--text-tertiary);
+}
+
+.history-title {
+  font-weight: 600;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.history-count {
+  font-size: var(--font-size-10);
+  color: var(--text-secondary);
+  background: var(--surface-hover);
+  border-radius: var(--radius-pill);
+  padding: 0 var(--space-1-5);
+  flex-shrink: 0;
+}
+
+.history-time {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.history-body {
+  font-size: var(--font-size-10-5);
+  color: var(--text-secondary);
+  margin-top: 3px;
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-detail {
+  margin-top: var(--space-1-5);
+  padding-top: var(--space-1-5);
+  border-top: 1px dashed var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.detail-row {
+  display: flex;
+  gap: var(--space-2);
+  font-size: var(--font-size-10-5);
+  align-items: baseline;
+  min-width: 0;
+}
+
+.detail-row span {
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  width: 56px;
+}
+
+.detail-row code {
+  background: none;
+  padding: 0;
+  min-width: 0;
+  word-break: break-all;
+}
+}

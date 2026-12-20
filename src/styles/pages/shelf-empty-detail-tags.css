@@ -1,0 +1,359 @@
+/*! 来源：src/styles.css 原 L18669–19027（pages/shelf-empty-detail-tags，按功能域拆分） */
+/* ── 空态 / 加载（对齐 .clip-empty）── */
+.shelf-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: 30px 18px;
+  text-align: center;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  animation: soft-fade-in 0.18s ease-out;
+}
+/* 宽面板下空态垂直居中，避免提示孤零零贴在顶部、下面留一大片空白 */
+.shelf-list > .shelf-empty { margin-block: auto; }
+
+.shelf-empty-sub {
+  font-size: var(--font-size-10-5);
+  opacity: 0.85;
+}
+
+.shelf-empty.is-error { color: var(--status-error); }
+
+.shelf-empty-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1-5);
+  margin-top: var(--space-1);
+}
+
+.shelf-loading {
+  padding: var(--space-5) var(--space-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+}
+
+.shelf-more-btn {
+  align-self: center;
+  margin-bottom: var(--space-2);
+}
+
+/* ── 多选操作栏（对齐 .clip-selectbar）── */
+.shelf-selectbar {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+  margin: 0 var(--space-3-5) var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  box-shadow: var(--card-shadow);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.shelf-selectbar-count {
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+/* ── 详情（内嵌卡片，沿用卡片词汇；非抽屉不复用 --clip-detail-face 契约）── */
+.shelf-detail {
+  margin: 0 var(--space-3-5) var(--space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  padding: var(--space-2-5) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  flex-shrink: 0;
+}
+
+.shelf-detail-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.shelf-detail-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shelf-detail-warning {
+  padding: var(--space-1-5) var(--space-2-5);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--status-error) 10%, transparent);
+  color: var(--status-error);
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+}
+
+.shelf-detail-image {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  cursor: zoom-in;
+  background: var(--inset-face);
+  padding: 0;
+  max-height: 240px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.shelf-detail-image img {
+  max-width: 100%;
+  max-height: 240px;
+  object-fit: contain;
+}
+
+.shelf-detail-thumb-empty {
+  padding: 22px;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.shelf-detail-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.shelf-detail-url {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent);
+}
+
+.shelf-detail-text {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  max-height: 200px;
+  overflow: auto;
+  padding: 7px 9px;
+}
+
+.shelf-text-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.shelf-text-note,
+.shelf-text-loading {
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+}
+
+.shelf-text-error {
+  font-size: var(--font-size-micro);
+  color: var(--status-error);
+}
+
+.shelf-detail-meta {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.shelf-meta-row {
+  display: flex;
+  gap: var(--space-2-5);
+  font-size: var(--font-size-10-5);
+  min-width: 0;
+}
+
+.shelf-meta-row dt {
+  flex: none;
+  width: 60px;
+  color: var(--text-tertiary);
+}
+
+.shelf-meta-row dd {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.shelf-detail-actions,
+.shelf-cleanup-actions,
+.shelf-detail-danger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+}
+
+.shelf-detail h4 {
+  margin: 0 0 5px;
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.shelf-links-empty {
+  margin: 0;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.shelf-links-list {
+  list-style: none;
+  margin: 0 0 var(--space-1-5);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.shelf-links-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.shelf-links-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-micro);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shelf-links-add {
+  display: flex;
+  gap: var(--space-1-5);
+}
+
+/* 任务选择器复用 ui/Select：这里只约束布局宽度，视觉全部由公共组件提供。 */
+.shelf-task-select {
+  flex: 1;
+  min-width: 0;
+  max-width: 240px;
+}
+
+.shelf-links-status {
+  margin: 0 0 var(--space-1-5);
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.shelf-links-status.is-error {
+  color: var(--menu-danger);
+}
+
+/* 批量关联：目标类型切换 + 选择器 + 说明，复用公共按钮/Select 视觉。 */
+.shelf-batch-link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+}
+
+.shelf-batch-link-mode {
+  display: flex;
+  gap: var(--space-1-5);
+}
+
+.shelf-batch-link-hint {
+  margin: 0;
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+/* 标签（v52）：详情 chips + 批量对话框最近标签；不新增颜色 Token。 */
+.shelf-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.shelf-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  max-width: 100%;
+}
+
+button.shelf-tag-chip {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+button.shelf-tag-chip:hover {
+  border-color: var(--border-strong, var(--border-subtle));
+  color: var(--text-primary);
+}
+
+.shelf-tag-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.shelf-tag-remove:hover {
+  color: var(--menu-danger);
+}
+
+.shelf-tag-recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  align-items: center;
+}
+
+.shelf-tag-recent-label {
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}

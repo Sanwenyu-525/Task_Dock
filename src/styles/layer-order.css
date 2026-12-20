@@ -1,0 +1,2 @@
+/*! 全局层序声明（原 src/styles.css L1；必须保持为第一条规则，先于所有域文件导入） */
+@layer base, theme, ui, menu;

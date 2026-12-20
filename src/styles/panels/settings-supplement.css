@@ -1,0 +1,142 @@
+/*! 来源：src/styles.css 原 L8464–8603（panels/settings-supplement，按功能域拆分） */
+@layer base {
+/* ── 设置面板补充 ── */
+
+.setting-row-block {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1-5);
+}
+
+/* 快捷键三行结构：名称/状态 → 组合/操作 → 说明 */
+.hotkey-row {
+  gap: var(--space-1);
+}
+
+.hotkey-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2-5);
+  min-width: 0;
+}
+
+.hotkey-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+}
+
+.hotkey-meta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.hotkey-meta .chip {
+  font-size: 9.5px;
+  padding: 1px 5px;
+  white-space: nowrap;
+}
+
+.hotkey-row-action {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* 快捷键组合保持完整可识别；空间不足时整组操作换行，不拆散单个按钮 */
+.hotkey-combo {
+  flex: 0 0 auto;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--font-size-micro);
+  padding: 2px var(--space-1-5);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle, var(--text-tertiary));
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.hotkey-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.hotkey-row > .hotkey-note {
+  padding: 0;
+  line-height: 1.45;
+}
+
+.clip-config-error {
+  border: 1px solid color-mix(in srgb, var(--status-error) 45%, transparent);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2-5) var(--space-3);
+  margin: var(--space-1-5) 0;
+  background: color-mix(in srgb, var(--status-error) 9%, transparent);
+  font-size: var(--font-size-micro);
+  line-height: 1.55;
+}
+
+.clip-config-error strong {
+  color: var(--status-error);
+  font-size: var(--font-size-11-5);
+}
+
+.clip-config-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.setting-textarea {
+  width: 100%;
+  min-height: 46px;
+  resize: vertical;
+  font-size: var(--input-font-size);
+  line-height: var(--input-line-height);
+}
+
+.setting-row .setting-value {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+  text-align: right;
+  max-width: 62%;
+}
+
+/* ── 窄窗适配 ── */
+
+@media (max-width: 520px) {
+  .clipboard-drawer {
+    width: 100%;
+    border-left: none;
+  }
+
+  .clip-actions {
+    opacity: 1;
+  }
+
+  .clip-meta > span:first-child {
+    max-width: 100%;
+  }
+
+  .clip-selectbar input {
+    flex-basis: 100%;
+    width: 100%;
+  }
+
+  .clip-detail-actions .btn.sm {
+    padding: 3px var(--space-1-5);
+  }
+}
+}

@@ -10,8 +10,7 @@
 //! 裸根选择器（html / body / #root / *）不允许声明改变布局模型的属性。
 //! 打包产物另由 `scripts/check-entry-css.mjs` 在 dist 上复查（npm run build 后）。
 
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { readCssSource } from "./test/readCssSource";
 import { describe, expect, it } from "vitest";
 import {
   ENTRY_CSS_FILES,
@@ -21,10 +20,8 @@ import {
   splitSelectorList,
 } from "../scripts/entryCssScope.mjs";
 
-const repoRoot = fileURLToPath(new URL("../", import.meta.url));
-
 function readEntry(name: string): string {
-  return readFileSync(repoRoot + name, "utf8");
+  return readCssSource(name);
 }
 
 describe("入口 CSS 作用域（共享打包 CSS）", () => {

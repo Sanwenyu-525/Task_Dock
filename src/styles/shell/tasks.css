@@ -1,0 +1,301 @@
+/*! 来源：src/styles.css 原 L986–1284（shell/tasks，按功能域拆分） */
+@layer base {
+/* ══ 任务面板 ═════════════════════════════════════════════════ */
+
+.tasks-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 100%;
+}
+
+/* 统计概览：横向单行（数值 + 文案），数字与标签同基线居中；
+   三卡 flex:1 等高，数值 tabular-nums 保证 0→999 不跳动。 */
+.tasks-overview {
+  display: flex;
+  gap: var(--space-1-5);
+  flex-shrink: 0;
+}
+
+.overview-card {
+  flex: 1;
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1) var(--space-1-5);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.overview-card.warn {
+  border-color: color-mix(in srgb, var(--status-error) 35%, transparent);
+  cursor: pointer;
+}
+
+/* 统计卡可下钻：保留轻量 hover，只改底色，不新增阴影/位移。 */
+.overview-card.is-clickable {
+  cursor: pointer;
+}
+
+.overview-card.is-clickable:hover {
+  background: var(--surface-hover);
+}
+
+.overview-card.warn:hover {
+  background: color-mix(in srgb, var(--status-error) 6%, transparent);
+}
+
+.overview-value {
+  flex: 0 0 auto;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-card.warn .overview-value {
+  color: var(--status-error);
+}
+
+.overview-label {
+  font-size: var(--font-size-11-5);
+  line-height: 1.2;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 筛选工具栏（任务 / 历史 / 各页共用）：
+   - flex-wrap：空间不足时子项有序换行，而不是把相邻控件挤到重叠；
+   - 不可换行的操作类子项（按钮 / 统计文案 / 下拉触发器）禁止压缩，
+     由换行兜底；seg-group 允许收缩到自身以内滚动，作为最后防线。 */
+.filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.filter-bar > .btn,
+.filter-bar > .icon-btn,
+.filter-bar > .history-unread-hint,
+.filter-bar > .ui-select-trigger {
+  flex-shrink: 0;
+}
+
+.filter-bar.secondary {
+  opacity: 0.92;
+}
+
+.filter-bar .seg-group {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.filter-bar .seg-group::-webkit-scrollbar {
+  display: none;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-7);
+  padding: 3px var(--space-2);
+  color: var(--text-tertiary);
+  min-width: 0;
+}
+
+.search-box input {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: var(--input-font-size);
+  line-height: var(--input-line-height);
+  flex: 1;
+  min-width: 0;
+}
+
+.search-box input:focus {
+  border: none;
+}
+
+.search-box:focus-within {
+  border-color: var(--accent);
+}
+
+.task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* 列表刷新失败横幅：保留旧数据 + 明确标记过期 + 重试，不伪装成已刷新 */
+.task-list-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-base, 12px);
+  background: color-mix(in srgb, var(--status-error) 10%, transparent);
+  font-size: var(--font-size-caption);
+}
+
+/* 任务卡（方案 D）：优先级由 .priority-tag 表达，卡片本体不再画常驻左色条；
+   卡面、圆角、阴影与内边距统一由 .task-card 壳在 theme 层下发（任务列表页为基准），
+   行动中心 / Agent 轮次 / 规划中心 / 内置路线图卡片共用同一套卡面 Token。 */
+.task-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.task-item.completed {
+  /* 弱化信息层级，但保留可读性（整卡透明度不宜低于 0.7） */
+  opacity: 0.72;
+}
+
+.task-item.completed .task-title {
+  text-decoration: line-through;
+  color: var(--text-tertiary);
+}
+
+.task-check {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: #fff;
+  transition: border-color 0.12s, background 0.12s, transform 0.12s;
+}
+
+/* 16px 圆形视觉不变，透明命中层扩到 24×24（验收 UI-14）。
+   伪元素不绘制、不拦截悬停样式，只扩大可点击区域。 */
+.task-check::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+}
+
+.task-check:hover {
+  border-color: var(--status-success);
+}
+
+/* 按压反馈只落在真实可点元素上（卡片本体无单击动作） */
+.task-check:active {
+  transform: scale(0.9);
+}
+
+.task-check.done {
+  background: var(--status-success);
+  border-color: var(--status-success);
+}
+
+.task-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.task-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.priority-tag {
+  font-size: 9px;
+  font-weight: 700;
+  border-radius: var(--radius-4);
+  padding: 1px var(--space-1);
+  flex-shrink: 0;
+}
+
+.priority-tag.p0 { color: var(--p0); background: color-mix(in srgb, var(--p0) 14%, transparent); }
+.priority-tag.p1 { color: var(--p1); background: color-mix(in srgb, var(--p1) 14%, transparent); }
+.priority-tag.p2 { color: var(--p2); background: color-mix(in srgb, var(--p2) 14%, transparent); }
+.priority-tag.p3 { color: var(--p3); background: color-mix(in srgb, var(--p3) 14%, transparent); }
+
+/* 状态徽标统一：业务状态色由公共 StatusBadge 提供；
+   以下仍保留规划中心/收集箱里未迁移的专属标签结构。 */
+.planning-stage-badge,
+.planning-project-state,
+.action-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  padding: 1px var(--space-1-5);
+  border: none;
+  border-radius: var(--radius-pill);
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: nowrap;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.task-title {
+  font-size: var(--font-size-12-5);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-top: 3px;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+.task-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.task-due.overdue {
+  color: var(--status-error);
+  font-weight: 600;
+}
+
+.task-tag {
+  color: var(--accent);
+}
+
+.task-edit {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.task-item:hover .task-edit,
+.task-item:focus-within .task-edit {
+  opacity: 1;
+}
+}

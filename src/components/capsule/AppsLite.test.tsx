@@ -12,7 +12,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { act } from "react";
-import stylesCss from "../../styles.css?raw";
+import { appStylesCss as stylesCss } from "../../test/stylesCssSource";
 
 // 局部开启 React 的 act 环境，避免 jsdom 下每次交互都打印非致命告警。
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

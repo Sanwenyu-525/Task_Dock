@@ -1,0 +1,251 @@
+/*! 来源：src/styles.css 原 L8604–8852（panels/action-center，按功能域拆分） */
+@layer base {
+/* ══ 行动中心（v0.5）══════════════════════════════════════════ */
+
+.check-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-10-5);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.check-inline input {
+  accent-color: var(--accent);
+}
+
+.action-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-height: 100%;
+}
+
+
+.action-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+
+
+
+
+/* 列表脚注（UI-16）：总量/已加载不再占首屏 chrome。 */
+.action-list-meta {
+  padding: var(--space-1) 2px 0;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+/* 卡面/圆角/阴影/内边距由统一壳 .task-card 下发；优先级只由 .priority-tag 表达。 */
+.action-item {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.action-item.acked {
+  opacity: 0.55;
+}
+
+.action-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: none;
+  border: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.action-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+.action-kind {
+  color: var(--accent);
+}
+
+.action-kind.k-failed {
+  color: var(--status-error);
+}
+
+.action-kind.k-authorization,
+.action-kind.k-waiting_input {
+  color: var(--status-waiting);
+}
+
+.action-kind.k-running {
+  color: var(--status-running);
+}
+
+.action-kind.k-completed {
+  color: var(--status-success);
+}
+
+
+.action-time {
+  flex-shrink: 0;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.action-title {
+  font-size: var(--font-size-12-5);
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.action-msg {
+  font-size: var(--font-size-10);
+  line-height: 1.45;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.action-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+.action-task {
+  color: var(--accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 45%;
+}
+
+.action-inferred {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--status-waiting);
+}
+
+.action-side {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.action-ack.acked {
+  color: var(--accent);
+}
+
+/* ── 监控覆盖度 ── */
+
+.coverage-strip {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+}
+
+/* 覆盖信息不等同故障；未验证提示只用状态图标表达，不给详情列表整块染警告色。 */
+.coverage-strip.warn .coverage-head > svg:first-child {
+  color: var(--status-waiting);
+}
+
+.coverage-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-block-size: var(--layout-hit-target);
+  padding: var(--space-1-5) var(--space-3);
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  font-size: var(--font-size-caption);
+  text-align: start;
+  cursor: pointer;
+}
+
+.coverage-head > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.coverage-head > svg:last-child {
+  flex-shrink: 0;
+  transition: transform 0.15s;
+}
+
+.coverage-head .rot {
+  transform: rotate(180deg);
+}
+
+.coverage-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-2-5) var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.coverage-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--font-size-10);
+}
+
+.coverage-name {
+  flex-shrink: 0;
+  min-width: 60px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.coverage-row.level-live .coverage-name {
+  color: var(--status-success);
+}
+
+.coverage-row.level-stale .coverage-name {
+  color: var(--status-waiting);
+}
+
+.coverage-row.level-disabled .coverage-name,
+.coverage-row.level-not-configured .coverage-name {
+  color: var(--text-tertiary);
+}
+
+.coverage-note {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-tertiary);
+  line-height: 1.45;
+}
+
+.coverage-foot {
+  padding-top: 2px;
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+}
+}

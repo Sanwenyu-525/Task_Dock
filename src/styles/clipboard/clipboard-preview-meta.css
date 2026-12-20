@@ -1,0 +1,414 @@
+/*! 来源：src/styles.css 原 L6162–6574（clipboard/clipboard-preview-meta，按功能域拆分） */
+@layer base {
+/* 分组卡片的预览仍是 `.clip-preview` 的直系 span：单行省略。
+   条目卡片把标题/正文移进了 `.clip-preview-body`，后者本身必须是纵向多行容器，
+   不能被这条「直系子元素单行截断」规则误伤。 */
+.clip-preview > span:not(.clip-preview-body) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 标题 + 预览次行的纵向组合：标题为主信息，预览降权。
+   横向必须显式收窄：`min-width: 0` 解除 flex 项的 min-content 下限，
+   `max-width: 100%` 挡住长英文/URL/连续字符串把卡片撑宽。 */
+.clip-preview-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* 预览体里的每一行（标题、普通文本、链接、文件摘要）：单行省略 */
+.clip-preview-body > span {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 正文预览：默认两行截断，行数由密度通过 `--clip-text-lines` 提供。
+   `overflow: hidden` 是 `-webkit-line-clamp` 的生效前提，必须写在正文元素
+   自身——之前它由 `.clip-preview > span` 顺带提供，DOM 一换父级就整段失效，
+   文本按原始行数撑高卡片并盖住相邻条目。`overflow-wrap: anywhere` 负责
+   没有空格的长串（URL、文件名、哈希）。 */
+.clip-preview-body > .clip-text {
+  display: -webkit-box;
+  -webkit-line-clamp: var(--clip-text-lines, 2);
+  -webkit-box-orient: vertical;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+}
+
+.clip-preview .clip-title {
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip-preview .clip-preview-sub {
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+}
+
+.clip-thumb {
+  border-radius: var(--radius-5);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-base);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.clip-thumb-placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-5);
+  background: var(--surface-base);
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+/* 缩略图直接开灯箱：按钮只是外壳，尺寸/圆角仍由缩略图本身决定，不吃按钮默认内边距 */
+.clip-thumb-open {
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  line-height: 0;
+  cursor: zoom-in;
+}
+
+.clip-thumb-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 分组卡片类型预览：图片/混合组用 1–3 张封面，其他类型用图标；窄窗只留一张封面。 */
+.clip-group-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  align-self: center;
+  min-width: 44px;
+  height: 44px;
+}
+
+.clip-type-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-base);
+  color: var(--text-secondary);
+}
+
+.clip-type-tile.link {
+  color: var(--accent);
+}
+
+.clip-type-tile.mixed {
+  color: var(--text-secondary);
+  background: var(--accent-soft);
+}
+
+/* 多图轻量叠放，宽度约 44 + 28×2 */
+.clip-cover-stack {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.clip-cover-stack > .clip-thumb-open + .clip-thumb-open {
+  margin-left: -16px;
+}
+
+/* 数量徽标：挪到封面右侧，不遮挡封面内容；只在总数超过可见封面数时显示真实总数。 */
+.clip-cover-total {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  margin-left: var(--space-1);
+  padding: 0 3px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-base);
+  color: var(--text-secondary);
+  font-size: 9.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+}
+
+/* 删除与普通操作之间的分隔：留出可感知的间距，降低误点删除的概率 */
+
+.clip-menu-state {
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+/* 分组摘要最多两行；长 URL/连续英文可断行，不撑破卡片 */
+.clip-preview.clip-group-summary {
+  align-items: flex-start;
+}
+
+.clip-preview.clip-group-summary > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.clip-link-summary {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.clip-link-domain {
+  color: var(--text-secondary);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.clip-link-rest {
+  color: var(--text-tertiary);
+  margin-left: var(--space-1);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 窄窗（320/400）只保留一张封面，把横向空间让给摘要与操作。 */
+@media (max-width: 400px) {
+  .clip-cover-stack > .clip-thumb-open:nth-child(n + 2) {
+    display: none;
+  }
+}
+
+.clip-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+}
+
+.clip-meta > span:first-child {
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 来源展示：应用名为主信息，窗口标题为次级信息。
+   两者都必须能省略，否则长窗口标题会把「大小 / 使用次数」挤出卡片；
+   窗口标题那格可聚焦，提示条同时覆盖悬停与键盘焦点。 */
+.clip-meta-app {
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.clip-meta-window {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-tertiary);
+}
+
+.clip-meta-window:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: var(--radius-4);
+}
+
+.clip-meta-window-tag {
+  flex: none;
+  padding: 0 3px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  font-size: 9px;
+  line-height: 1.35;
+  color: var(--text-tertiary);
+}
+
+/* 详情页的「采集环境」：升格为可解释的区块，但仍然弱于标题与正文 */
+.clip-source-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-base);
+}
+
+.clip-source-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-10-5);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.clip-source-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.clip-source-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--font-size-micro);
+}
+
+.clip-source-key {
+  flex: none;
+  width: 4.5em;
+  color: var(--text-tertiary);
+}
+
+.clip-source-val {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.clip-source-val:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+
+.clip-source-raw {
+  margin-left: var(--space-1-5);
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+.clip-source-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--font-size-10);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+.clip-detail-app {
+  color: var(--text-secondary);
+}
+
+/* 文件清单（2026-11-16）：由「等宽文件名的药丸」改为**逐行清单**：
+   类型图标 + 文件名 + 类型名，路径完整值进 tooltip。行内不需要额外底色，
+   卡片本身已经是 raised surface，再加药丸会让 5 行文件看起来像 5 个按钮。 */
+.clip-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+  min-width: 0;
+  font-size: var(--font-size-10);
+  line-height: 1.4;
+  color: var(--text-tertiary);
+}
+
+.clip-file-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.clip-file-icon {
+  flex: none;
+}
+
+.clip-file-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.clip-file-kind {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9px;
+  color: var(--text-tertiary);
+}
+
+.clip-file-more {
+  color: var(--text-tertiary);
+}
+
+.clip-file-note {
+  margin-top: 1px;
+  font-size: 9px;
+  color: var(--text-tertiary);
+  opacity: 0.78;
+}
+
+/* 路径摘要：只占一行，超长省略；完整路径放在 data-tip。 */
+.clip-file-dir {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip-actions {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  margin-left: auto;
+  flex-shrink: 0;
+  opacity: 0.72;
+  transition: opacity 0.12s;
+}
+
+.clip-item:hover .clip-actions,
+.clip-group-card:hover .clip-actions,
+.clip-actions:focus-within {
+  opacity: 1;
+}
+}

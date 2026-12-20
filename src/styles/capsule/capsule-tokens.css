@@ -1,0 +1,286 @@
+/*! 来源：src/styles.css 原 L9409–9692（capsule/capsule-tokens，按功能域拆分） */
+@layer base {
+/* ══ 分类胶囊（v0.7 方案 B：液态融合翼片）══════════════════════════
+   结构：轨道（56×446，贴屏翼片）+ 间隙 8 + 功能面板（340×440）。
+   窗口在停靠期间不移动、不缩放，展开/收起只切 Win32 区域
+   （见 src-tauri/src/window_shape.rs 的 capsule_regions）。
+   因此这里的尺寸必须与 lib/capsuleLayout.ts 常量一致：改动要三端同步。
+
+   视觉基准：`docs/design-refs/v07/停靠效果图/01..04`。四张图共用一套材质——
+   冷白偏蓝的玻璃底、低强度边缘高光、单层卡片、无整圈描边。
+   所有颜色都从既有语义 Token 派生（`--wing-*` 随预设变化，
+   `--c-paper`/`--c-ink` 随明暗变化），因此两套预设 × 明暗自动一致。
+
+   ⚠ 这里**不能**给 `.capsule-rail` 或 `.capsule-dock` 写 background /
+   border / box-shadow：任何一条都会在翼片轮廓之外多画一个矩形，
+   正是历史上「轨道旁边一整块白色矩形」的回归路径。 */
+
+/* ── 胶囊内设计 Token（浅色基准，深色在下方覆盖）─────────────── */
+.capsule-dock {
+  /* 面板表面：不透明底（停靠期根窗口透明，卡片必须自带表面）+ 静态玻璃渐变。
+     底色的不透明度由 styles-themes.test.ts 守卫（四个主题上下文都不含 alpha）。 */
+  /* 边缘：只留一圈 1px 白色内描边（参考图没有蓝色外框） */
+  --cap-panel-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.62);
+  --cap-panel-inner: inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  /* 阴影只向下/向内落，不产生整窗矩形投影 */
+  --cap-panel-shadow:
+    0 18px 40px -26px rgba(52, 60, 132, 0.58),
+    0 3px 10px -6px rgba(52, 60, 132, 0.24);
+  /* 面板底色：启动 spinner、剪贴板图片切换按钮/计数/提示条都用它做「压在内容上」的
+     底衬。该变量曾只有引用没有定义（color-mix 失效 → 底衬退化成透明），这里补上
+     定义并跟随窗口底色，浅深主题各自正确。 */
+  --cap-panel-base: var(--wing-panel-base);
+
+  /* 轨道图标悬停（2026-12-19）：企业 Token 层在 :root 里把 --wing-hover 设成与翼片
+     底色相同的 #f1f5f9 / #1e293b、--wing-active-inner 设为 transparent，轨道图标
+     悬停因此几乎没有可见反馈。这里定义胶囊专用悬停 Token（取值来自 --c-accent /
+     --text-primary，跟随预设与明暗），浅染 + 柔光 + 微放大；选中项悬停只加深中性底，
+     仍比悬停重。 */
+  --cap-rail-hover-face: color-mix(in srgb, var(--c-accent) 16%, transparent);
+  --cap-rail-hover-glow: 0 2px 8px -2px color-mix(in srgb, var(--c-accent) 45%, transparent);
+  --cap-rail-hover-active-face: color-mix(in srgb, var(--text-primary) 20%, transparent);
+
+  /* 玻璃层的不透明度固定，颜色一律从 `--c-paper` / `--accent` 派生：
+     浅深主题只覆盖透明度与 inkshadow，不在胶囊内另造一套色板。 */
+  /* 卡面（Card 级）必须比面板底暗一档：浅色面板本身接近纯白，白色叠白色在
+     真机上像素完全相同（用户反馈「卡片和背景的区分度不高」，截图像素采样
+     卡面与面板都是 #FFFFFF）。这里沿用文件面板 `--cap-fs-card` 的配方——把 ink
+     压进 paper，再补一圈 1px ring：规范 §2.1 要求 Card 有 ring，此前只有顶部
+     高光与投影，在白底上等于没有轮廓。 */
+  --cap-card-face: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--c-ink) 4%, var(--c-paper)) 0%,
+    color-mix(in srgb, var(--c-ink) 7%, var(--c-paper)) 100%
+  );
+  --cap-card-face-hover: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--c-ink) 2%, var(--c-paper)) 0%,
+    color-mix(in srgb, var(--c-ink) 4%, var(--c-paper)) 100%
+  );
+  --cap-card-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--c-ink) 9%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--c-paper) 98%, transparent),
+    0 1px 2px -1px color-mix(in srgb, var(--c-ink) 12%, transparent);
+
+  /* Edge Tab（极简标签）：玻璃面 + 深色内描边 + 贴屏侧高光。
+     浅色壁纸上白色表面本身不可辨，必须靠 ink 内描边提供轮廓对比；
+     纯白顶面在浅桌面上会突兀，因此压低白面、加深描边，仍保持玻璃感。 */
+  --cap-tab-face: linear-gradient(
+    180deg,
+    color-mix(in srgb, color-mix(in srgb, var(--c-paper) 95%, var(--c-ink)) 82%, transparent) 0%,
+    color-mix(in srgb, var(--c-paper) 56%, transparent) 100%
+  );
+  --cap-tab-face-hover: linear-gradient(
+    180deg,
+    color-mix(in srgb, color-mix(in srgb, var(--c-paper) 97%, var(--c-ink)) 92%, transparent) 0%,
+    color-mix(in srgb, var(--c-paper) 74%, transparent) 100%
+  );
+  --cap-tab-ring: color-mix(in srgb, var(--c-ink) 34%, transparent);
+  --cap-tab-ring-hover: color-mix(in srgb, var(--c-ink) 46%, transparent);
+  --cap-tab-edge: color-mix(in srgb, var(--c-paper) 60%, transparent);
+  --cap-tab-edge-hover: color-mix(in srgb, var(--c-paper) 84%, transparent);
+  --cap-tab-focus: color-mix(in srgb, var(--c-accent) 72%, transparent);
+
+  /* 分类项内侧指示条：白色在浅色翼片上不可见、在深色上又像残片，
+     统一改用品牌色，hover 低强度、选中高强度，两侧主题都可辨识。 */
+  --cap-ind-hot: color-mix(in srgb, var(--c-accent) 52%, transparent);
+  --cap-ind-active: color-mix(in srgb, var(--c-accent) 86%, transparent);
+
+  /* 空闲/未知态状态球：弱化常驻高饱和渐变，仅运行态保留品牌实色；
+     语义告警仍由状态环表达，不改变数据来源。 */
+  --cap-orb-quiet: linear-gradient(
+    148deg,
+    color-mix(in srgb, #5b57cf 20%, var(--c-paper)) 0%,
+    color-mix(in srgb, #7c4ee0 24%, var(--c-paper)) 100%
+  );
+  --cap-orb-quiet-glyph: color-mix(in srgb, #4b45c6 78%, var(--c-ink));
+  --cap-orb-quiet-inner: color-mix(in srgb, var(--c-paper) 70%, transparent);
+
+  --cap-chip-face: color-mix(in srgb, var(--c-paper) 58%, transparent);
+  --cap-chip-face-hover: color-mix(in srgb, var(--c-paper) 86%, transparent);
+  /* 输入框描边：`--border-subtle` 在胶囊的玻璃白面板上几乎不可见（用户反馈
+     「输入框边框不明显」）。空态用 18% 夜色做一条能看见的发丝线，聚焦再上强调色。 */
+  --cap-field-border: color-mix(in srgb, var(--c-night) 18%, transparent);
+
+  /* ── 面板刻度（2026-12-14 UI 精修，见 docs/ui-themes/25-capsule-panel-ui-spec.md）
+     字号四档 / 圆角三级 / 控件高度两档 / 行高与发丝线。守卫：capsuleUiSpec.test.ts */
+  --cap-radius-panel: 24px;
+  --cap-radius-card: var(--radius-xl);
+  --cap-radius-control: var(--radius-md);
+  --cap-font-title: var(--font-size-section-title);
+  --cap-font-body: var(--font-size-secondary);
+  --cap-font-meta: var(--font-size-micro);
+  --cap-font-group-title: var(--font-size-group-title);
+  --cap-font-num: var(--font-size-10);
+  --cap-control-h: 32px;
+  --cap-control-h-sm: 28px;
+  --cap-row-h: 44px;
+  --cap-row-hover: color-mix(in srgb, var(--c-accent) 7%, transparent);
+  --cap-hairline: color-mix(in srgb, var(--c-ink) 8%, transparent);
+  --cap-seg-face: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--c-paper) 88%, var(--accent)) 55%,
+    transparent
+  );
+  --cap-seg-active: var(--c-paper);
+
+  --cap-tile-face: linear-gradient(
+    180deg,
+    var(--c-paper) 0%,
+    color-mix(in srgb, var(--accent) 7%, var(--c-paper)) 100%
+  );
+  --cap-tile-ring: inset 0 0 0 1px color-mix(in srgb, var(--c-paper) 90%, transparent);
+  --cap-tile-shadow: 0 1px 3px -1px color-mix(in srgb, var(--c-ink) 18%, transparent);
+
+  --cap-text-1: var(--text-primary);
+  --cap-text-2: var(--text-secondary);
+  --cap-text-3: var(--text-tertiary);
+  /* 文件面板目录卡片：浅色面板上比面板底更深一档，配合 1px 描边与轻影从背景中分离 */
+  --cap-fs-card: color-mix(in srgb, var(--c-ink) 5%, var(--c-paper));
+  --cap-fs-card-hover: color-mix(in srgb, var(--c-ink) 8%, var(--c-paper));
+  --cap-fs-card-ring: color-mix(in srgb, var(--c-ink) 14%, transparent);
+  --cap-fs-card-shadow: 0 1px 2px -1px color-mix(in srgb, var(--c-ink) 18%, transparent);
+  --cap-divider: color-mix(in srgb, var(--c-ink) 8%, transparent);
+  --cap-track: color-mix(in srgb, var(--c-ink) 9%, transparent);
+  --cap-accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --cap-shadow-soft: 0 1px 2px -1px rgba(52, 60, 132, 0.12);
+  /* 头部图标按钮（.cap-iconbtn / .cap-close）软底：常态无底，仅 hover/active 叠。
+     浅色用 ink 低透明度在白面板上压出可辨中性灰；深色用 paper 低透明度。 */
+  --cap-iconbtn-face-hover: color-mix(in srgb, var(--c-ink) 8%, transparent);
+  --cap-iconbtn-face-active: color-mix(in srgb, var(--c-ink) 12%, transparent);
+}
+
+:root[data-theme="dark"] .capsule-dock {
+  --cap-panel-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
+  /* 深色翼片更暗，悬停染底与柔光各提一档，保证四种预设下都一眼可辨。 */
+  --cap-rail-hover-face: color-mix(in srgb, var(--c-accent) 24%, transparent);
+  --cap-rail-hover-glow: 0 2px 10px -2px color-mix(in srgb, var(--c-accent) 60%, transparent);
+  --cap-rail-hover-active-face: color-mix(in srgb, var(--text-primary) 24%, transparent);
+  --cap-panel-inner: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --cap-panel-shadow:
+    0 20px 44px -26px rgba(0, 0, 0, 0.78),
+    0 3px 10px -6px rgba(0, 0, 0, 0.5);
+
+  --cap-card-face: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--c-paper) 8.5%, transparent) 0%,
+    color-mix(in srgb, var(--c-paper) 4.5%, transparent) 100%
+  );
+  --cap-card-face-hover: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--c-paper) 13%, transparent) 0%,
+    color-mix(in srgb, var(--c-paper) 7%, transparent) 100%
+  );
+  --cap-card-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--c-paper) 10%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--c-paper) 12%, transparent),
+    0 1px 2px -1px color-mix(in srgb, var(--c-night) 40%, transparent);
+
+  --cap-tab-face: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--c-paper) 16%, transparent) 0%,
+    color-mix(in srgb, var(--c-paper) 8%, transparent) 100%
+  );
+  --cap-tab-face-hover: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--c-paper) 26%, transparent) 0%,
+    color-mix(in srgb, var(--c-paper) 14%, transparent) 100%
+  );
+  --cap-tab-ring: color-mix(in srgb, var(--c-paper) 36%, transparent);
+  --cap-tab-ring-hover: color-mix(in srgb, var(--c-paper) 50%, transparent);
+  --cap-tab-edge: color-mix(in srgb, var(--c-paper) 36%, transparent);
+  --cap-tab-edge-hover: color-mix(in srgb, var(--c-paper) 54%, transparent);
+  --cap-tab-focus: color-mix(in srgb, var(--c-paper) 78%, transparent);
+
+  --cap-ind-hot: color-mix(in srgb, var(--c-accent) 58%, transparent);
+  --cap-ind-active: color-mix(in srgb, var(--c-accent) 92%, transparent);
+
+  --cap-orb-quiet: linear-gradient(
+    148deg,
+    color-mix(in srgb, #4d5bd6 76%, #22283a) 0%,
+    color-mix(in srgb, #7c4ee0 72%, #22283a) 100%
+  );
+  --cap-orb-quiet-glyph: rgba(255, 255, 255, 0.90);
+  --cap-orb-quiet-inner: rgba(255, 255, 255, 0.14);
+
+  --cap-chip-face: color-mix(in srgb, var(--c-paper) 7%, transparent);
+  --cap-chip-face-hover: color-mix(in srgb, var(--c-paper) 14%, transparent);
+  /* 深色面板上 18% 夜色看不见，改用白色发丝线 */
+  --cap-field-border: color-mix(in srgb, #ffffff 16%, transparent);
+
+  /* 面板刻度（与浅色同名同义，只调取值） */
+  --cap-radius-panel: 24px;
+  --cap-radius-card: var(--radius-xl);
+  --cap-radius-control: var(--radius-md);
+  --cap-font-title: var(--font-size-section-title);
+  --cap-font-body: var(--font-size-secondary);
+  --cap-font-meta: var(--font-size-micro);
+  --cap-font-group-title: var(--font-size-group-title);
+  --cap-font-num: var(--font-size-10);
+  --cap-control-h: 32px;
+  --cap-control-h-sm: 28px;
+  --cap-row-h: 44px;
+  --cap-row-hover: color-mix(in srgb, var(--c-accent) 10%, transparent);
+  --cap-hairline: color-mix(in srgb, var(--c-paper) 12%, transparent);
+  --cap-seg-face: color-mix(in srgb, var(--c-night) 22%, transparent);
+  --cap-seg-active: color-mix(in srgb, var(--c-paper) 14%, transparent);
+
+  --cap-tile-face: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--c-paper) 12%, transparent) 0%,
+    color-mix(in srgb, var(--c-paper) 5%, transparent) 100%
+  );
+  --cap-tile-ring: inset 0 0 0 1px color-mix(in srgb, var(--c-paper) 10%, transparent);
+  --cap-tile-shadow: 0 1px 3px -1px color-mix(in srgb, var(--c-night) 50%, transparent);
+
+  --cap-divider: color-mix(in srgb, var(--c-paper) 10%, transparent);
+  --cap-track: color-mix(in srgb, var(--c-paper) 12%, transparent);
+  --cap-accent-soft: color-mix(in srgb, var(--accent) 20%, transparent);
+  --cap-shadow-soft: 0 1px 2px -1px rgba(0, 0, 0, 0.45);
+  /* 头部图标按钮软底（与浅色同名同义，深色用 paper 低透明度叠在暗面板上）。 */
+  --cap-iconbtn-face-hover: color-mix(in srgb, var(--c-paper) 14%, transparent);
+  --cap-iconbtn-face-active: color-mix(in srgb, var(--c-paper) 20%, transparent);
+  --cap-fs-card: color-mix(in srgb, var(--c-paper) 7%, transparent);
+  --cap-fs-card-hover: color-mix(in srgb, var(--c-paper) 11%, transparent);
+  --cap-fs-card-ring: color-mix(in srgb, var(--c-paper) 16%, transparent);
+  --cap-fs-card-shadow: 0 1px 2px -1px color-mix(in srgb, var(--c-night) 55%, transparent);
+}
+
+/* 主界面容器：停靠期整块隐藏（保留挂载以维持视图状态） */
+.dock-app {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* 胶囊模式：主界面整块隐藏（保留挂载以维持三视图状态）。
+   根容器的透明**只**由 `@layer theme` 的 `.dock-window.is-capsule` 负责：
+   `.dock-window` 的底色写在 theme 层，按 CSS Layer 顺序 theme 恒压过 base，
+   在 base 层再写一份透明会被覆盖——那正是「轨道旁边一整块白色矩形」的来源。 */
+.dock-window.is-capsule .dock-app {
+  display: none;
+}
+
+.capsule-dock {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  /* 主轴必须从停靠边开始排：折叠态只有一个子元素，居中会让轨道离开
+     区域所在的边缘（Win32 区域按 x=0 裁，轨道跑到窗口中间就看不见了） */
+  justify-content: flex-start;
+  gap: var(--space-2);
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* 轨道永远贴停靠边，面板永远朝屏幕内部展开。
+   row-reverse / column-reverse 下 flex-start 即停靠边一侧。 */
+.capsule-dock.dock-v { flex-direction: row; }
+.capsule-dock.edge-right { flex-direction: row-reverse; }
+.capsule-dock.dock-h { flex-direction: column; }
+/* 垂直停靠：面板与轨道同轴，窗口宽度先扣掉轨道 56 + 间隙 8；水平停靠
+   面板与轨道上下排列，宽度可占满容器（480 = 面板最大宽度）。 */
+.capsule-dock.dock-v .capsule-panel { max-width: calc(100vw - 64px); }
+.capsule-dock.edge-bottom { flex-direction: column-reverse; }
+}

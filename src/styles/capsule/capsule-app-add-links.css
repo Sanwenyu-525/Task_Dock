@@ -1,0 +1,340 @@
+/*! 来源：src/styles.css 原 L14005–14341（capsule/capsule-app-add-links，按功能域拆分） */
+@layer base {
+/* 「添加应用」入口：与普通网格项同尺寸承接触点；视觉容器是与应用图标同尺度的
+   34px 圆角方框，只有常显 1px 细轮廓 + 居中加号，不铺底色、不投外阴影。 */
+.cap-app-add {
+  /* 与普通应用图标垂直对齐：普通项图标自格子顶部 5px 起，
+     这里也从顶部起排，而不是在 78px 整格内居中（否则缺名称会让加号明显偏低）。 */
+  position: relative;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--cap-text-2);
+}
+/* hover 只让轮廓色轻微偏向强调色：不加背景、不加阴影、不缩放。 */
+.cap-app-add:hover .cap-app-avatar.is-add {
+  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
+}
+/* active 轻量按压：只在 34px 方框内加一层极轻的强调底色，尺寸与位置不变。 */
+.cap-app-add:active .cap-app-avatar.is-add {
+  border-color: color-mix(in srgb, var(--accent) 72%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+/* 键盘焦点由下方 `.cap-app:focus-visible, .cap-app-add:focus-visible` 统一规则
+   只画一次 2px outline，这里不再叠第二层焦点框。 */
+.cap-app-add:disabled { opacity: 0.35; cursor: default; }
+.cap-app-avatar {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  color: var(--cap-text-2);
+  background: transparent;
+  box-shadow: none;
+}
+/* 添加入口视觉容器：常显 1px 轮廓；默认透明底，不加玻璃光晕与外投影。
+   轮廓取次级文本 Token 的混合值，深浅主题与柔光玻璃下都能看到边界。 */
+.cap-app-avatar.is-add {
+  border: 1px solid color-mix(in srgb, var(--cap-text-2) 30%, transparent);
+  color: var(--accent);
+  background: transparent;
+  box-shadow: none;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.cap-app-name {
+  width: 100%;
+  max-width: 100%;
+  /* 最多两行：固定两行高度保证同一行卡片对齐；超长仍可悬停看 data-tip 全名。 */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  height: 2.4em;
+  font-size: var(--font-size-10-5);
+  line-height: 1.2;
+  text-align: center;
+  overflow: hidden;
+  white-space: normal;
+  word-break: break-word;
+  /* 运行中磁贴悬停时名称淡出、动作工具条淡入（交叉淡变，不改布局） */
+  transition: opacity 0.12s ease;
+}
+
+/* 网址 / 文件夹：横向排列的胶囊 */
+.cap-recent {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1-5);
+  margin-top: var(--space-2-5);
+  overflow: visible;
+}
+.cap-recent-title {
+  flex: 0 0 auto;
+  font-size: var(--font-size-micro);
+  font-weight: 650;
+  color: var(--cap-text-2);
+}
+/* 网址/文件夹与主列表共用同一个滚动容器：允许换行完整展示，
+   不横向截断、不把长网址撑破面板宽度。 */
+.cap-recent-list { flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; overflow: visible; }
+.cap-recent-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  height: 26px;
+  padding: 0 var(--space-2-5) 0 var(--space-1-5);
+  border: 0;
+  --cap-card-radius: var(--radius-pill);
+  color: var(--cap-text-1);
+  font-size: var(--font-size-10-5);
+  cursor: pointer;
+}
+.cap-recent-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 条目图标统一走 `AppIcon`（与应用磁贴同一实现）：这里只约束尺寸与对齐。 */
+.cap-recent-chip .app-icon { flex: 0 0 auto; }
+
+/* 网址 / 目录 / 文件分区（2026-12-15 精修）：上方发丝线与「运行中」分开，
+   标题带类型图标与计数，条目走两列等宽网格；图标是语义图形（Globe / Folder /
+   FileText）配稳定色相浅底，不再用首字母圆点，也不随名称长短错位。 */
+.cap-aux {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin-top: var(--space-3);
+  padding-top: var(--space-2-5);
+  box-shadow: inset 0 1px 0 var(--cap-hairline);
+}
+.cap-aux-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--cap-text-2);
+}
+.cap-aux-head-icon { flex: 0 0 auto; color: var(--cap-text-3); }
+.cap-aux-title {
+  font-size: var(--cap-font-group-title);
+  font-weight: var(--font-weight-group-title);
+  line-height: var(--line-height-group-title);
+  color: var(--cap-text-1);
+}
+.cap-aux-count {
+  margin-left: auto;
+  font-size: var(--cap-font-num);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--cap-text-3);
+}
+/* 网址分区子分组（与完整应用中心「网址」页同一份 browser_groups）：位于「网址」
+   类型标题之下，只做识别——语义色图标 + 分区名 + 计数；不套卡片（卡面留给网址
+   条目，禁止卡里再套同色卡面）。空分区在胶囊里不占位，由组件过滤。 */
+.cap-aux-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+.cap-aux-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+.cap-aux-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  width: 100%;
+  padding: 1px 2px 1px 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--cap-text-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cap-aux-group-head:hover,
+.cap-aux-group-head:hover .cap-aux-group-name { color: var(--accent); }
+.cap-aux-group-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-aux-group-chevron {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  margin-left: -2px;
+  color: var(--cap-text-3);
+}
+/* 网址区头的分区管理入口：与计数并排的极小幽灵图标按钮（不抢「+」添加应用） */
+.cap-aux-manage {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--cap-text-3);
+  cursor: pointer;
+}
+.cap-aux-manage:hover { background: var(--cap-iconbtn-face-hover); color: var(--cap-text-1); }
+.cap-aux-manage:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-aux-group-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-xs);
+  color: var(--icon-violet);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.cap-aux-group-icon.is-neutral { color: var(--icon-violet); }
+.cap-aux-group-icon.is-accent { color: var(--accent); }
+.cap-aux-group-icon.is-green { color: var(--color-success); }
+.cap-aux-group-icon.is-amber { color: var(--color-warning); }
+.cap-aux-group-icon.is-red { color: var(--color-error); }
+.cap-aux-group-icon.is-blue { color: var(--color-info); }
+.cap-aux-group-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--cap-font-group-title);
+  font-weight: var(--font-weight-group-title);
+  line-height: var(--line-height-group-title);
+  color: var(--cap-text-1);
+}
+.cap-aux-group-count {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: var(--cap-font-num);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--cap-text-3);
+}
+/* 网址分区管理视图（面板内联二级页，不开弹窗）：新建行 + 分区行 + 行内编辑器。
+   行用 .cap-card 的卡面层级（--cap-card-radius 调成控件圆角），编辑区不另铺底色。 */
+.cap-app-groups { gap: var(--space-2); }
+.cap-gm-create { display: flex; align-items: center; gap: var(--space-1-5); min-width: 0; }
+.cap-gm-create .cap-gm-field,
+.cap-gm-editor .cap-gm-field { flex: 1 1 auto; width: auto; min-width: 0; }
+.cap-gm-create-btn { flex: 0 0 auto; }
+.cap-gm-list { display: flex; flex-direction: column; gap: var(--space-1-5); min-width: 0; }
+.cap-gm-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  padding: 5px var(--space-1-5);
+  --cap-card-radius: var(--cap-radius-control);
+}
+.cap-gm-row.is-editing {
+  flex-direction: column;
+  align-items: stretch;
+  padding: var(--space-2);
+}
+.cap-gm-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--cap-font-meta);
+  font-weight: 600;
+  color: var(--cap-text-1);
+}
+.cap-gm-count {
+  flex: 0 0 auto;
+  font-size: var(--cap-font-num);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--cap-text-3);
+}
+.cap-gm-actions { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 2px; }
+.cap-gm-act {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--cap-text-3);
+  cursor: pointer;
+}
+.cap-gm-act:hover:not(:disabled) { background: var(--cap-iconbtn-face-hover); color: var(--cap-text-1); }
+.cap-gm-act-danger:hover:not(:disabled) { color: var(--color-error); }
+.cap-gm-act:disabled { opacity: 0.35; cursor: default; }
+.cap-gm-act:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-gm-editor { display: flex; flex-direction: column; gap: var(--space-1-5); min-width: 0; }
+.cap-gm-color-row,
+.cap-gm-icon-grid { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.cap-gm-color {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.cap-gm-color.is-active { border-color: var(--accent); }
+.cap-gm-color:focus-visible,
+.cap-gm-icon-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-gm-color-dot { width: 12px; height: 12px; border-radius: 50%; }
+.cap-gm-color-dot.is-neutral { background: var(--text-secondary); }
+.cap-gm-color-dot.is-accent { background: var(--accent); }
+.cap-gm-color-dot.is-green { background: var(--color-success); }
+.cap-gm-color-dot.is-amber { background: var(--color-warning); }
+.cap-gm-color-dot.is-red { background: var(--color-error); }
+.cap-gm-color-dot.is-blue { background: var(--color-info); }
+.cap-gm-icon-choice {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--cap-text-2);
+  cursor: pointer;
+}
+.cap-gm-icon-choice:hover { background: var(--cap-iconbtn-face-hover); }
+.cap-gm-icon-choice.is-active {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 46%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.cap-gm-editor-actions { display: flex; justify-content: flex-end; gap: var(--space-1-5); }
+.cap-gm-error { margin: 0; font-size: var(--cap-font-meta); color: var(--color-error); }
+.cap-gm-empty {
+  margin: 0;
+  padding: var(--space-3) var(--space-2);
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+  text-align: center;
+}
+.cap-gm-empty-title { margin: 0 0 var(--space-1); color: var(--cap-text-2); font-weight: 600; }
+.cap-gm-empty-hint { margin: 0; line-height: 1.45; }
+}

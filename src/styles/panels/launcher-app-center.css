@@ -1,0 +1,367 @@
+/*! 来源：src/styles.css 原 L5049–5413（panels/launcher-app-center，按功能域拆分） */
+@layer base {
+/* 工作区启动器 */
+.workspace-modal .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.workspace-hint {
+  font-size: var(--font-size-11-5);
+  color: var(--text-secondary);
+}
+
+.workspace-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.workspace-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 5px var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-caption);
+}
+
+.workspace-item.st-done {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--status-success) 6%, transparent);
+}
+
+.workspace-item.st-running {
+  border-color: var(--status-running);
+}
+
+.workspace-item-icon {
+  display: inline-flex;
+  color: var(--text-tertiary);
+}
+
+.workspace-item.st-done .workspace-item-icon {
+  color: var(--status-success);
+}
+
+.workspace-item-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-item-state {
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-item-state.bad {
+  color: var(--status-error);
+}
+
+.workspace-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-caption);
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-control);
+}
+
+.workspace-summary.tone-ok {
+  color: var(--status-success);
+  background: color-mix(in srgb, var(--status-success) 8%, transparent);
+}
+
+.workspace-summary.tone-warn {
+  color: var(--status-waiting);
+  background: color-mix(in srgb, var(--status-waiting) 8%, transparent);
+}
+
+.workspace-summary.tone-bad {
+  color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 8%, transparent);
+}
+
+/* 应用中心（完整模式左侧「应用」，v0.10）：普通应用网格 + 网址/文件夹分区 */
+.apps-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  /* 网格按应用页实际内容宽度响应式，而不是整窗宽度 */
+  container-type: inline-size;
+}
+
+/* 搜索优先吃掉剩余空间；窄到放不下时搜索与刷新作为一组整体换行 */
+
+/* 容器结构、清空按钮占位与焦点边界统一由 SearchField / .search-box 负责。 */
+
+/* 内容宽度分档（按实测：320 视口 → 面板内容宽约 258px；400 视口 → 约 318px）：
+   卡片最小可读宽 116px，双列最低 2×116 + 6 间距 = 238px，因此最窄可用宽度也是双列；
+   三列最低 3×116 + 2×6 = 360px；≥560 起按宽度自动增列，不无限拉宽卡片。 */
+.apps-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1-5);
+  align-content: start;
+}
+
+@container (min-width: 238px) {
+  .apps-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 360px) {
+  .apps-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 560px) {
+  .apps-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+}
+
+/* 单行卡片：图标 + 名称/状态 + 收藏/更多。整卡 hover（不再只高亮上半部分），
+   圆角沿用设计系统 Token（`--radius-lg` 在本项目从未定义，旧值实际不生效）。 */
+.apps-tile {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+  min-height: 52px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.apps-tile:hover,
+.apps-tile.is-menu-open {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-raised);
+}
+
+.apps-tile-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-1-5) 2px var(--space-1-5) var(--space-2);
+  border: none;
+  border-radius: var(--radius-card) 0 0 var(--radius-card);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--font-size-12-5);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 按下反馈整卡着色：主按钮按住时收藏/更多/删除入口所在区域同样覆盖，
+   不再出现只盖主区、右侧留白的半矩形高亮。:has 限定为启动主区的按压，
+   点收藏/更多/删除不触发整卡着色（各按钮有自己的瞬时反馈）。 */
+.apps-tile:has(.apps-tile-main:active:not(:disabled)) {
+  background: var(--accent-soft);
+}
+
+.apps-tile-main:disabled {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.apps-tile-actions {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: 0;
+  padding: 0 var(--space-1) 0 0;
+}
+
+/* 卡片内按钮保持 24px 视觉尺寸，双列窄卡也不会把名称挤走 */
+.apps-tile-actions .icon-btn {
+  width: 24px;
+  height: 24px;
+}
+
+/* 应用卡片删除入口：不占布局宽度——绝对定位在卡片右上角，
+   因此名称截断点与没有删除按钮时一致，删除按钮出现前后卡片尺寸不变。
+   热区只有按钮自身（22×22），不覆盖启动主区；卡片悬停或键盘聚焦时淡入。 */
+.apps-tile > .apps-tile-del {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: var(--z-content);
+  width: 22px;
+  height: 22px;
+  color: var(--text-secondary);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+/* 网址/文件夹行空间充裕，删除入口仍排在收藏/更多之后参与布局，位置不变。 */
+.apps-extra-row > .apps-tile-del {
+  width: 22px;
+  height: 22px;
+  color: var(--text-secondary);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+.apps-tile:hover > .apps-tile-del,
+.apps-tile:focus-within > .apps-tile-del,
+.apps-extra-row:hover > .apps-tile-del,
+.apps-extra-row:focus-within > .apps-tile-del,
+.apps-tile-del:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.apps-tile > .apps-tile-del:hover,
+.apps-extra-row > .apps-tile-del:hover {
+  color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+}
+.apps-tile-del:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* 触屏没有 hover：删除入口常显。 */
+@media (hover: none) {
+  .apps-tile > .apps-tile-del,
+  .apps-extra-row > .apps-tile-del {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.apps-tile-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-5);
+  color: #fff;
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.apps-tile-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.apps-tile-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apps-tile-state {
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  /* 窄卡下状态文字也必须单行省略，不能把 52px 卡片撑高 */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apps-tile-state.is-ok {
+  color: var(--status-success);
+}
+
+.apps-tile-state.is-idle {
+  color: var(--status-waiting);
+}
+
+.apps-tile-state.is-bad {
+  color: var(--status-error);
+}
+
+.apps-extras {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin-top: var(--space-1);
+}
+
+.apps-section-title {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.apps-extra-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.apps-extra-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  border-bottom: 1px dashed var(--border-subtle);
+}
+
+.apps-extra-row:last-child {
+  border-bottom: none;
+}
+
+.apps-extra-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-1-5) var(--space-2);
+  border: none;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--font-size-caption);
+  text-align: left;
+  cursor: pointer;
+}
+
+.apps-extra-main:hover {
+  background: var(--surface-hover);
+}
+
+.apps-extra-main:disabled {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.apps-extra-icon {
+  display: inline-flex;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.apps-extra-type {
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+}

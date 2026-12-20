@@ -1,0 +1,262 @@
+/*! 来源：src/styles.css 原 L16465–16726（pages/roadmap，按功能域拆分） */
+/* ═══ 规划中（FeatureRoadmapPanel，v0.7）═══
+   统一功能规划目录的展示层：只使用语义 Token，不做硬编码颜色；
+   就地展开详情（无弹层），不新增常驻动画。 */
+
+.roadmap-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-height: 100%;
+}
+
+.roadmap-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.roadmap-head h3 {
+  margin: 0;
+  font-size: var(--font-size-card-title);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.roadmap-head-desc {
+  margin: 0;
+  font-size: var(--font-size-11-5);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.roadmap-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  margin-top: 2px;
+}
+
+.roadmap-sum {
+  font-size: var(--font-size-micro);
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.roadmap-sum.muted {
+  color: var(--text-tertiary);
+  border-style: dashed;
+}
+
+/* 状态点色只用于徽标文字，不用大面积底色，深浅主题下都可读 */
+.roadmap-sum.s-implemented { color: var(--status-success); }
+.roadmap-sum.s-partial { color: var(--status-waiting); }
+.roadmap-sum.s-planned { color: var(--text-secondary); }
+.roadmap-sum.s-blocked { color: var(--status-disconnected); }
+
+.roadmap-search {
+  flex: 0 1 200px;
+  min-width: 140px;
+}
+
+.roadmap-filter-hint {
+  margin: 0;
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+}
+
+.roadmap-empty {
+  padding: var(--space-7) var(--space-3);
+  text-align: center;
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.roadmap-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.roadmap-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.roadmap-section-head h4 {
+  margin: 0;
+  font-size: var(--font-size-12-5);
+  font-weight: 650;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.roadmap-section-desc {
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roadmap-section-count {
+  margin-left: auto;
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.roadmap-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* 卡面/圆角/阴影/内边距由统一壳 .task-card 下发，这里只保留展开裁剪。 */
+.roadmap-card {
+  overflow: hidden;
+}
+
+.roadmap-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+.roadmap-card-head:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.roadmap-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.roadmap-card-title {
+  font-size: var(--font-size-12-5);
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roadmap-card-desc {
+  font-size: var(--font-size-11-5);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.roadmap-chevron {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  transition: transform 140ms ease;
+}
+
+.roadmap-chevron.open {
+  transform: rotate(180deg);
+}
+
+.roadmap-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  margin: var(--space-2) 0 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.roadmap-cta {
+  margin: 0;
+  font-size: var(--font-size-11-5);
+  font-weight: 600;
+}
+
+.roadmap-cta.c-implemented { color: var(--status-success); }
+.roadmap-cta.c-partial { color: var(--status-waiting); }
+.roadmap-cta.c-planned { color: var(--text-secondary); }
+.roadmap-cta.c-blocked { color: var(--status-disconnected); }
+
+.roadmap-detail-text {
+  margin: 0;
+  font-size: var(--font-size-11-5);
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.roadmap-field h4 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-10-5);
+  font-weight: 650;
+  color: var(--text-tertiary);
+  letter-spacing: 0.02em;
+}
+
+.roadmap-field ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.roadmap-field li {
+  position: relative;
+  padding-left: var(--space-3);
+  font-size: var(--font-size-11-5);
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.roadmap-field li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.62em;
+  width: 4px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--text-tertiary);
+}
+
+.roadmap-verify {
+  margin: 0;
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+}
+
+/* 窄窗：400px 下区块头允许换行，摘要行不撑破 */
+@media (max-width: 400px) {
+  .roadmap-section-head {
+    flex-wrap: wrap;
+  }
+  .roadmap-section-desc {
+    white-space: normal;
+  }
+}

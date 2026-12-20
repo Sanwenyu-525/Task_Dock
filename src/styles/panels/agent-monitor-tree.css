@@ -1,0 +1,338 @@
+/*! 来源：src/styles.css 原 L2244–2579（panels/agent-monitor-tree，按功能域拆分） */
+@layer base {
+/* 首次扫描失败 / 重扫失败：准确原因 + 重试入口，不伪装成「未发现 Agent」 */
+.agents-scan-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5) var(--space-2);
+  max-width: none;
+  color: var(--status-error);
+}
+
+.agents-scan-error > .btn {
+  flex-shrink: 0;
+}
+
+.agents-scan-progress {
+  max-width: none;
+  color: var(--text-secondary);
+}
+
+.bridge-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.bridge-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.custom-source-note {
+  margin-top: var(--space-2);
+}
+
+.bridge-note {
+  margin-top: var(--space-2);
+}
+
+.endpoint-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-micro);
+}
+
+.endpoint-info > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.endpoint-label {
+  min-width: 64px;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+  flex-shrink: 0;
+}
+
+.token-code {
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.endpoint-hint {
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  line-height: 1.5;
+  display: flex;
+  gap: 5px;
+  align-items: flex-start;
+}
+
+/* 监控树 */
+.monitor-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  width: 100%;
+  padding: var(--space-1) var(--space-1-5);
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-caption);
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+}
+
+.tree-row:hover {
+  background: var(--surface-hover);
+}
+
+.tree-agent-row strong {
+  font-size: var(--font-size-12-5);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-agent.attention-waiting .tree-agent-row,
+.tree-agent.attention-failed .tree-agent-row {
+  background: color-mix(in srgb, var(--status-waiting) 6%, transparent);
+}
+
+.tree-agent.attention-failed .tree-agent-row {
+  background: color-mix(in srgb, var(--status-error) 6%, transparent);
+}
+
+.tree-inst-key {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unassigned-head {
+  cursor: default;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+}
+
+.unassigned-head:hover {
+  background: transparent;
+}
+
+.tree-meta {
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+  margin-left: auto;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tree-title {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.session-state {
+  font-size: var(--font-size-10-5);
+  border-radius: var(--radius-4);
+  padding: 1px 5px;
+  background: color-mix(in srgb, var(--text-tertiary) 12%, transparent);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.session-state.state-waiting {
+  background: color-mix(in srgb, var(--status-waiting) 16%, transparent);
+  color: var(--status-waiting);
+  font-weight: 600;
+}
+
+.session-state.state-failed {
+  background: color-mix(in srgb, var(--status-error) 16%, transparent);
+  color: var(--status-error);
+  font-weight: 600;
+}
+
+.session-state.state-running {
+  background: color-mix(in srgb, var(--status-running) 14%, transparent);
+  color: var(--status-running);
+}
+
+.session-state.state-disconnected {
+  background: color-mix(in srgb, var(--text-tertiary) 14%, transparent);
+}
+
+.tree-children {
+  margin-left: var(--space-3-5);
+  border-left: 1px solid var(--border-subtle);
+  padding-left: var(--space-1-5);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* 历史分区/历史轮次折叠行：与普通树行同高，但文案弱化，数量保持可读。 */
+.tree-history-toggle {
+  color: var(--text-secondary);
+  justify-content: flex-start;
+}
+.tree-history-toggle .tree-meta {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.tree-history-toggle--runs {
+  padding: 3px var(--space-1-5);
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+.tree-history-more {
+  align-self: flex-start;
+  margin: 2px 0 2px 18px;
+}
+.tree-session.is-search-hit > .tree-row {
+  background: var(--accent-soft);
+}
+/* 已配置但尚未收到真实事件时的阻塞提示（例如 Trae 需手动开启全局 Hooks）：
+   默认行下方常显，避免用户以为写入配置后就会自动上报。 */
+.agent-health-hint {
+  margin: 0 0 2px 22px;
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+}
+
+.tree-session.attention-waiting > .tree-row,
+.tree-session.attention-failed > .tree-row {
+  background: color-mix(in srgb, var(--status-waiting) 6%, transparent);
+}
+
+.tree-session.attention-failed > .tree-row {
+  background: color-mix(in srgb, var(--status-error) 6%, transparent);
+}
+
+/* 卡面/圆角/阴影/内边距由统一壳 .task-card 下发；轮次状态只由状态点与文案表达。 */
+.run-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.run-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.run-title {
+  font-size: var(--font-size-12-5);
+  font-weight: 500;
+  display: flex;
+  gap: var(--space-1-5);
+  align-items: center;
+  min-width: 0;
+}
+
+.run-source {
+  font-size: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: var(--radius-4);
+  padding: 1px 5px;
+  flex-shrink: 0;
+}
+
+.run-meta {
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  margin-top: 2px;
+}
+
+.run-pending {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin-top: 5px;
+  font-size: var(--font-size-10);
+  color: var(--status-waiting);
+  flex-wrap: wrap;
+}
+
+/* 自定义来源 */
+.custom-source-form {
+  display: flex;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+}
+
+.custom-source-form .input {
+  flex: 1;
+  min-width: 120px;
+}
+
+.custom-source-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  margin-top: var(--space-1-5);
+}
+
+/* Mock */
+.mock-block {
+  border-style: dashed;
+}
+
+.mock-badge {
+  font-size: 9px;
+  background: color-mix(in srgb, var(--status-waiting) 18%, transparent);
+  color: var(--status-waiting);
+  border-radius: var(--radius-pill);
+  padding: 1px var(--space-2);
+  font-weight: 700;
+}
+
+.mock-row {
+  display: flex;
+  gap: var(--space-1-5);
+}
+
+.mock-row input {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-micro);
+}
+
+.mock-row select {
+  font-size: var(--font-size-micro);
+  max-width: 150px;
+}
+
+.mock-hint {
+  margin-top: 7px;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  line-height: 1.5;
+}
+}

@@ -1,0 +1,216 @@
+/*! 来源：src/styles.css 原 L3061–3274（panels/settings-mobile-transfer，按功能域拆分） */
+@layer base {
+/* 文件互传（v1）：方向、大小、状态与逐条操作。
+   文件名必须可截断，长中文名不能撑破设置面板。 */
+/* 工具栏：窄窗下按钮整组换行，标题保持单行，避免「文件互/传」断字。 */
+.mobile-file-toolbar {
+  flex-wrap: wrap;
+  row-gap: var(--space-1-5);
+}
+
+.mobile-file-toolbar > span:first-child {
+  white-space: nowrap;
+}
+
+.mobile-file-toolbar .btn-row {
+  margin-left: auto;
+}
+
+.mobile-file-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 2px 0 var(--space-2);
+}
+
+.mobile-file-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+/* 分组头与设置页其它「标题 + 细线」节奏一致：方向、条数、剩余横线。 */
+.mobile-file-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: 0 2px;
+}
+
+.mobile-file-group-title {
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  color: var(--text-secondary);
+}
+
+.mobile-file-group-count {
+  font-size: var(--font-size-10);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+.mobile-file-group-rule {
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.mobile-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.mobile-file-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: var(--space-2) 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control, 9px);
+  background: var(--inset-face);
+}
+
+.mobile-file-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-7);
+  flex: 0 0 auto;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.mobile-file-icon.is-to-desktop {
+  color: var(--status-success);
+  background: color-mix(in srgb, var(--status-success) 13%, transparent);
+}
+
+.mobile-file-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mobile-file-name {
+  font-size: var(--font-size-caption);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-file-meta {
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 状态胶囊：ready 中性（默认态不需要吸引注意），pending 琥珀，failed 红。 */
+.mobile-file-status {
+  flex: 0 0 auto;
+  padding: 1px var(--space-1-5);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-10-5);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--c-ink) 6%, transparent);
+}
+
+.mobile-file-status.is-pending {
+  color: var(--status-waiting);
+  background: color-mix(in srgb, var(--status-waiting) 12%, transparent);
+}
+
+.mobile-file-status.is-failed {
+  color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 10%, transparent);
+}
+
+.mobile-file-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.mobile-file-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 2px 0 var(--space-2);
+  padding: var(--space-2-5);
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-control, 9px);
+  background: var(--inset-face);
+}
+
+.mobile-file-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-7);
+  flex: 0 0 auto;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.mobile-file-empty-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mobile-file-empty-title {
+  font-size: var(--font-size-caption);
+  color: var(--text-primary);
+}
+
+.mobile-file-empty-hint {
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+/* 320/400 窄窗：ready 是默认态，隐藏中性状态胶囊，把宽度让给文件名与时间；
+   间距同步收紧，避免一行里同时挤下胶囊和两个图标按钮。 */
+@media (max-width: 360px) {
+  .mobile-file-item {
+    gap: 7px;
+    padding: var(--space-2);
+  }
+
+  .mobile-file-status.is-ready {
+    display: none;
+  }
+}
+
+.mobile-sync-pair {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+
+.mobile-sync-starting {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+}

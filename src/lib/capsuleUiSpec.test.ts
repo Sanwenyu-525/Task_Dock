@@ -9,7 +9,7 @@
 //! 轨道的视觉都在这一处；工作台页面样式不在此列，不误伤）。
 
 import { describe, expect, it } from "vitest";
-import appCss from "../styles.css?raw";
+import { appStylesCss as appCss } from "../test/stylesCssSource";
 
 const stripComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
 

@@ -1,0 +1,71 @@
+/*! 来源：src/styles.css 原 L4268–4336（panels/hints-scroll-responsive，按功能域拆分） */
+@layer base {
+/* ══ 通用提示 ═════════════════════════════════════════════════ */
+/* 单行提示的样式已并入「空状态」段的 `.empty-hint`（同一类名只有一份定义），
+   这里不再重复声明。 */
+
+/* ══ 滚动条 ═══════════════════════════════════════════════════ */
+
+::-webkit-scrollbar {
+  width: 5px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ══ 响应式 ═══════════════════════════════════════════════════ */
+
+/* 窄窗口（极简 240-320px）：单列卡片、压缩间距 */
+@media (max-width: 360px) {
+  .agent-summary {
+    gap: 5px;
+  }
+
+  .summary-card .summary-value {
+    font-size: var(--font-size-card-title);
+  }
+
+  .tasks-overview {
+    gap: 5px;
+  }
+
+  .overview-card .overview-value {
+    font-size: var(--font-size-section-title);
+  }
+
+  .tab {
+    padding: var(--space-1-5) var(--space-2);
+    font-size: var(--font-size-11-5);
+  }
+
+  .titlebar {
+    gap: 5px;
+    padding: var(--space-1-5) var(--space-2);
+  }
+
+  .titlebar-title {
+    display: none;
+  }
+
+  .filter-bar .seg-btn {
+    padding: 3px 7px;
+  }
+
+  .tree-title {
+    max-width: 72px;
+  }
+}
+
+/* 极窄（贴边隐藏恢复过程） */
+@media (max-width: 280px) {
+  .minimal-agent {
+    max-width: 40%;
+  }
+}
+}

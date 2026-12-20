@@ -1,0 +1,336 @@
+/*! 来源：src/styles.css 原 L17347–17682（pages/planning-workspace-overview，按功能域拆分） */
+/* ═══ 规划中心四视图（PlanningWorkspace，v0.7）═══
+   归属：规划中心。新增类名统一加 planning- 前缀，只做增量追加，
+   不覆盖既有规划中心/路线图/收集箱规则。布局使用容器查询
+   （.planning-workspace 为容器）：默认按 320/400 窄窗单列，宽容器才分栏、
+   多列看板与水平时间轴。全部颜色来自语义 Token，深浅主题/两套预设自动适配。 */
+
+.planning-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-width: 0;
+  container-type: inline-size;
+  container-name: planning;
+}
+
+.planning-view-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.planning-view-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.planning-view-tab {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 5px;
+  padding: var(--space-1) 9px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-size-11-5);
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.planning-view-project {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  flex: 0 1 220px;
+}
+
+.planning-view-project-label {
+  flex-shrink: 0;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+
+/* 项目总览：默认窄窗单列，宽容器左右分栏 */
+.planning-overview-page {
+  gap: var(--space-2-5);
+}
+
+.planning-overview-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.planning-project-list {
+  display: none;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--card-face);
+  box-shadow: var(--card-shadow);
+}
+
+
+.planning-project-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 2px var(--space-1) var(--space-1-5);
+  font-size: var(--font-size-micro);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.planning-project-list-count {
+  min-width: 18px;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: var(--font-size-10);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* 卡面/圆角/阴影/内边距与选中 ring 由 .task-card 统一提供。 */
+.planning-project-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.planning-project-item.is-archived {
+  opacity: 0.78;
+}
+
+.planning-project-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.planning-project-item-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-12-5);
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.planning-project-item-progress {
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.planning-project-state {
+  flex-shrink: 0;
+  font-style: normal;
+  color: var(--text-tertiary);
+}
+
+
+
+
+
+
+
+
+.planning-project-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.planning-overview-toolbar {
+  margin: 0;
+}
+
+.planning-project-hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-3) var(--space-3-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--accent) 13%, transparent) 0%,
+      transparent 55%
+    ),
+    var(--card-face);
+  box-shadow: var(--card-shadow);
+}
+
+.planning-project-hero-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.planning-project-hero-title h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.35;
+  font-weight: 680;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.planning-project-desc {
+  margin: 0;
+  font-size: var(--font-size-11-5);
+  line-height: 1.55;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.planning-project-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+
+
+
+
+
+
+
+
+
+.planning-overall {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 11px 13px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--card-face);
+  box-shadow: var(--card-shadow);
+}
+
+.planning-overall-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.planning-overall-head strong {
+  font-size: var(--font-size-section-title);
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.planning-overall-empty {
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+}
+
+.planning-section-empty {
+  margin: 0;
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+.planning-meter {
+  width: 100%;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-base);
+  overflow: hidden;
+}
+
+.planning-meter.is-large {
+  height: 9px;
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.planning-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent-gradient);
+  transition: width 200ms ease;
+}
+
+.planning-recent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 11px 13px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--card-face);
+  box-shadow: var(--card-shadow);
+}
+
+.planning-recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.planning-recent-head h4 {
+  margin: 0;
+  font-size: var(--font-size-11-5);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.planning-recent-list {
+  max-height: 260px;
+}
+
+.planning-recent-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}

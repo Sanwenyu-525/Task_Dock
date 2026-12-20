@@ -9,7 +9,7 @@
 
 import { describe, expect, it } from "vitest";
 import tokensCss from "./styles-tokens.css?raw";
-import appCss from "./styles.css?raw";
+import { appStylesCss as appCss } from "./test/stylesCssSource";
 import componentsCss from "./styles-components.css?raw";
 import projectPanelCss from "./workbench/ProjectWorkspacePanel.css?raw";
 import workbenchCss from "./workbench/workbench.css?raw";

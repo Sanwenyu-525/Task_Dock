@@ -1,0 +1,438 @@
+/*! 来源：src/styles.css 原 L13569–14004（capsule/capsule-app-grid，按功能域拆分） */
+@layer base {
+/* ── 应用面板 ────────────────────────────────────────────── */
+.cap-search { margin-bottom: var(--space-2); }
+/* 胶囊内删除确认条：窗口被 Win32 区域裁成 340×440，浮层对话框会越界被裁，
+   这里用面板内确认条承载同一套「确认后调用 nav_delete_target」流程。 */
+.cap-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  padding: 9px var(--space-2-5);
+  --cap-card-radius: var(--radius-lg);
+}
+.cap-confirm-text {
+  margin: 0;
+  font-size: var(--font-size-micro);
+  line-height: 1.4;
+  color: var(--cap-text-1);
+}
+.cap-confirm-text span {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--font-size-10-5);
+  color: var(--cap-text-3);
+}
+.cap-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+}
+.cap-confirm-danger { color: var(--status-error); }
+.cap-confirm-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+}
+.cap-app-grid {
+  /* 网格项统一外层高度：普通应用与「添加」入口共用同一行高，
+     不随应用数量、名称行数或当前行高变化。 */
+  --cap-app-cell-h: 78px;
+  display: grid;
+  /* minmax(0,1fr)：1fr 的最小值是 min-content，长应用名会把整列顶宽，
+     四个格子随即互相挤压并溢出面板（浏览器走查里表现为标签串到隔壁格）。 */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: var(--cap-app-cell-h);
+  gap: var(--space-1-5);
+  padding: 1px 1px 2px;
+}
+/* ── 应用网格按面板宽度收敛列数（2026-11-07，2026-11-09 随宽度拖拽扩展）
+   列数由**面板自身宽度**决定，不按屏幕宽度推断：面板是容器查询的参照，
+   宽度不受列表滚动条（4px）影响，因此列数不会因为内容变多、滚动条出现
+   而在列数之间抖动。容器查询的长度取面板**内容盒**宽度 = 面板宽 - 28
+   （面板左右内边距 14+14）。
+   2026-11-09 起面板宽度可在 280–480 拖拽（默认 340），原生窗口按最大容器
+   544×536 预留，因此不再有「404 窗口触发窄窗兜底 → 实际 336」的口径：
+   默认面板就是 340（内容盒 312 → 4 列 × 72px）。
+   契约（网格内容宽 = 面板内容盒 - 6 = 面板宽 - 34，每列 ≥ 71px）：
+   - 面板 ≥ 420（内容盒 ≥ 392）：5 列（≥ 74px/列），宽度上限 480 时 85.6px/列；
+   - 面板 336..419（内容盒 308..391）：4 列（≥ 71px/列）；
+   - 面板 262..335：3 列（≥ 72px/列）；
+   - 面板 184..261：2 列；
+   - 面板 < 184：1 列（整行一个磁贴），用于比设计尺寸更极端的窗口回退。
+   依据：34px 图标在 W 宽磁贴里距右边缘 (W-34)/2，要完整放下 18px 删除按钮
+   需要 W ≥ 70；5 列在内容盒 392 时每列 (392-24)/5 = 73.6px，扣除命中切分后
+   仍有 2.6px 余量。窄窗下缩小按钮或图标都会牺牲可用性（按钮热区有 18px
+   下限、图标不允许为避让而缩小），收列数才是不降低命中质量的做法。 */
+@container cap-panel (max-width: 307px) {
+  .cap-app-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container cap-panel (max-width: 233px) {
+  .cap-app-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container cap-panel (max-width: 155px) {
+  .cap-app-grid { grid-template-columns: minmax(0, 1fr); }
+}
+/* 宽面板：5 列（面板 ≥ 420，内容盒 ≥ 392）。放在窄档之后，宽度足够时覆盖
+   默认 4 列；再宽一档 6 列会压到 18px 删除热区，因此上限就是 5 列。 */
+@container cap-panel (min-width: 392px) {
+  .cap-app-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+/* 每个应用是「启动按钮 + 并列删除按钮」的格子容器；
+   删除按钮绝对定位，不参与图标/名称布局，也不改变格子尺寸。 */
+.cap-app-slot {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+/* 手动排序：拖拽中的格子降透明度，落点用 2px 强调竖线标出前后位置。
+   标记不占布局（绝对定位伪元素），不引入额外占位格。 */
+.cap-app-slot.is-dragging { opacity: 0.55; }
+.cap-app-add.is-dragging { opacity: 0.55; }
+/* HTML5 拖拽不经过 Win32 模态移动循环，WebView 能控制系统光标：
+   可排序项 grab，拖动中 grabbing；删除按钮保持 pointer，不参与排序。 */
+.cap-app-slot.is-dragging .cap-app,
+.cap-app-add.is-dragging {
+  cursor: grabbing;
+}
+.cap-app-slot.is-drop-before::before,
+.cap-app-slot.is-drop-after::after,
+.cap-app-add.is-drop-before::before,
+.cap-app-add.is-drop-after::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  z-index: 3;
+  pointer-events: none;
+}
+.cap-app-slot.is-drop-before::before,
+.cap-app-add.is-drop-before::before { left: -3px; }
+.cap-app-slot.is-drop-after::after,
+.cap-app-add.is-drop-after::after { right: -3px; }
+.cap-app {
+  display: flex;
+  flex-direction: column;
+  /* 图标 + 名称在格内水平居中（2026-11-09 曾改左对齐，真机观感不佳后回退）。 */
+  align-items: center;
+  /* 图标 + 名称作为一个整体在整格（= hover 背景范围）内垂直居中：
+     名称固定占两行高度保证同一行图标顶部对齐，组内间距因此始终为 4px。
+     居中只改内容位置，不改磁贴尺寸、行列间距与 hover 覆盖范围。 */
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  height: var(--cap-app-cell-h);
+  gap: var(--space-1);
+  padding: 5px 3px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  /* 视觉减负：默认不铺卡片底、不投外阴影，让真实图标与名称自己形成层级。 */
+  background: transparent;
+  /* 1px 描边用 inset 阴影表达：不参与盒模型计算，hover 不会改变格子尺寸，
+     网格也不会因为新增 border 而抖动。 */
+  box-shadow: inset 0 0 0 1px transparent;
+  color: var(--cap-text-2);
+  /* 网格排序项可拖：grab 提示可拖动，拖动中由 is-dragging 切 grabbing。 */
+  cursor: grab;
+  transition: background-color 0.14s ease, box-shadow 0.14s ease;
+}
+/* 悬停反馈（轻量半透明底 + 1px 内描边，参考 Win11 开始菜单的手感，
+   不复用其配色）：不放大图标、不加外阴影、不改格子尺寸与行列间距。
+   作用在 slot 上而不是按钮本身：右上角删除按钮是并列兄弟，悬停它时
+   父级磁贴同样高亮，不会出现「删除按钮亮了、格子没亮」。 */
+.cap-app-slot:hover .cap-app,
+.cap-app-add:hover {
+  background: color-mix(in srgb, var(--cap-text-1) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cap-text-1) 12%, transparent);
+}
+/* 按下比悬停略强，图标仍留在原位（不改 padding / transform / 尺寸）。 */
+.cap-app:active:not(:disabled) {
+  background: color-mix(in srgb, var(--cap-text-1) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cap-text-1) 18%, transparent);
+}
+/* 拖动中的源项只保留降透明度与 grabbing 光标，不再叠 hover 底色：
+   避免 Hover / Dragging / Active 三层视觉同时出现。 */
+.cap-app-slot.is-dragging .cap-app,
+.cap-app-slot.is-dragging .cap-app:hover,
+.cap-app-add.is-dragging,
+.cap-app-add.is-dragging:hover {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px transparent;
+}
+.cap-app-icon {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--cap-radius-control);
+  /* 图标容器不做 hover/active 底色，也不留 background 过渡：
+     浅色 Logo 在临时灰底上会重新丢失对比度，且 hover 会出现多余色块。 */
+  background: transparent;
+}
+/* 启动中：只在 36px 图标片内叠一枚轻量 spinner，不改变格子尺寸/位置，
+   也不把整卡换成一个只有文字的状态条。图标仍保留在底层，便于确认点的是哪个应用。 */
+.cap-app-spinner {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  padding: 7px;
+  box-sizing: content-box;
+  border-radius: var(--cap-radius-control);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--cap-panel-base) 82%, transparent);
+}
+/* --focus-ring 在本主题里是图层组合（不能作 box-shadow 颜色），
+   统一改用实色 outline，保证格子有清晰的键盘焦点。 */
+.cap-app:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+/* 启动中的应用格子原地禁用，避免连续点击重复请求；完成后恢复。
+   禁用态不保留 hover 底色（否则仍像可点击），只在图标片内显示加载反馈。 */
+.cap-app:disabled,
+.cap-app-slot:hover .cap-app:disabled {
+  opacity: 0.68;
+  cursor: default;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px transparent;
+}
+/* 已加载的真实图标不再套彩色底；字母回退仍保留 AppIcon 的色相底，
+   不能被 `background: transparent` 一起吃掉。 */
+.cap-app .app-icon.is-loaded { background: transparent; box-shadow: none; }
+/* 右上角删除：默认隐藏，悬停/键盘聚焦时出现；18px 热区，图标 12px。
+   热区绝对定位在格子右上角，不与 36px 图标片和名称争布局。
+   2026-11-06 精修：原 22px 热区在 72px 磁贴里与居中图标（34px）的包围盒重叠 3px
+   （窄窗 65px 磁贴重叠 6.5px），实测 8% 的磁贴采样点会命中删除而不是启动。
+   收到 18px 后名义尺寸下与图标分离（留 1px），视觉上 X 与图标也拉开 4px；
+   删除仍需二次确认，不会误删。删除是列表管理动作，位置固定，不随运行态变化。 */
+.cap-app-del {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: var(--z-content);
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--cap-text-2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+.cap-app-slot:hover .cap-app-del,
+.cap-app-slot:focus-within .cap-app-del,
+.cap-app-del:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.cap-app-del:hover {
+  color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+}
+.cap-app-del:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.cap-app-del:disabled { opacity: 0.35; pointer-events: none; }
+/* 触屏没有 hover：删除入口常显，保证可发现、可操作。 */
+@media (hover: none) {
+  .cap-app-del { opacity: 1; pointer-events: auto; }
+}
+/* 一键收藏（2026-11-13）：与删除同一套角标语言，位于删除左侧（right:20px）。
+   已收藏常显（用户显式选择不能只靠悬停发现）；未收藏与删除一样悬停出现。
+   命名与 `.cap-app-fav`（图标左上角的收藏角标）区分：这是磁贴级操作按钮。 */
+.cap-app-fav-toggle {
+  position: absolute;
+  top: 0;
+  right: 20px;
+  z-index: var(--z-content);
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--cap-text-2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+.cap-app-slot:hover .cap-app-fav-toggle,
+.cap-app-slot:focus-within .cap-app-fav-toggle,
+.cap-app-fav-toggle:focus-visible,
+.cap-app-fav-toggle.is-on {
+  opacity: 1;
+  pointer-events: auto;
+}
+.cap-app-fav-toggle.is-on { color: var(--accent); }
+.cap-app-fav-toggle:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.cap-app-fav-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.cap-app-fav-toggle:disabled { opacity: 0.35; pointer-events: none; }
+@media (hover: none) {
+  .cap-app-fav-toggle { opacity: 1; pointer-events: auto; }
+}
+/* 运行中磁贴动作条：磁贴**名称区**的一条迷你工具条，悬停/键盘聚焦时与名称
+   交叉淡入（名称淡出、动作条淡入），不遮图标、不改格子尺寸。只放运行态动作
+   （关闭窗口 / 退出应用），删除固定在磁贴右上角；未运行磁贴不渲染本动作条。 */
+.cap-app-actions {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 3px;
+  z-index: var(--z-content);
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  background: var(--cap-panel-base);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cap-text-1) 10%, transparent);
+  opacity: 0;
+  transform: translateY(2px);
+  pointer-events: none;
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.cap-app-slot:hover .cap-app-actions,
+.cap-app-slot:focus-within .cap-app-actions {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+/* 名称让位：只有带动作条的（运行中）磁贴在悬停/聚焦时淡出名称 */
+.cap-app-slot.has-actions:hover .cap-app-name,
+.cap-app-slot.has-actions:focus-within .cap-app-name {
+  opacity: 0;
+}
+.cap-app-act {
+  /* 动作按钮自带一套轻量外观：工具条本身已是面板底色表面，按钮悬停只用
+     10% 文本色叠加，不再套 chip 的卡片渐变，避免「表面套表面」的双层观感。 */
+  flex: 1 1 24px;
+  display: grid;
+  place-items: center;
+  height: 20px;
+  min-width: 0;
+  max-width: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--cap-text-2);
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.cap-app-act:hover {
+  background: color-mix(in srgb, var(--cap-text-1) 10%, transparent);
+  color: var(--cap-text-1);
+}
+.cap-app-act:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.cap-app-act:disabled { opacity: 0.35; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .cap-app-actions,
+  .cap-app-name {
+    transition: none;
+  }
+}
+@media (hover: none) {
+  .cap-app-actions { opacity: 1; transform: none; pointer-events: auto; }
+  /* 触屏没有悬停：动作条常显，名称一并让位，避免与工具条叠字 */
+  .cap-app-slot.has-actions .cap-app-name { opacity: 0; }
+}
+/* 运行中状态点：36px 图标片右下角 9px 实心点，绝对定位不占布局、不改格子
+   尺寸。颜色用语义 Token（与完整面板徽标同源 success），分隔描边用面板底色，
+   深浅主题都由 Token 承担，不硬编码颜色。
+   语义 = 运行中（有窗口或仅有后台进程/托盘驻留），与「运行中」快捷区、
+   运行中置顶排序、完整面板徽标同一口径；不是「有窗口」专属标记。 */
+.cap-app-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--status-success);
+  box-shadow: 0 0 0 2px var(--cap-panel-base);
+}
+/* 收藏角标：与运行点同一套角标语言（绝对定位、不占布局、不改格子尺寸），
+   放在图标左上角，与右下角的运行状态点分开。语义色沿用完整面板的收藏星
+   （--accent），底色用面板底色做分隔环，深浅主题都不需要硬编码颜色。 */
+.cap-app-fav {
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 11px;
+  height: 11px;
+  padding: 1px;
+  border-radius: 50%;
+  color: var(--accent);
+  background: var(--cap-panel-base);
+  box-sizing: content-box;
+  pointer-events: none;
+}
+/* 运行中快捷区：chip 内主区（点击=聚焦）与动作按钮（关闭窗口/退出应用）并列。
+   容器沿用 cap-recent-chip 的胶囊外观；主区用透明按钮承载截断省略，动作按钮
+   20px 热区、语义 Token 配色，与磁贴删除入口同一套可见性纪律。 */
+/* 两列等宽网格：chip 宽度不随名称长短变化，多行上下对齐；奇数个时末格留空，
+   仍是整齐的两列节奏。列表覆写 flex 布局需双类名提高优先级。 */
+.cap-recent-list.cap-run-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+}
+.cap-run-chip { gap: 2px; padding-right: var(--space-1); }
+.cap-run-main {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.cap-run-main .cap-run-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-run-main:hover { color: var(--cap-text-1); }
+.cap-run-main:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; box-shadow: none; }
+.cap-chip-btn {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--cap-text-2);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.cap-chip-btn:hover { background: var(--cap-card-face-hover); color: var(--cap-text-1); }
+.cap-chip-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.cap-chip-btn:disabled { opacity: 0.4; pointer-events: none; }
+}

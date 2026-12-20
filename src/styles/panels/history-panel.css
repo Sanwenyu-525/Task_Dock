@@ -1,0 +1,147 @@
+/*! 来源：src/styles.css 原 L2580–2724（panels/history-panel，按功能域拆分） */
+@layer base {
+/* ══ 历史面板 ═════════════════════════════════════════════════ */
+
+.history-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 100%;
+}
+
+.history-unread-hint {
+  font-size: var(--font-size-10-5);
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.history-day {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* 日期分组：居中文字 + 两侧 1px 细线的分隔形态，所有分组共用。
+   细线与文字垂直居中对齐（align-items: center），两侧等长延展到容器边缘。
+   文字不带底色；吸顶时整条标题铺与窗口底色一致的不透明遮罩，
+   滚过标题行的卡片被完全盖住（见 .history-day-label-mask）。
+   top 取负值抵消 .tab-content 的 padding-top：top: 0 会把标题钉在
+   滚动区可视顶端下方 10px，滚上去的卡片从这条缝里露出来（同 .clip-detail-head）。 */
+.history-day-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  font-size: var(--font-size-10-5);
+  font-weight: 600;
+  /* 文字不再有局部底色，提高一档阶梯保证去掉底后仍是正文级对比 */
+  color: var(--text-secondary);
+  position: sticky;
+  top: -10px;
+  z-index: var(--z-sticky);
+  padding: var(--space-1) 0;
+  /* 细线所在的透明区不拦截指针：卡片滚到标签下方时仍可 hover / 点击，
+     避免吸顶遮挡把卡片的 hover/click 反馈挡掉。只有文字块可交互。 */
+  pointer-events: none;
+}
+
+/* 整条吸顶遮罩：从滚动容器顶端一直盖到标题行底部（含上方 10px 内边距），
+   滚过标题条的卡片内容不会透出来。
+   窗口底色是渐变 + 四角氛围光，平面色会在两端出色带/接缝，因此这里按同一组
+   语义 Token 在固定视口坐标重绘窗口底：
+   - --capsule-face 是不透明窗口底，兜住 frosted/clear 的半透明窗口色；
+   - --window-fill 复刻窗口渐变；
+   - ::before 复刻 --decor 氛围光，并按预设自身的 --decor-opacity 衰减。
+   取舍：原生材质（Mica / 桌面透出）无法用 CSS 复刻，遮罩以 --capsule-face
+   实色承接，因此 frosted/clear 下比周围少一点桌面色偏；dream-gradient 与
+   frosted 两套主预设的深浅主题均无色带。 */
+.history-day-label-mask {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--capsule-face);
+  background-image: var(--window-fill);
+  background-attachment: fixed;
+}
+
+.history-day-label-mask::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--decor);
+  background-attachment: fixed;
+  opacity: var(--decor-opacity, 1);
+  pointer-events: none;
+}
+
+.history-day-label::before,
+.history-day-label::after {
+  content: "";
+  flex: 1 1 0;
+  min-width: 12px;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.history-day-label-text {
+  /* 长日期文案在 320 窄窗下允许收缩换行，但不把两侧细线挤没。
+     只承载文字：不铺底、不加圆角，遮罩由整条 .history-day-label-mask 负责。 */
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 2px var(--space-2-5);
+  text-align: center;
+  pointer-events: auto;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.history-more {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5) 0 2px;
+}
+
+.history-new-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1-5) var(--space-2-5);
+  border-radius: var(--radius-card);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  /* --surface-raised 是 <image>（预设下 = --card-face 渐变），不能进 color-mix()：
+     旧写法整条声明静默失效，这个提示条实际一直没有底色。
+     与同类提示条（.clip-link-banner / .clip-item.selected）统一用 --accent-soft。 */
+  background: var(--accent-soft);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.history-new-banner span {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 历史卡：卡面 / 圆角 / 阴影 / hover 由 .surface-card + .surface-card--interactive
+   统一提供，这里只保留历史列表自己的内边距与裁切约束。 */
+.history-item {
+  padding: 7px 9px;
+  min-width: 0;
+}
+
+/* 历史卡 hover 不位移：列表是长时间阅读的锚点，上浮会让相邻条目跟着晃。
+   只保留很轻的悬停阴影 + 1px 低对比描边（内描边不占布局、不盖文字）。
+   通用交互变体写在 styles-themes.css 的 @layer theme，而本文件组件样式整体在
+   @layer base；base 低于 theme，同级选择器覆盖不动。
+   注意：本文件整体包在 @layer base 内，若在其内部再写 @layer ui，会变成子层
+   base.ui，仍排在 base 之内、低于 theme，一样压不过 theme 的
+   .surface-card--interactive:hover 抬升。这里先结束 base 层，让修正落到顶层
+   ui 层（高于 theme），随后再重新开启 base 供文件后续规则使用。
+   作用范围仍只有 .history-item；未读圆点 / aria-expanded 展开态 /
+   selected 识别环均不受影响。 */
+}

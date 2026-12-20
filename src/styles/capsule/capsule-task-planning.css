@@ -1,0 +1,231 @@
+/*! 来源：src/styles.css 原 L13005–13233（capsule/capsule-task-planning，按功能域拆分） */
+@layer base {
+/* ── 任务面板 ─────────────────────────────────────────────── */
+.cap-task-row { padding: 7px var(--space-2-5) 7px 9px; }
+.cap-task-row .cap-main { gap: var(--space-1); }
+.cap-task-tags { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.cap-task-side {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.cap-task-bell {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-7);
+  background: transparent;
+  color: var(--cap-text-3);
+  cursor: default;
+}
+.cap-task-add { margin-top: var(--space-2); }
+
+/* 任务基础详情：行卡片下方的一块轻量面板，只读信息 + 两个既有入口动作。 */
+.cap-task-group,
+.cap-inbox-group {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.cap-task-detail,
+.cap-capture-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0 2px 0 var(--space-3);
+  padding: var(--space-2) var(--space-2-5);
+  border-radius: var(--cap-radius-control);
+  background: var(--cap-chip-face);
+  box-shadow: inset 0 0 0 1px var(--cap-divider);
+}
+.cap-detail-desc {
+  margin: 0;
+  max-height: 84px;
+  overflow-y: auto;
+  font-size: var(--font-size-micro);
+  line-height: 1.45;
+  color: var(--cap-text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+.cap-detail-desc.is-muted { color: var(--cap-text-3); }
+.cap-agent-pending-detail .cap-detail-desc {
+  max-height: none;
+  overflow: visible;
+}
+.cap-detail-row {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--font-size-10-5);
+  line-height: 1.35;
+}
+.cap-detail-label {
+  flex: 0 0 auto;
+  color: var(--cap-text-3);
+}
+.cap-detail-value {
+  min-width: 0;
+  color: var(--cap-text-2);
+  overflow-wrap: anywhere;
+}
+.cap-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding-top: 1px;
+}
+.cap-capture-detail .cap-detail-desc { max-height: 112px; }
+
+/* ── 规划中心面板 ─────────────────────────────────────────────
+   胶囊里的轻量视图：项目行与功能卡都是「一格一实体」，统一走 Card 级表面
+   （`.cap-card`，见上方 §2.1）；详情复用 cap-task-detail；这里只补按钮复位、
+   卡内排版与步骤勾选行。两个来源的功能卡壳由 PlanningLite.FeatureCard 提供。 */
+.cap-plan-row {
+  width: 100%;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cap-plan-row:hover .cap-item-title { color: var(--accent); }
+.cap-plan-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* 项目行不再挂 `.cap-item`（透明底 + 发丝线在样式表里更靠后，会把 `.cap-card`
+   的卡面盖掉）：卡内布局与内边距在这里自带，与 `.cap-item` 同一档 44px 行高。 */
+.cap-plan-project {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--cap-row-h);
+  padding: var(--space-2) var(--space-2-5);
+}
+/* 当前选中的项目（aria-pressed=true 对应的视觉）：卡面 ring 换成强调色。 */
+.cap-plan-project.is-active {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent), var(--cap-card-shadow);
+}
+.cap-plan-project .cap-main { gap: var(--space-1); }
+.cap-plan-project .planning-meter { height: 5px; margin-top: 2px; }
+
+/* 功能卡壳（我的计划 / 内置路线图共用，见 PlanningLite.FeatureCard.tsx）。
+   扁平行的发丝线在这里没有落点：规划中心常只有一个功能，`:last-child` 又把
+   最后一条的发丝线去掉，整块会退化成「一行悬空文字」（用户反馈「卡片没有底色」）。 */
+.cap-plan-feature {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow: hidden;
+  transition: background 0.14s ease, box-shadow 0.14s ease;
+}
+/* 卡面已经给出表面与 ring：行内自身的发丝线、圆角与 hover 底色都交还给卡片，
+   避免一行出现两层描边或两种表面。 */
+.cap-plan-feature > .cap-plan-feature-head {
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.cap-plan-feature > .cap-plan-feature-head:hover { background: var(--cap-card-face-hover); }
+/* 展开详情原先是行内缩进块（左 12 / 右 2）：进了卡片改成左右等距留白 */
+.cap-plan-feature > .cap-plan-detail { margin: 0 var(--space-2) var(--space-1); }
+/* 列表容器是 `gap: 0`（为扁平行准备）：卡片相邻时要留出 Card 之间的缝，
+   否则两张卡的 ring 贴成一条线，看起来像一块被横切开的板。分组里的卡片由
+   `.cap-plan-section` 的 gap 负责，不会命中这条。 */
+.cap-list--rows > .cap-plan-feature + .cap-plan-feature,
+.cap-list--rows > .cap-plan-project + .cap-plan-project { margin-top: var(--space-1); }
+.cap-plan-feature-head { align-items: flex-start; }
+.cap-plan-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+.cap-plan-line .cap-item-title { flex: 1 1 auto; min-width: 0; }
+.cap-plan-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) 7px;
+  min-width: 0;
+}
+.cap-plan-prio,
+.cap-plan-state { height: 17px; padding: 0 var(--space-1-5); font-size: 10px; }
+.cap-plan-detail { gap: var(--space-1-5); }
+/* 验收标准：与完整面板同口径按行拆分；多行时用紧凑清单，单行仍是一行「验收 · 文本」 */
+.cap-plan-accept {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+  font-size: var(--font-size-10-5);
+  line-height: 1.35;
+}
+.cap-plan-acceptance {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-25);
+  margin: 0;
+  padding-left: var(--space-3-5);
+  color: var(--cap-text-2);
+  overflow-wrap: anywhere;
+}
+.cap-plan-acceptance li::marker { color: var(--cap-text-3); }
+
+/* 内置路线图分组（只读目录）：组头同样是分区标题，必须比功能主文更醒目 */
+.cap-plan-section { display: flex; flex-direction: column; gap: var(--space-1); }
+.cap-plan-section + .cap-plan-section { margin-top: 5px; }
+.cap-plan-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 1px var(--space-1) 0;
+}
+.cap-plan-section-title {
+  font-size: var(--cap-font-group-title);
+  line-height: var(--line-height-group-title);
+  font-weight: var(--font-weight-group-title);
+  color: var(--cap-text-1);
+  letter-spacing: 0;
+}
+.cap-plan-section-count {
+  font-size: var(--cap-font-meta);
+  font-weight: 500;
+  color: var(--cap-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.cap-plan-steps { display: flex; flex-direction: column; gap: 1px; }
+.cap-plan-step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 2px 2px;
+  border: 0;
+  border-radius: var(--radius-7);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cap-plan-step:hover { background: var(--wing-hover); }
+.cap-plan-step:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-plan-step:disabled { opacity: 0.6; cursor: default; }
+.cap-plan-step .cap-check { width: 15px; height: 15px; margin-top: 1px; }
+.cap-plan-step-text {
+  min-width: 0;
+  font-size: var(--font-size-micro);
+  line-height: 1.4;
+  color: var(--cap-text-2);
+  overflow-wrap: anywhere;
+}
+.cap-plan-step-text.is-done { color: var(--cap-text-3); text-decoration: line-through; }
+}

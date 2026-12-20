@@ -1,0 +1,351 @@
+/*! 来源：src/styles.css 原 L1895–2243（panels/agent-source-cards，按功能域拆分） */
+@layer base {
+/* ── 折叠分组外观（docs/ui-themes/26 §17 选型：A 经典卡片为默认；
+      C 分隔线极简 appearance="divided"；D 浮岛分段 appearance="island"）── */
+.collapsible-section.collapsible-section--divided {
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: transparent;
+}
+
+.collapsible-section--divided .collapsible-toggle {
+  padding: var(--space-3) var(--space-1);
+  border-radius: var(--radius-xs);
+}
+
+.collapsible-section--divided .collapsible-toggle:hover:not(:disabled) {
+  background: transparent;
+}
+
+.collapsible-section--divided .collapsible-title-row {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.collapsible-section--divided .collapsible-title {
+  flex: 0 1 auto;
+  transition: color 0.12s ease;
+}
+
+.collapsible-section--divided .collapsible-toggle:hover:not(:disabled) .collapsible-title,
+.collapsible-section--divided .collapsible-toggle:hover:not(:disabled) .collapsible-chevron,
+.collapsible-section--divided .collapsible-chevron.is-open {
+  color: var(--accent);
+}
+
+.collapsible-section.collapsible-section--divided .collapsible-desc {
+  padding-left: 24px;
+}
+
+.collapsible-section--divided .collapsible-body {
+  padding: 0 var(--space-1) var(--space-3) 24px;
+}
+
+.collapsible-section.collapsible-section--island {
+  padding: var(--space-2);
+  border: 0;
+  border-radius: 18px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-overlay);
+  overflow: visible;
+}
+
+.collapsible-section--island .collapsible-toggle {
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
+  border-radius: var(--radius-card);
+}
+
+.collapsible-section--island .collapsible-head {
+  gap: var(--space-2);
+}
+
+.collapsible-section--island .collapsible-icon {
+  inline-size: 38px;
+  block-size: 38px;
+  border-radius: 11px;
+  background: var(--accent-gradient, var(--accent));
+  color: var(--accent-text-on);
+  box-shadow: var(--shadow-raised);
+}
+
+.collapsible-section--island .collapsible-title-row {
+  gap: var(--space-3);
+}
+
+.collapsible-section--island .collapsible-title {
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.collapsible-section.collapsible-section--island .collapsible-desc {
+  padding-left: 0;
+}
+
+.collapsible-section--island .collapsible-chevron {
+  box-sizing: content-box;
+  inline-size: 14px;
+  block-size: 14px;
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.collapsible-section--island .collapsible-body {
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-card);
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .collapsible-chevron {
+    transition: none;
+  }
+}
+
+.panel-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  margin-bottom: var(--space-2);
+  min-width: 0;
+}
+
+.panel-block-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 设置页应用管理：标题完整显示，操作区成组右对齐，窄窗整体换行到标题下方 */
+.app-management .panel-block-head {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+  row-gap: var(--space-1-5);
+}
+
+.app-management .panel-block-head > span {
+  flex: 1 1 auto;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 发现网格：默认单列；仅当内容区实际宽度足够（已扣除左侧导航）才双列，
+   不按窗口宽度强制双列，窄窗与侧栏占宽时保持单列可读。 */
+.discovery-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2);
+}
+
+@container agents-panel (min-width: 620px) {
+  .discovery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Agent 来源卡：纯信息卡（整卡不可点，操作都是卡内按钮）。
+   卡面 / 圆角 / 阴影由 .surface-card 统一提供；信息分三层（默认 / 动作 / 展开）。 */
+.discovery-card {
+  padding: var(--space-2-5) 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  /* 作为容器查询参照：极窄卡片下徽标文案允许折行，避免横向溢出 */
+  container-type: inline-size;
+  container-name: discovery-card;
+}
+
+.discovery-card.not-installed {
+  opacity: 0.8;
+}
+
+/* 名称与徽标都有空间：名称可换行，空间不足时徽标整体换到下一行，不被截断 */
+.source-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.source-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 140px;
+  min-width: 0;
+  font-weight: 600;
+  font-size: var(--font-size-caption);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* 描述区自然高度：取消固定 100px 与内部滚动，非核心信息进展开区，
+   避免卡片内多层滚动和等高大片留白 */
+.discovery-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.discovery-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px var(--space-2-5);
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.discovery-facts .fact-strong {
+  color: var(--text-primary);
+}
+
+.discovery-facts .fact-muted {
+  color: var(--text-tertiary);
+}
+
+/* 接入徽标只用公共 StatusBadge 的语义色；这里只保留卡片标题行的布局约束。 */
+.health-badge {
+  flex: 0 0 auto;
+  margin-left: auto;
+  max-width: 100%;
+}
+
+/* 极窄卡片：徽标文案允许折行，保证不横向溢出 */
+@container discovery-card (max-width: 220px) {
+  .health-badge {
+    white-space: normal;
+    align-items: flex-start;
+  }
+}
+
+/* 动作区：两两成组；换行以「组」为单位，避免把单个按钮孤立挤到下一行 */
+.source-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.source-action-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+/* 详情是展开入口，不是主操作：默认无边框，hover 才出现边界 */
+.source-detail-toggle {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.source-detail-toggle:hover {
+  border-color: var(--border-subtle);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+
+/* 展开层：版本 / 接入方式 / Hooks / 事件类型 / 证据 / 限制 / 卸载 */
+.discovery-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.discovery-detail-row {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+  min-width: 0;
+}
+
+.discovery-detail-label {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+}
+
+.discovery-detail-value {
+  min-width: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.discovery-detail code {
+  background: none;
+  padding: 0;
+}
+
+.discovery-detail > .btn {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+.discovery-limits {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+  color: var(--status-waiting);
+  overflow-wrap: anywhere;
+}
+
+.discovery-limits svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* 接入管理工具栏：宽则搜索框与扫描并排，窄则搜索框整行、按钮换行 */
+.agents-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  margin-bottom: var(--space-2);
+  min-width: 0;
+}
+
+/* 搜索输入尺寸由 SearchField 统一提供；这里只保留工具栏占位。 */
+.agents-search {
+  flex: 1 1 160px;
+  min-width: 120px;
+  /* 与应用其他输入控件同一档高度；搜索图标 / 文字 / 清空按钮由 flex 居中 */
+  min-height: 30px;
+}
+
+.agents-toolbar > .btn {
+  flex-shrink: 0;
+}
+}

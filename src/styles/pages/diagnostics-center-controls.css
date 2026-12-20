@@ -1,0 +1,332 @@
+/*! 来源：src/styles.css 原 L21418–21749（pages/diagnostics-center-controls，按功能域拆分） */
+.diag-center-filter-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.diag-center-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 128px;
+  max-width: 220px;
+}
+
+.diag-center-field-label {
+  font-size: var(--font-size-10);
+  color: var(--text-secondary);
+}
+
+.diag-center-input {
+  width: 100%;
+  min-width: 0;
+  padding: 3px var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--control-face, var(--card-face));
+  color: var(--text-primary);
+  font-size: var(--font-size-micro);
+  font-family: inherit;
+}
+
+.diag-center-input::placeholder {
+  color: var(--text-tertiary, var(--text-secondary));
+}
+
+.diag-center-input:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
+
+
+
+.diag-center-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+
+.diag-center-advanced-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  padding: 2px var(--space-1);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-size-10);
+  cursor: pointer;
+}
+
+.diag-center-advanced-toggle:hover {
+  color: var(--text-primary);
+}
+
+.diag-center-advanced-toggle:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
+
+.diag-center-advanced {
+  margin-top: var(--space-1-5);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.diag-center-op-chip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-1-5);
+  min-width: 0;
+  margin-bottom: var(--space-2);
+  padding: 5px var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border-subtle));
+  border-radius: var(--radius-sm, 6px);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  font-size: var(--font-size-micro);
+}
+
+.diag-center-op-chip-label {
+  flex: 0 0 auto;
+  font-size: var(--font-size-10);
+  color: var(--text-secondary);
+}
+
+.diag-center-op-chip > .diag-center-mono {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+
+.diag-center-op-chip > .btn,
+.diag-center-op-chip > .icon-btn {
+  flex: 0 0 auto;
+}
+
+.diag-center-state,
+.diag-center-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-1-5);
+  min-width: 0;
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--border-subtle);
+  font-size: var(--font-size-micro);
+  line-height: 1.45;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.diag-center-state.is-error {
+  border-color: color-mix(in srgb, var(--status-error) 45%, transparent);
+  background: color-mix(in srgb, var(--status-error) 10%, transparent);
+  color: var(--status-error);
+}
+
+.diag-center-state.is-success {
+  border-color: color-mix(in srgb, var(--status-success) 45%, transparent);
+  background: color-mix(in srgb, var(--status-success) 10%, transparent);
+  color: var(--status-success);
+}
+
+.diag-center-state > .btn {
+  flex: 0 0 auto;
+}
+
+.diag-center-state-empty {
+  align-items: center;
+}
+
+.diag-center-note.is-warn {
+  border-color: color-mix(in srgb, var(--status-waiting) 45%, transparent);
+  background: color-mix(in srgb, var(--status-waiting) 10%, transparent);
+  color: var(--status-waiting);
+}
+
+.diag-center-note > svg {
+  flex: 0 0 auto;
+}
+
+.diag-center-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-1-5);
+  min-width: 0;
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.diag-center-export-label {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.diag-center-export > .diag-center-mono {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.diag-center-export .diag-center-note {
+  flex: 1 0 100%;
+}
+
+.diag-center-flag {
+  flex: 0 0 auto;
+  padding: 1px var(--space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-10);
+  white-space: nowrap;
+}
+
+.diag-center-flag.is-ok {
+  color: var(--status-success);
+  border-color: color-mix(in srgb, var(--status-success) 45%, transparent);
+}
+
+.diag-center-flag.is-warn {
+  color: var(--status-waiting);
+  border-color: color-mix(in srgb, var(--status-waiting) 45%, transparent);
+}
+
+.diag-center-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.diag-center-list-meta {
+  font-size: var(--font-size-10);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-center-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.diag-center-row-item {
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 6px);
+}
+
+.diag-center-row-item:hover {
+  border-color: var(--border-subtle);
+}
+
+.diag-center-row {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+  padding: 5px var(--space-1-5);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-micro);
+  text-align: left;
+  cursor: pointer;
+}
+
+.diag-center-row:hover {
+  background: color-mix(in srgb, var(--text-secondary) 8%, transparent);
+}
+
+.diag-center-row:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
+
+.diag-center-row > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--text-secondary);
+}
+
+.diag-center-row-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.diag-center-row-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px var(--space-1-5);
+  min-width: 0;
+}
+
+.diag-center-row-line.is-sub {
+  color: var(--text-secondary);
+}
+
+.diag-center-row-module {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace);
+  font-size: var(--font-size-10);
+  color: var(--text-primary);
+}
+
+.diag-center-row-time {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-center-row-count {
+  flex: 0 0 auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.diag-center-row-code {
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace);
+  font-size: var(--font-size-10);
+  color: var(--status-error);
+}
+
+.diag-center-row-message {
+  flex: 1 1 120px;
+  min-width: 0;
+  font-size: var(--font-size-10);
+}
+
+.diag-center-row-recovered {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border-radius: calc(var(--radius-control) * 2);
+  font-size: 9px;
+  color: var(--status-success);
+  border: 1px solid color-mix(in srgb, var(--status-success) 40%, transparent);
+}

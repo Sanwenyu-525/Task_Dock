@@ -1,0 +1,423 @@
+/*! 来源：src/styles.css 原 L8853–9273（panels/task-context-drawer，按功能域拆分） */
+@layer base {
+/* ══ 任务上下文抽屉（v0.5）════════════════════════════════════ */
+
+.context-layer {
+  z-index: var(--z-drawer);
+}
+
+.context-drawer {
+  width: min(520px, 100%);
+}
+
+.context-title {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.context-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: var(--space-2) var(--space-2-5) var(--space-3-5);
+  overflow-y: auto;
+  /* 上下文信息密集：接近不透明，避免底层列表文字透出干扰阅读 */
+  background: color-mix(in srgb, var(--surface-overlay) 97%, transparent);
+}
+
+.context-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 7px var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-base);
+}
+
+/* 抽屉内捕获区：与上下文同层展开，无独立滚动容器。 */
+.context-capture {
+  padding: var(--space-2);
+  background: var(--surface-raised);
+}
+
+.context-capture-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+  margin-top: var(--space-1);
+}
+
+.context-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.context-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.context-section .endpoint-hint,
+.context-section > .empty-hint {
+  padding: 2px 0 var(--space-1);
+  text-align: left;
+}
+
+/* ── 现场卡 ── */
+
+.snapshot-card {
+  padding: 2px var(--space-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-7);
+  background: var(--surface-raised);
+}
+
+.snapshot-card.restoring {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.snapshot-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.snapshot-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 3px 2px;
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  font-size: var(--font-size-micro);
+  text-align: left;
+  cursor: pointer;
+}
+
+.snapshot-name {
+  flex-shrink: 0;
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.snapshot-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+}
+
+.snapshot-note {
+  padding: 0 var(--space-1-5) 3px 17px;
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+}
+
+.snapshot-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px var(--space-1) 5px 17px;
+}
+
+.snapshot-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+  font-size: 9.5px;
+  color: var(--text-secondary);
+}
+
+.snapshot-item-name {
+  flex: 1;
+  min-width: 80px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.snapshot-item-kind {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.snapshot-item-result {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.snapshot-item-note {
+  flex-basis: 100%;
+  color: var(--text-tertiary);
+}
+
+.snapshot-links {
+  margin-top: 1px;
+  padding-top: var(--space-1);
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.snapshot-links-title {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-bottom: 2px;
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+}
+
+.snapshot-links .restore-item {
+  align-items: center;
+}
+
+.snapshot-item-result.outcome-restored,
+.restore-item.outcome-restored em {
+  color: var(--status-success);
+}
+
+.snapshot-item-result.outcome-failed,
+.restore-item.outcome-failed em {
+  color: var(--status-error);
+}
+
+.snapshot-item-result.outcome-skipped,
+.restore-item.outcome-skipped em {
+  color: var(--status-waiting);
+}
+
+.snapshot-item-result.outcome-cancelled,
+.restore-item.outcome-cancelled em {
+  color: var(--text-tertiary);
+}
+
+.restore-item {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 9.5px;
+  color: var(--text-secondary);
+}
+
+.restore-item > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.restore-item em {
+  flex-shrink: 0;
+  font-style: normal;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.context-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px var(--space-1-5) 5px 17px;
+}
+
+.context-progress-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-base);
+  overflow: hidden;
+}
+
+.context-progress-bar > div {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 0.15s linear;
+}
+
+.context-progress-text {
+  font-size: 9px;
+  color: var(--text-tertiary);
+}
+
+/* ── 上下文行 ── */
+
+.context-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  padding: 3px var(--space-1);
+  border-radius: var(--radius-xs);
+  font-size: var(--font-size-10-5);
+}
+
+.context-row:hover {
+  background: var(--surface-hover);
+}
+
+.context-row-btn {
+  width: 100%;
+  background: none;
+  border: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.context-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.context-row-main > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.context-row-main > em {
+  font-style: normal;
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.context-row-meta {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.context-state {
+  flex-shrink: 0;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  font-size: 9px;
+  line-height: 1.6;
+  color: var(--text-tertiary);
+  background: var(--surface-base);
+}
+
+.context-state.tone-ok {
+  color: var(--status-success);
+}
+
+.context-state.tone-bad {
+  color: var(--status-error);
+}
+
+.context-action.p0 { box-shadow: inset 2px 0 0 var(--p0); }
+.context-action.p1 { box-shadow: inset 2px 0 0 var(--p1); }
+.context-action.p2 { box-shadow: inset 2px 0 0 var(--p2); }
+.context-action.p3 { box-shadow: inset 2px 0 0 var(--p3); }
+
+/* ── 捕获窗口对话框 ── */
+
+
+.capture-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 250px;
+  padding: var(--space-1);
+  overflow-y: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+}
+
+.capture-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: 3px var(--space-1);
+  border-radius: var(--radius-5);
+  font-size: var(--font-size-10-5);
+  cursor: pointer;
+}
+
+.capture-row:hover {
+  background: var(--surface-hover);
+}
+
+.capture-row.disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.capture-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.capture-meta {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+}
+
+/* ── 任务卡上下文入口 ── */
+
+.task-context {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.task-item:hover .task-context,
+.task-item:focus-within .task-context {
+  opacity: 1;
+}
+
+.icon-btn.danger {
+  color: var(--status-error);
+}
+
+.error-text {
+  color: var(--status-error);
+}
+
+@media (max-width: 520px) {
+  .context-drawer {
+    width: 100%;
+    border-left: none;
+  }
+
+  .task-context {
+    opacity: 1;
+  }
+
+  .snapshot-name {
+    max-width: 55%;
+  }
+}
+}

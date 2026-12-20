@@ -1,0 +1,229 @@
+/*! 来源：src/styles.css 原 L7584–7810（clipboard/clipboard-group-rows，按功能域拆分） */
+@layer base {
+/* 分组内的行沿用同一套离场语言：移除时收拢淡出（gap 是 3px，不是历史列表的 5px）。
+   上移/下移只过渡位置，不做删除动画——三者必须是不同的反馈。 */
+.clip-group-items li.removing {
+  --clip-exit-gap: -3px;
+  pointer-events: none;
+  overflow: hidden;
+  max-height: var(--clip-exit-h, 48px);
+  animation: clip-remove 0.19s ease-in forwards;
+}
+
+/* 纯图片分组：双列紧凑缩略图卡片（不改变分组真实顺序，混合分组仍走上面的列表）。
+   整理/拆分模式会切回 .clip-group-items 顺序列表，退出后恢复双列。 */
+.clip-group-shots {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1-5);
+}
+
+.clip-group-shots li.clip-shot-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  background: var(--surface-raised);
+}
+
+.clip-shot-open {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-4);
+  background: none;
+  cursor: zoom-in;
+}
+
+.clip-shot-open:focus-visible,
+.clip-shot-info:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.clip-shot-open:disabled {
+  cursor: default;
+}
+
+/* 固定比例的缩略图容器 + contain：不同宽高比都不拉伸、不横向滚动 */
+.clip-shot-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--radius-4);
+  background: var(--surface-base);
+  object-fit: contain;
+}
+
+.clip-shot-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-tertiary);
+}
+
+.clip-shot-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 1px 2px;
+  text-align: left;
+  border-radius: var(--radius-4);
+}
+
+.clip-shot-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-micro);
+  color: var(--text-primary);
+}
+
+.clip-shot-meta {
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+}
+
+/* 移除按钮压在卡片右上角；半透明底保证压在缩略图上也能看清 */
+.clip-shot-card .clip-order-actions {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  padding: 1px;
+  border-radius: var(--radius-5);
+  background: var(--surface-overlay);
+}
+
+.clip-shot-card .clip-order-actions .icon-btn {
+  background: transparent;
+}
+
+/* 双列网格的离场不能收拢高度：同一 grid 行由另一张卡片撑着，收拢只会留下半格空白，
+   最后移除时再整体跳一下。这里改为原地淡出轻缩，补位交给移除后的一次 FLIP 完成；
+   `--clip-exit-h` 仍由组件提供，但网格不需要它。 */
+.clip-shot-card.removing {
+  pointer-events: none;
+  animation: clip-shot-remove 0.19s ease-in forwards;
+}
+
+@keyframes clip-shot-remove {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* 窄容器退化为单列，缩略图不被压成一条，标题与按钮也不互相挤压 */
+@media (max-width: 360px) {
+  .clip-group-shots {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.clip-order {
+  width: 16px;
+  text-align: center;
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.clip-group-item-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  text-align: left;
+}
+
+/* 截图条目的缩略图主导识别，正文与元信息保持上下两行。
+   缩略图现在可能是独立按钮（.clip-thumb-open）的直接子节点，选择器按行覆盖两侧。 */
+.clip-group-items .clip-thumb,
+.clip-group-items .clip-thumb-placeholder {
+  flex-shrink: 0;
+  border-radius: var(--radius-4);
+}
+
+.clip-group-item-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.clip-group-item-preview {
+  font-size: var(--font-size-micro);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip-group-item-meta {
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+}
+
+.clip-order-actions {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex-shrink: 0;
+}
+
+.clip-splitbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  font-size: var(--font-size-10-5);
+  color: var(--text-secondary);
+}
+
+.clip-splitbar input {
+  width: 130px;
+  flex: 1 1 100px;
+  font-size: var(--input-font-size-sm);
+  padding: 3px 7px;
+}
+
+.clip-danger-zone {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5) var(--space-2-5);
+  margin-top: 2px;
+  padding-top: var(--space-2-5);
+  border-top: 1px dashed var(--border-subtle);
+  font-size: var(--font-size-10);
+  line-height: 1.55;
+  color: var(--text-tertiary);
+}
+
+.clip-danger-zone .btn {
+  flex: none;
+}
+
+.clip-danger-note {
+  flex: 1;
+  min-width: 120px;
+}
+}

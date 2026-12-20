@@ -1,0 +1,331 @@
+/*! 来源：src/styles.css 原 L17683–18013（pages/planning-workspace-list-board，按功能域拆分） */
+/* 功能列表：工具行 / 分组 / 详情补充块 */
+.planning-feature-toolbar {
+  align-items: center;
+}
+
+.planning-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.planning-filter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+.planning-add-feature {
+  margin-left: auto;
+}
+
+.planning-empty-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.planning-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.planning-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.planning-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 0 2px;
+}
+
+.planning-group-head h4 {
+  margin: 0;
+  font-size: var(--font-size-11-5);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.planning-group-count {
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.planning-group-date {
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.planning-list-summary {
+  padding: 2px 2px var(--space-1-5);
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.planning-detail-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-2);
+}
+
+.planning-detail-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  min-width: 0;
+}
+
+.planning-detail-block h4 {
+  margin: 0;
+  font-size: var(--font-size-10-5);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.planning-detail-block p {
+  margin: 0;
+  font-size: var(--font-size-micro);
+  line-height: 1.55;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.planning-acceptance-list {
+  margin: 0;
+  padding-left: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.planning-detail-foot-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+}
+
+.planning-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-2-5);
+}
+
+.form-hint {
+  font-size: var(--font-size-10);
+  line-height: 1.45;
+  color: var(--text-tertiary);
+}
+
+/* 功能看板：宽容器四列，中等容器横向滚动，窄窗按状态纵向分组 */
+.planning-kanban-page {
+  gap: var(--space-2-5);
+}
+
+.planning-kanban-toolbar {
+  align-items: flex-start;
+}
+
+.planning-kanban-extra {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+}
+
+.planning-kanban-alert {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 3px var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-size-10);
+  cursor: pointer;
+}
+
+.planning-kanban-alert:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.planning-kanban-alert.is-active {
+  color: var(--status-disconnected);
+  border-color: color-mix(in srgb, var(--status-disconnected) 40%, transparent);
+  background: color-mix(in srgb, var(--status-disconnected) 8%, transparent);
+}
+
+.planning-kanban {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2-5);
+  align-items: start;
+  min-width: 0;
+}
+
+.planning-kanban-column {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-base);
+}
+
+.planning-kanban-column.is-wide {
+  max-width: 520px;
+}
+
+.planning-kanban-column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1-5);
+  padding: 0 2px var(--space-1);
+  border-bottom: 1px dashed var(--border-subtle);
+  font-size: var(--font-size-micro);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.planning-kanban-count {
+  min-width: 18px;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.planning-kanban-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+/* 卡面/圆角/阴影/内边距由统一壳 .task-card 下发。 */
+.planning-kanban-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.planning-kanban-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.planning-kanban-card-head:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.planning-kanban-card-title {
+  font-size: var(--font-size-12-5);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.planning-kanban-card-flags {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.planning-kanban-card-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+.planning-card-meta-muted {
+  color: var(--text-tertiary);
+}
+
+.planning-kanban-step {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.planning-kanban-step.is-empty {
+  color: var(--text-tertiary);
+  border-bottom: 1px dotted var(--border-strong);
+}
+
+.planning-kanban-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.planning-kanban-card-foot .ui-select-trigger {
+  max-width: 130px;
+}
+
+.planning-kanban-empty {
+  margin: 0;
+  padding: var(--space-2) var(--space-1);
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+}
+
+.planning-kanban-more {
+  align-self: flex-start;
+}

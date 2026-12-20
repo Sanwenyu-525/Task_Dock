@@ -1,0 +1,279 @@
+/*! 来源：src/styles.css 原 L15131–15407（capsule/capsule-transfer-flow，按功能域拆分） */
+@layer base {
+/* 面板内传输确认（预演门禁 / 同名冲突逐项决策）：内容区二级视图，不弹全局 Dialog */
+.cap-fs-transfer {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 var(--space-1);
+}
+.cap-fs-transfer-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow-y: auto;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--cap-track) transparent;
+}
+.cap-fs-transfer-title {
+  flex: 0 0 auto;
+  font-size: var(--cap-font-body);
+  font-weight: 600;
+  color: var(--cap-text-1);
+}
+.cap-fs-transfer-body {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.45;
+  color: var(--cap-text-1);
+  overflow-wrap: anywhere;
+}
+.cap-fs-transfer-hint {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--cap-text-2);
+  overflow-wrap: anywhere;
+}
+.cap-fs-transfer-alert {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-2);
+  border-radius: var(--cap-radius-control);
+  background: color-mix(in srgb, var(--status-waiting) 10%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--status-waiting) 36%, transparent);
+}
+.cap-fs-transfer-alert-line {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--status-waiting);
+  overflow-wrap: anywhere;
+}
+.cap-fs-transfer-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.cap-fs-transfer-bulk .cap-mini,
+.cap-fs-conflict-options .cap-mini,
+.cap-fs-transfer-actions .cap-mini {
+  height: var(--cap-control-h-sm);
+  padding: 0 var(--space-2);
+  white-space: nowrap;
+}
+.cap-fs-conflict-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+.cap-fs-conflict-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--cap-radius-control);
+  background: var(--cap-fs-card);
+  box-shadow: 0 0 0 1px var(--cap-fs-card-ring);
+}
+.cap-fs-conflict-item.is-static {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.cap-fs-conflict-name {
+  min-width: 0;
+  font-size: var(--cap-font-meta);
+  font-weight: 600;
+  color: var(--cap-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-fs-conflict-kind {
+  flex: 0 0 auto;
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-2);
+}
+.cap-fs-conflict-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.cap-fs-preview-conflicts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+.cap-fs-preview-warnings {
+  margin: 0;
+  padding-left: var(--space-3);
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--cap-text-2);
+}
+.cap-fs-gate-ack {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--cap-text-1);
+  cursor: pointer;
+}
+.cap-fs-gate-ack input {
+  flex: 0 0 auto;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+.cap-fs-transfer-actions {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+  padding-top: var(--space-1);
+}
+
+/* 首页快速访问：桌面 / 下载 / 文档 / 图片（系统目录，读不到自动隐藏）
+   横向滚动容器会裁掉 1px 外描边：保留 2px 内衬护 chip 轮廓；不再用两侧负外边距
+   找平——胶囊行外边线直接与面板内容边（--cap-pad-inline）齐平。 */
+.cap-fs-quick {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  padding: 2px;
+  /* 仅顶部 -2px 抵消内衬、保持竖直节奏；横向负外边距已删除 */
+  margin: calc(0px - var(--space-0-5)) 0 calc(var(--space-2) - var(--space-0-5));
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.cap-fs-quick::-webkit-scrollbar { display: none; }
+.cap-fs-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--cap-control-h-sm);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--cap-fs-card);
+  box-shadow: 0 0 0 1px var(--cap-fs-card-ring);
+  color: var(--cap-text-1);
+  font: inherit;
+  font-size: var(--cap-font-meta);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.cap-fs-chip:hover {
+  background: var(--cap-accent-soft);
+  color: var(--accent);
+}
+.cap-fs-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* 首页目录 chips：与系统目录同一行（放不下横向滚动）；每个 chip 后带更多操作按钮，
+   展开的内联操作面板挂在行下方，不弹全局浮层（胶囊窗口有 Win32 区域裁剪）。 */
+.cap-fs-quick-area {
+  flex: 0 0 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.cap-fs-quick.has-actions { margin-bottom: var(--space-1); }
+.cap-fs-quick.is-drop-over {
+  border-radius: var(--cap-radius-control);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 58%, transparent);
+}
+.cap-fs-chip-unit {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+.cap-fs-chip--home[draggable="true"] { cursor: grab; }
+.cap-fs-chip--home .cap-fs-chip-icon { color: var(--accent); }
+.cap-fs-chip-label {
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-fs-chip-more.cap-mini {
+  flex: 0 0 auto;
+  background: transparent;
+  box-shadow: none;
+  color: var(--cap-text-2);
+}
+.cap-fs-chip-more.cap-mini:hover:not(:disabled),
+.cap-fs-chip-more.cap-mini.is-open {
+  background: var(--cap-accent-soft);
+  color: var(--accent);
+}
+.cap-fs-quick-actions {
+  /* 锚点 chip 居中 + 面板内容宽度内 clamp：left 由 JS 写入自定义属性；
+     宽度按内容 max-content，放不下时由 max-width:100% 收敛并允许按钮文字换行。 */
+  width: max-content;
+  max-width: 100%;
+  margin-left: var(--cap-fs-quick-actions-left, 0px);
+  margin-bottom: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--cap-radius-control);
+  box-shadow: 0 0 0 1px var(--cap-fs-card-ring);
+}
+.cap-fs-quick-actions .cap-mini {
+  height: auto;
+  min-height: var(--cap-control-h-sm);
+  padding: var(--space-1) var(--space-2);
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cap-fs-actions-label {
+  grid-column: 1 / -1;
+  font-size: var(--cap-font-meta);
+  font-weight: 600;
+  color: var(--cap-text-2);
+}
+/* 自定义目录分区：标题脱离普通分组小标题层级，用正文档字号 + 加粗主文字色；
+   折叠箭头/计数/更多仍保持次要色。区块同时是内部目录拖拽的 drop 区（含标题与卡片）。 */
+.cap-fs-section-drop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+  border-radius: var(--cap-radius-control);
+  transition: background 0.12s ease, box-shadow 0.12s ease;
+}
+.cap-fs-section-drop.is-drop-over {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 58%, transparent);
+}
+.cap-fs-section-drop.is-drop-over > .cap-fs-section-head .cap-fs-section-name {
+  color: var(--accent);
+}
+.cap-file-section.cap-fs-section-head {
+  margin: var(--space-2) 0 var(--space-1);
+  /* 仅去掉左内衬：名称文字与卡片左边界同一竖线；右侧计数/⋮ 保留原 12px 内衬不移动。 */
+  padding: 0 var(--space-3) 0 0;
+  font-size: var(--cap-font-group-title);
+  line-height: var(--line-height-group-title);
+  font-weight: var(--font-weight-group-title);
+  color: var(--cap-text-1);
+  letter-spacing: 0;
+}
+}

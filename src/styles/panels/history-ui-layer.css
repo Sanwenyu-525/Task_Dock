@@ -1,0 +1,9 @@
+/*! 来源：src/styles.css 原 L2726–2733（panels/history-ui-layer，按功能域拆分） */
+@layer ui {
+  .history-item:hover {
+    transform: none;
+    box-shadow:
+      var(--card-shadow-hover),
+      inset 0 0 0 1px var(--border-strong);
+  }
+}

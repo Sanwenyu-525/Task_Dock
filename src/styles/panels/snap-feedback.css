@@ -1,0 +1,137 @@
+/*! 来源：src/styles.css 原 L9274–9408（panels/snap-feedback，按功能域拆分） */
+@layer base {
+/* ══ 贴边吸附反馈（v0.6 专项）══════════════════════════════
+   候选高亮 / 「松开吸附」提示 / 「已吸附」反馈 / 停靠细线 / 隐藏触发条。
+   约束：无循环动画、无系统 Toast/音效；reduced-motion 由文件头部
+   全局媒体查询收敛（0.01ms）。z-index 压过抽屉/Toast（≤41）。
+   方位语义：隐藏窗口滑出后留在屏幕内的是**停靠边的对侧**
+   （left 停靠向左滑出，露出窗口右缘窄条），触发条按此定位。 */
+
+.snap-glow {
+  position: absolute;
+  z-index: 50;
+  pointer-events: none;
+  animation: snap-fade-in 0.16s ease-out backwards;
+}
+.snap-glow-left,
+.snap-glow-right {
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--snap-hint-band);
+}
+.snap-glow-top,
+.snap-glow-bottom {
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--snap-hint-band);
+}
+.snap-glow-left { left: 0; }
+.snap-glow-right { right: 0; }
+.snap-glow-top { top: 0; }
+.snap-glow-bottom { bottom: 0; }
+
+.snap-feedback {
+  position: absolute;
+  z-index: 51;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: var(--space-1) var(--space-2-5);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-micro);
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  background: var(--snap-feedback-bg);
+  border: 1px solid var(--snap-feedback-border);
+  color: var(--snap-feedback-text);
+  box-shadow: var(--shadow-overlay);
+  animation: snap-rise-in 0.22s ease-out backwards;
+}
+.snap-feedback-left { left: 12px; top: 50%; translate: 0 -50%; }
+.snap-feedback-right { right: 12px; top: 50%; translate: 0 -50%; }
+.snap-feedback-top { top: 6px; left: 50%; translate: -50% 0; }
+.snap-feedback-bottom { bottom: 6px; left: 50%; translate: -50% 0; }
+
+/* 吸附反馈细线（v0.6 重设计）：整窗描边层，border 沿 .dock-window 的圆角
+   曲线走——覆盖圆角（旧版 2px 直条盖不到），并向窗口内侧 18px 渐隐。
+   拖拽（candidate）相位加 .snap-dock-line-hot 高亮，停靠相位低调常驻。 */
+.snap-dock-line {
+  position: absolute;
+  inset: 0;
+  z-index: 49;
+  pointer-events: none;
+  border-radius: var(--radius-window);
+  opacity: 0.5;
+}
+.snap-dock-line-hot {
+  opacity: 0.95;
+}
+.snap-dock-line-left {
+  border-left: 2px solid var(--snap-dock-line);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--snap-dock-line) 22%, transparent), transparent 18px) padding-box;
+}
+.snap-dock-line-right {
+  border-right: 2px solid var(--snap-dock-line);
+  background: linear-gradient(270deg, color-mix(in srgb, var(--snap-dock-line) 22%, transparent), transparent 18px) padding-box;
+}
+.snap-dock-line-top {
+  border-top: 2px solid var(--snap-dock-line);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--snap-dock-line) 22%, transparent), transparent 18px) padding-box;
+}
+.snap-dock-line-bottom {
+  border-bottom: 2px solid var(--snap-dock-line);
+  background: linear-gradient(0deg, color-mix(in srgb, var(--snap-dock-line) 22%, transparent), transparent 18px) padding-box;
+}
+
+/* 磁吸"锁边"脉冲：新停靠瞬间的一次性强调（无循环动画；
+   reduced-motion 由文件头部全局媒体查询收敛）。唤出路径不加此类，不重复反馈。
+   v0.6 几何改为整窗描边层后脉冲只动透明度（原 scale 会放大整层）。 */
+@keyframes snap-lock-pulse {
+  0% {
+    opacity: 1;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.5;
+  }
+}
+
+/* 隐藏态 Smart Dock Capsule：短胶囊（32×120 CSS px，对侧定位见区块头注释）。
+   CSS 厚度与隐藏坐标严格对应：capsuleStripPhysical = round(32 × DPI)，
+   窗口只露出胶囊所在的边缘区段，内容不会被窗口边界裁切。
+   左右停靠为纵向胶囊（数字保持水平不旋转），顶底为横向胶囊。 */
+/* 对侧定位：left 停靠 → 露出窗口右缘（贴屏幕左边） */
+
+/* 异常状态提升视觉优先级（v0.6 异常变响）：静态描边环 + 呼吸光晕。
+   光晕只动 ::after 透明度（合成层友好）；reduced-motion 全局媒体查询会
+   关停动画，此时仅剩静态环 —— 与早期「不闪烁」约束相比是推翻性变更，
+   契约说明见 SnapOverlay.tsx 头注释。 */
+@keyframes capsule-alert-pulse {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+/* 展开箭头：始终朝向屏幕内部（left 停靠 → 屏内为右 → 0deg；其余旋转） */
+
+/* 磁吸区（≤28px）提示增强已随 .snap-hint 移除（v0.6 极简停靠：拖拽反馈
+   由 snap-glow 光晕 + 圆角细线 .snap-dock-line-hot 承担） */
+
+@keyframes snap-fade-in {
+  from { opacity: 0; }
+}
+@keyframes snap-rise-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+}

@@ -1,0 +1,190 @@
+/*! 来源：src/styles.css 原 L9954–10140（capsule/capsule-quick-area，按功能域拆分） */
+@layer base {
+/* 分类项悬停指示块（用户口中的「白色梯形 / 翼片」）：
+   贴屏幕**内侧**的翼片边缘，与按钮同排、高度小于命中区，只由分类按钮自身
+   `:hover` 触发；选中态不再放大/换强调色，Agent 端头球与轨道容器不参与，
+   避免重复触发。 */
+.cap-edge-tab {
+  position: absolute;
+  width: 6px;
+  height: 26px;
+  border-radius: 0 var(--radius-4) var(--radius-4) 0;
+  background: var(--wing-active-inner);
+  opacity: 0;
+  scale: 0.4;
+  transition: opacity 0.14s ease, scale 0.18s var(--ease-out, ease-out);
+  pointer-events: none;
+}
+.cap-btn:hover .cap-edge-tab { opacity: 1; scale: 1; }
+.cap-v.edge-right .cap-edge-tab { left: -8px; top: 50%; translate: 0 -50%; }
+.cap-v.edge-left .cap-edge-tab { right: -8px; top: 50%; translate: 0 -50%; border-radius: var(--radius-4) 0 0 var(--radius-4); }
+.cap-h.edge-top .cap-edge-tab {
+  bottom: -8px;
+  left: 50%;
+  translate: -50% 0;
+  width: 26px;
+  height: 6px;
+  border-radius: var(--radius-4) var(--radius-4) 0 0;
+}
+.cap-h.edge-bottom .cap-edge-tab {
+  top: -8px;
+  left: 50%;
+  translate: -50% 0;
+  width: 26px;
+  height: 6px;
+  border-radius: 0 0 var(--radius-4) var(--radius-4);
+}
+.cap-icon { position: relative; display: grid; place-items: center; }
+
+/* 数字徽标：更小、贴住图标右上角，与状态点共用环形规则。
+   2026-12-18 选型 09-B「描边胶囊」：改为卡面底 + 1px 强调描边，
+   不再用实心强调块，避免叠在图标上时盖住主体。 */
+.cap-badge {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--cap-chip-face);
+  color: var(--accent);
+  font-size: var(--cap-font-num);
+  font-weight: 650;
+  line-height: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1.2px var(--cap-badge-ring), 0 0 0 2.6px var(--cap-chip-face);
+}
+
+/* 形态切换按钮（胶囊 → 完整面板 / 极简标签）：26px 尺寸与材质统一。
+   功能面板的收起不再有独立箭头按钮：点击当前分类 / Escape / 点击面板外
+   已覆盖全部收起路径。 */
+.cap-collapse {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-9);
+  background: transparent;
+  color: var(--wing-collapse);
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease,
+    opacity 0.12s ease,
+    box-shadow 0.16s ease,
+    transform 0.16s var(--ease-out, ease-out);
+}
+/* 快捷区图标悬停（2026-12-19）：与分类图标同一套反馈——品牌轻染 + 柔光 + 微放大；
+   26px 放大 1.1 后仍与相邻按钮留 1px 间隙，不改变 26px 命中区。 */
+.cap-collapse:hover {
+  background: var(--cap-rail-hover-face, var(--wing-hover));
+  color: var(--text-primary);
+  box-shadow: var(--cap-rail-hover-glow, none);
+  transform: scale(1.1);
+}
+.cap-collapse:active { transform: scale(0.94); }
+.cap-collapse:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* 底部快捷区（26px 次级动作：工作空间直接入口 / 完整面板 / 极简标签）。
+   与 36px 分类按钮区分层级；间距统一由 gap 提供——按钮不再各自挂 margin，
+   几何总和由 `lib/capsuleLayout.ts::railContentExtent` 与契约测试锁定。 */
+.cap-quick {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.cap-h .cap-quick { flex-direction: row; }
+.cap-quick-btn {
+  position: relative;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-9);
+  background: transparent;
+  color: var(--wing-collapse);
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease,
+    box-shadow 0.16s ease,
+    transform 0.16s var(--ease-out, ease-out);
+}
+.cap-quick-btn:hover {
+  background: var(--cap-rail-hover-face, var(--wing-hover));
+  color: var(--text-primary);
+  box-shadow: var(--cap-rail-hover-glow, none);
+  transform: scale(1.1);
+}
+.cap-quick-btn:active { transform: scale(0.94); }
+.cap-quick-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* 直接入口失败（P1-03）：胶囊折叠态看不到 Toast，失败必须画在按钮自身。
+   只改前景/背景，不改变 26px 命中区与几何，避免再次踩 P0-01 的肩部余量。 */
+.cap-quick-btn.has-error {
+  color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-error) 45%, transparent);
+}
+/* 「更多」槽位：溢出计数的角标复用 `.cap-badge` 的位置语义，但用中性色，
+   不冒充待办数。数字只作辅助，`aria-label` 才是权威信息。 */
+.cap-more-count {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--wing-badge-ring);
+  color: var(--text-inverse);
+  font-size: 10px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* 溢出入口列表（面板区内的二级视图）：行高 40，与列表行同一档；
+   点击后关闭本视图并切到该入口的面板。 */
+.cap-more-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  overflow-y: auto;
+  min-height: 0;
+}
+/* 入口行复用全局 .cap-card：每项是一张独立卡片，悬停叠 --cap-row-hover 保留卡面 */
+.cap-more-item {
+  --cap-card-radius: var(--cap-radius-control);
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 0;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--cap-font-body);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.cap-more-item:hover {
+  background-image:
+    linear-gradient(var(--cap-row-hover), var(--cap-row-hover)),
+    var(--cap-card-face);
+}
+.cap-more-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-more-item-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

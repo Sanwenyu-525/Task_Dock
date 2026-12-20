@@ -1,0 +1,288 @@
+/*! 来源：src/styles.css 原 L397–682（shell/window-shell-controls，按功能域拆分） */
+@layer base {
+/* ══ 窗口骨架 ═════════════════════════════════════════════════ */
+
+.dock-window {
+  position: relative; /* 吸附反馈层（SnapOverlay）的定位基准 */
+  height: 100%;
+  /* 根容器必须始终占满窗口：胶囊态的可见内容全是绝对定位（`.capsule-dock` inset:0），
+     一旦 `#root` 的 display 不是 block（例如多入口构建把某个弹窗页的
+     `#root{display:flex}` 带进主窗样式），宽度会塌成 0，右/上/下停靠的标签
+     与轨道就会被排到窗口之外（区域可见但内容不在区域里）。 */
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-base);
+  border: 1px solid var(--window-border);
+  border-radius: var(--radius-window);
+  overflow: hidden;
+}
+
+/* 毛玻璃：半透明 tint（模糊由原生 Mica/Acrylic 完成，不叠加 CSS blur） */
+.dock-window.material-glass {
+  background: var(--glass-tint);
+  border-color: var(--border-strong);
+  /* 2D 化：窗口轮廓只保留 1px ring；外围柔和阴影由原生 window_shadow 承担 */
+  box-shadow: var(--window-edge);
+}
+
+:root[data-theme="dark"] .dock-window.material-glass {
+  box-shadow: var(--window-edge);
+}
+
+/* 主窗滚动条：透明轨道 + 6px 细 thumb（与右键菜单同款）。
+   默认系统滚动条的亮灰轨道会在圆角窗口边缘露出白色竖条，被误读为「白角」；
+   这里只改外观，不隐藏滚动能力（设置页等内容仍需可滚动）。 */
+.dock-window ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.dock-window ::-webkit-scrollbar-track,
+.dock-window ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.dock-window ::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text-tertiary) 35%, transparent);
+}
+.dock-window ::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-tertiary) 55%, transparent);
+}
+
+.dock-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 三模式常驻挂载：非当前项仅隐藏，保留状态与滚动位置 */
+.view-slot {
+  display: none;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.view-slot.active {
+  display: block;
+}
+
+/* ══ 标题栏 ═══════════════════════════════════════════════════ */
+
+.titlebar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 7px var(--space-2-5);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.titlebar-title {
+  font-weight: 600;
+  font-size: var(--font-size-caption);
+  letter-spacing: 0.2px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.titlebar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.titlebar-divider {
+  width: 1px;
+  height: 14px;
+  background: var(--border-subtle);
+  margin: 0 2px;
+}
+
+.titlebar-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.menu-caret {
+  opacity: 0.6;
+  margin-left: 1px;
+}
+
+
+/* ══ 通用控件 ═════════════════════════════════════════════════ */
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-xs);
+  color: var(--text-secondary);
+  transition: background 0.12s, color 0.12s;
+  flex-shrink: 0;
+}
+
+.icon-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.icon-btn:active {
+  /* 2D：按下只换底色（theme 层给 --border-subtle），不做缩放位移 */
+  background: var(--surface-hover);
+}
+
+.icon-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.icon-btn.sm {
+  width: 22px;
+  height: 22px;
+}
+
+/* 22px 视觉尺寸不变，用透明伪元素把命中区扩到 24×24（WCAG 2.5.8，
+   验收 UI-14）。伪元素属于按钮自身，点击仍触发同一个 onClick。 */
+.icon-btn.sm {
+  position: relative;
+}
+
+.icon-btn.sm::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px var(--space-3);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text-on);
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--accent-text-on);
+}
+
+.btn.danger {
+  color: var(--status-error);
+  border-color: color-mix(in srgb, var(--status-error) 40%, transparent);
+}
+
+.btn.danger:hover:not(:disabled) {
+  background: var(--status-error);
+  border-color: var(--status-error);
+  color: #fff;
+}
+
+.btn.sm {
+  padding: 3px 9px;
+  font-size: var(--font-size-micro);
+}
+
+.btn:disabled {
+  /* 禁用态不能靠透明度硬压：半透明 accent 会变成「浅紫底 + 白字」，看起来
+     仍像可点击的主操作。改用中性实面 + 三级文字，明确表达不可用。 */
+  opacity: 1;
+  cursor: not-allowed;
+  transform: none;
+  color: var(--text-tertiary);
+  background: var(--inset-face);
+  border-color: var(--border-subtle);
+  box-shadow: none;
+}
+
+.link-btn {
+  color: var(--accent);
+  font-size: var(--font-size-micro);
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+.flex-spacer {
+  flex: 1;
+}
+
+/* 分段控件 */
+.seg-group {
+  display: inline-flex;
+  background: var(--accent-soft);
+  border-radius: var(--radius-7);
+  padding: 2px;
+  gap: 2px;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.seg-group.subtle {
+  background: color-mix(in srgb, var(--text-tertiary) 10%, transparent);
+}
+
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: 3px 9px;
+  border-radius: var(--radius-5);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  transition: background 0.12s, color 0.12s;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.seg-btn:hover {
+  color: var(--text-primary);
+}
+
+.seg-btn.active {
+  background: var(--surface-raised);
+  color: var(--accent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.10);
+  font-weight: 600;
+}
+
+.sort-select {
+  font-size: var(--font-size-micro);
+  padding: 2px var(--space-1-5);
+  border-radius: var(--radius-xs);
+  max-width: 96px;
+}
+}

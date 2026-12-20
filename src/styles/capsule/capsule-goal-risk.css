@@ -1,0 +1,179 @@
+/*! 来源：src/styles.css 原 L15922–16098（capsule/capsule-goal-risk，按功能域拆分） */
+@layer base {
+/* ── 速览：目标与说明卡（goal + description + 目标日）──
+   两行截断：长说明不把进度卡挤出首屏，完整内容在 title。 */
+.cap-ws-about {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-2-5) var(--space-3);
+}
+.cap-ws-goal {
+  margin: 0;
+  font-size: var(--cap-font-body);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--cap-text-1);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cap-ws-desc {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.45;
+  color: var(--cap-text-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cap-ws-target { margin-top: var(--space-0-5); }
+
+/* ── 速览：风险（后端派生列表，告警色只给图标与文字）── */
+.cap-ws-risks {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+}
+.cap-ws-risk {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  line-height: 1.4;
+  color: var(--status-warning, var(--status-waiting));
+}
+.cap-ws-risk > svg { flex: 0 0 auto; margin-top: var(--space-0-5); }
+
+/* ── 速览：任务与事项清单（每条记录是一张卡片，记录之间留 6px 隔离）── */
+.cap-ws-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  /* `.cap-list` 顶/底各有 12px 渐隐遮罩；卡片有实体卡面，贴着遮罩会被洗亮，
+     用同高内边距让首/末张卡片避开遮罩带。 */
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+.cap-ws-list > .cap-card { --cap-card-radius: var(--cap-radius-control); }
+.cap-ws-task,
+.cap-ws-itemrow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 32px;
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--cap-radius-control);
+}
+.cap-ws-task:hover,
+.cap-ws-itemrow:hover,
+.cap-ws-issue:hover {
+  background-image:
+    linear-gradient(var(--cap-row-hover), var(--cap-row-hover)),
+    var(--cap-card-face);
+}
+.cap-ws-task-title,
+.cap-ws-item-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--cap-font-body);
+  font-weight: 500;
+  color: var(--cap-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-ws-task.is-done .cap-ws-task-title,
+.cap-ws-itemrow.is-done .cap-ws-item-title { color: var(--cap-text-3); }
+
+/* 任务完成勾选：复用公共 MotionCheck（果冻挤压），胶囊内用 18px 视觉圆、32px 命中区 */
+.cap-ws-task .ui-motion-check,
+.cap-ws-itemrow .ui-motion-check {
+  --mc-size: 18px;
+  --mc-border: var(--cap-field-border);
+  --mc-hover-ring: transparent;
+  --mc-focus-offset: -2px;
+  --mc-hit-inset: -7px;
+  --mc-checked-bg: var(--status-success);
+  --mc-check-color: var(--text-inverse);
+}
+
+.cap-ws-task-due {
+  flex: 0 0 auto;
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cap-ws-task-due.is-overdue { color: var(--status-error); }
+
+/* 优先级角标（仅 P0 / P1 与功能优先级出现）：10px 数字徽标档 */
+.cap-ws-pri {
+  flex: 0 0 auto;
+  height: 18px;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-pill);
+  background: var(--cap-accent-soft);
+  color: var(--accent);
+  font-size: var(--font-size-10);
+  font-weight: 650;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.cap-ws-pri.is-p0 {
+  color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+}
+
+/* 事项 / 目标 / 功能 / 交付物的状态词：必须有文字，色只做辅助 */
+.cap-ws-state {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-pill);
+  background: var(--cap-chip-face);
+  color: var(--cap-text-2);
+  font-size: var(--font-size-10);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cap-ws-state.is-active {
+  color: var(--accent);
+  background: var(--cap-accent-soft);
+}
+.cap-ws-state.is-done {
+  color: var(--status-success);
+  background: color-mix(in srgb, var(--status-success) 14%, transparent);
+}
+.cap-ws-state.is-blocked {
+  color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+}
+
+.cap-ws-stage {
+  flex: 0 1 auto;
+  max-width: 96px;
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-ws-row-meta {
+  flex: 0 0 auto;
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+}

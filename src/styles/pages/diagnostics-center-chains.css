@@ -1,0 +1,300 @@
+/*! 来源：src/styles.css 原 L21750–22049（pages/diagnostics-center-chains，按功能域拆分） */
+.diag-center-level {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border: 1px solid currentColor;
+  border-radius: calc(var(--radius-control) * 2);
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1.45;
+  letter-spacing: 0.02em;
+}
+
+.diag-center-level-warn {
+  color: var(--status-waiting);
+}
+
+.diag-center-level-error,
+.diag-center-level-critical {
+  color: var(--status-error);
+}
+
+.diag-center-level-info,
+.diag-center-level-debug,
+.diag-center-level-trace {
+  color: var(--text-secondary);
+}
+
+.diag-center-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5) var(--space-3-5);
+  margin: 0;
+  padding: var(--space-1-5) var(--space-2) var(--space-2) 26px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.diag-center-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 0 1 150px;
+  min-width: 0;
+}
+
+.diag-center-detail-wide {
+  flex: 1 1 220px;
+}
+
+.diag-center-detail dt {
+  font-size: var(--font-size-10);
+  color: var(--text-secondary);
+}
+
+.diag-center-detail dd {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--font-size-micro);
+}
+
+.diag-center-op {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.diag-center-op > .diag-center-mono {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+
+.diag-center-detail-note {
+  color: var(--text-secondary);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.diag-center-message {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.45;
+}
+
+.diag-center-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  min-width: 0;
+}
+
+.diag-center-meta-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  min-width: 0;
+  font-size: var(--font-size-10);
+}
+
+.diag-center-meta-row dt {
+  flex: 0 0 auto;
+  max-width: 45%;
+  color: var(--text-secondary);
+  font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace);
+}
+
+.diag-center-meta-row dd {
+  flex: 1 1 auto;
+  margin: 0;
+  min-width: 0;
+  font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace);
+}
+
+.diag-center-meta-value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.diag-center-meta-value > .diag-center-ellipsis {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.diag-center-pager {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+  padding-top: var(--space-2);
+}
+
+.diag-center-chain-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.diag-center-chain-head .diag-center-section-title {
+  margin: 0;
+}
+
+.diag-center-chain-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-1-5);
+  min-width: 0;
+  margin: var(--space-2) 0;
+}
+
+.diag-center-chain-meta > .diag-center-mono {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.diag-center-chain-meta > .btn,
+.diag-center-chain-meta > .icon-btn {
+  flex: 0 0 auto;
+}
+
+.diag-center-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.diag-center-timeline-item {
+  display: grid;
+  grid-template-columns: 76px 14px minmax(0, 1fr);
+  column-gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.diag-center-timeline-time {
+  padding-top: var(--space-1);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.diag-center-timeline-axis {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.diag-center-timeline-axis::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border-subtle);
+}
+
+.diag-center-timeline-item:first-child .diag-center-timeline-axis::before {
+  top: 10px;
+}
+
+.diag-center-timeline-item:last-child .diag-center-timeline-axis::before {
+  bottom: calc(100% - 10px);
+}
+
+.diag-center-timeline-node {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  margin-top: var(--space-2);
+  border: 1px solid var(--text-secondary);
+  border-radius: 50%;
+  background: var(--card-face);
+}
+
+.diag-center-timeline-node.is-error {
+  border-color: var(--status-error);
+  background: var(--status-error);
+}
+
+.diag-center-timeline-node.is-success {
+  border-color: var(--status-success);
+}
+
+.diag-center-timeline-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px 0 var(--space-2);
+}
+
+.diag-center-timeline-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px var(--space-1-5);
+  min-width: 0;
+}
+
+.diag-center-timeline-stage,
+.diag-center-timeline-status,
+.diag-center-timeline-duration {
+  flex: 0 0 auto;
+  font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace);
+  font-size: var(--font-size-10);
+  color: var(--text-secondary);
+}
+
+.diag-center-timeline-status {
+  color: var(--text-primary);
+}
+
+.diag-center-timeline-status.is-error {
+  color: var(--status-error);
+}
+
+.diag-center-timeline-status.is-success {
+  color: var(--status-success);
+}
+
+.diag-center-timeline-message {
+  min-width: 0;
+  font-size: var(--font-size-micro);
+  line-height: 1.45;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.diag-center-manage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+
+/* 400px 是完整面板的常用宽度：此时筛选保持两列，避免整页被四个全宽下拉拉高。
+   只有 360px 以下（原生最小 340）才退化为单列，保证不横向挤压。 */
+@media (max-width: 360px) {
+  .diag-center-overview,
+  .diag-center-filters,
+  .diag-center-list,
+  .diag-center-chain,
+  .diag-center-manage {
+    padding: var(--space-2);
+  }
+
+  .diag-center-field {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+
+  .diag-center-timeline-item {
+    grid-template-columns: 74px 12px minmax(0, 1fr);
+    column-gap: var(--space-1);
+  }
+}

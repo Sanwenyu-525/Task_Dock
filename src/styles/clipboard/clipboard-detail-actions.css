@@ -1,0 +1,338 @@
+/*! 来源：src/styles.css 原 L6575–6910（clipboard/clipboard-detail-actions，按功能域拆分） */
+@layer base {
+/* ── 分体复制（复制 + 目标窗口）──
+   2026-11-19：两枚独立按钮合成一块表面，主按钮仍是「直接复制」，
+   箭头仍是「打开目标窗口选择器」；hover/焦点只改变内部底色，不改变宽度。 */
+.clip-copy-split {
+  display: inline-flex;
+  align-items: stretch;
+  flex: none;
+  min-height: 24px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  /* 不裁切子按钮的 focus ring：键盘用户必须看得见焦点。 */
+  overflow: visible;
+}
+
+.clip-copy-split > .clip-copy-btn {
+  border: 0;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  background: transparent;
+  box-shadow: none;
+  min-height: 22px;
+  padding: 0 var(--space-2);
+}
+
+.clip-copy-split > .clip-copy-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.clip-copy-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--border-subtle);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.clip-copy-arrow:hover:not(:disabled),
+.clip-copy-arrow:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.clip-copy-arrow:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* 预览态标记：只在右栏正在展示时出现，和批量勾选是两个独立信号。 */
+.clip-preview-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 1px 5px;
+  border-radius: var(--radius-4);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--font-size-10);
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.danger-ghost:hover {
+  color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+}
+
+.clip-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: var(--radius-4);
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--text-tertiary) 14%, transparent);
+  flex-shrink: 0;
+}
+
+.clip-badge.live {
+  color: var(--status-success);
+  background: color-mix(in srgb, var(--status-success) 16%, transparent);
+}
+
+
+.clip-group-name {
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* ── 底部状态与多选操作条 ── */
+
+/* 独立浮动操作卡片：与列表卡片同一套卡片 Token（边框/圆角/表面/阴影），
+   不再是贴边的通栏色带。抽屉内左右留 12px，完整页由 .clipboard-page 覆写为 14px，
+   与 .clip-body 的水平内边距对齐。 */
+.clip-selectbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+  margin: 0 var(--space-3-5) var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  box-shadow: var(--card-shadow);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.clip-selectbar input {
+  width: 130px;
+  flex: 1 1 100px;
+  min-width: 0;
+  font-size: var(--input-font-size-sm);
+  padding: 3px 7px;
+}
+
+.clip-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  padding: var(--space-1-5) var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.clip-foot > span:not(.clip-status) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip-foot-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  flex-shrink: 0;
+}
+
+.clip-foot .link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.clip-foot .link-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.clip-clear-btn {
+  color: var(--status-error);
+}
+
+/* ── 确认框（抽屉内） ── */
+
+
+
+
+
+
+/* ── 详情面板 ── */
+
+.clip-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* 详情工具栏：sticky 的圆角卡片，与列表内容同宽对齐（不再负 margin 全出血）。
+   背景必须足够不透明——条目/分组/逐项粘贴三页共用，滚动时内容从它下方划过，
+   玻璃/梦幻浅色的 `--surface-overlay` 带 alpha（0.92/0.96），图片与文字会透色，
+   因此使用专用的不透明表面 `--clip-detail-face`（四套上下文契约见 styles-themes.test.ts）。
+   top 取负值：滚动容器自身的 padding 会内缩 sticky 约束矩形，top:0 会钉在
+   .clip-body 可视区顶下方 8px，露出一条内容带（WebView2 实测）；-8px 抵消其
+   padding-top。 */
+.clip-detail-head {
+  position: sticky;
+  top: -8px;
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding: 5px var(--space-2) 5px 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--clip-detail-face);
+  box-shadow: var(--card-shadow);
+  font-size: var(--font-size-11-5);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.clip-detail-head > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.clip-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* 详情页标题行：展示 + 行内编辑 */
+.clip-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.clip-title-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip-title-flag {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border-radius: var(--radius-4);
+  font-size: 9px;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* 行内标题编辑框：背景/描边/圆角交给全局 input 规则
+   （--surface-raised + --border-subtle + --radius-control，hover/focus 自行升级到 --border-strong）。
+   原先这里写的是 --surface-base，而它在两套预设下等于 --window-fill——
+   四层窗口径向渐变被压进一个 24px 高的输入框，色块与窗口任意局部都不一致。 */
+.clip-title-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--input-font-size);
+  line-height: var(--input-line-height);
+  padding: var(--space-1) var(--space-2);
+}
+
+.clip-title-input:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
+}
+
+.clip-detail-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+.clip-image-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-base);
+}
+
+/* 详情大图可点击进入灯箱：按钮外观归零，保留图片自身圆角 */
+.clip-image-open {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius-4);
+  cursor: zoom-in;
+}
+
+.clip-image-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.clip-image-large {
+  max-width: 100%;
+  max-height: 300px;
+  object-fit: contain;
+  border-radius: var(--radius-4);
+  user-select: none;
+}
+
+.clip-image-hint {
+  padding: 18px var(--space-2-5);
+  text-align: center;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+}

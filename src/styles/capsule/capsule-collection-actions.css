@@ -1,0 +1,423 @@
+/*! 来源：src/styles.css 原 L14519–14940（capsule/capsule-collection-actions，按功能域拆分） */
+@layer base {
+/* ── 胶囊 · 收集箱快速收集：搜索/筛选/批量（2026-12-15）──────────── */
+.cap-inbox-query {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin-bottom: var(--space-2);
+  flex: 0 0 auto;
+}
+.cap-inbox-search-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+.cap-inbox-search-row .cap-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.cap-batch-toggle { flex: 0 0 auto; }
+.cap-batch-toggle.is-active {
+  background: var(--cap-accent-soft);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent);
+  color: var(--accent);
+}
+.cap-inbox-filter-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+.cap-inbox-status {
+  flex: 0 0 auto;
+  display: flex;
+  gap: var(--space-1);
+}
+.cap-inbox-kinds {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  gap: var(--space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 1px;
+}
+.cap-inbox-kinds::-webkit-scrollbar { display: none; }
+.cap-inbox-notice {
+  margin: 0 0 var(--space-2);
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-2);
+  flex: 0 0 auto;
+}
+.cap-inbox-status-tag {
+  flex: 0 0 auto;
+  height: 16px;
+  padding: 0 var(--space-1-5);
+  font-size: var(--font-size-10);
+}
+.cap-inbox-limit {
+  margin: var(--space-2) 0 0;
+  text-align: center;
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+}
+.cap-batch-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.cap-batch-item.is-selected { background: var(--cap-accent-soft); }
+.cap-batch-item .cap-main { display: flex; }
+.cap-batch-check {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--cap-chip-face);
+  box-shadow: 0 0 0 1px var(--cap-field-border);
+  color: var(--accent);
+}
+.cap-batch-item.is-selected .cap-batch-check {
+  background: var(--accent);
+  color: var(--c-paper);
+  box-shadow: none;
+}
+.cap-batch-bar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  box-shadow: inset 0 1px 0 var(--cap-hairline);
+}
+.cap-batch-bar .cap-batch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1-5);
+  min-height: var(--cap-control-h-sm);
+}
+.cap-batch-count {
+  min-width: 0;
+  font-size: var(--cap-font-meta);
+  font-weight: 600;
+  color: var(--cap-text-2);
+  white-space: nowrap;
+}
+.cap-batch-tools,
+.cap-batch-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.cap-batch-actions { justify-content: stretch; }
+.cap-batch-actions .cap-mini {
+  flex: 1 1 0;
+  justify-content: center;
+  height: var(--cap-control-h-sm);
+}
+@container cap-panel (max-width: 300px) {
+  .cap-batch-tools .cap-mini { padding: 0 var(--space-1-5); }
+  .cap-inbox-status .cap-filter-chip { padding: 0 var(--space-1-5); }
+}
+
+
+/* ── 胶囊 · 剪贴板：收藏开关/行下操作条（2026-12-15）────────────── */
+.cap-clip-search-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  margin-bottom: var(--space-2);
+}
+.cap-clip-search-row .cap-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.cap-fav-toggle { flex: 0 0 auto; }
+.cap-fav-toggle.is-active {
+  background: var(--cap-accent-soft);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent);
+  color: var(--accent);
+}
+.cap-clip-flag {
+  flex: 0 0 auto;
+  color: var(--accent);
+  opacity: 0.9;
+}
+.cap-clip-more {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-2) var(--space-2);
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+  border-radius: 0 0 var(--cap-radius-control) var(--cap-radius-control);
+}
+.cap-clip-more .cap-mini {
+  justify-content: center;
+  min-width: 0;
+  height: var(--cap-control-h-sm);
+  padding: 0 var(--space-1-5);
+  white-space: nowrap;
+}
+.cap-mini.is-danger { color: var(--status-error); }
+.cap-mini.is-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+}
+.cap-mini.is-open {
+  background: var(--cap-accent-soft);
+  color: var(--accent);
+}
+@container cap-panel (max-width: 300px) {
+  .cap-clip-more { padding-left: var(--space-2); }
+}
+
+
+/* ── 胶囊 · 任务：8 段横向滚动分段（计数徽标/渐隐收边）/解析预览/快速提醒 ────── */
+.cap-task-seg-wrap, .cap-gs-cats { position: relative; flex: 0 0 auto; min-width: 0; }
+/* 渐隐遮罩会把容器自身的 box-shadow 描边一起淡掉，这一层浮在上面把外框描边补完整
+   （高度钉成 --cap-control-h，与 .cap-seg 的盒子一致，不受其 margin-bottom 影响）。 */
+.cap-task-seg-wrap::after, .cap-gs-cats::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--cap-control-h);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0 0 1px var(--cap-field-border);
+  pointer-events: none;
+}
+.cap-seg--scroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+  justify-content: flex-start;
+}
+.cap-seg--scroll::-webkit-scrollbar { display: none; }
+/* 分段条细滚动条（2026-12-18，用户反馈「这里筛选少了横向滚动」）：原生滚动条按
+   契约隐藏后，窄面板里只靠渐隐看不出「还能横滚、现在在哪」。这条 4px 轨道 + 滑块
+   画在分段盒（32px）下方既有的 8px 底距带里，不占布局高度、不改控件高度；
+   滑块宽/位由 SegScrollRail 按 clientWidth/scrollWidth/scrollLeft 写入，
+   可按住拖动、点轨道把滑块中心跳过去；无横向溢出时整条隐藏且不可点。 */
+.cap-seg-rail {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: var(--cap-control-h);
+  height: var(--space-2);
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  transition: opacity 0.14s ease;
+}
+.cap-seg-rail[data-visible="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+.cap-seg-rail::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 4px;
+  transform: translateY(-50%);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--cap-text-3) 18%, transparent);
+}
+.cap-seg-rail-thumb {
+  position: relative;
+  display: block;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--cap-text-3) 62%, transparent);
+  cursor: grab;
+  transition: background 0.14s ease;
+  will-change: transform;
+}
+/* 视觉 4px，可抓范围上下各扩 2px（共 8px，刚好占满 8px 底距带，不抢下方搜索框的点击） */
+.cap-seg-rail-thumb::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -2px;
+  bottom: -2px;
+}
+.cap-seg-rail:hover .cap-seg-rail-thumb,
+.cap-seg-rail.is-dragging .cap-seg-rail-thumb {
+  background: color-mix(in srgb, var(--cap-text-3) 90%, transparent);
+}
+.cap-seg-rail.is-dragging { cursor: grabbing; }
+/* 8 段在默认 312px 面板里装不下（约 417px）：可滚的那一侧用渐隐收边，
+   data-fade-* 由 TasksLite / CapsuleSearchLite 按 scrollLeft 实时写入。mask 作用在滚动容器整体上，
+   底色与药丸一起渐隐——深浅主题都不用另配遮罩色；滚到头的一侧即撤掉渐隐，
+   选中药丸留出 30px 边距（> 26px 渐隐带），不会被淡掉半截。 */
+.cap-task-seg-wrap[data-fade-right] .cap-seg--scroll,
+.cap-gs-cats[data-fade-right] .cap-seg--scroll {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent);
+}
+.cap-task-seg-wrap[data-fade-left] .cap-seg--scroll,
+.cap-gs-cats[data-fade-left] .cap-seg--scroll {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 26px);
+  mask-image: linear-gradient(to right, transparent, #000 26px);
+}
+.cap-task-seg-wrap[data-fade-left][data-fade-right] .cap-seg--scroll,
+.cap-gs-cats[data-fade-left][data-fade-right] .cap-seg--scroll {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 26px,
+    #000 calc(100% - 26px),
+    transparent
+  );
+  mask-image: linear-gradient(to right, transparent, #000 26px, #000 calc(100% - 26px), transparent);
+}
+.cap-seg--scroll .cap-seg-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+}
+.cap-seg-label { min-width: 0; }
+.cap-seg-count {
+  font-size: var(--font-size-10);
+  font-weight: 650;
+  line-height: 1;
+  color: var(--cap-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.cap-seg-btn[aria-selected="true"] .cap-seg-count { color: var(--accent); }
+.cap-task-list-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.cap-task-limit {
+  margin: var(--space-2) 0 0;
+  text-align: center;
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+}
+.cap-task-mode {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+}
+.cap-task-mode-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.cap-task-mode-title {
+  font-size: var(--cap-font-body);
+  font-weight: 600;
+  color: var(--cap-text-1);
+}
+.cap-task-preview-title {
+  margin: 0;
+  font-size: var(--cap-font-body);
+  font-weight: 600;
+  color: var(--cap-text-1);
+  overflow-wrap: anywhere;
+}
+.cap-task-preview-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+.cap-task-preview-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+}
+.cap-task-preview-line {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-2);
+}
+.cap-task-date {
+  height: var(--cap-control-h-sm);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--cap-chip-face);
+  box-shadow: 0 0 0 1px var(--cap-field-border);
+  color: var(--cap-text-1);
+  font: inherit;
+  font-size: var(--cap-font-meta);
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.cap-task-date:focus-visible,
+.cap-task-num:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.cap-task-mode-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+  margin-top: auto;
+}
+.cap-task-mode-error {
+  margin: 0;
+  font-size: var(--cap-font-meta);
+  color: var(--status-error);
+  overflow-wrap: anywhere;
+}
+.cap-task-reminder-input { margin: 0; }
+.cap-task-reminder-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+.cap-task-reminder-custom {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+.cap-task-num {
+  width: 52px;
+  height: var(--cap-control-h-sm);
+  padding: 0 var(--space-1-5);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--cap-chip-face);
+  box-shadow: 0 0 0 1px var(--cap-field-border);
+  color: var(--cap-text-1);
+  font-size: var(--cap-font-meta);
+  text-align: center;
+}
+.cap-task-unit {
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+}
+}

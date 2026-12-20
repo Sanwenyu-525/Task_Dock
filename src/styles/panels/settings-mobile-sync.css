@@ -1,0 +1,208 @@
+/*! 来源：src/styles.css 原 L2855–3060（panels/settings-mobile-sync，按功能域拆分） */
+@layer base {
+/* ══ 设置面板 ═════════════════════════════════════════════════ */
+
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+}
+
+/* 折叠分组结构由公共组件 CollapsibleSection 提供，设置页只保留业务行样式。 */
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2-5);
+  padding: var(--space-1-5) 0;
+  font-size: var(--font-size-caption);
+  border-bottom: 1px dashed var(--border-subtle);
+  min-width: 0;
+}
+
+.setting-row:last-child {
+  border-bottom: none;
+}
+
+/* 设置页下拉：同列固定宽度，右边缘严格对齐；浮层右对齐不随选项文字抖动。
+   （只作用于设置页，不改变通用输入框与触发器宽度） */
+.settings-select-trigger {
+  flex: 0 0 150px;
+  width: 150px;
+  max-width: 150px;
+  justify-content: space-between;
+}
+
+.setting-row > span {
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+/* 手机互传（v0.17）：从设置页提出的独立功能页。内容复用既有设置分区，
+   只补页面级间距；卡片/行样式仍走设置分区的语义 Token。 */
+.mobile-transfer-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+}
+
+/* 手机与同步（v0.16）：状态、地址、设备卡与二维码配对弹层。
+   颜色全部走语义 Token；二维码黑模块白底是扫码要求，不随主题反色。 */
+.mobile-sync-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.mobile-sync-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--text-tertiary);
+}
+
+.mobile-sync-dot.is-running {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.mobile-sync-dot.is-error {
+  background: var(--status-error);
+}
+
+.mobile-sync-status-text {
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-sync-address {
+  max-width: 210px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 320 窄窗：地址行把 URL 折到下一行，避免「局域网地址」被压成两行。 */
+@media (max-width: 360px) {
+  .mobile-sync-address-row {
+    flex-wrap: wrap;
+  }
+
+  .mobile-sync-address-row > span {
+    white-space: nowrap;
+  }
+
+  .mobile-sync-address-row .btn-row {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+    margin-top: 2px;
+  }
+
+  .mobile-sync-address {
+    max-width: none;
+    min-width: 0;
+  }
+}
+
+.mobile-sync-fingerprint {
+  font-size: var(--font-size-caption);
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+.mobile-sync-devices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-1) 0 var(--space-2);
+}
+
+.mobile-sync-device {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  min-width: 0;
+  padding: 9px var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control, 9px);
+  background: var(--inset-face);
+}
+
+.mobile-sync-device-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  flex: 0 0 auto;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.mobile-sync-device-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mobile-sync-device-name-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.mobile-sync-presence-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--text-tertiary);
+}
+
+.mobile-sync-presence-dot.is-online {
+  background: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.mobile-sync-device-online {
+  color: var(--accent);
+}
+
+.mobile-sync-device-name {
+  font-size: var(--font-size-caption);
+  color: var(--text-primary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-sync-device-meta {
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-sync-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  color: var(--status-error);
+}
+}

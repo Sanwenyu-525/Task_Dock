@@ -1,0 +1,187 @@
+/*! 来源：src/styles.css 原 L4083–4267（panels/toast，按功能域拆分） */
+@layer base {
+/* ══ Toast ════════════════════════════════════════════════════ */
+
+/* 单条仍以视口 50% / 20% 为中心；多条以最新提示所在的底边附近为锚，
+   旧提示向上叠放。空间不足时 clamp 将栈移回上下边界以内。 */
+.toast-stack {
+  --toast-anchor-y: 20vh;
+  --toast-stack-offset: -50%;
+  --toast-edge-gap: min(var(--space-2), 4vh);
+  position: fixed;
+  left: 50%;
+  top: var(--toast-anchor-y);
+  transform: translate(-50%, clamp(
+    calc(var(--toast-edge-gap) - var(--toast-anchor-y)),
+    var(--toast-stack-offset),
+    calc(100vh - var(--toast-anchor-y) - 100% - var(--toast-edge-gap))
+  ));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  z-index: var(--z-toast);
+  max-width: min(88%, 32rem);
+  pointer-events: none;
+}
+
+.toast-stack:has(> .toast + .toast) {
+  --toast-stack-offset: calc(16px - 100%);
+}
+
+.toast-stack .toast {
+  pointer-events: auto;
+}
+
+.toast {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--text-primary);
+  color: var(--surface-overlay);
+  font-size: var(--font-size-11-5);
+  padding: 7px var(--space-3);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-overlay);
+  max-width: 100%;
+  cursor: default;
+  animation: toast-in 0.16s var(--ease-out, ease);
+}
+
+:root:not([data-theme="dark"]) .toast {
+  background: var(--surface-overlay);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.toast[data-phase="exiting"] {
+  animation: toast-out 240ms ease-out forwards;
+}
+
+@keyframes toast-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast,
+  .toast[data-phase="exiting"] {
+    animation: none;
+  }
+}
+
+:root[data-theme="dark"] .toast {
+  background: #e6eaf2;
+  color: #1a2333;
+}
+
+.toast-icon {
+  flex-shrink: 0;
+}
+
+/* 两种主题的 Toast 均是浅色表面，状态图标保持足够对比。 */
+.toast.kind-success .toast-icon { color: #047857; }
+.toast.kind-error .toast-icon { color: #dc2626; }
+.toast.kind-warning .toast-icon { color: #b45309; }
+.toast.kind-info .toast-icon { color: #2563eb; }
+
+.toast-message {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toast-action {
+  flex-shrink: 0;
+  font-size: var(--font-size-11-5);
+  font-weight: 600;
+  color: #a5b4fc;
+  padding: 1px var(--space-1-5);
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-5);
+  cursor: pointer;
+}
+
+.toast-action:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.toast-action:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 1px;
+}
+
+.toast .toast-action {
+  color: #4f46e5;
+}
+
+.toast .toast-action:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.toast-close {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.6;
+  cursor: pointer;
+  border-radius: var(--radius-4);
+}
+
+.toast-close:hover {
+  opacity: 1;
+}
+
+.toast-close:focus-visible {
+  opacity: 1;
+  outline: 1px solid currentColor;
+  outline-offset: 1px;
+}
+
+/* 胶囊停靠期：窗口被 Win32 区域裁成「轨道 +（展开时）面板」，默认的窗口几何锚点
+   会有一部分落在透明区外被区域裁掉。这里把 Toast 收进面板可见区（不扩大窗口、
+   不改区域）：横向按停靠边收拢（见下方 left 规则），纵向仍贴面板底边，不跟随
+   普通视口锚点，避免在 440 高的面板里压住正在编辑的正文。
+   收起态可见区域只有 56px 宽的轨道，容不下文案；且收起态没有触发 Toast 的操作
+   入口（复制/删除/保存都在面板内），因此收起时不绘制，展开后仍在队列中的提示
+   会继续显示。 */
+.dock-window.is-capsule .toast-stack {
+  max-width: 316px;
+  /* 重置基准的视觉中心锚点：top + bottom 同时生效会把队列拉满窗口高度 */
+  top: auto;
+  bottom: 18px;
+  transform: translateX(-50%);
+}
+/* 左停靠：面板 x=64…404，中心 234；右停靠：面板 x=0…340，中心 170 */
+.dock-window.is-capsule .capsule-dock.edge-left ~ .toast-stack {
+  left: calc(64px + (100% - 64px) / 2);
+}
+.dock-window.is-capsule .capsule-dock.edge-right ~ .toast-stack {
+  left: calc((100% - 64px) / 2);
+}
+/* 底部停靠：窗口高 504 = 面板 440 + 间隙 8 + 轨道 56，Toast 落在面板底边内 */
+.dock-window.is-capsule .capsule-dock.edge-bottom ~ .toast-stack {
+  bottom: 82px;
+}
+.dock-window.is-capsule .capsule-dock.is-collapsed ~ .toast-stack {
+  display: none;
+}
+}

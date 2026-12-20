@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import flatCss from "./styles-flat.css?raw";
 import themesCss from "./styles-themes.css?raw";
-import appCss from "./styles.css?raw";
+import { appStylesCss as appCss } from "./test/stylesCssSource";
 import workbenchCss from "./workbench/workbench.css?raw";
 import captureCss from "./capture/styles-capture.css?raw";
 import notificationCss from "./notifications/styles-notifications.css?raw";

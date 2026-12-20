@@ -1,0 +1,293 @@
+/*! 来源：src/styles.css 原 L10854–11144（capsule/capsule-edge-tab，按功能域拆分） */
+@layer base {
+/* ── Edge Tab（极简吸附态）──────────────────────────────────────
+   贴屏幕边缘的细玻璃标签：厚度 10px、沿边 46px（与 Rust
+   `CAPSULE_TAB_*` 常量同一契约，见 lib/capsuleLayout.ts）。
+   不显示胶囊功能图标，只留一条极细状态线；深浅主题沿用胶囊玻璃 Token。 */
+.capsule-tab {
+  position: absolute;
+  z-index: 3;
+  width: 10px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: var(--cap-tab-face);
+  /* 只做内描边/内侧高光：窗口区域恰好等于标签矩形，外投影会被 SetWindowRgn 裁掉。 */
+  box-shadow:
+    inset 0 0 0 1px var(--cap-tab-ring),
+    inset 0 1px 0 var(--cap-tab-edge);
+  /* 可拖动表面的统一光标语义（与 `.ui-drag-surface` 一致）：悬停 grab、
+     超过拖动阈值后 grabbing。标签是「可抓取的细柄」而不是普通按钮，
+     `pointer` 会让人以为只能点。 */
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition:
+    background 0.14s ease,
+    opacity 0.14s ease,
+    box-shadow 0.14s ease;
+}
+.capsule-tab.edge-left {
+  left: 0;
+  top: 50%;
+  translate: 0 -50%;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.capsule-tab.edge-right {
+  right: 0;
+  top: 50%;
+  translate: 0 -50%;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+.capsule-tab.edge-top {
+  top: 0;
+  left: 50%;
+  width: 46px;
+  height: 10px;
+  translate: -50% 0;
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+}
+.capsule-tab.edge-bottom {
+  bottom: 0;
+  left: 50%;
+  width: 46px;
+  height: 10px;
+  translate: -50% 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+/* 拖动光标语义（2026-11-05 · drag-cursor-feedback；2026-11-06 改为抓手）：
+   悬停/按下未形成拖动 = `grab`；超过 `classifyTabGesture` 的点击阈值后
+   （`EdgeTab` 维护 `.is-dragging`）切 `grabbing`，松手/取消即恢复。
+   光标**只由 WebView2 的 CSS 决定**：原生侧不再用 `SetCursor(IDC_HAND/ARROW)`
+   覆盖（那会在松手后把光标换成手形/箭头，且鼠标静止时不再有 WM_SETCURSOR
+   纠正，表现为「必须动一下鼠标才恢复」）。 */
+.capsule-tab.is-dragging {
+  cursor: grabbing;
+}
+@media (hover: hover) {
+  /* 悬停只提亮表面与轮廓，不改尺寸、不发光。 */
+  .capsule-tab:hover {
+    background: var(--cap-tab-face-hover);
+    box-shadow:
+      inset 0 0 0 1px var(--cap-tab-ring-hover),
+      inset 0 1px 0 var(--cap-tab-edge-hover);
+  }
+}
+/* 焦点环收在标签内部：10px 宽的区域外描边会被 Win32 区域裁掉。 */
+.capsule-tab:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 2px var(--cap-tab-focus),
+    inset 0 1px 0 var(--cap-tab-edge);
+}
+.capsule-tab-line {
+  width: 2px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--wing-badge);
+  opacity: 0.9;
+}
+.capsule-tab.edge-top .capsule-tab-line,
+.capsule-tab.edge-bottom .capsule-tab-line {
+  width: 18px;
+  height: 2px;
+}
+.capsule-tab[data-tone="idle"] .capsule-tab-line { background: var(--wing-badge); }
+.capsule-tab[data-tone="running"] .capsule-tab-line { background: var(--status-running); }
+.capsule-tab[data-tone="waiting"] .capsule-tab-line { background: var(--status-waiting); }
+.capsule-tab[data-tone="failed"] .capsule-tab-line { background: var(--status-error); }
+.capsule-tab[data-tone="disconnected"] .capsule-tab-line { background: var(--status-disconnected); }
+.capsule-tab[data-tone="unknown"] .capsule-tab-line { background: var(--status-disconnected); }
+
+/* 仅活动态呼吸（2026-11-09）：与 `.cap-orb` 同一套状态语言——running 最慢最克制、
+   waiting 稍快提示需要关注、failed 略快表示异常；idle / unknown / disconnected
+   保持静态，避免标签在无事可做时持续闪烁，也避免常驻动效把「呼吸」这个状态语义稀释掉。
+   只动这一条 2×18 状态线的透明度：标签窗口区域恰好是 10×46（SetWindowRgn），
+   外侧光晕/外扩描边都会被裁掉，所以不做尺寸与位移变化。 */
+@keyframes capsule-tab-line-breathe {
+  0%,
+  100% {
+    opacity: var(--tab-line-dim, 0.45);
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+.capsule-tab[data-tone="running"] .capsule-tab-line {
+  --tab-line-dim: 0.62;
+  animation: capsule-tab-line-breathe 3.2s ease-in-out infinite;
+}
+.capsule-tab[data-tone="waiting"] .capsule-tab-line {
+  --tab-line-dim: 0.4;
+  animation: capsule-tab-line-breathe 2.2s ease-in-out infinite;
+}
+.capsule-tab[data-tone="failed"] .capsule-tab-line {
+  --tab-line-dim: 0.4;
+  animation: capsule-tab-line-breathe 2.6s ease-in-out infinite;
+}
+/* 降低动态偏好：保留静态状态线（颜色仍表达 tone），不做呼吸。 */
+@media (prefers-reduced-motion: reduce) {
+  .capsule-tab[data-tone="running"] .capsule-tab-line,
+  .capsule-tab[data-tone="waiting"] .capsule-tab-line,
+  .capsule-tab[data-tone="failed"] .capsule-tab-line {
+    animation: none;
+    opacity: 0.9;
+  }
+}
+
+/* ── 胶囊 ⇄ Edge Tab 侧滑收纳 ───────────────────────────────────
+   四个停靠边共用同一组 keyframes：方向/裁剪轴由 `--tab-slide-*`
+   与 `--tab-clip` 参数化，动画逻辑只有一套（恢复用反向 keyframes）。
+   - 位移只用 transform，透明度只用 opacity，圆角/裁剪用 clip-path；
+     图标保持原尺寸（不缩放），因此不会被横向压缩变形。
+   - 收纳：轨道向停靠边滑出并裁成标签长度，后半段与标签交叉淡出；
+   - 恢复：从同一终点滑回，标签先淡出、图标后渐显。 */
+.capsule-dock {
+  --tab-slide-x: 0px;
+  --tab-slide-y: 0px;
+  --tab-clip: inset(0 0);
+}
+.capsule-dock.edge-left {
+  --tab-slide-x: -46px;
+  --tab-clip: inset(44.25% 0);
+}
+.capsule-dock.edge-right {
+  --tab-slide-x: 46px;
+  --tab-clip: inset(44.25% 0);
+}
+.capsule-dock.edge-top {
+  --tab-slide-y: -46px;
+  --tab-clip: inset(0 44.25%);
+}
+.capsule-dock.edge-bottom {
+  --tab-slide-y: 46px;
+  --tab-clip: inset(0 44.25%);
+}
+
+@keyframes capsule-rail-to-tab {
+  0% {
+    transform: none;
+    clip-path: inset(0 0);
+    opacity: 1;
+  }
+  55% {
+    transform: translate(var(--tab-slide-x), var(--tab-slide-y));
+    clip-path: var(--tab-clip);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--tab-slide-x), var(--tab-slide-y));
+    clip-path: var(--tab-clip);
+    opacity: 0;
+  }
+}
+@keyframes capsule-rail-from-tab {
+  0% {
+    transform: translate(var(--tab-slide-x), var(--tab-slide-y));
+    clip-path: var(--tab-clip);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+    clip-path: inset(0 0);
+    opacity: 1;
+  }
+}
+@keyframes capsule-tab-content-out {
+  0% { opacity: 1; }
+  46%, 100% { opacity: 0; }
+}
+@keyframes capsule-tab-content-in {
+  0%, 34% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes capsule-tab-in {
+  0%, 38% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes capsule-tab-out {
+  0% { opacity: 1; }
+  36%, 100% { opacity: 0; }
+}
+
+.capsule-dock.is-to-tab .capsule-rail {
+  animation: capsule-rail-to-tab 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.capsule-dock.is-from-tab .capsule-rail {
+  animation: capsule-rail-from-tab 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.capsule-dock.is-to-tab .cap-orb,
+.capsule-dock.is-to-tab .cap-nav,
+.capsule-dock.is-to-tab .cap-sep,
+.capsule-dock.is-to-tab .cap-collapse {
+  animation: capsule-tab-content-out 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.capsule-dock.is-from-tab .cap-orb,
+.capsule-dock.is-from-tab .cap-nav,
+.capsule-dock.is-from-tab .cap-sep,
+.capsule-dock.is-from-tab .cap-collapse {
+  animation: capsule-tab-content-in 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.capsule-tab.is-in {
+  animation: capsule-tab-in 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.capsule-tab.is-out {
+  animation: capsule-tab-out 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 减少动态：引擎已直接提交形态；CSS 侧同时取消过渡，避免宏观/微观两套开关不同步。 */
+@media (prefers-reduced-motion: reduce) {
+  .capsule-dock.is-to-tab .capsule-rail,
+  .capsule-dock.is-from-tab .capsule-rail,
+  .capsule-dock.is-to-tab .cap-orb,
+  .capsule-dock.is-to-tab .cap-nav,
+  .capsule-dock.is-to-tab .cap-sep,
+  .capsule-dock.is-to-tab .cap-collapse,
+  .capsule-dock.is-from-tab .cap-orb,
+  .capsule-dock.is-from-tab .cap-nav,
+  .capsule-dock.is-from-tab .cap-sep,
+  .capsule-dock.is-from-tab .cap-collapse,
+  .capsule-tab.is-in,
+  .capsule-tab.is-out {
+    animation: none;
+  }
+}
+
+/* 功能面板离场（Capsule → Edge Tab 的第一步）：先自然收合，再开始轨道侧滑。
+   引擎在 `PANEL_EXIT_MS` 内保留面板挂载，随后才推进相位并播放侧滑。 */
+.capsule-dock {
+  --panel-exit-x: 0px;
+  --panel-exit-y: 0px;
+}
+.capsule-dock.edge-left { --panel-exit-x: -12px; }
+.capsule-dock.edge-right { --panel-exit-x: 12px; }
+.capsule-dock.edge-top { --panel-exit-y: -12px; }
+.capsule-dock.edge-bottom { --panel-exit-y: 12px; }
+.capsule-dock.edge-left .capsule-panel { transform-origin: left center; }
+.capsule-dock.edge-right .capsule-panel { transform-origin: right center; }
+.capsule-dock.edge-top .capsule-panel { transform-origin: center top; }
+.capsule-dock.edge-bottom .capsule-panel { transform-origin: center bottom; }
+.capsule-panel.is-closing {
+  animation: capsule-panel-out 160ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  pointer-events: none;
+}
+@keyframes capsule-panel-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--panel-exit-x), var(--panel-exit-y)) scale(0.985);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .capsule-panel.is-closing {
+    animation: none;
+    opacity: 0;
+  }
+}
+}

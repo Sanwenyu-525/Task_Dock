@@ -1,0 +1,127 @@
+/*! 来源：src/styles.css 原 L17220–17346（pages/inbox，按功能域拆分） */
+/* ═══ 收集箱（CaptureInboxPanel，v0.7）═══
+   快速捕获的落地列表：只使用语义 Token，复用 filter-bar / seg-group / btn /
+   icon-btn / empty-state 等既有基类；正文按 3 行截断，长文本不撑破 400px 窄窗；
+   无循环动画，交互反馈交给既有 Toast。 */
+
+.inbox-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 100%;
+}
+
+.inbox-count-hint {
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.inbox-error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2-5);
+  border-radius: var(--radius-control);
+  border: 1px solid color-mix(in srgb, var(--c-danger) 35%, transparent);
+  background: color-mix(in srgb, var(--c-danger) 8%, transparent);
+}
+
+.inbox-error-text {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-11-5);
+  line-height: 1.5;
+  color: var(--c-danger);
+  overflow-wrap: anywhere;
+}
+
+.inbox-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+/* 收集箱卡：纯信息卡（整卡不可点，操作都在卡内按钮），
+   卡面 / 圆角 / 阴影由 .surface-card 统一提供，这里只负责信息结构与内边距。 */
+.inbox-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: var(--space-2) var(--space-2-5);
+}
+
+.inbox-item.is-done {
+  opacity: 0.68;
+}
+
+.inbox-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.inbox-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  background: var(--accent-soft);
+  white-space: nowrap;
+}
+
+.inbox-time {
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.inbox-content {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  line-height: 1.55;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+.inbox-note {
+  margin: 0;
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.inbox-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 22px;
+}
+
+/* 窄窗：先保证正文与操作按钮不被挤压，类型/状态标签允许换行 */
+@media (max-width: 400px) {
+  .inbox-head {
+    flex-wrap: wrap;
+  }
+}

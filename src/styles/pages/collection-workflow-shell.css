@@ -1,0 +1,201 @@
+/*! 来源：src/styles.css 原 L19681–19881（pages/collection-workflow-shell，按功能域拆分） */
+/* ═══ 收集与暂存合并入口（v0.8）═══
+   仅视觉整合层：双子页签 + 子页容器；两套子页面复用各自既有样式（inbox-* / shelf-*），
+   颜色/圆角一律语义 Token，无裸值、无持续动画。 */
+
+.collection-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.collection-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  /* 水平不再自留 14px：页头、子页签与下方分栏卡面共用外壳的页面留白基线，
+     避免同一页出现 20 / 22 / 34 三种左缘。 */
+  padding: var(--space-2-5) 0 2px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+
+.collection-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.collection-body > * {
+  flex: 1;
+}
+
+/* ── 一键工作流（v0.9）：卡片列表 / 步骤编排 / 运行进度 / 历史 ──
+   颜色一律语义 Token；卡面由 .task-card 统一下发，这里只负责布局与状态色。 */
+
+.workflows-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  padding: var(--space-3) var(--space-3-5);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.wf-head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+}
+
+.wf-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.wf-subtitle {
+  margin: 2px 0 0;
+  font-size: var(--font-size-11-5);
+  color: var(--text-secondary);
+}
+
+.wf-head-actions {
+  display: flex;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+}
+
+.wf-active-banner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px var(--space-2-5);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle, transparent);
+  font-size: var(--font-size-11-5);
+  color: var(--text-secondary);
+}
+
+/* 运行详情 / 历史二级页：与列表共用同一滚动容器，不制造嵌套滚动条。 */
+.wf-subpage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.wf-subpage-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.wf-subpage-title {
+  margin: 0;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-subpage-note {
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.wf-run-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+  margin-top: var(--space-1);
+}
+
+.wf-error-block {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2-5);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  font-size: var(--font-size-caption);
+  color: var(--status-error);
+}
+
+.wf-error-block p {
+  margin: 0;
+}
+
+.wf-error-text {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-caption);
+  color: var(--status-error);
+  overflow-wrap: anywhere;
+}
+
+.wf-hint-text {
+  margin: var(--space-1-5) 0 0;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.wf-empty {
+  padding: 18px var(--space-3);
+  border-radius: var(--radius-card);
+  border: 1px dashed var(--text-tertiary);
+  text-align: center;
+}
+
+.wf-empty p {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+
+.wf-empty-steps {
+  margin: var(--space-1-5) 0;
+  font-size: var(--font-size-11-5);
+  color: var(--text-tertiary);
+}
+
+
+
+
+
+.wf-card-desc {
+  margin: 2px 0 0;
+  font-size: var(--font-size-11-5);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.wf-card-enabled {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.wf-card-enabled input {
+  accent-color: var(--accent);
+}

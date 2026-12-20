@@ -1,0 +1,219 @@
+/*! 来源：src/styles.css 原 L10141–10357（capsule/capsule-search-files，按功能域拆分） */
+@layer base {
+/* ── 胶囊 · 全局搜索二级视图（2026-12-17）──────────────────────────
+   面板区内的内联搜索页：不弹浮层（胶囊窗口被 Win32 区域裁剪），
+   输入框 / 分类分段 / 结果列表 / 提示条 / 底栏自上而下排布，结果区内部滚动。
+   结果列表复用 GlobalSearchResults 的 .gs-* 结构，这里只按 --cap-* 语义
+   收敛表面与字号（非 sticky 分组头，避免半透明面板上出现实色底块）。 */
+.cap-gs {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cap-gs-field { flex: 0 0 auto; margin-bottom: var(--space-2); }
+.cap-gs-cats { flex: 0 0 auto; }
+.cap-gs-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 var(--space-0-5) var(--space-2);
+}
+.cap-gs-state {
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-2);
+  color: var(--cap-text-3);
+  font-size: var(--cap-font-meta);
+  text-align: center;
+}
+.cap-gs-state.is-error { color: var(--status-error); }
+.cap-gs-recent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-1) 0;
+}
+.cap-gs-recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-1-5) var(--space-1) 2px;
+  color: var(--cap-text-3);
+  font-size: var(--cap-font-meta);
+}
+.cap-gs-recent-clear {
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--cap-text-3);
+  font-size: var(--cap-font-meta);
+  padding: 0 var(--space-1);
+  cursor: pointer;
+}
+.cap-gs-recent-clear:hover { color: var(--cap-text-1); }
+.cap-gs-recent-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* 最近搜索行挂 `.cap-card.is-interactive`（卡面 / ring / hover / 焦点走全局卡片），
+   这里只定行内排版；形状差异用局部 --cap-card-radius 覆盖。 */
+.cap-gs-recent-item {
+  --cap-card-radius: var(--cap-radius-control);
+  width: 100%;
+  border: 0;
+  color: var(--cap-text-1);
+  font-size: var(--cap-font-body);
+  text-align: left;
+  padding: var(--space-2) var(--space-2-5);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-gs-notice {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--cap-chip-face);
+  box-shadow: 0 0 0 1px var(--cap-field-border);
+  color: var(--cap-text-1);
+  font-size: var(--cap-font-meta);
+}
+.cap-gs-notice > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-gs-notice-close {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--cap-text-3);
+  cursor: pointer;
+}
+.cap-gs-notice-close:hover { background: var(--cap-row-hover); color: var(--cap-text-1); }
+.cap-gs-notice-close:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-gs-foot { margin-top: var(--space-2); }
+
+/* 结果列表（GlobalSearchResults）在胶囊里的表面收敛：
+   胶囊变体给条目挂 `.cap-card.is-interactive`（卡面 / 1px ring / 圆角 / hover 走全局卡片），
+   组头按胶囊规范的分区标题层级（--cap-font-group-title + 700 + 主文字色），
+   组内条目之间留 6px 卡缝、组间留 8px。 */
+.cap-gs .gs-results { gap: var(--space-2); }
+/* 连续输入时保留上一份结果做淡化占位（data-stale），不把正文逐字闪成「搜索中…」；
+   刷新期间不可点（Enter 也在组件内 loading 守卫），新结果返回即替换。 */
+.cap-gs-results { transition: opacity 0.12s ease; }
+.cap-gs-results[data-stale="true"] {
+  opacity: 0.55;
+  pointer-events: none;
+}
+.cap-gs .gs-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+.cap-gs .gs-group-head {
+  position: static;
+  background: transparent;
+  padding: var(--space-2) var(--space-1) 0;
+  color: var(--cap-text-1);
+  font-size: var(--cap-font-group-title);
+  font-weight: var(--font-weight-group-title);
+}
+.cap-gs .gs-group-more { color: var(--cap-text-3); font-size: var(--cap-font-meta); font-weight: 400; }
+.cap-gs .gs-item {
+  --cap-card-radius: var(--cap-radius-control);
+  color: var(--cap-text-1);
+  padding: var(--space-2) var(--space-2-5);
+}
+/* 键盘选中项（active）：在卡面之上叠一圈强调 ring，鼠标 hover 仍由卡片 hover 卡面表达。 */
+.cap-gs .gs-item.active {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent),
+    var(--cap-card-shadow);
+}
+.cap-gs .gs-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-gs .gs-item-icon {
+  background: var(--cap-chip-face);
+  color: var(--cap-text-2);
+  border-radius: var(--radius-md);
+}
+.cap-gs .gs-item-icon.is-real { background: transparent; }
+.cap-gs .gs-item-title { font-size: var(--cap-font-body); font-weight: 600; }
+.cap-gs .gs-item-sub,
+.cap-gs .gs-item-side { font-size: var(--cap-font-meta); color: var(--cap-text-3); }
+.cap-gs .gs-hit { background: var(--cap-accent-soft); color: var(--cap-text-1); }
+
+/* 文件工作区面板：目录行（两行文本：目录名 + 完整路径）。
+   路径可能很长，用省略号而不是换行——行高固定才能保证 6 行放得下。 */
+.cap-file-row {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: 6px var(--space-3);
+  border: 0;
+  border-radius: var(--cap-radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.cap-file-row:hover { background: var(--wing-hover); }
+.cap-file-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-file-icon { display: grid; place-items: center; color: var(--text-secondary); flex: 0 0 auto; }
+.cap-file-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.cap-file-name {
+  font-size: 13px;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-file-path {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;   /* 长路径优先露出末尾目录名 */
+  text-align: left;
+}
+/* 只读信息行（手机互传的设备/接收文件）：不是按钮，别给悬停底色与指针 */
+.cap-file-row.is-static { cursor: default; min-height: 40px; }
+.cap-file-row.is-static:hover { background: transparent; }
+.cap-file-section {
+  margin: 6px 0 2px;
+  padding: 0 var(--space-3);
+  font-size: var(--cap-font-group-title);
+  line-height: var(--line-height-group-title);
+  font-weight: var(--font-weight-group-title);
+  color: var(--cap-text-1);
+  letter-spacing: 0;
+}
+.cap-file-notice {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+}

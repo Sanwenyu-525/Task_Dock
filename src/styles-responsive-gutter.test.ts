@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import appCss from "./styles.css?raw";
+import { appStylesCss as appCss } from "./test/stylesCssSource";
 import themeCss from "./styles-themes.css?raw";
 import primitivesCss from "./styles-ui/primitives.css?raw";
 import { shelfCss } from "./test/shelfCssSource";

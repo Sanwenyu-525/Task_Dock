@@ -1,0 +1,302 @@
+/*! 来源：src/styles.css 原 L18014–18315（pages/planning-workspace-milestones，按功能域拆分） */
+/* 里程碑：宽容器水平时间轴，窄窗纵向 */
+.planning-milestones-page {
+  gap: var(--space-2-5);
+}
+
+.planning-milestones-toolbar {
+  align-items: center;
+}
+
+.planning-milestones-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.planning-milestones-summary > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.planning-muted {
+  font-size: var(--font-size-10);
+  line-height: 1.45;
+  color: var(--text-tertiary);
+}
+
+.planning-timeline {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1) 2px var(--space-2);
+  display: flex;
+  gap: var(--space-3-5);
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.planning-timeline-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1 0 220px;
+  padding-top: 30px;
+  min-width: 0;
+}
+
+.planning-timeline-node:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: 34px;
+  right: -14px;
+  height: 1px;
+  background: var(--border-strong);
+}
+
+.planning-timeline-marker {
+  position: absolute;
+  top: 0;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: 9.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.planning-timeline-node.stage-done .planning-timeline-marker {
+  color: var(--status-success);
+  border-color: color-mix(in srgb, var(--status-success) 45%, transparent);
+  background: color-mix(in srgb, var(--status-success) 14%, transparent);
+}
+
+.planning-timeline-node.stage-ongoing .planning-timeline-marker {
+  color: var(--status-waiting);
+  border-color: color-mix(in srgb, var(--status-waiting) 45%, transparent);
+  background: color-mix(in srgb, var(--status-waiting) 14%, transparent);
+}
+
+.planning-timeline-node.stage-overdue .planning-timeline-marker {
+  color: var(--status-disconnected);
+  border-color: color-mix(in srgb, var(--status-disconnected) 45%, transparent);
+  background: color-mix(in srgb, var(--status-disconnected) 14%, transparent);
+}
+
+/* 卡面/圆角/阴影/内边距由统一壳 .task-card 下发；逾期状态只由徽标表达。 */
+.planning-timeline-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.planning-timeline-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+}
+
+.planning-timeline-card-head h4 {
+  margin: 0;
+  font-size: var(--font-size-12-5);
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.planning-stage-badge {
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: var(--text-tertiary);
+}
+
+.planning-stage-badge.stage-done { color: var(--status-success); }
+.planning-stage-badge.stage-ongoing { color: var(--status-waiting); }
+.planning-stage-badge.stage-overdue { color: var(--status-disconnected); }
+.planning-stage-badge.stage-not_started { color: var(--text-secondary); }
+.planning-stage-badge.stage-empty { color: var(--text-tertiary); }
+
+.planning-timeline-desc {
+  margin: 0;
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.planning-timeline-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.planning-timeline-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.planning-timeline-progress-text {
+  font-size: var(--font-size-10);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.planning-timeline-progress-text.is-empty {
+  color: var(--text-tertiary);
+}
+
+.planning-timeline-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.planning-timeline-actions .btn {
+  margin-right: auto;
+}
+
+/* ── 宽容器：分栏 / 四列 / 水平时间轴 ── */
+@container planning (min-width: 640px) {
+  .planning-overview-layout {
+    grid-template-columns: minmax(190px, 220px) minmax(0, 1fr);
+  }
+
+  .planning-project-list {
+    display: flex;
+    position: sticky;
+    top: 8px;
+    max-height: calc(100vh - 190px);
+    overflow-y: auto;
+  }
+
+
+  .planning-detail-sections {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 中等宽容器：看板四列保留，但允许横向滚动而不撑破整窗 */
+@container planning (max-width: 860px) {
+  .planning-kanban {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(230px, 1fr);
+    grid-template-columns: none;
+    overflow-x: auto;
+    padding-bottom: var(--space-1);
+  }
+}
+
+/* 窄窗（320/400）：全部单列；看板按状态纵向分组；时间轴纵向 */
+@container planning (max-width: 460px) {
+  .planning-view-bar {
+    align-items: stretch;
+  }
+
+  .planning-view-tabs {
+    width: 100%;
+  }
+
+  .planning-view-tab {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 5px var(--space-1-5);
+    font-size: var(--font-size-10-5);
+  }
+
+  .planning-view-project {
+    flex: 1 1 100%;
+  }
+
+  .planning-kanban {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-x: visible;
+    padding-bottom: 0;
+  }
+
+  .planning-kanban-column.is-wide {
+    max-width: none;
+  }
+
+  .planning-timeline {
+    flex-direction: column;
+    gap: var(--space-1);
+    overflow-x: visible;
+    padding: 2px 0 var(--space-1);
+  }
+
+  .planning-timeline-node {
+    flex: none;
+    padding-top: 0;
+    padding-left: 34px;
+  }
+
+  .planning-timeline-node:not(:last-child)::after {
+    top: 34px;
+    bottom: -4px;
+    left: 10px;
+    right: auto;
+    width: 1px;
+    height: auto;
+  }
+
+  .planning-timeline-marker {
+    top: 12px;
+    left: 0;
+  }
+
+
+
+  .planning-add-feature {
+    margin-left: 0;
+  }
+
+  .planning-search {
+    flex: 1 1 100%;
+  }
+
+  .planning-kanban-toolbar,
+  .planning-milestones-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* 动效尊重 reduced-motion：进度条与卡片不做过渡 */
+@media (prefers-reduced-motion: reduce) {
+  .planning-meter-fill,
+  .planning-view-tab,
+  .planning-project-item,
+  .planning-kanban-card {
+    transition: none;
+  }
+}
+
+
+/* ═══ 文件暂存架（v0.8）═══
+   与剪贴板/规划中心共用同一视觉词汇：--radius-card 卡片、--control-face 控件面、
+   hover 变边框不变背景、11–12px 文本密度；颜色/圆角/阴影一律语义 Token，
+   禁止裸值。列表滚动交给原生 overflow，无虚拟滚动动画。 */

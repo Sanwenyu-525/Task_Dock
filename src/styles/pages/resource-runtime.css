@@ -1,0 +1,381 @@
+/*! 来源：src/styles.css 原 L22050–22430（pages/resource-runtime，按功能域拆分） */
+/* ══════════ 资源管理 · 功能运行（v0.15） ══════════
+   只读状态 + 模块级暂停/恢复。紧凑行式布局，不做大卡片；窄窗下说明换行、
+   操作按钮落到下一行，不产生横向溢出。 */
+
+.wb-materials-item .wb-materials-item-name {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 400px) {
+  .wb-materials-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── 开发工作台（2026-11）────────────────────────────────────────
+   以「当前开发任务」为核心的任务优先布局：A 当前任务 / B Agent 运行 /
+   C 需要处理 / D 快速继续。只使用语义 Token（--surface-raised /
+   --border-subtle / --status-* / --text-*），不引入新颜色体系；
+   组件结构与数据来源见 DevWorkbenchPanel.tsx 头注。 */
+
+
+
+
+.wb-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  padding: var(--space-2-5) 2px var(--space-3-5);
+}
+
+/* B/C 双列；窄窗（320–400）收成单列，避免横向滚动 */
+
+.wb-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  /* Design System v1：卡片 16/18 内距 + 实白面。原先 14/16 + 半透明白
+     让卡片在浅灰渐变窗上「发白、发虚」，与背景分不开。 */
+  padding: var(--space-4) 18px var(--space-4);
+  min-width: 0;
+}
+
+.wb-section-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.wb-section-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-card-title);
+  line-height: var(--line-height-card-title);
+  font-weight: var(--font-weight-card-title);
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.wb-section-title .badge {
+  margin-left: 2px;
+}
+
+.wb-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 5px var(--space-1-5);
+  border-radius: var(--radius-sm);
+  min-height: 28px;
+  min-width: 0;
+}
+
+/* 行内固定件不参与收缩：窄窗下 badge/按钮整体换行，而不是逐字折行 */
+.wb-row .action-kind,
+.wb-row .badge,
+.wb-row .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* 「与当前任务相关」标记：书签图标替代文字徽标，给标题留出可读宽度 */
+.wb-current-mark {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+}
+
+.wb-row:hover {
+  background: var(--surface-hover);
+}
+
+/* 整行可点的条目（需要处理）：恢复按钮语义，无默认按钮外观 */
+.wb-row-btn {
+  width: 100%;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+
+.wb-row-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.wb-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wb-row-title {
+  font-size: var(--font-size-12-5);
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wb-row-sub {
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wb-row-meta {
+  flex-shrink: 0;
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.wb-recent-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 5px var(--space-1-5);
+  border-radius: var(--radius-sm);
+  min-width: 0;
+}
+
+.wb-recent-row:hover {
+  background: var(--surface-hover);
+}
+
+/* Agent 运行六态摘要芯片：数字 + 文字双编码（不只靠颜色） */
+.wb-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  margin: 2px 0 var(--space-2);
+}
+
+/* 证据边界说明：已安装 / 已接入 / 在线只由真实事件判定 */
+.wb-evidence {
+  margin: 0 0 var(--space-2);
+}
+
+.wb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  padding: 2px var(--space-2);
+}
+
+.wb-chip em {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.wb-chip.tone-waiting em {
+  color: var(--status-waiting);
+}
+
+.wb-chip.tone-failed em {
+  color: var(--status-error);
+}
+
+.wb-chip.tone-running em {
+  color: var(--status-running);
+}
+
+.wb-chip.tone-disconnected em {
+  color: var(--status-disconnected);
+}
+
+.wb-task-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: 2px;
+  min-width: 0;
+}
+
+.wb-task-title {
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--text-primary);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2-5);
+  margin-top: var(--space-1);
+}
+
+.wb-meta-item {
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.wb-meta-item.is-overdue {
+  color: var(--status-error);
+}
+
+.wb-meta-scene {
+  color: var(--accent);
+}
+
+.wb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  margin: var(--space-2-5) 0 2px;
+}
+
+/* 确认完成的两段式按钮：点亮时用危险色提示「即将写入状态」 */
+.wb-actions .btn.danger {
+  color: var(--c-danger);
+  border-color: color-mix(in srgb, var(--c-danger) 45%, transparent);
+}
+
+.wb-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-2) var(--space-3-5);
+  margin-top: var(--space-2-5);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.wb-links-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: var(--space-1);
+}
+
+.wb-links-title .badge {
+  margin-left: 2px;
+}
+
+/* 空态与失效态 */
+.wb-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.wb-empty-title {
+  margin: 0;
+  font-size: var(--font-size-12-5);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.wb-empty .endpoint-hint {
+  margin: 0;
+}
+
+.wb-pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: var(--space-1) 0;
+}
+
+.wb-empty-more {
+  align-self: flex-start;
+}
+
+.wb-stale {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--font-size-caption);
+  color: var(--status-error);
+}
+
+.wb-stale-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.wb-error-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--font-size-caption);
+  color: var(--status-error);
+  min-width: 0;
+}
+
+/* 窄窗（<560px，覆盖 320/400 窄窗验收口径）：双列收单列，页头纵向排布 */
+@media (max-width: 559px) {
+  .wb-links {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-row,
+  .wb-recent-row {
+    transition: none;
+  }
+}
+
+/* 任务卡「设为当前任务」入口（开发工作台锚点）：已是当前任务时显示静态标记 */
+.task-current.is-current {
+  color: var(--accent);
+  cursor: default;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 胶囊任务面板「当前任务」置顶条：轻量单行，不挤占分段列表 */
+.cap-current-row {
+  align-items: center;
+  gap: var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--cap-accent-soft, var(--accent-soft));
+}
+
+.cap-current-flag {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  flex-shrink: 0;
+}

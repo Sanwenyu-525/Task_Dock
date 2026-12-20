@@ -1,0 +1,397 @@
+/*! 来源：src/styles.css 原 L3–396（shell/tokens-reset，按功能域拆分） */
+@layer base {
+/* ════════════════════════════════════════════════════════════════
+   Task Dock v0.3 全局样式
+   设计 Token 体系：配色（light/dark/system）× 材质（solid/glass）正交。
+   - solid：不透明表面，兼容性最佳
+   - glass：半透明 tint + 原生 Mica/Acrylic（由 Rust 端应用，
+     CSS 不叠加 backdrop-filter，避免双重模糊；data-material 仅在
+     原生效果真正生效时为 glass）
+   圆角基线：窗口 14px · 卡片 10px · 控件 8px
+   ════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* 表面（solid 基线，浅色） */
+  --surface-base: #f7f8fc;
+  --surface-raised: #ffffff;
+  --surface-overlay: #ffffff;
+  /* 剪贴板详情 sticky 顶栏专用表面（兜底）：内容从它下方滚过，必须完全不透明 */
+  --clip-detail-face: #ffffff;
+  --surface-hover: rgba(99, 102, 241, 0.08);
+  /* 玻璃 tint（glass 模式下作为 surface 的半透明替代来源） */
+  --glass-tint: rgba(248, 250, 255, 0.70);
+  --glass-blur: 24px;
+  --glass-saturation: 1.25;
+  /* 边框 */
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  /* 顶层窗口外轮廓（窗口级 1px 细线，不用于页面内分隔）：
+     比 --border-subtle 略强，保证在浅色壁纸/浅色应用背景上仍能看出窗口边界，
+     且保持冷灰蓝而非中性黑——与浅蓝主题一致。 */
+  --window-border: rgba(90, 115, 165, 0.20);
+  /* 文本 */
+  --text-primary: #1a2333;
+  --text-secondary: #5b6779;
+  --text-tertiary: #8b96a8;
+  /* 强调 */
+  --accent: #6366f1;
+  --accent-hover: #4f46e5;
+  --accent-soft: rgba(99, 102, 241, 0.10);
+  --accent-text-on: #ffffff;
+  /* 状态语义
+     浅色状态色同时用于「点/环」与「文字」：原值按图形填充选色，作正文时
+     只有 2.13–3.68:1（验收 UI-06）。整体压深 2 档，图形区分度不变，
+     文字全部 ≥5:1；深色块（下方 data-theme=dark）保持高亮值。 */
+  --status-running: #1d4ed8;
+  --status-waiting: #c2410c;
+  --status-success: #15803d;
+  --status-error: #b91c1c;
+  --status-disconnected: #5b6577;
+  /* 文件类型图标色调（暂存架/收集箱）：按文件类别区分，不复用状态语义。
+     文档/链接跟随强调色，其余类别在深色主题单独提亮，保证图标可辨。 */
+  --file-tone-doc: var(--accent);
+  --file-tone-sheet: #15803d;
+  --file-tone-slide: #c2410c;
+  --file-tone-image: #0e7490;
+  --file-tone-media: #7c3aed;
+  --file-tone-archive: #b45309;
+  --file-tone-code: #0f766e;
+  --file-tone-data: #0369a1;
+  --file-tone-program: #475569;
+  --file-tone-folder: #b45309;
+  --file-tone-link: var(--accent);
+  --file-tone-text: var(--text-secondary);
+  --file-tone-other: var(--text-secondary);
+  /* 优先级 */
+  --p0: #b91c1c;
+  --p1: #c2410c;
+  --p2: #1d4ed8;
+  --p3: #5b6577;
+  /* 阴影与圆角 */
+  --shadow-overlay: 0 10px 34px rgba(15, 23, 42, 0.16), 0 1px 3px rgba(15, 23, 42, 0.08);
+  --shadow-raised: 0 2px 8px rgba(15, 23, 42, 0.06);
+  --radius-window: 14px;
+  --radius-card: 10px;
+  --radius-control: 8px;
+  /* 贴边吸附反馈 / Smart Dock Capsule（v0.6 专项）：
+     引用 accent / surface / status 系 Token，明暗与两套视觉预设自动跟随 */
+  --accent-gradient: linear-gradient(135deg, var(--accent), var(--accent-hover));
+  /* 胶囊卡片自带的不透明底：停靠期根窗口必须透明（区域外不能绘制），
+     `--card-face` 只是叠在窗口底色上的半透明渐变，不能单独承担胶囊表面。
+     主题层会按预设 × 明暗覆盖为对应底色；这里只是兜底。 */
+  --capsule-face: #f7f8fc;
+  /* 液态翼片（v0.7 方案 B）表面材质：**跨厚度**三段冷蓝白渐变。
+     near = 贴屏幕边缘（环境遮蔽，最深）· mid = 中段 · far = 朝屏幕内部（最亮）。
+     方向由 `CapsuleWing` 按停靠边换算成 SVG 渐变坐标，四边共用一套语义。
+     透明感靠「稳定实色 + 分层高光」制造，不靠降低 alpha——历史上把 alpha
+     调低会让胶囊在深色桌面上直接消失。 */
+  --wing-near: #bfd0ef;
+  --wing-mid: #d5e4fa;
+  --wing-far: #e9f2ff;
+  /* 内侧高光带 / 环境色反射 / 贴边暗部的不透明度。
+     浅色下压低高光带：far 侧的高光与白桌面几乎同色，过强会让翼片左缘“融进”白底。 */
+  --wing-spec: 0.42;
+  --wing-haze: rgba(108, 124, 240, 0.10);
+  --wing-shade: 0.10;
+  /* 轮廓高光：只在内侧边缘可见，靠屏幕边缘完全淡出（不是一圈 border） */
+  --wing-rim-a: 0.03;
+  --wing-rim-b: 0.36;
+  /* 轨道内部元素 */
+  --wing-divider: color-mix(in srgb, var(--c-night) 15%, transparent);
+  /* 悬停面 vs 选中面：悬停必须**轻于**选中，否则鼠标划过时看起来比真正选中的
+     还亮（旧值是 hover 16% / active 13%，恰好反了）。 */
+  --wing-hover: color-mix(in srgb, var(--c-accent) 9%, transparent);
+  --wing-active: color-mix(in srgb, var(--c-accent) 20%, transparent);
+  --wing-active-inner: color-mix(in srgb, var(--c-paper) 85%, transparent);
+  --wing-icon: color-mix(in srgb, var(--text-secondary) 55%, var(--c-night));
+  --wing-collapse: color-mix(in srgb, var(--text-secondary) 92%, transparent);
+  --wing-badge: color-mix(in srgb, var(--c-accent) 88%, #4f46e5);
+  --wing-badge-ring: color-mix(in srgb, var(--capsule-face) 92%, transparent);
+  /* Agent 总状态节点：浅色下是**翼片上的玻璃片**（浅底 + 紫罗兰字形），
+     与效果图一致——不是一个漂浮的紫色按钮；深色才用实色渐变球保证对比。 */
+  /* 总状态是胶囊的「主按钮」，恒为蓝紫渐变（效果图口径）；语义色只做外圈环，
+     不用整块换色——等待确认时整颗球变橙会把品牌色让位给告警色。 */
+  --cap-orb-face: linear-gradient(148deg, #4d5bd6 0%, #5b57cf 52%, #7c4ee0 100%);
+  --cap-orb-glyph: rgba(255, 255, 255, 0.94);
+  --cap-orb-inner: rgba(255, 255, 255, 0.18);
+  /* 功能面板：与翼片同一套冷蓝玻璃（顶部环境光 + 内侧边缘高光 + 轻投影） */
+  /* 玻璃面：顶部环境光 + 冷白偏蓝的斜向渐变（对照 01..04 四张效果图）。
+     只做静态叠色，不引入实时模糊/滤镜。 */
+  --wing-panel-face:
+    radial-gradient(120% 78% at 6% -8%, rgba(255, 255, 255, 0.92), transparent 62%),
+    linear-gradient(168deg, rgba(255, 255, 255, 0.66) 0%, rgba(238, 244, 255, 0.34) 46%, rgba(226, 234, 252, 0.22) 100%);
+  --wing-panel-base: #e4eefb;
+  --wing-panel-border: color-mix(in srgb, #ffffff 60%, transparent);
+  --wing-panel-inner: rgba(255, 255, 255, 0.92);
+  /* 面板与白桌面之间的冷色描边：白内高光在白底上不可见，需要一条低对比冷线定位边界 */
+  --wing-panel-edge: rgba(92, 112, 156, 0.16);
+  --wing-panel-shadow:
+    0 1px 2px rgba(52, 62, 110, 0.05),
+    0 12px 28px -18px rgba(52, 62, 110, 0.45);
+  /* 胶囊几何（CSS px）：隐藏坐标用 capsuleStripPhysical = round(32 × DPI)，
+     两者严格对应，内容不被窗口边界裁切 */
+  --snap-capsule-t: 32px;
+  --snap-capsule-l: 120px;
+  --snap-hint-band: var(--accent-gradient);
+  --snap-feedback-bg: var(--surface-raised);
+  --snap-feedback-border: var(--border-strong);
+  --snap-feedback-text: var(--accent);
+  --snap-dock-line: var(--accent);
+  --snap-capsule-face: var(--surface-raised);
+  --snap-capsule-border: var(--border-strong);
+  --snap-capsule-text: var(--text-secondary);
+  --snap-capsule-num: var(--text-primary);
+  --snap-alert-ring-failed: rgba(239, 68, 68, 0.5);
+  --snap-alert-ring-waiting: rgba(249, 115, 22, 0.5);
+  /* ── 共享响应式布局量（2026-11-16）────────────────────────────
+     桌面端所有功能页共用的**几何事实源**：卡片密度、最小内容宽度、命中区、
+     侧栏上下限、页面内边距与媒体预览高度。这里只放几何量，不放颜色——
+     颜色仍由上面的语义 Token 与主题层承担，禁止在这里长出第二套皮肤。
+     页面可按内容最小宽度覆盖单个变量（例如长文本页提高 --layout-card-min），
+     但不得另建一套断点数字。 */
+  --layout-gap-compact: 6px;
+  --layout-gap: 14px;
+  --layout-gap-comfort: 12px;
+  --layout-row-min: 34px;
+  /* 卡片最小合理宽度：再窄就只剩类型标签与一行省略，失去预览价值。 */
+  --layout-card-min: 280px;
+  /* 单卡最大合理宽度：超过后正文行长过长、图片留白过多。 */
+  --layout-card-max: 560px;
+  /* 图标按钮最小命中区：低于 28px 时鼠标误点明显上升。 */
+  --layout-hit-target: 32px;
+  --layout-sidebar-min: 200px;
+  --layout-sidebar-max: 340px;
+  --layout-page-pad: 14px;
+  /* 普通内容页采用开发工作台的左右边距；紧凑内容宿主可覆盖这一语义值。 */
+  --layout-page-gutter: var(--page-pad-x);
+  /* 列表内图片预览的最大高度：宽屏用上限，窄屏用下限。 */
+  --layout-media-max-h: 240px;
+  /* ── 窗口几何（DIP，2026-11-16）────────────────────────────────
+     与 `src-tauri/src/window_layout.rs`、`src/lib/layoutMetrics.ts` 三处一一对应，
+     `layoutMetrics.test.ts` 会校验三者一致。用途只有两个：
+     1) 文档/测试的机器可读事实源；2) 极少数需要按窗口下限预留空间的布局。
+     **禁止**把它当成断点塞进 `@media`（CSS 变量在媒体查询里不生效）。 */
+  --layout-window-default-w: 1200px;
+  --layout-window-default-h: 760px;
+  --layout-window-min-w: 960px;
+  --layout-window-min-h: 600px;
+  --layout-window-floor-w: 960px;
+  --layout-window-floor-h: 480px;
+  /* 顶栏空间分配（窗口 chrome 专用；页面内容不要引用） */
+  --layout-topbar-height: 56px;
+  --layout-topbar-context-w: 180px;
+  --layout-topbar-context-min: 132px;
+  --layout-search-min: 132px;
+  /* 全局搜索几何（与 `src/lib/layoutMetrics.ts` 的 SEARCH_METRICS 一致，
+     `layoutMetrics.test.ts` 校验）。字段与结果面板分开：字段不挤压顶栏控件，
+     面板保证结果标题/分类按钮完整显示。 */
+  --layout-search-max: 392px;
+  --layout-search-basis: 268px;
+  --layout-search-panel-max: 472px;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --surface-base: #171b24;
+  --surface-raised: #1f2532;
+  --surface-overlay: #262d3d;
+  --clip-detail-face: #262d3d;
+  --surface-hover: rgba(129, 140, 248, 0.14);
+  --glass-tint: rgba(18, 23, 34, 0.66);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --window-border: rgba(148, 170, 210, 0.18);
+  --text-primary: #e6eaf2;
+  --text-secondary: #9aa5b8;
+  --text-tertiary: #6b7688;
+  --accent: #818cf8;
+  --accent-hover: #6366f1;
+  --accent-soft: rgba(129, 140, 248, 0.16);
+  --status-running: #60a5fa;
+  --status-waiting: #fb923c;
+  --status-success: #4ade80;
+  --status-error: #f87171;
+  --status-disconnected: #6b7688;
+  --file-tone-doc: #a5b4fc;
+  --file-tone-sheet: #4ade80;
+  --file-tone-slide: #fb923c;
+  --file-tone-image: #67e8f9;
+  --file-tone-media: #c4b5fd;
+  --file-tone-archive: #fbbf24;
+  --file-tone-code: #5eead4;
+  --file-tone-data: #7dd3fc;
+  --file-tone-program: #94a3b8;
+  --file-tone-folder: #d9ab54;
+  --file-tone-link: var(--accent);
+  --file-tone-text: var(--text-secondary);
+  --file-tone-other: var(--text-secondary);
+  --p0: #f87171;
+  --p1: #fb923c;
+  --p2: #60a5fa;
+  --p3: #64748b;
+  --shadow-overlay: 0 10px 34px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-raised: 0 2px 8px rgba(0, 0, 0, 0.28);
+  --capsule-face: #1f2532;
+  /* 翼片深色：深蓝灰玻璃——跨厚度渐变从近边缘的深色抬到内侧的蓝灰，
+     保留足够实色底，光泽只做边缘反射，不靠高强度外发光。 */
+  --wing-near: #0f1420;
+  --wing-mid: #1d2434;
+  --wing-far: #313b50;
+  --wing-spec: 0.26;
+  --wing-haze: rgba(129, 140, 248, 0.16);
+  --wing-shade: 0.28;
+  --wing-rim-a: 0.02;
+  --wing-rim-b: 0.32;
+  --wing-divider: color-mix(in srgb, #ffffff 10%, transparent);
+  --wing-hover: color-mix(in srgb, var(--c-accent) 12%, transparent);
+  --wing-active: color-mix(in srgb, var(--c-accent) 26%, transparent);
+  /* 深色悬停指示条：16% 白在深蓝灰翼片上几乎看不见，提到 52% */
+  --wing-active-inner: color-mix(in srgb, #ffffff 52%, transparent);
+  --wing-icon: color-mix(in srgb, var(--text-secondary) 92%, #ffffff);
+  --wing-collapse: color-mix(in srgb, var(--text-secondary) 76%, transparent);
+  --wing-badge: color-mix(in srgb, var(--c-accent) 78%, #4338ca);
+  --wing-badge-ring: color-mix(in srgb, var(--capsule-face) 94%, transparent);
+  --cap-orb-face: linear-gradient(148deg, #4d5bd6 0%, #5b57cf 52%, #7c4ee0 100%);
+  --cap-orb-glyph: rgba(255, 255, 255, 0.94);
+  --cap-orb-inner: rgba(255, 255, 255, 0.18);
+  --wing-panel-base: #171c29;
+  --wing-panel-face:
+    radial-gradient(120% 78% at 6% -8%, rgba(255, 255, 255, 0.10), transparent 62%),
+    linear-gradient(168deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.028) 46%, rgba(0, 0, 0, 0.10) 100%);
+  --wing-panel-border: rgba(255, 255, 255, 0.09);
+  --wing-panel-inner: rgba(255, 255, 255, 0.10);
+  --wing-panel-edge: rgba(255, 255, 255, 0.06);
+  --wing-panel-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.35),
+    0 14px 30px -18px rgba(0, 0, 0, 0.85);
+  /* Smart Dock Capsule 深色覆盖 */
+  --snap-alert-ring-failed: rgba(248, 113, 113, 0.55);
+  --snap-alert-ring-waiting: rgba(251, 146, 60, 0.55);
+  color-scheme: dark;
+}
+
+/* ── 高对比度：提高边框与文本反差 ──
+   覆盖必须写在 styles-themes.css 的 theme 层：base 层声明的 :root 会被
+   预设选择器（:root[data-preset]）整体压掉（UI-19）。 */
+
+/* ── 减少动态：关闭呼吸/旋转动画与过渡 ── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+  /* WebView 透明背景：让原生 Mica/Acrylic 或桌面透出 */
+  background: transparent;
+}
+
+body {
+  font-family: "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif;
+  font-size: var(--font-size-secondary);
+  line-height: 1.45;
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+  color: var(--text-primary);
+  /* 原生光标颜色随主题；高度由 font-size 决定，只能靠统一字号修复 */
+  caret-color: var(--input-caret-color);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  padding: 5px var(--space-2);
+  outline: none;
+  user-select: text;
+  transition: border-color 0.12s;
+}
+
+/* Native text-entry defaults: size variants may still change layout and typography. */
+:where(input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="password"]), textarea) {
+  font-size: var(--input-font-size);
+  line-height: var(--input-line-height);
+}
+
+input:hover,
+select:hover,
+textarea:hover {
+  border-color: var(--border-strong);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--accent);
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* 统一键盘焦点可见性。
+   注意：文本输入元素不在此画 outline——
+   - 裸输入框的焦点指示是自身 :focus 的边框/阴影（见 input:focus 及 theme 层）；
+   - 包在组合容器里的输入（快速添加 / 搜索框 / 剪贴板搜索等）由容器
+     :focus-within 的边框或阴影环表达聚焦；
+   若在这里再画一层 outline，容器与 input 会出现双重矩形描边，
+   且 Chromium 对文本输入无论鼠标还是键盘聚焦都匹配 :focus-visible。 */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+
+/* 弹窗面板（.ui-dialog / .modal 的 tabIndex=-1 容器，由焦点陷阱聚焦）同样不画焦点环：
+   环画在 1px 描边之外，会与阴影叠成第三层同心边，键盘打开弹窗时读成「发光外壳」。
+   焦点可见性由弹窗内的真实控件（按钮/输入框）承担，容器本身不重复描边。 */
+.ui-dialog:focus-visible,
+.modal:focus-visible {
+  outline: none;
+}
+
+code {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--font-size-micro);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  padding: 2px var(--space-1-5);
+  border-radius: var(--radius-5);
+  word-break: break-all;
+  user-select: text;
+}
+}

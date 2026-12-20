@@ -1,0 +1,289 @@
+/*! 来源：src/styles.css 原 L20649–20939（pages/shelf-fileop，按功能域拆分） */
+/* ══ 暂存架文件操作内嵌面板（移动 / 复制） ═══════════════════ */
+.shelf-fileop {
+  margin: 0 var(--space-3-5) var(--space-1-5);
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.shelf-fileop-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.shelf-fileop-head h3 {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.shelf-fileop-count {
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.shelf-fileop-hint {
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.shelf-fileop-close {
+  margin-left: auto;
+}
+
+.shelf-fileop-body {
+  display: flex;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.shelf-fileop-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  flex: 1;
+  min-width: 220px;
+}
+
+.shelf-fileop-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.shelf-fileop-dirlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 150px;
+  overflow: auto;
+}
+
+.shelf-fileop-dirlist li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.shelf-fileop-dir {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1) var(--space-1-5);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  text-align: left;
+  cursor: pointer;
+}
+
+.shelf-fileop-dir:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.shelf-fileop-dir:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 1px;
+}
+
+.shelf-fileop-dir.is-active {
+  border-color: var(--border-subtle);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+
+.shelf-fileop-dir:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.shelf-fileop-dir-name {
+  flex-shrink: 0;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.shelf-fileop-dir-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-tertiary);
+}
+
+.shelf-fileop-badge {
+  flex-shrink: 0;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+}
+
+.shelf-fileop-empty {
+  margin: 0;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.shelf-fileop-target,
+.shelf-fileop-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.shelf-fileop-label {
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.shelf-fileop-target-path {
+  font-size: var(--font-size-micro);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shelf-fileop-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.shelf-fileop-warn {
+  margin: 0;
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.shelf-fileop-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+  margin-top: 2px;
+}
+
+.shelf-fileop-result {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-1-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.shelf-fileop-summary {
+  margin: 0;
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.shelf-fileop-failures {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 132px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.shelf-fileop-failures li {
+  display: flex;
+  gap: var(--space-2);
+  font-size: var(--font-size-micro);
+  line-height: 1.45;
+}
+
+.shelf-fileop-failure-name {
+  flex-shrink: 0;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.shelf-fileop-failure-reason {
+  color: var(--text-tertiary);
+}
+
+/* 固定/最近目录分组、目标目录行与危险提示（全部使用语义 Token） */
+.shelf-fileop-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.shelf-fileop-target-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.shelf-fileop-target-row .shelf-fileop-target-path {
+  flex: 1;
+  min-width: 0;
+}
+
+.shelf-fileop-mode-hint {
+  margin: 0;
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+.shelf-fileop-warn.is-danger {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  color: var(--status-error);
+}
+
+.shelf-fileop:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 2px;
+}
+
+.shelf-detail-hint {
+  margin: 0;
+  width: 100%;
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 420px) {
+  .shelf-fileop-col {
+    min-width: 100%;
+  }
+}

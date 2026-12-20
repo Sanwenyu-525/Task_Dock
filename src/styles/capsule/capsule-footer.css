@@ -1,0 +1,126 @@
+/*! 来源：src/styles.css 原 L12022–12145（capsule/capsule-footer，按功能域拆分） */
+@layer base {
+/* 底栏：左侧摘要、右侧入口，一条 1px 发丝线；固定 36 高，
+   与列表最后一行留 12 的呼吸（面板 440 高时不会挤掉一行内容） */
+.cap-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  min-height: 36px;
+  /* 横向不留独立 inset：底栏外边线与标题/列表共享 --cap-pad-inline 对齐 */
+  padding: var(--space-2) 0 0;
+  /* 1px 线用 inset 阴影画：125%/150% DPI 下 border 会被亚像素吞掉 */
+  box-shadow: inset 0 1px 0 var(--cap-hairline);
+}
+.cap-foot-note {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--cap-font-meta);
+  color: var(--cap-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-link {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--cap-control-h-sm);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--cap-font-meta);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.cap-link:hover { background: var(--cap-accent-soft); }
+.cap-link:disabled { opacity: 0.5; cursor: default; background: transparent; }
+.cap-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* 进度条（任务底栏「已完成 1 项」）：6px 高，两端 pill */
+.cap-progress {
+  flex: 0 0 auto;
+  width: 74px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--cap-track);
+  overflow: hidden;
+}
+.cap-progress > i {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  transition: width 0.24s var(--ease-out, ease-out);
+}
+/* 进度形态（2026-12-18 选型 14：A 细轨默认 / B 分段刻度 / C 未知时长流光）
+   B 由调用方渲染多个 <i>（`.is-on` 表示已完成段），C 在单条填充上扫一条高光。 */
+.cap-progress.is-stepped {
+  display: flex;
+  gap: var(--space-1);
+  background: transparent;
+  overflow: visible;
+}
+.cap-progress.is-stepped > i {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: var(--radius-5);
+  background: var(--cap-track);
+  transition: background 0.18s ease;
+}
+.cap-progress.is-stepped > i.is-on { background: var(--accent); }
+.cap-progress.is-sweep > i {
+  position: relative;
+  overflow: hidden;
+}
+.cap-progress.is-sweep > i::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--accent-text-on) 62%, transparent),
+    transparent
+  );
+  animation: cap-progress-sweep 1.3s linear infinite;
+}
+@keyframes cap-progress-sweep {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(280%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cap-progress.is-sweep > i::after { animation: none; opacity: 0; }
+}
+
+/* 空状态 / 读取中：图标与文案之间 8px，动作按钮 28（次级档） */
+.cap-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-2-5);
+  color: var(--cap-text-3);
+  text-align: center;
+}
+/* 统一图标尺寸：调用方仍传 size（用于无 CSS 的场景），面板内以 26px 呈现 */
+.cap-empty > svg { width: 26px; height: 26px; }
+.cap-empty p { font-size: var(--cap-font-meta); color: var(--cap-text-2); }
+.cap-empty .cap-link { height: var(--cap-control-h-sm); }
+/* 读取失败：只有图标与文案进入语义色，说明保持中性，避免整块飘红 */
+.cap-empty.is-error > svg { color: var(--status-error); }
+.cap-empty.is-error p { color: var(--cap-text-1); }
+}

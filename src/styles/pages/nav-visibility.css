@@ -1,0 +1,387 @@
+/*! 来源：src/styles.css 原 L20230–20616（pages/nav-visibility，按功能域拆分） */
+/* 界面与导航（统一导航架构）：按面分组、键盘可用的上下排序。
+   只作用于本区块选择器，不复用/覆盖设置页其它分组样式。 */
+.nav-visibility-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  /* 折叠外壳与内边距由 SettingsPanel 的 CollapsibleSection 统一提供 */
+  padding: 0;
+}
+
+.nav-visibility-tabs {
+  display: flex;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+}
+
+.nav-visibility-hint {
+  margin: 0;
+  font-size: var(--font-size-11-5);
+  color: var(--text-secondary);
+}
+
+.nav-visibility-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--font-size-11-5);
+  color: var(--text-secondary);
+}
+
+.nav-visibility-preview {
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 排序列表：自身是滚动容器（拖拽自动滚动只作用于这里，不滚动整个设置页）。
+   max-height 用 vh 收敛，窄窗/矮窗下也不会把页面撑走；scrollbar-gutter 预留
+   滚动条宽度，两个界面切换时不出现行宽跳动。 */
+.nav-visibility-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  position: relative;
+  /* 2026-11-20：max-height clamp 限高已取消——列表升级为「导航自定义」独立
+     页面的弹性主体，高度由 .settings-page--split 的 flex 上下文给足
+     （settings-page.css），内部滚动语义不变；列表区域外（裸组件）为自然高度。 */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  /* 经典（非覆盖）细滚动条：系统开启「自动隐藏滚动条」时，只声明 width 会退化成
+     不可见的覆盖态；显式给 scrollbar-color 才会常显，长列表才有「可滚动」提示。 */
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-tertiary) 45%, transparent) transparent;
+  /* 左右各给 4px：焦点环不被 overflow 裁掉；负外边距抵消，行右边界不变。 */
+  padding-inline: var(--space-1);
+  margin-inline: -4px;
+}
+
+/* 旧内核兜底（支持标准 scrollbar-* 的 Chromium 会忽略这些伪元素规则） */
+.nav-visibility-list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.nav-visibility-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.nav-visibility-list::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--radius-4);
+  background: color-mix(in srgb, var(--text-tertiary) 40%, transparent);
+  background-clip: padding-box;
+}
+
+.nav-visibility-list::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-tertiary) 60%, transparent);
+  background-clip: padding-box;
+}
+
+.nav-visibility-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2-5);
+  position: relative;
+  border-radius: var(--radius-xs);
+  /* 拖拽让位 170ms：其它行平滑开合；拖拽中的行关闭过渡、直接跟手。 */
+  transition:
+    transform 170ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.nav-visibility-row:hover {
+  background: var(--surface-hover);
+}
+
+/* 连续调整态：极浅蓝紫底 + 左侧细强调条，同屏只有一个入口处于该状态。 */
+.nav-visibility-row.is-active {
+  background: var(--accent-soft);
+}
+
+.nav-visibility-row.is-active::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 5px;
+  bottom: 5px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  opacity: 0.7;
+}
+
+/* 拖拽中的行：轻微浮起（柔和阴影 + 主题色描边），不缩放、不旋转。 */
+.nav-visibility-row.is-dragging {
+  z-index: 3;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-overlay);
+  border-bottom-color: transparent;
+  cursor: grabbing;
+  transition: none;
+}
+
+/* 拖拽落点：空位里的一条细强调线，明确但不过度。 */
+.nav-visibility-drop-line {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+  pointer-events: none;
+  transform: translateY(-2px);
+  animation: nav-drop-line-in 120ms ease-out;
+}
+
+@keyframes nav-drop-line-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 拖拽期间禁止选中文本 / 显示抓取光标（body 类由拖拽会话增删）。 */
+body.nav-reorder-dragging {
+  user-select: none;
+  cursor: grabbing;
+}
+
+/* 拖拽手柄：常驻占位（不因 hover 才插入导致行内文字跳位），默认弱化，悬停/聚焦/
+   调整态增强。触屏没有 hover，用 (hover: none) 常显半透明。
+   命中区 16×22（图标仍 12px）：视觉克制但不至于点不准。 */
+.nav-visibility-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 22px;
+  margin-inline-start: -3px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-4);
+  background: transparent;
+  color: var(--text-tertiary);
+  opacity: 0;
+  cursor: grab;
+  touch-action: none;
+  transition:
+    opacity 120ms ease,
+    color 120ms ease,
+    background-color 120ms ease;
+}
+
+.nav-visibility-handle.is-static {
+  visibility: hidden;
+}
+
+.nav-visibility-handle:active {
+  cursor: grabbing;
+}
+
+.nav-visibility-row:hover .nav-visibility-handle,
+.nav-visibility-row:focus-within .nav-visibility-handle,
+.nav-visibility-row.is-active .nav-visibility-handle {
+  opacity: 0.8;
+}
+
+.nav-visibility-row:hover .nav-visibility-handle:hover {
+  opacity: 1;
+  color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.nav-visibility-handle:focus-visible {
+  outline: none;
+  opacity: 1;
+  box-shadow: var(--focus-ring);
+}
+
+@media (hover: none) {
+  .nav-visibility-handle {
+    opacity: 0.6;
+  }
+}
+
+/* 固定调整条：只在调整态出现、不常驻；上/下按钮与行内箭头同款，位置不随行移动。 */
+.nav-visibility-adjust {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  animation: nav-adjust-in 140ms ease-out;
+}
+
+.nav-visibility-adjust-text {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  min-width: 0;
+  font-size: var(--font-size-11-5);
+  color: var(--text-secondary);
+}
+
+.nav-visibility-adjust-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-visibility-adjust-pos {
+  flex: none;
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+}
+
+.nav-visibility-adjust-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+
+@keyframes nav-adjust-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-visibility-row,
+  .nav-visibility-handle {
+    transition: none;
+  }
+
+  .nav-visibility-adjust,
+  .nav-visibility-drop-line {
+    animation: none;
+  }
+}
+
+.nav-visibility-entry {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex: 1 1 auto;
+  min-width: 0;
+  /* 导航名是控件标签而非正文，拖拽时不应顺带选中文字。 */
+  user-select: none;
+}
+
+.nav-visibility-entry-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.nav-visibility-shortcut {
+  font-family: inherit;
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-4);
+  padding: 1px var(--space-1);
+}
+
+.nav-visibility-current,
+.nav-visibility-hidden,
+.nav-visibility-fixed {
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+}
+
+.nav-visibility-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+
+.nav-visibility-move {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.nav-visibility-move:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.nav-visibility-move:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.nav-visibility-move:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.nav-visibility-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.nav-visibility-error {
+  color: var(--status-error);
+}
+
+@media (max-width: 400px) {
+  .nav-visibility-row {
+    align-items: flex-start;
+  }
+
+  /* 窄窗优先保住导航名与开关：快捷键标签是辅助信息，让位而不是挤压名称。 */
+  .nav-visibility-shortcut {
+    display: none;
+  }
+
+  /* 窄窗调整条：去掉重复的长名称（目标行本身已高亮，调整条也有 aria-label），
+     只留位置数字 + 三个控件，保持 35px 单行；仍保留 wrap 作为极窄退路。 */
+  .nav-visibility-adjust {
+    flex-wrap: wrap;
+    gap: var(--space-1-5);
+    padding: var(--space-1) var(--space-1-5);
+  }
+
+  .nav-visibility-adjust-label {
+    display: none;
+  }
+
+  .nav-visibility-adjust-pos {
+    font-size: var(--font-size-micro);
+    color: var(--text-secondary);
+  }
+
+  .nav-visibility-adjust-actions {
+    margin-inline-start: auto;
+  }
+}

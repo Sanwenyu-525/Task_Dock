@@ -1,0 +1,245 @@
+/*! 来源：src/styles.css 原 L1652–1894（panels/agent-discover，按功能域拆分） */
+@layer base {
+/* ══ Agent 面板 ═══════════════════════════════════════════════ */
+
+.agents-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-height: 100%;
+  /* 作为列数判定的容器参照：按内容区实际宽度决定发现卡列数，
+     左侧导航占宽后不会被误判为宽屏。 */
+  container-type: inline-size;
+  container-name: agents-panel;
+}
+
+
+.agent-summary {
+  display: grid;
+  /* 400 宽内容区 318px：minmax(96px) 会排成 3+1（第 4 张单独一行），
+     与设计意图相反。140px 下限保证「窄窗 2×2、宽窗一行 4 个」。 */
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-2);
+}
+
+.summary-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-2) var(--space-1) 7px;
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.summary-card.muted {
+  /* 零值/空态不再用整卡 opacity 表达：透明度会把 17px 数值与 10px 标签
+     一起压到 2.15–3.31:1（验收 UI-06）。改用中性值色，卡片本身保持不透明。 */
+  background: var(--surface-raised);
+}
+
+.summary-card.muted .summary-value {
+  color: var(--text-secondary);
+}
+
+.summary-card .summary-value {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.summary-card.s-running .summary-value { color: var(--status-running); }
+.summary-card.s-waiting .summary-value { color: var(--status-waiting); }
+.summary-card.s-error .summary-value { color: var(--status-error); }
+
+.summary-card .summary-label {
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+/* 240 宽（UI-17）：提醒卡纵向堆叠，标题/统计标签不再逐字换行或被截断。
+   必须写在这批基础规则之后：同 specificity 的后者才生效。 */
+@media (max-width: 280px) {
+  .active-reminder-card {
+    flex-wrap: wrap;
+    gap: 2px var(--space-1-5);
+  }
+
+  .reminder-countdown {
+    min-width: 0;
+    text-align: left;
+  }
+
+  .reminder-info {
+    flex: 1 1 100%;
+  }
+
+  .tasks-overview {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .overview-card {
+    min-width: 0;
+  }
+
+  .overview-label,
+  .summary-card .summary-label {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+}
+
+.panel-block {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: var(--space-2-5);
+  background: var(--surface-raised);
+}
+
+/* ══ 可折叠分组（公共组件 CollapsibleSection）══
+   与设置页 Section 同一套外观：卡面 / 边框 / 圆角 / 内边距 / 箭头；
+   组件只负责展开状态的视觉，持久化由调用方或 lib/collapsibleState 负责。 */
+.collapsible-section {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.collapsible-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.collapsible-toggle {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  padding: 9px var(--space-3);
+  border-radius: var(--radius-card);
+  text-align: left;
+}
+
+.collapsible-toggle:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.collapsible-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  /* 卡片 overflow: hidden，焦点框画在内侧，避免被裁切 */
+  outline-offset: -2px;
+}
+
+.collapsible-toggle:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.collapsible-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* 标题行：图标 + 标题 + 徽标 + 箭头；描述在标题行之外，箭头只与这一行对齐。 */
+.collapsible-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.collapsible-title {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--space-1) var(--space-1-5);
+  min-width: 0;
+  font-size: var(--font-size-12-5);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.collapsible-icon,
+.collapsible-title > svg {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+}
+
+.collapsible-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.collapsible-title-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.collapsible-desc {
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* 有图标时描述与标题文本对齐（图标宽度 + 间距）。 */
+.collapsible-section.has-icon .collapsible-desc {
+  padding-left: 19px;
+}
+
+.collapsible-badge {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 1px var(--space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-10);
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.collapsible-chevron {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  transition: transform 140ms ease;
+}
+
+.collapsible-chevron.is-open {
+  transform: rotate(90deg);
+}
+
+.collapsible-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-shrink: 0;
+  padding-right: var(--space-2-5);
+}
+
+.collapsible-body {
+  padding: 2px var(--space-3) var(--space-2-5);
+  min-width: 0;
+}
+
+.collapsible-body[hidden] {
+  display: none;
+}
+}

@@ -1,0 +1,263 @@
+/*! 来源：src/styles.css 原 L9693–9953（capsule/capsule-rail，按功能域拆分） */
+@layer base {
+/* ── 轨道（液态融合翼片）──
+   表面全部由 `CapsuleWing` 的 SVG 承担：贴边一侧与屏幕边缘齐平、两侧经单段
+   三次贝塞尔肩部平滑过渡（几何见 lib/capsuleShape.ts，参数由效果图像素拟合）。
+
+   这里**不能**再写 background / border / box-shadow / border-radius：
+   任何一条都会在翼片轮廓之外多画一个矩形，正是历史上「轨道旁边一整块
+   白色矩形」的回归路径。 */
+.capsule-rail {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 自成层叠上下文：SVG 用 z-index:-1 垫在内容之下，不会跑到面板后面 */
+  isolation: isolate;
+  color: var(--text-secondary);
+}
+/* 外框 = 平直主体 270 + 两侧肩部各 88 = 446；厚度 56。
+   内容组（36 + 10 + 212 + 13 + 30 + 30 = 331）居中后落在 ±165.5：
+   平直主体覆盖 ±135，端点再进入肩部 30.5px，该处厚度约 36.6px，仍满足
+   「肩部厚度 ≥ 36px」，因此五分类的端头按钮不会被曲线切掉。 */
+.cap-v { flex-direction: column; width: 56px; height: 536px; }
+.cap-h { flex-direction: row; width: 536px; height: 56px; }
+
+/* 拖拽光标语义（2026-11-05 · drag-cursor-feedback）：
+   轨道根节点的 grab 由 `styles-ui.css` 的 `.ui-drag-surface` 提供；
+   拖动会话期间（`CapsuleRail` 维护 `.is-dragging`）整条轨道切 grabbing。
+   分类组/分隔线自身不带 `data-tauri-drag-region`，按下不会拖动窗口，
+   因此保持默认箭头；功能按钮各有 pointer 规则，不被覆盖。 */
+.capsule-rail .cap-nav,
+.capsule-rail .cap-sep {
+  cursor: default;
+}
+.capsule-rail.is-dragging,
+.capsule-rail.is-dragging .cap-nav,
+.capsule-rail.is-dragging .cap-sep {
+  cursor: grabbing;
+}
+
+/* 翼片表面：viewBox 与 CSS 尺寸 1:1，渐变按停靠方向换算，坐标由组件内联给 */
+.cap-wing {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+  overflow: visible;
+}
+/* 四层材质，全部是同一条轮廓的填充（天然被轮廓裁剪，不需要 clipPath）：
+   1 基底冷蓝白跨厚度渐变 · 2 内侧高光带 · 3 环境色反射 · 4 贴边暗部。
+   **没有 1px 描边**：轮廓感由高光带与暗部共同表达，避免「普通 UI 边框」。 */
+/* fill 由组件按停靠边内联成 userSpaceOnUse 渐变；这里**不要**再写 fill，
+   否则 class 会盖掉内联的 url(#…)（var 未定义 → 初始值黑色）。 */
+.cap-wing-spec { opacity: 1; transition: opacity 0.18s var(--ease-out, ease-out); }
+.cap-wing-haze { opacity: 1; }
+.cap-wing-shade { opacity: 1; }
+/* 悬停反馈**只挂在四个分类按钮自身**（见 `.cap-edge-tab`）。
+   这里曾经是 `.capsule-dock:hover .cap-wing-spec`：整块轨道（含 Agent 端头球、
+   间隙、面板）只要被指到就一起变亮，端头球因此也"出现了白色梯形"，
+   属于外层容器重复触发，已移除。 */
+
+/* 渐变停靠点：颜色/透明度全部来自语义 Token，四边共用同一组。 */
+.cap-stop-near { stop-color: var(--wing-near); }
+.cap-stop-mid { stop-color: var(--wing-mid); }
+.cap-stop-far { stop-color: var(--wing-far); }
+.cap-stop-clear { stop-color: transparent; stop-opacity: 0; }
+.cap-stop-shade { stop-color: var(--c-night); stop-opacity: var(--wing-shade); }
+.cap-stop-haze { stop-color: var(--wing-haze); }
+/* 镜面高光按定义是白色，不跟随主题的 paper/night */
+.cap-stop-spec { stop-color: #ffffff; stop-opacity: var(--wing-spec); }
+.cap-stop-spec-soft { stop-color: #ffffff; stop-opacity: calc(var(--wing-spec) * 0.28); }
+.cap-stop-rim-ends { stop-color: #ffffff; stop-opacity: var(--wing-rim-a); }
+.cap-stop-rim-mid { stop-color: #ffffff; stop-opacity: var(--wing-rim-b); }
+.cap-wing-rim { stroke-width: 0.75; }
+
+/* 吸附成功：短促一次「吸住」的收缩回弹（不循环；reduced-motion 由全局规则收敛）。
+   用**收缩**而不是放大：缩放始终落在原生区域内部，不会被区域切出硬边；
+   transform-origin 落在停靠边一侧，收缩过程中翼片始终贴着屏幕边缘。 */
+.capsule-dock.edge-bottom .capsule-rail { transform-origin: 50% 100%; }
+.capsule-dock.edge-top .capsule-rail { transform-origin: 50% 0; }
+.capsule-dock.edge-left .capsule-rail { transform-origin: 0 50%; }
+.capsule-dock.edge-right .capsule-rail { transform-origin: 100% 50%; }
+
+.capsule-dock.is-snap .capsule-rail {
+  animation: capsule-snap 0.34s var(--ease-out, ease-out);
+}
+@keyframes capsule-snap {
+  0% { scale: 1; }
+  30% { scale: 0.985; }
+  100% { scale: 1; }
+}
+
+/* 分隔线：只承担结构分组，绝不比图标更抢眼（16px 长、极低 alpha） */
+.cap-sep {
+  flex: 0 0 auto;
+  align-self: center;
+  background: var(--wing-divider);
+  border-radius: var(--radius-pill);
+}
+.cap-v .cap-sep { width: 18px; height: 1px; margin: var(--space-1-5) 0; }
+.cap-h .cap-sep { height: 18px; width: 1px; margin: 0 var(--space-1-5); }
+
+/* 分类组：图标间距按参考图标定（节距 ≈ 44px：36 命中区 + 8 间隙） */
+.cap-nav {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+.cap-v .cap-nav { flex-direction: column; }
+.cap-h .cap-nav { flex-direction: row; }
+
+/* Agent 总状态：翼片上的主状态节点，不是独立浮起的紫色按钮。
+   36px、蓝→紫柔和渐变、内高光、阴影克制；状态环只在运行/等待/失败时出现。 */
+/* v0.8 2D：状态球是扁平实心圆 + 发丝环；取消内高光、球体投影与悬停放大。
+   状态环（running/waiting/failed）保留 2px 实色环，用于状态识别而非立体感。 */
+.cap-orb {
+  position: relative;
+  isolation: isolate;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  margin-bottom: var(--space-2-5);
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--cap-orb-face);
+  color: var(--cap-orb-glyph);
+  cursor: pointer;
+  box-shadow: var(--orb-shadow);
+  transition:
+    transform 0.16s var(--ease-out, ease-out),
+    filter 0.16s ease,
+    background-color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+.cap-h .cap-orb { margin-bottom: 0; margin-right: var(--space-2-5); }
+/* 悬停（2026-12-19）：原实现只把渐变底换成近似实色，肉眼几乎无变化；改为
+   放大 + 提亮 + 品牌色柔光，仍不引入内高光/球体投影，保留 2D 扁平语义。 */
+.cap-orb:hover {
+  background: var(--accent-hover);
+  transform: scale(1.07);
+  filter: brightness(1.08) drop-shadow(0 2px 6px color-mix(in srgb, var(--c-accent) 55%, transparent));
+}
+.cap-orb:active { transform: scale(0.95); }
+.cap-orb:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cap-orb[data-tone="idle"],
+.cap-orb[data-tone="unknown"] { box-shadow: var(--orb-shadow); }
+/* 状态球本体呼吸：只让一层平涂色随透明度起伏，不做径向光斑与缩放。 */
+.cap-orb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--cap-orb-breath, transparent);
+  opacity: 0.34;
+}
+.cap-orb[data-tone="running"] {
+  --cap-orb-breath: color-mix(in srgb, var(--status-running) 46%, #fff);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-running) 42%, transparent);
+}
+.cap-orb[data-tone="waiting"] {
+  --cap-orb-breath: color-mix(in srgb, var(--status-waiting) 50%, #fff);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-waiting) 55%, transparent);
+}
+.cap-orb[data-tone="failed"] {
+  --cap-orb-breath: color-mix(in srgb, var(--status-error) 50%, #fff);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-error) 55%, transparent);
+}
+.cap-orb[data-tone="disconnected"] {
+  --cap-orb-breath: color-mix(in srgb, var(--status-disconnected) 40%, #fff);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-disconnected) 45%, transparent);
+}
+/* 仅活动态呼吸：running 最慢最克制，waiting 稍快提示需要关注，failed 略快表示异常。
+   idle/unknown/disconnected 保持静态，避免整条胶囊持续闪烁。 */
+.cap-orb[data-tone="running"]::after { animation: cap-orb-breathe 3.2s ease-in-out infinite; }
+.cap-orb[data-tone="waiting"]::after { animation: cap-orb-breathe 2.2s ease-in-out infinite; }
+.cap-orb[data-tone="failed"]::after { animation: cap-orb-breathe 2.6s ease-in-out infinite; }
+@keyframes cap-orb-breathe {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 0.72; }
+}
+/* 降低动态偏好：保留静态色层，不做呼吸 */
+@media (prefers-reduced-motion: reduce) {
+  .cap-orb[data-tone="running"]::after,
+  .cap-orb[data-tone="waiting"]::after,
+  .cap-orb[data-tone="failed"]::after {
+    animation: none;
+    opacity: 0.5;
+  }
+}
+
+.cap-orb-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: var(--radius-pill);
+  background: var(--status-error);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1.5px var(--wing-badge-ring);
+}
+
+/* 分类按钮：命中区 36，图标 19 / stroke 1.8（与 56px 翼片厚度成比例） */
+.cap-btn {
+  position: relative;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--wing-icon);
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.16s ease,
+    transform 0.16s var(--ease-out, ease-out);
+}
+/* 悬停（2026-12-19 用户反馈「几乎看不出悬停」）：品牌轻染底 + 柔光 + 轻微放大，
+   仍轻于选中态（中性 14% 加深底）；不写 inset 内高光（styles-flat.test 守卫）。
+   染底/柔光走胶囊专用 Token——各主题层的 --wing-hover 在企业 Token 层等于翼片
+   底色，直接用它在真机上零变化。 */
+.cap-btn:hover {
+  background: var(--cap-rail-hover-face, var(--wing-hover));
+  color: var(--text-primary);
+  box-shadow: var(--cap-rail-hover-glow, none);
+  transform: scale(1.05);
+}
+.cap-btn:active { transform: scale(0.95); }
+.cap-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* 选中态（2026-12-17）：只用中性更深底色 + 主文字色表达，不再出现紫色/强调色
+   底色、描边或指示条；与 hover 的轻染色区分开。不写 outline：键盘焦点仍由上方
+   :focus-visible 的 2px 主题色 outline 承担，选中项也能看见焦点环。 */
+.cap-btn.is-active {
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+  color: var(--text-primary);
+  box-shadow: none;
+}
+/* 选中项悬停（2026-12-19）：仍给反馈（原选中项 hover 零变化），只把中性底加深一档，
+   不引入强调色，避免看起来像又一个选中层级。 */
+.cap-btn.is-active:hover {
+  background: var(--cap-rail-hover-active-face, color-mix(in srgb, var(--text-primary) 20%, transparent));
+  color: var(--text-primary);
+}
+}

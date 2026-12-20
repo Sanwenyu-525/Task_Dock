@@ -1,0 +1,303 @@
+/*! 来源：src/styles.css 原 L11363–11663（capsule/capsule-panel-kit，按功能域拆分） */
+@layer base {
+/* ── 面板通用组件 ─────────────────────────────────────────────
+   四个面板共用同一套标题/摘要/分段/列表/卡片/徽标/空状态/底栏，
+   避免出现四种圆角、四种边框、四种间距。 */
+
+/* 头部：标题 + 次级说明 + 右侧动作组 */
+.cap-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  /* 横向不再自留 inset：标题/动作组外边线与面板共享 --cap-pad-inline 对齐 */
+  padding: 0 0 var(--space-3);
+}
+.cap-head-text { min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+/* 二级视图头部：返回按钮在左上角（与剪贴板二级页同位置），标题区占满剩余宽度；
+   返回键与标题首行（18px/1.2 → 21.6 行高）垂直居中对齐，而不是落在「标题+说明」两行块
+   的中线上——否则箭头看起来比右边的标题字低半行。28px 按钮上移 4px 抵消 21.6 与 28 的差。 */
+.cap-head.has-back { align-items: flex-start; }
+.cap-head.has-back .cap-head-text { flex: 1 1 auto; }
+.cap-head-back {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  margin-top: calc(var(--space-1) * -1);
+}
+.cap-head-back-btn.cap-iconbtn { width: var(--cap-control-h-sm); height: var(--cap-control-h-sm); }
+.cap-title {
+  font-size: var(--cap-font-title);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  color: var(--cap-text-1);
+}
+.cap-sub {
+  font-size: var(--cap-font-meta);
+  line-height: 1.3;
+  color: var(--cap-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-actions { flex: 0 0 auto; display: flex; align-items: center; gap: var(--space-1-5); }
+/* 标题区整体是窗口拖拽热区（`.cap-head` 的 ui-drag-surface 给了 grab），
+   但操作区自身**不是**热区（没有 data-tauri-drag-region）：按钮之间的空隙
+   若继承 grab 会误示可拖，这里与 `.titlebar-actions` 同一口径回到默认箭头。
+   按钮仍由全局 button 规则给 pointer。 */
+.cap-actions {
+  cursor: default;
+}
+/* 标题与说明同行（仅显式传 layout="inline" 的面板）：标题保持一级权重，
+   说明用小字号弱化并与标题基线对齐；空间不足时只省略说明，不挤压标题、
+   不换行、不横向溢出。其他面板仍走上面的纵向默认结构。 */
+.cap-head-text--inline {
+  flex: 1 1 auto;
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.cap-head-text--inline .cap-title { flex: 0 0 auto; }
+.cap-head-text--inline .cap-sub {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--font-size-micro);
+  letter-spacing: 0.01em;
+}
+/* 窄档（≤300，见 25 号文档 §7）：标题降一档、说明让位给内容。
+   只改自定义属性，字号档位仍由 token 定义处保证。 */
+@container cap-panel (max-width: 300px) {
+  .cap-head { --cap-font-title: 16px; }
+  .cap-head-text--inline .cap-sub { display: none; }
+  .cap-title { letter-spacing: 0; }
+}
+/* 头部图标按钮（返回 / 上一级 / 刷新 等）：常态纯图标——无底、无边、无阴影，
+   与关闭按钮同一套扁平语言；反馈只出现在 hover / active / focus-visible。
+   旧版常态叠 58% 纸面半透底，在白面板上只剩一层似有若无的脏灰，用户要求
+   「要么去掉要么明显一点」，这里走彻底无底，hover/active 再给可辨的中性软底。 */
+.cap-iconbtn {
+  width: var(--cap-control-h);
+  height: var(--cap-control-h);
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  box-shadow: none;
+  color: var(--accent);
+  cursor: pointer;
+  transition: background-color 0.12s ease, transform 0.12s ease;
+}
+.cap-iconbtn:hover { background: var(--cap-iconbtn-face-hover); }
+.cap-iconbtn:active {
+  background: var(--cap-iconbtn-face-active);
+  transform: scale(0.96);
+}
+.cap-iconbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* 禁用：弱化到三级文字色，不叠半透明底（旧版 opacity 0.5 属于半透明脏底，已移除）。 */
+.cap-iconbtn:disabled,
+.cap-iconbtn[aria-disabled="true"] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--cap-text-3);
+  cursor: default;
+}
+/* 图标按钮形态（2026-12-18 选型 02：A/B/C/D 并存，按区域取一种）
+   A 中性幽灵 = 上面的默认写法；以下三个修饰词只改 hover/active 的表达，
+   常态一律无底无边，命中区与焦点环口径不变。 */
+/* B 浮起圆底：独立工具按钮 / 空态引导，hover 变卡面圆底并抬起。 */
+.cap-iconbtn.is-raised { border-radius: 50%; }
+.cap-iconbtn.is-raised:hover {
+  background: var(--cap-chip-face-hover);
+  transform: translateY(-2px);
+  box-shadow: var(--cap-card-shadow), var(--cap-shadow-soft);
+}
+.cap-iconbtn.is-raised:active {
+  background: var(--cap-chip-face-hover);
+  transform: translateY(0) scale(0.96);
+  box-shadow: var(--cap-card-shadow);
+}
+/* C 描边显现：工具栏成组按钮，hover 才浮现 1px 描边。 */
+.cap-iconbtn.is-outlined:hover {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--cap-tab-ring, var(--border-strong));
+}
+.cap-iconbtn.is-outlined:active {
+  background: var(--cap-iconbtn-face-active);
+  box-shadow: inset 0 0 0 1px var(--cap-tab-ring, var(--border-strong));
+}
+/* D 扩散填充：首启 / 一次性强调，hover 时柔底由中心扩散铺满。 */
+.cap-iconbtn.is-flood {
+  position: relative;
+  border-radius: 50%;
+  overflow: hidden;
+  isolation: isolate;
+}
+.cap-iconbtn.is-flood::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--cap-accent-soft);
+  transform: scale(0);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: -1;
+}
+.cap-iconbtn.is-flood:hover { background: transparent; }
+.cap-iconbtn.is-flood:hover::before { transform: scale(1); }
+.cap-iconbtn.is-flood:active { background: transparent; }
+/* 工具面板右上角关闭（五个面板统一入口）：32×32 热区 + X，常态透明，
+   与 .cap-iconbtn 共用同一套中性软底 token；hover/active 才叠底，不投阴影、不用常驻红色。 */
+.cap-close {
+  flex: 0 0 auto;
+  width: var(--cap-control-h);
+  height: var(--cap-control-h);
+  margin-block: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--cap-text-2);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.cap-close:hover {
+  background: var(--cap-iconbtn-face-hover);
+  color: var(--cap-text-1);
+}
+.cap-close:active {
+  background: var(--cap-iconbtn-face-active);
+}
+.cap-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* 分段筛选（全部 / 今日 / 逾期 …）：平面容器 + 平面选中药丸。
+   2026-12-18 选型 04-A「滑动胶囊」：选中药丸由 `.cap-seg-thumb` 一层绝对定位
+   元素承担，几何由 PanelKit.Segmented 实测写入 --cap-seg-thumb-x / -w；
+   首帧（未置 data-seg-thumb="ready"）退回旧的按钮选中底色，不滑动也不闪。 */
+.cap-seg {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  height: var(--cap-control-h);
+  gap: 2px;
+  padding: 2px;
+  margin-bottom: var(--space-2);
+  border-radius: var(--radius-lg);
+  background: var(--cap-seg-face);
+  box-shadow: 0 0 0 1px var(--cap-field-border);
+}
+.cap-seg-thumb {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  z-index: 0;
+  width: var(--cap-seg-thumb-w, 0px);
+  height: var(--cap-control-h-sm, 28px);
+  border-radius: var(--radius-9);
+  background: var(--cap-seg-active);
+  box-shadow: 0 0 0 1px var(--cap-field-border), var(--elev-1);
+  transform: translateX(var(--cap-seg-thumb-x, 0px));
+  visibility: hidden;
+  pointer-events: none;
+}
+.cap-seg[data-seg-thumb="ready"] > .cap-seg-thumb {
+  visibility: visible;
+  transition: transform 0.22s cubic-bezier(0.3, 1.15, 0.4, 1),
+    width 0.22s cubic-bezier(0.3, 1.15, 0.4, 1);
+}
+.cap-seg-btn {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--cap-control-h-sm);
+  border: 0;
+  border-radius: var(--radius-9);
+  background: transparent;
+  color: var(--cap-text-2);
+  font-size: var(--cap-font-meta);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cap-seg-btn:hover { color: var(--cap-text-1); }
+.cap-seg-btn[aria-selected="true"] {
+  background: var(--cap-seg-active);
+  color: var(--cap-text-1);
+  font-weight: var(--font-weight-semibold);
+  box-shadow: 0 0 0 1px var(--cap-field-border), var(--elev-1);
+}
+/* 滑动药丸就位后，选中底色交给 .cap-seg-thumb，按钮本身保持透明。 */
+.cap-seg[data-seg-thumb="ready"] > .cap-seg-btn[aria-selected="true"] {
+  background: transparent;
+  box-shadow: none;
+}
+.cap-seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  .cap-seg[data-seg-thumb="ready"] > .cap-seg-thumb { transition: none; }
+}
+
+/* 二级筛选 chip 组（规划中心）：28px 次级档，选中只换色不换尺寸。
+   与 segmented 的分工：segmented 切「视图/来源」，chip 过滤「当前视图内的子集」。 */
+.cap-filters {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  /* 横向滚动容器会连带裁掉 chip 的 1px 外描边（overflow-x:auto 会把 overflow-y 一并
+     变成 auto，行高与 chip 同高时 28px 的胶囊上下两段描边整条被切，只剩左右两段弧，
+     看起来像「按钮被截断」）。留 2px 内衬再用负外边距抵消，与 .cap-fs-quick 同一处理。 */
+  padding: var(--space-0-5);
+  margin: calc(0px - var(--space-0-5)) calc(0px - var(--space-0-5)) calc(var(--space-2) - var(--space-0-5));
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.cap-filters::-webkit-scrollbar { display: none; }
+.cap-filter-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* 28px 高的胶囊圆角会钳到半高（14px），左右各吃掉 14px：标签两侧内边距太小时
+     文字会顶到圆弧上，整颗按钮看着像被压扁/截断。给最小宽度与更宽的左右内边距，
+     保证标签两侧始终留出一段直边。 */
+  min-width: 48px;
+  height: var(--cap-control-h-sm);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--cap-chip-face);
+  box-shadow: 0 0 0 1px var(--cap-field-border);
+  color: var(--cap-text-2);
+  font-size: var(--cap-font-meta);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.cap-filter-chip:hover { color: var(--cap-text-1); background: var(--cap-chip-face-hover); }
+.cap-filter-chip[aria-pressed="true"] {
+  background: var(--cap-accent-soft);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent);
+  color: var(--accent);
+}
+.cap-filter-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.cap-inbox-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+}
