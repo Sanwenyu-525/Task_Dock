@@ -1,0 +1,178 @@
+/*! 响应式：容器查询、视口回退与宽屏双栏 / 窄屏单列（原 virtual-display.css 1400–1577 行，按域拆分） */
+/* ── 响应式：容器查询优先，跟随手机互传页宽度而不是窗口 ── */
+
+@container mobile-body (max-width: 760px) {
+  .vd-mode-grid,
+  .vd-advanced-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vd-start-row {
+    align-items: stretch;
+  }
+
+  .vd-start-btn {
+    width: 100%;
+  }
+
+  .vd-start-meta {
+    flex-basis: 100%;
+  }
+}
+
+@container mobile-body (max-width: 560px) {
+  .vd-device-card,
+  .vd-block {
+    padding: var(--space-3) 13px;
+  }
+
+  .vd-device-head {
+    flex-wrap: wrap;
+  }
+
+  .vd-device-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .vd-device-picker {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .vd-device-picker-control {
+    flex: 1 1 auto;
+  }
+
+  .vd-toolchain-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .vd-block-note {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .vd-size-seg {
+    max-width: none;
+  }
+}
+
+@container mobile-body (max-width: 420px) {
+  .vd-device-name {
+    font-size: var(--font-size-secondary);
+  }
+
+  .vd-mode-card {
+    padding: var(--space-2-5) 11px;
+  }
+
+  .vd-mode-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .vd-size-seg {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vd-app-foot {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: var(--space-1-5);
+  }
+
+  .vd-session-actions {
+    justify-content: stretch;
+  }
+
+  .vd-session-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .vd-session-close {
+    min-width: 0;
+  }
+
+  .vd-advanced-toggle-hint {
+    display: none;
+  }
+
+  .vd-fact-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .vd-fact-grid dt {
+    margin-top: 3px;
+  }
+}
+
+/* 回退：未命中容器查询时按视口宽度保证窄窗可用。 */
+@media (max-width: 760px) {
+  .vd-mode-grid,
+  .vd-advanced-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vd-mode-card,
+  .vd-link svg,
+  .vd-advanced-toggle svg {
+    transition: none;
+  }
+}
+
+/* ── Round2：按组件内容宽度组织的宽屏双栏 / 窄屏单列 ───────── */
+
+.vd-panel {
+  width: 100%;
+  max-width: 1180px;
+  margin-inline: auto;
+}
+
+.vd-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  min-width: 0;
+}
+
+.vd-primary-column,
+.vd-secondary-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.vd-secondary-column .vd-sessions {
+  min-width: 0;
+}
+
+@container mobile-body (min-width: 720px) {
+  .vd-workbench {
+    grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+  }
+}
+
+@container mobile-body (min-width: 1060px) {
+  .vd-workbench {
+    grid-template-columns: minmax(0, 1.55fr) minmax(360px, 1fr);
+  }
+}
+
+@container mobile-body (min-width: 720px) {
+  .vd-mode-card {
+    padding: var(--space-2-5) var(--space-3);
+  }
+
+  .vd-mode-use {
+    display: none;
+  }
+}

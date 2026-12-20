@@ -1,0 +1,221 @@
+/*! 应用选择器：默认最近 / 收藏与完整列表按需展开（原 virtual-display.css 1578–1798 行，按域拆分） */
+/* ── 应用选择器：默认最近/收藏，完整列表按需展开 ─────────── */
+
+.vd-app-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.vd-app-section-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-10-5);
+  font-weight: 600;
+}
+
+.vd-app-section-count {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.vd-app-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
+  gap: var(--space-1-5);
+  max-height: min(330px, 42vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--inset-face);
+  padding: 5px;
+}
+
+.vd-app-grid.is-quick {
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  max-height: none;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.vd-app-grid.is-browse {
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--border-subtle));
+}
+
+.vd-app-item {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  overflow: hidden;
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.vd-app-item.is-compact {
+  border-color: transparent;
+  background: var(--inset-face);
+}
+
+.vd-app-item.is-selected {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-subtle));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.vd-app-item.is-compact.is-selected {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-subtle));
+  background: var(--accent-soft);
+}
+
+/* 整卡 hover：主区与右侧收藏按钮同属一张卡，悬停任意一处整卡一起提亮并抬起阴影，
+   不再出现只填充名称区、收藏区留一条硬边的半矩形（同 `.apps-tile` 的整卡交互）。
+   必须写在 `.is-compact` 之后，否则紧凑卡会把这里的底色/描边压回未悬停值。 */
+.vd-app-item:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  box-shadow: var(--card-shadow-hover);
+}
+
+/* 已选中卡片悬停：保留强调色填充与描边，只补抬起阴影。
+   必须在这里重申底色/描边——`.vd-app-item` + `.is-selected` 与 `:hover` 同为
+   两段类选择器，谁后写谁能胜出，否则选中态会被 hover 的常规底色冲掉。 */
+.vd-app-item.is-selected:hover {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-subtle));
+  box-shadow:
+    var(--card-shadow-hover),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.vd-app-row {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 48px;
+  padding: 7px 7px 7px 9px;
+  border-bottom: 0;
+  border-radius: 0;
+  background: transparent;
+  gap: 7px;
+  align-items: center;
+}
+
+.vd-app-item.is-compact .vd-app-row {
+  min-height: 38px;
+  padding-block: 5px;
+}
+
+/* 行本身不再吃 hover 填充：悬停反馈由外层 `.vd-app-item` 整卡统一承担，
+   否则收藏按钮所在区域会漏出一条未着色的硬边。 */
+.vd-app-row.is-selected {
+  background: transparent;
+  box-shadow: none;
+}
+
+.vd-app-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.vd-app-icon img {
+  display: block;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.vd-app-item.is-compact .vd-app-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.vd-app-item.is-compact .vd-app-icon img {
+  width: 20px;
+  height: 20px;
+}
+
+.vd-app-fav {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  min-height: 32px;
+  flex: 0 0 32px;
+  align-self: center;
+  margin-right: 3px;
+  border: 0;
+  border-radius: var(--radius-7);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.vd-app-fav:hover {
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+
+.vd-app-fav.is-favorite {
+  color: var(--accent);
+}
+
+.vd-app-fav:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.vd-app-browse {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 32px;
+  padding: var(--space-1-5) var(--space-2-5);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-10-5);
+  cursor: pointer;
+}
+
+.vd-app-browse:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.vd-app-browse.is-collapse {
+  border-style: solid;
+  border-color: var(--border-subtle);
+}
+
+.vd-app-quiet {
+  padding: var(--space-2) var(--space-2-5);
+  border-radius: var(--radius-sm);
+  background: var(--inset-face);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+  line-height: 1.5;
+}
+
+.vd-app-summary {
+  min-width: 0;
+}
+
+.vd-app-summary .vd-app-item {
+  max-width: 100%;
+}

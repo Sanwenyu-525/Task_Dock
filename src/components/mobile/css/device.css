@@ -1,0 +1,387 @@
+/*! 设备连接卡、工具链与通用块说明（原 virtual-display.css 1–387 行，按域拆分） */
+/* Android 屏幕与控制（ADB + scrcpy）：2026-11-16 面板重构。
+ *
+ * 只使用语义 Token（颜色/圆角/阴影/间距），不硬编码主题色。
+ * 层级：设备卡 → 工具链 → 模式卡 → 启动配置 → 会话 → 高级（折叠）。
+ * 卡片只用一层边框 + 真实外阴影，不做卡片套卡片的重装饰。
+ */
+
+.virtual-display {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vd-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.vd-initializing {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  align-self: flex-start;
+  padding: var(--space-1) 9px;
+  border-radius: var(--radius-pill);
+  background: var(--inset-face);
+  color: var(--text-secondary);
+  font-size: var(--font-size-10-5);
+}
+
+/* ── 设备连接卡 ─────────────────────────────────────────── */
+
+.vd-device-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-width: 0;
+  padding: var(--space-3-5) var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-raised);
+}
+
+.vd-device-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.vd-device-avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-md);
+  background: var(--inset-face);
+  color: var(--text-tertiary);
+}
+
+.vd-device-avatar.is-online {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.vd-device-info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.vd-device-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.vd-device-name {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--font-size-body);
+  font-weight: 650;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vd-device-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  white-space: nowrap;
+}
+
+.vd-conn-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.vd-meta-sep {
+  opacity: 0.55;
+}
+
+.vd-device-product {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vd-device-capability {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+}
+
+.vd-device-capability.is-ready {
+  color: var(--status-success);
+}
+
+.vd-device-capability.is-blocked {
+  color: var(--status-waiting);
+}
+
+.vd-capability-dot {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.vd-capability-why {
+  min-width: 0;
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.vd-device-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.vd-device-picker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+  padding-top: 9px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.vd-field-label {
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+}
+
+.vd-device-picker-control {
+  flex: 0 1 280px;
+  min-width: 0;
+}
+
+.vd-device-details {
+  padding-top: 9px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.vd-device-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: var(--space-3) 2px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+}
+
+.vd-device-empty {
+  padding: var(--space-1) 0;
+}
+
+.vd-device-empty-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+}
+
+/* ── 工具链 ────────────────────────────────────────────── */
+
+.vd-toolchain {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: var(--space-2-5) 13px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--inset-face);
+}
+
+.vd-toolchain-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.vd-toolchain-title {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  white-space: nowrap;
+}
+
+.vd-toolchain-chips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.vd-tool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: var(--font-size-10);
+  white-space: nowrap;
+}
+
+.vd-tool-chip b {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.vd-chip-dot {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+}
+
+.vd-tool-chip.is-ok .vd-chip-dot {
+  background: var(--status-success);
+}
+
+.vd-tool-chip.is-warn .vd-chip-dot,
+.vd-tool-chip.is-checking .vd-chip-dot {
+  background: var(--status-waiting);
+}
+
+.vd-tool-chip.is-error .vd-chip-dot,
+.vd-tool-chip.is-missing .vd-chip-dot {
+  background: var(--status-error);
+}
+
+.vd-toolchain-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.vd-toolchain-details {
+  padding-top: 7px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* ── 通用块与说明 ──────────────────────────────────────── */
+
+.vd-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-width: 0;
+  padding: var(--space-3-5) var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-raised);
+}
+
+.vd-block-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.vd-block-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-secondary);
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.vd-block-note {
+  min-width: 0;
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+}
+
+.vd-hint {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.vd-mono {
+  font-family: var(--font-mono, ui-monospace, "Cascadia Mono", Consolas, monospace);
+  font-size: var(--font-size-10-5);
+  font-variant-numeric: tabular-nums;
+}
+
+.vd-path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+}
+
+.vd-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.vd-link:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+}
+
+.vd-link:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.vd-link svg {
+  transition: transform 0.15s ease;
+}
+
+.vd-link svg.is-open {
+  transform: rotate(90deg);
+}

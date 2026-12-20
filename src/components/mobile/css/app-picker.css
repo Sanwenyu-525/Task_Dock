@@ -1,0 +1,209 @@
+/*! 应用选择器（原 virtual-display.css 676–884 行，按域拆分） */
+/* ── 应用选择器 ────────────────────────────────────────── */
+
+.vd-app-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.vd-app-list {
+  display: flex;
+  flex-direction: column;
+  max-height: min(320px, 40vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--inset-face);
+}
+
+.vd-app-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2) var(--space-2-5);
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vd-app-row:last-child {
+  border-bottom: 0;
+}
+
+/* 仅老的扁平行列表 `.vd-app-list` 直系行需要行内 hover；卡片内的行由
+   `.vd-app-item` 整卡负责，避免收藏区漏出未着色的一条硬边。 */
+.vd-app-list > .vd-app-row:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.vd-app-row.is-selected {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.vd-app-row:disabled,
+.vd-app-row.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.vd-app-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.vd-app-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-7);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+}
+
+.vd-app-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.vd-app-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--font-size-11-5);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vd-app-check {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.vd-app-package {
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono, ui-monospace, "Cascadia Mono", Consolas, monospace);
+  font-size: 9.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vd-app-reason {
+  color: var(--status-waiting);
+  font-size: 9.5px;
+  line-height: 1.45;
+}
+
+.vd-app-tags {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+
+.vd-app-tag {
+  padding: 1px 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-5);
+  background: var(--surface-raised);
+  color: var(--text-tertiary);
+  font-size: 9px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.vd-app-tag.is-user {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.vd-app-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: var(--space-4) var(--space-3);
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--inset-face);
+  color: var(--text-secondary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+  text-align: center;
+}
+
+.vd-app-state.is-error {
+  color: var(--status-error);
+}
+
+.vd-app-state-title {
+  color: var(--text-primary);
+  font-size: var(--font-size-11-5);
+  font-weight: 600;
+}
+
+.vd-app-state .vd-hint {
+  text-align: center;
+}
+
+.vd-app-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+}
+
+.vd-manual-package {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.vd-input {
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-1-5) 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--inset-face);
+  color: var(--text-primary);
+  font-family: var(--font-mono, ui-monospace, "Cascadia Mono", Consolas, monospace);
+  font-size: var(--font-size-micro);
+}
+
+.vd-input:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 1px;
+}
+
+.vd-input.is-invalid {
+  border-color: var(--status-error);
+}
+
+.vd-field-error {
+  color: var(--status-error);
+  font-size: var(--font-size-10);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
