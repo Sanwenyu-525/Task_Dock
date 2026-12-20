@@ -48,6 +48,7 @@ const TASKDOCK_TONES: Record<string, string> = {
 
 export default function TrayPanelList() {
   const [items, setItems] = useState<TrayItem[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,10 +56,16 @@ export default function TrayPanelList() {
     let alive = true;
     void desktopShellTrayItems()
       .then((list) => {
-        if (alive) setItems(list);
+        if (alive) {
+          setItems(list);
+          setLoaded(true);
+        }
       })
       .catch((cause) => {
-        if (alive) setError(String(cause));
+        if (alive) {
+          setError(String(cause));
+          setLoaded(true);
+        }
       });
     return () => {
       alive = false;
@@ -105,19 +112,27 @@ export default function TrayPanelList() {
   };
 
   const systemItems = items.filter((item) => item.group === "system");
+  const explorerItems = items.filter((item) => item.group === "explorer");
   const taskdockItems = items.filter((item) => item.group === "taskdock");
+  const totalCount = systemItems.length + explorerItems.length + taskdockItems.length;
 
-  const renderItems = (list: TrayItem[], tones: Record<string, string>) => (
-    <div className="ds-hidden-grid">
+  const renderItems = (
+    list: TrayItem[],
+    tones: Record<string, string>,
+    fallbackTone = "linear-gradient(135deg,#64748b,#334155)",
+    gridClass = "ds-hidden-grid",
+  ) => (
+    <div className={gridClass}>
       {list.map((item) => (
         <button
           key={item.id}
           type="button"
           className="ds-hidden-item"
+          title={item.label}
           disabled={busy !== null}
           onClick={() => void runItem(item)}
         >
-          <span className="ds-hi" style={{ background: tones[item.id] ?? "linear-gradient(135deg,#64748b,#334155)" }}>
+          <span className="ds-hi" style={{ background: tones[item.id] ?? fallbackTone }}>
             <ShellIcon name={item.icon as ShellIconName} size={17} />
           </span>
           <span>{item.label}</span>
@@ -130,7 +145,7 @@ export default function TrayPanelList() {
     <section className="ds-panel ds-tray-panel" role="dialog" aria-label="托盘面板">
       <div className="ds-tray-panel-head">
         <span>托盘面板</span>
-        <span>系统项 + Task Dock · {systemItems.length + taskdockItems.length} 项</span>
+        <span>共 {totalCount} 项 · 含 Windows 托盘</span>
       </div>
 
       <div className="ds-tray-group-title">快捷面板</div>
@@ -151,10 +166,34 @@ export default function TrayPanelList() {
       </div>
 
       <div className="ds-tray-group-title">系统项</div>
-      {systemItems.length > 0 ? renderItems(systemItems, SYSTEM_TONES) : <div className="ds-panel-empty">正在读取系统项…</div>}
+      {systemItems.length > 0 ? (
+        renderItems(systemItems, SYSTEM_TONES)
+      ) : (
+        <div className="ds-panel-empty">{loaded ? "暂无系统项" : "正在读取系统项…"}</div>
+      )}
+
+      <div className="ds-tray-group-title">
+        Windows 托盘{explorerItems.length > 0 ? ` · ${explorerItems.length}` : ""}
+      </div>
+      {explorerItems.length > 0 ? (
+        renderItems(
+          explorerItems,
+          {},
+          "linear-gradient(135deg,#8b5cf6,#4338ca)",
+          "ds-hidden-grid ds-tray-explorer-grid",
+        )
+      ) : (
+        <div className="ds-panel-empty">
+          {loaded ? "未发现 Windows 托盘图标" : "正在读取 Windows 托盘…"}
+        </div>
+      )}
 
       <div className="ds-tray-group-title">Task Dock</div>
-      {taskdockItems.length > 0 ? renderItems(taskdockItems, TASKDOCK_TONES) : <div className="ds-panel-empty">暂无 Task Dock 托盘项</div>}
+      {taskdockItems.length > 0 ? (
+        renderItems(taskdockItems, TASKDOCK_TONES)
+      ) : (
+        <div className="ds-panel-empty">{loaded ? "暂无 Task Dock 托盘项" : "正在读取 Task Dock 托盘项…"}</div>
+      )}
 
       <div className="ds-tray-backup-actions">
         <button type="button" className="ds-tray-backup-btn" disabled={busy !== null} onClick={() => void previewNative()}>
@@ -167,7 +206,7 @@ export default function TrayPanelList() {
         </button>
       </div>
       <div className="ds-panel-note">
-        不镜像第三方托盘图标；临时预览只切换显示，返回后恢复三岛任务栏。
+        Windows 托盘项来自原生任务栏（含隐藏图标），点击由系统托盘执行；临时预览只切换显示，返回后恢复三岛任务栏。
       </div>
       {error ? <div className="ds-panel-error" role="alert">{error}</div> : null}
     </section>

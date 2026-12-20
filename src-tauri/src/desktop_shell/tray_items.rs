@@ -1,7 +1,10 @@
 //! 桌面壳层 v3：隐藏图标面板的真实系统项与 Task Dock 托盘项清单。
 //!
-//! 不枚举/不镜像 Explorer 第三方托盘图标（系统不提供稳定公开枚举），
-//! 只列出系统真实动作与 Task Dock 自身托盘动作；危险动作带 `confirm` 标记。
+//! 系统项与 Task Dock 自身托盘动作保持固定顺序；`list_with_explorer` 另外通过
+//! `explorer` 子模块镜像 Windows 11 原生任务栏的托盘图标（含隐藏溢出区），
+//! 危险动作带 `confirm` 标记。
+
+mod explorer;
 
 use serde::Serialize;
 
@@ -41,6 +44,23 @@ pub fn list() -> Vec<TrayItem> {
         item("taskdock_workspace", "taskdock", "Task Dock 工作台", "spark", false),
         item("taskdock_quit", "taskdock", "退出 Task Dock", "power", true),
     ]
+}
+
+/// 托盘面板完整清单：固定系统项 + Task Dock + 当前 Windows 托盘图标镜像。
+/// Windows 托盘枚举失败或非 Windows 时只返回固定项，不影响面板其余功能。
+pub fn list_with_explorer() -> Vec<TrayItem> {
+    let mut items = list();
+    items.extend(explorer::list_items());
+    items
+}
+
+pub fn is_explorer_tray_id(id: &str) -> bool {
+    explorer::is_id(id)
+}
+
+/// 点击镜像的 Windows 托盘图标（按 UIA 重新枚举后调用对应按钮）。
+pub fn invoke_explorer_tray(id: &str) -> Result<(), String> {
+    explorer::invoke(id)
 }
 
 #[cfg(test)]

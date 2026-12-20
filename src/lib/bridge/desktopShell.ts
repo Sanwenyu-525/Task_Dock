@@ -256,7 +256,7 @@ export interface LocalCalendarResult {
 
 export interface TrayItem {
   id: string;
-  group: "system" | "taskdock";
+  group: "system" | "taskdock" | "explorer";
   label: string;
   icon: string;
   confirm: boolean;

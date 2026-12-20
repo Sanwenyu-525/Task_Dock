@@ -94,6 +94,7 @@ vi.mock("../lib/bridge", async (importOriginal) => {
     desktopShellTrayItems: vi.fn(async () => [
       { id: "task_view", group: "system", label: "任务视图", icon: "taskview", confirm: false },
       { id: "lock", group: "system", label: "锁定", icon: "lock", confirm: false },
+      { id: "explorer_tray:o:0", group: "explorer", label: "Clash Verge", icon: "tray", confirm: false },
       { id: "taskdock_workspace", group: "taskdock", label: "Task Dock 工作台", icon: "spark", confirm: false },
       { id: "taskdock_quit", group: "taskdock", label: "退出 Task Dock", icon: "power", confirm: true },
     ]),
@@ -353,9 +354,13 @@ describe("BluetoothPanel / SysmonPanel / WeatherPanel", () => {
     expect(screen.getByText(/优/)).toBeTruthy();
   });
 
-  it("托盘面板提供快捷入口、真实系统项与原生任务栏预览", async () => {
+  it("托盘面板提供快捷入口、Windows 托盘镜像、真实系统项与原生任务栏预览", async () => {
     const user = userEvent.setup();
     render(<TrayPanelList />);
+    expect(await screen.findByText("Clash Verge")).toBeTruthy();
+    expect(screen.getByText(/Windows 托盘 · 1/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Clash Verge" }));
+    await waitFor(() => expect(trayActionMock).toHaveBeenCalledWith("explorer_tray:o:0"));
     await user.click(screen.getByRole("button", { name: "系统资源" }));
     await waitFor(() => expect(toggleMock).toHaveBeenCalledWith("sysmon"));
     await user.click(await screen.findByRole("button", { name: "锁定" }));

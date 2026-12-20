@@ -214,6 +214,9 @@ windows = { version = "0.62", features = [
   # PoC 需要一个真实 top-level HWND 作为系统认证 UI 的 owner。
   "Win32_UI_WindowsAndMessaging",
   "Win32_System_LibraryLoader",
+  # 桌面壳层托盘面板：UIAutomation 读取 Windows 11 系统托盘按钮（含溢出区）。
+  # 与既有 windows/0.62 同版本，只追加 feature，不新增依赖下载。
+  "Win32_UI_Accessibility",
   # 桌面壳层 v3 系统深度集成：包身份、Radio 真实开关、系统通知镜像、
   # Windows 本地日历、定位与通知 XML 解析。与既有 windows/0.62 同版本，只追加 feature。
   "ApplicationModel",

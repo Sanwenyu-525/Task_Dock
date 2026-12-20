@@ -443,14 +443,18 @@ pub async fn desktop_shell_local_calendar(
         .map_err(|error| AppError::Agent(format!("读取本地日历失败：{error}")))
 }
 
-/// 隐藏图标面板：真实系统项 + Task Dock 托盘项。
+/// 托盘面板：真实系统项 + Task Dock + Windows 托盘图标镜像。
 #[tauri::command]
-pub fn desktop_shell_tray_items(window: tauri::Window) -> AppResult<Vec<tray_items::TrayItem>> {
+pub async fn desktop_shell_tray_items(
+    window: tauri::Window,
+) -> AppResult<Vec<tray_items::TrayItem>> {
     assert_allowed(&window, SHELL_WINDOWS)?;
-    Ok(tray_items::list())
+    tauri::async_runtime::spawn_blocking(tray_items::list_with_explorer)
+        .await
+        .map_err(|error| AppError::Agent(format!("读取托盘项失败：{error}")))
 }
 
-/// 执行托盘项动作（系统动作或 Task Dock 自身动作）。
+/// 执行托盘项动作（系统动作、Windows 托盘图标或 Task Dock 自身动作）。
 #[tauri::command]
 pub async fn desktop_shell_tray_action(
     app: AppHandle,
@@ -458,6 +462,14 @@ pub async fn desktop_shell_tray_action(
     id: String,
 ) -> AppResult<()> {
     assert_allowed(&window, SHELL_WINDOWS)?;
+    if tray_items::is_explorer_tray_id(&id) {
+        return tauri::async_runtime::spawn_blocking(move || {
+            tray_items::invoke_explorer_tray(&id)
+        })
+        .await
+        .map_err(|error| AppError::Agent(format!("调用托盘图标失败：{error}")))?
+        .map_err(AppError::Unavailable);
+    }
     match id.as_str() {
         "taskdock_workspace" => {
             crate::commands::system::show_main_window(app).await?;
