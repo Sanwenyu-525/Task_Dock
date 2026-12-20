@@ -2745,6 +2745,7 @@ pub fn run() {
             // 桌面层（Desktop Layer）：挂到桌面壁纸层的默认态胶囊与桌面舱
             desktop_layer::commands::desktop_layer_status,
             desktop_layer::commands::desktop_layer_set_enabled,
+            desktop_layer::commands::desktop_layer_set_take_over_icons,
             desktop_layer::commands::desktop_layer_set_hidden,
             desktop_layer::commands::desktop_layer_set_scene,
             desktop_layer::commands::desktop_layer_open_cabin,

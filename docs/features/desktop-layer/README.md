@@ -1,6 +1,6 @@
 # 桌面层（Desktop Layer）
 
-> 状态：方案已获用户确认（2026-12-19）。P0 骨架与 P1 桌面舱已实现；P2 接管图标未开始；自动化检查见 §12，原生真机验收未执行。
+> 状态：方案已获用户确认（2026-12-19）。P0 骨架与 P1 桌面舱已实现；P2 接管图标进入第一阶段（默认关，底层接管 + 基础分区图标视图；完整原生操作仍在补齐）。自动化检查见 §12，真机验收状态见各验收报告。
 > 决策记录：[ADR-0048](../../adr/0048-desktop-layer-workerw-attachment.md)。
 > 视觉与交互基准：`output/desktop-layer-v2.html` 的 `#opt-ad` 分区，说明见 `output/desktop-layer-v2-AD方案.md`。两者在仓库外；与它们的差异见 §5。
 
@@ -222,3 +222,29 @@ Rust 侧监听前台事件：前台窗口根为 Progman 或 WorkerW 即「桌面
 - `6e881ef`：实现挂载失败退化形态（保留桌面舱窗口、持久化 `desired=true`、设置页显示未挂载并可打开/关闭、托盘菜单「桌面舱」、系统级快捷键 `Ctrl+Alt+D`）；`e17e4a6`：退化形态下允许切场景以联动专注入口；`5eae1f3`：桌面文件图标改走 Shell 真实图标回退并补设置区退化形态测试。
 - `npx tsc --noEmit` 通过；前端定向测试 9 文件 / 88 用例通过（含新增图标回退与设置区退化用例）；前端生产构建与 `check-entry-css.mjs` 通过；最终 HEAD `5eae1f3` 上 `cargo test --lib desktop_layer::` 18/18 通过，`hotkeys::` 41/41 通过。
 - Dev 验收（`5eae1f3` 干净 HEAD worktree，独立验收桌面）：27 项 PASS / 0 FAIL / 1 ENVIRONMENT BLOCKED；覆盖退化形态、设置/主窗开舱、托盘 `desktop-cabin` 动作开关舱、窗口尺寸 960×600、25/25 桌面文件真实 Shell 图标、搜索、待办、专注、系统状态采样、IPC 白名单、工作台导航与关闭清理；仅真实壁纸层挂载与默认态胶囊因无 Progman 阻塞。
+
+## P2 接管原生图标（2026-12-20，第一阶段）
+
+**第二次原型验证（真实桌面、被其他窗口遮挡时执行并自动恢复）**：
+
+- 桌面层级：`WorkerW(723430) → SHELLDLL_DefView(527016) → SysListView32 "FolderView"(590452)`，三者均可见/启用。
+- 只隐藏 `SysListView32`：桌面空白处带跳过标志的命中变成 `SHELLDLL_DefView`，右键与框选仍会被原生视图拦截，**不够**。
+- 隐藏 `SHELLDLL_DefView`：空白处命中变成 `WorkerW` 本身；发送刷新命令 `WM_COMMAND 0x7103` 不会恢复显示，900ms 内也未自发恢复；恢复后两层重新可见。
+- 隐藏 `SysListView32` + `EnableWindow(SHELLDLL_DefView, FALSE)`：空白处命中同样落到 `WorkerW`；刷新命令不会改回启用/可见；恢复后 `DefView` 启用、`ListView` 可见。选用这一组合（不调用持久化的 `0x7402`，不改系统设置，恢复记录原始启用/可见性）。
+- 未执行：真实鼠标右键 / 框选与「原生列表与层同时响应」的输入注入（本次不移动光标、不抢前台）；DPI / 桌面壳共存等整链仍需带 Explorer 的真实挂载验收。
+
+**第一阶段实现（独立开关默认关，开启需确认）**：
+
+| 部件 | 位置 | 说明 |
+| --- | --- | --- |
+| 接管与恢复 | `desktop_layer/icons.rs` | 查找 `Progman`/`WorkerW`（含 24H2 子 `WorkerW`）下的 `SHELLDLL_DefView` + `SysListView32`；隐藏列表、禁用视图并用带跳过标志的命中测试确认空白处不再命中原生视图；记录原始启用/可见性，恢复时按原值还原 |
+| 恢复兜底 | `desktop_layer/icons.rs`、`main.rs` | 看护子进程 `--desktop-layer-icons-watchdog <pid>` 在父进程退出/崩溃后恢复；启动 crash marker 自愈并复位接管设置；Explorer 重启后监听 `wallpaper://reattached` 按新句柄重新接管 |
+| 设置与命令 | `desktop_layer/{mod,commands}.rs`、`db/settings.rs`、`DesktopLayerSection.tsx` | `desktop_layer_take_over_icons` 默认 false；`desktop_layer_set_take_over_icons` 仅设置/主窗可调；关闭桌面层同步释放接管；状态新增 `take_over_icons`、`icons_last_error` |
+| 桌面层图标视图 | `desktop-layer/DesktopIconSurface.tsx`、`useDesktopLayerIcons.ts`、`desktop-layer.css` | 接管时渲染四分区（开发项目 / 文档资料 / 常用应用 / 待整理）与真实 Shell 图标；单选 / Ctrl 加选 / Shift 连选；双击打开；右键「打开 / 打开方式 / 在资源管理器中显示 / 暂存到 Task Dock / 属性」；双击空白隐身为恢复拉手；暂存为引用不移动文件 |
+| 权限 | `desktop_layer/commands.rs` | `desktop_layer_desktop_files` 允许桌面层与桌面舱读取；启停/接管仍只允许设置/主窗 |
+
+**第一阶段未完成（不满足完整 P2 发布标准）**：
+
+- 原生 Shell 右键菜单（含第三方扩展项）、拖拽排序 / 拖到文件夹、重命名 / 删除到回收站 / 撤销、Windows 新建菜单、剪切 / 复制 / 粘贴（含贴图）、对齐网格 / 自动排列 / 刷新、手动归类与可撤销「一键整理」、第三方角标。
+- 真实挂载 + 接管联调、Explorer 重启重接管真机验证、多缩放/多宽度、输入法组字、桌面壳同时启用与 Release 性能验收；独立验收桌面无 Progman，整链仍为 `ENVIRONMENT BLOCKED`。
+- 详细记录见[P2 第一阶段验收记录](../../acceptance/desktop-layer-p2-20261220/report.md)。

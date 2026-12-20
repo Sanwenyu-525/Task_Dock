@@ -14,7 +14,9 @@ import {
   type DesktopLayerScene,
 } from "../lib/bridge/desktopLayer";
 import { reportError } from "../lib/errorReport";
+import DesktopIconSurface from "./DesktopIconSurface";
 import { useDesktopLayer } from "./useDesktopLayer";
+import { useDesktopLayerIcons } from "./useDesktopLayerIcons";
 import { useFocusSession } from "./useFocusSession";
 import { useMinuteClock } from "./useMinuteClock";
 import { LAYER_SCENES } from "./layerModel";
@@ -39,6 +41,8 @@ export default function DesktopLayer() {
   const clock = useMinuteClock(active, locale);
   const focus = useFocusSession({ enabled: layer.ready && !layer.hidden, tick: false });
   const focusActive = Boolean(focus.snapshot?.active);
+  const iconsVisible = layer.ready && layer.takeOverIcons && !layer.hidden;
+  const icons = useDesktopLayerIcons(iconsVisible && layer.desktopForeground);
 
   async function setHidden(next: boolean) {
     try {
@@ -86,9 +90,18 @@ export default function DesktopLayer() {
       data-paused={layer.desktopForeground ? undefined : true}
       data-scene={layer.scene}
       data-cabin-open={layer.cabinOpen ? true : undefined}
+      data-takeover-icons={iconsVisible ? true : undefined}
       style={style}
       onContextMenu={(event) => event.preventDefault()}
     >
+      {iconsVisible ? (
+        <DesktopIconSurface
+          files={icons.files}
+          loading={icons.loading}
+          error={icons.error}
+          onRefresh={icons.reload}
+        />
+      ) : null}
       {layer.hidden ? (
         <button
           type="button"

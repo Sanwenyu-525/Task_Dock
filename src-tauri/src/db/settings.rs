@@ -43,6 +43,9 @@ pub struct Settings {
     /// （下次启动按此恢复），运行态（是否已挂载）以 `desktop_layer_status` 为准。
     #[serde(default)]
     pub desktop_layer_enabled: bool,
+    /// 桌面层：是否接管原生桌面图标视图（默认关闭）；与总开关分开，关闭桌面层时同步复位。
+    #[serde(default)]
+    pub desktop_layer_take_over_icons: bool,
     /// 工具面板宽度（CSS px，280–480）：停靠期拖拽面板内侧边调整并持久化。
     /// 前端拖拽即设置入口；旧库缺键按默认 340，不做迁移。
     #[serde(default = "default_capsule_panel_width")]

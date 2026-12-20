@@ -8,6 +8,7 @@ import {
   onDesktopLayerCabin,
   onDesktopLayerHidden,
   onDesktopLayerScene,
+  onDesktopLayerSettingsChanged,
   onDesktopLayerVisibility,
   type DesktopLayerScene,
   type DesktopLayerStatus,
@@ -22,6 +23,8 @@ export interface DesktopLayerView {
   insets: Insets;
   scene: DesktopLayerScene;
   cabinOpen: boolean;
+  takeOverIcons: boolean;
+  iconsLastError: string | null;
 }
 
 const INITIAL: DesktopLayerView = {
@@ -31,6 +34,8 @@ const INITIAL: DesktopLayerView = {
   insets: { right: 0, bottom: 0, top: 0 },
   scene: "daily",
   cabinOpen: false,
+  takeOverIcons: false,
+  iconsLastError: null,
 };
 
 function readInsets(status: DesktopLayerStatus): Insets {
@@ -57,6 +62,8 @@ export function useDesktopLayer(): DesktopLayerView {
         insets: readInsets(status),
         scene: status.scene,
         cabinOpen: status.cabin_open,
+        takeOverIcons: Boolean(status.take_over_icons),
+        iconsLastError: status.icons_last_error ?? null,
       });
     };
     // 状态读不到也不能白屏：按初始值显示，只是拿不到工作区留白。
@@ -95,6 +102,11 @@ export function useDesktopLayer(): DesktopLayerView {
       onDesktopLayerCabin((event) => {
         if (!alive) return;
         setView((prev) => ({ ...prev, cabinOpen: event.open }));
+      }),
+    );
+    track(
+      onDesktopLayerSettingsChanged(() => {
+        void desktopLayerStatus().then(apply, () => {});
       }),
     );
 

@@ -15,6 +15,7 @@ mod cabin;
 pub mod commands;
 pub mod desktop_files;
 mod geometry;
+pub mod icons;
 pub mod metrics;
 mod visibility;
 mod windows;
@@ -96,6 +97,10 @@ pub struct DesktopLayerStatus {
     pub scene: Scene,
     /// 桌面舱当前是否打开。
     pub cabin_open: bool,
+    /// 运行态：原生桌面图标视图是否已由桌面层接管（隐藏/禁用原生图标视图）。
+    pub take_over_icons: bool,
+    /// 最近一次接管/恢复桌面图标的错误（成功时为空）。
+    pub icons_last_error: Option<String>,
     pub last_error: Option<String>,
 }
 
@@ -135,26 +140,42 @@ fn set_desktop_foreground(value: bool) {
 
 /// 实时状态：是否挂载以插件登记为准，不缓存。
 pub fn status(app: &AppHandle) -> DesktopLayerStatus {
-    let state = lock_state();
+    let (supported, enabled, desired, hidden, desktop_foreground, watcher_active, scene, cabin_open, last_error) = {
+        let state = lock_state();
+        (
+            cfg!(windows),
+            state.enabled && app.wallpaper().is_attached(LAYER_LABEL),
+            state.desired,
+            state.hidden,
+            state.desktop_foreground,
+            state.watcher.is_some(),
+            state.scene,
+            state.cabin_open,
+            state.last_error.clone(),
+        )
+    };
+    let (take_over_icons, icons_last_error) = icons::status();
     DesktopLayerStatus {
-        supported: cfg!(windows),
-        enabled: state.enabled && app.wallpaper().is_attached(LAYER_LABEL),
-        desired: state.desired,
-        hidden: state.hidden,
-        desktop_foreground: state.desktop_foreground,
-        watcher_active: state.watcher.is_some(),
+        supported,
+        enabled,
+        desired,
+        hidden,
+        desktop_foreground,
+        watcher_active,
         work_area: windows::primary_work_area(),
-        scene: state.scene,
-        cabin_open: state.cabin_open,
-        last_error: state.last_error.clone(),
+        scene,
+        cabin_open,
+        take_over_icons,
+        icons_last_error,
+        last_error,
     }
 }
 
-fn emit_settings_changed(app: &AppHandle) {
+fn emit_settings_changed(app: &AppHandle, keys: &[&str]) {
     let _ = app.emit(
         "settings-changed",
         serde_json::json!({
-            "keys": [SETTING_KEY],
+            "keys": keys,
             "origin": "desktop-layer",
             "revision": 0,
         }),
@@ -166,7 +187,7 @@ fn persist_desired(app: &AppHandle, db: &Db, enabled: bool) {
         tracing::warn!("保存桌面层开关设置失败: {error}");
     }
     lock_state().desired = enabled;
-    emit_settings_changed(app);
+    emit_settings_changed(app, &[SETTING_KEY]);
 }
 
 // ── 启停事务 ────────────────────────────────────────────────
@@ -253,6 +274,7 @@ fn enable_once(app: &AppHandle) -> Result<(), EnableError> {
 
 /// 关闭运行态（不写设置）。必须在主线程之外调用。
 fn disable_inner(app: &AppHandle) {
+    icons::release(app);
     let (watcher, cabin_was_open) = {
         let mut state = lock_state();
         state.enabled = false;
@@ -286,6 +308,14 @@ pub async fn set_enabled(
         match enable_once(&app) {
             Ok(()) => {
                 persist_desired(&app, &db, true);
+                let take_over_desired = Settings::load(&db)
+                    .map(|settings| settings.desktop_layer_take_over_icons)
+                    .unwrap_or(false);
+                if take_over_desired {
+                    if let Err(error) = icons::take_over(&app) {
+                        tracing::warn!("桌面层已启用，但接管桌面图标失败: {error}");
+                    }
+                }
             }
             Err(EnableError::Attach(error)) => {
                 // 退化形态：不把启用报成失败；期望值仍持久化为开（下次启动自动重试），
@@ -313,6 +343,47 @@ pub async fn set_enabled(
         disable_inner(&app);
         lock_state().last_error = None;
         persist_desired(&app, &db, false);
+        if let Err(error) = db.set_setting(icons::SETTING_KEY, serde_json::json!(false)) {
+            tracing::warn!("关闭桌面层时写回图标接管设置失败: {error}");
+        }
+        emit_settings_changed(&app, &[icons::SETTING_KEY]);
+    }
+    Ok(status(&app))
+}
+
+/// 启用 / 关闭「接管原生桌面图标」（独立开关，默认关；必须桌面层已挂载）。
+pub async fn set_take_over_icons(
+    app: AppHandle,
+    db: Arc<Db>,
+    enabled: bool,
+) -> AppResult<DesktopLayerStatus> {
+    if enabled {
+        {
+            let state = lock_state();
+            if !state.enabled {
+                return Err(AppError::Unavailable(
+                    "请先启用并挂载桌面层，再接管原生桌面图标".into(),
+                ));
+            }
+        }
+        if let Err(error) = icons::take_over(&app) {
+            return Err(AppError::Unavailable(format!(
+                "接管桌面图标失败：{error}"
+            )));
+        }
+        if let Err(error) = db.set_setting(icons::SETTING_KEY, serde_json::json!(true)) {
+            icons::release(&app);
+            return Err(AppError::Unavailable(format!(
+                "保存图标接管设置失败：{error}"
+            )));
+        }
+        emit_settings_changed(&app, &[icons::SETTING_KEY]);
+    } else {
+        icons::release(&app);
+        if let Err(error) = db.set_setting(icons::SETTING_KEY, serde_json::json!(false)) {
+            tracing::warn!("保存图标接管设置失败: {error}");
+        }
+        emit_settings_changed(&app, &[icons::SETTING_KEY]);
     }
     Ok(status(&app))
 }
@@ -355,9 +426,13 @@ pub fn set_scene(app: &AppHandle, scene: Scene) -> AppResult<DesktopLayerStatus>
 
 /// 启动后按设置期望值自动启用；失败做有界重试后只记录，不影响应用启动。
 pub async fn auto_enable(app: AppHandle, db: Arc<Db>) {
-    let desired = Settings::load(&db)
-        .map(|settings| settings.desktop_layer_enabled)
-        .unwrap_or(false);
+    icons::reconcile_on_startup(&app, db.as_ref());
+    let settings = Settings::load(&db).unwrap_or_else(|_| {
+        let mut fallback = Settings::default();
+        fallback.desktop_layer_enabled = false;
+        fallback
+    });
+    let desired = settings.desktop_layer_enabled;
     lock_state().desired = desired;
     if !desired || !cfg!(windows) {
         return;
@@ -365,6 +440,11 @@ pub async fn auto_enable(app: AppHandle, db: Arc<Db>) {
     for attempt in 0..=ATTACH_RETRIES {
         match enable_once(&app) {
             Ok(()) => {
+                if settings.desktop_layer_take_over_icons {
+                    if let Err(error) = icons::take_over(&app) {
+                        tracing::warn!("桌面层已自动挂载，但接管桌面图标失败: {error}");
+                    }
+                }
                 tracing::info!("桌面层已按上次设置自动挂载");
                 return;
             }
@@ -387,6 +467,7 @@ pub async fn auto_enable(app: AppHandle, db: Arc<Db>) {
 
 /// 进程退出清理：停前台监听、卸载并销毁两个窗口；保留设置期望值。
 pub fn shutdown_on_exit(app: &AppHandle) {
+    icons::release(app);
     let watcher = {
         let mut state = lock_state();
         state.enabled = false;

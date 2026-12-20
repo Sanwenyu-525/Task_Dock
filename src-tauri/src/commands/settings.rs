@@ -27,6 +27,8 @@ const ALLOWED_KEYS: &[&str] = &[
     "capsule_panel_width",
     // 桌面层：是否在桌面壁纸层显示胶囊（期望状态，运行态见 desktop_layer_status）
     "desktop_layer_enabled",
+    // 桌面层：是否接管原生桌面图标视图（默认关，必须总开关已挂载；运行态见 desktop_layer_status）
+    "desktop_layer_take_over_icons",
     // 桌面壳层（实验）：期望状态与 Win 键钩子开关
     "desktop_shell_enabled",
     "desktop_shell_win_key",
@@ -244,6 +246,7 @@ pub fn validate_setting(key: &str, v: &serde_json::Value) -> AppResult<()> {
         "capsule_panel_width" => int_in_range(v, key, 280, 480),
         "snap_enabled"
         | "desktop_layer_enabled"
+        | "desktop_layer_take_over_icons"
         | "desktop_shell_enabled"
         | "desktop_shell_win_key"
         | "autostart"

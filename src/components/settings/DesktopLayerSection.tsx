@@ -2,12 +2,13 @@
 //! 运行时状态全部来自后端 `desktop_layer_status` 实时回读，不伪造。
 
 import { useCallback, useEffect, useState } from "react";
-import { Eye, EyeOff, Layers } from "lucide-react";
+import { Eye, EyeOff, Layers, MonitorCog } from "lucide-react";
 import { ConfirmDialog, Switch } from "../ui";
 import {
   desktopLayerOpenCabin,
   desktopLayerSetEnabled,
   desktopLayerSetHidden,
+  desktopLayerSetTakeOverIcons,
   desktopLayerStatus,
   type DesktopLayerStatus,
 } from "../../lib/bridge";
@@ -21,6 +22,7 @@ export default function DesktopLayerSection() {
   const [status, setStatus] = useState<DesktopLayerStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmEnable, setConfirmEnable] = useState(false);
+  const [confirmTakeOver, setConfirmTakeOver] = useState(false);
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -36,6 +38,8 @@ export default function DesktopLayerSection() {
 
   const supported = status?.supported ?? true;
   const enabled = Boolean(status?.enabled);
+  const takeOverIcons = Boolean(status?.take_over_icons);
+  const takeOverDesired = takeOverIcons || Boolean(settings?.desktop_layer_take_over_icons);
   // 期望开着但没挂上 = 退化形态：窗口不显示，原因如实给出。
   const degraded = !enabled && (Boolean(status?.desired) || Boolean(settings?.desktop_layer_enabled));
 
@@ -84,6 +88,25 @@ export default function DesktopLayerSection() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function applyTakeOver(next: boolean) {
+    setBusy(true);
+    try {
+      setStatus(await desktopLayerSetTakeOverIcons(next));
+      await useSettingsStore.getState().load();
+    } catch (error) {
+      reportError(error, { operation: t("settings.desktopLayer.takeOver") });
+      await refreshStatus();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onToggleTakeOver(next: boolean) {
+    if (busy || !supported || !enabled) return;
+    if (next) setConfirmTakeOver(true);
+    else void applyTakeOver(false);
   }
 
   function onToggleEnable(next: boolean) {
@@ -151,12 +174,12 @@ export default function DesktopLayerSection() {
         </div>
       ) : null}
       {enabled ? (
-        <div className="setting-row">
+        <div className="setting-row" data-testid="desktop-layer-toggle-hidden">
           <span>{status?.hidden ? t("settings.desktopLayer.stateHidden") : t("settings.desktopLayer.hide")}</span>
           <button
             type="button"
             className="btn sm"
-            data-testid="desktop-layer-toggle-hidden"
+            data-testid="desktop-layer-toggle-hidden-btn"
             disabled={busy}
             onClick={() => void toggleHidden(!status?.hidden)}
           >
@@ -170,6 +193,36 @@ export default function DesktopLayerSection() {
         </div>
       ) : null}
 
+      <div className="setting-row" data-testid="desktop-layer-takeover-row">
+        <span>
+          <MonitorCog size={12} aria-hidden="true" /> {t("settings.desktopLayer.takeOver")}
+        </span>
+        <Switch
+          checked={takeOverDesired}
+          disabled={busy || !supported || !enabled}
+          ariaLabel={t("settings.desktopLayer.takeOver")}
+          onChange={onToggleTakeOver}
+        />
+      </div>
+      <div className="setting-note">{t("settings.desktopLayer.takeOverDesc")}</div>
+      {!enabled ? (
+        <div className="setting-note" data-testid="desktop-layer-takeover-need-layer">
+          {t("settings.desktopLayer.takeOverNeedLayer")}
+        </div>
+      ) : null}
+      <div className="setting-note" data-testid="desktop-layer-takeover-status">
+        {takeOverIcons ? (
+          t("settings.desktopLayer.takeOverOn")
+        ) : status?.icons_last_error ? (
+          t("settings.desktopLayer.takeOverError", { error: status.icons_last_error })
+        ) : (
+          t("settings.desktopLayer.takeOverOff")
+        )}
+      </div>
+      <div className="setting-note" data-testid="desktop-layer-takeover-pending">
+        {t("settings.desktopLayer.takeOverPending")}
+      </div>
+
       <ConfirmDialog
         open={confirmEnable}
         title={t("settings.desktopLayer.confirmEnableTitle")}
@@ -182,6 +235,19 @@ export default function DesktopLayerSection() {
           void applyEnabled(true);
         }}
         onCancel={() => setConfirmEnable(false)}
+      />
+      <ConfirmDialog
+        open={confirmTakeOver}
+        title={t("settings.desktopLayer.confirmTakeOverTitle")}
+        detail={t("settings.desktopLayer.confirmTakeOverDetail")}
+        confirmLabel={t("settings.desktopLayer.confirmTakeOver")}
+        cancelLabel={t("settings.desktopLayer.cancel")}
+        busy={busy}
+        onConfirm={() => {
+          setConfirmTakeOver(false);
+          void applyTakeOver(true);
+        }}
+        onCancel={() => setConfirmTakeOver(false)}
       />
     </div>
   );

@@ -15,6 +15,7 @@ const status = vi.fn();
 const setHidden = vi.fn();
 const setScene = vi.fn();
 const openCabin = vi.fn();
+const desktopFiles = vi.fn();
 const focusSnapshot = vi.fn();
 const focusStart = vi.fn();
 const focusFinish = vi.fn();
@@ -31,6 +32,7 @@ vi.mock("../lib/bridge/desktopLayer", async (importOriginal) => {
     desktopLayerSetHidden: (hidden: boolean) => setHidden(hidden),
     desktopLayerSetScene: (scene: string) => setScene(scene),
     desktopLayerOpenCabin: (focusSearch = false) => openCabin(focusSearch),
+    desktopLayerDesktopFiles: () => desktopFiles(),
     desktopLayerFocusSnapshot: () => focusSnapshot(),
     desktopLayerFocusStart: () => focusStart(),
     desktopLayerFocusFinish: () => focusFinish(),
@@ -50,6 +52,8 @@ const RUNNING: DesktopLayerStatus = {
   work_area: [0, 0, 1920, 1040],
   scene: "daily",
   cabin_open: false,
+  take_over_icons: false,
+  icons_last_error: null,
   last_error: null,
 };
 
@@ -119,6 +123,8 @@ beforeEach(() => {
   setScene.mockImplementation((scene: string) => Promise.resolve({ ...RUNNING, scene }));
   openCabin.mockReset();
   openCabin.mockResolvedValue(RUNNING);
+  desktopFiles.mockReset();
+  desktopFiles.mockResolvedValue({ items: [], user_desktop: null, public_desktop: null });
   focusSnapshot.mockReset();
   focusSnapshot.mockResolvedValue(FOCUS_IDLE);
   focusStart.mockReset();
@@ -209,5 +215,14 @@ describe("DesktopLayer", () => {
     await waitFor(() => expect(root.hasAttribute("data-cabin-open")).toBe(true));
     await emit("desktop-layer://cabin", { open: false, reason: "blur", focus_search: false });
     await waitFor(() => expect(root.hasAttribute("data-cabin-open")).toBe(false));
+  });
+
+  it("后端报告已接管原生图标时渲染图标视图并读取桌面文件", async () => {
+    status.mockResolvedValue({ ...RUNNING, take_over_icons: true });
+    render(<DesktopLayer />);
+    const root = await screen.findByTestId("desktop-layer");
+    await waitFor(() => expect(root.hasAttribute("data-takeover-icons")).toBe(true));
+    expect(await screen.findByTestId("desktop-layer-icons")).toBeTruthy();
+    await waitFor(() => expect(desktopFiles).toHaveBeenCalled());
   });
 });

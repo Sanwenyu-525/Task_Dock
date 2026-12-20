@@ -25,6 +25,8 @@ export interface Settings {
   snap_display_mode: "capsule" | "full";
   /** 桌面层：是否在桌面壁纸层显示边缘胶囊；默认关闭。运行态（是否已挂载）以 desktop_layer_status 为准。 */
   desktop_layer_enabled?: boolean;
+  /** 桌面层：是否接管原生桌面图标视图（隐藏原生图标视图，由桌面层绘制图标）；默认关闭。 */
+  desktop_layer_take_over_icons?: boolean;
   /**
    * 主界面关闭行为（2026-11-22 关闭策略）：close_window 关窗驻留托盘（默认，
    * 旧库缺键由后端补默认值）| quit_app 所有主界面关闭入口统一退出整个应用

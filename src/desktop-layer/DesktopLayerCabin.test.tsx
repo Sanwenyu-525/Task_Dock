@@ -73,6 +73,8 @@ const RUNNING: DesktopLayerStatus = {
   work_area: [0, 0, 1920, 1040],
   scene: "daily",
   cabin_open: true,
+  take_over_icons: false,
+  icons_last_error: null,
   last_error: null,
 };
 

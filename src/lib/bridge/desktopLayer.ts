@@ -27,6 +27,10 @@ export interface DesktopLayerStatus {
   scene: DesktopLayerScene;
   /** 桌面舱当前是否打开。 */
   cabin_open: boolean;
+  /** 运行态：原生桌面图标视图是否已由桌面层接管。 */
+  take_over_icons: boolean;
+  /** 最近一次接管/恢复桌面图标的错误（成功时为 null）。 */
+  icons_last_error: string | null;
   last_error: string | null;
 }
 
@@ -37,6 +41,9 @@ export const desktopLayerSetEnabled = (enabled: boolean) =>
 
 export const desktopLayerSetHidden = (hidden: boolean) =>
   invoke<DesktopLayerStatus>("desktop_layer_set_hidden", { hidden });
+
+export const desktopLayerSetTakeOverIcons = (enabled: boolean) =>
+  invoke<DesktopLayerStatus>("desktop_layer_set_take_over_icons", { enabled });
 
 export const desktopLayerSetScene = (scene: DesktopLayerScene) =>
   invoke<DesktopLayerStatus>("desktop_layer_set_scene", { scene });
@@ -53,6 +60,19 @@ export const onDesktopLayerVisibility = (
 ): Promise<UnlistenFn> =>
   listen<{ desktop_foreground?: boolean }>("desktop-layer://visibility", (event) => {
     cb(Boolean(event.payload?.desktop_foreground));
+  });
+
+/** 桌面层相关设置键（总开关 / 图标接管）变化：让桌面层窗口重新回读运行态。 */
+export const onDesktopLayerSettingsChanged = (cb: () => void): Promise<UnlistenFn> =>
+  listen<{ keys?: string[] }>("settings-changed", (event) => {
+    const keys = event.payload?.keys ?? [];
+    if (
+      keys.some(
+        (key) => key === "desktop_layer_take_over_icons" || key === "desktop_layer_enabled",
+      )
+    ) {
+      cb();
+    }
   });
 
 /** 隐身状态变化（另一个窗口切换时同步）。 */

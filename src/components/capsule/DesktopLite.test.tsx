@@ -108,6 +108,8 @@ function makeLayerStatus(overrides: Partial<DesktopLayerStatus> = {}): DesktopLa
     work_area: [0, 0, 2560, 1380],
     scene: "daily",
     cabin_open: false,
+    take_over_icons: false,
+    icons_last_error: null,
     last_error: null,
     ...overrides,
   };

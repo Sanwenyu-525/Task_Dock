@@ -18,6 +18,14 @@ fn main() {
     {
         std::process::exit(task_dock_lib::recycle::volume::run_empty_worker(&args[2..]));
     }
+    // 桌面层图标接管看护进程：等待父进程退出后恢复原生桌面图标（无窗口、无 Tauri 初始化）。
+    if args.len() >= 3 && args[1] == "--desktop-layer-icons-watchdog" {
+        let parent_pid = args[2].parse::<u32>().unwrap_or(0);
+        if parent_pid != 0 {
+            std::process::exit(task_dock_lib::desktop_layer::icons::run_watchdog(parent_pid));
+        }
+        std::process::exit(0);
+    }
     // 桌面壳层看护进程：等待父进程退出后恢复原生任务栏（无窗口、无 Tauri 初始化）。
     if args.len() >= 3 && args[1] == "--taskbar-watchdog" {
         let parent_pid = args[2].parse::<u32>().unwrap_or(0);

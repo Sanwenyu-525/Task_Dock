@@ -210,6 +210,219 @@ button.dl-hide { width: 34px; padding: 0; }
 .dl-root[data-paused] .dl-scene,
 .dl-root[data-paused] .dl-chrome { transition: none; }
 
+/* ── 接管原生图标后的桌面层图标视图（P2）──────────────────────
+   不铺满实色面板：只在四个分区周围放极淡的玻璃底座，中央与下半区仍露出壁纸。 */
+.dli-surface {
+  position: absolute;
+  inset: calc(var(--dl-top, 12px) + 44px) calc(var(--dl-right, 12px) + 8px) calc(var(--dl-bottom, 12px) + 12px) 20px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+  overflow: hidden;
+  pointer-events: auto;
+  transition: opacity 140ms ease-out;
+}
+.dl-root[data-cabin-open] .dli-surface {
+  opacity: 0;
+  pointer-events: none;
+}
+.dl-root[data-paused] .dli-surface { transition: none; }
+
+.dli-zone {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-height: 100%;
+  padding: 8px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, .26), rgba(15, 23, 42, .10));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, .22) transparent;
+}
+.dli-zone-head {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, .58);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
+  color: var(--dl-ink);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dli-zone-head svg { color: var(--dl-accent); }
+.dli-zone-count {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .10);
+  color: var(--dl-ink-2);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.dli-zone-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dl-ink-2);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.dli-zone-refresh:hover { color: var(--dl-ink); background: rgba(255, 255, 255, .12); }
+.dli-zone-empty {
+  margin-top: 8px;
+  padding: 10px 4px;
+  color: var(--dl-ink-2);
+  font-size: 11px;
+  text-align: center;
+  opacity: .78;
+}
+.dli-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 4px;
+  margin-top: 6px;
+}
+.dli-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 7px 4px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--dl-ink);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+.dli-item:hover { background: rgba(255, 255, 255, .09); }
+.dli-item[data-selected] {
+  background: color-mix(in srgb, var(--dl-accent) 24%, rgba(15, 23, 42, .42));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dl-accent) 58%, transparent);
+}
+.dli-item .dlc-file-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: #dbeafe;
+  background: rgba(15, 23, 42, .36);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .10), 0 3px 8px -3px rgba(0, 0, 0, .45);
+}
+.dli-item .dlc-file-icon img {
+  max-width: 34px;
+  max-height: 34px;
+  width: auto;
+  height: auto;
+  display: block;
+}
+.dli-item .dlc-file-icon.is-folder { color: #fcd34d; }
+.dli-item .dlc-file-icon.is-app { color: #7dd3fc; }
+.dli-item .dlc-file-icon.is-dev,
+.dli-item .dlc-file-icon.is-web { color: #a5b4fc; }
+.dli-item .dlc-file-icon.is-doc { color: #6ee7b7; }
+.dli-item-name {
+  display: -webkit-box;
+  width: 100%;
+  overflow: hidden;
+  color: var(--dl-ink);
+  font-size: 11px;
+  line-height: 1.28;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(2, 6, 23, .75);
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+.dli-banner {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--dl-fill);
+  box-shadow: inset 0 0 0 1px var(--dl-line);
+  color: var(--dl-ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.dli-banner.is-error { box-shadow: inset 0 0 0 1px rgba(248, 113, 113, .55); }
+.dli-banner-btn {
+  border: 0;
+  border-radius: 999px;
+  padding: 4px 9px;
+  background: rgba(255, 255, 255, .12);
+  color: var(--dl-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.dli-menu {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, .92);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 12px 28px -8px rgba(0, 0, 0, .65);
+  color: var(--dl-ink);
+  font-size: 12px;
+}
+.dli-menu button {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dli-menu button:hover { background: rgba(255, 255, 255, .10); }
+.dli-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: rgba(255, 255, 255, .12);
+}
+
+@media (max-width: 1180px) {
+  .dli-surface { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dli-surface, .dli-item { transition: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dl-capsule, .dl-restore, .dl-handle, .dl-scene, .dl-chrome { transition: none; }
 }

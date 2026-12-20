@@ -62,6 +62,17 @@ pub async fn desktop_layer_set_enabled(
 }
 
 #[tauri::command]
+pub async fn desktop_layer_set_take_over_icons(
+    app: AppHandle,
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+    enabled: bool,
+) -> AppResult<DesktopLayerStatus> {
+    assert_allowed(&window, SETTINGS_WINDOWS, "接管桌面图标")?;
+    desktop_layer::set_take_over_icons(app, db.inner().clone(), enabled).await
+}
+
+#[tauri::command]
 pub async fn desktop_layer_set_hidden(
     app: AppHandle,
     window: tauri::Window,
@@ -129,9 +140,14 @@ pub fn desktop_layer_close_cabin(
 }
 
 /// 只读枚举用户桌面与公共桌面（按类型分区，不移动磁盘文件）。
+/// 桌面舱与桌面层窗口都可读：接管原生图标时桌面层直接渲染图标视图。
 #[tauri::command]
 pub async fn desktop_layer_desktop_files(window: tauri::Window) -> AppResult<DesktopFiles> {
-    assert_allowed(&window, CABIN_WINDOWS, "读取桌面文件")?;
+    assert_allowed(
+        &window,
+        &[CABIN_WINDOWS, LAYER_WINDOWS].concat(),
+        "读取桌面文件",
+    )?;
     Ok(desktop_files::collect_desktop_files().await)
 }
 
@@ -196,7 +212,8 @@ mod tests {
 
     #[test]
     fn layer_and_cabin_privileges_stay_separate() {
-        // 启停只归设置页；开舱归桌面层与设置页（挂载失败退化入口）；舱数据只归舱窗口。
+        // 启停与接管只归设置页；开舱归桌面层与设置页（挂载失败退化入口）；
+        // 桌面文件只读枚举归桌面舱与桌面层（接管后层内渲染图标）。
         assert!(SETTINGS_WINDOWS.contains(&"workspace"));
         assert!(SETTINGS_WINDOWS.contains(&"main"));
         assert!(LAYER_WINDOWS.contains(&LAYER_LABEL));
@@ -207,6 +224,10 @@ mod tests {
         assert!(openers.contains(&"main"));
         assert!(openers.contains(&LAYER_LABEL));
         assert!(!openers.contains(&CABIN_LABEL));
+        let desktop_readers = [CABIN_WINDOWS, LAYER_WINDOWS].concat();
+        assert!(desktop_readers.contains(&CABIN_LABEL));
+        assert!(desktop_readers.contains(&LAYER_LABEL));
+        assert!(!desktop_readers.contains(&"main"));
     }
 
     #[test]
