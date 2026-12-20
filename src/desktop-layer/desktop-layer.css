@@ -315,6 +315,15 @@ button.dl-hide { width: 34px; padding: 0; }
   cursor: grab;
   user-select: none;
 }
+.dli-marquee {
+  position: fixed;
+  z-index: 5;
+  border: 1px solid color-mix(in srgb, var(--dl-accent) 86%, white 14%);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--dl-accent) 16%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--dl-accent) 18%, transparent), inset 0 0 18px color-mix(in srgb, var(--dl-accent) 12%, transparent);
+  pointer-events: none;
+}
 .dli-item:active { cursor: grabbing; }
 .dli-item[data-dragging] { opacity: .42; }
 .dli-item[data-drop-before]::before,

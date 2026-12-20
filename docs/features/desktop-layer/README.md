@@ -223,7 +223,7 @@ Rust 侧监听前台事件：前台窗口根为 Progman 或 WorkerW 即「桌面
 - `npx tsc --noEmit` 通过；前端定向测试 9 文件 / 88 用例通过（含新增图标回退与设置区退化用例）；前端生产构建与 `check-entry-css.mjs` 通过；最终 HEAD `5eae1f3` 上 `cargo test --lib desktop_layer::` 18/18 通过，`hotkeys::` 41/41 通过。
 - Dev 验收（`5eae1f3` 干净 HEAD worktree，独立验收桌面）：27 项 PASS / 0 FAIL / 1 ENVIRONMENT BLOCKED；覆盖退化形态、设置/主窗开舱、托盘 `desktop-cabin` 动作开关舱、窗口尺寸 960×600、25/25 桌面文件真实 Shell 图标、搜索、待办、专注、系统状态采样、IPC 白名单、工作台导航与关闭清理；仅真实壁纸层挂载与默认态胶囊因无 Progman 阻塞。
 
-## P2 接管原生图标（2026-12-20，第一阶段 + 原生菜单 + 文件操作、分区整理、拖拽排序、视图与角标、快捷键与图片粘贴增量）
+## P2 接管原生图标（2026-12-20，第一阶段 + 原生菜单 + 文件操作、分区整理、拖拽排序、视图与角标、快捷键与图片粘贴、选择与键盘交互模块增量）
 
 **第二次原型验证（真实桌面、被其他窗口遮挡时执行并自动恢复）**：
 
@@ -249,11 +249,12 @@ Rust 侧监听前台事件：前台窗口根为 Progman 或 WorkerW 即「桌面
 | 拖拽排序 / 拖到文件夹 / 暂存架 / OLE 拖出 | `desktop_layer/{desktop_layout.rs,desktop_files.rs,commands.rs}`、`src/desktop-layer/{useIconDrag.ts,iconSurfaceModel.ts,DesktopIconSurface.tsx,DesktopIconZones.tsx,useIconFileActions.ts}` | 统一指针手势（不用 HTML5 `draggable` / `setPointerCapture`，左键移动超过 5px 进入拖拽）：同分区图标前/后插入指示并按 `item_order` 持久化（既有 `application_settings` 键 `desktop_layer_item_order`，`{version:1, order:[规范化路径]}`，上限 500，`desktop_layer_item_order_replace` 仅桌面层/桌面舱可调，整表校验路径位于桌面内、去重与上限后原子写入，与分区 override 互不覆盖）；拖到文件夹图标走 `fsMoveJobStart(..., "rename")` 真实移动并禁止自身/子目录/祖先；拖到分区卡片仍写归类 override；拖拽时底部出现暂存架落点，放下走 `shelfAddPaths(paths, "reference", "drag")`；拖出窗口边界调用既有 `fsDragOut`（OLE 复制语义） |
 | 查看菜单 / 自动刷新 / 第三方角标 | `desktop_layer/{desktop_layout.rs,desktop_files.rs,commands/desktop_view.rs,badges.rs}`、`src/desktop-layer/{DesktopIconMenus.tsx,useDesktopLayerIcons.ts,useIconOverlays.ts,iconSurfaceModel.ts,CabinFileIcon.tsx}` | 空白右键新增「查看」分组：`自动排列图标`（`desktop_layer_view_prefs`，默认关；开启后分区内文件夹优先 + 名称自然升序、禁用手动排序但不清空 `item_order`）、`将图标与网格对齐`（默认开：固定 84px 列 / 88px 行 / 两行名称；关闭改紧凑自适应行高、最多三行名称）、`刷新`；`desktop_layer_view_prefs_set` 仅桌面层/桌面舱可调且不覆盖 override/order。刷新复用 `file_workspace::watch` 目录监听：前台立即保活并每 30s 续期、`fs-dir-changed` 匹配桌面根后 250ms 防抖重载、离开前台停定时器；新增 `desktop_layer_touch_desktop_watch`。新增 `desktop_layer_shell_badges` 读取 Windows Shell 叠标（`SHGetFileInfoW` + `SHGFI_ADDOVERLAYS`/`SHGFI_OVERLAYINDEX`，256 条缓存、200 项上限、桌面路径校验、`force` 手动重取），前端右下角叠加 PNG，无叠标不画假角标 |
 | 快捷键与图片粘贴 | `desktop_layer/{paste_image.rs,commands/desktop_clipboard.rs}`、`src/desktop-layer/{useIconKeyboard.ts,useIconFileActions.ts,useIconMenus.ts,DesktopIconMenus.tsx,DesktopIconSurface.tsx}` | 桌面层图标视图聚焦时支持应用内 `Ctrl+C` / `Ctrl+X` / `Ctrl+V`（忽略输入框、文本域与可编辑区域，空选区不拦截，忙碌或确认面板显示时停用）：`Ctrl+C`/`Ctrl+X` 复用既有复制/剪切路径，`Ctrl+V` 优先粘贴文件剪贴板，无文件时读取剪贴板图片保存为桌面新 PNG。图片状态映射在 `paste_image.rs`：文件剪贴板优先，其次处理剪贴板图片载荷（PNG）；文件名 `截图 YYYY-MM-DD HHMMSS.png`，冲突依次尝试 ` (2)`…` (999)`，排他创建绝不覆盖已有文件；保存到用户桌面（缺失时退回公共桌面）。空白右键在文件剪贴板为空且探测到图片时显示「粘贴图片」（探测/粘贴结果带成功/空/占用/失败 Toast），文件剪贴板存在时仍只显示「粘贴到桌面」 |
+| 选择与键盘交互（整模块） | `src/desktop-layer/{useIconSelection.ts,useIconMarquee.ts,iconSelectionNavigation.ts,useIconKeyboard.ts,DesktopIconSurface.tsx,desktop-layer.css}` | 选择模型抽离到 `useIconSelection`：Shift 连选锚点固定为最后一次无修饰/Ctrl 点击项，连续 Shift 点击不再漂移，Ctrl 点击切换并更新锚点；空白左键拖拽超过 4px 显示 `.dli-marquee` 框选覆盖层（普通拖拽替换选区并更新锚点/光标，Ctrl/Cmd/Shift 追加为起始快照 ∪ 框内项；忽略按钮、输入框、菜单、确认条、Toast、横幅、分区标题与可编辑区；松手 350ms 内抑制随后的空白 click）。键盘在原有 `Ctrl+C/X/V` 基础上补齐 `Enter` 打开选中全部、`Ctrl/Cmd+A` 全选、`Delete` 删除确认、`F2` 仅单选重命名、`Esc` 关菜单或清选区、方向键按中心点加权最近邻几何导航、`Shift+方向键` 追加选择；忽略 `Alt`、长按 `repeat`、编辑目标与非图标控件，`busy`/删除确认/整理确认显示时停用交互。`DesktopIconSurface.tsx` 397 行 |
 | 权限 | `desktop_layer/{commands.rs,commands/desktop_view.rs,commands/desktop_clipboard.rs}`、`capabilities/desktop-layer.json` | `desktop_layer_desktop_files` / `zone_overrides_replace` / `item_order_replace` / `view_prefs_set` / `touch_desktop_watch` / `shell_badges` / `clipboard_write` / 原生菜单允许桌面层与桌面舱；`desktop_layer_clipboard_image_info` / `desktop_layer_clipboard_paste_image` 仅允许桌面层窗口；重命名打开仅桌面层、提交/状态/取消仅临时输入窗口；启停/接管仍只允许设置/主窗；capability `windows` 加入 `desktop-layer-prompt`，权限仍只 `core:default` + `core:event:default` |
 
 **仍待补齐（不满足完整 P2 发布标准）**：
 
-- 真实挂载后的 `Ctrl+C/X/V` 键盘操作、空白右键「粘贴图片」保存真实 PNG，以及拖拽排序 / 拖到文件夹 / 拖入暂存架 / 拖出窗口 / 查看菜单与自动刷新 / 角标渲染的真实挂载端到端验收（独立验收桌面无 Progman，仍待真机或带 Explorer 会话补验）。
+- 真实挂载后的 `Ctrl+C/X/V` 键盘操作、空白右键「粘贴图片」保存真实 PNG、鼠标框选与追加框选、`Enter` / `Ctrl+A` / `F2` / `Delete` / `Esc` / 方向键端到端，以及拖拽排序 / 拖到文件夹 / 拖入暂存架 / 拖出窗口 / 查看菜单与自动刷新 / 角标渲染的真实挂载端到端验收（独立验收桌面无 Progman，仍待真机或带 Explorer 会话补验）。
 - 原生菜单限制：只支持同父目录多选；子菜单扁平缩进展示、不显示菜单项图标；未在真实挂载层做鼠标右键端到端验收（Shell COM 枚举与单元测试已跑）。
 - 真实挂载 + 接管联调、Explorer 重启重接管真机验证、多缩放/多宽度、输入法组字、桌面壳同时启用与 Release 性能验收；独立验收桌面无 Progman，整链仍为 `ENVIRONMENT BLOCKED`。
 - 详细记录见[P2 验收记录](../../acceptance/desktop-layer-p2-20261220/report.md)。

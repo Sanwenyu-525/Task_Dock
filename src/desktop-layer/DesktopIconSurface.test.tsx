@@ -909,4 +909,220 @@ describe("DesktopIconSurface", () => {
     expect(screen.queryByTestId("desktop-layer-paste-image")).toBeNull();
     expect(clipboardImageInfo).not.toHaveBeenCalled();
   });
+
+  it("Shift 连选锚点跟随最后一次点击：Ctrl 取消后再 Shift 不漂移", () => {
+    const three: DesktopFiles = {
+      ...FILES,
+      items: [
+        { ...FILES.items[0] },
+        { ...FILES.items[1] },
+        {
+          ...FILES.items[1],
+          id: "C:\\Users\\demo\\Desktop\\notes.txt",
+          name: "notes.txt",
+          path: "C:\\Users\\demo\\Desktop\\notes.txt",
+        },
+      ],
+    };
+    render(<DesktopIconSurface files={three} loading={false} error={null} onRefresh={() => {}} />);
+    const [taskDock, readme, notes] = screen.getAllByTestId("desktop-layer-desktop-item");
+    fireEvent.click(taskDock);
+    fireEvent.click(notes, { ctrlKey: true });
+    fireEvent.click(notes, { ctrlKey: true });
+    fireEvent.click(readme, { shiftKey: true });
+    for (const item of [taskDock, readme, notes]) {
+      expect(item.getAttribute("data-selected")).toBe("true");
+    }
+  });
+
+  it("Ctrl+A 全选、Esc 先收菜单再清选区，Enter 按视图顺序打开全部选中项", async () => {
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
+    const [taskDock, readme] = screen.getAllByTestId("desktop-layer-desktop-item");
+
+    fireEvent.keyDown(window, { key: "a", ctrlKey: true });
+    expect(taskDock.getAttribute("data-selected")).toBe("true");
+    expect(readme.getAttribute("data-selected")).toBe("true");
+
+    fireEvent.keyDown(window, { key: "Enter" });
+    await waitFor(() => expect(fsOpen).toHaveBeenCalledTimes(2));
+    expect(fsOpen).toHaveBeenNthCalledWith(1, "C:\\Users\\demo\\Desktop\\Task_Dock");
+    expect(fsOpen).toHaveBeenNthCalledWith(2, "C:\\Users\\demo\\Desktop\\readme.md");
+
+    fireEvent.contextMenu(taskDock, { clientX: 120, clientY: 140 });
+    await screen.findByTestId("desktop-layer-icon-menu");
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("desktop-layer-icon-menu")).toBeNull());
+    expect(readme.getAttribute("data-selected")).toBe("true");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(taskDock.getAttribute("data-selected")).toBeNull();
+    expect(readme.getAttribute("data-selected")).toBeNull();
+  });
+
+  it("Delete 走现有删除确认条，F2 仅单选打开重命名窗口", async () => {
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
+    const [taskDock, readme] = screen.getAllByTestId("desktop-layer-desktop-item");
+
+    fireEvent.click(readme);
+    fireEvent.keyDown(window, { key: "F2" });
+    await waitFor(() => expect(promptOpen).toHaveBeenCalledWith("C:\\Users\\demo\\Desktop\\readme.md"));
+    promptOpen.mockClear();
+    await act(async () => {});
+    fireEvent.click(taskDock, { ctrlKey: true });
+    fireEvent.keyDown(window, { key: "F2" });
+    expect(promptOpen).not.toHaveBeenCalled();
+
+    fireEvent.click(readme);
+    fireEvent.keyDown(window, { key: "Delete" });
+    expect(fsDeleteJobStart).not.toHaveBeenCalled();
+    const confirm = await screen.findByTestId("desktop-layer-delete-confirm-btn");
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(fsDeleteJobStart).toHaveBeenCalledWith(["C:\\Users\\demo\\Desktop\\readme.md"], false),
+    );
+  });
+
+  it("Enter / Delete / F2 / 方向键在空选区、输入框与非图标按钮上不误触发", async () => {
+    render(
+      <>
+        <DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />
+        <input data-testid="selection-shortcut-input" />
+      </>,
+    );
+    const surface = screen.getByTestId("desktop-layer-icons");
+    const [taskDock, readme] = screen.getAllByTestId("desktop-layer-desktop-item");
+
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.keyDown(window, { key: "Delete" });
+    await act(async () => {});
+    expect(fsOpen).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("desktop-layer-delete-confirm")).toBeNull();
+    expect(taskDock.getAttribute("data-selected")).toBeNull();
+
+    fireEvent.click(taskDock);
+    const input = screen.getByTestId("selection-shortcut-input");
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.keyDown(input, { key: "Delete" });
+    fireEvent.keyDown(input, { key: "F2" });
+    fireEvent.keyDown(input, { key: "ArrowRight" });
+    expect(fsOpen).not.toHaveBeenCalled();
+    expect(promptOpen).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("desktop-layer-delete-confirm")).toBeNull();
+
+    const tidyButton = screen.getByTestId("desktop-layer-tidy-btn");
+    fireEvent.keyDown(tidyButton, { key: "Enter" });
+    fireEvent.keyDown(tidyButton, { key: "Delete" });
+    fireEvent.keyDown(tidyButton, { key: "ArrowRight" });
+    expect(fsOpen).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("desktop-layer-delete-confirm")).toBeNull();
+    expect(taskDock.getAttribute("data-selected")).toBe("true");
+
+    fireEvent.keyDown(readme, { key: "Enter" });
+    await waitFor(() => expect(fsOpen).toHaveBeenCalledWith("C:\\Users\\demo\\Desktop\\Task_Dock"));
+    expect(surface).toBeTruthy();
+  });
+
+  it("方向键按图标实际位置移动选择，Shift+方向键追加，无选区按下取首项", () => {
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
+    mockItemRects({
+      "C:\\Users\\demo\\Desktop\\Task_Dock": [0, 0, 80, 80],
+      "C:\\Users\\demo\\Desktop\\readme.md": [100, 0, 80, 80],
+    });
+    const [taskDock, readme] = screen.getAllByTestId("desktop-layer-desktop-item");
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(taskDock.getAttribute("data-selected")).toBe("true");
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(readme.getAttribute("data-selected")).toBe("true");
+    expect(taskDock.getAttribute("data-selected")).toBeNull();
+
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(taskDock.getAttribute("data-selected")).toBe("true");
+    expect(readme.getAttribute("data-selected")).toBeNull();
+
+    fireEvent.keyDown(window, { key: "ArrowRight", shiftKey: true });
+    expect(taskDock.getAttribute("data-selected")).toBe("true");
+    expect(readme.getAttribute("data-selected")).toBe("true");
+
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    expect(taskDock.getAttribute("data-selected")).toBe("true");
+    expect(readme.getAttribute("data-selected")).toBe("true");
+  });
+
+  it("空白拖拽框选：普通模式替换选区，覆盖层显示并在松手后移除，松手点击不触发双击隐身", () => {
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
+    mockItemRects({
+      "C:\\Users\\demo\\Desktop\\Task_Dock": [0, 0, 80, 80],
+      "C:\\Users\\demo\\Desktop\\readme.md": [100, 0, 80, 80],
+    });
+    const surface = screen.getByTestId("desktop-layer-icons");
+    const [taskDock, readme] = screen.getAllByTestId("desktop-layer-desktop-item");
+
+    fireEvent.pointerDown(surface, { button: 0, buttons: 1, pointerId: 1, clientX: -10, clientY: -10 });
+    fireEvent.pointerMove(surface, { buttons: 1, pointerId: 1, clientX: 90, clientY: 90 });
+    const overlay = screen.getByTestId("desktop-layer-marquee") as HTMLElement;
+    expect(overlay.style.left).toBe("-10px");
+    expect(overlay.style.width).toBe("100px");
+    expect(taskDock.getAttribute("data-selected")).toBe("true");
+    expect(readme.getAttribute("data-selected")).toBeNull();
+
+    fireEvent.pointerUp(document, { pointerId: 1, clientX: 90, clientY: 90 });
+    expect(screen.queryByTestId("desktop-layer-marquee")).toBeNull();
+    fireEvent.click(surface);
+    expect(taskDock.getAttribute("data-selected")).toBe("true");
+    expect(setHidden).not.toHaveBeenCalled();
+    fireEvent.click(surface);
+    expect(taskDock.getAttribute("data-selected")).toBeNull();
+  });
+
+  it("Ctrl+拖拽框选追加已有选区，从标题或按钮按下不进入框选", () => {
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
+    mockItemRects({
+      "C:\\Users\\demo\\Desktop\\Task_Dock": [0, 0, 80, 80],
+      "C:\\Users\\demo\\Desktop\\readme.md": [100, 0, 80, 80],
+    });
+    const surface = screen.getByTestId("desktop-layer-icons");
+    const [taskDock, readme] = screen.getAllByTestId("desktop-layer-desktop-item");
+    const header = screen.getByTestId("desktop-layer-zone-dev").querySelector(".dli-zone-head")!;
+
+    fireEvent.click(taskDock);
+    fireEvent.pointerDown(surface, { button: 0, buttons: 1, pointerId: 2, clientX: 95, clientY: -5, ctrlKey: true });
+    fireEvent.pointerMove(surface, { buttons: 1, pointerId: 2, clientX: 200, clientY: 90 });
+    expect(taskDock.getAttribute("data-selected")).toBe("true");
+    expect(readme.getAttribute("data-selected")).toBe("true");
+    fireEvent.pointerUp(document, { pointerId: 2, clientX: 200, clientY: 90 });
+
+    cleanup();
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
+    mockItemRects({
+      "C:\\Users\\demo\\Desktop\\Task_Dock": [0, 0, 80, 80],
+      "C:\\Users\\demo\\Desktop\\readme.md": [100, 0, 80, 80],
+    });
+    const nextSurface = screen.getByTestId("desktop-layer-icons");
+    const nextHeader = screen.getByTestId("desktop-layer-zone-dev").querySelector(".dli-zone-head")!;
+    fireEvent.pointerDown(nextHeader, { button: 0, buttons: 1, pointerId: 3, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(nextSurface, { buttons: 1, pointerId: 3, clientX: 200, clientY: 200 });
+    expect(screen.queryByTestId("desktop-layer-marquee")).toBeNull();
+    expect(header).toBeTruthy();
+  });
 });
+
+function mockItemRects(rects: Record<string, [number, number, number, number]>) {
+  for (const element of screen.getAllByTestId("desktop-layer-desktop-item")) {
+    const id = element.getAttribute("data-item-id");
+    const rect = id ? rects[id] : undefined;
+    if (!id || !rect) continue;
+    element.getBoundingClientRect = () =>
+      ({
+        left: rect[0],
+        top: rect[1],
+        width: rect[2],
+        height: rect[3],
+        right: rect[0] + rect[2],
+        bottom: rect[1] + rect[3],
+        x: rect[0],
+        y: rect[1],
+        toJSON: () => ({}),
+      }) as DOMRect;
+  }
+}

@@ -224,3 +224,33 @@
 - **PASS 覆盖**：实例启动与 CDP 归属；退化形态（`enabled=false, desired=true, last_error` 含 Progman）；主窗打开桌面舱；`desktop_layer_desktop_files` 返回 124 项作为回归基线；IPC 白名单：主窗调用 `desktop_layer_clipboard_image_info` 返回「窗口 main 无权读取剪贴板图片」，调用 `desktop_layer_clipboard_paste_image` 返回「窗口 main 无权粘贴剪贴板图片」，桌面舱调用 `desktop_layer_clipboard_image_info` 返回「窗口 desktop-layer-cabin 无权读取剪贴板图片」；白名单拒绝后桌面项目数量与首项大小/mtime 未变化；关闭桌面舱与关闭桌面层清理（期望值/last_error 清除，桌面舱页面销毁）。
 - **ENVIRONMENT BLOCKED / 未执行**：真实挂载 + 接管图标后的 `Ctrl+C/X/V` 键盘操作、空白右键「粘贴图片」保存真实 PNG、真实剪贴板图片/空/占用状态端到端未执行（独立验收桌面无 Progman、桌面层窗口被销毁，且避免向用户真实桌面写文件或污染共享剪贴板）；由同代码 Vitest 10 文件 / 85 用例、Rust 定向单测 37/0/3 与本轮隔离 IPC 白名单验收覆盖，待带 Explorer 的测试会话或真机授权环境补验。
 - **交互边界**：快捷键只在桌面层图标视图启用（文件操作忙碌或删除确认/整理确认面板显示时、编辑态、重复按键不触发，空选区不拦截 `Ctrl+C/X`，`Ctrl+V` 总是拦截以避免默认粘贴）；图片粘贴仅处理剪贴板图片载荷，不解析文本或 HTML 转图片；文件剪贴板始终优先于图片；保存到用户桌面（缺失退回公共桌面），不改系统剪贴板、不入采集历史、不覆盖已有文件；独立开关默认仍为关，未改变壁纸与接管策略。
+
+## 11. 增量：选择与键盘交互模块（2026-12-20）
+
+按「一个模块一起做」补全桌面层图标选择模型、空白框选与键盘操作，纯前端增量，不改 Rust / DB / 壁纸、不新增依赖：
+
+- **选择模型**：新增 `src/desktop-layer/useIconSelection.ts`（146 行），统一维护 `selected`、Shift 锚点（最后一次无修饰/Ctrl 点击项）、方向键光标与框选起始快照。Ctrl 点击切换并更新锚点，Shift 点击与现有选区取并集且不移动锚点（修复连续 Shift 连选漂移）；框选普通模式替换选区并更新锚点/光标，追加模式取「起始快照 ∪ 框内 ids」；框选命中集合不变时复用原 Set 引用；方向键普通移动重置单选与锚点，Shift+方向键追加并推进光标；失效项在刷新后裁剪。
+- **空白框选**：新增 `src/desktop-layer/useIconMarquee.ts`（144 行）与 `.dli-marquee` 覆盖层（`desktop-layer.css`，z-index 5，低于菜单/确认/Toast）。空白左键按下移动超过 4px 才进入框选；忽略 `.dli-item`、`button`、`a`、`input`、`textarea`、`select`、菜单、确认条、Toast、横幅、分区标题、`role=menuitem/button` 与 `contenteditable`；遍历桌面图标 `getBoundingClientRect` 取交叠命中；`document` pointermove/up/cancel 与 `window` blur 清理；松手后 350ms 内抑制随后的空白 click，避免误清选区或触发双击隐身。
+- **方向键几何导航**：新增 `src/desktop-layer/iconSelectionNavigation.ts`（76 行），按图标中心点主方向距离 + 垂直偏移 ×2 加权挑选最近项，要求主方向位移 >1px；无光标时向右/下选首项、向左/上选末项，空列表返回空。
+- **键盘交互**：扩展 `src/desktop-layer/useIconKeyboard.ts`（125 行），保留既有 `Ctrl+C/X/V`；新增 `Ctrl/Cmd+A` 全选、`Enter` 打开选中全部、`Delete` 删除确认、`F2` 仅单选重命名、`Esc` 优先关菜单再清选区、方向键导航与 `Shift+方向键` 追加。忽略 `Alt`、`repeat`、可编辑目标及非图标按钮/链接/菜单项/选项/页签；`DesktopIconSurface` 在 `busy`、删除确认或整理确认显示时停用交互。
+- **接入与文案**：`DesktopIconSurface.tsx`（397 行，满足 ≤400 行约束）接入上述 hooks，刷新裁剪选区、右键未选中项先选中、空白 click 先判断框选抑制；中英文 `settings.desktopLayer.takeOverPending` 补充框选、回车打开、`Ctrl+A`、`F2`、`Delete`、`Esc` 与方向键说明。
+- **测试**：新增 `iconSelectionNavigation.test.ts`（3）、`useIconSelection.test.tsx`（6）、`useIconMarquee.test.tsx`（4）；`DesktopIconSurface.test.tsx` 由 25 增至 32 用例，覆盖 Shift 锚点漂移、`Ctrl+A`/`Esc`/`Enter` 多选打开、`Delete`/`F2` 多选忽略与目标过滤、方向键及 `Shift+方向键`、空白框选覆盖层与 click 抑制、Ctrl 追加框选与标题区域忽略。
+
+### 检查结果
+
+| 检查 | 结果 | 证据 |
+| --- | --- | --- |
+| `npx tsc --noEmit`（主工作树） | 通过（exit 0，0 错误） | `selection/tsc.log`（空日志） |
+| 定向 Vitest（desktop-layer / DesktopLayerSection / DesktopLite） | **13 文件 / 105 用例通过**（本模块 4 个测试文件共 45 用例：新增 3 文件 13 用例 + `DesktopIconSurface.test.tsx` 32 用例，其中新增 7 用例） | `selection/vitest.log`、`selection/vitest-new-module.log` |
+| 前端生产构建 + 入口 CSS 检查 | 通过：`build exit=0`；`CHECK-PASSED`（1 个 CSS / 18965 条规则） | `selection/frontend-build.log`、`selection/check-entry-css.log` |
+| 样式入口作用域测试 `src/styles-entry-scope.test.ts` | **12 / 12 通过** | `selection/style-scope.log` |
+| 独立桌面 Debug 原生验收（隔离数据目录） | **8 PASS / 0 FAIL / 1 ENVIRONMENT BLOCKED** | `selection/report.json`、`selection/verify.out.log`、`selection/verify.mjs` |
+| 真实挂载 + `DesktopIconSurface` 内鼠标框选与键盘操作端到端 | `ENVIRONMENT BLOCKED`；由 jsdom 用例与隔离桌面回归覆盖 | 同上报告 `blocked` 项 |
+
+### 原生验收（隔离桌面）细节与偏差
+
+- **验收对象与构建偏差**：本模块为纯前端增量（无 Rust/IPC 变更）。验收在独立验证 worktree `D:\Develop\task_dock-worktrees\desktop-selection-verify-20261220` 完成（worktree HEAD `ea7d1615f508bd84d61ee0cf1ebf04004bda5d09`，复制本模块前端文件副本；node_modules 通过 junction 复用主工作树）。验收时主仓 HEAD 已推进到 `77cbe7a0035101b2226945c0f2e7f25cf19bef88`；主仓后续提交（如 `72447e8` 快速设置音量混合器）中的无关 `audio_mixer.rs` 缺少 `Win32_Media_Audio` Cargo 特性导致全仓 `cargo build` 失败，仅在验证 worktree 临时补该特性后 `cargo build --no-default-features --bin task-dock` 成功（`CARGO_TARGET_DIR=target-dev-head`），未改动主工作树；worktree 非干净 HEAD（含本模块副本与上述临时特性）。产物 `src-tauri/target-dev-head/debug/task-dock.exe`，130,596,864 字节，sha256 `8e05c25c15c9d40f0ef7d77c29d6810e9307cb4cb109987efc44bcb457dc7796`，mtime `2026-12-20T10:55:37.953Z`（北京时间 18:55:37）。
+- **PASS 覆盖**：独立桌面实例启动与 CDP 归属；退化形态（`enabled=false, desired=true, last_error` 含 Progman）；主窗打开桌面舱（退化形态回归）；`desktop_layer_desktop_files` 返回 124 项作为回归基线；worktree Vite（`127.0.0.1:1420`）可正常提供 `useIconSelection.ts` / `useIconMarquee.ts` / `useIconKeyboard.ts` / `iconSelectionNavigation.ts` 源码（全部 200）；桌面项目数量与首项大小/mtime 未变化；关闭桌面舱；关闭桌面层清除期望值与 `last_error`、桌面舱页面销毁。
+- **ENVIRONMENT BLOCKED / 未执行**：真实挂载 + 接管图标后的鼠标框选、Ctrl/Shift 追加框选、`Enter` / `Ctrl+A` / `F2` / `Delete` / `Esc` / 方向键端到端未执行（独立验收桌面无 Progman，桌面层窗口被销毁无法渲染 `DesktopIconSurface`）；由同代码 Vitest 13 文件 / 105 用例、构建与 CSS 检查及本轮隔离桌面回归覆盖，待带 Explorer 的测试会话或真机授权环境补验。
+- **交互边界**：框选只在桌面图标区域空白处左键拖动生效，忽略控件与标题区域；追加框选保留起始快照，不因拖动途中列表刷新丢失已选项；`F2` 仅单选重命名，多选忽略；方向键按几何中心加权最近邻，不保证与 DOM 顺序一致；菜单/确认条/整理预览/进行中文件操作期间停用选择与快捷键；不改变原生菜单、拖拽、双击与空白双击隐身行为。
+

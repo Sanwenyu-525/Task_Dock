@@ -8,7 +8,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import {
@@ -33,8 +32,11 @@ import DesktopIconZones from "./DesktopIconZones";
 import { useIconFileActions } from "./useIconFileActions";
 import { useIconDrag } from "./useIconDrag";
 import { useIconKeyboard } from "./useIconKeyboard";
+import { useIconMarquee } from "./useIconMarquee";
 import { useIconMenus } from "./useIconMenus";
 import { useIconOverlays } from "./useIconOverlays";
+import { useIconSelection } from "./useIconSelection";
+import { directionalTargetFromSurface } from "./iconSelectionNavigation";
 import {
   DOUBLE_CLICK_MS,
   resolveViewPrefs,
@@ -62,7 +64,19 @@ export default function DesktopIconSurface({
   refreshKey = 0,
 }: Props) {
   const { t } = useLocale();
-  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const {
+    selected,
+    selectItem,
+    beginMarquee,
+    applyMarquee,
+    endMarquee,
+    selectAll,
+    clearSelection,
+    pruneSelection,
+    selectForNavigation,
+    getCursorId,
+  } = useIconSelection();
+  const surfaceRef = useRef<HTMLDivElement>(null);
   const lastItemClick = useRef<{ id: string; at: number } | null>(null);
   const lastBlankClick = useRef(0);
 
@@ -113,6 +127,16 @@ export default function DesktopIconSurface({
     for (const zone of CABIN_ZONES) output.push(...zoneItems(files, zone.key));
     return output;
   }, [files]);
+  const orderedIds = useMemo(() => orderedItems.map((item) => item.id), [orderedItems]);
+  const interactionEnabled = !busy && !deleteConfirm && !tidyPreview;
+
+  const openItem = useCallback(async (item: DesktopFileItem) => {
+    try {
+      await fsOpen(item.path);
+    } catch (cause) {
+      reportError(cause, { operation: t("desktopLayer.cabin.openError") });
+    }
+  }, [t]);
 
   const dragApi = useIconDrag({
     files,
@@ -139,71 +163,78 @@ export default function DesktopIconSurface({
     },
   });
 
+  const marquee = useIconMarquee({
+    enabled: interactionEnabled,
+    surfaceRef,
+    onStart: (additive) => {
+      closeAllMenus();
+      beginMarquee(additive);
+    },
+    onSelect: applyMarquee,
+    onEnd: endMarquee,
+  });
+
+  function navigateSelection(direction: Parameters<typeof directionalTargetFromSurface>[2], extend: boolean) {
+    const surface = surfaceRef.current;
+    if (!surface) return;
+    const targetId = directionalTargetFromSurface(surface, getCursorId(), direction);
+    if (targetId) selectForNavigation(targetId, extend);
+  }
+
+  function renameSelected(paths: string[]) {
+    if (paths.length !== 1) return;
+    closeAllMenus();
+    void runFileAction(() => desktopLayerPromptOpen(paths[0]), t("settings.desktopLayer.iconsFileOpError"));
+  }
+
+  function openSelected() {
+    closeAllMenus();
+    for (const item of orderedItems) if (selected.has(item.id)) void openItem(item);
+  }
+
+  function escapeSelection(): boolean {
+    if (menu || blankMenu) {
+      closeAllMenus();
+      return true;
+    }
+    if (selected.size > 0) {
+      clearSelection();
+      return true;
+    }
+    return false;
+  }
+
   useIconKeyboard({
-    enabled: !busy && !deleteConfirm && !tidyPreview,
+    enabled: interactionEnabled,
     getSelectedPaths: () =>
       orderedItems.filter((item) => selected.has(item.id)).map((item) => item.path),
     onCopy: (paths) => {
       closeAllMenus();
-      void runFileAction(
-        () => copyOrCut(paths, false),
-        t("settings.desktopLayer.iconsFileOpError"),
-      );
+      void runFileAction(() => copyOrCut(paths, false), t("settings.desktopLayer.iconsFileOpError"));
     },
     onCut: (paths) => {
       closeAllMenus();
-      void runFileAction(
-        () => copyOrCut(paths, true),
-        t("settings.desktopLayer.iconsFileOpError"),
-      );
+      void runFileAction(() => copyOrCut(paths, true), t("settings.desktopLayer.iconsFileOpError"));
     },
     onPaste: () => {
       closeAllMenus();
       void pasteShortcut();
     },
+    onSelectAll: () => {
+      closeAllMenus();
+      selectAll(orderedItems);
+    },
+    onOpen: openSelected,
+    onDelete: requestDelete,
+    onRename: renameSelected,
+    onEscape: escapeSelection,
+    onNavigate: navigateSelection,
   });
 
   useEffect(() => {
     // 桌面文件刷新后清掉已不存在的选中项，避免菜单指向过期路径。
-    setSelected((previous) => {
-      if (previous.size === 0) return previous;
-      const alive = new Set((files?.items ?? []).map((item) => item.id));
-      const next = new Set([...previous].filter((id) => alive.has(id)));
-      return next.size === previous.size ? previous : next;
-    });
-  }, [files]);
-
-  const openItem = useCallback(async (item: DesktopFileItem) => {
-    try {
-      await fsOpen(item.path);
-    } catch (cause) {
-      reportError(cause, { operation: t("desktopLayer.cabin.openError") });
-    }
-  }, [t]);
-
-  function selectItem(item: DesktopFileItem, event: ReactMouseEvent) {
-    setSelected((previous) => {
-      if (event.ctrlKey || event.metaKey) {
-        const next = new Set(previous);
-        if (next.has(item.id)) next.delete(item.id);
-        else next.add(item.id);
-        return next;
-      }
-      if (event.shiftKey && previous.size > 0) {
-        const from = orderedItems.findIndex((candidate) => candidate.id === item.id);
-        const anchorId = [...previous][previous.size - 1];
-        const base = orderedItems.findIndex((candidate) => candidate.id === anchorId);
-        const start = Math.min(base, from);
-        const end = Math.max(base, from);
-        const next = new Set(previous);
-        for (let index = start; index >= 0 && index <= end; index += 1) {
-          next.add(orderedItems[index].id);
-        }
-        return next;
-      }
-      return new Set([item.id]);
-    });
-  }
+    pruneSelection(files?.items ?? []);
+  }, [files, pruneSelection]);
 
   function onItemClick(item: DesktopFileItem, event: ReactMouseEvent) {
     event.stopPropagation();
@@ -216,15 +247,15 @@ export default function DesktopIconSurface({
       return;
     }
     lastItemClick.current = { id: item.id, at: now };
-    selectItem(item, event);
+    selectItem(item.id, orderedIds, event);
   }
 
   function onItemContextMenu(item: DesktopFileItem, event: ReactMouseEvent) {
     event.preventDefault();
     event.stopPropagation();
     const alreadySelected = selected.has(item.id);
+    if (!alreadySelected) selectItem(item.id, orderedIds, {});
     const nextSelected = alreadySelected ? selected : new Set([item.id]);
-    if (!alreadySelected) setSelected(nextSelected);
     const paths = orderedItems
       .filter((candidate) => nextSelected.has(candidate.id))
       .map((candidate) => candidate.path);
@@ -234,9 +265,9 @@ export default function DesktopIconSurface({
   function onSurfaceClick(event: ReactMouseEvent) {
     const target = event.target as HTMLElement;
     if (target.closest(".dli-item, .dli-menu, .dli-confirm, .dli-toast")) return;
-    if (dragApi.shouldSuppressClick()) return;
+    if (dragApi.shouldSuppressClick() || marquee.shouldSuppressBlankClick()) return;
     closeAllMenus();
-    setSelected(new Set());
+    clearSelection();
     const now = Date.now();
     if (now - lastBlankClick.current < DOUBLE_CLICK_MS) {
       lastBlankClick.current = 0;
@@ -252,7 +283,7 @@ export default function DesktopIconSurface({
     event.preventDefault();
     const target = event.target as HTMLElement;
     if (target.closest(".dli-item, .dli-menu, .dli-confirm, .dli-toast")) return;
-    setSelected(new Set());
+    clearSelection();
     openBlankMenu(event.clientX, event.clientY);
   }
 
@@ -277,11 +308,13 @@ export default function DesktopIconSurface({
 
   return (
     <div
+      ref={surfaceRef}
       className="dli-surface"
       data-testid="desktop-layer-icons"
       data-loading={loading ? true : undefined}
       onClick={onSurfaceClick}
       onContextMenu={onSurfaceContextMenu}
+      onPointerDown={marquee.onSurfacePointerDown}
     >
       <DesktopIconZones
         files={files}
@@ -301,6 +334,14 @@ export default function DesktopIconSurface({
         onItemContextMenu={onItemContextMenu}
         onItemPointerDown={dragApi.onItemPointerDown}
       />
+
+      {marquee.rect ? (
+        <div
+          className="dli-marquee"
+          data-testid="desktop-layer-marquee"
+          style={marquee.rect}
+        />
+      ) : null}
 
       <DesktopIconMenus
         menu={menu}

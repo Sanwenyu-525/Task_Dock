@@ -25,7 +25,7 @@ export const messages = {
   "settings.desktopLayer.takeOverOff": "Not taken over (Windows desktop stays unchanged)",
   "settings.desktopLayer.takeOverError": "Takeover failed: {error}",
   "settings.desktopLayer.takeOverNeedLayer": "Enable and attach the desktop layer before taking over icons.",
-  "settings.desktopLayer.takeOverPending": "This version includes sectioned real icons, selection/multi-select, double-click open, the Windows native context menu (including third-party shell extensions), rename, recycle-bin delete with undo, copy/cut/paste to desktop, the Windows New menu, drag-to-section, undoable one-click tidy, icon sorting, view settings, auto refresh, third-party badges, Ctrl+C/X/V shortcuts and pasting clipboard images.",
+  "settings.desktopLayer.takeOverPending": "This version includes sectioned real icons, selection/multi-select/marquee, double-click and Enter open, the Windows native context menu (including third-party shell extensions), rename, recycle-bin delete with undo, copy/cut/paste to desktop, the Windows New menu, drag-to-section, undoable one-click tidy, icon sorting, view settings, auto refresh, third-party badges, Ctrl+C/X/V shortcuts and pasting clipboard images, plus Ctrl+A, F2, Delete, Esc and arrow-key navigation.",
   "settings.desktopLayer.confirmTakeOverTitle": "Take over native desktop icons?",
   "settings.desktopLayer.confirmTakeOverDetail": "The Windows desktop icon view will be hidden temporarily and Task Dock will draw the desktop icons instead. Turning this off, disabling the desktop layer, normal exit or crash recovery restores the native icons; files are never moved or modified.",
   "settings.desktopLayer.confirmTakeOver": "Take over",

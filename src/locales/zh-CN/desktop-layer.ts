@@ -25,7 +25,7 @@ export const messages = {
   "settings.desktopLayer.takeOverOff": "未接管（Windows 原生桌面不变）",
   "settings.desktopLayer.takeOverError": "接管未生效：{error}",
   "settings.desktopLayer.takeOverNeedLayer": "先启用并挂载桌面层后才能接管图标。",
-  "settings.desktopLayer.takeOverPending": "当前版本已提供分区视图、真实图标、选择/多选、双击打开、Windows 原生右键菜单（含第三方扩展项）、重命名、回收站删除与撤销、复制/剪切/粘贴到桌面、Windows 新建菜单、拖拽改分区与可撤销的一键整理、图标排序、视图设置、自动刷新与第三方角标；支持 Ctrl+C/X/V 快捷键与剪贴板图片粘贴。",
+  "settings.desktopLayer.takeOverPending": "当前版本已提供分区视图、真实图标、选择/多选/框选、双击与回车打开、Windows 原生右键菜单（含第三方扩展项）、重命名、回收站删除与撤销、复制/剪切/粘贴到桌面、Windows 新建菜单、拖拽改分区与可撤销的一键整理、图标排序、视图设置、自动刷新与第三方角标；支持 Ctrl+C/X/V 快捷键与剪贴板图片粘贴，以及 Ctrl+A、F2、Delete、Esc 与方向键操作。",
   "settings.desktopLayer.confirmTakeOverTitle": "接管原生桌面图标？",
   "settings.desktopLayer.confirmTakeOverDetail": "接管后，Windows 原生桌面图标视图会暂时隐藏，改由 Task Dock 桌面层绘制桌面图标。关闭此开关、关闭桌面层、正常退出或异常退出都会恢复原生图标；文件本身不会被移动或修改。",
   "settings.desktopLayer.confirmTakeOver": "接管图标",
