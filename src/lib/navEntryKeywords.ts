@@ -23,6 +23,7 @@ export const NAV_ENTRY_KEYWORDS: Readonly<Record<NavEntryId, readonly string[]>>
   actions: ["行动", "聚合", "action"],
   clipboard: ["剪贴板", "复制", "粘贴", "clipboard"],
   mobile: ["手机", "互传", "传输", "配对", "mobile", "file", "transfer", "pair"],
+  desktop: ["桌面", "任务栏", "桌面壳层", "桌面层", "desktop", "taskbar", "shell", "layer"],
   collection: ["收集", "暂存", "inbox", "shelf", "capture"],
   inbox: ["收集箱", "笔记", "快速收集", "inbox", "note"],
   workflows: ["工作流", "场景", "自动化", "workflow", "automation"],

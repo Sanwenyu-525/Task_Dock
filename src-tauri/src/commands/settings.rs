@@ -27,6 +27,9 @@ const ALLOWED_KEYS: &[&str] = &[
     "capsule_panel_width",
     // 桌面层：是否在桌面壁纸层显示胶囊（期望状态，运行态见 desktop_layer_status）
     "desktop_layer_enabled",
+    // 桌面壳层（实验）：期望状态与 Win 键钩子开关
+    "desktop_shell_enabled",
+    "desktop_shell_win_key",
     "autostart",
     "hotkey_enabled",
     "http_enabled",
@@ -241,6 +244,8 @@ pub fn validate_setting(key: &str, v: &serde_json::Value) -> AppResult<()> {
         "capsule_panel_width" => int_in_range(v, key, 280, 480),
         "snap_enabled"
         | "desktop_layer_enabled"
+        | "desktop_shell_enabled"
+        | "desktop_shell_win_key"
         | "autostart"
         | "hotkey_enabled"
         | "http_enabled"
@@ -823,6 +828,11 @@ pub fn update_settings(
         if k == "agent_api_enabled" || k == "agent_api_port" {
             let arc: Arc<Db> = db.inner().clone();
             let _ = crate::agent_access::rest::apply(arc);
+        }
+        if k == "desktop_shell_win_key" {
+            // 运行中的壳层立即按新开关启停键盘钩子；未启用时只保存偏好。
+            let enabled = v.as_bool().unwrap_or(true);
+            crate::desktop_shell::apply_win_key_setting(app.clone(), enabled);
         }
     }
     // 跨窗口同步：两个 WebView 不共享前端 store。只广播**键名**（不含值，

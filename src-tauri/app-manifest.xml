@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity
+        type="win32"
+        name="Microsoft.Windows.Common-Controls"
+        version="6.0.0.0"
+        processorArchitecture="*"
+        publicKeyToken="6595b64144ccf1df"
+        language="*"
+      />
+    </dependentAssembly>
+  </dependency>
+  <!--
+    Desktop Shell v3 sparse package identity metadata.
+    Keep this manifest pure ASCII: Windows resource embedding converts
+    non-ASCII characters to the ANSI code page, which breaks the UTF-8 XML
+    declaration and causes SideBySide activation context failures.
+    Keep Identity/Application in sync with src-tauri/msix/AppxManifest.xml.
+  -->
+  <msix
+    xmlns="urn:schemas-microsoft-com:msix.v1"
+    publisher="CN=TaskDockDev"
+    packageName="TaskDock.DesktopShell"
+    applicationId="TaskDock"
+  />
+</assembly>

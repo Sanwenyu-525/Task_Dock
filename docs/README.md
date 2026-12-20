@@ -79,6 +79,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | Personal Hub | [模块索引](personal-hub/README.md)与[架构基线](personal-hub/ARCHITECTURE_BASELINE_v1.0.md) |
 | Android 配对/同步/文件互传 | [移动端索引](mobile/README.md) + [移动端规范](../apps/mobile/AGENTS.md) |
 | 安全保险箱 | [专题索引](features/secure-vault/README.md) |
+| 桌面壳层（替换 Windows 任务栏） | [需求、架构、边界与原生验收清单](features/desktop-shell/README.md)；[ADR-0047](adr/0047-desktop-shell-taskbar-replacement.md)；首版覆盖应用启动与搜索，原生真机验收待执行 |
 | 桌面层（壁纸层上的常驻胶囊与桌面舱） | [落地方案、分期与验收清单](features/desktop-layer/README.md)（P0 骨架与 P1 桌面舱已实现，P2 接管图标未开始；验收状态见文内）；[ADR-0048](adr/0048-desktop-layer-workerw-attachment.md) |
 | 诊断与资源清理 | [DIAGNOSTICS](DIAGNOSTICS.md)、[RESOURCE_CLEANUP](RESOURCE_CLEANUP.md) 对应章节 |
 | 产品状态与未来规划 | [产品介绍](../README.md)、[ROADMAP](ROADMAP.md)；功能目录事实源 `src/lib/featureCatalog.ts` |

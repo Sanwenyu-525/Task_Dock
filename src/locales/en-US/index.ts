@@ -17,6 +17,7 @@ import { messages as settingsData } from "./settings-data";
 import { messages as resources } from "./resources";
 import { messages as diagnostics } from "./diagnostics";
 import { messages as apps } from "./apps";
+import { messages as desktopShell } from "./desktop-shell";
 import { messages as capsuleDrop } from "./capsule-drop";
 import { messages as capsuleTools } from "./capsule-tools";
 import { messages as development } from "./development";
@@ -70,4 +71,5 @@ export const enUS: Record<MessageKey, string> = {
   ...capabilityContext,
   ...capabilityRecipes,
   ...desktopLayer,
+  ...desktopShell,
 };

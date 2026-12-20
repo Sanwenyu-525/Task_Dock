@@ -25,4 +25,5 @@ export * from "./bridge/workflow";
 export * from "./bridge/projection";
 export * from "./bridge/mobile";
 export * from "./bridge/system";
+export * from "./bridge/desktopShell";
 export { readEditorFile, saveEditorFile, type EditorFileRead } from "./filesWorkspace/editorIo";

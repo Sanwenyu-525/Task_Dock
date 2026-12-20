@@ -172,7 +172,8 @@ describe("导航自定义区块", () => {
     render(<NavigationVisibilitySection />);
     await user.click(screen.getByRole("button", { name: "停靠胶囊" }));
 
-    expect(screen.getByText(/常驻 0 \/ 7 项/)).toBeTruthy();
+    const capsuleTotal = entriesForSurface("capsule").length;
+    expect(screen.getByText(new RegExp(`常驻 0 / ${capsuleTotal} 项`))).toBeTruthy();
     expect(screen.getByText(/打开完整工作台/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "恢复停靠胶囊默认导航配置" })).toBeTruthy();
   });
@@ -292,7 +293,7 @@ describe("排序按钮可见性与边界", () => {
       const labels = [
         ...document.querySelectorAll(".nav-visibility-row .nav-visibility-entry-label"),
       ].map((el) => el.textContent);
-      expect(labels).toEqual(["Agent", "收集箱", "任务", "剪贴板", "应用", "路线图与协作", "工作空间"]);
+      expect(labels).toEqual(["Agent", "收集箱", "任务", "剪贴板", "应用", "路线图与协作", "桌面", "文件工作区", "手机互传", "工作空间"]);
     });
   });
 

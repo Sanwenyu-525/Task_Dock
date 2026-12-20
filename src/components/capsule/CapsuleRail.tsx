@@ -66,6 +66,9 @@ export const CATEGORY_LABELS: Record<CapsuleCategory, string> = {
   get workspace() {
     return t("capsule.category.workspace");
   },
+  get desktop() {
+    return t("capsule.category.desktop");
+  },
 };
 
 /**

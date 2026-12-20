@@ -14,7 +14,18 @@ fn main() {
     }
     emit_build_info();
     emit_test_manifest();
-    tauri_build::build()
+    println!("cargo:rerun-if-changed=app-manifest.xml");
+    // Windows 资源嵌入会按 ANSI 代码页重写清单；清单声明为 UTF-8，含非 ASCII 字符时
+    // 会产生非法 XML，导致进程启动阶段报 SideBySide 激活上下文错误。这里阻止回归。
+    if !include_str!("app-manifest.xml").is_ascii() {
+        panic!("src-tauri/app-manifest.xml 必须为纯 ASCII（非 ASCII 字符会破坏内嵌清单的 UTF-8 编码）");
+    }
+    // 在自定义应用清单中写入稀疏包身份元数据（<msix>），
+    // 与 src-tauri/msix/AppxManifest.xml 保持一致；同时保留 Tauri 默认清单内容。
+    let windows_attributes = tauri_build::WindowsAttributes::new()
+        .app_manifest(include_str!("app-manifest.xml"));
+    let attributes = tauri_build::Attributes::new().windows_attributes(windows_attributes);
+    tauri_build::try_build(attributes).expect("failed to run tauri build script");
 }
 
 /// Rust 测试 exe 不会继承 Tauri 主程序的 manifest。`rfd`（tauri-plugin-dialog

@@ -1,0 +1,111 @@
+//! 桌面壳层纯函数：搜索过滤/排序、选择循环、最近时间格式化、截断。
+//! 不依赖 DOM 与 Tauri，便于 Vitest 直接单测。
+
+import type { DesktopShellApp } from "../lib/bridge";
+
+export function normalizeQuery(query: string): string {
+  return query.trim().toLowerCase();
+}
+
+/** 把查询切成以空白分隔的词（任一命中即可参与打分，全部词都需命中才算匹配）。 */
+export function queryTerms(query: string): string[] {
+  return normalizeQuery(query).split(/\s+/).filter(Boolean);
+}
+
+/**
+ * 过滤并排序应用：所有词都需命中（名称 / search_keys / 分类 子串），
+ * 精确键命中（如拼音首字母 wx）> 前缀命中 > 包含命中，同档按使用次数与名称排序。
+ */
+export function filterApps(apps: DesktopShellApp[], query: string): DesktopShellApp[] {
+  const terms = queryTerms(query);
+  if (terms.length === 0) return [];
+  const scored: Array<{ app: DesktopShellApp; rank: number }> = [];
+  for (const app of apps) {
+    const name = app.display_name.toLowerCase();
+    const keys = [name, ...app.search_keys.map((key) => key.toLowerCase()), app.category.toLowerCase()];
+    let rank = -1;
+    let matchedAll = true;
+    for (const term of terms) {
+      if (!keys.some((key) => key.includes(term))) {
+        matchedAll = false;
+        break;
+      }
+      const termRank = keys.some((key) => key === term)
+        ? 0
+        : keys.some((key) => key.startsWith(term))
+          ? 1
+          : 2;
+      if (rank === -1 || termRank > rank) rank = termRank;
+    }
+    if (matchedAll) scored.push({ app, rank });
+  }
+  scored.sort((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank;
+    if (a.app.use_count !== b.app.use_count) return b.app.use_count - a.app.use_count;
+    return a.app.display_name.localeCompare(b.app.display_name);
+  });
+  return scored.map((entry) => entry.app);
+}
+
+export function pickDockItems(pinned: DesktopShellApp[], limit = 8): DesktopShellApp[] {
+  return pinned.slice(0, Math.max(0, limit));
+}
+
+export function pickMenuPinned(pinned: DesktopShellApp[], limit = Number.POSITIVE_INFINITY): DesktopShellApp[] {
+  return pinned.slice(0, Math.max(0, limit));
+}
+
+/** 循环移动选中索引（total<=0 返回 0）。 */
+export function moveSelection(index: number, delta: number, total: number): number {
+  if (total <= 0) return 0;
+  const current = Number.isFinite(index) ? Math.trunc(index) : 0;
+  return (((current + delta) % total) + total) % total;
+}
+
+/** 过滤结果变化后的选中索引：有结果回到首项（或保持范围内），无结果 -1。 */
+export function nextSelectionAfterFilter(total: number, previous = 0): number {
+  if (total <= 0) return -1;
+  if (!Number.isFinite(previous) || previous < 0) return 0;
+  return Math.min(Math.trunc(previous), total - 1);
+}
+
+/**
+ * 最近使用时间：刚刚 / N 分钟前 / N 小时前 / 昨天 / 月日。
+ * `locale` 仅影响「刚刚 / 昨天」与日期格式。
+ */
+export function formatRecentTime(
+  iso: string | null | undefined,
+  now: number = Date.now(),
+  locale: string = "zh-CN",
+): string {
+  if (!iso) return "";
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return "";
+  const diffMs = now - ts;
+  const isEn = locale.toLowerCase().startsWith("en");
+  if (diffMs < 60_000) return isEn ? "Just now" : "刚刚";
+  const minutes = Math.floor(diffMs / 60_000);
+  if (minutes < 60) return isEn ? `${minutes}m ago` : `${minutes} 分钟前`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return isEn ? `${hours}h ago` : `${hours} 小时前`;
+  if (hours < 48) return isEn ? "Yesterday" : "昨天";
+  const date = new Date(ts);
+  if (isEn) {
+    return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(date);
+  }
+  return `${date.getMonth() + 1}月${date.getDate()}日`;
+}
+
+/** 首字母色块回退：取名称首个字符并依据名称哈希出稳定色相。 */
+export function fallbackIconInitial(displayName: string): string {
+  const first = Array.from(displayName.trim())[0] ?? "?";
+  return first.toUpperCase();
+}
+
+export function fallbackIconHue(displayName: string): number {
+  let hash = 0;
+  for (const ch of displayName) {
+    hash = (hash * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
+  }
+  return hash % 360;
+}

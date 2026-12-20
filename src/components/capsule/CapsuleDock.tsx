@@ -36,6 +36,7 @@ import PlanningLite from "./PlanningLite";
 import FilesLite from "./FilesLite";
 import MobileLite from "./MobileLite";
 import WorkspaceLite from "./WorkspaceLite";
+import DesktopLite from "./DesktopLite";
 import FocusCapsuleBadge from "../focus/FocusCapsuleBadge";
 import { PanelCloseProvider } from "./panelClose";
 import { railStatus, railAriaLabel } from "../../lib/capsuleModel";
@@ -78,6 +79,7 @@ const PANELS: Record<CapsuleCategory, ComponentType> = {
   files: FilesLite,
   mobile: MobileLite,
   workspace: WorkspaceLite,
+  desktop: DesktopLite,
 };
 
 /**

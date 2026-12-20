@@ -1,0 +1,441 @@
+//! 桌面壳层布局几何（纯函数，跨平台可测）。
+//!
+//! 所有输入为物理像素矩形与显示器缩放系数；屏幕坐标原点按 Windows 虚拟屏约定
+//! （主屏通常为 0,0，多屏副屏可为负坐标）。
+
+/// Dock 胶囊高度（DIP）。
+pub const DOCK_HEIGHT: f64 = 56.0;
+/// 胶囊底边到屏幕底边的留白（DIP）。
+pub const DOCK_BOTTOM_GAP: f64 = 8.0;
+/// AppBar 在屏幕底边预留的高度（DIP）= 胶囊 + 底部留白。
+pub const RESERVED_HEIGHT: f64 = 64.0;
+/// 菜单内容宽度（DIP）。
+pub const MENU_WIDTH: f64 = 620.0;
+/// 菜单窗口不再保留透明投影内边距（不再绘制外阴影，窗口尺寸=面板尺寸，圆角由 CSS 抗锯齿绘制）。
+pub const MENU_WINDOW_PAD: f64 = 0.0;
+/// 菜单底边到 Dock 底边预留区的间距（DIP）。
+pub const MENU_GAP: f64 = 14.0;
+/// 菜单窗口最小高度（DIP，含内边距）。
+pub const MENU_MIN_WINDOW_HEIGHT: f64 = 180.0;
+/// 菜单窗口最大高度（DIP，含内边距）。
+pub const MENU_MAX_WINDOW_HEIGHT: f64 = 470.0;
+/// 侧边岛屿（天气 / 托盘）到主屏左右边缘的留白（DIP）。
+pub const SIDE_GAP: f64 = 12.0;
+/// 左天气岛尺寸（DIP）：与原型一致 158×56。
+pub const WEATHER_WIDTH: f64 = 158.0;
+pub const WEATHER_HEIGHT: f64 = 56.0;
+/// 托盘岛默认宽度与上限（DIP）；实际宽度由前端内容上报。
+pub const TRAY_WIDTH: f64 = 486.0;
+pub const TRAY_MAX_WIDTH: f64 = 760.0;
+/// 三岛窗口在胶囊外侧预留的透明投影安全边距（DIP）。
+/// 窗口必须比胶囊大一圈，外阴影 / 内高光模糊 / 背景放大才不会被窗口矩形裁出「方形底板」。
+/// 底边距与 `DOCK_BOTTOM_GAP` 相同，使窗口底边正好贴住主屏底边、不越出屏幕；
+/// 左侧（天气）与右侧（托盘）贴屏边的一侧使用 `min(SIDE_GAP, PAD_X)`，同样不越界。
+/// 与 `src/desktop-shell/desktop-shell.css` 的 `.ds-*-window` padding 保持一致。
+pub const ISLAND_SHADOW_PAD_X: f64 = 24.0;
+pub const ISLAND_SHADOW_PAD_TOP: f64 = 24.0;
+pub const ISLAND_SHADOW_PAD_BOTTOM: f64 = 8.0;
+/// 原生任务栏临时预览时的「返回 Task Dock 任务栏」小浮窗尺寸（DIP）。
+pub const NATIVE_RETURN_WIDTH: f64 = 264.0;
+pub const NATIVE_RETURN_HEIGHT: f64 = 40.0;
+/// 返回浮窗底边到任务栏预留区顶边的间距（DIP）。
+pub const NATIVE_RETURN_GAP: f64 = 10.0;
+/// 共享浮层各面板的默认尺寸（DIP），前端上报后会覆盖。
+pub const QUICK_PANEL_SIZE: (f64, f64) = (360.0, 340.0);
+pub const CAL_PANEL_SIZE: (f64, f64) = (356.0, 620.0);
+pub const TRAY_PANEL_SIZE: (f64, f64) = (320.0, 260.0);
+pub const BT_PANEL_SIZE: (f64, f64) = (336.0, 380.0);
+pub const SYSMON_PANEL_SIZE: (f64, f64) = (336.0, 430.0);
+pub const WEATHER_PANEL_SIZE: (f64, f64) = (300.0, 210.0);
+
+/// 共享浮层的水平锚点：开始菜单居中，天气面板靠左，其余托盘面板靠右。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FlyoutAnchor {
+    Center,
+    Left,
+    Right,
+}
+
+/// 物理像素矩形（Windows 屏幕坐标）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct RectPx {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+impl RectPx {
+    pub fn width(&self) -> i32 {
+        self.right - self.left
+    }
+    pub fn height(&self) -> i32 {
+        self.bottom - self.top
+    }
+}
+
+/// DIP → 物理像素（四舍五入，至少 1）。
+pub fn scale_px(dip: f64, scale: f64) -> i32 {
+    ((dip * scale).round() as i32).max(1)
+}
+
+/// AppBar 需要占住的主屏底部条带。
+pub fn appbar_rect(monitor: RectPx, scale: f64) -> RectPx {
+    let h = scale_px(RESERVED_HEIGHT, scale);
+    RectPx {
+        left: monitor.left,
+        top: monitor.bottom - h,
+        right: monitor.right,
+        bottom: monitor.bottom,
+    }
+}
+
+/// 按胶囊可视矩形扩出带透明投影边距的窗口矩形。
+fn expand_island_window(pill: RectPx, pad_left: i32, pad_right: i32, pad_top: i32, pad_bottom: i32) -> RectPx {
+    RectPx {
+        left: pill.left - pad_left,
+        top: pill.top - pad_top,
+        right: pill.right + pad_right,
+        bottom: pill.bottom + pad_bottom,
+    }
+}
+
+/// Dock 窗口（逻辑尺寸 DIP，用于创建隐藏窗口的初始大小；显示前会按胶囊实测宽高重排）。
+pub fn dock_window_dip_size(pill_w_css: f64, pill_h_css: f64) -> (f64, f64) {
+    (
+        pill_w_css + ISLAND_SHADOW_PAD_X * 2.0,
+        pill_h_css + ISLAND_SHADOW_PAD_TOP + ISLAND_SHADOW_PAD_BOTTOM,
+    )
+}
+
+/// 天气岛窗口初始尺寸（DIP）：胶囊 158×56 + 左 12 + 右 24 + 上 24 + 下 8。
+pub fn weather_window_dip_size() -> (f64, f64) {
+    (
+        WEATHER_WIDTH + SIDE_GAP.min(ISLAND_SHADOW_PAD_X) + ISLAND_SHADOW_PAD_X,
+        WEATHER_HEIGHT + ISLAND_SHADOW_PAD_TOP + ISLAND_SHADOW_PAD_BOTTOM,
+    )
+}
+
+/// 托盘岛窗口初始尺寸（DIP）：胶囊实测宽高由前端上报，左右边距同天气岛镜像。
+pub fn tray_window_dip_size(pill_w_css: f64, pill_h_css: f64) -> (f64, f64) {
+    (
+        pill_w_css + ISLAND_SHADOW_PAD_X + SIDE_GAP.min(ISLAND_SHADOW_PAD_X),
+        pill_h_css + ISLAND_SHADOW_PAD_TOP + ISLAND_SHADOW_PAD_BOTTOM,
+    )
+}
+
+/// Dock 窗口：按胶囊可视尺寸居中 + 底部留白，外围再扩透明投影边距（窗口底边贴主屏底边）。
+pub fn dock_window_rect(
+    monitor: RectPx,
+    scale: f64,
+    pill_width_css: f64,
+    pill_height_css: f64,
+) -> RectPx {
+    let w = scale_px(pill_width_css, scale);
+    let h = scale_px(pill_height_css, scale);
+    let gap = (DOCK_BOTTOM_GAP * scale).round().max(0.0) as i32;
+    let left = monitor.left + (monitor.width() - w) / 2;
+    let top = monitor.bottom - gap - h;
+    let pill = RectPx {
+        left,
+        top,
+        right: left + w,
+        bottom: top + h,
+    };
+    expand_island_window(
+        pill,
+        scale_px(ISLAND_SHADOW_PAD_X, scale),
+        scale_px(ISLAND_SHADOW_PAD_X, scale),
+        scale_px(ISLAND_SHADOW_PAD_TOP, scale),
+        scale_px(ISLAND_SHADOW_PAD_BOTTOM, scale),
+    )
+}
+
+/// 左侧天气胶囊在屏幕上的可视矩形（不含窗口透明投影边距）。
+pub fn weather_pill_rect(monitor: RectPx, scale: f64, width_css: f64, height_css: f64) -> RectPx {
+    let w = scale_px(width_css.clamp(96.0, 320.0), scale);
+    let h = scale_px(height_css.clamp(32.0, 96.0), scale);
+    let gap = (DOCK_BOTTOM_GAP * scale).round().max(0.0) as i32;
+    let side = (SIDE_GAP * scale).round().max(0.0) as i32;
+    let left = monitor.left + side;
+    let top = monitor.bottom - gap - h;
+    RectPx {
+        left,
+        top,
+        right: left + w,
+        bottom: top + h,
+    }
+}
+
+/// 左侧天气岛窗口：胶囊贴主屏左缘 `SIDE_GAP`、底边距屏幕底 `DOCK_BOTTOM_GAP`；
+/// 窗口外侧扩透明投影边距，其中左缘贴住主屏左缘、底缘贴住主屏底缘，不越出屏幕。
+pub fn weather_window_rect(monitor: RectPx, scale: f64, width_css: f64, height_css: f64) -> RectPx {
+    let pill = weather_pill_rect(monitor, scale, width_css, height_css);
+    let side = (SIDE_GAP * scale).round().max(0.0) as i32;
+    let pad_x = scale_px(ISLAND_SHADOW_PAD_X, scale);
+    expand_island_window(
+        pill,
+        side.min(pad_x),
+        pad_x,
+        scale_px(ISLAND_SHADOW_PAD_TOP, scale),
+        scale_px(ISLAND_SHADOW_PAD_BOTTOM, scale),
+    )
+}
+
+/// 右侧托盘胶囊在屏幕上的可视矩形（不含窗口透明投影边距）。
+pub fn tray_pill_rect(monitor: RectPx, scale: f64, width_css: f64, height_css: f64) -> RectPx {
+    let w = scale_px(width_css.clamp(160.0, TRAY_MAX_WIDTH), scale);
+    let h = scale_px(height_css.clamp(32.0, 96.0), scale);
+    let gap = (DOCK_BOTTOM_GAP * scale).round().max(0.0) as i32;
+    let side = (SIDE_GAP * scale).round().max(0.0) as i32;
+    let right = monitor.right - side;
+    let top = monitor.bottom - gap - h;
+    RectPx {
+        left: right - w,
+        top,
+        right,
+        bottom: top + h,
+    }
+}
+
+/// 右侧托盘岛窗口：胶囊贴主屏右缘 `SIDE_GAP`、底边距屏幕底 `DOCK_BOTTOM_GAP`；
+/// 窗口外侧扩透明投影边距，其中右缘贴住主屏右缘、底缘贴住主屏底缘，不越出屏幕。
+pub fn tray_window_rect(monitor: RectPx, scale: f64, width_css: f64, height_css: f64) -> RectPx {
+    let pill = tray_pill_rect(monitor, scale, width_css, height_css);
+    let side = (SIDE_GAP * scale).round().max(0.0) as i32;
+    let pad_x = scale_px(ISLAND_SHADOW_PAD_X, scale);
+    expand_island_window(
+        pill,
+        pad_x,
+        side.min(pad_x),
+        scale_px(ISLAND_SHADOW_PAD_TOP, scale),
+        scale_px(ISLAND_SHADOW_PAD_BOTTOM, scale),
+    )
+}
+
+/// 共享浮层窗口：底边固定在任务栏预留区上方 `MENU_GAP`；按锚点水平对齐并保证不越出主屏。
+pub fn flyout_window_rect(
+    monitor: RectPx,
+    scale: f64,
+    width_css: f64,
+    height_css: f64,
+    anchor: FlyoutAnchor,
+) -> RectPx {
+    let max_w_css = ((monitor.width() as f64 / scale) - SIDE_GAP * 2.0).max(200.0);
+    let w_css = width_css.clamp(200.0, max_w_css.min(760.0));
+    let w = scale_px(w_css, scale);
+    let gap = scale_px(RESERVED_HEIGHT + MENU_GAP, scale);
+    let bottom = monitor.bottom - gap;
+    let available_h = (bottom - monitor.top).max(scale_px(120.0, scale));
+    let h = scale_px(height_css.max(120.0), scale).min(available_h);
+    let side = scale_px(SIDE_GAP, scale);
+    let left = match anchor {
+        FlyoutAnchor::Center => monitor.left + (monitor.width() - w) / 2,
+        FlyoutAnchor::Left => monitor.left + side,
+        FlyoutAnchor::Right => monitor.right - side - w,
+    };
+    // 夹在主屏内（极端窄屏或窗口宽度异常时兜底）。
+    let max_left = monitor.right - w;
+    let left = left.clamp(monitor.left, max_left.max(monitor.left));
+    let top = bottom - h;
+    RectPx {
+        left,
+        top,
+        right: left + w,
+        bottom,
+    }
+}
+
+/// 菜单窗口：宽 `MENU_WIDTH + 2 × PAD` 居中；底边 = 主屏底 − (RESERVED + GAP)；
+/// 高度按前端上报的窗口内容高度（含透明内边距）收敛到上下限并避免越过屏幕顶部。
+pub fn menu_window_rect(monitor: RectPx, scale: f64, window_height_css: f64) -> RectPx {
+    let w = scale_px(MENU_WIDTH + MENU_WINDOW_PAD * 2.0, scale);
+    let h_css = window_height_css.clamp(MENU_MIN_WINDOW_HEIGHT, MENU_MAX_WINDOW_HEIGHT);
+    let h = scale_px(h_css, scale);
+    let gap = scale_px(RESERVED_HEIGHT + MENU_GAP, scale);
+    let bottom = monitor.bottom - gap;
+    let mut top = bottom - h;
+    let mut height = h;
+    if top < monitor.top {
+        top = monitor.top;
+        height = (bottom - top).max(scale_px(MENU_MIN_WINDOW_HEIGHT, scale));
+    }
+    let left = monitor.left + (monitor.width() - w) / 2;
+    RectPx {
+        left,
+        top,
+        right: left + w,
+        bottom: top + height,
+    }
+}
+
+/// 原生预览返回浮窗：水平居中，位于任务栏预留条上方 `NATIVE_RETURN_GAP`，不越出主屏。
+pub fn native_return_window_rect(monitor: RectPx, scale: f64) -> RectPx {
+    let w = scale_px(NATIVE_RETURN_WIDTH, scale).min(monitor.width().max(1));
+    let h = scale_px(NATIVE_RETURN_HEIGHT, scale).min(monitor.height().max(1));
+    let bottom_gap = scale_px(RESERVED_HEIGHT + NATIVE_RETURN_GAP, scale);
+    let top = (monitor.bottom - bottom_gap - h).max(monitor.top);
+    let left = monitor.left + (monitor.width() - w) / 2;
+    RectPx {
+        left,
+        top,
+        right: left + w,
+        bottom: top + h,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn monitor_1080(scale: f64) -> RectPx {
+        RectPx {
+            left: 0,
+            top: 0,
+            right: (1920.0 * scale) as i32,
+            bottom: (1080.0 * scale) as i32,
+        }
+    }
+
+    #[test]
+    fn appbar_rect_reserves_64_dip_at_all_scales() {
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let m = monitor_1080(scale);
+            let r = appbar_rect(m, scale);
+            assert_eq!(r.bottom, m.bottom);
+            assert_eq!(r.top, m.bottom - scale_px(64.0, scale));
+            assert_eq!(r.left, m.left);
+            assert_eq!(r.right, m.right);
+        }
+    }
+
+    #[test]
+    fn dock_window_centered_with_bottom_gap() {
+        let m = monitor_1080(1.25);
+        let r = dock_window_rect(m, 1.25, 536.0, 56.0);
+        let pill_w = scale_px(536.0, 1.25);
+        let pill_h = scale_px(56.0, 1.25);
+        let pad_x = scale_px(ISLAND_SHADOW_PAD_X, 1.25);
+        let pad_top = scale_px(ISLAND_SHADOW_PAD_TOP, 1.25);
+        let pad_bottom = scale_px(ISLAND_SHADOW_PAD_BOTTOM, 1.25);
+        assert_eq!(r.width(), pill_w + pad_x * 2);
+        assert_eq!(r.right, r.left + r.width());
+        assert_eq!((r.left + r.right) / 2, m.width() / 2);
+        assert_eq!(r.bottom, m.bottom);
+        assert_eq!(r.bottom - pad_bottom, m.bottom - (DOCK_BOTTOM_GAP * 1.25).round() as i32);
+        assert_eq!(r.height(), pill_h + pad_top + pad_bottom);
+    }
+
+    #[test]
+    fn menu_window_centered_above_reserved_strip() {
+        let m = monitor_1080(1.0);
+        let r = menu_window_rect(m, 1.0, 348.0);
+        assert_eq!(r.width(), scale_px(620.0, 1.0));
+        assert_eq!((r.left + r.right) / 2, m.width() / 2);
+        assert_eq!(r.bottom, m.bottom - 78);
+        assert_eq!(r.height(), 348);
+    }
+
+    #[test]
+    fn menu_height_clamped_and_kept_on_screen() {
+        let m = RectPx { left: -2560, top: 0, right: 0, bottom: 1440 };
+        let tiny = menu_window_rect(m, 1.0, 40.0);
+        assert_eq!(tiny.height(), MENU_MIN_WINDOW_HEIGHT as i32);
+        let huge = menu_window_rect(m, 1.0, 2000.0);
+        assert_eq!(huge.height(), MENU_MAX_WINDOW_HEIGHT as i32);
+        let clamped = menu_window_rect(m, 1.0, 2000.0);
+        assert!(clamped.top >= m.top);
+    }
+
+    #[test]
+    fn side_islands_anchor_left_and_right_at_bottom_gap() {
+        let m = RectPx { left: 0, top: 0, right: 2560, bottom: 1440 };
+        let scale = 1.25;
+        let gap = (DOCK_BOTTOM_GAP * scale).round() as i32;
+        let side = (SIDE_GAP * scale).round() as i32;
+        let pad_x = scale_px(ISLAND_SHADOW_PAD_X, scale);
+        let pad_top = scale_px(ISLAND_SHADOW_PAD_TOP, scale);
+        let pad_bottom = scale_px(ISLAND_SHADOW_PAD_BOTTOM, scale);
+
+        let weather_pill = weather_pill_rect(m, scale, WEATHER_WIDTH, WEATHER_HEIGHT);
+        assert_eq!(weather_pill.left, side);
+        assert_eq!(weather_pill.bottom, m.bottom - gap);
+        assert_eq!(weather_pill.width(), scale_px(WEATHER_WIDTH, scale));
+
+        let weather = weather_window_rect(m, scale, WEATHER_WIDTH, WEATHER_HEIGHT);
+        // 窗口外扩一圈透明安全边距；贴屏边的一侧不越出屏幕，外阴影有空间绘制而不被窗口矩形裁切。
+        assert_eq!(weather.left, m.left);
+        assert_eq!(weather.bottom, m.bottom);
+        assert_eq!(weather.right, weather_pill.right + pad_x);
+        assert_eq!(weather.top, weather_pill.top - pad_top);
+        assert_eq!(weather.bottom - weather_pill.bottom, pad_bottom);
+
+        let tray_pill = tray_pill_rect(m, scale, 486.0, 56.0);
+        assert_eq!(tray_pill.right, m.right - side);
+        assert_eq!(tray_pill.bottom, weather_pill.bottom);
+
+        let tray = tray_window_rect(m, scale, 486.0, 56.0);
+        assert_eq!(tray.right, m.right);
+        assert_eq!(tray.bottom, m.bottom);
+        assert_eq!(tray.left, tray_pill.left - pad_x);
+        assert_eq!(tray.top, tray_pill.top - pad_top);
+        assert!(weather.left >= m.left && weather.right <= m.right);
+        assert!(tray.left >= m.left && tray.right <= m.right);
+    }
+
+    #[test]
+    fn weather_snapshot_uses_pill_rect_not_padded_window() {
+        let m = RectPx { left: 0, top: 0, right: 2560, bottom: 1440 };
+        let scale = 1.25;
+        let pill = weather_pill_rect(m, scale, WEATHER_WIDTH, WEATHER_HEIGHT);
+        let window = weather_window_rect(m, scale, WEATHER_WIDTH, WEATHER_HEIGHT);
+        assert_eq!(pill.width(), scale_px(WEATHER_WIDTH, scale));
+        assert_eq!(pill.height(), scale_px(WEATHER_HEIGHT, scale));
+        assert!(window.width() > pill.width());
+        assert!(window.height() > pill.height());
+    }
+
+    #[test]
+    fn flyout_anchors_center_left_right_and_stays_on_screen() {
+        let m = RectPx { left: 0, top: 0, right: 2048, bottom: 1152 };
+        let menu = flyout_window_rect(m, 1.0, 620.0, 520.0, FlyoutAnchor::Center);
+        assert_eq!((menu.left + menu.right) / 2, m.width() / 2);
+        assert_eq!(menu.bottom, m.bottom - 78);
+        let weather = flyout_window_rect(m, 1.0, 300.0, 210.0, FlyoutAnchor::Left);
+        assert_eq!(weather.left, SIDE_GAP as i32);
+        let quick = flyout_window_rect(m, 1.0, 360.0, 340.0, FlyoutAnchor::Right);
+        assert_eq!(quick.right, m.right - SIDE_GAP as i32);
+        let huge = flyout_window_rect(m, 1.0, 3000.0, 5000.0, FlyoutAnchor::Right);
+        assert!(huge.left >= m.left && huge.right <= m.right);
+        assert!(huge.top >= m.top && huge.bottom <= m.bottom);
+    }
+
+    #[test]
+    fn native_return_floats_above_reserved_strip() {
+        let m = monitor_1080(1.25);
+        let r = native_return_window_rect(m, 1.25);
+        assert_eq!((r.left + r.right) / 2, m.width() / 2);
+        assert_eq!(r.width(), scale_px(NATIVE_RETURN_WIDTH, 1.25));
+        assert_eq!(r.height(), scale_px(NATIVE_RETURN_HEIGHT, 1.25));
+        assert_eq!(
+            r.bottom,
+            m.bottom - scale_px(RESERVED_HEIGHT + NATIVE_RETURN_GAP, 1.25)
+        );
+        assert!(r.top >= m.top);
+    }
+
+    #[test]
+    fn negative_origin_monitor_keeps_layout_inside_monitor() {
+        let m = RectPx { left: -1920, top: 0, right: 0, bottom: 1080 };
+        let dock = dock_window_rect(m, 1.0, 536.0, 56.0);
+        assert!(dock.left > m.left && dock.right < m.right);
+        assert_eq!(dock.bottom, m.bottom);
+        assert_eq!(
+            dock.bottom - scale_px(ISLAND_SHADOW_PAD_BOTTOM, 1.0),
+            m.bottom - 8
+        );
+        let menu = menu_window_rect(m, 1.0, 360.0);
+        assert!(menu.left > m.left && menu.right < m.right);
+    }
+}

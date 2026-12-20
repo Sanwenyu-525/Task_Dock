@@ -10,6 +10,7 @@ pub mod clipboard;
 pub mod command_phrases;
 pub mod context;
 pub mod data;
+pub mod desktop_shell;
 pub mod dev_workbench;
 pub mod diagnostics;
 // 创作工作台五线专业后端（v59–v63，2026-11-16）：各线独占自己的文件，

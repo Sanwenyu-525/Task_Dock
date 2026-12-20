@@ -78,6 +78,9 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0043](0043-windows-archive-publication.md) | Windows ZIP 文件按句柄发布，解压独占最终目录并按创建身份清理 | Proposed（实现已调整，独立架构批准待确认） |
 | [0044](0044-windows-new-menu.md) | 目录空白菜单通过 Windows 新建处理程序列出、执行本机注册项目 | Accepted（2026-12-06） |
 | [0045](0045-operation-ownership.md) | 工作篮、手机同步与控制面按发起对象校验异步结果，保留换机迁移边界 | Proposed（2026-12-12） |
+| [0047](0047-desktop-shell-taskbar-replacement.md) | 桌面壳层：独立自绘 Dock + 开始菜单替换 Windows 任务栏（隐藏任务栏 + AppBar + 四层恢复） | Proposed（2026-12-18；已实现，待原生真机验收） |
+| [0048](0048-desktop-shell-full-taskbar.md) | 桌面壳层 v2：三岛（天气 / Dock / 托盘）+ 共享浮层的完整功能任务栏，真实系统指标与操作 | Accepted（2026-12-19，用户确认原型后实施） |
+| [0049](0049-desktop-shell-v3-deep-integration.md) | 桌面壳层 v3：稀疏包身份、Radio 真实开关、系统通知镜像、本地日历、自动定位与原生预览 | Accepted（2026-12-19，用户确认 v3 方案后实施） |
 | [0048](0048-desktop-layer-workerw-attachment.md) | 桌面层：窗口挂到桌面壁纸层（WorkerW）承载常驻桌面层，应用自管暂停，接管原生图标为单独开关 | Accepted（2026-12-19；P0 骨架已实现，验收状态见模块文档） |
 
 ## 战略草案决策（未正式 Accepted，待用户确认）

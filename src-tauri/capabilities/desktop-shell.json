@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "desktop-shell",
+  "description": "桌面壳层独立窗口（天气岛 / Dock / 托盘岛 / 共享浮层）的最小能力集：只允许事件与核心能力，不继承主窗口的插件权限。",
+  "windows": ["desktop-shell-dock", "desktop-shell-menu", "desktop-shell-weather", "desktop-shell-tray", "desktop-shell-native-return"],
+  "permissions": [
+    "core:default",
+    "core:event:default"
+  ]
+}

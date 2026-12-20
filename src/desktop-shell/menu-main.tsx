@@ -1,0 +1,10 @@
+//! 共享浮层窗口入口（`desktop-shell-menu`）：挂 FlyoutApp（开始菜单 + 各托盘面板）。
+
+import "../windowControlStyles";
+import "./desktop-shell.css";
+import "./desktop-shell-panels.css";
+
+import { mountWindow } from "../boot/mountWindow";
+import FlyoutApp from "./FlyoutApp";
+
+mountWindow(FlyoutApp, { scope: "桌面壳层浮层", locale: "light" });

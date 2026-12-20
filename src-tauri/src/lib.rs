@@ -19,6 +19,7 @@ pub mod context_menu;
 pub mod db;
 pub mod desktop_ops;
 pub mod desktop_layer;
+pub mod desktop_shell;
 pub mod development_lifecycle;
 pub mod devwork;
 pub mod diagnostics;
@@ -794,6 +795,10 @@ pub fn run() {
                 Err(err) => tracing::warn!("读取 Agent 接入设置失败: {err}"),
             }
             tracing::info!("setup: Agent 接入设置已应用（REST/监听）");
+            // 桌面壳层启动对账：若存在上次异常退出的会话标记，强制恢复任务栏并停用；
+            // 否则按设置期望值在工作台就绪后自动启用。
+            let auto_enable_desktop_shell =
+                desktop_shell::reconcile_on_startup(&handle, db.as_ref(), &data_dir);
             // 先处理上次中断的恢复：数据库/文件提交要么续跑完成，要么回滚；
             // 必须在剪贴板监听与 Agent 管线启动前完成，避免恢复期间写入被覆盖。
             match commands::restore::recover_pending(&data_dir, &db) {
@@ -1395,6 +1400,8 @@ pub fn run() {
                     desktop_layer::auto_enable(layer_app, layer_db).await;
                 });
             }
+            let shell_handle = handle.clone();
+            let shell_db = db.clone();
             let finish_startup = move || {
                 // 默认启动：大型完整工作台（workspace 窗口）是唯一的大型主界面。
                 // 位置：DB / 设置 / 托盘 / 快捷键 / 窗口服务全部就绪之后、启动里程碑之前，
@@ -1475,6 +1482,11 @@ pub fn run() {
                 tauri::async_runtime::spawn_blocking(finish_startup);
             } else {
                 finish_startup();
+            }
+            if auto_enable_desktop_shell {
+                tauri::async_runtime::spawn(async move {
+                    desktop_shell::auto_enable(shell_handle, shell_db).await;
+                });
             }
             Ok(())
         })
@@ -2741,6 +2753,42 @@ pub fn run() {
             desktop_layer::commands::desktop_layer_metrics,
             desktop_layer::commands::desktop_layer_agenda,
             desktop_layer::commands::desktop_layer_open_in_workbench,
+            // 桌面壳层（Desktop Shell）：Dock / 开始菜单 / 应用搜索与启动
+            commands::desktop_shell::desktop_shell_status,
+            commands::desktop_shell::desktop_shell_set_enabled,
+            commands::desktop_shell::desktop_shell_restore_native,
+            commands::desktop_shell::desktop_shell_apps,
+            commands::desktop_shell::desktop_shell_launch,
+            commands::desktop_shell::desktop_shell_open_menu,
+            commands::desktop_shell::desktop_shell_close_menu,
+            commands::desktop_shell::desktop_shell_set_dock_metrics,
+            commands::desktop_shell::desktop_shell_set_island_metrics,
+            commands::desktop_shell::desktop_shell_set_menu_height,
+            commands::desktop_shell::desktop_shell_set_flyout_metrics,
+            commands::desktop_shell::desktop_shell_toggle_panel,
+            commands::desktop_shell::desktop_shell_backdrop,
+            commands::desktop_shell::desktop_shell_metrics,
+            commands::desktop_shell::desktop_shell_media,
+            commands::desktop_shell::desktop_shell_media_action,
+            commands::desktop_shell::desktop_shell_set_volume,
+            commands::desktop_shell::desktop_shell_set_brightness,
+            commands::desktop_shell::desktop_shell_system_action,
+            commands::desktop_shell::desktop_shell_weather,
+            commands::desktop_shell::desktop_shell_weather_settings,
+            commands::desktop_shell::desktop_shell_set_weather_city,
+            commands::desktop_shell::desktop_shell_agenda,
+            commands::desktop_shell::desktop_shell_clear_notifications,
+            // 桌面壳层 v3：系统集成（身份/权限/Radio/通知镜像/本地日历/托盘项/原生预览）
+            commands::desktop_shell::desktop_shell_integrations_status,
+            commands::desktop_shell::desktop_shell_request_permission,
+            commands::desktop_shell::desktop_shell_set_radio,
+            commands::desktop_shell::desktop_shell_notification_center,
+            commands::desktop_shell::desktop_shell_clear_system_notification,
+            commands::desktop_shell::desktop_shell_clear_system_notifications,
+            commands::desktop_shell::desktop_shell_local_calendar,
+            commands::desktop_shell::desktop_shell_tray_items,
+            commands::desktop_shell::desktop_shell_tray_action,
+            commands::desktop_shell::desktop_shell_set_native_preview,
             // 组件库（v117）：本地项目组件源 + 只读扫描 + 索引查询
             component_library::component_library_source_list,
             component_library::component_library_source_add,
@@ -2782,6 +2830,8 @@ pub fn run() {
                 commands::virtual_display::shutdown_all();
                 // 桌面层：停前台监听、卸载并销毁窗口。
                 desktop_layer::shutdown_on_exit(app_handle);
+                // 桌面壳层：恢复原生任务栏、移除 AppBar、停止钩子/看护并销毁壳层窗口。
+                desktop_shell::shutdown_on_exit(app_handle);
             }
         });
 }

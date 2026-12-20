@@ -80,9 +80,9 @@ function tipsOf(edge: SnapEdge, expanded: boolean, withForm = false) {
 }
 
 describe("胶囊轨道图标提示", () => {
-  it("每个图标按钮的提示文案就是图标名（Agent 状态球 + 5 分类 + 2 页面槽位）", () => {
-    // 轨道 7 个 36px 槽位（路线 C：分类与页面直入混排）：任务 / 收集箱 / 剪贴板 /
-    // 应用 / 规划中心 + 文件工作区 / 手机互传；Agent 只在端头状态球。
+  it("每个图标按钮的提示文案就是图标名（Agent 状态球 + 6 分类 + 「更多」）", () => {
+    // 默认布局：桌面入口上轨后 8 个轨道入口超过 7 槽上限，前 6 个上轨、其余收进「更多」。
+    // Agent 只在端头状态球。
     expect(tipsOf("right", true).map((t) => t.tip)).toEqual([
       "Agent",
       "任务",
@@ -90,8 +90,8 @@ describe("胶囊轨道图标提示", () => {
       "剪贴板",
       "应用",
       "规划中心",
-      "文件工作区",
-      "手机互传",
+      "桌面",
+      "更多入口（2）",
     ]);
   });
 
@@ -104,8 +104,8 @@ describe("胶囊轨道图标提示", () => {
       "剪贴板",
       "应用",
       "规划中心",
-      "文件工作区",
-      "手机互传",
+      "桌面",
+      "更多入口（2）",
       "打开完整工作台", // 2026-12-14：形态出口已改为「打开完整工作台」，不再切 full 形态
       "收起为极简标签",
     ]);
@@ -208,7 +208,7 @@ describe("完整悬浮栏的提示方向（不套停靠四边映射）", () => {
 });
 
 describe("分类悬停指示块（白色翼片）", () => {
-  it("七个分类按钮各有一个指示块；Agent 端头球与「更多」没有（避免容器/端头重复触发）", () => {
+  it("六个分类按钮各有一个指示块；Agent 端头球与「更多」没有（避免容器/端头重复触发）", () => {
     const { container } = render(
       <CapsuleRail
         edge="right"
@@ -220,7 +220,7 @@ describe("分类悬停指示块（白色翼片）", () => {
       />
     );
     const tabs = container.querySelectorAll(".cap-edge-tab");
-    expect(tabs.length).toBe(7);
+    expect(tabs.length).toBe(6);
     // 只有分类按钮带指示块：Agent 端头球、快捷区、「更多」都不渲染
     container.querySelectorAll('[data-slot="category"]').forEach((btn) => {
       expect(btn.querySelectorAll(".cap-edge-tab").length).toBe(1);

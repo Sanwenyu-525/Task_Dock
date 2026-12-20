@@ -28,9 +28,10 @@ export type RailCategory =
   | "roadmap"
   | "files"
   | "mobile"
-  | "workspace";
+  | "workspace"
+  | "desktop";
 
-/** 胶囊可选的分类全集：轨道八类 + Agent（仅顶部状态球入口）。 */
+/** 胶囊可选的分类全集：轨道各分类 + Agent（仅顶部状态球入口）。 */
 export type CapsuleCategory = RailCategory | "agents";
 
 export const RAIL_CATEGORIES: readonly RailCategory[] = [
@@ -42,6 +43,7 @@ export const RAIL_CATEGORIES: readonly RailCategory[] = [
   "files",
   "mobile",
   "workspace",
+  "desktop",
 ];
 
 /** 轨道状态色调：中性 / 运行 / 等待 / 失败 / 失联。 */

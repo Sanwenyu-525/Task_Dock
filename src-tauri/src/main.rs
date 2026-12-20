@@ -2,6 +2,10 @@
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // 桌面壳层 v3 真机能力探针（无窗口、无 Tauri 初始化；需在已注册稀疏包的外部位置运行）。
+    if args.get(1).is_some_and(|arg| arg == "--desktop-shell-probe") {
+        std::process::exit(task_dock_lib::desktop_shell::probe::run_cli(&args[2..]));
+    }
     #[cfg(debug_assertions)]
     if args.get(1).is_some_and(|arg| arg == "--cli") {
         std::process::exit(task_dock_lib::agent_access::cli::main_entry(
@@ -13,6 +17,34 @@ fn main() {
         .is_some_and(|arg| arg == "--recycle-empty-worker")
     {
         std::process::exit(task_dock_lib::recycle::volume::run_empty_worker(&args[2..]));
+    }
+    // 桌面壳层看护进程：等待父进程退出后恢复原生任务栏（无窗口、无 Tauri 初始化）。
+    if args.len() >= 3 && args[1] == "--taskbar-watchdog" {
+        let parent_pid = args[2].parse::<u32>().unwrap_or(0);
+        if parent_pid != 0 {
+            let saved = if args.len() >= 7 {
+                match (
+                    args[3].parse::<i32>(),
+                    args[4].parse::<i32>(),
+                    args[5].parse::<i32>(),
+                    args[6].parse::<i32>(),
+                ) {
+                    (Ok(left), Ok(top), Ok(right), Ok(bottom)) => {
+                        Some(task_dock_lib::desktop_shell::geometry::RectPx {
+                            left,
+                            top,
+                            right,
+                            bottom,
+                        })
+                    }
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            std::process::exit(task_dock_lib::desktop_shell::watchdog::run(parent_pid, saved));
+        }
+        std::process::exit(0);
     }
     if args.len() >= 2 && args[1] == "--agentctl" {
         // 无头模式：供自动化联调与运维（不启动窗口/托盘）

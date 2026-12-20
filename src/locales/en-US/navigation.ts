@@ -139,6 +139,7 @@ export const messages = {
   "nav.actions": "Actions",
   "nav.clipboard": "Clipboard",
   "nav.mobile": "Phone Transfer",
+  "nav.desktop": "Desktop",
   "nav.collection": "Capture & Shelf",
   "nav.inbox": "Inbox",
   "nav.workflows": "Workflows",

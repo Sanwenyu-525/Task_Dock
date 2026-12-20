@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  桌面壳层 v3 · 稀疏 MSIX 身份包（with external location）清单。
+  参考：https://learn.microsoft.com/windows/apps/desktop/modernize/grant-identity-to-nonpackaged-apps
+  - 身份包只包含本清单与 Assets；外部位置指向实际安装目录（含 task-dock.exe）。
+  - 必须与 src-tauri/app-manifest.xml 的 <msix> 元数据完全一致：
+      publisher = CN=TaskDockDev，packageName = TaskDock.DesktopShell，applicationId = TaskDock。
+  - 开发期使用自签代码签名证书（scripts/desktop-shell/register-sparse-msix.ps1）；
+    正式发布必须替换 Publisher 为受信任代码签名证书主题并重新打包。
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 uap10 rescap">
+  <Identity
+    Name="TaskDock.DesktopShell"
+    Publisher="CN=TaskDockDev"
+    Version="0.3.0.0"
+    ProcessorArchitecture="neutral" />
+  <Properties>
+    <DisplayName>Task Dock Desktop Shell</DisplayName>
+    <PublisherDisplayName>Task Dock Dev</PublisherDisplayName>
+    <Logo>Assets\Square150x150Logo.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+  <Resources>
+    <Resource Language="zh-CN" />
+    <Resource Language="en-US" />
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Applications>
+    <Application
+      Id="TaskDock"
+      Executable="task-dock.exe"
+      uap10:TrustLevel="mediumIL"
+      uap10:RuntimeBehavior="win32App">
+      <uap:VisualElements
+        AppListEntry="none"
+        DisplayName="Task Dock Desktop Shell"
+        Description="Task Dock 桌面壳层系统集成（通知镜像/本地日历/定位/Radio）"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+    <uap3:Capability Name="userNotificationListener" />
+    <uap:Capability Name="appointments" />
+    <DeviceCapability Name="location" />
+  </Capabilities>
+</Package>

@@ -201,4 +201,11 @@ export interface Settings {
    * 前端回退默认布局，后端只做结构边界校验，不参与语义合并。
    */
   file_workspace_layouts?: unknown;
+  /**
+   * 桌面壳层（2026-12-18）：用 Task Dock 的 Dock + 开始菜单替换 Windows 原生
+   * 任务栏与开始菜单；默认关闭，首次开启需用户确认。
+   */
+  desktop_shell_enabled?: boolean;
+  /** 桌面壳层 Win 键 / Ctrl+Esc 唤起开始菜单（全局键盘钩子，可单独关闭）；默认开启。 */
+  desktop_shell_win_key?: boolean;
 }

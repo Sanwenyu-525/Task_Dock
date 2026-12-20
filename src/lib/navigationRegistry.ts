@@ -49,6 +49,7 @@ import {
 import type { Tab } from "../store/useUiStore";
 import type { MessageKey, MessageParams } from "../i18n/messages";
 import type { CapsuleCategory } from "./capsuleModel";
+import { DESKTOP_NAV_ENTRY } from "./desktopNavEntry";
 
 /** 入口出现的界面：完整面板左侧导航 / 停靠胶囊轨道。 */
 export type NavSurface = "left" | "capsule";
@@ -79,6 +80,7 @@ export type NavEntryId =
   | "actions"
   | "clipboard"
   | "mobile"
+  | "desktop"
   | "collection"
   | "workflows"
   | "history"
@@ -370,6 +372,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
       capsule: { order: 7.4, visible: true },
     },
   },
+  DESKTOP_NAV_ENTRY,
   {
     id: "collection",
     kind: "merged",

@@ -1,0 +1,424 @@
+//! 桌面壳层（Desktop Shell）IPC 封装：设置页与三岛 / 共享浮层窗口共用。
+//!
+//! 业务调用统一经 `../errors` 的 invokeCommand；事件走 `@tauri-apps/api/event`。
+
+import { invokeCommand as invoke } from "../errors";
+import { listen } from "@tauri-apps/api/event";
+import type { UnlistenFn } from "@tauri-apps/api/event";
+
+export type DesktopShellPanelName =
+  | "menu"
+  | "quick"
+  | "cal"
+  | "tray"
+  | "bt"
+  | "sysmon"
+  | "weather";
+
+/** 与 Rust `desktop_shell::DesktopShellStatus` 对齐。 */
+export interface DesktopShellStatus {
+  supported: boolean;
+  enabled: boolean;
+  desired: boolean;
+  appbar_registered: boolean;
+  taskbar_hidden: boolean;
+  reserved_height_px: number;
+  hook_active: boolean;
+  menu_open: boolean;
+  active_panel: string | null;
+  win_key_enabled: boolean;
+  last_error: string | null;
+  crash_recovered: boolean;
+  /** v3：当前是否处于「临时查看原生任务栏/托盘」预览。 */
+  native_preview: boolean;
+}
+
+export type PermissionState = "unspecified" | "allowed" | "denied" | "unavailable";
+
+export interface DesktopShellIntegrationsStatus {
+  packaged: boolean;
+  package_name: string | null;
+  notifications: PermissionState;
+  calendar: PermissionState;
+  location: PermissionState;
+  radios: PermissionState;
+}
+
+export interface RadiosState {
+  available: boolean;
+  wifi: boolean;
+  bluetooth: boolean;
+  airplane: boolean;
+  wifi_supported: boolean;
+  bluetooth_supported: boolean;
+  message: string | null;
+}
+
+/** 与 Rust `desktop_shell::ShellApp` 对齐。 */
+export interface DesktopShellApp {
+  target_id: string;
+  display_name: string;
+  /** 真实可执行文件路径；未匹配应用库的 Windows 固定项用于 `winpin:` 图标回退。 */
+  exe_path?: string;
+  category: string;
+  favorite: boolean;
+  /** 名称、exe 词干、拼音首字母、全拼、分类（均已小写）。 */
+  search_keys: string[];
+  last_used_at: string | null;
+  use_count: number;
+  /** 当前有同名 exe 进程在运行。 */
+  running: boolean;
+  /** 当前前台窗口属于该应用。 */
+  is_foreground: boolean;
+}
+
+export interface DesktopShellApps {
+  dock: DesktopShellApp[];
+  pinned: DesktopShellApp[];
+  recent: DesktopShellApp[];
+  all: DesktopShellApp[];
+  total_apps: number;
+}
+
+export interface DesktopShellLaunchResult {
+  success: boolean;
+  fallback_used?: boolean;
+  reason?: string | null;
+  verification_level?: string | null;
+  created_at?: string;
+}
+
+export interface DesktopShellPanelEvent {
+  panel: DesktopShellPanelName | null;
+  open: boolean;
+  reason?: string;
+  focusSearch?: boolean;
+}
+
+/** 兼容首版菜单事件。 */
+export interface DesktopShellMenuVisibility {
+  open: boolean;
+  reason?: string;
+  focusSearch?: boolean;
+}
+
+export interface BatteryInfo {
+  percent: number | null;
+  charging: boolean;
+  on_ac: boolean;
+  minutes_remaining: number | null;
+}
+
+export interface MemoryInfo {
+  total_bytes: number;
+  used_bytes: number;
+  percent: number;
+}
+
+export interface DiskInfo {
+  letter: string;
+  label: string;
+  total_bytes: number;
+  free_bytes: number;
+  used_bytes: number;
+  percent: number;
+}
+
+export interface BluetoothDevice {
+  id: string;
+  name: string;
+  battery: number | null;
+}
+
+export interface NetworkInfo {
+  connected: boolean;
+  wifi_ssid: string | null;
+}
+
+/** 与 Rust `desktop_shell::metrics::ShellMetrics` 对齐。 */
+export interface DesktopShellMetrics {
+  battery: BatteryInfo | null;
+  memory: MemoryInfo;
+  disks: DiskInfo[];
+  bluetooth: BluetoothDevice[];
+  network: NetworkInfo;
+  volume: number | null;
+  brightness: number | null;
+  user_name: string;
+  /** 当前前台窗口键盘布局简写（中 / 英）。 */
+  ime: string;
+  /** 未读通知数量。 */
+  unread_notifications: number;
+  /** v3：系统无线电真实状态。 */
+  radios: RadiosState;
+}
+
+/** 与 Rust `desktop_shell::media::MediaState` 对齐（Windows GSMTC 媒体会话）。 */
+export interface MediaSessionState {
+  available: boolean;
+  title: string;
+  artist: string;
+  album: string;
+  /** 来源应用 AUMID，由前端映射为友好名称。 */
+  source: string;
+  status: "playing" | "paused" | "stopped" | "changing" | "opened" | "closed" | "unknown";
+  can_play: boolean;
+  can_pause: boolean;
+  can_next: boolean;
+  can_prev: boolean;
+  can_seek: boolean;
+  position_ms: number;
+  duration_ms: number;
+  message: string | null;
+}
+
+export type DesktopShellMediaAction = "play" | "pause" | "toggle" | "next" | "previous" | "seek";
+
+export interface WeatherHour {
+  time: string;
+  temperature: number;
+  code: number;
+  key: string;
+}
+
+export interface WeatherNow {
+  available: boolean;
+  city: string;
+  temperature: number | null;
+  weather_code: number;
+  description: string;
+  icon_key: string;
+  hourly: WeatherHour[];
+  aqi?: number | null;
+  aqi_level?: string | null;
+  location_source?: string;
+  location_status?: string;
+}
+
+export interface WeatherSettings {
+  city: string | null;
+  location_status: PermissionState;
+  packaged: boolean;
+}
+
+export interface SystemNotification {
+  id: number;
+  app_name: string;
+  title: string;
+  body: string;
+  created_at: string;
+}
+
+export interface NotificationCenter {
+  permission: PermissionState;
+  system: SystemNotification[];
+  taskdock: DesktopShellNotificationItem[];
+  unread: number;
+}
+
+export interface LocalCalendarEvent {
+  id: string;
+  subject: string;
+  start: string;
+  end: string;
+  all_day: boolean;
+  location: string;
+  details: string;
+  organizer: string;
+}
+
+export interface LocalCalendarResult {
+  status: PermissionState;
+  month: string;
+  events: LocalCalendarEvent[];
+  message: string | null;
+}
+
+export interface TrayItem {
+  id: string;
+  group: "system" | "taskdock";
+  label: string;
+  icon: string;
+  confirm: boolean;
+}
+
+export interface DesktopShellAgendaTask {
+  id: string;
+  title: string;
+  due_at: string;
+  status: string;
+  priority: number;
+  category: string;
+}
+
+export interface DesktopShellNotificationItem {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  created_at: string;
+}
+
+export interface DesktopShellAgenda {
+  month: string;
+  tasks: DesktopShellAgendaTask[];
+  notifications: DesktopShellNotificationItem[];
+}
+
+export type DesktopShellSystemAction =
+  | "lock"
+  | "sleep"
+  | "shutdown"
+  | "restart"
+  | "task_view"
+  | "show_desktop"
+  | "open_account"
+  | "open_wifi_settings"
+  | "open_bluetooth_settings"
+  | "open_airplane_settings"
+  | "open_battery_settings"
+  | "open_display_settings"
+  | "open_sound_settings"
+  | "open_personalization_settings"
+  | "open_all_settings";
+
+export type BackdropKind = "dock" | "weather" | "tray";
+
+export const desktopShellStatus = () => invoke<DesktopShellStatus>("desktop_shell_status");
+
+export const desktopShellSetEnabled = (enabled: boolean) =>
+  invoke<DesktopShellStatus>("desktop_shell_set_enabled", { enabled });
+
+export const desktopShellRestoreNative = () =>
+  invoke<DesktopShellStatus>("desktop_shell_restore_native");
+
+export const desktopShellApps = () => invoke<DesktopShellApps>("desktop_shell_apps");
+
+export const desktopShellLaunch = (targetId: string) =>
+  invoke<DesktopShellLaunchResult>("desktop_shell_launch", { targetId });
+
+export const desktopShellOpenMenu = (focusSearch = false) =>
+  invoke<DesktopShellStatus>("desktop_shell_open_menu", { focusSearch });
+
+export const desktopShellCloseMenu = () =>
+  invoke<DesktopShellStatus>("desktop_shell_close_menu");
+
+export const desktopShellTogglePanel = (panel: DesktopShellPanelName) =>
+  invoke<DesktopShellStatus>("desktop_shell_toggle_panel", { panel });
+
+export const desktopShellSetDockMetrics = (width: number, height: number) =>
+  invoke<boolean>("desktop_shell_set_dock_metrics", { width, height });
+
+export const desktopShellSetIslandMetrics = (width: number, height: number) =>
+  invoke<boolean>("desktop_shell_set_island_metrics", { width, height });
+
+export const desktopShellSetMenuHeight = (height: number) =>
+  invoke<boolean>("desktop_shell_set_menu_height", { height });
+
+export const desktopShellSetFlyoutMetrics = (width: number, height: number) =>
+  invoke<boolean>("desktop_shell_set_flyout_metrics", { width, height });
+
+/** 岛屿磨砂背景快照（data URL）；窗口只能读取自身对应的区域。 */
+export const desktopShellBackdrop = (kind: BackdropKind = "dock") =>
+  invoke<string | null>("desktop_shell_backdrop", { kind });
+
+export const desktopShellMetrics = () => invoke<DesktopShellMetrics>("desktop_shell_metrics");
+
+/** v7：读取系统当前媒体会话（GSMTC）。 */
+export const desktopShellMedia = () => invoke<MediaSessionState>("desktop_shell_media");
+
+export const desktopShellMediaAction = (action: DesktopShellMediaAction, positionMs?: number) =>
+  invoke<MediaSessionState>("desktop_shell_media_action", {
+    action,
+    positionMs: positionMs == null ? null : Math.round(positionMs),
+  });
+
+export const desktopShellSetVolume = (percent: number) =>
+  invoke<void>("desktop_shell_set_volume", { percent: Math.round(percent) });
+
+export const desktopShellSetBrightness = (percent: number) =>
+  invoke<void>("desktop_shell_set_brightness", { percent: Math.round(percent) });
+
+export const desktopShellSystemAction = (action: DesktopShellSystemAction) =>
+  invoke<void>("desktop_shell_system_action", { action });
+
+export const desktopShellWeather = (refresh = false) =>
+  invoke<WeatherNow>("desktop_shell_weather", { refresh });
+
+export const desktopShellAgenda = (month?: string) =>
+  invoke<DesktopShellAgenda>("desktop_shell_agenda", { month: month ?? null });
+
+export const desktopShellClearNotifications = () =>
+  invoke<number>("desktop_shell_clear_notifications");
+
+// ── v3 系统深度集成 ─────────────────────────────────────────
+
+export const desktopShellIntegrationsStatus = () =>
+  invoke<DesktopShellIntegrationsStatus>("desktop_shell_integrations_status");
+
+export const desktopShellRequestPermission = (kind: "notifications" | "calendar" | "location" | "radios") =>
+  invoke<PermissionState>("desktop_shell_request_permission", { kind });
+
+export const desktopShellSetRadio = (kind: "wifi" | "bluetooth" | "airplane", enabled: boolean) =>
+  invoke<RadiosState>("desktop_shell_set_radio", { kind, enabled });
+
+export const desktopShellNotificationCenter = () =>
+  invoke<NotificationCenter>("desktop_shell_notification_center");
+
+export const desktopShellClearSystemNotification = (id: number) =>
+  invoke<boolean>("desktop_shell_clear_system_notification", { id });
+
+export const desktopShellClearSystemNotifications = () =>
+  invoke<boolean>("desktop_shell_clear_system_notifications");
+
+export const desktopShellLocalCalendar = (month?: string) =>
+  invoke<LocalCalendarResult>("desktop_shell_local_calendar", { month: month ?? null });
+
+export const desktopShellWeatherSettings = () =>
+  invoke<WeatherSettings>("desktop_shell_weather_settings");
+
+export const desktopShellSetWeatherCity = (city: string | null) =>
+  invoke<WeatherSettings>("desktop_shell_set_weather_city", { city });
+
+export const desktopShellTrayItems = () =>
+  invoke<TrayItem[]>("desktop_shell_tray_items");
+
+export const desktopShellTrayAction = (id: string) =>
+  invoke<void>("desktop_shell_tray_action", { id });
+
+export const desktopShellSetNativePreview = (preview: boolean) =>
+  invoke<DesktopShellStatus>("desktop_shell_set_native_preview", { preview });
+
+export const onDesktopShellNativePreview = (
+  cb: (payload: { active: boolean }) => void,
+): Promise<UnlistenFn> =>
+  listen<{ active: boolean }>("desktop-shell://native-preview", (event) => {
+    cb({ active: Boolean(event.payload?.active) });
+  });
+
+export const onDesktopShellIntegrationsChanged = (cb: () => void): Promise<UnlistenFn> =>
+  listen("desktop-shell://integrations-changed", () => cb());
+
+export const onDesktopShellMenuVisibility = (
+  cb: (payload: DesktopShellMenuVisibility) => void,
+): Promise<UnlistenFn> =>
+  listen<DesktopShellMenuVisibility>("desktop-shell://menu-visibility", (event) => {
+    const payload = event.payload ?? { open: false };
+    cb({ open: Boolean(payload.open), reason: payload.reason, focusSearch: payload.focusSearch });
+  });
+
+export const onDesktopShellPanel = (
+  cb: (payload: DesktopShellPanelEvent) => void,
+): Promise<UnlistenFn> =>
+  listen<DesktopShellPanelEvent>("desktop-shell://panel", (event) => {
+    const payload = event.payload ?? { panel: null, open: false };
+    cb({
+      panel: payload.panel ?? null,
+      open: Boolean(payload.open),
+      reason: payload.reason,
+      focusSearch: payload.focusSearch,
+    });
+  });
+
+export const onDesktopShellAppsChanged = (cb: () => void): Promise<UnlistenFn> =>
+  listen("desktop-shell://apps-changed", () => cb());

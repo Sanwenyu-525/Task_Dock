@@ -126,6 +126,7 @@ export const messages = {
   "nav.actions": "行动",
   "nav.clipboard": "剪贴板",
   "nav.mobile": "手机互传",
+  "nav.desktop": "桌面",
   "nav.collection": "收集与暂存",
   "nav.inbox": "收集箱",
   "nav.workflows": "工作流",

@@ -47,6 +47,14 @@ pub struct Settings {
     /// 前端拖拽即设置入口；旧库缺键按默认 340，不做迁移。
     #[serde(default = "default_capsule_panel_width")]
     pub capsule_panel_width: u32,
+    /// 桌面壳层（实验）：是否希望由 Task Dock 接管主屏底边（Dock + 开始菜单）。
+    /// 默认关闭；这里只保存用户期望状态（下次启动按此恢复），运行态以
+    /// `desktop_shell_status` 为准。
+    #[serde(default)]
+    pub desktop_shell_enabled: bool,
+    /// 桌面壳层：是否由低层键盘钩子接管 Win 键 / Ctrl+Esc 唤起开始菜单（默认开启）。
+    #[serde(default = "default_true")]
+    pub desktop_shell_win_key: bool,
     #[serde(default)]
     pub autostart: bool,
     #[serde(default = "default_true")]

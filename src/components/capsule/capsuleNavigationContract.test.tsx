@@ -63,6 +63,7 @@ vi.mock("./AgentsLite", () => ({ default: () => <div>agents-lite</div> }));
 vi.mock("./ClipboardLite", () => ({ default: () => <div>clipboard-lite</div> }));
 vi.mock("./AppsLite", () => ({ default: () => <div>apps-lite</div> }));
 vi.mock("./PlanningLite", () => ({ default: () => <div>planning-lite</div> }));
+vi.mock("./DesktopLite", () => ({ default: () => <div>desktop-lite</div> }));
 vi.mock("../focus/FocusCapsuleBadge", () => ({ default: () => null }));
 
 import CapsuleDock from "./CapsuleDock";
@@ -183,12 +184,23 @@ describe("C1 · 注册中心与胶囊入口集合一致", () => {
       "clipboard",
       "apps",
       "roadmap",
+      "desktop",
       "files",
       "mobile",
       "workspace",
     ]);
-    // 路线 C：槽位上限 7，默认让「工作空间」让位给文件工作区/手机互传（仍可在设置里打开）
-    expect(defaultVisibleIds("capsule")).toEqual(["agents", "tasks", "inbox", "clipboard", "apps", "roadmap", "files", "mobile"]);
+    // 路线 C：槽位上限 7，默认让「工作空间」让位；桌面入口上轨后文件工作区/手机互传进入「更多」
+    expect(defaultVisibleIds("capsule")).toEqual([
+      "agents",
+      "tasks",
+      "inbox",
+      "clipboard",
+      "apps",
+      "roadmap",
+      "desktop",
+      "files",
+      "mobile",
+    ]);
     // 注册中心里没有任何「只在胶囊出现但没被 entriesForSurface 收录」的孤儿入口
     const declared = NAV_ENTRIES.filter((entry) => entry.surfaces.includes("capsule")).map(
       (entry) => entry.id,
@@ -203,24 +215,24 @@ describe("C1 · 注册中心与胶囊入口集合一致", () => {
    */
   it("所有槽位共用同一条 36px 序列，顺序即配置顺序", () => {
     const { container } = mount("docked-hidden");
+    // 默认可见 8 个轨道入口（不含状态球）超过上限 7：前 6 个上轨，文件工作区/手机互传收进「更多」。
     expect(slotIds(container)).toEqual([
       "tasks",
       "inbox",
       "clipboard",
       "apps",
       "roadmap",
-      "files",
-      "mobile",
+      "desktop",
+      "more",
     ]);
-    // 折叠态翼片只有 56px 厚：5 字分类用 2 字紧凑文案，手机互传用「手机」
+    // 折叠态翼片只有 56px 厚：5 字分类用 2 字紧凑文案；新「桌面」入口 2 字直接可读
     expect(categoryTips(container)).toEqual([
       "任务",
       "收集箱",
       "剪贴板",
       "应用",
       "规划",
-      "文件",
-      "手机",
+      "桌面",
     ]);
     // 底部快捷区只剩两个 26px 动作；旧的 26px 直达按钮（.cap-direct）已退役
     const quick = container.querySelector(".cap-quick") as HTMLElement;
@@ -254,6 +266,7 @@ describe("C1 · 注册中心与胶囊入口集合一致", () => {
       "clipboard",
       "apps",
       "roadmap",
+      "desktop",
       "files",
       "mobile",
       "workspace",
@@ -268,6 +281,7 @@ describe("C1 · 注册中心与胶囊入口集合一致", () => {
     expect(navEntry("workspace")!.tabs).toEqual(["workspace"]);
     expect(navEntry("files")!.tabs).toEqual(["files"]);
     expect(navEntry("mobile")!.tabs).toEqual(["mobile"]);
+    expect(navEntry("desktop")!.tabs).toEqual(["settings"]);
   });
 
   it("每个分类都能打开对应面板（新增分类必须同时补面板映射）", () => {
@@ -295,15 +309,14 @@ describe("C1 · Agent 状态球是全局入口，不是分类页签", () => {
     expect(container.querySelector(".cap-orb")).toBeTruthy();
     expect(container.querySelector(".cap-nav .cap-orb")).toBeNull();
     expect(container.querySelectorAll(".cap-nav .cap-btn").length).toBe(7);
-    // 分类里没有「Agent」按钮：Agent 只经状态球直达
+    // 分类里没有「Agent」按钮：Agent 只经状态球直达（6 个分类槽 + 「更多」1 槽）
     expect(categoryTips(container)).toEqual([
       "任务",
       "收集箱",
       "剪贴板",
       "应用",
       "规划中心",
-      "文件工作区",
-      "手机互传",
+      "桌面",
     ]);
     expect(categoryTips(container)).not.toContain(CATEGORY_LABELS.agents);
   });
@@ -441,7 +454,7 @@ describe("C1 · 排序与显隐持久化，两套配置互不影响", () => {
 
     const stored = useSettingsStore.getState().settings![NAV_LAYOUT_SETTING_KEY] as NavLayoutConfig;
     expect(stored.capsule).not.toContain("apps");
-    expect(stored.capsule).toEqual(["agents", "tasks", "inbox", "clipboard", "roadmap", "files", "mobile", "workspace"]);
+    expect(stored.capsule).toEqual(["agents", "tasks", "inbox", "clipboard", "roadmap", "desktop", "files", "mobile", "workspace"]);
     // 完整面板一栏完全未被触碰
     expect(stored.left).toEqual(layout([...CAPSULE_IDS]).left);
     expect(stored.version).toBe(NAV_LAYOUT_VERSION);
@@ -463,6 +476,7 @@ describe("C1 · 排序与显隐持久化，两套配置互不影响", () => {
       "clipboard",
       "apps",
       "roadmap",
+      "desktop",
       "files",
       "mobile",
       "workspace",
@@ -484,7 +498,7 @@ describe("C1 · 排序与显隐持久化，两套配置互不影响", () => {
       "剪贴板",
       "应用",
       "规划中心",
-      "文件工作区",
+      "桌面",
     ]);
   });
 
@@ -513,7 +527,7 @@ describe("C1 · 排序与显隐持久化，两套配置互不影响", () => {
 
 describe("C2 · 路线 C：槽位溢出与「更多」面板", () => {
   it("超过槽位上限：前 6 个上轨，其余进「更多」，点开后列出溢出入口", async () => {
-    // 9 个可见入口（把工作空间也打开）→ 6 个槽位 + 「更多」(2)
+    // 10 个胶囊入口（含状态球；把工作空间也打开）→ 9 个轨道入口 → 6 个槽位 + 「更多」(3)
     useLayout([...CAPSULE_IDS]);
     const { container } = mount("docked-revealed");
     expect(slotIds(container)).toEqual([
@@ -522,11 +536,11 @@ describe("C2 · 路线 C：槽位溢出与「更多」面板", () => {
       "clipboard",
       "apps",
       "roadmap",
-      "files",
+      "desktop",
       "more",
     ]);
     const more = container.querySelector(".cap-more") as HTMLButtonElement;
-    expect(more.getAttribute("aria-label")).toContain("2");
+    expect(more.getAttribute("aria-label")).toContain("3");
 
     await act(async () => {
       more.click();
@@ -535,7 +549,7 @@ describe("C2 · 路线 C：槽位溢出与「更多」面板", () => {
     expect(panel.getAttribute("aria-label")).toBe("更多入口");
     expect(
       Array.from(panel.querySelectorAll(".cap-more-item")).map((el) => el.textContent),
-    ).toEqual(["手机互传", "工作空间"]);
+    ).toEqual(["文件工作区", "手机互传", "工作空间"]);
   });
 
   it("溢出列表里点入口：切到该入口的面板，并关闭溢出视图", async () => {
@@ -551,7 +565,7 @@ describe("C2 · 路线 C：槽位溢出与「更多」面板", () => {
     // 溢出入口同样是面板：不跳窗口，直接把面板切过去
     expect(vi.mocked(openWorkbench)).not.toHaveBeenCalled();
     expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe(
-      "手机互传面板",
+      "文件工作区面板",
     );
   });
 
@@ -587,6 +601,8 @@ describe("C2 · 路线 C：槽位溢出与「更多」面板", () => {
   });
 
   it("文件工作区 / 手机互传点一下都是开面板，不把用户甩到别的窗口", async () => {
+    // 默认布局里二者在「更多」溢出列表（桌面入口上轨后）；这里用自定义布局让它们直接上轨
+    useLayout(["agents", "tasks", "files", "mobile"]);
     const { container } = mount("docked-revealed");
     await act(async () => {
       (container.querySelector('[data-slot-id="files"]') as HTMLButtonElement).click();

@@ -1,0 +1,126 @@
+# 桌面壳层（Desktop Shell）
+
+> 状态：v2 已实现（代码、TypeScript 检查与前端定向单测通过；Rust 编译检查与 Windows 真机验收按 `docs/ACCEPTANCE_ROUTING.md` 执行并归档）。
+> 决策记录：[ADR-0047](../../adr/0047-desktop-shell-taskbar-replacement.md)（首版两窗口）、[ADR-0048](../../adr/0048-desktop-shell-full-taskbar.md)（v2 三岛 + 共享浮层）。
+> 实施方案：[v2-full-taskbar.md](v2-full-taskbar.md)。视觉基准：`output/taskbar-beautify.html`（「完整功能任务栏 · 拟态液态玻璃 v7」）。
+> 下一阶段增量方案：[v3-plan.md](v3-plan.md)（打包身份与系统深度集成：Radio 真实开关、系统通知镜像、Windows 本地日历、自动定位天气、原生任务栏临时预览）。
+> v3 增量已实施（2026-12-19）：`identity / radios / notifications / local_calendar / geolocation / tray_items / preview` 模块、设置页系统集成状态、托盘面板真实项与原生预览返回浮窗；决策记录 [ADR-0049](../../adr/0049-desktop-shell-v3-deep-integration.md)。未打包或未授权时按降级矩阵如实提示，不伪造状态。稀疏 MSIX 打包身份真机探针与 UI 验收已执行，随后完成无 Vite 依赖的 Release 独立启动复验（含 `app-manifest.xml` 纯 ASCII 构建期防护），结果与未执行项见 [验收报告](../../acceptance/desktop-shell-v3-20261219/report.md)。
+
+## 1. 定位与范围
+
+用 Task Dock 自己的任务栏替换 Windows 11 原生任务栏和开始菜单，不注入 Explorer、不改系统文件/注册表，不新增数据表：
+
+- **左天气岛**（`desktop-shell-weather`，158×56 DIP，不聚焦）：Open-Meteo 当前天气与逐小时预报（后端缓存 15 分钟；定位/网络失败显示 `--°` 与「天气暂不可用」），点击开合天气面板。
+- **中 Dock**（`desktop-shell-dock`，不聚焦）：圆形开始按钮、任务视图（`SendInput Win+Tab`）、固定应用磁贴（46×46，36px 真实图标四边 5px 均匀间隙，运行点与前台应用高亮）、搜索入口；鼠标滑过应用区触发波浪放大（升余弦衰减、邻位推开、底部锚定向上生长，尊重 `prefers-reduced-motion`）。
+- **右托盘岛**（`desktop-shell-tray`，靠右，不聚焦）：托盘面板入口、输入法状态（前台键盘布局 中/英）、网络/音量（音量图标支持滚轮 ±5% 调节并合并写入 `desktop_shell_set_volume`）/电池（打开快速设置）、纵向紧凑的蓝牙设备电量芯片与磁盘/内存芯片、切回原生任务栏、时钟日期（未读通知红点）、显示桌面（`SendInput Win+D`）。
+- **快速设置**：顶部媒体卡接入 Windows GSMTC 真实媒体会话——显示来源应用、标题、艺术家/专辑与进度，支持播放/暂停、上一首、下一首以及进度条点击/拖动/键盘（←/→ ±5 秒、Home/End）跳转；没有活跃会话时隐藏卡片。Wi‑Fi / 蓝牙采用复合磁贴——左半区切真实 Radio 开关，右半区进入详情子页（当前 Wi‑Fi 连接 / 真实蓝牙设备电量，可返回、刷新或打开 Windows 设置）；进入子页时锁定主面板高度，列表区内部滚动，底部操作贴底。另有亮度/音量滑杆、飞行模式、节电模式与所有设置入口。
+- **共享浮层**（`desktop-shell-menu`，可聚焦、失焦自动收起）：承载开始菜单、快速设置、日历通知、托盘面板、蓝牙设备、系统资源、天气面板；按面板锚点（开始菜单居中、天气左锚、其余右锚）动态定位。
+- **开始菜单**：620px 双栏拟态液态玻璃面板——搜索框（拼音首字母/英文/分类）、已固定 4 列网格（**来源为 Windows 任务栏固定应用**：读取 `%APPDATA%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\*.lnk`，数量与 Windows 固定项一致、不截断；未匹配 Task Dock 应用库的固定项以 `winpin:` 合成项保留并可直接搜索/启动，系统内置项显示中文名「文件资源管理器 / 任务管理器」，检索键含原文、紧凑英文名、首字母缩写与 `vscode` 等常见别名）、最近使用前 4、提示卡、搜索全宽结果（↑↓ / Enter / Esc）；底部账户区（Windows 用户名 + 打开 `ms-settings:yourinfo`）与电源菜单（锁定 / 睡眠 / 关机 / 重启，真实系统调用）。每次打开菜单都会重新读取 Windows 固定项，常驻 Dock 每 4 秒同步一次（后端按固定目录签名缓存，目录未变化不重复解析快捷方式）；Dock 固定磁贴取同一列表前 8 个；任务栏固定目录不可用时回退到应用库收藏（前 12）。
+- **接管与恢复**：隐藏主屏 `Shell_TrayWnd`；用隐藏 Win32 宿主窗口通过 `SPI_GETWORKAREA / SPI_SETWORKAREA` 把主屏工作区底部收缩 64 DIP 并每秒自愈（不用 AppBar：实测 `ABM_QUERYPOS` 始终避开原生任务栏）；四层恢复兜底（正常关闭/退出、`Ctrl+Win+T`、看护进程、crash marker 自愈）。
+
+**v2 后续阶段（未在本轮实现）**：Explorer 原生托盘图标跨进程枚举与点击、WinRT Radio 硬开关（本轮快速设置磁贴打开对应 Windows 设置页）、系统级通知镜像（本轮通知中心消费 Task Dock 自身 `notification_history`）、多显示器副任务栏（只替换主屏）。
+
+## 2. 架构
+
+```
+src-tauri/src/desktop_shell/
+├─ mod.rs        状态机（Mutex 串行）、启停事务、菜单开合、启动对账、退出清理
+├─ geometry.rs   布局纯函数：DPI、Dock / 天气 / 托盘三岛、浮层锚点矩形（含单测）
+├─ windows.rs    四个 Tauri 窗口创建/定位/销毁（无 SetWindowRgn 裁剪）
+├─ menu.rs       共享浮层面板状态机（PanelKind）、前台提升/轮询、失焦收起、尺寸上报
+├─ native.rs     隐藏/恢复任务栏、读写主屏工作区、隐藏宿主窗口与 WndProc、区域截图
+├─ backdrop.rs   三岛壁纸快照（天气/Dock/托盘）抓取、读取与清理
+├─ hook.rs       WH_KEYBOARD_LL 线程 + WinKeyFilter（Win 单击 / Ctrl+Esc / Ctrl+Win+T）
+├─ watchdog.rs   --taskbar-watchdog 看护子进程
+├─ apps.rs       Windows 任务栏固定项 / navigation_targets → dock/pinned/recent/all + search_keys + running/is_foreground
+├─ taskbar_pins.rs 读取 Windows 任务栏固定快捷方式、解析目标 exe 与按 key 启动 .lnk
+├─ running.rs    Toolhelp 进程快照 + 前台窗口进程，exe 词干匹配
+├─ metrics.rs    电池 / 内存 / 固定磁盘 / 蓝牙设备电量（SetupAPI 设备属性）/ Wi‑Fi SSID / 输入法布局
+├─ controls.rs   电源与系统动作、设置页 URI、WinMM 音量、Dxva2 亮度（不支持时返回 null）
+├─ media.rs      Windows GSMTC 媒体会话只读状态与播放控制（无会话返回 available=false）
+├─ agenda.rs     当月到期任务（tasks.due_at）+ 未读通知（notification_history）
+├─ weather.rs    Open-Meteo 天气（IP 粗定位，失败回退杭州，缓存 15 分钟）
+├─ pinyin_keys.rs 拼音首字母与全拼
+src-tauri/src/commands/desktop_shell.rs   IPC 命令 + 窗口白名单
+src/desktop-shell/                        WeatherIsland / Dock / TrayIsland / FlyoutApp / StartMenuApp / panels/* / hooks / 图标 / 样式
+desktop-shell-{weather,dock,tray,menu}.html  四个极轻入口（Vite 多页）
+src/components/settings/DesktopShellSection.tsx  设置页区块
+src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
+```
+
+### 启停事务
+
+`enable_inner`：检查平台与主屏 → 销毁残留 → 创建四个隐藏窗口 → 读取并记录原始主屏工作区 → 写 crash marker（含原始工作区）→ 隐藏主屏任务栏（记录原可见性）→ 启动隐藏宿主并把工作区底部收缩 64 DIP → 抓取三岛背后的壁纸快照（天气/Dock/托盘）→ 拉起看护子进程 → 可选安装键盘钩子（失败只降级 `hook_active=false`）→ 给三岛上报初始矩形并显示。任一步失败按逆序回滚。
+
+`disable_inner`：停钩子 → 停宿主 → 显示任务栏 → 还原原始工作区 → 杀看护进程 → 删除 marker → 清理快照 → 销毁四个窗口并广播浮层/菜单收起。
+
+### 命令与事件（v2）
+
+| 命令 | 入参 | 允许窗口 |
+|---|---|---|
+| `desktop_shell_status` | — | 设置窗口 + 四个壳层窗口 |
+| `desktop_shell_set_enabled` | `enabled` | `workspace`、`main` |
+| `desktop_shell_restore_native` | — | 设置窗口 + 三岛 |
+| `desktop_shell_apps` / `desktop_shell_launch` | `targetId` | 四个壳层窗口 |
+| `desktop_shell_open_menu` / `desktop_shell_close_menu` | `focusSearch?` | 三岛（close 全部壳层窗口） |
+| `desktop_shell_toggle_panel` | `panel`: menu/quick/cal/tray/bt/sysmon/weather | 三岛 |
+| `desktop_shell_set_dock_metrics` / `desktop_shell_set_island_metrics` | `width,height`（CSS px） | 对应三岛窗口 |
+| `desktop_shell_set_menu_height` / `desktop_shell_set_flyout_metrics` | `height` / `width,height` | 浮层窗口 |
+| `desktop_shell_backdrop` | `kind`: dock/weather/tray（必须与调用窗口一致） | 三岛 |
+| `desktop_shell_metrics` | — | 四个壳层窗口（异步 `spawn_blocking`） |
+| `desktop_shell_set_volume` / `desktop_shell_set_brightness` | `percent` | 四个壳层窗口 |
+| `desktop_shell_media` | — | 四个壳层窗口（异步 `spawn_blocking`，GSMTC 当前会话） |
+| `desktop_shell_media_action` | `action`: play/pause/toggle/next/previous/seek；seek 需 `positionMs` | 四个壳层窗口（异步 `spawn_blocking`，动作后回读状态） |
+| `desktop_shell_system_action` | `lock/sleep/shutdown/restart/task_view/show_desktop/open_*_settings/open_all_settings` | 四个壳层窗口 |
+| `desktop_shell_weather` | `refresh?` | 四个壳层窗口 |
+| `desktop_shell_agenda` / `desktop_shell_clear_notifications` | `month?` / — | 四个壳层窗口 |
+
+事件：`desktop-shell://panel` `{ panel, open, reason, focusSearch? }`（v2 主事件）；`desktop-shell://menu-visibility`（兼容首版）；`desktop-shell://apps-changed`；设置变更沿用 `settings-changed`。
+
+**浮层焦点与收起**：`open_panel` 先 `apply_flyout_frame` 定位当前面板尺寸/锚点再 `show`，用 `AttachThreadInput + BringWindowToTop + SetForegroundWindow + SetFocus` 强制置前；前台轮询每 120ms，260ms 宽限，观察到浮层成为前台后失焦即收起，1.2s 从未获得前台同样收起；`Focused(false)` 与 WebView `blur` 兜底；Esc 优先收起电源菜单再收起面板。
+
+**壁纸快照**：`backdrop.rs` 在启用时抓取三块区域 PNG（天气 158×56 左对齐、Dock 800×56 居中、托盘 620×56 右对齐）；抓取前用 `DwmFlush` 等约 360ms 让刚隐藏原生任务栏后的壁纸重绘完成，避免把旧任务栏残留像素抓进快照（会让胶囊整体发灰、顶部发白）。三岛 Tauri 窗口比胶囊可视矩形大一圈透明投影安全边距（顶/外 24 DIP、底 8 DIP、贴屏边 12 DIP，见 `geometry::ISLAND_SHADOW_*` 与 `.ds-*-window` padding），外阴影和背景模糊不会被窗口矩形裁成方形底板。胶囊内用「模糊快照 + 顶部镜面高光 / 斜向流光 / 右下环境折射 + 缓慢扫过的液态流光层（`.ds-liquid-sheen`）+ 噪点 + 折光描边」叠层呈现液态玻璃（对齐原型 `.liquid-sheen` 与 `--glass-streak` 分层）；WebView2 透明窗口下 `backdrop-filter` 不能采样桌面壁纸，浮层使用近不透明主题渐变 + 镜面描边/高光带。
+
+### 设置与持久化
+
+- 胶囊快捷入口（2026-12-19）：分类胶囊新增「桌面」面板（`src/components/capsule/DesktopLite.tsx` + `DesktopLite.useDesktop.ts`），直接提供任务栏（桌面壳层）与桌面层（桌面上的胶囊）的状态回读、启用前面板内确认、Win 键唤起开关、恢复原生任务栏与桌面层隐身/显示；底栏「窗口与快捷键」打开工作台完整设置页。入口元数据在 `src/lib/desktopNavEntry.ts`（默认上轨，原轨道槽位满 7 个后文件工作区/手机互传收进「更多」）。
+
+- `desktop_shell_enabled`（默认 `false`）：期望状态，下次启动自动恢复；运行时只走 `desktop_shell_set_enabled` 单一入口。
+- `desktop_shell_win_key`（默认 `true`）：是否安装 Win 键钩子；`update_settings` 直接调用 `desktop_shell::apply_win_key_setting`。
+- 会话标记 `<data_dir>/desktop-shell.session`、快照 `desktop-shell-backdrop*.png`（临时文件，不进备份）。
+
+## 3. 数据与真实系统边界
+
+- **蓝牙设备电量**：SetupAPI 枚举 Bluetooth 类在场设备，读设备属性 `{104EA319-6EE2-4701-BD47-8DDBF425BBE5}` pid 2；仅设备上报时显示数值，否则提示不支持。
+- **磁盘 / 内存**：`GlobalMemoryStatusEx` + `GetLogicalDriveStringsW/GetDriveTypeW/GetDiskFreeSpaceExW`。
+- **电池 / 网络**：`GetSystemPowerStatus`、WLAN API 当前连接 SSID（失败降级已连接/未连接）。
+- **音量 / 亮度**：WinMM 默认输出、Dxva2 主显示器亮度（动态加载，失败返回 null 禁用滑杆）。
+- **日历 / 通知**：`tasks.due_at` 当月任务与 `notification_history` 未读通知；「全部清除」仅标记已读，不删除历史。
+- **天气**：Open-Meteo + ipapi.co 定位（超时 4s，缓存 15 分钟，离线回退占位）。
+- **快速设置详情**：Wi‑Fi 子页只显示当前真实连接（后端暂无可用网络枚举/连接控制），可用网络入口交由 Windows 设置；蓝牙子页复用 SetupAPI 电量设备列表，不伪造扫描/配对结果。
+- **媒体会话（GSMTC）**：`GlobalSystemMediaTransportControlsSessionManager` 优先取系统当前会话，没有时回退到正在播放/首个可用会话；标题、艺术家、专辑、播放状态、可用控制与时间轴全部来自系统回读。没有活跃会话或非 Windows 时返回 `available=false`，前端隐藏媒体卡；不伪造曲目与进度。进度条拖动期间仅本地预览，松手提交一次 `seek`；操作失败时回滚并显示错误。
+
+## 4. 测试与检查
+
+- Rust：`npm run cargo -- check --lib`（构建槽位可用时）；定向 `npm run cargo -- test desktop_shell`（若测试 exe 环境允许）。
+- 前端定向：`npx vitest run src/desktop-shell/shellModel.test.ts src/desktop-shell/shellDataModel.test.ts src/desktop-shell/shell-windows.test.tsx src/desktop-shell/panels.test.tsx src/components/settings/DesktopShellSection.test.tsx`。
+- 媒体模块：Rust `npm run cargo -- test --lib desktop_shell::media`（测试 exe 可编译，但本机启动报 `STATUS_ENTRYPOINT_NOT_FOUND`，记为 `ENVIRONMENT BLOCKED`，未执行）；前端 `panels.test.tsx` 覆盖暂停/切歌/键盘与指针跳转，浏览器 mock IPC 预览见 `.tmp/preview-shell-v2.mjs`。
+- 类型与守卫：`npm run typecheck`、`npm run size:guard`（报告模式，历史文件基线不阻断）、`npm run docs:check`。
+
+## 5. 原生验收清单（Windows 11 真机）
+
+1. 启用：`Shell_TrayWnd` 不可见；工作区底部扣除 64 DIP；天气/Dock/托盘三岛定位正确，点击穿透透明区域；浮层可聚焦输入并失焦自动收起。
+2. 真实数据：托盘显示真实电池/蓝牙设备电量/磁盘/内存/网络 SSID；输入法状态随前台窗口变化；系统资源面板 2 秒刷新；日历圆点与日程来自真实任务；通知来自 Task Dock 未读并支持全部清除。
+3. 操作：开始菜单启动应用、搜索/键盘导航、任务视图、显示桌面；音量/亮度滑杆实际生效（不支持的显示器禁用并提示）；电源菜单四项系统动作；切回原生恢复工作区与设置。
+4. 天气：在线时显示真实温度与逐小时；断网/超时显示占位并可刷新恢复。
+5. 恢复：设置页恢复、`Ctrl+Win+T`、关闭开关、正常退出、强杀看护、Explorer 重启（`TaskbarCreated`）、crash marker 自愈。
+6. 主题/DPI：深/浅主题 + 125% DPI 截图核对；多显示器和 200% 如环境不具备如实记录未执行。
+
+## 6. 已知限制与风险
+
+- 新增 Win32 调用较多，亮度/蓝牙电量/Wi‑Fi SSID 依赖设备与驱动能力，失败均独立降级不阻塞主流程。
+- 快速设置磁贴本轮打开 Windows 对应设置页，不做 WinRT Radio 硬开关。
+- 托盘面板入口目前列出 Task Dock 自有面板与系统状态入口，不含 Explorer 第三方托盘图标枚举。
+- 浮层窗口标签仍为 `desktop-shell-menu`（历史兼容），实际语义已是共享浮层。
+- 媒体卡仅展示当前活跃会话的标题/艺术家/专辑/来源与进度，不读取专辑封面缩略图，也不提供多会话切换列表；来源应用名称由前端按 AUMID 常见映射生成（未知时回退可执行名）。媒体应用不支持的动作（如不可跳转、不可切歌）对应按钮禁用或进度条只读。真实 Windows GSMTC 真机验收未执行（本轮仅完成 Rust 编译检查与浏览器 mock IPC 组件预览；定向 Rust 单测可执行文件能编译，但本机启动报 `STATUS_ENTRYPOINT_NOT_FOUND`，记为 `ENVIRONMENT BLOCKED`）。
+- 工作区占位与第三方任务栏工具可能相互覆盖：宿主窗口每秒校正并尊重保存原值；恢复时写回启用前工作区。仅替换主显示器。

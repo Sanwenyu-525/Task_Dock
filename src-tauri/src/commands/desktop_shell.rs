@@ -1,0 +1,501 @@
+//! 桌面壳层 IPC 命令层：按调用窗口白名单校验，业务逻辑在 `desktop_shell` 模块。
+
+use std::sync::Arc;
+
+use tauri::{AppHandle, State};
+
+use crate::db::Db;
+use crate::desktop_shell::{
+    self, agenda, controls, identity, local_calendar, media, metrics, notifications, preview,
+    radios, tray_items, weather, windows as shell_windows, DesktopShellApps, DesktopShellStatus,
+};
+use crate::error::{AppError, AppResult};
+use crate::navigation::NavigationResult;
+
+const SETTINGS_WINDOWS: &[&str] = &["workspace", "main"];
+const ISLAND_WINDOWS: &[&str] = &[
+    shell_windows::DOCK_LABEL,
+    shell_windows::WEATHER_LABEL,
+    shell_windows::TRAY_LABEL,
+];
+const SHELL_WINDOWS: &[&str] = &[
+    shell_windows::DOCK_LABEL,
+    shell_windows::MENU_LABEL,
+    shell_windows::WEATHER_LABEL,
+    shell_windows::TRAY_LABEL,
+    shell_windows::NATIVE_RETURN_LABEL,
+];
+/// 可切换原生任务栏预览的窗口：返回浮窗（退出预览）、Dock 与共享浮层（进入预览）。
+const NATIVE_PREVIEW_WINDOWS: &[&str] = &[
+    shell_windows::NATIVE_RETURN_LABEL,
+    shell_windows::DOCK_LABEL,
+    shell_windows::MENU_LABEL,
+];
+/// 可触发「切回原生任务栏」的窗口：设置页所属窗口 + 三个岛屿（按钮直接恢复）。
+const RESTORE_WINDOWS: &[&str] = &[
+    "workspace",
+    "main",
+    shell_windows::DOCK_LABEL,
+    shell_windows::WEATHER_LABEL,
+    shell_windows::TRAY_LABEL,
+];
+
+fn assert_allowed(window: &tauri::Window, allowed: &[&str]) -> AppResult<()> {
+    let label = window.label();
+    if allowed.contains(&label) {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden(format!(
+            "窗口 {label} 无权调用桌面壳层命令"
+        )))
+    }
+}
+
+#[tauri::command]
+pub fn desktop_shell_status(
+    app: AppHandle,
+    window: tauri::Window,
+) -> AppResult<DesktopShellStatus> {
+    let label = window.label();
+    if !SETTINGS_WINDOWS.contains(&label) && !SHELL_WINDOWS.contains(&label) {
+        return Err(AppError::Forbidden(format!(
+            "窗口 {label} 无权读取桌面壳层状态"
+        )));
+    }
+    Ok(desktop_shell::status(&app))
+}
+
+#[tauri::command]
+pub async fn desktop_shell_set_enabled(
+    app: AppHandle,
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+    enabled: bool,
+) -> AppResult<DesktopShellStatus> {
+    assert_allowed(&window, SETTINGS_WINDOWS)?;
+    desktop_shell::set_enabled(app, db.inner().clone(), enabled).await
+}
+
+#[tauri::command]
+pub async fn desktop_shell_restore_native(
+    app: AppHandle,
+    window: tauri::Window,
+) -> AppResult<DesktopShellStatus> {
+    assert_allowed(&window, RESTORE_WINDOWS)?;
+    Ok(desktop_shell::restore_native(&app))
+}
+
+#[tauri::command]
+pub async fn desktop_shell_apps(
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+) -> AppResult<DesktopShellApps> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    let db = db.inner().clone();
+    // 读取 Windows 任务栏固定快捷方式（IShellLinkW COM + 文件元数据）属于阻塞调用，
+    // 放阻塞线程执行，避免主线程卡顿。
+    tauri::async_runtime::spawn_blocking(move || desktop_shell::apps::shell_apps(&db))
+        .await
+        .map_err(|error| AppError::Agent(format!("读取壳层应用清单失败：{error}")))?
+}
+
+#[tauri::command]
+pub async fn desktop_shell_launch(
+    app: AppHandle,
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+    target_id: String,
+) -> AppResult<NavigationResult> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    desktop_shell::launch_target(app, db.inner().clone(), target_id).await
+}
+
+#[tauri::command]
+pub async fn desktop_shell_open_menu(
+    app: AppHandle,
+    window: tauri::Window,
+    focus_search: Option<bool>,
+) -> AppResult<DesktopShellStatus> {
+    assert_allowed(&window, ISLAND_WINDOWS)?;
+    desktop_shell::open_menu(&app, focus_search.unwrap_or(false), "dock")
+        .map_err(AppError::Unavailable)?;
+    Ok(desktop_shell::status(&app))
+}
+
+#[tauri::command]
+pub async fn desktop_shell_close_menu(
+    app: AppHandle,
+    window: tauri::Window,
+) -> AppResult<DesktopShellStatus> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    desktop_shell::close_menu(&app, "ui").map_err(AppError::Unavailable)?;
+    Ok(desktop_shell::status(&app))
+}
+
+/// 三岛按钮统一切换浮层面板（同面板再点即收起）：menu / quick / cal / tray / bt / sysmon / weather。
+#[tauri::command]
+pub async fn desktop_shell_toggle_panel(
+    app: AppHandle,
+    window: tauri::Window,
+    panel: String,
+) -> AppResult<DesktopShellStatus> {
+    assert_allowed(&window, ISLAND_WINDOWS)?;
+    desktop_shell::toggle_panel(&app, &panel, "ui").map_err(AppError::Unavailable)?;
+    Ok(desktop_shell::status(&app))
+}
+
+#[tauri::command]
+pub fn desktop_shell_set_dock_metrics(
+    app: AppHandle,
+    window: tauri::Window,
+    width: f64,
+    height: f64,
+) -> AppResult<bool> {
+    assert_allowed(&window, &[shell_windows::DOCK_LABEL])?;
+    Ok(desktop_shell::set_dock_metrics(&app, width, height))
+}
+
+/// 三岛窗口上报自身内容尺寸（CSS px）：weather / dock / tray 各自更新窗口矩形。
+#[tauri::command]
+pub fn desktop_shell_set_island_metrics(
+    app: AppHandle,
+    window: tauri::Window,
+    width: f64,
+    height: f64,
+) -> AppResult<bool> {
+    assert_allowed(&window, ISLAND_WINDOWS)?;
+    Ok(desktop_shell::set_island_metrics(
+        &app,
+        window.label(),
+        width,
+        height,
+    ))
+}
+
+#[tauri::command]
+pub fn desktop_shell_set_menu_height(
+    app: AppHandle,
+    window: tauri::Window,
+    height: f64,
+) -> AppResult<bool> {
+    assert_allowed(&window, &[shell_windows::MENU_LABEL])?;
+    Ok(desktop_shell::set_menu_height(&app, height))
+}
+
+/// 共享浮层内容上报宽高（CSS px）→ Rust 按当前面板锚点重排窗口。
+#[tauri::command]
+pub fn desktop_shell_set_flyout_metrics(
+    app: AppHandle,
+    window: tauri::Window,
+    width: f64,
+    height: f64,
+) -> AppResult<bool> {
+    assert_allowed(&window, &[shell_windows::MENU_LABEL])?;
+    Ok(desktop_shell::set_flyout_metrics(&app, width, height))
+}
+
+/// 岛屿磨砂背景快照（data URL）；窗口只能读取自己对应的那一块。
+#[tauri::command]
+pub fn desktop_shell_backdrop(
+    app: AppHandle,
+    window: tauri::Window,
+    kind: Option<String>,
+) -> AppResult<Option<String>> {
+    assert_allowed(&window, ISLAND_WINDOWS)?;
+    let expected = match window.label() {
+        shell_windows::WEATHER_LABEL => "weather",
+        shell_windows::TRAY_LABEL => "tray",
+        _ => "dock",
+    };
+    let requested = kind.as_deref().unwrap_or(expected);
+    if requested != expected {
+        return Err(AppError::Forbidden(
+            "窗口无权读取其他岛屿的背景快照".into(),
+        ));
+    }
+    let Some(kind) = desktop_shell::backdrop::BackdropKind::parse(Some(requested)) else {
+        return Ok(None);
+    };
+    Ok(desktop_shell::backdrop::data_url(&app, kind))
+}
+
+/// 系统指标：电池 / 内存 / 固定磁盘 / 蓝牙设备电量 / Wi‑Fi / 音量 / 亮度 / 用户名。
+#[tauri::command]
+pub async fn desktop_shell_metrics(
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+) -> AppResult<metrics::ShellMetrics> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut data = metrics::collect();
+        let unread: i64 = db
+            .with_conn(|conn| {
+                let count = conn.query_row(
+                    "SELECT COUNT(*) FROM notification_history WHERE is_read = 0",
+                    [],
+                    |row| row.get(0),
+                )?;
+                Ok(count)
+            })
+            .unwrap_or(0);
+        data.unread_notifications = unread.max(0) as u32;
+        Ok(data)
+    })
+    .await
+    .map_err(|error| AppError::Agent(format!("读取系统指标失败：{error}")))?
+}
+
+/// 读取系统当前媒体会话（GSMTC）；无活跃会话时返回 available=false。
+#[tauri::command]
+pub async fn desktop_shell_media(window: tauri::Window) -> AppResult<media::MediaState> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    tauri::async_runtime::spawn_blocking(media::get_state)
+        .await
+        .map_err(|error| AppError::Agent(format!("读取媒体会话失败：{error}")))
+}
+
+/// 执行媒体动作：play / pause / toggle / next / previous / seek（附毫秒位置）。
+#[tauri::command]
+pub async fn desktop_shell_media_action(
+    window: tauri::Window,
+    action: String,
+    position_ms: Option<i64>,
+) -> AppResult<media::MediaState> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    tauri::async_runtime::spawn_blocking(move || media::run_action(&action, position_ms))
+        .await
+        .map_err(|error| AppError::Agent(format!("控制媒体会话失败：{error}")))?
+        .map_err(AppError::Unavailable)
+}
+
+/// 设置系统音量（0–100）。
+#[tauri::command]
+pub fn desktop_shell_set_volume(window: tauri::Window, percent: u8) -> AppResult<()> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    controls::set_volume(percent).map_err(AppError::Unavailable)
+}
+
+/// 设置主显示器亮度（0–100；不支持的显示器返回明确错误）。
+#[tauri::command]
+pub fn desktop_shell_set_brightness(window: tauri::Window, percent: u8) -> AppResult<()> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    controls::set_brightness(percent).map_err(AppError::Unavailable)
+}
+
+/// 系统动作：lock / sleep / shutdown / restart / task_view / show_desktop / open_*_settings。
+#[tauri::command]
+pub fn desktop_shell_system_action(window: tauri::Window, action: String) -> AppResult<()> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    controls::run_action(&action).map_err(AppError::Unavailable)
+}
+
+/// 天气：Open-Meteo 当前/逐小时/AQI（缓存 15 分钟；自动定位或设置的手动城市）。
+#[tauri::command]
+pub async fn desktop_shell_weather(
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+    refresh: Option<bool>,
+) -> AppResult<weather::WeatherNow> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    let force = refresh.unwrap_or(false);
+    let city = weather::weather_city_from_db(db.inner());
+    tauri::async_runtime::spawn_blocking(move || weather::get_weather(force, city))
+        .await
+        .map_err(|error| AppError::Agent(format!("读取天气失败：{error}")))
+}
+
+#[tauri::command]
+pub async fn desktop_shell_weather_settings(
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+) -> AppResult<weather::WeatherSettings> {
+    assert_allowed(&window, SETTINGS_WINDOWS)?;
+    Ok(weather::weather_settings(db.inner()))
+}
+
+/// 设置/清空手动回退城市（空字符串或 null 表示恢复自动定位）。
+#[tauri::command]
+pub async fn desktop_shell_set_weather_city(
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+    city: Option<String>,
+) -> AppResult<weather::WeatherSettings> {
+    assert_allowed(&window, SETTINGS_WINDOWS)?;
+    let normalized = weather::normalize_city(city.as_deref());
+    db.inner()
+        .set_setting("desktop_shell_weather_city", serde_json::json!(normalized))?;
+    weather::clear_cache();
+    Ok(weather::weather_settings(db.inner()))
+}
+
+/// v3 系统集成授权状态（打包身份 + 通知/日历/定位/Radio）。
+#[tauri::command]
+pub async fn desktop_shell_integrations_status(
+    window: tauri::Window,
+) -> AppResult<identity::IntegrationsStatus> {
+    assert_allowed(&window, SETTINGS_WINDOWS)?;
+    tauri::async_runtime::spawn_blocking(identity::integrations_status)
+        .await
+        .map_err(|error| AppError::Agent(format!("读取系统集成状态失败：{error}")))
+}
+
+/// 主动请求某项系统能力授权（可能触发系统弹窗）。
+#[tauri::command]
+pub async fn desktop_shell_request_permission(
+    app: AppHandle,
+    window: tauri::Window,
+    kind: String,
+) -> AppResult<identity::PermissionState> {
+    assert_allowed(&window, SETTINGS_WINDOWS)?;
+    let kind_for_task = kind.clone();
+    let state = tauri::async_runtime::spawn_blocking(move || identity::request_permission(&kind_for_task))
+        .await
+        .map_err(|error| AppError::Agent(format!("请求系统权限失败：{error}")))?
+        .map_err(AppError::Unavailable)?;
+    let _ = tauri::Emitter::emit(
+        &app,
+        "desktop-shell://integrations-changed",
+        serde_json::json!({ "kind": kind, "state": state }),
+    );
+    Ok(state)
+}
+
+/// 真实切换 Wi‑Fi / 蓝牙 / 飞行模式；返回回读状态。
+#[tauri::command]
+pub async fn desktop_shell_set_radio(
+    window: tauri::Window,
+    kind: String,
+    enabled: bool,
+) -> AppResult<radios::RadiosState> {
+    assert_allowed(&window, &[shell_windows::MENU_LABEL])?;
+    tauri::async_runtime::spawn_blocking(move || radios::set_radio(&kind, enabled))
+        .await
+        .map_err(|error| AppError::Agent(format!("切换无线电失败：{error}")))?
+        .map_err(AppError::Unavailable)
+}
+
+/// 通知中心：系统通知镜像 + Task Dock 自有通知合并。
+#[tauri::command]
+pub async fn desktop_shell_notification_center(
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+) -> AppResult<notifications::NotificationCenter> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || notifications::notification_center(&db))
+        .await
+        .map_err(|error| AppError::Agent(format!("读取通知中心失败：{error}")))
+}
+
+#[tauri::command]
+pub async fn desktop_shell_clear_system_notification(
+    window: tauri::Window,
+    id: u32,
+) -> AppResult<bool> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    tauri::async_runtime::spawn_blocking(move || notifications::remove_system_notification(id))
+        .await
+        .map_err(|error| AppError::Agent(format!("清除系统通知失败：{error}")))?
+        .map_err(AppError::Unavailable)
+}
+
+#[tauri::command]
+pub async fn desktop_shell_clear_system_notifications(window: tauri::Window) -> AppResult<bool> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    tauri::async_runtime::spawn_blocking(notifications::clear_system_notifications)
+        .await
+        .map_err(|error| AppError::Agent(format!("清除系统通知失败：{error}")))?
+        .map_err(AppError::Unavailable)
+}
+
+/// Windows 本地系统日历（AppointmentStore 只读）。
+#[tauri::command]
+pub async fn desktop_shell_local_calendar(
+    window: tauri::Window,
+    month: Option<String>,
+) -> AppResult<local_calendar::LocalCalendarResult> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    tauri::async_runtime::spawn_blocking(move || local_calendar::load_month(month.as_deref()))
+        .await
+        .map_err(|error| AppError::Agent(format!("读取本地日历失败：{error}")))
+}
+
+/// 隐藏图标面板：真实系统项 + Task Dock 托盘项。
+#[tauri::command]
+pub fn desktop_shell_tray_items(window: tauri::Window) -> AppResult<Vec<tray_items::TrayItem>> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    Ok(tray_items::list())
+}
+
+/// 执行托盘项动作（系统动作或 Task Dock 自身动作）。
+#[tauri::command]
+pub async fn desktop_shell_tray_action(
+    app: AppHandle,
+    window: tauri::Window,
+    id: String,
+) -> AppResult<()> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    match id.as_str() {
+        "taskdock_workspace" => {
+            crate::commands::system::show_main_window(app).await?;
+            Ok(())
+        }
+        "taskdock_quit" => {
+            crate::commands::system::quit_app(app);
+            Ok(())
+        }
+        action => controls::run_action(action).map_err(AppError::Unavailable),
+    }
+}
+
+/// 临时查看原生任务栏/托盘预览（不写设置、不销毁壳层）。
+#[tauri::command]
+pub fn desktop_shell_set_native_preview(
+    app: AppHandle,
+    window: tauri::Window,
+    preview: bool,
+) -> AppResult<DesktopShellStatus> {
+    assert_allowed(&window, NATIVE_PREVIEW_WINDOWS)?;
+    preview::set_native_preview(&app, preview).map_err(AppError::Unavailable)
+}
+
+/// 指定月份的到期任务 + 未读通知。
+#[tauri::command]
+pub fn desktop_shell_agenda(
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+    month: Option<String>,
+) -> AppResult<agenda::ShellAgenda> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    agenda::shell_agenda(db.inner(), month.as_deref())
+}
+
+/// 通知中心「全部清除」：未读通知标记已读。
+#[tauri::command]
+pub fn desktop_shell_clear_notifications(
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+) -> AppResult<usize> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    agenda::clear_notifications(db.inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whitelists_are_least_privilege() {
+        assert!(RESTORE_WINDOWS.contains(&"workspace"));
+        assert!(RESTORE_WINDOWS.contains(&shell_windows::DOCK_LABEL));
+        assert!(RESTORE_WINDOWS.contains(&shell_windows::WEATHER_LABEL));
+        assert!(RESTORE_WINDOWS.contains(&shell_windows::TRAY_LABEL));
+        assert!(!RESTORE_WINDOWS.contains(&shell_windows::MENU_LABEL));
+        assert!(ISLAND_WINDOWS.contains(&shell_windows::DOCK_LABEL));
+        assert!(!ISLAND_WINDOWS.contains(&shell_windows::MENU_LABEL));
+        assert_eq!(SHELL_WINDOWS.len(), 5);
+        assert!(NATIVE_PREVIEW_WINDOWS.contains(&shell_windows::NATIVE_RETURN_LABEL));
+        assert!(!NATIVE_PREVIEW_WINDOWS.contains(&shell_windows::TRAY_LABEL));
+    }
+}

@@ -1,0 +1,257 @@
+//! 桌面壳层的四个 Tauri 窗口：
+//! `desktop-shell-weather`（左天气岛，不聚焦）、`desktop-shell-dock`（中 Dock，不聚焦）、
+//! `desktop-shell-tray`（右托盘岛，不聚焦）与共享浮层 `desktop-shell-menu`（可聚焦、初始隐藏、
+//! 失焦自动收起；承载开始菜单 / 快速设置 / 日历 / 托盘 / 蓝牙 / 系统资源 / 天气面板）。
+//!
+//! 坐标全部按主显示器物理像素计算（DPI 换算见 `geometry`），窗口透明、置顶、不占任务栏；
+//! 三岛窗口比胶囊可视矩形大一圈透明投影安全边距（见 `geometry::ISLAND_SHADOW_*`），
+//! 圆角/半透明/外阴影全部交给 CSS 在窗口内绘制（不用 `SetWindowRgn`），避免阴影被窗口矩形裁成方形底板。
+
+use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+
+use super::geometry::{self, FlyoutAnchor, RectPx};
+
+pub const DOCK_LABEL: &str = "desktop-shell-dock";
+pub const MENU_LABEL: &str = "desktop-shell-menu";
+pub const WEATHER_LABEL: &str = "desktop-shell-weather";
+pub const TRAY_LABEL: &str = "desktop-shell-tray";
+/// 原生任务栏临时预览时的「返回 Task Dock 任务栏」小浮窗。
+pub const NATIVE_RETURN_LABEL: &str = "desktop-shell-native-return";
+/// 所有壳层窗口 label（IPC 白名单 / 生命周期遍历用）。
+pub const ALL_LABELS: [&str; 5] = [
+    DOCK_LABEL,
+    MENU_LABEL,
+    WEATHER_LABEL,
+    TRAY_LABEL,
+    NATIVE_RETURN_LABEL,
+];
+
+const DOCK_URL: &str = "desktop-shell-dock.html";
+const MENU_URL: &str = "desktop-shell-menu.html";
+const WEATHER_URL: &str = "desktop-shell-weather.html";
+const TRAY_URL: &str = "desktop-shell-tray.html";
+const NATIVE_RETURN_URL: &str = "desktop-shell-native-return.html";
+
+/// 主显示器矩形（物理像素）与缩放系数。
+pub fn primary_monitor_info(app: &AppHandle) -> Option<(RectPx, f64)> {
+    let monitor = app.primary_monitor().ok().flatten()?;
+    let position = monitor.position();
+    let size = monitor.size();
+    Some((
+        RectPx {
+            left: position.x,
+            top: position.y,
+            right: position.x + size.width as i32,
+            bottom: position.y + size.height as i32,
+        },
+        monitor.scale_factor(),
+    ))
+}
+
+fn build_island(
+    app: &AppHandle,
+    label: &str,
+    title: &str,
+    url: &str,
+    width: f64,
+    height: f64,
+) -> Result<tauri::WebviewWindow, String> {
+    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App(url.into()))
+        .title(title)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .closable(false)
+        .focused(false)
+        .visible(false)
+        .inner_size(width, height)
+        .build()
+        .map_err(|error| format!("创建 {title} 窗口失败：{error}"))?;
+    // 岛屿窗口不抢当前应用焦点（同桌面微件）：按钮点击仍可接收鼠标事件。
+    let _ = window.set_focusable(false);
+    Ok(window)
+}
+
+/// 创建四个壳层窗口（隐藏），并完成初始定位与浮层失焦监听。
+pub fn create_shell_windows(app: &AppHandle) -> Result<(), String> {
+    let (dock_w, dock_h) = geometry::dock_window_dip_size(560.0, geometry::DOCK_HEIGHT);
+    let dock = build_island(app, DOCK_LABEL, "Task Dock · Dock", DOCK_URL, dock_w, dock_h)?;
+    let (weather_w, weather_h) = geometry::weather_window_dip_size();
+    let weather = match build_island(
+        app,
+        WEATHER_LABEL,
+        "Task Dock · 天气",
+        WEATHER_URL,
+        weather_w,
+        weather_h,
+    ) {
+        Ok(window) => window,
+        Err(error) => {
+            let _ = dock.destroy();
+            return Err(error);
+        }
+    };
+    let (tray_w, tray_h) = geometry::tray_window_dip_size(geometry::TRAY_WIDTH, geometry::DOCK_HEIGHT);
+    let tray = match build_island(
+        app,
+        TRAY_LABEL,
+        "Task Dock · 系统托盘",
+        TRAY_URL,
+        tray_w,
+        tray_h,
+    ) {
+        Ok(window) => window,
+        Err(error) => {
+            let _ = dock.destroy();
+            let _ = weather.destroy();
+            return Err(error);
+        }
+    };
+    let menu = match WebviewWindowBuilder::new(app, MENU_LABEL, WebviewUrl::App(MENU_URL.into()))
+        .title("Task Dock · 开始菜单")
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .closable(false)
+        .focused(false)
+        .visible(false)
+        .inner_size(
+            geometry::MENU_WIDTH + geometry::MENU_WINDOW_PAD * 2.0,
+            400.0,
+        )
+        .build()
+    {
+        Ok(window) => window,
+        Err(error) => {
+            let _ = dock.destroy();
+            let _ = weather.destroy();
+            let _ = tray.destroy();
+            return Err(format!("创建开始菜单窗口失败：{error}"));
+        }
+    };
+
+    let return_window = match build_island(
+        app,
+        NATIVE_RETURN_LABEL,
+        "Task Dock · 返回美化任务栏",
+        NATIVE_RETURN_URL,
+        geometry::NATIVE_RETURN_WIDTH,
+        geometry::NATIVE_RETURN_HEIGHT,
+    ) {
+        Ok(window) => window,
+        Err(error) => {
+            let _ = dock.destroy();
+            let _ = weather.destroy();
+            let _ = tray.destroy();
+            let _ = menu.destroy();
+            return Err(error);
+        }
+    };
+    // 预览返回浮窗初始隐藏，仅由 `preview::set_native_preview(true)` 显示。
+    let _ = return_window.hide();
+
+    let app_for_focus = app.clone();
+    menu.on_window_event(move |event| {
+        if let WindowEvent::Focused(false) = event {
+            crate::desktop_shell::on_menu_blur(&app_for_focus);
+        }
+    });
+
+    apply_dock_frame(app, 560.0, geometry::DOCK_HEIGHT);
+    apply_weather_frame(app, geometry::WEATHER_WIDTH, geometry::WEATHER_HEIGHT);
+    apply_tray_frame(app, geometry::TRAY_WIDTH, geometry::DOCK_HEIGHT);
+    apply_menu_frame(app, 380.0);
+    apply_native_return_frame(app);
+    Ok(())
+}
+
+/// 销毁全部壳层窗口（不存在时忽略）。
+pub fn destroy_shell_windows(app: &AppHandle) {
+    for label in ALL_LABELS {
+        if let Some(window) = app.get_webview_window(label) {
+            let _ = window.destroy();
+        }
+    }
+}
+
+fn place_window(app: &AppHandle, label: &str, rect: RectPx) -> bool {
+    let Some(window) = app.get_webview_window(label) else {
+        return false;
+    };
+    let _ = window.set_size(PhysicalSize::new(
+        rect.width().max(1) as u32,
+        rect.height().max(1) as u32,
+    ));
+    let _ = window.set_position(PhysicalPosition::new(rect.left, rect.top));
+    true
+}
+
+/// 按前端上报的胶囊尺寸（CSS px）更新 Dock 窗口位置与大小。
+pub fn apply_dock_frame(app: &AppHandle, pill_width_css: f64, pill_height_css: f64) -> bool {
+    let Some((monitor, scale)) = primary_monitor_info(app) else {
+        return false;
+    };
+    let rect = geometry::dock_window_rect(monitor, scale, pill_width_css, pill_height_css);
+    place_window(app, DOCK_LABEL, rect)
+}
+
+/// 更新左侧天气岛窗口位置与大小。
+pub fn apply_weather_frame(app: &AppHandle, width_css: f64, height_css: f64) -> bool {
+    let Some((monitor, scale)) = primary_monitor_info(app) else {
+        return false;
+    };
+    let rect = geometry::weather_window_rect(monitor, scale, width_css, height_css);
+    place_window(app, WEATHER_LABEL, rect)
+}
+
+/// 更新右侧托盘岛窗口位置与大小（始终贴右缘）。
+pub fn apply_tray_frame(app: &AppHandle, width_css: f64, height_css: f64) -> bool {
+    let Some((monitor, scale)) = primary_monitor_info(app) else {
+        return false;
+    };
+    let rect = geometry::tray_window_rect(monitor, scale, width_css, height_css);
+    place_window(app, TRAY_LABEL, rect)
+}
+
+/// 更新共享浮层窗口位置与大小（按当前面板锚点定位）。
+pub fn apply_native_return_frame(app: &AppHandle) -> bool {
+    let Some((monitor, scale)) = primary_monitor_info(app) else {
+        return false;
+    };
+    let rect = geometry::native_return_window_rect(monitor, scale);
+    place_window(app, NATIVE_RETURN_LABEL, rect)
+}
+
+/// 更新共享浮层窗口位置与大小（按当前面板锚点定位）。
+pub fn apply_flyout_frame(
+    app: &AppHandle,
+    width_css: f64,
+    height_css: f64,
+    anchor: FlyoutAnchor,
+) -> bool {
+    let Some((monitor, scale)) = primary_monitor_info(app) else {
+        return false;
+    };
+    let rect = if anchor == FlyoutAnchor::Center && (width_css - geometry::MENU_WIDTH).abs() < 0.5 {
+        // 开始菜单保持既有夹取规则（最小 180 / 最大 470 DIP），避免历史行为回退。
+        geometry::menu_window_rect(monitor, scale, height_css)
+    } else {
+        geometry::flyout_window_rect(monitor, scale, width_css, height_css, anchor)
+    };
+    place_window(app, MENU_LABEL, rect)
+}
+
+/// 兼容首版命令：按开始菜单居中对齐更新浮层高度。
+pub fn apply_menu_frame(app: &AppHandle, window_height_css: f64) -> bool {
+    apply_flyout_frame(app, geometry::MENU_WIDTH, window_height_css, FlyoutAnchor::Center)
+}

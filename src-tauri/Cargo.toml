@@ -162,6 +162,13 @@ windows-sys = { version = "0.60", features = [
   # 两个 feature 均在 windows-sys 0.60 内，无新增 crate 下载。
   "Win32_System_Pipes",
   "Win32_System_IO",
+  # 桌面壳层 v2（ADR-0048）：电池/睡眠（Power）、电源操作（Shutdown）、本地磁盘（已有 FileSystem）、
+  # SetupAPI 蓝牙设备电量与 WLAN SSID（均为现有 crate 的特性开关，不新增依赖）。
+  "Win32_System_Power",
+  "Win32_System_Shutdown",
+  "Win32_Devices_DeviceAndDriverInstallation",
+  "Win32_Devices_Properties",
+  "Win32_NetworkManagement_WiFi",
 ] }
 # Windows Shell COM（仅图标链路用）：IShellLinkW 解析 .lnk 真实目标、
 # IShellItemImageFactory 取 UWP 包图标。版本与 Cargo.lock 现有传递依赖一致（无新增下载）。
@@ -207,6 +214,17 @@ windows = { version = "0.62", features = [
   # PoC 需要一个真实 top-level HWND 作为系统认证 UI 的 owner。
   "Win32_UI_WindowsAndMessaging",
   "Win32_System_LibraryLoader",
+  # 桌面壳层 v3 系统深度集成：包身份、Radio 真实开关、系统通知镜像、
+  # Windows 本地日历、定位与通知 XML 解析。与既有 windows/0.62 同版本，只追加 feature。
+  "ApplicationModel",
+  "ApplicationModel_Appointments",
+  "Data_Xml",
+  "Data_Xml_Dom",
+  "Devices_Geolocation",
+  "Devices_Radios",
+  "Media_Control",
+  "UI_Notifications",
+  "UI_Notifications_Management",
 ] }
 # `#[implement]` 宏展开需要 windows_core 直接可达；与 windows 0.62 同版本，
 # 已存在于 Cargo.lock（tao/wry 传递依赖），不是新增下载。
@@ -232,6 +250,7 @@ reqwest = { version = "0.13", default-features = false, features = [
 # 网页下载的文件名需要百分号解码（`%E6%8A%A5%E5%91%8A.pdf`）。与 reqwest
 # 传递依赖同版本，已在 Cargo.lock 中，不新增下载。
 percent-encoding = "2"
+pinyin = { version = "0.11", default-features = false, features = ["plain"] }
 
 [target.'cfg(unix)'.dependencies]
 # 知识库副本删除用目录句柄相对操作；复用 Cargo.lock 中的版本，不猜测平台 ABI。
