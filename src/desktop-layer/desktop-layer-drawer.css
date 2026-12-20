@@ -1,0 +1,226 @@
+/* ═══════════════════════════════════════════════════════════
+   桌面层快速抽屉（Desktop Layer Quick Drawer）：340×380 DIP 普通置顶预览窗口。
+   自成 --dld-* 命名空间；透明 WebView2 模糊不到桌面（ADR-0048），
+   使用半透明深色实底与柔和层次渐变，任何壁纸前可读。
+   页面级根规则必须挂在 desktop-layer-drawer.html 的 <html class="dld-window"> 之下。
+   ═══════════════════════════════════════════════════════════ */
+
+html.dld-window,
+html.dld-window body,
+html.dld-window #root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+
+.dld-root {
+  --dld-ink: #f1f5f9;
+  --dld-ink-2: rgba(226, 232, 240, .68);
+  --dld-ink-3: rgba(148, 163, 184, .78);
+  --dld-accent: #a78bfa;
+  --dld-line: rgba(255, 255, 255, .11);
+  /* 复用 CabinFileIcon 的 .dlc-file-icon 色彩变量 */
+  --dlc-ink: var(--dld-ink);
+  --dlc-ink-2: var(--dld-ink-2);
+  --dlc-ink-3: var(--dld-ink-3);
+  position: fixed;
+  inset: 0;
+  padding: 8px;
+  box-sizing: border-box;
+  color: var(--dld-ink);
+  font-family: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-size: 12px;
+  line-height: 1.35;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+.dld-root * { box-sizing: border-box; }
+.dld-root svg { display: block; flex: none; }
+
+.dld-shell {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  overflow: hidden;
+  border-radius: 18px;
+  background:
+    radial-gradient(260px 140px at 12% -12%, color-mix(in srgb, var(--dld-accent) 20%, transparent), transparent 72%),
+    radial-gradient(220px 130px at 100% 115%, rgba(52, 211, 153, .10), transparent 72%),
+    linear-gradient(158deg, rgba(17, 24, 39, .95), rgba(11, 18, 32, .93));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .12),
+    inset 0 1px 0 rgba(255, 255, 255, .16),
+    0 12px 30px -10px rgba(0, 0, 0, .65);
+}
+
+.dld-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: none;
+  min-width: 0;
+}
+.dld-head-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 10px;
+  color: var(--dld-accent);
+  background: color-mix(in srgb, var(--dld-accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dld-accent) 28%, transparent);
+}
+.dld-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.dld-head-text b {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .2px;
+  color: var(--dld-ink);
+}
+.dld-head-text small {
+  font-size: 10.5px;
+  color: var(--dld-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dld-count {
+  flex: none;
+  height: 22px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dld-ink-2);
+  background: rgba(255, 255, 255, .06);
+  box-shadow: inset 0 0 0 1px var(--dld-line);
+  white-space: nowrap;
+}
+
+.dld-grid {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 76px;
+  align-content: start;
+  gap: 4px;
+  padding: 6px 4px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, .03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05);
+}
+.dld-file {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 2px;
+}
+.dld-file-name {
+  width: 100%;
+  font-size: 10.5px;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--dld-ink-2);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+.dld-shelf-list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 4px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, .03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05);
+  overflow: hidden;
+}
+.dld-shelf-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 9px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .035);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .04);
+}
+.dld-shelf-kind {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  font-size: 11px;
+  color: var(--dld-accent);
+  background: color-mix(in srgb, var(--dld-accent) 14%, transparent);
+}
+.dld-shelf-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--dld-ink);
+}
+
+.dld-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 18px;
+  text-align: center;
+  color: var(--dld-ink-3);
+  font-size: 11.5px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, .03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05);
+}
+.dld-empty.is-error { color: #fca5a5; }
+
+.dld-foot {
+  flex: none;
+  min-height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dld-ink-3);
+  font-size: 10.5px;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dld-root * { transition: none; animation: none; }
+}

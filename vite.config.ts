@@ -52,6 +52,7 @@ export default defineConfig({
         toolbar: resolve(__dirname, "toolbar.html"),
         "desktop-layer": resolve(__dirname, "desktop-layer.html"),
         "desktop-layer-cabin": resolve(__dirname, "desktop-layer-cabin.html"),
+        "desktop-layer-drawer": resolve(__dirname, "desktop-layer-drawer.html"),
         "desktop-layer-prompt": resolve(__dirname, "desktop-layer-prompt.html"),
         // 桌面壳层（2026-12-19 v2）：三岛 + 共享浮层四个极轻入口。
         "desktop-shell-dock": resolve(__dirname, "desktop-shell-dock.html"),
