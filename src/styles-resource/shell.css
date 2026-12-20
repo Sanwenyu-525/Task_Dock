@@ -1,0 +1,246 @@
+/*! 来源：src/styles-resource.css 原 L1660–1902（页面骨架、通用标题按钮与危险操作，按功能域拆分） */
+@layer ui {
+/* ══════════ 资源管理 · 第二轮空间与层级精修（2026-11-14） ══════════
+   目标：在约 400px 内容区里把首屏让给容量、关注状态与应用指标；
+   模块/进程改为「紧凑行 + 按需详情」；正文最小 10.5px，操作热区 32px。
+   约束：
+   - 只匹配资源管理页面与资源清理组件；不改其他页面；
+   - 颜色全部走语义 Token；状态同时有文字，不单靠颜色；
+   - 无图表库、无 Canvas、无常驻动画；动效尊重 prefers-reduced-motion；
+   - 宽度判断优先用内容区 container query，避免把外窗宽度当成内容宽度。 */
+
+/* ── 页面骨架：页头 + 分区条 ─────────────────────────── */
+.resource-page {
+  gap: var(--space-1-5);
+}
+
+.resource-page-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  flex-wrap: nowrap;
+}
+
+.resource-page-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.resource-page-title h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-card-title);
+  font-weight: 680;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.resource-page-head > .btn {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 var(--space-2-5);
+  gap: 5px;
+  font-size: var(--font-size-11-5);
+}
+
+.resource-page-head > .btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* 安全边界从底部常驻段落收敛为页头可聚焦徽标：完整文案在 Tooltip/aria。 */
+.resource-safety-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 0 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.resource-safety-chip svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+  opacity: 0.8;
+}
+
+.resource-safety-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.resource-page .resource-scope-line,
+.resource-page .resource-page-footnote {
+  display: none;
+}
+
+.resource-segments {
+  gap: 3px;
+  padding: 3px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--surface-raised, transparent) 58%, transparent);
+}
+
+.resource-segment {
+  min-height: 32px;
+  padding: 5px var(--space-2);
+  border-radius: var(--radius-9);
+  font-size: var(--font-size-11-5);
+  font-weight: 550;
+}
+
+html[lang^="en"] .resource-segment {
+  padding: 5px var(--space-1-5);
+  font-size: var(--font-size-micro);
+}
+
+.resource-segment.active {
+  font-weight: 650;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.resource-page-body {
+  padding-bottom: 2px;
+  container: resource-body / inline-size;
+}
+
+/* ── 通用：区块标题、按钮、锚点 ─────────────────────── */
+.resource-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.resource-section-head h3 {
+  margin: 0;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-11-5);
+  font-weight: 650;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-page .btn.sm,
+.resource-management .btn.sm {
+  min-height: 32px;
+  padding: 0 9px;
+  gap: 5px;
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-11-5);
+}
+
+.resource-page .btn.sm svg,
+.resource-management .btn.sm svg {
+  width: 12px;
+  height: 12px;
+}
+
+.resource-page .resource-link-btn,
+.resource-management .resource-link-btn {
+  min-height: 28px;
+  padding: 2px 9px;
+  font-size: var(--font-size-10-5);
+}
+
+.resource-anchor {
+  min-width: 0;
+  scroll-margin-top: 8px;
+}
+
+.resource-anchor-heading {
+  scroll-margin-top: 8px;
+}
+
+.resource-anchor-heading:focus-visible,
+.resource-anchor:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: var(--radius-5);
+}
+
+/* 资源页普通说明文字：正文下限 10.5px。 */
+.resource-page .setting-note {
+  font-size: var(--font-size-10-5);
+  line-height: 1.45;
+}
+
+/* 危险操作：描边入口 + 实心最终确认。 */
+.resource-danger-btn:not(.is-confirm) {
+  border-color: color-mix(
+    in srgb,
+    var(--status-error, var(--c-danger)) 34%,
+    var(--border-subtle)
+  );
+  color: var(--status-error, var(--c-danger));
+}
+
+.resource-danger-btn:not(.is-confirm):hover:not(:disabled) {
+  background: color-mix(
+    in srgb,
+    var(--status-error, var(--c-danger)) 10%,
+    transparent
+  );
+}
+
+.resource-danger-btn.is-confirm {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--status-error, var(--c-danger)) 88%, var(--c-night));
+  color: var(--c-paper, #fff);
+  box-shadow: 0 6px 16px -8px
+    color-mix(in srgb, var(--status-error, var(--c-danger)) 70%, transparent);
+}
+
+.resource-danger-btn.is-confirm:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--status-error, var(--c-danger)) 94%, var(--c-night));
+  color: var(--c-paper, #fff);
+}
+
+.resource-danger-tag {
+  padding: 0 5px;
+  border: 1px solid
+    color-mix(in srgb, var(--status-error, var(--c-danger)) 40%, transparent);
+  border-radius: var(--radius-pill);
+  color: var(--status-error, var(--c-danger));
+  font-size: var(--font-size-10-5);
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.resource-cleanup-danger-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  color: var(--status-error, var(--c-danger));
+}
+
+.resource-cleanup-danger-note svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.resource-snapshot-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px var(--space-2);
+}
+
+.resource-snapshot-error > span {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+}

@@ -1,0 +1,152 @@
+/*! 来源：src/styles-resource.css 原 L4297–4445（内容区容器查询与外窗窄屏兜底，按功能域拆分） */
+@layer ui {
+/* ── 内容区宽度（container query）：不按外窗推断组件宽度 ── */
+@container resource-body (max-width: 360px) {
+  .resource-dashboard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .resource-hero-body {
+    gap: var(--space-3);
+  }
+
+  .resource-hero-card .resource-ring {
+    flex-basis: 62px;
+    width: 62px;
+  }
+
+  .resource-hero-card .resource-ring-figure {
+    width: 62px;
+  }
+
+  .resource-attention-names {
+    display: none;
+  }
+
+  .resource-memory .resource-metric-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .resource-memory .resource-metric:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .resource-process-self-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* 极窄内容区：清理类别退化为「说明在上、统计在下」，避免两列互相挤压。 */
+  .resource-page .resource-cleanup-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .resource-page .resource-cleanup-category-stats {
+    align-items: flex-start;
+    padding-left: 22px;
+    text-align: left;
+  }
+
+  .runtime-bg-badge {
+    display: none;
+  }
+
+  .runtime-managed {
+    max-width: 58px;
+  }
+
+  .resource-storage-row {
+    grid-template-columns: 8px minmax(0, 1fr) auto;
+  }
+
+  .resource-storage-meta {
+    grid-column: 2 / -1;
+    max-width: none;
+    text-align: left;
+    white-space: normal;
+  }
+}
+
+@container resource-body (max-width: 300px) {
+  .resource-trend {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .resource-trend-status {
+    display: none;
+  }
+}
+
+@container resource-body (min-width: 560px) {
+  .resource-metric-strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .resource-memory .resource-metric-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .resource-dashboard {
+    gap: var(--space-2-5);
+  }
+
+  .resource-volume-grid {
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  }
+}
+
+/* 外窗极窄：页头只保留图标化安全提示，分区条按内容宽度居中。 */
+@media (max-width: 560px) {
+  .resource-page-head {
+    flex-wrap: nowrap;
+  }
+
+  .resource-segments {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .resource-segment {
+    flex: 1 1 auto;
+    min-height: 32px;
+    padding: 5px 7px;
+  }
+}
+
+@media (max-width: 440px) {
+  .resource-segment {
+    flex: 0 1 auto;
+    padding: 5px var(--space-1-5);
+  }
+}
+
+@media (max-width: 380px) {
+  .resource-page {
+    gap: 5px;
+  }
+
+  .resource-hero-card {
+    padding: 7px var(--space-2);
+  }
+
+  .resource-metric {
+    padding: var(--space-1-5) var(--space-2);
+  }
+
+  .resource-metric-value {
+    font-size: var(--font-size-card-title);
+  }
+
+  .resource-process-toggle {
+    padding: 5px var(--space-2);
+  }
+
+  .runtime-row-toggle {
+    padding: 5px var(--space-1-5);
+  }
+
+  .runtime-row-detail {
+    padding-left: 34px;
+  }
+}
+}

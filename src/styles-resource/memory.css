@@ -1,0 +1,143 @@
+/*! 来源：src/styles-resource.css 原 L3384–3523（内存三层结构，按功能域拆分） */
+@layer ui {
+/* ── 内存：三层结构 ─────────────────────────────────── */
+.resource-memory {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.resource-memory-system {
+  padding: 7px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+}
+
+.resource-memory-system .resource-bar {
+  gap: var(--space-1);
+}
+
+.resource-memory .resource-bar-label,
+.resource-memory .resource-bar-value {
+  font-size: var(--font-size-11-5);
+}
+
+.resource-memory .resource-bar-detail {
+  font-size: var(--font-size-10-5);
+}
+
+.resource-memory .resource-metric-strip {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1-5);
+}
+
+.resource-memory .resource-metric {
+  min-height: 56px;
+  padding: var(--space-1-5) var(--space-2);
+}
+
+.resource-memory .resource-metric-value {
+  font-size: var(--font-size-card-title);
+}
+
+.resource-memory .resource-metric-sub {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.resource-memory-release {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding-top: 7px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.resource-memory-total {
+  color: var(--text-primary);
+  font-size: var(--font-size-card-title);
+  font-variant-numeric: tabular-nums;
+}
+
+.resource-memory-boundary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.4;
+}
+
+.resource-memory-boundary svg {
+  flex: 0 0 auto;
+  color: var(--status-success);
+}
+
+.resource-memory-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 7px 9px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+}
+
+.resource-memory-empty svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--status-success);
+}
+
+.resource-memory-empty strong {
+  display: block;
+  color: var(--text-primary);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.resource-memory-empty span {
+  display: block;
+  margin-top: 1px;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.4;
+}
+
+.resource-memory-more {
+  margin-top: 1px;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.45;
+}
+
+.resource-memory-more summary {
+  min-height: 28px;
+  cursor: pointer;
+  line-height: 28px;
+}
+
+.resource-memory-more summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: var(--radius-4);
+}
+
+.resource-memory-more p {
+  margin: 3px 0;
+}
+
+.resource-memory-remaining {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-10-5);
+  font-weight: 600;
+}
+}

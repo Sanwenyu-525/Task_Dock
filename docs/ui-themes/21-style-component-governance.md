@@ -120,7 +120,7 @@ flowchart TD
 | 把某页 CSS 改成全局静态 | 不允许 | 破坏按需加载；性能专项例外须登记 |
 | 在 `styles-pages.css` 写动态页面规则 | 不允许 | 死规则（`styles-pages.test.ts`） |
 
-新 CSS 文件必须带**文件头注释**：责任功能域、职责、作用域、与相邻文件的关系、层归属（参考 `styles-resource.css` / `styles-resizer.css` 的写法）。**[源码]**
+新 CSS 文件必须带**文件头注释**：责任功能域、职责、作用域、与相邻文件的关系、层归属（参考 `styles-resource.css` / `styles-resource/*.css` / `styles-resizer.css` 的写法）。**[源码]**
 
 ## 6. 弹层使用规范（强制）
 
@@ -182,8 +182,8 @@ flowchart TD
 |---|---|---|
 | P1 | 静态扫描仍有 54 个无定义名字（含运行时变量和 fallback，须逐项确认） | 批 2 的 54 处三级文字/危险色引用已修；其余按 [18 §9.4](18-theme-token-and-webview-contract.md) 分批核对 |
 | P2 | 组件共置 CSS 的旧缺陷记录已与当前源码不符 | 两个旧名当前均已移除，不再列为待修复；组件级 Token 回归断言仍可补齐，见 [18 §9.6](18-theme-token-and-webview-contract.md) |
-| P2 | 文件粒度：114 个 CSS 中 69 个 > 8KB（占 91%）；`files.css` 106KB、`workbench.css` 95KB 等承载多个功能域 | 已完成：微件 6 文件、`styles-ui` 8 文件、`files.css` 23 域文件（2026-12-13）、`novel.css` 12 域文件与 `novelOverview.css` 9 域文件（2026-12-20）、`comic.css` 14 域文件、`clipboard-page.css` 8 域文件、`settings-page.css` 10 域文件、`game-content.css` 10 域文件、`virtual-display.css` 8 域文件、`shelf-ui.css` 10 域文件、`notes.css` 7 域文件（2026-12-20）；仅建议：`workbench.css` / `d1.css` / `ProjectWorkspacePanel.css`；不建议：`styles-resource.css` / `styles.css` / `preview.css`（见 [17 §3.1.4](17-css-layer-and-style-architecture.md)） |
-| P2 | `styles-resource.css` 99.6KB 静态导入 | 立项评估改动态导入的首屏收益与层叠影响（改后为未分层且晚于 pages） |
+| P2 | 文件粒度：114 个 CSS 中 69 个 > 8KB（占 91%）；`files.css` 106KB、`workbench.css` 95KB 等承载多个功能域 | 已完成：微件 6 文件、`styles-ui` 8 文件、`files.css` 23 域文件（2026-12-13）、`novel.css` 12 域文件与 `novelOverview.css` 9 域文件（2026-12-20）、`comic.css` 14 域文件、`clipboard-page.css` 8 域文件、`settings-page.css` 10 域文件、`game-content.css` 10 域文件、`virtual-display.css` 8 域文件、`shelf-ui.css` 10 域文件、`notes.css` 7 域文件、`styles-resource.css` 18 域文件（2026-12-20）；仅建议：`workbench.css` / `d1.css` / `ProjectWorkspacePanel.css`；不建议：`preview.css`（见 [17 §3.1.4](17-css-layer-and-style-architecture.md)） |
+| P2 | `styles-resource.css` 入口及其 18 个域文件（合计约 96.5KB）静态导入 | 立项评估改动态导入的首屏收益与层叠影响（改后为未分层且晚于 pages） |
 | P2 | 带 fallback 的 `--danger`（47）/`--warning`（40）/`--success`（7）不随主题变化 | 替换为 `--color-error/warning/success` 并删除 fallback |
 | P2 | 别名覆盖不完整：`--border` / `--card-radius` / `--surface` | 逐页迁移到 `--color-border-*` / `--radius-card` / `--color-bg-*`，再删旧名；`--surface-2` 已完成 |
 | P2 | 全仓 CSS 1,165 处 hex（全局层 845 / 页面 CSS 320）、40 处裸数字 `z-index` | 迁移清单按页面拆分；新代码禁止增加 |

@@ -29,7 +29,7 @@ Task Dock 的样式是「**单一事实源 + 分层覆盖 + 入口契约**」三
 | `src/styles-components.css` L16 | `@layer components {` | **追加** `components` 层（加载晚于 tokens，故高于 tokens） |
 | `src/styles-pages.css` | 无 `@layer` | 未分层，**高于所有 layer** |
 | `src/styles-resizer.css` | 无 `@layer` | 未分层，高于所有 layer（有意：拖拽视觉必须压过分层样式） |
-| `src/styles-resource.css` | `@layer base` / `@layer ui` 两个块 | 资源页差异覆盖，分别落在既有层 |
+| `src/styles-resource.css` | 仅 `@import` 聚合入口（25 行）；`src/styles-resource/` 下 18 个域文件分别用 `@layer base` / `@layer ui` 包装 | 资源页差异覆盖，保留原 `base` 5 域 + `ui` 13 域的源序，分别落在既有层 |
 
 补充事实 **[源码]**：展开后的 `styles.css` 并非只写 base —— 原文件中间有一段顶层 `@layer ui { ... }`（历史卡 hover 修正，现独立为 `src/styles/panels/history-ui-layer.css`），其后重新开启 `@layer base`。拆分后每个 `base` 域文件各自用 `@layer base { ... }` 包装，同层内按入口 `@import` 顺序合并，等价于原单块；`capsule-unlayered-overrides.css` 与 `pages/` 等未分层尾部文件保持未分层。**层由规则块决定，而不是由文件决定**。
 
@@ -78,7 +78,7 @@ flowchart TD
 | `src/styles-components.css` | 公共组件默认视觉：按钮、输入、徽标、标签、分裂按钮、浮层圆角 | 约 52 | 14,127B / 428 | 0 | 0 | 0 |
 | `src/styles-pages.css` | **只做静态层适配**，不得出现动态页面选择器 | 约 8 | 3,762B / 78 | 0 | 0 | 0 |
 | `src/styles-resizer.css` | 全站唯一拖拽条视觉（1px 细线 + 三段品牌色状态） | 约 17 | 5,763B / 137 | 0 | 2 | 6 |
-| `src/styles-resource.css` | 资源管理页专属（图表基元、分析/存储/清理），作用域限 `.resource-page` / `.resource-cleaning` | 约 633 | 99,629B / 4,446 | 18 | 0 | 38 |
+| `src/styles-resource.css`（聚合 `src/styles-resource/` 18 个文件） | 资源管理页专属（图表基元、分析/存储/清理），作用域限 `.resource-page` / `.resource-cleaning` | 633（展开后 AST） | 入口 1,656B / 25 行；域文件合计 96,458B / 4,465 行（2026-12-20） | 18 | 0 | 38 |
 
 与 2026-11-28 基线相比，主要变化：`styles.css` 由 474KB/19,993 行增至 512KB/20,006 行；`styles-components.css` 由 10KB 增至 14KB（新增 `.split-btn` 族）；`styles-resource.css` 由 92KB 增至 99.6KB；`styles-ui/` 由 53.6KB/1,822 行变为 56.1KB/1,814 行。
 
@@ -142,7 +142,7 @@ flowchart TD
 - 其中 `form-controls` 12,664B/384 行、`date-picker` 11,497B/454 行、`dropdown` 8,846B/345 行超过 §3.1.3 评估线；评审结论是**暂不再拆**：各自仍是单一功能域，继续按组件拆会违反「同域共用一文件」，等出现独立子功能（如独立的日期时间面板）再拆。
 - 微件面板已完成机械拆分：`components/widgets/` 下 6 个 CSS（3,843 / 4,156 / 4,420 / 5,397 / 7,427 / 8,605B，最大 `widgets-config.css` 410 行）；规则文本经去注释、去空白后与拆分前逐字符一致。**[源码]**
 
-已按功能域 / 页面功能区组织的正向样例：`workbench/creative/novel/` 下 19 个 CSS（`abilityDetail` / `charactersProfile` / `continuityDetail` / `eventDetail` / `factionDetail` / `itemDetail` / `locationDetail` / `sceneBoard` / `settingsGraph` / `timelineAxis` 等按面板拆分）；`files/recycle.css`、`files/preview/preview.css` 也是独立责任域；`components/widgets/` 已按外壳 / 卡片 / 通用小元素 / 内容型微件 / 微件库 / 布局配置拆为 6 个 CSS；`styles-ui/` 已按 8 个功能域拆分并保留聚合入口。这说明粒度规则在本仓库可执行。2026-12-13 又完成 `components/files/files.css` 的按域拆分（27 行 `@import` 入口 + `css/` 下 22 个域文件，654 条规则逐条一致），2026-12-14 在 `css/` 增补 `folder-search.css`（打开文件夹对话框的目录语义检索，只引用语义 Token），入口 28 行、域文件 23 个。2026-12-20 完成 `workbench/creative/novel/novel.css`（73.2KB / 3,256 行）与 `novelOverview.css`（33.8KB / 1,446 行）的按域拆分（17 行 / 14 行 `@import` 入口 + 共用 `css/` 下 21 个域文件，规则逐条一致，见下表拆分结果）；同日也完成全局 `src/styles.css` 的按域拆分（`@import` 聚合入口 + `src/styles/` 下 85 个域文件 + 1 个 `layer-order.css`，见 §3.1.4 专项记录），其余巨型文件尚未按同一模式继续拆。
+已按功能域 / 页面功能区组织的正向样例：`workbench/creative/novel/` 下 19 个 CSS（`abilityDetail` / `charactersProfile` / `continuityDetail` / `eventDetail` / `factionDetail` / `itemDetail` / `locationDetail` / `sceneBoard` / `settingsGraph` / `timelineAxis` 等按面板拆分）；`files/recycle.css`、`files/preview/preview.css` 也是独立责任域；`components/widgets/` 已按外壳 / 卡片 / 通用小元素 / 内容型微件 / 微件库 / 布局配置拆为 6 个 CSS；`styles-ui/` 已按 8 个功能域拆分并保留聚合入口。这说明粒度规则在本仓库可执行。2026-12-13 又完成 `components/files/files.css` 的按域拆分（27 行 `@import` 入口 + `css/` 下 22 个域文件，654 条规则逐条一致），2026-12-14 在 `css/` 增补 `folder-search.css`（打开文件夹对话框的目录语义检索，只引用语义 Token），入口 28 行、域文件 23 个。2026-12-20 完成 `workbench/creative/novel/novel.css`（73.2KB / 3,256 行）与 `novelOverview.css`（33.8KB / 1,446 行）的按域拆分（17 行 / 14 行 `@import` 入口 + 共用 `css/` 下 21 个域文件，规则逐条一致，见下表拆分结果）；同日也完成全局 `src/styles.css` 的按域拆分（`@import` 聚合入口 + `src/styles/` 下 85 个域文件 + 1 个 `layer-order.css`，见 §3.1.4 专项记录），并完成 `src/styles-resource.css` 的按域拆分（25 行 `@import` 入口 + `src/styles-resource/` 下 18 个域文件，见 §3.1.4 专项记录），其余巨型文件尚未按同一模式继续拆。
 
 拆分候选（行号区间仅示意，迁移时以源码注释分段为准）。**状态口径**：已完成 = 规则已拆且入口/契约已同步；进行中 = 有明确 owner 与在途改动；仅建议 = 满足拆分条件但未立项；不建议 = 评估后维持现状。**不单凭文件大小决定拆分**。
 
@@ -162,7 +162,7 @@ flowchart TD
 | `components/notes/notes.css` | 23.0KB / 1,031 行（2026-12-20 工作树）→ 12 行入口 + 7 个域文件（2026-12-20） | 列表头/搜索/空态/保存徽标/分页、笔记卡与定位高亮、正文阅读区、编辑器精修、分类/标签、引用暂存、分类管理对话框 | 按源码注释域落地 7 个：`css/` 下 list / cards / reader / editor / taxonomy / references / category-dialog | **已完成**（2026-12-20 拆分；入口只做 `@import`） |
 | `components/files/preview/preview.css` | 28.0KB / 1,130 行 | 文件预览（文本/图片/PDF/媒体） | 已独立责任域，保持一个文件；与 `files-media` 合并只在拆 `files.css` 时评估 | 不建议单独再拆 |
 | `workbench/ProjectWorkspacePanel.css` | 26.0KB / 1,241 行 | 页头、小说概览、推进事项、项目设置、资源卡、开发概览、写作事项、设置页、任务关联 | 4 个：`project-overview.css`、`project-work-items.css`、`project-settings.css`、`project-dev-overview.css` | 仅建议 |
-| `styles-resource.css` | 99.6KB / 4,446 行 | 资源面板结构、图表基元、分析/存储/清理 | 维持单文件 + `@layer base/ui` 两块；是否改动态导入属性能专项 | 不建议本轮拆 |
+| `styles-resource.css` | 99.6KB / 4,446 行（2026-12-20 工作树）→ 25 行入口 + 18 个域文件（2026-12-20） | 资源面板结构、图表基元、分析/存储/清理、功能运行与容器/窄屏响应式 | 按源码注释域落地 18 个：`styles-resource/` 下 base-overview / base-shell / base-charts / base-analysis / base-trends（`@layer base`）+ runtime-base / shell / overview-summary / overview-hero / overview-attention / overview-compact / disk-cleanup / disk-analysis / collapsible / memory / process / runtime-detail / responsive（`@layer ui`）；入口只做 `@import`，静态导入口径与动态导入性能专项不变 | **已完成**（2026-12-20 拆分；入口只做 `@import`） |
 | `styles.css` | 23,029 行（2026-12-20 死样式清理后）→ 91 行 `@import` 入口 + 86 个 `src/styles/` 文件（2026-12-20） | 窗口骨架、标题栏、导航轨、旧面板、弹窗、响应式、智能剪贴板抽屉、分类胶囊、规划中心、文件暂存架、诊断与 dev workbench | 按 `shell` / `panels` / `clipboard` / `capsule` / `pages` 五个目录落地 85 个域文件 + `layer-order.css`，保留原 `base` 层、顶层 `ui` 段与未分层尾部的顺序 | **已完成**（2026-12-20 拆分；入口只做 `@import`） |
 | `components/widgets/widgets-*.css`（6 个） | 3.8–8.6KB / 111–410 行 | 外壳 / 卡片 / 通用小元素 / 内容型微件 / 微件库 / 布局配置 | 已按责任域拆分 | **已完成**（2026-11-28） |
 | `src/styles-ui/`（8 个） | 56.1KB / 1,814 行 | primitives / overlay / dropdown / form-controls / dialog / date-picker / chrome / accessibility | 已按功能域拆分，`styles-ui.css` 只做聚合 | **已完成**（2026-11-28） |
@@ -231,6 +231,8 @@ flowchart TD
 
 校验：生成前以 PostCSS 按 `@import` 顺序展开并与拆分前逐节点比对，`equal true`（3,307 个归一化顶层节点、3,421 条规则、13,401 条声明同序一致，60 个 `base` 域文件 + 1 个顶层 `ui` 块 + 24 个未分层文件）。展开后首条规则为 `@layer base, theme, ui, menu;`，无残留 `@import`。字面值指标与拆分前一致（spacing / fontSize / radius / zIndex / btnOverride 未改值；`styles.css` 展开后 hex 142 / `!important` 7 / 定义变量 193）。16 个直接读取 `styles.css?raw` 的测试改由新增 `src/test/stylesCssSource.ts`（`readCssSource("src/styles.css")` 递归展开）；`styles-entry-scope.test.ts` 的 `readEntry` 改走 `readCssSource`；`scripts/style-assets.mjs` 的 `.panel-block` / `.toast` 指向实际域文件。定向验证：16 个测试文件中 14 个 / 411 项通过，`styles-themes.test.ts` 与 `styles-responsive-gutter.test.ts` 共 4 项既有失败（2 项 `--cap-iconbtn-face-hover` / `uiCss` 渐变令牌，2 项 `ShelfWorkspace` / `VaultPanel` JSX 类名归属其他任务，均与拆分无关）；`node scripts/style-assets.mjs`、`npx vite build`（exit 0，58.83s）与 `node scripts/check-entry-css.mjs`（CHECK-PASSED，19,061 条规则）均通过。`npx tsc --noEmit` 被其他任务在途的 `src/desktop-shell/panels/SearchPanel.tsx`（缺 `SEARCH_QUICK_ACTIONS`）与 `search-panel.test.tsx` 类型错误阻塞，未记为通过。
 
+**2026-12-20 styles-resource.css 拆分结果（`src/styles-resource/`，按层与功能域）**：`styles-resource.css` 由 4,446 行 / 99,629B（633 条规则、2,381 条声明）翻转为 25 行 / 1,656B `@import` 聚合入口 + 18 个域文件（合计 4,465 行 / 96,458B），各域文件含 1 行 `/*! 来源 */` 文件头与原 `@layer` 包装，最大 `runtime-detail.css` 397 行，全部 < 400 行。`@layer base` 5 个域文件（base-overview / base-shell / base-charts / base-analysis / base-trends）+ `@layer ui` 13 个域文件（runtime-base + shell / overview-summary / overview-hero / overview-attention / overview-compact / disk-cleanup / disk-analysis / collapsible / memory / process / runtime-detail / responsive），入口导入顺序即原文件顺序。拆分未修改任何选择器、声明值或规则顺序；入口保持 `main.tsx` 与 `workspaceEntry.tsx` 的静态导入路径，未改变首屏加载口径（是否改动态导入仍属性能专项）。校验：按 `@import` 展开后与拆分前做 PostCSS 归一化比对 `equal true`（581 个去注释顶层节点；`base` 180 条规则 + 6 个 at-rule、`ui` 381 条规则 + 14 个 at-rule），hex 18 / `!important` 0 未变。`src/styles-responsive-gutter.test.ts` 中资源页选中态断言改走 `readCssSource("src/styles-resource.css")` 展开读取；`styles-entry-contract.test.ts` 保持通过。定向验证：`styles-responsive-gutter.test.ts` + `styles-entry-contract.test.ts` + `styles-entry-scope.test.ts` + `src/components/resource/` 共 8 个测试文件，127 项通过、2 项既有 JSX 类名失败（`ShelfWorkspace` / `VaultPanel`，属其他任务，与拆分无关）；`npx vite build`（exit 0，50.70s）与 `node scripts/check-entry-css.mjs`（CHECK-PASSED，19,061 条规则）均通过；`git diff --check` 通过；未做视觉走查。
+
 #### 3.1.5 迁移顺序（2026-12-20 状态）
 
 1. **冻结增量**：新代码只能写进对应功能域文件；不得以「先放这里」为由继续往 > 8KB 老文件追加新功能样式。
@@ -238,9 +240,10 @@ flowchart TD
 3. **已完成（2026-12-13）**：`components/files/files.css` 拆为 `css/` 下 22 个域文件，`files.css` 保留 27 行 `@import` 聚合入口；导入顺序即原文件顺序，层叠优先级不变。规则文本经去注释、去空白后逐条一致（654 条）；11 处读取该文件的测试改走 `src/test/readCssSource.ts`（递归展开 `@import`）与 `src/test/filesCssSource.ts`，样式守卫与隔离桌面回归均按拆分后结构验收。
 4. **已完成（2026-12-20）**：`workbench/creative/novel/novel.css`（3,256 行）与 `novelOverview.css`（1,446 行）拆为 `novel/css/` 下 21 个域文件，两个入口保留 17 / 14 行 `@import`；`workbench/creative/comic/comic.css`（2,666 行）拆为 `comic/css/` 下 14 个域文件，入口保留 19 行 `@import`；`components/clipboard/clipboard-page.css`（1,411 行）拆为 `clipboard/css/` 下 8 个域文件，入口保留 13 行 `@import`；`components/settings/settings-page.css`（1,056 行）拆为 `settings/css/` 下 10 个域文件，入口保留 15 行 `@import`；`workbench/creative/game/game-content.css`（1,829 行）拆为 `game/css/` 下 10 个域文件，入口保留 15 行 `@import`；`components/mobile/virtual-display.css`（1,882 行）拆为 `mobile/css/` 下 8 个域文件，入口保留 13 行 `@import`；`components/shelf/shelf-ui.css`（1,929 行）拆为 `shelf/css/` 下 10 个域文件，入口保留 15 行 `@import`；`components/notes/notes.css`（1,031 行）拆为 `notes/css/` 下 7 个域文件，入口保留 12 行 `@import`。只移动不改值（428 / 170 / 350 / 174 / 122 / 257 / 238 / 272 / 140 个顶层节点逐条一致），`ScenePlanningTree.styles.test.ts`、`comicResponsive.contract.test.ts`、`clipboard-page.nav.test.ts`、`ClipboardItemCard.test.tsx`、`styles-responsive-gutter.test.ts` 与 `styles-pages.test.ts` 改由 `readCssSource` 展开读取。`d1.css` / `workbench.css` / `ProjectWorkspacePanel.css` / `manuscript.css` 等有未提交改动的候选由当前任务所有者处理，避免覆盖。
 5. **已完成（2026-12-20）**：全局 `styles.css`（23,029 行）拆为 `src/styles/` 下 85 个域文件 + `layer-order.css`，入口保留 91 行 `@import`；保留原 `base` 层、顶层 `ui` 段与未分层尾部的顺序。60 个 `base` 块按 `@import` 源序保持等价，逐节点与拆分前一致（3,307 个顶层节点 / 3,421 条规则 / 13,401 条声明）；直接读取 `styles.css?raw` 的测试、`styles-entry-scope.test.ts` 与 `scripts/style-assets.mjs` 已同步；受其他任务在途文件阻塞的类型检查与既有失败已记录在 §3.1.4。
-6. **仅建议（未立项）**：`workbench.css`、`d1.css`、`ProjectWorkspacePanel.css`、`manuscript.css` 等其余候选见 §3.1.4 状态列，按功能域可分且 owner 空闲时才立项；`settings-page.css` 已完成，不再列为候选。
-7. **不建议**：`styles-resource.css`（先做动态导入性能评估）、`preview.css`（已是单一责任域）——不以「文件大」为唯一理由拆。
-8. **一次一个功能域**：每个拆分单独提交，先「只移动」后「再改值」；提交说明记录「原文件 + 行区间 → 新文件」。
+6. **已完成（2026-12-20）**：`src/styles-resource.css`（4,446 行）拆为 `src/styles-resource/` 下 18 个域文件，入口保留 25 行 `@import`；保留原 `@layer base`（5 域）+ `@layer ui`（13 域）顺序，逐节点与拆分前一致（581 个去注释顶层节点 / 633 条规则 / 2,381 条声明）；`styles-responsive-gutter.test.ts` 改走 `readCssSource` 展开读取，静态导入与动态导入性能专项范围不变。
+7. **仅建议（未立项）**：`workbench.css`、`d1.css`、`ProjectWorkspacePanel.css`、`manuscript.css` 等其余候选见 §3.1.4 状态列，按功能域可分且 owner 空闲时才立项；`settings-page.css` 已完成，不再列为候选。
+8. **不建议**：`preview.css`（已是单一责任域）——不以「文件大」为唯一理由拆；`styles-resource.css` 已完成拆分，不再列为不建议。
+9. **一次一个功能域**：每个拆分单独提交，先「只移动」后「再改值」；提交说明记录「原文件 + 行区间 → 新文件」。
 
 #### 3.1.6 拆分验收
 
@@ -364,9 +367,9 @@ flowchart LR
 
 ## 8. Resource 专属样式隔离
 
-`styles-resource.css`（99.6KB / 4,446 行）是资源管理页唯一入口，采用 `@layer base` + `@layer ui` 两个块：base 写资源面板结构、图表基元与默认值，ui 写功能运行与页面级布局；所有选择器限定 `.resource-page` / `.resource-cleaning`，不泄漏到设置页或其他页面。颜色走语义 Token。**[源码]**
+`styles-resource.css`（25 行 `@import` 聚合入口 + `src/styles-resource/` 下 18 个域文件，2026-12-20 拆分；原单文件 99.6KB / 4,446 行）是资源管理页唯一入口，域文件分别用 `@layer base`（5 个：基础结构、图表基元、分析/存储/清理默认值）与 `@layer ui`（13 个：功能运行与页面级布局/响应式）包装；所有选择器限定 `.resource-page` / `.resource-cleaning`，不泄漏到设置页或其他页面。颜色走语义 Token。**[源码]**
 
-**与按需加载口径的偏差（已知）**：该文件被 `main.tsx` 与 `workspaceEntry.tsx` **静态导入**，因此资源页样式不随页面 chunk 动态加载，而是进入主窗/工作台首屏 CSS。99.6KB 是当前静态 CSS 中最大的一块页面样式。是否改为动态导入属于性能专项，需单独评估首屏收益与层叠顺序（改成动态后，资源规则会变成未分层且晚于 pages）——本轮不修改，登记为待决策。**[源码][待验证：首屏体积收益]**
+**与按需加载口径的偏差（已知）**：`styles-resource.css` 及其 18 个域文件仍由 `main.tsx` 与 `workspaceEntry.tsx` **静态导入**，因此资源页样式不随页面 chunk 动态加载，而是进入主窗/工作台首屏 CSS。拆分不改变静态导入总量（域文件合计 96,458B）；是否改为动态导入属于性能专项，需单独评估首屏收益与层叠顺序（改成动态后，资源规则会变成未分层且晚于 pages）——本轮不修改，登记为待决策。**[源码][待验证：首屏体积收益]**
 
 ## 9. 常见样式覆盖问题与排查
 
@@ -400,7 +403,7 @@ flowchart LR
 | 级别 | 发现 | 证据 | 说明 |
 |---|---|---|---|
 | P2 | **文件粒度与职责不符**：114 个 CSS 中 69 个 > 8KB（2,195,659B，占 91%），`files.css` 106KB/4,695 行、`workbench.css` 95KB/3,313 行、`novel.css` 73KB 等单文件承载多个功能域 | §3.1.4 审计 | 按 §3.1.5 状态推进；微件 6 文件与 `styles-ui` 8 文件**已完成**，其余「仅建议」，不单凭大小拆 |
-| P2 | `styles-resource.css` 静态导入（99.6KB），与「页面 CSS 按需加载」的通用口径不一致 | `src/main.tsx` L15、`workspaceEntry.tsx` | 需性能专项评估，非本轮范围 |
+| P2 | `styles-resource.css` 及其 18 个域文件静态导入（域文件合计约 96.5KB），与「页面 CSS 按需加载」的通用口径不一致 | `src/main.tsx` L15、`workspaceEntry.tsx` | 需性能专项评估，非本轮范围 |
 | P2（已修复 2026-11-28） | 入口契约测试原先未锁 `styles-resource.css` / `styles-resizer.css` 的存在与位置 | `styles-entry-contract.test.ts` | 已补 required + 顺序断言（`ui → resource → components → pages → resizer`） |
 | P2（已修复 2026-11-29） | 桌面微件实际静态导入 6 个功能 CSS，但契约只要求 `widgets-desktop.css`；旧断言用字符串匹配，注释掉的 import 也能通过 | `src/widgets/main.tsx` L18–L24 | 契约改为真实 import 解析 + 6 文件存在/顺序断言，见 §4.3 |
 | P2 | 全仓 CSS 仍有 1,165 处 hex（全局层 845、页面/业务 CSS 320）与 40 处裸数字 `z-index`（`styles.css` 17、`files.css` 6、`bootSplashCss.css` 4、`workbench.css` 3，其余 10） | 正则统计（`#[0-9a-f]{3,8}` / `z-index:\s*[0-9]`） | 历史兼容层，删除需逐项确认引用；新代码不得继续增加 |
@@ -437,3 +440,4 @@ flowchart LR
 - 2026-11-28（styles-ui 拆分）：`styles-ui.css` 49.8KB / 1782 行拆为 `src/styles-ui/` 下 8 个功能文件，聚合入口只做 `@import`；245 条规则条目与拆分前一致，173 个样式/拖拽用例通过；Rust 公共路径覆盖 `styles-ui/` 目录并新增单测通过；未做视觉走查。
 - 2026-11-28（粒度试点）：`widgets.css`（29.7KB / 1428 行）拆为 6 个功能文件；两个导入点保持原顺序，规则文本逐字符一致，44 用例通过；未做视觉走查。
 - 2026-11-29（第二轮复核）：按当前工作树重算全部体量/行数/规则块；新增 §3.2 组件共置 CSS 适用条件；§4.3 改为真实 import 解析并登记微件 6 个功能 CSS；拆分候选改为「已完成 / 仅建议 / 不建议」状态列并补 `workbench.css`；§11 更新 hex、裸 z-index、组件共置未定义 Token；§12 同步测试方式与用例数。
+- 2026-12-20（`styles-resource.css` 拆分）：4,446 行 / 99,629B 拆为 25 行 `@import` 入口 + `src/styles-resource/` 下 18 个域文件（`@layer base` 5 域 + `@layer ui` 13 域），最大 397 行；逐节点比对 `equal true`，静态导入路径与层叠语义不变；`styles-responsive-gutter.test.ts` 改走 `readCssSource` 展开读取，架构文档同步。

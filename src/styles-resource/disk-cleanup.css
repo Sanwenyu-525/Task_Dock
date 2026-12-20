@@ -1,0 +1,227 @@
+/*! 来源：src/styles-resource.css 原 L2729–2952（磁盘容量与清理区块，按功能域拆分） */
+@layer ui {
+/* ── 磁盘：容量卡片 ─────────────────────────────────── */
+.resource-disk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.resource-disk-volumes {
+  display: block;
+}
+
+.resource-disk-volumes-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.resource-volume-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.resource-volume-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.resource-volume-card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.resource-volume-card-name {
+  flex: 0 0 auto;
+  color: var(--text-primary);
+  font-size: var(--font-size-card-title);
+  font-weight: 680;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.resource-volume-card .resource-volume-kind {
+  flex: 0 0 auto;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.resource-volume-count {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  white-space: nowrap;
+}
+
+.resource-volume-card .resource-bar {
+  gap: 3px;
+}
+
+.resource-volume-card .resource-bar-head {
+  gap: var(--space-1-5);
+}
+
+.resource-volume-card .resource-bar-label {
+  font-size: var(--font-size-10-5);
+}
+
+.resource-volume-card .resource-bar-value {
+  font-size: var(--font-size-11-5);
+}
+
+.resource-volume-card .resource-bar-track {
+  height: 6px;
+}
+
+.resource-volume-card .resource-bar-detail {
+  font-size: var(--font-size-10-5);
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 磁盘：清理区块 ─────────────────────────────────── */
+.resource-cleaning {
+  padding: 9px var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.resource-cleaning .resource-cleanup,
+.resource-cleaning .resource-management {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.resource-cleanup-section-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+/* 资源页标题比通用清理组件默认值（styles.css @layer base 12px）高一级；
+   只作用于资源页，避免影响将来在其他页面复用 ResourceCleanupSection。 */
+.resource-page .resource-cleanup-heading {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-secondary);
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.resource-page .resource-cleanup-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 150px);
+  align-items: start;
+  gap: var(--space-2-5);
+  padding: var(--space-1-5) 0;
+}
+
+.resource-page .resource-cleanup-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-primary);
+  font-size: var(--font-size-11-5);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.resource-page .resource-cleanup-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.4;
+}
+
+.resource-page .resource-cleanup-category-stats,
+.resource-page .resource-cleanup-row-status,
+.resource-page .resource-cleanup-selection-summary {
+  font-size: var(--font-size-10-5);
+  line-height: 1.4;
+}
+
+/* 旧 @media (max-width: 560px) 的窄窗规则会给统计列加 22px 左缩进并左对齐；
+   资源页在 360px 以上仍保持「说明 + 右对齐统计」两列，这里显式复位，
+   到 ≤360px 内容区再按容器宽度退化为单列（见文件末尾 container query）。 */
+.resource-page .resource-cleanup-category-stats {
+  align-items: flex-end;
+  padding-left: 0;
+  text-align: right;
+}
+
+.resource-page .resource-cleanup-category-stats strong {
+  font-size: var(--font-size-10-5);
+}
+
+.resource-page .resource-cleanup-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+
+/* 共享状态徽标在资源页同样保持 10.5px 下限（只影响本页）。 */
+.resource-page .ui-status-badge.size-sm {
+  font-size: var(--font-size-10-5);
+}
+
+.resource-page .resource-cleanup-actions .btn {
+  min-height: 32px;
+  padding: 0 9px;
+  font-size: var(--font-size-11-5);
+}
+
+.resource-page .btn.primary:disabled,
+.resource-management .btn.primary:disabled {
+  background: var(--control-face);
+  color: var(--text-tertiary);
+  box-shadow: none;
+  opacity: 0.7;
+  filter: none;
+}
+
+.resource-page .resource-cleanup-confirm,
+.resource-page .resource-cleanup-result {
+  padding: var(--space-2) var(--space-2-5);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-10-5);
+  line-height: 1.45;
+}
+
+.resource-management-safety {
+  margin: 0;
+  padding-top: 5px;
+  border-top: 1px dashed var(--border-subtle);
+}
+}

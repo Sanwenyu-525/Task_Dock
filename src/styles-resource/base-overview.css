@@ -1,0 +1,288 @@
+/*! 来源：src/styles-resource.css 原 L14–299（概览卡片与进程基础，按功能域拆分） */
+@layer base {
+.resource-management {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3-5);
+  min-width: 0;
+}
+
+.resource-overview,
+.resource-diagnostics {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.resource-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.resource-overview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: var(--space-2) 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+
+.resource-overview-label {
+  color: var(--text-tertiary);
+  /* 功能标签取规范下限 11px；9.5/10px 的 CJK 小字已接近笔画粘连 */
+  font-size: var(--font-size-micro);
+}
+
+.resource-overview-value {
+  color: var(--text-secondary);
+  font-size: var(--font-size-12-5);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.resource-overview-sub {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.resource-overview-disk-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.resource-overview-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.resource-diagnostics-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+/* 窄窗：标题保持整词，操作按钮整体换到下一行，不把「进程诊断」挤成两行。 */
+.resource-diagnostics .resource-cleanup-section-head {
+  flex-wrap: wrap;
+}
+
+.resource-diagnostics .resource-cleanup-heading {
+  white-space: nowrap;
+}
+
+.resource-process-self {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+  padding: var(--space-2) 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+
+.resource-process-self-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.resource-process-self-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: var(--space-1-5);
+  margin: 0;
+  min-width: 0;
+}
+
+.resource-process-self-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.resource-process-self-grid dt {
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+}
+
+.resource-process-self-grid dd {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.resource-process-name {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-process-meta {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.resource-process-sampled {
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+}
+
+.resource-process-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.resource-process-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  grid-template-areas:
+    "main metrics tags"
+    "bars bars bars";
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--border-subtle);
+}
+
+.resource-process-main {
+  grid-area: main;
+}
+
+.resource-process-metrics {
+  grid-area: metrics;
+}
+
+.resource-process-tags {
+  grid-area: tags;
+}
+
+.resource-process-bars {
+  grid-area: bars;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* 每条指标独占一行：标签 + 条形 + 数值，窄窗下也不会把条形挤成 0 宽。 */
+.resource-process-bar {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-1-5);
+  min-width: 0;
+}
+
+.resource-process-bar-label {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+  white-space: nowrap;
+}
+
+.resource-process-bar-note {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.resource-process-row:last-child {
+  border-bottom: none;
+}
+
+.resource-process-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.resource-process-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-2);
+  min-width: 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+  font-variant-numeric: tabular-nums;
+}
+
+.resource-process-tags {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.resource-process-chip {
+  padding: 1px var(--space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.resource-process-status {
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.resource-process-status.status-high_usage {
+  color: var(--status-waiting);
+}
+
+.resource-process-status.status-exited {
+  color: var(--text-tertiary);
+  opacity: 0.85;
+}
+
+.resource-management-safety {
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--border-subtle);
+}
+}

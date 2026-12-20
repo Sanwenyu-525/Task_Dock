@@ -1,0 +1,232 @@
+/*! 来源：src/styles-resource.css 原 L591–819（图表基元、环形图与卷条，按功能域拆分） */
+@layer base {
+/* ── 资源图表基元 ─────────────────────────────────────────── */
+
+.resource-usage-hero {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(142px, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.resource-ring {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-2-5) 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+}
+
+.resource-ring-figure {
+  position: relative;
+  width: min(132px, 100%);
+  margin: 0 auto;
+}
+
+.resource-ring-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.resource-ring-track {
+  fill: none;
+  stroke: var(--chart-track);
+  stroke-width: 10;
+}
+
+.resource-ring-fill {
+  fill: none;
+  stroke: var(--chart-level, var(--chart-neutral));
+  stroke-width: 10;
+  stroke-linecap: round;
+}
+
+.resource-ring.is-normal {
+  --chart-level: var(--status-success);
+}
+
+.resource-ring.is-attention {
+  --chart-level: var(--status-waiting);
+}
+
+.resource-ring.is-critical {
+  --chart-level: var(--status-error);
+}
+
+.resource-ring.is-unknown {
+  --chart-level: var(--chart-neutral);
+}
+
+.resource-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  pointer-events: none;
+}
+
+.resource-ring-center strong {
+  color: var(--text-primary);
+  font-size: 19px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.resource-ring-center span {
+  color: var(--text-secondary);
+  font-size: var(--font-size-10);
+}
+
+.resource-ring.is-attention .resource-ring-center span {
+  color: var(--status-waiting);
+  font-weight: 600;
+}
+
+.resource-ring.is-critical .resource-ring-center span {
+  color: var(--status-error);
+  font-weight: 600;
+}
+
+.resource-ring-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  text-align: center;
+}
+
+.resource-ring-title {
+  color: var(--text-secondary);
+  font-size: var(--font-size-11-5);
+  font-weight: 650;
+}
+
+.resource-ring-caption span:not(.resource-ring-title) {
+  color: var(--text-tertiary);
+  /* 已用/剩余/总量是功能性信息，不按装饰性小字处理。 */
+  font-size: var(--font-size-10);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* 400 附近两张环形并排：略收环径，给卡片留呼吸空间。 */
+@media (max-width: 440px) {
+  .resource-ring-figure {
+    width: min(116px, 100%);
+  }
+
+  .resource-ring-center strong {
+    font-size: var(--font-size-section-title);
+  }
+}
+
+/* 320 窄窗：两张大环竖排会把概览拉长近一倍；单列时改为「环左 + 说明右」的紧凑行。 */
+@media (max-width: 380px) {
+  .resource-usage-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .resource-ring {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-2-5);
+    padding: var(--space-2) var(--space-2-5);
+  }
+
+  .resource-ring-figure {
+    width: 92px;
+  }
+
+  .resource-ring-center strong {
+    font-size: 16px;
+  }
+
+  .resource-ring-center span {
+    font-size: 9.5px;
+  }
+
+  .resource-ring-caption {
+    text-align: left;
+  }
+}
+
+/* 窄窗释放行：说明文字另起一行，避免挤在按钮右侧折成两行。 */
+@media (max-width: 420px) {
+  .resource-memory-release .resource-cleanup-actions {
+    align-items: flex-start;
+  }
+
+  .resource-memory-release .resource-cleanup-selection-summary {
+    flex-basis: 100%;
+    text-align: left;
+  }
+}
+
+/* 多卷只读概览：紧凑卷条 + 磁盘页的逐卷列表。 */
+.resource-volume-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.resource-volume-chip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0 var(--space-1-5);
+  min-width: 0;
+  padding: 5px var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+
+.resource-volume-name {
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+}
+
+.resource-volume-value {
+  color: var(--text-primary);
+  font-size: var(--font-size-11-5);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.resource-volume-chip .resource-meter {
+  grid-column: 1 / -1;
+  margin-top: 3px;
+}
+
+.resource-disk-volumes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.resource-volume-count {
+  font-size: var(--font-size-micro);
+}
+
+.resource-volume-kind {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  font-weight: 400;
+  white-space: nowrap;
+}
+}

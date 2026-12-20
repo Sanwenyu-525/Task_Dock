@@ -34,7 +34,7 @@ flowchart TD
         CP["styles-components.css<br/>@layer components"]
         PG["styles-pages.css<br/>未分层"]
         RZ["styles-resizer.css<br/>未分层"]
-        RS["styles-resource.css<br/>@layer base + ui"]
+        RS["styles-resource.css → styles-resource/*.css<br/>@layer base + ui"]
     end
     subgraph COMP["React 组件体系"]
         PRIM["ui 公共基元与内部交互逻辑"]

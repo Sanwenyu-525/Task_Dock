@@ -1,0 +1,204 @@
+/*! 来源：src/styles-resource.css 原 L2143–2343（概览主卡，按功能域拆分） */
+@layer ui {
+/* ── 概览：两张紧凑主卡 ─────────────────────────────── */
+.resource-dashboard {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  min-width: 0;
+}
+
+.resource-hero-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: var(--space-2) 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  box-shadow: var(--card-shadow, none);
+}
+
+.resource-hero-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.resource-hero-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.resource-hero-title {
+  flex: 0 0 auto;
+  color: var(--text-primary);
+  font-size: var(--font-size-caption);
+  font-weight: 650;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.resource-hero-subject {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-status-pill {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 0 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.55;
+  white-space: nowrap;
+}
+
+.resource-status-pill.is-normal {
+  border-color: color-mix(in srgb, var(--status-success) 30%, transparent);
+  color: var(--status-success);
+}
+
+.resource-status-pill.is-attention {
+  border-color: color-mix(in srgb, var(--status-waiting) 38%, transparent);
+  color: var(--status-waiting);
+}
+
+.resource-status-pill.is-critical {
+  border-color: color-mix(in srgb, var(--status-error) 38%, transparent);
+  color: var(--status-error);
+}
+
+.resource-status-pill.is-unknown {
+  border-style: dashed;
+  color: var(--text-tertiary);
+}
+
+.resource-hero-body {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.resource-hero-card .resource-ring {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  flex: 0 0 62px;
+  width: 62px;
+}
+
+.resource-hero-card .resource-ring-figure {
+  width: 62px;
+  margin: 0;
+}
+
+.resource-hero-card .resource-ring-center strong {
+  font-size: 13.5px;
+  letter-spacing: -0.02em;
+}
+
+/* 状态已在卡片头部的药丸里；小环内不再重复一行小字。 */
+.resource-hero-card .resource-ring.is-compact .resource-ring-center span {
+  display: none;
+}
+
+.resource-hero-facts {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  min-width: 0;
+}
+
+.resource-hero-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.resource-hero-facts dt {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.resource-hero-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--font-size-11-5);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-hero-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+  min-width: 0;
+  margin-top: auto;
+  padding-top: var(--space-1);
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.resource-hero-total {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-hero-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--font-size-10-5);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.resource-hero-link:hover {
+  background: var(--accent-soft);
+}
+
+.resource-hero-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+}

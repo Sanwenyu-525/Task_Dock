@@ -1,0 +1,107 @@
+/*! 来源：src/styles-resource.css 原 L3279–3382（折叠区块，按功能域拆分） */
+@layer ui {
+/* ── 折叠区块：单行标题 + 可操作整体 ────────────────── */
+.resource-collapsible {
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.resource-collapsible-toggle {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  min-height: 38px;
+  padding: var(--space-1-5) var(--space-2-5);
+  border-radius: var(--radius-card);
+  color: inherit;
+  text-align: left;
+}
+
+.resource-collapsible-toggle:hover {
+  background: var(--surface-hover);
+}
+
+.resource-collapsible-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.resource-collapsible-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  width: 100%;
+  min-width: 0;
+}
+
+.resource-collapsible-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  color: var(--text-secondary);
+}
+
+.resource-collapsible-title {
+  flex: 0 0 auto;
+  color: var(--text-primary);
+  font-size: var(--font-size-12-5);
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.resource-collapsible-badge {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.resource-collapsible-desc {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.35;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-collapsible-chevron {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  transition: transform 140ms ease;
+}
+
+.resource-collapsible-chevron.is-open {
+  transform: rotate(90deg);
+}
+
+.resource-collapsible-body {
+  padding: 0 var(--space-2-5) 9px;
+  min-width: 0;
+}
+
+.resource-collapsible-body[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .resource-collapsible-chevron,
+  .runtime-row-chevron,
+  .resource-process-chevron {
+    transition: none;
+  }
+}
+}

@@ -1,0 +1,231 @@
+/*! 来源：src/styles-resource.css 原 L2345–2572（关注摘要与应用指标，按功能域拆分） */
+@layer ui {
+/* ── 概览：关注摘要（单行 + 展开明细） ─────────────── */
+.resource-attention {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px var(--space-1-5);
+  min-height: 30px;
+  padding: 3px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.4;
+}
+
+.resource-attention > svg {
+  flex: 0 0 auto;
+}
+
+.resource-attention.is-ok > svg {
+  color: var(--status-success);
+}
+
+.resource-attention.is-warn {
+  border-color: color-mix(in srgb, var(--status-waiting) 34%, var(--border-subtle));
+  background: color-mix(in srgb, var(--status-waiting) 7%, transparent);
+}
+
+.resource-attention.is-warn > svg {
+  color: var(--status-waiting);
+}
+
+.resource-attention-text {
+  flex: 0 0 auto;
+  color: var(--text-primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.resource-attention-names {
+  flex: 1 1 60px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-attention-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  min-height: 32px;
+  margin-left: auto;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-5);
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--font-size-10-5);
+  font-weight: 600;
+}
+
+.resource-attention-toggle:hover {
+  background: var(--accent-soft);
+}
+
+.resource-attention-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.resource-attention-chevron {
+  transition: transform 140ms ease;
+}
+
+.resource-attention-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.resource-attention-detail {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 0;
+  padding: var(--space-1) 0 0 2px;
+  border-top: 1px dashed var(--border-subtle);
+  list-style: none;
+}
+
+.resource-attention-detail li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: var(--font-size-10-5);
+}
+
+.resource-attention-dot {
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+}
+
+.resource-attention-dot.is-attention {
+  background: var(--status-waiting);
+}
+
+.resource-attention-dot.is-critical {
+  background: var(--status-error);
+}
+
+.resource-attention-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-attention-status {
+  margin-left: auto;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.resource-attention-status.is-attention {
+  color: var(--status-waiting);
+}
+
+.resource-attention-status.is-critical {
+  color: var(--status-error);
+}
+
+/* ── 概览：2×2 应用指标 ─────────────────────────────── */
+.resource-app-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.resource-metric-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.resource-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+  min-height: 60px;
+  padding: var(--space-1-5) 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+}
+
+button.resource-metric {
+  width: 100%;
+  border: 1px solid var(--border-subtle);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.resource-overview-label {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  font-weight: 550;
+  line-height: 1.3;
+}
+
+.resource-metric-value {
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.resource-metric-sub {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-metric-action {
+  cursor: pointer;
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--border-subtle));
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.resource-metric-action:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 52%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface-raised));
+}
+
+.resource-metric-action:disabled {
+  cursor: default;
+}
+
+.resource-metric-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.resource-metric-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: auto;
+  color: var(--accent);
+  font-size: var(--font-size-10-5);
+  font-weight: 600;
+}
+}

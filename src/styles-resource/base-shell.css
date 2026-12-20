@@ -1,0 +1,293 @@
+/*! 来源：src/styles-resource.css 原 L300–589（资源页壳、分区、存储与入口，按功能域拆分） */
+@layer base {
+/* ══════════ 资源管理（完整面板一级页面） ══════════
+   页面内分区（概览/磁盘/内存/进程）复用设置页的语义 Token 与控件；
+   窄窗下分区条可横向滚动，指标单列，不产生页面级横向溢出。 */
+
+.resource-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  /* 资源页小字密集：把三级文字提升到可读对比度（只作用于本页，不改全局 Token）。 */
+  --text-tertiary: color-mix(in srgb, var(--text-secondary) 78%, var(--text-primary));
+  /* 图表语义色：使用率三档 + 低对比度轨道 + 8 色分类调色板。 */
+  --chart-track: color-mix(in srgb, var(--text-tertiary) 16%, transparent);
+  --chart-neutral: color-mix(in srgb, var(--accent) 80%, var(--text-secondary));
+  --chart-c1: #4c7df0;
+  --chart-c2: #2fa79b;
+  --chart-c3: #8668e8;
+  --chart-c4: #d9863a;
+  --chart-c5: #bd669f;
+  --chart-c6: #3f93cf;
+  --chart-c7: #71839d;
+  --chart-c8: #9aa24a;
+}
+
+html[data-theme="dark"] .resource-page {
+  --chart-track: color-mix(in srgb, var(--text-tertiary) 24%, transparent);
+  --chart-c1: #6f95ff;
+  --chart-c2: #45c1b4;
+  --chart-c3: #a68cff;
+  --chart-c4: #eea25c;
+  --chart-c5: #d986bd;
+  --chart-c6: #5faee3;
+  --chart-c7: #93a3ba;
+  --chart-c8: #b6bd62;
+}
+
+.resource-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* 标题块可压缩，刷新按钮保持内容宽度：不形成占满整行的独立大按钮。 */
+.resource-page-title {
+  flex: 1 1 190px;
+  min-width: 0;
+}
+
+.resource-page-head > .btn {
+  flex: 0 0 auto;
+}
+
+.resource-page-title h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-body);
+  font-weight: 650;
+}
+
+.resource-page-title p {
+  margin: 2px 0 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+  line-height: 1.45;
+}
+
+.resource-segments {
+  display: flex;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 3px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.resource-segments::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+.resource-segment {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 5px var(--space-2);
+  border-radius: var(--radius-9);
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.resource-segment:hover {
+  background: var(--rail-hover-face);
+  color: var(--text-primary);
+}
+
+.resource-segment.active {
+  /* 选中段用 accent 淡底而不是白面：白色容器内的白药丸边界太弱。 */
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.resource-segment:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.resource-page-body {
+  min-width: 0;
+}
+
+.resource-disk,
+.resource-memory {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.resource-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  align-self: flex-start;
+  padding: 1px var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border-subtle));
+  border-radius: var(--radius-pill);
+  color: var(--accent);
+  font-size: var(--font-size-10-5);
+  line-height: 1.55;
+  white-space: nowrap;
+}
+
+.resource-link-btn:hover {
+  background: var(--accent-soft);
+}
+
+.resource-storage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.resource-storage-total {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1-5) 0;
+  border-bottom: 1px dashed var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+}
+
+.resource-storage-total strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.resource-storage-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.resource-storage-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.resource-storage-row {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 2px var(--space-2);
+  min-width: 0;
+  padding: 5px 0;
+  border-bottom: 1px dashed var(--border-subtle);
+  font-size: var(--font-size-10-5);
+}
+
+.resource-storage-share {
+  color: var(--text-secondary);
+  font-size: var(--font-size-10-5);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.resource-kind-tag {
+  margin-left: var(--space-1-5);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.resource-kind-tag.kind-persistent {
+  border-style: dashed;
+}
+
+.resource-storage-row:last-child {
+  border-bottom: none;
+}
+
+.resource-storage-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-storage-meta {
+  min-width: 0;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.resource-memory-release {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+  padding-top: var(--space-1-5);
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.resource-memory-total {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.resource-process-sort {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.resource-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2-5);
+  min-width: 0;
+  padding: var(--space-2) 0;
+}
+
+.resource-entry-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.resource-entry-text strong {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+}
+
+.resource-entry-text span {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.45;
+}
+
+.resource-page-footnote {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-top: var(--space-1-5);
+  border-top: 1px dashed var(--border-subtle);
+}
+}

@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { appStylesCss as appCss } from "./test/stylesCssSource";
+import { readCssSource } from "./test/readCssSource";
 import themeCss from "./styles-themes.css?raw";
 import primitivesCss from "./styles-ui/primitives.css?raw";
 import { shelfCss } from "./test/shelfCssSource";
@@ -110,7 +111,7 @@ describe("自适应卡片网格左右余量", () => {
 describe("用户冻结：资源管理概览选中态", () => {
   it("保护资源分类当前选中项的主题底色、细描边、柔和内高亮和字重", () => {
     const workspace = readFileSync(join(repo, "src/components/resource/resource-workspace.css"), "utf8");
-    const main = readFileSync(join(repo, "src/styles-resource.css"), "utf8");
+    const main = readCssSource("src/styles-resource.css");
     const body = ruleBody(workspace, ".resource-rail .resource-segment.active");
     expect(body).toContain("background: var(--accent-soft)");
     expect(body).toContain("border-color: color-mix(in srgb, var(--accent) 30%, var(--border-subtle))");

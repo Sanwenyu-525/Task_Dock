@@ -1,0 +1,263 @@
+/*! 来源：src/styles-resource.css 原 L1397–1656（功能运行基础结构，按功能域拆分） */
+@layer ui {
+  .runtime-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2-5);
+    min-width: 0;
+  }
+
+  .runtime-section-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .runtime-section-head > div {
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+
+  .runtime-section-head h3 {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: var(--font-size-12-5);
+    font-weight: 650;
+  }
+
+  .runtime-section-head p {
+    margin: 2px 0 0;
+    color: var(--text-tertiary);
+    font-size: var(--font-size-10-5);
+    line-height: 1.5;
+  }
+
+  .runtime-section-head > .btn {
+    flex: 0 0 auto;
+  }
+
+  .runtime-section-error {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1-5);
+    margin: 0;
+    padding: var(--space-1-5) var(--space-2);
+    border: 1px solid color-mix(in srgb, var(--status-error) 35%, var(--border-subtle));
+    border-radius: var(--radius-sm);
+    color: var(--text-secondary);
+    font-size: var(--font-size-10-5);
+    line-height: 1.5;
+  }
+
+  .runtime-section-error p {
+    margin: 0;
+  }
+
+  .runtime-section-loading {
+    margin: 0;
+    color: var(--text-tertiary);
+    font-size: var(--font-size-micro);
+  }
+
+  .runtime-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .runtime-group-title {
+    margin: 2px 0 0;
+    color: var(--text-secondary);
+    font-size: var(--font-size-micro);
+    font-weight: 650;
+    letter-spacing: 0.02em;
+  }
+
+  .runtime-list {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+
+  .runtime-row {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: 7px 9px;
+    min-width: 0;
+    background: transparent;
+  }
+
+  .runtime-row + .runtime-row {
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .runtime-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    margin-top: 1px;
+    border-radius: var(--radius-7);
+    color: var(--text-secondary);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+
+  .runtime-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .runtime-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .runtime-title strong {
+    color: var(--text-primary);
+    font-size: var(--font-size-11-5);
+    font-weight: 600;
+  }
+
+  .runtime-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 5px;
+    border-radius: var(--radius-pill);
+    font-size: var(--font-size-10);
+    line-height: 1.4;
+    white-space: nowrap;
+    color: var(--text-secondary);
+    background: color-mix(in srgb, var(--text-tertiary) 12%, transparent);
+  }
+
+  .runtime-state i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .runtime-state.tone-ok {
+    color: var(--status-success);
+    background: color-mix(in srgb, var(--status-success) 12%, transparent);
+  }
+
+  .runtime-state.tone-warn {
+    color: var(--status-waiting);
+    background: color-mix(in srgb, var(--status-waiting) 14%, transparent);
+  }
+
+  .runtime-state.tone-bad {
+    color: var(--status-error);
+    background: color-mix(in srgb, var(--status-error) 12%, transparent);
+  }
+
+  .runtime-bg-badge {
+    padding: 1px 5px;
+    border-radius: var(--radius-pill);
+    color: var(--text-tertiary);
+    background: transparent;
+    font-size: 9.5px;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+
+  .runtime-bg-badge.on {
+    color: var(--text-secondary);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+
+  .runtime-scope,
+  .runtime-bg-list {
+    margin: 0;
+    color: var(--text-tertiary);
+    font-size: var(--font-size-10-5);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .runtime-bg-list {
+    color: var(--text-secondary);
+  }
+
+  .runtime-error {
+    margin: 1px 0 0;
+    color: var(--status-error);
+    font-size: var(--font-size-10);
+    line-height: 1.45;
+  }
+
+  .runtime-action {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    min-height: 24px;
+  }
+
+  .runtime-managed {
+    color: var(--text-tertiary);
+    font-size: var(--font-size-10);
+    line-height: 1.4;
+    text-align: right;
+    max-width: 110px;
+  }
+
+  .lifecycle-run-btn {
+    white-space: nowrap;
+  }
+
+  .lifecycle-run-btn[aria-busy="true"] {
+    cursor: progress;
+  }
+
+  .runtime-section-footnote {
+    margin: 0;
+    color: var(--text-tertiary);
+    font-size: var(--font-size-10);
+    line-height: 1.5;
+  }
+
+  /* 400 基线窗口的内容宽约 318：暂停/恢复仍可留在标题行右侧，
+     只有 320 窄窗才把动作换到独立一行，避免每行白增 30px 高度。 */
+  @media (max-width: 340px) {
+    .runtime-row {
+      flex-wrap: wrap;
+    }
+
+    .runtime-action {
+      width: 100%;
+      justify-content: flex-end;
+    }
+
+    .runtime-managed {
+      max-width: none;
+      text-align: right;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lifecycle-run-btn {
+      transition: none;
+    }
+  }
+}
