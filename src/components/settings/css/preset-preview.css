@@ -1,0 +1,78 @@
+/*! 预设预览卡面（原 settings-page.css 980–1056 行，按域拆分） */
+/* ══ 预设预览卡面（2026-11-21 自 styles-pages.css 归位）══════════════
+   预设预览只作为「主题缩略图」，缩小高度并降饱和；不再用大面积
+   紫/粉渐变抢走设置页的视觉重心。取值均为 Design System v1.0 语义 Token。 */
+.settings-panel .preset-card .preset-preview {
+  height: 36px;
+  filter: saturate(0.62);
+  background: var(--color-bg-surface-secondary);
+}
+
+/* 预览内部的小纸片也走语义面，暗色下不能继续用固定的白纸色。 */
+.settings-panel .preset-card .pp-card {
+  background: var(--color-bg-surface);
+  box-shadow: 0 0 0 1px var(--color-border-default);
+}
+
+.settings-panel .preset-card .pp-rail {
+  background: var(--color-bg-hover);
+  box-shadow: inset 0 0 0 1px var(--color-border-default);
+}
+
+.settings-panel .preset-card.preset-dream-gradient .preset-preview {
+  background: linear-gradient(
+    135deg,
+    var(--color-bg-surface-secondary),
+    var(--color-brand-subtle) 55%,
+    var(--color-bg-hover)
+  );
+}
+
+.settings-panel .preset-card.preset-liquid-glass .preset-preview {
+  background: linear-gradient(
+    135deg,
+    var(--color-bg-surface-secondary),
+    var(--color-brand-subtle) 60%,
+    var(--color-bg-surface-secondary)
+  );
+}
+
+.settings-panel .preset-card.preset-frosted .preset-preview {
+  background: linear-gradient(
+    135deg,
+    var(--color-bg-surface),
+    var(--color-bg-hover) 58%,
+    var(--color-bg-surface-secondary)
+  );
+}
+
+.settings-panel .preset-card.preset-clear .preset-preview {
+  background:
+    repeating-conic-gradient(
+        color-mix(in srgb, var(--color-border-default) 46%, transparent) 0% 25%,
+        color-mix(in srgb, var(--color-bg-surface) 60%, transparent) 0% 50%
+      )
+      0 0 / 10px 10px,
+    linear-gradient(
+      135deg,
+      var(--color-bg-surface-secondary),
+      var(--color-brand-subtle)
+    );
+}
+
+/* 预设卡选中态用品牌色细边，不再额外叠阴影。 */
+.settings-panel .preset-card.active {
+  box-shadow: 0 0 0 1.5px var(--color-brand);
+}
+
+
+/* 提示包装不是说明文字，不能吃掉整行空位；与其他开关对齐。 */
+.settings-panel .setting-row > .settings-disabled-tip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+/* 禁用的原生 input 不可靠地派发鼠标事件。在可键盘聚焦的包装层命中公共提示。 */
+.settings-panel .settings-disabled-tip > .ui-switch.is-disabled {
+  pointer-events: none;
+}

@@ -1,0 +1,52 @@
+/*! 树形导航与紧凑导航（原 settings-page.css 61–112 行，按域拆分） */
+/* ══ 树形导航（宽/中容器）═════════════════════════════════════════ */
+/* 卡面三件套（padding/边框/白底）原在 styles-pages.css 适配层：本文件随
+   SettingsPanel 动态 chunk 后插入 head，适配层的同属性规则是死规则，
+   2026-11-21 归位到此处维护（取值 = Design System v1.0 语义 Token）。 */
+.settings-panel .settings-nav {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+/* ══ 紧凑导航（<760px 容器）：分类下拉 + 当前分类页面 chips ══ */
+.settings-panel .settings-nav.is-compact {
+  gap: var(--space-2);
+}
+
+.settings-panel .settings-nav-category-select {
+  max-width: 240px;
+}
+
+.settings-panel .settings-nav-chips {
+  display: flex;
+  overflow-x: auto;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.settings-panel .settings-nav-chip {
+  flex-shrink: 0;
+  padding: 5px var(--space-2-5);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  line-height: 1.3;
+  cursor: pointer;
+  transition:
+    border-color 0.14s var(--ease-out),
+    background 0.14s var(--ease-out),
+    color 0.14s var(--ease-out);
+}
+
+.settings-panel .settings-nav-chip:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}

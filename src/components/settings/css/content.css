@@ -1,0 +1,125 @@
+/*! 页头搜索入口、设置分组与键值指标列表（原 settings-page.css 300–424 行，按域拆分） */
+/* ══ 页头搜索入口（自跳转行迁移，2026-11-20）══════════════════════ */
+.settings-panel .settings-search {
+  width: 300px;
+  max-width: 100%;
+  min-width: 200px;
+}
+
+/* ══ 设置分组（2026-11-20 第二阶段统一层级）════════════════════════
+   页面卡片由 `.settings-page-body` 提供（styles-pages.css），组只负责
+   「标题 + 说明 + 动作 + 内容」的业务分组，组间用间距 + 一条细线区分。
+   这是全设置中心唯一的分组视觉，不再新增「页面级自绘容器」。 */
+.settings-panel .settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+/* 组间隔：留白优先，细线只作为弱提示（不叠加在组标题下，避免双线）。 */
+.settings-panel .settings-group + .settings-group {
+  margin-top: 2px;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.settings-panel .settings-group-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+
+.settings-panel .settings-group-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.settings-panel .settings-group-title {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.settings-panel .settings-group-desc {
+  margin: 0;
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  /* 辅助文字用 muted（AA 对比度），不用更浅的 tertiary。 */
+  color: var(--settings-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.settings-panel .settings-group-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.settings-panel .settings-group-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* 组内最后一行不再画分隔线（避免与组间细线重叠）。 */
+.settings-panel .settings-group-body > .setting-row:last-child {
+  border-bottom: none;
+}
+
+/* 组内空状态：不再用裸 <p>，统一 EmptyState 且不撑高。 */
+.settings-panel .settings-group .empty-state {
+  padding: var(--space-3-5) var(--space-3);
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+}
+
+/* ══ 键值指标列表（诊断/审计等只读数据）════════════════════════════
+   替代此前借用 `.backup-list/.backup-item` 的做法：语义独立、值可换行，
+   长路径与长计数不会因为 nowrap 丢失信息。 */
+.settings-panel .settings-kv-list {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-panel .settings-kv-row {
+  display: grid;
+  grid-template-columns: minmax(0, 150px) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 2px var(--space-2-5);
+  padding: 5px var(--space-2);
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+  color: var(--settings-text-muted);
+  background: var(--surface-base);
+  border-radius: var(--radius-xs);
+  min-width: 0;
+}
+
+.settings-panel .settings-kv-label {
+  color: var(--text-secondary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-panel .settings-kv-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-panel .settings-kv-value code {
+  overflow-wrap: anywhere;
+}

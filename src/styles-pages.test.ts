@@ -18,7 +18,10 @@ import pagesCss from "./styles-pages.css?raw";
 import splitCss from "./workbench/workspaceSplit.css?raw";
 import tasksWorkspaceCss from "./components/tasks/tasks-workspace.css?raw";
 import tasksLayoutCss from "./components/tasks/tasks-layout.css?raw";
-import settingsPageCss from "./components/settings/settings-page.css?raw";
+import { readCssSource } from "./test/readCssSource";
+
+// settings-page.css 已拆为只做 @import 的聚合入口，按生产导入顺序展开后再断言。
+const settingsPageCss = readCssSource("src/components/settings/settings-page.css");
 
 const repo = process.cwd();
 const read = (path: string): string => readFileSync(join(repo, path), "utf8");

@@ -1,0 +1,117 @@
+/*! 配置 + 预览模板（导航自定义页）与容器查询断点（原 settings-page.css 183–299 行，按域拆分） */
+/* ══ 配置 + 预览模板（导航自定义页）══════════════════════════════ */
+.settings-panel .settings-page--split {
+  /* 页面必须**占满**滚动区高度（height 而非 min-height）：
+     列表区拿到真实可用高度，页面自身不滚动，滚动发生在列表内部。
+     写成 min-height 只是「下限」：列表内容更高时页面继续长高，
+     页面级滚动被抢走，拖拽自动滚动（依赖列表自身 scrollTop）随之失效
+     —— 2026-11-20 第二阶段实测：1024×700 时列表 814px 高、页面在滚。 */
+  height: 100%;
+  min-height: 0;
+}
+
+.settings-panel .settings-page--split .settings-page-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.settings-panel .settings-page-split {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3-5);
+  align-items: stretch;
+}
+
+/* 中/窄容器：预览默认隐藏，页头「预览」按钮展开为整宽区块。 */
+.settings-panel .settings-page-aside {
+  display: none;
+  min-width: 0;
+  align-self: start;
+}
+
+.settings-panel .settings-page-split.is-preview-open .settings-page-aside {
+  display: block;
+}
+
+/* 导航自定义行自带专用布局（左：名称+快捷键，右：显隐/排序），
+   不能叠加通用设置行的换行与「窄容器转列」规则——两者同时命中会把右侧
+   控件推到行外（2026-11-20 实测 640 宽：开关与排序按钮只剩半截在右边缘）。 */
+.settings-panel .setting-row.nav-visibility-row {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* 列表本身就是滚动容器：行不能被 flex 压缩（否则 18 行被挤进可视高度，
+   行与行叠在一起）。行高按内容固定，溢出由列表滚动承接。 */
+.settings-panel .nav-visibility-list > .nav-visibility-row {
+  flex: 0 0 auto;
+  min-height: 32px;
+}
+
+.settings-panel .setting-row.nav-visibility-row > .nav-visibility-entry {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.settings-panel .setting-row.nav-visibility-row > .nav-visibility-actions {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+/* 导航列表宿主：占满剩余高度，列表内部滚动。
+   注意 DOM 是 host > .nav-visibility-body（tabs/hint/list）> list：
+   只给 host 声明 flex 不够——body 是自然高度的块，列表会按内容长高，
+   页面级滚动被抢走、拖拽自动滚动失效（2026-11-20 实测 1024×700 列表 814px）。 */
+.settings-panel .nav-visibility-host {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.settings-panel .nav-visibility-host > .nav-visibility-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.settings-panel .nav-visibility-host .nav-visibility-list {
+  flex: 1 1 auto;
+  min-height: 160px;
+}
+
+/* 窄容器「预览展开」时预览是整宽区块：此时页面回到自然高度，
+   由页面滚动区承接滚动，避免内部列表与页面同时抢滚轮。 */
+@container settings-page (max-width: 1099px) {
+  .settings-panel .settings-page--split:has(.settings-page-split.is-preview-open) {
+    height: auto;
+    min-height: 100%;
+  }
+}
+
+/* ══ 容器查询断点（与 useSettingsResponsiveLayout 互为镜像）════════ */
+@container settings-page (min-width: 760px) {
+  .settings-panel .settings-body {
+    grid-template-columns: 176px minmax(0, 1fr);
+  }
+}
+
+@container settings-page (min-width: 1100px) {
+  .settings-panel .settings-body {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+
+  /* 配置 + 预览双栏：预览常显；切换按钮只服务中/窄容器。 */
+  .settings-panel .settings-page--split .settings-page-split {
+    grid-template-columns: minmax(0, 1fr) 264px;
+  }
+  .settings-panel .settings-page--split .settings-page-aside {
+    display: block;
+  }
+  .settings-panel .settings-preview-toggle {
+    display: none;
+  }
+}

@@ -1,0 +1,114 @@
+/*! 横向溢出防线（原 settings-page.css 425–538 行，按域拆分） */
+/* ══ 横向溢出防线（2026-11-20 第二阶段）════════════════════════════
+   规则：普通设置内容一律不得产生横向滚动；真正的数据表格由
+   `.settings-table-scroll` 自己滚（唯一允许的横向滚动容器）。
+   **不在这里写 `overflow-x: hidden`**——隐藏只会让「内容看不见」。 */
+.settings-panel .settings-page-body,
+.settings-panel .settings-group,
+.settings-panel .settings-group-body,
+.settings-panel .setting-row {
+  min-width: 0;
+}
+
+/* 行：允许换行而不是把控件挤出容器；标签可任意断行。 */
+.settings-panel .setting-row {
+  flex-wrap: wrap;
+  min-height: 32px;
+  row-gap: var(--space-1-5);
+}
+
+/* 标签只负责收缩与断行；flex 基准只在「行方向」生效（见下方 521px 查询）。
+   写成基础规则会在窄容器（行转列）时把 flex-basis 当高度用，行高被撑到 180px。 */
+.settings-panel .setting-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 按钮组：全局 `.btn-row` 是 nowrap + flex-shrink:0（桌面工具条语义），
+   在设置行里必须允许换行，否则 4 个按钮在中等宽度下直接顶出滚动条。 */
+.settings-panel .btn-row {
+  flex-wrap: wrap;
+  flex-shrink: 1;
+  justify-content: flex-end;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* 下拉触发器：520–760 区间此前固定 150px 不收缩，把标签压成竖排。 */
+.settings-panel .settings-select-trigger {
+  flex: 0 1 150px;
+  width: auto;
+  min-width: 0;
+  max-width: 150px;
+}
+
+/* 说明文字：长英文/路径任意断行（全局 `.setting-note` 没有 overflow-wrap）。 */
+.settings-panel .setting-note,
+.settings-panel .setting-note * {
+  overflow-wrap: anywhere;
+}
+
+/* 权限/配置风险等错误说明：用危险色，避免与普通提示混淆。 */
+.settings-panel .setting-note.settings-error {
+  color: var(--danger, #dc2626);
+}
+
+/* 备份/审计指标：第二列（值）允许换行，长计数与路径不再被省略号吞掉。 */
+.settings-panel .backup-item > span {
+  min-width: 0;
+}
+
+.settings-panel .backup-item > span + span {
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+/* 空/错误提示：全局限制 260px 宽且不换行，长错误信息会溢出。 */
+.settings-panel .empty-hint {
+  max-width: none;
+  overflow-wrap: anywhere;
+}
+
+/* 令牌/路径：窄容器里最多占满一行，可断行。 */
+.settings-panel .token-box {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+@container settings-page (min-width: 521px) {
+  /* 只对「行方向」的行生效：`.setting-row.column` 是纵向布局，
+     flex-basis 会变成高度，把预设卡那一行撑出上百像素空白。 */
+  .settings-panel .setting-row:not(.column):not(.setting-row-block) > span {
+    flex: 1 1 180px;
+  }
+}
+
+/* 预设卡：`1fr 1fr` 在窄容器里会被长 tagline 撑破，改为可收缩列。 */
+.settings-panel .preset-picker {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.settings-panel .preset-card {
+  min-width: 0;
+}
+
+/* 备份记录：文件名/时间此前 10px + tertiary，缩到窄容器几乎读不清；
+   提到 10.5px 并改用 muted（仍低于设置项名称的 secondary，保留层级）。 */
+.settings-panel .backup-record-time,
+.settings-panel .backup-record-name,
+.settings-panel .backup-record-size {
+  font-size: var(--font-size-10-5);
+  color: var(--settings-text-muted);
+}
+
+.settings-panel .backup-record-name {
+  opacity: 1;
+}
+
+/* 唯一允许横向滚动的容器：真正的数据表格（当前设置页无表格，预留）。 */
+.settings-panel .settings-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}

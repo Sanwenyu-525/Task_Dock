@@ -1,0 +1,58 @@
+/*! 窄内容区（<520px 容器）表单降级（原 settings-page.css 922–979 行，按域拆分） */
+/* ══ 窄内容区（<520px 容器）表单降级：标签与控件上下排列 ══
+   冻结全局 `.setting-row` 为同行 space-between，这里在本页作用域内做窄档覆盖：
+   标签先占整行换行，控件左对齐跟随其后，不被长标签挤压成不可用宽度。 */
+@container settings-page (max-width: 520px) {
+  /* 例外：导航自定义行（`.nav-visibility-row`）自带左右两栏布局，
+     转列会把显隐/排序控件推到行外——它不参与通用行的窄档降级。 */
+  .settings-panel .setting-row:not(.column):not(.setting-row-block):not(.nav-visibility-row) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-1-5);
+  }
+
+  .settings-panel
+    .setting-row:not(.column):not(.setting-row-block):not(.nav-visibility-row)
+    > span {
+    width: 100%;
+  }
+
+  .settings-panel .settings-select-trigger {
+    flex: 0 1 100%;
+    width: auto;
+    min-width: 132px;
+    max-width: 100%;
+  }
+
+  .settings-panel .ui-number {
+    max-width: 100%;
+  }
+
+  /* 行转列后标签块高度按内容，不再继承行方向的 flex 基准。 */
+  .settings-panel .setting-label {
+    flex: 0 0 auto;
+  }
+
+  /* 键值指标：窄容器改为「标签在上、值在下」，值获得整行宽度。 */
+  .settings-panel .settings-kv-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+  }
+
+  /* 分组头动作区整宽换行，不与标题挤在一行。 */
+  .settings-panel .settings-group-actions {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+
+  /* 页面卡片内边距在窄容器收一档（上面的 16/18px 是宽屏取值）。 */
+  .settings-panel .settings-page {
+    padding: var(--space-3);
+  }
+
+  /* 诊断行左侧标签此前 nowrap，窄容器会把右侧值压成 0 宽。 */
+  .settings-panel .diag-row > span:first-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

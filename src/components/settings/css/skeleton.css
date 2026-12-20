@@ -1,0 +1,70 @@
+/*! 二级页面骨架（原 settings-page.css 113–182 行，按域拆分） */
+/* ══ 二级页面骨架 ═════════════════════════════════════════════════ */
+.settings-panel .settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--card-pad-y) var(--card-pad-x);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.settings-panel .settings-page-head {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding: 0 0 var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.settings-panel .settings-page-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  min-width: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+/* 可聚焦但不进 Tab 序列：外部定位切页后的落焦点。 */
+.settings-panel .settings-page-title:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-4);
+}
+
+.settings-panel .settings-page-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.settings-panel .settings-page-desc {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+/* 正文在同一张设置卡里，内部仅组织分组，不再绘制第二张卡。 */
+.settings-panel .settings-page-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+/* 标题和正文共用一张卡；标准模板随 1440 页帧吃满内容列（最多约 1224px）。
+   原固定 max-width: 880px 在宽窗下让卡片右侧空出一大块（2026-12-19 移除），
+   页帧上限由 .settings-panel.page-fill 统一收口。 */

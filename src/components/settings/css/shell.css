@@ -1,0 +1,60 @@
+/*! 页面壳：辅助文字色、1440 宽屏页帧、内容查询容器、两栏主体与滚动区（原 settings-page.css 1–60 行，按域拆分） */
+/*
+ * 设置中心布局（2026-11-20 设置中心重构）。
+ *
+ * 结构：页头（wb-page-header）+ settings-body 两栏网格（树形导航 + 页面滚动区）
+ * + 右栏摘要（Portal 到外壳，无本地样式）。宽屏下整个设置中心收在 1440px 页帧内
+ * 居中（与首页 .wb-home / 项目页 .wb-project 一致），不在右侧留下大片空白。
+ * 响应式全部基于容器查询
+ * （容器 = .settings-panel.page-fill，container-name: settings-page），
+ * 断点与 TS 侧 useSettingsResponsiveLayout 互为镜像，改一处必须同步另一处：
+ *   ≥1100px  导航 200px，内容可双栏（配置 + 预览）
+ *   ≥760px   导航 176px
+ *   <760px   导航折叠为顶部紧凑条（组件侧渲染紧凑 DOM）
+ * 文件不带 @layer，每条选择器以 .settings-panel / settings-* 前缀做作用域隔离。
+ */
+
+.settings-panel {
+  /* 辅助文字色：muted 混一点主文字，保证在浅色面（#f5f7fa / #fff）上都过 AA 4.5:1。
+     纯 muted（#64748b）压在页面底色上只有 4.43:1，11px 说明文字会偏灰。 */
+  --settings-text-muted: color-mix(in srgb, var(--color-text-muted) 86%, var(--color-text-primary));
+}
+
+.settings-panel.page-fill {
+  gap: var(--space-2-5);
+  /* 宽屏页帧（2026-12-19）：与 .wb-home / .wb-project 同为 1440px 居中。
+     此前设置中心横跨整个 wb-content，宽窗下整组导航+内容贴左，页面卡右侧
+     留下 700–1200px 空白。必须显式 width: 100%：本元素是
+     container-type: inline-size（固有宽为 0），只写 max-width + auto margin
+     会在 flex 父级里被压成 0 宽（同 .wb-project 的约束）。 */
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  /* 页面内容区查询容器：只测量自身宽度，后代布局按内容宽度响应。
+     全局导航拖宽 / 详情栏开合会自然反映到容器宽度，不再依赖窗口宽度。 */
+  container-type: inline-size;
+  container-name: settings-page;
+}
+
+/* ══ 主体两栏：树形导航 + 页面滚动区 ══
+   窄容器默认单列（导航由组件渲染为顶部紧凑条）；≥760px 起左栏化。 */
+.settings-panel .settings-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3-5);
+}
+
+/* 页面滚动区：页面级唯一滚动容器（页头与导航固定）。
+   注意它不是 .page-fill 直接子级，page-scroll 的通用规则不覆盖 grid 项，
+   这里显式声明滚动归属；底部内边距保证最后一个控件不被裁切。 */
+.settings-panel .settings-page-host {
+  min-height: 0;
+  min-width: 0;
+  padding: 0 var(--space-1) var(--space-4) 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-tertiary) 45%, transparent) transparent;
+}
