@@ -4,9 +4,12 @@
 use std::collections::HashSet;
 use std::path::Path;
 
+use crate::db::Db;
 use crate::navigation::window_manager::{self, WindowInfo};
+use crate::navigation::{NavigationResult, ACTION_FOCUS_WINDOW};
 
-use super::apps::{build_search_keys, ShellApp};
+use super::apps::{build_search_keys, shell_apps, ShellApp};
+use super::taskbar_pins;
 
 pub const RUNNING_TARGET_PREFIX: &str = "running:";
 const RUNNING_HWND_MARKER: &str = "running:hwnd:";
@@ -109,6 +112,34 @@ pub fn target_id_for_exe(exe_path: &str) -> String {
 
 pub fn target_id_for_hwnd(hwnd: isize) -> String {
     format!("{RUNNING_HWND_MARKER}{hwnd}")
+}
+
+/// 纯函数：任务栏点击同一应用的多个窗口时按 Z 序循环：
+/// 当前前台窗口属于该应用则切到下一个窗口，否则聚焦首个窗口。
+pub fn cycle_target_hwnd(hwnds: &[isize], foreground: isize) -> Option<isize> {
+    if hwnds.is_empty() {
+        return None;
+    }
+    let next = hwnds
+        .iter()
+        .position(|hwnd| *hwnd == foreground)
+        .map(|index| (index + 1) % hwnds.len())
+        .unwrap_or(0);
+    Some(hwnds[next])
+}
+
+/// 纯函数：从固定项/全部应用清单里解析 target_id 对应的可执行文件路径，用于点击时先聚焦运行窗口。
+pub fn exe_for_pinned_target(
+    pinned: &[ShellApp],
+    all: &[ShellApp],
+    target_id: &str,
+) -> Option<String> {
+    pinned
+        .iter()
+        .chain(all.iter())
+        .filter(|app| app.target_id == target_id)
+        .map(|app| app.exe_path.trim().to_string())
+        .find(|exe| !exe.is_empty())
 }
 
 /// 解析 `running:` 非句柄目标的 exe 路径；句柄目标或非 running 前缀返回 None。
@@ -259,7 +290,30 @@ fn focus_hwnd(hwnd: isize) -> Result<(), String> {
         .map_err(|error| error.reason_cn().to_string())
 }
 
-/// 聚焦运行中应用：按 exe 查找仍存在的窗口，或按句柄定位（UWP 宿主窗口）。
+fn focus_windows(windows: &[WindowInfo], foreground: isize) -> Result<(), String> {
+    let hwnds: Vec<isize> = windows.iter().map(|window| window.hwnd).collect();
+    let target = cycle_target_hwnd(&hwnds, foreground)
+        .ok_or_else(|| "应用窗口已关闭或已切换，请重试".to_string())?;
+    window_manager::focus_window(target)
+        .map(|_| ())
+        .map_err(|error| error.reason_cn().to_string())
+}
+
+/// 固定/应用库条目点击时尝试聚焦已运行窗口；返回 Ok(false) 表示当前没有该 exe 的窗口。
+pub fn focus_exe_if_present(exe_path: &str) -> Result<bool, String> {
+    let exe = exe_path.trim();
+    if exe.is_empty() {
+        return Ok(false);
+    }
+    let windows = window_manager::windows_for_exe(exe);
+    if windows.is_empty() {
+        return Ok(false);
+    }
+    focus_windows(&windows, window_manager::foreground_window())?;
+    Ok(true)
+}
+
+/// 聚焦运行中应用：按 exe 查找仍存在的窗口（多窗口按 Z 序循环），或按句柄定位（UWP 宿主窗口）。
 pub fn focus_app(target_id: &str) -> Result<(), String> {
     if let Some(hwnd_raw) = target_id.strip_prefix(RUNNING_HWND_MARKER) {
         let hwnd = hwnd_raw
@@ -274,150 +328,54 @@ pub fn focus_app(target_id: &str) -> Result<(), String> {
     if windows.is_empty() {
         return Err("应用窗口已关闭或已切换，请重试".into());
     }
-    let foreground = window_manager::foreground_window();
-    let chosen = windows
-        .iter()
-        .find(|window| window.hwnd == foreground)
-        .or_else(|| windows.first())
-        .ok_or_else(|| "应用窗口已关闭或已切换，请重试".to_string())?;
-    window_manager::focus_window(chosen.hwnd)
-        .map(|_| ())
-        .map_err(|error| error.reason_cn().to_string())
+    focus_windows(&windows, window_manager::foreground_window())
+}
+
+/// 构造“聚焦既有窗口”的导航结果（成功为 window-confirmed，失败带原因）。
+pub fn focus_navigation_result(target_id: &str, outcome: Result<(), String>) -> NavigationResult {
+    match outcome {
+        Ok(()) => NavigationResult {
+            success: true,
+            requested_action: ACTION_FOCUS_WINDOW.to_string(),
+            actual_action: Some(ACTION_FOCUS_WINDOW.to_string()),
+            fallback_used: false,
+            target_id: target_id.to_string(),
+            reason: None,
+            verification_level: "window-confirmed".into(),
+        },
+        Err(reason) => NavigationResult::failure(target_id, ACTION_FOCUS_WINDOW, reason),
+    }
+}
+
+/// 纯函数：只有直启 exe 的固定项（无附加参数且 exe 非空）才适合按 exe 聚焦运行窗口。
+pub fn pin_allows_exe_focus(launch_args: &str, exe_path: &str) -> bool {
+    launch_args.trim().is_empty() && !exe_path.trim().is_empty()
+}
+
+/// 点击固定项或应用库条目时，若对应 exe 已有可见窗口则聚焦（多窗口循环），避免重复启动。
+/// `winpin:` 快捷方式带启动参数（如 UWP 的 `shell:AppsFolder\...`）时不做 exe 聚焦，
+/// 避免把 `explorer.exe` 宿主误当作目标应用。
+pub fn focus_existing_for_target(db: &Db, target_id: &str) -> Option<NavigationResult> {
+    if let Some(key) = taskbar_pins::pin_key_from_target_id(target_id) {
+        let pins = taskbar_pins::list_taskbar_pins()?;
+        let pin = pins.into_iter().find(|pin| pin.key == key)?;
+        if !pin_allows_exe_focus(&pin.launch_args, &pin.exe_path) {
+            return None;
+        }
+        return match focus_exe_if_present(pin.exe_path.trim()) {
+            Ok(true) => Some(focus_navigation_result(target_id, Ok(()))),
+            Ok(false) => None,
+            Err(reason) => Some(focus_navigation_result(target_id, Err(reason))),
+        };
+    }
+    let apps = shell_apps(db).ok()?;
+    let exe = exe_for_pinned_target(&apps.pinned, &apps.all, target_id)?;
+    match focus_exe_if_present(&exe) {
+        Ok(true) => Some(focus_navigation_result(target_id, Ok(()))),
+        Ok(false) => None,
+        Err(reason) => Some(focus_navigation_result(target_id, Err(reason))),
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn window(hwnd: isize, exe: &str, title: &str, class_name: &str) -> WindowInfo {
-        WindowInfo {
-            hwnd,
-            pid: 100,
-            title: title.to_string(),
-            class_name: class_name.to_string(),
-            is_minimized: false,
-            exe_path: Some(exe.to_string()),
-        }
-    }
-
-    #[test]
-    fn groups_by_exe_and_filters_shell_windows_and_own_process() {
-        let windows = vec![
-            window(
-                1,
-                "C:\\Apps\\Code.exe",
-                "main.rs - VS Code",
-                "Chrome_WidgetWin_1",
-            ),
-            window(2, "C:\\Apps\\Code.exe", "另一个窗口", "Chrome_WidgetWin_1"),
-            window(3, "C:\\Windows\\explorer.exe", "Program Manager", "Progman"),
-            window(4, "C:\\Windows\\explorer.exe", "下载", "CabinetWClass"),
-            window(
-                5,
-                "C:\\Windows\\SystemApps\\ShellExperienceHost.exe",
-                "Shell",
-                "Windows.UI.Core.CoreWindow",
-            ),
-            window(6, "C:\\Develop\\task-dock.exe", "Task Dock", "Tauri"),
-            window(
-                7,
-                "C:\\Windows\\System32\\ApplicationFrameHost.exe",
-                "计算器",
-                "ApplicationFrameWindow",
-            ),
-            window(
-                8,
-                "C:\\Windows\\System32\\ApplicationFrameHost.exe",
-                "设置",
-                "ApplicationFrameWindow",
-            ),
-        ];
-        let apps = collect_running_windows(windows, 2, Some("C:\\Develop\\task-dock.exe"));
-        assert_eq!(apps.len(), 4);
-        assert_eq!(apps[0].display_name, "Visual Studio Code");
-        assert_eq!(apps[0].target_id, "running:C:\\Apps\\Code.exe");
-        assert!(apps[0].is_foreground);
-        assert_eq!(apps[1].display_name, "文件资源管理器");
-        assert_eq!(apps[1].target_id, "running:C:\\Windows\\explorer.exe");
-        assert_eq!(apps[2].target_id, "running:hwnd:7");
-        assert_eq!(apps[2].display_name, "计算器");
-        assert_eq!(apps[3].target_id, "running:hwnd:8");
-        assert_eq!(apps[3].display_name, "设置");
-    }
-
-    #[test]
-    fn appends_unpinned_running_apps_and_dedupes_by_exe_or_name() {
-        let shell_app = |id: &str, name: &str, exe: &str, running: bool| ShellApp {
-            target_id: id.into(),
-            display_name: name.into(),
-            exe_path: exe.into(),
-            category: "应用".into(),
-            favorite: false,
-            search_keys: vec![],
-            last_used_at: None,
-            use_count: 0,
-            running,
-            is_foreground: false,
-        };
-        let pinned = vec![
-            shell_app("wechat", "微信", "C:\\Apps\\WeChat.exe", true),
-            shell_app("vscode", "VS Code", "C:\\Apps\\Code.exe", false),
-        ];
-        let mut dock = vec![pinned[0].clone(), pinned[1].clone()];
-        append_running_list(
-            &mut dock,
-            &pinned,
-            vec![
-                shell_app("wechat", "微信", "c:/apps/wechat.exe", true),
-                shell_app("installed:code", "Visual Studio Code", "C:/Apps/Code.exe", true),
-                shell_app(
-                    "running:C:\\Windows\\System32\\notepad.exe",
-                    "记事本",
-                    "C:\\Windows\\System32\\notepad.exe",
-                    true,
-                ),
-                shell_app("running:hwnd:7", "设置", "C:\\Windows\\SystemApps\\FrameHost.exe", true),
-                shell_app("running:hwnd:8", "照片", "C:\\Windows\\SystemApps\\FrameHost.exe", true),
-            ],
-        );
-        let ids: Vec<&str> = dock.iter().map(|app| app.target_id.as_str()).collect();
-        assert_eq!(
-            ids,
-            vec![
-                "wechat",
-                "vscode",
-                "running:C:\\Windows\\System32\\notepad.exe",
-                "running:hwnd:7",
-                "running:hwnd:8",
-            ]
-        );
-    }
-
-    #[test]
-    fn maps_running_shell_apps_and_parses_target_ids() {
-        let apps = shell_apps_from_running(vec![RunningWindowApp {
-            target_id: "running:C:\\Apps\\Notes.exe".into(),
-            exe_path: "C:\\Apps\\Notes.exe".into(),
-            display_name: "笔记".into(),
-            window_title: "笔记 - 新文档".into(),
-            hwnd: 9,
-            is_foreground: false,
-        }]);
-        assert_eq!(apps.len(), 1);
-        assert!(apps[0].running);
-        assert!(!apps[0].is_foreground);
-        assert_eq!(apps[0].category, "运行中");
-        assert!(apps[0].search_keys.contains(&"notes".to_string()));
-        assert_eq!(
-            exe_from_target_id("running:C:\\Apps\\Notes.exe"),
-            Some("C:\\Apps\\Notes.exe")
-        );
-        assert_eq!(exe_from_target_id("running:hwnd:9"), None);
-        assert_eq!(target_id_for_hwnd(9), "running:hwnd:9");
-        assert_eq!(
-            target_id_for_exe("C:\\Apps\\Notes.exe"),
-            "running:C:\\Apps\\Notes.exe"
-        );
-        assert_eq!(exe_from_target_id("winpin:code.lnk"), None);
-    }
-}
+mod tests;

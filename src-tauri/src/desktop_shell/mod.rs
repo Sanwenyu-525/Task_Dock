@@ -54,7 +54,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::db::{Db, Settings};
 use crate::error::{AppError, AppResult};
 use crate::navigation::router::{self, NavigateOptions};
-use crate::navigation::{NavigationResult, ACTION_FOCUS_WINDOW, ACTION_OPEN_APP};
+use crate::navigation::{NavigationResult, ACTION_OPEN_APP};
 
 use geometry::RectPx;
 use hook::{HookAction, KeyHook};
@@ -447,6 +447,9 @@ pub async fn launch_target(
         // Windows 任务栏固定项未匹配到应用库目标时，target_id 带 `winpin:` 前缀：
         // 按快捷方式 key 打开任务栏固定目录内真实存在的 .lnk（不执行任意路径）。
         if let Some(key) = taskbar_pins::pin_key_from_target_id(&target_for_task) {
+            if let Some(result) = running_apps::focus_existing_for_target(&db, &target_for_task) {
+                return result;
+            }
             let key = key.to_string();
             return match taskbar_pins::launch_pin_by_key(&key) {
                 Ok(()) => NavigationResult {
@@ -483,22 +486,16 @@ pub async fn launch_target(
             };
         }
         // 任务栏运行中应用条目：`running:` 前缀只聚焦当前仍存在的窗口（或 UWP 宿主句柄），
-        // 不启动新进程、不执行前端传入参数。
+        // 不启动新进程、不执行前端传入参数；同 exe 多窗口按 Z 序循环。
         if target_for_task.starts_with(running_apps::RUNNING_TARGET_PREFIX) {
-            return match running_apps::focus_app(&target_for_task) {
-                Ok(()) => NavigationResult {
-                    success: true,
-                    requested_action: ACTION_FOCUS_WINDOW.to_string(),
-                    actual_action: Some(ACTION_FOCUS_WINDOW.to_string()),
-                    fallback_used: false,
-                    target_id: target_for_task,
-                    reason: None,
-                    verification_level: "window-confirmed".into(),
-                },
-                Err(reason) => {
-                    NavigationResult::failure(&target_for_task, ACTION_FOCUS_WINDOW, reason)
-                }
-            };
+            return running_apps::focus_navigation_result(
+                &target_for_task,
+                running_apps::focus_app(&target_for_task),
+            );
+        }
+        // 固定项 / 应用库条目：已有运行窗口时聚焦（多窗口循环），没有窗口才继续原有启动流程。
+        if let Some(result) = running_apps::focus_existing_for_target(&db, &target_for_task) {
+            return result;
         }
         router::navigate(&db, &app_for_nav, &target_for_task, &NavigateOptions::default())
     })

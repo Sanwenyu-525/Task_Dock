@@ -12,7 +12,7 @@
 用 Task Dock 自己的任务栏替换 Windows 11 原生任务栏和开始菜单，不注入 Explorer、不改系统文件/注册表，不新增数据表：
 
 - **左天气岛**（`desktop-shell-weather`，158×56 DIP，不聚焦）：Open-Meteo 当前天气与逐小时预报（后端缓存 15 分钟；定位/网络失败显示 `--°` 与「天气暂不可用」），点击开合天气面板。
-- **中 Dock**（`desktop-shell-dock`，不聚焦）：圆形开始按钮、任务视图（`SendInput Win+Tab`）、固定应用磁贴（46×46，36px 真实图标四边 5px 均匀间隙，运行点与前台应用高亮）、搜索入口；鼠标滑过应用区触发波浪放大（升余弦衰减、邻位推开、底部锚定向上生长，尊重 `prefers-reduced-motion`）。**已运行应用**：Dock 除 Windows 固定项前 8 个外，还会追加当前可见顶层窗口里未固定的应用（`running_apps.rs` 复用 `window_manager` 按 exe 分组，过滤任务栏/桌面/系统浮层与 Task Dock 自身，UWP `ApplicationFrameHost` 按窗口独立；保留首次出现顺序，按 exe / 名称 / target_id 与固定项去重），点击运行中条目只聚焦现有窗口（`running:hwnd:` 句柄目标同样先校验仍在顶层窗口列表），不重新启动进程；Dock 每 2 秒刷新一次以同步窗口开关与固定项变化。
+- **中 Dock**（`desktop-shell-dock`，不聚焦）：圆形开始按钮、任务视图（`SendInput Win+Tab`）、固定应用磁贴（46×46，36px 真实图标四边 5px 均匀间隙，运行点与前台应用高亮）、搜索入口；鼠标滑过应用区触发波浪放大（升余弦衰减、邻位推开、底部锚定向上生长，尊重 `prefers-reduced-motion`）。**已运行应用**：Dock 除 Windows 固定项前 8 个外，还会追加当前可见顶层窗口里未固定的应用（`running_apps.rs` 复用 `window_manager` 按 exe 分组，过滤任务栏/桌面/系统浮层与 Task Dock 自身，UWP `ApplicationFrameHost` 按窗口独立；保留首次出现顺序，按 exe / 名称 / target_id 与固定项去重），点击运行中条目只聚焦现有窗口（`running:hwnd:` 句柄目标同样先校验仍在顶层窗口列表），不重新启动进程；点击固定项或应用库条目时若对应 exe 已有运行窗口，也会先聚焦现有窗口（`focus_existing_for_target`），没有窗口才走原启动流程；同一 exe 多窗口时重复点击按 Z 序循环切换（`cycle_target_hwnd`）；Dock 每 2 秒刷新一次以同步窗口开关与固定项变化。
 - **右托盘岛**（`desktop-shell-tray`，靠右，不聚焦）：托盘面板入口（托盘面板含 Windows 托盘图标镜像）、输入法状态（前台键盘布局 中/英）、网络/音量（音量图标支持滚轮 ±5% 调节并合并写入 `desktop_shell_set_volume`）/电池（打开快速设置）、纵向紧凑的蓝牙设备电量芯片与磁盘/内存芯片、切回原生任务栏、时钟日期（未读通知红点）、显示桌面（`SendInput Win+D`）。
 - **快速设置**：顶部媒体卡接入 Windows GSMTC 真实媒体会话——显示来源应用、标题、艺术家/专辑、专辑封面与进度，多系统媒体会话时可切换目标会话，支持播放/暂停、上一首、下一首以及进度条点击/拖动/键盘（←/→ ±5 秒、Home/End）跳转；没有活跃会话时隐藏卡片。Wi‑Fi / 蓝牙采用复合磁贴——左半区切真实 Radio 开关，右半区进入详情子页（当前 Wi‑Fi 连接 / 真实蓝牙设备电量，可返回、刷新或打开 Windows 设置）；进入子页时锁定主面板高度，列表区内部滚动，底部操作贴底。另有亮度/音量滑杆、飞行模式、节电模式与所有设置入口。
 - **共享浮层**（`desktop-shell-menu`，可聚焦、失焦自动收起）：承载开始菜单、快速设置、日历通知、托盘面板、蓝牙设备、系统资源、天气面板；按面板锚点（开始菜单居中、天气左锚、其余右锚）动态定位。
@@ -111,6 +111,7 @@ src/lib/bridge/desktopShell.ts            前端 IPC 封装与类型
 - 前端定向：`npx vitest run src/desktop-shell/shellModel.test.ts src/desktop-shell/shellDataModel.test.ts src/desktop-shell/shell-windows.test.tsx src/desktop-shell/panels.test.tsx src/components/settings/DesktopShellSection.test.tsx`。
 - 媒体模块：Rust `npm run cargo -- test --lib desktop_shell::media`（5 项纯函数单测通过；真机轨迹/封面读取需在 Windows 实机探针核对）；前端 `panels.test.tsx` 覆盖暂停/切歌/键盘与指针跳转、专辑封面渲染、会话切换与动作携带目标会话 id，浏览器 mock IPC 预览见 `.tmp/preview-shell-v2.mjs`。
 - 托盘镜像：Rust `npm run cargo -- test --lib desktop_shell::tray_items`（纯函数单测；真实桌面探针用 `-- --ignored` 手动执行，读取 Windows 11 托盘 UIA 树并在结束时恢复任务栏原状态）；前端 `panels.test.tsx` 覆盖 Windows 托盘分组与点击传 `explorer_tray:*` id。
+- 运行中应用/窗口切换：Rust `npm run cargo -- test --lib desktop_shell::running_apps` 覆盖窗口分组过滤、固定项去重、多窗口 Z 序循环（`cycle_target_hwnd`）与固定项 exe 解析；真机点击行为需在桌面壳层启用后按验收清单复核。
 - 类型与守卫：`npm run typecheck`、`npm run size:guard`（报告模式，历史文件基线不阻断）、`npm run docs:check`。
 
 ## 5. 原生验收清单（Windows 11 真机）
