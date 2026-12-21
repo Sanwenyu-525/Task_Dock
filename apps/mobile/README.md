@@ -1,20 +1,15 @@
 # TaskDock Mobile（Android，独立模式 + 局域网配对/同步）
 
-Task Dock 的手机端。业务数据全部落在本机 SQLite；2026-11-08 起支持**用户显式发起的
-局域网配对与连通性测试**（应用内扫码 / 手动输码，令牌存 SecureStore）。
-2026-11-09 起已实现**任务 / 收集箱 / 笔记的手动双向增量同步**（手机「同步」页点「立即同步」，
-pull → push → 再 pull）；文件互传走同一配对通道的独立协议。两者都只在用户已配对的局域网内、
-由用户操作触发，后台同步与字段级自动合并仍未实现。
-2026-11-12 起传输为 **TLS-only（协议 v2，证书 SPKI 指纹固定）**。
-2026-11-13 真机收口：**v2 配对 / 双向同步 / 文件互传在物理机端到端通过**（vivo V2323A ↔
-真实桌面服务）；同轮修复 3 个真机才暴露的缺陷——TLS 证书必须是叶证书（CA 根证书被
-Android 拒绝，`KEY_USAGE_BIT_INCORRECT`）、`secure-http` 未落地请求方法/头部/请求体
-（POST 变无头 GET、Bearer 丢失）、重配对不重置增量游标。
-协议与边界见 `docs/mobile/06-pairing.md`、`07-sync.md`、`08-file-transfer.md`、
-`12-transport-security.md`。
+Task Dock 的手机端。业务数据全部落在本机 SQLite；支持**局域网配对与连通性测试**（应用内扫码 /
+手动输码，令牌存 SecureStore）、**任务 / 收集箱 / 笔记的增量同步**与文件互传，传输为
+**TLS-only（协议 v2，证书 SPKI 指纹固定）**。2026-11-13 真机收口：**v2 配对 / 双向同步 /
+文件互传在物理机端到端通过**（vivo V2323A ↔ 真实桌面服务）。
+2026-12-19 起新增：任务 / 笔记的**字段级自动合并**，以及**默认关闭、用户显式开启**的
+「后台仅拉取」周期任务（Android WorkManager，只 pull；真机存活率与系统唤醒未验证）。
+远程推送与后台 push 未实现。协议与边界见 `docs/mobile/06-pairing.md`、`07-sync.md`、
+`08-file-transfer.md`、`12-transport-security.md`、`11-background-sync-design.md`。
 
-> 更正（2026-11-12）：本 README 此前写「数据同步仍未实现」，与代码不符
-> （同步 2026-11-09 已落地），本段已更正；历史描述见 git 历史。
+> 开发红线与提交前自检以 [AGENTS.md](AGENTS.md) 为准；`docs/mobile/` 为专题规范。
 
 ## 技术栈
 
@@ -47,7 +42,7 @@ apps/mobile/
     domain/                  纯函数层：类型 + 筛选/排序/时间格式化 + 重复规则（零 React、零 SQLite）
     db/                      schema(迁移序列) / 连接 / tasks / taskUpdate / captures / kv / diagnostics
     notifications/           reminders（通道与排期）+ reminderEngine（全局对账）+ actions（通知按钮）
-    lib/                     insets / errors / id / sync（协议与客户端骨架，不发真实请求）
+    lib/                     insets / errors / id / hub / sync（配对、TLS 客户端、同步引擎、文件互传、自动同步与后台仅拉取）
     screens/                 任务 / 收集箱 / 设置
     components/              GlassCard / SwipeRow / BottomSheet / SearchField / TaskEditorSheet / ...
     theme/                   Token / 主题上下文 / 动效（含减少动态效果）/ 阴影
@@ -66,7 +61,7 @@ apps/mobile/
 
 ```bash
 npm run typecheck   # tsc --noEmit
-npm test            # vitest：126 例（协议/加密/客户端/DB 迁移/同步编排 + 小组件/深链/分享队列/遗留连接判定纯函数）
+npm test            # vitest：协议/加密/客户端/DB 迁移/同步编排/自动合并/后台拉取 + 小组件/分享等纯函数
 ```
 
 测试目录有两处：`src/**/*.test.ts`（同步与数据层，node:sqlite 真实 SQL harness）与
@@ -125,11 +120,9 @@ npx expo run:android                   # 调试构建 + 装机
 npm run typecheck                      # tsc --noEmit
 ```
 
-Release 构建（本机验证用）：
-
-```bash
-cd apps/mobile/android && gradle assembleRelease
-```
+Release 构建（本机验证用）：在仓库根执行 `npm --prefix apps/mobile run build:android`
+（启动前检查物理内存；正式 APK 只从集成快照构建，见 [AGENTS.md](AGENTS.md) §5 与
+[INTEGRATION_BUILD.md](../../docs/INTEGRATION_BUILD.md)）。
 
 `android/local.properties` 需要指向本机 Android SDK；`reactNativeArchitectures` 默认只出
 `arm64-v8a`，出多架构包时改回 `android/gradle.properties`。
@@ -158,21 +151,19 @@ Windows 构建已知约束：
 `splash-mark-dark.png`（深色）。它们必须与 `src/components/LaunchOverlay.tsx` 的骨架几何
 逐项一致，改任一边都要两边同步并重跑 `npx expo prebuild --platform android`。
 
-## 能力边界（2026-11-12 更正）
+## 能力边界
 
-> 更正（2026-11-12）：本节此前写「同步未接线」「局域网 HTTP」「小组件/分享未实现」，
-> 与代码不符。以下为当前事实；历史描述见 git 历史。
-
-- 配对、连通性测试、任务/笔记/收集箱双向同步、冲突与墓碑：**已实现并接线**
-  （2026-11-09 物理机验证）。2026-11-12 起传输为 TLS-only + SPKI 指纹固定（协议 v2）；
-  真机已验证旧 v1 连接 fail-closed 与「需重新配对」提示，**v2 扫码配对/同步端到端仍未复验**。
-  见 `docs/mobile/06-pairing.md`、`07-sync.md`。
+- 配对、连通性测试、任务/笔记/收集箱双向同步、冲突与墓碑、文件互传：**已实现并接线**
+  （2026-11-13 真机 v2 配对/双向同步/文件互传端到端通过；旧 v1 连接 fail-closed 并提示重新配对）。
+  字段级自动合并（任务 / 笔记，2026-12-19）与后台仅拉取（默认关闭，2026-12-19）已落地并有单测，
+  真机未验证；重叠冲突、删除、收集箱与生活实体仍不自动合并，需手动处理。
+  见 `docs/mobile/06-pairing.md`、`07-sync.md`、`08-file-transfer.md`、`12-transport-security.md`。
 - 系统分享接收（`ACTION_SEND` `text/plain`）与主屏小组件（2×2 / 4×2）：**已实现并接入**。
   真机（vivo V2323A / Android 16，2026-11-12）：分享冷/热启动、超长截断、确认落收集箱 PASS；
   小组件 Provider/快照/配置页 PASS，但 vivo 桌面 `requestPinAppWidget` 不弹确认框、
   「原子组件」面板不列标准 AppWidget，落桌面被厂商实现阻断（点击/刷新未验证）。
   见 `docs/mobile/09-share-receive.md`、`10-widget.md`。
-- 后台/自动同步、远程推送：**未实现**（后台方案仅有设计评估，
-  见 `docs/mobile/11-background-sync-design.md`）。
+- 自动同步：前台自动同步已实现；后台仅拉取只 pull、不 push、不写 outbox。
+  远程推送与后台 push **未实现**（见 `docs/mobile/11-background-sync-design.md`）。
 - 重复规则按自然周/自然日计算，**不支持法定节假日与调休跳过**；UI 不宣称支持。
-- iOS：**未验证**（本机无 macOS/Xcode），本轮只做 Android。
+- iOS：**未验证**（本机无 macOS/Xcode），当前只做 Android。

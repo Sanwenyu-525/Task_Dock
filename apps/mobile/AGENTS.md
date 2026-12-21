@@ -5,17 +5,12 @@
 
 ## 1. 定位
 
-> 更正（2026-11-12）：本节此前写「只做 Android 独立模式：不连接桌面端、不发真实网络请求」，
-> 与代码不符——2026-11-08 起有局域网配对，2026-11-09 起有手动同步与文件互传，
-> 2026-11-12 起传输为 TLS-only（协议 v2）。以下为当前边界；历史描述见 git 历史。
-
-- 业务数据全部在本机 SQLite；网络只限**用户已配对**的局域网连接（配对/连接测试由用户显式发起，
-  同步与文件互传可在前台自动触发，见下一条；协议 v2，TLS-only + SPKI 指纹固定，见
-  `docs/mobile/06-pairing.md`、`docs/mobile/14-capture-and-quick-entry.md`）。
-  更正（2026-11-14）：此前本条写「不得新增自动同步」，与用户要求（减少手动步骤）冲突，现改为
-  **允许仅前台的自动同步**：不注册后台任务、不做常驻轮询/网络监听、不申请前台服务
-  （投屏会话是唯一例外，见 §1.1）；
-  判定链与退避见 `src/lib/sync/autoSync.ts`。后台同步仍归 A3 设计，不得在代码中宣称支持。
+- 业务数据全部在本机 SQLite；网络只限**用户已配对**的局域网连接（配对/连接测试由用户显式发起；
+  协议 v2，TLS-only + SPKI 指纹固定，见 `docs/mobile/06-pairing.md`、`docs/mobile/12-transport-security.md`）。
+- 允许**仅前台**自动同步与文件互传：不注册后台任务、不做常驻轮询/网络监听、不申请前台服务
+  （投屏会话是唯一例外，见 §1.1）；判定链与退避见 `src/lib/sync/autoSync.ts`。
+- 另开放**默认关闭、用户显式开启**的「后台仅拉取」周期任务（`expo-background-task` → Android WorkManager）：
+  只 pull，不 push、不写 outbox、不发通知/前台服务；边界见 §1.2。
 - 所有请求必须走 `src/lib/sync/secureFetch.ts`（本地原生模块 `modules/secure-http/`，
   仅接受 `https://`）；不得引入绕过指纹固定的网络路径，不得恢复明文放行插件。
   已配对连接缺少已钉住的 SPKI 指纹时必须 **fail-closed**（提示重新配对），
@@ -36,11 +31,14 @@
   快照只写标题/勾选态/计数/时间戳，绝不写令牌、密钥或同步元数据。
 - 桌面端 `http_ingest` 只监听 `127.0.0.1`，不得改成局域网/公网监听，也不得把它当作手机接入点。
 - 不新增依赖（新增必须单独说明理由、体积影响与回退路径并取得同意）。
+  已登记新增：`expo-background-task ~58.0.15` + 配套直接依赖 `expo-task-manager ~58.0.16`
+  （传递依赖 `unimodules-app-loader`；node_modules 约 454 KB；Gradle 引入
+  `androidx.work:work-runtime-ktx:2.10.5`），用于 §1.2 的后台仅拉取。
+  回退：关闭同步页「后台仅拉取」并移除依赖、app.json 插件与 `backgroundPull.ts` / `backgroundTask.ts` 注册。
 
-### 1.1 前台服务的唯一例外：投屏会话（2026-12-14 修订）
+### 1.1 前台服务的唯一例外：投屏会话
 
-§1 此前一律禁止前台服务，用于守住「不后台常驻、不耗待机电量」的承诺。屏幕投送
-（`MediaProjection`）自 Android 10 起被系统强制要求运行在 `mediaProjection` 类型的前台服务里，
+屏幕投送（`MediaProjection`）自 Android 10 起被系统强制要求运行在 `mediaProjection` 类型的前台服务里，
 没有其它合法实现路径，因此开此**唯一**例外，其余禁止项一律不变：
 
 - 允许的 `foregroundServiceType` **只有** `mediaProjection`；权限只加 `FOREGROUND_SERVICE` 与
@@ -55,16 +53,34 @@
   都必须 `stopForeground(STOP_FOREGROUND_REMOVE)` 并释放 `MediaProjection`；
   **不允许「保活待重连」**，也不得靠重启服务续命。
 - 同一时刻只允许一个投屏会话；投屏期间不得顺带同步、上传附件、录音或跑其它后台工作。
-- 仍然禁止：`WorkManager` / `JobScheduler` / `AlarmManager` 周期任务 / `BOOT_COMPLETED` 自启 /
-  后台网络监听 / 其它任何类型的前台服务。后台同步与远程推送仍未实现，代码与界面都不得宣称支持。
+- 仍然禁止（§1.2 的后台仅拉取除外）：`JobScheduler` / `AlarmManager` 周期任务 / `BOOT_COMPLETED` 自启 /
+  后台网络监听 / 其它任何类型的前台服务；任何形式的后台 push、后台写库（outbox）与后台常驻服务。
+  后台 push 与远程推送仍未实现（仅在 §1.2 例外内支持周期只读拉取），代码与界面不得宣称支持推送。
 - 落地时必须同步：主清单只多出上述两个权限与一个 `service` 声明，`allowBackup` 仍为 `false`；
   改完重跑 prebuild 并对照 `docs/mobile/05-build.md` §8.5 的静态核对表。
+- 现状：`modules/cast-stream/` 是**唯一**的前台服务实现（`CastForegroundService`，
+  `foregroundServiceType="mediaProjection"`），协议与降级口径见 `docs/mobile/20-cast-streaming.md`；
+  主清单只允许 `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_MEDIA_PROJECTION` + `POST_NOTIFICATIONS`
+  与这一个 `service` 声明。新增第二个前台服务、改成常驻/自启动/自动重连都属于越界，必须先改本节。
 
-> 状态（2026-12-14 更新）：边界已按此落地。`modules/cast-stream/` 是**目前唯一**的前台服务实现
-> （`CastForegroundService`，`foregroundServiceType="mediaProjection"`），协议与降级口径见
-> `docs/mobile/20-cast-streaming.md`；主清单仍只有 `FOREGROUND_SERVICE` +
-> `FOREGROUND_SERVICE_MEDIA_PROJECTION` + `POST_NOTIFICATIONS` 与一个 `service` 声明。
-> 新增第二个前台服务、改成常驻/自启动/自动重连，都属于越界，必须先改本节。
+### 1.2 周期后台任务的唯一例外：后台仅拉取
+
+- **默认关闭**：kv 开关 `sync.background.pull_enabled` 默认 `0`，只有用户在同步页「后台仅拉取」
+  显式打开后才向系统注册；解除/清空配对自动注销（开关值保留），重新配对恢复注册。
+- **只 pull**：任务回调只调用 `engine.pullOnlyNow()`（`pullAll` 最多 10 页）；不读/不写 outbox、
+  不调用 `/v1/ops`、不发本地通知/Toast、不启前台服务、不做常驻轮询。
+- **同一套门禁**：必须在后台开关开 + 前台自动同步总开关开 + 已配对且非旧连接 + 有令牌
+  + 同步不在途；「仅 Wi-Fi 下同步」开启时计费网络与无法判定的网络都跳过（fail-closed）。
+  判定见 `src/lib/sync/backgroundPull.ts` 的 `decideBackgroundPull`，任何一项不满足静默跳过。
+- 调度：`expo-background-task`（Android 端 WorkManager），请求最小间隔 30 分钟；系统只把它当
+  最小值，实际触发时间由系统决定（vivo 等厂商后台策略可能进一步推迟）。注册/注销见
+  `src/lib/sync/backgroundTask.ts`，任务在入口 `index.ts` 于根组件注册前定义。
+  合并清单由这两个官方库自动带入 `WorkManagerInitializer`、`SystemJobService`、
+  `TaskJobService`、`TaskBroadcastReceiver` 及 WorkManager 自带的 `RECEIVE_BOOT_COMPLETED`
+  重排接收器（用于系统重启后恢复已注册任务）；**不得**再新增应用自有的 BOOT_COMPLETED 接收器。
+- **范围**：仅 Android（iOS 未构建）；任务在 `src/lib/sync/__tests__/` 有判定/调度/仅拉取单测，
+  **真机存活率与系统唤醒未验证**（无设备在位），不得在 UI 或文档里承诺准时执行。
+- 新增/调整后台任务类型、周期或允许 push 均须先改本节；不得借本例外恢复其它周期任务。
 
 ## 2. 分层红线
 
@@ -112,7 +128,7 @@
   明确拒绝，需先在集成构建工作区内 `npx expo prebuild` 或改用主工作区的调试产物；该工作区的
   `apps/mobile/node_modules` 也按 `apps/mobile/package-lock.json` 一致性链接，缺依赖时不会静默构建。
   日常自测仍可直接用
-  `npm --prefix apps/mobile run build:android`（Windows 等待共享构建名额后执行 Gradle）。机制见
+  `npm --prefix apps/mobile run build:android`（Windows 启动前检查物理内存使用率，低于 85% 直接执行 Gradle）。机制见
   [docs/INTEGRATION_BUILD.md](../../docs/INTEGRATION_BUILD.md)。
 
 ## 6. 改完必须做
@@ -121,26 +137,16 @@
    纯函数/数据层/协议改动必须补 vitest 用例（node:sqlite harness 跑真实 SQL，
    不为测试重写业务逻辑）。
 2. 纯函数改动：执行与受影响功能直接相关的专项测试并补回归用例（重复任务规则、任务查询/搜索、
-   同步协议、导航纯函数、数据模型各按对应测试入口），报告实际 PASS/FAIL 数，不许只说「通过」。
-   `tmp/acceptance/mobile-app-skeleton/logic/check.cjs` 是 2026-11-08 的历史专项脚本（`tmp/`
-   不入库，新环境默认不存在），只覆盖
-   重复规则/搜索匹配/笔记文本，且需先把 `src/domain/*.ts` 编译到 `tmp/.../logic/js` 并补
-   `{"type":"commonjs"}`（见 `docs/mobile/04-testing.md`）；仅在改动落入其覆盖范围且产物可用时
-   执行，产物不可用则如实写「未执行」并改用对应测试入口，不得当作全移动端统一测试框架。
+   同步协议、导航纯函数、数据模型等按对应测试入口），报告实际 PASS/FAIL 数，不许只说「通过」。
+   仅在本地存在历史专项脚本且改动落入其覆盖范围时执行；产物不可用则如实写「未执行」并改用对应 vitest 入口，不得当作全移动端统一测试框架。
 3. 涉及数据/通知/UI：真机走一遍受影响用例；模拟器或「看起来没问题」不算证据。
 4. 任务级报告写 `tmp/acceptance/<task-name>/report.md`（当前任务专属目录，短横线英文）；
    历史报告保持原样，不改写。分节：范围/根因/修改/命令与退出码/已验证/未验证/证据路径/结论。
-5. 交付前列 `git status`，只含本次预期改动；不自动 commit / push。
+5. 交付前列 `git status`，只含本次预期改动；提交按根规范，不自动 push。
 
 ## 7. Skill 路由（移动端）
 
-- 新增页面或重做界面：`frontend-design` + `ui-ux-pro-max`（只取适用于 Flat/touch-first 的原则，
-  其 landing 模板与配色不适用于本产品）。
-- 视觉精修/字号层级：`impeccable`（窄幅精修，先跑 `scripts/impeccable context`）+ 适用的
-  `design-taste-frontend`。
-- 动效与减少动态：`animate` / `emil-design-eng`；性能问题用 `animation-performance`。
-- Expo/RN 具体能力：`expo-native-ui`、`expo-design-system`、`expo-project-structure` 等
-  `expo-*` Skill；只读当前栈适用的条目。
+- 先按根 [Skill 路由](../../docs/AGENT_SKILL_ROUTING.md) 选 Skill（其中已含移动端行）：新增页面/视觉精修/动效/Expo 能力分别取对应 Skill，只读当前 Flat、touch-first 与 Expo 栈适用的条目。
 - **项目规范优先**：`docs/mobile/` 与根 `AGENTS.md` 的约束高于 Skill 建议；Skill 不得另造设计语言。
 
 ## 8. 禁止

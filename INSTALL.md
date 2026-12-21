@@ -1,12 +1,16 @@
-# task_dock Skills V3 — 安装与边界
+# task_dock 项目 Skills — 清单与边界
 
-将此压缩包解压到 task_dock 仓库根目录。内部 `.agents/skills/` 为四个项目 Skill；若 V2 已存在，同名文件会被更新，旧版模板路径不再沿用（可自行对比后移除）。**不要覆盖其他 Agent 的工作树修改。**
+项目 Skills 随仓库跟踪在 `.agents/skills/`，无需额外解压安装。当前包含：
 
-## 核心内容
 - `taskdock-acceptance`：功能验收的流程、参考矩阵、只读预检、证据清单校验、模板。
 - `taskdock-ui-acceptance`：WebView2/原生 UI 验收、目标效果图资产登记与完整性校验、截图清单校验。
 - `taskdock-performance-audit`：有界队列/内存/CPU 生命周期审计、CSV 统计、实验协议。
 - `taskdock-remediation-prompt`：证据驱动的开发 Agent 交接和修复任务初稿。
+- `taskdock-audit-repair`：全模块架构审计与分批修复协调。
+- `taskdock-ux-review`：工作空间 UI/UX 审查与视觉精修流程。
+- `spec-one-round-review`：设计/架构方案的单轮对抗性审查。
+
+路由与边界见 [docs/AGENT_SKILL_ROUTING.md](docs/AGENT_SKILL_ROUTING.md)。
 
 ## 重要原则
 1. `assets/templates/` 仅放**模板**。实际截图、报告、JSON 清单、日志和性能指标都放 `tmp/acceptance/<task-name>/` 或 `tmp/debug/<task-name>/`。

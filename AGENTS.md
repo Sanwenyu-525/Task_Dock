@@ -6,7 +6,16 @@
 ## 1. 项目与开工
 
 Windows 桌面任务/启动器/Agent 中枢：Tauri 2 + Rust、React + TypeScript + Vite + Zustand、SQLite。
-Android 任务先读 [移动端规范](apps/mobile/AGENTS.md)。
+
+目录级规范（与根规范同时生效，更具体者优先）：
+- 桌面前端 `src/`：无独立 AGENTS，按 [前端架构](docs/architecture/FRONTEND_ARCHITECTURE.md) 执行
+- 后端 `src-tauri/`：[src-tauri/AGENTS.md](src-tauri/AGENTS.md)
+- Android 伴随端 `apps/mobile/`：[移动端规范](apps/mobile/AGENTS.md)
+- 云端控制面 `services/personal-hub-control-plane/`：[控制面规范](services/personal-hub-control-plane/AGENTS.md)
+- 自动化脚本 `scripts/`：[脚本规范](scripts/AGENTS.md)
+- 本地补丁依赖 `vendor/native-tls/`：[vendor 规范](vendor/native-tls/AGENTS.md)
+
+术语查 [CONTEXT.md](CONTEXT.md)；文档按 [索引](docs/README.md) 定位。
 
 - 开工执行 `git status --short`、检查暂存区，明确本次写入范围；未提交/未跟踪改动默认属于其他任务。
 - 先读相关源码/测试；文档按 [索引](docs/README.md) 定位，只读相关章节，不递归展开全部链接。
@@ -21,7 +30,7 @@ Android 任务先读 [移动端规范](apps/mobile/AGENTS.md)。
   单次改动收敛在一个可独立验证的范围内，确实需要扩大影响面时先说明理由与影响范围，再继续。
 - 优先修根因，不用固定延时、重试或吞异常掩盖问题；必要兜底说明原因。
 - 保持公开契约兼容；破坏性变更先说明影响、迁移与回退。不伪造需求、设计历史或验证结果。
-- 派发子代理时沿用 Codex 全局默认配置，当前为 GPT-6.2 Sol（`gpt-6.2-sol`）、极高推理强度（`xhigh`）。用户明确指定其他模型或推理强度时，按该任务的要求派发。
+- 派发子代理时沿用当前环境的默认模型与推理强度；用户明确指定其他模型或推理强度时，按该任务的要求派发。
 
 ## 3. Git 与共享工作区安全
 
@@ -39,12 +48,14 @@ Android 任务先读 [移动端规范](apps/mobile/AGENTS.md)。
 及对应模块章节。分层、安全、数据兼容与异步资源生命周期不得绕过。
 涉及文件规模或模块拆分时，先读 [编码规范 §11](docs/engineering/CODING_STANDARDS.md#11-代码规模与模块拆分)
 与 [质量门禁 §7](docs/engineering/QUALITY_GATES.md#7-代码规模与模块拆分门禁)。
+`src-tauri/components/` 与 `src-tauri/boot/` 是不在构建内的遗留平行源码树（架构守卫 `DUP-001`），禁止修改、迁移或删除，除非任务明确授权清理。
 
 ## 5. 检查与验收
 
 - 先做定向检查，按影响扩大；命令与运行纪律见 [DEVELOPMENT](docs/DEVELOPMENT.md) 对应章节。
-- **Windows 本机同一时间最多一路重型构建**（只要一路，不需要两路并行），用户手动 Dev、所有聊天、子代理、worktree 和临时脚本合计；**物理内存使用率低于 85% 即可构建**（达到或超过 85% 先等内存回落，不再另查系统提交余量）。已有构建时等它自然结束，下一次优先给手动 Dev。
-  手动 `npm run tauri dev` 与后台重型命令统一走[共享入口](docs/DEVELOPMENT.md#windows-本机重型构建并发)，脚本自动等待。Dev 监听期间持续占用名额，Agent 优先复用该实例验收。
+  根 `npm run typecheck` / `npm test` 仅覆盖桌面前端 `src/**`；移动端在 `apps/mobile`、控制面在 `services/personal-hub-control-plane` 分别运行 `npm test`（命令见各自 AGENTS.md）。
+- **Windows 本机重型构建准入只看物理内存使用率**：低于 85% 即可直接构建，达到或超过 85% 先等内存回落，不再另查系统提交余量。用户手动 Dev、所有聊天、子代理、worktree 和临时脚本一视同仁，不区分手动/后台，也不再用单路名额互斥排队，多个构建可同时进行。
+  手动 `npm run tauri dev` 与后台重型命令统一走[共享入口](docs/DEVELOPMENT.md#windows-本机重型构建并发)，脚本启动前自动检查内存。Dev 实例仍优先复用现有实例验收。
 - 普通功能默认走 [Dev 功能验收](docs/DEVELOPMENT.md#23-dev-功能验收操作规范)，隔离数据并确认实例运行当前代码。
   Release 专属行为才走 [统一集成/构建/验收](docs/INTEGRATION_BUILD.md)，正式包只来自集成快照。
 - 按 [验收路由](docs/ACCEPTANCE_ROUTING.md) 选择通道、记录证据与结论；自动化/浏览器结果不能替代原生和系统层验证。
@@ -73,6 +84,7 @@ Skill 仅按任务选用并实际读取，见 [Skill 路由](docs/AGENT_SKILL_RO
 
 - 行为、接口或数据变化同步原归属文档；重要架构取舍记 `docs/adr/`。完成前做文档影响检查，
   规则见 [文档索引](docs/README.md#维护与文档影响检查)；不新建重复手册，不覆盖历史决策/证据。
+  文档改动后运行 `npm run docs:check`（严格模式 `npm run docs:check:strict`）。
 - 不提交用户数据库、剪贴板正文/图片、密钥/令牌、个人路径、敏感日志或临时产物。
 - 检查通过后只提交本任务改动：精确路径 `git add` → 复核 `git diff --cached` → `git commit`；
   编辑前后及交付前复核暂存区和剩余工作树，不带入他人改动。
