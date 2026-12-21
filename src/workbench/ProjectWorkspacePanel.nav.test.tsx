@@ -606,6 +606,7 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     const sub = subNav("写作工作台子模块");
     expect(frame.classList.contains("wb-project-novel-writing")).toBe(true);
     expect(header?.classList.contains("ws-tabs--novel-writing")).toBe(true);
+    expect(header?.classList.contains("ws-tabs--novel")).toBe(true);
     expect(sub.classList.contains("ws-novel-writing-subnav")).toBe(true);
     expect(registerDetailSuppressed).toHaveBeenLastCalledWith(true);
 
@@ -623,6 +624,7 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     await waitFor(() => expect(activeModule()).toBe("overview"));
     expect(frame.classList.contains("wb-project-novel-writing")).toBe(false);
     expect(header?.classList.contains("ws-tabs--novel-writing")).toBe(false);
+    expect(header?.classList.contains("ws-tabs--novel")).toBe(true);
     expect(registerDetailSuppressed).toHaveBeenLastCalledWith(false);
   });
 
@@ -1070,7 +1072,7 @@ describe("沉浸模式专属导航", () => {
     // 同一工作空间类型、不同项目：展开状态不能沿用上一个项目的收起结果。
     await waitFor(() => expect(groupButton("故事规划").getAttribute("data-expanded")).toBe("true"));
     expect(groupButton("写作工作台").getAttribute("data-expanded")).not.toBe("true");
-    expect(currentOf(subNav("故事规划子模块"))).toEqual(["故事规划"]);
+    expect(currentOf(subNav("故事规划子模块"))).toEqual(["规划总览"]);
     expect(
       within(sidebar())
         .getAllByRole("button")
@@ -1771,26 +1773,28 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     const columns = Array.from(settings!.children);
     expect(columns).toHaveLength(2);
 
-    // 左主区：项目信息 → 项目目标资料 → 能力 → 成员 → 仓库 → 数据与安全 → 项目资源。
+    // 左主区：项目信息 → 项目目标资料 → 能力 → 仓库 → 项目资源。
     expect(columns[0].className).toContain("ws-settings-main");
     const left = Array.from(columns[0].children);
     expect(left[0].className).toContain("ws-settings-info");
     // 2026-12-01（ADR-0027）：项目根字段（目标/描述/目标日期）并入设置页，紧跟项目信息。
     expect(left[1].className).toContain("ws-settings-root");
     expect(left[2].className).toContain("ws-settings-cap");
-    expect(left[3].className).toContain("ws-settings-members");
-    expect(left[4].className).toContain("ws-settings-repos");
-    expect(left[5].className).toContain("ws-settings-security");
-    expect(left[6].getAttribute("data-testid")).toBe("resources-stub");
+    expect(left[3].className).toContain("ws-settings-repos");
+    expect(left[4].getAttribute("data-testid")).toBe("resources-stub");
 
-    // 右辅助区：只读工作空间配置 + 可写项目管理。
+    // 右辅助区：只读工作空间配置 + 只读说明（成员与权限/数据与安全）+ 可写项目管理。
     expect(columns[1].className).toContain("ws-settings-aside");
     const right = Array.from(columns[1].children);
-    expect(right).toHaveLength(2);
+    expect(right).toHaveLength(4);
     expect(right[0].className).toContain("ws-settings-workspace");
     expect(right[0].getAttribute("data-mode")).toBe("readonly");
-    expect(right[1].className).toContain("ws-settings-danger");
-    expect(right[1].getAttribute("data-mode")).toBe("editable");
+    expect(right[1].className).toContain("ws-settings-members");
+    expect(right[1].getAttribute("data-mode")).toBe("readonly");
+    expect(right[2].className).toContain("ws-settings-security");
+    expect(right[2].getAttribute("data-mode")).toBe("readonly");
+    expect(right[3].className).toContain("ws-settings-danger");
+    expect(right[3].getAttribute("data-mode")).toBe("editable");
 
     // DOM 顺序即视觉与键盘顺序；旧的小屏 order 重排不得回归。
     expect(panelStyles).not.toMatch(/\.ws-settings-(?:info|cap|danger)[^{]*\{[^}]*[;{\s]order\s*:/);

@@ -734,7 +734,10 @@ src-tauri/src/commands/backup.rs           # BACKUP_TABLES / EXTENDED_TABLES 登
 - **推进**：写作事项输入行在宽内容区保持同一行、窄内容区自然换行；列表显示标题/阶段/状态/
   改状态/删除。任务关联统一搜索与状态筛选，已关联与可关联两个区域各自显示数量与操作，
   保留分页与按需查询（200 条窗口），取消关联只解除弱引用。
-- **项目设置**：项目信息改为结构化事实行；编辑/归档与删除分层，删除单独放入危险操作区；
+- **项目设置**：左主区为项目自身的资料与能力（项目信息 / 项目目标资料 / 工作空间能力 /
+  仓库与目录配置 / 项目资源），右辅助区承接跨模块只读说明与生命周期操作（工作空间配置 /
+  成员与权限 / 数据与安全 / 项目生命周期），两列高度相近，避免右栏只剩两张卡悬空留白；
+  项目信息改为结构化事实行；编辑/归档与删除分层，删除单独放入危险操作区；
   保留 `ProjectResourcesCard`（只保留引用关系，不复制目标）；能力清单折叠展示。
 - **样式归属**：`src/workbench/ProjectWorkspacePanel.css`、`src/workspace/ProjectLayoutEditor.css`、
   `src/workbench/creative/novel/manuscript.css`、`src/workbench/creative/novel/novel.css`。

@@ -116,7 +116,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("ProjectSettingsPanel · 分组与只读边界", () => {
-  it("左主区按项目信息/能力/成员/仓库/数据安全/资源分组，右辅助区只读与可写分层", () => {
+  it("左主区按项目信息/目标/能力/仓库/资源分组，右辅助区承接只读说明与生命周期", () => {
     const { container } = render(<ProjectSettingsPanel {...props()} />);
     const root = container.querySelector(".ws-settings");
     expect(root).not.toBeNull();
@@ -126,27 +126,30 @@ describe("ProjectSettingsPanel · 分组与只读边界", () => {
     expect(columns[0].className).toContain("ws-settings-main");
     expect(columns[1].className).toContain("ws-settings-aside");
 
+    // 左主区只留项目自身的资料与能力；成员与数据安全移入右辅助区，避免右栏只剩两张卡悬空。
     const mainChildren = Array.from(columns[0].children);
     const mainSections = mainChildren.map((node) => node.className);
     expect(mainSections[0]).toContain("ws-settings-info");
     // 2026-12-01（ADR-0027）：项目根字段并入设置页，紧跟项目信息。
     expect(mainSections[1]).toContain("ws-settings-root");
     expect(mainSections[2]).toContain("ws-settings-cap");
-    expect(mainSections[3]).toContain("ws-settings-members");
-    expect(mainSections[4]).toContain("ws-settings-repos");
-    expect(mainSections[5]).toContain("ws-settings-security");
-    expect(mainChildren[6].getAttribute("data-testid")).toBe("resources-stub");
+    expect(mainSections[3]).toContain("ws-settings-repos");
+    expect(mainChildren[4].getAttribute("data-testid")).toBe("resources-stub");
 
     const aside = Array.from(columns[1].children);
     expect(aside[1].className).toContain("ws-settings-workspace");
     expect(aside[1].getAttribute("data-mode")).toBe("readonly");
-    expect(aside[2].className).toContain("ws-settings-danger");
-    expect(aside[2].getAttribute("data-mode")).toBe("editable");
+    expect(aside[2].className).toContain("ws-settings-members");
+    expect(aside[2].getAttribute("data-mode")).toBe("readonly");
+    expect(aside[3].className).toContain("ws-settings-security");
+    expect(aside[3].getAttribute("data-mode")).toBe("readonly");
+    expect(aside[4].className).toContain("ws-settings-danger");
+    expect(aside[4].getAttribute("data-mode")).toBe("editable");
 
     // 只读说明与真实原因：没有项目级设置键，不渲染第二套开关。
     expect(screen.getByText(/暂不支持按项目单独设置/)).toBeTruthy();
     expect(within(aside[1] as HTMLElement).getByText("只读")).toBeTruthy();
-    expect(within(aside[2] as HTMLElement).getByText("可写")).toBeTruthy();
+    expect(within(aside[4] as HTMLElement).getByText("可写")).toBeTruthy();
   });
 
   it("未接入入口保持禁用并标注原因，不提供可点击的假按钮", () => {

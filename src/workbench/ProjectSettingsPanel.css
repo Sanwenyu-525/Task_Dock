@@ -1,6 +1,7 @@
-/* 项目设置页样式（从 ProjectWorkspacePanel.css 拆出）：项目信息 / 工作空间能力 /
-   成员与权限 / 仓库与目录 / 数据与安全 / 项目资源（左主区），工作空间配置（只读）
-   与项目管理（可写）作为右辅助区。颜色只用语义 Token，深浅主题由 Token 自动切换。 */
+/* 项目设置页样式（从 ProjectWorkspacePanel.css 拆出）：项目信息 / 项目目标资料 /
+   工作空间能力 / 仓库与目录配置 / 项目资源（左主区），工作空间配置（只读）/ 成员与权限 /
+   数据与安全 / 项目生命周期（右辅助区）。两列按内容高度分配，右栏不再只剩两张卡悬空；
+   颜色只用语义 Token，深浅主题由 Token 自动切换。 */
 
 /* ── 页面骨架：左主区 + 右辅助区 ──────────────────────────────────── */
 .ws-settings {
@@ -51,7 +52,7 @@
 }
 
 /* 开发设置用普通卡片和真实状态徽标表达只读，不额外叠放段首说明。 */
-.ws-settings--development .ws-settings-workspace[data-mode="readonly"] {
+.ws-settings--development .ws-settings-aside .ws-card[data-mode="readonly"] {
   border-style: solid;
   background: var(--color-bg-surface);
 }
@@ -236,10 +237,12 @@
   min-width: 0;
 }
 
+.ws-settings-field,
 .ws-settings-dev-field {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1-5);
+  min-width: 0;
 }
 
 .ws-settings-dev-field .ws-btn { margin-inline-start: var(--space-1-5); }
@@ -326,10 +329,74 @@
 }
 
 /* ── 仓库与目录 ───────────────────────────────────────────────────── */
+/* 仓库行限在辅助栏：窄栏里按「图标 + 名称/路径 + 状态与操作」自动折行，
+   避免只靠开发工作台（d1.css）的五列网格才排得开。 */
 .ws-settings-repo-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+.ws-settings-repo-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ws-settings-repo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.ws-settings-repo-row:first-child {
+  border-top: 0;
+}
+
+.ws-settings-repo-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  color: var(--color-brand);
+  background: color-mix(in srgb, var(--color-brand) 10%, var(--color-bg-surface));
+}
+
+.ws-settings-repo-copy {
+  display: flex;
+  flex: 1 1 160px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ws-settings-repo-copy strong {
+  font-size: var(--font-size-12-5);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.ws-settings-repo-copy .ws-path {
+  font-size: var(--font-size-micro);
+  color: var(--color-text-muted);
+}
+
+.ws-settings-repo-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-micro);
+  color: var(--color-text-muted);
+  white-space: nowrap;
 }
 
 /* ── 数据与安全 / 工作空间配置行式清单 ─────────────────────────────── */

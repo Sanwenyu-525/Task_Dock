@@ -1,12 +1,14 @@
-//! 项目设置页：左主区 项目信息 / 项目目标资料 / 工作空间能力 / 成员与权限 /
-//! 仓库与目录 / 数据与安全 / 项目资源；右辅助区 只读归属说明 / 项目生命周期。
+//! 项目设置页：左主区 项目信息 / 项目目标资料 / 工作空间能力 / 仓库与目录配置 / 项目资源；
+//! 右辅助区 工作空间配置（只读）/ 成员与权限 / 数据与安全 / 项目生命周期。
 //!
 //! 从 ProjectWorkspacePanel 拆出：编辑/归档/删除的状态与写操作由本组件自持有，
 //! 父级只提供项目、能力声明与「保存后刷新 / 切换守卫」回调。颜色只用语义 Token。
 //!
 //! 2026-11-29 UI 治理：
-//! - 左主区按「项目信息 → 项目目标资料 → 工作空间能力 → 成员与权限 → 仓库与目录
-//!   → 数据与安全 → 项目资源」分组；右辅助区只放「只读配置说明」与「生命周期」；
+//! - 左主区保留项目自身的资料与能力（项目信息 → 项目目标资料 → 工作空间能力 →
+//!   仓库与目录配置 → 项目资源）；跨模块的只读说明与生命周期操作归入右辅助区
+//!   （工作空间配置 → 成员与权限 → 数据与安全 → 项目生命周期），两列高度相近，
+//!   右栏不再只剩两张卡悬空留白；
 //! - 只读 / 未接入配置显式标注原因，不渲染可点击的假入口；
 //! - 成员与权限：本机单用户，无账号/角色/权限接口，不摆演示成员；
 //! - 项目信息编辑注册 `useModuleGuard`：字段与基线不同即视为未保存，
@@ -16,7 +18,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   ClipboardCheck,
-  Code2,
   FolderKanban,
   FolderOpen,
   GitBranch,
@@ -462,9 +463,6 @@ export default function ProjectSettingsPanel({
           </header>
           {!editing ? (
             <div className="ws-settings-info-body">
-              <span className="ws-settings-info-icon" aria-hidden="true">
-                <Code2 size={22} />
-              </span>
               <div className="ws-fact-list ws-settings-facts">
                 <div className="ws-fact">
                   <span>名称</span>
@@ -523,46 +521,55 @@ export default function ProjectSettingsPanel({
             </div>
           ) : (
             <div className="ws-settings-edit-form">
-              <input
-                className="ws-input"
-                value={editName}
-                placeholder="项目名称"
-                aria-label="项目名称"
-                onChange={(e) => setEditName(e.target.value)}
-              />
+              <label className="ws-settings-field">
+                <span className="ws-meta">项目名称</span>
+                <input
+                  className="ws-input"
+                  value={editName}
+                  placeholder="例如：雾河渡口"
+                  aria-label="项目名称"
+                  onChange={(e) => setEditName(e.target.value)}
+                />
+              </label>
               <div className="ws-gap" />
-              <Select
-                value={editKind}
-                options={KIND_OPTIONS}
-                onChange={(v) => setEditKind(v as WorkspaceKind)}
-                block
-                ariaLabel="工作空间类型"
-              />
-              <div className="ws-gap" />
-              <div className="wb-path-picker">
-                <div
-                  className="ws-input wb-path-value"
-                  data-empty={editRoot ? "false" : "true"}
-                  data-tip={editRoot || undefined}
-                >
-                  {editRoot || "尚未选择目录"}
-                </div>
-                <button type="button" className="ws-btn" onClick={() => void pickEditRoot()}>
-                  <FolderOpen size={12} /> 选择目录
-                </button>
-                {editRoot && (
-                  <button
-                    type="button"
-                    className="ws-btn"
-                    aria-label="清除工作目录"
-                    onClick={() => setEditRoot("")}
-                  >
-                    清除
-                  </button>
-                )}
+              <div className="ws-settings-field">
+                <span className="ws-meta">工作空间类型</span>
+                <Select
+                  value={editKind}
+                  options={KIND_OPTIONS}
+                  onChange={(v) => setEditKind(v as WorkspaceKind)}
+                  block
+                  ariaLabel="工作空间类型"
+                />
               </div>
               <div className="ws-gap" />
-              <div ref={devField} className="ws-settings-dev-field">
+              <div className="ws-settings-field">
+                <span className="ws-meta">工作目录</span>
+                <div className="wb-path-picker">
+                  <div
+                    className="ws-input wb-path-value"
+                    data-empty={editRoot ? "false" : "true"}
+                    data-tip={editRoot || undefined}
+                  >
+                    {editRoot || "尚未选择目录"}
+                  </div>
+                  <button type="button" className="ws-btn" onClick={() => void pickEditRoot()}>
+                    <FolderOpen size={12} /> 选择目录
+                  </button>
+                  {editRoot && (
+                    <button
+                      type="button"
+                      className="ws-btn"
+                      aria-label="清除工作目录"
+                      onClick={() => setEditRoot("")}
+                    >
+                      清除
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="ws-gap" />
+              <div ref={devField} className="ws-settings-field ws-settings-dev-field">
                 <span className="ws-meta">关联开发项目</span>
                 <Select
                   value={editDev}
@@ -583,13 +590,16 @@ export default function ProjectSettingsPanel({
                   </div>}
               </div>
               <div className="ws-gap" />
-              <textarea
-                className="ws-textarea"
-                placeholder="备注"
-                aria-label="项目备注"
-                value={editNote}
-                onChange={(e) => setEditNote(e.target.value)}
-              />
+              <label className="ws-settings-field">
+                <span className="ws-meta">备注</span>
+                <textarea
+                  className="ws-textarea"
+                  placeholder="补充说明（可选）"
+                  aria-label="项目备注"
+                  value={editNote}
+                  onChange={(e) => setEditNote(e.target.value)}
+                />
+              </label>
               <div className="ws-form-actions">
                 <button
                   type="button"
@@ -599,14 +609,14 @@ export default function ProjectSettingsPanel({
                 >
                   <CheckCircle2 size={12} /> 保存
                 </button>
-                <button type="button" className="btn ghost" onClick={discardEdits}>
-                  取消
-                </button>
                 {devProjects.length === 0 && (
                   <button type="button" className="ws-btn" onClick={() => void onRefreshDevProjects()}>
                     <RefreshCw size={12} /> 刷新开发项目
                   </button>
                 )}
+                <button type="button" className="btn ghost" onClick={discardEdits}>
+                  取消
+                </button>
               </div>
             </div>
           )}
@@ -688,23 +698,29 @@ export default function ProjectSettingsPanel({
             </div>
           ) : (
             <div className="ws-settings-edit-form">
-              <textarea
-                className="ws-textarea"
-                placeholder="项目目标（一句话说明这个项目要在何时交付什么）"
-                aria-label="项目目标"
-                value={editGoal}
-                disabled={rootBusy}
-                onChange={(e) => setEditGoal(e.target.value)}
-              />
+              <label className="ws-settings-field">
+                <span className="ws-meta">项目目标</span>
+                <textarea
+                  className="ws-textarea"
+                  placeholder="例如：2026 年 6 月前完成第一卷终稿"
+                  aria-label="项目目标"
+                  value={editGoal}
+                  disabled={rootBusy}
+                  onChange={(e) => setEditGoal(e.target.value)}
+                />
+              </label>
               <div className="ws-gap" />
-              <textarea
-                className="ws-textarea"
-                placeholder="项目描述"
-                aria-label="项目描述"
-                value={editDescription}
-                disabled={rootBusy}
-                onChange={(e) => setEditDescription(e.target.value)}
-              />
+              <label className="ws-settings-field">
+                <span className="ws-meta">项目描述</span>
+                <textarea
+                  className="ws-textarea"
+                  placeholder="补充项目背景、范围与交付边界"
+                  aria-label="项目描述"
+                  value={editDescription}
+                  disabled={rootBusy}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                />
+              </label>
               <div className="ws-gap" />
               <div className="ws-fact">
                 <span>目标日期</span>
@@ -819,25 +835,6 @@ export default function ProjectSettingsPanel({
           </CollapsibleSection>
         </section>
 
-        {/* 成员与权限：本机单用户是事实；当前系统没有账号/角色/权限接口，不摆演示成员。 */}
-        <section className="ws-card ws-settings-members" aria-label="成员与权限">
-          <header className="ws-card-head">
-            <div className="ws-settings-info-title">
-              <h3>成员与权限</h3>
-              <span className="ws-meta">
-                当前仅限本机用户管理此项目。
-              </span>
-            </div>
-            <span className="ws-badge ws-badge-soft">单用户</span>
-          </header>
-          <WorkspaceState
-            kind="unavailable"
-            title="暂不支持成员协作"
-            hint="当前无法邀请成员或为其他用户分配角色与权限。"
-            testId="settings-members-single-user"
-          />
-        </section>
-
         {/* 仓库与目录配置：只列已登记开发项目，分支/Worktree 清单未接入就如实说明。 */}
         <section className="ws-card ws-settings-repos" aria-label="仓库与目录配置">
           <header className="ws-card-head">
@@ -915,33 +912,6 @@ export default function ProjectSettingsPanel({
           </div>
         </section>
 
-        {/* 数据与安全：写清真实边界与归属，开关仍只在全局设置里，避免两套口径。 */}
-        <section className="ws-card ws-settings-security" aria-label="数据与安全">
-          <header className="ws-card-head">
-            <div className="ws-settings-info-title">
-              <h3>数据与安全</h3>
-              <span className="ws-meta">
-                在全局「设置」中管理备份和剪贴板过滤。
-              </span>
-            </div>
-            <span className="ws-badge ws-badge-soft">本机存储</span>
-          </header>
-          <div className="ws-settings-security-list">
-            {[
-              ["项目数据", "事项、关联和工作空间布局保存在本机。", "本机"],
-              ["Git 探测", "只读探测，超时即降级；探测快照仅存本机，不跨机同步、不作验收依据。", "只读"],
-              ["敏感信息保护", "剪贴板管线负责排除应用与敏感过滤，日志不记录正文与完整路径。", "全局设置"],
-              ["备份与保留", "在全局设置中调整自动备份、保留天数与构建记录上限。", "全局设置"],
-            ].map(([label, desc, state]) => (
-              <div className="ws-settings-security-row" key={label}>
-                <span className="ws-settings-security-label">{label}</span>
-                <span className="ws-meta">{desc}</span>
-                <span className="ws-badge ws-badge-soft">{state}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-
         <ProjectResourcesCard
           projectId={project.id}
           archived={project.status === "archived"}
@@ -985,6 +955,53 @@ export default function ProjectSettingsPanel({
               <div className="ws-settings-config-row" key={label}>
                 <span className="ws-settings-config-label">{label}</span>
                 <span className="ws-meta">{description}</span>
+                <span className="ws-badge ws-badge-soft">{state}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* 辅助配置区统一承接跨模块的只读说明与项目级写操作，与左主区项目资料配合拉平两列高度。
+            成员与权限：本机单用户是事实；当前系统没有账号/角色/权限接口，不摆演示成员。 */}
+        <section className="ws-card ws-settings-members" aria-label="成员与权限" data-mode="readonly">
+          <header className="ws-card-head">
+            <div className="ws-settings-info-title">
+              <h3>成员与权限</h3>
+              <span className="ws-meta">
+                当前仅限本机用户管理此项目。
+              </span>
+            </div>
+            <span className="ws-badge ws-badge-soft">单用户</span>
+          </header>
+          <WorkspaceState
+            kind="unavailable"
+            title="暂不支持成员协作"
+            hint="当前无法邀请成员或为其他用户分配角色与权限。"
+            testId="settings-members-single-user"
+          />
+        </section>
+
+        {/* 数据与安全：写清真实边界与归属，开关仍只在全局设置里，避免两套口径。 */}
+        <section className="ws-card ws-settings-security" aria-label="数据与安全" data-mode="readonly">
+          <header className="ws-card-head">
+            <div className="ws-settings-info-title">
+              <h3>数据与安全</h3>
+              <span className="ws-meta">
+                在全局「设置」中管理备份和剪贴板过滤。
+              </span>
+            </div>
+            <span className="ws-badge ws-badge-soft">本机存储</span>
+          </header>
+          <div className="ws-settings-security-list">
+            {[
+              ["项目数据", "事项、关联和工作空间布局保存在本机。", "本机"],
+              ["Git 探测", "只读探测，超时即降级；探测快照仅存本机，不跨机同步、不作验收依据。", "只读"],
+              ["敏感信息保护", "剪贴板管线负责排除应用与敏感过滤，日志不记录正文与完整路径。", "全局设置"],
+              ["备份与保留", "在全局设置中调整自动备份、保留天数与构建记录上限。", "全局设置"],
+            ].map(([label, desc, state]) => (
+              <div className="ws-settings-security-row" key={label}>
+                <span className="ws-settings-security-label">{label}</span>
+                <span className="ws-meta">{desc}</span>
                 <span className="ws-badge ws-badge-soft">{state}</span>
               </div>
             ))}
