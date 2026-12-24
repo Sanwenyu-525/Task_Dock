@@ -1,4 +1,4 @@
-// 迁移测试：v1→v13 全序列在真实 SQLite（node:sqlite 内存库）上执行，
+// 迁移测试：v1→v14 全序列在真实 SQLite（node:sqlite 内存库）上执行，
 // 验证 schema 演进与既有数据保留。业务代码（schema.ts + database.ts）原样运行。
 import { beforeEach, describe, expect, it } from "vitest";
 import * as SQLite from "expo-sqlite";
@@ -22,15 +22,73 @@ beforeEach(async () => {
   await closeDatabase();
 });
 
-describe("迁移 v1→v13", () => {
+describe("迁移 v1→v14", () => {
   it("迁移到最新版本且序列连续", async () => {
     await openDatabase();
     const row = await rawFirst<{ user_version: number }>("PRAGMA user_version");
     expect(row?.user_version).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(13);
+    expect(SCHEMA_VERSION).toBe(15);
     expect(MIGRATIONS.map((migration) => migration.version)).toEqual([
-      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
     ]);
+  });
+
+  it("v15 电脑端只读快照表：主键 project_id，无 outbox 关联阻塞", async () => {
+    await openDatabase();
+    const columns = (
+      await rawAll<{ name: string }>("PRAGMA table_info(novel_companion_snapshots)")
+    ).map((column) => column.name);
+    expect(columns).toEqual([
+      "project_id", "payload", "generated_at", "server_rev", "deleted_at",
+    ]);
+  });
+
+  it("v14 小说只读三表：列齐全、无 outbox 列，索引就绪", async () => {
+    await openDatabase();
+    const projectColumns = (
+      await rawAll<{ name: string }>("PRAGMA table_info(novel_projects)")
+    ).map((column) => column.name);
+    expect(projectColumns).toEqual([
+      "id", "name", "status", "note", "created_at", "updated_at", "server_rev", "deleted_at",
+    ]);
+    const volumeColumns = (
+      await rawAll<{ name: string }>("PRAGMA table_info(novel_volumes)")
+    ).map((column) => column.name);
+    expect(volumeColumns).toEqual([
+      "id", "project_id", "title", "sort_order", "created_at", "updated_at", "server_rev", "deleted_at",
+    ]);
+    const chapterColumns = (
+      await rawAll<{ name: string }>("PRAGMA table_info(novel_chapters)")
+    ).map((column) => column.name);
+    expect(chapterColumns).toEqual([
+      "id", "project_id", "volume_id", "title", "content", "word_count", "sort_order",
+      "created_at", "updated_at", "server_rev", "deleted_at",
+    ]);
+    // 只读表：没有本地 rev 列，也不进 outbox。
+    expect(projectColumns).not.toContain("rev");
+    expect(chapterColumns).not.toContain("rev");
+    const indexes = (
+      await rawAll<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name LIKE 'novel_%'",
+      )
+    ).map((index) => index.name);
+    expect(indexes).toEqual(
+      expect.arrayContaining([
+        "idx_novel_volumes_project",
+        "idx_novel_chapters_project",
+        "idx_novel_chapters_updated",
+      ]),
+    );
+    // volume_id 允许 NULL（未分卷章节）。
+    await rawRun(
+      `INSERT INTO novel_chapters
+         (id, project_id, volume_id, title, content, word_count, sort_order, created_at, updated_at)
+       VALUES ('c-loose', 'p1', NULL, '未分卷', '正文', 2, 0, 1, 1)`,
+    );
+    const loose = await rawFirst<{ volume_id: string | null }>(
+      "SELECT volume_id FROM novel_chapters WHERE id = 'c-loose'",
+    );
+    expect(loose?.volume_id).toBeNull();
   });
 
   it("v13 文件任务表保留身份、远端与本地结果并约束状态", async () => {

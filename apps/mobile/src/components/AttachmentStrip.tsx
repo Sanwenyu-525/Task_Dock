@@ -297,7 +297,7 @@ const styles = StyleSheet.create({
   chipKind: { fontSize: font.label, fontWeight: "700" },
   chipText: { flexShrink: 1, maxWidth: 190 },
   chipName: { fontSize: font.label, fontWeight: "600" },
-  chipState: { fontSize: 11 },
+  chipState: { fontSize: font.label },
   message: { fontSize: font.label },
   confirmRow: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
   confirmAction: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.sm },

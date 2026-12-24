@@ -192,3 +192,104 @@ describe("addCapture 兼容既有调用", () => {
     expect(second.duplicated).toBe(true);
   });
 });
+
+describe("saveCapture → 一句话结构化任务（确认卡字段）", () => {
+  const now = new Date(2026, 11, 23, 10, 0).getTime();
+  const dueAt = new Date(2026, 11, 24, 15, 0).getTime();
+  const remindAt = new Date(2026, 11, 24, 14, 30).getTime();
+  const rule = '{"freq":"weekly","interval":1,"by_weekday":[1],"anchor":"2026-12-23"}';
+
+  it("确认卡字段完整落库：标题/描述/截止/提醒/提前量/重复规则", async () => {
+    await open();
+    const item = await stashOne("image", "note.jpg");
+    const result = await saveCapture({
+      destination: "task",
+      text: "提前30分钟 每周一上午九点提交周报",
+      items: [item],
+      clientId: "cap-quick-1",
+      now,
+      task: {
+        title: "提交周报",
+        description: "提前30分钟 每周一上午九点提交周报",
+        dueAt,
+        remindAt,
+        advanceMinutes: 30,
+        recurrenceRule: rule,
+      },
+    });
+
+    expect(result.destination).toBe("task");
+    expect(result.content).toBe("提交周报");
+    const tasks = await listTasks();
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]).toMatchObject({
+      title: "提交周报",
+      description: "提前30分钟 每周一上午九点提交周报",
+      dueAt,
+      remindAt,
+      advanceMinutes: 30,
+      recurrenceRule: rule,
+    });
+    expect(await listAttachments("task", result.taskId ?? "")).toHaveLength(1);
+    expect(await listStash()).toHaveLength(0);
+    const outbox = await getDatabase().getAllAsync<{ entity: string; payload: string }>(
+      "SELECT entity, payload FROM outbox",
+    );
+    expect(outbox).toHaveLength(1);
+    expect(outbox[0].entity).toBe("task");
+    expect(JSON.parse(outbox[0].payload)).toMatchObject({ type: "create" });
+  });
+
+  it("同一 clientId 重复保存不会重复建任务", async () => {
+    await open();
+    const input = {
+      destination: "task" as const,
+      text: "明天下午三点开会",
+      items: [],
+      clientId: "cap-quick-dup",
+      now,
+      task: { title: "开会", dueAt, remindAt, recurrenceRule: null },
+    };
+    const first = await saveCapture(input);
+    const second = await saveCapture(input);
+    expect(second.duplicated).toBe(true);
+    expect(second.taskId).toBe(first.taskId);
+    expect(await listTasks()).toHaveLength(1);
+  });
+
+  it("title 为空时回退旧行为：首行做标题，不写时间字段", async () => {
+    await open();
+    const result = await saveCapture({
+      destination: "task",
+      text: "买牛奶\n顺便买面包",
+      items: [],
+      now,
+      task: { title: "   ", description: "不该生效", dueAt, remindAt, advanceMinutes: 30 },
+    });
+    const tasks = await listTasks();
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0].title).toBe("买牛奶");
+    expect(tasks[0].description).toContain("顺便买面包");
+    expect(tasks[0].dueAt).toBeNull();
+    expect(tasks[0].remindAt).toBeNull();
+    expect(tasks[0].advanceMinutes).toBeNull();
+    expect(tasks[0].recurrenceRule).toBeNull();
+    expect(result.content).toBe("买牛奶");
+  });
+
+  it("确认卡未给 description 时用正文原话兜底", async () => {
+    await open();
+    await saveCapture({
+      destination: "task",
+      text: "明天交水费",
+      items: [],
+      now,
+      task: { title: "交水费", dueAt, remindAt },
+    });
+    const [task] = await listTasks();
+    expect(task.description).toBe("明天交水费");
+    expect(task.dueAt).toBe(dueAt);
+    expect(task.remindAt).toBe(remindAt);
+    expect(task.advanceMinutes).toBeNull();
+  });
+});

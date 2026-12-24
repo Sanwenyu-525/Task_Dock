@@ -13,6 +13,8 @@ import { buildPatchPayload } from "../lib/sync/protocol";
 
 import { getDatabase } from "./database";
 import { getSetting, setSetting } from "./kv";
+import { NOVEL_SEARCH_HISTORY_KEY } from "./novels";
+import { pickBaseFields } from "./outboxBase";
 import {
   applyLifeChange,
   buildLifePatch,
@@ -128,6 +130,15 @@ export async function resetSyncState(): Promise<void> {
         WHERE entity IN ('task', 'note', 'capture', 'life_item', 'life_event',
                          'life_event_item', 'life_document_link') AND base_rev <> 0`,
     );
+    // 小说只读副本属于对端桌面端：解除配对后本机不再保留，换配对后由下一次 pull 重建。
+    await db.runAsync("DELETE FROM novel_projects");
+    await db.runAsync("DELETE FROM novel_volumes");
+    await db.runAsync("DELETE FROM novel_chapters");
+  await db.runAsync("DELETE FROM novel_companion_snapshots");
+    // 本机阅读进度与最近搜索按本机记录，解除配对后已无意义，一并清掉避免换配对后残留。
+    await db.runAsync("DELETE FROM kv WHERE key LIKE 'novel.lastRead.%' OR key = ?", [
+      NOVEL_SEARCH_HISTORY_KEY,
+    ]);
     await resetLifeSyncState(db);
   });
   await setSetting(CURSOR_KEY, "");
@@ -421,11 +432,259 @@ async function applyCaptureChange(db: SQLiteDatabase, change: Change): Promise<A
   return "applied";
 }
 
+interface NovelProjectFields {
+  name: string;
+  status: string;
+  note: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+function parseNovelProjectFields(fields: Record<string, unknown>): NovelProjectFields {
+  return {
+    name: asString(fields.name),
+    status: asString(fields.status, "active") || "active",
+    note: asString(fields.note),
+    createdAt: asNumber(fields.createdAt, Date.now()),
+    updatedAt: asNumber(fields.updatedAt, Date.now()),
+  };
+}
+
+interface NovelVolumeFields {
+  projectId: string;
+  title: string;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+function parseNovelVolumeFields(fields: Record<string, unknown>): NovelVolumeFields {
+  return {
+    projectId: asString(fields.projectId),
+    title: asString(fields.title),
+    sortOrder: asNumber(fields.sortOrder, 0),
+    createdAt: asNumber(fields.createdAt, Date.now()),
+    updatedAt: asNumber(fields.updatedAt, Date.now()),
+  };
+}
+
+interface NovelChapterFields {
+  projectId: string;
+  volumeId: string | null;
+  title: string;
+  content: string;
+  wordCount: number;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+function parseNovelChapterFields(fields: Record<string, unknown>): NovelChapterFields {
+  return {
+    projectId: asString(fields.projectId),
+    // 未分卷章节在协议里是 volumeId: null（桌面端 Value::Null）。
+    volumeId: asNullableString(fields.volumeId),
+    title: asString(fields.title),
+    content: asString(fields.content),
+    wordCount: asNumber(fields.wordCount, 0),
+    sortOrder: asNumber(fields.sortOrder, 0),
+    createdAt: asNumber(fields.createdAt, Date.now()),
+    updatedAt: asNumber(fields.updatedAt, Date.now()),
+  };
+}
+
+/**
+ * 小说项目（只读）：按 server_rev 判新旧，墓碑不回退更新版本。
+ * 项目墓碑额外把本地同 project_id 的卷 / 章一并置墓碑（级联防御：桌面端项目退出小说空间时
+ * 只发项目墓碑，卷章没有独立日志，不级联就会在手机上留下孤儿目录）。
+ */
+async function applyNovelProjectChange(db: SQLiteDatabase, change: Change): Promise<ApplyOutcome> {
+  const existing = await db.getFirstAsync<{ server_rev: number; deleted_at: number | null }>(
+    "SELECT server_rev, deleted_at FROM novel_projects WHERE id = ?",
+    [change.id],
+  );
+
+  if (change.deleted) {
+    if (!existing) return "skipped";
+    if (change.rev <= existing.server_rev) return "skipped";
+    const now = Date.now();
+    await db.runAsync(
+      "UPDATE novel_projects SET deleted_at = ?, server_rev = ? WHERE id = ?",
+      [now, change.rev, change.id],
+    );
+    await db.runAsync(
+      "UPDATE novel_volumes SET deleted_at = ? WHERE project_id = ? AND deleted_at IS NULL",
+      [now, change.id],
+    );
+    await db.runAsync(
+      "UPDATE novel_chapters SET deleted_at = ? WHERE project_id = ? AND deleted_at IS NULL",
+      [now, change.id],
+    );
+    return "deleted";
+  }
+
+  if (existing && change.rev <= existing.server_rev) return "skipped";
+  const fields = parseNovelProjectFields(change.fields);
+  if (existing) {
+    await db.runAsync(
+      `UPDATE novel_projects
+          SET name = ?, status = ?, note = ?, created_at = ?, updated_at = ?,
+              server_rev = ?, deleted_at = NULL
+        WHERE id = ?`,
+      [fields.name, fields.status, fields.note, fields.createdAt, fields.updatedAt, change.rev, change.id],
+    );
+  } else {
+    await db.runAsync(
+      `INSERT INTO novel_projects (id, name, status, note, created_at, updated_at, server_rev, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NULL)`,
+      [change.id, fields.name, fields.status, fields.note, fields.createdAt, fields.updatedAt, change.rev],
+    );
+  }
+  return "applied";
+}
+
+async function applyNovelVolumeChange(db: SQLiteDatabase, change: Change): Promise<ApplyOutcome> {
+  const existing = await db.getFirstAsync<{ server_rev: number; deleted_at: number | null }>(
+    "SELECT server_rev, deleted_at FROM novel_volumes WHERE id = ?",
+    [change.id],
+  );
+
+  if (change.deleted) {
+    if (!existing) return "skipped";
+    if (change.rev <= existing.server_rev) return "skipped";
+    await db.runAsync(
+      "UPDATE novel_volumes SET deleted_at = ?, server_rev = ? WHERE id = ?",
+      [Date.now(), change.rev, change.id],
+    );
+    return "deleted";
+  }
+
+  if (existing && change.rev <= existing.server_rev) return "skipped";
+  const fields = parseNovelVolumeFields(change.fields);
+  if (existing) {
+    await db.runAsync(
+      `UPDATE novel_volumes
+          SET project_id = ?, title = ?, sort_order = ?, created_at = ?, updated_at = ?,
+              server_rev = ?, deleted_at = NULL
+        WHERE id = ?`,
+      [fields.projectId, fields.title, fields.sortOrder, fields.createdAt, fields.updatedAt, change.rev, change.id],
+    );
+  } else {
+    await db.runAsync(
+      `INSERT INTO novel_volumes (id, project_id, title, sort_order, created_at, updated_at, server_rev, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NULL)`,
+      [change.id, fields.projectId, fields.title, fields.sortOrder, fields.createdAt, fields.updatedAt, change.rev],
+    );
+  }
+  return "applied";
+}
+
+async function applyNovelChapterChange(db: SQLiteDatabase, change: Change): Promise<ApplyOutcome> {
+  const existing = await db.getFirstAsync<{ server_rev: number; deleted_at: number | null }>(
+    "SELECT server_rev, deleted_at FROM novel_chapters WHERE id = ?",
+    [change.id],
+  );
+
+  if (change.deleted) {
+    if (!existing) return "skipped";
+    if (change.rev <= existing.server_rev) return "skipped";
+    await db.runAsync(
+      "UPDATE novel_chapters SET deleted_at = ?, server_rev = ? WHERE id = ?",
+      [Date.now(), change.rev, change.id],
+    );
+    return "deleted";
+  }
+
+  if (existing && change.rev <= existing.server_rev) return "skipped";
+  const fields = parseNovelChapterFields(change.fields);
+  if (!fields.projectId) return "skipped";
+  if (existing) {
+    await db.runAsync(
+      `UPDATE novel_chapters
+          SET project_id = ?, volume_id = ?, title = ?, content = ?, word_count = ?,
+              sort_order = ?, created_at = ?, updated_at = ?, server_rev = ?, deleted_at = NULL
+        WHERE id = ?`,
+      [
+        fields.projectId,
+        fields.volumeId,
+        fields.title,
+        fields.content,
+        fields.wordCount,
+        fields.sortOrder,
+        fields.createdAt,
+        fields.updatedAt,
+        change.rev,
+        change.id,
+      ],
+    );
+  } else {
+    await db.runAsync(
+      `INSERT INTO novel_chapters
+         (id, project_id, volume_id, title, content, word_count, sort_order,
+          created_at, updated_at, server_rev, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+      [
+        change.id,
+        fields.projectId,
+        fields.volumeId,
+        fields.title,
+        fields.content,
+        fields.wordCount,
+        fields.sortOrder,
+        fields.createdAt,
+        fields.updatedAt,
+        change.rev,
+      ],
+    );
+  }
+  return "applied";
+}
+
+/** 电脑端只读快照（设定速查 + 审校意见）：整包落库覆盖，墓碑标记删除；手机端不写。 */
+async function applyNovelCompanionChange(
+  db: SQLiteDatabase,
+  change: Change,
+): Promise<ApplyOutcome> {
+  const existing = await db.getFirstAsync<{ server_rev: number; deleted_at: number | null }>(
+    "SELECT server_rev, deleted_at FROM novel_companion_snapshots WHERE project_id = ?",
+    [change.id],
+  );
+  if (change.deleted) {
+    if (!existing) return "skipped";
+    if (change.rev <= existing.server_rev) return "skipped";
+    await db.runAsync(
+      "UPDATE novel_companion_snapshots SET deleted_at = ?, server_rev = ? WHERE project_id = ?",
+      [Date.now(), change.rev, change.id],
+    );
+    return "deleted";
+  }
+  if (existing && change.rev <= existing.server_rev) return "skipped";
+  const payload = change.fields.payload;
+  if (typeof payload !== "string" || payload.length > 2_000_000) return "skipped";
+  const generatedAt = Number(change.fields.generatedAt);
+  if (!Number.isFinite(generatedAt) || generatedAt < 0) return "skipped";
+  await db.runAsync(
+    `INSERT INTO novel_companion_snapshots (project_id, payload, generated_at, server_rev, deleted_at)
+     VALUES (?, ?, ?, ?, NULL)
+     ON CONFLICT(project_id) DO UPDATE SET
+       payload = excluded.payload,
+       generated_at = excluded.generated_at,
+       server_rev = excluded.server_rev,
+       deleted_at = NULL`,
+    [change.id, payload, Math.floor(generatedAt), change.rev],
+  );
+  return "applied";
+}
+
 function applyBasicChange(db: SQLiteDatabase, change: Change): Promise<ApplyOutcome> {
   switch (change.entity) {
     case "task": return applyTaskChange(db, change);
     case "note": return applyNoteChange(db, change);
     case "capture": return applyCaptureChange(db, change);
+    case "novel_project": return applyNovelProjectChange(db, change);
+    case "novel_volume": return applyNovelVolumeChange(db, change);
+    case "novel_chapter": return applyNovelChapterChange(db, change);
+    case "novel_companion": return applyNovelCompanionChange(db, change);
     default: return Promise.resolve("skipped");
   }
 }
@@ -566,14 +825,234 @@ interface PendingGroup {
   targetId: string;
   baseRev: number;
   deleted: boolean;
+  /** 最新一行 outbox payload：novel_draft 直接从这里读取快照补丁。 */
+  payload: string;
+  /** 合并后的改动前基线：每个字段保留最早一行 outbox 记录的值 */
+  baseFields: SyncPatch;
+  /** baseRev>0 且组内每条非删除 outbox 行都带合法非空 base_fields 时才为 true */
+  baseFieldsComplete: boolean;
 }
 
-function isSyncEntity(value: string): value is SyncEntity {
+/** 解析 outbox payload 中的改动前基线；类型非法/缺失返回 null（不冒险自动合并） */
+function parseBaseFieldsPayload(raw: string): SyncPatch | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+    const base = (parsed as { base_fields?: unknown }).base_fields;
+    if (typeof base !== "object" || base === null || Array.isArray(base)) return null;
+    // 复用协议层校验：只接受 PatchValue 类型；抛错时整体丢弃基线
+    return buildPatchPayload(base);
+  } catch {
+    return null;
+  }
+}
+
+/** 把后续 outbox 行的基线并入组：同字段以首次记录为准，任何一行缺基线即整组不可自动合并 */
+function mergeRowBaseFields(group: PendingGroup, rowBase: SyncPatch | null): void {
+  if (!rowBase || Object.keys(rowBase).length === 0) {
+    group.baseFieldsComplete = false;
+    return;
+  }
+  for (const [key, value] of Object.entries(rowBase)) {
+    if (!Object.prototype.hasOwnProperty.call(group.baseFields, key)) {
+      group.baseFields[key] = value;
+    }
+  }
+}
+
+/** 手机端可写实体：小说三表只读副本不参与 outbox / 冲突写回，不能套本地写回 SQL。 */
+type WritableSyncEntity = Exclude<
+  SyncEntity,
+  | "novel_project"
+  | "novel_volume"
+  | "novel_chapter"
+  | "novel_companion"
+  | "novel_draft"
+  | "novel_progress"
+>;
+
+function isSyncEntity(value: string): value is WritableSyncEntity {
   return (
     value === "task" ||
     value === "note" ||
     value === "capture" ||
     isLifeEntity(value)
+  );
+}
+
+/** 解析 novel_draft outbox 行中保存的快照补丁；结构损坏时跳过该条，绝不推半截数据。 */
+function parseNovelDraftSyncPatch(raw: string): SyncPatch | null {
+  try {
+    const parsed = JSON.parse(raw) as { patch?: unknown };
+    if (!parsed || typeof parsed !== "object" || !parsed.patch) return null;
+    if (typeof parsed.patch !== "object" || Array.isArray(parsed.patch)) return null;
+    const patch = buildPatchPayload(parsed.patch);
+    if (
+      typeof patch.projectId !== "string" ||
+      typeof patch.chapterId !== "string" ||
+      typeof patch.title !== "string" ||
+      typeof patch.content !== "string" ||
+      typeof patch.draftSavedAt !== "number" ||
+      typeof patch.sentAt !== "number"
+    ) {
+      return null;
+    }
+    if (patch.baseContent !== undefined && typeof patch.baseContent !== "string") return null;
+    if (
+      patch.reviewIssueIds !== undefined &&
+      (!Array.isArray(patch.reviewIssueIds) ||
+        !patch.reviewIssueIds.every((item) => typeof item === "string"))
+    ) {
+      return null;
+    }
+    return patch;
+  } catch {
+    return null;
+  }
+}
+
+const NOVEL_PROGRESS_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isFiniteNonNegativeInteger(value: unknown, max = Number.MAX_SAFE_INTEGER): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max;
+}
+
+/** 解析 novel_progress outbox 行；字段不合法时跳过，避免发送半截位置。 */
+function parseNovelProgressSyncPatch(raw: string): SyncPatch | null {
+  try {
+    const parsed = JSON.parse(raw) as { patch?: unknown };
+    if (!parsed || typeof parsed !== "object" || !parsed.patch) return null;
+    if (typeof parsed.patch !== "object" || Array.isArray(parsed.patch)) return null;
+
+    const patch = buildPatchPayload(parsed.patch);
+    if (
+      typeof patch.projectId !== "string" ||
+      !patch.projectId ||
+      typeof patch.chapterId !== "string" ||
+      typeof patch.chapterTitle !== "string" ||
+      patch.chapterTitle.length > 240 ||
+      (typeof patch.day !== "string" ||
+        (patch.day.length > 0 && !NOVEL_PROGRESS_DAY_RE.test(patch.day))) ||
+      (patch.mode !== "read" && patch.mode !== "edit") ||
+      !isFiniteNonNegativeInteger(patch.paragraphIndex, 1_000_000) ||
+      !isFiniteNonNegativeInteger(patch.percent, 100) ||
+      !isFiniteNonNegativeInteger(patch.todayWords, 10_000_000) ||
+      !isFiniteNonNegativeInteger(patch.updatedAt) ||
+      patch.updatedAt <= 0
+    ) {
+      return null;
+    }
+    return patch;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 把小说接力位置写入同步 outbox。
+ *
+ * target_id 固定为 projectId（不是 project:chapter）：同一本书的位置变化只保留最新
+ * 完整 payload。push 成功后由通用 ack 结算删除该 target 的 outbox 行；失败/冲突保留。
+ */
+export async function queueNovelProgressSync(input: {
+  projectId: string;
+  chapterId: string;
+  chapterTitle: string;
+  paragraphIndex: number;
+  mode: "read" | "edit";
+  percent: number;
+  day: string;
+  todayWords: number;
+  updatedAt: number;
+}): Promise<void> {
+  if (!input.projectId) throw new Error("projectId 不能为空");
+  if (input.chapterTitle.length > 240) {
+    throw new Error("chapterTitle 最长 240 字符");
+  }
+  if (input.day && !NOVEL_PROGRESS_DAY_RE.test(input.day)) {
+    throw new Error("day 必须是 YYYY-MM-DD 或空字符串");
+  }
+
+  const patch = buildPatchPayload({
+    projectId: input.projectId,
+    chapterId: input.chapterId,
+    chapterTitle: input.chapterTitle,
+    paragraphIndex: input.paragraphIndex,
+    mode: input.mode,
+    percent: input.percent,
+    day: input.day,
+    todayWords: input.todayWords,
+    updatedAt: input.updatedAt,
+  });
+
+  const db = getDatabase();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      "DELETE FROM outbox WHERE entity = 'novel_progress' AND target_id = ?",
+      [input.projectId],
+    );
+    await db.runAsync(
+      `INSERT INTO outbox (op_id, entity, target_id, base_rev, payload, created_at)
+       VALUES (?, 'novel_progress', ?, 0, ?, ?)`,
+      [newId("op"), input.projectId, JSON.stringify({ type: "create", patch }), Date.now()],
+    );
+  });
+}
+
+/**
+ * 把本章待接收草稿快照写入同步 outbox。
+ *
+ * 同一章只保留一条待发送快照（覆盖旧行）：已连接后自动同步只上传最新版本，
+ * 断线时留在本机，重连 / 回前台自动补传；桌面端只进入「待接收草稿」收件箱，
+ * 不会直接覆盖原稿。notifyLocalChange 由调用方在写库后触发防抖自动同步。
+ */
+export async function queueNovelDraftSync(input: {
+  projectId: string;
+  chapterId: string;
+  title: string;
+  content: string;
+  draftSavedAt: number;
+  baseUpdatedAt: number | null;
+  sentAt: number;
+  /** 编辑时电脑原稿正文基线（冲突三栏合并用；缺省不发送该字段，桌面端按无基线降级） */
+  baseContent?: string;
+  /** 关联的电脑端审校意见 id（手机审改回传） */
+  reviewIssueIds?: string[];
+}): Promise<void> {
+  const db = getDatabase();
+  const targetId = `${input.projectId}:${input.chapterId}`;
+  const patch = buildPatchPayload({
+    projectId: input.projectId,
+    chapterId: input.chapterId,
+    title: input.title,
+    content: input.content,
+    draftSavedAt: input.draftSavedAt,
+    baseUpdatedAt: input.baseUpdatedAt,
+    sentAt: input.sentAt,
+    ...(typeof input.baseContent === "string" && input.baseContent.length > 0
+      ? { baseContent: input.baseContent }
+      : {}),
+    ...(input.reviewIssueIds && input.reviewIssueIds.length > 0
+      ? { reviewIssueIds: input.reviewIssueIds }
+      : {}),
+  });
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("DELETE FROM outbox WHERE entity = 'novel_draft' AND target_id = ?", [
+      targetId,
+    ]);
+    await db.runAsync(
+      `INSERT INTO outbox (op_id, entity, target_id, base_rev, payload, created_at)
+       VALUES (?, 'novel_draft', ?, 0, ?, ?)`,
+      [newId("op"), targetId, JSON.stringify({ type: "create", patch }), Date.now()],
+    );
+  });
+}
+
+/** 本机撤回待接收快照时同时移除尚未发送的草稿同步操作（已到桌面端的记录不越权撤回）。 */
+export async function removeNovelDraftSync(projectId: string, chapterId: string): Promise<void> {
+  await getDatabase().runAsync(
+    "DELETE FROM outbox WHERE entity = 'novel_draft' AND target_id = ?",
+    [`${projectId}:${chapterId}`],
   );
 }
 
@@ -590,21 +1069,31 @@ export async function buildPendingOps(): Promise<PendingOp[]> {
     `SELECT op_id, entity, target_id, base_rev, payload
        FROM outbox
       WHERE entity IN ('task', 'note', 'capture', 'life_item', 'life_event',
-                       'life_event_item', 'life_document_link')
+                       'life_event_item', 'life_document_link', 'novel_draft',
+                       'novel_progress')
         AND state IN ('pending', 'failed')
       ORDER BY rowid ASC`,
   );
 
   const groups = new Map<string, PendingGroup>();
   for (const row of rows) {
-    if (!isSyncEntity(row.entity)) continue;
+    if (
+      row.entity !== "novel_draft" &&
+      row.entity !== "novel_progress" &&
+      !isSyncEntity(row.entity)
+    ) {
+      continue;
+    }
     const key = `${row.entity}:${row.target_id}`;
     const type = payloadType(row.payload);
     const deleted = type === "delete" || type === "promote";
+    const rowBase = deleted ? null : parseBaseFieldsPayload(row.payload);
     const existing = groups.get(key);
     if (existing) {
       if (deleted) existing.deleted = true;
       existing.outboxOpIds.push(row.op_id);
+      existing.payload = row.payload;
+      if (!deleted) mergeRowBaseFields(existing, rowBase);
       continue;
     }
     groups.set(key, {
@@ -613,12 +1102,26 @@ export async function buildPendingOps(): Promise<PendingOp[]> {
       targetId: row.target_id,
       baseRev: row.base_rev,
       deleted,
+      payload: row.payload,
+      baseFields: rowBase ? { ...rowBase } : {},
+      baseFieldsComplete:
+        !deleted &&
+        row.base_rev > 0 &&
+        rowBase !== null &&
+        Object.keys(rowBase).length > 0,
     });
   }
 
   const ops: PendingOp[] = [];
   for (const group of groups.values()) {
     const push = (patch: SyncPatch, deleted = false): void => {
+      const baseFields =
+        !deleted &&
+        (group.entity === "task" || group.entity === "note") &&
+        group.baseRev > 0 &&
+        group.baseFieldsComplete
+          ? pickBaseFields(group.baseFields, Object.keys(patch))
+          : null;
       ops.push({
         entity: group.entity,
         targetId: group.targetId,
@@ -630,6 +1133,9 @@ export async function buildPendingOps(): Promise<PendingOp[]> {
           base_rev: group.baseRev,
           patch,
           ...(deleted ? { deleted: true } : {}),
+          ...(baseFields && Object.keys(baseFields).length > 0
+            ? { base_fields: baseFields }
+            : {}),
         },
       });
     };
@@ -637,6 +1143,20 @@ export async function buildPendingOps(): Promise<PendingOp[]> {
     if (group.deleted) {
       // 本地已删除：即使行已被软删除也要把墓碑发出去。
       push({}, true);
+      continue;
+    }
+
+    if (group.entity === "novel_draft") {
+      const draftPatch = parseNovelDraftSyncPatch(group.payload);
+      if (draftPatch) push(draftPatch);
+      continue;
+    }
+
+    if (group.entity === "novel_progress") {
+      // queueNovelProgressSync 已按 projectId 覆盖旧行；这里仍解析最新完整 payload，
+      // 损坏时跳过，不影响同批 novel_draft 与其他实体。
+      const progressPatch = parseNovelProgressSyncPatch(group.payload);
+      if (progressPatch) push(progressPatch);
       continue;
     }
 
@@ -854,7 +1374,8 @@ export async function countPendingSyncOps(): Promise<number> {
   const row = await db.getFirstAsync<{ n: number }>(
     `SELECT COUNT(*) AS n FROM outbox
       WHERE entity IN ('task', 'note', 'capture', 'life_item', 'life_event',
-                       'life_event_item', 'life_document_link')
+                       'life_event_item', 'life_document_link', 'novel_draft',
+                       'novel_progress')
         AND state IN ('pending', 'failed')`,
   );
   return row?.n ?? 0;
@@ -873,7 +1394,7 @@ function parseServerRecord(raw: string | null): Change | null {
 const BASIC_TABLES = { task: "tasks", note: "notes", capture: "captures" };
 
 /** 桌面端没有该记录时，「采用桌面端」等价于软删除本地副本。 */
-async function softDeleteLocalCopy(entity: SyncEntity, id: string): Promise<void> {
+async function softDeleteLocalCopy(entity: WritableSyncEntity, id: string): Promise<void> {
   if (isLifeEntity(entity)) return softDeleteLifeLocalCopy(entity, id);
   const now = Date.now();
   const dates = entity === "capture" ? "deleted_at = ?" : "deleted_at = ?, updated_at = ?";
@@ -914,7 +1435,7 @@ interface LifeLinkRowForMerge {
   server_rev: number;
 }
 
-async function requeueCurrentVersion(
+export async function requeueCurrentVersion(
   db: SQLiteDatabase,
   entity: SyncEntity,
   targetId: string,
@@ -1139,7 +1660,7 @@ async function refreshConflictInTx(db: SQLiteDatabase, change: Change): Promise<
 }
 
 /** 同一记录可能多次收到冲突。只接受最新快照，处理失败时随业务写入一同回滚。 */
-async function takeConflictInTx(db: SQLiteDatabase, conflict: SyncConflictRow): Promise<Change | null> {
+export async function takeConflictInTx(db: SQLiteDatabase, conflict: SyncConflictRow): Promise<Change | null> {
   const params = [conflict.entity, conflict.target_id];
   const latest = await db.getFirstAsync<SyncConflictRow>(
     `SELECT * FROM sync_conflicts WHERE ${ORDINARY_CONFLICT} ORDER BY rowid DESC LIMIT 1`,
@@ -1184,7 +1705,7 @@ export async function resolveConflictWithServer(conflict: SyncConflictRow): Prom
   });
 }
 
-async function isLocalDeleted(db: SQLiteDatabase, entity: SyncEntity, id: string): Promise<boolean> {
+async function isLocalDeleted(db: SQLiteDatabase, entity: WritableSyncEntity, id: string): Promise<boolean> {
   if (isLifeEntity(entity)) return isLifeLocalDeleted(entity, id);
   const row = await db.getFirstAsync<{ deleted_at: number | null }>(
     `SELECT deleted_at FROM ${BASIC_TABLES[entity]} WHERE id = ?`,

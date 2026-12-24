@@ -17,6 +17,7 @@ import type { DeviceIdentityApi } from "./identity";
 
 export const PAIRING_REQUEST_PATH = "/v1/pairing/request";
 export const PAIRING_STATUS_PATH = "/v1/pairing/status";
+export const REVOCATIONS_LIST_PATH = "/v1/revocations/list";
 
 export type PairingRequestStatus = "awaiting_pc_approval" | "approved" | "rejected" | "expired";
 
@@ -36,6 +37,17 @@ export interface PairingRequestAck {
 export interface PairingStatusResult {
   status: PairingRequestStatus;
   peer?: HubPeer;
+}
+
+/** 云端撤销记录（`POST /v1/revocations/list` 返回项）。 */
+export interface RevocationRecord {
+  deviceId: string;
+  reason: string;
+  revokedAt: string;
+}
+
+export interface RevocationListResult {
+  revocations: RevocationRecord[];
 }
 
 export class HubApiError extends Error {
@@ -61,6 +73,8 @@ export interface HubClient {
     signal?: AbortSignal;
   }): Promise<PairingRequestAck>;
   getPairingStatus(input: { requestId: string; signal?: AbortSignal }): Promise<PairingStatusResult>;
+  /** 拉取撤销列表（签名请求）；设备已被撤销时服务端返回 403 DEVICE_REVOKED。 */
+  listRevocations(input?: { since?: string; signal?: AbortSignal }): Promise<RevocationListResult>;
 }
 
 export interface CreateHubClientOptions {
@@ -262,6 +276,42 @@ export function createHubClient(options: CreateHubClientOptions): HubClient {
         throw new HubApiError("SERVER_INVALID", "配对已批准但未返回电脑身份指纹");
       }
       return peer ? { status, peer } : { status };
+    },
+
+    async listRevocations(input) {
+      const identity = await options.identity.getIdentity();
+      if (!identity) {
+        throw new HubApiError("IDENTITY_UNAVAILABLE", "本机设备身份不可用");
+      }
+      const payload = await post<Record<string, unknown>>(
+        REVOCATIONS_LIST_PATH,
+        {
+          deviceId: identity.deviceId,
+          ...(input?.since ? { since: input.since } : {}),
+        },
+        input?.signal,
+      );
+      if (!Array.isArray(payload.revocations)) {
+        throw new HubApiError("SERVER_INVALID", "云端撤销列表响应字段不完整");
+      }
+      const revocations: RevocationRecord[] = [];
+      for (const item of payload.revocations) {
+        if (!isRecord(item)) {
+          throw new HubApiError("SERVER_INVALID", "云端撤销记录格式不受支持");
+        }
+        const { deviceId, reason, revokedAt } = item;
+        if (
+          typeof deviceId !== "string" ||
+          !deviceId ||
+          typeof reason !== "string" ||
+          typeof revokedAt !== "string" ||
+          !Number.isFinite(Date.parse(revokedAt))
+        ) {
+          throw new HubApiError("SERVER_INVALID", "云端撤销记录字段不完整");
+        }
+        revocations.push({ deviceId, reason, revokedAt });
+      }
+      return { revocations };
     },
   };
 }

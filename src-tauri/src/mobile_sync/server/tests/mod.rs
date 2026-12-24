@@ -5,6 +5,7 @@ use super::*;
 mod common;
 pub(crate) use common::*;
 
+mod catalog;
 mod device_files;
 mod shelf;
 mod sync;

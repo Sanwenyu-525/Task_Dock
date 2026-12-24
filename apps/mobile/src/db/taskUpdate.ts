@@ -7,11 +7,13 @@ import { buildPatchPayload } from "../lib/sync/protocol";
 
 import { getDatabase } from "./database";
 import { withLocalWrite } from "./localWrite";
+import { attachBaseFields, pickBaseFields, taskBaseSnapshotFromRow } from "./outboxBase";
 import type { TaskPatch } from "./tasks";
 import {
   clampPriority,
   mapTaskRow,
   normalizeTimestamp,
+  parseTags,
   requireFiniteNumber,
   TASK_COLUMNS,
   type BindValue,
@@ -164,6 +166,13 @@ export async function updateTask(id: string, patch: TaskPatch): Promise<Task | n
     );
     if (!row) throw new AppError("storage", "更新后无法读回任务记录");
 
+    // 自动合并基线：只记录本次实际改动字段在修改前的服务端形态值；桌面端
+    // revision_mismatch 时据此区分「两端改不同字段」与「同字段改出不同值」。
+    const baseFields = pickBaseFields(
+      taskBaseSnapshotFromRow(currentRow, parseTags(currentRow.tags)),
+      Object.keys(applied),
+    );
+
     await db.runAsync(
       `INSERT INTO outbox (op_id, entity, target_id, base_rev, payload, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
@@ -173,7 +182,11 @@ export async function updateTask(id: string, patch: TaskPatch): Promise<Task | n
         id,
         currentRow.server_rev,
         // buildPatchPayload 会丢弃 undefined、保留 null，确保「清空」不会在 JSON 里丢失
-        JSON.stringify({ type: "update", patch: buildPatchPayload(applied) }),
+        JSON.stringify({
+          type: "update",
+          patch: buildPatchPayload(applied),
+          ...attachBaseFields(baseFields),
+        }),
         now,
       ],
     );

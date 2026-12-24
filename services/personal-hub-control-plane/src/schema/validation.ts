@@ -117,6 +117,12 @@ export const RevokeDeviceSchema = z
     ...SIGNED_BASE,
     deviceId: z.string().uuid(),
     reason: z.string().min(1).max(256),
+    /**
+     * 跨设备撤销（P3，基线 §6.3）：已配对手机只能由批准其配对的 Windows Hub 撤销。
+     * 提供时用 issuerDeviceId 的公钥验签，并要求存在 issuer→device 的已批准配对申请；
+     * 省略时保持既有自撤销语义（由 deviceId 本人签名）。
+     */
+    issuerDeviceId: z.string().uuid().optional(),
   })
   .strict();
 

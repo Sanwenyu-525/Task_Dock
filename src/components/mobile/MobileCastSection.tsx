@@ -7,23 +7,15 @@
 //!
 //! 帧只在内存保留最后一份，停止或卸载组件即丢弃（docs/mobile/20 §9）。
 //! 同一时刻只允许一个投屏会话，第二个连接的票据申请会被桌面端以 409 拒绝。
+//!
+//! 2026-12-16：状态/事件/停止抽到共享内核 `useMobileCastCore`，胶囊面板
+//! （`capsule/MobileLite` 的投屏会话行）共用同一份；本文件只负责投屏页排版。
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
 import { MonitorSmartphone, Square } from "lucide-react";
 
-import type {
-  MobileCastFrameEvent,
-  MobileCastStateEvent,
-  MobileCastStatus,
-} from "../../lib/contracts/models";
-import { mobileCastStatus, mobileCastStop } from "../../lib/bridge";
-import { localizedErrorMessage } from "../../i18n/errors";
 import { useLocale } from "../../hooks/useLocale";
+import { CAST_STALE_AFTER_MS, useMobileCastCore } from "./useMobileCastCore";
 import "./mobile-cast.css";
-
-/** 帧超过这个时长没更新就提示「画面可能已冻结」，避免用户盯着旧画面以为还在投。 */
-const STALE_AFTER_MS = 5_000;
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
@@ -34,83 +26,11 @@ function formatBytes(bytes: number): string {
 
 export default function MobileCastSection() {
   const { t } = useLocale();
-  const [status, setStatus] = useState<MobileCastStatus | null>(null);
-  const [frame, setFrame] = useState<MobileCastFrameEvent | null>(null);
-  const [endedError, setEndedError] = useState<string | null>(null);
-  const [stopping, setStopping] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [staleSeconds, setStaleSeconds] = useState(0);
-  const mountedRef = useRef(true);
-
-  const refresh = useCallback(async () => {
-    try {
-      const next = await mobileCastStatus();
-      if (!mountedRef.current) return;
-      setStatus(next);
-      setLoadError(null);
-      if (!next.session) setFrame(null);
-    } catch (error) {
-      if (mountedRef.current) setLoadError(localizedErrorMessage(error));
-    }
-  }, []);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    void refresh();
-    const unlisteners: Array<() => void> = [];
-    void listen<MobileCastFrameEvent>("mobile-cast-frame", (event) => {
-      if (!mountedRef.current) return;
-      setFrame(event.payload);
-      setEndedError(null);
-    }).then((un) => unlisteners.push(un));
-    void listen<MobileCastStateEvent>("mobile-cast-state", (event) => {
-      if (!mountedRef.current) return;
-      const { phase, session, error } = event.payload;
-      setEndedError(phase === "ended" ? error : null);
-      if (phase === "ended") setFrame(null);
-      setStatus((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          session: phase === "ended" ? null : session ?? prev.session,
-          error: phase === "ended" ? error : prev.error,
-        };
-      });
-    }).then((un) => unlisteners.push(un));
-    return () => {
-      mountedRef.current = false;
-      for (const un of unlisteners) un();
-    };
-  }, [refresh]);
-
-  // 新鲜度计时：只在有画面时跑，1s 一次即可满足「冻结提示」的精度要求。
-  useEffect(() => {
-    if (!frame) {
-      setStaleSeconds(0);
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setStaleSeconds(Math.max(0, Math.round((Date.now() - frame.ts) / 1000)));
-    }, 1_000);
-    setStaleSeconds(Math.max(0, Math.round((Date.now() - frame.ts) / 1000)));
-    return () => window.clearInterval(timer);
-  }, [frame]);
-
-  const stop = useCallback(async () => {
-    setStopping(true);
-    try {
-      await mobileCastStop();
-      await refresh();
-    } catch (error) {
-      if (mountedRef.current) setLoadError(localizedErrorMessage(error));
-    } finally {
-      if (mountedRef.current) setStopping(false);
-    }
-  }, [refresh]);
+  const { status, frame, endedError, loadError, stopping, staleSeconds, live, stop } =
+    useMobileCastCore();
 
   const session = status?.session ?? null;
-  const live = Boolean(session) || Boolean(frame);
-  const stale = live && staleSeconds >= STALE_AFTER_MS / 1000;
+  const stale = live && staleSeconds >= CAST_STALE_AFTER_MS / 1000;
   const disabled = status ? !status.enabled : false;
 
   const stateLabel = loadError

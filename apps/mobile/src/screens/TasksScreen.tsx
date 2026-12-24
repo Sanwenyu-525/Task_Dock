@@ -23,13 +23,14 @@ import { Chip } from "../components/Chip";
 import { ConfirmSheet } from "../components/ConfirmSheet";
 import { EmptyState } from "../components/EmptyState";
 import { HeaderIconButton } from "../components/HeaderIconButton";
+import { PressableScale } from "../components/PressableScale";
 import { SearchField } from "../components/SearchField";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { SegmentedControl, type SegmentOption } from "../components/SegmentedControl";
 import { TaskEditorSheet, type TaskSubmitOutcome } from "../components/TaskEditorSheet";
 import { TaskGroupHeader } from "../components/TaskGroupHeader";
 import { TaskRow } from "../components/TaskRow";
-import { type IconName } from "../components/icons/AppIcon";
+import { AppIcon, type IconName } from "../components/icons/AppIcon";
 import { useToast } from "../feedback/ToastProvider";
 import { useToastPagePlacement } from "../feedback/ToastLayoutProvider";
 import type { ToastPlacement } from "../feedback/toastQueue";
@@ -56,7 +57,7 @@ import { rescheduleAllReminders, SNOOZE_SETTING_KEY } from "../notifications/rem
 import { cancelReminder, scheduleReminder } from "../notifications/reminders";
 import { useReduceMotion } from "../theme/MotionProvider";
 import { useTheme } from "../theme/ThemeProvider";
-import { font, space } from "../theme/tokens";
+import { font, radius, space } from "../theme/tokens";
 
 import { buildTaskSections, flattenSections, type SectionKey, type TaskListRow } from "./taskGroups";
 
@@ -657,6 +658,19 @@ export function TasksScreen({
         title="任务"
         right={
           <>
+            <PressableScale
+              onPress={() => nav?.push("capture", undefined, "quick_task")}
+              accessibilityLabel="说一句建任务"
+              accessibilityHint="说一句话或打一句话，自动识别时间、提醒和重复"
+              disabled={!nav}
+              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+              contentStyle={[styles.quickTaskPill, { backgroundColor: tokens.accentWash }]}
+            >
+              <AppIcon name="mic" size={16} color={tokens.accentText} />
+              <Text style={[styles.quickTaskPillText, { color: tokens.accentText }]}>
+                说一句
+              </Text>
+            </PressableScale>
             <HeaderIconButton
               icon="search"
               accessibilityLabel="聚焦任务搜索框"
@@ -736,6 +750,16 @@ export function TasksScreen({
 const styles = StyleSheet.create({
   container: { flex: 1 },
   loading: { marginTop: space.xl },
+  quickTaskPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: space.xxs,
+    minHeight: 36,
+    paddingHorizontal: space.sm,
+    borderRadius: radius.chip,
+  },
+  quickTaskPillText: { fontSize: font.meta, fontWeight: "600" },
   header: {
     paddingTop: space.sm,
     gap: space.md,

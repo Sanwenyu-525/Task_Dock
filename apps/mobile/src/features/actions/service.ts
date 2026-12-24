@@ -9,12 +9,19 @@ import { loadConnection, readToken } from "../../db/syncConnection";
 import { AppError, toAppError } from "../../lib/errors";
 import { createSecureFetch } from "../../lib/sync/secureFetch";
 
-import type { ActionRecord, SubmitActionInput, SubmitActionResult } from "./types";
+import type {
+  ActionCatalog,
+  ActionRecord,
+  SubmitActionInput,
+  SubmitActionResult,
+} from "./types";
 import {
   actionStatusUrl,
   actionsUrl,
   buildActionBody,
+  catalogUrl,
   isTerminalStatus,
+  parseCatalog,
   parseStatusResult,
   parseSubmitResult,
 } from "./validate";
@@ -40,7 +47,7 @@ async function readError(response: {
   }
 }
 
-async function authorizedFetch(path: "actions" | "status", actionId?: string) {
+async function authorizedFetch(path: "actions" | "status" | "catalog", actionId?: string) {
   const connection = await loadConnection();
   if (!connection) {
     throw new AppError("validation", "尚未配对，请先扫描桌面端二维码");
@@ -50,12 +57,49 @@ async function authorizedFetch(path: "actions" | "status", actionId?: string) {
     throw new AppError("validation", "本机配对凭据已失效，请重新配对");
   }
   const url =
-    path === "actions" ? actionsUrl(connection.baseUrl) : actionStatusUrl(connection.baseUrl, actionId ?? "");
+    path === "catalog"
+      ? catalogUrl(connection.baseUrl)
+      : path === "actions"
+        ? actionsUrl(connection.baseUrl)
+        : actionStatusUrl(connection.baseUrl, actionId ?? "");
   const fetchImpl = createSecureFetch({
     pin: connection.tlsFingerprint || null,
     timeoutMs: REQUEST_TIMEOUT_MS,
   });
   return { fetchImpl, url, token };
+}
+
+/**
+ * 读取桌面端的远程动作目录（工作流 / 场景的 id 与展示字段）。
+ *
+ * 只读 GET，不走加密信封（与 `/v1/actions` 同一套 TLS + 设备令牌信任边界）；
+ * 目录里没有业务正文、路径或步骤参数。
+ */
+export async function fetchCatalog(signal?: AbortSignal): Promise<ActionCatalog> {
+  const { fetchImpl, url, token } = await authorizedFetch("catalog");
+  const response = await fetchImpl(url, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${token}` },
+    signal,
+  });
+  if (!response.ok) {
+    const { code, message } = await readError(response);
+    if (response.status === 503) {
+      throw new AppError(
+        "network",
+        message || "桌面端暂时无法提供远程动作目录（手机接入可能已关闭）",
+        undefined,
+        "action_unavailable",
+      );
+    }
+    throw new AppError(
+      "network",
+      message || `读取桌面端目录失败（HTTP ${response.status}）`,
+      undefined,
+      code || "catalog_failed",
+    );
+  }
+  return parseCatalog(await response.json());
 }
 
 /**

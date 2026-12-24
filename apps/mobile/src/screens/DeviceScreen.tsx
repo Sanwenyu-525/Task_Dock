@@ -13,6 +13,7 @@ import { PressableScale } from "../components/PressableScale";
 import { SettingSection } from "../components/SettingSection";
 import { StatusPill } from "../components/StatusPill";
 import { useToast } from "../feedback/ToastProvider";
+import { listPairedHubs, removePairedHub } from "../db/hubPairingStore";
 import { countSyncConflicts } from "../db/sync";
 import {
   connectionSignal,
@@ -22,6 +23,10 @@ import {
 } from "../db/syncConnection";
 import { countPendingOutbox } from "../db/tasks";
 import { describeError } from "../lib/errors";
+import { createHubClient } from "../lib/hub/hubClient";
+import { deviceIdentityApi } from "../lib/hub/identity";
+import type { PairedHubRecord } from "../lib/hub/pairedHub";
+import { syncPairedHubRevocations } from "../lib/hub/revocationSync";
 import { useWindowInsets } from "../lib/insets";
 import type { Nav } from "../lib/nav";
 import { isLegacyConnection } from "../lib/sync/connectionState";
@@ -58,10 +63,12 @@ export function DeviceScreen({
   const [hasToken, setHasToken] = useState(false);
   const [pendingOps, setPendingOps] = useState(0);
   const [conflicts, setConflicts] = useState(0);
+  const [pairedHubs, setPairedHubs] = useState<PairedHubRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const signal = connectionSignal();
 
   const mounted = useRef(true);
+  const checkedHubRevocations = useRef("");
 
   const { showToast } = useToast();
 
@@ -74,17 +81,19 @@ export function DeviceScreen({
 
   const refresh = useCallback(async () => {
     try {
-      const [meta, token, pending, conflictCount] = await Promise.all([
+      const [meta, token, pending, conflictCount, hubs] = await Promise.all([
         loadConnection().catch(() => null),
         readToken().catch(() => null),
         countPendingOutbox().catch(() => 0),
         countSyncConflicts().catch(() => 0),
+        listPairedHubs().catch(() => []),
       ]);
       if (!mounted.current || signal.aborted) return;
       setConnection(meta);
       setHasToken(Boolean(token));
       setPendingOps(pending);
       setConflicts(conflictCount);
+      setPairedHubs(hubs);
     } catch (error) {
       if (mounted.current && !signal.aborted) showToast(`读取连接状态失败：${describeError(error)}`, "danger");
     } finally {
@@ -99,6 +108,36 @@ export function DeviceScreen({
       mounted.current = false;
     };
   }, [refresh, version]);
+
+  // Personal Hub：进入设备页时重连本机云端核验撤销状态；只在配对列表变化后检查一次，
+  // 网络失败保留本机记录，待下次进入或刷新重试。被电脑撤销后移除本机记录并提示。
+  useEffect(() => {
+    if (pairedHubs.length === 0) return;
+    const key = pairedHubs.map((hub) => `${hub.hubDeviceId}@${hub.pairedAt}`).join("|");
+    if (checkedHubRevocations.current === key) return;
+    checkedHubRevocations.current = key;
+    let cancelled = false;
+    void syncPairedHubRevocations({
+      hubs: pairedHubs,
+      identity: deviceIdentityApi,
+      createClient: (baseUrl) => createHubClient({ baseUrl, identity: deviceIdentityApi }),
+      removeHub: removePairedHub,
+    })
+      .then((result) => {
+        if (cancelled || !mounted.current) return;
+        if (result.revokedHubIds.length > 0) {
+          showToast("电脑已撤销本机配对，已从本机移除该电脑", "info");
+          void refresh();
+        }
+      })
+      .catch(() => {
+        // 同步失败不阻塞设备页；失败码不展示给用户，下一次进入时重试。
+        checkedHubRevocations.current = "";
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pairedHubs, refresh, showToast]);
 
   const legacy = isLegacyConnection(connection);
   // 连接元数据还在但令牌丢失、或是 v1 遗留/缺指纹记录：都不能显示健康态，
@@ -219,6 +258,37 @@ export function DeviceScreen({
                 : "需要先配对电脑；投屏端口与证书都来自配对信息"
             }
             onPress={() => nav.push("cast")}
+          />
+        </SettingSection>
+
+        {/* 远程动作（2026-12-19，S4.2）：手机 → 桌面工作流 / 场景 / 剪贴板，白名单动作走 /v1/actions */}
+        <SettingSection icon="workflow" title="远程动作">
+          <EntryRow
+            icon="workflow"
+            label="远程动作"
+            helper={
+              paired
+                ? `让 ${connection?.serverName ?? "电脑"} 运行工作流、进入场景或接收剪贴板文本`
+                : "需要先配对电脑；工作流与场景目录来自桌面端"
+            }
+            onPress={() => nav.push("remote_actions")}
+          />
+        </SettingSection>
+
+        {/* Personal Hub 配对（P3）：扫码 → 提交配对申请 → 等待电脑本机批准 → 人工比对指纹；
+            只建立可信设备关系（DEVICE_PAIRED / HUB_DISCOVERY），不授予远控权限。 */}
+        <SettingSection icon="link" title="Personal Hub">
+          <EntryRow
+            icon="qr"
+            label="Personal Hub 配对"
+            helper={
+              pairedHubs.length > 0
+                ? `已配对 ${pairedHubs.length} 台电脑：${pairedHubs
+                    .map((hub) => `${hub.displayName}（${hub.identityFingerprint.slice(0, 8)}…）`)
+                    .join("、")}。扫描新二维码可添加其他电脑`
+                : "扫描电脑 Personal Hub 二维码；须在电脑本机批准并逐字核对指纹"
+            }
+            onPress={() => nav.push("hub_pairing")}
           />
         </SettingSection>
 

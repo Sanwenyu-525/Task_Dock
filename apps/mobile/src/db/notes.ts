@@ -9,6 +9,7 @@ import { buildPatchPayload } from "../lib/sync/protocol";
 
 import { getDatabase } from "./database";
 import { withLocalWrite } from "./localWrite";
+import { attachBaseFields, noteBaseSnapshot, pickBaseFields } from "./outboxBase";
 
 interface NoteDbRow {
   id: string;
@@ -202,6 +203,17 @@ export async function updateNote(id: string, patch: NotePatch): Promise<Note | n
     );
     if (!row) throw new AppError("storage", "更新后无法读回笔记记录");
 
+    // 自动合并基线：只记本次改动字段在修改前的值（形态与桌面端 fields 一致）
+    const baseFields = pickBaseFields(
+      noteBaseSnapshot({
+        title: currentRow.title,
+        body: currentRow.body,
+        pinned: currentRow.pinned === 1,
+        favorited: currentRow.favorited === 1,
+      }),
+      Object.keys(applied),
+    );
+
     await db.runAsync(
       `INSERT INTO outbox (op_id, entity, target_id, base_rev, payload, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
@@ -211,7 +223,11 @@ export async function updateNote(id: string, patch: NotePatch): Promise<Note | n
         id,
         currentRow.server_rev,
         // buildPatchPayload 会丢弃 undefined、保留 null，确保「清空」不会在 JSON 里丢失
-        JSON.stringify({ type: "update", patch: buildPatchPayload(applied) }),
+        JSON.stringify({
+          type: "update",
+          patch: buildPatchPayload(applied),
+          ...attachBaseFields(baseFields),
+        }),
         now,
       ],
     );

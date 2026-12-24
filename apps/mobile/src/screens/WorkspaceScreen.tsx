@@ -11,36 +11,32 @@
 // - 手机端目前没有 workspace_projects / workspace_items 的同步链路，
 //   因此「我的项目空间」只渲染无数据占位面板，不填演示项目、版本、成员或百分比，也不跳转。
 // - 协作动态同理：本机笔记/文件互传活动不会被伪装成团队协作动态。
+// - 「我的工作区」不是全灰：场景工作区 / 工作流自 2026-12-19（S4.2）起由「远程动作」页提供
+//   真实能力（见 ./workspaceMineEntries.ts）；仅开发工作台 / 工作现场仍是占位。
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
 import { EntryRow } from "../components/EntryRow";
 import { FeatureIconPlaceholder } from "../components/FeatureIconPlaceholder";
 import { FileCollectionCard } from "../components/FileCollectionCard";
+import { IconEntry } from "../components/IconEntry";
 import { shouldStackFileCards } from "../lib/responsiveLayout";
 import { GlassCard } from "../components/GlassCard";
 import { ProjectSpacePlaceholder } from "../components/ProjectSpaceCard";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { SectionHeader } from "../components/SectionHeader";
 import { SegmentedControl, type SegmentOption } from "../components/SegmentedControl";
-import { AppIcon, type IconName } from "../components/icons/AppIcon";
+import { AppIcon } from "../components/icons/AppIcon";
 import type { AppNav } from "../lib/nav";
 import { useTheme } from "../theme/ThemeProvider";
 import { font, space } from "../theme/tokens";
+import { WORKSPACE_MINE_ENTRIES } from "./workspaceMineEntries";
 
 type WorkspaceTab = "projects" | "mine";
 
 const TABS: SegmentOption<WorkspaceTab>[] = [
   { value: "projects", label: "项目空间" },
   { value: "mine", label: "我的工作区" },
-];
-
-/** 我的工作区入口：四项都需要桌面端工作区数据，手机端只保留不可点击的中性占位 */
-const MINE_ENTRIES: ReadonlyArray<{ icon: IconName; label: string }> = [
-  { icon: "scene", label: "场景工作区" },
-  { icon: "terminal", label: "开发工作台" },
-  { icon: "site", label: "工作现场" },
-  { icon: "workflow", label: "工作流" },
 ];
 
 export function WorkspaceScreen({
@@ -87,7 +83,7 @@ export function WorkspaceScreen({
                 <EntryRow
                   icon="inbox"
                   label="收集箱"
-                  helper="桌面端与系统分享收进来的速记，待整理"
+                  helper="系统与桌面分享收进来的速记"
                   trailingText={inboxCount > 0 ? `${inboxCount} 条` : undefined}
                   onPress={() => nav.push("inbox")}
                 />
@@ -147,18 +143,30 @@ export function WorkspaceScreen({
             <View style={styles.group}>
               <SectionHeader icon="briefcase" title="我的工作区" />
               <View style={styles.entryGrid}>
-                {MINE_ENTRIES.map((entry) => (
-                  <View key={entry.label} style={styles.entryCell}>
-                    <FeatureIconPlaceholder
+                {WORKSPACE_MINE_ENTRIES.map((entry) => {
+                  const route = entry.route;
+                  if (!route) {
+                    return (
+                      <View key={entry.id} style={styles.entryCell}>
+                        <FeatureIconPlaceholder icon={entry.icon} label={entry.label} variant="grid" />
+                      </View>
+                    );
+                  }
+                  // 真实入口：浅蓝底板 + 蓝线图标，与占位同一格尺寸（variant="grid"）
+                  return (
+                    <IconEntry
+                      key={entry.id}
                       icon={entry.icon}
                       label={entry.label}
+                      accessibilityHint={entry.hint}
+                      onPress={() => nav.push(route)}
                       variant="grid"
                     />
-                  </View>
-                ))}
+                  );
+                })}
               </View>
               <Text style={[styles.footnote, { color: tokens.muted }]}>
-                场景工作区、开发工作台、工作现场、工作流都需要桌面端工作区数据，手机端暂未接入。
+                场景工作区、工作流已接入「远程动作」，需先配对电脑；开发工作台、工作现场仍需桌面端工作区数据，手机端暂未接入。
               </Text>
             </View>
           </>

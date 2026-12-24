@@ -34,6 +34,16 @@ const MIN_TTL_SECONDS: u64 = 30;
 const MAX_TTL_SECONDS: u64 = 300;
 const REMOTE_CONTROL: &str = "REMOTE_CONTROL";
 
+/// Hub 在云端展示的设备名：优先本机计算机名，兜底固定名称；长度符合云端 1..=128。
+fn hub_display_name() -> String {
+    let name = std::env::var("COMPUTERNAME")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "TaskDock Personal Hub".to_string());
+    name.chars().take(128).collect()
+}
+
 /// 一次性配对邀请（`invitation_secret` 只在内存中，绝不落盘/进日志）。
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -130,6 +140,8 @@ impl PairingManager {
         }
         let cloud = self.require_cloud()?;
         let device_id = self.identity.get_device_id()?;
+        // 真实云端要求 issuer 已注册；邀请创建前幂等确保本 Hub 设备已登记。
+        cloud.register_device(&device_id, &hub_display_name())?;
         let created = cloud.create_invitation(&device_id, ttl_seconds as u32)?;
         validate_created_invitation(&created, &device_id)?;
 
@@ -463,6 +475,18 @@ impl PairingManager {
         Ok(device)
     }
 
+    /// 撤销已配对设备：先本地撤销（立即阻断本机校验），再尽力同步云端。
+    /// 云端未配置时仅本地撤销；云端失败时返回错误让调用方知道需重试（本地已不可用，
+    /// 重试会再次调用云端，幂等）。基线 §6.3。
+    pub fn revoke_pairing_device(&self, device_id: &str, reason: &str) -> HubResult<()> {
+        self.devices.revoke_device(device_id, reason)?;
+        if let Some(cloud) = &self.cloud {
+            let issuer = self.identity.get_device_id()?;
+            cloud.revoke_device(&issuer, device_id, reason.trim())?;
+        }
+        Ok(())
+    }
+
     /// 本地作废邀请并写审计（幂等：已撤销返回 Ok）。
     pub fn revoke_invitation(&self, invitation_id: &str) -> HubResult<()> {
         let stored = self
@@ -607,6 +631,9 @@ mod tests {
         invitations: Mutex<VecDeque<CreatedInvitation>>,
         pending: Mutex<Vec<PendingPairingRequest>>,
         decision: Mutex<Option<DecideOutcome>>,
+        registrations: Mutex<Vec<(String, String)>>,
+        revocations: Mutex<Vec<(String, String, String)>>,
+        revoke_error: Mutex<Option<String>>,
     }
 
     impl MockCloud {
@@ -616,6 +643,9 @@ mod tests {
                 invitations: Mutex::new(VecDeque::new()),
                 pending: Mutex::new(Vec::new()),
                 decision: Mutex::new(None),
+                registrations: Mutex::new(Vec::new()),
+                revocations: Mutex::new(Vec::new()),
+                revoke_error: Mutex::new(None),
             }
         }
     }
@@ -625,11 +655,26 @@ mod tests {
             &self.base_url
         }
 
+        fn register_device(&self, device_id: &str, display_name: &str) -> HubResult<()> {
+            let mut registrations = self.registrations.lock();
+            if !registrations.iter().any(|(id, _)| id == device_id) {
+                registrations.push((device_id.to_string(), display_name.to_string()));
+            }
+            Ok(())
+        }
+
         fn create_invitation(
             &self,
             issuer_device_id: &str,
             _ttl_seconds: u32,
         ) -> HubResult<CreatedInvitation> {
+            assert!(
+                self.registrations
+                    .lock()
+                    .iter()
+                    .any(|(id, _)| id == issuer_device_id),
+                "issuer must be registered before creating an invitation"
+            );
             let mut invitations = self.invitations.lock();
             let invitation = invitations
                 .pop_front()
@@ -659,6 +704,23 @@ mod tests {
                 device: None,
                 paired_capabilities: Vec::new(),
             })
+        }
+
+        fn revoke_device(
+            &self,
+            issuer_device_id: &str,
+            target_device_id: &str,
+            reason: &str,
+        ) -> HubResult<()> {
+            if let Some(message) = self.revoke_error.lock().clone() {
+                return Err(HubError::Network(message));
+            }
+            self.revocations.lock().push((
+                issuer_device_id.to_string(),
+                target_device_id.to_string(),
+                reason.to_string(),
+            ));
+            Ok(())
         }
     }
 
@@ -968,5 +1030,75 @@ mod tests {
             Err(HubError::Identity(_))
         ));
         assert!(h.devices.list_paired_devices().unwrap().is_empty());
+    }
+
+    #[test]
+    fn create_invitation_registers_hub_before_cloud_invitation() {
+        let h = harness("register-hub");
+        let issuer = h.identity.get_device_id().unwrap();
+        h.cloud
+            .invitations
+            .lock()
+            .push_back(invitation(&issuer, &future(5)));
+
+        h.pairing
+            .create_pairing_invitation(Duration::from_secs(300))
+            .expect("create invitation");
+
+        let registrations = h.cloud.registrations.lock().clone();
+        assert_eq!(registrations.len(), 1);
+        assert_eq!(registrations[0].0, issuer);
+        assert!(!registrations[0].1.trim().is_empty());
+    }
+
+    #[test]
+    fn revoke_pairing_device_revokes_local_and_syncs_cloud() {
+        let h = harness("revoke-sync");
+        let request = pending_for();
+        h.devices
+            .register_device(request.to_registration())
+            .expect("register paired device");
+        let issuer = h.identity.get_device_id().unwrap();
+
+        h.pairing
+            .revoke_pairing_device(&request.device_id, " user_revoked ")
+            .expect("revoke");
+
+        let device = h.devices.get_device_by_id(&request.device_id).unwrap().unwrap();
+        assert!(device.is_revoked());
+        let revocations = h.cloud.revocations.lock().clone();
+        assert_eq!(
+            revocations,
+            vec![(
+                issuer,
+                request.device_id.clone(),
+                "user_revoked".to_string()
+            )]
+        );
+    }
+
+    #[test]
+    fn revoke_pairing_device_local_revoked_even_when_cloud_sync_fails_then_retries() {
+        let h = harness("revoke-retry");
+        let request = pending_for();
+        h.devices
+            .register_device(request.to_registration())
+            .expect("register paired device");
+        *h.cloud.revoke_error.lock() = Some("control plane offline".into());
+
+        let error = h
+            .pairing
+            .revoke_pairing_device(&request.device_id, "user_revoked")
+            .expect_err("cloud failure should be reported");
+        assert!(matches!(error, HubError::Network(_)));
+        let device = h.devices.get_device_by_id(&request.device_id).unwrap().unwrap();
+        assert!(device.is_revoked(), "local revocation must apply immediately");
+        assert!(h.cloud.revocations.lock().is_empty());
+
+        *h.cloud.revoke_error.lock() = None;
+        h.pairing
+            .revoke_pairing_device(&request.device_id, "user_revoked")
+            .expect("retry syncs cloud");
+        assert_eq!(h.cloud.revocations.lock().len(), 1);
     }
 }

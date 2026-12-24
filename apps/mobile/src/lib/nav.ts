@@ -24,6 +24,9 @@ export const ROUTE_KEYS = [
   // 手机投屏（2026-12-14，S3-3A）：手机推流 → 桌面投屏窗口。
   // 入口在「设备」页与工作台/全部功能里的 cast 入口，不新增底部 Tab。
   "cast",
+  // 远程动作（2026-12-19，S4.2）：手机让已配对电脑运行工作流 / 进入场景 / 推送剪贴板。
+  // 入口在「设备」页与工作台/全部功能里的 workflow、scene-workspace 入口，不新增底部 Tab。
+  "remote_actions",
   // 移动采集中心（2026-11-15）：相机 → 处理页（多目的地）→ 本机素材库。
   // 不新增底部 Tab：入口在首页快捷区与工具页「采集与整理」。
   "capture_camera",
@@ -41,6 +44,14 @@ export const ROUTE_KEYS = [
   "task_detail",
   // 生活效率系统（2026-11-16）：购买记录、生活待办、票据资料。
   "life",
+  // 小说空间（只读，2026-12-22）：书架 + 内嵌目录、正文阅读 + 目录抽屉，
+  // 以及本地搜索（全部作品 / 单本）与阅读页命中定位。
+  // 入口在工作台/「全部功能」的 novel 入口，不新增底部 Tab。
+  "novels",
+  "novel_search",
+  "novel_reader",
+  // 小说编辑草稿（2026-12-22）：阅读页进入全屏编辑器，草稿只写本机 kv，不写原稿、不进同步。
+  "novel_editor",
   // 生活同步待处理：延后/拒绝变更的单条与批量恢复（2026-11-17 验收修复）。
   "sync_deferred",
   "diagnostics",
@@ -65,19 +76,52 @@ export const ROUTE_KEYS = [
 export type RouteKey = (typeof ROUTE_KEYS)[number];
 
 /** 采集中心打开时的初始状态：普通采集 / 直接开相机 / 直接录音 / 直接写任务 */
-export type CaptureIntent = "capture" | "camera" | "voice" | "task";
+/** 采集中心打开时的初始状态：普通采集 / 直接开相机 / 直接录音 / 直接写任务 / 说一句建任务（语音转文字 + 解析确认） */
+export type CaptureIntent = "capture" | "camera" | "voice" | "task" | "quick_task";
 
 /** 底部五栏：顺序即 TabBar 渲染顺序（首页 / 任务 / 工作区 / 工具 / 我的） */
 export type TabKey = "home" | "tasks" | "workspace" | "tools" | "profile";
 
 export const TAB_ORDER: TabKey[] = ["home", "tasks", "workspace", "tools", "profile"];
 
+/**
+ * 小说相关路由参数：
+ * - novel_reader：projectId / chapterId 指定打开的章节；findQuery / findIndex 由搜索结果带入；
+ * - novels：projectId 可选，从搜索结果点「作品 / 卷名」时直接进该作品的目录；
+ * - novel_search：projectId 可选，作为默认搜索范围（缺省 / 空 = 全部作品）。
+ */
+export interface NovelRouteParams {
+  projectId?: string;
+  chapterId?: string;
+  findQuery?: string;
+  findIndex?: number;
+  /** 从审校面板进编辑器时携带的意见上下文（手机端只读，不在编辑器内关闭意见） */
+  novelReviewIssueId?: string;
+  novelReviewIssueTitle?: string;
+  novelReviewEvidence?: string;
+  novelReviewSuggestion?: string;
+}
+
 /** 栈内路由；编辑器带笔记 id，采集中心带初始意图 */
 export interface Route {
+  /** 栈内实例唯一 id：仅用于本进程内的路由状态缓存（返回时恢复搜索词 / 滚动 / 命中态） */
+  uid: number;
   key: RouteKey;
   noteId?: string;
   /** 任务详情页的任务 id（只在这一个路由使用） */
   taskId?: string;
+  /** 小说路由的所属项目 id（novels 初始目录 / novel_search 默认范围 / novel_reader 阅读项目） */
+  novelProjectId?: string;
+  /** 小说阅读路由要打开的章节；缺省由页面决定 */
+  novelChapterId?: string;
+  /** 从搜索结果进阅读页时带上的查找词与初始命中序号 */
+  novelFindQuery?: string;
+  novelFindIndex?: number;
+  /** 审校意见进入编辑器时的上下文（仅 novel_editor 使用） */
+  novelReviewIssueId?: string;
+  novelReviewIssueTitle?: string;
+  novelReviewEvidence?: string;
+  novelReviewSuggestion?: string;
   intent?: CaptureIntent;
   /**
    * 采集意图的非零信号：采集中心已打开时再次收到快捷动作/深链，
@@ -92,8 +136,18 @@ export interface Nav {
   /**
    * 第 4 个参数只为任务详情服务：沿用既有三参签名不动，避免改动十余处历史调用。
    * 新页面统一 `nav.push("task_detail", undefined, undefined, task.id)`。
+   * 第 5 个参数只为小说路由服务：
+   * `nav.push("novel_reader", undefined, undefined, undefined, { projectId, chapterId, findQuery, findIndex })`
+   * / `nav.push("novel_search", undefined, undefined, undefined, { projectId? })`
+   * / `nav.push("novels", undefined, undefined, undefined, { projectId })`。
    */
-  push: (key: RouteKey, noteId?: string, intent?: CaptureIntent, taskId?: string) => void;
+  push: (
+    key: RouteKey,
+    noteId?: string,
+    intent?: CaptureIntent,
+    taskId?: string,
+    novel?: NovelRouteParams,
+  ) => void;
   back: () => void;
 }
 

@@ -62,8 +62,9 @@ pub(crate) async fn route(
         ("POST", "/v1/ops") => handle_ops(req, ctx, peer).await,
         ("GET", "/v1/shelf/groups") => handle_shelf_groups(req, ctx, peer).await,
         ("POST", "/v1/cast/ticket") => handle_cast_ticket(req, ctx, peer).await,
+        ("GET", "/v1/catalog") => handle_catalog(req, ctx, peer).await,
         ("POST", "/v1/actions") => handle_action_submit(req, ctx, peer).await,
-        ("GET", "/v1/health" | "/v1/pair" | "/v1/ping" | "/v1/changes" | "/v1/ops" | "/v1/cast/ticket" | "/v1/actions") => {
+        ("GET", "/v1/health" | "/v1/pair" | "/v1/ping" | "/v1/changes" | "/v1/ops" | "/v1/cast/ticket" | "/v1/actions" | "/v1/catalog") => {
             let mut resp = api_error(
                 StatusCode::METHOD_NOT_ALLOWED,
                 "method_not_allowed",

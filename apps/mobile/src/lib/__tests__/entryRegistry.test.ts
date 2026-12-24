@@ -107,6 +107,29 @@ describe("注册表元数据", () => {
       expect(isEntryAvailable(entryById(id)), `入口 ${id} 不再是可用状态`).toBe(true);
     }
   });
+
+  it("远程动作入口：workflow 与 scene-workspace 可用且落到 remote_actions", () => {
+    for (const id of ["workflow", "scene-workspace"] as const) {
+      const entry = entryById(id);
+      expect(entry, `入口 ${id} 缺失`).toBeDefined();
+      expect(isEntryAvailable(entry), `入口 ${id} 应可用`).toBe(true);
+      expect(entry?.reason).toBeUndefined();
+      expect(entry?.launch).toEqual({ kind: "route", route: "remote_actions" });
+      expect(entry?.defaultVisible).toBe(false);
+    }
+  });
+
+  it("小说入口（只读）：默认隐藏、可用、落到 novels 路由，图标为 book-open", () => {
+    const novel = entryById("novel");
+    expect(novel, "小说入口缺失").toBeDefined();
+    expect(novel?.label).toBe("小说");
+    expect(novel?.icon).toBe("book-open");
+    expect(ICONS["book-open"], "book-open 不在 iconMap.json").toBeDefined();
+    expect(isEntryAvailable(novel)).toBe(true);
+    expect(novel?.launch).toEqual({ kind: "route", route: "novels" });
+    expect(novel?.defaultVisible).toBe(false);
+    expect(defaultVisibleEntryIds()).not.toContain("novel");
+  });
 });
 
 describe("默认布局", () => {

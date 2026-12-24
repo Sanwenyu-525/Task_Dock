@@ -4,6 +4,7 @@ import type { Stores } from '../store/interfaces.js';
 import type { RevocationRecord } from '../types.js';
 import { appendAudit, auditEvent } from './audit.js';
 import { DeviceRegistry } from './DeviceRegistry.js';
+import { SecurityError } from './errors.js';
 
 export interface PublishedRevocation {
   deviceId: string;
@@ -17,12 +18,31 @@ export class RevocationRegistry {
   ) {}
 
   async publishRevocation(input: RevokeDevice): Promise<PublishedRevocation> {
-    await this.devices.verifyRequestSignature(
-      input.deviceId,
-      input as unknown as Record<string, unknown>,
-      input.signature,
-      input.timestamp,
-    );
+    if (input.issuerDeviceId) {
+      // 跨设备撤销：签名者必须是仍然有效的 Windows Hub，且目标设备确实由它批准配对。
+      const issuer = await this.devices.verifyRequestSignature(
+        input.issuerDeviceId,
+        input as unknown as Record<string, unknown>,
+        input.signature,
+        input.timestamp,
+      );
+      if (issuer.deviceType !== 'windows-hub' || issuer.deviceId === input.deviceId) {
+        throw new SecurityError('IDENTITY_MISMATCH');
+      }
+      const target = await this.stores.devices.get(input.deviceId);
+      if (!target) throw new SecurityError('DEVICE_NOT_FOUND');
+      const approvedByIssuer = (await this.stores.pairingRequests.listByIssuer(input.issuerDeviceId)).some(
+        (request) => request.deviceId === input.deviceId && request.status === 'approved',
+      );
+      if (!approvedByIssuer) throw new SecurityError('IDENTITY_MISMATCH');
+    } else {
+      await this.devices.verifyRequestSignature(
+        input.deviceId,
+        input as unknown as Record<string, unknown>,
+        input.signature,
+        input.timestamp,
+      );
+    }
     const revokedAt = new Date().toISOString();
     await this.devices.revokeDevice(input.deviceId, input.reason);
     await this.stores.revocations.create({

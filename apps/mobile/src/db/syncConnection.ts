@@ -9,6 +9,7 @@ import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 
 import { AppError } from "../lib/errors";
+import { requestBackgroundPullScheduleSync } from "../lib/sync/backgroundPull";
 import { connectionIdentityChanged } from "../lib/sync/connectionIdentity";
 
 import { getDatabase } from "./database";
@@ -188,6 +189,8 @@ export function saveConnection(input: {
       await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined);
       throw error;
     }
+    // 配对成功后按「后台仅拉取」开关决定是否注册周期任务（未开启时为无害空操作）。
+    requestBackgroundPullScheduleSync();
   });
 }
 
@@ -211,6 +214,8 @@ async function deleteConnection(): Promise<void> {
   ]);
   const failure = results.find((result) => result.status === "rejected");
   if (failure && failure.status === "rejected") throw failure.reason;
+  // 解除/清空配对后注销后台周期任务（开关保留，重新配对会自动恢复注册）。
+  requestBackgroundPullScheduleSync();
 }
 
 export function clearConnection(): Promise<void> {

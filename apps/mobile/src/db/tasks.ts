@@ -8,6 +8,11 @@ import { newId } from "../lib/id";
 
 import { getDatabase } from "./database";
 import { withLocalWrite } from "./localWrite";
+import {
+  attachBaseFields,
+  pickBaseFields,
+  taskBaseSnapshotFromTask,
+} from "./outboxBase";
 import { clampPriority, mapTaskRow, TASK_COLUMNS, type TaskDbRow } from "./taskRows";
 
 export { updateTask } from "./taskUpdate";
@@ -201,7 +206,14 @@ export async function toggleTask(id: string): Promise<ToggleOutcome> {
               "task",
               id,
               current.serverRev,
-              JSON.stringify({ type: "advance", dueAt: nextDue, remindAt: nextRemind }),
+              JSON.stringify({
+                type: "advance",
+                dueAt: nextDue,
+                remindAt: nextRemind,
+                ...attachBaseFields(
+                  pickBaseFields(taskBaseSnapshotFromTask(current), ["dueAt", "remindAt"]),
+                ),
+              }),
               now,
             ],
           );
@@ -228,7 +240,20 @@ export async function toggleTask(id: string): Promise<ToggleOutcome> {
     await db.runAsync(
       `INSERT INTO outbox (op_id, entity, target_id, base_rev, payload, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
-      [newId("op"), "task", id, current.serverRev, JSON.stringify({ type: "status", status: nextStatus }), now],
+      [
+        newId("op"),
+        "task",
+        id,
+        current.serverRev,
+        JSON.stringify({
+          type: "status",
+          status: nextStatus,
+          ...attachBaseFields(
+            pickBaseFields(taskBaseSnapshotFromTask(current), ["status", "completedAt"]),
+          ),
+        }),
+        now,
+      ],
     );
   });
 

@@ -10,6 +10,7 @@ import { closeDatabase, getDatabase, openDatabase } from "../../../db/database";
 import {
   applyPullChanges,
   buildPendingOps,
+  countPendingSyncOps,
   countSyncConflicts,
   listSyncConflicts,
   loadSyncCursor,
@@ -46,7 +47,7 @@ vi.mock("../../../notifications/reminderEngine", () => ({
   rescheduleAllReminders: reschedule,
 }));
 
-import { syncNow } from "../engine";
+import { pullOnlyNow, syncNow } from "../engine";
 import type { Change } from "../protocol";
 
 const TOKEN = "a".repeat(64);
@@ -477,6 +478,62 @@ describe("syncNow（端到端，真实落库）", () => {
     expect(await getDatabase().getFirstAsync<{ value: string }>(
       "SELECT value FROM kv WHERE key = 'sync.cursor.v1'",
     )).toEqual({ value: "1" });
+  });
+});
+
+describe("pullOnlyNow（后台仅拉取）", () => {
+  it("只拉取远端变更并落库，不 push、不清空本机待发 outbox", async () => {
+    await applyPullChanges([taskChange({ id: "t-1", rev: 1 })]);
+    await saveSyncCursor("1");
+    const server = makeServer();
+    server.push("中间版本");
+    server.push("桌面新标题"); // rev 2，大于游标 1。
+    await createTask({ title: "本机新任务" });
+    expect(await countPendingSyncOps()).toBe(1);
+
+    const calls: string[] = [];
+    const fetchImpl: FetchLike = async (url, init) => {
+      calls.push(url);
+      return server.handle(url, init);
+    };
+    const result = await pullOnlyNow({ fetchImpl });
+
+    expect(result).toMatchObject({ pulled: 1, applied: 1, pushed: 0, conflicts: 0 });
+    expect((await getTask("t-1"))?.title).toBe("桌面新标题");
+    // 只打了 /v1/changes，没有 /v1/ops；本机待发操作原样保留、下一次完整同步再上传。
+    expect(calls.every((url) => url.includes("/v1/changes"))).toBe(true);
+    expect(calls.some((url) => url.includes("/v1/ops"))).toBe(false);
+    const pending = await buildPendingOps();
+    expect(pending).toHaveLength(1);
+    expect(pending[0].op.patch.title).toBe("本机新任务");
+    expect(await countPendingSyncOps()).toBe(1);
+    expect((await loadSyncCursor())).toBe("2");
+  });
+
+  it("同一配对已有完整同步在途时复用同一轮结果，不并发第二个请求", async () => {
+    const server = makeServer();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const calls: string[] = [];
+    const first = syncNow({
+      fetchImpl: async (url, init) => {
+        calls.push(url);
+        if (url.includes("/v1/changes")) await gate;
+        return server.handle(url, init);
+      },
+    });
+    const second = pullOnlyNow({
+      fetchImpl: async () => {
+        throw new Error("不应并发发起仅拉取请求");
+      },
+    });
+    expect(second).toBe(first);
+    release();
+    const [firstResult, secondResult] = await Promise.all([first, second]);
+    expect(secondResult).toEqual(firstResult);
+    expect(calls.filter((url) => url.includes("/v1/changes"))).toHaveLength(1);
   });
 });
 

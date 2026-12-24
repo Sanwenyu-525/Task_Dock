@@ -49,3 +49,28 @@ export interface SubmitActionResult {
   /** true = 命中幂等键，复用了上一次的记录，没有重复执行 */
   deduplicated: boolean;
 }
+
+/** `GET /v1/catalog` 的工作流条目：只读展示字段，桌面端不下发步骤参数。 */
+export interface CatalogWorkflow {
+  id: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  stepCount: number;
+}
+
+/** `GET /v1/catalog` 的场景条目：只读展示字段，桌面端不下发应用路径与网址。 */
+export interface CatalogScenario {
+  id: string;
+  name: string;
+  icon?: string;
+  appCount: number;
+  urlCount: number;
+  folderCount: number;
+}
+
+/** 远程动作面板的数据源：桌面端当前可运行的工作流与可进入的场景。 */
+export interface ActionCatalog {
+  workflows: CatalogWorkflow[];
+  scenarios: CatalogScenario[];
+}

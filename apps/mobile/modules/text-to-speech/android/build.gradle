@@ -1,0 +1,17 @@
+// 本地 Expo 模块：系统文本转语音（Android TextToSpeech）。
+// 与 speech-recognition 同一套 expo-module-gradle-plugin 模板，不引入第三方 TTS SDK。
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.taskdock.modules.texttospeech'
+version = '0.1.0'
+
+android {
+  namespace "dev.taskdock.modules.texttospeech"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}

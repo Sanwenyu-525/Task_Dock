@@ -203,7 +203,7 @@ impl HubApi {
             "devices.revoke" => {
                 let device_id = required_str(params, "deviceId")?;
                 let reason = required_str(params, "reason")?;
-                self.devices.revoke_device(device_id, reason)?;
+                self.pairing.revoke_pairing_device(device_id, reason)?;
                 Ok(json!({ "deviceId": device_id, "revoked": true }))
             }
             other => Err(HubError::InvalidSession(format!(

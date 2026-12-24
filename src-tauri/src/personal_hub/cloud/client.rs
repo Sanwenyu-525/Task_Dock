@@ -30,6 +30,9 @@ use crate::personal_hub::identity::IdentityManager;
 pub trait ControlPlane: Send + Sync {
     fn base_url(&self) -> &str;
 
+    /// 确保本 Hub 已在云端注册（幂等；运行时若云端已在但身份一致视为成功）。
+    fn register_device(&self, device_id: &str, display_name: &str) -> HubResult<()>;
+
     fn create_invitation(
         &self,
         issuer_device_id: &str,
@@ -47,6 +50,14 @@ pub trait ControlPlane: Send + Sync {
         issuer_device_id: &str,
         approved: bool,
     ) -> HubResult<DecideOutcome>;
+
+    /// 跨设备撤销：由本 Hub（issuer）签名通知云端撤销已配对设备（P3 基线 §6.3）。
+    fn revoke_device(
+        &self,
+        issuer_device_id: &str,
+        target_device_id: &str,
+        reason: &str,
+    ) -> HubResult<()>;
 }
 
 pub struct HttpControlPlane {
@@ -128,6 +139,39 @@ impl HttpControlPlane {
 impl ControlPlane for HttpControlPlane {
     fn base_url(&self) -> &str {
         &self.base_url
+    }
+
+    fn register_device(&self, device_id: &str, display_name: &str) -> HubResult<()> {
+        let identity = self.identity.load_identity()?;
+        if identity.device_id != device_id {
+            return Err(HubError::Identity(
+                "cannot register a device id that differs from local identity".into(),
+            ));
+        }
+        let display_name = display_name.trim();
+        if display_name.is_empty() || display_name.chars().count() > 128 {
+            return Err(HubError::Identity(
+                "hub display name must be 1..=128 characters".into(),
+            ));
+        }
+        let mut fields = Map::new();
+        fields.insert("deviceId".into(), Value::String(device_id.to_string()));
+        fields.insert("deviceType".into(), Value::String("windows-hub".into()));
+        fields.insert("displayName".into(), Value::String(display_name.to_string()));
+        fields.insert(
+            "identityPublicKey".into(),
+            Value::String(identity.public_key),
+        );
+        fields.insert(
+            "identityFingerprint".into(),
+            Value::String(identity.fingerprint),
+        );
+        match self.post_signed("/v1/devices/register", fields) {
+            Ok(_) => Ok(()),
+            // 同一身份重复注册按幂等成功处理：deviceId 是本机随机 UUID，且请求由本机私钥签名。
+            Err(HubError::Identity(message)) if message.contains("DEVICE_ALREADY_EXISTS") => Ok(()),
+            Err(error) => Err(error),
+        }
     }
 
     fn create_invitation(
@@ -253,6 +297,34 @@ impl ControlPlane for HttpControlPlane {
             paired_capabilities: envelope.paired_capabilities.unwrap_or_default(),
         })
     }
+
+    fn revoke_device(
+        &self,
+        issuer_device_id: &str,
+        target_device_id: &str,
+        reason: &str,
+    ) -> HubResult<()> {
+        let mut fields = Map::new();
+        fields.insert(
+            "issuerDeviceId".into(),
+            Value::String(issuer_device_id.to_string()),
+        );
+        fields.insert(
+            "deviceId".into(),
+            Value::String(target_device_id.to_string()),
+        );
+        fields.insert("reason".into(), Value::String(reason.to_string()));
+        let value = self.post_signed("/v1/devices/revoke", fields)?;
+        let revoked_id = value
+            .pointer("/revocation/deviceId")
+            .and_then(Value::as_str);
+        if revoked_id != Some(target_device_id) {
+            return Err(HubError::Network(
+                "invalid revocation response from control plane".into(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 fn truncate(text: &str) -> String {
@@ -260,9 +332,11 @@ fn truncate(text: &str) -> String {
 }
 
 fn cloud_error(status: StatusCode, value: &Value) -> HubError {
+    // 云端 HTTP 错误统一包在 `{ok:false,error:{code,message}}`；兼容旧的扁平 `{code}` 形状。
     let code = value
-        .get("code")
+        .pointer("/error/code")
         .and_then(Value::as_str)
+        .or_else(|| value.get("code").and_then(Value::as_str))
         .unwrap_or("UNKNOWN");
     match code {
         "INVALID_INVITATION" | "INVITATION_EXPIRED" | "INVITATION_NOT_PENDING" => {
@@ -274,7 +348,10 @@ fn cloud_error(status: StatusCode, value: &Value) -> HubError {
         | "FINGERPRINT_MISMATCH"
         | "STALE_TIMESTAMP"
         | "REPLAY_DETECTED"
-        | "DEVICE_NOT_FOUND" => HubError::Identity(format!("control plane rejected: {}", code)),
+        | "DEVICE_NOT_FOUND"
+        | "DEVICE_ALREADY_EXISTS" => {
+            HubError::Identity(format!("control plane rejected: {}", code))
+        }
         "RATE_LIMITED" => HubError::PermissionDenied("control plane rate limited".into()),
         other => HubError::Network(format!(
             "control plane error {} (HTTP {})",
@@ -370,6 +447,27 @@ mod tests {
         assert!(matches!(
             cloud_error(StatusCode::TOO_MANY_REQUESTS, &value),
             HubError::PermissionDenied(_)
+        ));
+        // 真实控制面错误包在 {ok:false,error:{code,message}} 中。
+        let wrapped = json!({"ok": false, "error": {"code": "DEVICE_REVOKED", "message": "revoked"}});
+        assert!(matches!(
+            cloud_error(StatusCode::FORBIDDEN, &wrapped),
+            HubError::DeviceRevoked
+        ));
+        let wrapped_invitation = json!({"ok": false, "error": {"code": "INVITATION_EXPIRED", "message": "expired"}});
+        assert!(matches!(
+            cloud_error(StatusCode::GONE, &wrapped_invitation),
+            HubError::InvalidInvitation(_)
+        ));
+        let wrapped_conflict = json!({"ok": false, "error": {"code": "DEVICE_ALREADY_EXISTS", "message": "exists"}});
+        match cloud_error(StatusCode::CONFLICT, &wrapped_conflict) {
+            HubError::Identity(message) => assert!(message.contains("DEVICE_ALREADY_EXISTS")),
+            other => panic!("unexpected error: {other:?}"),
+        }
+        let wrapped_mismatch = json!({"ok": false, "error": {"code": "IDENTITY_MISMATCH", "message": "no"}});
+        assert!(matches!(
+            cloud_error(StatusCode::UNAUTHORIZED, &wrapped_mismatch),
+            HubError::Identity(_)
         ));
     }
 }

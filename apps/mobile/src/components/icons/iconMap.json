@@ -56,6 +56,7 @@
     "gauge": "gauge",
     "inbox": "inbox",
     "note": "notebook-pen",
+    "book-open": "book-open",
     "noteNew": "square-pen",
     "transfer": "arrow-left-right",
     "sync": "refresh-cw",

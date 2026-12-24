@@ -45,6 +45,12 @@ pub mod server;
 
 pub mod sync;
 
+/// 小说空间（只读）同步：v170 触发器 / 回填与三个只读实体的 pull 载荷。
+pub mod novel_sync;
+
+/// 变更日志保留期整理（P1）：90 天以上的中间历史折叠为每条记录保留最新一行。
+pub mod retention;
+
 pub mod tls;
 
 /// 手机投屏 3A（手机端推流 → 桌面窗口）：票据、帧协议与独立 TLS 监听。

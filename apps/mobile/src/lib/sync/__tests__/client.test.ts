@@ -42,7 +42,9 @@ describe("createSyncClient（注入 fetchImpl）", () => {
     const page = await client.pull("3", 100);
     expect(page.cursor).toBe("7");
     expect(page.changes[0].id).toBe("t-1");
-    expect(calls[0].url).toBe("https://192.168.1.10:47822/v1/changes?since=3&limit=100");
+    expect(calls[0].url).toBe(
+      "https://192.168.1.10:47822/v1/changes?since=3&limit=100&entities=novel_project,novel_volume,novel_chapter,novel_companion",
+    );
     expect((calls[0].init.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`);
   });
 

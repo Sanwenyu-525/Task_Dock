@@ -2,7 +2,7 @@
   "expo": {
     "name": "TaskDock",
     "slug": "taskdock",
-    "version": "0.1.21",
+    "version": "0.1.23",
     "orientation": "portrait",
     "scheme": "taskdock",
     "userInterfaceStyle": "automatic",
@@ -10,7 +10,7 @@
     "icon": "./assets/icon.png",
     "android": {
       "package": "dev.taskdock.mobile",
-      "versionCode": 69,
+      "versionCode": 71,
       "icon": "./assets/icon.png",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-foreground.png",
@@ -58,7 +58,9 @@
             "image": "./assets/splash-mark-dark.png"
           }
         }
-      ]
+      ],
+      "expo-background-task",
+      "./plugins/withNovelFonts.js"
     ]
   }
 }

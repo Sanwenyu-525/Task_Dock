@@ -6,7 +6,7 @@
 //! 子面板各自的数据加载由 VirtualDisplaySection.test.tsx、MobileCastSection.test.tsx 覆盖；
 //! 这里只断言页面信息架构与「切换不保留旧 pane、重新进入重新挂载」的行为。
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -34,9 +34,11 @@ vi.mock("./MobileCastSection", () => ({
 }));
 
 import MobileTransferPanel from "./MobileTransferPanel";
+import { requestMobilePane, takeMobilePane } from "../../lib/mobilePaneIntent";
 
 afterEach(() => {
   cleanup();
+  takeMobilePane();
   mounts.screen = 0;
   mounts.files = 0;
   mounts.cast = 0;
@@ -123,5 +125,21 @@ describe("MobileTransferPanel", () => {
 
     await user.keyboard("{Home}");
     expect(screen.getByText("文件互传内容")).toBeTruthy();
+  });
+
+  it("跨窗口 sub 意图（胶囊「查看投屏画面 / 屏幕控制」）落到对应窗格且只消费一次", async () => {
+    requestMobilePane("cast");
+    render(<MobileTransferPanel />);
+    expect(screen.getByText("手机投屏面板")).toBeTruthy();
+    expect(screen.queryByText("文件互传内容")).toBeNull();
+
+    cleanup();
+    // 一次性消费：重新挂载回到默认「文件互传」，意图不残留
+    render(<MobileTransferPanel />);
+    expect(screen.getByText("文件互传内容")).toBeTruthy();
+
+    // 页面已挂载时收到意图（同窗深链）也切到对应窗格
+    requestMobilePane("screen");
+    await waitFor(() => expect(screen.getByText("屏幕控制面板")).toBeTruthy());
   });
 });

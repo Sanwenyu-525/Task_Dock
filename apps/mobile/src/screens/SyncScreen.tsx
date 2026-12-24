@@ -1,5 +1,5 @@
 // 同步中心：已配对连接展示真实状态，可测试连通性、立即同步、配置前台自动同步与附件传送。
-// 同步范围：任务、收集箱、笔记（pull + push，加密载荷）；采集附件走独立文件互传通道。
+// 同步范围：任务、收集箱、笔记（pull + push，加密载荷）；小说只随 pull 下发只读副本；采集附件走独立文件互传通道。
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -39,6 +39,10 @@ import {
   type AutoSyncSettings,
 } from "../lib/sync/autoSync";
 import { transferPendingAttachments } from "../lib/sync/attachmentTransfer";
+import {
+  loadBackgroundPullSettings,
+  saveBackgroundPullSettings,
+} from "../lib/sync/backgroundPull";
 import { isLegacyConnection } from "../lib/sync/connectionState";
 import { syncNow } from "../lib/sync/engine";
 import {
@@ -92,6 +96,7 @@ export function SyncScreen({ nav }: { nav: Nav }) {
   const [pendingAttachments, setPendingAttachments] = useState(0);
   const [autoSettings, setAutoSettings] = useState<AutoSyncSettings | null>(null);
   const [autoNote, setAutoNote] = useState<string | null>(null);
+  const [backgroundPullEnabled, setBackgroundPullEnabled] = useState(false);
   const [transferringOn, setTransferringOn] = useState<AbortSignal | null>(null);
   const transferring = transferringOn === signal;
   const mounted = useRef(true);
@@ -110,7 +115,7 @@ export function SyncScreen({ nav }: { nav: Nav }) {
   const refresh = useCallback(async () => {
     if (signal.aborted) return;
     try {
-      const [ops, meta, token, last, conflicts, attachmentCount, settings, status, deferred] =
+      const [ops, meta, token, last, conflicts, attachmentCount, settings, status, deferred, background] =
         await Promise.all([
           countPendingSyncOps(),
           loadConnection(),
@@ -121,6 +126,7 @@ export function SyncScreen({ nav }: { nav: Nav }) {
           loadAutoSyncSettings(),
           loadSyncStatus(),
           countDeferredLifeChanges(),
+          loadBackgroundPullSettings(),
         ]);
       if (!mounted.current || signal.aborted) return;
       setPendingOps(ops);
@@ -132,6 +138,7 @@ export function SyncScreen({ nav }: { nav: Nav }) {
       setPendingAttachments(attachmentCount);
       setAutoSettings(settings);
       setAutoNote(status.lastAutoNote);
+      setBackgroundPullEnabled(background.enabled);
     } catch (error) {
       if (mounted.current && !signal.aborted) showToast(`读取同步状态失败：${describeError(error)}`, "danger");
     } finally {
@@ -166,6 +173,20 @@ export function SyncScreen({ nav }: { nav: Nav }) {
         const next = await saveAutoSyncSettings(patch);
         if (!mounted.current) return;
         setAutoSettings(next);
+        showToast("同步设置已保存", "success", "bottom");
+      } catch (error) {
+        if (mounted.current) showToast(`保存设置失败：${describeError(error)}`, "danger", "bottom");
+      }
+    },
+    [showToast],
+  );
+
+  const updateBackgroundPull = useCallback(
+    async (enabled: boolean) => {
+      try {
+        const next = await saveBackgroundPullSettings({ enabled });
+        if (!mounted.current) return;
+        setBackgroundPullEnabled(next.enabled);
         showToast("同步设置已保存", "success", "bottom");
       } catch (error) {
         if (mounted.current) showToast(`保存设置失败：${describeError(error)}`, "danger", "bottom");
@@ -490,9 +511,20 @@ export function SyncScreen({ nav }: { nav: Nav }) {
               />
             }
           />
-          <SettingRow label="后台同步" value="不支持常驻（Android 限制）" valueTone="muted" />
+          <SettingActionRow
+            label="后台仅拉取"
+            helper="由系统周期唤醒（最短约 30 分钟，实际时间由系统决定），只从电脑拉取新内容，不上传本机修改；需已配对并遵守「仅 Wi-Fi 下同步」，默认关闭"
+            trailing={
+              <ToggleSwitch
+                value={backgroundPullEnabled}
+                onChange={(value) => void updateBackgroundPull(value)}
+                accessibilityLabel="后台仅拉取"
+              />
+            }
+          />
           <SettingRow label="同步冲突时" value="不自动覆盖，写入冲突页" valueTone="muted" />
           <SettingRow label="同步范围" value="任务 / 收集箱 / 笔记 / 生活" valueTone="muted" />
+          <SettingRow label="小说同步" value="只读 · 仅随 pull 下发" valueTone="muted" />
         </SettingSection>
 
         {autoNote ? (
@@ -582,7 +614,8 @@ export function SyncScreen({ nav }: { nav: Nav }) {
         ) : null}
 
         <Text style={[styles.footer, { color: tokens.faint }]}>
-          同步任务、收集箱与笔记：pull 应用桌面端变更，push 发送本机修改；载荷已用配对令牌
+          同步任务、收集箱与笔记：pull 应用桌面端变更，push 发送本机修改；小说只随 pull
+          下发只读副本，不在手机端写回；载荷已用配对令牌
           派生的密钥加密。自动同步只在前台运行，不承诺 Android 后台常驻；采集附件走独立的
           文件互传通道，失败可在这里重试。
         </Text>

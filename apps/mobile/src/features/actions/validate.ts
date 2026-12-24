@@ -6,9 +6,12 @@
 import { AppError } from "../../lib/errors";
 
 import type {
+  ActionCatalog,
   ActionRecord,
   ActionStatus,
   ActionType,
+  CatalogScenario,
+  CatalogWorkflow,
   SubmitActionInput,
   SubmitActionResult,
 } from "./types";
@@ -27,14 +30,25 @@ const ACTION_ID_PATTERN = /^[0-9a-f]{32}$/;
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
 const MAX_TARGET_CHARS = 128;
 const MAX_PUSH_CHARS = 100_000;
+const MAX_CATALOG_NAME_CHARS = 200;
 
-/** 由已配对连接的 baseUrl 拼出动作端点；尾斜杠统一去掉。 */
-export function actionsUrl(baseUrl: string): string {
+/** 已配对连接的根地址：只接受 https 且带端口的形状，尾斜杠统一去掉。 */
+function normalizedBase(baseUrl: string): string {
   const trimmed = baseUrl.replace(/\/+$/, "");
   if (!/^https:\/\/[^/]+:\d+$/.test(trimmed)) {
     throw new AppError("validation", "桌面端连接地址不合法，请重新扫码配对");
   }
-  return `${trimmed}/v1/actions`;
+  return trimmed;
+}
+
+/** 由已配对连接的 baseUrl 拼出动作端点；尾斜杠统一去掉。 */
+export function actionsUrl(baseUrl: string): string {
+  return `${normalizedBase(baseUrl)}/v1/actions`;
+}
+
+/** 远程动作目录地址（与动作端点同源）。 */
+export function catalogUrl(baseUrl: string): string {
+  return `${normalizedBase(baseUrl)}/v1/catalog`;
 }
 
 /** 动作状态查询地址。 */
@@ -159,6 +173,87 @@ export function parseStatusResult(payload: unknown): ActionRecord {
   }
   const value = payload as Record<string, unknown>;
   return parseActionRecord(value.action);
+}
+
+/** 非负整数计数（缺失或类型不对返回 null，由调用方决定是否严格拒绝）。 */
+function readCount(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
+}
+
+/** 解析单条工作流目录项；字段不全就拒绝，不显示半条记录。 */
+export function parseCatalogWorkflow(payload: unknown): CatalogWorkflow {
+  if (!payload || typeof payload !== "object") {
+    throw new AppError("network", "桌面端返回的工作流目录格式不正确");
+  }
+  const value = payload as Record<string, unknown>;
+  const id = typeof value.id === "string" ? value.id.trim() : "";
+  const name = typeof value.name === "string" ? value.name.trim() : "";
+  const stepCount = readCount(value.step_count);
+  if (!isValidTarget(id) || !name || name.length > MAX_CATALOG_NAME_CHARS) {
+    throw new AppError("network", "桌面端返回的工作流目录缺少合法的 ID 或名称");
+  }
+  if (typeof value.enabled !== "boolean" || stepCount === null) {
+    throw new AppError("network", "桌面端返回的工作流目录缺少启用状态或步骤数");
+  }
+  return {
+    id,
+    name,
+    description: typeof value.description === "string" ? value.description : "",
+    enabled: value.enabled,
+    stepCount,
+  };
+}
+
+/** 解析单条场景目录项（应用路径 / 网址不会下发，只读计数）。 */
+export function parseCatalogScenario(payload: unknown): CatalogScenario {
+  if (!payload || typeof payload !== "object") {
+    throw new AppError("network", "桌面端返回的场景目录格式不正确");
+  }
+  const value = payload as Record<string, unknown>;
+  const id = typeof value.id === "string" ? value.id.trim() : "";
+  const name = typeof value.name === "string" ? value.name.trim() : "";
+  const appCount = readCount(value.app_count);
+  const urlCount = readCount(value.url_count);
+  const folderCount = readCount(value.folder_count);
+  if (!isValidTarget(id) || !name || name.length > MAX_CATALOG_NAME_CHARS) {
+    throw new AppError("network", "桌面端返回的场景目录缺少合法的 ID 或名称");
+  }
+  if (appCount === null || urlCount === null || folderCount === null) {
+    throw new AppError("network", "桌面端返回的场景目录缺少条目计数");
+  }
+  const scenario: CatalogScenario = { id, name, appCount, urlCount, folderCount };
+  if (typeof value.icon === "string" && value.icon.trim()) scenario.icon = value.icon.trim();
+  return scenario;
+}
+
+/** 解析目录响应（`{ workflows: [...], scenarios: [...] }`）。 */
+export function parseCatalog(payload: unknown): ActionCatalog {
+  if (!payload || typeof payload !== "object") {
+    throw new AppError("network", "桌面端返回的远程动作目录格式不正确");
+  }
+  const value = payload as Record<string, unknown>;
+  if (!Array.isArray(value.workflows) || !Array.isArray(value.scenarios)) {
+    throw new AppError("network", "桌面端返回的远程动作目录缺少 workflows / scenarios");
+  }
+  return {
+    workflows: value.workflows.map(parseCatalogWorkflow),
+    scenarios: value.scenarios.map(parseCatalogScenario),
+  };
+}
+
+let idempotencyCounter = 0;
+
+/**
+ * 为一次用户点击生成幂等键（8–64 位字母/数字/下划线/连字符）。
+ * 同一次点击内的网络重试必须复用同一个键；用户再次点击则换新键。
+ */
+export function newIdempotencyKey(now: number = Date.now()): string {
+  idempotencyCounter = (idempotencyCounter + 1) % 0xffff;
+  const time = Math.floor(now).toString(36);
+  const noise = Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, "");
+  const counter = idempotencyCounter.toString(36);
+  const key = `${time}-${noise}-${counter}`;
+  return isValidIdempotencyKey(key) ? key : `${key}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 /** 是否已经进入终态（不再轮询）。 */

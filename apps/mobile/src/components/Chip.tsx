@@ -15,6 +15,7 @@ export function Chip({
   accessibilityHint,
   disabled = false,
   variant = "solid",
+  maxWidth,
 }: {
   label: string;
   active: boolean;
@@ -24,6 +25,8 @@ export function Chip({
   disabled?: boolean;
   /** solid = 实心蓝选中（旧筛选）；soft = 浅蓝选中（次级筛选，视觉权重低于分段控件） */
   variant?: "solid" | "soft";
+  /** 横向滚动筛选条里给超长名称设上限，文字单行省略 */
+  maxWidth?: number;
 }) {
   const { tokens } = useTheme();
   const reduceMotion = useReduceMotion();
@@ -100,7 +103,13 @@ export function Chip({
       hitSlop={{ top: 5, bottom: 5, left: 2, right: 2 }}
       style={({ pressed }) => [styles.press, { opacity: disabled ? 0.45 : pressed ? 0.82 : 1 }]}
     >
-      <Animated.View style={[styles.chip, { backgroundColor: background, borderColor: border }]}>
+      <Animated.View
+        style={[
+          styles.chip,
+          maxWidth != null ? { maxWidth } : null,
+          { backgroundColor: background, borderColor: border },
+        ]}
+      >
         <Animated.Text style={[styles.label, { color }]} numberOfLines={1}>
           {label}
         </Animated.Text>

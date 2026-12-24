@@ -67,6 +67,12 @@ export interface Palette {
   tileBaseAlt: string;
   /** 图标底板描边：只用于一级入口，把底板从白卡上托起来 */
   tileBorder: string;
+  /** 搜索 / 阅读命中高亮底色（非当前处） */
+  findMatch: string;
+  /** 阅读页当前命中处底色 */
+  findMatchActive: string;
+  /** 压在当前命中处底色上的文字 */
+  onFindMatchActive: string;
   /** 一级卡片的描边：比 hairline 实一点，用于需要「被看见」的重点卡片 */
   cardBorderStrong: string;
   /** 品牌块渐变的起点：只给 BrandMark 用，不用于普通按钮 */
@@ -86,6 +92,10 @@ export interface Palette {
   onDanger: string;
   track: string;
   separator: string;
+  /** 小说正文长按划词选区底色（原型 v2.0 定稿 C · 暖黄荧光，浅/深色两档） */
+  novelSelectionFill: string;
+  /** 拖拽调整选区时的文本光标细竖线颜色 */
+  novelCaret: string;
 }
 
 // 蓝青专业版（2026-11-13 用户最终确认的视觉方案）：
@@ -123,6 +133,9 @@ export const palette = (scheme: ColorScheme): Palette =>
         tileBase: "#EAF3FF",
         tileBaseAlt: "#D9E9FF",
         tileBorder: "rgba(22,119,255,0.10)",
+        findMatch: "#FFE49E",
+        findMatchActive: "#0D66E0",
+        onFindMatchActive: "#FFFFFF",
         cardBorderStrong: "#DCE7F5",
         brandBase: "#1677FF",
         brandBaseAlt: "#35C2F5",
@@ -138,6 +151,8 @@ export const palette = (scheme: ColorScheme): Palette =>
         onDanger: "#FFFFFF",
         track: "#EEF3FA",
         separator: "#E8EDF4",
+        novelSelectionFill: "rgba(255,196,61,0.52)",
+        novelCaret: "#B7791F",
       }
     : {
         bg: "#080E1A",
@@ -170,6 +185,9 @@ export const palette = (scheme: ColorScheme): Palette =>
         tileBase: "rgba(53,184,245,0.13)",
         tileBaseAlt: "rgba(103,200,247,0.19)",
         tileBorder: "rgba(140,175,220,0.16)",
+        findMatch: "rgba(240,180,91,0.30)",
+        findMatchActive: "#7FB3FF",
+        onFindMatchActive: "#06101E",
         cardBorderStrong: "rgba(140,175,220,0.22)",
         brandBase: "#2F7BEF",
         brandBaseAlt: "#36C0F2",
@@ -185,6 +203,8 @@ export const palette = (scheme: ColorScheme): Palette =>
         onDanger: "#FFFFFF",
         track: "rgba(140,175,220,0.12)",
         separator: "rgba(140,175,220,0.10)",
+        novelSelectionFill: "rgba(255,196,61,0.34)",
+        novelCaret: "#F0B45B",
       };
 
 export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, section: 20, xl: 22, xxl: 30 };

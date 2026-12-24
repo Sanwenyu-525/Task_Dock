@@ -64,6 +64,25 @@ describe("parsePullResult", () => {
     expect(() => parsePullResult({ cursor: "1", changes: [{ ...change, rev: "3" }] })).toThrow(AppError);
     expect(() => parsePullResult({ cursor: "1", changes: [{ ...change, deleted: 1 }] })).toThrow(AppError);
   });
+
+  it("小说只读实体（v170）可解析，未知实体仍按 validation 拒绝", () => {
+    const result = parsePullResult({
+      cursor: "12",
+      changes: [
+        { entity: "novel_project", id: "p1", rev: 10, deleted: false, fields: { name: "雾港纪事" }, updated_at: 1 },
+        { entity: "novel_volume", id: "v1", rev: 11, deleted: false, fields: { projectId: "p1" }, updated_at: 1 },
+        { entity: "novel_chapter", id: "c1", rev: 12, deleted: false, fields: { content: "正文" }, updated_at: 1 },
+      ],
+    });
+    expect(result.changes.map((item) => item.entity)).toEqual([
+      "novel_project",
+      "novel_volume",
+      "novel_chapter",
+    ]);
+    expect(() =>
+      parsePullResult({ cursor: "1", changes: [{ ...change, entity: "novel_unknown" }] }),
+    ).toThrow(AppError);
+  });
 });
 
 const op: Op = {

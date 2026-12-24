@@ -73,7 +73,7 @@ describe("逐项校验", () => {
   it("暂不可用入口永远进不了工作台", () => {
     const result = snapshot({
       version: ENTRY_LAYOUT_VERSION,
-      visible: ["dev-workbench", "workflow"],
+      visible: ["dev-workbench", "ai-assistant"],
       known: availableEntryIds(),
     });
     expect(result.config.visible).toEqual([]);
@@ -231,7 +231,7 @@ describe("边界输入与 dropped 统计", () => {
   it("未知 id 与暂不可用 id 混合时分别计数，可用项保持原顺序", () => {
     const result = snapshot({
       version: ENTRY_LAYOUT_VERSION,
-      visible: ["tools", "workflow", "capture", "ghost", "dev-workbench"],
+      visible: ["tools", "ai-assistant", "capture", "ghost", "dev-workbench"],
       known: availableEntryIds(),
     });
     expect(result.config.visible).toEqual(["tools", "capture"]);
@@ -274,11 +274,11 @@ describe("边界输入与 dropped 统计", () => {
     const result = snapshot({
       version: ENTRY_LAYOUT_VERSION,
       visible: ["capture"],
-      known: ["capture", "ghost", "workflow"],
+      known: ["capture", "ghost", "ai-assistant"],
     });
     expect(result.config.known).toEqual(availableEntryIds());
     expect(result.config.known).not.toContain("ghost");
-    expect(result.config.known).not.toContain("workflow");
+    expect(result.config.known).not.toContain("ai-assistant");
   });
 
   it("旧版本结构（无 version + 无 known + 含失效项）迁移后保留可用项", () => {
@@ -319,7 +319,7 @@ describe("增删与排序", () => {
       "files",
     ]);
     const unavailable = ids("capture");
-    expect(setEntryVisible(unavailable, "workflow" as EntryId, true)).toEqual(["capture"]);
+    expect(setEntryVisible(unavailable, "ai-assistant" as EntryId, true)).toEqual(["capture"]);
   });
 
   it("setEntriesVisible：批量隐藏与批量添加都只动目标", () => {
@@ -327,7 +327,7 @@ describe("增删与排序", () => {
       "capture",
     ]);
     expect(
-      setEntriesVisible(["capture"], ["files", "sync", "workflow"], true),
+      setEntriesVisible(["capture"], ["files", "sync", "ai-assistant"], true),
     ).toEqual(["capture", "files", "sync"]);
   });
 

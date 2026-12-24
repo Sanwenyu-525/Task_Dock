@@ -1,5 +1,5 @@
-// 冲突处理：同步 push 遇到 base_rev 不一致时，这里逐条让用户选择保留哪一端。
-// 本页只做结算，不自动合并；选择后写回本地/重新入队，下一次同步会带上结果。
+// 冲突处理：同步 push 遇到 base_rev 不一致时，这里逐条让用户选择保留哪一端，
+// 或对任务/笔记/收集箱按字段逐项选择本机值或桌面端值后合并重发（不自动判定冲突）。
 import { useCallback, useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -9,6 +9,12 @@ import { EmptyState } from "../components/EmptyState";
 import { GlassCard } from "../components/GlassCard";
 import { PressableScale } from "../components/PressableScale";
 import { useToast } from "../feedback/ToastProvider";
+import {
+  readConflictMergePreview,
+  resolveConflictWithMerge,
+  type ConflictMergeChoice,
+  type ConflictMergePreview,
+} from "../db/conflictMerge";
 import {
   isLifeNameConflict,
   listSyncConflicts,
@@ -90,13 +96,28 @@ export function ConflictScreen({ nav, version = 0 }: { nav: Nav; version?: numbe
   const [conflicts, setConflicts] = useState<SyncConflictRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [previews, setPreviews] = useState<Record<string, ConflictMergePreview | null>>({});
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  // key = `${op_id}:${字段 key}`；缺省视为「本机」。
+  const [choices, setChoices] = useState<Record<string, ConflictMergeChoice>>({});
 
   const { showToast } = useToast();
   // 稳定的 dismiss 引用：内联函数会让 Toast 的 effect 每次重渲染都重置 2.4s 计时
 
   const load = useCallback(async () => {
     try {
-      setConflicts(await listSyncConflicts());
+      const rows = await listSyncConflicts();
+      setConflicts(rows);
+      const entries = await Promise.all(
+        rows.map(async (row) => {
+          try {
+            return [row.op_id, await readConflictMergePreview(row)] as const;
+          } catch {
+            return [row.op_id, null] as const;
+          }
+        }),
+      );
+      setPreviews(Object.fromEntries(entries));
     } catch (error) {
       showToast(`读取冲突失败：${describeError(error)}`, "danger");
     } finally {
@@ -134,6 +155,32 @@ export function ConflictScreen({ nav, version = 0 }: { nav: Nav; version?: numbe
       }
     },
     [busyId, load, showToast],
+  );
+
+  const applyMerge = useCallback(
+    async (conflict: SyncConflictRow) => {
+      if (busyId) return;
+      setBusyId(conflict.op_id);
+      try {
+        const preview = previews[conflict.op_id];
+        const picked: Record<string, ConflictMergeChoice> = {};
+        if (preview?.mergeable) {
+          for (const field of preview.fields) {
+            const key = `${conflict.op_id}:${field.key}`;
+            picked[field.key] = choices[key] === "server" ? "server" : "local";
+          }
+        }
+        await resolveConflictWithMerge(conflict, picked);
+        await syncNow();
+        await load();
+        showToast("已按字段合并并重新发送", "success");
+      } catch (error) {
+        showToast(`处理失败：${describeError(error)}`, "danger");
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [busyId, choices, load, previews, showToast],
   );
 
   return (
@@ -177,6 +224,14 @@ export function ConflictScreen({ nav, version = 0 }: { nav: Nav; version?: numbe
               `${entityLabel} ${conflict.target_id.slice(0, 8)}`;
             const busy = busyId === conflict.op_id;
             const nameConflict = isLifeNameConflict(conflict);
+            const preview = previews[conflict.op_id] ?? null;
+            const diffFields =
+              preview?.mergeable === true
+                ? preview.fields.filter((field) => field.differs)
+                : [];
+            const canMerge =
+              !nameConflict && !server.deleted && preview?.mergeable === true && diffFields.length > 0;
+            const expanded = expandedId === conflict.op_id;
             return (
               <GlassCard key={conflict.op_id} style={styles.card}>
                 <View style={styles.cardHeader}>
@@ -197,6 +252,109 @@ export function ConflictScreen({ nav, version = 0 }: { nav: Nav; version?: numbe
                   <Text style={[styles.cardMeta, { color: tokens.textSoft }]}>
                     两端离线创建了同名商品。关联到桌面端商品后，本机购买明细、日期、金额与名称快照都会保留。
                   </Text>
+                ) : null}
+                {canMerge ? (
+                  <View style={styles.mergeBox}>
+                    <PressableScale
+                      accessibilityLabel="按字段合并"
+                      disabled={busy}
+                      onPress={() => setExpandedId(expanded ? null : conflict.op_id)}
+                      contentStyle={[
+                        styles.mergeToggle,
+                        { borderColor: tokens.cardBorder },
+                      ]}
+                    >
+                      <Text style={[styles.mergeToggleText, { color: tokens.text }]}>
+                        {expanded ? "收起字段合并" : `按字段合并（${diffFields.length} 项不同）`}
+                      </Text>
+                    </PressableScale>
+                    {expanded ? (
+                      <View style={styles.mergeFields}>
+                        {diffFields.map((field) => {
+                          const choiceKey = `${conflict.op_id}:${field.key}`;
+                          const chosen = choices[choiceKey] ?? "local";
+                          return (
+                            <View key={field.key} style={styles.mergeField}>
+                              <Text style={[styles.mergeFieldLabel, { color: tokens.text }]}>
+                                {field.label}
+                              </Text>
+                              <View style={styles.mergeOptions}>
+                                <PressableScale
+                                  accessibilityLabel={`${field.label} 使用本机`}
+                                  disabled={busy}
+                                  onPress={() =>
+                                    setChoices((previous) => ({ ...previous, [choiceKey]: "local" }))
+                                  }
+                                  style={styles.mergeOptionSlot}
+                                  contentStyle={[
+                                    styles.mergeOption,
+                                    {
+                                      borderColor:
+                                        chosen === "local" ? tokens.accentFill : tokens.cardBorder,
+                                      backgroundColor:
+                                        chosen === "local" ? tokens.accentSoft : "transparent",
+                                    },
+                                  ]}
+                                >
+                                  <Text style={[styles.mergeOptionTitle, { color: tokens.text }]}>
+                                    {chosen === "local" ? "本机 ✓" : "本机"}
+                                  </Text>
+                                  <Text
+                                    style={[styles.mergeOptionValue, { color: tokens.textSoft }]}
+                                    numberOfLines={2}
+                                  >
+                                    {field.localText}
+                                  </Text>
+                                </PressableScale>
+                                <PressableScale
+                                  accessibilityLabel={`${field.label} 使用桌面端`}
+                                  disabled={busy}
+                                  onPress={() =>
+                                    setChoices((previous) => ({ ...previous, [choiceKey]: "server" }))
+                                  }
+                                  style={styles.mergeOptionSlot}
+                                  contentStyle={[
+                                    styles.mergeOption,
+                                    {
+                                      borderColor:
+                                        chosen === "server" ? tokens.accentFill : tokens.cardBorder,
+                                      backgroundColor:
+                                        chosen === "server" ? tokens.accentSoft : "transparent",
+                                    },
+                                  ]}
+                                >
+                                  <Text style={[styles.mergeOptionTitle, { color: tokens.text }]}>
+                                    {chosen === "server" ? "桌面端 ✓" : "桌面端"}
+                                  </Text>
+                                  <Text
+                                    style={[styles.mergeOptionValue, { color: tokens.textSoft }]}
+                                    numberOfLines={2}
+                                  >
+                                    {field.serverText}
+                                  </Text>
+                                </PressableScale>
+                              </View>
+                            </View>
+                          );
+                        })}
+                        <PressableScale
+                          accessibilityLabel="应用合并并重新发送"
+                          disabled={busy}
+                          onPress={() => void applyMerge(conflict)}
+                          style={styles.actionSlot}
+                          contentStyle={[
+                            styles.actionBtn,
+                            styles.actionPrimary,
+                            { backgroundColor: busy ? tokens.track : tokens.accentFill },
+                          ]}
+                        >
+                          <Text style={[styles.actionText, { color: tokens.onAccent }]}>
+                            {busy ? "处理中…" : "应用合并并重新发送"}
+                          </Text>
+                        </PressableScale>
+                      </View>
+                    ) : null}
+                  </View>
                 ) : null}
                 <View style={styles.actions}>
                   {nameConflict ? (
@@ -302,6 +460,52 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   cardMeta: {
+    fontSize: font.label,
+  },
+  mergeBox: {
+    gap: space.sm,
+  },
+  mergeToggle: {
+    minHeight: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: radius.control,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: space.sm,
+  },
+  mergeToggleText: {
+    fontSize: font.body,
+    fontWeight: "600",
+  },
+  mergeFields: {
+    gap: space.sm,
+  },
+  mergeField: {
+    gap: space.xs,
+  },
+  mergeFieldLabel: {
+    fontSize: font.label,
+    fontWeight: "600",
+  },
+  mergeOptions: {
+    flexDirection: "row",
+    gap: space.sm,
+  },
+  mergeOptionSlot: {
+    flex: 1,
+  },
+  mergeOption: {
+    minHeight: 52,
+    padding: space.sm,
+    gap: 2,
+    borderRadius: radius.control,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  mergeOptionTitle: {
+    fontSize: font.label,
+    fontWeight: "600",
+  },
+  mergeOptionValue: {
     fontSize: font.label,
   },
   actions: {

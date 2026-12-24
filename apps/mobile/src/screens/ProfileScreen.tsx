@@ -43,6 +43,7 @@ import type { AppNav } from "../lib/nav";
 import { formatRelative } from "../domain/taskQuery";
 import { isLegacyConnection } from "../lib/sync/connectionState";
 import { useTheme } from "../theme/ThemeProvider";
+import { buildProfileStatusCopy } from "./profileStatus";
 import { font, space } from "../theme/tokens";
 
 type RecentItem =
@@ -164,20 +165,16 @@ export function ProfileScreen({ nav, version }: { nav: AppNav; version: number }
   const legacy = isLegacyConnection(connection);
   const invalid = Boolean(connection) && (legacy || !hasToken);
   const paired = Boolean(connection && hasToken) && !invalid;
-  const statusLabel = loading ? "读取中…" : paired ? "已配对" : invalid ? "需重新配对" : "本机模式";
-  const statusTone = paired ? "ok" : invalid ? "danger" : "neutral";
-  const deviceName = loading
-    ? "正在读取连接状态"
-    : paired
-      ? (connection?.serverName ?? "桌面端")
-      : invalid
-        ? "需要重新配对"
-        : "本机模式";
-  const deviceNote = paired
-    ? "回到应用会自动补齐同步，附件仍需手动或按设置传送"
-    : invalid
-      ? "桌面端已升级加密传输，请重新配对"
-      : "尚未连接桌面端 · 数据只在本机";
+  // 2026-12-22 验收修复：未配对时 statusLabel 与 deviceName 同为「本机模式」，页头会显示成
+  // 「本机模式 · 本机模式」；失效态「需重新配对 · 需要重新配对」同理。文案统一收口到纯函数，
+  // 状态词只由 statusLabel 出现一次，标题只描述对端/数据边界（见 profileStatus.ts 与单测）。
+  const connectionCopy = buildProfileStatusCopy({
+    loading,
+    paired,
+    invalid,
+    serverName: connection?.serverName,
+  });
+  const { statusLabel, statusTone, deviceName, deviceNote, headerLine } = connectionCopy;
 
   const openRecent = useCallback(
     (item: RecentItem) => {
@@ -207,7 +204,7 @@ export function ProfileScreen({ nav, version }: { nav: AppNav; version: number }
           <View style={styles.profileText}>
             <Text style={[styles.profileName, { color: tokens.text }]}>开发者</Text>
             <Text numberOfLines={1} style={[styles.profileStatus, { color: tokens.textSoft }]}>
-              {statusLabel} · {deviceName}
+              {headerLine}
             </Text>
             {/* 连点版本号 5 次进入图标预览（开发验收用，不占正式入口） */}
             <Pressable

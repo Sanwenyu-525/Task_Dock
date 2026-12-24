@@ -19,6 +19,12 @@ const MAX_BACKOFF_MS = 60_000;
 const MAX_RETRIES = 6;
 const DEFAULT_PULL_LIMIT = 500;
 const MAX_PULL_LIMIT = 500;
+/**
+ * pull 时声明的附加实体能力（桌面端 v170 只读小说空间）。默认实体（task/note/capture/life_*）
+ * 始终下发；只有声明了这三类，桌面端才会把小说项目 / 卷 / 章带回来。旧桌面端不认识该参数时
+ * 直接忽略，行为与之前一致。
+ */
+export const PULL_EXTRA_ENTITIES = "novel_project,novel_volume,novel_chapter,novel_companion";
 
 export interface HttpResponseLike {
   readonly ok: boolean;
@@ -222,7 +228,7 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
       Math.max(Number.isFinite(limit) ? Math.trunc(limit) : DEFAULT_PULL_LIMIT, 1),
       MAX_PULL_LIMIT,
     );
-    const url = `${baseUrl}/v1/changes?since=${encodeURIComponent(since)}&limit=${safeLimit}`;
+    const url = `${baseUrl}/v1/changes?since=${encodeURIComponent(since)}&limit=${safeLimit}&entities=${PULL_EXTRA_ENTITIES}`;
     const parse = (body: unknown) =>
       parsePullResult(
         options.syncKey ? decryptEnvelope(options.syncKey, AAD_PULL, body) : body,

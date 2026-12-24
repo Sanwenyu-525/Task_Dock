@@ -12,8 +12,10 @@
 //! - 删除走墓碑（tasks 没有软删除列），手机端收到后只删本地副本；
 //! - op_id 幂等，重复提交只 ack。
 //!
-//! 同步实体：任务（task）、笔记（note）、收集箱（capture），以及生活效率系统 v1 的
-//! 四个实体（life_item / life_event / life_event_item / life_document_link）。
+//! 同步实体：任务（task）、笔记（note）、收集箱（capture），生活效率系统 v1 的
+//! 四个实体（life_item / life_event / life_event_item / life_document_link），以及
+//! 小说空间（只读）的三个实体（novel_project / novel_volume / novel_chapter，v170）：
+//! 小说实体只在手机 pull 声明 `entities=...` 能力时下发，push 一律 `permission_denied`。
 //! 桌面端 notes 的正文列叫 `content`，协议与手机端叫 `body`；收集箱的
 //! handled/converted 状态在 pull 时映射为墓碑，手机端只保留 inbox 条目。
 
@@ -21,6 +23,19 @@
 // 用显式 path 指向，避免为了编译去移动其他任务的未提交文件。
 #[path = "life_sync.rs"]
 mod life_sync;
+
+#[path = "novel_draft_sync.rs"]
+mod novel_draft_sync;
+pub(crate) use novel_draft_sync::{
+    apply_novel_draft_op, draft_has_conflict, load_original_chapters, load_rows,
+    parse_review_issue_ids, DraftInboxRow, MIGRATION_171, MIGRATION_172, OriginalChapter,
+};
+
+#[path = "novel_handoff_sync.rs"]
+mod novel_handoff_sync;
+pub(crate) use novel_handoff_sync::{
+    apply_novel_progress_op, local_day, parse_time_ms, MIGRATION_173,
+};
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -166,6 +181,10 @@ pub struct SyncOp {
     /// v1 扩展：删除操作没有字段补丁，单独标记；与 patch 互斥。
     #[serde(default)]
     pub deleted: bool,
+    /// 自动字段级合并基线（可选）：手机端本次实际改动字段的修改前值（camelCase）。
+    /// base_rev 落后时用于判断两端是否改了不同字段；旧客户端不传 → 仍走原冲突流程。
+    #[serde(default)]
+    pub base_fields: Map<String, Value>,
 }
 
 #[derive(Debug, Serialize)]
@@ -197,14 +216,34 @@ pub fn pull(db: &Db, since: i64, limit: usize) -> AppResult<PullPage> {
 ///
 /// `trace_id` 由调用方（server.rs 会话解析）保证是 16 位小写 hex；这里只做
 /// 透传，不再二次校验。跨 `.await` / 跨线程时由调用方显式传参，不依赖线程局部上下文。
+///
+/// 兼容入口：不声明任何附加实体（不含小说实体），等价于 `pull_with_entities(..., &[])`。
 pub fn pull_with_trace(
     db: &Db,
     since: i64,
     limit: usize,
     trace_id: Option<&str>,
 ) -> AppResult<PullPage> {
+    pull_with_entities(db, since, limit, trace_id, &[])
+}
+
+/// 拉取变更，并接受手机通过 pull 查询参数 `entities=...` 声明的附加实体能力。
+///
+/// `extra_entities` 只做「追加」不做「过滤」：默认实体（task / note / capture / life_*）
+/// 始终下发；只有声明了 `novel_project` / `novel_volume` / `novel_chapter` 才下发小说实体。
+/// 未声明的旧手机与今天完全一致：小说行被跳过但游标正常推进，现有同步不受影响。
+pub fn pull_with_entities(
+    db: &Db,
+    since: i64,
+    limit: usize,
+    trace_id: Option<&str>,
+    extra_entities: &[String],
+) -> AppResult<PullPage> {
     let limit = limit.clamp(1, MAX_PULL_LIMIT) as i64;
     let trace_id = trace_id.map(str::to_string);
+    let novels_enabled = extra_entities
+        .iter()
+        .any(|entity| super::novel_sync::is_entity(entity));
     let started = std::time::Instant::now();
     let result = db.with_conn(|conn| {
         let mut stmt = conn.prepare(
@@ -220,11 +259,26 @@ pub fn pull_with_trace(
             ))
         })?;
 
-        let mut changes = Vec::new();
+        // 先把整页原始行读出来：游标必须推进到原始最后一行的 seq（无论后面是折叠还是跳过），
+        // 否则同一章后续的旧行会被下一页反复拉到。
+        let mut raw: Vec<(i64, String, String, i64)> = Vec::new();
         let mut cursor = since.max(0);
         for row in rows {
-            let (seq, entity, id, deleted) = row?;
-            cursor = seq;
+            let row = row?;
+            cursor = row.0;
+            raw.push(row);
+        }
+
+        // 声明了小说能力的手机：同页内同一条小说记录只保留最后一条（自动保存会连续写多行），
+        // 避免一章正文在一页里重复几十份；task / note / capture / life_* 的逐条语义不变。
+        let raw = if novels_enabled {
+            fold_novel_changes(raw)
+        } else {
+            raw
+        };
+
+        let mut changes = Vec::new();
+        for (seq, entity, id, deleted) in raw {
             if deleted != 0 {
                 changes.push(tombstone(&entity, &id, seq));
                 continue;
@@ -237,7 +291,19 @@ pub fn pull_with_trace(
                 "life_event" => life_sync::load_life_event_change(conn, &id, seq)?,
                 "life_event_item" => life_sync::load_life_event_item_change(conn, &id, seq)?,
                 "life_document_link" => life_sync::load_life_document_link_change(conn, &id, seq)?,
-                // 未知实体（未来扩展）跳过但推进游标，避免阻塞已知实体同步。
+                "novel_project" if novels_enabled => {
+                    super::novel_sync::load_novel_project_change(conn, &id, seq)?
+                }
+                "novel_volume" if novels_enabled => {
+                    super::novel_sync::load_novel_volume_change(conn, &id, seq)?
+                }
+                "novel_chapter" if novels_enabled => {
+                    super::novel_sync::load_novel_chapter_change(conn, &id, seq)?
+                }
+                "novel_companion" if novels_enabled => {
+                    super::novel_sync::load_novel_companion_change(conn, &id, seq)?
+                }
+                // 未知实体（未来扩展）或未声明能力的小说实体：跳过但推进游标，避免阻塞已知实体同步。
                 _ => continue,
             };
             // 触发器保证有墓碑；若记录被其他路径物理清理而日志缺失，按删除处理。
@@ -269,6 +335,28 @@ fn tombstone(entity: &str, id: &str, rev: i64) -> SyncChange {
         fields: json!({}),
         updated_at: 0,
     }
+}
+
+/// 同页小说变更折叠：`novel_*` 的同一 `(entity, id)` 在一页里可能出现多次（自动保存连续
+/// 写日志），只保留 seq 最大（最后出现）的一条；其它实体与相对顺序保持不变。
+/// 若最后一条是墓碑，同样保留墓碑（手机端据此删除本地副本）。
+fn fold_novel_changes(rows: Vec<(i64, String, String, i64)>) -> Vec<(i64, String, String, i64)> {
+    let mut latest: std::collections::HashMap<(String, String), i64> =
+        std::collections::HashMap::new();
+    for (seq, entity, id, _) in &rows {
+        if super::novel_sync::is_entity(entity) {
+            latest.insert((entity.clone(), id.clone()), *seq);
+        }
+    }
+    rows.into_iter()
+        .filter(|(seq, entity, id, _)| {
+            if super::novel_sync::is_entity(entity) {
+                latest.get(&(entity.clone(), id.clone())) == Some(seq)
+            } else {
+                true
+            }
+        })
+        .collect()
 }
 
 /// 应用一批 push 操作；所有操作与幂等记录在同一事务内。
@@ -338,6 +426,20 @@ pub fn apply_push_with_trace(
                     &mut ack,
                     &mut conflicts,
                 ),
+                // 小说草稿待接收快照：只进独立收件箱，不直接改 novel_chapters。
+                "novel_draft" => {
+                    novel_draft_sync::apply_novel_draft_op(&tx, device_id, op, &mut ack, &mut conflicts)
+                }
+                // 手机阅读进度与今日字数：只写进度/日聚合表，不产生 sync_changes。
+                "novel_progress" => {
+                    apply_novel_progress_op(&tx, device_id, op, &mut ack, &mut conflicts)
+                }
+                // 小说空间只读：手机端不应产生任何小说写操作，一律拒绝且不落库、不 ack。
+                // novel_companion 是桌面 → 手机的设定快照，同样禁止手机 push。
+                "novel_project" | "novel_volume" | "novel_chapter" | "novel_companion" => {
+                    conflicts.push(conflict(op, "permission_denied", None));
+                    Ok(())
+                }
                 _ => {
                     conflicts.push(conflict(op, "invalid_patch", None));
                     Ok(())
@@ -426,15 +528,88 @@ fn apply_task_op(
             }
         }
         Some(server) => {
-            if latest != op.base_rev {
-                conflicts.push(conflict(op, "revision_mismatch", Some(server)));
-            } else {
+            if latest == op.base_rev {
                 update_task_from_patch(conn, &server, &op.patch)?;
                 ack_op(conn, device_id, op, ack)?;
+            } else if let Some(merged) = auto_merge_patch(&server.fields, &op.patch, &op.base_fields) {
+                // 两端改的是不同字段（或收敛到同值）：只下发客户端真正改动的字段，
+                // 其余列保持桌面端当前值；即使 merged 为空也 ack（本机改动已改回基线）。
+                if !merged.is_empty() {
+                    update_task_from_patch(conn, &server, &merged)?;
+                }
+                ack_op(conn, device_id, op, ack)?;
+            } else {
+                conflicts.push(conflict(op, "revision_mismatch", Some(server)));
             }
         }
     }
     Ok(())
+}
+
+/// 把手机端改动字段的基线与桌面端当前值做三方比较：
+/// - 客户端值 == 基线 → 客户端没改这个字段（或改回原值），保留桌面端值；
+/// - 桌面端值 == 基线 → 桌面端没改，采用客户端值；
+/// - 客户端值 == 桌面端值 → 两端收敛到同值，无需写入；
+/// - 其余 → 两端把同一字段改成不同值，返回 None 走原冲突流程。
+/// 返回 Some(merged) 时 merged 只含需要写回桌面端的字段。
+fn auto_merge_patch(
+    server_fields: &Value,
+    client_patch: &Map<String, Value>,
+    base_fields: &Map<String, Value>,
+) -> Option<Map<String, Value>> {
+    if base_fields.is_empty() {
+        return None;
+    }
+    let server = server_fields.as_object()?;
+    let mut merged = Map::new();
+    for (key, base_raw) in base_fields {
+        let client_raw = client_patch.get(key)?;
+        let server_raw = server.get(key)?;
+        let base = canonical_merge_value(key, base_raw);
+        let client = canonical_merge_value(key, client_raw);
+        let current = canonical_merge_value(key, server_raw);
+        if base == client {
+            continue; // 客户端未改动此字段
+        }
+        if base == current || client == current {
+            if client != current {
+                merged.insert(key.clone(), client_raw.clone());
+            }
+            continue;
+        }
+        return None;
+    }
+    Some(merged)
+}
+
+/// 与手机端 outboxBase / 桌面端 load_*_change 对齐的归一化：
+/// 空字符串分类、advanceMinutes=0/空、空重复规则都等价于 null。
+fn canonical_merge_value(key: &str, value: &Value) -> Value {
+    match key {
+        "category" => match value {
+            Value::Null => Value::Null,
+            Value::String(text) if text.trim().is_empty() => Value::Null,
+            other => other.clone(),
+        },
+        "advanceMinutes" => match value {
+            Value::Null => Value::Null,
+            Value::Number(number) if number.as_i64() == Some(0) => Value::Null,
+            other => other.clone(),
+        },
+        "recurrenceRule" => match value {
+            Value::Null => Value::Null,
+            Value::String(text) if text.trim().is_empty() => Value::Null,
+            other => other.clone(),
+        },
+        "priority" => match value {
+            Value::Number(number) => number
+                .as_i64()
+                .map(|n| json!(n.clamp(0, 3)))
+                .unwrap_or_else(|| value.clone()),
+            other => other.clone(),
+        },
+        _ => value.clone(),
+    }
 }
 
 fn apply_note_op(
@@ -472,11 +647,16 @@ fn apply_note_op(
             }
         }
         Some(server) => {
-            if latest != op.base_rev {
-                conflicts.push(conflict(op, "revision_mismatch", Some(server)));
-            } else {
+            if latest == op.base_rev {
                 update_note_from_patch(conn, &server, &op.patch)?;
                 ack_op(conn, device_id, op, ack)?;
+            } else if let Some(merged) = auto_merge_patch(&server.fields, &op.patch, &op.base_fields) {
+                if !merged.is_empty() {
+                    update_note_from_patch(conn, &server, &merged)?;
+                }
+                ack_op(conn, device_id, op, ack)?;
+            } else {
+                conflicts.push(conflict(op, "revision_mismatch", Some(server)));
             }
         }
     }
@@ -1218,7 +1398,7 @@ fn value_to_i64(value: &Value) -> Option<i64> {
         .or_else(|| value.as_f64().map(|number| number as i64))
 }
 
-fn iso_to_ms(raw: &str) -> Option<i64> {
+pub(crate) fn iso_to_ms(raw: &str) -> Option<i64> {
     DateTime::parse_from_rfc3339(raw)
         .ok()
         .map(|value| value.timestamp_millis())
@@ -1274,7 +1454,20 @@ mod tests {
             base_rev,
             patch: patch.as_object().cloned().unwrap_or_default(),
             deleted: false,
+            base_fields: Map::new(),
         }
+    }
+
+    fn op_with_base_fields(
+        op_id: &str,
+        id: &str,
+        base_rev: i64,
+        patch: Value,
+        base_fields: Value,
+    ) -> SyncOp {
+        let mut sync_op = op(op_id, id, base_rev, patch);
+        sync_op.base_fields = base_fields.as_object().cloned().unwrap_or_default();
+        sync_op
     }
 
     fn insert_note(db: &Db, id: &str, title: &str, content: &str) {
@@ -1550,6 +1743,370 @@ mod tests {
             })
             .unwrap();
         assert_eq!(title, "桌面新文");
+    }
+
+    #[test]
+    fn push_auto_merges_task_when_both_sides_changed_different_fields() {
+        let db = test_db();
+        insert_task(&db, "t1", "原标题");
+        let rev = pull(&db, 0, 500)
+            .unwrap()
+            .changes
+            .iter()
+            .find(|c| c.id == "t1")
+            .unwrap()
+            .rev;
+
+        // 桌面端改了 priority
+        db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE tasks SET priority = 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='t1'",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+        // 手机端只改了 title（base_fields 不含 priority），但 patch 是整行，priority 仍是旧值 2
+        let merged_op = op_with_base_fields(
+            "op-merge-task",
+            "t1",
+            rev,
+            json!({"title": "手机改标题", "priority": 2, "description": ""}),
+            json!({"title": "原标题"}),
+        );
+        let result = apply_push(&db, "device-1", &[merged_op]).unwrap();
+        assert_eq!(result.ack, vec!["op-merge-task"]);
+        assert!(result.conflicts.is_empty());
+
+        let (title, priority): (String, i64) = db
+            .with_conn(|conn| {
+                Ok(conn.query_row(
+                    "SELECT title, priority FROM tasks WHERE id='t1'",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?)
+            })
+            .unwrap();
+        assert_eq!(title, "手机改标题");
+        assert_eq!(priority, 1, "桌面端改过的 priority 不能被手机的旧值覆盖");
+
+        // 合并落库产生了新的 sync_changes 行，供手机端随后 pull 拉回最终合并态
+        let latest = pull(&db, rev, 500).unwrap();
+        let change = latest.changes.iter().find(|c| c.id == "t1").unwrap();
+        assert!(change.rev > rev);
+        assert_eq!(change.fields["title"], "手机改标题");
+        assert_eq!(change.fields["priority"], 1);
+    }
+
+    #[test]
+    fn push_auto_merge_conflicts_when_same_field_changed_differently() {
+        let db = test_db();
+        insert_task(&db, "t1", "原标题");
+        let rev = pull(&db, 0, 500)
+            .unwrap()
+            .changes
+            .iter()
+            .find(|c| c.id == "t1")
+            .unwrap()
+            .rev;
+        db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE tasks SET title='桌面新标题', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='t1'",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+        let conflict_op = op_with_base_fields(
+            "op-same-field",
+            "t1",
+            rev,
+            json!({"title": "手机新标题"}),
+            json!({"title": "原标题"}),
+        );
+        let result = apply_push(&db, "device-1", &[conflict_op]).unwrap();
+        assert!(result.ack.is_empty());
+        assert_eq!(result.conflicts.len(), 1);
+        assert_eq!(result.conflicts[0].reason, "revision_mismatch");
+        assert_eq!(
+            result.conflicts[0].server_record.as_ref().unwrap().fields["title"],
+            "桌面新标题"
+        );
+        let title: String = db
+            .with_conn(|conn| {
+                Ok(conn.query_row("SELECT title FROM tasks WHERE id='t1'", [], |r| r.get(0))?)
+            })
+            .unwrap();
+        assert_eq!(title, "桌面新标题");
+    }
+
+    #[test]
+    fn push_auto_merge_converged_and_reverted_fields_are_acked_without_overwrite() {
+        let db = test_db();
+        insert_task(&db, "t1", "原标题");
+        let rev = pull(&db, 0, 500)
+            .unwrap()
+            .changes
+            .iter()
+            .find(|c| c.id == "t1")
+            .unwrap()
+            .rev;
+        // 桌面端把 title 改成「同名结果」并把 priority 改为 1
+        db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE tasks SET title='同名结果', priority=1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='t1'",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+        // 手机端把 title 改成同一个值（收敛）；base_fields 里的 priority 是未改动的旧值 2（客户端值 == 基线）
+        let converged = op_with_base_fields(
+            "op-converged",
+            "t1",
+            rev,
+            json!({"title": "同名结果", "priority": 2}),
+            json!({"title": "原标题", "priority": 2}),
+        );
+        let result = apply_push(&db, "device-1", &[converged]).unwrap();
+        assert_eq!(result.ack, vec!["op-converged"]);
+        assert!(result.conflicts.is_empty());
+        let (title, priority): (String, i64) = db
+            .with_conn(|conn| {
+                Ok(conn.query_row(
+                    "SELECT title, priority FROM tasks WHERE id='t1'",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?)
+            })
+            .unwrap();
+        assert_eq!((title.as_str(), priority), ("同名结果", 1));
+
+        // 手机端编辑后改回基线值：无需写入，直接 ack，桌面端 priority=1 保持不变
+        let current_rev = pull(&db, 0, 500)
+            .unwrap()
+            .changes
+            .iter()
+            .find(|c| c.id == "t1")
+            .unwrap()
+            .rev;
+        let reverted = op_with_base_fields(
+            "op-reverted",
+            "t1",
+            current_rev - 1,
+            json!({"title": "同名结果", "priority": 2}),
+            json!({"priority": 2}),
+        );
+        let result = apply_push(&db, "device-1", &[reverted]).unwrap();
+        assert_eq!(result.ack, vec!["op-reverted"]);
+        assert!(result.conflicts.is_empty());
+        let priority_after: i64 = db
+            .with_conn(|conn| {
+                Ok(conn.query_row("SELECT priority FROM tasks WHERE id='t1'", [], |r| r.get(0))?)
+            })
+            .unwrap();
+        assert_eq!(priority_after, 1);
+    }
+
+    #[test]
+    fn push_auto_merge_canonicalizes_empty_category_as_null_base() {
+        let db = test_db();
+        insert_task(&db, "t1", "原标题");
+        let rev = pull(&db, 0, 500)
+            .unwrap()
+            .changes
+            .iter()
+            .find(|c| c.id == "t1")
+            .unwrap()
+            .rev;
+        // 桌面端改了 description；空分类在服务端序列化为 null
+        db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE tasks SET description='桌面补充', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='t1'",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        // 手机端把分类设为「学习」；它的基线里空分类可能表现为 "" 或 null
+        let merged_op = op_with_base_fields(
+            "op-category",
+            "t1",
+            rev,
+            json!({"category": "学习", "description": ""}),
+            json!({"category": "", "description": ""}),
+        );
+        let result = apply_push(&db, "device-1", &[merged_op]).unwrap();
+        assert_eq!(result.ack, vec!["op-category"]);
+        assert!(result.conflicts.is_empty());
+        let (category, description): (String, String) = db
+            .with_conn(|conn| {
+                Ok(conn.query_row(
+                    "SELECT category, description FROM tasks WHERE id='t1'",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?)
+            })
+            .unwrap();
+        assert_eq!(category, "学习");
+        assert_eq!(description, "桌面补充");
+    }
+
+    #[test]
+    fn push_auto_merges_note_when_both_sides_changed_different_fields() {
+        let db = test_db();
+        insert_note(&db, "n1", "旧标题", "旧正文");
+        let rev = pull(&db, 0, 500)
+            .unwrap()
+            .changes
+            .iter()
+            .find(|c| c.id == "n1")
+            .unwrap()
+            .rev;
+        // 桌面端改标题
+        db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE notes SET title='桌面新标题', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='n1'",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        // 手机端只改正文；patch 里的标题仍是旧值，但 base_fields 不含标题
+        let merged_op = op_for(
+            "note",
+            "op-note-merge",
+            "n1",
+            rev,
+            json!({
+                "title": "旧标题",
+                "body": "手机新正文",
+                "pinned": false,
+                "favorited": false
+            }),
+        );
+        let mut merged_op = merged_op;
+        merged_op.base_fields = json!({"body": "旧正文"}).as_object().cloned().unwrap();
+        let result = apply_push(&db, "device-1", &[merged_op]).unwrap();
+        assert_eq!(result.ack, vec!["op-note-merge"]);
+        assert!(result.conflicts.is_empty());
+
+        let (title, content): (String, String) = db
+            .with_conn(|conn| {
+                Ok(conn.query_row(
+                    "SELECT title, content FROM notes WHERE id='n1'",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?)
+            })
+            .unwrap();
+        assert_eq!(title, "桌面新标题");
+        assert_eq!(content, "手机新正文");
+
+        // 同字段改成不同值仍冲突
+        let next_rev = pull(&db, 0, 500)
+            .unwrap()
+            .changes
+            .iter()
+            .filter(|c| c.id == "n1")
+            .max_by_key(|c| c.rev)
+            .unwrap()
+            .rev;
+        db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE notes SET content='桌面又改正文', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='n1'",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let conflict_op = op_for(
+            "note",
+            "op-note-conflict",
+            "n1",
+            next_rev,
+            json!({"body": "手机再改正文"}),
+        );
+        let mut conflict_op = conflict_op;
+        conflict_op.base_fields = json!({"body": "手机新正文"}).as_object().cloned().unwrap();
+        let result = apply_push(&db, "device-1", &[conflict_op]).unwrap();
+        assert_eq!(result.conflicts.len(), 1);
+        assert_eq!(result.conflicts[0].reason, "revision_mismatch");
+    }
+
+    #[test]
+    fn push_auto_merge_falls_back_to_conflict_when_base_fields_incomplete() {
+        let db = test_db();
+        insert_task(&db, "t1", "原标题");
+        let rev = pull(&db, 0, 500)
+            .unwrap()
+            .changes
+            .iter()
+            .find(|c| c.id == "t1")
+            .unwrap()
+            .rev;
+        db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE tasks SET title='桌面新标题', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='t1'",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+        // base_fields 里有 patch 中缺失的键：无法确认客户端新值，必须退回冲突
+        let incomplete = op_with_base_fields(
+            "op-incomplete",
+            "t1",
+            rev,
+            json!({"priority": 1}),
+            json!({"title": "原标题"}),
+        );
+        let result = apply_push(&db, "device-1", &[incomplete]).unwrap();
+        assert_eq!(result.conflicts.len(), 1);
+        assert_eq!(result.conflicts[0].reason, "revision_mismatch");
+
+        // 旧客户端（不带 base_fields）照常冲突（向后兼容）
+        let mut legacy = op("op-legacy", "t1", rev, json!({"priority": 1}));
+        legacy.base_fields = Map::new();
+        let result = apply_push(&db, "device-1", &[legacy]).unwrap();
+        assert_eq!(result.conflicts.len(), 1);
+        assert_eq!(result.conflicts[0].reason, "revision_mismatch");
+    }
+
+    #[test]
+    fn push_delete_still_conflicts_with_base_fields_present() {
+        let db = test_db();
+        insert_task(&db, "t1", "待删除");
+        let rev = pull(&db, 0, 500)
+            .unwrap()
+            .changes
+            .iter()
+            .find(|c| c.id == "t1")
+            .unwrap()
+            .rev;
+        db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE tasks SET title='桌面又改了', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='t1'",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let mut delete = op_with_base_fields("op-del-stale", "t1", rev, json!({}), json!({"title": "待删除"}));
+        delete.deleted = true;
+        let result = apply_push(&db, "device-1", &[delete]).unwrap();
+        assert_eq!(result.conflicts.len(), 1);
+        assert_eq!(result.conflicts[0].reason, "revision_mismatch");
+        let exists: i64 = db
+            .with_conn(|conn| {
+                Ok(conn.query_row("SELECT COUNT(*) FROM tasks WHERE id='t1'", [], |r| r.get(0))?)
+            })
+            .unwrap();
+        assert_eq!(exists, 1, "冲突的删除请求不能删掉桌面端的新版本");
     }
 
     #[test]
@@ -1886,5 +2443,238 @@ mod tests {
             })
             .unwrap();
         assert_eq!(name, "面粉", "冲突时不得改写旧商品");
+    }
+
+    fn insert_novel_fixture(db: &Db) {
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO workspace_projects
+                   (id, name, kind, status, root_path, dev_project_id, note, created_at, updated_at)
+                 VALUES ('p1', '雾港纪事', 'novel', 'active', '', NULL, '第 2 卷重写中',
+                         '2026-12-01T08:00:00.000Z', '2026-12-01T08:00:00.000Z')",
+                [],
+            )?;
+            conn.execute(
+                "INSERT INTO novel_volumes (id, project_id, title, sort_order, created_at, updated_at)
+                 VALUES ('v1', 'p1', '第一卷 · 归航', 0,
+                         '2026-12-01T08:00:00.000Z', '2026-12-01T08:00:00.000Z')",
+                [],
+            )?;
+            conn.execute(
+                "INSERT INTO novel_chapters
+                   (id, project_id, volume_id, title, content, word_count, sort_order, created_at, updated_at)
+                 VALUES ('c1', 'p1', 'v1', '雾里的灯塔', '初稿正文', 4, 0,
+                         '2026-12-01T08:00:00.000Z', '2026-12-01T08:00:00.000Z')",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    fn novel_capabilities() -> Vec<String> {
+        crate::mobile_sync::novel_sync::EXTRA_ENTITIES
+            .iter()
+            .map(|entity| entity.to_string())
+            .collect()
+    }
+
+    #[test]
+    fn pull_hides_novel_entities_without_capability_and_legacy_cursor_still_advances() {
+        let db = test_db();
+        insert_novel_fixture(&db);
+
+        // 旧手机（不带 entities）：小说实体一条都不下发，游标照常推进到最后一行的 seq。
+        let legacy = pull(&db, 0, 500).unwrap();
+        assert!(
+            legacy.changes.iter().all(|c| !c.entity.starts_with("novel_")),
+            "未声明能力的请求不得收到小说实体"
+        );
+        assert_eq!(legacy.cursor, "3");
+
+        // 新手机声明能力：三个实体下发，字段 camelCase，正文随章节下发。
+        let page = pull_with_entities(&db, 0, 500, None, &novel_capabilities()).unwrap();
+        let entities: Vec<&str> = page.changes.iter().map(|c| c.entity.as_str()).collect();
+        assert_eq!(entities, vec!["novel_project", "novel_volume", "novel_chapter"]);
+        let project = &page.changes[0];
+        assert_eq!(project.fields["name"], "雾港纪事");
+        assert_eq!(project.fields["status"], "active");
+        assert_eq!(project.fields["note"], "第 2 卷重写中");
+        let volume = &page.changes[1];
+        assert_eq!(volume.fields["projectId"], "p1");
+        assert_eq!(volume.fields["title"], "第一卷 · 归航");
+        let chapter = &page.changes[2];
+        assert_eq!(chapter.fields["content"], "初稿正文");
+        assert_eq!(chapter.fields["volumeId"], "v1");
+        assert_eq!(chapter.fields["wordCount"], 4);
+        assert_eq!(page.cursor, "3");
+
+        // 未知的 entities 值被忽略，不会把默认实体过滤掉。
+        let bogus = vec!["evil_entity".to_string()];
+        let page = pull_with_entities(&db, 0, 500, None, &bogus).unwrap();
+        assert!(page.changes.is_empty(), "未知能力不启用任何小说实体");
+    }
+
+    #[test]
+    fn pull_folds_repeated_novel_changes_to_latest_but_keeps_task_rows() {
+        let db = test_db();
+        insert_novel_fixture(&db);
+        insert_task(&db, "t1", "任务一");
+        db.with_conn(|conn| {
+            // 自动保存连续写同一章：初稿 → 二稿 → 三稿。
+            for content in ["二稿正文", "三稿正文", "四稿正文"] {
+                conn.execute(
+                    "UPDATE novel_chapters SET content = ?1 WHERE id = 'c1'",
+                    params![content],
+                )?;
+            }
+            conn.execute("UPDATE tasks SET title = '任务一改' WHERE id = 't1'", [])?;
+            Ok(())
+        })
+        .unwrap();
+
+        // 声明能力：一页里同一章只保留最新一条（内容为四稿），rev 为该章最新 seq；
+        // 任务的逐条变更语义不变（插入 + 更新各一条）。
+        let page = pull_with_entities(&db, 0, 500, None, &novel_capabilities()).unwrap();
+        let chapters: Vec<_> = page
+            .changes
+            .iter()
+            .filter(|c| c.entity == "novel_chapter" && c.id == "c1")
+            .collect();
+        assert_eq!(chapters.len(), 1);
+        assert_eq!(chapters[0].fields["content"], "四稿正文");
+        let chapter_rows: i64 = db
+            .with_conn(|conn| {
+                Ok(conn.query_row(
+                    "SELECT COUNT(*) FROM sync_changes WHERE entity = 'novel_chapter' AND id = 'c1'",
+                    [],
+                    |row| row.get(0),
+                )?)
+            })
+            .unwrap();
+        assert_eq!(chapter_rows, 4, "原始日志保留 4 行（插入 + 3 次更新）");
+        let last_seq: i64 = db
+            .with_conn(|conn| {
+                Ok(conn.query_row("SELECT MAX(seq) FROM sync_changes", [], |row| row.get(0))?)
+            })
+            .unwrap();
+        assert_eq!(last_seq, 8, "3 行插入 + task 插入 + 3 次章节更新 + task 更新");
+        assert_eq!(chapters[0].rev, last_seq - 1, "rev 是该章最后一条日志的 seq（最后一行是 task 更新）");
+        assert_eq!(page.cursor, last_seq.to_string(), "游标推进到原始最后一行");
+        let task_changes: Vec<_> = page
+            .changes
+            .iter()
+            .filter(|c| c.entity == "task" && c.id == "t1")
+            .collect();
+        assert_eq!(task_changes.len(), 2, "任务变更不参与折叠");
+
+        // 未声明能力：既不下发小说，也不改变游标。
+        let legacy = pull(&db, 0, 500).unwrap();
+        assert!(legacy.changes.iter().all(|c| !c.entity.starts_with("novel_")));
+        assert_eq!(legacy.cursor, last_seq.to_string());
+    }
+
+    #[test]
+    fn fold_novel_changes_keeps_last_occurrence_and_relative_order() {
+        let rows = vec![
+            (1, "task".to_string(), "t1".to_string(), 0),
+            (2, "novel_chapter".to_string(), "c1".to_string(), 0),
+            (3, "note".to_string(), "n1".to_string(), 0),
+            (4, "novel_chapter".to_string(), "c1".to_string(), 0),
+            (5, "novel_project".to_string(), "p1".to_string(), 0),
+            (6, "novel_chapter".to_string(), "c1".to_string(), 1),
+        ];
+        let folded = fold_novel_changes(rows);
+        let seqs: Vec<i64> = folded.iter().map(|row| row.0).collect();
+        // 同一章只留最后一条（seq=6，墓碑也保留）；其它实体与顺序不变。
+        assert_eq!(seqs, vec![1, 3, 5, 6]);
+    }
+
+    #[test]
+    fn push_of_novel_entities_is_rejected_with_permission_denied() {
+        let db = test_db();
+        insert_novel_fixture(&db);
+
+        let mut delete = op_for("novel_chapter", "op-n4", "c1", 3, json!({}));
+        delete.deleted = true;
+        let ops = vec![
+            op_for("novel_project", "op-n1", "p1", 1, json!({"name": "被篡改"})),
+            op_for("novel_volume", "op-n2", "v1", 2, json!({"title": "被篡改"})),
+            op_for("novel_chapter", "op-n3", "c1", 3, json!({"title": "被篡改", "content": "被篡改"})),
+            delete,
+        ];
+        let result = apply_push(&db, "device-1", &ops).unwrap();
+        assert!(result.ack.is_empty(), "小说实体不得被 ack");
+        assert_eq!(result.conflicts.len(), 4);
+        for conflict in &result.conflicts {
+            assert_eq!(conflict.reason, "permission_denied");
+            assert!(conflict.server_record.is_none());
+        }
+
+        // 桌面库未被改动，也没多出新的 sync_changes 行。
+        db.with_conn(|conn| {
+            let name: String = conn.query_row(
+                "SELECT name FROM workspace_projects WHERE id = 'p1'",
+                [],
+                |row| row.get(0),
+            )?;
+            assert_eq!(name, "雾港纪事");
+            let content: String = conn.query_row(
+                "SELECT content FROM novel_chapters WHERE id = 'c1'",
+                [],
+                |row| row.get(0),
+            )?;
+            assert_eq!(content, "初稿正文");
+            let total: i64 = conn.query_row("SELECT COUNT(*) FROM sync_changes", [], |row| row.get(0))?;
+            assert_eq!(total, 3);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn push_of_novel_draft_lands_in_inbox_without_touching_original() {
+        let db = test_db();
+        insert_novel_fixture(&db);
+        let op = op_for(
+            "novel_draft",
+            "op-d1",
+            "p1:c1",
+            0,
+            json!({
+                "projectId": "p1",
+                "chapterId": "c1",
+                "title": "第一章 手机修订",
+                "content": "手机上新写的正文",
+                "draftSavedAt": 1000,
+                "baseUpdatedAt": null,
+                "sentAt": 1000
+            }),
+        );
+        let result = apply_push(&db, "device-1", &[op]).unwrap();
+        assert_eq!(result.ack, vec!["op-d1".to_string()]);
+        assert!(result.conflicts.is_empty());
+
+        db.with_conn(|conn| {
+            // 手机草稿只进入收件箱，桌面原稿与同步变更日志不被改写。
+            let content: String = conn.query_row(
+                "SELECT content FROM novel_chapters WHERE id = 'c1'",
+                [],
+                |row| row.get(0),
+            )?;
+            assert_eq!(content, "初稿正文");
+            let total: i64 = conn.query_row("SELECT COUNT(*) FROM sync_changes", [], |row| row.get(0))?;
+            assert_eq!(total, 3);
+            let (status, title, words): (String, String, i64) = conn.query_row(
+                "SELECT status, title, word_count FROM novel_draft_inbox WHERE id = 'op-d1'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )?;
+            assert_eq!(status, "pending");
+            assert_eq!(title, "第一章 手机修订");
+            assert_eq!(words, 8);
+            Ok(())
+        })
+        .unwrap();
     }
 }

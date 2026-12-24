@@ -3,10 +3,14 @@
 
 use super::*;
 
-/// 解析 `since` / `limit`；非法值按默认值处理，不把解析细节回给客户端。
-pub(crate) fn parse_pull_query(query: Option<&str>) -> (i64, usize) {
+/// 解析 `since` / `limit` / `entities`；非法值按默认值处理，不把解析细节回给客户端。
+///
+/// `entities` 是手机声明的附加实体能力（逗号分隔，兼容 `%2C` 编码），只保留白名单内的
+/// 小说实体并去重保序；未知值静默忽略，不会报错也不会影响默认实体的下发。
+pub(crate) fn parse_pull_query(query: Option<&str>) -> (i64, usize, Vec<String>) {
     let mut since = 0i64;
     let mut limit = MAX_PULL_LIMIT;
+    let mut entities: Vec<String> = Vec::new();
     if let Some(raw) = query {
         for pair in raw.split('&') {
             let mut parts = pair.splitn(2, '=');
@@ -20,11 +24,22 @@ pub(crate) fn parse_pull_query(query: Option<&str>) -> (i64, usize) {
                         .unwrap_or(MAX_PULL_LIMIT)
                         .clamp(1, MAX_PULL_LIMIT)
                 }
+                "entities" => {
+                    let decoded = value.replace("%2C", ",").replace("%2c", ",");
+                    for item in decoded.split(',') {
+                        let name = item.trim();
+                        if crate::mobile_sync::novel_sync::is_entity(name)
+                            && !entities.iter().any(|existing| existing == name)
+                        {
+                            entities.push(name.to_string());
+                        }
+                    }
+                }
                 _ => {}
             }
         }
     }
-    (since, limit)
+    (since, limit, entities)
 }
 
 /// GET /v1/changes：响应为加密信封，游标在查询参数里（不含业务数据）。
@@ -43,11 +58,11 @@ pub(crate) async fn handle_changes(
     };
     // 链路 trace 在鉴权之后解析：trace 不参与设备信任判断，只做诊断关联。
     let trace = resolve_session_trace(&ctx.trace_sessions, &device.id, None);
-    let (since, limit) = parse_pull_query(req.uri().query());
+    let (since, limit, entities) = parse_pull_query(req.uri().query());
     let db = ctx.db.clone();
     let trace_for_task = trace.clone();
     let result = tokio::task::spawn_blocking(move || {
-        pull_with_trace(&db, since, limit, Some(&trace_for_task))
+        pull_with_entities(&db, since, limit, Some(&trace_for_task), &entities)
     })
     .await;
     let key = derive_key(&token_hash);
@@ -265,5 +280,33 @@ pub(crate) async fn handle_ops(
                 "同步处理失败，请重试",
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_pull_query_reads_novel_capabilities_and_ignores_unknown() {
+        // 不传 entities：与旧请求完全一致，只返回空能力列表。
+        let (since, limit, entities) = parse_pull_query(Some("since=7&limit=50"));
+        assert_eq!((since, limit), (7, 50));
+        assert!(entities.is_empty());
+
+        // 逗号分隔、重复项去重、未知项静默忽略、空白容忍。
+        let (_, _, entities) = parse_pull_query(Some(
+            "since=0&entities=novel_chapter,novel_project,evil,novel_chapter",
+        ));
+        assert_eq!(entities, vec!["novel_chapter", "novel_project"]);
+
+        // 客户端对逗号做了 URL 编码（%2C / %2c）。
+        let (_, _, entities) =
+            parse_pull_query(Some("entities=novel_volume%2Cnovel_chapter%2Cnovel_project"));
+        assert_eq!(entities, vec!["novel_volume", "novel_chapter", "novel_project"]);
+
+        // 不传 query 或不传 entities 时能力列表为空。
+        assert!(parse_pull_query(None).2.is_empty());
+        assert!(parse_pull_query(Some("since=3")).2.is_empty());
     }
 }

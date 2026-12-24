@@ -43,6 +43,10 @@ import { Badge } from "../components/Badge";
 import { GlassCard } from "../components/GlassCard";
 import { iconTileRadius } from "../components/IconTile";
 import { PressableScale } from "../components/PressableScale";
+import {
+  QuickTaskConfirmSheet,
+  type QuickTaskConfirmValue,
+} from "../components/QuickTaskConfirmSheet";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { useToast } from "../feedback/ToastProvider";
 import { ToggleSwitch } from "../components/ToggleSwitch";
@@ -55,7 +59,12 @@ import {
   stashTotalBytes,
   updateStashItem,
 } from "../db/captureStash";
-import { saveCapture, type SaveDestination } from "../db/captureSave";
+import {
+  saveCapture,
+  type SaveCaptureTaskFields,
+  type SaveDestination,
+} from "../db/captureSave";
+import { getSetting } from "../db/kv";
 import { loadConnection } from "../db/syncConnection";
 import { requestAutoSync } from "../lib/sync/autoSync";
 import { transferAttachmentsByIds } from "../lib/sync/attachmentTransfer";
@@ -73,8 +82,14 @@ import { describeError } from "../lib/errors";
 import { newId } from "../lib/id";
 import type { CaptureIntent, Nav, RouteKey } from "../lib/nav";
 import { consumePendingShare, subscribePendingShare } from "../lib/pendingShare";
+import { notifyWidgetDataChanged } from "../lib/widgetSnapshot";
+import { SNOOZE_SETTING_KEY } from "../notifications/reminderEngine";
+import { scheduleReminder } from "../notifications/reminders";
 import { offerImageDraft, offerLinkDraft, offerSnippetDraft, offerTextDraft } from "../features/tools/shareIntake";
 import { sendToolFileToDesktop } from "../features/tools/shared/sendToDesktop";
+import { describeRecurrence, parseRecurrence } from "../domain/recurrence";
+import { buildQuickTaskDraft, type QuickTaskDraft } from "../domain/quickTaskParse";
+import { formatDue } from "../domain/taskQuery";
 import type { CaptureSource, StashedItem } from "../domain/types";
 import { useTheme } from "../theme/ThemeProvider";
 import { font, radius, space } from "../theme/tokens";
@@ -101,6 +116,48 @@ const VOICE_TABS: { value: "record" | "dictate"; label: string; disabled?: boole
   { value: "record", label: "录音保存" },
   { value: "dictate", label: "转成文字", disabled: !speechRecognitionAvailable },
 ];
+
+/** 采集意图 → 初始页面模式；「说一句」要有系统语音识别才直接进语音页，否则退回正文输入 */
+function modeForIntent(next: CaptureIntent): Mode {
+  if (next === "camera") return "camera";
+  if (next === "voice") return "voice";
+  if (next === "quick_task") return speechRecognitionAvailable ? "voice" : "compose";
+  return "compose";
+}
+
+/** 「说一句」直接落在「转成文字」分段；其它语音入口保持默认的「录音保存」 */
+function voiceTabForIntent(next: CaptureIntent): "record" | "dictate" {
+  return next === "quick_task" && speechRecognitionAvailable ? "dictate" : "record";
+}
+
+/** 任务去向：既有「直接写任务」与新的「说一句，成一条」都落在任务 */
+function destinationForIntent(next: CaptureIntent): SaveDestination {
+  return next === "task" || next === "quick_task" ? "task" : "capture";
+}
+
+const QUICK_TASK_NO_SPEECH_COPY =
+  "这台设备没有可用的语音识别，直接打字也可以：会同样识别时间和提醒";
+
+/** 一句话解析结果的一行摘要（给正文输入区的实时预览用）；没有结构化信息时返回 null */
+function quickDraftSummary(draft: QuickTaskDraft, now: number): string | null {
+  if (!draft.structured) return null;
+  const parts: string[] = [];
+  const due = draft.dueAt != null ? formatDue(draft.dueAt, now) : null;
+  if (due) parts.push(due);
+  if (draft.dueAt != null && !draft.parsed.hasExplicitTime) parts.push("默认上午 9 点");
+  const rule = parseRecurrence(draft.recurrenceRule);
+  if (rule) parts.push(describeRecurrence(rule));
+  if (draft.dueInPast) {
+    parts.push("时间已过");
+  } else if (draft.remindAt != null) {
+    parts.push(
+      draft.advanceMinutes != null ? `提前 ${draft.advanceMinutes} 分钟提醒` : "到点提醒",
+    );
+  } else if (draft.reminderInPast) {
+    parts.push("提前提醒时间已过");
+  }
+  return parts.join(" · ");
+}
 
 function itemIcon(item: StashedItem): IconName {
   if (item.kind === "image") return "fileImage";
@@ -143,14 +200,17 @@ export function CaptureScreen({
   /** 采集会话幂等键：整屏生命周期内复用，重复点保存不会落两条收集箱记录 */
   const sessionId = useRef(newId("cap"));
   const appliedIntentNonce = useRef(intentNonce ?? 0);
-  const [mode, setMode] = useState<Mode>(
-    intent === "camera" ? "camera" : intent === "voice" ? "voice" : "compose",
-  );
+  const [mode, setMode] = useState<Mode>(() => modeForIntent(intent));
   const [text, setText] = useState("");
   const [items, setItems] = useState<StashedItem[]>([]);
-  const [destination, setDestination] = useState<SaveDestination>(
-    intent === "task" ? "task" : "capture",
+  const [destination, setDestination] = useState<SaveDestination>(() =>
+    destinationForIntent(intent),
   );
+  /** 「说一句，成一条」确认卡：解析出结构化信息时先给用户确认再创建 */
+  const [taskConfirmOpen, setTaskConfirmOpen] = useState(false);
+  const [pendingTask, setPendingTask] = useState<QuickTaskDraft | null>(null);
+  /** 当前入口是不是「说一句，成一条」：只影响标题/占位文案，不影响保存逻辑 */
+  const [quickEntry, setQuickEntry] = useState(intent === "quick_task");
   const [sendToDesktop, setSendToDesktop] = useState(false);
   const [paired, setPaired] = useState(false);
   const [staging, setStaging] = useState(false);
@@ -177,7 +237,9 @@ export function CaptureScreen({
   const cameraRef = useRef<CameraView>(null);
   const [transcripts, setTranscripts] = useState<Record<string, string>>({});
   /** 语音页的两种模式：录音保存音频 / 直接转成文字（互斥，不能同时占用麦克风） */
-  const [voiceTab, setVoiceTab] = useState<"record" | "dictate">("record");
+  const [voiceTab, setVoiceTab] = useState<"record" | "dictate">(() =>
+    voiceTabForIntent(intent),
+  );
   const [dictating, setDictating] = useState(false);
   const [dictateBusy, setDictateBusy] = useState(false);
   const [dictatePartial, setDictatePartial] = useState("");
@@ -191,10 +253,27 @@ export function CaptureScreen({
     if (intentNonce === undefined) return;
     if (intentNonce === appliedIntentNonce.current) return;
     appliedIntentNonce.current = intentNonce;
-    setMode(intent === "camera" ? "camera" : intent === "voice" ? "voice" : "compose");
-    if (intent === "task") setDestination("task");
+    const nextMode = modeForIntent(intent);
+    setMode(nextMode);
+    setDestination(destinationForIntent(intent));
+    setVoiceTab(voiceTabForIntent(intent));
+    setQuickEntry(intent === "quick_task");
+    setTaskConfirmOpen(false);
+    setPendingTask(null);
     setResult(null);
-  }, [intent, intentNonce]);
+    if (intent === "quick_task" && !speechRecognitionAvailable) {
+      showToast(QUICK_TASK_NO_SPEECH_COPY, "warn");
+    }
+  }, [intent, intentNonce, showToast]);
+
+  // 首次从「说一句」进入但设备没有语音识别：提示一次，引导直接用键盘打字（同样会识别时间）
+  const quickNoSpeechNotified = useRef(false);
+  useEffect(() => {
+    if (intent !== "quick_task" || speechRecognitionAvailable) return;
+    if (quickNoSpeechNotified.current) return;
+    quickNoSpeechNotified.current = true;
+    showToast(QUICK_TASK_NO_SPEECH_COPY, "warn");
+  }, [intent, showToast]);
 
   // 暂存项的可信计数：批量导入连续 await 期间 React state 不会及时更新，
   // 只读 state 会把 7 项 + 5 张全部入库再隐藏。ref 与 state 同步推进，
@@ -763,8 +842,18 @@ export function CaptureScreen({
         return;
       }
       // 直接写进采集正文：用户点「转成文字」要的就是这段文字。
-      setText((prev) => (prev.trim() ? `${prev.trimEnd()}\n${spoken}` : spoken));
+      const combined = text.trim() ? `${text.trimEnd()}\n${spoken}` : spoken;
+      setText(combined);
       setMode("compose");
+      // 「说一句，成一条」：识别出结构化信息直接弹确认卡，省掉再点一次「创建任务」
+      if (destination === "task") {
+        const draft = buildQuickTaskDraft(combined, Date.now());
+        if (draft.structured) {
+          setPendingTask(draft);
+          setTaskConfirmOpen(true);
+          return;
+        }
+      }
       showToast(
         result.onDevice ? "已转成文字（本机离线识别）" : "已转成文字（经过系统语音服务）",
         "success",
@@ -778,7 +867,7 @@ export function CaptureScreen({
       setDictateBusy(false);
       setDictatePartial("");
     }
-  }, [dictateBusy, dictating, recording, showToast, stopRecordingSafely]);
+  }, [destination, dictateBusy, dictating, recording, showToast, stopRecordingSafely, text]);
 
   /** 用户点「说完了」：停止采集，系统仍会回传最终识别结果。 */
   const finishDictation = useCallback(() => {
@@ -888,6 +977,138 @@ export function CaptureScreen({
   // ── 统一保存 ─────────────────────────────────────────────────────────
   const canSave = !saving && (text.trim().length > 0 || items.length > 0);
 
+  /**
+   * 真正落库并清理草稿。taskOverride 来自「说一句」确认卡（标题/时间/提醒/重复）；
+   * 不传时保持旧行为：任务只存正文与首行标题，不排提醒。
+   * 写库与提醒排期严格分开：任务已落库后排期失败只提示，不回滚任务、不报「保存失败」。
+   */
+  const performSave = useCallback(
+    async (taskOverride?: SaveCaptureTaskFields): Promise<boolean> => {
+      setSaving(true);
+      try {
+        // 批注过的语音要点并入正文：用户不写正文时，转写就是内容本身
+        const transcriptText = Object.values(transcripts)
+          .map((value) => value.trim())
+          .filter(Boolean)
+          .join("\n");
+        const effectiveText = text.trim() || transcriptText;
+        const saved = await saveCapture({
+          destination,
+          text: effectiveText,
+          items,
+          clientId: sessionId.current,
+          task: taskOverride,
+        });
+
+        let message =
+          destination === "capture"
+            ? "已保存到收集箱"
+            : destination === "task"
+              ? taskOverride?.dueAt != null
+                ? `已创建任务 · ${formatDue(taskOverride.dueAt, Date.now()) ?? "已过期"}`
+                : "已创建任务"
+              : "已保存为笔记";
+        if (items.length > 0) {
+          // 文本与附件生命周期不同：文本走同步（可能还没上传成功），附件留在本机等待传送
+          message += ` · ${items.length} 个附件留在本机（文字同步与附件传送分开显示）`;
+        }
+        if (saved.duplicated) message = "这条内容已经保存过，没有重复创建记录";
+
+        // 提醒排期：任务已经落库，排期失败只记原因提示，不影响保存结果
+        let reminderFailure: string | null = null;
+        if (
+          destination === "task" &&
+          taskOverride?.remindAt != null &&
+          saved.taskId &&
+          !saved.duplicated
+        ) {
+          try {
+            const snooze = (await getSetting(SNOOZE_SETTING_KEY)) !== "0";
+            const scheduled = await scheduleReminder(
+              saved.taskId,
+              taskOverride.title.trim() || saved.content,
+              taskOverride.remindAt,
+              snooze,
+            );
+            if (!scheduled) reminderFailure = "系统通知权限未开启";
+          } catch (error) {
+            reminderFailure = describeError(error);
+          }
+        }
+        if (reminderFailure && !saved.duplicated) {
+          message += `；提醒未排期：${reminderFailure}`;
+        }
+
+        if (sendToDesktop && saved.attachmentIds.length > 0) {
+          // 只发送「本次保存」产生的附件 id：历史积压交给同步页/后台批量，
+          // 否则刚拍的两张会排在 10 个历史附件后面，用户以为没发出去。
+          const outcome = await transferAttachmentsByIds(saved.attachmentIds);
+          if (outcome.unavailable) {
+            message += `；发送到电脑需要先配对：${outcome.message ?? "尚未配对"}`;
+          } else {
+            if (outcome.sent > 0) message += `；已发送 ${outcome.sent} 个本次附件到电脑`;
+            if (outcome.failed > 0) {
+              message += `；${outcome.failed} 个发送失败：${outcome.errors.slice(0, 2).join("；")}`;
+            }
+            if (outcome.skipped > 0) {
+              // 同一附件已有自动同步任务在传：跳过是预期行为，不是失败
+              message += `；${outcome.skipped} 个正在传输，未重复发送`;
+            }
+            const pending = saved.attachmentIds.length - outcome.handledIds.length - outcome.skipped;
+            if (pending > 0) {
+              message += `；${pending} 个未处理，可在同步页重试`;
+            }
+          }
+        } else if (items.length > 0) {
+          message += "；附件不会自动上传，需要时在同步页开启或手动发送";
+        }
+
+        setResult(message);
+        setTaskConfirmOpen(false);
+        setPendingTask(null);
+        replaceItems([]);
+        setText("");
+        setTranscripts({});
+        setRejected([]);
+        setSendToDesktop(false);
+        setVoiceResultId(null);
+        setElapsedMs(0);
+        setPlayingId(null);
+        try {
+          VoiceRecorder?.stopPlayback();
+        } catch {
+          // 播放器已释放
+        }
+        await clearCaptureDraft().catch(() => undefined);
+        sessionId.current = newId("cap");
+        if (destination === "task" && saved.taskId) notifyWidgetDataChanged();
+        // 变更信号由 db/captureSave 在事务提交后统一发出，这里只表达「用户刚保存完，尽快同步」。
+        requestAutoSync("manual_after_save");
+        onDataChanged();
+        setMode("compose");
+        if (reminderFailure) {
+          showToast(`任务已创建，但提醒未排期：${reminderFailure}`, "warn");
+        }
+        return true;
+      } catch (error) {
+        showToast(`保存失败：${describeError(error)}`, "danger");
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [
+      destination,
+      items,
+      onDataChanged,
+      sendToDesktop,
+      sessionId,
+      showToast,
+      text,
+      transcripts,
+    ],
+  );
+
   const handleSave = useCallback(async () => {
     if (saving) return;
     if (!canSave) {
@@ -898,95 +1119,51 @@ export function CaptureScreen({
       showToast("请先结束录音，再保存", "warn");
       return;
     }
-    setSaving(true);
-    try {
-      // 批注过的语音要点并入正文：用户不写正文时，转写就是内容本身
+    // 「保存到任务」且识别到时间/重复/提前提醒：先弹确认卡，确认后才落库
+    if (destination === "task") {
       const transcriptText = Object.values(transcripts)
         .map((value) => value.trim())
         .filter(Boolean)
         .join("\n");
       const effectiveText = text.trim() || transcriptText;
-      const saved = await saveCapture({
-        destination,
-        text: effectiveText,
-        items,
-        clientId: sessionId.current,
-      });
-
-      let message =
-        destination === "capture"
-          ? "已保存到收集箱"
-          : destination === "task"
-            ? "已创建任务"
-            : "已保存为笔记";
-      if (items.length > 0) {
-        // 文本与附件生命周期不同：文本走同步（可能还没上传成功），附件留在本机等待传送
-        message += ` · ${items.length} 个附件留在本机（文字同步与附件传送分开显示）`;
+      const draft = buildQuickTaskDraft(effectiveText, Date.now());
+      if (draft.structured) {
+        setPendingTask(draft);
+        setTaskConfirmOpen(true);
+        return;
       }
-      if (saved.duplicated) message = "这条内容已经保存过，没有重复创建记录";
-
-      if (sendToDesktop && saved.attachmentIds.length > 0) {
-        // 只发送「本次保存」产生的附件 id：历史积压交给同步页/后台批量，
-        // 否则刚拍的两张会排在 10 个历史附件后面，用户以为没发出去。
-        const outcome = await transferAttachmentsByIds(saved.attachmentIds);
-        if (outcome.unavailable) {
-          message += `；发送到电脑需要先配对：${outcome.message ?? "尚未配对"}`;
-        } else {
-          if (outcome.sent > 0) message += `；已发送 ${outcome.sent} 个本次附件到电脑`;
-          if (outcome.failed > 0) {
-            message += `；${outcome.failed} 个发送失败：${outcome.errors.slice(0, 2).join("；")}`;
-          }
-          if (outcome.skipped > 0) {
-            // 同一附件已有自动同步任务在传：跳过是预期行为，不是失败
-            message += `；${outcome.skipped} 个正在传输，未重复发送`;
-          }
-          const pending = saved.attachmentIds.length - outcome.handledIds.length - outcome.skipped;
-          if (pending > 0) {
-            message += `；${pending} 个未处理，可在同步页重试`;
-          }
-        }
-      } else if (items.length > 0) {
-        message += "；附件不会自动上传，需要时在同步页开启或手动发送";
-      }
-
-      setResult(message);
-      replaceItems([]);
-      setText("");
-      setTranscripts({});
-      setRejected([]);
-      setSendToDesktop(false);
-      setVoiceResultId(null);
-      setElapsedMs(0);
-      setPlayingId(null);
-      try {
-        VoiceRecorder?.stopPlayback();
-      } catch {
-        // 播放器已释放
-      }
-      await clearCaptureDraft().catch(() => undefined);
-      sessionId.current = newId("cap");
-      // 变更信号由 db/captureSave 在事务提交后统一发出，这里只表达「用户刚保存完，尽快同步」。
-      requestAutoSync("manual_after_save");
-      onDataChanged();
-      setMode("compose");
-    } catch (error) {
-      showToast(`保存失败：${describeError(error)}`, "danger");
-    } finally {
-      setSaving(false);
     }
-  }, [
-    canSave,
-    destination,
-    items,
-    onDataChanged,
-    recording,
-    sendToDesktop,
-    saving,
-    sessionId,
-    showToast,
-    text,
-    transcripts,
-  ]);
+    await performSave();
+  }, [canSave, destination, performSave, recording, saving, showToast, text, transcripts]);
+
+  /** 确认卡「创建任务」：按用户确认后的标题/提醒开关落库并排期 */
+  const handleQuickTaskConfirm = useCallback(
+    async (value: QuickTaskConfirmValue) => {
+      if (!pendingTask || saving) return;
+      const transcriptText = Object.values(transcripts)
+        .map((row) => row.trim())
+        .filter(Boolean)
+        .join("\n");
+      const effectiveText = text.trim() || transcriptText;
+      await performSave({
+        title: value.title,
+        description: pendingTask.description.trim() || effectiveText,
+        dueAt: pendingTask.dueAt,
+        remindAt: value.remindAt,
+        advanceMinutes: value.advanceMinutes,
+        recurrenceRule: pendingTask.recurrenceRule,
+      });
+    },
+    [pendingTask, performSave, saving, text, transcripts],
+  );
+
+  /** 确认卡「返回修改」：保持原句不动，回到正文继续改 */
+  const closeTaskConfirm = useCallback(() => {
+    if (saving) return;
+    setTaskConfirmOpen(false);
+    setPendingTask(null);
+    setMode("compose");
+  }, [saving]);
 
   const openCamera = useCallback(async () => {
     if (!permission?.granted) {
@@ -1004,6 +1181,16 @@ export function CaptureScreen({
     () => items.reduce((sum, item) => sum + (item.durationMs ?? 0), 0),
     [items],
   );
+
+  /** 「保存到任务」时的实时解析预览：正文里出现了时间/重复/提前提醒才显示，避免噪音 */
+  const quickPreview = useMemo(() => {
+    if (destination !== "task") return null;
+    const raw = text.trim();
+    if (!raw) return null;
+    const at = Date.now();
+    const summary = quickDraftSummary(buildQuickTaskDraft(raw, at), at);
+    return summary ? `识别到：${summary} · 创建前先确认` : null;
+  }, [destination, text]);
 
   // ── 系统分享快捷处理（J）：不替换采集流程，只在分享来源的会话里提供入口 ──
   const openSharedTextTool = (route: RouteKey, mode: "snippet" | "text") => {
@@ -1060,7 +1247,15 @@ export function CaptureScreen({
   return (
     <View style={styles.container} testID="capture-screen">
       <AppBar
-        title={mode === "camera" ? "拍照采集" : mode === "voice" ? "语音速记" : "快速采集"}
+        title={
+          mode === "camera"
+            ? "拍照采集"
+            : quickEntry && destination === "task"
+              ? "说一句建任务"
+              : mode === "voice"
+                ? "语音速记"
+                : "快速采集"
+        }
         badge={
           mode === "compose" && items.length > 0 ? (
             <Badge label={`${items.length} 项`} tone="active" />
@@ -1361,7 +1556,9 @@ export function CaptureScreen({
                     ? "正在听…说完了点一下中央按钮"
                     : dictateBusy
                       ? "正在准备语音识别…"
-                      : "点麦克风开始说话，文字会写进采集正文"}
+                      : quickEntry && destination === "task"
+                        ? "点麦克风说一句，比如「明天下午三点提醒我交房租」"
+                        : "点麦克风开始说话，文字会写进采集正文"}
                 </Text>
                 <Text style={[styles.voiceHelper, { color: tokens.faint }]}>
                   {speechCap
@@ -1521,7 +1718,11 @@ export function CaptureScreen({
               value={text}
               onChangeText={setText}
               multiline
-              placeholder="快速记一句…也可以只拍照/录音，保存时自动带上时间"
+              placeholder={
+                quickEntry && destination === "task"
+                  ? "说一句，比如「明天下午三点提醒我交房租」"
+                  : "快速记一句…也可以只拍照/录音，保存时自动带上时间"
+              }
               placeholderTextColor={tokens.faint}
               style={[styles.input, { color: tokens.text, borderColor: tokens.cardBorder }]}
               accessibilityLabel="采集内容"
@@ -1669,9 +1870,18 @@ export function CaptureScreen({
               accessibilityLabel="保存目标"
             />
             {destination === "task" ? (
-              <Text style={[styles.saveHint, { color: tokens.faint }]}>
-                标题取第一行文字，正文保留完整内容与附件；附件可在任务页打开
-              </Text>
+              quickPreview ? (
+                <Text
+                  style={[styles.saveHint, styles.saveHintQuick, { color: tokens.accentText }]}
+                  accessibilityLiveRegion="polite"
+                >
+                  {quickPreview}
+                </Text>
+              ) : (
+                <Text style={[styles.saveHint, { color: tokens.faint }]}>
+                  标题取第一行文字，正文保留完整内容与附件；附件可在任务页打开
+                </Text>
+              )
             ) : null}
             {destination === "note" ? (
               <Text style={[styles.saveHint, { color: tokens.faint }]}>
@@ -1723,6 +1933,14 @@ export function CaptureScreen({
           </PressableScale>
         </View>
       ) : null}
+
+      <QuickTaskConfirmSheet
+        visible={taskConfirmOpen && pendingTask != null}
+        draft={pendingTask}
+        busy={saving}
+        onConfirm={(value) => void handleQuickTaskConfirm(value)}
+        onRequestClose={closeTaskConfirm}
+      />
     </View>
   );
 }
@@ -1853,6 +2071,7 @@ const styles = StyleSheet.create({
   saveBox: { padding: space.md, gap: space.sm },
   saveLabel: { fontSize: font.meta, fontWeight: "600" },
   saveHint: { fontSize: font.label, lineHeight: 17 },
+  saveHintQuick: { fontWeight: "600" },
   footer: {
     paddingHorizontal: space.lg,
     paddingTop: space.sm,

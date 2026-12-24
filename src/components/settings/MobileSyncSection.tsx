@@ -1,4 +1,3 @@
-import { openShelfItem } from "../capsule/actions";
 //! 手机互传页（左侧导航）：局域网配对状态、已授权设备与撤销。
 //!
 //! 交互约束：
@@ -9,9 +8,12 @@ import { openShelfItem } from "../capsule/actions";
 //! - 撤销设备必须走危险确认框，成功/失败都刷新真实设备列表。
 //! - 设备行按固定窗口（2 分钟）展示在线状态；同步是手机发起的无状态请求，
 //!   「在线」只表示最近有鉴权请求，不引入可配置的连接时长。
+//!
+//! 2026-12-16：数据/动作/轮询/确认态全部来自共享内核 `mobile/useMobileSyncCore`
+//! （胶囊面板 `capsule/MobileLite` 共用同一份）；本文件只负责完整页的三栏工作区、
+//! 详情检查器与 ConfirmDialog 排版。
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
+import { useEffect, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -26,230 +28,75 @@ import {
   Smartphone,
   Trash2,
 } from "lucide-react";
-import {
-  mobileFileDelete,
-  mobileFileImportShelf,
-  mobileFileList,
-  mobileFileOffer,
-  mobileFileOpenInbox,
-  mobileFileReveal,
-  mobileFileThumbnail,
-  mobileSyncRevokeDevice,
-  mobileSyncStatus,
-  shelfGroups,
-  type MobileDevice,
-  type MobileFile,
-  type MobileSyncStatus,
-  type ShelfGroup,
-} from "../../lib/bridge";
-import { copyText } from "../../lib/clipboard";
+import type { MobileFile } from "../../lib/contracts/models";
 import { formatBytes } from "../../lib/clipboardUi";
-import { formatLocalStamp } from "../../lib/format";
-import { localizedErrorMessage } from "../../i18n/errors";
+import { isDeviceOnline } from "../../lib/mobilePresence";
 import { useLocale } from "../../hooks/useLocale";
 import { useFullViewVisible } from "../../hooks/useMainUiVisible";
-import { useSettingsStore } from "../../store/useSettingsStore";
-import { useUiStore } from "../../store/useUiStore";
-import {
-  MOBILE_SYNC_CHANGED_EVENT,
-  openMobilePairing,
-} from "../../lib/mobilePairing";
+import { openMobilePairing } from "../../lib/mobilePairing";
 import { ConfirmDialog } from "../ui/Dialog";
 import { DropdownMenu, NumberInput, Switch } from "../ui";
 import Spinner from "../ui/Spinner";
-
-function formatStamp(iso: string | null | undefined): string | null {
-  const stamp = formatLocalStamp(iso);
-  return stamp ? `${stamp.date} ${stamp.time}` : null;
-}
-
-/** 设备「在线」判定窗口：最近一次鉴权请求（同步/连接测试）距今不超过 2 分钟。 */
-const DEVICE_ONLINE_WINDOW_MS = 120_000;
-/** 设置分区展开期间的低频状态轮询：让在线状态与服务状态自己收敛，不依赖手动刷新。 */
-const STATUS_POLL_MS = 15_000;
-
-function isDeviceOnline(lastSeenAt: string | null, now: number): boolean {
-  if (!lastSeenAt) return false;
-  const seen = Date.parse(lastSeenAt);
-  return Number.isFinite(seen) && now - seen <= DEVICE_ONLINE_WINDOW_MS;
-}
-
-/** 文件列表时间：当年省略年份，把宽度留给文件名与状态胶囊。 */
-function formatShortStamp(iso: string | null | undefined): string | null {
-  const stamp = formatLocalStamp(iso);
-  if (!stamp) return null;
-  const year = String(new Date().getFullYear());
-  const date = stamp.date.startsWith(`${year}-`) ? stamp.date.slice(5) : stamp.date;
-  return `${date} ${stamp.time}`;
-}
-
-function platformLabel(platform: string): string {
-  if (platform === "android") return "Android";
-  if (platform === "ios") return "iOS";
-  return platform || "—";
-}
-
-function fingerprintLabel(value: string): string {
-  if (value.length === 8) return `${value.slice(0, 4)}-${value.slice(4)}`;
-  return value;
-}
-
-function statusTone(status: MobileSyncStatus | null) {
-  if (!status) return { labelKey: "settings.mobileSync.statusStarting", tone: "pending" } as const;
-  if (status.error) return { labelKey: "settings.mobileSync.statusError", tone: "error" } as const;
-  if (status.running) return { labelKey: "settings.mobileSync.statusRunning", tone: "running" } as const;
-  return { labelKey: "settings.mobileSync.statusStopped", tone: "stopped" } as const;
-}
-
-/** 仅常见位图格式请求缩略图；其他类型直接回落类型图标，不向后端索图。 */
-function isImageName(name: string): boolean {
-  return /\.(jpe?g|png|webp|gif|avif|bmp)$/i.test(name);
-}
-
-function fileTypeLabel(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toUpperCase() : "";
-}
+import {
+  fileTypeLabel,
+  fingerprintLabel,
+  formatShortStamp,
+  formatStamp,
+  isImageName,
+  platformLabel,
+  transferProgress,
+} from "../mobile/mobileSyncCore";
+import { useMobileSyncCore } from "../mobile/useMobileSyncCore";
 
 export default function MobileSyncSection() {
   const { t } = useLocale();
-  const settings = useSettingsStore((s) => s.settings);
-  const update = useSettingsStore((s) => s.update);
-  const showToast = useUiStore((s) => s.showToast);
   // 页面级可见性：设置页在工作台里是保活的（keep），切到别的页面后组件仍挂载。
   // 只看 document.hidden 不够——窗口可见但页面被 hidden 时，轮询照样在跑。
   const pageVisible = useFullViewVisible();
-
-  const [status, setStatus] = useState<MobileSyncStatus | null>(null);
-  /** 在线判定的本地时钟：定时推进，让设备在无请求时也能从「在线」落到「离线」。 */
-  const [now, setNow] = useState(() => Date.now());
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [revokeTarget, setRevokeTarget] = useState<MobileDevice | null>(null);
-  const [revokeBusy, setRevokeBusy] = useState(false);
-  const [files, setFiles] = useState<MobileFile[]>([]);
-  const [filesLoading, setFilesLoading] = useState(true);
-  const [fileBusy, setFileBusy] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<MobileFile | null>(null);
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  /** 图片缩略图 data URL：按 id 缓存，轮询刷新不重复读取。 */
-  const [thumbs, setThumbs] = useState<Record<string, string>>({});
-  const thumbRequested = useRef(new Set<string>());
-  const [groups, setGroups] = useState<ShelfGroup[]>([]);
-  const [shelfBusyId, setShelfBusyId] = useState<string | null>(null);
+  const core = useMobileSyncCore({ visible: pageVisible });
+  const {
+    status,
+    now,
+    loading,
+    loadError,
+    revokeTarget,
+    setRevokeTarget,
+    revokeBusy,
+    confirmRevoke,
+    files,
+    filesLoading,
+    fileBusy,
+    deleteTarget,
+    setDeleteTarget,
+    deleteBusy,
+    confirmDeleteFile,
+    thumbs,
+    groups,
+    shelfBusyId,
+    shelfFailures,
+    enabled,
+    port,
+    toggleEnabled,
+    changePort,
+    copyAddress,
+    pickFiles,
+    openInbox,
+    revealFile,
+    importToShelf,
+    retryImport,
+    viewShelfItem,
+    groupNameOf,
+    deviceNameOf,
+    requestThumbnail,
+    forgetThumb,
+    refresh,
+    tone,
+    statusLabel,
+    canPair,
+    fileStatusLabel,
+  } = core;
   /** 右栏检查器选中的传输记录；只从真实 files 列表取，不复制一份独立数据。 */
   const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
-  /** 本轮会话内导入暂存架失败的记录（id → 错误信息）；成功/刷新后清除。 */
-  const [shelfFailures, setShelfFailures] = useState<Record<string, string>>({});
-  /** 每条记录最近一次选择的分组，失败重试时沿用上一次选择。 */
-  const shelfGroupChoice = useRef<Record<string, string | null>>({});
-
-  const mounted = useRef(false);
-  const requestSeq = useRef(0);
-  const filesRequestSeq = useRef(0);
-  const refreshTimer = useRef<number | null>(null);
-
-  const refresh = useCallback(async () => {
-    const request = ++requestSeq.current;
-    try {
-      const next = await mobileSyncStatus();
-      if (!mounted.current || request !== requestSeq.current) return;
-      setStatus(next);
-      setNow(Date.now());
-      setLoadError(null);
-    } catch (reason) {
-      if (!mounted.current || request !== requestSeq.current) return;
-      setLoadError(localizedErrorMessage(reason));
-    } finally {
-      if (mounted.current && request === requestSeq.current) setLoading(false);
-    }
-  }, []);
-
-  const refreshFiles = useCallback(
-    async (quiet = false) => {
-      const request = ++filesRequestSeq.current;
-      try {
-        const next = await mobileFileList();
-        if (!mounted.current || request !== filesRequestSeq.current) return;
-        setFiles(next);
-      } catch (reason) {
-        // 轮询失败不弹 Toast：服务/DB 暂时不可用时每 3s 一条会淹没界面。
-        if (!quiet && mounted.current && request === filesRequestSeq.current) {
-          showToast(localizedErrorMessage(reason), { kind: "error" });
-        }
-      } finally {
-        if (mounted.current && request === filesRequestSeq.current) setFilesLoading(false);
-      }
-    },
-    [showToast],
-  );
-
-  useEffect(() => {
-    // 页面不可见（切到其它页面/胶囊/窗口隐藏）时不建立任何轮询与监听：
-    // 设置页保活后，缺这道门会让手机同步在后台每 3s 发一次请求。
-    if (!pageVisible) return;
-    mounted.current = true;
-    void refresh();
-    void refreshFiles(true);
-    // 暂存分组用于「加入暂存架」的分组选择；读取失败只保留默认分组，不禁用导入。
-    void shelfGroups()
-      .then((next) => {
-        if (mounted.current) setGroups(next);
-      })
-      .catch(() => undefined);
-    // 全局配对弹层关闭/成功后会广播变更：刷新状态与设备列表。
-    const onChanged = () => void refresh();
-    window.addEventListener(MOBILE_SYNC_CHANGED_EVENT, onChanged);
-    // 上传/下载由手机端驱动，桌面端没有事件可订阅；仅在分区展开时低频轮询。
-    const filesTimer = window.setInterval(() => {
-      if (!document.hidden) void refreshFiles(true);
-    }, 3000);
-    // 服务/设备状态没有推送通道：低频轮询 last_seen_at，让「在线」自己落到「离线」。
-    const statusTimer = window.setInterval(() => {
-      if (document.hidden) return;
-      setNow(Date.now());
-      void refresh();
-    }, STATUS_POLL_MS);
-    return () => {
-      mounted.current = false;
-      requestSeq.current += 1;
-      filesRequestSeq.current += 1;
-      window.removeEventListener(MOBILE_SYNC_CHANGED_EVENT, onChanged);
-      window.clearInterval(filesTimer);
-      window.clearInterval(statusTimer);
-      if (refreshTimer.current !== null) {
-        window.clearTimeout(refreshTimer.current);
-        refreshTimer.current = null;
-      }
-    };
-  }, [pageVisible, refresh, refreshFiles]);
-
-  // 新收到的图片按需拉一次缩略图；轮询刷新同一批文件时不重复读取。
-  useEffect(() => {
-    let cancelled = false;
-    const targets = files
-      .filter((file) => file.status === "ready" && isImageName(file.name))
-      .filter((file) => !thumbRequested.current.has(file.id))
-      .slice(0, 12);
-    if (targets.length === 0) return;
-    for (const file of targets) thumbRequested.current.add(file.id);
-    void (async () => {
-      for (const file of targets) {
-        try {
-          const url = await mobileFileThumbnail(file.id, 128);
-          if (cancelled) return;
-          if (url) {
-            setThumbs((prev) => (prev[file.id] ? prev : { ...prev, [file.id]: url }));
-          }
-        } catch {
-          // 缩略图是增强能力：失败保留类型图标，不弹错误、不伪造占位成功。
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [files]);
 
   // 删除/刷新导致选中记录消失时，右栏回到真实空态，不保留过期详情。
   useEffect(() => {
@@ -258,236 +105,15 @@ export default function MobileSyncSection() {
     }
   }, [files, selectedFileId]);
 
-  // 右栏预览按需拉更高分辨率的真实缩略图；列表缩略图缓存存在时不重复请求。
-  useEffect(() => {
-    const file = selectedFileId ? files.find((f) => f.id === selectedFileId) : null;
-    if (!file || file.status !== "ready" || !isImageName(file.name) || thumbs[file.id]) return;
-    if (thumbRequested.current.has(file.id)) return;
-    thumbRequested.current.add(file.id);
-    let cancelled = false;
-    void mobileFileThumbnail(file.id, 768)
-      .then((url) => {
-        if (!cancelled && url) {
-          setThumbs((prev) => (prev[file.id] ? prev : { ...prev, [file.id]: url }));
-        }
-      })
-      .catch(() => {
-        // 预览是增强能力：失败仍保留类型图标和真实元信息。
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [files, selectedFileId, thumbs]);
-
-  const enabled = settings?.mobile_sync_enabled ?? false;
-  const port = settings?.mobile_sync_port ?? 47822;
-
-  const toggleEnabled = useCallback(
-    async (next: boolean) => {
-      try {
-        await update({ mobile_sync_enabled: next });
-        if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current);
-        refreshTimer.current = window.setTimeout(() => {
-          refreshTimer.current = null;
-          void refresh();
-        }, 1200);
-      } catch (reason) {
-        showToast(localizedErrorMessage(reason), { kind: "error" });
-      }
-    },
-    [update, refresh, showToast],
-  );
-
-  const changePort = useCallback(
-    async (value: number) => {
-      try {
-        await update({ mobile_sync_port: value });
-        if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current);
-        refreshTimer.current = window.setTimeout(() => {
-          refreshTimer.current = null;
-          void refresh();
-        }, 1500);
-      } catch (reason) {
-        showToast(localizedErrorMessage(reason), { kind: "error" });
-      }
-    },
-    [update, refresh, showToast],
-  );
-
-  const copyAddress = useCallback(async () => {
-    const address = status?.base_url;
-    if (!address) return;
-    const ok = await copyText(address);
-    if (ok) showToast(t("settings.mobileSync.copied"), { kind: "success" });
-  }, [status?.base_url, showToast, t]);
-
-  const pickFiles = useCallback(async () => {
-    if (fileBusy) return;
-    try {
-      const selected = await openFileDialog({
-        multiple: true,
-        title: t("settings.mobileSync.files.pickTitle"),
-      });
-      if (!selected) return;
-      const paths = Array.isArray(selected) ? selected : [selected];
-      if (paths.length === 0) return;
-      setFileBusy(true);
-      const created = await mobileFileOffer(paths);
-      if (!mounted.current) return;
-      showToast(t("settings.mobileSync.files.offered", { count: created.length }), {
-        kind: "success",
-      });
-      await refreshFiles();
-    } catch (reason) {
-      if (mounted.current) showToast(localizedErrorMessage(reason), { kind: "error" });
-    } finally {
-      if (mounted.current) setFileBusy(false);
-    }
-  }, [fileBusy, refreshFiles, showToast, t]);
-
-  const revealFile = useCallback(
-    async (file: MobileFile) => {
-      try {
-        await mobileFileReveal(file.id);
-      } catch (reason) {
-        showToast(localizedErrorMessage(reason), { kind: "error" });
-      }
-    },
-    [showToast],
-  );
-
-  const openInbox = useCallback(async () => {
-    try {
-      await mobileFileOpenInbox();
-    } catch (reason) {
-      showToast(localizedErrorMessage(reason), { kind: "error" });
-    }
-  }, [showToast]);
-
-  /** 导入暂存架：托管副本 + 稳定 ID 幂等；分组由用户在菜单里明确选择。成功只局部更新该行。 */
-  const importToShelf = useCallback(
-    async (file: MobileFile, groupId: string | null) => {
-      if (shelfBusyId) return;
-      shelfGroupChoice.current[file.id] = groupId;
-      setShelfBusyId(file.id);
-      try {
-        const updated = await mobileFileImportShelf(file.id, groupId);
-        if (!mounted.current) return;
-        setFiles((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
-        setShelfFailures((prev) => {
-          if (!prev[file.id]) return prev;
-          const next = { ...prev };
-          delete next[file.id];
-          return next;
-        });
-        showToast(t("mobileCaptureShelf.shelfImportedToast", { name: updated.name }), {
-          kind: "success",
-        });
-      } catch (reason) {
-        if (!mounted.current) return;
-        const message = localizedErrorMessage(reason);
-        setShelfFailures((prev) => ({ ...prev, [file.id]: message }));
-        showToast(message, { kind: "error" });
-      } finally {
-        if (mounted.current) setShelfBusyId(null);
-      }
-    },
-    [shelfBusyId, showToast, t],
-  );
-
-  /** 跳转到暂存架并定位该条目：复用全局搜索的定位意图通道（既有能力）。 */
-  const viewShelfItem = useCallback(
-    (file: MobileFile) => {
-      if (!file.shelf_item_id) return;
-      openShelfItem(file.shelf_item_id!, "file");
-    },
-    [],
-  );
-
-  const groupNameOf = (file: MobileFile): string => {
-    if (!file.shelf_group_id) return t("mobileCaptureShelf.shelfDefaultGroup");
-    const group = groups.find((g) => g.id === file.shelf_group_id);
-    return group?.name ?? t("mobileCaptureShelf.shelfUnknownGroup");
-  };
-
-  const deviceNameOf = (file: MobileFile): string => {
-    if (!file.device_id) return t("mobileCaptureShelf.deviceUnknown");
-    return (
-      status?.devices.find((device) => device.id === file.device_id)?.name ??
-      t("mobileCaptureShelf.deviceUnknown")
-    );
-  };
-
-  const confirmDeleteFile = useCallback(async () => {
-    if (!deleteTarget) return;
-    setDeleteBusy(true);
-    try {
-      const removed = await mobileFileDelete(deleteTarget.id);
-      if (mounted.current) {
-        showToast(
-          removed ? t("settings.mobileSync.files.deleted") : t("settings.mobileSync.files.deleteFailed"),
-          { kind: removed ? "success" : "error" },
-        );
-      }
-      setDeleteTarget(null);
-      await refreshFiles();
-    } catch (reason) {
-      if (mounted.current) showToast(localizedErrorMessage(reason), { kind: "error" });
-    } finally {
-      if (mounted.current) setDeleteBusy(false);
-    }
-  }, [deleteTarget, refreshFiles, showToast, t]);
-
-  const confirmRevoke = useCallback(async () => {
-    if (!revokeTarget) return;
-    setRevokeBusy(true);
-    try {
-      const revoked = await mobileSyncRevokeDevice(revokeTarget.id);
-      if (mounted.current) {
-        showToast(
-          revoked ? t("settings.mobileSync.revokeDone") : t("settings.mobileSync.revokeDetail"),
-          { kind: revoked ? "success" : "error" },
-        );
-      }
-      setRevokeTarget(null);
-      await refresh();
-    } catch (reason) {
-      if (mounted.current) showToast(localizedErrorMessage(reason), { kind: "error" });
-    } finally {
-      if (mounted.current) setRevokeBusy(false);
-    }
-  }, [revokeTarget, refresh, showToast, t]);
-
-  const tone = statusTone(status);
-  const statusLabel =
-    tone.labelKey === "settings.mobileSync.statusError"
-      ? t("settings.mobileSync.statusError", { error: status?.error ?? "" })
-      : t(tone.labelKey);
-  const canPair = enabled && status?.running === true && !!status.lan_ip;
-
-  const fileStatusLabel = (file: MobileFile) => {
-    if (file.status === "ready") {
-      return t(
-        file.direction === "to_phone"
-          ? "settings.mobileSync.files.statusReadyToPhone"
-          : "settings.mobileSync.files.statusReadyToDesktop",
-      );
-    }
-    if (file.status === "failed") return t("settings.mobileSync.files.statusFailed");
-    return t("settings.mobileSync.files.statusPending", {
-      received: file.received_chunks,
-      total: file.chunks,
-    });
-  };
-
   const selectedFile = selectedFileId
     ? files.find((file) => file.id === selectedFileId) ?? null
     : null;
 
-  const openSelectedInShelf = (file: MobileFile) => {
-    if (!file.shelf_item_id) return;
-    openShelfItem(file.shelf_item_id!, "file");
-  };
+  // 右栏预览按需拉更高分辨率的真实缩略图；列表缩略图缓存存在时不重复请求。
+  useEffect(() => {
+    if (!selectedFile || selectedFile.status !== "ready" || !isImageName(selectedFile.name)) return;
+    requestThumbnail(selectedFile, 768);
+  }, [selectedFile, requestThumbnail]);
 
   const renderInspector = () => {
     if (!selectedFile) {
@@ -581,7 +207,7 @@ export default function MobileSyncSection() {
             </button>
           ) : null}
           {imported ? (
-            <button type="button" className="btn sm" onClick={() => openSelectedInShelf(selectedFile)}>
+            <button type="button" className="btn sm" onClick={() => viewShelfItem(selectedFile)}>
               <PackageCheck size={12} aria-hidden="true" /> 查看暂存架
             </button>
           ) : null}
@@ -590,7 +216,7 @@ export default function MobileSyncSection() {
               type="button"
               className="btn sm"
               disabled={shelfBusyId === selectedFile.id}
-              onClick={() => void importToShelf(selectedFile, shelfGroupChoice.current[selectedFile.id] ?? null)}
+              onClick={() => void retryImport(selectedFile)}
             >
               <RotateCcw size={12} aria-hidden="true" /> 重试导入
             </button>
@@ -631,10 +257,7 @@ export default function MobileSyncSection() {
             const imported = Boolean(file.shelf_item_id);
             const failed = Boolean(shelfFailures[file.id]);
             const ext = fileTypeLabel(file.name);
-            const progress =
-              file.status === "pending" && file.chunks > 0
-                ? Math.min(100, Math.round((file.received_chunks / file.chunks) * 100))
-                : null;
+            const progress = transferProgress(file);
             return (
               <div
                 className={`mobile-file-item${selectedFileId === file.id ? " is-selected" : ""}`}
@@ -648,14 +271,7 @@ export default function MobileSyncSection() {
                       alt=""
                       loading="lazy"
                       draggable={false}
-                      onError={() =>
-                        setThumbs((prev) => {
-                          if (!prev[file.id]) return prev;
-                          const next = { ...prev };
-                          delete next[file.id];
-                          return next;
-                        })
-                      }
+                      onError={() => forgetThumb(file.id)}
                     />
                   ) : file.direction === "to_phone" ? (
                     <ArrowUpRight size={14} />
@@ -760,7 +376,7 @@ export default function MobileSyncSection() {
                       aria-label={`${t("mobileCaptureShelf.shelfRetry")} ${file.name}`}
                       disabled={shelfBusyId === file.id}
                       onClick={() =>
-                        void importToShelf(file, shelfGroupChoice.current[file.id] ?? null)
+                        void retryImport(file)
                       }
                     >
                       <RotateCcw size={12} />

@@ -25,9 +25,11 @@ import { GlassCard } from "../components/GlassCard";
 import { AppIcon } from "../components/icons/AppIcon";
 import { PressableScale } from "../components/PressableScale";
 import { useToast } from "../feedback/ToastProvider";
+import { savePairedHub } from "../db/hubPairingStore";
 import { describeError } from "../lib/errors";
 import { createHubClient } from "../lib/hub/hubClient";
 import { deviceIdentityApi } from "../lib/hub/identity";
+import { pairedHubFromResult } from "../lib/hub/pairedHub";
 import {
   describeHubPairingError,
   pairWithHub,
@@ -35,6 +37,7 @@ import {
 } from "../lib/hub/pairing";
 import { useWindowInsets } from "../lib/insets";
 import type { Nav } from "../lib/nav";
+import { safeLog } from "../lib/safeLog";
 import { useReduceMotion } from "../theme/MotionProvider";
 import { useTheme } from "../theme/ThemeProvider";
 import { font, radius, space } from "../theme/tokens";
@@ -166,7 +169,7 @@ export function HubPairingScreen({ nav }: { nav: Nav }) {
     const controller = new AbortController();
     controllerRef.current = controller;
     try {
-      await pairWithHub({
+      const result = await pairWithHub({
         qrPayload,
         identity: deviceIdentityApi,
         deviceName: deviceDisplayName(),
@@ -174,6 +177,18 @@ export function HubPairingScreen({ nav }: { nav: Nav }) {
         signal: controller.signal,
         onState: setState,
       });
+      if (result.status === "approved" && result.peer) {
+        // 配对已获电脑批准：记住这台 Hub（仅公开元数据），供后续设备页/发现使用。
+        try {
+          await savePairedHub(pairedHubFromResult(result, Date.now()));
+        } catch (storageError) {
+          safeLog.warn("hub", "保存已配对电脑失败", { code: "PAIRED_HUB_SAVE_FAILED" });
+          showToast(
+            `已获电脑批准，但本机配对记录保存失败：${describeError(storageError)}`,
+            "danger",
+          );
+        }
+      }
     } catch (reason) {
       // 取消是用户主动动作：回到扫码态，不显示失败卡片。
       const code = (reason as { code?: unknown } | null)?.code;

@@ -34,7 +34,7 @@ export function clampPriority(value: number): Priority {
   return value as Priority;
 }
 
-function parseTags(raw: string | null): string[] {
+export function parseTags(raw: string | null): string[] {
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);

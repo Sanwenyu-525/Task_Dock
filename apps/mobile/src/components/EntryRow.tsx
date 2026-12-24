@@ -48,7 +48,7 @@ export function EntryRow({
         ) : null}
       </View>
       {trailingText ? (
-        <Text numberOfLines={1} style={[styles.trailing, { color: tokens.faint }]}>
+        <Text numberOfLines={1} style={[styles.trailing, { color: tokens.muted }]}>
           {trailingText}
         </Text>
       ) : null}
@@ -72,7 +72,7 @@ export function EntryRow({
   return (
     <PressableScale
       onPress={onPress}
-      accessibilityLabel={label}
+      accessibilityLabel={trailingText ? `${label}，${trailingText}` : label}
       accessibilityHint={helper}
       style={styles.press}
       contentStyle={rowStyle}

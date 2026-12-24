@@ -8,10 +8,13 @@ import {
   actionStatusUrl,
   actionsUrl,
   buildActionBody,
+  catalogUrl,
   isTerminalStatus,
   isValidIdempotencyKey,
   isValidTarget,
+  newIdempotencyKey,
   parseActionRecord,
+  parseCatalog,
   parseStatusResult,
   parseSubmitResult,
 } from "../validate";
@@ -35,6 +38,13 @@ describe("URL", () => {
       `https://192.168.1.10:47822/v1/actions/${ACTION_ID}`,
     );
     expect(() => actionStatusUrl("https://192.168.1.10:47822", "short")).toThrow(AppError);
+  });
+
+  it("目录地址与动作端点同源：/v1/catalog", () => {
+    expect(catalogUrl("https://192.168.1.10:47822/")).toBe(
+      "https://192.168.1.10:47822/v1/catalog",
+    );
+    expect(() => catalogUrl("http://192.168.1.10:47822")).toThrow(AppError);
   });
 });
 
@@ -166,5 +176,85 @@ describe("终态判定", () => {
     expect(isTerminalStatus("succeeded")).toBe(true);
     expect(isTerminalStatus("failed")).toBe(true);
     expect(isTerminalStatus("rejected")).toBe(true);
+  });
+});
+
+describe("parseCatalog（GET /v1/catalog）", () => {
+  const workflow = {
+    id: "wf-1",
+    name: "早间例行",
+    description: "打开工作台",
+    enabled: true,
+    step_count: 3,
+  };
+  const scenario = {
+    id: "sc-1",
+    name: "写代码",
+    icon: "scene-icon",
+    app_count: 2,
+    url_count: 1,
+    folder_count: 0,
+  };
+
+  it("解析工作流与场景，snake_case 计数转 camelCase", () => {
+    const catalog = parseCatalog({ workflows: [workflow], scenarios: [scenario] });
+    expect(catalog.workflows).toEqual([
+      { id: "wf-1", name: "早间例行", description: "打开工作台", enabled: true, stepCount: 3 },
+    ]);
+    expect(catalog.scenarios).toEqual([
+      { id: "sc-1", name: "写代码", icon: "scene-icon", appCount: 2, urlCount: 1, folderCount: 0 },
+    ]);
+  });
+
+  it("空目录合法；icon 缺失或空白时省略", () => {
+    expect(parseCatalog({ workflows: [], scenarios: [] })).toEqual({ workflows: [], scenarios: [] });
+    const catalog = parseCatalog({
+      workflows: [{ ...workflow, description: undefined, enabled: false }],
+      scenarios: [{ ...scenario, icon: null }],
+    });
+    expect(catalog.workflows[0]).toEqual({
+      id: "wf-1",
+      name: "早间例行",
+      description: "",
+      enabled: false,
+      stepCount: 3,
+    });
+    expect(catalog.scenarios[0]).not.toHaveProperty("icon");
+  });
+
+  it("根结构不合法或字段缺失一律拒绝", () => {
+    expect(() => parseCatalog(null)).toThrow(AppError);
+    expect(() => parseCatalog({ workflows: [] })).toThrow(AppError);
+    expect(() => parseCatalog({ workflows: "x", scenarios: [] })).toThrow(AppError);
+    expect(() => parseCatalog({ workflows: [{ ...workflow, id: "" }], scenarios: [] })).toThrow(
+      AppError,
+    );
+    expect(() => parseCatalog({ workflows: [{ ...workflow, name: "  " }], scenarios: [] })).toThrow(
+      AppError,
+    );
+    expect(() =>
+      parseCatalog({ workflows: [{ ...workflow, enabled: "yes" }], scenarios: [] }),
+    ).toThrow(AppError);
+    expect(() =>
+      parseCatalog({ workflows: [{ ...workflow, step_count: -1 }], scenarios: [] }),
+    ).toThrow(AppError);
+    expect(() => parseCatalog({ workflows: [], scenarios: [scenario, { ...scenario, id: "bad\u0001" }] })).toThrow(
+      AppError,
+    );
+    expect(() =>
+      parseCatalog({ workflows: [], scenarios: [{ ...scenario, url_count: 1.5 }] }),
+    ).toThrow(AppError);
+  });
+});
+
+describe("newIdempotencyKey", () => {
+  it("每次调用生成合法且不同的幂等键", () => {
+    const keys = new Set<string>();
+    for (let i = 0; i < 100; i += 1) {
+      const key = newIdempotencyKey(1_700_000_000_000 + i);
+      expect(isValidIdempotencyKey(key), key).toBe(true);
+      keys.add(key);
+    }
+    expect(keys.size).toBe(100);
   });
 });

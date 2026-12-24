@@ -7,6 +7,7 @@
 //!   **不存在明文回退**：明文客户端在握手处被拒绝（fail-closed）；
 //! - 路由：`/v1/health`、`/v1/pair`、`/v1/ping`、同步的 `/v1/changes`、`/v1/ops`，
 //!   以及文件互传的 `/v1/files`、`/v1/files/{id}/chunk/{index}`、`.../complete`、`.../delete`；
+//!   `/v1/catalog`（工作流/场景只读目录）与 `/v1/actions`（白名单远程动作）；
 //! - 配对接口无鉴权（凭一次性码），其余接口用 Bearer 设备令牌；
 //! - 同步与文件载荷用设备令牌哈希派生的密钥做 XSalsa20-Poly1305 加密，业务数据不明文上线。
 
@@ -34,7 +35,8 @@ use crate::error::AppError;
 use crate::mobile_sync::cast::CastState;
 use crate::mobile_sync::files;
 use crate::mobile_sync::sync::{
-    apply_push_with_trace, decrypt_envelope, derive_key, encrypt_envelope, pull_with_trace,
+    apply_push_with_trace, decrypt_envelope, derive_key, encrypt_envelope, pull_with_entities,
+    pull_with_trace,
     PushRequest, AAD_PULL, AAD_PUSH, MAX_PULL_LIMIT, MAX_PUSH_OPS, SYNC_MAX_BODY,
 };
 use crate::mobile_sync::tls::TlsIdentity;
@@ -82,6 +84,7 @@ const MAX_TRACE_SESSIONS: usize = 32;
 mod auth;
 mod cast_routes;
 mod action_routes;
+mod catalog_routes;
 mod file_handlers;
 mod file_routes;
 /// 解析本次同步请求应使用的链路 ID（按设备会话关联）：
@@ -100,6 +103,7 @@ mod sync;
 pub use auth::*;
 pub use cast_routes::*;
 pub use action_routes::*;
+pub use catalog_routes::*;
 pub use file_handlers::*;
 pub use file_routes::*;
 pub use http::*;

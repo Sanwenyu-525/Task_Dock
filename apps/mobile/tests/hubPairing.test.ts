@@ -79,6 +79,10 @@ class FakeClient implements HubClient {
     if (next instanceof Error) throw next;
     return next;
   }
+
+  async listRevocations() {
+    return { revocations: [] };
+  }
 }
 
 interface RunOptions {

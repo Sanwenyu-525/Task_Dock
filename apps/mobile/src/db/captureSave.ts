@@ -24,6 +24,20 @@ import { autoCaptureTitle, taskTitleFromText } from "../lib/capture/summary";
 
 export type SaveDestination = "capture" | "task" | "note";
 
+/**
+ * 「说一句，成一条」确认卡确认后的结构化任务字段。
+ * 缺省（或 title 为空）时 saveCapture 保持旧行为：标题取正文首行、不设时间与提醒。
+ */
+export interface SaveCaptureTaskFields {
+  title: string;
+  /** 任务描述；缺省回退正文（确认卡传原话，保证时间词不丢） */
+  description?: string;
+  dueAt?: number | null;
+  remindAt?: number | null;
+  advanceMinutes?: number | null;
+  recurrenceRule?: string | null;
+}
+
 export interface SaveCaptureInput {
   destination: SaveDestination;
   /** 用户输入的正文；为空时用附件元信息生成标题（不能是空白） */
@@ -31,6 +45,8 @@ export interface SaveCaptureInput {
   items: readonly StashedItem[];
   /** 采集会话幂等键：进入采集中心时生成一次，重试复用 */
   clientId?: string;
+  /** 「说一句，成一条」确认后的结构化任务字段；仅 destination=task 生效 */
+  task?: SaveCaptureTaskFields;
   /** 笔记标题（destination=note 时可选） */
   noteTitle?: string;
   /** 当前时间，测试可注入 */
@@ -200,9 +216,29 @@ export async function saveCapture(input: SaveCaptureInput): Promise<SaveCaptureR
         duplicated: inserted.duplicated,
       };
     } else if (input.destination === "task") {
-      const title = taskTitleFromText(text, autoTitle || "未命名任务");
+      const confirmed = input.task;
+      const confirmedTitle = confirmed?.title.trim() ?? "";
+      // 有确认卡字段：用确认后的标题/时间/提醒建任务，描述缺省保留正文（原话）；
+      // 没有确认卡（旧调用方）：行为完全不变，标题取首行、正文保留。
+      const title = confirmedTitle
+        ? confirmedTitle
+        : taskTitleFromText(text, autoTitle || "未命名任务");
+      const description = confirmedTitle
+        ? (confirmed?.description ?? "").trim() || text
+        : text && autoTitle
+          ? `${text}\n\n${autoTitle}`
+          : text;
       const task = buildTask(
-        { title, description: text && autoTitle ? `${text}\n\n${autoTitle}` : text },
+        confirmedTitle
+          ? {
+              title,
+              description,
+              dueAt: confirmed?.dueAt ?? null,
+              remindAt: confirmed?.remindAt ?? null,
+              advanceMinutes: confirmed?.advanceMinutes ?? null,
+              recurrenceRule: confirmed?.recurrenceRule ?? null,
+            }
+          : { title, description },
         now,
       );
       await insertTaskInTx(db, task, now);

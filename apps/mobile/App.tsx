@@ -39,7 +39,7 @@ import { TimestampScreen } from "./src/features/tools/timestamp/TimestampScreen"
 import { useDataVersion } from "./src/app/useDataVersion";
 import { useWindowInsets } from "./src/lib/insets";
 import { ensureEntryLayoutLoaded } from "./src/lib/entryLayoutStore";
-import { parseWidgetRouteUri, type CaptureIntent, type Route, type RouteKey } from "./src/lib/nav";
+import { parseWidgetRouteUri, type CaptureIntent, type NovelRouteParams, type Route, type RouteKey } from "./src/lib/nav";
 import { offerShare, pullInitialShare, subscribeNativeShareEvents } from "./src/lib/pendingShare";
 import {
   requestAutoSync,
@@ -67,9 +67,14 @@ import { InboxScreen } from "./src/screens/InboxScreen";
 import { LifeScreen } from "./src/screens/LifeScreen";
 import { NoteEditorScreen } from "./src/screens/NoteEditorScreen";
 import { NotesScreen } from "./src/screens/NotesScreen";
+import { NovelEditorScreen } from "./src/screens/NovelEditorScreen";
+import { NovelReaderScreen, type NovelReaderSnapshot } from "./src/screens/NovelReaderScreen";
+import { NovelSearchScreen, type NovelSearchSnapshot } from "./src/screens/NovelSearchScreen";
+import { NovelsScreen, type NovelsScreenSnapshot } from "./src/screens/NovelsScreen";
 import { NotificationsScreen } from "./src/screens/NotificationsScreen";
 import { PairingScreen } from "./src/screens/PairingScreen";
 import { ProfileScreen } from "./src/screens/ProfileScreen";
+import { RemoteActionsScreen } from "./src/screens/RemoteActionsScreen";
 import { IconGalleryScreen } from "./src/screens/IconGalleryScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
 import { SyncScreen } from "./src/screens/SyncScreen";
@@ -96,6 +101,7 @@ const REMINDER_ACTIONS_VERSION = "1";
 const PUSH_BOTTOM_BAR_HEIGHT: Partial<Record<RouteKey, number>> = {
   files: 116,
   note_editor: 64,
+  novel_editor: 64,
   task_detail: 84,
   capture: 96,
   capture_camera: 96,
@@ -194,6 +200,14 @@ function Shell() {
   const [searchPending, setSearchPending] = useState(false);
   /** 推送栈：非空时全屏盖在 Tab 之上（隐藏 TabBar），硬件返回 = pop */
   const [stack, setStack] = useState<Route[]>([]);
+  /** 路由实例序号：给每条入栈路由一个进程内唯一 id */
+  const routeSeqRef = useRef(0);
+  /**
+   * 推送页路由状态缓存：按路由实例 uid 保存。
+   * 上层页盖住当前页时当前页会卸载，返回后按缓存恢复搜索词 / 滚动 / 命中态 / 目录位置；
+   * 路由出栈后清掉，不落盘、不跨进程。
+   */
+  const routeStateRef = useRef(new Map<number, unknown>());
 
   // 自动同步拉到远端改动时，列表由 useDataVersion 统一失效；这里只负责
   // 「开启自动传送附件」时顺手把待发送附件送出去。
@@ -240,28 +254,49 @@ function Shell() {
     };
   }, [version]);
 
-  const push = useCallback((key: RouteKey, noteId?: string, intent?: CaptureIntent, taskId?: string) => {
-    setStack((prev) => {
-      // 深链可能在配对页/采集页已打开时重复触发：不叠加第二个相同页面，
-      // 新载荷由 pendingPairing / pendingShare 的订阅者就地更新。
-      const topKey = prev[prev.length - 1]?.key;
-      if ((key === "pairing" || key === "capture") && topKey === key) {
-        // 采集中心已打开：不叠加第二个页面，但也不能吞掉用户这次选择
-        // （长按「拍照」时用户就是要拍照）。更新 intent 并推进序号让屏幕响应。
-        if (key === "capture" && intent) {
-          const next = prev.slice();
-          next[next.length - 1] = {
-            ...next[next.length - 1],
-            intent,
-            intentNonce: (prev[prev.length - 1].intentNonce ?? 0) + 1,
-          };
-          return next;
+  const push = useCallback(
+    (key: RouteKey, noteId?: string, intent?: CaptureIntent, taskId?: string, novel?: NovelRouteParams) => {
+      const uid = ++routeSeqRef.current;
+      setStack((prev) => {
+        // 深链可能在配对页/采集页已打开时重复触发：不叠加第二个相同页面，
+        // 新载荷由 pendingPairing / pendingShare 的订阅者就地更新。
+        const topKey = prev[prev.length - 1]?.key;
+        if ((key === "pairing" || key === "capture") && topKey === key) {
+          // 采集中心已打开：不叠加第二个页面，但也不能吞掉用户这次选择
+          // （长按「拍照」时用户就是要拍照）。更新 intent 并推进序号让屏幕响应。
+          if (key === "capture" && intent) {
+            const next = prev.slice();
+            next[next.length - 1] = {
+              ...next[next.length - 1],
+              intent,
+              intentNonce: (prev[prev.length - 1].intentNonce ?? 0) + 1,
+            };
+            return next;
+          }
+          return prev;
         }
-        return prev;
-      }
-      return [...prev, { key, noteId, intent, taskId }];
-    });
-  }, []);
+        return [
+          ...prev,
+          {
+            uid,
+            key,
+            noteId,
+            intent,
+            taskId,
+            novelProjectId: novel?.projectId,
+            novelChapterId: novel?.chapterId,
+            novelFindQuery: novel?.findQuery,
+            novelFindIndex: novel?.findIndex,
+            novelReviewIssueId: novel?.novelReviewIssueId,
+            novelReviewIssueTitle: novel?.novelReviewIssueTitle,
+            novelReviewEvidence: novel?.novelReviewEvidence,
+            novelReviewSuggestion: novel?.novelReviewSuggestion,
+          },
+        ];
+      });
+    },
+    [],
+  );
 
   // 桌面快捷方式（长按图标）：原生跳板把动作写进 SharedPreferences，这里消费一次。
   // 冷启动（首帧）与热启动（回到前台）都走同一入口；动作过期或非法时返回 null。
@@ -400,6 +435,13 @@ function Shell() {
   }, [bumpVersion, stackDepth]);
 
   const top = stack[stack.length - 1] ?? null;
+  // 路由出栈后清掉它的状态缓存（保留栈内仍存在的路由）。
+  useEffect(() => {
+    const alive = new Set(stack.map((route) => route.uid));
+    for (const uid of routeStateRef.current.keys()) {
+      if (!alive.has(uid)) routeStateRef.current.delete(uid);
+    }
+  }, [stack]);
   const activeScope = top ? `push:${top.key}` : `tab:${tab}`;
   // 在 render 阶段只同步 scope ref，保证新页面子树挂载/effect 中触发的提示
   // 不会因为 setActiveScope 的 effect 晚一拍而被当成隐藏页消息丢掉。
@@ -450,6 +492,8 @@ function Shell() {
         return <NotificationsScreen nav={nav} />;
       case "cast":
         return <CastScreen nav={nav} />;
+      case "remote_actions":
+        return <RemoteActionsScreen nav={nav} />;
       case "inbox":
         return (
           <InboxScreen
@@ -518,6 +562,72 @@ function Shell() {
             icon="tasks"
             reason="这条任务缺少有效的任务 id，无法打开详情。"
             from="返回任务列表重新选择"
+            onBack={back}
+          />
+        );
+      case "novels":
+        return (
+          <NovelsScreen
+            nav={nav}
+            version={version}
+            onBack={back}
+            initialProjectId={route.novelProjectId}
+            restoredState={(routeStateRef.current.get(route.uid) as NovelsScreenSnapshot | undefined) ?? null}
+            onPersistState={(snapshot) => routeStateRef.current.set(route.uid, snapshot)}
+          />
+        );
+      case "novel_search":
+        return (
+          <NovelSearchScreen
+            initialScopeProjectId={route.novelProjectId}
+            version={version}
+            nav={nav}
+            onBack={back}
+            restoredState={(routeStateRef.current.get(route.uid) as NovelSearchSnapshot | undefined) ?? null}
+            onPersistState={(snapshot) => routeStateRef.current.set(route.uid, snapshot)}
+          />
+        );
+      case "novel_reader":
+        return route.novelProjectId ? (
+          <NovelReaderScreen
+            projectId={route.novelProjectId}
+            initialChapterId={route.novelChapterId}
+            initialFindQuery={route.novelFindQuery}
+            initialFindIndex={route.novelFindIndex}
+            nav={nav}
+            version={version}
+            onBack={back}
+            restoredState={(routeStateRef.current.get(route.uid) as NovelReaderSnapshot | undefined) ?? null}
+            onPersistState={(snapshot) => routeStateRef.current.set(route.uid, snapshot)}
+          />
+        ) : (
+          <PlaceholderPage
+            title="小说阅读"
+            icon="book-open"
+            reason="缺少小说项目 id，无法打开正文。"
+            from="返回书架重新选择"
+            onBack={back}
+          />
+        );
+      case "novel_editor":
+        return route.novelProjectId && route.novelChapterId ? (
+          <NovelEditorScreen
+            projectId={route.novelProjectId}
+            chapterId={route.novelChapterId}
+            nav={nav}
+            onBack={back}
+            onDataChanged={handleDataChanged}
+            reviewIssueId={route.novelReviewIssueId}
+            reviewIssueTitle={route.novelReviewIssueTitle}
+            reviewEvidence={route.novelReviewEvidence}
+            reviewSuggestion={route.novelReviewSuggestion}
+          />
+        ) : (
+          <PlaceholderPage
+            title="编辑本章"
+            icon="edit"
+            reason="缺少小说项目或章节 id，无法打开编辑器。"
+            from="返回阅读页重新选择章节"
             onBack={back}
           />
         );
@@ -601,7 +711,7 @@ function Shell() {
           // Android 没有这个属性的原生 setter（BaseViewManagerDelegate 不处理），无副作用。
           accessibilityViewIsModal
         >
-          <ScreenFade key={`${top.key}-${top.noteId ?? "new"}`}>
+          <ScreenFade key={`${top.uid}-${top.key}`}>
             <ToastScope scope={`push:${top.key}`}>
               <View style={[styles.pushPage, { backgroundColor: tokens.bg }]}>
                 {renderRoute(top)}

@@ -83,9 +83,24 @@ export function isSyncing(): boolean {
  * 生产代码不应传该参数。
  */
 export function syncNow(options: { fetchImpl?: FetchLike } = {}): Promise<SyncLastResult> {
+  return runSyncRound(options, "full");
+}
+
+/**
+ * 仅拉取（Android 后台周期任务用）：只执行 pull（最多 10 页），不读 outbox、不 push、
+ * 不做 push 后的二次 pull；本机待发修改原样留在 outbox，回到前台后的完整同步再上传。
+ * 与 `syncNow` 共用单飞：若同一配对已有完整同步在途，直接复用其结果，不并发。
+ */
+export function pullOnlyNow(options: { fetchImpl?: FetchLike } = {}): Promise<SyncLastResult> {
+  return runSyncRound(options, "pull_only");
+}
+
+type SyncMode = "full" | "pull_only";
+
+function runSyncRound(options: { fetchImpl?: FetchLike }, mode: SyncMode): Promise<SyncLastResult> {
   const signal = connectionSignal();
   if (inFlight?.signal === signal) return inFlight.task;
-  const task = execute(options, signal).finally(() => {
+  const task = execute(options, signal, mode).finally(() => {
     if (inFlight?.task === task) inFlight = null;
   });
   inFlight = { signal, task };
@@ -153,7 +168,11 @@ async function pullAll(
   return total;
 }
 
-async function execute(options: { fetchImpl?: FetchLike }, signal: AbortSignal): Promise<SyncLastResult> {
+async function execute(
+  options: { fetchImpl?: FetchLike },
+  signal: AbortSignal,
+  mode: SyncMode = "full",
+): Promise<SyncLastResult> {
   const { connection, token } = await withSyncConnection(signal, null, async (connection) => ({
     connection, token: await readToken(),
   }));
@@ -188,27 +207,31 @@ async function execute(options: { fetchImpl?: FetchLike }, signal: AbortSignal):
   try {
     const round: SyncRound = { run };
     const pull = await pullAll(client, round, "beforePush");
-    const pending = await run(buildPendingOps);
     let pushed = 0;
     let conflicts = 0;
 
-    if (pending.length > 0 || round.processed) {
-      for (const batch of chunkPending(pending)) {
-        // 只回传桌面端下发的 traceId；无链路时 echo 缺省，字段整个省略。
-        const result = await client.push(batch.map((item) => item.op), { traceId: round.traceId });
-        pushed += result.ack.length;
-        conflicts += result.conflicts.length;
-        await run(() => settlePush(result, batch));
+    // 仅拉取模式（后台周期任务）：绝不读取或发送 outbox，也不做 push 后的二次 pull。
+    if (mode === "full") {
+      const pending = await run(buildPendingOps);
+
+      if (pending.length > 0 || round.processed) {
+        for (const batch of chunkPending(pending)) {
+          // 只回传桌面端下发的 traceId；无链路时 echo 缺省，字段整个省略。
+          const result = await client.push(batch.map((item) => item.op), { traceId: round.traceId });
+          pushed += result.ack.length;
+          conflicts += result.conflicts.length;
+          await run(() => settlePush(result, batch));
+        }
+        // 从首个受阻页或已持久化的最新游标拉取。按原始页长翻页，仅统计本轮尚未处理的 seq。
+        const afterPush = await pullAll(client, round, "afterPush");
+        pull.pulled += afterPush.pulled;
+        pull.applied += afterPush.applied;
+        pull.deleted += afterPush.deleted;
+        pull.stale += afterPush.stale;
+        pull.deferred += afterPush.deferred;
+        pull.rejected += afterPush.rejected;
+        pull.skipped += afterPush.skipped;
       }
-      // 从首个受阻页或已持久化的最新游标拉取。按原始页长翻页，仅统计本轮尚未处理的 seq。
-      const afterPush = await pullAll(client, round, "afterPush");
-      pull.pulled += afterPush.pulled;
-      pull.applied += afterPush.applied;
-      pull.deleted += afterPush.deleted;
-      pull.stale += afterPush.stale;
-      pull.deferred += afterPush.deferred;
-      pull.rejected += afterPush.rejected;
-      pull.skipped += afterPush.skipped;
     }
 
     const outcome: SyncLastResult = {

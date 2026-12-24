@@ -474,6 +474,65 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_file_transfer_tasks_download
   ON file_transfer_tasks(identity, remote_id) WHERE kind = 'download';
 `;
 
+// v14：小说空间只读副本（来自桌面端 v170 的 novel_project / novel_volume / novel_chapter）。
+// 只读：无 rev、无 outbox 关联，手机端不产生任何写操作；server_rev 只用于丢弃旧页/旧墓碑。
+// 三表之间不建外键：pull 页里项目、卷、章的到达顺序不保证，靠查询层过滤与墓碑级联兜底。
+export const MIGRATION_14 = `
+CREATE TABLE IF NOT EXISTS novel_projects (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  note TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  server_rev INTEGER NOT NULL DEFAULT 0,
+  deleted_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS novel_volumes (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  server_rev INTEGER NOT NULL DEFAULT 0,
+  deleted_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_novel_volumes_project
+  ON novel_volumes(project_id, sort_order, created_at);
+
+CREATE TABLE IF NOT EXISTS novel_chapters (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL,
+  volume_id TEXT,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL DEFAULT '',
+  word_count INTEGER NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  server_rev INTEGER NOT NULL DEFAULT 0,
+  deleted_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_novel_chapters_project
+  ON novel_chapters(project_id, volume_id, sort_order, created_at);
+CREATE INDEX IF NOT EXISTS idx_novel_chapters_updated
+  ON novel_chapters(project_id, updated_at DESC);
+`;
+
+// v15：电脑端只读快照（设定速查 + 审校意见，来自桌面端 novel_companion 实体）。
+// 只读副本：无 outbox 关联，手机端不产生写操作；payload 为电脑端打包的 JSON 原文。
+export const MIGRATION_15 = `
+CREATE TABLE IF NOT EXISTS novel_companion_snapshots (
+  project_id TEXT PRIMARY KEY NOT NULL,
+  payload TEXT NOT NULL,
+  generated_at INTEGER NOT NULL DEFAULT 0,
+  server_rev INTEGER NOT NULL DEFAULT 0,
+  deleted_at INTEGER
+);
+`;
+
 /** 解析顺序即执行顺序；末尾追加新迁移，不要插入或重排。 */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1 },
@@ -489,6 +548,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 11, sql: MIGRATION_11 },
   { version: 12, sql: MIGRATION_12 },
   { version: 13, sql: MIGRATION_13 },
+  { version: 14, sql: MIGRATION_14 },
+  { version: 15, sql: MIGRATION_15 },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

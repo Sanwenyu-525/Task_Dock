@@ -9,13 +9,19 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeftRight, MonitorSmartphone, Smartphone } from "lucide-react";
 
 import { useLocale } from "../../hooks/useLocale";
+import {
+  peekMobilePane,
+  subscribeMobilePane,
+  takeMobilePane,
+  type MobileTransferPane,
+} from "../../lib/mobilePaneIntent";
 import MobileSyncSection from "../settings/MobileSyncSection";
 import MobileCastSection from "./MobileCastSection";
 import VirtualDisplaySection from "./VirtualDisplaySection";
 import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
 import "./mobile-page.css";
 
-type MobilePane = "files" | "screen" | "cast";
+type MobilePane = MobileTransferPane;
 
 /** Tab 顺序同时决定左右方向键的循环顺序与 Home/End 落点。 */
 const PANE_ORDER: readonly MobilePane[] = ["files", "screen", "cast"];
@@ -34,9 +40,20 @@ const PANEL_IDS: Record<MobilePane, string> = {
 
 export default function MobileTransferPanel() {
   const { t } = useLocale();
-  const [pane, setPane] = useState<MobilePane>("files");
+  // 跨窗口深链（胶囊「查看投屏画面 / 虚拟屏」）可能在本页挂载前就已写入：
+  // 初始值用 peek 读（渲染期不消费，StrictMode 重复初始化也稳定），挂载后再 take。
+  const [pane, setPane] = useState<MobilePane>(() => peekMobilePane() ?? "files");
   const bodyRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<Partial<Record<MobilePane, HTMLButtonElement | null>>>({});
+
+  useEffect(() => {
+    const apply = () => {
+      const next = takeMobilePane();
+      if (next) setPane(next);
+    };
+    apply();
+    return subscribeMobilePane(apply);
+  }, []);
 
   useEffect(() => {
     // 三个功能区的滚动内容长度差异很大，切换时回到顶部，避免进入空白中段。

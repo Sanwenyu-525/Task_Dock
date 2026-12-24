@@ -285,6 +285,44 @@ export const MOBILE_ENTRIES = [
     defaultVisible: false,
     order: 190,
   },
+  // 远程动作（2026-12-19，S4.2）：桌面端 `GET /v1/catalog` 提供只读目录，
+  // `POST /v1/actions` 提供白名单动作，手机端「远程动作」面板已接通。
+  // 两个入口都落到同一个面板（工作流区 + 场景区），仍默认隐藏，由用户在「全部功能」里添加。
+  {
+    id: "scene-workspace",
+    label: "场景工作区",
+    icon: "scene",
+    description: "一键让已配对电脑进入预设的应用与网址组合",
+    category: "system",
+    availability: "available",
+    launch: { kind: "route", route: "remote_actions" },
+    defaultVisible: false,
+    order: 210,
+  },
+  // 小说空间（只读，2026-12-22）：电脑端同步过来的小说稿件，手机端只看不改。
+  // 默认隐藏（与生活入口同一策略）：不改变首次安装的 5 个入口，用户可在「全部功能」里添加。
+  {
+    id: "novel",
+    label: "小说",
+    icon: "book-open",
+    description: "电脑端同步过来的小说稿件，只读看稿",
+    category: "task",
+    availability: "available",
+    launch: { kind: "route", route: "novels" },
+    defaultVisible: false,
+    order: 215,
+  },
+  {
+    id: "workflow",
+    label: "工作流",
+    icon: "workflow",
+    description: "在已配对电脑上运行工作流、查看启动结果或取消",
+    category: "system",
+    availability: "available",
+    launch: { kind: "route", route: "remote_actions" },
+    defaultVisible: false,
+    order: 240,
+  },
   // —— 暂不可用：能力缺失，只能出现在「暂不可用」区，不允许加入工作台 ——
   {
     id: "dev-workbench",
@@ -296,17 +334,6 @@ export const MOBILE_ENTRIES = [
     reason: "Agent 运行态与任务交接走桌面端管线，移动端没有读取通道。",
     defaultVisible: false,
     order: 200,
-  },
-  {
-    id: "scene-workspace",
-    label: "场景工作区",
-    icon: "scene",
-    description: "一键进入预设的应用与网址组合",
-    category: "system",
-    availability: "unavailable",
-    reason: "场景配置存放在桌面端，移动端没有对应数据通道。",
-    defaultVisible: false,
-    order: 210,
   },
   {
     id: "project-space",
@@ -329,17 +356,6 @@ export const MOBILE_ENTRIES = [
     reason: "看板数据来自桌面端项目空间，移动端尚未同步。",
     defaultVisible: false,
     order: 230,
-  },
-  {
-    id: "workflow",
-    label: "工作流",
-    icon: "workflow",
-    description: "把重复操作编排成一键流程",
-    category: "system",
-    availability: "unavailable",
-    reason: "工作流执行引擎在桌面端，移动端没有执行通道。",
-    defaultVisible: false,
-    order: 240,
   },
   {
     id: "ai-assistant",

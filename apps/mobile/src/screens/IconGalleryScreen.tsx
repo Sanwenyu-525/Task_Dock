@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.sm,
     gap: 4,
   },
-  cellName: { fontSize: 10 },
+  cellName: { fontSize: font.label },
   stateHead: {
     flexDirection: "row",
     alignItems: "center",

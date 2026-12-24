@@ -12,7 +12,17 @@ export type SyncEntity =
   | "life_item"
   | "life_event"
   | "life_event_item"
-  | "life_document_link";
+  | "life_document_link"
+  // 小说空间（只读，桌面端 v170）：仅出现在 pull 里，手机端不产生这三类 push。
+  | "novel_project"
+  | "novel_volume"
+  | "novel_chapter"
+  // 电脑端只读快照（设定速查 + 审校意见；桌面端打包，手机端只读不写）
+  | "novel_companion"
+  // 小说草稿待接收快照（手机 push → 桌面端收件箱；不直接写 novel_chapters）。
+  | "novel_draft"
+  // 小说接力位置：手机 push 特殊实体，不加入 pull 白名单，也不进入通用可写实体类型。
+  | "novel_progress";
 
 /** pull 返回的单条变更；deleted 为 true 时表示墓碑，fields 可能只有标识字段 */
 export interface Change {
@@ -56,6 +66,14 @@ export interface Op {
    * 缺省 = 普通 upsert。
    */
   deleted?: boolean;
+  /**
+   * 自动字段级合并基线（可选）：本机实际改动过的字段及其修改前的服务端形态值
+   * （camelCase 协议字段名，取值形态与 Change.fields 一致）。
+   * 桌面端在 base_rev 不一致时据此判断两端是否改了不同字段：可合并则自动缩窄补丁
+   * 落库并 ack；同字段两端改成不同值仍返回 revision_mismatch。
+   * 旧桌面端忽略此字段并照常按旧逻辑返回冲突；不带此字段的旧手机端行为不变。
+   */
+  base_fields?: SyncPatch;
 }
 
 export type ConflictReason =
@@ -98,6 +116,11 @@ const SYNC_ENTITIES: readonly SyncEntity[] = [
   "life_event",
   "life_event_item",
   "life_document_link",
+  "novel_project",
+  "novel_volume",
+  "novel_chapter",
+  "novel_companion",
+  "novel_draft",
 ];
 
 function isSyncEntity(value: unknown): value is SyncEntity {

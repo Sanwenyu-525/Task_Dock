@@ -36,6 +36,8 @@ export function FileCollectionCard({
     <>
       <Text
         numberOfLines={horizontal ? 1 : 2}
+        // 三列窄卡在宽字体下允许两行，但均衡断行，避免「本机素材暂 / 存」这类孤字行。
+        textBreakStrategy="balanced"
         style={[styles.label, { color: enabled ? tokens.text : tokens.muted }]}
       >
         {label}
@@ -107,7 +109,7 @@ const styles = StyleSheet.create({
     minHeight: 96,
     borderRadius: radius.row,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 11,
+    paddingHorizontal: 9,
     paddingVertical: space.sm + 2,
     gap: 4,
     justifyContent: "center",

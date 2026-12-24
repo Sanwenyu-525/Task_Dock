@@ -77,14 +77,18 @@ function TaskRowBase({
   // 记录上一次完成态：只有"从未完成变成完成"才弹入，避免已完成行滚动复用时反复弹跳
   const previousDone = useRef(done);
 
-  // 入场的 delay 由行序号决定；只跑一次，避免父级刷新（每分钟 now 变化）时重播
+  // 入场的 delay 由行序号决定；只跑一次，避免父级刷新（每分钟 now 变化）时重播。
+  // entranceIndex 从序号变为 -1（首屏已结束）时必须落定到 1：父级会停止进行中的动画，
+  // 之前若直接 return，未完成的延迟行会永远停在 opacity 0（任务页只剩第一行）。
   useEffect(() => {
-    if (appeared.current) return;
-    appeared.current = true;
     if (reduceMotion || entranceIndex < 0 || entranceIndex > STAGGER_LIMIT) {
+      enter.stopAnimation();
       enter.setValue(1);
+      appeared.current = true;
       return;
     }
+    if (appeared.current) return;
+    appeared.current = true;
     const animation = Animated.timing(enter, {
       toValue: 1,
       duration: duration.list,
@@ -163,7 +167,7 @@ function TaskRowBase({
     () =>
       progress.interpolate({
         inputRange: [0, 1],
-        outputRange: ["rgba(0,0,0,0)", tokens.ok],
+        outputRange: ["transparent", tokens.ok],
       }),
     [progress, tokens.ok],
   );

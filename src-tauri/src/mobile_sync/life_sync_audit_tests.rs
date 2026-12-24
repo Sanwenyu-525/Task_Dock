@@ -51,6 +51,7 @@ fn sync_op(entity: &str, id: &str, fields: Value) -> SyncOp {
         base_rev: 0,
         patch: fields.as_object().cloned().unwrap(),
         deleted: false,
+        base_fields: Map::new(),
     }
 }
 
