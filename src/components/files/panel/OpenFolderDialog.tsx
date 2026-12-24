@@ -6,7 +6,7 @@ import { Dialog } from "../../ui/Dialog";
 import type { useLocale } from "../../../hooks/useLocale";
 import type { WorkspaceProject } from "../../../lib/bridge";
 import { samePath } from "../../../lib/filesWorkspace/pathUtils";
-import type { useFilesWorkspaceStore } from "../../../store/useFilesWorkspaceStore";
+import { togglePinnedDir } from "../../../lib/filesWorkspace/homeDirs";
 import OpenFolderLocations, { DirRow } from "../OpenFolderLocations";
 import type { OpenFolderMode } from "./panelTypes";
 
@@ -31,7 +31,6 @@ export interface OpenFolderDialogProps {
   folderTab: FolderTab | undefined;
   viewDefaultRoot: string | null;
   t: ReturnType<typeof useLocale>["t"];
-  store: typeof useFilesWorkspaceStore;
 }
 
 export function OpenFolderDialog({
@@ -52,7 +51,6 @@ export function OpenFolderDialog({
   folderTab,
   viewDefaultRoot,
   t,
-  store,
 }: OpenFolderDialogProps) {
   return (
     <Dialog
@@ -146,7 +144,7 @@ export function OpenFolderDialog({
           key={JSON.stringify([viewStateKey, project?.id, openFolder?.paneId])}
           pinnedDirs={pinnedDirs}
           onOpen={openFolderFromDialog}
-          onPin={(path) => store.getState().togglePinnedDir(path)}
+          onPin={(path) => void togglePinnedDir(path)}
           browser={{
             initialPath: folderTab?.path || viewDefaultRoot || "",
             showHidden: folderTab?.showHidden ?? false,
@@ -174,7 +172,7 @@ export function OpenFolderDialog({
                   path={path}
                   pinned={pinnedDirs.some((pinnedPath) => samePath(pinnedPath, path))}
                   onOpen={() => openFolderFromDialog(path)}
-                  onPin={() => store.getState().togglePinnedDir(path)}
+                  onPin={() => void togglePinnedDir(path)}
                 />
               ))}
             </div>
@@ -189,7 +187,7 @@ export function OpenFolderDialog({
                   path={path}
                   pinned
                   onOpen={() => openFolderFromDialog(path)}
-                  onPin={() => store.getState().togglePinnedDir(path)}
+                  onPin={() => void togglePinnedDir(path)}
                 />
               ))}
             </div>
@@ -203,7 +201,7 @@ export function OpenFolderDialog({
                 name={project.name}
                 pinned={pinnedDirs.some((pinnedPath) => samePath(pinnedPath, project.rootPath!))}
                 onOpen={() => openFolderFromDialog(project.rootPath!)}
-                onPin={() => store.getState().togglePinnedDir(project.rootPath!)}
+                onPin={() => void togglePinnedDir(project.rootPath!)}
               />
             </div>
           )}

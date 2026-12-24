@@ -3,7 +3,8 @@ import { FolderOpen, PanelsTopLeft, RefreshCw } from "lucide-react";
 import { useLocale } from "../../hooks/useLocale";
 import type { MessageKey } from "../../i18n";
 import { localizedErrorMessage } from "../../i18n/errors";
-import { fsReveal, fsShowProperties, type FsVolumeSnapshot } from "../../lib/bridge";
+import type { FsVolumeSnapshot } from "../../lib/bridge";
+import { runBrowseSystemAction } from "./browse/useBrowseActions";
 import { formatBytes } from "../../lib/filesWorkspace/operationProgress";
 import { browseableMounts, nativeDriveRoot, remoteVolumeUnc } from "./folderLocationVolumes";
 import FolderSizeSummary from "./FolderSizeSummary";
@@ -85,12 +86,12 @@ export default function VolumeDetails({
       </div>
       <div className="fw-volume-actions">
         <button type="button" className="btn" disabled={!ready || !path || pending !== null}
-          onClick={() => { if (path) void runShellAction("fw.drive.openExplorer", () => fsReveal(path)); }}>
+          onClick={() => { if (path) void runShellAction("fw.drive.openExplorer", async () => { await runBrowseSystemAction("reveal", path); }); }}>
           <FolderOpen size={13} aria-hidden="true" />{t("fw.drive.openExplorer")}
         </button>
         <button type="button" className="btn" disabled={!ready || !driveRoot || pending !== null}
           aria-describedby={!driveRoot ? `${id}-native-hint` : undefined}
-          onClick={() => { if (driveRoot) void runShellAction("fw.drive.nativeProperties", () => fsShowProperties(driveRoot)); }}>
+          onClick={() => { if (driveRoot) void runShellAction("fw.drive.nativeProperties", async () => { await runBrowseSystemAction("properties", driveRoot); }); }}>
           <PanelsTopLeft size={13} aria-hidden="true" />{t("fw.drive.nativeProperties")}
         </button>
         <button type="button" className="btn" onClick={onRefresh}>

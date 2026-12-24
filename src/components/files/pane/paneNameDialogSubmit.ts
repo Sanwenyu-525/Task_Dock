@@ -1,7 +1,7 @@
-import { fsCreateDir, fsCreateFile, fsRename } from "../../../lib/bridge";
+import { fsCreateFile } from "../../../lib/bridge";
 import { errorMessage } from "../../../lib/errors";
 import type { FwEventDetailMap } from "../../../lib/filesWorkspace/events";
-import { joinPath, parentOf, samePath } from "../../../lib/filesWorkspace/pathUtils";
+import { parentOf, samePath } from "../../../lib/filesWorkspace/pathUtils";
 import type { UseLocaleResult } from "../../../hooks/useLocale";
 import { useFilesWorkspaceStore } from "../../../store/useFilesWorkspaceStore";
 import { useUiStore } from "../../../store/useUiStore";
@@ -32,11 +32,14 @@ type SubmitNameDialogDeps = {
 };
 
 /**
- * 新建文件夹 / 新建文件 / 重命名的提交。
+ * 新建文件对话框（仅 newFile）提交。
+ *
+ * 新建文件夹 / 重命名已改走与胶囊共用的行内编辑状态机（`useEntryNameEdit` +
+ * `useBrowseWriteOps`），本函数不再处理这两类；对话框触发时也只会是 `newFile`。
  *
  * 提交前确认作用域仍成立（项目身份、目录、标签未变），执行期间持续监听以防中途
  * 切走再切回；只有全程留在原作用域才高亮并定位新文件。失败保留原始输入与目标，
- * 允许改名重试；重命名成功后只在原作用域仍有效时重映射标签路径。
+ * 允许改名重试。
  */
 export async function submitPaneNameDialog({
   dialog,
@@ -54,7 +57,7 @@ export async function submitPaneNameDialog({
   enqueueSavedPathFeedback,
 }: SubmitNameDialogDeps): Promise<void> {
   const store = useFilesWorkspaceStore;
-  if (!dialog || dialog.kind === "delete" || dialogBusyRef.current) return;
+  if (!dialog || dialog.kind !== "newFile" || dialogBusyRef.current) return;
   const name = input.trim();
   if (!name) return;
   const pending = dialog;
@@ -75,24 +78,13 @@ export async function submitPaneNameDialog({
     return state.stateKey === source.stateKey && state.activePaneId === source.paneId &&
       activeTab?.tabId === source.tabId && samePath(activeTab.path, source.dir);
   };
-  let leftSource = pending.kind === "newFile" && !staysInSource(current);
+  let leftSource = !staysInSource(current);
   // Track intermediate tab/directory changes too; comparing only the final path misses away/back.
-  const stopWatchingCreate = pending.kind === "newFile"
-    ? store.subscribe((state) => { leftSource ||= !staysInSource(state); })
-    : undefined;
+  const stopWatchingCreate = store.subscribe((state) => { leftSource ||= !staysInSource(state); });
   try {
     let createdPath: string | undefined;
-    if (pending.kind === "newDir") await fsCreateDir(source.dir, name);
-    else if (pending.kind === "newFile") createdPath = await fsCreateFile(source.dir, name);
-    else if (pending.path) {
-      await fsRename(pending.path, name);
-      // 原作用域仍有效才重映射标签，避免把后台完成结果写进后来打开的项目。
-      if (store.getState().stateKey === source.stateKey) {
-        store.getState().remapTabPaths(pending.path, joinPath(parentOf(pending.path) ?? "", name));
-        store.getState().clearSelection(source.paneId);
-      }
-    }
-    refreshBoth([pending.kind === "rename" ? parentOf(pending.path ?? "") ?? source.dir : source.dir]);
+    createdPath = await fsCreateFile(source.dir, name);
+    refreshBoth([source.dir]);
     if (createdPath && !leftSource && staysInSource(store.getState()) && menuAvailableRef.current &&
         createRevealEpoch.current === epochAtSubmit && pending.projectIdentity === projectIdentityRef.current &&
         samePath(parentOf(createdPath) ?? "", source.dir)) {
@@ -102,7 +94,7 @@ export async function submitPaneNameDialog({
       });
     }
     setDialog((value) => value === pending ? null : value);
-    showToast(t(pending.kind === "rename" ? "fw.report.renamed" : "fw.report.created", { name }), { kind: "success" });
+    showToast(t("fw.report.created", { name }), { kind: "success" });
   } catch (e) {
     // 失败保留原始输入与目标，允许用户修改名称后重试。
     setDialogError(errorMessage(e));

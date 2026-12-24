@@ -1,10 +1,6 @@
 import {
-  fsOpen,
   fsOpenWith,
-  fsReveal,
-  fsShowProperties,
 } from "../../../lib/bridge";
-import { copyText } from "../../../lib/clipboard";
 import { FW_EVENT } from "../../../lib/filesWorkspace/events";
 import { clearFwClipboard, setFwClipboard } from "../../../lib/filesWorkspace/interactions";
 import { joinPath } from "../../../lib/filesWorkspace/pathUtils";
@@ -13,6 +9,8 @@ import type { UseLocaleResult } from "../../../hooks/useLocale";
 import { useFilesWorkspaceStore, type FolderTab } from "../../../store/useFilesWorkspaceStore";
 import { useUiStore } from "../../../store/useUiStore";
 import type { DropdownMenuItem } from "../../ui/DropdownMenu";
+import { FULL_BROWSE } from "../browse/capabilities";
+import { copyBrowseText, runBrowseSystemAction } from "../browse/useBrowseActions";
 import {
   buildFileContextMenu,
   type FileMenuContext,
@@ -113,6 +111,7 @@ export function buildPaneMenuItems({
   };
   return buildFileContextMenu({
     context, tab, t, pasteEnabled,
+    capabilities: FULL_BROWSE,
     cutCount: fwClipboard?.mode === "cut" ? fwClipboard.paths.length : 0,
     systemExportSupported: supportsExplorerFileExport(), systemExportBusy: exportingSystemFiles.current,
     compareEnabled: totalPanes > 1,
@@ -123,7 +122,7 @@ export function buildPaneMenuItems({
     actions: {
       undoDelete: guard(undoDelete),
       open: guard(() => context.entry?.kind === "dir" ? store.getState().openInPane(paneId, entryPath, "replace")
-        : runFileSystemAction(t("fw.menu.open"), () => fsOpen(entryPath))),
+        : runFileSystemAction(t("fw.menu.open"), () => runBrowseSystemAction("open", entryPath))),
       openWith: guard(() => runFileSystemAction(t("fw.menu.openWith"), () => fsOpenWith(entryPath))),
       preview: guard(() => previewSelected(paths)),
       clipboard: (mode) => guard(() => {
@@ -131,7 +130,7 @@ export function buildPaneMenuItems({
         showToast(t(mode === "copy" ? "fw.report.clipCopy" : "fw.report.clipCut", { count: paths.length }), { kind: "info" });
       })(),
       exportSystem: guard(() => void exportSystemFiles(paths)),
-      copyText: (text) => guard(() => void copyText(text).then((ok) => showToast(ok
+      copyText: (text) => guard(() => void copyBrowseText(text).then((ok) => showToast(ok
         ? t("fw.menu.copyTextSuccess", { count: context.entry ? paths.length : 1 }) : t("fw.quick.copyFailed"), { kind: ok ? "success" : "error" })))(),
       transfer: (effect, destination) => guard(() => requestCrossPane(effect, paths, destination, source))(),
       rename: guard(() => openNameDialog("rename", context.entry?.name ?? "", entryPath, source)),
@@ -139,9 +138,9 @@ export function buildPaneMenuItems({
       compare: guard(() => window.dispatchEvent(new CustomEvent(FW_EVENT.compare, { detail: { paneId: source.paneId, paths } }))),
       shelf: guard(() => void sendToShelf(paths)),
       terminal: (kind) => guard(() => void launchTerminalAt(target, kind))(),
-      reveal: guard(() => runFileSystemAction(t("fw.menu.reveal"), () => fsReveal(entryPath))),
+      reveal: guard(() => runFileSystemAction(t("fw.menu.reveal"), () => runBrowseSystemAction("reveal", entryPath))),
       details: guard(() => void openProps(entryPath)),
-      nativeProps: guard(() => runFileSystemAction(t("fw.menu.nativeProps"), () => fsShowProperties(entryPath))),
+      nativeProps: guard(() => runFileSystemAction(t("fw.menu.nativeProps"), () => runBrowseSystemAction("properties", entryPath))),
       delete: (permanent) => guard(() => requestDelete(paths, permanent))(),
       paste: guard(() => window.dispatchEvent(new CustomEvent(FW_EVENT.transferTo, { detail: { targetDir: context.entry ? entryPath : source.dir } }))),
       cancelCut: guard(clearFwClipboard),

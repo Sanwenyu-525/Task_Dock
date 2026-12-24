@@ -1,7 +1,4 @@
-import { messages as editorMessages } from "./files-editor";
-
 export const messages = {
-  ...editorMessages,
   "fw.archive.create": "Compress to ZIP",
   "fw.archive.extractHere": "Extract to a named folder",
   "fw.archive.extractTo": "Extract to…",

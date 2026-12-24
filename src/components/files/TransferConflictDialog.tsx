@@ -4,6 +4,13 @@ import { Dialog, Select, type SelectOption } from "../ui";
 import type { FsTransferDecision } from "../../lib/contracts/models/file-workspace";
 import { basename } from "../../lib/filesWorkspace/pathUtils";
 import type { ConflictStrategy, TransferConflict } from "../../lib/filesWorkspace/transfer";
+import {
+  anyReplaceAllowed,
+  buildConflictDecisions,
+  canReplaceConflict,
+  choicesForAll,
+  conflictsDecidable,
+} from "../../lib/filesWorkspace/conflictDecision";
 
 type Translate = (key: MessageKey, values?: MessageParams) => string;
 export interface TransferConflictDialogProps {
@@ -14,31 +21,18 @@ export interface TransferConflictDialogProps {
   onConfirm: (values: FsTransferDecision[]) => void;
 }
 
-function canReplace(c: TransferConflict) {
-  return c.targetKind === "file" && Boolean(c.targetIdentity) && !c.batchCollision;
-}
-
 /** One dialog, one batch: every displayed row can override the safe keep-both default. */
 export function TransferConflictDialog({ targetDir, conflicts, t, onCancel, onConfirm }: TransferConflictDialogProps) {
   const [choices, setChoices] = useState(new Map<string, ConflictStrategy>());
   const submitted = useRef(false);
-  const supported = conflicts.every(c => c.decisionVersion === 1);
-  const applyAll = (value: ConflictStrategy) =>
-    setChoices(new Map(conflicts.map(c => [c.source, value === "overwrite" && !canReplace(c) ? "rename" : value])));
+  const supported = conflictsDecidable(conflicts);
+  const applyAll = (value: ConflictStrategy) => setChoices(choicesForAll(conflicts, value));
   const confirm = () => {
     if (submitted.current || !supported) return;
     submitted.current = true;
-    onConfirm(conflicts.map(c => {
-      const choice = choices.get(c.source) ?? "rename";
-      const strategy = choice === "overwrite" && !canReplace(c) ? "rename" : choice;
-      return {
-        source: c.source,
-        strategy,
-        ...(strategy === "overwrite" ? { targetIdentity: c.targetIdentity } : {}),
-      };
-    }));
+    onConfirm(buildConflictDecisions(conflicts, choices));
   };
-  const anyReplace = conflicts.some(canReplace);
+  const anyReplace = anyReplaceAllowed(conflicts);
   return (
     <Dialog open onClose={onCancel} title={t("fw.conflict.title", { count: conflicts.length })}
       size="md" dismissOnScrim={false} ariaLabel={t("fw.conflict.aria")} footer={<>
@@ -60,7 +54,7 @@ export function TransferConflictDialog({ targetDir, conflicts, t, onCancel, onCo
             { value: "rename", label: t("fw.conflict.keepBoth") },
             { value: "skip", label: t("fw.conflict.skip") },
           ];
-          if (canReplace(c)) strategies.push({ value: "overwrite", label: t("fw.conflict.replace") });
+          if (canReplaceConflict(c)) strategies.push({ value: "overwrite", label: t("fw.conflict.replace") });
           return (
           <li key={c.source}>
             <span className="fw-conflict-name" title={c.source}>{basename(c.source)} · {c.source}</span>

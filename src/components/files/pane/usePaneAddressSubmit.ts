@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { fsOpenTerminal } from "../../../lib/bridge";
+import { runBrowseSystemAction } from "../browse/useBrowseActions";
 import { classifyAddressInput, type TerminalKind } from "../../../lib/filesWorkspace/addressInput";
 import { validateFolderPath } from "../../../lib/filesWorkspace/folderPicker";
 import type { UseLocaleResult } from "../../../hooks/useLocale";
@@ -61,7 +61,7 @@ export function usePaneAddressSubmit({
       setAddressPending(true);
       setAddressError(null);
       try {
-        await fsOpenTerminal(dirPath, kind);
+        await runBrowseSystemAction("terminal", dirPath, kind);
         if (token !== addressEditTokenRef.current) return;
         if (store.getState().stateKey !== scopeKey) return;
         if (store.getState().panes[paneId]?.activeTabId !== tabId) return;

@@ -10,10 +10,10 @@ import { showDeleteJobOutcome } from "../fsOpFeedback";
 import {
   fsDeleteVerifiedDuplicates,
   fsStat,
-  clipboardReadFilesForPaste,
   type FsOpReport,
   type VerifiedDuplicateDeleteGroup,
 } from "../../../lib/bridge";
+import { resolveClipboardPasteSource } from "../../../lib/filesWorkspace/clipboardPaste";
 import { finishFileJob, registerFileJob } from "../../../lib/filesWorkspace/fileJobs";
 import { FW_EVENT } from "../../../lib/filesWorkspace/events";
 import { invalidateDirs } from "../../../lib/filesWorkspace/dirCache";
@@ -44,50 +44,37 @@ export function usePanelPasteOps(deps: PanelPasteOpsDeps) {
   const resolvePasteSource = useCallback(
     async (targetDir: string, validateContext?: () => boolean): Promise<boolean> => {
       if (!targetDir || (validateContext && !validateContext())) return false;
-      const clip = getFwClipboard();
-      // 系统侧只在用户主动粘贴时读取（无事件/无轮询）；读不到/非文件载荷/IPC 异常都按 null。
-      let sys: Awaited<ReturnType<typeof clipboardReadFilesForPaste>> = null;
-      try {
-        sys = await clipboardReadFilesForPaste();
-      } catch {
-        sys = null;
-      }
+      // 来源判定共享内核（系统剪贴板读取/归一 + 内部剪贴板优先级），与胶囊粘贴同一份实现。
+      const source = await resolveClipboardPasteSource();
       if (validateContext && !validateContext()) return false;
-      // 序列号未变（或未知/系统读不到）→ 内部优先；系统序列号已变且当前为
-      // CF_HDROP → 系统新内容优先（已知窄窗口竞态已在架构 §2.5.1 登记）。
-      const systemWins =
-        sys !== null &&
-        (!clip?.paths.length ||
-          (clip.sysSeqAtSet !== undefined && sys.sequence !== clip.sysSeqAtSet));
-      if (sys && systemWins) {
-        await requestTransfer(sys.files, targetDir, "copy", undefined, validateContext);
+      if (!source) return false;
+      if (source.kind === "system") {
+        await requestTransfer(source.files, targetDir, "copy", undefined, validateContext);
         return true;
       }
-      if (clip?.paths.length) {
-        // 剪切语义（P0）：失败不静默清空；after 只保留未完成项，并继承同一 sysSeqAtSet
-        // （载荷没变，序列号口径也不变）。
-        const after =
-          clip.mode === "cut"
-            ? (report: FsOpReport | null) => {
-                // 旧任务只可收尾原剪切板，不能清除后来的复制或剪切。
-                if (getFwClipboard()?.paths !== clip.paths) return;
-                const pending = remainingSourcesAfterTransfer(report, clip.paths);
-                setFwClipboard(
-                  pending.length
-                    ? {
-                        mode: "cut",
-                        paths: pending,
-                        sourcePaneId: clip.sourcePaneId,
-                        sysSeqAtSet: clip.sysSeqAtSet,
-                      }
-                    : null,
-                );
-              }
-            : undefined;
-        await requestTransfer(clip.paths, targetDir, clip.mode === "copy" ? "copy" : "move", after, validateContext);
-        return true;
-      }
-      return false;
+      const clip = source;
+      // 剪切语义（P0）：失败不静默清空；after 只保留未完成项，并继承同一 sysSeqAtSet
+      // （载荷没变，序列号口径也不变）。
+      const after =
+        clip.mode === "cut"
+          ? (report: FsOpReport | null) => {
+              // 旧任务只可收尾原剪切板，不能清除后来的复制或剪切。
+              if (getFwClipboard()?.paths !== clip.paths) return;
+              const pending = remainingSourcesAfterTransfer(report, clip.paths);
+              setFwClipboard(
+                pending.length
+                  ? {
+                      mode: "cut",
+                      paths: pending,
+                      sourcePaneId: clip.sourcePaneId,
+                      sysSeqAtSet: clip.sysSeqAtSet,
+                    }
+                  : null,
+              );
+            }
+          : undefined;
+      await requestTransfer(clip.paths, targetDir, clip.mode === "copy" ? "copy" : "move", after, validateContext);
+      return true;
     },
     [requestTransfer],
   );

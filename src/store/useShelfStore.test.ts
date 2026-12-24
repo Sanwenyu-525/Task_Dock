@@ -480,7 +480,7 @@ describe("useShelfStore", () => {
       const result = await useShelfStore
         .getState()
         .addPaths(["D:\\ignored.txt"], "reference", "drag");
-      expect(result).toEqual({ added: 0, failed: [] });
+      expect(result).toEqual({ added: 0, failed: [], addedIds: [] });
     });
 
     const terminal = events.find((event) => event.status === "failed");
@@ -1029,7 +1029,7 @@ describe("useShelfStore 提交拖入会话（commitDragPayload）", () => {
     const r = await commit("op-1");
     // 前端不传路径、不传字节，只传会话 id 与存储模式
     expect(dragPayloadCommitShelf).toHaveBeenCalledWith("op-1", "reference", null);
-    expect(r).toEqual({ added: 1, failed: [], failures: [], skipped: 0, kind: "image" });
+    expect(r).toEqual({ added: 1, failed: [], failures: [], skipped: 0, kind: "image", addedIds: ["img-1"] });
     expect(useShelfStore.getState().recent[0].id).toBe("img-1");
     expect(shelfStats).toHaveBeenCalled();
   });

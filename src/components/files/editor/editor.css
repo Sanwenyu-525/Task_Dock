@@ -1,3 +1,4 @@
+/* 四周留白只由遮罩的固定内边距决定：面板填满遮罩内容盒，不再混用 vw/vh 比例造成边距不等。 */
 .fw-editor-mask {
   padding: var(--space-6);
 }
@@ -8,16 +9,10 @@
   animation: none;
 }
 
-/* 窗口控件在模态遮罩上方继续可用：只给文件编辑器留出顶栏按钮区域。
-   使用遮罩内边距限制可用高度，不把面板向下平移出视口。 */
-:where(body:has(.window-chrome-controls:not([hidden], [hidden] *) > button:not([hidden]))) > .fw-editor-mask {
-  padding-block-start: calc(var(--control-height) + var(--space-4));
-}
-
 .fw-editor-dialog.ui-dialog {
-  width: min(96vw, 100%);
+  width: 100%;
   max-width: none;
-  height: 92vh;
+  height: 100%;
   max-height: 100%;
   display: flex;
   flex-direction: column;
@@ -303,8 +298,15 @@
   background: var(--color-bg-hover);
 }
 
-.fw-text-editor-mount .cm-selectionBackground,
-.fw-text-editor-mount .cm-focused .cm-selectionBackground {
+/* 选区层画在正文元素下方；当前行若铺不透明底色，会盖住选区，
+   让光标所在的选区首行或末行看起来「选不中」。有选区时撤掉正文行底色，行号列保留。 */
+.fw-text-editor-mount .cm-editor:has(.cm-selectionLayer .cm-selectionBackground) .cm-activeLine {
+  background: transparent;
+}
+
+/* 覆盖 CodeMirror 基础主题默认选区色（#d7d4f0 / #233）的更高优先级规则，统一走语义 Token。 */
+.fw-text-editor .fw-text-editor-mount .cm-editor > .cm-scroller > .cm-selectionLayer .cm-selectionBackground,
+.fw-text-editor .fw-text-editor-mount .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
   background: var(--color-bg-selected);
 }
 
@@ -367,11 +369,7 @@
 
 @media (max-width: 960px) {
   .fw-editor-mask {
-    padding: var(--space-2);
-  }
-
-  .fw-editor-dialog.ui-dialog {
-    width: 100%;
-    height: 96vh;
+    /* 窄窗收紧留白，但仍大于 12px 角部缩放手柄，保证外圈阴影留有可点击关闭的区域。 */
+    padding: var(--space-4);
   }
 }

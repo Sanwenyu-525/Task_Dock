@@ -29,6 +29,7 @@ vi.mock("../../lib/bridge", async (importOriginal) => {
 });
 
 import ClipboardDrawer from "./ClipboardDrawer";
+import { __resetWindowHostForTests, setWindowHostRole } from "../../lib/windowHost";
 import type { ClipboardItem, ClipboardStatus, ClipboardView } from "../../lib/bridge";
 import { useClipboardStore } from "../../store/useClipboardStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
@@ -92,6 +93,7 @@ const STATUS_OK: ClipboardStatus = {
 let loadSpy: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  setWindowHostRole("workbench");
   vi.clearAllMocks();
   bridge.clipboardStatus.mockResolvedValue(STATUS_OK);
   bridge.onClipboardChanged.mockResolvedValue(() => {});
@@ -113,10 +115,12 @@ beforeEach(() => {
     clipboardOpen: true,
     clipboardLinkTask: null,
     toast: null,
+    toasts: [],
   });
 });
 
 afterEach(() => {
+  __resetWindowHostForTests();
   cleanup();
   useUiStore.setState({ clipboardOpen: false, tab: "tasks" });
   useSettingsStore.setState({ settings: null });

@@ -800,7 +800,7 @@ describe("行/卡片悬停删除按钮（2026-11-29 验收）", () => {
     // 按钮绝对定位：不参与 grid/flex 布局，行宽零跳动。
     expect(ruleBlock(".fw-entry-delete {")).toContain("position: absolute");
     // 行背景右缘止于纯空白线：悬停/选中/落点都不染右侧可右键空白带。
-    expect(ruleBlock(".fw-row::before {")).toContain("inset: 1px var(--fw-trail-ghost) 1px 2px");
+    expect(ruleBlock(".fw-row::before,")).toContain("inset: 1px var(--fw-trail-ghost) 1px 2px");
     // 列表行按钮不贴行右缘：左侧 ~10px 缝隙，右侧 16px 纯空白（卡片仍贴右上角）。
     const rowBtn = ruleBlock(".fw-row .fw-entry-delete {");
     expect(rowBtn).toContain("right: var(--fw-trail-ghost)");

@@ -27,6 +27,7 @@ import {
   type FolderTab,
 } from "../../../store/useFilesWorkspaceStore";
 import { basename, samePath } from "../../../lib/filesWorkspace/pathUtils";
+import { clearRecentDirs } from "../../../lib/filesWorkspace/homeDirs";
 
 type TemplateKind = "folder" | "text" | "markdown";
 
@@ -156,7 +157,7 @@ export default function PaneToolbar({
                 key: "clear-history",
                 label: t("common.clear"),
                 danger: true,
-                onSelect: () => store.getState().clearRecentDirs(),
+                onSelect: () => void clearRecentDirs(),
               },
             ]}
           />

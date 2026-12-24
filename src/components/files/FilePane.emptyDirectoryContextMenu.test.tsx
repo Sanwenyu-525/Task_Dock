@@ -206,13 +206,14 @@ describe("C 真实空目录（0 项）内容区右键", () => {
     fireEvent.click(within(menu).getByRole("menuitem", { name: NEW_GROUP }));
     fireEvent.click(await screen.findByRole("menuitem", { name: NEW_FOLDER }));
 
-    const dialog = await screen.findByRole("dialog");
-    const input = within(dialog).getByRole("textbox") as HTMLInputElement;
-    expect(input.value).toBe("fw.menu.newFolderName");
+    // 行内新建（与胶囊共用）：不再弹 dialog，输入直接出现在列表顶部。
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const input = (await screen.findByDisplayValue("fw.menu.newFolderName")) as HTMLInputElement;
+    expect(document.querySelectorAll(".fw-newfolder-row")).toHaveLength(1);
     expect(input.selectionStart).toBe(0);
     expect(input.selectionEnd).toBe(input.value.length);
     fireEvent.change(input, { target: { value: "新建目录" } });
-    fireEvent.click(within(dialog).getByText("common.confirm"));
+    fireEvent.keyDown(input, { key: "Enter" });
 
     await waitFor(() => expect(bridgeMocks.fsCreateDir).toHaveBeenCalledTimes(1));
     expect(bridgeMocks.fsCreateDir).toHaveBeenCalledWith(DIR, "新建目录");
@@ -368,11 +369,12 @@ describe("C 真实空目录（0 项）内容区右键", () => {
     fireEvent.click(within(menu).getByRole("menuitem", { name: NEW_GROUP }));
     expect(await screen.findAllByRole("menuitem", { name: NEW_FOLDER })).toHaveLength(1);
 
-    // 空态行入口打开的是同一个新建对话框（只有一层 dialog）。
+    // 空态行入口打开的是同一个行内新建（只有一处编辑行、不弹 dialog）。
     fireEvent.click(within(emptyBody).getByRole("button", { name: NEW_FOLDER }));
-    const dialog = await screen.findByRole("dialog");
-    expect(screen.getAllByRole("dialog")).toHaveLength(1);
-    expect((within(dialog).getByRole("textbox") as HTMLInputElement).value).toBe("fw.menu.newFolderName");
+    const input = (await screen.findByDisplayValue("fw.menu.newFolderName")) as HTMLInputElement;
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.querySelectorAll(".fw-inline-edit-row")).toHaveLength(1);
+    expect(input.value).toBe("fw.menu.newFolderName");
   });
 
   it("创建目录失败：给出错误反馈，不显示成功、不刷新目录", async () => {
@@ -386,13 +388,13 @@ describe("C 真实空目录（0 项）内容区右键", () => {
     const listCallsAfterRender = bridgeMocks.fsListDir.mock.calls.length;
 
     fireEvent.click(within(emptyBody).getByRole("button", { name: NEW_FOLDER }));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "失败目录" } });
-    fireEvent.click(within(dialog).getByText("common.confirm"));
+    const input = (await screen.findByDisplayValue("fw.menu.newFolderName")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "失败目录" } });
+    fireEvent.keyDown(input, { key: "Enter" });
 
     await waitFor(() => expect(bridgeMocks.fsCreateDir).toHaveBeenCalledWith(DIR, "失败目录"));
     expect((await screen.findByRole("alert")).textContent).toBe("拒绝访问");
-    expect((within(dialog).getByRole("textbox") as HTMLInputElement).value).toBe("失败目录");
+    expect((screen.getByDisplayValue("失败目录") as HTMLInputElement).value).toBe("失败目录");
     // 失败不得伪装成功，也不触发目录刷新。
     expect(useUiStore.getState().toast?.message).not.toBe("fw.report.created:失败目录");
     expect(bridgeMocks.fsListDir.mock.calls.length).toBe(listCallsAfterRender);

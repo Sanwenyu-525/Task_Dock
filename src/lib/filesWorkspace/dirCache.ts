@@ -13,6 +13,21 @@ import { joinPath } from "./pathUtils";
 
 export type { FsEntry as DirEntry };
 
+/** 原始分页读取：按 offset 读取一页（搜索 / 对比等非缓存场景复用同一入口）。 */
+export type DirListingPage = Awaited<ReturnType<typeof fsListDir>>;
+
+/**
+ * 共享目录分页读取入口：所有目录列表 IPC 统一经本模块发起；
+ * 搜索 / 对比按需直接分页读取一页，不经过缓存状态机。
+ */
+export function readDirPage(
+  path: string,
+  showHidden: boolean,
+  offset: number,
+): Promise<DirListingPage> {
+  return fsListDir(path, showHidden, offset);
+}
+
 export interface DirState {
   path: string;
   showHidden: boolean;

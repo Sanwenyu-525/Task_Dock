@@ -1,18 +1,17 @@
 import { useEffect } from "react";
 import {
-  fsReveal,
   fsStat,
   shelfAddPaths,
   type FsEntry,
   type FsStat,
 } from "../../../lib/bridge";
-import { copyText } from "../../../lib/clipboard";
 import { errorMessage } from "../../../lib/errors";
 import { FW_EVENT } from "../../../lib/filesWorkspace/events";
 import { setFwClipboard } from "../../../lib/filesWorkspace/interactions";
 import { samePath } from "../../../lib/filesWorkspace/pathUtils";
 import type { UseLocaleResult } from "../../../hooks/useLocale";
 import { useUiStore } from "../../../store/useUiStore";
+import { copyBrowseText, runBrowseSystemAction } from "../browse/useBrowseActions";
 import type { FileMenuSource, FileMenuTransferTarget } from "../fileContextMenu";
 
 type ShowToast = ReturnType<typeof useUiStore.getState>["showToast"];
@@ -109,7 +108,7 @@ export function usePaneSelectionActions({
 
   const copySelectedPaths = async (paths = selectedPaths) => {
     if (!paths.length) return;
-    const ok = await copyText(paths.join("\r\n"));
+    const ok = await copyBrowseText(paths.join("\r\n"));
     showToast(ok ? t("fw.quick.pathsCopied", { count: paths.length }) : t("fw.quick.copyFailed"), {
       kind: ok ? "success" : "error",
     });
@@ -118,7 +117,7 @@ export function usePaneSelectionActions({
   const revealSelected = async (paths = selectedPaths) => {
     if (!paths.length) return;
     try {
-      await fsReveal(paths[0]);
+      await runBrowseSystemAction("reveal", paths[0]);
     } catch (e) {
       showToast(errorMessage(e), { kind: "error" });
     }

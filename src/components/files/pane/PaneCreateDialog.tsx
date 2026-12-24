@@ -1,6 +1,6 @@
-//! 新建目录 / 新建文件 / 重命名对话框。
-//! 从 FilePane.tsx 抽出（2026-12-13 巨型文件拆分）：只负责命名事务的展示与输入，
-//! 提交动作由窗格注入，避免对话框自己决定写入目录。
+//! 新建文件对话框（仅 newFile）。
+//! 新建文件夹 / 重命名已迁到与胶囊共用的行内编辑状态机（`useEntryNameEdit` +
+//! `EntryNameInput`），不再走对话框；本组件只保留「新建文件」及其模板名输入。
 
 import type { RefObject } from "react";
 import { useLocale } from "../../../hooks/useLocale";
@@ -31,17 +31,11 @@ export default function PaneCreateDialog({
   const { t } = useLocale();
   return (
     <Dialog
-      open={dialog?.kind === "newDir" || dialog?.kind === "newFile" || dialog?.kind === "rename"}
+      open={dialog?.kind === "newFile"}
       onClose={onClose}
-      title={
-        dialog?.kind === "newDir"
-          ? t("fw.menu.newFolder")
-          : dialog?.kind === "newFile"
-            ? t("fw.menu.newFile")
-            : t("fw.menu.rename")
-      }
+      title={t("fw.menu.newFile")}
       size="sm"
-      ariaLabel={dialog?.kind === "rename" ? t("fw.menu.rename") : t("fw.dialog.createTitle")}
+      ariaLabel={t("fw.dialog.createTitle")}
       footer={
         <>
           <button type="button" className="btn primary" disabled={busy || !input.trim()} onClick={onSubmit}>
@@ -54,7 +48,7 @@ export default function PaneCreateDialog({
       }
     >
       <label className="fw-dialog-field">
-        <span>{dialog?.kind === "rename" ? t("fw.dialog.newName") : t("fw.dialog.name")}</span>
+        <span>{t("fw.dialog.name")}</span>
         <input
           ref={nameRef}
           className="ws-input"

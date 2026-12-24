@@ -27,7 +27,6 @@ import {
   DIR_WATCH_PAGING_OVERLAP,
   loadMore,
   invalidateDirs,
-  reloadIfChanged,
   PAGING_STALLED,
 } from "../../lib/filesWorkspace/dirCache";
 import {
@@ -62,12 +61,12 @@ import {
   shouldStackPreviewPane,
   type InspectorDirectoryOverview,
 } from "../../lib/filesWorkspace/previewLayout";
+import { useHomeDirs } from "../../lib/filesWorkspace/homeDirs";
 import { useFilesWorkspaceStore, type FolderTab } from "../../store/useFilesWorkspaceStore";
 import { useUiStore } from "../../store/useUiStore";
 import { type FileMenuSource, type NewFileTemplate } from "./fileContextMenu";
 
 import {
-  POLL_INTERVAL_MS,
   type PendingOp,
   type Props,
 } from "./pane/paneTypes";
@@ -86,6 +85,9 @@ import { buildPaneMenuItems } from "./pane/paneContextMenuItems";
 import { usePaneFolderOpen } from "./pane/usePaneFolderOpen";
 import { usePaneSystemActions } from "./pane/usePaneSystemActions";
 import { submitPaneNameDialog } from "./pane/paneNameDialogSubmit";
+import { FULL_BROWSE } from "./browse/capabilities";
+import { FULL_PAGE_WRITE_MESSAGES, useBrowseWriteOps } from "./browse/useBrowseWriteOps";
+import { useEntryNameEdit } from "./browse/useEntryNameEdit";
 import { usePaneFileDelete } from "./pane/usePaneFileDelete";
 import { usePaneAddressSubmit } from "./pane/usePaneAddressSubmit";
 import { usePaneSelectionActions } from "./pane/usePaneSelectionActions";
@@ -124,8 +126,8 @@ export default function FilePane({
   // 文件剪贴板：唯一权威在 interactions.ts 模块级单例，这里经 useSyncExternalStore
   // 订阅；剪切态视觉、粘贴可用性与「取消剪切」入口都读同一份状态，不建第二份。
   const fwClipboard = useFwClipboard();
-  const recentDirs = useFilesWorkspaceStore((s) => s.recentDirs);
-  const pinnedDirs = useFilesWorkspaceStore((s) => s.pinnedDirs);
+  // 收藏/最近目录与胶囊首页共用同一数据源（homeDirs 内核）。
+  const { pinned: pinnedDirs, recent: recentDirs } = useHomeDirs();
   const workspaceScope = useFilesWorkspaceStore((s) => s.stateKey);
   const maximized = useFilesWorkspaceStore((s) => s.maximizedPaneId === paneId);
   const paneCount = useFilesWorkspaceStore((s) => s.tree);
@@ -186,6 +188,12 @@ export default function FilePane({
   }, [pageActive, layoutEditMode, paneId, projectIdentity]);
   /** 新建/重命名对话框的名称输入框：打开后按操作类型选中待改写文本。 */
   const dialogNameRef = useRef<HTMLInputElement | null>(null);
+  /** 行内命名编辑（新建文件夹 / 重命名）：固定来源快照与入口引用（与旧对话框同一作用域保护）。 */
+  const nameSourceRef = useRef<{ source: FileMenuSource; projectIdentity: string } | null>(null);
+  const nameOpsRef = useRef<{
+    startNewFolder: (initialName?: string) => void;
+    startRename: (path: string, name: string) => void;
+  } | null>(null);
   const [dialog, setDialog] = useState<PendingOp | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const [dialogInput, setDialogInput] = useState("");
@@ -322,34 +330,25 @@ export default function FilePane({
   };
   const openNameDialog = (kind: "newDir" | "newFile" | "rename", name: string, path?: string, source = namingSource()) => {
     if (!source || dialogBusyRef.current) return;
-    setDialogError(null);
-    setDialog({ kind, path, source, projectIdentity: projectIdentityRef.current });
-    setDialogInput(name);
+    if (kind === "newFile") {
+      setDialogError(null);
+      setDialog({ kind, path, source, projectIdentity: projectIdentityRef.current });
+      setDialogInput(name);
+      return;
+    }
+    // 新建文件夹 / 重命名：与胶囊共用同一套行内编辑状态机（不再弹对话框）。
+    nameSourceRef.current = { source, projectIdentity: projectIdentityRef.current };
+    setDialog(null);
+    if (kind === "newDir") {
+      nameOpsRef.current?.startNewFolder(name);
+      return;
+    }
+    nameOpsRef.current?.startRename(path ?? joinPath(source.dir, name), name);
   };
   const createFromTemplate = (template: NewFileTemplate, source = namingSource()) => {
     openNameDialog(template === "folder" ? "newDir" : "newFile",
       t(template === "folder" ? "fw.menu.newFolderName" : template === "markdown" ? "fw.menu.newMarkdownName" : "fw.menu.newFileName"), undefined, source);
   };
-
-
-  useEffect(() => {
-    if (!pageActive || !dirPath) return;
-    const timer = window.setInterval(() => {
-      // 页面不可见（窗口最小化/隐藏/切到其他应用）时不轮询：WebView 的定时器
-      // 不会因为不可见而停，多分栏叠加就是纯浪费的 IPC 与磁盘 metadata 探测。
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-      reloadIfChanged(dirPath, showHidden);
-    }, POLL_INTERVAL_MS);
-    // 重新可见时立即补一次，避免等了半轮才更新。
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") reloadIfChanged(dirPath, showHidden);
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [pageActive, dirPath, showHidden]);
 
 
   // 目录切换时清理旧目录选区，保留导航调用方同步定位的新目录产物。
@@ -363,7 +362,7 @@ export default function FilePane({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dirPath]);
 
-  // F2 重命名（面板键盘层派发事件到本窗格）：打开统一重命名对话框。
+  // F2 重命名（面板键盘层派发事件到本窗格）：进入行内重命名（与胶囊共用编辑状态机）。
   useEffect(() => {
     const onRename = (e: Event) => {
       const detail = (e as CustomEvent<{ paneId: string; path: string }>).detail;
@@ -390,22 +389,16 @@ export default function FilePane({
   }, [paneId, dirPath, t, beginAddressEdit]);
 
   /**
-   * 新建文件和重命名默认选中名称主体，新建文件夹全选。
-   * 焦点由 Dialog 的焦点陷阱/autoFocus 处理，这里只管选区，
-   * 避免打开后光标停在末尾、继续输入变成追加。输入框在本次渲染才挂载，
-   * 因此必须放在 effect 里而不是 autoFocus 上。
+   * 新建文件对话框（仅剩 newFile）：默认选中名称主体。
+   * 焦点由 Dialog 的焦点陷阱/autoFocus 处理，这里只管选区。
    */
   useEffect(() => {
-    if (!dialog || dialog.kind === "delete") return;
+    if (!dialog || dialog.kind !== "newFile") return;
     const input = dialogNameRef.current;
     if (!input) return;
     const value = input.value;
-    if (dialog.kind === "rename" || dialog.kind === "newFile") {
-      const dot = value.lastIndexOf(".");
-      input.setSelectionRange(0, dot > 0 ? dot : value.length);
-    } else {
-      input.select();
-    }
+    const dot = value.lastIndexOf(".");
+    input.setSelectionRange(0, dot > 0 ? dot : value.length);
   }, [dialog]);
 
 
@@ -786,6 +779,50 @@ export default function FilePane({
       enqueueSavedPathFeedback,
     });
 
+  // 新建文件夹 / 重命名：与胶囊共用共享内核（useEntryNameEdit + useBrowseWriteOps + FULL_BROWSE）。
+  // 成功提示沿用完整页既有报告键（showToast）；校验失败/写入失败在行内输入旁就地提示。
+  const nameBrowseWrite = useBrowseWriteOps({
+    t,
+    messages: FULL_PAGE_WRITE_MESSAGES,
+    notify: (text, kind) => showToast(text, { kind }),
+    onChanged: (dir) => refreshBoth([dir]),
+    capabilities: FULL_BROWSE,
+  });
+  const resolveNameDir = useCallback(() => {
+    const captured = nameSourceRef.current;
+    if (!captured) return null;
+    if (captured.projectIdentity !== projectIdentityRef.current) return null;
+    const current = store.getState();
+    if (current.stateKey !== captured.source.stateKey) return null;
+    const pane = current.panes[captured.source.paneId];
+    const sourceTab = pane?.tabs.find((item) => item.tabId === captured.source.tabId);
+    if (!pane || !sourceTab || !samePath(sourceTab.path, captured.source.dir)) return null;
+    return captured.source.dir;
+  }, [projectIdentityRef]);
+  const {
+    nameEdit,
+    startNewFolder: startInlineNewFolder,
+    startRename: startInlineRename,
+    cancelNameEdit,
+    setEditValue,
+    submitNameEdit,
+  } = useEntryNameEdit({
+    viewKey: `${paneId}:${activeTabId ?? ""}:${dirPath}:${workspaceScope}:${projectIdentity}`,
+    capabilities: FULL_BROWSE,
+    entries: dirState?.path === dirPath ? dirState.listing ?? [] : [],
+    browseWrite: nameBrowseWrite,
+    resolveDir: resolveNameDir,
+    onRenamed: (oldPath, newName) => {
+      const captured = nameSourceRef.current;
+      const current = store.getState();
+      if (!captured || current.stateKey !== captured.source.stateKey) return;
+      // 原作用域仍有效才重映射标签并清选区（与旧命名事务一致）。
+      current.remapTabPaths(oldPath, joinPath(parentOf(oldPath) ?? "", newName));
+      current.clearSelection(captured.source.paneId);
+    },
+  });
+  nameOpsRef.current = { startNewFolder: startInlineNewFolder, startRename: startInlineRename };
+
   const {
     openSelected,
     requestDeleteSelected,
@@ -1084,6 +1121,33 @@ export default function FilePane({
       </button>
     ) : null;
 
+  // 行内命名编辑绑定：重命名绑定到条目行（列表/网格内就地编辑），新建文件夹在列表顶部插入行。
+  const inlineRenameEdit =
+    nameEdit?.kind === "rename"
+      ? {
+          path: nameEdit.path,
+          value: nameEdit.value,
+          error: nameEdit.error,
+          disabled: nameBrowseWrite.busy,
+          ariaLabel: t("fw.dialog.newName"),
+          onChange: setEditValue,
+          onSubmit: () => void submitNameEdit(),
+          onCancel: cancelNameEdit,
+        }
+      : null;
+  const inlineNewFolderEdit =
+    nameEdit?.kind === "newFolder"
+      ? {
+          value: nameEdit.value,
+          error: nameEdit.error,
+          disabled: nameBrowseWrite.busy,
+          ariaLabel: t("fw.dialog.name"),
+          onChange: setEditValue,
+          onSubmit: () => void submitNameEdit(),
+          onCancel: cancelNameEdit,
+        }
+      : null;
+
   return (
     <section
       ref={paneRef}
@@ -1188,6 +1252,8 @@ export default function FilePane({
         unfilteredCount={unfilteredCount}
         matchingEntries={matchingEntries}
         visibleEntries={visibleEntries}
+        inlineRenameEdit={inlineRenameEdit}
+        inlineNewFolderEdit={inlineNewFolderEdit}
         groupSections={groupSections}
         onGroupToggle={toggleGroup}
         onGridColsChange={setGridCols}

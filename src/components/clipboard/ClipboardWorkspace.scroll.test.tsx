@@ -43,6 +43,7 @@ vi.mock("../../lib/bridge", async (importOriginal) => {
 });
 
 import ClipboardWorkspace from "./ClipboardWorkspace";
+import { __resetWindowHostForTests, setWindowHostRole } from "../../lib/windowHost";
 import type { ClipboardItem, ClipboardView } from "../../lib/bridge";
 import { useClipboardStore, resetClipboardRequestState } from "../../store/useClipboardStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
@@ -125,6 +126,7 @@ function scrollTo(top: number) {
 }
 
 beforeEach(() => {
+  setWindowHostRole("workbench");
   vi.clearAllMocks();
   resetClipboardRequestState();
   bridge.clipboardView.mockResolvedValue(makeView());
@@ -177,7 +179,7 @@ beforeEach(() => {
     exiting: {},
   });
   useSettingsStore.setState({ settings: { clipboard_enabled: true, clipboard_paused: false } as never });
-  useUiStore.setState({ tab: "clipboard", clipboardOpen: false, clipboardLinkTask: null, toast: null });
+  useUiStore.setState({ tab: "clipboard", clipboardOpen: false, clipboardLinkTask: null, toast: null, toasts: [] });
 
   // 受控布局：.clip-body 是滚动容器，行按文档顺序排列。
   originalRect = HTMLElement.prototype.getBoundingClientRect;
@@ -193,9 +195,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  __resetWindowHostForTests();
   HTMLElement.prototype.getBoundingClientRect = originalRect;
   cleanup();
-  useUiStore.setState({ tab: "tasks", clipboardOpen: false, toast: null });
+  useUiStore.setState({ tab: "tasks", clipboardOpen: false, toast: null, toasts: [] });
   useSettingsStore.setState({ settings: null });
 });
 

@@ -181,14 +181,14 @@ beforeEach(() => {
   bridge.clipboardCreateGroup.mockResolvedValue(undefined);
 
   useSettingsStore.setState({ settings: { clipboard_enabled: true, clipboard_paused: false } as never });
-  useUiStore.setState({ tab: "clipboard", clipboardOpen: false, clipboardLinkTask: null, toast: null });
+  useUiStore.setState({ tab: "clipboard", clipboardOpen: false, clipboardLinkTask: null, toast: null, toasts: [] });
 });
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   if (originalIO) globalThis.IntersectionObserver = originalIO;
-  useUiStore.setState({ tab: "tasks", clipboardOpen: false, toast: null });
+  useUiStore.setState({ tab: "tasks", clipboardOpen: false, toast: null, toasts: [] });
   useSettingsStore.setState({ settings: null });
 });
 

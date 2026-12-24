@@ -109,7 +109,7 @@ beforeEach(() => {
       clipboard_paste_interval_files_ms: 900,
     } as never,
   });
-  useUiStore.setState({ toast: null });
+  useUiStore.setState({ toast: null, toasts: [] });
 });
 
 afterEach(() => {

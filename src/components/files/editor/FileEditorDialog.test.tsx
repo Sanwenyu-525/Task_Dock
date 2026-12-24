@@ -82,6 +82,39 @@ it("只在快速预览交接时跳过遮罩和编辑面板的进场动画", asyn
 describe("编辑文件队列与未保存保护", () => {
   beforeEach(mockQueue);
 
+  it("点击遮罩关闭干净会话", async () => {
+    const close = vi.fn();
+    render(<FileEditorDialog request={request} onClose={close} />);
+    await screen.findByLabelText("文本编辑区域");
+    const mask = screen.getByRole("dialog", { name: "编辑文件 你好.txt" }).closest(".fw-editor-mask")!;
+    fireEvent.mouseDown(mask);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("脏会话点击遮罩先确认，遮罩点确认框只取消确认并保留草稿", async () => {
+    const close = vi.fn();
+    render(<FileEditorDialog request={request} onClose={close} />);
+    const input = await screen.findByLabelText("文本编辑区域");
+    fireEvent.change(input, { target: { value: "修改后的正文" } });
+    fireEvent.mouseDown(screen.getByRole("dialog", { name: "编辑文件 你好.txt" }).closest(".fw-editor-mask")!);
+    expect(close).not.toHaveBeenCalled();
+    const guard = screen.getByRole("dialog", { name: "未保存的更改" });
+    fireEvent.mouseDown(guard.closest(".ui-dialog-mask")!);
+    expect(screen.queryByRole("dialog", { name: "未保存的更改" })).toBeNull();
+    expect(close).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("文本编辑区域")).toBe(input);
+    expect(screen.getByText("未保存")).toBeTruthy();
+  });
+
+  it("只按遮罩自身命中触发关闭，点击对话框面板不关闭", async () => {
+    const close = vi.fn();
+    render(<FileEditorDialog request={request} onClose={close} />);
+    await screen.findByLabelText("文本编辑区域");
+    const panel = screen.getByRole("dialog", { name: "编辑文件 你好.txt" });
+    fireEvent.mouseDown(panel);
+    expect(close).not.toHaveBeenCalled();
+  });
+
   it("按路径从队列中间开始，按钮显示邻接文件，端点不循环，混合类型各自加载", async () => {
     render(<FileEditorDialog request={browseRequest} onClose={vi.fn()} />);
     await screen.findByLabelText("文本编辑区域");

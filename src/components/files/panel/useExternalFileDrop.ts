@@ -25,6 +25,7 @@ import {
   type FileDropPayloadHandler,
 } from "../../../lib/fileDrop";
 import { useFilesWorkspaceStore } from "../../../store/useFilesWorkspaceStore";
+import { recordRecentDir } from "../../../lib/filesWorkspace/homeDirs";
 import { useUiStore } from "../../../store/useUiStore";
 import { useLocale } from "../../../hooks/useLocale";
 
@@ -146,7 +147,7 @@ export function useExternalFileDrop({
         if (!stat || stat.kind !== "dir") return "invalid";
         const s = store.getState();
         if (!s.openInPane(hit.paneId, stat.path, "newTab")) return "invalid";
-        s.recordRecentDir(stat.path);
+        void recordRecentDir(stat.path);
         return "opened";
       } catch {
         return isStale() ? "stale" : "invalid";

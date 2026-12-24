@@ -187,7 +187,9 @@ describe("右键菜单关闭生命周期", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "fw.menu.new" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: NEW_FOLDER }));
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-    expect(await screen.findByRole("dialog")).toBeTruthy();
+    // 新建文件夹走共享行内编辑（不弹对话框），菜单关闭后应进入行内输入。
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(container.querySelector(".fw-newfolder-row")).toBeTruthy();
   });
 
   it("关闭后再次右键在新位置重新打开（同一时刻只有一个菜单）", async () => {

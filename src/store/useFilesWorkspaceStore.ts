@@ -44,6 +44,8 @@ import {
   samePath,
 } from "../lib/filesWorkspace/pathUtils";
 import {
+  MAX_DIR_SECTIONS,
+  MAX_DIR_SECTION_NAME,
   MAX_PINNED_DIRS,
   MAX_TAB_HISTORY,
   boundedTabHistory,
@@ -59,6 +61,7 @@ import {
   readFilesWorkspacePersisted,
   type FilesWorkspacePersisted,
   type GridSize,
+  type HomeDirSection,
   type PersistedPane,
   type PersistedScrollAnchor,
   type PersistedState,
@@ -298,8 +301,10 @@ interface FilesWorkspaceState extends FilesWorkspaceData {
    * 与项目维度无关（全局一份），随持久化的 `recentTemplates` 字段共存。
    */
   recentTemplates: string[];
-  /** 用户固定目录（不被 LRU 淘汰）。 */
+  /** 首页目录（字段名沿用 pinnedDirs 兼容旧数据；语义是新增目录，不再叫收藏）。 */
   pinnedDirs: string[];
+  /** 首页目录分区镜像（与 pinnedDirs 同在 file_workspace_layouts 内，胶囊/完整页同帧同步）。 */
+  dirSections: HomeDirSection[];
   /**
    * 列表视图列宽（仅用户拖拽改过的列；全分栏共享，未改列回 CSS 默认值）。
    * 随持久化 `colWidths` 字段跨会话保留。
@@ -449,10 +454,11 @@ export interface FilesWorkspaceActions {
   redoLayout: () => boolean;
   setLayoutEditMode: (value: boolean) => void;
 
-  recordRecentDir: (path: string) => void;
-  /** 清空最近目录（地址栏路径历史）；不触碰固定目录与已打开标签。 */
-  clearRecentDirs: () => void;
-  togglePinnedDir: (path: string) => void;
+  // 首页目录 / 分区 / 最近目录的增删不再挂在 store 上：唯一写入口是
+  // `lib/filesWorkspace/homeDirs.ts`（addPinnedDir / removeHomeDir / togglePinnedDir /
+  // createDirSection / renameDirSection / deleteDirSection / moveDirSection /
+  // setDirSectionCollapsed / moveDirToSection / recordRecentDir / clearRecentDirs），
+  // 胶囊与完整页共用；store 只持有过滤/同步用的镜像。
   /** 把收纳中的标签恢复到指定/活动区域（容量不足则返回 false）。 */
   restoreStashedTab: (tabId: string, paneId?: string) => boolean;
   /** 清空收纳（仅在用户显式操作后调用）。 */
@@ -553,6 +559,32 @@ function mergeStashed(current: FolderTab[], incoming: FolderTab[]): FolderTab[] 
     next.push(tab);
   }
   return next;
+}
+
+/** 分区镜像的安全拷贝：旧快照缺字段 / 字段畸形 / 热更新遗留不完整对象时不抛错，丢弃坏项。 */
+function cloneDirSections(raw: unknown): HomeDirSection[] {
+  if (!Array.isArray(raw)) return [];
+  const out: HomeDirSection[] = [];
+  const seenIds = new Set<string>();
+  for (const item of raw) {
+    if (out.length >= MAX_DIR_SECTIONS) break;
+    if (!item || typeof item !== "object") continue;
+    const section = item as Partial<HomeDirSection>;
+    if (typeof section.id !== "string" || !section.id || seenIds.has(section.id)) continue;
+    const name =
+      typeof section.name === "string" ? section.name.trim().slice(0, MAX_DIR_SECTION_NAME) : "";
+    if (!name) continue;
+    seenIds.add(section.id);
+    out.push({
+      id: section.id,
+      name,
+      collapsed: section.collapsed === true,
+      dirs: Array.isArray(section.dirs)
+        ? section.dirs.filter((path): path is string => typeof path === "string" && path.length > 0)
+        : [],
+    });
+  }
+  return out;
 }
 
 const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
@@ -837,6 +869,7 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
     recentDirs: [],
     recentTemplates: [],
     pinnedDirs: [],
+    dirSections: [],
     colWidths: {},
     trailGhost: DEFAULT_TRAIL_GHOST,
     trailBaseWidths: null,
@@ -905,8 +938,13 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
         maximizedPaneId: null,
         selection: {},
         stashed,
-        pinnedDirs: (state.pinnedDirs ?? []).slice(0, MAX_PINNED_DIRS),
-        recentDirs: (state.recentDirs ?? []).slice(0, MAX_RECENT_DIRS),
+        pinnedDirs: Array.isArray(state.pinnedDirs)
+          ? state.pinnedDirs.filter((path) => typeof path === "string" && path.length > 0).slice(0, MAX_PINNED_DIRS)
+          : [],
+        dirSections: cloneDirSections(state.dirSections),
+        recentDirs: Array.isArray(state.recentDirs)
+          ? state.recentDirs.filter((path) => typeof path === "string" && path.length > 0).slice(0, MAX_RECENT_DIRS)
+          : [],
         colWidths: state.colWidths ?? {},
         trailGhost: state.trailGhost ?? DEFAULT_TRAIL_GHOST,
         // 基线只在留白大于默认值（确实处于压缩态）时有效；旧数据缺失时为 null。
@@ -1034,8 +1072,9 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
             ];
           }),
           activePaneId: s.activePaneId,
-          pinnedDirs: [...s.pinnedDirs],
-          recentDirs: [...s.recentDirs],
+          pinnedDirs: [...(Array.isArray(s.pinnedDirs) ? s.pinnedDirs : [])],
+          dirSections: cloneDirSections(s.dirSections),
+          recentDirs: [...(Array.isArray(s.recentDirs) ? s.recentDirs : [])],
           // 空列宽不写键：与 normalizeState 的「全默认回 undefined」保持同一形态，往返稳定。
           ...(Object.keys(s.colWidths).length > 0 ? { colWidths: { ...s.colWidths } } : {}),
           ...(s.trailGhost !== DEFAULT_TRAIL_GHOST ? { trailGhost: s.trailGhost } : {}),
@@ -1704,33 +1743,6 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
     },
 
     setLayoutEditMode: (value) => set({ layoutEditMode: value }),
-
-    recordRecentDir: (path) => {
-      const target = normalizePath(path);
-      if (!target) return;
-      set((s) => ({ recentDirs: dedupeDirs(s.recentDirs, target).slice(0, MAX_RECENT_DIRS) }));
-      schedulePersist(get);
-    },
-
-    clearRecentDirs: () => {
-      if (get().recentDirs.length === 0) return;
-      set({ recentDirs: [] });
-      schedulePersist(get);
-    },
-
-    togglePinnedDir: (path) => {
-      const target = normalizePath(path);
-      if (!target) return;
-      set((s) => {
-        const exists = s.pinnedDirs.some((p) => samePath(p, target));
-        return {
-          pinnedDirs: exists
-            ? s.pinnedDirs.filter((p) => !samePath(p, target))
-            : [target, ...s.pinnedDirs].slice(0, MAX_PINNED_DIRS),
-        };
-      });
-      schedulePersist(get);
-    },
 
     restoreStashedTab: (tabId, paneId) => {
       const s = get();

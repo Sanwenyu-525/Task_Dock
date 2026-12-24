@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode, RefObject } from "react";
+import { FolderPlus } from "lucide-react";
 import type { FsEntry } from "../../../lib/bridge";
 import type { UseLocaleResult } from "../../../hooks/useLocale";
 import {
@@ -13,6 +14,10 @@ import type { InspectorDirectoryOverview } from "../../../lib/filesWorkspace/pre
 import { useFilesWorkspaceStore, type FolderTab } from "../../../store/useFilesWorkspaceStore";
 import Spinner from "../../ui/Spinner";
 import FileList from "../FileList";
+import EntryNameInput, {
+  type InlineNewFolderEditBinding,
+  type InlineRenameEditBinding,
+} from "../browse/EntryNameInput";
 import PaneEmptyDirectory from "./PaneEmptyDirectory";
 import PaneNoticeBanners from "./PaneNoticeBanners";
 import type { PaneSearchUiState, Props } from "./paneTypes";
@@ -56,6 +61,10 @@ type PaneContentBodyProps = {
   unfilteredCount: number;
   matchingEntries: FsEntry[];
   visibleEntries: FileListProps["entries"];
+  /** 行内重命名绑定（完整页与胶囊共用共享内核）；空表示无重命名编辑。 */
+  inlineRenameEdit?: InlineRenameEditBinding | null;
+  /** 列表顶部行内「新建文件夹」绑定；空表示无新建编辑。 */
+  inlineNewFolderEdit?: InlineNewFolderEditBinding | null;
   groupSections: FileListProps["groupSections"];
   onGroupToggle: FileListProps["onGroupToggle"];
   onGridColsChange: (cols: number) => void;
@@ -124,6 +133,8 @@ export default function PaneContentBody({
   unfilteredCount,
   matchingEntries,
   visibleEntries,
+  inlineRenameEdit = null,
+  inlineNewFolderEdit = null,
   groupSections,
   onGroupToggle,
   onGridColsChange,
@@ -207,6 +218,38 @@ export default function PaneContentBody({
             </div>
           )}
 
+        {/* 行内新建文件夹（共享 EntryNameInput）：输入直接占一行，不弹对话框；错误就地提示。 */}
+        {inlineNewFolderEdit && (
+          <div className="fw-inline-edit-row fw-newfolder-row">
+            <span className="fw-row-icon fw-inline-edit-icon" aria-hidden="true">
+              <FolderPlus size={15} strokeWidth={1.6} />
+            </span>
+            <div className="fw-inline-edit-field">
+              <EntryNameInput
+                className="fw-row-name fw-row-name-input"
+                value={inlineNewFolderEdit.value}
+                ariaLabel={inlineNewFolderEdit.ariaLabel}
+                selectStem={false}
+                disabled={inlineNewFolderEdit.disabled}
+                onChange={inlineNewFolderEdit.onChange}
+                onSubmit={inlineNewFolderEdit.onSubmit}
+                onCancel={inlineNewFolderEdit.onCancel}
+              />
+              {inlineNewFolderEdit.error && (
+                <p className="fw-inline-edit-error" role="alert">
+                  {inlineNewFolderEdit.error}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+        {/* 行内重命名错误（输入框在条目行内；错误就地显示在列表上方，不弹窗）。 */}
+        {inlineRenameEdit?.error && (
+          <p className="fw-inline-edit-error" role="alert">
+            {inlineRenameEdit.error}
+          </p>
+        )}
+
         {/* 内容区 */}
         {dirError ? (
           <div className="fw-body-error" role="alert">
@@ -271,6 +314,7 @@ export default function PaneContentBody({
             groupSections={groupSections}
             onGroupToggle={onGroupToggle}
             dirPath={dirPath}
+            editing={inlineRenameEdit}
             viewMode={tab.viewMode}
             gridSize={tab.gridSize ?? "medium"}
             sortField={tab.sortField}

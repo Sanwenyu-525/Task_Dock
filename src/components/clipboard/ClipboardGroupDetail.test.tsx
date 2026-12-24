@@ -129,7 +129,7 @@ beforeEach(() => {
   bridge.workspaceList.mockResolvedValue([]);
   bridge.clipboardAgentTargets.mockResolvedValue([]);
   useSettingsStore.setState({ settings: {} as never });
-  useUiStore.setState({ toast: null });
+  useUiStore.setState({ toast: null, toasts: [] });
   useClipboardStore.setState({
     view: null,
     exiting: {},

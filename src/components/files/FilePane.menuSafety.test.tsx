@@ -297,9 +297,23 @@ describe("命名事务", () => {
     ["newFolder", "folder", "fw.menu.newFolderName"],
     ["newText", "file", "fw.menu.newFileName"],
     ["newMarkdown", "file", "fw.menu.newMarkdownName"],
-  ] as const)("%s 只在确认后写盘，并保留完整自定义扩展名", async (key, kind, defaultName) => {
+  ] as const)("%s 只在确认后写盘，并保留完整自定义扩展名", async (key, _kind, defaultName) => {
     hydrate();
     renderPane();
+    if (key === "newFolder") {
+      // 新建文件夹走共享行内编辑（不弹对话框），Enter 确认后才写盘。
+      await blankMenu();
+      fireEvent.click(screen.getByRole("menuitem", { name: "fw.menu.new" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "fw.menu.newFolder" }));
+      const input = (await screen.findByDisplayValue(defaultName)) as HTMLInputElement;
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(bridgeMocks.fsCreateDir).not.toHaveBeenCalled();
+      fireEvent.change(input, { target: { value: "自定义.data.md" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      await waitFor(() => expect(screen.queryByDisplayValue("自定义.data.md")).toBeNull());
+      expect(bridgeMocks.fsCreateDir).toHaveBeenCalledExactlyOnceWith(DIR, "自定义.data.md");
+      return;
+    }
     const dialog = await chooseNew(key);
     const input = within(dialog).getByRole("textbox") as HTMLInputElement;
     expect(input.value).toBe(defaultName);
@@ -308,7 +322,7 @@ describe("命名事务", () => {
     fireEvent.change(input, { target: { value: "自定义.data.md" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "common.confirm" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(kind === "folder" ? bridgeMocks.fsCreateDir : bridgeMocks.fsCreateFile).toHaveBeenCalledExactlyOnceWith(DIR, "自定义.data.md");
+    expect(bridgeMocks.fsCreateFile).toHaveBeenCalledExactlyOnceWith(DIR, "自定义.data.md");
   });
 
   it("失败保留输入和错误，允许修改后重试；忙碌时不重复提交", async () => {

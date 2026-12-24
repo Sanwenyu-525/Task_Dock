@@ -33,6 +33,8 @@ const bridgeMocks = vi.hoisted(() => ({
   onRecycleJobProgress: vi.fn(async () => () => {}),
   clipboardSequenceNow: vi.fn(async () => 1),
   clipboardReadFilesForPaste: vi.fn(async (): Promise<{ sequence: number; files: string[] } | null> => null),
+  // homeDirs 内核立即写盘会走 settings.update → bridge.updateSettings；回显合并后的快照。
+  updateSettings: vi.fn(async (patch: Record<string, unknown>) => patch),
 }));
 
 vi.mock("../../lib/bridge", () => bridgeMocks);
@@ -58,6 +60,7 @@ import { messages as zhMessages } from "../../locales/zh-CN/files-navigation";
 import { messages as enMessages } from "../../locales/en-US/files-navigation";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
+import { togglePinnedDir } from "../../lib/filesWorkspace/homeDirs";
 import { FILE_WORKSPACE_SETTING_KEY, FILE_WORKSPACE_VERSION } from "../../lib/filesWorkspace/persist";
 import { cancelFwDrag, clearFwClipboard } from "../../lib/filesWorkspace/interactions";
 import { FW_EVENT } from "../../lib/filesWorkspace/events";
@@ -431,7 +434,7 @@ describe("打开文件夹对话框", () => {
     const storedPath = "D:\\Cloud\\mru-alias";
     await renderPanel();
     act(() => {
-      useFilesWorkspaceStore.getState().togglePinnedDir(storedPath);
+      void togglePinnedDir(storedPath);
       useFilesWorkspaceStore.setState({ recentDirs: ["d:/Cloud/mru-alias/"] });
     });
     const dialog = await openDialog();
@@ -447,7 +450,7 @@ describe("打开文件夹对话框", () => {
     const storedPath = "D:\\Cloud\\Desktop";
     bridgeMocks.fsKnownFoldersList.mockResolvedValue([{ ...fullDesktop, path: "d:/Cloud/Desktop/" }]);
     await renderPanel();
-    act(() => useFilesWorkspaceStore.getState().togglePinnedDir(storedPath));
+    act(() => void togglePinnedDir(storedPath));
     const dialog = await openDialog();
     const places = within(dialog).getByRole("region", { name: "Quick places" });
     const desktop = await within(places).findByRole("button", { name: /^Desktop/ });

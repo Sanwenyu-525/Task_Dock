@@ -131,6 +131,8 @@ export interface FileListProps {
    * 只回调条目，确认对话框与 fsDeleteJobStart(paths,false) 链路由调用方统一执行。
    */
   onEntryDelete?: (entry: FsEntry) => void;
+  /** 行内重命名绑定（与胶囊共用 EntryNameInput / useEntryNameEdit）；仅匹配路径的条目渲染输入框。 */
+  editing?: import("./browse/EntryNameInput").InlineRenameEditBinding | null;
   /** 列表行尾部空白带「等同空白」语义（TRAIL_PAD）：按下/右键/点击由调用方接空白处理。 */
   onTrailPointerDown?: (e: React.PointerEvent) => void;
   onTrailContextMenu?: (e: React.MouseEvent) => void;
@@ -169,6 +171,7 @@ export default function FileList({
   onBlankClick,
   onGridColsChange,
   onEntryDelete,
+  editing,
   onTrailPointerDown,
   onTrailContextMenu,
   marqueeEnabled = true,
@@ -293,6 +296,7 @@ export default function FileList({
     layout,
     trailPad,
     deleteLabel,
+    editing,
     folderTypeLabel,
     fileTypeLabel,
     // 分组表头文案由本组件用当前语言绑定，渲染函数不直接依赖 i18n。

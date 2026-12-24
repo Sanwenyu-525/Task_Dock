@@ -11,6 +11,7 @@ import { FileSearchSessionController } from "../../lib/filesWorkspace/fileSearch
 import { matchesPaneEntry, type PaneSearchResult } from "../../lib/filesWorkspace/paneSearch";
 import { joinPath, normalizePath } from "../../lib/filesWorkspace/pathUtils";
 import { sortDirEntries } from "../../lib/filesWorkspace/sortDirEntries";
+import { useDirectoryRealtime } from "../files/browse/useDirListing";
 import type { PreviewRequest } from "../files/QuickPreviewDialog";
 import { Select } from "../ui";
 import SearchField from "../ui/SearchField";
@@ -42,8 +43,6 @@ type SearchState = { query: string; listing: DirState["listing"]; showHidden: bo
   | { status: "loaded"; result: PaneSearchResult }
 );
 const ROW_BATCH = 200;
-// Keep the same visible-directory cadence as the file workspace.
-const DIRECTORY_POLL_MS = 4000;
 const NO_GROUP = "none";
 
 /** Directory entries, not arbitrary user paths, are the only forward navigation input. */
@@ -105,30 +104,16 @@ function FolderContents({
     provider.load(path);
     return () => { active = false; unsubscribe(); };
   }, [path, provider]);
-  useEffect(() => {
-    const poll = provider.poll;
-    if (!browserVisible || !poll) return;
-    let timer: number | undefined;
-    const stopPolling = () => {
-      if (timer === undefined) return;
-      window.clearInterval(timer);
-      timer = undefined;
-    };
-    const updatePolling = () => {
-      if (document.visibilityState === "hidden") {
-        stopPolling();
-      } else if (timer === undefined) {
-        poll(path);
-        timer = window.setInterval(() => poll(path), DIRECTORY_POLL_MS);
-      }
-    };
-    document.addEventListener("visibilitychange", updatePolling);
-    updatePolling();
-    return () => {
-      document.removeEventListener("visibilitychange", updatePolling);
-      stopPolling();
-    };
-  }, [path, provider, browserVisible]);
+  // 目录实时性：复用共享内核 useDirectoryRealtime（与胶囊/完整页同一份签名轮询与
+  // 可见性闸门），不再在本组件自建 setInterval / visibilitychange 轮询块。
+  const pollDirectory = provider.poll;
+  useDirectoryRealtime({
+    active: browserVisible && Boolean(pollDirectory),
+    key: path,
+    immediate: true,
+    watchFocus: false,
+    onPoll: () => pollDirectory?.(path),
+  });
 
   const searchQuery = query.trim();
   const pathMissing = directory.error === "DIR_MISSING";

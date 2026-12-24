@@ -1,10 +1,14 @@
 import { useCallback } from "react";
 import type { UseLocaleResult } from "../../../hooks/useLocale";
-import { fsOpenTerminal } from "../../../lib/bridge";
 import { isLogged, logEvent } from "../../../lib/diagnostics";
 import { errorMessage } from "../../../lib/errors";
 import { TERMINAL_SUGGESTIONS, type TerminalKind } from "../../../lib/filesWorkspace/addressInput";
 import { useUiStore } from "../../../store/useUiStore";
+import {
+  FULL_PAGE_BROWSE_MESSAGES,
+  useBrowseActions,
+  type BrowseSystemActionId,
+} from "../browse/useBrowseActions";
 
 type ShowToast = ReturnType<typeof useUiStore.getState>["showToast"];
 
@@ -13,11 +17,22 @@ type UsePaneSystemActionsArgs = {
   showToast: ShowToast;
 };
 
+/** 系统动作在 toast 里展示的动作名（完整页口径，键透传）。 */
+const SYSTEM_ACTION_LABEL_KEY: Record<BrowseSystemActionId, Parameters<UseLocaleResult["t"]>[0]> = {
+  open: "fw.menu.open",
+  reveal: "fw.menu.reveal",
+  terminal: "fw.menu.openTerminal",
+  properties: "fw.menu.nativeProps",
+};
+
 /**
  * 系统集成动作（用默认程序打开、资源管理器属性、终端启动）的统一出口。
  *
  * 失败不吞异常也不伪造成功：原始 Error 的归属标记保留，只有未被归属的错误补一条
  * 诊断；展示文案可翻译，但不重新包装 Error，避免同一故障重复记录。
+ *
+ * IPC 调用表与忙态互斥收敛在共享内核 `useBrowseActions`；本 hook 只负责完整页的
+ * 失败归因（诊断 + `fw.error.systemAction` toast）与终端错误码翻译。
  */
 export function usePaneSystemActions({ t, showToast }: UsePaneSystemActionsArgs) {
   /**
@@ -44,23 +59,6 @@ export function usePaneSystemActions({ t, showToast }: UsePaneSystemActionsArgs)
       });
     },
     [showToast, t],
-  );
-
-  /**
-   * 系统集成动作统一出口（FW-SYS-001）：不吞异常。
-   * 失败转可读 toast；不改变 Rust 侧路径校验语义。
-   */
-  const runFileSystemAction = useCallback(
-    (actionName: string, action: () => Promise<unknown>): void => {
-      void (async () => {
-        try {
-          await action();
-        } catch (e) {
-          recordSystemActionFailure(actionName, e, errorMessage(e));
-        }
-      })();
-    },
-    [recordSystemActionFailure],
   );
 
   /** 终端展示名：建议项与错误文案共用同一份映射，避免两处各写一套。 */
@@ -107,28 +105,47 @@ export function usePaneSystemActions({ t, showToast }: UsePaneSystemActionsArgs)
     [t, terminalLabel],
   );
 
+  const browse = useBrowseActions({
+    t,
+    messages: FULL_PAGE_BROWSE_MESSAGES,
+    notify: (text, kind) => showToast(text, { kind }),
+    onSystemFailure: (action, error, display) =>
+      recordSystemActionFailure(t(SYSTEM_ACTION_LABEL_KEY[action]), error, display),
+    describeSystemError: (action, error, kind) =>
+      action === "terminal" ? describeTerminalError(error, kind) : errorMessage(error),
+  });
+
+  /**
+   * 系统集成动作统一出口（FW-SYS-001）：不吞异常。
+   * 失败转可读 toast；不改变 Rust 侧路径校验语义。
+   */
+  const runFileSystemAction = useCallback(
+    (actionName: string, action: () => Promise<unknown>): void => {
+      void (async () => {
+        try {
+          await action();
+        } catch (e) {
+          recordSystemActionFailure(actionName, e, errorMessage(e));
+        }
+      })();
+    },
+    [recordSystemActionFailure],
+  );
+
   /**
    * 启动终端（目标由调用方固定：当前窗格目录或单个条目）。
    * 失败保留原始 Error 的归属标记，只翻译展示文案，不再 throw 新 Error。
    */
   const launchTerminalAt = useCallback(
-    async (target: string, kind?: TerminalKind): Promise<boolean> => {
-      try {
-        // 不传 kind 时保持旧调用形状（args 中不出现 undefined），默认策略由 Rust 决定。
-        if (kind === undefined) await fsOpenTerminal(target);
-        else await fsOpenTerminal(target, kind);
-        return true;
-      } catch (error) {
-        recordSystemActionFailure(
-          t("fw.menu.openTerminal"),
-          error,
-          describeTerminalError(error, kind),
-        );
-        return false;
-      }
-    },
-    [describeTerminalError, recordSystemActionFailure, t],
+    (target: string, kind?: TerminalKind): Promise<boolean> => browse.terminal(target, kind),
+    [browse],
   );
 
-  return { recordSystemActionFailure, runFileSystemAction, terminalLabel, describeTerminalError, launchTerminalAt };
+  return {
+    recordSystemActionFailure,
+    runFileSystemAction,
+    terminalLabel,
+    describeTerminalError,
+    launchTerminalAt,
+  };
 }

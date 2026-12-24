@@ -9,6 +9,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import type { FsEntry } from "../../lib/bridge";
 import type { FileEntryGroup, FileGroupRows } from "../../lib/filesWorkspace/fileGroups";
 import { joinPath, pathKey } from "../../lib/filesWorkspace/pathUtils";
+import type { InlineRenameEditBinding } from "./browse/EntryNameInput";
 import { GROUP_ROW_H, type GridLayout, type GridMetrics } from "./listMetrics";
 import { GridCell, ListRow } from "./listRows";
 
@@ -31,6 +32,7 @@ export interface VirtualRowContext {
   layout: GridLayout;
   trailPad: number;
   deleteLabel?: string;
+  editing?: InlineRenameEditBinding | null;
   folderTypeLabel: string;
   fileTypeLabel: string;
   groupLabel: (group: FileEntryGroup) => string;
@@ -65,6 +67,7 @@ export function renderVirtualRow(rowIndex: number, ctx: VirtualRowContext): Reac
     layout,
     trailPad,
     deleteLabel,
+    editing,
     folderTypeLabel,
     fileTypeLabel,
     groupLabel,
@@ -119,6 +122,7 @@ export function renderVirtualRow(rowIndex: number, ctx: VirtualRowContext): Reac
           onTrailContextMenu={onTrailContextMenu}
           onTrailBlankClick={onBlankClick}
           trailPad={trailPad}
+          edit={editing && editing.path === path ? editing : null}
           onPointerDown={onEntryPointerDown}
           onDoubleClick={onEntryActivate}
           onContextMenu={onEntryContextMenu}
@@ -157,6 +161,7 @@ export function renderVirtualRow(rowIndex: number, ctx: VirtualRowContext): Reac
               thumbnailEpoch={thumbnailEpoch}
               grid={grid}
               deleteLabel={deleteLabel}
+              edit={editing && editing.path === path ? editing : null}
               onPointerDown={onEntryPointerDown}
               onDoubleClick={onEntryActivate}
               onContextMenu={onEntryContextMenu}

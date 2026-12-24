@@ -14,6 +14,7 @@ import {
   type FilesWorkspacePersisted,
 } from "../lib/filesWorkspace/persist";
 import { normalizePath } from "../lib/filesWorkspace/pathUtils";
+import { recordRecentDir, togglePinnedDir } from "../lib/filesWorkspace/homeDirs";
 import { useFilesWorkspaceStore } from "./useFilesWorkspaceStore";
 
 const memSettings: { settings: Record<string, unknown>; update: (patch: Record<string, unknown>) => Promise<void> } = {
@@ -532,8 +533,8 @@ describe("P1 布局持久化与恢复", () => {
       { path: "D:\\b" },
     ]);
     state().setActiveTab(ids[0], state().panes[ids[0]].tabs[3].tabId);
-    state().togglePinnedDir("D:\\pinned");
-    state().recordRecentDir("D:\\recent");
+    await togglePinnedDir("D:\\pinned");
+    await recordRecentDir("D:\\recent");
     expect(state().applyLayoutPresetPreservingTabs("single").ok).toBe(true);
     expect(state().stashed.length).toBeGreaterThan(0);
     await state().persistNow();

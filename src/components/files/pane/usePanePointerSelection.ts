@@ -1,7 +1,8 @@
 import { useCallback } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { fsOpen, type FsEntry } from "../../../lib/bridge";
+import type { FsEntry } from "../../../lib/bridge";
 import { errorMessage } from "../../../lib/errors";
+import { runBrowseSystemAction } from "../browse/useBrowseActions";
 import {
   mergeMarqueeSelection,
   type MarqueeSelectionMode,
@@ -152,7 +153,7 @@ export function usePanePointerSelection({
       store.getState().openInPane(paneId, path, "replace");
       return;
     }
-    void fsOpen(path).catch((e) => {
+    void runBrowseSystemAction("open", path).catch((e) => {
       showToast(t("fw.error.openFailed", { error: errorMessage(e) }), { kind: "error" });
     });
   };

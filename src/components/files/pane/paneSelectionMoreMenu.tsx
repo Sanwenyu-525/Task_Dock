@@ -11,7 +11,8 @@ import {
   Trash2,
 } from "lucide-react";
 import type { UseLocaleResult } from "../../../hooks/useLocale";
-import { fsOpenWith, fsShowProperties, type FsEntry } from "../../../lib/bridge";
+import { fsOpenWith, type FsEntry } from "../../../lib/bridge";
+import { runBrowseSystemAction } from "../browse/useBrowseActions";
 import { joinPath } from "../../../lib/filesWorkspace/pathUtils";
 import type { DropdownMenuItem } from "../../ui/DropdownMenu";
 import type { FileMenuSource } from "../fileContextMenu";
@@ -151,7 +152,9 @@ export function buildSelectionMoreMenu({
             label: t("fw.menu.nativeProps"),
             icon: <Info size={13} />,
             onSelect: () =>
-              runFileSystemAction(t("fw.menu.nativeProps"), () => fsShowProperties(selectedPaths[0])),
+              runFileSystemAction(t("fw.menu.nativeProps"), () =>
+                runBrowseSystemAction("properties", selectedPaths[0]),
+              ),
           },
         ]
       : []),

@@ -25,6 +25,7 @@ import { readCssSource } from "../../test/readCssSource";
 
 const css = readCssSource("src/components/files/files.css");
 const tooltipLayerSrc = readFileSync("src/components/ui/TooltipLayer.tsx", "utf8");
+const tooltipPositionSrc = readFileSync("src/components/ui/tooltipPosition.ts", "utf8");
 const popoverSrc = readFileSync("src/components/ui/Popover.tsx", "utf8");
 
 /** 取首个匹配选择器规则块的声明体（不含注释与花括号）。 */
@@ -181,8 +182,9 @@ describe("标签 Tooltip 不被窗格边界裁切", () => {
   });
 
   it("定位做视口边缘收敛，气泡不会溢出窗口", () => {
+    // 2026-12-16：定位纯函数与边缘内边距拆到 tooltipPosition（TooltipLayer 只做托管与渲染）。
     expect(tooltipLayerSrc).toContain("computeTooltipPosition");
-    expect(tooltipLayerSrc).toContain("VIEWPORT_PADDING");
+    expect(tooltipPositionSrc).toContain("VIEWPORT_PADDING");
   });
 });
 

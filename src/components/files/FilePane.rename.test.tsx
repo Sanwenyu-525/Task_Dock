@@ -152,7 +152,8 @@ describe("改名成功后同步标签路径", () => {
     const remap = vi
       .spyOn(useFilesWorkspaceStore.getState(), "remapTabPaths")
       .mockReturnValue(1);
-    fireEvent.click(screen.getByText("common.confirm"));
+    // 行内编辑：Enter 确认（不再弹对话框，无 common.confirm 按钮）。
+    fireEvent.keyDown(input, { key: "Enter" });
 
     await waitFor(() => expect(bridgeMocks.fsRename).toHaveBeenCalledWith(OLD_PATH, "new"));
     expect(remap).toHaveBeenCalledTimes(1);
@@ -180,9 +181,13 @@ describe("改名成功后同步标签路径", () => {
     const remap = vi
       .spyOn(useFilesWorkspaceStore.getState(), "remapTabPaths")
       .mockReturnValue(0);
-    fireEvent.click(screen.getByText("common.confirm"));
+    const input = (await screen.findByDisplayValue("new")) as HTMLInputElement;
+    fireEvent.keyDown(input, { key: "Enter" });
 
     await waitFor(() => expect(bridgeMocks.fsRename).toHaveBeenCalled());
     expect(remap).not.toHaveBeenCalled();
+    // 失败就地提示，保留输入与编辑态（不关编辑框）。
+    expect((await screen.findByRole("alert")).textContent).toBe("拒绝访问");
+    expect((screen.getByDisplayValue("new") as HTMLInputElement).disabled).toBe(false);
   });
 });

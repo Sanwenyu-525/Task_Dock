@@ -9,6 +9,7 @@ import { Play, Trash2 } from "lucide-react";
 
 import type { FsEntry } from "../../lib/bridge";
 import { fileVisual, formatModified, formatSize, toneVar } from "../../lib/filesWorkspace/fileMeta";
+import EntryNameInput, { type InlineRenameEditBinding } from "./browse/EntryNameInput";
 import { LIST_ROW_H, TRAIL_PAD, type GridMetrics } from "./listMetrics";
 import { peekThumbnail, requestThumbnail } from "./preview/thumbnails";
 
@@ -41,6 +42,8 @@ export interface EntryRowProps {
   onTrailBlankClick?: () => void;
   /** 行尾预留带宽度（用户拖表头最后一条竖线后的实际值；默认 TRAIL_PAD）。 */
   trailPad?: number;
+  /** 行内重命名绑定：仅当绑定路径等于本条目时渲染输入框（共享 EntryNameInput）。 */
+  edit?: InlineRenameEditBinding | null;
   onPointerDown: (e: React.PointerEvent, entry: FsEntry, index: number) => void;
   onDoubleClick: (entry: FsEntry) => void;
   onContextMenu: (e: React.MouseEvent, entry: FsEntry) => void;
@@ -91,6 +94,7 @@ export const ListRow = memo(function ListRow({
   onTrailContextMenu,
   onTrailBlankClick,
   trailPad = TRAIL_PAD,
+  edit,
   onPointerDown,
   onDoubleClick,
   onContextMenu,
@@ -136,16 +140,29 @@ export const ListRow = memo(function ListRow({
       <span className="fw-row-icon" aria-hidden="true" style={{ color: toneVar(visual.tone) }}>
         <Icon size={15} strokeWidth={1.6} />
       </span>
-      <span className="fw-row-name" title={entry.name}>
-        {entry.name}
-      </span>
+      {edit ? (
+        <EntryNameInput
+          className="fw-row-name fw-row-name-input"
+          value={edit.value}
+          ariaLabel={edit.ariaLabel}
+          selectStem={entry.kind === "file"}
+          disabled={edit.disabled}
+          onChange={edit.onChange}
+          onSubmit={edit.onSubmit}
+          onCancel={edit.onCancel}
+        />
+      ) : (
+        <span className="fw-row-name" title={entry.name}>
+          {entry.name}
+        </span>
+      )}
       {isDropTarget && dropLabel ? (
         <span className="fw-row-drop-hint" title={path}>{dropLabel}</span>
       ) : null}
       <span className="fw-row-time">{formatModified(entry.modifiedMs)}</span>
       <span className="fw-row-size">{entry.kind === "dir" ? "—" : formatSize(entry.size)}</span>
       <span className="fw-row-type">{typeLabel}</span>
-      {onDelete && deleteLabel ? (
+      {!edit && onDelete && deleteLabel ? (
         <EntryDeleteButton entry={entry} label={deleteLabel} onDelete={onDelete} />
       ) : null}
     </div>
@@ -166,6 +183,7 @@ export const GridCell = memo(function GridCell({
   thumbnailEpoch = 0,
   grid,
   deleteLabel,
+  edit,
   onPointerDown,
   onDoubleClick,
   onContextMenu,
@@ -230,13 +248,26 @@ export const GridCell = memo(function GridCell({
           </span>
         ) : null}
       </span>
-      <span className="fw-cell-name" data-tip={entry.name} style={{ fontSize: grid.fontSize }}>
-        {entry.name}
-      </span>
+      {edit ? (
+        <EntryNameInput
+          className="fw-cell-name fw-cell-name-input"
+          value={edit.value}
+          ariaLabel={edit.ariaLabel}
+          selectStem={entry.kind === "file"}
+          disabled={edit.disabled}
+          onChange={edit.onChange}
+          onSubmit={edit.onSubmit}
+          onCancel={edit.onCancel}
+        />
+      ) : (
+        <span className="fw-cell-name" data-tip={entry.name} style={{ fontSize: grid.fontSize }}>
+          {entry.name}
+        </span>
+      )}
       {isDropTarget && dropLabel ? (
         <span className="fw-cell-drop-hint" title={path}>{dropLabel}</span>
       ) : null}
-      {onDelete && deleteLabel ? (
+      {!edit && onDelete && deleteLabel ? (
         <EntryDeleteButton entry={entry} label={deleteLabel} onDelete={onDelete} />
       ) : null}
     </div>

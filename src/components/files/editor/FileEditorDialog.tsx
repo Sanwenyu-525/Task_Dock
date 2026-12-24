@@ -215,7 +215,7 @@ function EditorSession({ request, files, index, autoFocus, onNavigate, onClose, 
     <>
       <Dialog open onClose={requestClose} ariaLabel={t("fw.editor.aria", { name })}
         className={request.fromPreview && autoFocus ? "fw-editor-mask fw-editor-mask--preview-handoff" : "fw-editor-mask"}
-        panelClassName="fw-editor-dialog" dismissOnScrim={false}
+        panelClassName="fw-editor-dialog"
         title={<span ref={navigationRoot} className="fw-editor-heading"><FilePenLine size={18} aria-hidden="true" />
           <span className="fw-editor-identity" tabIndex={0} data-tip-full="" data-tip-placement="bottom"
             onFocus={(e) => syncTruncatedTip(e.currentTarget, ".fw-editor-path", request.path)}
@@ -259,7 +259,7 @@ function EditorSession({ request, files, index, autoFocus, onNavigate, onClose, 
         </FileBrowseStage>
       </Dialog>
       <Dialog open={guard !== null} onClose={() => { if (!busy.current) updateGuard(null); }} title={t(guardTitle)}
-        ariaLabel={t(guardAria)} size="sm" dismissOnScrim={false}
+        ariaLabel={t(guardAria)} size="sm"
         footer={<>
           {guard && guardKind !== "reload" && !conflict && !needsReload ? <button type="button" className="btn primary" onClick={() => void save(guard)}
             disabled={saving || !ready || loaded?.file.readonly}>{t(guardKind === "switch" ? "fw.editor.saveSwitch" : "fw.editor.saveClose")}</button> : null}

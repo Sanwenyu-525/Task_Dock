@@ -4,6 +4,11 @@ import { createElement } from "react";
 import type { UseLocaleResult } from "../../hooks/useLocale";
 import type { FsEntry } from "../../lib/bridge";
 import { TERMINAL_SUGGESTIONS, type TerminalKind } from "../../lib/filesWorkspace/addressInput";
+import {
+  FULL_BROWSE,
+  isBrowseActionAllowed,
+  type BrowseCapabilities,
+} from "./browse/capabilities";
 import type { FwEventDetailMap } from "../../lib/filesWorkspace/events";
 import { FILE_GROUP_FIELDS } from "../../lib/filesWorkspace/fileGroups";
 import { pathCopyText, type PathCopyIntent } from "../../lib/filesWorkspace/pathCopyText";
@@ -71,11 +76,16 @@ interface FileMenuInput {
   archiveItems?: DropdownMenuItem[];
   windowsNewItems?: DropdownMenuItem[];
   windowsNewStatus?: string;
+  /** 浏览能力开关；缺省 `FULL_BROWSE`（完整页行为不变）。 */
+  capabilities?: BrowseCapabilities;
   actions: FileMenuActions;
 }
 
 export function buildFileContextMenu(input: FileMenuInput): DropdownMenuItem[] {
   const { context, tab, t, actions: a } = input;
+  const caps = input.capabilities ?? FULL_BROWSE;
+  const allowAction = (id: Parameters<typeof isBrowseActionAllowed>[0]) =>
+    isBrowseActionAllowed(id, caps);
   const separator = (key: string): DropdownMenuItem => ({ key, separator: true });
   const terminal = (blank: boolean, disabled = false): DropdownMenuItem => ({
     key: blank ? "openTerminalHere" : "terminal",
@@ -133,19 +143,23 @@ export function buildFileContextMenu(input: FileMenuInput): DropdownMenuItem[] {
         description: input.canUndoDelete ? undefined : t("fw.menu.undoDeleteUnavailable"),
         onSelect: a.undoDelete },
       separator("clipboardDivider"),
-      { key: "paste", label: t("fw.menu.paste"), disabled: !input.pasteEnabled, onSelect: a.paste },
+      ...(allowAction("paste") ? [
+        { key: "paste", label: t("fw.menu.paste"), disabled: !input.pasteEnabled, onSelect: a.paste },
+      ] : []),
       ...(input.cutCount ? [{ key: "cancelCut", label: t("fw.menu.cancelCut", { count: input.cutCount }), onSelect: a.cancelCut }] : []),
-      { key: "new", label: t("fw.menu.new"), children: [
-        ...(input.windowsNewItems ? [
-          ...input.windowsNewItems,
-          separator("localTemplatesDivider"),
-        ] : [
-          { key: "newDir", label: t("fw.menu.newFolder"), icon: createElement(Folder, { size: 16 }), onSelect: () => a.create("folder") },
-          { key: "newText", label: t("fw.menu.newText"), icon: createElement(FileText, { size: 16 }), onSelect: () => a.create("text") },
-        ]),
-        { key: "newMarkdown", label: t("fw.menu.newMarkdown"), icon: createElement(FileCode2, { size: 16 }), onSelect: () => a.create("markdown") },
-        ...(input.windowsNewStatus ? [{ key: "windowsNewStatus", label: input.windowsNewStatus, disabled: true }] : []),
-      ] },
+      ...(allowAction("newFolder") ? [
+        { key: "new", label: t("fw.menu.new"), children: [
+          ...(input.windowsNewItems ? [
+            ...input.windowsNewItems,
+            separator("localTemplatesDivider"),
+          ] : [
+            { key: "newDir", label: t("fw.menu.newFolder"), icon: createElement(Folder, { size: 16 }), onSelect: () => a.create("folder") },
+            { key: "newText", label: t("fw.menu.newText"), icon: createElement(FileText, { size: 16 }), onSelect: () => a.create("text") },
+          ]),
+          { key: "newMarkdown", label: t("fw.menu.newMarkdown"), icon: createElement(FileCode2, { size: 16 }), onSelect: () => a.create("markdown") },
+          ...(input.windowsNewStatus ? [{ key: "windowsNewStatus", label: input.windowsNewStatus, disabled: true }] : []),
+        ] },
+      ] : []),
       separator("systemDivider"),
       terminal(true),
       { key: "reveal", label: t("fw.menu.openExplorer"), onSelect: a.reveal },
@@ -183,7 +197,9 @@ export function buildFileContextMenu(input: FileMenuInput): DropdownMenuItem[] {
       ] : []),
       separator("openDivider"),
     ] : []),
-    { key: "cut", label: t("fw.menu.cut"), onSelect: () => a.clipboard("cut") },
+    ...(allowAction("clipboardCut") ? [
+      { key: "cut", label: t("fw.menu.cut"), onSelect: () => a.clipboard("cut") },
+    ] : []),
     { key: "copy", label: t("fw.menu.copy"), onSelect: () => a.clipboard("copy") },
     ...(input.systemExportSupported ? [{ key: "copySystemFiles", label: t("fw.menu.copySystemFiles"), description: t("fw.menu.copySystemFilesHint"), disabled: input.systemExportBusy, onSelect: a.exportSystem }] : []),
     { key: "copyInfo", label: t("fw.menu.copyInfo"), children: [
@@ -191,11 +207,14 @@ export function buildFileContextMenu(input: FileMenuInput): DropdownMenuItem[] {
       { key: "copyPath", label: t("fw.menu.copyPath"), onSelect: () => a.copyText(context.selection.join("\r\n")) },
       copyInfo("parent", t("fw.menu.copyParent")), copyInfo("relative", t("fw.menu.copyRelative")),
     ] },
-    ...(single && folder ? [{ key: "pasteTo", label: t("fw.menu.pasteToFolder"), disabled: !input.pasteEnabled, onSelect: a.paste }] : []),
+    ...(single && folder && allowAction("paste") ? [{ key: "pasteTo", label: t("fw.menu.pasteToFolder"), disabled: !input.pasteEnabled, onSelect: a.paste }] : []),
     separator("transferDivider"),
-    transfer("copy"), transfer("move"),
-    single ? { key: "rename", label: t("fw.menu.rename"), onSelect: a.rename }
-      : { key: "batchRename", label: t("fw.menu.batchRename"), onSelect: a.batchRename },
+    ...(allowAction("transferCopy") ? [transfer("copy")] : []),
+    ...(allowAction("transferMove") ? [transfer("move")] : []),
+    ...(allowAction("rename")
+      ? [single ? { key: "rename", label: t("fw.menu.rename"), onSelect: a.rename }
+        : { key: "batchRename", label: t("fw.menu.batchRename"), onSelect: a.batchRename }]
+      : []),
     { key: "shelf", label: t("fw.menu.toShelf"), onSelect: a.shelf },
     { key: "compare", label: t("fw.menu.compare"), disabled: !input.compareEnabled, onSelect: a.compare },
     ...(input.archiveItems ?? []),
@@ -207,7 +226,12 @@ export function buildFileContextMenu(input: FileMenuInput): DropdownMenuItem[] {
       { key: "nativeProps", label: t("fw.menu.nativeProps"), onSelect: a.nativeProps },
     ] : []),
     separator("dangerDivider"),
-    { key: "delete", label: t("fw.menu.delete"), danger: true, onSelect: () => a.delete(false) },
-    { key: "deletePermanent", label: t("fw.menu.deletePermanent"), danger: true, onSelect: () => a.delete(true) },
+    ...(allowAction("delete") ? [
+      { key: "delete", label: t("fw.menu.delete"), danger: true, onSelect: () => a.delete(false) },
+    ] : []),
+    ...(allowAction("deletePermanent") ? [
+      { key: "deletePermanent", label: t("fw.menu.deletePermanent"), danger: true, onSelect: () => a.delete(true) },
+    ] : []),
   ];
 }
+

@@ -89,10 +89,17 @@ export interface PersistedState {
   panes: PersistedPane[];
   activePaneId: string;
   /**
-   * 用户显式固定的目录（跨重启保留；与「最近打开」不同，固定项不会被 LRU 淘汰）。
-   * 第三轮新增：目录会话的元数据，与布局无关——改变布局不会清空它。
+   * 首页目录（跨重启保留；与「最近打开」不同，不会被 LRU 淘汰）。
+   * 字段名沿用历史 `pinnedDirs` 以兼容旧数据；语义是「首页目录」，不再叫收藏。
+   * 目录会话的元数据，与布局无关——改变布局不会清空它。
    */
   pinnedDirs?: string[];
+  /**
+   * 首页目录分区（自定义命名、顺序、折叠状态与成员目录）。
+   * `dirs` 必须是本 scope `pinnedDirs` 的子集，且同一目录至多归属一个分区；
+   * 未出现在任何分区里的 `pinnedDirs` 即「未分区目录」，在首页顶部以快捷 chip 呈现。
+   */
+  dirSections?: HomeDirSection[];
   /** 最近打开目录（LRU，最多 MAX_RECENT_DIRS）。 */
   recentDirs?: string[];
   /**
@@ -122,6 +129,15 @@ export interface PersistedState {
 export interface PersistedPreviewPane {
   open: boolean;
   width: number;
+}
+
+/** 首页目录分区：名称可重命名，顺序即数组顺序，折叠状态持久化。 */
+export interface HomeDirSection {
+  id: string;
+  name: string;
+  collapsed: boolean;
+  /** 属于该分区的首页目录路径（本 scope pinnedDirs 的子集，至多归属一个分区）。 */
+  dirs: string[];
 }
 
 /** 预览检查器宽度边界（与界面拖拽的钳制共用同一组常量）。
@@ -156,8 +172,11 @@ export const MAX_TEMPLATES = 20;
 export const MAX_RECENT = 8;
 /** 最近打开目录上限（去重后按最近使用排序）。 */
 export const MAX_RECENT_DIRS = 8;
-/** 固定目录上限（防止持久化载荷无界增长）。 */
+/** 首页目录上限（字段名沿用 pinnedDirs；防止持久化载荷无界增长）。 */
 export const MAX_PINNED_DIRS = 12;
+/** 首页目录分区数量上限与名称长度上限。 */
+export const MAX_DIR_SECTIONS = 8;
+export const MAX_DIR_SECTION_NAME = 24;
 /** 收纳标签上限：超过时保留最早的（宁可停用更多布局，也不能丢目录）。 */
 export const MAX_STASHED_TABS = 64;
 
@@ -314,6 +333,46 @@ function normalizeDirs(raw: unknown, max: number): string[] {
   return out;
 }
 
+/** 分区名称归一化：去首尾空白并限制长度；空串交给调用方判定非法。 */
+export function normalizeDirSectionName(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw.trim().slice(0, MAX_DIR_SECTION_NAME);
+}
+
+/**
+ * 分区归一化：逐条校验 id/name，目录必须是本 scope pinnedDirs 的子集，
+ * 同一目录全局只归属一个分区（先到先得），空分区允许保留。
+ */
+function normalizeDirSections(raw: unknown, pinnedDirs: string[]): HomeDirSection[] {
+  if (!Array.isArray(raw)) return [];
+  const pinnedByKey = new Map(pinnedDirs.map((path) => [path.toLowerCase(), path]));
+  const out: HomeDirSection[] = [];
+  const seenIds = new Set<string>();
+  const claimed = new Set<string>();
+  for (const item of raw) {
+    if (out.length >= MAX_DIR_SECTIONS) break;
+    if (!isRecord(item)) continue;
+    const id = typeof item.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(item.id) ? item.id : null;
+    const name = normalizeDirSectionName(item.name);
+    if (!id || !name || seenIds.has(id)) continue;
+    const dirs: string[] = [];
+    if (Array.isArray(item.dirs)) {
+      for (const rawPath of item.dirs) {
+        const path = sanePath(rawPath);
+        if (!path) continue;
+        const key = path.toLowerCase();
+        const canonical = pinnedByKey.get(key);
+        if (!canonical || claimed.has(key)) continue;
+        claimed.add(key);
+        dirs.push(canonical);
+      }
+    }
+    seenIds.add(id);
+    out.push({ id, name, collapsed: item.collapsed === true, dirs });
+  }
+  return out;
+}
+
 function normalizeStashed(raw: unknown, seenTabIds: Set<string> = new Set()): PersistedTab[] {
   if (!Array.isArray(raw)) return [];
   const out: PersistedTab[] = [];
@@ -344,11 +403,13 @@ function normalizeState(raw: unknown): PersistedState | null {
     trailGhost !== undefined && trailGhost > DEFAULT_TRAIL_GHOST
       ? normalizeColWidths(raw.trailBaseWidths)
       : undefined;
+  const pinnedDirs = normalizeDirs(raw.pinnedDirs, MAX_PINNED_DIRS);
   return {
     tree,
     panes,
     activePaneId,
-    pinnedDirs: normalizeDirs(raw.pinnedDirs, MAX_PINNED_DIRS),
+    pinnedDirs,
+    dirSections: normalizeDirSections(raw.dirSections, pinnedDirs),
     recentDirs: normalizeDirs(raw.recentDirs, MAX_RECENT_DIRS),
     stashed: normalizeStashed(raw.stashed, seenTabIds),
     colWidths: normalizeColWidths(raw.colWidths),

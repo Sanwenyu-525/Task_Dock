@@ -32,7 +32,7 @@ function link(projectId: string): ClipboardProjectLink {
 beforeEach(() => {
   vi.clearAllMocks();
   bridgeMocks.workspaceProjectList.mockResolvedValue({ projects: [PROJECT_A, PROJECT_B] });
-  useUiStore.setState({ toast: null });
+  useUiStore.setState({ toast: null, toasts: [] });
 });
 
 afterEach(() => {

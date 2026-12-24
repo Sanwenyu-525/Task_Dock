@@ -15,6 +15,7 @@ import {
   type FilesWorkspacePersisted,
 } from "../lib/filesWorkspace/persist";
 import { tabTitle, useFilesWorkspaceStore } from "./useFilesWorkspaceStore";
+import { clearRecentDirs, recordRecentDir } from "../lib/filesWorkspace/homeDirs";
 
 /** 总是取最新状态（zustand getState 快照在动作后不自动更新）。 */
 function state() {
@@ -142,13 +143,13 @@ describe("标签与导航", () => {
     expect(tabPath()).toBe("D:\\a");
   });
 
-  it("最近目录去重且有界；clearRecentDirs 清空", () => {
-    state().clearRecentDirs();
-    state().recordRecentDir("D:\\a");
-    state().recordRecentDir("D:\\b");
-    state().recordRecentDir("D:\\a");
+  it("最近目录去重且有界；clearRecentDirs 清空（homeDirs 唯一写入口）", async () => {
+    await clearRecentDirs();
+    await recordRecentDir("D:\\a");
+    await recordRecentDir("D:\\b");
+    await recordRecentDir("D:\\a");
     expect(state().recentDirs.slice(0, 2)).toEqual(["D:\\a", "D:\\b"]);
-    state().clearRecentDirs();
+    await clearRecentDirs();
     expect(state().recentDirs).toEqual([]);
   });
 

@@ -18,9 +18,9 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { fsOpen, fsReveal, fsStat, shelfAddPaths, type FsStat } from "../../lib/bridge";
+import { fsStat, shelfAddPaths, type FsStat } from "../../lib/bridge";
 import { useLocale } from "../../hooks/useLocale";
-import { copyText } from "../../lib/clipboard";
+import { copyBrowseText, runBrowseSystemAction } from "./browse/useBrowseActions";
 import { errorMessage } from "../../lib/errors";
 import {
   PREVIEW_PANE_DEFAULT_WIDTH,
@@ -32,7 +32,7 @@ import type {
   FilePreviewTarget,
   PreviewSelectionSummary,
 } from "../../lib/filesWorkspace/previewSelection";
-import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
+import { useHomeDirs, togglePinnedDir } from "../../lib/filesWorkspace/homeDirs";
 import { PANE_ID, TAB_DETAILS_ID } from "./preview/previewPaneIds";
 import PreviewPaneActions from "./preview/PreviewPaneActions";
 import PreviewPaneBody from "./preview/PreviewPaneBody";
@@ -82,7 +82,7 @@ export default function FilePreviewPane({
 }: FilePreviewPaneProps) {
   const { t } = useLocale();
   const showToast = useUiStore((state) => state.showToast);
-  const pinnedDirs = useFilesWorkspaceStore((state) => state.pinnedDirs);
+  const { pinned: pinnedDirs } = useHomeDirs();
   const [tab, setTab] = useState<"preview" | "details">("preview");
   /** Tab 行右端的工具栏宿主：文本预览把文档级工具 portal 到这里，省掉一整行。 */
   const [toolbarSlot, setToolbarSlot] = useState<HTMLDivElement | null>(null);
@@ -281,15 +281,15 @@ export default function FilePreviewPane({
           <PreviewPaneActions
             isDir={isDir}
             pinned={pinned}
-            onOpen={() => runAction(() => fsOpen(path))}
-            onReveal={() => runAction(() => fsReveal(path))}
+            onOpen={() => runAction(() => runBrowseSystemAction("open", path))}
+            onReveal={() => runAction(() => runBrowseSystemAction("reveal", path))}
             onCopyPath={() =>
               runAction(async () => {
-                const ok = await copyText(path);
+                const ok = await copyBrowseText(path);
                 onNotice(ok ? t("fw.inspector.pathCopied") : t("fw.inspector.pathCopyFailed"), ok ? "success" : "error");
               })
             }
-            onTogglePin={() => useFilesWorkspaceStore.getState().togglePinnedDir(path)}
+            onTogglePin={() => void togglePinnedDir(path)}
             onToShelf={() =>
               runAction(async () => {
                 const result = await shelfAddPaths([path], "reference", "manual", null);

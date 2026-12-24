@@ -85,6 +85,7 @@ import { usePanelHydration } from "./panel/usePanelHydration";
 import { useSelectAllInDir, type SelectAllProgress } from "./panel/useSelectAllInDir";
 import { LayoutDrawer } from "./panel/LayoutDrawer";
 import { OpenFolderDialog } from "./panel/OpenFolderDialog";
+import { useHomeDirs } from "../../lib/filesWorkspace/homeDirs";
 import { PanelDialogs } from "./panel/PanelDialogs";
 import { PanelToolbar } from "./panel/PanelToolbar";
 import { PanelOverlays } from "./panel/PanelOverlays";
@@ -121,8 +122,8 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   const undoCount = useFilesWorkspaceStore((s) => s.layoutHistory.length);
   const redoCount = useFilesWorkspaceStore((s) => s.layoutFuture.length);
   const stashed = useFilesWorkspaceStore((s) => s.stashed);
-  const recentDirs = useFilesWorkspaceStore((s) => s.recentDirs);
-  const pinnedDirs = useFilesWorkspaceStore((s) => s.pinnedDirs);
+  // 收藏/最近目录与胶囊首页共用同一数据源（homeDirs 内核）：不再各读各的。
+  const { pinned: pinnedDirs, recent: recentDirs } = useHomeDirs();
   const workspaceFolders = useFilesWorkspaceStore((s) => s.workspaceFolders);
   const selectionMap = useFilesWorkspaceStore((s) => s.selection);
   const previewPaneOpen = useFilesWorkspaceStore((s) => s.previewPaneOpen);
@@ -832,7 +833,6 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         folderTab={folderTab}
         viewDefaultRoot={viewDefaultRoot}
         t={t}
-        store={store}
       />
 
       {/* 保存模板 / 全目录加载 / 应用模板 / 关闭他人 / 传输目标 五个轻量对话框 */}

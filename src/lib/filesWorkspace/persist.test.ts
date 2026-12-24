@@ -9,6 +9,7 @@ import {
   FILE_WORKSPACE_SETTING_KEY,
   FILE_WORKSPACE_VERSION,
   GLOBAL_STATE_KEY,
+  MAX_DIR_SECTIONS,
   MAX_STATES,
   defaultPersisted,
   normalizePersisted,
@@ -71,6 +72,40 @@ describe("normalizePersisted", () => {
     const out = normalizePersisted(raw);
     expect(out.states.global?.activePaneId).toBe(paneIdsOf(validTree())[0]);
     expect(out.states.global?.panes[0].tabs[0]).toEqual({ tabId: "t1", path: "D:\\a", openedPath: "D:\\a" });
+  });
+
+  it("dirSections 归一化：旧数据缺省为空；成员仅保留 pinnedDirs 子集且全目录唯一归属；上限 8", () => {
+    const legacy = normalizePersisted({
+      version: FILE_WORKSPACE_VERSION,
+      states: { global: { tree: validTree(), panes: [], activePaneId: "x" } },
+    });
+    expect(legacy.states.global?.dirSections).toEqual([]);
+
+    const rawSections = Array.from({ length: MAX_DIR_SECTIONS + 2 }, (_, i) => ({
+      id: `sec-${i}`,
+      name: ` 分区${i} `,
+      collapsed: i === 1,
+      dirs: i === 0 ? ["D:\\A", "D:\\A", "D:\\Ghost"] : i === 1 ? ["D:\\A", "D:\\B"] : [],
+    }));
+    rawSections.push({ id: "bad id!", name: "非法", collapsed: false, dirs: ["D:\\A"] });
+    rawSections.push({ id: "sec-name-blank", name: "   ", collapsed: false, dirs: [] });
+    const out = normalizePersisted({
+      version: FILE_WORKSPACE_VERSION,
+      states: {
+        global: {
+          tree: validTree(),
+          panes: [],
+          activePaneId: "x",
+          pinnedDirs: ["D:\\A", "D:\\B"],
+          dirSections: rawSections,
+        },
+      },
+    });
+    const sections = out.states.global?.dirSections ?? [];
+    expect(sections).toHaveLength(MAX_DIR_SECTIONS);
+    expect(sections[0]).toMatchObject({ id: "sec-0", name: "分区0", collapsed: false, dirs: ["D:\\A"] });
+    expect(sections[1]).toMatchObject({ id: "sec-1", name: "分区1", collapsed: true, dirs: ["D:\\B"] });
+    expect(sections.every((s) => s.dirs.every((p) => ["D:\\A", "D:\\B"].includes(p)))).toBe(true);
   });
 
   it("colWidths 透传合法值、丢弃非法列；旧数据缺失时字段为 undefined（向后兼容）", () => {

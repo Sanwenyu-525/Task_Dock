@@ -19,7 +19,9 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 3px;
-  padding: 3px;
+  /* 底部不留内边距：选中指示条下缘必须贴住轨道基线（::before 灰线），
+     否则指示条与下方灰线之间会露出一截空隙。 */
+  padding: 3px 3px 0;
 }
 
 /* 选中线由全局滑动指示条画（useTabStrip + components/ui/tab-strip.css），

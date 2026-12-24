@@ -159,7 +159,7 @@ describe("useShelfStore.addPaths 预检下沉与诊断一致性", () => {
       const result = await useShelfStore
         .getState()
         .addPaths(["D:\\a.txt", "D:\\b.txt"], "reference", "drag");
-      expect(result).toEqual({ added: 2, failed: [] });
+      expect(result).toEqual({ added: 2, failed: [], addedIds: ["D:\\a.txt", "D:\\b.txt"] });
     });
 
     // 后端收到的就是原始路径（UI 不再预过滤，也不做 trim 后的二次拆分）；
@@ -350,7 +350,7 @@ describe("useShelfStore.addPaths 预检下沉与诊断一致性", () => {
       const result = await useShelfStore
         .getState()
         .addPaths(["D:\\ignored.txt"], "reference", "drag");
-      expect(result).toEqual({ added: 0, failed: [] });
+      expect(result).toEqual({ added: 0, failed: [], addedIds: [] });
     });
 
     const terminal = events.find((e) => e.status === "failed");

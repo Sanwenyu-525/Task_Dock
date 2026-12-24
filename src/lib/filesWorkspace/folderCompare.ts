@@ -4,7 +4,8 @@
 //! `compareEntries()` 只做当前层；`compareFolders()` 按用户选择的深度递归，
 //! 并对目录条目给出 dirUnchecked / dirSame / dirDiff / dirPartial。
 
-import { fsListDir, type FsEntry, type FsHashEntry } from "../../lib/bridge";
+import type { FsEntry, FsHashEntry } from "../../lib/bridge";
+import { readDirPage, type DirListingPage } from "./dirCache";
 
 export type CompareStatus =
   | "leftOnly"
@@ -239,10 +240,10 @@ async function readAllDir(dir: string, ctx: CompareContext): Promise<ReadAllResu
     if (remaining <= 0 || pagesRead >= MAX_COMPARE_PAGES_PER_DIRECTORY) {
       return { entries, limit: "budget", consumed: entries.length, skippedUnreadable };
     }
-    let listing: Awaited<ReturnType<typeof fsListDir>>;
+    let listing: DirListingPage;
     try {
       pagesRead += 1;
-      listing = await fsListDir(dir, false, offset);
+      listing = await readDirPage(dir, false, offset);
     } catch {
       if (ctx.signal?.aborted) throw abortError();
       return { entries, limit: "failed", consumed: entries.length };

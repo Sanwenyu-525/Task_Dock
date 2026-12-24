@@ -7,6 +7,7 @@ import TextFileEditor from "./TextFileEditor";
 import type { EditorHandle } from "./FileEditorDialog";
 import { decodeEditableText } from "./textEncoding";
 import { useLocaleStore } from "../../../i18n";
+import editorCss from "./editor.css?raw";
 
 // jsdom 不提供文字布局；仅补齐 CodeMirror 的测量入口，本套件不验证视觉坐标。
 const originalRects = Object.getOwnPropertyDescriptor(Range.prototype, "getClientRects");
@@ -206,5 +207,25 @@ describe("CodeMirror 文本文件编辑适配器", () => {
     await waitFor(() => expect(failure).toHaveBeenCalledTimes(1));
     expect(ready).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("文本编辑区域")).toBeNull();
+  });
+
+  it("CSS 契约：有选区时当前行不铺不透明底色，选区色压过 CodeMirror 默认规则", () => {
+    // 选区层在正文下方；当前行不透明底色会让光标所在的选区首行/末行看起来没选中。
+    expect(editorCss).toMatch(
+      /\.fw-text-editor-mount \.cm-editor:has\(\.cm-selectionLayer \.cm-selectionBackground\) \.cm-activeLine \{\s*background: transparent;\s*\}/,
+    );
+    // CodeMirror 基础主题的选中态选择器带主题类，优先级高于普通双类规则，必须显式压过。
+    expect(editorCss).toMatch(
+      /\.fw-text-editor-mount \.cm-editor\.cm-focused > \.cm-scroller > \.cm-selectionLayer \.cm-selectionBackground[\s\S]{0,160}background: var\(--color-bg-selected\);/,
+    );
+  });
+
+  it("CSS 契约：编辑文件弹窗四周留白由遮罩固定内边距决定，不随视口宽高分别缩放", () => {
+    expect(editorCss).toMatch(/\.fw-editor-mask \{\s*padding: var\(--space-6\);\s*\}/);
+    expect(editorCss).toMatch(
+      /\.fw-editor-dialog\.ui-dialog \{\s*width: 100%;\s*max-width: none;\s*height: 100%;\s*max-height: 100%;/,
+    );
+    expect(editorCss).not.toMatch(/\b(?:96vw|92vh|96vh)\b/);
+    expect(editorCss).toMatch(/@media \(max-width: 960px\) \{\s*\.fw-editor-mask \{[^}]*padding: var\(--space-4\);/);
   });
 });

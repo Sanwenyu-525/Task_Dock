@@ -16,7 +16,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "../ui/Dialog";
 import { useLocale } from "../../hooks/useLocale";
-import { fsOpen, type FsEntry } from "../../lib/bridge";
+import type { FsEntry } from "../../lib/bridge";
+import { runBrowseSystemAction } from "./browse/useBrowseActions";
 import { errorMessage } from "../../lib/errors";
 export type { PreviewRequest, PreviewRequestDetail } from "./quickPreviewEntries";
 
@@ -303,7 +304,7 @@ export default function QuickPreviewDialog({ request, onClose, allowDelete = tru
   const openDefault = async (): Promise<void> => {
     if (!currentPath) return;
     try {
-      await fsOpen(currentPath);
+      await runBrowseSystemAction("open", currentPath);
       lastOpenError.current = null;
     } catch (cause) {
       const message = errorMessage(cause);

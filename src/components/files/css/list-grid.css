@@ -385,3 +385,58 @@
   opacity: 0.9;
 }
 
+
+/* 行内新建文件夹 / 重命名（与胶囊共用 EntryNameInput）：输入直接占条目名称位，不弹对话框。 */
+.fw-inline-edit-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--space-7);
+  padding: 0 var(--space-1-5);
+}
+
+.fw-inline-edit-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-4);
+  color: var(--text-secondary);
+}
+
+.fw-inline-edit-field {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fw-row-name-input,
+.fw-cell-name-input {
+  width: 100%;
+  height: var(--space-5);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  box-shadow: 0 0 0 1px var(--accent);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.fw-row-name-input:focus,
+.fw-cell-name-input:focus {
+  outline: none;
+}
+
+.fw-cell-name-input {
+  height: auto;
+  text-align: center;
+}
+
+.fw-inline-edit-error {
+  margin: 0;
+  padding: 0 var(--space-1-5) var(--space-1);
+  color: var(--status-error);
+  font-size: var(--font-size-micro);
+}

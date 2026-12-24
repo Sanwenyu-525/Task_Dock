@@ -1,7 +1,8 @@
 //! 多目录联合搜索与重复文件查找：只在用户明确选择的窗格目录内扫描，
 //! 有深度/数量上限，可中途停止（前端停止调度；IPC 单次目录不可抢占）。
 
-import { fsHashFiles, fsListDir, type FsEntry } from "../bridge";
+import { fsHashFiles, type FsEntry } from "../bridge";
+import { readDirPage } from "./dirCache";
 import { joinPath } from "./pathUtils";
 import type {
   SearchHit,
@@ -105,7 +106,7 @@ export async function searchWorkspace(
           cancelled = true;
           break;
         }
-        const listing = await fsListDir(item.dir, options.includeHidden ?? false, offset);
+        const listing = await readDirPage(item.dir, options.includeHidden ?? false, offset);
         if (signal?.aborted) {
           cancelled = true;
           break;

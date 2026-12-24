@@ -21,7 +21,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useLocale } from "../../../hooks/useLocale";
-import { copyText } from "../../../lib/clipboard";
+import { copyBrowseText } from "../browse/useBrowseActions";
 import { errorMessage } from "../../../lib/errors";
 import { openExternalUrl } from "../../../lib/externalLinks";
 import {
@@ -194,7 +194,7 @@ export default function FileTextPreview({ path, name, size, revisionKey, variant
   }, []);
 
   const onCopy = useCallback(async () => {
-    const ok = await copyText(content);
+    const ok = await copyBrowseText(content);
     setCopyState(ok ? "ok" : "fail");
     window.setTimeout(() => setCopyState("idle"), 1600);
   }, [content]);
@@ -203,7 +203,7 @@ export default function FileTextPreview({ path, name, size, revisionKey, variant
     const selection = typeof window.getSelection === "function" ? window.getSelection() : null;
     const text = selection?.toString() ?? "";
     if (!text) return;
-    const ok = await copyText(text);
+    const ok = await copyBrowseText(text);
     setCopyState(ok ? "ok" : "fail");
     window.setTimeout(() => setCopyState("idle"), 1600);
   }, []);
