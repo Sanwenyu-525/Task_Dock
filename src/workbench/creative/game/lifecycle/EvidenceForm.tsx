@@ -26,10 +26,12 @@ export default function EvidenceForm({ data, initialKind, releaseScope, busy, di
       } : {}), ...((release || kind === "release_receipt") ? { artifactSha256: field("sha256") } : {}) });
   }}>
     <fieldset disabled={disabled} className="gl-fields">
-      <div className="gl-field"><span>证据类型</span><Select ariaLabel="证据类型" value={kind}
-        options={kinds.map((value) => ({ value, label: evidenceLabels[value] }))}
-        onChange={(id) => { setKind(id); setReference(id === "release_plan" ? releaseScope?.buildId ?? "" : ""); }} /></div>
-      <label>标题<input className="ws-input" name="title" required autoFocus maxLength={240} /></label>
+      <div className="gl-field-pair">
+        <div className="gl-field"><span>证据类型</span><Select ariaLabel="证据类型" block value={kind}
+          options={kinds.map((value) => ({ value, label: evidenceLabels[value] }))}
+          onChange={(id) => { setKind(id); setReference(id === "release_plan" ? releaseScope?.buildId ?? "" : ""); }} /></div>
+        <label>标题<input className="ws-input" name="title" required autoFocus maxLength={240} /></label>
+      </div>
       <label>来源<input className="ws-input" name="source" required maxLength={240} placeholder="例如评审会议、CI 运行地址或渠道回执编号" /></label>
       {boundScope ? <p className="gl-muted">候选构建来自「{boundScope.releaseVersion}」范围修订 {boundScope.revision}。</p> :
         <EvidenceReference key={kind} projectId={data.projectId} kind={kind} value={reference} onChange={setReference} />}

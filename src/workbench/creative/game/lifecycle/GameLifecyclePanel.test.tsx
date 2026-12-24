@@ -282,6 +282,82 @@ it("只有候选已批准才提供渠道回执类型，并要求渠道包的摘�
   expect((screen.getByLabelText("渠道包 SHA-256") as HTMLInputElement).required).toBe(true);
 });
 
+it("展示研发路线、门禁就绪度与关联导航，路线可选择并回到当前", async () => {
+  render(<GameLifecyclePanel {...props} />);
+  await screen.findByRole("heading", { name: "创意与立项" });
+  expect(screen.getByText("当前研发阶段")).toBeTruthy();
+  expect(screen.getByText("第 1 轮研发")).toBeTruthy();
+  const reviewLegend = document.querySelector(".lc-review-legend")!;
+  expect(reviewLegend.textContent).toContain("已满足");
+  expect(reviewLegend.textContent).toContain("待补齐");
+
+  const track = screen.getByRole("list", { name: "研发阶段顺序" });
+  const steps = within(track).getAllByRole("button");
+  expect(steps).toHaveLength(2);
+  fireEvent.click(within(track).getByRole("button", { name: "预制作与 GDD，下一阶段" }));
+  const stageNote = document.querySelector(".lc-stage-note")!;
+  expect(stageNote.textContent).toContain("尚未进入");
+  expect(stageNote.textContent).toContain("阶段证据 0 项 · 活动记录 0 条");
+  fireEvent.click(screen.getByRole("button", { name: "回到当前" }));
+
+  expect(document.querySelector(".gate-fraction")!.textContent).toContain("0 / 1");
+
+  fireEvent.click(screen.getByRole("button", { name: /制作事项/ }));
+  expect(props.switchModule).toHaveBeenCalledWith("items");
+  fireEvent.click(screen.getByRole("button", { name: /游戏资源/ }));
+  expect(props.switchModule).toHaveBeenCalledWith("assets");
+  fireEvent.click(screen.getByRole("button", { name: /构建与测试/ }));
+  expect(props.switchModule).toHaveBeenCalledWith("builds");
+});
+
+it("证据弹窗复用通用外壳，头部展示阶段副标题", async () => {
+  render(<GameLifecyclePanel {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "登记立项材料" }));
+  const dialog = within(screen.getByRole("dialog", { name: "登记阶段证据" }));
+  expect(dialog.getByText("为「创意与立项」补充可追溯的交付依据。")).toBeTruthy();
+  expect(dialog.getByRole("button", { name: "取消" })).toBeTruthy();
+});
+
+it("点击证据行与决策行分别打开详情弹窗并可关闭", async () => {
+  const evidence: api.Evidence = { id: "ev-1", stage: "concept", iteration: 1, kind: "brief", title: "首轮立项纪要",
+    details: "明确核心体验边界", source: "立项会", referenceId: null, occurredAt: "2026-12-05T08:00:00Z",
+    recordedAt: "2026-12-05T08:00:00Z", recordedBy: "主策划", version: null, channel: null, rollbackPlan: null,
+    artifactRef: null, artifactSha256: null };
+  const activity: api.Activity = { revision: 105, type: "stage_approved", fromStage: "concept", toStage: "pre_production",
+    iteration: 1, reason: "方向验证通过", actor: "主策划", createdAt: "2026-12-06T08:00:00Z", evidenceId: null,
+    feedbackId: null, itemId: null, gate: null };
+  vi.mocked(api.getLifecycle).mockResolvedValue({ ...state, evidence: [evidence], activity: [activity] });
+  render(<GameLifecyclePanel {...props} />);
+
+  fireEvent.click(await screen.findByRole("button", { name: /首轮立项纪要/ }));
+  const evDialogEl = screen.getByRole("dialog", { name: "首轮立项纪要" });
+  expect(within(evDialogEl).getByText("明确核心体验边界")).toBeTruthy();
+  fireEvent.click(evDialogEl.querySelector(".ui-dialog-foot button") as HTMLButtonElement);
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  fireEvent.click(await screen.findByRole("tab", { name: "决策历史" }));
+  fireEvent.click(await screen.findByRole("button", { name: /阶段通过/ }));
+  const actDialogEl = screen.getByRole("dialog", { name: "阶段通过" });
+  expect(within(actDialogEl).getByText("方向验证通过")).toBeTruthy();
+  fireEvent.click(actDialogEl.querySelector(".ui-dialog-foot button") as HTMLButtonElement);
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("档案页可加载更早记录并合并到当前列表", async () => {
+  const activity: api.Activity = { revision: 120, type: "iteration_started", fromStage: "concept", toStage: "concept",
+    iteration: 1, reason: "启动首轮", actor: "主策划", createdAt: "2026-12-01T08:00:00Z", evidenceId: null,
+    feedbackId: null, itemId: null, gate: null };
+  vi.mocked(api.getLifecycle).mockResolvedValue({ ...state, activity: [activity] });
+  vi.mocked(api.getOlderActivity).mockResolvedValueOnce({
+    activity: [{ ...activity, revision: 80, reason: "更早一条" }], evidence: [], nextBeforeRevision: null,
+  });
+  render(<GameLifecyclePanel {...props} />);
+  fireEvent.click(await screen.findByRole("tab", { name: "决策历史" }));
+  fireEvent.click(screen.getByRole("button", { name: "加载更早记录" }));
+  await waitFor(() => expect(api.getOlderActivity).toHaveBeenCalledWith("forest", 120));
+  expect(screen.getAllByRole("button", { name: /开始新迭代/ })).toHaveLength(2);
+});
+
 it("切换项目后忽略旧项目迟到的读取", async () => {
   let resolveOld!: (value: Lifecycle) => void;
   vi.mocked(api.getLifecycle).mockReturnValueOnce(new Promise((resolve) => { resolveOld = resolve; }))

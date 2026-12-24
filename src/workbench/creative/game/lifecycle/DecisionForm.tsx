@@ -40,15 +40,17 @@ export default function DecisionForm({ mode, data, busy, disabled, onSave }: {
   }}>
     <fieldset disabled={disabled} className="gl-fields">
       {iteration ? <>
-        <div className="gl-field"><span>本轮从哪个阶段开始</span><Select ariaLabel="迭代起始阶段" value={target}
-          options={targets.map((s) => ({ value: s.id, label: s.label }))} onChange={setTarget} /></div>
-        <div className="gl-field"><span>反馈来源{!feedbackRequired && "（可选）"}</span>
-          {feedbackById ? <input className="ws-input" aria-label="反馈记录 ID" value={feedback} onChange={(event) => setFeedback(event.target.value.trim())} /> :
-            <Select ariaLabel="反馈来源" value={feedback} options={[{ value: "", label: "选择本轮反馈" },
-              ...feedbackOptions.map((row) => ({ value: row.id, label: row.title }))]} onChange={setFeedback} />}
-          <button className="ws-btn ws-btn-quiet" type="button" onClick={() => { setFeedback(""); setFeedbackById(!feedbackById); }}>{feedbackById ? "选择近期反馈" : "输入反馈记录 ID"}</button>
-          {feedbackRequired && !feedbackOptions.length && <small>可登记本轮运营反馈，或输入已有反馈的记录 ID。</small>}</div>
-        <div className="gl-field"><span>关联制作事项（可选）</span><Select ariaLabel="关联制作事项" value={itemId}
+        <div className="gl-field-pair">
+          <div className="gl-field"><span>本轮从哪个阶段开始</span><Select ariaLabel="迭代起始阶段" block value={target}
+            options={targets.map((s) => ({ value: s.id, label: s.label }))} onChange={setTarget} /></div>
+          <div className="gl-field"><span>反馈来源{!feedbackRequired && "（可选）"}</span>
+            {feedbackById ? <input className="ws-input" aria-label="反馈记录 ID" value={feedback} onChange={(event) => setFeedback(event.target.value.trim())} /> :
+              <Select ariaLabel="反馈来源" block value={feedback} options={[{ value: "", label: "选择本轮反馈" },
+                ...feedbackOptions.map((row) => ({ value: row.id, label: row.title }))]} onChange={setFeedback} />}
+            <button className="ws-btn ws-btn-quiet" type="button" onClick={() => { setFeedback(""); setFeedbackById(!feedbackById); }}>{feedbackById ? "选择近期反馈" : "输入反馈记录 ID"}</button>
+            {feedbackRequired && !feedbackOptions.length && <small>可登记本轮运营反馈，或输入已有反馈的记录 ID。</small>}</div>
+        </div>
+        <div className="gl-field"><span>关联制作事项（可选）</span><Select ariaLabel="关联制作事项" block value={itemId}
           options={[{ value: "", label: "不关联" }, ...items.map((row) => ({ value: row.id, label: row.title }))]} onChange={setItemId} />
           {error && <small role="alert">{error}</small>}</div>
       </> : <p className="gl-decision-context">{stageLabel(data, data.stage)}

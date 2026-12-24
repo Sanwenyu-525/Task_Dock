@@ -1,0 +1,128 @@
+/* 研发顺序轨道与阶段气泡。类名限定在 go- 作用域。 */
+
+.go-rail {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  overflow-x: auto;
+  padding: var(--space-1) 0;
+}
+
+.go-rail-node {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1) 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.go-rail-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  flex: none;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-2xl);
+  background: var(--color-bg-surface);
+  color: var(--color-text-muted);
+}
+
+.go-rail-label {
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+}
+
+.go-rail-done .go-rail-dot {
+  border-color: var(--color-success-border);
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.go-rail-current .go-rail-dot {
+  border-color: var(--color-brand);
+  background: var(--color-brand);
+  color: var(--color-text-inverse);
+}
+
+.go-rail-current .go-rail-core {
+  width: var(--space-1-5);
+  height: var(--space-1-5);
+  border-radius: var(--radius-2xl);
+  background: var(--color-text-inverse);
+}
+
+.go-rail-current .go-rail-label {
+  color: var(--color-brand-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.go-rail-next .go-rail-dot {
+  border-style: dashed;
+  border-color: var(--color-warning-border);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.go-rail-future .go-rail-dot {
+  border-color: var(--color-border-default);
+  background: var(--color-bg-surface-secondary);
+}
+
+/* 阶段气泡 */
+.go-stage-pop {
+  position: fixed;
+  z-index: var(--z-menu);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--menu-shadow);
+}
+
+.go-stage-pop-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.go-stage-pop-index {
+  font-size: var(--font-size-micro);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.go-stage-pop-title {
+  margin: 0;
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-card-title);
+  color: var(--color-text-primary);
+}
+
+.go-stage-pop-date {
+  font-size: var(--font-size-micro);
+  color: var(--color-text-muted);
+}
+
+.go-stage-pop-evidence {
+  margin: 0;
+  font-size: var(--font-size-micro);
+  line-height: var(--line-height-caption);
+  color: var(--color-text-secondary);
+}
+
+.go-stage-pop-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}

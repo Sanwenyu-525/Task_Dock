@@ -36,10 +36,6 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function countIn(block: HTMLElement, label: string) {
-  return within(block).getByText(label).parentElement?.querySelector("dd")?.textContent;
-}
-
 const callbacks = { onOpenBuilds: vi.fn(), onOpenAssets: vi.fn() };
 
 beforeEach(() => {
@@ -53,19 +49,22 @@ describe("GameQualityOverview", () => {
     render(<GameQualityOverview projectId="game-1" {...callbacks} />);
     await screen.findByText("构建失败");
 
-    const builds = screen.getByRole("heading", { name: "构建记录" }).parentElement!.parentElement!;
+    const builds = screen.getByRole("heading", { name: /构建记录/ }).closest(".gq-tile") as HTMLElement;
     expect(within(builds).getByText("11")).toBeTruthy();
-    expect(countIn(builds, "成功")).toBe("5");
-    expect(countIn(builds, "失败")).toBe("3");
-    expect(countIn(builds, "计划中")).toBe("2");
+    expect(within(builds).getByText("成功 5")).toBeTruthy();
+    expect(within(builds).getByText("失败 3")).toBeTruthy();
+    expect(within(builds).getByText("计划中 2")).toBeTruthy();
     expect(within(builds).getByText("其他状态 1 条")).toBeTruthy();
     expect(builds.querySelector("time")?.dateTime).toBe("2026-12-06T09:00:00+08:00");
 
-    const tests = screen.getByRole("heading", { name: "测试记录" }).parentElement!.parentElement!;
+    const tests = screen.getByRole("heading", { name: /测试记录/ }).closest(".gq-tile") as HTMLElement;
     expect(within(tests).getByText("17")).toBeTruthy();
-    expect(countIn(tests, "通过")).toBe("9");
-    expect(countIn(tests, "受阻")).toBe("4");
-    expect(countIn(tests, "失败")).toBe("1");
+    expect(within(tests).getByText("53%")).toBeTruthy();
+    expect(within(tests).getByText("1 项失败")).toBeTruthy();
+    expect(within(tests).getByText("通过 9")).toBeTruthy();
+    expect(within(tests).getByText("受阻 4")).toBeTruthy();
+    expect(within(tests).getByText("失败 1")).toBeTruthy();
+    expect(within(tests).getByText("其他状态 3 条")).toBeTruthy();
     expect(screen.getByText(formatLocalizedNumber(12345))).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "构建与测试" }));
@@ -100,9 +99,8 @@ describe("GameQualityOverview", () => {
   it("请求失败不显示零值或旧统计，只在手动重试后重新读取", async () => {
     api.gameOverviewStats.mockRejectedValueOnce(new Error("数据库忙"));
     render(<GameQualityOverview projectId="game-1" {...callbacks} />);
-    expect((await screen.findByRole("status")).textContent).toContain("数据库忙");
-    expect(screen.queryByRole("heading", { name: "构建记录" })).toBeNull();
-    expect(screen.getByText("未读取")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toContain("数据库忙");
+    expect(screen.queryByRole("heading", { name: /构建记录/ })).toBeNull();
     expect(api.gameOverviewStats).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "查看资源" }));
     expect(callbacks.onOpenAssets).toHaveBeenCalledOnce();
@@ -110,7 +108,7 @@ describe("GameQualityOverview", () => {
     fireEvent.click(screen.getByRole("button", { name: "重试读取" }));
     await screen.findByText("构建失败");
     expect(api.gameOverviewStats).toHaveBeenCalledTimes(2);
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("父层重渲染和更换回调不会重复请求", async () => {
@@ -139,7 +137,7 @@ describe("GameQualityOverview", () => {
   it("拒绝归属其他项目的统计响应", async () => {
     api.gameOverviewStats.mockResolvedValue(stats({ projectId: "wrong-project" }));
     render(<GameQualityOverview projectId="game-1" {...callbacks} />);
-    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("统计与当前项目不一致"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("统计与当前项目不一致"));
     expect(screen.queryByText(formatLocalizedNumber(12345))).toBeNull();
     expect(screen.getByRole("button", { name: "重试读取" })).toBeTruthy();
   });

@@ -1,5 +1,8 @@
+//! 质量与资源卡：构建记录、测试记录两张瓦片（状态分段条 + 图例）与登记资源入口；
+//! 统计来自聚合接口 `gameOverviewStats`，不加载记录列表、不扫描资源。
+
 import { useEffect, useState } from "react";
-import { AlertTriangle, ArrowUpRight, ClipboardCheck, Package, RefreshCw } from "lucide-react";
+import { AlertTriangle, ArrowRight, ArrowUpRight, CheckCircle2, ClipboardCheck, FlaskConical, Package } from "lucide-react";
 import { formatLocalizedDateTime, formatLocalizedNumber } from "../../../../i18n/format";
 import { errorMessage } from "../../../../lib/errors";
 import { gameOverviewStats } from "../ipc";
@@ -28,22 +31,32 @@ function buildTone(status: string | null): Tone {
   return "neutral";
 }
 
-function QualityCounts({ rows, total }: {
-  rows: { label: string; value: number; tone: Tone }[];
-  total: number;
-}) {
-  const other = total - rows.reduce((sum, row) => sum + row.value, 0);
+interface Segment {
+  label: string;
+  value: number;
+  tone: Tone;
+}
+
+function QualitySegments({ segments, total }: { segments: Segment[]; total: number }) {
+  const shown = segments.filter((segment) => segment.value > 0);
   return (
     <>
-    <dl className="game-overview-quality-counts">
-      {rows.map(({ label, value, tone }) => (
-        <div key={label} data-tone={value > 0 ? tone : "neutral"}>
-          <dt>{label}</dt>
-          <dd>{formatLocalizedNumber(value)}</dd>
-        </div>
-      ))}
-    </dl>
-    {other > 0 && <p className="game-overview-quality-empty">其他状态 {formatLocalizedNumber(other)} 条</p>}
+      <div className="gq-bar" role="img" aria-label={segments.map((s) => `${s.label} ${s.value} 条`).join("，")}>
+        {shown.map((segment) => (
+          <i key={segment.label} className={`gq-seg gq-seg-${segment.tone}`} style={{ flex: segment.value }} />
+        ))}
+      </div>
+      <div className="gq-legend">
+        {segments.map((segment) => (
+          <span key={segment.label}>
+            <i className={`gq-dot gq-dot-${segment.tone}`} aria-hidden="true" />
+            {segment.label} {segment.value}
+          </span>
+        ))}
+      </div>
+      {total - segments.reduce((sum, segment) => sum + segment.value, 0) > 0 && (
+        <p className="gq-empty">其他状态 {formatLocalizedNumber(total - segments.reduce((sum, s) => sum + s.value, 0))} 条</p>
+      )}
     </>
   );
 }
@@ -60,7 +73,6 @@ export default function GameQualityOverview({
   useEffect(() => {
     let cancelled = false;
     setState({ projectId, status: "loading" });
-    // 一次聚合读取；不加载记录列表、不扫描资源，也不常驻轮询。
     gameOverviewStats(projectId).then(
       (stats) => {
         if (cancelled) return;
@@ -82,85 +94,99 @@ export default function GameQualityOverview({
   const loading = !current || current.status === "loading";
   const stats = current?.status === "ready" ? current.stats : null;
   const latestDate = stats?.latestBuildAt ? formatLocalizedDateTime(stats.latestBuildAt) : "";
+  const passRate = stats && stats.testCount > 0 ? Math.round((stats.passedTestCount * 100) / stats.testCount) : 0;
 
   return (
     <section className="game-overview-quality" aria-busy={loading}>
-      <div className="game-overview-quality-header">
-        <h3><ClipboardCheck size={16} aria-hidden="true" /> 质量与资源</h3>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenBuilds}>
+      <header className="gq-head">
+        <div className="gq-head-copy">
+          <h3><ClipboardCheck size={16} aria-hidden="true" /> 质量与资源</h3>
+          <p className="gq-sub">最近构建、测试结果与资源登记</p>
+        </div>
+        <button type="button" className="go-link-btn" onClick={onOpenBuilds}>
           构建与测试 <ArrowUpRight size={13} aria-hidden="true" />
         </button>
-      </div>
+      </header>
 
       {loading ? (
-        <div className="game-overview-quality-loading">
+        <div className="gq-loading">
           <span>正在读取质量与资源…</span>
-          <div className="game-overview-quality-skeleton" aria-hidden="true"><span /><span /><span /></div>
+          <div className="gq-skeleton" aria-hidden="true"><span /><span /><span /></div>
         </div>
       ) : null}
 
       {current?.status === "error" ? (
-        <div className="game-overview-quality-error">
-          <p role="status"><AlertTriangle size={15} aria-hidden="true" />
+        <div className="gq-error" role="alert">
+          <p><AlertTriangle size={15} aria-hidden="true" />
             <span>质量与资源暂不可用：{current.message}</span>
           </p>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAttempt((value) => value + 1)}>
-            <RefreshCw size={13} aria-hidden="true" /> 重试读取
+          <button type="button" className="ws-btn ws-btn-quiet" onClick={() => setAttempt((value) => value + 1)}>
+            重试读取
           </button>
         </div>
       ) : null}
 
-      {stats ? (
-        <div className="game-overview-quality-body">
-          <div className="game-overview-quality-block">
-            <div className="game-overview-quality-row">
-              <h4>构建记录</h4>
-              <span className="game-overview-quality-total"><strong>{formatLocalizedNumber(stats.buildCount)}</strong> 条</span>
+      <div className="gq-body">
+        {stats ? (
+          <div className="gq-tiles">
+            <div className="gq-tile">
+              <div className="gq-tile-head">
+                <FlaskConical size={14} aria-hidden="true" />
+                <h4 className="gq-tile-title">构建记录</h4>
+                <span className="gq-total"><strong>{formatLocalizedNumber(stats.buildCount)}</strong> 条</span>
+              </div>
+              {stats.buildCount > 0 ? (
+                <>
+                  <div className="gq-tile-main">
+                    <span className={`gq-badge gq-badge-${buildTone(stats.latestBuildStatus)}`}>
+                      {stats.latestBuildStatus ? buildStatusLabel(stats.latestBuildStatus) : "状态未记录"}
+                    </span>
+                    {latestDate
+                      ? <time dateTime={stats.latestBuildAt ?? undefined}>{latestDate}</time>
+                      : <span className="gq-empty">构建时间未记录</span>}
+                  </div>
+                  <QualitySegments total={stats.buildCount} segments={[
+                    { label: "成功", value: stats.successfulBuildCount, tone: "success" },
+                    { label: "失败", value: stats.failedBuildCount, tone: "error" },
+                    { label: "计划中", value: stats.plannedBuildCount, tone: "warning" },
+                  ]} />
+                </>
+              ) : <p className="gq-empty">暂无构建记录</p>}
             </div>
-            {stats.buildCount > 0 ? (
-              <>
-                <div className="game-overview-quality-latest">
-                  <span>最近构建</span>
-                  <span className="game-overview-quality-status" data-tone={buildTone(stats.latestBuildStatus)}>
-                    {stats.latestBuildStatus ? buildStatusLabel(stats.latestBuildStatus) : "状态未记录"}
-                  </span>
-                  {latestDate ? <time dateTime={stats.latestBuildAt ?? undefined}>{latestDate}</time> : <span className="game-overview-quality-date-empty">构建时间未记录</span>}
-                </div>
-                <QualityCounts total={stats.buildCount} rows={[
-                  { label: "成功", value: stats.successfulBuildCount, tone: "success" },
-                  { label: "失败", value: stats.failedBuildCount, tone: "error" },
-                  { label: "计划中", value: stats.plannedBuildCount, tone: "neutral" },
-                ]} />
-              </>
-            ) : <p className="game-overview-quality-empty">暂无构建记录</p>}
-          </div>
 
-          <div className="game-overview-quality-block">
-            <div className="game-overview-quality-row">
-              <h4>测试记录</h4>
-              <span className="game-overview-quality-total"><strong>{formatLocalizedNumber(stats.testCount)}</strong> 条</span>
+            <div className="gq-tile">
+              <div className="gq-tile-head">
+                <CheckCircle2 size={14} aria-hidden="true" />
+                <h4 className="gq-tile-title">测试记录</h4>
+                <span className="gq-total"><strong>{formatLocalizedNumber(stats.testCount)}</strong> 条</span>
+              </div>
+              {stats.testCount > 0 ? (
+                <>
+                  <div className="gq-tile-main">
+                    <span className="gq-kpi"><strong>{passRate}%</strong>通过率</span>
+                    {stats.failedTestCount > 0 && <span className="gq-kpi gq-kpi-failed">{stats.failedTestCount} 项失败</span>}
+                  </div>
+                  <QualitySegments total={stats.testCount} segments={[
+                    { label: "通过", value: stats.passedTestCount, tone: "success" },
+                    { label: "受阻", value: stats.blockedTestCount, tone: "warning" },
+                    { label: "失败", value: stats.failedTestCount, tone: "error" },
+                  ]} />
+                </>
+              ) : <p className="gq-empty">暂无测试记录</p>}
             </div>
-            {stats.testCount > 0 ? (
-              <QualityCounts total={stats.testCount} rows={[
-                { label: "通过", value: stats.passedTestCount, tone: "success" },
-                { label: "受阻", value: stats.blockedTestCount, tone: "warning" },
-                { label: "失败", value: stats.failedTestCount, tone: "error" },
-              ]} />
-            ) : <p className="game-overview-quality-empty">暂无测试记录</p>}
           </div>
+        ) : null}
 
+        <div className="gq-asset-strip">
+          <span className="gq-asset-icon" aria-hidden="true"><Package size={15} /></span>
+          <div className="gq-asset-copy">
+            <strong>登记资源 <b>{stats ? formatLocalizedNumber(stats.assetCount) : "—"}</b> 项</strong>
+            <small>图片、模型、音频、动画、场景与配置</small>
+          </div>
+          <button type="button" className="go-link-btn" onClick={onOpenAssets}>
+            查看资源 <ArrowRight size={13} aria-hidden="true" />
+          </button>
         </div>
-      ) : null}
-
-      <div className="game-overview-quality-assets">
-        <div className="game-overview-quality-asset-count">
-          <Package size={16} aria-hidden="true" />
-          <span>登记资源</span>
-          <strong>{stats ? formatLocalizedNumber(stats.assetCount) : "未读取"}</strong>
-        </div>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenAssets}>
-          查看资源 <ArrowUpRight size={13} aria-hidden="true" />
-        </button>
       </div>
     </section>
   );
