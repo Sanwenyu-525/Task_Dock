@@ -79,7 +79,7 @@ src/
     reminderEngine.ts   全局对账、整体重建、64 条上限
     actions.ts          通知按钮响应、去重、收起通知
   lib/
-    insets.ts           纯 JS 安全区（不依赖 safe-area-context，见 §7）
+    insets.ts           安全区（原生 WindowInsets 优先 + 纯 JS 兜底，见 §7）
     sync/protocol.ts    补丁载荷、冲突分类、响应解析（纯函数）
     sync/client.ts      同步客户端（超时/退避/加密信封）
     sync/crypto.ts      KDF 与 XSalsa20-Poly1305 信封
@@ -217,9 +217,14 @@ modules/secure-http/        本地 Expo 原生模块：HTTPS + SPKI 指纹固定
   `tokens` / `scheme` / `mode` / `setMode`，组件不自行判断明暗。
 - 动效由 `MotionProvider` 统一处理 `AccessibilityInfo.isReduceMotionEnabled`：
   开启「减少动态效果」时位移/弹簧动画退化为直接呈现。
-- 安全区用 `src/lib/insets.ts` 纯 JS 计算，**不引入** `react-native-safe-area-context`：
+- 安全区用 `src/lib/insets.ts`，**不引入** `react-native-safe-area-context`：
   仓库路径过长会让该库 codegen 的对象名超过 260 字符而构建失败（见 05-build.md §6）。
-  改动这里要同时验证顶部刘海、底部手势条与键盘弹起三种情况。
+  Android 15+ 强制 edge-to-edge 后 `Dimensions` 的 screen 与 window 恒相等，纯 JS 算不出底部
+  手势条高度；旧实现固定兜底 24dp，在系统上报底部 inset 为 0 的机型（如 vivo 手势导航）上会
+  多出一截留白。现在优先由本地模块 `modules/window-insets` 读取当前 Activity 的真实
+  WindowInsets（systemBars + displayCutout，单位 dp），原生不可用时才退回旧的 JS 兜底；
+  解析逻辑在 `src/lib/insetsResolve.ts` 并有单测。改动这里要同时验证顶部刘海、底部手势条
+  与键盘弹起三种情况。
 
 ## 8. 同步（v1 任务已接入）
 

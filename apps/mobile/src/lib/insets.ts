@@ -1,38 +1,89 @@
 // 系统栏空隙（insets）计算。
 //
-// 为什么不用 react-native-safe-area-context：该库的 codegen 产物路径在 Windows 上会超过
-// 260 字符，导致 ninja 无法创建对象文件（本仓库路径 D:\Develop\task_dock\apps\mobile 已复现）。
-// Android 16 起 edge-to-edge 强制生效，这里改为纯 JS 计算：
-// - 顶部用 StatusBar.currentHeight（安卓可靠返回状态栏高度）；
-// - 底部用屏幕高度与窗口高度之差，扣掉顶部后即导航栏/手势条高度。
+// 优先取本地原生模块 window-insets 读取的真实 WindowInsets（systemBars + displayCutout）：
+// Android 15+ 强制 edge-to-edge 后，Dimensions 的 screen 与 window 恒相等，纯 JS 算不出底部
+// 导航栏/手势条高度；旧实现只能固定兜底 24dp，在系统上报底部 inset 为 0 的机型（如 vivo
+// 手势导航，底部手势条是悬浮层）上会凭空多出一截留白，TabBar 与所有底部操作区一起中招。
+// 原生模块不可用（单测 / 未 prebuild / iOS）或还没分发 insets 时，仍退回旧的纯 JS 兜底。
 import { useEffect, useState } from "react";
-import { Dimensions, Platform, StatusBar } from "react-native";
+import { AppState, Dimensions, Platform, StatusBar } from "react-native";
 
-export interface Insets {
-  top: number;
-  bottom: number;
-}
+import { getSystemInsetsAsync, windowInsetsNativeAvailable } from "../../modules/window-insets";
+import { fallbackInsets, pickInsets, type Insets } from "./insetsResolve";
 
-function compute(): Insets {
-  const top = Platform.OS === "android" ? (StatusBar.currentHeight ?? 24) : 0;
+export type { Insets };
+
+const listeners = new Set<(insets: Insets) => void>();
+let cached: Insets | null = null;
+let resolvedFromNative = false;
+let inflight: Promise<Insets> | null = null;
+let subscribed = false;
+
+function readFallback(): Insets {
   const screen = Dimensions.get("screen");
   const win = Dimensions.get("window");
-  const raw = Math.round(screen.height - win.height - top);
-  // Android 15+ 强制 edge-to-edge 后 screen 与 window 恒相等，raw 恒 ≤ 0，拿不到真实
-  // 导航栏高度。此时按系统栏规格兜底：手势导航 24dp、三键导航 48dp。曾经兜底 8dp，
-  // 在 320×640 / 160dpi（Android 15，手势导航）实测 TabBar 文案侵入系统手势条 32px，
-  // 「工作区」被手势条压住。
-  const androidFallback = 24;
-  const bottom = raw > 0 ? Math.min(raw, 48) : Platform.OS === "android" ? androidFallback : 8;
-  return { top, bottom };
+  return fallbackInsets({
+    isAndroid: Platform.OS === "android",
+    screenHeight: screen.height,
+    windowHeight: win.height,
+    statusBarHeight: Platform.OS === "android" ? (StatusBar.currentHeight ?? null) : null,
+  });
+}
+
+function publish(next: Insets) {
+  const prev = cached;
+  cached = next;
+  if (prev && prev.top === next.top && prev.bottom === next.bottom) return;
+  for (const listener of listeners) listener(next);
+}
+
+/** 重新读取真实系统栏空隙并通知所有订阅者；原生不可用时回落到 JS 兜底，不会抛错。 */
+export function refreshWindowInsets(): Promise<Insets> {
+  if (inflight) return inflight;
+  const fallback = readFallback();
+  if (!windowInsetsNativeAvailable) {
+    publish(fallback);
+    return Promise.resolve(fallback);
+  }
+  inflight = getSystemInsetsAsync()
+    .then((native) => {
+      if (native) resolvedFromNative = true;
+      const next = pickInsets(fallback, native);
+      publish(next);
+      return next;
+    })
+    .catch(() => {
+      publish(fallback);
+      return fallback;
+    })
+    .finally(() => {
+      inflight = null;
+    });
+  return inflight;
+}
+
+function ensureSubscribed() {
+  if (subscribed) return;
+  subscribed = true;
+  // 转屏 / 分屏 / 导航模式切换会触发尺寸或配置变化；回到前台时也补读一次（可能在系统设置里改过导航方式）。
+  Dimensions.addEventListener("change", () => {
+    void refreshWindowInsets();
+  });
+  AppState.addEventListener("change", (state) => {
+    if (state === "active") void refreshWindowInsets();
+  });
 }
 
 export function useWindowInsets(): Insets {
-  const [insets, setInsets] = useState<Insets>(compute);
+  const [insets, setInsets] = useState<Insets>(() => cached ?? readFallback());
 
   useEffect(() => {
-    const sub = Dimensions.addEventListener("change", () => setInsets(compute()));
-    return () => sub.remove();
+    listeners.add(setInsets);
+    ensureSubscribed();
+    if (!resolvedFromNative) void refreshWindowInsets();
+    return () => {
+      listeners.delete(setInsets);
+    };
   }, []);
 
   return insets;

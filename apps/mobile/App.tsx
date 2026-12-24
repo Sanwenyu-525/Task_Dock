@@ -37,7 +37,7 @@ import { TextCodecScreen } from "./src/features/tools/text/TextCodecScreen";
 import { TextToolsScreen } from "./src/features/tools/text/TextToolsScreen";
 import { TimestampScreen } from "./src/features/tools/timestamp/TimestampScreen";
 import { useDataVersion } from "./src/app/useDataVersion";
-import { useWindowInsets } from "./src/lib/insets";
+import { refreshWindowInsets, useWindowInsets } from "./src/lib/insets";
 import { ensureEntryLayoutLoaded } from "./src/lib/entryLayoutStore";
 import { parseWidgetRouteUri, type CaptureIntent, type NovelRouteParams, type Route, type RouteKey } from "./src/lib/nav";
 import { offerShare, pullInitialShare, subscribeNativeShareEvents } from "./src/lib/pendingShare";
@@ -771,6 +771,8 @@ export default function App() {
         // 工作台入口配置：Shell 挂载前先读一次，首帧就是用户配置而不是默认布局。
         // 读取内部已把「损坏/读失败」收敛成默认布局，这里不会抛异常阻塞启动。
         await ensureEntryLayoutLoaded();
+        // 安全区先取一次真实 WindowInsets，Shell 首帧就用正确空隙，避免先按 JS 兜底再跳变。
+        await refreshWindowInsets();
         // 采集中心开机对账：中断的传输标为可重试、清理过期采集会话与孤儿文件。
         // 失败不阻塞启动（采集是增强能力，数据库本身已可用）。
         void initializeCaptureStore().catch(() => undefined);

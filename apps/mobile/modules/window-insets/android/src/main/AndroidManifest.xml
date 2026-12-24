@@ -1,0 +1,3 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 只读 WindowInsets，不需要额外权限 -->
+</manifest>

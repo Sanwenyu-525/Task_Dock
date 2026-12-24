@@ -1,0 +1,16 @@
+// 本地 Expo 模块：真实系统栏空隙（WindowInsets），只读，不改系统栏状态。
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.taskdock.modules.windowinsets'
+version = '0.1.0'
+
+android {
+  namespace "dev.taskdock.modules.windowinsets"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
