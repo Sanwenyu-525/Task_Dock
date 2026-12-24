@@ -69,9 +69,14 @@ function ensureSubscribed() {
   Dimensions.addEventListener("change", () => {
     void refreshWindowInsets();
   });
-  AppState.addEventListener("change", (state) => {
-    if (state === "active") void refreshWindowInsets();
-  });
+  // 单测里的 react-native 轻量 mock 不一定提供 AppState，读取缺失导出会直接抛错。
+  try {
+    AppState.addEventListener("change", (state) => {
+      if (state === "active") void refreshWindowInsets();
+    });
+  } catch {
+    // 无 AppState 的测试环境：仅保留尺寸监听即可
+  }
 }
 
 export function useWindowInsets(): Insets {
