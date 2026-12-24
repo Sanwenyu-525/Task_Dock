@@ -25,13 +25,47 @@ fn default_snap_to_grid() -> bool {
     true
 }
 
-/// 桌面图标视图偏好：自动排列与网格对齐，仅影响视图，不移动磁盘文件。
+fn default_true() -> bool {
+    true
+}
+
+/// 桌面图标排列方式（仅自动排列开启时生效）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum DesktopSortBy {
+    #[default]
+    Name,
+    Type,
+    Date,
+}
+
+/// 桌面图标尺寸档位。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum DesktopIconSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+/// 桌面图标视图偏好：自动排列、网格对齐、排序方式、图标尺寸与显示开关，仅影响视图，不移动磁盘文件。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DesktopViewPrefs {
     #[serde(default)]
     pub auto_arrange: bool,
     #[serde(default = "default_snap_to_grid")]
     pub snap_to_grid: bool,
+    #[serde(default)]
+    pub sort_by: DesktopSortBy,
+    /// 排序方向覆盖：None 沿用各界面的 Windows 默认（名称/类型升序、日期最新优先），
+    /// Some(true) 降序、Some(false) 升序；显式记录用户切换后的方向。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort_desc: Option<bool>,
+    #[serde(default)]
+    pub icon_size: DesktopIconSize,
+    #[serde(default = "default_true")]
+    pub show_icons: bool,
 }
 
 impl Default for DesktopViewPrefs {
@@ -39,7 +73,47 @@ impl Default for DesktopViewPrefs {
         Self {
             auto_arrange: false,
             snap_to_grid: true,
+            sort_by: DesktopSortBy::Name,
+            sort_desc: None,
+            icon_size: DesktopIconSize::Medium,
+            show_icons: true,
         }
+    }
+}
+
+/// 解析排序方式字符串；非法或缺失回退默认（按名称）。
+pub fn parse_sort_by(value: Option<&str>) -> DesktopSortBy {
+    match value.map(|raw| raw.trim().to_ascii_lowercase()).as_deref() {
+        Some("type") => DesktopSortBy::Type,
+        Some("date") => DesktopSortBy::Date,
+        _ => DesktopSortBy::Name,
+    }
+}
+
+/// 解析图标尺寸字符串；非法或缺失回退默认（中）。
+pub fn parse_icon_size(value: Option<&str>) -> DesktopIconSize {
+    match value.map(|raw| raw.trim().to_ascii_lowercase()).as_deref() {
+        Some("small") => DesktopIconSize::Small,
+        Some("large") => DesktopIconSize::Large,
+        _ => DesktopIconSize::Medium,
+    }
+}
+
+/// 序列化排序方式为前端 / 存储使用的字符串。
+pub fn sort_by_str(value: DesktopSortBy) -> &'static str {
+    match value {
+        DesktopSortBy::Name => "name",
+        DesktopSortBy::Type => "type",
+        DesktopSortBy::Date => "date",
+    }
+}
+
+/// 序列化图标尺寸为前端 / 存储使用的字符串。
+pub fn icon_size_str(value: DesktopIconSize) -> &'static str {
+    match value {
+        DesktopIconSize::Small => "small",
+        DesktopIconSize::Medium => "medium",
+        DesktopIconSize::Large => "large",
     }
 }
 
@@ -178,8 +252,8 @@ pub fn encode_item_order(order: &[String]) -> serde_json::Value {
     serde_json::json!({ "version": 1, "order": order })
 }
 
-/// 读取持久化的视图偏好 JSON：`{ version: 1, auto_arrange, snap_to_grid }`；
-/// 缺失或损坏字段回到默认值，不阻塞桌面文件读取。
+/// 读取持久化的视图偏好 JSON：`{ version: 1, auto_arrange, snap_to_grid, sort_by, icon_size, show_icons }`；
+/// 缺失或损坏字段回到默认值（旧版本仅两项时其余取默认），不阻塞桌面文件读取。
 pub fn decode_view_prefs(value: Option<&serde_json::Value>) -> DesktopViewPrefs {
     let Some(object) = value.and_then(|value| value.as_object()) else {
         return DesktopViewPrefs::default();
@@ -194,16 +268,30 @@ pub fn decode_view_prefs(value: Option<&serde_json::Value>) -> DesktopViewPrefs 
             .get("snap_to_grid")
             .and_then(|entry| entry.as_bool())
             .unwrap_or(defaults.snap_to_grid),
+        sort_by: parse_sort_by(object.get("sort_by").and_then(|entry| entry.as_str())),
+        sort_desc: object.get("sort_desc").and_then(|entry| entry.as_bool()),
+        icon_size: parse_icon_size(object.get("icon_size").and_then(|entry| entry.as_str())),
+        show_icons: object
+            .get("show_icons")
+            .and_then(|entry| entry.as_bool())
+            .unwrap_or(defaults.show_icons),
     }
 }
 
 /// 持久化格式：保留版本号，便于后续兼容扩展。
 pub fn encode_view_prefs(prefs: &DesktopViewPrefs) -> serde_json::Value {
-    serde_json::json!({
+    let mut value = serde_json::json!({
         "version": 1,
         "auto_arrange": prefs.auto_arrange,
-        "snap_to_grid": prefs.snap_to_grid
-    })
+        "snap_to_grid": prefs.snap_to_grid,
+        "sort_by": sort_by_str(prefs.sort_by),
+        "icon_size": icon_size_str(prefs.icon_size),
+        "show_icons": prefs.show_icons
+    });
+    if let Some(sort_desc) = prefs.sort_desc {
+        value["sort_desc"] = serde_json::json!(sort_desc);
+    }
+    value
 }
 
 #[cfg(test)]
@@ -344,7 +432,11 @@ mod tests {
             decode_view_prefs(None),
             DesktopViewPrefs {
                 auto_arrange: false,
-                snap_to_grid: true
+                snap_to_grid: true,
+                sort_by: DesktopSortBy::Name,
+                sort_desc: None,
+                icon_size: DesktopIconSize::Medium,
+                show_icons: true,
             }
         );
         let partial = serde_json::json!({ "auto_arrange": true });
@@ -352,7 +444,11 @@ mod tests {
             decode_view_prefs(Some(&partial)),
             DesktopViewPrefs {
                 auto_arrange: true,
-                snap_to_grid: true
+                snap_to_grid: true,
+                sort_by: DesktopSortBy::Name,
+                sort_desc: None,
+                icon_size: DesktopIconSize::Medium,
+                show_icons: true,
             }
         );
         let corrupt = serde_json::json!({ "auto_arrange": "yes", "snap_to_grid": 0 });
@@ -364,9 +460,40 @@ mod tests {
         let prefs = DesktopViewPrefs {
             auto_arrange: true,
             snap_to_grid: false,
+            sort_by: DesktopSortBy::Date,
+            sort_desc: Some(true),
+            icon_size: DesktopIconSize::Large,
+            show_icons: false,
         };
         let encoded = encode_view_prefs(&prefs);
         assert_eq!(encoded["version"], 1);
+        assert_eq!(encoded["sort_by"], "date");
+        assert_eq!(encoded["sort_desc"], true);
+        assert_eq!(encoded["icon_size"], "large");
+        assert_eq!(encoded["show_icons"], false);
         assert_eq!(decode_view_prefs(Some(&encoded)), prefs);
+
+        // 非法枚举值 / 非布尔开关逐项回默认，不影响其余合法字段。
+        let mixed = serde_json::json!({
+            "auto_arrange": true,
+            "sort_by": "size",
+            "icon_size": 3,
+            "show_icons": "no"
+        });
+        assert_eq!(
+            decode_view_prefs(Some(&mixed)),
+            DesktopViewPrefs {
+                auto_arrange: true,
+                snap_to_grid: true,
+                sort_by: DesktopSortBy::Name,
+                sort_desc: None,
+                icon_size: DesktopIconSize::Medium,
+                show_icons: true,
+            }
+        );
+        assert_eq!(parse_sort_by(Some("TYPE")), DesktopSortBy::Type);
+        assert_eq!(parse_icon_size(Some(" small ")), DesktopIconSize::Small);
+        assert_eq!(sort_by_str(DesktopSortBy::Type), "type");
+        assert_eq!(icon_size_str(DesktopIconSize::Small), "small");
     }
 }

@@ -4,10 +4,15 @@ import { describe, expect, it } from "vitest";
 import {
   LAYER_SCENES,
   formatClock,
+  formatPercent,
   formatRemaining,
+  isDueOnDay,
+  monthKey,
   msUntilNextMinute,
   remainingMs,
+  todayAgendaTasks,
   workAreaInsets,
+  zoneCounts,
 } from "./layerModel";
 
 describe("msUntilNextMinute", () => {
@@ -100,5 +105,55 @@ describe("remainingMs / formatRemaining", () => {
 
   it("keeps the agreed scene order", () => {
     expect([...LAYER_SCENES]).toEqual(["daily", "coding", "writing", "focus"]);
+  });
+});
+
+describe("zoneCounts", () => {
+  it("counts real desktop files by zone and ignores unknown zones", () => {
+    const items = [
+      { zone: "dev" },
+      { zone: "docs" },
+      { zone: "dev" },
+      { zone: "apps" },
+      { zone: "inbox" },
+      { zone: "desktop" },
+    ] as never[];
+    expect(zoneCounts(items)).toEqual({ dev: 2, docs: 1, apps: 1, inbox: 1 });
+  });
+});
+
+describe("todayAgendaTasks / isDueOnDay", () => {
+  const now = new Date(2026, 11, 20, 12, 0);
+  const iso = (h: number) => new Date(2026, 11, 20, h, 0).toISOString();
+
+  it("matches the same local day and rejects invalid times", () => {
+    expect(isDueOnDay(iso(9), now)).toBe(true);
+    expect(isDueOnDay("not-a-date", now)).toBe(false);
+  });
+
+  it("puts pending tasks first and counts done across the whole today list", () => {
+    const tasks = [
+      { id: "a", title: "已完成", due_at: iso(9), status: "done", priority: 1, category: "" },
+      { id: "b", title: "待办", due_at: iso(10), status: "pending", priority: 1, category: "" },
+      { id: "c", title: "已取消", due_at: iso(11), status: "cancelled", priority: 1, category: "" },
+      { id: "d", title: "明天", due_at: new Date(2026, 11, 21, 9).toISOString(), status: "pending", priority: 1, category: "" },
+    ];
+    const today = todayAgendaTasks(tasks, now);
+    expect(today.total).toBe(3);
+    expect(today.done).toBe(2);
+    expect(today.items.map((task) => task.id)).toEqual(["b", "a", "c"]);
+  });
+});
+
+describe("monthKey / formatPercent", () => {
+  it("builds YYYY-MM", () => {
+    expect(monthKey(new Date(2026, 0, 5))).toBe("2026-01");
+    expect(monthKey(new Date(2026, 11, 20))).toBe("2026-12");
+  });
+
+  it("renders rounded percent and -- for missing samples", () => {
+    expect(formatPercent(42.4)).toBe("42%");
+    expect(formatPercent(null)).toBe("--");
+    expect(formatPercent(undefined)).toBe("--");
   });
 });

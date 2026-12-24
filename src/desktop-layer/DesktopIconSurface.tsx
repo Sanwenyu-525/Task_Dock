@@ -23,9 +23,10 @@ import {
   fsShowProperties,
 } from "../lib/bridge/files";
 import { shelfAddPaths } from "../lib/bridge/shelf";
+import { desktopShellSystemAction } from "../lib/bridge/desktopShell";
 import { reportError } from "../lib/errorReport";
 import { useLocale } from "../hooks/useLocale";
-import { CABIN_ZONES } from "./cabin/cabinModel";
+import { CABIN_ZONES, visibleCabinZones } from "./cabin/cabinModel";
 import DesktopIconDialogs from "./DesktopIconDialogs";
 import DesktopIconMenus from "./DesktopIconMenus";
 import DesktopIconZones from "./DesktopIconZones";
@@ -36,7 +37,11 @@ import { useIconMarquee } from "./useIconMarquee";
 import { useIconMenus } from "./useIconMenus";
 import { useIconOverlays } from "./useIconOverlays";
 import { useIconSelection } from "./useIconSelection";
-import { directionalTargetFromSurface } from "./iconSelectionNavigation";
+import {
+  directionalTargetFromSurface,
+  edgeTargetFromSurface,
+  pageTargetFromSurface,
+} from "./iconSelectionNavigation";
 import {
   DOUBLE_CLICK_MS,
   resolveViewPrefs,
@@ -44,7 +49,11 @@ import {
   type NewMenuItem,
 } from "./iconSurfaceModel";
 
+import type { DragState } from "./iconSurfaceModel";
+
 interface Props {
+  /** 当前桌面场景：决定显示哪些分区（对齐原型场景分区）。 */
+  scene?: string;
   files: DesktopFiles | null;
   loading: boolean;
   error: string | null;
@@ -53,15 +62,19 @@ interface Props {
   onFiles?: (files: DesktopFiles) => void;
   /** 每次重载递增：用于刷新 Shell 叠标缓存。 */
   refreshKey?: number;
+  /** 拖拽态同步给桌面层外层（左侧分区胶囊 / 暂存胶囊可作落点并高亮）。 */
+  onDragChange?: (drag: DragState | null) => void;
 }
 
 export default function DesktopIconSurface({
+  scene = "daily",
   files,
   loading,
   error,
   onRefresh,
   onFiles,
   refreshKey = 0,
+  onDragChange,
 }: Props) {
   const { t } = useLocale();
   const {
@@ -104,6 +117,10 @@ export default function DesktopIconSurface({
     dragOutPaths,
     openTidyPreview,
     confirmTidy,
+    undoLast,
+    canUndo,
+    createNewFolder,
+    copyPath,
   } = actions;
   const menus = useIconMenus(files);
   const {
@@ -122,11 +139,15 @@ export default function DesktopIconSurface({
 
   const viewPrefs = useMemo(() => resolveViewPrefs(files), [files]);
   const overlays = useIconOverlays(files, refreshKey);
+  const visibleZones = useMemo(() => {
+    const visible = visibleCabinZones(scene);
+    return CABIN_ZONES.filter((zone) => visible.includes(zone.key));
+  }, [scene]);
   const orderedItems = useMemo(() => {
     const output: DesktopFileItem[] = [];
-    for (const zone of CABIN_ZONES) output.push(...zoneItems(files, zone.key));
+    for (const zone of visibleZones) output.push(...zoneItems(files, zone.key));
     return output;
-  }, [files]);
+  }, [files, visibleZones]);
   const orderedIds = useMemo(() => orderedItems.map((item) => item.id), [orderedItems]);
   const interactionEnabled = !busy && !deleteConfirm && !tidyPreview;
 
@@ -163,8 +184,18 @@ export default function DesktopIconSurface({
     },
   });
 
+  useEffect(() => {
+    onDragChange?.(dragApi.drag);
+  }, [dragApi.drag, onDragChange]);
+  useEffect(
+    () => () => {
+      onDragChange?.(null);
+    },
+    [onDragChange],
+  );
+
   const marquee = useIconMarquee({
-    enabled: interactionEnabled,
+    enabled: interactionEnabled && viewPrefs.show_icons,
     surfaceRef,
     onStart: (additive) => {
       closeAllMenus();
@@ -179,6 +210,63 @@ export default function DesktopIconSurface({
     if (!surface) return;
     const targetId = directionalTargetFromSurface(surface, getCursorId(), direction);
     if (targetId) selectForNavigation(targetId, extend);
+  }
+
+  function navigateEdge(edge: "first" | "last", extend: boolean) {
+    const surface = surfaceRef.current;
+    if (!surface) return;
+    const targetId = edgeTargetFromSurface(surface, edge);
+    if (targetId) selectForNavigation(targetId, extend);
+  }
+
+  function navigatePage(direction: "up" | "down", extend: boolean) {
+    const surface = surfaceRef.current;
+    if (!surface) return;
+    const targetId = pageTargetFromSurface(surface, getCursorId(), direction);
+    if (targetId) selectForNavigation(targetId, extend);
+  }
+
+  const typeaheadRef = useRef<{ buffer: string; at: number }>({ buffer: "", at: 0 });
+  function navigateTypeahead(char: string) {
+    const now = Date.now();
+    let buffer = now - typeaheadRef.current.at > 800 ? char : `${typeaheadRef.current.buffer}${char}`;
+    let matches = orderedItems.filter((item) => item.name.toLowerCase().startsWith(buffer.toLowerCase()));
+    if (matches.length === 0 && buffer.length > 1) {
+      buffer = char;
+      matches = orderedItems.filter((item) => item.name.toLowerCase().startsWith(buffer.toLowerCase()));
+    }
+    typeaheadRef.current = { buffer, at: now };
+    if (matches.length === 0) return;
+    const cursorId = getCursorId();
+    const cursorIndex = cursorId ? orderedIds.indexOf(cursorId) : -1;
+    const next =
+      matches.find((item) => orderedIds.indexOf(item.id) > cursorIndex) ?? matches[0];
+    selectForNavigation(next.id, false);
+  }
+
+  function openSelectedMenuFromKeyboard() {
+    const surface = surfaceRef.current;
+    if (!surface) return;
+    const target =
+      orderedItems.find((item) => selected.has(item.id)) ??
+      orderedItems.find((item) => item.id === getCursorId());
+    if (!target) return;
+    const node = surface.querySelector<HTMLElement>(
+      `[data-item-id="${typeof CSS !== "undefined" && CSS.escape ? CSS.escape(target.id) : target.id}"]`,
+    );
+    const rect = node?.getBoundingClientRect();
+    const x = rect ? rect.left + 6 : 48;
+    const y = rect ? rect.bottom + 4 : 48;
+    const paths = selected.size > 0
+      ? orderedItems.filter((item) => selected.has(item.id)).map((item) => item.path)
+      : [target.path];
+    openItemMenu(target, paths, x, y);
+  }
+
+  function openSelectedProperties() {
+    const path = orderedItems.find((item) => selected.has(item.id))?.path ?? orderedItems.find((item) => item.id === getCursorId())?.path;
+    if (!path) return;
+    void runMenuAction(() => fsShowProperties(path));
   }
 
   function renameSelected(paths: string[]) {
@@ -221,6 +309,7 @@ export default function DesktopIconSurface({
       void pasteShortcut();
     },
     onSelectAll: () => {
+      if (!viewPrefs.show_icons) return;
       closeAllMenus();
       selectAll(orderedItems);
     },
@@ -229,12 +318,25 @@ export default function DesktopIconSurface({
     onRename: renameSelected,
     onEscape: escapeSelection,
     onNavigate: navigateSelection,
+    onRefresh: () => {
+      closeAllMenus();
+      onRefresh();
+    },
+    onHome: (extend) => navigateEdge("first", extend),
+    onEnd: (extend) => navigateEdge("last", extend),
+    onPage: navigatePage,
+    onContextMenu: openSelectedMenuFromKeyboard,
+    onProperties: openSelectedProperties,
+    onUndo: undoLast,
+    onNewFolder: () => void createNewFolder(),
+    onTypeahead: navigateTypeahead,
   });
 
   useEffect(() => {
-    // 桌面文件刷新后清掉已不存在的选中项，避免菜单指向过期路径。
-    pruneSelection(files?.items ?? []);
-  }, [files, pruneSelection]);
+    // 桌面文件刷新、场景隐藏分区或关闭「显示桌面图标」后清掉不可见选中项，
+    // 避免菜单 / 快捷键指向隐藏项。
+    pruneSelection(viewPrefs.show_icons ? orderedItems : []);
+  }, [orderedItems, pruneSelection, viewPrefs.show_icons]);
 
   function onItemClick(item: DesktopFileItem, event: ReactMouseEvent) {
     event.stopPropagation();
@@ -311,12 +413,15 @@ export default function DesktopIconSurface({
       ref={surfaceRef}
       className="dli-surface"
       data-testid="desktop-layer-icons"
+      data-icon-size={viewPrefs.icon_size}
+      data-show-icons={viewPrefs.show_icons ? "true" : "false"}
       data-loading={loading ? true : undefined}
       onClick={onSurfaceClick}
       onContextMenu={onSurfaceContextMenu}
       onPointerDown={marquee.onSurfacePointerDown}
     >
       <DesktopIconZones
+        zones={visibleZones}
         files={files}
         loading={loading}
         error={error}
@@ -360,6 +465,24 @@ export default function DesktopIconSurface({
           closeAllMenus();
           void setViewPrefs({ snap_to_grid: !viewPrefs.snap_to_grid });
         }}
+        onSetSortBy={(sort) => {
+          closeAllMenus();
+          // 排序方式仅在自动排列下生效：选择排序时一并开启自动排列，避免点了无变化。
+          void setViewPrefs({ sort_by: sort, auto_arrange: true });
+        }}
+        onToggleSortDirection={() => {
+          closeAllMenus();
+          const descending = viewPrefs.sort_desc ?? viewPrefs.sort_by === "date";
+          void setViewPrefs({ sort_desc: !descending });
+        }}
+        onSetIconSize={(size) => {
+          closeAllMenus();
+          void setViewPrefs({ icon_size: size });
+        }}
+        onToggleShowIcons={() => {
+          closeAllMenus();
+          void setViewPrefs({ show_icons: !viewPrefs.show_icons });
+        }}
         onOpen={(item) => void runMenuAction(() => fsOpen(item.path))}
         onOpenWith={(path) => void runMenuAction(() => fsOpenWith(path))}
         onReveal={(path) => void runMenuAction(() => fsReveal(path))}
@@ -368,9 +491,21 @@ export default function DesktopIconSurface({
         onCopyOrCut={(paths, cut) => void runMenuAction(() => copyOrCut(paths, cut))}
         onRequestDelete={requestDelete}
         onMoveZone={(paths, zone) => void runMenuAction(() => movePathsToZone(paths, zone))}
+        onCopyPath={(path) => void runMenuAction(() => copyPath(path))}
         onProperties={(path) => void runMenuAction(() => fsShowProperties(path))}
+        onOpenDisplaySettings={() =>
+          void runMenuAction(() => desktopShellSystemAction("open_display_settings"))
+        }
+        onOpenPersonalizationSettings={() =>
+          void runMenuAction(() => desktopShellSystemAction("open_personalization_settings"))
+        }
         onActivateShell={(entry) => void activateShellItem(entry)}
         onRefresh={() => void runMenuAction(async () => onRefresh())}
+        canUndo={canUndo}
+        onUndo={() => {
+          closeAllMenus();
+          undoLast();
+        }}
         onPaste={(clipboard) => void runMenuAction(() => pasteFiles(clipboard))}
         onPasteImage={() => void runMenuAction(() => pasteImageFromClipboard())}
         onNewItem={handleNewItem}

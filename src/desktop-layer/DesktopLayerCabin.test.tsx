@@ -1,7 +1,7 @@
 //! 桌面舱页面：真实数据加载、分区切换、暂存托盘、专注入口与搜索结果跳转。
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const listen = vi.fn();
 const status = vi.fn();
@@ -328,5 +328,30 @@ describe("DesktopLayerCabin", () => {
     expect((input as HTMLInputElement).value).toBe("");
     fireEvent.keyDown(input, { key: "Escape" });
     await waitFor(() => expect(closeCabin).toHaveBeenCalled());
+  });
+
+  it("panel=shelf 的开舱事件自动展开暂存托盘（普通重开不自动展开）", async () => {
+    render(<DesktopLayerCabin />);
+    await screen.findByTestId("desktop-layer-cabin-grid");
+    expect(screen.queryByTestId("desktop-layer-cabin-tray")).toBeNull();
+    const call = listen.mock.calls.find(([name]) => name === "desktop-layer://cabin");
+    expect(call).toBeTruthy();
+    const handler = call![1] as (event: { payload: unknown }) => void;
+    await act(async () => {
+      handler({
+        payload: { open: true, reason: "layer", focus_search: false, zone: null, panel: "shelf" },
+      });
+    });
+    const tray = await screen.findByTestId("desktop-layer-cabin-tray");
+    expect(tray.textContent).toContain("会议纪要.md");
+
+    fireEvent.click(screen.getByTestId("desktop-layer-cabin-shelf-btn"));
+    expect(screen.queryByTestId("desktop-layer-cabin-tray")).toBeNull();
+    await act(async () => {
+      handler({
+        payload: { open: true, reason: "layer", focus_search: false, zone: null, panel: null },
+      });
+    });
+    expect(screen.queryByTestId("desktop-layer-cabin-tray")).toBeNull();
   });
 });

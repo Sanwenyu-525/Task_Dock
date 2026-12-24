@@ -3,11 +3,13 @@
 //! 只负责呈现与转发点击，不持有业务流程状态。
 
 import type { ReactNode } from "react";
-import { Check } from "lucide-react";
+import { ArrowDownUp, Check } from "lucide-react";
 import { useLocale } from "../hooks/useLocale";
 import type {
   DesktopFileItem,
+  DesktopIconSize,
   DesktopShellMenuItem,
+  DesktopSortBy,
   DesktopViewPrefs,
 } from "../lib/bridge/desktopLayer";
 import type { ClipboardFilesForPaste } from "../lib/bridge/clipboard";
@@ -29,6 +31,10 @@ interface MenusProps {
   viewPrefs: DesktopViewPrefs;
   onToggleAutoArrange: () => void;
   onToggleSnapGrid: () => void;
+  onSetSortBy: (sort: DesktopSortBy) => void;
+  onToggleSortDirection: () => void;
+  onSetIconSize: (size: DesktopIconSize) => void;
+  onToggleShowIcons: () => void;
   onOpen: (item: DesktopFileItem) => void;
   onOpenWith: (path: string) => void;
   onReveal: (path: string) => void;
@@ -38,8 +44,13 @@ interface MenusProps {
   onRequestDelete: (paths: string[]) => void;
   onMoveZone: (paths: string[], zone: CabinZone) => void;
   onProperties: (path: string) => void;
+  onCopyPath: (path: string) => void;
+  onOpenDisplaySettings: () => void;
+  onOpenPersonalizationSettings: () => void;
   onActivateShell: (entry: DesktopShellMenuItem) => void;
   onRefresh: () => void;
+  canUndo: boolean;
+  onUndo: () => void;
   onPaste: (clipboard: ClipboardFilesForPaste) => void;
   onPasteImage: () => void;
   onNewItem: (session: string, entry: NewMenuItem) => void;
@@ -99,6 +110,7 @@ export default function DesktopIconMenus(props: MenusProps) {
   const { menu, blankMenu, busy, menuLeft, menuTop, blankLeft, blankTop, viewPrefs } = props;
   const canPaste = Boolean(blankMenu?.clipboard?.files.length);
   const canPasteImage = !canPaste && Boolean(blankMenu?.imageInfo);
+  const sortDesc = viewPrefs.sort_desc ?? viewPrefs.sort_by === "date";
 
   return (
     <>
@@ -111,6 +123,16 @@ export default function DesktopIconMenus(props: MenusProps) {
           onPointerDown={(event) => event.stopPropagation()}
           onContextMenu={(event) => event.preventDefault()}
         >
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="desktop-layer-icon-undo"
+            disabled={busy || !props.canUndo}
+            onClick={props.onUndo}
+          >
+            {t("settings.desktopLayer.iconsUndo")}
+          </button>
+          <div className="dli-menu-sep" role="separator" />
           <button type="button" role="menuitem" onClick={() => props.onOpen(menu.item)}>
             {t("settings.desktopLayer.iconsOpen")}
           </button>
@@ -175,6 +197,14 @@ export default function DesktopIconMenus(props: MenusProps) {
           <button
             type="button"
             role="menuitem"
+            data-testid="desktop-layer-copy-path"
+            onClick={() => props.onCopyPath(menu.item.path)}
+          >
+            {t("settings.desktopLayer.iconsCopyPath")}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
             onClick={() => props.onProperties(menu.item.path)}
           >
             {t("settings.desktopLayer.iconsProperties")}
@@ -214,6 +244,16 @@ export default function DesktopIconMenus(props: MenusProps) {
           onPointerDown={(event) => event.stopPropagation()}
           onContextMenu={(event) => event.preventDefault()}
         >
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="desktop-layer-undo"
+            disabled={busy || !props.canUndo}
+            onClick={props.onUndo}
+          >
+            {t("settings.desktopLayer.iconsUndo")}
+          </button>
+          <div className="dli-menu-sep" role="separator" />
           <div className="dli-menu-group" role="group" data-testid="desktop-layer-view-menu">
             <div className="dli-menu-group-title">{t("settings.desktopLayer.iconsView")}</div>
             <button
@@ -239,6 +279,88 @@ export default function DesktopIconMenus(props: MenusProps) {
             >
               <Check size={12} aria-hidden="true" data-checked={viewPrefs.snap_to_grid ? "true" : "false"} />
               <span>{t("settings.desktopLayer.iconsSnapGrid")}</span>
+            </button>
+            <div className="dli-menu-group" role="group" data-testid="desktop-layer-sort-menu">
+              <div className="dli-menu-group-title">
+                {t("settings.desktopLayer.iconsSortBy")}
+              </div>
+              {(["name", "type", "date"] as const).map((sort) => (
+                <button
+                  key={sort}
+                  type="button"
+                  role="menuitemradio"
+                  className="dli-menu-check"
+                  data-testid={`desktop-layer-sort-${sort}`}
+                  aria-checked={viewPrefs.sort_by === sort}
+                  disabled={busy}
+                  onClick={() => props.onSetSortBy(sort)}
+                >
+                  <Check
+                    size={12}
+                    aria-hidden="true"
+                    data-checked={viewPrefs.sort_by === sort ? "true" : "false"}
+                  />
+                  <span>{t(`settings.desktopLayer.iconsSort_${sort}`)}</span>
+                </button>
+              ))}
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                className="dli-menu-check"
+                data-testid="desktop-layer-sort-direction"
+                aria-checked={sortDesc}
+                disabled={busy}
+                onClick={props.onToggleSortDirection}
+              >
+                <ArrowDownUp size={12} aria-hidden="true" data-checked={sortDesc ? "true" : "false"} />
+                <span>
+                  {t(
+                    sortDesc
+                      ? "settings.desktopLayer.iconsSortDesc"
+                      : "settings.desktopLayer.iconsSortAsc",
+                  )}
+                </span>
+              </button>
+            </div>
+            <div className="dli-menu-group" role="group" data-testid="desktop-layer-size-menu">
+              <div className="dli-menu-group-title">
+                {t("settings.desktopLayer.iconsSize")}
+              </div>
+              {(["small", "medium", "large"] as const).map((size) => (
+                <button
+                  key={size}
+                  type="button"
+                  role="menuitemradio"
+                  className="dli-menu-check"
+                  data-testid={`desktop-layer-size-${size}`}
+                  aria-checked={viewPrefs.icon_size === size}
+                  disabled={busy}
+                  onClick={() => props.onSetIconSize(size)}
+                >
+                  <Check
+                    size={12}
+                    aria-hidden="true"
+                    data-checked={viewPrefs.icon_size === size ? "true" : "false"}
+                  />
+                  <span>{t(`settings.desktopLayer.iconsSize_${size}`)}</span>
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              className="dli-menu-check"
+              data-testid="desktop-layer-show-icons"
+              aria-checked={viewPrefs.show_icons}
+              disabled={busy}
+              onClick={props.onToggleShowIcons}
+            >
+              <Check
+                size={12}
+                aria-hidden="true"
+                data-checked={viewPrefs.show_icons ? "true" : "false"}
+              />
+              <span>{t("settings.desktopLayer.iconsShow")}</span>
             </button>
             <button
               type="button"
@@ -321,6 +443,23 @@ export default function DesktopIconMenus(props: MenusProps) {
               ))}
             </div>
           ) : null}
+          <div className="dli-menu-sep" role="separator" />
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="desktop-layer-display-settings"
+            onClick={props.onOpenDisplaySettings}
+          >
+            {t("settings.desktopLayer.iconsDisplaySettings")}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="desktop-layer-personalization-settings"
+            onClick={props.onOpenPersonalizationSettings}
+          >
+            {t("settings.desktopLayer.iconsPersonalization")}
+          </button>
         </div>
       ) : null}
 

@@ -17,6 +17,8 @@ const ZONE_ICONS: Record<CabinZone, LucideIcon> = {
 };
 
 interface Props {
+  /** 当前场景可见分区（默认全部分区）。 */
+  zones?: typeof CABIN_ZONES;
   files: DesktopFiles | null;
   loading: boolean;
   error: string | null;
@@ -53,6 +55,7 @@ function itemDropFlags(item: DesktopFileItem, drag: DragState | null) {
 export default function DesktopIconZones(props: Props) {
   const { t } = useLocale();
   const { files, loading, error, busy, selected, drag, viewPrefs, overlays } = props;
+  const zones = props.zones ?? CABIN_ZONES;
 
   return (
     <>
@@ -68,7 +71,7 @@ export default function DesktopIconZones(props: Props) {
         <div className="dli-banner" role="status">{t("settings.desktopLayer.iconsLoading")}</div>
       ) : null}
 
-      {CABIN_ZONES.map((zone) => {
+      {zones.map((zone) => {
         const items = zoneItems(files, zone.key);
         const ZoneIcon = ZONE_ICONS[zone.key];
         const zoneTarget = drag?.target?.kind === "zone" && drag.target.zone === zone.key;
@@ -84,7 +87,8 @@ export default function DesktopIconZones(props: Props) {
             <header className="dli-zone-head">
               <ZoneIcon size={12} aria-hidden="true" />
               <span>{t(zone.labelKey)}</span>
-              <span className="dli-zone-count">{items.length}</span>
+              {/* 待整理头部的「整理 N 项」已承载数量信息，去掉重复的计数胶囊。 */}
+              {zone.key !== "inbox" ? <span className="dli-zone-count">{items.length}</span> : null}
               {zone.key === "inbox" ? (
                 <>
                   <button

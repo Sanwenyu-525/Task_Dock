@@ -119,11 +119,51 @@ describe("iconSurfaceModel drag helpers", () => {
   });
 
   it("resolveViewPrefs 缺省关闭自动排列、开启网格对齐并兼容部分字段", () => {
-    expect(resolveViewPrefs(null)).toEqual({ auto_arrange: false, snap_to_grid: true });
-    expect(resolveViewPrefs(FILES)).toEqual({ auto_arrange: false, snap_to_grid: true });
+    expect(resolveViewPrefs(null)).toEqual({
+      auto_arrange: false,
+      snap_to_grid: true,
+      sort_by: "name",
+      icon_size: "medium",
+      show_icons: true,
+    });
+    expect(resolveViewPrefs(FILES)).toEqual({
+      auto_arrange: false,
+      snap_to_grid: true,
+      sort_by: "name",
+      icon_size: "medium",
+      show_icons: true,
+    });
     expect(
-      resolveViewPrefs({ ...FILES, view_prefs: { auto_arrange: true, snap_to_grid: false } }),
-    ).toEqual({ auto_arrange: true, snap_to_grid: false });
+      resolveViewPrefs({
+        ...FILES,
+        view_prefs: {
+          auto_arrange: true,
+          snap_to_grid: false,
+          sort_by: "date",
+          icon_size: "large",
+          show_icons: false,
+        },
+      }),
+    ).toEqual({
+      auto_arrange: true,
+      snap_to_grid: false,
+      sort_by: "date",
+      icon_size: "large",
+      show_icons: false,
+    });
+    // 旧版本仅两项或非法枚举：逐项回默认，不整体丢弃。
+    expect(
+      resolveViewPrefs({
+        ...FILES,
+        view_prefs: { auto_arrange: true, sort_by: "size", icon_size: 3 } as never,
+      }),
+    ).toEqual({
+      auto_arrange: true,
+      snap_to_grid: true,
+      sort_by: "name",
+      icon_size: "medium",
+      show_icons: true,
+    });
   });
 
   it("自动排列忽略 item_order：文件夹优先、名称自然升序，关闭后恢复手动顺序", () => {
@@ -141,7 +181,7 @@ describe("iconSurfaceModel drag helpers", () => {
       ...FILES,
       items,
       item_order: manualOrder,
-      view_prefs: { auto_arrange: true, snap_to_grid: true },
+      view_prefs: { auto_arrange: true, snap_to_grid: true, sort_by: "name", icon_size: "medium", show_icons: true },
     };
     expect(autoArrangeItems(autoFiles).map((entry) => entry.name)).toEqual([
       "Alpha",
@@ -157,7 +197,7 @@ describe("iconSurfaceModel drag helpers", () => {
     ]);
     const manualFiles: DesktopFiles = {
       ...autoFiles,
-      view_prefs: { auto_arrange: false, snap_to_grid: true },
+      view_prefs: { auto_arrange: false, snap_to_grid: true, sort_by: "name", icon_size: "medium", show_icons: true },
     };
     expect(orderedItems(manualFiles).map((entry) => entry.name)).toEqual([
       "Beta.txt",
@@ -165,5 +205,64 @@ describe("iconSurfaceModel drag helpers", () => {
       "file10.txt",
       "Alpha",
     ]);
+  });
+
+  it("自动排列支持按类型与修改日期排序", () => {
+    const items = [
+      item("note.txt", { ext: "txt", modified_ms: 100 }),
+      item("photo.png", { ext: "png", modified_ms: 300 }),
+      item("zdir", { is_dir: true, ext: "", modified_ms: 50 }),
+      item("app.ts", { ext: "ts", modified_ms: 200 }),
+    ];
+    const base: DesktopFiles = {
+      ...FILES,
+      items,
+      view_prefs: { auto_arrange: true, snap_to_grid: true, sort_by: "type", icon_size: "medium", show_icons: true },
+    };
+    // 文件夹优先；其余按扩展名升序（png → ts → txt）。
+    expect(autoArrangeItems(base).map((entry) => entry.name)).toEqual([
+      "zdir",
+      "photo.png",
+      "app.ts",
+      "note.txt",
+    ]);
+
+    const byDate: DesktopFiles = {
+      ...base,
+      view_prefs: { ...base.view_prefs!, sort_by: "date" },
+    };
+    // 文件夹优先；其余按修改时间倒序（新的在前）。
+    expect(autoArrangeItems(byDate).map((entry) => entry.name)).toEqual([
+      "zdir",
+      "photo.png",
+      "app.ts",
+      "note.txt",
+    ]);
+    const byDate2: DesktopFiles = {
+      ...base,
+      view_prefs: { ...base.view_prefs!, sort_by: "date" },
+      items: [
+        item("old.txt", { ext: "txt", modified_ms: 10 }),
+        item("new.md", { ext: "md", modified_ms: 900 }),
+        item("mid.md", { ext: "md", modified_ms: 500 }),
+      ],
+    };
+    expect(autoArrangeItems(byDate2).map((entry) => entry.name)).toEqual(["new.md", "mid.md", "old.txt"]);
+
+    const nameDesc: DesktopFiles = {
+      ...base,
+      view_prefs: { auto_arrange: true, snap_to_grid: true, sort_by: "name", sort_desc: true, icon_size: "medium", show_icons: true },
+    };
+    expect(autoArrangeItems(nameDesc).map((entry) => entry.name)).toEqual([
+      "zdir",
+      "photo.png",
+      "note.txt",
+      "app.ts",
+    ]);
+    const dateAsc: DesktopFiles = {
+      ...byDate2,
+      view_prefs: { ...byDate2.view_prefs!, sort_by: "date", sort_desc: false },
+    };
+    expect(autoArrangeItems(dateAsc).map((entry) => entry.name)).toEqual(["old.txt", "mid.md", "new.md"]);
   });
 });

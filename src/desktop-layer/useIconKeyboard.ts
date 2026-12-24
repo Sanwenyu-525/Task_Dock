@@ -1,5 +1,7 @@
-//! 桌面层图标视图的应用内键盘操作：Ctrl+C/X/V 复制剪切粘贴、Ctrl+A 全选、
-//! Enter 打开、Delete 删除确认、F2 重命名、Esc 收菜单/清选区与方向键移动。
+//! 桌面层图标视图的应用内键盘操作：Ctrl+C/X/V 复制剪切粘贴、Ctrl+Z 撤销、Ctrl+A 全选、
+//! Ctrl+Shift+N 新建文件夹、Enter 打开、Alt+Enter 属性、Delete 删除确认、F2 重命名、
+//! F5 刷新、Shift+F10 / 菜单键打开右键菜单、Esc 收菜单/清选区、Home/End/PageUp/PageDown、
+//! 方向键移动与字母定位。
 //!
 //! 仅在桌面层视图启用（前台可见且无忙碌 / 确认面板）时监听 window 的 keydown；
 //! 不注册系统级热键，不拦截输入框、文本域、可编辑区域与普通按钮的键盘激活。
@@ -21,6 +23,20 @@ interface Options {
   /** 返回是否已处理（收起菜单或清除选区）。 */
   onEscape?: () => boolean;
   onNavigate?: (direction: NavigationDirection, extend: boolean) => void;
+  onRefresh?: () => void;
+  onHome?: (extend: boolean) => void;
+  onEnd?: (extend: boolean) => void;
+  onPage?: (direction: "up" | "down", extend: boolean) => void;
+  /** Shift+F10 / 菜单键：在选中项旁打开右键菜单。 */
+  onContextMenu?: () => void;
+  /** Alt+Enter：打开选中项的 Windows 属性。 */
+  onProperties?: () => void;
+  /** Ctrl+Z：执行最近一次可撤销动作；返回是否已处理。 */
+  onUndo?: () => boolean;
+  /** Ctrl+Shift+N：在桌面新建文件夹。 */
+  onNewFolder?: () => void;
+  /** 可打印字符定位：按名称前缀选择下一项。 */
+  onTypeahead?: (char: string) => void;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -59,11 +75,23 @@ export function useIconKeyboard(options: Options) {
     const onKeyDown = (event: KeyboardEvent) => {
       const current = optionsRef.current;
       if (!current.enabled || event.defaultPrevented || event.repeat) return;
-      if (event.altKey) return;
+      if (event.isComposing) return;
       if (isEditableTarget(event.target)) return;
 
       const key = event.key.toLowerCase();
       const modifier = event.ctrlKey || event.metaKey;
+
+      // Alt+Enter 打开属性；其余 Alt 组合键不拦截。
+      if (event.altKey) {
+        if (!modifier && key === "enter") {
+          const paths = current.getSelectedPaths();
+          if (paths.length === 0) return;
+          event.preventDefault();
+          current.onProperties?.();
+        }
+        return;
+      }
+
       if (modifier && !event.shiftKey) {
         if (key === "c") {
           const paths = current.getSelectedPaths();
@@ -81,6 +109,15 @@ export function useIconKeyboard(options: Options) {
         } else if (key === "a") {
           event.preventDefault();
           current.onSelectAll?.();
+        } else if (key === "z") {
+          if (current.onUndo?.()) event.preventDefault();
+        }
+        return;
+      }
+      if (modifier && event.shiftKey) {
+        if (key === "n") {
+          event.preventDefault();
+          current.onNewFolder?.();
         }
         return;
       }
@@ -88,6 +125,21 @@ export function useIconKeyboard(options: Options) {
 
       if (key === "escape") {
         if (current.onEscape?.()) event.preventDefault();
+        return;
+      }
+      if (key === "f10" && event.shiftKey) {
+        event.preventDefault();
+        current.onContextMenu?.();
+        return;
+      }
+      if (key === "contextmenu") {
+        event.preventDefault();
+        current.onContextMenu?.();
+        return;
+      }
+      if (key === "f5") {
+        event.preventDefault();
+        current.onRefresh?.();
         return;
       }
       if (isNonIconControl(event.target)) return;
@@ -113,10 +165,29 @@ export function useIconKeyboard(options: Options) {
         current.onRename?.(paths);
         return;
       }
+      if (key === "home") {
+        event.preventDefault();
+        current.onHome?.(event.shiftKey);
+        return;
+      }
+      if (key === "end") {
+        event.preventDefault();
+        current.onEnd?.(event.shiftKey);
+        return;
+      }
+      if (key === "pageup" || key === "pagedown") {
+        event.preventDefault();
+        current.onPage?.(key === "pageup" ? "up" : "down", event.shiftKey);
+        return;
+      }
       const direction = NAVIGATION_KEYS[key];
       if (direction) {
         event.preventDefault();
         current.onNavigate?.(direction, event.shiftKey);
+        return;
+      }
+      if (event.key.length === 1 && event.key.trim().length > 0) {
+        current.onTypeahead?.(event.key);
       }
     };
     window.addEventListener("keydown", onKeyDown);

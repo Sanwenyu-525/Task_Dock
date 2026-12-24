@@ -9,7 +9,10 @@ import {
   pickInitialZone,
   planSearchOpen,
   recentFiles,
+  resolveSceneZone,
   todayTasks,
+  visibleCabinZones,
+  visibleZoneDefs,
   zoneCounts,
 } from "./cabinModel";
 
@@ -54,6 +57,26 @@ describe("zones", () => {
 
   it("returns recent files by modified time descending", () => {
     expect(recentFiles(items, 2).map((item) => item.id)).toEqual(["b", "c"]);
+  });
+});
+
+describe("scene zones", () => {
+  it("daily 显示全部分区；coding 隐藏文档资料；writing 隐藏开发项目；focus 无分区", () => {
+    expect(visibleCabinZones("daily")).toEqual(["dev", "docs", "apps", "inbox"]);
+    expect(visibleCabinZones("coding")).toEqual(["dev", "apps", "inbox"]);
+    expect(visibleCabinZones("writing")).toEqual(["docs", "apps", "inbox"]);
+    expect(visibleCabinZones("focus")).toEqual([]);
+    expect(visibleCabinZones("unknown")).toEqual(["dev", "docs", "apps", "inbox"]);
+    expect(visibleZoneDefs("coding").map((zone) => zone.key)).toEqual(["dev", "apps", "inbox"]);
+  });
+
+  it("场景落点：保留可见当前分区，否则取首个非空可见分区，无分区返回 null", () => {
+    const counts = { dev: 0, docs: 2, apps: 1, inbox: 0 };
+    expect(resolveSceneZone("daily", "docs", counts)).toBe("docs");
+    expect(resolveSceneZone("coding", "docs", counts)).toBe("apps");
+    expect(resolveSceneZone("writing", "dev", counts)).toBe("docs");
+    expect(resolveSceneZone("coding", "apps", counts)).toBe("apps");
+    expect(resolveSceneZone("focus", "docs", counts)).toBeNull();
   });
 });
 

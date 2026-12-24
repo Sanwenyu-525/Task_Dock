@@ -4,7 +4,7 @@
 //! 从一个胶囊直接滑到另一个胶囊时先收起旧抽屉再重新计时；禁用（隐身 / 舱打开 / 专注 /
 //! 接管图标）时清理计时器并收起；离开胶囊、点击胶囊或卸载时收起。
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEventHandler } from "react";
 import { DRAWER_HOVER_DELAY_MS, type DrawerZone } from "./drawerModel";
 
@@ -16,6 +16,8 @@ interface HoverOptions {
 }
 
 export interface ZoneCapsuleHover {
+  /** 正在等待 170ms 计时的胶囊（用于胶囊底部进度细线）；未计时或已弹出时为 null。 */
+  armingZone: DrawerZone | null;
   enter: (zone: DrawerZone) => void;
   leave: (zone?: DrawerZone) => void;
   cancel: () => void;
@@ -38,6 +40,7 @@ export function useZoneCapsuleHover({
   const onHideRef = useRef(onHide);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shownRef = useRef<DrawerZone | null>(null);
+  const [armingZone, setArmingZone] = useState<DrawerZone | null>(null);
 
   enabledRef.current = enabled;
   delayRef.current = delayMs;
@@ -63,8 +66,10 @@ export function useZoneCapsuleHover({
       if (shownRef.current === zone) return;
       clearTimer();
       if (shownRef.current !== null) hideShown();
+      setArmingZone(zone);
       timerRef.current = setTimeout(() => {
         timerRef.current = null;
+        setArmingZone(null);
         if (!enabledRef.current) return;
         shownRef.current = zone;
         onShowRef.current(zone);
@@ -76,6 +81,7 @@ export function useZoneCapsuleHover({
   const leave = useCallback(
     (zone?: DrawerZone) => {
       clearTimer();
+      setArmingZone(null);
       if (shownRef.current === null) return;
       if (zone !== undefined && shownRef.current !== zone) return;
       hideShown();
@@ -85,6 +91,7 @@ export function useZoneCapsuleHover({
 
   const cancel = useCallback(() => {
     clearTimer();
+    setArmingZone(null);
     hideShown();
   }, [clearTimer, hideShown]);
 
@@ -112,5 +119,5 @@ export function useZoneCapsuleHover({
     [enter, leave],
   );
 
-  return { enter, leave, cancel, handlers };
+  return { armingZone, enter, leave, cancel, handlers };
 }

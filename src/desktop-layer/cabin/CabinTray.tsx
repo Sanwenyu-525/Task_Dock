@@ -1,6 +1,6 @@
 //! 桌面舱暂存托盘浮层：列出暂存架最近条目，点击用现有 shelf_open_item 打开。
 
-import { Inbox, X } from "lucide-react";
+import { Inbox, Trash2, X } from "lucide-react";
 import type { useLocale } from "../../hooks/useLocale";
 import type { ShelfPage } from "../../lib/contracts/models";
 
@@ -10,6 +10,7 @@ interface Props {
   t: ReturnType<typeof useLocale>["t"];
   onClose: () => void;
   onOpenItem: (id: string) => void;
+  onRemoveItem: (id: string) => void;
   onOpenFull: () => void;
 }
 
@@ -24,7 +25,7 @@ function timeLabel(iso: string | undefined, locale: string): string {
   }
 }
 
-export default function CabinTray({ shelf, locale, t, onClose, onOpenItem, onOpenFull }: Props) {
+export default function CabinTray({ shelf, locale, t, onClose, onOpenItem, onRemoveItem, onOpenFull }: Props) {
   const items = shelf?.items ?? [];
   const total = shelf?.total ?? items.length;
   return (
@@ -47,22 +48,33 @@ export default function CabinTray({ shelf, locale, t, onClose, onOpenItem, onOpe
             {items.map((item) => {
               const created = (item as { created_at?: string }).created_at;
               return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="dlc-tray-row"
-                  data-testid="desktop-layer-cabin-tray-item"
-                  title={item.display_name}
-                  onClick={() => onOpenItem(item.id)}
-                >
-                  <span className="dlc-tray-item-icon" aria-hidden="true">
-                    {item.kind === "image" ? "▧" : item.kind === "folder" ? "▱" : item.kind === "link" ? "↗" : "▤"}
-                  </span>
-                  <span className="dlc-tray-item-text">
-                    <b>{item.display_name}</b>
-                    <small>{timeLabel(created, locale)}</small>
-                  </span>
-                </button>
+                <div key={item.id} className="dlc-tray-row-wrap">
+                  <button
+                    type="button"
+                    className="dlc-tray-row"
+                    data-testid="desktop-layer-cabin-tray-item"
+                    title={item.display_name}
+                    onClick={() => onOpenItem(item.id)}
+                  >
+                    <span className="dlc-tray-item-icon" aria-hidden="true">
+                      {item.kind === "image" ? "▧" : item.kind === "folder" ? "▱" : item.kind === "link" ? "↗" : "▤"}
+                    </span>
+                    <span className="dlc-tray-item-text">
+                      <b>{item.display_name}</b>
+                      <small>{timeLabel(created, locale)}</small>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="dlc-tray-remove"
+                    data-testid="desktop-layer-cabin-tray-remove"
+                    aria-label={t("desktopLayer.cabin.trayRemove")}
+                    title={t("desktopLayer.cabin.trayRemove")}
+                    onClick={() => onRemoveItem(item.id)}
+                  >
+                    <Trash2 size={13} aria-hidden="true" />
+                  </button>
+                </div>
               );
             })}
           </div>

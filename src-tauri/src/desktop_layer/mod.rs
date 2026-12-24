@@ -15,10 +15,12 @@ mod badges;
 mod cabin;
 pub mod commands;
 mod desktop_layout;
+mod drawer;
 pub mod desktop_files;
 mod geometry;
 pub mod icons;
 pub mod metrics;
+mod note;
 mod paste_image;
 pub(crate) mod prompt;
 pub mod shell_menu;
@@ -42,7 +44,7 @@ use crate::error::{AppError, AppResult};
 pub const EVENT_VISIBILITY: &str = "desktop-layer://visibility";
 /// 隐身状态变化事件（payload：`{ hidden: bool }`），供页面跨窗口同步。
 pub const EVENT_HIDDEN: &str = "desktop-layer://hidden";
-/// 桌面舱开合事件（payload：`{ open, reason, focus_search }`）。
+/// 桌面舱开合事件（payload：`{ open, reason, focus_search, zone, panel }`；无则 null）。
 pub const EVENT_CABIN: &str = "desktop-layer://cabin";
 /// 场景变化事件（payload：`{ scene }`），供桌面层与桌面舱同步。
 pub const EVENT_SCENE: &str = "desktop-layer://scene";
@@ -228,6 +230,7 @@ fn enable_once(app: &AppHandle) -> Result<(), EnableError> {
     // 清掉上次失败可能遗留的窗口（正常路径不存在）。
     windows::destroy_layer_window(app);
     windows::destroy_cabin_window(app);
+    drawer::destroy_drawer_window(app);
     prompt::force_close(app);
     {
         let mut state = lock_state();
@@ -236,6 +239,11 @@ fn enable_once(app: &AppHandle) -> Result<(), EnableError> {
     }
     windows::create_layer_window(app).map_err(EnableError::Fatal)?;
     if let Err(error) = windows::create_cabin_window(app) {
+        windows::destroy_layer_window(app);
+        return Err(EnableError::Fatal(error));
+    }
+    if let Err(error) = drawer::create_drawer_window(app) {
+        windows::destroy_cabin_window(app);
         windows::destroy_layer_window(app);
         return Err(EnableError::Fatal(error));
     }
@@ -256,6 +264,7 @@ fn enable_once(app: &AppHandle) -> Result<(), EnableError> {
             watcher.stop();
         }
         windows::destroy_layer_window(app);
+        drawer::destroy_drawer_window(app);
         // 保留 desktop-layer-cabin 隐藏窗口：退化形态下仍可正常搜索、看文件与待办。
         return Err(EnableError::Attach(format!(
             "挂到桌面壁纸层失败：{error}"
@@ -296,11 +305,12 @@ fn disable_inner(app: &AppHandle) {
     if cabin_was_open {
         let _ = app.emit(
             EVENT_CABIN,
-            serde_json::json!({ "open": false, "reason": "disable", "focus_search": false }),
+            serde_json::json!({ "open": false, "reason": "disable", "focus_search": false, "zone": null, "panel": null }),
         );
     }
     let _ = app.wallpaper().detach(DetachRequest::new(LAYER_LABEL));
     prompt::force_close(app);
+    drawer::destroy_drawer_window(app);
     windows::destroy_cabin_window(app);
     windows::destroy_layer_window(app);
 }
@@ -317,7 +327,7 @@ pub async fn set_enabled(
                 persist_desired(&app, &db, true);
                 let take_over_desired = Settings::load(&db)
                     .map(|settings| settings.desktop_layer_take_over_icons)
-                    .unwrap_or(false);
+                    .unwrap_or(true);
                 if take_over_desired {
                     if let Err(error) = icons::take_over(&app) {
                         tracing::warn!("桌面层已启用，但接管桌面图标失败: {error}");
@@ -342,6 +352,7 @@ pub async fn set_enabled(
             Err(EnableError::Fatal(error)) => {
                 windows::destroy_cabin_window(&app);
                 windows::destroy_layer_window(&app);
+                drawer::destroy_drawer_window(&app);
                 lock_state().last_error = Some(error.clone());
                 return Err(AppError::Unavailable(format!("启用桌面层失败：{error}")));
             }
@@ -350,15 +361,12 @@ pub async fn set_enabled(
         disable_inner(&app);
         lock_state().last_error = None;
         persist_desired(&app, &db, false);
-        if let Err(error) = db.set_setting(icons::SETTING_KEY, serde_json::json!(false)) {
-            tracing::warn!("关闭桌面层时写回图标接管设置失败: {error}");
-        }
-        emit_settings_changed(&app, &[icons::SETTING_KEY]);
+        // 只释放原生图标，不改写接管期望值：重开桌面层时按用户偏好自动恢复接管。
     }
     Ok(status(&app))
 }
 
-/// 启用 / 关闭「接管原生桌面图标」（独立开关，默认关；必须桌面层已挂载）。
+/// 启用 / 关闭「接管原生桌面图标」（独立开关，默认开；必须桌面层已挂载）。
 pub async fn set_take_over_icons(
     app: AppHandle,
     db: Arc<Db>,
@@ -409,6 +417,7 @@ pub async fn set_hidden(app: AppHandle, hidden: bool) -> AppResult<DesktopLayerS
         }
     }
     if hidden {
+        let _ = drawer::hide_drawer(&app, "hidden");
         let _ = cabin::close_cabin(&app, "hidden");
     }
     let _ = app.emit(EVENT_HIDDEN, serde_json::json!({ "hidden": hidden }));
@@ -492,6 +501,7 @@ pub fn shutdown_on_exit(app: &AppHandle) {
         let _ = handle.wallpaper().detach(DetachRequest::new(LAYER_LABEL));
     });
     prompt::force_close(app);
+    drawer::destroy_drawer_window(app);
     windows::destroy_cabin_window(app);
     windows::destroy_layer_window(app);
 }

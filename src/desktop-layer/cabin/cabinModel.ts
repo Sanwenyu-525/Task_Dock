@@ -25,6 +25,39 @@ export const CABIN_ZONES: Array<{
   { key: "inbox", labelKey: "desktopLayer.cabin.zone.inbox" },
 ];
 
+/** 场景包含的分区（对齐原型：编码隐藏文档资料、写作隐藏开发项目、专注不显示分区）。 */
+export const SCENE_ZONES: Record<"daily" | "coding" | "writing" | "focus", CabinZone[]> = {
+  daily: ["dev", "docs", "apps", "inbox"],
+  coding: ["dev", "apps", "inbox"],
+  writing: ["docs", "apps", "inbox"],
+  focus: [],
+};
+
+/** 当前场景可见分区键；未知场景回退日常（全部分区）。 */
+export function visibleCabinZones(scene: string | null | undefined): CabinZone[] {
+  return SCENE_ZONES[scene as keyof typeof SCENE_ZONES] ?? SCENE_ZONES.daily;
+}
+
+/** 按场景筛选的分区定义列表（用于侧栏 / 分区网格）。 */
+export function visibleZoneDefs(
+  scene: string | null | undefined,
+): Array<(typeof CABIN_ZONES)[number]> {
+  const zones = visibleCabinZones(scene);
+  return CABIN_ZONES.filter((entry) => zones.includes(entry.key));
+}
+
+/** 场景下应显示的分区：保留当前分区，否则挑首个非空分区，再否则取首个可见分区；无分区返回 null。 */
+export function resolveSceneZone(
+  scene: string | null | undefined,
+  current: CabinZone | null | undefined,
+  counts: Record<CabinZone, number>,
+): CabinZone | null {
+  const zones = visibleCabinZones(scene);
+  if (zones.length === 0) return null;
+  if (current && zones.includes(current)) return current;
+  return zones.find((zone) => counts[zone] > 0) ?? zones[0];
+}
+
 export function zoneCounts(items: DesktopFileItem[]): Record<CabinZone, number> {
   const counts: Record<CabinZone, number> = { dev: 0, docs: 0, apps: 0, inbox: 0 };
   for (const item of items) {

@@ -219,6 +219,11 @@ export default function DesktopLayerSection() {
           t("settings.desktopLayer.takeOverOff")
         )}
       </div>
+      {enabled && !takeOverIcons ? (
+        <div className="setting-note" data-testid="desktop-layer-overlay-hint">
+          {t("settings.desktopLayer.overlayHint")}
+        </div>
+      ) : null}
       <div className="setting-note" data-testid="desktop-layer-takeover-pending">
         {t("settings.desktopLayer.takeOverPending")}
       </div>

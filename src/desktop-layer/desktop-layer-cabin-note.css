@@ -1,0 +1,162 @@
+/* 桌面舱 · 桌面便签面板：舱内速记覆盖层，不遮挡搜索视图与暂存托盘。 */
+
+.dlc-note-layer {
+  position: absolute;
+  top: 58px;
+  right: 14px;
+  bottom: 14px;
+  z-index: 7;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.dlc-note-panel {
+  width: 300px;
+  max-width: calc(100vw - 28px);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+  background: linear-gradient(165deg, rgba(30, 41, 59, .98), rgba(15, 23, 42, .98));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .13),
+    0 18px 40px -12px rgba(0, 0, 0, .7);
+  pointer-events: auto;
+}
+
+.dlc-note-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--dlc-line);
+}
+
+.dlc-note-title {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.dlc-note-title b {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dlc-ink);
+}
+
+.dlc-note-title small {
+  font-size: 9.5px;
+  color: var(--dlc-ink-3);
+}
+
+.dlc-note-close { margin-left: auto; }
+
+.dlc-note-input {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  resize: none;
+  border: 0;
+  background: transparent;
+  color: var(--dlc-ink);
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1.65;
+  outline: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, .18) transparent;
+}
+
+.dlc-note-input::placeholder { color: var(--dlc-ink-3); }
+
+.dlc-note-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px 9px;
+  border-top: 1px solid var(--dlc-line);
+}
+
+.dlc-note-count {
+  font-size: 9.5px;
+  color: var(--dlc-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.dlc-note-count.is-over { color: #fca5a5; }
+
+.dlc-note-status {
+  font-size: 10px;
+  color: var(--dlc-ink-2);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dlc-note-status.is-saving { color: var(--dlc-accent); }
+.dlc-note-status.is-saved { color: var(--dlc-accent-2); }
+.dlc-note-status.is-error { color: #fca5a5; }
+
+/* 右栏便签入口卡片 */
+.dlc-note-entry {
+  flex: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, .045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .065);
+  color: var(--dlc-ink-2);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease-out;
+}
+
+.dlc-note-entry:hover { background: rgba(255, 255, 255, .07); color: var(--dlc-ink); }
+
+.dlc-note-entry-icon {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--dlc-accent) 18%, transparent);
+  color: var(--dlc-accent);
+}
+
+.dlc-note-entry-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.dlc-note-entry-text b {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dlc-ink);
+}
+
+.dlc-note-entry-text small {
+  font-size: 9.5px;
+  color: var(--dlc-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .dlc-note-panel { width: 264px; }
+}

@@ -25,6 +25,12 @@ export interface CabinData {
   shelf: ShelfPage | null;
   metrics: CabinMetrics | null;
   reloadAgenda: () => void;
+  /** 重新拉取桌面文件（保留 filesError 语义）。 */
+  reloadFiles: () => void;
+  /** 直接用操作接口返回的 DesktopFiles 替换当前视图。 */
+  applyFiles: (next: DesktopFiles) => void;
+  /** 重新拉取暂存托盘最近条目（暂存 / 移出后更新总数与列表）。 */
+  reloadShelf: () => void;
 }
 
 export function useCabinData(open: boolean): CabinData {
@@ -34,6 +40,22 @@ export function useCabinData(open: boolean): CabinData {
   const [shelf, setShelf] = useState<ShelfPage | null>(null);
   const [metrics, setMetrics] = useState<CabinMetrics | null>(null);
   const [agendaNonce, setAgendaNonce] = useState(0);
+  const [shelfNonce, setShelfNonce] = useState(0);
+
+  const loadFiles = useCallback(async () => {
+    setFilesError(null);
+    try {
+      const next = await desktopLayerDesktopFiles();
+      setFiles(next);
+    } catch (cause) {
+      setFilesError(errorMessage(cause));
+    }
+  }, []);
+
+  const applyFiles = useCallback((next: DesktopFiles) => {
+    setFiles(next);
+    setFilesError(null);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -56,7 +78,7 @@ export function useCabinData(open: boolean): CabinData {
     return () => {
       alive = false;
     };
-  }, [open]);
+  }, [open, shelfNonce]);
 
   useEffect(() => {
     if (!open) return;
@@ -93,6 +115,7 @@ export function useCabinData(open: boolean): CabinData {
   }, [open]);
 
   const reloadAgenda = useCallback(() => setAgendaNonce((value) => value + 1), []);
+  const reloadShelf = useCallback(() => setShelfNonce((value) => value + 1), []);
 
-  return { files, filesError, agenda, shelf, metrics, reloadAgenda };
+  return { files, filesError, agenda, shelf, metrics, reloadAgenda, reloadShelf, reloadFiles: loadFiles, applyFiles };
 }

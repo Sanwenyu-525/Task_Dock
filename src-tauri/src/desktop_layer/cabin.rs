@@ -48,10 +48,23 @@ pub(super) fn force_foreground(hwnd_raw: isize) {
 #[cfg(not(windows))]
 pub(super) fn force_foreground(_hwnd_raw: isize) {}
 
-fn emit_cabin(app: &AppHandle, open: bool, reason: &str, focus_search: bool) {
+fn emit_cabin(
+    app: &AppHandle,
+    open: bool,
+    reason: &str,
+    focus_search: bool,
+    zone: Option<&str>,
+    panel: Option<&str>,
+) {
     let _ = app.emit(
         EVENT_CABIN,
-        serde_json::json!({ "open": open, "reason": reason, "focus_search": focus_search }),
+        serde_json::json!({
+            "open": open,
+            "reason": reason,
+            "focus_search": focus_search,
+            "zone": zone,
+            "panel": panel,
+        }),
     );
 }
 
@@ -120,8 +133,15 @@ fn spawn_foreground_watch(app: &AppHandle) {
 #[cfg(not(windows))]
 fn spawn_foreground_watch(_app: &AppHandle) {}
 
-/// 打开桌面舱（已打开时只重新聚焦）。`focus_search` 让舱内搜索框获得焦点。
-pub fn open_cabin(app: &AppHandle, focus_search: bool, reason: &str) -> Result<(), String> {
+/// 打开桌面舱（已打开时只重新聚焦）。`focus_search` 让舱内搜索框获得焦点；
+/// `zone` 为打开后定位的分区，`panel` 为直达面板（如便签），均由命令层做白名单解析。
+pub fn open_cabin(
+    app: &AppHandle,
+    focus_search: bool,
+    reason: &str,
+    zone: Option<String>,
+    panel: Option<String>,
+) -> Result<(), String> {
     {
         let state = lock_state();
         // 挂载失败时 desired 仍为 true（退化形态），桌面舱窗口保留，可正常呼出。
@@ -129,6 +149,7 @@ pub fn open_cabin(app: &AppHandle, focus_search: bool, reason: &str) -> Result<(
             return Err("桌面层未启用".into());
         }
     }
+    let _ = super::drawer::hide_drawer(app, "open");
     let Some(cabin) = app.get_webview_window(CABIN_LABEL) else {
         return Err("桌面舱窗口不存在".into());
     };
@@ -148,7 +169,7 @@ pub fn open_cabin(app: &AppHandle, focus_search: bool, reason: &str) -> Result<(
         force_foreground(hwnd.0 as isize);
     }
     spawn_foreground_watch(app);
-    emit_cabin(app, true, reason, focus_search);
+    emit_cabin(app, true, reason, focus_search, zone.as_deref(), panel.as_deref());
     Ok(())
 }
 
@@ -165,7 +186,7 @@ pub fn close_cabin(app: &AppHandle, reason: &str) -> Result<(), String> {
     if let Some(cabin) = app.get_webview_window(CABIN_LABEL) {
         let _ = cabin.hide();
     }
-    emit_cabin(app, false, reason, false);
+    emit_cabin(app, false, reason, false, None, None);
     Ok(())
 }
 
@@ -174,7 +195,7 @@ pub fn toggle_cabin(app: &AppHandle, reason: &str) -> Result<(), String> {
     if lock_state().cabin_open {
         close_cabin(app, "toggle")
     } else {
-        open_cabin(app, false, reason)
+        open_cabin(app, false, reason, None, None)
     }
 }
 

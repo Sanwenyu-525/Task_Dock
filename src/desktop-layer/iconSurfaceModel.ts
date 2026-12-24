@@ -84,27 +84,66 @@ export interface DragGuard {
 export const DEFAULT_VIEW_PREFS: DesktopViewPrefs = {
   auto_arrange: false,
   snap_to_grid: true,
+  sort_by: "name",
+  icon_size: "medium",
+  show_icons: true,
 };
 
-/** 读取视图偏好；缺失字段使用默认值（测试夹具与旧数据兼容）。 */
+const SORT_BY_VALUES = new Set<DesktopViewPrefs["sort_by"]>(["name", "type", "date"]);
+const ICON_SIZE_VALUES = new Set<DesktopViewPrefs["icon_size"]>(["small", "medium", "large"]);
+
+/** 读取视图偏好；缺失或非法字段使用默认值（测试夹具与旧数据兼容）。 */
 export function resolveViewPrefs(files: DesktopFiles | null): DesktopViewPrefs {
   const stored = files?.view_prefs;
-  return {
+  const sortBy = stored?.sort_by as DesktopViewPrefs["sort_by"] | undefined;
+  const iconSize = stored?.icon_size as DesktopViewPrefs["icon_size"] | undefined;
+  const resolved: DesktopViewPrefs = {
     auto_arrange: typeof stored?.auto_arrange === "boolean" ? stored.auto_arrange : DEFAULT_VIEW_PREFS.auto_arrange,
     snap_to_grid: typeof stored?.snap_to_grid === "boolean" ? stored.snap_to_grid : DEFAULT_VIEW_PREFS.snap_to_grid,
+    sort_by: sortBy && SORT_BY_VALUES.has(sortBy) ? sortBy : DEFAULT_VIEW_PREFS.sort_by,
+    icon_size: iconSize && ICON_SIZE_VALUES.has(iconSize) ? iconSize : DEFAULT_VIEW_PREFS.icon_size,
+    show_icons: typeof stored?.show_icons === "boolean" ? stored.show_icons : DEFAULT_VIEW_PREFS.show_icons,
   };
+  if (typeof stored?.sort_desc === "boolean") resolved.sort_desc = stored.sort_desc;
+  return resolved;
+}
+
+/** 当前排序是否降序：未显式切换时沿用各界面的 Windows 默认（日期最新优先，其余升序）。 */
+export function isSortDescending(prefs: Pick<DesktopViewPrefs, "sort_by" | "sort_desc">): boolean {
+  return typeof prefs.sort_desc === "boolean" ? prefs.sort_desc : prefs.sort_by === "date";
 }
 
 const NAME_COLLATOR = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
 
-/** 自动排列：分区顺序 → 文件夹优先 → 名称自然升序（数字按数值）。 */
+function compareByName(left: DesktopFileItem, right: DesktopFileItem): number {
+  return NAME_COLLATOR.compare(left.name, right.name) || left.name.localeCompare(right.name);
+}
+
+/**
+ * 自动排列：分区顺序 → 文件夹优先 → 按视图排序方式：
+ * - name：名称自然升序（数字按数值）；
+ * - type：扩展名升序（无扩展名在前），同类型再按名称；
+ * - date：修改时间倒序（新的在前），同时间再按名称。
+ */
 export function autoArrangeItems(files: DesktopFiles | null): DesktopFileItem[] {
   const zoneRank = new Map(CABIN_ZONES.map((zone, index) => [zone.key, index]));
+  const prefs = resolveViewPrefs(files);
+  const sortBy = prefs.sort_by;
+  const desc = isSortDescending(prefs);
+  const direction = desc ? -1 : 1;
   return [...(files?.items ?? [])].sort((left, right) => {
     const zoneDiff = (zoneRank.get(left.zone) ?? 99) - (zoneRank.get(right.zone) ?? 99);
     if (zoneDiff !== 0) return zoneDiff;
     if (left.is_dir !== right.is_dir) return left.is_dir ? -1 : 1;
-    return NAME_COLLATOR.compare(left.name, right.name) || left.name.localeCompare(right.name);
+    if (sortBy === "type") {
+      const typeDiff = (left.ext || "").toLowerCase().localeCompare((right.ext || "").toLowerCase());
+      if (typeDiff !== 0) return typeDiff * direction;
+    } else if (sortBy === "date" && left.modified_ms !== right.modified_ms) {
+      return (left.modified_ms - right.modified_ms) * direction;
+    } else if (sortBy === "name") {
+      return compareByName(left, right) * direction;
+    }
+    return compareByName(left, right);
   });
 }
 

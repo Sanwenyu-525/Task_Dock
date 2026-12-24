@@ -4,6 +4,7 @@ import "../windowControlStyles";
 import "./desktop-layer-cabin.css";
 import "./desktop-layer-cabin-files.css";
 import "./desktop-layer-cabin-panels.css";
+import "./desktop-layer-cabin-note.css";
 
 import { mountWindow } from "../boot/mountWindow";
 import DesktopLayerCabin from "./DesktopLayerCabin";

@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DesktopViewPrefs } from "../lib/bridge/desktopLayer";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const viewPrefsSet = vi.fn();
@@ -99,7 +100,7 @@ afterEach(() => cleanup());
 
 describe("DesktopIconSurface 视图设置与角标", () => {
   it("空白右键查看分组显示三个入口与默认勾选态，点击写入视图偏好", async () => {
-    viewPrefsSet.mockImplementation(async (prefs: { auto_arrange: boolean; snap_to_grid: boolean }) => ({
+    viewPrefsSet.mockImplementation(async (prefs: DesktopViewPrefs) => ({
       ...FILES,
       view_prefs: prefs,
     }));
@@ -120,7 +121,7 @@ describe("DesktopIconSurface 视图设置与角标", () => {
 
     fireEvent.click(auto);
     await waitFor(() =>
-      expect(viewPrefsSet).toHaveBeenCalledWith({ auto_arrange: true, snap_to_grid: true }),
+      expect(viewPrefsSet).toHaveBeenCalledWith({ auto_arrange: true, snap_to_grid: true, sort_by: "name", icon_size: "medium", show_icons: true }),
     );
     await act(async () => {
       await Promise.resolve();
@@ -132,7 +133,7 @@ describe("DesktopIconSurface 视图设置与角标", () => {
 
     fireEvent.click(screen.getByTestId("desktop-layer-snap-grid"));
     await waitFor(() =>
-      expect(viewPrefsSet).toHaveBeenLastCalledWith({ auto_arrange: true, snap_to_grid: false }),
+      expect(viewPrefsSet).toHaveBeenLastCalledWith({ auto_arrange: true, snap_to_grid: false, sort_by: "name", icon_size: "medium", show_icons: true }),
     );
     await act(async () => {
       await Promise.resolve();
@@ -143,10 +144,108 @@ describe("DesktopIconSurface 视图设置与角标", () => {
     ).toBe("false");
   });
 
+  it("空白右键可切换排序方式、图标尺寸与显示开关并即时写入视图偏好", async () => {
+    viewPrefsSet.mockImplementation(async (prefs: DesktopViewPrefs) => ({
+      ...FILES,
+      view_prefs: prefs,
+    }));
+    render(<Harness initial={FILES} />);
+    const surface = screen.getByTestId("desktop-layer-icons");
+    expect(surface.getAttribute("data-icon-size")).toBe("medium");
+    expect(surface.getAttribute("data-show-icons")).toBe("true");
+
+    openBlankMenu();
+    expect(screen.getByTestId("desktop-layer-sort-menu").textContent).toContain("排序方式");
+    expect(screen.getByTestId("desktop-layer-sort-name").getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByTestId("desktop-layer-sort-date").getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByTestId("desktop-layer-size-large").getAttribute("aria-checked")).toBe("false");
+
+    fireEvent.click(screen.getByTestId("desktop-layer-sort-date"));
+    await waitFor(() =>
+      expect(viewPrefsSet).toHaveBeenLastCalledWith({
+        auto_arrange: true,
+        snap_to_grid: true,
+        sort_by: "date",
+        icon_size: "medium",
+        show_icons: true,
+      }),
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    openBlankMenu();
+    expect(screen.getByTestId("desktop-layer-sort-date").getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByTestId("desktop-layer-size-large"));
+    await waitFor(() =>
+      expect(viewPrefsSet).toHaveBeenLastCalledWith({
+        auto_arrange: true,
+        snap_to_grid: true,
+        sort_by: "date",
+        icon_size: "large",
+        show_icons: true,
+      }),
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("desktop-layer-icons").getAttribute("data-icon-size")).toBe("large");
+
+    openBlankMenu();
+    fireEvent.click(screen.getByTestId("desktop-layer-show-icons"));
+    await waitFor(() =>
+      expect(viewPrefsSet).toHaveBeenLastCalledWith({
+        auto_arrange: true,
+        snap_to_grid: true,
+        sort_by: "date",
+        icon_size: "large",
+        show_icons: false,
+      }),
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("desktop-layer-icons").getAttribute("data-show-icons")).toBe("false");
+  });
+
+  it("空白右键可切换排序方向，方向写入视图偏好并回显勾选态", async () => {
+    viewPrefsSet.mockImplementation(async (prefs: DesktopViewPrefs) => ({
+      ...FILES,
+      view_prefs: prefs,
+    }));
+    render(<Harness initial={FILES} />);
+    openBlankMenu();
+    const toggle = await screen.findByTestId("desktop-layer-sort-direction");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(toggle.textContent).toContain("升序排列");
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(viewPrefsSet).toHaveBeenLastCalledWith({
+        auto_arrange: false,
+        snap_to_grid: true,
+        sort_by: "name",
+        sort_desc: true,
+        icon_size: "medium",
+        show_icons: true,
+      }),
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    openBlankMenu();
+    const toggleAfter = await screen.findByTestId("desktop-layer-sort-direction");
+    expect(toggleAfter.getAttribute("aria-checked")).toBe("true");
+    expect(toggleAfter.textContent).toContain("降序排列");
+  });
+
   it("自动排列按文件夹优先与名称自然升序展示，并禁用手动排序拖拽", async () => {
     const autoFiles: DesktopFiles = {
       ...FILES,
-      view_prefs: { auto_arrange: true, snap_to_grid: true },
+      view_prefs: { auto_arrange: true, snap_to_grid: true, sort_by: "name", icon_size: "medium", show_icons: true },
       items: [
         item("b.txt"),
         item("a.txt"),
@@ -190,6 +289,28 @@ describe("DesktopIconSurface 视图设置与角标", () => {
     );
     await waitFor(() =>
       expect(shellBadges).toHaveBeenLastCalledWith(FILES.items.map((entry) => entry.path), true),
+    );
+  });
+
+  it("按场景隐藏分区：编码场景不渲染文档资料分区，Ctrl+A 只选可见项", async () => {
+    render(
+      <DesktopIconSurface
+        scene="coding"
+        files={FILES}
+        loading={false}
+        error={null}
+        onRefresh={() => {}}
+      />,
+    );
+    expect(screen.queryByTestId("desktop-layer-zone-docs")).toBeNull();
+    expect(screen.getByTestId("desktop-layer-zone-dev")).toBeTruthy();
+    expect(screen.getByTestId("desktop-layer-zone-apps")).toBeTruthy();
+    expect(screen.getByTestId("desktop-layer-zone-inbox")).toBeTruthy();
+    expect(screen.getAllByTestId("desktop-layer-desktop-item")).toHaveLength(1);
+
+    fireEvent.keyDown(window, { key: "a", ctrlKey: true });
+    await waitFor(() =>
+      expect(document.querySelectorAll('[data-testid="desktop-layer-desktop-item"][data-selected]')).toHaveLength(1),
     );
   });
 });

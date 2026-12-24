@@ -16,7 +16,7 @@ use tauri::{AppHandle, Listener};
 
 use crate::db::Db;
 
-/// 接管原生桌面图标的期望状态设置键（默认关闭）。
+/// 接管原生桌面图标的期望状态设置键（默认开启；显式关闭或崩溃恢复会写回 false）。
 pub const SETTING_KEY: &str = "desktop_layer_take_over_icons";
 const MARKER_FILE: &str = "desktop-layer-icons.session";
 

@@ -48,8 +48,21 @@ export const desktopLayerSetTakeOverIcons = (enabled: boolean) =>
 export const desktopLayerSetScene = (scene: DesktopLayerScene) =>
   invoke<DesktopLayerStatus>("desktop_layer_set_scene", { scene });
 
-export const desktopLayerOpenCabin = (focusSearch = false) =>
-  invoke<DesktopLayerStatus>("desktop_layer_open_cabin", { focusSearch });
+/** 开舱定位目标：`zone` 定位分区；`panel` 直达面板（便签由模块 D 消费）。 */
+export interface DesktopLayerCabinTarget {
+  zone?: string | null;
+  panel?: "note" | "shelf" | null;
+}
+
+export const desktopLayerOpenCabin = (
+  focusSearch = false,
+  target?: DesktopLayerCabinTarget,
+) =>
+  invoke<DesktopLayerStatus>("desktop_layer_open_cabin", {
+    focusSearch,
+    zone: target?.zone ?? null,
+    panel: target?.panel ?? null,
+  });
 
 export const desktopLayerCloseCabin = () =>
   invoke<DesktopLayerStatus>("desktop_layer_close_cabin");
@@ -90,21 +103,30 @@ export interface DesktopLayerCabinEvent {
   open: boolean;
   reason?: string;
   focusSearch: boolean;
+  /** 打开后定位的分区；无则 null。 */
+  zone: string | null;
+  /** 直达面板；无则 null。 */
+  panel: "note" | "shelf" | null;
 }
 
 export const onDesktopLayerCabin = (
   cb: (event: DesktopLayerCabinEvent) => void,
 ): Promise<UnlistenFn> =>
-  listen<{ open?: boolean; reason?: string; focus_search?: boolean }>(
-    "desktop-layer://cabin",
-    (event) => {
-      cb({
-        open: Boolean(event.payload?.open),
-        reason: event.payload?.reason,
-        focusSearch: Boolean(event.payload?.focus_search),
-      });
-    },
-  );
+  listen<{
+    open?: boolean;
+    reason?: string;
+    focus_search?: boolean;
+    zone?: string | null;
+    panel?: "note" | "shelf" | null;
+  }>("desktop-layer://cabin", (event) => {
+    cb({
+      open: Boolean(event.payload?.open),
+      reason: event.payload?.reason,
+      focusSearch: Boolean(event.payload?.focus_search),
+      zone: event.payload?.zone ?? null,
+      panel: event.payload?.panel ?? null,
+    });
+  });
 
 // ── 桌面舱数据（全部读现有模块）────────────────────────────────
 
@@ -121,11 +143,22 @@ export interface DesktopFileItem {
   zone: "dev" | "docs" | "apps" | "inbox";
 }
 
+export type DesktopSortBy = "name" | "type" | "date";
+export type DesktopIconSize = "small" | "medium" | "large";
+
 export interface DesktopViewPrefs {
-  /** 分区内按名称自动排列（暂时不启用手动拖拽排序）。 */
+  /** 分区内自动排列（暂时不启用手动拖拽排序）。 */
   auto_arrange: boolean;
   /** 统一固定网格单元；关闭后使用紧凑自适应行高。 */
   snap_to_grid: boolean;
+  /** 自动排列时的排序方式（按名称 / 类型 / 修改日期）。 */
+  sort_by: DesktopSortBy;
+  /** 排序方向覆盖：缺省沿用 Windows 默认（名称/类型升序、日期最新优先）。 */
+  sort_desc?: boolean | null;
+  /** 桌面图标尺寸档位。 */
+  icon_size: DesktopIconSize;
+  /** 是否显示桌面图标（关闭后仅隐藏图标视图，不触碰磁盘文件）。 */
+  show_icons: boolean;
 }
 
 export interface DesktopFiles {
@@ -299,3 +332,17 @@ export const desktopLayerFocusStart = () =>
 
 export const desktopLayerFocusFinish = () =>
   invoke<FocusSnapshot>("focus_finish");
+
+// ── 桌面便签（舱内速记面板，仅桌面舱窗口可读写）────────────────
+
+export interface DesktopNoteSnapshot {
+  text: string;
+  /** RFC 3339；无保存记录时为空串。 */
+  updated_at: string;
+}
+
+export const desktopLayerNoteGet = () =>
+  invoke<DesktopNoteSnapshot>("desktop_layer_note_get");
+
+export const desktopLayerNoteSet = (text: string) =>
+  invoke<DesktopNoteSnapshot>("desktop_layer_note_set", { text });

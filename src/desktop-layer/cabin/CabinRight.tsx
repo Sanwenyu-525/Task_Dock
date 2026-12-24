@@ -1,6 +1,6 @@
 //! 桌面舱右栏：时钟、既有专注会话入口、今日待办、系统状态与最近文件。
 
-import { Check, Circle, Play, Square, Timer } from "lucide-react";
+import { Check, Circle, Play, Square, StickyNote, Timer } from "lucide-react";
 import type { useLocale } from "../../hooks/useLocale";
 import type { CabinAgendaTask, CabinMetrics, DesktopFileItem } from "../../lib/bridge/desktopLayer";
 import type { FocusSessionController } from "../useFocusSession";
@@ -15,11 +15,14 @@ interface Props {
   tasks: CabinAgendaTask[];
   metrics: CabinMetrics | null;
   recent: DesktopFileItem[];
+  /** 便签摘要首行；空文本由入口占位文案兜底。 */
+  noteSummary: string;
   t: ReturnType<typeof useLocale>["t"];
   onToggleFocus: () => void;
   onToggleTask: (task: CabinAgendaTask) => void;
   onOpenTask: (task: CabinAgendaTask) => void;
   onOpenPath: (path: string) => void;
+  onOpenNote: () => void;
 }
 
 function usageText(used: number, total: number): string {
@@ -59,11 +62,13 @@ export default function CabinRight({
   tasks,
   metrics,
   recent,
+  noteSummary,
   t,
   onToggleFocus,
   onToggleTask,
   onOpenTask,
   onOpenPath,
+  onOpenNote,
 }: Props) {
   const active = focus.snapshot?.active ?? null;
   const focusing = active?.kind === "focus";
@@ -74,6 +79,22 @@ export default function CabinRight({
 
   return (
     <aside className="dlc-right" aria-label={t("desktopLayer.cabin.title")}>
+      <button
+        type="button"
+        className="dlc-note-entry"
+        data-testid="desktop-layer-cabin-note-entry"
+        aria-label={t("desktopLayer.note.title")}
+        onClick={onOpenNote}
+      >
+        <span className="dlc-note-entry-icon" aria-hidden="true">
+          <StickyNote size={13} />
+        </span>
+        <span className="dlc-note-entry-text">
+          <b>{t("desktopLayer.note.entryTitle")}</b>
+          <small>{noteSummary || t("desktopLayer.note.entryPlaceholder")}</small>
+        </span>
+      </button>
+
       <section className="dlc-clock-card">
         <div className="dlc-clock-top">
           <div>

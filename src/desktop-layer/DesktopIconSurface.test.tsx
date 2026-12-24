@@ -44,6 +44,7 @@ const fsOpen = vi.fn();
 const fsOpenWith = vi.fn();
 const fsReveal = vi.fn();
 const fsShowProperties = vi.fn();
+const fsCreateDir = vi.fn();
 const fsDeleteJobStart = vi.fn();
 const fsUndoDeleteJobStart = vi.fn();
 const fsCopyJobStart = vi.fn();
@@ -60,6 +61,7 @@ vi.mock("../lib/bridge/files", async (importOriginal) => {
     fsOpenWith: (path: string) => fsOpenWith(path),
     fsReveal: (path: string) => fsReveal(path),
     fsShowProperties: (path: string) => fsShowProperties(path),
+    fsCreateDir: (parent: string, name: string) => fsCreateDir(parent, name),
     fsDeleteJobStart: (paths: string[], permanent: boolean) => fsDeleteJobStart(paths, permanent),
     fsUndoDeleteJobStart: (jobId: string) => fsUndoDeleteJobStart(jobId),
     fsCopyJobStart: (paths: string[], targetDir: string, conflict: string) =>
@@ -107,6 +109,14 @@ const shelfAddPaths = vi.fn();
 vi.mock("../lib/bridge/shelf", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/bridge/shelf")>();
   return { ...actual, shelfAddPaths: (...args: unknown[]) => shelfAddPaths(...args) };
+});
+const systemAction = vi.fn();
+vi.mock("../lib/bridge/desktopShell", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/bridge/desktopShell")>();
+  return {
+    ...actual,
+    desktopShellSystemAction: (action: string) => systemAction(action),
+  };
 });
 vi.mock("../lib/errorReport", () => ({ reportError: vi.fn() }));
 vi.mock("./cabin/CabinFileIcon", () => ({
@@ -201,6 +211,12 @@ beforeEach(() => {
   fsOpenWith.mockReset();
   fsReveal.mockReset();
   fsShowProperties.mockReset();
+  fsCreateDir.mockReset();
+  fsCreateDir.mockResolvedValue(undefined);
+  systemAction.mockReset();
+  systemAction.mockResolvedValue(undefined);
+  promptOpen.mockReset();
+  promptOpen.mockResolvedValue(undefined);
   fsDeleteJobStart.mockReset();
   fsDeleteJobStart.mockResolvedValue(COMPLETED_JOB);
   fsUndoDeleteJobStart.mockReset();
@@ -649,6 +665,24 @@ describe("DesktopIconSurface", () => {
     fireEvent.pointerMove(document, { buttons: 1, pointerId: 1, clientX: -4, clientY: 20 });
     await waitFor(() => expect(fsDragOut).toHaveBeenCalledWith(["C:\\Users\\demo\\Desktop\\readme.md"]));
     expect(screen.queryByTestId("desktop-layer-shelf-drop")).toBeNull();
+  });
+
+  it("拖拽中按 Escape 取消拖拽，不触发归类 / 排序 / 暂存 / 拖出", async () => {
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
+    const readme = screen
+      .getAllByTestId("desktop-layer-desktop-item")
+      .find((el) => el.textContent?.includes("readme.md"))!;
+    const devZone = screen.getByTestId("desktop-layer-zone-dev");
+    fireEvent.pointerDown(readme, { button: 0, buttons: 1, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(devZone, { buttons: 1, pointerId: 1, clientX: 60, clientY: 60 });
+    expect(devZone.getAttribute("data-drop-target")).toBe("true");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(zoneReplace).not.toHaveBeenCalled();
+    expect(orderReplace).not.toHaveBeenCalled();
+    expect(shelfAddPaths).not.toHaveBeenCalled();
+    expect(fsDragOut).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-dragging=true]")).toBeNull();
+    expect(devZone.getAttribute("data-drop-target")).toBeNull();
   });
 
   it("一键整理展示确认面板，确认写入 override 并可撤销恢复", async () => {
@@ -1104,6 +1138,97 @@ describe("DesktopIconSurface", () => {
     fireEvent.pointerMove(nextSurface, { buttons: 1, pointerId: 3, clientX: 200, clientY: 200 });
     expect(screen.queryByTestId("desktop-layer-marquee")).toBeNull();
     expect(header).toBeTruthy();
+  });
+
+  it("Home/End、PageUp/Down、字母定位、Shift+F10、Alt+Enter、F5 与 Ctrl+Shift+N 可真实操作", async () => {
+    const onRefresh = vi.fn();
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={onRefresh} />);
+    const [taskDock, readme] = screen.getAllByTestId("desktop-layer-desktop-item");
+    mockItemRects({
+      "C:\\Users\\demo\\Desktop\\Task_Dock": [0, 0, 80, 80],
+      "C:\\Users\\demo\\Desktop\\readme.md": [100, 0, 80, 80],
+    });
+    fireEvent.click(taskDock);
+    fireEvent.keyDown(window, { key: "PageDown" });
+    expect(readme.getAttribute("data-selected")).toBe("true");
+    fireEvent.keyDown(window, { key: "PageUp" });
+    expect(taskDock.getAttribute("data-selected")).toBe("true");
+    fireEvent.keyDown(window, { key: "End" });
+    expect(readme.getAttribute("data-selected")).toBe("true");
+    fireEvent.keyDown(window, { key: "Home" });
+    expect(taskDock.getAttribute("data-selected")).toBe("true");
+    fireEvent.keyDown(window, { key: "r" });
+    expect(readme.getAttribute("data-selected")).toBe("true");
+
+    fireEvent.keyDown(window, { key: "F10", shiftKey: true });
+    expect(await screen.findByTestId("desktop-layer-icon-menu")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("desktop-layer-icon-menu")).toBeNull());
+
+    fireEvent.click(readme);
+    fireEvent.keyDown(window, { key: "Enter", altKey: true });
+    await waitFor(() =>
+      expect(fsShowProperties).toHaveBeenCalledWith("C:\\Users\\demo\\Desktop\\readme.md"),
+    );
+    fireEvent.keyDown(window, { key: "F5" });
+    expect(onRefresh).toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "N", ctrlKey: true, shiftKey: true });
+    await waitFor(() =>
+      expect(fsCreateDir).toHaveBeenCalledWith("C:\\Users\\demo\\Desktop", "新建文件夹"),
+    );
+    expect(await screen.findByText("已新建文件夹“新建文件夹”")).toBeTruthy();
+  });
+
+  it("待整理头部不再显示重复计数胶囊，其他分区保留计数", () => {
+    const inboxFiles: DesktopFiles = {
+      ...FILES,
+      items: [FILES.items[0], { ...FILES.items[1], zone: "inbox" }],
+    };
+    render(<DesktopIconSurface files={inboxFiles} loading={false} error={null} onRefresh={() => {}} />);
+    const inbox = screen.getByTestId("desktop-layer-zone-inbox");
+    expect(inbox.querySelector(".dli-zone-head .dli-zone-count")).toBeNull();
+    const dev = screen.getByTestId("desktop-layer-zone-dev");
+    expect(dev.querySelector(".dli-zone-head .dli-zone-count")?.textContent).toBe("1");
+  });
+
+  it("图标右键「复制路径」写入剪贴板并提示", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
+    const item = screen.getAllByTestId("desktop-layer-desktop-item")[1];
+    fireEvent.contextMenu(item, { clientX: 120, clientY: 140 });
+    await screen.findByTestId("desktop-layer-icon-menu");
+    fireEvent.click(screen.getByRole("menuitem", { name: "复制路径" }));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("C:\\Users\\demo\\Desktop\\readme.md"),
+    );
+    expect(await screen.findByText("已复制路径：C:\\Users\\demo\\Desktop\\readme.md")).toBeTruthy();
+  });
+
+  it("空白右键菜单的显示设置与个性化调用系统动作", async () => {
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
+    const surface = screen.getByTestId("desktop-layer-icons");
+    fireEvent.contextMenu(surface, { clientX: 600, clientY: 400 });
+    await screen.findByTestId("desktop-layer-blank-menu");
+    fireEvent.click(screen.getByRole("menuitem", { name: "显示设置" }));
+    await waitFor(() => expect(systemAction).toHaveBeenCalledWith("open_display_settings"));
+
+    fireEvent.contextMenu(surface, { clientX: 600, clientY: 400 });
+    await screen.findByTestId("desktop-layer-blank-menu");
+    fireEvent.click(screen.getByRole("menuitem", { name: "个性化" }));
+    await waitFor(() => expect(systemAction).toHaveBeenCalledWith("open_personalization_settings"));
+  });
+
+  it("新建文件夹成功后打开重命名窗口", async () => {
+    fsCreateDir.mockResolvedValue("C:\\Users\\demo\\Desktop\\新建文件夹");
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
+    fireEvent.keyDown(window, { key: "N", ctrlKey: true, shiftKey: true });
+    await waitFor(() =>
+      expect(promptOpen).toHaveBeenCalledWith("C:\\Users\\demo\\Desktop\\新建文件夹"),
+    );
   });
 });
 

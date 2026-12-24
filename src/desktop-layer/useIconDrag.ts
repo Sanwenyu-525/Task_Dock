@@ -244,16 +244,25 @@ export function useIconDrag(options: Options) {
 
       const onCancel = () => reset();
       const onBlur = () => reset();
+      // Escape 取消拖拽：只清拖拽态并抑制本次落点 click，不触发任何分区 / 暂存 / 文件夹动作。
+      const onKey = (keyEvent: KeyboardEvent) => {
+        if (keyEvent.key !== "Escape") return;
+        const active = dragRef.current ?? pendingRef.current;
+        if (active) suppressClick(active.item.id);
+        reset();
+      };
 
       document.addEventListener("pointermove", onMove, { passive: true });
       document.addEventListener("pointerup", onUp, { passive: true });
       document.addEventListener("pointercancel", onCancel, { passive: true });
       window.addEventListener("blur", onBlur);
+      window.addEventListener("keydown", onKey);
       cleanupRef.current = () => {
         document.removeEventListener("pointermove", onMove);
         document.removeEventListener("pointerup", onUp);
         document.removeEventListener("pointercancel", onCancel);
         window.removeEventListener("blur", onBlur);
+        window.removeEventListener("keydown", onKey);
       };
     },
     [cleanupListeners, reset],

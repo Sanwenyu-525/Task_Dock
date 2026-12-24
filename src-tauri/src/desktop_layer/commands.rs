@@ -24,16 +24,25 @@ use crate::project_workspace_window::{
 };
 
 pub mod desktop_clipboard;
+pub mod desktop_drawer;
+pub mod desktop_note;
 pub mod desktop_view;
 
 /// 设置页所属窗口：可读状态、启停、隐身、切场景。
 const SETTINGS_WINDOWS: &[&str] = &["workspace", "main"];
-/// 桌面层窗口：可读状态、隐身/恢复、切场景、开舱。
+/// 桌面层窗口：可读状态、隐身/恢复、切场景、切换接管图标、开舱。
 const LAYER_WINDOWS: &[&str] = &[LAYER_LABEL];
+/// 桌面壳层 Dock 窗口：可读状态、开合桌面舱（桌面舱入口并入任务栏 Dock）。
+const DOCK_WINDOWS: &[&str] = &[crate::desktop_shell::windows::DOCK_LABEL];
 /// 桌面舱窗口：可读状态、切场景、收起舱、读取舱数据与打开工作台。
 const CABIN_WINDOWS: &[&str] = &[CABIN_LABEL];
-/// 允许打开/聚焦工作台并投递导航的窗口：桌面舱，以及需要跳转搜索结果的桌面壳层开始菜单。
-const WORKBENCH_OPEN_WINDOWS: &[&str] = &[CABIN_LABEL, crate::desktop_shell::windows::MENU_LABEL];
+/// 允许打开/聚焦工作台并投递导航的窗口：桌面舱、桌面层状态面板（待办标题跳转），
+/// 以及需要跳转搜索结果的桌面壳层开始菜单。
+const WORKBENCH_OPEN_WINDOWS: &[&str] = &[
+    CABIN_LABEL,
+    LAYER_LABEL,
+    crate::desktop_shell::windows::MENU_LABEL,
+];
 /// 临时重命名输入窗口：只允许读取初始数据、提交与取消自己的请求。
 const PROMPT_WINDOWS: &[&str] = &[PROMPT_LABEL];
 
@@ -46,6 +55,24 @@ fn assert_allowed(window: &tauri::Window, allowed: &[&str], action: &str) -> App
     }
 }
 
+/// 分区白名单解析：非法值按 None 忽略（不报错），保持旧调用方行为不变。
+pub fn parse_zone(raw: Option<String>) -> Option<String> {
+    let value = raw?.trim().to_string();
+    match value.as_str() {
+        "dev" | "docs" | "apps" | "inbox" => Some(value),
+        _ => None,
+    }
+}
+
+/// 直达面板白名单解析：允许 `note` 与 `shelf`（暂存托盘）；其余按 None 忽略。
+pub fn parse_panel(raw: Option<String>) -> Option<String> {
+    match raw.as_deref().map(str::trim) {
+        Some("note") => Some("note".to_string()),
+        Some("shelf") => Some("shelf".to_string()),
+        _ => None,
+    }
+}
+
 #[tauri::command]
 pub async fn desktop_layer_status(
     app: AppHandle,
@@ -53,7 +80,7 @@ pub async fn desktop_layer_status(
 ) -> AppResult<DesktopLayerStatus> {
     assert_allowed(
         &window,
-        &[SETTINGS_WINDOWS, LAYER_WINDOWS, CABIN_WINDOWS].concat(),
+        &[SETTINGS_WINDOWS, LAYER_WINDOWS, CABIN_WINDOWS, DOCK_WINDOWS].concat(),
         "读取桌面层状态",
     )?;
     Ok(desktop_layer::status(&app))
@@ -77,7 +104,11 @@ pub async fn desktop_layer_set_take_over_icons(
     db: State<'_, Arc<Db>>,
     enabled: bool,
 ) -> AppResult<DesktopLayerStatus> {
-    assert_allowed(&window, SETTINGS_WINDOWS, "接管桌面图标")?;
+    assert_allowed(
+        &window,
+        &[SETTINGS_WINDOWS, LAYER_WINDOWS].concat(),
+        "接管桌面图标",
+    )?;
     desktop_layer::set_take_over_icons(app, db.inner().clone(), enabled).await
 }
 
@@ -112,24 +143,37 @@ pub fn desktop_layer_set_scene(
     desktop_layer::set_scene(&app, parsed)
 }
 
-/// 打开桌面舱（桌面层窗口：拉手 / 搜索入口；设置页窗口：挂载失败退化形态入口）。
+/// 打开桌面舱（桌面层窗口：搜索入口 / 分区胶囊；任务栏 Dock 窗口：桌面舱入口；
+/// 设置页窗口：挂载失败退化形态入口）。`zone` 定位分区，`panel` 直达面板；
+/// 非法值忽略，不传时保持旧行为。
 #[tauri::command]
 pub fn desktop_layer_open_cabin(
     app: AppHandle,
     window: tauri::Window,
     focus_search: Option<bool>,
+    zone: Option<String>,
+    panel: Option<String>,
 ) -> AppResult<DesktopLayerStatus> {
     assert_allowed(
         &window,
-        &[SETTINGS_WINDOWS, LAYER_WINDOWS].concat(),
+        &[SETTINGS_WINDOWS, LAYER_WINDOWS, DOCK_WINDOWS].concat(),
         "打开桌面舱",
     )?;
     let reason = if window.label() == LAYER_LABEL {
         "layer"
+    } else if window.label() == crate::desktop_shell::windows::DOCK_LABEL {
+        "dock"
     } else {
         "settings"
     };
-    open_cabin(&app, focus_search.unwrap_or(false), reason).map_err(AppError::Unavailable)?;
+    open_cabin(
+        &app,
+        focus_search.unwrap_or(false),
+        reason,
+        parse_zone(zone),
+        parse_panel(panel),
+    )
+    .map_err(AppError::Unavailable)?;
     Ok(desktop_layer::status(&app))
 }
 
@@ -141,7 +185,7 @@ pub fn desktop_layer_close_cabin(
 ) -> AppResult<DesktopLayerStatus> {
     assert_allowed(
         &window,
-        &[LAYER_WINDOWS, CABIN_WINDOWS].concat(),
+        &[LAYER_WINDOWS, CABIN_WINDOWS, DOCK_WINDOWS].concat(),
         "收起桌面舱",
     )?;
     close_cabin(&app, "ui").map_err(AppError::Unavailable)?;
@@ -157,7 +201,8 @@ pub async fn desktop_layer_desktop_files(
 ) -> AppResult<DesktopFiles> {
     assert_allowed(
         &window,
-        &[CABIN_WINDOWS, LAYER_WINDOWS].concat(),
+        // 快速抽屉是只读预览窗口，打开时自行拉取分区图标预览，需与舱/层同口径只读。
+        &[CABIN_WINDOWS, LAYER_WINDOWS, &[super::drawer::DRAWER_LABEL]].concat(),
         "读取桌面文件",
     )?;
     Ok(desktop_files::collect_desktop_files(db.inner()).await)
@@ -339,21 +384,29 @@ pub async fn desktop_layer_clipboard_write(
     .map_err(|_| AppError::Unavailable("桌面文件剪贴板写入任务失败".into()))?)
 }
 
-/// 桌面舱系统状态（CPU / 内存 / 系统盘占用）；只在舱打开时由页面按 ≥2 秒调用。
+/// 桌面舱 / 桌面层状态面板的系统状态（CPU / 内存 / 系统盘占用）；只在面板可见且桌面前台时由页面按 ≥2.5 秒调用。
 #[tauri::command]
 pub fn desktop_layer_metrics(window: tauri::Window) -> AppResult<CabinMetrics> {
-    assert_allowed(&window, CABIN_WINDOWS, "读取系统状态")?;
+    assert_allowed(
+        &window,
+        &[CABIN_WINDOWS, LAYER_WINDOWS].concat(),
+        "读取系统状态",
+    )?;
     Ok(desktop_layer::metrics::collect())
 }
 
-/// 当月到期任务（复用既有任务查询，不新增数据表）。
+/// 当月到期任务（复用既有任务查询，不新增数据表）；桌面层状态面板读取今日待办同样放行。
 #[tauri::command]
 pub fn desktop_layer_agenda(
     window: tauri::Window,
     db: State<'_, Arc<Db>>,
     month: Option<String>,
 ) -> AppResult<CabinAgenda> {
-    assert_allowed(&window, CABIN_WINDOWS, "读取待办")?;
+    assert_allowed(
+        &window,
+        &[CABIN_WINDOWS, LAYER_WINDOWS].concat(),
+        "读取待办",
+    )?;
     agenda::cabin_agenda(db.inner(), month.as_deref())
 }
 
@@ -388,8 +441,22 @@ mod tests {
 
     #[test]
     fn only_settings_and_layer_windows_are_whitelisted() {
-        let all = [SETTINGS_WINDOWS, LAYER_WINDOWS, CABIN_WINDOWS, PROMPT_WINDOWS].concat();
-        for label in ["workspace", "main", LAYER_LABEL, CABIN_LABEL, PROMPT_LABEL] {
+        let all = [
+            SETTINGS_WINDOWS,
+            LAYER_WINDOWS,
+            CABIN_WINDOWS,
+            DOCK_WINDOWS,
+            PROMPT_WINDOWS,
+        ]
+        .concat();
+        for label in [
+            "workspace",
+            "main",
+            LAYER_LABEL,
+            CABIN_LABEL,
+            crate::desktop_shell::windows::DOCK_LABEL,
+            PROMPT_LABEL,
+        ] {
             assert!(all.contains(&label));
         }
         assert!(SETTINGS_WINDOWS.contains(&"workspace"));
@@ -399,19 +466,37 @@ mod tests {
     }
 
     #[test]
-    fn layer_and_cabin_privileges_stay_separate() {
-        // 启停与接管只归设置页；开舱归桌面层与设置页（挂载失败退化入口）；
+    fn layer_cabin_and_dock_privileges_stay_separate() {
+        // 启停桌面层只归设置页；接管图标可由设置页与桌面层顶栏切换（两处都经确认/显式动作）；
+        // 开舱归桌面层、任务栏 Dock 与设置页（挂载失败退化入口）；
         // 桌面文件只读枚举归桌面舱与桌面层（接管后层内渲染图标）。
         assert!(SETTINGS_WINDOWS.contains(&"workspace"));
         assert!(SETTINGS_WINDOWS.contains(&"main"));
         assert!(LAYER_WINDOWS.contains(&LAYER_LABEL));
+        let takeover_switchers = [SETTINGS_WINDOWS, LAYER_WINDOWS].concat();
+        assert!(takeover_switchers.contains(&"workspace"));
+        assert!(takeover_switchers.contains(&LAYER_LABEL));
+        assert!(!SETTINGS_WINDOWS.contains(&LAYER_LABEL));
+        let enable_only = [SETTINGS_WINDOWS];
+        assert!(enable_only.contains(&"workspace"));
+        assert!(!enable_only.contains(&LAYER_LABEL));
         assert!(!LAYER_WINDOWS.contains(&CABIN_LABEL));
         assert!(CABIN_WINDOWS.contains(&CABIN_LABEL));
         assert!(!CABIN_WINDOWS.contains(&LAYER_LABEL));
-        let openers = [SETTINGS_WINDOWS, LAYER_WINDOWS].concat();
+        let dock_label = crate::desktop_shell::windows::DOCK_LABEL;
+        assert!(DOCK_WINDOWS.contains(&dock_label));
+        assert!(!SETTINGS_WINDOWS.contains(&dock_label));
+        assert!(!LAYER_WINDOWS.contains(&dock_label));
+        assert!(!CABIN_WINDOWS.contains(&dock_label));
+        let openers = [SETTINGS_WINDOWS, LAYER_WINDOWS, DOCK_WINDOWS].concat();
         assert!(openers.contains(&"main"));
         assert!(openers.contains(&LAYER_LABEL));
+        assert!(openers.contains(&dock_label));
         assert!(!openers.contains(&CABIN_LABEL));
+        let closers = [LAYER_WINDOWS, CABIN_WINDOWS, DOCK_WINDOWS].concat();
+        assert!(closers.contains(&LAYER_LABEL));
+        assert!(closers.contains(&dock_label));
+        assert!(!closers.contains(&"main"));
         let desktop_readers = [CABIN_WINDOWS, LAYER_WINDOWS].concat();
         assert!(desktop_readers.contains(&CABIN_LABEL));
         assert!(desktop_readers.contains(&LAYER_LABEL));
@@ -420,6 +505,35 @@ mod tests {
         assert!(PROMPT_WINDOWS.contains(&PROMPT_LABEL));
         assert!(!PROMPT_WINDOWS.contains(&LAYER_LABEL));
         assert!(!LAYER_WINDOWS.contains(&PROMPT_LABEL));
+    }
+
+    #[test]
+    fn layer_window_can_read_metrics_agenda_and_open_workbench() {
+        // 桌面层状态面板：今日待办、系统状态、待办标题跳转工作台，均放行桌面层窗口。
+        let metrics_readers = [CABIN_WINDOWS, LAYER_WINDOWS].concat();
+        assert!(metrics_readers.contains(&LAYER_LABEL));
+        let agenda_readers = [CABIN_WINDOWS, LAYER_WINDOWS].concat();
+        assert!(agenda_readers.contains(&LAYER_LABEL));
+        assert!(WORKBENCH_OPEN_WINDOWS.contains(&LAYER_LABEL));
+        // 桌面舱不获得设置页启停权限。
+        assert!(!SETTINGS_WINDOWS.contains(&LAYER_LABEL));
+    }
+
+    #[test]
+    fn zone_and_panel_parse_keep_whitelist() {
+        for value in ["dev", "docs", "apps", "inbox"] {
+            assert_eq!(parse_zone(Some(value.to_string())), Some(value.to_string()));
+        }
+        for value in ["", "desk", "DEV", "todo", "note"] {
+            assert!(parse_zone(Some(value.to_string())).is_none());
+        }
+        assert!(parse_zone(None).is_none());
+        assert_eq!(parse_panel(Some("note".into())), Some("note".into()));
+        assert_eq!(parse_panel(Some("shelf".into())), Some("shelf".into()));
+        for value in ["", "cabin", "NOTE", "zone"] {
+            assert!(parse_panel(Some(value.to_string())).is_none());
+        }
+        assert!(parse_panel(None).is_none());
     }
 
     #[test]

@@ -2,7 +2,11 @@
 //! 不依赖 DOM 与 Tauri，可单测。
 
 import type { LocaleCode } from "../i18n";
-import type { DesktopLayerScene } from "../lib/bridge/desktopLayer";
+import type {
+  CabinAgendaTask,
+  DesktopFileItem,
+  DesktopLayerScene,
+} from "../lib/bridge/desktopLayer";
 
 const MS_PER_MINUTE = 60_000;
 
@@ -83,4 +87,60 @@ export function formatRemaining(ms: number | null): string {
     return `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
   }
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+// ── 左侧分区胶囊与状态面板的纯函数 ──────────────────────────────
+
+/** 本地月份键 `YYYY-MM`，与 agenda 命令入参口径一致。 */
+export function monthKey(now: Date): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** 分区键（与后端 zone 白名单一致）。 */
+export type LayerZone = "dev" | "docs" | "apps" | "inbox";
+
+export const LAYER_ZONES: readonly LayerZone[] = ["dev", "docs", "apps", "inbox"];
+
+/** 按分区统计真实桌面文件数；未知分区不计入。 */
+export function zoneCounts(items: DesktopFileItem[]): Record<LayerZone, number> {
+  const counts: Record<LayerZone, number> = { dev: 0, docs: 0, apps: 0, inbox: 0 };
+  for (const item of items) {
+    if (item.zone in counts) counts[item.zone as LayerZone] += 1;
+  }
+  return counts;
+}
+
+/** 完成态判定（与桌面舱口径一致；取消/已完成都不再计入待办）。 */
+export function isDoneStatus(status: string): boolean {
+  return status === "done" || status === "completed" || status === "cancelled";
+}
+
+/** due_at 解析为本地日期后与 now 同一天才算「今日待办」；非法时间直接排除。 */
+export function isDueOnDay(dueAt: string, now: Date): boolean {
+  const due = new Date(dueAt);
+  if (Number.isNaN(due.getTime())) return false;
+  const dayKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+  return dayKey(due) === dayKey(now);
+}
+
+export interface TodayAgenda {
+  items: CabinAgendaTask[];
+  done: number;
+  total: number;
+}
+
+/** 今日待办：未完成排前，已完成排后；统计包含今日全部到期任务。 */
+export function todayAgendaTasks(tasks: CabinAgendaTask[], now: Date): TodayAgenda {
+  const dueToday = tasks.filter((task) => isDueOnDay(task.due_at, now));
+  const sorted = [...dueToday].sort(
+    (left, right) => Number(isDoneStatus(left.status)) - Number(isDoneStatus(right.status)),
+  );
+  const done = dueToday.filter((task) => isDoneStatus(task.status)).length;
+  return { items: sorted, done, total: dueToday.length };
+}
+
+/** 占用百分比展示：采样缺失显示「--」，否则取整加百分号。 */
+export function formatPercent(value: number | null | undefined): string {
+  if (value == null) return "--";
+  return `${Math.round(value)}%`;
 }

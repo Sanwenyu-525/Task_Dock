@@ -49,8 +49,8 @@ mod imp {
     use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         DispatchMessageW, GetAncestor, GetClassNameW, GetForegroundWindow, GetMessageW,
-        PostThreadMessageW, TranslateMessage, UnhookWindowsHookEx, EVENT_SYSTEM_FOREGROUND,
-        GA_ROOT, MSG, WINEVENT_OUTOFCONTEXT, WM_QUIT,
+        PeekMessageW, PostThreadMessageW, TranslateMessage, UnhookWindowsHookEx,
+        EVENT_SYSTEM_FOREGROUND, GA_ROOT, MSG, PM_NOREMOVE, WINEVENT_OUTOFCONTEXT, WM_QUIT,
     };
 
     use super::{is_desktop_root_class, publish, VisibilityGate};
@@ -144,13 +144,15 @@ mod imp {
             if let Ok(mut guard) = APP.lock() {
                 *guard = Some(app.clone());
             }
+            // 先建好本线程的消息队列再报告就绪，否则之后投递的退出消息会丢，线程停不下来。
+            let mut msg = MSG::default();
+            PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
             let _ = tx.send(Ok(GetCurrentThreadId()));
             // 初值不走钩子回调：先发布一次当前状态，页面据此决定是否运行定时器。
             let initial = root_is_desktop(GetForegroundWindow());
             GATE.lock().ok().and_then(|mut gate| gate.next(initial));
             publish(&app, initial);
 
-            let mut msg = MSG::default();
             while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
                 if msg.hwnd.is_null() && msg.message == MSG_VISIBILITY {
                     let value = msg.wParam != 0;

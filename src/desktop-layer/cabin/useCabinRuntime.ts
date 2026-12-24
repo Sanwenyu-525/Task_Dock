@@ -11,6 +11,14 @@ import {
   onDesktopLayerScene,
   type DesktopLayerScene,
 } from "../../lib/bridge/desktopLayer";
+import type { CabinZone } from "./cabinModel";
+
+/** 打开事件可携带的目标分区；与 `cabinModel` 分区枚举一致。 */
+const ZONE_KEYS: CabinZone[] = ["dev", "docs", "apps", "inbox"];
+
+function parseZone(value: string | null | undefined): CabinZone | null {
+  return ZONE_KEYS.find((zone) => zone === value) ?? null;
+}
 
 export interface CabinRuntime {
   ready: boolean;
@@ -18,6 +26,12 @@ export interface CabinRuntime {
   scene: DesktopLayerScene;
   /** 每次「带聚焦搜索」打开时递增，供搜索框自动聚焦。 */
   focusSearchNonce: number;
+  /** 打开事件携带的目标分区；模块 A 消费以定位初始分区。 */
+  openZone: CabinZone | null;
+  /** 每次带 `panel: "note"` 打开时递增，供便签面板展开。 */
+  noteNonce: number;
+  /** 每次带 `panel: "shelf"` 打开时递增，供暂存托盘展开。 */
+  shelfNonce: number;
   changeScene: (scene: DesktopLayerScene) => Promise<boolean>;
   close: () => Promise<void>;
 }
@@ -27,6 +41,9 @@ export function useCabinRuntime(): CabinRuntime {
   const [open, setOpen] = useState(false);
   const [scene, setScene] = useState<DesktopLayerScene>("daily");
   const [focusSearchNonce, setFocusSearchNonce] = useState(0);
+  const [openZone, setOpenZone] = useState<CabinZone | null>(null);
+  const [noteNonce, setNoteNonce] = useState(0);
+  const [shelfNonce, setShelfNonce] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -56,6 +73,9 @@ export function useCabinRuntime(): CabinRuntime {
       onDesktopLayerCabin((event) => {
         setOpen(event.open);
         if (event.open && event.focusSearch) setFocusSearchNonce((value) => value + 1);
+        if (event.open && event.panel === "note") setNoteNonce((value) => value + 1);
+        if (event.open && event.panel === "shelf") setShelfNonce((value) => value + 1);
+        setOpenZone(event.open ? parseZone(event.zone) : null);
       }),
     );
     track(
@@ -88,5 +108,5 @@ export function useCabinRuntime(): CabinRuntime {
     setOpen(false);
   }
 
-  return { ready, open, scene, focusSearchNonce, changeScene, close };
+  return { ready, open, scene, focusSearchNonce, openZone, noteNonce, shelfNonce, changeScene, close };
 }

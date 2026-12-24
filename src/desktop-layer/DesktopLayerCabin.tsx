@@ -1,28 +1,34 @@
 //! 桌面舱页面：可聚焦的普通窗口，三栏玻璃桌面舱（分区文件、暂存托盘、待办、系统状态、
 //! 最近文件、专注入口与现有全局搜索）。数据全部读现有模块；系统状态仅在打开时采样。
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Code2, Layers, PenLine, Search, Sun, Timer, X, type LucideIcon } from "lucide-react";
 import { useLocale } from "../hooks/useLocale";
 import { useMinuteClock } from "./useMinuteClock";
 import { useFocusSession } from "./useFocusSession";
-import type { DesktopFileItem, DesktopLayerScene } from "../lib/bridge/desktopLayer";
+import type { DesktopLayerScene } from "../lib/bridge/desktopLayer";
 import { useCabinRuntime } from "./cabin/useCabinRuntime";
 import { useCabinData } from "./cabin/useCabinData";
 import { useCabinSearch } from "./cabin/useCabinSearch";
-import { useCabinActions } from "./cabin/useCabinActions";
+import { useCabinActions, type CabinToast } from "./cabin/useCabinActions";
+import { useCabinFileOps } from "./cabin/useCabinFileOps";
+import { buildCommands } from "./cabin/cabinCommands";
+import { useCabinNote } from "./cabin/useCabinNote";
 import CabinSearchResults from "./cabin/CabinSearchResults";
 import CabinSidebar from "./cabin/CabinSidebar";
 import CabinMain from "./cabin/CabinMain";
 import CabinRight from "./cabin/CabinRight";
 import CabinTray from "./cabin/CabinTray";
+import CabinNote from "./cabin/CabinNote";
+import { zoneItems } from "./iconSurfaceModel";
 import {
-  filterZone,
   pickInitialZone,
   recentFiles,
+  resolveSceneZone,
   zoneCounts,
   type CabinZone,
 } from "./cabin/cabinModel";
+import { previewLine } from "./cabin/cabinNoteModel";
 
 type SceneKey =
   | "desktopLayer.scene.daily"
@@ -47,15 +53,16 @@ export default function DesktopLayerCabin() {
   const [zone, setZone] = useState<CabinZone>("docs");
   const [zoneTouched, setZoneTouched] = useState(false);
   const [trayOpen, setTrayOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<CabinToast | null>(null);
+  const lastShelfNonce = useRef(0);
 
-  function notify(message: string) {
+  function notify(message: CabinToast) {
     setToast(message);
   }
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 3200);
+    const timer = window.setTimeout(() => setToast(null), toast.durationMs ?? 3200);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -64,6 +71,21 @@ export default function DesktopLayerCabin() {
     setTrayOpen(false);
     setZoneTouched(false);
   }, [runtime.open]);
+
+  // 从桌面层暂存托盘胶囊点击开舱时直奔托盘；只消费新的 shelf 事件，普通重开不自动展开。
+  useEffect(() => {
+    if (!runtime.open || runtime.shelfNonce <= lastShelfNonce.current) return;
+    lastShelfNonce.current = runtime.shelfNonce;
+    setTrayOpen(true);
+  }, [runtime.open, runtime.shelfNonce]);
+
+  // 舱打开事件携带的目标分区：定位初始分区并标记用户已手动切换。
+  useEffect(() => {
+    if (runtime.open && runtime.openZone) {
+      setZone(runtime.openZone);
+      setZoneTouched(true);
+    }
+  }, [runtime.open, runtime.openZone]);
 
   useEffect(() => {
     if (zoneTouched || !data.files) return;
@@ -78,18 +100,110 @@ export default function DesktopLayerCabin() {
     },
   });
 
-  const actions = useCabinActions({ runtime, data, focus, t, notify });
+  const note = useCabinNote({ cabinOpen: runtime.open, noteNonce: runtime.noteNonce });
+
+  const zoneLabels = useMemo<Record<CabinZone, string>>(
+    () => ({
+      dev: t("desktopLayer.cabin.zone.dev"),
+      docs: t("desktopLayer.cabin.zone.docs"),
+      apps: t("desktopLayer.cabin.zone.apps"),
+      inbox: t("desktopLayer.cabin.zone.inbox"),
+    }),
+    [t],
+  );
+  const commands = useMemo(
+    () =>
+      buildCommands({
+        t,
+        focusActive: Boolean(focus.snapshot?.active),
+        scene: runtime.scene,
+        openNote: note.openNote,
+      }),
+    [t, focus.snapshot?.active, runtime.scene, note.openNote],
+  );
+
+  const actions = useCabinActions({
+    runtime,
+    data,
+    focus,
+    t,
+    notify,
+    onToggleShelf: () => {
+      setTrayOpen((value) => !value);
+      search.setQuery("");
+    },
+    onOpenNote: note.openNote,
+  });
+  const counts = useMemo(() => zoneCounts(data.files?.items ?? []), [data.files]);
+  // 场景决定可见分区（原型：编码隐藏文档资料、写作隐藏开发项目、专注不显示分区）。
+  const activeZone = resolveSceneZone(runtime.scene, zone, counts);
+
+  useEffect(() => {
+    if (activeZone && activeZone !== zone) setZone(activeZone);
+  }, [activeZone, zone]);
+
   const search = useCabinSearch({
     open: runtime.open,
     focusNonce: runtime.focusSearchNonce,
-    onChoose: (item, keyword) => void actions.chooseResult(item, keyword),
+    commands,
+    files: data.files?.items ?? [],
+    zoneLabels,
+    shelfItems: data.shelf?.items ?? [],
+    onChooseCommand: (id) => void actions.runCommand(id),
+    onChooseFile: (item) => void actions.openPath(item.path),
+    onChooseShelf: (id) => void actions.openShelfItem(id),
+    onChooseResult: (item, keyword) => void actions.chooseResult(item, keyword),
     onEscapeEmpty: () => void runtime.close(),
+  });
+
+  const zoneItemsView = useMemo(
+    () => (activeZone ? zoneItems(data.files, activeZone) : []),
+    [data.files, activeZone],
+  );
+  const ops = useCabinFileOps({
+    open: runtime.open,
+    searchActive: Boolean(search.query.trim()),
+    files: data.files,
+    items: zoneItemsView,
+    onFiles: data.applyFiles,
+    onRefresh: data.reloadFiles,
+    openPath: (path) => void actions.openPath(path),
+    onShelfChanged: data.reloadShelf,
+    t,
+    notify,
   });
 
   useEffect(() => {
     if (!runtime.open) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      // 输入框（重命名 / 便签 / 搜索）已自行处理 Esc 时不再触发全局层级（清选区 / 下次清搜索 / 收舱）。
+      if (event.defaultPrevented) return;
       if (event.key === "Escape") {
+        // 便签展开且焦点不在搜索框时，Esc 优先收起便签；搜索框聚焦时仍先清搜索。
+        const focusInNote = note.open && document.activeElement !== search.inputRef.current;
+        if (focusInNote) {
+          event.preventDefault();
+          note.closeNote();
+          return;
+        }
+        // 菜单层级由桌面舱统一处理，避免子菜单与全局监听顺序竞争导致 Esc 连带收舱。
+        if (ops.newMenu) {
+          event.preventDefault();
+          ops.closeNewMenu();
+          return;
+        }
+        if (ops.ctxMenu) {
+          event.preventDefault();
+          ops.closeContextMenu();
+          ops.clearSelection();
+          return;
+        }
+        // 存在文件选区时 Esc 先清空选区（与菜单同级关闭），第二次才交给舱统一收起。
+        if (ops.hasSelection) {
+          event.preventDefault();
+          ops.clearSelection();
+          return;
+        }
         event.preventDefault();
         if (search.query.trim()) search.setQuery("");
         else void runtime.close();
@@ -103,10 +217,20 @@ export default function DesktopLayerCabin() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [runtime.open, search.query, search.inputRef]);
+  }, [
+    runtime.open,
+    search.query,
+    search.inputRef,
+    note.open,
+    note.closeNote,
+    ops.hasSelection,
+    ops.clearSelection,
+    ops.newMenu,
+    ops.ctxMenu,
+    ops.closeNewMenu,
+    ops.closeContextMenu,
+  ]);
 
-  const counts = useMemo(() => zoneCounts(data.files?.items ?? []), [data.files]);
-  const zoneItems = useMemo(() => filterZone(data.files?.items ?? [], zone), [data.files, zone]);
   const recent = useMemo(() => recentFiles(data.files?.items ?? [], 4), [data.files]);
   const shelfTotal = data.shelf?.total ?? data.shelf?.items.length ?? 0;
 
@@ -184,7 +308,7 @@ export default function DesktopLayerCabin() {
 
         {search.query.trim() ? (
           <CabinSearchResults
-            groups={search.groups}
+            sections={search.sections}
             resultCount={search.rows.length}
             activeIndex={search.activeIndex}
             loading={search.loading}
@@ -198,21 +322,27 @@ export default function DesktopLayerCabin() {
           <div className="dlc-body">
             <CabinSidebar
               counts={counts}
-              activeZone={zone}
+              activeZone={activeZone}
+              scene={runtime.scene}
               shelfTotal={shelfTotal}
               trayOpen={trayOpen}
+              dragOverZone={ops.drag?.overZone ?? null}
+              dragOverShelf={ops.drag?.overShelf ?? false}
+              tidyBusy={ops.busy}
               t={t}
               onSelect={selectZone}
               onOpenShelf={() => setTrayOpen((value) => !value)}
+              onTidy={() => void actions.runTidy()}
             />
             <CabinMain
-              zone={zone}
-              items={zoneItems}
+              zone={activeZone}
+              items={zoneItemsView}
               loading={data.files === null && !data.filesError}
               error={data.filesError}
               shelfTotal={shelfTotal}
+              noDesktop={!data.files?.user_desktop}
               t={t}
-              onOpenItem={(item: DesktopFileItem) => void actions.openPath(item.path)}
+              ops={ops}
               onOpenShelf={() => setTrayOpen((value) => !value)}
             />
             <CabinRight
@@ -222,11 +352,13 @@ export default function DesktopLayerCabin() {
               tasks={data.agenda?.tasks ?? []}
               metrics={data.metrics}
               recent={recent}
+              noteSummary={previewLine(note.text)}
               t={t}
               onToggleFocus={() => void actions.toggleFocus()}
               onToggleTask={(task) => void actions.toggleTaskDone(task)}
               onOpenTask={(task) => void actions.openTask(task)}
               onOpenPath={(path) => void actions.openPath(path)}
+              onOpenNote={note.openNote}
             />
           </div>
         )}
@@ -238,13 +370,21 @@ export default function DesktopLayerCabin() {
             t={t}
             onClose={() => setTrayOpen(false)}
             onOpenItem={(id) => void actions.openShelfItem(id)}
+            onRemoveItem={(id) => void actions.removeShelfItem(id)}
             onOpenFull={() => void actions.openFullShelf()}
           />
         )}
 
+        <CabinNote note={note} locale={locale} t={t} />
+
         {toast && (
           <div className="dlc-toast" role="status">
-            {toast}
+            <span>{toast.text}</span>
+            {toast.actionLabel && toast.onAction && (
+              <button type="button" className="dlc-toast-action" onClick={toast.onAction}>
+                {toast.actionLabel}
+              </button>
+            )}
           </div>
         )}
       </div>

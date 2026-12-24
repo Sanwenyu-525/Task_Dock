@@ -18,15 +18,20 @@ describe("useZoneCapsuleHover", () => {
     const { result } = renderHook(() => useZoneCapsuleHover({ enabled: true, onShow, onHide }));
 
     act(() => result.current.enter("docs"));
+    expect(result.current.armingZone).toBe("docs");
     act(() => vi.advanceTimersByTime(169));
+    expect(result.current.armingZone).toBe("docs");
     expect(onShow).not.toHaveBeenCalled();
     act(() => result.current.leave("docs"));
+    expect(result.current.armingZone).toBeNull();
     act(() => vi.advanceTimersByTime(500));
     expect(onShow).not.toHaveBeenCalled();
     expect(onHide).not.toHaveBeenCalled();
 
     act(() => result.current.enter("docs"));
+    expect(result.current.armingZone).toBe("docs");
     act(() => vi.advanceTimersByTime(170));
+    expect(result.current.armingZone).toBeNull();
     expect(onShow).toHaveBeenCalledWith("docs");
     act(() => result.current.leave("docs"));
     expect(onHide).toHaveBeenCalledTimes(1);

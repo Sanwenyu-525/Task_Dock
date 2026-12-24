@@ -49,7 +49,7 @@ const FILES = {
   ],
   zone_overrides: {},
   item_order: [],
-  view_prefs: { auto_arrange: false, snap_to_grid: true },
+  view_prefs: { auto_arrange: false, snap_to_grid: true, sort_by: "name", icon_size: "medium", show_icons: true },
 };
 
 function Probe({ active }: { active: boolean }) {

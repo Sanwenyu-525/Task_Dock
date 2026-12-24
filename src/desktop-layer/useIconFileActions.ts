@@ -6,7 +6,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   desktopLayerClipboardPasteImage,
   desktopLayerClipboardWrite,
+  desktopLayerDesktopFiles,
   desktopLayerItemOrderReplace,
+  desktopLayerPromptOpen,
   desktopLayerViewPrefsSet,
   desktopLayerZoneOverridesReplace,
   onDesktopLayerPromptResult,
@@ -21,6 +23,7 @@ import {
 } from "../lib/bridge/clipboard";
 import {
   fsCopyJobStart,
+  fsCreateDir,
   fsDeleteJobStart,
   fsDragOut,
   fsMoveJobStart,
@@ -40,6 +43,7 @@ import {
   canMoveIntoFolder,
   desktopDirectory,
   fileNameOf,
+  overrideKey,
   parentKey,
   pathKey,
   reorderItemOrder,
@@ -54,6 +58,12 @@ import type { CabinZone } from "./cabin/cabinModel";
 
 const TOAST_WITH_ACTION_MS = 10_000;
 const TOAST_MS = 4500;
+const MAX_UNDO_STACK = 20;
+
+interface UndoEntry {
+  id: number;
+  run: () => Promise<void>;
+}
 
 interface Options {
   files: DesktopFiles | null;
@@ -69,6 +79,9 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
   const [tidyPreview, setTidyPreview] = useState<TidyPreviewState | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastSeq = useRef(0);
+  const undoStackRef = useRef<UndoEntry[]>([]);
+  const undoSeqRef = useRef(0);
+  const [undoCount, setUndoCount] = useState(0);
 
   const clearToastTimer = useCallback(() => {
     if (toastTimer.current != null) {
@@ -158,6 +171,49 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
     [busy, showToast, t],
   );
 
+  const dropUndo = useCallback((id: number) => {
+    const previous = undoStackRef.current;
+    const next = previous.filter((entry) => entry.id !== id);
+    if (next.length !== previous.length) {
+      undoStackRef.current = next;
+      setUndoCount(next.length);
+    }
+  }, []);
+
+  const pushUndo = useCallback((run: () => Promise<void>) => {
+    const entry: UndoEntry = { id: undoSeqRef.current + 1, run };
+    undoSeqRef.current = entry.id;
+    const next = [...undoStackRef.current, entry].slice(-MAX_UNDO_STACK);
+    undoStackRef.current = next;
+    setUndoCount(next.length);
+    return entry;
+  }, []);
+
+  const executeUndoEntry = useCallback(
+    async (entry: UndoEntry) => {
+      dropUndo(entry.id);
+      if (busy) return;
+      setBusy(true);
+      try {
+        await entry.run();
+      } catch (cause) {
+        showToast(errorMessage(cause), { kind: "error" });
+        reportError(cause, { operation: t("settings.desktopLayer.iconsUndo") });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, dropUndo, showToast, t],
+  );
+
+  const undoLast = useCallback(() => {
+    if (busy) return false;
+    const entry = undoStackRef.current[undoStackRef.current.length - 1];
+    if (!entry) return false;
+    void executeUndoEntry(entry);
+    return true;
+  }, [busy, executeUndoEntry]);
+
   function clipboardFailureText(result: DesktopClipboardWriteResult): string {
     switch (result.status) {
       case "protectedPath":
@@ -221,10 +277,11 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
       if (!job) throw new Error(t("settings.desktopLayer.iconsJobLost"));
       applyFilesOrRefresh();
       if (job.ok > 0 && job.canUndoDelete) {
+        const undoEntry = pushUndo(() => undoDelete(job.id));
         showToast(t("settings.desktopLayer.iconsDeleted", { count: job.ok }), {
           kind: "info",
           actionLabel: t("settings.desktopLayer.iconsUndo"),
-          onAction: () => void undoDelete(job.id),
+          onAction: () => void executeUndoEntry(undoEntry),
         });
       } else if (job.failed > 0) {
         showToast(t("settings.desktopLayer.iconsOpPartial", { ok: job.ok, failed: job.failed }), {
@@ -303,17 +360,48 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
   }
 
   async function createFromNewMenu(session: string, id: number) {
+    const before = new Set((files?.items ?? []).map((item) => overrideKey(item.path)));
     await fsWindowsNewMenuCreate(session, id);
     onRefresh();
+    // 新建后如检测到新增项，立即进入重命名（等价原型行内重命名；桌面层窗口不承载文本输入）。
+    try {
+      const next = await desktopLayerDesktopFiles();
+      const created = next.items.find((item) => !before.has(overrideKey(item.path)));
+      if (created) {
+        onFiles?.(next);
+        void desktopLayerPromptOpen(created.path).catch((cause) => {
+          reportError(cause, { operation: t("settings.desktopLayer.iconsRename") });
+        });
+      }
+    } catch (cause) {
+      reportError(cause, { operation: t("settings.desktopLayer.iconsRefresh") });
+    }
+  }
+
+  /** 复制路径（图标右键菜单）；剪贴板不可用时抛真实错误。 */
+  async function copyPath(path: string) {
+    if (!navigator.clipboard?.writeText) {
+      throw new Error(t("settings.desktopLayer.iconsCopyPathUnavailable"));
+    }
+    await navigator.clipboard.writeText(path);
+    showToast(t("settings.desktopLayer.iconsPathCopied", { path }), { kind: "success" });
   }
 
   async function movePathsToZone(paths: string[], zone: CabinZone) {
-    const next = applyZoneMoves(files, files?.zone_overrides ?? {}, paths, zone);
+    const previous = { ...(files?.zone_overrides ?? {}) };
+    const next = applyZoneMoves(files, previous, paths, zone);
     try {
       const updated = await desktopLayerZoneOverridesReplace(next);
       applyFilesOrRefresh(updated);
+      const undoEntry = pushUndo(async () => {
+        const restored = await desktopLayerZoneOverridesReplace(previous);
+        applyFilesOrRefresh(restored);
+        showToast(t("settings.desktopLayer.iconsUndoDone"), { kind: "success" });
+      });
       showToast(t("settings.desktopLayer.iconsMovedZone", { zone: t(zoneLabelKey(zone)) }), {
         kind: "success",
+        actionLabel: t("settings.desktopLayer.iconsUndo"),
+        onAction: () => void executeUndoEntry(undoEntry),
       });
     } catch (cause) {
       showToast(errorMessage(cause), { kind: "error" });
@@ -327,19 +415,71 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
     placement: DragPlacement,
   ) {
     if (resolveViewPrefs(files).auto_arrange) return;
+    const previousOrder = [...(files?.item_order ?? [])];
     await runFileAction(async () => {
       const next = reorderItemOrder(files, paths, target, placement);
       const updated = await desktopLayerItemOrderReplace(next);
       applyFilesOrRefresh(updated);
+      pushUndo(async () => {
+        const restored = await desktopLayerItemOrderReplace(previousOrder);
+        applyFilesOrRefresh(restored);
+        showToast(t("settings.desktopLayer.iconsUndoDone"), { kind: "success" });
+      });
     }, t("settings.desktopLayer.iconsOrderOpError"));
   }
 
   async function setViewPrefs(patch: Partial<DesktopViewPrefs>) {
-    const next = { ...resolveViewPrefs(files), ...patch };
+    const previous = resolveViewPrefs(files);
+    const next: DesktopViewPrefs = { ...previous, ...patch };
+    if (
+      patch.sort_by !== undefined &&
+      patch.sort_by !== previous.sort_by &&
+      patch.sort_desc === undefined
+    ) {
+      delete next.sort_desc;
+    }
     await runFileAction(async () => {
       const updated = await desktopLayerViewPrefsSet(next);
       applyFilesOrRefresh(updated);
+      pushUndo(async () => {
+        const restored = await desktopLayerViewPrefsSet(previous);
+        applyFilesOrRefresh(restored);
+        showToast(t("settings.desktopLayer.iconsUndoDone"), { kind: "success" });
+      });
     }, t("settings.desktopLayer.iconsViewOpError"));
+  }
+
+  /** Ctrl+Shift+N：按 Windows 习惯在桌面新建文件夹，自动避让重名，创建后进入重命名。 */
+  async function createNewFolder() {
+    const targetDir = desktopDirectory(files);
+    if (!targetDir) {
+      showToast(t("settings.desktopLayer.iconsDesktopDirMissing"), { kind: "error" });
+      return;
+    }
+    const dirKey = pathKey(targetDir);
+    const existing = new Set(
+      (files?.items ?? [])
+        .filter((item) => parentKey(item.path) === dirKey)
+        .map((item) => item.name.toLowerCase()),
+    );
+    const base = t("settings.desktopLayer.iconsNewFolder");
+    let name = base;
+    let suffix = 2;
+    while (existing.has(name.toLowerCase())) {
+      name = `${base} (${suffix})`;
+      suffix += 1;
+    }
+    let createdPath: string | null = null;
+    await runFileAction(async () => {
+      createdPath = await fsCreateDir(targetDir, name);
+      onRefresh();
+      showToast(t("settings.desktopLayer.iconsNewFolderCreated", { name }), { kind: "success" });
+    }, t("settings.desktopLayer.iconsNewFolder"));
+    if (createdPath) {
+      void desktopLayerPromptOpen(createdPath).catch((cause) => {
+        reportError(cause, { operation: t("settings.desktopLayer.iconsRename") });
+      });
+    }
   }
 
   async function moveToFolder(paths: string[], folder: DesktopFileItem) {
@@ -426,10 +566,11 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
     try {
       const updated = await desktopLayerZoneOverridesReplace(next);
       applyFilesOrRefresh(updated);
+      const undoEntry = pushUndo(() => undoZoneOverrides(previous, count));
       showToast(t("settings.desktopLayer.iconsTidied", { count }), {
         kind: "success",
         actionLabel: t("settings.desktopLayer.iconsUndo"),
-        onAction: () => void undoZoneOverrides(previous, count),
+        onAction: () => void executeUndoEntry(undoEntry),
       });
     } catch (cause) {
       showToast(errorMessage(cause), { kind: "error" });
@@ -463,5 +604,9 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
     dragOutPaths,
     openTidyPreview,
     confirmTidy,
+    undoLast,
+    canUndo: undoCount > 0,
+    createNewFolder,
+    copyPath,
   };
 }
