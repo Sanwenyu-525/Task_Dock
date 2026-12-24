@@ -779,7 +779,7 @@ export function NovelDraftHistorySheet({
             {
               backgroundColor: tokens.sheet,
               borderTopColor: tokens.separator,
-              paddingBottom: Math.max(insets.bottom, space.md) + space.sm,
+              paddingBottom: insets.bottom + space.sm,
             },
           ]}
         >
@@ -856,7 +856,7 @@ export function NovelDraftHistorySheet({
           {
             backgroundColor: tokens.sheet,
             borderColor: tokens.cardBorder,
-            paddingBottom: Math.max(insets.bottom, space.md) + space.sm,
+            paddingBottom: insets.bottom + space.sm,
           },
         ]}
       >
@@ -1002,7 +1002,7 @@ export function NovelDraftHistorySheet({
             {
               backgroundColor: tokens.sheet,
               borderColor: tokens.cardBorder,
-              paddingBottom: Math.max(insets.bottom, space.md) + space.sm,
+              paddingBottom: insets.bottom + space.sm,
             },
           ]}
         >

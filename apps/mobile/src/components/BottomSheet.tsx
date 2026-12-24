@@ -157,7 +157,7 @@ export function BottomSheet({
         {
           backgroundColor: tokens.sheet,
           borderColor: tokens.cardBorder,
-          paddingBottom: Math.max(insets.bottom, space.md) + space.md,
+          paddingBottom: insets.bottom + space.md,
           maxHeight: `${Math.round(maxHeightRatio * 100)}%`,
           transform: [{ translateY }],
         },

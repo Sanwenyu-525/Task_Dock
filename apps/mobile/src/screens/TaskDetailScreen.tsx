@@ -367,7 +367,7 @@ export function TaskDetailScreen({
             style={[
               styles.actionBar,
               {
-                paddingBottom: Math.max(insets.bottom, space.md) + space.sm,
+                paddingBottom: insets.bottom + space.sm,
                 borderTopColor: tokens.separator,
                 backgroundColor: tokens.card,
               },

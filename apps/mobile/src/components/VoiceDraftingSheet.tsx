@@ -87,7 +87,7 @@ export function VoiceDraftingSheet({
 }: VoiceDraftingSheetProps) {
   const { showToast } = useToast();
   const insets = useWindowInsets();
-  const bottomSpace = Math.max(insets.bottom, 12) + 12;
+  const bottomSpace = insets.bottom + 12;
 
   const [state, dispatch] = useReducer(
     voiceDraftReducer,
