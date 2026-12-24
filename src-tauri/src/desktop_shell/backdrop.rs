@@ -109,7 +109,9 @@ fn save_kind(app: &AppHandle, monitor: RectPx, scale: f64, kind: BackdropKind) {
 }
 
 /// 启用时调用：抓取三岛背后的主屏区域并覆盖保存。
+/// 先清掉旧快照，避免本次抓取无效时前端继续沿用上一次的错误画面。
 pub fn capture_all(app: &AppHandle, monitor: RectPx, scale: f64) {
+    clear(app);
     for kind in [BackdropKind::Weather, BackdropKind::Dock, BackdropKind::Tray] {
         save_kind(app, monitor, scale, kind);
     }

@@ -59,7 +59,7 @@ describe("VolumeMixer", () => {
     await user.click(toggle);
     expect(await screen.findByText("Google Chrome")).toBeTruthy();
     expect(screen.getByText("网易云音乐")).toBeTruthy();
-    expect(screen.getByTitle("网易云音乐 · 2 个会话")).toBeTruthy();
+    expect(document.querySelector('.ds-mixer-row[data-tip="网易云音乐 · 2 个会话"]')).toBeTruthy();
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
 
     const slider = screen.getByLabelText("Google Chrome 音量") as HTMLInputElement;

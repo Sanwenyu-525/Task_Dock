@@ -16,6 +16,10 @@ use super::STATE;
 /// 浮层打开后忽略失焦事件的宽限窗口（避免 show→focus 之间的瞬态失焦误收）。
 const MENU_FOCUS_GRACE_MS: u64 = 260;
 
+/// Dock 指标上报的容差（CSS px）：实测宽高在该余量内视为未变化，避免前端测量值
+/// 浮点抖动触发重复的 DB 外观读取、几何重算与 OS 窗口定位。
+const DOCK_METRICS_EPSILON: f64 = 1e-3;
+
 /// 浮层可承载的面板种类。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PanelKind {
@@ -85,37 +89,27 @@ impl PanelKind {
     }
 }
 
-/// 从 Dock（不聚焦窗口）打开浮层时，当前前台可能是其他应用进程；
-/// Windows 前台锁会阻止后台进程的 SetForegroundWindow，导致浮层拿不到键盘焦点
-/// 并被前台轮询立即收起。通过 AttachThreadInput 到当前前台线程后再置前并聚焦。
+/// 把浮层窗口置前并聚焦。
+///
+/// 注意：Win32 窗口操作必须在主线程执行（调用方已通过 `run_on_main_thread` 调度）；
+/// 历史版本曾在此对「当前前台窗口所属线程」做 `AttachThreadInput` 以绕过前台锁，
+/// 但跨进程附加会把两个消息队列耦合在一起，对方消息泵异常时本线程会同步阻塞，
+/// 是开始菜单链路主线程卡死（AppHang）的可疑来源。现移除附加输入，仅保留
+/// `ShowWindow` / `BringWindowToTop` / `SetForegroundWindow` / `SetFocus`；
+/// 若前台锁未能让浮层获得焦点，由前台轮询兜底收起，不留不可输入的面板。
 #[cfg(windows)]
 fn force_menu_foreground(hwnd_raw: isize) {
     use windows_sys::Win32::Foundation::HWND;
-    use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow,
-        ShowWindow, SW_SHOW,
+        BringWindowToTop, SetForegroundWindow, ShowWindow, SW_SHOW,
     };
     let hwnd = hwnd_raw as HWND;
     unsafe {
-        let foreground = GetForegroundWindow();
-        let fg_thread = if foreground.is_null() {
-            0
-        } else {
-            GetWindowThreadProcessId(foreground, std::ptr::null_mut())
-        };
-        let current_thread = GetCurrentThreadId();
-        let attached = fg_thread != 0
-            && fg_thread != current_thread
-            && AttachThreadInput(current_thread, fg_thread, 1) != 0;
         ShowWindow(hwnd, SW_SHOW);
         BringWindowToTop(hwnd);
         SetForegroundWindow(hwnd);
         SetFocus(hwnd);
-        if attached {
-            AttachThreadInput(current_thread, fg_thread, 0);
-        }
     }
 }
 
@@ -266,8 +260,10 @@ pub fn open_panel_from(
     let _ = flyout.set_focus();
     #[cfg(windows)]
     {
+        // Win32 置前/聚焦操作调度回主线程执行，避免在 async 命令线程上跨线程操作窗口。
         if let Ok(hwnd) = flyout.hwnd() {
-            force_menu_foreground(hwnd.0 as isize);
+            let hwnd_raw = hwnd.0 as isize;
+            let _ = app.run_on_main_thread(move || force_menu_foreground(hwnd_raw));
         }
         spawn_foreground_watch(app);
     }
@@ -307,7 +303,11 @@ pub fn close_panel(app: &AppHandle, reason: &str) -> Result<(), String> {
         was
     };
     if let Some(flyout) = app.get_webview_window(windows::MENU_LABEL) {
-        let _ = flyout.hide();
+        // 窗口隐藏调度回主线程执行：本函数会被 async 命令线程、前台轮询线程以及
+        // 主线程失焦回调复用，非主线程直接 hide 属于跨线程 Win32 操作。
+        let _ = app.run_on_main_thread(move || {
+            let _ = flyout.hide();
+        });
     }
     emit_panel_state(app, false, was, reason, false);
     Ok(())
@@ -387,6 +387,16 @@ pub fn set_dock_metrics(app: &AppHandle, width_css: f64, height_css: f64) -> boo
     let width = width_css.clamp(160.0, 1400.0);
     // Dock 舞台在悬停预览 / 右键菜单展开时会临时高于胶囊本身，但底边始终锚定胶囊。
     let height = height_css.clamp(32.0, geometry::DOCK_STAGE_MAX_HEIGHT);
+    {
+        let state = super::lock_state();
+        let (prev_w, prev_h) = state.dock_pill;
+        if (prev_w - width).abs() <= DOCK_METRICS_EPSILON
+            && (prev_h - height).abs() <= DOCK_METRICS_EPSILON
+        {
+            // 矩形未变化：不重复读取 DB 外观、不重算几何、不触发 place_window 的 OS 定位。
+            return true;
+        }
+    }
     if let Ok(mut state) = STATE.lock() {
         state.dock_pill = (width, height);
     }
@@ -422,13 +432,19 @@ pub fn set_island_metrics(app: &AppHandle, label: &str, width_css: f64, height_c
             if let Ok(mut state) = STATE.lock() {
                 state.weather_size = (width, height);
             }
-            windows::apply_weather_frame(app, width, height)
+            let ok = windows::apply_weather_frame(app, width, height);
+            // Dock 靠左时跟随天气岛右缘，宽度 / 舞台变化后同步重排。
+            windows::refresh_dock_position(app);
+            ok
         }
         windows::TRAY_LABEL => {
             if let Ok(mut state) = STATE.lock() {
                 state.tray_size = (width, height);
             }
-            windows::apply_tray_frame(app, width, height)
+            let ok = windows::apply_tray_frame(app, width, height);
+            // Dock 靠右时贴托盘岛左缘，宽度变化后同步重排。
+            windows::refresh_dock_position(app);
+            ok
         }
         _ => false,
     }

@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   desktopShellImeState,
+  desktopShellSetImeConversion,
   desktopShellSetImeLayout,
   desktopShellSystemAction,
+  type DesktopShellImeConversionToggle,
   type DesktopShellImeLayout,
   type DesktopShellImeState,
 } from "../../lib/bridge";
@@ -17,6 +19,7 @@ export default function ImePanel() {
   const [state, setState] = useState<DesktopShellImeState | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyHkl, setBusyHkl] = useState<string | null>(null);
+  const [busyMode, setBusyMode] = useState<DesktopShellImeConversionToggle | null>(null);
   const [error, setError] = useState<string | null>(null);
   const aliveRef = useRef(true);
   const busyRef = useRef(false);
@@ -84,6 +87,26 @@ export default function ImePanel() {
       });
   };
 
+  const conversion = state?.conversion ?? null;
+  const candidates = state?.candidates ?? null;
+
+  const toggleMode = (toggle: DesktopShellImeConversionToggle) => {
+    if (!conversion?.available || busyMode) return;
+    setError(null);
+    setBusyMode(toggle);
+    void desktopShellSetImeConversion(toggle)
+      .then((next) => {
+        if (!aliveRef.current) return;
+        setState((prev) => (prev ? { ...prev, conversion: next } : prev));
+      })
+      .catch((cause) => {
+        if (aliveRef.current) setError(String(cause));
+      })
+      .finally(() => {
+        if (aliveRef.current) setBusyMode(null);
+      });
+  };
+
   const layouts = state?.layouts ?? [];
   const currentName = state?.current_name || "当前输入法";
   const currentShort = state?.current_short || "文";
@@ -104,11 +127,108 @@ export default function ImePanel() {
           <ShellIcon name="keyboard" size={18} />
         </span>
         <span className="ds-ime-head-txt">
-          <b title={currentName}>{currentName}</b>
+          <b data-tip={currentName}>{currentName}</b>
           <small>{statusText}</small>
         </span>
         <span className="ds-ime-badge" aria-hidden="true">{currentShort}</span>
       </header>
+
+      {conversion ? (
+        <>
+          <div className="ds-ime-sec">
+            <span>输入模式</span>
+            <span>{conversion.available ? "当前前台窗口" : "不可用"}</span>
+          </div>
+          <div
+            className="ds-ime-modes"
+            role="group"
+            aria-label="输入模式"
+            data-testid="ds-ime-modes"
+          >
+            <button
+              type="button"
+              className={`ds-ime-mode${conversion.chinese ? " is-on" : ""}`}
+              data-testid="ds-ime-mode-chinese"
+              aria-pressed={conversion.chinese}
+              disabled={!conversion.available || busyMode !== null}
+              title={conversion.chinese ? "切换到英文输入" : "切换到中文输入"}
+              onClick={() => toggleMode("chinese")}
+            >
+              <b>{conversion.chinese ? "中" : "英"}</b>
+              <small>{conversion.chinese ? "中文输入" : "英文输入"}</small>
+            </button>
+            <button
+              type="button"
+              className={`ds-ime-mode${conversion.fullshape ? " is-on" : ""}`}
+              data-testid="ds-ime-mode-fullshape"
+              aria-pressed={conversion.fullshape}
+              disabled={!conversion.available || busyMode !== null}
+              title={conversion.fullshape ? "切换到半角" : "切换到全角"}
+              onClick={() => toggleMode("fullshape")}
+            >
+              <b>{conversion.fullshape ? "全角" : "半角"}</b>
+              <small>{conversion.fullshape ? "全角字符" : "半角字符"}</small>
+            </button>
+            <button
+              type="button"
+              className={`ds-ime-mode${conversion.symbol ? " is-on" : ""}`}
+              data-testid="ds-ime-mode-symbol"
+              aria-pressed={conversion.symbol}
+              disabled={!conversion.available || busyMode !== null}
+              title={conversion.symbol ? "切换到英文标点" : "切换到中文标点"}
+              onClick={() => toggleMode("symbol")}
+            >
+              <b>{conversion.symbol ? "中文标点" : "英文标点"}</b>
+              <small>{conversion.symbol ? "，。！？" : ",.!?"}</small>
+            </button>
+          </div>
+          {!conversion.available && conversion.message ? (
+            <div className="ds-ime-mode-note" data-testid="ds-ime-mode-note">
+              {conversion.message}
+            </div>
+          ) : null}
+        </>
+      ) : null}
+
+      {candidates ? (
+        <>
+          <div className="ds-ime-sec">
+            <span>候选词</span>
+            <span>
+              {candidates.available
+                ? `实时读取 · ${candidates.candidates.length} 项`
+                : "未提供候选列表"}
+            </span>
+          </div>
+          {candidates.available ? (
+            <div className="ds-ime-candidates" data-testid="ds-ime-candidates">
+              {candidates.composition ? (
+                <div className="ds-ime-pre" data-testid="ds-ime-composition">
+                  {candidates.composition}
+                </div>
+              ) : null}
+              <div className="ds-ime-cand">
+                {candidates.candidates.map((word, index) => (
+                  <span
+                    key={`${index}-${word}`}
+                    className={index === candidates.selected_index ? "on" : ""}
+                  >
+                    {index + 1} {word}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div
+              className="ds-ime-mode-note"
+              data-testid="ds-ime-candidates"
+              data-available="false"
+            >
+              {candidates.message || "当前输入法未提供候选词列表"}
+            </div>
+          )}
+        </>
+      ) : null}
 
       {loading && !state ? (
         <div className="ds-panel-empty">正在读取系统输入法…</div>
@@ -131,7 +251,7 @@ export default function ImePanel() {
               >
                 <span className="ds-ime-glyph" aria-hidden="true">{layout.short}</span>
                 <span className="ds-ime-info">
-                  <b title={layout.name}>{layout.name}</b>
+                  <b data-tip={layout.name}>{layout.name}</b>
                   <small>
                     {layout.active ? "当前输入法" : busyHkl === layout.hkl ? "正在切换…" : "点击切换到前台应用"}
                   </small>

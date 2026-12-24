@@ -27,7 +27,8 @@ export type ShellContextCommand =
   | { type: "quick"; intent?: QuickPanelIntent }
   | { type: "refresh_metrics" }
   | { type: "native_preview"; preview: boolean }
-  | { type: "restore_native" };
+  | { type: "restore_native" }
+  | { type: "autohide"; enabled: boolean };
 
 export interface ShellContextItem {
   id: string;
@@ -71,6 +72,7 @@ function sysmonTitle(metrics: DesktopShellMetrics | null): string {
 export function buildShellContextSpec(
   zone: ShellContextZone,
   metrics: DesktopShellMetrics | null,
+  autoHide = false,
 ): ShellContextSpec {
   switch (zone) {
     case "wifi":
@@ -188,6 +190,7 @@ export function buildShellContextSpec(
         items: [
           { id: "taskbar-taskview", label: "任务视图", hint: "Win+Tab", action: { type: "system", action: "task_view" } },
           { id: "taskbar-desktop", label: "显示桌面", hint: "Win+D", action: { type: "system", action: "show_desktop" } },
+          { id: "taskbar-autohide", label: autoHide ? "自动隐藏（已开启）" : "自动隐藏", hint: autoHide ? "✓" : undefined, action: { type: "autohide", enabled: autoHide } },
           { id: "taskbar-settings", label: "任务栏设置", action: { type: "system", action: "open_taskbar_settings" } },
           divider("taskbar-div"),
           { id: "taskbar-taskmgr", label: "任务管理器", hint: "Ctrl+Shift+Esc", action: { type: "system", action: "open_task_manager" } },

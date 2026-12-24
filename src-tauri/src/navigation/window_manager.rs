@@ -370,6 +370,40 @@ mod imp {
         }
     }
 
+    /// 不经裸 `SetForegroundWindow` 的激活：直接挂接输入队列后置前，避免第一次
+    /// 被前台锁拒绝时由系统闪烁任务栏按钮（Win11 会残留「需要注意」背板）。
+    ///
+    /// 先预检能否挂上前台线程：挂不上就不发激活请求，宁可这次不抢前台，也不让
+    /// `SetForegroundWindow` 被拒后由系统闪烁任务栏按钮。
+    pub(super) fn activate_without_flash_impl(hwnd: isize) -> bool {
+        unsafe {
+            let h = hwnd as HWND;
+            if IsWindow(h) == 0 {
+                return false;
+            }
+            let fg = GetForegroundWindow();
+            if fg == h {
+                return true;
+            }
+            let cur_thread = GetCurrentThreadId();
+            let mut fg_pid: u32 = 0;
+            let fg_thread = if fg.is_null() {
+                0
+            } else {
+                GetWindowThreadProcessId(fg, &mut fg_pid)
+            };
+            let mut target_pid: u32 = 0;
+            GetWindowThreadProcessId(h, &mut target_pid);
+            if !fg.is_null() && fg_thread != cur_thread && fg_pid != target_pid {
+                if AttachThreadInput(cur_thread, fg_thread, 1) == 0 {
+                    return false;
+                }
+                AttachThreadInput(cur_thread, fg_thread, 0);
+            }
+            force_foreground(h)
+        }
+    }
+
     pub(super) fn focus_window_impl(hwnd: isize) -> Result<FocusOutcome, FocusError> {
         let h = hwnd as HWND;
         unsafe {
@@ -725,6 +759,9 @@ mod imp {
         Err(FocusError::ForegroundDenied)
     }
     pub(super) fn activate_window_now_impl(_hwnd: isize) -> bool {
+        false
+    }
+    pub(super) fn activate_without_flash_impl(_hwnd: isize) -> bool {
         false
     }
     pub(super) fn close_windows_impl(_windows: &[WindowInfo]) -> Vec<CloseWindowOutcome> {

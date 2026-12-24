@@ -74,8 +74,8 @@ pub fn run_cli(args: &[String]) -> i32 {
                 emit(
                     &out,
                     format!(
-                        "  pin key={:?} name={:?} exe={:?}",
-                        pin.key, pin.display_name, pin.exe_path
+                        "  pin key={:?} name={:?} exe={:?} aumid={:?}",
+                        pin.key, pin.display_name, pin.exe_path, pin.app_user_model_id
                     ),
                 );
             }

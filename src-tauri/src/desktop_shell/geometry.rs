@@ -9,6 +9,8 @@ pub const DOCK_HEIGHT: f64 = 56.0;
 pub const DOCK_STAGE_MAX_HEIGHT: f64 = 460.0;
 /// 胶囊底边到屏幕底边的留白（DIP）。
 pub const DOCK_BOTTOM_GAP: f64 = 8.0;
+/// Dock 靠左 / 靠右时与相邻岛屿胶囊的间距（DIP）。
+pub const DOCK_SIDE_GAP: f64 = 8.0;
 /// AppBar 在屏幕底边预留的高度（DIP）= 胶囊 + 底部留白。
 pub const RESERVED_HEIGHT: f64 = 64.0;
 /// 菜单内容宽度（DIP）。
@@ -74,6 +76,21 @@ pub enum FlyoutAnchor {
     Center,
     Left,
     Right,
+}
+
+/// Dock 胶囊的水平位置（对齐原型「任务栏设置 · Dock 位置」）：居中、靠左（跟随天气岛）或靠右（贴托盘岛）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DockPosition {
+    Center,
+    Left,
+    Right,
+}
+
+impl Default for DockPosition {
+    fn default() -> Self {
+        Self::Center
+    }
 }
 
 /// 物理像素矩形（Windows 屏幕坐标）。
@@ -142,30 +159,86 @@ pub fn tray_window_dip_size(pill_w_css: f64, pill_h_css: f64) -> (f64, f64) {
     )
 }
 
-/// Dock 窗口：按胶囊可视尺寸居中 + 底部留白，外围再扩透明投影边距（窗口底边贴主屏底边）。
-pub fn dock_window_rect(
+/// Dock 胶囊可视矩形：按 `position` 水平对齐并夹在主屏左右留白内，底边距屏幕底 `DOCK_BOTTOM_GAP`。
+/// 靠左时跟随天气岛（`weather_w_css`）右侧间距 `DOCK_SIDE_GAP`；靠右时贴托盘岛（`tray_w_css`）左侧。
+pub fn dock_pill_rect(
     monitor: RectPx,
     scale: f64,
     pill_width_css: f64,
     pill_height_css: f64,
+    position: DockPosition,
+    weather_w_css: f64,
+    tray_w_css: f64,
 ) -> RectPx {
     let w = scale_px(pill_width_css, scale);
-    let h = scale_px(pill_height_css, scale);
+    let h = scale_px(pill_height_css.max(32.0), scale);
     let gap = (DOCK_BOTTOM_GAP * scale).round().max(0.0) as i32;
-    let left = monitor.left + (monitor.width() - w) / 2;
+    let side = (SIDE_GAP * scale).round().max(0.0) as i32;
+    let neighbor_gap = (DOCK_SIDE_GAP * scale).round().max(0.0) as i32;
+    let min_left = monitor.left + side;
+    let max_left = (monitor.right - side - w).max(min_left);
+    let raw_left = match position {
+        DockPosition::Center => monitor.left + (monitor.width() - w) / 2,
+        DockPosition::Left => {
+            weather_pill_rect(monitor, scale, weather_w_css, WEATHER_HEIGHT).right + neighbor_gap
+        }
+        DockPosition::Right => {
+            tray_pill_rect(monitor, scale, tray_w_css, DOCK_HEIGHT).left - neighbor_gap - w
+        }
+    };
+    let left = raw_left.clamp(min_left, max_left);
     let top = monitor.bottom - gap - h;
-    let pill = RectPx {
+    RectPx {
         left,
         top,
         right: left + w,
         bottom: top + h,
-    };
+    }
+}
+
+/// Dock 窗口：按胶囊可视尺寸与水平位置 + 底部留白，外围再扩透明投影边距（窗口底边贴主屏底边）。
+pub fn dock_window_rect_at(
+    monitor: RectPx,
+    scale: f64,
+    pill_width_css: f64,
+    pill_height_css: f64,
+    position: DockPosition,
+    weather_w_css: f64,
+    tray_w_css: f64,
+) -> RectPx {
+    let pill = dock_pill_rect(
+        monitor,
+        scale,
+        pill_width_css,
+        pill_height_css,
+        position,
+        weather_w_css,
+        tray_w_css,
+    );
     expand_island_window(
         pill,
         scale_px(ISLAND_SHADOW_PAD_X, scale),
         scale_px(ISLAND_SHADOW_PAD_X, scale),
         scale_px(ISLAND_SHADOW_PAD_TOP, scale),
         scale_px(ISLAND_SHADOW_PAD_BOTTOM, scale),
+    )
+}
+
+/// Dock 窗口（居中，兼容既有调用）：按胶囊可视尺寸居中 + 底部留白。
+pub fn dock_window_rect(
+    monitor: RectPx,
+    scale: f64,
+    pill_width_css: f64,
+    pill_height_css: f64,
+) -> RectPx {
+    dock_window_rect_at(
+        monitor,
+        scale,
+        pill_width_css,
+        pill_height_css,
+        DockPosition::Center,
+        WEATHER_WIDTH,
+        TRAY_WIDTH,
     )
 }
 
@@ -179,25 +252,53 @@ pub fn dock_pop_window_dip_size(pill_w_css: f64) -> (f64, f64) {
 
 /// Dock 弹层窗口：与 Dock 胶囊同宽同中心、底边贴胶囊顶边（不遮挡胶囊点击），
 /// 高度固定为最大弹层空间。窗口尺寸不随弹层内容变化，避免窗口顶边上移导致旧帧瞬移。
-pub fn dock_pop_window_rect(
+pub fn dock_pop_window_rect_at(
     monitor: RectPx,
     scale: f64,
     pill_width_css: f64,
     pill_height_css: f64,
+    position: DockPosition,
+    weather_w_css: f64,
+    tray_w_css: f64,
 ) -> RectPx {
+    let pill = dock_pill_rect(
+        monitor,
+        scale,
+        pill_width_css,
+        pill_height_css,
+        position,
+        weather_w_css,
+        tray_w_css,
+    );
     let (w_css, h_css) = dock_pop_window_dip_size(pill_width_css.max(160.0));
     let w = scale_px(w_css, scale).min(monitor.width().max(1));
     let h = scale_px(h_css, scale);
-    let gap = (DOCK_BOTTOM_GAP * scale).round().max(0.0) as i32;
-    let pill_h = scale_px(pill_height_css.max(32.0), scale);
-    let bottom = (monitor.bottom - gap - pill_h).max(monitor.top);
-    let left = monitor.left + (monitor.width() - w) / 2;
+    let left = (pill.left + (pill.width() - w) / 2).clamp(monitor.left, (monitor.right - w).max(monitor.left));
+    let bottom = pill.top.max(monitor.top);
     RectPx {
         left,
         top: (bottom - h).max(monitor.top),
         right: left + w,
         bottom,
     }
+}
+
+/// Dock 弹层窗口（居中，兼容既有调用）。
+pub fn dock_pop_window_rect(
+    monitor: RectPx,
+    scale: f64,
+    pill_width_css: f64,
+    pill_height_css: f64,
+) -> RectPx {
+    dock_pop_window_rect_at(
+        monitor,
+        scale,
+        pill_width_css,
+        pill_height_css,
+        DockPosition::Center,
+        WEATHER_WIDTH,
+        TRAY_WIDTH,
+    )
 }
 
 /// 左侧天气胶囊在屏幕上的可视矩形（不含窗口透明投影边距）。
@@ -395,6 +496,47 @@ mod tests {
         assert_eq!(r.height(), pill_h + pad_top + pad_bottom);
     }
 
+
+    #[test]
+    fn dock_position_left_follows_weather_and_right_follows_tray() {
+        let m = RectPx { left: 0, top: 0, right: 2560, bottom: 1440 };
+        let scale = 1.25;
+        let gap = (DOCK_SIDE_GAP * scale).round() as i32;
+        let pad_x = scale_px(ISLAND_SHADOW_PAD_X, scale);
+
+        let left_pill = dock_pill_rect(m, scale, 536.0, DOCK_HEIGHT, DockPosition::Left, WEATHER_WIDTH, 486.0);
+        let weather = weather_pill_rect(m, scale, WEATHER_WIDTH, WEATHER_HEIGHT);
+        assert_eq!(left_pill.left, weather.right + gap);
+        assert_eq!(left_pill.width(), scale_px(536.0, scale));
+
+        let right_pill = dock_pill_rect(m, scale, 536.0, DOCK_HEIGHT, DockPosition::Right, WEATHER_WIDTH, 486.0);
+        let tray = tray_pill_rect(m, scale, 486.0, DOCK_HEIGHT);
+        assert_eq!(right_pill.right, tray.left - gap);
+
+        let left_window = dock_window_rect_at(m, scale, 536.0, DOCK_HEIGHT, DockPosition::Left, WEATHER_WIDTH, 486.0);
+        assert_eq!(left_window.left, left_pill.left - pad_x);
+        assert_eq!(left_window.right, left_pill.right + pad_x);
+        let left_pop = dock_pop_window_rect_at(m, scale, 536.0, DOCK_HEIGHT, DockPosition::Left, WEATHER_WIDTH, 486.0);
+        assert_eq!((left_pop.left + left_pop.right) / 2, (left_pill.left + left_pill.right) / 2);
+        assert_eq!(left_pop.bottom, left_pill.top);
+    }
+
+    #[test]
+    fn dock_position_clamps_inside_narrow_monitor() {
+        let m = RectPx { left: 0, top: 0, right: 800, bottom: 600 };
+        let side = SIDE_GAP as i32;
+        for position in [DockPosition::Left, DockPosition::Right, DockPosition::Center] {
+            let pill = dock_pill_rect(m, 1.0, 536.0, DOCK_HEIGHT, position, WEATHER_WIDTH, 486.0);
+            assert!(pill.left >= m.left + side, "position={position:?} left={}", pill.left);
+            assert!(pill.right <= m.right - side, "position={position:?} right={}", pill.right);
+            assert_eq!(pill.bottom, m.bottom - DOCK_BOTTOM_GAP as i32);
+        }
+        // 极端窄屏：左缘仍不小于屏幕内留白，不出现 left > right 的空矩形。
+        let tiny = RectPx { left: 0, top: 0, right: 300, bottom: 200 };
+        let pill = dock_pill_rect(tiny, 1.0, 536.0, DOCK_HEIGHT, DockPosition::Center, WEATHER_WIDTH, 486.0);
+        assert!(pill.left >= tiny.left);
+    }
+
     #[test]
     fn dock_pop_window_sits_on_pill_top_and_never_covers_pill() {
         for scale in [1.0, 1.25, 1.5, 2.0] {
@@ -564,5 +706,136 @@ mod tests {
         );
         let menu = menu_window_rect(m, 1.0, 360.0);
         assert!(menu.left > m.left && menu.right < m.right);
+    }
+
+    #[test]
+    fn dock_pop_window_height_fixed_regardless_of_stage_height() {
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let m = monitor_1080(scale);
+            // 弹层窗口尺寸只随胶囊宽度变化，高度固定；传入舞台高度不应改变弹层窗口宽高。
+            let pop_baseline = dock_pop_window_rect_at(
+                m,
+                scale,
+                536.0,
+                DOCK_HEIGHT,
+                DockPosition::Center,
+                WEATHER_WIDTH,
+                TRAY_WIDTH,
+            );
+            let pop_stage = dock_pop_window_rect_at(
+                m,
+                scale,
+                536.0,
+                DOCK_STAGE_MAX_HEIGHT,
+                DockPosition::Center,
+                WEATHER_WIDTH,
+                TRAY_WIDTH,
+            );
+            assert_eq!(pop_baseline.width(), pop_stage.width());
+            assert_eq!(pop_baseline.height(), pop_stage.height());
+            let (w_css, h_css) = dock_pop_window_dip_size(536.0);
+            assert_eq!(pop_baseline.width(), scale_px(w_css, scale));
+            assert_eq!(pop_baseline.height(), scale_px(h_css, scale));
+            // 弹层不越过屏幕顶/底。
+            assert!(pop_baseline.top >= m.top);
+            assert!(pop_baseline.bottom <= m.bottom);
+        }
+    }
+
+    #[test]
+    fn dock_main_window_bottom_anchored_width_tracks_pill() {
+        let m = monitor_1080(1.25);
+        let base = dock_window_rect_at(
+            m,
+            1.25,
+            536.0,
+            DOCK_HEIGHT,
+            DockPosition::Center,
+            WEATHER_WIDTH,
+            TRAY_WIDTH,
+        );
+        let stage = dock_window_rect_at(
+            m,
+            1.25,
+            536.0,
+            DOCK_STAGE_MAX_HEIGHT,
+            DockPosition::Center,
+            WEATHER_WIDTH,
+            TRAY_WIDTH,
+        );
+        // 底边始终贴主屏底，宽度只随胶囊宽；舞台抬高只让窗口向上长（顶边上移）。
+        assert_eq!(base.bottom, m.bottom);
+        assert_eq!(stage.bottom, m.bottom);
+        assert_eq!(base.width(), stage.width());
+        assert!(stage.top < base.top);
+        assert!(stage.height() > base.height());
+        // 同参数重复上报矩形不变：主窗矩形只随胶囊宽高/位置/DPI 变化，与弹层内容无关。
+        let base_again = dock_window_rect_at(
+            m,
+            1.25,
+            536.0,
+            DOCK_HEIGHT,
+            DockPosition::Center,
+            WEATHER_WIDTH,
+            TRAY_WIDTH,
+        );
+        assert_eq!(base, base_again);
+    }
+
+    #[test]
+    fn dock_pop_inner_area_fits_preview_card_and_tooltip_gap() {
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let m = monitor_1080(scale);
+            let pop = dock_pop_window_rect_at(
+                m,
+                scale,
+                536.0,
+                DOCK_HEIGHT,
+                DockPosition::Center,
+                WEATHER_WIDTH,
+                TRAY_WIDTH,
+            );
+            let (w_css, h_css) = dock_pop_window_dip_size(536.0);
+            // 预览卡约 300px 宽：弹层内容宽 = 胶囊宽（扣两侧投影边距后），536 ≥ 300。
+            assert!(w_css - ISLAND_SHADOW_PAD_X * 2.0 >= 300.0);
+            // 弹层内容高 = 固定舞台高，容纳最多 4 个窗口行 + tooltip。
+            assert_eq!(
+                h_css - DOCK_POP_PAD_TOP - DOCK_POP_PAD_BOTTOM,
+                DOCK_POP_STAGE_HEIGHT
+            );
+            // tooltip 底边偏移（DOCK_POP_GAP）落在窗口底部安全边距（PAD_BOTTOM）内，不被裁切。
+            assert!(DOCK_POP_PAD_BOTTOM >= DOCK_POP_GAP);
+            assert!(pop.left >= m.left && pop.right <= m.right);
+            assert!(pop.top >= m.top && pop.bottom <= m.bottom);
+        }
+    }
+
+    #[test]
+    fn dock_pop_does_not_cover_pill_at_all_scales() {
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let m = monitor_1080(scale);
+            let pill = dock_pill_rect(
+                m,
+                scale,
+                536.0,
+                DOCK_HEIGHT,
+                DockPosition::Center,
+                WEATHER_WIDTH,
+                TRAY_WIDTH,
+            );
+            let pop = dock_pop_window_rect_at(
+                m,
+                scale,
+                536.0,
+                DOCK_HEIGHT,
+                DockPosition::Center,
+                WEATHER_WIDTH,
+                TRAY_WIDTH,
+            );
+            // 弹层底边（含 1px 取整余量）不低于胶囊顶边：不遮挡胶囊点击区。
+            assert!(pop.bottom <= pill.top + 1);
+            // 水平中心对齐胶囊。
+            assert_eq!((pop.left + pop.right) / 2, (pill.left + pill.right) / 2);
+        }
     }
 }

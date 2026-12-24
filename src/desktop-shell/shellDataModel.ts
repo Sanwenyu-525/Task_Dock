@@ -148,6 +148,15 @@ export function formatRemainingMinutes(minutes: number | null | undefined): stri
   return `约 ${hours} 小时 ${rest} 分钟`;
 }
 
+/** 天气胶囊 AQI 徽标色调（与天气面板等级口径一致）。 */
+export function aqiBadgeTone(level?: string | null): "good" | "mod" | "light" | "mid" {
+  if (!level) return "mid";
+  if (level === "优") return "good";
+  if (level === "良") return "mod";
+  if (level.includes("轻度")) return "light";
+  return "mid";
+}
+
 /** 电池百分比（未知返回 null）。 */
 export function batteryPercentLabel(percent: number | null | undefined): string {
   return typeof percent === "number" ? `${clampPercent(percent)}%` : "--%";

@@ -348,7 +348,7 @@ export default function QuickPanel() {
               type="button"
               className="ds-qs-slider-more"
               aria-label="选择声音输出设备"
-              title="声音输出设备"
+              data-tip="声音输出设备"
               onClick={() => openSub("audio")}
             >
               <ShellIcon name="chevRight" size={15} />
@@ -362,7 +362,7 @@ export default function QuickPanel() {
               type="button"
               className="ds-qs-batt ds-qs-batt-btn"
               aria-label="打开电源与电池"
-              title="电源与电池"
+              data-tip="电源与电池"
               onClick={() => openSub("power")}
             >
               <ShellIcon name="battery" size={18} />
@@ -374,10 +374,10 @@ export default function QuickPanel() {
               <ShellIcon name="chevRight" size={14} />
             </button>
             <span className="ds-qs-actions">
-              <button type="button" className="ds-island-btn" title="刷新系统状态" aria-label="刷新系统状态" onClick={() => void refresh()}>
+              <button type="button" className="ds-island-btn" data-tip="刷新系统状态" aria-label="刷新系统状态" onClick={() => void refresh()}>
                 <ShellIcon name="restart" size={15} />
               </button>
-              <button type="button" className="ds-island-btn" title="所有设置" aria-label="所有设置" onClick={() => runAction("open_all_settings")}>
+              <button type="button" className="ds-island-btn" data-tip="所有设置" aria-label="所有设置" onClick={() => runAction("open_all_settings")}>
                 <ShellIcon name="gear" size={16} />
               </button>
             </span>

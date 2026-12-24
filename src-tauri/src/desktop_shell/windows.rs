@@ -404,25 +404,72 @@ fn place_window(app: &AppHandle, label: &str, rect: RectPx) -> bool {
     true
 }
 
-/// 按前端上报的胶囊尺寸（CSS px）更新 Dock 窗口位置与大小。
+/// 当前 Dock 水平位置（读取持久化外观，缺失或读取失败回默认居中）。
+fn dock_position(app: &AppHandle) -> geometry::DockPosition {
+    app.try_state::<std::sync::Arc<crate::db::Db>>()
+        .map(|db| super::appearance::load(db.inner()).dock_position)
+        .unwrap_or_default()
+}
+
+/// Dock 靠左 / 靠右时用于对齐的相邻岛屿宽度（CSS px）：天气岛与托盘岛当前上报宽。
+fn dock_neighbor_widths() -> (f64, f64) {
+    let state = super::lock_state();
+    (state.weather_size.0, state.tray_size.0)
+}
+
+/// 按前端上报的胶囊尺寸（CSS px）与当前 Dock 位置更新 Dock 窗口位置与大小。
 pub fn apply_dock_frame(app: &AppHandle, pill_width_css: f64, pill_height_css: f64) -> bool {
     let Some((monitor, scale)) = primary_monitor_info(app) else {
         return false;
     };
-    let rect = geometry::dock_window_rect(monitor, scale, pill_width_css, pill_height_css);
+    let position = dock_position(app);
+    let (weather_w, tray_w) = dock_neighbor_widths();
+    let rect = geometry::dock_window_rect_at(
+        monitor,
+        scale,
+        pill_width_css,
+        pill_height_css,
+        position,
+        weather_w,
+        tray_w,
+    );
     place_window(app, DOCK_LABEL, rect)
 }
 
 /// 更新 Dock 弹层窗口位置与大小：宽度/中心跟随 Dock 胶囊，高度固定，底边贴胶囊顶边。
+/// `pill_height_css` 固定取胶囊基准高 `DOCK_HEIGHT`：弹层锚定胶囊顶边，不随舞台（预览/菜单）
+/// 临时向上扩展而抬高。
 pub fn apply_dock_pop_frame(app: &AppHandle, pill_width_css: f64) -> bool {
     let Some((monitor, scale)) = primary_monitor_info(app) else {
         return false;
     };
-    let rect = geometry::dock_pop_window_rect(monitor, scale, pill_width_css, geometry::DOCK_HEIGHT);
+    let position = dock_position(app);
+    let (weather_w, tray_w) = dock_neighbor_widths();
+    let rect = geometry::dock_pop_window_rect_at(
+        monitor,
+        scale,
+        pill_width_css,
+        geometry::DOCK_HEIGHT,
+        position,
+        weather_w,
+        tray_w,
+    );
     place_window(app, DOCKPOP_LABEL, rect)
 }
 
+/// 外观设置变化（Dock 位置）或相邻岛屿宽度变化后，按当前保存的胶囊尺寸重排 Dock 与弹层窗口。
+pub fn refresh_dock_position(app: &AppHandle) {
+    let (pill_w, pill_h) = {
+        let state = super::lock_state();
+        state.dock_pill
+    };
+    apply_dock_pop_frame(app, pill_w);
+    apply_dock_frame(app, pill_w, pill_h);
+}
+
 /// 切换 Dock 弹层窗口是否接收鼠标事件：弹层打开时先对齐位置再放行点击，关闭后回到完全穿透。
+/// 对齐由 `place_window` 的矩形未变短路兜底：目标矩形已一致时不会 SetWindowPos，
+/// 因此放行鼠标事件不会平白移动窗口。
 pub fn set_dock_pop_interactive(app: &AppHandle, interactive: bool) -> bool {
     let pill_width = super::lock_state().dock_pill.0;
     if interactive {
@@ -570,9 +617,13 @@ pub fn get_or_create_taskview(app: &AppHandle) -> Result<tauri::WebviewWindow, S
     Ok(window)
 }
 
-/// 把任务视图窗口铺满主屏（物理像素定位与尺寸）。
-pub fn place_taskview_fullscreen(app: &AppHandle) -> bool {
-    let Some((monitor, _scale)) = primary_monitor_info(app) else {
+/// 把任务视图窗口铺满目标屏幕：来源窗口位于副屏任务栏时铺满对应副屏，其余铺满主屏
+/// （对齐 Windows 任务视图「在哪块屏幕唤起就显示在哪块屏幕」）。
+pub fn place_taskview_fullscreen(app: &AppHandle, source_label: Option<&str>) -> bool {
+    let secondary = source_label
+        .and_then(secondary::index_from_label)
+        .and_then(|index| secondary::monitor_for_index(app, index));
+    let Some((monitor, _scale)) = secondary.or_else(|| primary_monitor_info(app)) else {
         return false;
     };
     place_window(app, TASKVIEW_LABEL, monitor)

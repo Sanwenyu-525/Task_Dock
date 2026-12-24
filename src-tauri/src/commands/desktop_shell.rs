@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::db::Db;
 use crate::desktop_shell::{
-    self, agenda, app_actions, controls, identity, local_calendar, media, metrics,
+    self, agenda, app_actions, bluetooth, controls, identity, local_calendar, media, metrics,
     notification_monitor, notifications, preview, radios, search_history, tray_items, weather,
     wifi, windows as shell_windows, DesktopShellApps, DesktopShellStatus,
 };
@@ -19,7 +19,9 @@ pub use appearance::{desktop_shell_appearance_get, desktop_shell_set_appearance,
 pub use autohide::{desktop_shell_auto_hide_get, desktop_shell_set_auto_hide, __cmd__desktop_shell_auto_hide_get, __cmd__desktop_shell_set_auto_hide, __tauri_command_name_desktop_shell_auto_hide_get, __tauri_command_name_desktop_shell_set_auto_hide};
 pub use panels::{desktop_shell_open_panel, __cmd__desktop_shell_open_panel, __tauri_command_name_desktop_shell_open_panel};
 pub use search::{desktop_shell_desktop_files, __cmd__desktop_shell_desktop_files, __tauri_command_name_desktop_shell_desktop_files};
-pub use taskview::{desktop_shell_open_taskview, __cmd__desktop_shell_open_taskview, __tauri_command_name_desktop_shell_open_taskview, desktop_shell_close_taskview, __cmd__desktop_shell_close_taskview, __tauri_command_name_desktop_shell_close_taskview, desktop_shell_taskview_windows, __cmd__desktop_shell_taskview_windows, __tauri_command_name_desktop_shell_taskview_windows, desktop_shell_taskview_activate, __cmd__desktop_shell_taskview_activate, __tauri_command_name_desktop_shell_taskview_activate, desktop_shell_taskview_close_window, __cmd__desktop_shell_taskview_close_window, __tauri_command_name_desktop_shell_taskview_close_window};
+pub use taskview::{desktop_shell_open_taskview, __cmd__desktop_shell_open_taskview, __tauri_command_name_desktop_shell_open_taskview, desktop_shell_close_taskview, __cmd__desktop_shell_close_taskview, __tauri_command_name_desktop_shell_close_taskview, desktop_shell_taskview_windows, __cmd__desktop_shell_taskview_windows, __tauri_command_name_desktop_shell_taskview_windows, desktop_shell_taskview_activate, __cmd__desktop_shell_taskview_activate, __tauri_command_name_desktop_shell_taskview_activate, desktop_shell_taskview_close_window, __cmd__desktop_shell_taskview_close_window, __tauri_command_name_desktop_shell_taskview_close_window,
+    desktop_shell_taskview_desktop_action, __cmd__desktop_shell_taskview_desktop_action, __tauri_command_name_desktop_shell_taskview_desktop_action,
+    desktop_shell_taskview_move_window_to_next_desktop, __cmd__desktop_shell_taskview_move_window_to_next_desktop, __tauri_command_name_desktop_shell_taskview_move_window_to_next_desktop};
 
 const SETTINGS_WINDOWS: &[&str] = &["workspace", "main"];
 /// 内部设置键：Dock 固定项拖拽后的自定义顺序（target_id 列表，仅影响 Dock 展示顺序）。
@@ -163,6 +165,66 @@ pub fn desktop_shell_set_ime_layout(window: tauri::Window, hkl: String) -> AppRe
     assert_allowed(&window, SHELL_WINDOWS)?;
     desktop_shell::ime::set_layout(&hkl).map_err(AppError::Unavailable)?;
     Ok(true)
+}
+
+/// 枚举蓝牙设备：`nearby=false` 仅已配对（快速），`nearby=true` 追加扫描附近可发现设备。
+#[tauri::command]
+pub async fn desktop_shell_bluetooth_list(
+    window: tauri::Window,
+    nearby: Option<bool>,
+) -> AppResult<bluetooth::BluetoothListed> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    let nearby = nearby.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || bluetooth::listed(nearby))
+        .await
+        .map_err(|error| AppError::Agent(format!("枚举蓝牙设备失败：{error}")))
+}
+
+/// 配对指定蓝牙设备（id 来自 `desktop_shell_bluetooth_list`）。
+#[tauri::command]
+pub async fn desktop_shell_bluetooth_pair(
+    window: tauri::Window,
+    id: String,
+) -> AppResult<bluetooth::BluetoothActionResult> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    tauri::async_runtime::spawn_blocking(move || bluetooth::pair(&id))
+        .await
+        .map_err(|error| AppError::Agent(format!("蓝牙配对失败：{error}")))
+}
+
+/// 连接或断开已配对的经典蓝牙设备（id 来自 `desktop_shell_bluetooth_list`）。
+#[tauri::command]
+pub async fn desktop_shell_bluetooth_set_connected(
+    window: tauri::Window,
+    id: String,
+    connected: bool,
+) -> AppResult<bluetooth::BluetoothActionResult> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    tauri::async_runtime::spawn_blocking(move || bluetooth::set_connected(&id, connected))
+        .await
+        .map_err(|error| AppError::Agent(format!("蓝牙连接操作失败：{error}")))
+}
+
+/// 取消指定蓝牙设备的系统配对（id 来自 `desktop_shell_bluetooth_list`）。
+#[tauri::command]
+pub async fn desktop_shell_bluetooth_unpair(
+    window: tauri::Window,
+    id: String,
+) -> AppResult<bluetooth::BluetoothActionResult> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    tauri::async_runtime::spawn_blocking(move || bluetooth::unpair(&id))
+        .await
+        .map_err(|error| AppError::Agent(format!("取消蓝牙配对失败：{error}")))
+}
+
+/// 切换当前前台窗口输入法的转换模式（`chinese` / `fullshape` / `symbol`），返回切换后的状态。
+#[tauri::command]
+pub fn desktop_shell_set_ime_conversion(
+    window: tauri::Window,
+    toggle: String,
+) -> AppResult<desktop_shell::ime::ImeConversionState> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    desktop_shell::ime::set_conversion(&toggle).map_err(AppError::Unavailable)
 }
 
 /// 读取系统活动声音输出设备与默认输出（快速设置「声音输出」子页使用）。
@@ -458,6 +520,18 @@ pub fn desktop_shell_backdrop(
         // 副屏任务栏使用 CSS 玻璃渐变，不抓取主屏三岛的壁纸快照。
         return Ok(None);
     }
+    // Dock 靠左 / 靠右时壁纸快照仍按居中区域抓取，直接回退到 CSS 玻璃渐变，避免错位快照。
+    if window.label() == shell_windows::DOCK_LABEL {
+        let centered = app
+            .try_state::<Arc<Db>>()
+            .map(|db| {
+                desktop_shell::appearance::load(db.inner()).dock_position == desktop_shell::geometry::DockPosition::Center
+            })
+            .unwrap_or(true);
+        if !centered {
+            return Ok(None);
+        }
+    }
     let expected = match window.label() {
         shell_windows::WEATHER_LABEL => "weather",
         shell_windows::TRAY_LABEL => "tray",
@@ -536,10 +610,66 @@ pub fn desktop_shell_set_brightness(window: tauri::Window, percent: u8) -> AppRe
 }
 
 /// 系统动作：lock / sleep / shutdown / restart / task_view / show_desktop / open_*_settings。
+/// 桌面层窗口只放行空白右键菜单的「显示设置 / 个性化」两个只读设置页入口。
+fn desktop_layer_system_action_allowed(action: &str) -> bool {
+    matches!(
+        action,
+        "open_display_settings" | "open_personalization_settings"
+    )
+}
+
 #[tauri::command]
 pub fn desktop_shell_system_action(window: tauri::Window, action: String) -> AppResult<()> {
-    assert_allowed(&window, SHELL_WINDOWS)?;
+    if window.label() == "desktop-layer" {
+        if !desktop_layer_system_action_allowed(&action) {
+            return Err(AppError::Forbidden(format!(
+                "窗口 {} 无权调用系统动作 {action}",
+                window.label()
+            )));
+        }
+    } else {
+        assert_allowed(&window, SHELL_WINDOWS)?;
+    }
     controls::run_action(&action).map_err(AppError::Unavailable)
+}
+
+/// 校验前端传来的外部链接：仅允许 http / https，限制长度，拒绝空白与控制字符、无主机名。
+pub fn validate_external_url(raw: &str) -> AppResult<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::Validation("链接不能为空".into()));
+    }
+    if trimmed.len() > 2048 {
+        return Err(AppError::Validation("链接过长".into()));
+    }
+    if trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err(AppError::Validation("链接包含非法字符".into()));
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let scheme = if lower.starts_with("https://") {
+        "https://"
+    } else if lower.starts_with("http://") {
+        "http://"
+    } else {
+        return Err(AppError::Validation("仅支持 http / https 链接".into()));
+    };
+    let rest = &trimmed[scheme.len()..];
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if host.is_empty() || host.starts_with(':') || host.contains('@') {
+        return Err(AppError::Validation("链接缺少有效主机名".into()));
+    }
+    Ok(trimmed.to_string())
+}
+
+/// 用系统默认浏览器打开外部链接（独立搜索面板「网页搜索」使用）；仅接受 http/https。
+#[tauri::command]
+pub fn desktop_shell_open_url(app: AppHandle, window: tauri::Window, url: String) -> AppResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    let url = validate_external_url(&url)?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|error| AppError::Unavailable(format!("打开默认浏览器失败：{error}")))
 }
 
 /// 天气：Open-Meteo 当前/逐小时/AQI（缓存 15 分钟；自动定位或设置的手动城市）。
@@ -911,5 +1041,18 @@ mod tests {
         assert!(NATIVE_PREVIEW_WINDOWS.contains(&shell_windows::NATIVE_RETURN_LABEL));
         assert!(!NATIVE_PREVIEW_WINDOWS.contains(&shell_windows::TRAY_LABEL));
         assert_eq!(SEARCH_HISTORY_WINDOWS, &[shell_windows::MENU_LABEL]);
+    }
+
+    #[test]
+    fn desktop_layer_only_opens_display_and_personalization_settings() {
+        assert!(desktop_layer_system_action_allowed("open_display_settings"));
+        assert!(desktop_layer_system_action_allowed(
+            "open_personalization_settings"
+        ));
+        assert!(!desktop_layer_system_action_allowed("lock"));
+        assert!(!desktop_layer_system_action_allowed("shutdown"));
+        assert!(!desktop_layer_system_action_allowed(
+            "open_task_manager"
+        ));
     }
 }

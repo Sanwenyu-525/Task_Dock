@@ -2,11 +2,13 @@
 //! 开始/搜索/任务视图、固定+已运行应用、快速设置/托盘/日历/显示桌面入口；
 //! 共享浮层由后端按来源窗口 label 锚定到当前副屏。
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   desktopShellCloseMenu,
   desktopShellLaunch,
   desktopShellOpenMenu,
+  desktopShellOpenPanel,
+  desktopShellSetSecondaryStage,
   desktopShellSystemAction,
   desktopShellTogglePanel,
   onDesktopShellMenuVisibility,
@@ -15,6 +17,8 @@ import {
 import { useLocale } from "../hooks/useLocale";
 import ShellAppIcon from "./ShellAppIcon";
 import ShellIcon from "./shellIcons";
+import { useElementSize } from "./useElementSize";
+import { useIslandTooltip, islandTipStyle } from "./useIslandTooltip";
 import { useShellData } from "./useShellData";
 import { useShellTheme } from "./useShellTheme";
 import type { UnlistenFn } from "@tauri-apps/api/event";
@@ -49,7 +53,25 @@ export default function SecondaryTaskbar() {
   const { data, refresh } = useShellData();
   const [menuOpen, setMenuOpen] = useState(false);
   const [clock, setClock] = useState(() => formatClock(new Date()));
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
   useShellTheme();
+  // 主题化提示气泡：气泡高度上报给 Rust 向上临时扩展窗口，任务栏条带本身底边锚定不动。
+  const tooltip = useIslandTooltip({ scopeRef: barRef, stageRef });
+  const barSize = useElementSize(barRef, []);
+  const tipStyle = islandTipStyle(tooltip.tip, tooltip.size, barSize.w);
+  const barStyle = barSize.h > 0 ? { height: barSize.h } : undefined;
+
+  useEffect(() => {
+    void desktopShellSetSecondaryStage(tooltip.extraH).catch(() => {});
+  }, [tooltip.extraH]);
+
+  useEffect(
+    () => () => {
+      void desktopShellSetSecondaryStage(0).catch(() => {});
+    },
+    [],
+  );
 
   useEffect(() => {
     let alive = true;
@@ -114,14 +136,15 @@ export default function SecondaryTaskbar() {
   const apps = data?.dock ?? [];
   return (
     <div className="ds2-root">
-      <div className="ds2-bar" role="toolbar" aria-label="副屏任务栏">
+      <div ref={stageRef} className="ds2-stage">
+        <div ref={barRef} className="ds2-bar" style={barStyle} role="toolbar" aria-label="副屏任务栏">
         <div className="ds2-left">
           <button
             type="button"
             className={`ds2-btn ds2-start${menuOpen ? " is-active" : ""}`}
             aria-label={t("desktopShell.startMenu")}
             aria-expanded={menuOpen}
-            title={t("desktopShell.startMenu")}
+            data-tip={t("desktopShell.startMenu")}
             onClick={() => void toggleMenu(false)}
           >
             <StartGlyph />
@@ -130,7 +153,7 @@ export default function SecondaryTaskbar() {
             type="button"
             className="ds2-btn"
             aria-label={t("desktopShell.taskView")}
-            title={t("desktopShell.taskView")}
+            data-tip={t("desktopShell.taskView")}
             onClick={() => void runSystemAction("task_view")}
           >
             <ShellIcon name="taskview" size={18} />
@@ -139,8 +162,8 @@ export default function SecondaryTaskbar() {
             type="button"
             className="ds2-search"
             aria-label={t("desktopShell.searchPlaceholder")}
-            title={t("desktopShell.searchPlaceholder")}
-            onClick={() => void toggleMenu(true)}
+            data-tip={t("desktopShell.searchPlaceholder")}
+            onClick={() => void desktopShellOpenPanel("search")}
           >
             <ShellIcon name="search" size={15} />
             <span>搜索</span>
@@ -153,13 +176,14 @@ export default function SecondaryTaskbar() {
                 type="button"
                 className={`ds2-app${app.running ? " is-running" : ""}${app.is_foreground ? " is-active" : ""}`}
                 aria-label={app.display_name}
-                title={app.display_name}
+                data-tip={app.display_name}
                 aria-pressed={app.is_foreground}
                 onClick={() => void launch(app.target_id)}
               >
                 <ShellAppIcon
                   targetId={app.target_id}
                   exePath={app.exe_path}
+                  appKey={app.app_user_model_id}
                   name={app.display_name}
                   size={26}
                 />
@@ -173,7 +197,7 @@ export default function SecondaryTaskbar() {
             type="button"
             className="ds2-btn"
             aria-label="快速设置"
-            title="快速设置"
+            data-tip="快速设置"
             onClick={() => void togglePanel("quick")}
           >
             <ShellIcon name="wifi" size={18} />
@@ -182,7 +206,7 @@ export default function SecondaryTaskbar() {
             type="button"
             className="ds2-btn"
             aria-label="托盘面板"
-            title="托盘面板"
+            data-tip="托盘面板"
             onClick={() => void togglePanel("tray")}
           >
             <ShellIcon name="tray" size={18} />
@@ -191,7 +215,7 @@ export default function SecondaryTaskbar() {
             type="button"
             className="ds2-clock"
             aria-label="日历与通知"
-            title="日历与通知"
+            data-tip="日历与通知"
             onClick={() => void togglePanel("cal")}
           >
             <span className="ds2-time">{clock.time}</span>
@@ -201,12 +225,18 @@ export default function SecondaryTaskbar() {
             type="button"
             className="ds2-showdesktop"
             aria-label="显示桌面"
-            title="显示桌面"
+            data-tip="显示桌面"
             onClick={() => void runSystemAction("show_desktop")}
           >
             <span aria-hidden="true" />
           </button>
         </div>
+      </div>
+        {tooltip.tip ? (
+          <div ref={tooltip.tipRef} className="ds-island-tip" role="tooltip" style={tipStyle}>
+            {tooltip.tip.text}
+          </div>
+        ) : null}
       </div>
     </div>
   );

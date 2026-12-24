@@ -5,7 +5,7 @@
 
 .ds-panel {
   position: relative; display: flex; flex-direction: column; gap: 12px; padding: 16px;
-  border-radius: 24px; color: var(--ds-ink); isolation: isolate;
+  border-radius: var(--ds-glass-radius, 20px); color: var(--ds-ink); isolation: isolate;
   background-image: var(--ds-glass-streak), var(--ds-panel-bg); background-color: transparent;
   box-shadow: var(--ds-panel-shadow);
   animation: ds-panel-in .18s cubic-bezier(.2, .8, .3, 1.04);
@@ -220,6 +220,15 @@ html[data-theme="light"] .ds-qs-split.on .ds-qs-txt small { color: var(--ds-ink-
 .ds-wifi-state { padding: 14px 10px; border-radius: 12px; text-align: center; font-size: 11px; color: var(--ds-ink-3); background: var(--ds-field-bg); box-shadow: inset 0 0 0 1px var(--ds-field-ring); }
 .ds-wifi-offline { padding: 12px 14px; }
 .ds-wifi-offline span { text-align: center; }
+.ds-wifi-scanbar { --wf-scan-py: 5px; --wf-scan-px: 9px; --wf-scan-gap: 7px; --wf-scan-fs: 10.5px; --wf-scan-r: 10px; display: flex; align-items: center; gap: var(--wf-scan-gap); padding: var(--wf-scan-py) var(--wf-scan-px); border-radius: var(--wf-scan-r); flex: none; font-size: var(--wf-scan-fs); color: var(--ds-ink-2); background: var(--ds-accent-soft); box-shadow: inset 0 0 0 1px var(--ds-accent-ring); }
+.ds-wifi-notice { --wf-notice-m: 0 9px 9px 48px; --wf-notice-py: 8px; --wf-notice-px: 9px; --wf-notice-gap: 8px; --wf-notice-row: 6px; --wf-notice-ic: 22px; --wf-notice-r: 10px; --wf-notice-fs: 11px; --wf-notice-fs-sm: 10px; --wf-notice-line: 2px; --wf-notice-link-h: 24px; --wf-notice-link-px: 9px; --wf-notice-link-r: 8px; --wf-notice-link-fs: 10.5px; display: grid; grid-template-columns: var(--wf-notice-ic) minmax(0, 1fr); column-gap: var(--wf-notice-gap); row-gap: var(--wf-notice-row); align-items: start; margin: var(--wf-notice-m); padding: var(--wf-notice-py) var(--wf-notice-px); border-radius: var(--wf-notice-r); background: var(--ds-field-bg); box-shadow: inset 0 0 0 1px var(--ds-field-ring); }
+.ds-wifi-notice-ic { width: var(--wf-notice-ic); height: var(--wf-notice-ic); display: grid; place-items: center; border-radius: 50%; color: var(--ds-accent); background: var(--ds-accent-soft); }
+.ds-wifi-notice-txt { min-width: 0; display: flex; flex-direction: column; gap: var(--wf-notice-line); line-height: 1.45; }
+.ds-wifi-notice-txt b { font-size: var(--wf-notice-fs); font-weight: 650; color: var(--ds-ink); }
+.ds-wifi-notice-txt small { font-size: var(--wf-notice-fs-sm); color: var(--ds-ink-3); line-height: 1.5; }
+.ds-wifi-notice-link { grid-column: 2; justify-self: start; height: var(--wf-notice-link-h); padding: 0 var(--wf-notice-link-px); border-radius: var(--wf-notice-link-r); background: var(--ds-accent-soft); color: var(--ds-accent); font-size: var(--wf-notice-link-fs); font-weight: 650; white-space: nowrap; transition: background-color .12s ease, box-shadow .12s ease; }
+.ds-wifi-notice-link:hover:not(:disabled) { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); }
+.ds-wifi-notice-link:disabled { opacity: .45; cursor: default; }
 .ds-qs-subfoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--ds-line); flex: none; }
 .ds-qs-link { height: 26px; padding: 0 8px; border-radius: 8px; font-size: 11px; font-weight: 600; color: var(--ds-accent); transition: background-color .12s ease, box-shadow .12s ease; }
 .ds-qs-link:hover { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); }
@@ -235,19 +244,28 @@ html[data-theme="light"] .ds-qs-split.on .ds-qs-txt small { color: var(--ds-ink-
 .ds-cal-today-link:hover { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); }
 .ds-cal-arrow { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; color: var(--ds-ink-2); transition: background-color .12s ease, box-shadow .12s ease; }
 .ds-cal-arrow:hover { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); color: var(--ds-ink); }
-.ds-cal-week { display: grid; grid-template-columns: repeat(7, 1fr); padding: 0 2px; font-size: 10.5px; font-weight: 600; color: var(--ds-ink-3); text-align: center; }
+/* 与 .ds-cal-days 使用同一套列轨（1fr + 2px gap，不带左右 padding），星期表头才会落在日期数字正上方。 */
+.ds-cal-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; font-size: 10.5px; font-weight: 600; color: var(--ds-ink-3); text-align: center; }
 .ds-cal-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .ds-cal-blank { height: 34px; }
 .ds-cal-day {
-  position: relative; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 12px; font-weight: 550;
+  /* 选中 / 悬停 / 今日圈统一为居中圆角正方形（苹果式 squircle），不再拉满整列成胶囊。
+     Segoe UI 数字基线在行盒里天然偏下约 1px；内容盒上移 2px 让「数字 + 下方任务圆点」整体视觉居中。 */
+  position: relative; justify-self: center; width: 34px; height: 34px; padding-bottom: 4px; border-radius: 10px; display: grid; place-items: center; font-size: 12px; font-weight: 550;
   color: var(--ds-ink-2); font-variant-numeric: tabular-nums; transition: background-color .12s ease, box-shadow .12s ease, color .12s ease;
+}
+/* 苹果式连续圆角：WebView2 支持 `corner-shape` 时启用，不支持时回退到普通圆弧。 */
+@supports (corner-shape: superellipse(2)) {
+  .ds-cal-day { corner-shape: superellipse(2); }
 }
 .ds-cal-day:hover { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); color: var(--ds-ink); }
 .ds-cal-day.is-today { color: var(--ds-accent); font-weight: 750; box-shadow: inset 0 0 0 1px var(--ds-accent-ring); }
-.ds-cal-day.is-selected { background: var(--ds-solid-accent); color: #fff; box-shadow: 0 6px 12px -6px var(--ds-accent-ring), inset 0 1px 0 rgba(255, 255, 255, .4); }
-.ds-cal-day.is-selected.is-today { color: #fff; }
-.ds-cal-dot { position: absolute; bottom: 4px; left: 50%; width: 3.5px; height: 3.5px; margin-left: -1.75px; border-radius: 50%; background: #67e8f9; }
-.ds-cal-day.is-selected .ds-cal-dot { background: #fff; }
+/* 选中态沿用组件库日历（.ui-cal-day.is-selected）与壳层 .ds-choice.is-active 的「强调柔底 + 1px 强调内描边 + 强调色文字」，
+   不用高饱和实底反白，避免在月历里压过主按钮。 */
+.ds-cal-day.is-selected { background: var(--ds-accent-soft); color: var(--ds-accent); font-weight: 650; box-shadow: inset 0 0 0 1px var(--ds-accent-ring); }
+.ds-cal-day.is-selected.is-today { color: var(--ds-accent); }
+.ds-cal-dot { position: absolute; bottom: 5px; left: 50%; width: 3.5px; height: 3.5px; margin-left: -1.75px; border-radius: 50%; background: #67e8f9; }
+.ds-cal-day.is-selected .ds-cal-dot { background: var(--ds-accent); }
 
 .ds-focus-card { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 14px; background: var(--ds-field-bg); box-shadow: inset 0 0 0 1px var(--ds-field-ring); }
 .ds-focus-ic { width: 30px; height: 30px; border-radius: 10px; flex: none; display: grid; place-items: center; background: var(--ds-accent-soft); color: var(--ds-accent); }
@@ -288,7 +306,7 @@ html[data-theme="light"] .ds-qs-split.on .ds-qs-txt small { color: var(--ds-ink-
 .ds-tray-panel-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 2px; font-size: 12px; font-weight: 650; color: var(--ds-ink-2); }
 .ds-tray-panel-head span:last-child { font-size: 10.5px; font-weight: 500; color: var(--ds-ink-3); }
 .ds-hidden-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
-.ds-hidden-item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px 8px; border-radius: 14px; font-size: 11px; font-weight: 550; color: var(--ds-ink-2); transition: background-color .14s ease, box-shadow .14s ease, color .14s ease, transform .14s ease; }
+.ds-hidden-item { display: flex; flex-direction: column; align-items: center; min-width: 0; gap: 6px; padding: 10px 4px 8px; border-radius: 14px; font-size: 11px; font-weight: 550; color: var(--ds-ink-2); transition: background-color .14s ease, box-shadow .14s ease, color .14s ease, transform .14s ease; }
 .ds-hidden-item > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds-hidden-item:hover { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); color: var(--ds-ink); transform: translateY(-1px); }
 .ds-tray-explorer-grid { max-height: 182px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ds-line) transparent; padding: 2px; margin: -2px; }
@@ -313,6 +331,26 @@ html[data-theme="light"] .ds-qs-split.on .ds-qs-txt small { color: var(--ds-ink-
 .ds-bt-foot > span { flex: 1; min-width: 0; line-height: 1.4; }
 .ds-bt-foot button { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: 8px; flex: none; font-size: 10.5px; font-weight: 600; color: var(--ds-accent); transition: background-color .12s ease, box-shadow .12s ease; }
 .ds-bt-foot button:hover { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); }
+
+/* 蓝牙设备配对（v7 补全）：已配对列表 / 附近扫描 / 配对与取消配对 */
+.ds-bt-section { display: flex; flex-direction: column; gap: 6px; }
+.ds-bt-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
+.ds-bt-sec-head > span { display: inline-flex; align-items: baseline; gap: 6px; font-size: 12px; font-weight: 650; color: var(--ds-ink-2); min-width: 0; }
+.ds-bt-sec-head small { font-size: 10px; font-weight: 500; color: var(--ds-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-bt-sec-head button { flex: none; height: 26px; padding: 0 9px; border-radius: 8px; font-size: 10.5px; font-weight: 600; color: var(--ds-accent); white-space: nowrap; transition: background-color .12s ease, box-shadow .12s ease; }
+.ds-bt-sec-head button:hover:not(:disabled) { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); }
+.ds-bt-sec-head button:disabled { opacity: .55; cursor: default; }
+.ds-bt-devices { max-height: 184px; }
+.ds-bt-act { flex: none; height: 24px; padding: 0 9px; border-radius: 8px; font-size: 10.5px; font-weight: 600; white-space: nowrap; color: var(--ds-accent); background: var(--ds-field-bg); box-shadow: inset 0 0 0 1px var(--ds-field-ring); transition: background-color .12s ease, box-shadow .12s ease; }
+.ds-bt-act:hover:not(:disabled) { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); }
+.ds-bt-act.is-unpair { color: var(--ds-ink-2); }
+.ds-bt-act:disabled { opacity: .5; cursor: default; }
+.ds-bt-actions { flex: none; display: inline-flex; align-items: center; gap: 5px; }
+.ds-bt-empty.is-compact { display: block; padding: 8px 6px; text-align: center; font-size: 10.5px; color: var(--ds-ink-3); border-radius: 10px; background: var(--ds-field-bg); box-shadow: inset 0 0 0 1px var(--ds-field-ring); }
+.ds-bt-note { padding: 0 2px; font-size: 10px; line-height: 1.45; color: var(--ds-ink-3); }
+.ds-bt-notice { padding: 5px 8px; border-radius: 8px; font-size: 10.5px; line-height: 1.4; }
+.ds-bt-notice.is-ok { color: var(--ds-ink-2); background: var(--ds-field-bg); box-shadow: inset 0 0 0 1px var(--ds-field-ring); }
+.ds-bt-notice.is-error { color: var(--ds-ink); background: var(--ds-field-bg); box-shadow: inset 0 0 0 1px var(--ds-field-ring); }
 
 /* ── 系统资源 ─────────────────────────────────────────────── */
 .ds-meter-card { padding: 12px 13px; border-radius: 16px; background: var(--ds-field-bg); box-shadow: inset 0 0 0 1px var(--ds-field-ring), inset 2px 3px 7px rgba(0, 0, 0, .18); }

@@ -36,8 +36,12 @@ pub struct ShellWindowInfo {
 pub struct ShellApp {
     pub target_id: String,
     pub display_name: String,
-    /// 真实可执行文件路径（空字符串表示只有快捷方式，例如未解析出目标的 shell 链接）。
+    /// 真实可执行文件路径（空字符串表示只有快捷方式或 UWP 打包应用，没有可直启的 exe）。
     pub exe_path: String,
+    /// UWP / MSIX 打包应用的 AppUserModelID（`winpin:` 固定项图标走 `nav_app_icon(app_key)`）；
+    /// 经典应用 / 快捷方式为空字符串。
+    #[serde(default)]
+    pub app_user_model_id: String,
     pub category: String,
     pub favorite: bool,
     /// 去重后的小写检索键：名称、exe 词干、拼音首字母、全拼、分类。
@@ -94,6 +98,7 @@ fn to_shell_app(row: &NavTargetRow, snapshot: &RunningSnapshot) -> ShellApp {
         target_id: row.id.clone(),
         display_name: row.display_name.clone(),
         exe_path: row.exe_path.clone(),
+        app_user_model_id: row.app_user_model_id.clone(),
         category: row.category.clone(),
         favorite: row.favorite,
         search_keys: build_search_keys(&row.display_name, &row.exe_path, &row.category),
@@ -114,6 +119,16 @@ fn normalize_exe_path(raw: &str) -> String {
 }
 
 fn find_target_for_pin<'a>(pin: &TaskbarPin, apps: &'a [NavTargetRow]) -> Option<&'a NavTargetRow> {
+    // UWP / MSIX 打包应用固定项：按 AppUserModelID 匹配应用库登记的同款应用。
+    let pin_aumid = pin.app_user_model_id.trim().to_lowercase();
+    if !pin_aumid.is_empty() {
+        if let Some(row) = apps
+            .iter()
+            .find(|row| row.app_user_model_id.trim().to_lowercase() == pin_aumid)
+        {
+            return Some(row);
+        }
+    }
     let pin_exe = normalize_exe_path(&pin.exe_path);
     if !pin_exe.is_empty() {
         if let Some(row) = apps
@@ -205,6 +220,7 @@ fn pin_to_shell_app(pin: &TaskbarPin, snapshot: &RunningSnapshot) -> ShellApp {
         target_id: pin_target_id(&pin.key),
         display_name,
         exe_path: pin.exe_path.clone(),
+        app_user_model_id: pin.app_user_model_id.clone(),
         search_keys,
         category,
         favorite: true,
@@ -300,6 +316,9 @@ pub fn shell_apps_from_targets_with_running_and_pins(
                 if seen_targets.insert(row.id.clone()) {
                     let mut app = to_shell_app(row, snapshot);
                     app.is_pinned = true;
+                    if !pin.app_user_model_id.is_empty() {
+                        app.app_user_model_id = pin.app_user_model_id.clone();
+                    }
                     // 快捷方式解析出的真实 exe 可能比应用库登记的启动器/旧路径更准确
                     // （例如钉钉：库内是 launcher，固定快捷方式指向 main\current_new\DingTalk.exe）。
                     if !pin.exe_path.is_empty() {
@@ -439,6 +458,7 @@ mod tests {
                 exe_path: r"C:\Apps\WeChat.exe".into(),
                 launch_args: "--scene=taskbarpins".into(),
                 working_dir: String::new(),
+                app_user_model_id: String::new(),
             },
             TaskbarPin {
                 key: "钉钉.lnk".into(),
@@ -447,6 +467,7 @@ mod tests {
                 exe_path: r"D:\Other\DingTalk.exe".into(),
                 launch_args: String::new(),
                 working_dir: String::new(),
+                app_user_model_id: String::new(),
             },
             TaskbarPin {
                 key: "Visual Studio Code.lnk".into(),
@@ -455,6 +476,7 @@ mod tests {
                 exe_path: r"D:\VsCode\Code.exe".into(),
                 launch_args: String::new(),
                 working_dir: String::new(),
+                app_user_model_id: String::new(),
             },
         ];
         // 13 个固定项：验证读取 Windows 固定项时不按旧上限 12 截断。
@@ -466,6 +488,7 @@ mod tests {
                 exe_path: format!(r"C:\Apps\extra{index}.exe"),
                 launch_args: String::new(),
                 working_dir: String::new(),
+                app_user_model_id: String::new(),
             });
         }
 
@@ -504,6 +527,7 @@ mod tests {
                 exe_path: r"C:\Windows\explorer.exe".into(),
                 launch_args: String::new(),
                 working_dir: String::new(),
+                app_user_model_id: String::new(),
             },
             TaskbarPin {
                 key: "Task Manager.lnk".into(),
@@ -512,6 +536,7 @@ mod tests {
                 exe_path: r"C:\Windows\System32\Taskmgr.exe".into(),
                 launch_args: String::new(),
                 working_dir: String::new(),
+                app_user_model_id: String::new(),
             },
         ];
         let apps = shell_apps_from_targets_with_running_and_pins(
@@ -540,6 +565,61 @@ mod tests {
     }
 
     #[test]
+    fn packaged_pins_keep_aumid_and_match_library_by_aumid() {
+        let mut store_row = target("store", "Microsoft Store", false, None, 1);
+        store_row.exe_path = String::new();
+        store_row.app_user_model_id = "Microsoft.WindowsStore_8wekyb3d8bbwe!App".into();
+        let rows = vec![store_row];
+        let pins = vec![
+            // 应用库已登记同 AUMID：复用库条目 target_id 并带上 aumid。
+            TaskbarPin {
+                key: "Microsoft.WindowsStore_8wekyb3d8bbwe!App".into(),
+                shortcut_path: String::new(),
+                display_name: "Microsoft Store".into(),
+                exe_path: String::new(),
+                launch_args: String::new(),
+                working_dir: String::new(),
+                app_user_model_id: "Microsoft.WindowsStore_8wekyb3d8bbwe!App".into(),
+            },
+            // 未入库的打包应用：保留 winpin:<AUMID> 合成项，并携带 aumid 供图标提取。
+            TaskbarPin {
+                key: "B9ECED6F.ArmouryCrate_qmba6cd70vzyy!App".into(),
+                shortcut_path: String::new(),
+                display_name: "ARMOURY CRATE".into(),
+                exe_path: String::new(),
+                launch_args: String::new(),
+                working_dir: String::new(),
+                app_user_model_id: "B9ECED6F.ArmouryCrate_qmba6cd70vzyy!App".into(),
+            },
+        ];
+        let apps = shell_apps_from_targets_with_running_and_pins(
+            rows,
+            &RunningSnapshot::default(),
+            Some(&pins),
+        );
+        assert_eq!(apps.pinned.len(), 2);
+        assert_eq!(apps.pinned[0].target_id, "store");
+        assert_eq!(
+            apps.pinned[0].app_user_model_id,
+            "Microsoft.WindowsStore_8wekyb3d8bbwe!App"
+        );
+        assert_eq!(
+            apps.pinned[1].target_id,
+            "winpin:B9ECED6F.ArmouryCrate_qmba6cd70vzyy!App"
+        );
+        assert_eq!(
+            apps.pinned[1].app_user_model_id,
+            "B9ECED6F.ArmouryCrate_qmba6cd70vzyy!App"
+        );
+        assert!(apps.pinned[1].exe_path.is_empty());
+        assert!(!apps.pinned[1].running);
+        assert!(apps
+            .all
+            .iter()
+            .any(|app| app.target_id == "winpin:B9ECED6F.ArmouryCrate_qmba6cd70vzyy!App"));
+    }
+
+    #[test]
     fn search_keys_are_deduped_lowercase_and_stable() {
         let keys = build_search_keys("Chrome", "C:\\Program Files\\chrome.exe", "浏览器");
         assert_eq!(keys[0], "chrome");
@@ -553,6 +633,7 @@ mod tests {
             target_id: id.into(),
             display_name: id.into(),
             exe_path: format!("C:\\Apps\\{id}.exe"),
+            app_user_model_id: String::new(),
             category: "Windows 固定".into(),
             favorite: true,
             search_keys: Vec::new(),

@@ -31,7 +31,7 @@ const DockContextMenu = forwardRef<HTMLDivElement, DockContextMenuProps>(functio
       onContextMenu={(event) => event.preventDefault()}
     >
       <div className="ds-dock-menu-head">
-        <ShellAppIcon targetId={app.target_id} exePath={app.exe_path} name={app.display_name} size={28} />
+        <ShellAppIcon targetId={app.target_id} exePath={app.exe_path} appKey={app.app_user_model_id} name={app.display_name} size={28} />
         <div className="ds-dock-menu-head-txt">
           <b>{app.display_name}</b>
           <span>{windows.length > 0 ? `${windows.length} 个窗口` : app.running ? "运行中" : "未运行"}</span>
@@ -50,7 +50,7 @@ const DockContextMenu = forwardRef<HTMLDivElement, DockContextMenuProps>(functio
                 type="button"
                 role="menuitem"
                 className="ds-dock-menu-win-main"
-                title={window.title}
+                data-tip={window.title}
                 onClick={() => onFocusWindow(app, window.hwnd)}
               >
                 <span className="ds-dock-pop-dot" aria-hidden="true" />
@@ -61,7 +61,7 @@ const DockContextMenu = forwardRef<HTMLDivElement, DockContextMenuProps>(functio
                 type="button"
                 className="ds-dock-menu-win-close"
                 aria-label={`关闭 ${window.title || app.display_name}`}
-                title="关闭窗口"
+                data-tip="关闭窗口"
                 onClick={() => onCloseWindows(app, window.hwnd)}
               >
                 ×

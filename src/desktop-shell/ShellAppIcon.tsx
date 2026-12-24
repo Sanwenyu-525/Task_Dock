@@ -29,7 +29,11 @@ function loadAppIcon(targetId: string, exePath?: string, appKey?: string): Promi
   const existing = inflight.get(targetId);
   if (existing) return existing;
   const identity = targetId.startsWith("winpin:")
-    ? { exePath: (exePath ?? "").trim() }
+    ? {
+        // 未入库固定项：经典快捷方式 / 隐式快捷方式用解析出的 exe；打包应用只有 AUMID。
+        exePath: (exePath ?? "").trim() || undefined,
+        appKey: (appKey ?? "").trim() || undefined,
+      }
     : targetId.startsWith("running:")
       ? { exePath: (exePath ?? "").trim() }
       : targetId.startsWith("installed:")

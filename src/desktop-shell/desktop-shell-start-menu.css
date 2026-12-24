@@ -11,7 +11,7 @@ body.ds-menu-pin-dragging * { cursor: grabbing !important; user-select: none; }
 .ds-start-ctx {
   position: fixed; z-index: var(--z-toast); width: 204px; max-width: calc(100vw - 16px);
   padding: var(--space-1-5); display: flex; flex-direction: column; gap: var(--space-0-5);
-  border-radius: var(--radius-2xl); background: var(--ds-pop-bg); color: var(--ds-pop-ink);
+  border-radius: var(--ds-glass-radius, var(--radius-2xl)); background: var(--ds-pop-bg); color: var(--ds-pop-ink);
   box-shadow: 0 20px 40px -18px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 0 0 1px var(--ds-line);
   animation: ds-start-ctx-in 0.14s cubic-bezier(.2, .8, .3, 1) both;
 }
@@ -36,5 +36,17 @@ body.ds-menu-pin-dragging * { cursor: grabbing !important; user-select: none; }
 .ds-start-ctx-item:hover,
 .ds-start-ctx-item:focus-visible { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); outline: none; }
 .ds-start-ctx-item svg { flex: none; color: var(--ds-ink-2); }
+.ds-start-ctx-item.is-danger { color: var(--color-danger-default, #dc2626); }
+.ds-start-ctx-item.is-danger svg { color: currentColor; }
+.ds-start-ctx-item.is-danger:hover,
+.ds-start-ctx-item.is-danger:focus-visible { background: color-mix(in srgb, var(--color-danger-default, #dc2626) 12%, transparent); }
 .ds-start-ctx-sep { height: 1px; margin: var(--space-1) var(--space-1-5); background: var(--ds-line); }
-.ds-start-ctx-note { padding: var(--space-1) var(--space-2) var(--space-1-5); font-size: var(--font-size-10); line-height: 1.45; color: var(--ds-ink-3); }
+.ds-start-ctx-confirm { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-1) var(--space-1-5) var(--space-1-5); }
+.ds-start-ctx-confirm-txt { font-size: var(--font-size-11); line-height: 1.5; color: var(--ds-ink-2); }
+.ds-start-ctx-confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-1-5); }
+.ds-start-ctx-btn { height: 30px; padding: 0 var(--space-3); border-radius: var(--radius-lg); font-size: var(--font-size-12); font-weight: 600; color: var(--ds-pop-ink); background: transparent; box-shadow: inset 0 0 0 1px var(--ds-line); }
+.ds-start-ctx-btn:hover,
+.ds-start-ctx-btn:focus-visible { background: var(--ds-btn-hover-bg); outline: none; }
+.ds-start-ctx-btn.is-danger { color: #fff; background: var(--color-danger-default, #dc2626); box-shadow: none; }
+.ds-start-ctx-btn.is-danger:hover,
+.ds-start-ctx-btn.is-danger:focus-visible { background: color-mix(in srgb, var(--color-danger-default, #dc2626) 86%, #000); }

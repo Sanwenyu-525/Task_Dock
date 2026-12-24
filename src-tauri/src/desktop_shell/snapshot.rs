@@ -26,33 +26,62 @@ pub struct DesktopShellStatus {
     pub crash_recovered: bool,
     /// v3：当前是否处于「临时查看原生任务栏/托盘」预览。
     pub native_preview: bool,
+    /// 任务栏自动隐藏开关（设置 `desktop_shell_auto_hide`，默认关）。
+    pub auto_hide_enabled: bool,
 }
 
 /// 当前运行态快照（实时回读任务栏可见性）。
 pub fn status(app: &AppHandle) -> DesktopShellStatus {
-    let state = lock_state();
+    // 先在锁内拷贝需要的运行态字段并立即释放；任务栏探测、显示器枚举等
+    // 跨进程/运行时调用不要持有 `STATE` 锁，避免与其它线程抢锁形成锁序反转。
+    let (
+        enabled,
+        desired,
+        appbar_registered,
+        hook_active,
+        menu_open,
+        panel,
+        win_key_enabled,
+        last_error,
+        crash_recovered,
+        native_preview,
+        auto_hide,
+        appbar_alive,
+    ) = {
+        let state = lock_state();
+        (
+            state.enabled,
+            state.desired,
+            state.appbar_registered,
+            state.hook_active,
+            state.menu_open,
+            state.panel,
+            state.win_key_enabled,
+            state.last_error.clone(),
+            state.crash_recovered,
+            state.native_preview,
+            state.auto_hide,
+            state.appbar.as_ref().map(|host| host.is_alive()).unwrap_or(false),
+        )
+    };
     let probe = native::probe_taskbar();
     let reserved_height_px = windows::primary_monitor_info(app)
         .map(|(_, scale)| geometry::scale_px(geometry::RESERVED_HEIGHT, scale) as u32)
         .unwrap_or(0);
-    let appbar_alive = state
-        .appbar
-        .as_ref()
-        .map(|host| host.is_alive())
-        .unwrap_or(false);
     DesktopShellStatus {
         supported: native::supported(),
-        enabled: state.enabled,
-        desired: state.desired,
-        appbar_registered: state.appbar_registered && appbar_alive,
+        enabled,
+        desired,
+        appbar_registered: appbar_registered && appbar_alive,
         taskbar_hidden: probe.found && !probe.visible,
         reserved_height_px,
-        hook_active: state.hook_active,
-        menu_open: state.menu_open,
-        active_panel: state.panel.map(|kind| kind.as_str().to_string()),
-        win_key_enabled: state.win_key_enabled,
-        last_error: state.last_error.clone(),
-        crash_recovered: state.crash_recovered,
-        native_preview: state.native_preview,
+        hook_active,
+        menu_open,
+        active_panel: panel.map(|kind| kind.as_str().to_string()),
+        win_key_enabled,
+        last_error,
+        crash_recovered,
+        native_preview,
+        auto_hide_enabled: auto_hide,
     }
 }

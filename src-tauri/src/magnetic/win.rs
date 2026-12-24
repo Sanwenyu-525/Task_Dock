@@ -240,7 +240,7 @@ unsafe extern "system" fn magnetic_proc(
     }
     match msg {
         WM_CURSOR_CORNER => {
-            crate::window_cursor::restore_at_corner(hwnd as isize);
+            crate::window_cursor::restore_at_grip(hwnd as isize);
             return 0;
         }
         WM_DRAG_PHASE => {
@@ -268,7 +268,7 @@ unsafe extern "system" fn magnetic_proc(
         WM_SETCURSOR if (lparam as usize & 0xFFFF) as u32 == HTCLIENT => {
             // lParam 的 LOWORD 是命中测试值（HTCLIENT=客户区），wParam 才是窗口句柄；
             // 之前误用 wParam == HTCLIENT，导致分支几乎永远不命中，角热区光标恢复失效。
-            if crate::window_cursor::restore_at_corner(hwnd as isize) {
+            if crate::window_cursor::restore_at_grip(hwnd as isize) {
                 return 1;
             }
         }

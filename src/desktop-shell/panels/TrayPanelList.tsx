@@ -11,6 +11,7 @@ import {
   type DesktopShellPanelName,
   type TrayItem,
 } from "../../lib/bridge";
+import { ConfirmDialog } from "../../components/ui/Dialog";
 import ShellIcon, { type ShellIconName } from "../shellIcons";
 
 interface QuickEntry {
@@ -51,6 +52,12 @@ export default function TrayPanelList() {
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 确认统一走异步 ConfirmDialog：原生 window.confirm 会阻塞 WebView 渲染线程。
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    danger?: boolean;
+    run: () => void;
+  } | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -72,9 +79,8 @@ export default function TrayPanelList() {
     };
   }, []);
 
-  const runItem = async (item: TrayItem) => {
+  const executeItem = async (item: TrayItem) => {
     if (busy) return;
-    if (item.confirm && !window.confirm(`确定要执行「${item.label}」吗？`)) return;
     setBusy(item.id);
     setError(null);
     try {
@@ -84,6 +90,18 @@ export default function TrayPanelList() {
     } finally {
       setBusy(null);
     }
+  };
+
+  const runItem = async (item: TrayItem) => {
+    if (busy) return;
+    if (item.confirm) {
+      setPendingConfirm({
+        title: `确定要执行「${item.label}」吗？`,
+        run: () => void executeItem(item),
+      });
+      return;
+    }
+    await executeItem(item);
   };
 
   const previewNative = async () => {
@@ -98,17 +116,26 @@ export default function TrayPanelList() {
     }
   };
 
-  const restoreNative = async () => {
+  const executeRestoreNative = async () => {
     if (busy) return;
-    if (!window.confirm("停用桌面壳层并切回 Windows 原生任务栏？")) return;
     setBusy("restore-native");
     setError(null);
     try {
       await desktopShellRestoreNative();
     } catch (cause) {
       setError(String(cause));
+    } finally {
       setBusy(null);
     }
+  };
+
+  const restoreNative = async () => {
+    if (busy) return;
+    setPendingConfirm({
+      title: "停用桌面壳层并切回 Windows 原生任务栏？",
+      danger: true,
+      run: () => void executeRestoreNative(),
+    });
   };
 
   const systemItems = items.filter((item) => item.group === "system");
@@ -128,7 +155,7 @@ export default function TrayPanelList() {
           key={item.id}
           type="button"
           className="ds-hidden-item"
-          title={item.label}
+          data-tip={item.label}
           disabled={busy !== null}
           onClick={() => void runItem(item)}
         >
@@ -209,6 +236,17 @@ export default function TrayPanelList() {
         Windows 托盘项来自原生任务栏（含隐藏图标），点击由系统托盘执行；临时预览只切换显示，返回后恢复三岛任务栏。
       </div>
       {error ? <div className="ds-panel-error" role="alert">{error}</div> : null}
+      <ConfirmDialog
+        open={pendingConfirm !== null}
+        title={pendingConfirm?.title ?? ""}
+        danger={pendingConfirm?.danger}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          const run = pendingConfirm?.run;
+          setPendingConfirm(null);
+          run?.();
+        }}
+      />
     </section>
   );
 }

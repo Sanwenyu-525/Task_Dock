@@ -107,8 +107,8 @@ export default function PowerSubView({
             <ShellIcon name="battery" size={22} />
           </span>
           <span className="ds-power-info">
-            <b title={batteryHeadline}>{batteryHeadline}</b>
-            <span title={batteryStatus}>{batteryStatus}</span>
+            <b data-tip={batteryHeadline}>{batteryHeadline}</b>
+            <span data-tip={batteryStatus}>{batteryStatus}</span>
           </span>
           {batteryChip ? (
             <span
@@ -141,7 +141,7 @@ export default function PowerSubView({
                   <ShellIcon name={plan.active ? "power" : "leaf"} size={18} />
                 </span>
                 <span className="ds-dev-info">
-                  <b title={plan.name}>{plan.name}</b>
+                  <b data-tip={plan.name}>{plan.name}</b>
                   <small>
                     {plan.active
                       ? "当前电源方案"

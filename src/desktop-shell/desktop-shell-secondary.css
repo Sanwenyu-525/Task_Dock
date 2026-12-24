@@ -19,12 +19,20 @@ body,
   font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
   font-size: 13px;
   user-select: none;
+}
+
+/* 舞台撑满窗口：窗口需向上临时扩展承载提示气泡时，任务栏本身仍贴底、保持原条带高度。 */
+.ds2-stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
   display: flex;
-  align-items: stretch;
+  align-items: flex-end;
+  justify-content: center;
 }
 
 .ds2-bar {
-  flex: 1;
+  width: 100%;
   min-width: 0;
   height: 100%;
   display: flex;
@@ -230,7 +238,7 @@ html[data-theme="light"] .ds2-bar {
   background: var(--ds-hover, rgba(126, 152, 255, 0.16));
 }
 
-@media (max-width: 720px) {
+@media (max-width: 660px) {
   .ds2-search {
     min-width: 32px;
     width: 32px;

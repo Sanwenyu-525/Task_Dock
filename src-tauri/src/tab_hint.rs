@@ -293,9 +293,38 @@ pub fn hide(app: &AppHandle) {
     }
 }
 
+/// 在 DB 等状态托管完成后按 tauri.conf.json 的同一份配置创建提示窗口。
+///
+/// 根因同 `context-menu`：配置窗口若在 setup 前创建，首屏会在
+/// `handle.manage(db)` 之前调用 `get_settings`，命令报
+/// `state not managed for field 'db'`。因此配置改为 `create:false`，
+/// 由本函数在 `tab_hint::init` 中延迟创建。
+fn ensure_hint_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
+    let cfg = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == WINDOW_LABEL)
+        .cloned()?;
+    match tauri::WebviewWindowBuilder::from_config(app, &cfg) {
+        Ok(builder) => match builder.build() {
+            Ok(win) => Some(win),
+            Err(error) => {
+                tracing::warn!("tab-hint 窗口创建失败: {error}");
+                None
+            }
+        },
+        Err(error) => {
+            tracing::warn!("tab-hint 窗口配置读取失败: {error}");
+            None
+        }
+    }
+}
+
 /// 启动时挂接：不抢焦点 + 点击穿透 + 尺寸变化重算圆角区域。
 pub fn init(app: &AppHandle) {
-    if let Some(win) = hint_window(app) {
+    if let Some(win) = ensure_hint_window(app) {
         // 提示是 240×32 的小胶囊：先按 HINT_RADIUS 建立原生区域，再挂伴生
         // 阴影，避免阴影首帧沿窗口矩形画出四角方影。
         crate::window_shape::apply_with_radius(&win, HINT_RADIUS);

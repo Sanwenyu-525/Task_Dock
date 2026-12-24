@@ -275,6 +275,25 @@ mod imp {
             if lines == 0 {
                 return Err("读取背景快照像素失败".into());
             }
+            // 抓取时若桌面尚未重绘或被前台窗口遮挡，快照会是大块纯黑/纯白；
+            // 这种结果会把胶囊玻璃洗成灰底，直接判为无效、让前端退回渐变玻璃。
+            let total = (width as usize) * (height as usize);
+            let mut near_black = 0usize;
+            let mut near_white = 0usize;
+            for chunk in pixels.chunks_exact(4) {
+                let sum = chunk[0] as u32 + chunk[1] as u32 + chunk[2] as u32;
+                if sum < 12 {
+                    near_black += 1;
+                } else if sum > 735 {
+                    near_white += 1;
+                }
+            }
+            if near_black * 2 > total {
+                return Err("背景快照无效：大面积纯黑（桌面未重绘或被窗口遮挡）".into());
+            }
+            if near_white * 10 > total * 8 {
+                return Err("背景快照无效：大面积纯白（桌面被窗口遮挡）".into());
+            }
             let mut rgba = Vec::with_capacity(pixels.len());
             for chunk in pixels.chunks_exact(4) {
                 rgba.extend_from_slice(&[chunk[2], chunk[1], chunk[0], 255]);

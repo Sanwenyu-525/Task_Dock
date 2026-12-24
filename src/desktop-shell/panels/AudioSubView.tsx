@@ -98,7 +98,7 @@ export default function AudioSubView({ onBack, onSettings, errorText }: AudioSub
                     <ShellIcon name="volume" size={18} />
                   </span>
                   <span className="ds-dev-info">
-                    <b title={output.name}>{output.name}</b>
+                    <b data-tip={output.name}>{output.name}</b>
                     <small>
                       {output.is_default
                         ? "当前默认输出"

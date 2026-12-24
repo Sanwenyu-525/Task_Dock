@@ -13,6 +13,7 @@ const handlers: {
   popSpec?: (spec: unknown) => void;
   popHover?: (payload: { hovering: boolean }) => void;
   popDismiss?: () => void;
+  cabin?: (payload: { open: boolean; reason?: string }) => void;
 } = {};
 
 vi.mock("../lib/bridge", async (importOriginal) => {
@@ -138,6 +139,14 @@ vi.mock("../lib/bridge", async (importOriginal) => {
     desktopShellCloseMenu: vi.fn(async () => ({})),
     desktopShellOpenMenu: vi.fn(async () => ({})),
     desktopShellLaunch: vi.fn(async () => ({ success: true })),
+    desktopLayerStatus: vi.fn(async () => ({ cabin_open: false })),
+    desktopLayerOpenCabin: vi.fn(async () => ({ cabin_open: true })),
+    desktopLayerCloseCabin: vi.fn(async () => ({ cabin_open: false })),
+    onDesktopLayerCabin: vi.fn(async (cb: (payload: { open: boolean; reason?: string }) => void) => {
+      handlers.cabin = cb;
+      return () => {};
+    }),
+    shelfStats: vi.fn(async () => ({ total: 2 })),
     desktopShellSetDockOrder: vi.fn(async () => true),
     desktopShellCloseAppWindows: vi.fn(async () => 1),
     desktopShellSetDockMetrics: vi.fn(async () => true),
@@ -190,6 +199,9 @@ import Dock from "./Dock";
 import DockPop from "./DockPop";
 import TrayIsland from "./TrayIsland";
 import {
+  desktopLayerCloseCabin,
+  desktopLayerOpenCabin,
+  desktopLayerStatus,
   desktopShellApps,
   desktopShellCloseAppWindows,
   desktopShellCloseMenu,
@@ -197,7 +209,9 @@ import {
   desktopShellOpenMenu,
   desktopShellOpenPanel,
   desktopShellRestoreNative,
+  desktopShellSetDockMetrics,
   desktopShellSetDockOrder,
+  desktopShellSetDockPopInteractive,
   desktopShellSetVolume,
   desktopShellSystemAction,
   desktopShellTogglePanel,
@@ -214,6 +228,11 @@ const closeAppWindowsMock = vi.mocked(desktopShellCloseAppWindows);
 const togglePanelMock = vi.mocked(desktopShellTogglePanel);
 const openPanelMock = vi.mocked(desktopShellOpenPanel);
 const appsMock = vi.mocked(desktopShellApps);
+const setDockMetricsMock = vi.mocked(desktopShellSetDockMetrics);
+const setDockPopInteractiveMock = vi.mocked(desktopShellSetDockPopInteractive);
+const layerStatusMock = vi.mocked(desktopLayerStatus);
+const layerOpenCabinMock = vi.mocked(desktopLayerOpenCabin);
+const layerCloseCabinMock = vi.mocked(desktopLayerCloseCabin);
 
 beforeEach(() => {
   launchMock.mockClear();
@@ -226,11 +245,17 @@ beforeEach(() => {
   closeAppWindowsMock.mockClear();
   togglePanelMock.mockClear();
   openPanelMock.mockClear();
+  layerStatusMock.mockClear();
+  layerOpenCabinMock.mockClear();
+  layerCloseCabinMock.mockClear();
+  setDockMetricsMock.mockClear();
+  setDockPopInteractiveMock.mockClear();
   localStorage.clear();
   handlers.menu = undefined;
   handlers.popSpec = undefined;
   handlers.popHover = undefined;
   handlers.popDismiss = undefined;
+  handlers.cabin = undefined;
 });
 
 afterEach(() => {
@@ -264,6 +289,27 @@ describe("Dock", () => {
     await waitFor(() => expect(actionMock).toHaveBeenCalledWith("task_view"));
   });
 
+  it("Dock 桌面舱入口显示暂存徽标，点击开舱/收舱并与全局事件同步", async () => {
+    const user = userEvent.setup();
+    render(<Dock />);
+    const button = await screen.findByTestId("desktop-shell-cabin-btn");
+    expect((await screen.findByTestId("desktop-shell-cabin-badge")).textContent).toBe("2");
+    await waitFor(() => expect(layerStatusMock).toHaveBeenCalled());
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+
+    await user.click(button);
+    await waitFor(() => expect(layerOpenCabinMock).toHaveBeenCalledWith(false));
+    handlers.cabin?.({ open: true, reason: "dock" });
+    await waitFor(() => expect(button.getAttribute("aria-pressed")).toBe("true"));
+    expect(button.className).toContain("is-open");
+
+    await user.click(button);
+    await waitFor(() => expect(layerCloseCabinMock).toHaveBeenCalled());
+    handlers.cabin?.({ open: false, reason: "ui" });
+    await waitFor(() => expect(button.getAttribute("aria-pressed")).toBe("false"));
+    expect(button.className).not.toContain("is-open");
+  });
+
   it("追加未固定的运行中应用并与固定项去重，点击聚焦运行窗口", async () => {
     const user = userEvent.setup();
     render(<Dock />);
@@ -277,8 +323,8 @@ describe("Dock", () => {
     );
   });
 
-  it("悬停固定应用展示运行窗口预览，点击窗口精确切换到对应句柄", async () => {
-    render(<Dock />);
+  it("悬停运行应用在 dockpop 展示窗口预览，点击窗口精确切换到对应句柄，且不扩高 Dock 舞台", async () => {
+    const { container } = render(<><Dock /><DockPop /></>);
     const wechat = await screen.findByRole("button", { name: "微信" });
     fireEvent.pointerEnter(wechat);
     const preview = await screen.findByRole("dialog", { name: "微信 窗口预览" });
@@ -286,9 +332,34 @@ describe("Dock", () => {
     expect(preview.textContent).toContain("项目群");
     expect(preview.textContent).toContain("文件传输助手");
     expect(preview.textContent).toContain("已最小化");
+    // 预览迁至独立固定尺寸弹层窗：Dock 主窗本地不渲染预览卡，舞台宽高不被预览 / 气泡扩高。
+    expect(container.querySelector(".ds-dock-window .ds-dock-preview")).toBeNull();
+    expect(container.querySelector(".ds-dockpop-window .ds-dock-preview")).not.toBeNull();
+    // 预览卡属于可交互弹层：放开弹层窗鼠标事件并参与自动隐藏判定。
+    expect(setDockPopInteractiveMock).toHaveBeenCalledWith(true);
+
     fireEvent.click(screen.getByRole("button", { name: /文件传输助手/ }));
     await waitFor(() => expect(launchMock).toHaveBeenCalledWith("running:hwnd:102"));
     expect(screen.queryByRole("dialog", { name: "微信 窗口预览" })).toBeNull();
+  });
+
+  it("dockpop 收到工具气泡视图时保持鼠标穿透，不放开窗口交互", async () => {
+    const { container } = render(<><Dock /><DockPop /></>);
+    await waitFor(() => expect(handlers.popSpec).toBeTruthy());
+    handlers.popSpec?.({
+      kind: "tooltip",
+      text: "任务视图",
+      anchorDx: 0,
+      stageW: 400,
+      bottom: 0,
+    });
+    await waitFor(() => {
+      const tip = container.querySelector(".ds-dockpop-window .ds-island-tip");
+      expect(tip).not.toBeNull();
+      expect(tip?.textContent).toBe("任务视图");
+    });
+    // 气泡视图维持鼠标穿透：不得把弹层窗放开为可交互（初始即为穿透，无需重复下发 false）。
+    expect(setDockPopInteractiveMock).not.toHaveBeenCalledWith(true);
   });
 
   it("右键固定应用打开跳转列表：单窗口关闭、切换窗口与关闭全部窗口", async () => {

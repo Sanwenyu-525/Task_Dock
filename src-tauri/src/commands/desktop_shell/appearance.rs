@@ -46,6 +46,8 @@ pub fn desktop_shell_set_appearance(
 ) -> AppResult<appearance_prefs::ShellAppearance> {
     assert_allowed(&window, SETTINGS_WINDOWS)?;
     let saved = appearance_prefs::save(db.inner(), appearance)?;
+    // Dock 位置属于外观参数：保存后立即按新位置重排 Dock 与弹层窗口（壳层未启用时为空操作）。
+    shell_windows::refresh_dock_position(&app);
     let _ = tauri::Emitter::emit(&app, "desktop-shell://appearance", saved.encode());
     Ok(saved)
 }

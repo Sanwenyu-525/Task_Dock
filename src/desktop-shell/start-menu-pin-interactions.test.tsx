@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   launch: vi.fn(async (_targetId: string) => ({ success: true })),
   setPinnedOrder: vi.fn(async (_order: string[]) => true),
   appAction: vi.fn(async (_targetId: string, _action: string) => true),
+  installed: [] as Array<Record<string, unknown>>,
 }));
 
 const pinnedApps = [
@@ -67,7 +68,7 @@ vi.mock("../lib/bridge", async (importOriginal) => {
       all: pinnedApps,
       total_apps: pinnedApps.length,
     })),
-    desktopShellInstalledApps: vi.fn(async () => []),
+    desktopShellInstalledApps: vi.fn(async () => state.installed),
     desktopShellMetrics: vi.fn(async () => ({
       battery: null,
       memory: { total_bytes: 1, used_bytes: 1, percent: 50 },
@@ -138,11 +139,12 @@ function mockRect(element: HTMLElement, left: number, top: number) {
 async function setup() {
   render(<StartMenuApp />);
   await screen.findByText("已固定");
-  await waitFor(() => expect(screen.getByTitle("应用一")).toBeTruthy());
+  const tile = (name: string) => document.querySelector<HTMLButtonElement>(`.ds-tile[data-tip="${name}"]`);
+  await waitFor(() => expect(tile("应用一")).toBeTruthy());
   return {
-    one: screen.getByTitle("应用一") as HTMLButtonElement,
-    two: screen.getByTitle("应用二") as HTMLButtonElement,
-    three: screen.getByTitle("应用三") as HTMLButtonElement,
+    one: tile("应用一") as HTMLButtonElement,
+    two: tile("应用二") as HTMLButtonElement,
+    three: tile("应用三") as HTMLButtonElement,
   };
 }
 
@@ -153,6 +155,7 @@ beforeEach(() => {
   state.setPinnedOrder.mockResolvedValue(true);
   state.appAction.mockReset();
   state.appAction.mockResolvedValue(true);
+  state.installed = [];
 });
 
 afterEach(() => {
@@ -190,6 +193,64 @@ describe("开始菜单固定项右键菜单", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("menu", { name: "开始菜单应用菜单" })).toBeNull());
   });
+
+  it("已固定应用可取消固定，卸载需二次确认后才调用后端", async () => {
+    const { one } = await setup();
+    fireEvent.contextMenu(one, { clientX: 120, clientY: 160 });
+    await screen.findByRole("menu", { name: "开始菜单应用菜单" });
+    expect(screen.getByText(/已固定到任务栏/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "从任务栏取消固定" }));
+    await waitFor(() =>
+      expect(state.appAction).toHaveBeenCalledWith("winpin:One.lnk", "unpin_taskbar"),
+    );
+
+    state.appAction.mockClear();
+    fireEvent.contextMenu(one, { clientX: 120, clientY: 160 });
+    await screen.findByRole("menu", { name: "开始菜单应用菜单" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "卸载" }));
+    expect(state.appAction).not.toHaveBeenCalled();
+    expect(screen.getByRole("alertdialog", { name: "确认卸载应用" }).textContent).toContain("应用一");
+    fireEvent.click(screen.getByRole("menuitem", { name: "取消" }));
+    expect(screen.getByRole("menuitem", { name: "卸载" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "卸载" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "确认卸载" }));
+    await waitFor(() =>
+      expect(state.appAction).toHaveBeenCalledWith("winpin:One.lnk", "uninstall"),
+    );
+  });
+
+  it("全部应用中的未固定应用可右键固定到任务栏", async () => {
+    state.installed = [
+      {
+        target_id: "app:New.exe",
+        display_name: "新应用",
+        exe_path: "C:\\Apps\\New.exe",
+        category: "工具",
+        favorite: false,
+        search_keys: ["新应用", "new"],
+        last_used_at: null,
+        use_count: 0,
+        running: false,
+        is_foreground: false,
+        is_pinned: false,
+      },
+    ];
+    render(<StartMenuApp />);
+    await screen.findByText("已固定");
+    fireEvent.click(screen.getByRole("button", { name: /全部应用/ }));
+    const row = await waitFor(() => {
+      const element = document.querySelector<HTMLButtonElement>('.ds-allapps-row[data-tip="新应用"]');
+      expect(element).toBeTruthy();
+      return element as HTMLButtonElement;
+    });
+    fireEvent.contextMenu(row, { clientX: 90, clientY: 120 });
+    await screen.findByRole("menu", { name: "开始菜单应用菜单" });
+    expect(screen.getByText(/未固定到任务栏/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "固定到任务栏" }));
+    await waitFor(() =>
+      expect(state.appAction).toHaveBeenCalledWith("app:New.exe", "pin_taskbar"),
+    );
+  });
 });
 
 describe("开始菜单固定项拖拽重排", () => {
@@ -224,7 +285,7 @@ describe("开始菜单固定项拖拽重排", () => {
     fireEvent.click(one);
     expect(state.launch).not.toHaveBeenCalled();
     await new Promise((resolve) => setTimeout(resolve, 70));
-    fireEvent.click(screen.getByTitle("应用一"));
+    fireEvent.click(document.querySelector<HTMLButtonElement>('.ds-tile[data-tip="应用一"]') as HTMLButtonElement);
     await waitFor(() => expect(state.launch).toHaveBeenCalledWith("winpin:One.lnk"));
   });
 

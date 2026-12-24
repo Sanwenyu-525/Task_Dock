@@ -385,6 +385,15 @@ pub fn activate_window_now(hwnd: isize) -> bool {
     imp::activate_window_now_impl(hwnd)
 }
 
+/// 用 AttachThreadInput 正规路径把窗口带到前台，不先裸调 `SetForegroundWindow`。
+///
+/// 裸调用被前台锁拒绝时，Windows 会改为闪烁该窗口的任务栏按钮，Win11 会留下
+/// 红橙色背板直到用户点击窗口。本进程唤回自己的窗口（如工作台）时走本入口，
+/// 返回 `true` 表示系统接受了前台请求（或窗口已在前台）。
+pub fn activate_window_without_flash(hwnd: isize) -> bool {
+    imp::activate_without_flash_impl(hwnd)
+}
+
 /// 单个窗口的关闭结果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CloseWindowOutcome {

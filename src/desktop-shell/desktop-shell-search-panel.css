@@ -1,0 +1,495 @@
+/* ═══════════════════════════════════════════════════════════
+   独立搜索面板（Dock 搜索按钮直达的居中浮层）：
+   左侧空状态 / 分组合并结果，右侧预览栏；窄屏隐藏预览、内部滚动。
+   表面玻璃复用 .ds-panel，本文件只负责布局与行内组件。
+   ═══════════════════════════════════════════════════════════ */
+
+.ds-sp-panel {
+  width: 700px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 104px);
+  gap: 12px;
+}
+
+/* ── 搜索头 ───────────────────────────────────────────────── */
+.ds-sp-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 10px 0 14px;
+  border-radius: 16px;
+  background: var(--ds-field-bg);
+  box-shadow: inset 0 0 0 1px var(--ds-field-ring);
+  color: var(--ds-ink-3);
+}
+.ds-sp-head:focus-within {
+  color: var(--ds-accent);
+  box-shadow: inset 0 0 0 1.5px var(--ds-accent), 0 0 0 3px var(--ds-accent-soft);
+}
+.ds-sp-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+  color: var(--ds-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 550;
+}
+.ds-sp-input::placeholder {
+  color: var(--ds-ink-3);
+  font-weight: 450;
+}
+.ds-sp-clear {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--ds-ink-3);
+  flex: none;
+}
+.ds-sp-clear:hover {
+  background: var(--ds-btn-hover-bg);
+  color: var(--ds-ink);
+}
+
+/* ── 主体双栏 ──────────────────────────────────────────────── */
+.ds-sp-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 198px;
+  gap: 16px;
+}
+.ds-sp-main {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ds-line) transparent;
+}
+.ds-sp-side {
+  min-width: 0;
+  min-height: 0;
+  padding-left: 16px;
+  box-shadow: inset 1px 0 0 var(--ds-line);
+  overflow-y: auto;
+}
+
+/* ── 空状态 ───────────────────────────────────────────────── */
+.ds-sp-home {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ds-sp-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.ds-sp-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ds-sp-sec-head h4 {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ds-ink-3);
+  letter-spacing: 0.3px;
+}
+.ds-sp-sec-head button {
+  font-size: 10.5px;
+  color: var(--ds-ink-3);
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.ds-sp-sec-head button:hover {
+  color: var(--ds-accent);
+  background: var(--ds-accent-soft);
+}
+
+.ds-sp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ds-sp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--ds-field-bg);
+  border: 1px solid var(--ds-field-ring);
+  font-size: 11.5px;
+  color: var(--ds-ink-2);
+}
+.ds-sp-chip:hover {
+  color: var(--ds-accent);
+  border-color: var(--ds-accent-ring);
+  background: var(--ds-accent-soft);
+}
+
+.ds-sp-app-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.ds-sp-app {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 9px;
+  border-radius: 14px;
+  text-align: left;
+  min-width: 0;
+}
+.ds-sp-app:hover {
+  background: var(--ds-btn-hover-bg);
+  box-shadow: var(--ds-btn-hover-shadow);
+}
+.ds-sp-app-txt {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ds-sp-app-txt b {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ds-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ds-sp-app-txt small {
+  font-size: 10px;
+  color: var(--ds-ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-sp-file-list,
+.ds-sp-action-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ds-sp-file,
+.ds-sp-action {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 11px;
+  text-align: left;
+}
+.ds-sp-file:hover,
+.ds-sp-action:hover {
+  background: var(--ds-btn-hover-bg);
+  box-shadow: var(--ds-btn-hover-shadow);
+}
+.ds-sp-file-ic,
+.ds-sp-action-ic {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--ds-field-bg);
+  color: var(--ds-ink-2);
+  box-shadow: inset 0 0 0 1px var(--ds-field-ring);
+}
+.ds-sp-action-ic {
+  width: 26px;
+  height: 26px;
+  background: var(--ds-accent-soft);
+  color: var(--ds-accent);
+}
+.ds-sp-file-txt,
+.ds-sp-action-txt {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ds-sp-file-txt b,
+.ds-sp-action-txt b {
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ds-ink);
+}
+.ds-sp-file-txt small,
+.ds-sp-action-txt small {
+  font-size: 10px;
+  color: var(--ds-ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 结果视图 ─────────────────────────────────────────────── */
+.ds-sp-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ds-sp-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-bottom: 2px;
+}
+.ds-sp-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ds-ink-3);
+  background: var(--ds-field-bg);
+  box-shadow: inset 0 0 0 1px var(--ds-field-ring);
+}
+.ds-sp-scope em {
+  font-style: normal;
+  font-size: 9.5px;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+.ds-sp-scope:hover:not(:disabled) {
+  color: var(--ds-ink);
+}
+.ds-sp-scope.is-active {
+  color: #fff;
+  background: var(--ds-solid-accent);
+  box-shadow: 0 5px 12px -5px var(--ds-accent-ring);
+}
+.ds-sp-scope:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ds-sp-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 380px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ds-line) transparent;
+  padding-right: 2px;
+}
+.ds-sp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 12px;
+  text-align: left;
+  border: 1px solid transparent;
+}
+.ds-sp-row:hover,
+.ds-sp-row.is-sel {
+  background: var(--ds-btn-hover-bg);
+  box-shadow: var(--ds-btn-hover-shadow);
+}
+.ds-sp-row.is-sel {
+  border-color: var(--ds-accent-ring);
+}
+.ds-sp-row-ic {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--ds-field-bg);
+  color: var(--ds-ink-2);
+  box-shadow: inset 0 0 0 1px var(--ds-field-ring);
+}
+.ds-sp-row-txt {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ds-sp-row-txt b {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ds-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ds-sp-row-txt small {
+  font-size: 10.5px;
+  color: var(--ds-ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ds-sp-row-meta {
+  font-size: 10px;
+  color: var(--ds-ink-3);
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--ds-field-bg);
+}
+.ds-sp-row .ds-go {
+  flex: none;
+  display: none;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: var(--ds-accent-soft);
+  color: var(--ds-accent);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.ds-sp-row.is-sel .ds-go {
+  display: inline-flex;
+}
+
+/* ── 预览栏 ───────────────────────────────────────────────── */
+.ds-sp-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 12px 4px 0;
+}
+.ds-sp-preview-ic {
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: var(--ds-field-bg);
+  box-shadow: inset 0 0 0 1px var(--ds-field-ring);
+  color: var(--ds-ink-2);
+}
+.ds-sp-preview-type {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: var(--ds-accent);
+  background: var(--ds-accent-soft);
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+.ds-sp-preview h5 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ds-ink);
+  line-height: 1.35;
+  word-break: break-word;
+}
+.ds-sp-preview p {
+  margin: 0;
+  font-size: 10.5px;
+  color: var(--ds-ink-3);
+  line-height: 1.55;
+  word-break: break-word;
+}
+.ds-sp-preview-meta {
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 9px;
+  border-radius: 11px;
+  background: var(--ds-field-bg);
+  font-size: 10px;
+  color: var(--ds-ink-3);
+  line-height: 1.55;
+  text-align: left;
+  word-break: break-all;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ds-sp-preview-empty {
+  padding: 28px 8px;
+  text-align: center;
+  color: var(--ds-ink-3);
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+
+/* ── 底部状态栏 ────────────────────────────────────────────── */
+.ds-sp-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ds-line);
+  font-size: 10px;
+  color: var(--ds-ink-3);
+}
+.ds-sp-foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.ds-sp-foot kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--ds-field-bg);
+  box-shadow: inset 0 0 0 1px var(--ds-field-ring);
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--ds-ink-2);
+}
+.ds-sp-count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 窄屏 / 矮屏：隐藏预览栏，结果区内部滚动 ─────────────────── */
+@media (max-width: 640px) {
+  .ds-sp-body {
+    grid-template-columns: 1fr;
+  }
+  .ds-sp-side {
+    display: none;
+  }
+  .ds-sp-app-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 400px) {
+  .ds-sp-app-grid {
+    grid-template-columns: 1fr;
+  }
+  .ds-sp-row-meta {
+    display: none;
+  }
+}

@@ -22,7 +22,10 @@ vi.mock("../../lib/bridge", async (importOriginal) => {
     desktopShellRequestPermission: vi.fn(),
     desktopShellWeatherSettings: vi.fn(),
     desktopShellSetWeatherCity: vi.fn(),
+    desktopShellAutoHideGet: vi.fn(async () => false),
+    desktopShellSetAutoHide: vi.fn(async () => true),
     onDesktopShellIntegrationsChanged: vi.fn(async () => () => {}),
+    onDesktopShellAppearance: vi.fn(async () => () => {}),
     onSettingsChanged: vi.fn(async (cb: (payload: { keys: string[] }) => void) => {
       settingsChangedHandlers.push(cb);
       return () => {
@@ -37,10 +40,31 @@ vi.mock("../../lib/errorReport", () => ({
   reportError: vi.fn(),
 }));
 
+// 外观子区块直接从 bridge/desktopShell 引入，独立 mock 避免落到真实 Tauri 事件监听。
+vi.mock("../../lib/bridge/desktopShell", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/bridge/desktopShell")>();
+  return {
+    ...actual,
+    desktopShellAppearanceGet: vi.fn(async () => ({
+      version: 1,
+      clarity: 82,
+      blur: 38,
+      radius: 20,
+      wave_enabled: true,
+      wave_gain: 46,
+      dock_position: "center",
+    })),
+    desktopShellSetAppearance: vi.fn(async (next: unknown) => next),
+    onDesktopShellAppearance: vi.fn(async () => () => {}),
+  };
+});
+
 import DesktopShellSection from "./DesktopShellSection";
 import {
+  desktopShellAutoHideGet,
   desktopShellIntegrationsStatus,
   desktopShellRestoreNative,
+  desktopShellSetAutoHide,
   desktopShellSetEnabled,
   desktopShellStatus,
   desktopShellWeatherSettings,
@@ -53,6 +77,8 @@ const setEnabledMock = vi.mocked(desktopShellSetEnabled);
 const restoreMock = vi.mocked(desktopShellRestoreNative);
 const integrationsMock = vi.mocked(desktopShellIntegrationsStatus);
 const weatherSettingsMock = vi.mocked(desktopShellWeatherSettings);
+const autoHideGetMock = vi.mocked(desktopShellAutoHideGet);
+const setAutoHideMock = vi.mocked(desktopShellSetAutoHide);
 
 function makeStatus(overrides: Partial<DesktopShellStatus> = {}): DesktopShellStatus {
   return {
@@ -96,6 +122,10 @@ beforeEach(() => {
     location_status: "unavailable",
     packaged: false,
   });
+  autoHideGetMock.mockReset();
+  autoHideGetMock.mockResolvedValue(false);
+  setAutoHideMock.mockReset();
+  setAutoHideMock.mockResolvedValue(true);
   loadMock.mockClear();
   updateMock.mockClear();
   useSettingsStore.setState({
@@ -207,5 +237,15 @@ describe("DesktopShellSection", () => {
     render(<DesktopShellSection />);
     await waitFor(() => expect(screen.getByTestId("desktop-shell-unsupported")).toBeTruthy());
     expect((screen.getByRole("switch", { name: "启用桌面壳层" }) as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it("自动隐藏开关回读状态，切换调用设置命令", async () => {
+    statusMock.mockResolvedValue(makeStatus({ enabled: true, auto_hide_enabled: true }));
+    const user = userEvent.setup();
+    render(<DesktopShellSection />);
+    const autoHideSwitch = await screen.findByRole("switch", { name: "自动隐藏任务栏" });
+    expect((autoHideSwitch as HTMLInputElement).checked).toBe(true);
+    await user.click(autoHideSwitch);
+    await waitFor(() => expect(setAutoHideMock).toHaveBeenCalledWith(false));
   });
 });

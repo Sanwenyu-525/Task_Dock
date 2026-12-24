@@ -224,6 +224,7 @@ pub fn shell_apps_from_running(apps: Vec<RunningWindowApp>) -> Vec<ShellApp> {
             target_id: app.target_id,
             display_name: app.display_name.clone(),
             exe_path: app.exe_path.clone(),
+            app_user_model_id: String::new(),
             category: "运行中".to_string(),
             favorite: false,
             search_keys: build_search_keys(&app.display_name, &app.exe_path, "运行中"),

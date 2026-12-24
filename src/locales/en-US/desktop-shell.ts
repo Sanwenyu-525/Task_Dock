@@ -62,4 +62,7 @@ export const messages = {
   "desktopShell.retry": "Retry",
   "desktopShell.restoreNative": "Switch to native taskbar",
   "desktopShell.taskView": "Task view",
+  "desktopShell.openDesktopCabin": "Open desktop cabin",
+  "desktopShell.closeDesktopCabin": "Close desktop cabin",
+  "desktopShell.shelfCount": "Shelf has {count} items",
 } as const;

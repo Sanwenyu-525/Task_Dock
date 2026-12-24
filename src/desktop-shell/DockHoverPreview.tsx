@@ -28,7 +28,7 @@ const DockHoverPreview = forwardRef<HTMLDivElement, DockHoverPreviewProps>(funct
       onPointerLeave={onPointerLeave}
     >
       <div className="ds-dock-pop-head">
-        <ShellAppIcon targetId={app.target_id} exePath={app.exe_path} name={app.display_name} size={34} />
+        <ShellAppIcon targetId={app.target_id} exePath={app.exe_path} appKey={app.app_user_model_id} name={app.display_name} size={34} />
         <div className="ds-dock-pop-title">
           <b>{app.display_name}</b>
           <span>{windows.length > 0 ? `运行中 · ${windows.length} 个窗口` : app.running ? "运行中" : "未运行"}</span>
@@ -43,7 +43,7 @@ const DockHoverPreview = forwardRef<HTMLDivElement, DockHoverPreviewProps>(funct
                 key={`${window.hwnd}-${index}`}
                 type="button"
                 className={`ds-dock-pop-win${window.is_foreground ? " is-current" : ""}`}
-                title={window.title}
+                data-tip={window.title}
                 onClick={() => onFocusWindow(app, window.hwnd)}
               >
                 <span className="ds-dock-pop-dot" aria-hidden="true" />

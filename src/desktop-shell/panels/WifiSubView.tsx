@@ -1,6 +1,8 @@
 //! 快速设置 Wi‑Fi 详情子页：当前连接 + 可用网络列表 + 连接（开放/已保存/密码）。
 //! 数据来自 Windows 原生 WLAN API（`desktop_shell_wifi_networks` /
 //! `desktop_shell_wifi_connect`）；列表按已连接、已保存、信号排序，扫描失败如实提示。
+//! 刷新时保留旧列表并在上方显示扫描条，结束后显示「上次扫描 刚刚 / N 秒前」；
+//! 未保存的 WPA3‑Personal / 企业 802.1X / WEP 网络在该行下方指引到 Wi‑Fi 设置。
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
@@ -29,6 +31,38 @@ interface WifiSubProps {
   errorText: string | null;
 }
 
+type UnsupportedSecurityKind = "wpa3" | "enterprise" | "wep";
+
+const UNSUPPORTED_NOTICE_TITLE = "企业认证与 WPA3 首次连接请使用 Wi‑Fi 设置";
+const UNSUPPORTED_NOTICE_DETAIL: Record<UnsupportedSecurityKind, string> = {
+  wpa3: "WPA3‑Personal 需要在系统设置里完成首次配对，此处暂不支持直接连接。",
+  enterprise: "该网络需要企业 / 802.1X 认证，请在 Wi‑Fi 设置中连接。",
+  wep: "该网络使用旧式 WEP 加密，请在 Wi‑Fi 设置中连接。",
+};
+
+/**
+ * 纯函数：未保存的 WPA3‑Personal / 企业 802.1X / WEP 不在子页内连接，指引到 Wi‑Fi 设置
+ * （对齐 wifi.rs `profile_kind`：这些加密方式无法由本应用创建配置）。已保存的网络直接连接。
+ */
+export function unsupportedSecurityKind(
+  net: Pick<DesktopShellWifiNetwork, "secured" | "security" | "has_profile">,
+): UnsupportedSecurityKind | null {
+  if (!net.secured || net.has_profile) return null;
+  const security = net.security ?? "";
+  if (security.includes("WPA3")) return "wpa3";
+  if (security.includes("企业")) return "enterprise";
+  if (security === "WEP") return "wep";
+  return null;
+}
+
+/** 纯函数：上次扫描相对时间（刚刚 / N 秒前 / N 分钟前）。 */
+export function formatScanAgo(elapsedMs: number): string {
+  const seconds = Math.max(0, Math.floor(elapsedMs / 1000));
+  if (seconds < 5) return "刚刚";
+  if (seconds < 60) return `${seconds} 秒前`;
+  return `${Math.floor(seconds / 60)} 分钟前`;
+}
+
 function signalTone(signal: number): "high" | "mid" | "low" {
   if (signal >= 70) return "high";
   if (signal >= 40) return "mid";
@@ -46,6 +80,9 @@ function NetworkRow({
   onCancelPassword,
   onSubmitPassword,
   onConnect,
+  notice,
+  onRequestNotice,
+  onOpenSettings,
 }: {
   net: DesktopShellWifiNetwork;
   connecting: boolean;
@@ -57,17 +94,21 @@ function NetworkRow({
   onCancelPassword: () => void;
   onSubmitPassword: (event: FormEvent<HTMLFormElement>) => void;
   onConnect: () => void;
+  notice: UnsupportedSecurityKind | null;
+  onRequestNotice: () => void;
+  onOpenSettings: () => void;
 }) {
-  const needsPassword = net.secured && !net.has_profile;
+  const unsupported = unsupportedSecurityKind(net);
+  const needsPassword = net.secured && !net.has_profile && !unsupported;
   const actionLabel = connecting ? "连接中…" : "连接";
   return (
-    <div className={`ds-wifi-item${net.connected ? " is-connected" : ""}${expanded ? " is-expanded" : ""}`}>
-      <div className="ds-wifi-row">
+    <div className={`ds-wifi-item${net.connected ? " is-connected" : ""}${expanded || notice ? " is-expanded" : ""}`}>
+      <div className="ds-wifi-row" data-tip={!net.connected && !net.connectable ? "该网络当前不可连接" : undefined}>
         <span className={`ds-wifi-ic tone-${signalTone(net.signal)}`} aria-hidden="true">
           <ShellIcon name={net.secured ? "lock" : "wifi"} size={17} />
         </span>
         <span className="ds-wifi-info">
-          <b title={net.ssid}>{net.ssid}</b>
+          <b data-tip={net.ssid}>{net.ssid}</b>
           <small>
             <i className="ds-wifi-signal" aria-hidden="true">{net.signal}%</i>
             {net.security}
@@ -81,8 +122,8 @@ function NetworkRow({
             type="button"
             className="ds-wifi-action"
             disabled={disabled || !net.connectable}
-            title={!net.connectable ? "该网络当前不可连接" : undefined}
-            onClick={needsPassword ? onRequestPassword : onConnect}
+            aria-label={`连接 ${net.ssid}`}
+            onClick={unsupported ? onRequestNotice : needsPassword ? onRequestPassword : onConnect}
           >
             {actionLabel}
           </button>
@@ -105,6 +146,18 @@ function NetworkRow({
             取消
           </button>
         </form>
+      ) : null}
+      {notice && !net.connected ? (
+        <div className="ds-wifi-notice" role="status">
+          <span className="ds-wifi-notice-ic" aria-hidden="true"><ShellIcon name="lock" size={14} /></span>
+          <span className="ds-wifi-notice-txt">
+            <b>{UNSUPPORTED_NOTICE_TITLE}</b>
+            <small>{UNSUPPORTED_NOTICE_DETAIL[notice]}</small>
+          </span>
+          <button type="button" className="ds-wifi-notice-link" disabled={disabled} onClick={onOpenSettings}>
+            打开 Wi‑Fi 设置
+          </button>
+        </div>
       ) : null}
     </div>
   );
@@ -134,6 +187,9 @@ export default function WifiSubView({
   const [connecting, setConnecting] = useState<string | null>(null);
   const [passwordSsid, setPasswordSsid] = useState<string | null>(null);
   const [password, setPassword] = useState("");
+  const [notice, setNotice] = useState<{ ssid: string; kind: UnsupportedSecurityKind } | null>(null);
+  const [scannedAt, setScannedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async (scan: boolean) => {
     setLoading(true);
@@ -142,6 +198,7 @@ export default function WifiSubView({
       const next = await desktopShellWifiNetworks(scan);
       setState(next);
       if (!next.available && next.message) setNetError(next.message);
+      else setScannedAt(Date.now());
     } catch (cause) {
       setNetError(String(cause));
     } finally {
@@ -157,13 +214,24 @@ export default function WifiSubView({
       setNetError(null);
       setPasswordSsid(null);
       setPassword("");
+      setNotice(null);
+      setScannedAt(null);
     }
   }, [active, load, wifiOn]);
+
+  // 「上次扫描 N 秒前」每 5 秒刷新相对时间，不重新请求网络列表。
+  useEffect(() => {
+    if (!active || scannedAt == null) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 5000);
+    return () => window.clearInterval(timer);
+  }, [active, scannedAt]);
 
   const connect = async (net: DesktopShellWifiNetwork, pwd?: string) => {
     if (connecting) return;
     setConnecting(net.ssid);
     setNetError(null);
+    setNotice(null);
     try {
       await desktopShellWifiConnect(net.ssid, pwd ?? null);
       setPasswordSsid(null);
@@ -186,7 +254,20 @@ export default function WifiSubView({
     void connect(net, password);
   };
 
+  // 未保存的 WPA3‑Personal / 企业 802.1X / WEP：不展开密码框、不调用连接，
+  // 在该行下方给出指引与「打开 Wi‑Fi 设置」链接（对齐原型 v20 与 wifi.rs profile_kind）。
+  const requestNotice = (net: DesktopShellWifiNetwork) => {
+    if (connecting) return;
+    const kind = unsupportedSecurityKind(net);
+    if (!kind) return;
+    setPasswordSsid(null);
+    setPassword("");
+    setNetError(null);
+    setNotice({ ssid: net.ssid, kind });
+  };
+
   const networks = state?.networks ?? [];
+  const scanAgo = scannedAt != null ? formatScanAgo(now - scannedAt) : "";
   const shownError = errorText ?? netError;
 
   return (
@@ -217,7 +298,7 @@ export default function WifiSubView({
               <div className="ds-qs-net-card">
                 <span className="ds-qs-net-ic" aria-hidden="true"><ShellIcon name="wifi" size={18} /></span>
                 <span className="ds-qs-net-info">
-                  <b title={network.wifi_ssid}>{network.wifi_ssid}</b>
+                  <b data-tip={network.wifi_ssid}>{network.wifi_ssid}</b>
                   <small>已连接 · 当前网络</small>
                 </span>
                 <span className="ds-qs-net-tag">在线</span>
@@ -240,10 +321,17 @@ export default function WifiSubView({
 
             <div className="ds-wifi-head">
               <span>可用网络</span>
-              <small>{loading ? "正在扫描…" : `${networks.length} 个`}</small>
+              <small>
+                {loading
+                  ? "正在扫描…"
+                  : `${networks.length} 个${scanAgo ? ` · 上次扫描 ${scanAgo}` : ""}`}
+              </small>
             </div>
+            {loading && networks.length > 0 ? (
+              <div className="ds-wifi-scanbar" role="status">正在扫描附近的 Wi‑Fi 网络…</div>
+            ) : null}
             {loading && networks.length === 0 ? (
-              <div className="ds-wifi-state">正在扫描附近的 Wi‑Fi 网络…</div>
+              <div className="ds-wifi-state" role="status">正在扫描附近的 Wi‑Fi 网络…</div>
             ) : null}
             {!loading && !netError && state?.available && networks.length === 0 ? (
               <div className="ds-wifi-state">未发现可用网络，可点击「刷新」重新扫描。</div>
@@ -263,6 +351,7 @@ export default function WifiSubView({
                       setPasswordSsid(net.ssid);
                       setPassword("");
                       setNetError(null);
+                      setNotice(null);
                     }}
                     onCancelPassword={() => {
                       setPasswordSsid(null);
@@ -271,6 +360,9 @@ export default function WifiSubView({
                     }}
                     onSubmitPassword={submitPassword(net)}
                     onConnect={() => void connect(net)}
+                    notice={notice && notice.ssid === net.ssid ? notice.kind : null}
+                    onRequestNotice={() => requestNotice(net)}
+                    onOpenSettings={onSettings}
                   />
                 ))}
               </div>

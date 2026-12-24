@@ -33,7 +33,7 @@ export function SubHeader({
       </button>
       <span className="ds-qs-subtitle">
         <b>{title}</b>
-        <small title={subtitle}>{subtitle}</small>
+        <small data-tip={subtitle}>{subtitle}</small>
       </span>
       {onToggle ? (
         <button
@@ -109,7 +109,7 @@ export function BluetoothSubView({
                 <div key={device.id} className="ds-dev-row">
                   <span className="ds-dev-ic"><ShellIcon name={bluetoothDeviceIcon(device.name)} size={18} /></span>
                   <span className="ds-dev-info">
-                    <b title={device.name}>{device.name}</b>
+                    <b data-tip={device.name}>{device.name}</b>
                     <small><i aria-hidden="true" />已连接 · 蓝牙</small>
                   </span>
                   <span className="ds-dev-batt">

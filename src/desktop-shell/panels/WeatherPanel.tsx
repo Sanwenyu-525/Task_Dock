@@ -52,7 +52,7 @@ export default function WeatherPanel() {
         <button
           type="button"
           className="ds-wp-refresh"
-          title="刷新天气"
+          data-tip="刷新天气"
           aria-label="刷新天气"
           disabled={loading}
           onClick={() => void load(true)}

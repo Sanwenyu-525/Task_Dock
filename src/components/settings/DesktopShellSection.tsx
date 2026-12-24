@@ -9,6 +9,7 @@ import {
   desktopShellIntegrationsStatus,
   desktopShellRequestPermission,
   desktopShellRestoreNative,
+  desktopShellSetAutoHide,
   desktopShellSetEnabled,
   desktopShellSetWeatherCity,
   desktopShellStatus,
@@ -23,6 +24,7 @@ import {
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { reportError } from "../../lib/errorReport";
 import { useLocale } from "../../hooks/useLocale";
+import DesktopShellAppearanceSection from "./DesktopShellAppearanceSection";
 
 export default function DesktopShellSection() {
   const { t } = useLocale();
@@ -34,6 +36,7 @@ export default function DesktopShellSection() {
   const [weatherSettings, setWeatherSettings] = useState<WeatherSettings | null>(null);
   const [cityInput, setCityInput] = useState("");
   const [citySaving, setCitySaving] = useState(false);
+  const [autoHideBusy, setAutoHideBusy] = useState(false);
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -124,7 +127,10 @@ export default function DesktopShellSection() {
     void onSettingsChanged((payload) => {
       if (
         payload.keys.some(
-          (key) => key === "desktop_shell_enabled" || key === "desktop_shell_win_key",
+          (key) =>
+            key === "desktop_shell_enabled" ||
+            key === "desktop_shell_win_key" ||
+            key === "desktop_shell_auto_hide",
         )
       ) {
         void refreshStatus();
@@ -146,6 +152,7 @@ export default function DesktopShellSection() {
   const desired = Boolean(settings?.desktop_shell_enabled) || Boolean(status?.desired);
   const hookUnavailable = Boolean(status?.enabled && status.win_key_enabled && !status.hook_active);
   const winKeyChecked = settings?.desktop_shell_win_key ?? status?.win_key_enabled ?? true;
+  const autoHideChecked = status?.auto_hide_enabled ?? false;
 
   async function applyEnabled(next: boolean) {
     setBusy(true);
@@ -186,6 +193,19 @@ export default function DesktopShellSection() {
       reportError(error, { operation: t("settings.desktopShell.winKey") });
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function toggleAutoHide(next: boolean) {
+    setAutoHideBusy(true);
+    try {
+      await desktopShellSetAutoHide(next);
+      await refreshStatus();
+    } catch (error) {
+      reportError(error, { operation: t("settings.desktopShell.autoHide") });
+      await refreshStatus();
+    } finally {
+      setAutoHideBusy(false);
     }
   }
 
@@ -317,6 +337,17 @@ export default function DesktopShellSection() {
         />
       </div>
       <div className="setting-note">{t("settings.desktopShell.winKeyDesc")}</div>
+      <DesktopShellAppearanceSection />
+      <div className="setting-row">
+        <span>{t("settings.desktopShell.autoHide")}</span>
+        <Switch
+          checked={autoHideChecked}
+          disabled={busy || autoHideBusy || !status?.enabled}
+          ariaLabel={t("settings.desktopShell.autoHide")}
+          onChange={(v) => void toggleAutoHide(v)}
+        />
+      </div>
+      <div className="setting-note">{t("settings.desktopShell.autoHideDesc")}</div>
       {/* 未启用且无待恢复状态时整块隐藏：只留标题会让右侧空着像缺了按钮，
           且 Ctrl+Win+T / 看护进程说明只在壳层运行时有意义。 */}
       {(status?.enabled || desired) ? (

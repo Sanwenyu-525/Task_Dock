@@ -35,7 +35,7 @@ export default function StartMenuFooter({
       <button
         type="button"
         className="ds-account-btn"
-        title={`${userName} · 本地账户`}
+        data-tip={`${userName} · 本地账户`}
         onClick={onAccount}
       >
         <span className="ds-account-avatar"><ShellIcon name="user" size={17} /></span>

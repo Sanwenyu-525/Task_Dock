@@ -12,6 +12,9 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
+  desktopLayerCloseCabin,
+  desktopLayerOpenCabin,
+  desktopLayerStatus,
   desktopShellAutoHideGet,
   desktopShellCloseAppWindows,
   desktopShellCloseMenu,
@@ -23,14 +26,16 @@ import {
   desktopShellSetDockOrder,
   desktopShellSystemAction,
   emitDesktopShellDockPopSpec,
+  onDesktopLayerCabin,
   onDesktopShellDockPopDismiss,
   onDesktopShellDockPopHover,
   onDesktopShellMenuVisibility,
+  shelfStats,
   type DesktopShellApp,
+  type DockPopSpec,
 } from "../lib/bridge";
 import { useLocale } from "../hooks/useLocale";
 import DockContextMenu from "./DockContextMenu";
-import DockHoverPreview from "./DockHoverPreview";
 import ShellContextMenu from "./ShellContextMenu";
 import { clampPopoverLeft, isPinnedDockApp, splitDockForDisplay } from "./dockModel";
 import { runShellContextCommand } from "./shellContextActions";
@@ -45,7 +50,8 @@ import { useDockDrag } from "./useDockDrag";
 import { useDockWave } from "./useDockWave";
 import { useElementSize } from "./useElementSize";
 import { useGlassSpotlight } from "./useGlassSpotlight";
-import { useIslandTooltip, islandTipStyle } from "./useIslandTooltip";
+import { IslandGlass } from "./IslandGlass";
+import { useIslandTooltip } from "./useIslandTooltip";
 import { useShellBackdrop } from "./useShellMetrics";
 import { useShellData } from "./useShellData";
 import { useShellTheme } from "./useShellTheme";
@@ -58,11 +64,30 @@ const MENU_CLOSE_DELAY_MS = 260;
 
 function StartGlyph() {
   return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
-      <rect x="4" y="4" width="7.2" height="7.2" rx="2" />
-      <rect x="12.8" y="4" width="7.2" height="7.2" rx="2" opacity=".7" />
-      <rect x="4" y="12.8" width="7.2" height="7.2" rx="2" opacity=".7" />
-      <rect x="12.8" y="12.8" width="7.2" height="7.2" rx="2" />
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+      <path d="M3.6 5.2 10.7 4v7.3H3.6zM11.9 3.8 20.5 2.5v8.8h-8.6zM3.6 12.7h7.1V20L3.6 18.8zM11.9 12.7h8.6v8.8l-8.6-1.3z" />
+    </svg>
+  );
+}
+
+/** 桌面舱入口图标：四分区面板，对应桌面层 / 四分区 / 暂存托盘。 */
+function CabinGlyph() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="15"
+      height="15"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect width="7" height="9" x="3" y="3" rx="1" />
+      <rect width="7" height="5" x="14" y="3" rx="1" />
+      <rect width="7" height="9" x="14" y="12" rx="1" />
+      <rect width="7" height="5" x="3" y="16" rx="1" />
     </svg>
   );
 }
@@ -76,6 +101,8 @@ export default function Dock() {
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [shellCtx, setShellCtx] = useState<{ zone: ShellContextZone; anchorDx: number } | null>(null);
   const [autoHide, setAutoHide] = useState(false);
+  const [cabinOpen, setCabinOpen] = useState(false);
+  const [shelfTotal, setShelfTotal] = useState(0);
   const [overflowDx, setOverflowDx] = useState(0);
   const [anchorDx, setAnchorDx] = useState(0);
   const backdrop = useShellBackdrop("dock");
@@ -122,14 +149,46 @@ export default function Dock() {
     };
   }, []);
 
+  // 桌面舱入口：回读初始开合态并跟随全局 `desktop-layer://cabin` 事件同步，
+  // 失焦收起 / 托盘热键 / 桌面层搜索入口打开时 Dock 按钮都保持真实状态。
+  useEffect(() => {
+    let alive = true;
+    let unlisten: UnlistenFn | undefined;
+    void desktopLayerStatus()
+      .then((status) => {
+        if (alive) setCabinOpen(Boolean(status?.cabin_open));
+      })
+      .catch(() => {});
+    void onDesktopLayerCabin((event) => {
+      if (alive) setCabinOpen(event.open);
+    })
+      .then((fn) => {
+        if (alive) unlisten = fn;
+        else fn();
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+      unlisten?.();
+    };
+  }, []);
+
+  const refreshShelfCount = useCallback(() => {
+    void shelfStats()
+      .then((stats) => setShelfTotal(Number(stats?.total) || 0))
+      .catch(() => {});
+  }, []);
+
   // 常驻 Dock 定时刷新：固定项增删与已运行应用窗口变化后无需打开菜单也能同步。
   // Rust 端固定目录按签名缓存；运行中窗口枚举轻量（可见顶层窗口）。
   useEffect(() => {
+    refreshShelfCount();
     const timer = window.setInterval(() => {
       void refresh();
+      refreshShelfCount();
     }, 2000);
     return () => window.clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, refreshShelfCount]);
 
   const clearPreviewTimers = useCallback(() => {
     if (previewTimerRef.current !== null) {
@@ -182,8 +241,9 @@ export default function Dock() {
   const allDockApps = dockDrag.orderedApps;
   const { visible: dockApps, overflow: overflowApps } = splitDockForDisplay(allDockApps);
   const overflowVisible = overflowOpen && overflowApps.length > 0;
-  // 主题化提示气泡：作用域覆盖整个舞台（胶囊 + 预览 / 右键菜单），
+  // 主题化提示气泡：作用域覆盖 Dock 舞台（胶囊 + 本地跳转列表 / 右键菜单）；
   // 预览 / 右键菜单 / 溢出菜单打开时只抑制胶囊上的提示（让位给弹层），弹层内条目仍可提示。
+  // Dock 内命中的气泡统一下发到独立 dockpop 固定窗口渲染，不扩展 Dock 舞台。
   const popoverOpen = Boolean(contextId || previewId || shellCtx || overflowVisible);
   const tooltip = useIslandTooltip({
     scopeRef: stageRef,
@@ -213,62 +273,114 @@ export default function Dock() {
     if (overflowApps.length === 0 && overflowOpen) setOverflowOpen(false);
   }, [overflowApps.length, overflowOpen]);
 
-  // 胶囊尺寸测量：舞台高度 = 胶囊 + 悬停预览 / 右键菜单展开区域，并上报给 Rust 重排窗口。
+  // 胶囊尺寸测量：舞台高度 = 胶囊 + 本地跳转列表 / 任务栏菜单展开区域，并上报给 Rust 重排窗口。
   const pillSize = useElementSize(pillRef, [dockApps.length, loading, error]);
 
   const contextApp = contextId ? allDockApps.find((app) => app.target_id === contextId) ?? null : null;
   const previewApp = previewId ? allDockApps.find((app) => app.target_id === previewId) ?? null : null;
 
-  const popSize = useElementSize(popRef, [contextApp?.target_id, previewApp?.target_id], { resetWhenEmpty: true });
+  // 跳转列表 / 任务栏菜单仍渲染在 Dock 本地并计入舞台；悬停预览与胶囊气泡已迁至独立 dockpop
+  // 固定尺寸窗口，不再扩展 Dock 舞台宽高，避免指针划过时反复缩放透明 WebView2 主窗导致画面闪烁。
+  const popSize = useElementSize(popRef, [contextApp?.target_id], { resetWhenEmpty: true });
 
   const shellCtxSize = useElementSize(shellCtxRef, [shellCtx?.zone], { resetWhenEmpty: true });
 
-  const popOpen = Boolean(contextApp || previewApp);
+  const popOpen = Boolean(contextApp);
   const shellCtxOpen = shellCtx !== null;
   const popW = popOpen ? popSize.w : 0;
   const popH = popOpen ? popSize.h : 0;
   const shellCtxW = shellCtxOpen ? shellCtxSize.w : 0;
   const shellCtxH = shellCtxOpen ? shellCtxSize.h : 0;
-  // 溢出菜单渲染在独立 Dock 弹层窗口（固定尺寸），不参与 Dock 舞台扩展。
+  // 溢出菜单 / 悬停预览 / 胶囊气泡均渲染在独立 Dock 弹层窗口（固定尺寸），不参与 Dock 舞台扩展。
   const stageW =
     pillSize.w > 0
-      ? Math.max(
-          pillSize.w,
-          popOpen ? popW + 24 : 0,
-          shellCtxOpen ? shellCtxW + 24 : 0,
-          tooltip.extraW,
-        )
+      ? Math.max(pillSize.w, popOpen ? popW + 24 : 0, shellCtxOpen ? shellCtxW + 24 : 0)
       : 0;
   const extraH = Math.max(
     popOpen && popH > 0 ? popH + 12 : 0,
     shellCtxOpen && shellCtxH > 0 ? shellCtxH + 12 : 0,
-    tooltip.extraH,
   );
   const stageH = pillSize.h > 0 ? pillSize.h + extraH : 0;
 
   useEffect(() => {
     if (stageW <= 0 || stageH <= 0) return;
     void desktopShellSetDockMetrics(stageW, stageH).catch(() => {});
+    // 壳层启用时 Rust 会把预创建窗口重置为默认 560 DIP 胶囊宽；此时前端已测量完不再变化，
+    // 窗口被压窄后胶囊左右被裁。窗口尺寸小于舞台（或页面由隐藏变可见）时补报一次真实尺寸。
+    const ensureFit = () => {
+      if (window.innerWidth + 1 < stageW || window.innerHeight + 1 < stageH) {
+        void desktopShellSetDockMetrics(stageW, stageH).catch(() => {});
+      }
+    };
+    window.addEventListener("resize", ensureFit);
+    document.addEventListener("visibilitychange", ensureFit);
+    return () => {
+      window.removeEventListener("resize", ensureFit);
+      document.removeEventListener("visibilitychange", ensureFit);
+    };
   }, [stageW, stageH]);
 
-  // 溢出菜单下发到独立 Dock 弹层窗口：只在内容签名（应用/运行态/锚点/胶囊宽）变化时重发，
-  // 避免 2s 轮询刷新把弹层内已打开的跳转列表顶回溢出列表；关闭时发 null 让弹层窗清空并恢复穿透。
+  // 弹层内容签名：目标/名称/运行态/窗口清单（hwnd+标题+前台+最小化）+ 锚点 + 胶囊宽，
+  // 避免 2s 轮询刷新把相同预览 / 气泡重复重发；签名不变则不下发。
   const overflowAppsKey = overflowApps
     .map((app) => `${app.target_id}:${app.running ? 1 : 0}:${app.is_foreground ? 1 : 0}:${app.windows?.length ?? 0}`)
     .join("|");
+  const previewSpecKey = previewApp
+    ? [
+        previewApp.target_id,
+        previewApp.display_name,
+        previewApp.running ? 1 : 0,
+        previewApp.is_foreground ? 1 : 0,
+        (previewApp.windows ?? [])
+          .map((w) => `${w.hwnd}:${w.title}:${w.is_foreground ? 1 : 0}:${w.is_minimized ? 1 : 0}`)
+          .join("|"),
+        anchorDx,
+        pillSize.w,
+      ].join("|")
+    : null;
+  const tooltipSpecKey = tooltip.tip
+    ? [tooltip.tip.text, tooltip.tip.anchorDx, tooltip.tip.above, stageW, pillSize.h].join("|")
+    : null;
+
+  // 统一下发 dockpop 内容：溢出菜单优先，其次悬停预览，再次胶囊气泡（本地跳转列表 / 任务栏菜单内条目气泡也走弹层窗）；
+  // 关闭时发 null 让弹层窗清空并恢复鼠标穿透。
+  const lastPopSpecKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!overflowVisible) {
-      void emitDesktopShellDockPopSpec(null).catch(() => {});
-      return;
+    let spec: DockPopSpec | null = null;
+    let specKey = "none";
+    if (overflowVisible) {
+      spec = { kind: "overflow", apps: overflowApps, anchorDx: overflowDx, stageW: pillSize.w };
+      specKey = `overflow:${overflowAppsKey}:${overflowDx}:${pillSize.w}`;
+    } else if (previewApp && previewSpecKey) {
+      spec = { kind: "preview", app: previewApp, anchorDx, stageW: pillSize.w };
+      specKey = `preview:${previewSpecKey}`;
+    } else if (tooltipSpecKey && tooltip.tip) {
+      // dockpop 舞台底边在胶囊顶边上方 10px：气泡 bottom 相对 dockpop 舞台底边换算。
+      spec = {
+        kind: "tooltip",
+        text: tooltip.tip.text,
+        anchorDx: tooltip.tip.anchorDx,
+        stageW,
+        bottom: tooltip.tip.above - (pillSize.h + 10),
+      };
+      specKey = `tooltip:${tooltipSpecKey}`;
     }
-    void emitDesktopShellDockPopSpec({
-      kind: "overflow",
-      apps: overflowApps,
-      anchorDx: overflowDx,
-      stageW: pillSize.w,
-    }).catch(() => {});
+    if (lastPopSpecKeyRef.current === specKey) return;
+    lastPopSpecKeyRef.current = specKey;
+    void emitDesktopShellDockPopSpec(spec).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [overflowVisible, overflowAppsKey, overflowDx, pillSize.w]);
+  }, [
+    overflowVisible,
+    overflowAppsKey,
+    overflowDx,
+    pillSize.w,
+    pillSize.h,
+    stageW,
+    previewApp,
+    previewSpecKey,
+    tooltipSpecKey,
+    tooltip.tip,
+  ]);
 
   let popStyle: CSSProperties | undefined;
   if (popOpen) {
@@ -286,7 +398,6 @@ export default function Dock() {
       shellCtxStyle = { left: "50%", bottom: (pillSize.h || 56) + 10, transform: "translateX(-50%)" };
     }
   }
-  const tipStyle = islandTipStyle(tooltip.tip, tooltip.size, pillSize.w > 0 ? stageW : 0);
   const shellCtxSpec = shellCtx ? buildShellContextSpec(shellCtx.zone, null, autoHide) : null;
   const stageStyle = pillSize.w > 0 ? { width: stageW, height: stageH } : undefined;
 
@@ -324,6 +435,18 @@ export default function Dock() {
       // 同上：打开失败保持静默，不遮挡桌面。
     }
   }, [closePopovers]);
+
+  const toggleCabin = useCallback(async () => {
+    closePopovers();
+    try {
+      if (cabinOpen) await desktopLayerCloseCabin();
+      else await desktopLayerOpenCabin(false);
+      refreshShelfCount();
+    } catch {
+      // 桌面层未启用 / 未挂载时保持静默降级，由设置页与托盘入口说明原因。
+      setCabinOpen(false);
+    }
+  }, [cabinOpen, closePopovers, refreshShelfCount]);
 
   const openTaskView = useCallback(() => {
     closePopovers();
@@ -533,7 +656,8 @@ export default function Dock() {
     }
   }, [previewId, contextId, overflowOpen, shellCtx, schedulePreviewClose, scheduleContextClose, clearContextCloseTimer]);
 
-  // Dock 弹层窗口事件：指针进入弹层面板则取消收起计时，离开则重新计时；弹层自行收起时同步状态。
+  // Dock 弹层窗口事件：指针进入弹层面板则取消菜单收起与预览关闭计时，离开则重新计时；
+  // 弹层自行收起（Esc / 动作执行）时同步清掉本地预览与溢出态，保证下次悬停可再次打开。
   useEffect(() => {
     let alive = true;
     let unlistenHover: UnlistenFn | undefined;
@@ -542,15 +666,20 @@ export default function Dock() {
       if (!alive) return;
       if (hovering) {
         clearContextCloseTimer();
+        keepPreviewOpen();
         return;
       }
+      if (previewId) schedulePreviewClose();
       if (overflowOpen) scheduleContextClose();
     }).then((fn) => {
       if (alive) unlistenHover = fn;
       else fn();
     });
     void onDesktopShellDockPopDismiss(() => {
-      if (alive) setOverflowOpen(false);
+      if (!alive) return;
+      clearPreviewTimers();
+      setPreviewId(null);
+      setOverflowOpen(false);
     }).then((fn) => {
       if (alive) unlistenDismiss = fn;
       else fn();
@@ -560,7 +689,15 @@ export default function Dock() {
       unlistenHover?.();
       unlistenDismiss?.();
     };
-  }, [overflowOpen, clearContextCloseTimer, scheduleContextClose]);
+  }, [
+    previewId,
+    overflowOpen,
+    clearContextCloseTimer,
+    keepPreviewOpen,
+    schedulePreviewClose,
+    scheduleContextClose,
+    clearPreviewTimers,
+  ]);
 
   // 右键 / 溢出菜单打开后，指针移入窗口内胶囊与弹层之外的透明区域时也延迟收起，避免弹层悬在桌面。
   const handleWindowPointerMove = useCallback(
@@ -593,22 +730,13 @@ export default function Dock() {
     >
       <div ref={stageRef} className="ds-dock-stage" style={stageStyle}>
         <div
-          className={`ds-island ds-dock-pill${backdrop ? " has-backdrop" : ""}`}
+          className={`ds-island ds-dock-pill${backdrop ? " has-backdrop" : ""}${dockDrag.draggingId ? " ds-pin-dragging" : ""}`}
           ref={pillRef}
           role="toolbar"
           aria-label={t("desktopShell.startMenu")}
         >
           <div className="ds-dock-glass" aria-hidden="true">
-            {backdrop ? (
-              <>
-                <div
-                  className="ds-island-backdrop ds-dock-backdrop"
-                  style={{ backgroundImage: `url("${backdrop}")` }}
-                />
-                <div className="ds-dock-tint" />
-              </>
-            ) : null}
-            <span className="ds-liquid-sheen" />
+            <IslandGlass kind="dock" backdrop={backdrop} pillRef={pillRef} />
           </div>
           <button
             type="button"
@@ -634,16 +762,20 @@ export default function Dock() {
               {dockApps.map((app) => {
                 const pinned = isPinnedDockApp(app);
                 const isDragging = dockDrag.draggingId === app.target_id;
+                const wins = Math.min(3, Math.max(1, app.windows?.length ?? 1));
                 return (
                   <button
                     key={app.target_id}
                     type="button"
                     data-dock-id={app.target_id}
                     data-pinned={pinned ? "true" : "false"}
+                    data-wins={app.running ? wins : undefined}
                     className={`ds-dock-btn${app.running ? " is-running" : ""}${app.is_foreground ? " is-active" : ""}${isDragging ? " is-dragging" : ""}`}
                     aria-label={app.display_name}
                     data-tip={app.display_name}
                     aria-pressed={app.is_foreground}
+                    aria-grabbed={isDragging ? true : undefined}
+                    style={dockDrag.getButtonStyle(app.target_id)}
                     draggable={false}
                     onPointerDown={(event) => onAppPointerDown(app, event)}
                     onPointerEnter={(event) => showPreviewSoon(app, event.currentTarget)}
@@ -651,6 +783,7 @@ export default function Dock() {
                     onContextMenu={(event) => openContextMenu(app, event)}
                     onClick={(event) => {
                       if (dockDrag.suppressClickRef.current) {
+                        dockDrag.suppressClickRef.current = false;
                         event.preventDefault();
                         return;
                       }
@@ -670,7 +803,7 @@ export default function Dock() {
               <button
                 ref={overflowBtnRef}
                 type="button"
-                className="ds-island-btn ds-dock-more-btn"
+                className="ds-dock-more-btn"
                 aria-label={`更多固定应用（${overflowApps.length} 个）`}
                 data-tip={`更多固定应用 · ${overflowApps.length} 个`}
                 aria-haspopup="dialog"
@@ -693,6 +826,37 @@ export default function Dock() {
           >
             <ShellIcon name="search" />
           </button>
+          <button
+            type="button"
+            className={`ds-island-btn ds-cabin-btn${cabinOpen ? " is-open" : ""}`}
+            data-testid="desktop-shell-cabin-btn"
+            aria-label={
+              cabinOpen
+                ? t("desktopShell.closeDesktopCabin")
+                : t("desktopShell.openDesktopCabin")
+            }
+            aria-pressed={cabinOpen}
+            data-tip={
+              cabinOpen
+                ? t("desktopShell.closeDesktopCabin")
+                : t("desktopShell.openDesktopCabin")
+            }
+            onClick={() => void toggleCabin()}
+          >
+            <span className="ds-cabin-ic" aria-hidden="true">
+              <CabinGlyph />
+            </span>
+            {shelfTotal > 0 ? (
+              <span
+                className="ds-cabin-badge"
+                data-testid="desktop-shell-cabin-badge"
+                aria-label={t("desktopShell.shelfCount", { count: shelfTotal })}
+              >
+                {shelfTotal > 99 ? "99+" : shelfTotal}
+              </span>
+            ) : null}
+            <span className="ds-cabin-dot" aria-hidden="true" />
+          </button>
         </div>
 
         {shellCtxSpec ? (
@@ -701,16 +865,6 @@ export default function Dock() {
             spec={shellCtxSpec}
             style={shellCtxStyle}
             onSelect={handleShellContextSelect}
-          />
-        ) : null}
-        {previewApp ? (
-          <DockHoverPreview
-            ref={popRef}
-            app={previewApp}
-            style={popStyle}
-            onFocusWindow={focusWindow}
-            onPointerEnter={keepPreviewOpen}
-            onPointerLeave={schedulePreviewClose}
           />
         ) : null}
         {contextApp ? (
@@ -724,11 +878,6 @@ export default function Dock() {
             onPointerEnter={handleWindowPointerEnter}
             onPointerLeave={handleWindowPointerLeave}
           />
-        ) : null}
-        {tooltip.tip ? (
-          <div ref={tooltip.tipRef} className="ds-island-tip" role="tooltip" style={tipStyle}>
-            {tooltip.tip.text}
-          </div>
         ) : null}
       </div>
     </div>

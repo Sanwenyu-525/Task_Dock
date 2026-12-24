@@ -131,6 +131,46 @@ pub fn set_brightness(percent: u8) -> Result<(), String> {
     }
 }
 
+/// 虚拟桌面动作（任务视图底部桌面条）：仅转发 Windows 系统快捷键，
+/// 不枚举/伪造桌面数量与当前索引（Windows 无公开只读接口）。
+pub const VIRTUAL_DESKTOP_ACTIONS: &[&str] = &["prev", "next", "new", "close_current"];
+
+/// 纯函数：根据系统注册表的桌面 ID 列表与当前桌面 ID，求出「下一个桌面」的 GUID 原始字节。
+/// 输入必须是 16 字节 GUID 的整数倍；只有一个桌面或当前桌面不在列表时返回 None。
+pub fn next_virtual_desktop_id(current: &[u8], desktop_ids: &[u8]) -> Option<[u8; 16]> {
+    if current.len() < 16 || desktop_ids.is_empty() || desktop_ids.len() % 16 != 0 {
+        return None;
+    }
+    let count = desktop_ids.len() / 16;
+    if count < 2 {
+        return None;
+    }
+    let current = &current[..16];
+    let index = (0..count).find(|i| &desktop_ids[i * 16..(i + 1) * 16] == current)?;
+    let next = (index + 1) % count;
+    let slice = &desktop_ids[next * 16..(next + 1) * 16];
+    let mut out = [0u8; 16];
+    out.copy_from_slice(slice);
+    Some(out)
+}
+
+/// 把窗口移动到下一个虚拟桌面（循环）。
+/// 虚拟桌面 GUID 来自 `HKCU\...\Explorer\VirtualDesktops`，移动调用公开 COM
+/// `IVirtualDesktopManager::MoveWindowToDesktop`。
+/// 公开接口只允许移动调用进程自己的窗口；其他应用窗口返回 `E_ACCESSDENIED`，
+/// 因此跨进程窗口直接返回可执行指引（请在系统任务视图 Win+Tab 中拖动），不再假装成功。
+pub fn move_window_to_next_desktop(hwnd: isize) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        imp::move_window_to_next_desktop(hwnd)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = hwnd;
+        Err("虚拟桌面移动仅支持 Windows".into())
+    }
+}
+
 /// 执行系统动作（`ACTIONS` 白名单内）；成功返回 Ok，失败返回可展示的中文原因。
 pub fn run_action(action: &str) -> Result<(), String> {
     if !ACTIONS.contains(&action) {
@@ -143,6 +183,20 @@ pub fn run_action(action: &str) -> Result<(), String> {
     #[cfg(not(windows))]
     {
         Err("系统操作仅支持 Windows".into())
+    }
+}
+
+pub fn virtual_desktop_action(action: &str) -> Result<(), String> {
+    if !VIRTUAL_DESKTOP_ACTIONS.contains(&action) {
+        return Err(format!("不支持的虚拟桌面动作：{action}"));
+    }
+    #[cfg(windows)]
+    {
+        imp::virtual_desktop_action(action)
+    }
+    #[cfg(not(windows))]
+    {
+        Err("虚拟桌面操作仅支持 Windows".into())
     }
 }
 
@@ -161,22 +215,30 @@ mod imp {
     use windows_sys::Win32::System::Shutdown::{
         ExitWindowsEx, LockWorkStation, EWX_FORCEIFHUNG, EWX_POWEROFF, EWX_REBOOT,
     };
-    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcess, GetCurrentProcessId, OpenProcessToken,
+    };
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
         KEYEVENTF_KEYUP, VK_LWIN,
     };
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetDesktopWindow, SW_SHOWNORMAL};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetDesktopWindow, GetWindowThreadProcessId, SW_SHOWNORMAL,
+    };
 
     use super::{
-        brightness_to_percent, percent_to_brightness, percent_to_stereo, settings_uri,
-        stereo_to_percent,
+        brightness_to_percent, next_virtual_desktop_id, percent_to_brightness, percent_to_stereo,
+        settings_uri, stereo_to_percent,
     };
 
     const WAVE_MAPPER: u32 = 0xFFFF_FFFF;
     const VK_TAB: u16 = 0x09;
     const VK_D: u16 = 0x44;
+    const VK_CONTROL: u16 = 0x11;
+    const VK_LEFT: u16 = 0x25;
+    const VK_RIGHT: u16 = 0x27;
+    const VK_F4: u16 = 0x73;
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -337,21 +399,22 @@ mod imp {
         }
     }
 
-    fn send_chord(modifier_vk: u16, key_vk: u16) -> Result<(), String> {
-        fn key_event(vk: u16, flags: u32) -> INPUT {
-            INPUT {
-                r#type: INPUT_KEYBOARD,
-                Anonymous: INPUT_0 {
-                    ki: KEYBDINPUT {
-                        wVk: vk,
-                        wScan: 0,
-                        dwFlags: flags,
-                        time: 0,
-                        dwExtraInfo: 0,
-                    },
+    fn key_event(vk: u16, flags: u32) -> INPUT {
+        INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: vk,
+                    wScan: 0,
+                    dwFlags: flags,
+                    time: 0,
+                    dwExtraInfo: 0,
                 },
-            }
+            },
         }
+    }
+
+    fn send_chord(modifier_vk: u16, key_vk: u16) -> Result<(), String> {
         let mut inputs = [
             key_event(modifier_vk, KEYEVENTF_EXTENDEDKEY),
             key_event(key_vk, 0),
@@ -370,6 +433,140 @@ mod imp {
         } else {
             Err("发送系统快捷键失败".into())
         }
+    }
+
+    pub fn virtual_desktop_action(action: &str) -> Result<(), String> {
+        let (key_vk, key_extended) = match action {
+            "prev" => (VK_LEFT, true),
+            "next" => (VK_RIGHT, true),
+            "new" => (VK_D, false),
+            "close_current" => (VK_F4, false),
+            _ => return Err(format!("不支持的虚拟桌面动作：{action}")),
+        };
+        let key_down_flags = if key_extended { KEYEVENTF_EXTENDEDKEY } else { 0 };
+        let mut inputs = [
+            key_event(VK_LWIN, KEYEVENTF_EXTENDEDKEY),
+            key_event(VK_CONTROL, 0),
+            key_event(key_vk, key_down_flags),
+            key_event(key_vk, key_down_flags | KEYEVENTF_KEYUP),
+            key_event(VK_CONTROL, KEYEVENTF_KEYUP),
+            key_event(VK_LWIN, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP),
+        ];
+        let sent = unsafe {
+            SendInput(
+                inputs.len() as u32,
+                inputs.as_mut_ptr(),
+                size_of::<INPUT>() as i32,
+            )
+        };
+        if sent == inputs.len() as u32 {
+            Ok(())
+        } else {
+            Err("发送虚拟桌面快捷键失败".into())
+        }
+    }
+
+    /// 读取系统虚拟桌面注册表：返回（当前桌面 GUID 原始字节，按顺序排列的桌面 GUID 列表）。
+    fn virtual_desktop_registry_ids() -> Result<(Vec<u8>, Vec<u8>), String> {
+        use winreg::enums::HKEY_CURRENT_USER;
+        use winreg::RegKey;
+        let key = RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops")
+            .map_err(|error| format!("读取虚拟桌面注册表失败：{error}"))?;
+        let current = key
+            .get_raw_value("CurrentVirtualDesktop")
+            .map(|value| value.bytes)
+            .map_err(|error| format!("读取当前虚拟桌面标识失败：{error}"))?;
+        let ids = key
+            .get_raw_value("VirtualDesktopIDs")
+            .map(|value| value.bytes)
+            .map_err(|error| format!("读取虚拟桌面列表失败：{error}"))?;
+        Ok((current, ids))
+    }
+
+    /// 公开 COM `IVirtualDesktopManager::MoveWindowToDesktop`（CLSID/IID 由 Windows SDK 固定定义）。
+    fn move_window_to_desktop_com(hwnd: isize, desktop: &[u8; 16]) -> Result<(), String> {
+        use std::ffi::c_void;
+        use windows_sys::core::GUID;
+        use windows_sys::Win32::Foundation::HWND;
+        use windows_sys::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+
+        const CLSID_VIRTUAL_DESKTOP_MANAGER: u128 =
+            0xAA50_9086_5CA9_4C25_8F95_589D_3C07_B48A;
+        const IID_IVIRTUAL_DESKTOP_MANAGER: u128 =
+            0xA5CD_92FF_29BE_454C_8D04_D828_79FB_3F1B;
+        const MOVE_WINDOW_SLOT: usize = 5;
+        const RELEASE_SLOT: usize = 2;
+
+        type ReleaseFn = unsafe extern "system" fn(*mut c_void) -> u32;
+        type MoveWindowToDesktopFn =
+            unsafe extern "system" fn(*mut c_void, HWND, *const GUID) -> i32;
+
+        let guid = GUID {
+            data1: u32::from_le_bytes([desktop[0], desktop[1], desktop[2], desktop[3]]),
+            data2: u16::from_le_bytes([desktop[4], desktop[5]]),
+            data3: u16::from_le_bytes([desktop[6], desktop[7]]),
+            data4: [
+                desktop[8], desktop[9], desktop[10], desktop[11], desktop[12], desktop[13],
+                desktop[14], desktop[15],
+            ],
+        };
+        let clsid = GUID::from_u128(CLSID_VIRTUAL_DESKTOP_MANAGER);
+        let iid = GUID::from_u128(IID_IVIRTUAL_DESKTOP_MANAGER);
+        let mut manager: *mut c_void = std::ptr::null_mut();
+        let hr = unsafe {
+            CoCreateInstance(&clsid, std::ptr::null_mut(), CLSCTX_ALL, &iid, &mut manager)
+        };
+        if hr < 0 || manager.is_null() {
+            return Err(format!("系统虚拟桌面管理接口不可用（HRESULT 0x{:08X}）", hr as u32));
+        }
+        let release: ReleaseFn = unsafe {
+            let table = *(manager as *const *const *const c_void);
+            std::mem::transmute(*table.add(RELEASE_SLOT))
+        };
+        let move_window: MoveWindowToDesktopFn = unsafe {
+            let table = *(manager as *const *const *const c_void);
+            std::mem::transmute(*table.add(MOVE_WINDOW_SLOT))
+        };
+        let move_hr = unsafe { move_window(manager, hwnd as HWND, &guid) };
+        unsafe { release(manager) };
+        if move_hr < 0 {
+            return Err(format!(
+                "移动窗口到下一虚拟桌面失败（HRESULT 0x{:08X}）",
+                move_hr as u32
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn move_window_to_next_desktop(hwnd: isize) -> Result<(), String> {
+        use windows_sys::Win32::Foundation::HWND;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{IsWindow, IsWindowVisible};
+        if hwnd == 0 || unsafe { IsWindow(hwnd as HWND) } == 0 {
+            return Err("窗口已关闭或已切换，请重试".into());
+        }
+        if unsafe { IsWindowVisible(hwnd as HWND) } == 0 {
+            return Err("最小化或隐藏的窗口不能移动虚拟桌面".into());
+        }
+        let (current, ids) = virtual_desktop_registry_ids()?;
+        let next = next_virtual_desktop_id(&current, &ids)
+            .ok_or_else(|| "当前只有一个虚拟桌面，或无法识别当前桌面".to_string())?;
+        // 公开 IVirtualDesktopManager::MoveWindowToDesktop 对其他进程窗口必定返回
+        // E_ACCESSDENIED（本机 Win11 23H2 实测，同桌面目标也一样）；任务视图列出的
+        // 都是其他进程窗口，提前给出系统支持的操作路径，避免无意义的激活失败。
+        let mut pid: u32 = 0;
+        unsafe { GetWindowThreadProcessId(hwnd as HWND, &mut pid) };
+        if pid == 0 {
+            return Err("窗口已关闭或已切换，请重试".into());
+        }
+        if pid != unsafe { GetCurrentProcessId() } {
+            return Err(
+                "Windows 仅允许应用移动自己的窗口；请在系统任务视图（Win+Tab）中拖动该窗口到目标桌面"
+                    .into(),
+            );
+        }
+        super::super::winrt::ensure_com();
+        move_window_to_desktop_com(hwnd, &next)
     }
 
     fn open_uri(uri: &str) -> Result<(), String> {
@@ -441,6 +638,33 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn virtual_desktop_actions_are_whitelisted() {
+        assert!(VIRTUAL_DESKTOP_ACTIONS.contains(&"prev"));
+        assert!(VIRTUAL_DESKTOP_ACTIONS.contains(&"next"));
+        assert!(VIRTUAL_DESKTOP_ACTIONS.contains(&"new"));
+        assert!(VIRTUAL_DESKTOP_ACTIONS.contains(&"close_current"));
+        assert!(!VIRTUAL_DESKTOP_ACTIONS.contains(&"move_window"));
+        assert!(!VIRTUAL_DESKTOP_ACTIONS.contains(&"delete"));
+    }
+
+    #[test]
+    fn next_virtual_desktop_id_wraps_and_rejects_degenerate_inputs() {
+        let mut ids = Vec::new();
+        for index in 0u8..3 {
+            ids.extend_from_slice(&[index; 16]);
+        }
+        let second = [1u8; 16];
+        let third = [2u8; 16];
+        assert_eq!(next_virtual_desktop_id(&[0u8; 16], &ids), Some(second));
+        assert_eq!(next_virtual_desktop_id(&second, &ids), Some(third));
+        assert_eq!(next_virtual_desktop_id(&third, &ids), Some([0u8; 16]));
+        assert_eq!(next_virtual_desktop_id(&[9u8; 16], &ids), None);
+        assert_eq!(next_virtual_desktop_id(&[0u8; 16], &ids[..16]), None);
+        assert_eq!(next_virtual_desktop_id(&[0u8; 15], &ids), None);
+        assert_eq!(next_virtual_desktop_id(&[0u8; 16], &ids[..17]), None);
+    }
 
     #[test]
     fn stereo_volume_round_trips() {

@@ -62,4 +62,7 @@ export const messages = {
   "desktopShell.retry": "重试",
   "desktopShell.restoreNative": "切回原生任务栏",
   "desktopShell.taskView": "任务视图",
+  "desktopShell.openDesktopCabin": "打开桌面舱",
+  "desktopShell.closeDesktopCabin": "收起桌面舱",
+  "desktopShell.shelfCount": "暂存架共 {count} 项",
 } as const;

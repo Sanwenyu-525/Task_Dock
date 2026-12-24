@@ -72,6 +72,27 @@ export interface DesktopShellImeLayout {
   active: boolean;
 }
 
+/** 输入法转换模式：中/英、全/半角、中文/英文标点（Rust `ime::ImeConversionState`）。 */
+export interface DesktopShellImeConversionState {
+  available: boolean;
+  mode: number;
+  chinese: boolean;
+  fullshape: boolean;
+  symbol: boolean;
+  message: string | null;
+}
+
+export type DesktopShellImeConversionToggle = "chinese" | "fullshape" | "symbol";
+
+/** 输入法候选词快照（Rust `ime::ImeCandidateState`）。 */
+export interface DesktopShellImeCandidateState {
+  available: boolean;
+  composition: string;
+  candidates: string[];
+  selected_index: number;
+  message: string | null;
+}
+
 /** 与 Rust `desktop_shell::ime::ImeState` 对齐。 */
 export interface DesktopShellImeState {
   available: boolean;
@@ -79,6 +100,10 @@ export interface DesktopShellImeState {
   current_name: string;
   current_short: string;
   layouts: DesktopShellImeLayout[];
+  /** 当前前台窗口输入法的转换模式（无可用 IME 窗口时 available=false）。 */
+  conversion: DesktopShellImeConversionState;
+  /** 当前前台窗口输入法的真实候选词（新式 TSF 输入法不暴露时 available=false）。 */
+  candidates: DesktopShellImeCandidateState;
   message: string | null;
 }
 
@@ -418,6 +443,55 @@ export const desktopShellImeState = () =>
 export const desktopShellSetImeLayout = (hkl: string) =>
   invoke<boolean>("desktop_shell_set_ime_layout", { hkl });
 
+/** 切换前台窗口输入法的转换模式（中/英、全/半角、标点），返回切换后的真实状态。 */
+export const desktopShellSetImeConversion = (toggle: DesktopShellImeConversionToggle) =>
+  invoke<DesktopShellImeConversionState>("desktop_shell_set_ime_conversion", { toggle });
+
+/** 蓝牙设备扫描结果项（Rust `desktop_shell::bluetooth::BluetoothDeviceItem`）。 */
+export interface DesktopShellBluetoothDevice {
+  id: string;
+  name: string;
+  paired: boolean;
+  can_pair: boolean;
+  /** 当前系统报告的真实连接状态。 */
+  connected: boolean;
+  /** 是否支持在此连接 / 断开（已配对的经典蓝牙设备）。 */
+  can_connect: boolean;
+  /** "classic" 经典蓝牙 | "ble" 低功耗蓝牙 */
+  transport: string;
+}
+
+export interface DesktopShellBluetoothListed {
+  available: boolean;
+  devices: DesktopShellBluetoothDevice[];
+  message: string | null;
+}
+
+export interface DesktopShellBluetoothActionResult {
+  ok: boolean;
+  message: string;
+}
+
+/** 枚举蓝牙设备：`nearby=false` 仅已配对（快速），`nearby=true` 追加扫描附近可发现设备。 */
+export const desktopShellBluetoothListed = (nearby = false) =>
+  invoke<DesktopShellBluetoothListed>("desktop_shell_bluetooth_list", { nearby });
+
+/** 配对指定蓝牙设备（id 来自 `desktopShellBluetoothListed`）。 */
+export const desktopShellBluetoothPair = (id: string) =>
+  invoke<DesktopShellBluetoothActionResult>("desktop_shell_bluetooth_pair", { id });
+
+/** 连接或断开已配对的经典蓝牙设备（id 来自 `desktopShellBluetoothListed`）。 */
+export const desktopShellBluetoothSetConnected = (id: string, connected: boolean) =>
+  invoke<DesktopShellBluetoothActionResult>("desktop_shell_bluetooth_set_connected", { id, connected });
+
+/** 取消指定蓝牙设备的系统配对（id 来自 `desktopShellBluetoothListed`）。 */
+export const desktopShellBluetoothUnpair = (id: string) =>
+  invoke<DesktopShellBluetoothActionResult>("desktop_shell_bluetooth_unpair", { id });
+
+/** 用系统默认浏览器打开外部链接（仅 http/https，后端再次校验）。 */
+export const desktopShellOpenUrl = (url: string) =>
+  invoke<void>("desktop_shell_open_url", { url });
+
 /** 快速设置「声音输出」子页：系统活动播放设备与默认输出。 */
 export const desktopShellAudioState = () =>
   invoke<DesktopShellAudioState>("desktop_shell_audio_state");
@@ -442,9 +516,14 @@ export const desktopShellSetDockOrder = (order: string[]) =>
 export const desktopShellSetStartPinnedOrder = (order: string[]) =>
   invoke<boolean>("desktop_shell_set_start_pinned_order", { order });
 
-export type DesktopShellAppAction = "open_location" | "run_as_admin";
+export type DesktopShellAppAction =
+  | "open_location"
+  | "run_as_admin"
+  | "pin_taskbar"
+  | "unpin_taskbar"
+  | "uninstall";
 
-/** 开始菜单固定项右键动作：由后端按 target_id 解析真实路径后执行。 */
+/** 开始菜单应用右键动作：由后端解析真实路径 / Shell 动词后执行。 */
 export const desktopShellAppAction = (targetId: string, action: DesktopShellAppAction) =>
   invoke<boolean>("desktop_shell_app_action", { targetId, action });
 
@@ -475,10 +554,16 @@ export const desktopShellOpenPanel = (panel: DesktopShellPanelName) =>
 export const desktopShellSetDockMetrics = (width: number, height: number) =>
   invoke<boolean>("desktop_shell_set_dock_metrics", { width, height });
 
-/** Dock 弹层窗口（`desktop-shell-dockpop`）独立渲染的弹层内容：溢出菜单 / 从溢出菜单打开的跳转列表。 */
+/**
+ * Dock 弹层窗口（`desktop-shell-dockpop`）独立渲染的弹层内容：
+ * 溢出菜单 / 跳转列表 / 悬停窗口预览 / 胶囊提示气泡。
+ * 悬停预览与提示气泡也走固定尺寸弹层窗，避免鼠标划过 Dock 图标时反复缩放 Dock 主窗导致画面闪烁。
+ */
 export type DockPopSpec =
   | { kind: "overflow"; apps: DesktopShellApp[]; anchorDx: number; stageW: number }
-  | { kind: "context"; app: DesktopShellApp; anchorDx: number; stageW: number };
+  | { kind: "context"; app: DesktopShellApp; anchorDx: number; stageW: number }
+  | { kind: "preview"; app: DesktopShellApp; anchorDx: number; stageW: number }
+  | { kind: "tooltip"; text: string; anchorDx: number; stageW: number; bottom: number };
 
 const DOCKPOP_LABEL = "desktop-shell-dockpop";
 const DOCKPOP_SPEC_EVENT = "desktop-shell://dockpop-spec";
@@ -487,13 +572,23 @@ const DOCKPOP_DISMISS_EVENT = "desktop-shell://dockpop-dismiss";
 
 function normalizeDockPopSpec(raw: unknown): DockPopSpec | null {
   if (!raw || typeof raw !== "object") return null;
-  const spec = raw as { kind?: unknown; apps?: unknown; app?: unknown; anchorDx?: unknown; stageW?: unknown };
+  const spec = raw as {
+    kind?: unknown;
+    apps?: unknown;
+    app?: unknown;
+    text?: unknown;
+    anchorDx?: unknown;
+    stageW?: unknown;
+    bottom?: unknown;
+  };
   const anchorDx =
     typeof spec.anchorDx === "number" && Number.isFinite(spec.anchorDx) ? spec.anchorDx : 0;
   const stageW =
     typeof spec.stageW === "number" && Number.isFinite(spec.stageW) && spec.stageW > 0
       ? spec.stageW
       : 0;
+  const bottom =
+    typeof spec.bottom === "number" && Number.isFinite(spec.bottom) ? spec.bottom : 0;
   if (spec.kind === "overflow" && Array.isArray(spec.apps)) {
     const apps = (spec.apps as DesktopShellApp[]).filter(
       (app) => app && typeof app.target_id === "string",
@@ -502,6 +597,12 @@ function normalizeDockPopSpec(raw: unknown): DockPopSpec | null {
   }
   if (spec.kind === "context" && spec.app && typeof (spec.app as DesktopShellApp).target_id === "string") {
     return { kind: "context", app: spec.app as DesktopShellApp, anchorDx, stageW };
+  }
+  if (spec.kind === "preview" && spec.app && typeof (spec.app as DesktopShellApp).target_id === "string") {
+    return { kind: "preview", app: spec.app as DesktopShellApp, anchorDx, stageW };
+  }
+  if (spec.kind === "tooltip" && typeof spec.text === "string" && spec.text.trim().length > 0) {
+    return { kind: "tooltip", text: spec.text, anchorDx, stageW, bottom };
   }
   return null;
 }

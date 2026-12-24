@@ -1,0 +1,293 @@
+/* 任务视图全屏窗口：液态玻璃深色底 + 卡片网格（内部滚动、响应式列数）。 */
+
+.ds-taskview-body {
+  background: transparent;
+}
+
+.ds-tv-root {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(24px, 4vh, 40px) clamp(20px, 6vw, 72px) 28px;
+  background: linear-gradient(180deg, rgba(10, 16, 34, .82), rgba(8, 12, 28, .88));
+  backdrop-filter: blur(28px) saturate(140%);
+  color: var(--ds-ink);
+  overflow: hidden;
+}
+
+.ds-tv-header {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.ds-tv-header h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: .3px;
+}
+
+.ds-tv-hint {
+  color: var(--ds-ink-3);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ds-tv-state {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  color: var(--ds-ink-2);
+  font-size: 14px;
+  gap: 16px;
+}
+
+.ds-tv-state--error {
+  flex-direction: column;
+  color: var(--ds-error-ink);
+}
+
+.ds-tv-retry {
+  border: 1px solid var(--ds-line);
+  background: var(--ds-field-bg);
+  color: var(--ds-ink);
+  border-radius: 10px;
+  padding: 8px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ds-tv-retry:hover {
+  background: var(--ds-hover);
+}
+
+.ds-tv-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 18px;
+  overflow-y: auto;
+  padding-right: 4px;
+  align-content: start;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ds-line) transparent;
+}
+
+.ds-tv-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  background: var(--ds-tile-bg);
+  border: 1px solid var(--ds-tile-stroke);
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+
+.ds-tv-card:hover,
+.ds-tv-card.is-active {
+  border-color: var(--ds-accent-ring);
+  box-shadow: 0 0 0 1px var(--ds-accent-ring), 0 18px 30px -18px rgba(0, 0, 0, .6);
+  transform: translateY(-2px);
+}
+
+.ds-tv-thumb {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: rgba(255, 255, 255, .06);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.ds-tv-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ds-tv-thumb-placeholder {
+  display: grid;
+  place-items: center;
+}
+
+.ds-tv-badge {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: rgba(8, 12, 26, .62);
+  color: var(--ds-ink-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ds-tv-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.ds-tv-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ds-tv-text b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ds-tv-text span {
+  color: var(--ds-ink-3);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-tv-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity .14s ease;
+}
+
+.ds-tv-card:hover .ds-tv-actions,
+.ds-tv-card.is-active .ds-tv-actions {
+  opacity: 1;
+}
+
+.ds-tv-move,
+.ds-tv-close {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 12, 26, .62);
+  color: var(--ds-ink);
+  border: 1px solid var(--ds-line);
+  cursor: pointer;
+  transition: background .14s ease;
+}
+
+.ds-tv-move:hover:not(:disabled) {
+  background: var(--ds-hover);
+}
+
+.ds-tv-move:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.ds-tv-close:hover {
+  background: var(--ds-error-bg);
+}
+
+.ds-tv-move-error {
+  align-self: flex-start;
+  margin: -10px 0 12px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--ds-error-bg);
+  color: var(--ds-error-ink);
+  font-size: 12px;
+}
+
+/* ── 虚拟桌面工具条：仅转发真实系统快捷键，不显示伪造的桌面数量/索引 ── */
+.ds-tv-desktopbar {
+  align-self: center;
+  margin-top: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--ds-tile-bg);
+  border: 1px solid var(--ds-tile-stroke);
+  box-shadow: 0 14px 30px -18px rgba(0, 0, 0, .65);
+}
+
+.ds-tv-desktop-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ds-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .14s ease, color .14s ease;
+}
+
+.ds-tv-desktop-btn--text {
+  padding: 0 10px;
+}
+
+.ds-tv-desktop-btn:hover:not(:disabled) {
+  background: var(--ds-hover);
+}
+
+.ds-tv-desktop-btn:focus-visible {
+  outline: 2px solid var(--ds-accent-ring);
+  outline-offset: 1px;
+}
+
+.ds-tv-desktop-btn:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.ds-tv-desktop-btn--danger:hover:not(:disabled) {
+  background: var(--ds-error-bg);
+  color: var(--ds-error-ink);
+}
+
+.ds-tv-desktop-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--ds-line);
+  margin: 0 2px;
+}
+
+.ds-tv-desktop-error {
+  color: var(--ds-error-ink);
+  font-size: 12px;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 4px;
+}
+
+@media (max-width: 560px) {
+  .ds-tv-desktop-btn--text span {
+    display: none;
+  }
+}

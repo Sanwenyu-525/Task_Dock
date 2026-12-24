@@ -237,18 +237,18 @@ export default function MediaCard() {
           )}
         </span>
         <span className="ds-qm-info">
-          <span className="ds-qm-src" title={media.source || undefined}>
+          <span className="ds-qm-src" data-tip={media.source || undefined}>
             <ShellIcon name="music" size={11} />
             <span>{sourceLabel}</span>
           </span>
-          <b title={title}>{title}</b>
-          <span className="ds-qm-artist" title={subtitle}>{subtitle}</span>
+          <b data-tip={title}>{title}</b>
+          <span className="ds-qm-artist" data-tip={subtitle}>{subtitle}</span>
         </span>
         <span className="ds-qm-actions">
           <button
             type="button"
             aria-label="上一首"
-            title="上一首"
+            data-tip="上一首"
             disabled={busy || !media.can_prev}
             onClick={() => runAction("previous")}
           >
@@ -258,7 +258,7 @@ export default function MediaCard() {
             type="button"
             className="ds-qm-play"
             aria-label={playing ? "暂停" : "播放"}
-            title={playing ? "暂停" : "播放"}
+            data-tip={playing ? "暂停" : "播放"}
             disabled={busy || !canToggle}
             onClick={() => runAction(toggleAction)}
           >
@@ -267,7 +267,7 @@ export default function MediaCard() {
           <button
             type="button"
             aria-label="下一首"
-            title="下一首"
+            data-tip="下一首"
             disabled={busy || !media.can_next}
             onClick={() => runAction("next")}
           >
@@ -286,7 +286,7 @@ export default function MediaCard() {
                 role="tab"
                 aria-selected={active}
                 className={`ds-qm-session${active ? " is-active" : ""}`}
-                title={session.title || session.source}
+                data-tip={session.title || session.source}
                 onClick={() => {
                   if (active) return;
                   setError(null);

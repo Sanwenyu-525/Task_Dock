@@ -1,0 +1,25 @@
+//! 桌面壳层 · 任务栏外观（玻璃透明度 / 模糊强度 / 圆角 / Dock 波浪与位置）模块文案。
+//! 只由「任务栏外观设置」模块维护；键名沿用 `desktopShell.*` / `settings.desktopShell.*` 前缀。
+export const messages = {
+  "settings.desktopShell.appearanceTitle": "任务栏外观",
+  "settings.desktopShell.appearanceGlassGroup": "玻璃质感",
+  "settings.desktopShell.appearanceClarity": "玻璃透明度",
+  "settings.desktopShell.appearanceClarityDesc": "越高越通透，越低越不透明",
+  "settings.desktopShell.appearanceBlur": "模糊强度",
+  "settings.desktopShell.appearanceBlurDesc": "背景模糊半径",
+  "settings.desktopShell.appearanceRadius": "圆角",
+  "settings.desktopShell.appearanceRadiusDesc": "浮岛与面板",
+  "settings.desktopShell.appearanceLayoutGroup": "任务栏布局",
+  "settings.desktopShell.appearanceDockPosition": "Dock 位置",
+  "settings.desktopShell.appearanceDockPositionDesc": "相对任务栏底边对齐，靠左跟随天气岛、靠右贴托盘岛",
+  "settings.desktopShell.appearanceDockPosition_center": "居中",
+  "settings.desktopShell.appearanceDockPosition_left": "靠左",
+  "settings.desktopShell.appearanceDockPosition_right": "靠右",
+  "settings.desktopShell.appearanceWaveGroup": "Dock 交互",
+  "settings.desktopShell.appearanceWave": "波浪放大",
+  "settings.desktopShell.appearanceWaveDesc": "鼠标滑过 Dock 时局部抬起",
+  "settings.desktopShell.appearanceWaveGain": "放大强度",
+  "settings.desktopShell.appearanceWaveGainDesc": "最大放大比例",
+  "settings.desktopShell.appearanceReset": "恢复默认",
+  "settings.desktopShell.appearanceSaveFailed": "保存外观设置失败，已恢复原值",
+} as const;

@@ -1,14 +1,14 @@
 /* ═══════════════════════════════════════════════════════════
-   桌面壳层 v2：拟态液态玻璃 v3（三岛 + 共享浮层）
-   视觉基准 output/taskbar-beautify.html（app_17m9brks5un）。
-   自成 --ds-* 命名空间，不修改全局样式；各窗口透明，岛屿窗口预留透明投影边距，
-   阴影/圆角/液态高光全部画在窗口内，再由窗口透明背景透出桌面。
+   桌面壳层 v2：透明高亮液态玻璃 v31（三岛 + 共享浮层）
+   视觉基准 output/taskbar-beautify.html（app_17m9brks5un）v31。
+   自成 --ds-* 命名空间，不修改全局样式；各窗口透明，岛屿窗口预留透明安全边距，
+   薄染色 / 锐利镜缘 / 无模糊桌面快照折射全部画在窗口内，再由窗口透明背景透出桌面。
    ═══════════════════════════════════════════════════════════ */
 
 html[data-theme="dark"] {
   --ds-ink: #eaf0fb;
   --ds-ink-2: #a9b6cd;
-  --ds-ink-3: #7f8da8;
+  --ds-ink-3: #93a1bb;
   --ds-line: rgba(255, 255, 255, .10);
   --ds-accent: #8b96ff;
   --ds-accent-soft: rgba(124, 140, 255, .18);
@@ -19,20 +19,10 @@ html[data-theme="dark"] {
     radial-gradient(130% 140% at 14% -22%, rgba(255, 255, 255, .34) 0%, rgba(255, 255, 255, .07) 38%, rgba(255, 255, 255, 0) 58%),
     radial-gradient(90% 110% at 88% 125%, rgba(124, 160, 255, .34) 0%, rgba(124, 160, 255, 0) 62%),
     linear-gradient(155deg, rgba(140, 162, 228, .24) 0%, rgba(54, 70, 128, .26) 42%, rgba(10, 17, 40, .42) 100%);
-  /* 液态玻璃叠层：顶部镜面高光 + 斜向流光 + 右下环境折射色 + 深色底幕。
-     有壁纸快照时也保留这层，否则只剩模糊图片 + 灰底，会失去圆润的液态高光。 */
-  --ds-island-tint:
-    radial-gradient(125% 150% at 14% -34%, rgba(255, 255, 255, .48) 0%, rgba(255, 255, 255, .12) 32%, rgba(255, 255, 255, 0) 54%),
-    linear-gradient(114deg, rgba(255, 255, 255, 0) 34%, rgba(255, 255, 255, .16) 46%, rgba(255, 255, 255, 0) 58%),
-    radial-gradient(95% 125% at 88% 132%, rgba(118, 160, 255, .38) 0%, rgba(118, 160, 255, 0) 64%),
-    linear-gradient(180deg, rgba(28, 42, 88, .26) 0%, rgba(8, 14, 34, .48) 100%);
-  --ds-island-shadow:
-    10px 14px 30px -10px rgba(0, 0, 0, .62), -6px -8px 24px -12px rgba(148, 178, 255, .32),
-    0 20px 44px -18px rgba(0, 0, 0, .78), 0 4px 10px -4px rgba(0, 0, 0, .45),
-    inset 0 1.5px 0 rgba(255, 255, 255, .56), inset 0 -2px 1px rgba(0, 0, 0, .44),
-    inset 7px 9px 18px -8px rgba(255, 255, 255, .18), inset -8px -10px 20px -10px rgba(0, 0, 0, .40),
-    inset 0 0 24px rgba(150, 180, 255, .12);
-  --ds-island-rim: linear-gradient(135deg, rgba(220, 244, 255, .9) 0%, rgba(255, 255, 255, .28) 18%, rgba(255, 255, 255, .04) 46%, rgba(255, 225, 252, .26) 76%, rgba(196, 178, 255, .76) 100%);
+  /* v31 岛底色：深色 16% / 浅色 10%，与原型最终 computed 完全一致；画在岛根背景上，快照副本会覆盖它。 */
+  --ds-island-tint: rgba(10, 18, 40, .16);
+  --ds-island-shadow: none;
+  --ds-island-rim: linear-gradient(135deg, #f4fdff 0%, rgba(238, 252, 255, .94) 16%, rgba(128, 208, 255, .52) 38%, rgba(255, 255, 255, .34) 52%, rgba(160, 204, 255, .62) 74%, rgba(210, 180, 255, .95) 94%, #fff 100%);
   --ds-panel-bg:
     radial-gradient(120% 130% at 14% -24%, rgba(255, 255, 255, .28) 0%, rgba(255, 255, 255, .05) 40%, rgba(255, 255, 255, 0) 60%),
     radial-gradient(90% 110% at 86% 122%, rgba(120, 154, 255, .24) 0%, rgba(120, 154, 255, 0) 62%),
@@ -54,6 +44,7 @@ html[data-theme="dark"] {
   --ds-btn-hover-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), inset 0 0 0 1px rgba(255, 255, 255, .10), 0 6px 14px -8px rgba(0, 0, 0, .45);
   --ds-field-bg: rgba(6, 12, 30, .30);
   --ds-field-ring: rgba(255, 255, 255, .12);
+  --ds-field-inset: inset 2px 3px 7px rgba(0, 0, 0, .30), inset -1px -1px 3px rgba(255, 255, 255, .06);
   --ds-tile-bg: rgba(255, 255, 255, .065);
   --ds-tile-stroke: rgba(255, 255, 255, .08);
   --ds-island-noise: .30;
@@ -79,18 +70,9 @@ html[data-theme="light"] {
     radial-gradient(130% 140% at 14% -22%, rgba(255, 255, 255, .88) 0%, rgba(255, 255, 255, .22) 40%, rgba(255, 255, 255, 0) 60%),
     radial-gradient(90% 110% at 88% 125%, rgba(160, 192, 255, .44) 0%, rgba(160, 192, 255, 0) 62%),
     linear-gradient(155deg, rgba(255, 255, 255, .52) 0%, rgba(242, 248, 255, .30) 42%, rgba(212, 228, 255, .38) 100%);
-  --ds-island-tint:
-    radial-gradient(125% 150% at 14% -34%, rgba(255, 255, 255, .86) 0%, rgba(255, 255, 255, .28) 34%, rgba(255, 255, 255, 0) 56%),
-    linear-gradient(114deg, rgba(255, 255, 255, 0) 34%, rgba(255, 255, 255, .34) 46%, rgba(255, 255, 255, 0) 58%),
-    radial-gradient(95% 125% at 88% 132%, rgba(150, 188, 255, .42) 0%, rgba(150, 188, 255, 0) 64%),
-    linear-gradient(180deg, rgba(255, 255, 255, .42) 0%, rgba(214, 230, 255, .42) 100%);
-  --ds-island-shadow:
-    0 16px 32px -14px rgba(39, 58, 112, .46), 0 5px 12px -6px rgba(39, 58, 112, .18),
-    -8px -8px 20px rgba(255, 255, 255, .85), 8px 12px 26px -12px rgba(39, 58, 112, .22),
-    inset 0 2px 1px rgba(255, 255, 255, .98), inset 0 -2px 1px rgba(39, 58, 112, .12),
-    inset 8px 10px 18px -8px rgba(255, 255, 255, .75), inset -8px -10px 18px -10px rgba(39, 58, 112, .10),
-    inset 0 0 24px rgba(255, 255, 255, .45);
-  --ds-island-rim: linear-gradient(135deg, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, .76) 20%, rgba(255, 255, 255, .30) 50%, rgba(255, 246, 255, .68) 78%, rgba(214, 226, 255, .96) 100%);
+  --ds-island-tint: rgba(255, 255, 255, .10);
+  --ds-island-shadow: none;
+  --ds-island-rim: linear-gradient(135deg, #fff 0%, #fff 18%, rgba(168, 206, 255, .56) 38%, rgba(255, 255, 255, .34) 52%, rgba(176, 214, 255, .62) 72%, #fff 90%, #fff 100%);
   --ds-panel-bg:
     radial-gradient(120% 130% at 14% -24%, rgba(255, 255, 255, .90) 0%, rgba(255, 255, 255, .24) 40%, rgba(255, 255, 255, 0) 60%),
     radial-gradient(90% 110% at 86% 122%, rgba(162, 194, 255, .44) 0%, rgba(162, 194, 255, 0) 62%),
@@ -112,6 +94,7 @@ html[data-theme="light"] {
   --ds-btn-hover-shadow: inset 0 1px 0 rgba(255, 255, 255, .88), inset 0 0 0 1px rgba(255, 255, 255, .55), 0 6px 14px -8px rgba(37, 54, 102, .25);
   --ds-field-bg: rgba(37, 54, 102, .055);
   --ds-field-ring: rgba(37, 54, 102, .10);
+  --ds-field-inset: inset 2px 3px 6px rgba(37, 54, 102, .12), inset -1px -1px 3px rgba(255, 255, 255, .7);
   --ds-tile-bg: rgba(255, 255, 255, .68);
   --ds-tile-stroke: rgba(37, 54, 102, .07);
   --ds-island-noise: .20;
@@ -127,7 +110,7 @@ html[data-theme="light"] {
 html, body, #root { margin: 0; padding: 0; background: transparent !important; width: 100%; height: 100%; overflow: hidden; }
 body.ds-window-body {
   color: var(--ds-ink);
-  font-family: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-family: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   font-size: 13px; line-height: 1.5; -webkit-font-smoothing: antialiased; user-select: none;
 }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; user-select: none; }
@@ -142,13 +125,27 @@ svg { display: block; flex: none; }
   display: grid; place-items: center; flex: none; width: var(--sz, 32px); height: var(--sz, 32px);
   border-radius: 28%; overflow: hidden; color: #fff; font-weight: 700; font-size: calc(var(--sz, 32px) * .42); line-height: 1;
   background: linear-gradient(145deg, var(--a, #6366f1) 0%, var(--b, #4338ca) 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), inset 0 -1px 0 rgba(0, 0, 0, .12), 0 2px 4px -1px rgba(15, 23, 42, .28);
-  transition: transform .16s cubic-bezier(.2, .8, .3, 1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .34), inset 0 -1px 0 rgba(0, 0, 0, .14), 0 4px 9px -4px rgba(0, 0, 0, .42);
+  pointer-events: none;
+  transition: transform .18s cubic-bezier(.2, .8, .3, 1);
 }
-.ds-icon--img { background: transparent; box-shadow: none; }
-.ds-icon--img img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
-.ds-icon--light { background: rgba(255, 255, 255, .72); box-shadow: inset 0 0 0 1px rgba(15, 23, 42, .10); }
-html[data-theme="dark"] .ds-icon--light { background: rgba(255, 255, 255, .16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); }
+/* 图标降级色块对齐原型 .app-icon--fallback：135deg 默认渐变、800 字重与 .46 字号比例。 */
+.ds-icon--fallback {
+  overflow: visible;
+  background: linear-gradient(135deg, var(--a, #475569), var(--b, #1e293b));
+  font-weight: 800;
+  font-size: calc(var(--sz, 32px) * .46);
+}
+/* 原型 .dock-btn .app-icon 对 Dock 内降级色块使用更集中的内高光与外投影。 */
+.ds-dock-btn .ds-icon--fallback {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), 0 6px 12px -5px rgba(0, 0, 0, .45);
+}
+/* v31：真实应用图标直接展示原始图标（无占位底块、无投影、无滤镜），浅色图标也不叠白底。 */
+.ds-icon--img { background: transparent; box-shadow: none; overflow: visible; }
+.ds-icon--img img {
+  width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none;
+  filter: none;
+}
 
 /* ═══════════════════════════════════════════════════════════
    拟态液态玻璃岛屿基础（天气 / Dock / 托盘共用）
@@ -157,91 +154,168 @@ html[data-theme="dark"] .ds-icon--light { background: rgba(255, 255, 255, .16); 
    顶/外 24 DIP、底 8 DIP 贴住屏幕底边；贴屏边一侧复用 SIDE_GAP=12 DIP。 */
 .ds-window, .ds-dock-window { width: 100vw; height: 100vh; display: flex; align-items: flex-end; justify-content: center; padding: 24px 24px 8px; box-sizing: border-box; }
 .ds-weather-window { justify-content: flex-start; padding: 24px 24px 8px 12px; }
+.ds-weather-stage { position: relative; flex: none; display: flex; align-items: flex-end; justify-content: flex-start; }
 .ds-tray-window { justify-content: flex-end; padding: 24px 12px 8px 24px; }
 .ds-island {
-  position: relative; display: inline-flex; align-items: center; flex: 0 0 auto; width: max-content; max-width: none;
-  height: 56px; border-radius: 999px; overflow: hidden; isolation: isolate;
-  background: var(--ds-island-bg); box-shadow: var(--ds-island-shadow); white-space: nowrap;
-  transition: box-shadow .2s ease;
+  position: relative; display: inline-flex; align-items: center; flex: 0 1 auto; width: max-content; max-width: none;
+  height: 56px; border-radius: var(--ds-glass-radius, 20px); overflow: hidden; isolation: isolate;
+  background-color: var(--ds-island-tint); box-shadow: var(--ds-island-shadow);
+  color: var(--ds-ink); font-size: 16px; font-weight: 400; line-height: normal; white-space: normal;
+  transition: background .3s ease, box-shadow .3s ease, transform .25s cubic-bezier(.2, .8, .3, 1);
+  -webkit-backdrop-filter: saturate(1.4) contrast(1.05) brightness(1.02);
+  backdrop-filter: saturate(1.4) contrast(1.05) brightness(1.02);
 }
-.ds-island.has-backdrop { background: transparent; }
-.ds-island-backdrop {
-  position: absolute; z-index: 0; pointer-events: none; background-repeat: no-repeat; background-position: center; background-size: 100% 100%;
-  filter: blur(18px) saturate(1.75) brightness(1.05); transform: scale(1.08);
+/* 透明高亮液态玻璃（原型 v31）：无模糊、无乳白底、无噪点；桌面快照副本在胶囊内做边缘折射。 */
+.ds-island-refract {
+  position: absolute; inset: 0; z-index: 0; border-radius: inherit; overflow: hidden; pointer-events: none;
+  clip-path: inset(0 round 999px); filter: saturate(1.35) brightness(1.07) contrast(1.04);
 }
-.ds-island-tint { position: absolute; inset: 0; z-index: 1; border-radius: inherit; background: var(--ds-island-tint); pointer-events: none; }
-/* 液态流光层（对应原型 .liquid-sheen）：斜向折光带缓慢扫过玻璃表面，亮暗主题共用。 */
+.ds-island-refract-bg {
+  position: absolute; top: 0; height: 100%; background-repeat: no-repeat; background-position: center; background-size: 100% 100%;
+}
+.ds-island-refract-bg--weather { left: 0; width: 100%; }
+.ds-island-refract-bg--dock { left: 50%; width: 800px; transform: translateX(-50%); }
+.ds-island-refract-bg--tray { right: 0; width: 620px; }
+.ds-lens-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+/* 底色由岛根 background-color 承担（在快照副本之下）：有快照时原样折射桌面、不再叠白/暗罩，
+   无快照时由根背景直接透出薄染色；高光层位于折射层之上。 */
 .ds-liquid-sheen {
-  position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none; overflow: hidden;
-  background: linear-gradient(110deg, transparent 24%, rgba(255, 255, 255, .04) 36%, rgba(255, 255, 255, .18) 44%, rgba(255, 255, 255, .34) 48%, rgba(255, 255, 255, .10) 54%, transparent 66%);
-  background-size: 280% 100%; background-position: 120% 0; opacity: .55; mix-blend-mode: screen;
-  animation: ds-liquid-sheen 10s ease-in-out infinite;
+  position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none; overflow: hidden;
+  opacity: 1; mix-blend-mode: normal;
+  background:
+    radial-gradient(190px 56px at 17% -16%, rgba(255, 255, 255, .80) 0%, rgba(255, 255, 255, .28) 34%, rgba(255, 255, 255, 0) 62%),
+    linear-gradient(180deg, rgba(255, 255, 255, .90) 0%, rgba(255, 255, 255, .20) 4%, rgba(255, 255, 255, 0) 12%),
+    linear-gradient(112deg, rgba(255, 255, 255, 0) 65%, rgba(255, 255, 255, .30) 67.5%, rgba(255, 255, 255, .06) 71%, rgba(255, 255, 255, 0) 74%),
+    radial-gradient(92px 30px at var(--gx, 22%) var(--gy, 0%), rgba(255, 255, 255, .60) 0%, rgba(255, 255, 255, .08) 46%, rgba(255, 255, 255, 0) 72%),
+    linear-gradient(0deg, rgba(255, 255, 255, .46) 0%, rgba(255, 255, 255, .08) 2.5%, rgba(255, 255, 255, 0) 7%),
+    linear-gradient(112deg, rgba(255, 255, 255, 0) 18%, rgba(255, 255, 255, .38) 22%, rgba(255, 255, 255, .06) 26%, rgba(255, 255, 255, 0) 31%);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%, 220% 100%;
+  background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 132% 0;
+  animation: liquid-sheen-v31 10s ease-in-out infinite;
 }
-html[data-theme="light"] .ds-liquid-sheen { opacity: .48; }
-.ds-weather .ds-liquid-sheen { animation-delay: -1.5s; }
+.ds-weather .ds-liquid-sheen { animation-delay: -1.5s; border-radius: 999px; }
 .ds-tray > .ds-liquid-sheen { animation-delay: -6.5s; }
-@keyframes ds-liquid-sheen { 0%, 100% { background-position: 130% 0; } 45%, 55% { background-position: -30% 0; } }
-/* 液态高光：对角线光带 + 顶部亮带 + 跟随指针的镜面光斑 */
+@keyframes liquid-sheen-v31 {
+  0%, 100% { background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 132% 0; }
+  50% { background-position: 0 0, 0 0, 0 0, 0 0, 0 0, -32% 0; }
+}
+@media (prefers-reduced-motion: reduce) { .ds-liquid-sheen { animation: none; } }
+/* 镜缘：1.5px 亮白为主、侧边带淡冷色的折射边，保证浅色壁纸上也清晰。 */
 .ds-island::before, .ds-island::after { content: ""; position: absolute; pointer-events: none; border-radius: inherit; }
 .ds-island::before {
-  inset: 0; z-index: 4; padding: 1.5px; background: var(--ds-glass-streak), var(--ds-island-rim);
+  inset: 0; z-index: 5; padding: 1.5px; background: var(--ds-island-rim);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor; mask-composite: exclude;
 }
-.ds-island::after {
-  inset: 0; z-index: 2; opacity: var(--ds-island-noise);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 140px 140px; mix-blend-mode: overlay;
-}
+/* v31 关闭噪点层，避免回到磨砂 / 3D 质感。 */
+.ds-island::after { inset: 0; z-index: 2; opacity: 0; background-image: none; }
 .ds-island > button, .ds-island > .ds-dock-apps, .ds-island > .ds-divider, .ds-island > .ds-tray-sep { position: relative; z-index: 3; }
 
-/* 通用按钮：悬停整块填满按钮圆角，不再位移以保持与胶囊的均匀间隙 */
+/* 通用按钮：扁平悬停底色，无渐变高光 / 投影 / 上浮，保持与胶囊的均匀间隙 */
 .ds-island-btn {
   position: relative; height: 44px; min-width: 44px; padding: 0 10px; border-radius: 14px;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
   color: var(--ds-ink-2); font-size: 12px; font-weight: 650;
-  transition: background-color .14s ease, box-shadow .14s ease, color .14s ease, transform .14s cubic-bezier(.2, .8, .3, 1);
+  transition: background-color .14s ease, color .14s ease, transform .16s cubic-bezier(.2, .8, .3, 1);
 }
-.ds-island-btn:hover { background: var(--ds-btn-hover-bg); color: var(--ds-ink); box-shadow: var(--ds-btn-hover-shadow); }
-.ds-island-btn:active { transform: scale(.94); }
-.ds-island-btn[aria-expanded="true"] { background: var(--ds-btn-hover-bg); color: var(--ds-ink); box-shadow: var(--ds-btn-hover-shadow), inset 0 0 0 1px var(--ds-accent-ring); }
+.ds-island-btn:hover { background: var(--ds-hover); color: var(--ds-ink); box-shadow: none; }
+.ds-island-btn:active { transform: scale(.97); box-shadow: none; }
 .ds-island-btn svg { width: 19px; height: 19px; }
+/* 原型 .island-btn 不设字号/字重/换行，继承 body 的 16px / 400 / normal；三岛内单独还原继承，
+   避免面板按钮共用的 12px / 650 影响到纯图标按钮与 Dock 更多按钮。 */
+.ds-island .ds-island-btn {
+  font-size: inherit; font-weight: 400; line-height: normal; white-space: normal;
+}
+.ds-island .ds-island-btn:not(.ds-cabin-btn) { flex-shrink: 1; }
+
+/* 浮岛控件主题化气泡提示（替代原生 title）：外观对齐原型 [data-tip]::after，
+   由 useIslandTooltip 渲染在舞台内并计入舞台高度；延迟 50ms 入场，等窗口扩高完成后再显形。 */
+.ds-island-tip {
+  --ds-tip-pad-x: 9px;
+  --ds-tip-pad-y: 4px;
+  --ds-tip-radius: 8px;
+  --ds-tip-size: 11px;
+  --ds-tip-max-w: 280px;
+  --ds-tip-shadow: 0 6px 18px -6px rgba(0, 0, 0, .5);
+  --ds-tip-z: 60;
+  position: absolute;
+  z-index: var(--ds-tip-z);
+  max-width: var(--ds-tip-max-w);
+  padding: var(--ds-tip-pad-y) var(--ds-tip-pad-x);
+  border-radius: var(--ds-tip-radius);
+  background: var(--ds-toast-bg);
+  color: #f4f7ff;
+  font-size: var(--ds-tip-size);
+  font-weight: 550;
+  line-height: 1.4;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  box-shadow: var(--ds-tip-shadow);
+  animation: ds-island-tip-in .14s ease .05s both;
+}
+@keyframes ds-island-tip-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* 视口级浮层提示（开始菜单 / 面板 / 任务视图 / 通知横幅）：portal 到 body 后改 fixed 定位，
+   上方放不下时翻到锚点下方，入场方向随 data-placement 反向。 */
+.ds-island-tip.is-floating {
+  position: fixed;
+}
+.ds-island-tip.is-floating[data-placement="bottom"] {
+  animation-name: ds-island-tip-in-down;
+}
+@keyframes ds-island-tip-in-down {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-island-tip { animation-delay: 0s; }
+}
 
 /* ═══════════════════════════════════════════════════════════
    中：Dock 液态浮岛
    ═══════════════════════════════════════════════════════════ */
 .ds-dock-pill { gap: 3px; padding: 5px 8px; overflow: visible; }
 .ds-dock-glass { position: absolute; inset: 0; z-index: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
-.ds-dock-pill .ds-dock-glass .ds-liquid-sheen { animation-delay: -4s; }
+/* Dock 折光带沿用原型 v5 的相位与浅色减弱（v31 未覆盖 animation-delay / 浅色 opacity）。 */
+.ds-dock-pill .ds-liquid-sheen { animation-duration: 8s; animation-delay: -3.6s; }
+html[data-theme="light"] .ds-dock-pill .ds-liquid-sheen { opacity: .72; }
 /* Dock 波浪放大（Dock Magnification Wave）：鼠标滑过推动局部凸起，升余弦衰减、邻位推开、底部锚定向上生长 */
 .ds-dock-pill.wave-active .ds-dock-btn { transform-origin: center bottom; transition: background-color .12s ease, box-shadow .16s ease; will-change: transform; }
 .ds-dock-pill.wave-active .ds-dock-btn:hover .ds-icon { transform: none; }
+/* 结束波浪时先禁用按钮过渡再清除行内变换，避免 .16s transform 回弹导致画面跳动 */
+.ds-dock-pill.wave-resetting .ds-dock-btn { transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .ds-dock-pill.wave-active .ds-dock-btn { transition: background-color .14s ease, box-shadow .16s ease; }
 }
-.ds-dock-backdrop { left: 50%; bottom: 0; width: 800px; height: 56px; margin-left: -400px; }
-.ds-dock-tint { position: absolute; inset: 0; z-index: 1; border-radius: inherit; background: var(--ds-island-tint); pointer-events: none; }
+/* Dock 靠左 / 靠右时不使用按屏幕居中抓取的壁纸快照，隐藏折射副本并仅保留薄染色与高光。 */
+html[data-dock-position="left"] .ds-dock-pill .ds-island-refract,
+html[data-dock-position="right"] .ds-dock-pill .ds-island-refract { display: none; }
 .ds-start {
-  width: 42px; height: 42px; margin: 0 2px 0 1px; border-radius: 50%; flex: none; display: grid; place-items: center;
-  background: var(--ds-solid-accent); color: var(--ds-on-solid);
-  box-shadow: 0 10px 20px -8px var(--ds-accent-ring), 0 3px 7px -4px rgba(0, 0, 0, .42), inset 0 2px 1px rgba(255, 255, 255, .58), inset 0 -2px 2px rgba(0, 0, 0, .28);
-  transition: transform .16s cubic-bezier(.2, .8, .3, 1), box-shadow .16s ease;
+  width: 42px; height: 42px; margin: 0 2px 0 1px; border-radius: 14px; flex: none; display: grid; place-items: center;
+  background: transparent; color: var(--ds-accent); box-shadow: none;
+  transition: background-color .14s ease, color .14s ease, transform .16s cubic-bezier(.2, .8, .3, 1);
 }
-.ds-start:hover { transform: scale(1.06); }
-.ds-start:active { transform: scale(.93); }
-.ds-start[aria-expanded="true"] { box-shadow: 0 0 0 2px rgba(255, 255, 255, .62), 0 10px 20px -8px var(--ds-accent-ring); }
-html[data-theme="dark"] .ds-start[aria-expanded="true"] { box-shadow: 0 0 0 2px rgba(255, 255, 255, .24), 0 10px 20px -8px var(--ds-accent-ring); }
+.ds-start:hover { background: var(--ds-hover); box-shadow: none; }
+.ds-start:active { transform: scale(.97); }
+.ds-start[aria-expanded="true"] { background: var(--ds-hover-strong); box-shadow: none; }
+.ds-start svg { width: 20px; height: 20px; }
 .ds-divider { width: 1px; height: 24px; flex: none; margin: 0 4px; background: var(--ds-line); }
 .ds-dock-apps { display: inline-flex; align-items: center; gap: 3px; }
 /* 46×46 磁贴 + 36px 图标：四边 5px 均匀间隙；悬停整块磁贴着色 + 图标微放大 */
 .ds-dock-btn {
   position: relative; width: 46px; height: 46px; border-radius: 15px; flex: none; display: grid; place-items: center;
-  transition: background-color .14s ease, box-shadow .16s ease, transform .16s cubic-bezier(.2, .8, .3, 1);
+  transition: transform .16s cubic-bezier(.2, .8, .3, 1), background-color .12s ease, box-shadow .16s ease;
 }
-.ds-dock-btn:hover { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); }
-.ds-dock-btn:hover .ds-icon { transform: scale(1.07); }
-.ds-dock-btn:active { transform: scale(.94); }
+.ds-dock-btn:hover { background: var(--ds-hover); box-shadow: none; }
+.ds-dock-btn:hover .ds-icon { transform: none; }
+.ds-dock-btn:active { transform: scale(.97); }
 .ds-dock-btn.is-active { background: var(--ds-hover-strong); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .24), inset 0 -1px 0 rgba(0, 0, 0, .16); }
+.ds-dock-btn.is-active:hover { background: var(--ds-hover); box-shadow: none; }
+.ds-dock-btn.is-active:active { box-shadow: none; }
 .ds-dock-btn.is-active::after { content: ""; position: absolute; inset: 0; border-radius: 15px; box-shadow: inset 0 0 0 1.5px var(--ds-accent-ring); pointer-events: none; }
 .ds-run-dot {
   position: absolute; bottom: 1px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%;
@@ -249,71 +323,96 @@ html[data-theme="dark"] .ds-start[aria-expanded="true"] { box-shadow: 0 0 0 2px 
   transition: width .16s ease, margin .16s ease, background-color .16s ease, opacity .16s ease;
 }
 .ds-dock-btn.is-active .ds-run-dot { width: 16px; margin-left: -8px; border-radius: 999px; background: var(--ds-accent); opacity: 1; }
+/* 运行窗格数（1/2/3+）对应的底部指示条宽度，与原型 v5 data-wins 规则一致。 */
+.ds-dock-btn[data-wins="1"] .ds-run-dot { width: 5px; margin-left: -2.5px; border-radius: 999px; }
+.ds-dock-btn[data-wins="2"] .ds-run-dot { width: 11px; margin-left: -5.5px; border-radius: 999px; opacity: .9; }
+.ds-dock-btn[data-wins="3"] .ds-run-dot { width: 16px; margin-left: -8px; border-radius: 999px; opacity: .9; }
+.ds-dock-btn.is-active[data-wins="1"] .ds-run-dot { width: 16px; margin-left: -8px; }
+.ds-dock-btn.is-active[data-wins="2"] .ds-run-dot { width: 22px; margin-left: -11px; }
+.ds-dock-btn.is-active[data-wins="3"] .ds-run-dot { width: 28px; margin-left: -14px; }
 
 /* ═══════════════════════════════════════════════════════════
    左：天气岛（固定 158×56，按钮 100% 铺满，悬停零间隙）
    ═══════════════════════════════════════════════════════════ */
 .ds-weather { width: 158px; padding: 0; gap: 0; }
-.ds-weather-backdrop { inset: 0; }
 .ds-weather-btn {
   position: relative; z-index: 3; width: 100%; height: 56px; min-width: 0; padding: 0 16px 0 11px;
-  border-radius: 999px; display: flex; align-items: center; gap: 9px; justify-content: flex-start; text-align: left;
-  transition: background-color .14s ease, box-shadow .14s ease;
+  border-radius: inherit; display: flex; align-items: center; gap: 9px; justify-content: flex-start; text-align: left;
+  color: var(--ds-ink-2);
+  transition: background-color .14s ease, color .14s ease, transform .16s cubic-bezier(.2, .8, .3, 1);
 }
-.ds-weather-btn:hover, .ds-weather-btn[aria-expanded="true"] { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); }
+.ds-weather-btn:hover { background: var(--ds-hover); color: var(--ds-ink); box-shadow: none; }
+.ds-weather-btn:active { transform: scale(.97); box-shadow: none; }
 .ds-w-icon {
-  width: 30px; height: 30px; border-radius: 10px; flex: none; display: grid; place-items: center; color: #fff;
-  background: linear-gradient(135deg, #58a6ff, #6d7dff); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 4px 10px -4px rgba(40, 70, 180, .5);
+  width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(135deg, #58a6ff, #6d7dff); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35);
 }
 .ds-w-icon svg { width: 17px; height: 17px; }
 .ds-w-copy { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; line-height: 1.15; }
-.ds-w-temp { font-size: 13px; font-weight: 750; color: var(--ds-ink); letter-spacing: .1px; }
-.ds-w-desc { font-size: 10.5px; font-weight: 500; color: var(--ds-ink-2); max-width: 96px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-w-temp-row { display: inline-flex; align-items: center; gap: 5px; }
+.ds-w-temp { font-size: 13.5px; font-weight: 700; color: var(--ds-ink); line-height: 1.1; }
+.ds-w-aqi { font-size: 8.5px; font-weight: 700; padding: 1px 5px; border-radius: 999px; background: rgba(52, 211, 153, .18); color: #6ee7b7; line-height: 1.4; }
+html[data-theme="light"] .ds-w-aqi { color: #047857; }
+.ds-w-aqi[data-tone="mod"] { background: rgba(250, 204, 21, .18); color: #facc15; }
+html[data-theme="light"] .ds-w-aqi[data-tone="mod"] { color: #a16207; }
+.ds-w-aqi[data-tone="light"] { background: rgba(251, 146, 60, .20); color: #fb923c; }
+html[data-theme="light"] .ds-w-aqi[data-tone="light"] { color: #c2410c; }
+.ds-w-aqi[data-tone="mid"] { background: rgba(248, 113, 113, .18); color: #f87171; }
+/* 原型 ≤1180px：收起天气描述并把胶囊收窄到 112px（独立窗口按逻辑屏幕宽度加 ds-weather-compact）。 */
+.ds-weather-window.ds-weather-compact .ds-w-desc { display: none; }
+.ds-weather-window.ds-weather-compact .ds-weather { width: 112px; }
+.ds-weather-window.ds-weather-compact .ds-weather-btn { padding: 0 12px 0 10px; }
+html[data-theme="light"] .ds-w-aqi[data-tone="mid"] { color: #b91c1c; }
+.ds-w-desc { font-size: 10.5px; color: var(--ds-ink-3); line-height: 1.25; white-space: nowrap; }
 
 /* ═══════════════════════════════════════════════════════════
    右：系统托盘岛（纵向紧凑芯片）
    ═══════════════════════════════════════════════════════════ */
-.ds-tray { padding: 6px; gap: 1px; }
-.ds-tray-backdrop { right: 0; bottom: 0; width: 620px; height: 56px; background-position: right center; }
+.ds-tray { padding: 6px; gap: 1px; overflow: visible; }
 .ds-tray .ds-tray-btn { min-width: 36px; height: 44px; padding: 0 8px; border-radius: 14px; }
 .ds-tray .ds-tray-btn svg { width: 17px; height: 17px; }
-.ds-tray .ds-ime-btn { width: 34px; padding: 0; font-size: 13px; font-weight: 700; letter-spacing: .5px; }
-.ds-tray .ds-battery-btn { gap: 5px; padding: 0 8px 0 7px; font-size: 11.5px; font-weight: 650; }
-.ds-tray-sep { width: 1px; height: 24px; flex: none; margin: 0 3px; background: var(--ds-line); }
-/* 托盘音量滚轮调节：短暂高亮脉冲作为图标处反馈，不改变托盘宽度 */
-.ds-tray .ds-volume-btn.is-adjusted { color: var(--ds-ink); background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); }
-.ds-tray .ds-volume-btn.is-adjusted svg { animation: ds-vol-pulse .45s cubic-bezier(.2, .8, .3, 1); }
-@keyframes ds-vol-pulse { 0% { transform: scale(1); } 45% { transform: scale(1.18); } 100% { transform: scale(1); } }
-@media (prefers-reduced-motion: reduce) { .ds-tray .ds-volume-btn.is-adjusted svg { animation: none; } }
-.ds-tray-chip { flex-direction: column; gap: 1px; min-width: 44px !important; padding: 0 7px !important; border-radius: 14px !important; }
-.ds-chip-top { display: inline-flex; align-items: center; gap: 4px; color: var(--ds-ink-2); }
-.ds-chip-top svg { width: 12px !important; height: 12px !important; color: #6ea8ff; }
-.ds-chip-pct { font-size: 10.5px; font-weight: 700; line-height: 1.1; color: var(--ds-ink); }
-.ds-mini-batt {
-  position: relative; display: inline-block; width: 22px; height: 9px; border-radius: 3px; flex: none;
-  border: 1.2px solid rgba(255, 255, 255, .55); padding: 1px;
+.ds-tray .ds-ime-btn { width: 34px; font-size: 13px; font-weight: 700; letter-spacing: .5px; }
+.ds-tray .ds-battery-btn { gap: 5px; padding: 0 8px; font-size: 11.5px; font-weight: 600; line-height: normal; color: var(--ds-ink-2); }
+.ds-tray .ds-battery-btn:hover { color: var(--ds-ink); }
+.ds-tray-sep { width: 1px; height: 22px; flex: none; margin: 0 3px; background: var(--ds-line); }
+.ds-tray-chip {
+  background: var(--ds-field-bg) !important; box-shadow: var(--ds-field-inset), inset 0 0 0 1px var(--ds-field-ring) !important;
+  flex-direction: column; gap: 2px; align-items: center; justify-content: center;
+  min-width: 44px !important; padding: 0 7px !important; border-radius: 14px !important;
 }
-html[data-theme="light"] .ds-mini-batt { border-color: rgba(30, 45, 90, .42); }
-.ds-mini-batt::after { content: ""; position: absolute; right: -3px; top: 2px; width: 2px; height: 3px; border-radius: 0 1px 1px 0; background: currentColor; opacity: .65; }
-.ds-mini-batt::before { content: ""; display: block; height: 100%; width: var(--p, 0%); border-radius: 1.5px; background: linear-gradient(90deg, #34d399, #22d3ee); transition: width .3s ease; }
-.ds-mini-batt.mid::before { background: linear-gradient(90deg, #fbbf24, #fb923c); }
-.ds-mini-batt.low::before { background: linear-gradient(90deg, #f87171, #ef4444); }
-.ds-sysmon-chip { gap: 2px; padding: 0 8px !important; min-width: 82px !important; }
-.ds-mono-row { display: grid; grid-template-columns: 11px 34px 26px; align-items: center; gap: 4px; width: 100%; height: 12px; }
-.ds-mini-ic { display: grid; place-items: center; color: var(--ds-ink-3); }
-.ds-mini-ic svg { width: 11px !important; height: 11px !important; }
-.ds-mini-bar { height: 4px; border-radius: 99px; background: rgba(255, 255, 255, .16); overflow: hidden; }
-html[data-theme="light"] .ds-mini-bar { background: rgba(37, 54, 102, .13); }
-.ds-mini-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #818cf8, #a78bfa); }
-.ds-mini-bar.disk i { background: linear-gradient(90deg, #22d3ee, #38bdf8); }
-.ds-mono-row b { font-size: 10px; font-weight: 700; line-height: 1; text-align: right; color: var(--ds-ink-2); font-variant-numeric: tabular-nums; }
-.ds-tray .ds-restore-btn svg { color: #8fa8ff; }
-.ds-tray .ds-clock-btn { flex-direction: column; gap: 0; align-items: flex-end; justify-content: center; padding: 0 10px; min-width: 74px; height: 44px; border-radius: 14px; line-height: 1.2; }
-.ds-clock-time { font-size: 12.5px; font-weight: 700; color: var(--ds-ink); font-variant-numeric: tabular-nums; letter-spacing: .2px; }
-.ds-clock-date { font-size: 10px; font-weight: 550; color: var(--ds-ink-2); font-variant-numeric: tabular-nums; }
-.ds-bell-dot { position: absolute; top: 7px; right: 6px; width: 5px; height: 5px; border-radius: 50%; background: #ff6b6b; box-shadow: 0 0 0 1.5px rgba(15, 20, 40, .6); }
-.ds-tray .ds-show-desktop { align-self: stretch; width: 10px; min-width: 10px; margin: 0 0 0 1px; border-radius: 999px; position: relative; z-index: 3; transition: background-color .14s ease; }
-.ds-tray .ds-show-desktop:hover { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); }
+.ds-tray-chip:hover { background: var(--ds-btn-hover-bg) !important; box-shadow: var(--ds-btn-hover-shadow) !important; color: var(--ds-ink); }
+.ds-chip-top { display: inline-flex; align-items: center; gap: 3px; color: var(--ds-ink-2); }
+.ds-chip-top svg { width: 12px !important; height: 12px !important; color: #60a5fa; }
+.ds-chip-pct { font-size: 9.5px; font-weight: 700; line-height: 1; color: var(--ds-ink); font-variant-numeric: tabular-nums; letter-spacing: .1px; }
+.ds-mini-batt {
+  --p: 70%; position: relative; display: inline-block; width: 14px; height: 8px; border-radius: 2.2px; flex: none;
+  margin-right: 2px; box-shadow: inset 0 0 0 1.1px var(--ds-ink-3); color: #34d399;
+}
+.ds-mini-batt::before {
+  content: ""; position: absolute; left: 1.3px; top: 1.3px; bottom: 1.3px; width: calc(var(--p) - 2.6px); max-width: calc(100% - 2.6px);
+  border-radius: 1px; background: currentColor; transition: width .3s ease;
+}
+.ds-mini-batt::after { content: ""; position: absolute; right: -2.4px; top: 2px; width: 1.6px; height: 3.6px; border-radius: 0 1px 1px 0; background: var(--ds-ink-3); }
+.ds-mini-batt.mid { color: #fbbf24; }
+.ds-mini-batt.low { color: #fb7185; }
+.ds-sysmon-chip { gap: 3px !important; padding: 0 9px !important; min-width: 86px !important; align-items: stretch; justify-content: center; }
+.ds-mono-row { display: flex; align-items: center; gap: 4px; height: 11px; }
+.ds-mini-ic { display: inline-grid; place-items: center; }
+.ds-mini-ic svg { width: 11px !important; height: 11px !important; color: var(--ds-accent); }
+.ds-mini-ic.disk-ic svg { color: #38bdf8; }
+.ds-mini-bar { flex: 1; min-width: 24px; height: 4px; border-radius: 999px; background: var(--ds-field-bg); overflow: hidden; box-shadow: inset 0 0 0 1px var(--ds-field-ring); }
+.ds-mini-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #5d6bff, #9b8cff); }
+.ds-mini-bar.disk i { background: linear-gradient(90deg, #22d3ee, #3b82f6); }
+.ds-mono-row b { min-width: 24px; font-size: 9.5px; font-weight: 700; line-height: 1; text-align: right; color: var(--ds-ink); font-variant-numeric: tabular-nums; }
+.ds-tray .ds-restore-btn { min-width: 36px; width: 36px; height: 44px; padding: 0; color: var(--ds-ink-2); }
+/* 原型 .restore-btn:hover 晚于 .island-btn:hover 声明，悬停色仍为强调色（v31 只覆盖背景/阴影）。 */
+.ds-tray .ds-restore-btn:hover { color: var(--ds-accent); }
+.ds-tray .ds-clock-btn { flex-direction: column; gap: 1px; align-items: flex-end; justify-content: center; line-height: 1.15; }
+.ds-clock-time { font-size: 13px; font-weight: 650; color: var(--ds-ink); font-variant-numeric: tabular-nums; letter-spacing: .3px; }
+.ds-clock-date { font-weight: 400; font-size: 10.5px; color: var(--ds-ink-3); font-variant-numeric: tabular-nums; }
+.ds-bell-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: #ff6b6b; box-shadow: none; }
+.ds-tray .ds-show-desktop { align-self: center; width: 10px; height: 44px; flex: none; margin: 0 0 0 4px; border-radius: 6px; position: relative; z-index: 3; background: transparent; box-shadow: inset 1px 0 0 var(--ds-line); transition: background-color .14s ease; }
+.ds-tray .ds-show-desktop:hover { background: var(--ds-hover); }
 
 /* ═══════════════════════════════════════════════════════════
    共享浮层：容器 + 开始菜单（ds-menu）
@@ -322,7 +421,7 @@ html[data-theme="light"] .ds-mini-bar { background: rgba(37, 54, 102, .13); }
 .ds-menu-window { width: 100vw; padding: 0; background: transparent; }
 .ds-menu {
   width: 100%; margin: 0; padding: 16px 18px 0; display: flex; flex-direction: column; gap: 12px;
-  border-radius: 28px; background: var(--ds-panel-bg); background-image: var(--ds-glass-streak), var(--ds-panel-bg);
+  border-radius: var(--ds-glass-radius, 20px); background: var(--ds-panel-bg); background-image: var(--ds-glass-streak), var(--ds-panel-bg);
   box-shadow: var(--ds-panel-shadow); color: var(--ds-ink); position: relative; isolation: isolate;
   animation: ds-menu-in .18s cubic-bezier(.2, .8, .3, 1.05);
 }
@@ -407,7 +506,7 @@ html[data-theme="light"] .ds-mini-bar { background: rgba(37, 54, 102, .13); }
 .ds-link { color: var(--ds-accent); font-size: 12px; font-weight: 600; text-decoration: underline; }
 
 /* 开始菜单底部：账户 / 电源（对齐 Windows 11 原生开始菜单） */
-.ds-menu-footer { display: flex; align-items: center; justify-content: space-between; margin: 0 -18px; padding: 10px 14px 10px 10px; border-top: 1px solid var(--ds-line); border-radius: 0 0 28px 28px; background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(0, 0, 0, .08)); }
+.ds-menu-footer { display: flex; align-items: center; justify-content: space-between; margin: 0 -18px; padding: 10px 14px 10px 10px; border-top: 1px solid var(--ds-line); border-radius: 0 0 var(--ds-glass-radius, 20px) var(--ds-glass-radius, 20px); background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(0, 0, 0, .08)); }
 .ds-account-btn { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px 0 4px; border-radius: 13px; transition: background-color .14s ease, box-shadow .14s ease; }
 .ds-account-btn:hover { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); }
 .ds-account-avatar {

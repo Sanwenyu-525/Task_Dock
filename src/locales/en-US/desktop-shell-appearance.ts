@@ -1,0 +1,25 @@
+//! Desktop shell · taskbar appearance (glass clarity / blur / radius / dock wave & position) strings.
+//! Owned by the taskbar appearance module; keys keep the `desktopShell.*` / `settings.desktopShell.*` prefix.
+export const messages = {
+  "settings.desktopShell.appearanceTitle": "Taskbar appearance",
+  "settings.desktopShell.appearanceGlassGroup": "Glass",
+  "settings.desktopShell.appearanceClarity": "Glass transparency",
+  "settings.desktopShell.appearanceClarityDesc": "Higher means more translucent, lower means more opaque",
+  "settings.desktopShell.appearanceBlur": "Blur strength",
+  "settings.desktopShell.appearanceBlurDesc": "Background blur radius",
+  "settings.desktopShell.appearanceRadius": "Corner radius",
+  "settings.desktopShell.appearanceRadiusDesc": "Islands and panels",
+  "settings.desktopShell.appearanceLayoutGroup": "Taskbar layout",
+  "settings.desktopShell.appearanceDockPosition": "Dock position",
+  "settings.desktopShell.appearanceDockPositionDesc": "Aligned to the taskbar bottom; Left follows the weather island, Right hugs the tray",
+  "settings.desktopShell.appearanceDockPosition_center": "Center",
+  "settings.desktopShell.appearanceDockPosition_left": "Left",
+  "settings.desktopShell.appearanceDockPosition_right": "Right",
+  "settings.desktopShell.appearanceWaveGroup": "Dock interaction",
+  "settings.desktopShell.appearanceWave": "Wave magnification",
+  "settings.desktopShell.appearanceWaveDesc": "Lift locally when hovering the Dock",
+  "settings.desktopShell.appearanceWaveGain": "Magnification strength",
+  "settings.desktopShell.appearanceWaveGainDesc": "Maximum zoom ratio",
+  "settings.desktopShell.appearanceReset": "Reset to defaults",
+  "settings.desktopShell.appearanceSaveFailed": "Failed to save appearance; values reverted",
+} as const;

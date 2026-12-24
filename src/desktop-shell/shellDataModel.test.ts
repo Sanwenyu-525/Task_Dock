@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  aqiBadgeTone,
   batteryPercentLabel,
   bluetoothDeviceIcon,
   calendarMatrix,
@@ -70,6 +71,14 @@ describe("format helpers", () => {
     expect(batteryPercentLabel(null)).toBe("--%");
     expect(formatRemainingMinutes(260)).toBe("约 4 小时 20 分钟");
     expect(formatRemainingMinutes(null)).toBe("");
+  });
+
+  it("天气 AQI 徽标色调映射", () => {
+    expect(aqiBadgeTone("优")).toBe("good");
+    expect(aqiBadgeTone("良")).toBe("mod");
+    expect(aqiBadgeTone("轻度污染")).toBe("light");
+    expect(aqiBadgeTone("中度污染")).toBe("mid");
+    expect(aqiBadgeTone(null)).toBe("mid");
   });
 
   it("相对时间", () => {

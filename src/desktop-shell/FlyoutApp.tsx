@@ -10,6 +10,7 @@ import {
   type DesktopShellPanelName,
 } from "../lib/bridge";
 import { useShellTheme } from "./useShellTheme";
+import { useFloatingTooltip, FloatingTooltip } from "./FloatingTooltip";
 import StartMenuApp from "./StartMenuApp";
 import QuickPanel from "./panels/QuickPanel";
 import CalendarPanel from "./panels/CalendarPanel";
@@ -18,6 +19,7 @@ import BluetoothPanel from "./panels/BluetoothPanel";
 import SysmonPanel from "./panels/SysmonPanel";
 import WeatherPanel from "./panels/WeatherPanel";
 import ImePanel from "./panels/ImePanel";
+import SearchPanel from "./panels/SearchPanel";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 
 interface FlyoutState {
@@ -44,6 +46,8 @@ function renderPanel(state: FlyoutState) {
       return <WeatherPanel key={`weather-${state.seq}`} />;
     case "ime":
       return <ImePanel key={`ime-${state.seq}`} />;
+    case "search":
+      return <SearchPanel key={`search-${state.seq}`} focusSearchOnMount={state.focusSearch} />;
     default:
       return null;
   }
@@ -53,6 +57,8 @@ export default function FlyoutApp() {
   const [state, setState] = useState<FlyoutState>({ panel: null, seq: 0, focusSearch: false });
   const rootRef = useRef<HTMLDivElement | null>(null);
   useShellTheme();
+  // 主题化提示气泡：开始菜单与各面板内的截断文本 / 图标按钮统一走 `data-tip`。
+  const tooltip = useFloatingTooltip({ scopeRef: rootRef, resetKey: `${state.panel ?? ""}:${state.seq}` });
 
   useEffect(() => {
     let alive = true;
@@ -61,7 +67,13 @@ export default function FlyoutApp() {
       .then((status) => {
         if (!alive) return;
         const active = (status.active_panel as DesktopShellPanelName | null) ?? null;
-        if (active) setState((prev) => ({ panel: active, seq: prev.seq + 1, focusSearch: active === "menu" }));
+        if (active) {
+          setState((prev) => ({
+            panel: active,
+            seq: prev.seq + 1,
+            focusSearch: active === "menu" || active === "search",
+          }));
+        }
       })
       .catch(() => {});
     void onDesktopShellPanel((payload) => {
@@ -118,10 +130,11 @@ export default function FlyoutApp() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        close();
-      }
+      if (event.key !== "Escape") return;
+      // 面板内输入框 / 局部控件已消费 Esc（如搜索面板先清空关键词）时不再关闭整个浮层。
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      close();
     };
     const onBlur = () => close();
     window.addEventListener("keydown", onKeyDown);
@@ -133,14 +146,17 @@ export default function FlyoutApp() {
   }, [close]);
 
   return (
-    <div
-      className={`ds-flyout-root${state.panel ? ` has-panel panel-${state.panel}` : ""}`}
-      ref={rootRef}
-      onPointerDown={(event) => {
-        if (event.target === rootRef.current) close();
-      }}
-    >
-      {renderPanel(state)}
-    </div>
+    <>
+      <div
+        className={`ds-flyout-root${state.panel ? ` has-panel panel-${state.panel}` : ""}`}
+        ref={rootRef}
+        onPointerDown={(event) => {
+          if (event.target === rootRef.current) close();
+        }}
+      >
+        {renderPanel(state)}
+      </div>
+      <FloatingTooltip state={tooltip} />
+    </>
   );
 }

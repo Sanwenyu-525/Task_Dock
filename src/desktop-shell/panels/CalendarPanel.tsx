@@ -329,12 +329,12 @@ export default function CalendarPanel() {
       <div className="ds-cal-head">
         <span className="ds-cal-title">{formatMonthTitle(viewYear, viewMonth)}</span>
         <span className="ds-cal-nav">
-          <button type="button" className="ds-cal-today-link" onClick={goToday}>今天</button>
           <button type="button" className="ds-cal-arrow" aria-label="上个月" onClick={() => shiftMonth(-1)}>
-            <ShellIcon name="chevLeft" size={15} />
+            <ShellIcon name="chevLeft" size={18} />
           </button>
+          <button type="button" className="ds-cal-today-link" onClick={goToday}>今天</button>
           <button type="button" className="ds-cal-arrow" aria-label="下个月" onClick={() => shiftMonth(1)}>
-            <ShellIcon name="chevRight" size={15} />
+            <ShellIcon name="chevRight" size={18} />
           </button>
         </span>
       </div>
@@ -370,7 +370,7 @@ export default function CalendarPanel() {
         <span className="ds-focus-ic"><ShellIcon name="focus" size={17} /></span>
         <span className="ds-focus-info">
           <b>{focusTitle}</b>
-          <span title={focusStatus}>{focusStatus}</span>
+          <span data-tip={focusStatus}>{focusStatus}</span>
         </span>
         {secondaryLabel && secondaryAction ? (
           <button
@@ -404,7 +404,7 @@ export default function CalendarPanel() {
               <div key={event.id} className="ds-agenda-item">
                 <i aria-hidden="true" />
                 <span className="ds-agenda-time">{formatEventTime(event)}</span>
-                <span className="ds-agenda-title" title={event.details || event.subject}>
+                <span className="ds-agenda-title" data-tip={event.details || event.subject}>
                   {event.subject}
                   {event.location ? <small> · {event.location}</small> : null}
                 </span>
@@ -429,7 +429,7 @@ export default function CalendarPanel() {
               <div key={task.id} className={`ds-agenda-item${task.status === "completed" ? " is-done" : ""}`}>
                 <i aria-hidden="true" />
                 <span className="ds-agenda-time">{localTimeOfIso(task.due_at)}</span>
-                <span className="ds-agenda-title" title={task.title}>{task.title}</span>
+                <span className="ds-agenda-title" data-tip={task.title}>{task.title}</span>
                 {task.category ? <small>{task.category}</small> : null}
               </div>
             ))}
@@ -463,7 +463,7 @@ export default function CalendarPanel() {
               >
                 <span className="ds-notif-ic"><ShellIcon name="bell" size={14} /></span>
                 <div className="ds-notif-text">
-                  <b title={item.title}>
+                  <b data-tip={item.title}>
                     {item.title}
                     <small className="ds-notif-source">{notificationSourceLabel(item)}</small>
                   </b>

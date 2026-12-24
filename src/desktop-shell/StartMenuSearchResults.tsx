@@ -121,7 +121,7 @@ export default function StartMenuSearchResults({
                   <ShellAppIcon
                     targetId={app.target_id}
                     exePath={app.exe_path}
-                    appKey={app.app_key}
+                    appKey={app.app_user_model_id || app.app_key}
                     name={app.display_name}
                     size={28}
                   />

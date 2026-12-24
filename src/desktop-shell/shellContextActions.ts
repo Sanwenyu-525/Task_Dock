@@ -3,9 +3,11 @@
 import {
   desktopShellOpenPanel,
   desktopShellRestoreNative,
+  desktopShellSetAutoHide,
   desktopShellSetNativePreview,
   desktopShellSystemAction,
 } from "../lib/bridge";
+import { reportError } from "../lib/errorReport";
 import { setQuickPanelIntent } from "./quickPanelIntent";
 import type { ShellContextCommand } from "./shellContextModel";
 
@@ -37,6 +39,13 @@ export async function runShellContextCommand(
       return;
     case "restore_native":
       await desktopShellRestoreNative();
+      return;
+    case "autohide":
+      try {
+        await desktopShellSetAutoHide(!command.enabled);
+      } catch (error) {
+        reportError(error, { operation: "desktop_shell_set_auto_hide" });
+      }
       return;
   }
 }

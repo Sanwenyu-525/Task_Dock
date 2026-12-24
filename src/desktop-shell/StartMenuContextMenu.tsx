@@ -1,5 +1,5 @@
-//! 开始菜单固定项右键菜单：应用信息 + 打开文件位置 / 以管理员身份运行。
-//! 固定在 Windows 任务栏的增删与卸载不在本菜单伪造，交由系统开始菜单管理。
+//! 开始菜单应用右键菜单：应用信息 + 固定/取消固定到任务栏、打开文件位置、
+//! 以管理员身份运行、卸载（内联二次确认后由后端调用 Windows 系统入口）。
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -28,6 +28,12 @@ export default function StartMenuContextMenu({
 }: StartMenuContextMenuProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [position, setPosition] = useState({ left: x, top: y, ready: false });
+  const [confirmUninstall, setConfirmUninstall] = useState(false);
+  const pinned = Boolean(app.is_pinned);
+
+  useEffect(() => {
+    setConfirmUninstall(false);
+  }, [app.target_id, x, y]);
 
   useLayoutEffect(() => {
     const element = menuRef.current;
@@ -46,12 +52,12 @@ export default function StartMenuContextMenu({
           : Math.max(VIEWPORT_MARGIN, window.innerHeight - rect.height - VIEWPORT_MARGIN);
     }
     setPosition({ left, top, ready: true });
-  }, [anchorTop, x, y]);
+  }, [anchorTop, x, y, confirmUninstall]);
 
   useEffect(() => {
     const first = menuRef.current?.querySelector<HTMLButtonElement>("button");
     first?.focus({ preventScroll: true });
-  }, []);
+  }, [confirmUninstall]);
 
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
@@ -84,38 +90,83 @@ export default function StartMenuContextMenu({
         <ShellAppIcon
           targetId={app.target_id}
           exePath={app.exe_path}
-          appKey={app.app_key}
+          appKey={app.app_user_model_id || app.app_key}
           name={app.display_name}
           size={24}
         />
         <div className="ds-start-ctx-head-txt">
-          <b title={app.display_name}>{app.display_name}</b>
+          <b data-tip={app.display_name}>{app.display_name}</b>
           <small>
             {app.category ? `${app.category} · ` : ""}
-            已固定到任务栏
+            {pinned ? "已固定到任务栏" : "未固定到任务栏"}
           </small>
         </div>
       </div>
-      <button
-        type="button"
-        role="menuitem"
-        className="ds-start-ctx-item"
-        onClick={() => onAction("open_location")}
-      >
-        <ShellIcon name="folder" size={15} />
-        <span>打开文件位置</span>
-      </button>
-      <button
-        type="button"
-        role="menuitem"
-        className="ds-start-ctx-item"
-        onClick={() => onAction("run_as_admin")}
-      >
-        <ShellIcon name="shield" size={15} />
-        <span>以管理员身份运行</span>
-      </button>
-      <div className="ds-start-ctx-sep" role="separator" />
-      <div className="ds-start-ctx-note">固定与卸载请在 Windows 开始菜单中管理</div>
+      {confirmUninstall ? (
+        <div className="ds-start-ctx-confirm" role="alertdialog" aria-label="确认卸载应用">
+          <div className="ds-start-ctx-confirm-txt">
+            确认卸载「{app.display_name}」？将调用 Windows 卸载入口，具体确认由系统卸载程序完成。
+          </div>
+          <div className="ds-start-ctx-confirm-actions">
+            <button
+              type="button"
+              role="menuitem"
+              className="ds-start-ctx-btn"
+              onClick={() => setConfirmUninstall(false)}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="ds-start-ctx-btn is-danger"
+              onClick={() => onAction("uninstall")}
+            >
+              确认卸载
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <button
+            type="button"
+            role="menuitem"
+            className="ds-start-ctx-item"
+            onClick={() => onAction(pinned ? "unpin_taskbar" : "pin_taskbar")}
+          >
+            <ShellIcon name="pin" size={15} />
+            <span>{pinned ? "从任务栏取消固定" : "固定到任务栏"}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="ds-start-ctx-item"
+            onClick={() => onAction("open_location")}
+          >
+            <ShellIcon name="folder" size={15} />
+            <span>打开文件位置</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="ds-start-ctx-item"
+            onClick={() => onAction("run_as_admin")}
+          >
+            <ShellIcon name="shield" size={15} />
+            <span>以管理员身份运行</span>
+          </button>
+          <div className="ds-start-ctx-sep" role="separator" />
+          <button
+            type="button"
+            role="menuitem"
+            className="ds-start-ctx-item is-danger"
+            onClick={() => setConfirmUninstall(true)}
+          >
+            <ShellIcon name="trash" size={15} />
+            <span>卸载</span>
+          </button>
+        </>
+      )}
     </div>
   );
 

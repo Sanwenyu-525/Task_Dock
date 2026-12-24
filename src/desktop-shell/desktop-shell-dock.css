@@ -6,6 +6,102 @@
   overflow: visible;
 }
 
+/* 桌面舱入口（并入 Dock）：四分区小图标 + 打开态底部指示 + 暂存徽标（对齐原型 v31）。 */
+.ds-cabin-btn {
+  position: relative;
+  flex: none;
+  width: 40px;
+  min-width: 40px;
+  padding: 0;
+  color: var(--ds-ink-2);
+  background: transparent;
+  box-shadow: none;
+}
+
+.ds-cabin-btn:hover {
+  color: var(--ds-ink);
+  background: var(--ds-hover);
+  box-shadow: none;
+}
+
+.ds-cabin-btn.is-open {
+  background: var(--ds-hover-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .24), inset 0 -1px 0 rgba(0, 0, 0, .16);
+}
+
+/* 原型 v31 的扁平悬停/按压在级联中晚于 .cabin-btn.on，打开态下悬停/按压仍让位于 v31 覆盖。 */
+.ds-cabin-btn.is-open:hover { background: var(--ds-hover); box-shadow: none; }
+.ds-cabin-btn.is-open:active { box-shadow: none; }
+
+.ds-cabin-ic {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  color: #fff;
+  background: linear-gradient(140deg, #6366f1 0%, #7c3aed 55%, #a855f7 100%);
+  box-shadow: 0 4px 10px -4px rgba(79, 70, 229, .82), inset 0 1px 0 rgba(255, 255, 255, .38);
+  transition: transform .16s cubic-bezier(.2, .8, .3, 1), box-shadow .16s ease;
+}
+
+.ds-cabin-ic svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+.ds-cabin-btn:hover .ds-cabin-ic {
+  transform: translateY(-1px) scale(1.06);
+  box-shadow: 0 6px 13px -4px rgba(79, 70, 229, .9), inset 0 1px 0 rgba(255, 255, 255, .46);
+}
+
+.ds-cabin-btn.is-open .ds-cabin-ic {
+  box-shadow: 0 0 0 2px var(--ds-accent-ring), 0 5px 12px -4px rgba(79, 70, 229, .9), inset 0 1px 0 rgba(255, 255, 255, .42);
+}
+
+.ds-cabin-dot {
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 999px;
+  background: var(--ds-accent);
+  opacity: 0;
+  transform: scale(.4);
+  pointer-events: none;
+  transition: width .16s ease, margin .16s ease, opacity .16s ease, transform .16s ease;
+}
+
+.ds-cabin-btn.is-open .ds-cabin-dot {
+  width: 14px;
+  margin-left: -7px;
+  opacity: 1;
+  transform: none;
+}
+
+.ds-cabin-badge {
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--ds-accent);
+  color: #fff;
+  font-size: 8.5px;
+  font-weight: 750;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 3px 7px -2px var(--ds-accent-ring), inset 0 1px 0 rgba(255, 255, 255, .35);
+  pointer-events: none;
+}
+
 .ds-dock-stage {
   position: relative;
   flex: none;
@@ -19,13 +115,31 @@
   user-select: none;
 }
 
+/* Dock 固定应用拖拽重排：对齐原型 v5 拖拽态（抬起磁贴 + 邻位让位过渡 + 分隔线弱化）。
+   原型 v31 的 .dock-btn:hover 晚于 .dock-btn.is-dragging，实际按压拖拽时悬停仍让位于扁平覆盖。 */
 .ds-dock-btn.is-dragging {
-  opacity: 0.86;
-  transform: translateY(-3px) scale(1.06);
-  background: var(--ds-btn-hover-bg);
-  box-shadow: var(--ds-btn-hover-shadow), inset 0 0 0 1px var(--ds-accent-ring);
+  z-index: 30;
+  opacity: 1;
   cursor: grabbing;
+  background: var(--ds-hover-strong);
+  box-shadow: 0 16px 28px -10px rgba(0, 0, 0, .62), inset 0 0 0 1.5px var(--ds-accent-ring), inset 0 1px 0 rgba(255, 255, 255, .32);
+  transform: translateY(-7px) scale(1.12);
+  transition: none !important;
+  will-change: transform;
 }
+.ds-dock-btn.is-dragging .ds-icon { transform: scale(1.06); }
+.ds-dock-btn.is-dragging .ds-icon--img img { filter: drop-shadow(0 12px 14px rgba(0, 0, 0, .42)); }
+.ds-dock-btn.is-dragging:hover { background: var(--ds-hover); box-shadow: none; }
+.ds-dock-btn.is-dragging:hover .ds-icon { transform: none; }
+.ds-dock-pill.ds-pin-dragging .ds-dock-btn:not(.is-dragging) {
+  transition: transform .24s cubic-bezier(.22, 1, .36, 1), background-color .12s ease, box-shadow .16s ease;
+  will-change: transform;
+}
+.ds-dock-pill.ds-pin-dragging .ds-dock-btn:not(.is-dragging):hover { background: transparent; box-shadow: none; }
+.ds-dock-pill.ds-pin-dragging .ds-dock-btn:not(.is-dragging):hover .ds-icon { transform: none; }
+.ds-dock-pill.ds-pin-dragging .ds-divider { opacity: .55; }
+.ds-dock-pill.ds-pin-dragging,
+.ds-dock-pill.ds-pin-dragging * { cursor: grabbing !important; }
 
 /* 悬停窗口预览与右键跳转列表：共用液态玻璃面板，绝对定位在 Dock 上方 */
 .ds-dock-pop {

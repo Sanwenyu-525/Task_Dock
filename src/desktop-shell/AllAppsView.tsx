@@ -13,9 +13,10 @@ interface Props {
   busyId: string | null;
   onBack: () => void;
   onLaunch: (app: DesktopShellApp) => void;
+  onAppContextMenu: (event: React.MouseEvent<HTMLButtonElement>, app: DesktopShellApp) => void;
 }
 
-export default function AllAppsView({ apps, loading, error, busyId, onBack, onLaunch }: Props) {
+export default function AllAppsView({ apps, loading, error, busyId, onBack, onLaunch, onAppContextMenu }: Props) {
   const { t } = useLocale();
   return (
     <div className="ds-allapps">
@@ -50,9 +51,10 @@ export default function AllAppsView({ apps, loading, error, busyId, onBack, onLa
               key={app.target_id}
               type="button"
               className="ds-allapps-row"
-              title={app.display_name}
+              data-tip={app.display_name}
               disabled={busyId === app.target_id}
               onClick={() => onLaunch(app)}
+              onContextMenu={(event) => onAppContextMenu(event, app)}
             >
               <ShellAppIcon
                 targetId={app.target_id}

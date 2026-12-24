@@ -52,6 +52,20 @@ describe("shellContextModel", () => {
     expect(clockActions).toContainEqual({ type: "system", action: "open_notification_settings" });
   });
 
+  it("任务栏右键菜单含自动隐藏项，勾选态与动作反映当前开关", () => {
+    const off = buildShellContextSpec("taskbar", metrics, false);
+    const offItem = off.items.find((item) => item.id === "taskbar-autohide");
+    expect(offItem?.label).toBe("自动隐藏");
+    expect(offItem?.hint).toBeUndefined();
+    expect(offItem?.action).toEqual({ type: "autohide", enabled: false });
+
+    const on = buildShellContextSpec("taskbar", metrics, true);
+    const onItem = on.items.find((item) => item.id === "taskbar-autohide");
+    expect(onItem?.label).toBe("自动隐藏（已开启）");
+    expect(onItem?.hint).toBe("✓");
+    expect(onItem?.action).toEqual({ type: "autohide", enabled: true });
+  });
+
   it("快速设置意图校验并消费后清理，忽略损坏数据", () => {
     setQuickPanelIntent({ sub: "bt", mixer: true });
     expect(JSON.parse(localStorage.getItem(QUICK_PANEL_INTENT_KEY) ?? "null")).toEqual({ sub: "bt", mixer: true });

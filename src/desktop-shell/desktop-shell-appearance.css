@@ -1,0 +1,23 @@
+/* ═══════════════════════════════════════════════════════════
+   桌面壳层外观参数（玻璃透明度 / 模糊强度 / 圆角 / Dock 波浪）。
+   变量由 useShellAppearance 写入 <html> 内联样式；本文件只提供默认回退值与
+   主题相关的底色叠层颜色。默认值对齐原型 v5/v15：透明度 82 / blur 38 /
+   radius 20 / 波浪开 / gain 46%；底色不透明度 = (100 - 透明度) / 100 * 0.6。
+   ═══════════════════════════════════════════════════════════ */
+
+:root {
+  --ds-glass-clarity: 82;
+  --ds-glass-blur: 38px;
+  --ds-glass-radius: 20px;
+  --ds-glass-alpha: 0.108;
+  --ds-wave-enabled: 1;
+  --ds-wave-gain: 0.46;
+}
+
+/* 底色叠层：深色主题压暗、浅色主题提亮；不透明度由 --ds-glass-alpha 控制（越高越通透）。 */
+html[data-theme="dark"] {
+  --ds-glass-tint: rgba(8, 14, 34, var(--ds-glass-alpha, 0.108));
+}
+html[data-theme="light"] {
+  --ds-glass-tint: rgba(255, 255, 255, var(--ds-glass-alpha, 0.108));
+}

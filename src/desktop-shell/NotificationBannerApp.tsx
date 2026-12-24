@@ -11,6 +11,7 @@ import {
   onDesktopShellNotificationBanner,
   type DesktopShellNotificationBanner,
 } from "../lib/bridge";
+import { useFloatingTooltip, FloatingTooltip } from "./FloatingTooltip";
 import { useShellTheme } from "./useShellTheme";
 import ShellIcon from "./shellIcons";
 
@@ -83,6 +84,9 @@ export default function NotificationBannerApp() {
 
   const current = items[0] ?? null;
   const currentKey = current?.key ?? null;
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  // 通知标题 / 来源徽标截断时显示主题化气泡；换条时收起旧气泡。
+  const tooltip = useFloatingTooltip({ scopeRef: rootRef, resetKey: currentKey });
 
   useEffect(() => {
     let alive = true;
@@ -150,7 +154,7 @@ export default function NotificationBannerApp() {
   });
 
   if (!current) {
-    return <div className="ds-banner-root" aria-live="polite" />;
+    return <div ref={rootRef} className="ds-banner-root" aria-live="polite" />;
   }
 
   const badgeText = bannerBadgeText(current);
@@ -160,7 +164,7 @@ export default function NotificationBannerApp() {
   };
 
   return (
-    <div className="ds-banner-root" aria-live="polite">
+    <div ref={rootRef} className="ds-banner-root" aria-live="polite">
       <article
         key={current.key}
         className="ds-banner-card"
@@ -191,12 +195,12 @@ export default function NotificationBannerApp() {
         </span>
         <div className="ds-banner-main">
           <div className="ds-banner-top">
-            <b className="ds-banner-title" title={current.title}>
+            <b className="ds-banner-title" data-tip={current.title}>
               {current.title}
             </b>
             <span
               className={`ds-banner-badge is-${current.source}`}
-              title={badgeText}
+              data-tip={badgeText}
             >
               {badgeText}
             </span>
@@ -267,6 +271,7 @@ export default function NotificationBannerApp() {
           aria-hidden="true"
         />
       </article>
+      <FloatingTooltip state={tooltip} />
     </div>
   );
 }

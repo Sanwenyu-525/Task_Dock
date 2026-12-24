@@ -223,6 +223,26 @@ fn source_from_app_key(app_key: &str) -> AppResult<IconSource> {
     Ok(src)
 }
 
+/// 应用身份 → 图标来源：优先使用应用扫描登记的 app_key；未登记时若是合法 AppUserModelID
+/// （壳层任务栏固定项 `winpin:<AUMID>` 直接携带打包应用身份，无需等全量扫描登记），
+/// 按 AppUserModelID 白名单校验后只以 AUMID 身份提取图标，不接受任意路径或命令。
+fn source_from_app_key_or_aumid(app_key: &str) -> AppResult<IconSource> {
+    match source_from_app_key(app_key) {
+        Ok(source) => Ok(source),
+        Err(err) => {
+            let aumid = app_key.trim();
+            if super::validate_aumid(aumid).is_ok() {
+                Ok(IconSource {
+                    exe_path: String::new(),
+                    aumid: aumid.to_string(),
+                })
+            } else {
+                Err(err)
+            }
+        }
+    }
+}
+
 /// 提取图标（阻塞调用，调用方负责放进 spawn_blocking）。
 /// 返回 `None` 表示该应用没有可用图标（前端回退字母图标），不视为错误。
 pub fn extract_icon(
@@ -236,7 +256,7 @@ pub fn extract_icon(
         return Ok(extract_with_cache(&source));
     }
     if let Some(key) = app_key.filter(|s| !s.is_empty()) {
-        let source = source_from_app_key(key)?;
+        let source = source_from_app_key_or_aumid(key)?;
         return Ok(extract_with_cache(&source));
     }
     if let Some(exe) = exe_path.filter(|s| !s.trim().is_empty()) {
@@ -704,6 +724,21 @@ mod tests {
         assert!(src.exe_path.is_empty());
         assert_eq!(src.aumid, "Tencent.WeChat_123!App");
         build_discovered(Vec::new());
+    }
+
+    #[test]
+    fn unregistered_aumid_is_accepted_but_paths_are_rejected() {
+        let _guard = REGISTRY_LOCK.lock().unwrap();
+        build_discovered(Vec::new());
+        // 任务栏固定项携带的 UWP AUMID 未登记也能作为图标身份（只按 AUMID 提取，不是文件路径）。
+        let src = source_from_app_key_or_aumid("Microsoft.WindowsStore_8wekyb3d8bbwe!App")
+            .expect("合法 AUMID 应直接作为图标来源");
+        assert!(src.exe_path.is_empty());
+        assert_eq!(src.aumid, "Microsoft.WindowsStore_8wekyb3d8bbwe!App");
+        // 其余未登记身份（路径 / 非法字符）仍按原规则拒绝。
+        assert!(source_from_app_key_or_aumid(r"C:\Windows\System32\notepad.exe").is_err());
+        assert!(source_from_app_key_or_aumid(r"shell:AppsFolder\Evil!App").is_err());
+        assert!(source_from_app_key_or_aumid("   ").is_err());
     }
 
     /// 真实 Win32 提取：测试二进制自身就是一个 exe，必须能拿到 PNG data URL。

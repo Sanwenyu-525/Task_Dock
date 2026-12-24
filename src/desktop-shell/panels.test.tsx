@@ -157,6 +157,19 @@ vi.mock("../lib/bridge", async (importOriginal) => {
     desktopShellSystemAction: vi.fn(async () => undefined),
     desktopShellTogglePanel: vi.fn(async () => ({})),
     desktopShellSetFlyoutMetrics: vi.fn(async () => true),
+    desktopShellBluetoothListed: vi.fn(async (nearby = false) => ({
+      available: true,
+      devices: nearby
+        ? [
+            { id: "bt-paired", name: "WH-1000XM5", paired: true, can_pair: true, connected: true, can_connect: true, transport: "classic" },
+            { id: "bt-near", name: "Pixel Buds", paired: false, can_pair: true, connected: false, can_connect: false, transport: "ble" },
+          ]
+        : [{ id: "bt-paired", name: "WH-1000XM5", paired: true, can_pair: true, connected: true, can_connect: true, transport: "classic" }],
+      message: null,
+    })),
+    desktopShellBluetoothPair: vi.fn(async () => ({ ok: true, message: "已配对" })),
+    desktopShellBluetoothSetConnected: vi.fn(async () => ({ ok: true, message: "已连接蓝牙服务（3/3 项），系统已连接" })),
+    desktopShellBluetoothUnpair: vi.fn(async () => ({ ok: true, message: "已取消配对" })),
     desktopShellImeState: vi.fn(async () => ({
       available: true,
       current_hkl: "0x8040804",
@@ -166,9 +179,18 @@ vi.mock("../lib/bridge", async (importOriginal) => {
         { hkl: "0x8040804", name: "微软拼音", short: "中", lang_id: 2052, active: true },
         { hkl: "0x4090409", name: "英语（美国）", short: "英", lang_id: 1033, active: false },
       ],
+      conversion: { available: true, mode: 1, chinese: true, fullshape: false, symbol: false, message: null },
+      candidates: {
+        available: true,
+        composition: "ni hao",
+        candidates: ["你好", "拟好", "尼号"],
+        selected_index: 1,
+        message: null,
+      },
       message: null,
     })),
     desktopShellSetImeLayout: vi.fn(async () => true),
+    desktopShellSetImeConversion: vi.fn(async () => ({ available: true, mode: 0, chinese: false, fullshape: false, symbol: false, message: null })),
     desktopShellAudioState: vi.fn(async () => ({
       available: true,
       default_id: "{0.0.0.00000000}.{speaker}",
@@ -209,7 +231,6 @@ vi.mock("../lib/bridge", async (importOriginal) => {
 });
 
 import QuickPanel from "./panels/QuickPanel";
-import { QUICK_PANEL_INTENT_KEY, setQuickPanelIntent } from "./quickPanelIntent";
 import CalendarPanel from "./panels/CalendarPanel";
 import TrayPanelList from "./panels/TrayPanelList";
 import BluetoothPanel from "./panels/BluetoothPanel";
@@ -217,12 +238,17 @@ import SysmonPanel from "./panels/SysmonPanel";
 import WeatherPanel from "./panels/WeatherPanel";
 import ImePanel from "./panels/ImePanel";
 import {
+  desktopShellBluetoothListed,
+  desktopShellBluetoothPair,
+  desktopShellBluetoothSetConnected,
+  desktopShellBluetoothUnpair,
   desktopShellClearNotifications,
   desktopShellImeState,
   desktopShellMedia,
   desktopShellMediaAction,
   desktopShellNotificationCenter,
   desktopShellSetAudioOutput,
+  desktopShellSetImeConversion,
   desktopShellSetImeLayout,
   desktopShellSetPowerPlan,
   desktopShellSetRadio,
@@ -251,6 +277,11 @@ const trayActionMock = vi.mocked(desktopShellTrayAction);
 const previewMock = vi.mocked(desktopShellSetNativePreview);
 const imeStateMock = vi.mocked(desktopShellImeState);
 const imeSetMock = vi.mocked(desktopShellSetImeLayout);
+const imeConversionMock = vi.mocked(desktopShellSetImeConversion);
+const btListedMock = vi.mocked(desktopShellBluetoothListed);
+const btPairMock = vi.mocked(desktopShellBluetoothPair);
+const btSetConnectedMock = vi.mocked(desktopShellBluetoothSetConnected);
+const btUnpairMock = vi.mocked(desktopShellBluetoothUnpair);
 const audioSetMock = vi.mocked(desktopShellSetAudioOutput);
 const powerSetMock = vi.mocked(desktopShellSetPowerPlan);
 const notificationCenterMock = vi.mocked(desktopShellNotificationCenter);
@@ -368,6 +399,23 @@ describe("ImePanel", () => {
 
     await user.click(screen.getByRole("button", { name: "语言与区域设置" }));
     await waitFor(() => expect(actionMock).toHaveBeenCalledWith("open_language_settings"));
+
+    // 输入模式三段开关：点击切换后按后端返回的真实状态更新。
+    const chinese = screen.getByTestId("ds-ime-mode-chinese");
+    expect(chinese.getAttribute("aria-pressed")).toBe("true");
+    expect(chinese.textContent).toContain("中");
+    await user.click(chinese);
+    await waitFor(() => expect(imeConversionMock).toHaveBeenCalledWith("chinese"));
+    await waitFor(() => expect(chinese.getAttribute("aria-pressed")).toBe("false"));
+    expect(chinese.textContent).toContain("英");
+    expect(screen.getByTestId("ds-ime-mode-fullshape").getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByTestId("ds-ime-mode-symbol").textContent).toContain("英文标点");
+    // 真实候选词：展示输入串与候选列表，高亮系统当前选中项。
+    expect(screen.getByTestId("ds-ime-composition").textContent).toBe("ni hao");
+    const cands = screen.getByTestId("ds-ime-candidates");
+    expect(cands.textContent).toContain("1 你好");
+    expect(cands.textContent).toContain("2 拟好");
+    expect(cands.querySelector(".on")?.textContent).toBe("2 拟好");
   });
 
   it("系统输入法状态不可用时如实展示原因", async () => {
@@ -377,22 +425,33 @@ describe("ImePanel", () => {
       current_name: "",
       current_short: "",
       layouts: [],
+      conversion: {
+        available: false,
+        mode: 0,
+        chinese: false,
+        fullshape: false,
+        symbol: false,
+        message: "当前前台窗口没有可用的输入法窗口",
+      },
+      candidates: {
+        available: false,
+        composition: "",
+        candidates: [],
+        selected_index: 0,
+        message: "当前前台窗口未提供可读取的输入法上下文",
+      },
       message: "无法读取系统已安装的输入法",
     });
     render(<ImePanel />);
     expect(await screen.findByText("无法读取系统已安装的输入法")).toBeTruthy();
     expect(screen.getByText("系统输入法状态不可用")).toBeTruthy();
+    const candidates = screen.getByTestId("ds-ime-candidates");
+    expect(candidates.getAttribute("data-available")).toBe("false");
+    expect(candidates.textContent).toContain("未提供可读取的输入法上下文");
   });
 });
 
 describe("QuickPanel", () => {
-  it("按右键菜单意图直接进入 Wi‑Fi 子页并消费意图", async () => {
-    setQuickPanelIntent({ sub: "wifi" });
-    render(<QuickPanel />);
-    expect(await screen.findByRole("dialog", { name: "Wi‑Fi 网络" })).toBeTruthy();
-    expect(localStorage.getItem(QUICK_PANEL_INTENT_KEY)).toBeNull();
-  });
-
   it("复合磁贴左半区切开关，右半区进入真实 Wi‑Fi / 蓝牙详情并保留设置入口", async () => {
     const user = userEvent.setup();
     render(<QuickPanel />);
@@ -674,6 +733,40 @@ describe("BluetoothPanel / SysmonPanel / WeatherPanel", () => {
     expect(screen.getByText("92%")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: /蓝牙设置/ }));
     await waitFor(() => expect(actionMock).toHaveBeenCalledWith("open_bluetooth_settings"));
+  });
+
+  it("蓝牙面板读取已配对设备并扫描附近设备，配对 / 取消配对按真实结果显示", async () => {
+    const user = userEvent.setup();
+    render(<BluetoothPanel />);
+    // 首次只读已配对（不触发附近扫描）。
+    expect(await screen.findByText("WH-1000XM5")).toBeTruthy();
+    expect(btListedMock).toHaveBeenCalledWith(false);
+    expect(screen.getByText(/已配对 1 台/)).toBeTruthy();
+    expect(screen.queryByText("Pixel Buds")).toBeNull();
+
+    await user.click(screen.getByTestId("ds-bt-scan"));
+    await waitFor(() => expect(btListedMock).toHaveBeenCalledWith(true));
+    expect(await screen.findByText("Pixel Buds")).toBeTruthy();
+    const actions = screen.getAllByTestId("ds-bt-device-action");
+    expect(actions.map((node) => node.textContent)).toEqual(["取消配对", "配对"]);
+
+    // 配对附近设备：调用真实命令并展示后端结果，随后刷新列表。
+    await user.click(actions[1]);
+    await waitFor(() => expect(btPairMock).toHaveBeenCalledWith("bt-near"));
+    expect((await screen.findByTestId("ds-bt-notice")).textContent).toBe("已配对");
+    await waitFor(() => expect(btListedMock.mock.calls.filter((call) => call[0] === true).length).toBeGreaterThanOrEqual(2));
+
+    // 连接 / 断开已配对经典蓝牙设备：调用真实命令并展示系统结果。
+    const connectButton = screen.getByTestId("ds-bt-device-connect");
+    expect(connectButton.textContent).toBe("断开");
+    await user.click(connectButton);
+    await waitFor(() => expect(btSetConnectedMock).toHaveBeenCalledWith("bt-paired", false));
+    expect((await screen.findByTestId("ds-bt-notice")).textContent).toContain("已连接蓝牙服务");
+
+    // 取消配对已配对设备。
+    await user.click(screen.getAllByTestId("ds-bt-device-action")[0]);
+    await waitFor(() => expect(btUnpairMock).toHaveBeenCalledWith("bt-paired"));
+    await waitFor(() => expect(screen.getByTestId("ds-bt-notice").textContent).toBe("已取消配对"));
   });
 
   it("系统资源面板展示内存与固定磁盘", async () => {

@@ -1,0 +1,151 @@
+/* 桌面壳层外观设置区块：滑杆与开关布局（主工作台设置页，非壳层窗口）。 */
+
+.ds-appearance-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.ds-appearance-group + .ds-appearance-group {
+  margin-top: 14px;
+}
+
+.ds-appearance-group-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  opacity: 0.75;
+}
+
+.ds-appearance-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ds-appearance-row > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ds-appearance-row .ds-appearance-label {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ds-appearance-desc {
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+.ds-appearance-value {
+  flex: none;
+  min-width: 42px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ds-appearance-range {
+  flex: 1 1 160px;
+  min-width: 120px;
+  appearance: none;
+  -webkit-appearance: none;
+  height: 16px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ds-appearance-range:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.ds-appearance-range::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent, #5d6bff) 0%, var(--fill, 50%), rgba(128, 140, 180, 0.24) var(--fill, 50%));
+}
+
+.ds-appearance-range::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), inset 0 -1px 0 rgba(0, 0, 0, 0.12);
+}
+
+.ds-appearance-range::-moz-range-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(128, 140, 180, 0.24);
+}
+
+.ds-appearance-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: none;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.ds-appearance-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+/* 任务栏布局：Dock 位置三段选择（居中 / 靠左 / 靠右） */
+.ds-appearance-seg {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--field-bg, rgba(128, 140, 180, 0.12));
+  box-shadow: inset 0 0 0 1px var(--field-stroke, rgba(128, 140, 180, 0.2));
+}
+
+.ds-appearance-seg-btn {
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2, inherit);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.ds-appearance-seg-btn:hover:not(:disabled):not(.is-active) {
+  background: var(--btn-hover-bg, rgba(128, 140, 180, 0.14));
+  color: var(--ink, inherit);
+}
+
+.ds-appearance-seg-btn.is-active {
+  background: var(--accent, #5d6bff);
+  color: #fff;
+  box-shadow: 0 2px 6px -2px rgba(93, 107, 255, 0.55);
+}
+
+.ds-appearance-seg-btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.ds-appearance-seg-btn:focus-visible {
+  outline: 2px solid var(--accent, #5d6bff);
+  outline-offset: 1px;
+}

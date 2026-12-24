@@ -26,7 +26,7 @@ export default function StartMenuHistory({ history, onPick, onClear }: Props) {
             key={term}
             type="button"
             className="ds-history-chip"
-            title={term}
+            data-tip={term}
             onClick={() => onPick(term)}
           >
             <ShellIcon name="search" size={12} />

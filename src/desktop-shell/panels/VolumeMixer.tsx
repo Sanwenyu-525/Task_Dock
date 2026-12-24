@@ -138,7 +138,7 @@ export default function VolumeMixer({ defaultOpen = false }: { defaultOpen?: boo
                   <label
                     key={session.id}
                     className={`ds-mixer-row${volume === 0 ? " is-muted" : ""}`}
-                    title={session.session_count > 1 ? `${session.name} · ${session.session_count} 个会话` : session.process ?? session.name}
+                    data-tip={session.session_count > 1 ? `${session.name} · ${session.session_count} 个会话` : session.process ?? session.name}
                   >
                     <span className={`ds-mixer-avatar ${avatarTone(session.id)}`} aria-hidden="true">
                       {initialOf(session.name)}

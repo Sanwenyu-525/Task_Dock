@@ -62,6 +62,24 @@ pub fn bar_rect(monitor: &SecondaryMonitor) -> RectPx {
     }
 }
 
+/// 副屏任务栏悬停提示舞台矩形：在底部条带上方向外临时扩出 `extra_css`（CSS px），
+/// 底边保持贴住副屏底缘、不越过该屏顶边；`extra_css <= 0` 时就是原生条带矩形。
+pub fn stage_rect(monitor: &SecondaryMonitor, extra_css: f64) -> RectPx {
+    let base = bar_rect(monitor);
+    let extra_dip = if extra_css.is_finite() {
+        extra_css.clamp(0.0, 160.0)
+    } else {
+        0.0
+    };
+    let extra_px = if extra_dip > 0.0 {
+        geometry::scale_px(extra_dip, monitor.scale.max(0.25))
+    } else {
+        0
+    };
+    let top = base.top.saturating_sub(extra_px).max(monitor.rect.top);
+    RectPx { top, ..base }
+}
+
 /// 纯函数：从原始显示器列表筛选副屏并按位置稳定编号。
 /// `raw` 元素为 `(rcMonitor, rcWork, scale)`；与主屏矩形相同或底部没有预留条带时忽略。
 pub fn select_secondary_monitors(
@@ -411,6 +429,27 @@ mod tests {
         };
         assert_eq!(bar_rect(&monitor), rect(2560, 1032, 4480, 1080));
         assert!(bar_height_ok(&monitor));
+    }
+
+    #[test]
+    fn stage_rect_extends_upward_without_moving_bottom() {
+        let monitor = SecondaryMonitor {
+            index: 1,
+            rect: rect(2560, 0, 4480, 1080),
+            work: rect(2560, 0, 4480, 1008),
+            scale: 1.5,
+            bar_height: 72,
+        };
+        let base = bar_rect(&monitor);
+        assert_eq!(stage_rect(&monitor, 0.0), base);
+        assert_eq!(stage_rect(&monitor, -20.0), base);
+        // 80 CSS px × 1.5 = 120 物理像素向上扩展，底边与左右不变。
+        let expanded = stage_rect(&monitor, 80.0);
+        assert_eq!(expanded, rect(2560, 1008 - 120, 4480, 1080));
+        // 超过屏幕顶边时夹紧到该屏顶边。
+        let clamped = stage_rect(&monitor, 5000.0);
+        assert_eq!(clamped.top, monitor.rect.top);
+        assert_eq!(clamped.bottom, 1080);
     }
 
     #[test]

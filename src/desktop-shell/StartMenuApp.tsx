@@ -320,12 +320,16 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
       if (!app) return;
       setLaunchError(null);
       try {
-        await desktopShellAppAction(app.target_id, action);
+        const done = await desktopShellAppAction(app.target_id, action);
+        if (done) {
+          void refresh();
+          void refreshInstalled();
+        }
       } catch (cause) {
         setLaunchError(`应用操作失败：${String(cause)}`);
       }
     },
-    [contextMenu],
+    [contextMenu, refresh, refreshInstalled],
   );
 
   const openTileContextMenu = useCallback(
@@ -439,6 +443,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
               inputRef.current?.focus({ preventScroll: true });
             }}
             onLaunch={(app) => void launch(app)}
+            onAppContextMenu={openTileContextMenu}
           />
         ) : !hasApps ? (
           installedLoading ? (
@@ -469,7 +474,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
                       type="button"
                       className={`ds-tile${pinDrag.draggingId === app.target_id ? " is-dragging" : ""}`}
                       data-pin-tile={app.target_id}
-                      title={app.display_name}
+                      data-tip={app.display_name}
                       disabled={busyId === app.target_id}
                       style={pinDrag.getTileStyle(app.target_id)}
                       onPointerDown={(event) => pinDrag.onPointerDown(event, app.target_id)}
@@ -486,7 +491,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
                       <ShellAppIcon
                         targetId={app.target_id}
                         exePath={app.exe_path}
-                        appKey={app.app_key}
+                        appKey={app.app_user_model_id || app.app_key}
                         name={app.display_name}
                         size={36}
                       />
@@ -527,14 +532,14 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
                       key={app.target_id}
                       type="button"
                       className="ds-row"
-                      title={app.display_name}
+                      data-tip={app.display_name}
                       disabled={busyId === app.target_id}
                       onClick={() => void launch(app)}
                     >
                       <ShellAppIcon
                         targetId={app.target_id}
                         exePath={app.exe_path}
-                        appKey={app.app_key}
+                        appKey={app.app_user_model_id || app.app_key}
                         name={app.display_name}
                         size={24}
                       />
