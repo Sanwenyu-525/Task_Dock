@@ -198,7 +198,10 @@ it("目标保存期间切章再回到原章，旧实例的响应不能覆盖新�
   fireEvent.click(screen.getByRole("button", { name: "上一章" }));
   await screen.findByRole("button", { name: "修改本章目标" });
   await act(async () => pending.resolve({ chapter: { ...first, targetWords: 50, goalRevision: 1 } }));
-  expect(screen.getByText(/已写/).textContent).toBe("已写 4 字 · 目标 80 字");
+  expect(screen.getByText(/本章目标\s*字/).textContent).toBe("本章目标 80 字");
+  expect(screen.getByText("还差", { exact: false }).textContent).toBe("还差 76 字");
+  expect(screen.getByRole("progressbar", { name: "本章字数目标进度" }).getAttribute("aria-valuetext"))
+    .toBe("已写 4 字，目标 80 字，还差 76 字");
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
@@ -226,7 +229,7 @@ it("CLI目标操作自动刷新目标，保留输入中的目标和正文草稿�
   chapters[0] = { ...chapters[0], targetWords: 30, goalRevision: 1, content: "CLI回读中的远端正文" };
   publishGoalOperation("goal-cli-editing");
   await screen.findByText("本章目标已在其他窗口修改，输入已保留，请重新读取目标后再保存。");
-  expect(screen.getByText(/已写/).textContent).toContain("目标 30 字");
+  expect(screen.getByText(/本章目标\s*字/).textContent).toContain("本章目标 30 字");
   expect((screen.getByRole("textbox", { name: "本章字数目标" }) as HTMLInputElement).value).toBe("50");
   expect(textarea.value).toBe("尚未保存的本地正文");
   submit();
@@ -246,7 +249,7 @@ it("CLI目标回读晚于本地目标保存完成时不把旧目标写回", asyn
   await openGoal(); setGoal("60"); submit();
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await act(async () => pending.resolve({ chapter: { ...first, targetWords: 30, goalRevision: 0 } }));
-  expect(screen.getByText(/已写/).textContent).toContain("目标 60 字");
+  expect(screen.getByText(/本章目标\s*字/).textContent).toContain("本章目标 60 字");
 });
 
 it("首次正文读取在途发生CLI目标提交，挂载目标后只补读目标字段一次", async () => {
@@ -258,7 +261,7 @@ it("首次正文读取在途发生CLI目标提交，挂载目标后只补读目�
   publishGoalOperation("goal-cli-before-first-read");
   await act(async () => pending.resolve({ chapter: { ...first } }));
   await waitFor(() => expect(api.novelChapterGet).toHaveBeenCalledTimes(2));
-  await waitFor(() => expect(screen.getByText(/已写/).textContent).toContain("目标 30 字"));
+  await waitFor(() => expect(screen.getByText(/本章目标\s*字/).textContent).toContain("本章目标 30 字"));
   expect((screen.getByLabelText("第一章正文") as HTMLTextAreaElement).value).toBe(first.content);
   expect(api.saveGoal).not.toHaveBeenCalled();
   expect(api.novelChapterSaveContent).not.toHaveBeenCalled();

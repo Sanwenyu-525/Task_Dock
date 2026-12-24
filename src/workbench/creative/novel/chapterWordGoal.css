@@ -15,24 +15,28 @@
 }
 
 .chapter-word-goal-summary,
-.chapter-word-goal-reached {
+.chapter-word-goal-reached,
+.chapter-word-goal-remaining {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2);
+  min-width: 0;
 }
 
-.chapter-word-goal-summary strong {
+.chapter-word-goal-target strong,
+.chapter-word-goal-remaining strong {
   color: var(--color-text-primary);
   font-weight: var(--font-weight-semibold);
 }
 
-/* 目标进度：6px 胶囊轨道 + 品牌渐变填充，无末端节点 / 滑块；
+/* 目标进度：细胶囊轨道 + 品牌渐变填充，无末端节点 / 滑块；
    0% 只显示空轨道，达标 / 超额后填充转 success。 */
 .chapter-word-goal-track {
-  flex: 1 1 auto;
+  flex: 0 1 160px;
+  min-width: 96px;
   display: flex;
-  height: 6px;
+  height: var(--space-1-5);
   border-radius: var(--radius-pill);
   background: var(--surface-sunken);
   border: 1px solid var(--border-subtle);
@@ -51,10 +55,35 @@
 
 .chapter-word-goal-reached {
   color: var(--color-success);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* 编辑入口只做布局收敛，外观沿用公共 .btn.ghost.sm，不覆写颜色/边框/圆角。 */
+.chapter-word-goal-edit {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+/* 根行的保存消息与读取错误各自独占一行；弹窗内表单错误不受此布局影响。 */
+.chapter-word-goal > .chapter-word-goal-message,
+.chapter-word-goal > .chapter-word-goal-error {
+  flex: 0 0 100%;
 }
 
 .chapter-word-goal-message {
-  color: var(--color-text-tertiary);
+  color: var(--text-tertiary);
+}
+
+.chapter-word-goal-error {
+  color: var(--color-error);
+  overflow-wrap: anywhere;
+}
+
+.chapter-word-goal > .chapter-word-goal-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .chapter-word-goal-form {
@@ -68,7 +97,10 @@
   overflow-wrap: anywhere;
 }
 
-.chapter-word-goal-error {
-  color: var(--color-error);
-  overflow-wrap: anywhere;
+@media (max-width: 640px) {
+  /* 窄屏轨道换到下一行，按钮仍留在摘要行右侧；不强制 nowrap。 */
+  .chapter-word-goal-track {
+    flex-basis: 100%;
+    order: 3;
+  }
 }

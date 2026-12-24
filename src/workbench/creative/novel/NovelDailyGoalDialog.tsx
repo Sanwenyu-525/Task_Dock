@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Dialog } from "../../../components/ui";
+import { Dialog, Spinner } from "../../../components/ui";
 import { Target } from "lucide-react";
 import { WEEKDAY_LABELS } from "./NovelDailyGoalCard";
 import "./novelDailyGoal.css";
@@ -49,6 +49,9 @@ export function NovelDailyGoalDialog({
   const [restDays, setRestDays] = useState<number[]>([0]);
   const [validationError, setValidationError] = useState<string | null>(null);
 
+  const goalInputId = `${formId}-goal-input`;
+  const goalErrorId = `${formId}-goal-error`;
+
   const restDaysKey = useMemo(
     () => [...new Set(initialRestDays)].filter((day) => day >= 0 && day <= 6).sort((a, b) => a - b).join(","),
     [initialRestDays],
@@ -75,15 +78,19 @@ export function NovelDailyGoalDialog({
     setValidationError(null);
   }, [open, initialTarget, restDaysKey]);
 
+  // 自定义态打开/切到自定义时聚焦并全选；非自定义的初始焦点由激活预设的 data-autofocus 承担。
   useEffect(() => {
-    if (open && preset === "custom" && !saving) {
-      const frame = requestAnimationFrame(() => inputRef.current?.focus());
-      return () => cancelAnimationFrame(frame);
-    }
-    return undefined;
+    if (!open || saving || preset !== "custom") return undefined;
+
+    const frame = requestAnimationFrame(() => {
+      inputRef.current?.focus({ preventScroll: true });
+      inputRef.current?.select();
+    });
+    return () => cancelAnimationFrame(frame);
   }, [open, preset, saving]);
 
   function toggleRestDay(day: number) {
+    // 切换休息日不清除目标字段校验错误，保持原有语义。
     setRestDays((current) => {
       const next = current.includes(day) ? current.filter((item) => item !== day) : [...current, day];
       return next.sort((a, b) => a - b);
@@ -100,9 +107,17 @@ export function NovelDailyGoalDialog({
 
     let target: number;
     if (preset === "custom") {
-      const parsed = validateDailyGoalInput(customValue);
+      const trimmed = customValue.trim();
+
+      if (!trimmed) {
+        setValidationError("请输入每日目标字数。");
+        inputRef.current?.focus();
+        return;
+      }
+
+      const parsed = validateDailyGoalInput(trimmed);
       if (parsed === null) {
-        setValidationError("请输入 300–10000 之间的整数目标字数。");
+        setValidationError("请输入 300–10000 之间的整数。");
         inputRef.current?.focus();
         return;
       }
@@ -115,78 +130,115 @@ export function NovelDailyGoalDialog({
     await onSave(target, [...new Set(restDays)].sort((a, b) => a - b));
   }
 
+  // 前端校验错误与后端 error 共用同一个常驻错误槽；后端错误不标记输入框非法。
   const shownError = validationError ?? error;
 
   return (
     <Dialog
       open={open}
       onClose={handleClose}
-      size="md"
+      size="sm"
       dismissOnScrim={!saving}
       panelClassName="ndg-dialog"
+      ariaLabel="设置今日写作目标"
       title="设置今日写作目标"
       header={
-        <>
-          <div className="ndg-dialog-head-icon" aria-hidden="true">
+        <div className="ndg-dialog-head">
+          <span className="ndg-dialog-icon" aria-hidden="true">
             <Target />
-          </div>
-          <div className="ndg-dialog-head-copy">
-            <h3 className="ndg-dialog-title" id={`${formId}-title`}>设置今日写作目标</h3>
-            <p className="ndg-dialog-desc">电脑端设置后同步到手机，手机端只读展示。</p>
-          </div>
-        </>
+          </span>
+          <h2 className="ndg-dialog-title">设置今日写作目标</h2>
+        </div>
+      }
+      footer={
+        <div className="ndg-dialog-actions">
+          <button
+            type="submit"
+            form={formId}
+            className="btn primary"
+            disabled={saving}
+            data-testid="novel-daily-goal-save"
+          >
+            {saving ? <Spinner size={13} aria-hidden="true" /> : null}
+            {saving ? "保存中…" : "保存并同步"}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={saving}
+            onClick={handleClose}
+          >
+            取消
+          </button>
+        </div>
       }
     >
-      <form id={formId} onSubmit={handleSubmit} noValidate>
+      <form id={formId} onSubmit={handleSubmit} noValidate aria-busy={saving}>
         <div className="ndg-field">
-          <span className="ndg-field-label">
-            每日目标<span className="ndg-label-hint">字 / 天</span>
-          </span>
-          <div className="ndg-preset-grid" role="group" aria-label="每日目标快捷选项">
-            {GOAL_PRESETS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                className={`ndg-preset${preset === option.value ? " is-active" : ""}`}
-                aria-pressed={preset === option.value}
-                disabled={saving}
-                onClick={() => {
-                  setPreset(option.value);
-                  setValidationError(null);
-                }}
+          <div className="ndg-field-head">
+            <span className="ndg-field-label" id={`${formId}-goal-label`}>
+              每日目标
+            </span>
+
+            {preset === "custom" ? (
+              <span
+                className={`ndg-goal-input${validationError ? " is-invalid" : ""}`}
               >
-                {option.label}
-              </button>
-            ))}
+                <input
+                  ref={inputRef}
+                  id={goalInputId}
+                  type="number"
+                  inputMode="numeric"
+                  min={300}
+                  max={10000}
+                  step={1}
+                  placeholder="300–10000"
+                  value={customValue}
+                  disabled={saving}
+                  aria-label="自定义每日目标字数"
+                  aria-invalid={Boolean(validationError)}
+                  aria-describedby={goalErrorId}
+                  onChange={(event) => {
+                    setCustomValue(event.target.value);
+                    if (validationError) setValidationError(null);
+                  }}
+                />
+                <span className="ndg-goal-unit" aria-hidden="true">字</span>
+              </span>
+            ) : (
+              <span className="ndg-field-hint" aria-hidden="true">字/天</span>
+            )}
           </div>
 
-          {preset === "custom" && (
-            <div className="ndg-custom-row">
-              <input
-                ref={inputRef}
-                aria-label="自定义每日目标字数"
-                className={`ndg-custom-input${validationError ? " is-invalid" : ""}`}
-                type="number"
-                min={300}
-                max={10000}
-                step={50}
-                inputMode="numeric"
-                placeholder="300–10000"
-                value={customValue}
-                disabled={saving}
-                aria-invalid={Boolean(validationError)}
-                aria-describedby={`${formId}-error`}
-                onChange={(event) => {
-                  setCustomValue(event.target.value);
-                  if (validationError) setValidationError(null);
-                }}
-              />
-              <span className="ndg-custom-unit">字（300–10000）</span>
-            </div>
-          )}
+          <div
+            className="ndg-preset-grid"
+            role="group"
+            aria-label="每日目标快捷选项，单位为字"
+          >
+            {GOAL_PRESETS.map((option) => {
+              const active = preset === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={`ndg-preset${active ? " is-active" : ""}`}
+                  aria-pressed={active}
+                  data-autofocus={active && preset !== "custom" ? true : undefined}
+                  disabled={saving}
+                  onClick={() => {
+                    setPreset(option.value);
+                    setValidationError(null);
+                  }}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+
           <p
-            id={`${formId}-error`}
-            className={`ndg-field-error${shownError ? " is-visible" : ""}`}
+            id={goalErrorId}
+            className="ndg-field-error"
             role="alert"
           >
             {shownError ?? ""}
@@ -194,14 +246,18 @@ export function NovelDailyGoalDialog({
         </div>
 
         <div className="ndg-field">
-          <span className="ndg-field-label">
-            每周休息日<span className="ndg-label-hint">可多选，默认周日</span>
-          </span>
+          <div className="ndg-field-head">
+            <span className="ndg-field-label">每周休息日</span>
+          </div>
+
           <div className="ndg-week-grid" role="group" aria-label="每周休息日">
             {WEEK_OPTIONS.map((day) => {
               const checked = restDays.includes(day);
               return (
-                <label key={day} className={`ndg-week-chip${checked ? " is-on" : ""}`}>
+                <label
+                  key={day}
+                  className={`ndg-week-chip${checked ? " is-on" : ""}`}
+                >
                   <input
                     type="checkbox"
                     value={day}
@@ -214,24 +270,8 @@ export function NovelDailyGoalDialog({
               );
             })}
           </div>
-          <p className="ndg-week-hint">休息日显示「今日休息 · 不计目标」，已写字数仍保留。</p>
         </div>
       </form>
-
-      <footer className="ui-dialog-foot">
-        <button type="button" className="ndg-dialog-btn ndg-dialog-cancel" disabled={saving} onClick={handleClose}>
-          取消
-        </button>
-        <button
-          type="submit"
-          form={formId}
-          className="ndg-dialog-btn ndg-dialog-save"
-          disabled={saving}
-          data-testid="novel-daily-goal-save"
-        >
-          {saving ? "保存中…" : "保存并同步"}
-        </button>
-      </footer>
     </Dialog>
   );
 }

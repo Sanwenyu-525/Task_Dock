@@ -2,7 +2,14 @@
 
 .novel-daily-goal-slot {
   flex: 0 0 auto;
-  margin-top: 10px;
+  width: 100%;
+  max-width: var(--msx-body-max);
+  margin: var(--space-2-5) auto var(--space-2);
+}
+
+/* 读取失败且无旧状态时卡片返回 null，避免空 slot 残留外边距。 */
+.novel-daily-goal-slot:empty {
+  display: none;
 }
 
 .ndg-card {
@@ -142,21 +149,21 @@
 }
 
 .ndg-badge--waiting {
-  color: #b45309;
-  background: #fffbeb;
-  border-color: #fde68a;
+  color: var(--status-warning);
+  background: var(--status-warning-soft);
+  border-color: var(--status-warning-border);
 }
 
 .ndg-badge--done {
-  color: #15803d;
-  background: #f0fdf4;
-  border-color: #bbf7d0;
+  color: var(--status-success);
+  background: var(--status-success-soft);
+  border-color: var(--color-success-border);
 }
 
 .ndg-badge--rest {
-  color: #7c5a2e;
-  background: #f6ecd6;
-  border-color: #e6d4ac;
+  color: var(--status-warning);
+  background: var(--status-warning-soft);
+  border-color: var(--status-warning-border);
 }
 
 .ndg-progress {
@@ -391,40 +398,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.ndg-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 38px;
-  padding: 0 16px;
-  border: 1px solid var(--accent, #4f46e5);
-  border-radius: 10px;
-  background: var(--accent, #4f46e5);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-
-.ndg-primary svg {
-  width: 15px;
-  height: 15px;
-}
-
-.ndg-primary:hover:not(:disabled) {
-  border-color: var(--accent-hover, #4338ca);
-  background: var(--accent-hover, #4338ca);
-}
-
-.ndg-primary:focus-visible,
-.ndg-dialog .ndg-preset:focus-visible,
-.ndg-dialog .ndg-week-chip:focus-within {
-  outline: 2px solid color-mix(in srgb, var(--accent, #4f46e5) 55%, transparent);
-  outline-offset: 2px;
-}
-
 .ndg-error-banner {
   display: flex;
   align-items: center;
@@ -440,208 +413,230 @@
   line-height: 1.55;
 }
 
-.ndg-error-retry {
-  flex: 0 0 auto;
-  padding: 3px 8px;
-  border: 1px solid #fca5a5;
-  border-radius: 7px;
-  background: #fff;
-  color: #b91c1c;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
 /* ── 设置弹层 ─────────────────────────────────────────────── */
 
-.ndg-dialog.ui-dialog {
-  width: min(400px, calc(100vw - 24px));
-  max-width: min(400px, calc(100vw - 24px));
-  border-radius: 14px;
-}
-
+/* 宽度与圆角由公共 size="sm"（max-width: 400px）与 --radius-dialog 提供。 */
 .ndg-dialog .ui-dialog-head {
   align-items: flex-start;
-  gap: var(--space-2);
-  padding: 16px 18px 0;
+  gap: var(--space-2-5);
+  padding: var(--space-4) var(--space-4) 0;
   border-bottom: 0;
 }
 
-.ndg-dialog .ui-dialog-head-slot {
+.ndg-dialog-head {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
+  gap: var(--space-2-5);
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.ndg-dialog-head-icon {
+.ndg-dialog-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 30px;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: var(--accent-soft, #eef2ff);
-  color: var(--accent, #4f46e5);
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
-.ndg-dialog-head-icon svg {
+.ndg-dialog-icon svg {
   width: 16px;
   height: 16px;
 }
 
-.ndg-dialog-head-copy {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
 .ndg-dialog-title {
   margin: 0;
-  font-size: 15px;
-  font-weight: 800;
-  line-height: 1.35;
-  color: var(--text-primary, #1a2333);
-}
-
-.ndg-dialog-desc {
-  margin: 3px 0 0;
-  color: var(--text-tertiary, #8b96a8);
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-secondary);
+  color: var(--text-primary);
 }
 
 .ndg-dialog .ui-dialog-body {
-  padding: 12px 18px 0;
-  overflow: visible;
+  padding: var(--space-3-5) var(--space-4) var(--space-2);
 }
 
 .ndg-field {
-  margin-top: 14px;
+  margin-top: var(--space-3);
 }
 
 .ndg-field:first-child {
   margin-top: 0;
 }
 
-.ndg-field-label {
-  display: block;
-  margin-bottom: 6px;
-  color: var(--text-primary, #1a2333);
-  font-size: 12px;
-  font-weight: 700;
+/* 标签行固定高度：预设态右侧是单位提示，自定义态在同一行内替换为输入组，避免纵向跳动。 */
+.ndg-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--btn-height);
+  margin-bottom: var(--space-1-5);
 }
 
-.ndg-field-label .ndg-label-hint {
-  margin-left: 6px;
-  color: var(--text-tertiary, #8b96a8);
-  font-weight: 500;
+.ndg-field-label {
+  color: var(--text-primary);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-caption);
+}
+
+.ndg-field-hint {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-caption);
+  white-space: nowrap;
 }
 
 .ndg-preset-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .ndg-preset {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
-  padding: 0 8px;
-  border: 1px solid var(--border-subtle, #e2e8f0);
-  border-radius: 9px;
-  background: var(--surface-raised, #ffffff);
-  color: var(--text-secondary, #5b6779);
-  font-size: 12.5px;
-  font-weight: 700;
+  min-height: var(--btn-height);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-control);
+  background: var(--field-bg);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-caption);
   cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
-.ndg-preset:hover {
-  border-color: var(--accent, #4f46e5);
+.ndg-preset:hover:not(:disabled) {
+  border-color: var(--accent);
   color: var(--accent-text, #3730a3);
 }
 
 .ndg-preset.is-active {
-  border-color: var(--accent, #4f46e5);
-  background: var(--accent-soft, #eef2ff);
+  border-color: var(--accent);
+  background: var(--accent-soft);
   color: var(--accent-text, #3730a3);
-  box-shadow: inset 0 0 0 1px var(--accent, #4f46e5);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-.ndg-custom-row {
-  display: flex;
+.ndg-preset:disabled {
+  cursor: not-allowed;
+}
+
+/* 自定义输入组位于标签行右侧，高度与预设按钮一致；单位「字」在输入框内，范围只由 placeholder 提示。 */
+.ndg-goal-input {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 7px;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+  height: var(--btn-height);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-control);
+  background: var(--field-bg);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease;
 }
 
-.ndg-custom-input {
-  width: 116px;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--border-subtle, #e2e8f0);
-  border-radius: 9px;
-  background: var(--surface-raised, #ffffff);
-  color: var(--text-primary, #1a2333);
-  font-size: 12.5px;
+.ndg-goal-input:focus-within {
+  border-color: var(--field-border-focus);
+  box-shadow: var(--control-shadow-focus);
+}
+
+.ndg-goal-input.is-invalid {
+  border-color: var(--status-error);
+  background: var(--status-error-soft);
+}
+
+.ndg-goal-input.is-invalid:focus-within {
+  box-shadow:
+    0 0 0 1px var(--status-error),
+    0 0 0 3px color-mix(in srgb, var(--status-error) 18%, transparent);
+}
+
+.ndg-goal-input input {
+  width: calc(var(--space-7) * 4);
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
   font-variant-numeric: tabular-nums;
   appearance: textfield;
   -moz-appearance: textfield;
 }
 
-.ndg-custom-input::-webkit-outer-spin-button,
-.ndg-custom-input::-webkit-inner-spin-button {
+.ndg-goal-input input:disabled {
+  cursor: not-allowed;
+}
+
+.ndg-goal-input input::-webkit-outer-spin-button,
+.ndg-goal-input input::-webkit-inner-spin-button {
   margin: 0;
   appearance: none;
 }
 
-.ndg-custom-input.is-invalid {
-  border-color: #b91c1c;
-  background: #fef2f2;
+.ndg-goal-unit {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: 1;
+  white-space: nowrap;
 }
 
-.ndg-custom-unit {
-  color: var(--text-tertiary, #8b96a8);
-  font-size: 12px;
-}
-
+/* 错误槽常驻 DOM 并用 min-height 占位：校验错误与后端错误都显示在这里，出现/消失不推动布局。 */
 .ndg-field-error {
-  display: none;
-  margin: 6px 0 0;
-  color: #b91c1c;
-  font-size: 11.5px;
-  line-height: 1.5;
-}
-
-.ndg-field-error.is-visible {
-  display: block;
+  min-height: var(--space-4);
+  margin: var(--space-1) 0 0;
+  color: var(--status-error);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  overflow-wrap: anywhere;
 }
 
 .ndg-week-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .ndg-week-chip {
   position: relative;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
-  border: 1px solid var(--border-subtle, #e2e8f0);
-  border-radius: 9px;
-  background: var(--surface-raised, #ffffff);
-  color: var(--text-secondary, #5b6779);
-  font-size: 12.5px;
-  font-weight: 700;
+  min-height: var(--btn-height);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-control);
+  background: var(--field-bg);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
   cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .ndg-week-chip input {
@@ -654,199 +649,247 @@
   white-space: nowrap;
 }
 
-.ndg-week-chip:hover {
-  border-color: var(--accent, #4f46e5);
+.ndg-week-chip:hover:not(:has(input:disabled)) {
+  border-color: var(--accent);
 }
 
 .ndg-week-chip.is-on {
-  border-color: var(--accent, #4f46e5);
-  background: var(--accent-soft, #eef2ff);
+  border-color: var(--accent);
+  background: var(--accent-soft);
   color: var(--accent-text, #3730a3);
-  box-shadow: inset 0 0 0 1px var(--accent, #4f46e5);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-.ndg-week-hint {
-  margin: 6px 0 0;
-  color: var(--text-tertiary, #94a3b8);
-  font-size: 11px;
-  line-height: 1.5;
+.ndg-week-chip:has(input:disabled) {
+  cursor: not-allowed;
 }
 
 .ndg-dialog .ui-dialog-foot {
-  gap: 8px;
-  padding: 14px 18px 16px;
+  padding: var(--space-2) var(--space-4) var(--space-4);
   border-top: 0;
 }
 
-.ndg-dialog-btn {
-  display: inline-flex;
+/* 操作组撑满 footer 并右对齐；DOM 顺序为保存并同步在前、取消在最右。
+   按钮外观全部复用公共 .btn / .btn.primary，不在此覆写颜色、边框、圆角或高度。 */
+.ndg-dialog-actions {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-width: 84px;
-  min-height: 36px;
-  padding: 0 14px;
-  border-radius: 9px;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  width: 100%;
 }
 
-.ndg-dialog-cancel {
-  border: 1px solid var(--border-strong, #cbd5e1);
-  background: var(--surface-raised, #ffffff);
-  color: var(--text-secondary, #5b6779);
+.ndg-dialog-actions .btn {
+  white-space: nowrap;
 }
 
-.ndg-dialog-cancel:hover:not(:disabled) {
-  background: var(--surface-base, #f1f5f9);
-  color: var(--text-primary, #1a2333);
+.ndg-dialog .ndg-preset:focus-visible,
+.ndg-dialog .ndg-week-chip:focus-within {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: var(--space-0-5);
 }
 
-.ndg-dialog-save {
-  border: 1px solid var(--accent, #4f46e5);
-  background: var(--accent, #4f46e5);
-  color: #fff;
-}
-
-.ndg-dialog-save:hover:not(:disabled) {
-  border-color: var(--accent-hover, #4338ca);
-  background: var(--accent-hover, #4338ca);
-}
-
-.ndg-dialog-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-/* 接入现有正文列时的紧凑横排：E–H 右侧资料栏已占用原型侧栏位置，避免再压一条 300px 栏。 */
+/* 接入正文列的紧凑日目标卡：头部跨满整行，主数据/进度/meta/来源纵向排列；
+   齿轮随头部落在卡片右上角，空态为左文右按钮的单行引导。 */
 .ndg-card--compact {
-  display: grid;
-  grid-template-columns: minmax(180px, 0.82fr) minmax(250px, 1.18fr);
-  column-gap: 16px;
-  row-gap: 8px;
-  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
 }
 
 .ndg-card--compact .ndg-head {
-  grid-column: 1;
-  grid-row: 1;
-  align-self: center;
+  align-self: stretch;
+}
+
+.ndg-card--compact .ndg-head-icon {
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-md);
+}
+
+.ndg-card--compact .ndg-title {
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-card-title);
+}
+
+.ndg-card--compact .ndg-date {
+  margin-top: var(--space-0-5);
+  font-size: var(--font-size-micro);
+}
+
+.ndg-card--compact .ndg-settings {
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-control);
 }
 
 .ndg-card--compact .ndg-main {
-  grid-column: 2;
-  grid-row: 1;
-  align-self: center;
   margin: 0;
+  gap: var(--space-2);
 }
 
 .ndg-card--compact .ndg-total {
-  font-size: 28px;
+  font-size: var(--font-size-page-title);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.1;
 }
 
-.ndg-card--compact .ndg-progress,
-.ndg-card--compact .ndg-progress-meta,
-.ndg-card--compact .ndg-split,
-.ndg-card--compact .ndg-rest-note,
-.ndg-card--compact .ndg-rules,
-.ndg-card--compact .ndg-error-banner {
-  grid-column: 1 / -1;
+.ndg-card--compact .ndg-denom,
+.ndg-card--compact .ndg-unit {
+  font-size: var(--font-size-caption);
+}
+
+.ndg-card--compact .ndg-badge {
+  min-height: var(--btn-height-sm);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-caption);
+}
+
+.ndg-card--compact .ndg-progress {
+  height: var(--space-1-5);
 }
 
 .ndg-card--compact .ndg-progress-meta {
   margin-top: 0;
+  gap: var(--space-2);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
 }
 
+/* 来源压成单行内联数据：去掉小卡边框、背景与 padding，保留 testid 与字数文本。 */
 .ndg-card--compact .ndg-split {
-  margin-top: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5) var(--space-4);
+  margin-top: 0;
 }
 
 .ndg-card--compact .ndg-source {
-  padding: 8px 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.ndg-card--compact .ndg-source-top {
+  gap: var(--space-1);
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  white-space: nowrap;
 }
 
 .ndg-card--compact .ndg-source-num {
-  margin-top: 2px;
-  font-size: 16px;
+  margin-top: 0;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-secondary);
+}
+
+.ndg-card--compact .ndg-source-num small {
+  margin-left: var(--space-0-5);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-tertiary);
 }
 
 .ndg-card--compact .ndg-source-sub,
+.ndg-card--compact .ndg-rest-note,
 .ndg-card--compact .ndg-rules {
   display: none;
 }
 
-.ndg-card--compact .ndg-rest-note {
-  margin-top: 2px;
-  padding: 8px 10px;
+/* 休息日徽标已表达「今日休息 · 不计目标」，meta 与长说明在 compact 下重复，一并隐藏。 */
+.ndg-card--compact[data-status="rest"] .ndg-progress-meta {
+  display: none;
 }
 
+/* 空态：左文右按钮；大图标与长说明仅非 compact 保留（DOM 不删）。 */
 .ndg-card--compact .ndg-empty {
-  grid-column: 1 / -1;
-  padding: 14px 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0;
+  text-align: left;
 }
 
-.ndg-card--compact .ndg-empty-icon {
-  width: 40px;
-  height: 40px;
-  margin-bottom: 8px;
+.ndg-card--compact .ndg-empty-copy {
+  min-width: 0;
 }
 
-.ndg-card--compact .ndg-empty p {
-  margin: 5px auto 10px;
+.ndg-card--compact .ndg-empty h3 {
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.4;
 }
 
-@media (max-width: 720px) {
-  .ndg-card--compact {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.ndg-card--compact .ndg-empty-words {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-caption);
+  line-height: 1.45;
+}
 
-  .ndg-card--compact .ndg-head,
-  .ndg-card--compact .ndg-main {
-    grid-column: 1;
-    grid-row: auto;
-  }
+.ndg-card--compact .ndg-empty-source {
+  color: var(--text-tertiary);
+}
 
-  .ndg-card--compact .ndg-main {
-    margin-top: 2px;
-  }
+.ndg-card--compact .ndg-empty-icon,
+.ndg-card--compact .ndg-empty > p {
+  display: none;
+}
+
+.ndg-card--compact .ndg-empty-action {
+  flex: 0 0 auto;
+}
+
+.ndg-card--compact .ndg-error-banner {
+  margin-top: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-caption);
 }
 
 @media (max-width: 560px) {
-  .ndg-card {
-    padding: 16px;
+  /* compact 单列模型在窄屏保持自身 padding；非 compact 历史形态收紧到 16px。 */
+  .ndg-card:not(.ndg-card--compact) {
+    padding: var(--space-4);
   }
 
   .ndg-main {
-    gap: 6px;
+    gap: var(--space-1-5);
   }
 
   .ndg-badge {
     margin-left: 0;
   }
 
-  .ndg-source-split {
-    grid-template-columns: 1fr;
+  /* 空态在窄屏纵向堆叠，CTA 占满整行。 */
+  .ndg-card--compact .ndg-empty {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ndg-card--compact .ndg-empty-action {
+    width: 100%;
   }
 
   .ndg-dialog .ui-dialog-head,
   .ndg-dialog .ui-dialog-body,
   .ndg-dialog .ui-dialog-foot {
-    padding-left: 14px;
-    padding-right: 14px;
+    padding-left: var(--space-3-5);
+    padding-right: var(--space-3-5);
   }
 
-  .ndg-preset-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
+  /* 窄屏仍保持目标四列、休息日七列（minmax(0,1fr) 不撑破），仅收紧休息日间距。 */
   .ndg-week-grid {
-    gap: 5px;
-  }
-
-  .ndg-week-chip {
-    min-height: 38px;
+    gap: var(--space-1);
   }
 }
 
@@ -856,8 +899,7 @@
   .ndg-settings,
   .ndg-preset,
   .ndg-week-chip,
-  .ndg-primary,
-  .ndg-dialog-btn {
+  .ndg-goal-input {
     transition: none;
   }
 }

@@ -1,4 +1,4 @@
-import { AlertTriangle, Eye, LocateFixed, Pencil, Smartphone, WifiOff } from "lucide-react";
+import { AlertTriangle, Eye, LocateFixed, Pencil, WifiOff } from "lucide-react";
 import type { NovelHandoffProgress, NovelHandoffState } from "../../../lib/bridge/novel";
 import "./novelHandoff.css";
 
@@ -98,21 +98,9 @@ export function NovelHandoffStrip({
   if (loading && !state?.phone) return null;
 
   const phone = state?.phone ?? null;
-  if (!phone) {
-    return (
-      <div className="novel-handoff-strip" data-testid="novel-handoff-empty">
-        <span className="novel-handoff-strip__icon" aria-hidden="true">
-          <Smartphone />
-        </span>
-        <div className="novel-handoff-strip__main">
-          <p className="novel-handoff-strip__title">手机还没有同步过阅读位置</p>
-          <p className="novel-handoff-strip__meta">
-            手机端首次打开并同步后，这里会显示它读到或改到的章节。
-          </p>
-        </div>
-      </div>
-    );
-  }
+  // 首次同步前没有可执行动作也没有真实数据，不渲染说明性空横幅；
+  // 错误、章节缺失、已有手机记录与离线缓存等状态仍在上方/下方分支保留。
+  if (!phone) return null;
 
   const missing = isHandoffChapterMissing(state, phone);
   const time = formatHandoffTime(phone.updatedAt);

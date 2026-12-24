@@ -85,7 +85,7 @@ export function NovelDailyGoalCard({
       return (
         <span className="ndg-badge ndg-badge--done" data-testid="novel-daily-status">
           <Check aria-hidden="true" />
-          已达标 +{formatDailyWords(overWords)} 字
+          已达标
         </span>
       );
     }
@@ -101,7 +101,7 @@ export function NovelDailyGoalCard({
       return (
         <span className="ndg-badge ndg-badge--waiting" data-testid="novel-daily-status">
           <Target aria-hidden="true" />
-          未达标 · 还差 {formatDailyWords(remaining)} 字
+          未达标
         </span>
       );
     }
@@ -116,28 +116,43 @@ export function NovelDailyGoalCard({
           <h2 className="ndg-title">今日写作目标</h2>
           <div className="ndg-date">{dateText}</div>
         </div>
-        <button
-          type="button"
-          className="ndg-settings"
-          onClick={onOpenSettings}
-          aria-label="设置今日写作目标"
-          data-testid="novel-daily-goal-settings"
-        >
-          <Settings aria-hidden="true" />
-        </button>
+        {/* compact 未设置时由空态主 CTA 承担唯一入口；已设置（含休息日）后齿轮固定在头部右上角。 */}
+        {(!compact || status !== "none") && (
+          <button
+            type="button"
+            className="ndg-settings"
+            onClick={onOpenSettings}
+            aria-label="设置今日写作目标"
+            data-testid="novel-daily-goal-settings"
+          >
+            <Settings aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       {status === "none" ? (
         <div className="ndg-empty">
           <div className="ndg-empty-icon" aria-hidden="true"><Target /></div>
-          <h3>还没有设置每日目标</h3>
+          <div className="ndg-empty-copy">
+            <h3>还没有设置每日目标</h3>
+            {total > 0 && (
+              <div className="ndg-empty-words">
+                今天已写 <strong>{formatDailyWords(total)}</strong> 字
+                {(!compact || phoneWords > 0) && (
+                  <span className="ndg-empty-source">
+                    （电脑 {formatDailyWords(computerWords)} · 手机 {formatDailyWords(phoneWords)}）
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
           <p>设一个每天可完成的字数目标，电脑与手机的保存进度会合并展示；休息日可单独指定。</p>
-          {total > 0 && (
-            <div className="ndg-empty-words">
-              今天已写 <strong>{formatDailyWords(total)}</strong> 字（电脑 {formatDailyWords(computerWords)} · 手机 {formatDailyWords(phoneWords)}）
-            </div>
-          )}
-          <button type="button" className="ndg-primary" onClick={onOpenSettings} data-testid="novel-daily-goal-set">
+          <button
+            type="button"
+            className="btn primary sm ndg-empty-action"
+            onClick={onOpenSettings}
+            data-testid="novel-daily-goal-set"
+          >
             <Settings aria-hidden="true" />
             设定目标
           </button>
@@ -246,7 +261,7 @@ export function NovelDailyGoalCard({
         <div className="ndg-error-banner" role="alert">
           <span>{error}</span>
           {onRetry && (
-            <button type="button" className="ndg-error-retry" onClick={onRetry}>
+            <button type="button" className="btn sm ghost" onClick={onRetry}>
               重试
             </button>
           )}

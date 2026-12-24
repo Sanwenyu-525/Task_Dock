@@ -90,10 +90,11 @@ describe("NovelHandoffStrip", () => {
     expect(screen.queryByRole("button", { name: "定位到该章" })).toBeNull();
   });
 
-  it("shows a non-fabricated empty state before first sync", () => {
+  it("does not render a handoff banner before first sync", () => {
     render(<NovelHandoffStrip state={state({ phone: null })} />);
 
-    expect(screen.getByText("手机还没有同步过阅读位置")).toBeTruthy();
+    expect(screen.queryByTestId("novel-handoff-empty")).toBeNull();
+    expect(screen.queryByText("手机还没有同步过阅读位置")).toBeNull();
     expect(screen.queryByRole("button", { name: "定位到该章" })).toBeNull();
   });
 });

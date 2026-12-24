@@ -139,10 +139,10 @@ export function ChapterWordGoal({ chapter, wordCount, archived, disabled = false
     <div className="chapter-word-goal-summary">
       <Target size={12} aria-hidden="true" />
       {target === null ? <span>本章未设置目标</span> : <>
-        <span>已写 <strong>{wordCount}</strong> 字 · 目标 {target} 字</span>
+        <span className="chapter-word-goal-target">本章目标 <strong>{target}</strong> 字</span>
         {reached
           ? <span className="chapter-word-goal-reached"><CheckCircle2 size={12} aria-hidden="true" />已达标</span>
-          : <span>还差 <strong>{target - wordCount}</strong> 字</span>}
+          : <span className="chapter-word-goal-remaining">还差 <strong>{target - wordCount}</strong> 字</span>}
       </>}
     </div>
     {target !== null && (
@@ -153,17 +153,18 @@ export function ChapterWordGoal({ chapter, wordCount, archived, disabled = false
         aria-valuemin={0}
         aria-valuemax={target}
         aria-valuenow={Math.min(wordCount, target)}
+        aria-valuetext={`已写 ${wordCount} 字，目标 ${target} 字，${reached ? "已达标" : `还差 ${target - wordCount} 字`}`}
       >
         <div className="chapter-word-goal-fill" style={{ width: `${progress * 100}%` }} />
       </div>
     )}
-    <button type="button" className="ws-btn ws-btn-quiet" disabled={archived || disabled}
+    <button type="button" className="btn ghost sm chapter-word-goal-edit" disabled={archived || disabled}
       onClick={beginEdit} data-tip={archived ? "项目已归档，恢复后可调整本章目标" : undefined}>
       {target === null ? "设置本章目标" : "修改本章目标"}
     </button>
     {!editing && message && <span className="chapter-word-goal-message" role="status">{message}</span>}
     {!editing && error && <span className="chapter-word-goal-error" role="alert">{error}
-      <button type="button" className="ws-btn" onClick={() => void refreshGoal()}>重试读取本章目标</button>
+      <button type="button" className="btn ghost sm" onClick={() => void refreshGoal()}>重试读取本章目标</button>
     </span>}
     <Dialog open={editing && !archived} title="本章字数目标" size="sm" onClose={close} dismissOnScrim={!pending}
       footer={<>

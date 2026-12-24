@@ -2801,7 +2801,7 @@ const [findNonce, setFindNonce] = useState(0);
                   className="manuscript-blank-chapter"
                   icon={<Pencil size={22} />}
                   title="这一章还没有正文"
-                  hint="从第一句话开始；停止输入约 1 秒后自动保存到本地数据库，也可以随时手动切换章节。"
+                  hint="从第一句话开始；停止输入后会自动保存。"
                   action={
                     <button
                       type="button"
@@ -2825,7 +2825,7 @@ const [findNonce, setFindNonce] = useState(0);
                     value={draft}
                     readOnly={archived}
                     spellCheck={false}
-                    placeholder="在这里写正文…（纯文本，自动保存）"
+                    placeholder="在这里写正文…"
                     aria-label={`${chapter?.title ?? "章节"}正文`}
                     aria-describedby={editorHintId}
                     onChange={(e) => {
