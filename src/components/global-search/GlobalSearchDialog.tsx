@@ -17,7 +17,6 @@ import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from "reac
 import { createPortal } from "react-dom";
 import {
   X,
-  CircleX,
   Search,
   Clock,
   Wand2,
@@ -293,10 +292,10 @@ export function GlobalSearchDialog({
           heroOpen
             ? scoped
               ? "在当前项目里搜索…"
-              : "搜索任务、剪贴板、应用与组件…"
+              : "搜索任务、剪贴板、应用、网址与组件…"
             : scoped
               ? "搜索当前项目内的任务、文件、工作现场与规划…"
-              : "搜索任务、剪贴板、收集箱、文件、应用、Agent、现场与规划…"
+              : "搜索任务、剪贴板、收集箱、文件、应用、网址、Agent、现场与规划…"
         }
         aria-label="搜索关键词"
         maxLength={200}
@@ -304,6 +303,13 @@ export function GlobalSearchDialog({
         onCompositionStart={ime.onCompositionStart}
         onCompositionEnd={ime.onCompositionEnd}
       />
+      {loading ? (
+        <span className="gs-loading" role="status" aria-label="搜索中">
+          <Spinner size={14} />
+        </span>
+      ) : null}
+      {/* 输入框只保留右侧这一枚 X：有内容时出现，点击清空输入框（不做第二个关闭按钮；
+          关闭走 Esc / 点击外部 / 模态遮罩）。 */}
       {query ? (
         <button
           type="button"
@@ -318,25 +324,9 @@ export function GlobalSearchDialog({
             inputRef.current?.focus();
           }}
         >
-          {/* 清空与关闭在同一行：不能用两个相同 X（验收 UI-21）。
-              清空用 CircleX，关闭保留 X，两者 aria-label/data-tip 各自明确。 */}
-          <CircleX size={14} strokeWidth={2} aria-hidden="true" />
+          <X size={15} strokeWidth={2} aria-hidden="true" />
         </button>
       ) : null}
-      {loading ? (
-        <span className="gs-loading" role="status" aria-label="搜索中">
-          <Spinner size={14} />
-        </span>
-      ) : null}
-      <button
-        type="button"
-        className="gs-iconbtn"
-        aria-label="关闭搜索"
-        data-tip="关闭 (Esc)"
-        onClick={closeSearch}
-      >
-        <X size={15} strokeWidth={2} aria-hidden="true" />
-      </button>
     </div>
   );
 
@@ -642,7 +632,15 @@ export function GlobalSearchDialog({
   }
 
   return createPortal(
-    <div className="ui-dialog-mask gs-mask" ref={rootRef} onKeyDown={onKeyDown}>
+    <div
+      className="ui-dialog-mask gs-mask"
+      ref={rootRef}
+      onKeyDown={onKeyDown}
+      // 模态形态没有可见的关闭按钮：点遮罩空白处同样关闭（与 Esc 并存）。
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) closeSearch();
+      }}
+    >
       <div
         className={`ui-dialog gs-panel${heroOpen ? " is-hero" : ""}`}
         role="dialog"

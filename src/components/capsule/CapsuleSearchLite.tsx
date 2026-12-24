@@ -250,8 +250,8 @@ export default function CapsuleSearchLite({ onBack }: { onBack: () => void }) {
     setNotice(null);
     const id = item.target_id ?? item.id;
 
-    // 应用类：直接在胶囊里启动（不需要打开工作台）。
-    if (item.category === "apps") {
+    // 应用 / 网址：直接在胶囊里启动（网址由后端按 target_type 打开，不需要打开工作台）。
+    if (item.category === "apps" || item.category === "websites") {
       void (async () => {
         try {
           const result = await navNavigate(id, { action: "focus_or_launch" });

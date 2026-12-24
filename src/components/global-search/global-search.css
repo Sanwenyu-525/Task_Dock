@@ -254,8 +254,11 @@
     color: var(--text-tertiary);
     position: sticky;
     top: 0;
+    /* 个别主题的 --dialog-face 是带 3–4% 透明的渐变，吸顶组头会透出下方滚动内容；
+       先用实色打底再叠主题外观，并抬到 sticky 层，任何主题下都完全遮住。 */
     background: var(--dialog-face);
-    z-index: var(--z-content);
+    background-color: var(--color-bg-elevated, #ffffff);
+    z-index: var(--z-sticky, 5);
   }
 
   .gs-group-more {
@@ -388,6 +391,7 @@
   .gs-panel .gs-group[data-category="capture"] { --gs-cat: #6d28d9; }
   .gs-panel .gs-group[data-category="shelf"] { --gs-cat: #15803d; }
   .gs-panel .gs-group[data-category="apps"] { --gs-cat: #4f46e5; }
+  .gs-panel .gs-group[data-category="websites"] { --gs-cat: #c2410c; }
   .gs-panel .gs-group[data-category="components"] { --gs-cat: #0f766e; }
   .gs-panel .gs-group[data-category="agents"] { --gs-cat: #a21caf; }
   .gs-panel .gs-group[data-category="workspace"] { --gs-cat: #2563eb; }
@@ -402,6 +406,7 @@
   :root[data-theme="dark"] .gs-panel .gs-group[data-category="capture"] { --gs-cat: #a78bfa; }
   :root[data-theme="dark"] .gs-panel .gs-group[data-category="shelf"] { --gs-cat: #4ade80; }
   :root[data-theme="dark"] .gs-panel .gs-group[data-category="apps"] { --gs-cat: #818cf8; }
+  :root[data-theme="dark"] .gs-panel .gs-group[data-category="websites"] { --gs-cat: #fb923c; }
   :root[data-theme="dark"] .gs-panel .gs-group[data-category="components"] { --gs-cat: #2dd4bf; }
   :root[data-theme="dark"] .gs-panel .gs-group[data-category="agents"] { --gs-cat: #e879f9; }
   :root[data-theme="dark"] .gs-panel .gs-group[data-category="workspace"] { --gs-cat: #60a5fa; }

@@ -145,10 +145,25 @@ describe("弹窗渲染", () => {
     });
   });
 
-  it("关闭按钮：关闭弹窗（R13）", () => {
+  it("输入框只保留右侧清除按钮：空内容不显示，不再有单独的关闭按钮", () => {
     useGlobalSearchStore.setState({ open: true, query: "" });
     render(<GlobalSearchDialog />);
-    fireEvent.click(screen.getByRole("button", { name: "关闭搜索" }));
+    expect(screen.queryByRole("button", { name: "清空搜索" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "关闭搜索" })).toBeNull();
+    const input = screen.getByRole("textbox", { name: "搜索关键词" });
+    fireEvent.change(input, { target: { value: "登录" } });
+    // 输入行只有这一枚 X，点击即清空输入框内容
+    expect(document.querySelectorAll(".gs-input-row .gs-iconbtn")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "清空搜索" }));
+    expect(useGlobalSearchStore.getState().query).toBe("");
+    expect(screen.queryByRole("button", { name: "清空搜索" })).toBeNull();
+  });
+
+  it("模态形态关闭：点击遮罩空白处关闭弹窗（不再依赖输入行关闭按钮）", () => {
+    useGlobalSearchStore.setState({ open: true, query: "" });
+    render(<GlobalSearchDialog />);
+    const mask = document.querySelector(".gs-mask")!;
+    fireEvent.mouseDown(mask);
     expect(useGlobalSearchStore.getState().open).toBe(false);
   });
 

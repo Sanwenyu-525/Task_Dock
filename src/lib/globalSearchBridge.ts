@@ -42,6 +42,8 @@ export const GLOBAL_SEARCH_CATEGORIES = [
   "capture",
   "shelf",
   "apps",
+  // 网址：已保存的 `navigation_targets` 中 target_type='url' 的条目，与应用分开。
+  "websites",
   // 组件库：外部组件索引（后端）+ 内置目录（前端静态索引合并）。
   "components",
   "agents",
@@ -74,6 +76,7 @@ export const GLOBAL_SEARCH_CATEGORY_LABELS: Record<GlobalSearchCategoryFilter, s
   capture: "收集箱",
   shelf: "文件暂存",
   apps: "应用",
+  websites: "网址",
   components: "组件库",
   agents: "Agent",
   workspace: "工作现场",

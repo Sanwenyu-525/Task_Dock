@@ -2,7 +2,7 @@
 //!
 //! 分三层，边界互不重叠：
 //! 1. **有真实图标身份**：
-//!    - 「应用」分类携带 `navigation_targets.id`，可解析到目标真实图标：
+//!    - 「应用」「网址」分类携带 `navigation_targets.id`，可解析到目标真实图标：
 //!      可执行应用 → `nav_app_icon` 提取的 exe 图标（与「应用」页磁贴同一份缓存）；
 //!      网址目标 → 站点 favicon（与「网址」页同一套抓取/缓存），URL 由目标清单补全。
 //!    - 链接类条目（剪贴板 `url` / 收集箱 `link`）结果里本身带网址，
@@ -105,6 +105,7 @@ const CATEGORY_ICONS: Record<string, typeof Type> = {
   capture: StickyNote,
   shelf: File,
   apps: AppWindow,
+  websites: Globe,
   components: Boxes,
   agents: Bot,
   workspace: PanelsTopLeft,
@@ -128,7 +129,7 @@ export function resolveKindIcon(kind: string, category: string): typeof Type {
 /**
  * 判定结果项可用的真实图标来源（纯函数，便于单测）。
  *
- * - 只有 `apps` 分类的 `target_id` 是可信目标身份；其他分类的 `target_id` 是跳转定位主键
+ * - 只有 `apps` / `websites` 分类的 `target_id` 是可信目标身份；其他分类的 `target_id` 是跳转定位主键
  *   （任务 id、剪贴板条目 id…），不能拿去提取应用图标。
  * - 空字符串/空白按「没有身份」处理，不把空 id 透传给后端。
  */
@@ -137,7 +138,8 @@ export function resolveSearchIcon(item: {
   kind: string;
   target_id: string | null;
 }): SearchIconSource {
-  const targetId = item.category === "apps" ? (item.target_id ?? "").trim() : "";
+  const isTargetCategory = item.category === "apps" || item.category === "websites";
+  const targetId = isTargetCategory ? (item.target_id ?? "").trim() : "";
   if (targetId) return { type: "app", targetId };
   return { type: "placeholder" };
 }

@@ -120,7 +120,7 @@ export function navigateToSearchResult(
   showNotice: (message: string) => boolean,
 ) {
   const id = item.target_id ?? item.id;
-  if (item.category === "apps") {
+  if (item.category === "apps" || item.category === "websites") {
     void launchApp(id, showNotice);
   } else if (item.category === "agents") {
     navigateToAgent(item.parent_id && id ? {

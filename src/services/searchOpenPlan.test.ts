@@ -74,10 +74,15 @@ describe("searchOpenPlan", () => {
     });
   });
 
-  it("routes app categories to unified launch and reports unknown categories", () => {
+  it("routes app / website categories to unified launch and reports unknown categories", () => {
     expect(planSearchOpen(item({ category: "apps", kind: "application", target_id: "app-1" }), "")).toEqual({
       kind: "app",
       targetId: "app-1",
+    });
+    // 网址分类同样走统一启动（后端按 target_type='url' 打开网址），不能落到不支持的定位页。
+    expect(planSearchOpen(item({ category: "websites", kind: "url", target_id: "site-1" }), "")).toEqual({
+      kind: "app",
+      targetId: "site-1",
     });
     expect(planSearchOpen(item({ category: "mystery" }), "")).toEqual({ kind: "unsupported" });
   });

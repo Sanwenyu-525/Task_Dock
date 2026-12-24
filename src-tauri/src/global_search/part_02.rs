@@ -549,6 +549,9 @@ pub fn run_search_scoped(
         if want("apps") {
             push("apps", search_apps(conn, &query, &pat, sql_limit))?;
         }
+        if want("websites") {
+            push("websites", search_websites(conn, &query, &pat, sql_limit))?;
+        }
         if want("components") {
             push(
                 "components",

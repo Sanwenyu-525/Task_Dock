@@ -32,7 +32,7 @@ GlobalSearchDialog（常挂载，open 控制渲染）
 - **不建第二套数据库**：直接查询现有业务表；无复制表、无派生索引（见 §10 性能）。
 - **只读**：搜索不写任何业务表；`with_read` 连接本身 `query_only`。
 
-## 2. 数据源列表（12 类）
+## 2. 数据源列表（13 类）
 
 | 分类 | 表 | 搜索字段 | 备注 |
 |---|---|---|---|
@@ -40,7 +40,8 @@ GlobalSearchDialog（常挂载，open 控制渲染）
 | clipboard | `clipboard_items` | 正文、预览、标题、来源应用、来源窗口标题、文件路径 | 不返回正文/HTML/二进制，只给 preview；置顶收藏优先 |
 | capture | `quick_capture_items` | 内容、链接、备注、类型 | 覆盖 inbox/handled/converted；未处理优先 |
 | shelf | `shelf_items` | 显示名、内容（含链接 URL）、备注、原始/托管路径 | 不读文件内容；`exists_state=missing` 如实标注「文件已失效」 |
-| apps | `navigation_targets` | 显示名、分类、URL、路径、app_key、窗口标题提示、exe 路径 | 仅已保存目标（`hidden=0`）；已发现（未登记）应用暂不搜索，见 §11 |
+| apps | `navigation_targets` | 显示名、分类、URL、路径、app_key、窗口标题提示、exe 路径 | 仅已保存目标（`hidden=0`）且排除网址（`target_type='url'`）；已发现（未登记）应用暂不搜索，见 §11 |
+| websites | `navigation_targets` | 显示名、分类、URL | 仅 `target_type='url'` 的已保存网址（`hidden=0`），与「应用与网址」页的网址口径一致；结果带目标 id，可解析站点 favicon |
 | components | `component_entries` + `component_tokens`（JOIN `component_sources`） | 名称、导出名、描述、路径、分类、来源名；Token 名与值 | 只搜全局作用域（`scope='global'`）组件源的已发布扫描索引；内置组件目录由前端按需合并（组件 / Hook / Token） |
 | agents | `agent_sessions` + `agent_runs`（JOIN `agent_sources`） | 会话标题、外部 ID、来源名、轮次任务标题 | 强制 `origin='real'` 且来源 `hidden=0`（对齐 snapshot_query 隔离）；不触碰对话内容/payload/meta |
 | workspace | `workspace_snapshots`（LEFT JOIN `tasks`） | 现场名、备注、关联任务标题 | 恢复现场绝不因点击搜索结果触发 |
@@ -91,12 +92,12 @@ interface GlobalSearchGroup { category: string; items: GlobalSearchResult[]; has
 interface GlobalSearchResponse { query: string; groups: GlobalSearchGroup[]; total_returned: number; }
 ```
 
-组顺序固定（tasks → clipboard → capture → shelf → apps → components → agents → workspace → planning → notes → life → knowledge），
+组顺序固定（tasks → clipboard → capture → shelf → apps → websites → components → agents → workspace → planning → notes → life → knowledge），
 只返回有命中的分组；项目作用域下顺序不变，只是无关联分类整体缺席。
 
 ## 5. 分类规则
 
-前端分类筛选（全部 + 12 类）与后端一一对应；选择分类后仅查询该类别，避免无用请求。
+前端分类筛选（全部 + 13 类）与后端一一对应；选择分类后仅查询该类别，避免无用请求。
 分类名常量：后端 `global_search::CATEGORIES`、前端 `GLOBAL_SEARCH_CATEGORIES`，两侧一一对应。
 `components` 分类由两条来源合并：后端返回全局作用域外部组件源索引（`component_entries` / `component_tokens`），
 前端在「全部 / 组件库」分类且无项目作用域时按需动态加载内置静态目录（组件 / Hook / Token）并按匹配等级合并、
@@ -231,6 +232,16 @@ SQL 全部参数绑定；LIKE 模式转义 `\ % _` + `ESCAPE '\'`（对齐 `clip
 - 验收资料：`tmp/acceptance/global-search/`。
 
 ## 13. 变更记录
+
+### 2026-12-24：应用与网址拆分、吸顶组头遮罩、输入行单清除按钮
+
+- **应用 / 网址拆分**：新增 `websites` 分类（`navigation_targets.target_type='url'`），`apps` 排除网址目标；
+  分类顺序 `apps → websites → components`。网址结果复用应用的真实图标链路（站点 favicon）、统一启动
+  （后端按 `target_type` 打开网址）与打开计划，工作台、桌面舱、开始菜单与胶囊同步兼容。
+- **吸顶组头完全不透明**：`.gs-group-head` 先铺实色 `--color-bg-elevated` 再叠 `--dialog-face`，
+  并抬到 `--z-sticky` 层；个别主题的 `--dialog-face` 是带 3–4% 透明的渐变，此前滚动内容会从组头下透出。
+- **输入框只保留右侧清除按钮**：删除左侧 CircleX 与常驻关闭 X；有关键词时显示右侧 `X`（`清空搜索`），
+  点击清空输入并把分类复位「全部」。关闭走 Esc / 点击外部 / 模态遮罩点击（模态不再有可见关闭按钮）。
 
 ### 2026-12-18：胶囊搜索交互打磨
 

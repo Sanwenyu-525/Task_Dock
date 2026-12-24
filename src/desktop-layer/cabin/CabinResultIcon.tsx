@@ -54,6 +54,7 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   capture: StickyNote,
   shelf: File,
   apps: Type,
+  websites: Globe,
   components: Boxes,
   agents: Bot,
   workspace: PanelsTopLeft,

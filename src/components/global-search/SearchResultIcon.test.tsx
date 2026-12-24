@@ -71,8 +71,13 @@ beforeEach(() => {
 });
 
 describe("resolveSearchIcon", () => {
-  it("仅应用分类的目标 id 视为真实图标身份", () => {
+  it("仅应用与网址分类的目标 id 视为真实图标身份", () => {
     expect(resolveSearchIcon(item({}))).toEqual({ type: "app", targetId: "t1" });
+    // 网址目标同样携带 navigation_targets.id：才能解析到站点 favicon。
+    expect(resolveSearchIcon(item({ category: "websites", kind: "url", target_id: "site-1" }))).toEqual({
+      type: "app",
+      targetId: "site-1",
+    });
     // 其他分类的 target_id 是跳转定位主键（任务/剪贴板条目 id），不能拿去提取应用图标。
     expect(resolveSearchIcon(item({ category: "tasks", kind: "task", target_id: "task-9" }))).toEqual({
       type: "placeholder",
@@ -89,7 +94,7 @@ describe("resolveSearchIcon", () => {
     ).toEqual({ type: "placeholder" });
   });
 
-  // 契约锁死：除 apps 外的分类一律没有真实图标身份，target_id 是跳转定位主键，
+  // 契约锁死：除 apps / websites 外的分类一律没有真实图标身份，target_id 是跳转定位主键，
   // 严禁被当作应用 target_id 去提取图标。
   const NON_APP_CATEGORIES = [
     ["tasks", "task"],
@@ -230,7 +235,9 @@ describe("SearchResultIcon", () => {
     });
 
     const { container } = render(
-      <SearchResultIcon item={item({ target_id: "url-target-app", kind: "url" })} />,
+      <SearchResultIcon
+        item={item({ category: "websites", target_id: "url-target-app", kind: "url" })}
+      />,
     );
 
     await waitFor(() => expect(container.querySelector("img.website-favicon")).toBeTruthy());
@@ -241,7 +248,9 @@ describe("SearchResultIcon", () => {
 
   it("网址目标：URL 未就绪时保持字母头像，不请求 exe 图标", () => {
     const { container } = render(
-      <SearchResultIcon item={item({ target_id: "url-no-map", kind: "url", title: "QQ邮箱" })} />,
+      <SearchResultIcon
+        item={item({ category: "websites", target_id: "url-no-map", kind: "url", title: "QQ邮箱" })}
+      />,
     );
     expect(navAppIcon).not.toHaveBeenCalled();
     expect(navWebsiteFavicon).not.toHaveBeenCalled();

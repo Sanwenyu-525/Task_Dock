@@ -1,4 +1,4 @@
-//! 搜索结果打开计划：应用走统一启动，其余走工作台导航队列。
+//! 搜索结果打开计划：应用与网址走统一启动（后端按 target_type 区分聚焦/打开网址），其余走工作台导航队列。
 //! 不依赖 DOM 与 Tauri，供桌面舱与桌面壳层开始菜单共用。
 
 import type { WorkbenchNavTarget } from "../lib/contracts/models";
@@ -28,7 +28,9 @@ export type SearchOpenPlan =
  */
 export function planSearchOpen(item: GlobalSearchResult, keyword: string): SearchOpenPlan {
   const id = item.target_id ?? item.id;
-  if (item.category === "apps") return { kind: "app", targetId: id };
+  if (item.category === "apps" || item.category === "websites") {
+    return { kind: "app", targetId: id };
+  }
   if (item.category === "agents") {
     const focused = Boolean(item.parent_id && id);
     return {

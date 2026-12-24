@@ -22,12 +22,14 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
 /// 支持的搜索分类（前端分类筛选与后端一一对应）。
-pub const CATEGORIES: [&str; 12] = [
+pub const CATEGORIES: [&str; 13] = [
     "tasks",
     "clipboard",
     "capture",
     "shelf",
     "apps",
+    // 网址与应用分开检索：`navigation_targets` 里 target_type='url' 的目标归这里。
+    "websites",
     // 组件库：外部已发布组件索引（内置目录由前端静态索引合并）。
     "components",
     "agents",

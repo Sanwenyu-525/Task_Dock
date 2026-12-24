@@ -470,17 +470,27 @@ pub fn search_shelf(
     Ok(out)
 }
 
-pub fn search_apps(conn: &Connection, q: &str, pat: &str, limit: i64) -> AppResult<Vec<Candidate>> {
-    let mut stmt = conn.prepare(
+/// 导航目标检索（应用 / 网址共用同一条 SQL）。`kind_scope` 只接受本模块传入的字面量片段，
+/// 不拼外部输入；命中的 `category` 由调用方指定的分类名决定。
+fn search_navigation_targets(
+    conn: &Connection,
+    q: &str,
+    pat: &str,
+    limit: i64,
+    category: &str,
+    kind_scope: &str,
+) -> AppResult<Vec<Candidate>> {
+    let sql = format!(
         "SELECT n.id, n.display_name, n.target_type, n.category, n.url, n.use_count, n.updated_at \
          FROM navigation_targets n \
-         WHERE n.hidden = 0 AND (n.display_name LIKE ?1 ESCAPE '\\' OR n.category LIKE ?1 ESCAPE '\\' \
+         WHERE n.hidden = 0 AND ({kind_scope}) AND (n.display_name LIKE ?1 ESCAPE '\\' OR n.category LIKE ?1 ESCAPE '\\' \
             OR n.url LIKE ?1 ESCAPE '\\' OR n.path LIKE ?1 ESCAPE '\\' \
             OR n.app_key LIKE ?1 ESCAPE '\\' OR n.window_title_hint LIKE ?1 ESCAPE '\\' \
             OR n.exe_path LIKE ?1 ESCAPE '\\') \
          ORDER BY n.favorite DESC, n.use_count DESC, n.display_name COLLATE NOCASE, n.id DESC \
          LIMIT ?2",
-    )?;
+    );
+    let mut stmt = conn.prepare(&sql)?;
     let rows = stmt.query_map(params![pat, limit], |r| {
         let id: String = r.get(0)?;
         let display_name: String = r.get(1)?;
@@ -501,10 +511,10 @@ pub fn search_apps(conn: &Connection, q: &str, pat: &str, limit: i64) -> AppResu
     })?;
     let mut out = Vec::new();
     for row in rows {
-        let (id, display_name, target_type, category, url, use_count, updated_at) = row?;
+        let (id, display_name, target_type, nav_category, url, use_count, updated_at) = row?;
         let body = format!(
             "{} {}",
-            category.clone().unwrap_or_default(),
+            nav_category.clone().unwrap_or_default(),
             url.clone().unwrap_or_default()
         );
         let rank = rank_match(q, &display_name, &body);
@@ -512,10 +522,10 @@ pub fn search_apps(conn: &Connection, q: &str, pat: &str, limit: i64) -> AppResu
             rank,
             GlobalSearchResult {
                 id: id.clone(),
-                category: "apps".into(),
+                category: category.into(),
                 kind: target_type,
                 title: truncate(&display_name, TITLE_MAX_CHARS),
-                subtitle: category.unwrap_or_default(),
+                subtitle: nav_category.unwrap_or_default(),
                 snippet: if use_count > 0 {
                     format!("已使用 {use_count} 次")
                 } else {
@@ -531,6 +541,16 @@ pub fn search_apps(conn: &Connection, q: &str, pat: &str, limit: i64) -> AppResu
         ));
     }
     Ok(out)
+}
+
+/// 应用分类：已保存的导航目标中排除网址（网址归 `websites` 分类，两者不能混在一起）。
+pub fn search_apps(conn: &Connection, q: &str, pat: &str, limit: i64) -> AppResult<Vec<Candidate>> {
+    search_navigation_targets(conn, q, pat, limit, "apps", "n.target_type <> 'url'")
+}
+
+/// 网址分类：`target_type = 'url'` 的已保存网址（与「应用与网址」页的网址口径一致）。
+pub fn search_websites(conn: &Connection, q: &str, pat: &str, limit: i64) -> AppResult<Vec<Candidate>> {
+    search_navigation_targets(conn, q, pat, limit, "websites", "n.target_type = 'url'")
 }
 
 /// 会话外部 ID 的可读短键：UUID 首段（8 位十六进制）或原串。

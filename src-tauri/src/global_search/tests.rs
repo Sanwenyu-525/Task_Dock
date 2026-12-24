@@ -64,6 +64,12 @@ fn seed_all(db: &Db) {
                  VALUES ('n2','隐藏目标','application',1,'2026-11-01T10:00:00Z','2026-11-01T10:00:00Z')",
                 [],
             )?;
+            // 网址：target_type='url' 的目标归「网址」分类，不得混入「应用」。
+            c.execute(
+                "INSERT INTO navigation_targets (id,display_name,target_type,url,hidden,created_at,updated_at) \
+                 VALUES ('n3','登录管理后台','url','https://admin.example.com/login',0,'2026-11-01T10:00:00Z','2026-11-01T10:00:00Z')",
+                [],
+            )?;
             // Agent：真实来源+会话+轮次，mock 来源+会话（不得命中）。
             c.execute(
                 "INSERT INTO agent_sources (id,display_name,kind,enabled,hidden,category,created_at,updated_at) \
@@ -229,12 +235,45 @@ fn search_hits_all_categories() {
     assert!(hit(&rs, "shelf", "s2"), "暂存架备注命中");
     assert!(hit(&rs, "apps", "n1"), "应用显示名命中");
     assert!(!hit(&rs, "apps", "n2"), "隐藏目标不得命中");
+    assert!(!hit(&rs, "apps", "n3"), "网址不得混入应用分类");
+    assert!(hit(&rs, "websites", "n3"), "网址显示名命中");
+    assert!(!hit(&rs, "websites", "n1"), "应用不得混入网址分类");
     assert!(hit(&rs, "agents", "sess1"), "Agent 会话标题命中");
     assert!(!hit(&rs, "agents", "sess2"), "mock 来源会话不得命中");
     assert!(hit(&rs, "workspace", "w1"), "工作现场名称命中");
     assert!(hit(&rs, "planning", "p1"), "规划项目命中");
     assert!(hit(&rs, "planning", "f1"), "规划功能命中");
     assert!(hit(&rs, "planning", "m1"), "规划里程碑命中");
+}
+
+#[test]
+fn apps_and_websites_are_split() {
+    let (_dir, db) = temp_db("apps-websites");
+    seed_all(&db);
+    // 只看应用：不出现网址目标。
+    let apps_only = run_search(&db, "登录", &["apps".into()], 0).unwrap();
+    assert_eq!(apps_only.groups.len(), 1);
+    assert_eq!(apps_only.groups[0].category, "apps");
+    assert!(hit(&apps_only, "apps", "n1"));
+    assert!(!hit(&apps_only, "apps", "n3"), "网址不能混进应用分组");
+    assert!(!hit(&apps_only, "websites", "n3"));
+    // 只看网址：应用目标不出现，分类与 target_id 完整可打开。
+    let sites_only = run_search(&db, "登录", &["websites".into()], 0).unwrap();
+    assert_eq!(sites_only.groups.len(), 1);
+    assert_eq!(sites_only.groups[0].category, "websites");
+    let site = sites_only.groups[0]
+        .items
+        .iter()
+        .find(|i| i.id == "n3")
+        .expect("网址目标应返回");
+    assert_eq!(site.category, "websites");
+    assert_eq!(site.kind, "url");
+    assert_eq!(site.target_id.as_deref(), Some("n3"));
+    assert!(!hit(&sites_only, "websites", "n1"), "应用不能混进网址分组");
+    // 全部结果：两个分组并存，顺序为 apps → websites。
+    let all = run_search(&db, "登录", &[], 0).unwrap();
+    let pos = |cat: &str| all.groups.iter().position(|g| g.category == cat).unwrap();
+    assert!(pos("apps") < pos("websites"), "网址分组应排在应用之后");
 }
 
 #[test]
