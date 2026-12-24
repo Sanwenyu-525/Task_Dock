@@ -29,7 +29,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { agentBuildCommand, isAgentBuildBusy } from "./agent-build-command.mjs";
+import { agentBuildCommand } from "./agent-build-command.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const lockPath = path.join(repoRoot, ".build-candidate.lock");
@@ -341,9 +341,7 @@ async function build() {
     });
     const logPath = path.join(outDir, "build.log");
     writeFileSync(logPath, "");
-    let outputTail = "";
     const tee = (chunk) => {
-      outputTail = (outputTail + chunk.toString()).slice(-1024);
       process.stdout.write(chunk);
       writeFileSync(logPath, chunk, { flag: "a" });
     };
@@ -353,10 +351,6 @@ async function build() {
       child.on("error", reject);
       child.on("close", (code) => resolve(code ?? 1));
     });
-    if (isAgentBuildBusy(exitCode, outputTail)) {
-      console.error(`后台构建名额已被占用，本次候选构建未执行（exit 75）。日志：${logPath}`);
-      return 75;
-    }
     if (exitCode !== 0) throw new Error(`tauri build 失败（exit ${exitCode}），日志：${logPath}`);
 
     const exe = path.join(targetDir, "release", "task-dock.exe");

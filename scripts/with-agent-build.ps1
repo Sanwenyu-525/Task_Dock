@@ -1,8 +1,6 @@
-# Serialize foreground builds across Windows checkouts and sessions.
+﻿# Windows heavy-build entry: wait until physical memory usage is below 85%, then run the child in a tracked Job.
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
-$manual = $args.Count -gt 0 -and $args[0] -eq '--manual'
-if ($manual) { $args = @($args | Select-Object -Skip 1) }
 $devRuntime = $args.Count -gt 0 -and $args[0] -eq '--dev-runtime'
 if ($devRuntime) { $args = @($args | Select-Object -Skip 1) }
 $devWatcher = $args.Count -gt 0 -and $args[0] -eq '--dev-watcher'
@@ -13,8 +11,8 @@ if ($args.Count -gt 0 -and $args[0] -eq '--dev-session') {
     $devSession = $args[1]
     $args = @($args | Select-Object -Skip 2)
 }
-if ($args.Count -eq 0 -or ($manual -and ($devRuntime -or $devWatcher)) -or ($devWatcher -and ($devRuntime -or $devSession))) {
-    throw 'Usage: with-agent-build.ps1 [--manual | --dev-runtime | --dev-watcher] executable [arguments...]'
+if ($args.Count -eq 0 -or ($devWatcher -and ($devRuntime -or $devSession))) {
+    throw 'Usage: with-agent-build.ps1 [--dev-runtime | --dev-watcher] executable [arguments...]'
 }
 
 $nativeArgs = $null
@@ -74,7 +72,6 @@ public sealed class TaskDockBuildProcess : IDisposable {
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     [DllImport("kernel32.dll", SetLastError=true)] static extern bool GetProcessTimes(IntPtr handle, out long creation, out long exit, out long kernel, out long user);
     IntPtr job, process;
-    EventWaitHandle managedWatcher;
     public static Process Parent() {
         using (var current = Process.GetCurrentProcess()) {
             var info = new BasicProcess(); int returned;
@@ -88,7 +85,7 @@ public sealed class TaskDockBuildProcess : IDisposable {
             } catch (ArgumentException) { return null; }
         }
     }
-    public TaskDockBuildProcess(string executable, string arguments, string cwd, string jobName, string watcherMarker) {
+    public TaskDockBuildProcess(string executable, string arguments, string cwd, string jobName) {
         job = CreateJobObject(IntPtr.Zero, jobName);
         if (job == IntPtr.Zero) throw new Win32Exception();
         try {
@@ -107,14 +104,6 @@ public sealed class TaskDockBuildProcess : IDisposable {
             process = info.process;
             try {
                 if (!AssignProcessToJobObject(job, process)) throw new Win32Exception();
-                if (!String.IsNullOrEmpty(watcherMarker)) {
-                    long creation, exit, kernel, user;
-                    if (!GetProcessTimes(process, out creation, out exit, out kernel, out user)) throw new Win32Exception();
-                    bool isNew;
-                    managedWatcher = new EventWaitHandle(true, EventResetMode.ManualReset,
-                        watcherMarker + "." + info.pid + "." + creation, out isNew);
-                    if (!isNew) throw new InvalidOperationException("Managed watcher marker already exists.");
-                }
                 if (ResumeThread(info.thread) == UInt32.MaxValue) throw new Win32Exception();
             } catch { TerminateProcess(process, 1); throw; }
             finally { CloseHandle(info.thread); }
@@ -149,7 +138,6 @@ public sealed class TaskDockBuildProcess : IDisposable {
             while (!JobIsEmpty) Thread.Sleep(20);
             CloseHandle(job); job = IntPtr.Zero;
         }
-        if (managedWatcher != null) { managedWatcher.Dispose(); managedWatcher = null; }
         if (process != IntPtr.Zero) { CloseHandle(process); process = IntPtr.Zero; }
     }
 }
@@ -165,7 +153,7 @@ function Quote-NativeArgument([string]$value) {
     return '"' + [regex]::Replace([regex]::Replace($value, '(\\*)"', '$1$1\"'), '(\\+)$', '$1$1') + '"'
 }
 
-function Start-TrackedChild([string]$jobName, [string]$watcherMarker = '') {
+function Start-TrackedChild([string]$jobName) {
     $line = $nativeArgs
     if ($null -eq $line) { $line = ($buildArgs | ForEach-Object { Quote-NativeArgument $_ }) -join ' ' }
     $source = $command.Source
@@ -173,7 +161,7 @@ function Start-TrackedChild([string]$jobName, [string]$watcherMarker = '') {
         $line = '/d /s /c ""' + $source + '" ' + $line + '"'
         $source = $env:ComSpec
     }
-    return [TaskDockBuildProcess]::new($source, $line, $PWD.ProviderPath, $jobName, $watcherMarker)
+    return [TaskDockBuildProcess]::new($source, $line, $PWD.ProviderPath, $jobName)
 }
 
 function Enter-DevSession([string]$name, $caller) {
@@ -202,12 +190,11 @@ function Enter-DevSession([string]$name, $caller) {
 }
 
 $parent = [TaskDockBuildProcess]::Parent()
-$previous = $env:TASKDOCK_AGENT_BUILD_CONTEXT
 $sessionGate = $null
 $sessionName = $null
 if ($devSession) {
     if ($null -eq $parent -or $parent.HasExited) { exit 130 }
-    $sessionName = "Global\TaskDock.AgentHeavyBuild.DevSession.$devSession"
+    $sessionName = "Global\TaskDock.DevSession.$devSession"
     $sessionGate = Enter-DevSession $sessionName $parent
     if ($null -eq $sessionGate) { $parent.Dispose(); exit 130 }
 }
@@ -217,14 +204,11 @@ if ($devRuntime -or $devWatcher) {
     $runtime = $null
     try {
         if ($null -eq $parent -or $parent.HasExited) { exit 130 }
-        $env:TASKDOCK_AGENT_BUILD_CONTEXT = $null
-        $marker = ''
         $runtimeJob = if ($devWatcher) {
-            $marker = 'Global\TaskDock.AgentHeavyBuild.ManagedDev'
-            "Global\TaskDock.AgentHeavyBuild.DevWatcher." + [guid]::NewGuid().ToString('N')
+            "Global\TaskDock.DevWatcher." + [guid]::NewGuid().ToString('N')
         } elseif ($sessionName) { "$sessionName.Runtime" }
-        else { "Global\TaskDock.AgentHeavyBuild.DevRuntime." + [guid]::NewGuid().ToString('N') }
-        $runtime = Start-TrackedChild $runtimeJob $marker
+        else { "Global\TaskDock.DevRuntime." + [guid]::NewGuid().ToString('N') }
+        $runtime = Start-TrackedChild $runtimeJob
         while (!$runtime.HasExited) {
             if ($parent.HasExited) { exit 130 }
             Start-Sleep -Milliseconds 100
@@ -232,58 +216,12 @@ if ($devRuntime -or $devWatcher) {
         exit $runtime.ExitCode
     } finally {
         if ($null -ne $runtime) { $runtime.Dispose() }
-        $env:TASKDOCK_AGENT_BUILD_CONTEXT = $previous
         if ($null -ne $sessionGate) { $sessionGate.ReleaseMutex(); $sessionGate.Dispose() }
         if ($null -ne $parent) { $parent.Dispose() }
     }
 }
-$slotName = 'Global\TaskDock.AgentHeavyBuild'
-$slot = $null
-# A live parent's context is a separate sibling slot, avoiding recursive deadlock.
-if ($previous -match '^[0-9a-f]{32}$') {
-    if ([System.Threading.Mutex]::TryOpenExisting("$slotName.$previous", [ref]$slot)) { $slotName += ".$previous" }
-}
-if ($null -eq $slot) { $slot = [System.Threading.Mutex]::new($false, $slotName) }
-$gate = [System.Threading.Mutex]::new($false, "$slotName.Admission")
-$waiting = $null
-$childSlot = $null
 $child = $null
-$acquired = $false
-$announced = $false
-$legacyChecked = $slotName -ne 'Global\TaskDock.AgentHeavyBuild'
 try {
-    while (-not $acquired) {
-        if ($null -eq $parent -or $parent.HasExited) { exit 130 }
-        if (Enter-Mutex $gate 100) {
-            try {
-                if ($manual -and $null -eq $waiting) {
-                    $waiting = [System.Threading.EventWaitHandle]::new($false, [System.Threading.EventResetMode]::ManualReset, "$slotName.ManualWaiting")
-                }
-                $pending = $null
-                $manualWaiting = [System.Threading.EventWaitHandle]::TryOpenExisting("$slotName.ManualWaiting", [ref]$pending)
-                if ($null -ne $pending) { $pending.Dispose() }
-                if ($legacyChecked -and ($manual -or -not $manualWaiting)) { $acquired = Enter-Mutex $slot 0 }
-                if ($acquired -and $null -ne $waiting) { $waiting.Dispose(); $waiting = $null }
-            } finally { $gate.ReleaseMutex() }
-        }
-        if (-not $legacyChecked -and (-not $manual -or $null -ne $waiting)) {
-            & (Join-Path $PSScriptRoot 'wait-legacy-dev.ps1') -CheckCaller {
-                if ($null -eq $parent -or $parent.HasExited) { throw [OperationCanceledException]::new('Build caller exited.') }
-            }
-            $legacyChecked = $true
-            continue
-        }
-        if (-not $acquired) {
-            if (-not $announced) {
-                $kind = if ($manual) { 'manual priority' } else { 'background' }
-                [Console]::Error.WriteLine("Waiting for the shared heavy build slot ($kind).")
-                $announced = $true
-            }
-            Start-Sleep -Milliseconds 100
-        }
-    }
-
-    if ($parent.HasExited) { exit 130 }
     # 构建准入只看物理内存使用率：低于 85% 即可启动，达到或超过 85% 等回落。
     $memoryAnnounced = $false
     while ($true) {
@@ -305,24 +243,15 @@ try {
         }
         Start-Sleep -Seconds 2
     }
-    $context = [guid]::NewGuid().ToString('N')
-    $childSlot = [System.Threading.Mutex]::new($false, "Global\TaskDock.AgentHeavyBuild.$context")
-    $env:TASKDOCK_AGENT_BUILD_CONTEXT = $context
-    $child = Start-TrackedChild "$slotName.Running"
+    $child = Start-TrackedChild ("Global\TaskDock.Build." + [guid]::NewGuid().ToString('N'))
     while (-not $child.HasExited) {
         if ($parent.HasExited) { exit 130 }
         Start-Sleep -Milliseconds 100
     }
     exit $child.ExitCode
 } finally {
-    # Keep the slot until all descendants have stopped, including on Ctrl+C.
+    # Keep the Job until all descendants have stopped, including on Ctrl+C.
     if ($null -ne $child) { $child.Dispose() }
-    $env:TASKDOCK_AGENT_BUILD_CONTEXT = $previous
-    if ($null -ne $waiting) { $waiting.Dispose() }
-    if ($null -ne $childSlot) { $childSlot.Dispose() }
-    if ($acquired) { $slot.ReleaseMutex() }
-    $gate.Dispose()
-    $slot.Dispose()
     if ($null -ne $sessionGate) { $sessionGate.ReleaseMutex(); $sessionGate.Dispose() }
     if ($null -ne $parent) { $parent.Dispose() }
 }

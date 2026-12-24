@@ -512,6 +512,15 @@
   "src/components/ui/DropdownMenuLevel.tsx": {
     "DropdownMenuLevel": ["actions", "为下拉菜单渲染当前层的操作项，支持键盘选择及进入子菜单。"]
   },
+  "src/components/ui/MotionBackButton.tsx": {
+    "MotionBackButton": ["navigation", "以描线出现 / 原路收回的动效承载返回上级视图的导航按钮。"]
+  },
+  "src/components/ui/BootSplash.tsx": {
+    "BootSplash": ["feedback", "启动加载画面：居中软件图标配双层呼吸光晕与三点波浪，用于主窗口（胶囊）启动占位。"]
+  },
+  "src/components/ui/MotionCheck.tsx": {
+    "MotionCheck": ["selection", "以轻弹、水波、翻转或果冻动效反馈勾选与取消勾选，用于任务或事项完成切换。"]
+  },
   "src/components/ui/NavIcons.tsx": {
     "IconFrame": ["layout", "为导航图标提供共用的 SVG 尺寸、描边及绘制容器。"]
   },

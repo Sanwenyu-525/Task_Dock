@@ -47,7 +47,7 @@ import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep 
 import { fileURLToPath } from "node:url";
 import { cpus, freemem, totalmem } from "node:os";
 import { atomicWriteJson, readJson } from "./integration-state.mjs";
-import { agentBuildCommand, isAgentBuildBusy } from "./agent-build-command.mjs";
+import { agentBuildCommand } from "./agent-build-command.mjs";
 
 const SELF_PATH = fileURLToPath(import.meta.url);
 const BRANCH = "integration";
@@ -67,7 +67,7 @@ const BUILD_MODES = ["batch", "urgent", "manual"];
 const FAILURE_CLASSES = [
   "source-error", "dependency-error", "resource-error", "environment-error", "packaging-error", "unknown",
 ];
-const EXIT = { ok: 0, usage: 1, rejected: 2, buildFailed: 3, state: 4, busy: 75 };
+const EXIT = { ok: 0, usage: 1, rejected: 2, buildFailed: 3, state: 4 };
 const TASK_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_TASK_ID = 48;
 const SNAPSHOT_ID_RE = /^snap-\d+$/;
@@ -1259,10 +1259,6 @@ async function cmdTaskVerify(args) {
   const durationMs = Date.now() - startedMs;
   const exitCode = Number.isInteger(run.status) ? run.status : -1;
   if (run.timedOut) console.log(`  超时：命令在 ${timeoutSec}s 内未结束，已终止进程树（含 Git 子进程）`);
-  if (isAgentBuildBusy(exitCode, exitCode === EXIT.busy ? logTail(logPath) : "")) {
-    console.error(`后台构建名额已被占用，本次检查未执行（exit 75）；未登记检查结果。日志：${logPath}`);
-    return EXIT.busy;
-  }
 
   let recorded = true;
   try {
@@ -1939,9 +1935,6 @@ function cmdSnapshotCreateInner(args, ctx, paths) {
       const r = runToLog(staticCheck.args, { cwd: wt, logPath: checkLog, env: {
         ...process.env, CARGO_TARGET_DIR: join(ctx.mainRoot, "src-tauri", "target-integration"),
       } });
-      if (isAgentBuildBusy(r.status, r.status === EXIT.busy ? logTail(checkLog) : "")) {
-        throw new Fail(`后台构建名额已被占用，本次集成静态检查未执行（exit 75）。日志：${checkLog}`, EXIT.busy);
-      }
       checkResult = { cmd: staticCheck.label, exitCode: r.status, at: nowIso(), logPath: rel(ctx.mainRoot, checkLog) };
       if (r.status !== 0) {
         throw new Fail(`集成静态检查失败（exit ${r.status}）：\n${logTail(checkLog)}\n日志：${checkLog}`, EXIT.buildFailed);
@@ -2006,7 +1999,7 @@ function cmdSnapshotCreateInner(args, ctx, paths) {
     try {
       writeJson(join(paths.logs, `${snapId}-failure.json`), {
         id: snapId,
-        status: err.code === EXIT.busy ? "blocked" : "failed",
+        status: "failed",
         base,
         tasks: tasks.map((t) => ({ id: t.id, commit: t.commit })),
         error: String(err.message ?? err),
@@ -2602,16 +2595,6 @@ function cmdBuild(argv) {
     console.log(`  工作区：${wt}`);
     console.log(`  执行：${command.join(" ")}`);
     const result = runToLog(command, { cwd: wt, env, logPath });
-    if (isAgentBuildBusy(result.status, result.status === EXIT.busy ? logTail(logPath) : "")) {
-      record = {
-        ...skeleton, status: "blocked", exitCode: EXIT.busy,
-        finishedAt: nowIso(), durationMs: Date.now() - startedMs,
-        reason: "后台构建名额已被占用，本次构建命令未执行",
-      };
-      writeJson(join(buildDir, "build.json"), record);
-      console.error(`${record.reason}（exit 75）。日志：${logPath}`);
-      return EXIT.busy;
-    }
 
     const durationMs = Date.now() - startedMs;
     const dirtyAfter = worktreeHasRelevantChanges(wt);
@@ -3013,7 +2996,6 @@ function cmdStatus(argv) {
       ...b,
       statusText: b.status === "succeeded" ? "成功"
         : b.status === "interrupted" ? "中断未收尾"
-        : b.status === "blocked" ? "未执行（名额占用）"
         : `失败(${b.exitCode}${b.failureClass ? `/${b.failureClass}` : ""})`,
       taskIds: (b.tasks ?? []).map((t) => t.id).join(", ") || "-",
       coverageText: b.coverage ? `${b.coverage.completedAcceptance}/${b.coverage.plannedAcceptance}（复用命中 ${b.coverage.reuseHits}）` : "-",

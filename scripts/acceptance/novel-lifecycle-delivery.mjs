@@ -175,7 +175,7 @@ export async function verifyNovelDelivery({ workspace, projectId, chapterId, cha
     await button("试读反馈", panel()).click();
     await beta().getByRole("button").filter({ hasText: feedbackTitle }).click();
     await visible(feedbackDetail());
-    assert.equal(await feedbackDetail().locator(".novel-beta-read-body").textContent(), originalFeedback);
+    assert.equal(await feedbackDetail().locator(":scope > .novel-beta-read-body").textContent(), originalFeedback);
     await button("阅读当时交付原稿", feedbackDetail()).click();
     const originalView = feedbackDetail().getByRole("article", { name: "交付原稿正文", exact: true });
     await visible(originalView);

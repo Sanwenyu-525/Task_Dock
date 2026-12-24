@@ -1,4 +1,4 @@
-// One managed Tauri Dev invocation: compile under the build slot, then run the
+// One managed Tauri Dev invocation: compile through the memory-gated build entry, then run the
 // exact reported executable in a separate lifetime Job. Never call cargo run.
 import { spawn } from "node:child_process";
 import { statSync } from "node:fs";
@@ -46,11 +46,11 @@ function windowsPathKey(value) {
 }
 
 export async function runDevCargo(argv, {
-  cwd, manual = false, devSession, launch = spawn, writeError = (value) => process.stderr.write(value),
+  cwd, devSession, launch = spawn, writeError = (value) => process.stderr.write(value),
 } = {}) {
   const { buildArgs, appArgs } = planDevCargoRun(argv);
   const packageManifest = windowsPathKey(path.join(cwd, "Cargo.toml"));
-  const build = agentBuildCommand("cargo", buildArgs, { platform: "win32", manual, devSession });
+  const build = agentBuildCommand("cargo", buildArgs, { platform: "win32", devSession });
   const compiler = launch(build.command, build.args, { cwd, stdio: ["inherit", "pipe", "inherit"], windowsHide: true });
   const completed = exitStatus(compiler);
   const artifacts = new Map();

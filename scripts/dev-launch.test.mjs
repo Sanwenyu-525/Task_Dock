@@ -7,7 +7,6 @@ import {
   instanceIdentifier,
   instanceMutexName,
   isOwnDebugExe,
-  isManualDev,
   parseBuildHolders,
   parseLockProbe,
   parseMutexProbe,
@@ -19,12 +18,7 @@ import {
   shouldGuardTauri,
 } from "./dev-launch.mjs";
 
-test("手动 Dev 使用优先级，但与后台 Dev 一样必须获得名额", () => {
-  const background = { stdinTTY: false, stdoutTTY: false, acceptanceDesktop: false };
-  assert.equal(isManualDev(background), false);
-  assert.equal(isManualDev({ ...background, stdinTTY: true }), true);
-  assert.equal(isManualDev({ ...background, stdoutTTY: true }), true);
-  assert.equal(isManualDev({ ...background, stdoutTTY: true, acceptanceDesktop: true }), false);
+test("会编译的 Tauri 命令统一经共享入口，帮助与信息命令直接执行", () => {
   assert.equal(shouldGuardTauri(["dev"]), true);
   assert.equal(shouldGuardTauri(["build"]), true);
   assert.equal(shouldGuardTauri(["dev", "--explain"]), false);
@@ -197,9 +191,9 @@ test("parseBuildHolders: 解析占用者清单，忽略噪声行", () => {
 });
 
 test("planBuildChannel: 共享 target 被锁时转优先级目录，显式开关优先", () => {
-  // 交互终端 + 锁被占用：不排队，转优先级构建目录
+  // 交互终端 + 锁被占用：转优先级构建目录避开 Cargo 文件锁
   assert.equal(planBuildChannel({ lock: "locked", interactive: true }), "priority");
-  // 非交互（Agent/脚本）：仍走共享 target，避免共用优先级缓存互相排队、白占 5 GB
+  // 非交互（Agent/脚本）：仍走共享 target，避免共用优先级缓存互相等锁、白占 5 GB
   assert.equal(planBuildChannel({ lock: "locked", interactive: false }), "shared");
   assert.equal(planBuildChannel({ lock: "locked" }), "shared");
   // 锁空闲或探测失败：沿用共享 target（缓存最热）
@@ -209,7 +203,7 @@ test("planBuildChannel: 共享 target 被锁时转优先级目录，显式开关
   // 显式强制优先级（--priority / 环境变量）对任何调用方式都生效
   assert.equal(planBuildChannel({ priority: true, lock: "free" }), "priority");
   assert.equal(planBuildChannel({ env: { TASKDOCK_DEV_PRIORITY: "1" }, lock: "free" }), "priority");
-  // 显式退回共享 target 时，即使被锁也不切走（用户主动选择排队）
+  // 显式退回共享 target 时，即使被锁也不切走（用户主动选择等 Cargo 锁）
   assert.equal(
     planBuildChannel({ priority: true, env: { TASKDOCK_DEV_SHARED: "1" }, lock: "locked", interactive: true }),
     "shared",

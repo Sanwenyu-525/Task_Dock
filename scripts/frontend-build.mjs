@@ -1,4 +1,4 @@
-// Both phases run under the slot acquired by npm run build (including Tauri beforeBuildCommand).
+// Both phases run inside the memory-gated entry from npm run build (including Tauri beforeBuildCommand).
 import { spawnSync } from "node:child_process";
 
 for (const args of [

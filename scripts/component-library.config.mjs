@@ -18,6 +18,7 @@ export const COMPONENT_LIBRARY_CONFIG = {
   categories: {
     "src/components/ui/GroupBoardSection.tsx#GroupBoardCard": "layout",
     "src/components/ui/GroupBoardSection.tsx#GroupBoardSunken": "layout",
+    "src/components/ui/BootSplash.tsx#BootSplash": "feedback",
   },
   /** 公共导出事实源；用于 visibility=public 判定。 */
   publicIndexes: ["src/components/ui/index.ts"],

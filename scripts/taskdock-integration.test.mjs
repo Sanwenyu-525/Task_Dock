@@ -2,7 +2,7 @@
 //!
 //! 全部用例在系统临时目录里自建一次性 Git 仓库，不读写本仓库的工作树、
 //! 构建缓存或验收证据；每个用例结束删除自己的临时目录。
-//! 工具及依赖复制到各自临时目录，复制的 PowerShell 名额使用唯一名称，不争抢真实后台名额。
+//! 工具及依赖复制到各自临时目录，不触碰真实构建缓存。
 //!
 //!   npm run test:scripts   （或 node --test scripts/taskdock-integration.test.mjs）
 
@@ -23,17 +23,9 @@ function toolForRepo(repo) { return join(dirname(repo), "test-tool", "taskdock-i
 function copyIsolatedTool(home) {
   const dir = join(home, "test-tool");
   mkdirSync(dir, { recursive: true });
-  for (const name of ["taskdock-integration.mjs", "integration-state.mjs", "agent-build-command.mjs"]) {
+  for (const name of ["taskdock-integration.mjs", "integration-state.mjs", "agent-build-command.mjs", "with-agent-build.ps1"]) {
     copyFileSync(join(SCRIPTS, name), join(dir, name));
   }
-  const productionMutex = "Global\\TaskDock.AgentHeavyBuild";
-  const fixtureMutex = `Global\\TaskDock.IntegrationTest.${randomUUID()}`;
-  const source = readFileSync(join(SCRIPTS, "with-agent-build.ps1"), "utf8");
-  const isolated = source.replaceAll(productionMutex, fixtureMutex);
-  assert.notEqual(isolated, source, "复制的名额脚本必须使用测试专属名称");
-  assert.equal(isolated.includes(productionMutex), false, "不得残留真实名额名称（含继承子名额）");
-  writeFileSync(join(dir, "with-agent-build.ps1"), isolated, "utf8");
-  writeFileSync(join(dir, "wait-legacy-dev.ps1"), "param([scriptblock]$CheckCaller)\n");
 }
 
 // 与 CLI 一致：不同 Agent 的 shell 可能没有把 Git 放进 PATH

@@ -1,4 +1,4 @@
-param(
+﻿param(
   [string]$ExternalLocation = (Join-Path $PSScriptRoot "..\..\src-tauri\target\debug"),
   [string]$Manifest = (Join-Path $PSScriptRoot "..\..\src-tauri\msix\AppxManifest.xml"),
   [string]$AssetsDir = (Join-Path $PSScriptRoot "..\..\src-tauri\msix\Assets"),

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -9,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const SCRIPTS = path.dirname(fileURLToPath(import.meta.url));
 
-// 在一次性仓库里运行真实入口，名额 helper 换成只记录调用的桩；不运行 Cargo、Tauri 或全局锁。
+// 在一次性仓库里运行真实入口，构建入口 helper 换成只记录调用的桩；不运行 Cargo、Tauri 或内存检查。
 function fixture(t) {
   const home = mkdtempSync(path.join(tmpdir(), "td-build-entrypoints-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
@@ -38,7 +37,7 @@ function fixture(t) {
   write("scripts/agent-build-command.mjs", `
     import { appendFileSync } from "node:fs";
     import { fileURLToPath } from "node:url";
-    export { tauriNeedsBuildSlot, isAgentBuildBusy } from ${JSON.stringify(pathToFileURL(path.join(SCRIPTS, "agent-build-command.mjs")).href)};
+    export { tauriNeedsBuildSlot } from ${JSON.stringify(pathToFileURL(path.join(SCRIPTS, "agent-build-command.mjs")).href)};
     export function agentBuildCommand(command, args, options) {
       appendFileSync(process.env.TASKDOCK_TEST_BUILD_CALLS, JSON.stringify({ command, args, ...(options ? { options } : {}) }) + "\\n");
       return { command: process.execPath, args: [fileURLToPath(new URL("./wrapped-probe.mjs", import.meta.url)), command, ...args] };
@@ -48,10 +47,6 @@ function fixture(t) {
     import { spawnSync } from "node:child_process";
     import { mkdirSync, writeFileSync } from "node:fs";
     import path from "node:path";
-    if (process.env.TASKDOCK_TEST_BUILD_BUSY) {
-      console.error("Another Agent build is running. This command did not start.");
-      process.exit(75);
-    }
     if (process.env.TASKDOCK_TEST_BUILD_EXIT) process.exit(Number(process.env.TASKDOCK_TEST_BUILD_EXIT));
     if (process.env.TASKDOCK_TEST_BUILD_WAIT) await new Promise(resolve => setTimeout(resolve, 30_000));
     if (process.env.TASKDOCK_TEST_RUN_GUARDED) {
@@ -80,7 +75,6 @@ function fixture(t) {
     import { appendFileSync } from "node:fs";
     import { syncBuiltinESMExports } from "node:module";
     import path from "node:path";
-    if (process.env.TASKDOCK_TEST_MANUAL) process.stdin.isTTY = true;
     const original = childProcess.spawnSync;
     childProcess.spawnSync = (command, args, options) => {
       if (command === "powershell.exe") {
@@ -148,7 +142,7 @@ function fixture(t) {
   return { repo, env, devEnv, write, git, run, ok, readCalls, rawCalls, base: git(["rev-parse", "HEAD"]) };
 }
 
-test("Tauri 构建与非交互 dev 入口套名额，帮助与信息命令原样直通", (t) => {
+test("Tauri 构建与非交互 dev 入口走共享入口，帮助与信息命令原样直通", (t) => {
   const f = fixture(t);
   const config = JSON.stringify({ bundle: { shortDescription: "value with spaces" } });
   f.ok("dev-launch.mjs", ["build", "--config", config]);
@@ -160,7 +154,7 @@ test("Tauri 构建与非交互 dev 入口套名额，帮助与信息命令原样
   f.ok("dev-launch.mjs", ["dev", "--no-watch"]);
   assert.deepEqual(f.readCalls().at(-1).args.slice(1), ["dev", "--no-watch"]);
   assert.equal(path.basename(f.readCalls().at(-1).args[0]), "dev-launch-child.mjs");
-  assert.deepEqual(f.readCalls().at(-1).options, { manual: false });
+  assert.equal(f.readCalls().at(-1).options, undefined);
   const count = f.readCalls().length;
   for (const args of [["--help"], ["dev", "--help"], ["build", "--help"], ["info"], ["dev", "--explain"]]) {
     f.ok("dev-launch.mjs", args);
@@ -168,35 +162,33 @@ test("Tauri 构建与非交互 dev 入口套名额，帮助与信息命令原样
   assert.equal(f.readCalls().length, count);
   const raw = readFileSync(f.rawCalls, "utf8").trim().split("\n").map(JSON.parse);
   assert.deepEqual(raw[0], ["--help"]);
-  const busy = f.run("dev-launch.mjs", ["build"], { TASKDOCK_TEST_BUILD_EXIT: "75" });
-  assert.equal(busy.status, 75, busy.output);
+  const exited = f.run("dev-launch.mjs", ["build"], { TASKDOCK_TEST_BUILD_EXIT: "23" });
+  assert.equal(exited.status, 23, exited.output);
 });
 
-test("dev:head 准备不占名额，真正启动的整条 watcher 命令受控", (t) => {
+test("dev:head 准备不触发构建入口，真正启动的整条 watcher 命令受控", (t) => {
   const f = fixture(t);
   f.ok("dev-slot.mjs", ["--prepare-only"]);
   assert.deepEqual(f.readCalls(), []);
   f.ok("dev-slot.mjs", []);
   assert.deepEqual(f.readCalls()[0], {
     command: process.env.ComSpec || "cmd.exe", args: ["/d", "/s", "/c", "npm run tauri dev"],
-    options: { manual: false },
   });
-  const busy = f.run("dev-slot.mjs", [], { TASKDOCK_TEST_BUILD_EXIT: "75" });
-  assert.equal(busy.status, 75, busy.output);
+  const exited = f.run("dev-slot.mjs", [], { TASKDOCK_TEST_BUILD_EXIT: "23" });
+  assert.equal(exited.status, 23, exited.output);
 });
 
-test("手动 dev 与 dev:head 传递优先级，独立桌面仍按后台排队", (t) => {
+test("dev 与 dev:head 不再区分手动/后台或传递优先级", (t) => {
   const f = fixture(t);
-  const manual = { ...f.devEnv, TASKDOCK_TEST_MANUAL: "1" };
-  f.ok("dev-launch.mjs", ["dev"], manual);
-  assert.deepEqual(f.readCalls().at(-1).options, { manual: true });
-  f.ok("dev-launch.mjs", ["dev"], { ...manual, TASK_DOCK_ACCEPTANCE_DESKTOP: "fixture" });
-  assert.deepEqual(f.readCalls().at(-1).options, { manual: false });
-  f.ok("dev-slot.mjs", [], manual);
-  assert.deepEqual(f.readCalls().at(-1).options, { manual: true });
+  f.ok("dev-launch.mjs", ["dev"], f.devEnv);
+  assert.equal(f.readCalls().at(-1).options, undefined);
+  f.ok("dev-launch.mjs", ["dev"], { ...f.devEnv, TASK_DOCK_ACCEPTANCE_DESKTOP: "fixture" });
+  assert.equal(f.readCalls().at(-1).options, undefined);
+  f.ok("dev-slot.mjs", [], f.devEnv);
+  assert.equal(f.readCalls().at(-1).options, undefined);
 });
 
-test("Dev 获得名额后重查实例；已有实例唤醒、帮助和解释都不触发编译", { skip: process.platform !== "win32" }, (t) => {
+test("Dev 通过入口后重查实例；已有实例唤醒、帮助和解释都不触发编译", { skip: process.platform !== "win32" }, (t) => {
   const f = fixture(t);
   f.write("src-tauri/tauri.conf.json", JSON.stringify({ identifier: "com.taskdock.test" }));
   f.write("src-tauri/target-fixture/debug/task-dock.exe", "test double only");
@@ -218,7 +210,7 @@ test("Dev 获得名额后重查实例；已有实例唤醒、帮助和解释都�
   assert.deepEqual(raw.at(-1), ["dev", "--help"]);
 });
 
-test("受锁 Dev 子入口透传参数和退出码，不重复申请名额", (t) => {
+test("受入口包裹的 Dev 子入口透传参数和退出码，不重复进入共享入口", (t) => {
   const f = fixture(t);
   f.ok("dev-launch.mjs", ["dev", "--no-watch", "--", "--jobs", "1", "--", "value with spaces"], {
     ...f.devEnv, TASKDOCK_TEST_RUN_GUARDED: "1",
@@ -231,7 +223,7 @@ test("受锁 Dev 子入口透传参数和退出码，不重复申请名额", (t)
   assert.equal(stopped.status, 19, stopped.output);
 });
 
-test("候选构建执行 Tauri 子命令前套名额，指纹读取不占名额", (t) => {
+test("候选构建执行 Tauri 子命令前走共享入口，指纹读取不触发构建入口", (t) => {
   const f = fixture(t);
   f.ok("build-candidate.mjs", ["--label", "test", "--no-payload-check"], { TASKDOCK_TEST_ARTIFACTS: "candidate" });
   const [build] = f.readCalls();
@@ -239,16 +231,13 @@ test("候选构建执行 Tauri 子命令前套名额，指纹读取不占名额"
   assert.deepEqual(build.args, ["run", "tauri:raw", "--", "build"]);
   f.ok("build-candidate.mjs", ["fingerprint", "--file", path.join(f.repo, "src-tauri", "target-candidate-test", "release", "task-dock.exe")]);
   assert.equal(f.readCalls().length, 1);
-  const busy = f.run("build-candidate.mjs", ["--label", "busy", "--no-payload-check"], { TASKDOCK_TEST_BUILD_BUSY: "1" });
-  assert.equal(busy.status, 75, busy.output);
-  assert.match(busy.output, /未执行/);
+  const exited = f.run("build-candidate.mjs", ["--label", "failed", "--no-payload-check"], { TASKDOCK_TEST_BUILD_EXIT: "75" });
+  assert.equal(exited.status, 1, exited.output);
+  assert.doesNotMatch(exited.output, /未执行/);
   assert.equal(existsSync(path.join(f.repo, ".build-candidate.lock")), false);
-  const exited75 = f.run("build-candidate.mjs", ["--label", "actual-75", "--no-payload-check"], { TASKDOCK_TEST_BUILD_EXIT: "75" });
-  assert.equal(exited75.status, 1, exited75.output);
-  assert.doesNotMatch(exited75.output, /未执行/);
 });
 
-test("集成只读及 dry-run 不占名额，旧快照自定义命令仍由外层保护并记录占用退出码", (t) => {
+test("集成只读及 dry-run 不触发构建入口，旧快照自定义命令仍由外层保护并按退出码记账", (t) => {
   const f = fixture(t);
   f.ok("taskdock-integration.mjs", ["snapshot", "bootstrap", "--base", f.base]);
   const build = ["build", "--snapshot", "snap-01", "--platform", "web", "--command", "node emit.mjs"];
@@ -259,17 +248,9 @@ test("集成只读及 dry-run 不占名额，旧快照自定义命令仍由外�
   assert.deepEqual(f.readCalls()[0], { command: "cmd.exe", args: ["/d", "/s", "/c", "node emit.mjs"] });
   f.ok("taskdock-integration.mjs", ["build", "--snapshot", "snap-01", "--platform", "desktop"], { TASKDOCK_TEST_ARTIFACTS: "candidate" });
   assert.deepEqual(f.readCalls().at(-1), { command: "npm", args: ["run", "tauri:raw", "--", "build"] });
-  const busy = f.run("taskdock-integration.mjs", [...build, "--force"], { TASKDOCK_TEST_BUILD_BUSY: "1" });
-  assert.equal(busy.status, 75, busy.output);
-  const record = JSON.parse(readFileSync(path.join(f.repo, "tmp", "integration", "builds", "b01-web-r2", "build.json"), "utf8"));
-  assert.equal(record.exitCode, 75);
-  assert.equal(record.status, "blocked");
-  assert.equal(record.failureClass, undefined);
-  const status = f.ok("taskdock-integration.mjs", ["status"]);
-  assert.match(status.output, /未执行（名额占用）/);
   const exited75 = f.run("taskdock-integration.mjs", [...build, "--force"], { TASKDOCK_TEST_BUILD_EXIT: "75" });
   assert.equal(exited75.status, 3, exited75.output);
-  const failed = JSON.parse(readFileSync(path.join(f.repo, "tmp", "integration", "builds", "b01-web-r3", "build.json"), "utf8"));
+  const failed = JSON.parse(readFileSync(path.join(f.repo, "tmp", "integration", "builds", "b01-web-r2", "build.json"), "utf8"));
   assert.equal(failed.status, "failed");
   assert.equal(failed.exitCode, 75);
 });
@@ -283,24 +264,15 @@ test("集成真实检查与快照静态检查均保护其实际子命令，保�
   const commit = f.git(["rev-parse", "HEAD"]);
   f.ok(tool, ["task", "add", "--id", "test", "--owner", "test", "--module", "test", "--paths", "README.md"]);
   const cmd = 'node "file with spaces.mjs" && echo done';
-  const busy = f.run(tool, ["task", "verify", "--id", "test", "--commit", commit, "--cmd", cmd], { TASKDOCK_TEST_BUILD_BUSY: "1" });
-  assert.equal(busy.status, 75, busy.output);
-  const taskFile = path.join(f.repo, "tmp", "integration", "tasks", "test.json");
-  assert.deepEqual(JSON.parse(readFileSync(taskFile, "utf8")).checks, []);
   f.ok(tool, ["task", "verify", "--id", "test", "--commit", commit, "--cmd", cmd]);
   assert.deepEqual(f.readCalls()[0], { command: "cmd.exe", args: ["/d", "/s", "/c", cmd] });
   const timedOut = f.run(tool, ["task", "verify", "--id", "test", "--commit", commit, "--cmd", cmd, "--timeout", "1"], { TASKDOCK_TEST_BUILD_WAIT: "1" });
   assert.equal(timedOut.status, 2, timedOut.output);
-  assert.equal(JSON.parse(readFileSync(taskFile, "utf8")).checks.at(-1).timedOut, true);
+  assert.equal(JSON.parse(readFileSync(path.join(f.repo, "tmp", "integration", "tasks", "test.json"), "utf8")).checks.at(-1).timedOut, true);
   f.ok(tool, ["task", "ready", "--id", "test", "--commit", commit]);
-  const busyStatic = f.run(tool, ["snapshot", "create", "--all-ready", "--base", f.base, "--check", "static"], { TASKDOCK_TEST_BUILD_BUSY: "1" });
-  assert.equal(busyStatic.status, 75, busyStatic.output);
-  assert.equal(existsSync(path.join(f.repo, "tmp", "integration", "snapshots", "snap-01.json")), false);
-  const blocked = JSON.parse(readFileSync(path.join(f.repo, "tmp", "integration", "logs", "snap-01-failure.json"), "utf8"));
-  assert.equal(blocked.status, "blocked");
   f.ok(tool, ["snapshot", "create", "--all-ready", "--base", f.base, "--check", "static"]);
   const commands = f.readCalls();
-  assert.equal(commands.length, 5);
+  assert.equal(commands.length, 3);
   assert.deepEqual(commands.at(-1), { command: "npm", args: ["run", "typecheck"] });
 });
 
@@ -315,15 +287,9 @@ test("真实 npm 的前端及 Android 普通/:raw 入口保留阶段、目录、
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, content);
   };
-  for (const name of ["agent-build-command.mjs", "frontend-build.mjs"]) {
+  for (const name of ["agent-build-command.mjs", "frontend-build.mjs", "with-agent-build.ps1"]) {
     write(`scripts/${name}`, readFileSync(path.join(SCRIPTS, name), "utf8"));
   }
-  const wrapper = readFileSync(path.join(SCRIPTS, "with-agent-build.ps1"), "utf8");
-  assert.ok(wrapper.includes("Global\\TaskDock.AgentHeavyBuild"));
-  write("scripts/with-agent-build.ps1", wrapper.replaceAll(
-    "Global\\TaskDock.AgentHeavyBuild", `Global\\TaskDock.AgentHeavyBuild.Test.${randomUUID()}`,
-  ));
-  write("scripts/wait-legacy-dev.ps1", "param([scriptblock]$CheckCaller)\n& $CheckCaller\n");
   for (const [directory, names] of [
     ["", ["build", "build:raw"]],
     ["apps/mobile/", ["android", "android:raw", "build:android", "build:android:raw"]],
@@ -339,7 +305,7 @@ test("真实 npm 的前端及 Android 普通/:raw 入口保留阶段、目录、
   ]) {
     write(file, `import { appendFileSync } from "node:fs";
       appendFileSync(process.env.TASKDOCK_NPM_TEST_CALLS, JSON.stringify({ tool: ${JSON.stringify(tool)},
-        cwd: process.cwd(), args: process.argv.slice(2), context: process.env.TASKDOCK_AGENT_BUILD_CONTEXT }) + "\\n");
+        cwd: process.cwd(), args: process.argv.slice(2) }) + "\\n");
       process.exit(Number(process.env[${JSON.stringify(`TASKDOCK_NPM_TEST_EXIT_${tool}`)}] || 0));
     `);
     if (tool !== "gradlew") {
@@ -351,7 +317,6 @@ test("真实 npm 的前端及 Android 普通/:raw 入口保留阶段、目录、
     : path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
   assert.ok(existsSync(npmCli), "需要真实 npm CLI");
   const env = { ...process.env, TASKDOCK_NPM_TEST_CALLS: calls };
-  delete env.TASKDOCK_AGENT_BUILD_CONTEXT;
   delete env.NODE_OPTIONS;
   function run(directory, script, args, extraEnv = {}, expected = 0) {
     writeFileSync(calls, "");
@@ -360,9 +325,7 @@ test("真实 npm 的前端及 Android 普通/:raw 入口保留阶段、目录、
     });
     assert.ifError(result.error);
     assert.equal(result.status, expected, `${script}: ${result.stdout}\n${result.stderr}`);
-    const records = readFileSync(calls, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse);
-    for (const record of records) assert.match(record.context, /^[0-9a-f]{32}$/, "工具必须在受锁子树内执行");
-    return records;
+    return readFileSync(calls, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse);
   }
   for (const script of ["build", "build:raw"]) {
     const records = run("", script, ["--mode", "entrypoint-fixture"]);
@@ -370,24 +333,23 @@ test("真实 npm 的前端及 Android 普通/:raw 入口保留阶段、目录、
       { tool: "tsc", cwd: repo, args: ["--noEmit"] },
       { tool: "vite", cwd: repo, args: ["build", "--mode", "entrypoint-fixture"] },
     ]);
-    assert.equal(records[0].context, records[1].context, "前端两个阶段应共用同一名额");
     const failed = run("", script, [], { TASKDOCK_NPM_TEST_EXIT_tsc: "27" }, 27);
     assert.deepEqual(failed.map(record => record.tool), ["tsc"], "首阶段失败后不得执行 Vite");
   }
   for (const script of ["android", "android:raw"]) {
     const args = ["--variant", "release", "--device", "fixture device"];
     const [record, ...rest] = run("apps/mobile", script, args);
-    assert.deepEqual({ ...record, context: undefined }, {
-      tool: "expo", cwd: path.join(repo, "apps/mobile"), args: ["run:android", ...args], context: undefined,
+    assert.deepEqual(record, {
+      tool: "expo", cwd: path.join(repo, "apps/mobile"), args: ["run:android", ...args],
     });
     assert.deepEqual(rest, []);
   }
   for (const script of ["build:android", "build:android:raw"]) {
     const args = ["--stacktrace", "-PfixtureName=value with spaces"];
     const [record, ...rest] = run("apps/mobile", script, args);
-    assert.deepEqual({ ...record, context: undefined }, {
+    assert.deepEqual(record, {
       tool: "gradlew", cwd: path.join(repo, "apps/mobile/android"),
-      args: ["assembleRelease", "-Pandroid.enableMinifyInReleaseBuilds=false", ...args], context: undefined,
+      args: ["assembleRelease", "-Pandroid.enableMinifyInReleaseBuilds=false", ...args],
     });
     assert.deepEqual(rest, []);
   }

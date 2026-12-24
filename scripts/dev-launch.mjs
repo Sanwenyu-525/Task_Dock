@@ -11,8 +11,8 @@
  * 一起挪到空闲端口，保证任何时候都能起 dev。
  *
  * 构建缓存：cargo 对 `<target>/.cargo-lock` 是普通文件锁，没有优先级也没有插队。
- * 下面的缓存选择不改变本机单路重型构建规则：手动和后台 Dev 均通过共享名额启动，
- * 整段 watcher 退出后才释放，覆盖首次编译与热重编；手动请求优先于后台等待请求。
+ * 所有 Windows 重型构建在启动前经共享入口只检查物理内存使用率（低于 85% 即可开始），
+ * 不再区分手动/后台，也不再共用单路名额排队。
  * 为兼容已有缓存选择，交互终端里启动 dev 时一旦探测到共享 target 被占用，
  * 就选择自己的构建目录 `src-tauri/target-dev-prio`
  * （`--priority` / `TASKDOCK_DEV_PRIORITY=1` 可强制，`TASKDOCK_DEV_SHARED=1` 可退回共享 target）。
@@ -61,7 +61,7 @@ export function debugExeFor(targetDir) {
 /**
  * 优先级构建目录（纯函数）：`src-tauri/<PRIORITY_TASK 对应目录>`。
  * 共享 `target` 的构建锁被占用时可选择这份独立缓存。
- * 仍须排队获得本机共享名额，不终止别人的构建或改共享 target 的缓存状态。
+ * 仍须通过共享入口的物理内存准入，不终止别人的构建或改共享 target 的缓存状态。
  */
 export function priorityTargetDir({ repoRoot = REPO_ROOT } = {}) {
   return path.join(repoRoot, "src-tauri", `target-${PRIORITY_TASK}`);
@@ -72,8 +72,8 @@ export function priorityTargetDir({ repoRoot = REPO_ROOT } = {}) {
  * - `TASKDOCK_DEV_SHARED=1`：强制共享 `target`（不想多占一份缓存时）；
  * - `--priority` / `TASKDOCK_DEV_PRIORITY=1`：强制优先级构建目录；
  * - 交互终端（`interactive`，即本人在终端里敲命令）遇上共享 `target` 的构建锁被占用：
- *   自动选择优先级缓存目录，执行前仍须排队获得本机共享名额；
- * - 非交互调用（Agent/脚本收集输出）不自动切换：它们共用同一份优先级缓存只会互相排队，
+ *   自动选择优先级缓存目录，避开 Cargo 文件锁（启动前仍通过共享入口检查物理内存）；
+ * - 非交互调用（Agent/脚本收集输出）不自动切换：它们共用同一份优先级缓存只会互相等锁，
  *   还要多花 5 GB，沿用共享 `target` 等锁即可；
  * - 其余情况沿用共享 `target`（缓存最热，启动最快）。
  */
@@ -444,16 +444,7 @@ function wakeRunningInstance(exe, identity) {
   return 0;
 }
 
-/** 交互终端的普通 Dev 使用手动优先级；独立桌面始终属于后台验收。 */
-export function isManualDev({
-  stdinTTY = process.stdin.isTTY === true,
-  stdoutTTY = process.stdout.isTTY === true,
-  acceptanceDesktop = Boolean(process.env.TASK_DOCK_ACCEPTANCE_DESKTOP),
-} = {}) {
-  return (stdinTTY || stdoutTTY) && !acceptanceDesktop;
-}
-
-/** 所有会编译的 Tauri 命令都受控；帮助、信息与解释不占名额。 */
+/** 所有会编译的 Tauri 命令都经共享入口受控；帮助、信息与解释直接执行。 */
 export function shouldGuardTauri(args) {
   if (args[0] === "dev" && args.includes("--explain")) return false;
   return tauriNeedsBuildSlot(args);
@@ -473,17 +464,17 @@ function runCommand(launch, env) {
 }
 
 /** 执行本地 Tauri CLI，参数按数组原样传递；`--config` 覆盖串插在子命令之后。 */
-function runTauri(tailArgs, extraArgs = [], env = process.env, buildSlotAcquired = false) {
+function runTauri(tailArgs, extraArgs = [], env = process.env, alreadyGuarded = false) {
   const args = tailArgs.length
     ? [tailArgs[0], ...extraArgs, ...tailArgs.slice(1)]
     : extraArgs;
-  const launch = shouldGuardTauri(tailArgs) && !buildSlotAcquired
+  const launch = shouldGuardTauri(tailArgs) && !alreadyGuarded
     ? agentBuildCommand(process.execPath, [TAURI_CLI, ...args])
     : { command: process.execPath, args: [TAURI_CLI, ...args] };
   return runCommand(launch, env);
 }
 
-export async function launchTauri(argv, { buildSlotAcquired = false } = {}) {
+export async function launchTauri(argv, { alreadyGuarded = false } = {}) {
   let tailArgs = argv;
   let extraArgs = [];
   let childEnv = process.env;
@@ -530,12 +521,12 @@ export async function launchTauri(argv, { buildSlotAcquired = false } = {}) {
     let targetDir = sharedTargetDir;
     if (channel === "priority") {
       targetDir = priorityTargetDir();
-      if (buildSlotAcquired) ensurePriorityTargetDir(targetDir, sharedLock);
+      if (alreadyGuarded) ensurePriorityTargetDir(targetDir, sharedLock);
       childEnv = { ...process.env, CARGO_TARGET_DIR: targetDir };
     } else if (sharedLock.state === "locked") {
       console.log(
-        "[dev-launch] 共享构建目录正被别人的构建占用（非交互调用不自动切换）：本次沿用共享 target，需要排队等锁；" +
-        "需要独立缓存可用 npm run tauri dev -- --priority，仍共用本机单路名额。",
+        "[dev-launch] 共享构建目录正被别人的构建占用（非交互调用不自动切换）：本次沿用共享 target，需要等 Cargo 文件锁释放；" +
+        "需要独立缓存可用 npm run tauri dev -- --priority。",
       );
     }
     const exe = debugExeFor(targetDir);
@@ -568,16 +559,16 @@ export async function launchTauri(argv, { buildSlotAcquired = false } = {}) {
         );
       }
     }
-    if (!buildSlotAcquired) {
-      // 排队完成后重新探测身份与端口，避免等待期间另一入口已启动实例。
-      // 受保护子入口不作为 npm 参数暴露，watcher 的完整生命周期由外层持锁。
-      const launch = agentBuildCommand(process.execPath, [DEV_CHILD, ...argv], { manual: isManualDev() });
+    if (!alreadyGuarded) {
+      // 通过共享入口的物理内存准入后重新探测身份与端口，避免等待内存回落期间另一入口已启动实例。
+      // 受保护子入口不作为 npm 参数暴露，watcher 的完整生命周期由外层包装器持有。
+      const launch = agentBuildCommand(process.execPath, [DEV_CHILD, ...argv]);
       process.exit(await runCommand(launch, process.env));
     }
     const override = await resolveDevServerOverride(config);
     if (override) extraArgs = ["--config", override];
   }
-  const code = await runTauri(tailArgs, extraArgs, childEnv, buildSlotAcquired);
+  const code = await runTauri(tailArgs, extraArgs, childEnv, alreadyGuarded);
   process.exit(code);
 }
 

@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)]
     [ValidateSet("list", "close", "capture", "explorer-selection", "focus")]
     [string]$Action,

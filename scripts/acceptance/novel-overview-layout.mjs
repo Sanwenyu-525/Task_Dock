@@ -41,8 +41,10 @@ export async function verifyOverviewLayout({ workspace, check, runDir }) {
       };
       const cards = names.map(n => overview.querySelector(`section[aria-label="${n}"]`));
       const stats = overview.querySelector('.novel-ov-stats');
+      const statCards = [...stats.children].map(rect);
       const statsRows = new Set([...stats.children].map(card => Math.round(rect(card).y))).size;
-      return { frame: rect(overview), cards: cards.map(rect), statsWidth: rect(stats).width, statsRows,
+      return { frame: rect(overview), cards: cards.map(rect), statsCards: statCards,
+        statsWidth: rect(stats).width, statsRows,
         overflow: [overview, stats, ...stats.children, ...cards].filter(el => el.scrollWidth > el.clientWidth + 2)
           .map(el => el.getAttribute("aria-label") || el.className) };
     }, names);
@@ -54,7 +56,7 @@ export async function verifyOverviewLayout({ workspace, check, runDir }) {
         el.scrollIntoView({ block: "start", behavior: "instant" });
         await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)));
       });
-      const { frame, cards, statsWidth, statsRows, overflow } = await geometry();
+      const { frame, cards, statsCards, statsWidth, statsRows, overflow } = await geometry();
       const expectedStatsRows = statsWidth > 760 ? 1 : statsWidth > 560 ? 2 : statsWidth > 280 ? 3 : 5;
       assert.equal(statsRows, expectedStatsRows, "统计卡应随内容区宽度紧凑排列");
       const [structure, activity, actions, focus, about] = cards;
@@ -62,25 +64,40 @@ export async function verifyOverviewLayout({ workspace, check, runDir }) {
       assert(Math.abs(frame.y + frame.height - contentBottom) <= 2,
         "概览应在最后一张卡片结束，不得额外撑出空白滚动区");
       const aligned = (a, b) => Math.abs(a - b) < 3;
+      const edgeAligned = (card, leftStat, rightStat) =>
+        aligned(card.x, statsCards[leftStat].x) &&
+        aligned(card.x + card.width, statsCards[rightStat].x + statsCards[rightStat].width);
       assert.deepEqual(overflow, [], "各区块不应出现横向溢出");
       for (const [i, a] of cards.entries()) {
         assert(a.width > 0 && a.x >= frame.x - 1 && a.x + a.width <= frame.x + frame.width + 1);
         for (const b of cards.slice(i + 1)) assert(a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 ||
           a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1, "概览卡片不能重叠");
       }
-      if (frame.width > 1120) {
+      if (frame.width > 1400) {
         assert(aligned(structure.y, activity.y) && aligned(activity.y, actions.y), "第一排须为三列");
         assert(aligned(structure.height, activity.height), "同一排的卷章和动态卡片底边应对齐");
         assert(structure.x < activity.x && activity.x < actions.x && activity.width < structure.width && activity.width < actions.width);
+        // 卷章结构 = 全书字数 + 卷数，最近编辑 = 总章节，快速操作 = 人物档案 + 世界观条目：列缝与指标卡同一套 5 轨栅格。
+        assert(edgeAligned(structure, 0, 1), "卷章结构左右边缘应与全书字数开头、卷数结尾对齐");
+        assert(edgeAligned(activity, 2, 2), "最近编辑左右边缘应与总章节卡对齐");
+        assert(edgeAligned(actions, 3, 4), "快速操作左右边缘应与人物档案开头、世界观条目结尾对齐");
+        assert(aligned(actions.height, structure.height), "快速操作卡底边应与同排卡片对齐");
         assert(focus.y >= structure.y + structure.height && aligned(focus.y, about.y) && focus.x < about.x && focus.width < about.width, "第二排重点窄、简介宽");
-        if (width === 1554) {
+        if (width === 1920) {
           assert(Math.abs(structure.width / frame.width - .43) < .05);
-          assert(Math.abs(activity.width / frame.width - .23) < .05);
-          assert(Math.abs(focus.width / frame.width - .32) < .06);
+          assert(Math.abs(activity.width / frame.width - .18) < .05);
+          assert(Math.abs(actions.width / frame.width - .37) < .05);
         }
       } else if (frame.width > 760) {
         assert(aligned(structure.y, activity.y) && actions.y >= structure.y + structure.height &&
           aligned(actions.width, frame.width) && aligned(focus.y, about.y), "中等宽度下快速操作应单独占一行");
+        assert(edgeAligned(structure, 0, 2) && edgeAligned(activity, 3, 4),
+          "中等宽度下卷章结构应覆盖前 3 张指标卡、最近编辑覆盖后 2 张指标卡");
+        if (width === 1554) {
+          assert(Math.abs(structure.width / frame.width - .62) < .05);
+          assert(Math.abs(activity.width / frame.width - .37) < .05);
+          assert(Math.abs(focus.width / frame.width - .32) < .06);
+        }
       } else {
         for (const [i, card] of cards.entries()) {
           assert(aligned(card.width, frame.width) && (!i || card.y >= cards[i - 1].y + cards[i - 1].height),

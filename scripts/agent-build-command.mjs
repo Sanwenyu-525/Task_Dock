@@ -7,10 +7,6 @@ const script = fileURLToPath(import.meta.url);
 const scriptsDir = path.dirname(script);
 const root = path.dirname(scriptsDir);
 
-export function isAgentBuildBusy(status, output) {
-  return status === 75 && output.includes("Another Agent build is running. This command did not start.");
-}
-
 // CreateProcess receives a single command line. Encode it for transport through
 // Windows PowerShell 5, which otherwise strips literal quotes and empty arguments.
 function windowsArgument(value) {
@@ -18,7 +14,7 @@ function windowsArgument(value) {
   return '"' + value.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/g, "$1$1") + '"';
 }
 
-export function agentBuildCommand(command, args, { platform = process.platform, manual = false, devSession } = {}) {
+export function agentBuildCommand(command, args, { platform = process.platform, devSession } = {}) {
   if (platform !== "win32") return { command, args };
   // npm and npx are batch shims. Start their JS entry point to preserve literal arguments.
   const npm = /^(npm|npx)(?:\.cmd)?$/i.exec(path.win32.basename(command));
@@ -36,7 +32,7 @@ export function agentBuildCommand(command, args, { platform = process.platform, 
     command = process.execPath;
     args = [cli, ...args];
   }
-  return windowsTrackedCommand(command, args, manual ? ["--manual"] : [], devSession);
+  return windowsTrackedCommand(command, args, [], devSession);
 }
 
 function windowsTrackedCommand(command, args, mode, devSession) {
