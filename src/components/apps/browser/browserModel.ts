@@ -7,6 +7,7 @@ import type {
   GroupPresentation,
 } from "../../../lib/contracts/models/grouping";
 import type { NavTarget } from "../../../lib/navigation";
+import { targetDisplayLabels } from "../../../lib/appsKernel";
 
 export type BrowserView = "all" | "favorite" | "recent";
 
@@ -132,9 +133,16 @@ export function toBrowserItem(target: NavTarget): BrowserItem | null {
 }
 
 export function browserItems(targets: readonly NavTarget[]): BrowserItem[] {
+  // 同名网址的展示消歧（内核纯函数，胶囊应用面板同一份）：只在同组冲突时
+  // 追加路径/域名提示（如「Chatgpt · 首页」/「Chatgpt · /g/g-p-6af4…」）。
+  const labels = targetDisplayLabels(targets);
   return targets
     .map(toBrowserItem)
-    .filter((item): item is BrowserItem => item !== null);
+    .filter((item): item is BrowserItem => item !== null)
+    .map((item) => {
+      const label = labels.get(item.id);
+      return label && label !== item.name ? { ...item, name: label } : item;
+    });
 }
 
 /** 最近打开：按 last_used_at 倒序；无使用记录的不进入该视图。 */

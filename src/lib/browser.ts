@@ -121,11 +121,33 @@ export interface BrowserDownloadRecord {
   interruptReason?: string | null;
 }
 
+/** 标签组颜色（v24），与 Rust `embedded_browser/session.rs` 的枚举保持一致。 */
+export type BrowserTabGroupColor =
+  | "grey"
+  | "blue"
+  | "red"
+  | "yellow"
+  | "green"
+  | "pink"
+  | "purple"
+  | "cyan"
+  | "orange";
+
+/** 标签组元数据（v24）：成员关系由标签的 `groupId` 表达，组本身只存标识、名称、颜色与折叠态。 */
+export interface BrowserTabGroup {
+  id: string;
+  name: string;
+  color: BrowserTabGroupColor;
+  collapsed: boolean;
+}
+
 export interface BrowserSessionTab {
   url: string;
   title: string;
   /** 页面缩放因子（1 = 100%，范围 0.5–2.0）；旧会话缺省按 1.0 处理。 */
   zoom?: number;
+  /** 所属标签组 id（v24）；未分组或缺省为 null。 */
+  groupId?: string | null;
 }
 
 export interface BrowserHistoryEntry {
@@ -137,6 +159,8 @@ export interface BrowserHistoryEntry {
 export interface BrowserSession {
   version: number;
   tabs: BrowserSessionTab[];
+  /** 标签组列表（v24）；旧会话缺省为空数组。 */
+  groups?: BrowserTabGroup[];
   activeIndex: number;
   updatedAt: string;
 }
@@ -245,8 +269,11 @@ export const browserHistoryClear = () => invoke<BrowserHistoryEntry[]>("browser_
 
 export const browserSessionLoad = () => invoke<BrowserSession>("browser_session_load");
 
-export const browserSessionSave = (tabs: BrowserSessionTab[], activeIndex: number) =>
-  invoke<BrowserSession>("browser_session_save", { tabs, activeIndex });
+export const browserSessionSave = (
+  tabs: BrowserSessionTab[],
+  groups: BrowserTabGroup[],
+  activeIndex: number,
+) => invoke<BrowserSession>("browser_session_save", { tabs, groups, activeIndex });
 
 export interface BrowserEventHandlers {
   onTabUpdated: (payload: BrowserTabUpdatedPayload) => void;

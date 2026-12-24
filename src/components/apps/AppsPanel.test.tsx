@@ -5,7 +5,7 @@
 //! 启动成功刷新最近使用、失败不刷新、删除确认、全部应用（不截断）、分区。
 //! 后端命令全部 mock，store 用真实实例（共享状态语义）。
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   cleanup,
@@ -32,6 +32,7 @@ import {
   navListTargets,
   navNavigate,
   navQuitTargetProcesses,
+  navSaveTarget,
   navTargetRunningStates,
   navUpdateTarget,
   type NavTarget,
@@ -51,6 +52,7 @@ vi.mock("../../lib/navigation", async (importOriginal) => {
     navKillTargetProcesses: vi.fn(async () => ({ matched: 0, killed: 0, failedPids: [] })),
     navQuitTargetProcesses: vi.fn(async () => ({ processTotal: 0, processExited: 0, postedThreads: 0 })),
     navScanApps: vi.fn(async () => ({ apps: [], scanned_at: "", duration_ms: 0, counts: {} })),
+    navSaveTarget: vi.fn(async () => null as never),
     navAllTaskLinks: vi.fn(async () => []),
     navAppIcon: vi.fn(async () => null),
   };
@@ -226,21 +228,34 @@ describe("AppsPanel 应用与网址工作台", () => {
       .toEqual(["启动 工具 Code", "启动 编辑器", "启动 文件工具"]);
   });
 
-  it("搜索按名称即时过滤、可清除，无结果给出明确空状态（不触发扫描）", () => {
+  it("搜索按名称即时过滤、可清除；无已配置匹配时自动进入本机扫描兜底", async () => {
     seed([
       targetFix({ id: "a", app_key: "obsidian", display_name: "Obsidian" }),
       targetFix({ id: "b", app_key: "code", display_name: "VS Code", favorite: true }),
     ]);
-    render(<AppsPanel />);
-    fireEvent.change(screen.getByLabelText("搜索应用或网址"), { target: { value: "code" } });
-    expect(screen.queryByText("Obsidian")).toBeNull();
-    expect(screen.getByText("VS Code")).toBeTruthy();
+    const originalLoadApps = useNavigationStore.getState().loadApps;
+    const loadApps = vi.fn(async () => {
+      useNavigationStore.setState({ scanning: true, scanError: null, scanCancelled: false });
+      return "stale" as const;
+    });
+    useNavigationStore.setState({ loadApps });
+    try {
+      render(<AppsPanel />);
+      fireEvent.change(screen.getByLabelText("搜索应用或网址"), { target: { value: "code" } });
+      expect(screen.queryByText("Obsidian")).toBeNull();
+      expect(screen.getByText("VS Code")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("搜索应用或网址"), { target: { value: "zzz" } });
-    expect(screen.getByText(/没有匹配「zzz」的应用/)).toBeTruthy();
+      fireEvent.change(screen.getByLabelText("搜索应用或网址"), { target: { value: "zzz" } });
+      // 无已配置匹配：空态换成扫描兜底区并自动发起首扫（不要求点击）
+      expect(await screen.findByRole("region", { name: "本机应用扫描" })).toBeTruthy();
+      await waitFor(() => expect(loadApps).toHaveBeenCalledTimes(1));
+      expect(await screen.findByText("正在扫描本机应用…")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "清除搜索" }));
-    expect(screen.getByText("Obsidian")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "清除搜索" }));
+      expect(screen.getByText("Obsidian")).toBeTruthy();
+    } finally {
+      useNavigationStore.setState({ loadApps: originalLoadApps, scanning: false, scanError: null });
+    }
   });
 
   it("分类筛选作用于全部视图，且可与收藏筛选叠加", () => {
@@ -1422,5 +1437,261 @@ describe("拖到左栏分类归类（应用）", () => {
 
     expect(dev.className).not.toContain("is-drop-target");
     expect(navUpdateTarget).not.toHaveBeenCalled();
+  });
+});
+
+describe("AppsPanel 搜索无已配置匹配 → 扫描本机并直接添加", () => {
+  const loadAppsMock = vi.fn();
+  const cancelScanMock = vi.fn();
+  const originalLoadApps = useNavigationStore.getState().loadApps;
+  const originalCancelScan = useNavigationStore.getState().cancelScan;
+
+  function discovered(over: Record<string, unknown> = {}) {
+    return {
+      app_key: "C:\\Apps\\Blender.exe",
+      display_name: "Blender",
+      category: "design",
+      exe_path: "C:\\Program Files\\Blender\\blender.exe",
+      launch_args: "",
+      working_dir: "",
+      app_user_model_id: "",
+      window_title_hint: "",
+      source: "startmenu",
+      tier: "normal",
+      ...over,
+    };
+  }
+  function scanResult(apps: unknown[]) {
+    return {
+      apps,
+      scanned_at: "2026-12-17T08:00:00.000Z",
+      duration_ms: 12,
+      counts: {},
+      diagnostics: {},
+    };
+  }
+  function setStore(patch: Record<string, unknown>) {
+    act(() => {
+      useNavigationStore.setState(patch as never);
+    });
+  }
+  function search(value: string) {
+    fireEvent.change(screen.getByLabelText("搜索应用或网址"), { target: { value } });
+  }
+
+  beforeEach(() => {
+    loadAppsMock.mockReset();
+    cancelScanMock.mockReset();
+    cancelScanMock.mockResolvedValue("finished");
+    vi.mocked(navSaveTarget).mockReset();
+    // 覆盖 store 的扫描动作：测试只验证调用与状态驱动，不真正走 Tauri 事件监听。
+    useNavigationStore.setState({
+      loadApps: loadAppsMock as never,
+      cancelScan: cancelScanMock as never,
+      scanCancelled: false,
+      scanPartial: false,
+      scanProgress: null,
+    });
+  });
+
+  afterAll(() => {
+    useNavigationStore.setState({
+      loadApps: originalLoadApps,
+      cancelScan: originalCancelScan,
+    });
+  });
+
+  it("搜索无已配置匹配时自动扫描（无需点击）：显示真实进度并可取消", async () => {
+    seed([targetFix()]);
+    loadAppsMock.mockImplementation(async () => {
+      setStore({
+        scanning: true,
+        scanError: null,
+        scanCancelled: false,
+        scanProgress: { discovered: 0, sourcesDone: 0, sourcesTotal: 0, batches: 0 },
+      });
+      return "stale";
+    });
+    render(<AppsPanel />);
+    search("blender");
+    // 自动扫描：兜底区一出现就发起首扫 loadApps()（缓存快路径），不用先点「扫描本机应用」
+    await waitFor(() => expect(loadAppsMock).toHaveBeenCalledTimes(1));
+    expect(loadAppsMock.mock.calls[0]).toEqual([]);
+    expect(await screen.findByText("正在扫描本机应用…")).toBeTruthy();
+    expect(screen.queryByText("当前筛选下没有应用")).toBeNull();
+    expect(screen.queryByRole("button", { name: "扫描本机应用" })).toBeNull();
+    setStore({ scanProgress: { discovered: 5, sourcesDone: 2, sourcesTotal: 4, batches: 2 } });
+    expect(await screen.findByText("已发现 5 个 · 已扫描来源 2/4")).toBeTruthy();
+
+    cancelScanMock.mockResolvedValueOnce("accepted");
+    fireEvent.click(screen.getByRole("button", { name: "取消扫描" }));
+    await waitFor(() => expect(cancelScanMock).toHaveBeenCalledTimes(1));
+  });
+
+  it("扫描完成按搜索词过滤并可直接添加：保存 discoveredToInput 后 Toast 提示、搜索命中新磁贴、扫描区让位", async () => {
+    seed([targetFix()]);
+    const other = discovered({
+      app_key: "C:\\Apps\\Other.exe",
+      display_name: "Other",
+      exe_path: "C:\\Apps\\Other.exe",
+    });
+    loadAppsMock.mockImplementation(async () => {
+      setStore({
+        scanning: false,
+        scan: scanResult([other, discovered()]),
+        scanError: null,
+        scanCancelled: false,
+        scanPartial: false,
+        scanProgress: null,
+      });
+      return "ok";
+    });
+    const savedBlender = targetFix({
+      id: "target-blender",
+      display_name: "Blender",
+      app_key: "C:\\Apps\\Blender.exe",
+      exe_path: "C:\\Program Files\\Blender\\blender.exe",
+    });
+    vi.mocked(navSaveTarget).mockResolvedValue(savedBlender);
+    vi.mocked(navListTargets).mockResolvedValue([targetFix(), savedBlender]);
+
+    render(<AppsPanel />);
+    search("blender");
+    // 兜底区挂载即自动扫描，无需点击「扫描本机应用」
+    expect(await screen.findByText("本机发现 1 个匹配的应用")).toBeTruthy();
+    expect(screen.queryByText("Other")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "添加 Blender" }));
+    await waitFor(() =>
+      expect(navSaveTarget).toHaveBeenCalledWith(
+        expect.objectContaining({
+          target_type: "application",
+          display_name: "Blender",
+          exe_path: "C:\\Program Files\\Blender\\blender.exe",
+          overwrite_name: false,
+        }),
+      ),
+    );
+    await waitFor(() => expect(useUiStore.getState().toast?.message).toBe("已添加「Blender」"));
+    expect(useUiStore.getState().toast?.kind).toBe("success");
+    // 配置刷新后搜索命中已添加应用：扫描结果区消失，应用磁贴出现
+    expect(await screen.findByRole("button", { name: "启动 Blender" })).toBeTruthy();
+    expect(screen.queryByText("本机发现 1 个匹配的应用")).toBeNull();
+  });
+
+  it("已隐藏的同 app_key 应用显示「恢复显示」：只取消隐藏，不新建目标", async () => {
+    const hiddenSaved = targetFix({
+      id: "hidden-blender",
+      display_name: "Blender",
+      app_key: "C:\\Apps\\Blender.exe",
+      exe_path: "C:\\Program Files\\Blender\\blender.exe",
+      hidden: true,
+    });
+    seed([targetFix(), hiddenSaved]);
+    loadAppsMock.mockImplementation(async () => {
+      setStore({
+        scanning: false,
+        scan: scanResult([discovered()]),
+        scanError: null,
+        scanCancelled: false,
+        scanPartial: false,
+        scanProgress: null,
+      });
+      return "ok";
+    });
+    vi.mocked(navUpdateTarget).mockResolvedValue(undefined as never);
+    vi.mocked(navListTargets).mockResolvedValue([targetFix(), { ...hiddenSaved, hidden: false }]);
+
+    render(<AppsPanel />);
+    search("blender");
+    const restore = await screen.findByRole("button", { name: "恢复显示 Blender" });
+    expect(screen.queryByRole("button", { name: "添加 Blender" })).toBeNull();
+
+    fireEvent.click(restore);
+    await waitFor(() => expect(navUpdateTarget).toHaveBeenCalledWith("hidden-blender", { hidden: false }));
+    expect(navSaveTarget).not.toHaveBeenCalled();
+    await waitFor(() => expect(useUiStore.getState().toast?.message).toBe("已恢复显示「Blender」"));
+    expect(await screen.findByRole("button", { name: "启动 Blender" })).toBeTruthy();
+  });
+
+  it("无匹配时自动补扫一次，失败显示真实原因与重试；「清空搜索」回到已配置视图；网址命中不出现扫描兜底", async () => {
+    seed([
+      targetFix(),
+      targetFix({ id: "docs", target_type: "url", display_name: "团队文档", url: "https://example.com/docs" }),
+    ]);
+    render(<AppsPanel />);
+
+    // 搜索命中已配置网址：不是「没有匹配」，不出现扫描兜底（也不触发扫描）
+    search("团队文档");
+    expect(await screen.findByRole("button", { name: "打开 团队文档" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "扫描本机应用" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "本机应用扫描" })).toBeNull();
+    expect(loadAppsMock).not.toHaveBeenCalled();
+
+    loadAppsMock
+      .mockImplementationOnce(async () => {
+        setStore({
+          scanning: false,
+          scan: scanResult([
+            discovered({
+              app_key: "C:\\Apps\\Other.exe",
+              display_name: "Other",
+              exe_path: "C:\\Apps\\Other.exe",
+            }),
+          ]),
+          scanError: null,
+          scanCancelled: false,
+          scanPartial: false,
+          scanProgress: null,
+        });
+        return "ok";
+      })
+      .mockImplementationOnce(async () => {
+        setStore({ scanning: false, scan: null, scanError: "扫描服务暂不可用", scanProgress: null });
+        return "error";
+      });
+    search("blender");
+    expect(await screen.findByText("本机扫描完成，未找到匹配「blender」的应用")).toBeTruthy();
+    expect(loadAppsMock).toHaveBeenCalledTimes(1);
+    // 已有结果仍无匹配：防抖后自动强制补扫一次 loadApps(true)，失败则展示真实原因与重试
+    await waitFor(() => expect(loadAppsMock).toHaveBeenCalledTimes(2), { timeout: 2500 });
+    expect(loadAppsMock.mock.calls[1]).toEqual([true]);
+    expect(await screen.findByText("应用扫描失败：扫描服务暂不可用")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "重试扫描" })).toBeTruthy();
+
+    // 清空搜索：回到已配置的普通视图（扫描区消失、已配置磁贴仍在）
+    fireEvent.click(screen.getByRole("button", { name: "清空搜索" }));
+    expect((screen.getByLabelText("搜索应用或网址") as HTMLInputElement).value).toBe("");
+    expect(screen.queryByRole("region", { name: "本机应用扫描" })).toBeNull();
+    expect(screen.getByRole("button", { name: "启动 Obsidian" })).toBeTruthy();
+  });
+
+  it("高级项默认折叠可一键展开；部分来源失败时提示当前结果可能不完整", async () => {
+    seed([targetFix()]);
+    const advanced = discovered({
+      app_key: "C:\\Apps\\BlenderUpdater.exe",
+      display_name: "Blender Updater",
+      exe_path: "C:\\Apps\\BlenderUpdater.exe",
+      tier: "advanced",
+    });
+    loadAppsMock.mockImplementation(async () => {
+      setStore({
+        scanning: false,
+        scan: { ...scanResult([discovered(), advanced]), diagnostics: { startmenu_truncated: 1 } },
+        scanError: null,
+        scanCancelled: false,
+        scanPartial: true,
+        scanProgress: null,
+      });
+      return "ok";
+    });
+    render(<AppsPanel />);
+    search("blender");
+    expect(await screen.findByText("本机发现 2 个匹配的应用")).toBeTruthy();
+    expect(screen.queryByText("Blender Updater")).toBeNull();
+    expect(screen.getByText("开始菜单快捷方式超出本次扫描上限")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "显示高级项（1）" }));
+    expect(await screen.findByText("Blender Updater")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "隐藏高级项" })).toBeTruthy();
   });
 });

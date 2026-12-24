@@ -11,7 +11,12 @@ import {
 import { AgentIcon, radioTabIndex, SearchField, useFocusTrap, useOverlayLayer, useRovingRadioGroup } from "../ui";
 import AppIcon from "../ui/AppIcon";
 import Spinner from "../ui/Spinner";
-import { searchApps, APP_PAGE_SIZE } from "../../lib/appSearch";
+import { APP_PAGE_SIZE } from "../../lib/appSearch";
+import {
+  discoveredToInput,
+  isAdvancedDiscoveredApp,
+  searchDiscoveredApps,
+} from "../../lib/appDiscovery";
 import { clearTip, syncTruncatedTip } from "../../lib/nameTip";
 import {
   deriveScanState,
@@ -38,36 +43,12 @@ export { scanDiscoveryIssueText, scanProgressIssueText } from "./AppPickerScanSt
 
 const CATEGORY_ORDER = ["all", "browser", "im", "music", "dev", "file", "uwp", "other"];
 
-/**
- * 明显的卸载/更新/后台组件：后端扫描已给出 `tier`，这里保留名称兜底，
- * 用于兼容旧缓存或测试数据（无 tier 字段时按名称判断）。
- */
-const BACKGROUND_COMPONENT_NAME =
-  /^(unins|setup|updater?$|installer)|(卸载程序|卸载工具|更新程序|安装程序|后台服务|驱动组件)/i;
-
-/** 高级项：默认折叠，可点「显示高级项」查看；不删除、不影响已保存目标。 */
-function isAdvancedApp(a: DiscoveredApp): boolean {
-  return a.tier ? a.tier === "advanced" : BACKGROUND_COMPONENT_NAME.test(a.display_name);
-}
-
 /** 搜索未命中时的受控补扫参数：防抖避免每次按键都触发，冷却是为了不做高频全量扫描。 */
 const AUTO_RESCAN_DEBOUNCE_MS = 500;
 const AUTO_RESCAN_COOLDOWN_MS = 60_000;
 
-/** 扫描结果 → 保存目标入参（单个添加与批量添加共用，避免两套字段映射）。 */
-function discoveredToInput(a: DiscoveredApp): TargetInput {
-  return {
-    target_type: "application",
-    display_name: a.display_name,
-    exe_path: a.exe_path,
-    launch_args: a.launch_args,
-    working_dir: a.working_dir,
-    app_user_model_id: a.app_user_model_id,
-    window_title_hint: a.window_title_hint,
-    category: a.category,
-    overwrite_name: false,
-  };
-}
+/** 高级项判定与保存入参走共享纯函数 lib/appDiscovery（胶囊搜索扫描同一份）。 */
+const isAdvancedApp = isAdvancedDiscoveredApp;
 
 /**
  * 稳定的空数组引用：zustand v5 用严格相等比较 selector 结果，
@@ -326,25 +307,10 @@ export default function AppPicker({
   );
 
   // 与选择器/应用中心/胶囊共用同一套搜索规则（中文连续子串、英文大小写、身份绑定别名）
-  const apps = useMemo(() => {
-    // invalid 项后端已不返回；这里再挡一次，兼容旧缓存/测试数据。
-    const list = (scan?.apps ?? []).filter((a) => a.tier !== "invalid");
-    const byKey = new Map(list.map((a) => [a.app_key, a]));
-    const searchable = list.map((a) => ({
-      key: a.app_key,
-      displayName: a.display_name,
-      // 已保存目标的自定义名也参与搜索，但不替换扫描到的展示名
-      customName: targets.find(
-        (t) => t.target_type === "application" && t.app_key === a.app_key,
-      )?.display_name,
-      category: a.category,
-      exePath: a.exe_path,
-      identity: a.app_key,
-    }));
-    return searchApps(searchable, query, { category })
-      .map((s) => byKey.get(s.key))
-      .filter((a): a is DiscoveredApp => !!a);
-  }, [scan, query, category, targets]);
+  const apps = useMemo(
+    () => searchDiscoveredApps(scan?.apps ?? [], { query, targets, category }),
+    [scan, query, category, targets],
+  );
 
   // 搜索词/分类变化后回到第一页，避免“加载更多”残留导致列表跳动。
   // 渐进扫描批次不再重置分页：扫描期间已展开的条目不会被后续批次或最终收敛折回。

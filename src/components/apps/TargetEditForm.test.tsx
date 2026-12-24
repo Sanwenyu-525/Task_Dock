@@ -48,7 +48,7 @@ function targetFix(extra: Partial<NavTarget> = {}): NavTarget {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useUiStore.setState({ toast: null });
+  useUiStore.setState({ toast: null, toasts: [] });
 });
 
 afterEach(cleanup);

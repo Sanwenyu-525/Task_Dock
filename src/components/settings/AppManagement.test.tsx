@@ -92,7 +92,7 @@ function seed(targets: NavTarget[]) {
       nav_default_browser: "",
     } as unknown as Settings,
   });
-  useUiStore.setState({ toast: null });
+  useUiStore.setState({ toast: null, toasts: [] });
 }
 
 beforeEach(() => {

@@ -339,11 +339,13 @@ pub fn browser_session_load(db: State<'_, Arc<Db>>) -> AppResult<session::Browse
 pub fn browser_session_save(
     db: State<'_, Arc<Db>>,
     tabs: Vec<session::SessionTab>,
+    groups: Vec<session::SessionTabGroup>,
     active_index: usize,
 ) -> AppResult<session::BrowserSession> {
     let normalized = session::normalize_session(session::BrowserSession {
         version: session::SESSION_VERSION,
         tabs,
+        groups,
         active_index,
         updated_at: chrono::Utc::now().to_rfc3339(),
     });

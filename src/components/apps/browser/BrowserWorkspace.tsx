@@ -19,11 +19,6 @@ import type { DropdownMenuItem } from "../../ui";
 import { useUiStore } from "../../../store/useUiStore";
 import { useNavigationStore, type RefreshOutcome } from "../../../store/useNavigationStore";
 import {
-  navBrowserGroupDelete,
-  navBrowserGroupRename,
-  navBrowserGroupUpdateAppearance,
-  navBrowserGroupsReorder,
-  navBrowserGroupCreate,
   navBrowserUrlsAssign,
   navBrowserUrlsReorder,
   navDeleteTarget,
@@ -36,6 +31,8 @@ import {
 import { copyText } from "../../../lib/clipboard";
 import { errorMessage } from "../../../lib/errors";
 import { useLocale } from "../../../hooks/useLocale";
+import { requestOpenInEmbeddedBrowser } from "../../../lib/embeddedBrowserOpen";
+import { useBrowserGroupsKernel } from "../../../hooks/useBrowserGroupsKernel";
 import type { GroupColorToken, GroupIconKey, GroupPresentation } from "../../../lib/contracts/models/grouping";
 import WebsiteEditorDialog from "./WebsiteEditorDialog";
 import BrowserGroupNavigation from "./BrowserGroupNavigation";
@@ -160,11 +157,19 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
     targetsLoaded,
     targetsError,
     loadTargets,
+  } = useNavigationStore();
+  // 分区数据与写操作走共享内核（胶囊应用面板的分区管理同一份实现）。
+  const {
     browserGroups = [],
     browserGroupsLoaded = false,
     browserGroupsError = null,
     loadBrowserGroups,
-  } = useNavigationStore();
+    createGroup: kernelCreateGroup,
+    renameGroup: kernelRenameGroup,
+    setAppearance: kernelSetAppearance,
+    deleteGroup: kernelDeleteGroup,
+    reorderGroups: kernelReorderGroups,
+  } = useBrowserGroupsKernel();
 
   const [localScope, setLocalScope] = useState<BrowserScope>("all");
   const [localQuery, setQuery] = useState("");
@@ -347,27 +352,43 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
     return results.every((result) => result === "ok") ? "ok" : "stale";
   }, [loadBrowserGroups, loadTargets]);
 
+  /**
+   * 写操作后的刷新结果反馈：成功提示；刷新失败给「重试刷新」警告条（不重放写操作）。
+   * 刷新本身由共享分区内核完成，这里只按结果分支，保留完整面板既有的 Toast 口径。
+   */
+  const notifyRefreshOutcome = useCallback(
+    async (
+      message: string,
+      outcome: RefreshOutcome,
+      refresh: () => Promise<RefreshOutcome>,
+      kind: "info" | "success" = "success",
+    ) => {
+      if (outcome === "ok") notify(message, kind);
+      if (outcome === "error") {
+        showToast(t("apps.refreshStale", { success: message }), {
+          kind: "warning",
+          action: {
+            label: t("apps.retryRefresh"),
+            run: () => void refresh().then((next) => {
+              if (next === "ok") notify(t("apps.refreshedAgain"), "success");
+              if (next === "error") notify(t("apps.refreshStillFailed"), "error");
+            }),
+          },
+        });
+      }
+      return outcome;
+    },
+    [notify, showToast, t],
+  );
+
   const notifyAfterGroupRefresh = useCallback(async (
     message: string,
     refresh = refreshAuthoritative,
     kind: "info" | "success" = "success",
-  ) => {
-    const outcome = await refresh();
-    if (outcome === "ok") notify(message, kind);
-    if (outcome === "error") {
-      showToast(t("apps.refreshStale", { success: message }), {
-        kind: "warning",
-        action: {
-          label: t("apps.retryRefresh"),
-          run: () => void refresh().then((next) => {
-            if (next === "ok") notify(t("apps.refreshedAgain"), "success");
-            if (next === "error") notify(t("apps.refreshStillFailed"), "error");
-          }),
-        },
-      });
-    }
-    return outcome;
-  }, [notify, refreshAuthoritative, showToast, t]);
+  ) => notifyRefreshOutcome(message, await refresh(), refresh, kind), [
+    notifyRefreshOutcome,
+    refreshAuthoritative,
+  ]);
 
   const open = useCallback(
     async (item: BrowserItem) => {
@@ -780,67 +801,55 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
   );
 
   /* ── 分区管理 ─────────────────────────────────────────────────── */
+  // 写操作统一走共享内核（hooks/useBrowserGroupsKernel，胶囊分区管理同一份）：
+  // 内核完成「调后端 → 重读 store」，这里只把结构化结果转成 GroupManager 需要的
+  // reject（弹层内显示错误）并按完整面板的 Toast 口径处理刷新失败。
 
   const createGroup = useCallback(
     async (name: string) => {
-      try {
-        const created = await navBrowserGroupCreate(name);
-        await notifyAfterGroupRefresh(t("browser.group.toast.created"), loadBrowserGroups);
-        return created;
-      } catch (cause) {
-        throw new Error(errorMessage(cause));
-      }
+      const outcome = await kernelCreateGroup(name);
+      if (outcome.status === "failed") throw new Error(errorMessage(outcome.error));
+      await notifyRefreshOutcome(t("browser.group.toast.created"), outcome.refresh, loadBrowserGroups);
+      return outcome.group;
     },
-    [loadBrowserGroups, notifyAfterGroupRefresh, t],
+    [kernelCreateGroup, loadBrowserGroups, notifyRefreshOutcome, t],
   );
 
   const renameGroup = useCallback(
     async (id: string, name: string) => {
-      try {
-        await navBrowserGroupRename(id, name);
-        await notifyAfterGroupRefresh(t("browser.group.toast.renamed"), loadBrowserGroups);
-      } catch (cause) {
-        throw new Error(errorMessage(cause));
-      }
+      const outcome = await kernelRenameGroup(id, name);
+      if (outcome.status === "failed") throw new Error(errorMessage(outcome.error));
+      await notifyRefreshOutcome(t("browser.group.toast.renamed"), outcome.refresh, loadBrowserGroups);
     },
-    [loadBrowserGroups, notifyAfterGroupRefresh, t],
+    [kernelRenameGroup, loadBrowserGroups, notifyRefreshOutcome, t],
   );
 
   const updateGroupAppearance = useCallback(
     async (id: string, iconKey: GroupIconKey, colorToken: GroupColorToken) => {
-      try {
-        await navBrowserGroupUpdateAppearance(id, iconKey, colorToken);
-        await notifyAfterGroupRefresh(t("browser.group.toast.appearanceSaved"), loadBrowserGroups);
-      } catch (cause) {
-        throw new Error(errorMessage(cause));
-      }
+      const outcome = await kernelSetAppearance(id, iconKey, colorToken);
+      if (outcome.status === "failed") throw new Error(errorMessage(outcome.error));
+      await notifyRefreshOutcome(t("browser.group.toast.appearanceSaved"), outcome.refresh, loadBrowserGroups);
     },
-    [loadBrowserGroups, notifyAfterGroupRefresh, t],
+    [kernelSetAppearance, loadBrowserGroups, notifyRefreshOutcome, t],
   );
 
   const deleteGroup = useCallback(
     async (id: string) => {
-      try {
-        await navBrowserGroupDelete(id);
-        await notifyAfterGroupRefresh(t("browser.group.toast.deleted"));
-        if (isGroupScope && currentGroupId === id) setScope("all");
-      } catch (cause) {
-        throw new Error(errorMessage(cause));
-      }
+      const outcome = await kernelDeleteGroup(id);
+      if (outcome.status === "failed") throw new Error(errorMessage(outcome.error));
+      await notifyRefreshOutcome(t("browser.group.toast.deleted"), outcome.refresh, refreshAuthoritative);
+      if (isGroupScope && currentGroupId === id) setScope("all");
     },
-    [currentGroupId, isGroupScope, notifyAfterGroupRefresh, setScope, t],
+    [currentGroupId, isGroupScope, kernelDeleteGroup, notifyRefreshOutcome, refreshAuthoritative, setScope, t],
   );
 
   const reorderGroups = useCallback(
     async (ids: string[]) => {
-      try {
-        await navBrowserGroupsReorder(ids);
-        await notifyAfterGroupRefresh(t("browser.group.toast.reordered"), loadBrowserGroups);
-      } catch (cause) {
-        throw new Error(errorMessage(cause));
-      }
+      const outcome = await kernelReorderGroups(ids);
+      if (outcome.status === "failed") throw new Error(errorMessage(outcome.error));
+      await notifyRefreshOutcome(t("browser.group.toast.reordered"), outcome.refresh, loadBrowserGroups);
     },
-    [loadBrowserGroups, notifyAfterGroupRefresh, t],
+    [kernelReorderGroups, loadBrowserGroups, notifyRefreshOutcome, t],
   );
 
   /* ── 剪贴板快捷添加 ───────────────────────────────────────────── */
@@ -972,6 +981,17 @@ export default function BrowserWorkspace({ onBack, host }: Props) {
             ]
           : [];
       const entries: DropdownMenuItem[] = [
+        {
+          // 内嵌浏览器（ADR-0046）：保留整卡默认的外部浏览器打开，仅额外提供页内打开入口。
+          key: "open-embedded",
+          label: t("browser.card.openEmbedded"),
+          icon: <Globe2 size={12} aria-hidden="true" />,
+          onSelect: () => {
+            if (!requestOpenInEmbeddedBrowser(item.url)) {
+              notify(t("browser.toast.embeddedBlocked"), "error");
+            }
+          },
+        },
         {
           key: "edit",
           label: t("browser.card.edit"),

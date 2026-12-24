@@ -44,6 +44,8 @@ import {
   type BrowserPageBlankPayload,
   type BrowserSearchEngineId,
   type BrowserShortcutAction,
+  type BrowserTabGroup,
+  type BrowserTabGroupColor,
   type BrowserTabUpdatedPayload,
 } from "../../lib/browser";
 import { copyText } from "../../lib/clipboard";
@@ -51,6 +53,15 @@ import { t } from "../../i18n";
 import { tabCycleIndex, zoomFactorForShortcut } from "./browserShortcuts";
 import { contextMenuCopyUrl, contextMenuOpenTabUrl, contextMenuShortcutAction } from "./contextMenu";
 import { DEFAULT_SEARCH_ENGINE, isSearchEngineId } from "./searchEngines";
+import {
+  MAX_TAB_GROUPS,
+  isTabGroupColor,
+  nextTabGroupColor,
+  nextTabGroupName,
+  normalizeTabGroupName,
+  normalizeTabGroups,
+  selectableTabSlots,
+} from "./tabGroups";
 
 /** 快捷键分发的输入：宿主 `keydown` 路径传 `tabId = activeId`；子 WebView 事件带来源 `tabId`。 */
 export interface BrowserShortcutDispatch {
@@ -82,6 +93,8 @@ export interface BrowserTab {
   playingAudio: boolean;
   /** 是否静音该标签（v20，用户期望状态；有 WebView 时同步到 WebView2）。 */
   muted: boolean;
+  /** 所属标签组 id（v24）；未分组为 null。 */
+  groupId: string | null;
 }
 
 export const SESSION_SAVE_DEBOUNCE_MS = 400;
@@ -108,6 +121,7 @@ export function normalizeZoom(factor: number): number {
 }
 
 let tabSeq = 0;
+let groupSeq = 0;
 let initStarted = false;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 /** 页面内查找请求序号：每次发起递增，响应只接受等于最新序号的那次（丢弃乱序/过期结果）。 */
@@ -154,6 +168,12 @@ function nextTabId(): string {
   return `t${Date.now().toString(36)}${tabSeq.toString(36)}`;
 }
 
+/** 前端分配的稳定标签组 id（仅 ASCII 字母数字/连字符，可安全进入会话 JSON 与子 WebView label 之外的键）。 */
+function nextTabGroupId(): string {
+  groupSeq += 1;
+  return `g${Date.now().toString(36)}${groupSeq.toString(36)}`;
+}
+
 export function hostHintOf(url: string): string {
   try {
     const parsed = new URL(url);
@@ -183,6 +203,7 @@ function createBlankTab(): BrowserTab {
     blank: false,
     playingAudio: false,
     muted: false,
+    groupId: null,
   };
 }
 
@@ -193,6 +214,7 @@ function createRestoredTab(
   favicon: string | null = null,
   loading = false,
   muted = false,
+  groupId: string | null = null,
 ): BrowserTab {
   return {
     id: nextTabId(),
@@ -207,6 +229,7 @@ function createRestoredTab(
     blank: false,
     playingAudio: false,
     muted,
+    groupId,
   };
 }
 
@@ -237,6 +260,8 @@ interface BrowserStoreState {
   initialized: boolean;
   tabs: BrowserTab[];
   activeId: string | null;
+  /** 标签组元数据（v24）；成员关系由各标签的 `groupId` 表达。 */
+  groups: BrowserTabGroup[];
   /** 最近关闭的网页标签栈（v19，后进先出，上限 MAX_CLOSED_TABS）。 */
   closedTabs: ClosedTabEntry[];
   downloads: BrowserDownloadRecord[];
@@ -302,6 +327,24 @@ interface BrowserStoreState {
   /** 恢复最近关闭的网页标签（v19，Ctrl+Shift+T / 标签菜单）：返回新标签 id，栈为空返回 null。 */
   reopenClosedTab: () => string | null;
   moveTab: (sourceId: string, targetId: string) => void;
+  /** 用指定标签创建新标签组（v24）；成功返回组 id，标签不存在或组数已达上限返回 null。 */
+  createTabGroup: (tabId: string) => string | null;
+  /** 把标签加入指定组（移入该组连续块末尾）；组不存在时忽略。 */
+  addTabToGroup: (tabId: string, groupId: string) => void;
+  /** 把标签移出所在组（放到组块之后）；最后一名成员移出时删组。 */
+  removeTabFromGroup: (tabId: string) => void;
+  /** 重命名标签组（空名忽略，最长 24 字）。 */
+  renameTabGroup: (groupId: string, name: string) => void;
+  /** 设置标签组颜色（非法色名忽略）。 */
+  setTabGroupColor: (groupId: string, color: BrowserTabGroupColor) => void;
+  /** 折叠/展开标签组（状态随会话保存）。 */
+  toggleTabGroupCollapsed: (groupId: string) => void;
+  /** 取消编组：成员保留原位并变为未分组。 */
+  ungroupTabGroup: (groupId: string) => void;
+  /** 关闭整个标签组：批量关闭成员（按现有规则入关闭栈）并清理组。 */
+  closeTabGroup: (groupId: string) => Promise<void>;
+  /** 展开指定组并激活其成员标签（组内标签入口与后续悬停列表共用）。 */
+  activateGroupTab: (groupId: string, tabId: string) => void;
   reloadTab: (id: string) => Promise<void>;
   setZoom: (factor: number) => Promise<void>;
   /** 切换搜索引擎（v21）：乐观更新、串行写入后端；失败回滚并写 notice。 */
@@ -330,6 +373,7 @@ const INITIAL_STATE = {
   initialized: false,
   tabs: [] as BrowserTab[],
   activeId: null as string | null,
+  groups: [] as BrowserTabGroup[],
   closedTabs: [] as ClosedTabEntry[],
   downloads: [] as BrowserDownloadRecord[],
   history: [] as BrowserHistoryEntry[],
@@ -363,6 +407,31 @@ function patchTab(
   patch: Partial<BrowserTab>,
 ): BrowserTab[] {
   return tabs.map((tab) => (tab.id === id ? { ...tab, ...patch } : tab));
+}
+
+/**
+ * 标签增删/移动后统一收口标签组：清理空组与悬空引用、把成员夹回连续块；
+ * `expandActiveGroup` 为真时把活动标签所在的折叠组展开（关闭标签回退到折叠组内时用）。
+ */
+function settleTabGroups(
+  tabs: BrowserTab[],
+  groups: BrowserTabGroup[],
+  activeId: string | null,
+  expandActiveGroup = false,
+): { tabs: BrowserTab[]; groups: BrowserTabGroup[] } {
+  const normalized = normalizeTabGroups(tabs, groups, t("browser.tabGroupDefaultName"));
+  if (!expandActiveGroup || !activeId) return normalized;
+  const activeGroupId = normalized.tabs.find((tab) => tab.id === activeId)?.groupId;
+  if (!activeGroupId) return normalized;
+  if (!normalized.groups.some((group) => group.id === activeGroupId && group.collapsed)) {
+    return normalized;
+  }
+  return {
+    tabs: normalized.tabs,
+    groups: normalized.groups.map((group) =>
+      group.id === activeGroupId ? { ...group, collapsed: false } : group,
+    ),
+  };
 }
 
 /** 串行执行某标签的静音请求：每个任务取队列里最新的目标值，只把最新结果写回前端。 */
@@ -414,21 +483,51 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     if (get().initialized || initStarted) return;
     initStarted = true;
     let tabs: BrowserTab[] = [];
-    let activeIndex = 0;
+    let groups: BrowserTabGroup[] = [];
+    let activeId: string | null = null;
     try {
       const session = await browserSessionLoad();
       const usable = (session.tabs ?? []).filter(
         (tab) => typeof tab?.url === "string" && tab.url.trim().length > 0,
       );
-      tabs = usable.map((tab) => createRestoredTab(tab.url, tab.title ?? "", tab.zoom ?? 1));
-      activeIndex = Math.min(
-        Math.max(0, Number.isFinite(session.activeIndex) ? session.activeIndex : 0),
-        Math.max(0, tabs.length - 1),
+      const restored = usable.map((tab) =>
+        createRestoredTab(
+          tab.url,
+          tab.title ?? "",
+          tab.zoom ?? 1,
+          null,
+          false,
+          false,
+          typeof tab.groupId === "string" && tab.groupId ? tab.groupId : null,
+        ),
       );
+      const activeIndex = Math.min(
+        Math.max(0, Number.isFinite(session.activeIndex) ? session.activeIndex : 0),
+        Math.max(0, restored.length - 1),
+      );
+      const restoredActiveId = restored[activeIndex]?.id ?? null;
+      // 标签组归一化可能收拢非连续成员并重排标签，活动标签按 id 而非下标保留。
+      const normalized = normalizeTabGroups(
+        restored,
+        Array.isArray(session.groups) ? session.groups : [],
+        t("browser.tabGroupDefaultName"),
+      );
+      tabs = normalized.tabs;
+      groups = normalized.groups;
+      activeId = restoredActiveId;
     } catch {
       tabs = [];
+      groups = [];
+      activeId = null;
     }
-    if (tabs.length === 0) tabs = [createBlankTab()];
+    if (tabs.length === 0) {
+      tabs = [createBlankTab()];
+      groups = [];
+      activeId = tabs[0]!.id;
+    }
+    if (!activeId || !tabs.some((tab) => tab.id === activeId)) {
+      activeId = tabs[0]?.id ?? null;
+    }
     let searchEngine: BrowserSearchEngineId = DEFAULT_SEARCH_ENGINE;
     try {
       const storedEngine = await browserSearchEngineGet();
@@ -436,10 +535,16 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     } catch {
       // 读取失败保持默认 Google
     }
-    const activeId = tabs[activeIndex]?.id ?? tabs[0]?.id ?? null;
     // 只有会话读取完成才标记 initialized：期间到达的「内嵌打开」请求在
     // BrowserPanel 看到 initialized=true 后消费，避免被这里的 set 覆盖。
-    set({ initialized: true, tabs, activeId, searchEngine, resyncToken: get().resyncToken + 1 });
+    set({
+      initialized: true,
+      tabs,
+      groups,
+      activeId,
+      searchEngine,
+      resyncToken: get().resyncToken + 1,
+    });
     void get().refreshDownloads();
     void get().refreshHistory();
   },
@@ -656,9 +761,11 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       case "select-tab": {
         const rawIndex = Number.isInteger(request.index) ? (request.index as number) : 0;
         if (rawIndex < 0) break;
-        // Ctrl+9（index 8）切到最后一个标签（标签不足 9 个时也成立）；Ctrl+1…8 越界忽略。
-        const target = rawIndex === 8 ? state.tabs[state.tabs.length - 1] : state.tabs[rawIndex];
-        if (target) get().activateTab(target.id);
+        // Ctrl+1…9 按可视槽位计数：折叠组整体占一槽（激活其当前/首成员并展开），展开组内标签各占一槽。
+        // Ctrl+9（index 8）切到最后一个槽位（槽位不足 9 个时也成立）；Ctrl+1…8 越界忽略。
+        const slots = selectableTabSlots(state.tabs, state.groups, activeId);
+        const slot = rawIndex === 8 ? slots[slots.length - 1] : slots[rawIndex];
+        if (slot) get().activateTab(slot.tabId);
         break;
       }
       case "zoom-in":
@@ -779,7 +886,24 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
 
   activateTab: (id) => {
     const state = get();
-    if (state.activeId === id || !state.tabs.some((tab) => tab.id === id)) return;
+    const target = state.tabs.find((tab) => tab.id === id);
+    if (!target) return;
+    // 激活目标位于折叠组内时自动展开该组（悬停列表 / 快捷键 / 邻居回退统一走这里）。
+    const targetGroup = target.groupId
+      ? state.groups.find((group) => group.id === target.groupId)
+      : undefined;
+    const groups = targetGroup?.collapsed
+      ? state.groups.map((group) =>
+          group.id === targetGroup.id ? { ...group, collapsed: false } : group,
+        )
+      : state.groups;
+    if (state.activeId === id) {
+      if (groups !== state.groups) {
+        set({ groups });
+        scheduleSessionSave();
+      }
+      return;
+    }
     const resetFind = state.findOpen;
     if (resetFind) {
       findSeq += 1;
@@ -787,6 +911,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     }
     set({
       activeId: id,
+      groups,
       resyncToken: state.resyncToken + 1,
       ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
     });
@@ -821,6 +946,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
         const blank = createBlankTab();
         set({
           tabs: [blank],
+          groups: [],
           activeId: blank.id,
           resyncToken: current.resyncToken + 1,
           ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
@@ -834,8 +960,15 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       if (!activeId || !remaining.some((tab) => tab.id === activeId)) {
         activeId = remaining[Math.min(index, remaining.length - 1)]!.id;
       }
+      const settled = settleTabGroups(
+        remaining,
+        current.groups,
+        activeId,
+        activeId !== current.activeId,
+      );
       set({
-        tabs: remaining,
+        tabs: settled.tabs,
+        groups: settled.groups,
         activeId,
         resyncToken: current.resyncToken + 1,
         ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
@@ -866,8 +999,10 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       const current = get();
       const target = current.tabs.find((tab) => tab.id === id);
       if (!target) return;
+      const settled = settleTabGroups([target], current.groups, id);
       set({
-        tabs: [target],
+        tabs: settled.tabs,
+        groups: settled.groups,
         activeId: id,
         resyncToken: current.resyncToken + 1,
         ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
@@ -904,8 +1039,15 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
         current.activeId && remaining.some((tab) => tab.id === current.activeId)
           ? current.activeId
           : id;
+      const settled = settleTabGroups(
+        remaining,
+        current.groups,
+        activeId,
+        activeId !== current.activeId,
+      );
       set({
-        tabs: remaining,
+        tabs: settled.tabs,
+        groups: settled.groups,
         activeId,
         resyncToken: current.resyncToken + 1,
         ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
@@ -940,6 +1082,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     set({
       closedTabs,
       tabs: onlyBlank ? [restored] : [...state.tabs, restored],
+      groups: onlyBlank ? [] : state.groups,
       activeId: restored.id,
       resyncToken: state.resyncToken + 1,
       ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
@@ -953,12 +1096,215 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     const from = state.tabs.findIndex((tab) => tab.id === sourceId);
     const to = state.tabs.findIndex((tab) => tab.id === targetId);
     if (from < 0 || to < 0 || from === to) return;
+    const source = state.tabs[from]!;
+    const target = state.tabs[to]!;
+    // v24 最小边界：只允许同组内或散标签之间拖拽排序；跨组边界（加入/移出组）走右键菜单，
+    // 保证「同组成员在扁平数组中连续」的不变量不被拖拽打散。
+    if ((source.groupId ?? null) !== (target.groupId ?? null)) return;
     const next = state.tabs.slice();
     const [moved] = next.splice(from, 1);
     if (!moved) return;
     next.splice(to, 0, moved);
     set({ tabs: next });
     scheduleSessionSave();
+  },
+
+  createTabGroup: (tabId) => {
+    const state = get();
+    const tab = state.tabs.find((item) => item.id === tabId);
+    if (!tab) return null;
+    if (tab.groupId) return tab.groupId;
+    if (state.groups.length >= MAX_TAB_GROUPS) {
+      set({ notice: t("browser.tabGroupLimitReached", { max: MAX_TAB_GROUPS }) });
+      return null;
+    }
+    const baseName = t("browser.tabGroupDefaultName");
+    const group: BrowserTabGroup = {
+      id: nextTabGroupId(),
+      name: nextTabGroupName(state.groups, baseName),
+      color: nextTabGroupColor(state.groups),
+      collapsed: false,
+    };
+    const settled = normalizeTabGroups(
+      state.tabs.map((item) => (item.id === tabId ? { ...item, groupId: group.id } : item)),
+      [...state.groups, group],
+      baseName,
+    );
+    set({ tabs: settled.tabs, groups: settled.groups, notice: null });
+    scheduleSessionSave();
+    return group.id;
+  },
+
+  addTabToGroup: (tabId, groupId) => {
+    const state = get();
+    if (!state.groups.some((group) => group.id === groupId)) return;
+    const tab = state.tabs.find((item) => item.id === tabId);
+    if (!tab || tab.groupId === groupId) return;
+    const settled = normalizeTabGroups(
+      state.tabs.map((item) => (item.id === tabId ? { ...item, groupId } : item)),
+      state.groups,
+      t("browser.tabGroupDefaultName"),
+    );
+    set({ tabs: settled.tabs, groups: settled.groups });
+    scheduleSessionSave();
+  },
+
+  removeTabFromGroup: (tabId) => {
+    const state = get();
+    const tab = state.tabs.find((item) => item.id === tabId);
+    if (!tab?.groupId) return;
+    const settled = normalizeTabGroups(
+      state.tabs.map((item) => (item.id === tabId ? { ...item, groupId: null } : item)),
+      state.groups,
+      t("browser.tabGroupDefaultName"),
+    );
+    set({ tabs: settled.tabs, groups: settled.groups });
+    scheduleSessionSave();
+  },
+
+  renameTabGroup: (groupId, name) => {
+    const trimmed = normalizeTabGroupName(name);
+    const state = get();
+    if (!trimmed || !state.groups.some((group) => group.id === groupId)) return;
+    set({
+      groups: state.groups.map((group) =>
+        group.id === groupId ? { ...group, name: trimmed } : group,
+      ),
+    });
+    scheduleSessionSave();
+  },
+
+  setTabGroupColor: (groupId, color) => {
+    if (!isTabGroupColor(color)) return;
+    const state = get();
+    if (!state.groups.some((group) => group.id === groupId)) return;
+    set({
+      groups: state.groups.map((group) =>
+        group.id === groupId ? { ...group, color } : group,
+      ),
+    });
+    scheduleSessionSave();
+  },
+
+  toggleTabGroupCollapsed: (groupId) => {
+    const state = get();
+    if (!state.groups.some((group) => group.id === groupId)) return;
+    set({
+      groups: state.groups.map((group) =>
+        group.id === groupId ? { ...group, collapsed: !group.collapsed } : group,
+      ),
+    });
+    scheduleSessionSave();
+  },
+
+  ungroupTabGroup: (groupId) => {
+    const state = get();
+    if (!state.groups.some((group) => group.id === groupId)) return;
+    const settled = normalizeTabGroups(
+      state.tabs.map((tab) => (tab.groupId === groupId ? { ...tab, groupId: null } : tab)),
+      state.groups.filter((group) => group.id !== groupId),
+      t("browser.tabGroupDefaultName"),
+    );
+    set({ tabs: settled.tabs, groups: settled.groups });
+    scheduleSessionSave();
+  },
+
+  closeTabGroup: async (groupId) => {
+    const state = get();
+    if (!state.groups.some((group) => group.id === groupId)) return;
+    const members = state.tabs.filter(
+      (tab) => tab.groupId === groupId && !closingTabIds.has(tab.id),
+    );
+    if (members.length === 0) {
+      set({ groups: state.groups.filter((group) => group.id !== groupId) });
+      scheduleSessionSave();
+      return;
+    }
+    members.forEach((tab) => closingTabIds.add(tab.id));
+    const closingIds = new Set(members.map((tab) => tab.id));
+    const closable = members.filter((tab) => closedEntryOf(tab));
+    if (closable.length > 0) {
+      set({ closedTabs: appendClosedTabs(state.closedTabs, closable) });
+    }
+    const activeClosing = state.activeId !== null && closingIds.has(state.activeId);
+    const resetFind = activeClosing && state.findOpen;
+    if (resetFind) {
+      findSeq += 1;
+      clearFindHighlight(state.activeId);
+    }
+    // 预先记录组块左右两侧最近的散标签作为活动标签回退候选（组块内标签都会关闭）。
+    let firstIndex = state.tabs.length;
+    let lastIndex = -1;
+    state.tabs.forEach((tab, index) => {
+      if (closingIds.has(tab.id)) {
+        firstIndex = Math.min(firstIndex, index);
+        lastIndex = Math.max(lastIndex, index);
+      }
+    });
+    const rightFallback =
+      state.tabs.slice(lastIndex + 1).find((tab) => !closingIds.has(tab.id)) ?? null;
+    const leftFallback =
+      state.tabs
+        .slice(0, Math.max(0, firstIndex))
+        .reverse()
+        .find((tab) => !closingIds.has(tab.id)) ?? null;
+    try {
+      await Promise.all(members.map((tab) => browserCloseTab(tab.id).catch(() => undefined)));
+      const current = get();
+      const remaining = current.tabs.filter((tab) => !closingIds.has(tab.id));
+      if (remaining.length === 0) {
+        const blank = createBlankTab();
+        set({
+          tabs: [blank],
+          groups: [],
+          activeId: blank.id,
+          resyncToken: current.resyncToken + 1,
+          ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
+        });
+        scheduleSessionSave();
+        return;
+      }
+      const remainingIds = new Set(remaining.map((tab) => tab.id));
+      let activeId =
+        current.activeId && remainingIds.has(current.activeId) ? current.activeId : null;
+      if (!activeId) {
+        const right = rightFallback && remainingIds.has(rightFallback.id) ? rightFallback : null;
+        const left = leftFallback && remainingIds.has(leftFallback.id) ? leftFallback : null;
+        activeId = (right ?? left ?? remaining[0]!).id;
+      }
+      const settled = settleTabGroups(
+        remaining,
+        current.groups.filter((group) => group.id !== groupId),
+        activeId,
+        activeId !== current.activeId,
+      );
+      set({
+        tabs: settled.tabs,
+        groups: settled.groups,
+        activeId,
+        resyncToken: current.resyncToken + 1,
+        ...(resetFind ? { findOpen: false, findQuery: "", findCount: 0, findActive: -1 } : {}),
+      });
+      scheduleSessionSave();
+    } finally {
+      members.forEach((tab) => closingTabIds.delete(tab.id));
+    }
+  },
+
+  activateGroupTab: (groupId, tabId) => {
+    const state = get();
+    const tab = state.tabs.find((item) => item.id === tabId);
+    const group = state.groups.find((item) => item.id === groupId);
+    if (!tab || !group || tab.groupId !== groupId) return;
+    if (group.collapsed) {
+      set({
+        groups: state.groups.map((item) =>
+          item.id === groupId ? { ...item, collapsed: false } : item,
+        ),
+      });
+      scheduleSessionSave();
+    }
+    if (get().activeId !== tabId) get().activateTab(tabId);
   },
 
   reloadTab: async (id) => {
@@ -1229,10 +1575,17 @@ export async function flushBrowserSession(): Promise<void> {
   const saved = state.tabs.filter(
     (tab): tab is BrowserTab & { url: string } => typeof tab.url === "string" && tab.url.length > 0,
   );
-  const activeIndex = saved.findIndex((tab) => tab.id === state.activeId);
+  const normalized = normalizeTabGroups(saved, state.groups, t("browser.tabGroupDefaultName"));
+  const activeIndex = normalized.tabs.findIndex((tab) => tab.id === state.activeId);
   try {
     await browserSessionSave(
-      saved.map((tab) => ({ url: tab.url, title: tab.title, zoom: tab.zoom })),
+      normalized.tabs.map((tab) => ({
+        url: tab.url,
+        title: tab.title,
+        zoom: tab.zoom,
+        ...(tab.groupId ? { groupId: tab.groupId } : {}),
+      })),
+      normalized.groups,
       Math.max(0, activeIndex),
     );
   } catch {
@@ -1254,6 +1607,7 @@ export function __resetBrowserStoreForTests(): void {
   searchEngineWriteQueue = Promise.resolve();
   initStarted = false;
   tabSeq = 0;
+  groupSeq = 0;
   findSeq = 0;
   useBrowserStore.setState({ ...INITIAL_STATE, closedTabs: [] });
 }

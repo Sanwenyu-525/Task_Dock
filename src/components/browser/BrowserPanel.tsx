@@ -140,6 +140,9 @@ export default function BrowserPanel() {
   useEffect(() => {
     const onPageHide = () => {
       void flushBrowserSession();
+      // 整页重载/关闭时 React 卸载清理不会执行：立即让 Rust 隐藏原生子 WebView，
+      // 否则旧子 WebView 会继续盖在重载后的启动占位上（Rust 侧工作台 page-load 另有兜底回收）。
+      void useBrowserStore.getState().hideNative();
     };
     window.addEventListener("pagehide", onPageHide);
     return () => {

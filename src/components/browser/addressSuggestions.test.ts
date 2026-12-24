@@ -19,6 +19,7 @@ function tab(id: string, url: string | null, title = ""): BrowserTab {
     blank: false,
     playingAudio: false,
     muted: false,
+    groupId: null,
   };
 }
 

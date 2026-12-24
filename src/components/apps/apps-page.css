@@ -530,3 +530,135 @@
   overflow-wrap: anywhere;
 }
 
+
+/* ── 搜索无已配置匹配：本机扫描兜底（2026-12-17） ─────────────────── */
+.apps-scan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 2px var(--space-2);
+}
+
+.apps-scan-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.apps-scan-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-inline: 2px;
+  font-size: var(--font-size-caption);
+}
+
+.apps-scan-count {
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.apps-scan-advanced {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font-size: var(--font-size-caption);
+  cursor: pointer;
+}
+
+.apps-scan-advanced:hover {
+  text-decoration: underline;
+}
+
+.apps-scan-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.apps-scan-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 46px;
+  padding: var(--space-2) var(--space-2-5);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.apps-scan-row:last-child {
+  border-bottom: none;
+}
+
+.apps-scan-row:hover {
+  background: var(--surface-hover);
+}
+
+.apps-scan-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--font-size-caption);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apps-scan-added {
+  flex: 0 0 auto;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.apps-scan-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5) 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.apps-scan-status.is-error {
+  border-color: color-mix(in srgb, var(--status-danger) 35%, var(--border-subtle));
+  background: color-mix(in srgb, var(--status-danger) 8%, transparent);
+}
+
+.apps-scan-status > svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.apps-scan-status-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.apps-scan-status > .btn {
+  flex: 0 0 auto;
+}
+
+.apps-scan-progress {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.apps-scan-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

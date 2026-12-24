@@ -4,41 +4,9 @@ import { Monitor, Plus, RefreshCw } from "lucide-react";
 import Spinner from "../ui/Spinner";
 import type { ScanProgress } from "../../store/useNavigationStore";
 
-/**
- * 影响「应用发现完整性」的来源诊断 → 用户可读文案。
- *
- * 只包含会让结果变少的诊断（截断、来源不可读、超时）。
- * `batch_event_failed` 不属于这里：它只表示进度事件推送失败，最终 invoke 仍会返回
- * 完整权威结果，不能据此把扫描判为 `partial`。
- */
-export function scanDiscoveryIssueText(diagnostics?: Record<string, number>): string {
-  if (!diagnostics) return "";
-  const parts: string[] = [];
-  if ((diagnostics.startmenu_truncated ?? 0) > 0) parts.push("开始菜单快捷方式超出本次扫描上限");
-  if ((diagnostics.startmenu_dir_unreadable ?? 0) > 0) parts.push("部分开始菜单目录无法读取");
-  if ((diagnostics.registry_unreadable ?? 0) > 0) parts.push("部分卸载注册表项无法读取");
-  if ((diagnostics.app_paths_unreadable ?? 0) > 0) parts.push("部分 App Paths 注册表项无法读取");
-  if ((diagnostics.uwp_scan_failed ?? 0) > 0) parts.push("应用商店来源读取失败");
-  if ((diagnostics.uwp_scan_timeout ?? 0) > 0) parts.push("应用商店来源读取超时");
-  if ((diagnostics.uwp_truncated ?? 0) > 0) parts.push("应用商店条目超出本次扫描上限");
-  return parts.join("；");
-}
-
-/**
- * 只影响进度展示、不影响权威结果的诊断 → 低干扰说明。
- * 当前仅 `batch_event_failed`：最终结果仍以 invoke 返回的权威结果为准。
- *
- * 文案不得对结果完整性作绝对承诺：同一份诊断里可能同时存在真实来源失败
- *（如 `uwp_scan_timeout`），此时结果确实不完整；「以最终结果为准」只陈述进度
- * 推送与权威结果的关系，与「应用发现可能不完整」横幅并存也不矛盾。
- */
-export function scanProgressIssueText(diagnostics?: Record<string, number>): string {
-  if (!diagnostics) return "";
-  if ((diagnostics.batch_event_failed ?? 0) > 0) {
-    return "部分扫描进度未能实时更新，以最终结果为准";
-  }
-  return "";
-}
+// 来源诊断文案与扫描结果共享纯函数一起放在 lib/appDiscovery（完整面板/胶囊扫描也复用）；
+// 这里保留原导出名，AppPicker 与既有测试的导入路径不变。
+export { scanDiscoveryIssueText, scanProgressIssueText } from "../../lib/appDiscovery";
 
 /** 上次扫描时间：无法解析时返回空串，不伪造时间。 */
 export function formatScanTime(iso: string): string {

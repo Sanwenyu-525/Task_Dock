@@ -28,14 +28,15 @@ import Spinner from "../ui/Spinner";
 import { useUiStore } from "../../store/useUiStore";
 import { WorkbenchPageDetail, WorkbenchDetailFacts } from "../../workbench/pageDetail";
 import { useNavigationStore, type RefreshOutcome } from "../../store/useNavigationStore";
-import { errorMessage, normalizeError } from "../../lib/errors";
+import { errorMessage } from "../../lib/errors";
 import {
-  navCloseTargetWindows, navDeleteTarget, navKillTargetProcesses, navNavigate,
-  navQuitTargetProcesses, navTargetRunningStates, navUpdateTarget,
+  navUpdateTarget,
   isTargetRunning, resultMessage, stateBadge, TARGET_TYPE_LABELS,
   type NavTarget,
 } from "../../lib/navigation";
-import { prioritizeFavoritesAndRunning, searchApps, sortTargetsForDisplay } from "../../lib/appSearch";
+import { prioritizeFavoritesAndRunning, sortTargetsForDisplay } from "../../lib/appSearch";
+import { searchTargetList } from "../../lib/appsKernel";
+import { useAppsKernel } from "../../hooks/useAppsKernel";
 import {
   buildAppGrid, filterAppGrid, moveAppGridBy, moveAppGridId,
   readAppGridOrder, writeAppGridOrder,
@@ -49,6 +50,7 @@ import { ConfirmDialog, DropdownMenu, EmptyState } from "../ui";
 import type { DropdownMenuItem } from "../ui";
 import AppPicker from "../navigation/AppPicker";
 import TargetEditForm from "./TargetEditForm";
+import AppsPanelSearchScan from "./AppsPanel.SearchScan";
 import AppsLauncherLayout, { type AppsLauncherArea, type AppsLauncherFilter as AppFilter } from "./AppsLauncherLayout";
 import BrowserWorkspace from "./browser/BrowserWorkspace";
 import { browserItems, browserViewCounts, type BrowserScope } from "./browser/browserModel";
@@ -129,8 +131,26 @@ export default function AppsPanel() {
   const [sceneCategory, setSceneCategory] = useState<string | null>(null);
   /** 右栏详情只由显式「查看详情」触发，不让 hover/启动抢用户当前上下文。 */
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [runningStates, setRunningStates] = useState<Record<string, string>>({});
-  const [statesError, setStatesError] = useState<string | null>(null);
+  /**
+   * 共享动作内核（`hooks/useAppsKernel`，与胶囊应用面板同一份实现）：
+   * 运行态查询 / 启动 / 关窗 / 退出 / 强杀 / 收藏 / 隐藏 / 删除全部走它，
+   * 本组件只保留完整面板自己的 Toast 文案、编辑/筛选与局部交互状态。
+   */
+  const {
+    runningStates,
+    statesError,
+    launchingIds,
+    closingIds,
+    killBusy,
+    fetchRunningStates,
+    launch: kernelLaunch,
+    closeWindows: kernelCloseWindows,
+    quitProcess: kernelQuitProcess,
+    killProcess: kernelKillProcess,
+    setFavorite: kernelSetFavorite,
+    setHidden: kernelSetHidden,
+    deleteTarget: kernelDeleteTarget,
+  } = useAppsKernel();
   const [addOpen, setAddOpen] = useState(false);
   const [editor, setEditor] = useState<{ target: NavTarget } | null>(null);
   const editing = editor?.target;
@@ -144,19 +164,10 @@ export default function AppsPanel() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   /** 强制结束进程是破坏性动作：先经确认弹窗（对齐删除的纪律），再调后端。 */
   const [pendingKill, setPendingKill] = useState<NavTarget | null>(null);
-  const [killBusy, setKillBusy] = useState(false);
-  /** 请求退出（WM_QUIT）无破坏性，不需要确认；只防并发重复触发。 */
-  const [quitBusy, setQuitBusy] = useState(false);
   /** 后端删除成功但列表刷新失败时，本地先隐藏该项，避免旧缓存把已删除目标显示回来。 */
   const [removedIds, setRemovedIds] = useState<ReadonlySet<string>>(new Set());
-  const [launchingIds, setLaunchingIds] = useState<ReadonlySet<string>>(new Set());
-  /** 正在优雅关闭窗口的目标：防重入；与 launchingIds 同一套并发纪律。 */
-  const [closingIds, setClosingIds] = useState<ReadonlySet<string>>(new Set());
   /** 哪张卡片的「更多」菜单正展开：让整卡保持 hover 态，菜单关闭后恢复 */
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
-  /** 启动后的运行态补查定时器：慢启动应用窗口晚于启动返回出现，靠补查
-      让徽标/关闭按钮跟上真实状态；定时器可取消、卸载即清，非常驻轮询。 */
-  const stateRecheckTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   // ── 网格手动排序（与胶囊 AppsLite 同一 lib/appGridOrder 数据源）──
   /** 用户手动网格顺序；null = 使用自然顺序。 */
@@ -194,14 +205,6 @@ export default function AppsPanel() {
       onAppGridOrderApplied(() => {
         setSavedOrder(readAppGridOrder());
       }),
-    [],
-  );
-
-  useEffect(
-    () => () => {
-      for (const t of stateRecheckTimers.current) clearTimeout(t);
-      stateRecheckTimers.current = [];
-    },
     [],
   );
 
@@ -254,35 +257,13 @@ export default function AppsPanel() {
     () => apps.find((app) => app.id === selectedId) ?? null,
     [apps, selectedId],
   );
-  // 目标集合变化才重新查询运行态（无定时器、无轮询）
-  const appIdsKey = apps.map((a) => a.id).join(",");
 
   useEffect(() => {
     if (!targetsLoaded) void loadTargets(true);
   }, [targetsLoaded, loadTargets]);
 
-  const fetchRunningStates = useCallback(async () => {
-    const ids = useNavigationStore.getState().targets
-      .filter((t) => t.target_type === "application" && !t.hidden)
-      .map((t) => t.id);
-    if (ids.length === 0) {
-      setRunningStates({});
-      setStatesError(null);
-      return;
-    }
-    try {
-      setRunningStates(await navTargetRunningStates(ids));
-      setStatesError(null);
-    } catch (e) {
-      // 运行态失败不影响浏览与启动，但「运行中」筛选必须如实提示
-      setStatesError(errorMessage(e));
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!targetsLoaded) return;
-    void fetchRunningStates();
-  }, [targetsLoaded, appIdsKey, fetchRunningStates]);
+  // 运行态查询（挂载 / 目标集合变化 / 启动后 2.5s·6s 补查）由共享内核统一负责，
+  // 本组件不再自己维护快照与定时器。
 
   /**
    * 完整网格（手动序为基）：自然展示顺序（收藏 → 最近 → 名称）交给
@@ -329,19 +310,7 @@ export default function AppsPanel() {
     let list = apps;
     const searching = Boolean(query.trim());
     if (searching) {
-      const byId = new Map(apps.map((t) => [t.id, t]));
-      list = searchApps(
-        apps.map((t) => ({
-          key: t.id,
-          displayName: t.display_name,
-          category: t.category,
-          exePath: t.exe_path,
-          identity: t.app_key,
-        })),
-        query,
-      )
-        .map((s) => byId.get(s.key))
-        .filter((t): t is NavTarget => !!t);
+      list = searchTargetList(apps, query);
     }
     if (sceneCategory) {
       list = list.filter((t) => t.category?.trim() === sceneCategory);
@@ -370,21 +339,7 @@ export default function AppsPanel() {
   }, [apps, query, filter, runningStates, displayGrid, sceneCategory]);
 
   const visibleExtras = useMemo(() => {
-    const byId = new Map(extras.map((t) => [t.id, t]));
-    const matched = query.trim()
-      ? searchApps(
-          extras.map((t) => ({
-            key: t.id,
-            displayName: t.display_name,
-            category: t.category,
-            exePath: t.path,
-            identity: t.app_key,
-          })),
-          query,
-        )
-          .map((s) => byId.get(s.key))
-          .filter((t): t is NavTarget => !!t)
-      : extras;
+    const matched = query.trim() ? searchTargetList(extras, query) : extras;
     // 关联了同一分类的文件快捷方式可随应用分类一起查看。
     const scoped = sceneCategory
       ? matched.filter((t) => t.category?.trim() === sceneCategory)
@@ -401,34 +356,27 @@ export default function AppsPanel() {
     return query.trim() ? viewScoped : sortTargetsForDisplay(viewScoped, { recent: false });
   }, [extras, query, sceneCategory, filter, runningStates]);
 
-  const markLaunching = (id: string, on: boolean) =>
-    setLaunchingIds((prev) => {
-      const next = new Set(prev);
-      if (on) next.add(id);
-      else next.delete(id);
-      return next;
-    });
+  const urlTargets = useMemo(
+    () => targets.filter((t) => t.target_type === "url" && !t.hidden && !removedIds.has(t.id)),
+    [targets, removedIds],
+  );
 
-  const markClosing = (id: string, on: boolean) =>
-    setClosingIds((prev) => {
-      const next = new Set(prev);
-      if (on) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-
-  /** 启动成功后排两次有界补查（2.5s / 6s）：后端启动确认最多等 5s，慢启动
-      应用（酷狗等）的窗口常在这之后才出现，只查一次会把「窗口已打开」卡在
-      旧状态。单发定时器、次数有上限、卸载即清，不做常驻轮询。 */
-  function scheduleStateRecheck() {
-    for (const delay of [2500, 6000]) {
-      const timer = setTimeout(() => {
-        stateRecheckTimers.current = stateRecheckTimers.current.filter((x) => x !== timer);
-        void fetchRunningStates();
-      }, delay);
-      stateRecheckTimers.current.push(timer);
-    }
-  }
+  /**
+   * 搜索无已配置匹配 → 本机扫描兜底（2026-12-17，与胶囊应用面板共用
+   * `hooks/useAppDiscoveryScan` 内核）：仅在「全部」视图且未选分类、搜索词非空、
+   * 已配置的应用 / 文件夹 / 文件 / 网址都没有匹配时出现；扫描只在用户点击时触发。
+   * 其他视图（收藏/最近/运行中/分类/网址）保持原有空态：扫描到的应用不在这些视图里，
+   * 给出「扫描本机」会成死路。
+   */
+  const showScanFallback = useMemo(() => {
+    const q = query.trim();
+    if (!q || filter !== "all" || sceneCategory !== null) return false;
+    return (
+      searchTargetList(apps, q).length === 0 &&
+      searchTargetList(extras, q).length === 0 &&
+      searchTargetList(urlTargets, q).length === 0
+    );
+  }, [query, filter, sceneCategory, apps, extras, urlTargets]);
 
   /** 写入已成功、界面刷新失败时：保留成功事实 + 刷新失败说明 + 只读重试。 */
   const notifyRefresh = useCallback((
@@ -489,148 +437,126 @@ export default function AppsPanel() {
     );
   }, [loadTargets, notifyRefresh, showToast, tr]);
 
-  /** 启动或聚焦：复用后端 Router；只有后端确认成功才刷新「最近使用」。 */
+  /** 启动或聚焦：动作/刷新走共享内核（与胶囊应用面板同一份）；
+      后端 Router 只在确认成功后才刷新「最近使用」，本组件只负责完整面板的 Toast 文案。 */
   async function launch(t: NavTarget) {
-    if (launchingIds.has(t.id)) return;
-    markLaunching(t.id, true);
-    try {
-      const r = await navNavigate(t.id);
-      showToast(resultMessage(r, t.display_name), { kind: r.success ? "success" : "error" });
-      // 成功但 verification_level 可能只是 requested-unverified：提示文案由后端如实给出，
-      // 前端不额外宣称「已聚焦」。
-      if (r.success) {
-        // 启动已成功；刷新失败只影响列表展示，不能把启动结果说成失败。
-        const outcome = await loadTargets(true);
-        await fetchRunningStates();
-        // 窗口可能晚于启动返回出现：补查让徽标/关闭按钮跟上真实状态。
-        scheduleStateRecheck();
-        if (outcome === "error") {
-          showToast(tr("apps.launchRefreshFailed"), {
-            kind: "warning",
-            action: { label: tr("apps.retryRefresh"), run: () => void loadTargets(true) },
-          });
-        }
-      }
-    } catch (e) {
-      showToast(tr("apps.launchFailed", { name: t.display_name, error: errorMessage(e) }), {
+    const outcome = await kernelLaunch(t);
+    if (outcome.status === "busy") return;
+    if (outcome.status === "failed") {
+      showToast(tr("apps.launchFailed", { name: t.display_name, error: errorMessage(outcome.error) }), {
         kind: "error",
       });
-    } finally {
-      markLaunching(t.id, false);
+      return;
+    }
+    const r = outcome.result;
+    showToast(resultMessage(r, t.display_name), { kind: r.success ? "success" : "error" });
+    // 成功但 verification_level 可能只是 requested-unverified：提示文案由后端如实给出，
+    // 前端不额外宣称「已聚焦」。
+    // 启动已成功；刷新失败只影响列表展示，不能把启动结果说成失败。
+    if (r.success && outcome.refresh === "error") {
+      showToast(tr("apps.launchRefreshFailed"), {
+        kind: "warning",
+        action: { label: tr("apps.retryRefresh"), run: () => void loadTargets(true) },
+      });
     }
   }
 
-  /** 优雅关闭该应用的全部顶层窗口：后端按 exe 身份现查现关（WM_CLOSE），
-      不结束进程；应用弹「是否保存」时窗口仍在，按结果如实提示。 */
+  /** 优雅关闭该应用的全部顶层窗口：动作/刷新走共享内核，这里只负责完整面板的 Toast。 */
   async function closeWindows(t: NavTarget) {
-    if (closingIds.has(t.id)) return;
-    markClosing(t.id, true);
-    try {
-      const r = await navCloseTargetWindows(t.id);
-      if (r.requested === 0) {
-        showToast(tr("apps.windowCloseNone", { name: t.display_name }), { kind: "warning" });
-      } else if (r.stillOpen.length > 0) {
-        showToast(
-          tr("apps.windowClosePartial", { name: t.display_name, count: r.stillOpen.length }),
-          { kind: "warning" },
-        );
-      } else {
-        showToast(tr("apps.windowClosed", { name: t.display_name, count: r.closed }), {
-          kind: "success",
-        });
-      }
-      await fetchRunningStates();
-    } catch (e) {
-      showToast(tr("apps.windowCloseFailed", { name: t.display_name, error: errorMessage(e) }), {
+    const outcome = await kernelCloseWindows(t);
+    if (outcome.status === "busy") return;
+    if (outcome.status === "failed") {
+      showToast(tr("apps.windowCloseFailed", { name: t.display_name, error: errorMessage(outcome.error) }), {
         kind: "error",
       });
-    } finally {
-      markClosing(t.id, false);
+      return;
+    }
+    const r = outcome.report;
+    if (r.requested === 0) {
+      showToast(tr("apps.windowCloseNone", { name: t.display_name }), { kind: "warning" });
+    } else if (r.stillOpen.length > 0) {
+      showToast(
+        tr("apps.windowClosePartial", { name: t.display_name, count: r.stillOpen.length }),
+        { kind: "warning" },
+      );
+    } else {
+      showToast(tr("apps.windowClosed", { name: t.display_name, count: r.closed }), {
+        kind: "success",
+      });
     }
   }
 
-  /** 强制结束该应用的全部相关进程（TerminateProcess）：破坏性动作，
-      只在确认弹窗后执行；托盘驻留类应用（关窗不退进程）从这里彻底退出。 */
+  /** 强制结束该应用的全部相关进程：破坏性动作，只在确认弹窗后由内核执行。 */
   async function killProcess(t: NavTarget) {
-    if (killBusy) return;
-    setKillBusy(true);
-    try {
-      const r = await navKillTargetProcesses(t.id);
-      if (r.matched === 0) {
-        showToast(tr("apps.processKillNone", { name: t.display_name }), { kind: "warning" });
-      } else if (r.failedPids.length > 0) {
-        showToast(tr("apps.processKillPartial", { name: t.display_name, count: r.failedPids.length }), {
-          kind: "warning",
-        });
-      } else {
-        showToast(tr("apps.processKilled", { name: t.display_name, count: r.killed }), {
-          kind: "success",
-        });
-      }
-      await fetchRunningStates();
-    } catch (e) {
-      showToast(tr("apps.processKillFailed", { name: t.display_name, error: errorMessage(e) }), {
+    const outcome = await kernelKillProcess(t);
+    if (outcome.status === "busy") return;
+    if (outcome.status === "failed") {
+      showToast(tr("apps.processKillFailed", { name: t.display_name, error: errorMessage(outcome.error) }), {
         kind: "error",
       });
-    } finally {
-      setKillBusy(false);
+      return;
+    }
+    const r = outcome.report;
+    if (r.matched === 0) {
+      showToast(tr("apps.processKillNone", { name: t.display_name }), { kind: "warning" });
+    } else if (r.failedPids.length > 0) {
+      showToast(tr("apps.processKillPartial", { name: t.display_name, count: r.failedPids.length }), {
+        kind: "warning",
+      });
+    } else {
+      showToast(tr("apps.processKilled", { name: t.display_name, count: r.killed }), {
+        kind: "success",
+      });
     }
   }
 
-  /** 请求应用自行退出（向其线程投递 WM_QUIT，等价托盘「退出」）：应用走
-      自己的保存/清理/移除托盘路径，无破坏性；不配合的（自定义消息循环）
-      如实报未完全退出，引导改用结束进程。 */
+  /** 请求应用自行退出（WM_QUIT，无破坏性）：动作/刷新走共享内核，不配合的如实提示。 */
   async function quitProcess(t: NavTarget) {
-    if (quitBusy) return;
-    setQuitBusy(true);
-    try {
-      const r = await navQuitTargetProcesses(t.id);
-      if (r.processTotal === 0) {
-        showToast(tr("apps.quitNone", { name: t.display_name }), { kind: "warning" });
-      } else if (r.processExited < r.processTotal) {
-        showToast(
-          tr("apps.quitPartial", {
-            name: t.display_name,
-            done: r.processExited,
-            total: r.processTotal,
-          }),
-          { kind: "warning" },
-        );
-      } else {
-        showToast(tr("apps.quitDone", { name: t.display_name }), { kind: "success" });
-      }
-      await fetchRunningStates();
-    } catch (e) {
-      showToast(tr("apps.quitFailed", { name: t.display_name, error: errorMessage(e) }), {
+    const outcome = await kernelQuitProcess(t);
+    if (outcome.status === "busy") return;
+    if (outcome.status === "failed") {
+      showToast(tr("apps.quitFailed", { name: t.display_name, error: errorMessage(outcome.error) }), {
         kind: "error",
       });
-    } finally {
-      setQuitBusy(false);
+      return;
+    }
+    const r = outcome.report;
+    if (r.processTotal === 0) {
+      showToast(tr("apps.quitNone", { name: t.display_name }), { kind: "warning" });
+    } else if (r.processExited < r.processTotal) {
+      showToast(
+        tr("apps.quitPartial", {
+          name: t.display_name,
+          done: r.processExited,
+          total: r.processTotal,
+        }),
+        { kind: "warning" },
+      );
+    } else {
+      showToast(tr("apps.quitDone", { name: t.display_name }), { kind: "success" });
     }
   }
 
   async function toggleFavorite(t: NavTarget) {
-    try {
-      await navUpdateTarget(t.id, { favorite: !t.favorite });
-    } catch (e) {
-      showToast(tr("apps.favoriteFailed", { error: errorMessage(e) }), { kind: "error" });
+    const outcome = await kernelSetFavorite(t, !t.favorite);
+    if (outcome.status === "failed") {
+      showToast(tr("apps.favoriteFailed", { error: errorMessage(outcome.error) }), { kind: "error" });
       return;
     }
+    if (outcome.status !== "ok") return;
     // 收藏已写入；刷新失败单独说明。
-    const outcome = await loadTargets(true);
-    notifyRefresh(t.favorite ? tr("apps.unfavorited") : tr("apps.favorited"), outcome, () => loadTargets(true));
+    notifyRefresh(t.favorite ? tr("apps.unfavorited") : tr("apps.favorited"), outcome.refresh, () => loadTargets(true));
   }
 
   async function toggleHidden(t: NavTarget) {
-    try {
-      await navUpdateTarget(t.id, { hidden: !t.hidden });
-    } catch (e) {
-      showToast(tr("apps.hideFailed", { error: errorMessage(e) }), { kind: "error" });
+    const outcome = await kernelSetHidden(t, !t.hidden);
+    if (outcome.status === "failed") {
+      showToast(tr("apps.hideFailed", { error: errorMessage(outcome.error) }), { kind: "error" });
       return;
     }
-    const outcome = await loadTargets(true);
+    if (outcome.status !== "ok") return;
     await fetchRunningStates();
-    notifyRefresh(t.hidden ? tr("apps.unhidden") : tr("apps.hidden"), outcome, () => loadTargets(true));
+    notifyRefresh(t.hidden ? tr("apps.unhidden") : tr("apps.hidden"), outcome.refresh, () => loadTargets(true));
   }
 
   async function refreshAll(showSuccess: boolean) {
@@ -1250,7 +1176,11 @@ export default function AppsPanel() {
           </div>
         )}
 
-        {targetsError === null && targetsLoaded && noAppsAtAll && (
+        {targetsLoaded && showScanFallback && (
+          <AppsPanelSearchScan query={query} onClearSearch={() => setQuery("")} />
+        )}
+
+        {targetsError === null && targetsLoaded && noAppsAtAll && !showScanFallback && (
           <EmptyState
             framed
             icon={<LayoutGrid size={22} aria-hidden="true" />}
@@ -1263,7 +1193,12 @@ export default function AppsPanel() {
           />
         )}
 
-        {targetsLoaded && !noAppsAtAll && visibleApps.length === 0 && visibleExtras.length === 0 && (
+        {targetsLoaded
+          && !noAppsAtAll
+          && !showScanFallback
+          && visibleApps.length === 0
+          && visibleExtras.length === 0
+          && (
           <EmptyState
             icon={<LayoutGrid size={20} aria-hidden="true" />}
             title="当前筛选下没有应用"
@@ -1445,38 +1380,30 @@ export default function AppsPanel() {
           if (!pendingDelete) return;
           const target = pendingDelete;
           setDeleteBusy(true);
-          try {
-            await navDeleteTarget(target.id);
-          } catch (e) {
-            const err = normalizeError(e, "nav_delete_target");
-            if (err.code === "NOT_FOUND") {
-              // 目标已被其他入口删除：等价于删除完成，刷新共享列表并如实提示。
-              markTargetRemoved(target.id);
-              setPendingDelete(null);
-              const [tOutcome, lOutcome] = await Promise.all([loadTargets(true), loadTaskLinks()]);
-              await fetchRunningStates();
-              if (tOutcome === "ok" && lOutcome === "ok") setRemovedIds(new Set());
-              showToast(
-                tOutcome === "error" || lOutcome === "error"
-                  ? "该快捷目标已不存在，但列表刷新失败"
-                  : "该快捷目标已不存在，列表已刷新",
-                { kind: "warning" },
-              );
-              setDeleteBusy(false);
-              return;
-            }
+          const outcome = await kernelDeleteTarget(target);
+          if (outcome.status === "failed") {
             // 删除失败必须保留应用项，不把配置从列表里误删。
-            showToast(`删除失败：${err.reason || errorMessage(e)}`, { kind: "error" });
+            showToast(`删除失败：${outcome.error.reason || errorMessage(outcome.error)}`, { kind: "error" });
             setDeleteBusy(false);
             return;
           }
-          // 删除已成功：先本地隐藏，刷新失败只标「部分成功」，不报成删除失败。
+          if (outcome.status !== "ok") {
+            setDeleteBusy(false);
+            return;
+          }
+          const { effect, targetOutcome, linksOutcome } = outcome;
+          // 删除已成功（或目标已被其他入口删除）：先本地隐藏，刷新失败只标「部分成功」。
           markTargetRemoved(target.id);
           setPendingDelete(null);
-          const [tOutcome, lOutcome] = await Promise.all([loadTargets(true), loadTaskLinks()]);
           await fetchRunningStates();
-          if (tOutcome === "ok" && lOutcome === "ok") setRemovedIds(new Set());
-          if (tOutcome === "error" || lOutcome === "error") {
+          if (targetOutcome === "ok" && linksOutcome === "ok") setRemovedIds(new Set());
+          const stale = targetOutcome === "error" || linksOutcome === "error";
+          if (effect === "missing") {
+            showToast(
+              stale ? "该快捷目标已不存在，但列表刷新失败" : "该快捷目标已不存在，列表已刷新",
+              { kind: "warning" },
+            );
+          } else if (stale) {
             showToast("目标已删除，但关联列表刷新失败", {
               kind: "warning",
               action: {
@@ -1484,7 +1411,7 @@ export default function AppsPanel() {
                 run: () => void Promise.all([loadTargets(true), loadTaskLinks()]),
               },
             });
-          } else if (tOutcome === "ok") {
+          } else if (targetOutcome === "ok") {
             showToast("目标已删除", { kind: "success" });
           }
           setDeleteBusy(false);

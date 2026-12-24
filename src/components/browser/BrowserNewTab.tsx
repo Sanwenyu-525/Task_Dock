@@ -7,6 +7,7 @@ import { useLocale } from "../../hooks/useLocale";
 import { useNavigationStore } from "../../store/useNavigationStore";
 import WebsiteFavicon from "../ui/WebsiteFavicon";
 import { browserErrorMessage, hostHintOf, useBrowserStore } from "./browserStore";
+import BrowserNewTabLinks from "./BrowserNewTabLinks";
 import { searchEngineLabelKey } from "./searchEngines";
 
 const MAX_QUICK_LINKS = 8;
@@ -55,6 +56,7 @@ export default function BrowserNewTab() {
 
   return (
     <div className="browser-newtab">
+      {searchEngine === "google" && <BrowserNewTabLinks />}
       <span className="browser-newtab-emblem" aria-hidden="true">
         <Globe size={26} strokeWidth={1.5} />
       </span>

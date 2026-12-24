@@ -5,6 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import browserPanelCss from "./browser.css?raw";
 
 const captured = vi.hoisted(() => ({
   handlers: null as null | {
@@ -133,6 +134,7 @@ import { registerOverlay, resetOverlayStack } from "../../lib/overlayStack";
 import { __resetBrowserStoreForTests, useBrowserStore } from "./browserStore";
 import { resetFaviconCacheForTests } from "../ui/websiteFaviconCache";
 import BrowserPanel from "./BrowserPanel";
+import { GOOGLE_APPS } from "./googleApps";
 
 const originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
 
@@ -1341,5 +1343,354 @@ describe("BrowserPanel", () => {
     expect(screen.getByRole("menuitemradio", { name: "百度" }).getAttribute("aria-checked")).toBe(
       "true",
     );
+  });
+
+  it("新标签页右上角 Google 快捷入口（Google 引擎）：Gmail / 图片 / Google 应用，点击在当前标签打开", async () => {
+    renderPanel();
+    await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+    const links = screen.getByRole("navigation", { name: "Google 快捷入口" });
+    expect(within(links).getByRole("button", { name: "Gmail" })).toBeTruthy();
+    expect(within(links).getByRole("button", { name: "图片" })).toBeTruthy();
+    expect(within(links).getByRole("button", { name: "Google 应用" })).toBeTruthy();
+
+    fireEvent.click(within(links).getByRole("button", { name: "Gmail" }));
+    await waitFor(() =>
+      expect(bridge.browserOpenTab).toHaveBeenCalledWith(
+        expect.objectContaining({ url: "https://mail.google.com/" }),
+      ),
+    );
+  });
+
+  it("Google 应用九宫格面板：完整应用列表、焦点移入首项、Esc 关闭归还焦点、外部点击关闭、点击应用导航", async () => {
+    renderPanel();
+    await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+    const trigger = screen.getByRole("button", { name: "Google 应用" });
+    expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(trigger);
+    const menu = await screen.findByRole("menu", { name: "Google 应用" });
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    const items = within(menu).getAllByRole("menuitem");
+    expect(items.length).toBeGreaterThanOrEqual(20);
+    expect(within(menu).getByText("您的收藏")).toBeTruthy();
+    expect(within(menu).getByRole("button", { name: "管理 Google 应用" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "地图" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "云端硬盘" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Gemini" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "相册" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Chrome" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Google Meet" })).toBeTruthy();
+    // 应用图标为随前端打包的本地彩色图标（打开面板即出图，不依赖运行时抓取）
+    const appImgs = Array.from(
+      menu.querySelectorAll<HTMLImageElement>(
+        ".browser-newtab-app-icon img.browser-newtab-app-img",
+      ),
+    );
+    expect(appImgs).toHaveLength(GOOGLE_APPS.length);
+    expect(appImgs.every((img) => Boolean(img.getAttribute("src")))).toBe(true);
+    expect(new Set(appImgs.map((img) => img.getAttribute("src"))).size).toBe(GOOGLE_APPS.length);
+    await waitFor(() => expect(document.activeElement).toBe(items[0]));
+
+    // Esc 关闭面板并把焦点还给九宫格触发按钮
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Google 应用" })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+
+    // 外部 pointerdown 关闭
+    fireEvent.click(trigger);
+    expect(await screen.findByRole("menu", { name: "Google 应用" })).toBeTruthy();
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Google 应用" })).toBeNull());
+
+    // 点击应用后关闭面板并在当前空白标签打开
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "地图" }));
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Google 应用" })).toBeNull());
+    await waitFor(() =>
+      expect(bridge.browserOpenTab).toHaveBeenCalledWith(
+        expect.objectContaining({ url: "https://maps.google.com/" }),
+      ),
+    );
+  });
+
+  it("非 Google 搜索引擎不显示右上角 Google 快捷入口", async () => {
+    vi.mocked(bridge.browserSearchEngineGet).mockResolvedValueOnce("baidu");
+    renderPanel();
+    expect(await screen.findByRole("button", { name: "搜索引擎：百度" })).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "Google 快捷入口" })).toBeNull();
+  });
+
+  it("Google 应用面板「管理 Google 应用」编辑按钮打开 Google 产品目录", async () => {
+    renderPanel();
+    await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+    fireEvent.click(screen.getByRole("button", { name: "Google 应用" }));
+    fireEvent.click(await screen.findByRole("button", { name: "管理 Google 应用" }));
+    await waitFor(() =>
+      expect(bridge.browserOpenTab).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: "https://www.google.com/intl/zh-CN/about/products",
+        }),
+      ),
+    );
+  });
+
+  it(
+    "Google 应用九宫格 26 项均为真实 https 网址，逐项点击都在当前空白标签打开对应页面",
+    async () => {
+      const urls = GOOGLE_APPS.map((app) => app.url);
+      expect(GOOGLE_APPS).toHaveLength(26);
+      expect(new Set(urls).size).toBe(urls.length);
+      for (const url of urls) {
+        expect(new URL(url).protocol).toBe("https:");
+      }
+      renderPanel();
+      await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+      for (let index = 0; index < GOOGLE_APPS.length; index += 1) {
+        vi.mocked(bridge.browserOpenTab).mockClear();
+        fireEvent.click(screen.getByRole("button", { name: "Google 应用" }));
+        const menu = await screen.findByRole("menu", { name: "Google 应用" });
+        fireEvent.click(within(menu).getAllByRole("menuitem")[index]!);
+        await waitFor(() =>
+          expect(bridge.browserOpenTab).toHaveBeenCalledWith(
+            expect.objectContaining({ url: GOOGLE_APPS[index]!.url }),
+          ),
+        );
+        // 下一个应用：新建空白标签回到起始页继续点击
+        fireEvent.click(screen.getByRole("button", { name: "新建标签页" }));
+        await screen.findByText("在搜索框或地址栏输入网址、关键词（使用 Google 搜索），回车打开");
+      }
+    },
+    30000,
+  );
+});
+
+describe("标签组（v24）UI", () => {
+  function mockGroupedSession(options?: { collapsed?: boolean; activeIndex?: number }) {
+    vi.mocked(bridge.browserSessionLoad).mockResolvedValueOnce({
+      version: 3,
+      tabs: [
+        { url: "https://a.example/", title: "Alpha", zoom: 1, groupId: "g1" },
+        { url: "https://b.example/", title: "Beta", zoom: 1, groupId: "g1" },
+        { url: "https://c.example/", title: "Gamma", zoom: 1 },
+      ],
+      groups: [
+        {
+          id: "g1",
+          name: "工作",
+          color: "blue",
+          collapsed: options?.collapsed ?? false,
+        },
+      ],
+      activeIndex: options?.activeIndex ?? 0,
+      updatedAt: "",
+    });
+  }
+
+  function tabByTitle(title: string): HTMLElement {
+    const tab = screen
+      .getAllByRole("tab")
+      .find((candidate) => within(candidate).queryByText(title) !== null);
+    expect(tab, `未找到标签 ${title}`).toBeTruthy();
+    return tab!;
+  }
+
+  it("组头展示彩色组带与成员标签；点击组头收起只留组头，再点展开恢复成员", async () => {
+    mockGroupedSession();
+    renderPanel();
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(3));
+
+    const groupEl = document.querySelector<HTMLElement>(".browser-tabgroup")!;
+    expect(groupEl).not.toBeNull();
+    expect(groupEl.getAttribute("data-group-color")).toBe("blue");
+    expect(within(groupEl).getAllByRole("tab")).toHaveLength(2);
+    expect(within(groupEl).getByText("工作")).toBeTruthy();
+    const head = within(groupEl).getByRole("button", { name: "标签组「工作」，2 个标签页" });
+    expect(head.getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.click(head);
+    expect(head.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector(".browser-tabgroup.is-collapsed")).not.toBeNull();
+    expect(screen.getAllByRole("tab")).toHaveLength(1);
+    expect(screen.queryByText("Alpha")).toBeNull();
+    expect(screen.queryByText("Beta")).toBeNull();
+    // 折叠不改变活动标签（Alpha 仍为活动），组头带 is-active 标记
+    expect(useBrowserStore.getState().activeId).toBe(useBrowserStore.getState().tabs[0]!.id);
+    expect(document.querySelector(".browser-tabgroup.is-active")).not.toBeNull();
+
+    fireEvent.click(head);
+    expect(head.getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelector(".browser-tabgroup.is-collapsed")).toBeNull();
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
+    expect(within(document.querySelector<HTMLElement>(".browser-tabgroup")!).getAllByRole("tab")).toHaveLength(2);
+  });
+
+  it("恢复折叠态标签组：只渲染组头，点击组头展开恢复组内标签", async () => {
+    mockGroupedSession({ collapsed: true });
+    renderPanel();
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(1));
+    expect(screen.getByRole("tab", { name: /Gamma/ })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: /Alpha/ })).toBeNull();
+    const head = screen.getByRole("button", { name: "标签组「工作」，2 个标签页" });
+    expect(head.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(head);
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(3));
+    expect(head.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("标签右键菜单：添加到已有标签组、从标签组移除、添加到新标签组", async () => {
+    mockGroupedSession();
+    renderPanel();
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(3));
+
+    // 未分组标签 Gamma：可加入已有组「工作」或新建标签组
+    fireEvent.contextMenu(tabByTitle("Gamma"));
+    const addMenu = screen.getByRole("menu", { name: "标签页操作" });
+    expect(within(addMenu).getByRole("menuitem", { name: "添加到新标签组" })).toBeTruthy();
+    fireEvent.click(within(addMenu).getByRole("menuitem", { name: "添加到「工作」" }));
+    expect(screen.queryByRole("menu", { name: "标签页操作" })).toBeNull();
+    let state = useBrowserStore.getState();
+    expect(state.groups).toHaveLength(1);
+    expect(state.tabs.every((tab) => tab.groupId === "g1")).toBe(true);
+    expect(document.querySelectorAll(".browser-tabgroup .browser-tab")).toHaveLength(3);
+
+    // 已分组标签 Alpha：菜单改为「从『工作』中移除」，不再提供「添加到新标签组」
+    fireEvent.contextMenu(tabByTitle("Alpha"));
+    const groupedMenu = screen.getByRole("menu", { name: "标签页操作" });
+    expect(within(groupedMenu).queryByRole("menuitem", { name: "添加到新标签组" })).toBeNull();
+    expect(within(groupedMenu).queryByRole("menuitem", { name: "添加到「工作」" })).toBeNull();
+    fireEvent.click(within(groupedMenu).getByRole("menuitem", { name: "从「工作」中移除" }));
+    state = useBrowserStore.getState();
+    expect(state.groups).toHaveLength(1);
+    expect(state.tabs.find((tab) => tab.title === "Alpha")?.groupId).toBeNull();
+    expect(state.tabs.filter((tab) => tab.groupId === "g1")).toHaveLength(2);
+    expect(screen.queryByText("Alpha")).toBeTruthy();
+
+    // 散标签 Alpha：新建标签组（命名为「标签组 1」、使用下一个未占用颜色 grey）
+    fireEvent.contextMenu(tabByTitle("Alpha"));
+    const newGroupMenu = screen.getByRole("menu", { name: "标签页操作" });
+    expect(within(newGroupMenu).getByRole("menuitem", { name: "添加到「工作」" })).toBeTruthy();
+    fireEvent.click(within(newGroupMenu).getByRole("menuitem", { name: "添加到新标签组" }));
+    state = useBrowserStore.getState();
+    expect(state.groups).toHaveLength(2);
+    const created = state.groups.find((item) => item.id !== "g1")!;
+    expect(created).toMatchObject({ name: "标签组 1", color: "grey", collapsed: false });
+    expect(state.tabs.find((tab) => tab.title === "Alpha")?.groupId).toBe(created.id);
+    expect(document.querySelectorAll(".browser-tabgroup")).toHaveLength(2);
+  });
+
+  it("组头右键菜单：重命名（Enter 提交、Esc 取消）与切换颜色", async () => {
+    mockGroupedSession();
+    renderPanel();
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(3));
+
+    const openGroupMenu = () => {
+      fireEvent.contextMenu(screen.getByRole("button", { name: /标签组「/ }));
+      return screen.getByRole("menu", { name: "标签组操作" });
+    };
+
+    // 颜色色板：9 个 menuitemradio，当前颜色蓝色选中；点击粉色立即生效
+    let menu = openGroupMenu();
+    expect(within(menu).getByRole("menuitem", { name: "重命名" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "收起标签组" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "取消编组" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "关闭标签组" })).toBeTruthy();
+    const radios = within(menu).getAllByRole("menuitemradio");
+    expect(radios).toHaveLength(9);
+    expect(within(menu).getByRole("menuitemradio", { name: "蓝色" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(within(menu).getByRole("menuitemradio", { name: "粉色" }).getAttribute("aria-checked")).toBe(
+      "false",
+    );
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "粉色" }));
+    expect(screen.queryByRole("menu", { name: "标签组操作" })).toBeNull();
+    expect(useBrowserStore.getState().groups[0]!.color).toBe("pink");
+    expect(document.querySelector(".browser-tabgroup")?.getAttribute("data-group-color")).toBe(
+      "pink",
+    );
+
+    // 重命名：Enter 提交并清洗空白
+    menu = openGroupMenu();
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "重命名" }));
+    const input = screen.getByRole("textbox", { name: "重命名标签组「工作」" }) as HTMLInputElement;
+    expect(input.value).toBe("工作");
+    fireEvent.change(input, { target: { value: "  项目   甲  " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(useBrowserStore.getState().groups[0]!.name).toBe("项目 甲");
+    expect(screen.queryByRole("textbox", { name: /重命名标签组/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "标签组「项目 甲」，2 个标签页" })).toBeTruthy();
+
+    // 重命名：Esc 取消，不改名
+    fireEvent.contextMenu(screen.getByRole("button", { name: "标签组「项目 甲」，2 个标签页" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "重命名" }));
+    const cancelInput = screen.getByRole("textbox", {
+      name: "重命名标签组「项目 甲」",
+    }) as HTMLInputElement;
+    fireEvent.change(cancelInput, { target: { value: "不改名" } });
+    fireEvent.keyDown(cancelInput, { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: /重命名标签组/ })).toBeNull();
+    expect(useBrowserStore.getState().groups[0]!.name).toBe("项目 甲");
+  });
+
+  it("组头右键菜单：收起/展开、取消编组与关闭标签组", async () => {
+    mockGroupedSession();
+    renderPanel();
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(3));
+
+    // 展开态组菜单提供「收起标签组」，点击后只留组头
+    fireEvent.contextMenu(screen.getByRole("button", { name: "标签组「工作」，2 个标签页" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "收起标签组" }));
+    expect(useBrowserStore.getState().groups[0]!.collapsed).toBe(true);
+    expect(screen.getAllByRole("tab")).toHaveLength(1);
+
+    // 折叠态组菜单提供「展开标签组」
+    fireEvent.contextMenu(screen.getByRole("button", { name: "标签组「工作」，2 个标签页" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "展开标签组" }));
+    expect(useBrowserStore.getState().groups[0]!.collapsed).toBe(false);
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
+
+    // 取消编组：成员变回散标签，组消失
+    fireEvent.contextMenu(screen.getByRole("button", { name: "标签组「工作」，2 个标签页" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "取消编组" }));
+    expect(useBrowserStore.getState().groups).toEqual([]);
+    expect(useBrowserStore.getState().tabs.every((tab) => tab.groupId === null)).toBe(true);
+    expect(document.querySelector(".browser-tabgroup")).toBeNull();
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
+
+    // 重新载入带组会话验证关闭标签组：批量关闭成员、活动标签回退右侧邻居
+    cleanup();
+    __resetBrowserStoreForTests();
+    resetOverlayStack();
+    vi.clearAllMocks();
+    mockGroupedSession();
+    renderPanel();
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(3));
+    fireEvent.contextMenu(screen.getByRole("button", { name: "标签组「工作」，2 个标签页" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "关闭标签组" }));
+    await waitFor(() => expect(useBrowserStore.getState().groups).toEqual([]));
+    const state = useBrowserStore.getState();
+    expect(state.tabs.map((tab) => tab.url)).toEqual(["https://c.example/"]);
+    expect(state.tabs[0]!.title).toBe("Gamma");
+    expect(state.activeId).toBe(state.tabs[0]!.id);
+    expect(state.closedTabs.map((entry) => entry.url)).toEqual([
+      "https://a.example/",
+      "https://b.example/",
+    ]);
+    expect(screen.getAllByRole("tab")).toHaveLength(1);
+    expect(document.querySelector(".browser-tabgroup")).toBeNull();
+    expect(bridge.browserCloseTab).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("内嵌浏览器样式隔离", () => {
+  it("data-browser-panel 限定内容区抵消网址库页 .browser-body 的留白与纵向布局", () => {
+    const selector = ".browser-panel[data-browser-panel] > .browser-body {";
+    const start = browserPanelCss.indexOf(selector);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const block = browserPanelCss.slice(start, browserPanelCss.indexOf("}", start));
+    expect(block).toMatch(/flex-direction:\s*row\s*;/);
+    expect(block).toMatch(/gap:\s*0\s*;/);
+    expect(block).toMatch(/padding:\s*0\s*;/);
   });
 });

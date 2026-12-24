@@ -1,6 +1,7 @@
 //! 内嵌浏览器 store 单元测试：会话恢复、标签生命周期、原生子 WebView 编排与会话落库。
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { BrowserSession, BrowserTabGroup } from "../../lib/browser";
 
 vi.mock("../../lib/browser", () => ({
   browserResolveInput: vi.fn(),
@@ -303,11 +304,12 @@ describe("browserStore", () => {
       await vi.advanceTimersByTimeAsync(SESSION_SAVE_DEBOUNCE_MS + 10);
       expect(bridge.browserSessionSave).toHaveBeenCalled();
       const lastCall = vi.mocked(bridge.browserSessionSave).mock.calls.at(-1)!;
-      const [savedTabs, activeIndex] = lastCall;
+      const [savedTabs, savedGroups, activeIndex] = lastCall;
       expect(savedTabs.map((tab) => tab.url)).toEqual([
         "https://a.example/",
         "https://b.example/",
       ]);
+      expect(savedGroups).toEqual([]);
       expect(activeIndex).toBe(0);
       await flushBrowserSession();
     } finally {
@@ -1373,5 +1375,553 @@ describe("页面内右键菜单（v23）", () => {
     vi.mocked(clipboard.copyText).mockResolvedValueOnce(false);
     await useBrowserStore.getState().handleContextMenuAction({ tabId, action: "copy-page-url" });
     expect(useBrowserStore.getState().notice).toBe("复制网址失败");
+  });
+});
+
+describe("标签组（v24）", () => {
+  async function loadSession(session: {
+    tabs: Array<{ url: string; title?: string; groupId?: string | null }>;
+    groups?: BrowserTabGroup[];
+    activeIndex?: number;
+    version?: number;
+  }) {
+    const payload: BrowserSession = {
+      version: session.version ?? 3,
+      tabs: session.tabs.map((tab) => ({
+        url: tab.url,
+        title: tab.title ?? tab.url,
+        ...(tab.groupId !== undefined ? { groupId: tab.groupId } : {}),
+      })),
+      groups: session.groups ?? [],
+      activeIndex: session.activeIndex ?? 0,
+      updatedAt: "",
+    };
+    vi.mocked(bridge.browserSessionLoad).mockResolvedValueOnce(payload);
+    await useBrowserStore.getState().init();
+    return useBrowserStore.getState();
+  }
+
+  function group(overrides: Partial<BrowserTabGroup> & { id: string }): BrowserTabGroup {
+    return { name: overrides.id, color: "blue", collapsed: false, ...overrides };
+  }
+
+  it("会话恢复：还原标签组与 groupId，非连续成员收拢后仍按 id 保留活动标签", async () => {
+    const restored = await loadSession({
+      tabs: [
+        { url: "https://a.example/", groupId: "g1" },
+        { url: "https://b.example/" },
+        { url: "https://c.example/", groupId: "g1" },
+      ],
+      groups: [group({ id: "g1", name: "工作", color: "green", collapsed: true })],
+      activeIndex: 1,
+    });
+    expect(restored.tabs.map((tab) => tab.url)).toEqual([
+      "https://a.example/",
+      "https://c.example/",
+      "https://b.example/",
+    ]);
+    expect(restored.tabs.map((tab) => tab.groupId)).toEqual(["g1", "g1", null]);
+    expect(restored.groups).toEqual([
+      { id: "g1", name: "工作", color: "green", collapsed: true },
+    ]);
+    // 活动标签按 id 保留（原 index 1 = b.example，归一化后位于末尾）
+    expect(restored.tabs.find((tab) => tab.id === restored.activeId)?.url).toBe(
+      "https://b.example/",
+    );
+
+    vi.mocked(bridge.browserSessionSave).mockClear();
+    await flushBrowserSession();
+    const [savedTabs, savedGroups, activeIndex] =
+      vi.mocked(bridge.browserSessionSave).mock.calls.at(-1)!;
+    expect(savedTabs).toEqual([
+      { url: "https://a.example/", title: "https://a.example/", zoom: 1, groupId: "g1" },
+      { url: "https://c.example/", title: "https://c.example/", zoom: 1, groupId: "g1" },
+      { url: "https://b.example/", title: "https://b.example/", zoom: 1 },
+    ]);
+    expect(savedGroups).toEqual([
+      { id: "g1", name: "工作", color: "green", collapsed: true },
+    ]);
+    expect(activeIndex).toBe(2);
+  });
+
+  it("旧版 v2 会话缺 groups 时正常恢复，悬空 groupId 与非法组被清理", async () => {
+    const legacy = await loadSession({
+      version: 2,
+      tabs: [
+        { url: "https://a.example/", groupId: "ghost" },
+        { url: "https://b.example/" },
+      ],
+      groups: [],
+    });
+    expect(legacy.groups).toEqual([]);
+    expect(legacy.tabs.map((tab) => tab.groupId)).toEqual([null, null]);
+
+    vi.clearAllMocks();
+    __resetBrowserStoreForTests();
+    vi.mocked(bridge.browserSessionLoad).mockResolvedValueOnce({
+      version: 3,
+      tabs: [
+        { url: "https://a.example/", title: "A", groupId: "g1" },
+        { url: "https://b.example/", title: "B", groupId: "missing" },
+      ],
+      groups: [{ id: "g1", name: "   ", color: "magenta" as never, collapsed: false }],
+      activeIndex: 0,
+      updatedAt: "",
+    });
+    await useBrowserStore.getState().init();
+    const state = useBrowserStore.getState();
+    expect(state.groups).toEqual([
+      { id: "g1", name: "标签组", color: "grey", collapsed: false },
+    ]);
+    expect(state.tabs.map((tab) => tab.groupId)).toEqual(["g1", null]);
+  });
+
+  it("创建/加入/移出/取消编组：成员收拢为连续块，空组自动回收", async () => {
+    let state = await loadSession({
+      tabs: [
+        { url: "https://a.example/" },
+        { url: "https://b.example/" },
+        { url: "https://c.example/" },
+      ],
+      activeIndex: 1,
+    });
+    const [tabA, tabB, tabC] = state.tabs;
+    const activeUrl = state.tabs.find((tab) => tab.id === state.activeId)!.url;
+
+    const groupId = useBrowserStore.getState().createTabGroup(tabA!.id)!;
+    expect(groupId).toBeTruthy();
+    state = useBrowserStore.getState();
+    expect(state.groups).toHaveLength(1);
+    expect(state.groups[0]).toMatchObject({
+      name: "标签组 1",
+      color: "grey",
+      collapsed: false,
+    });
+    expect(state.tabs.find((tab) => tab.id === tabA!.id)?.groupId).toBe(groupId);
+
+    // 把 c 加入组后收拢为连续块 [a, c] 在前、b 在后；活动标签仍按 id 保留为 b
+    useBrowserStore.getState().addTabToGroup(tabC!.id, groupId);
+    state = useBrowserStore.getState();
+    expect(state.tabs.map((tab) => tab.url)).toEqual([
+      "https://a.example/",
+      "https://c.example/",
+      "https://b.example/",
+    ]);
+    expect(state.tabs.map((tab) => tab.groupId)).toEqual([groupId, groupId, null]);
+    expect(state.tabs.find((tab) => tab.id === state.activeId)?.url).toBe(activeUrl);
+
+    // 对不存在/已是成员的目标为 no-op
+    useBrowserStore.getState().addTabToGroup(tabB!.id, "missing");
+    useBrowserStore.getState().addTabToGroup(tabA!.id, groupId);
+    expect(useBrowserStore.getState().tabs.map((tab) => tab.id)).toEqual(
+      state.tabs.map((tab) => tab.id),
+    );
+
+    // 移出 a：组仍剩 c；移出唯一成员后空组回收
+    useBrowserStore.getState().removeTabFromGroup(tabA!.id);
+    state = useBrowserStore.getState();
+    expect(state.groups).toHaveLength(1);
+    expect(state.tabs.find((tab) => tab.id === tabA!.id)?.groupId).toBeNull();
+    expect(state.tabs.find((tab) => tab.id === tabC!.id)?.groupId).toBe(groupId);
+
+    useBrowserStore.getState().removeTabFromGroup(tabC!.id);
+    state = useBrowserStore.getState();
+    expect(state.groups).toEqual([]);
+    expect(state.tabs.every((tab) => tab.groupId === null)).toBe(true);
+
+    // 取消编组：成员全部变回散标签且删除组
+    const secondGroupId = useBrowserStore.getState().createTabGroup(tabB!.id)!;
+    useBrowserStore.getState().addTabToGroup(tabC!.id, secondGroupId);
+    useBrowserStore.getState().ungroupTabGroup(secondGroupId);
+    state = useBrowserStore.getState();
+    expect(state.groups).toEqual([]);
+    expect(state.tabs.every((tab) => tab.groupId === null)).toBe(true);
+    await flushBrowserSession();
+  });
+
+  it("组上限 12：第 13 个组被拒绝并写 notice；默认名称与颜色按序分配", async () => {
+    const tabs = Array.from({ length: 13 }, (_, index) => ({
+      url: `https://t${index}.example/`,
+    }));
+    const state = await loadSession({ tabs });
+    for (let index = 0; index < 12; index += 1) {
+      expect(useBrowserStore.getState().createTabGroup(state.tabs[index]!.id)).toBeTruthy();
+    }
+    const created = useBrowserStore.getState();
+    expect(created.groups.map((item) => item.name)).toEqual(
+      Array.from({ length: 12 }, (_, index) => `标签组 ${index + 1}`),
+    );
+    // 前 9 组依次用尽九个色名，第 10 组起按组数循环：第 10 组 grey、第 11 组 blue、第 12 组 red
+    expect(created.groups[8]!.color).toBe("orange");
+    expect(created.groups[9]!.color).toBe("grey");
+    expect(created.groups[11]!.color).toBe("red");
+
+    const extra = useBrowserStore.getState().createTabGroup(state.tabs[12]!.id);
+    expect(extra).toBeNull();
+    expect(useBrowserStore.getState().groups).toHaveLength(12);
+    expect(useBrowserStore.getState().notice).toBe("最多只能创建 12 个标签组");
+    await flushBrowserSession();
+  });
+
+  it("重命名/颜色/折叠：清洗输入、忽略非法值并随会话保存", async () => {
+    const state = await loadSession({
+      tabs: [{ url: "https://a.example/", groupId: "g1" }],
+      groups: [group({ id: "g1", name: "原组", color: "blue" })],
+    });
+    const groupId = state.groups[0]!.id;
+
+    useBrowserStore.getState().renameTabGroup(groupId, "  新   名字  ");
+    expect(useBrowserStore.getState().groups[0]!.name).toBe("新 名字");
+    useBrowserStore.getState().renameTabGroup(groupId, "   ");
+    expect(useBrowserStore.getState().groups[0]!.name).toBe("新 名字");
+    useBrowserStore.getState().renameTabGroup(groupId, "组".repeat(40));
+    expect(useBrowserStore.getState().groups[0]!.name).toHaveLength(24);
+    useBrowserStore.getState().renameTabGroup("missing", "忽略");
+    expect(useBrowserStore.getState().groups[0]!.name).toHaveLength(24);
+
+    useBrowserStore.getState().setTabGroupColor(groupId, "pink");
+    expect(useBrowserStore.getState().groups[0]!.color).toBe("pink");
+    useBrowserStore.getState().setTabGroupColor(groupId, "magenta" as never);
+    expect(useBrowserStore.getState().groups[0]!.color).toBe("pink");
+
+    useBrowserStore.getState().toggleTabGroupCollapsed(groupId);
+    expect(useBrowserStore.getState().groups[0]!.collapsed).toBe(true);
+    useBrowserStore.getState().toggleTabGroupCollapsed(groupId);
+    expect(useBrowserStore.getState().groups[0]!.collapsed).toBe(false);
+    useBrowserStore.getState().toggleTabGroupCollapsed(groupId);
+    expect(useBrowserStore.getState().groups[0]!.collapsed).toBe(true);
+
+    vi.mocked(bridge.browserSessionSave).mockClear();
+    await flushBrowserSession();
+    const [, savedGroups] = vi.mocked(bridge.browserSessionSave).mock.calls.at(-1)!;
+    expect(savedGroups).toEqual([
+      { id: groupId, name: "组".repeat(24), color: "pink", collapsed: true },
+    ]);
+  });
+
+  it("激活折叠组内标签自动展开；activateGroupTab 展开并激活指定成员", async () => {
+    const state = await loadSession({
+      tabs: [
+        { url: "https://a.example/", groupId: "g1" },
+        { url: "https://b.example/", groupId: "g1" },
+      ],
+      groups: [group({ id: "g1", name: "工作", collapsed: true })],
+      activeIndex: 0,
+    });
+    const [tabA, tabB] = state.tabs;
+    expect(state.groups[0]!.collapsed).toBe(true);
+    expect(state.activeId).toBe(tabA!.id);
+
+    // 点击组头折叠/展开不改活动标签
+    useBrowserStore.getState().toggleTabGroupCollapsed("g1");
+    expect(useBrowserStore.getState().groups[0]!.collapsed).toBe(false);
+    expect(useBrowserStore.getState().activeId).toBe(tabA!.id);
+    useBrowserStore.getState().toggleTabGroupCollapsed("g1");
+    expect(useBrowserStore.getState().groups[0]!.collapsed).toBe(true);
+
+    // 激活已在折叠组内且原本就是活动的标签：也会展开组
+    useBrowserStore.getState().activateTab(tabA!.id);
+    expect(useBrowserStore.getState().groups[0]!.collapsed).toBe(false);
+    expect(useBrowserStore.getState().activeId).toBe(tabA!.id);
+
+    // 折叠后经 activateGroupTab 选择另一成员：展开并激活
+    useBrowserStore.getState().toggleTabGroupCollapsed("g1");
+    useBrowserStore.getState().activateGroupTab("g1", tabB!.id);
+    expect(useBrowserStore.getState().groups[0]!.collapsed).toBe(false);
+    expect(useBrowserStore.getState().activeId).toBe(tabB!.id);
+
+    // 折叠状态下 activateTab 另一成员同样自动展开
+    useBrowserStore.getState().toggleTabGroupCollapsed("g1");
+    useBrowserStore.getState().activateTab(tabA!.id);
+    expect(useBrowserStore.getState().groups[0]!.collapsed).toBe(false);
+    expect(useBrowserStore.getState().activeId).toBe(tabA!.id);
+
+    // 非本组标签 / 不存在的组被忽略
+    useBrowserStore.getState().activateGroupTab("g1", "missing");
+    useBrowserStore.getState().activateGroupTab("missing", tabB!.id);
+    expect(useBrowserStore.getState().activeId).toBe(tabA!.id);
+    await flushBrowserSession();
+  });
+
+  it("Ctrl+Tab 按扁平顺序；Ctrl+1…9 按可视槽位，折叠组整体占一槽并自动展开", async () => {
+    const state = await loadSession({
+      tabs: [
+        { url: "https://a.example/" },
+        { url: "https://b.example/", groupId: "g1" },
+        { url: "https://c.example/" },
+        { url: "https://d.example/", groupId: "g2" },
+        { url: "https://e.example/", groupId: "g2" },
+      ],
+      groups: [
+        group({ id: "g1", name: "工作", collapsed: true }),
+        group({ id: "g2", name: "阅读", collapsed: true }),
+      ],
+      activeIndex: 0,
+    });
+    const byUrl = (url: string) => state.tabs.find((tab) => tab.url === url)!;
+    const activeUrl = () =>
+      useBrowserStore.getState().tabs.find((tab) => tab.id === useBrowserStore.getState().activeId)
+        ?.url;
+    const g2 = () => useBrowserStore.getState().groups.find((item) => item.id === "g2")!;
+    const send = (request: { action: "next-tab" | "prev-tab" | "select-tab"; index?: number }) =>
+      useBrowserStore
+        .getState()
+        .handleShortcut({ ...request, tabId: useBrowserStore.getState().activeId });
+
+    // Ctrl+Tab 仍走扁平顺序：a → b（折叠组 g1 自动展开）
+    send({ action: "next-tab" });
+    expect(activeUrl()).toBe("https://b.example/");
+    expect(useBrowserStore.getState().groups.find((item) => item.id === "g1")!.collapsed).toBe(
+      false,
+    );
+    send({ action: "prev-tab" });
+    expect(activeUrl()).toBe("https://a.example/");
+
+    // 可视槽位：a(1)、b(2，g1 已展开)、c(3)、g2 折叠占一槽(4)
+    send({ action: "select-tab", index: 3 });
+    expect(activeUrl()).toBe("https://d.example/");
+    expect(g2().collapsed).toBe(false);
+
+    // g2 展开后 d/e 各占一槽：Ctrl+9 定位最后一个槽位 e
+    send({ action: "select-tab", index: 8 });
+    expect(activeUrl()).toBe("https://e.example/");
+
+    // 重新折叠 g2 后槽位只有 4 个：Ctrl+5 越界忽略
+    useBrowserStore.getState().toggleTabGroupCollapsed("g2");
+    send({ action: "select-tab", index: 4 });
+    expect(activeUrl()).toBe("https://e.example/");
+    // 折叠槽位指向 g2 当前活动成员 e：折叠态下跳转同样展开 g2
+    send({ action: "select-tab", index: 3 });
+    expect(activeUrl()).toBe("https://e.example/");
+    expect(g2().collapsed).toBe(false);
+
+    // 直接跳到第 2 槽 b
+    send({ action: "select-tab", index: 1 });
+    expect(activeUrl()).toBe(byUrl("https://b.example/").url);
+    await flushBrowserSession();
+  });
+
+  it("moveTab 只允许同组内或散标签之间，跨组边界忽略", async () => {
+    const state = await loadSession({
+      tabs: [
+        { url: "https://a.example/" },
+        { url: "https://b.example/", groupId: "g1" },
+        { url: "https://c.example/", groupId: "g1" },
+        { url: "https://d.example/", groupId: "g2" },
+        { url: "https://e.example/" },
+      ],
+      groups: [group({ id: "g1" }), group({ id: "g2" })],
+    });
+    const id = (url: string) => state.tabs.find((tab) => tab.url === url)!.id;
+    const urls = () => useBrowserStore.getState().tabs.map((tab) => tab.url);
+
+    // 散标签之间可移动
+    useBrowserStore.getState().moveTab(id("https://e.example/"), id("https://a.example/"));
+    expect(urls()).toEqual([
+      "https://e.example/",
+      "https://a.example/",
+      "https://b.example/",
+      "https://c.example/",
+      "https://d.example/",
+    ]);
+    // 同组内可移动
+    useBrowserStore.getState().moveTab(id("https://c.example/"), id("https://b.example/"));
+    expect(urls()).toEqual([
+      "https://e.example/",
+      "https://a.example/",
+      "https://c.example/",
+      "https://b.example/",
+      "https://d.example/",
+    ]);
+    // 跨组/跨边界忽略
+    useBrowserStore.getState().moveTab(id("https://b.example/"), id("https://a.example/"));
+    useBrowserStore.getState().moveTab(id("https://d.example/"), id("https://a.example/"));
+    useBrowserStore.getState().moveTab(id("https://b.example/"), id("https://d.example/"));
+    expect(urls()).toEqual([
+      "https://e.example/",
+      "https://a.example/",
+      "https://c.example/",
+      "https://b.example/",
+      "https://d.example/",
+    ]);
+    expect(useBrowserStore.getState().groups).toHaveLength(2);
+    await flushBrowserSession();
+  });
+
+  it("closeTab：关闭组内成员保留组，关掉最后一个成员回收组；回退到折叠组成员时展开", async () => {
+    let state = await loadSession({
+      tabs: [
+        { url: "https://a.example/" },
+        { url: "https://b.example/", groupId: "g1" },
+        { url: "https://c.example/", groupId: "g1" },
+        { url: "https://d.example/" },
+      ],
+      groups: [group({ id: "g1", collapsed: false })],
+      activeIndex: 2,
+    });
+    const byUrl = (url: string) => state.tabs.find((tab) => tab.url === url)!.id;
+
+    await useBrowserStore.getState().closeTab(byUrl("https://c.example/"));
+    state = useBrowserStore.getState();
+    expect(state.tabs.map((tab) => tab.url)).toEqual([
+      "https://a.example/",
+      "https://b.example/",
+      "https://d.example/",
+    ]);
+    expect(state.groups).toHaveLength(1);
+    expect(state.tabs.find((tab) => tab.id === state.activeId)?.url).toBe("https://d.example/");
+
+    // 关掉组内最后一个成员 b：组被回收
+    await useBrowserStore.getState().closeTab(byUrl("https://b.example/"));
+    state = useBrowserStore.getState();
+    expect(state.groups).toEqual([]);
+    expect(state.tabs.map((tab) => tab.url)).toEqual([
+      "https://a.example/",
+      "https://d.example/",
+    ]);
+
+    // 回退到折叠组内成员：新活动标签所在组自动展开
+    vi.clearAllMocks();
+    __resetBrowserStoreForTests();
+    state = await loadSession({
+      tabs: [
+        { url: "https://x.example/", groupId: "g1" },
+        { url: "https://y.example/", groupId: "g1" },
+        { url: "https://z.example/" },
+      ],
+      groups: [group({ id: "g1", collapsed: true })],
+      activeIndex: 2,
+    });
+    const x = state.tabs.find((tab) => tab.url === "https://x.example/")!.id;
+    const y = state.tabs.find((tab) => tab.url === "https://y.example/")!.id;
+    const z = state.tabs.find((tab) => tab.url === "https://z.example/")!.id;
+    // 关闭散标签 z 后回退到左侧折叠组内的 y：组自动展开
+    await useBrowserStore.getState().closeTab(z);
+    expect(useBrowserStore.getState().tabs.map((tab) => tab.url)).toEqual([
+      "https://x.example/",
+      "https://y.example/",
+    ]);
+    expect(useBrowserStore.getState().activeId).toBe(y);
+    expect(x).not.toBe(y);
+    expect(useBrowserStore.getState().groups[0]!.collapsed).toBe(false);
+    await flushBrowserSession();
+  });
+
+  it("closeTabGroup：批量关闭并压入关闭栈（不恢复分组），活动标签回退右侧→左侧→空白页", async () => {
+    // 1) 活动标签在组内：回退到组块右侧的散标签，关闭栈按从左到右压入（恢复顺序从右到左），不恢复分组
+    let state = await loadSession({
+      tabs: [
+        { url: "https://a.example/" },
+        { url: "https://b.example/", groupId: "g1" },
+        { url: "https://c.example/", groupId: "g1" },
+        { url: "https://d.example/" },
+      ],
+      groups: [group({ id: "g1", name: "工作", collapsed: false })],
+      activeIndex: 1,
+    });
+    const ids = Object.fromEntries(state.tabs.map((tab) => [tab.url, tab.id]));
+    vi.mocked(bridge.browserCloseTab).mockClear();
+    await useBrowserStore.getState().closeTabGroup("g1");
+    state = useBrowserStore.getState();
+    expect(bridge.browserCloseTab).toHaveBeenCalledTimes(2);
+    expect(bridge.browserCloseTab).toHaveBeenCalledWith(ids["https://b.example/"]);
+    expect(bridge.browserCloseTab).toHaveBeenCalledWith(ids["https://c.example/"]);
+    expect(state.tabs.map((tab) => tab.url)).toEqual([
+      "https://a.example/",
+      "https://d.example/",
+    ]);
+    expect(state.groups).toEqual([]);
+    expect(state.tabs.find((tab) => tab.id === state.activeId)?.url).toBe("https://d.example/");
+    expect(state.closedTabs.map((entry) => entry.url)).toEqual([
+      "https://b.example/",
+      "https://c.example/",
+    ]);
+    // 重新打开关闭的标签：照常恢复网页标签，但不带分组
+    const reopenedFirst = useBrowserStore.getState().reopenClosedTab()!;
+    expect(
+      useBrowserStore.getState().tabs.find((tab) => tab.id === reopenedFirst)?.url,
+    ).toBe("https://c.example/");
+    const reopenedSecond = useBrowserStore.getState().reopenClosedTab()!;
+    expect(
+      useBrowserStore.getState().tabs.find((tab) => tab.id === reopenedSecond)?.url,
+    ).toBe("https://b.example/");
+    expect(useBrowserStore.getState().groups).toEqual([]);
+    expect(useBrowserStore.getState().tabs.every((tab) => tab.groupId === null)).toBe(true);
+    await flushBrowserSession();
+
+    // 2) 组块右侧没有散标签：回退到左侧
+    vi.clearAllMocks();
+    __resetBrowserStoreForTests();
+    state = await loadSession({
+      tabs: [
+        { url: "https://a.example/" },
+        { url: "https://b.example/", groupId: "g1" },
+        { url: "https://c.example/", groupId: "g1" },
+      ],
+      groups: [group({ id: "g1", collapsed: true })],
+      activeIndex: 2,
+    });
+    await useBrowserStore.getState().closeTabGroup("g1");
+    state = useBrowserStore.getState();
+    expect(state.tabs.map((tab) => tab.url)).toEqual(["https://a.example/"]);
+    expect(state.activeId).toBe(state.tabs[0]!.id);
+    expect(state.groups).toEqual([]);
+    await flushBrowserSession();
+
+    // 3) 组覆盖全部标签：关闭后留下空白起始页
+    vi.clearAllMocks();
+    __resetBrowserStoreForTests();
+    state = await loadSession({
+      tabs: [
+        { url: "https://a.example/", groupId: "g1" },
+        { url: "https://b.example/", groupId: "g1" },
+      ],
+      groups: [group({ id: "g1" })],
+      activeIndex: 0,
+    });
+    await useBrowserStore.getState().closeTabGroup("g1");
+    state = useBrowserStore.getState();
+    expect(state.tabs).toHaveLength(1);
+    expect(state.tabs[0]!.url).toBeNull();
+    expect(state.groups).toEqual([]);
+    expect(state.activeId).toBe(state.tabs[0]!.id);
+    expect(state.closedTabs).toHaveLength(2);
+    await flushBrowserSession();
+  });
+
+  it("closeOtherTabs / closeTabsToRight 与组并存时清理空组并收拢剩余块", async () => {
+    let state = await loadSession({
+      tabs: [
+        { url: "https://a.example/", groupId: "g1" },
+        { url: "https://b.example/", groupId: "g1" },
+        { url: "https://c.example/" },
+      ],
+      groups: [group({ id: "g1" })],
+      activeIndex: 0,
+    });
+    // 只留 c：组内成员全被关闭，组回收
+    await useBrowserStore.getState().closeOtherTabs(state.tabs[2]!.id);
+    state = useBrowserStore.getState();
+    expect(state.tabs.map((tab) => tab.url)).toEqual(["https://c.example/"]);
+    expect(state.groups).toEqual([]);
+    await flushBrowserSession();
+
+    vi.clearAllMocks();
+    __resetBrowserStoreForTests();
+    state = await loadSession({
+      tabs: [
+        { url: "https://a.example/", groupId: "g1" },
+        { url: "https://b.example/", groupId: "g1" },
+      ],
+      groups: [group({ id: "g1", collapsed: true })],
+      activeIndex: 0,
+    });
+    // 关闭右侧 b 后组只剩 a，组保留
+    await useBrowserStore.getState().closeTabsToRight(state.tabs[0]!.id);
+    state = useBrowserStore.getState();
+    expect(state.tabs.map((tab) => tab.url)).toEqual(["https://a.example/"]);
+    expect(state.groups).toHaveLength(1);
+    expect(state.groups[0]!.id).toBe("g1");
+    await flushBrowserSession();
   });
 });

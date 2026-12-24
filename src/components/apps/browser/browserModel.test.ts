@@ -103,6 +103,20 @@ describe("browserItems / 视图", () => {
     expect(toBrowserItem(target({ hidden: true }))).toBeNull();
   });
 
+  it("同名网址展示消歧：卡片名称追加路径提示，原始 URL 不变", () => {
+    const dup = browserItems([
+      target({ id: "home", display_name: "Chatgpt", url: "https://chatgpt.com/" }),
+      target({
+        id: "deep",
+        display_name: "Chatgpt",
+        url: "https://chatgpt.com/g/g-p-6af47479ec088191907a7b4729409e80/c/1",
+      }),
+    ]);
+    expect(dup.map((item) => item.name)).toEqual(["Chatgpt · 首页", "Chatgpt · /g/g-p-6af4…"]);
+    // 复制/打开仍用完整原始地址
+    expect(dup[1].url).toContain("g-p-6af47479");
+  });
+
   it("收藏/最近/搜索过滤", () => {
     expect(filterBrowserItems(items, "favorite", "").map((item) => item.id)).toEqual(["a"]);
     expect(filterBrowserItems(items, "recent", "").map((item) => item.id)).toEqual(["a"]);

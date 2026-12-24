@@ -51,7 +51,11 @@ const clipboardMock = vi.hoisted(() => ({ copyText: vi.fn(async () => true) }));
 
 vi.mock("../../../lib/navigation", () => navMock);
 vi.mock("../../../store/useNavigationStore", () => ({
-  useNavigationStore: () => storeMock.state,
+  useNavigationStore: Object.assign(
+    (selector?: (state: typeof storeMock.state) => unknown) =>
+      selector ? selector(storeMock.state) : storeMock.state,
+    { getState: () => storeMock.state },
+  ),
 }));
 vi.mock("../../../store/useUiStore", () => ({
   useUiStore: (selector: (state: typeof uiMock) => unknown) => selector(uiMock),
