@@ -167,14 +167,17 @@ describe("NovelManuscriptPanel · 布局契约", () => {
     expect(within(screen.getByRole("navigation", { name: "章节位置" })).getByText("第 1 章")).toBeTruthy();
   });
 
-  it("保存状态只有一个紧凑指示，不再同时渲染第二份文字", async () => {
+  it("保存状态只有一个紧凑指示，静默态不显示文案，不再同时渲染第二份文字", async () => {
     renderPanel();
     await screen.findByRole("heading", { level: 2, name: "第一章" }, { timeout: 5000 });
 
-    // 保存状态由页头胶囊唯一承载：同屏只出现一次，旧的 .manuscript-save 节点不再存在。
-    expect(screen.getAllByText("自动保存").length).toBe(1);
+    // 保存状态由页头胶囊唯一承载：静默态不常驻文案（:empty 收起不占位），旧的 .manuscript-save 节点不再存在。
+    expect(screen.queryByText("自动保存")).toBeNull();
+    expect(screen.queryByText("已自动保存")).toBeNull();
     expect(document.querySelector(".manuscript-save")).toBeNull();
-    expect(document.querySelector(".novel-msx-pill")).toBeTruthy();
+    const pill = document.querySelector(".novel-msx-pill");
+    expect(pill).toBeTruthy();
+    expect(pill?.childNodes.length).toBe(0);
   });
 
   it("阅读宽度档位可切换并落到根容器，宽度上限不随窗口无限扩张", async () => {

@@ -344,6 +344,33 @@ describe("NovelManuscriptPanel · 串行保存", () => {
     expect(textarea.value).toBe("最终版");
   });
 
+  it("「已自动保存」只短暂展示，到时自动收起；再次保存会重新提示", async () => {
+    const { flushRef } = renderPanel();
+    const textarea = await getPanel(flushRef);
+    // 静默态不常驻显示「自动保存」。
+    expect(screen.queryByText("自动保存")).toBeNull();
+    expect(document.querySelector(".novel-msx-pill")?.childNodes.length).toBe(0);
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(textarea, { target: { value: "第一版" } });
+      await act(async () => { await flushRef.current?.(); });
+      expect(screen.getByText("已自动保存")).toBeTruthy();
+
+      await act(async () => { vi.advanceTimersByTime(2999); });
+      expect(screen.getByText("已自动保存")).toBeTruthy();
+      await act(async () => { vi.advanceTimersByTime(1); });
+      expect(screen.queryByText("已自动保存")).toBeNull();
+      expect(document.querySelector(".novel-msx-pill")?.childNodes.length).toBe(0);
+
+      fireEvent.change(textarea, { target: { value: "第二版" } });
+      await act(async () => { await flushRef.current?.(); });
+      expect(screen.getByText("已自动保存")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each([false, true])("保存中改回上一基线，离开须等待实际落盘（archived=%s）", async (archived) => {
     const second = { ...chapter, id: "c2", title: "第二章", sortOrder: 1 };
     api.novelChapterList.mockResolvedValue({ chapters: [chapter, second] });

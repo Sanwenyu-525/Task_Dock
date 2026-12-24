@@ -120,6 +120,8 @@ import { ManuscriptRecovery } from "./creative/novel/ManuscriptRecovery";
 import { useManuscriptConflict } from "./creative/novel/useManuscriptConflict";
 
 const AUTOSAVE_MS = 900;
+/** 「已自动保存」成功提示展示时长；到时自动收起，回到不占位的静默态。 */
+const SAVED_PILL_VISIBLE_MS = 3000;
 const EXTERNAL_KINDS = ["novel.volume", "novel.chapter"];
 const INSPECTOR_MIN_WIDTH = 260;
 const INSPECTOR_MAX_WIDTH = 380;
@@ -269,6 +271,8 @@ export default function NovelManuscriptPanel({
   const [chapterLoading, setChapterLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
+  /** 「已自动保存」短暂确认到时后置为 true；离开 saved 态立即复位。 */
+  const [savedPillHidden, setSavedPillHidden] = useState(false);
   const [newVolumeTitle, setNewVolumeTitle] = useState("");
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
@@ -1288,6 +1292,16 @@ const [findNonce, setFindNonce] = useState(0);
     if (saveState === "conflict") clearTimer();
   }, [saveState, clearTimer]);
 
+  // 「已自动保存」只短暂确认：成功态展示一段后自动收起；再次保存会重新计时。
+  useEffect(() => {
+    if (saveState !== "saved") {
+      setSavedPillHidden(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSavedPillHidden(true), SAVED_PILL_VISIBLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [saveState]);
+
   // 读取选中章节正文：只接受最新一次请求的结果。
   useEffect(() => {
     if (!selectedId) {
@@ -2191,7 +2205,9 @@ const [findNonce, setFindNonce] = useState(0);
   /**
    * 唯一的保存状态展示：文案 + 胶囊色调。页头不再渲染第二份重复文字，
    * 「保存失败」时另配一个重试按钮（唯一可执行入口）。
+   * 静默态（无事可报）返回空文案，由 :empty 收起不占位；「已自动保存」只短暂展示。
    */
+  const showSavedPill = saveState === "saved" && !savedPillHidden;
   const savePill = (() => {
     const label = (() => {
       if (archived) {
@@ -2200,10 +2216,10 @@ const [findNonce, setFindNonce] = useState(0);
       if (chapterLoading) return "读取正文…";
       if (saveState === "conflict") return "正文冲突";
       if (saveState === "saving") return "保存中…";
-      if (saveState === "saved") return "已自动保存";
+      if (showSavedPill) return "已自动保存";
       if (saveState === "error") return "保存失败，可重试";
       if (saveState === "pending" || (selectedId && draft !== savedRef.current)) return "待保存";
-      return "自动保存";
+      return "";
     })();
     const tone: "muted" | "saved" | "saving" | "pending" | "error" = archived
       ? draft !== savedRef.current
@@ -2217,7 +2233,7 @@ const [findNonce, setFindNonce] = useState(0);
             ? "error"
           : saveState === "saving"
             ? "saving"
-            : saveState === "saved"
+            : showSavedPill
               ? "saved"
               : saveState === "pending" || draft !== savedRef.current
                 ? "pending"
@@ -2694,7 +2710,7 @@ const [findNonce, setFindNonce] = useState(0);
                     role="status"
                     aria-live="polite"
                   >
-                    {saveState === "saved" && <CheckCircle2 size={12} />}
+                    {showSavedPill && <CheckCircle2 size={12} />}
                     {savePill.tone === "error" && <AlertCircle size={12} />}
                     {(saveState === "pending" || saveState === "saving") && (
                       <span className="manuscript-save-dot" aria-hidden="true" />

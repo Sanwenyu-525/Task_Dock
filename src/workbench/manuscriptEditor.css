@@ -125,7 +125,8 @@
   }
 }
 
-/* 章节工具：默认 28×28 纯图标钮，宽档（工作区 ≥1840px）展开为图标 + 文字。 */
+/* 章节工具：默认 28×28 纯图标钮，宽档（工作区 ≥1840px）展开为图标 + 文字。
+   按原型 .tool 规则：无边框、透明底，悬停才出现浅底；不再沿用 ws-btn 的按钮框。 */
 .novel-msx-root .novel-msx-tool {
   display: inline-flex;
   align-items: center;
@@ -135,7 +136,22 @@
   height: var(--msx-tool-height);
   padding: 0;
   position: relative;
+  border: 0;
   border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.novel-msx-root .novel-msx-tool:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: transparent;
+  color: var(--text-primary);
+}
+
+.novel-msx-root .novel-msx-tool:disabled {
+  background: transparent;
+  border-color: transparent;
+  color: var(--btn-disabled-text);
 }
 
 .novel-msx-root .novel-msx-tool-label {
@@ -483,6 +499,11 @@
 
 .novel-msx-pill[data-tone="muted"] {
   color: var(--text-tertiary);
+}
+
+/* 没有需要报告的状态（静默态 / 「已自动保存」已收起）时不占位、不显示。 */
+.novel-msx-root .novel-msx-pill:empty {
+  display: none;
 }
 
 /* 章名是页面最大字号：层级为「位置与工具 → 章名 → 正文」，章名直接接正文。 */

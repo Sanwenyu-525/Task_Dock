@@ -263,6 +263,11 @@ describe("MS-TOOL：章节工具统一图标钮，宽档展开文字", () => {
     const tool = declarationBlock(editorCss, ".novel-msx-root .novel-msx-tool {");
     expect(tool).toContain("width: var(--msx-tool-height);");
     expect(tool).toContain("height: var(--msx-tool-height);");
+    // 按原型 .tool：去掉 ws-btn 的按钮边框与底色，悬停才出现浅底。
+    expect(tool).toContain("border: 0;");
+    expect(tool).toContain("background: transparent;");
+    const toolHover = declarationBlock(editorCss, ".novel-msx-root .novel-msx-tool:hover:not(:disabled) {");
+    expect(toolHover).toContain("background: var(--surface-hover);");
     const label = declarationBlock(editorCss, ".novel-msx-root .novel-msx-tool-label {");
     expect(label).toContain("display: none;");
     const wideStart = editorCss.indexOf("@container manuscript-root (min-width: 1840px)");
