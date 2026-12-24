@@ -8,7 +8,8 @@
 //! 分段查询对应关系：待办=status=pending；今日=后端 view=due_today（本地今天
 //! 到期且未完成）；日程=后端 view=scheduled（due_at 非空且未完成）并按
 //! sort=scheduled 把未逾期/未来任务排在逾期之前（成员不变，仅顺序）；逾期=
-//! 后端 view=overdue（due_at < now 且未完成）；已完成=status=completed 按完成
+//! 后端 view=overdue（due_at < now 且未完成）；长期待办=后端 view=undated
+//! （due_at IS NULL 且未完成，是「日程」的镜像）；已完成=status=completed 按完成
 //! 时间倒序；全部=最近创建的真实任务。**后端先按真实条件过滤、排序，最后
 //! LIMIT 12**，前端不做「前 12 条再筛」的二次截断——否则 20 条逾期任务会把
 //! 今天到期的任务挤出结果，面板误显示为空。
@@ -29,6 +30,7 @@
 //! `useTasksStore.stats` 并作为徽标；「今日完成」用 completed_today 轻量范围（动态取数 +
 //! 本地自然日过滤，触顶标截断）。底部快速添加先走 `parseQuickAdd`：仅识别到截止/重复/
 //! 提前提醒时进入预览确认；快速提醒走 `useQuickReminderForm` 的面板内联视图。
+//! 2026-12-16：追加第八段「长期待办」（无截止时间事项），排在「逾期」与「已完成」之间。
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Bell, BellRing, BookmarkCheck, Check, CheckCircle2, ChevronRight, FolderGit2, ListTodo, Plus } from "lucide-react";
@@ -53,6 +55,7 @@ import { SearchField } from "../ui";
 import { useTaskQuickDraft } from "./TasksLite.useQuickDraft";
 import TasksLiteQuickAddPreview from "./TasksLite.QuickAddPreview";
 import TasksLiteReminderPanel from "./TasksLite.ReminderPanel";
+import { attachHorizontalWheelScroll } from "./useHorizontalWheelScroll";
 
 type Filter =
   | "all"
@@ -61,6 +64,7 @@ type Filter =
   | "completed_today"
   | "scheduled"
   | "overdue"
+  | "undated"
   | "done";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -76,6 +80,7 @@ const FILTER_VALUES: readonly Filter[] = [
   "completed_today",
   "scheduled",
   "overdue",
+  "undated",
   "done",
 ];
 /** 搜索防抖：输入停顿 250ms 才发起查询（后端 search 参数）。 */
@@ -121,7 +126,8 @@ function momentLabel(iso: string | null | undefined, locale: string): string {
 }
 
 /**
- * 分段筛选（胶囊内 7 段横向滚动）：全部 / 待办 / 今日 / 今日完成 / 日程 / 逾期 / 已完成。
+ * 分段筛选（胶囊内 8 段横向滚动）：全部 / 待办 / 今日 / 今日完成 / 日程 / 逾期 / 长期待办 / 已完成。
+ * 「长期待办」= 没有截止时间的事项（后端 view=undated），与「日程」互为镜像。
  * 总览计数（待办/今日/逾期/今日完成）直接作为分段计数徽标展示，点击即按该范围
  * 走真实查询；计数来自后端快照，统计未加载或失败时不显示数字（不写假 0）。
  */
@@ -154,6 +160,7 @@ function filterOptions(
       label: t("capsule.tasks.filter.overdue"),
       ...(counts ? { count: counts.overdue } : {}),
     },
+    { value: "undated", label: t("capsule.tasks.filter.undated") },
     { value: "done", label: t("capsule.tasks.filter.done") },
   ];
 }
@@ -185,6 +192,8 @@ export default function TasksLite() {
   const [mode, setMode] = useState<"list" | "quick-add" | "reminder">("list");
   const cancelPreviewRef = useRef<(() => void) | null>(null);
   const segWrapRef = useRef<HTMLDivElement>(null);
+  /** 分段条左右两侧是否还有被滚动遮住的分段：驱动两侧渐隐提示（只在可滚的一侧显示）。 */
+  const [segEdges, setSegEdges] = useState({ left: false, right: false });
   const [completing, setCompleting] = useState<ReadonlySet<string>>(new Set());
   /** 在途完成的同步锁：`completing` 是异步 state，同一 tick 的连点会都读到旧值。 */
   const completingRef = useRef(new Set<string>());
@@ -359,14 +368,62 @@ export default function TasksLite() {
     if (!quickDraft.preview && mode === "quick-add") setMode("list");
   }, [quickDraft.preview, mode]);
 
-  // 选中分段滚入可见范围（7 段横向滚动，窄面板下保证当前筛选看得见）。
+  const syncSegEdges = useCallback(() => {
+    const scroller = segWrapRef.current?.querySelector<HTMLElement>(".cap-seg--scroll");
+    if (!scroller) return;
+    const max = scroller.scrollWidth - scroller.clientWidth;
+    const left = scroller.scrollLeft > 1;
+    const right = max > 1 && scroller.scrollLeft < max - 1;
+    setSegEdges((cur) => (cur.left === left && cur.right === right ? cur : { left, right }));
+  }, []);
+
+  // 选中分段滚入可见范围（8 段横向滚动，窄面板下保证当前筛选看得见）：
+  // 与容器两侧至少留出渐隐带（26px）+ 4px，不让选中药丸压在渐隐区里被吃掉半截；
+  // 已经舒适可见就不动滚动位置。减少动效偏好下直接到位。
   useEffect(() => {
-    const wrap = segWrapRef.current;
-    const active = wrap?.querySelector<HTMLElement>('.cap-seg-btn[aria-selected="true"]');
-    if (active && typeof active.scrollIntoView === "function") {
+    const scroller = segWrapRef.current?.querySelector<HTMLElement>(".cap-seg--scroll");
+    const active = scroller?.querySelector<HTMLElement>('.cap-seg-btn[aria-selected="true"]');
+    if (!scroller || !active) return;
+    const edge = 30;
+    const view = scroller.getBoundingClientRect();
+    const rect = active.getBoundingClientRect();
+    let delta = 0;
+    if (rect.left < view.left + edge) delta = rect.left - view.left - edge;
+    else if (rect.right > view.right - edge) delta = rect.right - view.right + edge;
+    if (delta === 0) return;
+    // 夹到可滚范围内：起点/终点那一段本来就贴边，不必为了凑边距而空滚一次
+    const max = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+    const target = Math.min(max, Math.max(0, scroller.scrollLeft + delta));
+    if (target === scroller.scrollLeft) return;
+    const reduce =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (typeof scroller.scrollBy === "function") {
+      scroller.scrollBy({ left: target - scroller.scrollLeft, behavior: reduce ? "auto" : "smooth" });
+    } else if (typeof active.scrollIntoView === "function") {
       active.scrollIntoView({ inline: "nearest", block: "nearest" });
     }
   }, [filter]);
+
+  // 分段条的滚动状态（渐隐遮罩开关）+ 鼠标滚轮横向滚动：
+  // 桌面用户把滚轮停在这条分段上都期望能滑到后面的分段，不用按 Shift。
+  useEffect(() => {
+    const scroller = segWrapRef.current?.querySelector<HTMLElement>(".cap-seg--scroll");
+    if (!scroller) return;
+    syncSegEdges();
+    scroller.addEventListener("scroll", syncSegEdges, { passive: true });
+    const detachWheel = attachHorizontalWheelScroll(scroller);
+    window.addEventListener("resize", syncSegEdges);
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(syncSegEdges);
+    observer?.observe(scroller);
+    return () => {
+      detachWheel();
+      scroller.removeEventListener("scroll", syncSegEdges);
+      window.removeEventListener("resize", syncSegEdges);
+      observer?.disconnect();
+    };
+  }, [syncSegEdges]);
 
   const cancelQuickPreview = useCallback(() => {
     quickDraft.cancelPreview();
@@ -559,9 +616,11 @@ export default function TasksLite() {
             ? t("capsule.tasks.empty.scheduled")
             : filter === "overdue"
               ? t("capsule.tasks.empty.overdue")
-              : filter === "pending"
-                ? t("capsule.tasks.empty.pending")
-                : t("capsule.tasks.empty.all");
+              : filter === "undated"
+                ? t("capsule.tasks.empty.undated")
+                : filter === "pending"
+                  ? t("capsule.tasks.empty.pending")
+                  : t("capsule.tasks.empty.all");
 
   // 分段切换/搜索落地后恢复该分段记住的滚动位置（面板重开也生效）。
   useLayoutEffect(() => {
@@ -623,7 +682,12 @@ export default function TasksLite() {
         }
       />
 
-      <div ref={segWrapRef} className="cap-task-seg-wrap">
+      <div
+        ref={segWrapRef}
+        className="cap-task-seg-wrap"
+        data-fade-left={segEdges.left ? "true" : undefined}
+        data-fade-right={segEdges.right ? "true" : undefined}
+      >
         <Segmented
           label={t("capsule.tasks.filterAria")}
           options={filters}
@@ -801,7 +865,7 @@ export default function TasksLite() {
                     <span
                       className="cap-task-bell"
                       aria-label={t("capsule.tasks.hasRemind")}
-                      title={t("capsule.tasks.hasRemind")}
+                      data-tip={t("capsule.tasks.hasRemind")}
                     >
                       <Bell size={12} strokeWidth={1.8} aria-hidden="true" />
                     </span>

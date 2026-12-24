@@ -56,7 +56,7 @@ export default function CapsuleLeaveGuard() {
   const label = activeTabGuard()?.label() ?? "当前编辑";
 
   return (
-    <div className="cap-confirm" role="alert">
+    <div className="cap-card cap-confirm" role="alert">
       <p className="cap-confirm-text">
         『{label}』有未保存的修改
         <span>切换页面会丢失这些修改。</span>

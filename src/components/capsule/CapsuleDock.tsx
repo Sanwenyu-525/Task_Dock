@@ -24,6 +24,7 @@ import {
 } from "react";
 import CapsuleRail, { CATEGORY_LABELS } from "./CapsuleRail";
 import CapsuleLeaveGuard from "./CapsuleLeaveGuard";
+import CapsuleSearchLite from "./CapsuleSearchLite";
 import EdgeTab from "./EdgeTab";
 import PanelResizeHandle from "./PanelResizeHandle";
 import TasksLite from "./TasksLite";
@@ -39,6 +40,7 @@ import WorkspaceLite from "./WorkspaceLite";
 import DesktopLite from "./DesktopLite";
 import FocusCapsuleBadge from "../focus/FocusCapsuleBadge";
 import { PanelCloseProvider } from "./panelClose";
+import { PanelSearchProvider } from "./panelSearch";
 import { railStatus, railAriaLabel } from "../../lib/capsuleModel";
 import type { CapsuleCategory } from "../../lib/capsuleModel";
 import { capsuleSlotPlan, type CapsuleSlot } from "../../lib/capsuleSlots";
@@ -51,6 +53,7 @@ import { useCaptureStore } from "../../store/useCaptureStore";
 import { registerOverlay } from "../../lib/overlayStack";
 import { openWorkbenchHome } from "../../lib/workbenchNav";
 import { t } from "../../i18n";
+import { bootSplashHintFor, writeBootSplashHint } from "../../boot/bootSplashHint";
 
 /**
  * 把引擎的面板宽度写到面板的 CSS 变量。
@@ -65,6 +68,30 @@ function PanelWidthStyle({ panelRef }: { panelRef: RefObject<HTMLElement | null>
   useLayoutEffect(() => {
     panelRef.current?.style.setProperty("--cap-panel-w", `${width}px`);
   }, [panelRef, width]);
+  return null;
+}
+
+/**
+ * 把停靠展开态的面板矩形写进 localStorage，供预 React 的启动占位居中
+ * （`src/boot/bootSplashHint.ts` + `index.html` 早期脚本）。
+ *
+ * 面板拖宽逐帧写入，落盘延迟 120ms 合帧；非展开态 / 解除停靠（组件卸载）时清除，
+ * 避免页面重载时读到过期矩形。
+ */
+function BootSplashHintSync() {
+  const phase = useEdgeSnapStore((s) => s.phase);
+  const edge = useEdgeSnapStore((s) => s.dockedEdge);
+  const panelWidth = useEdgeSnapStore((s) => s.panelWidth);
+  useEffect(() => {
+    const hint = bootSplashHintFor(phase, edge, panelWidth);
+    if (!hint || !hint.expanded) {
+      writeBootSplashHint(null);
+      return;
+    }
+    const timer = window.setTimeout(() => writeBootSplashHint(hint), 120);
+    return () => window.clearTimeout(timer);
+  }, [phase, edge, panelWidth]);
+  useEffect(() => () => writeBootSplashHint(null), []);
   return null;
 }
 
@@ -108,7 +135,7 @@ function MorePanel({
             <button
               key={slot.id}
               type="button"
-              className="cap-more-item"
+              className="cap-card cap-more-item"
               data-slot-id={slot.id}
               onClick={() => onOpen(slot)}
             >
@@ -139,6 +166,10 @@ export default function CapsuleDock() {
   const inboxCountLoaded = useCaptureStore((s) => s.inboxCountLoaded);
   /** 「更多入口」面板：轨道槽位放不下的入口在里面列出（路线 C）。 */
   const [moreOpen, setMoreOpen] = useState(false);
+  /** 全局搜索二级视图：与「更多」同口径复用面板区（不弹浮层，避免被区域裁切）。 */
+  const [searchOpen, setSearchOpen] = useState(false);
+  /** 退出搜索视图（返回 / Esc / 快捷键）后是否把焦点还给面板头部的搜索入口。 */
+  const returnFocusRef = useRef(false);
   const layout = useNavigationLayout();
   const overflowSlots = useMemo(() => capsuleSlotPlan(layout.capsule).overflow, [layout.capsule]);
 
@@ -184,19 +215,34 @@ export default function CapsuleDock() {
   // 收起只切相位，不改分类：`active` 恒有值，「哪个分类」与「面板是否可见」
   // 不再由同一个字段兼职，因此不会出现「相位已展开、分类已清空」的中间帧。
   const closePanel = useCallback(() => {
+    returnFocusRef.current = false;
     collapse?.();
   }, [collapse]);
 
-  // Escape：作为最低优先级弹层注册，一次 Esc 只收面板、不隐藏窗口。
+  /** 退出搜索视图回到当前分类面板（返回按钮 / Esc / 快捷键再按共用同一出口）。 */
+  const exitSearch = useCallback(() => {
+    returnFocusRef.current = true;
+    setSearchOpen(false);
+  }, []);
+
+  // Escape：作为最低优先级弹层注册，一次 Esc 只退一层：
+  // 搜索二级视图在场时先退回当前分类面板（与「返回面板」同一出口），再按一次才收面板、
+  // 不隐藏窗口；输入法组合取消候选由分发器的 isComposing 守卫先行放行。
   // blocksAutoHide=false：本层不阻止引擎的「光标离开 450ms 自动收起」——
   // 它只是 Esc 归属，不代表用户正在菜单/对话框里交互。
   useEffect(() => {
     if (!expanded) return;
-    return registerOverlay({ kind: "drawer", onEscape: closePanel, blocksAutoHide: false });
-  }, [expanded, closePanel]);
+    return registerOverlay({
+      kind: "drawer",
+      onEscape: searchOpen ? exitSearch : closePanel,
+      blocksAutoHide: false,
+    });
+  }, [expanded, searchOpen, exitSearch, closePanel]);
 
   const onSelect = (c: CapsuleCategory) => {
     setMoreOpen(false);
+    setSearchOpen(false);
+    returnFocusRef.current = false;
     if (expanded) {
       // 再次点击当前分类 = 收起面板；点其他分类只换内容，不重新展开
       if (active === c) closePanel();
@@ -209,6 +255,17 @@ export default function CapsuleDock() {
   };
 
   /**
+   * 打开全局搜索视图（面板头部搜索按钮 / Ctrl+Shift+F 共用）：
+   * 折叠态先展开面板（与「更多」入口同一套 reveal 语义），展开态直接替换面板内容。
+   */
+  const openSearch = () => {
+    setMoreOpen(false);
+    returnFocusRef.current = false;
+    setSearchOpen(true);
+    if (!expanded) reveal?.();
+  };
+
+  /**
    * 「更多」入口：折叠态先展开面板（溢出列表必须落在面板可见区，翼片上画不下），
    * 展开态直接替换面板内容。不新增窗口/区域状态，只切一个面板视图。
    *
@@ -216,6 +273,7 @@ export default function CapsuleDock() {
    * 只把 `moreOpen` 置回 false 会让面板跳回当前分类，用户感觉「点了没关掉」。
    */
   const openMore = () => {
+    setSearchOpen(false);
     if (!expanded) {
       reveal?.();
       setMoreOpen(true);
@@ -229,6 +287,28 @@ export default function CapsuleDock() {
     setMoreOpen(true);
   };
 
+  // 胶囊窗口内的全局搜索快捷键（Ctrl+F，兼容工作台顶栏同源的 Ctrl+Shift+F）。
+  // 工作台的 GlobalSearchDialog 只在工作台窗口挂载，胶囊窗口需自己承接；
+  // 再按一次退出搜索视图回到当前分类面板。按住不放的自动重复不来回翻转视图。
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.code !== "KeyF") return;
+      e.preventDefault();
+      if (e.repeat) return;
+      if (searchOpen) {
+        exitSearch();
+        return;
+      }
+      setMoreOpen(false);
+      returnFocusRef.current = false;
+      setSearchOpen(true);
+      if (!expanded) reveal?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [expanded, searchOpen, reveal, exitSearch]);
+
   /** 溢出列表点击：一律切到对应分类面板（路线 C 后没有「直达页面」的槽位）。 */
   const onOverflowPick = (slot: CapsuleSlot) => {
     setMoreOpen(false);
@@ -237,22 +317,37 @@ export default function CapsuleDock() {
     if (!expanded) reveal?.();
   };
 
-  // 面板收起/切标签时清掉溢出视图：下一次展开必须回到正常分类面板，
-  // 否则用户会看到「上次点开的更多列表」而不是自己选中的分类。
+  // 面板收起/切标签时清掉二级视图：下一次展开必须回到正常分类面板，
+  // 否则用户会看到「上次点开的更多列表 / 搜索」而不是自己选中的分类。
   useEffect(() => {
-    if (!expanded) setMoreOpen(false);
+    if (!expanded) {
+      setMoreOpen(false);
+      setSearchOpen(false);
+      returnFocusRef.current = false;
+    }
   }, [expanded]);
+
+  // 退出搜索视图（返回 / Esc / 快捷键）后把焦点还给面板头部的搜索入口：
+  // 键盘操作不丢落点；走轨道切分类 / 收起面板时不抢焦点。
+  useEffect(() => {
+    if (searchOpen || !expanded || !returnFocusRef.current) return;
+    returnFocusRef.current = false;
+    const trigger = panelRef.current?.querySelector<HTMLElement>("[data-cap-search-trigger]");
+    trigger?.focus({ preventScroll: true });
+  }, [searchOpen, expanded]);
 
   if (!edge) return null;
   const vertical = edge === "left" || edge === "right";
   // 面板可见性：展开态恒有内容；离场阶段（phase 已推进）仍保留挂载做收合动画，
   // 否则「展开 → 收为标签」会在动画开始前面板瞬间消失。
   const panelMounted = (expanded || panelExiting) && !transitioning;
-  // 溢出视图优先于分类面板：两者共用同一块面板区（同一套区域/动画/关闭语义）。
-  const showMore = moreOpen && panelMounted;
-  const activeCategory: CapsuleCategory | null = panelMounted && !showMore ? active : null;
+  // 全局搜索与「更多」同为二级视图：共用面板区与同一套区域/动画/关闭语义，
+  // 搜索视图优先于溢出列表，二者都优先于当前分类面板。
+  const showSearch = searchOpen && panelMounted;
+  const showMore = moreOpen && panelMounted && !showSearch;
+  const activeCategory: CapsuleCategory | null = panelMounted && !showMore && !showSearch ? active : null;
   const Panel = activeCategory ? PANELS[activeCategory] : null;
-  const panelKey = showMore ? "more" : activeCategory;
+  const panelKey = showSearch ? "search" : showMore ? "more" : activeCategory;
 
   return (
     <div
@@ -271,6 +366,7 @@ export default function CapsuleDock() {
       role="region"
       aria-label={railAriaLabel(edge, status)}
     >
+      <BootSplashHintSync />
       {!stableTab && (
         <CapsuleRail
           edge={edge}
@@ -291,7 +387,11 @@ export default function CapsuleDock() {
           ref={attachPanel}
           className={`capsule-panel panel-${edge}${panelExiting ? " is-closing" : ""}`}
           aria-label={
-            showMore ? t("capsule.morePanelTitle") : `${CATEGORY_LABELS[activeCategory as CapsuleCategory]}面板`
+            showSearch
+              ? t("capsule.search.title")
+              : showMore
+                ? t("capsule.morePanelTitle")
+                : `${CATEGORY_LABELS[activeCategory as CapsuleCategory]}面板`
           }
           /* 仅供样式层做容器查询（应用网格列数按面板实际宽度收敛）：
              data 值不参与任何业务判断，不落库、不经 IPC。 */
@@ -302,7 +402,7 @@ export default function CapsuleDock() {
         >
           {/* 面板宽度 → CSS 变量（拖拽时只重渲染这个空组件，不重渲染面板内容） */}
           <PanelWidthStyle panelRef={panelRef} />
-          {showMore ? null : (
+          {showMore || showSearch ? null : (
             <>
               {/* 专注状态徽标：无活动会话时返回 null，不占位、不新增轮询 */}
               <FocusCapsuleBadge className="capsule-focus-slot" showControls={activeCategory === "tasks"} />
@@ -311,15 +411,24 @@ export default function CapsuleDock() {
               <CapsuleLeaveGuard />
             </>
           )}
-          {/* 统一的右上角关闭入口：六类面板与「更多」列表共用同一个收起动作
+          {/* 统一的右上角关闭入口：所有面板与二级视图共用同一个收起动作
               （closePanel），不新增第二套关闭状态机；provider 只作用于面板子树。 */}
           <PanelCloseProvider
             onClose={() => {
               setMoreOpen(false);
+              setSearchOpen(false);
               closePanel();
             }}
           >
-            {showMore ? <MorePanel slots={overflowSlots} onOpen={onOverflowPick} /> : Panel && <Panel />}
+            <PanelSearchProvider value={{ open: openSearch, active: showSearch }}>
+              {showSearch ? (
+                <CapsuleSearchLite onBack={exitSearch} />
+              ) : showMore ? (
+                <MorePanel slots={overflowSlots} onOpen={onOverflowPick} />
+              ) : Panel ? (
+                <Panel />
+              ) : null}
+            </PanelSearchProvider>
           </PanelCloseProvider>
           {/* 面板宽度拖拽手柄：只在展开态、且引擎已注入 resizePanel 时渲染
               （面板收起/离场时不留下可聚焦的死控件）。 */}

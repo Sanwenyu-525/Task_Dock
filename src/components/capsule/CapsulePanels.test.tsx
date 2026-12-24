@@ -34,6 +34,7 @@ const navListTargets = vi.fn();
 const navNavigate = vi.fn();
 const navDeleteTarget = vi.fn();
 const navAllTaskLinks = vi.fn();
+const navBrowserGroupsList = vi.fn();
 // 形态收敛（2026-11-14）：完整功能动作直达唯一工作台。mock 记录导航目标，
 // 各用例按新契约断言「直达工作台」，不再断言主窗 tab/一次性意图。
 const openWorkbench = vi.fn();
@@ -116,6 +117,7 @@ vi.mock("../../lib/navigation", async (importOriginal) => {
     navListTargets: (...a: unknown[]) => navListTargets(...a),
     navDeleteTarget: (...a: unknown[]) => navDeleteTarget(...a),
     navAllTaskLinks: (...a: unknown[]) => navAllTaskLinks(...a),
+    navBrowserGroupsList: (...a: unknown[]) => navBrowserGroupsList(...a),
     // AppIcon 统一请求真实图标；胶囊测试只关心名称/启动，图标直接回退字母
     navAppIcon: async () => null,
   };
@@ -203,6 +205,8 @@ beforeEach(() => {
   navDeleteTarget.mockReset();
   navAllTaskLinks.mockReset();
   navAllTaskLinks.mockResolvedValue([]);
+  navBrowserGroupsList.mockReset();
+  navBrowserGroupsList.mockResolvedValue([]);
   openWorkbench.mockReset();
   openWorkbench.mockImplementation(workbenchOk);
   taskStats.mockResolvedValue({
@@ -250,7 +254,14 @@ beforeEach(() => {
     liteLoading: false,
     liteError: null,
   });
-  useNavigationStore.setState({ targets: [], targetsLoaded: false, targetsError: null });
+  useNavigationStore.setState({
+    targets: [],
+    targetsLoaded: false,
+    targetsError: null,
+    browserGroups: [],
+    browserGroupsLoaded: false,
+    browserGroupsError: null,
+  });
   useSettingsStore.setState({ settings: null });
   clearAppGridOrder();
   // 任务分段/滚动位置记忆是跨会话的（localStorage）：每个用例从默认分段开始
@@ -404,10 +415,9 @@ describe("任务面板", () => {
     act(() => {
       screen.getByRole("button", { name: "编辑「整理产品周报」" }).click();
     });
-    // 解除停靠是异步事务：导航 after（打开编辑器）在解除完成后才执行。
-    await waitFor(() => expect(useUiStore.getState().editor.open).toBe(true));
-    expect(useUiStore.getState().editor.task?.id).toBe("t1");
-    expect(useUiStore.getState().tab).toBe("tasks");
+    // 编辑意图随工作台导航事务提交（主窗不再承载完整页，改为打开唯一工作台）。
+    await waitFor(() => expect(openWorkbench).toHaveBeenCalledTimes(1));
+    expect(openWorkbench.mock.calls[0][0]).toEqual({ tab: "tasks", sub: "edit-task", taskId: "t1" });
   });
 
   it("分段筛选按范围读取必要结果：今日/日程/已完成各用自己的真实查询", async () => {
@@ -417,9 +427,11 @@ describe("任务面板", () => {
     });
     const todayTask = task("t5", "今天要交的周报", now + 3600_000);
     const scheduled = task("t6", "安排在下周的评审", now + 3 * 86400_000);
+    const undated = task("t7", "没有截止日期的长期事项", null);
     listTasks.mockImplementation(async (args: { view?: string; status?: string }) => {
       if (args.view === "due_today") return [todayTask];
       if (args.view === "scheduled") return [scheduled];
+      if (args.view === "undated") return [undated];
       if (args.status === "completed") return [completed];
       return items;
     });
@@ -437,7 +449,7 @@ describe("任务面板", () => {
     const tabs = screen
       .getAllByRole("tab")
       .map((el) => el.querySelector(".cap-seg-label")?.textContent ?? el.textContent);
-    expect(tabs).toEqual(["全部", "待办", "今日", "今日完成", "日程", "逾期", "已完成"]);
+    expect(tabs).toEqual(["全部", "待办", "今日", "今日完成", "日程", "逾期", "长期待办", "已完成"]);
 
     act(() => screen.getByRole("tab", { name: "待办" }).click());
     await screen.findByText("整理产品周报");
@@ -470,6 +482,17 @@ describe("任务面板", () => {
       limit: 12,
     });
 
+    // 长期待办：没有截止时间的未完成项（后端 view=undated），与「日程」互为镜像
+    act(() => screen.getByRole("tab", { name: "长期待办" }).click());
+    await screen.findByText("没有截止日期的长期事项");
+    expect(screen.queryByText("安排在下周的评审")).toBeNull();
+    expect(listTasks).toHaveBeenLastCalledWith({
+      view: "undated",
+      status: "pending",
+      sort: "due",
+      limit: 12,
+    });
+
     // 已完成独立查询：不会被「最近 12 条待办」截断成误判为空
     act(() => screen.getByRole("tab", { name: "已完成" }).click());
     await screen.findByText("整理依赖清单");
@@ -489,12 +512,12 @@ describe("任务面板", () => {
       sort: "created",
       limit: 12,
     });
-    // 六次查询：初始 all / pending / due_today / scheduled / completed / all
-    expect(listTasks).toHaveBeenCalledTimes(6);
+    // 七次查询：初始 all / pending / due_today / scheduled / undated / completed / all
+    expect(listTasks).toHaveBeenCalledTimes(7);
 
     // 同范围重复点击不重复请求
     act(() => screen.getByRole("tab", { name: "全部" }).click());
-    expect(listTasks).toHaveBeenCalledTimes(6);
+    expect(listTasks).toHaveBeenCalledTimes(7);
   });
 
   it("已完成的条目不提供「再点一次完成」的假入口，勾选圈只用于勾回", async () => {
@@ -1257,7 +1280,9 @@ describe("Agent 面板", () => {
 
     expect(screen.queryByRole("button", { name: "打开 重构登录 的会话" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "查看 重构登录" }));
-    expect(useUiStore.getState().tab).toBe("agents");
+    // 完整页入口统一改走工作台导航事务（打开工作台的 Agent 页）。
+    await waitFor(() => expect(openWorkbench).toHaveBeenCalledTimes(1));
+    expect(openWorkbench.mock.calls[0][0]).toEqual({ tab: "agents", projectId: null });
     expect(openAgentSession).not.toHaveBeenCalled();
   });
 
@@ -1269,7 +1294,9 @@ describe("Agent 面板", () => {
     await screen.findByText("重构登录");
 
     fireEvent.click(screen.getByRole("button", { name: "行动" }));
-    expect(useUiStore.getState().tab).toBe("actions");
+    // 完整页入口统一改走工作台导航事务（打开工作台的行动页）。
+    await waitFor(() => expect(openWorkbench).toHaveBeenCalledTimes(1));
+    expect(openWorkbench.mock.calls[0][0]).toEqual({ tab: "actions", projectId: null });
     // 入口只做导航：不额外请求 Agent 快照/行动聚合（面板自身的补快照除外）
     expect(agentSnapshot.mock.calls.length).toBeLessThanOrEqual(1);
   });

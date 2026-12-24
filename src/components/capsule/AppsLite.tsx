@@ -5,23 +5,35 @@
 //!
 //! 真实性约束：
 //! - 列表只来自用户**已配置**的快捷目标，不预置微信 / Chrome / VS Code；
-//! - 应用图标走统一的 `AppIcon`（后端按需提取 Windows 真实图标），
-//!   网址/文件夹没有可执行文件，仍用「稳定色相 + 首字母」圆点；
+//! - 应用图标走统一的 `AppIcon`（后端按需提取 Windows 真实图标）；
+//!   网址走站点真实 favicon（`WebsiteFavicon`，与「网址」页、全局搜索同一条
+//!   `nav_website_favicon` 抓取/缓存链路），文件夹/文件用语义图形 + 色相底衬；
 //! - 搜索框做的是对已加载目标的本地过滤（真实可用），不是装饰；
 //! - 启动失败如实提示后端返回的 `reason`，不显示「已启动」。
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Eye, FileText, FolderOpen, Globe2, LayoutGrid, Plus, Power, Search, SquareX, Star, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { ChevronDown, ChevronRight, Eye, FileText, FolderOpen, Globe2, LayoutGrid, Plus, Power, Settings2, SquareX, Star, X } from "lucide-react";
 import Spinner from "../ui/Spinner";
 import {
-  avatarHue, navCloseTargetWindows, navDeleteTarget, navKillTargetProcesses, navNavigate,
-  navQuitTargetProcesses, navTargetRunningStates, navUpdateTarget,
+  avatarHue,
   isTargetRunning, resultMessage,
   type NavTarget,
 } from "../../lib/navigation";
 import { normalizeError } from "../../lib/errors";
 import type { MessageKey, MessageParams } from "../../i18n";
-import { prioritizeFavoritesAndRunning, searchApps, sortTargetsForDisplay } from "../../lib/appSearch";
+import { prioritizeFavoritesAndRunning, sortTargetsForDisplay } from "../../lib/appSearch";
+import { searchTargetList, targetDisplayLabels } from "../../lib/appsKernel";
+import { useAppsKernel } from "../../hooks/useAppsKernel";
+import { groupColorClass, groupIcon } from "../../grouping/visuals";
+import type { GroupPresentation } from "../../lib/contracts/models/grouping";
+import { useGroupCollapseState } from "../../grouping/useGroupCollapseState";
+import {
+  browserGroupCounts,
+  browserItems,
+  buildBrowserGroupSections,
+} from "../apps/browser/browserModel";
+import AppsGitGroupsManager from "./AppsLite.GroupsManager";
+import AppsLiteSearchScan from "./AppsLite.SearchScan";
 import {
   buildAppGrid,
   filterAppGrid,
@@ -34,6 +46,7 @@ import {
 import { onAppGridOrderApplied, schedulePreferencesMirror } from "../../lib/userPreferences";
 import { clearTip, syncTruncatedTip } from "../../lib/nameTip";
 import AppIcon from "../ui/AppIcon";
+import WebsiteFavicon from "../ui/WebsiteFavicon";
 import { SearchField } from "../ui";
 import { useLocale } from "../../hooks/useLocale";
 import { useNavigationStore } from "../../store/useNavigationStore";
@@ -61,6 +74,9 @@ function launchFailureReason(
   }
 }
 
+/** 折叠状态键：与完整「网址」页 UNGROUPED_KEY 相同，折叠状态共用 `browser` 命名空间。 */
+const UNGROUPED_COLLAPSE_KEY = "ungrouped";
+
 export default function AppsLite() {
   // 磁贴渲染里有局部 `t`（NavTarget）占位：翻译函数固定命名 `tr`，避免遮蔽。
   const { t: tr } = useLocale();
@@ -68,28 +84,48 @@ export default function AppsLite() {
   const targetsLoaded = useNavigationStore((s) => s.targetsLoaded);
   const targetsError = useNavigationStore((s) => s.targetsError);
   const loadTargets = useNavigationStore((s) => s.loadTargets);
-  const loadTaskLinks = useNavigationStore((s) => s.loadTaskLinks);
+  // 网址分区：与完整应用中心「网址」页共用同一个导航 store 的 browserGroups
+  const browserGroups = useNavigationStore((s) => s.browserGroups);
+  const loadBrowserGroups = useNavigationStore((s) => s.loadBrowserGroups);
+  /**
+   * 网址分区折叠：与完整「网址」页同一个 useGroupCollapseState("browser", ...)
+   * 命名空间——按稳定分区 id 持久化，完整页折叠后胶囊同样折叠，反之亦然；
+   * 没有真实分区时不传 ids（null = 暂缓清理，避免把完整页的折叠偏好清掉）。
+   */
+  const groupCollapseIds = useMemo(
+    () =>
+      browserGroups.length > 0
+        ? [...browserGroups.map((group) => group.id), UNGROUPED_COLLAPSE_KEY]
+        : null,
+    [browserGroups],
+  );
+  const groupCollapse = useGroupCollapseState("browser", groupCollapseIds);
+  /** 分区管理视图（面板内联二级页）：打开时替换面板正文。 */
+  const [manageGroups, setManageGroups] = useState(false);
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
-  /** 启动中的目标 id 集合：与完整应用中心一致，每个目标各自表达状态，
-      不再用单个 busyId 让「A 启动中」看起来像「B 也不能点」。 */
-  const [launchingIds, setLaunchingIds] = useState<ReadonlySet<string>>(new Set());
-  /** 同步锁：setState 到重渲染之间仍可能连点，用 ref 保证同一目标只发一次请求。 */
-  const launchingRef = useRef<Set<string>>(new Set());
-  /** 运行态快照（与完整应用中心同源命令）：驱动磁贴状态点与「运行中」快捷区。
-      按需查询不轮询；查询失败保持旧值静默降级（无点无快捷区），不用错误打扰小面板。 */
-  const [runningStates, setRunningStates] = useState<Record<string, string>>({});
-  /** 关闭窗口的在途目标：与 launchingIds 同一套防重入纪律。 */
-  const [closingIds, setClosingIds] = useState<ReadonlySet<string>>(new Set());
-  const closingRef = useRef<Set<string>>(new Set());
-  /** 请求退出（WM_QUIT）同一时刻只允许一个在途；记录在途目标，只给该 chip 显示忙碌态。 */
-  const [quitId, setQuitId] = useState<string | null>(null);
-  const quitRef = useRef(false);
+  /**
+   * 共享动作内核（`hooks/useAppsKernel`，与完整应用中心同一份实现）：
+   * 运行态查询 / 启动 / 关窗 / 退出 / 强杀 / 收藏 / 隐藏 / 删除全部走它，
+   * 本组件只保留胶囊自己的文案、反馈渠道（底部 flash）与局部交互状态。
+   */
+  const {
+    runningStates,
+    launchingIds,
+    closingIds,
+    quittingId: quitId,
+    killBusy,
+    fetchRunningStates,
+    launch: kernelLaunch,
+    closeWindows: kernelCloseWindows,
+    quitProcess: kernelQuitProcess,
+    killProcess: kernelKillProcess,
+    setFavorite: kernelSetFavorite,
+    setHidden: kernelSetHidden,
+    deleteTarget: kernelDeleteTarget,
+  } = useAppsKernel();
   /** 退出应用不配合（WM_QUIT 被忽略）时的强制结束确认：破坏性动作必须先确认。 */
   const [pendingKill, setPendingKill] = useState<NavTarget | null>(null);
-  const [killBusy, setKillBusy] = useState(false);
-  /** 启动后的运行态补查定时器：卸载即清，非常驻轮询。 */
-  const stateRecheckTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   /** 用户手动网格顺序（含加号伪 id）；null = 使用自然顺序。 */
   const [savedOrder, setSavedOrder] = useState<string[] | null>(() => readAppGridOrder());
   const [dragId, setDragId] = useState<string | null>(null);
@@ -139,8 +175,6 @@ export default function AppsLite() {
     return () => {
       if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
       noticeTimer.current = null;
-      for (const t of stateRecheckTimers.current) window.clearTimeout(t);
-      stateRecheckTimers.current = [];
     };
   }, []);
 
@@ -234,36 +268,74 @@ export default function AppsLite() {
   const filtered = useMemo(() => {
     const q = query.trim();
     if (!q) return { apps: ranked, extras: rankedExtras };
-    const filter = (list: NavTarget[]) => {
-      const byId = new Map(list.map((t) => [t.id, t]));
-      return searchApps(
-        list.map((t) => ({
-          key: t.id,
-          displayName: t.display_name,
-          category: t.category,
-          exePath: t.exe_path || t.url || t.path,
-          identity: t.app_key,
-        })),
-        q,
-      )
-        .map((s) => byId.get(s.key))
-        .filter((t): t is NavTarget => !!t);
-    };
     // 应用网格保持用户手动顺序（未手动排序时就是自然顺序），搜索只过滤不重排；
     // 网址/文件夹没有手动排序语义，仍按收藏 → 名称。
     return {
-      apps: filter(ranked),
-      extras: sortTargetsForDisplay(filter(rankedExtras), { recent: false }),
+      apps: searchTargetList(ranked, q),
+      extras: sortTargetsForDisplay(searchTargetList(rankedExtras, q), { recent: false }),
     };
   }, [ranked, rankedExtras, query]);
 
   const extraList = filtered.extras;
 
   /**
-   * 网址 / 文件夹 / 文件按类型分区渲染（用户反馈「网址没有图标也没有分区」）。
-   * 顺序固定（网址 → 文件夹 → 文件），空分区不渲染。
-   * 每个分区带类型图标与计数；条目图标用真实语义（Globe / Folder / FileText）
-   * 配稳定色相浅底，不再用「首字母圆点」冒充图标。
+   * 同名网址的展示标签（共享内核纯函数，完整面板的网址卡片同一份）：
+   * 例如两条都叫「Chatgpt」时显示为「Chatgpt · 首页」与「Chatgpt · /g/g-p-6af4…」，
+   * 未冲突的条目保持原名。基于完整 extras 计算，搜索过滤不会让标签来回跳。
+   */
+  const auxLabels = useMemo(() => targetDisplayLabels(extras), [extras]);
+  const extrasById = useMemo(() => new Map(extras.map((t) => [t.id, t])), [extras]);
+
+  /**
+   * 网址分区（与应用中心「网址」页同一份 browser_groups + browserModel 纯函数）：
+   * 面板每次展开挂载都重读一次分区（一次轻量列表请求，不常驻轮询），这样在
+   * 工作台新建 / 改名 / 移动分区后，重开胶囊即可看到最新分区。
+   */
+  const hasUrlTargets = useMemo(() => extras.some((t) => t.target_type === "url"), [extras]);
+  useEffect(() => {
+    if (hasUrlTargets) void loadBrowserGroups();
+  }, [hasUrlTargets, loadBrowserGroups]);
+
+  /** 全部可见网址的浏览器读模型（含同名消歧，与完整面板网址卡片同一份实现）。 */
+  const allUrlItems = useMemo(() => browserItems(extras), [extras]);
+  /** 当前搜索命中的网址目标（保持胶囊原有排序，用于无分区时的扁平网格）。 */
+  const shownUrlTargets = useMemo(
+    () => extraList.filter((t) => t.target_type === "url"),
+    [extraList],
+  );
+  const shownUrlIds = useMemo(() => new Set(shownUrlTargets.map((t) => t.id)), [shownUrlTargets]);
+  const shownUrlItems = useMemo(
+    () => allUrlItems.filter((item) => shownUrlIds.has(item.id)),
+    [allUrlItems, shownUrlIds],
+  );
+  /** 公共显示契约：真实计数从网址派生，不信任旧的 item_count。 */
+  const urlGroupPresentations = useMemo<GroupPresentation[]>(() => {
+    const counts = browserGroupCounts(allUrlItems, browserGroups);
+    return browserGroups.map((group) => ({ ...group, item_count: counts.get(group.id) ?? 0 }));
+  }, [allUrlItems, browserGroups]);
+  /**
+   * 有真实分区时按完整面板同一个 `buildBrowserGroupSections` 分组：分区按
+   * sort_order 排列、未分组固定最后、分区内按手动位次再按名称。
+   * 胶囊是启动器：空分区不占位、搜索命中 0 的分区不显示；没有任何分区时
+   * 退回原来的扁平两列网格，不额外加「未分组」标题。
+   */
+  const urlSections = useMemo(
+    () =>
+      browserGroups.length === 0
+        ? []
+        : buildBrowserGroupSections(
+            shownUrlItems,
+            urlGroupPresentations,
+            "",
+            tr("browser.rail.ungrouped"),
+          ).filter((section) => section.items.length > 0),
+    [browserGroups.length, shownUrlItems, urlGroupPresentations, tr],
+  );
+
+  /**
+   * 文件夹 / 文件按类型分区渲染；网址分区在它之前单独渲染（带网址分区子分组），
+   * 两者合起来仍是「网址 → 文件夹 → 文件」的固定顺序，空分区不渲染。
+   * 文件夹/文件仍用语义图形（Folder / FileText）配稳定色相浅底。
    */
   const auxGroups = useMemo(() => {
     const order: Array<{
@@ -271,7 +343,6 @@ export default function AppsLite() {
       titleKey: MessageKey;
       icon: typeof Globe2;
     }> = [
-      { type: "url", titleKey: "appMgmt.type.url", icon: Globe2 },
       { type: "directory", titleKey: "appMgmt.type.directory", icon: FolderOpen },
       { type: "file", titleKey: "appMgmt.type.file", icon: FileText },
     ];
@@ -330,33 +401,10 @@ export default function AppsLite() {
     [displayGrid, matchedIds],
   );
 
-  /** 运行态快照查询：与完整应用中心同一命令、同一口径（后端按 exe 身份 +
-      祖先链判定），面板打开时查一次，启动/关闭/退出后刷新。
-      返回本次快照：关闭/退出后的结果文案要用最新状态判断「是否仍在后台运行」。 */
-  const fetchRunningStates = useCallback(async (): Promise<Record<string, string>> => {
-    const ids = visible.filter((t) => t.target_type === "application").map((t) => t.id);
-    if (ids.length === 0) {
-      setRunningStates({});
-      return {};
-    }
-    try {
-      const states = await navTargetRunningStates(ids);
-      setRunningStates(states);
-      return states;
-    } catch {
-      // 小面板不弹错误：状态属于增强信息，失败时保持旧值（无点无快捷区）。
-      return {};
-    }
-  }, [visible]);
-
-  // 面板挂载查一次运行态（targetsLoaded 后 visible 才有意义；已加载时立即可查）。
-  useEffect(() => {
-    if (targetsLoaded) void fetchRunningStates();
-  }, [targetsLoaded, fetchRunningStates]);
-
   // 面板展开期间每 10s 刷新一次运行态：托盘驻留应用在外部被频繁开关，
   // 只靠挂载时查一次会越放越陈旧（对不上系统托盘）。单一定时器、卸载即清
   // （面板收起即卸载），不产生重复轮询，也不在面板关闭后继续跑。
+  // 首次查询与启动后的 2.5s / 6s 有界补查由共享内核统一负责（与完整面板同一份）。
   useEffect(() => {
     const timer = setInterval(() => {
       void fetchRunningStates();
@@ -364,66 +412,22 @@ export default function AppsLite() {
     return () => clearInterval(timer);
   }, [fetchRunningStates]);
 
-  /** 慢启动补查：后端启动确认最多等 5s，酷狗类应用窗口常晚于返回出现，
-      2.5s / 6s 两次单发补查让状态点与「运行中」区跟上真实情况。 */
-  const scheduleStateRecheck = useCallback(() => {
-    for (const delay of [2500, 6000]) {
-      const timer = setTimeout(() => {
-        stateRecheckTimers.current = stateRecheckTimers.current.filter((x) => x !== timer);
-        void fetchRunningStates();
-      }, delay);
-      stateRecheckTimers.current.push(timer);
-    }
-  }, [fetchRunningStates]);
-
-  /** 启动状态按 id 记录：不同应用互不阻塞，同一应用在途时忽略重复请求。 */
-  const markLaunching = (id: string, on: boolean) => {
-    const next = new Set(launchingRef.current);
-    if (on) next.add(id);
-    else next.delete(id);
-    launchingRef.current = next;
-    setLaunchingIds(next);
-  };
-
-  const markClosing = (id: string, on: boolean) => {
-    const next = new Set(closingRef.current);
-    if (on) next.add(id);
-    else next.delete(id);
-    closingRef.current = next;
-    setClosingIds(next);
-  };
-
-  const launch = async (id: string, name: string) => {
-    // 同一目标在途：忽略重复请求（按钮此时已禁用，这里兜住 setState 前的连点）。
-    // 其他目标不受影响：后端每次导航是独立的 spawn_blocking 任务，没有全局串行锁，
-    // 因此不需要像单槽位 busyId 那样把整组应用一起锁住。
-    if (launchingRef.current.has(id)) return;
-    markLaunching(id, true);
-    try {
-      const res = await navNavigate(id);
-      // 与完整面板共用同一结果解释：请求启动 ≠ 已确认启动，请求聚焦 ≠ 已获得焦点，
-      // 后端只报 requested-unverified 时如实显示「未核实」，不自行判成功。
-      flash(resultMessage(res, name));
-      if (res.success) {
-        // 成功后刷新共享目标，让网格的「最近使用优先」排序反映真实后端计数。
-        // 刷新失败只影响排序展示，不能把已成功的启动说成失败（错误由共享 store 记录）。
-        void loadTargets(true);
-        // 启动请求返回时后端通常已确认窗口/进程：立即补查一次，绿点不必等到
-        // 2.5s 的慢启动补查才出现；窗口晚于返回出现的情况仍由定时补查兜住。
-        void fetchRunningStates();
-        // 窗口可能晚于启动返回出现：补查让状态点与「运行中」区跟上真实状态。
-        scheduleStateRecheck();
-      }
-    } catch (e) {
+  /** 启动或聚焦：动作/刷新走共享内核，这里只负责胶囊的底部反馈文案。 */
+  const launch = async (t: NavTarget) => {
+    const outcome = await kernelLaunch(t);
+    if (outcome.status === "busy") return;
+    if (outcome.status === "failed") {
       flash(
         tr("capsule.apps.launchFailedNamed", {
-          name,
-          reason: launchFailureReason(e, tr),
+          name: t.display_name,
+          reason: launchFailureReason(outcome.error, tr),
         }),
       );
-    } finally {
-      markLaunching(id, false);
+      return;
     }
+    // 与完整面板共用同一结果解释：请求启动 ≠ 已确认启动，请求聚焦 ≠ 已获得焦点，
+    // 后端只报 requested-unverified 时如实显示「未核实」，不自行判成功。
+    flash(resultMessage(outcome.result, t.display_name));
   };
 
   // 「没有配置」与「读取失败」必须分开：targetsError 存在时绝不把旧清单/空清单
@@ -475,7 +479,7 @@ export default function AppsLite() {
   const loadFailedStale = loadError && targetsLoaded;
 
   const requestDelete = (t: NavTarget, trigger: HTMLButtonElement) => {
-    if (deleteBusy || launchingRef.current.has(t.id)) return;
+    if (deleteBusy || launchingIds.has(t.id)) return;
     deleteTriggerRef.current = trigger;
     restoreFocusRef.current = false;
     // 删除与强制结束是两个破坏性确认，同一时刻只保留一个。
@@ -493,41 +497,34 @@ export default function AppsLite() {
     if (!pendingDelete || deleteBusy) return;
     const target = pendingDelete;
     setDeleteBusy(true);
-    try {
-      await navDeleteTarget(target.id);
-    } catch (e) {
-      const err = normalizeError(e, "nav_delete_target");
-      if (err.code === "NOT_FOUND") {
-        // 目标已被其他入口删除：等价于删除完成，刷新共享列表并如实提示。
-        setRemovedIds((prev) => new Set(prev).add(target.id));
-        setPendingDelete(null);
-        const [tOutcome, lOutcome] = await Promise.all([loadTargets(true), loadTaskLinks()]);
-        if (tOutcome === "ok" && lOutcome === "ok") setRemovedIds(new Set());
-        flash(
-          tOutcome === "error" || lOutcome === "error"
-            ? tr("capsule.apps.alreadyDeletedStale")
-            : tr("capsule.apps.alreadyDeleted"),
-        );
-      } else {
-        // 删除失败必须保留应用项，不把配置从列表里误删。
-        flash(
-          tr("capsule.apps.deleteFailed", {
-            error: err.reason || err.message || tr("capsule.apps.unknownError"),
-          }),
-        );
-      }
+    const outcome = await kernelDeleteTarget(target);
+    if (outcome.status === "failed") {
+      // 删除失败必须保留应用项，不把配置从列表里误删。
+      flash(
+        tr("capsule.apps.deleteFailed", {
+          error: outcome.error.reason || outcome.error.message || tr("capsule.apps.unknownError"),
+        }),
+      );
       setDeleteBusy(false);
       return;
     }
-    // 删除已成功：先本地隐藏，刷新失败也不回退成「删除失败」。
+    if (outcome.status !== "ok") {
+      setDeleteBusy(false);
+      return;
+    }
+    // 删除已成功（或目标已被其他入口删除）：先本地隐藏，刷新失败也不回退成「删除失败」。
     setRemovedIds((prev) => new Set(prev).add(target.id));
     setPendingDelete(null);
-    const [tOutcome, lOutcome] = await Promise.all([loadTargets(true), loadTaskLinks()]);
-    if (tOutcome === "ok" && lOutcome === "ok") setRemovedIds(new Set());
+    if (outcome.targetOutcome === "ok" && outcome.linksOutcome === "ok") setRemovedIds(new Set());
+    const stale = outcome.targetOutcome === "error" || outcome.linksOutcome === "error";
     flash(
-      tOutcome === "error" || lOutcome === "error"
-        ? tr("capsule.apps.deletedStale")
-        : tr("capsule.apps.deleted"),
+      outcome.effect === "missing"
+        ? stale
+          ? tr("capsule.apps.alreadyDeletedStale")
+          : tr("capsule.apps.alreadyDeleted")
+        : stale
+          ? tr("capsule.apps.deletedStale")
+          : tr("capsule.apps.deleted"),
     );
     setDeleteBusy(false);
   };
@@ -537,19 +534,20 @@ export default function AppsLite() {
     if (restoreBusyId) return;
     setRestoreBusyId(t.id);
     try {
-      await navUpdateTarget(t.id, { hidden: false });
-      const outcome = await loadTargets(true);
+      const outcome = await kernelSetHidden(t, false);
+      if (outcome.status === "failed") {
+        flash(
+          tr("capsule.apps.restoreFailed", {
+            error: outcome.error.reason || outcome.error.message || tr("capsule.apps.unknownError"),
+          }),
+        );
+        return;
+      }
+      if (outcome.status !== "ok") return;
       flash(
-        outcome === "error"
+        outcome.refresh === "error"
           ? tr("capsule.apps.restoredStale")
           : tr("capsule.apps.restored", { name: t.display_name }),
-      );
-    } catch (e) {
-      const err = normalizeError(e, "nav_update_target");
-      flash(
-        tr("capsule.apps.restoreFailed", {
-          error: err.reason || err.message || tr("capsule.apps.unknownError"),
-        }),
       );
     } finally {
       setRestoreBusyId(null);
@@ -566,40 +564,37 @@ export default function AppsLite() {
     const next = !(favOverride[t.id] ?? t.favorite);
     setFavBusyId(t.id);
     setFavOverride((prev) => ({ ...prev, [t.id]: next }));
-    try {
-      await navUpdateTarget(t.id, { favorite: next });
-      const outcome = await loadTargets(true);
+    // 撤掉乐观覆盖，回到共享 store 的真实值（成功由权威刷新接管，失败即回滚）。
+    const clearOverride = () =>
       setFavOverride((prev) => {
         if (!(t.id in prev)) return prev;
         const nextMap = { ...prev };
         delete nextMap[t.id];
         return nextMap;
       });
+    const outcome = await kernelSetFavorite(t, next);
+    if (outcome.status === "failed") {
+      clearOverride();
       flash(
-        outcome === "error"
+        tr("capsule.apps.favoriteFailed", {
+          name: t.display_name,
+          error: outcome.error.reason || outcome.error.message || tr("common.unknown"),
+        }),
+      );
+      setFavBusyId(null);
+      return;
+    }
+    clearOverride();
+    if (outcome.status === "ok") {
+      flash(
+        outcome.refresh === "error"
           ? tr("capsule.apps.favoriteSavedStale", { name: t.display_name })
           : next
             ? tr("capsule.apps.favorited", { name: t.display_name })
             : tr("capsule.apps.unfavorited", { name: t.display_name }),
       );
-    } catch (e) {
-      // 失败回滚：撤掉乐观覆盖，回到共享 store 的真实值
-      setFavOverride((prev) => {
-        if (!(t.id in prev)) return prev;
-        const nextMap = { ...prev };
-        delete nextMap[t.id];
-        return nextMap;
-      });
-      const err = normalizeError(e, "nav_update_target");
-      flash(
-        tr("capsule.apps.favoriteFailed", {
-          name: t.display_name,
-          error: err.reason || err.message || tr("common.unknown"),
-        }),
-      );
-    } finally {
-      setFavBusyId(null);
     }
+    setFavBusyId(null);
   };
 
   /** 优雅关闭该应用的全部顶层窗口（WM_CLOSE）：与完整面板卡片按钮同一命令；
@@ -607,46 +602,43 @@ export default function AppsLite() {
       隐藏到托盘：后端按「句柄消失或转为不可见」判成功，这里补一句仍在后台运行，
       避免用户以为关闭没生效。 */
   const closeWindow = async (t: NavTarget) => {
-    if (closingRef.current.has(t.id)) return;
-    markClosing(t.id, true);
+    if (closingIds.has(t.id)) return;
     // 先给即时反馈：后端核实窗口消失最长要等 2s，这段时间不能像什么都没发生。
     flash(tr("capsule.apps.closingWindows", { name: t.display_name }));
-    try {
-      const r = await navCloseTargetWindows(t.id);
-      const states = await fetchRunningStates();
-      if (r.requested === 0) {
-        flash(tr("capsule.apps.noWindows", { name: t.display_name }));
-      } else if (r.stillOpen.length > 0) {
-        flash(
-          tr("capsule.apps.windowsStillOpen", {
-            name: t.display_name,
-            count: r.stillOpen.length,
-          }),
-        );
-      } else if (states[t.id] === "process_only") {
-        flash(
-          tr("capsule.apps.windowsClosedBackground", {
-            name: t.display_name,
-          }),
-        );
-      } else {
-        flash(
-          tr("capsule.apps.windowsClosed", {
-            name: t.display_name,
-            count: r.closed,
-          }),
-        );
-      }
-    } catch (e) {
-      const err = normalizeError(e, "nav_close_target_windows");
+    const outcome = await kernelCloseWindows(t);
+    if (outcome.status === "busy") return;
+    if (outcome.status === "failed") {
       flash(
         tr("capsule.apps.closeWindowsFailed", {
           name: t.display_name,
-          error: err.reason || err.message || tr("capsule.apps.unknownError"),
+          error: outcome.error.reason || outcome.error.message || tr("capsule.apps.unknownError"),
         }),
       );
-    } finally {
-      markClosing(t.id, false);
+      return;
+    }
+    const r = outcome.report;
+    if (r.requested === 0) {
+      flash(tr("capsule.apps.noWindows", { name: t.display_name }));
+    } else if (r.stillOpen.length > 0) {
+      flash(
+        tr("capsule.apps.windowsStillOpen", {
+          name: t.display_name,
+          count: r.stillOpen.length,
+        }),
+      );
+    } else if (outcome.states[t.id] === "process_only") {
+      flash(
+        tr("capsule.apps.windowsClosedBackground", {
+          name: t.display_name,
+        }),
+      );
+    } else {
+      flash(
+        tr("capsule.apps.windowsClosed", {
+          name: t.display_name,
+          count: r.closed,
+        }),
+      );
     }
   };
 
@@ -655,42 +647,37 @@ export default function AppsLite() {
       如实报未完全退出，并直接给出「强制结束」确认入口——否则小面板里没有
       任何能把应用真正关掉的办法。 */
   const quitApp = async (t: NavTarget, trigger?: HTMLButtonElement) => {
-    if (quitRef.current) return;
-    quitRef.current = true;
-    setQuitId(t.id);
+    if (quitId !== null) return;
     flash(tr("capsule.apps.quitting", { name: t.display_name }));
-    try {
-      const r = await navQuitTargetProcesses(t.id);
-      await fetchRunningStates();
-      if (r.processTotal === 0) {
-        flash(tr("capsule.apps.noProcesses", { name: t.display_name }));
-      } else if (r.processExited < r.processTotal) {
-        flash(
-          tr("capsule.apps.quitPartial", {
-            name: t.display_name,
-            exited: r.processExited,
-            total: r.processTotal,
-          }),
-        );
-        // 应用不响应 WM_QUIT：提供破坏性但可控的收尾手段，必须经确认条。
-        killTriggerRef.current = trigger ?? null;
-        restoreKillFocusRef.current = false;
-        setPendingDelete(null);
-        setPendingKill(t);
-      } else {
-        flash(tr("capsule.apps.quitDone", { name: t.display_name }));
-      }
-    } catch (e) {
-      const err = normalizeError(e, "nav_quit_target_processes");
+    const outcome = await kernelQuitProcess(t);
+    if (outcome.status === "busy") return;
+    if (outcome.status === "failed") {
       flash(
         tr("capsule.apps.quitFailed", {
           name: t.display_name,
-          error: err.reason || err.message || tr("capsule.apps.unknownError"),
+          error: outcome.error.reason || outcome.error.message || tr("capsule.apps.unknownError"),
         }),
       );
-    } finally {
-      quitRef.current = false;
-      setQuitId(null);
+      return;
+    }
+    const r = outcome.report;
+    if (r.processTotal === 0) {
+      flash(tr("capsule.apps.noProcesses", { name: t.display_name }));
+    } else if (r.processExited < r.processTotal) {
+      flash(
+        tr("capsule.apps.quitPartial", {
+          name: t.display_name,
+          exited: r.processExited,
+          total: r.processTotal,
+        }),
+      );
+      // 应用不响应 WM_QUIT：提供破坏性但可控的收尾手段，必须经确认条。
+      killTriggerRef.current = trigger ?? null;
+      restoreKillFocusRef.current = false;
+      setPendingDelete(null);
+      setPendingKill(t);
+    } else {
+      flash(tr("capsule.apps.quitDone", { name: t.display_name }));
     }
   };
 
@@ -705,40 +692,38 @@ export default function AppsLite() {
   const confirmKill = async () => {
     if (!pendingKill || killBusy) return;
     const target = pendingKill;
-    setKillBusy(true);
-    try {
-      const r = await navKillTargetProcesses(target.id);
-      if (r.matched === 0) {
-        flash(tr("capsule.apps.noKillable", { name: target.display_name }));
-      } else if (r.killed < r.matched) {
-        flash(
-          tr("capsule.apps.killPartial", {
-            name: target.display_name,
-            killed: r.killed,
-            matched: r.matched,
-          }),
-        );
-      } else {
-        flash(
-          tr("capsule.apps.killDone", {
-            name: target.display_name,
-            count: r.killed,
-          }),
-        );
-      }
-      await fetchRunningStates();
-    } catch (e) {
-      const err = normalizeError(e, "nav_kill_target_processes");
+    const outcome = await kernelKillProcess(target);
+    if (outcome.status === "busy") return;
+    if (outcome.status === "failed") {
       flash(
         tr("capsule.apps.killFailed", {
           name: target.display_name,
-          error: err.reason || err.message || tr("capsule.apps.unknownError"),
+          error: outcome.error.reason || outcome.error.message || tr("capsule.apps.unknownError"),
         }),
       );
-    } finally {
-      setKillBusy(false);
       setPendingKill(null);
+      return;
     }
+    const r = outcome.report;
+    if (r.matched === 0) {
+      flash(tr("capsule.apps.noKillable", { name: target.display_name }));
+    } else if (r.killed < r.matched) {
+      flash(
+        tr("capsule.apps.killPartial", {
+          name: target.display_name,
+          killed: r.killed,
+          matched: r.matched,
+        }),
+      );
+    } else {
+      flash(
+        tr("capsule.apps.killDone", {
+          name: target.display_name,
+          count: r.killed,
+        }),
+      );
+    }
+    setPendingKill(null);
   };
 
   /** 运行中的应用（has_window 或仅后台进程）：驱动磁贴状态点与「运行中」快捷区。
@@ -831,6 +816,59 @@ export default function AppsLite() {
     return dropHint.after ? "is-drop-after" : "is-drop-before";
   };
 
+  /** 网址 / 文件夹 / 文件条目 chip 的统一渲染（按类型分区与按网址分区共用）。 */
+  const renderAuxChip = (t: NavTarget, FallbackIcon: typeof Globe2) => {
+    const busy = launchingIds.has(t.id);
+    // 网址目标的真实图标是站点 favicon；URL 缺失时退回语义图形，
+    // 抓取失败/超时由 `WebsiteFavicon` 自己回退首字母头像，这里不另做一套。
+    const siteUrl = t.target_type === "url" ? (t.url ?? "").trim() : "";
+    // 展示名（同名网址已消歧）；原始 display_name 仍是标题与搜索字段。
+    const label = auxLabels.get(t.id) ?? t.display_name;
+    return (
+      <button
+        type="button"
+        key={t.id}
+        className="cap-card is-interactive cap-aux-chip"
+        style={{ "--aux-hue": avatarHue(t.id) } as CSSProperties}
+        aria-label={tr("capsule.apps.openAria", {
+          name: label,
+        })}
+        aria-busy={busy || undefined}
+        disabled={busy}
+        onClick={() => void launch(t)}
+        // 与磁贴同一规则：只在名称被省略时提示完整名称，不把网址/路径弹成浮层。
+        onMouseEnter={(e) => syncTruncatedTip(e.currentTarget, ".cap-recent-name", label)}
+        onMouseLeave={(e) => clearTip(e.currentTarget)}
+        onFocus={(e) => syncTruncatedTip(e.currentTarget, ".cap-recent-name", label)}
+        onBlur={(e) => clearTip(e.currentTarget)}
+      >
+        <span className={`cap-aux-icon${siteUrl ? " is-site" : ""}`} aria-hidden="true">
+          {busy ? (
+            <Spinner size={12} aria-hidden="true" />
+          ) : siteUrl ? (
+            <WebsiteFavicon url={siteUrl} name={t.display_name} size={16} />
+          ) : (
+            <FallbackIcon size={13} strokeWidth={2} />
+          )}
+        </span>
+        <span className="cap-recent-name">{label}</span>
+      </button>
+    );
+  };
+
+  if (manageGroups) {
+    return (
+      <AppsGitGroupsManager
+        notice={notice}
+        onNotice={flash}
+        onBack={() => setManageGroups(false)}
+        groupUrlCount={(id) =>
+          targets.filter((t) => t.target_type === "url" && t.browser_group_id === id).length
+        }
+      />
+    );
+  }
+
   return (
     <>
       <PanelHead
@@ -851,7 +889,7 @@ export default function AppsLite() {
 
       {pendingDelete && (
         <div
-          className="cap-confirm"
+          className="cap-card cap-confirm"
           role="alertdialog"
           aria-label={tr("capsule.apps.deleteConfirmAria")}
         >
@@ -885,7 +923,7 @@ export default function AppsLite() {
 
       {pendingKill && (
         <div
-          className="cap-confirm"
+          className="cap-card cap-confirm"
           role="alertdialog"
           aria-label={tr("capsule.apps.killConfirmAria")}
         >
@@ -979,7 +1017,7 @@ export default function AppsLite() {
                   <button
                     type="button"
                     key={t.id}
-                    className="cap-recent-chip"
+                    className="cap-card is-interactive cap-recent-chip"
                     aria-label={tr("capsule.apps.restoreAria", {
                       name: t.display_name,
                     })}
@@ -1086,7 +1124,7 @@ export default function AppsLite() {
                     onKeyDown={(e) => onOrderKeyDown(e, t.id)}
                     onClick={() => {
                       if (shouldIgnoreClick()) return;
-                      void launch(t.id, t.display_name);
+                      void launch(t);
                     }}
                     // 只有名称真的被两行 clamp 截断时才挂提示：完整显示时不再弹同名浮层，
                     // 避免提示条压住相邻磁贴；路径不作为名称提示。
@@ -1229,7 +1267,7 @@ export default function AppsLite() {
               {runningApps.map((t) => {
                 const hasWindow = runningStates[t.id] === "has_window";
                 return (
-                  <span key={t.id} className="cap-recent-chip cap-run-chip">
+                  <span key={t.id} className="cap-card is-interactive cap-recent-chip cap-run-chip">
                     <button
                       type="button"
                       className="cap-run-main"
@@ -1237,7 +1275,7 @@ export default function AppsLite() {
                         name: t.display_name,
                       })}
                       disabled={launchingIds.has(t.id)}
-                      onClick={() => void launch(t.id, t.display_name)}
+                      onClick={() => void launch(t)}
                     >
                       <AppIcon targetId={t.id} name={t.display_name} size={16} />
                       <span className="cap-run-name">{t.display_name}</span>
@@ -1284,8 +1322,83 @@ export default function AppsLite() {
         )}
 
         {/* 网址 / 文件夹 / 文件：**按类型分区**（用户反馈「网址没有图标也没有分区」）。
-            三个分区各自有带类型图标与计数的小标题、上方发丝线与两列等宽网格；
-            条目图标用真实语义（Globe / Folder / FileText），`--aux-hue` 只作识别底色。 */}
+            网址条目显示站点真实 favicon（用户反馈「网站没有真实图标」）；用户建了
+            网址分区（与完整应用中心「网址」页同一份 browser_groups）时，「网址」内部
+            再按分区子分组（sort_order 序、未分组最后、空分区不占位）；没有分区时
+            保持扁平两列网格。文件夹/文件仍用语义图形（Folder / FileText）。 */}
+        {shownUrlTargets.length > 0 && (
+          <section className="cap-aux" data-aux-group="url" aria-label={tr("appMgmt.type.url")}>
+            <div className="cap-aux-head">
+              <Globe2 size={12} strokeWidth={2} className="cap-aux-head-icon" aria-hidden="true" />
+              <span className="cap-aux-title">{tr("appMgmt.type.url")}</span>
+              <span className="cap-aux-count" aria-hidden="true">{shownUrlTargets.length}</span>
+              <button
+                type="button"
+                className="cap-aux-manage"
+                aria-label={tr("capsule.apps.groupsManageTip")}
+                data-tip={tr("capsule.apps.groupsManageTip")}
+                onClick={() => setManageGroups(true)}
+              >
+                <Settings2 size={11} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </div>
+            {urlSections.length > 0 ? (
+              <div className="cap-aux-groups">
+                {urlSections.map((section) => {
+                  const SectionIcon = groupIcon(section.iconKey);
+                  const countLabel = tr("browser.count", { count: section.items.length });
+                  const collapseKey = section.id ?? UNGROUPED_COLLAPSE_KEY;
+                  const collapsed = groupCollapse.isCollapsed(collapseKey);
+                  const contentId = `cap-aux-group-content-${collapseKey}`;
+                  return (
+                    <div
+                      key={section.id ?? "__ungrouped__"}
+                      className="cap-aux-group"
+                      data-browser-group={section.id ?? "none"}
+                      role="group"
+                      aria-label={`${section.name}，${countLabel}`}
+                    >
+                      <button
+                        type="button"
+                        className="cap-aux-group-head"
+                        aria-expanded={!collapsed}
+                        aria-controls={contentId}
+                        onClick={() => groupCollapse.toggle(collapseKey)}
+                      >
+                        <span className="cap-aux-group-chevron" aria-hidden="true">
+                          {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                        </span>
+                        <span
+                          className={`cap-aux-group-icon ${groupColorClass(section.colorToken)}`}
+                          aria-hidden="true"
+                        >
+                          <SectionIcon size={11} strokeWidth={2} />
+                        </span>
+                        <span className="cap-aux-group-name">{section.name}</span>
+                        <span className="cap-aux-group-count" aria-hidden="true">
+                          {section.items.length}
+                        </span>
+                      </button>
+                      <div id={contentId} className="cap-aux-grid" hidden={collapsed}>
+                        {collapsed
+                          ? null
+                          : section.items.map((item) => {
+                              const target = extrasById.get(item.id);
+                              return target ? renderAuxChip(target, Globe2) : null;
+                            })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="cap-aux-grid">
+                {shownUrlTargets.map((t) => renderAuxChip(t, Globe2))}
+              </div>
+            )}
+          </section>
+        )}
+
         {auxGroups.map((group) => {
           const GroupIcon = group.icon;
           return (
@@ -1301,45 +1414,14 @@ export default function AppsLite() {
                 <span className="cap-aux-count" aria-hidden="true">{group.items.length}</span>
               </div>
               <div className="cap-aux-grid">
-                {group.items.map((t) => {
-                  const busy = launchingIds.has(t.id);
-                  return (
-                    <button
-                      type="button"
-                      key={t.id}
-                      className="cap-aux-chip"
-                      style={{ "--aux-hue": avatarHue(t.id) } as CSSProperties}
-                      aria-label={tr("capsule.apps.openAria", {
-                        name: t.display_name,
-                      })}
-                      aria-busy={busy || undefined}
-                      disabled={busy}
-                      onClick={() => void launch(t.id, t.display_name)}
-                      // 与磁贴同一规则：只在名称被省略时提示完整名称，不把网址/路径弹成浮层。
-                      onMouseEnter={(e) => syncTruncatedTip(e.currentTarget, ".cap-recent-name", t.display_name)}
-                      onMouseLeave={(e) => clearTip(e.currentTarget)}
-                      onFocus={(e) => syncTruncatedTip(e.currentTarget, ".cap-recent-name", t.display_name)}
-                      onBlur={(e) => clearTip(e.currentTarget)}
-                    >
-                      <span className="cap-aux-icon" aria-hidden="true">
-                        {busy
-                          ? <Spinner size={12} aria-hidden="true" />
-                          : <GroupIcon size={13} strokeWidth={2} />}
-                      </span>
-                      <span className="cap-recent-name">{t.display_name}</span>
-                    </button>
-                  );
-                })}
+                {group.items.map((t) => renderAuxChip(t, GroupIcon))}
               </div>
             </section>
           );
         })}
 
         {query.trim() && filtered.apps.length === 0 && extraList.length === 0 && !loadFailedFresh && (
-          <EmptyState
-            icon={<Search size={20} strokeWidth={1.6} aria-hidden="true" />}
-            text={tr("capsule.apps.emptySearch")}
-          />
+          <AppsLiteSearchScan query={query} onNotice={flash} />
         )}
       </div>
 

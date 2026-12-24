@@ -10,12 +10,14 @@
 //! - 只接受落在目录列表（`.cap-fs-list`）上的拖入；悬停子文件夹行优先作为落点，
 //!   否则落到当前目录；首页/位置页没有落点，不认领。
 //!
+//! 预演门禁、冲突复查与任务收尾编排收敛到共享内核（`transferFlow.ts`）；
+//! 本文件只保留胶囊消费者注册/命中/悬停/载荷分发与 busy/status 文案。
+//!
 //! 边界：仍不写文件工作区 store/设置，不做移动/删除/新建/拖出。
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale } from "../../hooks/useLocale";
-import { useUiStore } from "../../store/useUiStore";
-import { fsStat, type OperationPreview } from "../../lib/bridge";
+import type { OperationPreview } from "../../lib/bridge";
 import type { FsTransferDecision } from "../../lib/contracts/models/file-workspace";
 import { errorMessage } from "../../lib/errors";
 import {
@@ -31,18 +33,8 @@ import {
   type DropPoint,
   type FileDropPayloadHandler,
 } from "../../lib/fileDrop";
-import {
-  needsRecursivePreview,
-  previewFileOperation,
-  previewRequiresConfirmation,
-} from "../../lib/filesWorkspace/operationPreview";
-import { normalizePath } from "../../lib/filesWorkspace/pathUtils";
-import {
-  checkSourcesExist,
-  detectTransferConflicts,
-  filterTransferablePaths,
-  type TransferConflict,
-} from "../../lib/filesWorkspace/transfer";
+import { confirmPreviewFlow, requestTransferFlow } from "../../lib/filesWorkspace/transferFlow";
+import type { TransferConflict } from "../../lib/filesWorkspace/transfer";
 import { useFilesDropOps } from "./FilesLite.dropOps";
 
 export type FilesTransferPending =
@@ -80,11 +72,12 @@ export interface UseFilesLiteDropArgs {
   viewKey: string;
   /** 复制/下载/落盘成功且有 ok 项时回调（刷新当前目录或进入目标子目录）。 */
   onTransferDone: (targetDir: string) => void;
+  /** 结果/失败的内联提示出口（胶囊窗口受 Win32 区域裁剪，无空间放全局浮层 toast）。 */
+  onNotice?: (message: string) => void;
 }
 
-export function useFilesLiteDrop({ viewDir, viewKey, onTransferDone }: UseFilesLiteDropArgs) {
+export function useFilesLiteDrop({ viewDir, viewKey, onTransferDone, onNotice }: UseFilesLiteDropArgs) {
   const { t } = useLocale();
-  const showToast = useUiStore((s) => s.showToast);
   const [pending, setPending] = useState<FilesTransferPending | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
@@ -97,11 +90,21 @@ export function useFilesLiteDrop({ viewDir, viewKey, onTransferDone }: UseFilesL
   const mountedRef = useRef(true);
   const acceptedOpRef = useRef<string | null>(null);
   const onDoneRef = useRef(onTransferDone);
+  const onNoticeRef = useRef(onNotice);
   viewDirRef.current = viewDir;
   viewKeyRef.current = viewKey;
   pendingRef.current = pending;
   busyRef.current = busy;
   onDoneRef.current = onTransferDone;
+  onNoticeRef.current = onNotice;
+
+  /** 统一提示出口：胶囊内浏览/写/粘贴/拖入共用同一口径——只落面板内联提示，不弹全局 toast。 */
+  const notify = useCallback(
+    (message: string, _options?: { kind?: "success" | "error" | "warning" | "info" }) => {
+      onNoticeRef.current?.(message);
+    },
+    [],
+  );
 
   const setBusyState = useCallback((value: boolean) => {
     busyRef.current = value;
@@ -136,55 +139,69 @@ export function useFilesLiteDrop({ viewDir, viewKey, onTransferDone }: UseFilesL
     afterSaved,
     setBusy: setBusyState,
     setStatus,
+    notify,
   });
 
   const requestCopy = useCallback(
     async (rawPaths: string[], targetDir: string, capturedKey: string): Promise<void> => {
       if (!contextValid(capturedKey)) {
-        showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
+        notify(t("fw.menu.transferContextChanged"), { kind: "warning" });
         return;
       }
       if (busyRef.current || pendingRef.current) {
-        showToast(t("capsule.files.dropBusy"), { kind: "info" });
-        return;
-      }
-      const paths = filterTransferablePaths(rawPaths, targetDir);
-      if (!paths.length) {
-        showToast(t("fw.quick.alreadyHere"), { kind: "info" });
+        notify(t("capsule.files.dropBusy"), { kind: "info" });
         return;
       }
       setBusyState(true);
       setStatus(t("capsule.files.dropPreparing"));
       try {
-        if (await needsRecursivePreview(paths, "copy")) {
-          const preview = await previewFileOperation({ paths, targetDir, effect: "copy" });
-          if (!contextValid(capturedKey)) {
-            showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
-            return;
-          }
-          if (previewRequiresConfirmation(preview, "copy")) {
-            setPending({ kind: "preview", preview, paths, targetDir, viewKey: capturedKey });
-            return;
-          }
-        }
-        const conflicts = await detectTransferConflicts(paths, targetDir);
-        if (!contextValid(capturedKey)) {
-          showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
+        const result = await requestTransferFlow(rawPaths, targetDir, "copy", {
+          t,
+          showToast: notify,
+          validateContext: () => contextValid(capturedKey),
+        });
+        if (result.kind === "preview") {
+          setPending({
+            kind: "preview",
+            preview: result.preview,
+            paths: result.paths,
+            targetDir: result.targetDir,
+            viewKey: capturedKey,
+          });
           return;
         }
-        if (conflicts.length > 0) {
-          setPending({ kind: "conflict", paths, targetDir, conflicts, viewKey: capturedKey });
+        if (result.kind === "conflict") {
+          setPending({
+            kind: "conflict",
+            paths: result.paths,
+            targetDir: result.targetDir,
+            conflicts: result.conflicts,
+            viewKey: capturedKey,
+          });
           return;
         }
-        await executeCopy(paths, targetDir, undefined, capturedKey);
+        if (result.kind === "execute") {
+          await executeCopy(result.paths, result.targetDir, undefined, capturedKey);
+        }
       } catch (e) {
-        showToast(errorMessage(e), { kind: "error" });
+        notify(errorMessage(e), { kind: "error" });
       } finally {
         setBusyState(false);
         setStatus(null);
       }
     },
-    [contextValid, executeCopy, setBusyState, showToast, t],
+    [contextValid, executeCopy, setBusyState, notify, t],
+  );
+
+  /** Ctrl+V 粘贴系统剪贴板文件到当前目录：外部来源恒复制，复用 requestCopy 的
+   *  预演/冲突确认/任务收尾；不阻塞浏览（仅 busy 状态文案，列表仍可操作）。 */
+  const pasteFiles = useCallback(
+    (paths: string[]): void => {
+      const dir = viewDirRef.current;
+      if (!dir || !paths.length) return;
+      void requestCopy(paths, dir, viewKeyRef.current);
+    },
+    [requestCopy],
   );
 
   /** 预演确认：与完整面板一致，确认瞬间重新校验目标目录、源条目与冲突。 */
@@ -193,69 +210,40 @@ export function useFilesLiteDrop({ viewDir, viewKey, onTransferDone }: UseFilesL
     if (!current || current.kind !== "preview") return;
     pendingRef.current = null;
     setPending(null);
-    const { preview, paths, targetDir, viewKey: capturedKey } = current;
     void (async () => {
-      if (!contextValid(capturedKey)) {
-        showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
-        return;
-      }
       setBusyState(true);
       setStatus(t("capsule.files.dropPreparing"));
       try {
-        const [targetStat] = await fsStat([targetDir]);
-        if (!contextValid(capturedKey)) {
-          showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
-          return;
-        }
-        if (!targetStat?.exists || targetStat.kind !== "dir") {
-          showToast(t("fw.transfer.targetMissing", { path: targetDir }), { kind: "error" });
-          return;
-        }
-        let effective = paths;
-        if (!preview.complete) {
-          const inaccessible = new Set(
-            preview.inaccessible.map((p) => normalizePath(p).toLowerCase()),
-          );
-          effective = paths.filter((p) => !inaccessible.has(normalizePath(p).toLowerCase()));
-        }
-        const { existing, vanished } = await checkSourcesExist(effective);
-        if (!existing.length) {
-          showToast(t("fw.transfer.sourcesVanishedAll"), { kind: "warning" });
-          return;
-        }
-        if (vanished.length > 0) {
-          showToast(t("fw.transfer.sourcesVanished", { count: vanished.length }), {
-            kind: "warning",
-          });
-        }
-        if (!contextValid(capturedKey)) {
-          showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
-          return;
-        }
-        const conflicts = await detectTransferConflicts(existing, targetDir);
-        if (!contextValid(capturedKey)) {
-          showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
-          return;
-        }
-        if (conflicts.length > 0) {
+        const result = await confirmPreviewFlow(
+          {
+            preview: current.preview,
+            paths: current.paths,
+            targetDir: current.targetDir,
+            effect: "copy",
+          },
+          { t, showToast: notify, validateContext: () => contextValid(current.viewKey) },
+        );
+        if (result.kind === "conflict") {
           setPending({
             kind: "conflict",
-            paths: existing,
-            targetDir,
-            conflicts,
-            viewKey: capturedKey,
+            paths: result.paths,
+            targetDir: result.targetDir,
+            conflicts: result.conflicts,
+            viewKey: current.viewKey,
           });
           return;
         }
-        await executeCopy(existing, targetDir, undefined, capturedKey);
+        if (result.kind === "execute") {
+          await executeCopy(result.paths, result.targetDir, undefined, current.viewKey);
+        }
       } catch (e) {
-        showToast(errorMessage(e), { kind: "error" });
+        notify(errorMessage(e), { kind: "error" });
       } finally {
         setBusyState(false);
         setStatus(null);
       }
     })();
-  }, [contextValid, executeCopy, setBusyState, showToast, t]);
+  }, [contextValid, executeCopy, setBusyState, notify, t]);
 
   const confirmConflict = useCallback(
     (decisions: FsTransferDecision[]) => {
@@ -298,12 +286,12 @@ export function useFilesLiteDrop({ viewDir, viewKey, onTransferDone }: UseFilesL
     ): void => {
       if (!contextValid(capturedKey)) {
         void discardOperation(meta.operationId, "capsule-files-context-changed");
-        showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
+        notify(t("fw.menu.transferContextChanged"), { kind: "warning" });
         return;
       }
       if (!target) {
         void discardOperation(meta.operationId, "capsule-files-no-target");
-        showToast(t("capsule.files.dropOutside"), { kind: "warning" });
+        notify(t("capsule.files.dropOutside"), { kind: "warning" });
         return;
       }
       const imageUrl = imageUrlOf(payload);
@@ -335,9 +323,9 @@ export function useFilesLiteDrop({ viewDir, viewKey, onTransferDone }: UseFilesL
         return;
       }
       void discardOperation(meta.operationId, "capsule-files-unsupported");
-      showToast(t("fw.error.unsupportedDrop", { kind: payload.kind }), { kind: "warning" });
+      notify(t("fw.error.unsupportedDrop", { kind: payload.kind }), { kind: "warning" });
     },
-    [commitPayload, contextValid, requestCopy, saveRemote, showToast, t],
+    [commitPayload, contextValid, requestCopy, saveRemote, notify, t],
   );
 
   const active = viewDir !== null;
@@ -364,7 +352,7 @@ export function useFilesLiteDrop({ viewDir, viewKey, onTransferDone }: UseFilesL
         setDropHover(null);
         if (!paths.length) return;
         if (!target) {
-          showToast(t("capsule.files.dropOutside"), { kind: "warning" });
+          notify(t("capsule.files.dropOutside"), { kind: "warning" });
           return;
         }
         void requestCopy(paths, target.targetDir, viewKeyRef.current);
@@ -399,7 +387,7 @@ export function useFilesLiteDrop({ viewDir, viewKey, onTransferDone }: UseFilesL
     });
     // 回调均依赖稳定引用（refs / useCallback）；只在进入或离开目录视图时重注册。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, handlePayload, hitTarget, requestCopy, showToast, t]);
+  }, [active, handlePayload, hitTarget, requestCopy, notify, t]);
 
   return {
     pending,
@@ -409,5 +397,6 @@ export function useFilesLiteDrop({ viewDir, viewKey, onTransferDone }: UseFilesL
     confirmPreview,
     cancelPending,
     confirmConflict,
+    pasteFiles,
   };
 }

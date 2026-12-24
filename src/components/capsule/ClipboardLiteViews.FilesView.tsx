@@ -65,7 +65,7 @@ export function ClipboardLiteFilesView({
           {shown.map((path) => {
             const dir = dirOf(path);
             return (
-              <div className="cap-clip-file" key={path} title={path}>
+              <div className="cap-card cap-clip-file" key={path} title={path}>
                 <span className="cap-clip-file-name">{fileBaseName(path)}</span>
                 {dir ? <span className="cap-clip-file-dir">{dir}</span> : null}
               </div>

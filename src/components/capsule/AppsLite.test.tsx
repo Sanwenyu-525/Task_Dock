@@ -19,11 +19,20 @@ import { appStylesCss as stylesCss } from "../../test/stylesCssSource";
 
 const navNavigate = vi.fn();
 const navListTargets = vi.fn();
+const navBrowserGroupsList = vi.fn();
+const navBrowserGroupCreate = vi.fn();
+const navBrowserGroupRename = vi.fn();
+const navBrowserGroupUpdateAppearance = vi.fn();
+const navBrowserGroupDelete = vi.fn();
+const navBrowserGroupsReorder = vi.fn();
+const navSaveTarget = vi.fn();
 const navUpdateTarget = vi.fn();
 const navTargetRunningStates = vi.fn();
 const navCloseTargetWindows = vi.fn();
 const navQuitTargetProcesses = vi.fn();
 const navKillTargetProcesses = vi.fn();
+/** 网址条目的站点 favicon：默认失败（离线/取不到），由 WebsiteFavicon 回退首字母头像。 */
+const navWebsiteFavicon = vi.fn();
 // 形态收敛（2026-11-14）：「添加应用/管理应用」直达唯一工作台，不再下发主窗
 // appsAddRequest 一次性意图（主窗应用页已退化为摘要交接页，意图无处消费）。
 const openAppsAdd = vi.fn(async () => ({ status: "succeeded" }));
@@ -65,11 +74,19 @@ vi.mock("../../lib/navigation", async (importOriginal) => {
     ...actual,
     navNavigate: (...a: unknown[]) => navNavigate(...a),
     navListTargets: (...a: unknown[]) => navListTargets(...a),
+    navBrowserGroupsList: (...a: unknown[]) => navBrowserGroupsList(...a),
+    navBrowserGroupCreate: (...a: unknown[]) => navBrowserGroupCreate(...a),
+    navBrowserGroupRename: (...a: unknown[]) => navBrowserGroupRename(...a),
+    navBrowserGroupUpdateAppearance: (...a: unknown[]) => navBrowserGroupUpdateAppearance(...a),
+    navBrowserGroupDelete: (...a: unknown[]) => navBrowserGroupDelete(...a),
+    navBrowserGroupsReorder: (...a: unknown[]) => navBrowserGroupsReorder(...a),
+    navSaveTarget: (...a: unknown[]) => navSaveTarget(...a),
     navUpdateTarget: (...a: unknown[]) => navUpdateTarget(...a),
     navTargetRunningStates: (...a: unknown[]) => navTargetRunningStates(...a),
     navCloseTargetWindows: (...a: unknown[]) => navCloseTargetWindows(...a),
     navQuitTargetProcesses: (...a: unknown[]) => navQuitTargetProcesses(...a),
     navKillTargetProcesses: (...a: unknown[]) => navKillTargetProcesses(...a),
+    navWebsiteFavicon: (...a: unknown[]) => navWebsiteFavicon(...a),
     navAppIcon: async () => null,
   };
 });
@@ -78,6 +95,7 @@ import AppsLite from "./AppsLite";
 import { useNavigationStore } from "../../store/useNavigationStore";
 import { useUiStore } from "../../store/useUiStore";
 import { clearAppGridOrder, writeAppGridOrder } from "../../lib/appGridOrder";
+import { resetFaviconCacheForTests } from "../ui/websiteFaviconCache";
 
 function target(id: string, name: string) {
   return {
@@ -132,12 +150,43 @@ beforeEach(() => {
   });
   navKillTargetProcesses.mockReset();
   navKillTargetProcesses.mockResolvedValue({ matched: 1, killed: 1, failedPids: [] });
+  // 站点 favicon 默认「取不到」：不联网的用例不应因为图标请求而改变断言。
+  navWebsiteFavicon.mockReset();
+  navWebsiteFavicon.mockRejectedValue(new Error("offline"));
+  // favicon 缓存是模块级单例（含 30s 失败冷却），用例之间必须隔离。
+  resetFaviconCacheForTests();
   openAppsAdd.mockReset();
   openAppsManager.mockReset();
+  // 网址分区（browser_groups）：默认无分区 → 网址退回扁平网格；分区用例单独 seed。
+  navBrowserGroupsList.mockReset();
+  navBrowserGroupsList.mockResolvedValue([]);
+  navBrowserGroupCreate.mockReset();
+  navBrowserGroupRename.mockReset();
+  navBrowserGroupRename.mockResolvedValue(undefined);
+  navBrowserGroupUpdateAppearance.mockReset();
+  navBrowserGroupUpdateAppearance.mockResolvedValue(undefined);
+  navBrowserGroupDelete.mockReset();
+  navBrowserGroupDelete.mockResolvedValue(undefined);
+  navBrowserGroupsReorder.mockReset();
+  navBrowserGroupsReorder.mockResolvedValue(undefined);
+  navSaveTarget.mockReset();
+  navSaveTarget.mockResolvedValue(undefined);
+  // 网址分区折叠偏好存 localStorage（与完整网址页共用 browser 命名空间）：用例间隔离。
+  localStorage.removeItem("task-dock:group-collapse:v1:browser");
   useNavigationStore.setState({
     targets: [target("a", "Obsidian")],
     targetsLoaded: true,
     targetsError: null,
+    browserGroups: [],
+    browserGroupsLoaded: false,
+    browserGroupsError: null,
+    // 本机扫描状态：用例间隔离（扫描只在显式点击「扫描本机应用」时触发）
+    scan: null,
+    scanning: false,
+    scanError: null,
+    scanCancelled: false,
+    scanPartial: false,
+    scanProgress: null,
   });
 });
 
@@ -329,6 +378,82 @@ describe("AppsLite 空状态区分（数据不丢失）", () => {
     expect(screen.queryByText("尚未配置快捷应用")).toBeNull();
   });
 
+  it("同名网址在展示层区分：Chatgpt · 首页 / Chatgpt · /g/g-p-6af4…（内核与完整面板共用）", async () => {
+    const deep = {
+      ...target("deep", "Chatgpt"),
+      target_type: "url" as const,
+      url: "https://chatgpt.com/g/g-p-6af47479ec088191907a7b4729409e80-task-dock/c/6b0e9d44-9fb4-83ee-97fa-7b28250b2457",
+    };
+    const home = {
+      ...target("home", "Chatgpt"),
+      target_type: "url" as const,
+      url: "https://chatgpt.com/",
+    };
+    seed([deep, home]);
+    render(<AppsLite />);
+    const homeChip = await screen.findByRole("button", { name: "打开 Chatgpt · 首页" });
+    const deepChip = screen.getByRole("button", { name: "打开 Chatgpt · /g/g-p-6af4…" });
+    // 可见名称本身带区分后缀，不只存在于 aria-label
+    expect(homeChip.textContent).toContain("Chatgpt · 首页");
+    expect(deepChip.textContent).toContain("Chatgpt · /g/g-p-6af4…");
+    // 名称未冲突的条目保持原名（不加后缀）
+    expect(screen.queryByText(/Chatgpt · 首页 ·/)).toBeNull();
+  });
+
+  it("未冲突的网址不追加后缀", async () => {
+    seed([urlTarget("u1", "deepseek")]);
+    render(<AppsLite />);
+    const chip = await screen.findByRole("button", { name: "打开 deepseek" });
+    expect(chip.querySelector(".cap-recent-name")?.textContent).toBe("deepseek");
+    expect(chip.textContent).not.toContain("·");
+  });
+
+  it("网址条目显示站点真实 favicon（与「网址」页、全局搜索同一条链路）", async () => {
+    seed([urlTarget("u1", "示例站点")]);
+    navWebsiteFavicon.mockResolvedValue({
+      data_url: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==",
+      mime: "image/png",
+      source_url: "https://example.com/favicon.ico",
+      fetched_at: new Date().toISOString(),
+      cached: false,
+    });
+    render(<AppsLite />);
+    const chip = await screen.findByRole("button", { name: "打开 示例站点" });
+    await waitFor(() => {
+      expect(chip.querySelector("img.website-favicon.is-ready")).toBeTruthy();
+    });
+    // 走的是同一条后端命令（force=false），不另建一套抓取
+    expect(navWebsiteFavicon).toHaveBeenCalledWith("https://example.com", false);
+    // 真实图标不垫色相底衬：favicon 直接对在卡面上
+    expect(chip.querySelector(".cap-aux-icon.is-site")).toBeTruthy();
+  });
+
+  it("favicon 取不到时回退首字母头像，条目本身仍可点击", async () => {
+    seed([urlTarget("u1", "示例站点")]);
+    render(<AppsLite />);
+    const chip = await screen.findByRole("button", { name: "打开 示例站点" });
+    await waitFor(() => {
+      expect(chip.querySelector(".website-favicon.is-fallback")).toBeTruthy();
+    });
+    expect(chip.querySelector(".website-favicon-letter")?.textContent).toBe("示");
+    expect((chip as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("文件夹/文件条目仍用语义图形，不请求站点 favicon", async () => {
+    const dir = {
+      ...target("d1", "项目目录"),
+      target_type: "directory" as const,
+      path: "D:\\Projects\\task_dock",
+    };
+    seed([dir]);
+    render(<AppsLite />);
+    const chip = await screen.findByRole("button", { name: "打开 项目目录" });
+    await act(async () => {});
+    expect(navWebsiteFavicon).not.toHaveBeenCalled();
+    expect(chip.querySelector(".cap-aux-icon.is-site")).toBeNull();
+    expect(chip.querySelector(".cap-aux-icon svg")).toBeTruthy();
+  });
+
   it("仅 Agent 会话：不误报未配置，提示在 Agent 面板管理", async () => {
     const agent = { ...target("s1", "会话一"), target_type: "agent_session" as const };
     seed([agent]);
@@ -435,6 +560,600 @@ describe("AppsLite 空状态区分（数据不丢失）", () => {
     expect(stylesCss).toMatch(/\.cap-head-text\s*\{[^}]*flex-direction:\s*column/);
     expect(stylesCss).toMatch(/\.cap-head-text--inline\s*\{[^}]*flex-direction:\s*row/);
     expect(stylesCss).toMatch(/\.cap-head-text--inline \.cap-sub\s*\{[^}]*min-width:\s*0/);
+  });
+});
+
+describe("AppsLite 网址分区（与应用中心「网址」页共用 browserGroups）", () => {
+  function urlTarget(id: string, name: string, extra: Record<string, unknown> = {}) {
+    return {
+      ...target(id, name),
+      target_type: "url" as const,
+      url: `https://example.com/${id}`,
+      ...extra,
+    };
+  }
+  function group(id: string, name: string, sort_order: number, extra: Record<string, unknown> = {}) {
+    return {
+      id,
+      name,
+      sort_order,
+      icon_key: "folder",
+      color_token: "neutral",
+      item_count: 0,
+      ...extra,
+    };
+  }
+  function seedTargets(items: unknown[]) {
+    useNavigationStore.setState({
+      targets: items as never[],
+      targetsLoaded: true,
+      targetsError: null,
+    });
+    navListTargets.mockResolvedValue(items as never);
+  }
+
+  it("有分区时按 sort_order 分组、未分组固定最后；空分区不占位", async () => {
+    const groups = [
+      group("g-github", "Github", 6, { icon_key: "globe", color_token: "blue" }),
+      group("g-ai", "AI", 1, { icon_key: "wrench", color_token: "accent" }),
+      group("g-empty", "空分区", 2),
+    ];
+    const items = [
+      urlTarget("u-home", "Chatgpt", { url: "https://chatgpt.com/" }),
+      urlTarget("u-deep", "Chatgpt", {
+        url: "https://chatgpt.com/g/g-p-6af47479ec088191907a7b4729409e80-task-dock/c/6b0e9d44-9fb4-83ee-97fa-7b28250b2457",
+        browser_group_id: "g-ai",
+        browser_sort_order: 2,
+      }),
+      urlTarget("u-deepseek", "deepseek", { browser_group_id: "g-ai", browser_sort_order: 1 }),
+      urlTarget("u-github", "Github", { browser_group_id: "g-github" }),
+      urlTarget("u-task", "Task_Dock", { browser_group_id: "g-github" }),
+      urlTarget("u-tolink", "ToLink"),
+    ];
+    seedTargets(items);
+    navBrowserGroupsList.mockResolvedValue(groups);
+    useNavigationStore.setState({ browserGroups: groups as never[] });
+    render(<AppsLite />);
+
+    // 分区按 sort_order：AI(1) → Github(6) → 未分组（最后）；空分区不出现
+    const ai = await screen.findByRole("group", { name: "AI，2 个网址" });
+    const github = screen.getByRole("group", { name: "Github，2 个网址" });
+    const ungrouped = screen.getByRole("group", { name: "未分组，2 个网址" });
+    const order = [...document.querySelectorAll(".cap-aux-group")].map((el) =>
+      el.getAttribute("data-browser-group"),
+    );
+    expect(order).toEqual(["g-ai", "g-github", "none"]);
+    expect(screen.queryByText("空分区")).toBeNull();
+
+    // 分区内按手动位次排序（deepseek 1 → Chatgpt 2），同名网址仍消歧
+    const aiNames = [...ai.querySelectorAll(".cap-recent-name")].map((el) => el.textContent);
+    expect(aiNames).toEqual(["deepseek", "Chatgpt · /g/g-p-6af4…"]);
+    // 未分组的同名网址消歧不依赖同分区（基于完整 extras 计算）
+    expect(within(ungrouped).getByRole("button", { name: "打开 Chatgpt · 首页" })).toBeTruthy();
+    expect(within(github).getByRole("button", { name: "打开 Task_Dock" })).toBeTruthy();
+
+    // 分区图标走共享语义色映射（color_token → is-*）
+    expect(ai.querySelector(".cap-aux-group-icon.is-accent")).toBeTruthy();
+    expect(github.querySelector(".cap-aux-group-icon.is-blue")).toBeTruthy();
+    // 外层「网址」类型分区与总数保持不变
+    const urlSection = document.querySelector('[data-aux-group="url"]');
+    expect(urlSection?.querySelector(".cap-aux-count")?.textContent).toBe("6");
+  });
+
+  it("搜索时只保留命中的分区：命中 0 的分区与未分组不占位", async () => {
+    const groups = [group("g-ai", "AI", 1), group("g-github", "Github", 2)];
+    seedTargets([
+      urlTarget("u-deepseek", "deepseek", { browser_group_id: "g-ai" }),
+      urlTarget("u-github", "Github", { browser_group_id: "g-github" }),
+    ]);
+    navBrowserGroupsList.mockResolvedValue(groups);
+    useNavigationStore.setState({ browserGroups: groups as never[] });
+    render(<AppsLite />);
+    await screen.findByRole("group", { name: "Github，1 个网址" });
+
+    fireEvent.change(screen.getByLabelText("搜索快捷应用"), { target: { value: "deep" } });
+    await waitFor(() => expect(screen.getAllByRole("group")).toHaveLength(1));
+    expect(screen.getByRole("group", { name: "AI，1 个网址" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: /Github/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: /未分组/ })).toBeNull();
+  });
+
+  it("没有分区时保持扁平网格：不出现分区子标题，且每次展开都会重读分区", async () => {
+    seedTargets([urlTarget("u1", "deepseek"), urlTarget("u2", "Github")]);
+    render(<AppsLite />);
+    expect(await screen.findByRole("button", { name: "打开 deepseek" })).toBeTruthy();
+    expect(document.querySelector(".cap-aux-group")).toBeNull();
+    expect(screen.queryByText("未分组")).toBeNull();
+    await waitFor(() => expect(navBrowserGroupsList).toHaveBeenCalledTimes(1));
+  });
+
+  it("每次展开重读分区：工作台新建分区后重开胶囊即可看到", async () => {
+    seedTargets([urlTarget("u1", "deepseek", { browser_group_id: "g-ai" })]);
+    const first = render(<AppsLite />);
+    expect(await screen.findByRole("button", { name: "打开 deepseek" })).toBeTruthy();
+    expect(document.querySelector(".cap-aux-group")).toBeNull();
+    first.unmount();
+
+    const created = [group("g-ai", "AI", 1)];
+    navBrowserGroupsList.mockResolvedValue(created);
+    render(<AppsLite />);
+    expect(await screen.findByRole("group", { name: "AI，1 个网址" })).toBeTruthy();
+    expect(navBrowserGroupsList).toHaveBeenCalledTimes(2);
+  });
+
+  it("分区读取失败不阻塞网址：退回扁平网格", async () => {
+    navBrowserGroupsList.mockRejectedValueOnce(new Error("boom"));
+    seedTargets([urlTarget("u1", "deepseek")]);
+    render(<AppsLite />);
+    expect(await screen.findByRole("button", { name: "打开 deepseek" })).toBeTruthy();
+    await act(async () => {});
+    expect(document.querySelector(".cap-aux-group")).toBeNull();
+  });
+
+  it("CSS：分区子标题带语义色图标且不新增卡面层级", () => {
+    expect(stylesCss).toMatch(/\.cap-aux-group-head\s*\{[^}]*display:\s*flex/);
+    expect(stylesCss).toMatch(/\.cap-aux-group-icon\s*\{[^}]*color:\s*var\(--icon-violet\)/);
+    expect(stylesCss).toMatch(/\.cap-aux-group-icon\.is-green\s*\{\s*color:\s*var\(--color-success\)/);
+    expect(stylesCss).toMatch(/\.cap-aux-group-icon\.is-blue\s*\{\s*color:\s*var\(--color-info\)/);
+    // 分区子分组不套卡面（卡面只由 .cap-card 提供）
+    const groupBlock = stylesCss.match(/(?:^|\n)\.cap-aux-groups\s*\{([\s\S]*?)\}/);
+    expect(groupBlock).toBeTruthy();
+    expect(groupBlock![1]).not.toMatch(/background/);
+  });
+});
+
+describe("AppsLite 网址分区折叠与管理", () => {
+  const COLLAPSE_KEY = "task-dock:group-collapse:v1:browser";
+  function urlTarget(id: string, name: string, extra: Record<string, unknown> = {}) {
+    return {
+      ...target(id, name),
+      target_type: "url" as const,
+      url: `https://example.com/${id}`,
+      ...extra,
+    };
+  }
+  function group(id: string, name: string, sort_order: number, extra: Record<string, unknown> = {}) {
+    return {
+      id,
+      name,
+      sort_order,
+      icon_key: "folder",
+      color_token: "neutral",
+      item_count: 0,
+      ...extra,
+    };
+  }
+  function seedTargets(items: unknown[]) {
+    useNavigationStore.setState({
+      targets: items as never[],
+      targetsLoaded: true,
+      targetsError: null,
+    });
+    navListTargets.mockResolvedValue(items as never);
+  }
+  function seedGroups(groups: unknown[]) {
+    navBrowserGroupsList.mockResolvedValue(groups);
+    useNavigationStore.setState({ browserGroups: groups as never[] });
+  }
+
+  it("分区标题可折叠：aria-expanded / 内容 hidden / 状态按 browser 命名空间持久化并与完整页共用", async () => {
+    const groups = [group("g-ai", "AI", 1)];
+    seedTargets([
+      urlTarget("u1", "deepseek", { browser_group_id: "g-ai" }),
+      urlTarget("u2", "Github", { browser_group_id: "g-ai" }),
+    ]);
+    seedGroups(groups);
+    const first = render(<AppsLite />);
+    const ai = await screen.findByRole("group", { name: "AI，2 个网址" });
+    const toggle = within(ai).getByRole("button", { name: "AI" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const contentId = toggle.getAttribute("aria-controls")!;
+    const content = document.getElementById(contentId)!;
+    expect(content.hidden).toBe(false);
+    expect(within(ai).getByRole("button", { name: "打开 deepseek" })).toBeTruthy();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(content.hidden).toBe(true);
+    expect(within(ai).queryByRole("button", { name: "打开 deepseek" })).toBeNull();
+    // 折叠后标题行仍保留名称与计数
+    expect(ai.querySelector(".cap-aux-group-name")?.textContent).toBe("AI");
+    expect(ai.querySelector(".cap-aux-group-count")?.textContent).toBe("2");
+    // 折叠状态落在与完整「网址」页共用的 browser 命名空间里（分区 id 为键）
+    expect(JSON.parse(localStorage.getItem(COLLAPSE_KEY) ?? "[]")).toEqual(["g-ai"]);
+
+    // 重开面板仍保持折叠（同一份 localStorage）
+    first.unmount();
+    render(<AppsLite />);
+    const reopened = await screen.findByRole("group", { name: "AI，2 个网址" });
+    expect(within(reopened).getByRole("button", { name: "AI" }).getAttribute("aria-expanded")).toBe("false");
+    expect(within(reopened).queryByRole("button", { name: "打开 deepseek" })).toBeNull();
+
+    // 再点一次展开并清掉折叠偏好
+    fireEvent.click(within(reopened).getByRole("button", { name: "AI" }));
+    expect(within(reopened).getByRole("button", { name: "打开 deepseek" })).toBeTruthy();
+    expect(localStorage.getItem(COLLAPSE_KEY)).toBeNull();
+  });
+
+  it("网址区头「管理网址分区」进入内联管理页，返回回到应用列表", async () => {
+    const groups = [group("g-ai", "AI", 1), group("g-github", "Github", 2)];
+    seedTargets([urlTarget("u1", "deepseek", { browser_group_id: "g-ai" })]);
+    seedGroups(groups);
+    render(<AppsLite />);
+    await screen.findByRole("group", { name: "AI，1 个网址" });
+    fireEvent.click(screen.getByRole("button", { name: "管理网址分区" }));
+    const region = await screen.findByRole("region", { name: "网址分区" });
+    expect(within(region).getByRole("textbox", { name: "新分区名称" })).toBeTruthy();
+    // 管理页列出全部真实分区（含空分区），按 sort_order 排序
+    const rows = region.querySelectorAll(".cap-gm-row");
+    expect([...rows].map((el) => el.getAttribute("data-browser-group"))).toEqual(["g-ai", "g-github"]);
+    // 二级页替换正文：搜索框与一级列表不渲染
+    expect(screen.queryByLabelText("搜索快捷应用")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "返回应用列表" }));
+    expect(await screen.findByLabelText("搜索快捷应用")).toBeTruthy();
+    expect(await screen.findByRole("group", { name: "AI，1 个网址" })).toBeTruthy();
+  });
+
+  it("新建分区：调用 navBrowserGroupCreate 并展示新分区；失败保留输入并提示", async () => {
+    seedTargets([urlTarget("u1", "deepseek")]);
+    seedGroups([]);
+    const created = group("g-new", "工作", 1);
+    navBrowserGroupCreate.mockResolvedValueOnce(created);
+    render(<AppsLite />);
+    await screen.findByRole("button", { name: "打开 deepseek" });
+    fireEvent.click(screen.getByRole("button", { name: "管理网址分区" }));
+    const input = (await screen.findByRole("textbox", { name: "新分区名称" })) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "  工作  " } });
+    navBrowserGroupsList.mockResolvedValue([created]);
+    fireEvent.click(screen.getByRole("button", { name: "新建" }));
+    await waitFor(() => expect(navBrowserGroupCreate).toHaveBeenCalledWith("工作"));
+    expect(await screen.findByText("已新建分区「工作」")).toBeTruthy();
+    expect(screen.getByText("工作")).toBeTruthy();
+    expect(input.value).toBe("");
+
+    // 失败：保留输入并给出真实原因
+    navBrowserGroupCreate.mockRejectedValueOnce(new Error("名称已存在"));
+    fireEvent.change(input, { target: { value: "重复" } });
+    fireEvent.click(screen.getByRole("button", { name: "新建" }));
+    await waitFor(() => expect(screen.getByText(/新建分区失败：.*名称已存在/)).toBeTruthy());
+    expect(input.value).toBe("重复");
+  });
+
+  it("编辑分区：名称 + 颜色 + 图标一起保存，分别调用重命名与外观命令", async () => {
+    const g = group("g-ai", "AI", 1);
+    seedTargets([urlTarget("u1", "deepseek", { browser_group_id: "g-ai" })]);
+    seedGroups([g]);
+    render(<AppsLite />);
+    await screen.findByRole("button", { name: "打开 deepseek" });
+    fireEvent.click(screen.getByRole("button", { name: "管理网址分区" }));
+    const region = await screen.findByRole("region", { name: "网址分区" });
+    fireEvent.click(within(region).getByRole("button", { name: "编辑分区 AI" }));
+    const nameInput = within(region).getByRole("textbox", { name: "分区名称" }) as HTMLInputElement;
+    fireEvent.change(nameInput, { target: { value: "人工智能" } });
+    fireEvent.click(within(region).getByRole("button", { name: "选择颜色 amber" }));
+    fireEvent.click(within(region).getByRole("button", { name: "选择图标 star" }));
+    navBrowserGroupsList.mockResolvedValue([
+      { ...g, name: "人工智能", icon_key: "star", color_token: "amber" },
+    ]);
+    fireEvent.click(within(region).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(navBrowserGroupRename).toHaveBeenCalledWith("g-ai", "人工智能"));
+    expect(navBrowserGroupUpdateAppearance).toHaveBeenCalledWith("g-ai", "star", "amber");
+    expect(await screen.findByText("已保存分区「人工智能」")).toBeTruthy();
+    // 保存成功收起编辑区
+    expect(within(region).queryByRole("textbox", { name: "分区名称" })).toBeNull();
+  });
+
+  it("空名称不提交重命名；外观保存失败保留编辑区并显示错误", async () => {
+    const g = group("g-ai", "AI", 1);
+    seedTargets([urlTarget("u1", "deepseek", { browser_group_id: "g-ai" })]);
+    seedGroups([g]);
+    navBrowserGroupUpdateAppearance.mockRejectedValueOnce(new Error("外观暂时无法保存"));
+    render(<AppsLite />);
+    await screen.findByRole("button", { name: "打开 deepseek" });
+    fireEvent.click(screen.getByRole("button", { name: "管理网址分区" }));
+    const region = await screen.findByRole("region", { name: "网址分区" });
+    fireEvent.click(within(region).getByRole("button", { name: "编辑分区 AI" }));
+    const nameInput = within(region).getByRole("textbox", { name: "分区名称" });
+    fireEvent.change(nameInput, { target: { value: "   " } });
+    fireEvent.click(within(region).getByRole("button", { name: "保存" }));
+    expect(await within(region).findByText("请输入分区名称")).toBeTruthy();
+    expect(navBrowserGroupRename).not.toHaveBeenCalled();
+
+    fireEvent.change(nameInput, { target: { value: "AI" } });
+    fireEvent.click(within(region).getByRole("button", { name: "选择颜色 red" }));
+    fireEvent.click(within(region).getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(within(region).getByText(/保存分区失败：.*外观暂时无法保存/)).toBeTruthy(),
+    );
+    expect(within(region).getByRole("textbox", { name: "分区名称" })).toBeTruthy();
+  });
+
+  it("调整分区顺序：上移/下移调用 navBrowserGroupsReorder，边界按钮禁用", async () => {
+    const groups = [group("g-ai", "AI", 1), group("g-github", "Github", 2), group("g-work", "工作", 3)];
+    seedTargets([urlTarget("u1", "deepseek")]);
+    seedGroups(groups);
+    render(<AppsLite />);
+    await screen.findByRole("button", { name: "打开 deepseek" });
+    fireEvent.click(screen.getByRole("button", { name: "管理网址分区" }));
+    const region = await screen.findByRole("region", { name: "网址分区" });
+    expect(within(region).getByRole("button", { name: "上移分区 AI" }).hasAttribute("disabled")).toBe(true);
+    expect(within(region).getByRole("button", { name: "下移分区 工作" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(within(region).getByRole("button", { name: "下移分区 AI" }));
+    await waitFor(() => expect(navBrowserGroupsReorder).toHaveBeenCalledWith(["g-github", "g-ai", "g-work"]));
+    expect(await screen.findByText("分区顺序已保存")).toBeTruthy();
+  });
+
+  it("删除分区：确认条写明网址数量与不删除网址；确认后才调用删除并刷新目标", async () => {
+    const g = group("g-ai", "AI", 1);
+    seedTargets([
+      urlTarget("u1", "deepseek", { browser_group_id: "g-ai" }),
+      urlTarget("u2", "隐藏网址", { browser_group_id: "g-ai", hidden: true }),
+    ]);
+    seedGroups([g]);
+    render(<AppsLite />);
+    await screen.findByRole("button", { name: "打开 deepseek" });
+    fireEvent.click(screen.getByRole("button", { name: "管理网址分区" }));
+    const region = await screen.findByRole("region", { name: "网址分区" });
+    fireEvent.click(within(region).getByRole("button", { name: "删除分区 AI" }));
+    const dialog = screen.getByRole("alertdialog", { name: "确认删除分区" });
+    expect(dialog.textContent).toContain("删除分区「AI」？");
+    expect(dialog.textContent).toContain("分区内 2 个网址将移到未分组，不会删除网址。");
+    expect(navBrowserGroupDelete).not.toHaveBeenCalled();
+
+    // 取消不发请求
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(navBrowserGroupDelete).not.toHaveBeenCalled();
+
+    fireEvent.click(within(region).getByRole("button", { name: "删除分区 AI" }));
+    navBrowserGroupsList.mockResolvedValue([]);
+    navListTargets.mockResolvedValue([
+      urlTarget("u1", "deepseek"),
+      urlTarget("u2", "隐藏网址", { hidden: true }),
+    ]);
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "删除分区" }));
+    await waitFor(() => expect(navBrowserGroupDelete).toHaveBeenCalledWith("g-ai"));
+    expect(await screen.findByText("分区已删除，网址已移到未分组")).toBeTruthy();
+    await waitFor(() => expect(navListTargets).toHaveBeenCalledWith(true));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("写入成功但刷新失败：提示「但列表刷新失败」，不谎报完全成功", async () => {
+    seedTargets([urlTarget("u1", "deepseek")]);
+    seedGroups([]);
+    navBrowserGroupCreate.mockResolvedValueOnce(group("g-new", "工作", 1));
+    render(<AppsLite />);
+    await screen.findByRole("button", { name: "打开 deepseek" });
+    fireEvent.click(screen.getByRole("button", { name: "管理网址分区" }));
+    const input = await screen.findByRole("textbox", { name: "新分区名称" });
+    fireEvent.change(input, { target: { value: "工作" } });
+    // 写成功后的重读失败（loadBrowserGroups 捕获并返回 error）
+    navBrowserGroupsList.mockRejectedValueOnce(new Error("boom"));
+    fireEvent.click(screen.getByRole("button", { name: "新建" }));
+    await waitFor(() => expect(navBrowserGroupCreate).toHaveBeenCalledWith("工作"));
+    expect(await screen.findByText("已新建分区「工作」，但列表刷新失败")).toBeTruthy();
+  });
+});
+
+describe("AppsLite 搜索无匹配 → 扫描本机并直接添加", () => {
+  const loadAppsMock = vi.fn();
+  const cancelScanMock = vi.fn();
+
+  function discovered(over: Record<string, unknown> = {}) {
+    return {
+      app_key: "C:\\Apps\\Obsidian.exe",
+      display_name: "Obsidian",
+      category: "dev",
+      exe_path: "C:\\Apps\\Obsidian.exe",
+      launch_args: "",
+      working_dir: "",
+      app_user_model_id: "",
+      window_title_hint: "",
+      source: "startmenu",
+      tier: "normal",
+      ...over,
+    };
+  }
+  function scanResult(apps: unknown[]) {
+    return {
+      apps,
+      scanned_at: "2026-12-17T08:00:00.000Z",
+      duration_ms: 12,
+      counts: {},
+      diagnostics: {},
+    };
+  }
+  function setStore(patch: Record<string, unknown>) {
+    act(() => {
+      useNavigationStore.setState(patch as never);
+    });
+  }
+
+  beforeEach(() => {
+    loadAppsMock.mockReset();
+    cancelScanMock.mockReset();
+    cancelScanMock.mockResolvedValue("finished");
+    // 覆盖 store 的扫描动作：测试只验证调用与状态驱动，不真正走 Tauri 事件监听。
+    useNavigationStore.setState({
+      loadApps: loadAppsMock as never,
+      cancelScan: cancelScanMock as never,
+      targets: [target("z", "Zed")] as never[],
+      targetsLoaded: true,
+      targetsError: null,
+    });
+  });
+
+  it("搜索无已配置匹配时自动扫描（无需点击）：进入兜底即调用 loadApps()，扫描中显示真实进度并可取消", async () => {
+    loadAppsMock.mockImplementation(async () => {
+      setStore({
+        scanning: true,
+        scanError: null,
+        scanCancelled: false,
+        scanProgress: { discovered: 0, sourcesDone: 0, sourcesTotal: 0, batches: 0 },
+      });
+      return "stale";
+    });
+    render(<AppsLite />);
+    fireEvent.change(screen.getByLabelText("搜索快捷应用"), { target: { value: "obsidian" } });
+    // 自动扫描：不用点按钮，兜底区一出现就发起；首扫走缓存快路径 loadApps()
+    await waitFor(() => expect(loadAppsMock).toHaveBeenCalledTimes(1));
+    expect(loadAppsMock.mock.calls[0]).toEqual([]);
+    expect(await screen.findByText("正在扫描本机应用…")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "扫描本机应用" })).toBeNull();
+    setStore({ scanProgress: { discovered: 5, sourcesDone: 2, sourcesTotal: 4, batches: 2 } });
+    expect(await screen.findByText("已发现 5 个 · 已扫描来源 2/4")).toBeTruthy();
+
+    cancelScanMock.mockResolvedValueOnce("accepted");
+    fireEvent.click(screen.getByRole("button", { name: "取消扫描" }));
+    await waitFor(() => expect(cancelScanMock).toHaveBeenCalledTimes(1));
+  });
+
+  it("扫描完成按搜索词过滤并可直接添加：保存 discoveredToInput 后刷新配置、扫描区让位给已配置应用", async () => {
+    const other = discovered({
+      app_key: "C:\\Apps\\Other.exe",
+      display_name: "Other",
+      exe_path: "C:\\Apps\\Other.exe",
+    });
+    loadAppsMock.mockImplementation(async () => {
+      setStore({
+        scanning: false,
+        scan: scanResult([other, discovered()]),
+        scanError: null,
+        scanCancelled: false,
+        scanPartial: false,
+        scanProgress: null,
+      });
+      return "ok";
+    });
+    navSaveTarget.mockResolvedValue({
+      ...target("obs", "Obsidian"),
+      app_key: "C:\\Apps\\Obsidian.exe",
+      exe_path: "C:\\Apps\\Obsidian.exe",
+    });
+    navListTargets.mockResolvedValue([
+      { ...target("obs", "Obsidian"), app_key: "C:\\Apps\\Obsidian.exe", exe_path: "C:\\Apps\\Obsidian.exe" },
+    ]);
+    render(<AppsLite />);
+    fireEvent.change(screen.getByLabelText("搜索快捷应用"), { target: { value: "obsidian" } });
+    // 兜底区挂载即自动扫描，无需点击「扫描本机应用」
+    expect(await screen.findByText("本机发现 1 个匹配的应用")).toBeTruthy();
+    expect(screen.queryByText("Other")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "添加 Obsidian" }));
+    await waitFor(() =>
+      expect(navSaveTarget).toHaveBeenCalledWith(
+        expect.objectContaining({
+          target_type: "application",
+          display_name: "Obsidian",
+          exe_path: "C:\\Apps\\Obsidian.exe",
+          overwrite_name: false,
+        }),
+      ),
+    );
+    expect(await screen.findByText("已添加「Obsidian」")).toBeTruthy();
+    // 配置刷新后搜索命中已添加应用：扫描结果区消失，应用磁贴出现
+    expect(await screen.findByRole("button", { name: "启动 Obsidian" })).toBeTruthy();
+    expect(screen.queryByText("本机发现 1 个匹配的应用")).toBeNull();
+  });
+
+  it("扫描完成无匹配给出明确文案并自动补扫一次；失败后不自动重试，点「重试扫描」可恢复", async () => {
+    loadAppsMock
+      .mockImplementationOnce(async () => {
+        setStore({
+          scanning: false,
+          scan: scanResult([
+            discovered({
+              app_key: "x",
+              display_name: "Other",
+              exe_path: "C:\\Apps\\Other.exe",
+            }),
+          ]),
+          scanError: null,
+          scanCancelled: false,
+          scanPartial: false,
+          scanProgress: null,
+        });
+        return "ok";
+      })
+      .mockImplementationOnce(async () => {
+        setStore({ scanning: false, scan: null, scanError: "扫描服务暂不可用", scanProgress: null });
+        return "error";
+      })
+      .mockImplementationOnce(async () => {
+        setStore({
+          scanning: false,
+          scan: scanResult([discovered()]),
+          scanError: null,
+          scanCancelled: false,
+          scanPartial: false,
+          scanProgress: null,
+        });
+        return "ok";
+      });
+    render(<AppsLite />);
+    fireEvent.change(screen.getByLabelText("搜索快捷应用"), { target: { value: "obsidian" } });
+    expect(await screen.findByText("本机扫描完成，未找到匹配「obsidian」的应用")).toBeTruthy();
+    expect(loadAppsMock).toHaveBeenCalledTimes(1);
+    // 已有扫描结果但当前搜索词没有匹配：防抖后自动强制补扫一次 loadApps(true)
+    await waitFor(() => expect(loadAppsMock).toHaveBeenCalledTimes(2), { timeout: 2500 });
+    expect(loadAppsMock.mock.calls[1]).toEqual([true]);
+    expect(await screen.findByText("应用扫描失败：扫描服务暂不可用")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "重试扫描" })).toBeTruthy();
+    // 失败后不自动重试：只有用户点「重试扫描」才再次 loadApps(true)，随后恢复正常结果
+    fireEvent.click(screen.getByRole("button", { name: "重试扫描" }));
+    await waitFor(() => expect(loadAppsMock).toHaveBeenCalledTimes(3));
+    expect(loadAppsMock.mock.calls[2]).toEqual([true]);
+    expect(await screen.findByText("本机发现 1 个匹配的应用")).toBeTruthy();
+  });
+
+  it("已隐藏的同名已配置应用在扫描结果里是「恢复显示」：只取消隐藏，不新建目标", async () => {
+    const hiddenSaved = { ...target("h1", "Obsidian"), app_key: "C:\\Apps\\Obsidian.exe", hidden: true };
+    setStore({ targets: [hiddenSaved] as never[] });
+    loadAppsMock.mockImplementation(async () => {
+      setStore({ scanning: false, scan: scanResult([discovered()]), scanProgress: null });
+      return "ok";
+    });
+    navUpdateTarget.mockResolvedValue(undefined);
+    navListTargets.mockResolvedValue([
+      { ...target("h1", "Obsidian"), app_key: "C:\\Apps\\Obsidian.exe" },
+    ]);
+    render(<AppsLite />);
+    fireEvent.change(screen.getByLabelText("搜索快捷应用"), { target: { value: "obsidian" } });
+    const restore = await screen.findByRole("button", { name: "恢复显示 Obsidian" });
+    expect(screen.queryByRole("button", { name: "添加 Obsidian" })).toBeNull();
+    fireEvent.click(restore);
+    await waitFor(() => expect(navUpdateTarget).toHaveBeenCalledWith("h1", { hidden: false }));
+    expect(navSaveTarget).not.toHaveBeenCalled();
+    expect(await screen.findByText("已恢复显示「Obsidian」")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "启动 Obsidian" })).toBeTruthy();
+  });
+
+  it("高级项默认折叠：只列常用结果、可一键展开；部分来源失败时提示结果可能不完整", async () => {
+    const normal = discovered();
+    const advanced = discovered({
+      app_key: "C:\\Apps\\ObsidianUpdater.exe",
+      display_name: "Obsidian Updater",
+      exe_path: "C:\\Apps\\ObsidianUpdater.exe",
+      tier: "advanced",
+    });
+    loadAppsMock.mockImplementation(async () => {
+      setStore({
+        scanning: false,
+        scan: { ...scanResult([normal, advanced]), diagnostics: { startmenu_truncated: 1 } },
+        scanPartial: true,
+        scanError: null,
+        scanProgress: null,
+      });
+      return "ok";
+    });
+    render(<AppsLite />);
+    fireEvent.change(screen.getByLabelText("搜索快捷应用"), { target: { value: "obsidian" } });
+    expect(await screen.findByText("本机发现 2 个匹配的应用")).toBeTruthy();
+    expect(screen.queryByText("Obsidian Updater")).toBeNull();
+    expect(screen.getByText("开始菜单快捷方式超出本次扫描上限")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "显示高级项（1）" }));
+    expect(await screen.findByText("Obsidian Updater")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "隐藏高级项" })).toBeTruthy();
   });
 });
 

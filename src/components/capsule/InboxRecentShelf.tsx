@@ -484,7 +484,7 @@ export default function InboxRecentShelf({
             return (
               <li
                 key={item.id}
-                className={`cap-shelf-recent-item${missing ? " is-missing" : ""}${draggable && !confirming ? " is-draggable" : ""}${confirming ? " is-confirming" : ""}`}
+                className={`cap-card is-interactive cap-shelf-recent-item${missing ? " is-missing" : ""}${draggable && !confirming ? " is-draggable" : ""}${confirming ? " is-confirming" : ""}`}
                 onPointerDown={(event) => {
                   // 确认删除期间该行只响应确认按钮，不发起拖出。
                   if (confirming) return;

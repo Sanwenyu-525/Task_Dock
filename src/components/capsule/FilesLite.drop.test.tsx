@@ -70,6 +70,10 @@ vi.mock("../../lib/fileDrop", async (importOriginal) => {
 
 import FilesLite from "./FilesLite";
 import { __resetFileDrop } from "../../lib/fileDrop";
+import {
+  __resetDirCacheForTests,
+  resetDirEventBridgeForTests,
+} from "../../lib/filesWorkspace/dirCache";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { useUiStore } from "../../store/useUiStore";
@@ -158,6 +162,11 @@ function toastMessages(): string[] {
   return useUiStore.getState().toasts.map((toast) => toast.message);
 }
 
+/** 胶囊统一内联提示（.cap-file-notice）；胶囊内不再弹全局 toast。 */
+function noticeText(): string {
+  return document.querySelector(".cap-file-notice")?.textContent ?? "";
+}
+
 function mockHit(el: Element | null): void {
   document.elementFromPoint = () => el;
 }
@@ -181,6 +190,8 @@ function listElement(): Element {
 beforeEach(() => {
   cleanup();
   __resetFileDrop();
+  __resetDirCacheForTests();
+  resetDirEventBridgeForTests();
   dropMock.current = null;
   localStorage.clear();
   copyText.mockReset().mockResolvedValue(true);
@@ -203,10 +214,12 @@ afterEach(() => {
 });
 
 describe("FilesLite 外部拖入：认领与命中", () => {
-  it("只在目录视图认领；首页不注册消费者；待确认期间不认领", async () => {
+  it("首页与目录视图分别注册消费者；待确认期间目录消费者不认领", async () => {
     const home = render(<FilesLite />);
-    expect(dropMock.current).toBeNull();
+    expect(dropMock.current).toBeTruthy();
+    expect(dropMock.current!.claim()).toBe(true);
     home.unmount();
+    expect(dropMock.current).toBeNull();
 
     const { container } = await openDir([entry("a.txt")]);
     const consumer = dropMock.current!;
@@ -234,7 +247,7 @@ describe("FilesLite 外部拖入：认领与命中", () => {
     mockHit(document.querySelector(".cap-head"));
     act(() => consumer.onDrop([SRC], POINT));
     await waitFor(() =>
-      expect(toastMessages()).toContain("请拖到目录列表里完成复制"),
+      expect(noticeText()).toContain("请拖到目录列表里完成复制"),
     );
     expect(bridge.fsCopyJobStart).not.toHaveBeenCalled();
   });
@@ -259,7 +272,8 @@ describe("FilesLite 外部拖入：本地文件复制", () => {
     expect(call.slice(0, 3)).toEqual([[SRC], WORK, "rename"]);
     expect(call[4]).toMatch(/^[0-9a-f]{16}$/);
     expect(call[5]).toBeUndefined();
-    await waitFor(() => expect(toastMessages()).toContain("已复制 1 项"));
+    await waitFor(() => expect(noticeText()).toContain("已复制 1 项"));
+    expect(toastMessages()).toEqual([]);
     // 刷新当前目录（进入目录一次 + 复制完成刷新一次）
     await waitFor(() => expect(bridge.fsListDir).toHaveBeenCalledTimes(2));
     expect(container.querySelector(".cap-fs-transfer")).toBeNull();
@@ -303,7 +317,8 @@ describe("FilesLite 外部拖入：本地文件复制", () => {
     mockHit(listElement());
     const sameDirFile = `${WORK}\\a.txt`;
     act(() => consumer.onDrop([sameDirFile], POINT));
-    await waitFor(() => expect(toastMessages()).toContain("文件已在目标目录，无需重复操作"));
+    await waitFor(() => expect(noticeText()).toContain("文件已在目标目录，无需重复操作"));
+    expect(toastMessages()).toEqual([]);
     expect(bridge.fsCopyJobStart).not.toHaveBeenCalled();
   });
 });
@@ -489,7 +504,8 @@ describe("FilesLite 外部拖入：原生暂存载荷与网页内容", () => {
     await waitFor(() =>
       expect(bridge.dragPayloadCommitFolder).toHaveBeenCalledWith("staged-1", WORK),
     );
-    await waitFor(() => expect(toastMessages()).toContain("已写入 1 项到当前目录"));
+    await waitFor(() => expect(noticeText()).toContain("已写入 1 项到当前目录"));
+    expect(toastMessages()).toEqual([]);
     expect(bridge.fsListDir).toHaveBeenCalledTimes(2);
   });
 
@@ -522,7 +538,8 @@ describe("FilesLite 外部拖入：原生暂存载荷与网页内容", () => {
         "https://example.com/pic.png",
       ),
     );
-    await waitFor(() => expect(toastMessages()).toContain("已保存图片到当前目录"));
+    await waitFor(() => expect(noticeText()).toContain("已保存图片到当前目录"));
+    expect(toastMessages()).toEqual([]);
   });
 
   it("不支持的内容类型释放暂存并提示，不假装成功", async () => {
@@ -540,7 +557,7 @@ describe("FilesLite 外部拖入：原生暂存载荷与网页内容", () => {
       expect(bridge.dragPayloadDiscard).toHaveBeenCalledWith("text-1"),
     );
     await waitFor(() =>
-      expect(toastMessages().some((m) => m.includes("该类型不支持直接投递"))).toBe(true),
+      expect(noticeText()).toContain("该类型不支持直接投递"),
     );
     expect(bridge.fsCopyJobStart).not.toHaveBeenCalled();
   });

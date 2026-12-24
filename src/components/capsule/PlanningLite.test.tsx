@@ -50,6 +50,13 @@ vi.mock("../../lib/bridge", () => ({
   planningActivityPage: vi.fn(),
   planningAddNote: vi.fn(),
   onPlanningChanged: (cb: () => void) => onPlanningChanged(cb),
+  // 运行时文案常量：与完整面板同一份 PLANNING_PROJECT_STATUS_LABELS（见 src/lib/bridge/agents.ts）
+  PLANNING_PROJECT_STATUS_LABELS: {
+    planning: "规划中",
+    in_progress: "进行中",
+    paused: "已暂停",
+    completed: "已完成",
+  },
 }));
 
 vi.mock("./actions", () => ({
@@ -295,6 +302,32 @@ describe("PlanningLite", () => {
     expect(screen.queryByRole("button", { name: "重新打开步骤「设计表单」" })).toBeNull();
   });
 
+  it("双来源功能卡与项目行都挂 .cap-card（共用同一张卡片内核）", async () => {
+    planningListProjects.mockResolvedValue([project()]);
+    planningListFeatures.mockResolvedValue([feature()]);
+    planningListMilestones.mockResolvedValue([]);
+
+    render(<PlanningLite />);
+    await waitFor(() => expect(screen.getByText("登录流程")).toBeTruthy());
+
+    // 我的计划：功能卡由共享内核提供（cap-card + cap-plan-feature）
+    const mineCard = screen.getByText("登录流程").closest(".cap-plan-feature");
+    expect(mineCard?.classList.contains("cap-card")).toBe(true);
+
+    // 项目行（二级视图）：同样是 Card 级表面，不再挂扁平行的 cap-item
+    fireEvent.click(screen.getByRole("button", { name: "切换计划" }));
+    const projectCard = screen.getByRole("button", { name: "查看计划「产品路线」" });
+    expect(projectCard.classList.contains("cap-card")).toBe(true);
+    expect(projectCard.classList.contains("is-interactive")).toBe(true);
+    expect(projectCard.classList.contains("cap-item")).toBe(false);
+
+    // 内置路线图：只读目录的功能卡走同一内核（不是第二套卡片壳）
+    fireEvent.click(screen.getByRole("button", { name: "返回规划面板" }));
+    fireEvent.click(screen.getByRole("tab", { name: "内置路线图" }));
+    const builtinCard = (await screen.findByText("全局快速捕获")).closest(".cap-plan-feature");
+    expect(builtinCard?.classList.contains("cap-card")).toBe(true);
+  });
+
   it("项目切换走面板内二级视图：选择后加载对应项目功能", async () => {
     const second = project({ id: "p2", name: "增长实验", sort_order: 1 });
     planningListProjects.mockResolvedValue([project(), second]);
@@ -459,5 +492,77 @@ describe("PlanningLite", () => {
     fireEvent.change(screen.getByLabelText("查找规划功能"), { target: { value: "" } });
     await waitFor(() => expect(screen.getByText("登录流程")).toBeTruthy(), { timeout: 1000 });
     expect(screen.getByText("导出报表")).toBeTruthy();
+  });
+
+  it("快速查找覆盖验收标准与步骤标题（与完整面板同字段）", async () => {
+    planningListProjects.mockResolvedValue([project()]);
+    planningListFeatures.mockResolvedValue([
+      feature(),
+      feature({
+        id: "f2",
+        title: "导出报表",
+        description: "按周导出",
+        acceptance_criteria: "支持 CSV 下载",
+        steps: [],
+        step_total: 0,
+        step_done: 0,
+      }),
+    ]);
+    planningListMilestones.mockResolvedValue([]);
+
+    render(<PlanningLite />);
+    await waitFor(() => expect(screen.getByText("登录流程")).toBeTruthy());
+
+    // 命中验收标准（旧实现只搜标题 + 描述）
+    fireEvent.change(screen.getByLabelText("查找规划功能"), { target: { value: "CSV" } });
+    await waitFor(() => expect(screen.queryByText("登录流程")).toBeNull(), { timeout: 1000 });
+    expect(screen.getByText("导出报表")).toBeTruthy();
+
+    // 命中步骤标题
+    fireEvent.change(screen.getByLabelText("查找规划功能"), { target: { value: "设计表单" } });
+    await waitFor(() => expect(screen.queryByText("导出报表")).toBeNull(), { timeout: 1000 });
+    expect(screen.getByText("登录流程")).toBeTruthy();
+  });
+
+  it("功能详情：目标日期与多行验收标准与完整面板同口径", async () => {
+    planningListProjects.mockResolvedValue([project()]);
+    planningListFeatures.mockResolvedValue([
+      feature({
+        target_date: "2026-12-31",
+        acceptance_criteria: "输入合法邮箱可以登录\n错误提示可见",
+      }),
+    ]);
+    planningListMilestones.mockResolvedValue([]);
+
+    render(<PlanningLite />);
+    await waitFor(() => expect(screen.getByText("登录流程")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /查看「登录流程」详情/ }));
+
+    expect(screen.getByText("目标日期")).toBeTruthy();
+    expect(screen.getByText("2026-12-31")).toBeTruthy();
+    const list = document.querySelector(".cap-plan-acceptance");
+    expect(list?.querySelectorAll("li").length).toBe(2);
+    expect(screen.getByText("输入合法邮箱可以登录")).toBeTruthy();
+    expect(screen.getByText("错误提示可见")).toBeTruthy();
+  });
+
+  it("计划列表卡显示计划执行状态（与完整面板计划卡同口径）", async () => {
+    planningListProjects.mockResolvedValue([
+      project(),
+      project({ id: "p2", name: "增长实验", status: "planning", sort_order: 1 }),
+    ]);
+    planningListFeatures.mockResolvedValue([feature()]);
+    planningListMilestones.mockResolvedValue([]);
+
+    render(<PlanningLite />);
+    await waitFor(() => expect(screen.getByText("登录流程")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "切换计划" }));
+
+    expect(screen.getByRole("button", { name: "查看计划「产品路线」" }).textContent).toContain(
+      "进行中",
+    );
+    expect(screen.getByRole("button", { name: "查看计划「增长实验」" }).textContent).toContain(
+      "规划中",
+    );
   });
 });

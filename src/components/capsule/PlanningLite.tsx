@@ -21,9 +21,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, FolderKanban, FolderOpen, Map as MapIcon } from "lucide-react";
 import {
+  PLANNING_PROJECT_STATUS_LABELS,
   type PlanningFeature,
   type PlanningFeatureStatus,
   type PlanningProject,
+  type PlanningProjectStatus,
   type PlanningStep,
 } from "../../lib/bridge";
 import type { MessageKey, MessageParams } from "../../i18n";
@@ -44,6 +46,13 @@ import {
   openRoadmapFocus,
 } from "./actions";
 import { EmptyState, PanelHead, Segmented, type SegOption } from "./PanelKit";
+import {
+  PlanFeatureAction,
+  PlanFeatureCard,
+  PlanningPriorityPill,
+  useFeatureExpansion,
+} from "./PlanningLite.FeatureCard";
+import { useHorizontalWheelScroll } from "./useHorizontalWheelScroll";
 
 type View = "features" | "plans";
 type Source = "mine" | "builtin";
@@ -79,6 +88,26 @@ function matchesFilter(status: PlanningFeatureStatus, filter: Filter): boolean {
     case "done":
       return status === "completed";
   }
+}
+
+/** 计划执行状态 → 胶囊药丸语义色（文案仍用完整面板同一份 PLANNING_PROJECT_STATUS_LABELS）。 */
+const PLAN_STATUS_TONE: Record<PlanningProjectStatus, string> = {
+  planning: "",
+  in_progress: "tone-soon",
+  paused: "",
+  completed: "tone-done",
+};
+
+/**
+ * 查找口径与完整面板 `FeatureListView` 一致：标题 / 描述 / 验收标准 / 步骤标题
+ * 拼成一段文本再匹配（客户端过滤已加载数据，不新增 IPC）。
+ */
+function matchesQuery(feature: PlanningFeature, q: string): boolean {
+  if (!q) return true;
+  const stepText = feature.steps.map((s) => s.title).join("\n");
+  return `${feature.title}\n${feature.description ?? ""}\n${feature.acceptance_criteria ?? ""}\n${stepText}`
+    .toLowerCase()
+    .includes(q);
 }
 
 /** 面板内排序：需要推进的在前，已完成沉底；同状态保持用户排序（sort_order）。 */
@@ -117,6 +146,7 @@ function projectProgressText(
 
 export default function PlanningLite() {
   const { t } = useLocale();
+  const filtersRef = useHorizontalWheelScroll<HTMLDivElement>();
   const plans = usePlanningStore((s) => s.plans);
   const plansLoading = usePlanningStore((s) => s.plansLoading);
   const plansError = usePlanningStore((s) => s.plansError);
@@ -133,7 +163,8 @@ export default function PlanningLite() {
   /** 快速查找：对已加载功能（含内置目录）的客户端过滤，250ms 防抖，不新增 IPC。 */
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  // 双来源共用同一份单开状态：同一时刻只展开一张功能卡。
+  const { expandedId, toggle: toggleExpanded, collapse: collapseExpanded } = useFeatureExpansion();
   const [busyStep, setBusyStep] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [navigationError, setNavigationError] = useState<string | null>(null);
@@ -212,12 +243,7 @@ export default function PlanningLite() {
     const q = search.trim().toLowerCase();
     const list = features
       .filter((f) => matchesFilter(f.status, filter))
-      .filter(
-        (f) =>
-          !q ||
-          f.title.toLowerCase().includes(q) ||
-          (f.description ?? "").toLowerCase().includes(q),
-      );
+      .filter((f) => matchesQuery(f, q));
     return list.sort(
       (a, b) =>
         STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.sort_order - b.sort_order,
@@ -271,7 +297,7 @@ export default function PlanningLite() {
 
   const openProject = (id: string) => {
     setNavigationError(null);
-    setExpandedId(null);
+    collapseExpanded();
     setView("features");
     void usePlanningStore.getState().selectPlan(id);
   };
@@ -353,7 +379,7 @@ export default function PlanningLite() {
             <button
               key={project.id}
               type="button"
-              className={`cap-item cap-plan-row cap-plan-project${
+              className={`cap-card is-interactive cap-plan-row cap-plan-project${
                 project.id === activePlanId ? " is-active" : ""
               }`}
               aria-label={t("capsule.planning.openProjectAria", {
@@ -365,6 +391,16 @@ export default function PlanningLite() {
               <span className="cap-main">
                 <span className="cap-plan-line">
                   <span className="cap-item-title">{project.name}</span>
+                  {/* 计划执行状态：与完整面板计划卡同一份文案，胶囊只做压缩药丸 */}
+                  <span
+                    className={`cap-pill cap-plan-state${
+                      PLAN_STATUS_TONE[project.status]
+                        ? ` ${PLAN_STATUS_TONE[project.status]}`
+                        : ""
+                    }`}
+                  >
+                    {PLANNING_PROJECT_STATUS_LABELS[project.status]}
+                  </span>
                   {project.archived ? (
                     <span className="cap-tag">{t("capsule.planning.archived")}</span>
                   ) : null}
@@ -460,7 +496,12 @@ export default function PlanningLite() {
           内容挤到面板下半部，视线也被四个控件切碎。来源仍是 segmented，筛选是
           28px chip，紧贴搜索框上方。 */}
       {!showingBuiltin && (
-        <div className="cap-filters" role="group" aria-label={t("capsule.planning.filterAria")}>
+        <div
+          ref={filtersRef}
+          className="cap-filters"
+          role="group"
+          aria-label={t("capsule.planning.filterAria")}
+        >
           {filters.map((f) => (
             <button
               key={f.value}
@@ -503,7 +544,7 @@ export default function PlanningLite() {
                   feature={f}
                   onOpen={() => void navigate(openWorkbenchPage("roadmap"))}
                   open={expandedId === f.id}
-                  onToggle={() => setExpandedId((cur) => (cur === f.id ? null : f.id))}
+                  onToggle={() => toggleExpanded(f.id)}
                 />
               ))}
             </section>
@@ -603,7 +644,7 @@ export default function PlanningLite() {
               onOpen={() => openFullPlanning(feature.id)}
               open={expandedId === feature.id}
               busyStep={busyStep}
-              onToggle={() => setExpandedId((cur) => (cur === feature.id ? null : feature.id))}
+              onToggle={() => toggleExpanded(feature.id)}
               onToggleStep={toggleStep}
             />
           ))}
@@ -658,125 +699,116 @@ function FeatureRow({
   onToggleStep: (step: PlanningStep) => Promise<void>;
 }) {
   const { t } = useLocale();
+  const domId = `plan-feature-${feature.id}`;
+  // 验收标准与完整面板同口径按行拆分：多行才渲染清单，单行仍是一行「验收 · 文本」。
+  const acceptanceLines = (feature.acceptance_criteria ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
   return (
-    <div className={`cap-plan-feature${open ? " is-open" : ""}`}>
-      <div className="cap-item cap-plan-feature-head">
-        <button
-          type="button"
-          className="cap-main cap-row-open"
-          aria-label={
-            open
-              ? t("capsule.planning.rowAriaCollapse", {
-                  title: feature.title,
-                })
-              : t("capsule.planning.rowAriaOpen", { title: feature.title })
-          }
-          aria-expanded={open}
-          aria-controls={`plan-feature-${feature.id}`}
-          onClick={onToggle}
-        >
-          <span className="cap-plan-line">
-            <span className="cap-item-title">{feature.title}</span>
-            <PlanningFeatureStatusBadge status={feature.status} />
-          </span>
-          <span className="cap-plan-meta">
-            <span
-              className={`cap-pill cap-plan-prio${
-                feature.priority === "P0"
-                  ? " tone-overdue"
-                  : feature.priority === "P1"
-                    ? " tone-soon"
-                    : ""
-              }`}
-            >
-              {feature.priority}
-            </span>
-            {feature.milestone_name ? (
-              <span className="cap-item-sub">{feature.milestone_name}</span>
-            ) : null}
-            <span className="cap-item-sub">
-              {feature.step_total > 0
-                ? t("capsule.planning.stepCount", {
-                    done: feature.step_done,
-                    total: feature.step_total,
-                  })
-                : t("capsule.planning.noSteps")}
-            </span>
-          </span>
-        </button>
-      </div>
-
-      {open && (
-        <div className="cap-task-detail cap-plan-detail" id={`plan-feature-${feature.id}`}>
-          {feature.description ? (
-            <p className="cap-detail-desc">{feature.description}</p>
-          ) : (
-            <p className="cap-detail-desc is-muted">
-              {t("capsule.planning.noDesc")}
-            </p>
-          )}
-          {feature.acceptance_criteria ? (
-            <div className="cap-detail-row">
-              <span className="cap-detail-label">
-                {t("capsule.planning.acceptance")}
-              </span>
-              <span className="cap-detail-value">{feature.acceptance_criteria}</span>
-            </div>
+    <PlanFeatureCard
+      domId={domId}
+      title={feature.title}
+      open={open}
+      onToggle={onToggle}
+      status={<PlanningFeatureStatusBadge status={feature.status} />}
+      meta={
+        <>
+          <PlanningPriorityPill priority={feature.priority} />
+          {feature.milestone_name ? (
+            <span className="cap-item-sub">{feature.milestone_name}</span>
           ) : null}
-
-          {feature.steps.length > 0 ? (
-            <div
-              className="cap-plan-steps"
-              role="group"
-              aria-label={t("capsule.planning.stepsAria", {
-                title: feature.title,
-              })}
-            >
-              {feature.steps.map((step) => (
-                <button
-                  key={step.id}
-                  type="button"
-                  className="cap-plan-step"
-                  aria-pressed={step.done}
-                  aria-label={
-                    step.done
-                      ? t("capsule.planning.stepReopenAria", {
-                          title: step.title,
-                        })
-                      : t("capsule.planning.stepCompleteAria", {
-                          title: step.title,
-                        })
-                  }
-                  disabled={busyStep === step.id}
-                  onClick={() => void onToggleStep(step)}
-                >
-                  <span className={`cap-check${step.done ? " is-checked" : ""}`} aria-hidden="true">
-                    <Check size={11} strokeWidth={3} />
-                  </span>
-                  <span className={`cap-plan-step-text${step.done ? " is-done" : ""}`}>
-                    {step.title}
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className="cap-detail-desc is-muted">
-              {t("capsule.planning.stepsEmpty")}
-            </p>
-          )}
-
-          <div className="cap-detail-actions">
-            <button
-              type="button"
-              className="cap-mini"
-              onClick={onOpen}
-            >
-              {t("capsule.planning.openFullPlan")}
-            </button>
-          </div>
-        </div>
+          <span className="cap-item-sub">
+            {feature.step_total > 0
+              ? t("capsule.planning.stepCount", {
+                  done: feature.step_done,
+                  total: feature.step_total,
+                })
+              : t("capsule.planning.noSteps")}
+          </span>
+        </>
+      }
+    >
+      {feature.description ? (
+        <p className="cap-detail-desc">{feature.description}</p>
+      ) : (
+        <p className="cap-detail-desc is-muted">
+          {t("capsule.planning.noDesc")}
+        </p>
       )}
-    </div>
+      {feature.target_date ? (
+        <div className="cap-detail-row">
+          <span className="cap-detail-label">
+            {t("capsule.planning.targetDate")}
+          </span>
+          <span className="cap-detail-value">{feature.target_date}</span>
+        </div>
+      ) : null}
+      {acceptanceLines.length === 1 ? (
+        <div className="cap-detail-row">
+          <span className="cap-detail-label">
+            {t("capsule.planning.acceptance")}
+          </span>
+          <span className="cap-detail-value">{acceptanceLines[0]}</span>
+        </div>
+      ) : acceptanceLines.length > 1 ? (
+        <div className="cap-plan-accept">
+          <span className="cap-detail-label">
+            {t("capsule.planning.acceptance")}
+          </span>
+          <ul className="cap-plan-acceptance">
+            {acceptanceLines.map((line, i) => (
+              <li key={`${i}-${line}`}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {feature.steps.length > 0 ? (
+        <div
+          className="cap-plan-steps"
+          role="group"
+          aria-label={t("capsule.planning.stepsAria", {
+            title: feature.title,
+          })}
+        >
+          {feature.steps.map((step) => (
+            <button
+              key={step.id}
+              type="button"
+              className="cap-plan-step"
+              aria-pressed={step.done}
+              aria-label={
+                step.done
+                  ? t("capsule.planning.stepReopenAria", {
+                      title: step.title,
+                    })
+                  : t("capsule.planning.stepCompleteAria", {
+                      title: step.title,
+                    })
+              }
+              disabled={busyStep === step.id}
+              onClick={() => void onToggleStep(step)}
+            >
+              <span className={`cap-check${step.done ? " is-checked" : ""}`} aria-hidden="true">
+                <Check size={11} strokeWidth={3} />
+              </span>
+              <span className={`cap-plan-step-text${step.done ? " is-done" : ""}`}>
+                {step.title}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="cap-detail-desc is-muted">
+          {t("capsule.planning.stepsEmpty")}
+        </p>
+      )}
+
+      <PlanFeatureAction onClick={onOpen}>
+        {t("capsule.planning.openFullPlan")}
+      </PlanFeatureAction>
+    </PlanFeatureCard>
   );
 }
 
@@ -799,63 +831,35 @@ function BuiltinFeatureRow({
   const { t } = useLocale();
   const tone = BUILTIN_STATUS_TONE[feature.status];
   return (
-    <div className={`cap-plan-feature${open ? " is-open" : ""}`}>
-      <div className="cap-item cap-plan-feature-head">
-        <button
-          type="button"
-          className="cap-main cap-row-open"
-          aria-label={
-            open
-              ? t("capsule.planning.rowAriaCollapse", {
-                  title: feature.title,
-                })
-              : t("capsule.planning.rowAriaOpen", { title: feature.title })
-          }
-          aria-expanded={open}
-          aria-controls={`plan-builtin-${feature.id}`}
-          onClick={onToggle}
-        >
-          <span className="cap-plan-line">
-            <span className="cap-item-title">{feature.title}</span>
-            <span className={`cap-pill cap-plan-prio${tone ? ` ${tone}` : ""}`}>
-              {STATUS_META[feature.status].label}
-            </span>
+    <PlanFeatureCard
+      domId={`plan-builtin-${feature.id}`}
+      title={feature.title}
+      open={open}
+      onToggle={onToggle}
+      status={
+        <span className={`cap-pill cap-plan-prio${tone ? ` ${tone}` : ""}`}>
+          {STATUS_META[feature.status].label}
+        </span>
+      }
+      meta={
+        <>
+          <PlanningPriorityPill priority={feature.priority} />
+          <span className="cap-item-sub">{feature.description}</span>
+        </>
+      }
+    >
+      <p className="cap-detail-desc">{feature.detail}</p>
+      {feature.status === "blocked" && feature.blockedReason ? (
+        <div className="cap-detail-row">
+          <span className="cap-detail-label">
+            {t("capsule.planning.blocked")}
           </span>
-          <span className="cap-plan-meta">
-            <span
-              className={`cap-pill cap-plan-prio${
-                feature.priority === "P0"
-                  ? " tone-overdue"
-                  : feature.priority === "P1"
-                    ? " tone-soon"
-                    : ""
-              }`}
-            >
-              {feature.priority}
-            </span>
-            <span className="cap-item-sub">{feature.description}</span>
-          </span>
-        </button>
-      </div>
-
-      {open && (
-        <div className="cap-task-detail cap-plan-detail" id={`plan-builtin-${feature.id}`}>
-          <p className="cap-detail-desc">{feature.detail}</p>
-          {feature.status === "blocked" && feature.blockedReason ? (
-            <div className="cap-detail-row">
-              <span className="cap-detail-label">
-                {t("capsule.planning.blocked")}
-              </span>
-              <span className="cap-detail-value">{feature.blockedReason}</span>
-            </div>
-          ) : null}
-          <div className="cap-detail-actions">
-            <button type="button" className="cap-mini" onClick={onOpen}>
-              {t("capsule.planning.openFull")}
-            </button>
-          </div>
+          <span className="cap-detail-value">{feature.blockedReason}</span>
         </div>
-      )}
-    </div>
+      ) : null}
+      <PlanFeatureAction onClick={onOpen}>
+        {t("capsule.planning.openFull")}
+      </PlanFeatureAction>
+    </PlanFeatureCard>
   );
 }

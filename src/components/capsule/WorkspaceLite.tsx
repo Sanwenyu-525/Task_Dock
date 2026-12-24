@@ -1,16 +1,23 @@
 //! 工作空间面板（胶囊内）。
 //!
-//! 工作空间是**项目级独立窗口**（`open_project_workspace_window`）。胶囊里做两件事：
-//! 看最近项目（标题下补真实任务/阶段/能力缺口摘要）、点项目打开它的窗口；以及
-//! 「新建项目」入口——胶囊不复制第二套创建表单，导航到完整工作台并自动打开既有
-//! 新建项目弹层（`workspace + sub:"new-project"`，由工作台导航事务在成功后执行）。
+//! 工作空间是**项目级独立窗口**（`open_project_workspace_window`）。胶囊里不再只是
+//! 「点一下开窗」的跳板，而是分两层：
 //!
-//! 数据：`projectHubListProjects()`（真实项目列表）。摘要只用返回的
-//! `taskCount/completedTaskCount/phaseCount/capabilityGapCount`：没有阶段名/进度百分比
-//! 就不显示，不推算「当前阶段」；字段缺失时回落到原有的类型 · 更新日期。
-//! 刷新失败时保留已有项目行 + 顶部过期错误条；只有从未成功加载才显示错误空态。
+//! 1. 列表层：全部项目（按更新时间倒序、可滚动），每行给出真实任务进度与计数摘要；
+//!    行主体进「项目速览」，行尾按钮仍是一键开窗（原来的快路径保留）。
+//! 2. 速览层（`WorkspaceLite.Detail`）：任务/阶段进度、待我验收的交付物（可当场
+//!    通过 / 驳回）、最近动态；底栏把「打开工作空间」作为离开胶囊的出口。
+//!
+//! 数据：`projectHubListProjects()`（真实项目列表）+ `projectHubGetProject()`（速览）。
+//! 摘要只用返回的 `taskCount/completedTaskCount/phaseCount/capabilityGapCount`：
+//! 没有阶段名/进度百分比就不显示，不推算「当前阶段」；字段缺失时回落到
+//! 类型 · 更新日期。刷新失败时保留已有项目行 + 顶部过期错误条；只有从未成功
+//! 加载才显示错误空态。
+//!
+//! 「新建项目」仍走导航事务到完整工作台并自动打开既有新建项目弹层
+//! （`workspace + sub:"new-project"`）：胶囊不复制第二套创建表单。
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, FolderKanban, Plus, RefreshCw } from "lucide-react";
 import {
   openProjectWorkspaceWindow,
@@ -21,42 +28,11 @@ import { errorMessage } from "../../lib/errors";
 import { useLocale } from "../../hooks/useLocale";
 import { EmptyState, PanelHead } from "./PanelKit";
 import { openWorkbenchTarget } from "./actions";
+import { projectSummary, taskProgress } from "./WorkspaceLite.shared";
+import WorkspaceDetail from "./WorkspaceLite.Detail";
 
-/** 面板里最多列几个项目：按更新时间倒序，超过就滚动。 */
-const MAX_PROJECTS = 5;
-
-function formatDay(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-/** 只用返回的真实计数字段拼摘要：缺失/0 的段省略，不写假 0 或推算进度。 */
-function projectSummary(
-  project: ProjectHubProjectSummary,
-  t: ReturnType<typeof useLocale>["t"],
-): string {
-  const parts: string[] = [];
-  if (typeof project.taskCount === "number" && project.taskCount > 0) {
-    parts.push(
-      t("capsule.workspace.taskSummary", {
-        done: project.completedTaskCount ?? 0,
-        total: project.taskCount,
-      }),
-    );
-  }
-  if (typeof project.phaseCount === "number" && project.phaseCount > 0) {
-    parts.push(t("capsule.workspace.phaseSummary", { count: project.phaseCount }));
-  }
-  if (typeof project.capabilityGapCount === "number" && project.capabilityGapCount > 0) {
-    parts.push(t("capsule.workspace.gapSummary", { count: project.capabilityGapCount }));
-  }
-  if (parts.length > 0) return parts.join(" · ");
-  return t("capsule.workspace.projectMeta", {
-    kind: project.kind,
-    day: formatDay(project.updatedAt),
-  });
-}
+/** 返回列表前留给返回箭头描线收回动画的时长（与 .cap-ws-back-draw-out 对齐）。 */
+const BACK_LEAVE_MS = 180;
 
 export default function WorkspaceLite() {
   const { t } = useLocale();
@@ -66,6 +42,36 @@ export default function WorkspaceLite() {
   const [opening, setOpening] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /** 当前打开速览的项目 ID；null = 列表层。 */
+  const [detailId, setDetailId] = useState<string | null>(null);
+  /** 返回列表过渡中：先让返回箭头播完离场动画，再真正切回列表。 */
+  const [leavingDetail, setLeavingDetail] = useState(false);
+  const backTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (backTimer.current !== null) window.clearTimeout(backTimer.current);
+    };
+  }, []);
+
+  const openDetail = (id: string) => {
+    if (backTimer.current !== null) {
+      window.clearTimeout(backTimer.current);
+      backTimer.current = null;
+    }
+    setLeavingDetail(false);
+    setDetailId(id);
+  };
+
+  const closeDetail = () => {
+    if (leavingDetail) return;
+    setLeavingDetail(true);
+    backTimer.current = window.setTimeout(() => {
+      backTimer.current = null;
+      setDetailId(null);
+      setLeavingDetail(false);
+    }, BACK_LEAVE_MS);
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -85,12 +91,15 @@ export default function WorkspaceLite() {
     void load();
   }, [load]);
 
-  const recent = useMemo(() => {
-    const list = projects ?? [];
-    return [...list]
-      .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))
-      .slice(0, MAX_PROJECTS);
-  }, [projects]);
+  // 全部项目都列出来：胶囊是找项目的地方，截断到 5 个会让后面的项目在胶囊里消失
+  // （列表区自己滚动，不跟面板抢高度）。
+  const ordered = useMemo(
+    () =>
+      [...(projects ?? [])].sort((a, b) =>
+        (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""),
+      ),
+    [projects],
+  );
 
   const openWindow = async (projectId?: string) => {
     if (opening !== null) return;
@@ -124,6 +133,16 @@ export default function WorkspaceLite() {
     }
   };
 
+  const detailProject = detailId
+    ? (ordered.find((p) => p.id === detailId) ?? null)
+    : null;
+
+  if (detailProject) {
+    return (
+      <WorkspaceDetail project={detailProject} leaving={leavingDetail} onBack={closeDetail} />
+    );
+  }
+
   const firstLoadError = error !== null && projects === null;
   const staleError = error !== null && projects !== null;
   const sub = firstLoadError
@@ -131,7 +150,7 @@ export default function WorkspaceLite() {
     : loading && projects === null
       ? t("capsule.workspace.loading")
       : t("capsule.workspace.sub", { count: projects?.length ?? 0 });
-  const empty = !loading && !firstLoadError && recent.length === 0;
+  const empty = !loading && !firstLoadError && ordered.length === 0;
 
   return (
     <>
@@ -166,7 +185,7 @@ export default function WorkspaceLite() {
         }
       />
 
-      <div className="cap-list cap-list--rows">
+      <div className="cap-list cap-ws-list">
         {firstLoadError ? (
           <EmptyState
             icon={<FolderKanban size={22} strokeWidth={1.6} aria-hidden="true" />}
@@ -201,28 +220,48 @@ export default function WorkspaceLite() {
           />
         ) : null}
 
-        {recent.map((p) => {
+        {ordered.map((p) => {
           const summary = projectSummary(p, t);
-          const metaTitle = `${p.description ? `${p.description} · ` : ""}${p.kind} · ${formatDay(p.updatedAt)} · ${summary}`;
+          const progress = taskProgress(p);
+          const metaTitle = `${p.description ? `${p.description} · ` : ""}${p.kind} · ${summary}`;
           return (
-            <button
-              key={p.id}
-              type="button"
-              className="cap-file-row"
-              title={metaTitle}
-              aria-label={t("capsule.workspace.openProjectAria", { name: p.name })}
-              disabled={opening !== null}
-              onClick={() => void openWindow(p.id)}
-            >
-              <span className="cap-file-icon" aria-hidden="true">
-                <FolderKanban size={15} strokeWidth={1.8} />
-              </span>
-              <span className="cap-file-text">
-                <span className="cap-file-name">{p.name}</span>
-                <span className="cap-file-path cap-ws-summary">{summary}</span>
-              </span>
-              <ArrowUpRight size={13} strokeWidth={1.9} className="cap-file-copy" aria-hidden="true" />
-            </button>
+            <div className="cap-card cap-ws-item" key={p.id}>
+              <button
+                type="button"
+                className="cap-file-row cap-ws-main"
+                data-tip={metaTitle}
+                data-tip-full=""
+                aria-label={t("capsule.workspace.openRowAria", { name: p.name })}
+                onClick={() => openDetail(p.id)}
+              >
+                <span className="cap-file-icon" aria-hidden="true">
+                  <FolderKanban size={15} strokeWidth={1.8} />
+                </span>
+                <span className="cap-file-text">
+                  <span className="cap-file-name">{p.name}</span>
+                  <span className="cap-file-path cap-ws-meta">
+                    <span className="cap-ws-meta-text">{summary}</span>
+                    {/* 进度条排在文案右侧：每行文案都从同一 x 起排，不因「有没有任务」左右跳 */}
+                    {progress ? (
+                      <span className="cap-ws-bar" aria-hidden="true">
+                        <i style={{ width: `${progress.pct}%` }} />
+                      </span>
+                    ) : null}
+                  </span>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="cap-mini is-icon cap-ws-trail"
+                aria-label={t("capsule.workspace.openProjectAria", { name: p.name })}
+                data-tip={t("capsule.workspace.openWindow")}
+                data-tip-placement="left"
+                disabled={opening !== null}
+                onClick={() => void openWindow(p.id)}
+              >
+                <ArrowUpRight size={13} strokeWidth={1.9} aria-hidden="true" />
+              </button>
+            </div>
           );
         })}
       </div>

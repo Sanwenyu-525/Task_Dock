@@ -18,6 +18,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { act } from "react";
 
+// 胶囊面板会经 useMobileCastCore 订阅 Tauri 投屏事件；jsdom 没有 Tauri 运行时，此处桩掉。
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async () => () => {}),
+}));
+
 vi.mock("../../lib/bridge", () => ({
   createFromQuickAdd: async () => undefined,
   createTask: async () => undefined,
@@ -44,6 +49,8 @@ vi.mock("../../lib/bridge", () => ({
   fsKnownFoldersList: async () => [],
   fsOpenTerminal: async () => undefined,
   fsShowProperties: async () => undefined,
+  // 暂存架分组：面板/暂存相关 store 初始化时会读取，补齐导出避免 mock 缺键。
+  shelfGroups: async () => [],
 }));
 
 vi.mock("../../lib/workbenchNav", async (importOriginal) => {

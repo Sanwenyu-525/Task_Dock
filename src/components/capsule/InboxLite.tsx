@@ -750,7 +750,7 @@ export default function InboxLite() {
 
           {confirmDelete && !batchMode && (
             <div
-              className="cap-confirm"
+              className="cap-card cap-confirm"
               role="alertdialog"
               aria-label={t("capsule.inbox.deleteConfirmAria")}
             >
@@ -783,7 +783,7 @@ export default function InboxLite() {
 
           {batchConfirm && batchMode && (
             <div
-              className="cap-confirm"
+              className="cap-card cap-confirm"
               role="alertdialog"
               aria-label={t("capsule.inbox.batchConfirmAria")}
             >

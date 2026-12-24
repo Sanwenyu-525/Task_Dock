@@ -120,6 +120,45 @@ describe("胶囊面板刻度守卫（P0）", () => {
     expect(violations, `字号越出四档：\n${violations.join("\n")}`).toEqual([]);
   });
 
+  it("分区/分组标题统一用 group-title 层级（≥ 下属内容），不得退到 meta/num 小字", () => {
+    const headingSelectors = [
+      ".cap-ws-section-head",
+      ".cap-file-section",
+      ".cap-file-section.cap-fs-section-head",
+      ".cap-plan-section-title",
+      ".cap-aux-title",
+      ".cap-aux-group-name",
+      ".cap-shelf-recent-title",
+    ];
+    const violations: string[] = [];
+    for (const selector of headingSelectors) {
+      const bodies = capsuleRules()
+        .filter((r) => r.selector.split(",").some((part) => part.trim() === selector))
+        .map((r) => declarationsOf(r.body));
+      if (bodies.length === 0) {
+        violations.push(`${selector} → 缺少分区标题样式`);
+        continue;
+      }
+      const all = bodies.flat();
+      const fontSize = all.filter((d) => d.prop === "font-size").map((d) => d.value);
+      const fontWeight = all.filter((d) => d.prop === "font-weight").map((d) => d.value);
+      const color = all.filter((d) => d.prop === "color").map((d) => d.value);
+      if (!fontSize.includes("var(--cap-font-group-title)")) {
+        violations.push(`${selector} → font-size 应使用 var(--cap-font-group-title)`);
+      }
+      if (fontSize.some((v) => /--cap-font-(?:meta|num)/.test(v))) {
+        violations.push(`${selector} → 分区标题不得使用 meta/num 字号`);
+      }
+      if (!fontWeight.some((v) => /font-weight-group-title|\b700\b/.test(v))) {
+        violations.push(`${selector} → 分区标题字重至少 700`);
+      }
+      if (!color.includes("var(--cap-text-1)")) {
+        violations.push(`${selector} → 分区标题应使用主文字色`);
+      }
+    }
+    expect(violations, `分区标题层级不统一：\n${violations.join("\n")}`).toEqual([]);
+  });
+
   it("圆角只用 token（禁止 7/9/11/24 这类字面值）", () => {
     const violations: string[] = [];
     for (const rule of capsuleRules()) {
@@ -184,6 +223,7 @@ describe("胶囊面板刻度守卫（P0）", () => {
       "--cap-font-title:",
       "--cap-font-body:",
       "--cap-font-meta:",
+      "--cap-font-group-title:",
       "--cap-font-num:",
       "--cap-control-h:",
       "--cap-control-h-sm:",
@@ -201,6 +241,61 @@ describe("胶囊面板刻度守卫（P0）", () => {
     for (const block of blocks) {
       const missing = REQUIRED.filter((token) => !block.body.includes(token));
       expect(missing, `${block.selector} 缺少 token：${missing.join(", ")}`).toEqual([]);
+    }
+  });
+
+  it("Card 级表面只能由 .cap-card 提供（各面板不再自带卡面）", () => {
+    // 用户要求「卡片样式抽象成全局样式，整个胶囊面板都能用」：
+    // 卡面只允许出现在 `.cap-card` 一处，组件里再抄一遍 background 就等于又分叉了一套。
+    const faceDecls = RULES.filter((r) => /background:\s*var\(--cap-card-face\)/.test(r.body));
+    expect(
+      faceDecls.map((r) => r.selector),
+      "卡面必须走 .cap-card，组件里不要重抄 background: var(--cap-card-face)",
+    ).toEqual([".cap-card"]);
+
+    const card = RULES.find((r) => r.selector.trim() === ".cap-card");
+    expect(card, "缺少全局卡片样式 .cap-card").toBeTruthy();
+    expect(card!.body).toMatch(
+      /border-radius:\s*var\(--cap-card-radius,\s*var\(--cap-radius-card\)\)/,
+    );
+    expect(card!.body).toMatch(/box-shadow:\s*var\(--cap-card-shadow\)/);
+
+    // 交互态也只在全局卡片里定义一次：hover 换卡面、焦点统一 2px outline。
+    const hover = RULES.find(
+      (r) => r.selector.includes(".cap-card.is-interactive") && /:hover/.test(r.selector),
+    );
+    expect(hover?.body, "可点卡片缺少 hover 卡面").toMatch(
+      /background:\s*var\(--cap-card-face-hover\)/,
+    );
+    const focus = RULES.find(
+      (r) => r.selector.includes(".cap-card.is-interactive") && /:focus-visible/.test(r.selector),
+    );
+    expect(focus?.body, "可点卡片缺少键盘焦点").toMatch(/outline:\s*2px solid var\(--accent\)/);
+
+    // 形状差异靠局部变量覆盖，不允许再写死圆角
+    expect(card!.body).not.toMatch(/\d+px/);
+  });
+
+  it("Card 级表面必须与 Panel 可见区分：卡面压色 + 1px ring", () => {
+    // 用户反馈「卡片和背景的区分度不高」：浅色面板本身接近纯白，原来的卡面只是
+    // 90%→66% 的白色叠层，真机上卡面与面板像素完全相同（#FFFFFF）。
+    // 规范 §2.1 要求 Card 自带 1px ring，此前只有顶部高光 + 投影，白底上等于没有轮廓。
+    const blocks = RULES.filter(
+      (r) =>
+        /(?:^|[\s,])\.capsule-dock$/.test(r.selector.trim()) &&
+        r.body.includes("--cap-card-face:"),
+    );
+    expect(blocks.length, "卡面 token 应同时存在于浅色与深色两块").toBe(2);
+    for (const block of blocks) {
+      const dark = block.selector.includes('data-theme="dark"');
+      const tag = dark ? "深色" : "浅色";
+      // 浅色必须把 ink 压进 paper（让卡面比面板暗一档）；深色保持 paper 低透明度叠层。
+      const mixed = dark
+        ? /--cap-card-face:[\s\S]{0,240}?var\(--c-paper\) \d/
+        : /--cap-card-face:[\s\S]{0,240}?var\(--c-ink\) \d/;
+      expect(mixed.test(block.body), `${tag}卡面没有压色，白底上会和面板同色`).toBe(true);
+      const ring = /--cap-card-shadow:[\s\S]{0,320}?inset 0 0 0 1px/;
+      expect(ring.test(block.body), `${tag} Card 缺少 1px ring`).toBe(true);
     }
   });
 });

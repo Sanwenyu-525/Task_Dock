@@ -9,11 +9,13 @@
 //! - 分段筛选是内凹容器 + 白色凸起药丸（唯一的「多选一」语言）；
 //! - 「一格一实体」用 14px 卡片，长列表用扁平行 + 1px 发丝线。
 
-import { useRef, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { Search, X } from "lucide-react";
 import { useDragRegion } from "../../lib/dragCursorSession";
 import { useLocale } from "../../hooks/useLocale";
 import { usePanelClose } from "./panelClose";
+import { usePanelSearch } from "./panelSearch";
+import { SegScrollRail } from "./SegScrollRail";
 
 /**
  * 面板标题（五个工具面板共用）。
@@ -64,11 +66,18 @@ export function PanelHead({
   title,
   sub,
   actions,
+  back,
   layout = "stack",
 }: {
   title: string;
   sub?: ReactNode;
   actions?: ReactNode;
+  /**
+   * 二级视图的返回按钮：渲染在标题左侧（左上角），与剪贴板二级页
+   * （`ClipboardLiteShell`）的返回位置一致；右上角 `actions` 留给刷新/关闭等本页操作。
+   * 传了它就相当于声明「这是从上一级进来的子页」。
+   */
+  back?: ReactNode;
   /**
    * `stack`（默认）：标题在上、说明在下，六个面板既有结构不变；
    * `inline`：说明移到标题右侧同一行，用于标题区需要压缩高度、且说明只是
@@ -79,13 +88,18 @@ export function PanelHead({
   const headRef = useDragRegion<HTMLElement>();
   const { t } = useLocale();
   const onClose = usePanelClose();
+  const panelSearch = usePanelSearch();
+  // 全局搜索入口只在胶囊内、一级面板头部出现：二级视图（带返回）已有自己的层级，
+  // 搜索视图自身（active）不再重复显示入口。
+  const showSearch = !!panelSearch && !panelSearch.active && !back;
 
   return (
     <header
       ref={headRef}
-      className="cap-head ui-drag-surface ui-drag-session"
+      className={`cap-head ui-drag-surface ui-drag-session${back ? " has-back" : ""}`}
       data-tauri-drag-region
     >
+      {back ? <div className="cap-head-back">{back}</div> : null}
       <div
         className={`cap-head-text ui-drag-surface${layout === "inline" ? " cap-head-text--inline" : ""}`}
         data-tauri-drag-region
@@ -99,8 +113,21 @@ export function PanelHead({
           </span>
         ) : null}
       </div>
-      {actions || onClose ? (
+      {actions || onClose || showSearch ? (
         <div className="cap-actions">
+          {showSearch ? (
+            <button
+              type="button"
+              className="cap-iconbtn"
+              data-cap-search-trigger="true"
+              aria-label={t("capsule.search.openAria")}
+              data-tip={t("capsule.search.openTip")}
+              data-tip-placement="bottom"
+              onClick={panelSearch!.open}
+            >
+              <Search size={15} strokeWidth={2} aria-hidden="true" />
+            </button>
+          ) : null}
           {actions}
           <PanelCloseButton label={t("capsule.panel.closeTitle", { title })} />
         </div>
@@ -146,12 +173,43 @@ export function Segmented<T extends string>({
   idPrefix?: string;
   /** 与 tabs 关联的面板 id（`aria-controls`）；调用方负责给面板加 aria-labelledby */
   panelId?: string;
-  /** 附加类名（例如任务面板 7 段需要横向滚动：`cap-seg--scroll`） */
+  /** 附加类名（例如任务面板 8 段需要横向滚动：`cap-seg--scroll`） */
   className?: string;
 }) {
   const tabId = (v: T) => (idPrefix ? `${idPrefix}-tab-${v}` : undefined);
   const index = Math.max(0, options.findIndex((o) => o.value === value));
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  // 横向滚动变体（`cap-seg--scroll`）在分段盒下方配一条细滚动条（原生滚动条按
+  // 契约隐藏）：位置/宽度跟随 scrollLeft，可拖可点，不改变 32px 控件高度。
+  const scrollable = className?.split(/\s+/).includes("cap-seg--scroll") ?? false;
+  const layoutKey = `${value}|${options.map((o) => `${o.label}:${o.count ?? ""}`).join("|")}`;
+  // 滑动药丸（2026-12-18 选型 04-A，见 ui-themes/26）：绝对定位的 .cap-seg-thumb
+  // 跟随选中项，几何从按钮实测写入 --cap-seg-thumb-x / -w。首帧只定位不滑动
+  //（下一帧才置 data-seg-thumb="ready" 打开过渡），之后切换与尺寸变化都会重测。
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const apply = () => {
+      const active = root.querySelector<HTMLElement>('.cap-seg-btn[aria-selected="true"]');
+      if (!active) {
+        root.removeAttribute("data-seg-thumb");
+        return;
+      }
+      root.style.setProperty("--cap-seg-thumb-x", `${active.offsetLeft}px`);
+      root.style.setProperty("--cap-seg-thumb-w", `${active.offsetWidth}px`);
+      if (root.getAttribute("data-seg-thumb") !== "ready") {
+        requestAnimationFrame(() => {
+          if (root.isConnected) root.setAttribute("data-seg-thumb", "ready");
+        });
+      }
+    };
+    apply();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(apply);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [value, layoutKey]);
   /** 键盘切换：先改值，再把焦点落到新选中的 tab（roving tabindex 的标准行为） */
   const select = (nextIndex: number) => {
     const option = options[nextIndex];
@@ -163,12 +221,14 @@ export function Segmented<T extends string>({
     if (options.length === 0) return;
     select((index + delta + options.length) % options.length);
   };
-  return (
+  const list = (
     <div
+      ref={rootRef}
       className={`cap-seg${className ? ` ${className}` : ""}`}
       role="tablist"
       aria-label={label}
     >
+      <span className="cap-seg-thumb" aria-hidden="true" />
       {options.map((o, i) => (
         <button
           key={o.value}
@@ -209,6 +269,13 @@ export function Segmented<T extends string>({
         </button>
       ))}
     </div>
+  );
+  if (!scrollable) return list;
+  return (
+    <>
+      {list}
+      <SegScrollRail scrollerRef={rootRef} layoutKey={layoutKey} />
+    </>
   );
 }
 

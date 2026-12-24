@@ -60,7 +60,7 @@ export default function DragStatusNotice({
 
   return (
     <div
-      className={`cap-drop-notice is-${tone}`}
+      className={`cap-card cap-drop-notice is-${tone}`}
       role={tone === "error" ? "alert" : "status"}
       data-drag-notice={tone}
     >

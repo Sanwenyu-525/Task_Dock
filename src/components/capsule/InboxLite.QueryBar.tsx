@@ -7,6 +7,7 @@
 import { ListChecks } from "lucide-react";
 import type { CaptureKind } from "../../lib/bridge";
 import { useLocale } from "../../hooks/useLocale";
+import { useHorizontalWheelScroll } from "./useHorizontalWheelScroll";
 import { SearchField } from "../ui";
 import type { CaptureLiteStatus } from "../../store/useCaptureStore";
 
@@ -44,6 +45,7 @@ export default function InboxLiteQueryBar({
   disabled = false,
 }: InboxLiteQueryBarProps) {
   const { t } = useLocale();
+  const kindsRef = useHorizontalWheelScroll<HTMLDivElement>();
 
   return (
     <div className="cap-inbox-query">
@@ -86,6 +88,7 @@ export default function InboxLiteQueryBar({
           ))}
         </div>
         <div
+          ref={kindsRef}
           className="cap-inbox-kinds"
           role="group"
           aria-label={t("capsule.inbox.kindAria")}

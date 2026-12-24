@@ -304,7 +304,7 @@ export default function ClipboardLite() {
 
       {confirmDelete && (
         <div
-          className="cap-confirm"
+          className="cap-card cap-confirm"
           role="alertdialog"
           aria-label={t("capsule.clipboard.deleteConfirmAria")}
         >

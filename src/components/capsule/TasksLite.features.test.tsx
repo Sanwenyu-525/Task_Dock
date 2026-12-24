@@ -148,7 +148,7 @@ describe("任务分段计数与今日完成", () => {
     const counts = Array.from(document.querySelectorAll(".cap-seg-btn")).map(
       (btn) => btn.querySelector(".cap-seg-count")?.textContent ?? null,
     );
-    expect(counts).toEqual([null, "3", "2", "4", null, "1", null]);
+    expect(counts).toEqual([null, "3", "2", "4", null, "1", null, null]);
     unmount();
 
     useTasksStore.setState({ stats: { ...STATS }, statsError: "boom" });
@@ -207,6 +207,120 @@ describe("任务分段计数与今日完成", () => {
     await screen.findByText("今天完成 0");
     expect(screen.getByText("仅显示今天最近 12 条已完成")).toBeTruthy();
     expect(screen.queryByText("今天完成 12")).toBeNull();
+  });
+
+  it("长期待办分段走后端 view=undated，只展示无截止时间的任务", async () => {
+    const undatedTask = task("u1", "整理旧照片");
+    const datedTask = task("s1", "交房租", { due_at: "2026-12-20T09:00:00.000Z" });
+    listTasks.mockImplementation(async (args: { view?: string }) => {
+      if (args.view === "undated") return [undatedTask];
+      return [datedTask, undatedTask];
+    });
+    render(<TasksLite />);
+    await screen.findByText("交房租");
+
+    act(() => screen.getByRole("tab", { name: "长期待办" }).click());
+    await screen.findByText("整理旧照片");
+    expect(screen.queryByText("交房租")).toBeNull();
+    expect(listTasks).toHaveBeenLastCalledWith({
+      view: "undated",
+      status: "pending",
+      sort: "due",
+      limit: 12,
+    });
+  });
+
+  it("长期待办为空时给出该分段的专用空态", async () => {
+    listTasks.mockResolvedValue([]);
+    render(<TasksLite />);
+    await screen.findByRole("tab", { name: "长期待办" });
+    act(() => screen.getByRole("tab", { name: "长期待办" }).click());
+    await screen.findByText("暂无长期待办");
+  });
+});
+
+describe("分段条横向滚动（8 段溢出的收边）", () => {
+  /** jsdom 无布局：给滚动容器钉上 500/300 的可滚范围。 */
+  function pinScrollRange(scroller: HTMLElement) {
+    Object.defineProperty(scroller, "scrollWidth", { configurable: true, value: 500 });
+    Object.defineProperty(scroller, "clientWidth", { configurable: true, value: 300 });
+  }
+  function rectOf(left: number, right: number): DOMRect {
+    return {
+      left,
+      right,
+      top: 0,
+      bottom: 32,
+      width: right - left,
+      height: 32,
+      x: left,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect;
+  }
+
+  it("可滚的一侧才显示渐隐：起点淡右、滚到头淡左、中间两侧都淡", async () => {
+    listTasks.mockResolvedValue([]);
+    render(<TasksLite />);
+    const tab = await screen.findByRole("tab", { name: "长期待办" });
+    const scroller = tab.closest(".cap-seg--scroll") as HTMLElement;
+    const wrap = scroller.parentElement as HTMLElement;
+    pinScrollRange(scroller);
+
+    fireEvent.scroll(scroller);
+    await waitFor(() => expect(wrap.dataset.fadeRight).toBe("true"));
+    expect(wrap.dataset.fadeLeft).toBeUndefined();
+
+    scroller.scrollLeft = 200; // 滚到最右
+    fireEvent.scroll(scroller);
+    await waitFor(() => expect(wrap.dataset.fadeLeft).toBe("true"));
+    expect(wrap.dataset.fadeRight).toBeUndefined();
+
+    scroller.scrollLeft = 100; // 中间
+    fireEvent.scroll(scroller);
+    await waitFor(() => expect(wrap.dataset.fadeRight).toBe("true"));
+    expect(wrap.dataset.fadeLeft).toBe("true");
+  });
+
+  it("鼠标滚轮在分段条上直接横滑，不按 Shift；Ctrl+滚轮不拦截", async () => {
+    listTasks.mockResolvedValue([]);
+    render(<TasksLite />);
+    const tab = await screen.findByRole("tab", { name: "长期待办" });
+    const scroller = tab.closest(".cap-seg--scroll") as HTMLElement;
+    pinScrollRange(scroller);
+    scroller.scrollLeft = 0;
+
+    const allowed = fireEvent.wheel(scroller, { deltaY: 60 });
+    expect(allowed).toBe(false); // preventDefault 已调用：不让纵向滚轮带着列表滚
+    expect(scroller.scrollLeft).toBe(60);
+
+    const ctrlAllowed = fireEvent.wheel(scroller, { deltaY: 60, ctrlKey: true });
+    expect(ctrlAllowed).toBe(true);
+    expect(scroller.scrollLeft).toBe(60);
+  });
+
+  it("切换分段时选中药丸两侧留出渐隐带（30px）；已完整可见就不动", async () => {
+    listTasks.mockResolvedValue([]);
+    render(<TasksLite />);
+    const scheduledTab = await screen.findByRole("tab", { name: "日程" });
+    const scroller = scheduledTab.closest(".cap-seg--scroll") as HTMLElement;
+    const scrollBy = vi.fn();
+    scroller.scrollBy = scrollBy;
+    pinScrollRange(scroller);
+    scroller.getBoundingClientRect = () => rectOf(0, 300);
+
+    // 「日程」右缘在 320（超出可视区右侧 20px）→ 向右滚 20 + 30 的渐隐带
+    scheduledTab.getBoundingClientRect = () => rectOf(240, 320);
+    fireEvent.click(scheduledTab);
+    await waitFor(() => expect(scrollBy).toHaveBeenCalledWith({ left: 50, behavior: "smooth" }));
+
+    // 再点已经舒适可见的「全部」（8..48，离两侧都 > 30px）→ 不再滚动
+    scrollBy.mockClear();
+    const allTab = screen.getByRole("tab", { name: "全部" });
+    allTab.getBoundingClientRect = () => rectOf(8, 48);
+    fireEvent.click(allTab);
+    await waitFor(() => expect(screen.getByRole("tab", { name: "全部" }).getAttribute("aria-selected")).toBe("true"));
+    expect(scrollBy).not.toHaveBeenCalled();
   });
 });
 

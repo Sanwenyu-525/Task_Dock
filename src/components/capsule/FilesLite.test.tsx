@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 //! 文件工作区面板（胶囊内，只读缩小版资源管理器）：
-//! 首页收藏/最近 + 位置与驱动器入口；目录浏览/分页/错误态/切换目录竞态；
+//! 首页目录 chips / 最近 / 位置与驱动器入口；目录浏览/分页/错误态/切换目录竞态；
 //! 只做只读命令，不写文件工作区 store/设置。
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -23,11 +23,17 @@ const fsReveal = vi.fn();
 const fsKnownFoldersList = vi.fn();
 const fsOpenTerminal = vi.fn();
 const fsShowProperties = vi.fn();
+const fsDeletePaths = vi.fn();
+const fsDeleteJobStart = vi.fn();
+const pickFolder = vi.fn();
 
 vi.mock("../../lib/clipboard", () => ({ copyText: (text: string) => copyText(text) }));
 vi.mock("../../lib/workbenchNav", () => ({
   openWorkbench: vi.fn(async () => ({ ok: true, status: "succeeded" })),
   openWorkbenchHome: vi.fn(async () => ({ ok: true, status: "succeeded" })),
+}));
+vi.mock("../../lib/filesWorkspace/folderPicker", () => ({
+  pickFolder: (...a: unknown[]) => pickFolder(...a),
 }));
 vi.mock("../../lib/bridge", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/bridge")>();
@@ -40,14 +46,25 @@ vi.mock("../../lib/bridge", async (importOriginal) => {
     fsKnownFoldersList: (...a: unknown[]) => fsKnownFoldersList(...a),
     fsOpenTerminal: (...a: unknown[]) => fsOpenTerminal(...a),
     fsShowProperties: (...a: unknown[]) => fsShowProperties(...a),
+    fsDeletePaths: (...a: unknown[]) => fsDeletePaths(...a),
+    fsDeleteJobStart: (...a: unknown[]) => fsDeleteJobStart(...a),
   };
 });
 
 import FilesLite from "./FilesLite";
 import { openWorkbench } from "../../lib/workbenchNav";
+import {
+  __resetDirCacheForTests,
+  resetDirEventBridgeForTests,
+} from "../../lib/filesWorkspace/dirCache";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
-import { FILE_WORKSPACE_SETTING_KEY, GLOBAL_STATE_KEY } from "../../lib/filesWorkspace/persist";
+import {
+  bindSettingsStore,
+  FILE_WORKSPACE_SETTING_KEY,
+  GLOBAL_STATE_KEY,
+  readFilesWorkspacePersisted,
+} from "../../lib/filesWorkspace/persist";
 import { useUiStore } from "../../store/useUiStore";
 
 const PINNED = ["D:\\Work\\TaskDock"];
@@ -103,6 +120,8 @@ function place(name: string, path: string, over: Partial<FsPlace> = {}): FsPlace
 
 beforeEach(() => {
   cleanup();
+  __resetDirCacheForTests();
+  resetDirEventBridgeForTests();
   localStorage.clear();
   copyText.mockReset().mockResolvedValue(true);
   fsListDir.mockReset();
@@ -117,22 +136,27 @@ beforeEach(() => {
   fsListDir.mockResolvedValue(listing("D:\\", []));
   fsOpen.mockResolvedValue(undefined);
   fsReveal.mockResolvedValue(undefined);
-  useFilesWorkspaceStore.setState({ pinnedDirs: [], recentDirs: [] });
+  useFilesWorkspaceStore.setState({ pinnedDirs: [], recentDirs: [], dirSections: [] });
+  fsKnownFoldersList.mockResolvedValue([]);
   useSettingsStore.setState({ settings: null });
   useUiStore.setState({ toasts: [] });
 });
 
 describe("FilesLite 首页", () => {
-  it("收藏目录不会在最近目录里重复出现，并提供位置与驱动器入口", () => {
+  it("首页目录以顶部 chip 呈现且不在最近目录里重复出现，并提供位置与驱动器入口", () => {
     useFilesWorkspaceStore.setState({ pinnedDirs: PINNED, recentDirs: RECENT });
     render(<FilesLite />);
     expect(screen.getAllByText("TaskDock")).toHaveLength(1);
     expect(screen.getByText("Downloads")).toBeTruthy();
-    expect(screen.getByText("收藏 1 · 最近 1")).toBeTruthy();
+    expect(screen.getByText("目录 1 · 最近 1")).toBeTruthy();
+    // 不再有「收藏」分组标题；首页目录（TaskDock）在快速访问 chip 行内可点击进入。
+    expect(screen.queryByText("收藏")).toBeNull();
+    const quick = screen.getByRole("group", { name: "快速访问" });
+    expect(within(quick).getByRole("button", { name: "进入「TaskDock」" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "打开位置与驱动器" })).toBeTruthy();
   });
 
-  it("点目录进入浏览，行尾按钮仍复制路径并给出提示（失败不假装成功）", async () => {
+  it("点目录进入浏览，行尾按钮复制目录名而不是整条路径（失败不假装成功）", async () => {
     useFilesWorkspaceStore.setState({ pinnedDirs: [], recentDirs: [DOWNLOADS] });
     fsListDir.mockResolvedValueOnce(listing(DOWNLOADS, []));
     render(<FilesLite />);
@@ -147,18 +171,23 @@ describe("FilesLite 首页", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "返回上一层" }));
     });
-    await screen.findByRole("button", { name: "复制「Downloads」的路径" });
+    await screen.findByRole("button", { name: "复制「Downloads」的目录名" });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "复制「Downloads」的目录名" }));
+    });
+    await waitFor(() => expect(copyText).toHaveBeenCalledWith("Downloads"));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("已复制目录名"));
+
     copyText.mockResolvedValueOnce(false);
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "复制「Downloads」的路径" }));
+      fireEvent.click(screen.getByRole("button", { name: "复制「Downloads」的目录名" }));
     });
-    await waitFor(() => expect(copyText).toHaveBeenCalledWith(DOWNLOADS));
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("复制失败，请重试"));
   });
 
   it("没有任何目录时保留空态 + 完整页出口（不是一直转圈）", async () => {
     render(<FilesLite />);
-    expect(screen.getByText("还没有收藏或打开过目录")).toBeTruthy();
+    expect(screen.getByText("还没有目录，点「新增目录」添加一个或打开文件夹")).toBeTruthy();
     expect(screen.getByRole("button", { name: "打开位置与驱动器" })).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "打开文件工作区" }));
@@ -188,7 +217,7 @@ describe("FilesLite 首页", () => {
     render(<FilesLite />);
     expect(screen.getByText("task_dock")).toBeTruthy();
     expect(screen.getByText("Desktop")).toBeTruthy();
-    expect(screen.queryByText("还没有收藏或打开过目录")).toBeNull();
+    expect(screen.queryByText("还没有目录，点「新增目录」添加一个或打开文件夹")).toBeNull();
   });
 });
 
@@ -305,7 +334,7 @@ describe("FilesLite 目录浏览", () => {
     expect(screen.getByText("one.txt")).toBeTruthy();
 
     fsListDir.mockResolvedValueOnce(
-      listing(WORK, [entry("two.txt"), entry("three.txt")], {
+      listing(WORK, [entry("three.txt")], {
         nextOffset: 30,
         hasMore: true,
       }),
@@ -411,23 +440,74 @@ describe("FilesLite 首页精修与新增能力", () => {
     await screen.findByText("a.txt");
   });
 
-  it("快速访问读取失败时整条隐藏，不影响收藏/最近列表", async () => {
+  it("系统目录读取失败只隐藏系统项，不隐藏首页目录 chips", async () => {
     useFilesWorkspaceStore.setState({ pinnedDirs: [WORK], recentDirs: [] });
     fsKnownFoldersList.mockRejectedValueOnce(new Error("api down"));
     render(<FilesLite />);
-    expect(screen.getByRole("button", { name: "进入「TaskDock」" })).toBeTruthy();
     await waitFor(() => expect(fsKnownFoldersList).toHaveBeenCalledTimes(1));
-    expect(screen.queryByRole("group", { name: "快速访问" })).toBeNull();
+    const quick = await screen.findByRole("group", { name: "快速访问" });
+    expect(within(quick).getByRole("button", { name: "进入「TaskDock」" })).toBeTruthy();
+    expect(within(quick).queryByRole("button", { name: /快速打开/ })).toBeNull();
   });
 
-  it("收藏与最近同时存在时分组展示，副文用父目录避免重复目录名", () => {
+  it("顶部快捷访问 chips 行：纵向滚轮横向滚动，滚到头不拦外层", async () => {
+    useFilesWorkspaceStore.setState({ pinnedDirs: [WORK], recentDirs: [] });
+    fsKnownFoldersList.mockResolvedValueOnce([]);
+    render(<FilesLite />);
+    const quick = await screen.findByRole("group", { name: "快速访问" });
+    Object.defineProperty(quick, "scrollWidth", { configurable: true, value: 600 });
+    Object.defineProperty(quick, "clientWidth", { configurable: true, value: 300 });
+    quick.scrollLeft = 0;
+
+    const consumed = fireEvent.wheel(quick, { deltaY: 60 });
+    expect(consumed).toBe(false); // preventDefault：纵向滚轮不带着外层列表滚
+    expect(quick.scrollLeft).toBe(60);
+
+    // line 模式：deltaY=2 行 → 32px
+    const lineMode = fireEvent.wheel(quick, { deltaY: 2, deltaMode: 1 });
+    expect(lineMode).toBe(false);
+    expect(quick.scrollLeft).toBe(60 + 2 * 16);
+
+    // 滚到右端后继续向下滚：不再 preventDefault，外层滚动可以接管
+    quick.scrollLeft = 300;
+    const atEdge = fireEvent.wheel(quick, { deltaY: 60 });
+    expect(atEdge).toBe(true);
+    expect(quick.scrollLeft).toBe(300);
+  });
+
+  it("首页目录在顶部 chip 行，列表区只保留最近分组（不再有收藏标题）", () => {
     useFilesWorkspaceStore.setState({ pinnedDirs: [WORK], recentDirs: RECENT });
     render(<FilesLite />);
-    expect(screen.getByText("收藏")).toBeTruthy();
+    expect(screen.queryByText("收藏")).toBeNull();
     expect(screen.getByText("最近")).toBeTruthy();
-    // WORK 的父目录作为副文；不再把目录名重复拼进路径副文
-    expect(screen.getByText("D:\\Work")).toBeTruthy();
-    expect(screen.getByText("C:\\Users\\ASUS")).toBeTruthy();
+    // 最近卡片副文用目录自己的完整路径（不再是父目录）；TaskDock 已在首页目录，不会重复出现在最近里
+    expect(screen.queryByText("C:\\Users\\ASUS")).toBeNull();
+    expect(screen.getByText("C:\\Users\\ASUS\\Downloads")).toBeTruthy();
+  });
+
+  it("首页目录卡片（最近 / 分区）副文显示自身路径，不显示父目录", () => {
+    const EXTRACTED = "D:\\one drive\\OneDrive\\桌面\\下载\\解压缩测试";
+    useFilesWorkspaceStore.setState({
+      pinnedDirs: [],
+      recentDirs: [EXTRACTED],
+      dirSections: [
+        {
+          id: "sec-work",
+          name: "工作",
+          collapsed: false,
+          dirs: ["D:\\Work\\TaskDock"],
+        },
+      ],
+    });
+    const { container } = render(<FilesLite />);
+    const cards = [...container.querySelectorAll(".cap-fs-item .cap-file-path")].map(
+      (node) => node.textContent,
+    );
+    expect(cards).toContain(EXTRACTED);
+    expect(cards).toContain("D:\\Work\\TaskDock");
+    // 父目录绝不能再冒充副文
+    expect(cards).not.toContain("D:\\one drive\\OneDrive\\桌面\\下载");
+    expect(cards).not.toContain("D:\\Work");
   });
 });
 
@@ -685,12 +765,291 @@ describe("FilesLite 行下操作条", () => {
     await screen.findByText("无法打开属性，请重试");
   });
 
-  it("首页收藏/最近目录同样可展开操作条（复制文件名/终端/属性）", async () => {
-    useFilesWorkspaceStore.setState({ pinnedDirs: [WORK], recentDirs: [] });
+  it("首页最近目录卡片同样可展开操作条（复制文件名/终端/属性）", async () => {
+    useFilesWorkspaceStore.setState({ pinnedDirs: [], recentDirs: [WORK] });
     render(<FilesLite />);
     fireEvent.click(screen.getByRole("button", { name: "「TaskDock」的更多操作" }));
     expect(screen.getByRole("group", { name: "「TaskDock」的操作" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "在终端中打开" }));
     await waitFor(() => expect(fsOpenTerminal).toHaveBeenCalledWith(WORK));
+  });
+
+  it("首页最近目录条目的名称复制叫「复制目录名」，复制的是目录名而不是路径", async () => {
+    useFilesWorkspaceStore.setState({ pinnedDirs: [], recentDirs: [WORK] });
+    render(<FilesLite />);
+    fireEvent.click(screen.getByRole("button", { name: "「TaskDock」的更多操作" }));
+    const group = screen.getByRole("group", { name: "「TaskDock」的操作" });
+    expect(within(group).queryByRole("button", { name: "复制文件名" })).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(within(group).getByRole("button", { name: "复制目录名" }));
+    });
+    await waitFor(() => expect(copyText).toHaveBeenLastCalledWith("TaskDock"));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("已复制目录名"));
+  });
+});
+
+describe("FilesLite 首页增删目录（设置快照，不碰磁盘）", () => {
+  // 内存假设置库：绕过真实设置 IPC，直接核对写进 `file_workspace_layouts` 的内容。
+  const fakeSettings: { current: Record<string, unknown> | null; writes: number } = {
+    current: null,
+    writes: 0,
+  };
+
+  const seedGlobal = (pinned: string[], recent: string[]) => {
+    fakeSettings.current = {
+      [FILE_WORKSPACE_SETTING_KEY]: {
+        version: 1,
+        templates: [],
+        recentTemplates: [],
+        states: {
+          [GLOBAL_STATE_KEY]: {
+            tree: { type: "pane", paneId: "p1" },
+            panes: [],
+            activePaneId: "p1",
+            pinnedDirs: pinned,
+            recentDirs: recent,
+          },
+        },
+      },
+    };
+  };
+
+  beforeEach(() => {
+    fakeSettings.current = {};
+    fakeSettings.writes = 0;
+    bindSettingsStore(() => ({
+      settings: fakeSettings.current,
+      update: async (patch: Record<string, unknown>) => {
+        fakeSettings.current = { ...fakeSettings.current, ...patch };
+        // 对齐真实 writeBatch：写回后推一份新快照进设置 store，触发设置快照 memo 重算。
+        useSettingsStore.setState({ settings: { ...fakeSettings.current } as never });
+        fakeSettings.writes += 1;
+      },
+    }));
+    // 非空标记走通「设置快照」分支；真值来自上面的假设置库。
+    useSettingsStore.setState({ settings: { marker: true } as never });
+  });
+
+  it("选目录成功后写入首页目录并渲染新 chip，不触发任何删除类 IPC", async () => {
+    pickFolder.mockResolvedValue({ status: "ok", path: WORK });
+    render(<FilesLite />);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "新增目录" }));
+    });
+
+    await waitFor(() => {
+      const persisted = readFilesWorkspacePersisted();
+      expect(persisted?.states.global?.pinnedDirs).toEqual([WORK]);
+    });
+    expect(screen.getByRole("button", { name: "进入「TaskDock」" })).toBeTruthy();
+    expect(fsDeletePaths).not.toHaveBeenCalled();
+    expect(fsDeleteJobStart).not.toHaveBeenCalled();
+  });
+
+  it("取消选择：设置与列表都不变，给出内联提示", async () => {
+    pickFolder.mockResolvedValue({ status: "cancelled" });
+    render(<FilesLite />);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "新增目录" }));
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe("已取消新增目录"),
+    );
+    const persisted = readFilesWorkspacePersisted();
+    expect(persisted?.states.global?.pinnedDirs ?? []).toEqual([]);
+    expect(persisted?.states.global?.recentDirs ?? []).toEqual([]);
+  });
+
+  it("目录无效/无权限：不写入，给出内联提示", async () => {
+    pickFolder.mockResolvedValue({ status: "invalid", reason: "denied", path: WORK });
+    render(<FilesLite />);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "新增目录" }));
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe("目录不可用或无权限，未添加"),
+    );
+    const persisted = readFilesWorkspacePersisted();
+    expect(persisted?.states.global?.pinnedDirs ?? []).toEqual([]);
+    expect(fsDeletePaths).not.toHaveBeenCalled();
+  });
+
+  it("从首页移除目录：只摘除列表数据（chip 操作面板），不调用删除类命令", async () => {
+    seedGlobal([WORK], []);
+    render(<FilesLite />);
+
+    fireEvent.click(screen.getByRole("button", { name: "目录操作「TaskDock」" }));
+    const actions = screen.getByRole("group", { name: "目录「TaskDock」的操作" });
+    await act(async () => {
+      fireEvent.click(within(actions).getByRole("button", { name: "从首页移除" }));
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe("已从首页移除"),
+    );
+    const persisted = readFilesWorkspacePersisted();
+    expect(persisted?.states.global?.pinnedDirs ?? []).toEqual([]);
+    expect(fsDeletePaths).not.toHaveBeenCalled();
+    expect(fsDeleteJobStart).not.toHaveBeenCalled();
+  });
+
+  it("移除仅最近行：从 recentDirs 摘除", async () => {
+    seedGlobal([], [DOWNLOADS]);
+    render(<FilesLite />);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "从最近移除「Downloads」" }));
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe("已从最近移除"),
+    );
+    const persisted = readFilesWorkspacePersisted();
+    expect(persisted?.states.global?.recentDirs ?? []).toEqual([]);
+    expect(fsDeletePaths).not.toHaveBeenCalled();
+  });
+
+  it("0 条目录时添加目录入口仍可见", () => {
+    render(<FilesLite />);
+    expect(screen.getByRole("button", { name: "新增目录" })).toBeTruthy();
+  });
+});
+
+describe("FilesLite 真实运行边界回归（旧数据 / 畸形数据 / 未 hydrate / 重复 key）", () => {
+  const baseTree = { type: "pane" as const, paneId: "p1" };
+
+  beforeEach(() => {
+    bindSettingsStore(() => useSettingsStore.getState());
+    useFilesWorkspaceStore.setState({
+      hydrated: false,
+      pinnedDirs: [],
+      recentDirs: [],
+      dirSections: [],
+    });
+    useSettingsStore.setState({ settings: null });
+  });
+
+  it("旧版设置快照（没有 dirSections）+ 未 hydrate：胶囊首页正常显示，且无 React 重复 key 报错", () => {
+    useSettingsStore.setState({
+      settings: {
+        [FILE_WORKSPACE_SETTING_KEY]: {
+          version: 1,
+          templates: [],
+          recentTemplates: [],
+          states: {
+            global: {
+              tree: baseTree,
+              panes: [],
+              activePaneId: "p1",
+              pinnedDirs: [WORK],
+              recentDirs: [DOWNLOADS],
+            },
+          },
+        },
+      } as never,
+    });
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      render(<FilesLite />);
+      expect(screen.getByText("目录 1 · 最近 1")).toBeTruthy();
+      expect(
+        within(screen.getByRole("group", { name: "快速访问" })).getByRole("button", {
+          name: "进入「TaskDock」",
+        }),
+      ).toBeTruthy();
+      expect(screen.getByText("Downloads")).toBeTruthy();
+      // 头部与列表都真实挂载（重复 key 曾会让 React 在更新时复用/遗漏其中一个）。
+      expect(document.querySelector(".cap-fs-motion-slot")).toBeTruthy();
+      expect(document.querySelector(".cap-fs-list")).toBeTruthy();
+      const keyWarnings = errSpy.mock.calls.filter((args) =>
+        args.some((arg) => typeof arg === "string" && arg.includes("same key")),
+      );
+      expect(keyWarnings).toEqual([]);
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it("设置快照里的 dirSections 畸形/分区成员非法/重复路径：归一化兜底，不抛错且首页可渲染", () => {
+    useSettingsStore.setState({
+      settings: {
+        [FILE_WORKSPACE_SETTING_KEY]: {
+          version: 1,
+          templates: [],
+          recentTemplates: [],
+          states: {
+            global: {
+              tree: baseTree,
+              panes: [],
+              activePaneId: "p1",
+              pinnedDirs: [WORK, WORK.toLowerCase(), DOWNLOADS],
+              dirSections: [
+                null,
+                { id: "bad id", name: "非法ID", dirs: [WORK] },
+                { id: "empty-name", name: "   ", dirs: [WORK] },
+                { id: "s1", name: "工作", collapsed: false, dirs: [WORK, "D:\\Not\\Pinned"] },
+                { id: "s2", name: "重复分区", collapsed: true, dirs: [WORK], dirsBad: true },
+              ],
+              recentDirs: [DOWNLOADS],
+            },
+          },
+        },
+      } as never,
+    });
+    expect(() => render(<FilesLite />)).not.toThrow();
+    expect(screen.getByRole("button", { name: "折叠分区「工作」" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "展开分区「重复分区」" })).toBeTruthy();
+    // 分区内目录仍在卡片里；重复路径只保留一份 canonical 成员。
+    expect(screen.getByText("TaskDock")).toBeTruthy();
+    expect(screen.getByText("目录 2 · 最近 0")).toBeTruthy();
+  });
+
+  it("store.hydrate 收到旧/畸形 dirSections（缺 dirs / 非数组）不抛错，snapshot 也不炸", () => {
+    expect(() =>
+      act(() => {
+        useFilesWorkspaceStore.getState().hydrate(
+          {
+            tree: baseTree,
+            panes: [],
+            activePaneId: "p1",
+            pinnedDirs: [WORK],
+            recentDirs: [],
+            dirSections: [
+              { id: "s1", name: "空分区", collapsed: false },
+              null,
+              { id: "s2", name: "坏成员", collapsed: false, dirs: "not-an-array" },
+              { id: "s3", name: "正常分区", collapsed: false, dirs: [WORK] },
+            ] as never,
+          } as never,
+          "global",
+        );
+      }),
+    ).not.toThrow();
+    expect(useFilesWorkspaceStore.getState().dirSections).toEqual([
+      { id: "s1", name: "空分区", collapsed: false, dirs: [] },
+      { id: "s2", name: "坏成员", collapsed: false, dirs: [] },
+      { id: "s3", name: "正常分区", collapsed: false, dirs: [WORK] },
+    ]);
+    expect(() => useFilesWorkspaceStore.getState().snapshot()).not.toThrow();
+    expect(() =>
+      act(() => {
+        useFilesWorkspaceStore.setState({ dirSections: "garbage" as never });
+      }),
+    ).not.toThrow();
+    // store 镜像被脏值污染时，snapshot/读取路径也不抛错，首页退化为未分区 chip 正常显示。
+    expect(() => useFilesWorkspaceStore.getState().snapshot()).not.toThrow();
+    render(<FilesLite />);
+    expect(
+      within(screen.getByRole("group", { name: "快速访问" })).getByRole("button", {
+        name: "进入「TaskDock」",
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText("目录 1 · 最近 0")).toBeTruthy();
   });
 });

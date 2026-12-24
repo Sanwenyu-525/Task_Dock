@@ -1,90 +1,46 @@
 /**
  * @vitest-environment jsdom
  */
-//! 手机互传 / 工作空间面板（胶囊内）的真实性约束：
-//! 1. 只读摘要：设备、最近接收、项目列表都来自后端桥，不自己编；
-//! 2. 读取失败是「失败态 + 重试」，不是「还没有设备 / 还没有项目」；
-//! 3. 工作空间的项目行直接用 `openProjectWorkspaceWindow({ projectId })` 开窗，
+//! 工作空间面板（胶囊内）的真实性约束：
+//! 1. 摘要计数（任务/阶段/能力缺口）与项目列表都来自后端桥，不自己编；
+//! 2. 读取失败是「失败态 + 重试」，不是「还没有项目」；
+//! 3. 项目行主体进速览，行尾按钮才用 `openProjectWorkspaceWindow({ projectId })` 开窗，
 //!    后端回执没打开时如实提示，不假装成功。
+//!
+//! 手机互传面板已从「只读摘要」升级为可操作面板，行为测试迁到 `MobileLite.test.tsx`。
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mobileSyncStatus = vi.fn();
-const mobileFileList = vi.fn();
 const projectHubListProjects = vi.fn();
+const projectHubGetProject = vi.fn();
+const projectHubDeliverableTransition = vi.fn();
+const workspaceItemList = vi.fn();
+const workspaceItemSave = vi.fn();
+const collabIssueList = vi.fn();
+const collabEvidenceList = vi.fn();
 const openProjectWorkspaceWindow = vi.fn();
 const openWorkbench = vi.fn();
 
 vi.mock("../../lib/bridge", () => ({
-  mobileSyncStatus: () => mobileSyncStatus(),
-  mobileFileList: () => mobileFileList(),
   projectHubListProjects: () => projectHubListProjects(),
+  projectHubGetProject: (projectId: string) => projectHubGetProject(projectId),
+  projectHubDeliverableTransition: (...args: unknown[]) =>
+    projectHubDeliverableTransition(...args),
+  workspaceItemList: (projectId: string) => workspaceItemList(projectId),
+  workspaceItemSave: (input: unknown) => workspaceItemSave(input),
   openProjectWorkspaceWindow: (input?: { projectId?: string | null }) =>
     openProjectWorkspaceWindow(input),
+}));
+vi.mock("../../lib/collab", () => ({
+  collabIssueList: (...args: unknown[]) => collabIssueList(...args),
+  collabEvidenceList: (...args: unknown[]) => collabEvidenceList(...args),
 }));
 vi.mock("../../lib/workbenchNav", () => ({
   openWorkbench: (...a: unknown[]) => openWorkbench(...a),
 }));
 
-import MobileLite from "./MobileLite";
 import WorkspaceLite from "./WorkspaceLite";
-
-const STATUS = {
-  enabled: true,
-  running: true,
-  port: 4200,
-  lan_ip: "192.168.1.5",
-  base_url: "http://192.168.1.5:4200",
-  server_name: "TaskDock",
-  instance_id: "i-1",
-  fingerprint: "fp",
-  error: null,
-  pairing: null,
-  paired_device: null,
-  devices: [
-    {
-      id: "d1",
-      name: "Pixel 8",
-      platform: "android",
-      created_at: "2026-12-01T10:00:00Z",
-      last_seen_at: "2026-12-14T09:00:00Z",
-      last_ip: "192.168.1.9",
-      revoked_at: null,
-    },
-  ],
-};
-
-const FILES = [
-  {
-    id: "f1",
-    direction: "to_desktop" as const,
-    name: "screenshot.png",
-    size: 2048,
-    sha256: "x",
-    status: "ready" as const,
-    chunk_size: 1024,
-    chunks: 2,
-    received_chunks: 2,
-    created_at: "2026-12-14T08:00:00Z",
-    updated_at: "2026-12-14T08:01:00Z",
-    completed_at: "2026-12-14T08:01:00Z",
-  },
-  {
-    id: "f2",
-    direction: "to_desktop" as const,
-    name: "pending.zip",
-    size: 1024,
-    sha256: "y",
-    status: "pending" as const,
-    chunk_size: 1024,
-    chunks: 1,
-    received_chunks: 0,
-    created_at: "2026-12-14T08:05:00Z",
-    updated_at: "2026-12-14T08:05:00Z",
-    completed_at: null,
-  },
-];
 
 const PROJECTS = [
   {
@@ -121,48 +77,66 @@ const PROJECTS = [
   },
 ];
 
+const SNAPSHOT = {
+  project: PROJECTS[1],
+  planId: "plan-p2",
+  goals: [],
+  phases: [],
+  milestones: [],
+  features: [],
+  capabilities: [],
+  tasks: [],
+  deliverables: [],
+  events: [],
+  risks: [],
+};
+
 beforeEach(() => {
   cleanup();
-  mobileSyncStatus.mockReset().mockResolvedValue(STATUS);
-  mobileFileList.mockReset().mockResolvedValue(FILES);
   projectHubListProjects.mockReset().mockResolvedValue(PROJECTS);
+  projectHubGetProject.mockReset().mockResolvedValue(SNAPSHOT);
+  projectHubDeliverableTransition.mockReset().mockResolvedValue({});
+  workspaceItemList.mockReset().mockResolvedValue({ items: [] });
+  workspaceItemSave.mockReset().mockResolvedValue({ item: {} });
+  collabIssueList.mockReset().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 100 });
+  collabEvidenceList.mockReset().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20 });
   openProjectWorkspaceWindow.mockReset().mockResolvedValue({ opened: true, projectId: "p1", requestId: 1 });
   openWorkbench.mockReset().mockResolvedValue({ ok: true, status: "succeeded", error: null });
 });
 
-describe("MobileLite（胶囊内的手机互传面板）", () => {
-  it("只把「已就绪的接收文件」算进最近接收，并显示已配对设备", async () => {
-    render(<MobileLite />);
-    await waitFor(() => expect(screen.getByText("screenshot.png")).toBeTruthy());
-    // pending 的传输不是「最近收到」
-    expect(screen.queryByText("pending.zip")).toBeNull();
-    expect(screen.getByText("Pixel 8")).toBeTruthy();
-    expect(screen.getByText("运行中 · 设备 1")).toBeTruthy();
-  });
-
-  it("读取失败显示失败态与重试，不伪装成「还没有配对的手机」", async () => {
-    mobileSyncStatus.mockRejectedValueOnce(new Error("boom"));
-    render(<MobileLite />);
-    await waitFor(() => expect(screen.getByText("手机互传状态读取失败")).toBeTruthy());
-    expect(screen.queryByText("还没有配对的手机")).toBeNull();
-    expect(screen.getByRole("button", { name: "重试" })).toBeTruthy();
-  });
-});
-
 describe("WorkspaceLite（胶囊内的工作空间面板）", () => {
-  it("按更新时间倒序列出项目，点项目直接开它的工作空间窗口", async () => {
+  it("按更新时间倒序列出项目：行主体进项目速览，行尾按钮才开窗", async () => {
     render(<WorkspaceLite />);
     await waitFor(() => expect(screen.getByText("Everrealm")).toBeTruthy());
-    const rows = screen.getAllByRole("button").filter((b) => /的工作空间窗口/.test(b.getAttribute("aria-label") ?? ""));
+    const rows = screen
+      .getAllByRole("button")
+      .filter((b) => /的项目速览$/.test(b.getAttribute("aria-label") ?? ""));
     expect(rows.map((b) => b.textContent)).toEqual([
       expect.stringContaining("Everrealm"),
       expect.stringContaining("群生纪"),
     ]);
 
+    // 点行主体：进速览（读快照），不把用户甩到另一个窗口
     await act(async () => {
       fireEvent.click(rows[1]);
     });
+    expect(projectHubGetProject).toHaveBeenCalledWith("p1");
+    expect(openProjectWorkspaceWindow).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "返回项目列表" })).toBeTruthy(),
+    );
+
+    // 行尾按钮保留原来的快路径：直接开这个项目的工作空间窗口
+    cleanup();
+    openProjectWorkspaceWindow.mockClear();
+    projectHubGetProject.mockClear();
+    render(<WorkspaceLite />);
+    await waitFor(() => expect(screen.getByText("群生纪")).toBeTruthy());
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "打开「群生纪」的工作空间窗口" }));
+    });
     expect(openProjectWorkspaceWindow).toHaveBeenCalledWith({ projectId: "p1" });
+    expect(projectHubGetProject).not.toHaveBeenCalled();
   });
 
   it("后端回执没打开时如实提示", async () => {

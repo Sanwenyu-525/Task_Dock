@@ -1,69 +1,55 @@
 //! 文件胶囊面板的只读浏览栈：首页 / 位置与驱动器 / 目录三层视图。
 //!
 //! 约束：
-//! - 只调用既有只读/打开命令 `fs_list_dir` / `fs_places` / `fs_open` / `fs_reveal`；
-//!   不触碰文件工作区 store、不订阅 `fs-dir-changed`、不写设置；
-//! - 每次切换视图/刷新递增请求序号，迟到响应一律丢弃；进入新目录先清空旧条目，
-//!   不把上一目录的行挂在新路径下；
-//! - 分页只用后端响应返回的 `nextOffset`，不按已显示条数自行累加；
+//! - 目录态由共享内核 `useDirListing` 驱动：订阅 dirCache 的 `fs-dir-changed` 事件桥，
+//!   辅以 4s 签名轮询 / 窗口焦点 / 可见性校验兜底；本 hook 只保留视图栈与位置加载；
+//! - 只调用既有只读命令 `fs_places`；不触碰文件工作区 store、不写设置；
+//! - 进入新目录先从 dirCache 快照初始化，未访问过的目录为空列表，不把上一目录的行挂在新路径下；
+//! - 分页只用后端响应返回的 `nextOffset`（dirCache 续拉同一偏移）；
 //! - 失败按真实异常展示（首屏错误空态、加载更多失败保留已加载行），不伪装成空目录。
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fsListDir, fsPlaces, type FsEntry, type FsPlace } from "../../lib/bridge";
+import { fsPlaces, type FsPlace } from "../../lib/bridge";
 import { errorMessage } from "../../lib/errors";
 import { parentOf } from "../../lib/filesWorkspace/pathUtils";
+import { useDirListing } from "../files/browse/useDirListing";
 
 export type FilesView =
   | { kind: "home" }
   | { kind: "places" }
   | { kind: "dir"; path: string };
 
-export function useFilesExplorer(showHidden = false) {
+export function useFilesExplorer(
+  showHidden = false,
+  opts?: { frozen?: boolean | (() => boolean) },
+) {
   const [stack, setStack] = useState<FilesView[]>([{ kind: "home" }]);
   const view = stack[stack.length - 1];
   const [reloadToken, setReloadToken] = useState(0);
-
-  const [entries, setEntries] = useState<FsEntry[]>([]);
-  const [nextOffset, setNextOffset] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [moreError, setMoreError] = useState<string | null>(null);
 
   const [places, setPlaces] = useState<FsPlace[]>([]);
   const [placesLoading, setPlacesLoading] = useState(false);
   const [placesError, setPlacesError] = useState<string | null>(null);
 
   const seqRef = useRef(0);
-  // 已成功取过数据的目录：仅同一路径刷新失败时保留旧行；进入其它目录立即清空。
-  const loadedPathRef = useRef<string | null>(null);
+
+  // 目录态（条目 / 加载态 / 错误 / 分页 / 实时刷新）全部来自共享内核。
+  const listing = useDirListing({
+    path: view.kind === "dir" ? view.path : null,
+    showHidden,
+    freshOnEnter: true,
+    frozen: opts?.frozen,
+  });
 
   useEffect(() => {
     const seq = ++seqRef.current;
-    const cancel = () => {
-      if (seqRef.current === seq) seqRef.current += 1;
-    };
-    setError(null);
-    setMoreError(null);
-    setLoadingMore(false);
-
     if (view.kind === "home") {
-      loadedPathRef.current = null;
-      setEntries([]);
-      setNextOffset(0);
-      setHasMore(false);
-      setLoading(false);
+      setPlaces([]);
       setPlacesLoading(false);
-      return cancel;
+      setPlacesError(null);
+      return;
     }
-
     if (view.kind === "places") {
-      loadedPathRef.current = null;
-      setEntries([]);
-      setNextOffset(0);
-      setHasMore(false);
-      setLoading(false);
       setPlacesLoading(true);
       setPlacesError(null);
       fsPlaces()
@@ -77,35 +63,9 @@ export function useFilesExplorer(showHidden = false) {
           setPlacesError(errorMessage(e));
           setPlacesLoading(false);
         });
-      return cancel;
     }
-
-    const path = view.path;
-    const samePath = loadedPathRef.current === path;
-    if (!samePath) {
-      loadedPathRef.current = path;
-      setEntries([]);
-      setNextOffset(0);
-      setHasMore(false);
-    }
-    setLoading(true);
-    setPlacesLoading(false);
-    fsListDir(path, showHidden, 0)
-      .then((res) => {
-        if (seq !== seqRef.current) return;
-        loadedPathRef.current = path;
-        setEntries(res.entries);
-        setNextOffset(res.nextOffset);
-        setHasMore(res.hasMore);
-        setLoading(false);
-      })
-      .catch((e) => {
-        if (seq !== seqRef.current) return;
-        setError(errorMessage(e));
-        setLoading(false);
-      });
-    return cancel;
-  }, [view, reloadToken, showHidden]);
+    // 目录视图：位置列表保持旧值，目录条目由 useDirListing 接管。
+  }, [view, reloadToken]);
 
   const enterDir = useCallback((path: string) => {
     const next = path.trim();
@@ -141,44 +101,27 @@ export function useFilesExplorer(showHidden = false) {
   }, []);
 
   const refresh = useCallback(() => {
-    setReloadToken((n) => n + 1);
-  }, []);
-
-  const loadMore = useCallback(async () => {
-    if (view.kind !== "dir" || loading || loadingMore || !hasMore) return;
-    const seq = seqRef.current;
-    const path = view.path;
-    const offset = nextOffset;
-    setLoadingMore(true);
-    setMoreError(null);
-    try {
-      const res = await fsListDir(path, showHidden, offset);
-      if (seq !== seqRef.current) return;
-      setEntries((prev) => {
-        const known = new Set(prev.map((entry) => `${entry.kind}:${entry.name}`));
-        const fresh = res.entries.filter((entry) => !known.has(`${entry.kind}:${entry.name}`));
-        return [...prev, ...fresh];
-      });
-      setNextOffset(res.nextOffset);
-      setHasMore(res.hasMore);
-      setLoadingMore(false);
-    } catch (e) {
-      if (seq !== seqRef.current) return;
-      setMoreError(errorMessage(e));
-      setLoadingMore(false);
+    if (view.kind === "places") {
+      setReloadToken((n) => n + 1);
+    } else if (view.kind === "dir") {
+      void listing.refresh();
     }
-  }, [view, loading, loadingMore, hasMore, nextOffset, showHidden]);
+  }, [view, listing.refresh]);
+
+  const loadMore = useCallback(() => {
+    listing.loadMore();
+  }, [listing.loadMore]);
 
   return {
     view,
     canGoBack: stack.length > 1,
     canGoUp: view.kind === "dir" && parentOf(view.path) !== null,
-    entries,
-    loading,
-    loadingMore,
-    error,
-    moreError,
-    hasMore,
+    entries: listing.entries,
+    loading: listing.loading,
+    loadingMore: listing.loadingMore,
+    error: listing.error,
+    moreError: listing.moreError,
+    hasMore: listing.hasMore,
     places,
     placesLoading,
     placesError,

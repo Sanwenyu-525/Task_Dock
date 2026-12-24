@@ -9,13 +9,15 @@ import { useLocale } from "../../hooks/useLocale";
 import type { FsTransferDecision } from "../../lib/contracts/models/file-workspace";
 import { formatSize } from "../../lib/filesWorkspace/fileMeta";
 import { basename } from "../../lib/filesWorkspace/pathUtils";
-import type { ConflictStrategy, TransferConflict } from "../../lib/filesWorkspace/transfer";
+import type { ConflictStrategy } from "../../lib/filesWorkspace/transfer";
+import {
+  anyReplaceAllowed,
+  buildConflictDecisions,
+  canReplaceConflict,
+  choicesForAll,
+  conflictsDecidable,
+} from "../../lib/filesWorkspace/conflictDecision";
 import type { FilesTransferPending } from "./FilesLite.useDrop";
-
-/** 与完整面板 `TransferConflictDialog.canReplace` 同一判定。 */
-function canReplace(c: TransferConflict): boolean {
-  return c.targetKind === "file" && Boolean(c.targetIdentity) && !c.batchCollision;
-}
 
 export interface FilesTransferViewProps {
   pending: FilesTransferPending;
@@ -154,38 +156,21 @@ function ConflictView({
   const { conflicts, targetDir } = pending;
   const [choices, setChoices] = useState(new Map<string, ConflictStrategy>());
   const submitted = useRef(false);
-  const supported = conflicts.every((c) => c.decisionVersion === 1);
+  const supported = conflictsDecidable(conflicts);
   useEffect(() => {
     setChoices(new Map());
     submitted.current = false;
   }, [conflicts]);
   const applyAll = (value: ConflictStrategy) =>
-    setChoices(
-      new Map(
-        conflicts.map((c) => [
-          c.source,
-          value === "overwrite" && !canReplace(c) ? "rename" : value,
-        ]),
-      ),
-    );
+    setChoices(choicesForAll(conflicts, value));
   const setChoice = (source: string, value: ConflictStrategy) =>
     setChoices((current) => new Map(current).set(source, value));
   const confirm = () => {
     if (submitted.current || !supported) return;
     submitted.current = true;
-    onConfirm(
-      conflicts.map((c) => {
-        const choice = choices.get(c.source) ?? "rename";
-        const strategy = choice === "overwrite" && !canReplace(c) ? "rename" : choice;
-        return {
-          source: c.source,
-          strategy,
-          ...(strategy === "overwrite" ? { targetIdentity: c.targetIdentity } : {}),
-        };
-      }),
-    );
+    onConfirm(buildConflictDecisions(conflicts, choices));
   };
-  const anyReplace = conflicts.some(canReplace);
+  const anyReplace = anyReplaceAllowed(conflicts);
   return (
     <div className="cap-fs-transfer" role="region" aria-label={t("fw.conflict.aria")}>
       <div className="cap-fs-transfer-scroll">
@@ -245,7 +230,7 @@ function ConflictView({
                   >
                     {t("fw.conflict.skip")}
                   </button>
-                  {canReplace(c) && (
+                  {canReplaceConflict(c) && (
                     <button
                       type="button"
                       className="cap-mini"

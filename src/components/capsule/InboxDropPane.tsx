@@ -1403,7 +1403,7 @@ export default function InboxDropPane() {
           )}
 
           {lastReport && (
-            <div className={`cap-drop-result${lastReport.failed > 0 || lastReport.partial > 0 ? " is-warn" : ""}`}>
+            <div className={`cap-card cap-drop-result${lastReport.failed > 0 || lastReport.partial > 0 ? " is-warn" : ""}`}>
               <button
                 type="button"
                 className="cap-drop-result-head"
@@ -1693,6 +1693,7 @@ function DropCard({
   return (
     <div
       className={[
+        "cap-card is-interactive",
         "cap-drop-card",
         dropState === "over" ? "is-over" : "",
         op ? "is-busy" : "",

@@ -2,7 +2,7 @@
 //!
 //! 只做受控展示，不直接调 bridge / 改列表数据；状态全部由 `FilesLite` 持有。
 
-import { ArrowUpDown, Eye, EyeOff } from "lucide-react";
+import { ArrowUpDown, Eye, EyeOff, FolderPlus } from "lucide-react";
 import { useLocale } from "../../hooks/useLocale";
 import { SearchField } from "../ui";
 
@@ -38,6 +38,8 @@ export interface FilesDirToolbarProps {
   onCycleSort: () => void;
   showHidden: boolean;
   onToggleHidden: () => void;
+  /** 传入且具备写权限时显示「新建文件夹」行内入口；不传则工具栏保持只读形态。 */
+  onNewFolder?: () => void;
 }
 
 export default function FilesDirToolbar({
@@ -47,6 +49,7 @@ export default function FilesDirToolbar({
   onCycleSort,
   showHidden,
   onToggleHidden,
+  onNewFolder,
 }: FilesDirToolbarProps) {
   const { t } = useLocale();
   const label = sortLabel(sort, t);
@@ -54,6 +57,7 @@ export default function FilesDirToolbar({
   const hiddenLabel = showHidden
     ? t("capsule.files.hideHidden")
     : t("capsule.files.showHidden");
+  const newFolderLabel = t("capsule.files.newFolder");
   return (
     <div className="cap-fs-toolbar">
       <SearchField
@@ -89,6 +93,17 @@ export default function FilesDirToolbar({
           <EyeOff size={14} strokeWidth={1.9} aria-hidden="true" />
         )}
       </button>
+      {onNewFolder && (
+        <button
+          type="button"
+          className="cap-fs-tool is-icon"
+          aria-label={newFolderLabel}
+          data-tip={newFolderLabel}
+          onClick={onNewFolder}
+        >
+          <FolderPlus size={14} strokeWidth={1.9} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

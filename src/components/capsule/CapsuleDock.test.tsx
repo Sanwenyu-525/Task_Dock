@@ -740,3 +740,122 @@ describe("CapsuleDock · 极简标签（Edge Tab）", () => {
     expect(panel!.hasAttribute("inert")).toBe(true);
   });
 });
+
+describe("CapsuleDock · 全局搜索入口", () => {
+  it("一级面板头部提供全局搜索入口；打开后替换面板正文，返回回到原分类面板", () => {
+    useCapsuleStore.setState({ active: "tasks" });
+    const { container } = mountAt("docked-revealed");
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe("任务面板");
+
+    act(() => {
+      screen.getByRole("button", { name: "全局搜索" }).click();
+    });
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe("全局搜索");
+    expect(screen.getByLabelText("搜索关键词")).toBeTruthy();
+
+    act(() => {
+      screen.getByRole("button", { name: "返回面板" }).click();
+    });
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe("任务面板");
+  });
+
+  it("展开态 Ctrl+Shift+F 打开搜索视图，再按一次回到当前分类面板", () => {
+    useCapsuleStore.setState({ active: "tasks" });
+    const { container } = mountAt("docked-revealed");
+    fireEvent.keyDown(window, { key: "f", code: "KeyF", ctrlKey: true, shiftKey: true });
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe("全局搜索");
+
+    fireEvent.keyDown(window, { key: "f", code: "KeyF", ctrlKey: true, shiftKey: true });
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe("任务面板");
+  });
+
+  it("折叠态 Ctrl+Shift+F 先展开面板，展开后直接呈现搜索视图", () => {
+    useCapsuleStore.setState({ active: "tasks" });
+    const { container } = mountAt("docked-hidden");
+    fireEvent.keyDown(window, { key: "f", code: "KeyF", ctrlKey: true, shiftKey: true });
+    expect(reveal).toHaveBeenCalledTimes(1);
+    expect(container.querySelector(".capsule-panel")).toBeNull();
+
+    act(() => useEdgeSnapStore.setState({ phase: "docked-revealed" }));
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe("全局搜索");
+  });
+
+  it("面板收起后清掉搜索视图：再次展开回到当前分类面板", () => {
+    useCapsuleStore.setState({ active: "tasks" });
+    const { container } = mountAt("docked-revealed");
+    act(() => {
+      screen.getByRole("button", { name: "全局搜索" }).click();
+    });
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe("全局搜索");
+
+    act(() => useEdgeSnapStore.setState({ phase: "docked-visible" }));
+    act(() => useEdgeSnapStore.setState({ phase: "docked-revealed" }));
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe("任务面板");
+  });
+
+  it("搜索视图内不再重复渲染面板头部的搜索入口", () => {
+    useCapsuleStore.setState({ active: "tasks" });
+    mountAt("docked-revealed");
+    act(() => {
+      screen.getByRole("button", { name: "全局搜索" }).click();
+    });
+    expect(screen.queryByRole("button", { name: "全局搜索" })).toBeNull();
+  });
+
+  it("搜索视图内 Esc 先退回分类面板（焦点回到搜索入口），再按一次才收起面板", () => {
+    useCapsuleStore.setState({ active: "tasks" });
+    const { container } = mountAt("docked-revealed");
+    act(() => {
+      screen.getByRole("button", { name: "全局搜索" }).click();
+    });
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe("全局搜索");
+
+    // 第一次 Esc：只退出搜索二级视图，回到原分类面板，不收起胶囊
+    act(() => topOverlay()!.onEscape());
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe("任务面板");
+    expect(collapse).not.toHaveBeenCalled();
+    // 焦点还给面板头部的搜索入口，键盘操作不丢落点
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "全局搜索" }));
+
+    // 弹层已按新视图重新登记：第二次 Esc 才收起面板
+    expect(topOverlay()?.kind).toBe("drawer");
+    act(() => topOverlay()!.onEscape());
+    expect(collapse).toHaveBeenCalledTimes(1);
+  });
+
+  it("Ctrl+F 与 Ctrl+Shift+F 均可开关搜索，按住不放的自动重复不来回翻转", () => {
+    useCapsuleStore.setState({ active: "tasks" });
+    const { container } = mountAt("docked-revealed");
+    fireEvent.keyDown(window, { key: "f", code: "KeyF", ctrlKey: true });
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe("全局搜索");
+    // 自动重复不切换
+    fireEvent.keyDown(window, { key: "f", code: "KeyF", ctrlKey: true, repeat: true });
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe("全局搜索");
+
+    fireEvent.keyDown(window, { key: "f", code: "KeyF", ctrlKey: true });
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe("任务面板");
+
+    // 兼容原 Ctrl+Shift+F
+    fireEvent.keyDown(window, { key: "f", code: "KeyF", ctrlKey: true, shiftKey: true });
+    expect(container.querySelector(".capsule-panel")!.getAttribute("aria-label")).toBe("全局搜索");
+  });
+
+  it("返回按钮 / 快捷键退出搜索视图后把焦点还给面板头部的搜索入口", () => {
+    useCapsuleStore.setState({ active: "tasks" });
+    mountAt("docked-revealed");
+    act(() => {
+      screen.getByRole("button", { name: "全局搜索" }).click();
+    });
+    expect(document.activeElement).toBe(screen.getByLabelText("搜索关键词"));
+
+    act(() => {
+      screen.getByRole("button", { name: "返回面板" }).click();
+    });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "全局搜索" }));
+
+    fireEvent.keyDown(window, { key: "f", code: "KeyF", ctrlKey: true });
+    expect(document.activeElement).toBe(screen.getByLabelText("搜索关键词"));
+    fireEvent.keyDown(window, { key: "f", code: "KeyF", ctrlKey: true });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "全局搜索" }));
+  });
+});

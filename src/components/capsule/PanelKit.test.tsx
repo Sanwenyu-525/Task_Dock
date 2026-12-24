@@ -9,7 +9,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach } from "vitest";
-import { PanelHead, PanelCloseButton } from "./PanelKit";
+import { PanelHead, PanelCloseButton, Segmented } from "./PanelKit";
 import { PanelCloseProvider } from "./panelClose";
 
 afterEach(cleanup);
@@ -104,6 +104,34 @@ describe("PanelHead 关闭入口", () => {
       buttons: 1,
     });
     expect(header.classList.contains("is-dragging")).toBe(true);
+  });
+});
+
+describe("Segmented 滑动药丸（04-A）", () => {
+  const options = [
+    { value: "all", label: "全部" },
+    { value: "today", label: "今日" },
+    { value: "overdue", label: "逾期" },
+  ];
+
+  it("渲染 aria-hidden 的滑块层，选中项切换后几何变量仍写在容器上", () => {
+    const onChange = vi.fn();
+    const { container, rerender } = render(
+      <Segmented label="筛选" options={options} value="all" onChange={onChange} />,
+    );
+    const root = container.querySelector(".cap-seg") as HTMLElement;
+    const thumb = root.querySelector(".cap-seg-thumb") as HTMLElement;
+    expect(thumb).toBeTruthy();
+    expect(thumb.getAttribute("aria-hidden")).toBe("true");
+    expect(root.querySelectorAll(".cap-seg-btn")).toHaveLength(3);
+    // jsdom 没有布局：偏移为 0，但变量应已由布局副作用写入
+    expect(root.style.getPropertyValue("--cap-seg-thumb-w")).toBe("0px");
+
+    fireEvent.click(screen.getByRole("tab", { name: "今日" }));
+    expect(onChange).toHaveBeenCalledWith("today");
+    rerender(<Segmented label="筛选" options={options} value="today" onChange={onChange} />);
+    expect(screen.getByRole("tab", { name: "今日" }).getAttribute("aria-selected")).toBe("true");
+    expect(root.style.getPropertyValue("--cap-seg-thumb-x")).toBe("0px");
   });
 });
 
