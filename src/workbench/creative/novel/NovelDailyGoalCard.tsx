@@ -109,7 +109,7 @@ export function NovelDailyGoalCard({
   })();
 
   return (
-    <section className={`ndg-card${compact ? " ndg-card--compact" : ""}`} aria-label="今日写作目标" data-testid="novel-daily-goal-card">
+    <section className={`ndg-card${compact ? " ndg-card--compact" : ""}`} data-status={status} aria-label="今日写作目标" data-testid="novel-daily-goal-card">
       <div className="ndg-head">
         <span className="ndg-head-icon" aria-hidden="true"><Target /></span>
         <div className="ndg-head-text">

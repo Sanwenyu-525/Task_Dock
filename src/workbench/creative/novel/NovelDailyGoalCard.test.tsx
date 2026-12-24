@@ -63,6 +63,7 @@ describe("NovelDailyGoalCard", () => {
     );
 
     expect(screen.getByText("今日休息 · 不计目标")).toBeTruthy();
+    expect(screen.getByTestId("novel-daily-goal-card").getAttribute("data-status")).toBe("rest");
     expect(screen.getByTestId("novel-daily-computer-words").textContent).toContain("420 字");
     expect(screen.getByTestId("novel-daily-phone-words").textContent).toContain("230 字");
     expect(screen.queryByText(/\/ 1,000/)).toBeNull();
