@@ -27,9 +27,15 @@ export const GlobalSearchCommands = memo(function GlobalSearchCommands({
 }: CommandsProps) {
   const { t } = useLocale();
   const activeRef = useRef<HTMLButtonElement | null>(null);
+  // 悬停驱动选中项时不滚动：滚轮划过条目会让列表按整张卡片跳动（同 GlobalSearchResults）。
+  const hoverDrivenRef = useRef(false);
 
   // 键盘导航在命令组内移动时保持选中项可见（数据组组件对命令序号不滚动）。
   useEffect(() => {
+    if (hoverDrivenRef.current) {
+      hoverDrivenRef.current = false;
+      return;
+    }
     if (activeIndex < commands.length) activeRef.current?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, commands.length]);
 
@@ -58,7 +64,10 @@ export const GlobalSearchCommands = memo(function GlobalSearchCommands({
             data-gs-cmd-id={cmd.id}
             ref={active ? activeRef : undefined}
             onClick={() => onSelect(cmd)}
-            onMouseEnter={() => onHoverIndex(i)}
+            onMouseEnter={() => {
+              if (i !== activeIndex) hoverDrivenRef.current = true;
+              onHoverIndex(i);
+            }}
           >
             <span className="gs-item-icon gs-cmd-icon" aria-hidden="true">
               <cmd.icon size={15} strokeWidth={1.9} />

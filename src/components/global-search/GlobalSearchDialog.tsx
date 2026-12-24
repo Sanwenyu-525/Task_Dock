@@ -194,8 +194,14 @@ export function GlobalSearchDialog({
   }, [open]);
 
   // 最近搜索在键盘序里排在最前：选中项落在这一组时保持可见（面板可能已滚到别处）。
+  // 悬停驱动选中项时不滚动，避免滚轮划过条目时列表与吸顶组头跳动。
   const recentActiveRef = useRef<HTMLButtonElement | null>(null);
+  const recentHoverDrivenRef = useRef(false);
   useEffect(() => {
+    if (recentHoverDrivenRef.current) {
+      recentHoverDrivenRef.current = false;
+      return;
+    }
     if (recentRows > 0 && activeIndex < recentRows) {
       recentActiveRef.current?.scrollIntoView({ block: "nearest" });
     }
@@ -484,7 +490,10 @@ export function GlobalSearchDialog({
                           setQuery(r);
                           inputRef.current?.focus();
                         }}
-                        onMouseEnter={() => setActiveIndex(i + recentOffset)}
+                        onMouseEnter={() => {
+                          if (!active) recentHoverDrivenRef.current = true;
+                          setActiveIndex(i + recentOffset);
+                        }}
                       >
                         {r}
                       </button>

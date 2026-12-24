@@ -63,9 +63,16 @@ export const GlobalSearchResults = memo(function GlobalSearchResults({
 }: ResultsProps) {
   const { t } = useLocale();
   const activeRef = useRef<HTMLButtonElement | null>(null);
+  // 鼠标悬停改选中项时不再滚动列表：滚轮滚动时指针会依次划过条目，
+  // 每次悬停都 scrollIntoView 会把列表按整张卡片吸回，表现为列表与吸顶组头跳动。
+  const hoverDrivenRef = useRef(false);
 
-  // 键盘导航时保持选中项可见。
+  // 键盘导航时保持选中项可见（悬停驱动不触发滚动）。
   useEffect(() => {
+    if (hoverDrivenRef.current) {
+      hoverDrivenRef.current = false;
+      return;
+    }
     activeRef.current?.scrollIntoView({ block: "nearest" });
   }, [activeIndex]);
 
@@ -99,7 +106,10 @@ export const GlobalSearchResults = memo(function GlobalSearchResults({
                 data-gs-id={item.id}
                 ref={active ? activeRef : undefined}
                 onClick={() => onSelect(item)}
-                onMouseEnter={() => onHoverIndex(idx)}
+                onMouseEnter={() => {
+                  if (idx !== activeIndex) hoverDrivenRef.current = true;
+                  onHoverIndex(idx);
+                }}
               >
                 <SearchResultIcon item={item} />
                 <span className="gs-item-main">

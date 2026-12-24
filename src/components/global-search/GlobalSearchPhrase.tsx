@@ -53,10 +53,21 @@ export const GlobalSearchPhrase = memo(function GlobalSearchPhrase({
 }: PhraseProps) {
   const { t } = useLocale();
   const activeRef = useRef<HTMLButtonElement | null>(null);
+  // 悬停驱动选中项时不滚动：滚轮划过条目会让列表按整张卡片跳动（同 GlobalSearchResults）。
+  const hoverDrivenRef = useRef(false);
 
   useEffect(() => {
+    if (hoverDrivenRef.current) {
+      hoverDrivenRef.current = false;
+      return;
+    }
     if (activeIndex >= 0) activeRef.current?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, phrase]);
+
+  const handleHoverIndex = (i: number) => {
+    if (i !== activeIndex) hoverDrivenRef.current = true;
+    onHoverIndex(i);
+  };
 
   return (
     <section
@@ -88,7 +99,7 @@ export const GlobalSearchPhrase = memo(function GlobalSearchPhrase({
           activeIndex={activeIndex}
           activeRef={activeRef}
           onActivate={onActivate}
-          onHoverIndex={onHoverIndex}
+          onHoverIndex={handleHoverIndex}
         />
       ) : (
         <WriteRows
@@ -98,7 +109,7 @@ export const GlobalSearchPhrase = memo(function GlobalSearchPhrase({
           executing={executing}
           activeRef={activeRef}
           onActivate={onActivate}
-          onHoverIndex={onHoverIndex}
+          onHoverIndex={handleHoverIndex}
         />
       )}
     </section>
