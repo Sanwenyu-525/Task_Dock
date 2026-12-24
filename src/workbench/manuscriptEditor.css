@@ -611,9 +611,9 @@
   box-shadow: none;
 }
 
-/* 底部状态条：左侧真实保存时间 + 人物/地点计数；右侧信息图标承载自动保存 / 纯文本说明。
-   本章目标由 ChapterWordGoal 独立呈现，版本入口位于正文顶栏。
-   层级：标签 tertiary → 数值 secondary → 「本章 N 字」primary + semibold。 */
+/* 底部状态条：左侧真实保存时间 + 本章/全书字数（章节目标以「本章 N/M 字」合并进字数位，点击改目标）+ 人物/地点计数；
+   右侧今日目标图标入口（点开浮层）+ 阅读宽度 + 信息图标承载自动保存 / 纯文本说明；版本入口位于正文顶栏。
+   层级：标签 tertiary → 数值 secondary → 章节字数合计 primary + semibold。 */
 .novel-msx-footer {
   display: flex;
   align-items: center;

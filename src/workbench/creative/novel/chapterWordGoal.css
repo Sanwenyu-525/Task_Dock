@@ -86,6 +86,72 @@
   gap: var(--space-2);
 }
 
+/* ── 页脚内联形态：章节目标并入「本章 N/M 字」字数位，正文编辑区不再为它留高度 ── */
+.chapter-word-goal--footer {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  width: auto;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-1) var(--space-2);
+  color: inherit;
+  font-size: inherit;
+  font-variant-numeric: inherit;
+  white-space: normal;
+}
+
+/* 触发按钮复用页脚字数文本样式（无色块/描边），只增加可点击区与焦点可见环。 */
+.chapter-word-goal-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--layout-hit-target);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-variant-numeric: inherit;
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chapter-word-goal-trigger:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+.chapter-word-goal-trigger:disabled {
+  color: var(--btn-disabled-text);
+  cursor: not-allowed;
+}
+
+.chapter-word-goal-trigger:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 1px;
+}
+
+.chapter-word-goal-set-hint {
+  color: var(--text-tertiary);
+  font-weight: var(--font-weight-regular);
+}
+
+.chapter-word-goal-trigger-icon {
+  flex: 0 0 auto;
+  color: var(--color-success);
+}
+
+/* 页脚形态的读取错误与回退消息紧跟触发按钮（整组随按钮换行），不再独占正文下的一整行；
+   常规保存成功反馈走全局通知，不进入页脚，避免撑宽页脚导致折行。 */
+.chapter-word-goal--footer > .chapter-word-goal-message,
+.chapter-word-goal--footer > .chapter-word-goal-error {
+  flex: 0 1 auto;
+}
+
 .chapter-word-goal-form {
   display: flex;
   flex-direction: column;

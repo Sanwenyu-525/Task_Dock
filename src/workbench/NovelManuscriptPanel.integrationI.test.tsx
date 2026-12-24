@@ -133,8 +133,14 @@ describe("NovelManuscriptPanel I/K integration", () => {
     const textarea = await screen.findByLabelText("第一章正文") as HTMLTextAreaElement;
     expect(await screen.findByRole("button", { name: "定位到该章" })).toBeTruthy();
     expect(screen.getByText(/手机上次读到/).textContent).toContain("68%");
+    // 每日目标收进页脚图标入口：点开浮层才挂载完整卡片。
+    const dailyEntry = await screen.findByRole("button", { name: /今日写作目标：已写 650 字/ });
+    expect(document.querySelector(".novel-daily-goal-slot")).toBeNull();
+    fireEvent.click(dailyEntry);
+    expect(await screen.findByRole("dialog", { name: "今日写作目标" })).toBeTruthy();
     expect(screen.getByTestId("novel-daily-computer-words").textContent).toContain("420 字");
     expect(screen.getByTestId("novel-daily-phone-words").textContent).toContain("230 字");
+    fireEvent.click(dailyEntry);
 
     const setSelectionRange = vi.spyOn(HTMLTextAreaElement.prototype, "setSelectionRange");
     fireEvent.click(screen.getByRole("button", { name: "定位到该章" }));
@@ -170,12 +176,16 @@ describe("NovelManuscriptPanel I/K integration", () => {
     render(<NovelManuscriptPanel projectId="p1" archived={false} onNotice={vi.fn()} initialChapterId="c1" />);
     await screen.findByLabelText("第一章正文");
 
+    fireEvent.click(await screen.findByRole("button", { name: /今日写作目标：已写/ }));
+    await screen.findByRole("dialog", { name: "今日写作目标" });
     fireEvent.click(await screen.findByRole("button", { name: "设置今日写作目标" }));
     await screen.findByRole("dialog", { name: "设置今日写作目标" });
     fireEvent.click(screen.getByRole("button", { name: "保存并同步" }));
 
     await waitFor(() => expect(api.novelDailyGoalSet).toHaveBeenCalledWith("p1", 1000, [0]));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "设置今日写作目标" })).toBeNull());
-    expect(screen.getByTestId("novel-daily-computer-words").textContent).toContain("420 字");
+    // 进入设置时浮层已收起；重新点开入口读取保存后刷新的卡片。
+    fireEvent.click(screen.getByRole("button", { name: /今日写作目标：/ }));
+    expect((await screen.findByTestId("novel-daily-computer-words")).textContent).toContain("420 字");
   });
 });

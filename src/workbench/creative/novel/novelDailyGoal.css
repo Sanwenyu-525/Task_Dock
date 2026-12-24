@@ -1,15 +1,58 @@
 /* K：今日写作目标卡片与设置弹层。视觉基准：output/novel-next/daily-writing-goal。 */
 
-.novel-daily-goal-slot {
+/* 页脚每日目标入口：只占一个图标位；完整进度、来源拆分与口径说明在点开的浮层卡片里。 */
+.novel-msx-daily-goal-entry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
-  width: 100%;
-  max-width: var(--msx-body-max);
-  margin: var(--space-2-5) auto var(--space-2);
+  min-width: var(--layout-hit-target);
+  min-height: var(--layout-hit-target);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
 }
 
-/* 读取失败且无旧状态时卡片返回 null，避免空 slot 残留外边距。 */
-.novel-daily-goal-slot:empty {
-  display: none;
+.novel-msx-daily-goal-entry:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.novel-msx-daily-goal-entry[data-status="waiting"] {
+  color: var(--text-secondary);
+}
+
+.novel-msx-daily-goal-entry[data-status="done"] {
+  color: var(--status-success);
+}
+
+.novel-msx-daily-goal-entry[data-status="rest"] {
+  color: var(--status-warning);
+}
+
+.novel-msx-daily-goal-entry:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 1px;
+}
+
+/* 浮层外壳只负责定位：去掉公共气泡的底色/内边距/描边，让卡片自身作为浮层表面。 */
+.ui-popover.novel-msx-goal-pop {
+  max-height: var(--popover-max-h, none);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ndg-goal-error-card .ndg-error-banner {
+  margin-top: 0;
 }
 
 .ndg-card {

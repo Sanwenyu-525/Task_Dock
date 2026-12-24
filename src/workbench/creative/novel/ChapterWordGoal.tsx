@@ -15,12 +15,16 @@ interface Props {
   disabled?: boolean;
   onChanged: (chapter: NovelChapterSummary) => void;
   readWindow?: ChapterGoalReadWindow | null;
+  /** `inline` 为独立摘要行；`footer` 把进度并入页脚「本章 N/M 字」字数位，只保留一个可点触发按钮。 */
+  variant?: "inline" | "footer";
+  /** 页脚形态的保存/清除成功反馈走全局通知，避免状态文案撑宽页脚导致折行；未提供时退回行内消息。 */
+  onNotice?: (kind: "ok" | "error" | "info", text: string) => void;
 }
 
 const GOAL_KINDS = ["novel.chapter_goal"];
 
 /** 目标只拥有自己的表单与请求代次；正文草稿、哈希和光标由正文工作台持有。 */
-export function ChapterWordGoal({ chapter, wordCount, archived, disabled = false, onChanged, readWindow }: Props) {
+export function ChapterWordGoal({ chapter, wordCount, archived, disabled = false, onChanged, readWindow, variant = "inline", onNotice }: Props) {
   const [editing, setEditing] = useState(false);
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -126,7 +130,9 @@ export function ChapterWordGoal({ chapter, wordCount, archived, disabled = false
         setMessage(`最新目标${result.chapter.targetWords ? `为 ${result.chapter.targetWords} 字` : "未设置"}，当前输入已保留。`);
       } else {
         setEditing(false);
-        setMessage(nextTarget === 0 ? "已清除本章目标" : "本章目标已保存");
+        const done = nextTarget === 0 ? "已清除本章目标" : "本章目标已保存";
+        if (footer && onNotice) onNotice("ok", done);
+        else setMessage(done);
       }
     } catch (cause) {
       if (current()) setError(`${action === "reload" ? "读取" : "保存"}本章目标失败：${errorText(cause)}。输入已保留。`);
@@ -135,34 +141,62 @@ export function ChapterWordGoal({ chapter, wordCount, archived, disabled = false
     }
   }
 
-  return <div className="chapter-word-goal" aria-label="本章写作目标">
-    <div className="chapter-word-goal-summary">
-      <Target size={12} aria-hidden="true" />
-      {target === null ? <span>本章未设置目标</span> : <>
-        <span className="chapter-word-goal-target">本章目标 <strong>{target}</strong> 字</span>
-        {reached
-          ? <span className="chapter-word-goal-reached"><CheckCircle2 size={12} aria-hidden="true" />已达标</span>
-          : <span className="chapter-word-goal-remaining">还差 <strong>{target - wordCount}</strong> 字</span>}
-      </>}
-    </div>
-    {target !== null && (
-      <div
-        className={`chapter-word-goal-track${reached ? " is-reached" : ""}`}
-        role="progressbar"
-        aria-label="本章字数目标进度"
-        aria-valuemin={0}
-        aria-valuemax={target}
-        aria-valuenow={Math.min(wordCount, target)}
-        aria-valuetext={`已写 ${wordCount} 字，目标 ${target} 字，${reached ? "已达标" : `还差 ${target - wordCount} 字`}`}
+  const footer = variant === "footer";
+  // 触发按钮的可访问名包含可见字数与目标状态（label-in-name），并保留原有「设置/修改本章目标」查询语义。
+  const triggerLabel = target === null
+    ? `本章 ${wordCount} 字，设置本章目标`
+    : `本章 ${wordCount}/${target} 字，${reached ? "已达标" : `还差 ${target - wordCount} 字`}，修改本章目标`;
+  const triggerTip = archived
+    ? "项目已归档，恢复后可调整本章目标"
+    : target === null
+      ? "设置本章目标"
+      : `修改本章目标 · 目标 ${target} 字${reached ? " · 已达标" : ` · 还差 ${target - wordCount} 字`}`;
+
+  return <div className={`chapter-word-goal${footer ? " chapter-word-goal--footer" : ""}`} aria-label="本章写作目标">
+    {footer ? (
+      <button
+        type="button"
+        className="chapter-word-goal-trigger"
+        disabled={archived || disabled}
+        onClick={beginEdit}
+        aria-label={triggerLabel}
+        data-tip={triggerTip}
       >
-        <div className="chapter-word-goal-fill" style={{ width: `${progress * 100}%` }} />
+        {target === null ? (
+          <>本章 {wordCount} 字<span className="chapter-word-goal-set-hint"> · 设目标</span></>
+        ) : (
+          <>本章 {wordCount}/{target} 字{reached && <CheckCircle2 size={12} aria-hidden="true" className="chapter-word-goal-trigger-icon" />}</>
+        )}
+      </button>
+    ) : <>
+      <div className="chapter-word-goal-summary">
+        <Target size={12} aria-hidden="true" />
+        {target === null ? <span>本章未设置目标</span> : <>
+          <span className="chapter-word-goal-target">本章目标 <strong>{target}</strong> 字</span>
+          {reached
+            ? <span className="chapter-word-goal-reached"><CheckCircle2 size={12} aria-hidden="true" />已达标</span>
+            : <span className="chapter-word-goal-remaining">还差 <strong>{target - wordCount}</strong> 字</span>}
+        </>}
       </div>
-    )}
-    <button type="button" className="btn ghost sm chapter-word-goal-edit" disabled={archived || disabled}
-      onClick={beginEdit} data-tip={archived ? "项目已归档，恢复后可调整本章目标" : undefined}>
-      {target === null ? "设置本章目标" : "修改本章目标"}
-    </button>
-    {!editing && message && <span className="chapter-word-goal-message" role="status">{message}</span>}
+      {target !== null && (
+        <div
+          className={`chapter-word-goal-track${reached ? " is-reached" : ""}`}
+          role="progressbar"
+          aria-label="本章字数目标进度"
+          aria-valuemin={0}
+          aria-valuemax={target}
+          aria-valuenow={Math.min(wordCount, target)}
+          aria-valuetext={`已写 ${wordCount} 字，目标 ${target} 字，${reached ? "已达标" : `还差 ${target - wordCount} 字`}`}
+        >
+          <div className="chapter-word-goal-fill" style={{ width: `${progress * 100}%` }} />
+        </div>
+      )}
+      <button type="button" className="btn ghost sm chapter-word-goal-edit" disabled={archived || disabled}
+        onClick={beginEdit} data-tip={archived ? "项目已归档，恢复后可调整本章目标" : undefined}>
+        {target === null ? "设置本章目标" : "修改本章目标"}
+      </button>
+    </>}
+    {!editing && !footer && message && <span className="chapter-word-goal-message" role="status">{message}</span>}
     {!editing && error && <span className="chapter-word-goal-error" role="alert">{error}
       <button type="button" className="btn ghost sm" onClick={() => void refreshGoal()}>重试读取本章目标</button>
     </span>}

@@ -96,7 +96,7 @@ import { chapterResearchWriter } from "./creative/novel/chapterResearchManuscrip
 import { useManuscriptWritingFocus } from "./creative/novel/useManuscriptWritingFocus";
 import { ChapterWordGoal } from "./creative/novel/ChapterWordGoal";
 import { NovelHandoffStrip } from "./creative/novel/NovelHandoffStrip";
-import { NovelDailyGoalCard } from "./creative/novel/NovelDailyGoalCard";
+import { NovelDailyGoalEntry } from "./creative/novel/NovelDailyGoalEntry";
 import { NovelDailyGoalDialog } from "./creative/novel/NovelDailyGoalDialog";
 import { openChapterGoalReadWindow, type ChapterGoalReadWindow } from "./creative/novel/chapterGoalReadWindow";
 import { ManuscriptChapterStepper, ManuscriptCrossModuleActions, type ManuscriptIssueReturn } from "./creative/novel/ManuscriptChapterNavigation";
@@ -2850,28 +2850,6 @@ const [findNonce, setFindNonce] = useState(0);
                   />
                 </div>
               )}
-              {chapterReady && chapter && <ChapterWordGoal key={`${projectId}:${selectedId}`} chapter={chapter}
-                readWindow={chapterGoalReadWindowRef.current}
-                wordCount={currentWordCount} archived={archived} disabled={busy || (narrowLayout && inspectorOpen)}
-                onChanged={result => setChapter(previous => previous?.id === result.id && previous.projectId === result.projectId
-                  && (result.goalRevision ?? 0) >= (previous.goalRevision ?? 0)
-                  ? { ...previous, targetWords: result.targetWords ?? null, goalRevision: result.goalRevision ?? 0 }
-                  : previous)} />}
-              {chapterReady && (
-                <div className="novel-daily-goal-slot">
-                  <NovelDailyGoalCard
-                    state={dailyGoalState}
-                    loading={dailyGoalLoading}
-                    error={dailyGoalError}
-                    compact
-                    onOpenSettings={() => {
-                      setGoalSaveError(null);
-                      setGoalDialogOpen(true);
-                    }}
-                    onRetry={() => void refreshDailyGoal()}
-                  />
-                </div>
-              )}
               <div className="novel-msx-footer">
                 <div className="novel-msx-footer-group">
                   {showSavedAt && (
@@ -2879,14 +2857,37 @@ const [findNonce, setFindNonce] = useState(0);
                       最近保存 {savedAt}
                     </span>
                   )}
-                  <span className="novel-msx-footer-item manuscript-editor-stats">
-                    <span>本章 {currentWordCount} 字</span>
+                  <div className="novel-msx-footer-item manuscript-editor-stats">
+                    {chapterReady && chapter ? (
+                      <ChapterWordGoal key={`${projectId}:${selectedId}`} variant="footer" chapter={chapter}
+                        readWindow={chapterGoalReadWindowRef.current}
+                        wordCount={currentWordCount} archived={archived} disabled={busy || (narrowLayout && inspectorOpen)}
+                        onNotice={onNotice}
+                        onChanged={result => setChapter(previous => previous?.id === result.id && previous.projectId === result.projectId
+                          && (result.goalRevision ?? 0) >= (previous.goalRevision ?? 0)
+                          ? { ...previous, targetWords: result.targetWords ?? null, goalRevision: result.goalRevision ?? 0 }
+                          : previous)} />
+                    ) : (
+                      <span>本章 {currentWordCount} 字</span>
+                    )}
                     <span aria-hidden="true">·</span>
                     <span>全书 {totalWords} 字</span>
-                  </span>
+                  </div>
                   <ManuscriptMentionControls mentions={mentions} editor={textareaRef} inert={drawerActive} related={chapterCounts} />
                 </div>
                 <div className="novel-msx-footer-group">
+                  {chapterReady && (
+                    <NovelDailyGoalEntry
+                      state={dailyGoalState}
+                      loading={dailyGoalLoading}
+                      error={dailyGoalError}
+                      onOpenSettings={() => {
+                        setGoalSaveError(null);
+                        setGoalDialogOpen(true);
+                      }}
+                      onRetry={() => void refreshDailyGoal()}
+                    />
+                  )}
                   <div className="novel-msx-width-switch" role="group" aria-label="正文阅读宽度">
                     {(
                       [

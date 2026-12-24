@@ -95,10 +95,13 @@ it("正文正常入口设置、修改、清除目标；草稿实时计数且正�
   setGoal("10"); submit();
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(api.saveGoal).toHaveBeenLastCalledWith("p1", "c1", 10, 0);
-  expect(screen.getByText("还差", { exact: false }).textContent).toBe("还差 6 字");
+  // 页脚形态的保存反馈走全局通知，不在页脚里追加状态文案（否则会撑宽页脚导致折行）。
+  expect(onNotice).toHaveBeenCalledWith("ok", "本章目标已保存");
+  expect(document.querySelector(".novel-msx-footer .chapter-word-goal-message")).toBeNull();
+  expect(screen.getByRole("button", { name: /本章 4\/10 字，还差 6 字，修改本章目标/ })).toBeTruthy();
   fireEvent.change(textarea, { target: { value: "一二三四五六七八九十 空\n" } });
   textarea.setSelectionRange(3, 5);
-  expect(screen.getByText("已达标")).toBeTruthy();
+  expect(screen.getByRole("button", { name: /本章 11\/10 字，已达标，修改本章目标/ })).toBeTruthy();
   await openGoal(); setGoal("20"); submit();
   await waitFor(() => expect(api.saveGoal).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -106,38 +109,37 @@ it("正文正常入口设置、修改、清除目标；草稿实时计数且正�
   expect(screen.getByLabelText("第一章正文")).toBe(textarea);
   expect(textarea.value).toBe("一二三四五六七八九十 空\n");
   expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([3, 5]);
-  expect(screen.getByText("还差", { exact: false }).textContent).toBe("还差 9 字");
+  expect(screen.getByRole("button", { name: /本章 11\/20 字，还差 9 字，修改本章目标/ })).toBeTruthy();
   await openGoal();
   fireEvent.click(screen.getByRole("button", { name: "清除本章目标" }));
-  await screen.findByRole("button", { name: "设置本章目标" });
+  const cleared = await screen.findByRole("button", { name: /本章 11 字，设置本章目标/ });
   expect(api.saveGoal).toHaveBeenLastCalledWith("p1", "c1", 0, 2);
-  expect(screen.getByText("本章未设置目标")).toBeTruthy();
+  expect(onNotice).toHaveBeenCalledWith("ok", "已清除本章目标");
+  expect(cleared.textContent).toContain("设目标");
 });
 
 it("目标只属于当前章，切章返回和重新打开会读取已保存的目标", async () => {
   const view = render(panel());
   await openGoal(); setGoal("100"); submit();
-  await screen.findByRole("button", { name: "修改本章目标" });
+  await screen.findByRole("button", { name: /本章 4\/100 字，还差 96 字，修改本章目标/ });
   await selectSecond();
-  expect(screen.getByText("本章未设置目标")).toBeTruthy();
+  expect(screen.getByRole("button", { name: /设置本章目标/ })).toBeTruthy();
   expect(chapters[1].targetWords).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "上一章" }));
-  await screen.findByRole("button", { name: "修改本章目标" });
-  expect(screen.getByText("还差", { exact: false }).textContent).toBe("还差 96 字");
+  await screen.findByRole("button", { name: /本章 4\/100 字，还差 96 字，修改本章目标/ });
   view.unmount(); render(panel());
-  await screen.findByRole("button", { name: "修改本章目标" });
-  expect(screen.getByText("还差", { exact: false }).textContent).toBe("还差 96 字");
+  await screen.findByRole("button", { name: /本章 4\/100 字，还差 96 字，修改本章目标/ });
 });
 
 it("粘贴的换行符与补充平面字符按已保存正文的 Unicode 口径计数", async () => {
   render(panel());
   await openGoal(); setGoal("3"); submit();
-  await screen.findByRole("button", { name: "修改本章目标" });
+  await screen.findByRole("button", { name: /本章 4\/3 字，已达标，修改本章目标/ });
   const editor = screen.getByLabelText("第一章正文");
   fireEvent.change(editor, { target: { value: "字\u0085🌊" } });
-  expect(screen.getByText(/还差/).textContent).toBe("还差 1 字");
+  expect(screen.getByRole("button", { name: /本章 2\/3 字，还差 1 字，修改本章目标/ })).toBeTruthy();
   fireEvent.change(editor, { target: { value: "字\uFEFF🌊" } });
-  expect(screen.getByText("已达标")).toBeTruthy();
+  expect(screen.getByRole("button", { name: /本章 3\/3 字，已达标，修改本章目标/ })).toBeTruthy();
 });
 
 it("校验在提交或失焦后显示，非法值不写入，修正后可提交", async () => {
@@ -152,7 +154,7 @@ it("校验在提交或失焦后显示，非法值不写入，修正后可提交"
   expect(api.saveGoal).not.toHaveBeenCalled();
   setGoal("50");
   expect(screen.queryByRole("alert")).toBeNull();
-  submit(); await screen.findByRole("button", { name: "修改本章目标" });
+  submit(); await screen.findByRole("button", { name: /修改本章目标/ });
   expect(api.saveGoal).toHaveBeenCalledWith("p1", "c1", 50, 0);
 });
 
@@ -184,9 +186,9 @@ it("同一目标保存串行，归档后晚到结果不能回写或重新打开�
   view.rerender(panel(true));
   expect(screen.queryByRole("dialog")).toBeNull();
   await act(async () => pending.resolve({ chapter: { ...first, targetWords: 50, goalRevision: 1 } }));
-  const button = screen.getByRole("button", { name: "设置本章目标" }) as HTMLButtonElement;
+  const button = screen.getByRole("button", { name: /本章 4 字，设置本章目标/ }) as HTMLButtonElement;
   expect(button.disabled).toBe(true);
-  expect(screen.getByText("本章未设置目标")).toBeTruthy();
+  expect(button.textContent).toContain("设目标");
 });
 
 it("目标保存期间切章再回到原章，旧实例的响应不能覆盖新目标", async () => {
@@ -196,12 +198,12 @@ it("目标保存期间切章再回到原章，旧实例的响应不能覆盖新�
   await selectSecond();
   chapters[0] = { ...chapters[0], targetWords: 80, goalRevision: 2 };
   fireEvent.click(screen.getByRole("button", { name: "上一章" }));
-  await screen.findByRole("button", { name: "修改本章目标" });
+  await screen.findByRole("button", { name: /修改本章目标/ });
   await act(async () => pending.resolve({ chapter: { ...first, targetWords: 50, goalRevision: 1 } }));
-  expect(screen.getByText(/本章目标\s*字/).textContent).toBe("本章目标 80 字");
-  expect(screen.getByText("还差", { exact: false }).textContent).toBe("还差 76 字");
-  expect(screen.getByRole("progressbar", { name: "本章字数目标进度" }).getAttribute("aria-valuetext"))
-    .toBe("已写 4 字，目标 80 字，还差 76 字");
+  const trigger = screen.getByRole("button", { name: /本章 4\/80 字，还差 76 字，修改本章目标/ });
+  expect(trigger.getAttribute("data-tip")).toContain("目标 80 字");
+  // 页脚内联触发按钮取代了原先独占一行的进度轨道。
+  expect(screen.queryByRole("progressbar", { name: "本章字数目标进度" })).toBeNull();
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
@@ -212,8 +214,8 @@ it("取消目标编辑不保存，归档已有目标仍可查看进度", async (
   fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
   expect(api.saveGoal).not.toHaveBeenCalled();
   view.rerender(panel(true));
-  expect(screen.getByText("已达标")).toBeTruthy();
-  expect((screen.getByRole("button", { name: "修改本章目标" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByRole("button", { name: /本章 4\/3 字，已达标，修改本章目标/ })).toBeTruthy();
+  expect((screen.getByRole("button", { name: /修改本章目标/ }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 function publishGoalOperation(id: string) {
@@ -229,7 +231,7 @@ it("CLI目标操作自动刷新目标，保留输入中的目标和正文草稿�
   chapters[0] = { ...chapters[0], targetWords: 30, goalRevision: 1, content: "CLI回读中的远端正文" };
   publishGoalOperation("goal-cli-editing");
   await screen.findByText("本章目标已在其他窗口修改，输入已保留，请重新读取目标后再保存。");
-  expect(screen.getByText(/本章目标\s*字/).textContent).toContain("本章目标 30 字");
+  expect(screen.getByRole("button", { name: /本章 \d+\/30 字，.*修改本章目标/ })).toBeTruthy();
   expect((screen.getByRole("textbox", { name: "本章字数目标" }) as HTMLInputElement).value).toBe("50");
   expect(textarea.value).toBe("尚未保存的本地正文");
   submit();
@@ -249,7 +251,7 @@ it("CLI目标回读晚于本地目标保存完成时不把旧目标写回", asyn
   await openGoal(); setGoal("60"); submit();
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await act(async () => pending.resolve({ chapter: { ...first, targetWords: 30, goalRevision: 0 } }));
-  expect(screen.getByText(/本章目标\s*字/).textContent).toContain("本章目标 60 字");
+  expect(screen.getByRole("button", { name: /本章 4\/60 字，.*修改本章目标/ })).toBeTruthy();
 });
 
 it("首次正文读取在途发生CLI目标提交，挂载目标后只补读目标字段一次", async () => {
@@ -261,8 +263,22 @@ it("首次正文读取在途发生CLI目标提交，挂载目标后只补读目�
   publishGoalOperation("goal-cli-before-first-read");
   await act(async () => pending.resolve({ chapter: { ...first } }));
   await waitFor(() => expect(api.novelChapterGet).toHaveBeenCalledTimes(2));
-  await waitFor(() => expect(screen.getByText(/本章目标\s*字/).textContent).toContain("本章目标 30 字"));
+  await waitFor(() => expect(screen.getByRole("button", { name: /本章 4\/30 字，.*修改本章目标/ })).toBeTruthy());
   expect((screen.getByLabelText("第一章正文") as HTMLTextAreaElement).value).toBe(first.content);
   expect(api.saveGoal).not.toHaveBeenCalled();
   expect(api.novelChapterSaveContent).not.toHaveBeenCalled();
+});
+
+it("目标信息只以页脚入口存在，正文流内不再常驻章节目标行与每日目标卡", async () => {
+  render(panel());
+  await screen.findByLabelText("第一章正文");
+  expect(document.querySelector(".chapter-word-goal")).not.toBeNull();
+  expect(document.querySelector(".chapter-word-goal:not(.chapter-word-goal--footer)")).toBeNull();
+  expect(document.querySelector(".novel-daily-goal-slot")).toBeNull();
+  expect(document.querySelector(".ndg-card")).toBeNull();
+  const footer = document.querySelector(".novel-msx-footer");
+  expect(footer?.querySelector(".chapter-word-goal--footer")).not.toBeNull();
+  expect(footer?.querySelector(".novel-msx-daily-goal-entry")).not.toBeNull();
+  // 页脚「本章 N/M 字」与章节目标合并为同一个可点触发按钮。
+  expect(screen.getByRole("button", { name: /本章 4 字，设置本章目标/ }).textContent).toContain("本章 4 字");
 });
