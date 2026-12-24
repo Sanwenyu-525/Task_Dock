@@ -34,9 +34,8 @@ pub fn main_entry(args: Vec<String>) -> i32 {
     };
     let mut argv = args.clone();
     argv.retain(|a| a != "--json");
-    let limit = take_flag(&mut argv, "--limit")
-        .and_then(|v| v.parse::<u32>().ok())
-        .unwrap_or(50);
+    // 省略 --limit 时保留 0 作为哨兵，交由命令分发决定默认页大小（小说章节目录默认 200）。
+    let limit = take_flag(&mut argv, "--limit").and_then(|v| v.parse::<u32>().ok());
     let offset = take_flag(&mut argv, "--offset")
         .and_then(|v| v.parse::<u32>().ok())
         .unwrap_or(0);
@@ -44,7 +43,7 @@ pub fn main_entry(args: Vec<String>) -> i32 {
         .map(|v| v.split(',').map(|s| s.trim().to_string()).collect())
         .unwrap_or_default();
     let cli = Cli {
-        limit: limit.clamp(1, 200),
+        limit: limit.map(|v| v.clamp(1, 200)).unwrap_or(0),
         offset,
         fields,
         ..cli

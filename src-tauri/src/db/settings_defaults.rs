@@ -164,25 +164,6 @@ pub(super) fn default_tts_rate() -> u32 {
 pub(super) fn default_tts_cache_max_mb() -> u32 {
     50
 }
-/// 工作台透视（2026-12）：默认关闭，窗口保持原样不透明。
-pub(super) fn default_workbench_see_through_enabled() -> bool {
-    false
-}
-/// 透视档位默认值：`medium`（55% 不透明度），与前端档位表同一取值。
-pub(super) fn default_workbench_see_through_level() -> String {
-    "medium".into()
-}
-
-/// 透视档位读侧归一化（与前端 `SEE_THROUGH_LEVELS` 写侧枚举同一规则）：
-/// - `soft` / `medium` / `deep` 原样返回；
-/// - 缺失/损坏/手工改库的非法值 → `medium`（绝不把未知档位带进运行时）。
-pub fn normalized_workbench_see_through_level(value: &str) -> &'static str {
-    match value {
-        "soft" => "soft",
-        "deep" => "deep",
-        _ => "medium",
-    }
-}
 pub(super) fn default_shelf_retention() -> u32 {
     30
 }

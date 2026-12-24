@@ -123,6 +123,18 @@ pub const EXTENDED_TABLES: &[&str] = &[
     // v124：工作空间项目、规划功能和核心 tasks 都已恢复。
     "planning_feature_task_links",
     "workspace_resource_links",
+    // 手机小说草稿待接收收件箱（v171）：用户创作草稿快照，快速备份也全量保存；
+    // 无硬外键，恢复顺序排在项目与章节之后。
+    "novel_draft_inbox",
+    // 桌面推送给手机的小说设定/审校快照（v172）：整包 JSON，随项目备份；
+    // 无硬外键，恢复顺序排在收件箱之后。
+    "novel_mobile_snapshots",
+    // 第三批 I/K（v173）：阅读接力、手机进度、每日目标与每日字数聚合。
+    // 均为项目级弱关联数据，无硬外键，恢复顺序紧随手机快照。
+    "novel_handoff_progress",
+    "novel_mobile_progress",
+    "novel_daily_goals",
+    "novel_daily_writing",
     // 小说卷/章（v58）：卷 → 章；章正文是用户创作内容，快速备份也全量保存。
     "novel_volumes",
     "novel_chapters",
@@ -343,6 +355,7 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "development_lifecycle_operations",
     "development_lifecycle_import_items",
     "development_feature_reviews",
+    "development_item_reviews",
     "development_releases",
     "development_release_events",
     "development_release_retros",
@@ -843,6 +856,57 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "all",
         448,
         &["workspace_projects", "novel_volumes"],
+        true
+    ),
+    rule!(
+        "novel_draft_inbox",
+        "core",
+        "all",
+        449,
+        &["workspace_projects", "novel_chapters"],
+        true
+    ),
+    // v172：手机端只读设定快照；project_id 为弱关联（表本身无外键），
+    // 恢复顺序晚于项目与章节，避免项目行缺失。
+    rule!(
+        "novel_mobile_snapshots",
+        "core",
+        "all",
+        4491,
+        &["workspace_projects"],
+        true
+    ),
+    // v173：阅读接力与每日写作目标；无硬外键，顺序紧随手机快照。
+    rule!(
+        "novel_handoff_progress",
+        "core",
+        "all",
+        4492,
+        &["workspace_projects"],
+        true
+    ),
+    rule!(
+        "novel_mobile_progress",
+        "core",
+        "all",
+        4493,
+        &["workspace_projects"],
+        true
+    ),
+    rule!(
+        "novel_daily_goals",
+        "core",
+        "all",
+        4494,
+        &["workspace_projects"],
+        true
+    ),
+    rule!(
+        "novel_daily_writing",
+        "core",
+        "all",
+        4495,
+        &["workspace_projects"],
         true
     ),
     rule!(
@@ -2008,6 +2072,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     rule!("development_lifecycle_operations", "core", "all", 812, &["workspace_projects"], true),
     rule!("development_lifecycle_import_items", "core", "all", 813, &["workspace_projects","collab_issues"], true),
     rule!("development_feature_reviews", "core", "all", 814, &["workspace_projects","planning_features"], true),
+    rule!("development_item_reviews", "core", "all", 822, &["workspace_projects","workspace_items"], true),
     rule!("development_releases", "core", "all", 815, &["workspace_projects"], true),
     rule!("development_release_events", "core", "all", 816, &["development_releases"], true),
     rule!("development_release_retros", "core", "all", 817, &["development_releases","collab_issues","planning_projects"], true),

@@ -213,7 +213,19 @@ impl MigrationTable {
                     167,
                     include_str!("migrations/collab_issue_capability_links.sql"),
                 ));
+                table.push((
+                    168,
+                    include_str!("migrations/development_item_reviews.sql"),
+                ));
                 table.push(crate::commands::novel_sources::MIGRATION_169);
+                // v170：小说空间（只读）同步 —— 触发器 + 基线回填（mobile_sync/novel_sync.rs）。
+                table.push(crate::mobile_sync::novel_sync::MIGRATION_170);
+                // v171：手机小说草稿待接收收件箱（mobile_sync/novel_draft_sync.rs）。
+                table.push(crate::mobile_sync::sync::MIGRATION_171);
+                // v172：草稿基线/审校关联/处理原因/合并标记 + 手机设定快照表。
+                table.push(crate::mobile_sync::sync::MIGRATION_172);
+                // v173：阅读接力、手机进度、每日目标与每日写作字数。
+                table.push(crate::mobile_sync::sync::MIGRATION_173);
                 table
             });
         TABLE.as_slice()

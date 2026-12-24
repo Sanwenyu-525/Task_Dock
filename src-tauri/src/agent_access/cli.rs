@@ -58,9 +58,21 @@ mod project_update_tests;
 
 struct Cli {
     json: bool,
+    /// 0 表示命令行省略了 `--limit`。
     limit: u32,
     offset: u32,
     fields: Vec<String>,
+}
+
+/// 省略 `--limit` 时通用默认 50；`novel chapter list` 需一次读全卷章目录，默认上限 200。
+fn cli_page_limit(limit: u32, group: &str, sub: &str) -> u32 {
+    if limit > 0 {
+        limit
+    } else if group == "novel" && sub == "chapter" {
+        200
+    } else {
+        50
+    }
 }
 
 struct Outcome {
@@ -214,6 +226,13 @@ fn execute_inner(
         }
     } else {
         "list".to_string()
+    };
+    let effective_limit = cli_page_limit(cli.limit, &group, &sub);
+    let cli = &Cli {
+        json: cli.json,
+        limit: effective_limit,
+        offset: cli.offset,
+        fields: cli.fields.clone(),
     };
     if matches!(
         group.as_str(),

@@ -1,6 +1,6 @@
 //! 自定义桌面通知窗口（v0.7）：独立透明 WebView，承载六状态液态玻璃通知卡片。
 //!
-//! 复用 context-menu 弹窗架构（tauri.conf.json 声明、启动即创建并隐藏、
+//! 复用 context-menu 弹窗架构（tauri.conf.json 声明、状态托管后创建并隐藏、
 //! 常驻复用，不按通知反复创建/销毁 WebView）：
 //!
 //! - **展示链路**：AgentHub::deliver_popups → `show_cards` → emit
@@ -740,9 +740,39 @@ pub fn hide(app: &AppHandle, round: Option<u64>) -> bool {
     true
 }
 
+/// 在 DB 等状态托管完成后按 tauri.conf.json 的同一份配置创建通知窗口。
+///
+/// 根因同 `context-menu`：配置窗口若在 setup 前创建，首屏会在
+/// `handle.manage(db)` 之前调用 `get_settings`，命令报
+/// `state not managed for field 'db'`。因此配置改为 `create:false`，
+/// 由本函数在 `notification_window::init` 中延迟创建；创建失败时返回
+/// `None`（只告警），通知链路会自动回退系统 toast，不阻断启动。
+fn ensure_notification_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
+    let cfg = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == WINDOW_LABEL)
+        .cloned()?;
+    match tauri::WebviewWindowBuilder::from_config(app, &cfg) {
+        Ok(builder) => match builder.build() {
+            Ok(win) => Some(win),
+            Err(error) => {
+                tracing::warn!("notification 窗口创建失败: {error}");
+                None
+            }
+        },
+        Err(error) => {
+            tracing::warn!("notification 窗口配置读取失败: {error}");
+            None
+        }
+    }
+}
+
 /// 启动时挂接窗口事件（销毁时重置缓存，保持与窗口生命周期同步）。
 pub fn init(app: &AppHandle) {
-    if let Some(win) = app.get_webview_window(WINDOW_LABEL) {
+    if let Some(win) = ensure_notification_window(app) {
         // 不抢焦点：把「不可聚焦」交给 tao 的窗口状态机维护。它会依据 FOCUSABLE 标志
         // 在每次 show/hide/set_size 重算样式时带上 WS_EX_NOACTIVATE；手写 EXSTYLE 位会
         // 被下一次 apply_diff 整段覆盖，因此这里在窗口创建阶段就把标志落进状态机。
@@ -759,6 +789,8 @@ pub fn init(app: &AppHandle) {
                 show_state().invalidate_round();
             }
         });
+    } else {
+        tracing::warn!(window = WINDOW_LABEL, "通知窗口未创建，跳过事件挂接");
     }
 }
 

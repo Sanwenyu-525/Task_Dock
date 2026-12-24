@@ -2,6 +2,16 @@
 
 use super::*;
 
+fn local_active_project_id(db: &Db) -> AppResult<Option<String>> {
+    let value = db.get_setting("workspace_active_project")?;
+    Ok(value
+        .as_ref()
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::to_string))
+}
+
 pub(super) fn execute(
     db: &Db,
     principal: &Principal,
@@ -42,6 +52,31 @@ pub(super) fn execute(
             })
         }
         "current" => {
+            // 本机人类与工作台共享「当前项目」：显式选择/本机 CLI 创建写入的活跃项目优先。
+            // 旧数据没有活跃项目、活跃项目已归档/删除时，保留原「最近更新的规划项目」兜底；
+            // 注册 Agent 不读取用户的活跃项目，避免越权泄露或劫持其视角。
+            if principal.identity == Identity::LocalHuman {
+                if let Some(active_id) = local_active_project_id(db)? {
+                    if let Ok(project) =
+                        crate::commands::project_workspace::workspace_project_get_impl(
+                            db, &active_id,
+                        )
+                    {
+                        if project.status != "archived" {
+                            let summary = service::project_summary(db, &project)?;
+                            let data = serde_json::to_value(&summary)?;
+                            return Ok(Outcome {
+                                human: format!(
+                                    "{} ({}, {})",
+                                    summary.name, summary.id, summary.status
+                                ),
+                                data,
+                                page: None,
+                            });
+                        }
+                    }
+                }
+            }
             let (projects, _) =
                 service::list_projects(db, principal, Some("planning"), None, 50, 0)?;
             let pick = projects
@@ -139,6 +174,14 @@ pub(super) fn execute(
                 }
                 _ => crate::project_hub::creation::create(db, request)?,
             };
+            // 与工作台「创建后自动选中」保持一致：本机人类在 CLI 显式创建成功后，
+            // 把新项目记为活跃项目；注册 Agent 的后台创建不改变用户当前项目。
+            if principal.identity == Identity::LocalHuman {
+                crate::commands::project_workspace::workspace_set_active_project_impl(
+                    db,
+                    Some(created.project.id.clone()),
+                )?;
+            }
             let data = serde_json::to_value(&created)?;
             Ok(Outcome {
                 human: format!(

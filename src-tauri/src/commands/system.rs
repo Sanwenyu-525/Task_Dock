@@ -1287,45 +1287,6 @@ pub fn apply_window_material(
     Ok(apply_material_to_window(&app, &win, &material, &preset))
 }
 
-/// 透视模式的「背景磨砂」（2026-12-15，用户二审需求）。
-///
-/// 为什么必须动原生层：CSS 的 `backdrop-filter` 只能模糊**网页内部**的像素，
-/// 模糊不到 WebView2 窗口后面的其他应用。纯 CSS 半透明会把后面应用的文字原样
-/// 透上来，压在顶栏与卡片上（真机截图：后台对话正文从卡片里穿出来）。
-/// Acrylic 由 DWM 对窗口矩形后面的内容做模糊与着色：看得清是哪个应用、在干什么，
-/// 但读不到它的字，自己的内容仍然清晰——两项需求才能同时成立。
-///
-/// 只在**最大化**时挂：DWM 的 SystemBackdrop 按整个窗口矩形绘制，`SetWindowRgn`
-/// 裁不到（见本文件「胶囊停靠态」小节的真机证据），非最大化会在圆角外露出方形
-/// 模糊块。由前端按 `data-window-maximized` 决定何时调用；不用时传 `enabled=false`，
-/// 一律清干净三种原生背景。
-///
-/// 返回 `true` 表示原生模糊真的生效；返回 `false` 时前端会退到「把面做实」的
-/// CSS 兜底，不会留下半成品观感。
-#[tauri::command]
-pub fn apply_see_through_backdrop(
-    app: AppHandle,
-    window: tauri::WebviewWindow,
-    enabled: bool,
-    theme: String,
-) -> AppResult<bool> {
-    let dark = theme.eq_ignore_ascii_case("dark");
-    // 着色：浅色给暖白纱，深色给冷调底；alpha 只影响模糊面的浓度，不影响可读性。
-    let tint: (u8, u8, u8, u8) = if dark {
-        (20, 24, 34, 150)
-    } else {
-        (250, 250, 252, 140)
-    };
-    if !enabled {
-        let w = window.clone();
-        return Ok(run_material(&app, move || clear_native_materials(&w)));
-    }
-    let w = window.clone();
-    Ok(run_material(&app, move || {
-        window_vibrancy::apply_acrylic(&w, Some(tint)).is_ok()
-    }))
-}
-
 /// 右键菜单弹窗的材质策略（真机矩阵结论，visual-remediation/native-composition）：
 /// **默认不挂任何原生材质**。DWM 的 blur/acrylic 层按整个窗口矩形合成，
 /// 透明像素按黑处理 —— 区域裁剪管不到它，半透明玻璃的圆角外/圆角带处

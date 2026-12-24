@@ -1,7 +1,8 @@
 //! 全局快速捕获（v0.7）：常驻静态窗口 + 生命周期 + IPC 命令。
 //!
 //! 设计要点（对应 PLAN 第 2、4、5 节）：
-//! - **窗口复用**：`capture` 窗口在 `tauri.conf.json` 声明、启动即创建并隐藏，
+//! - **窗口复用**：`capture` 窗口在 `tauri.conf.json` 声明（`create:false`，由
+//!   `init` 在 DB 等状态托管完成后创建并隐藏），
 //!   唤起只做定位 + show + 激活，隐藏只做 hide——不存在反复创建/销毁的
 //!   WebView 泄漏，隐藏后也没有任何轮询或定时器。
 //! - **显示时序**：`tao` 的 `set_visible` 经主线程队列异步生效，紧跟其后的
@@ -417,9 +418,38 @@ pub fn hide_capture(app: &AppHandle, restore_focus: bool) -> AppResult<QuickCapt
     })
 }
 
+/// 在 DB 等状态托管完成后按 tauri.conf.json 的同一份配置创建捕获窗口。
+///
+/// 根因同 `context-menu`：配置窗口若在 setup 前创建，首屏会在
+/// `handle.manage(db)` 之前调用 `get_settings`，命令报
+/// `state not managed for field 'db'`。因此配置改为 `create:false`，
+/// 由本函数在 `quick_capture::init` 中延迟创建。
+fn ensure_capture_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
+    let cfg = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == WINDOW_LABEL)
+        .cloned()?;
+    match tauri::WebviewWindowBuilder::from_config(app, &cfg) {
+        Ok(builder) => match builder.build() {
+            Ok(win) => Some(win),
+            Err(error) => {
+                tracing::warn!("capture 窗口创建失败: {error}");
+                None
+            }
+        },
+        Err(error) => {
+            tracing::warn!("capture 窗口配置读取失败: {error}");
+            None
+        }
+    }
+}
+
 /// 启动时挂接捕获窗口事件（只注册一次）：真实失焦隐藏、关闭改为隐藏。
 pub fn init(app: &AppHandle) {
-    let Some(win) = capture_window(app) else {
+    let Some(win) = ensure_capture_window(app) else {
         tracing::warn!(window = WINDOW_LABEL, "快速捕获窗口未创建，跳过事件挂接");
         return;
     };

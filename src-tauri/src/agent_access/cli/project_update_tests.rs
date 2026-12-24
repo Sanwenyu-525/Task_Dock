@@ -229,3 +229,79 @@ fn root_of(db: &Db, plan_id: &str) -> String {
     db.with_read(|conn| perms::resolve_project_root(conn, plan_id))
         .expect("解析项目根")
         .expect("计划 ID 必须能归一根")
+}
+
+#[test]
+fn local_human_create_sets_active_and_project_current_follows_active() {
+    let db = Db::open_in_memory().expect("内存库");
+    let (first, _) = create_human_project(&db, "先建项目");
+    assert_eq!(
+        db.get_setting("workspace_active_project")
+            .expect("读取活跃项目"),
+        Some(serde_json::json!(first.clone())),
+        "本机 CLI 创建后应与工作台创建一致：自动设为活跃项目"
+    );
+
+    let (second, _) = create_human_project(&db, "后建项目");
+    assert_eq!(
+        db.get_setting("workspace_active_project")
+            .expect("读取活跃项目"),
+        Some(serde_json::json!(second.clone())),
+        "再次创建后，活跃项目应跟随最新一次显式创建"
+    );
+
+    // 模拟用户在工作台切回先建项目：即使后建项目 updated_at 更新，current 也必须跟随活跃项目。
+    crate::commands::project_workspace::workspace_set_active_project_impl(&db, Some(first.clone()))
+        .expect("设置活跃项目");
+
+    let outcome = execute(
+        &db,
+        &Principal::local(Source::Cli),
+        &cli(),
+        args(&["project", "current"]),
+        &store::NoGuard,
+    )
+    .expect("读取当前项目");
+
+    assert_eq!(outcome.data["id"].as_str(), Some(first.as_str()));
+    assert_eq!(
+        outcome.data["name"],
+        serde_json::json!("先建项目"),
+        "current 返回活跃项目而不是最近更新的项目"
+    );
+}
+
+#[test]
+fn registered_agent_create_does_not_change_active_project() {
+    let db = Db::open_in_memory().expect("内存库");
+    let (human_project, _) = create_human_project(&db, "用户项目");
+
+    let created = crate::mcp::auth::create_agent(&db, "cli-create-agent", "创建测试 Agent")
+        .expect("创建 Agent");
+    crate::mcp::auth::set_agent_scope(&db, &created.info.id, "project_rw").expect("设置 scope");
+    crate::mcp::permissions::grant(&db, &created.info.id, "projects.create", "")
+        .expect("授予项目创建能力");
+    let principal = Principal::agent(
+        created.info.id.clone(),
+        created.info.agent_id.clone(),
+        Source::Cli,
+    );
+
+    let outcome = execute(
+        &db,
+        &principal,
+        &cli(),
+        args(&["project", "create", "--name", "Agent 项目"]),
+        &store::NoGuard,
+    )
+    .expect("有 projects.create 能力的 Agent 可创建 metadata_only 项目");
+    let agent_project = outcome.data["project"]["id"].as_str().expect("项目根 ID");
+    assert_ne!(agent_project, human_project);
+
+    assert_eq!(
+        db.get_setting("workspace_active_project")
+            .expect("读取活跃项目"),
+        Some(serde_json::json!(human_project)),
+        "注册 Agent 的后台创建不得抢占用户的活跃项目"
+    );
+}

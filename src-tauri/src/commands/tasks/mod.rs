@@ -8,7 +8,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use std::sync::Arc;
 
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 use crate::agents::{now_iso, validate_session_id, AgentHub};
 
@@ -50,8 +50,18 @@ pub fn fetch_task(db: State<'_, Arc<Db>>, id: String) -> AppResult<Task> {
 
 /// 创建任务。`trace_id` 为可选诊断链路标识：合法沿用、非法丢弃并重新生成、
 /// None 不挂链路；只用于诊断事件关联，**不参与业务/鉴权判断**。
+/// 跨窗口失效信号：主窗/Dock/桌面层收到后按节流重新拉取任务列表与统计。
+fn notify_tasks_changed(app: &AppHandle, id: Option<&str>) {
+    let payload = match id {
+        Some(id) => serde_json::json!({ "id": id }),
+        None => serde_json::json!({}),
+    };
+    let _ = app.emit("tasks-changed", payload);
+}
+
 #[tauri::command]
 pub fn create_task(
+    app: AppHandle,
     db: State<'_, Arc<Db>>,
     diag: State<'_, Arc<Diagnostics>>,
     trace_id: Option<String>,
@@ -72,6 +82,7 @@ pub fn create_task(
                     .stage("persist")
                     .duration_ms(elapsed),
             );
+            notify_tasks_changed(&app, Some(&task.id));
             Ok(task)
         }
         Err(err) => {
@@ -96,8 +107,15 @@ pub fn task_stats(db: State<'_, Arc<Db>>) -> AppResult<TaskStats> {
 }
 
 #[tauri::command]
-pub fn update_task(db: State<'_, Arc<Db>>, id: String, input: TaskInput) -> AppResult<Task> {
-    update_task_inner(&db, &id, input)
+pub fn update_task(
+    app: AppHandle,
+    db: State<'_, Arc<Db>>,
+    id: String,
+    input: TaskInput,
+) -> AppResult<Task> {
+    let task = update_task_inner(&db, &id, input)?;
+    notify_tasks_changed(&app, Some(&task.id));
+    Ok(task)
 }
 
 /// UI 编辑用的乐观并发更新：`expected_updated_at` 与任务当前 `updated_at`
@@ -108,36 +126,46 @@ pub fn update_task(db: State<'_, Arc<Db>>, id: String, input: TaskInput) -> AppR
 /// 校验与写入在**同一个事务**内，避免「校验通过后被别的写入插队」。
 #[tauri::command]
 pub fn update_task_cas(
+    app: AppHandle,
     db: State<'_, Arc<Db>>,
     id: String,
     input: TaskInput,
     expected_updated_at: Option<String>,
 ) -> AppResult<Task> {
-    update_task_cas_inner(&db, &id, input, expected_updated_at.as_deref())
+    let task = update_task_cas_inner(&db, &id, input, expected_updated_at.as_deref())?;
+    notify_tasks_changed(&app, Some(&task.id));
+    Ok(task)
 }
 
 #[tauri::command]
-pub fn toggle_task(db: State<'_, Arc<Db>>, id: String) -> AppResult<Task> {
-    toggle_task_inner(&db, &id)
+pub fn toggle_task(app: AppHandle, db: State<'_, Arc<Db>>, id: String) -> AppResult<Task> {
+    let task = toggle_task_inner(&db, &id)?;
+    // 跨窗口失效信号：只带非敏感的任务 ID；主窗收到后按节流重新拉取列表/统计。
+    let _ = app.emit("tasks-changed", serde_json::json!({ "id": task.id }));
+    Ok(task)
 }
 
 #[tauri::command]
 pub fn undo_task_completion(
+    app: AppHandle,
     db: State<'_, Arc<Db>>,
     id: String,
     updated_at: String,
 ) -> AppResult<Task> {
-    toggle_task_checked(&db, &id, Some(&updated_at))
+    let task = toggle_task_checked(&db, &id, Some(&updated_at))?;
+    let _ = app.emit("tasks-changed", serde_json::json!({ "id": task.id }));
+    Ok(task)
 }
 
 #[tauri::command]
-pub fn delete_task(db: State<'_, Arc<Db>>, id: String) -> AppResult<()> {
+pub fn delete_task(app: AppHandle, db: State<'_, Arc<Db>>, id: String) -> AppResult<()> {
     let deleted = db.with_conn(|conn| {
         Ok(conn.execute("DELETE FROM tasks WHERE id = ?1", rusqlite::params![id])?)
     })?;
     if deleted == 0 {
         return Err(AppError::NotFound(format!("任务不存在: {}", id)));
     }
+    notify_tasks_changed(&app, Some(&id));
     Ok(())
 }
 
@@ -153,6 +181,7 @@ pub fn parse_quick_add(text: String) -> AppResult<nlp::ParsedInput> {
 /// 从自然语言直接创建任务（用户确认后的结果）。
 #[tauri::command]
 pub fn create_from_quick_add(
+    app: AppHandle,
     db: State<'_, Arc<Db>>,
     text: String,
     due_at: Option<String>,
@@ -171,7 +200,9 @@ pub fn create_from_quick_add(
         advance_minutes: advance_minutes.or(parsed.advance_minutes),
         recurrence: recurrence.or(parsed.recurrence).map(Some),
     };
-    create_task_inner(&db, input)
+    let task = create_task_inner(&db, input)?;
+    notify_tasks_changed(&app, Some(&task.id));
+    Ok(task)
 }
 
 #[tauri::command]
@@ -308,7 +339,11 @@ pub fn list_task_links(db: State<'_, Arc<Db>>, task_id: String) -> AppResult<Vec
 
 /// Agent 执行结果中的待处理事项 → 新普通任务（必须经用户确认后由前端调用）。
 #[tauri::command]
-pub fn pending_items_to_tasks(db: State<'_, Arc<Db>>, items: Vec<String>) -> AppResult<Vec<Task>> {
+pub fn pending_items_to_tasks(
+    app: AppHandle,
+    db: State<'_, Arc<Db>>,
+    items: Vec<String>,
+) -> AppResult<Vec<Task>> {
     let mut out = Vec::new();
     for item in items {
         let item = item.trim();
@@ -323,6 +358,9 @@ pub fn pending_items_to_tasks(db: State<'_, Arc<Db>>, items: Vec<String>) -> App
             },
         )?;
         out.push(task);
+    }
+    if !out.is_empty() {
+        notify_tasks_changed(&app, None);
     }
     Ok(out)
 }

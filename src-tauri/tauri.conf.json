@@ -60,7 +60,8 @@
         "maximizable": false,
         "minimizable": false,
         "focus": false,
-        "visible": false
+        "visible": false,
+        "create": false
       },
       {
         "label": "capture",
@@ -77,7 +78,8 @@
         "maximizable": false,
         "minimizable": false,
         "focus": false,
-        "visible": false
+        "visible": false,
+        "create": false
       },
       {
         "label": "tab-hint",
@@ -94,7 +96,8 @@
         "maximizable": false,
         "minimizable": false,
         "focus": false,
-        "visible": false
+        "visible": false,
+        "create": false
       }
     ],
     "security": {

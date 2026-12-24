@@ -35,20 +35,20 @@ fn creates_and_activates_atomic_same_root_plan_and_preserves_other_plans() {
     let db = setup();
     let (initial, r) = root(&db, "root-a");
     assert!(initial.is_none());
-    let first = create_active_project_plan(&db, "root-a", r).unwrap();
+    let first = create_active_project_plan(&db, "root-a", r, "req-first").unwrap();
     assert_ne!(first.id, first.project_id);
     assert_eq!(root(&db, "root-a"), (Some(first.id.clone()), r + 1));
     assert!(first.is_active);
-    let foreign = create_active_project_plan(&db, "root-b", root(&db, "root-b").1).unwrap();
+    let foreign = create_active_project_plan(&db, "root-b", root(&db, "root-b").1, "req-foreign").unwrap();
     assert!(matches!(
         select_project_plan(&db, "root-a", &foreign.id, r + 1),
         Err(AppError::Validation(_))
     ));
     assert!(matches!(
-        create_active_project_plan(&db, "root-a", r),
+        create_active_project_plan(&db, "root-a", r, "req-stale"),
         Err(AppError::Conflict(_))
     ));
-    let second = create_active_project_plan(&db, "root-a", r + 1).unwrap();
+    let second = create_active_project_plan(&db, "root-a", r + 1, "req-second").unwrap();
     let list = list_project_plan_containers(&db, "root-a").unwrap();
     assert_eq!(list.len(), 2);
     assert_eq!(list.iter().filter(|p| p.is_active).count(), 1);
@@ -67,7 +67,7 @@ fn creates_and_activates_atomic_same_root_plan_and_preserves_other_plans() {
 fn repairs_missing_pointer_without_overwriting_valid_plan_revision_or_archived_roots() {
     let db = setup();
     let r = root(&db, "root-a").1;
-    let first = create_active_project_plan(&db, "root-a", r).unwrap();
+    let first = create_active_project_plan(&db, "root-a", r, "req-repair").unwrap();
     db.with_conn(|conn| {
         conn.execute(
             "UPDATE workspace_projects SET active_plan_id=NULL WHERE id='root-a'",
@@ -82,7 +82,7 @@ fn repairs_missing_pointer_without_overwriting_valid_plan_revision_or_archived_r
     assert_eq!(root(&db, "root-a"), (Some(first.id), r + 2));
     let r = root(&db, "root-archived").1;
     assert!(matches!(
-        create_active_project_plan(&db, "root-archived", r),
+        create_active_project_plan(&db, "root-archived", r, "req-archived"),
         Err(AppError::Validation(_))
     ));
     assert_eq!(root(&db, "root-archived"), (None, r));
