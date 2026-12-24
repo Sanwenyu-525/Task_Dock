@@ -80,6 +80,7 @@ import { clearCaptureDraft, loadCaptureDraft, saveCaptureDraft } from "../lib/ca
 import { formatBytes, formatDuration } from "../lib/capture/summary";
 import { describeError } from "../lib/errors";
 import { newId } from "../lib/id";
+import { useWindowInsets } from "../lib/insets";
 import type { CaptureIntent, Nav, RouteKey } from "../lib/nav";
 import { consumePendingShare, subscribePendingShare } from "../lib/pendingShare";
 import { notifyWidgetDataChanged } from "../lib/widgetSnapshot";
@@ -196,6 +197,7 @@ export function CaptureScreen({
   intentNonce?: number;
 }) {
   const { tokens } = useTheme();
+  const insets = useWindowInsets();
   const [permission, requestPermission] = useCameraPermissions();
   /** 采集会话幂等键：整屏生命周期内复用，重复点保存不会落两条收集箱记录 */
   const sessionId = useRef(newId("cap"));
@@ -1305,7 +1307,7 @@ export function CaptureScreen({
       />
 
       {mode === "camera" ? (
-        <View style={styles.cameraWrap}>
+        <View style={[styles.cameraWrap, { paddingBottom: space.lg + insets.bottom }]}>
           <View style={[styles.cameraStage, { backgroundColor: tokens.ink }]}>
             {permission?.granted ? (
               <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" />
@@ -1359,7 +1361,7 @@ export function CaptureScreen({
 
       {mode === "voice" ? (
         <ScrollView
-          contentContainerStyle={styles.voiceWrap}
+          contentContainerStyle={[styles.voiceWrap, { paddingBottom: space.lg + insets.bottom }]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
@@ -1596,7 +1598,7 @@ export function CaptureScreen({
 
       {mode === "compose" ? (
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[styles.content, { paddingBottom: 160 + insets.bottom }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -1893,7 +1895,16 @@ export function CaptureScreen({
       ) : null}
 
       {mode === "compose" ? (
-        <View style={[styles.footer, { borderColor: tokens.separator, backgroundColor: tokens.bg }]}>
+        <View
+          style={[
+            styles.footer,
+            {
+              borderColor: tokens.separator,
+              backgroundColor: tokens.bg,
+              paddingBottom: space.md + insets.bottom,
+            },
+          ]}
+        >
           <View style={styles.sendRow}>
             <View style={styles.sendText}>
               <Text style={[styles.sendLabel, { color: tokens.textSoft }]}>同时发送到电脑</Text>

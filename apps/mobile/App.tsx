@@ -453,9 +453,10 @@ function Shell() {
 
   // Toast 默认底部避让：顶部锚点由页面实测（ToastLayoutProvider），
   // 这里只登记没有页面锚点时的 TabBar / 二级页固定操作区 + 手势区。
+  // TabBar 自身有最小 6dp 底部内边距（见 TabBar.tsx），避让高度要按同一个底部值算。
   const toastBottomOffset = top
     ? insets.bottom + (PUSH_BOTTOM_BAR_HEIGHT[top.key] ?? space.md)
-    : insets.bottom + 66;
+    : Math.max(insets.bottom, space.xs + 2) + 66;
 
   const renderRoute = (route: Route): ReactNode => {
     switch (route.key) {

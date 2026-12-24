@@ -16,6 +16,7 @@ import type { Attachment, AttachmentOwner } from "../domain/types";
 import { formatBytes, formatDuration } from "../lib/capture/summary";
 import { pathFromFileUri } from "../lib/capture/storage";
 import { describeError } from "../lib/errors";
+import { useWindowInsets } from "../lib/insets";
 import { useTheme } from "../theme/ThemeProvider";
 import { font, radius, space } from "../theme/tokens";
 import VoiceRecorder, { voiceRecorderAvailable } from "../../modules/voice-recorder";
@@ -53,6 +54,7 @@ export function AttachmentStrip({
   onChanged?: () => void;
 }) {
   const { tokens } = useTheme();
+  const insets = useWindowInsets();
   const [items, setItems] = useState<Attachment[]>([]);
   const [preview, setPreview] = useState<Attachment | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
@@ -234,7 +236,7 @@ export function AttachmentStrip({
 
       <Modal visible={preview !== null} transparent animationType="fade" onRequestClose={() => setPreview(null)}>
         <View style={styles.modalRoot}>
-          <View style={styles.modalBar}>
+          <View style={[styles.modalBar, { paddingTop: insets.top + space.lg }]}>
             <Text numberOfLines={1} style={[styles.modalTitle, { color: "#FFFFFF" }]}>
               {preview ? attachmentLabel(preview) : ""}
             </Text>
@@ -258,7 +260,7 @@ export function AttachmentStrip({
             </ScrollView>
           ) : null}
           {preview ? (
-            <View style={styles.modalFooter}>
+            <View style={[styles.modalFooter, { paddingBottom: insets.bottom + space.lg }]}>
               <Text style={[styles.modalMeta, { color: "#D6E4F5" }]}>
                 {STATE_LABEL[preview.transferState]} · {formatBytes(preview.size)}
               </Text>
@@ -308,7 +310,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: space.lg,
-    paddingTop: 52,
     paddingBottom: space.sm,
     gap: space.sm,
   },
@@ -322,9 +323,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: space.lg,
-    paddingBottom: 40,
     paddingTop: space.sm,
-      gap: space.sm,
+    gap: space.sm,
   },
   modalMeta: { fontSize: font.label },
   modalDelete: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.sm },

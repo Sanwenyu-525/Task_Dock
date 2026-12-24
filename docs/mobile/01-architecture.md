@@ -224,7 +224,8 @@ modules/secure-http/        本地 Expo 原生模块：HTTPS + SPKI 指纹固定
   多出一截留白。现在优先由本地模块 `modules/window-insets` 读取当前 Activity 的真实
   WindowInsets（systemBars + displayCutout，单位 dp），原生不可用时才退回旧的 JS 兜底；
   解析逻辑在 `src/lib/insetsResolve.ts` 并有单测。改动这里要同时验证顶部刘海、底部手势条
-  与键盘弹起三种情况。
+  与键盘弹起三种情况。贴底导航、底部弹层、贴底 Toast、底部操作条与全屏预览的底边统一用
+  `useWindowInsets().bottom` 叠加设计内边距，不要写死安全区占位高度。
 
 ## 8. 同步（v1 任务已接入）
 

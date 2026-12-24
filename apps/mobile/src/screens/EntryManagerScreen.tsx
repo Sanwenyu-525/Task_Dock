@@ -32,6 +32,7 @@ import { GripDots } from "../components/entry/GripDots";
 import { useToast } from "../feedback/ToastProvider";
 import { AppIcon, type IconName } from "../components/icons/AppIcon";
 import { moveEntryByIndex, mergeEntryOrder } from "../lib/entryLayout";
+import { useWindowInsets } from "../lib/insets";
 import {
   CATEGORY_LABELS,
   CATEGORY_ORDER,
@@ -80,6 +81,7 @@ export function EntryManagerScreen({
   initialView?: ManagerView;
 }) {
   const { tokens } = useTheme();
+  const insets = useWindowInsets();
   const layout = useEntryLayout();
   // 720×1600 / 320dp 窄屏：图标 36 + 简介两行会把名称挤成省略号。
   // 这里只调整信息层级（收起简介、收紧间距），不缩小字号、不改行高基线。
@@ -408,7 +410,10 @@ export function EntryManagerScreen({
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: selecting ? BULK_ACTION_BAR_HEIGHT + space.xxl : space.xxl },
+          {
+            paddingBottom:
+              (selecting ? BULK_ACTION_BAR_HEIGHT + space.xxl : space.xxl) + insets.bottom,
+          },
         ]}
         showsVerticalScrollIndicator={false}
       >
