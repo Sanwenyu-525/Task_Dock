@@ -11,7 +11,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { planningListProjects } from "../../lib/bridge";
 import type { VisualSourceFeature } from "../../store/workspaceVisualFocus";
 import { openVisualCollabTarget, openVisualTask } from "./visualTargetNavigation";
-import { ChevronLeft, ChevronRight, FileImage, LibraryBig, Plus, RefreshCw, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileImage, LibraryBig, Maximize2, Minimize2, PanelLeft, PanelRight, Plus, RefreshCw, X } from "lucide-react";
 import Spinner from "../ui/Spinner";
 import { EmptyState, StatusBadge } from "../ui";
 import VisualViewer from "../collab/VisualViewer";
@@ -60,6 +60,7 @@ function ProjectVisualWorkbench({
   focusDocumentRequest = null,
   onFocusConsumed,
   registerLeaveGuard,
+  renderHeader,
 }: VisualWorkbenchPanelProps) {
   const [scope, setScope] = useState<VisualScope | null>(null);
   const [scopeRefresh, setScopeRefresh] = useState(0);
@@ -475,67 +476,86 @@ function ProjectVisualWorkbench({
     return <EmptyState title="没有当前工作空间" hint="请先从项目列表选择项目。" />;
   }
 
+  const sourceFeatureReturn = onOpenPlanningFeature && externalSelection?.sourceFeature?.workspaceProjectId === workspaceProjectId
+    && externalSelection.id === selected?.id ? <VisualSourceFeatureReturn
+      key={JSON.stringify([selected.id, externalSelection.sourceFeature])} source={externalSelection.sourceFeature}
+      documentId={selected.id} disabled={selecting || busy || linksBusy} onOpen={onOpenPlanningFeature} /> : null;
+  const headerTitle = scope || archived || sourceFeatureReturn ? (
+    <>
+      {scope && (!renderHeader || planName !== projectName) ? (
+        <StatusBadge className={planName === projectName && !immersiveMode ? "vwb-scope is-project-name" : "vwb-scope"}
+          tone={archived ? "neutral" : "info"} size="sm">
+          {planName}
+        </StatusBadge>
+      ) : null}
+      {archived && <StatusBadge tone="neutral" size="sm">归档只读</StatusBadge>}
+      {sourceFeatureReturn}
+    </>
+  ) : null;
+  const headerTools = (
+    <div className="vwb-head-tools">
+      <div className="vwb-actions" role="group" aria-label="画布操作">
+        <button className="btn ghost small" type="button" onClick={() => setCatalogOpen(true)}>
+          <LibraryBig size={14} aria-hidden="true" /> 资源库
+        </button>
+        <button
+          className="btn ghost small"
+          type="button"
+          data-tip="导入静态图片，用于查看与标注"
+          onClick={() => void importImage("static_image")}
+          disabled={archived || !scope || busy || selecting}
+        >
+          <FileImage size={14} aria-hidden="true" /> 导入图片
+        </button>
+        <button
+          className="btn primary small"
+          type="button"
+          onClick={() => setCreateOpen(true)}
+          disabled={archived || !scope || busy || selecting}
+        >
+          <Plus size={14} aria-hidden="true" /> 新建画布
+        </button>
+        {onToggleImmersive && (
+          <button type="button" className="btn ghost small" aria-pressed={immersiveMode}
+            onClick={onToggleImmersive}>
+            {immersiveMode ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />}
+            {immersiveMode ? "退出画布专注" : "画布专注"}
+          </button>
+        )}
+        <button
+          className="btn ghost small"
+          type="button"
+          onClick={refreshWorkbench}
+          disabled={busy || loading || listLoading || selecting}
+          data-tip="刷新画布"
+          aria-label="刷新画布"
+        >
+          <RefreshCw size={14} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="vwb-compact-controls" role="group" aria-label="工作台面板">
+        <button type="button" className="btn ghost small vwb-compact-toggle vwb-compact-list"
+          aria-expanded={compactPanel === "list"} onClick={() => setCompactPanel(compactPanel === "list" ? null : "list")}>
+          <PanelLeft size={14} aria-hidden="true" /> 画布列表
+        </button>
+        <button type="button" className="btn ghost small vwb-compact-toggle vwb-compact-details"
+          aria-expanded={compactPanel === "details"} onClick={() => setCompactPanel(compactPanel === "details" ? null : "details")}>
+          <PanelRight size={14} aria-hidden="true" /> 对象属性
+        </button>
+      </div>
+    </div>
+  );
+
   return (
-    <section className="vwb" data-canvas-focus={immersiveMode || undefined} aria-label="可视化工作台" onKeyDown={(event) => {
+    <section className={`vwb${renderHeader ? " vwb-with-module-head" : ""}`} data-canvas-focus={immersiveMode || undefined} aria-label="可视化工作台" onKeyDown={(event) => {
       if (event.key === "Escape" && !event.defaultPrevented) setCompactPanel(null);
     }}>
-      <header className="vwb-head">
-        <div className="vwb-title">
-          {scope ? (
-            <StatusBadge className={planName === projectName && !immersiveMode ? "vwb-scope is-project-name" : "vwb-scope"}
-              tone={archived ? "neutral" : "info"} size="sm">
-              {planName}
-            </StatusBadge>
-          ) : null}
-          {archived && <StatusBadge tone="neutral" size="sm">归档只读</StatusBadge>}
-          {onOpenPlanningFeature && externalSelection?.sourceFeature?.workspaceProjectId === workspaceProjectId
-            && externalSelection.id === selected?.id && <VisualSourceFeatureReturn
-              key={JSON.stringify([selected.id, externalSelection.sourceFeature])} source={externalSelection.sourceFeature}
-              documentId={selected.id} disabled={selecting || busy || linksBusy} onOpen={onOpenPlanningFeature} />}
-        </div>
-        <div className="vwb-head-tools">
-          <div className="vwb-actions" role="group" aria-label="画布操作">
-            <button
-              className="btn primary small"
-              onClick={() => setCreateOpen(true)}
-              disabled={archived || !scope || busy || selecting}
-            >
-              <Plus size={14} /> 新建画布
-            </button>
-            <button
-              className="btn ghost small"
-              onClick={() => void importImage("static_image")}
-              disabled={archived || !scope || busy || selecting}
-            >
-              <FileImage size={14} /> 导入图片（静态）
-            </button>
-            {onToggleImmersive && (
-              <button type="button" className="btn ghost small" aria-pressed={immersiveMode}
-                onClick={onToggleImmersive}>
-                {immersiveMode ? "退出画布专注" : "画布专注"}
-              </button>
-            )}
-            <button className="btn ghost small" type="button" onClick={() => setCatalogOpen(true)}>
-              <LibraryBig size={14} aria-hidden="true" /> 资源库
-            </button>
-            <button
-              className="btn ghost small"
-              onClick={refreshWorkbench}
-              disabled={busy || loading || listLoading || selecting}
-              data-tip="刷新画布"
-              aria-label="刷新画布"
-            >
-              <RefreshCw size={14} />
-            </button>
-          </div>
-          <div className="vwb-compact-controls" role="group" aria-label="工作台面板">
-            <button type="button" className="btn ghost small vwb-compact-list"
-              aria-expanded={compactPanel === "list"} onClick={() => setCompactPanel(compactPanel === "list" ? null : "list")}>画布列表</button>
-            <button type="button" className="btn ghost small vwb-compact-details"
-              aria-expanded={compactPanel === "details"} onClick={() => setCompactPanel(compactPanel === "details" ? null : "details")}>对象属性</button>
-          </div>
-        </div>
-      </header>
+      {renderHeader ? renderHeader({ title: headerTitle, tools: headerTools }) : (
+        <header className="vwb-head">
+          <div className="vwb-title">{headerTitle}</div>
+          {headerTools}
+        </header>
+      )}
       {selecting && <div className="vwb-muted" role="status">正在打开画布…</div>}
 
       {error && !createOpen ? (

@@ -1,10 +1,18 @@
 //! Visual Workbench 的纯展示常量与格式化函数。
 
+import type { ReactNode } from "react";
 import type { VisualLink } from "../../lib/collab";
 import { formatLocalizedDateTime } from "../../i18n/format";
 import { STATUS_DEFINITIONS } from "../../workbench/creative/development/lifecycle/lifecycleStatus";
 import { statusLabel } from "../../workbench/creative/development/ui";
 import type { VisualSourceFeature } from "../../store/workspaceVisualFocus";
+
+export interface VisualWorkbenchHeaderParts {
+  /** 计划名 / 归档徽标 / 返回来源功能；没有内容时为 null。 */
+  title: ReactNode;
+  /** 画布操作与紧凑面板开关。 */
+  tools: ReactNode;
+}
 
 export interface VisualWorkbenchPanelProps {
   workspaceProjectId: string;
@@ -19,6 +27,8 @@ export interface VisualWorkbenchPanelProps {
   focusDocumentRequest?: { token: number; documentId: string; origin?: "linked-return"; sourceFeature?: VisualSourceFeature } | null;
   onFocusConsumed?: (token: number) => void;
   registerLeaveGuard?: (guard: (() => Promise<boolean>) | null) => void;
+  /** 可选模块抬头（如开发空间 DevModuleHead）；提供时替代默认工作台头部。 */
+  renderHeader?: (parts: VisualWorkbenchHeaderParts) => ReactNode;
 }
 
 export const KIND_LABEL: Record<string, string> = {

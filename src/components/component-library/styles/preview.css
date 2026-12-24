@@ -487,6 +487,34 @@
   max-width: 520px;
 }
 
+/* ChapterRow 场景夹具：还原「卷章结构」卡片的行间距与缩进（不是生产样式）。 */
+.cl-demo-chapter-row {
+  max-width: 520px;
+}
+
+.cl-demo-chapter-row-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0 0 0 14px;
+  list-style: none;
+}
+
+/* VolumeRow 场景夹具：还原「卷章结构」卡片的卷行间距（不是生产样式）。 */
+.cl-demo-volume-row {
+  max-width: 520px;
+}
+
+.cl-demo-volume-row-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .cl-demo-empty {
   width: 100%;
 }

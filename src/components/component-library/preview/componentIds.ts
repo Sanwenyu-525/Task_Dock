@@ -16,8 +16,22 @@ export const PREVIEW_COMPONENT_ID = {
     "src/components/ui/DateTimePicker.tsx",
     "DateTimePicker",
   ),
+  DateTimeDualPicker: previewComponentId(
+    "src/components/ui/DateTimeDualPicker.tsx",
+    "DateTimeDualPicker",
+  ),
+  DateTimePlannerPicker: previewComponentId(
+    "src/components/ui/DateTimePlannerPicker.tsx",
+    "DateTimePlannerPicker",
+  ),
+  DateTimeCapsulePicker: previewComponentId(
+    "src/components/ui/DateTimeCapsulePicker.tsx",
+    "DateTimeCapsulePicker",
+  ),
   Checkbox: previewComponentId("src/components/ui/Toggle.tsx", "Checkbox"),
   Switch: previewComponentId("src/components/ui/Toggle.tsx", "Switch"),
+  MotionCheck: previewComponentId("src/components/ui/MotionCheck.tsx", "MotionCheck"),
+  MotionBackButton: previewComponentId("src/components/ui/MotionBackButton.tsx", "MotionBackButton"),
   SplitButton: previewComponentId("src/components/ui/SplitButton.tsx", "SplitButton"),
   Dialog: previewComponentId("src/components/ui/Dialog.tsx", "Dialog"),
   ConfirmDialog: previewComponentId("src/components/ui/Dialog.tsx", "ConfirmDialog"),
@@ -48,6 +62,8 @@ export const PREVIEW_COMPONENT_ID = {
     "src/components/ui/CollapsibleSection.tsx",
     "CollapsibleSection",
   ),
+  ChapterRow: previewComponentId("src/components/ui/ChapterRow.tsx", "ChapterRow"),
+  VolumeRow: previewComponentId("src/components/ui/VolumeRow.tsx", "VolumeRow"),
   AgentIcon: previewComponentId("src/components/ui/AgentIcon.tsx", "AgentIcon"),
   HomeChartIcon: previewComponentId(
     "src/components/ui/NavIcons.tsx",
@@ -98,6 +114,7 @@ export const PREVIEW_COMPONENT_ID = {
   GroupBoardSunken: previewComponentId("src/components/ui/GroupBoardSection.tsx", "GroupBoardSunken"),
   Spinner: previewComponentId("src/components/ui/Spinner.tsx", "Spinner"),
   LoadingState: previewComponentId("src/components/ui/LoadingState.tsx", "LoadingState"),
+  BootSplash: previewComponentId("src/components/ui/BootSplash.tsx", "BootSplash"),
   WebsiteFavicon: previewComponentId("src/components/ui/WebsiteFavicon.tsx", "WebsiteFavicon"),
   InlineDisclosure: previewComponentId("src/components/ui/InlineDisclosure.tsx", "InlineDisclosure"),
   TextNavigationButton: previewComponentId(

@@ -78,6 +78,27 @@ describe("ComponentLibraryPanel V3", () => {
     expect(await screen.findByLabelText("搜索组件")).toBeTruthy();
   });
 
+  it("风格库为独立页签：四套风格可切换预览，不展示扫描源控件，返回后目录仍可用", async () => {
+    render(<ComponentLibraryPanel />);
+    const styles = screen.getByRole("tab", { name: "风格库" });
+    fireEvent.click(styles);
+    const panel = screen.getByRole("tabpanel", { name: "风格库" });
+    const cards = within(panel).getAllByRole("button").filter((el) => el.classList.contains("cl-style-card"));
+    expect(cards).toHaveLength(4);
+    expect(cards[0].getAttribute("aria-pressed")).toBe("true");
+    expect(panel.querySelector(".cl-style-preview")?.getAttribute("data-style")).toBe("editorial");
+    fireEvent.click(cards[1]);
+    expect(cards[1].getAttribute("aria-pressed")).toBe("true");
+    expect(panel.querySelector(".cl-style-preview")?.getAttribute("data-style")).toBe("aurora");
+    fireEvent.click(cards[3]);
+    expect(cards[3].getAttribute("aria-pressed")).toBe("true");
+    expect(panel.querySelector(".cl-style-preview")?.getAttribute("data-style")).toBe("paper-index");
+    expect(panel.querySelectorAll(".cl-style-swatch")).toHaveLength(6);
+    expect(screen.queryByLabelText("搜索组件")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "全部资产" }));
+    expect(await screen.findByLabelText("搜索组件")).toBeTruthy();
+  });
+
   it("默认呈现全部资产、独立的类型与范围筛选，选择前留出目录宽度", async () => {
     render(<ComponentLibraryPanel />);
     await waitFor(() => expect(document.querySelector(".cl-workbench")).not.toBeNull());

@@ -3,10 +3,11 @@
 //! 全部直接渲染真实组件；受控值由 PreviewStage 通过 buildPreviewHandlers 接回本地状态。
 //! 回调不允许为空：每次选择/输入都会写事件日志。
 
-import type { PreviewScenario } from "../types";
+import { useEffect, useRef, useState } from "react";
 import { LayoutGrid, ListTree, Search, SlidersHorizontal } from "lucide-react";
+import type { PreviewAdapterProps, PreviewScenario } from "../types";
 import { PREVIEW_COMPONENT_ID } from "../componentIds";
-import type { SelectOption } from "../../../ui";
+import { MotionBackButton, type SelectOption } from "../../../ui";
 
 const DIMENSION_OPTIONS: SelectOption[] = [
   { value: "sm", label: "紧凑" },
@@ -378,6 +379,148 @@ const checkboxScenarios: PreviewScenario[] = [
   },
 ];
 
+const motionCheckScenarios: PreviewScenario[] = [
+  ...(
+    [
+      ["spring", "轻弹画勾", "圆点轻弹回弹，对勾按笔画方向描出。"],
+      ["ripple", "水波扩散", "点击处扩出一圈水波，取消时反向内收。"],
+      ["flip", "完成归位", "圆点翻转入位，对勾同步描出。"],
+      ["jelly", "果冻挤压", "圆点先压扁再拉长回弹。"],
+    ] as const
+  ).map(([scenarioId, title, description]) => ({
+    scenarioId,
+    title,
+    description,
+    initialProps: {
+      checked: false,
+      variant: scenarioId,
+      label: "开发工作空间：构建追溯数据链路",
+      ariaLabel: `切换「${title}」勾选状态`,
+    },
+    contextRequirements: ["theme", "locale"] as PreviewScenario["contextRequirements"],
+    expectedInteractions: [
+      { id: "toggle", label: "点击勾选", kind: "click" as const, observable: "onChange → true" },
+    ],
+    mode: "interactive" as const,
+  })),
+  {
+    scenarioId: "mark-draw",
+    title: "描线画勾",
+    description: "果冻圆圈 + 对勾按笔画从左到右写入（工作空间当前选用组合）。",
+    initialProps: {
+      checked: false,
+      variant: "jelly",
+      markMotion: "draw",
+      label: "√ 描线画勾：按笔画写入",
+      ariaLabel: "切换「描线画勾」状态",
+    },
+    contextRequirements: ["theme", "locale"],
+    expectedInteractions: [
+      { id: "toggle", label: "点击勾选", kind: "click", observable: "onChange → true" },
+    ],
+    mode: "interactive",
+  },
+];
+
+function MotionBackButtonAdapter({ props, log }: PreviewAdapterProps) {
+  const ariaLabel = typeof props.ariaLabel === "string" && props.ariaLabel ? props.ariaLabel : "返回项目列表";
+  const tooltip = typeof props.tooltip === "string" ? props.tooltip : undefined;
+  const disabled = Boolean(props.disabled);
+  const [phase, setPhase] = useState<"visible" | "leaving" | "hidden">("visible");
+  const [cycle, setCycle] = useState(0);
+  const timer = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+  }, []);
+
+  const back = () => {
+    if (disabled || phase !== "visible") return;
+    setPhase("leaving");
+    log("onBack → 返回列表，箭头按笔画收回");
+    timer.current = window.setTimeout(() => {
+      timer.current = null;
+      setPhase("hidden");
+    }, 200);
+  };
+  const enter = () => {
+    setCycle((count) => count + 1);
+    setPhase("visible");
+    log("进入项目速览 → 返回箭头描线出现");
+  };
+
+  return (
+    <div className="cl-demo-collapsible">
+      <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+        {phase === "hidden" ? (
+          <button type="button" className="btn sm" onClick={enter}>
+            <span>进入项目速览</span>
+          </button>
+        ) : (
+          <MotionBackButton
+            key={cycle}
+            onClick={back}
+            leaving={phase === "leaving"}
+            ariaLabel={ariaLabel}
+            tooltip={tooltip}
+            tooltipPlacement="left"
+            disabled={disabled}
+          />
+        )}
+        <span className="cl-muted">
+          {phase === "hidden" ? "列表视图（返回箭头已隐藏）" : "项目速览"}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+const motionBackButtonScenarios: PreviewScenario[] = [
+  {
+    scenarioId: "draw-cycle",
+    title: "描线勾勒",
+    description: "进入速览时返回箭头按笔画描出；点击箭头先按原路收回，再切回列表视图。",
+    initialProps: { ariaLabel: "返回项目列表", tooltip: "返回项目列表", leaving: false },
+    contextRequirements: ["theme", "locale"],
+    expectedInteractions: [
+      { id: "back", label: "点击返回箭头", kind: "click", observable: "onBack → 返回列表" },
+      { id: "enter", label: "点击「进入项目速览」", kind: "click", observable: "进入项目速览 → 返回箭头描线出现" },
+    ],
+    mode: "interactive",
+    Adapter: MotionBackButtonAdapter,
+  },
+  {
+    scenarioId: "disabled",
+    title: "禁用",
+    description: "禁用态不响应返回点击，仍保留返回箭头的描线外观。",
+    initialProps: { ariaLabel: "返回项目列表", tooltip: "返回项目列表", disabled: true },
+    contextRequirements: ["theme", "locale"],
+    expectedInteractions: [],
+    mode: "display",
+    Adapter: MotionBackButtonAdapter,
+  },
+];
+
+const bootSplashScenarios: PreviewScenario[] = [
+  {
+    scenarioId: "boot",
+    title: "首启阶段",
+    description: "软件图标 + 双层呼吸光晕 + 三点波浪，状态文案为正在启动胶囊…。",
+    initialProps: { phase: "boot" },
+    contextRequirements: ["theme"],
+    expectedInteractions: [],
+    mode: "display",
+  },
+  {
+    scenarioId: "slow",
+    title: "慢启动",
+    description: "超过慢启动阈值仍未就绪时切换为慢启动说明，视觉与动效保持不变。",
+    initialProps: { phase: "slow" },
+    contextRequirements: ["theme"],
+    expectedInteractions: [],
+    mode: "display",
+  },
+];
+
 const switchScenarios: PreviewScenario[] = [
   {
     scenarioId: "on",
@@ -428,6 +571,9 @@ export const basicScenarios: Record<string, PreviewScenario[]> = {
   [PREVIEW_COMPONENT_ID.SearchField]: searchFieldScenarios,
   [PREVIEW_COMPONENT_ID.Checkbox]: checkboxScenarios,
   [PREVIEW_COMPONENT_ID.Switch]: switchScenarios,
+  [PREVIEW_COMPONENT_ID.MotionCheck]: motionCheckScenarios,
+  [PREVIEW_COMPONENT_ID.MotionBackButton]: motionBackButtonScenarios,
+  [PREVIEW_COMPONENT_ID.BootSplash]: bootSplashScenarios,
   [PREVIEW_COMPONENT_ID.AgentIcon]: iconScenarios("AgentIcon"),
   [PREVIEW_COMPONENT_ID.PointerClickIcon]: iconScenarios("PointerClickIcon"),
 };

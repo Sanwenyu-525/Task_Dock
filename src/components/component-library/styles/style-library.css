@@ -1,0 +1,637 @@
+/* 风格库：四套视觉风格的卡片选择与同一份示例预览。
+   作用域：全部规则挂在 `.cl-style-library` / `.cl-style-preview` 下；
+   `data-style` 只限定预览容器，不影响组件库其他页签。
+   前三套颜色只读现有语义 Token（--color-* / --brand-* / --radius-* / --space-* /
+   --font-* / --elev-*），不引入新配色；第四套「纸墨索引」的配色写在带
+   `palette:paper-index:start/end` 标记的变量块里，只在它的预览作用域内生效，
+   不改全局 Token。明暗主题与预设由根节点属性继承。 */
+
+.cl-style-library {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+}
+
+.cl-style-library-intro {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  line-height: var(--line-height-body);
+}
+
+/* ── 风格选择卡片 ─────────────────────────────────────────────── */
+
+.cl-style-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-3);
+}
+
+.cl-style-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cl-style-card:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-bg-hover);
+}
+
+.cl-style-card.is-active {
+  border-color: var(--color-brand);
+  background: var(--color-brand-subtle);
+}
+
+.cl-style-card-name {
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-semibold);
+}
+
+.cl-style-card-summary {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  line-height: var(--line-height-body);
+}
+
+.cl-style-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.cl-style-tag {
+  padding: var(--space-0-5) var(--space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+/* ── 色板槽位：仅自带配色的风格在预览顶部渲染 ─────────────────── */
+
+.cl-style-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.cl-style-swatch {
+  width: 30px;
+  height: 18px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-4);
+}
+
+/* ── 共用示例预览 ─────────────────────────────────────────────── */
+
+.cl-style-preview {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface-secondary);
+  overflow: hidden;
+}
+
+.cl-sample {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cl-sample-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.cl-sample-title {
+  margin: 0;
+  font-size: var(--font-size-section-title);
+  font-weight: var(--font-weight-bold);
+}
+
+.cl-sample-sub {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-secondary);
+}
+
+.cl-sample-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.cl-sample-chip {
+  padding: var(--space-0-5) var(--space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.cl-sample-chip--accent {
+  background: var(--color-brand-subtle);
+  border-color: var(--color-border-strong);
+  color: var(--color-brand-text);
+}
+
+.cl-sample-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+}
+
+.cl-sample-card-title {
+  margin: 0;
+  font-size: var(--font-size-card-title);
+}
+
+.cl-sample-card-desc {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  line-height: var(--line-height-body);
+}
+
+.cl-sample-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.cl-sample-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.cl-sample-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-height);
+  padding: var(--space-0-5) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cl-sample-btn--primary {
+  border-color: transparent;
+  background: var(--color-brand);
+  color: var(--color-text-inverse);
+}
+
+.cl-sample-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.cl-sample-stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+}
+
+.cl-sample-stat-label {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.cl-sample-stat-value {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* ── Token 依据说明 ───────────────────────────────────────────── */
+
+.cl-style-library-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.cl-style-library-tokens-label {
+  font-weight: var(--font-weight-semibold);
+}
+
+.cl-style-token {
+  padding: var(--space-0-5) var(--space-1-5);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-4);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+}
+
+/* ════════════════════════════════════════════════════════════════
+   风格一 · 铅印纸感（editorial）
+   近直角、实线刊头分隔、弱阴影靠边框分层、宽松排版、序号与等宽数字。
+   ════════════════════════════════════════════════════════════════ */
+
+.cl-style-preview[data-style="editorial"] .cl-sample-head {
+  padding-block: var(--space-3);
+  border-top: 2px solid var(--color-text-primary);
+  border-bottom: 1px solid var(--color-border-default);
+}
+
+.cl-style-preview[data-style="editorial"] .cl-sample-title {
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+}
+
+.cl-style-preview[data-style="editorial"] .cl-sample-title::before {
+  content: "01";
+  margin-inline-end: var(--space-2);
+  font-family: var(--font-mono);
+  color: var(--color-brand-text);
+}
+
+.cl-style-preview[data-style="editorial"] .cl-sample-card {
+  padding: var(--space-4);
+  border-radius: var(--radius-4);
+  box-shadow: none;
+}
+
+.cl-style-preview[data-style="editorial"] .cl-sample-chip {
+  border-radius: var(--radius-4);
+  background: transparent;
+  border-style: dashed;
+}
+
+.cl-style-preview[data-style="editorial"] .cl-sample-chip--accent {
+  border-color: var(--color-text-primary);
+  background: var(--color-text-primary);
+  color: var(--color-text-inverse);
+}
+
+.cl-style-preview[data-style="editorial"] .cl-sample-stat {
+  border-top: 1px solid var(--color-border-default);
+  border-radius: var(--radius-4);
+}
+
+.cl-style-preview[data-style="editorial"] .cl-sample-stat-value {
+  font-family: var(--font-mono);
+}
+
+.cl-style-preview[data-style="editorial"] .cl-sample-btn {
+  border-radius: var(--radius-4);
+}
+
+.cl-style-preview[data-style="editorial"] .cl-sample-btn--primary {
+  background: var(--color-text-primary);
+  color: var(--color-text-inverse);
+}
+
+/* ════════════════════════════════════════════════════════════════
+   风格二 · 极光玻璃（aurora）
+   大圆角半透明玻璃面、柔和浮层投影、品牌渐变强调、悬停轻抬。
+   ════════════════════════════════════════════════════════════════ */
+
+.cl-style-preview[data-style="aurora"] .cl-sample-title {
+  letter-spacing: 0.02em;
+}
+
+.cl-style-preview[data-style="aurora"] .cl-sample-card {
+  border-radius: var(--radius-2xl);
+  background: color-mix(in srgb, var(--color-bg-surface) 78%, transparent);
+  box-shadow: var(--elev-3);
+  backdrop-filter: blur(12px);
+}
+
+.cl-style-preview[data-style="aurora"] .cl-sample-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--elev-4);
+}
+
+.cl-style-preview[data-style="aurora"] .cl-sample-chip {
+  border-radius: var(--radius-xl);
+}
+
+.cl-style-preview[data-style="aurora"] .cl-sample-chip--accent {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--color-brand), var(--color-brand-hover));
+  color: var(--color-text-inverse);
+}
+
+.cl-style-preview[data-style="aurora"] .cl-sample-stat {
+  border-radius: var(--radius-xl);
+}
+
+.cl-style-preview[data-style="aurora"] .cl-sample-btn {
+  border-radius: var(--radius-xl);
+}
+
+.cl-style-preview[data-style="aurora"] .cl-sample-btn--primary {
+  background: linear-gradient(135deg, var(--color-brand), var(--color-brand-hover));
+}
+
+/* ════════════════════════════════════════════════════════════════
+   风格三 · 终端蓝图（terminal）
+   等宽字族、扁平无阴影、硬边框与虚线、紧凑密度、命令行装饰。
+   ════════════════════════════════════════════════════════════════ */
+
+.cl-style-preview[data-style="terminal"] {
+  background-image:
+    repeating-linear-gradient(0deg, var(--color-border-subtle) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(90deg, var(--color-border-subtle) 0 1px, transparent 1px 28px);
+}
+
+.cl-style-preview[data-style="terminal"] .cl-sample {
+  gap: var(--space-2);
+}
+
+.cl-style-preview[data-style="terminal"] .cl-sample-title {
+  font-family: var(--font-mono);
+  letter-spacing: 0.06em;
+}
+
+.cl-style-preview[data-style="terminal"] .cl-sample-title::before {
+  content: "> ";
+  color: var(--color-brand);
+}
+
+.cl-style-preview[data-style="terminal"] .cl-sample-sub {
+  font-family: var(--font-mono);
+}
+
+.cl-style-preview[data-style="terminal"] .cl-sample-sub::before {
+  content: "// ";
+  color: var(--color-brand);
+}
+
+.cl-style-preview[data-style="terminal"] .cl-sample-card {
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 3px solid var(--color-brand);
+  border-radius: var(--radius-4);
+  background: var(--color-bg-surface-secondary);
+  box-shadow: none;
+}
+
+.cl-style-preview[data-style="terminal"] .cl-sample-card-title {
+  font-family: var(--font-mono);
+}
+
+.cl-style-preview[data-style="terminal"] .cl-sample-card-title::before {
+  content: "[01] ";
+  color: var(--color-brand);
+}
+
+.cl-style-preview[data-style="terminal"] .cl-sample-chip {
+  border-style: dashed;
+  border-radius: var(--radius-4);
+  font-family: var(--font-mono);
+}
+
+.cl-style-preview[data-style="terminal"] .cl-sample-stat {
+  border-radius: var(--radius-4);
+  background: var(--color-bg-surface-secondary);
+}
+
+.cl-style-preview[data-style="terminal"] .cl-sample-stat-label {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+}
+
+.cl-style-preview[data-style="terminal"] .cl-sample-stat-value {
+  font-family: var(--font-mono);
+}
+
+.cl-style-preview[data-style="terminal"] .cl-sample-btn {
+  border-radius: var(--radius-4);
+  font-family: var(--font-mono);
+}
+
+/* ════════════════════════════════════════════════════════════════
+   风格四 · 纸墨索引（paper-index）
+   纸墨底、墨黑编号索引轨、墨蓝主色与柠檬绿选中高亮；方角描边、
+   等宽眉题、Bento 卡片。配色只在预览作用域内生效，不改全局 Token。
+   ════════════════════════════════════════════════════════════════ */
+
+/* palette:paper-index:start */
+.cl-style-preview[data-style="paper-index"] {
+  --sl-paper-bg: #ecebe4;
+  --sl-paper-surface: #fbfaf6;
+  --sl-paper-surface-2: #f4f2eb;
+  --sl-paper-line: #d8d4c8;
+  --sl-paper-line-strong: #b9b5a8;
+  --sl-paper-ink: #15171c;
+  --sl-paper-ink-2: #3c4049;
+  --sl-paper-ink-3: #6d717b;
+  --sl-paper-primary: #2f3df2;
+  --sl-paper-primary-soft: #e6e8ff;
+  --sl-paper-rail: #111318;
+  --sl-paper-rail-ink: #f2f0e8;
+  --sl-paper-lime: #d6f25a;
+}
+
+:root[data-theme="dark"] .cl-style-preview[data-style="paper-index"] {
+  --sl-paper-bg: #0c0e11;
+  --sl-paper-surface: #15181d;
+  --sl-paper-surface-2: #1b1f26;
+  --sl-paper-line: #2a2f38;
+  --sl-paper-line-strong: #3a414d;
+  --sl-paper-ink: #f2f0e8;
+  --sl-paper-ink-2: #c6c4bc;
+  --sl-paper-ink-3: #8d919b;
+  --sl-paper-primary: #7f8cff;
+  --sl-paper-primary-soft: #1e2440;
+  --sl-paper-rail: #090a0d;
+  --sl-paper-rail-ink: #f2f0e8;
+  --sl-paper-lime: #d6f25a;
+}
+/* palette:paper-index:end */
+
+.cl-style-preview[data-style="paper-index"] {
+  border-color: var(--sl-paper-line);
+  border-radius: var(--radius-xl);
+  background: var(--sl-paper-bg);
+  color: var(--sl-paper-ink);
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-style-swatch {
+  border-color: var(--sl-paper-line-strong);
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-style-swatch[data-swatch="paper"] {
+  background: var(--sl-paper-bg);
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-style-swatch[data-swatch="surface"] {
+  background: var(--sl-paper-surface);
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-style-swatch[data-swatch="ink"] {
+  background: var(--sl-paper-ink);
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-style-swatch[data-swatch="primary"] {
+  background: var(--sl-paper-primary);
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-style-swatch[data-swatch="rail"] {
+  background: var(--sl-paper-rail);
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-style-swatch[data-swatch="accent"] {
+  background: var(--sl-paper-lime);
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-sample-head {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--sl-paper-line);
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-sample-title {
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-sample-title::before {
+  content: "01";
+  display: inline-block;
+  margin-inline-end: var(--space-3);
+  padding-inline-end: var(--space-2);
+  border-inline-end: 1px solid var(--sl-paper-line-strong);
+  color: var(--sl-paper-ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.08em;
+  vertical-align: middle;
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-sample-sub {
+  color: var(--sl-paper-ink-3);
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-sample-chip {
+  border-color: var(--sl-paper-line);
+  border-radius: var(--radius-4);
+  background: var(--sl-paper-surface);
+  color: var(--sl-paper-ink-2);
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-sample-chip--accent {
+  border-color: var(--sl-paper-lime);
+  background: var(--sl-paper-lime);
+  color: var(--sl-paper-rail);
+  font-weight: var(--font-weight-semibold);
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-sample-card {
+  border-color: var(--sl-paper-line);
+  border-radius: var(--radius-xl);
+  background: var(--sl-paper-surface);
+  box-shadow: none;
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-sample-card-title {
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.01em;
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-sample-card-title::before {
+  content: "02";
+  margin-inline-end: var(--space-2);
+  color: var(--sl-paper-primary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-micro);
+  letter-spacing: 0.08em;
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-sample-card-desc {
+  color: var(--sl-paper-ink-2);
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-sample-meta {
+  color: var(--sl-paper-ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-caption);
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-sample-btn {
+  border-color: var(--sl-paper-line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--sl-paper-surface);
+  color: var(--sl-paper-ink);
+  font-weight: var(--font-weight-semibold);
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-sample-btn--primary {
+  border-color: var(--sl-paper-ink);
+  background: var(--sl-paper-ink);
+  color: var(--sl-paper-surface);
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-sample-stats {
+  gap: var(--space-3);
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-sample-stat {
+  border-color: var(--sl-paper-line);
+  border-radius: var(--radius-lg);
+  background: var(--sl-paper-surface);
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-sample-stat-label {
+  color: var(--sl-paper-ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-sample-stat-value {
+  color: var(--sl-paper-ink);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-section-title);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.02em;
+}
+
+.cl-style-preview[data-style="paper-index"] .cl-sample-stat:first-child .cl-sample-stat-value {
+  color: var(--sl-paper-primary);
+}
+
+/* ── 窄宽兜底：指标行与卡片在 760px 以下回退单列 ─────────────── */
+
+@media (max-width: 760px) {
+  .cl-style-cards,
+  .cl-sample-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

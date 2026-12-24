@@ -58,7 +58,8 @@ function commit(id: string, revision: number, content: string) {
 }
 function persistCount() { return api.collabVisualUpdate.mock.calls.length + api.collabPrototypePatch.mock.calls.length; }
 function choose(button: string) {
-  const scope = button === "预览" ? within(document.querySelector(".collab-visual-head") as HTMLElement) : screen;
+  const selector = button === "预览" ? ".collab-visual-head" : button === "导入图片" ? ".image-annotator" : null;
+  const scope = selector ? within(document.querySelector(selector) as HTMLElement) : screen;
   fireEvent.click(scope.getByRole("button", { name: button }));
 }
 
@@ -253,7 +254,7 @@ it("替换标注图片先探测、不落库，保留标注按尺寸换算，写�
   api.collabVisualPreviewImage.mockResolvedValueOnce(savedImage).mockResolvedValue(nextImage);
   choose("导入图片");
   await waitFor(() => expect(api.collabVisualPreviewImage).toHaveBeenCalledTimes(1));
-  await waitFor(() => expect((screen.getByRole("button", { name: "导入图片" }) as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() => expect((within(document.querySelector(".image-annotator") as HTMLElement).getByRole("button", { name: "导入图片" }) as HTMLButtonElement).disabled).toBe(false));
   expect(screen.queryByRole("dialog", { name: "不同图片：处理现有标注" })).toBeNull();
   expect(shape()?.textContent).toBe("待保存标注");
   choose("导入图片");

@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Layers } from "lucide-react";
 
-import { CollapsibleSection, SectionNavigation, SectionTabs } from "../../../ui";
+import { ChapterRow, CollapsibleSection, SectionNavigation, SectionTabs, VolumeRow } from "../../../ui";
 import PrimarySideNavAdapter from "../adapters/PrimarySideNavAdapter";
 import type { PreviewAdapterProps, PreviewScenario } from "../types";
 import { PREVIEW_COMPONENT_ID } from "../componentIds";
@@ -99,7 +99,95 @@ function CollapsibleAdapter({ props, log, setProp }: PreviewAdapterProps) {
   );
 }
 
+const CHAPTER_ROWS = [
+  { id: "c3", title: "第三章 雾中来客", words: "372 字", empty: false },
+  { id: "c4", title: "番外 旧港来信", words: "345 字", empty: false },
+  { id: "c5", title: "番外 旧港来信（残稿）", words: "未写", empty: true },
+] as const;
+
+/** 卷章行夹具：三行章节，点击任意行把「当前章」切过去，与小说概览里的交互一致。 */
+function ChapterRowAdapter({ props, log }: PreviewAdapterProps) {
+  const appearance =
+    props.appearance === "outline" || props.appearance === "badge" ? props.appearance : "default";
+  const [currentId, setCurrentId] = useState<string>("c4");
+  useEffect(() => {
+    setCurrentId(props.current === false ? "" : "c4");
+  }, [props.current]);
+  const currentRow = CHAPTER_ROWS.find((row) => row.id === currentId);
+  return (
+    <div className="cl-demo-chapter-row">
+      <div className="cl-demo-panel">
+        <ul className="cl-demo-chapter-row-list" aria-label="章节列表">
+          {CHAPTER_ROWS.map((row) => (
+            <li key={row.id}>
+              <ChapterRow
+                title={row.title}
+                words={row.words}
+                empty={row.empty}
+                current={currentId === row.id}
+                appearance={appearance}
+                onClick={() => {
+                  setCurrentId(row.id);
+                  log(`当前章切换到「${row.title}」`);
+                }}
+              />
+            </li>
+          ))}
+        </ul>
+      </div>
+      <DemoStatus label="当前章" value={currentRow ? currentRow.title : "—"} />
+    </div>
+  );
+}
+
 const ctx = ["theme", "locale"] as const;
+
+const VOLUME_ROWS = [
+  { id: "v2", title: "第二卷 雾港迷局", meta: "1 章 · 372 字", active: false },
+  { id: "v0", title: "未分卷 / 分卷未知", meta: "2 章 · 345 字", active: true },
+] as const;
+
+/** 卷行夹具：两卷，含当前章的「未分卷」折叠时出现箭头底座弱提示 + 圆点，展开即消失。 */
+function VolumeRowAdapter({ props, log }: PreviewAdapterProps) {
+  const initialExpanded = typeof props.expanded === "boolean" ? props.expanded : true;
+  const [openMap, setOpenMap] = useState<Record<string, boolean>>(() => ({
+    v2: initialExpanded,
+    v0: initialExpanded,
+  }));
+  useEffect(() => {
+    if (typeof props.expanded === "boolean") {
+      setOpenMap({ v2: props.expanded, v0: props.expanded });
+    }
+  }, [props.expanded]);
+  const activeOpen = openMap.v0 ?? true;
+  return (
+    <div className="cl-demo-volume-row">
+      <div className="cl-demo-panel">
+        <ul className="cl-demo-volume-row-list" aria-label="卷列表">
+          {VOLUME_ROWS.map((volume) => {
+            const isOpen = openMap[volume.id] ?? true;
+            return (
+              <li key={volume.id}>
+                <VolumeRow
+                  title={volume.title}
+                  meta={volume.meta}
+                  expanded={isOpen}
+                  active={volume.active}
+                  controlsId={`cl-demo-volume-${volume.id}`}
+                  onToggle={() => {
+                    setOpenMap((prev) => ({ ...prev, [volume.id]: !(prev[volume.id] ?? true) }));
+                    log(isOpen ? `卷「${volume.title}」已折叠` : `卷「${volume.title}」已展开`);
+                  }}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <DemoStatus label="卷行状态" value={`未分卷 / 分卷未知 · ${activeOpen ? "展开" : "折叠"}`} />
+    </div>
+  );
+}
 
 const tabItems = [
   { id: "components", label: "组件" },
@@ -267,6 +355,64 @@ export const navigationScenarios: Record<string, PreviewScenario[]> = {
       Adapter: CollapsibleAdapter,
       contextRequirements: [...ctx],
       expectedInteractions: [{ id: "collapse", label: "点击标题收起", kind: "click", observable: "分组已收起" }],
+      mode: "interactive",
+    },
+  ],
+  [PREVIEW_COMPONENT_ID.ChapterRow]: [
+    {
+      scenarioId: "default",
+      title: "外观 A · 基础基线",
+      description: "柔底 + 强调圆点：悬停铺柔底，当前章 10% 强调柔底 + 强调圆点 + 标题 600。",
+      initialProps: { current: true },
+      Adapter: ChapterRowAdapter,
+      contextRequirements: [...ctx],
+      expectedInteractions: [{ id: "select", label: "点击「第三章 雾中来客」", kind: "click", observable: "当前章切换到「第三章 雾中来客」" }],
+      mode: "interactive",
+    },
+    {
+      scenarioId: "outline",
+      title: "外观 C · 描边胶囊（小说概览在用）",
+      description: "悬停 30% 强调描边 + 5% 轻染；当前章 100% 强调描边 + 柔底 + 强调圆点；选中后再悬停底色加深到 16%。",
+      initialProps: { current: true, appearance: "outline" },
+      Adapter: ChapterRowAdapter,
+      contextRequirements: [...ctx],
+      expectedInteractions: [{ id: "select", label: "点击「第三章 雾中来客」", kind: "click", observable: "当前章切换到「第三章 雾中来客」" }],
+      mode: "interactive",
+    },
+    {
+      scenarioId: "badge",
+      title: "外观 D · 当前章徽标",
+      description: "悬停 5% 强调轻染；当前章渐变柔底（14% → 5% → 透明）+ 22% 内描边 + 光环圆点 + 右侧「当前」徽标。",
+      initialProps: { current: true, appearance: "badge" },
+      Adapter: ChapterRowAdapter,
+      contextRequirements: [...ctx],
+      expectedInteractions: [{ id: "select", label: "点击「第三章 雾中来客」", kind: "click", observable: "当前章切换到「第三章 雾中来客」" }],
+      mode: "interactive",
+    },
+  ],
+  [PREVIEW_COMPONENT_ID.VolumeRow]: [
+    {
+      scenarioId: "round-base",
+      title: "外观 D · 箭头圆底座（小说概览在用）",
+      description: "悬停只点亮 20px 圆形箭头底座 + 卷名转强调色，不铺整行；折叠含当前章的卷（第二行）后箭头底座常驻弱提示 + 卷名前圆点，展开即消失。",
+      initialProps: { expanded: true },
+      Adapter: VolumeRowAdapter,
+      contextRequirements: [...ctx],
+      expectedInteractions: [
+        { id: "collapse", label: "点击「未分卷 / 分卷未知」折叠", kind: "click", observable: "卷「未分卷 / 分卷未知」已折叠" },
+      ],
+      mode: "interactive",
+    },
+    {
+      scenarioId: "collapsed-hint",
+      title: "折叠态弱提示",
+      description: "初始即折叠：含当前章的卷只在箭头底座给 --accent-soft 常驻 + 20% 内描边，卷名前出现 5px 强调圆点；不含当前章的卷保持普通折叠态。",
+      initialProps: { expanded: false },
+      Adapter: VolumeRowAdapter,
+      contextRequirements: [...ctx],
+      expectedInteractions: [
+        { id: "expand", label: "点击「未分卷 / 分卷未知」展开", kind: "click", observable: "卷「未分卷 / 分卷未知」已展开" },
+      ],
       mode: "interactive",
     },
   ],

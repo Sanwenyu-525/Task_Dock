@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, ExternalLink, Trash2 } from "lucide-react";
+import { ChevronRight, ExternalLink, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Dialog, Select, StatusBadge } from "../ui";
 import VisualTemplateOriginDetails from "./VisualTemplateOriginDetails";
 import { collabVisualLinkTargets, type VisualDocument, type VisualLink, type VisualLinkTarget } from "../../lib/collab";
@@ -104,7 +104,7 @@ export default function VisualPropertiesPanel({
   return (
     <aside className="vwb-side vwb-right" aria-label="对象属性与关联">
       <div className="vwb-side-head">
-        <strong>对象与关联</strong>
+        <strong><SlidersHorizontal size={14} aria-hidden="true" />对象与关联</strong>
         <button
           className="btn ghost small"
           onClick={onCollapse}

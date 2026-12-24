@@ -15,6 +15,7 @@ import { scannedToCatalog, tokenToCatalog, type CatalogAsset } from "./catalogMo
 import { previewCoverage } from "./preview/assetScenes";
 import CatalogWorkbench from "./CatalogWorkbench";
 import ProposalPreviewPanel from "./ProposalPreviewPanel";
+import StyleLibraryPanel from "./StyleLibraryPanel";
 import SourceScanButton from "./SourceScanButton";
 import {
   addComponentSource,
@@ -98,9 +99,12 @@ export function ScanBanner({ progress, onCancel }: { progress: ScanProgress; onC
 export default function ComponentLibraryPanel() {
   const projectCtx = useOptionalProjectContext();
   const projectId = projectCtx?.projectId ?? null;
-  type LibraryTab = "components" | "engineering" | "design" | "proposals";
+  type LibraryTab = "components" | "engineering" | "design" | "proposals" | "styles";
   const [tab, setTab] = useState<LibraryTab>("components");
   const isProposalTab = tab === "proposals";
+  const isStyleTab = tab === "styles";
+  // 方案预览与风格库为只读视图：不展示扫描源选择、覆盖统计与扫描进度。
+  const readonlyTab = isProposalTab || isStyleTab;
   const [sources, setSources] = useState<ExternalSourceSummary[]>([]);
   const [sourceId, setSourceId] = useState("builtin");
   const [external, setExternal] = useState<ExternalAssetMeta[]>([]);
@@ -433,13 +437,13 @@ export default function ComponentLibraryPanel() {
             <span><strong>{tokenCount.toLocaleString(getLocale())}</strong> {t("cl.kpi.tokens")}</span>
           </span>
         }
-        primary={!isProposalTab && (
+        primary={!readonlyTab && (
           <button type="button" className="btn primary" onClick={() => void handleAddProject()} disabled={Boolean(scanning) || probing}>
             <FolderPlus size={15} aria-hidden="true" />
             {probing ? "正在探测技术栈…" : t("cl.action.addProject")}
           </button>
         )}
-        secondary={!isProposalTab && (
+        secondary={!readonlyTab && (
           <div className="cl-toolbar">
             <Select
               value={effectiveSourceId}
@@ -480,6 +484,7 @@ export default function ComponentLibraryPanel() {
             { id: "components", label: t("cl.tab.all") },
             { id: "engineering", label: t("cl.tab.engineering") },
             { id: "design", label: t("cl.tab.tokens") },
+            { id: "styles", label: t("cl.tab.styles") },
             { id: "proposals", label: t("cl.tab.proposals") },
           ]}
           activeId={tab}
@@ -488,7 +493,7 @@ export default function ComponentLibraryPanel() {
           idPrefix="cl-tabs"
           size="sm"
         />
-        {!isProposalTab && coverage && (
+        {!readonlyTab && coverage && (
           <details className="cl-preview-coverage cl-coverage-summary">
             <summary>
               <ChartNoAxesColumn size={15} aria-hidden="true" />
@@ -516,10 +521,10 @@ export default function ComponentLibraryPanel() {
           </details>
         )}
       </div>
-      {!isProposalTab && currentSource?.sourceKind === "local_project" && currentSource.rootPath === null && (
+      {!readonlyTab && currentSource?.sourceKind === "local_project" && currentSource.rootPath === null && (
         <p className="cl-notice cl-notice--warning" role="status">{t("cl.rebind.detached", { name: currentSource.name })}</p>
       )}
-      {!isProposalTab && currentSource && (
+      {!readonlyTab && currentSource && (
         <details className={scanProblem ? "cl-notice cl-notice--warning" : "cl-preview-coverage"}>
           <summary>{incomplete ? t("cl.scan.partialResult") : t("cl.scan.state." + currentSource.scanStatus as `cl.scan.state.${typeof currentSource.scanStatus}`)}{currentSource.lastScanAt && " · " + currentSource.lastScanAt}</summary>
           {scanProblem && currentSource.publishedStatus && <p>{t(currentSource.publishedStatus === "complete" ? "cl.scan.retained" : "cl.scan.firstPartial")}</p>}
@@ -533,7 +538,7 @@ export default function ComponentLibraryPanel() {
           {currentSource.lastError && <p>{currentSource.lastError}</p>}
         </details>
       )}
-      {!isProposalTab && scanning ? (
+      {!readonlyTab && scanning ? (
         <ScanBanner
           progress={scanning}
           onCancel={() => {
@@ -541,11 +546,13 @@ export default function ComponentLibraryPanel() {
           }}
         />
       ) : null}
-      {!isProposalTab && notice?.origin !== "copy" && noticeElement}
+      {!readonlyTab && notice?.origin !== "copy" && noticeElement}
 
       <div className="cl-tab-panel" id={`cl-tabs-panel-${tab}`} role="tabpanel" aria-labelledby={`cl-tabs-tab-${tab}`}>
         {tab === "proposals" ? (
           <ProposalPreviewPanel key={JSON.stringify(projectId)} projectId={projectId} />
+        ) : tab === "styles" ? (
+          <StyleLibraryPanel />
         ) : loading ? (
           <EmptyState title={t("cl.state.loading")} size="sm" role="status" />
         ) : loadError ? (

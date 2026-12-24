@@ -109,8 +109,15 @@
   min-height: 28px;
 }
 
-.vwb-side-head strong {
-  font-size: var(--font-size-body-sm);
+.vwb-side-head strong,
+.vwb-links-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-card-title);
+  color: var(--text-primary);
 }
 
 .vwb-side-head > .vwb-muted {
@@ -124,6 +131,12 @@
   min-height: 120px;
   flex: 1 1 auto;
   overflow: auto;
+}
+
+/* 空画布时主区承担引导，侧栏仅保留一行轻提示，避免两套空态争抢焦点。 */
+.vwb-side-empty {
+  margin: 0;
+  padding: var(--space-2) 0;
 }
 
 .vwb-doc {
@@ -149,8 +162,9 @@
 }
 
 .vwb-doc-title {
-  font-size: var(--font-size-body-sm);
-  font-weight: 600;
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -159,6 +173,7 @@
 .vwb-doc-meta {
   color: var(--text-tertiary);
   font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -244,10 +259,6 @@
   border-top: 1px solid var(--border-subtle);
 }
 
-.vwb-links-head strong {
-  font-size: var(--font-size-body-sm);
-}
-
 .vwb-links-head .vwb-muted {
   margin-left: auto;
 }
@@ -304,7 +315,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1-5);
-  font-size: var(--font-size-body-sm);
+  font-size: var(--font-size-secondary);
 }
 
 .vwb-dialog p {
@@ -439,13 +450,25 @@
   max-height: none;
   border-radius: 0;
   border-width: 1px 0 0;
-  background-color: var(--surface-sunken);
-  background-image: radial-gradient(var(--border-subtle) 1px, transparent 1px);
-  background-size: 17px 17px;
+  /* 与 Rust 预览 SVG 内的纸面底色和 20px 点阵对齐，避免图片高度外露出另一套底色接缝。 */
+  background-color: var(--surface-raised);
+  background-image: radial-gradient(circle at 1px 1px, var(--border-subtle) 0 1px, transparent 1.5px);
+  background-size: 20px 20px;
 }
 .vwb-main .collab-graph-fit svg.collab-graph {
   display: block;
   margin-inline: auto;
+}
+/* 暗色主题：Rust 渲染的预览 SVG 固定为浅色纸面，收成居中的独立画板，避免白色硬边直接贴深色点阵出现接缝。 */
+:root[data-theme="dark"] .vwb-main .collab-graph-fit .collab-graph-scroll {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-4);
+}
+:root[data-theme="dark"] .vwb-main .collab-graph-fit .collab-graph-scroll > img.collab-graph {
+  margin-block: auto;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-raised);
 }
 .vwb-main-state { flex: 1 1 auto; }
 .vwb-inspector-heading {
@@ -526,7 +549,7 @@
   gap: var(--space-2);
 }
 .vwb-catalog-intro > p, .vwb-catalog-detail :is(h3,p) { margin: 0; }
-.vwb-catalog-intro > p, .vwb-catalog-detail > p { color: var(--text-secondary); font-size: var(--font-size-body-sm); }
+.vwb-catalog-intro > p, .vwb-catalog-detail > p { color: var(--text-secondary); font-size: var(--font-size-secondary); }
 .vwb-catalog-search { display: flex; gap: var(--space-1); align-items: center; flex: 1 1 180px; color: var(--text-tertiary); }
 .vwb-catalog-search svg { flex: none; }
 .vwb-catalog-search input { flex: 1 1 auto; min-width: 0; }
@@ -565,7 +588,7 @@
   padding-top: var(--space-3);
   border-top: 1px solid var(--border-subtle);
 }
-.vwb-catalog-create > label { display: grid; gap: var(--space-1); font-size: var(--font-size-body-sm); }
+.vwb-catalog-create > label { display: grid; gap: var(--space-1); font-size: var(--font-size-secondary); }
 @media (max-width: 620px) {
   .vwb-catalog-split { grid-template-columns: minmax(0, 1fr); }
   .vwb-catalog-browser .vwb-doc-list { max-height: 11rem; min-height: 0; }
@@ -605,4 +628,42 @@
   .vwb-main .graph-palette > strong { flex-basis: 100%; }
   .vwb-main .graph-palette-item { flex: 1 1 100px; }
   .vwb-main .graph-canvas { min-height: clamp(220px, 44vh, 380px); }
+}
+
+/* 2026-12-23 设计画布接入开发空间：模块抬头、侧栏标题与紧凑面板开关保持同一层级。 */
+.vwb-with-module-head { padding-top: var(--space-3); }
+/* 设计画布抬头只有模块名，不占 20rem 基准宽；操作区与标题同行，放不下时画布开关换到下一行。 */
+.vwb-with-module-head .d1-modhead { align-items: flex-end; justify-content: flex-start; column-gap: var(--space-2); row-gap: var(--space-2); }
+.vwb-with-module-head .d1-modhead-main { flex: 0 1 auto; }
+.vwb-with-module-head .d1-modhead-actions,
+.vwb-with-module-head .vwb-head-tools { display: contents; }
+.vwb-with-module-head .vwb-actions { flex: 0 1 auto; max-width: 100%; margin-left: auto; }
+.vwb-with-module-head .vwb-compact-controls { flex: 0 1 auto; max-width: 100%; }
+.vwb-side-head > strong > svg { flex: none; color: var(--text-tertiary); }
+.vwb-inspector-heading strong {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-body);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.vwb-compact-toggle {
+  align-items: center;
+  gap: var(--space-1);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-raised);
+}
+.vwb-compact-toggle:hover { background: var(--surface-hover); }
+.vwb-compact-toggle[aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--accent), transparent 56%);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+.vwb-main .collab-visual-head { align-items: center; }
+.vwb-main .collab-visual-title strong {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-body);
+  color: var(--text-primary);
 }

@@ -124,6 +124,24 @@ export const PREVIEW_REGISTRATIONS: PreviewRegistration[] = [
     interaction: "interactive",
   },
   {
+    componentId: PREVIEW_COMPONENT_ID.DateTimeDualPicker,
+    load: () => import("../../ui/DateTimeDualPicker"),
+    name: "DateTimeDualPicker",
+    interaction: "interactive",
+  },
+  {
+    componentId: PREVIEW_COMPONENT_ID.DateTimePlannerPicker,
+    load: () => import("../../ui/DateTimePlannerPicker"),
+    name: "DateTimePlannerPicker",
+    interaction: "interactive",
+  },
+  {
+    componentId: PREVIEW_COMPONENT_ID.DateTimeCapsulePicker,
+    load: () => import("../../ui/DateTimeCapsulePicker"),
+    name: "DateTimeCapsulePicker",
+    interaction: "interactive",
+  },
+  {
     componentId: PREVIEW_COMPONENT_ID.Checkbox,
     load: named(() => import("../../ui/Toggle"), "Checkbox"),
     name: "Checkbox",
@@ -134,6 +152,24 @@ export const PREVIEW_REGISTRATIONS: PreviewRegistration[] = [
     load: named(() => import("../../ui/Toggle"), "Switch"),
     name: "Switch",
     interaction: "interactive",
+  },
+  {
+    componentId: PREVIEW_COMPONENT_ID.MotionCheck,
+    load: () => import("../../ui/MotionCheck"),
+    name: "MotionCheck",
+    interaction: "interactive",
+  },
+  {
+    componentId: PREVIEW_COMPONENT_ID.MotionBackButton,
+    load: () => import("../../ui/MotionBackButton"),
+    name: "MotionBackButton",
+    interaction: "interactive",
+  },
+  {
+    componentId: PREVIEW_COMPONENT_ID.BootSplash,
+    load: () => import("../../ui/BootSplash"),
+    name: "BootSplash",
+    interaction: "display-only",
   },
   {
     componentId: PREVIEW_COMPONENT_ID.SplitButton,
@@ -246,6 +282,18 @@ export const PREVIEW_REGISTRATIONS: PreviewRegistration[] = [
     componentId: PREVIEW_COMPONENT_ID.CollapsibleSection,
     load: () => import("../../ui/CollapsibleSection"),
     name: "CollapsibleSection",
+    interaction: "interactive",
+  },
+  {
+    componentId: PREVIEW_COMPONENT_ID.ChapterRow,
+    load: () => import("../../ui/ChapterRow"),
+    name: "ChapterRow",
+    interaction: "interactive",
+  },
+  {
+    componentId: PREVIEW_COMPONENT_ID.VolumeRow,
+    load: () => import("../../ui/VolumeRow"),
+    name: "VolumeRow",
     interaction: "interactive",
   },
   {
@@ -434,6 +482,9 @@ export const LEGACY_PREVIEW_MIGRATIONS: Record<string, string> = {
   DateTimePicker: PREVIEW_COMPONENT_ID.DateTimePicker,
   Checkbox: PREVIEW_COMPONENT_ID.Checkbox,
   Switch: PREVIEW_COMPONENT_ID.Switch,
+  MotionCheck: PREVIEW_COMPONENT_ID.MotionCheck,
+  MotionBackButton: PREVIEW_COMPONENT_ID.MotionBackButton,
+  BootSplash: PREVIEW_COMPONENT_ID.BootSplash,
   SplitButton: PREVIEW_COMPONENT_ID.SplitButton,
   Dialog: PREVIEW_COMPONENT_ID.Dialog,
   ConfirmDialog: PREVIEW_COMPONENT_ID.ConfirmDialog,

@@ -247,6 +247,42 @@ describe("真实组件交互", () => {
     await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("false"));
   });
 
+  it("ChapterRow：点击章节行切换当前章（描边胶囊外观）", async () => {
+    await renderScenario("ChapterRow", "outline");
+    const current = () => document.querySelector('.ui-chapter-row[data-current="true"]')?.textContent ?? "";
+    expect(current()).toContain("番外 旧港来信");
+    fireEvent.click(screen.getByRole("button", { name: /第三章 雾中来客/ }));
+    await waitFor(() => {
+      expect(current()).toContain("第三章 雾中来客");
+      expect(feedbackText()).toContain("当前章切换到「第三章 雾中来客」");
+      expect(document.querySelector(".cl-demo-status")?.textContent).toContain("第三章 雾中来客");
+    });
+  });
+
+  it("VolumeRow：折叠含当前章的卷行后出现弱提示，再展开提示消失", async () => {
+    await renderScenario("VolumeRow", "round-base");
+    const row = screen.getByRole("button", { name: /未分卷 \/ 分卷未知/ });
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    expect(row.getAttribute("data-active")).toBe("true");
+    expect(row.querySelector(".ui-volume-row-hint")).toBeNull();
+
+    fireEvent.click(row);
+    await waitFor(() => {
+      expect(row.getAttribute("aria-expanded")).toBe("false");
+      expect(row.getAttribute("data-open")).toBe("false");
+      expect(row.querySelector(".ui-volume-row-hint")?.textContent).toBe("（含当前章）");
+      expect(feedbackText()).toContain("卷「未分卷 / 分卷未知」已折叠");
+      expect(document.querySelector(".cl-demo-status")?.textContent).toContain("折叠");
+    });
+
+    fireEvent.click(row);
+    await waitFor(() => {
+      expect(row.getAttribute("aria-expanded")).toBe("true");
+      expect(row.querySelector(".ui-volume-row-hint")).toBeNull();
+      expect(feedbackText()).toContain("卷「未分卷 / 分卷未知」已展开");
+    });
+  });
+
   it("EmptyState / PageHeader / DataCard：action 插槽有可见反馈", async () => {
     await renderScenario("EmptyState", "basic");
     fireEvent.click(screen.getByRole("button", { name: "接入项目" }));

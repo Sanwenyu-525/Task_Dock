@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { Check, ChevronLeft, FileImage, Network, PanelsTopLeft } from "lucide-react";
+import { Check, ChevronLeft, FileImage, Layers, Network, PanelsTopLeft } from "lucide-react";
 import Spinner from "../ui/Spinner";
 import { EmptyState, Select } from "../ui";
 import type { VisualDocument } from "../../lib/collab";
@@ -68,7 +68,7 @@ export default function VisualCanvasSidebar({
   return (
     <aside className="vwb-side vwb-left" aria-label="画布与资源">
       <div className="vwb-side-head">
-        <strong>我的画布</strong>
+        <strong><Layers size={14} aria-hidden="true" />我的画布</strong>
         <span className="vwb-count" aria-label={`${total} 个画布`}>{total}</span>
         <button
           className="btn ghost small"
@@ -106,12 +106,14 @@ export default function VisualCanvasSidebar({
           </div>
         ) : documents.length ? (
           documents.map(renderDocument)
-        ) : (
+        ) : search.trim() || kindFilter ? (
           <EmptyState
             size="sm"
-            title={(search.trim() || kindFilter) ? "没有匹配的画布" : "还没有画布"}
-            hint={(search.trim() || kindFilter) ? "换个关键词或类型筛选。" : "新建流程图、架构图或原型开始。"}
+            title="没有匹配的画布"
+            hint="换个关键词或类型筛选。"
           />
+        ) : (
+          <p className="vwb-muted vwb-side-empty">还没有画布</p>
         )}
       </div>
       {total > pageSize && (
