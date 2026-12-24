@@ -166,7 +166,7 @@ export const messages = {
   "cap.kb.scope.projectNone": "No project context",
 
   // ── Round 2: empty states, toolbar groups, search draft, action feedback ──
-  "cap.kb.listTitle": "Knowledge",
+  // cap.kb.listTitle is a legacy key kept in capture.ts (not redefined here).
   "cap.kb.listsLoadError": "Failed to load knowledge bases",
   "cap.kb.refreshing": "Refreshing the current view…",
   "cap.kb.rebuilding": "Rebuilding…",

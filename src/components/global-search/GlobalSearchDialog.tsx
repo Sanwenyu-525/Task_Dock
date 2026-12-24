@@ -13,9 +13,20 @@
 //! - 命令层（v0.16）：命令分组固定置于数据结果之前（仅「全部」分类下展示），
 //!   flat 选中序 = 命令组在前 + 数据结果在后；Enter 按序号分发到命令或数据结果。
 
-import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { X, CircleX, Search, Clock, Wand2, FolderSearch } from "lucide-react";
+import {
+  X,
+  CircleX,
+  Search,
+  Clock,
+  Wand2,
+  FolderSearch,
+  CalendarCheck,
+  CalendarRange,
+  AlarmClock,
+  Boxes,
+} from "lucide-react";
 
 import { Popover, useFocusTrap, useOverlayLayer } from "../ui";
 import Spinner from "../ui/Spinner";
@@ -30,14 +41,22 @@ import { useGlobalSearchStore } from "../../store/useGlobalSearchStore";
 import { useGlobalSearchShortcut } from "../../hooks/useGlobalSearchShortcut";
 import useImeComposition from "../../hooks/useImeComposition";
 import { useLocale } from "../../hooks/useLocale";
+import { phraseHints, phraseRowCount } from "../../lib/commandPhrases";
 import {
-  PHRASE_EXAMPLES,
-  phraseHints,
-  phraseRowCount,
-} from "../../lib/commandPhrases";
+  GLOBAL_SEARCH_SUGGESTIONS,
+  globalSearchGreeting,
+} from "../../lib/globalSearchSuggestions";
 import { GlobalSearchResults } from "./GlobalSearchResults";
 import { GlobalSearchCommands } from "./GlobalSearchCommands";
 import { GlobalSearchPhrase } from "./GlobalSearchPhrase";
+
+/** 静息态建议行的图标按建议 id 固定：数据层（globalSearchSuggestions）不依赖图标库。 */
+const SUGGEST_ICONS: Record<string, ReactNode> = {
+  today: <CalendarCheck size={15} strokeWidth={2} aria-hidden="true" />,
+  week: <CalendarRange size={15} strokeWidth={2} aria-hidden="true" />,
+  overdue: <AlarmClock size={15} strokeWidth={2} aria-hidden="true" />,
+  components: <Boxes size={15} strokeWidth={2} aria-hidden="true" />,
+};
 
 export interface GlobalSearchDialogProps {
   /**
@@ -139,6 +158,10 @@ export function GlobalSearchDialog({
   // 最近搜索只在空查询时出现——它是「重新发起一次搜索」的入口，必须先能被
   // 键盘选中（否则键盘用户在这排历史前面只能靠鼠标，等于没有）。
   const phraseCount = phraseRowCount(phrase);
+  // 静息态（对齐参考稿的「随时可以开始」）：无关键词、无句式、无错误时才出现
+  // 问候 + 大搜索胶囊 + 建议行；一旦有关键词就让位给结果，不做第二次开屏。
+  const heroOpen = !query.trim() && !phrase && !error;
+  const greeting = globalSearchGreeting();
   const showRecent = !query.trim() && recent.length > 0;
   const recentRows = showRecent ? recent.length : 0;
   const showCommands = activeCategory === "all" && commands.length > 0;
@@ -267,9 +290,13 @@ export function GlobalSearchDialog({
         type="text"
         value={query}
         placeholder={
-          scoped
-            ? "搜索当前项目内的任务、文件、工作现场与规划…"
-            : "搜索任务、剪贴板、收集箱、文件、应用、Agent、现场与规划…"
+          heroOpen
+            ? scoped
+              ? "在当前项目里搜索…"
+              : "搜索任务、剪贴板、应用与组件…"
+            : scoped
+              ? "搜索当前项目内的任务、文件、工作现场与规划…"
+              : "搜索任务、剪贴板、收集箱、文件、应用、Agent、现场与规划…"
         }
         aria-label="搜索关键词"
         maxLength={200}
@@ -318,6 +345,18 @@ export function GlobalSearchDialog({
   const panel = (
     <>
       {portaledInput ? null : inputRow}
+      {/* 静息态问候：CSS 用 order:-1 把它排到输入行之上，DOM 仍保持「输入行是
+          面板首个子节点」——焦点视觉只由首行承担（R13）与既有约定不冲突。 */}
+      {heroOpen ? (
+        <div className="gs-hero" data-testid="gs-hero">
+          <div className="gs-hero-greet">{greeting}</div>
+          <div className="gs-hero-sub">
+            {scoped
+              ? `在「${scopeProjectName ?? "当前项目"}」里找什么？`
+              : "输入关键词，或直接说一句话"}
+          </div>
+        </div>
+      ) : null}
       <div className="gs-cats" role="tablist" aria-label="搜索分类">
         {categoryTabs.map((c) => (
           <button
@@ -365,6 +404,32 @@ export function GlobalSearchDialog({
       ) : null}
 
       <div className="gs-body">
+        {/* 静息态建议行：点一下就是一次真实搜索（三条交给帧表解析、一条组件库检索），
+            替代原先只在空态出现的静态「句式示例」条——同样的可发现性，但可点。 */}
+        {heroOpen ? (
+          <div className="gs-suggest" role="group" aria-label="可以试试">
+            {GLOBAL_SEARCH_SUGGESTIONS.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className="gs-suggest-row"
+                data-gs-suggest={s.id}
+                onClick={() => {
+                  setQuery(s.query);
+                  inputRef.current?.focus();
+                }}
+              >
+                <span className="gs-suggest-icon" aria-hidden="true">
+                  {SUGGEST_ICONS[s.id]}
+                </span>
+                <span className="gs-suggest-label">
+                  {s.labelKey ? t(s.labelKey) : s.labelText}
+                </span>
+                <span className="gs-suggest-kind">{s.kind === "phrase" ? "句式" : "搜索"}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
         {error ? (
           <div className="gs-state gs-error" role="alert">
             <span>搜索失败：{error}</span>
@@ -396,18 +461,8 @@ export function GlobalSearchDialog({
                 ))}
               </div>
             ) : null}
-            {/* 空查询的可发现性：命令组/最近搜索存在时也要露出示例，
-                否则示例区只在「什么都没有」的空态下渲染，实际不可见。 */}
-            {!query.trim() && (showCommands || showRecent) ? (
-              <div className="gs-phrase-examples gs-phrase-examples-bar">
-                <span>{t("commandPhrases.hint.title")}</span>
-                {PHRASE_EXAMPLES.map((key) => (
-                  <span key={key} className="gs-phrase-hint">
-                    {t(key)}
-                  </span>
-                ))}
-              </div>
-            ) : null}
+            {/* 空查询的可发现性已由静息态建议行承担（可点、带类型），不再另铺一条
+                静态示例条：两处讲同一批句式只会让面板底部重复同样的话。 */}
             {/* 最近搜索：空查询时的「重新发起一次搜索」入口。放在命令组之上——
                 默认命令有十余条，把历史压到列表末尾等于要用户先滚过一整组才看得到。 */}
             {showRecent ? (
@@ -488,19 +543,8 @@ export function GlobalSearchDialog({
                 onHoverIndex={(i) => setActiveIndex(i + resultOffset)}
               />
             ) : null}
-            {!query.trim() && !showCommands && !showRecent ? (
-              <div className="gs-state gs-phrase-start">
-                <span>输入关键词开始搜索</span>
-                <span className="gs-phrase-examples">
-                  <span>{t("commandPhrases.hint.title")}</span>
-                  {PHRASE_EXAMPLES.map((key) => (
-                    <span key={key} className="gs-phrase-hint">
-                      {t(key)}
-                    </span>
-                  ))}
-                </span>
-              </div>
-            ) : null}
+            {/* 空查询的「输入关键词开始搜索」空态已由静息态 hero 取代：
+                问候 + 大搜索胶囊 + 可点建议行，比一句提示更能说明下一步。 */}
           </>
         )}
       </div>
@@ -586,7 +630,10 @@ export function GlobalSearchDialog({
           // 导致刚打开的输入框丢掉焦点、打字落到页面上。
           restoreFocus={false}
         >
-          <div className="gs-panel gs-dropdown-panel" ref={rootRef}>
+          <div
+            className={`gs-panel gs-dropdown-panel${heroOpen ? " is-hero" : ""}`}
+            ref={rootRef}
+          >
             {panel}
           </div>
         </Popover>
@@ -596,7 +643,12 @@ export function GlobalSearchDialog({
 
   return createPortal(
     <div className="ui-dialog-mask gs-mask" ref={rootRef} onKeyDown={onKeyDown}>
-      <div className="ui-dialog gs-panel" role="dialog" aria-modal="true" aria-label="全局搜索">
+      <div
+        className={`ui-dialog gs-panel${heroOpen ? " is-hero" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label="全局搜索"
+      >
         {panel}
       </div>
     </div>,

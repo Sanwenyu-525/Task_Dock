@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Checkbox, ConfirmDialog } from "../components/ui";
 import { formatLocalizedDateTime } from "../i18n/format";
 import {
@@ -21,6 +21,8 @@ interface Props {
   readOnly: boolean;
   refreshToken: number;
   onRefreshSnapshot: () => Promise<void>;
+  /** 计划摘要（时间范围/阶段进度/里程碑数）：与「创建并激活新计划」共用底部一行，避免按钮右侧留白。 */
+  footerSummary?: ReactNode;
 }
 
 type Choice = { kind: "create" }
@@ -46,7 +48,7 @@ export default function ProjectPlanContainers(props: Props) {
   return <ScopedContainers key={props.projectId} {...props} />;
 }
 
-function ScopedContainers({ projectId, projectRevision, activePlanId, readOnly, refreshToken, onRefreshSnapshot }: Props) {
+function ScopedContainers({ projectId, projectRevision, activePlanId, readOnly, refreshToken, onRefreshSnapshot, footerSummary }: Props) {
   const [items, setItems] = useState<ProjectPlanContainer[]>([]);
   const [loading, setLoading] = useState(true);
   const [readError, setReadError] = useState<string | null>(null);
@@ -248,6 +250,7 @@ function ScopedContainers({ projectId, projectRevision, activePlanId, readOnly, 
   );
   const disabled = saving || loading || Boolean(readError);
   const pending = recovery !== null;
+  const showCreateAction = !readOnly && (!recovery || recovery.kind === "not_created");
 
   function choose(next: Choice) {
     setWriteError(null);
@@ -345,11 +348,16 @@ function ScopedContainers({ projectId, projectRevision, activePlanId, readOnly, 
     {recovery?.kind === "created_but_deleted" && <p role="status">上次请求已创建计划，但该计划后来被删除。{" "}
       <button type="button" className="ws-btn" disabled={saving}
         onClick={() => choose({ kind: "abandon", requestId: recovery.requestId })}>放弃旧请求</button></p>}
-    {!readOnly && (!recovery || recovery.kind === "not_created") && <div className="pm-plan-container-actions">
-      <button type="button" className="ws-btn" disabled={disabled} onClick={() => choose({ kind: "create" })}>
-        {pending ? "继续上次创建" : "创建并激活新计划"}
-      </button>
-    </div>}
+    {(footerSummary || showCreateAction) && (
+      <div className="pm-plan-footer">
+        {footerSummary}
+        {showCreateAction && <div className="pm-plan-container-actions">
+          <button type="button" className="ws-btn" disabled={disabled} onClick={() => choose({ kind: "create" })}>
+            {pending ? "继续上次创建" : "创建并激活新计划"}
+          </button>
+        </div>}
+      </div>
+    )}
     {readOnly && <p className="ws-meta">项目已归档，计划只读。</p>}
     {notice && <p role="status">{notice}</p>}
     {choice && (!readOnly || choice.kind === "abandon") && <ConfirmDialog open busy={saving}

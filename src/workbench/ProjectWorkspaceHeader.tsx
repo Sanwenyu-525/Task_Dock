@@ -149,20 +149,23 @@ export default function ProjectWorkspaceHeader({
         subtitle={
           profile.kind === "development" ? (
             <span className="d1-hero-meta">
-              <span className="d1-hero-goal" data-tip={project.note || undefined}>
-                项目描述：{project.note || "未填写"}
-              </span>
               {onEditRootFolder && !archived && project.status !== "archived" ? (
                 <button type="button" className="btn ghost small d1-hero-path"
                   aria-label="更换项目工作目录" data-tip="更换工作目录（选择后需保存）" onClick={onEditRootFolder}>
-                  <FolderOpen size={13} aria-hidden="true" />
-                  <span className="d1-hero-path-text">工作目录：{project.rootPath || "未设置"}</span>
+                  <span className="d1-hero-k">
+                    <FolderOpen size={11} aria-hidden="true" />
+                    工作目录
+                  </span>
+                  <span className="d1-hero-path-text">{project.rootPath || "未设置"}</span>
                 </button>
               ) : (
                 <span className="d1-hero-path">
-                  <FolderOpen size={13} aria-hidden="true" />
+                  <span className="d1-hero-k">
+                    <FolderOpen size={11} aria-hidden="true" />
+                    工作目录
+                  </span>
                   <span className="d1-hero-path-text" data-tip={project.rootPath || undefined}>
-                    工作目录：{project.rootPath || "未设置"}
+                    {project.rootPath || "未设置"}
                   </span>
                 </span>
               )}

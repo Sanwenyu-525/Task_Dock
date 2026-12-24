@@ -55,8 +55,8 @@ html[data-window-maximized="true"] .wb-boot {
   border-width: 0;
 }
 
-/* 最大化时没有可见圆角、也不能拖角改尺寸：撤掉四角热区，
-   否则右上角 12px 热区会压在窗口按钮上，且显示不可用的缩放光标。 */
+/* 最大化时没有可见圆角、也不能拖边框改尺寸：撤掉四边与四角热区，
+   否则右上角手柄会压在窗口按钮上，且显示不可用的缩放光标。 */
 html[data-window-maximized="true"] .wb-root .resize-grips {
   display: none;
 }
@@ -82,104 +82,6 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   min-width: 0;
   background: var(--surface-base);
   color: var(--text-primary);
-}
-
-/* ── 透视（2026-12-15 三审）：背景磨砂 + 面做实 ──────────────────────────
-   演进过程（别再走回头路）：
-   1) 整窗 `opacity`：文字跟着一起淡，背景和内容都看不清——否决；
-   2) 只降「面」的 alpha：内容清楚了，但后面应用的**文字**原样透上来，压在
-      顶栏与卡片上（真机截图：后台对话正文从卡片里穿出来）——还不够；
-   3) 现在：原生 Acrylic 把窗口后面的内容糊成色块（看清是哪个应用，但读不到
-      它的字）+ 面再实一档。文字 / 图标 / 描边始终 100% 不透明。
-
-   为什么必须动原生：CSS 的 `backdrop-filter` 模糊不到 WebView2 窗口**外面**的
-   其他应用（它只能糊网页内部像素），纯 CSS 做不到"背景在、字不在"。
-
-   两种模式各有一套 alpha：
-   - `data-see-through-blur="true"`（原生磨砂生效，只在最大化时挂）：
-     背景已糊，面可以留一点透 —— soft .40/.93 · medium .28/.89 · deep .16/.84；
-   - 兜底（非最大化 / 系统不支持 / 调用失败）：面做实，只靠间隙透背景 ——
-     soft .50/.96 · medium .42/.94 · deep .30/.90。
-   预设的 `--window-fill` 是不透明多层渐变，没法直接降 alpha，这里换成语义等价的
-   半透明 tint；深浅主题与「梦幻渐变」各自保留一点点色相。
-   菜单 / 对话框走 portal、不在 `.wb-root` 里，保持不透明。 */
-html[data-see-through="true"] {
-  /* 兜底基线（= medium，面无原生模糊） */
-  --wb-see-through-app: 0.42;
-  --wb-see-through-card: 0.94;
-  --wb-see-through-tint: 255 255 255;
-  /* 落在「没有面」的位置上的文字（页头、状态栏）靠这层极淡的光晕保可读性：
-     背景再花也不能把字糊掉。浅色用白晕，深色用黑晕。 */
-  --wb-see-through-halo: rgb(255 255 255 / 0.85);
-}
-html[data-see-through="true"][data-theme="dark"] {
-  --wb-see-through-tint: 18 26 42;
-  --wb-see-through-halo: rgb(0 0 0 / 0.8);
-}
-/* 预设色相保留一点点：换成纯中性白/灰会让「梦幻渐变」在透视态彻底失去品牌感。
-   只调 tint，不动 alpha 结构。 */
-html[data-see-through="true"][data-preset="dream-gradient"] {
-  --wb-see-through-tint: 252 250 255;
-}
-html[data-see-through="true"][data-preset="dream-gradient"][data-theme="dark"] {
-  --wb-see-through-tint: 24 20 38;
-}
-/* 档位 · 兜底模式（背景没被糊，面必须更实） */
-html[data-see-through="true"][data-see-through-level="soft"] {
-  --wb-see-through-app: 0.5;
-  --wb-see-through-card: 0.96;
-}
-html[data-see-through="true"][data-see-through-level="deep"] {
-  --wb-see-through-app: 0.3;
-  --wb-see-through-card: 0.9;
-}
-/* 档位 · 原生磨砂生效：背景已被 DWM 糊掉，面可以再透一档 */
-html[data-see-through="true"][data-see-through-blur="true"] {
-  --wb-see-through-app: 0.28;
-  --wb-see-through-card: 0.89;
-}
-html[data-see-through="true"][data-see-through-blur="true"][data-see-through-level="soft"] {
-  --wb-see-through-app: 0.4;
-  --wb-see-through-card: 0.93;
-}
-html[data-see-through="true"][data-see-through-blur="true"][data-see-through-level="deep"] {
-  --wb-see-through-app: 0.16;
-  --wb-see-through-card: 0.84;
-}
-/* 只给「直接压在透明底上」的区域加文字光晕：卡片里本来就实，不必再叠。 */
-html[data-see-through="true"] .wb-content,
-html[data-see-through="true"] .wb-content *,
-html[data-see-through="true"] .wb-statusbar,
-html[data-see-through="true"] .wb-statusbar * {
-  text-shadow: 0 1px 2px var(--wb-see-through-halo);
-}
-/* 工作区给一层很薄的奶白（窗口底 +14pp）：页头/段标题这些直接落在背景上的
-   文字需要一个比窗口底更干净的落点，否则下层代码行会从字缝里穿过去。
-   仍远低于卡片面，所以「看清背景」不受影响。 */
-html[data-see-through="true"] .wb-workarea {
-  background: rgb(var(--wb-see-through-tint) / calc(var(--wb-see-through-app) + 0.14));
-}
-html[data-see-through="true"] .wb-root {
-  /* 窗口底：`.wb-root` 的 background 直接吃 `--surface-base` */
-  --surface-base: rgb(var(--wb-see-through-tint) / var(--wb-see-through-app));
-  --color-bg-app: rgb(var(--wb-see-through-tint) / var(--wb-see-through-app));
-  /* 卡片 / 顶栏 / 导航等「面」：比窗口底更实，保证文字对比度 */
-  --color-bg-surface: rgb(var(--wb-see-through-tint) / var(--wb-see-through-card));
-  --color-bg-surface-secondary: rgb(
-    var(--wb-see-through-tint) / calc(var(--wb-see-through-card) - 0.08)
-  );
-  --color-bg-elevated: rgb(var(--wb-see-through-tint) / calc(var(--wb-see-through-card) + 0.12));
-  --color-bg-sidebar: rgb(var(--wb-see-through-tint) / calc(var(--wb-see-through-app) + 0.05));
-  --color-bg-hover: rgb(var(--wb-see-through-tint) / calc(var(--wb-see-through-card) + 0.1));
-  --color-bg-active: rgb(var(--wb-see-through-tint) / calc(var(--wb-see-through-card) + 0.16));
-  /* 旧语义别名（在 :root 已解析成具体值，必须在这里重新声明才生效） */
-  --surface-raised: rgb(var(--wb-see-through-tint) / var(--wb-see-through-card));
-  --surface-overlay: rgb(var(--wb-see-through-tint) / calc(var(--wb-see-through-card) + 0.12));
-  --surface-hover: rgb(var(--wb-see-through-tint) / calc(var(--wb-see-through-card) + 0.1));
-  --surface-sunken: rgb(var(--wb-see-through-tint) / calc(var(--wb-see-through-app) + 0.06));
-  --card-face: rgb(var(--wb-see-through-tint) / var(--wb-see-through-card));
-  --inset-face: rgb(var(--wb-see-through-tint) / calc(var(--wb-see-through-app) + 0.1));
-  --rail-bg: transparent;
 }
 
 /* 沉浸模式（ADR-0013）：全局导航与拖拽条同时让位，nav/res 两列归零。
@@ -725,6 +627,18 @@ html[data-see-through="true"] .wb-root {
   margin-right: var(--space-2);
 }
 
+/* 「收为胶囊」入口（2026-12-15）：完整面板 → 胶囊 方向的标题栏入口。
+   样式完全复用 `.wb-icon-btn`（透明 30px 方块 + 悬停底 + tooltip，与主题/预设/
+   置顶同一语言），这里只保留语义类名，不再单独定尺寸或底色。 */
+.wb-capsule-btn {
+  flex: 0 0 auto;
+}
+/* 在途（请求已发出、等后端落位）不可重复点：保持图标可见但不再响应悬停强调。 */
+.wb-capsule-btn:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
 /* ── 自绘标题栏的窗口控制（最小化 / 最大化-还原 / 关闭）──────────────
    workspace 窗口无原生装饰（decorations(false)），这三个按钮就是系统标题栏
    的替代：固定在功能工具组右侧，与工具栏同高，图标居中、命中区足够大。
@@ -838,36 +752,6 @@ html[data-see-through="true"] .wb-root {
   color: var(--accent);
 }
 
-/* 透视按钮（2026-12）：左段 30×30 = 开/关，右段 14×30 = 档位菜单，
-   两段共享外轮廓（各自去掉相邻圆角），与顶栏其它无框图标同一语言。
-   激活态沿用 `.wb-icon-btn.is-on`，图标再补 accent 色（与置顶同一口径）。 */
-.wb-see-through {
-  display: inline-flex;
-  align-items: center;
-}
-.wb-see-through .wb-see-through-btn {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-}
-.wb-see-through .wb-see-through-btn.is-on {
-  color: var(--accent);
-}
-.wb-see-through .wb-see-through-caret {
-  width: 14px;
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-}
-
-/* 菜单里的档位示意点：点的不透明度就是该档的整窗不透明度，
-   三档差别在菜单里一眼可见，不必先点开再看效果。 */
-.see-through-swatch {
-  display: block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
 /* 注意：不要复用 `.wb-body`——该名称是开发工作台面板内部的既有类
    （styles.css 中 `flex-direction: column` + padding），外壳复用会让
    内容区与右栏纵向堆叠。外壳专用名 `wb-workarea`。 */
@@ -920,8 +804,9 @@ html[data-see-through="true"] .wb-root {
   padding: var(--space-4) var(--layout-page-gutter);
 }
 
-/* 两个写作子页的内容高度不同，Windows 普通滚动条不能重新计算外框的中心。 */
-.wb-root:not([data-workspace-immersive="true"]) .tab-content-workspace:has(> .wb-project-novel-writing) {
+/* 小说项目各模块内容高度不同，Windows 普通滚动条出现/消失不能改变居中外框的位置；
+   整项目共用同一滚动条占位，切换模块不产生宽度跳变。 */
+.wb-root:not([data-workspace-immersive="true"]) .tab-content-workspace:has(> .wb-project-novel) {
   scrollbar-gutter: stable both-edges;
 }
 
@@ -1595,8 +1480,9 @@ html[data-see-through="true"] .wb-root {
   --ws-error: var(--status-error);
 }
 
-/* 写作工作台的正文和场景共用同一个 1600px 页帧；其他导航分组仍按 1440px。 */
-.wb-project.wb-project-novel-writing {
+/* 小说项目整项目共用同一个 1600px 页帧：写作工作台（正文 / 场景）需要停靠三栏空间，
+   其余模块同一外框，切换模块时页头、导航和主体外边界不跳动。其他工作空间仍按 1440px。 */
+.wb-project.wb-project-novel {
   --wb-project-max-width: 1600px;
 }
 
@@ -2077,6 +1963,12 @@ html[data-see-through="true"] .wb-root {
 .wb-search-trigger:focus-visible {
   outline: none;
 }
+/* 占位轮播把全部文案横向排进轨道，内容固有宽度远超字段可视宽度；
+   图标作为 flex 子项默认 flex-shrink:1，会被一起压缩到几像素（仅宽被压扁、
+   高度仍是 13px）。锁住为 none，与 .wb-nav-icon > svg 同一类兜底。 */
+.wb-search-trigger > svg {
+  flex: none;
+}
 /* 打开态：输入行由 GlobalSearchDialog portal 到这里，字段本身成为搜索框。 */
 .wb-search-inline {
   display: none;
@@ -2118,18 +2010,56 @@ html[data-see-through="true"] .wb-root {
   width: 22px;
   height: 22px;
 }
+/* 占位文案视口：固定单行高度，内部轨道左右匀速滑动轮播（悬停搜索字段时由
+   WorkbenchSearchPlaceholder 驱动）。外层只裁切，省略号落在每条文案上。 */
 .wb-search-ph {
+  --wb-search-ph-line: 18px;
+  position: relative;
   flex: 1 1 auto;
+  display: block;
   min-width: 0;
+  height: var(--wb-search-ph-line);
+  line-height: var(--wb-search-ph-line);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.wb-search-ph-track {
+  display: flex;
+  flex-direction: row;
+  will-change: auto;
+}
+/* 匀速滑过整轮文案（含末尾克隆首项）：linear 保证速度恒定，循环处内容一致不跳变。 */
+.wb-search-ph-track.is-rolling {
+  animation: wb-search-ph-roll var(--wb-search-ph-duration, 20s) linear infinite;
+  will-change: transform;
+}
+@keyframes wb-search-ph-roll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(var(--wb-search-ph-slide-count, 5) * -100%));
+  }
+}
+.wb-search-ph-item {
+  display: block;
+  flex: 0 0 100%;
+  min-width: 0;
+  height: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+@media (prefers-reduced-motion: reduce) {
+  .wb-search-ph-track.is-rolling {
+    animation: none;
+  }
+}
+/* 快捷键提示只作占位文案后的弱提示文字，不画键帽卡片底色与边框。 */
 .wb-search-kbd {
   flex: 0 0 auto;
-  padding: 1px var(--space-1-5);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-5);
+  padding: 0;
+  border: 0;
   background: transparent;
   font-family: inherit;
   font-size: var(--font-size-10);
@@ -2609,12 +2539,24 @@ html[data-see-through="true"] .wb-root {
   flex: 1 1 auto;
   min-height: 0;
 }
+/* 列表滚动条带借进卡片右侧内距（与下方「首页滚动条」段配套，2026-12-16）：
+   容器向右多占 8px（= 滚动条宽度），内容盒再内收 6px。列表行 / 分隔线右缘
+   仍与标题右缘对齐，滚动条悬在卡片 padding 内，与「待处理」等行尾文字拉开
+   8px 间隙，不再贴着文字当一根灰条。 */
+.wb-panel > .wb-rowlist {
+  margin-inline-end: calc(var(--space-2) * -1);
+  padding-inline-end: var(--space-1-5);
+}
 .wb-panel-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2-5);
   margin: 0 0 var(--space-3);
+}
+/* 带滚动列表的卡片：标题行右缘与列表行 / 分隔线右缘对齐（同步内收 6px）。 */
+.wb-panel:has(> .wb-rowlist) > .wb-panel-head {
+  padding-inline-end: var(--space-1-5);
 }
 .wb-panel-head h3 {
   display: flex;
@@ -2648,6 +2590,49 @@ html[data-see-through="true"] .wb-root {
 .wb-rowlist li + li {
   border-top: 1px solid var(--border-subtle);
 }
+
+/* ── 首页滚动条（2026-12-16）─────────────────────────────────────────
+   用户反馈「这个滚动条做的不好」：首页列表卡片与整页滚动条都回落到全局
+   实色 `--border-strong` 直条（#cbd5e1），色重且零距离贴着「待处理」文字，
+   没有任何悬停反馈，在白色卡片里像一根多出来的分隔线。
+   统一收敛为胶囊面板同款语言：透明轨道 + 8px 命中带里嵌 4px 胶囊 thumb
+   （2px 透明边框 + padding-box 裁切，两侧各留 2px 呼吸，拖动仍然好抓）；
+   静止 24% 中性色，悬停 48%，拖动 64%，明暗主题随 `--text-tertiary` 自动适配。
+   只作用于首页列表卡片与首页整页滚动容器，不扩散到其它页面滚动区。 */
+.wb-home-slot,
+.wb-panel > .wb-rowlist {
+  /* 祖先若设过标准 scrollbar-color / scrollbar-width 会被继承，并让 ::-webkit
+     伪元素规则失效（见 files list-grid 的同款处理）；显式重置为 auto。 */
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+.wb-home-slot::-webkit-scrollbar,
+.wb-panel > .wb-rowlist::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.wb-home-slot::-webkit-scrollbar-track,
+.wb-panel > .wb-rowlist::-webkit-scrollbar-track,
+.wb-home-slot::-webkit-scrollbar-corner,
+.wb-panel > .wb-rowlist::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.wb-home-slot::-webkit-scrollbar-thumb,
+.wb-panel > .wb-rowlist::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--radius-pill);
+  background-color: color-mix(in srgb, var(--text-tertiary) 24%, transparent);
+  background-clip: padding-box;
+}
+.wb-home-slot::-webkit-scrollbar-thumb:hover,
+.wb-panel > .wb-rowlist::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--text-tertiary) 48%, transparent);
+}
+.wb-home-slot::-webkit-scrollbar-thumb:active,
+.wb-panel > .wb-rowlist::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, var(--text-tertiary) 64%, transparent);
+}
+
 .wb-row {
   display: flex;
   align-items: center;
@@ -3610,53 +3595,4 @@ html[data-see-through="true"] .wb-root {
   .wb-mode-btn {
     transition: none;
   }
-}
-
-/* ── 工作台顶栏外观（docs/ui-themes/26 §14 选型：D 极简透明）──────────────
-   仅由 `.wb-topbar--minimal` 开启（有效沉浸态时由 WorkbenchShell 挂在顶栏上）：
-   透明底、无底部分割线，项目选择器与搜索框静止时无背板/描边，新建按钮改为强调色文字按钮。 */
-.wb-topbar.wb-topbar--minimal {
-  background: transparent;
-  border-bottom-color: transparent;
-}
-
-.wb-topbar--minimal .wb-topbar-context > .ui-select-trigger {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-}
-
-.wb-topbar--minimal .wb-topbar-context > .ui-select-trigger:hover {
-  background: var(--surface-hover);
-}
-
-.wb-topbar--minimal .wb-search-field {
-  border-color: transparent;
-  background: transparent;
-}
-
-.wb-topbar--minimal .wb-search-field:hover {
-  border-color: transparent;
-  background: var(--surface-hover);
-}
-
-.wb-topbar--minimal .wb-search-field.is-open {
-  border-color: var(--accent);
-  background: var(--surface-raised);
-}
-
-.wb-topbar--minimal .wb-titlebar-tools {
-  border-right-color: transparent;
-  padding-right: 0;
-  margin-right: 0;
-}
-
-.wb-topbar--minimal .wb-create-btn {
-  background: transparent;
-  color: var(--accent);
-  box-shadow: none;
-}
-
-.wb-topbar--minimal .wb-create-btn:hover {
-  background: var(--accent-soft);
 }

@@ -4,6 +4,59 @@
 
 /* ── 目标与计划（GPM-01）：项目目标概览 / 目标详情 / 阶段与里程碑维护 ── */
 
+/* 计划摘要与「创建并激活新计划」共用底部一行：摘要在左、操作在右，不留悬空按钮和空白。 */
+.pm-plan-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+}
+
+.pm-plan-footer .pm-plan-progress {
+  flex: 1 1 260px;
+  min-width: 0;
+  margin: 0;
+}
+
+.pm-plan-footer .pm-plan-container-actions {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+/* 小说项目管理：计划行的操作紧跟计划标识，不再被推到整行最右端，
+   避免「开始计划」与企业级宽卡片里的计划名称相隔过远；激活/恢复按钮同一规则。 */
+.pm-panel-novel .pm-plan-containers .pm-list li {
+  gap: var(--space-2) var(--space-4);
+}
+
+.pm-panel-novel .pm-plan-containers .pm-plan-container-details {
+  flex: 0 1 auto;
+}
+
+.pm-panel-novel .pm-plan-containers .pm-plan-status-actions {
+  margin-inline-start: 0;
+}
+
+/* 宽容器双列布局下「结构化目标」与左侧概览卡等高，空态在卡内纵向居中，
+   消除右侧卡片下方的大块空白（与 ProjectManagementPanel.css 的 880px 双列规则配套）。 */
+@container ui-page (min-width: 880px) {
+  .pm-panel-novel .pm-structured-goals > .ws-state--inline {
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding-block: var(--space-4);
+    text-align: center;
+  }
+
+  .pm-panel-novel .pm-structured-goals > .ws-state--inline .ws-state__hint {
+    max-width: var(--ui-state-hint-measure, 46ch);
+  }
+}
+
 .pm-basics-hero {
   display: flex;
   flex-wrap: wrap;

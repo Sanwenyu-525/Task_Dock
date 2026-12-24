@@ -607,3 +607,11 @@
     justify-self: start;
   }
 }
+
+/* 设置页外壳：模块抬头 + 原有主区/辅助区两列布局。 */
+.ws-settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}

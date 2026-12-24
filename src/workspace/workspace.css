@@ -616,12 +616,13 @@
   margin-block-end: 0;
 }
 
-.ws-tabs--novel-writing > .section-nav {
+/* 所有模块导航共用同一套溢出提示：溢出时显示细滚动条，避免靠隐藏轨道造成“还有模块不可见”的假象。 */
+.ws-tabs > .section-nav {
   flex: 0 1 auto;
   scrollbar-width: thin;
 }
 
-.ws-tabs--novel-writing > .section-nav::-webkit-scrollbar {
+.ws-tabs > .section-nav::-webkit-scrollbar {
   display: initial;
 }
 

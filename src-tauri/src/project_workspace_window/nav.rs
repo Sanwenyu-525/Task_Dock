@@ -132,13 +132,33 @@ pub(crate) const WORKBENCH_TABS: &[&str] = &[
     "history",
     "roadmap",
     "capability",
+    "component-library",
     "settings",
     "help",
     "diagnostics",
     "resource",
 ];
 
-/// 结构化导航目标：功能 + 可选上下文（项目/任务/对象/子页）。
+/// 全局搜索结果定位载荷（跨窗）：工作台导航提交后复用搜索定位链路（pendingLocate）。
+/// 只承载定位元数据，不携带业务正文；除 category / id 外均为可选。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkbenchNavLocate {
+    #[serde(default)]
+    pub category: String,
+    #[serde(default)]
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keyword: Option<String>,
+}
+
+/// 结构化导航目标：功能 + 可选上下文（项目/任务/对象/子页/搜索定位）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchNavTarget {
@@ -159,6 +179,9 @@ pub struct WorkbenchNavTarget {
     pub ref_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dev_project_id: Option<String>,
+    /// 胶囊全局搜索等跨窗入口携带的结果定位：导航提交成功后由工作台消费。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locate: Option<WorkbenchNavLocate>,
 }
 
 impl Default for WorkbenchNavTarget {
@@ -173,6 +196,7 @@ impl Default for WorkbenchNavTarget {
             session_id: None,
             ref_id: None,
             dev_project_id: None,
+            locate: None,
         }
     }
 }
@@ -273,6 +297,27 @@ pub fn normalize_workbench_target(
     target.session_id = normalize_optional_field(target.session_id, "sessionId")?;
     target.ref_id = normalize_optional_field(target.ref_id, "refId")?;
     target.dev_project_id = normalize_optional_field(target.dev_project_id, "devProjectId")?;
+    if let Some(mut locate) = target.locate.take() {
+        let category = locate.category.trim().to_string();
+        let id = locate.id.trim().to_string();
+        if category.is_empty()
+            || category.chars().count() > 64
+            || category.chars().any(char::is_control)
+        {
+            return Err(AppError::Validation("locate.category 无效".to_string()));
+        }
+        if id.is_empty() || id.chars().count() > 128 || id.chars().any(char::is_control) {
+            return Err(AppError::Validation("locate.id 无效".to_string()));
+        }
+        locate.category = category;
+        locate.id = id;
+        locate.kind = normalize_optional_field(locate.kind, "locate.kind")?;
+        locate.parent_id = normalize_optional_field(locate.parent_id, "locate.parentId")?;
+        locate.workspace_project_id =
+            normalize_optional_field(locate.workspace_project_id, "locate.workspaceProjectId")?;
+        locate.keyword = normalize_optional_field(locate.keyword, "locate.keyword")?;
+        target.locate = Some(locate);
+    }
     Ok(target)
 }
 

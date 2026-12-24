@@ -24,6 +24,7 @@ export const messages = {
   "settings.mobileSync.revokeDone": "Device revoked",
   "settings.mobileSync.copyAddress": "Copy address",
   "settings.mobileSync.copied": "LAN address copied",
+  "settings.mobileSync.copyFailed": "Copy failed — select the address manually",
   "settings.mobileSync.firewallNote": "Windows Firewall may ask for access on first start; allow private networks only, never public networks.",
   "settings.mobileSync.securityNote": "Pairing codes expire after 120 seconds and allow 5 attempts; the desktop stores only a token hash. This release uses LAN HTTP — use it only on trusted networks.",
   "settings.mobileSync.pairTitle": "Pair new device",

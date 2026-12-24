@@ -367,15 +367,15 @@ describe("命令面板（与数据结果同弹窗、独立分组）", () => {
     expect(useGlobalSearchStore.getState().activeIndex).toBe(0);
   });
 
-  it("空查询且存在命令/最近搜索时仍展示句式示例（不依赖空态）", () => {
+  it("空查询且存在命令/最近搜索时仍展示静息态建议行（可点，不占空态）", () => {
     useGlobalSearchStore.setState({ open: true, query: "", recent: ["历史搜索词"] });
     useGlobalSearchStore.getState().refreshCommands();
     render(<GlobalSearchDialog />);
-    const bar = document.querySelector(".gs-phrase-examples-bar");
-    expect(bar).toBeTruthy();
-    expect(bar!.querySelectorAll(".gs-phrase-hint")).toHaveLength(3);
-    expect(bar!.textContent).toContain("完成 交周报");
-    // 命令组与最近搜索仍在，示例条只是并列补充，不替代任何分组。
+    const suggest = document.querySelector(".gs-suggest");
+    expect(suggest).toBeTruthy();
+    expect(suggest!.querySelectorAll(".gs-suggest-row")).toHaveLength(4);
+    expect(suggest!.textContent).toContain("今天要做什么");
+    // 命令组与最近搜索仍在，建议行只是并列补充，不替代任何分组。
     expect(document.querySelector(".gs-commands")).toBeTruthy();
     expect(document.querySelector(".gs-recent")).toBeTruthy();
   });
@@ -747,6 +747,64 @@ describe("降级三态：错误可重试 / 加载中 / 空结果互不混淆", (
     expect(screen.getByText("没有匹配的结果")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(document.querySelector(".gs-body .gs-state[aria-label='搜索中']")).toBeNull();
+    cleanup();
+  });
+});
+
+describe("静息态（问候 + 大搜索胶囊 + 建议行）", () => {
+  it("空关键词：面板进入 is-hero，渲染问候与 4 条分类型建议", () => {
+    useGlobalSearchStore.setState({ open: true, query: "" });
+    render(<GlobalSearchDialog />);
+    const panel = document.querySelector(".gs-panel")!;
+    expect(panel.classList.contains("is-hero")).toBe(true);
+    // 问候语按本地时间段取值，只约束「给了一句开场」，不锁死具体时刻。
+    expect(screen.getByTestId("gs-hero").textContent).toMatch(/好|夜深了/);
+    const rows = Array.from(document.querySelectorAll(".gs-suggest-row"));
+    expect(rows).toHaveLength(4);
+    // 三条句式 + 一条组件库检索：类型各自可辨，点击走的链路不同。
+    expect(rows.map((r) => r.querySelector(".gs-suggest-kind")?.textContent)).toEqual([
+      "句式",
+      "句式",
+      "句式",
+      "搜索",
+    ]);
+    expect(rows.map((r) => r.getAttribute("data-gs-suggest"))).toEqual([
+      "today",
+      "week",
+      "overdue",
+      "components",
+    ]);
+    cleanup();
+  });
+
+  it("点建议行：关键词写入输入框、焦点留在输入框，静息态随即让位", async () => {
+    globalSearchMock.mockResolvedValue({ query: "Select", groups: [], total_returned: 0 });
+    useGlobalSearchStore.setState({ open: true, query: "" });
+    render(<GlobalSearchDialog />);
+    fireEvent.click(document.querySelector('[data-gs-suggest="components"]')!);
+    expect(useGlobalSearchStore.getState().query).toBe("Select");
+    const input = screen.getByRole("textbox", { name: "搜索关键词" });
+    expect(document.activeElement).toBe(input);
+    await waitFor(() => expect(document.querySelector(".gs-hero")).toBeNull());
+    expect(document.querySelector(".gs-suggest")).toBeNull();
+    expect(document.querySelector(".gs-panel")?.classList.contains("is-hero")).toBe(false);
+    cleanup();
+  });
+
+  it("下拉形态：问候与建议行照常出现，但不在面板里复制第二个输入框", () => {
+    useGlobalSearchStore.setState({ open: true, query: "" });
+    const anchor = document.createElement("button");
+    anchor.textContent = "搜索";
+    document.body.appendChild(anchor);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    render(<GlobalSearchDialog anchorRef={{ current: anchor }} inputHost={host} />);
+    expect(document.querySelector(".gs-dropdown-panel.is-hero")).toBeTruthy();
+    expect(screen.getByTestId("gs-hero")).toBeTruthy();
+    expect(document.querySelectorAll(".gs-suggest-row")).toHaveLength(4);
+    // 输入行仍在顶栏字段里，面板内没有 .gs-input-row（大胶囊形态只属于面板自有输入）。
+    expect(document.querySelector(".gs-dropdown-panel .gs-input-row")).toBeNull();
+    expect(host.querySelector(".gs-input-row")).toBeTruthy();
     cleanup();
   });
 });

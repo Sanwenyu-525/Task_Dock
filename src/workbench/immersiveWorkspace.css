@@ -356,7 +356,10 @@
    padding 会在部分加载顺序下覆盖单类名规则。 */
 .ws-nav .section-nav.ws-nav-sub {
   --side-nav-guide-center: calc(var(--ws-nav-leading-gutter) + var(--side-nav-guide-line) + var(--ws-nav-group-icon-size) / 2);
-  padding-inline-start: calc(var(--side-nav-guide-center) + var(--side-nav-guide-item-inset));
+  /* 引导线穿过父级图标中心；子项图标相对引导线再留 5px 间隙（比父级右移一档），
+     引导线走 ::before 自身的 --side-nav-guide-center，不随 padding 移动。 */
+  --side-nav-guide-gap: 5px;
+  padding-inline-start: calc(var(--side-nav-guide-center) + var(--side-nav-guide-gap));
 }
 
 @container ws-nav (min-width: 129px) {

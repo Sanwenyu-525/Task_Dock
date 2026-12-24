@@ -220,10 +220,19 @@ const TERMINAL_STATUSES: ReadonlySet<DiagnosticStatusValue> = new Set([
   "cancelled",
 ] as const);
 
-/** 摘要过滤参数相等性（逐键严格比较；数组按引用比较，保守判定为不同）。 */
+/** 摘要过滤参数相等性（逐键比较；数组按引用保守判定为不同；since 允许 <1s 的推算漂移）。 */
 function sameSummaryFilter(a: DiagnosticQuery, b: DiagnosticQuery): boolean {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-  return [...keys].every((key) => a[key as keyof DiagnosticQuery] === b[key as keyof DiagnosticQuery]);
+  return [...keys].every((key) => {
+    // since 由两次 Date.now() 各自推算（相差 1 个 24h 档位），可能跨毫秒边界；
+    // 同一时间窗口内（<1s）视为同一筛选，避免重复扫描摘要。
+    if (key === "since") {
+      if (!a.since || !b.since) return a.since === b.since;
+      const delta = Math.abs(Date.parse(a.since) - Date.parse(b.since));
+      return Number.isFinite(delta) && delta < 1000;
+    }
+    return a[key as keyof DiagnosticQuery] === b[key as keyof DiagnosticQuery];
+  });
 }
 
 export default function DiagnosticsCenterPanel() {

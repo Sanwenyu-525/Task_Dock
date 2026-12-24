@@ -90,7 +90,7 @@ function mockQuickCreate(impl: (
 beforeEach(() => {
   vi.clearAllMocks();
   useTasksStore.setState({ quickCreate: vi.fn(async () => taskFix({ id: "t", title: "x" })) });
-  useUiStore.setState({ toast: null });
+  useUiStore.setState({ toast: null, toasts: [] });
 });
 
 afterEach(() => {

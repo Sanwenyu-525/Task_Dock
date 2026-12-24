@@ -545,6 +545,14 @@ pub(crate) fn save_geometry(app: &AppHandle, win: &WebviewWindow, force: bool) {
 /// 最大化取直角——最大化窗口必须铺满显示器工作区，圆角会在屏幕边缘留缝隙。
 /// 参数没变时直接返回，避免尺寸拖动中逐帧重建设置区域。
 pub(crate) fn sync_workbench_frame(win: &WebviewWindow) -> bool {
+    // 最小化期间窗口外框是任务栏图标盒大小（实测约 161×23 物理像素），Resized 会带
+    // 这个尺寸进来：此时写区域会把整窗裁成图标大小，并把该尺寸存成指纹。还原时若
+    // 没再收到尺寸事件（Win+D 还原、外部 ShowWindow(SW_RESTORE) 等只改系统状态、
+    // 不经 tao 标志的路径），窗口就一直停在这个几乎不可见的小区域上——「隐藏之后
+    // 打开整窗透明」。最小化不是形状变化：保持上一次正常区域，等还原后的 Resized 重算。
+    if win.is_minimized().unwrap_or(false) {
+        return false;
+    }
     let maximized = win.is_maximized().unwrap_or(false);
     let radius = effective_workbench_radius(workbench_radius(), maximized);
     let corner = workbench_corner();

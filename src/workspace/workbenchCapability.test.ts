@@ -8,7 +8,8 @@ import { describe, expect, it } from "vitest";
 
 interface CapabilityFile {
   identifier: string;
-  windows: string[];
+  windows?: string[];
+  webviews?: string[];
   permissions: string[];
 }
 
@@ -23,7 +24,10 @@ describe("workspace capability", () => {
 
   it("只作用于 workspace 窗口，不继承主窗口", () => {
     expect(workspace.identifier).toBe("workspace");
-    expect(workspace.windows).toEqual(["workspace"]);
+    // 只按 webviews 授予主 WebView（label=workspace）：windows 字段会连带授予
+    // 内嵌浏览器的子 WebView（browser-tab-*）IPC 权限，因此禁止退回 windows。
+    expect(workspace.webviews).toEqual(["workspace"]);
+    expect(workspace.windows).toBeUndefined();
     expect(main.windows).toEqual(["main"]);
   });
 

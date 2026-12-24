@@ -2,6 +2,16 @@
 //!
 //! 本文件只含类型，不放运行时代码；由 `models.ts` barrel 汇总，外部继续从 `contracts/models` 导入。
 
+/** 全局搜索结果定位载荷（跨窗）：导航提交后工作台复用搜索定位链路（pendingLocate）。 */
+export interface WorkbenchNavLocate {
+  category: string;
+  id: string;
+  kind?: string | null;
+  parentId?: string | null;
+  workspaceProjectId?: string | null;
+  keyword?: string | null;
+}
+
 /** 目标功能 ID：与导航注册中心/Tab 一致；`home` 为工作台首页。 */
 export interface WorkbenchNavTarget {
   tab: string;
@@ -19,6 +29,8 @@ export interface WorkbenchNavTarget {
    * workspace 可用 `new-project` 让工作台在导航成功后自动打开「新建项目」弹层。
    */
   sub?: string | null;
+  /** 胶囊全局搜索等跨窗入口的结果定位：导航成功后由工作台消费。 */
+  locate?: WorkbenchNavLocate | null;
 }
 
 export interface WorkbenchNavRequest {

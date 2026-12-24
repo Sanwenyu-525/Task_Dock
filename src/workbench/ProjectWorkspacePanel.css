@@ -545,6 +545,10 @@
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
+  /* 2026-12-21 填满内容列剩余高度：事项页是 `.wb-project-main`（固定高度的纵向 flex）的
+     直接子项，数据少或空态时不再在窗口下半屏留下整片空白。
+     `flex-shrink: 0` 让长列表按内容自然撑开、继续走页面滚动，不压缩行高。 */
+  flex: 1 0 auto;
 }
 
 .ws-items-quick {
@@ -611,12 +615,19 @@
 .ws-items-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
+  /* 清单行吃满页面剩余高度：即使事项为空，左侧清单卡也延伸到底部。
+     行高下限取 min-content，长列表继续撑开页面，不截断内容。 */
+  grid-template-rows: minmax(min-content, 1fr);
   gap: var(--space-3);
-  align-items: start;
+  /* 同行拉伸等高：左侧清单卡随行高填满，右侧概览栏仍由 align-self: start 保持自然高度。 */
+  align-items: stretch;
+  flex: 1 0 auto;
   min-width: 0;
 }
 
 .ws-items-board {
+  display: flex;
+  flex-direction: column;
   margin: 0;
   padding: var(--space-3-5);
   border: 1px solid var(--color-border-default);
@@ -666,7 +677,24 @@
 }
 
 .ws-items-table {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-width: 0;
   border-top: 1px solid var(--color-border-subtle);
+}
+
+/* 表头与分组行保持自然高度，不被 flex 压缩。 */
+.ws-items-table > .ws-items-table-head,
+.ws-items-table > .ws-items-group {
+  flex: 0 0 auto;
+}
+
+/* 空态 / 筛选无结果 / 读取失败块吃满清单卡剩余高度并垂直居中，
+   避免卡片内部再次缩成一条而把底部留空。 */
+.ws-items-table > .empty-state,
+.ws-items-table > .ws-state--block {
+  flex: 1 1 auto;
 }
 
 .ws-items-table-head,
@@ -821,6 +849,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  min-height: var(--layout-hit-target);
   padding: 0;
   border: 0;
   background: transparent;
@@ -1121,6 +1150,8 @@
 @container ui-page (max-width: 900px) {
   .ws-items-layout {
     grid-template-columns: minmax(0, 1fr);
+    /* 单列时只有清单行吃满剩余高度，概览栏保持自身高度排在下方。 */
+    grid-template-rows: minmax(min-content, 1fr) auto;
   }
 
   .ws-items-rail {

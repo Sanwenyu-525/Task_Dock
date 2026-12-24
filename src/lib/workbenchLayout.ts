@@ -95,8 +95,15 @@ export interface WorkbenchLayout {
   route: WorkbenchRoute;
   /** 上次选择的工作空间项目；无效/删除后由外壳读侧降级。 */
   projectId: string | null;
-  /** 右侧上下文栏是否展开。 */
+  /** 右侧上下文栏（通用页面）是否展开。 */
   detailOpen: boolean;
+  /**
+   * 小说项目的右侧上下文栏是否展开（2026-12-20）。
+   *
+   * 小说写作页面已经有自己的章节资料/场景资料栏，通用上下文栏默认收起；
+   * 与通用 `detailOpen` 分开保存，不影响其他类型项目的既有偏好。
+   */
+  novelDetailOpen: boolean;
   /** 左侧导航宽度（CSS px）。 */
   navWidth: number;
   /** 右侧上下文栏宽度（CSS px）。 */
@@ -205,6 +212,8 @@ const DEFAULTS = {
   route: "home" as WorkbenchRoute,
   projectId: null as string | null,
   detailOpen: true,
+  // 小说项目默认收起通用上下文栏；用户手动展开后记住选择。
+  novelDetailOpen: false,
   // 对照四张大型工作台效果图：左导航约 200px、右栏约 300px，
   // 把剩余宽度留给中央内容区（1180 窗口下中央 ≈ 660px，与效果图比例一致）。
   navWidth: 200,
@@ -221,6 +230,7 @@ const DEFAULTS = {
  */
 export const WORKBENCH_DEFAULT_CHROME = {
   detailOpen: DEFAULTS.detailOpen,
+  novelDetailOpen: DEFAULTS.novelDetailOpen,
   navWidth: DEFAULTS.navWidth,
   detailWidth: DEFAULTS.detailWidth,
 } as const;
@@ -301,6 +311,14 @@ export function normalizeWorkbenchLayout(raw: unknown): WorkbenchLayoutNormaliza
     dropped += 1;
   }
 
+  // 小说上下文栏偏好同属 v2 追加字段：缺失静默按默认收起处理，不改变其他项目偏好。
+  let novelDetailOpen = DEFAULTS.novelDetailOpen;
+  if (typeof raw.novelDetailOpen === "boolean") {
+    novelDetailOpen = raw.novelDetailOpen;
+  } else if (raw.novelDetailOpen !== undefined) {
+    dropped += 1;
+  }
+
   const widthOf = (
     value: unknown,
     fallback: number,
@@ -342,6 +360,7 @@ export function normalizeWorkbenchLayout(raw: unknown): WorkbenchLayoutNormaliza
       route,
       projectId,
       detailOpen,
+      novelDetailOpen,
       navWidth: widthOf(
         raw.navWidth,
         DEFAULTS.navWidth,
@@ -420,6 +439,10 @@ export function setWorkbenchProject(projectId: string | null): Promise<void> {
 
 export function setWorkbenchDetailOpen(detailOpen: boolean): Promise<void> {
   return persistWorkbenchLayout((current) => ({ ...current, detailOpen }));
+}
+
+export function setWorkbenchNovelDetailOpen(novelDetailOpen: boolean): Promise<void> {
+  return persistWorkbenchLayout((current) => ({ ...current, novelDetailOpen }));
 }
 
 export function setWorkbenchNavWidth(navWidth: number): Promise<void> {

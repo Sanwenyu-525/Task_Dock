@@ -24,6 +24,7 @@ export const messages = {
   "settings.mobileSync.revokeDone": "已撤销设备",
   "settings.mobileSync.copyAddress": "复制地址",
   "settings.mobileSync.copied": "已复制局域网地址",
+  "settings.mobileSync.copyFailed": "复制失败，请手动选择地址",
   "settings.mobileSync.firewallNote": "首次启动时 Windows 防火墙可能询问是否允许访问；请只允许「专用网络」，不要开放公用网络。",
   "settings.mobileSync.securityNote": "配对码 120 秒内有效、最多尝试 5 次；桌面端只保存令牌哈希。本轮为局域网 HTTP，请只在可信网络使用。",
   "settings.mobileSync.pairTitle": "配对新设备",

@@ -23,10 +23,6 @@ import { setWindowHostRole } from "../lib/windowHost";
 import { installFeatureRegistry } from "../lib/featureRegistry";
 import { installNativeDragBridge } from "../lib/dragCursorSession";
 import { initWorkbenchWindowFrame } from "../workbench/windowFrame";
-import {
-  applySeeThroughToDocument,
-  readSeeThroughHint,
-} from "../workbench/useWorkbenchSeeThrough";
 import WorkspaceApp from "./WorkspaceApp";
 import { ensureAgentOperationSync } from "../store/useAgentOperationsStore";
 import {
@@ -65,13 +61,6 @@ bootInit("initLocale", () => {
     // 提示损坏/存储被拒：保持 index.html 默认值，设置加载后会覆盖。
   }
   initLocale();
-});
-// 透视首帧提示（2026-12）：设置读库是异步的，先按上次状态打
-// `html[data-see-through]`，避免重开窗口时先闪一下不透明再变透明
-// （与 boot-theme 同一手法；权威值到达后由 `useSeeThroughDocument` 覆盖）。
-bootInit("seeThroughHint", () => {
-  const hint = readSeeThroughHint();
-  if (hint) applySeeThroughToDocument(hint.enabled, hint.level);
 });
 
 // Agent 操作可视化：每个窗口各一条事件监听 + 一个可见期同步器。

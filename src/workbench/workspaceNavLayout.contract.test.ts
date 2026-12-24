@@ -189,4 +189,13 @@ describe("NAV-LAYOUT-06：专属导航与全局导航同一行首", () => {
     expect(iconBlock).toContain("width: 18px");
     expect(iconBlock).toContain("height: 18px");
   });
+
+  it("二级子项引导线穿过父级图标中心，图标相对引导线留 5px 间隙", () => {
+    const subBlock = declarationBlock(
+      immersiveCss,
+      "\n.ws-nav .section-nav.ws-nav-sub {",
+    );
+    expect(subBlock).toContain("--side-nav-guide-gap: 5px");
+    expect(subBlock).toContain("var(--side-nav-guide-center) + var(--side-nav-guide-gap)");
+  });
 });

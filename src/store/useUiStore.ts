@@ -416,11 +416,17 @@ export const useUiStore = create<{
       let toasts = [...s.toasts, next];
       // 当前提示可能正被点击。等待队列优先保留撤销等操作以及错误和警告。
       if (toasts.length > TOAST_QUEUE_MAX) {
-        const ordinary = toasts.findIndex(
-          (t, i) => i > 0 && !t.action && t.kind !== "error" && t.kind !== "warning",
+        const isProtected = (t: ToastData) =>
+          !!t.action || t.kind === "error" || t.kind === "warning";
+        // 1) 等待队列里的普通提示先让位（不含刚入队的新提示）。
+        let removeIdx = toasts.findIndex(
+          (t, i) => i > 0 && i < toasts.length - 1 && !isProtected(t),
         );
-        const waiting = ordinary >= 0 ? ordinary : toasts.findIndex((t, i) => i > 0 && !t.action);
-        const removeIdx = waiting >= 0 ? waiting : toasts.length - 1;
+        if (removeIdx < 0) {
+          // 2) 等待队列全是受保护提示：普通新提示自己让位；受保护的新提示
+          //    （错误/警告/带撤销）不能刚入队就被挤掉，改为淘汰最早的等待项。
+          removeIdx = isProtected(next) && toasts.length > 2 ? 1 : toasts.length - 1;
+        }
         toasts = toasts.filter((_, i) => i !== removeIdx);
       }
       return { toast: toasts.at(-1) ?? null, toasts };

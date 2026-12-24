@@ -27,6 +27,7 @@ import ProjectManagementPanel, { type ProjectManagementView } from "./ProjectMan
 // 通用项目沿用跨领域摘要，专业概览各自读取所属领域数据。
 import ProjectHubDomainSummary from "../components/roadmap/ProjectHubDomainSummary";
 import OverviewPanel from "./creative/development/OverviewPanel";
+import { DevModuleHead } from "./creative/development/DevModuleHead";
 import GameOverview from "./creative/game/overview/GameOverview";
 import ItemsPanel from "./creative/development/ItemsPanel";
 import type { DevPageProps } from "./creative/development/pageProps";
@@ -346,8 +347,6 @@ export default function ProjectWorkspacePanel({
     return modules.some((m) => m.id === requested) ? requested : modules[0]?.id ?? "overview";
   }, [localModule, ctx.layout.activeModule, modules]);
   const [manuscriptIssueReturn, setManuscriptIssueReturn, clearManuscriptOrigin] = useProjectManuscriptIssueReturn(selectedId, activeModule === "manuscript");
-  const hasGitHeaderActions = profile.kind === "development" && activeModule === "git";
-  const [gitHeaderActionHost, setGitHeaderActionHost] = useState<HTMLDivElement | null>(null);
   const activeModuleLabel =
     modules.find((module) => module.id === activeModule)?.label ?? activeModule;
   /** 被项目布局隐藏的模块数（只用于展示，不参与导航派生）。 */
@@ -407,6 +406,8 @@ export default function ProjectWorkspacePanel({
   );
   // 正文与场景共享写作工作台外框；子模块只决定各自内部布局。
   const novelWritingGroup = profile.kind === "novel" && activeGroup?.id === "manuscript";
+  /** 小说项目模块入口最多（10 个），整项目共用单行工具条，避免「布局」被挤到第二行。 */
+  const novelNav = profile.kind === "novel";
   /** 记住每个分组上次停留的子模块：在「设定/推进」间往返不会总跳回第一个。 */
   const lastGroupModuleRef = useRef<Record<string, WorkspaceModuleId>>({});
   useEffect(() => {
@@ -1108,7 +1109,6 @@ export default function ProjectWorkspacePanel({
         loadError={ctx.error}
         onReload={() => void context.reload()}
         onNavigateWorkbench={onNavigateWorkbench}
-        metaActionHostRef={hasGitHeaderActions ? setGitHeaderActionHost : undefined}
         onOpenSettings={() => void switchModule("settings")}
         onEditRootFolder={workFolderChange.choose}
         onOpenRootFolder={
@@ -1130,7 +1130,7 @@ export default function ProjectWorkspacePanel({
       {!immersiveMode && (
         <>
           <div data-game-overview={profile.kind === "game" && activeModule === "overview" || undefined}
-            className={`ws-tabs ui-toolbar-row${novelWritingGroup ? " ws-tabs--novel-writing" : ""}`}>
+            className={`ws-tabs ui-toolbar-row${novelNav ? " ws-tabs--novel" : ""}${novelWritingGroup ? " ws-tabs--novel-writing" : ""}`}>
             <SectionNavigation
               items={
                 groupedNav
@@ -1399,6 +1399,12 @@ export default function ProjectWorkspacePanel({
           onOpenPlanningFeature={focusVisualPlanningFeature}
           immersiveMode={immersiveMode}
           onToggleImmersive={() => window.dispatchEvent(new Event(WORKBENCH_IMMERSIVE_TOGGLE_EVENT))}
+          renderHeader={profile.kind === "development" ? ({ tools }) => (
+            <DevModuleHead
+              title="设计画布"
+              actions={tools}
+            />
+          ) : undefined}
         />
       )}
 
@@ -1467,7 +1473,6 @@ export default function ProjectWorkspacePanel({
           rootPath={project.rootPath || null}
           rootExists={project.rootExists}
           devProjectId={project.devProjectId}
-          headerActionHost={hasGitHeaderActions ? gitHeaderActionHost : undefined}
           onNotice={onNotice}
           // 开发工作台导航统一交给壳层事务（不在专业模块里另写一套跳转）。
           onOpenDevWorkbench={onOpenDevWorkbench}

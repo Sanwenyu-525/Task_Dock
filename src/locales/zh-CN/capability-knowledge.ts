@@ -160,7 +160,7 @@ export const messages = {
   "cap.kb.scope.projectNone": "当前无项目上下文",
 
   // ── 第二轮：空态、列表分组、检索草稿与操作反馈 ──
-  "cap.kb.listTitle": "知识库",
+  // cap.kb.listTitle 为历史键，仍由 capture.ts 维护（本文件不重复定义）。
   "cap.kb.listsLoadError": "知识库列表加载失败",
   "cap.kb.refreshing": "正在刷新当前视图…",
   "cap.kb.rebuilding": "重建中…",

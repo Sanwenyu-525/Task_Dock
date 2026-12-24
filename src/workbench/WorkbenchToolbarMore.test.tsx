@@ -50,22 +50,21 @@ describe("WorkbenchToolbarMore", () => {
     expect(trigger.className).toContain("wb-toolbar-more");
   });
 
-  it("展开后按 主题 → 预设 → 置顶 → 透视 排列，含三条分隔线", async () => {
+  it("展开后按 主题 → 预设 → 置顶 排列，含两条分隔线", async () => {
     const user = userEvent.setup();
     seed("dark", "dream-gradient");
     render(<WorkbenchToolbarMore />);
 
     await user.click(screen.getByRole("button", { name: "更多工具" }));
     const menu = await screen.findByRole("menu", {
-      name: "更多标题栏工具（明暗、视觉主题、置顶、透视）",
+      name: "更多标题栏工具（明暗、视觉主题、置顶）",
     });
 
     const radios = within(menu).getAllByRole("menuitemradio");
-    // 3 个明暗主题 + 2 个视觉预设；置顶是普通 menuitem，透视档位收在子菜单里
-    // （未展开时不渲染），所以顶层单选仍是 5 项。
+    // 3 个明暗主题 + 2 个视觉预设；置顶是普通 menuitem。
     expect(radios).toHaveLength(5);
-    // 分隔线带 aria-hidden，角色查询会忽略，按组件类名断言三条。
-    expect(menu.querySelectorAll(".ui-menu-sep")).toHaveLength(3);
+    // 分隔线带 aria-hidden，角色查询会忽略，按组件类名断言两条。
+    expect(menu.querySelectorAll(".ui-menu-sep")).toHaveLength(2);
 
     expect(radios.slice(0, 3).map((item) => item.textContent)).toEqual([
       "浅色",
@@ -79,28 +78,9 @@ describe("WorkbenchToolbarMore", () => {
       within(menu).getByRole("menuitemradio", { name: /梦幻渐变/ }).getAttribute("aria-checked"),
     ).toBe("true");
 
-    // 置顶项不被主题/预设选项挤掉；透视的开关与档位子菜单在它之后。
-    expect(within(menu).getByRole("menuitem", { name: "置顶窗口" })).toBeTruthy();
-    const seeThrough = within(menu).getByRole("menuitemcheckbox", {
-      name: "开启透视（窗口半透明）",
-    });
-    expect(seeThrough.getAttribute("aria-checked")).toBe("false");
-    expect(within(menu).getByRole("menuitem", { name: "透视档位" })).toBeTruthy();
-  });
-
-  it("透视开关项直接写 settings（与内联按钮同一管道）", async () => {
-    const user = userEvent.setup();
-    seed();
-    render(<WorkbenchToolbarMore />);
-
-    await user.click(screen.getByRole("button", { name: "更多工具" }));
-    await user.click(
-      await screen.findByRole("menuitemcheckbox", { name: "开启透视（窗口半透明）" }),
-    );
-
-    await waitFor(() =>
-      expect(update).toHaveBeenCalledWith({ workbench_see_through_enabled: true }),
-    );
+    // 置顶项始终在菜单末尾，不被主题/预设选项挤掉。
+    const pin = within(menu).getByRole("menuitem", { name: "置顶窗口" });
+    expect(pin).toBeTruthy();
   });
 
   it("选择深色主题即写入 settings.theme（与内联菜单同一管道）", async () => {

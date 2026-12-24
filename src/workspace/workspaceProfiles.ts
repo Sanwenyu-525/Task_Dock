@@ -700,7 +700,7 @@ const NOVEL_MODULES: WorkspaceModule[] = [
   { id: "revisions", label: "版本" },
   { id: "review", label: "修订与审校" },
   { id: "continuity", label: "连续性" },
-  { id: "storyPlanning", label: "故事规划" },
+  { id: "storyPlanning", label: "规划总览" },
   { id: "timeline", label: "时间线" },
   { id: "characters", label: "人物" },
   { id: "characterArcs", label: "弧光" },

@@ -978,7 +978,7 @@ describe("显隐与恢复默认不回归", () => {
       defaultNavigationLayout().left.filter((id) => id !== "files" && id !== "settings"),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "恢复完整面板默认导航配置" }));
+    fireEvent.click(screen.getByRole("button", { name: "恢复工作台默认导航配置" }));
     await waitFor(() => expect(navIds()).toContain("files"));
     expect(navIds()).toEqual(
       defaultNavigationLayout().left.filter((id) => id !== "settings"),

@@ -733,27 +733,131 @@
     white-space: nowrap;
   }
 
-  .gs-state.gs-phrase-start {
+  /* ── 静息态：问候 + 大搜索胶囊 + 建议行 ─────────────────────────
+     只在「无关键词 · 无句式 · 无错误」时渲染（GlobalSearchDialog 的 is-hero）。
+     口径（2026-12-18 用户确认）：
+     - 结果区**不铺灰色画布**，卡片仍贴合面板底色；参考稿里那层浅灰被明确排除。
+     - 输入行在面板自有输入时升格为大胶囊；下拉形态的输入行 portal 到顶栏字段，
+       面板里没有第二个输入框，因此只出现问候与建议行。
+     - 1px 线走 box-shadow（见 26 §2），聚焦仍是唯一一层强调色环。 */
+  .gs-hero {
+    /* DOM 里排在输入行之后、视觉上排在它之前：面板首个子节点仍是输入行，
+       焦点视觉只由首行承担（R13）与既有约定不冲突。 */
+    order: -1;
+    display: flex;
     flex-direction: column;
-    gap: var(--space-1-5);
+    gap: var(--space-0-5);
+    padding: var(--space-4) var(--space-4) var(--space-2);
   }
 
-  .gs-phrase-examples {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-1);
-    font-size: var(--font-size-micro);
+  .gs-hero-greet {
+    font-size: var(--font-size-section-title);
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--text-primary);
+  }
+
+  .gs-hero-sub {
+    font-size: var(--font-size-caption);
+    line-height: 1.5;
     color: var(--text-tertiary);
   }
 
-  /* 命令行/最近搜索已占位时的可发现性条：贴近输入区，不与空态争空间。 */
-  .gs-phrase-examples-bar {
-    justify-content: flex-start;
-    padding: var(--space-1-5) var(--space-2-5);
-    border-bottom: 1px solid var(--divider);
+  .gs-panel.is-hero > .gs-input-row {
+    margin: 0 var(--space-4) var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-bottom: none;
+    border-radius: var(--radius-pill);
+    box-shadow:
+      0 0 0 1px var(--border-subtle),
+      0 10px 24px -20px color-mix(in srgb, #0f172a 45%, transparent);
+    transition: box-shadow 140ms ease;
+  }
+
+  .gs-panel.is-hero > .gs-input-row:hover {
+    box-shadow:
+      0 0 0 1px var(--border-strong),
+      0 12px 26px -20px color-mix(in srgb, #0f172a 55%, transparent);
+  }
+
+  .gs-panel.is-hero > .gs-input-row:focus-within {
+    /* 覆盖 R13 的下边线焦点：胶囊没有下边线，焦点改由整圈强调色表达，仍只有一层。 */
+    border-bottom: none;
+    box-shadow:
+      0 0 0 2px var(--accent),
+      0 12px 26px -20px color-mix(in srgb, #0f172a 55%, transparent);
+  }
+
+  .gs-panel.is-hero > .gs-input-row .gs-input {
+    font-size: var(--font-size-card-title);
+  }
+
+  /* 建议行：点一下就是一次真实搜索，右侧标出它会走句式还是普通检索。 */
+  .gs-suggest {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-0-5);
+    padding: var(--space-1) var(--space-2) var(--space-2);
+  }
+
+  .gs-suggest-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2-5);
+    width: 100%;
+    padding: var(--space-2) var(--space-2-5);
+    border: none;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--font-size-secondary);
+    text-align: start;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .gs-suggest-row:hover {
     background: var(--color-bg-hover);
+    color: var(--text-primary);
+  }
+
+  .gs-suggest-row:focus-visible {
+    outline: 2px solid var(--focus-ring, var(--accent));
+    outline-offset: -2px;
+  }
+
+  .gs-suggest-icon {
+    display: inline-flex;
+    flex: none;
+    color: var(--text-tertiary);
+  }
+
+  .gs-suggest-row:hover .gs-suggest-icon {
+    color: var(--accent);
+  }
+
+  .gs-suggest-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .gs-suggest-kind {
+    flex: none;
+    padding: var(--space-0-25) var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--color-bg-hover);
+    color: var(--text-tertiary);
+    font-size: var(--font-size-10);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .gs-panel.is-hero > .gs-input-row,
+    .gs-suggest-row {
+      transition: none;
+    }
   }
 
   /* 窄窗：320/400 全宽贴合 */
@@ -761,6 +865,15 @@
     .gs-mask {
       padding: 5vh var(--space-2) var(--space-2);
     }
+
+    .gs-hero {
+      padding: var(--space-3) var(--space-3) var(--space-1-5);
+    }
+
+    .gs-panel.is-hero > .gs-input-row {
+      margin: 0 var(--space-3) var(--space-2);
+    }
   }
 }
+
 

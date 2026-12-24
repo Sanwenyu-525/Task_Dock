@@ -73,7 +73,7 @@
 .ws-task-card-title h3 {
   margin: 0;
   font-size: var(--font-size-card-title, 15px);
-  font-weight: 600;
+  font-weight: var(--font-weight-bold);
   color: var(--color-text-primary);
 }
 
@@ -437,12 +437,96 @@
   }
 }
 
-/* 任务关联页：双指标（DataCard）+ 双列表格 + 关联规则（对照效果图 50d02ef6）。 */
+/* 任务关联页：双指标（DataCard）+ 双列表格 + 关联规则（对照效果图 50d02ef6）。
+   指标行与双表行共用同一组列轨（1 : 1.15，沿用双表原有分配），保证上下同列等宽；
+   align-items: stretch 让同一行的卡片拉伸到等高对齐，不再各自按内容收尾。 */
 .ws-links-stats {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-3);
-  align-items: start;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.ws-links-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: var(--space-3);
+  align-items: stretch;
+  min-width: 0;
+}
+
+/* 任务关联页头部三张指标卡：图标块 + DataCard 内容，标题 11/600、数值 24/700、说明 12。 */
+.ws-links-stat {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl);
+  background: var(--color-bg-surface);
+}
+
+.ws-links-stat .ui-data-card {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.ws-links-stat-icon {
+  display: grid;
+  place-items: center;
+  inline-size: calc(var(--space-8) + var(--space-1-5));
+  block-size: calc(var(--space-8) + var(--space-1-5));
+  flex: none;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-secondary);
+}
+
+.ws-links-stat[data-kind="linked"] .ws-links-stat-icon {
+  background: color-mix(in srgb, var(--status-running) 12%, var(--color-bg-surface));
+  color: var(--status-running);
+}
+
+.ws-links-stat[data-kind="available"] .ws-links-stat-icon {
+  background: color-mix(in srgb, var(--icon-violet) 12%, var(--color-bg-surface));
+  color: var(--icon-violet);
+}
+
+.ws-links-stat .ui-data-card__label {
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+}
+
+.ws-links-stat .ui-data-card__value {
+  font-size: var(--d1-font-metric-value, var(--font-size-page-title));
+  font-weight: var(--font-weight-bold);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.ws-links-stat .ui-data-card__description {
+  font-size: var(--font-size-caption);
+}
+
+.ws-links-stat-value small {
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+}
+
+.ws-links-toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -459,18 +543,18 @@
   font-size: var(--font-size-11-5);
 }
 
-.ws-links-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  gap: var(--space-3);
-  align-items: start;
-}
-
 /* 双表并排需要每张卡 ≥ 约 520px 才放得下 4 列表头；
    页面内容宽不足 980 时改为上下排列，表格回到全宽，避免逐字竖排。
+   双表单列后指标行恢复等分两列，避免无对照关系的偏窄列。
    查询宿主是 .ui-page-frame（container-name: ui-page），不写视口断点。 */
 @container ui-page (max-width: 980px) {
   .ws-links-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container ui-page (max-width: 660px) {
+  .ws-links-stats {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -518,9 +602,8 @@
   text-align: center;
 }
 
-/* 窄内容区：指标与关联规则单列；查询宿主仍是 .ui-page-frame。 */
+/* 窄内容区：关联规则单列；查询宿主仍是 .ui-page-frame。 */
 @container ui-page (max-width: 760px) {
-  .ws-links-stats,
   .ws-links-rules-grid {
     grid-template-columns: minmax(0, 1fr);
   }

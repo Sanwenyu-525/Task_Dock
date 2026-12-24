@@ -119,6 +119,7 @@ import { useCaptureStore } from "../store/useCaptureStore";
 import { useUiStore } from "../store/useUiStore";
 import { useGlobalSearchStore } from "../store/useGlobalSearchStore";
 import { AppError } from "../lib/errors";
+import { peekMobilePane, takeMobilePane } from "../lib/mobilePaneIntent";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 const SETTINGS = {
@@ -319,6 +320,27 @@ describe("WorkbenchShell", () => {
     expect(screen.getByText("新建任务", { selector: ".wb-quick-tile span" })).toBeTruthy();
   });
 
+  // 2026-12-15 用户反馈：完整面板里「变成胶囊」的入口只有一枚混在窗口控制簇里的
+  // 图标（和「右栏」同款、无文字），实际等于没有。入口现在常驻标题栏、带文字。
+  it("标题栏常驻「收为胶囊」入口：紧邻窗口控制，不依赖选中项目与当前路由", async () => {
+    render(<WorkbenchShell />);
+    expect(await screen.findByRole("heading", { name: "工作台首页", level: 2 })).toBeTruthy();
+
+    const capsule = screen.getByRole("button", { name: "收为胶囊" });
+    const controls = screen.getByRole("group", { name: "窗口控制" });
+    // 在标题栏动作区里，但不在窗口控制簇内部。
+    expect(capsule.closest("header.wb-topbar")).toBeTruthy();
+    expect(capsule.closest(".wb-topbar-actions")).toBeTruthy();
+    expect(capsule.closest('[aria-label="窗口控制"]')).toBeNull();
+    expect(within(controls).queryByRole("button", { name: "收为胶囊" })).toBeNull();
+    // 控制簇回归纯窗口命令：不再有第二枚 PanelRight 图标冒充窗口按钮。
+    expect(
+      within(controls)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["最小化", "最大化", "关闭工作台"]);
+  });
+
   it("工作台首页使用统一的 HomeChartIcon（与「工作台」入口区分）", async () => {
     render(<WorkbenchShell />);
     expect(await screen.findByRole("heading", { name: "工作台首页", level: 2 })).toBeTruthy();
@@ -367,6 +389,34 @@ describe("WorkbenchShell", () => {
     handler({ origin: "capsule" });
     await waitFor(() =>
       expect(bridge.workspaceProjectList.mock.calls.length).toBeGreaterThan(reads),
+    );
+  });
+
+  it("活跃项目优先于旧布局快照：CLI 创建的活跃项目重启后直接选中", async () => {
+    bridge.workspaceProjectList.mockResolvedValue({
+      projects: [
+        { id: "A", name: "旧布局项目" },
+        { id: "B", name: "CLI 新建项目" },
+      ],
+    });
+    useSettingsStore.setState({
+      settings: {
+        ...SETTINGS,
+        workspace_active_project: "B",
+        workbench_layout: {
+          version: 2,
+          route: "workspace",
+          projectId: "A",
+          detailOpen: true,
+          navWidth: 224,
+          detailWidth: 320,
+          workspacePresentation: "global",
+        },
+      } as never,
+    });
+    render(<WorkbenchShell />);
+    await waitFor(() =>
+      expect(screen.getByRole("combobox").textContent).toContain("CLI 新建项目"),
     );
   });
 
@@ -496,15 +546,16 @@ describe("WorkbenchShell", () => {
     expect(bridge.resourceSnapshot).toHaveBeenCalledTimes(2);
   });
 
-  it("渲染四角缩放热区：Win32 圆角裁剪后斜向缩放仍可用", async () => {
+  it("渲染四边与四角缩放热区：Win32 圆角裁剪后仍可拖拽边框改变窗口大小", async () => {
     const { container } = render(<WorkbenchShell />);
     await screen.findByRole("heading", { name: "工作台首页", level: 2 });
 
-    // 工作台窗口 decorations(false) + SetWindowRgn 圆角裁剪，原生 4×4 角热区
-    // 落在被裁掉的像素上；四个 12px 命中层必须随外壳一起渲染。
-    expect(container.querySelectorAll(".resize-grip")).toHaveLength(4);
-    for (const corner of ["tl", "tr", "bl", "br"]) {
-      expect(container.querySelector(`.grip-${corner}`)).toBeTruthy();
+    // 工作台窗口 decorations(false) + WebView2 铺满内容区 + SetWindowRgn 圆角裁剪，
+    // 原生边框与 4×4 角热区都收不到命中；四条 8px 边热区与四个 12px 角热区
+    // 必须随外壳一起渲染，角热区压在边热区之上。
+    expect(container.querySelectorAll(".resize-grip")).toHaveLength(8);
+    for (const grip of ["n", "s", "w", "e", "tl", "tr", "bl", "br"]) {
+      expect(container.querySelector(`.grip-${grip}`)).toBeTruthy();
     }
   });
 
@@ -589,6 +640,63 @@ describe("WorkbenchShell", () => {
       status: "succeeded",
       error: null,
     });
+  });
+
+  it("跨窗搜索定位（locate）：切页后写入本窗口 pendingLocate，由目标模块精确落到条目", async () => {
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    useGlobalSearchStore.setState({ pendingLocate: null });
+
+    bridge.workbenchTakeNav.mockResolvedValueOnce({
+      requestId: 9170,
+      target: {
+        tab: "tasks",
+        locate: {
+          category: "tasks",
+          id: "t-42",
+          kind: "task",
+          parentId: null,
+          workspaceProjectId: null,
+          keyword: "报告",
+        },
+      },
+    });
+    window.dispatchEvent(new Event("taskdock-workbench-nav-ping"));
+
+    await waitFor(() =>
+      expect(bridge.workbenchNavAck).toHaveBeenCalledWith({
+        requestId: 9170,
+        status: "succeeded",
+        error: null,
+      }),
+    );
+    expect(useUiStore.getState().tab).toBe("tasks");
+    expect(useGlobalSearchStore.getState().pendingLocate).toMatchObject({
+      category: "tasks",
+      id: "t-42",
+      kind: "task",
+      parentId: null,
+      keyword: "报告",
+    });
+  });
+
+  it("跨窗搜索定位目标无效时明确拒绝，不悄悄只切页", async () => {
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+
+    bridge.workbenchTakeNav.mockResolvedValueOnce({
+      requestId: 9171,
+      target: { tab: "tasks", locate: { category: "unknown", id: "x" } },
+    });
+    window.dispatchEvent(new Event("taskdock-workbench-nav-ping"));
+
+    await waitFor(() =>
+      expect(bridge.workbenchNavAck).toHaveBeenCalledWith({
+        requestId: 9171,
+        status: "failed",
+        error: expect.stringContaining("搜索结果定位目标无效"),
+      }),
+    );
   });
 
   it("一次 ping 拉空积压队列：页面重载期间错过的请求也会被处理并回执", async () => {
@@ -1746,5 +1854,29 @@ describe("workspace new-project 导航意图（胶囊工作空间面板新建入
     } finally {
       unregister();
     }
+  });
+});
+
+describe("mobile sub 深链意图（胶囊手机互传面板「查看投屏画面 / 屏幕控制」）", () => {
+  it("导航到 mobile + cast：切到手机互传页并写入 pane 定位意图，回执成功", async () => {
+    takeMobilePane();
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    bridge.workbenchTakeNav.mockResolvedValueOnce({
+      requestId: 9411,
+      target: { tab: "mobile", sub: "cast" },
+    });
+    window.dispatchEvent(new Event("taskdock-workbench-nav-ping"));
+
+    await waitFor(() =>
+      expect(bridge.workbenchNavAck).toHaveBeenCalledWith({
+        requestId: 9411,
+        status: "succeeded",
+        error: null,
+      }),
+    );
+    expect(useUiStore.getState().tab).toBe("mobile");
+    expect(peekMobilePane()).toBe("cast");
+    takeMobilePane();
   });
 });

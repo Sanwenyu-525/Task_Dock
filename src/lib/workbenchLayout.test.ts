@@ -36,6 +36,7 @@ import {
   resolveWorkbenchNavWidth,
   selectWorkbenchLayout,
   setWorkbenchNavWidth,
+  setWorkbenchNovelDetailOpen,
   setWorkbenchPresentation,
   setWorkbenchWorkspaceNavCollapsed,
   shouldCompactWorkbenchNavLabels,
@@ -68,6 +69,7 @@ describe("workbenchLayout", () => {
       route: "tasks",
       projectId: "p1",
       detailOpen: false,
+      novelDetailOpen: false,
       navWidth: 260,
       detailWidth: 360,
       workspacePresentation: "global",
@@ -103,6 +105,7 @@ describe("workbenchLayout", () => {
     expect(result.config.route).toBe("home");
     expect(result.config.projectId).toBeNull();
     expect(result.config.detailOpen).toBe(true);
+    expect(result.config.novelDetailOpen).toBe(false);
     expect(result.config.navWidth).toBe(WORKBENCH_NAV_WIDTH_MAX);
     expect(result.config.detailWidth).toBe(WORKBENCH_DETAIL_WIDTH_MIN);
     expect(result.dropped).toBeGreaterThan(0);
@@ -263,6 +266,7 @@ describe("workspacePresentation（v2）", () => {
       route: "tasks",
       projectId: "p1",
       detailOpen: false,
+      novelDetailOpen: false,
       navWidth: 264,
       detailWidth: 360,
       workspacePresentation: "global",
@@ -413,5 +417,23 @@ describe("workspacePresentation（v2）", () => {
     // 折叠阈值必须落在两档之间（immersiveWorkspace.css 的 @container 阈值 128）。
     expect(WORKSPACE_NAV_WIDTH_RAIL).toBeLessThan(128);
     expect(WORKSPACE_NAV_WIDTH_EXPANDED).toBeGreaterThan(128);
+  });
+
+  it("小说专用上下文栏偏好默认收起，写入不影响通用 detailOpen", async () => {
+    seedLayout({
+      version: 2,
+      route: "workspace",
+      projectId: "p1",
+      detailOpen: true,
+      navWidth: 224,
+      detailWidth: 320,
+    });
+    expect(defaultWorkbenchLayout().novelDetailOpen).toBe(false);
+    expect(selectWorkbenchLayout(useSettingsStore.getState().settings).novelDetailOpen).toBe(false);
+    await setWorkbenchNovelDetailOpen(true);
+    const layout = selectWorkbenchLayout(useSettingsStore.getState().settings);
+    expect(layout.novelDetailOpen).toBe(true);
+    expect(layout.detailOpen).toBe(true);
+    expect(layout.navWidth).toBe(224);
   });
 });

@@ -21,7 +21,7 @@
 //! 仍在项目资源卡与设置里。规范见 `docs/project-hub/13-项目管理业务闭环规范.md`。
 
 import { useCallback, useEffect, lazy, Suspense, useMemo, useRef, useState } from "react";
-import { Boxes, ClipboardCheck, KanbanSquare, Layers, ListChecks, Package, Target } from "lucide-react";
+import { Boxes, ClipboardCheck, KanbanSquare, Layers, ListChecks, Package, RefreshCw, Target } from "lucide-react";
 import Spinner from "../components/ui/Spinner";
 
 import { projectHubGetProject, type ProjectHubSnapshot, type WorkspaceProject } from "../lib/bridge";
@@ -43,6 +43,7 @@ import ProjectBasicsEditor from "./projectManagement/ProjectBasicsEditor";
 import { PhaseCreateAction, PhaseDetailActions } from "./projectManagement/PlanPhaseEditor";
 import { goalManagementCapabilities } from "./projectManagement/goalCapabilities";
 import { LifecycleWorkspace } from "./creative/development/lifecycle/LifecycleWorkspace";
+import { DevModuleHead } from "./creative/development/DevModuleHead";
 import { saveViewPreference } from "./creative/development/lifecycle/lifecyclePreferences";
 import "./ProjectManagementPanel.css";
 import "./projectManagement/GoalPlan.css";
@@ -359,28 +360,59 @@ export default function ProjectManagementPanel({
         阶段 {phases.length} · 里程碑 {milestones.length} · 功能 {features.length}
       </span>
     ) : phase === "loading" ? (
-      <span className="ws-meta" role="status">
+      <span className={isDevelopment ? "sr-only" : "ws-meta"} role="status">
         <Spinner size={12} /> 正在读取项目快照…
       </span>
     ) : null}
     {refreshing ? (
-      <span className="ws-meta" role="status">
+      <span className={isDevelopment ? "sr-only" : "ws-meta"} role="status">
         <Spinner size={12} /> 正在更新…
       </span>
     ) : null}
-    <button
-      type="button"
-      className="ws-btn ws-btn-quiet"
-      disabled={busy}
-      onClick={() => setReloadToken((n) => n + 1)}
-    >
-      {refreshing ? "更新中…" : "刷新"}
-    </button>
+    {isDevelopment ? (
+      // 开发空间内容列与右侧上下文栏同时可见，子页签已占满一行；刷新与工作项页一致收为图标按钮，
+      // 避免裸文字「刷新」被挤到页签下方单独一行。
+      <button
+        type="button"
+        className="icon-btn"
+        aria-label="刷新项目快照"
+        data-tip="刷新项目快照"
+        disabled={busy}
+        onClick={() => setReloadToken((n) => n + 1)}
+      >
+        <RefreshCw size={15} aria-hidden="true" />
+      </button>
+    ) : (
+      <button
+        type="button"
+        className="ws-btn ws-btn-quiet"
+        disabled={busy}
+        onClick={() => setReloadToken((n) => n + 1)}
+      >
+        {refreshing ? "更新中…" : "刷新"}
+      </button>
+    )}
   </div>;
 
   return (
     <section className={`pm-panel${isDevelopment ? " pm-panel-development" : isNovel ? " pm-panel-novel" : ""}`} aria-label={panelTitle}>
-      {showPanelHead ? (<header className={isDevelopment && !readOnly ? "sr-only" : "pm-head"}>
+      {isDevelopment && !readOnly ? (
+        <DevModuleHead
+          title={panelTitle}
+          actions={(
+            <button
+              type="button"
+              className="btn pm-module-refresh"
+              aria-label="刷新项目快照"
+              data-tip="刷新项目快照"
+              disabled={busy}
+              onClick={() => setReloadToken((n) => n + 1)}
+            >
+              <RefreshCw size={13} aria-hidden="true" /> {refreshing ? "更新中…" : "刷新快照"}
+            </button>
+          )}
+        />
+      ) : showPanelHead ? (<header className={isDevelopment && !readOnly ? "sr-only" : "pm-head"}>
         <div className="pm-head-title">
           {!isDevelopment && <Target size={16} aria-hidden="true" />}
           {isNovel ? (
@@ -442,7 +474,6 @@ export default function ProjectManagementPanel({
           aria-label={`${panelTitle}视图`}
           idPrefix="pm"
         />
-        {isDevelopment && snapshotActions}
       </div>
 
       {isDevelopment && <div id="pm-panel-workItems" className={view === "workItems" ? "pm-view" : undefined} role="tabpanel"
@@ -529,9 +560,9 @@ export default function ProjectManagementPanel({
                 readOnly={Boolean(readOnly)}
                 onNotice={onNotice}
                 onChanged={refreshAfterWrite}
-                planContainers={active ? <ProjectPlanContainers projectId={projectId} projectRevision={active.project.revision}
+                renderPlanContainers={(summary) => (active ? <ProjectPlanContainers projectId={projectId} projectRevision={active.project.revision}
                   activePlanId={active.project.activePlanId} readOnly={Boolean(readOnly)}
-                  refreshToken={reloadToken} onRefreshSnapshot={() => reload(projectId)} /> : null}
+                  refreshToken={reloadToken} onRefreshSnapshot={() => reload(projectId)} footerSummary={summary} /> : null)}
               />
             ) : null}
 
@@ -594,7 +625,7 @@ function PlanView({
   readOnly,
   onNotice,
   onChanged,
-  planContainers,
+  renderPlanContainers,
 }: {
   snapshot: ProjectHubSnapshot | null;
   loading: boolean;
@@ -606,7 +637,7 @@ function PlanView({
   readOnly: boolean;
   onNotice: (kind: ProjectManagementNoticeKind, text: string) => void;
   onChanged: () => Promise<void>;
-  planContainers: React.ReactNode;
+  renderPlanContainers: (footerSummary: React.ReactNode) => React.ReactNode;
 }) {
   const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(null);
 
@@ -675,6 +706,12 @@ function PlanView({
     phaseStartDates.length === 0 && phaseTargetDates.length === 0
       ? "未设阶段日期"
       : `${phaseStartDates[0] ?? "未设"} — ${phaseTargetDates.at(-1) ?? "未设"}`;
+  const planSummary = hasPlan ? (
+    <p className="ws-meta pm-plan-progress">
+      计划时间范围：{planRange} · 阶段进度 {completedPhases}/{orderedPhases.length} 已完成 · 里程碑{" "}
+      {allMilestones.length}
+    </p>
+  ) : null;
 
   return (
     <div className="pm-plan">
@@ -726,13 +763,7 @@ function PlanView({
           ) : null}
         </div>
 
-        {planContainers}
-        {hasPlan ? (
-          <p className="ws-meta pm-plan-progress">
-            计划时间范围：{planRange} · 阶段进度 {completedPhases}/{orderedPhases.length} 已完成 · 里程碑{" "}
-            {allMilestones.length}
-          </p>
-        ) : null}
+        {renderPlanContainers(planSummary)}
         {/* The snapshot only includes links for the active plan, not an exact navigation target. */}
         {planId && planMode !== "exact" ? (
           <PlanGoalLinks

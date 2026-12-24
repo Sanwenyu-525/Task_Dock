@@ -325,6 +325,15 @@ describe("轻量列表分段/搜索（W2）", () => {
     expect(s.lite?.map((t) => t.id)).toEqual(["ov1"]);
   });
 
+  it("长期待办分段走后端 view=undated 的真实查询（只取未完成的无期限事项）", async () => {
+    listMock.mockResolvedValue([taskOf("ud1")]);
+    await useTasksStore.getState().loadLite("undated");
+    expect(listMock).toHaveBeenCalledWith({ view: "undated", status: "pending", sort: "due", limit: 12 });
+    const s = useTasksStore.getState();
+    expect(s.liteScope).toBe("undated");
+    expect(s.lite?.map((t) => t.id)).toEqual(["ud1"]);
+  });
+
   it("搜索词与范围一起下发；数据落地后 liteSearch 与 liteScope 同步", async () => {
     listMock.mockResolvedValue([taskOf("q1")]);
     await useTasksStore.getState().loadLite("pending", { search: "周报" });

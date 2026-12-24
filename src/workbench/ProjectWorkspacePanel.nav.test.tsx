@@ -1620,10 +1620,12 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     expect(screen.queryByRole("dialog", { name: "新建事项" })).toBeNull();
   });
 
-  it("开发概览标明项目描述，关联仓库直达选择框，普通设置仍打开只读摘要", async () => {
+  it("开发概览页头只保留工作目录，关联仓库直达选择框，普通设置仍打开只读摘要", async () => {
     const user = userEvent.setup();
     renderPanel({ kind: "development" });
-    expect(screen.getByText("项目描述：简介")).toBeTruthy();
+    const header = screen.getByText("工作目录").closest(".wb-page-header") as HTMLElement;
+    expect(within(header).getByText("工作目录")).toBeTruthy();
+    expect(within(header).queryByText("项目描述")).toBeNull();
     await user.click(await screen.findByRole("button", { name: "去设置关联仓库" }));
     const picker = await screen.findByRole("combobox", { name: "关联开发项目" });
     await waitFor(() => expect(document.activeElement).toBe(picker));
@@ -1697,13 +1699,14 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     expect(screen.getByText("A 重新加载的计划任务")).toBeTruthy();
   });
 
-  it("开发任务关联 banner 使用开发事项，不出现写作", async () => {
+  it("开发任务关联页使用开发统计卡，不出现写作空提示", async () => {
     renderPanel({
       kind: "development",
       layout: devLayout("links"),
       context: { status: "ready", items: [], links: [] },
     });
-    expect(await screen.findByText(/将开发事项与项目中的任务建立关联/)).toBeTruthy();
+    expect(await screen.findByTestId("links-stat-available")).toBeTruthy();
+    expect(screen.getByText("来源分布")).toBeTruthy();
     expect(screen.queryByText(/将写作与/)).toBeNull();
   });
 
@@ -1745,7 +1748,7 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
       archived: true,
       layout: devLayout("links"),
     });
-    expect(await screen.findByText(/将开发事项与项目中的任务建立关联/)).toBeTruthy();
+    expect(await screen.findByTestId("links-stat-linked")).toBeTruthy();
     expect(screen.getByText("写作任务")).toBeTruthy();
     expect((screen.getByRole("button", { name: "解除关联" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "关联" }) as HTMLButtonElement).disabled).toBe(true);

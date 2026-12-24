@@ -125,11 +125,15 @@ vi.mock("../workspace/useWorkspaceProjectContext", () => ({
 }));
 
 import WorkbenchShell from "./WorkbenchShell";
+import { __resetWindowHostForTests, setWindowHostRole } from "../lib/windowHost";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useTasksStore } from "../store/useTasksStore";
 import { useActionsStore } from "../store/useActionsStore";
 import { useCaptureStore } from "../store/useCaptureStore";
 import { useUiStore } from "../store/useUiStore";
+
+// 首次按需 import 工作空间页面模块图较慢（低配/高负载机器可达数十秒），放宽单用例超时。
+vi.setConfig({ testTimeout: 60_000 });
 
 const SETTINGS = {
   mode: "full",
@@ -150,6 +154,9 @@ const volume = {
   updatedAt: "2026-11-16T09:00:00+00:00",
 };
 
+// 正文读取返回的版本哈希：保存时作为第 3 参（expectedSha）回传做乐观并发校验。
+const SHA = "a".repeat(64);
+
 const chapter = {
   id: "c1",
   projectId: "p1",
@@ -159,6 +166,7 @@ const chapter = {
   sortOrder: 0,
   createdAt: "2026-11-16T09:00:00+00:00",
   updatedAt: "2026-11-16T09:00:00+00:00",
+  contentSha256: SHA,
 };
 
 function unlisten(): Promise<() => void> {
@@ -182,6 +190,7 @@ function saved(content: string) {
 }
 
 beforeEach(() => {
+  setWindowHostRole("workbench");
   bridge.workspaceProjectList.mockResolvedValue({
     projects: [
       { id: "p1", name: "项目一", kind: "novel", status: "active", rootPath: "D:/p1" },
@@ -242,7 +251,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  __resetWindowHostForTests();
+  cleanup();
+});
 
 async function openWorkspace() {
   render(<WorkbenchShell />);
@@ -254,9 +266,11 @@ async function openWorkspace() {
   );
   // 真实 ProjectWorkspacePanel：mock 的项目上下文把 activeModule 设为 manuscript，
   // 因此这里会挂载真实 NovelManuscriptPanel，而不是替身。
-  await waitFor(() => expect(bridge.novelVolumeList).toHaveBeenCalled(), { timeout: 5000 });
-  await screen.findByText("第一卷", undefined, { timeout: 5000 });
-  await screen.findByLabelText("第一章正文", undefined, { timeout: 5000 });
+  // 首次按需 import 的模块图很大（含小说/漫画/游戏/开发工作台面板），
+  // 低配或高负载机器上转换耗时可达数十秒，等待窗口放宽到与 testTimeout 一致。
+  await waitFor(() => expect(bridge.novelVolumeList).toHaveBeenCalled(), { timeout: 60_000 });
+  await screen.findByText("第一卷", undefined, { timeout: 60_000 });
+  await screen.findByLabelText("第一章正文", undefined, { timeout: 60_000 });
 
   // 隔离挂载期的 hydration 写入；本组只断言用户选择后的守卫结果。
   bridge.workspaceSetActiveProject.mockClear();
@@ -277,7 +291,7 @@ describe("WorkbenchShell · 项目切换正文守卫", () => {
 
     await chooseProject("项目二");
     await waitFor(() =>
-      expect(bridge.novelChapterSaveContent).toHaveBeenCalledWith("c1", "真实壳层脏稿"),
+      expect(bridge.novelChapterSaveContent).toHaveBeenCalledWith("c1", "真实壳层脏稿", SHA),
     );
     expect(bridge.workspaceSetActiveProject).not.toHaveBeenCalled();
     expect(screen.getByRole("combobox", { name: "工作空间项目" }).textContent).toContain("项目一");
@@ -317,7 +331,7 @@ describe("WorkbenchShell · 项目切换正文守卫", () => {
 
     await chooseProject("项目二");
     await waitFor(() =>
-      expect(bridge.novelChapterSaveContent).toHaveBeenCalledWith("c1", "切换中的草稿"),
+      expect(bridge.novelChapterSaveContent).toHaveBeenCalledWith("c1", "切换中的草稿", SHA),
     );
     // 第一次守卫尚未完成时再选 p3；两次选择共享同一在途保存。
     await chooseProject("项目三");
@@ -372,7 +386,7 @@ describe("WorkbenchShell · selectProject 持久化返回契约（ADR-0010）", 
     const persistCalls = bridge.workspaceSetActiveProject.mock.calls.length;
     await chooseProject("项目二");
     await waitFor(() =>
-      expect(bridge.novelChapterSaveContent).toHaveBeenCalledWith("c1", "契约2的草稿"),
+      expect(bridge.novelChapterSaveContent).toHaveBeenCalledWith("c1", "契约2的草稿", SHA),
     );
     // 守卫仍在途：不得提前写活跃项目。
     expect(bridge.workspaceSetActiveProject.mock.calls.length).toBe(persistCalls);
@@ -448,7 +462,7 @@ describe("WorkbenchShell · selectProject 持久化返回契约（ADR-0010）", 
     const persistCalls = bridge.workspaceSetActiveProject.mock.calls.length;
     await chooseProject("项目二");
     await waitFor(() =>
-      expect(bridge.novelChapterSaveContent).toHaveBeenCalledWith("c1", "契约6的草稿"),
+      expect(bridge.novelChapterSaveContent).toHaveBeenCalledWith("c1", "契约6的草稿", SHA),
     );
     // 守卫以失败收场（返回 false）：本次切换被取消，持久化保持原项目。
     flushSave.reject(new Error("守卫取消"));

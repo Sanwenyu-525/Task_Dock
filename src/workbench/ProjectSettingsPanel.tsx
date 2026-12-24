@@ -50,6 +50,7 @@ import {
 } from "../workspace/workspaceProfiles";
 import { ProjectResourcesCard } from "../workspace/ProjectWorkspaceExtras";
 import { KIND_OPTIONS, SETTINGS_COOP_PROCESS } from "./projectPanelText";
+import { DevModuleHead } from "./creative/development/DevModuleHead";
 import "./ProjectSettingsPanel.css";
 
 export interface ProjectSettingsPanelProps {
@@ -439,7 +440,9 @@ export default function ProjectSettingsPanel({
   });
 
   return (
-    <div className={isDevelopment ? "ws-settings ws-settings--development" : "ws-settings"} aria-busy={busy}>
+    <div className="ws-settings-page">
+      <DevModuleHead title="设置" />
+      <div className={isDevelopment ? "ws-settings ws-settings--development" : "ws-settings"} aria-busy={busy}>
       <div className="ws-settings-main">
         <section className="ws-card ws-settings-info">
           <header className="ws-card-head ws-settings-info-head">
@@ -1060,6 +1063,7 @@ export default function ProjectSettingsPanel({
           />
         </section>
       </aside>
+      </div>
     </div>
   );
 }

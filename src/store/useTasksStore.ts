@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
   createFromQuickAdd,
   createTask,
@@ -63,6 +64,7 @@ export type TaskLiteScope =
   | "today"
   | "scheduled"
   | "overdue"
+  | "undated"
   | "completed"
   | "completed_today";
 
@@ -74,6 +76,7 @@ export type TaskLiteScope =
  * - scheduled 有截止时间且未完成（后端 view=scheduled，只看 due_at；sort=scheduled
  *   让未逾期/未来任务排在逾期之前，避免积压的逾期任务占满 12 条把今天与未来挡住）
  * - overdue   已逾期且未完成（后端 view=overdue，due_at < now）
+ * - undated   没有截止时间且未完成（后端 view=undated，due_at IS NULL；长期待办的胶囊入口）
  * - completed 已完成，按完成时间倒序
  * - completed_today 今天完成：后端无完成日期筛选，按 completed_today 统计动态取
  *   最近若干条已完成（封顶 200），再按本地自然日过滤并截取 12 条；触顶仍少于
@@ -86,6 +89,7 @@ const LITE_QUERY: Record<TaskLiteScope, TaskFilter> = {
   today: { view: "due_today", status: "pending", sort: "due", limit: 12 },
   scheduled: { view: "scheduled", status: "pending", sort: "scheduled", limit: 12 },
   overdue: { view: "overdue", status: "pending", sort: "due", limit: 12 },
+  undated: { view: "undated", status: "pending", sort: "due", limit: 12 },
   completed: { view: "all", status: "completed", sort: "completed", limit: 12 },
   completed_today: { view: "all", status: "completed", sort: "completed", limit: 12 },
 };
@@ -408,3 +412,57 @@ export const useTasksStore = create<{
         : s,
     ),
 }));
+
+// ── 跨窗口任务变更同步（模块 C）─────────────────────────────────
+// 桌面舱 / 桌面层勾选任务后由 Rust 广播 `tasks-changed`（仅带任务 ID）；
+// 主窗挂载时注册一次监听，卸载清理；桌面层 / 桌面舱窗口不加载本 store，不会重复注册。
+
+/** 连续变更合并窗口：120ms 内多次事件只刷新一次列表 / 统计。 */
+const TASK_SYNC_THROTTLE_MS = 120;
+
+let taskListenerRefs = 0;
+let taskListenerReady: Promise<UnlistenFn[]> | null = null;
+let taskRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleTaskRefresh() {
+  if (taskRefreshTimer !== null) clearTimeout(taskRefreshTimer);
+  taskRefreshTimer = setTimeout(() => {
+    taskRefreshTimer = null;
+    void useTasksStore.getState().refresh();
+  }, TASK_SYNC_THROTTLE_MS);
+}
+
+function ensureTaskListeners(): Promise<UnlistenFn[]> {
+  if (!taskListenerReady) {
+    taskListenerReady = Promise.all([
+      listen<{ id?: string }>("tasks-changed", () => scheduleTaskRefresh()),
+    ]);
+  }
+  return taskListenerReady;
+}
+
+/** 主窗组件挂载时调用；返回释放函数，卸载时调用以清理监听与待触发刷新。 */
+export function acquireTaskEvents(): Promise<() => void> {
+  taskListenerRefs += 1;
+  return ensureTaskListeners().then((unlistens) => () => {
+    taskListenerRefs -= 1;
+    if (taskListenerRefs > 0) return;
+    taskListenerRefs = 0;
+    unlistens.forEach((unlisten) => unlisten());
+    taskListenerReady = null;
+    if (taskRefreshTimer !== null) {
+      clearTimeout(taskRefreshTimer);
+      taskRefreshTimer = null;
+    }
+  });
+}
+
+/** 测试复位：清掉监听计数、在途监听与待触发刷新。 */
+export function resetTaskEventsForTest(): void {
+  taskListenerRefs = 0;
+  taskListenerReady = null;
+  if (taskRefreshTimer !== null) {
+    clearTimeout(taskRefreshTimer);
+    taskRefreshTimer = null;
+  }
+}

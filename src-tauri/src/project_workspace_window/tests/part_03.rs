@@ -175,6 +175,7 @@ fn workbench_nav_payloads_are_camel_case() {
             session_id: Some("session1".into()),
             ref_id: Some("run1".into()),
             dev_project_id: Some("dev1".into()),
+            locate: None,
         },
     })
     .unwrap();

@@ -20,6 +20,27 @@ pub(crate) fn plan_workbench_open(has_existing_window: bool) -> WorkbenchOpenPla
     }
 }
 
+/// 聚焦工作台窗口。
+///
+/// Windows 上不使用 tao 的 `set_focus()`：它先裸调 `SetForegroundWindow`，
+/// 后台唤回被前台锁拒绝时系统会改为闪烁任务栏按钮，Win11 会留下红橙色背板
+/// 直到用户点击窗口。这里直接走 AttachThreadInput 正规激活，避免触发闪烁。
+fn focus_workbench_window(win: &Window) {
+    #[cfg(windows)]
+    match win.hwnd() {
+        Ok(handle) => {
+            let _ = crate::navigation::window_manager::activate_window_without_flash(
+                handle.0 as isize,
+            );
+        }
+        Err(error) => tracing::warn!("获取工作台窗口句柄失败，未执行聚焦: {error}"),
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = win.set_focus();
+    }
+}
+
 /// 显示并聚焦工作台（幂等）：已可见时只聚焦，最小化时先还原。
 /// 保存的最大化状态在这里兑现——先 show 再 maximize，保证系统记录的还原矩形
 /// 是用户保存的窗口位置，而不是隐藏创建时的默认位置。
@@ -36,9 +57,53 @@ pub(crate) fn reveal_workbench(win: &Window) -> AppResult<()> {
             tracing::warn!("恢复工作台最大化状态失败: {error}");
         }
     }
-    let _ = win.set_focus();
+    reapply_workbench_frame(win);
+    focus_workbench_window(win);
     tracing::info!(label = WINDOW_LABEL, "WORKBENCH_REVEALED");
     Ok(())
+}
+
+/// 唤回工作台时强制重算一次窗口区域（清指纹 + 按当前真实外框重写）。
+///
+/// 「隐藏 → 打开」不能假定系统一定会再送来一次 Resized：不同还原入口（Win+D、
+/// 任务栏、外部 ShowWindow）对 tao 标志的更新时机并不一致。这里显式清掉区域
+/// 指纹再套用一次当前外框，保证还原后的窗口不会停在旧的小区域上被整块裁掉。
+pub(crate) fn reapply_workbench_frame(win: &Window) {
+    let Some(webview_window) = win.app_handle().get_webview_window(WINDOW_LABEL) else {
+        return;
+    };
+    reset_workbench_frame_state();
+    let _ = sync_workbench_frame(&webview_window);
+}
+
+/// 工作台宿主页开始（重新）加载时，回收内嵌浏览器的原生子 WebView。
+///
+/// 子 WebView 是独立的原生子窗口，不随宿主文档卸载消失：整页重载（dev HMR
+/// full-reload / F5 / 恢复重载）时 React 的卸载清理不会执行，旧子 WebView 会继续
+/// 浮在启动占位与新页面之上——加载期间看起来「只有右侧内容区（网页）有内容」，
+/// 左上工作台外壳要等 React 挂载后才出来；重载后前端按会话生成的又是新 tab_id，
+/// 旧标签就此变成孤儿，一直占着 WebView2 与 `MAX_TABS` 名额。
+/// 因此在宿主页 ContentLoading（PageLoadEvent::Started）时销毁全部 `browser-tab-*`
+/// 子 WebView 并 prune 状态；重载后若恢复的是浏览器模块，BrowserPanel 会按会话
+/// 重新创建活动标签。
+pub(crate) fn teardown_embedded_browser_for_reload(app: &AppHandle) {
+    let labels: Vec<String> = app
+        .webviews()
+        .into_keys()
+        .filter(|label| label.starts_with(crate::embedded_browser::manager::TAB_LABEL_PREFIX))
+        .collect();
+    if labels.is_empty() {
+        return;
+    }
+    for label in &labels {
+        if let Some(webview) = app.get_webview(label) {
+            let _ = webview.close();
+        }
+    }
+    if let Some(state) = app.try_state::<Arc<crate::embedded_browser::BrowserState>>() {
+        state.prune_stale(app);
+    }
+    tracing::info!(count = labels.len(), "WORKBENCH_RELOAD_BROWSER_TEARDOWN");
 }
 
 /// 启动揭示超时兜底：前端崩溃/白屏时窗口不能永远隐藏。
@@ -247,7 +312,8 @@ pub(crate) fn open_or_focus_workbench(
             if !existing.is_visible().unwrap_or(false) {
                 existing.show()?;
             }
-            let _ = existing.set_focus();
+            reapply_workbench_frame(&existing.as_ref().window());
+            focus_workbench_window(&existing.as_ref().window());
             if let Some(target) = nav {
                 let (request, evicted) = enqueue_workbench_nav_inner(target, request_id)?;
                 if let Some(stale) = evicted {
@@ -344,6 +410,19 @@ pub(crate) fn open_or_focus_workbench(
     .always_on_top(false)
     .skip_taskbar(false)
     .visible(false)
+    // 宿主页整页重载时回收内嵌浏览器的原生子 WebView（见函数注释）。
+    // `PageLoadEvent::Started` 在 Windows 上对应 WebView2 `ContentLoading`，每次文档加载
+    // （含重载）都会触发；首次加载时尚无子 WebView，直接是空操作。
+    .on_page_load(|window, payload| {
+        if !matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+            return;
+        }
+        // 不在 WebView2 导航事件分发栈内直接销毁别的 WebView2 控制器：排到主线程下一拍再回收。
+        let app_for_task = window.app_handle().clone();
+        let _ = window.app_handle().run_on_main_thread(move || {
+            teardown_embedded_browser_for_reload(&app_for_task);
+        });
+    })
     .inner_size(workbench_default_width, plan.default.height)
     .min_inner_size(workbench_min_width, plan.min.height)
     .build()
@@ -399,10 +478,11 @@ pub(crate) fn open_or_focus_workbench(
     };
 
     attach_events(app, &win);
-    // 四角缩放（2026-11-15）：区域裁剪把原生角热区裁掉后，前端
-    // `WindowResizeGrips` 的 12px 命中层负责接住手势；缩放循环退出时系统会把
-    // 光标重设成默认箭头，指针静止时不再有 WM_SETCURSOR，CSS cursor 无法重新
-    // 生效（与主窗同一根因）。挂最小窗口过程补一次 SetCursor，不改几何。
+    // 边角缩放（2026-11-15，2026-12-23 补齐四边）：WebView2 内容铺满窗口导致原生
+    // 边框热区被吞掉，圆角裁剪又裁掉原生角热区，前端 `WindowResizeGrips` 的 8px 边 +
+    // 12px 角命中层负责接住手势；缩放循环退出时系统会把光标重设成默认箭头，指针静止时
+    // 不再有 WM_SETCURSOR，CSS cursor 无法重新生效（与主窗同一根因）。挂最小窗口过程
+    // 补一次 SetCursor，不改几何。
     //
     // 本函数可能运行在异步命令线程（`workbench_open_window` 是 async），
     // 窗口过程有线程归属，必须与 `window_shadow::attach` 同一模式回到主线程安装。
@@ -414,7 +494,7 @@ pub(crate) fn open_or_focus_workbench(
             Ok(handle) => {
                 let hwnd = handle.0 as isize;
                 if !crate::window_cursor::install(hwnd) {
-                    tracing::warn!("工作台四角缩放松手光标恢复未安装");
+                    tracing::warn!("工作台边角缩放松手光标恢复未安装");
                 }
                 // 顶栏 `data-tauri-drag-region="deep"` 的拖拽光标会话需要原生相位：
                 // 系统模态移动循环期间 WebView2 收不到 pointerup，只有

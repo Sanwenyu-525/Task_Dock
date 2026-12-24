@@ -84,6 +84,7 @@ import ClipboardDrawer from "../components/clipboard/ClipboardDrawer";
 import { WIDGET_SOURCES } from "../components/widgets/liveSources";
 import { GlobalSearchDialog } from "../components/global-search/GlobalSearchDialog";
 import MobilePairingDialog from "../components/mobile/MobilePairingDialog";
+import { requestMobilePane } from "../lib/mobilePaneIntent";
 import TaskContextDrawer from "../components/context/TaskContextDrawer";
 import { attachDragCursorSession } from "../lib/dragCursorSession";
 
@@ -92,10 +93,10 @@ import { createTaskNavigationTransaction, TaskNavigationContext, type TaskNaviga
 import WorkbenchContextPane from "./WorkbenchContextPane";
 import WorkbenchThemeMenu from "./WorkbenchThemeMenu";
 import WorkbenchPresetMenu from "./WorkbenchPresetMenu";
+import WorkbenchCapsuleButton from "./WorkbenchCapsuleButton";
 import WorkbenchPinButton from "./WorkbenchPinButton";
-import WorkbenchSeeThroughButton from "./WorkbenchSeeThroughButton";
-import { useSeeThroughDocument } from "./useWorkbenchSeeThrough";
 import WorkbenchToolbarMore from "./WorkbenchToolbarMore";
+import WorkbenchSearchPlaceholder from "./WorkbenchSearchPlaceholder";
 import WorkbenchWindowControls from "./WorkbenchWindowControls";
 import { buildWorkbenchNavSections, navGroupDragStyle } from "./workbenchNavSections";
 import { WorkbenchDetailHostProvider } from "./pageDetail";
@@ -105,6 +106,7 @@ import { useLocale } from "../hooks/useLocale";
 import { useNavDragSort } from "../hooks/useNavDragSort";
 import { useNavOrderDraft } from "../hooks/useNavOrderDraft";
 import { useProjectOperationRefresh } from "../hooks/useProjectOperationRefresh";
+import { adoptExternalActiveProject } from "./externalActiveProjectSync";
 import { useQuickRecord } from "../hooks/useQuickRecord";
 import { useTasksStore } from "../store/useTasksStore";
 import { useWidgetsStore } from "../store/useWidgetsStore";
@@ -126,6 +128,7 @@ import { initializeCrossTabModules, disposeCrossTabModules } from "../lib/crossT
 import { useFilesWorkspaceStore } from "../store/useFilesWorkspaceStore";
 import { useHotkeysRuntime } from "../store/useHotkeysStore";
 import { useGlobalSearchStore } from "../store/useGlobalSearchStore";
+import { navigateToSearchTarget, searchResultTab } from "../services/globalSearchNavigation";
 import { useCommittedNavigationLayout, setNavigationEntryVisible } from "../lib/navigationLayout";
 import { safeTabForHiddenEntry } from "../lib/navVisibility";
 import {
@@ -151,6 +154,7 @@ import {
   resolveWorkbenchNavWidth,
   selectWorkbenchLayout,
   setWorkbenchDetailOpen,
+  setWorkbenchNovelDetailOpen,
   setWorkbenchDetailWidth,
   setWorkbenchNavWidth,
   setWorkbenchPresentation,
@@ -403,9 +407,6 @@ function toStatusDisks(disks: ResourceSnapshot["disks"]): StatusDiskRow[] {
 export default function WorkbenchShell() {
   useEffect(() => connectWidgetManagement("workspace", useWidgetsStore), []);
   const { t } = useLocale();
-  // 透视的唯一 DOM 写入点（`html[data-see-through]`）：挂在 shell 顶层而不是按钮里，
-  // 顶栏被「更多工具」收纳时状态仍一致。细节见 useWorkbenchSeeThrough。
-  useSeeThroughDocument();
   const settingsReady = useWorkbenchLayoutReady();
   const settingsError = useSettingsStore((s) => s.loadError);
   const loadSettings = useSettingsStore((s) => s.load);
@@ -453,6 +454,8 @@ export default function WorkbenchShell() {
   const [resizingPane, setResizingPane] = useState<"nav" | "detail" | "tray" | null>(null);
   const [detailWidth, setDetailWidth] = useState(320);
   const [detailOpen, setDetailOpen] = useState(true);
+  /** 小说项目专用上下文栏开关：默认收起，与其他项目共用栏宽度但独立记忆显隐。 */
+  const [novelDetailOpen, setNovelDetailOpen] = useState(false);
   const [compact, setCompact] = useState(false);
   /** 极窄窗口（≤560 CSS px）：导航固定为图标轨，把宽度还给内容区。 */
   const [narrowWindow, setNarrowWindow] = useState(() => window.innerWidth <= 560);
@@ -709,6 +712,7 @@ export default function WorkbenchShell() {
     setNavWidth(storedLayout.navWidth);
     setDetailWidth(storedLayout.detailWidth);
     setDetailOpen(storedLayout.detailOpen);
+    setNovelDetailOpen(storedLayout.novelDetailOpen);
     if (navAppliedRef.current) {
       setRouteHydrated(true);
       return;
@@ -800,7 +804,6 @@ export default function WorkbenchShell() {
       if (request === projectListRequest.current) setProjectsLoading(false);
     }
   }, [showToast]);
-  useProjectOperationRefresh(null, PROJECT_OPERATION_KINDS, () => { void refreshProjects(); });
   const refreshDevProjects = useCallback(async () => {
     try {
       const response = await devProjectList();
@@ -887,7 +890,23 @@ export default function WorkbenchShell() {
     [],
   );
 
-  // 项目 hydration：布局记录 → 活跃项目设置 → 无项目（都无效时保持未选择）。
+  // 本机 CLI 等外部入口提交项目操作后：刷新列表、重读设置，并采纳外部写入的活跃项目。
+  // 仅对「外部 committed 项目操作」触发（useProjectOperationRefresh 已排除本页 UI 保存）；
+  // 采纳仍走 selectProject，保留草稿守卫与活跃项目/布局持久化。
+  const syncExternalActiveProject = useCallback(() => {
+    void adoptExternalActiveProject({
+      selectedId: selectedIdRef.current,
+      refreshProjects,
+      reloadSettings: () => useSettingsStore.getState().load(),
+      getActiveProjectId: () =>
+        useSettingsStore.getState().settings?.workspace_active_project ?? "",
+      selectProject: (id) => selectProject(id),
+    });
+  }, [refreshProjects, selectProject]);
+  useProjectOperationRefresh(null, PROJECT_OPERATION_KINDS, syncExternalActiveProject);
+
+  // 项目 hydration：活跃项目设置 → 布局记录 → 无项目（都无效时保持未选择）。
+  // 活跃项目只由显式选择/本机创建写入，是跨入口的权威偏好；布局里的 projectId 只是快照。
   // 读取失败（projectsError）不视为 hydrated：列表为空是「真的没有项目」，
   // 读取失败是「还不知道有没有项目」，两者不能混为一谈。
   useEffect(() => {
@@ -900,7 +919,7 @@ export default function WorkbenchShell() {
     const settings = useSettingsStore.getState().settings;
     const stored = selectWorkbenchLayout(settings);
     const active = settings?.workspace_active_project ?? "";
-    const candidate = [stored.projectId, active].find(
+    const candidate = [active, stored.projectId].find(
       (id): id is string => Boolean(id) && projects.some((p) => p.id === id),
     );
     setSelectedId(candidate ?? null);
@@ -1547,6 +1566,7 @@ export default function WorkbenchShell() {
         && !(target.tab === "tasks" && ["new-task", "edit-task", "manage-reminders"].includes(target.sub))
         && !(target.tab === "clipboard" && target.sub === "paste-group")
         && !(target.tab === "workspace" && target.sub === "new-project")
+        && !(target.tab === "mobile" && (target.sub === "files" || target.sub === "screen" || target.sub === "cast"))
         ? "sub 仅支持收集与暂存子页或项目计划定位"
         : target.taskId && target.tab !== "tasks" && target.tab !== "workbench"
           ? "taskId 仅支持任务页或开发工作台"
@@ -1562,6 +1582,16 @@ export default function WorkbenchShell() {
             : null;
     if (unsupported || invalidContext) {
       ackNav(request.requestId, "failed", unsupported || invalidContext);
+      return;
+    }
+    // 跨窗搜索定位：分类必须能被工作台内同一份搜索定位链路承接，缺字段直接拒绝，
+    // 不静默丢掉定位意图（否则「搜到了却只切页」看起来像没反应）。
+    const searchLocate = target.locate ?? null;
+    if (
+      searchLocate &&
+      (!searchLocate.category.trim() || !searchLocate.id.trim() || !searchResultTab(searchLocate.category))
+    ) {
+      ackNav(request.requestId, "failed", "搜索结果定位目标无效（category / id）");
       return;
     }
     // 定位任务必须回读真实记录：列表可能过期，不能把已删除任务从缓存重新打开。
@@ -1645,6 +1675,10 @@ export default function WorkbenchShell() {
       if (target.tab === "workspace" && sub === "new-project") {
         setCreateKind(createDraft?.kind ?? "general");
         setCreateOpen(true);
+      }
+      // 胶囊手机互传面板的深链：投屏会话行「查看画面」→ cast，虚拟屏入口 → screen。
+      if (target.tab === "mobile" && (sub === "files" || sub === "screen" || sub === "cast")) {
+        requestMobilePane(sub);
       }
     };
     /**
@@ -1748,12 +1782,24 @@ export default function WorkbenchShell() {
         else useUiStore.getState().openContext(task);
       }
       applyObjectIntent();
+      // 跨窗搜索定位：切页提交后复用工作台内同一份搜索定位链路（navigateToSearchTarget）。
+      // 规划分类由已注册的 planningNavigation 自行进入项目工作空间模块，其余写 pendingLocate。
+      if (searchLocate) {
+        navigateToSearchTarget({
+          category: searchLocate.category,
+          id: searchLocate.id,
+          kind: searchLocate.kind ?? "",
+          parentId: searchLocate.parentId ?? null,
+          workspaceProjectId: searchLocate.workspaceProjectId ?? null,
+          keyword: searchLocate.keyword ?? "",
+        }, useGlobalSearchStore.getState().requestLocate);
+      }
       ackNav(request.requestId, "succeeded");
     };
 
     const result = setTab(effectiveTab, {
       // 同页编辑/定位也可能替换当前草稿，复用既有 after 门禁。
-      after: target.sub || target.taskId || target.objectId || target.devProjectId || target.sourceId ? () => {} : undefined,
+      after: target.sub || target.taskId || target.objectId || target.devProjectId || target.sourceId || searchLocate ? () => {} : undefined,
       onResolve: (resolution) => {
         void finish(resolution);
       },
@@ -2447,8 +2493,11 @@ export default function WorkbenchShell() {
   const registerDetailSuppressed = useCallback((suppressed: boolean) => {
     setDetailSuppressed(suppressed);
   }, []);
+  const selectedIsNovel = selected?.kind === "novel";
+  // 小说项目默认收起通用上下文栏；其他类型项目继续使用已有的 detailOpen 偏好。
+  const effectiveDetailOpen = selectedIsNovel ? novelDetailOpen : detailOpen;
   const contextVisible =
-    detailOpen && !compact && !trayDockVisible && route !== "component-library" && !detailSuppressed;
+    effectiveDetailOpen && !compact && !trayDockVisible && route !== "component-library" && !detailSuppressed;
 
   // 形态只由实测容器宽度决定（不读 window.innerWidth）：项目已有窗口档位负责
   // 「窗口 chrome」，这里量的是工作台真实内容容器，侧栏/详情栏宽度变化也算进去。
@@ -2598,16 +2647,23 @@ export default function WorkbenchShell() {
   }, []);
 
   const toggleContext = useCallback(() => {
-    const next = !detailOpen;
+    const next = !(selectedIsNovel ? novelDetailOpen : detailOpen);
     // 右侧只有一个栏位：打开详情就收起固定列工作篮，避免两个右侧栏同时挤压主内容。
     if (next && useTransferStore.getState().panelMode === "dock") {
       useTransferStore.getState().closePanel();
+    }
+    if (selectedIsNovel) {
+      setNovelDetailOpen(next);
+      void setWorkbenchNovelDetailOpen(next).catch((e) =>
+        toastErrorRef.current("workbench.layoutSaveFailed", e),
+      );
+      return;
     }
     setDetailOpen(next);
     void setWorkbenchDetailOpen(next).catch((e) =>
       toastErrorRef.current("workbench.layoutSaveFailed", e),
     );
-  }, [detailOpen]);
+  }, [detailOpen, novelDetailOpen, selectedIsNovel]);
 
   // 工作篮宽度走面板状态（localStorage），与工作台详情栏宽度互不影响。
   const beginTrayResize = useCallback((event: ReactPointerEvent<HTMLElement>) => {
@@ -2643,6 +2699,8 @@ export default function WorkbenchShell() {
   // 快捷键 Ctrl+Shift+F 复用同一 toggle 语义（与主窗口一致）。
   const searchIsOpen = useGlobalSearchStore((s) => s.open);
   const toggleSearch = useGlobalSearchStore((s) => s.toggleSearch);
+  // 悬停搜索字段时占位文案才轮播；离开或面板打开由占位组件复位到完整占位句。
+  const [searchHovered, setSearchHovered] = useState(false);
 
   // ── 底部状态栏（一次性真实数据；失败/非 Tauri 环境只隐藏对应项，不显示假值） ──
   // sessions 字段在旧快照/部分 mock 里可能缺失：可选链降级为「不显示」。
@@ -3148,9 +3206,7 @@ export default function WorkbenchShell() {
             可交互元素，因此搜索、创建、项目选择与右端窗口按钮都不会丢点击。 */}
         <header
           ref={topbarRef}
-          className={`wb-topbar ui-drag-surface ui-drag-session${
-            effectiveImmersive ? " wb-topbar--minimal" : ""
-          }`}
+          className="wb-topbar ui-drag-surface ui-drag-session"
           data-tauri-drag-region="deep"
         >
           <div className="wb-topbar-brand">
@@ -3251,6 +3307,8 @@ export default function WorkbenchShell() {
               ref={searchAnchorRef}
               className={`wb-search-field${searchIsOpen ? " is-open" : ""}`}
               role="search"
+              onMouseEnter={() => setSearchHovered(true)}
+              onMouseLeave={() => setSearchHovered(false)}
               /* 字段边缘（1px 边框）本身不是交互元素：显式退出顶栏拖拽热区，
                  避免点边框时变成拖窗口。 */
               data-tauri-drag-region="false"
@@ -3267,11 +3325,44 @@ export default function WorkbenchShell() {
                 onClick={toggleSearch}
               >
                 <Search size={13} aria-hidden="true" />
-                <span className="wb-search-ph">
-                  {effectiveImmersive
-                    ? t("workbench.searchPlaceholderProject")
-                    : t("workbench.searchPlaceholder")}
-                </span>
+                <WorkbenchSearchPlaceholder
+                  hint={
+                    effectiveImmersive
+                      ? t("workbench.searchPlaceholderProject")
+                      : t("workbench.searchPlaceholder")
+                  }
+                  items={
+                    effectiveImmersive
+                      ? [
+                          t("workbench.searchCarouselTasks"),
+                          t("workbench.searchCarouselFiles"),
+                          t("workbench.searchCarouselWorkspace"),
+                          t("workbench.searchCarouselPlanning"),
+                          t("workbench.searchCarouselCommandComplete"),
+                          t("workbench.searchCarouselCommandWeek"),
+                          t("workbench.searchCarouselCommandToday"),
+                          t("workbench.searchCarouselCommandOverdue"),
+                        ]
+                      : [
+                          t("workbench.searchCarouselTasks"),
+                          t("workbench.searchCarouselProjects"),
+                          t("workbench.searchCarouselClipboard"),
+                          t("workbench.searchCarouselInbox"),
+                          t("workbench.searchCarouselShelf"),
+                          t("workbench.searchCarouselNotes"),
+                          t("workbench.searchCarouselKnowledge"),
+                          t("workbench.searchCarouselApps"),
+                          t("workbench.searchCarouselAgents"),
+                          t("workbench.searchCarouselWorkspace"),
+                          t("workbench.searchCarouselPlanning"),
+                          t("workbench.searchCarouselCommandComplete"),
+                          t("workbench.searchCarouselCommandWeek"),
+                          t("workbench.searchCarouselCommandToday"),
+                          t("workbench.searchCarouselCommandOverdue"),
+                        ]
+                  }
+                  hovered={searchHovered && !searchIsOpen}
+                />
                 <kbd className="wb-search-kbd">{t("workbench.searchHint")}</kbd>
               </button>
             </div>
@@ -3342,14 +3433,19 @@ export default function WorkbenchShell() {
             </button>
             <button
               type="button"
-              className={`wb-icon-btn${detailOpen ? " is-on" : ""}`}
+              className={`wb-icon-btn${effectiveDetailOpen ? " is-on" : ""}`}
               aria-label={t("workbench.contextToggle")}
-              aria-pressed={detailOpen}
+              aria-pressed={effectiveDetailOpen}
               data-tip={t("workbench.context")}
               onClick={toggleContext}
             >
               <PanelRight size={15} aria-hidden="true" />
             </button>
+            {/* 收为胶囊（2026-12-15 用户反馈）：完整面板 → 胶囊 方向原先只有窗口
+                控制簇里一枚和上面「右栏」同款的 13px 图标，没文字、看不出用途，
+                在完整面板里等于没有入口。现在落在标题栏动作区末尾、与右侧图标按钮
+                同一语言（透明方块 + 悬停底 + tooltip）；窗口控制簇回归纯窗口命令。 */}
+            <WorkbenchCapsuleButton />
           </div>
           {/* 功能工具组：主题 / 外观 / 置顶。与窗口控制组之间用一条细分隔线
               分开，整组右端不再用负外边距抵消顶栏内边距——关闭按钮与窗口
@@ -3370,8 +3466,6 @@ export default function WorkbenchShell() {
                   `visual_preset`；工作台圆角随预设变化由 windowFrame 重算。 */}
               <WorkbenchPresetMenu />
               <WorkbenchPinButton />
-              {/* 透视：单击整窗半透明，箭头选三档（与置顶同一件事的正反面）。 */}
-              <WorkbenchSeeThroughButton />
             </div>
             <WorkbenchToolbarMore />
           </div>
@@ -3712,10 +3806,10 @@ export default function WorkbenchShell() {
         </footer>
       </div>
 
-      {/* 四角缩放命中层：workspace 窗口与主窗同样用 SetWindowRgn 裁圆角，
-          原生 4×4 角热区恰好落在被裁掉的像素上，不补这层四角就无法斜向缩放。
-          复用主窗口同一组件与同一 12px 热区（跨端契约见 styles-themes.css
-          与 Rust `window_cursor::GRIP_CSS`），不新增第二套手势实现。 */}
+      {/* 四边与四角缩放命中层：工作台 WebView2 内容铺满窗口，原生边框热区被内容区
+          吞掉；圆角区域又裁掉了原生 4×4 角热区。四条 8px 边手柄 + 四个 12px 角手柄
+          复用同一组件与跨端契约（见 styles-themes.css 与 Rust
+          `window_cursor::GRIP_CSS` / `EDGE_GRIP_CSS`），不新增第二套手势实现。 */}
       <WindowResizeGrips />
 
       <GlobalSearchDialog

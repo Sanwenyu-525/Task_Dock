@@ -278,7 +278,7 @@ describe("上下箭头：长按连续移动", () => {
     render(<NavigationVisibilitySection />);
     stubGeometry();
 
-    const up = screen.getByRole("button", { name: "上移 规划中心" });
+    const up = screen.getByRole("button", { name: "上移 路线图与协作" });
     fireEvent.pointerDown(up, { pointerId: 6, button: 0, pointerType: "mouse" });
     act(() => {
       vi.advanceTimersByTime(400);
@@ -297,7 +297,7 @@ describe("上下箭头：长按连续移动", () => {
     render(<NavigationVisibilitySection />);
     stubGeometry();
 
-    const up = screen.getByRole("button", { name: "上移 规划中心" });
+    const up = screen.getByRole("button", { name: "上移 路线图与协作" });
     fireEvent.pointerDown(up, { pointerId: 7, button: 0, pointerType: "mouse" });
     act(() => {
       vi.advanceTimersByTime(400);
@@ -315,7 +315,7 @@ describe("上下箭头：长按连续移动", () => {
     vi.useFakeTimers();
     const { unmount } = render(<NavigationVisibilitySection />);
     stubGeometry();
-    const up = screen.getByRole("button", { name: "上移 规划中心" });
+    const up = screen.getByRole("button", { name: "上移 路线图与协作" });
     fireEvent.pointerDown(up, { pointerId: 8, button: 0, pointerType: "mouse" });
     unmount();
     expect(() => {
@@ -383,7 +383,7 @@ describe("键盘与无障碍", () => {
   it("Alt+↑ 调整一格，焦点按稳定 ID 回到同一逻辑按钮", async () => {
     render(<NavigationVisibilitySection />);
     stubGeometry();
-    const up = screen.getByRole("button", { name: "上移 规划中心" });
+    const up = screen.getByRole("button", { name: "上移 路线图与协作" });
     up.focus();
     expect(document.activeElement).toBe(up);
 
@@ -393,7 +393,7 @@ describe("键盘与无障碍", () => {
     const left = savedLeft();
     expect(left.indexOf("roadmap")).toBe(left.indexOf("history") - 1);
     const focused = document.activeElement as HTMLElement | null;
-    expect(focused?.getAttribute("aria-label")).toBe("上移 规划中心");
+    expect(focused?.getAttribute("aria-label")).toBe("上移 路线图与协作");
     // 焦点仍在被移动的同一行内
     expect(focused?.closest('[data-nav-entry="roadmap"]')).toBeTruthy();
   });
@@ -401,7 +401,7 @@ describe("键盘与无障碍", () => {
   it("没有 Alt 的上下键不触发排序（不覆盖其它交互）", () => {
     render(<NavigationVisibilitySection />);
     stubGeometry();
-    const up = screen.getByRole("button", { name: "上移 规划中心" });
+    const up = screen.getByRole("button", { name: "上移 路线图与协作" });
     up.focus();
     fireEvent.keyDown(up, { key: "ArrowUp" });
     expect(updateSettings).not.toHaveBeenCalled();
@@ -445,9 +445,9 @@ describe("写入合并与失败", () => {
       fireEvent.pointerUp(window, { pointerId });
     }
     await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1));
-    // 三步都生效：剪贴板从 7 移到 4（越过 actions / widgets / apps）
+    // 三步都生效：剪贴板越过 actions / widgets / apps，紧跟在 vault 之后
     const left = savedLeft();
-    expect(left.indexOf("clipboard")).toBe(left.indexOf("agents") + 1);
+    expect(left.indexOf("clipboard")).toBe(left.indexOf("vault") + 1);
   });
 
   it("写库失败：草稿回退到后端顺序并就地提示", async () => {

@@ -104,6 +104,19 @@ describe("useUiStore · Toast 队列", () => {
     expect(useUiStore.getState().toasts.map((t) => t.action?.run)).toEqual([undefined, runA, runB]);
   });
 
+  it("等待队列全是受保护的撤销提示时，新到的错误提示仍会显示（不被自身挤掉）", () => {
+    const { showToast } = useUiStore.getState();
+    showToast("当前");
+    showToast("已完成 A", { kind: "success", action: { label: "撤销", run: vi.fn() } });
+    showToast("已完成 B", { kind: "success", action: { label: "撤销", run: vi.fn() } });
+    showToast("更新任务状态失败：db locked", { kind: "error" });
+
+    const state = useUiStore.getState();
+    expect(state.toasts).toHaveLength(TOAST_QUEUE_MAX);
+    expect(state.toast?.kind).toBe("error");
+    expect(state.toast?.message).toContain("更新任务状态失败");
+  });
+
   it("showToast(null) 清空队列，dismissToast(id) 只移除对应一条", () => {
     useUiStore.getState().showToast("A", { kind: "info" });
     useUiStore.getState().showToast("B", { kind: "success" });

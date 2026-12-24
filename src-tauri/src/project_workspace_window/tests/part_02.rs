@@ -177,6 +177,7 @@ fn workbench_tabs_match_frontend_routes() {
         "history",
         "roadmap",
         "capability",
+        "component-library",
         "settings",
         "help",
         "diagnostics",
@@ -196,6 +197,67 @@ fn workbench_tabs_match_frontend_routes() {
             .is_ok(),
             "tab {tab} 应被接受"
         );
+    }
+}
+
+/// 胶囊全局搜索的跨窗定位载荷：camelCase 序列化、字段归一化，缺 category/id 直接拒绝。
+#[test]
+fn workbench_nav_locate_normalizes_and_serializes_camel_case() {
+    let normalized = normalize_workbench_target(Some(WorkbenchNavTarget {
+        tab: "tasks".into(),
+        locate: Some(WorkbenchNavLocate {
+            category: " tasks ".into(),
+            id: " t1 ".into(),
+            kind: Some(" task ".into()),
+            parent_id: Some("  ".into()),
+            workspace_project_id: Some(" wp-1 ".into()),
+            keyword: Some(" 周报 ".into()),
+        }),
+        ..Default::default()
+    }))
+    .unwrap();
+    let locate = normalized.locate.as_ref().expect("locate 应保留");
+    assert_eq!(locate.category, "tasks");
+    assert_eq!(locate.id, "t1");
+    assert_eq!(locate.kind.as_deref(), Some("task"));
+    assert_eq!(locate.parent_id, None);
+    assert_eq!(locate.keyword.as_deref(), Some("周报"));
+
+    let json = serde_json::to_string(&WorkbenchNavRequest {
+        request_id: 12,
+        target: normalized,
+    })
+    .unwrap();
+    assert!(json.contains("\"locate\":{"), "{json}");
+    assert!(json.contains("\"category\":\"tasks\""), "{json}");
+    assert!(json.contains("\"workspaceProjectId\":\"wp-1\""), "{json}");
+    // 缺省目标不含 locate（不改变既有载荷形状）
+    let plain = serde_json::to_string(&WorkbenchNavTarget::default()).unwrap();
+    assert!(!plain.contains("locate"), "{plain}");
+
+    for bad in [
+        WorkbenchNavLocate {
+            category: "".into(),
+            id: "t1".into(),
+            ..Default::default()
+        },
+        WorkbenchNavLocate {
+            category: "tasks".into(),
+            id: "  ".into(),
+            ..Default::default()
+        },
+        WorkbenchNavLocate {
+            category: "tasks".into(),
+            id: "t\n1".into(),
+            ..Default::default()
+        },
+    ] {
+        assert!(normalize_workbench_target(Some(WorkbenchNavTarget {
+            tab: "tasks".into(),
+            locate: Some(bad),
+            ..Default::default()
+        }))
+        .is_err());
     }
 }
 
