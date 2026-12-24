@@ -1,0 +1,193 @@
+/*
+ * ChapterRow —— 卷章行外观（docs/ui-themes/26 §18 选型）。
+ * default：柔底 + 强调圆点（原小说概览基线）；
+ * outline（C 描边胶囊）：悬停 30% 强调描边 + 5% 轻染，当前章 100% 强调描边 + 柔底；
+ * badge（D 当前章徽标）：渐变柔底 + 22% 内描边 + 光环圆点 + 右侧「当前」徽标。
+ * 选中后再悬停：底色再加深一档，提示「可点」；状态色全部取自语义 Token。
+ *
+ * 独立文件、不放进 @layer components：desktop-shell.css 里有一条未分层的
+ * `button { background: none }` 重置，未分层规则优先级高于任何 layer，
+ * 会把组件层里的 `<button>` 背景压成透明（描边用 box-shadow 不受影响）。
+ */
+
+.ui-chapter-row {
+  display: grid;
+  grid-template-columns: 7px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: var(--space-1-5) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease, box-shadow 0.12s ease, color 0.12s ease;
+}
+
+.ui-chapter-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ui-chapter-row:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.ui-chapter-row-dot {
+  inline-size: 5px;
+  block-size: 5px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  transition: background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ui-chapter-row-title {
+  min-inline-size: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.12s ease;
+}
+
+.ui-chapter-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ui-chapter-row-words {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ui-chapter-row-words[data-empty="true"] {
+  color: var(--color-warning);
+}
+
+.ui-chapter-row-badge {
+  display: none;
+  align-items: center;
+  block-size: 17px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+
+/* default：柔底 + 强调圆点（现行基线，保持原层叠顺序：当前章在悬停之后声明） */
+.ui-chapter-row:not(:disabled):hover {
+  background: var(--surface-hover);
+}
+
+.ui-chapter-row[data-current="true"],
+.ui-chapter-row[data-current="true"]:disabled {
+  background: var(--accent-soft);
+}
+
+.ui-chapter-row[data-current="true"] .ui-chapter-row-dot {
+  background: var(--accent);
+}
+
+.ui-chapter-row[data-current="true"] .ui-chapter-row-title {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* C 描边胶囊：悬停 30% 强调描边 + 5% 轻染；当前章 100% 强调描边 + 柔底 */
+.ui-chapter-row--outline {
+  border-radius: 9px;
+}
+
+.ui-chapter-row--outline:not(:disabled):hover {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.ui-chapter-row--outline:not(:disabled):hover .ui-chapter-row-title {
+  color: var(--text-primary);
+}
+
+.ui-chapter-row.ui-chapter-row--outline[data-current="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.ui-chapter-row.ui-chapter-row--outline[data-current="true"] .ui-chapter-row-dot {
+  background: var(--accent);
+}
+
+.ui-chapter-row.ui-chapter-row--outline[data-current="true"] .ui-chapter-row-title {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.ui-chapter-row.ui-chapter-row--outline[data-current="true"]:not(:disabled):hover {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+/* D 当前章徽标：渐变柔底 + 22% 内描边 + 光环圆点 + 右侧「当前」徽标 */
+.ui-chapter-row--badge:not(:disabled):hover {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+
+.ui-chapter-row--badge:not(:disabled):hover .ui-chapter-row-title {
+  color: var(--text-primary);
+}
+
+.ui-chapter-row.ui-chapter-row--badge[data-current="true"] {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 14%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 5%, transparent) 58%,
+    transparent 100%
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.ui-chapter-row.ui-chapter-row--badge[data-current="true"] .ui-chapter-row-dot {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.ui-chapter-row.ui-chapter-row--badge[data-current="true"] .ui-chapter-row-title {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.ui-chapter-row.ui-chapter-row--badge[data-current="true"] .ui-chapter-row-words {
+  color: var(--text-secondary);
+}
+
+.ui-chapter-row.ui-chapter-row--badge[data-current="true"] .ui-chapter-row-badge {
+  display: inline-flex;
+}
+
+.ui-chapter-row.ui-chapter-row--badge[data-current="true"]:not(:disabled):hover {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 16%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 10%, transparent) 62%,
+    color-mix(in srgb, var(--accent) 5%, transparent) 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-chapter-row,
+  .ui-chapter-row-dot,
+  .ui-chapter-row-title {
+    transition: none;
+  }
+}

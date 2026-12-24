@@ -1,0 +1,25 @@
+/* 主窗（胶囊宿主）启动占位的可见区定位（2026-12-17，仅注入 index.html）。
+ *
+ * 停靠态主窗的页面仍是 544×536（垂直停靠）/ 536×504（水平停靠）容器，Win32 区域
+ * 只保留轨道与面板。展开态时 index.html 的早期脚本把面板矩形写进
+ * `--boot-cap-x/y/w/h` 并置 `data-boot-capsule="panel"`；这里把启动位与恢复卡放进
+ * 该矩形内居中——不再按整容器居中后被区域裁成偏心的半截（旧骨架 + 慢启动卡片
+ * 被切的实际原因）。共用样式仍在 bootSplashCss.css，本文件不重复视觉规则。 */
+html[data-boot-capsule="panel"] #boot-splash {
+  padding: 0;
+}
+html[data-boot-capsule="panel"] .boot-stack {
+  /* 局部间距变量：启动占位不依赖应用 Token，字面值只落自定义属性（样式棘轮口径）。 */
+  --boot-cap-stack-pad: 12px;
+  --boot-cap-stack-gap: 10px;
+  position: fixed;
+  left: var(--boot-cap-x, 0px);
+  top: var(--boot-cap-y, 0px);
+  width: var(--boot-cap-w, 100vw);
+  height: var(--boot-cap-h, 100vh);
+  margin: 0;
+  padding: var(--boot-cap-stack-pad);
+  gap: var(--boot-cap-stack-gap);
+  justify-content: center;
+  overflow-y: auto;
+}

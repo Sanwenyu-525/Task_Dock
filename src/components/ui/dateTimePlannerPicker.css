@@ -1,0 +1,248 @@
+/* 责任功能域：components/ui 公共组件（组件共置样式，随组件 chunk 加载）
+   职责：DateTimePlannerPicker（方案 C「双月规划」：双月并排 + 快捷 / 步进边栏）
+   作用域：只作用于 .ui-dtplan-*，颜色 / 圆角 / 字号 / 间距全部引用语义 Token */
+
+.ui-dtplan-popover {
+  min-width: 0;
+}
+
+.ui-dtplan {
+  width: min(640px, calc(100vw - 24px));
+  min-width: 0;
+  padding: var(--space-2);
+  color: var(--menu-text);
+  container-type: inline-size;
+}
+
+.ui-dtplan-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 164px;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ui-dtplan-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.ui-dtplan-head {
+  display: grid;
+  grid-template-columns: 26px 1fr 26px;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.ui-dtplan-titles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3-5);
+  min-width: 0;
+}
+
+.ui-dtplan-title {
+  overflow: hidden;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--menu-text);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-dtplan-months {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3-5);
+  min-width: 0;
+}
+
+.ui-dtplan-month {
+  min-width: 0;
+}
+
+.ui-dtplan-month .ui-cal-day {
+  height: 30px;
+}
+
+.ui-dtplan-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-top: var(--space-1-5);
+  border-top: 1px solid var(--divider);
+}
+
+.ui-dtplan-summary {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--font-size-caption);
+  color: var(--menu-text);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-dtplan-foot-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-0-5);
+}
+
+.ui-dtplan-rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2-5);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.ui-dtplan-rail-title {
+  padding: 0 var(--space-0-5);
+  font-size: var(--font-size-10-5);
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  color: var(--menu-text-dim);
+}
+
+.ui-dtplan-presets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.ui-dtplan-preset {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  padding: var(--space-1-5);
+  border-radius: var(--radius-7);
+  font-size: var(--font-size-caption);
+  color: var(--menu-text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.1s var(--ease-out);
+}
+
+.ui-dtplan-preset:hover {
+  background: var(--menu-hover);
+}
+
+.ui-dtplan-preset span:last-child {
+  font-size: var(--font-size-10-5);
+  color: var(--menu-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-dtplan-rail-divider {
+  height: 1px;
+  background: var(--divider);
+}
+
+.ui-dtplan-steppers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.ui-dtplan-stepper {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.ui-dtplan-stepper-label {
+  flex: none;
+  width: 14px;
+  font-size: var(--font-size-micro);
+  color: var(--menu-text-dim);
+}
+
+.ui-dtplan-step-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-7);
+  background: var(--control-face);
+  color: var(--menu-text);
+  cursor: pointer;
+  transition: border-color 0.12s var(--ease-out), transform 0.08s var(--ease-out);
+}
+
+.ui-dtplan-step-btn:hover {
+  border-color: var(--border-strong);
+}
+
+.ui-dtplan-step-btn:active {
+  transform: scale(0.94);
+}
+
+.ui-dtplan-step-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ui-dtplan-step-val {
+  flex: 1;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--menu-text);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* 窄弹层（胶囊 / 窄窗口）收敛为单列：边栏折到日历下方。 */
+@container (max-width: 600px) {
+  .ui-dtplan-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ui-dtplan-rail {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .ui-dtplan-presets {
+    flex-flow: row wrap;
+  }
+
+  .ui-dtplan-rail-divider {
+    display: none;
+  }
+
+  .ui-dtplan-steppers {
+    flex-flow: row wrap;
+    gap: var(--space-3);
+  }
+
+  .ui-dtplan-stepper {
+    flex: 1;
+    min-width: 120px;
+  }
+}
+
+@container (max-width: 430px) {
+  .ui-dtplan-months {
+    grid-template-columns: 1fr;
+  }
+
+  .ui-dtplan-titles {
+    grid-template-columns: 1fr;
+  }
+
+  .ui-dtplan-title:last-child {
+    display: none;
+  }
+}

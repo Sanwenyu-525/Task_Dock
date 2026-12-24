@@ -1,0 +1,144 @@
+/*! 启动加载画面（品牌呼吸）：软件图标 + 双层呼吸光晕 + 三点波浪。
+    宿主提供表面与尺寸；本组件只负责居中的品牌加载态视觉。
+    颜色全部走语义 Token，规则内不写 hex；与 index.html 的预 React 静态镜像同构。 */
+
+:where(.ui-boot-splash) {
+  /* 组件私有尺寸：21/19/5 无同值语义 Token，收进局部自定义属性避免裸字面值。 */
+  --ui-boot-splash-halo-radius: 21px;
+  --ui-boot-splash-logo-radius: 19px;
+  --ui-boot-splash-dot-gap: 5px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  text-align: center;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+  line-height: 1.4;
+}
+
+:where(.ui-boot-splash__brand) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  margin-bottom: var(--space-2-5);
+}
+
+:where(.ui-boot-splash__halo) {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--ui-boot-splash-halo-radius);
+  background: var(--accent);
+  opacity: 0;
+  animation: ui-boot-splash-halo 2.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+
+:where(.ui-boot-splash__halo--late) {
+  animation-delay: 1.3s;
+}
+
+:where(.ui-boot-splash__logo) {
+  position: relative;
+  display: block;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--ui-boot-splash-logo-radius);
+  object-fit: cover;
+  box-shadow:
+    0 14px 26px -12px color-mix(in srgb, var(--accent) 50%, transparent),
+    0 4px 10px -4px color-mix(in srgb, var(--color-text-primary) 22%, transparent);
+  animation: ui-boot-splash-breath 2.6s ease-in-out infinite;
+}
+
+:where(.ui-boot-splash__name) {
+  font-size: var(--font-size-card-title);
+  font-weight: 650;
+  letter-spacing: 0.3px;
+  color: var(--color-text-primary);
+}
+
+:where(.ui-boot-splash__dots) {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-boot-splash-dot-gap);
+  height: 10px;
+  margin-top: var(--space-0-5);
+}
+
+.ui-boot-splash__dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0.32;
+  animation: ui-boot-splash-dot 1.3s ease-in-out infinite;
+}
+
+.ui-boot-splash__dots i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.ui-boot-splash__dots i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+:where(.ui-boot-splash__label) {
+  max-width: min(340px, 100%);
+  font-size: var(--font-size-micro);
+  letter-spacing: 0.3px;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+@keyframes ui-boot-splash-halo {
+  0% {
+    transform: scale(1);
+    opacity: 0.3;
+  }
+  70% {
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+@keyframes ui-boot-splash-breath {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+@keyframes ui-boot-splash-dot {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.32;
+  }
+  35% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-boot-splash__halo,
+  .ui-boot-splash__logo,
+  .ui-boot-splash__dots i {
+    animation: none;
+  }
+  .ui-boot-splash__halo {
+    opacity: 0;
+  }
+  .ui-boot-splash__dots i {
+    opacity: 0.55;
+  }
+}

@@ -48,7 +48,8 @@ describe("2D 语义表面", () => {
 
   it("原型规格：卡片 360px、栈间距 6px 保持不变", () => {
     expect(rule(".ntf-stack")!.body).toContain("width: 360px");
-    expect(rule(".ntf-stack")!.body).toContain("gap: 6px");
+    // 6px 间距由全局间距阶梯 token 表达（--space-1-5 = 6px）。
+    expect(rule(".ntf-stack")!.body).toMatch(/gap:\s*(?:6px|var\(--space-1-5\))/);
   });
 
   it("状态图标不再使用径向渐变或发光，状态色只落在图标/描边", () => {
@@ -62,17 +63,20 @@ describe("2D 语义表面", () => {
 });
 
 describe("状态语义色", () => {
+  // 状态色不再另起 --ntf-* 别名，而是每个状态规则直接把 --tone 指到全局状态 Token。
   const tones: Array<[string, string]> = [
-    ["--ntf-blue", "var(--status-running)"],
-    ["--ntf-amber", "var(--status-waiting)"],
-    ["--ntf-green", "var(--status-success)"],
-    ["--ntf-red", "var(--status-error)"],
-    ["--ntf-orange", "var(--status-waiting)"],
-    ["--ntf-purple", "var(--icon-violet)"],
+    ["agent_running", "var(--status-running)"],
+    ["agent_waiting", "var(--status-waiting)"],
+    ["agent_done", "var(--status-success)"],
+    ["agent_failed", "var(--status-error)"],
+    ["agent_disconnected", "var(--status-waiting)"],
+    ["digest", "var(--icon-violet)"],
   ];
-  for (const [name, value] of tones) {
-    it(`${name} 消费全局状态 Token`, () => {
-      expect(ntfCss).toContain(`${name}: ${value}`);
+  for (const [state, value] of tones) {
+    it(`${state} 的 --tone 消费全局状态 Token`, () => {
+      const r = rule(`.ntf-card[data-state="${state}"]`);
+      expect(r, `缺少 .ntf-card[data-state="${state}"] 规则`).toBeDefined();
+      expect(r!.body).toContain(`--tone: ${value}`);
     });
   }
 

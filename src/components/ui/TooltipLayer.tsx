@@ -15,6 +15,10 @@
 //! - 胶囊折叠态只剩 56px 翼片被 Win32 区域裁切：锚点可用 `data-tip-compact`
 //!   换用紧凑气泡，并用 `data-tip-padding="0"` 取消视口留白，避免气泡被
 //!   收敛进轨道后被区域切掉内缘；
+//! - **裁剪容器**：锚点位于 `.capsule-panel` 内时，可用区收窄为该面板内容盒
+//!   （与窗口矩形取交集），先按请求方向放、放不下自动换向，两侧都放不下时
+//!   贴空间更大的一侧（允许压住锚点，但绝不越出可用区）；轨道锚点不在面板内，
+//!   仍按整窗视口定位；
 //! - 与原生 `title` 互斥：需要主题化提示的控件用 `data-tip`，
 //!   纯文本截断提示（非交互元素）仍然保留原生 `title`；
 //! - **纯图标按钮可以只写 `aria-label`**：没有显式 `data-tip` 时由本层回退取用
@@ -24,99 +28,24 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Placement } from "@floating-ui/react";
 import Popover from "./Popover";
-import { resolvePopupAlignment } from "./positioning";
 import {
-  MAX_OFFSET,
-  VIEWPORT_PADDING,
   DEFAULT_OFFSET,
-  type TipHit,
   HIDE_DELAY,
   SHOW_DELAY,
+  type TipHit,
   readCompact,
   readOffset,
   readPadding,
   readPlacement,
   resolveTip,
 } from "./tooltipReading";
+import { computeTooltipPosition, type TipRegion } from "./tooltipPosition";
 
-export interface TipRect {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
+// 定位纯函数与几何类型的既有导入路径继续可用（胶囊轨道几何用例直接引用本文件）。
+export { computeTooltipPosition } from "./tooltipPosition";
+export type { TipRect, TipRegion, TipViewport } from "./tooltipPosition";
 
-export interface TipViewport {
-  width: number;
-  height: number;
-}
 
-/**
- * 提示条定位（纯函数）：
- * 1. **先居中**：top/bottom 以锚点水平中心对齐（`left + width/2 - tipWidth/2`），
- *    left/right 以锚点垂直中心对齐（`top + height/2 - tipHeight/2`）；
- *    与图标左/上对齐是错误做法，会表现为整条气泡明显偏右/偏下。
- * 2. `offset` 只改「气泡与锚点的主方向距离」，不参与居中。
- * 3. **居中后再做边缘收敛**：只沿横跨轴 clamp（被夹住时允许相对图标轻微不对称），
- *    主方向放不下则返回 null，交给 Popover 的 flip 兜底，避免 clamp 后压住图标。
- * 4. 锚点/气泡尺寸为 0 或非有限值时返回 null，回退到 Popover 默认定位，不产生 NaN。
- */
-export function computeTooltipPosition(
-  anchor: TipRect,
-  tip: TipRect,
-  placement: Placement,
-  offset: number,
-  viewport: TipViewport,
-  padding = VIEWPORT_PADDING,
-): { left: number; top: number } | null {
-  const finite = [
-    anchor.left,
-    anchor.top,
-    anchor.width,
-    anchor.height,
-    tip.width,
-    tip.height,
-    viewport.width,
-    viewport.height,
-  ].every((n) => Number.isFinite(n));
-  if (!finite || anchor.width <= 0 || anchor.height <= 0 || tip.width <= 0 || tip.height <= 0) {
-    return null;
-  }
-  const dist = Number.isFinite(offset) ? Math.min(MAX_OFFSET, Math.max(0, offset)) : DEFAULT_OFFSET;
-  const verticalSide = placement.startsWith("top") || placement.startsWith("bottom");
-
-  if (verticalSide) {
-    const top = placement.startsWith("top")
-      ? anchor.top - dist - tip.height
-      : anchor.top + anchor.height + dist;
-    // 主方向放不下不 clamp（clamp 会压住图标），交给 flip 换边
-    if (top < padding || top + tip.height > viewport.height - padding) return null;
-    // 横跨轴中心对齐 + 边界收敛走统一定位核心（start/center/end 只有一套实现）
-    const aligned = resolvePopupAlignment({
-      anchorLeft: anchor.left,
-      anchorWidth: anchor.width,
-      popupWidth: tip.width,
-      viewportWidth: viewport.width,
-      alignment: "center",
-      padding,
-    });
-    return { left: Math.round(aligned.left), top: Math.round(top) };
-  }
-
-  const left = placement.startsWith("left")
-    ? anchor.left - dist - tip.width
-    : anchor.left + anchor.width + dist;
-  if (left < padding || left + tip.width > viewport.width - padding) return null;
-  const aligned = resolvePopupAlignment({
-    anchorLeft: anchor.top,
-    anchorWidth: anchor.height,
-    popupWidth: tip.height,
-    viewportWidth: viewport.height,
-    alignment: "center",
-    padding,
-  });
-  return { left: Math.round(left), top: Math.round(aligned.left) };
-}
 
 interface TipState {
   el: HTMLElement;
@@ -290,16 +219,37 @@ export default function TooltipLayer() {
       if (!alive) return;
       const host = floatingRef.current;
       if (!host) return;
-      const anchor = tip.el.getBoundingClientRect();
+      const anchorRect = tip.el.getBoundingClientRect();
+      // 裁剪容器：锚点位于胶囊面板内时，可用区收窄为面板内容盒；轨道锚点不在
+      // 面板内，沿用整窗视口（折叠态 56px 翼片的既有几何不变）。
+      const panel = tip.el.closest(".capsule-panel");
+      const panelRect = panel?.getBoundingClientRect();
+      // 面板退出态（is-closing）rect 可能为 0 / 异常：此时安全退化到整窗视口，
+      // 不用零矩形把气泡夹没；轨道锚点不在面板内，同样沿用整窗视口。
+      const panelUsable =
+        !!panelRect && Number.isFinite(panelRect.width) && Number.isFinite(panelRect.height) &&
+        panelRect.width > 0 && panelRect.height > 0;
+      const container: TipRegion | undefined = panelUsable
+        ? { left: panelRect.left, top: panelRect.top, width: panelRect.width, height: panelRect.height }
+        : undefined;
+      // 完整模式（data-tip-full）解除两行截断后，宽度必须收敛在裁剪容器内，
+      // 否则会被 Win32 面板区域切掉右缘。普通模式仍由 .ui-tooltip 的 240px 兜底。
+      if (container) {
+        const maxW = Math.max(0, Math.min(container.width, window.innerWidth) - tip.padding * 2);
+        host.style.setProperty("--ui-tooltip-max-w", `${maxW}px`);
+      } else {
+        host.style.removeProperty("--ui-tooltip-max-w");
+      }
       // 用 offsetWidth/Height（布局尺寸）而不是 getBoundingClientRect：
       // 入场动画对浮层做了 scale，首帧 rect 会偏小，按它居中会让最终位置偏移半条差值。
       const next = computeTooltipPosition(
-        { left: anchor.left, top: anchor.top, width: anchor.width, height: anchor.height },
+        { left: anchorRect.left, top: anchorRect.top, width: anchorRect.width, height: anchorRect.height },
         { left: 0, top: 0, width: host.offsetWidth, height: host.offsetHeight },
         tip.placement,
         tip.offset,
         { width: window.innerWidth, height: window.innerHeight },
         tip.padding,
+        container,
       );
       setPosition((prev) =>
         prev && next && prev.left === next.left && prev.top === next.top ? prev : next

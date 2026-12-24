@@ -1,7 +1,9 @@
 /** @vitest-environment jsdom */
+import type { ReactNode } from "react";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentChangedEvent, AgentHistorySession, AgentHistorySessionsQuery } from "../lib/bridge";
+import { WorkbenchPageActiveContext, __resetWindowHostForTests, setWindowHostRole } from "../lib/windowHost";
 import { useEdgeSnapStore } from "../store/useEdgeSnapStore";
 import { useSettingsStore } from "../store/useSettingsStore";
 import {
@@ -54,6 +56,7 @@ function emit(source = "codex") {
 const probes = () => ipc.sessions.mock.calls.filter(([query]) => query.limit === 1);
 
 beforeEach(() => {
+  setWindowHostRole("workbench");
   vi.useFakeTimers();
   diagMock.logEvent.mockClear();
   ipc.sessions.mockReset();
@@ -76,6 +79,7 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup();
   await flush();
+  __resetWindowHostForTests();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -210,16 +214,24 @@ describe("Agent 历史共享监听与生命周期", () => {
     expect(result.current.hasNewer).toBe(false);
   });
 
-  it("胶囊模式释放监听并保留分页，恢复只补探测不重复全量加载", async () => {
-    const { result } = renderHook(() => useAgentSessionHistory({ enabled: true }));
+  it("页面隐藏时释放监听并保留分页，恢复可见后只补探测不重复全量加载", async () => {
+    let pageHidden = false;
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <WorkbenchPageActiveContext.Provider value={!pageHidden}>{children}</WorkbenchPageActiveContext.Provider>
+    );
+    const { result, rerender } = renderHook(() => useAgentSessionHistory({ enabled: true }), { wrapper });
     await flush();
-    act(() => useEdgeSnapStore.setState({ phase: "docked-visible" }));
+    expect(ipc.listen).toHaveBeenCalledTimes(1);
+    pageHidden = true;
+    rerender();
+    await flush();
     expect(unlisten).toHaveBeenCalledTimes(1);
     expect(result.current.items[0].id).toBe("head");
     for (let n = 0; n < 100; n += 1) emit();
     await advance(1000);
     expect(probes()).toHaveLength(0);
-    act(() => useEdgeSnapStore.setState({ phase: "free" }));
+    pageHidden = false;
+    rerender();
     await flush();
     await advance(800);
     expect(ipc.listen).toHaveBeenCalledTimes(2);
@@ -227,19 +239,27 @@ describe("Agent 历史共享监听与生命周期", () => {
     expect(ipc.sessions.mock.calls.filter(([query]) => query.limit === 10)).toHaveLength(1);
   });
 
-  it("胶囊期间不加载历史分组或轮次，恢复后各补一次请求", async () => {
-    const groups = renderHook(() => useAgentHistoryGroups("codex", true, "live"));
-    const runs = renderHook(() => useAgentRunHistory("session-1", true));
+  it("页面隐藏时不加载历史分组或轮次，恢复后各补一次请求", async () => {
+    let pageHidden = false;
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <WorkbenchPageActiveContext.Provider value={!pageHidden}>{children}</WorkbenchPageActiveContext.Provider>
+    );
+    const groups = renderHook(() => useAgentHistoryGroups("codex", true, "live"), { wrapper });
+    const runs = renderHook(() => useAgentRunHistory("session-1", true), { wrapper });
     await advance(150);
     await flush();
     expect(ipc.groups).toHaveBeenCalledTimes(1);
     expect(ipc.runs).toHaveBeenCalledTimes(1);
 
-    act(() => useEdgeSnapStore.setState({ phase: "docked-visible" }));
+    pageHidden = true;
+    groups.rerender();
+    runs.rerender();
     await flush();
     expect(groups.result.current.loading).toBe(false);
     expect(runs.result.current.loading).toBe(false);
-    act(() => useEdgeSnapStore.setState({ phase: "free" }));
+    pageHidden = false;
+    groups.rerender();
+    runs.rerender();
     await advance(150);
     await flush();
 

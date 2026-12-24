@@ -100,29 +100,27 @@ describe("任务页卡面归位", () => {
     expect(list).toContain("overflow-y: auto");
   });
 
-  it("左栏日期筛选是 3 列固定网格，工具落在第二行第三列（逾期右侧）", () => {
+  it("日期分段占左两列，工具组独占右列（2026-12-15 调整：分段与工具不再共享网格单元）", () => {
     const toolbar = ruleBody(
       tasksWorkspaceCss,
       ".tasks-panel.tasks-workspace-layout .tasks-viewbar",
     );
     expect(toolbar).toContain("display: grid");
-    expect(toolbar).toContain(
-      "grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(76px, 1fr)",
-    );
+    expect(toolbar).toContain("grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 76px");
 
-    // 同名模板给日期分段自己：本周 ≡ 全部、逾期 ≡ 今日（两行列边界一致）。
+    // 分段区占左两列（1 / 3）并纵向铺满整个工具列高度；内部仍是两列等宽。
     const views = ruleBody(tasksWorkspaceCss, ".tasks-panel.tasks-workspace-layout .tasks-views");
+    expect(views).toContain("grid-column: 1 / 3");
+    expect(views).toContain("grid-row: 1 / -1");
     expect(views).toContain("display: grid");
-    expect(views).toContain(
-      "grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(76px, 1fr)",
-    );
+    expect(views).toContain("grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)");
 
     const actions = ruleBody(
       tasksWorkspaceCss,
       ".tasks-panel.tasks-workspace-layout .tasks-viewbar > .tasks-actions",
     );
     expect(actions).toContain("grid-column: 3");
-    expect(actions).toContain("grid-row: 2");
+    expect(actions).toContain("grid-row: 1 / -1");
   });
 
   it("状态药丸轨道留横向内缩，激活药丸不被 overflow 裁掉左边", () => {

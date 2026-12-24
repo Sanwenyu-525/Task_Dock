@@ -1,30 +1,34 @@
-// 四角缩放命中层（主窗圆角区域裁剪的补偿，验收记录见
+// 四边与四角缩放命中层（起始于主窗圆角区域裁剪的补偿，验收记录见
 // tmp/acceptance/window-corner-resize/report.md）。
 //
-// 主窗用 SetWindowRgn 裁出与 CSS 圆角一致的「像素支撑区域」，区域外的像素既不绘制
-// 也不接收鼠标消息。原生 4×4 物理像素的角热区（tao hit_test 的 border 宽度）恰好全部
-// 落在圆角被裁掉的部分，系统因此不会把角点上的鼠标消息派发给窗口，tao 的 WM_NCHITTEST
-// 四角分支（HTTOPLEFT 13 / HTTOPRIGHT 14 / HTBOTTOMLEFT 16 / HTBOTTOMRIGHT 17）没有机会
-// 执行；四条边因为边缘中点仍在区域内所以正常。Win32 没有「视觉区域」之外的独立命中
-// 区域，所以只能在区域内的最靠角像素上接住缩放意图，再交给原生缩放循环。
+// 工作台窗口的 WebView2 内容铺满到窗口边缘，原生边框热区会被内容区吞掉；
+// 圆角区域（Rust SetWindowRgn）还会裁掉原生 4×4 物理像素的角热区，四角即使
+// 没有内容遮挡也收不到 WM_NCHITTEST。Win32 没有「视觉区域」之外的独立命中区域，
+// 所以在区域内的边缘与角上放一层透明手柄接住指针，再交给原生缩放循环：
+// - 四条边：8px 厚，左右/上下双向箭头，避开顶栏按钮与窗口控件；
+// - 四个角：12px 见方，压在边手柄之上，斜向缩放优先。
 import { getCurrentWindow, type Window } from "@tauri-apps/api/window";
 
 type ResizeDirection = Parameters<Window["startResizeDragging"]>[0];
 
-const GRIPS: ReadonlyArray<{ corner: string; direction: ResizeDirection }> = [
-  { corner: "tl", direction: "NorthWest" },
-  { corner: "tr", direction: "NorthEast" },
-  { corner: "bl", direction: "SouthWest" },
-  { corner: "br", direction: "SouthEast" },
+const GRIPS: ReadonlyArray<{ grip: string; direction: ResizeDirection }> = [
+  { grip: "n", direction: "North" },
+  { grip: "s", direction: "South" },
+  { grip: "w", direction: "West" },
+  { grip: "e", direction: "East" },
+  { grip: "tl", direction: "NorthWest" },
+  { grip: "tr", direction: "NorthEast" },
+  { grip: "bl", direction: "SouthWest" },
+  { grip: "br", direction: "SouthEast" },
 ];
 
 export default function WindowResizeGrips() {
   return (
     <div className="resize-grips" aria-hidden="true">
-      {GRIPS.map(({ corner, direction }) => (
+      {GRIPS.map(({ grip, direction }) => (
         <div
-          key={corner}
-          className={`resize-grip grip-${corner}`}
+          key={grip}
+          className={`resize-grip grip-${grip}`}
           onPointerDown={(e) => {
             if (e.button !== 0) return;
             e.preventDefault();

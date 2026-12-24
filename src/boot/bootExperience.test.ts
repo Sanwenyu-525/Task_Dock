@@ -366,8 +366,8 @@ describe("5. 正常启动快速跳过占位", () => {
   });
 });
 
-describe("6. 慢启动骨架屏", () => {
-  it("4s 未 ready 进入 slow，骨架屏状态生效且不显示恢复卡", () => {
+describe("6. 慢启动品牌呼吸加载态", () => {
+  it("4s 未 ready 进入 slow，软件图标与三点仍可见且不显示恢复卡", () => {
     const harness = createHarness();
     harness.fire(150);
     harness.now.value = 4000;
@@ -375,8 +375,11 @@ describe("6. 慢启动骨架屏", () => {
     const splash = document.getElementById("boot-splash")!;
     expect(splash.getAttribute("data-state")).toBe("slow");
     expect(splash.classList.contains("is-visible")).toBe(true);
-    expect(document.getElementById("boot-skeleton")).not.toBeNull();
-    expect(document.getElementById("boot-splash")!.getAttribute("data-state")).not.toBe("timeout");
+    expect(splash.querySelector(".boot-brand")).not.toBeNull();
+    expect(splash.querySelectorAll(".boot-dots i")).toHaveLength(3);
+    expect(splash.querySelectorAll(".boot-halo")).toHaveLength(2);
+    expect(splash.querySelector(".boot-logo")?.getAttribute("src")).toBe("/src-tauri/icons/128x128@2x.png");
+    expect(splash.getAttribute("data-state")).not.toBe("timeout");
   });
 });
 
@@ -715,5 +718,55 @@ describe("关键资源五态：缺少 PerformanceResourceTiming 不得等同 pen
     expect(failed.clipboard.value).toContain(
       "关键资源: /src/boot/mainBootstrap.ts=failed",
     );
+  });
+});
+
+describe("15. 胶囊面板矩形提示（预 React 启动位）", () => {
+  function runIndexInline(): Record<string, Array<(event: any) => void>> {
+    const handlers: Record<string, Array<(event: any) => void>> = {};
+    const hostWindow = {
+      addEventListener(type: string, fn: (event: any) => void) {
+        (handlers[type] ||= []).push(fn);
+      },
+    };
+    runInlineScripts(indexHtml, hostWindow, { value: null });
+    return handlers;
+  }
+
+  it("展开态面板矩形经白名单校验后落成 CSS 变量与 data-boot-capsule=panel", () => {
+    window.localStorage.setItem(
+      "taskdock.boot-capsule",
+      JSON.stringify({ expanded: true, edge: "right", panelWidth: 340, rect: { x: 140, y: 48, w: 340, h: 440 } }),
+    );
+    try {
+      runIndexInline();
+      const root = document.documentElement;
+      expect(root.getAttribute("data-boot-capsule")).toBe("panel");
+      expect(root.style.getPropertyValue("--boot-cap-x")).toBe("140px");
+      expect(root.style.getPropertyValue("--boot-cap-y")).toBe("48px");
+      expect(root.style.getPropertyValue("--boot-cap-w")).toBe("340px");
+      expect(root.style.getPropertyValue("--boot-cap-h")).toBe("440px");
+    } finally {
+      document.documentElement.removeAttribute("data-boot-capsule");
+      for (const name of ["--boot-cap-x", "--boot-cap-y", "--boot-cap-w", "--boot-cap-h"]) {
+        document.documentElement.style.removeProperty(name);
+      }
+    }
+  });
+
+  it("折叠态 / 缺字段 / 非正尺寸 / 非有限数一律忽略，不进入面板定位", () => {
+    const bad = [
+      JSON.stringify({ expanded: false, edge: "right", panelWidth: 340 }),
+      JSON.stringify({ expanded: true, edge: "right", rect: { x: 140, y: 48, w: 0, h: 440 } }),
+      JSON.stringify({ expanded: true, edge: "right", rect: { x: -1, y: 48, w: 340, h: 440 } }),
+      JSON.stringify({ expanded: true, edge: "right", rect: { x: "140", y: 48, w: 340, h: 440 } }),
+      "{not-json",
+    ];
+    for (const raw of bad) {
+      window.localStorage.setItem("taskdock.boot-capsule", raw);
+      runIndexInline();
+      expect(document.documentElement.getAttribute("data-boot-capsule")).toBeNull();
+      expect(document.documentElement.style.getPropertyValue("--boot-cap-w")).toBe("");
+    }
   });
 });

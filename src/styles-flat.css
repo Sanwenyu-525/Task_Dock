@@ -211,7 +211,7 @@
     --wing-divider: var(--border-subtle);
     --wing-hover: rgba(99, 102, 241, 0.10);
     --wing-active: rgba(99, 102, 241, 0.10);
-    --wing-active-inner: transparent;
+    --wing-active-inner: color-mix(in srgb, var(--c-ink) 32%, transparent);
     --wing-icon: var(--text-secondary);
     --wing-collapse: var(--text-secondary);
     --wing-badge: var(--accent);
@@ -416,7 +416,7 @@
     --wing-divider: var(--border-subtle);
     --wing-hover: rgba(255, 255, 255, 0.07);
     --wing-active: rgba(255, 255, 255, 0.07);
-    --wing-active-inner: transparent;
+    --wing-active-inner: color-mix(in srgb, var(--c-ink) 58%, transparent);
     --wing-icon: var(--text-secondary);
     --wing-collapse: var(--text-secondary);
     --wing-badge: var(--accent);

@@ -7,8 +7,9 @@ import type { Plugin } from "vite";
  *
  * `index.html`（主窗口）与 `workspace.html`（工作台窗口）的 `<style>` 里只保留
  * {@link BOOT_SPLASH_MARKER}；Vite 在 dev 与 build 的 `transformIndexHtml` 阶段内联
- * 共享的 `bootSplashCss.css`，并为工作台追加 `bootShowcaseCss.css`。这样既保住「启动界面零外部样式依赖、资源失败时恢复卡
- * 仍有样式」这条硬约束，也不再需要两份 519 行的手抄副本。
+ * 共享的 `bootSplashCss.css`，并为工作台追加 `bootShowcaseCss.css`、为主窗追加
+ * `bootCapsuleCss.css`（胶囊停靠展开态的面板矩形定位）。这样既保住「启动界面零外部
+ * 样式依赖、资源失败时恢复卡仍有样式」这条硬约束，也不再需要两份手抄副本。
  *
  * 契约由 `src/test/bootSplash.test.ts` 锁定：HTML 里只允许出现标记（不得再写回具体规则）、
  * 注入结果必须包含完整布局契约、缺标记必须抛错而不是静默产出无样式占位。
@@ -20,9 +21,14 @@ const HOST_PAGES = new Set(["index.html", "workspace.html"]);
 
 export const BOOT_SPLASH_CSS_FILE = fileURLToPath(new URL("./bootSplashCss.css", import.meta.url));
 const BOOT_SHOWCASE_CSS_FILE = fileURLToPath(new URL("./bootShowcaseCss.css", import.meta.url));
+const BOOT_CAPSULE_CSS_FILE = fileURLToPath(new URL("./bootCapsuleCss.css", import.meta.url));
 
 export function readBootSplashCss(): string {
   return readFileSync(BOOT_SPLASH_CSS_FILE, "utf8");
+}
+
+export function readBootCapsuleCss(): string {
+  return readFileSync(BOOT_CAPSULE_CSS_FILE, "utf8");
 }
 
 /** 把样式块替换进标记位置；缺标记时抛错（宁可构建失败，也不产出无样式占位）。 */
@@ -46,7 +52,7 @@ export function bootSplashInline(): Plugin {
         const shared = readBootSplashCss();
         const css = page === "workspace.html"
           ? `${shared.trimEnd()}\n\n${readFileSync(BOOT_SHOWCASE_CSS_FILE, "utf8")}`
-          : shared;
+          : `${shared.trimEnd()}\n\n${readBootCapsuleCss()}`;
         return injectBootSplashCss(html, css);
       },
     },

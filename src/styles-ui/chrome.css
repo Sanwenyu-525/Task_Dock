@@ -122,22 +122,19 @@
   gap: inherit;
 }
 
-/* 每个 WebView 只在窗口级遮罩存在时启用。组件库行内预览的 Portal
-   不在 body 直属层，自身的遮罩不会启用窗口控件层。 */
+/* 窗口级遮罩出现时，标题栏与窗口控件组一起隐藏：模态层接管全部交互与关闭入口，
+   不再把窗口按钮抬到遮罩上方。组件库行内预览的 Portal 不在 body 直属层，
+   自身的遮罩不会命中这里。工作台的边角缩放手柄允许继续命中，窗口边框始终可拖拽。 */
 body:has(> :is(.ui-dialog-mask, .clip-lightbox, .shelf-lightbox, .cl-full),
     .modal-mask, .context-layer, .clipboard-layer.link-mode, .wb-root > .clipboard-layer) {
-  --z-window-chrome: calc(var(--z-dialog) + 1);
-  --window-chrome-shell-isolation: auto;
-
+  .wb-root .wb-topbar,
+  .dock-window > .titlebar,
   .window-chrome-controls {
-    z-index: var(--z-window-chrome);
-    background: var(--color-bg-surface);
-    border-radius: var(--radius-sm);
-    pointer-events: none;
+    visibility: hidden;
   }
 
-  .window-chrome-controls > button {
-    pointer-events: auto;
+  .wb-root .resize-grips {
+    z-index: calc(var(--z-dialog) + 1);
   }
 }
 

@@ -34,6 +34,8 @@ export interface CalendarGridProps {
   onSelect: (iso: string) => void;
   /** 表格可访问名称 */
   ariaLabel?: string;
+  /** 隐藏自带的月份头（调用方自绘跨月标题时使用） */
+  hideHeader?: boolean;
 }
 
 export default function CalendarGrid({
@@ -44,6 +46,7 @@ export default function CalendarGrid({
   selectedIso = "",
   onSelect,
   ariaLabel,
+  hideHeader = false,
 }: CalendarGridProps) {
   const { locale, t } = useLocale();
   const heads = weekHeads(locale);
@@ -91,27 +94,29 @@ export default function CalendarGrid({
 
   return (
     <>
-      <div className="ui-cal-head">
-        <button
-          type="button"
-          className="icon-btn sm"
-          aria-label={t("dateTime.prevMonth")}
-          onClick={() => onViewYMChange(shiftMonth(viewYM, -1))}
-        >
-          <ChevronLeft size={13} />
-        </button>
-        <span className="ui-cal-title" aria-live="polite">
-          {t("dateTime.yearMonth", { year: vy, month: vm })}
-        </span>
-        <button
-          type="button"
-          className="icon-btn sm"
-          aria-label={t("dateTime.nextMonth")}
-          onClick={() => onViewYMChange(shiftMonth(viewYM, 1))}
-        >
-          <ChevronRight size={13} />
-        </button>
-      </div>
+      {hideHeader ? null : (
+        <div className="ui-cal-head">
+          <button
+            type="button"
+            className="icon-btn sm"
+            aria-label={t("dateTime.prevMonth")}
+            onClick={() => onViewYMChange(shiftMonth(viewYM, -1))}
+          >
+            <ChevronLeft size={13} />
+          </button>
+          <span className="ui-cal-title" aria-live="polite">
+            {t("dateTime.yearMonth", { year: vy, month: vm })}
+          </span>
+          <button
+            type="button"
+            className="icon-btn sm"
+            aria-label={t("dateTime.nextMonth")}
+            onClick={() => onViewYMChange(shiftMonth(viewYM, 1))}
+          >
+            <ChevronRight size={13} />
+          </button>
+        </div>
+      )}
 
       <table className="ui-cal" aria-label={ariaLabel ?? t("dateTime.tableAria")}>
         <thead>

@@ -2229,7 +2229,7 @@ export function useEdgeSnap(enabled: boolean) {
      * 不与拖拽确认竞争。
      */
     async function redockFree(target: RedockDockTarget): Promise<boolean> {
-      // 这是唯一不依赖拖拽的停靠入口（托盘 / 设置页 / 工作台「贴边为胶囊」）。
+      // 这是唯一不依赖拖拽的停靠入口（托盘 / 设置页 / 工作台标题栏「收为胶囊」）。
       // 旧实现任何非 free 相位都静默 return false，托盘唤回失败时只弹一个
       // toast，诊断里查不到原因——「停靠能力没了」正是这么发生的。现在每条
       // 失败分支都必须留下 module=snap / action=redock 的终态事件。

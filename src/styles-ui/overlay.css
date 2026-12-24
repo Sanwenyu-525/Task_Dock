@@ -57,10 +57,10 @@
 .ui-popover.ui-popover--glass {
   border-radius: 16px;
   background: var(--glass-tint);
-  border-color: color-mix(in srgb, var(--surface-raised) 55%, var(--border-subtle));
+  border-color: color-mix(in srgb, var(--c-paper) 55%, var(--border-subtle));
   box-shadow:
     var(--menu-shadow),
-    inset 0 1px 0 color-mix(in srgb, var(--surface-raised) 70%, transparent);
+    inset 0 1px 0 color-mix(in srgb, var(--c-paper) 70%, transparent);
 }
 
 /* 主方向 → 入场位移方向（与 transform-origin 分离：位移表示「从哪里来」） */
@@ -244,10 +244,11 @@
   border-radius: var(--radius-7);
 }
 
-/* 核对完整文件路径时须能读到末段文件名。 */
+/* 需要完整展示的提示（完整描述/完整路径）：解除两行截断，同时受裁剪容器宽度约束，
+   避免在胶囊面板里撑出面板右缘被窗口区域裁掉。 */
 .ui-tooltip.is-full {
   display: block;
-  max-width: min(64ch, var(--popover-max-w, 100vw));
+  max-width: min(64ch, var(--ui-tooltip-max-w, 100vw), var(--popover-max-w, 100vw));
   -webkit-line-clamp: unset;
 }
 

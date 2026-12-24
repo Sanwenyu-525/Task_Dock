@@ -215,15 +215,6 @@ export const applyWindowMaterial = (material: string, preset?: string) =>
 export const applyWindowRadius = (radius: number) =>
   invoke<boolean>("apply_window_radius", { radius });
 
-/**
- * 透视模式的背景磨砂（2026-12-15）：给**当前窗口**挂/摘原生 Acrylic。
- * CSS 的 `backdrop-filter` 模糊不到窗口后面的其他应用，只有 DWM 的 Acrylic 能。
- * 返回 true 表示原生模糊真的生效；false（非 Windows / 系统不支持 / 调用失败）
- * 时前端退到「把面做实」的 CSS 兜底。
- */
-export const applySeeThroughBackdrop = (enabled: boolean, theme: "light" | "dark") =>
-  invoke<boolean>("apply_see_through_backdrop", { enabled, theme }).catch(() => false);
-
 export const setHotkeysEnabled = (enabled: boolean) =>
   invoke<void>("set_hotkeys_enabled", { enabled });
 

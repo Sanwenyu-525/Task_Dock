@@ -895,13 +895,16 @@ describe("深色液态玻璃选中态（层叠回归）", () => {
     );
   });
 
-  it("选中面令牌确实被导航与停靠胶囊选中态消费", () => {
+  it("选中面令牌确实被导航消费；胶囊分类选中态改走中性面，不消费 rail-active 紫色令牌", () => {
     const rail = /\.rail-item\.active\s*\{([\s\S]*?)\}/.exec(themesCss);
     expect(rail?.[1]).toMatch(/background:\s*var\(--rail-active-face\)/);
     const cap = /\.cap-btn\.is-active\s*\{([\s\S]*?)\}/.exec(themesCss);
     expect(cap?.[1], "themes 层缺少 .cap-btn.is-active 覆盖").toBeTruthy();
-    expect(cap?.[1]).toMatch(/background:\s*var\(--rail-active-face\)/);
-    expect(cap?.[1]).toMatch(/color:\s*var\(--rail-active-text\)/);
+    expect(cap?.[1]).toMatch(/background:\s*color-mix\(in srgb,\s*var\(--text-primary\)\s*\d+%,\s*transparent\)/);
+    expect(cap?.[1]).toMatch(/color:\s*var\(--text-primary\)/);
+    expect(cap?.[1], "胶囊分类选中态不得再引用紫色/强调色令牌").not.toMatch(
+      /--accent|--rail-active|--wing-active/,
+    );
   });
 
   it("六种液态玻璃渲染组合都定义选中态与卡片层级令牌", () => {
@@ -1152,7 +1155,10 @@ describe("胶囊面板共享输入与添加入口", () => {
 
     const hover = /\.cap-close:hover\s*\{([\s\S]*?)\}/.exec(appCss);
     expect(hover?.[1], "缺少 .cap-close hover 规则").toBeTruthy();
-    expect(hover![1]).toMatch(/color-mix\(in srgb, var\(--cap-text-1\) 7%/);
+    // 2026-12 精修：关闭按钮并入图标按钮共享的 hover 面（中性半透明 token）。
+    expect(hover![1]).toMatch(
+      /background:\s*(?:color-mix\(in srgb, var\(--cap-text-1\) 7%|var\(--cap-iconbtn-face-hover\))/,
+    );
 
     const focus = /\.cap-close:focus-visible\s*\{([\s\S]*?)\}/.exec(appCss);
     expect(focus?.[1], "缺少 .cap-close 键盘焦点规则").toBeTruthy();

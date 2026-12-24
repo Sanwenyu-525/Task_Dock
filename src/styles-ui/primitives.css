@@ -7,6 +7,36 @@
 @layer base, theme, ui, menu;
 
 @layer ui {
+/* ── 全局文字层级（唯一入口）────────────────────────────────────
+   一屏内按页面 → 区块 → 卡片 → 分组递减；任何承载下属内容的标题，
+   至少要比它下面的条目主文更醒目。新页面/组件只挂这些语义类或引用
+   对应 --font-* 语义 Token，不在局部重写字号/字重组合。
+   规则：docs/ui-themes/14-enterprise-design-system.md §4 */
+.ui-heading {
+  margin: 0;
+  color: var(--text-primary);
+}
+.ui-heading--page {
+  font-size: var(--font-size-page-title);
+  line-height: var(--line-height-page-title);
+  font-weight: var(--font-weight-page-title);
+}
+.ui-heading--section {
+  font-size: var(--font-size-section-title);
+  line-height: var(--line-height-section-title);
+  font-weight: var(--font-weight-section-title);
+}
+.ui-heading--card {
+  font-size: var(--font-size-card-title);
+  line-height: var(--line-height-card-title);
+  font-weight: var(--font-weight-card-title);
+}
+.ui-heading--group {
+  font-size: var(--font-size-group-title);
+  line-height: var(--line-height-group-title);
+  font-weight: var(--font-weight-group-title);
+}
+
 /* A fixed-height card with a dedicated content scroller. Header/summary stay outside the scroller. */
 .ui-list-card {
   display: flex;

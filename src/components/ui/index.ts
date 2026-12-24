@@ -20,6 +20,11 @@ export {
   type LoadingStateProps,
 } from "./LoadingState";
 export {
+  default as BootSplash,
+  type BootSplashPhase,
+  type BootSplashProps,
+} from "./BootSplash";
+export {
   default as WorkspacePanel,
   type WorkspacePanelProps,
   type WorkspacePanelState,
@@ -42,10 +47,32 @@ export {
 export { default as Popover, type PopoverProps } from "./Popover";
 export { default as DateTimePicker, type DateTimePickerProps } from "./DateTimePicker";
 export { default as DatePicker, type DatePickerProps } from "./DatePicker";
+export {
+  default as DateTimeDualPicker,
+  type DateTimeDualPickerProps,
+} from "./DateTimeDualPicker";
+export {
+  default as DateTimePlannerPicker,
+  type DateTimePlannerPickerProps,
+} from "./DateTimePlannerPicker";
+export {
+  default as DateTimeCapsulePicker,
+  type DateTimeCapsulePickerProps,
+} from "./DateTimeCapsulePicker";
 export { default as NumberInput, type NumberInputProps } from "./NumberInput";
 export { default as Tooltip, type TooltipProps } from "./Tooltip";
 export { Dialog, ConfirmDialog, PromptDialog, type DialogProps, type ConfirmDialogProps, type PromptDialogProps } from "./Dialog";
 export { Checkbox, Switch, type CheckboxProps, type SwitchProps } from "./Toggle";
+export {
+  MotionCheck,
+  type MotionCheckProps,
+  type MotionCheckVariant,
+  type MotionCheckMarkMotion,
+} from "./MotionCheck";
+export {
+  MotionBackButton,
+  type MotionBackButtonProps,
+} from "./MotionBackButton";
 export { useOverlayLayer, useFocusTrap, useFocusRestore } from "./overlay";
 export { default as AgentIcon, type AgentIconProps, type IconComponent } from "./AgentIcon";
 export { default as PointerClickIcon, type PointerClickIconProps } from "./PointerClickIcon";
@@ -62,6 +89,12 @@ export {
   default as CollapsibleSection,
   type CollapsibleSectionProps,
 } from "./CollapsibleSection";
+export {
+  default as ChapterRow,
+  type ChapterRowAppearance,
+  type ChapterRowProps,
+} from "./ChapterRow";
+export { default as VolumeRow, type VolumeRowProps } from "./VolumeRow";
 export { InlineDisclosure, type InlineDisclosureProps } from "./InlineDisclosure";
 export {
   default as SearchField,

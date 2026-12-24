@@ -95,6 +95,12 @@
     --font-size-card-title: 15px;
     --line-height-card-title: 1.4;
     --font-weight-card-title: 600;
+    /* 分组/分区标题：紧凑面板里承载一组内容的一级标题（如速览分区、
+       目录分区、路线图分组）。在同容器内必须比下属条目主文更醒目，
+       不允许退到 caption/micro 后当灰色小字使用。 */
+    --font-size-group-title: 13px;
+    --line-height-group-title: 1.4;
+    --font-weight-group-title: var(--font-weight-bold);
     --font-size-body: 14px;
     --line-height-body: 1.55;
     --font-size-secondary: 13px;
@@ -112,8 +118,12 @@
     --font-weight-regular: 400;
     --font-weight-medium: 500;
     --font-weight-semibold: 600;
+    --font-weight-bold: 700;
 
     /* 间距 / 布局：4px 基准 */
+    /* 亚 4px 补档（1/2px）：仅用于收敛既有紧凑分段/标签内衬与负外边距，新布局仍从整档起。 */
+    --space-0-25: 1px;
+    --space-0-5: 2px;
     --space-1: 4px;
     --space-2: 8px;
     --space-3: 12px;
@@ -390,7 +400,10 @@
     --wing-divider: var(--color-border-default);
     --wing-hover: var(--color-bg-hover);
     --wing-active: var(--color-bg-selected);
-    --wing-active-inner: transparent;
+    /* 轨道悬停指示条（2026-12-19）：原值 transparent 让 .cap-edge-tab 完全不可见；
+       浅色翼片是 #f1f5f9，用 36% ink 画一条可辨的中性竖条。悬停染底由
+       styles.css 的 --cap-rail-hover-* 承担（--wing-hover 在此层等于翼片底色）。 */
+    --wing-active-inner: color-mix(in srgb, var(--c-ink) 36%, transparent);
     --wing-icon: var(--color-text-secondary);
     --wing-collapse: var(--color-text-secondary);
     --wing-badge: var(--color-brand);
@@ -483,6 +496,17 @@
     --color-fw-tab-selected-text: #292b32;
     --color-fw-tab-hover-bg: #ececf1;
     --color-fw-tab-divider: #e9e9ed;
+
+    /* 内嵌浏览器标签组基色（v24）：组件层用 color-mix 派生淡底/边框 */
+    --browser-group-grey: #64748b;
+    --browser-group-blue: #3b82f6;
+    --browser-group-red: #ef4444;
+    --browser-group-yellow: #d97706;
+    --browser-group-green: #16a34a;
+    --browser-group-pink: #db2777;
+    --browser-group-purple: #7c3aed;
+    --browser-group-cyan: #0891b2;
+    --browser-group-orange: #ea580c;
   }
 
   /* 浅色预设微差：只动窗口底色与装饰光，不动卡片/文字/边框 */
@@ -696,6 +720,8 @@
     --wing-divider: var(--color-border-default);
     --wing-hover: var(--color-bg-hover);
     --wing-active: var(--color-bg-selected);
+    /* 深色翼片 #1e293b 上指示条用 62% ink（深色下 --c-ink 即主文字浅色） */
+    --wing-active-inner: color-mix(in srgb, var(--c-ink) 62%, transparent);
     --wing-icon: var(--color-text-secondary);
     --wing-collapse: var(--color-text-secondary);
     --wing-badge: var(--color-brand);
@@ -770,6 +796,21 @@
     --c-accent-deep: #6366f1;
     --c-danger: var(--color-error);
     --input-caret-color: var(--color-brand);
+  }
+
+  /* 内嵌浏览器标签组基色（v24，深色提亮以保持彩色圆点与文字可读） */
+  :root[data-theme="dark"],
+  :root[data-preset="frosted"][data-theme="dark"],
+  :root[data-preset="dream-gradient"][data-theme="dark"] {
+    --browser-group-grey: #94a3b8;
+    --browser-group-blue: #60a5fa;
+    --browser-group-red: #f87171;
+    --browser-group-yellow: #fbbf24;
+    --browser-group-green: #4ade80;
+    --browser-group-pink: #f472b6;
+    --browser-group-purple: #a78bfa;
+    --browser-group-cyan: #22d3ee;
+    --browser-group-orange: #fb923c;
   }
 
   /* 深色预设微差：只动窗口底色与装饰光 */

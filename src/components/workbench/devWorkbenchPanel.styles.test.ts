@@ -7,14 +7,21 @@ import css from "./devWorkbenchPanel.css?raw";
 const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
 
 describe("开发工作台页面样式契约", () => {
-  it("五层构图：三组双列栅格 + 满宽快速继续 / 工作现场，无纵向堆叠列", () => {
-    for (const name of ["primary", "runtime", "queue"]) {
-      expect(text, `缺少 .wb-dev-grid--${name}`).toMatch(
-        new RegExp(`\\.a02-dev-workbench \\.wb-dev-grid--${name}\\s*\\{`),
-      );
-    }
+  it("响应式构图：默认双列、窄容器单列、宽容器三列铺展，不出现纵向堆叠列", () => {
+    // 默认（中等宽度）双列等高配对。
+    expect(text, "缺少默认双列网格").toMatch(
+      /\.a02-dev-workbench \.wb-dev-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/,
+    );
+    // 窄容器（≤720px）退化为单列，不留纵向堆叠列选择器。
+    expect(text, "缺少窄容器单列回退").toMatch(
+      /@container ui-page \(max-width: 720px\)[\s\S]*?\.a02-dev-workbench \.wb-dev-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/,
+    );
+    // 宽容器（≥1160px，24 寸档）三列轨道铺展：网格 display:contents，卡片跨整行。
+    expect(text, "缺少宽容器三列轨道").toMatch(
+      /@container ui-page \(min-width: 1160px\)[\s\S]*?grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)/,
+    );
+    expect(text).toMatch(/\.a02-dev-workbench \.wb-dev-grid\s*\{[^}]*display:\s*contents/);
     expect(text).not.toMatch(/\.wb-dev-col/);
-    expect(text).not.toMatch(/grid-template-columns:\s*repeat\(3,/);
     expect(text).toMatch(/repeat\(auto-fit, minmax\(min\(100%, 220px\), 1fr\)\)/);
   });
 

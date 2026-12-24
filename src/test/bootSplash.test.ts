@@ -12,7 +12,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BOOT_SLOW_MS, BOOT_TIMEOUT_MS } from "../boot/bootProtocol";
-import { BOOT_SPLASH_MARKER, injectBootSplashCss, readBootSplashCss } from "../boot/bootSplashInline";
+import { BOOT_SPLASH_MARKER, bootSplashInline, injectBootSplashCss, readBootCapsuleCss, readBootSplashCss } from "../boot/bootSplashInline";
 
 const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
 /** 样式本体（单一来源）。CSS 相关断言看它；DOM 断言看源 HTML。
@@ -57,13 +57,21 @@ describe("index.html 启动体验 V1（协议 §2/§6/§7）", () => {
     expect(html).toContain('hintPreset === "dream-gradient"');
   });
 
-  it("四态占位具备完整 DOM 契约（骨架屏/恢复卡/等待/复制/原因行）", () => {
-    for (const id of ["boot-skeleton", "boot-recovery", "boot-wait", "boot-copy", "boot-detail"]) {
+  it("四态占位具备完整 DOM 契约（品牌启动位/恢复卡/等待/复制/原因行）", () => {
+    for (const id of ["boot-recovery", "boot-wait", "boot-copy", "boot-detail"]) {
       expect(html).toContain(`id="${id}"`);
     }
     for (const state of ["boot", "slow", "timeout", "error"]) {
       expect(htmlWithStyles).toContain(`data-state="${state}"`);
     }
+    // 2026-12-17：主窗只承载胶囊宿主，启动位改为品牌呼吸（软件图标 + 双层光晕 + 三点），
+    // 旧完整主窗的工作台骨架与紫块 spinner 已移除（骨架只留给工作台 timeout 垫底）。
+    expect(html).not.toContain('id="boot-skeleton"');
+    expect(html).not.toContain("boot-spinner");
+    expect(html).toContain('class="boot-brand"');
+    expect(html).toContain('src="/src-tauri/icons/128x128@2x.png"');
+    expect(html.match(/class="boot-halo/g)?.length).toBe(2);
+    expect(html.match(/<i><\/i>/g)?.length).toBe(3);
   });
 
   it("外部看门狗脚本先于模块脚本加载", () => {
@@ -193,11 +201,21 @@ describe("启动占位样式单一来源（两宿主同源）", () => {
     }
   });
 
-  it("两宿主注入同一份共享样式，缺标记直接抛错", () => {
+  it("共享样式两宿主一致，主窗按宿主追加胶囊面板定位样式", () => {
     const indexCss = stripComments(styleBlock(htmlWithStyles)).trim();
     const workspaceCss = stripComments(styleBlock(workspaceHtmlWithStyles)).trim();
     expect(indexCss).toBe(workspaceCss);
     expect(indexCss).toBe(sharedCss.trim());
+
+    // 主窗专属布局：把启动位放进胶囊面板矩形（bootCapsuleCss.css），不含工作台品牌页样式。
+    const capsuleCss = readBootCapsuleCss();
+    const indexWithCapsule = stripComments(
+      styleBlock(injectBootSplashCss(html, `${bootCssSource.trimEnd()}\n\n${capsuleCss}`)),
+    );
+    expect(indexWithCapsule).toContain('html[data-boot-capsule="panel"]');
+    expect(indexWithCapsule).not.toContain(".boot-showcase-progress");
+    // 工作台自有品牌布局（bootShowcaseCss.css），不注入胶囊定位。
+    expect(workspaceHtml).not.toContain("data-boot-capsule=");
     expect(indexCss).not.toContain(BOOT_SPLASH_MARKER);
     expect(indexCss).toContain("#boot-splash {");
     expect(() => injectBootSplashCss("<html><body></body></html>", bootCssSource)).toThrow(/标记/);
@@ -266,14 +284,68 @@ describe("启动占位样式单一来源（两宿主同源）", () => {
     expect(sharedCss).toMatch(/\.boot-btn \{[\s\S]*?max-width: 100%;/);
   });
 
-  it("reduce 下无持续旋转/流光/位移：改为静态状态反馈", () => {
+  it("reduce 下无持续呼吸/流光/位移：改为静态状态反馈且指示不消失", () => {
     const reduce = sharedCss.split("@media (prefers-reduced-motion: reduce)")[1] ?? "";
-    expect(reduce).toContain(".boot-spinner");
-    expect(reduce).toMatch(/\.boot-spinner \{\s*animation: none;/);
+    expect(reduce).toMatch(/\.boot-halo,\s*\.boot-logo,\s*\.boot-dots i \{\s*animation: none;/);
+    expect(reduce).toMatch(/\.boot-halo \{\s*opacity: 0;/);
+    expect(reduce).toMatch(/\.boot-dots i \{\s*opacity: 0\.55;/);
     expect(reduce).toMatch(/\.boot-sk-bar::after,[\s\S]*?animation: none;/);
     // 位移（boot-rise）必须被同特异性的状态选择器压掉。
     expect(reduce).toMatch(
       /#boot-splash\[data-state="timeout"\] #boot-recovery,[\s\S]*?animation: none;/,
+    );
+  });
+});
+
+describe("主窗启动位：品牌呼吸 + 胶囊面板矩形", () => {
+  it("主窗启动位用软件图标 + 双层光晕 + 三点波浪，慢启动文案保留", () => {
+    expect(sharedCss).toMatch(/\.boot-intro \{[\s\S]*?--boot-brand-box: 68px;/);
+    expect(sharedCss).toMatch(/\.boot-halo \{[\s\S]*?animation: boot-halo 2\.6s/);
+    expect(sharedCss).toMatch(/\.boot-intro \{[\s\S]*?--boot-logo-size: 64px;/);
+    expect(sharedCss).toMatch(/\.boot-logo \{[\s\S]*?width: var\(--boot-logo-size\);/);
+    expect(sharedCss).toMatch(/\.boot-dots i \{[\s\S]*?animation: boot-dot 1\.3s/);
+    expect(sharedCss).toContain("@keyframes boot-halo");
+    expect(sharedCss).toContain("@keyframes boot-breath");
+    expect(sharedCss).toContain("@keyframes boot-dot");
+    expect(html).toContain('data-boot-zh="正在启动胶囊…"');
+    expect(html).toContain('data-boot-en="Starting the capsule…"');
+    expect(html).toContain('data-boot-zh="正在加载界面组件，首次启动可能需要稍久…"');
+  });
+
+  it("index.html 早期脚本读取胶囊面板矩形提示（白名单校验后落 CSS 变量）", () => {
+    const hintScriptAt = html.indexOf("taskdock.boot-capsule");
+    const styleAt = html.indexOf("<style>");
+    expect(hintScriptAt).toBeGreaterThan(-1);
+    expect(hintScriptAt).toBeLessThan(styleAt);
+    expect(html).toContain('root.setAttribute("data-boot-capsule", "panel")');
+    expect(html).toContain("--boot-cap-x");
+    expect(html).toContain("--boot-cap-y");
+    expect(html).toContain("--boot-cap-w");
+    expect(html).toContain("--boot-cap-h");
+    expect(html).toContain("isFinite");
+    expect(workspaceHtml).not.toContain("data-boot-capsule");
+  });
+
+  it("Vite 插件按宿主注入：主窗追加胶囊面板定位，工作台追加品牌启动页", () => {
+    const plugin = bootSplashInline();
+    const transform = plugin.transformIndexHtml;
+    expect(transform && typeof transform === "object").toBe(true);
+    const handler = (transform as { handler: (html: string, ctx: { filename: string }) => string }).handler;
+    const indexOut = handler(html, { filename: "/repo/index.html" });
+    const workspaceOut = handler(workspaceHtml, { filename: "/repo/workspace.html" });
+    expect(indexOut).toContain('html[data-boot-capsule="panel"]');
+    expect(indexOut).not.toContain(".boot-showcase-progress");
+    expect(workspaceOut).toContain(".boot-showcase-progress");
+    expect(workspaceOut).not.toContain('html[data-boot-capsule="panel"]');
+    expect(indexOut).not.toContain(BOOT_SPLASH_MARKER);
+    expect(workspaceOut).not.toContain(BOOT_SPLASH_MARKER);
+  });
+
+  it("主窗专属样式把启动位与恢复卡放进面板矩形并居中", () => {
+    const capsuleCss = stripComments(readBootCapsuleCss());
+    expect(capsuleCss).toMatch(/html\[data-boot-capsule="panel"\] #boot-splash \{\s*padding: 0;/);
+    expect(capsuleCss).toMatch(
+      /html\[data-boot-capsule="panel"\] \.boot-stack \{[\s\S]*?position: fixed;[\s\S]*?left: var\(--boot-cap-x[\s\S]*?top: var\(--boot-cap-y[\s\S]*?width: var\(--boot-cap-w[\s\S]*?height: var\(--boot-cap-h[\s\S]*?justify-content: center;/,
     );
   });
 });

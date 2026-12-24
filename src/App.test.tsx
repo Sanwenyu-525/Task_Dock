@@ -212,7 +212,8 @@ vi.mock("./store/useTasksStore", () => {
   const state = { stats: null, refresh: tasksMock.refresh, loadStats: vi.fn() };
   const useTasksStore = (sel: (s: typeof state) => unknown) => sel(state);
   (useTasksStore as unknown as { getState: () => typeof state }).getState = () => state;
-  return { useTasksStore };
+  // 主窗挂载时会注册跨窗口任务变更订阅（App 跨窗口同步）；测试环境无 IPC，给空退订。
+  return { useTasksStore, acquireTaskEvents: async () => () => undefined };
 });
 
 vi.mock("./store/useAgentsStore", () => {

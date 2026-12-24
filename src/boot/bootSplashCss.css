@@ -207,40 +207,83 @@ body {
   margin-block: auto;
 }
 
-/* ── 启动位（boot/slow 共用）：logo + 标题 + spinner + 状态行 ── */
+/* ── 启动位（boot/slow 共用）：品牌呼吸 ──
+   2026-12-17 起主窗（胶囊宿主）的启动占位改为「软件图标 + 双层呼吸光晕 + 三点波浪」，
+   与组件库 BootSplash 组件同构（`src/components/ui/boot-splash.css`）；工作台的
+   品牌启动页在 bootShowcaseCss.css，不使用这里的 .boot-intro。 */
 .boot-intro {
+  --boot-intro-gap: 12px;
+  --boot-brand-box: 68px;
+  --boot-brand-gap: 10px;
+  --boot-logo-size: 64px;
+  --boot-logo-radius: 19px;
+  --boot-halo-radius: 21px;
+  --boot-title-size: 15px;
+  --boot-dot-gap: 5px;
+  --boot-dot-offset: 2px;
   position: relative;
   z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: var(--boot-intro-gap);
   max-width: 100%;
 }
+.boot-brand {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--boot-brand-box);
+  height: var(--boot-brand-box);
+  margin-bottom: var(--boot-brand-gap);
+}
+.boot-halo {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--boot-halo-radius);
+  background: var(--boot-accent);
+  opacity: 0;
+  animation: boot-halo 2.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+.boot-halo--late {
+  animation-delay: 1.3s;
+}
 .boot-logo {
-  width: 34px;
-  height: 34px;
-  border-radius: 11px;
-  background: var(--boot-accent-gradient);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 6px 16px -6px rgba(79, 70, 229, 0.55);
+  position: relative;
+  display: block;
+  width: var(--boot-logo-size);
+  height: var(--boot-logo-size);
+  border-radius: var(--boot-logo-radius);
+  box-shadow: var(--boot-shadow);
+  animation: boot-breath 2.6s ease-in-out infinite;
 }
 .boot-title {
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.2px;
+  font-size: var(--boot-title-size);
+  font-weight: 650;
+  letter-spacing: 0.3px;
   color: var(--boot-strong);
   text-align: center;
 }
-.boot-spinner {
-  width: 16px;
-  height: 16px;
-  border: 2px solid var(--boot-accent);
-  border-right-color: transparent;
+.boot-dots {
+  display: flex;
+  align-items: center;
+  gap: var(--boot-dot-gap);
+  height: 10px;
+  margin-top: var(--boot-dot-offset);
+}
+.boot-dots i {
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
-  opacity: 0.6;
-  animation: boot-spin 900ms linear infinite;
+  background: var(--boot-accent);
+  opacity: 0.32;
+  animation: boot-dot 1.3s ease-in-out infinite;
+}
+.boot-dots i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.boot-dots i:nth-child(3) {
+  animation-delay: 0.32s;
 }
 .boot-status {
   max-width: min(340px, 100%);
@@ -538,6 +581,39 @@ body {
   display: none;
 }
 
+@keyframes boot-halo {
+  0% {
+    transform: scale(1);
+    opacity: 0.3;
+  }
+  70% {
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+@keyframes boot-breath {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+@keyframes boot-dot {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.32;
+  }
+  35% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
 @keyframes boot-spin {
   to {
     transform: rotate(360deg);
@@ -559,17 +635,25 @@ body {
   }
 }
 
-/* ── 减少动态效果（§7；2026-11-24 收紧为「静态状态反馈」） ──
-   reduce 下没有持续旋转、没有骨架屏流光、没有位移动画：状态只由文案与
-   静态形状（缺角圆环、中性色块）表达。 */
+/* ── 减少动态效果（§7；2026-11-24 收紧为「静态状态反馈」；2026-12-17 品牌呼吸沿用） ──
+   reduce 下没有呼吸光晕、图标缩放、三点波浪、骨架屏流光、位移动画：状态只由文案与
+   静态形状（软件图标 + 三点）表达，指示不会消失。 */
 @media (prefers-reduced-motion: reduce) {
   #boot-splash,
   #boot-skeleton,
   .boot-btn {
     transition: none;
   }
-  .boot-spinner {
+  .boot-halo,
+  .boot-logo,
+  .boot-dots i {
     animation: none;
+  }
+  .boot-halo {
+    opacity: 0;
+  }
+  .boot-dots i {
+    opacity: 0.55;
   }
   .boot-sk-bar::after,
   .boot-sk-tile::after,
@@ -613,10 +697,15 @@ body {
    或改横向紧凑布局，绝不靠隐藏按钮腾空间。 */
 @media (max-height: 430px) {
   .boot-stack { gap: 10px; }
-  .boot-intro { gap: 7px; }
-  .boot-logo { width: 26px; height: 26px; border-radius: 9px; }
-  .boot-title { font-size: 13px; }
-  .boot-spinner { width: 13px; height: 13px; }
+  .boot-intro {
+    --boot-intro-gap: 7px;
+    --boot-brand-box: 44px;
+    --boot-brand-gap: 6px;
+    --boot-logo-size: 42px;
+    --boot-logo-radius: 13px;
+    --boot-halo-radius: 15px;
+    --boot-title-size: 13px;
+  }
   .boot-status { font-size: 11.5px; }
   .boot-card { gap: 7px; padding: 14px 16px; border-radius: 14px; }
   .boot-card-badge { width: 22px; height: 22px; border-radius: 7px; font-size: 12px; }
@@ -643,14 +732,22 @@ body {
   #boot-splash { padding: 8px; }
   .boot-stack { gap: 8px; padding-block: 4px; }
   .boot-intro {
+    --boot-intro-gap: 8px;
+    --boot-brand-box: 30px;
+    --boot-brand-gap: 0px;
+    --boot-logo-size: 28px;
+    --boot-logo-radius: 9px;
+    --boot-halo-radius: 10px;
+    --boot-title-size: 12px;
+    --boot-dot-gap: 4px;
+    --boot-dot-offset: 0px;
     flex-direction: row;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 8px;
+    gap: var(--boot-intro-gap);
   }
-  .boot-logo { width: 20px; height: 20px; border-radius: 7px; }
-  .boot-title { font-size: 12px; }
-  .boot-spinner { width: 12px; height: 12px; }
+  .boot-brand { margin-bottom: var(--boot-brand-gap); }
+  .boot-dots { height: 8px; margin-top: var(--boot-dot-offset); }
   .boot-status { font-size: 11px; }
   #boot-splash[data-state="slow"] .boot-intro { padding: 5px 10px; border-radius: 9px; }
   .boot-card { gap: 5px; padding: 8px 10px; border-radius: 11px; }

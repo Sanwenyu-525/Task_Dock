@@ -2,8 +2,15 @@ import { describe, expect, it } from "vitest";
 import { enUS } from "./en-US";
 import { zhCN } from "./zh-CN";
 
+// skill-*-terms.ts 是技能原文的对照词表（纯术语映射，不是文案目录），
+// 只导出翻译辅助函数、不导出 messages，故不参与文案目录扫描。
 const chineseModules = import.meta.glob<Record<string, string>>(
-  ["./zh-CN/*.ts", "!./zh-CN/index.ts"],
+  [
+    "./zh-CN/*.ts",
+    "!./zh-CN/index.ts",
+    "!./zh-CN/skill-command-terms.ts",
+    "!./zh-CN/skill-principle-terms.ts",
+  ],
   { eager: true, import: "messages" },
 );
 const englishModules = import.meta.glob<Record<string, string>>(

@@ -87,7 +87,7 @@ vi.mock("./store/useTasksStore", () => {
   const state = { stats: null, refresh: () => undefined };
   const useTasksStore = (sel: (s: typeof state) => unknown) => sel(state);
   (useTasksStore as unknown as { getState: () => typeof state }).getState = () => state;
-  return { useTasksStore };
+  return { useTasksStore, acquireTaskEvents: async () => () => undefined };
 });
 vi.mock("./store/useAgentsStore", () => {
   const state = { snapshot: null, load: () => undefined };

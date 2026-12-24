@@ -1,0 +1,354 @@
+/*! 公共勾选动效组件：四种方案共用同一套圆点结构与 Token，仅动效不同。 */
+
+.ui-motion-check-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.ui-motion-check {
+  --mc-size: 22px;
+  --mc-border-width: 1.5px;
+  --mc-border: color-mix(in srgb, var(--text-primary) 28%, transparent);
+  --mc-border-hover: var(--accent);
+  --mc-hover-ring: color-mix(in srgb, var(--accent) 14%, transparent);
+  --mc-checked-bg: var(--status-success);
+  --mc-check-color: var(--accent-text-on);
+  --mc-focus: var(--accent);
+  --mc-focus-offset: 2px;
+  --mc-hit-inset: -6px;
+
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--mc-size);
+  height: var(--mc-size);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: var(--mc-border-width) solid var(--mc-border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--mc-check-color);
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ui-motion-check::after {
+  content: "";
+  position: absolute;
+  inset: var(--mc-hit-inset);
+}
+
+.ui-motion-check:not([aria-pressed="true"]):hover:not(:disabled) {
+  border-color: var(--mc-border-hover);
+  box-shadow: 0 0 0 4px var(--mc-hover-ring);
+}
+
+.ui-motion-check:disabled { cursor: default; }
+
+.ui-motion-check:focus-visible {
+  outline: 2px solid var(--mc-focus);
+  outline-offset: var(--mc-focus-offset);
+}
+
+.ui-motion-check[aria-pressed="true"] {
+  background: var(--mc-checked-bg);
+  border-color: var(--mc-checked-bg);
+  box-shadow: none;
+}
+
+.ui-motion-check svg {
+  width: 70%;
+  height: 70%;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transform: scale(0.55);
+  transform-origin: center;
+  transition: opacity 0.14s ease, transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+  pointer-events: none;
+}
+
+.ui-motion-check[aria-pressed="true"] svg {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.ui-motion-check svg path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+.ui-motion-check-label {
+  min-width: 0;
+  font-size: var(--font-size-secondary);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  transition: color 0.24s ease;
+}
+
+.ui-motion-check-field[data-checked="true"] .ui-motion-check-label {
+  color: var(--text-tertiary);
+}
+
+/* ── 01 轻弹画勾 ─────────────────────────────────────────── */
+@keyframes ui-mc-spring-pop {
+  0% { transform: scale(0.82); }
+  55% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+
+@keyframes ui-mc-spring-out {
+  0% { transform: scale(0.9); }
+  55% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+.ui-motion-check[data-variant="spring"] svg {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+
+.ui-motion-check[data-variant="spring"] svg path {
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 0.22s ease 0.04s;
+}
+
+.ui-motion-check[data-variant="spring"][aria-pressed="true"] svg path {
+  stroke-dashoffset: 0;
+}
+
+.ui-motion-check[data-variant="spring"][data-motion="in"] {
+  animation: ui-mc-spring-pop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.ui-motion-check[data-variant="spring"][data-motion="out"] {
+  animation: ui-mc-spring-out 0.24s ease-out;
+}
+
+/* ── 02 水波扩散 ─────────────────────────────────────────── */
+.ui-motion-check[data-variant="ripple"] svg {
+  transition: opacity 0.12s ease, transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes ui-mc-ripple-out {
+  0% { transform: translate(-50%, -50%) scale(0.7); opacity: 0.68; }
+  100% { transform: translate(-50%, -50%) scale(2.2); opacity: 0; }
+}
+
+@keyframes ui-mc-ripple-in {
+  0% { transform: translate(-50%, -50%) scale(1.95); opacity: 0.5; }
+  100% { transform: translate(-50%, -50%) scale(0.55); opacity: 0; }
+}
+
+.ui-motion-check-ripple {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--mc-size);
+  height: var(--mc-size);
+  border: 1.5px solid var(--mc-checked-bg);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--mc-checked-bg) 14%, transparent);
+  pointer-events: none;
+  animation: ui-mc-ripple-out 0.5s ease-out forwards;
+}
+
+.ui-motion-check-ripple.is-in {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  animation: ui-mc-ripple-in 0.36s ease-out forwards;
+}
+
+/* ── 03 完成归位 ─────────────────────────────────────────── */
+@keyframes ui-mc-flip-in {
+  0% { transform: rotateY(-75deg) scale(0.92); }
+  60% { transform: rotateY(8deg) scale(1.04); }
+  100% { transform: rotateY(0deg) scale(1); }
+}
+
+@keyframes ui-mc-flip-out {
+  0% { transform: rotateY(0deg) scale(1); }
+  55% { transform: rotateY(18deg) scale(0.92); }
+  100% { transform: rotateY(0deg) scale(1); }
+}
+
+.ui-motion-check[data-variant="flip"] svg {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+
+.ui-motion-check[data-variant="flip"] svg path {
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 0.24s ease 0.06s;
+}
+
+.ui-motion-check[data-variant="flip"][aria-pressed="true"] svg path {
+  stroke-dashoffset: 0;
+}
+
+.ui-motion-check[data-variant="flip"][data-motion="in"] {
+  animation: ui-mc-flip-in 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.ui-motion-check[data-variant="flip"][data-motion="out"] {
+  animation: ui-mc-flip-out 0.28s ease-out;
+}
+
+/* ── 04 果冻挤压 ─────────────────────────────────────────── */
+@keyframes ui-mc-jelly-in {
+  0% { transform: scale(1, 1); }
+  22% { transform: scale(1.24, 0.78); }
+  44% { transform: scale(0.82, 1.2); }
+  68% { transform: scale(1.12, 0.92); }
+  100% { transform: scale(1, 1); }
+}
+
+@keyframes ui-mc-jelly-out {
+  0% { transform: scale(1, 1); }
+  26% { transform: scale(0.8, 1.2); }
+  56% { transform: scale(1.16, 0.86); }
+  100% { transform: scale(1, 1); }
+}
+
+.ui-motion-check[data-variant="jelly"] svg {
+  opacity: 0;
+  transform: scale(0.3) rotate(-35deg);
+  transition: opacity 0.12s ease, transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.ui-motion-check[data-variant="jelly"][aria-pressed="true"] svg {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+
+.ui-motion-check[data-variant="jelly"][data-motion="in"] {
+  animation: ui-mc-jelly-in 0.44s linear;
+}
+
+.ui-motion-check[data-variant="jelly"][data-motion="out"] {
+  animation: ui-mc-jelly-out 0.36s linear;
+}
+
+/* ── √ 对勾自身动效（markMotion）：覆盖圆圈变体的默认对勾表现 ── */
+.ui-motion-check[data-mark-motion] svg {
+  opacity: 0;
+  transform: scale(0.3);
+  transform-origin: center;
+}
+
+.ui-motion-check[data-mark-motion][aria-pressed="true"] svg {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.ui-motion-check[data-mark-motion][data-motion="in"] svg,
+.ui-motion-check[data-mark-motion][data-motion="out"] svg {
+  animation-fill-mode: forwards;
+}
+
+/* 01 描线画勾：√ 按笔画写出，取消时沿原路收回。 */
+.ui-motion-check[data-mark-motion="draw"] svg {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+
+.ui-motion-check[data-mark-motion="draw"] svg path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 0.28s ease 0.04s;
+}
+
+.ui-motion-check[data-mark-motion="draw"][data-motion="out"] svg path {
+  transition-duration: 0.18s;
+  transition-timing-function: ease-in;
+}
+
+.ui-motion-check[data-mark-motion="draw"][aria-pressed="true"] svg path {
+  stroke-dashoffset: 0;
+}
+
+/* 02 盖章落定 */
+@keyframes ui-mark-stamp-in {
+  0% { opacity: 0; transform: scale(1.8) rotate(-8deg); }
+  58% { opacity: 1; transform: scale(0.92) rotate(2deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+@keyframes ui-mark-stamp-out {
+  0% { opacity: 1; transform: scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: scale(0.68) rotate(4deg); }
+}
+
+.ui-motion-check[data-mark-motion="stamp"][data-motion="in"] svg {
+  animation: ui-mark-stamp-in 0.34s cubic-bezier(0.22, 0.9, 0.32, 1.12) forwards;
+}
+
+.ui-motion-check[data-mark-motion="stamp"][data-motion="out"] svg {
+  animation: ui-mark-stamp-out 0.22s ease-in forwards;
+}
+
+/* 03 翻转揭幕 */
+@keyframes ui-mark-flip-in {
+  0% { opacity: 0; transform: perspective(80px) rotateY(-95deg) scale(0.9); }
+  64% { opacity: 1; transform: perspective(80px) rotateY(10deg) scale(1.04); }
+  100% { opacity: 1; transform: perspective(80px) rotateY(0deg) scale(1); }
+}
+
+@keyframes ui-mark-flip-out {
+  0% { opacity: 1; transform: perspective(80px) rotateY(0deg) scale(1); }
+  100% { opacity: 0; transform: perspective(80px) rotateY(95deg) scale(0.9); }
+}
+
+.ui-motion-check[data-mark-motion="flip"][data-motion="in"] svg {
+  animation: ui-mark-flip-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+.ui-motion-check[data-mark-motion="flip"][data-motion="out"] svg {
+  animation: ui-mark-flip-out 0.22s ease-in forwards;
+}
+
+/* 04 旋转弹入 */
+@keyframes ui-mark-roll-in {
+  0% { opacity: 0; transform: translateY(-9px) rotate(-55deg) scale(0.35); }
+  58% { opacity: 1; transform: translateY(2px) rotate(10deg) scale(1.16); }
+  100% { opacity: 1; transform: translateY(0) rotate(0deg) scale(1); }
+}
+
+@keyframes ui-mark-roll-out {
+  0% { opacity: 1; transform: translateY(0) rotate(0deg) scale(1); }
+  100% { opacity: 0; transform: translateY(5px) rotate(48deg) scale(0.28); }
+}
+
+.ui-motion-check[data-mark-motion="roll"][data-motion="in"] svg {
+  animation: ui-mark-roll-in 0.38s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.ui-motion-check[data-mark-motion="roll"][data-motion="out"] svg {
+  animation: ui-mark-roll-out 0.24s ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-motion-check,
+  .ui-motion-check svg,
+  .ui-motion-check svg path,
+  .ui-motion-check-label {
+    transition-duration: 0.001ms !important;
+  }
+
+  .ui-motion-check,
+  .ui-motion-check-ripple {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

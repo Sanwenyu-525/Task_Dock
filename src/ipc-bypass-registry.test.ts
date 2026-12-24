@@ -25,9 +25,11 @@ const REGISTRY: Record<string, { max: number; owner: string }> = {
   "store/useNotesStore.ts": { max: 29, owner: "tasks" },
   "lib/crossTab/transferClient.ts": { max: 20, owner: "mobile" },
   "lib/componentLibrary/ipc.ts": { max: 10, owner: "system" },
-  "lib/developmentLifecycle.ts": { max: 9, owner: "workbench" },
-  "lib/developmentLifecycleTrace.ts": { max: 8, owner: "workbench" },
-  "lib/developmentLifecycleDelivery.ts": { max: 6, owner: "workbench" },
+  // 2026-12-22：开发生命周期新增事项级验收（item quality / accept item 等）端点，
+  // 快照按当前调用数更新；归属仍为 workbench，后续并入 lib/bridge/workbench.ts 后归零删除。
+  "lib/developmentLifecycle.ts": { max: 11, owner: "workbench" },
+  "lib/developmentLifecycleTrace.ts": { max: 9, owner: "workbench" },
+  "lib/developmentLifecycleDelivery.ts": { max: 11, owner: "workbench" },
   "lib/featureTaskLinks.ts": { max: 5, owner: "tasks" },
   "workbench/creative/game/testExecutionApi.ts": { max: 5, owner: "workbench" },
   "store/useFocusStore.ts": { max: 4, owner: "system" },

@@ -35,6 +35,32 @@
         }
       })();
     </script>
+    <script>
+      /* 胶囊停靠展开态的启动位矩形（docs/boot/README.md §2.3）：React 侧把面板在
+         容器内的 CSS 像素矩形写进 localStorage（taskdock.boot-capsule）；这里只做
+         数值白名单校验并落成 CSS 变量，不在预 React 阶段重算几何。缺失 / 非法时
+         维持整容器居中（仅非停靠窗口可见，旧行为）。 */
+      (function () {
+        try {
+          var hint = JSON.parse(localStorage.getItem("taskdock.boot-capsule") || "null");
+          if (!hint || hint.expanded !== true || !hint.rect) return;
+          var r = hint.rect;
+          var nums = [r.x, r.y, r.w, r.h];
+          for (var i = 0; i < nums.length; i += 1) {
+            if (typeof nums[i] !== "number" || !isFinite(nums[i]) || nums[i] < 0) return;
+          }
+          if (r.w <= 0 || r.h <= 0) return;
+          var root = document.documentElement;
+          root.style.setProperty("--boot-cap-x", r.x + "px");
+          root.style.setProperty("--boot-cap-y", r.y + "px");
+          root.style.setProperty("--boot-cap-w", r.w + "px");
+          root.style.setProperty("--boot-cap-h", r.h + "px");
+          root.setAttribute("data-boot-capsule", "panel");
+        } catch (e3) {
+          /* 提示不可读 / 不可写：保持整容器居中 */
+        }
+      })();
+    </script>
     <style>
       /* 启动占位样式不写在这里：本体是 src/boot/bootSplashCss.css（单一来源），
          由 vite 插件（src/boot/bootSplashInline.ts）在 dev/build 时内联到下方标记处。
@@ -44,50 +70,17 @@
   </head>
   <body>
     <div id="boot-splash" role="status" aria-live="polite" data-state="boot">
-      <div class="boot-skeleton" id="boot-skeleton" aria-hidden="true">
-        <div class="boot-sk-top">
-          <span class="boot-sk-bar boot-sk-w22"></span>
-          <span class="boot-sk-bar boot-sk-w12"></span>
-          <span class="boot-sk-space"></span>
-          <span class="boot-sk-dot"></span>
-          <span class="boot-sk-dot"></span>
-        </div>
-        <div class="boot-sk-main">
-          <div class="boot-sk-nav">
-            <span class="boot-sk-tile"></span>
-            <span class="boot-sk-tile"></span>
-            <span class="boot-sk-tile"></span>
-            <span class="boot-sk-tile"></span>
-            <span class="boot-sk-tile"></span>
-            <span class="boot-sk-tile"></span>
-          </div>
-          <div class="boot-sk-list">
-            <div class="boot-sk-row">
-              <span class="boot-sk-bar boot-sk-w68"></span>
-              <span class="boot-sk-bar boot-sk-w36"></span>
-            </div>
-            <div class="boot-sk-row">
-              <span class="boot-sk-bar boot-sk-w46"></span>
-              <span class="boot-sk-bar boot-sk-w58"></span>
-            </div>
-            <div class="boot-sk-row">
-              <span class="boot-sk-bar boot-sk-w74"></span>
-              <span class="boot-sk-bar boot-sk-w28"></span>
-            </div>
-            <div class="boot-sk-row">
-              <span class="boot-sk-bar boot-sk-w38"></span>
-              <span class="boot-sk-bar boot-sk-w52"></span>
-            </div>
-          </div>
-        </div>
-      </div>
       <div class="boot-stack">
         <div class="boot-intro">
-          <div class="boot-logo" aria-hidden="true"></div>
+          <div class="boot-brand" aria-hidden="true">
+            <span class="boot-halo"></span>
+            <span class="boot-halo boot-halo--late"></span>
+            <img class="boot-logo" src="/src-tauri/icons/128x128@2x.png" width="64" height="64" alt="" decoding="async" />
+          </div>
           <div class="boot-title">Task Dock</div>
-          <div class="boot-spinner" aria-hidden="true"></div>
+          <div class="boot-dots" aria-hidden="true"><i></i><i></i><i></i></div>
           <div class="boot-status" id="boot-status">
-            <span class="boot-when-boot" data-boot-zh="正在启动…" data-boot-en="Starting…">正在启动…</span>
+            <span class="boot-when-boot" data-boot-zh="正在启动胶囊…" data-boot-en="Starting the capsule…">正在启动胶囊…</span>
             <span class="boot-when-slow" data-boot-zh="正在加载界面组件，首次启动可能需要稍久…" data-boot-en="Loading interface components; the first start may take a little longer…">正在加载界面组件，首次启动可能需要稍久…</span>
           </div>
         </div>

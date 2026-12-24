@@ -17,7 +17,12 @@ import { messages as settingsData } from "./settings-data";
 import { messages as resources } from "./resources";
 import { messages as diagnostics } from "./diagnostics";
 import { messages as apps } from "./apps";
+import { messages as browser } from "./browser";
 import { messages as desktopShell } from "./desktop-shell";
+import { messages as desktopShellAppearance } from "./desktop-shell-appearance";
+import { messages as desktopShellSearchPanel } from "./desktop-shell-searchpanel";
+import { messages as desktopShellAutoHide } from "./desktop-shell-autohide";
+import { messages as desktopShellTaskView } from "./desktop-shell-taskview";
 import { messages as capsuleDrop } from "./capsule-drop";
 import { messages as capsuleTools } from "./capsule-tools";
 import { messages as development } from "./development";
@@ -25,6 +30,7 @@ import { messages as filesNavigation } from "./files-navigation";
 import { messages as filesSearch } from "./files-search";
 import { messages as filesInspection } from "./files-inspection";
 import { messages as filesOperations } from "./files-operations";
+import { messages as filesEditor } from "./files-editor";
 import { messages as capture } from "./capture";
 import { messages as inbox } from "./inbox";
 import { messages as transfer } from "./transfer";
@@ -36,6 +42,10 @@ import { messages as capabilityMcp } from "./capability-mcp";
 import { messages as capabilityContext } from "./capability-context";
 import { messages as capabilityRecipes } from "./capability-recipes";
 import { messages as desktopLayer } from "./desktop-layer";
+import { messages as desktopLayerOps } from "./desktop-layer-ops";
+import { messages as desktopLayerSearch } from "./desktop-layer-search";
+import { messages as desktopLayerCapsule } from "./desktop-layer-capsule";
+import { messages as desktopLayerNote } from "./desktop-layer-note";
 
 export const enUS: Record<MessageKey, string> = {
   ...core,
@@ -60,6 +70,7 @@ export const enUS: Record<MessageKey, string> = {
   ...filesSearch,
   ...filesInspection,
   ...filesOperations,
+  ...filesEditor,
   ...capture,
   ...inbox,
   ...transfer,
@@ -71,5 +82,14 @@ export const enUS: Record<MessageKey, string> = {
   ...capabilityContext,
   ...capabilityRecipes,
   ...desktopLayer,
+  ...desktopLayerOps,
+  ...desktopLayerSearch,
+  ...desktopLayerCapsule,
+  ...desktopLayerNote,
+  ...browser,
   ...desktopShell,
+  ...desktopShellAppearance,
+  ...desktopShellSearchPanel,
+  ...desktopShellAutoHide,
+  ...desktopShellTaskView,
 };

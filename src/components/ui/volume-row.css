@@ -1,0 +1,134 @@
+/*
+ * VolumeRow —— 卷行（折叠箭头）外观（docs/ui-themes/26 §19 选型：D 箭头圆底座）。
+ * 悬停：只点亮 20px 圆形箭头底座（5% 强调柔底 + 30% 强调内描边 + 强调色图标），
+ *       卷名转强调色；不铺整行底色。
+ * 选中（data-active="true" = 卷内含当前章）：不常驻，只在折叠态（data-open="false"）
+ *       给箭头底座 --accent-soft 常驻 + 卷名前 5px 强调圆点；展开后自动消失。
+ *       折叠 + 选中再悬停：底座加深到 16%，描边升到 100% 强调。
+ * 状态色全部取自语义 Token + color-mix，无硬编码色值。
+ *
+ * 独立文件、不放进 @layer components：desktop-shell.css 里有一条未分层的
+ * `button { background: none }` 重置，未分层规则优先级高于任何 layer，
+ * 会把组件层里的 `<button>` 背景压成透明（原因同 chapter-row.css）。
+ */
+
+.ui-volume-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: 7px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.12s ease;
+}
+
+.ui-volume-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ui-volume-row:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* 圆形箭头底座：14px 图标 + 3px 内边距 = 20px 圆；负外边距让行高与占位保持 14px（不改变 7px 间距） */
+.ui-volume-row-chevron {
+  box-sizing: content-box;
+  flex: 0 0 auto;
+  inline-size: 14px;
+  block-size: 14px;
+  padding: 3px;
+  margin: -3px 0;
+  border-radius: 999px;
+  color: var(--text-tertiary);
+  transition: transform 0.12s ease, color 0.12s ease, background-color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.ui-volume-row[data-open="false"] .ui-volume-row-chevron {
+  transform: rotate(-90deg);
+}
+
+.ui-volume-row-dot {
+  display: none;
+  flex: 0 0 auto;
+  inline-size: 5px;
+  block-size: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.ui-volume-row-title {
+  min-inline-size: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-12-5);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.12s ease;
+}
+
+.ui-volume-row-meta {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 仅读屏可见的「含当前章」补充说明 */
+.ui-volume-row-hint {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 悬停：点亮箭头圆底座 + 卷名转强调色（不铺整行） */
+.ui-volume-row:not(:disabled):hover .ui-volume-row-title {
+  color: var(--accent);
+}
+
+.ui-volume-row:not(:disabled):hover .ui-volume-row-chevron {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--accent);
+}
+
+/* 选中弱提示：仅「含当前章 + 已折叠」时出现 */
+.ui-volume-row[data-active="true"][data-open="false"] .ui-volume-row-chevron {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--accent);
+}
+
+.ui-volume-row[data-active="true"][data-open="false"] .ui-volume-row-dot {
+  display: block;
+}
+
+.ui-volume-row[data-active="true"][data-open="false"]:not(:disabled):hover .ui-volume-row-chevron {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-volume-row,
+  .ui-volume-row-chevron,
+  .ui-volume-row-title {
+    transition: none;
+  }
+}

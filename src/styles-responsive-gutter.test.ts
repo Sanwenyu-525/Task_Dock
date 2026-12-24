@@ -99,8 +99,9 @@ describe("自适应卡片网格左右余量", () => {
     expect(folderGrid).toMatch(/--ui-card-max:\s*320px/);
     expect(folderGrid).not.toMatch(/grid-template-columns/);
 
+    // 固定文件夹网格已随列表看板拆分迁到 ShelfListBoard（ShelfWorkspace 只做工作区壳）。
     const workspaceSource = readFileSync(
-      join(repo, "src/components/shelf/ShelfWorkspace.tsx"),
+      join(repo, "src/components/shelf/ShelfListBoard.tsx"),
       "utf8",
     );
     expect(workspaceSource).toContain('className="shelf-folder-grid ui-adaptive-grid"');
@@ -124,7 +125,8 @@ describe("用户冻结：资源管理概览选中态", () => {
 describe("页面级分隔线与工作流空态", () => {
   it("只有保险箱页顶栏的结构线越过对称内距，正文仍由同一边距控制", () => {
     const vault = readFileSync(join(repo, "src/components/vault/vault-ui.css"), "utf8");
-    const jsx = readFileSync(join(repo, "src/components/vault/VaultPanel.tsx"), "utf8");
+    // 顶栏已随保险箱首页拆分迁到 VaultHome（VaultPanel 只是锁屏/首页/引导的壳）。
+    const jsx = readFileSync(join(repo, "src/components/vault/panel/VaultHome.tsx"), "utf8");
     expect(ruleBody(vault, ".vault-home")).toContain("--vault-content-inset: var(--layout-page-gutter-remainder");
     expect(ruleBody(vault, ".vault-topbar")).toContain("var(--tab-shell-inset-inline, 0px)");
     expect(jsx).toContain('className="vault-topbar ui-page-boundary"');

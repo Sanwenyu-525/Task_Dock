@@ -6,6 +6,7 @@ import { ConfirmDialog, Dialog } from "../components/ui/Dialog";
 import Select from "../components/ui/Select";
 import { useLocaleStore } from "../i18n";
 import WorkbenchWindowControls from "../workbench/WorkbenchWindowControls";
+import WindowResizeGrips from "../components/WindowResizeGrips";
 import type { WorkbenchCloseState } from "../workbench/workbenchCloseGuard";
 import "../styles.css";
 import "../windowControlStyles";
@@ -73,6 +74,7 @@ function Fixture() {
         </header>
         <div style={{ gridArea: "content" }}>{layers}</div>
       </div>
+      <WindowResizeGrips />
     </div>
   ) : (
     <div className="dock-window mode-full material-solid">
