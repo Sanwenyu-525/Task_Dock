@@ -274,6 +274,16 @@ flowchart TD
 - `title` 放在按钮内，只传文本或非交互内容。按钮用 `aria-expanded` 和 `aria-controls` 关联正文，Enter 和空格均可切换。箭头使用公共 Chevron 动效与焦点样式。
 - 默认收起，可传 `defaultExpanded` 和 `className`。收起时正文保留挂载，隐藏的子控件退出 Tab 顺序。切换业务对象时由调用方按稳定对象 ID 设置 `key` 重置展开状态。见 `InlineDisclosure.test.tsx`。
 
+#### BootSplash
+- 路径/导出：`src/components/ui/BootSplash.tsx` · index ✓（样式共置 `boot-splash.css`，组件自身 import）。
+- 职责：整窗启动占位的「品牌呼吸」视觉——居中 Task Dock 软件图标（默认 `assets/branding/icons/01-flat-2d/128x128@2x.png`，64px）+ 双层呼吸光晕 + 「Task Dock」名称 + 三点波浪 + 状态文案。
+- Props：`phase?: "boot" | "slow"`（默认 `boot`；`slow` 文案为「正在加载界面组件，首次启动可能需要稍久…」）、`label?`（覆盖状态文案）、`iconSrc?`（覆盖图标）、`className?`。
+- ARIA：根 `role="status"`、`aria-live="polite"`、`aria-busy="true"`，同时输出 `data-phase`；图标 `alt=""` 与光晕/三点为装饰（`aria-hidden`）。
+- 动效：`ui-boot-splash-halo`（2.6s 双层错峰扩散）、`ui-boot-splash-breath`（图标 1.05 倍呼吸）、`ui-boot-splash-dot`（1.3s 三点错峰上浮）；`prefers-reduced-motion: reduce` 下全部停用，光晕隐藏、三点保留 0.55 透明度静态可见。颜色只走 `--accent` / `--color-text-*` 语义 Token，规则内无硬编码 hex。
+- 边界：只用于**整窗启动占位**（主窗胶囊宿主首启/慢启动）；页面、面板、按钮内的内容加载仍用 `LoadingState` / `Spinner`（见 [24 加载状态规范](24-loading-states.md)）。
+- 业务同构：预 React 首帧不能等 React 与业务样式，由 `index.html` + `src/boot/bootSplashCss.css` 的 `.boot-intro` 做同一套视觉的静态镜像；两处动画名称、尺寸与减少动效口径同步维护（守卫 `bootSplash.test.ts`、`BootSplash.test.tsx`）。
+- 测试：`src/components/ui/BootSplash.test.tsx`（3 例：默认结构/ARIA/软件图标、slow 与覆盖、样式关键帧与 reduce 降级且无 hex）。
+
 #### PageHeader / WorkspacePanel / DataCard
 - 路径/导出：`src/components/ui/PageHeader.tsx`、`WorkspacePanel.tsx`、`DataCard.tsx` · 均 index ✓
 - `PageHeader`：页面唯一主标题区。Props：`title`、`subtitle`、`context`（面包屑/计数）、`primary`（最多一个主操作）、`secondary`、`titleAs`（默认 `h2`）、`className`、`testId`。使用：2 个业务文件（不含测试）。页面不得再自绘标题层级。
@@ -445,3 +455,5 @@ flowchart TD
 - 2026-11-29（统计复核 + 补漏）：AST 复核为 31 个值导出（25 组件 + 5 Hook + 1 纯函数）/ 43 个类型 / 33 个模块 / 29 个组件名；补 `PageHeader`、`WorkspacePanel`、`DataCard` 的矩阵行与明细（旧版矩阵漏记，导致 22/37 的旧计数偏低）。上一轮数字作废。
 - 2026-12-01：新增 `NavIcons.tsx`（6 枚导航核心图标）并由 `ui/index.ts` 统一导出；`AgentIcon` 改为「六边形 + AI 字标」并以 `--icon-accent` 作核心强调；§3.E 增补七入口映射、SVG/主题约束与验收证据路径。计数更新为 37 个值导出（31 组件 + 5 Hook + 1 纯函数）/ 44 个类型 / 34 个模块 / 35 个组件名；测试文件 24 个。
 - 2026-12-05：简化组件库的模块轮廓，并将 Agent 的「AI」字标改为实心星芒，改善导航与行内小尺寸的辨识度。
+- 2026-12-17：新增公开组件 `BootSplash`（启动加载画面·品牌呼吸，软件图标 + 呼吸光晕 + 三点波浪）并登记组件库预览（`boot` / `slow` 两场景，`display` 能力）与用途；主窗 `index.html` 预 React 启动占位同步改为同构视觉并按胶囊面板矩形居中（见 [boot/README.md](../boot/README.md) §2.3）。
+- 2026-12-21：组件库新增「风格库」页签与三套视觉风格（铅印纸感 / 极光玻璃 / 终端蓝图），规则、Token 依据与实现落点见 [27 风格库](27-style-library.md)；属组件库内的风格对比预览，不属于本篇公共基元 Props 清单。

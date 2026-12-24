@@ -350,7 +350,9 @@ Agent 逻辑不写入 UI，Adapter 只产生事件、不感知存储。
   「显示高级项」展开、`invalid`（卸载/安装例程）不进入扫描结果。判定只认独立文件名
   语义与完整短语，不做任意子串删除，避免误伤开发工具/终端/软件管理器；过滤只作用于
   **新扫描候选**，绝不修改、隐藏或删除用户已保存的快捷应用。
-  扫描改为**用户主动触发**：进入应用中心/胶囊应用面板/添加子页都不自动扫描，
+  扫描改为**用户意图触发**：进入应用中心/胶囊应用面板/添加子页都不自动扫描，
+  仅 `AppPicker` 搜索与胶囊/完整应用中心「搜索无已配置匹配」兜底区会自动发起首扫
+  （未扫描先 `loadApps()`，已有结果仍无匹配时防抖补扫；失败/取消不自动重试；见 25 号规范 §6·5），
   会话内结果可直接展示并标注上次扫描时间，失败保留旧结果并可重扫；
   `AppScanResult.diagnostics` 如实标记开始菜单预算/深度截断、UWP 失败或条目上限，
   不把「没有匹配」说成「扫描完整」。
@@ -426,6 +428,28 @@ Agent 逻辑不写入 UI，Adapter 只产生事件、不感知存储。
   并用新进程树的窗口核实；没有可交互窗口的后台子进程不计为成功。OpenCode 仅按
   `--help` 实测支持时使用 `opencode --session <id>`（官方文档核验），不再依赖未验证的
   `resume <id>`；CLI 帮助探测 5s 超时、并发消费 stdout/stderr、1h 缓存。
+
+### 5.1 内嵌浏览器（embedded_browser/，2026-12-17）
+
+- 工作台大窗口（label `workspace`）左侧导航新增一级模块「浏览器」；与 `docs/apps/browser/`
+  的「网址管理与外部浏览器启动器」是两套能力。ADR 见 [0046](adr/0046-embedded-webview-browser.md)，
+  模块文档见 [features/embedded-browser](features/embedded-browser/README.md)。
+- 后端 `embedded_browser/`：`manager.rs` 为每个标签用 `Window::add_child` 在 `workspace` 窗口内挂一个
+  WebView2 子 WebView（label `browser-tab-<tabId>`），同一时刻只显示活动标签；空白新标签不建 WebView，
+  首次导航才创建。原生前进/后退/停止经 `with_webview` + `webview2-com` 调用；标题/加载由
+  `on_document_title_changed` / `on_page_load` 推送 `browser://tab-updated`；`on_new_window` 一律
+  `Deny` 并发 `browser://new-tab-requested` 转应用内新标签；`on_download` 接管落盘（系统「下载」目录，
+  重名去重）并维护内存下载记录（上限 100）。
+- 挂起（v14）：非活动标签 `hide()` 后登记 1.2s 去抖延迟挂起（`TabMeta.suspend_token` + `visible_tab`，窗口期内切回则作废），
+  到点经 WebView2 `ICoreWebView2_3::TrySuspend` 挂起、重新显示前 `Resume`；
+  `browser_hide_all(suspend)` 在离开模块/窗口不可见/回到空白起始页时连活动标签一并登记延迟挂起，仅弹层遮挡时只隐藏；
+  裁剪异步分批完成，实测数据见 [features/embedded-browser §4.3](features/embedded-browser/README.md)。
+- 安全：`capabilities/workspace.json` 只按 `webviews: ["workspace"]` 授予主 WebView 能力；Tauri 的
+  `windows` 字段会覆盖该窗口所有子 WebView，禁止改回。`browser-tab-*` 不匹配任何 capability，IPC 全拒绝。
+  地址栏与 `on_navigation` 只放行 `http/https/about:blank`；输入归一化/Google 搜索拼装见 `url.rs`。
+- 会话：SQLite 设置键 `browser_session`（JSON，上限 20 条，只存 http/https）；进入模块时才重建标签页，
+  不在应用启动时预建 WebView。前端 `src/components/browser/` 经 `featureRegistry` 的 `page:browser`
+  按需加载（`keep` / `hover`），离开模块或 `overlayStack` 有弹层时调用 `browser_hide_all`。
 
 ### 6. 前端（src/）
 - 三种显示模式对应三套视图；完整模式六标签页（任务/Agent/行动/剪贴板/历史/设置）。
@@ -1138,6 +1162,10 @@ Agent 逻辑不写入 UI，Adapter 只产生事件、不感知存储。
   命中角热区前用 `WindowFromPoint` 校验像素归属（圆角区域外的角点属于下层窗口，不越权改写）。
   热区边长 12 CSS px 是前端 `.resize-grip` 与 `window_cursor::GRIP_CSS` 的跨端契约，两端单测锁定。
   证据见 `tmp/acceptance/window-corner-resize/report.md`。
+  **2026-12-23 补充（四边缩放）**：工作台窗口的 WebView2 内容铺满到窗口边缘后，四条边的原生热区同样
+  收不到命中；`WindowResizeGrips` 增加四条 8px 边手柄（`window_cursor::EDGE_GRIP_CSS`），角手柄 12px
+  压在边手柄之上；`window_cursor::restore_at_corner` 更名为 `restore_at_grip`，按边/角补
+  `IDC_SIZEWE` / `IDC_SIZENS` / `IDC_SIZENWSE` / `IDC_SIZENESW`。
 
   **CSS 光标与 Windows 原生窗口拖拽光标的技术边界（2026-11-06）：**
   - CSS `cursor: grab/grabbing` 仅在 WebView2 控制鼠标时生效（悬停、非拖动态、应用网格 HTML5 拖放、
@@ -1989,13 +2017,23 @@ unsupported`，字节与流落到 `data_dir/drag-incoming` 的暂存副本，前
 不再作为第二套导航外壳存在。
 
 `workspace` 窗口 `decorations(false)`，顶栏本身就是它的标题栏：品牌 + 工作空间选择 +
-搜索 + 快速创建 + 右栏开关 + 明暗主题菜单 + 视觉主题（预设）菜单 + 窗口按钮。两个外观入口
+搜索 + 快速创建 + 右栏开关 + 收为胶囊 + 明暗主题菜单 + 视觉主题（预设）菜单 + 窗口按钮。两个外观入口
 （`src/workbench/WorkbenchThemeMenu.tsx` / `src/workbench/WorkbenchPresetMenu.tsx`，2026-11-15）
 与主窗口标题栏的同名菜单同一语义：明暗写 `useSettingsStore.update({ theme })`、预设写
 `update({ visual_preset })`——Rust 更新成功后分别广播 `theme-changed` /
 `visual-preset-changed`，主窗口、右键菜单与胶囊同步应用，不新增第二套主题/预设管道。
 预设切换会改 `--radius-window`（柔光玻璃 20 / 梦幻渐变 18），工作台圆角由
 `windowFrame` 观察 `data-preset` 后重算并下发 Win32 区域，与主窗同一份窗口外形逻辑。
+
+**收为胶囊入口（2026-12-15）**：完整面板 → 胶囊方向原先只有窗口控制簇里一枚 13px
+`PanelRight` 图标（与顶栏「右栏」同一枚图标、无文字），用户反馈「完整面板少了一个变成
+胶囊的按钮」，实际等于没有入口。现由 `src/workbench/WorkbenchCapsuleButton.tsx` 承担：
+落在顶栏动作区末尾，样式完全复用 `.wb-icon-btn`（透明 30px 方块 + 悬停底 + tooltip，
+与主题 / 预设 / 置顶同一语言，无文字无描边），图标是自绘的**横向胶囊**（圆角条 + 中缝，
+与胶囊停靠态同构；lucide 的斜放 `Pill` 在 16px 下读不出胶囊）；点击走 `show_capsule`
+（后端允许 `main` / `workspace` 窗口调用），成功后本窗口 `minimize()` 让位、绝不关闭。
+窗口控制簇（`WorkbenchWindowControls`）由此回归纯窗口命令：最小化 / 最大化-还原 / 关闭，
+不再夹带业务入口；`workbench.windowDockCapsule*` 文案更名为 `workbench.capsuleDock*`。
 
 原生伴随阴影 `window_shadow` 的注册表只在取出/归还状态时持锁，禁止持锁调用
 `SetWindowPos` / `UpdateLayeredWindow` 等可同步重入窗口过程的 Win32 API。更新期间保留
@@ -2018,14 +2056,14 @@ CSS `grabbing` 只表达前端会话态，技术边界见本章 1023–1033 节�
 `data-tauri-drag-region="false"` 且 CSS `cursor: default`，不继承拖动区的抓取手型。
 
 窗口外形仍由 Win32 `SetWindowRgn` 与 `.wb-root` 的 CSS 弧共同定义（见
-`src/workbench/windowFrame.ts`）。区域裁剪同时裁掉了原生 4×4 像素的四角缩放热区，
-因此工作台挂载主窗口同一份 `src/components/WindowResizeGrips.tsx` 四角补偿层
-（2026-11-15，12px 热区 + `startResizeDragging`），斜向拖拽四角可正常缩放；
-`capabilities/workspace.json` 相应只增 `core:window:allow-start-resize-dragging`
-（仍不授予改位置/改尺寸）。工作台没有磁力层窗口过程，松手后的光标回退由
-`window_cursor::install` 挂的最小钩子在 `WM_EXITSIZEMOVE` / `WM_SETCURSOR` 补一次
-`SetCursor`，最大化时四角热区由 CSS 撤掉，不显示不可用的缩放光标。
-热区边长与 Rust `window_cursor::GRIP_CSS` 是跨端契约，改动需两端同步。
+`src/workbench/windowFrame.ts`）。WebView2 内容铺满到窗口边缘会吞掉原生四边热区，区域裁剪又裁掉了
+原生 4×4 像素的四角缩放热区，因此工作台挂载 `src/components/WindowResizeGrips.tsx` 边角补偿层
+（2026-11-15 为四角 12px；2026-12-23 补齐四条 8px 边手柄，角手柄在树序上压住边手柄，均调用
+`startResizeDragging`），拖拽四边或四角都可正常缩放；`capabilities/workspace.json` 相应只增
+`core:window:allow-start-resize-dragging`（仍不授予改位置/改尺寸）。工作台没有磁力层窗口过程，
+松手后的光标回退由 `window_cursor::install` 挂的最小钩子在 `WM_EXITSIZEMOVE` / `WM_SETCURSOR`
+按边角补 `SetCursor`，最大化时边角热区由 CSS 撤掉，不显示不可用的缩放光标。
+边 8px / 角 12px 与 Rust `window_cursor::EDGE_GRIP_CSS` / `GRIP_CSS` 是跨端契约，改动需两端同步。
 
 **窗口尺寸规范（2026-11-16）**：`workspace` 默认 **1200×760 DIP**、最小 **960×600 DIP**，
 由 `src-tauri/src/window_layout.rs` 统一计算（创建、恢复几何、跨屏/改缩放重算同一入口）。

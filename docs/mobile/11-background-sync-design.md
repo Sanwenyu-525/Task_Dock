@@ -1,8 +1,8 @@
 # 后台同步设计评估（前台自动 / 仅 Wi-Fi / 后台任务）
 
-> 状态：**仅设计，未实现**（2026-11-12）。本文不改变任何现有行为；按任务约束，本轮
-> **未启用任何新的自动网络行为**，也未改动 `src/lib/sync/engine.ts`（该文件归同步安全
-> 任务所有）。实施前需与 `docs/mobile/07-sync.md` 的契约复核。
+> 状态：**方案 A+B 已实现（2026-11-14）；方案 C 的「后台仅拉取」已按官方路径落地代码层
+> （2026-12-19，P1-③），默认关闭、真机未验证**，实现与边界见 §6。其余后台 push / 常驻同步
+> 仍未实现，不当作能力承诺。
 
 ## 1. 现状基线
 
@@ -82,6 +82,39 @@
 自动同步失败不得清空用户数据、不得把可重试错误当致命错误；全部开关默认保守
 （默认不自动 / 默认仅非计费网络）。
 
+## 6. 方案 C 落地：后台仅拉取（2026-12-19，P1-③）
+
+采纳 §4 的「官方包路径」（`expo-background-task`，Android 端底层为 WorkManager），范围收紧为
+**只 pull、默认关闭、用户显式开启**；不做后台 push、不写 outbox、不发通知、不启前台服务。
+
+- **依赖**：`expo-background-task ~58.0.15` + 直接依赖 `expo-task-manager ~58.0.16`
+  （传递 `unimodules-app-loader`；node_modules 约 454 KB；Gradle 拉入
+  `androidx.work:work-runtime-ktx:2.10.5`）；`app.json` 插件表加入 `expo-background-task`。
+- **仅拉取实现**：`engine.ts` 新增 `pullOnlyNow()` 与 `syncNow()` 共用单飞与 `execute` 主体，
+  `mode = "pull_only"` 时只跑 `pullAll`（最多 10 页），跳过 `buildPendingOps` / `/v1/ops` /
+  push 后二次 pull；本机待发操作原样留在 outbox，回前台后的完整同步再上传。失败与前台一致
+  写最近结果（不弹 Toast）。
+- **门禁**：`src/lib/sync/backgroundPull.ts` 的 `decideBackgroundPull`（纯函数）：后台开关开
+  （kv `sync.background.pull_enabled`，默认 `0`）→ 前台自动同步总开关开 → 非旧连接 → 已配对
+  → 有令牌 → 若「仅 Wi-Fi 同步」开则只允许非计费网络（未知按计费，fail-closed）→ 同步不在途。
+  任一不满足静默跳过（任务仍返回 Success，不重试）。
+- **调度与生命周期**：`src/lib/sync/backgroundTask.ts` 在入口 `index.ts` 根组件注册前
+  `defineTask("taskdock-background-pull")`；`registerTaskAsync(..., { minimumInterval: 30 })`
+  （系统只当最小值，实际由系统调度）；开关关闭、解除/清空配对注销任务；配对成功后按开关
+  恢复注册；任务回调异常返回 `BackgroundTaskResult.Failed` 交给系统退避重试。
+- **清单影响（prebuild 合并后核对）**：两个官方库自动带入 WorkManager 初始化器、
+  `TaskJobService` / `SystemJobService` / `TaskBroadcastReceiver` 及 WorkManager 自带的
+  `RECEIVE_BOOT_COMPLETED` 重排接收器；`allowBackup=false` 与两条 `tools:node="remove"` 保持不变。
+- **验证**：新增 `backgroundPull.test.ts` / `backgroundTask.test.ts`，`engine.test.ts` 补
+  `pullOnlyNow` 两例；`npx tsc --noEmit` exit 0、全量 vitest 112 文件 / 1238 例通过；
+  `npx expo prebuild --platform android --clean --no-install` 成功；Gradle
+  `:app:processDebugMainManifest` 与 `:app:compileDebugKotlin` 成功。
+- **未验证（ENVIRONMENT BLOCKED / 仅方案验证）**：真机系统唤醒频率与 vivo 后台存活率、
+  杀进程后 headless JS 冷启动（expo-task-manager TaskService）、后台 SecureStore/SQLite
+  可用性、锁屏/断网/切 Wi-Fi 行为均未做真机验证；未构建 APK。按 §4 风险清单视为
+  「尽力而为」，不得宣称准时或必达。
+- **仍不做**：后台 push、后台附件上传、iOS 后台任务、常驻服务/轮询或应用自有 BOOT 接收器。
+
 ## 变更记录
 
 - 2026-11-12 首版：三方案成本/依赖/风险评估与建议顺序；未实现、未启用任何自动网络行为。
@@ -92,3 +125,5 @@
   明确要求减少手动步骤，前台同步不引入后台常驻），需要更保守时改默认值即可，代码结构不变。
   另有一项已落地但本文未展开的能力：采集附件的前台独立传送
   （`sync.auto.transfer_attachments`，默认关闭）。
+- 2026-12-19 P1-③：方案 C 以「后台仅拉取」落地代码层（默认关闭、只 pull、官方
+  `expo-background-task` / WorkManager 路径），见 §6；AGENTS §1.2 登记边界例外；真机未验证。

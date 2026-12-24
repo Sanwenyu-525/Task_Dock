@@ -195,6 +195,15 @@ kv 键：`workbench_entries`（移动端专属；桌面端是 settings 表的 `n
   老用户配置里若已隐藏该入口，行为不受影响。同轮 `DeviceScreen` 的投屏占位卡替换为真实入口。
   实现见 `docs/mobile/20-cast-streaming.md`。
 
+- 2026-12-19（S4.2 远程动作面板落地）：`workflow`（工作流）与 `scene-workspace`（场景）
+  两个入口从 `unavailable` 改为 `available`，`launch` 均指向新路由 `remote_actions`
+  （顶部文案「远程动作」页：列出已配对电脑的工作流与场景，运行/取消工作流、进入场景、
+  推送剪贴板）。id / label / order 未变，`defaultVisible` 仍为 `false`（低频且需配对，
+  由用户在「全部功能」里自行加入或从「设备 → 远程动作」进入）；`DeviceScreen` 投屏区块后
+  新增「远程动作」入口。暂不可用列表因此从 7 条减为 5 条（`dev-workbench`、`project-space`、
+  `feature-board`、`ai-assistant`、`clipboard`），可用 28 条。实现见
+  `docs/mobile/21-remote-actions.md`。
+
 ## 10. 开发者工具入口（2026-11-16 第十一轮，历史状态）
 
 > 本节记录的是第十一轮的 11 个开发者工具入口；同日产品整改后已被 §12 取代。

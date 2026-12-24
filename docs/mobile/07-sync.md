@@ -14,6 +14,7 @@
 | 生活商品、事件、明细、票据关联及依赖延后处理 | 文件字节不走此队列 |
 | 删除墓碑（桌面硬删除或收集箱已处理 → 手机软删除） | iOS |
 | `op_id` 幂等（重放只 ack）、长笔记按体积分批 | |
+| `sync_changes` 90 天保留期整理（折叠中间历史，见 §3.5，2026-12-19） | `sync_ops` 幂等表无清理；跨网业务同步 |
 
 同步有两条入口：手机「同步」页点「立即同步」（解析式手动），以及**仅前台**的自动同步
 （业务写入提交后 8 秒防抖、回到前台/冷启动各检查一次，受 5 分钟最小间隔与 30–300 秒
@@ -132,6 +133,53 @@ remindAt/advanceMinutes/recurrenceRule/completedAt/createdAt`），三态语义�
 - 本地删除与服务端修改同时发生：同样按版本冲突处理，墓碑不会静默吞掉远端新内容。
 - 笔记的桌面 `revision` 与同步 `seq` 是两套版本：桌面编辑器仍用 `revision` 防覆盖；
   同步 push 只比较 `seq`，更新时递增 `revision`，避免桌面编辑器用旧 revision 静默覆盖。
+- **自动字段级合并 / 自动冲突消解（2026-12-19，P1-④）**：手机端在任务 / 笔记的本机编辑
+  入队时，把**本次实际改动字段的修改前值**记入 outbox payload 的 `base_fields`（camelCase，
+  取值形态与桌面 `Change.fields` 对齐）；`buildPendingOps` 合并同记录多次编辑时，同字段取
+  最早一行的基线，并在 push op 上携带 `base_fields`（可选字段，仅任务 / 笔记、`base_rev>0`、
+  且组内每一条非删除 outbox 行都有合法基线时发送）。桌面端 `apply_task_op` /
+  `apply_note_op` 在 `latest_seq != base_rev` 时做三方比较：
+  - 客户端新值 == 基线 → 客户端没改（或改回原值），保留桌面端当前值；
+  - 桌面端当前值 == 基线 → 桌面端没改，采用客户端值；
+  - 客户端新值 == 桌面端当前值 → 两端收敛，无需写入；
+  - 两者都改且值不同 → 返回原 `revision_mismatch`（带 `server_record`），手机进入冲突页手动处理。
+  仅当 `base_fields` 中每个字段都满足前三条时，桌面端用**仅含客户端实际改动字段的缩窄
+  补丁**调用既有 `update_task_from_patch` / `update_note_from_patch`（缺失键=不改），
+  因而桌面改过的其它字段保持当前值；落库触发新 `sync_changes` 行，手机随后 pull 拉回
+  合并后的完整记录。空补丁（改动已改回）只 `ack_op` 不写库。
+  - **归一化**：空分类、`advanceMinutes=0/null`、空重复规则统一视为 `null`；优先级夹到 0..3，
+    与桌面 `load_*_change` 序列化口径一致，避免把「服务端没改」误判成冲突。
+  - **不自动合并的边界**：删除 / `promote`、收集箱、生活实体、`base_rev=0` 创建、
+    基线缺失 / 不完整（如冲突后 `requeueCurrentVersion` 的通用 update 行）、
+    基线序列化超过 32KB（`OUTBOX_BASE_FIELDS_MAX_BYTES`）、旧手机不带 `base_fields`、
+    同字段两端改成不同值——全部走原有冲突流程（旧桌面忽略未知字段 `base_fields`，
+    照常返回冲突，向后兼容）。
+  - **并发语义**：合并基于桌面事务内当时的 `latest_seq` 快照；若手机 push 前桌面又改过，
+    合并结果包含新改动，手机在 push 后二次 pull（含被暂缓页的重放）落回最终合并态。
+
+### 3.5 变更日志保留期整理（2026-12-19，P1）
+
+`sync_changes` 由触发器持续追加，此前没有清理。现在桌面端按 **90 天保留期折叠历史**，
+而不是按时间直接删行：
+
+- **规则**：`changed_at` 早于 90 天、且同一条记录（`entity + id`）还有更新行的中间行被删除；
+  **每条记录永远保留它的最新一行**（包括墓碑，即使该行也已超过 90 天）；
+  最近 90 天内的行一行不删。
+- **为什么安全**：手机端游标只增不减；任意游标 `since` 之后有变化的记录，其最新行
+  的 `seq` 必然大于 `since` 且一定还在日志里，所以旧游标回来 pull 仍能拿到该记录的
+  当前完整状态（`rev` 仍是最新行的原始 `seq`）。`MAX(seq)` 不变 → push 的 `base_rev`
+  校验、`revision_mismatch` 冲突快照、幂等 tombstone 语义全部不变。
+- **协议零改动**：`/v1/changes`、`/v1/ops` 的报文与手机端代码不用改；旧 APK 继续可用。
+- **时间比较**：SQL 用 `julianday(changed_at) < julianday(?cutoff)`，兼容各表 `updated_at`
+  的 `Z` / `+00:00` 格式差异；无法解析的时间视为「不旧」不删（保守）。
+- **执行时机**：主程序启动后立即执行一次，之后每 24 小时一次（`spawn_retention_worker`），
+  随应用退出信号收尾；与「允许手机连接」开关无关（关闭状态下触发器仍会写日志）。
+- **实现**：`src-tauri/src/mobile_sync/retention.rs`（`prune_sync_changes` /
+  `spawn_retention_worker`，常量 `SYNC_CHANGES_RETENTION_DAYS = 90`、
+  `RETENTION_SWEEP_INTERVAL = 24h`），在 `src-tauri/src/lib.rs` 启动段接线。
+- **效果与边界**：日志规模由「记录数 × 1 + 最近 90 天写入量」有界，不再随同一记录的
+  历史编辑次数无限增长；墓碑每个记录最多保留一行。`sync_ops`（push 幂等表）不在本次
+  整理范围内，仍随 push 次数增长。
 
 ## 4. 手机端
 
@@ -168,6 +216,11 @@ remindAt/advanceMinutes/recurrenceRule/completedAt/createdAt`），三态语义�
 - 本地已删除、收集箱已转任务（`promote`）→ `deleted: true` 的 op；
   否则发送当前完整字段补丁（笔记：title/body/pinned/favorited/createdAt；
   收集箱：clientId/content/kind/createdAt）。
+- 自动合并基线（2026-12-19，P1-④）：`updateTask` / `updateNote` / `toggleTask`（status 与
+  advance）入队时在 outbox payload 附带 `base_fields`（只含本次改动字段的修改前值，
+  来自 `src/db/outboxBase.ts` 的统一归一化）；`buildPendingOps` 合并组内基线后只在
+  任务 / 笔记 op 上附带 `base_fields`。组内缺任何一行基线或单条基线超过 32KB 时整组不携带
+  （保守退回手动冲突）。基线不包含 `createdAt` / `updatedAt` 等不可变字段。
 - 按条数（50）与 UTF-8 体积（约 700KB）分批 push；服务端上限 1MB。
 - ack：清理本批的 outbox；冲突：本批 outbox 行置 `state='conflict'` 守卫（不删除）
   并写 `sync_conflicts`——后续 pull 继续跳过该记录，本地未决版本不会被覆盖，
@@ -191,7 +244,22 @@ remindAt/advanceMinutes/recurrenceRule/completedAt/createdAt`），三态语义�
   使用所选冲突的桌面版本作为 `base_rev` 重新发送。若期间桌面端又改过，会再次产生冲突。
   桌面已永久删除、手机仍保留的任务或笔记按新建契约使用 `base_rev=0`，手机本地仍记录墓碑
   版本以防旧日志回退。收集箱已处理和生活记录软删除沿用各自的既有语义。
-- 不自动合并、不使用「最后写入者覆盖」。
+- 跨端改了不同字段时桌面端**自动合并**（2026-12-19 起，见 §3.4），不再进入冲突页；
+  真正重叠（同字段两端改成不同值）、删除、收集箱、生活实体与缺基线记录不自动合并，
+  留待用户手动整条选择或按字段合并（下方）。
+- **按字段合并（2026-12-19，P1-②）**：任务 / 笔记 / 收集箱的普通冲突在冲突页多出
+  「按字段合并」入口（`src/db/conflictMerge.ts`）。展开后只列两端**值不同**的字段，
+  每个字段二选一（本机值 / 桌面端值，缺省本机）；点「应用合并并重新发送」后，把所选值
+  合成一条新记录写回本机，`server_rev` 对齐到冲突快照的桌面端 `rev`，清掉冲突守卫并按该
+  版本重新入队一次 `update`，由下一次同步携带合并结果；期间桌面端再改过会再次产生冲突，
+  不会静默覆盖。合并字段是白名单子集：
+  - 任务：标题 / 描述 / 状态 / 优先级 / 分类 / 标签 / 截止时间 / 提醒时间 / 提前提醒 /
+    重复规则 / 完成时间（不含 `createdAt`/`updatedAt`）；
+  - 笔记：标题 / 正文 / 置顶 / 收藏（不含 `createdAt`）；
+  - 收集箱：内容 / 类型（不含 `clientId`/`createdAt`）。
+  生活实体与任一端已删除、缺少桌面端快照的冲突不提供按字段合并（仍走整条选择 / 同名商品
+  关联）；不自动判定冲突，选择权始终在用户。并发保护沿用 `takeConflictInTx`：冲突快照在
+  展开后被新同步刷新时会拒绝并提示重新打开。
 
 ### 4.5 在途请求按配对隔离
 
@@ -200,14 +268,42 @@ remindAt/advanceMinutes/recurrenceRule/completedAt/createdAt`），三态语义�
 - [同步页](../../apps/mobile/src/screens/SyncScreen.tsx) 的探活、手动同步和附件反馈须仍对应发起连接。旧结果不会覆盖当前状态。自动和手动[附件发送](../../apps/mobile/src/lib/sync/attachmentTransfer.ts)在读取开关、等待本地文件及上传时均保持原配对。中途换配时停止后续传输，对本次认领中的附件按失败可重试处理。远端已经接收的数据不能靠取消请求撤回，不得在新连接清理另一台电脑的文件。
 - 数据库表和远程协议不变，新增元数据和 kv 归属字段允许缺省。回退旧客户端前应停止在途同步并确认待发队列，旧客户端没有代号隔离。跨连接回归入口为 [引擎](../../apps/mobile/src/lib/sync/__tests__/engineConnection.test.ts)、[屏幕](../../apps/mobile/src/screens/__tests__/syncScreenConnection.test.ts)和[附件](../../apps/mobile/src/lib/sync/__tests__/attachmentConnection.test.ts)。
 
+### 4.6 后台仅拉取（2026-12-19，P1-③）
+
+- **默认关闭**：同步页「后台仅拉取」开关对应 kv `sync.background.pull_enabled`（默认 `0`）；
+  打开后通过 `expo-background-task`（Android WorkManager）注册周期任务 `taskdock-background-pull`，
+  请求最小间隔 30 分钟（系统只当最小值，实际触发时间由系统调度）；关闭开关或解除/清空配对
+  注销任务，重新配对按开关恢复。入口 `index.ts` 在根组件注册前定义任务。
+- **只 pull**：任务只调用 `engine.pullOnlyNow()`（与 `syncNow` 共用单飞；同配对已有完整同步
+  在途时直接复用该轮结果）；只跑 `pullAll`（最多 10 页），不读/不写 outbox、不发 `/v1/ops`、
+  不做 push 后二次 pull、不发通知/Toast。本机待发修改留在 outbox，回到前台后的完整同步再上传。
+- **门禁**：后台开关开 + 前台自动同步总开关开 + 已配对且非旧连接 + 有令牌 + 同步不在途；
+  「仅 Wi-Fi 下同步」开启时计费网络与无法判定的网络都跳过（fail-closed）。不满足静默跳过
+  （任务按 Success 结束）；网络/执行异常才抛错让系统按退避重试。
+- **实现**：`src/lib/sync/backgroundPull.ts`（开关、`decideBackgroundPull` 纯判定、调度器注册）、
+  `src/lib/sync/backgroundTask.ts`（`runBackgroundPull` / `syncBackgroundPullSchedule` /
+  `registerBackgroundPullTask`）、`src/lib/sync/engine.ts` 的 `pullOnlyNow`、`syncConnection.ts`
+  在配对变更/解除后请求重新评估注册、`SyncScreen.tsx` 开关。设计见
+  [11-background-sync-design.md](11-background-sync-design.md) §6，边界见 `apps/mobile/AGENTS.md` §1.2。
+- **边界**：不做后台 push、附件上传、iOS 后台任务、常驻服务/轮询；真机系统唤醒与厂商
+  后台存活率未验证（无设备），不承诺准时执行。
+
 ## 5. 已知限制与风险
 
 1. **元数据仍可见**：TLS 不隐藏端点、请求大小与时间；敏感正文在 TLS 与信封双层密文内。
-2. **冲突是整条记录级**：没有逐字段合并；用户选择一端。笔记冲突同样以整篇为单位。
-3. **日志无清理**：`sync_changes` 随写操作增长；90 天保留期与清理任务未实现。
-4. **无后台同步**：只有前台自动同步与手动同步；退到后台不会发起任何网络请求，
-   后台期间的本地写入留在 outbox，回到前台补一次。Android 后台任务/前台服务仍未实现
-   （A3 设计见 [11-background-sync-design.md](11-background-sync-design.md)）。
+2. **冲突：自动合并 + 手动逐字段 / 整条选择**：任务 / 笔记跨端改不同字段或收敛到同值
+   时桌面端自动合并（`base_fields` 基线，见 §3.4；实为同字段重叠、删除、缺基线、超大基线
+   或收集箱 / 生活实体时不自动合并）。剩余冲突由用户整条选择，或对任务 / 笔记 / 收集箱
+   「按字段合并」（白名单子集，逐字段选本机或桌面端，见 §4.4）。没有「最后写入者覆盖」；
+   生活实体仍按整条选择或同名商品关联。笔记自动合并以字段为粒度（正文为单字段，
+   两端同时改正文仍整篇冲突）。
+3. **日志只折叠不按时间丢弃**：`sync_changes` 自 2026-12-19 起有 90 天保留期整理
+   （§3.5）：超过 90 天的中间历史被折叠，但每条记录始终保留最新一行（含墓碑），
+   旧游标回来仍能拉到最新状态；`sync_ops` 幂等表仍无清理。
+4. **后台只支持仅拉取（opt-in）**：前台自动同步与手动同步不变；自 2026-12-19 起可选开启
+   「后台仅拉取」（系统 WorkManager 周期唤醒，只 pull、不 push、不写 outbox，见 §4.6），
+   默认关闭且真机存活率未验证。后台 push、后台附件上传与常驻/前台服务同步仍未实现
+   （设计见 [11-background-sync-design.md](11-background-sync-design.md)）。
 5. **笔记关联不同步**：桌面 `notes.task_id` / `workspace_id` / `source_capture_id`
    不下发也不被 push 覆盖；手机端暂无对应关联 UI。
 6. **收集箱是单向状态机**：手机只展示 `inbox`；桌面标记 handled/converted 后手机删除本地副本。
@@ -289,3 +385,38 @@ APK 0.1.6（versionCode 13）sha256 `ad349b80d657f7f8c031052dcfb123180d20723e61e
   协议不变。旧版本已经跳过且游标已推进的历史记录不会被自动回退重扫。
 - 2026-12-12 未决冲突期间，桌面再次更新时曾只推进游标，用户采用桌面版本后可能仍拿到旧内容。
   现在随 pull 在同一事务内刷新普通冲突的桌面快照，旧卡片失效，保留用户对两端内容的选择权。
+- 2026-12-19 P1：`sync_changes` 90 天保留期整理落地（§3.5）。新增
+  `src-tauri/src/mobile_sync/retention.rs`：`prune_sync_changes` 折叠超过 90 天且有更新行的
+  中间历史、每条记录保留最新一行（含墓碑），旧游标 pull / `rev` / push `base_rev` 语义不变；
+  协议与手机端零改动。`src-tauri/src/lib.rs` 启动时 `spawn_retention_worker`（立即一次 + 每 24h，
+  随退出信号收尾，与开关无关）。单测 4 例通过（`TASK_DOCK_TEST_MANIFEST=1 cargo test --lib
+  mobile_sync::retention`），证据 `tmp/acceptance/mobile-sync-retention/report.md`。
+  `sync_ops` 幂等表仍无清理；未做真机验证（本项为桌面端后台整理，无手机端改动）。
+- 2026-12-19 P1-②：冲突页支持「按字段合并」（任务 / 笔记 / 收集箱）。新增
+  `apps/mobile/src/db/conflictMerge.ts`（`readConflictMergePreview` /
+  `resolveConflictWithMerge`，白名单字段子集），`ConflictScreen` 增加展开面板与逐字段
+  本机/桌面端二选一、应用后按桌面端版本重新入队；`db/sync.ts` 导出既有
+  `takeConflictInTx` / `requeueCurrentVersion` 复用并发保护与入队。协议与桌面端零改动。
+  测试：`conflictMerge.test.ts` 6 例、`conflictScreenMerge.test.ts` 2 例、既有 `sync.test.ts`
+  回归通过；全量移动端 vitest 结果与证据见 `tmp/acceptance/mobile-conflict-field-merge/report.md`。
+  生活实体、自动冲突消解仍未实现。真机未验证。
+- 2026-12-19 P1-③：后台仅拉取（opt-in）落地。`engine.pullOnlyNow` + `backgroundPull.ts`
+  （`decideBackgroundPull` 纯判定 / kv 开关默认关）+ `backgroundTask.ts`
+  （`expo-background-task` + `expo-task-manager`，WorkManager 周期 30 分钟，TaskManager 任务
+  `taskdock-background-pull`）+ `index.ts` 注册 + `SyncScreen` 开关 + `syncConnection` 配对
+  变更重排。只 pull、不读/不写 outbox；遵守自动同步总开关与仅 Wi-Fi；关闭/解除配对注销。
+  AGENTS §1.2 新增边界例外并登记依赖（`expo-background-task ~58.0.15`、
+  `expo-task-manager ~58.0.16`）；prebuild 与 Gradle `compileDebugKotlin` 通过。
+  单测：`backgroundPull.test.ts` 6 例、`backgroundTask.test.ts` 7 例、`engine.test.ts` +2 例；
+  全量移动端 vitest 112 文件 / 1238 例通过。**真机系统唤醒/存活率未验证**。
+- 2026-12-19 P1-④：自动字段级合并 / 自动冲突消解落地（任务 / 笔记）。
+  手机端新增 `src/db/outboxBase.ts`（协议形态归一化、改动字段基线 `base_fields` 生成、
+  32KB 字节上限）；`taskUpdate.ts` / `tasks.ts`（status、advance）/ `notes.ts` 入队时附带
+  `base_fields`；`sync.ts` 的 `buildPendingOps` 合并同记录多次编辑基线（同字段取最早）并
+  在任务 / 笔记 op 上携带；协议 `Op.base_fields` 可选字段。桌面端 `SyncOp.base_fields`
+  （serde default 向后兼容）+ `auto_merge_patch` 三方比较：不重叠或收敛则缩窄补丁落库并
+  ack，真正同字段异值 / 删除 / 缺基线仍返回 `revision_mismatch`。测试：
+  `autoMergeBaseFields.test.ts` 12 例；全量移动端 vitest 113 文件 / 1250 例全过；桌面端
+  新增单测 7 例（`push_auto_merge*` 6 例 + `push_delete_still_conflicts_with_base_fields_present` 1 例），
+  证据 `tmp/acceptance/mobile-auto-field-merge/report.md`。旧桌面 / 旧手机双向兼容；
+  收集箱、生活实体与 `base_rev=0` 创建不自动合并；真机未验证。

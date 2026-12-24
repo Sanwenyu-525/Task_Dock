@@ -1,4 +1,4 @@
-# 手机 → 桌面远程动作通道（S4.1）
+# 手机 → 桌面远程动作通道（S4.1 / S4.2 面板）
 
 - 状态：已实现（代码层），真机未验证
 - 适用版本：手机接入协议 v2（TLS-only + 设备令牌）
@@ -11,6 +11,8 @@
 
 做：
 
+- `GET /v1/catalog` 只读目录：返回工作流与场景的 id、名称、描述、开关与计数
+  （手机端面板据此列出可点的目标，2026-12-19 新增）；
 - `POST /v1/actions` 提交一个动作，立刻返回动作 ID 与初始状态；
 - `GET /v1/actions/{id}` 查询状态（手机轮询，不推送）；
 - 四个动作：`workflow.run`、`workflow.cancel`、`scenario.launch`、`clipboard.push`；
@@ -43,6 +45,34 @@ GET /v1/actions/{action_id}
 `202` 而不是 `200`：提交只代表「已受理」，是否成功要查状态。`status` 取值
 `running` / `succeeded` / `failed` / `rejected`；`rejected` 表示参数或白名单不通过，
 不进入执行。
+
+### 2.1 只读目录 `GET /v1/catalog`（S4.2，2026-12-19）
+
+```
+GET /v1/catalog           Authorization: Bearer <设备令牌>
+→ 200 {
+    "workflows": [
+      { "id": "...", "name": "...", "description": "...", "enabled": true, "step_count": 3 }
+    ],
+    "scenarios": [
+      { "id": "...", "name": "...", "icon": null,
+        "app_count": 2, "url_count": 1, "folder_count": 0 }
+    ]
+  }
+→ 401 unauthorized（缺令牌 / 令牌无效）
+→ 503 mobile_sync_disabled（手机接入开关已关闭）
+```
+
+> 开关关闭时 `serve` 的配置巡检（每 2 秒）通常已停止监听并断开连接；路由层的 503 是
+> 纵深防御，覆盖巡检窗口内或监听尚未收拢时到达的请求（测试直接起 `handle_conn` 验证该分支）。
+
+- 与 `/v1/actions` 同一套鉴权、开关校验与 TLS 通道；明文 JSON（目录不含业务正文，不进同步信封）。
+- **字段白名单**：只下发上表列出的展示字段。工作流步骤 `params`、场景的 `apps_json` /
+  `urls_json` / `folders_json`（应用路径、网址、目录）一律不下发；实现用逐项 `json!`
+  映射，不复用完整桌面行结构，以后加字段不会自动泄露。
+- 排序沿用桌面两个领域函数：工作流按 `sort_order`，场景按更新时间。
+- 停用的工作流照常列出，`enabled: false` 让手机端把「运行」按钮置灰。
+- 空库返回 `{ "workflows": [], "scenarios": [] }`（200），不是错误。
 
 ## 3. 白名单与参数 schema
 
@@ -122,20 +152,29 @@ GET /v1/actions/{action_id}
 | `mobile_sync/remote_actions/mod.rs` | `RemoteActions` 状态：白名单、校验、幂等、限流、动作表、状态机 |
 | `mobile_sync/remote_actions/host.rs` | `ActionHost` trait + `AppActionHost`（真实 AppHandle 实现），测试用假宿主 |
 | `mobile_sync/server/action_routes.rs` | `POST /v1/actions`、`GET /v1/actions/{id}` |
+| `mobile_sync/server/catalog_routes.rs` | `GET /v1/catalog`（只读目录，字段白名单） |
 | `mobile_sync/server/router.rs` | 路由注册、`/v1/actions/{id}` 路径解析与 405 分组 |
 | `mobile_sync/part_01.rs` | `MobileSyncState.remote_actions` + `remote_actions_state()` |
 | `src/lib.rs` | 启动时 `attach_host(AppActionHost::new(handle))`（主管保持泛型，测试用 MockRuntime） |
 | `mobile_sync/audit_events.rs` | 新增 `CATEGORY_ACTION` 与四个事件常量 |
 
-手机端（`apps/mobile/src/features/actions/`）：
+手机端（`apps/mobile/src/`）：
 
 | 文件 | 职责 |
 |---|---|
-| `types.ts` | 动作类型、状态、请求/响应形状 |
-| `validate.ts` | 纯函数：动作类型白名单、幂等键、请求构造、响应解析 |
-| `service.ts` | 走 `createSecureFetch` 提交/查询，错误码映射 |
+| `features/actions/types.ts` | 动作类型、状态、请求/响应形状；目录条目 `CatalogWorkflow` / `CatalogScenario` |
+| `features/actions/validate.ts` | 纯函数：动作类型白名单、幂等键、请求构造、响应解析、目录解析、`newIdempotencyKey` |
+| `features/actions/service.ts` | 走 `createSecureFetch` 读取目录 / 提交 / 查询，错误码映射 |
+| `screens/RemoteActionsScreen.tsx` | 远程动作面板（S4.2）：工作流运行 / 取消、场景进入、剪贴板推送 |
+| `lib/entryRegistry.ts` | `workflow` / `scene-workspace` 两个入口由 `unavailable` 改为可用，落到 `remote_actions` |
+| `screens/DeviceScreen.tsx` | 「设备」页新增「远程动作」入口 |
+| `App.tsx` / `lib/nav.ts` | 新路由 `remote_actions` |
 
-本刀不新增页面：动作通道给 S4.2 / S4.3 / S4.5 用，那几个域落地时才有入口。
+页面行为（S4.2，2026-12-19）：进入页面与点「刷新目录」时 `GET /v1/catalog`；未配对只显示
+「去配对」；工作流卡片按 `enabled` 禁用「运行」、提供「取消运行」；场景卡片提供「进入」；
+底部剪贴板区输入文本后「发送到电脑剪贴板」。每次用户点击生成新的幂等键（同一次点击的
+重试由 `runAction` 内部复用），动作失败时原样展示桌面端的 `reason` / `error` 且不显示成功。
+面板不缓存目录、不轮询目录；动作状态轮询由既有 `waitForAction` 负责（1s / 总预算 120s）。
 
 ## 10. 验收方法
 
@@ -143,17 +182,21 @@ GET /v1/actions/{action_id}
 cd src-tauri
 cargo check
 cargo test --test mobile_remote_actions     # 白名单/参数/幂等/限流/状态机/审计
+$env:TASK_DOCK_TEST_MANIFEST=1; cargo test --lib mobile_sync::server::tests::catalog   # GET /v1/catalog：鉴权/开关/字段白名单（lib test 需带测试清单，否则 0xc0000139）
 cargo test --test mobile_tls_shutdown       # 主管接线不回归
 
 cd apps/mobile
 npx tsc --noEmit
-npx vitest run src/features/actions         # 纯函数与解析
+npx vitest run src/features/actions         # 纯函数、解析与目录解析
+npx vitest run src/lib/__tests__/entryRegistry.test.ts src/lib/__tests__/entryLayout.test.ts
+npx vitest run src/screens/__tests__/remoteActionsScreen.test.ts   # 面板接线（jsdom）
 ```
 
 真机清单（**无设备，全部 ENVIRONMENT BLOCKED**）：
-手机上点「运行工作流」→ 桌面真的开始跑且手机看到 `succeeded`；
-同一请求连点两次只执行一次（幂等）；60 秒内狂点被 429；
-关掉手机接入后提交返回 503；`clipboard.push` 的文本能在桌面剪贴板历史里看到。
+进入「设备 → 远程动作」→ 目录列出桌面工作流与场景（停用的工作流按钮置灰）；
+点「运行工作流」→ 桌面真的开始跑且手机看到成功与运行 ID；点「取消运行」→ 桌面取消；
+点「进入」→ 桌面进入场景；输入文本点「发送到电脑剪贴板」→ 桌面剪贴板历史出现该文本；
+同一请求连点两次只执行一次（幂等）；60 秒内狂点被 429；关掉手机接入后目录与提交都返回 503。
 
 ## 11. 变更记录
 
@@ -162,3 +205,10 @@ npx vitest run src/features/actions         # 纯函数与解析
 - 2026-12-14 实现：`remote_actions` 模块 + `server/action_routes.rs`；宿主在 `lib.rs`
   接线（不放进泛型主管，避免为了 AppHandle 把主管钉死在 Wry 上）。
   `RecordingHost` 供集成测试使用，生产路径由 `AppActionHost` 走既有命令层。
+- 2026-12-19 S4.2 补完「最后一百米」：新增只读目录 `GET /v1/catalog`
+  （`server/catalog_routes.rs` + 3 个接口测试）；手机端新增 `RemoteActionsScreen`
+  （工作流运行/取消、场景进入、剪贴板推送）、`fetchCatalog` / `parseCatalog` /
+  `newIdempotencyKey`；`entryRegistry` 的 `workflow` 与 `scene-workspace` 由暂不可用改为
+  可用并落到 `remote_actions`，`DeviceScreen` 增加入口。验证：桌面 3 例通过
+  （`TASK_DOCK_TEST_MANIFEST=1 cargo test --lib mobile_sync::server::tests::catalog`），
+  手机端 `tsc` exit 0、vitest 108 文件 / 1214 例全过、面板测试 7 例。真机仍未验证。

@@ -25,14 +25,14 @@ Release 操作以 [INTEGRATION_BUILD](INTEGRATION_BUILD.md) 为准；规则归�
 | 命令 | 实际用途 | 执行方式 | 什么时候用 |
 |---|---|---|---|
 | `npm run dev` | **仅**启动 Vite 前端开发服务器（固定端口 1420），没有 Tauri 外壳 | 直接执行 | 只调样式/纯前端逻辑、且不需要 IPC/原生能力时 |
-| `npm run tauri dev` | **Tauri 桌面 Debug 开发环境**（Vite + Rust 增量编译 + 真实窗口），**默认日常功能验收方式** | Windows 等待共享名额，手动优先，监听结束释放 | 绝大多数功能开发与 Dev 功能验收 |
-| `npm run tauri dev -- --priority` | 强制用独立构建目录 `src-tauri/target-dev-prio` | 同上 | 需要复用该目录的缓存时 |
-| `npm run dev:head` | **干净 HEAD 的 dev 槽**：独立 Worktree（跟随 HEAD）+ 独立 `CARGO_TARGET_DIR`/数据目录，不受共享工作树在途改动与运行实例影响 | Windows 等待共享名额，监听结束释放 | 共享工作树编译不过、`target/debug/task-dock.exe` 被别的实例占用、只想看当前提交的效果时 |
+| `npm run tauri dev` | **Tauri 桌面 Debug 开发环境**（Vite + Rust 增量编译 + 真实窗口），**默认日常功能验收方式** | Windows 启动前检查物理内存使用率（<85% 直接构建） | 绝大多数功能开发与 Dev 功能验收 |
+| `npm run tauri dev -- --priority` | 强制用独立构建目录 `src-tauri/target-dev-prio` | 同上；仅切换 Cargo 构建目录 | 需要复用该目录的缓存时 |
+| `npm run dev:head` | **干净 HEAD 的 dev 槽**：独立 Worktree（跟随 HEAD）+ 独立 `CARGO_TARGET_DIR`/数据目录，不受共享工作树在途改动与运行实例影响 | Windows 启动前检查物理内存使用率（<85% 直接构建） | 共享工作树编译不过、`target/debug/task-dock.exe` 被别的实例占用、只想看当前提交的效果时 |
 | `npm run typecheck` | TypeScript 类型检查（`tsc --noEmit`） | 直接执行 | 提交前静态检查 |
 | `npm test` | 前端自动化测试（`vitest run`） | 直接执行 | 提交前与回归 |
-| `npm run build` | TypeScript 检查 + Vite 生产构建（产物 `dist/`） | Windows 自动等待共享名额 | 需要产物或跑依赖 `dist/` 的 Rust 测试时 |
-| `npm run tauri build` | 运行 Tauri 打包 | Windows 共用后台构建名额 | 本地打包诊断，记录为临时工作树包 |
-| `npm run integrate -- build --snapshot <快照> --platform <p>` | 正式集成快照构建（Release 正式验收的唯一来源） | Windows 共用后台构建名额 | Release 正式验收、正式交付 |
+| `npm run build` | TypeScript 检查 + Vite 生产构建（产物 `dist/`） | Windows 启动前检查物理内存使用率（<85% 直接构建） | 需要产物或跑依赖 `dist/` 的 Rust 测试时 |
+| `npm run tauri build` | 运行 Tauri 打包 | Windows 启动前检查物理内存使用率（<85% 直接构建） | 本地打包诊断，记录为临时工作树包 |
+| `npm run integrate -- build --snapshot <快照> --platform <p>` | 正式集成快照构建（Release 正式验收的唯一来源） | Windows 启动前检查物理内存使用率（<85% 直接构建） | Release 正式验收、正式交付 |
 
 > `npm run tauri dev` 与 `npm run dev` 的区别：后者只有浏览器里的 Vite 页面，**没有** Tauri 外壳，
 > 因此拿不到真实 IPC、真实 SQLite、真实 Win32 窗口，也不能作为「真实桌面运行」的证据。
@@ -60,7 +60,7 @@ npm run build
 # 诊断日志中的 IPC failed 不应当作“注册缺失”直接改代码。
 
 # 单元测试（前端 vitest / 后端 cargo test）
-# Windows 上 Cargo 测试会等待与手动 Dev 共享的构建名额。
+# Windows 上 Cargo 测试启动前会检查物理内存使用率（低于 85% 即可运行）。
 npm test
 npm run cargo -- test
 
@@ -230,7 +230,7 @@ npm run dev:head -- --prepare-only   # 只准备 Worktree/构建目录，不启�
 里跑 `cargo build` / `cargo test` 时，再执行 `npm run tauri dev` 只能原地等（终端里那句
 `Blocking waiting for file lock on build directory`），并行任务越多等越久，dev 什么时候能起由别人的构建决定。
 
-`scripts/dev-launch.mjs` 根据启动方式选择 Cargo 缓存目录。即使自动切换了目录或指定了 `--priority`，手动与后台构建也须按[本机单路构建规则](#windows-本机重型构建并发)串行。
+`scripts/dev-launch.mjs` 根据启动方式选择 Cargo 缓存目录；自动切换目录只是避开 Cargo 文件锁，所有构建启动前仍须按[Windows 本机重型构建并发](#windows-本机重型构建并发)通过物理内存检查。
 
 - 启动前探测 `target/debug/.cargo-lock`；**在交互终端里**发现它被占用，就自动改用
   `src-tauri/target-dev-prio`（独立 `CARGO_TARGET_DIR`，已 `build-guard register`），并打印占用者的 PID 与命令行；
@@ -422,7 +422,7 @@ npm run cargo -- test --release --test actions_perf -- --ignored --nocapture
 npm run cargo -- test --release --test clipboard_perf -- --ignored --nocapture
 ```
 
-`npm run cargo --` 在 `src-tauri/` 执行（遵守 `rust-toolchain.toml`），Windows 重型命令自动等待共享名额。
+`npm run cargo --` 在 `src-tauri/` 执行（遵守 `rust-toolchain.toml`），Windows 重型命令启动前自动检查物理内存使用率（低于 85% 才会开始）。
 门禁脚本 `scripts/perf/gate-run.sh` 也通过共享入口构建并记录日志。
 
 前端渲染采样（需先构建并生成预览 harness）：
@@ -639,11 +639,11 @@ exe 路径只通过本机诊断 IPC 返回，不写入应用日志。
 
 ### 7.8 构建入口
 
-项目保留原命令及 `:raw` 兼容入口。Windows 重型命令通过本机共享名额串行执行。
+项目保留原命令及 `:raw` 兼容入口。Windows 重型命令通过本机共享入口在启动前检查物理内存使用率（低于 85% 即可执行）。
 历史 `.git/taskdock-build-sched/` 日志保留，
 不自动删除、不终止仍在运行的其他会话进程。
 
-调度器移除原因见 [ADR-0007](adr/0007-remove-build-scheduler.md)，单路等待决策见 [ADR-0041](adr/0041-windows-single-build-slot.md)。
+调度器移除原因见 [ADR-0007](adr/0007-remove-build-scheduler.md)，构建准入决策见 [ADR-0041](adr/0041-windows-single-build-slot.md)。
 
 优先局部验证。磁盘守卫、Dev 实例复用、集成快照、
 独立构建工作区与构建日志仍保留。正式构建继续走 `npm run integrate -- build`。
@@ -652,17 +652,16 @@ exe 路径只通过本机诊断 IPC 返回，不写入应用日志。
 
 #### Windows 本机重型构建并发
 
-这台开发机同一时间只运行一路重型构建。手动 `npm run tauri dev` 的首次编译和热重编，与所有聊天及子代理发起的
-Cargo 编译或测试、Tauri 打包、前端生产构建和 Android 构建合计最多一路。同一条命令的
-Cargo、rustc、链接器等子进程合计一路。独立 target、临时目录、worktree 和子代理共用这个上限。
-只需要这一路构建，不需要两路并行。
+这台开发机上的 Windows 重型构建——手动 `npm run tauri dev` 的首次编译和热重编，以及所有聊天及子代理发起的
+Cargo 编译或测试、Tauri 打包、前端生产构建和 Android 构建——不再共用单路名额，也不区分手动/后台或互斥排队。
+所有构建使用同一准入规则，通过检查后可以同时运行。
 
 构建的准入条件只看一个指标：**Windows 物理内存使用率低于 85% 即可构建**（任务管理器「性能 → 内存」同口径）。
 达到或超过 85% 时先等内存回落到 85% 以下再启动；共享入口在启动前自动检查并按此等待，不再同时核对可用物理内存与系统提交余量两个指标。
 
 日常在终端照常执行 `npm run tauri dev`。后台运行的 Dev、`dev:head`、Cargo 构建、Tauri 打包
 （含 `tauri:raw`）、候选包、集成工具实际执行的构建与检查，以及独立桌面启动器直接执行的 Cargo/Rustc
-共用同一名额。前端生产构建、Android 调试和打包 npm 入口（含对应 `:raw`）也自动加入。`dev:head -- --prepare-only` 只准备工作树。
+都通过同一入口检查内存。前端生产构建、Android 调试和打包 npm 入口（含对应 `:raw`）也自动加入。`dev:head -- --prepare-only` 只准备工作树。
 
 仓库根目录的 `npm run cargo -- <参数>` 自动在 `src-tauri` 中执行。一次性脚本、旧快照或有自定义
 工作目录的验收，应从当前主仓调用 `node <主仓>/scripts/agent-build-command.mjs exec cargo <参数>`，
@@ -673,16 +672,16 @@ Cargo、rustc、链接器等子进程合计一路。独立 target、临时目录
 .\scripts\with-agent-build.ps1 npm.cmd run build
 ```
 
-名额占用时，命令在当前终端等待，当前构建自然结束后自动继续。已经排队的交互终端 Dev 优先于等待中的后台命令。
-等待期间可用 Ctrl+C 取消自己的请求。新入口也会等先前已启动的 Task Dock Dev 监听退出。旧工作树、临时命令和直接调用的编译工具须从当前主仓的共享入口启动。
+物理内存使用率达到或超过 85% 时，命令在当前终端等待并提示，回落到 85% 以下自动继续；等待期间可用 Ctrl+C 取消。
+旧工作树、临时命令和直接调用的编译工具须从当前主仓的共享入口启动。
 
-Dev 从启动到监听退出一直持有名额，覆盖首次编译、应用空闲和保存 Rust 文件后的重编。开发验收优先复用现有实例。
-需要让后台继续时，正常退出 Dev 监听即可。轻量检查可并行。共享入口返回子命令退出码，同一命令链支持嵌套，相邻子构建串行。
+Dev 监听期间只在启动时检查一次内存，保存 Rust 文件触发的热重编沿用该监听进程，不重复检查。开发验收优先复用现有实例。
+轻量检查可并行。共享入口返回子命令退出码，同一命令链支持嵌套。
 验收启动器应在前台运行构建并等待它结束。
 后台直接调用 Cargo 编译或测试时显式使用 `--jobs 1`。经 Tauri 或集成工具调用 Cargo 时，在启动命令的环境中设置 `CARGO_BUILD_JOBS=1`。
 若物理内存使用率长时间高于 85%，先排查占用内存的进程，不要绕过内存闸门硬启动构建。
 若上次因内存耗尽失败，结合该次编译的峰值判断回落后的余量是否足够，再通过共享入口重试。
-如果启动器异常退出，先确认其编译子进程已经结束，再使用释放的名额。
+如果启动器异常退出，先确认其编译子进程已经结束，再重新启动构建。
 
 ## 八、多 Agent 并行协作与 Worktree 隔离
 
@@ -757,11 +756,11 @@ node scripts/worktree-guard.mjs cleanup  --task <name> [--target main] \
    node scripts/build-guard.mjs cleanup --dir "$CARGO_TARGET_DIR" --execute
    ```
 
-   各工作树的后台重型构建仍共用[同一个名额](#windows-本机重型构建并发)。每个任务使用独立 target，以免不同
+   各工作树的后台重型构建都按[Windows 本机重型构建并发](#windows-本机重型构建并发)在启动前检查物理内存。每个任务使用独立 target，以免不同
    checkout 共用缓存导致指纹反复失效或争抢 Cargo 文件锁。共享 `node_modules` 的 junction
    在 `cleanup --execute` 前会先移除链接，不触碰主仓库依赖。
 5. 并行 `tauri dev` 共用 1420 端口会冲突（`vite.config.ts` 的 `strictPort: true`）：同一时刻只保留
-   一个共享 Dev 实例，其他 Agent 优先复用。需要独立端口时仍按[本机单路构建规则](#windows-本机重型构建并发)安排编译。
+   一个共享 Dev 实例，其他 Agent 优先复用。需要独立端口时仍按[内存准入规则](#windows-本机重型构建并发)通过共享入口启动编译。
    **默认由主 Agent 或指定集成 Agent 管理共享的 Dev 实例**，不允许所有子 Agent 各自启动 Dev 实例。
    必须独立运行时，同时满足：独立 Worktree、独立 `TASK_DOCK_DATA_DIR`、不冲突的端口
    （含 `tauri.conf.json` 的 `devUrl`）、并隔离构建输出目录（见 §7.8）。

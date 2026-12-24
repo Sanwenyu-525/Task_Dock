@@ -193,7 +193,7 @@
 ## 5. 落地前置条件与风险
 
 - **工作树现状**：当前分支 `main` 有大量未提交改动（274 文件，含 `src/styles.css` 8331 行变更），归属另一任务。落地前需确认这些改动的提交边界，本决策的改动只按精确路径 `git add`，不夹带他人改动。
-- **重型构建**：Windows 本机同一时间只允许一路重型构建；验收优先复用用户手动 Dev 实例（[AGENTS §5](../../AGENTS.md)）。
+- **重型构建**：Windows 本机重型构建按物理内存使用率（低于 85%）准入，可并行；验收优先复用用户手动 Dev 实例（[AGENTS §5](../../AGENTS.md)）。
 - **未选组**：03 输入框保持现状，待用户补选后单独变更。
 - **冲突处理**：本文件与 25 / 21 冲突时，刻度与治理规则以 25、21 为准；本文件只决定形态方向。
 
@@ -381,6 +381,7 @@ B 浮岛胶囊、D 分段胶囊已随 §7 全部并入 `Select appearance="islan
 - **样式**（`src/workbench/workbench.css` 末尾）：透明底 + `border-bottom-color: transparent`；项目选择器 `.ui-select-trigger` 透明无描边（悬停 `--surface-hover`）；搜索框 `.wb-search-field` 透明无描边（悬停柔底、展开时恢复强调描边 + 白面）；工具组去掉右分隔线；新建按钮 `.wb-create-btn` 改为透明底 + `--accent` 文字（悬停 `--accent-soft`）。
 - **文件**：`src/workbench/WorkbenchShell.tsx`（顶栏 `className` 条件追加）、`src/workbench/workbench.css`、新增 `src/workbench/workbenchTopbarMinimal.contract.test.ts`（守卫条件类名与 CSS 声明契约）。
 - **验证**：`workbenchTopbarMinimal.contract.test.ts` 2 例、`WorkbenchShell.test.tsx` 77 例全部通过（拖动语义、`header.wb-topbar` 选择器、视觉主题入口不受影响）；`tsc --noEmit` 无报错。选项页自检：四案项目切换 / 沉浸模式 / 搜索 / 新建 / 窗口按钮一致，沉浸态顶栏无横向溢出、关闭按钮完整可见。
+- **2026-12-20 调整（用户反馈）**：用户反馈两态标题栏看起来不一致，选择「沉浸态恢复成和普通态一致的顶栏，只保留退出沉浸 / 全局功能按钮差异」。已移除 `header.wb-topbar` 的 `.wb-topbar--minimal` 条件类与 `workbench.css` 中整段极简透明覆写，两态共享同一套顶栏基础样式；「退出沉浸」高亮与「全局功能」菜单作为功能入口差异保留，沉浸态的项目范围搜索占位文案属于搜索语义差异，保持不变。原 `workbenchTopbarMinimal.contract.test.ts` 替换为 `workbenchTopbarConsistency.contract.test.ts`，守卫基础类名固定且不再出现 `wb-topbar--minimal`。
 
 ## 15. 补充：P1 加载状态四案落地（A / B / C / D 全选）
 
@@ -425,3 +426,35 @@ B 浮岛胶囊、D 分段胶囊已随 §7 全部并入 `Select appearance="islan
 - **文件**：`src/components/ui/CollapsibleSection.tsx`（新增 `CollapsibleSectionAppearance`、`appearance`、根节点 `data-appearance` 与 `collapsible-section--*` 类）、`src/styles.css`（追加外观规则，只用语义 Token）、新增 `CollapsibleSection.appearance.test.tsx`。
 - **组件库预览**：`preview/scenarios/navigation.tsx` 的 `CollapsibleAdapter` 透传 `appearance` / `icon`，`CollapsibleSection` 场景表新增 `appearance-divided`、`appearance-island`（island 带 `Layers` 图标）；已重新执行 `node scripts/component-manifest.mjs`。
 - **验证**：`CollapsibleSection.appearance.test.tsx` 6 例、`CollapsibleSection.test.tsx` 11 例、`previewRegistry` 8 例、`previewScenarioSmoke` 1 例全部通过；`tsc --noEmit` 本任务文件无报错。选项页自检：四案展开→折叠→再展开、内容行 3/0/3、`aria-expanded`、焦点回收与「重置不折叠」全部一致。
+
+## 18. P2 卷章行 ChapterRow 外观并入组件库（C / D 全选，小说概览用 C）
+
+用户从 `output/novel-chapter-row-component-options.html` 中选定 **C 描边胶囊、D 当前章徽标**（不选 B 左侧强调条；A 柔底基线保留为默认），并入公共组件 `ChapterRow`（`appearance?: "default" | "outline" | "badge"`，默认 `default`），**小说概览的卷章结构改用 C `outline`**：
+
+| 方案 | `ChapterRow appearance` | 样式要点 |
+|---|---|---|
+| A 基础基线 | `"default"`（默认） | 柔底 + 强调圆点：悬停 `--surface-hover`，当前章 `--accent-soft` + 强调圆点 + 标题 600（原小说概览写法） |
+| C 描边胶囊 | `"outline"`（**小说概览在用**） | 9px 圆角；悬停 30% 强调内描边 + 5% 强调轻染 + 标题转主文字色；当前章 `--accent-soft` + 100% 强调内描边 + 强调圆点 + 标题 600；选中后再悬停底色加深到 16% |
+| D 当前章徽标 | `"badge"` | 悬停 5% 强调轻染；当前章渐变柔底（14% → 5% → 透明）+ 22% 内描边 + 光环圆点 + 字数前「当前」徽标（`aria-hidden`，读屏走 `aria-current`） |
+
+- **文件**：`src/components/ui/ChapterRow.tsx`（`ChapterRowAppearance`、`data-current` / `aria-current` / `data-appearance`、`ui-chapter-row*` 类，组件内 `import "./chapter-row.css"`）、`src/components/ui/chapter-row.css`（默认与 `--outline` / `--badge` 外观，只用语义 Token + `color-mix`，无硬编码色值；**独立未分层文件**——`desktop-shell.css` 的未分层 `button { background: none }` 重置优先级高于 `@layer components`，会把组件层里的按钮背景压成透明，与 PrimarySideNav 的独立 css 同法）、`src/components/ui/index.ts` 导出、新增 `ChapterRow.appearance.test.tsx`。
+- **组件库预览**：`preview/componentIds.ts` 新增 `ChapterRow`，`preview/registry.ts` 注册（interactive），`preview/scenarios/navigation.tsx` 新增 `ChapterRowAdapter`（三行章节，点击切当前章并写事件日志）与 `default` / `outline` / `badge` 三个场景，`preview/PreviewStage.tsx` 内容宽度 560，`styles/preview.css` 夹具类 `.cl-demo-chapter-row*`；`previewInteractions.test.tsx` 补 `ChapterRow` 交互用例；已重新执行 `node scripts/component-manifest.mjs`。
+- **小说概览**：`src/workbench/creative/novel/NovelOverviewSummary.tsx` 的章节行改为 `<ChapterRow appearance="outline" className="novel-ov-chapter" …>`；`src/workbench/creative/novel/css/overview-outline.css` 删除原 `.novel-ov-chapter*` 私有视觉规则（只留列表容器布局）。
+- **验证**：`ChapterRow.appearance.test.tsx` 8 例、`previewInteractions` 21 例、`previewRegistry` / `previewIdentity` / `previewScenarioSmoke` / `previewSourceProvenance`、小说概览 4 个单测文件全部通过；`vite build` + 预览页实测：章节行类名 `ui-chapter-row ui-chapter-row--outline novel-ov-chapter`、圆角 9px，悬停为 30% 强调内描边 + 5% 轻染，当前章为 `--accent-soft` 底 + 100% 强调内描边 + 强调圆点 + 标题 600，叠加态底色 16%，深色主题 （`#818cf8`）一致。
+
+## 19. P2 卷章结构 · 卷行（折叠箭头）并入组件库（用户选定 D 箭头圆底座）
+
+需求来自用户对同一张截图的追问「折叠箭头那里的悬停和选中效果也给我，当然你觉得这个折叠那一块有必要有这两个效果吗？」。候选预览在 `output/novel-volume-row-component-options.html`；用户在四案（A 轻量基线 / B 箭头药丸 / C 描边胶囊 / D 箭头圆底座）中**选定 D 箭头圆底座**。
+
+结论与选型（D）：
+
+- **悬停有必要**：整行可点，必须有反馈；但不铺整行底色，只点亮 20px 圆形箭头底座（5% 强调柔底 + 30% 强调内描边 + 强调色图标）并把卷名转 `--accent`，避免与下方章节行的悬停 / 选中态抢层级。
+- **选中不常驻**：卷行是折叠开关不是选择项，「当前章在哪一卷」由章节行选中态承担；只在**含当前章的卷被折叠**（`data-active="true"` + `data-open="false"`）时给弱提示——箭头底座常驻 `--accent-soft` + 20% 强调内描边 + 强调色图标，卷名前出现 5px 强调圆点，并附读屏可见的「（含当前章）」补充说明；展开后自动消失。折叠 + 选中再悬停：底座加深到 16%，描边升到 100% 强调。
+- 被否决的候选：A 轻量基线（整行柔底 + 常驻圆点，选中过于显眼）、B 箭头药丸（选中底座常驻）、C 描边胶囊（选中卷名 + 「当前」徽标，重复编码当前章信息）。
+
+落地记录：
+
+- **文件**：新增公共组件 `src/components/ui/VolumeRow.tsx`（Props：`title / meta? / expanded?（默认 true）/ active? / controlsId? / disabled? / className? / onToggle?`；根为 `<button type="button" class="ui-volume-row">`，带 `data-open`、`data-active`、`aria-expanded`、`aria-controls`；子节点 `.ui-volume-row-chevron`（lucide `ChevronDown` 14px）/ `-dot` / `-title` / `-meta`（折叠态选中时含 `.ui-volume-row-hint` 读屏说明））、`src/components/ui/volume-row.css`（**独立未分层文件**，原因同 §18：`desktop-shell.css` 的未分层 `button { background: none }` 会压掉 `@layer components` 里按钮背景；只用语义 Token + `color-mix`，含 `prefers-reduced-motion` 降级）、`src/components/ui/index.ts` 导出（紧跟 ChapterRow）、新增 `VolumeRow.appearance.test.tsx`（5 例）。
+- **组件库预览**：`preview/componentIds.ts` 新增 `VolumeRow`，`preview/registry.ts` 注册（interactive），`preview/scenarios/navigation.tsx` 新增 `VolumeRowAdapter`（两卷：「第二卷 雾港迷局」不含当前章 / 「未分卷 / 分卷未知」含当前章；点击折叠展开并写事件日志）与 `round-base`（外观 D · 箭头圆底座，展开初始）/ `collapsed-hint`（折叠态弱提示，折叠初始）两个场景，`preview/PreviewStage.tsx` 内容宽度 560，`styles/preview.css` 夹具类 `.cl-demo-volume-row*`；`previewInteractions.test.tsx` 补 `VolumeRow` 交互用例（折叠含当前章的卷行后出现弱提示，再展开提示消失）；已重新执行 `node scripts/component-manifest.mjs`。
+- **小说概览**：`src/workbench/creative/novel/NovelOverviewSummary.tsx` 卷头按钮改为 `<VolumeRow className="novel-ov-volume" … expanded={expanded} active={currentVolume?.id === volume.id} controlsId={…} onToggle={() => toggleVolume(volume.id)} />`；`src/workbench/creative/novel/css/overview-outline.css` 删除原 `.novel-ov-volume*` / `.novel-ov-chevron` 私有视觉规则（只留卷章结构容器布局），`overview-responsive.css` 的 reduced-motion 列表移除已不存在的 `.novel-ov-chevron`。
+- **验证**：`VolumeRow.appearance.test.tsx` 5 例、`ChapterRow` 8 例、`previewInteractions` 22 例、预览注册 / 溯源 / 冒烟全部通过，小说概览 `NovelOverviewSummary[.boundary]` 单测通过（12 文件 104 例）；`vite build` + 预览页（1920×1040，immersive）实测：页面原生渲染 3 个 `ui-volume-row novel-ov-volume`，旧 `.novel-ov-chevron` 0 个；展开态无底座；悬停普通卷仅箭头底座 5% 强调柔底 + 30% 内描边 + 强调色图标、卷名转强调色、整行底色透明；折叠 + 含当前章（`data-active="true" data-open="false"`）箭头底座 `--accent-soft`（`rgb(238,242,255)`）+ 20% 内描边 + 卷名前强调圆点；折叠 + 选中再悬停底座 16% + 100% 强调内描边；展开后常驻提示消失；深色主题箭头底座 `rgba(99,102,241,.16)`、圆点与图标 `#818cf8`；`overflowX=0`。

@@ -133,6 +133,27 @@ SQL 全部参数绑定；LIKE 模式转义 `\ % _` + `ESCAPE '\'`（对齐 `clip
 - 设计依据与对照截图：`output/global-search-cards/preview.html`（用户确认稿）、
   `impl-check.html` + `capture-impl.mjs`（用生产 CSS 渲染的方式核对落地效果，含深色主题）。
 
+### 6.2 静息态：问候 + 大搜索胶囊 + 建议行
+
+「无关键词 · 无句式 · 无错误」时面板进入 `.gs-panel.is-hero`，按 [26 §6](../ui-themes/26-visual-variant-decisions-20261218.md) 的场景分配落地
+（对齐参考稿「随时可以开始」的形态，2026-12-18 用户确认）：
+
+- **问候**：`.gs-hero-greet` 按本地时间段取一句（`globalSearchGreeting`，纯函数）；
+  副标题只在无项目作用域时给「输入关键词，或直接说一句话」，项目作用域下换成「在「X」里找什么？」。
+- **大搜索胶囊**：面板自有输入行时（模态形态）`.gs-panel.is-hero > .gs-input-row` 升格为胶囊
+  （`--radius-pill`、1px 环走 `box-shadow`、输入 15px、高 50px）；**下拉形态不复制第二个输入框**——
+  输入行 portal 在顶栏字段里，面板只出现问候与建议行。
+- **建议行**（`.gs-suggest`）：4 条，点一下就写入关键词并聚焦输入框。三条句式建议
+  （今天要做什么 / 本周完成了什么 / 逾期任务）走帧表解析，一条（组件库 · Select）走普通检索；
+  `globalSearchSuggestions.test.ts` 用 `looksLikePhrase` 守住「点了不会空转」。
+  建议行不参与 flat 键盘序（与最近搜索/命令组的序号无关），只按 Tab 可达。
+- **不铺灰色画布**：用户明确排除，结果区/建议区底色保持透明、卡片与面板同面；
+  `.gs-body` / `.gs-suggest` 背景必须为 `transparent`（`capture-hero.mjs` 回读计算样式守住）。
+- **替代关系**：原「句式示例」静态条与「输入关键词开始搜索」空态不再渲染，可发现性由可点建议行承担；
+  命令组与最近搜索仍在建议行之下，顺序与 flat 键盘序不变。
+- **核对**：`output/global-search-cards/hero-check.html` + `capture-hero.mjs`（生产 CSS，
+  浅色 / 深色 / 360 窄宽三张）；组件用例见 `GlobalSearchDialog.test.tsx` 的「静息态」一组。
+
 ## 7. 目标跳转机制
 
 `openResult` 记录最近搜索并关闭弹层。站内定位与句式查询经 `globalSearchNavigation` 调用 `setTab`，只在其 `after` 回调里投递一次性意图或切换子页。草稿待确认时先等用户选择，取消或保存中不投递。目标模块消费 `pendingLocate` 后用 `consumeLocate()` 清除。命令入口的快速录入、展开设置、运行工作流和进入场景也遵守同一门禁。

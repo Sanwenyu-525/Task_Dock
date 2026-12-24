@@ -20,7 +20,7 @@
 | [08-file-transfer.md](08-file-transfer.md) | 文件互传：幂等上传、完成对账、下载校验、本机任务与共享发件箱权限 | `docs/ARCHITECTURE.md` 手机文件互传章 |
 | [09-share-receive.md](09-share-receive.md) | 系统分享接收（2026-11-12 文本-only 规范；已扩展为文本/图片/文件/多选，见 14） | —（手机端专项） |
 | [10-widget.md](10-widget.md) | 主屏小组件 2×2 / 4×2：快照、点击路由、刷新与主题 | —（手机端专项） |
-| [11-background-sync-design.md](11-background-sync-design.md) | 后台/自动同步方案评估（设计；前台自动同步已落地，见 14 §7） | — |
+| [11-background-sync-design.md](11-background-sync-design.md) | 后台/自动同步方案评估（前台自动同步已落地，见 14 §7；后台仅拉取已落地代码层，默认关闭，见 §6） | — |
 | [12-transport-security.md](12-transport-security.md) | 传输安全索引：威胁模型、SPKI 固定、fail-closed、偏差与安全验收矩阵 | `docs/ARCHITECTURE.md` 四、安全设计 / 手机配对章 |
 | [13-android-screen-control.md](13-android-screen-control.md) | 桌面端 Android 屏幕镜像/独立虚拟屏：会话状态机、设备去重、应用选择、截图与诊断 | `docs/ARCHITECTURE.md` 窗口与子进程章 |
 | [14-capture-and-quick-entry.md](14-capture-and-quick-entry.md) | 统一采集中心、拍照/相册/文件、语音速记、分享接收增强、系统快捷方式、前台自动同步与附件传送 | —（手机端专项） |
@@ -35,10 +35,246 @@
 
 任务级验收报告在 `tmp/acceptance/mobile-app-skeleton/report.md`（`tmp/` 不入库）。
 
-## 当前状态（2026-12-14 更新）
+## 当前状态（2026-12-19 更新）
 
 > 更正（2026-11-12）：配对与同步自 2026-11-09 起已实现并真机验证；本节此前部分条目
 > 仍写「未实现」，以代码为事实源已更正。传输自 2026-11-12 起为 TLS-only（协议 v2）。
+
+### 2026-12-19 三板块状态评审（数据同步 / 便捷功能 / 远控）
+
+评审口径：以代码为事实源核对 `apps/mobile` 与 `src-tauri/src/mobile_sync`，**未做真机验证**；
+每条结论标注「代码层 / 已验证」。本轮实测（2026-12-18 夜）：`npx tsc --noEmit` exit 0；
+`npx vitest run` **107 文件 / 1201 例全过**（vitest `Start at 23:57:22`，耗时 106s）。
+
+#### 1. 数据同步：工程完整度高，覆盖面偏窄
+
+已落地的硬事实：
+
+- 实体 7 类：`apps/mobile/src/lib/sync/protocol.ts:8-15`（`task` / `capture` / `note` /
+  `life_item` / `life_event` / `life_event_item` / `life_document_link`）；手机本地查询同一
+  集合见 `src/db/sync.ts:128`。桌面触发器：`src-tauri/src/db/migrations/part_02.rs:547-600`
+  （tasks / notes / quick_capture_items）、`src-tauri/src/commands/life/mod.rs:118-166`
+  （4 张生活表）。
+- 限流与批量：桌面 `src-tauri/src/mobile_sync/sync.rs:51-55`（`MAX_PULL_LIMIT = 500`、
+  `MAX_PUSH_OPS = 100`、`SYNC_MAX_BODY = 1 MiB`）；手机 `src/lib/sync/engine.ts:32-38`
+  （`PAGE_SIZE = 500`、`MAX_PAGES = 10`、`MAX_BATCH_OPS = 50`、`MAX_BATCH_BYTES = 700 KiB`）。
+- 传输与加密：`src/lib/sync/crypto.ts:16-17` 的 AAD 绑定「方法 + 路径」；`engine.ts:164-174`
+  缺 SPKI 指纹时 fail-closed（仅测试注入可绕过）；一轮同步 = pull → push → 再 pull
+  （`engine.ts:156-234`）；`src/db/syncConnection.ts:18-19` 只保存一条配对连接。
+- 冲突：整条记录级乐观锁，`src-tauri/src/mobile_sync/sync.rs:419-436`（`latest != op.base_rev`
+  → `revision_mismatch`，不做字段级合并）。
+- 前台自动同步：`src/lib/sync/autoSync.ts:20-28`（5min 最小间隔、8s 防抖、
+  30s–300s 退避、`enabled` / `wifi_only` / `transfer_attachments` 三个开关）。
+
+缺口（同一轮核对）：
+
+- **只在前台同步**：`apps/mobile/package.json` 依赖与 `app.json:25-62` 插件表里没有任何
+  后台任务 / WorkManager 类库；退后台即停（与 11 号文档、14 §7 一致）。
+- **日志无清理**：全仓 `src-tauri/src` 对 `sync_changes` 只有触发器 `INSERT` 与 pull 的
+  `SELECT`（`sync.rs:211`），不存在 `DELETE FROM sync_changes`。
+- **一对一局域网**：单一连接键（`syncConnection.ts:18`），一台手机 ↔ 一台桌面；无跨网、无多端。
+- **未同步域**：`src/lib/entryRegistry.ts:289-365` 的 7 条 `unavailable`
+  （`dev-workbench` / `scene-workspace` / `project-space` / `feature-board` / `workflow` /
+  `ai-assistant` / `clipboard`）。
+- 矩阵此前**未单列生活实体同步**（代码与 [07-sync.md](07-sync.md) 已有），本次补一行（见下）。
+
+#### 2. 便捷功能：能力面齐全，卡在真机与后台
+
+- 统一采集中心：路由键 `src/lib/nav.ts:16-36`；页面在 `src/features/capture/`（拍照 / 相册 /
+  文件 / 文本 / 语音 / 扫描 / 暂存架）。
+- 分享接收：`android/app/src/main/AndroidManifest.xml` 的 `SEND` / `SEND_MULTIPLE`
+  intent-filter 覆盖 `text/*`、`image/*`、`audio/*`、`application/*`；原生模块
+  `modules/share-intent/.../ShareIntentModule.kt`。
+- 快捷方式：`android/app/src/main/res/xml/shortcuts.xml` 4 个静态 shortcut
+  （`capture` / `camera` / `voice` / `task`），跳板 `ShortcutActivity`
+  （`modules/launch-intent/android/src/main/AndroidManifest.xml`，`exported="true"`）。
+- 小组件：主清单注册 `TaskDockWidget4x2` / `TaskDockWidget2x2` 两个 receiver，
+  `TaskDockWidgetProvider.kt` 在 `onUpdate` 读 `WidgetStore.load`，
+  `taskdock_widget_2x2_info.xml` / `4x2_info.xml` 均为 `updatePeriodMillis="0"`（无周期轮询）。
+- 工作台入口注册表：`src/lib/entryRegistry.ts` 共 33 条——26 条 `available`（含默认隐藏的
+  `cast` 与 5 个效率工具）、7 条 `unavailable`；`kv('workbench_entries')` 与桌面端独立。
+- 依赖面：`apps/mobile/package.json` 除上述外无后台调度库；`expo-notifications` 是唯一与
+  系统后台行为相关的依赖。
+- 真机现状沿用矩阵：小组件 vivo OriginOS 阻断（第 10 篇）、语音转文字 / 文档扫描真机未验证
+  （第 19 篇）、后台提醒不投递（第 04 篇 §6）、iOS 未做。
+
+#### 3. 远控：通道与宿主齐备，手机端没有出口；跨网只到 P3
+
+- **桌面通道已建**：`src-tauri/src/mobile_sync/server/router.rs:57-65` 的精确路由只有 8 条
+  （health / pair / ping / changes / ops / shelf/groups / cast/ticket / actions），加上
+  `router.rs:78-81` 的 `GET /v1/actions/{id}`；文件互传走 `router.rs:38-55` 的
+  `parse_file_route`。白名单 4 个动作在 `remote_actions/mod.rs:34-41`，限额在 `62-79`
+  （动作表 64 条 / TTL 30min、幂等 10min / 128 条、每设备 20 次 / 60s、剪贴板文本上限
+  100 000 字符）；宿主 `remote_actions/host.rs:66-107` 走既有命令层
+  （`workflows::engine::start_run` / `cancel_run`、`commands::scenario::enter`、
+  `clipboard::store::record_capture`），`src-tauri/src/lib.rs:1320-1324` 启动时
+  `attach_host(AppActionHost)`。
+- **手机侧只有服务层**：`src/features/actions/service.ts:22-26,181-204`（15s 请求超时、
+  1s 轮询、120s 预算 + 4 个类型化包装）；全量检索 `apps/mobile/src` 的 `*.ts,*.tsx`，
+  除 `features/actions/` 自身与 `__tests__/validate.test.ts` 外**没有任何引用** → 无页面、
+  无按钮、无调用点。`21-remote-actions.md:138` 已写明「本刀不新增页面」，但能力状态矩阵
+  原「远程动作通道」行未点出「无 UI 出口」（本次已在矩阵补注）。
+- **目录接口缺失**：路由表没有工作流 / 场景 / 剪贴板列表端点，手机拿不到可提交的 `id`
+  （`router.rs:57-65`）；即使现在补 UI 也只能让用户手填 UUID。
+- **入口注册表口径滞后**：`src/lib/entryRegistry.ts:334-343` 的 `workflow` 仍写
+  `unavailable`、reason「移动端没有执行通道」；`301-310` 的 `scene-workspace` 同理。
+  对「手机端可点的入口」成立，对「通道」不成立——本次不改代码，留作 P0。
+- **投屏 3A 是单向画面**：`modules/cast-stream` 只做 `MediaProjection` 抓帧 → JPEG → TLS
+  帧流；`20-cast-streaming.md:14-17` 明确不做「音频、剪贴板、触摸/按键回传」；入口
+  `App.tsx:451-452` + `entryRegistry.ts:366-378`（默认隐藏）。真机未验证。
+- **跨网远控（Personal Hub）只到 P3**：`src-tauri/src/personal_hub/mod.rs:6-12` 写明已实现
+  仅 P1 常驻服务 + P3 身份/配对；「P2 云端服务端、P4 WebRTC/信令、P5 本机认证、P6 远控
+  采集与输入」禁止提前实现。手机端 `src/lib/hub/` 只有配对客户端（`hubClient.ts` /
+  `pairing.ts` / `identity.ts` / `audit.ts`），没有远控会话。
+- **口径提醒**：`commands/virtual_display.rs`、`commands/projection_window/`（第 13 篇）
+  是桌面用 ADB/scrcpy 控制 Android 屏幕，方向为桌面 → 手机，不属于手机远控桌面。
+
+#### 4. 本次对矩阵 / 限制清单的补注（不覆盖历史结论）
+
+| 位置 | 原文要点 | 补注 |
+|---|---|---|
+| 能力状态矩阵 · 远程动作通道 | 「已实现（代码层）… 真机未验证」 | 追加：**手机端只有 `features/actions/` 服务层，无 UI 调用点；路由表无工作流/场景目录接口；`entryRegistry` 的 `workflow` / `scene-workspace` 仍标 `unavailable`**——现状是「curl 能用、App 不能用」 |
+| 能力状态矩阵 · 手机投屏 3A | 「MediaProjection 抓帧 → …」 | 追加：**单向画面**，不做音频 / 剪贴板 / 触摸按键回传（20 号文档 §1） |
+| 能力状态矩阵 | （缺行） | 新增「生活实体同步（`life_item` / `life_event` / `life_event_item` / `life_document_link`）」：**已实现**（触发器 `commands/life/mod.rs:118-166`，手机端 `db/lifeSync.ts`）；整条记录级冲突、依赖延后重放见 [07-sync.md](07-sync.md) |
+| 已记录的已知限制 | （缺条） | 追加：远程动作无手机端页面与目标目录；动作记录只在桌面内存（重启即丢），不做推送，手机轮询 |
+| 已知限制 · `sync_changes` | 「日志尚无保留期清理」 | 2026-12-19 复核仍成立（全仓无 `DELETE FROM sync_changes`） |
+
+**建议顺序（本轮未执行）**：P0 = 加只读目录端点（工作流 / 场景 `id + 名称`）+ 把
+`features/actions/service.ts` 接到设备页或工作台一块「远程动作」面板，并同步修改
+`entryRegistry` 中 `workflow` / `scene-workspace` 的 reason；P1 = `sync_changes` 保留期清理、
+字段级（或按字段子集）冲突合并、WorkManager 仅 pull 的周期性后台同步；P2 = 按阶段门
+先 P5 再 P6，不跳步做跨网远控。
+
+#### 5. 2026-12-19 P0 落地：远程动作面板（S4.2，代码层）
+
+> 以下为本节第 3 小节「手机侧只有服务层 / 目录接口缺失 / 入口口径滞后」三条缺口的后续落地，
+> 原文保留作评审时点的历史记录。
+
+- 桌面端新增只读目录 `GET /v1/catalog`（`src-tauri/src/mobile_sync/server/catalog_routes.rs`，
+  路由注册在 `router.rs`）：与 `/v1/actions` 同 bearer 鉴权与开关校验（关闭时 503
+  `mobile_sync_disabled`），**字段白名单**只下发工作流 `{id,name,description,enabled,step_count}`
+  与场景 `{id,name,icon,app_count,url_count,folder_count}`，不下发步骤参数、应用路径、网址或目录；
+  新增 3 个接口测试（鉴权/白名单/空库/开关）。
+- 手机端 `features/actions/` 补 `fetchCatalog` / `parseCatalog` / `newIdempotencyKey`；
+  新增 `screens/RemoteActionsScreen.tsx`（路由 `remote_actions`）：列工作流（运行 / 取消运行，
+  停用置灰）与场景（进入），底部剪贴板文本推送；失败原样展示桌面端 reason；未配对引导去配对。
+- `entryRegistry` 的 `workflow` 与 `scene-workspace` 由 `unavailable` 改为 `available`，
+  `launch` 指向 `remote_actions`（`defaultVisible:false`）；`DeviceScreen` 新增「远程动作」入口。
+  注册表变为 28 条可用 / 5 条暂不可用（`dev-workbench` / `project-space` / `feature-board` /
+  `ai-assistant` / `clipboard`）。
+- 测试：手机端 `npx tsc --noEmit` exit 0，`npx vitest run` **108 文件 / 1214 例全过**（改前 107 / 1201）；
+  桌面端 `TASK_DOCK_TEST_MANIFEST=1 cargo test --lib mobile_sync::server::tests::catalog`
+  **3 passed / 0 failed**（exit 0）。验收报告 `tmp/acceptance/mobile-remote-actions-panel/report.md`。
+  **真机未验证**（无设备在位，ENVIRONMENT BLOCKED）。
+- 后续：P1 三项（保留期整理、按字段合并、后台仅拉取）与剩余「自动字段级合并」已落地代码层，
+  见 §6、§7、§8、§9；P2（Hub P5→P6）未开始。
+
+#### 6. 2026-12-19 P1-①：同步变更日志 90 天保留期整理
+
+> 对应评审与已知限制「`sync_changes` 随写操作增长；90 天保留期与清理任务未实现」，
+> 现已在桌面端落地；原文保留作历史记录，详见 [07-sync.md](07-sync.md) §3.5。
+
+- **策略**：`mobile_sync/retention.rs` 的 `prune_sync_changes` 删除「`changed_at` 早于 90 天且
+  同记录仍有更新行」的中间历史；**每条记录永远保留最新一行**（含墓碑），最近 90 天一行不删。
+- **安全性**：旧游标 `since` 之后有变化的记录其最新行 `seq` 必大于 `since` 且仍在日志中，
+  旧手机回来 pull 仍拿到当前完整状态；`rev = MAX(seq)` 不变 → push `base_rev` 冲突判定不变；
+  协议与手机端零改动，旧 APK 无需升级。
+- **调度**：`lib.rs` 启动时接线 `spawn_retention_worker`：启动立即一次 + 每 24h 一次，
+  随应用退出信号结束，与「允许手机连接」开关无关。
+- **测试**：`TASK_DOCK_TEST_MANIFEST=1 cargo test --lib mobile_sync::retention` **4 passed / 0 failed**
+  （折叠规则、旧游标 pull 与 push base_rev、墓碑保留与幂等、非法保留天数）。
+  证据 `tmp/acceptance/mobile-sync-retention/report.md`。
+- **未覆盖**：`sync_ops` 幂等表仍无清理；字段级合并、WorkManager 后台同步仍为 P1 待办。
+
+#### 7. 2026-12-19 P1-②：冲突页「按字段合并」（任务 / 笔记 / 收集箱）
+
+> 对应评审 P1「字段级（或按字段子集）冲突合并」与已知限制「冲突是整条记录级」。本轮落地的是
+> **按字段子集的手动合并**（不自动判定冲突、不自动消解），详见 [07-sync.md](07-sync.md) §4.4。
+
+- **数据层**：新增 `apps/mobile/src/db/conflictMerge.ts`：
+  - `readConflictMergePreview(conflict)` 读取本机记录与冲突里的桌面快照，按实体白名单列出
+    字段并标注两端值是否不同（不可合并时给原因：生活实体 / 桌面端已删 / 本机已删 /
+    缺少快照 / 快照不匹配）；
+  - `resolveConflictWithMerge(conflict, choices)` 在事务内校验冲突快照仍是最新
+    （复用 `takeConflictInTx`），按字段选择（缺省本机、`"server"` 取桌面端）写回本机新记录，
+    `server_rev` 对齐桌面端 `rev`，清掉冲突守卫后 `requeueCurrentVersion` 重新入队 `update`；
+    桌面端若又改过，下一次同步会再次产生冲突。
+- **合并字段白名单**：任务 标题/描述/状态/优先级/分类/标签/截止时间/提醒时间/提前提醒/重复规则/
+  完成时间；笔记 标题/正文/置顶/收藏；收集箱 内容/类型。不含 `createdAt`/`updatedAt`/`clientId`。
+- **界面**：`ConflictScreen` 对可合并且存在差异字段的冲突显示「按字段合并（N 项不同）」，
+  展开后逐字段二选一（本机 / 桌面端，标出当前选择），底部「应用合并并重新发送」→ 合并写回
+  + `syncNow()`。生活实体、任一端已删除或没有差异时不显示入口。
+- **兼容性**：协议与桌面端零改动，无 schema 迁移；`db/sync.ts` 仅把既有
+  `takeConflictInTx` / `requeueCurrentVersion` 导出供复用。
+- **测试**：`conflictMerge.test.ts` 6 例（任务/笔记/收集箱合并与重入队、不可合并原因、
+  冲突快照过期拒绝、不支持实体报错）、`conflictScreenMerge.test.ts` 2 例（展开/切换/应用、
+  不展示入口）、既有 `sync.test.ts` 回归通过；全量 vitest 结果见
+  `tmp/acceptance/mobile-conflict-field-merge/report.md`。**真机未验证**。
+- **未覆盖**：自动字段级合并/自动冲突消解、生活实体按字段合并仍待做。
+
+#### 8. 2026-12-19 P1-③：后台仅拉取周期同步（WorkManager，默认关闭）
+
+> 对应评审 P1「WorkManager 仅 pull 的周期性后台同步」。采用 11 号设计推荐的官方包路径
+> （`expo-background-task`，Android 底层 WorkManager），范围收紧为**只 pull / 默认关闭 / 用户显式开启**；
+> 边界登记在 `apps/mobile/AGENTS.md` §1.2，设计见 [11-background-sync-design.md](11-background-sync-design.md) §6。
+
+- **仅拉取引擎**：`engine.ts` 新增 `pullOnlyNow()`，与 `syncNow()` 共用单飞与 `execute` 主体；
+  只跑 `pullAll`（最多 10 页），不读/不写 outbox、不打 `/v1/ops`、不做 push 后二次 pull；
+  同配对有完整同步在途时直接复用该轮结果。
+- **开关与门禁**：kv `sync.background.pull_enabled` 默认关（同步页「后台仅拉取」开关，
+  替换原「不支持常驻」占位）；`decideBackgroundPull` 纯判定：后台开关 → 前台自动同步总开关 →
+  已配对且非旧连接 → 有令牌 → 仅 Wi-Fi 开关下只允许非计费网络（未知 fail-closed）→ 同步不在途。
+- **调度**：`backgroundTask.ts` 在入口 `index.ts` 注册 `taskdock-background-pull`；开启且已配对时
+  `registerTaskAsync(..., { minimumInterval: 30 })`，关闭/解除或清空配对注销，配对成功后按开关
+  恢复；任务只在判定通过后调用 `pullOnlyNow()`，异常返回 `Failed` 交系统退避，跳过返回 `Success`。
+- **依赖与原生**：新增 `expo-background-task ~58.0.15`、`expo-task-manager ~58.0.16`
+  （传递 `unimodules-app-loader`，node_modules 约 454 KB；Gradle 引入 work-runtime-ktx:2.10.5）；
+  `app.json` 加 `expo-background-task` 插件。prebuild 后合并清单含 WorkManagerInitializer /
+  SystemJobService / TaskJobService / TaskBroadcastReceiver 与 WorkManager 自带的
+  `RECEIVE_BOOT_COMPLETED` 重排接收器；`allowBackup=false` 与两条 `tools:node="remove"` 保持不变。
+- **测试与构建**：`backgroundPull.test.ts` 6 例、`backgroundTask.test.ts` 7 例、`engine.test.ts`
+  新增 `pullOnlyNow` 2 例；`npx tsc --noEmit` exit 0；全量 vitest **112 文件 / 1238 例全过**；
+  `npx expo prebuild --platform android --clean --no-install` 成功；Gradle
+  `:app:processDebugMainManifest` 与 `:app:compileDebugKotlin` BUILD SUCCESSFUL。
+  证据 `tmp/acceptance/mobile-background-pull/report.md`。
+- **未验证（ENVIRONMENT BLOCKED / 仅方案验证）**：无真机，系统唤醒频率、vivo 后台存活率、
+  杀进程后 headless JS 冷启动、后台 SecureStore/SQLite、锁屏/断网切换均未验证；未打 APK。
+- **仍不做**：后台 push、后台附件上传、iOS 后台任务、常驻服务/轮询或应用自有 BOOT 接收器。
+
+#### 9. 2026-12-19 P1-④：自动字段级合并 / 自动冲突消解（任务 / 笔记）
+
+> 对应评审 P1「字段级（或按字段子集）冲突合并」与已知限制「无字段级自动合并」的剩余项：
+> 两端改**不同字段**时不再弹冲突，由桌面端自动合并并确认；真正同字段改成不同值、删除、
+> 收集箱 / 生活实体仍进入冲突页手动处理。协议与实现见 [07-sync.md](07-sync.md) §3.4、§4.3。
+
+- **手机端基线记录**：新增 `apps/mobile/src/db/outboxBase.ts`（`taskBaseSnapshot` /
+  `noteBaseSnapshot` / `pickBaseFields` / `attachBaseFields` / `utf8ByteLength`）。`updateTask`、
+  `toggleTask`（status 与重复任务 advance）、`updateNote` 在 outbox payload 附带
+  `base_fields`：仅本次实际改动字段的修改前值，归一化口径与桌面 `load_*_change` 一致
+  （空分类 / `advanceMinutes=0` / 空重复规则→`null`，priority 夹 0..3）。
+  `buildPendingOps` 合并同记录多次编辑：同字段保留最早一行的基线；仅 `task` / `note`、
+  `base_rev>0`、组内每条非删除行都有合法基线且非空时，才在 push op 携带 `base_fields`。
+  单条基线序列化超过 32KB（`OUTBOX_BASE_FIELDS_MAX_BYTES`）时省略（如旧正文很长），
+  退回手动冲突。协议 `Op.base_fields` 为可选字段。
+- **桌面端三方合并**：`SyncOp` 增加 `#[serde(default)] base_fields`（旧手机不传照常走原流程；
+  旧桌面忽略未知字段，手机新字段不会破坏旧端）。`apply_task_op` / `apply_note_op` 在
+  `latest_seq != base_rev` 时调用 `auto_merge_patch`：客户端新值==基线→保留桌面值；
+  桌面当前值==基线→采用客户端值；两端收敛同值→无需写入；两者都改且不同→原
+  `revision_mismatch`。全部字段可合并时用仅含客户端实际改动字段的缩窄补丁调用既有
+  `update_*_from_patch`（缺失键=不改，桌面改过的其它字段保持），再 `ack_op`；空补丁只 ack。
+  合并落库产生新 `sync_changes` 行，手机随后二次 pull（含暂缓页重放）拉回最终合并态。
+- **不自动合并的边界**：删除 / `promote`、收集箱、生活实体、`base_rev=0` 创建、基线缺失 /
+  不完整（如 `requeueCurrentVersion` 的通用 update 行）、同字段两端改成不同值、旧客户端；
+  没有「最后写入者覆盖」。
+- **测试与验证**：手机端新增 `src/db/__tests__/autoMergeBaseFields.test.ts` 12 例（纯函数归一化
+  与字节预算、updateTask / toggle（含重复任务 advance）/ updateNote 入队基线、多编辑合并
+  保留最早基线、缺基线行与新建不携带、超大旧正文省略基线）；`npx tsc --noEmit` exit 0；
+  全量 vitest **113 文件 / 1250 例全过**（改前 112 / 1238）。桌面端新增单测 7 例
+  （`push_auto_merge*` 6 例 + `push_delete_still_conflicts_with_base_fields_present` 1 例；
+  覆盖异字段合并且不覆盖桌面改动、同字段异值冲突、收敛/改回基线、空分类归一化、笔记
+  合并与冲突、基线不完整/旧客户端回退、删除仍冲突）。证据
+  `tmp/acceptance/mobile-auto-field-merge/report.md`。**真机未验证**（无设备在位）。
+- **仍未做**：收集箱 / 生活实体自动合并、冲突页自动消解 UI、P2（Hub P5→P6）。
 
 ### 2026-11-23 P1 可靠性加固（Dev 验收，不含真机）
 
@@ -105,8 +341,9 @@
 |---|---|
 | 配对 / 设备身份 / 连通性测试 | **已实现并在物理机验证**（v2：2026-11-13 vivo V2323A ↔ 真实桌面服务，深链=扫码等价载荷预置 SPKI 指纹，配对 200 + 设备入库 + 撤销 401 + 重配对恢复）；见 [06-pairing.md](06-pairing.md) §8 |
 | 任务同步 / 冲突检测 / 墓碑 | **已实现并在物理机验证**（v1 2026-11-09；v2 2026-11-13 真机双向：手机 push 桌面落库、桌面 push 手机 pull cursor 0→3 applied:3），见 [07-sync.md](07-sync.md) |
-| 收集箱 / 笔记同步 | **已实现并在物理机验证**（2026-11-09）；字段级自动合并、后台同步未实现 |
-| `server_rev` / 墓碑日志（收集箱、笔记） | **已建**（v5）；日志保留期清理未实现 |
+| 收集箱 / 笔记同步 | **已实现并在物理机验证**（2026-11-09）；**2026-12-19 更新**：冲突页支持任务 / 笔记 / 收集箱按字段子集手动合并（见 [07-sync.md](07-sync.md) §4.4 与本节 §7）；任务 / 笔记已支持自动字段级合并（两端改不同字段或收敛则桌面端自动合并，同字段异值 / 删除 / 缺基线仍冲突，§9）；收集箱 / 生活实体无自动合并；后台仅拉取已落地代码层（默认关闭，§8） |
+| 生活实体同步（`life_item` / `life_event` / `life_event_item` / `life_document_link`） | **已实现**（触发器 `commands/life/mod.rs:118-166`，手机端 `db/lifeSync.ts`）；整条记录级冲突、依赖延后重放见 [07-sync.md](07-sync.md)（2026-12-19 补行） |
+| `server_rev` / 墓碑日志（收集箱、笔记） | **已建**（v5）；日志保留期清理未实现（2026-12-19 复核：全仓无 `DELETE FROM sync_changes`）。**2026-12-19 P1 更新：已实现 90 天保留期整理**——`mobile_sync/retention.rs` 折叠超过 90 天的中间历史、每条记录保留最新一行（含墓碑），游标与 `rev` 语义不变，协议零改动；`sync_ops` 仍无清理，见 [07-sync.md](07-sync.md) §3.5 |
 | TLS + SPKI 指纹固定 | **已实现并在真机端到端验证**（2026-11-13）：TLS-only、叶证书（`Profile::Leaf`，旧 CA 证书自动轮换）、SPKI 预置指纹、缺指纹 fail-closed 三入口；修复 `SecureHttpModule` 未落地 method/headers/body（曾致配对 405、同步/文件 401）。见 [12-transport-security.md](12-transport-security.md) |
 | 系统分享接收（`ACTION_SEND` text/plain） | **已实现并在真机验证**（2026-11-12，vivo V2323A）：冷启动、运行中 `onNewIntent`、4500 字截断（DB 实测 4000）、确认后落收集箱均 PASS；取消空态与图片分享未执行。见 [09-share-receive.md](09-share-receive.md) |
 | 系统分享接收（图片 / 文件 / 多选，`SEND_MULTIPLE`） | **已实现**（2026-11-14）：流式复制到私有目录、9 项/50MB/200MB 上限、逐项失败隔离、签名去重，落地页为统一采集中心；真机实测结果见 `tmp/acceptance/mobile-efficiency/report.md`。见 [14-capture-and-quick-entry.md](14-capture-and-quick-entry.md) |
@@ -114,14 +351,14 @@
 | 语音速记 | **已实现**（2026-11-14）：本地 AAC 录制、计时、试听、取消清理。2026-12-14 起语音页为双模式：**录音保存**（保留音频，界面明示「尚未转写」）与**转成文字**（系统 `SpeechRecognizer`，见下行） |
 | 语音转文字 | **已实现（2026-12-14，代码层）**：`modules/speech-recognition`，Android 13+ 且装中文离线包时走 `createOnDeviceSpeechRecognizer` 纯离线，否则回退系统服务并在界面明示「经过系统语音服务」；与录音互斥（同一麦克风）。真机未验证，见 [19](19-doc-scan-and-speech.md) §2 |
 | 文档扫描：手动四角 + 透视校正 | **已实现（2026-12-14，代码层）**：编辑页第三模式，拖四角 → `TaskDockMedia.warpQuadAsync`（`Matrix.setPolyToPoly`）→ JPEG；拒绝退化/自交/过小选区，输出上限 12MP。自动边缘检测与 OCR 未实现。真机未验证，见 [19](19-doc-scan-and-speech.md) §1 |
-| 手机投屏（3A：手机推流 → 桌面窗口） | **已实现（2026-12-14，代码层）**：`modules/cast-stream` 的 `MediaProjection` 抓帧 → JPEG(q70, 长边≤1280, 5fps) → TLS 帧流（一次性票据 + SPKI 固定）→ 桌面「手机互传 → 手机投屏」显示；会话以 `mediaProjection` 类型前台服务运行，通知带「停止」。**同轮新增的唯一前台服务例外**（`AGENTS.md` §1.1）。真机未验证（无设备在位），见 [20](20-cast-streaming.md) |
-| 远程动作通道（S4.1：手机让桌面做事） | **已实现（2026-12-14，代码层）**：`POST /v1/actions` + `GET /v1/actions/{id}`，白名单只有 `workflow.run` / `workflow.cancel` / `scenario.launch` / `clipboard.push`；含参数校验、幂等键、每设备 20 次/分钟限流、`security_audit_log` 留痕。**动作记录只在内存**（桌面重启即丢），不做推送，手机轮询。真机未验证，见 [21](21-remote-actions.md) |
+| 手机投屏（3A：手机推流 → 桌面窗口） | **已实现（2026-12-14，代码层）**：`modules/cast-stream` 的 `MediaProjection` 抓帧 → JPEG(q70, 长边≤1280, 5fps) → TLS 帧流（一次性票据 + SPKI 固定）→ 桌面「手机互传 → 手机投屏」显示；会话以 `mediaProjection` 类型前台服务运行，通知带「停止」。**同轮新增的唯一前台服务例外**（`AGENTS.md` §1.1）。**单向画面**，不做音频 / 剪贴板 / 触摸按键回传（20 号文档 §1）。真机未验证（无设备在位），见 [20](20-cast-streaming.md) |
+| 远程动作通道（S4.1：手机让桌面做事） | **已实现（2026-12-14，代码层；仅桌面通道 + 手机服务层）**：`POST /v1/actions` + `GET /v1/actions/{id}`，白名单只有 `workflow.run` / `workflow.cancel` / `scenario.launch` / `clipboard.push`；含参数校验、幂等键、每设备 20 次/分钟限流、`security_audit_log` 留痕。**动作记录只在内存**（桌面重启即丢），不做推送，手机轮询。**手机端只有 `features/actions/` 服务层，全仓无任何 UI 调用点；路由表没有工作流/场景目录接口（手机拿不到 `id`）；`entryRegistry` 的 `workflow` / `scene-workspace` 仍标 `unavailable`**（2026-12-19 补注，现状是「curl 能用、App 不能用」）。**（2026-12-19 S4.2 更新：已新增 `GET /v1/catalog` 只读目录与手机端 `RemoteActionsScreen` 面板，上述 UI/目录/入口缺口已闭合；动作记录只在内存、不推送仍成立；真机仍未验证）**。见 [21](21-remote-actions.md) |
 | 系统快捷方式（长按图标） | **已实现**（2026-11-14）：4 个静态 shortcut + 跳板 Activity，冷/热启动统一入口；磁贴与通知常驻未做 |
-| 前台自动同步 / 待同步计数 / 失败退避 | **已实现**（2026-11-14）：回前台与本地写入后自动同步，单飞 + 8s 防抖 + 5min 最小间隔 + 30s–5min 退避；**仅前台**，后台同步仍未实现 |
+| 前台自动同步 / 待同步计数 / 失败退避 | **已实现**（2026-11-14）：回前台与本地写入后自动同步，单飞 + 8s 防抖 + 5min 最小间隔 + 30s–5min 退避；**仅前台**，后台同步仍未实现。**2026-12-19 更新**：可选的「后台仅拉取」已落地代码层（默认关闭、只 pull，见 §8），后台 push 仍未实现 |
 | 采集附件传送（独立生命周期） | **已实现**（2026-11-14）：`transfer_state` pending→uploading→sent/failed/skipped，复用 `/v1/files`；默认不自动传 |
 | 主屏小组件（AppWidgetProvider 2×2 / 4×2） | **已实现**：标准 AOSP 模拟器真实添加 PASS（pin 确认弹窗 → 落桌面 4×2 → 显示真实任务数据，2026-11-13）；**vivo OriginOS 桌面复现阻断**（`requestPinAppWidget` 无系统弹窗、组件面板不列标准 AppWidget），应用内提示已改为带手动兜底路径；vivo 落桌面/点击/刷新未验证。见 [10-widget.md](10-widget.md) |
 | 文件互传（v2） | **已实现并在真机双向验证**（2026-11-13）：桌面→手机 16KB（三方 SHA-256 一致，**手机端本地复核生效**）、手机→桌面 8KB（桌面 inbox 哈希一致）；取消/路径穿越/清理/重复请求由协议级 42/42 覆盖。见 [08-file-transfer.md](08-file-transfer.md) |
-| 后台 / 自动同步、远程推送 | **前台自动同步已实现（2026-11-14）**；后台任务调度与远程推送仍**未实现**（不改默认承诺，见 [11-background-sync-design.md](11-background-sync-design.md) 与 14 §7） |
+| 后台 / 自动同步、远程推送 | **前台自动同步已实现（2026-11-14）**；后台任务调度与远程推送仍**未实现**（不改默认承诺，见 [11-background-sync-design.md](11-background-sync-design.md) 与 14 §7）。**2026-12-19 更新**：后台任务调度已有「后台仅拉取」例外（opt-in、默认关闭、只 pull，expo-background-task/WorkManager，代码层真机未验，见 §8 与 11 §6）；后台 push 与远程推送仍未实现 |
 | iOS | 未验证（本机无 macOS/Xcode），本轮只做 Android |
 
 ### 已记录的已知限制
@@ -132,7 +369,19 @@
 - 重复规则按自然日/自然周计算，不支持法定节假日与调休。
 - 任务同步需手动点「立即同步」：已由 2026-11-14 的前台自动同步缓解（回前台 / 本地写入后
   自动补齐，仍无后台常驻），见 14 §7。
-- 同步冲突按整条记录处理，没有字段级自动合并；`sync_changes` 日志尚无保留期清理。
+- 同步冲突按整条记录处理；`sync_changes` 日志尚无保留期清理。
+  （2026-12-19 更新：`sync_changes` 已实现 90 天折叠整理（每条记录保留最新一行，旧游标
+  仍可拉到最新状态）；`sync_ops` 幂等表仍无清理；冲突页已支持任务 / 笔记 / 收集箱按字段
+  手动合并（白名单字段子集）；任务 / 笔记已支持**自动**字段级合并（两端改不同字段或收敛
+  则桌面端自动缩窄补丁落库并 ack，见 07 §3.4；同字段两端改不同值、删除、收集箱、生活实体
+  与缺基线 / 超大基线仍不自动合并；没有最后写入者覆盖）。）
+- 远程动作通道没有手机端页面与目标目录（`id` 只能手填）；动作记录只在桌面内存（重启即丢），
+  不做推送，手机轮询（2026-12-19 补记）。
+- （2026-12-19 复核）远程动作已补上手机端页面与只读目录（21 号文档 §2.1 / §9）；动作记录只在
+  桌面内存（重启即丢）、不做推送、手机轮询仍成立。
+- 后台仅拉取依赖系统 WorkManager 调度：请求最小间隔 30 分钟只是下限，实际触发时间与存活率由
+  系统/厂商决定（vivo 后台策略已有提醒不投递实证），未做真机验证；只 pull 不 push，后台期间的
+  本机写入仍留在 outbox 等回前台同步（2026-12-19 记）。
 
 ## 变更记录
 
@@ -282,3 +531,65 @@
   测试二进制是手工 `rustc` 编的（见验收报告 §2），下次需用标准命令复核。
   **真机未验**（连点幂等、429、503、剪贴板落库全部 ENVIRONMENT BLOCKED）。
   验收报告：`tmp/acceptance/mobile-actions-s4-1/report.md`。
+- 2026-12-19 三板块状态评审（数据同步 / 便捷功能 / 远控）：按代码逐条核对并写入
+  「当前状态 → 2026-12-19 三板块状态评审」（含文件行号证据与缺口清单）。补注矩阵三条：
+  远程动作通道只有桌面通道 + 手机服务层（无 UI 调用点、无目录接口、entryRegistry 的
+  `workflow` / `scene-workspace` 仍标 unavailable）、投屏 3A 为单向画面、新增「生活实体
+  同步」行；已知限制补「远程动作无手机端页面与目标目录」。复核：全仓无
+  `DELETE FROM sync_changes`；手机端无后台调度依赖。测试实测（2026-12-18 夜）：
+  `npx tsc --noEmit` exit 0；`npx vitest run` 107 文件 / 1201 例全过（106s）。未改业务代码。
+- 2026-12-19 P0 落地：远程动作面板（S4.2）。桌面新增 `GET /v1/catalog` 只读目录
+  （`mobile_sync/server/catalog_routes.rs` + `tests/catalog.rs` 3 例）；手机端新增
+  `RemoteActionsScreen`（工作流运行/取消、场景进入、剪贴板推送）、`fetchCatalog` /
+  `parseCatalog` / `newIdempotencyKey`；`entryRegistry` 的 `workflow` / `scene-workspace`
+  改为可用并落到 `remote_actions`（28 可用 / 5 暂不可用），`DeviceScreen` 新增入口；
+  同步更新 [21-remote-actions.md](21-remote-actions.md)（新增 §2.1、§9、§10、§11）与
+  [15-workbench-entries.md](15-workbench-entries.md)。定向 vitest 4 文件 / 89 例通过，
+  桌面目录测试 3 passed（`TASK_DOCK_TEST_MANIFEST=1`）；手机端全量 vitest 108 文件 / 1214 例全过，
+  验收报告 `tmp/acceptance/mobile-remote-actions-panel/report.md`；**真机未验证**（无设备在位）。
+- 2026-12-19 P1-①：同步变更日志 `sync_changes` 90 天保留期整理。新增
+  `src-tauri/src/mobile_sync/retention.rs`（折叠超过 90 天的中间历史，每条记录保留最新一行
+  含墓碑；游标 / `rev` / push `base_rev` 语义不变，协议与手机端零改动），`lib.rs` 启动时
+  `spawn_retention_worker`（立即一次 + 每 24h，与开关无关）。单测 4 例通过
+  （`TASK_DOCK_TEST_MANIFEST=1 cargo test --lib mobile_sync::retention`）；同步更新
+  [07-sync.md](07-sync.md)（§1、§3.5、§5、§11）、[01-architecture.md](01-architecture.md) 顶部说明
+  与本 README（矩阵 `server_rev / 墓碑日志` 行、已知限制、评审节 §6）。`sync_ops` 仍无清理；
+  字段级合并与 WorkManager 后台同步仍未做。
+- 2026-12-19 P1-②：冲突页「按字段合并」（任务 / 笔记 / 收集箱）。新增
+  `apps/mobile/src/db/conflictMerge.ts`（`readConflictMergePreview` / `resolveConflictWithMerge`，
+  白名单字段子集；合并写回本机、`server_rev` 对齐桌面端 `rev` 后重新入队 `update`），
+  `ConflictScreen` 增加展开面板与逐字段本机/桌面端二选一、「应用合并并重新发送」；
+  `db/sync.ts` 仅导出 `takeConflictInTx` / `requeueCurrentVersion` 供复用。协议与桌面端零改动。
+  新增 `conflictMerge.test.ts` 7 例、`conflictScreenMerge.test.ts` 2 例；`npx tsc --noEmit`
+  exit 0；全量 vitest **110 文件 / 1223 例全过**（改前 108 / 1214）。同步更新
+  [07-sync.md](07-sync.md)（§4.4、§5 第 2 条、变更记录）、[01-architecture.md](01-architecture.md)
+  顶部说明与本 README（矩阵、已知限制、评审节 §7）。生活实体按字段合并与自动消解仍未做；
+  真机未验证。
+- 2026-12-19 P1-③：后台仅拉取周期同步（opt-in / 默认关闭）。新增
+  `src/lib/sync/backgroundPull.ts`（开关 kv、`decideBackgroundPull`、调度器注册）、
+  `src/lib/sync/backgroundTask.ts`（`runBackgroundPull` / `syncBackgroundPullSchedule` /
+  `registerBackgroundPullTask`，`expo-background-task` + `expo-task-manager`，30 分钟周期）、
+  `engine.ts` 的 `pullOnlyNow`（只 pull、不动 outbox）、`SyncScreen` 开关、`syncConnection`
+  配对/解除后重排注册、`index.ts` 入口定义任务。新增依赖 `expo-background-task ~58.0.15`、
+  `expo-task-manager ~58.0.16`（传递 `unimodules-app-loader`，约 454 KB；Gradle
+  work-runtime-ktx:2.10.5）；`app.json` 加插件；`AGENTS.md` 新增 §1.2 边界例外并登记依赖；
+  更新 [11-background-sync-design.md](11-background-sync-design.md) §6 与状态、
+  [07-sync.md](07-sync.md) §4.6 / §5 / 变更记录、[01-architecture.md](01-architecture.md) 顶部。
+  测试：`backgroundPull.test.ts` 6 例、`backgroundTask.test.ts` 7 例、`engine.test.ts` +2 例；
+  `npx tsc --noEmit` exit 0；全量 vitest **112 文件 / 1238 例全过**（改前 110 / 1223）。
+  `npx expo prebuild --platform android --clean --no-install` 成功；Gradle
+  `:app:processDebugMainManifest` 与 `:app:compileDebugKotlin` BUILD SUCCESSFUL。
+  **真机系统唤醒/存活率、未构建 APK（ENVIRONMENT BLOCKED）**；验收报告
+  `tmp/acceptance/mobile-background-pull/report.md`。
+- 2026-12-19 P1-④：自动字段级合并 / 自动冲突消解（任务 / 笔记）。手机端新增
+  `apps/mobile/src/db/outboxBase.ts`（归一化、改动字段基线、32KB 上限）；
+  `taskUpdate.ts` / `tasks.ts`（status、advance）/ `notes.ts` 入队附带 `base_fields`；
+  `db/sync.ts` 的 `buildPendingOps` 合并基线并随 `Op.base_fields` 发送；协议 `Op.base_fields`
+  可选字段。桌面端 `SyncOp.base_fields`（serde default 向后兼容）+ `auto_merge_patch`
+  三方比较：异字段 / 收敛自动缩窄补丁落库并 ack，同字段异值 / 删除 / 缺基线仍
+  `revision_mismatch`。测试：`autoMergeBaseFields.test.ts` 12 例；`npx tsc --noEmit` exit 0；
+  全量 vitest **113 文件 / 1250 例全过**（改前 112 / 1238）；桌面端新增单测 7 例通过。
+  同步更新 [07-sync.md](07-sync.md)（§3.4、§4.3、§4.4、§5、变更记录）、
+  [01-architecture.md](01-architecture.md) 顶部与本 README（矩阵、已知限制、评审节 §9）。
+  收集箱 / 生活实体自动合并仍未做；真机未验证。验收报告
+  `tmp/acceptance/mobile-auto-field-merge/report.md`。

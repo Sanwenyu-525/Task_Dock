@@ -55,8 +55,8 @@
 - 使用公共控件的窗口与组件库预览从 `src/windowControlStyles.ts` 引入主题、flat、Token 和控件结构。各窗口入口负责自己的骨架与专用样式。右键菜单和标签提示沿用轻量样式链。完整顺序由 [入口契约测试](../../src/styles-entry-contract.test.ts) 校验。
 - `html[data-preset|data-theme|data-material]` 三正交维度；组件 CSS 只引用语义变量。材质用实际生效值 `materialInfo.resolved`。
 - 新弹层接入 `src/lib/overlayStack.ts`，一次按键只关一层；图标按钮有 `aria-label`，提示用 `data-tip`。
-- 自绘窗口的最小化、最大化或还原和关闭按钮共用 `.window-chrome-controls`。窗口级遮罩出现时，仅这组按钮进入遮罩上方的窗口控件层。按钮保持原位，按钮之间的空隙和普通标题栏操作仍由遮罩拦截。鼠标点击窗口控件时保留模态内的输入焦点。Tab 循环由顶层对话框管理，Esc 优先关闭该对话框内部的弹层。工作台关闭仍交给原有的保存及退出流程。覆盖范围包括公共对话框、全局搜索的模态形态、图片灯箱、组件库全屏预览和覆盖整窗的抽屉。行内预览使用自己的 Portal 宿主。
-- 按 [ADR-0033](../adr/0033-retire-floating-panel.md)，当前业务入口为工作台。保留的 `TitleBar` 组件也遵循该窗口控件层约定，可用 [浏览器命中回归](../../src/components/ui/Dialog.windowControls.test.tsx) 验证。
+- 自绘窗口的最小化、最大化或还原和关闭按钮共用 `.window-chrome-controls`。窗口级遮罩出现时，标题栏（工作台顶栏 `.wb-topbar`、主窗 `.dock-window > .titlebar`）与这组窗口控件一起隐藏，不再抬到遮罩上方；关闭遮罩后恢复显示。模态层的关闭由弹窗自身入口承担，Tab 循环由顶层对话框管理，Esc 优先关闭该对话框内部的弹层。工作台关闭仍交给原有的保存及退出流程。覆盖范围包括公共对话框、全局搜索的模态形态、图片灯箱、组件库全屏预览和覆盖整窗的抽屉。行内预览使用自己的 Portal 宿主。工作台的四边/四角缩放手柄在窗口级遮罩出现时保持在遮罩上方可命中（最大化时按设计隐藏），弹窗打开期间仍可拖拽窗口边框调整大小。
+- 按 [ADR-0033](../adr/0033-retire-floating-panel.md)，当前业务入口为工作台。保留的 `TitleBar` 组件也遵循该标题栏隐藏约定，可用 [浏览器回归](../../src/components/ui/Dialog.windowControls.test.tsx) 验证。
 - 同一操作栏内，保存、创建或提交表单的按钮排在取消、关闭或放弃本次编辑的按钮之前。按 JSX 顺序布局，让视觉与 Tab 顺序一致。使用 `ConfirmDialog` 确认保存或提交时传 `confirmFirst`，其余确认框沿用默认顺序。
 - 不写原生 `<select>` 或裸 `z-index`，不绕过统一组件与弹层栈；控件提示不用 `title`。
 - 覆盖深/浅主题、两套视觉预设、DPI、遮挡、焦点/键盘/Escape；长文本截断或换行

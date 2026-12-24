@@ -73,11 +73,12 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0038](0038-novel-authoring-lifecycle.md) | 小说选题、研究、企划、修订、交付与渠道反馈的领域交接 | Proposed（2026-12-06） |
 | [0039](0039-office-file-preview.md) | 文件工作区在本机排版办公文件，旧 Office 可回退到正文 | Accepted（2026-12-06） |
 | [0040](0040-local-file-editors.md) | 文件工作区独立编辑文本、DOCX，磁盘保存由宿主管理 | Accepted（2026-12-06） |
-| [0041](0041-windows-single-build-slot.md) | Windows 重型构建共享一路，等待中的手动 Dev 优先 | Accepted（2026-12-06） |
+| [0041](0041-windows-single-build-slot.md) | Windows 重型构建仅按物理内存使用率（低于 85%）准入，取消单路名额与手动优先 | Accepted（2026-12-06；2026-12-19 二次修订） |
 | [0042](0042-knowledge-managed-delete.md) | 在业务删除事务中登记知识库托管副本，按文件恢复清理 | Proposed（2026-12-06） |
 | [0043](0043-windows-archive-publication.md) | Windows ZIP 文件按句柄发布，解压独占最终目录并按创建身份清理 | Proposed（实现已调整，独立架构批准待确认） |
 | [0044](0044-windows-new-menu.md) | 目录空白菜单通过 Windows 新建处理程序列出、执行本机注册项目 | Accepted（2026-12-06） |
 | [0045](0045-operation-ownership.md) | 工作篮、手机同步与控制面按发起对象校验异步结果，保留换机迁移边界 | Proposed（2026-12-12） |
+| [0046](0046-embedded-webview-browser.md) | 工作台内嵌浏览器采用子 WebView2（能力隔离、会话设置键） | Accepted（2026-12-17） |
 | [0047](0047-desktop-shell-taskbar-replacement.md) | 桌面壳层：独立自绘 Dock + 开始菜单替换 Windows 任务栏（隐藏任务栏 + AppBar + 四层恢复） | Proposed（2026-12-18；已实现，待原生真机验收） |
 | [0048](0048-desktop-shell-full-taskbar.md) | 桌面壳层 v2：三岛（天气 / Dock / 托盘）+ 共享浮层的完整功能任务栏，真实系统指标与操作 | Accepted（2026-12-19，用户确认原型后实施） |
 | [0049](0049-desktop-shell-v3-deep-integration.md) | 桌面壳层 v3：稀疏包身份、Radio 真实开关、系统通知镜像、本地日历、自动定位与原生预览 | Accepted（2026-12-19，用户确认 v3 方案后实施） |

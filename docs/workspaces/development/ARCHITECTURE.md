@@ -5,9 +5,9 @@
 | 文档状态 | Current（九模块与研发生命周期） |
 | 文档类型 | Architecture |
 | 责任模块 | Development Workspace（D1）+ Workbench Integration |
-| 最后更新 | 2026-12-12 |
-| 最后源码核对 | 2026-12-12（合并第三轮生命周期与 P1-01 至 P1-06、九模块界面修复） |
-| 核对基准 | 第三轮 `main@66c44f2` 共享工作树；D1、工作项 L1 与关系/质量/版本的历史基线依次为 `0e83188`、`885586c`、`439f941` |
+| 最后更新 | 2026-12-19 |
+| 最后源码核对 | 2026-12-19（12-14～12-16 链路断点与能力需求来源已合入；12-19 概览 Git 错误态修复） |
+| 核对基准 | 2026-12-19 共享工作树 `main@b71277d`；D1、工作项 L1 与关系/质量/版本的历史基线依次为 `0e83188`、`885586c`、`439f941` |
 | 关联决策 | ADR-0013（沉浸式专业工作空间模式）、ADR-0027（公共项目管理模块） |
 
 ## 1. 架构结论
@@ -138,6 +138,16 @@ Bug 回归、功能逐项验收和版本快照通过项目根、来源类型和�
 **能力缺口的只读提示（FLOW-03 方案 D，2026-12-14）**：`development_lifecycle_capability_gaps` 只读 `project_capability_requirements` 中 `necessity='required' AND status='open'` 的行，返回 `gaps`（默认 5 条、上限 50）、`total`（不受 `limit` 影响）与 `truncated`。门禁为 `ensure_development_project(..., false)`，归档项目仍可读。提示本身不生成 Issue、不改能力状态、不参与分诊与验收判定：能力需求有自己的 `open/resolved/waived` 状态机，并入 Collab 会产生两套状态同步。质量页顶部只在有缺口时占位，读取失败显示「暂未读取」而不是零缺口。
 
 **能力需求作为研发需求来源（v167）**：在保留只读提示和两套状态机的前提下，增加显式来源关系 `sourced_from`（表 `collab_issue_capability_links`，唯一约束 `issue_id + capability_requirement_id + relation`）。`links/guard.rs` 的 `target_kind` 增加 `capability`，校验两端同工作区与能力需求 revision；读取层把该类关系映射为 `target.kind='capability'`，`planning_project_id` 恒为空，能力侧由只读命令 `development_lifecycle_capability_links` 反查。能力需求侧只有 `status='open'` 可写：`development_lifecycle_capability_issue_preview` / `_create` 复用分诊 `Intake` + `binding` 查重，在单事务里创建需求并写来源关联（幂等重放不重复写，失败整体回滚）；也可通过通用 link 命令把已有非 Bug 需求关联为来源。只有 `capability`、`item`、`feature`、`task` 四种目标可挂到需求；Bug 不能作为来源需求。能力需求的 `status` 不因建立或解除关联而自动改写，关联也不进入功能验收判定；只读模式隐藏全部写入口，非开发项目不渲染来源区。
+
+**开发事项纳入逐条验收（v168，2026-12-19，产品确认）**：开发事项在「质量与验收」拥有独立的逐条人工验收，不改变功能验收对象（仍是 `planning_features`）。
+
+- 表 `development_item_reviews`（v168，备份规则 822）：`id / workspace_project_id / item_id / item_revision / criteria_version / scope_version / code_snapshot / results_json / actor / created_at`；只追加不可覆盖。`item_revision` 取 `workspace_items.updated_at`，`scope_version` 为 `title/stage/status/updated_at` 的 SHA-256，`criteria_version` 为验收条目文本数组的 SHA-256。
+- 写入命令 `development_lifecycle_accept_item`：项目必须活跃、事项未归档；校验 `expectedRevision` 与 `expectedScopeVersion`；适用代码或构建快照必填；验收条目 1–100 条且不可重复；结论限 `pass/fail/blocked/waived`，非通过必须填写说明。幂等重放返回原记录；冲突不落库。
+- 只读命令 `development_lifecycle_item_quality` 返回事项当前范围与最多 100 条历史（多取一行标 `truncated`）；`current` 仅在记录的范围与当前事项一致时为真，否则 `stale` 并带待复验原因。
+- `development_lifecycle_quality_queue` 新增项目级 `items / itemsTotal / itemsTruncated`：排除 `status='archived'` 的事项，不随计划范围筛选变化；状态口径 `unrecorded / current / stale` 与功能验收一致。事项的 `native_status.namespace='item'`。
+- 前端：质量页新增「开发事项验收」区；点击进入 `LifecycleItemQualityPanel`，可登记逐条验收（列出验收条目、逐条结论与说明）并查看历史。
+- 版本与发布：`development_lifecycle_release_candidates` 与 `release_manifest` 支持 `item` 候选/清单项（排除已归档事项），追溯包含关联需求/Bug 与事项验收记录。发布对话框展示清单事项的验收状态提示，**只提示、不阻断发布**（产品确认：发布前保持提示，不强制核对）。
+- 口径：事项验收不替代功能或制品的逐条验收，不进入功能追溯图（图节点模型不变）。
 
 ## 3. 状态所有权
 
@@ -410,6 +420,8 @@ D1 evidence association     -> dws_task_links       -> repo/task/handoff/build/a
 | `error` | 保留上次成功数据 | 显示旧数据，并标记「上次成功数据；本次刷新失败」 |
 
 重试只允许调用 `context.reload()`；不得新增独立查询、缓存或错误恢复服务。
+
+概览内由 `OverviewPanel` 独立读取的数据源（Git 风险探测、构建台账、计划快照）沿用同一语义：失败不清空上次成功结果，也不把旧数据伪装成当前值。Git 风险刷新失败时保留上次探测字段，在卡片内显示「Git 探测失败：…」警示条与重试，并提供「刷新仓库状态」主动刷新；只有从未成功读取时才显示全部「未读取」。构建台账与计划快照的失败态仍按各自卡片显示原因并支持重试。
 
 ## 8. 项目切换状态隔离
 

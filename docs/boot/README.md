@@ -12,7 +12,7 @@
 |---|---|---|
 | 看门狗（经典脚本） | `public/boot/boot-watchdog.js` | 状态机、计时器、错误捕获、诊断直写、恢复按钮接线（先于模块脚本执行）；资源/CSP/入口脚本采样与动态导入状态机（2026-11-19 补）；延迟显现、关键/非关键错误分级、隐私清洗（2026-11-29 补） |
 | TS 镜像 | `src/boot/bootProtocol.ts` | React 侧类型化入口 `bootStage/bootTiming/bootImportState/bootInit/bootReady/bootFail/markRenderTakeover`（API 缺失 no-op 安全） |
-| 主窗占位界面 | `index.html` | 主题/语言提示读取器、四态 DOM/CSS、内联兜底（看门狗缺失）、20s 保险、role 翻转 |
+| 主窗占位界面 | `index.html` | 主题/语言提示读取器、胶囊面板矩形提示读取器（§2.3）、四态 DOM/CSS（启动位为品牌呼吸，§9.4）、内联兜底（看门狗缺失）、20s 保险、role 翻转 |
 | 工作台占位界面 | `workspace.html` | 同一份看门狗的第二个宿主：品牌与阶段进度、主题/语言提示、四态 DOM/CSS、内联兜底、保险、role 翻转 |
 | 主窗启动隔离 | `src/boot/mainBootstrap.ts` | 极轻量入口（零业务静态依赖），记录 bootstrap/main-import 阶段，动态 `import("../main")` 并捕获 rejection（2026-11-29 补） |
 | 工作台启动隔离 | `src/workspace/bootstrap.ts` | 极轻量入口（零业务静态依赖），记录 bootstrap/main-import 阶段，动态 `import("./workspaceEntry")` 并捕获 rejection（2026-11-19 补） |
@@ -71,10 +71,10 @@
 
 | 状态 | 进入条件 | 界面 |
 |---|---|---|
-| `boot` | 0ms（占位初始不显现，见 §2.1） | 主窗：logo + spinner + 状态行；工作台：品牌与阶段进度面板 |
-| `slow` | ≥4s 未 ready | 主窗的宿主页面保持隐藏或裁切；工作台保留品牌与实际阶段进度，提示加载稍久 |
-| `timeout` | ≥15s 未 ready | 恢复卡：继续等待（主）/ 重新加载 / 复制诊断信息 + 数据安全说明；骨架屏垫底 |
-| `error` | 关键启动失败：入口模块脚本加载失败、必需动态导入 reject、同步初始化抛错、ready 前未捕获 JS 异常（ErrorBoundary 已接管的渲染错误除外）；或显式 `fail()` | 恢复卡：原因 + 重新加载 / 复制诊断信息；骨架屏隐藏 |
+| `boot` | 0ms（占位初始不显现，见 §2.1） | 主窗：品牌呼吸启动位（软件图标 + 双层呼吸光晕 + 三点波浪 + 状态行）；工作台：品牌与阶段进度面板 |
+| `slow` | ≥4s 未 ready | 主窗：启动位切为带卡片底的慢启动说明（同一套品牌呼吸）；工作台：保留品牌与实际阶段进度，提示加载稍久 |
+| `timeout` | ≥15s 未 ready | 恢复卡：继续等待（主）/ 重新加载 / 复制诊断信息 + 数据安全说明；工作台以骨架屏垫底（主窗无骨架，仅启动底） |
+| `error` | 关键启动失败：入口模块脚本加载失败、必需动态导入 reject、同步初始化抛错、ready 前未捕获 JS 异常（ErrorBoundary 已接管的渲染错误除外）；或显式 `fail()` | 恢复卡：原因 + 重新加载 / 复制诊断信息；骨架屏隐藏（主窗无骨架） |
 | 移除 | `ready()` | 160ms 淡出后 DOM 移除（未显现过则直接移除） |
 
 规则：阈值 `SLOW_MS=4000` / `TIMEOUT_MS=15000` / `REVEAL_MS=150`（watchdog 与
@@ -99,6 +99,26 @@ ready 早于 reveal 时直接移除 DOM（不等淡出）；fail 与 timeout 立
   `html[data-boot-locale]`，由占位内的内联填充器把 `data-boot-zh` / `data-boot-en`
   写回文本节点；watchdog 的动态文案（超时/错误/复制回执）使用同一判定。
   **不引入 i18n 管道**：这是启动页的最小镜像，React 接管后由正式 i18n 覆盖。
+
+### 2.2·1 胶囊面板矩形提示（2026-12-17）
+
+停靠态主窗（胶囊宿主）的页面仍是 `544×536`（垂直停靠）/ `536×504`（水平停靠）容器，
+Win32 区域只保留「轨道 + 面板」。若 `#boot-splash` 按整容器居中，会在区域裁剪后
+变成偏心的半截（旧骨架列表左右被切、慢启动卡片被面板左缘截断）。
+
+- `CapsuleDock` 内的 `BootSplashHintSync` 在停靠展开（`docked-revealed`）时把面板在容器内的
+  CSS 像素矩形写进 `localStorage["taskdock.boot-capsule"]`（`{ expanded, edge, panelWidth,
+  rect: { x, y, w, h } }`）；几何来自 `src/boot/bootSplashHint.ts` 的 `bootSplashHintFor`
+  （复用 `capsuleLayout` 的 `capsuleContainerSize` / `capsuleRegionsPhysical`，不另抄数字）。
+  面板拖宽逐帧写入，落盘延迟 120ms 合帧；非展开态、收起为轨道/标签、解除停靠（组件卸载）
+  时清除，避免重载读到过期矩形。
+- `index.html` 的早期内联脚本（主题提示之后、`<style>` 之前）读取该键，只做数值白名单校验
+  （有限数、非负、宽高 >0），通过后写 `html[data-boot-capsule="panel"]` 与
+  `--boot-cap-x/y/w/h`；不重算几何。
+- `src/boot/bootCapsuleCss.css`（仅注入 `index.html`）据此把 `.boot-stack`（启动位与恢复卡）
+  固定到面板矩形内并居中，`#boot-splash` 去掉外层留白。折叠/标签态不写提示：启动位留在
+  容器居中，正好落在轨道区域之外被裁掉，不会露出半截。
+- 缺失 / 非法提示时退回整容器居中（旧行为）；`workspace.html` 不读取此提示。
 
 
 ## 3. 就绪语义（不看出错修正）
@@ -250,7 +270,7 @@ Settings settled: / Ready:
 - 预 React 占位提供中英双语镜像（§2.2），但语言偏好来自 `localStorage`；若数据库设置
   与 localStorage 不一致，React 接管后会纠正。诊断输出标签固定中文（支持取证口径稳定）。
 - Edge/WebView2 在 `prefers-reduced-motion: reduce` 下平台级钳制动画时长（实测 0.01ms）；
-  CSS 层同样显式停用 spinner 旋转、骨架屏流光与恢复卡位移（见 §9.4），不依赖引擎钳制。
+  CSS 层同样显式停用呼吸光晕、三点波浪、工作台阶段圆环、骨架屏流光与恢复卡位移（见 §9.4），不依赖引擎钳制。
 - 真机（custom-protocol）路径、真实 `diagnostics_record` 落库需按验收路由 C/E 通道人工验证；
   Playwright/Chromium 只能证明 DOM/CSS/状态机，不能替代 WebView2 冷启动与原生窗口行为。
 
@@ -292,9 +312,10 @@ build 的 `transformIndexHtml` 阶段把样式内联进去，不增加外部 CSS
 本身就是启动错误分支——那次额外的样式表请求失败会让恢复卡变成无样式文本。为什么不放进
 `styles*.css`：启动阶段不能依赖业务样式文件及其依赖链。
 
-两个宿主共用看门狗与恢复协议；专属布局通过宿主注入隔离。工作台采用浅紫品牌启动页，
-主窗胶囊/快捷面板保留原视觉；`bootShowcaseCss.css` 只注入 `workspace.html`，不能影响
-主窗。各自颜色与尺寸在归属样式源中维护，不在 HTML 中另抄一份 CSS。
+两个宿主共用看门狗与恢复协议；专属布局通过宿主注入隔离。工作台采用浅紫品牌启动页
+（`bootShowcaseCss.css`，只注入 `workspace.html`）；主窗（胶囊宿主）采用品牌呼吸启动位，
+并按胶囊面板矩形定位（`bootCapsuleCss.css`，只注入 `index.html`）。两者互不影响彼此的
+样式；各自颜色与尺寸在归属样式源中维护，不在 HTML 中另抄一份 CSS。
 
 ### 9.1 安全居中与纵向溢出
 
@@ -336,13 +357,18 @@ Tab 序列包含可滚动详情区与全部按钮。**任何档位都不得隐�
 
 ### 9.4 骨架屏与动态效果
 
-- 骨架屏是**中性布局占位**：无假任务数据、无伪造百分比，只留结构块。主窗在 `slow` /
-  `timeout` 显示，工作台只在 `timeout` 恢复卡垫底显示；工作台正常与慢启动使用 §3.1 的真实
-  阶段面板。骨架颜色走同一份 `--boot-sk-*` Token（浅/深两套，**只跟明暗走、不按预设微调**），
-  不借用业务 Token。极小窗口可简化骨架屏（≤200px 只留首屏关键行）。
-- `prefers-reduced-motion: reduce`：spinner、工作台当前阶段圆环与骨架屏流光 `animation: none`（流光的静态底透出）、
-  恢复卡 `boot-rise` 位移取消（用同特异性后置选择器压 `timeout`/`error`），状态切换只留
-  颜色/边框的静态反馈。§7 里「3s 减速旋转」的描述已作废。
+- **主窗（胶囊宿主）启动位：品牌呼吸（2026-12-17）**。软件图标（`/src-tauri/icons/128x128@2x.png`，
+  64px）+ 双层呼吸光晕（`boot-halo`，2.6s 错峰扩散）+ `Task Dock` 名称 + 三点波浪
+  （`boot-dots i`，1.3s 错峰上浮）+ 状态文案；结构与 [19 §3.D BootSplash](../ui-themes/19-ui-component-library.md)
+  的公共组件同构。主窗不再显示工作台骨架屏，旧的紫块 `.boot-logo` 与 `.boot-spinner` 已移除。
+- 骨架屏是**中性布局占位**：无假任务数据、无伪造百分比，只留结构块。仅 `workspace.html`
+  在 `timeout` 恢复卡垫底显示；工作台正常与慢启动使用 §3.1 的真实阶段面板。骨架颜色走同一份
+  `--boot-sk-*` Token（浅/深两套，**只跟明暗走、不按预设微调**），不借用业务 Token。
+  极小窗口可简化骨架屏（≤200px 只留首屏关键行）。
+- `prefers-reduced-motion: reduce`：呼吸光晕 / 图标缩放 / 三点波浪、工作台当前阶段圆环与
+  骨架屏流光全部 `animation: none`（光晕隐藏、三点保留 0.55 透明度静态可见，指示不消失；
+  流光静态底透出）、恢复卡 `boot-rise` 位移取消（用同特异性后置选择器压 `timeout`/`error`），
+  状态切换只留颜色/边框的静态反馈。§7 里「3s 减速旋转」的描述已作废。
 
 验收脚本：`tmp/acceptance/boot-home-responsive/boot-splash-shots.mjs`（从 **dist 构建产物**
 取样式与 DOM 做 fixture，2 宿主 × 6 尺寸（264×112 / 280×140 / 340×280 / 400×380 / 400×560 /

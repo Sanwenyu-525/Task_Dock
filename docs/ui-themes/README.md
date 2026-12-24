@@ -19,6 +19,7 @@
 - [24 加载状态规范](24-loading-states.md)：inline / section / overlay 三档语义、尺寸与间距 Token、reduced-motion 降级、ARIA 契约、加载中按钮约束、旧写法迁移映射表与遗留清点口径。
 - [25 胶囊工具面板 UI 规范](25-capsule-panel-ui-spec.md)：四档字号 / 四级表面 / 三档控件高度 / 4px 节奏、行解剖、组件清单、焦点单一实现与例外，配 `capsuleUiSpec.test.ts` 守卫。
 - [26 视觉方案选型决策（2026-12-18）](26-visual-variant-decisions-20261218.md)：18 组组件/样式/交互的选定方案、默认态与场景分配、实施批次与落地前置条件。
+- [27 组件库风格库](27-style-library.md)：组件库内三套视觉风格（铅印纸感 / 极光玻璃 / 终端蓝图）的对比预览、规则与 Token 依据。
 
 ## 设计意图与辅助规范（非当前实现事实）
 

@@ -39,6 +39,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 选择开发/验收 Skill | [AGENT_SKILL_ROUTING](AGENT_SKILL_ROUTING.md) 对应任务；前端指南查询见 §6 |
 | 文档治理与模板 | [文档治理规范](engineering/DOCUMENTATION_GOVERNANCE.md)、[模板索引](templates/README.md) |
 | 工程门禁 | [QUALITY_GATES](engineering/QUALITY_GATES.md)；文档检查命令 `npm run docs:check` / `docs:check:strict` |
+| 开发工作流（通用习惯 + 本仓落地） | [通用开发工作流](engineering/GENERAL_DEV_WORKFLOW.md) · [TaskDock 项目专属开发工作流](engineering/TASKDOCK_DEV_WORKFLOW.md) |
 | 2026-12 全模块专项 | [工程审计、修复与回归](acceptance/full-project-audit-2026-12.md) · [产品能力评估与路线图](acceptance/product-capability-assessment-2026-12.md) |
 | 还有什么没做完、先排哪个 | [长期待办清单](BACKLOG.md)：官方目录 29 项未完成、模块级零实现、已核实的过期描述 |
 | 哪些改动已落盘但还没验收 | [待验收队列](acceptance/待验收队列.md)；逐轮过程日志在 commit message 与 `tmp/acceptance/` |

@@ -372,6 +372,10 @@ python .agents/skills/taskdock-acceptance/scripts/validate_evidence.py --repo . 
 - 长期证据归档到 `docs/screenshots/`、`docs/performance/results/`、`docs/clipboard/evidence/`，
   并更新对应索引；新增文件带日期，不覆盖历史验收资料。
 - 推翻历史结论时保留旧文件，新增带日期的更正记录。
+- 历史产物清理：`node scripts/acceptance/prune-tmp.mjs`（默认 dry-run，`--execute` 才删除；
+  `--days N` 默认 7，`--before YYYY-MM-DD` 按截止日含当天）。只处理
+  `tmp/acceptance|debug|experiments` 的一级任务目录，按目录树内最晚修改时间判定，跳过符号链接/联接点；
+  先归档需要长期保留的证据，再清理。`tmp/build-guard` 等工具目录不在范围内。
 - 不把用户数据库、剪贴板正文/图片、密钥、个人路径写入可提交文件。
 
 ## 十、交付前自检清单

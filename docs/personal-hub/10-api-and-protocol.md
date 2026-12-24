@@ -109,6 +109,10 @@ flowchart LR
   不符返回 `IDENTITY_MISMATCH`，不执行操作。并发首帧认证返回 `AUTH_IN_PROGRESS`，不切换身份。
 - `revocation.publish` 的既有自撤销语义不变，事件向同服务已认证连接广播；这不等于
   PC 撤销任意已配对手机的跨端撤销链路已完成。
+  （2026-12-19 补记：HTTP `POST /v1/devices/revoke` 已支持可选 `issuerDeviceId`——由批准该
+  手机的 Windows Hub 签名撤销并写入撤销记录，供 `/v1/revocations/list` 同步；WSS
+  `revocation.publish` 的自撤销广播语义未变；Android 端已在设备页进入时调用
+  `POST /v1/revocations/list` 同步并移除被撤销的本机配对记录，WSS 实时推送/后台同步尚未接入。）
 - 关闭连接后从连接表移除；同设备仍有连接时不标离线；最后一个连接关闭才标离线。
   认证等待期间关闭不得遗留连接或晚到成功回执；并发请求的错误回执关联各自 `id`。
 - Breaking Change: **No**。端点、请求/成功响应字段、签名算法与数据模型不变；新增错误码只用于

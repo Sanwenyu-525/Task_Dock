@@ -28,7 +28,12 @@ taskdock info                       # 版本、路径、协议、schema
 taskdock project list [--json] [--limit N] [--offset N] [--fields a,b]
 taskdock project get <project_id> [--json]
 taskdock project current [--json]
+```
 
+`project current` 在本机人类身份下优先返回工作台当前活跃项目（`workspace_active_project`）；
+活跃项目已删除或归档时回退到原有「最近更新的规划项目」选择逻辑。注册 Agent 不读取用户活跃项目。
+
+```text
 taskdock task list [--status pending|completed|all] [--view today|week|overdue|all]
                    [--category X] [--tag Y] [--priority 0-3] [--search Q]
                    [--limit N] [--offset N] [--fields a,b] [--json]
@@ -144,6 +149,7 @@ taskdock sync resolve <conflict_id> --resolution db|file|dismiss [--json]
 
 - stdout 只输出结果；诊断、进度、警告一律 stderr。
 - 分页：`meta.pagination`；`limit` 默认 50，上限 200；`offset` 为从 0 开始的偏移。
+  例外：`novel chapter list` 用于一次读取完整卷章目录，省略 `--limit` 时默认 200；显式传入仍按通用默认与上限分页。
 - 字段筛选：`--fields title,status,due_at`（逗号分隔，未知字段报 `VALIDATION`）。
 - 非 `--json`：人类可读表格/段落；空结果输出 `（无结果）`。
 - Agent 可用 `taskdock context get --task-id <id> --format compact_json --budget 1500 --json`。
@@ -200,6 +206,8 @@ taskdock project create --name <名称> [--kind general] [--description ...] [--
   `create_new` 必须显式指定，父目录必须存在、目标必须不存在；
 - 输出（`--json`）：`{ created, project{id,...}, activePlan{id,...}, workspace{...}, provisioningStatus }`；
 - 幂等：`--request-id` 相同且参数相同返回原结果（`created=false`），参数不同返回 `CONFLICT`；
+- 活跃项目：本机人类（无 token）创建成功后会把新项目设为 `workspace_active_project`，与工作台
+  「创建后自动选中」一致；已注册 Agent 的创建不改变用户当前活跃项目；
 - Agent 创建成功后自动获得**该项目根**的授权，不扩大为全局。
 
 ## 专业工作空间

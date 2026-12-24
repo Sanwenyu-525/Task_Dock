@@ -61,7 +61,7 @@
 |---|---|---|
 | 电脑控制本地 Android | 获得手机 ADB 授权后，桌面通过 scrcpy 镜像或启动虚拟屏，画面和输入均走该会话 | 历史真机结果和设备条件见[本地屏幕控制](../mobile/13-android-screen-control.md) |
 | 局域网文件互传 | 手机与桌面的同步配对签发 Bearer 令牌，经 HTTPS、固定指纹和加密信封访问文件接口 | 独立于 Hub 配对，权限边界见[互传协议](../mobile/08-file-transfer.md) |
-| Personal Hub 身份、配对、云端 | Windows Hub 骨架、两端设备身份、邀请和 PC 批准逻辑已存在。云端实现注册、撤销、在线状态、签名信令转发和 TURN 临时凭证。批准仅授予 `DEVICE_PAIRED` 与 `HUB_DISCOVERY` | 服务模块及协议已有测试，真实云部署、跨网和全套设备流程仍待验收。见[实施进度](15-development-plan.md#5-2026-11-19-实现进度更正与信令修复) |
+| Personal Hub 身份、配对、云端 | Windows Hub 骨架、两端设备身份、邀请和 PC 批准逻辑已存在。云端实现注册、撤销、在线状态、签名信令转发和 TURN 临时凭证。批准仅授予 `DEVICE_PAIRED` 与 `HUB_DISCOVERY`。2026-12-19：Hub 发起邀请前幂等注册云端；PC Hub 可经 `/v1/devices/revoke`（`issuerDeviceId`）撤销已配对手机并同步云端；Android 设备页已接 Personal Hub 配对入口并补 12 例契约单测；配对批准后手机将 Hub 公开元数据落盘（`hub.paired.v1`），设备页进入时经 `/v1/revocations/list` 同步撤销状态并清理被撤销记录。 | 服务模块及协议已有测试，真实云部署、跨网和全套设备流程仍待验收；桌面管理 UI、PG 集成测试与真机端到端仍未完成。见[实施进度](15-development-plan.md) §5–§6 |
 | Personal Hub 远控 | 客户端 WebRTC、逐会话被控端本机认证与授权、屏幕媒体流和远程输入均待实现；目前无法发起可用的 Hub 远控会话 | P4–P6 待完成。配对成功、设备在线、云端信令回执均不能用作会话授权 |
 
 ---

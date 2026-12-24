@@ -240,8 +240,10 @@ font   = { page: 24, display: 30, hero: 26, stat: 26, section: 17, title: 16, re
 
 「常用工具」只是固定快捷入口，不代表已实现用户自定义置顶；没有置顶配置时不展示「编辑」伪按钮。
 
-点「我的工作区」后切换为 2×2 占位网格：场景工作区 / 开发工作台 / 工作现场 / 工作流，
-均为 `FeatureIconPlaceholder`（不可点、无二级页），避免出现没有真实数据的空详情页。
+点「我的工作区」后切换为 2×2 网格：场景工作区 / 开发工作台 / 工作现场 / 工作流。
+场景工作区、工作流为真实入口（`IconEntry variant="grid"`，浅蓝底板 + 蓝线图标，落到 `remote_actions`
+「远程动作」页，2026-12-23 修复前曾误显示为占位）；开发工作台、工作现场仍为 `FeatureIconPlaceholder`
+（中性底板 + 灰线图标，不可点、无二级页），避免出现没有真实数据的空详情页。
 **Project Workspace ≠ Planning Project ≠ Scenario Workspace ≠ Dev Workbench ≠ File Shelf**：
 本轮手机端没有 `workspace_projects` 同步链路，不新增端点、迁移或同步协议，也不填演示项目。
 
@@ -928,3 +930,30 @@ SQLite 没有 projects/features/scenes/agent/监控表，任务也没有 project
 本轮未越界修改。真机视觉复核（浅/深色、320–430dp、130%/150% 字号）**未执行**，本轮不以代码推断
 替代真机结论。证据与问题清单见 `tmp/acceptance/mobile-icon-surface/report.md`。
 
+
+## 2026-12-19 第十三轮：任务页首屏列表可见性与工作区信息排版修正
+
+**背景**：对照 `03-ui-spec.md` 做真机走查时，发现任务页首次进入（「全部」筛选）只显示「今天 10」分组头，任务行在屏幕上缺失；滚动或切换筛选后才出现。
+
+**根因与修复**：
+
+- **任务行入场动画**（`TaskRow.tsx`）：首屏行按 `entranceIndex` 延迟播放 opacity 动画，父级 `TasksScreen` 在首帧后把 `entranceEnabled` 置 `false`（`entranceIndex=-1`），effect cleanup 执行 `animation.stop()`；随后 effect 因 `appeared.current` 提前返回，未把 `enter` 落定到 1，导致未完成的延迟行永久停在 opacity 0。修复为在 `reduceMotion || entranceIndex < 0 || entranceIndex > STAGGER_LIMIT` 分支先 `stopAnimation()` + `setValue(1)`，再标记已出现；任务页不再需要关闭 FlatList 裁剪。
+- **工作区内容管理行**（`WorkspaceScreen.tsx` / `EntryRow.tsx`）：收集箱说明缩短为「系统与桌面分享收进来的速记」，避免与右侧「4 条」挤成两行且从词中间断开；`EntryRow` trailing 信息色由仅装饰用的 `faint` 改为 `muted`（满足信息文本对比度要求），并把 trailing 数量纳入无障碍 label。
+- **文件集合窄卡**（`FileCollectionCard.tsx`）：三列卡内边距 11→9，标题加 `textBreakStrategy="balanced"`，修复宽字体下「本机素材暂存」以单字「存」孤行换行的问题。
+- **字号与字面量**（`AttachmentStrip.tsx` / `IconEntry.tsx` / `QuickTile.tsx` / `IconGalleryScreen.tsx` / `TaskRow.tsx`）：附件状态、图标库名称与入口角标字号收敛到 `font.label`（12sp），角标尺寸 18→20；透明色插值改用 `transparent`。
+
+**验证**：`npx tsc --noEmit` exit 0；`npx vitest run` 117 文件 / 1277 例通过；内部 Release APK（109,617,838 字节，sha256 `EF3C3208…3D410`）安装到 vivo V2323A 真机：冷启动进入任务页 1.5 秒内可见 5 个任务行（修复前仅 0–1 行），工作区收集箱单行显示「4 条」、文件集合三张卡标题均单行。深色仅复验工作区；未覆盖其他屏宽/大字号/深色任务页真机。证据与改前后截图见 `tmp/acceptance/mobile-ui-polish-20261219/report.md`。
+
+
+## 2026-12-23 「我的工作区」宫格：已接入的场景工作区 / 工作流改为真实入口
+
+**背景**：工作区 →「我的工作区」的 2×2 宫格在 2026-12-19（S4.2 远程动作面板）上线后仍是四格全灰占位，脚注还写着「都需要桌面端工作区数据，手机端暂未接入」，把已经能用的场景工作区 / 工作流误标成未接入。入口注册表里 `scene-workspace` / `workflow` 早已是 `available`（落点 `remote_actions`），宫格清单没有跟着更新。
+
+**修复**：
+
+- 新增 `screens/workspaceMineEntries.ts`（纯数据）：场景工作区 / 工作流给 `remote_actions` 落点与无障碍说明（与入口注册表的 `scene-workspace` / `workflow` 同名、同图标、同落点、同口径说明）；开发工作台 / 工作现场无落点，继续占位。`mineEntryMatchesRegistry` 守住「已可用不得标灰、不可用不得可点」。
+- `components/IconEntry.tsx` 新增 `variant="grid"`：两列格与 `FeatureIconPlaceholder variant="grid"` 同尺寸（46 底板 / 92dp 高 / 13sp 单行名称 / gap 8 / 上下左右 4dp 内边距），真实入口与灰色占位混排时图标与名称对齐；默认四列网格行为不变。宫格里的真实入口直接作为 `entryGrid` 的 50% 子项，占位仍包在 `entryCell`（50%）里。
+- `screens/WorkspaceScreen.tsx`：「我的工作区」按清单渲染——真实入口走 `IconEntry variant="grid"`（浅蓝底板 + 蓝线图标，可点进入「远程动作」页），开发工作台 / 工作现场仍是中性占位。脚注改为「场景工作区、工作流已接入「远程动作」，需先配对电脑；开发工作台、工作现场仍需桌面端工作区数据，手机端暂未接入。」
+- 单测：`screens/__tests__/workspaceMineEntries.test.ts`（清单与注册表一致、占位不得对应已可用能力）；`screens/__tests__/workspaceScreenMineTab.test.ts`（点按场景工作区 / 工作流跳 `remote_actions`、与占位同高 92dp、开发工作台 / 工作现场不是按钮、脚注文案）。
+
+**验证**：`npx tsc --noEmit` exit 0；`npx vitest run` 127 文件 / 1369 例通过。无连接真机、未重打 APK，真机视觉复核未执行（按开发工作流如实记为未验证，不以单测替代真机结论）。证据与说明见 `tmp/acceptance/workspace-mine-entries-20261223/report.md`。

@@ -65,7 +65,7 @@ Gradle Home 有两套，别混用：默认 `~/.gradle`（已缓存 Gradle 9.4.1�
 共享 `D:\Develop\mobile-stack-tools\gradle-home`（`gradle.properties` 里代理写死 `127.0.0.1:7897`，
 该端口随时可能失效——本机 Clash 实际监听端口会变，失效时任何下载都会失败）。
 
-Windows 的 Android 调试与打包 npm 命令自动等待[共享构建名额](../DEVELOPMENT.md#windows-本机重型构建并发)。自定义 Gradle 命令也通过上例的 PowerShell 入口执行。
+Windows 的 Android 调试与打包 npm 命令启动前通过共享入口检查[物理内存使用率](../DEVELOPMENT.md#windows-本机重型构建并发)：低于 85% 直接执行，达到或超过 85% 等待回落。自定义 Gradle 命令也通过上例的 PowerShell 入口执行。
 `-g` 指共享 Gradle Home（复用缓存），`-I` 是 Maven 镜像初始化脚本——本机不加镜像会在
 仓库 TLS 握手阶段失败。没有这套工具链时用 wrapper：
 

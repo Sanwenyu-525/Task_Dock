@@ -108,3 +108,33 @@
   未达到 P3 完成定义前不进入 P4，P5 未通过前不开发或启用 P6。
 - 本轮任务：`personal-hub-signaling-20261119`；报告与失败/通过原始输出：
   `tmp/acceptance/personal-hub-signaling-20261119/`。未提交、未生成快照或正式安装包，台账保留开发中。
+
+## 6. 2026-12-19 P3 收口（部分，缺口与已修项）
+
+在不改变基线与契约的前提下补齐 P3 端到端链路中的四个断点，详见
+`tmp/acceptance/personal-hub-p3-closure/report.md`：
+
+- **Hub 云端注册**：`PairingManager.create_pairing_invitation` 先幂等调用
+  `ControlPlane.register_device`（`POST /v1/devices/register`，`windows-hub`，本机身份公钥/指纹），
+  再创建邀请；修复此前真实云端因 Hub 未注册而无法发起邀请的缺口。
+- **云端错误解码**：`HttpControlPlane` 按真实控制面包裹结构 `{ok:false,error:{code}}` 解析错误码
+  （兼容旧的扁平形状），`DEVICE_ALREADY_EXISTS` 作为重复注册幂等处理。
+- **PC 撤销手机跨端同步**：`POST /v1/devices/revoke` 支持可选 `issuerDeviceId`（须为有效
+  `windows-hub` 且存在其批准的配对申请，签名用 issuer 公钥校验；省略时保持自撤销兼容）；
+  Windows `PairingManager.revoke_pairing_device` 先本地撤销再同步云端，云端失败返回错误且重试幂等；
+  `devices.revoke` Named Pipe 方法改走该路径。
+- **Android Hub 接线与测试**：设备页补齐「Personal Hub 配对」入口（此前 `hub_pairing` 路由存在但无入口）；
+  新增 `src/lib/hub/__tests__/hubPairing.test.ts` 12 例（canonical 向量、二维码篡改/过期/版本/指纹/
+  非 HTTPS、pairWithHub 批准/拒绝/超时/身份不可用、身份封装 fail-closed）。
+- **验证**：控制面 `npm test` 93 passed / 24 skipped（PG 集成因无 PostgreSQL/Docker 跳过）；
+  手机端 `tsc` exit 0、全量 vitest 114 文件 / 1262 例；Windows `personal_hub` 用独立临时 crate
+  编译同一源码 62 passed / 0 failed（主包 `cargo test --bin taskdock-personal-hub` 当时被其他
+  任务的 `desktop_layer/desktop_files.rs` 编译错误阻塞，非本模块改动）。
+- **Android 配对持久化与撤销同步（续）**：`pairedHub.ts` 从批准结果构造只含公开元数据的本机记录
+  （能力固定 `DEVICE_PAIRED`/`HUB_DISCOVERY`，拒绝 `REMOTE_CONTROL` 与身份不一致结果）；
+  `db/hubPairingStore.ts` 写入 kv `hub.paired.v1`；`HubPairingScreen` 批准后落盘；`HubClient.listRevocations`
+  接入 `/v1/revocations/list`；`DeviceScreen` 进入时 `syncPairedHubRevocations` 核验——列表命中本机
+  或 403 `DEVICE_REVOKED` 时移除本机配对记录，网络失败保留并待重试。新增 15 例测试（手机全量 117 文件 / 1277 例）。
+- **仍未闭合（不得进入 P4）**：桌面端 Personal Hub 管理 UI（生成邀请二维码、待批准列表、批准/拒绝、
+  设备列表/撤销、双端指纹人工比对）未集成；真实云部署（TLS/PostgreSQL/coturn）与 PG 集成测试未执行；
+  Android 端仅在进入设备页时同步一次撤销列表（WSS 实时/后台同步未接入）；真机端到端配对未验证。

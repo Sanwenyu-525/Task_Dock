@@ -220,7 +220,7 @@ docked-revealed → docked-hidden | docked-visible | free
 | Agent 状态球 → 有待处理事项的运行 | 展开该次运行的完整事项列表，逐条复制。收起后轨道只显示汇总状态。 |
 | 收集箱 → 文件 → 文件工作区 | 在独立工作台打开文件工作区。胶囊继续停靠，原有投递目标和最近暂存仍可使用。 |
 | 规划 → 我的计划 | 列出各项目的当前计划，可打开所属项目、完整计划或具体功能。工作台按项目根 ID 和计划 ID 分别定位。历史计划在所属项目中查看，未关联项目的旧计划仍可在胶囊中查看。 |
-| 文件 → 只读资源管理器 | 首页：系统目录快速访问 chip + 收藏/最近分组 + 「位置与驱动器」入口；位置页按常用位置/磁盘分区并展示容量条；目录页工具栏支持筛选已载入条目、排序切换（名称/时间/大小）、显示隐藏文件，头部返回/上一级/刷新，行尾在资源管理器打开或展开「更多」行下操作条（复制路径、复制文件名、在终端中打开、属性），按 `nextOffset` 加载更多；目录以独立卡片与面板背景区分。外部文件可拖入目录列表复制到当前目录或悬停的子文件夹：含目录/大批量先预演确认，同名冲突在面板内逐项决策（默认保留两者，仅可复核普通文件可替换），网页图片/文件链接下载、暂存载荷落盘与完整文件工作区同口径。不写文件工作区 store/设置、不做应用内拖拽/移动/删除/新建。 |
+| 文件 → 只读资源管理器 | 首页：系统目录快速访问 chip + 收藏/最近分组 + 「位置与驱动器」入口；位置页按常用位置/磁盘分区并展示容量条；目录页工具栏支持筛选已载入条目、排序切换（名称/时间/大小）、显示隐藏文件，头部返回/上一级/刷新，行尾在资源管理器打开或展开「更多」行下操作条（复制路径、复制文件名、在终端中打开、属性），按 `nextOffset` 加载更多；目录以独立卡片与面板背景区分。外部文件可拖入目录列表复制到当前目录或悬停的子文件夹：含目录/大批量先预演确认，同名冲突在面板内逐项决策（默认保留两者，仅可复核普通文件可替换），网页图片/文件链接下载、暂存载荷落盘与完整文件工作区同口径。首页另支持内部目录拖入/移出/换分区（自定义 MIME `application/x-taskdock-dir` → 唯一写入口 `moveDirToSection`，与外部 fileDrop 用 `dataTransfer.types` 区分），也支持从系统资源管理器拖入外部文件夹（首页独立 `lib/fileDrop` 消费者：落在 `.cap-fs-section-drop` 则加入首页并归入该分区，落在快捷访问/「最近」/空白区则加入未分区 chips，非目录文件提示进入目录后拖入）；目录页仍不做应用内拖拽，不做应用内移动/删除/新建。 |
 | 工作空间 → 新建项目 | 胶囊只发 `workspace + sub:"new-project"` 导航意图；工作台导航成功后自动打开既有新建项目弹层（沿用草案/校验/幂等，失败或取消不打开）。项目行只展示真实任务/阶段/能力缺口计数，缺失不写假 0。 |
 | 收集箱 / 剪贴板 / 任务第一批扩展 | 收集箱：搜索/类型/未处理·全部筛选（后端查询，最多 30 条）与面板内批量条；剪贴板：收藏/置顶/删除与仅看收藏（行下内联操作条，不破坏复制不刷新）；任务：分段计数徽标 + 今日完成范围、快速添加解析预览（仅识别到截止/重复/提前提醒时先确认）、快速提醒内联视图。 |
 
@@ -285,8 +285,9 @@ docked-revealed → docked-hidden | docked-visible | free
 - 光泽强度用 `--wing-sheen-*` / `--wing-rim-*` 两个主题变量组（浅色 0.58/0.2/0.04，
   深色 0.16/0.06/0.02），悬停只改合成层不透明度（0.85 → 1），不跑滤镜动画。
 - 强调色（蓝紫 `--accent` / `--accent-gradient`）只出现在：Agent 状态球、
-  选中分类的背景提亮、徽标、链接按钮。**不做常驻外发光**。
-- 选中态用「背景提亮 + 1px 内描边 + 图标变色」，不用竖线 + 双圆弧。
+  徽标、链接按钮。**不做常驻外发光**。分类选中态自 2026-12-17 起不用强调色。
+- 选中态用「中性更深底色 + 图标提色」，不用紫色竖条/紫色描边/紫色指示块；
+  键盘焦点另由 `:focus-visible` 的 2px 主题色焦点环表达。
 - 文字层级：标题 12.5px/650、正文 12px、辅助 10.5px（`--text-primary/secondary/tertiary`）。
 - 深色主题与浅色主题共用同一套结构与 Token，只有 Token 取值不同；
   应用图标头像在深色下单独调整对比度。
@@ -1488,11 +1489,30 @@ wry 在 WebView2 的 `WebMessageReceived` / `WebResourceRequested` 回调里内�
   - `FilesLite`：列收藏/最近目录，点目录复制路径，底栏出完整页。刻意不提供
     「定位到该目录」——胶囊与工作台是两个原生窗口、两份 store，现有导航协议
     没有文件路径语义，假装能定位只会让用户停在上次目录。
-  - `MobileLite`：`mobile_sync_status` + `mobile_file_list` 的只读摘要
-    （服务状态、已配对设备、最近接收），配对/投屏/虚拟屏留在完整页。
+  - `MobileLite`：本轮先是 `mobile_sync_status` + `mobile_file_list` 的只读摘要
+    （服务状态、已配对设备、最近接收）；**2026-12-15 已升级为可操作面板**，见 §二十三。
   - `WorkspaceLite`：`project_hub_list_projects` 按更新时间倒序列项目，
     点项目 `open_project_workspace_window({projectId})` 直接开它的窗口；
     后端回执 `opened=false` 时如实提示「窗口没有打开」。
+    2026-12-15 升级为两层：列表行主体进「项目速览」（`WorkspaceLite.Detail`，
+    任务/阶段进度 + 待我验收的交付物可就地通过/驳回 + 最近动态），行尾 28px 按钮
+    保留原来的开窗快路径；列表不再截断到 5 个。
+    2026-12-16 速览接通真实数据：再加 `workspace_item_list`（事项进度 + 清单），
+    并把快照里的 `goal / description / targetDate`、任务清单（可勾选完成/恢复，
+    走 `useTasksStore.toggle`）、风险、目标、功能、里程碑、能力缺口、非待验收
+    交付物全部按「非空才渲染」接入；待验收为空不再占位；空态只在确实什么都没有
+    且只有创建事件时出现。
+    2026-12-16 第七轮速览可登记：新增「需求与 Bug」区（协作中心 `collab_issue_list`，
+    只列未完成项、P0→P3、最多 4 条），页头 `+` 与事项区「+ 新建」打开面板内速录卡
+    （需求 / Bug / 事项）；开发工作空间必须「查重预览 → 确认创建」两步（不拿旧令牌
+    重试，冲突/越界如实报错），非开发计划直接建，事项走 `workspace_item_save`；
+    成功后关闭速录卡、底部 sticky 提示条说明结果并重读数据。
+    2026-12-16 第八轮补行内动作：事项行加复选框（`workspace_item_save` 整行带回原字段与
+    expectedRevision 切 done/todo，失败如实提示并重读）；速录卡加「任务」tab（任务区头部
+    也可呼出，`create` → `workspace_task_link_add`，任务已建但关联失败时卡内只重试关联、
+    不重复建）；开发项目按 `queryLifecycleItems` 投影的启用 actions 给需求 / Bug 行加唯一
+    主操作（开始处理一键；解决 / 关闭用行内必填单行；Bug 验证必须选已有回归证据；带
+    `nativeRevision`，CONFLICT 收起编辑并重读；非开发或投影失败只展示不加按钮）。
 - **工作空间**默认不上轨（order 8）：7 个槽位已被「六个分类 + 手机互传」占满，
   再上会挤掉一个；入口保留在设置 › 导航与「更多」里，需要的人自己打开。
 
@@ -1509,13 +1529,52 @@ wry 在 WebView2 的 `WebMessageReceived` / `WebResourceRequested` 回调里内�
 **交互修订（2026-12-14 晚，用户真机反馈）**
 - 「更多」在展开态**再次点击 = 关闭面板**（走既有 `collapse`）。旧实现只把
   `moreOpen` 置回 false，面板会切回当前分类，看起来像「点了没关掉」。
-- 选中态：`--wing-hover` / `--wing-active` 重新分层（悬停 9%/12% 必须轻于选中
-  20%/26%），并给 `.cap-btn.is-active` 加 1.5px 强调色描边（`outline` + 负
-  offset，不占布局也不算内高光）、把 `.cap-edge-tab` 换成强调色加粗——只靠底色
-  对比，浅色主题下几乎看不出选中。
+- 选中态（2026-12-14 旧案；**2026-12-17 已按用户反馈修订**）：旧案曾把
+  `--wing-hover` / `--wing-active` 重新分层（悬停 9%/12% 轻于选中 20%/26%），
+  并给 `.cap-btn.is-active` 加 1.5px 强调色描边、把 `.cap-edge-tab` 换成强调色
+  加粗。2026-12-17 去掉紫色选中态：删除上述强调色描边和
+  `.cap-btn.is-active .cap-edge-tab`（含 `.cap-h` 横向镜像），base 与 theme 两层
+  `.cap-btn.is-active` 改为 `color-mix(in srgb, var(--text-primary) 14%, transparent)`
+  + `var(--text-primary)`；`.cap-edge-tab` 只保留 `:hover` 的白色翼片，
+  `:focus-visible` 的 2px 主题色焦点环保留。左侧导航 `.rail-item.active` 不在此列。
+- 横向可滚行（2026-12-17）：`.cap-fs-quick` / `.cap-filters` / `.cap-inbox-kinds` /
+  `.cap-seg--scroll` 统一经 `useHorizontalWheelScroll` 把纵向滚轮（`deltaY`）转成
+  `scrollLeft`；`deltaMode=line` 按 16px、`page` 按容器宽折算；仅实际消费滚动时
+  `preventDefault`，滚到两端放行外层滚动；Ctrl+滚轮与触控板原生横滑不拦；滚动条
+  仍由 `scrollbar-width:none` + `::-webkit-scrollbar{display:none}` 隐藏。
+  2026-12-18 补充：`.cap-seg--scroll`（任务 8 段 / 搜索 13 分类）另在最下方既有 8px
+  底距带内画 4px 细滚动条（`SegScrollRail`，可拖滑块/点轨道，无溢出隐藏），
+  见 [25 号规范](25-capsule-panel-ui-spec.md) §6·5「分段条细滚动条」。
 - 输入框描边：`--border-subtle` 在玻璃白面板上等于没有轮廓，胶囊内的搜索框与
   行内输入统一改用 `--cap-field-border`（浅色 18% 夜色 / 深色 16% 白）发丝线；
   聚焦从「1px 换色」升级为 1.5px 强调色 + 4px 极淡外扩，空态/聚焦两档都看得见。
+
+**悬停反馈修订（2026-12-19，用户反馈「胶囊图标少了悬停效果或者说效果不明显」）**
+- 根因（真机层叠）：主窗按 `styles.css → themes → flat → tokens → ui` 加载，`@layer tokens`
+  的 `:root` 把 `--wing-hover` 映射为 `--color-bg-hover`（浅色 `#f1f5f9` / 深色 `#1e293b`），
+  与翼片底色（`--wing-near/mid/far` 同取 `--ds-slate-100` / `#1e293b`）完全一致；
+  同时 `--wing-active-inner: transparent` 让 `.cap-edge-tab` 的白色翼片完全不可见。
+  于是 `.cap-btn:hover` 只剩图标颜色轻微变深，`.cap-collapse` / `.cap-quick-btn` 同理，
+  选中项 hover 更是零变化，Agent 状态球只从渐变换成近色实底。
+- 修复：① `.capsule-dock` 新增胶囊专用悬停 Token（不落在会被 tokens 层整层覆盖的
+  `--wing-hover` 上，取值来自 `--c-accent` / `--text-primary`，跟随预设与明暗）：
+  浅色 `--cap-rail-hover-face` 16% accent、`--cap-rail-hover-glow`、选中项
+  `--cap-rail-hover-active-face` 20%；深色 24% / 更强柔光 / 24%。② `.cap-btn:hover`
+  改为品牌轻染 + 柔光 + `scale(1.05)`，`:active` 回落 `scale(0.95)`；`.cap-collapse:hover`
+  与 `.cap-quick-btn:hover` 同语言（`scale(1.1)`，26px 命中区不变）；`.cap-orb:hover`
+  放大 1.07 + `brightness(1.08)` + 品牌色 `drop-shadow` 柔光（仍不写内高光/球体投影）。
+  ③ 选中项 hover 在 base 与 theme 两层各补 `.cap-btn.is-active:hover`：只把中性底由
+  14% 加深到 20%（浅）/ 24%（深），不引强调色，仍不绑定 `.cap-edge-tab`。
+  ④ `--wing-active-inner` 改为可辨中性色（tokens 浅色 ink 36% / 深色 ink 62%，flat
+  32% / 58%，`styles.css` 深色 16% → 52% 白），`.cap-edge-tab` 悬停由 `scale: 0.4`
+  滑入到 1；`--wing-hover` 的旧值保留给面板行 hover（`.cap-file-row` 等）。
+- 守卫：`styles-capsule-selection.test.ts` 新增「胶囊图标悬停」4 例（指示条不再
+  transparent、悬停 Token 不进 tokens 层且不写 inset、选中项 hover 两层中性加深、
+  指示条缩放与状态球/快捷区放大）；`styles-flat.test.ts` 的 `.cap-btn:hover` 无 inset
+  断言继续成立。浏览器层叠自检（Playwright + 主窗同序 5 份 CSS，浅/深两套）：常态
+  透明底 / 指示条 opacity 0·scale 0.4 → 悬停后 16%（深 24%）染底 + 柔光 + scale 1.05 +
+  指示条 opacity 1·scale 1；选中项 hover 14% → 20%（深 24%）；未在共享 Dev 实例上
+  移光标复核。
 
 **回归**：`capsuleShape.test.ts`、`capsuleLayout.test.ts`（槽位分配 + 415 内容组）、
 `useEdgeSnap.integration.test.tsx`（536/670/248/312 期望）、
@@ -1557,3 +1616,152 @@ wry 在 WebView2 的 `WebMessageReceived` / `WebResourceRequested` 回调里内�
 两主题 × 100/125/150% × 13/24 寸截图）未完成，需要运行中的实例。
 真机仍需复核：535 高度下 7 槽位的端点翼片实测厚度、以及上下停靠时沿轨道气泡
 是否会与相邻槽位重叠。
+
+## 二十三、手机互传：共享内核 + 胶囊接入完整页能力（2026-12-15 → 2026-12-16）
+
+**反馈一（12-15）**：「这个部分功能很少，都没有从完整面板里面接进来」。上一轮的只读摘要
+把配对、发送、设备撤销、传输处理全推到完整页，胶囊点进来只能看两个数字。
+→ 第一轮把「文件互传」的动作就地重接（服务开关、发送、定位、撤销/删除确认等）。
+
+**反馈二（12-16）**：「两个面板不要独立实现相同功能，将内核抽象出来。然后继续接入后续部分」。
+→ 第二轮把完整页与胶囊各自维护的状态机/轮询/动作合并为**一份共享内核**，再把端口、指纹、
+二维码配对、分组选择、缩略图、投屏/虚拟屏深链接进胶囊。
+
+### 共享内核（唯一实现，两端消费）
+
+| 文件 | 职责 | 消费方 |
+|---|---|---|
+| `components/mobile/mobileSyncCore.ts` | 纯口径：状态分档 `statusToneOf/statusLabelOf`、`canPairOf`、`platformLabel`、`fingerprintLabel`、`fileStatusLabel`、`transferProgress`、`deviceNameOf/groupNameOf`、时间戳格式 | 完整页、胶囊、配对弹层 |
+| `components/mobile/useMobileSyncCore.ts` | 状态/设备/传输/分组/缩略图读取、3s+15s 轮询、`visible` 门控、开关/端口/复制地址/发送/定位/导入暂存架（含失败重试）/删除/撤销（含确认态） | `MobileSyncSection`、`MobileLite.useMobilePanel` |
+| `components/mobile/useMobilePairingCore.ts` | 配对会话：探测服务（12s 上限）→ 生成配对码 → 倒计时 → 1s 轮询成功 → 重新生成（原子覆盖）→ 取消/广播 | `MobilePairingDialog`、`MobileLite.pairing` |
+| `components/mobile/useMobileCastCore.ts` | 投屏状态/事件/停止（帧事件可选订阅，可选 `frameThrottleMs` 把逐帧事件合并到指定节拍；新鲜度计时） | `MobileCastSection`（逐帧）、`MobileLite.useMobilePanel`（`frameThrottleMs: 500`） |
+| `components/mobile/mobileSyncCore.ts` 的 `CAST_STALE_AFTER_SECONDS` | 投屏冻结阈值（5s）唯一常量 | 完整页投屏舞台、胶囊 `castFrameTone` |
+| `lib/mobilePresence.ts` | 「在线」2 分钟窗口唯一常量与判定 | 完整页、胶囊 compute |
+| `lib/mobilePaneIntent.ts` | 跨窗口 `mobile + sub` 的一次性 pane 落点（peek/take/subscribe） | `WorkbenchShell`（写入）、`MobileTransferPanel`（消费） |
+
+`panelConsistencyContract.test.ts` 把它变成可执行契约：面板组件里不得再出现
+`mobileSyncStatus(` / `mobileFileOffer(` / `mobileSyncStartPairing` / `encodeQr` /
+`mobileCastStatus(` 等命令调用，它们只能出现在内核文件；两侧必须各自 `useMobileSyncCore` /
+`useMobilePairingCore` / `useMobileCastCore`。
+
+### 胶囊接入的后续能力（12-16）
+
+1. **端口设置**：服务卡内 `NumberInput` 写既有 `mobile_sync_port`（1024–65535；越界值不写库，
+   失焦回弹；改端口后 1.5s 回读真实状态）。
+2. **TLS 指纹**：服务卡「设备指纹」行显示 `fingerprintLabel(status.fingerprint)`（1A2B-3C4D）。
+3. **配对内嵌**：`MobileLite.pairing.tsx` 面板内二级视图——132px 二维码（黑模块白底不反色）、
+   6 位配对码、剩余秒数倒计时、重新生成、取消、服务关闭时的「开启并生成配对码」、成功态；
+   卸载即取消服务端会话（不留下 120s 空窗口）。
+   - 为什么不用 `openMobilePairing()`：主窗（`index.html`）与工作台（`workspace.html`）是两个
+     WebView，`mobilePairing.ts` 的模块级状态不跨窗口——从胶囊调用只会翻转主窗里没人消费的
+     标志。唯一弹层实例在工作台窗口；胶囊改用共享 `useMobilePairingCore` 在同一份会话内核上
+     渲染紧凑视图，不再各写一套状态机。
+   - 服务未开启时「配对手机」不再禁用按钮：进配对视图由内核的阶段机给出「开启并生成配对码」，
+     与弹层行为一致。
+4. **加入暂存架选分组**：点 PackagePlus 先弹面板内 `GroupPickBar`（横向分组 chips，默认分组 +
+   `shelf_groups` 真实分组 + 取消），选中后调 `mobile_file_import_shelf(id, groupId)`；
+   失败给重试按钮（沿用上次选择）。不用 DropdownMenu——340 宽面板被 Win32 区域裁切，浮层会越界。
+5. **缩略图 + 接收进度**：图片传输在 24px 图标位显示 `mobile_file_thumbnail(128)` 缩略图；
+   pending 行显示分片进度条（`transferProgress`，与完整页同一计算）。
+6. **投屏/虚拟屏深链**：投屏会话行加「查看投屏画面」→ `openWorkbenchTarget({ tab: "mobile", sub: "cast" })`；
+   操作条加「打开屏幕控制」→ `mobile + sub:"screen"`。`WorkbenchShell` 的 sub 白名单放行
+   `mobile + files|screen|cast` 并在 `applySub` 写入 `requestMobilePane`，`MobileTransferPanel`
+   初始 `peek` + 挂载 `take` + 订阅（一次性消费，StrictMode 重复初始化稳定）。
+   12-16 追加的「投屏 A+B」（会话行缩略图 + 沉浸预览）见下一节；虚拟屏本体（ADB + scrcpy 窗口）仍在完整页。
+7. **截断不静默**：设备 6 行、传输 12 行，超出写明「还有 N 台/条在完整页」。
+
+### 视觉走查修订（12-16，340×440 预览 `tmp/capsule-mobile-preview/`）
+
+用与 AppsLite 同款的浏览器预览壳（`tmp/capsule-mobile-preview/`，mock `__TAURI_INTERNALS__.invoke`
+灌真实形态数据：64 位 SPKI 指纹、2 设备、6 条传输含 pending 进度/失败/已入暂存架、投屏会话、
+3 个分组，浅/深双主题，`node tmp/capsule-mobile-preview/shot.mjs` 一次出 7 张图）走查后修了六处：
+
+1. **确认条 / 分组条被滚出视野**：原来放在 `.cap-list` 首子项——列表滚到底部点「删除」「加入暂存架」，
+   条带出现在可视区外，看起来像没反应。现在移出滚动区，固定在标题与列表之间（`.cap-mobile-bar`，
+   `aria-live="polite"`），列表滚动位置不变。
+2. **分组 chip 裁到一半**：横向滚动时「取消」被挤在裁切线外。改为 `flex-wrap: wrap` + 条内
+   `max-height: 64px` 纵向滚动——4 个分组 + 取消两行内完整可见。
+3. **64 位 TLS 指纹溢出**：真实指纹是 64 位十六进制（完整页可换行，340 宽会被顶宽）。胶囊用
+   `shortFingerprint` 只显示前 8 位 `1A2B-3C4D…`（8 位短指纹仍走共享 `fingerprintLabel` 分组的
+   `1A2B-3C4D`），完整值放 `data-tip` 与完整页；配对视图同一口径。
+4. **传输行 meta 被省略号截断**：去掉「已加入暂存架」文字后缀（行尾绿色 PackageCheck 图标已表达，
+   tooltip 写明），340 宽下「手机 → 电脑 · 2.4 MB · 已接收」完整显示。
+5. **端口输入框沿用完整页 36px 刻度**：在 `.cap-mobile-fact` 内收敛到胶囊 26px 控件档
+   （`font-size: var(--cap-font-body)`、`width: 50px`），监听端口与设备指纹回到同一行。
+6. 配对提示文案加 `text-wrap: pretty`，避免「码。」孤字成行。
+
+新增 `MobileLite.compute.test.ts`（状态卡四档、64 位指纹缩略、行文案、6 台/12 条截断与倒序）与
+`MobileLite.test.tsx` 的 64 位指纹 `data-tip` 断言。
+
+### 投屏画面接进胶囊：A 会话行缩略图 + B 沉浸预览（12-16）
+
+**背景**：实测 340×440 面板里嵌投屏画面只有约 143×318（≈13%），整面板沉浸约 184×408（≈17%），
+读不了正文（完整页 324×720 ≈30% 可读）。结论是**胶囊只做画面确认与状态，读字进完整页**，
+按用户选定的 A+B 落地：
+
+- **A 会话行缩略图**（`MobileLite.rows.tsx` `CastRow`）：36×80 缩略图按 `contain` 适配竖屏 9:20
+  与横屏，显示节流后的最新一帧（data URL）；右下角状态点表达实时（`--status-running`）/
+  冻结（`--status-warning`）；无帧时显示占位图标 + `width×height · 等待画面…`，冻结时第二行不再报帧率，
+  改为 `width×height · 画面已冻结`（`MobileLite.compute.ts` `castMeta`）；行尾保留直达完整页的
+  「查看投屏画面」图标与「停止」。
+- **B 沉浸预览**（`MobileLite.cast.tsx`，面板内二级视图，与配对视图同形态）：点缩略图后整面板
+  只放画面（`object-fit: contain`，不裁切、不拉伸），画面之外的状态行给 `● 1080×2400 · 24.0 fps`
+  或 `● 画面已冻结`（不压在手机画面上——深色主题下压亮色画面会看不清，也避免遮挡手机状态栏）；
+  冻结给出完整页同款 `mobileCast.staleHint`（秒数），异常结束给 `mobileCast.errorHint`；
+  底部固定「打开完整画面」（`openPane("cast")` 深链工作台 `mobile + cast` 窗格并回到列表）与
+  「停止」（`cast.live=false` 或停止中禁用）；会话结束/结束事件后显示「投屏已结束」占位，
+  不把旧帧画回来。
+- **内核侧：帧订阅与节流**：`useMobileCastCore` 新增 `frameThrottleMs`——手机推流 24fps，
+  逐帧 `setState` 会让整块面板每秒重渲染 24 次；胶囊传 `{ subscribeFrames: true, frameThrottleMs: 500 }`
+  （`CAST_THUMB_FRAME_MS`，≈2fps），事件回调只记最新一帧，定时节拍合并落 state；
+  `mobile-cast-state` 的 `ended` 同时清空待落帧与当前帧。完整页 `MobileCastSection` 不传节流，仍逐帧。
+  冻结阈值统一为 `mobileSyncCore.ts` 的 `CAST_STALE_AFTER_SECONDS = 5`（`CAST_STALE_AFTER_MS` 派生），
+  胶囊的 `castFrameTone({ live, hasFrame, staleSeconds })` 与完整页 `stale` 判定同源。
+- **走查**：`tmp/capsule-mobile-preview/index.html` 的 mock 补了轻量 Tauri 事件总线
+  （`transformCallback` 登记 + `plugin:event|listen` 登记 + `window.__previewCastFrame({ts})`/
+  `__previewCastEnded()`）与 1080×2400 手机界面帧生成；`node tmp/capsule-mobile-preview/shot-cast.mjs`
+  出 7 张图：`cast-row-waiting.png`、`cast-row-live.png`、`cast-row-frozen.png`、
+  `cast-immersive-live.png`、`cast-immersive-frozen.png`、`cast-immersive-dark.png`、
+  `cast-immersive-ended.png`。走查后把沉浸状态徽标从「压在舞台左上角的半透明 chip」改为
+  **画面之外的独立状态行**——原方案在深色主题下把浅色文字压在亮色手机画面上不可读。
+
+### UI 打磨 v2（12-16，用户反馈「ui 不行」+ 真机截图）
+
+真机 340×440 截图暴露的问题（1 台设备 / 0 条传输的稀疏态）：服务卡像表单（状态药丸 + 大开关 + 地址药丸 + 端口白底大盒 + 指纹 `<code>` 自带底色，五种底色/圆角堆叠）；操作条 4 个紫底药丸抢卡片风头；设备行尾撤销按钮常驻 0.65 透明 + 白底 chip，在浅色面板上几乎看不见；下半屏大片空白；底栏还写着「投屏画面与虚拟屏在完整页」（投屏画面已接进胶囊）。
+改法与落点：
+
+1. **服务卡压成「状态 → 地址条 → 连接信息」三段**（`MobileLite.rows.tsx` `ServiceCard` + `.cap-mobile-*`）：
+   - 地址从 pill 改为整行可点的地址条（等宽 13px `IP:端口` + 行尾复制图标，hover 变强调色），一眼看出「可点可复制」；
+   - 端口输入框压成卡内嵌小控件（`--cap-chip-face` 底、无边框、13px 等宽数字、`width: 58px`），焦点才显 1.5px 强调色内描边。**坑**：`styles.css` 整段在 `@layer base`，公共控件层 `@layer ui` 晚声明、同级/低优先级都能压过 base，所以这组覆盖必须写在文件末尾 `@layer base` 结束后的未分层段落（与 `.cap-ws-textarea` 同一约定）；
+   - 指纹从 `<code>` 改为 `<span>`（去掉全局行内代码底色，不再像第三个按钮）。
+2. **操作条改为一条等高 4 格工具条**（`.cap-mobile-actions`）：`grid-template-columns: 1fr 1fr 32px 32px`，「配对手机 / 发送文件」两个文字格 + 「接收文件夹 / 屏幕控制」两个图标格，统一中性玻璃底 + 发丝描边 + 11/600 主文色，强调色只在 hover/focus 出现；高度走 `--cap-control-h`（32）。
+3. **行内动作改透明幽灵按钮**（`.cap-mobile-acts`）：去掉常驻 0.65 opacity 与白底 chip，常态 `--cap-text-3` 可见，hover 铺 `--cap-iconbtn-face-hover`；删除/撤销 hover 用错误色（`--status-error` 12% 底 + 错误色图标）。
+4. **传输记录为空给占位**（`MobileLite.tsx` + `.cap-mobile-hint`，文案 `capsule.mobile.transfersEmpty / transfersEmptyHint`）：有设备无传输时显示「传输记录 · 0」+ 一行「还没有传输记录」与「在手机上发送文件，或点上方『发送文件』」，不再留半屏空白；设备与传输都空仍走原整块空态「还没有配对的手机」。
+5. **底栏文案更正**：`capsule.mobile.footNote` 改为「虚拟屏与更多设置在完整页」/「Virtual display and more settings on the full page」——投屏画面已在胶囊内（会话行缩略图 + 沉浸预览）。
+6. **走查**：预览壳 `index.html` 支持 `?sparse=1`（复现 1 设备 / 0 传输 / 无投屏），`node tmp/capsule-mobile-preview/shot-v2.mjs` 出 `v2-sparse-light.png`、`v2-sparse-dark.png`、`v2-full-light-top.png`、`v2-full-dark-top.png`、`v2-full-light-bottom.png`、`v2-sparse-hover.png`；`MobileLite.test.tsx` 补「有设备但没有传输记录时给传输记录空占位」一条（共 25 条）。
+
+**第二轮（用户追问「监听端口的输入框、设备卡片样式没有复用」）**：
+
+- **端口输入框复用 `.cap-input` 配方（高度压到行内小字段 20px，居中对齐）**：`ServiceCard` 给 `NumberInput` 挂 `className="cap-mobile-port"` + `inputClassName="input-embedded"`（按「内嵌输入由容器负责表面」约定让 components 层通用 input 的 `min-height: var(--control-height)`=32 不再匹配，否则再怎么写 `height` 都会被它顶回 32px）；层外规则 `.cap-mobile-fact .ui-number.cap-mobile-port` 照搬 `.cap-input` 的 token——`--radius-md`、`--cap-chip-face` 底 + `0 0 0 1px var(--cap-field-border)` 描边、`:focus-within` 换成 `--cap-chip-face-hover` 底 + `0 0 0 1.5px var(--accent)` 与 `0 0 0 4px color-mix(accent 14%)` 外扩、内层 `input` 13px 无边框透明底（上一版自造的「无描边透明底 + 1.5px 内描边」焦点写法作废）。**高度 20px**（左侧 11px 标签行高 17px，只高 3px）、`width: 46px`、`padding: 0`、`line-height: 20px`、`text-align: center` + `tabular-nums`：上下左右留白对称，数字视觉居中。同时把服务卡横向 margin 归零（左右与操作条、设备/传输卡片同宽 312，不再每侧内缩 4px）、内衬/gap、操作条上下 padding、空态占位 padding 收紧，`.cap-mobile-list .cap-file-section { margin-top: 0 }` 吃 `.cap-list` 的 6px 卡缝——**稀疏态（1 设备 0 传输）在 340×440 面板里刚好放得下**（实测 listScrollH = listClientH = 318，此前溢出 42px 会把空态说明第二行裁掉）。预览壳面板高度同步改回真机的 440（`tmp/capsule-mobile-preview/main.tsx`，入口加 `?v=2` 避开 Vite 旧缓存）。
+- **二级页返回键回到左上角（12-17，用户反馈「返回箭头放在右上角奇怪 / 要跟右边的字对齐」）**：`PanelHead` 新增 `back` 插槽（渲染在 `.cap-head-text` 之前，头部加 `.has-back`：标题区 `flex: 1 1 auto`），与既有 `ClipboardLiteShell` 二级页的返回位置一致；`MobileLite.pairing.tsx` 与 `MobileLite.cast.tsx` 的返回按钮从 `actions`（右上角、挨着关闭 ✕）移到 `back`（左上角，28px `cap-head-back-btn`，`data-tip-placement="bottom"`），右上角只留面板关闭。**对齐**：返回键不按「标题 + 说明」两行块居中，而是与标题首行对齐——`.cap-head.has-back` 用 `align-items: flex-start`，28px 按钮 `margin-top: calc(var(--space-1) * -1)` 上移 4px 抵消 21.6px 标题行高与 28px 按钮的差（实测箭头中心 115 vs 标题中心 115.8，差 0.8px）；`.cap-head-back-btn.cap-iconbtn` 提高优先级才能真正压回 28px。其它面板（文件/规划等）的返回仍在 `actions`，未改动。
+- **设备 / 传输 / 投屏条目复用全局 `.cap-card`**：`DeviceRow` / `TransferRow` / `CastRow` 从 `.cap-file-row.is-static.cap-mobile-row`（挂在 `.cap-list--rows` 上会被 `border-radius` + 底部发丝线裁成半截圆弧，像没画完的卡片）改为 `className="cap-card cap-mobile-item"`，卡面 / 圆角 14 / 1px ring 全部来自 `.cap-card`，`.cap-mobile-item` 只补行布局与内衬；`MobileLite` 列表容器改回普通 `.cap-list`（6px 卡缝）。
+
+### 回归
+
+- `MobileLite.test.tsx`（25 条：共享内核数据/64 位指纹缩略/开关/端口/发送/分组暂存/撤销删除确认/
+  读取失败/完整页出口/内嵌配对二维码与重新生成与取消/开启并生成/缩略图与进度/投屏深链/
+  屏幕控制深链/截断/空态/传输记录空占位/启动失败/已停止/投屏等待首帧与收帧缩略图/点缩略图进沉浸预览并停止与返回与
+  打开完整画面/超 5s 冻结态/沉浸预览中会话结束）
+- `MobileLite.compute.test.ts`（14 条：状态卡四档、指纹缩略、行文案、投屏 `castFrameTone` 与 `castMeta`、
+  截断与排序）、`useMobileCastCore.test.tsx`（4 条：帧节流合并只落最新且不逐帧重渲染、冻结 lag 透传、
+  结束事件清空待落帧、不订阅帧时不注册监听）、
+  `mobileSyncCore.test.ts`（纯函数口径）、`MobileSyncSection.test.tsx`（完整页回归）、
+  `MobilePairingDialog.test.tsx`、`MobileCastSection.test.tsx`（完整页逐帧投屏）、`MobileTransferPanel.test.tsx`
+  （sub 意图落点与一次性消费）、`WorkbenchShell.test.tsx`（mobile + cast 深链写入意图）、
+  `panelConsistencyContract.test.ts`（内核同源契约）、`capsuleUiSpec.test.ts`（刻度守卫）。
+
+### 未接 / 仍留完整页
+
+虚拟屏本体（ADB 设备管理 + scrcpy 独立窗口）、可读尺寸的投屏画面（胶囊缩略图/沉浸预览只够确认
+「手机在投什么」与实时/冻结状态，读正文走沉浸预览的「打开完整画面」）、二维码配对的历史会话管理——
+都需要整块画布或独立窗口，胶囊只提供深链入口或节流预览。

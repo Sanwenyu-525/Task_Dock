@@ -5,9 +5,9 @@
 | 文档状态 | Active（D1 九模块与研发生命周期） |
 | 文档类型 | Workspace Domain Documentation |
 | 责任模块 | Development Workspace（D1） |
-| 最后更新 | 2026-12-12 |
-| 最后源码核对 | 2026-12-12（合并第三轮生命周期与 P1-01 至 P1-06、九模块界面修复） |
-| 核对基准 | 第三轮 `main@66c44f2` 共享工作树；九模块历史基线 `main@0e83188` |
+| 最后更新 | 2026-12-19 |
+| 最后源码核对 | 2026-12-19（12-14～12-16 研发链路断点与能力需求来源已合入；12-19 概览 Git 错误态修复） |
+| 核对基准 | 2026-12-19 共享工作树 `main@b71277d`；开发空间自有目录无未提交改动；九模块历史基线 `main@0e83188` |
 | 关联决策 | ADR-0013（沉浸式专业工作空间模式）、ADR-0027（公共项目管理模块） |
 
 ## 1. 文档目的
@@ -81,7 +81,32 @@
 - `src-tauri/src/commands/dev_workbench.rs`
 - `src-tauri/src/commands/backup.rs`
 
-## 6. 当前验证声明（2026-12-03）
+## 6. 当前验证声明
+
+### 2026-12-20 深走查与 v167→v168 迁移/备份验证
+
+- implemented：接续 12-19 未覆盖项，深走查版本与发布、归档排除、Git 脏工作区/目录缺失、构建台账追溯、关系图/路线图、导入清单、功能拆分任务与执行交接、设计画布编辑保存、项目归档只读、1024×768 窄屏。走查中修复：版本候选详情把开发事项状态与 `updated_at` 本地化展示（`lifecycleStatus.ts` 新增 `ITEM_STATUS_LABELS`、`formatItemReleaseDetail`，`LifecycleReleaseForms.tsx` 使用）；版本快照事项类型补「事项快照」标题、追溯记录补「事项人工验收」并本地化标题/明细 ISO 时间（`LifecycleReleasesView.tsx` 的 `KINDS`、`formatSnapshotRecordTitle`、`formatIsoTimestampsInText`），发布页与空态文案补「开发事项」；事项快照「打开原记录」新增只读当前详情弹窗（`LifecycleSnapshotSource.tsx` 的 `SnapshotItem`，读取 `workspace_item_list`，删除/跨项目与失败可重试）；概览仓库概览在仓库目录缺失时显示「仓库目录不存在或已失效，Git 状态暂未读取」+ 重试，HEAD 不再回退过期 `devProbe`（`OverviewPanel.tsx` `repoMissing`）。未改后端契约。
+- test_executed：`npx vitest run src/workbench/creative/development src/workbench/ProjectManagementPanel.test.tsx src/workbench/ProjectManagementFeaturePlanning.test.tsx src/workbench/ProjectWorkspacePanel.nav.test.tsx --maxWorkers=2` → **47 文件 / 699 项全部通过**（新增 `lifecycleStatus.test.ts` 4 项与 `projectSwitchIsolation.test.tsx` 仓库目录缺失用例）；`npx tsc --noEmit` 退出码 0；`node scripts/docs-check.mjs` 退出码 0，仅剩 2 条预期的备份规则 HEAD/工作区差异（v168 未提交）。Rust `item_quality` 4 项集成测试 **未执行（ENVIRONMENT BLOCKED）**：本机物理内存 89% 高于 85% 准入线且 debug exe 被运行中 Dev 实例占用。
+- runtime_verified（Dev 功能验收 + 迁移/备份，C 通道）：`tmp/acceptance/dev-deep-20261220/deep.mjs` 17/17 步通过、46 张截图、`errors=0`（两个事项版本登记发布与发布前提示不阻断、归档事项排除、Git 脏与目录失效/恢复、构建台账追溯、关系图/路线图、导入 2 项、拆分任务与执行交接空态、设计画布保存、项目归档只读、1024×768 无裁切）；`migrate-backup.mjs` 验证 v167 旧库启动自动升到 v168 且旧数据/表正常，事项验收写入后 `backup_now {full:true}` 备份 `counts.development_item_reviews=1`，空库 `import_data` 恢复后项目/5 事项/验收历史 1 条（pass、migrate-168）回读一致。证据：`tmp/acceptance/dev-deep-20261220/out/result.json`、`out/migrate-result.json`。
+- 未覆盖：`item_quality.rs` Rust 集成测试 4 项（环境阻塞，待解除后补跑）；有可接手 Agent 时的执行交接指派/提交（当前为「暂无可接手的 Agent」空态）；版本撤回/复盘回流点击；400/320 窄屏与深色主题本轮复走；`dws_git_risk_probe` IPC 拒绝分支的真机复现（仅组件单测）。
+- 证据位置：`tmp/acceptance/dev-deep-20261220/`（临时验收证据，未入库）。
+
+### 2026-12-19 定向核对（概览 Git 错误态、事项逐条验收与发布提示）
+
+- implemented：`OverviewPanel` 仓库概览刷新失败时保留上次 `dwsGitRiskProbe` 结果，在卡片内以警示条说明并给出重试；首次失败同样保留仓库字段骨架（显示「未读取」），不再整卡替换为空态；卡片标题栏新增「刷新仓库状态」。事项纳入逐条人工验收（v168 `development_item_reviews`、命令 `development_lifecycle_item_quality` / `development_lifecycle_accept_item`、质量队列 `items` 区块与质量页「开发事项验收」区）；版本候选/清单支持 `item`；发布对话框只展示事项验收提示，不阻断发布。其余数据源语义不变。
+- test_executed：`npx vitest run src/workbench/creative/development src/workbench/ProjectManagementPanel.test.tsx src/workbench/ProjectManagementFeaturePlanning.test.tsx src/workbench/ProjectWorkspacePanel.nav.test.tsx --maxWorkers=2`：46 文件 / 691 项中 690 通过，1 项（`ProjectManagementPanel.test.tsx` 本机待处理记录写入失败用例）为并行抖动，单独复跑 62/62 通过；Dev 原生验收发现并修复质量页包装层过滤事项选中后，`LifecycleDelivery.test.tsx` 32 项、`projectSwitchIsolation.test.tsx` 17 项通过；`node scripts/styles-guard.mjs --files src/workbench/creative/development/overview.css` 通过。Rust 集成测试 4 项未执行：`cargo test` 重建 bin 时被运行中的 Dev 实例占用 `task-dock.exe` 拒绝访问，且当日本机物理内存使用率 94% 高于 85% 准入线；核心后端命令已由 Dev 原生验收实机走通。详见 ACCEPTANCE 2026-12-19 验证记录。
+- runtime_verified（Dev 功能验收，C 通道）：`tmp/acceptance/dev-workspace-20261219/out/`（11 张截图 + `result.json`）。真实 WebView2 + 隔离 SQLite 走通质量页事项列表 → 事项验收面板 → 逐条登记（通过 + 快照）→ 回读持久化 → 事项更新后待复验。未覆盖：版本范围选择事项、发布对话框提示、只读/归档点击、概览 Git 刷新失败的真机点击。
+- 证据位置：`tmp/acceptance/dev-workspace-20261219/`（临时验收证据，未入库）。
+
+### 2026-12-19 全流程走查与 UI/交互修复
+
+- implemented：按真实用户路径走查九模块与研发生命周期（新建需求 → 查重 → 采纳分诊 → 规划功能 → 功能详情 → 质量与验收；开发事项新建；经项目设置关联真实 Git 仓库并在概览刷新仓库状态）。走查中修复：开发空间一级模块导航在默认宽度挤出「设置」（`developmentShell.css` ≤40rem 收间距与内边距）；研发管理二级页签裁切「版本与发布」且快照刷新裸文字换行（`ProjectManagementPanel.css` 页签密度 + `ProjectManagementPanel.tsx` 开发空间改为与工作项一致的图标刷新按钮 `aria-label="刷新项目快照"`，其它 Profile 不变）；Agent 接续统计卡长标签折行（`d1.css` ≤46rem 改两列，≤20rem 单列）；开发事项统计缺「待办」（补齐 6 卡并加 `data-count="6"` 响应列数）；无筛选的空项目误提示「调整筛选条件」（列表/看板改为引导新建需求或 Bug）。
+- test_executed：`npx vitest run src/workbench/creative/development src/workbench/ProjectManagementPanel.test.tsx src/workbench/ProjectManagementFeaturePlanning.test.tsx src/workbench/ProjectWorkspacePanel.nav.test.tsx --maxWorkers=2` → 46 文件 / 694 项全部通过（新增 `LifecycleWorkspace.test.tsx` 空项目提示用例、`ItemsPanel.test.tsx` 待办统计卡用例）；`npx tsc --noEmit` 0 错误；`styles-guard` 对 `developmentShell.css`、`d1.css`、`ProjectManagementPanel.css` 通过。Rust 本轮未改；上轮 4 项集成测试仍未执行（原因同下一节）。
+- runtime_verified（Dev 功能验收，C 通道）：`tmp/acceptance/dev-flow-20261219/out-flow7/`（29 张截图 + `result.json`，21 步全部通过、无 console/page error）。度量证据：一级模块导航 `clientWidth 555 = scrollWidth 555` 无裁切；研发管理六个子页签单行 238–802px 且刷新图标同排；Agent 接续统计卡 303px、标签单行；开发事项统计 3×2 且 全部 5 = 待办 2 + 进行中 1 + 受阻 1 + 已完成 1 + 归档 0；仓库概览显示真实分支 main / HEAD 0d377d7 / 改动 0 / 风险 0，刷新正常。
+- 未覆盖：设计画布新建/编辑、导入清单、关系图/路线图、任务执行、Git 未提交变更展示、存在 `tmp/integration` 台账时的构建追溯、窄屏窗口同流程复走。
+- 证据位置：`tmp/acceptance/dev-flow-20261219/`（`flow.mjs` 驱动、`demo-repo` 临时 Git 仓库、`out-flow7/` 结果；均为临时验收证据，未入库）。
+
+### 2026-12-03 项目切换隔离轮次（历史口径）
 
 > 状态口径：本节沿用历史分区标题（`implemented` / `test_executed` / `runtime_verified`），分别对应公共五维模型中的 C 实现状态与 D 验证证据；完整定义见 [DOCUMENTATION_GOVERNANCE §4](../../engineering/DOCUMENTATION_GOVERNANCE.md#4-五维状态模型)。旧值 `release_accepted` 不再新增：新登记拆为 D `release_verified`（关联真实 buildId）加 E 验收结论。
 

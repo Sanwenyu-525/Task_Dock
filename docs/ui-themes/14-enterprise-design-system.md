@@ -64,17 +64,25 @@ TaskDock 的气质是「安静、可信、可长时间工作的桌面中枢」�
 
 | 层级 | 字号/字重 | 行高 | 使用 |
 |---|---|---|---|
-| Page title | 24px / 650 | 1.25 | 页面标题，每屏唯一 |
-| Section title | 18px / 600 | 1.35 | 大分区标题 |
+| Page title | 24px / 650 | 1.28 | 页面标题，每屏唯一 |
+| Section title | 18px / 600 | 1.4 | 大区块/面板标题 |
 | Card title | 15px / 600 | 1.4 | 卡片标题 |
+| Group title（分区/分组标题） | 13px / 700 | 1.4 | 紧凑面板内承载一组内容的标题：速览分区、目录分区、路线图分组、网址分组；必须比下属条目主文更醒目 |
 | Body | 14px / 400-500 | 1.55 | 正文、列表主信息 |
 | Secondary | 13px / 400 | 1.5 | 说明、副标题 |
 | Caption | 12px / 400-500 | 1.45 | 时间、计数、辅助标签 |
 | Micro | 11px / 500 | 1.4 | 极小徽标、快捷键提示 |
 
+**层级规则（所有页面与面板通用）**
+
+- 视觉强度必须按「页面/面板标题 → 区块标题 → 卡片标题 → 分区/分组标题 → 条目主文 → 说明/计数」递减；同级元素保持一致。
+- **任何带下属内容的标题至少要比它归属的内容更显眼**：字重更高、颜色更实或字号更大，三者至少占其一；分区/分组标题统一用 `Group title`（13px/700/主文字 `--text-primary`），不得退到 `Micro/Caption` 后用灰色小字充当标题。
+- 计数、时间、状态等附属信息用 `Caption/Micro` 与次要文字色，不能和标题同字重同颜色。
+- 新页面/组件优先挂全局角色类 `.ui-heading .ui-heading--page|section|card|group`（`src/styles-ui/primitives.css`），或直接引用 `styles-tokens.css` 的 `--font-size-* / --line-height-* / --font-weight-*` 语义 Token；禁止在局部另造字号/字重组合。守卫：`src/lib/typographyHierarchy.test.ts`、`src/lib/capsuleUiSpec.test.ts`。
+
 字体栈保持系统 UI 字体：`"Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif`。中文回退到系统字体，不引入网络字体。数字/构建号使用 `tabular-nums`，避免跳动。
 
-存量补档（2026-11-28）：`--font-size-10 / 10-5 / 11-5 / 12-5` 对应 10 / 10.5 / 11.5 / 12.5px，只用于收敛历史紧凑标签和半像素字号，不属于语义层级；新界面仍只从 Page title…Micro 选档，不得再新增数值档。
+存量补档（2026-11-28）：`--font-size-10 / 10-5 / 11-5 / 12-5` 对应 10 / 10.5 / 11.5 / 12.5px，只用于收敛历史紧凑标签和半像素字号，不属于语义层级；新界面仍只从 Page title…Group title / Micro 选档，不得再新增数值档。
 
 ## 5. 间距
 

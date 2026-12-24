@@ -670,3 +670,27 @@ Token 定义在 `src/styles-themes.css`，命名沿用 v0.5 的语义变量（`-
   `border-right`，悬停只改颜色。
 - **不再各自实现**：页面与组件 CSS 不再为拖拽条写 `::after` / hover 颜色、2px 实线、
   把手图标或命中带底色；面板之间用 1px 边框表达结构，拖拽条只负责交互反馈。
+
+---
+
+## 17. 首页滚动条重做（2026-12-16）
+
+用户反馈首页「最近任务」卡片的滚动条做得不好：列表卡片与首页整页滚动条回落到全局
+实色 `--border-strong`（#cbd5e1）直条，色重且零距离贴着「待处理」文字，没有任何
+悬停反馈，在白色卡片里像一根多出来的分隔线。重做口径（`src/workbench/workbench.css`
+「首页滚动条」段，只作用于 `.wb-home-slot` 与 `.wb-panel > .wb-rowlist`，不扩散到
+其它页面的滚动区）：
+
+- **形状**：透明轨道 + 8px 命中带里嵌 4px 胶囊 thumb（`border: 2px solid transparent`
+  + `background-clip: padding-box`，两侧各留 2px 呼吸），拖动仍然好抓；
+  `border-radius: var(--radius-pill)`，与胶囊面板同语言。
+- **颜色与状态**：静止 `color-mix(in srgb, var(--text-tertiary) 24%, transparent)`，
+  悬停 48%，拖动 64%；明暗主题随 `--text-tertiary` 自动适配，不再用实色边框色。
+- **位置**：列表卡片把滚动条带借进右侧卡片内距——`.wb-panel > .wb-rowlist` 向右
+  借 8px（= 滚动条宽度，`margin-inline-end: calc(var(--space-2) * -1)`）并
+  `padding-inline-end: var(--space-1-5)`；`.wb-panel:has(> .wb-rowlist) > .wb-panel-head`
+  同步内收 6px：标题右缘与列表行 / 分隔线右缘对齐，行尾文字与 thumb 保持 8px 间隙，
+  thumb 落在卡片 padding 内（距卡片边框 12px）。
+- **兼容**：显式 `scrollbar-width: auto; scrollbar-color: auto`，避免祖先继承的标准
+  属性令 `::-webkit-scrollbar` 伪元素失效（与 files list-grid 同款处理）。
+- 契约测试：`src/workbench/homeScrollbar.contract.test.ts`。
