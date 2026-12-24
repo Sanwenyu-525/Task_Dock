@@ -26,6 +26,24 @@ describe("NovelDailyGoalDialog", () => {
     await waitFor(() => expect(onSave).toHaveBeenCalledWith(1000, [0]));
   });
 
+  it("defaults to 1000 instead of an empty custom field when no target is configured", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(
+      <NovelDailyGoalDialog
+        open
+        initialTarget={null}
+        initialRestDays={[]}
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "1000" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("spinbutton", { name: "自定义每日目标字数" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "保存并同步" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(1000, [0]));
+  });
+
   it("validates custom integer range and does not save invalid input", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(

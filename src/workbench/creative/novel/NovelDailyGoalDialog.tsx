@@ -56,12 +56,15 @@ export function NovelDailyGoalDialog({
 
   useEffect(() => {
     if (!open) return;
-    if (initialTarget === 500 || initialTarget === 1000 || initialTarget === 2000) {
+    if (initialTarget == null) {
+      setPreset("1000");
+      setCustomValue("");
+    } else if (initialTarget === 500 || initialTarget === 1000 || initialTarget === 2000) {
       setPreset(String(initialTarget) as GoalPreset);
       setCustomValue("");
     } else {
       setPreset("custom");
-      setCustomValue(initialTarget == null ? "" : String(initialTarget));
+      setCustomValue(String(initialTarget));
     }
     const parsedDays = restDaysKey
       .split(",")
@@ -129,7 +132,7 @@ export function NovelDailyGoalDialog({
           </div>
           <div className="ndg-dialog-head-copy">
             <h3 className="ndg-dialog-title" id={`${formId}-title`}>设置今日写作目标</h3>
-            <p className="ndg-dialog-desc">目标与休息日只在电脑端设置，保存后同步到手机；手机端仅只读展示。</p>
+            <p className="ndg-dialog-desc">电脑端设置后同步到手机，手机端只读展示。</p>
           </div>
         </>
       }
@@ -211,7 +214,7 @@ export function NovelDailyGoalDialog({
               );
             })}
           </div>
-          <p className="ndg-week-hint">休息日当天卡片与手机进度显示「今日休息 · 不计目标」，已写字数仍保留展示。</p>
+          <p className="ndg-week-hint">休息日显示「今日休息 · 不计目标」，已写字数仍保留。</p>
         </div>
       </form>
 

@@ -455,21 +455,22 @@
 /* ── 设置弹层 ─────────────────────────────────────────────── */
 
 .ndg-dialog.ui-dialog {
-  width: min(520px, calc(100vw - 32px));
-  max-width: min(520px, calc(100vw - 32px));
-  border-radius: 16px;
+  width: min(400px, calc(100vw - 24px));
+  max-width: min(400px, calc(100vw - 24px));
+  border-radius: 14px;
 }
 
 .ndg-dialog .ui-dialog-head {
   align-items: flex-start;
-  padding: 22px 22px 0;
+  gap: var(--space-2);
+  padding: 16px 18px 0;
   border-bottom: 0;
 }
 
 .ndg-dialog .ui-dialog-head-slot {
   display: flex;
   align-items: flex-start;
-  gap: 11px;
+  gap: 9px;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -478,17 +479,17 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 36px;
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
   background: var(--accent-soft, #eef2ff);
   color: var(--accent, #4f46e5);
 }
 
 .ndg-dialog-head-icon svg {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
 }
 
 .ndg-dialog-head-copy {
@@ -498,26 +499,26 @@
 
 .ndg-dialog-title {
   margin: 0;
-  font-size: 16.5px;
+  font-size: 15px;
   font-weight: 800;
   line-height: 1.35;
   color: var(--text-primary, #1a2333);
 }
 
 .ndg-dialog-desc {
-  margin: 5px 0 0;
+  margin: 3px 0 0;
   color: var(--text-tertiary, #8b96a8);
-  font-size: 12.5px;
-  line-height: 1.7;
+  font-size: 12px;
+  line-height: 1.55;
 }
 
 .ndg-dialog .ui-dialog-body {
-  padding: 18px 22px 0;
+  padding: 12px 18px 0;
   overflow: visible;
 }
 
 .ndg-field {
-  margin-top: 18px;
+  margin-top: 14px;
 }
 
 .ndg-field:first-child {
@@ -526,9 +527,9 @@
 
 .ndg-field-label {
   display: block;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   color: var(--text-primary, #1a2333);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -541,20 +542,20 @@
 .ndg-preset-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
 }
 
 .ndg-preset {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 42px;
+  min-height: 36px;
   padding: 0 8px;
   border: 1px solid var(--border-subtle, #e2e8f0);
-  border-radius: 10px;
+  border-radius: 9px;
   background: var(--surface-raised, #ffffff);
   color: var(--text-secondary, #5b6779);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
@@ -575,19 +576,19 @@
 .ndg-custom-row {
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin-top: 9px;
+  gap: 8px;
+  margin-top: 7px;
 }
 
 .ndg-custom-input {
-  width: 130px;
-  height: 40px;
-  padding: 0 12px;
+  width: 116px;
+  height: 36px;
+  padding: 0 10px;
   border: 1px solid var(--border-subtle, #e2e8f0);
-  border-radius: 10px;
+  border-radius: 9px;
   background: var(--surface-raised, #ffffff);
   color: var(--text-primary, #1a2333);
-  font-size: 13px;
+  font-size: 12.5px;
   font-variant-numeric: tabular-nums;
   appearance: textfield;
   -moz-appearance: textfield;
@@ -606,7 +607,7 @@
 
 .ndg-custom-unit {
   color: var(--text-tertiary, #8b96a8);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .ndg-field-error {
@@ -624,7 +625,7 @@
 .ndg-week-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 7px;
+  gap: 6px;
 }
 
 .ndg-week-chip {
@@ -632,12 +633,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 42px;
+  min-height: 36px;
   border: 1px solid var(--border-subtle, #e2e8f0);
-  border-radius: 10px;
+  border-radius: 9px;
   background: var(--surface-raised, #ffffff);
   color: var(--text-secondary, #5b6779);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
@@ -665,15 +666,15 @@
 }
 
 .ndg-week-hint {
-  margin: 7px 0 0;
+  margin: 6px 0 0;
   color: var(--text-tertiary, #94a3b8);
   font-size: 11px;
   line-height: 1.5;
 }
 
 .ndg-dialog .ui-dialog-foot {
-  gap: 10px;
-  padding: 22px;
+  gap: 8px;
+  padding: 14px 18px 16px;
   border-top: 0;
 }
 
@@ -682,11 +683,11 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-width: 96px;
-  min-height: 38px;
-  padding: 0 16px;
-  border-radius: 10px;
-  font-size: 13px;
+  min-width: 84px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
@@ -832,8 +833,8 @@
   .ndg-dialog .ui-dialog-head,
   .ndg-dialog .ui-dialog-body,
   .ndg-dialog .ui-dialog-foot {
-    padding-left: 16px;
-    padding-right: 16px;
+    padding-left: 14px;
+    padding-right: 14px;
   }
 
   .ndg-preset-grid {
