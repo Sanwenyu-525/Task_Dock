@@ -50,6 +50,8 @@ import {
   Zap,
 } from "lucide-react";
 
+import ChapterRow from "../../../components/ui/ChapterRow";
+import VolumeRow from "../../../components/ui/VolumeRow";
 import DataCard from "../../../components/ui/DataCard";
 import EmptyState from "../../../components/ui/EmptyState";
 import Spinner from "../../../components/ui/Spinner";
@@ -1152,16 +1154,15 @@ export function NovelOverviewSummary({
                 {archived ? "已归档" : "进行中"}
               </span>
             </div>
-            <div className="novel-ov-tags">
-              <span className="novel-ov-tag novel-ov-tag--kind">
-                <BookOpen size={12} aria-hidden="true" /> 小说
-              </span>
-              {briefTags.map((tag) => (
-                <span className="novel-ov-tag" key={tag}>
-                  {tag}
-                </span>
-              ))}
-            </div>
+            {briefTags.length > 0 && (
+              <div className="novel-ov-tags">
+                {briefTags.map((tag) => (
+                  <span className="novel-ov-tag" key={tag}>
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            )}
             <p className="novel-ov-tagline">{tagline}</p>
           </div>
         </section>
@@ -1647,24 +1648,17 @@ export function NovelOverviewSummary({
                   const hiddenCount = volume.chapters.length - visibleChapters.length;
                   return (
                     <li key={volume.id} className="novel-ov-tree-volume">
-                      <button
-                        type="button"
+                      {/* 外观选用组件库 VolumeRow 的 D 箭头圆底座（docs/ui-themes/26 §19）；
+                          active = 卷内含当前章，只在折叠态给弱提示 */}
+                      <VolumeRow
                         className="novel-ov-volume"
-                        aria-expanded={expanded}
-                        aria-controls={`novel-ov-chapters-${volume.id}`}
-                        onClick={() => toggleVolume(volume.id)}
-                      >
-                        <ChevronDown
-                          size={14}
-                          className="novel-ov-chevron"
-                          data-open={expanded ? "true" : "false"}
-                          aria-hidden="true"
-                        />
-                        <strong title={volume.title}>{volume.title}</strong>
-                        <span className="novel-ov-volume-meta">
-                          {volume.chapters.length} 章 · {formatCount(volume.words)} 字
-                        </span>
-                      </button>
+                        title={volume.title}
+                        meta={`${volume.chapters.length} 章 · ${formatCount(volume.words)} 字`}
+                        expanded={expanded}
+                        active={currentVolume?.id === volume.id}
+                        controlsId={`novel-ov-chapters-${volume.id}`}
+                        onToggle={() => toggleVolume(volume.id)}
+                      />
                       {expanded && (
                         <div className="novel-ov-chapters" id={`novel-ov-chapters-${volume.id}`}>
                           {volume.chapters.length === 0 ? (
@@ -1689,25 +1683,20 @@ export function NovelOverviewSummary({
                                 const current = lastChapter?.chapterId === chapter.id;
                                 return (
                                   <li key={chapter.id}>
-                                    <button
-                                      type="button"
+                                    {/* 外观选用组件库 ChapterRow 的 C 描边胶囊（docs/ui-themes/26 §18） */}
+                                    <ChapterRow
                                       className="novel-ov-chapter"
-                                      data-current={current ? "true" : "false"}
-                                      onClick={() => onOpenManuscript(chapter.id)}
-                                    >
-                                      <span className="novel-ov-chapter-dot" aria-hidden="true" />
-                                      <span className="novel-ov-chapter-title" title={chapter.title}>
-                                        {chapter.title}
-                                      </span>
-                                      <span
-                                        className="novel-ov-chapter-words"
-                                        data-empty={chapter.wordCount > 0 ? "false" : "true"}
-                                      >
-                                        {chapter.wordCount > 0
+                                      appearance="outline"
+                                      title={chapter.title}
+                                      current={current}
+                                      words={
+                                        chapter.wordCount > 0
                                           ? `${formatCount(chapter.wordCount)} 字`
-                                          : "未写"}
-                                      </span>
-                                    </button>
+                                          : "未写"
+                                      }
+                                      empty={chapter.wordCount <= 0}
+                                      onClick={() => onOpenManuscript(chapter.id)}
+                                    />
                                   </li>
                                 );
                               })}

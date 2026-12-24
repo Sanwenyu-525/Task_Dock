@@ -8,14 +8,31 @@
  * - 轨迹是主视觉：左侧列表定宽上限，右侧占满剩余宽度。
  */
 
+/* 页签条是固定高度的 flex 子项，不参与列向收缩（同 storyPlanning.css 的 .novel-sp-root 规则）。 */
+.novel-arc-root > .section-nav {
+  flex: 0 0 auto;
+}
+
 /* ── 两栏工作区：左列表（人物 + 弧光）· 右成长轨迹 ─────────────────── */
+
+/* 人物弧光 / 关系阶段两个子视图共用同一列模板、列间距与最大高度：
+   切换页签时同列边界不跳动，同行两张卡片始终等高。 */
+.novel-arc-root {
+  --novel-arc-columns: minmax(248px, 300px) minmax(0, 1fr);
+}
 
 .novel-arc-workbench {
   display: grid;
-  grid-template-columns: minmax(248px, 300px) minmax(0, 1fr);
+  grid-template-columns: var(--novel-arc-columns);
   gap: var(--space-3-5);
-  align-items: start;
+  align-items: stretch;
   min-width: 0;
+  margin-top: var(--space-3-5);
+}
+
+.novel-arc-root .novel-stage-layout {
+  grid-template-columns: var(--novel-arc-columns);
+  align-items: stretch;
   margin-top: var(--space-3-5);
 }
 
@@ -30,8 +47,10 @@
   gap: var(--space-2-5);
 }
 
+/* 右栏同样封顶：两侧都被 760px 约束时，grid stretch 才能把矮的一侧拉到与高的一侧齐底。 */
 .novel-arc-journey-panel {
   min-width: 0;
+  max-height: 760px;
 }
 
 .novel-arc-journey-panel > .workspace-panel__body {
@@ -259,11 +278,14 @@
 /* ── 窄容器降级：单列，轨迹仍在页面主滚动里 ────────────────────────── */
 
 @container ui-page (max-width: 900px) {
-  .novel-arc-workbench {
+  .novel-arc-workbench,
+  .novel-arc-root .novel-stage-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .novel-arc-list-panel {
+  .novel-arc-list-panel,
+  .novel-arc-journey-panel {
+    /* 单列堆叠后两卡不再共享一行，解除 760px 封顶，交给页面主滚动。 */
     max-height: none;
   }
 }

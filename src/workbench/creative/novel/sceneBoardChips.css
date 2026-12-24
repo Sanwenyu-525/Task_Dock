@@ -1,0 +1,49 @@
+/*! 场景详情只读胶囊外观（视觉校准，2026-12-22）。
+ *
+ * 归属说明：sceneBoard.css 是历史超限文件，本文件承接「只读胶囊」外观，
+ * 避免继续向旧 CSS 净堆职责。类名前缀 `sc-ro-`。
+ *
+ * 约束：只用语义 Token；不写裸 z-index、不写字面色板；不放假色块与假进度。
+ */
+
+/* ── 只读展示胶囊（有值 / 缺值两态）────────────────────────────────── */
+
+.sc-ro-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-height: 30px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 var(--space-2-5) 0 var(--space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-neutral-bg);
+  color: var(--text-primary);
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
+}
+
+.sc-ro-chip-icon {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+}
+
+.sc-ro-chip-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 缺值：虚线弱底 + 弱化图标，明确表示「当前模型暂无该字段」，不是未填输入框。 */
+.sc-ro-chip.is-empty {
+  border-style: dashed;
+  border-color: var(--color-border-strong);
+  background: color-mix(in srgb, var(--color-bg-surface-secondary) 55%, transparent);
+  color: var(--text-tertiary);
+}
+
+.sc-ro-chip.is-empty .sc-ro-chip-icon {
+  color: var(--color-text-disabled);
+}

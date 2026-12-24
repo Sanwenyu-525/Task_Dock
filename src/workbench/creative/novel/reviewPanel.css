@@ -113,6 +113,13 @@
   flex: 0 1 auto;
 }
 
+/* 未选中问题（也未在编辑）时不渲染空的详情卡，清单独占整列高度，
+   否则宽屏仍被 42% 高度上限截断，空态按钮落在滚动区之外。 */
+.novel-rv-issue-column > .novel-rv-issues:only-child {
+  flex: 1 1 auto;
+  max-height: none;
+}
+
 /* ── 轮次列表 ─────────────────────────────────────────────────────── */
 
 .novel-review-round-rows {

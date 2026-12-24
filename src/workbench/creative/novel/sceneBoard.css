@@ -16,19 +16,28 @@
  * - 复用 novel.css 既有输入 / 按钮基元（novel-input / novel-textarea / novel-btn 等）。
  */
 
+@import "./sceneBoardChips.css";
+
 /* ── 三栏骨架 ─────────────────────────────────────────────────────── */
 
 /* 根容器只在父级本身是纵向 flex（`.ui-page-frame`）时伸展；父级不是 flex 时
    flex 属性无效，保持既有自然高度，不引入新的滚动链。
    不随可用高度压缩（flex-shrink: 0）：场景详情比窗口更高时由页面滚动，
-   而不是把整个网格压到一屏、让中栏内容溢出盖住下一行的右栏上下文。 */
+   而不是把整个网格压到一屏、让中栏内容溢出盖住下一行的右栏上下文。
+   根容器自身作为三栏分档查询宿主（scene-root），与正文页 manuscript-root 同口径。 */
 .novel-scb-root {
   display: flex;
   flex-direction: column;
   flex: 1 0 auto;
-  gap: var(--space-4);
+  gap: var(--scb-gap, var(--space-3));
   min-width: 0;
   min-height: 0;
+  container: scene-root / inline-size;
+  --scb-gap: var(--space-3);
+  --scb-card-radius: var(--radius-card);
+  --scb-card-shadow: var(--elev-1), var(--elev-3);
+  /* 两侧栏轨道面：surface-secondary 55% 混 surface，卡内不再叠第二层灰底。 */
+  --scb-rail: color-mix(in srgb, var(--color-bg-surface-secondary) 55%, var(--color-bg-surface));
 }
 
 .novel-scb-layout {
@@ -37,10 +46,10 @@
      高度分配：三栏同处一行并拉伸，中央空态因此填满工作区而不是缩成一小块；
      有场景时主区仍从顶部排布，表单控件不被拉伸（列方向 flex 由内容决定）。 */
   grid-template-columns:
-    clamp(208px, 20%, 260px)
+    clamp(208px, 20%, 264px)
     minmax(0, 1fr)
     clamp(220px, 20%, 264px);
-  gap: var(--space-4);
+  gap: var(--scb-gap);
   align-items: stretch;
   min-width: 0;
 }
@@ -65,10 +74,10 @@
   container: novel-scb-detail / inline-size;
 }
 
-/* 右栏只读摘要按内容自然高度：场景字段多时中栏会变长，右栏跟着拉长只会
-   在信息结束处留下大段空面板。左栏与主区仍保持同一行高。 */
+/* 三栏同行等高：摘要与左栏、主区从同一顶线拉伸到同一底线；
+   多余高度留在摘要末尾，不挤压内部卡片。 */
 .novel-scb-aside {
-  align-self: start;
+  align-self: stretch;
 }
 
 /* ── 左栏：章节 / 场景树 ───────────────────────────────────────────── */
@@ -81,9 +90,10 @@
      放宽到约六行；仍用固定长度，不随视口变化。 */
   --novel-scb-tree-narrow-block-size: 16rem;
   align-self: stretch;
-  background-color: var(--surface-raised);
+  background-color: var(--scb-rail);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
+  border-radius: var(--scb-card-radius);
+  box-shadow: var(--scb-card-shadow);
   padding: var(--space-3);
 }
 
@@ -109,6 +119,14 @@
 .novel-scb-rail-title:focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 2px;
+}
+
+/* 左栏「新建」是次级入口：主操作留给中栏的「打开本章正文」，
+   用幽灵按钮 + 强调色文字保留可发现性，同时命中区不低于 32px。 */
+.novel-btn-ghost.novel-scb-rail-new {
+  min-height: var(--layout-hit-target);
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--border-subtle));
+  color: var(--accent);
 }
 
 .novel-btn-ghost.novel-scb-narrow-jump {
@@ -147,12 +165,24 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2, var(--space-2));
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2, var(--space-2));
   font-size: var(--font-size-caption, 12px);
   color: var(--text-tertiary);
 }
 
+.novel-scb-count-note {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
 .novel-scb-tree {
+  --scb-hair: color-mix(in srgb, var(--color-border-default) 62%, transparent);
+  --scb-chap-h: 34px;
+  --scb-chap-gap: 2px;
+  --scb-idx-size: 20px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -192,7 +222,7 @@
   --ui-row-min-height: 0;
   --ui-row-pad-y: 7px;
   --ui-row-pad-x: var(--space-2-5);
-  border: 0;
+  border: 1px solid transparent;
   border-radius: var(--radius-md, 10px);
   font-size: var(--font-size-secondary, 13px);
 }
@@ -205,9 +235,23 @@
   background: var(--surface-hover);
 }
 
+/* 选中章 / 选中场景：品牌描边 + 1px 同色外环，白底不铺品牌色（对齐组件库 .cl-card.is-selected）。 */
+.novel-scb-tree-row.is-selected {
+  background: var(--surface-raised);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-subtle));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
 .novel-scb-tree-row:disabled {
   cursor: not-allowed;
   opacity: 0.6;
+}
+
+/* 场景行固定 54px 行高（标题 + 状态/POV/字数两行）；章节行仍为单行紧凑密度。 */
+.novel-scb-tree-children .novel-scb-tree-row,
+.novel-scb-scenes .novel-scb-tree-row {
+  height: 54px;
+  align-items: flex-start;
 }
 
 /* 三级层次：卷头（最重）→ 章节（次级）→ 场景（再缩进一级，带状态行）。
@@ -217,17 +261,88 @@
   color: var(--text-primary);
 }
 
+/* 章节行：与正文目录同款白底圆角卡片（浅色表面 + 1px 发丝边 + 8px 圆角 +
+   34px 高 + 2px 行距）；静息 / 悬停 / 聚焦 / 选中都保持白底，不转灰，
+   悬停只以更强描边 + 极轻阴影 + 标题主墨色提示。 */
 .novel-scb-tree-row[data-chapter-tree-id]:not(.is-selected) {
+  min-height: var(--scb-chap-h);
+  margin: var(--scb-chap-gap) 0 var(--scb-chap-gap) var(--space-2-5);
+  padding: 0 var(--space-2) 0 var(--space-1-5);
+  border: 1px solid var(--scb-hair);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
   color: var(--text-secondary);
   font-weight: var(--font-weight-medium, 500);
 }
 
-.novel-scb-tree-row[data-chapter-tree-id] {
-  /* The parent line also includes a chevron and volume badge. */
-  padding-inline-start: calc(var(--ui-row-pad-x) + var(--space-2-5));
+.novel-scb-tree-row[data-chapter-tree-id]:hover:not(:disabled),
+.novel-scb-tree-row[data-chapter-tree-id]:focus-within {
+  background: var(--surface-raised);
+  border-color: var(--color-border-strong);
+  color: var(--text-primary);
+  box-shadow: var(--elev-1);
 }
 
-.novel-scb-tree-children .novel-scb-tree-row-wrap {
+/* 当前章：组件库高亮边框（品牌描边 + 1px 同色外环），白底不铺品牌色；
+   悬停 / 聚焦同样保持纯白表面。 */
+.novel-scb-tree-row[data-chapter-tree-id].is-selected {
+  background: var(--surface-raised);
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 1px var(--color-brand);
+  color: var(--color-brand-text);
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+.novel-scb-tree-row[data-chapter-tree-id].is-selected:hover:not(:disabled),
+.novel-scb-tree-row[data-chapter-tree-id].is-selected:focus-within {
+  background: var(--surface-raised);
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 1px var(--color-brand);
+  color: var(--color-brand-text);
+}
+
+/* 序号 20×20 圆角码底；当前章换强调浅底。 */
+.novel-scb-tree-row[data-chapter-tree-id] .manuscript-chapter-index {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--scb-idx-size);
+  height: var(--scb-idx-size);
+  min-width: var(--scb-idx-size);
+  border-radius: var(--radius-xs);
+  background: var(--surface-sunken);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.novel-scb-tree-row[data-chapter-tree-id].is-selected .manuscript-chapter-index {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* 右侧场景数胶囊：20×20 圆角胶囊，当前章换强调浅底。 */
+.novel-scb-tree-row[data-chapter-tree-id] .novel-scb-badge {
+  flex: none;
+  min-width: var(--scb-idx-size);
+  height: var(--scb-idx-size);
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+  font-weight: 600;
+}
+
+.novel-scb-tree-row[data-chapter-tree-id].is-selected .novel-scb-badge {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.novel-scb-tree-children .novel-scb-tree-row-wrap,
+.novel-scb-scenes .novel-scb-tree-row-wrap {
   padding-left: var(--space-3);
 }
 
@@ -244,7 +359,9 @@
 }
 
 .novel-scb-tree-row-wrap {
+  position: relative;
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
@@ -252,6 +369,7 @@
 
 .novel-scb-tree-row-wrap .novel-scb-tree-row {
   flex: 1 1 auto;
+  width: auto;
   min-width: 0;
 }
 
@@ -273,16 +391,20 @@
 }
 
 .novel-scb-row-meta {
-  white-space: normal;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
 }
 
 .novel-scb-row-text .novel-scb-row-name {
-  white-space: normal;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .novel-scb-tree-row.is-selected .novel-scb-row-meta {
@@ -296,10 +418,36 @@
   min-width: 0;
 }
 
-/* 每个嵌套场景各自包裹一行；父级 gap 只分隔同级章节。 */
-.novel-scb-tree-children .novel-scb-tree-children {
+/* 每章场景列表：左侧 1px 连续竖向层级导引线，绝对定位不占布局、不拦截指针；
+   空列表隐藏，深浅主题都用发丝边线可见。 */
+.novel-scb-scenes {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
   margin-block-start: var(--space-1-5);
-  padding-inline-start: var(--space-3-5);
+  margin-block-end: var(--space-1);
+  margin-left: var(--space-3-5);
+}
+
+.novel-scb-scenes::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: 3px;
+  bottom: 3px;
+  width: 1px;
+  border-radius: var(--radius-pill);
+  background: var(--scb-hair);
+  pointer-events: none;
+}
+
+.novel-scb-scenes:empty {
+  display: none;
+}
+
+.novel-scb-scenes .novel-scb-tree-row-wrap {
+  padding-left: var(--space-2-5);
 }
 
 .novel-scb-badge {
@@ -316,33 +464,49 @@
   font-size: var(--font-size-micro, 11px);
 }
 
+/* 行操作浮层：绝对定位不参与布局，长标题 / 窄栏 / 深色主题下不跳动、不挤压标题。
+   默认隐藏，悬停整行、行内聚焦、或该行选中时才出现；浮层底色跟随行面，避免标题透穿。 */
 .novel-scb-row-actions {
+  position: absolute;
+  top: 50%;
+  right: var(--space-1);
+  transform: translateY(-50%);
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
   flex: 0 0 auto;
+  height: 28px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  box-shadow: -8px 0 8px 1px var(--surface-raised);
+  opacity: 0;
+  pointer-events: none;
 }
 
-/* 操作有独立列：显示时不遮挡标题，也不触发行高变化。
-   只在支持悬停、且没有触屏输入时降低操作区的视觉密度。 */
-@media (hover: hover) and (pointer: fine) {
-  .novel-scb-tree-row-wrap > .novel-scb-row-actions {
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  .novel-scb-tree-row-wrap:hover > .novel-scb-row-actions,
-  .novel-scb-tree-row-wrap:focus-within > .novel-scb-row-actions {
-    opacity: 1;
-    pointer-events: auto;
-  }
+.novel-scb-tree-row-wrap:hover .novel-scb-row-actions,
+.novel-scb-tree-row-wrap:focus-within .novel-scb-row-actions {
+  opacity: 1;
+  pointer-events: auto;
+  background: var(--surface-hover);
+  box-shadow: -8px 0 8px 1px var(--surface-hover);
 }
 
-@media (any-pointer: coarse) {
-  .novel-scb-tree-row-wrap > .novel-scb-row-actions {
-    opacity: 1;
-    pointer-events: auto;
-  }
+.novel-scb-tree-row-wrap:has(.novel-scb-tree-row.is-selected) .novel-scb-row-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 浮层内 24px 图标钮；禁用态不随悬停浮层点亮。 */
+.novel-scb-row-actions .novel-icon-btn {
+  width: 24px;
+  height: 24px;
+}
+
+/* 危险色删除钮：悬停换错误浅底 + 错误色文字。 */
+.novel-scb-row-actions .novel-icon-btn.is-danger:hover:not(:disabled) {
+  background: var(--color-error-bg);
+  color: var(--color-error);
 }
 
 /* ── 中栏：无场景工作面（空态不再是一小块漂浮内容） ─────────────── */
@@ -509,7 +673,7 @@
 
 .novel-scb-hero-title {
   margin: 0;
-  font-size: var(--font-size-section-title);
+  font-size: var(--font-size-page-title);
   font-weight: var(--font-weight-semibold, 600);
   line-height: 1.35;
   color: var(--text-primary);
@@ -795,9 +959,10 @@
 /* 三栏并排时，右栏摘要合为独立面板。 */
 @container ui-page (width > 900px) {
   .novel-scb-aside {
-    background-color: var(--surface-raised);
+    background-color: var(--scb-rail);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-card);
+    border-radius: var(--scb-card-radius);
+    box-shadow: var(--scb-card-shadow);
     padding: var(--space-3);
   }
 
@@ -833,7 +998,7 @@
   .novel-scb-aside-groups {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
-    align-items: start;
+    align-items: stretch;
   }
 
   .novel-scb-aside .novel-scb-actions {
@@ -869,8 +1034,8 @@
   }
 }
 
-/* 按真实详情栏判断何时容纳两组标签/控件（而不是按窗口宽度）。 */
-@container novel-scb-detail (min-width: 680px) {
+/* 按真实详情栏判断何时容纳两组标签/控件（而不是按窗口宽度）。中栏卡片 ≥620 两列。 */
+@container novel-scb-detail (min-width: 620px) {
   .novel-scb-fields,
   .novel-scb-content-card {
     display: grid;
@@ -934,4 +1099,11 @@
   font-size: var(--font-size-micro, 11px);
   line-height: 1.5;
   color: var(--text-tertiary);
+}
+
+/* 三栏灰缝：宽档 12px，≤1399 收 10px（查询 scene-root 工作区宽度，不写视口断点）。 */
+@container scene-root (max-width: 1399px) {
+  .novel-scb-root {
+    --scb-gap: var(--space-2-5);
+  }
 }

@@ -33,7 +33,21 @@ const novelContextApi = vi.hoisted(() => ({
   novelVolumeList: vi.fn(),
 }));
 
-vi.mock("../lib/bridge", () => api);
+vi.mock("../lib/bridge", () => {
+  Object.assign(api, {
+    novelDraftInboxList: vi.fn(async () => ({ items: [] })),
+    novelMobileCompanionGet: vi.fn(async () => null),
+    novelMobileCompanionPush: vi.fn(async () => ({
+      generatedAt: 0,
+      pushedAt: 0,
+      counts: { characters: 0, locations: 0, worldview: 0, timeline: 0, reviewIssues: 0 },
+      changes: [],
+    })),
+    novelMobileReviewResolve: vi.fn(async () => ({ issueId: "", status: "fixed", pushedAt: 0, changes: [] })),
+    novelReviewIssueMobileDrafts: vi.fn(async () => []),
+  });
+  return api;
+});
 vi.mock("./creative/novel/ipc", () => novelContextApi);
 vi.mock("./manuscriptStructureDeletion", async () => (await import("./manuscriptStructureDeletion.testFixtures")).manuscriptStructureDeletionFixture(api));
 

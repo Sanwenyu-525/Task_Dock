@@ -83,6 +83,40 @@ fn snapshot_loads_every_chapter_beyond_5000_with_sorted_volumes_without_reading_
 }
 
 #[test]
+fn snapshot_and_legacy_list_follow_volume_order_with_unvolumed_last() {
+    let (db, project) = fixture(4);
+    let volumes = novel_volume_list_impl(&db, &project).unwrap();
+    let before = volumes.iter().find(|v| v.title == "前卷").unwrap().id.clone();
+    let after = volumes.iter().find(|v| v.title == "后卷").unwrap().id.clone();
+    db.with_transaction(|conn| {
+        conn.execute(
+            "UPDATE novel_chapters SET volume_id=?1, sort_order=1 WHERE id='bulk-00001'",
+            [&after],
+        )?;
+        conn.execute(
+            "UPDATE novel_chapters SET volume_id=?1, sort_order=1 WHERE id='bulk-00002'",
+            [&before],
+        )?;
+        conn.execute(
+            "UPDATE novel_chapters SET volume_id=?1, sort_order=0 WHERE id='bulk-00003'",
+            [&before],
+        )?;
+        conn.execute("UPDATE novel_chapters SET volume_id=NULL, sort_order=0 WHERE id='bulk-00004'", [])?;
+        Ok(())
+    })
+    .unwrap();
+
+    let expected = vec!["bulk-00003", "bulk-00002", "bulk-00001", "bulk-00004"];
+    let first = snapshot(&db, &project, 2);
+    assert_eq!(first.chapters.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), expected[..2]);
+    let token = first.page_tokens.unwrap().remove(0);
+    let second = next_page(&db, &project, 2, 2, &token).unwrap();
+    assert_eq!(second.chapters.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), expected[2..]);
+    let legacy = novel_chapter_list_impl(&db, &project).unwrap();
+    assert_eq!(legacy.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), expected);
+}
+
+#[test]
 fn empty_and_single_page_snapshots_return_complete_volumes_and_no_later_tokens() {
     for count in [0, 1, 2] {
         let (db, project) = fixture(count);

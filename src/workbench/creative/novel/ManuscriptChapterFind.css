@@ -1,5 +1,6 @@
 /* 小说正文页局部样式。仅负责本章查找行内布局，外层换行由 manuscriptEditor.css 管理。 */
 .novel-msx-find {
+  --msx-find-btn-size: 26px;
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
@@ -16,8 +17,67 @@
 }
 
 .novel-msx-find > .icon-btn {
-  inline-size: var(--msx-tool-height);
-  block-size: var(--msx-tool-height);
+  inline-size: var(--msx-find-btn-size);
+  block-size: var(--msx-find-btn-size);
+}
+
+/* 查找命中背景层：与提及高亮同一套透明叠层，铺在 textarea 下方并跟随滚动 / 宽度同步。 */
+.novel-msx-root .manuscript-find-backdrop {
+  box-sizing: border-box;
+  min-height: 0;
+  padding: var(--space-3) 0 var(--space-4);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  font-family: var(--font-reading, var(--font-sans, system-ui, sans-serif));
+  font-size: var(--msx-body-font);
+  line-height: var(--msx-body-lh);
+  letter-spacing: 0.012em;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  tab-size: 8;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 100%;
+  overflow: hidden;
+  color: transparent;
+  pointer-events: none;
+  user-select: none;
+}
+
+.novel-msx-root .msx-find-hit {
+  --find-hit-radius: 3px;
+  padding: 0;
+  border-radius: var(--find-hit-radius);
+  background: color-mix(in srgb, var(--color-warning) 24%, transparent);
+  color: transparent;
+}
+
+.novel-msx-root .msx-find-hit--active {
+  background: var(--color-warning);
+  box-shadow: 0 0 0 1px var(--color-warning);
+}
+
+/* 查找条 dock：固定在顶栏与正文滚动区之间，flex:none 常驻；宽度与正文列对齐，
+   关闭 / 无残留占位时容器不保留高度。 */
+.novel-msx-find-dock {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  /* 正文卡内已留好阅读列左右边距，dock 不再叠加内缩，查找条与正文列左右同宽对齐。 */
+  padding: var(--space-1) 0 0;
+}
+
+/* 关闭态查找组件不渲染节点，dock 随之隐藏，不保留任何高度或内边距占位。 */
+.novel-msx-find-dock:empty {
+  display: none;
+}
+
+.novel-msx-find-dock .novel-msx-find {
+  flex: 1 1 auto;
+  max-width: var(--msx-body-max, 100%);
 }
 
 .novel-msx-find-count {

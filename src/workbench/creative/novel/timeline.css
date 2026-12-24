@@ -11,6 +11,11 @@
   .novel-tlx-root .novel-tlx-layout {
     grid-template-columns: minmax(0, 1fr) clamp(320px, 24%, 420px);
   }
+
+  /* 没有事件且未选中时右栏（详情 / 占位）不渲染，看板独占整行，不再预留详情轨道。 */
+  .novel-tlx-root .novel-tlx-layout:has(> :only-child) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* 未选中事件的详情占位：状态块在栏内垂直居中，不留空白面板。 */

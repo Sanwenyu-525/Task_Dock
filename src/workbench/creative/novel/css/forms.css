@@ -132,7 +132,9 @@
   white-space: nowrap;
 }
 
-.novel-btn:hover:not(:disabled) {
+/* 主按钮悬停只作用于纯 .novel-btn；`.novel-btn.novel-btn-ghost` 组合时由幽灵规则接管，
+   否则主按钮悬停权重更高，会把幽灵按钮染成实心底色而文字仍是次级色（深底深字）。 */
+.novel-btn:not(.novel-btn-ghost):hover:not(:disabled) {
   background: var(--accent-hover, var(--accent));
 }
 

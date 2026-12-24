@@ -21,58 +21,10 @@
   padding-bottom: 0;
 }
 
-.novel-ov-volume {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  min-width: 0;
-  padding: 7px 7px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.novel-ov-volume:hover {
-  background: var(--surface-hover);
-}
-
-.novel-ov-volume:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.novel-ov-chevron {
-  flex: 0 0 auto;
-  color: var(--text-tertiary);
-  transition: transform 120ms ease;
-}
-
-.novel-ov-chevron[data-open="false"] {
-  transform: rotate(-90deg);
-}
-
-.novel-ov-volume strong {
-  min-width: 0;
-  color: var(--text-primary);
-  font-size: var(--font-size-12-5);
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.novel-ov-volume-meta {
-  margin-left: auto;
-  color: var(--text-tertiary);
-  font-size: var(--font-size-10-5);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
+/* 卷行的视觉（圆形箭头底座 / 卷名 / 章节统计 / 悬停点亮 / 折叠态弱提示）统一由
+   公共组件 VolumeRow 提供：NovelOverviewSummary 里使用 <VolumeRow className="novel-ov-volume" />，
+   样式在 src/components/ui/volume-row.css（docs/ui-themes/26 §19 选型 D 箭头圆底座）。
+   这里不再保留卷行私有视觉规则，避免页面样式盖住组件层。 */
 
 .novel-ov-chapters {
   padding: 0 0 var(--space-1-5) 22px;
@@ -89,71 +41,10 @@
   min-width: 0;
 }
 
-.novel-ov-chapter {
-  display: grid;
-  grid-template-columns: 7px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  min-width: 0;
-  padding: var(--space-1-5) var(--space-2);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.novel-ov-chapter:hover {
-  background: var(--surface-hover);
-}
-
-.novel-ov-chapter:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.novel-ov-chapter[data-current="true"] {
-  background: var(--accent-soft);
-}
-
-.novel-ov-chapter-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--border-strong);
-}
-
-.novel-ov-chapter[data-current="true"] .novel-ov-chapter-dot {
-  background: var(--accent);
-}
-
-.novel-ov-chapter-title {
-  min-width: 0;
-  color: var(--text-secondary);
-  font-size: var(--font-size-caption);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.novel-ov-chapter[data-current="true"] .novel-ov-chapter-title {
-  color: var(--text-primary);
-  font-weight: 600;
-}
-
-.novel-ov-chapter-words {
-  color: var(--text-tertiary);
-  font-size: var(--font-size-10-5);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.novel-ov-chapter-words[data-empty="true"] {
-  color: var(--color-warning);
-}
+/* 章节行的视觉（圆点 / 标题 / 字数 / 悬停 / 当前章）统一由公共组件 ChapterRow 提供：
+   NovelOverviewSummary 里使用 <ChapterRow appearance="outline">（C 描边胶囊，
+   docs/ui-themes/26 §18），样式在 src/styles-components.css 的 .ui-chapter-row--outline。
+   这里只保留列表容器布局，避免页面私有规则盖住组件层。 */
 
 .novel-ov-more {
   display: inline-flex;

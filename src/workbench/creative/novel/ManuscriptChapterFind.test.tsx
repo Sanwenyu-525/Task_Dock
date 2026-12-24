@@ -10,8 +10,10 @@ afterEach(cleanup);
 function Writer({ initial = "🌧夜潮夜潮，夜潮", chapter = "a", disabled = false, readOnly = false }) {
   const editor = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState(initial);
+  const [nonce, setNonce] = useState(0);
   return <>
-    <ManuscriptChapterFind key={chapter} editor={editor} draft={draft} disabled={disabled} readOnly={readOnly} />
+    <button type="button" disabled={disabled} onClick={() => setNonce(n => n + 1)}>本章查找</button>
+    <ManuscriptChapterFind key={chapter} editor={editor} draft={draft} disabled={disabled} readOnly={readOnly} openNonce={nonce} />
     <textarea ref={editor} aria-label="正文" value={draft} readOnly={readOnly}
       onChange={event => setDraft(event.currentTarget.value)} />
     <input aria-label="目录查找" />

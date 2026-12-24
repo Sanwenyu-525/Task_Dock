@@ -1,10 +1,9 @@
-import { MessageSquarePlus } from "lucide-react";
+import { MessageSquarePlus, MessageSquareText } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import { novelChapterGet, type NovelChapter } from "../../../lib/bridge";
 import { useModuleGuard } from "../../../lib/moduleGuard";
 import type { ChapterResearchAnchor } from "./chapterResearchManuscript";
-import { ManuscriptChapterFind } from "./ManuscriptChapterFind";
 import { chapterIssueResults, ManuscriptIssuesDialog, type IssueFilter } from "./ManuscriptIssuesDialog";
 import { IssueStepButtons, ManuscriptIssueStepper } from "./ManuscriptIssueStepper";
 import { ManuscriptIssueReview } from "./ManuscriptIssueReview";
@@ -57,13 +56,14 @@ export function ManuscriptSelectionActions(props: Props) {
   }
 
   return <>
-    {!emptyGuide && <ManuscriptChapterFind editor={editor} draft={draft} disabled={disabled} readOnly={readOnly} />}
-    {!emptyGuide && !readOnly && <button type="button" className="ws-btn" aria-label="记为审校问题" disabled={disabled}
-      data-tip="把选中的正文记为审校问题" onMouseDown={event => event.preventDefault()} onClick={capture}>
-      <MessageSquarePlus size={13} aria-hidden="true" />记问题
+    {!emptyGuide && !readOnly && <button type="button" className="ws-btn novel-msx-tool" aria-label="记为审校问题" disabled={disabled}
+      data-tip="记问题：先在正文里选中一段文字" onMouseDown={event => event.preventDefault()} onClick={capture}>
+      <MessageSquarePlus size={14} aria-hidden="true" /><span className="novel-msx-tool-label">记问题</span>
     </button>}
-    {onOpenIssue && !showIssues && <button type="button" className="ws-btn" disabled={disabled}
-      data-tip="查看各轮次关联到本章的审校问题" onClick={() => setShowIssues(true)}>本章问题</button>}
+    {onOpenIssue && !showIssues && <button type="button" className="ws-btn novel-msx-tool" disabled={disabled}
+      data-tip="查看各轮次关联到本章的审校问题" onClick={() => setShowIssues(true)}>
+      <MessageSquareText size={14} aria-hidden="true" /><span className="novel-msx-tool-label">本章问题</span>
+    </button>}
     {showIssues && onOpenIssue && <ChapterIssues chapter={chapter} readOnly={readOnly} disabled={disabled}
       editor={editor} draft={draft} emptyGuide={emptyGuide} onLocateIssue={props.onLocateIssue}
       flush={props.flush} onOpenIssue={onOpenIssue} onResume={onResume} onEnd={() => setShowIssues(false)} />}

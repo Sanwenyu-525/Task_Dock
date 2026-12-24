@@ -7,7 +7,7 @@
 //!   失焦、切换章节与组件卸载时立即落盘；
 //! - 所有异步结果都校验「仍是当前项目」，切换项目后不把旧项目结果写进新项目。
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
   AlertCircle,
   Archive,
@@ -17,11 +17,11 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  GripVertical,
   Info,
   Layers,
   MoreHorizontal,
   MousePointerClick,
+  PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
@@ -38,42 +38,74 @@ import WorkspaceSplit from "./WorkspaceSplit";
 import { ManuscriptDeleteDialog } from "./ManuscriptDeleteDialog";
 import { deleteManuscriptStructure, readManuscriptStructureDeletePreview, type ManuscriptStructureDeletePreview } from "./manuscriptStructureDeletion";
 import { ManuscriptDirectoryHeader } from "./creative/novel/ManuscriptDirectoryHeader";
+import { NovelDraftInboxDialog } from "./creative/novel/NovelDraftInboxDialog";
+import { NovelMobileCompanionDialog } from "./creative/novel/NovelMobileCompanionDialog";
 import { NovelDirectoryChapterLine, NovelDirectoryVolumeBadge, NovelDirectoryWordCount } from "./creative/novel/NovelDirectoryLabels";
 import { ManuscriptDirectoryActionDialog, type ManuscriptDirectoryAction } from "./creative/novel/ManuscriptDirectoryActionDialog";
 import { manuscriptChapterDirectoryMenu } from "./creative/novel/manuscriptChapterDirectoryMenu";
 import type { ManuscriptChapterMergeResult } from "./creative/novel/manuscriptChapterMergeIpc";
 import type { ManuscriptChapterMoveResult } from "./creative/novel/manuscriptChapterMoveIpc";
 import type { ManuscriptVolumeReorderResult } from "./creative/novel/manuscriptVolumeReorderIpc";
-import { useManuscriptChapterDrag } from "./creative/novel/useManuscriptChapterDrag";
-import { ManuscriptChapterPosition } from "./creative/novel/ManuscriptChapterPosition";
+import {
+  ManuscriptChapterCrumbs,
+  ManuscriptChapterTitle,
+} from "./creative/novel/ManuscriptChapterPosition";
+import {
+  ManuscriptChapterSwitcher,
+  type ChapterSwitcherGroup,
+} from "./creative/novel/ManuscriptChapterSwitcher";
+import {
+  describeReadingWidth,
+  type ReadingWidth,
+} from "./creative/novel/readingWidth";
 import { ManuscriptSelectionActions } from "./creative/novel/ManuscriptSelectionActions";
 import { useManuscriptDirectory } from "./creative/novel/useManuscriptDirectory";
 import { ManuscriptDirectoryPagination } from "./creative/novel/ManuscriptDirectoryPagination";
 import { readNovelDirectory } from "./creative/novel/readNovelDirectory";
 import "./creative/novel/manuscript.css";
+import "./creative/novel/novelHandoff.css";
+import "./creative/novel/novelDailyGoal.css";
 import "./manuscriptEditor.css";
 import {
   novelChapterGet,
   novelChapterList,
   novelChapterSave,
   novelChapterSaveContent,
+  novelDailyGoalGet,
+  novelDailyGoalRecordDesktop,
+  novelDailyGoalSet,
+  novelDraftInboxList,
+  novelHandoffGet,
+  novelHandoffSaveComputer,
   novelVolumeList,
   novelVolumeSave,
   type NovelChapter,
   type NovelChapterSummary,
+  type NovelDailyGoalState,
+  type NovelHandoffMode,
+  type NovelHandoffState,
   type NovelVolume,
 } from "../lib/bridge";
 import { ChapterContextPanel } from "./creative/novel/ChapterContextPanel";
 import type { ManuscriptObjectActions } from "./useWorkspaceCreativeNavigation";
 import { ManuscriptMentionBackdrop, ManuscriptMentionControls } from "./creative/novel/ManuscriptMentions";
+import { ManuscriptChapterFind, ManuscriptFindBackdrop } from "./creative/novel/ManuscriptChapterFind";
 import { useManuscriptMentions } from "./creative/novel/useManuscriptMentions";
 import { ChapterResearchHistory, ChapterResearchPanel } from "./creative/novel/ChapterResearchPanel";
 import { chapterResearchWriter } from "./creative/novel/chapterResearchManuscript";
 import { useManuscriptWritingFocus } from "./creative/novel/useManuscriptWritingFocus";
 import { ChapterWordGoal } from "./creative/novel/ChapterWordGoal";
+import { NovelHandoffStrip } from "./creative/novel/NovelHandoffStrip";
+import { NovelDailyGoalCard } from "./creative/novel/NovelDailyGoalCard";
+import { NovelDailyGoalDialog } from "./creative/novel/NovelDailyGoalDialog";
 import { openChapterGoalReadWindow, type ChapterGoalReadWindow } from "./creative/novel/chapterGoalReadWindow";
 import { ManuscriptChapterStepper, ManuscriptCrossModuleActions, type ManuscriptIssueReturn } from "./creative/novel/ManuscriptChapterNavigation";
-import { refChapterLabel } from "./creative/novel/chapterLabels";
+import {
+  chapterLabel,
+  refChapterLabel,
+  UNFILED_VOLUME_LABEL,
+  volumeLabel,
+} from "./creative/novel/chapterLabels";
 import {
   EMPTY_CHAPTER_REF_COUNTS,
   type ChapterRefCounts,
@@ -95,22 +127,22 @@ const INSPECTOR_DEFAULT_WIDTH = 300;
 /** 正文与资料栏之间的拖拽命中带宽度；宽度预算必须扣除它才是真实正文列。 */
 const INSPECTOR_RESIZER_WIDTH = 6;
 const INSPECTOR_BODY_MIN_WIDTH = 520;
-const MANUSCRIPT_TREE_RAIL_WIDTH = 48;
 const INSPECTOR_DRAWER_BREAKPOINT = 820.5;
+/** 与 manuscript.css 的 `@container workspace-split (max-width: 820px)` 对齐：窄档目录改为覆盖抽屉。 */
+const DIRECTORY_DRAWER_BREAKPOINT = 820;
 const INSPECTOR_WIDTH_STORAGE_KEY = "taskdock.novel.manuscript.inspectorWidth";
 const RESIZE_STEP = 8;
 
 /**
  * 接收 frame 实测内容宽度；尚未测量时先返回资料栏配置上限。
- * 目录折叠时扣除 48px 轨道得到有效宽度 E，再为正文预留 520px、分隔条预留 6px。
+ * 目录折叠后不再占左侧轨道，有效宽度即 frame 宽度；再为正文预留 520px、分隔条预留 6px。
  * E ≤ 820.5px 或剩余宽度不足资料栏最小 260px 时，返回 null 表示抽屉；
  * 否则返回剩余宽度与资料栏配置上限中的较小值，作为停靠最大宽度。
  */
-function inspectorMaxForFrame(frameWidth: number | null, treeCollapsed: boolean): number | null {
+function inspectorMaxForFrame(frameWidth: number | null): number | null {
   if (frameWidth === null) return INSPECTOR_MAX_WIDTH; // until the first observer measurement
-  const effectiveWidth = frameWidth - (treeCollapsed ? MANUSCRIPT_TREE_RAIL_WIDTH : 0);
-  const availableWidth = effectiveWidth - INSPECTOR_BODY_MIN_WIDTH - INSPECTOR_RESIZER_WIDTH;
-  if (effectiveWidth <= INSPECTOR_DRAWER_BREAKPOINT || availableWidth < INSPECTOR_MIN_WIDTH) return null;
+  const availableWidth = frameWidth - INSPECTOR_BODY_MIN_WIDTH - INSPECTOR_RESIZER_WIDTH;
+  if (frameWidth <= INSPECTOR_DRAWER_BREAKPOINT || availableWidth < INSPECTOR_MIN_WIDTH) return null;
   return Math.min(INSPECTOR_MAX_WIDTH, availableWidth);
 }
 
@@ -188,6 +220,13 @@ function countWords(text: string): number {
   return count;
 }
 
+/** 与 write-handoff 原型一致：空行分段；光标前的空行段数即当前段落索引。 */
+function paragraphIndexAtCaret(content: string, caret: number): number {
+  const safeCaret = Math.max(0, Math.min(caret, content.length));
+  const before = content.slice(0, safeCaret);
+  return Math.max(0, before.split(/\n\s*\n/).length - 1);
+}
+
 function trimTitle(title: string): string {
   return title.trim();
 }
@@ -233,6 +272,14 @@ export default function NovelManuscriptPanel({
   const [newVolumeTitle, setNewVolumeTitle] = useState("");
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
+  /** 本章查找命中区间与当前序号（供正文高亮背景层）；关闭 / 换章 / 归档时由 Find 上报空区间。 */
+  const [findRanges, setFindRanges] = useState<Array<{ start: number; end: number }>>([]);
+  const [findActive, setFindActive] = useState(-1);
+const [findNonce, setFindNonce] = useState(0);
+  const handleFindRanges = useCallback((ranges: Array<{ start: number; end: number }>, active: number) => {
+    setFindRanges(ranges);
+    setFindActive(active);
+  }, []);
   const [directoryAction, setDirectoryAction] = useState<ManuscriptDirectoryAction | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -244,6 +291,36 @@ export default function NovelManuscriptPanel({
   const [busy, setBusy] = useState(false);
   /** 冲突提示是否展开：「稍后处理」只收起提示，`conflictRef` 仍保持禁用自动保存。 */
   const [conflictOpen, setConflictOpen] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [inboxCount, setInboxCount] = useState(0);
+  const [companionOpen, setCompanionOpen] = useState(false);
+
+  // 待接收草稿数量：面板可见时轻量轮询收件箱；手机自动同步来的新草稿无需刷新页面即可显示角标。
+  useEffect(() => {
+    let active = true;
+    const refreshInboxCount = () => {
+      if (document.visibilityState === "hidden") return;
+      void novelDraftInboxList(projectId, false)
+        .then((result) => {
+          if (!active) return;
+          setInboxCount(result.items.filter((item) => item.status === "pending").length);
+        })
+        .catch(() => {
+          // 收件箱读取失败不打断正文编辑，打开收件箱时会给出明确错误与重试。
+        });
+    };
+    refreshInboxCount();
+    const timer = window.setInterval(refreshInboxCount, 10_000);
+    const onVisibilityChange = () => {
+      if (!document.hidden) refreshInboxCount();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [projectId]);
 
   const [frameWidth, setFrameWidth] = useState<number | null>(null);
   // null means responsive defaults; a snapshot is an exact intention, not a new default.
@@ -253,10 +330,20 @@ export default function NovelManuscriptPanel({
   } | null>(null);
   /**
    * 左侧卷章目录折叠：收起后由根节点 CSS 释放整个 WorkspaceSplit 列，
-   * 工作台内保留 48px 展开轨；不改变 WorkspaceSplit 的宽度记忆。
+   * 展开入口「目录」位于正文顶栏工具簇首位；不改变 WorkspaceSplit 的宽度记忆。
    */
   const [treeCollapsed, setTreeCollapsed] = useState(immersiveMode);
-  const inspectorMaxWidth = inspectorMaxForFrame(frameWidth, treeCollapsed);
+  /** 根容器实测宽度进入窄档：默认收起目录，展开时以覆盖抽屉呈现，不再把正文压成 42% 上下分栏。 */
+  const [narrowDirectory, setNarrowDirectory] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const treeRef = useRef<HTMLDivElement>(null);
+  const narrowDirectoryRef = useRef(narrowDirectory);
+  narrowDirectoryRef.current = narrowDirectory;
+  const treeCollapsedRef = useRef(treeCollapsed);
+  treeCollapsedRef.current = treeCollapsed;
+  /** 用户显式开关过目录后，视口加减宽不再替用户自动收起或展开。 */
+  const treeUserSetRef = useRef(false);
+  const inspectorMaxWidth = inspectorMaxForFrame(frameWidth);
   const narrowLayout = inspectorMaxWidth === null;
   const inspectorOpen = inspectorIntent?.open ?? (!immersiveMode && !narrowLayout);
   const drawerActive = narrowLayout && inspectorOpen && Boolean(selectedId) && !chapterLoading;
@@ -296,6 +383,38 @@ export default function NovelManuscriptPanel({
     restoreDirectoryFocus.current = false;
     (treeCollapsed ? directoryExpandRef : directoryCollapseRef).current?.focus({ preventScroll: true });
   }, [treeCollapsed]);
+
+  const directoryDrawerActive = narrowDirectory && !treeCollapsed && !immersiveMode;
+  const directoryDrawerActiveRef = useRef(directoryDrawerActive);
+  directoryDrawerActiveRef.current = directoryDrawerActive;
+  /**
+   * 关闭窄档目录抽屉：默认把焦点还给正文顶栏的「目录」按钮；
+   * 打开资料抽屉时由资料栏接管焦点，不争抢。
+   */
+  const closeDirectoryDrawer = useCallback((userInitiated = true, restoreFocus = true) => {
+    if (!narrowDirectoryRef.current || treeCollapsedRef.current) return;
+    if (userInitiated) treeUserSetRef.current = true;
+    if (restoreFocus) restoreDirectoryFocus.current = true;
+    treeCollapsedRef.current = true;
+    setTreeCollapsed(true);
+  }, []);
+  const dismissDirectoryDrawer = useCallback(() => {
+    closeDirectoryDrawer(true, true);
+  }, [closeDirectoryDrawer]);
+  useOverlayLayer("drawer", directoryDrawerActive, dismissDirectoryDrawer, treeRef);
+  const previousNarrowDirectory = useRef<boolean | null>(null);
+  useLayoutEffect(() => {
+    if (previousNarrowDirectory.current === narrowDirectory) return;
+    previousNarrowDirectory.current = narrowDirectory;
+    if (immersiveMode || treeUserSetRef.current) return;
+    treeCollapsedRef.current = narrowDirectory;
+    setTreeCollapsed(narrowDirectory);
+  }, [narrowDirectory, immersiveMode]);
+  const handleRootClick = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!directoryDrawerActiveRef.current) return;
+    if (treeRef.current?.contains(event.target as Node)) return;
+    dismissDirectoryDrawer();
+  }, [dismissDirectoryDrawer]);
   /** 右侧资料栏可调宽度：普通宽档参与 flex，窄档覆盖抽屉不消费该值。 */
   const [inspectorWidth, setInspectorWidth] = useState(readInspectorWidth);
   const [inspectorResizing, setInspectorResizing] = useState(false);
@@ -320,7 +439,18 @@ export default function NovelManuscriptPanel({
    * 正文列阅读宽度档位：comfort = 舒适（约 46 汉字/行），wide = 宽屏（占满编辑列）。
    * 只影响正文列最大宽度，不改变编辑器结构与保存状态机。
    */
-  const [readingWidth, setReadingWidth] = useState<"comfort" | "wide">("comfort");
+  const [readingWidth, setReadingWidth] = useState<ReadingWidth>("comfort");
+  /**
+   * 切换阅读宽度：始终切换选中态与 aria-pressed；按正文列实际宽生成轻提示
+   * （不足时给出实际行宽/约字数，正文列未挂载时提示切回正文后生效）。
+   */
+  const selectReadingWidth = (next: ReadingWidth) => {
+    setReadingWidth(next);
+    // 实测正文列（textarea 铺满居中列）宽；空章态未挂载时 actual 为 0，提示切回正文后生效。
+    const rect = textareaRef.current?.getBoundingClientRect();
+    const actual = rect ? Math.round(rect.width) : 0;
+    onNotice("info", describeReadingWidth(next, actual));
+  };
   /**
    * 卷章目录的本地搜索（导航层过滤，不新增 IPC、不读正文）。
    * 按卷名、章节名或明确的全书 / 卷内位置筛选；不改变真实排序、不改变当前章节，也不参与保存决策。
@@ -342,6 +472,153 @@ export default function NovelManuscriptPanel({
   const [chapterCounts, setChapterCounts] = useState<ChapterRefCounts>(
     EMPTY_CHAPTER_REF_COUNTS,
   );
+
+  // I/K：手机接力进度、每日目标与设置弹层。请求代次只用于丢弃过期响应。
+  const [handoffState, setHandoffState] = useState<NovelHandoffState | null>(null);
+  const [handoffLoading, setHandoffLoading] = useState(false);
+  const [handoffError, setHandoffError] = useState<string | null>(null);
+  const [handoffOffline, setHandoffOffline] = useState(
+    typeof navigator === "undefined" ? false : !navigator.onLine,
+  );
+  const [dailyGoalState, setDailyGoalState] = useState<NovelDailyGoalState | null>(null);
+  const [dailyGoalLoading, setDailyGoalLoading] = useState(false);
+  const [dailyGoalError, setDailyGoalError] = useState<string | null>(null);
+  const [goalDialogOpen, setGoalDialogOpen] = useState(false);
+  const [goalSaving, setGoalSaving] = useState(false);
+  const [goalSaveError, setGoalSaveError] = useState<string | null>(null);
+
+  const handoffRequestSeqRef = useRef(0);
+  const dailyRequestSeqRef = useRef(0);
+  const handoffSaveSeqRef = useRef(0);
+  const handoffTimerRef = useRef<number | null>(null);
+  const handoffModeRef = useRef<NovelHandoffMode>("edit");
+  const lastHandoffSignatureRef = useRef<string | null>(null);
+  const handoffFlushRef = useRef<(mode?: NovelHandoffMode) => void>(() => {});
+  const pendingHandoffLocateRef = useRef<{ chapterId: string; paragraphIndex: number } | null>(null);
+
+  const refreshHandoff = useCallback(async () => {
+    if (!projectId) return;
+    const seq = ++handoffRequestSeqRef.current;
+    setHandoffLoading(true);
+    try {
+      const result = await novelHandoffGet(projectId);
+      if (!mountedRef.current || seq !== handoffRequestSeqRef.current) return;
+      setHandoffState(result);
+      setHandoffError(null);
+    } catch (error) {
+      if (!mountedRef.current || seq !== handoffRequestSeqRef.current) return;
+      setHandoffError(errorMessage(error));
+    } finally {
+      if (mountedRef.current && seq === handoffRequestSeqRef.current) setHandoffLoading(false);
+    }
+  }, [projectId]);
+
+  const refreshDailyGoal = useCallback(async () => {
+    if (!projectId) return;
+    const seq = ++dailyRequestSeqRef.current;
+    setDailyGoalLoading(true);
+    try {
+      const result = await novelDailyGoalGet(projectId);
+      if (!mountedRef.current || seq !== dailyRequestSeqRef.current) return;
+      setDailyGoalState(result);
+      setDailyGoalError(null);
+    } catch (error) {
+      if (!mountedRef.current || seq !== dailyRequestSeqRef.current) return;
+      setDailyGoalError(errorMessage(error));
+    } finally {
+      if (mountedRef.current && seq === dailyRequestSeqRef.current) setDailyGoalLoading(false);
+    }
+  }, [projectId]);
+
+  const recordDesktopDailyDelta = useCallback(async (chapterId: string, deltaWords: number) => {
+    if (!projectId || !Number.isFinite(deltaWords) || deltaWords <= 0) return;
+    try {
+      const result = await novelDailyGoalRecordDesktop(projectId, deltaWords);
+      if (mountedRef.current && projectRef.current === projectId && selectedRef.current === chapterId) {
+        setDailyGoalState(result);
+        setDailyGoalError(null);
+      }
+    } catch (error) {
+      if (mountedRef.current) setDailyGoalError(errorMessage(error));
+    }
+  }, [projectId]);
+
+  const saveComputerHandoff = useCallback(async (mode: NovelHandoffMode = handoffModeRef.current, immediate = false) => {
+    const currentProjectId = projectRef.current;
+    const currentChapterId = selectedRef.current;
+    if (!currentProjectId || !currentChapterId || archivedRef.current) return;
+
+    const textarea = textareaRef.current;
+    const content = draftRef.current;
+    const caret = textarea?.selectionStart ?? content.length;
+    const paragraphIndex = paragraphIndexAtCaret(content, caret);
+    const scrollableDistance = textarea && textarea.scrollHeight > textarea.clientHeight
+      ? textarea.scrollHeight - textarea.clientHeight
+      : 0;
+    const percent = textarea && scrollableDistance > 0
+      ? Math.round((textarea.scrollTop / scrollableDistance) * 100)
+      : Math.round((caret / Math.max(1, content.length)) * 100);
+    const signature = `${currentChapterId}:${paragraphIndex}:${mode}:${percent}`;
+    if (!immediate && lastHandoffSignatureRef.current === signature) return;
+    lastHandoffSignatureRef.current = signature;
+    handoffModeRef.current = mode;
+
+    const seq = ++handoffSaveSeqRef.current;
+    try {
+      const result = await novelHandoffSaveComputer({
+        projectId: currentProjectId,
+        chapterId: currentChapterId,
+        paragraphIndex,
+        mode,
+        percent,
+      });
+      if (
+        mountedRef.current &&
+        seq === handoffSaveSeqRef.current &&
+        projectRef.current === currentProjectId &&
+        selectedRef.current === currentChapterId
+      ) {
+        setHandoffState(result);
+        setHandoffError(null);
+      }
+    } catch {
+      // 接力位置是辅助同步：失败不打断写作、不弹保存冲突。
+      lastHandoffSignatureRef.current = null;
+    }
+  }, []);
+
+  const scheduleComputerHandoff = useCallback((mode: NovelHandoffMode) => {
+    if (archivedRef.current) return;
+    handoffModeRef.current = mode;
+    if (handoffTimerRef.current !== null) window.clearTimeout(handoffTimerRef.current);
+    handoffTimerRef.current = window.setTimeout(() => {
+      handoffTimerRef.current = null;
+      void saveComputerHandoff(mode);
+    }, 700);
+  }, [saveComputerHandoff]);
+
+  const flushComputerHandoff = useCallback((mode: NovelHandoffMode = handoffModeRef.current) => {
+    if (handoffTimerRef.current !== null) {
+      window.clearTimeout(handoffTimerRef.current);
+      handoffTimerRef.current = null;
+    }
+    void saveComputerHandoff(mode, true);
+  }, [saveComputerHandoff]);
+  handoffFlushRef.current = flushComputerHandoff;
+  const recordDesktopDeltaRef = useRef(recordDesktopDailyDelta);
+  recordDesktopDeltaRef.current = recordDesktopDailyDelta;
+
+  useEffect(() => {
+    const handleOnline = () => setHandoffOffline(false);
+    const handleOffline = () => setHandoffOffline(true);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+      if (handoffTimerRef.current !== null) window.clearTimeout(handoffTimerRef.current);
+    };
+  }, []);
 
   const mountedRef = useRef(true);
   const projectRef = useRef(projectId);
@@ -474,9 +751,16 @@ export default function NovelManuscriptPanel({
   useLayoutEffect(() => {
     const frame = workbenchFrameRef.current;
     if (!frame || typeof ResizeObserver === "undefined") return;
+    const measureRootWidth = () => {
+      const measured = rootRef.current?.getBoundingClientRect().width ?? 0;
+      if (measured > 0) {
+        setNarrowDirectory(measured <= DIRECTORY_DRAWER_BREAKPOINT);
+      }
+    };
     const observer = new ResizeObserver((entries) => {
       const width = entries[0]?.contentRect.width;
       if (width !== undefined && Number.isFinite(width)) setFrameWidth(width);
+      measureRootWidth();
     });
     observer.observe(frame);
     // Layout-less tests/direct mocks can inject zero. In a real mounted WebView this
@@ -486,6 +770,7 @@ export default function NovelManuscriptPanel({
     const horizontalChrome = ["border-left-width", "border-right-width", "padding-left", "padding-right"]
       .reduce((sum, key) => sum + (Number.parseFloat(style.getPropertyValue(key)) || 0), 0);
     setFrameWidth(Math.max(0, rect.width - horizontalChrome));
+    measureRootWidth();
     return () => observer.disconnect();
   }, []);
 
@@ -740,6 +1025,23 @@ export default function NovelManuscriptPanel({
     void loadTree();
   }, [loadTree]);
 
+  // 打开/切换项目时重置 I/K 状态并拉取；切章也刷新一次，避免沿用旧章节的手机进度。
+  useEffect(() => {
+    setHandoffState(null);
+    setHandoffError(null);
+    setDailyGoalState(null);
+    setDailyGoalError(null);
+    void refreshHandoff();
+    void refreshDailyGoal();
+  }, [projectId, refreshHandoff, refreshDailyGoal]);
+
+  useEffect(() => {
+    if (selectedId) {
+      void refreshHandoff();
+      void refreshDailyGoal();
+    }
+  }, [selectedId, refreshHandoff, refreshDailyGoal]);
+
   const persistOnce = useCallback(
     async (
       chapterId: string,
@@ -754,6 +1056,7 @@ export default function NovelManuscriptPanel({
         dirty: true,
         archived: archivedRef.current,
       });
+      const previousContent = savedRef.current;
       if (mountedRef.current) setSaveState("saving");
       try {
         if (!expectedSha) throw new Error("正文版本信息缺失，请重新读取正文后再保存；本地草稿仍保留。");
@@ -763,6 +1066,12 @@ export default function NovelManuscriptPanel({
         // 否则卸载后的 flush 循环会误判草稿仍脏并无限重复写库。
         if (projectRef.current === targetProject && selectedRef.current === chapterId) {
           savedRef.current = content;
+          // 只统计本次保存相对已保存基线的正向净增；删除/改写导致的减少不倒扣。
+          const positiveDelta = Math.max(0, countWords(content) - countWords(previousContent));
+          if (positiveDelta > 0) {
+            void recordDesktopDeltaRef.current(chapterId, positiveDelta);
+          }
+          handoffFlushRef.current("edit");
           let nextSha = result.chapter.contentSha256 ?? null;
           if (!nextSha && mountedRef.current) {
             // 保存成功后后端必定返回新哈希；旧后端或异常路径缺失时重读一次摘要，
@@ -1046,7 +1355,10 @@ export default function NovelManuscriptPanel({
       const intent = ++chapterSelectionSeqRef.current;
       const fromChapter = selectedRef.current;
       const fromProject = projectRef.current;
-      if (id === fromChapter) return;
+      if (id === fromChapter) {
+        if (directoryDrawerActiveRef.current) closeDirectoryDrawer(true, true);
+        return;
+      }
       // 冲突未处理时不切章：切走会用新章节内容覆盖本地未保存草稿，且保存必然失败。
       if (conflictRef.current) {
         setConflictOpen(true);
@@ -1056,10 +1368,77 @@ export default function NovelManuscriptPanel({
       if (!(await flushRef.current())) return;
       if (!mountedRef.current || intent !== chapterSelectionSeqRef.current ||
           fromChapter !== selectedRef.current || fromProject !== projectRef.current) return;
+      if (directoryDrawerActiveRef.current) closeDirectoryDrawer(false, true);
       setSelectedId(id);
     },
-    [],
+    [closeDirectoryDrawer],
   );
+
+  // 章节正文就绪后上报一次当前阅读/编辑位置；实际光标变化由防抖处理器继续上报。
+  useEffect(() => {
+    if (!selectedId || !chapterReady || archived) return;
+    const timer = window.setTimeout(() => scheduleComputerHandoff("read"), 300);
+    return () => window.clearTimeout(timer);
+  }, [selectedId, chapterReady, archived, scheduleComputerHandoff]);
+
+  const locateParagraphInEditor = useCallback((paragraphIndex: number) => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    const content = draftRef.current;
+    const paragraphs = content.split(/\n\s*\n/);
+    const safeIndex = Math.max(0, Math.min(Math.trunc(paragraphIndex), Math.max(0, paragraphs.length - 1)));
+    let start = 0;
+    for (let index = 0; index < safeIndex; index += 1) {
+      start += paragraphs[index].length + 2; // 与 join("\n\n") 的空行分隔一致
+    }
+    const end = start + (paragraphs[safeIndex]?.length ?? 0);
+    textarea.focus({ preventScroll: true });
+    textarea.setSelectionRange(start, end);
+    // setSelectionRange 通常会把光标滚动到可视区域；再给一帧兜底，避免长段自动换行时停在原滚动位置。
+    requestAnimationFrame(() => {
+      const style = window.getComputedStyle(textarea);
+      const lineHeight = Number.parseFloat(style.lineHeight) || 28;
+      const before = content.slice(0, start);
+      const visualLines = before.split("\n").reduce((sum, line) => {
+        const width = textarea.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+        return sum + Math.max(1, Math.ceil(line.length * (Number.parseFloat(style.fontSize) || 16) / Math.max(1, width)));
+      }, 0);
+      const targetTop = Math.max(0, visualLines * lineHeight - textarea.clientHeight / 3);
+      if (targetTop > textarea.scrollTop) textarea.scrollTop = targetTop;
+    });
+  }, []);
+
+  const locatePhoneChapter = useCallback(async (chapterId: string, paragraphIndex: number) => {
+    if (!chapterId) return;
+    const existsInHandoff = handoffState?.chapters.some((chapter) => chapter.id === chapterId) ?? false;
+    const existsInTree = chapters.some((chapter) => chapter.id === chapterId);
+    if (!existsInHandoff && !existsInTree) {
+      onNotice("error", "该章节已不存在，无法定位。");
+      return;
+    }
+
+    if (chapterId === selectedRef.current) {
+      locateParagraphInEditor(paragraphIndex);
+      return;
+    }
+
+    pendingHandoffLocateRef.current = { chapterId, paragraphIndex };
+    await selectChapter(chapterId);
+    if (selectedRef.current !== chapterId) {
+      pendingHandoffLocateRef.current = null;
+    }
+  }, [chapters, handoffState, locateParagraphInEditor, onNotice, selectChapter]);
+
+  useEffect(() => {
+    if (!chapterReady) return;
+    const pending = pendingHandoffLocateRef.current;
+    if (!pending || pending.chapterId !== selectedId) return;
+    const frame = requestAnimationFrame(() => {
+      locateParagraphInEditor(pending.paragraphIndex);
+      pendingHandoffLocateRef.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [chapterReady, selectedId, draft, locateParagraphInEditor]);
 
   const { sortedVolumes, unfiledChapters, chaptersOf, chapterIndexes, orderedChapters, bookIndexes,
     orderedIndex, chapterPosition, treeFiltering, treeNoResults, currentTreeTitle, currentTreeHidden,
@@ -1097,6 +1476,24 @@ export default function NovelManuscriptPanel({
   const inspectorChapterLabel = selectedId ? refChapterLabel({
     volumeTitle: chapterPosition.volumeTitle, chapterTitle: currentTreeTitle ?? chapter?.title ?? "",
   }) : "";
+
+  // 章节切换下拉：按卷分组列出全书章节（复用目录排序口径，不受目录筛选影响）。
+  const switcherGroups = useMemo<ChapterSwitcherGroup[]>(
+    () => {
+      const volumeGroups = sortedVolumes.map((volume) => ({
+        volumeId: volume.id,
+        title: volumeLabel(volume.title),
+        rows: chaptersOf(volume.id),
+      }));
+      return unfiledChapters.length
+        ? [...volumeGroups, { volumeId: null, title: UNFILED_VOLUME_LABEL, rows: unfiledChapters }]
+        : volumeGroups;
+    },
+    [sortedVolumes, chaptersOf, unfiledChapters],
+  );
+  const switcherLabel = selectedId
+    ? `第 ${chapterPosition.bookOrdinal ?? "?"} 章 · ${chapterLabel(currentTreeTitle ?? chapter?.title ?? "")}`
+    : "切换章节";
 
   // 保存状态只保留一个紧凑胶囊（页头），不再同时渲染第二份「保存状态文字」；
   // 胶囊文案由真实保存状态 / 归档 / 读取中派生，不展示未接入的目标或进度环。
@@ -1236,11 +1633,7 @@ export default function NovelManuscriptPanel({
       setRenaming(null);
       return;
     }
-    const title = trimTitle(renameDraft);
-    if (!title) {
-      onNotice("error", "标题不能为空");
-      return;
-    }
+    const title = trimTitle(renameDraft) || "未命名章节";
     const targetId = renaming;
     const volume = volumes.find((v) => v.id === targetId);
     const chapterItem = chapters.find((c) => c.id === targetId);
@@ -1354,9 +1747,26 @@ export default function NovelManuscriptPanel({
   }, []);
 
   const toggleTreeCollapsed = useCallback(() => {
+    const nextCollapsed = !treeCollapsedRef.current;
+    treeUserSetRef.current = true;
     restoreDirectoryFocus.current = true;
-    setTreeCollapsed((value) => !value);
+    if (!nextCollapsed && narrowDirectoryRef.current) {
+      // 窄档目录是覆盖抽屉：展开目录时先收起资料抽屉，避免两层遮罩叠在一起。
+      setInspectorIntent({ open: false, source: "manual" });
+    }
+    treeCollapsedRef.current = nextCollapsed;
+    setTreeCollapsed(nextCollapsed);
   }, []);
+
+  const toggleInspector = () => {
+    if (inspectorOpen) {
+      dismissInspector();
+      return;
+    }
+    // 窄档目录是覆盖抽屉：打开资料抽屉前先收起目录，避免两层遮罩叠在一起。
+    if (directoryDrawerActive) closeDirectoryDrawer(false, false);
+    setInspectorIntent({ open: true, source: "manual" });
+  };
 
   const settleInFlight = useCallback(async () => {
     clearTimer();
@@ -1503,29 +1913,16 @@ export default function NovelManuscriptPanel({
     ],
   );
 
-  const chapterDrag = useManuscriptChapterDrag(treeScrollRef, projectId,
-    !archived && !busy && !chapterLoading && !directoryAction && !treeCollapsed && !treeQuery.trim(),
-    (chapterId, target) => {
-      const source = chapters.find((row) => row.id === chapterId);
-      const destination = chapters.find((row) => row.id === target.id);
-      if (source && destination) void requestChapterMove(source, destination, target.after);
-    });
-
   const renderChapterRow = (item: NovelChapterSummary, options: { searching?: boolean } = {}) => {
     const searching = options.searching ?? false;
     const isSelected = selectedId === item.id;
     const isRenaming = renaming === item.id;
-    const isDragging = chapterDrag.view?.id === item.id;
-    const dropTarget = chapterDrag.view?.target;
-    const dropState =
-      dropTarget?.id === item.id && !isDragging ? (dropTarget.after ? "after" : "before") : null;
     const bucketRows = item.volumeId === null ? unfiledChapters : chaptersOf(item.volumeId);
     const bucketIndex = chapterIndexes.get(item.id) ?? -1;
     const bookIndex = bookIndexes.get(item.id);
     const displayIndex = item.volumeId === null ? bookIndex ?? -1 : bucketIndex;
     const position = bookIndex == null ? "" : item.volumeId && bucketIndex >= 0
       ? `卷内第 ${bucketIndex + 1} 章 · 全书第 ${bookIndex + 1} 章` : `全书第 ${bookIndex + 1} 章`;
-    const canDrag = !searching && !archived && !busy && !chapterLoading;
     const chapterMenuItems = manuscriptChapterDirectoryMenu({
       archived, rows: bucketRows, index: bucketIndex, canMerge: chapters.length > 1,
       onRename: () => startRename(item.id, item.title),
@@ -1537,10 +1934,9 @@ export default function NovelManuscriptPanel({
     return (
       <div
         key={item.id}
-        data-chapter-drag-id={item.id}
         className={`manuscript-chapter novel-directory-child ${isSelected ? "is-active" : ""} ${
           searching ? "is-filtered" : ""
-        } ${isDragging ? "is-dragging" : ""} ${dropState ? `is-drop-${dropState}` : ""}`}
+        }`}
       >
         {isRenaming ? (
           <input
@@ -1567,17 +1963,6 @@ export default function NovelManuscriptPanel({
             <NovelDirectoryChapterLine
               className="manuscript-chapter-main"
               ordinal={searching ? undefined : (displayIndex >= 0 ? displayIndex + 1 : null)}
-              leading={canDrag && (
-                <span
-                  className="manuscript-drag-handle"
-                  style={{ touchAction: "none" }}
-                  data-tip="拖动到目标章节的前面或后面"
-                  onPointerDown={(event) => chapterDrag.start(event, item.id)}
-                  aria-hidden="true"
-                >
-                  <GripVertical size={11} />
-                </span>
-              )}
             >
               <button
                 type="button"
@@ -2015,16 +2400,42 @@ export default function NovelManuscriptPanel({
             : volumeEmptyState
           : chapterSelectState;
 
+  // 资料栏宽度以持久化记忆为准（未拖过即默认 300）；档位宽只作为 CSS 变量兜底，
+  // 不覆盖既有记忆与停靠预算夹紧。
   const renderedInspectorWidth = Math.min(inspectorWidth, inspectorMaxWidth ?? INSPECTOR_MAX_WIDTH);
   const researchWriter = selectedId && chapterResearchWriter({ projectId, chapterId: selectedId, projectRef, chapterRef: selectedRef,
     current: draftRef, persisted: savedRef, sha: shaRef, editor: textareaRef, flush: flushRef, archived: archivedRef, mounted: mountedRef,
     resume: requestWritingFocus });
+  /** 目录折叠/展开入口：从目录头部迁入正文顶栏工具簇首位，状态双向切换。 */
+  const directoryToggleRef = treeCollapsed ? directoryExpandRef : directoryCollapseRef;
+  const directoryToggleButton = (
+    <button
+      type="button"
+      className="ws-btn manuscript-directory-toggle"
+      ref={directoryToggleRef}
+      aria-label={treeCollapsed ? "展开卷章目录" : "收起卷章目录"}
+      aria-expanded={!treeCollapsed}
+      aria-controls={directoryId}
+      data-tip={treeCollapsed ? "展开卷章目录" : "收起卷章目录"}
+      onClick={toggleTreeCollapsed}
+    >
+      {treeCollapsed ? (
+        <PanelLeftOpen size={12} aria-hidden="true" />
+      ) : (
+        <PanelLeftClose size={12} aria-hidden="true" />
+      )}
+      <span className="manuscript-directory-toggle-label">目录</span>
+    </button>
+  );
   return (
     <div
+      ref={rootRef}
       className={`manuscript-root novel-msx-root${treeCollapsed ? " is-tree-collapsed" : ""}${
-        immersiveMode ? " is-focus-mode" : ""
-      }`}
+        directoryDrawerActive ? " is-directory-drawer" : ""
+      }${immersiveMode ? " is-focus-mode" : ""}`}
       data-reading-width={readingWidth}
+      data-directory-layout={narrowDirectory ? "drawer" : "docked"}
+      onClick={handleRootClick}
     >
       <WorkspaceSplit
         id="novel-manuscript"
@@ -2033,7 +2444,7 @@ export default function NovelManuscriptPanel({
         minWidth={260}
         maxWidth={320}
         sidebar={
-          <div className="manuscript-tree" id={directoryId} inert={treeCollapsed}>
+          <div ref={treeRef} className="manuscript-tree" id={directoryId} inert={treeCollapsed}>
             <ManuscriptDirectoryHeader
               projectId={projectId}
               archived={archived}
@@ -2050,6 +2461,9 @@ export default function NovelManuscriptPanel({
               onImported={refreshSourceImport}
               onOpenTextSearchHit={openTextSearchHit}
               flushBeforeSearch={() => flushRef.current()}
+              inboxCount={inboxCount}
+              onOpenInbox={() => setInboxOpen(true)}
+              onOpenCompanion={() => setCompanionOpen(true)}
             />
             <div className="manuscript-toolbar"><ChapterResearchHistory projectId={projectId} chapterId={null} chapters={chapters} volumes={volumes} onNotice={onNotice} onOpenChapter={openResearchRecord} /></div>
             {!loading && !error && hasContent && (
@@ -2210,27 +2624,15 @@ export default function NovelManuscriptPanel({
           className="manuscript-workbench-frame"
           data-inspector-layout={narrowLayout ? "drawer" : "docked"}
           ref={workbenchFrameRef}
+          inert={directoryDrawerActive}
           style={{ "--msx-inspector-w": `${renderedInspectorWidth}px` } as CSSProperties}
         >
         <div className="manuscript-workbench">
-        {treeCollapsed && (
-          <div className="manuscript-tree-rail">
-            <button
-              type="button"
-              className="manuscript-tree-rail-btn"
-              ref={directoryExpandRef}
-              aria-label="展开卷章目录"
-              aria-expanded={!treeCollapsed}
-              aria-controls={directoryId}
-              data-tip="展开卷章目录"
-              onClick={toggleTreeCollapsed}
-            >
-              <PanelLeftOpen size={16} aria-hidden="true" />
-              <span>目录</span>
-            </button>
-          </div>
-        )}
         <section className="manuscript-editor" aria-label="正文编辑器" tabIndex={-1} ref={manuscriptEditorRef}>
+          {/* 未选中章节或正在读取正文时没有章节顶栏，目录折叠态在编辑区左上角保留展开把手。 */}
+          {treeCollapsed && !(selectedId && !chapterLoading) && (
+            <div className="manuscript-directory-dock">{directoryToggleButton}</div>
+          )}
           {!selectedId && !chapterLoading && blankEditor}
           {selectedId && chapterLoading && (
             <WorkspaceState
@@ -2243,22 +2645,49 @@ export default function NovelManuscriptPanel({
           {selectedId && !chapterLoading && (
             <>
               <header className="manuscript-editor-head">
-                <ManuscriptChapterPosition {...chapterPosition} title={chapter?.title ?? "（章节已删除）"} />
-                <div className="novel-msx-head-right">
-                  {chapterReady && chapter && (
-                    <ManuscriptSelectionActions emptyGuide={emptyGuide} key={`${projectId}:${selectedId}`} chapter={{ ...chapter, title: inspectorChapterLabel }}
-                      editor={textareaRef} draft={draft} readOnly={archived} disabled={narrowLayout && inspectorOpen}
-                      flush={flushRef} onNotice={onNotice} onResume={requestWritingFocus}
-                      onOpenIssue={onOpenReviewIssue} onLocateIssue={onLocateReviewIssue} />
+                {directoryToggleButton}
+                <div className="manuscript-editor-position">
+                  {chapterReady && chapter && selectedId && (
+                    <ManuscriptChapterSwitcher
+                      selectedId={selectedId}
+                      groups={switcherGroups}
+                      triggerLabel={switcherLabel}
+                      onSelect={(id) => void selectChapter(id)}
+                    />
                   )}
-                  <ManuscriptCrossModuleActions
-                    chapterId={selectedId}
-                    issueReturn={issueReturn}
-                    onOpenRevisions={onOpenRevisions}
-                    onOpenOutline={onOpenOutline}
-                    archived={archived}
-                    disabled={busy || chapterLoading}
-                  />
+                  <ManuscriptChapterCrumbs {...chapterPosition} title={chapter?.title ?? "（章节已删除）"} />
+                </div>
+                <div className="novel-msx-head-right">
+                  <div className="novel-msx-tools" role="toolbar" aria-label="章节工具">
+                    {chapterReady && chapter && (
+                      <button
+                        type="button"
+                        className="ws-btn novel-msx-tool"
+                        aria-label="本章查找"
+                        data-tip="本章查找（Ctrl+F）"
+                        disabled={busy || chapterLoading || (narrowLayout && inspectorOpen)}
+                        onMouseDown={event => event.preventDefault()}
+                        onClick={() => setFindNonce(nonce => nonce + 1)}
+                      >
+                        <Search size={14} aria-hidden="true" />
+                        <span className="novel-msx-tool-label">本章查找</span>
+                      </button>
+                    )}
+                    {chapterReady && chapter && (
+                      <ManuscriptSelectionActions emptyGuide={emptyGuide} key={`${projectId}:${selectedId}`} chapter={{ ...chapter, title: inspectorChapterLabel }}
+                        editor={textareaRef} draft={draft} readOnly={archived} disabled={narrowLayout && inspectorOpen}
+                        flush={flushRef} onNotice={onNotice} onResume={requestWritingFocus}
+                        onOpenIssue={onOpenReviewIssue} onLocateIssue={onLocateReviewIssue} />
+                    )}
+                    <ManuscriptCrossModuleActions
+                      chapterId={selectedId}
+                      issueReturn={issueReturn}
+                      onOpenRevisions={onOpenRevisions}
+                      onOpenOutline={onOpenOutline}
+                      archived={archived}
+                      disabled={busy || chapterLoading}
+                    />
+                  </div>
                   <span
                     className="novel-msx-pill"
                     data-tone={savePill.tone}
@@ -2298,13 +2727,35 @@ export default function NovelManuscriptPanel({
                     aria-expanded={inspectorOpen}
                     aria-controls="manuscript-chapter-context"
                     data-tip={inspectorOpen ? "收起本章资料" : "展开本章资料"}
-                    onClick={() => inspectorOpen ? dismissInspector() : setInspectorIntent({ open: true, source: "manual" })}
+                    onClick={toggleInspector}
                   >
                     {inspectorOpen ? <PanelRightClose size={12} /> : <PanelRightOpen size={12} />}
                     本章资料
                   </button>
                 </div>
               </header>
+              {chapterReady && (
+                <NovelHandoffStrip
+                  state={handoffState}
+                  loading={handoffLoading}
+                  error={handoffError}
+                  offline={handoffOffline}
+                  onLocate={(chapterId, paragraphIndex) => void locatePhoneChapter(chapterId, paragraphIndex)}
+                  onRetry={() => void refreshHandoff()}
+                />
+              )}
+              {chapterReady && (
+                <div className="novel-msx-find-dock">
+                  <ManuscriptChapterFind
+                    editor={textareaRef}
+                    draft={draft}
+                    disabled={busy || (narrowLayout && inspectorOpen)}
+                    readOnly={archived}
+                    openNonce={findNonce}
+                    onRanges={handleFindRanges}
+                  />
+                </div>
+              )}
               {archived && (
                 <div className="ws-notice manuscript-archived-note" data-tone="info" inert={drawerActive}>
                   项目已归档：正文可查看，恢复为进行中后才能继续编辑。
@@ -2313,6 +2764,21 @@ export default function NovelManuscriptPanel({
               {!archived && conflict.notice(drawerActive)}
               {chapterReady && <ManuscriptRecovery key={`recovery:${projectId}:${selectedId}`} recovery={recovery}
                 archived={archived} chapterTitle={chapter?.title ?? "本章"} inert={drawerActive} />}
+              {chapterReady && chapter && (
+                <div className="manuscript-doc-head">
+                  <ManuscriptChapterTitle
+                    {...chapterPosition}
+                    title={chapter?.title ?? "（章节已删除）"}
+                    editing={renaming === selectedId}
+                    draft={renameDraft}
+                    readOnly={archived}
+                    onDraftChange={setRenameDraft}
+                    onSubmit={() => void submitRename()}
+                    onCancel={() => { skipRenameBlurRef.current = true; setRenaming(null); }}
+                    onStartEdit={chapter ? () => startRename(chapter.id, chapter.title) : undefined}
+                  />
+                </div>
+              )}
               {emptyGuide ? (
                 <EmptyState
                   size="fill"
@@ -2334,7 +2800,8 @@ export default function NovelManuscriptPanel({
                 />
               ) : (
                 <div className="manuscript-textarea-stack">
-                  {mentionRanges?.length ? <ManuscriptMentionBackdrop editor={textareaRef} text={draft} ranges={mentionRanges} /> : null}
+                  {mentionRanges?.length ? <ManuscriptMentionBackdrop editor={textareaRef} text={draft} ranges={mentionRanges} category={mentions.activeCategory ?? undefined} /> : null}
+                  {findRanges.length ? <ManuscriptFindBackdrop editor={textareaRef} text={draft} ranges={findRanges} active={findActive} /> : null}
                   <textarea
                     ref={textareaRef}
                     className="manuscript-textarea"
@@ -2345,11 +2812,23 @@ export default function NovelManuscriptPanel({
                     placeholder="在这里写正文…（纯文本，自动保存）"
                     aria-label={`${chapter?.title ?? "章节"}正文`}
                     aria-describedby={editorHintId}
-                    onChange={(e) => { setDraft(e.target.value); recovery.capture(e.currentTarget); rememberPosition(e.currentTarget); }}
-                    onSelect={(e) => rememberPosition(e.currentTarget)}
-                    onScroll={(e) => rememberPosition(e.currentTarget)}
+                    onChange={(e) => {
+                      setDraft(e.target.value);
+                      recovery.capture(e.currentTarget);
+                      rememberPosition(e.currentTarget);
+                      scheduleComputerHandoff("edit");
+                    }}
+                    onSelect={(e) => {
+                      rememberPosition(e.currentTarget);
+                      scheduleComputerHandoff("edit");
+                    }}
+                    onScroll={(e) => {
+                      rememberPosition(e.currentTarget);
+                      scheduleComputerHandoff("read");
+                    }}
                     onBlur={(e) => {
                       rememberPosition(e.currentTarget);
+                      scheduleComputerHandoff("edit");
                       if (!archived) void flushRef.current();
                     }}
                   />
@@ -2362,6 +2841,21 @@ export default function NovelManuscriptPanel({
                   && (result.goalRevision ?? 0) >= (previous.goalRevision ?? 0)
                   ? { ...previous, targetWords: result.targetWords ?? null, goalRevision: result.goalRevision ?? 0 }
                   : previous)} />}
+              {chapterReady && (
+                <div className="novel-daily-goal-slot">
+                  <NovelDailyGoalCard
+                    state={dailyGoalState}
+                    loading={dailyGoalLoading}
+                    error={dailyGoalError}
+                    compact
+                    onOpenSettings={() => {
+                      setGoalSaveError(null);
+                      setGoalDialogOpen(true);
+                    }}
+                    onRetry={() => void refreshDailyGoal()}
+                  />
+                </div>
+              )}
               <div className="novel-msx-footer">
                 <div className="novel-msx-footer-group">
                   {showSavedAt && (
@@ -2394,7 +2888,7 @@ export default function NovelManuscriptPanel({
                             ? "约 46 汉字/行，适合沉浸阅读"
                             : "约 58 汉字/行，宽窗口下一次看更多"
                         }
-                        onClick={() => setReadingWidth(option.id)}
+                        onClick={() => selectReadingWidth(option.id)}
                       >
                         {option.label}
                       </button>
@@ -2517,6 +3011,60 @@ export default function NovelManuscriptPanel({
           onReloadImpact={() => void loadDeleteImpact()}
         />
       )}
+
+      <NovelDraftInboxDialog
+        open={inboxOpen}
+        projectId={projectId}
+        archived={archived}
+        onClose={() => setInboxOpen(false)}
+        onNotice={onNotice}
+        onPendingCountChange={setInboxCount}
+        beforeApply={() => flushRef.current()}
+        onApplied={async (chapterId) => {
+          if (selectedRef.current === chapterId) {
+            refreshSourceImport();
+          } else {
+            await selectChapter(chapterId);
+          }
+        }}
+      />
+
+      <NovelMobileCompanionDialog
+        open={companionOpen}
+        projectId={projectId}
+        onClose={() => setCompanionOpen(false)}
+        onNotice={onNotice}
+        onOpenInbox={() => {
+          setCompanionOpen(false);
+          setInboxOpen(true);
+        }}
+      />
+
+      <NovelDailyGoalDialog
+        open={goalDialogOpen}
+        initialTarget={dailyGoalState?.target ?? null}
+        initialRestDays={dailyGoalState?.restDays ?? [0]}
+        saving={goalSaving}
+        error={goalSaveError}
+        onClose={() => {
+          if (!goalSaving) setGoalDialogOpen(false);
+        }}
+        onSave={async (target, restDays) => {
+          if (!projectId) return;
+          setGoalSaving(true);
+          setGoalSaveError(null);
+          try {
+            const result = await novelDailyGoalSet(projectId, target, restDays);
+            setDailyGoalState(result);
+            setDailyGoalError(null);
+            setGoalDialogOpen(false);
+          } catch (error) {
+            setGoalSaveError(`保存每日目标失败：${errorMessage(error)}`);
+          } finally {
+            setGoalSaving(false);
+          }
+        }}
+      />
 
       {conflict.confirmation}
     </div>

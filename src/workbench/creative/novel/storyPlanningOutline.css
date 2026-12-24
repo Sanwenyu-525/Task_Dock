@@ -36,18 +36,18 @@
   gap: var(--space-2);
 }
 
-/* ── 两栏：大纲树（窄轨） + 节点编辑 ────────────────────────────────── */
+/* ── 两栏：大纲树（窄轨） + 节点编辑；同一行等高，同以 720px 封顶 ───── */
 
 .novel-planning-grid {
   display: grid;
   grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
   gap: var(--space-3);
-  align-items: start;
+  align-items: stretch;
 }
 
 .novel-outline-pane {
   min-width: 0;
-  max-height: 520px;
+  max-height: 720px;
   overflow-y: auto;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
@@ -150,6 +150,8 @@
 
 .novel-outline-editor {
   min-width: 0;
+  max-height: 720px;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -198,19 +200,27 @@
   .novel-planning-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  /* 单列堆叠后不再共享同一行：树窗格保留 520px 有界滚动，编辑卡片解除 720px 封顶，
+     恢复原来的页面主滚动，避免窄屏里出现两个 720px 内滚区。 */
+  .novel-outline-pane {
+    max-height: 520px;
+  }
+
+  .novel-outline-editor {
+    max-height: none;
+    overflow-y: visible;
+  }
 }
 
-@container ui-page (max-width: 900px) {
+/* 三张统计卡只在内容区过窄时降级，避免中等宽度（含右侧上下文栏）落成 2 列孤卡。 */
+@container ui-page (max-width: 620px) {
   .novel-spo-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @container ui-page (max-width: 559px) {
-  .novel-spo-stats {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .novel-field-grid {
     grid-template-columns: minmax(0, 1fr);
   }

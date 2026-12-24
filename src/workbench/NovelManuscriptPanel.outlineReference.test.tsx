@@ -7,7 +7,21 @@ const api = vi.hoisted(() => ({ novelVolumeList: vi.fn(), novelChapterList: vi.f
 const context = vi.hoisted(() => ({ novelCharacterList: vi.fn(), novelWorldviewList: vi.fn(), novelEntityRefList: vi.fn(), novelEntityRefAdd: vi.fn(), novelEntityRefUpdate: vi.fn(), novelEntityRefDelete: vi.fn(), novelEntityRefReorder: vi.fn(), novelStoryPlanningSnapshot: vi.fn() }));
 const adoptions = vi.hoisted(() => ({ novelStoryBriefAdoptionsList: vi.fn() }));
 const research = vi.hoisted(() => ({ novelChapterResearchList: vi.fn() }));
-vi.mock("../lib/bridge", () => api);
+vi.mock("../lib/bridge", () => {
+  Object.assign(api, {
+    novelDraftInboxList: vi.fn(async () => ({ items: [] })),
+    novelMobileCompanionGet: vi.fn(async () => null),
+    novelMobileCompanionPush: vi.fn(async () => ({
+      generatedAt: 0,
+      pushedAt: 0,
+      counts: { characters: 0, locations: 0, worldview: 0, timeline: 0, reviewIssues: 0 },
+      changes: [],
+    })),
+    novelMobileReviewResolve: vi.fn(async () => ({ issueId: "", status: "fixed", pushedAt: 0, changes: [] })),
+    novelReviewIssueMobileDrafts: vi.fn(async () => []),
+  });
+  return api;
+});
 vi.mock("./creative/novel/ipc", () => context);
 vi.mock("../hooks/useProjectOperationRefresh", () => ({ useProjectOperationRefresh: () => {} }));
 vi.mock("./creative/novel/NovelSourcesDialog", () => ({ NovelSourcesDialog: () => null }));

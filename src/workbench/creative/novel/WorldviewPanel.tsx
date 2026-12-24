@@ -1112,7 +1112,6 @@ export function WorldviewPanel({
                 >
                   {saving ? "保存中…" : `保存${ctxNoun}`}
                 </button>
-                <button type="button" className="novel-btn-ghost" disabled={saving} onClick={discardWorldviewEdits}>放弃修改</button>
                 <button
                   type="button"
                   className="novel-btn-ghost is-danger"
@@ -1121,6 +1120,7 @@ export function WorldviewPanel({
                 >
                   {`删除${ctxNoun}`}
                 </button>
+                <button type="button" className="novel-btn-ghost" disabled={saving} onClick={discardWorldviewEdits}>放弃修改</button>
               </div>
             </div>
 

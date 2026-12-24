@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { ChevronRight } from "lucide-react";
 import { Dialog, type SelectOption } from "../../../components/ui";
 import { Field } from "./shared";
 import { NovelChapterPicker } from "./NovelChapterPicker";
-import { NovelAdjacentStepper } from "./NovelAdjacentStepper";
+import { SceneMainHead } from "./SceneMainHead";
 import type { useSceneEditor } from "./useSceneEditor";
 import type { useSceneData } from "./useSceneData";
 import type { useScenePlanningNavigation } from "./useScenePlanningNavigation";
@@ -11,6 +10,13 @@ import type { NovelScenePlan } from "./timelineScene";
 
 type Editor = ReturnType<typeof useSceneEditor>;
 type SceneDirectory = Pick<ReturnType<typeof useSceneData>, "coreLoading" | "coreError" | "auxLoading" | "auxErrors" | "sceneRevision" | "reload">;
+
+interface ToggleProps {
+  expanded: boolean;
+  controls: string;
+  label: string;
+  onClick: () => void;
+}
 
 type LocationProps = {
   editor: Editor;
@@ -20,41 +26,42 @@ type LocationProps = {
   prevScene: NovelScenePlan | null;
   nextScene: NovelScenePlan | null;
   onMoved: () => void;
+  indexLabel: string | null;
+  treeToggle: ToggleProps | null;
+  ctxToggle: ToggleProps | null;
 };
 
-export function SceneDetailLocation({ editor, data, navigation, chapterOptions, prevScene, nextScene, onMoved }: LocationProps) {
+export function SceneDetailLocation({ editor, data, navigation, chapterOptions, prevScene, nextScene, onMoved, indexLabel, treeToggle, ctxToggle }: LocationProps) {
   const source = chapterOptions.find(item => item.value === editor.chapterId);
   const directoryError = data.coreError || data.auxErrors.chapters || data.auxErrors.volumes;
   const loading = data.coreLoading || data.auxLoading;
   const moveHint = editor.blocked ? undefined : editor.dirty ? "请先保存当前场景的修改，再移动章节。"
     : !loading && !directoryError && chapterOptions.length < 2 ? "创建另一个章节后即可移动场景。" : undefined;
+  const openDisabled = navigation.blocked || data.coreLoading || Boolean(data.coreError);
   const canOpen = !editor.blocked && !moveHint && !directoryError && !loading && !!source;
 
   return <>
-    <div className="novel-scb-crumb">
-      <div className="novel-scb-crumb-path">
-        <span>{source?.label ?? "未选择章节"}</span>
-        <ChevronRight size={13} />
-        <strong>{editor.draft.title.trim() || "未命名场景"}</strong>
-      </div>
-      <div className="novel-scb-crumb-nav">
-        {!editor.creating && navigation.openChapter && <button type="button" className="novel-btn"
-          disabled={navigation.blocked || data.coreLoading || Boolean(data.coreError)} onClick={navigation.openChapter}
-          data-tip={navigation.blocked ? "请先保存或放弃场景草稿" : undefined}>打开本章正文</button>}
-        {editor.selected && !editor.creating && <button type="button" className="novel-btn novel-btn-ghost"
-          disabled={!canOpen} onClick={editor.openChapterMove} data-tip={moveHint}>移动到其他章节</button>}
-        <NovelAdjacentStepper
-          previous={prevScene} next={nextScene} label="场景切换"
-          previousLabel="上一个场景" nextLabel="下一个场景"
-          firstHint="已经是本章第一个场景" lastHint="已经是本章最后一个场景"
-          showLabels
-          onSelect={(id) => {
-            const item = id === prevScene?.id ? prevScene : id === nextScene?.id ? nextScene : null;
-            if (item) editor.selectScene(item);
-          }}
-        />
-      </div>
-    </div>
+    <SceneMainHead
+      sourceLabel={source?.label ?? null}
+      sceneTitle={editor.draft.title.trim() || "未命名场景"}
+      indexLabel={indexLabel}
+      openVisible={Boolean(navigation.openChapter)}
+      canOpen={!openDisabled}
+      openTip={navigation.blocked ? "请先保存或放弃场景草稿" : undefined}
+      onOpen={() => navigation.openChapter?.()}
+      moveVisible={Boolean(editor.selected && !editor.creating)}
+      canMove={canOpen}
+      moveTip={moveHint}
+      onMove={editor.openChapterMove}
+      prevScene={prevScene}
+      nextScene={nextScene}
+      onSelectStepper={(id) => {
+        const item = id === prevScene?.id ? prevScene : id === nextScene?.id ? nextScene : null;
+        if (item) editor.selectScene(item);
+      }}
+      treeToggle={treeToggle}
+      ctxToggle={ctxToggle}
+    />
     {editor.selected && !editor.creating && moveHint && <p className="novel-muted">{moveHint}</p>}
     {editor.movingChapter && source && editor.selected && <SceneMoveDialog editor={editor} source={source}
       chapterOptions={chapterOptions} data={data} loading={loading} directoryError={directoryError} onMoved={onMoved} />}

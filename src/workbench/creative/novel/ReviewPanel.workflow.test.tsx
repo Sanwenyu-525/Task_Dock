@@ -13,6 +13,19 @@ const api = vi.hoisted(() => ({
 }));
 const workflow = vi.hoisted(() => ({ novelReviewWorkflowSnapshot: vi.fn(), novelReviewWorkflowStart: vi.fn(), novelReviewWorkflowReview: vi.fn(), novelReviewWorkflowReopen: vi.fn() }));
 vi.mock("./ipc", () => api);
+vi.mock("../../../lib/bridge/novel", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../lib/bridge/novel")>();
+  return {
+    ...actual,
+    novelReviewIssueMobileDrafts: vi.fn(async () => []),
+    novelMobileReviewResolve: vi.fn(async () => ({
+      issueId: "",
+      status: "fixed" as const,
+      pushedAt: 0,
+      changes: [],
+    })),
+  };
+});
 vi.mock("./reviewWorkflowIpc", () => workflow);
 import { ReviewPanel } from "./ReviewPanel";
 

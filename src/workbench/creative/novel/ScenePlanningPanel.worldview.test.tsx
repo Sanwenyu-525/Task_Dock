@@ -34,6 +34,7 @@ let links: NovelSceneLink[];
 let revision: number;
 let entries: ReturnType<typeof entry>[];
 function panel() { return within(screen.getByRole("tabpanel", { name: "关联" })); }
+function mainSection() { return within(screen.getByRole("region", { name: "场景详情" })); }
 function aside() { return within(screen.getByRole("region", { name: "场景关联" })); }
 
 beforeEach(() => {
@@ -79,7 +80,7 @@ it("通过全书搜索辨认同名道具和额外地点；保存、重开、改�
   expect(aside().queryByRole("button", { name: /打开设定/ })).toBeNull();
   expect(api.novelWorldviewList).toHaveBeenLastCalledWith("p", null, "回声", { limit: 50, includeKindCounts: false });
   const settingLink = (entityId: string): SceneLinkDraft => ({ entityType: "worldview", entityId, role: "", note: "" });
-  fireEvent.click(panel().getByRole("button", { name: "保存关联" }));
+  fireEvent.click(mainSection().getByRole("button", { name: "保存关联" }));
   await waitFor(() => expect(api.novelSceneSave).toHaveBeenCalledWith("p", expect.objectContaining({ locationId: "main" }),
     scene.id, 3, [kept, settingLink("item"), settingLink("place")]));
   await waitFor(() => expect(aside().getByText("回声（地点）")).toBeTruthy());
@@ -99,7 +100,7 @@ it("通过全书搜索辨认同名道具和额外地点；保存、重开、改�
   expect(blocked.disabled).toBe(true);
   fireEvent.click(blocked);
   expect(navigateTo).toHaveBeenCalledTimes(2);
-  fireEvent.click(panel().getByRole("button", { name: "保存关联" }));
+  fireEvent.click(mainSection().getByRole("button", { name: "保存关联" }));
   await waitFor(() => expect(api.novelSceneSave).toHaveBeenLastCalledWith("p", expect.objectContaining({ locationId: "main" }),
     scene.id, 4, [kept, settingLink("place")]));
   expect(aside().queryByText("钟声（物品道具）")).toBeNull();
@@ -118,7 +119,7 @@ it("归档时仍按 ID 读首屏之外的设定；拒绝错项目回显并允许
   expect(aside().getByRole<HTMLButtonElement>("button", { name: /打开设定/ }).disabled).toBe(true);
   fireEvent.click(within(error).getByRole("button", { name: "重试" }));
   expect((await panel().findByRole<HTMLButtonElement>("button", { name: "移除「回声（物品道具）」" })).disabled).toBe(true);
-  expect(panel().getByRole<HTMLButtonElement>("button", { name: "保存关联" }).disabled).toBe(true);
+  expect(mainSection().getByRole<HTMLButtonElement>("button", { name: "保存关联" }).disabled).toBe(true);
   expect(panel().getByLabelText<HTMLInputElement>("搜索场景关联设定").disabled).toBe(true);
   fireEvent.click(aside().getByRole("button", { name: "打开设定：回声（物品道具）" }));
   expect(navigateTo).toHaveBeenCalledExactlyOnceWith({ moduleId: "worldview", entryId: "item" });

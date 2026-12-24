@@ -214,6 +214,13 @@ describe("TimelinePanel · 加载状态机", () => {
 
     expect(await screen.findByText("还没有时间线事件")).toBeTruthy();
     expect(screen.getByRole("button", { name: "新建第一个事件" })).toBeTruthy();
+    // 空态只保留一个主操作：顶栏同名入口降为次级描边，避免两个紫色主按钮同屏。
+    expect(
+      screen.getByRole("button", { name: "新建事件" }).className,
+    ).toContain("novel-btn-ghost");
+    expect(
+      screen.getByRole("button", { name: "新建第一个事件" }).className,
+    ).toContain("novel-btn-primary");
   });
 
   it("已有数据时刷新失败：保留原事件并显示过期提示", async () => {

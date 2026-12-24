@@ -19,18 +19,39 @@
   --msx-tree-w: 280px; /* 左栏默认；范围由 WorkspaceSplit 260–320 约束 */
   --msx-inspector-w: 300px; /* 右栏默认；范围 260–380，由本页 resizer 约束 */
   --msx-inspector-max: 380px;
-  --msx-gap: 0px; /* 停靠区之间用 1px 分割线，不再留浮岛间距 */
+  --msx-gap: 12px; /* 正文白卡与两侧栏之间的灰缝；窄档收到 10px */
+  --msx-card-radius: 16px; /* 正文白卡圆角 */
   --msx-pad-x: 22px; /* 编辑器单层水平内边距 */
-  --msx-body-max: 840px; /* 舒适阅读列；宽屏档改为 100% 可用宽度 */
+  --msx-body-max: 736px; /* 舒适阅读列（约 46 汉字/行）；宽屏档 928px（约 58 汉字/行） */
+  --msx-body-wide: 928px;
   --msx-body-font: 16.5px;
   --msx-body-lh: 1.88;
   --msx-tool-height: var(--btn-height-sm);
   --msx-row-h: 36px;
   --msx-row-font: 12px;
   --msx-footer-h: 34px;
-  /* 连续纸张灰：跟随全局背景 Token 派生，暗色主题自动切换。 */
+  /* 两侧栏白面：跟随全局背景 Token 派生，暗色主题自动切换。 */
   --msx-paper-bg: color-mix(in srgb, var(--color-bg-app) 94%, var(--color-bg-active) 6%);
   --msx-paper-line: color-mix(in srgb, var(--color-border-subtle) 72%, transparent);
+  /* 三块白面色阶：正文卡 = 表面白；两侧栏 = surface-secondary 55% 混 surface。 */
+  --msx-canvas: var(--surface-overlay);
+  --msx-rail: color-mix(in srgb, var(--color-bg-surface-secondary) 55%, var(--color-bg-surface));
+  --msx-hair: color-mix(in srgb, var(--color-border-default) 62%, transparent);
+  --msx-card-shadow: var(--elev-1), var(--elev-3);
+  /* 六档默认列宽（容器查询按工作区宽度分档覆盖；用户拖拽宽度记忆优先）。 */
+  --msx-dir-w: 268px;
+  --msx-inspector-tier-w: 304px;
+  /* 本面板自身作为查询容器：后代 @container manuscript-root 按工作区宽度分档。 */
+  container-type: inline-size;
+  container-name: manuscript-root;
+}
+
+/* 正文页铺满可用宽：不再用 1280px 限宽居中（1920 宽屏需要正文卡约 1100px、
+   总宽约 1696）；普通模式仍走整项目页框，专注模式下正文列在卡内居中。 */
+.wb-project-focus-novel .manuscript-root {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
 }
 
 /* ── 左侧卷章目录：头部与行高按原型校准 ─────────────────────────── */
@@ -64,94 +85,235 @@
   white-space: normal;
 }
 
-.novel-msx-root .manuscript-tree-collapse {
-  flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
-  min-height: 32px;
-  padding: 0;
-}
-
-.novel-msx-root .manuscript-tree-rail {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  flex: 0 0 48px;
-  width: 48px;
-  padding-top: var(--space-3);
-  border-inline-end: 1px solid var(--border-subtle);
-  background: var(--surface-raised);
-}
-
-.novel-msx-root .manuscript-tree-rail-btn {
+/* 目录折叠后的展开入口「目录」已移入正文顶栏工具簇首位（本章查找之前），
+   不再占左侧竖轨；未选中章节或读取正文时没有章节顶栏，按钮固定在编辑区
+   左上角（卡片内边距处）作为面板级展开把手，不再借用居中的 840px 正文列。 */
+.novel-msx-root .manuscript-directory-dock {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--msx-pad-x);
+  z-index: var(--z-sticky);
   display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  width: 40px;
-  min-height: 44px;
-  padding: var(--space-1) 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-tertiary);
-  font-size: var(--font-size-10-5);
-  letter-spacing: 0.08em;
-  cursor: pointer;
 }
 
-.novel-msx-root .manuscript-tree-rail-btn:hover {
-  background: var(--surface-hover);
-  color: var(--text-secondary);
-}
-
-.novel-msx-root .manuscript-tree-rail-btn:focus-visible {
-  outline: 2px solid var(--color-border-focus);
-  outline-offset: 1px;
+.novel-msx-root .manuscript-directory-dock > .ws-btn {
+  min-height: var(--msx-tool-height);
+  border-radius: var(--radius-control);
 }
 
 /* ── 中央编辑器 ─────────────────────────────────────────────────── */
 
 .novel-msx-root .manuscript-workbench {
-  gap: 0;
+  gap: var(--msx-gap);
   padding: 0;
-  background: var(--msx-paper-bg);
+  background: transparent;
 }
 
-/* 纸面连续铺满整个中间栏：不画面板边框与圆角，左右分界只由 WorkspaceSplit 的
-   `ui-resizer--edge-line` 与资料栏 `ui-resizer--edge-end` 两条 1px 细线承担。 */
-.novel-msx-root .manuscript-editor {
-  gap: 0;
-  padding: var(--space-3) var(--msx-pad-x) var(--space-2);
+/* 章节工具 toolbar：6 个章节入口的分组容器；默认沿用既有按钮外观，
+   图标化尺寸 / 宽档展开文字由后续按原型 .tool 规则收口。 */
+.novel-msx-root .novel-msx-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+
+/* 窄档（工作区 ≤1199px，对应视口 1399 以下）灰缝收到 10px；宽档保持 12px。 */
+@container manuscript-root (max-width: 1199px) {
+  .manuscript-workbench {
+    --msx-gap: var(--space-2-5);
+  }
+}
+
+/* 章节工具：默认 28×28 纯图标钮，宽档（工作区 ≥1840px）展开为图标 + 文字。 */
+.novel-msx-root .novel-msx-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1-5);
+  width: var(--msx-tool-height);
+  height: var(--msx-tool-height);
+  padding: 0;
+  position: relative;
+  border-radius: var(--radius-control);
+}
+
+.novel-msx-root .novel-msx-tool-label {
+  display: none;
+}
+
+/* 工具之间 1px×14px 发丝分隔线：绝对定位落在相邻按钮的间隙中，不占按钮内容流。 */
+.novel-msx-root .novel-msx-tool + .novel-msx-tool::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(var(--space-1) / -2);
+  top: 50%;
+  width: 1px;
+  height: 14px;
+  transform: translateY(-50%);
+  background: var(--msx-hair);
+  pointer-events: none;
+}
+
+@container manuscript-root (min-width: 1840px) {
+  .novel-msx-root .novel-msx-tool {
+    width: auto;
+    padding: 0 var(--space-1-5);
+  }
+  .novel-msx-root .novel-msx-tool-label {
+    display: inline;
+  }
+}
+
+/* 顶栏左侧：目录折叠/展开按钮（原型 ic-btn：28px 纯图标 + data-tip）+ 卷/章位置。 */
+.novel-msx-root .manuscript-editor-head > .manuscript-directory-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--msx-tool-height);
+  height: var(--msx-tool-height);
+  padding: 0;
   border: 0;
-  border-radius: 0;
-  background: var(--msx-paper-bg);
-  box-shadow: none;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  flex: none;
+}
+
+.novel-msx-root .manuscript-editor-head > .manuscript-directory-toggle:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.novel-msx-root .manuscript-directory-toggle-label {
+  display: none;
+}
+
+.novel-msx-root .manuscript-editor-position {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+/* 正文白卡：16px 圆角 + 1px 描边 + 柔投影，铺满目录与资料栏之间全部宽度，
+   与两侧栏只留 12px 灰缝（≤1399px 收 10px）；卡内不再嵌第二张卡、不叠灰稿纸。 */
+.novel-msx-root .manuscript-editor {
+  position: relative;
+  gap: 0;
+  margin: 0;
+  padding: var(--space-3) var(--msx-pad-x) var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--msx-card-radius);
+  background: var(--msx-canvas);
+  box-shadow: var(--msx-card-shadow);
   min-width: 0;
 }
 
-/* 顶部、正文、底部共用同一内容列；只有外层编辑器持有水平留白。 */
-.novel-msx-root :is(.manuscript-editor-head, .manuscript-textarea-stack, .novel-msx-footer) {
+/* 三块独立白面：外层 WorkspaceSplit 不再整卡描边/铺底，目录与资料栏各自成卡；
+   两侧栏共用同一 recessed 轨道面（surface-secondary 55% 混 surface），与正文白卡
+   只靠 1px 细线与不到 2% 的色阶区分；卡片描边/圆角/投影与正文卡同一套。 */
+.novel-msx-root .workspace-split {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.novel-msx-root .workspace-split__sidebar,
+.novel-msx-root .manuscript-inspector {
+  background: var(--msx-rail);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--msx-card-radius);
+  box-shadow: var(--msx-card-shadow);
+}
+
+.novel-msx-root .workspace-split__sidebar {
+  height: 100%;
+  align-self: stretch;
+  padding: var(--space-4) var(--space-2-5) var(--space-2) var(--space-3);
+}
+
+/* 目录列宽跟随档位变量；分隔条命中带宽度 = 灰缝，静止线透明，悬停/聚焦/拖拽才显线。 */
+.novel-msx-root .workspace-split {
+  --workspace-split-sidebar: var(--msx-dir-w);
+  grid-template-columns: var(--msx-dir-w) var(--msx-gap) minmax(0, 1fr);
+}
+
+.novel-msx-root .workspace-split__resizer {
+  width: var(--msx-gap);
+  --ui-resizer-line: transparent;
+}
+.novel-msx-root .workspace-split__resizer:hover,
+.novel-msx-root .workspace-split__resizer:focus-visible,
+.novel-msx-root .workspace-split__resizer.is-dragging {
+  --ui-resizer-line: var(--color-border-strong);
+}
+
+/* ── 六档列宽：按工作区（manuscript-root）宽度分档；宽档为默认，窄档逐级覆盖。 ── */
+@container manuscript-root (max-width: 1689px) {
+  .novel-msx-root .workspace-split,
+  .novel-msx-root .manuscript-workbench-frame {
+    --msx-dir-w: 248px;
+    --msx-inspector-tier-w: 280px;
+  }
+}
+@container manuscript-root (max-width: 1449px) {
+  .novel-msx-root .workspace-split,
+  .novel-msx-root .manuscript-workbench-frame {
+    --msx-dir-w: 204px;
+    --msx-inspector-tier-w: 224px;
+  }
+}
+@container manuscript-root (max-width: 1209px) {
+  .novel-msx-root .workspace-split,
+  .novel-msx-root .manuscript-workbench-frame {
+    --msx-dir-w: 190px;
+    --msx-inspector-tier-w: 204px;
+  }
+}
+@container manuscript-root (max-width: 1134px) {
+  .novel-msx-root .workspace-split,
+  .novel-msx-root .manuscript-workbench-frame {
+    --msx-dir-w: 208px;
+    --msx-inspector-tier-w: 260px;
+  }
+}
+@container manuscript-root (max-width: 1044px) {
+  .novel-msx-root .workspace-split,
+  .novel-msx-root .manuscript-workbench-frame {
+    --msx-dir-w: 284px;
+    --msx-inspector-tier-w: 320px;
+  }
+}
+
+/* 顶部、正文、底部共用同一内容列；只有外层编辑器持有水平留白。正文列在卡内居中。 */
+.novel-msx-root :is(.manuscript-doc-head, .manuscript-textarea-stack, .novel-msx-footer, .ws-notice) {
   width: 100%;
   max-width: var(--msx-body-max);
   margin-inline: auto;
 }
 
-/* 顶部信息行：固定在工作台顶部，不随正文滚动。 */
+/* 章名 h2：正文列顶部，650/行高 1.32，直接接正文。 */
+.novel-msx-root .manuscript-doc-head {
+  margin: var(--space-3) auto var(--space-2);
+}
+
+/* 顶部信息行：固定在工作台顶部，不随正文滚动。顶栏一行同时承载目录折叠、
+   卷/章位置、保存状态、上一章/下一章、资料栏开关与章节工具，不再分两行。 */
 .novel-msx-root .manuscript-editor-head {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-2);
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--msx-paper-line);
-  min-height: var(--msx-row-h);
+  height: 46px;
+  padding: 0 var(--space-2-5) 0 var(--space-2);
+  border-bottom: 1px solid var(--msx-hair);
   font-size: var(--msx-row-font);
   flex: 0 0 auto;
 }
 
-/* 用正文顶栏的实际宽度分行，不依赖包含资料栏的外层断点。
-   标题保留一段可读宽度；放不下时整组工具下移，再按原顺序在组内换行。 */
 .novel-msx-root .novel-msx-breadcrumb {
   display: inline-flex;
   align-items: center;
@@ -164,7 +326,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: var(--space-1-5) var(--space-2);
   flex: 0 1 auto;
   inline-size: max-content;
@@ -176,33 +338,6 @@
 .novel-msx-root .novel-msx-head-right > .ws-btn {
   min-height: var(--msx-tool-height);
   border-radius: var(--radius-control);
-}
-
-/* 工具簇是一整块 max-content：整簇挤不进顶栏时它只能在自己内部换行，于是出现
-   「前几个动作 + 右对齐的 ‹ › 本章资料」这种半行空档，或让静默的保存状态单独
-   落到下一行左侧（1280 / 960 实测）。这里按页面容器降级：章节位置独占一行，
-   工具簇整行左起排，换行只发生在按钮之间，不再留下半行空档。 */
-@container ui-page (max-width: 1480px) {
-  .novel-msx-root .manuscript-editor-head {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-1-5);
-  }
-
-  /* 位置行取满整行：路径与章名的百分比上限只有在定宽容器里才成立，
-     宽度交给内容撑开会被压成 0，只剩分隔符。 */
-  .novel-msx-root .novel-msx-breadcrumb {
-    inline-size: 100%;
-    max-inline-size: 100%;
-    flex: 0 0 auto;
-  }
-
-  .novel-msx-root .novel-msx-head-right {
-    inline-size: 100%;
-    max-inline-size: 100%;
-    justify-content: flex-start;
-    margin-inline-start: 0;
-  }
 }
 
 .novel-msx-root .manuscript-editor-stats {
@@ -242,10 +377,25 @@
   cursor: default;
 }
 
-.novel-msx-root .manuscript-mention-toggle[aria-pressed="true"],
 .novel-msx-root .manuscript-mention-toggle:hover:not(:disabled) {
   background: var(--surface-hover);
   color: var(--text-primary);
+}
+
+/* 按压态按类别着色：人物品牌靛蓝、地点翠绿、道具琥珀；未按压保持中性。 */
+.novel-msx-root .manuscript-mention-toggle--character[aria-pressed="true"] {
+  color: var(--color-brand-text);
+  background: var(--color-brand-subtle);
+}
+
+.novel-msx-root .manuscript-mention-toggle--location[aria-pressed="true"] {
+  color: var(--color-success);
+  background: var(--color-success-bg);
+}
+
+.novel-msx-root .manuscript-mention-toggle--item[aria-pressed="true"] {
+  color: var(--color-warning);
+  background: var(--color-warning-bg);
 }
 
 .novel-msx-root .manuscript-mention-toggle:focus-visible {
@@ -264,7 +414,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 卷、章序号保持次级层级，章名仅在同一位置行的当前标题显示。 */
+/* 卷、章序号是位置信息；章名仅在同一位置行的当前标题显示。 */
 .novel-msx-breadcrumb-path {
   font-size: var(--msx-row-font);
   font-weight: 400;
@@ -276,6 +426,15 @@
 
 .novel-msx-breadcrumb-path:first-child {
   max-inline-size: 34%;
+}
+
+/* 卷名 / 章序都属于顶栏位置信息，保持 tertiary；最大字号留给章名 h2。 */
+.novel-msx-breadcrumb-path:first-child:not(.novel-msx-ordinals) {
+  font-size: var(--msx-row-font);
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1.35;
+  color: var(--text-tertiary);
 }
 
 .novel-msx-breadcrumb-path:not(:first-child) {
@@ -326,14 +485,14 @@
   color: var(--text-tertiary);
 }
 
-/* 章标题保留 h2 语义，在章节位置行与路径同一基线；是顶栏最重的一级。 */
+/* 章名是页面最大字号：层级为「位置与工具 → 章名 → 正文」，章名直接接正文。 */
 .novel-msx-root .manuscript-editor-title {
   margin: 0;
   padding-inline: 0;
-  font-size: var(--font-size-card-title);
+  font-size: var(--font-size-page-title);
   font-weight: 650;
-  letter-spacing: -0.015em;
-  line-height: 1.35;
+  letter-spacing: -0.01em;
+  line-height: 1.32;
   color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -341,10 +500,19 @@
   min-width: 0;
 }
 
-/* 阅读宽度档位：舒适（默认 840px 上限）/ 宽屏（占编辑器可用宽度 100%）。
-   两档都只改变正文列上限，不切换编辑器 DOM，不重载页面。 */
+/* 章名只有章号（尚未起名）时它只是章序：与卷内 / 全书章号同样式，不被强调。 */
+.novel-msx-root .manuscript-editor-title.manuscript-editor-title--ordinal {
+  font-size: var(--msx-row-font);
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: inherit;
+  color: var(--text-tertiary);
+}
+
+/* 阅读宽度档位：舒适（736px 上限，约 46 汉字/行）/ 宽屏（928px 上限，约 58 汉字/行）。
+   两档都只改变正文列上限，不切换编辑器 DOM，不重载页面；卡片可用宽不足时仍保留选中态。 */
 .novel-msx-root[data-reading-width="wide"] {
-  --msx-body-max: 100%;
+  --msx-body-max: var(--msx-body-wide);
 }
 
 /* 正文稿纸：灰色画布连续铺底，不再有内层卡片边框/圆角/独立底色。 */
@@ -394,11 +562,26 @@
   user-select: none;
 }
 
+/* 提及「墨晕」：无方框 / 下划线，只在下半行铺 24% 类别色柔光笔触，文字保持正文墨色，
+   行高与折行不变；人物品牌靛蓝、地点翠绿、道具琥珀。 */
 .novel-msx-root .manuscript-mention-backdrop mark {
+  --mention-mark-radius: 2px;
   padding: 0;
-  background: var(--status-warning-soft);
+  border-radius: var(--mention-mark-radius);
   color: transparent;
-  box-shadow: inset 0 -1px var(--status-warning);
+  background-image: linear-gradient(to bottom, transparent 0 48%, var(--mention-wash, var(--accent-soft)) 48% 100%);
+}
+
+.novel-msx-root .manuscript-mention-mark--character {
+  --mention-wash: color-mix(in srgb, var(--color-brand) 24%, transparent);
+}
+
+.novel-msx-root .manuscript-mention-mark--location {
+  --mention-wash: color-mix(in srgb, var(--color-success) 24%, transparent);
+}
+
+.novel-msx-root .manuscript-mention-mark--item {
+  --mention-wash: color-mix(in srgb, var(--color-warning) 24%, transparent);
 }
 
 /* 正文聚焦保留插入光标，不给纸面增加竖线、描边或阴影。 */
@@ -468,6 +651,10 @@
 }
 
 .novel-msx-width-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--layout-hit-target);
   padding: 0 var(--space-2);
   border: 0;
   background: transparent;
@@ -585,7 +772,7 @@
 }
 
 /* ≤620px 只调整正文页视觉密度，例如目录头部、工具区和树间距。
-   42% 目录高度由 manuscript.css 的 820px 结构规则负责；
+   窄档目录（≤820）由 manuscript.css 的覆盖抽屉规则接管，不再占 42% 高度；
    本文件不负责 WorkspaceSplit 的 Grid 几何。 */
 @container workspace-split (max-width: 620px) {
   .manuscript-root .workspace-split__sidebar {

@@ -1,0 +1,35 @@
+/*! 2026-12-21 小说工作空间 UI 精修：项目级导航工具条与页面节奏。
+ *
+ * 只在小说项目帧（`.wb-project-novel`）与小说一级工具条（`.ws-tabs--novel`）下生效：
+ * - 10 个模块与「布局」同处一行；窄内容区只让导航轨横向滚动；
+ * - 分组二级导航与内容保持 12px 间距，归零 `.novel-planning-root` 在项目帧内的额外内边距，
+ *   让故事规划 / 时间线 / 弧光与概览、出版等页共用同一左边界；
+ * - PageHeader 一句说明放宽到 60em 并按语义换行，避免中文 40+ 字在 1280 下末行只剩两字。
+ */
+
+.ws-tabs.ws-tabs--novel {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.ws-tabs--novel > .section-nav > .section-nav-item {
+  gap: var(--space-1);
+  padding-inline: var(--space-1-5);
+}
+
+.ws-tabs--novel > .ws-tabs-spacer {
+  min-width: var(--space-2);
+}
+
+.wb-project-novel .wb-project-main > .section-nav {
+  margin-block-end: var(--space-3);
+}
+
+.wb-project-novel .novel-planning-root {
+  padding: 0 0 var(--space-4);
+}
+
+.wb-project-novel .ui-page-header__subtitle {
+  max-width: min(100%, 60em);
+  text-wrap: pretty;
+}

@@ -1,4 +1,4 @@
-import { FolderOpen, PanelLeftClose, Search, SearchCheck } from "lucide-react";
+import { BookOpenCheck, FolderOpen, Inbox, Search, SearchCheck } from "lucide-react";
 import { useMemo, useState, type Ref } from "react";
 import type { NovelChapterSummary, NovelVolume } from "../../../lib/bridge";
 import { NovelSourcesDialog, type NovelSourcesDialogProps } from "./NovelSourcesDialog";
@@ -21,6 +21,11 @@ interface Props {
   onImported: () => void;
   onOpenTextSearchHit?: NovelTextSearchDialogProps["onOpenTextSearchHit"];
   flushBeforeSearch?: NovelTextSearchDialogProps["flushBeforeSearch"];
+  /** 待接收草稿收件箱：未处理数量与打开回调（由正文面板提供）。 */
+  inboxCount?: number;
+  onOpenInbox?: () => void;
+  /** 手机设定快照 / 手机审校伴侣弹窗入口（由正文面板提供）。 */
+  onOpenCompanion?: () => void;
 }
 
 /** 卷章目录标题、统计和操作。 */
@@ -36,14 +41,13 @@ function DirectoryHeader({
   totalWords,
   chapters,
   volumes,
-  directoryId,
-  treeCollapsed,
-  collapseButtonRef,
-  onToggleCollapsed,
   onNotice,
   onImported,
   onOpenTextSearchHit,
   flushBeforeSearch,
+  inboxCount = 0,
+  onOpenInbox,
+  onOpenCompanion,
 }: Props) {
   const [dialog, setDialog] = useState<"sources" | "search" | "external-search" | null>(null);
   const [lastSearch, setLastSearch] = useState<NovelTextSearchDialogProps["resume"]>();
@@ -59,6 +63,33 @@ function DirectoryHeader({
             全书 {totalWords} 字 · {chapters.length} 章 · {volumes.length} 卷
           </span>
         </div>
+        {onOpenInbox && (
+          <button
+            type="button"
+            className="ws-btn ws-btn-quiet novel-inbox-entry"
+            aria-label={inboxCount > 0 ? `待接收草稿，${inboxCount} 条` : "待接收草稿"}
+            data-tip={inboxCount > 0 ? `待接收草稿（${inboxCount}）` : "待接收草稿"}
+            onClick={onOpenInbox}
+          >
+            <Inbox size={15} aria-hidden="true" />
+            {inboxCount > 0 && (
+              <span className="novel-inbox-entry-count" aria-hidden="true">
+                {inboxCount > 99 ? "99+" : inboxCount}
+              </span>
+            )}
+          </button>
+        )}
+        {onOpenCompanion && (
+          <button
+            type="button"
+            className="ws-btn ws-btn-quiet novel-companion-entry"
+            aria-label="手机设定与审校"
+            data-tip="手机设定快照与审校批注"
+            onClick={onOpenCompanion}
+          >
+            <BookOpenCheck size={15} aria-hidden="true" />
+          </button>
+        )}
         <button type="button" className="ws-btn ws-btn-quiet" aria-label="全文搜索"
           aria-description={lastSearch ? "返回上次搜索结果" : undefined}
           data-tip={lastSearch ? "返回上次搜索结果" : "搜索正文、本书资料和外部原件"} onClick={() => setDialog("search")}>
@@ -72,18 +103,6 @@ function DirectoryHeader({
           onClick={() => setDialog("sources")}
         >
           <FolderOpen size={15} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className="ws-btn ws-btn-quiet manuscript-tree-collapse"
-          ref={collapseButtonRef}
-          aria-label="收起卷章目录"
-          aria-expanded={!treeCollapsed}
-          aria-controls={directoryId}
-          data-tip="收起卷章目录"
-          onClick={onToggleCollapsed}
-        >
-          <PanelLeftClose size={16} aria-hidden="true" />
         </button>
       </div>
       <NovelSourcesDialog

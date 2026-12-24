@@ -3,7 +3,7 @@
  *
  * 布局（2026-11-29 UI 治理）：
  * - Hero 整体进度条卡是视觉主体（全宽、封面上限 88px、百分比用页面标题字号）；
- * - 四项指标统一用 DataCard 网格：宽 4 列，1180 以下 2 列，760 以下 1 列；
+ * - 四项指标统一用 DataCard 网格：宽 4 列，1180 以下 2 列，620 以下 1 列；
  * - 写作统计 / 近期动态用 WorkspacePanel 两列，窄容器单列；计划摘要全宽；
  * - 未提供能力（日历 / 本周重点 / 字数预估）收进紧凑小卡网格，
  *   每张只留标题 + 一行说明，不再用整块空态卡占版。
@@ -19,12 +19,34 @@
   min-width: 0;
 }
 
+/* 同出版页：712px 级内容列里把「刷新」留在标题行右侧，仅窄容器才纵向堆叠。 */
+.novel-prog .ui-page-header {
+  flex-direction: row;
+  align-items: flex-start;
+}
+
+.novel-prog .ui-page-header__actions {
+  justify-content: flex-end;
+}
+
+@container ui-page (max-width: 620px) {
+  .novel-prog .ui-page-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .novel-prog .ui-page-header__actions {
+    justify-content: flex-start;
+  }
+}
+
 /* ── 链接型操作（真实导航 / 局部重试）────────────────────────────── */
 
 .novel-prog-link {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);
+  min-height: var(--layout-hit-target);
   padding: 0;
   border: none;
   background: transparent;
@@ -42,7 +64,9 @@
 /* ── Hero：整体进度 ────────────────────────────────────────────── */
 
 .novel-prog-hero {
-  display: flex;
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) minmax(250px, 38%);
+  align-items: start;
   gap: var(--space-4);
   min-width: 0;
   padding: var(--space-4) var(--space-5);
@@ -118,8 +142,11 @@
 .novel-prog-hero-progress {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
+  justify-content: center;
+  gap: var(--space-2);
   min-width: 0;
+  padding-left: var(--space-4);
+  border-left: 1px solid var(--border-subtle);
 }
 
 .novel-prog-hero-progress-row {
@@ -169,6 +196,10 @@
   margin: 0;
 }
 
+.novel-prog-hero-progress-note {
+  margin: 0;
+}
+
 /* 进度条：只在有目标时渲染，不画无意义空条。 */
 .novel-prog-bar {
   display: block;
@@ -200,9 +231,9 @@
 
 .novel-prog-metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-4);
-  align-items: start;
+  align-items: stretch;
   min-width: 0;
 }
 
@@ -212,7 +243,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
-  align-items: start;
+  align-items: stretch;
   min-width: 0;
 }
 
@@ -347,11 +378,12 @@
 
 /* ── 未提供能力：紧凑小卡 ──────────────────────────────────────── */
 
+/* 始终只渲染两张「暂未提供能力」小卡，两列铺满整行，避免宽容器下第三列整列留空。 */
 .novel-prog-pending-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
-  align-items: start;
+  align-items: stretch;
   min-width: 0;
 }
 
@@ -378,24 +410,48 @@
 
 /* ── 响应式：容器查询 ──────────────────────────────────────────── */
 
-@container ui-page (max-width: 1180px) {
+@container ui-page (max-width: 760px) {
+  .novel-prog-hero {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+
+  .novel-prog-cover {
+    width: 72px;
+  }
+
+  .novel-prog-hero-progress {
+    grid-column: 1 / -1;
+    padding-left: 0;
+    padding-top: var(--space-3);
+    border-left: 0;
+    border-top: 1px solid var(--border-subtle);
+  }
+
   .novel-prog-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .novel-prog-pending-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .novel-prog-metrics > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 
-@container ui-page (max-width: 760px) {
+@container ui-page (max-width: 620px) {
   .novel-prog-hero {
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-prog-hero-progress {
+    grid-column: auto;
   }
 
   .novel-prog-metrics,
   .novel-prog-detail,
   .novel-prog-pending-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-prog-metrics > :last-child:nth-child(odd) {
+    grid-column: auto;
   }
 }

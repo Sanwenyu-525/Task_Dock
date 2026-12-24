@@ -228,3 +228,69 @@ fn chapter_cli_rejects_foreign_volume_and_archived_project_without_partial_write
         .is_err());
     }
 }
+
+#[test]
+fn chapter_cli_default_page_reads_full_200_chapter_catalog() {
+    let (db, p) = fixture("chapter-default-page");
+    for i in 0..120 {
+        business::novel_chapter_save_impl(
+            &db,
+            None,
+            "cli-novel".into(),
+            None,
+            format!("第{}章", i + 1),
+            Some(i),
+        )
+        .unwrap();
+    }
+    let args = || {
+        vec![
+            "novel".into(),
+            "chapter".into(),
+            "list".into(),
+            "--project-id".into(),
+            "cli-novel".into(),
+        ]
+    };
+    let outcome = execute_with_request(
+        &db,
+        &p,
+        &Cli {
+            json: true,
+            limit: 0,
+            offset: 0,
+            fields: vec![],
+        },
+        args(),
+        "chapter-default-page",
+        &store::NoGuard,
+    )
+    .unwrap();
+    assert_eq!(outcome.data.as_array().unwrap().len(), 120);
+    let page = outcome.page.unwrap();
+    assert_eq!(
+        (page.limit, page.total, page.has_more, page.next_offset),
+        (200, 120, false, None)
+    );
+
+    let outcome = execute_with_request(
+        &db,
+        &p,
+        &Cli {
+            json: true,
+            limit: 50,
+            offset: 0,
+            fields: vec![],
+        },
+        args(),
+        "chapter-explicit-page",
+        &store::NoGuard,
+    )
+    .unwrap();
+    assert_eq!(outcome.data.as_array().unwrap().len(), 50);
+    let page = outcome.page.unwrap();
+    assert_eq!(
+        (page.limit, page.total, page.has_more, page.next_offset),
+        (50, 120, true, Some(50))
+    );
+}

@@ -64,18 +64,18 @@ export function chapterResearchWriter(scope: ManuscriptScope): ChapterResearchWr
   };
 }
 
-export function focusResearchManuscript(input: HTMLTextAreaElement, anchor?: ChapterResearchAnchor) {
+export function focusResearchManuscript(input: HTMLTextAreaElement, anchor?: ChapterResearchAnchor, alignCenter = false) {
   const { selectionStart, selectionEnd, selectionDirection, scrollTop } = input;
   input.focus({ preventScroll: true });
   if (anchor && input.value.slice(anchor.start, anchor.end) === anchor.text) {
-    focusResearchAnchor(input, anchor);
+    focusResearchAnchor(input, anchor, alignCenter);
     return;
   }
   input.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
   input.scrollTop = scrollTop;
 }
 
-function focusResearchAnchor(input: HTMLTextAreaElement, anchor: ChapterResearchAnchor) {
+function focusResearchAnchor(input: HTMLTextAreaElement, anchor: ChapterResearchAnchor, alignCenter = false) {
   input.setSelectionRange(anchor.start, anchor.end);
   if (input.clientHeight === 0 || input.scrollHeight <= input.clientHeight) return;
 
@@ -96,7 +96,8 @@ function focusResearchAnchor(input: HTMLTextAreaElement, anchor: ChapterResearch
   mirror.append(input.value.slice(0, anchor.start), tail);
   document.body.append(mirror);
   try {
-    input.scrollTop = Math.max(0, tail.offsetTop - input.clientHeight / 3);
+    const target = alignCenter ? input.clientHeight / 2 : input.clientHeight / 3;
+    input.scrollTop = Math.max(0, tail.offsetTop - target);
   } finally {
     mirror.remove();
   }

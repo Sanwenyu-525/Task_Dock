@@ -87,12 +87,12 @@
 }
 
 /* 档案分组网格：基础信息 / 性格与背景占整行，目标动机 / 备注各占一列；
-   卡片高度随内容，不按同行最高项拉伸。 */
+   同行两张卡片等高对齐，不因描述换行或字段数量不同而错底。 */
 .characters-profile .cp-profile-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
-  align-items: start;
+  align-items: stretch;
   min-width: 0;
 }
 

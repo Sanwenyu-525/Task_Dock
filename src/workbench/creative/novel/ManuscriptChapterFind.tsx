@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
-import { ChevronDown, ChevronUp, Replace, Search, X } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
+import { ChevronDown, ChevronUp, Replace, X } from "lucide-react";
 import SearchField from "../../../components/ui/SearchField";
 import { focusResearchManuscript } from "./chapterResearchManuscript";
 import { replaceChapterHit } from "./replaceChapterHit";
@@ -10,12 +10,18 @@ interface Props {
   draft: string;
   disabled: boolean;
   readOnly?: boolean;
+  /** 实时回报当前全部命中区间与命中序号，供正文高亮背景层渲染。 */
+  onRanges?: (ranges: Array<{ start: number; end: number }>, active: number) => void;
+  /** 顶栏「本章查找」增大此值即打开查找条（挂载时已有的值不会自动打开）。 */
+  openNonce?: number;
 }
 
-export function ManuscriptChapterFind({ editor, draft, disabled, readOnly = false }: Props) {
+export function ManuscriptChapterFind({ editor, draft, disabled, readOnly = false, onRanges, openNonce = 0 }: Props) {
   const field = useRef<HTMLInputElement>(null);
   const replaceField = useRef<HTMLInputElement>(null);
   const selectOnOpen = useRef(false);
+  const lastNonce = useRef(openNonce);
+  const openRef = useRef<() => void>(() => {});
   const [query, setQuery] = useState<string | null>(null);
   const [active, setActive] = useState(-1);
   const [expanded, setExpanded] = useState(false);
@@ -64,7 +70,7 @@ export function ManuscriptChapterFind({ editor, draft, disabled, readOnly = fals
     const index = backwards ? (next <= 0 ? hits.length - 1 : next - 1) : Math.max(0, next);
     const start = hits[index];
     setNotice(null);
-    focusResearchManuscript(input, { start, end: start + query.length, text: query });
+    focusResearchManuscript(input, { start, end: start + query.length, text: query }, true);
     setActive(index);
   }
 
@@ -88,6 +94,28 @@ export function ManuscriptChapterFind({ editor, draft, disabled, readOnly = fals
     };
   }, [editor, hits, query]);
 
+  // 实时同步命中区间给正文高亮背景层；关闭 / 换章 / 归档时上报空区间，卸载时同样清空。
+  useEffect(() => {
+    onRanges?.(hits.map(start => ({ start, end: start + (query?.length ?? 0) })), active);
+  }, [hits, active, query, onRanges]);
+  useEffect(() => () => { onRanges?.([], -1); }, [onRanges]);
+
+  openRef.current = open;
+  useEffect(() => {
+    if (openNonce === lastNonce.current) return;
+    lastNonce.current = openNonce;
+    openRef.current();
+  }, [openNonce]);
+
+  // 归档只读后收起查找条并清掉命中。
+  useEffect(() => {
+    if (!readOnly) return;
+    setQuery(null);
+    setExpanded(false);
+    setActive(-1);
+    setNotice(null);
+  }, [readOnly]);
+
   useEffect(() => {
     const input = editor.current;
     if (!input || disabled) return;
@@ -108,11 +136,8 @@ export function ManuscriptChapterFind({ editor, draft, disabled, readOnly = fals
     return () => input.removeEventListener("keydown", handleKey);
   });
 
-  if (query === null) return (
-    <button type="button" className="ws-btn" data-tip="本章查找（Ctrl+F）" disabled={disabled} onClick={open}>
-      <Search size={12} aria-hidden="true" />本章查找
-    </button>
-  );
+  // 关闭态不渲染任何节点：外层 dock 因 `:empty` 隐藏，不留占位；打开入口在顶栏工具簇。
+  if (query === null) return null;
 
   const toggleLabel = expanded ? "收起替换" : "展开替换";
   const hint = !query ? "请输入查找词" : !hits.length ? "请更换查找词"
@@ -174,4 +199,41 @@ export function ManuscriptChapterFind({ editor, draft, disabled, readOnly = fals
       )}
     </div>
   );
+}
+
+/** 正文查找命中背景层：与提及高亮同一套透明叠层架构，铺在 textarea 下方。 */
+export function ManuscriptFindBackdrop({
+  text, ranges, active, editor,
+}: {
+  text: string;
+  ranges: Array<{ start: number; end: number }>;
+  active: number;
+  editor: RefObject<HTMLTextAreaElement | null>;
+}) {
+  const parts = ranges.map(({ start, end }, index) => <Fragment key={`${start}-${end}`}>
+    {text.slice(index ? ranges[index - 1].end : 0, start)}
+    <mark className={index === active ? "msx-find-hit msx-find-hit--active" : "msx-find-hit"}>
+      {text.slice(start, end)}
+    </mark>
+  </Fragment>);
+
+  useLayoutEffect(() => {
+    const textarea = editor.current;
+    const backdrop = textarea?.parentElement?.querySelector<HTMLDivElement>(".manuscript-find-backdrop");
+    if (!textarea || !backdrop) return;
+    const sync = () => {
+      backdrop.style.width = `${textarea.clientWidth}px`;
+      backdrop.scrollTop = textarea.scrollTop;
+      backdrop.scrollLeft = textarea.scrollLeft;
+    };
+    sync();
+    textarea.addEventListener("scroll", sync);
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sync);
+    resize?.observe(textarea);
+    return () => { textarea.removeEventListener("scroll", sync); resize?.disconnect(); };
+  }, [editor, text, ranges]);
+
+  return <div aria-hidden="true" className="manuscript-find-backdrop">
+    {parts}{text.slice(ranges.at(-1)?.end ?? 0)}{text.endsWith("\n") ? "\n" : null}
+  </div>;
 }

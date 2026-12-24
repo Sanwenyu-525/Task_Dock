@@ -80,7 +80,7 @@ export function TimelineBoard(
       <header className="novel-tlx-board-head">
         <SectionTabs
           items={[
-            { id: "timeline", label: "时间轴", icon: CalendarClock },
+            { id: "timeline", label: "时间线", icon: CalendarClock },
             { id: "calendar", label: "故事日历", icon: CalendarDays },
             { id: "lanes", label: "泳道", icon: Rows3 },
             { id: "list", label: "列表", icon: List },
@@ -101,7 +101,11 @@ export function TimelineBoard(
           </span>
           <button
             type="button"
-            className="novel-btn novel-btn-primary"
+            className={
+              events.length === 0
+                ? "novel-btn novel-btn-ghost"
+                : "novel-btn novel-btn-primary"
+            }
             disabled={archived}
             onClick={onCreate}
           >

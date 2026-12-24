@@ -15,6 +15,35 @@
   flex: 1 1 0;
 }
 
+/* 章名行内编辑：悬停极淡品牌圆角底，focus 品牌软环；输入框沿用 h2 字号 / 字重。 */
+.novel-msx-root .manuscript-editor-title--editable {
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  padding-inline: var(--space-1-5);
+  margin-inline: calc(-1 * var(--space-1-5));
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.novel-msx-root .manuscript-editor-title--editable:hover {
+  background: var(--accent-soft);
+}
+
+.novel-msx-root .manuscript-editor-title--editable:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft);
+}
+
+.novel-msx-root .manuscript-editor-title-input {
+  width: 100%;
+  border: 1px solid var(--color-brand);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  padding-inline: var(--space-1-5);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
 .novel-msx-breadcrumb[data-dual="true"] .novel-msx-breadcrumb-path:first-child:not(.novel-msx-ordinals) {
   max-inline-size: 22%;
 }

@@ -482,14 +482,15 @@ describe("ScenePlanningPanel · 服务端候选搜索（250+ 数据）", () => {
     render(<ScenePlanningPanel {...props()} />);
     await screen.findAllByText("北门夜战");
 
+    fireEvent.click(await screen.findByRole("button", { name: "选择视角角色" }));
     const search = await screen.findByLabelText("搜索场景 POV 人物");
     fireEvent.change(search, { target: { value: "人物250" } });
 
-    const radio = await screen.findByRole("radio", { name: "人物250" });
-    fireEvent.click(radio);
+    const option = await screen.findByRole("option", { name: "人物250" });
+    fireEvent.click(option);
 
     await waitFor(() => {
-      const chips = document.querySelectorAll(".novel-cand-chip-name");
+      const chips = document.querySelectorAll(".novel-entity-trigger-value");
       expect(Array.from(chips).some((node) => node.textContent === "人物250")).toBe(true);
     });
     expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", "人物250", { limit: 50 });
@@ -510,14 +511,15 @@ describe("ScenePlanningPanel · 服务端候选搜索（250+ 数据）", () => {
     render(<ScenePlanningPanel {...props()} />);
     await screen.findAllByText("北门夜战");
 
+    fireEvent.click(await screen.findByRole("button", { name: "选择场景地点" }));
     const search = await screen.findByLabelText("搜索场景地点");
     fireEvent.change(search, { target: { value: "地点250" } });
 
-    const radio = await screen.findByRole("radio", { name: /地点250（地点）/ });
-    fireEvent.click(radio);
+    const option = await screen.findByRole("option", { name: /地点250（地点）/ });
+    fireEvent.click(option);
 
     await waitFor(() => {
-      const chips = document.querySelectorAll(".novel-cand-chip-name");
+      const chips = document.querySelectorAll(".novel-entity-trigger-value");
       expect(Array.from(chips).some((node) => node.textContent === "地点250")).toBe(true);
     });
     expect(api.novelWorldviewList).toHaveBeenLastCalledWith("p1", "location", "地点250", {
@@ -537,6 +539,7 @@ describe("ScenePlanningPanel · 服务端候选搜索（250+ 数据）", () => {
     render(<ScenePlanningPanel {...props()} />);
     await screen.findAllByText("北门夜战");
 
+    fireEvent.click(await screen.findByRole("button", { name: "选择视角角色" }));
     const search = await screen.findByLabelText("搜索场景 POV 人物");
     fireEvent.change(search, { target: { value: "人物" } });
 
@@ -565,6 +568,7 @@ describe("ScenePlanningPanel · 服务端候选搜索（250+ 数据）", () => {
     render(<ScenePlanningPanel {...props()} />);
     await screen.findAllByText("北门夜战");
 
+    fireEvent.click(await screen.findByRole("button", { name: "选择视角角色" }));
     const search = await screen.findByLabelText("搜索场景 POV 人物");
     fireEvent.change(search, { target: { value: "旧" } });
     await waitFor(() => expect(api.novelCharacterList).toHaveBeenCalledTimes(1));

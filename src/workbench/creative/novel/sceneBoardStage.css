@@ -1,0 +1,592 @@
+/*! 场景页第二轮：三栏白面骨架 / 顶栏 / 底栏 / 实体选择弹层。
+ *
+ * 本文件只承接 ScenePlanningPanel 场景模块；变量在根上定义，档位由
+ * `scene-root` 容器查询覆盖，抽屉开合由面板 JS 状态驱动。沿用既有语义 Token，
+ * 不引入裸 spacing / fontSize / radius / z-index 字面值。
+ */
+
+/* ── 局部变量与档位宽度 ────────────────────────────────────────────── */
+
+.novel-scb-root {
+  --scb-canvas: var(--surface-raised);
+  --scb-hair: color-mix(in srgb, var(--color-border-default) 62%, transparent);
+  --scb-dir-w: 212px;
+  --scb-ctx-w: 236px;
+  --scb-dir-draw-w: 284px;
+  --scb-ctx-draw-w: 320px;
+  --scb-layer: 30;
+  position: relative;
+  container-type: inline-size;
+  container-name: scene-root;
+}
+
+.novel-scb-layout {
+  gap: var(--scb-gap);
+  padding: var(--scb-gap);
+}
+
+/* 档位列模板：宽档三栏；ctxDrawer 目录常驻 + 主区吃满；双抽屉/单列主区独占一行。 */
+.novel-scb-root[data-layout="wide"] .novel-scb-layout {
+  grid-template-columns: var(--scb-dir-w) minmax(0, 1fr) var(--scb-ctx-w);
+}
+.novel-scb-root[data-layout="ctxDrawer"] .novel-scb-layout {
+  grid-template-columns: var(--scb-dir-w) minmax(0, 1fr);
+}
+.novel-scb-root[data-layout="dualDrawer"] .novel-scb-layout,
+.novel-scb-root[data-layout="single"] .novel-scb-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 宽档目录/上下文轨道宽度（root ≥1078）。 */
+@container scene-root (min-width: 1518px) {
+  .novel-scb-root[data-layout="wide"] .novel-scb-layout {
+    --scb-dir-w: 264px;
+    --scb-ctx-w: 296px;
+  }
+}
+@container scene-root (min-width: 1358px) and (max-width: 1517px) {
+  .novel-scb-root[data-layout="wide"] .novel-scb-layout {
+    --scb-dir-w: 244px;
+    --scb-ctx-w: 272px;
+  }
+}
+@container scene-root (min-width: 1158px) and (max-width: 1357px) {
+  .novel-scb-root[data-layout="wide"] .novel-scb-layout {
+    --scb-dir-w: 224px;
+    --scb-ctx-w: 252px;
+  }
+}
+/* 1078–1157：212/236，gap 收紧为 10px。 */
+@container scene-root (max-width: 1157px) {
+  .novel-scb-layout {
+    --scb-gap: var(--space-2-5);
+  }
+}
+
+/* ctxDrawer：目录 224，右抽屉 300。 */
+@container scene-root (min-width: 858px) and (max-width: 1077px) {
+  .novel-scb-root[data-layout="ctxDrawer"] .novel-scb-layout {
+    --scb-dir-w: 224px;
+    --scb-ctx-draw-w: 300px;
+  }
+}
+
+/* 中栏单一白卡；内部 hero / 页签 / 表单退化为扁平分组，只留发丝分隔线。 */
+.novel-scb-main {
+  background: var(--scb-canvas);
+  border: 1px solid var(--scb-hair);
+  border-radius: var(--scb-card-radius);
+  box-shadow: var(--scb-card-shadow);
+  padding: var(--space-3);
+  gap: var(--space-3);
+}
+
+.novel-scb-rail,
+.novel-scb-aside {
+  background: var(--scb-rail);
+  border: 1px solid var(--scb-hair);
+  border-radius: var(--scb-card-radius);
+  box-shadow: var(--scb-card-shadow);
+}
+
+/* ── 顶栏 ──────────────────────────────────────────────────────────── */
+
+.novel-scb-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: nowrap;
+  min-width: 0;
+  min-height: 44px;
+  border-bottom: 1px solid var(--scb-hair);
+  padding-bottom: var(--space-2);
+}
+
+/* 面包屑单行：过长时章节 / 场景名各自省略，不把顶栏挤成两行。 */
+.novel-scb-crumb {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.novel-scb-crumb-chap {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-secondary);
+  color: var(--text-secondary);
+}
+
+.novel-scb-crumb-sep {
+  flex: none;
+  align-self: center;
+  color: var(--text-tertiary);
+}
+
+.novel-scb-crumb-scene {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--font-weight-semibold, 600);
+  color: var(--text-primary);
+}
+
+.novel-scb-head-acts {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: nowrap;
+  margin-left: auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* 中栏较窄（≤640）时两个动作按钮只留图标，给面包屑让出宽度（对照原型 sc-main ≤640）。 */
+@container novel-scb-detail (max-width: 640px) {
+  .novel-scb-head .novel-btn .btn-label {
+    display: none;
+  }
+}
+
+.novel-scb-step-idx {
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+
+/* 页头扁平化：不再自成描边卡，标题层级仍明显大于字段标签。 */
+.novel-scb-hero {
+  background: transparent;
+  border: none;
+  padding: var(--space-1) 0 0;
+}
+
+/* ── 底栏 ──────────────────────────────────────────────────────────── */
+
+.novel-scb-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  flex-wrap: wrap;
+  min-width: 0;
+  border-top: 1px solid var(--scb-hair);
+  padding-top: var(--space-2);
+}
+
+.novel-scb-save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-secondary);
+  color: var(--text-secondary);
+}
+
+.novel-scb-save-dot {
+  width: var(--space-1-5);
+  height: var(--space-1-5);
+  border-radius: var(--radius-control);
+  background: var(--status-success, var(--accent));
+}
+
+.novel-scb-save-state.is-dirty .novel-scb-save-dot {
+  background: var(--status-warning, var(--color-text-disabled));
+}
+
+.novel-scb-save-state.is-saving .novel-scb-save-dot {
+  background: var(--accent);
+}
+
+.novel-scb-foot-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+/* ── 抽屉（目录 / 上下文） ────────────────────────────────────────── */
+
+.novel-scb-rail.is-drawer,
+.novel-scb-aside.is-drawer {
+  position: absolute;
+  top: var(--scb-gap);
+  bottom: var(--scb-gap);
+  z-index: var(--scb-layer);
+  transition: transform 0.16s ease;
+}
+
+.novel-scb-rail.is-drawer {
+  left: var(--scb-gap);
+  width: var(--scb-dir-draw-w);
+  transform: translateX(calc(-100% - var(--scb-gap)));
+}
+
+.novel-scb-aside.is-drawer {
+  right: var(--scb-gap);
+  width: var(--scb-ctx-draw-w);
+  transform: translateX(calc(100% + var(--scb-gap)));
+}
+
+/* 关闭态脱流并隐藏，避免露出白边与被 Tab 聚焦；aria-expanded 由顶栏按钮给出。 */
+.novel-scb-rail.is-drawer:not(.is-open),
+.novel-scb-aside.is-drawer:not(.is-open) {
+  visibility: hidden;
+}
+
+.novel-scb-rail.is-drawer.is-open,
+.novel-scb-aside.is-drawer.is-open {
+  transform: translateX(0);
+  visibility: visible;
+}
+
+.novel-scb-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: calc(var(--scb-layer) - 1);
+  background: color-mix(in srgb, var(--color-bg-surface) 30%, transparent);
+}
+
+/* ── 实体选择弹层 ──────────────────────────────────────────────────── */
+
+.novel-entity-picker {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.novel-entity-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.novel-entity-trigger-btn {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  height: var(--space-8, 2.25rem);
+  padding: 0 var(--space-2-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  text-align: left;
+}
+
+.novel-entity-trigger-btn:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.novel-entity-trigger-icon {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+.novel-entity-trigger-value,
+.novel-entity-trigger-placeholder {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-entity-trigger-placeholder {
+  color: var(--text-tertiary);
+}
+
+.novel-entity-clear {
+  flex: none;
+}
+
+.novel-entity-popover {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + var(--space-1-5));
+  z-index: var(--scb-layer);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  border: 1px solid var(--scb-hair);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  box-shadow: var(--elev-3);
+  padding: var(--space-2);
+}
+
+.novel-entity-search-input {
+  width: 100%;
+}
+
+.novel-entity-status {
+  margin: 0;
+}
+
+.novel-entity-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-block-size: 12.25rem;
+  overflow: auto;
+}
+
+.novel-entity-option {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  width: 100%;
+  padding: var(--space-1-5) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  text-align: left;
+}
+
+.novel-entity-option.is-active {
+  background: var(--surface-hover);
+  border-color: var(--scb-hair);
+}
+
+.novel-entity-option-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+}
+
+.novel-entity-option-hint {
+  min-width: 0;
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* ── P1-4 宽档目录 / 上下文收起（仅宽档容器查询内生效） ─────────────── */
+
+@container scene-root (min-width: 1078px) {
+  .novel-scb-root.is-tree-off .novel-scb-layout {
+    grid-template-columns: minmax(0, 1fr) var(--scb-ctx-w);
+  }
+  .novel-scb-root.is-tree-off .novel-scb-rail {
+    display: none;
+  }
+  .novel-scb-root.is-ctx-off .novel-scb-layout {
+    grid-template-columns: var(--scb-dir-w) minmax(0, 1fr);
+  }
+  .novel-scb-root.is-ctx-off .novel-scb-aside {
+    display: none;
+  }
+  .novel-scb-root.is-tree-off.is-ctx-off .novel-scb-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── P1-6 中栏子卡 / 关联分组扁平化：外层白卡是唯一卡片 ─────────────── */
+
+.novel-scb-main .novel-scb-card {
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--scb-hair);
+  border-radius: 0;
+  padding: var(--space-3) 0 0;
+}
+
+.novel-scb-main .novel-scb-card:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.novel-scb-main .novel-scb-card-title {
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+}
+
+.novel-scb-main .novel-form-section {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--scb-hair);
+  border-radius: 0;
+  background: transparent;
+}
+
+.novel-scb-main .novel-form-section:first-of-type {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.novel-scb-main .novel-form-section-head h3 {
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+}
+
+/* ── P1-7 表单标签在上，两列网格；名称 / 摘要跨两列 ──────────────────── */
+
+.novel-scb-fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.novel-scb-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.novel-scb-field-label {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* 控件撑满所在列：输入框 / 下拉 / 搜索触发钮 / 弹层容器都不再按内容收缩。 */
+.novel-scb-field-control {
+  width: 100%;
+}
+
+.novel-scb-field-control > .novel-input,
+.novel-scb-field-control > .ui-select-trigger,
+.novel-scb-field-control > .novel-entity-picker {
+  width: 100%;
+}
+
+@container novel-scb-detail (min-width: 620px) {
+  .novel-scb-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3) var(--space-3);
+  }
+
+  .novel-scb-fields > .novel-scb-field {
+    display: flex;
+    grid-template-columns: none;
+    /* 覆盖旧 96px 标签列布局留下的 align-items: start，控件要撑满整列。 */
+    align-items: stretch;
+  }
+
+  .novel-scb-field.span2 {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ── P2-10 页签激活条挂文字内层，与文字同宽居中 ──────────────────────── */
+
+.novel-scb-main .section-nav > .ui-tab-pill {
+  display: none;
+}
+
+.novel-scb-main [role="tab"] .section-nav-text {
+  position: relative;
+}
+
+/* 选中态按 ARIA 语义定位（不覆写 .section-nav-item 的选中外观，遵守横向页面导航契约）。 */
+.novel-scb-main [role="tab"][aria-selected="true"] .section-nav-text::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: var(--radius-control);
+  background: var(--accent);
+}
+
+/* ── P2-9 右栏：标题 + 滚动区 + 吸底删除 ────────────────────────────── */
+
+.novel-scb-aside {
+  display: flex;
+  flex-direction: column;
+}
+
+.novel-scb-aside-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.novel-scb-aside-head h2 {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.novel-scb-aside-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0 0 var(--space-2);
+}
+
+.novel-scb-ctx-sec {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--scb-hair);
+}
+
+.novel-scb-ctx-sec:first-of-type {
+  padding-top: 0;
+  border-top: none;
+}
+
+.novel-scb-ctx-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.novel-scb-ctx-title svg {
+  color: var(--text-tertiary);
+}
+
+.novel-scb-cnt {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--space-4);
+  height: var(--space-4);
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+}
+
+.novel-scb-ctx-foot {
+  flex: none;
+  padding: var(--space-2) 0 0;
+  border-top: 1px solid var(--scb-hair);
+}
+
+.novel-scb-ctx-foot .novel-btn {
+  width: 100%;
+  justify-content: center;
+  min-height: 30px;
+  white-space: nowrap;
+}

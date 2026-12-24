@@ -51,7 +51,7 @@ pub(crate) const RULE_DEFS: &[RuleDef] = &[
         source: "deterministic",
         severity: "high",
         confidence: 0.95,
-        description: "Story Thread 状态为 resolved，但没有有效的实际回收位置。",
+        description: "线索状态为「已回收」，但没有有效的实际回收位置。",
     },
     RuleDef {
         id: "thread.expected_position_reached",
@@ -69,7 +69,7 @@ pub(crate) const RULE_DEFS: &[RuleDef] = &[
         source: "heuristic",
         severity: "low",
         confidence: 0.4,
-        description: "未回收线索没有任何有效 setup 关联，来源位置不可定位。",
+        description: "未回收线索没有任何有效的设置位置关联，来源位置不可定位。",
     },
     RuleDef {
         id: "timeline.interval_end_before_start",

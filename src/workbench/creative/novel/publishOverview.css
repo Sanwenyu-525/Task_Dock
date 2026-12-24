@@ -23,6 +23,32 @@
   flex: 1 1 auto;
 }
 
+/* 直接子面板按内容定高，避免在纵向 flex 中被压扁（如「作品信息」塌成 2px）。 */
+.novel-pub > .workspace-panel {
+  flex: 0 0 auto;
+}
+
+/* 本页在 712px 级内容列仍可让「刷新」与标题同行，避免 PageHeader 提前堆叠后按钮孤悬在描述下。 */
+.novel-pub .ui-page-header {
+  flex-direction: row;
+  align-items: flex-start;
+}
+
+.novel-pub .ui-page-header__actions {
+  justify-content: flex-end;
+}
+
+@container ui-page (max-width: 620px) {
+  .novel-pub .ui-page-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .novel-pub .ui-page-header__actions {
+    justify-content: flex-start;
+  }
+}
+
 /* ── 顶部作品概况 ──────────────────────────────────────────────── */
 
 .novel-pub-info {
@@ -85,6 +111,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);
+  min-height: var(--layout-hit-target);
   padding: 0;
   border: none;
   background: transparent;
@@ -397,7 +424,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-4);
-  align-items: start;
+  align-items: stretch;
 }
 
 .novel-pub-readiness {
@@ -565,11 +592,18 @@
   }
 }
 
-@container ui-page (max-width: 760px) {
+@container ui-page (max-width: 560px) {
   .novel-pub-info {
     flex-direction: column;
+    align-items: stretch;
   }
 
+  .novel-pub-fields {
+    width: 100%;
+  }
+}
+
+@container ui-page (max-width: 760px) {
   .novel-pub-secondary {
     grid-template-columns: minmax(0, 1fr);
   }

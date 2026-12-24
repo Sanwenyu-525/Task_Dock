@@ -1192,11 +1192,6 @@ function RelationStagePanel({
                   >
                     {saving ? "保存中…" : creating ? "创建阶段" : "保存阶段"}
                   </button>
-                  {(creating || saveError || (stageBase.current && !sameDraft(draft, stageBase.current.draft))) && (
-                    <button type="button" className="novel-btn" disabled={saving} onClick={discardStageDraft}>
-                      {creating ? "取消新增" : "放弃修改"}
-                    </button>
-                  )}
                   {!creating && selected && (
                     <button
                       type="button"
@@ -1205,6 +1200,11 @@ function RelationStagePanel({
                       onClick={() => void deletion.preview("relation-stage", selected.id)}
                     >
                       删除阶段
+                    </button>
+                  )}
+                  {(creating || saveError || (stageBase.current && !sameDraft(draft, stageBase.current.draft))) && (
+                    <button type="button" className="novel-btn" disabled={saving} onClick={discardStageDraft}>
+                      {creating ? "取消新增" : "放弃修改"}
                     </button>
                   )}
                 </div>

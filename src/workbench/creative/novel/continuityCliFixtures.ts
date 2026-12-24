@@ -29,7 +29,7 @@ export function finding(overrides: Partial<NovelContinuityFinding> = {}): NovelC
     severity: "high",
     confidence: 0.95,
     title: "线索「铜钥匙」已标记回收但没有实际位置",
-    explanation: "Story Thread 状态为 resolved，但没有指向现存章节或场景的实际回收关联。",
+    explanation: "线索状态为「已回收」，但没有指向现存章节或场景的实际回收关联。",
     targetType: "thread",
     targetId: "t1",
     targetLabel: "铜钥匙",
@@ -98,7 +98,7 @@ export function snapshot(findings: NovelContinuityFinding[] = [], revision = 0):
         source: "deterministic",
         severity: "high",
         confidence: 0.95,
-        description: "Story Thread 状态为 resolved，但没有有效的实际回收位置。",
+        description: "线索状态为「已回收」，但没有有效的实际回收位置。",
       },
       {
         id: "thread.no_setup_position",
@@ -107,7 +107,7 @@ export function snapshot(findings: NovelContinuityFinding[] = [], revision = 0):
         source: "heuristic",
         severity: "low",
         confidence: 0.4,
-        description: "未回收线索没有任何有效 setup 关联。",
+        description: "未回收线索没有任何有效的设置位置关联。",
       },
     ],
   } as unknown as NovelContinuitySnapshot;

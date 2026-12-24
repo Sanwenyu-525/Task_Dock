@@ -704,6 +704,9 @@
 
 .novel-rev-link {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--layout-hit-target);
   border: none;
   background: transparent;
   color: var(--accent);

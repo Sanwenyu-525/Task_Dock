@@ -40,17 +40,16 @@
   white-space: nowrap;
 }
 
-/* ── 快速操作（低权重工具区，不抢主卡）──────────────────────────── */
-.novel-ov-quick {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-  padding-inline: var(--space-1-5);
-}
-
+/* ── 快速操作（与卷章结构 / 最近编辑同款卡片容器，随行拉伸到同一底边）──────
+   2026-12-20：不再去掉 .novel-ov-card 的描边 / 表面 / 阴影——去掉后右列只剩
+   悬浮按钮，既看不出是一张卡，底边也无法与同排卡片对齐。 */
 .novel-ov-quick-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* 卡片随整行拉伸到与卷章结构 / 最近编辑同一底边：按钮保持 34px 紧凑高度，
+     剩余高度上下均分，不挤在顶部也不把按钮拉成大方块。 */
+  flex: 1 1 auto;
+  align-content: center;
   gap: var(--space-2);
   min-width: 0;
 }

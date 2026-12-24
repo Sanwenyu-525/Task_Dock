@@ -38,6 +38,8 @@ export function ChapterWordGoal({ chapter, wordCount, archived, disabled = false
   const formId = useId();
   const target = chapter.targetWords && chapter.targetWords > 0 ? chapter.targetWords : null;
   const revision = chapter.goalRevision ?? 0;
+  const reached = target !== null && wordCount >= target;
+  const progress = target ? Math.min(1, Math.max(0, wordCount / target)) : 0;
 
   useEffect(() => {
     ++generation.current;
@@ -138,11 +140,23 @@ export function ChapterWordGoal({ chapter, wordCount, archived, disabled = false
       <Target size={12} aria-hidden="true" />
       {target === null ? <span>本章未设置目标</span> : <>
         <span>已写 <strong>{wordCount}</strong> 字 · 目标 {target} 字</span>
-        {wordCount >= target
+        {reached
           ? <span className="chapter-word-goal-reached"><CheckCircle2 size={12} aria-hidden="true" />已达标</span>
           : <span>还差 <strong>{target - wordCount}</strong> 字</span>}
       </>}
     </div>
+    {target !== null && (
+      <div
+        className={`chapter-word-goal-track${reached ? " is-reached" : ""}`}
+        role="progressbar"
+        aria-label="本章字数目标进度"
+        aria-valuemin={0}
+        aria-valuemax={target}
+        aria-valuenow={Math.min(wordCount, target)}
+      >
+        <div className="chapter-word-goal-fill" style={{ width: `${progress * 100}%` }} />
+      </div>
+    )}
     <button type="button" className="ws-btn ws-btn-quiet" disabled={archived || disabled}
       onClick={beginEdit} data-tip={archived ? "项目已归档，恢复后可调整本章目标" : undefined}>
       {target === null ? "设置本章目标" : "修改本章目标"}
@@ -153,8 +167,8 @@ export function ChapterWordGoal({ chapter, wordCount, archived, disabled = false
     </span>}
     <Dialog open={editing && !archived} title="本章字数目标" size="sm" onClose={close} dismissOnScrim={!pending}
       footer={<>
-        <button type="submit" form={formId} className="btn primary" disabled={pending}>{pending ? "正在处理…" : "保存目标"}</button>
         {target !== null && <button type="button" className="btn" disabled={pending} onClick={() => void request("save", 0)}>清除本章目标</button>}
+        <button type="submit" form={formId} className="btn primary" disabled={pending}>{pending ? "正在处理…" : "保存目标"}</button>
         <button type="button" className="btn" disabled={pending} onClick={close}>取消</button>
       </>}>
       <form id={formId} className="chapter-word-goal-form" aria-label="本章字数目标设置" aria-busy={pending} noValidate

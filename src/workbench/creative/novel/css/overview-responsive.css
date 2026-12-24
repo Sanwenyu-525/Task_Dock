@@ -1,8 +1,16 @@
 /*! 概览容器响应式与减少动画（原 novelOverview.css 1338–1446 行，按域拆分） */
 /* ── 容器响应式 ─────────────────────────────────────────────────── */
-@container novel-overview (max-width: 1120px) {
-  .novel-ov-row--bottom {
-    grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+/* 3 列时「最近编辑」只占 5 轨里的 1 轨（≈19%），内容区宽度需 ≥1400px
+   卡宽才够放下一行标题与元信息；再窄就收起为两列 + 快速操作独占一行。 */
+@container novel-overview (max-width: 1400px) {
+  /* 仍是同一套 5 轨栅格：卷章结构占 1–3 轨、最近编辑占 4–5 轨，依旧与指标卡对齐；
+     快速操作整行落到下一排并铺满。 */
+  .novel-ov-row--bottom > .novel-ov-structure {
+    grid-column: 1 / span 3;
+  }
+
+  .novel-ov-row--bottom > .novel-ov-activity {
+    grid-column: 4 / span 2;
   }
 
   .novel-ov-row--bottom > .novel-ov-quick {
@@ -10,7 +18,10 @@
   }
 }
 
-@container novel-overview (max-width: 980px) {
+/* 2026-12-21：980→900。1280 窗口默认收起上下文栏后内容区约 966px，
+   「继续创作 / 创作进度」可以并排（12px gutter）；960 窗口约 730px 仍按单列。
+   并排后首屏能完整露出全书统计行，不再让进度卡单独占满一屏。 */
+@container novel-overview (max-width: 900px) {
   .novel-ov-row--top {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -31,6 +42,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .novel-ov-row--bottom > .novel-ov-structure,
+  .novel-ov-row--bottom > .novel-ov-activity,
   .novel-ov-row--bottom > .novel-ov-quick {
     grid-column: auto;
   }
@@ -103,7 +116,6 @@
 @media (prefers-reduced-motion: reduce) {
   .novel-ov-bar > span,
   .novel-ov-rhythm-spark-col > span,
-  .novel-ov-chevron,
   .novel-ov-quick-btn {
     transition: none;
   }

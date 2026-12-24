@@ -59,14 +59,14 @@
   color: var(--text-tertiary);
 }
 
-/* ── 三栏网格：结果为主体 ─────────────────────────────────────── */
+/* ── 三栏网格：结果为主体；三栏同行等高 ──────────────────────── */
 
 .novel-cnt-grid {
   display: grid;
   grid-template-columns: minmax(240px, 280px) minmax(0, 1fr) minmax(320px, 400px);
   grid-template-areas: "config results detail";
   gap: var(--cnt-gap);
-  align-items: start;
+  align-items: stretch;
   min-width: 0;
 }
 

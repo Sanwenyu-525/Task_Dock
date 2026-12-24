@@ -453,6 +453,9 @@ it("大纲为空时展示引导空态，次级动作跳到剧情线子页", asyn
   fireEvent.click(await screen.findByRole("tab", { name: /大纲/ }));
   const empty = await screen.findByText("还没有建立结构化大纲");
   expect(empty).toBeTruthy();
+  // 空态只保留一个主操作：工具栏「添加节点」降为次级描边。
+  expect(screen.getByRole("button", { name: /添加节点/ }).className).toContain("novel-btn-ghost");
+  expect(screen.getByRole("button", { name: /创建第一个大纲节点/ }).className).not.toContain("novel-btn-ghost");
   fireEvent.click(screen.getByRole("button", { name: /新建剧情线/ }));
   const plotTab = screen.getByRole("tab", { name: /剧情线/ });
   expect(plotTab.getAttribute("aria-selected")).toBe("true");

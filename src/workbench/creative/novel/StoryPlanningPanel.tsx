@@ -141,7 +141,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
         subtitle="在这里维护故事企划、大纲结构和剧情线。"
         testId="story-planning-header"
         primary={snapshot && tab === "brief" ? (
-          <button type="button" className="novel-btn" disabled={tabsLocked || loading} onClick={openWriting}>
+          <button type="button" className="novel-btn-ghost" disabled={tabsLocked || loading} onClick={openWriting}>
             <BookOpenText size={14} /> {writingLabel}
           </button>
         ) : undefined}
@@ -191,7 +191,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
             aria-labelledby="sp-tab-brief"
             hidden={tab !== "brief"}
           >
-            <p className="novel-meta">
+            <p className="novel-meta novel-sp-brief-meta">
               {tabsLocked ? "请先保存或取消未保存的故事规划修改，再进入正文。" :
                 !pagingError && chapters.length === 0
                   ? (archived ? "当前还没有章节；项目已归档，恢复为进行中后可在正文创建第一章。" : "当前还没有章节；进入正文后，在章节目录中新建第一章。")

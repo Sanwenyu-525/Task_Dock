@@ -35,6 +35,45 @@
 }
 
 
+/* 待接收草稿入口：目录头部图标按钮 + 未处理数量角标。 */
+.novel-inbox-entry {
+  position: relative;
+}
+
+/* 目录较窄时标题与统计独占一行，三个图标按钮收在第二行右侧，避免标题被挤成竖排。 */
+.novel-msx-root .manuscript-tree-head.has-text-search {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
+.novel-msx-root .manuscript-tree-head.has-text-search .manuscript-tree-head-copy {
+  flex: 1 1 100%;
+}
+
+.novel-msx-root .manuscript-tree-head.has-text-search > .novel-inbox-entry {
+  margin-inline-start: auto;
+}
+
+.novel-inbox-entry-count {
+  position: absolute;
+  top: -3px;
+  inset-inline-end: -3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  padding-inline: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-text-on);
+  font-size: var(--font-size-10);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
 .manuscript-count {
   flex: 0 0 auto;
   padding: 0;

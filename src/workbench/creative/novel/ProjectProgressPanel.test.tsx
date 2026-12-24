@@ -65,7 +65,7 @@ describe("ProjectProgressPanel 真实派生口径", () => {
     render(<ProjectProgressPanel {...base} archived={false} onNotice={vi.fn()} />);
 
     await screen.findAllByText(/加时赛/);
-    const wordCard = screen.getByText("正文进度").closest(".ui-data-card") as HTMLElement;
+    const wordCard = screen.getByTestId("progress-words");
     await waitFor(() => {
       expect(wordCard.textContent).toContain("完成 7%");
     });
@@ -77,7 +77,7 @@ describe("ProjectProgressPanel 真实派生口径", () => {
     render(<ProjectProgressPanel {...base} archived={false} onNotice={vi.fn()} />);
 
     await screen.findAllByText(/加时赛/);
-    const wordCard = screen.getByText("正文进度").closest(".ui-data-card") as HTMLElement;
+    const wordCard = screen.getByTestId("progress-words");
     expect(wordCard.textContent).not.toContain("%");
     expect(wordCard.textContent).toContain("未设置全书目标，暂不计算完成率");
   });
@@ -147,7 +147,7 @@ describe("ProjectProgressPanel 局部失败降级", () => {
     render(<ProjectProgressPanel {...base} archived={false} onNotice={vi.fn()} />);
 
     await screen.findAllByText(/加时赛/);
-    const wordCard = screen.getByText("正文进度").closest(".ui-data-card") as HTMLElement;
+    const wordCard = screen.getByTestId("progress-words");
     expect(wordCard.textContent).toContain("20,000 / 300,000 字");
     const sceneCard = screen.getByText("场景总数").closest(".ui-data-card") as HTMLElement;
     expect(sceneCard.textContent).toContain("5 个");
@@ -200,7 +200,7 @@ describe("ProjectProgressPanel 局部失败降级", () => {
     render(<ProjectProgressPanel {...base} archived={false} onNotice={vi.fn()} />);
 
     await screen.findAllByText(/加时赛/);
-    const wordCard = screen.getByText("正文进度").closest(".ui-data-card") as HTMLElement;
+    const wordCard = screen.getByTestId("progress-words");
     expect(wordCard.textContent).toContain("20,000 / 300,000 字");
 
     const planPanel = screen.getByTestId("progress-plan");

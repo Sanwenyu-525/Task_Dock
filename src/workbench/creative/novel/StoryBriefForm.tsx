@@ -64,28 +64,29 @@ export function BriefForm({
   return (
     <div className="novel-planning-body novel-spb-body">
       <div className="novel-planning-lead novel-spb-lead">
-        <div>
+        <div className="novel-spb-lead-copy">
           <h2>故事企划</h2>
           <p className="novel-meta">
             创作定位与约束，不是正文；目标字数只保存在项目设置里，企划不建第二个目标值。
           </p>
         </div>
-        <span className="novel-spb-mode" data-mode={editing ? "edit" : "view"}>
-          {editing ? (brief ? "编辑中" : "新建中") : "只读查看"}
-        </span>
+        <div className="novel-spb-lead-side">
+          <span className="novel-spb-mode" data-mode={editing ? "edit" : "view"}>
+            {editing ? (brief ? "编辑中" : "新建中") : "只读查看"}
+          </span>
+          <div className="novel-form-actions novel-spb-lead-actions">
+            {editing && <BriefNoteExcerpt key={`excerpt-${projectId}`} projectId={projectId} draft={draft}
+              disabled={archived || saving || conflict || missingVersion || adoptions.length >= 30}
+              onChange={addAdoption} onNotice={onNotice} />}
+            {brief && <BriefAdoptionHistory key={`adoptions-${projectId}`} projectId={projectId} />}
+          </div>
+        </div>
       </div>
       {conflict && <div className="novel-banner novel-banner-error" role="alert">故事企划已在其他位置更新。本地草稿已保留；可复制内容后取消编辑，再基于最新版本修改。</div>}
       {missingVersion && <div className="novel-banner novel-banner-error" role="alert">未取得企划版本，请刷新后再编辑。</div>}
       {saveError && <div className="novel-banner novel-banner-error" role="alert">{saveError}</div>}
 
       {(saveError || conflict || missingVersion) && <button type="button" className="novel-btn-ghost" disabled={saving} onClick={() => void onSaved()}>重新读取企划（保留草稿）</button>}
-
-      <div className="novel-form-actions">
-        {editing && <BriefNoteExcerpt key={`excerpt-${projectId}`} projectId={projectId} draft={draft}
-          disabled={archived || saving || conflict || missingVersion || adoptions.length >= 30}
-          onChange={addAdoption} onNotice={onNotice} />}
-        {brief && <BriefAdoptionHistory key={`adoptions-${projectId}`} projectId={projectId} />}
-      </div>
       {editing && adoptions.length > 0 && <section className="novel-spb-card" aria-label="待保存的摘录来源">
         <div className="novel-spb-card-body">
           <h3>待保存的摘录来源</h3>

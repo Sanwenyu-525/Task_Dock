@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, FileText, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, FileText } from "lucide-react";
+import { SceneTrashIcon } from "./SceneTrashIcon";
 import { WorkspaceState } from "../../../components/ui";
 import type { NovelChapterSummary, NovelCharacter } from "./types";
 import { SCENE_STATUS_LABELS, type NovelScenePlan } from "./timelineScene";
@@ -31,7 +32,6 @@ export function ScenePlanningTree({
   onSelectChapter,
   onSelectScene,
   onClearQuery,
-  onMove,
   onDelete,
   revealRequestId,
   revealSceneId,
@@ -261,14 +261,25 @@ export function ScenePlanningTree({
                         </span>
                         <span className="novel-scb-badge">{chapterScenes.length}</span>
                       </button>
-                      {visibleScenes.map(scene => (
-                          <div className="novel-scb-tree-children" key={scene.id}>
-                            <div className="novel-scb-tree-row-wrap">
+                      <div className="novel-scb-scenes">
+                        {visibleScenes.map(scene => {
+                          const povName = scene.povCharacterId
+                            ? povNameById.get(scene.povCharacterId) ?? "已选对象"
+                            : null;
+                          const metaParts = [SCENE_STATUS_LABELS[scene.status]];
+                          if (povName) metaParts.push(`POV ${povName}`);
+                          if (scene.targetWordCount > 0) {
+                            metaParts.push(`预计 ${scene.targetWordCount.toLocaleString("zh-CN")} 字`);
+                          }
+                          const rowTip = `${scene.title} · ${metaParts.join(" · ")}`;
+                          return (
+                            <div className="novel-scb-tree-row-wrap" key={scene.id}>
                               <button
                                 type="button"
                                 className={`ui-list-row novel-scb-tree-row${selectedId === scene.id ? " is-selected" : ""}`}
                                 data-selection-variant="neutral"
                                 aria-label={`场景 ${scene.title}`}
+                                data-tip={rowTip}
                                 data-scene-tree-id={scene.id}
                                 aria-current={selectedId === scene.id ? "true" : undefined}
                                 onClick={() => onSelectScene(scene)}
@@ -278,11 +289,7 @@ export function ScenePlanningTree({
                                   <span className="novel-scb-row-name">{scene.title}</span>
                                   <span className="novel-scb-row-meta">
                                     {SCENE_STATUS_LABELS[scene.status]}
-                                    {scene.povCharacterId
-                                      ? ` · POV ${
-                                          povNameById.get(scene.povCharacterId) ?? "已选对象"
-                                        }`
-                                      : ""}
+                                    {povName ? ` · POV ${povName}` : ""}
                                     {scene.targetWordCount > 0
                                       ? ` · 预计 ${scene.targetWordCount.toLocaleString("zh-CN")} 字`
                                       : ""}
@@ -292,38 +299,19 @@ export function ScenePlanningTree({
                               {isActive && <span className="novel-scb-row-actions">
                                 <button
                                   type="button"
-                                  className="novel-icon-btn"
-                                  aria-label={`上移场景 ${scene.title}`}
-                                  data-tip="上移"
-                                  disabled={archived || busy || chapterScenes[0]?.id === scene.id}
-                                  onClick={() => onMove(scene, -1)}
-                                >
-                                  <ArrowUp size={12} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="novel-icon-btn"
-                                  aria-label={`下移场景 ${scene.title}`}
-                                  data-tip="下移"
-                                  disabled={archived || busy || chapterScenes.at(-1)?.id === scene.id}
-                                  onClick={() => onMove(scene, 1)}
-                                >
-                                  <ArrowDown size={12} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="novel-icon-btn"
+                                  className="novel-icon-btn is-danger"
                                   aria-label={`删除场景 ${scene.title}`}
                                   data-tip="删除场景"
                                   disabled={archived || busy}
                                   onClick={() => onDelete(scene)}
                                 >
-                                  <Trash2 size={12} />
+                                  <SceneTrashIcon size={12} />
                                 </button>
                               </span>}
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
+                      </div>
                     </div>
                   );
                 })}

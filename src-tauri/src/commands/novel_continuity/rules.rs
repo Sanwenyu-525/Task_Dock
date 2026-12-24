@@ -102,7 +102,7 @@ pub(crate) fn build_candidates(data: &ContinuityData, selected: &[&RuleDef]) -> 
             out.push(candidate(
                 rule,
                 format!("线索「{}」已标记回收但没有实际位置", thread.title),
-                "Story Thread 状态为 resolved，但没有指向现存章节/场景/有效的实际回收关联。该状态与可定位证据不一致，需要作者补充位置或调整状态。".into(),
+                "线索状态为「已回收」，但没有指向现存章节/场景/有效的实际回收关联。该状态与可定位证据不一致，需要作者补充位置或调整状态。".into(),
                 "thread",
                 thread_id,
                 thread.title.clone(),
@@ -170,7 +170,7 @@ pub(crate) fn build_candidates(data: &ContinuityData, selected: &[&RuleDef]) -> 
                         },
                         thread.status
                     ),
-                    "预期回收位置已经出现正文或场景已写出，Story Thread 仍处于未回收状态。可能是有意留待后文，也可能是状态未更新；请检查是否需要更新状态。".into(),
+                    "预期回收位置已经出现正文或场景已写出，线索仍处于未回收状态。可能是有意留待后文，也可能是状态未更新；请检查是否需要更新状态。".into(),
                     "thread",
                     thread_id,
                     thread.title.clone(),
@@ -198,7 +198,7 @@ pub(crate) fn build_candidates(data: &ContinuityData, selected: &[&RuleDef]) -> 
             out.push(candidate(
                 rule,
                 format!("线索「{}」没有设置位置", thread.title),
-                "该条目仍处于未回收状态，但没有任何现存且可定位的 setup 关联。建议补充设置章节、场景或可追踪对象，或确认它是待规划条目。".into(),
+                "该条目仍处于未回收状态，但没有任何现存且可定位的设置位置关联。建议补充设置章节、场景或可追踪对象，或确认它是待规划条目。".into(),
                 "thread",
                 thread_id,
                 thread.title.clone(),

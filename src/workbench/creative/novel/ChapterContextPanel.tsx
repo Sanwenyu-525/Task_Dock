@@ -812,11 +812,16 @@ export function ChapterContextPanel({
             "正在读取本章资料…"
           ) : (
             <>
-              <span>人物 {counts.characters}</span>
+              <span className="chapter-context-count-group">
+                人物 {counts.characters} · 出场 {counts.onStage} · 仅提及 {counts.mentioned}
+              </span>
               <span className="chapter-context-count-sep" aria-hidden="true">
                 ·
               </span>
-              <span>{`出场 ${counts.onStage} · 仅提及 ${counts.mentioned} · 地点 ${counts.locations}${otherAppearances > 0 ? ` · 其他 ${otherAppearances}` : ""}`}</span>
+              <span className="chapter-context-count-group">
+                地点 {counts.locations}
+                {otherAppearances > 0 ? ` · 其他 ${otherAppearances}` : ""}
+              </span>
             </>
           )}
         </span>
@@ -836,8 +841,10 @@ export function ChapterContextPanel({
             onClick={() => selectCategory(tab.id)}
             onKeyDown={(event) => onCategoryKeyDown(event, index)}
           >
-            <span>{tab.label}</span>
-            <span className="chapter-context-tab-count">{tab.count}</span>
+            <span className="chapter-context-tab-it">
+              <span>{tab.label}</span>
+              <span className="chapter-context-tab-count">{tab.count}</span>
+            </span>
           </button>
         ))}
       </nav>

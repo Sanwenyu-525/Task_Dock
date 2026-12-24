@@ -38,7 +38,21 @@ const contextApi = vi.hoisted(() => ({
   novelVolumeList: vi.fn(),
 }));
 
-vi.mock("../lib/bridge", () => api);
+vi.mock("../lib/bridge", () => {
+  Object.assign(api, {
+    novelDraftInboxList: vi.fn(async () => ({ items: [] })),
+    novelMobileCompanionGet: vi.fn(async () => null),
+    novelMobileCompanionPush: vi.fn(async () => ({
+      generatedAt: 0,
+      pushedAt: 0,
+      counts: { characters: 0, locations: 0, worldview: 0, timeline: 0, reviewIssues: 0 },
+      changes: [],
+    })),
+    novelMobileReviewResolve: vi.fn(async () => ({ issueId: "", status: "fixed", pushedAt: 0, changes: [] })),
+    novelReviewIssueMobileDrafts: vi.fn(async () => []),
+  });
+  return api;
+});
 vi.mock("./creative/novel/ipc", () => contextApi);
 vi.mock("./manuscriptStructureDeletion", async () => (await import("./manuscriptStructureDeletion.testFixtures")).manuscriptStructureDeletionFixture(api));
 
@@ -125,17 +139,18 @@ describe("NovelManuscriptPanel · 布局契约", () => {
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
     expect(document.activeElement).toBe(help);
   });
-  it("页头将「卷 / 第 N 章」和唯一章标题连在同一行", async () => {
+  it("顶栏 crumbs 只放卷名与章序，章名 h2 位于正文列顶部且全页唯一", async () => {
     renderPanel();
 
     const heading = await screen.findByRole("heading", { level: 2, name: "第一章" }, { timeout: 5000 });
     expect(heading.className).toContain("manuscript-editor-title");
+    // 章名移出顶栏：层级为「位置与工具 → 章名 → 正文」，h2 位于正文列顶部。
+    expect(heading.closest(".manuscript-doc-head")).toBeTruthy();
+    expect(heading.closest("header")).toBeNull();
 
     const breadcrumb = screen.getByRole("navigation", { name: "章节位置" });
-    // 真实章名在路径末尾，保留唯一 h2 语义。
     expect(within(breadcrumb).getByText("第一卷")).toBeTruthy();
-    expect(within(breadcrumb).getByText("第 1 章")).toBeTruthy();
-    expect(within(breadcrumb).getByRole("heading", { level: 2, name: "第一章" })).toBe(heading);
+    expect(within(breadcrumb).queryByRole("heading", { level: 2 })).toBeNull();
     expect(screen.getAllByRole("heading", { level: 2, name: "第一章" })).toHaveLength(1);
   });
 
@@ -147,7 +162,8 @@ describe("NovelManuscriptPanel · 布局契约", () => {
 
     const heading = await screen.findByRole("heading", { level: 2, name: prefixed.title }, { timeout: 5000 });
     expect(heading.textContent?.trim()).toBe("潮痕");
-    expect(heading.getAttribute("data-tip")).toBe(prefixed.title);
+    // 可编辑章名：悬停提示为编辑入口，完整标题仍由 aria-label 承载。
+    expect(heading.getAttribute("data-tip")).toBe("点击编辑章节名");
     expect(within(screen.getByRole("navigation", { name: "章节位置" })).getByText("第 1 章")).toBeTruthy();
   });
 

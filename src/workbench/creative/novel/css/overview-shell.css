@@ -15,7 +15,8 @@
 .novel-ov {
   display: flex;
   flex-direction: column;
-  gap: var(--card-gap, var(--space-3-5));
+  /* 2026-12-21：行间距从 14 收到 12，1280 首屏统计卡底部留出呼吸空间。 */
+  gap: var(--card-gap, var(--space-3));
   container-type: inline-size;
   container-name: novel-overview;
   min-width: 0;
@@ -24,7 +25,7 @@
 .novel-ov-main {
   display: flex;
   flex-direction: column;
-  gap: var(--card-gap, var(--space-3-5));
+  gap: var(--card-gap, var(--space-3));
   min-width: 0;
 }
 
@@ -35,7 +36,9 @@
   align-items: center;
   gap: 18px;
   min-height: 140px;
-  padding: 18px 22px;
+  /* 2026-12-21：纵向留白 18→15，仍高于 140 最小高度（封面 116 + 上下 30 + 边线），
+     让 1280×800 首屏在露出全书统计行后仍与状态栏保持约 12px 间距。 */
+  padding: 15px 22px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xl);
   background:

@@ -22,6 +22,13 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("空态只保留一个主操作：顶栏新建降为次级描边", () => {
+  render(<PlotlineBoard {...props} snapshot={{ ...snapshot, plotlines: [] }} />);
+  expect(screen.getByText("还没有剧情线")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "新建剧情线" }).className).toContain("novel-btn-ghost");
+  expect(screen.getByRole("button", { name: "新建第一条剧情线" }).className).not.toContain("novel-btn-ghost");
+});
+
 it("外部更新或删除时保留草稿，显式放弃后才接受新基线", async () => {
   const view = render(<PlotlineBoard {...props} />);
   fireEvent.change(screen.getByLabelText("名称"), { target: { value: "保留草稿" } });

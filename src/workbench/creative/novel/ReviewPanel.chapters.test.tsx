@@ -12,6 +12,19 @@ const api = vi.hoisted(() => ({
   novelReviewIssueDelete: vi.fn(), novelReviewRoundDelete: vi.fn(),
 }));
 vi.mock("./ipc", () => api);
+vi.mock("../../../lib/bridge/novel", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../lib/bridge/novel")>();
+  return {
+    ...actual,
+    novelReviewIssueMobileDrafts: vi.fn(async () => []),
+    novelMobileReviewResolve: vi.fn(async () => ({
+      issueId: "",
+      status: "fixed" as const,
+      pushedAt: 0,
+      changes: [],
+    })),
+  };
+});
 vi.mock("./ReviewIssueWorkflow", () => ({ ReviewIssueWorkflow: ({ onOpenManuscript, manuscriptChapterId, blocked, navigationBlocked }: {
   onOpenManuscript: () => void; manuscriptChapterId: string | null; blocked: boolean; navigationBlocked: boolean;
 }) => <button type="button" disabled={blocked || navigationBlocked || !manuscriptChapterId} onClick={() => onOpenManuscript()}>打开关联正文</button> }));

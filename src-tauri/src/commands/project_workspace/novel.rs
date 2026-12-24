@@ -257,10 +257,14 @@ pub fn novel_chapter_list_page_in_conn(
         |r| r.get(0),
     )?;
     let mut stmt = conn.prepare(
-        "SELECT id, project_id, volume_id, title, word_count, sort_order,
-                created_at, updated_at, content_sha256, target_words, goal_revision
-         FROM novel_active_chapters WHERE project_id = ?1
-         ORDER BY sort_order, created_at, id
+        "SELECT c.id, c.project_id, c.volume_id, c.title, c.word_count, c.sort_order,
+                c.created_at, c.updated_at, c.content_sha256, c.target_words, c.goal_revision
+         FROM novel_active_chapters c
+         LEFT JOIN novel_volumes v ON v.id = c.volume_id AND v.project_id = c.project_id
+         WHERE c.project_id = ?1
+         ORDER BY CASE WHEN v.id IS NULL THEN 1 ELSE 0 END,
+                  v.sort_order, v.created_at, v.id,
+                  c.sort_order, c.created_at, c.id
          LIMIT ?2 OFFSET ?3",
     )?;
     let rows = stmt.query_map(

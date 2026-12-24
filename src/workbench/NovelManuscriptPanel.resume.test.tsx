@@ -3,7 +3,21 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ novelVolumeList: vi.fn(), novelChapterList: vi.fn(), novelChapterGet: vi.fn(),
   novelVolumeSave: vi.fn(), novelChapterSave: vi.fn(), novelChapterSaveContent: vi.fn() }));
-vi.mock("../lib/bridge", () => api);
+vi.mock("../lib/bridge", () => {
+  Object.assign(api, {
+    novelDraftInboxList: vi.fn(async () => ({ items: [] })),
+    novelMobileCompanionGet: vi.fn(async () => null),
+    novelMobileCompanionPush: vi.fn(async () => ({
+      generatedAt: 0,
+      pushedAt: 0,
+      counts: { characters: 0, locations: 0, worldview: 0, timeline: 0, reviewIssues: 0 },
+      changes: [],
+    })),
+    novelMobileReviewResolve: vi.fn(async () => ({ issueId: "", status: "fixed", pushedAt: 0, changes: [] })),
+    novelReviewIssueMobileDrafts: vi.fn(async () => []),
+  });
+  return api;
+});
 vi.mock("../hooks/useProjectOperationRefresh", () => ({ useProjectOperationRefresh: () => {} }));
 vi.mock("./creative/novel/ChapterContextPanel", () => ({ ChapterContextPanel: () => null }));
 vi.mock("./creative/novel/NovelSourcesDialog", () => ({ NovelSourcesDialog: () => null }));

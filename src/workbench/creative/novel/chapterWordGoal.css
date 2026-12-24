@@ -27,6 +27,28 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/* 目标进度：6px 胶囊轨道 + 品牌渐变填充，无末端节点 / 滑块；
+   0% 只显示空轨道，达标 / 超额后填充转 success。 */
+.chapter-word-goal-track {
+  flex: 1 1 auto;
+  display: flex;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.chapter-word-goal-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent-gradient);
+}
+
+.chapter-word-goal-track.is-reached .chapter-word-goal-fill {
+  background: var(--color-success);
+}
+
 .chapter-word-goal-reached {
   color: var(--color-success);
 }

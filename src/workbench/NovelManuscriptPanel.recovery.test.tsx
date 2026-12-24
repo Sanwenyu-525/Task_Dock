@@ -6,7 +6,21 @@ const api = vi.hoisted(() => ({ novelVolumeList: vi.fn(), novelChapterList: vi.f
   novelVolumeSave: vi.fn(), novelChapterSave: vi.fn(), novelChapterSaveContent: vi.fn() }));
 const storage = vi.hoisted(() => ({ listManuscriptRecoveries: vi.fn(), getManuscriptRecovery: vi.fn(),
   writeManuscriptRecovery: vi.fn(), clearManuscriptRecovery: vi.fn() }));
-vi.mock("../lib/bridge", () => api);
+vi.mock("../lib/bridge", () => {
+  Object.assign(api, {
+    novelDraftInboxList: vi.fn(async () => ({ items: [] })),
+    novelMobileCompanionGet: vi.fn(async () => null),
+    novelMobileCompanionPush: vi.fn(async () => ({
+      generatedAt: 0,
+      pushedAt: 0,
+      counts: { characters: 0, locations: 0, worldview: 0, timeline: 0, reviewIssues: 0 },
+      changes: [],
+    })),
+    novelMobileReviewResolve: vi.fn(async () => ({ issueId: "", status: "fixed", pushedAt: 0, changes: [] })),
+    novelReviewIssueMobileDrafts: vi.fn(async () => []),
+  });
+  return api;
+});
 vi.mock("./creative/novel/manuscriptRecoveryIpc", () => storage);
 vi.mock("../hooks/useProjectOperationRefresh", () => ({ useProjectOperationRefresh: () => {} }));
 vi.mock("./creative/novel/ChapterContextPanel", () => ({ ChapterContextPanel: () => null }));
@@ -136,7 +150,7 @@ it("正常自动保存只清本编辑器已确认seq，旧恢复稿和其他候�
   expect(records.has(candidate.id)).toBe(true); expect(records.has("another")).toBe(true);
 });
 
-it("第一份本机恢复副本在 IPC 回执前明确显示未确认，不写正式正文", async () => {
+it("第一份本机恢复副本在 IPC 回执前不闪现进行中提示，不写正式正文", async () => {
   records.clear();
   const writeOriginal = storage.writeManuscriptRecovery.getMockImplementation()!;
   let release!: () => void;
@@ -149,13 +163,13 @@ it("第一份本机恢复副本在 IPC 回执前明确显示未确认，不写�
   const input = await editor();
   fireEvent.change(input, { target: { value: "仍在等待回执的正文" } });
   await waitFor(() => expect(storage.writeManuscriptRecovery).toHaveBeenCalledTimes(1));
-  expect(screen.getByText("本机恢复副本正在写入，最新输入尚未确认可恢复。").getAttribute("role")).toBe("status");
+  expect(screen.queryByText(/本机恢复副本正在写入|最新输入尚未确认可恢复/)).toBeNull();
   expect(screen.queryByRole("button", { name: "查看恢复稿" })).toBeNull();
   expect(records.size).toBe(0);
   expect(input.value).toBe("仍在等待回执的正文");
   expect(api.novelChapterSaveContent).not.toHaveBeenCalled();
   await act(async () => { release(); });
-  await waitFor(() => expect(screen.queryByText("本机恢复副本正在写入，最新输入尚未确认可恢复。")).toBeNull());
+  await waitFor(() => expect(screen.queryByText(/本机恢复副本正在写入|最新输入尚未确认可恢复/)).toBeNull());
   expect(records.size).toBe(1);
   expect(api.novelChapterSaveContent).not.toHaveBeenCalled();
 });
@@ -245,4 +259,67 @@ it("切章释放旧队列；重新进入同一章与StrictMode重挂后仍可使
   fireEvent.change(returned, { target: { value: "重新进入后的输入" } });
   await waitFor(() => expect(storage.writeManuscriptRecovery.mock.calls.some(([args]) => args.content === "重新进入后的输入")).toBe(true));
   const last = storage.writeManuscriptRecovery.mock.calls.at(-1)?.[0]; expect(last.id).not.toBe(firstId);
+});
+
+function countNonWhitespace(text: string) {
+  let count = 0;
+  for (const ch of text) { if (!/\p{White_Space}/u.test(ch)) count += 1; }
+  return count;
+}
+
+it("对比列展示按非空白字符派生的字数，两列正文均为只读 textarea", async () => {
+  render(panel()); await editor(); const dialog = await preview();
+  const formalTa = within(dialog).getByLabelText(/当前正式稿/) as HTMLTextAreaElement;
+  const draftTa = within(dialog).getByLabelText(/恢复稿 ·/) as HTMLTextAreaElement;
+  expect(formalTa.readOnly).toBe(true);
+  expect(draftTa.readOnly).toBe(true);
+  expect(formalTa.value).toBe("当前正式正文");
+  expect(draftTa.value).toBe(candidate.content);
+  const counts = Array.from(dialog.querySelectorAll(".manuscript-recovery-column-count"));
+  expect(counts[0].textContent).toBe(`${countNonWhitespace("当前正式正文")} 字`);
+  expect(counts[1].textContent).toBe(`${countNonWhitespace(candidate.content)} 字`);
+});
+
+it("正式稿晚于草稿变化时横幅为 warning；候选对齐正式稿重新审阅后转为 success", async () => {
+  render(panel()); await editor(); const dialog = await preview();
+  const warning = within(dialog).getByRole("status");
+  expect(warning.getAttribute("data-tone")).toBe("warning");
+  expect(warning.textContent).toMatch(/正式稿在这份草稿之后有变化/);
+
+  records.set(candidate.id, { ...candidate, content: formal.content, contentSha256: formal.contentSha256 });
+  fireEvent.click(within(dialog).getByRole("button", { name: "重新审阅最新正式稿" }));
+  await waitFor(() => {
+    const success = within(dialog).getByRole("status");
+    expect(success.getAttribute("data-tone")).toBe("success");
+    expect(success.textContent).toMatch(/两稿相同，正式正文已经保存/);
+  });
+});
+
+it("当前预览候选带 aria-current 与「正在预览」，其余候选保持「预览恢复稿」", async () => {
+  records.set("another", { ...candidate, id: "another", sequence: 9, updatedAt: "2026-12-09T09:58:00Z" });
+  render(panel()); await editor();
+  fireEvent.click(await screen.findByRole("button", { name: "查看恢复稿" }));
+  const dialog = await screen.findByRole("dialog", { name: "恢复正文" });
+  const list = within(dialog).getByRole("list", { name: "本章恢复稿" });
+  const previewButtons = within(list).getAllByRole("button", { name: "预览恢复稿" });
+  fireEvent.click(previewButtons[0]);
+  await within(dialog).findByLabelText(/当前正式稿/);
+
+  const items = within(list).getAllByRole("listitem");
+  const current = items.find(li => within(li).queryByRole("button", { name: "正在预览" }));
+  const other = items.find(li => within(li).queryByRole("button", { name: "预览恢复稿" }));
+  expect(current).toBeTruthy();
+  expect(current?.getAttribute("aria-current")).toBe("true");
+  expect(other).toBeTruthy();
+  expect(other?.getAttribute("aria-current")).toBeNull();
+});
+
+it("「重新审阅最新正式稿」与危险态「丢弃这份恢复稿」同处操作分组容器", async () => {
+  render(panel()); await editor(); const dialog = await preview();
+  const actions = dialog.querySelector(".manuscript-recovery-actions");
+  expect(actions).toBeTruthy();
+  const reviewBtn = within(actions as HTMLElement).getByRole("button", { name: "重新审阅最新正式稿" });
+  const discardBtn = within(actions as HTMLElement).getByRole("button", { name: "丢弃这份恢复稿" });
+  expect(reviewBtn).toBeTruthy();
+  expect(discardBtn.classList.contains("is-danger")).toBe(true);
 });

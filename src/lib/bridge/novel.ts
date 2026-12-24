@@ -69,6 +69,301 @@ export const novelChapterDelete = (id: string) =>
 export const novelChapterDeleteImpact = (projectId: string, chapterId: string) =>
   invoke<NovelDeleteImpact>("novel_chapter_delete_impact", { projectId, chapterId });
 
+export interface NovelDraftInboxItem {
+  id: string;
+  projectId: string;
+  projectName: string;
+  chapterId: string;
+  chapterTitle: string;
+  proposedTitle: string;
+  status: "pending" | "applied" | "rejected" | "superseded";
+  wordCount: number;
+  draftSavedAt: number;
+  baseUpdatedAt: number | null;
+  sentAt: number;
+  resolvedAt: number | null;
+  originalExists: boolean;
+  hasConflict: boolean;
+  originalUpdatedAt: number | null;
+  /** 有手机编辑时上传的基线正文快照（冲突三栏合并的前提） */
+  hasBaseline?: boolean;
+  /** 已处理原因：applied / merged / rejected（旧记录可能为空） */
+  resolutionReason?: string;
+  resolutionNote?: string;
+  merged?: boolean;
+  /** 关联的电脑端审校意见 id（手机审改回传） */
+  reviewIssueIds?: string[];
+}
+
+export interface NovelDraftInboxList {
+  items: NovelDraftInboxItem[];
+  pairedDevices: number;
+  serverTime: number;
+}
+
+export interface NovelDraftInboxDetail extends NovelDraftInboxItem {
+  content: string;
+  originalContent: string;
+  originalTitle: string;
+  originalWordCount: number;
+  originalSha256: string | null;
+  /** 手机编辑时上传的基线正文（空串 = 无基线，三栏合并不可用） */
+  baseContent?: string;
+  baseTitle?: string;
+}
+
+export interface NovelDraftInboxApplyResult {
+  chapterId: string;
+  updatedAt: string;
+  contentSha256: string;
+}
+
+/** 待接收草稿收件箱（手机 novel_draft 自动同步到桌面端；只进入收件箱，不直接改原稿）。 */
+export const novelDraftInboxList = (projectId?: string | null, includeResolved = true) =>
+  invoke<NovelDraftInboxList>("novel_draft_inbox_list", {
+    projectId: projectId ?? null,
+    includeResolved,
+  });
+
+export const novelDraftInboxGet = (id: string) =>
+  invoke<NovelDraftInboxDetail>("novel_draft_inbox_get", { id });
+
+export const novelDraftInboxApply = (id: string, confirmConflict = false) =>
+  invoke<NovelDraftInboxApplyResult>("novel_draft_inbox_apply", {
+    id,
+    confirmConflict,
+  });
+
+export const novelDraftInboxReject = (id: string, reason?: string, note?: string) =>
+  invoke<null>("novel_draft_inbox_reject", {
+    id,
+    reason: reason ?? null,
+    note: note ?? null,
+  });
+
+/** 三栏合并确认后把合并稿写入原稿：记录标记「已套用（合并）」。 */
+export const novelDraftInboxApplyMerged = (id: string, title: string, content: string) =>
+  invoke<NovelDraftInboxApplyResult>("novel_draft_inbox_apply_merged", {
+    id,
+    title,
+    content,
+  });
+
+// ── 手机设定快照 / 审校意见（E、G：电脑端只读打包，手机只读 pull） ─────────────
+
+export interface NovelCompanionCharacter {
+  id: string;
+  name: string;
+  aliases: string;
+  faction: string;
+  intro: string;
+  personality: string;
+  background: string;
+  motivation: string;
+  status: string;
+  notes: string;
+  chapterIds: string[];
+  relations: { id: string; targetId: string; targetName: string; type: string; description: string }[];
+}
+
+export interface NovelCompanionEntry {
+  id: string;
+  name: string;
+  kind: string;
+  description: string;
+  chapterIds: string[];
+}
+
+export interface NovelCompanionTimelineEntry {
+  id: string;
+  title: string;
+  summary: string;
+  timeLabel: string;
+  chapterIds: string[];
+}
+
+export interface NovelCompanionReviewIssue {
+  id: string;
+  projectId: string;
+  chapterId: string | null;
+  chapterTitle: string;
+  issueType: string;
+  type: "issue" | "continuity";
+  severity: "critical" | "high" | "medium" | "low";
+  title: string;
+  description: string;
+  evidence: string;
+  suggestedAction: string;
+  status: string;
+  paragraphIndex: number | null;
+  updatedAt: number;
+  source: string;
+}
+
+export interface NovelCompanionCounts {
+  characters: number;
+  locations: number;
+  worldview: number;
+  timeline: number;
+  reviewIssues: number;
+}
+
+export interface NovelMobileCompanionState {
+  projectId: string;
+  projectName: string;
+  pushedAt: number | null;
+  generatedAt: number | null;
+  counts: NovelCompanionCounts;
+  /** 相对上次推送新增/更新的设定条目说明（用于手机端「电脑设定有更新（N 项）」） */
+  changes: string[];
+  settings: {
+    characters: NovelCompanionCharacter[];
+    locations: NovelCompanionEntry[];
+    worldview: NovelCompanionEntry[];
+    timeline: NovelCompanionTimelineEntry[];
+    chapterCast: Record<string, { characterIds: string[]; locationIds: string[]; worldviewIds: string[] }>;
+  };
+  reviewIssues: NovelCompanionReviewIssue[];
+  /** 已同步手机快照的设备数 */
+  syncedDevices: number;
+}
+
+export interface NovelMobileCompanionPushResult {
+  generatedAt: number;
+  pushedAt: number;
+  counts: NovelCompanionCounts;
+  changes: string[];
+}
+
+export interface NovelReviewMobileDraft {
+  id: string;
+  chapterId: string;
+  proposedTitle: string;
+  wordCount: number;
+  sentAt: number;
+  status: "pending" | "applied" | "rejected" | "superseded";
+  merged: boolean;
+  resolvedAt: number | null;
+  reviewIssueIds: string[];
+}
+
+export const novelMobileCompanionGet = (projectId: string) =>
+  invoke<NovelMobileCompanionState>("novel_mobile_companion_get", { projectId });
+
+/** 「立即更新手机快照」：把电脑端最新设定 + 审校意见重新打包并写入同步日志，等待手机 pull。 */
+export const novelMobileCompanionPush = (projectId: string) =>
+  invoke<NovelMobileCompanionPushResult>("novel_mobile_companion_push", { projectId });
+
+/** 电脑端「复核通过并关闭」：把关联审校问题标记 fixed 并重新推送快照。 */
+export const novelMobileReviewResolve = (projectId: string, issueId: string, note?: string) =>
+  invoke<{ issueId: string; status: string; pushedAt: number; changes: string[] }>(
+    "novel_mobile_review_resolve",
+    { projectId, issueId, note: note ?? null },
+  );
+
+/** 某审校问题关联的手机回传草稿（收件箱中带 reviewIssueIds 的记录）。 */
+export const novelReviewIssueMobileDrafts = (projectId: string, issueId: string) =>
+  invoke<NovelReviewMobileDraft[]>("novel_review_issue_mobile_drafts", {
+    projectId,
+    issueId,
+  });
+
 /** 整卷删除前影响快照：按项目 + 卷查询，返回卷内章节与跨章聚合计数。 */
 export const novelVolumeDeleteImpact = (projectId: string, volumeId: string) =>
   invoke<NovelDeleteImpact>("novel_volume_delete_impact", { projectId, volumeId });
+
+/** I/K：两端接力进度与每日写作目标（契约 §1.3–§1.4）。 */
+export type NovelHandoffMode = "read" | "edit";
+
+export interface NovelHandoffProgress {
+  chapterId: string;
+  chapterTitle: string;
+  paragraphIndex: number;
+  mode: NovelHandoffMode;
+  percent: number;
+  updatedAt: number;
+}
+
+export interface NovelHandoffChapter {
+  id: string;
+  title: string;
+}
+
+export interface NovelHandoffState {
+  projectId: string;
+  computer: NovelHandoffProgress | null;
+  phone: NovelHandoffProgress | null;
+  /** computer.chapterId 非空且仍在 chapters 中时为 true；空 chapterId 为 false。 */
+  chapterExists: boolean;
+  chapters: NovelHandoffChapter[];
+  syncedAt: number | null;
+}
+
+export interface NovelHandoffSaveComputerInput {
+  projectId: string;
+  chapterId: string;
+  paragraphIndex: number;
+  mode: NovelHandoffMode;
+  percent: number;
+}
+
+export interface NovelDailyWords {
+  computer: number;
+  phone: number;
+  total: number;
+}
+
+export interface NovelDailyGoalState {
+  projectId: string;
+  /** 桌面本地日期 YYYY-MM-DD。 */
+  date: string;
+  target: number | null;
+  restDays: number[];
+  isRestDay: boolean;
+  todayWords: NovelDailyWords;
+  achieved: boolean;
+  remaining: number | null;
+  updatedAt: number | null;
+}
+
+export function novelHandoffGet(projectId: string): Promise<NovelHandoffState> {
+  return invoke<NovelHandoffState>("novel_handoff_get", { projectId });
+}
+
+export function novelHandoffSaveComputer(
+  input: NovelHandoffSaveComputerInput,
+): Promise<NovelHandoffState> {
+  return invoke<NovelHandoffState>("novel_handoff_save_computer", {
+    projectId: input.projectId,
+    chapterId: input.chapterId,
+    paragraphIndex: input.paragraphIndex,
+    mode: input.mode,
+    percent: input.percent,
+  });
+}
+
+export function novelDailyGoalGet(projectId: string): Promise<NovelDailyGoalState> {
+  return invoke<NovelDailyGoalState>("novel_daily_goal_get", { projectId });
+}
+
+export function novelDailyGoalSet(
+  projectId: string,
+  dailyTarget: number | null,
+  restDays: number[],
+): Promise<NovelDailyGoalState> {
+  return invoke<NovelDailyGoalState>("novel_daily_goal_set", {
+    projectId,
+    dailyTarget,
+    restDays,
+  });
+}
+
+export function novelDailyGoalRecordDesktop(
+  projectId: string,
+  deltaWords: number,
+): Promise<NovelDailyGoalState> {
+  return invoke<NovelDailyGoalState>("novel_daily_goal_record_desktop", {
+    projectId,
+    deltaWords,
+  });
+}

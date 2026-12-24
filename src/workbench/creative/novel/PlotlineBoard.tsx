@@ -72,7 +72,16 @@ export function PlotlineBoard({
             主线与支线独立于大纲树；节点可以同时属于多条剧情线，删除剧情线不删除节点。
           </p>
         </div>
-        <button type="button" className="novel-btn" disabled={blocked || dirty || conflict} onClick={startNew}>
+        <button
+          type="button"
+          className={
+            plotlines.length === 0 && !creating
+              ? "novel-btn novel-btn-ghost"
+              : "novel-btn"
+          }
+          disabled={blocked || dirty || conflict}
+          onClick={startNew}
+        >
           <Plus size={14} /> 新建剧情线
         </button>
       </div>
@@ -187,7 +196,6 @@ export function PlotlineBoard({
                 <button type="button" className="novel-btn" disabled={blocked || conflict} onClick={() => void save()}>
                   {saving ? "保存中…" : creating ? "创建剧情线" : "保存剧情线"}
                 </button>
-                <button type="button" className="novel-btn-ghost" disabled={saving} onClick={discardPlotlineEdits}>放弃修改</button>
                 {!creating && selected && (
                   <>
                     <button
@@ -216,6 +224,7 @@ export function PlotlineBoard({
                     </button>
                   </>
                 )}
+                <button type="button" className="novel-btn-ghost" disabled={saving} onClick={discardPlotlineEdits}>放弃修改</button>
               </div>
               {!creating && selected && (
                 <PlotlineLinkedNodes key={selected.id} rows={linkedNodes.get(selected.id) ?? []}

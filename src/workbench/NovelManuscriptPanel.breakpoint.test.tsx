@@ -33,7 +33,21 @@ const contextApi = vi.hoisted(() => ({
   novelVolumeList: vi.fn(),
 }));
 
-vi.mock("../lib/bridge", () => api);
+vi.mock("../lib/bridge", () => {
+  Object.assign(api, {
+    novelDraftInboxList: vi.fn(async () => ({ items: [] })),
+    novelMobileCompanionGet: vi.fn(async () => null),
+    novelMobileCompanionPush: vi.fn(async () => ({
+      generatedAt: 0,
+      pushedAt: 0,
+      counts: { characters: 0, locations: 0, worldview: 0, timeline: 0, reviewIssues: 0 },
+      changes: [],
+    })),
+    novelMobileReviewResolve: vi.fn(async () => ({ issueId: "", status: "fixed", pushedAt: 0, changes: [] })),
+    novelReviewIssueMobileDrafts: vi.fn(async () => []),
+  });
+  return api;
+});
 vi.mock("./creative/novel/ipc", () => contextApi);
 vi.mock("./creative/novel/manuscriptRecoveryIpc", async () => (await import("./creative/novel/manuscriptRecovery.testFixtures")).emptyManuscriptRecoveryApi);
 import NovelManuscriptPanel from "./NovelManuscriptPanel";
@@ -352,19 +366,48 @@ describe("NovelManuscriptPanel · 820px 资料抽屉", () => {
 });
 
 describe("NovelManuscriptPanel · 统一停靠工作台交互", () => {
-  it("卷章目录可收起为展开轨，再次展开恢复目录", async () => {
+  it("卷章目录可收起，展开入口在正文顶栏最左侧，再次展开恢复目录", async () => {
     renderPanel();
     await ready();
     const root = document.querySelector(".novel-msx-root") as HTMLElement;
 
     fireEvent.click(screen.getByRole("button", { name: "收起卷章目录" }));
     expect(root.classList.contains("is-tree-collapsed")).toBe(true);
-    expect(screen.getByRole("button", { name: "展开卷章目录" })).toBeTruthy();
+    const expand = screen.getByRole("button", { name: "展开卷章目录" });
+    // 不再有 48px 竖轨：目录按钮排在正文顶栏最左侧（卷/章位置之前）；
+    // 「本章查找」入口留在章节工具簇（与原型一致），查找条本体在顶栏与滚动区之间的 dock，
+    // 关闭态 dock 为空、不保留占位。
+    expect(document.querySelector(".manuscript-tree-rail")).toBeNull();
+    const head = expand.closest(".manuscript-editor-head");
+    expect(head).not.toBeNull();
+    expect(head?.firstElementChild).toBe(expand);
+    const tools = document.querySelector(".novel-msx-tools");
+    expect(tools).not.toBeNull();
+    expect(within(tools as HTMLElement).getByRole("button", { name: "本章查找" })).toBeTruthy();
+    const findDock = document.querySelector(".novel-msx-find-dock");
+    expect(findDock).not.toBeNull();
+    expect(findDock?.childElementCount).toBe(0);
+    fireEvent.click(within(tools as HTMLElement).getByRole("button", { name: "本章查找" }));
+    expect(within(findDock as HTMLElement).getByRole("search", { name: "查找本章正文" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "展开卷章目录" }));
+    fireEvent.click(expand);
     expect(root.classList.contains("is-tree-collapsed")).toBe(false);
     expect(screen.queryByRole("button", { name: "展开卷章目录" })).toBeNull();
     expect(screen.getByRole("button", { name: "收起卷章目录" })).toBeTruthy();
+  });
+
+  it("未选中章节时目录折叠态的展开入口固定在编辑区左上角", async () => {
+    api.novelChapterList.mockResolvedValue({ chapters: [] });
+    api.novelVolumeList.mockResolvedValue({ volumes: [] });
+    renderPanel({ immersiveMode: true });
+    await screen.findByTestId("manuscript-welcome");
+    const expand = screen.getByRole("button", { name: "展开卷章目录" });
+    // 不借用居中正文列的顶栏：空态不渲染章节顶栏，按钮贴在编辑区左上角。
+    expect(document.querySelector(".manuscript-editor-head")).toBeNull();
+    expect(expand.closest(".manuscript-directory-dock")).not.toBeNull();
+    fireEvent.click(expand);
+    expect(document.querySelector(".novel-msx-root")?.classList.contains("is-tree-collapsed")).toBe(false);
+    expect(screen.queryByRole("button", { name: "展开卷章目录" })).toBeNull();
   });
 
   it("卷节点可折叠章节列表；不会改变当前选中章节", async () => {
@@ -499,6 +542,59 @@ describe("NovelManuscriptPanel · 统一停靠工作台交互", () => {
 
 });
 
+describe("NovelManuscriptPanel · 窄档目录覆盖抽屉", () => {
+  const setRootWidth = (width: number) => {
+    const root = document.querySelector(".manuscript-root") as HTMLElement;
+    Object.defineProperty(root, "getBoundingClientRect", {
+      configurable: true,
+      value: () => ({
+        x: 0, y: 0, left: 0, top: 0, width, height: 500, right: width, bottom: 500,
+        toJSON: () => ({}),
+      }),
+    });
+  };
+
+  it("窄档默认收起目录，展开为覆盖抽屉且与资料抽屉互斥，Escape/遮罩可收起并回焦", async () => {
+    const dispose = installEscapeDispatcher();
+    try {
+      renderPanel();
+      await ready();
+      setRootWidth(700);
+      resizeTo(700);
+      const root = document.querySelector(".manuscript-root") as HTMLElement;
+      await waitFor(() => expect(root.classList.contains("is-tree-collapsed")).toBe(true));
+      expect(root.getAttribute("data-directory-layout")).toBe("drawer");
+      const frame = document.querySelector(".manuscript-workbench-frame") as HTMLElement;
+      expect(frame.hasAttribute("inert")).toBe(false);
+
+      // 先打开资料抽屉，再展开目录：资料抽屉应让位，避免两层遮罩叠加。
+      fireEvent.click(inspectorToggle());
+      expect(aside().hidden).toBe(false);
+      fireEvent.click(screen.getByRole("button", { name: "展开卷章目录" }));
+      expect(root.classList.contains("is-directory-drawer")).toBe(true);
+      expect(root.classList.contains("is-tree-collapsed")).toBe(false);
+      expect(frame.hasAttribute("inert")).toBe(true);
+      expect(aside().hidden).toBe(true);
+      expect(screen.getByRole("button", { name: "收起卷章目录" })).toBeTruthy();
+
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(root.classList.contains("is-tree-collapsed")).toBe(true);
+      expect(frame.hasAttribute("inert")).toBe(false);
+      const expand = screen.getByRole("button", { name: "展开卷章目录" });
+      expect(document.activeElement).toBe(expand);
+
+      // 点遮罩（落在 .workspace-split 上）同样收起并把焦点还给展开按钮。
+      fireEvent.click(expand);
+      expect(root.classList.contains("is-directory-drawer")).toBe(true);
+      fireEvent.click(document.querySelector(".manuscript-root .workspace-split") as HTMLElement);
+      expect(root.classList.contains("is-tree-collapsed")).toBe(true);
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "展开卷章目录" }));
+    } finally {
+      dispose();
+    }
+  });
+});
+
 describe("NovelManuscriptPanel · 专注退出状态恢复", () => {
   it("窄屏首次以专注模式挂载，退出后目录展开、资料栏仍隐藏且正文不重挂", async () => {
     const view = renderPanel({ immersiveMode: true });
@@ -586,14 +682,15 @@ describe("NovelManuscriptPanel · 专注退出状态恢复", () => {
     );
     await waitFor(() => expect(aside().hasAttribute("hidden")).toBe(false));
     // 进入专注前目录已由用户收起，退出后必须恢复「收起」而不是默认展开。
-    expect(screen.getByRole("button", { name: "展开卷章目录" })).toBeTruthy();
-    expect(document.querySelector(".manuscript-tree-rail")).not.toBeNull();
+    const expand = screen.getByRole("button", { name: "展开卷章目录" });
+    expect(expand.closest(".manuscript-editor-head")).not.toBeNull();
+    expect(document.querySelector(".manuscript-tree-rail")).toBeNull();
     expect(inspectorToggle().getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByLabelText("第一章正文")).toBe(textarea);
   });
 });
 
-it("专注折叠轨保持目录挂载和搜索，双向转移键盘焦点且正文不重挂", async () => {
+it("专注折叠态保持目录挂载和搜索，双向转移键盘焦点且正文不重挂", async () => {
   renderPanel({ immersiveMode: true });
   await ready();
   const editor = screen.getByLabelText("第一章正文");
@@ -651,7 +748,7 @@ it("专注往返不重建带草稿的自动保存定时器", async () => {
   }
 });
 
-it("折叠目录扣除48px；抽屉与窄宽夹紧不覆写380px记忆", async () => {
+it("折叠目录不再扣减 48px 轨宽：停靠预算按 frame−520−6 夹紧，且不覆写 380px 记忆", async () => {
   const pref = "taskdock.novel.manuscript.inspectorWidth";
   localStorage.setItem(pref, "380");
   renderPanel();
@@ -663,22 +760,24 @@ it("折叠目录扣除48px；抽屉与窄宽夹紧不覆写380px记忆", async (
   fireEvent.click(inspectorToggle());
   fireEvent.click(inspectorToggle());
   fireEvent.click(screen.getByRole("button", { name: "收起卷章目录" }));
-  for (const w of [821, 850, 868, 868.5]) {
-    // Test budgets through drawer state; opening is user intent, never a CSS race.
-    resizeTo(w);
-    if (aside().hidden) fireEvent.click(inspectorToggle());
-    expect(aside().dataset.drawer).toBe("true");
-    expect(resizer()).toBeNull();
-  }
-  for (const [w, cap] of [[868.75,294.75],[869,295],[900,326],[1000,380]]) {
+  // 折叠后编辑区不再让出 48px 竖轨：821 起即可停靠，预算仍为正文 520px + 分隔条 6px。
+  for (const [w, cap] of [[821, 295], [900, 374], [1000, 380]]) {
     resizeTo(w);
     expect(aside().dataset.drawer).toBeUndefined();
     expect(Number(resizer()?.getAttribute("aria-valuemax"))).toBe(cap);
     expect(Number(resizer()?.getAttribute("aria-valuenow"))).toBe(cap);
-    expect(w - 48 - Number(resizer()?.getAttribute("aria-valuenow")) - 6).toBeGreaterThanOrEqual(520);
+    expect(w - Number(resizer()?.getAttribute("aria-valuenow")) - 6).toBeGreaterThanOrEqual(520);
   }
   expect(localStorage.getItem(pref)).toBe("380");
-  resizeTo(869);
+  for (const w of [820, 820.5]) {
+    resizeTo(w);
+    expect(aside().dataset.drawer).toBe("true");
+    expect(resizer()).toBeNull();
+  }
+  resizeTo(821);
+  expect(aside().dataset.drawer).toBeUndefined();
+  expect(resizer()?.getAttribute("aria-valuemax")).toBe("295");
+  expect(Number(resizer()?.getAttribute("aria-valuenow"))).toBe(295);
   fireEvent.keyDown(resizer()!, { key: "Home" });
   expect(resizer()?.getAttribute("aria-valuenow")).toBe("260");
   fireEvent.keyDown(resizer()!, { key: "End" });

@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 import editorCss from "../../manuscriptEditor.css?raw";
 import panelTsx from "../../NovelManuscriptPanel.tsx?raw";
 import manuscriptCss from "./manuscript.css?raw";
+import selectionActionsTsx from "./ManuscriptSelectionActions.tsx?raw";
+import navigationActionsTsx from "./ManuscriptChapterNavigation.tsx?raw";
 
 function declarationBlock(css: string, selector: string): string {
   const index = css.indexOf(selector);
@@ -22,13 +24,14 @@ function declarationBlock(css: string, selector: string): string {
 describe("MS-LAYOUT-01：正文阅读宽度有上限且两档一致", () => {
   const root = declarationBlock(editorCss, "\n.novel-msx-root {");
 
-  it("舒适档 840px、宽屏档占满中间可用宽度，不随窗口无限扩张", () => {
-    expect(root).toContain("--msx-body-max: 840px");
+  it("舒适档 736px（约 46 汉字/行）、宽屏档 928px（约 58 汉字/行），不随窗口无限扩张", () => {
+    expect(root).toContain("--msx-body-max: 736px");
+    expect(root).toContain("--msx-body-wide: 928px");
     const wide = declarationBlock(editorCss, '\n.novel-msx-root[data-reading-width="wide"] {');
-    expect(wide).toContain("--msx-body-max: 100%");
+    expect(wide).toContain("--msx-body-max: var(--msx-body-wide)");
     const column = declarationBlock(
       editorCss,
-      "\n.novel-msx-root :is(.manuscript-editor-head, .manuscript-textarea-stack, .novel-msx-footer) {",
+      "\n.novel-msx-root :is(.manuscript-doc-head, .manuscript-textarea-stack, .novel-msx-footer, .ws-notice) {",
     );
     expect(column).toContain("width: 100%;");
     expect(column).toContain("max-width: var(--msx-body-max)");
@@ -38,6 +41,16 @@ describe("MS-LAYOUT-01：正文阅读宽度有上限且两档一致", () => {
     expect(stack).toContain("flex: 1 1 0;");
     expect(stack).toContain("min-height: 0;");
     expect(panelTsx).toMatch(/className="manuscript-textarea-stack"[\s\S]*?<textarea[\s\S]*?ref=\{textareaRef\}/);
+  });
+});
+
+describe("MS-LAYOUT-01D：正文工作台铺满可用宽", () => {
+  it("不再用 1280px 限宽居中，正文卡随三栏铺满可用宽", () => {
+    const focusRoot = declarationBlock(editorCss, "\n.wb-project-focus-novel .manuscript-root {");
+    expect(focusRoot).toContain("width: 100%;");
+    expect(focusRoot).toContain("max-width: none;");
+    expect(focusRoot).toContain("margin-inline: 0;");
+    expect(manuscriptCss).not.toMatch(/\.manuscript-root\s*\{[^}]*max-width:\s*\d+px/s);
   });
 });
 
@@ -60,40 +73,53 @@ describe("MS-LAYOUT-01A：稿纸不继承全局输入框边线", () => {
   });
 });
 
-describe("MS-LAYOUT-01B：正文页 WorkspaceSplit 分隔条实际 6px", () => {
-  it("网格第二列与拖拽条本体同为 6px，不溢出压住正文", () => {
+describe("MS-LAYOUT-01B：正文页 WorkspaceSplit 分隔条与灰缝同宽", () => {
+  it("网格第二列与拖拽条本体同为 --msx-gap，不溢出压住正文", () => {
     const grid = declarationBlock(
       manuscriptCss,
       "\n.manuscript-root .workspace-split:not(.is-single) {",
     );
-    expect(grid).toContain("var(--workspace-split-sidebar) 6px minmax(0, 1fr)");
+    expect(grid).toContain("var(--msx-dir-w) var(--msx-gap) minmax(0, 1fr)");
     const resizer = declarationBlock(
       manuscriptCss,
       "\n.manuscript-root .workspace-split__resizer {",
     );
-    expect(resizer).toContain("width: 6px");
-    expect(resizer).toContain("min-width: 6px");
+    expect(resizer).toContain("width: var(--msx-gap)");
+    expect(resizer).toContain("min-width: var(--msx-gap)");
   });
 });
 
-describe("MS-LAYOUT-01C：正文页窄容器目录上/正文下，不挤压", () => {
-  it("820px 以下正文页先切单列，目录占 42%，正文拿到剩余高度", () => {
+describe("MS-LAYOUT-01C：正文页窄容器目录改为覆盖抽屉，正文占满整高", () => {
+  it("820px 以下正文页单列满高，目录浮出为 320px 抽屉并带遮罩，分隔条隐藏", () => {
     expect(manuscriptCss).toContain("@container workspace-split (max-width: 820px)");
-    const stack = manuscriptCss.slice(
-      manuscriptCss.indexOf("@container workspace-split (max-width: 820px)"),
-      manuscriptCss.indexOf("@container workspace-split (max-width: 820px)") + 1200,
-    );
-    expect(stack).toContain("grid-template-columns: minmax(0, 1fr)");
-    expect(stack).toContain("grid-template-rows: minmax(0, 42%) minmax(0, 1fr)");
-    expect(stack).toContain("grid-row: 2");
-    expect(stack).toContain(".workspace-split__resizer");
+    const start = manuscriptCss.indexOf("@container workspace-split (max-width: 820px)");
+    const drawer = manuscriptCss.slice(start, start + 1600);
+    expect(drawer).toContain("grid-template-columns: minmax(0, 1fr)");
+    expect(drawer).toContain("grid-template-rows: minmax(0, 1fr)");
+    expect(drawer).toContain("position: absolute");
+    expect(drawer).toContain("width: min(320px, calc(100% - 48px))");
+    expect(drawer).toContain("z-index: var(--z-drawer)");
+    expect(drawer).toContain("box-shadow: var(--wing-panel-shadow)");
+    expect(drawer).toContain(".workspace-split__resizer");
+    expect(drawer).toContain(".manuscript-root:not(.is-tree-collapsed) .workspace-split::after");
+    expect(drawer).toContain("background: color-mix(in srgb, var(--dialog-scrim) 62%, transparent)");
+    expect(drawer).not.toContain("42%");
+    expect(panelTsx).toContain("DIRECTORY_DRAWER_BREAKPOINT = 820");
+    expect(panelTsx).toContain("narrowDirectory && !treeCollapsed && !immersiveMode");
+    expect(panelTsx).toContain('data-directory-layout={narrowDirectory ? "drawer" : "docked"}');
+    expect(panelTsx).toContain("setNarrowDirectory(measured <= DIRECTORY_DRAWER_BREAKPOINT)");
+    expect(panelTsx).toContain("closeDirectoryDrawer");
+    // 窄档默认收起目录，把整高让给正文；真实宽度由根容器实测，不新增独立 observer。
+    expect(panelTsx).toMatch(/previousNarrowDirectory\.current === narrowDirectory/);
   });
 });
 
 describe("MS-LAYOUT-02：资料布局唯一事实源为 React 的 E ≤ 820.5", () => {
   it("CSS 按布局标记覆盖右侧，不重复以原始 W 判档", () => {
     expect(panelTsx).toContain("INSPECTOR_DRAWER_BREAKPOINT = 820.5");
-    expect(panelTsx).toContain("MANUSCRIPT_TREE_RAIL_WIDTH = 48");
+    // 目录折叠不再留下 48px 竖轨，有效宽度即 frame 宽度，预算函数不再接收折叠态。
+    expect(panelTsx).not.toContain("MANUSCRIPT_TREE_RAIL_WIDTH");
+    expect(panelTsx).toContain("function inspectorMaxForFrame(frameWidth: number | null): number | null");
     expect(panelTsx).toContain('data-inspector-layout={narrowLayout ? "drawer" : "docked"}');
     expect(manuscriptCss).not.toContain("@container manuscript-workbench (max-width: 820.5px)");
     const selector = '.novel-msx-root .manuscript-workbench-frame[data-inspector-layout="drawer"]';
@@ -111,28 +137,44 @@ describe("MS-LAYOUT-02：资料布局唯一事实源为 React 的 E ≤ 820.5", 
   });
 });
 
-it("目录折叠有 48px 水平字轨，窄档正文回到唯一网格列", () => {
-  const rail = declarationBlock(editorCss, ".novel-msx-root .manuscript-tree-rail {");
-  const button = declarationBlock(editorCss, ".novel-msx-root .manuscript-tree-rail-btn {");
-  expect(rail).toContain("width: 48px");
-  expect(button).toContain("width: 40px");
-  expect(button).toContain("min-height: 44px");
-  expect(button).not.toContain("writing-mode");
+it("目录折叠不留竖轨：展开按钮排在正文顶栏最左侧（卷章位置之前），窄档正文回到唯一网格列", () => {
+  expect(editorCss).not.toContain(".manuscript-tree-rail");
+  expect(panelTsx).not.toContain("manuscript-tree-rail");
   expect(editorCss).toContain("@container workspace-split (max-width: 620px)");
-  expect(editorCss).not.toMatch(/grid-(template|column|row)/);
+  // 档位三栏网格落在 editor.css：目录列宽 = 档位变量，间隙 = 灰缝。
+  expect(editorCss).toContain("grid-template-columns: var(--msx-dir-w) var(--msx-gap) minmax(0, 1fr)");
   const narrow = manuscriptCss.slice(manuscriptCss.lastIndexOf("@container workspace-split (max-width: 820px)"));
   expect(narrow).toMatch(/is-tree-collapsed[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
   expect(narrow).toMatch(/is-tree-collapsed[^}]*\.workspace-split__main[^}]*grid-column:\s*1;\s*grid-row:\s*1;/);
+  // 「目录」折叠/展开是正文卡顶栏最左侧的第一个控件（卷/章位置之前）；
+  // 章节工具收敛进 role="toolbar" 分组，「本章查找」在工具分组内。
+  expect(panelTsx).toMatch(
+    /<header className="manuscript-editor-head">\s*\{directoryToggleButton\}\s*<div className="manuscript-editor-position">/,
+  );
+  expect(panelTsx).toMatch(
+    /<div className="novel-msx-head-right">\s*<div className="novel-msx-tools" role="toolbar" aria-label="章节工具">\s*\{chapterReady && chapter && \(\s*<button[^>]*aria-label="本章查找"[\s\S]*?<\/button>\s*\)\}\s*\{chapterReady && chapter && \(\s*<ManuscriptSelectionActions/,
+  );
+  expect(panelTsx).toContain('role="toolbar" aria-label="章节工具"');
+  const toggleStart = panelTsx.indexOf("const directoryToggleButton");
+  const toggleMarkup = panelTsx.slice(toggleStart, panelTsx.indexOf("</button>", toggleStart));
+  expect(toggleMarkup).toContain('className="ws-btn manuscript-directory-toggle"');
+  expect(toggleMarkup).toContain('aria-label={treeCollapsed ? "展开卷章目录" : "收起卷章目录"}');
+  expect(toggleMarkup).toContain("目录");
+  // 没有章节顶栏（未选章 / 读取中）时按钮固定在编辑区左上角作为面板级把手，
+  // 不再借用居中的 736px 正文列，避免折叠后无入口或按钮悬空。
+  expect(panelTsx).toContain('className="manuscript-directory-dock"');
+  expect(editorCss).toContain(".novel-msx-root .manuscript-directory-dock {");
+  expect(editorCss).toContain("position: absolute;");
+  expect(editorCss).not.toContain("manuscript-editor-head--directory-only");
 });
 
-it("正文面板不画围合边框与圆角，纸张灰连续铺满中间栏，也不增加阴影", () => {
+it("正文是白色圆角卡片：1px 描边 + 16px 圆角 + 柔投影，与两侧栏留 12px 灰缝", () => {
   const editor = declarationBlock(editorCss, ".novel-msx-root .manuscript-editor {");
-  expect(editor).toContain("border: 0;");
-  expect(editor).toContain("border-radius: 0;");
-  expect(editor).toContain("background: var(--msx-paper-bg)");
-  expect(editor).toContain("box-shadow: none");
-  // 分界只由两条 ui-resizer 细线承担；面板不得再自带边框。
-  expect(editor).not.toContain("border: 1px");
+  expect(editor).toContain("border: 1px solid var(--border-subtle);");
+  expect(editor).toContain("border-radius: var(--msx-card-radius);");
+  expect(editor).toContain("background: var(--msx-canvas);");
+  expect(editor).toContain("box-shadow: var(--msx-card-shadow);");
+  expect(editor).toContain("margin: 0;");
 });
 
 describe("MS-LAYOUT-02A：遮罩与抽屉共用退出生命周期", () => {
@@ -169,31 +211,70 @@ describe("MS-LAYOUT-02A：遮罩与抽屉共用退出生命周期", () => {
   });
 });
 
-describe("MS-LAYOUT-03：顶栏按页面容器降级为位置行 + 工具行", () => {
-  it("窄档顶栏改为两行：位置行取满整行，工具簇整行左起排", () => {
+describe("MS-LAYOUT-03：顶栏一行承载位置、保存状态、导航、资料开关与工具", () => {
+  it("顶栏不拆两行：位置与工具同排，工具簇靠右且不整簇换行", () => {
     // 编辑器本身不做查询容器：加 container-type 会改变它在 workbench 里的
-    // flex 基准尺寸，宽档顶栏会被连带挤成两行。
+    // flex 基准尺寸。
     const editor = declarationBlock(editorCss, ".novel-msx-root .manuscript-editor {");
     expect(editor).not.toContain("container");
 
-    const narrowStart = editorCss.indexOf("@container ui-page (max-width: 1480px) {");
-    expect(narrowStart).toBeGreaterThanOrEqual(0);
-    const narrow = editorCss.slice(narrowStart, narrowStart + 760);
-    expect(narrow).toContain(".manuscript-editor-head {");
-    expect(narrow).toContain("flex-direction: column;");
-    expect(narrow).toContain(".novel-msx-breadcrumb {");
-    expect(narrow).toContain("inline-size: 100%;");
-    expect(narrow).toContain(".novel-msx-head-right {");
-    expect(narrow).toContain("justify-content: flex-start;");
-    expect(narrow).toContain("margin-inline-start: 0;");
-  });
+    const head = declarationBlock(editorCss, ".novel-msx-root .manuscript-editor-head {");
+    expect(head).toContain("flex-direction: row;");
+    expect(head).toContain("flex-wrap: nowrap;");
+    // 不再有按 1480px 把顶栏压成两行的容器查询或视口断点。
+    expect(editorCss).not.toMatch(/@container[^{]*max-width:\s*1480px/);
+    expect(editorCss).not.toMatch(/@media[^{]*max-width:\s*1480px/);
 
-  it("宽档保留「位置与工具同排」的原样，工具簇仍靠右且可整簇换行", () => {
     const cluster = declarationBlock(editorCss, "\n.novel-msx-head-right {");
     expect(cluster).toContain("justify-content: flex-end;");
-    expect(cluster).toContain("flex-wrap: wrap;");
+    expect(cluster).toContain("flex-wrap: nowrap;");
     expect(cluster).toContain("margin-inline-start: auto;");
-    // 降级只由容器查询承担，不引入视口断点。
-    expect(editorCss).not.toMatch(/@media[^{]*max-width:\s*1480px/);
+  });
+
+  it("层级 位置与工具 → 章名 → 正文：章名是页面最大字号，纯章号不升为主标题", () => {
+    // 章名（唯一 h2）为页面最大字号，primary 文本。
+    const title = declarationBlock(editorCss, ".novel-msx-root .manuscript-editor-title {");
+    expect(title).toContain("font-size: var(--font-size-page-title);");
+    expect(title).toContain("line-height: 1.32;");
+    expect(title).toContain("font-weight: 650;");
+    expect(title).toContain("color: var(--text-primary);");
+    // 章序保持 tertiary；纯章号的 h2 也落到同一层级。
+    const ordinal = declarationBlock(editorCss, ".novel-msx-root .manuscript-editor-title.manuscript-editor-title--ordinal {");
+    expect(ordinal).toContain("font-size: var(--msx-row-font);");
+    expect(ordinal).toContain("font-weight: 400;");
+    expect(ordinal).toContain("color: var(--text-tertiary);");
+  });
+});
+
+describe("MS-TOOL：章节工具统一图标钮，宽档展开文字", () => {
+  it("SelectionActions 与 CrossModuleActions 的工具按钮挂公共类、带 data-tip、无原生 title", () => {
+    const selectionTools = selectionActionsTsx.match(/className="ws-btn novel-msx-tool"/g) ?? [];
+    const navigationTools = navigationActionsTsx.match(/className="ws-btn novel-msx-tool"/g) ?? [];
+    expect(selectionTools.length).toBe(2);
+    expect(navigationTools.length).toBe(3);
+    expect(selectionActionsTsx).not.toMatch(/\btitle=/);
+    expect(navigationActionsTsx).not.toMatch(/\btitle=/);
+    // 工具文本统一包进 label 层；图标 lucide 组件保留 aria-hidden。
+    expect(selectionActionsTsx).toContain('className="novel-msx-tool-label"');
+    expect(navigationActionsTsx).toContain('className="novel-msx-tool-label"');
+  });
+
+  it("默认 28×28 纯图标、label 隐藏；工作区 ≥1840px 展开图标 + 文字", () => {
+    const tool = declarationBlock(editorCss, ".novel-msx-root .novel-msx-tool {");
+    expect(tool).toContain("width: var(--msx-tool-height);");
+    expect(tool).toContain("height: var(--msx-tool-height);");
+    const label = declarationBlock(editorCss, ".novel-msx-root .novel-msx-tool-label {");
+    expect(label).toContain("display: none;");
+    const wideStart = editorCss.indexOf("@container manuscript-root (min-width: 1840px)");
+    expect(wideStart).toBeGreaterThanOrEqual(0);
+    const wide = editorCss.slice(wideStart, wideStart + 400);
+    expect(wide).toContain(".novel-msx-tool-label");
+    expect(wide).toContain("display: inline;");
+  });
+
+  it("两组工具都收敛进顶栏 role=toolbar 章节工具分组", () => {
+    expect(panelTsx).toContain('<div className="novel-msx-tools" role="toolbar" aria-label="章节工具">');
+    expect(panelTsx).toContain("<ManuscriptSelectionActions");
+    expect(panelTsx).toContain("<ManuscriptCrossModuleActions");
   });
 });

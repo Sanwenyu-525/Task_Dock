@@ -147,13 +147,28 @@
   min-width: 0;
 }
 
-/* 上方继续创作 / 进度沿用原有分界；下方两排独立表达内容比例。 */
+/* 上方继续创作 / 进度沿用原有分界（列缝落在「卷数 / 总章节」之间）。
+   下方一排与「全书指标」共用同一套 5 轨栅格（1.35fr + 4 × 1fr）：
+   卷章结构占 1–2 轨、最近编辑占第 3 轨、快速操作占 4–5 轨，三张卡的左右边缘
+   分别与上方「全书字数 / 卷数 / 总章节 / 人物档案 / 世界观条目」的卡片边缘对齐。 */
 .novel-ov-row--top {
   grid-template-columns: minmax(0, 0.77fr) minmax(0, 1fr);
 }
 
 .novel-ov-row--bottom {
-  grid-template-columns: minmax(0, 1.32fr) minmax(0, 0.72fr) minmax(0, 0.96fr);
+  grid-template-columns: minmax(0, 1.35fr) repeat(4, minmax(0, 1fr));
+}
+
+.novel-ov-row--bottom > .novel-ov-structure {
+  grid-column: 1 / span 2;
+}
+
+.novel-ov-row--bottom > .novel-ov-activity {
+  grid-column: 3 / span 1;
+}
+
+.novel-ov-row--bottom > .novel-ov-quick {
+  grid-column: 4 / span 2;
 }
 
 /* Long lists scroll independently; short/empty cards keep their natural content height. */

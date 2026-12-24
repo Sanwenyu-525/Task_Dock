@@ -26,6 +26,19 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock("./ipc", () => api);
+vi.mock("../../../lib/bridge/novel", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../lib/bridge/novel")>();
+  return {
+    ...actual,
+    novelReviewIssueMobileDrafts: vi.fn(async () => []),
+    novelMobileReviewResolve: vi.fn(async () => ({
+      issueId: "",
+      status: "fixed" as const,
+      pushedAt: 0,
+      changes: [],
+    })),
+  };
+});
 vi.mock("../../../hooks/useMainUiVisible", () => ({ useFullViewVisible: () => true }));
 
 import { ReviewPanel } from "./ReviewPanel";

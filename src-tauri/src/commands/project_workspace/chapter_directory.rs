@@ -116,9 +116,14 @@ fn remaining_page_tokens(
     total: u32,
 ) -> AppResult<Vec<String>> {
     let mut stmt = conn.prepare(
-        "SELECT id,volume_id,title,sort_order,created_at
-         FROM novel_active_chapters WHERE project_id=?1
-         ORDER BY sort_order,created_at,id LIMIT -1 OFFSET ?2",
+        "SELECT c.id,c.volume_id,c.title,c.sort_order,c.created_at
+         FROM novel_active_chapters c
+         LEFT JOIN novel_volumes v ON v.id=c.volume_id AND v.project_id=c.project_id
+         WHERE c.project_id=?1
+         ORDER BY CASE WHEN v.id IS NULL THEN 1 ELSE 0 END,
+                  v.sort_order,v.created_at,v.id,
+                  c.sort_order,c.created_at,c.id
+         LIMIT -1 OFFSET ?2",
     )?;
     let mut rows = stmt.query(params![project, limit])?;
     let mut tokens = Vec::new();

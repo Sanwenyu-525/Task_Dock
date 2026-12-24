@@ -120,7 +120,7 @@ it("手动翻页不抢回选章，可用公共分页定位当前章", () => {
   expect(selected.onSelectChapter).not.toHaveBeenCalled();
 });
 
-it("场景名先筛后分页，移动仍按本章实际顺序", () => {
+it("场景名先筛后分页，行内只保留删除入口，不再提供上移/下移", () => {
   const before = Array.from({ length: 110 }, (_, index) => ({ ...first, id: `other-${index}`, title: "其他场景" }));
   const hit = { ...first, id: "target", title: "唯一匹配" };
   const after = { ...first, id: "after", title: "尾部场景" };
@@ -134,14 +134,13 @@ it("场景名先筛后分页，移动仍按本章实际顺序", () => {
   expect(screen.getByRole("list", { name: "章节与场景目录" }).querySelectorAll('[aria-current="true"]')).toHaveLength(1);
   expect(sceneRow(after.id)).toBeNull();
   expect(screen.queryByRole("button", { name: "目录下一页" })).toBeNull();
-  const up = screen.getByRole<HTMLButtonElement>("button", { name: `上移场景 ${hit.title}` });
-  const down = screen.getByRole<HTMLButtonElement>("button", { name: `下移场景 ${hit.title}` });
-  expect(up.disabled).toBe(false);
-  expect(down.disabled).toBe(false);
-  fireEvent.click(up);
-  fireEvent.click(down);
-  expect(initial.onMove).toHaveBeenNthCalledWith(1, hit, -1);
-  expect(initial.onMove).toHaveBeenNthCalledWith(2, hit, 1);
+  const deleteBtn = screen.getByRole<HTMLButtonElement>("button", { name: `删除场景 ${hit.title}` });
+  expect(deleteBtn.disabled).toBe(false);
+  expect(screen.queryByRole("button", { name: `上移场景 ${hit.title}` })).toBeNull();
+  expect(screen.queryByRole("button", { name: `下移场景 ${hit.title}` })).toBeNull();
+  fireEvent.click(deleteBtn);
+  expect(initial.onDelete).toHaveBeenCalledExactlyOnceWith(hit);
+  expect(initial.onMove).not.toHaveBeenCalled();
   view.rerender(<ScenePlanningTree {...initial} query={chapters[0].title} />);
   expect(sceneRow(before[0].id)).toBeTruthy();
   expect(screen.getByRole("button", { name: "目录下一页" })).toBeTruthy();
@@ -230,7 +229,7 @@ it("普通选择折叠卷内的新章节时展开目标卷，无需外部定位�
   expect(chapterRow("c5000")?.getAttribute("aria-current")).toBe("true");
 });
 
-it("同一章有 5002 个场景也按批挂载，移场景按钮沿用完整列表中的真实顺序", () => {
+it("同一章有 5002 个场景也按批挂载，末行删除按钮挂到完整列表中的真实场景", () => {
   const scenes = Array.from({ length: 5002 }, (_, index) => ({ ...first, id: `many-${index}`, title: "同名场景", sortOrder: index }));
   const selected = props({ chapters: [chapters[0]], volumes: [volumes[0]], selectedId: scenes.at(-1)!.id,
     scenesByChapter: new Map([[first.chapterId, scenes]]) });
@@ -239,12 +238,11 @@ it("同一章有 5002 个场景也按批挂载，移场景按钮沿用完整列�
   expect(sceneRow(scenes.at(-1)!.id)?.getAttribute("aria-current")).toBe("true");
   expect(document.querySelectorAll("[data-scene-tree-id]").length).toBeLessThanOrEqual(100);
   const lastRow = sceneRow(scenes.at(-1)!.id)!.closest(".novel-scb-tree-row-wrap")!;
-  const up = lastRow.querySelector<HTMLButtonElement>('button[aria-label="上移场景 同名场景"]')!;
-  const down = lastRow.querySelector<HTMLButtonElement>('button[aria-label="下移场景 同名场景"]')!;
-  expect(up.disabled).toBe(false);
-  expect(down.disabled).toBe(true);
-  fireEvent.click(up);
-  expect(selected.onMove).toHaveBeenCalledExactlyOnceWith(scenes.at(-1), -1);
+  const deleteBtn = lastRow.querySelector<HTMLButtonElement>('button[aria-label="删除场景 同名场景"]')!;
+  expect(deleteBtn.disabled).toBe(false);
+  fireEvent.click(deleteBtn);
+  expect(selected.onDelete).toHaveBeenCalledExactlyOnceWith(scenes.at(-1));
+  expect(selected.onMove).not.toHaveBeenCalled();
 });
 
 it("大量卷按章 ID 一次分桶，空卷保留且不绕过每批 DOM 额度", () => {

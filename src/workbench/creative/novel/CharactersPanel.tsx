@@ -532,7 +532,6 @@ export function CharactersPanel({ projectId, archived, onNotice, openManuscriptC
                 >
                   {editor.opening ? "正在打开…" : saving ? "保存中…" : "保存人物"}
                 </button>
-                <button type="button" className="novel-btn-ghost" disabled={saving} onClick={editor.discard}>放弃修改</button>
                 <button
                   type="button"
                   className="novel-btn-ghost is-danger"
@@ -541,6 +540,7 @@ export function CharactersPanel({ projectId, archived, onNotice, openManuscriptC
                 >
                   删除人物
                 </button>
+                <button type="button" className="novel-btn-ghost" disabled={saving} onClick={editor.discard}>放弃修改</button>
               </div>
             </div>
               </div>

@@ -11,6 +11,8 @@
 }
 
 .novel-ov-continue-body {
+  /* 与右侧创作进度卡同排等高时，让继续创作内容在剩余高度内垂直居中。 */
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   gap: var(--space-3);

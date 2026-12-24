@@ -254,6 +254,9 @@ export function ProjectProgressPanel({
   const targetWords =
     stats && stats.targetWords && stats.targetWords > 0 ? stats.targetWords : null;
   const wordRate = wordCompletionRate(stats);
+  const wordValue = targetWords
+    ? `${formatCount(stats?.words ?? 0)} / ${formatCount(targetWords)} 字`
+    : `${formatCount(stats?.words ?? 0)} 字`;
 
   const { rows: chapters, truncated: chaptersTruncated } = chapterWindow;
   const totalChapters = chapters.length;
@@ -429,59 +432,42 @@ export function ProjectProgressPanel({
                   </>
                 )}
               </p>
-
-              <div className="novel-prog-hero-progress">
-                <div className="novel-prog-hero-progress-row">
-                  <span className="novel-prog-field-label">整体进度</span>
-                  <span className="novel-prog-field-value">
-                    {targetWords
-                      ? `${formatCount(stats.words ?? 0)} / ${formatCount(targetWords)} 字`
-                      : `${formatCount(stats.words ?? 0)} 字`}
-                  </span>
-                  {wordRate === null ? (
-                    <span className="novel-prog-hero-note">未设置全书目标</span>
-                  ) : (
-                    <span className="novel-prog-hero-rate">{Math.round(wordRate)}%</span>
-                  )}
-                </div>
-                {wordRate !== null ? (
-                  <div
-                    className="novel-prog-bar"
-                    role="progressbar"
-                    aria-label="整体进度"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={Math.round(wordRate)}
-                  >
-                    <span style={{ width: `${wordRate}%` }} className="novel-prog-bar-fill" />
-                  </div>
-                ) : null}
-              </div>
               <p className="novel-prog-hero-latest novel-meta">
                 {lastChapter
                   ? `最近更新：${lastChapter.title} · ${formatLocalizedDateTime(lastChapter.updatedAt)}`
                   : "暂无最近更新章节"}
               </p>
             </div>
+            <div className="novel-prog-hero-progress" data-testid="progress-words">
+              <div className="novel-prog-hero-progress-row">
+                <span className="novel-prog-field-label">正文进度</span>
+                <span className="novel-prog-field-value">{wordValue}</span>
+                {wordRate !== null ? (
+                  <span className="novel-prog-hero-rate">{Math.round(wordRate)}%</span>
+                ) : null}
+              </div>
+              {wordRate !== null ? (
+                <div
+                  className="novel-prog-bar"
+                  role="progressbar"
+                  aria-label="整体进度"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(wordRate)}
+                >
+                  <span style={{ width: `${wordRate}%` }} className="novel-prog-bar-fill" />
+                </div>
+              ) : null}
+              <p className="novel-prog-hero-progress-note novel-meta">
+                {wordRate !== null
+                  ? `按全书目标字数统计 · 完成 ${Math.round(wordRate)}%`
+                  : "未设置全书目标，暂不计算完成率"}
+              </p>
+            </div>
           </article>
 
-          {/* ── 四项指标：真实派生，缺失显示「—」 ───────────────────── */}
+          {/* ── 三项指标：正文进度已并入 Hero，这里只保留其余独立维度 ── */}
           <div className="novel-prog-metrics">
-            <DataCard
-              label="正文进度"
-              value={
-                targetWords
-                  ? `${formatCount(stats.words ?? 0)} / ${formatCount(targetWords)} 字`
-                  : `${formatCount(stats.words ?? 0)} 字`
-              }
-              description={
-                wordRate !== null
-                  ? `按全书目标字数统计 · 完成 ${Math.round(wordRate)}%`
-                  : "未设置全书目标，暂不计算完成率"
-              }
-              tone={wordRate !== null ? "default" : "muted"}
-              testId="progress-words"
-            />
             <DataCard
               label="章节完成"
               value={chapterValue}

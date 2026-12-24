@@ -76,6 +76,11 @@
   height: min(82vh, 760px);
 }
 
+.novel-import-plan-dialog .ui-dialog-body {
+  container-type: inline-size;
+  container-name: novel-import-plan;
+}
+
 .novel-import-plan {
   display: flex;
   flex-direction: column;
@@ -114,7 +119,7 @@
 }
 
 .novel-import-stat.is-ok strong {
-  color: var(--success);
+  color: var(--color-success);
 }
 
 .novel-import-stat.is-info strong {
@@ -122,7 +127,7 @@
 }
 
 .novel-import-stat.is-warn strong {
-  color: var(--warning);
+  color: var(--color-warning);
 }
 
 .novel-import-items {
@@ -146,8 +151,8 @@
 }
 
 .novel-import-item.is-conflict {
-  border-color: color-mix(in srgb, var(--warning) 35%, var(--border-subtle));
-  background: color-mix(in srgb, var(--warning) 6%, var(--surface-base));
+  border-color: color-mix(in srgb, var(--color-warning) 35%, var(--border-subtle));
+  background: color-mix(in srgb, var(--color-warning) 6%, var(--surface-base));
 }
 
 .novel-import-item.is-skip {
@@ -176,13 +181,13 @@
 }
 
 
-@media (max-width: 960px) {
+@container novel-import-plan (max-width: 620px) {
   .novel-import-summary {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 680px) {
+@container novel-sources (max-width: 680px) {
   .novel-sources-conflict {
     align-items: flex-start;
     flex-direction: column;

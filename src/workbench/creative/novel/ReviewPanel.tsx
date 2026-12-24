@@ -33,6 +33,7 @@ import { useReviewNavigation } from "./useReviewNavigation";
 import { useReviewData } from "./useReviewData";
 import { useReviewActions, type ReviewDeletionConfirmation } from "./useReviewActions";
 import { ReviewIssueDetail, SeverityIcon, STATUS_TONE, stamp } from "./ReviewIssueDetail";
+import { ReviewIssueMobileDrafts } from "./ReviewIssueMobileDrafts";
 import { ReviewIssueWorkflow } from "./ReviewIssueWorkflow";
 import { ReviewChapterPicker, reviewRoundScopeText, useReviewChapterOptions } from "./ReviewChapterPicker";
 import { useModuleGuard } from "../../../lib/moduleGuard";
@@ -504,7 +505,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                       {selectedRound && (
                         <button
                           type="button"
-                          className="novel-btn"
+                          className="novel-btn novel-btn-ghost"
                           disabled={archived || busy || loading}
                           onClick={startEditRound}
                         >
@@ -921,8 +922,9 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                 )}
               </WorkspacePanel>
 
+              {(selectedIssue || issueEditing) && (
               <WorkspacePanel
-                className={selectedIssue || issueEditing ? "novel-rv-detail" : "novel-rv-detail is-placeholder"}
+                className="novel-rv-detail"
                 title="问题详情"
                 subtitle={
                   selectedIssue
@@ -1190,24 +1192,26 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                     hasManuscriptChapter={Boolean(manuscriptChapter)}
                     reveal={pendingIssueReveal?.id === selectedIssue.id && !roundEditing && pendingIssueReveal.mode}
                     onRevealed={() => setPendingIssueReveal(null)}
-                    workflow={<ReviewIssueWorkflow projectId={projectId} issue={selectedIssue} archived={archived}
-                      blocked={recordBusy || roundEditing || loading || Boolean(loadError)} navigateTo={navigateTo}
-                      onActivityChange={setWorkflowActivity} onChanged={workflowChanged}
-                      onOpenManuscript={openIssueManuscript} manuscriptChapterId={manuscriptChapter?.id ?? null} navigationBlocked={busy}
-                      manuscriptLabel={navigateTo ? "打开关联正文" : "前往正文"} />}
-                  />
-                ) : (
-                  <WorkspaceState
-                    kind="no-selection"
-                    title={roundEditing && !roundBase ? "问题详情" : "选择一条问题查看详情"}
-                    hint={
-                      selectedRound || roundEditing
-                        ? "问题证据、建议与状态历史会显示在这里；修改正文仍需在正文页确认。"
-                        : "先选择左侧审校轮次，再从问题列表选择一条问题。"
+                    workflow={
+                      <>
+                        <ReviewIssueMobileDrafts
+                          projectId={projectId}
+                          issue={selectedIssue}
+                          archived={archived}
+                          onNotice={onNotice}
+                          onResolved={() => void reload()}
+                        />
+                        <ReviewIssueWorkflow projectId={projectId} issue={selectedIssue} archived={archived}
+                          blocked={recordBusy || roundEditing || loading || Boolean(loadError)} navigateTo={navigateTo}
+                          onActivityChange={setWorkflowActivity} onChanged={workflowChanged}
+                          onOpenManuscript={openIssueManuscript} manuscriptChapterId={manuscriptChapter?.id ?? null} navigationBlocked={busy}
+                          manuscriptLabel={navigateTo ? "打开关联正文" : "前往正文"} />
+                      </>
                     }
                   />
-                )}
+                ) : null}
               </WorkspacePanel>
+              )}
             </div>
           </WorkspaceSplit>
         </>

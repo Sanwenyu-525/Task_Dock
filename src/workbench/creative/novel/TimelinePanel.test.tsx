@@ -358,13 +358,13 @@ function seedTwoEvents() {
 }
 
 describe("TimelinePanel · 三视图、归档只读与写操作失败反馈", () => {
-  it("三视图页签切换各自改变内容结构：时间轴 / 泳道 / 列表", async () => {
+  it("三视图页签切换各自改变内容结构：时间线 / 泳道 / 列表", async () => {
     seedTwoEvents();
     render(<TimelinePanel {...props()} />);
     await screen.findAllByText("入学与相识");
     expect(screen.getByRole("tablist", { name: "时间线视图" }).getAttribute("data-tab-appearance")).toBe("segmented");
 
-    expect(screen.getByRole("tab", { name: "时间轴" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "时间线" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "泳道" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "列表" })).toBeTruthy();
     expect(document.querySelector(".novel-tlx-axis")).toBeTruthy();

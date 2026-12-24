@@ -10,13 +10,16 @@
 
 import { useMemo, useRef, useState } from "react";
 import {
+  Activity,
   BookOpen,
   FileText,
   Link2,
   PenLine,
   Plus,
-  Trash2,
+  Shapes,
+  Signal,
 } from "lucide-react";
+import { SceneTrashIcon } from "./SceneTrashIcon";
 import {
   ConfirmDialog,
   EmptyState,
@@ -31,12 +34,12 @@ import { ObjectResearchControls, ObjectResearchHistory } from "./ObjectResearchC
 import { candidateCountHint, useCandidateSearch, type CandidateRow, type CandidateSource } from "./useTimelineCandidates";
 import { useSceneWorldviewLinks } from "./useSceneWorldviewLinks";
 import {
-  WORLDVIEW_KIND_LABELS,
   type NovelChapterSummary,
   type NovelCharacter,
   type NovelWorldviewEntry,
   type WorldviewKind,
 } from "./types";
+import { candidateRowLabel } from "./panelCandidateLabel";
 import type { NovelOutlineNode, NovelPlotline } from "./storyPlanning";
 import type {
   NovelSceneLink,
@@ -61,10 +64,15 @@ import { ScenePlanningTree } from "./ScenePlanningTree";
 import { SceneContentFields } from "./SceneContentFields";
 import { useScenePlanningNavigation } from "./useScenePlanningNavigation";
 import { SceneLinkedObjectGroup, type AsideLinkGroup } from "./SceneLinkedObjectGroup";
+import { SceneReadonlyChip } from "./SceneReadonlyChip";
 import { buildTimelineChapterOptions } from "./chapterLabels";
 import { SceneDetailLocation } from "./SceneDetailLocation";
 import { NovelChapterPicker } from "./NovelChapterPicker";
+import { SceneMainFoot } from "./SceneMainFoot";
+import { SceneEntityPicker } from "./SceneEntityPicker";
+import { useSceneLayoutMode } from "./useSceneLayoutMode";
 import "./sceneBoard.css";
+import "./sceneBoardStage.css";
 
 const SCENE_STATUS_OPTIONS: SelectOption<SceneStatus>[] = SCENE_STATUSES.map((status) => ({
   value: status,
@@ -103,10 +111,6 @@ function Placeholder() {
   return <span className="novel-scb-placeholder">{PLACEHOLDER}</span>;
 }
 
-function candidateRowLabel(row: CandidateRow): string {
-  return row.kind ? `${row.name}（${WORLDVIEW_KIND_LABELS[row.kind]}）` : row.name;
-}
-
 /** 已选对象回显：即使不在当前搜索结果里，名称也保留，不因候选被过滤而静默清空。 */
 function SelectedCandidateChips({
   selected,
@@ -135,7 +139,7 @@ function SelectedCandidateChips({
             disabled={disabled}
             onClick={() => onRemove(item.id)}
           >
-            <Trash2 size={11} />
+            <SceneTrashIcon size={11} />
           </button>
         </span>
       ))}
@@ -218,87 +222,6 @@ function CandidateMultiPicker({
   );
 }
 
-/** 单选候选选择器：当前已选回显名称，其余走服务端关键词搜索。 */
-function CandidateSinglePicker({
-  projectId,
-  source,
-  kind,
-  disabled,
-  selectedId,
-  selectedName,
-  onPick,
-  onClear,
-  searchPlaceholder,
-  searchAriaLabel,
-}: {
-  projectId: string;
-  source: CandidateSource;
-  kind: WorldviewKind | null;
-  disabled: boolean;
-  selectedId: string | null;
-  selectedName: string | null;
-  onPick: (row: CandidateRow) => void;
-  onClear: () => void;
-  searchPlaceholder: string;
-  searchAriaLabel: string;
-}) {
-  const [query, setQuery] = useState("");
-  const [retryToken, setRetryToken] = useState(0);
-  const [pickedName, setPickedName] = useState<string | null>(null);
-  const state = useCandidateSearch(projectId, source, kind, query, !disabled, retryToken);
-  const selectedLabel = selectedId ? (selectedName ?? pickedName ?? "已选对象") : null;
-
-  return (
-    <div className="novel-cand-picker">
-      {selectedId && selectedLabel && (
-        <SelectedCandidateChips
-          selected={[{ id: selectedId, name: selectedLabel }]}
-          disabled={disabled}
-          emptyHint=""
-          onRemove={() => {
-            setPickedName(null);
-            onClear();
-          }}
-        />
-      )}
-      <SearchField
-        value={query}
-        onChange={setQuery}
-        placeholder={searchPlaceholder}
-        ariaLabel={searchAriaLabel}
-        disabled={disabled}
-      />
-      {state.status === "loading" && <p className="novel-muted">正在搜索…</p>}
-      {state.status === "error" && (
-        <LoadError message={`搜索失败：${state.error ?? "未知错误"}`} onRetry={() => setRetryToken((token) => token + 1)} />
-      )}
-      {state.status === "ready" && state.rows.length === 0 && (
-        <p className="novel-muted">没有匹配条目；可继续输入关键词。</p>
-      )}
-      {state.status === "ready" && state.rows.length > 0 && (
-        <div className="novel-check-grid">
-          {state.rows.map((row) => (
-            <label key={`${source}:${row.id}`} className="novel-check-row">
-              <input
-                type="radio"
-                name={`${source}-${kind ?? "all"}`}
-                checked={row.id === selectedId}
-                disabled={disabled}
-                onChange={() => {
-                  setPickedName(candidateRowLabel(row));
-                  onPick(row);
-                }}
-              />
-              <span>{candidateRowLabel(row)}</span>
-            </label>
-          ))}
-        </div>
-      )}
-      {candidateCountHint(state) && <p className="novel-scb-field-hint">{candidateCountHint(state)}</p>}
-    </div>
-  );
-}
-
 /* ── 中栏：基础信息字段 ────────────────────────────────────────────── */
 
 /** 辅助分组是否仍可用于当前选择器：有旧数据或本次请求成功都算可用。 */
@@ -352,7 +275,7 @@ function SceneFields({
           </h3>
         </header>
         <div className="novel-scb-fields">
-          <div className="novel-scb-field">
+          <div className="novel-scb-field span2">
             <span className="novel-scb-field-label is-required">场景名称</span>
             <div className="novel-scb-field-control">
               <input
@@ -370,13 +293,20 @@ function SceneFields({
 
           <div className="novel-scb-field">
             <span className="novel-scb-field-label">所属章节</span>
-            <p className="novel-scb-field-value">{chapter?.title ?? "未选择"}</p>
+            <div className="novel-scb-field-control">
+              <SceneReadonlyChip
+                icon={BookOpen}
+                text={chapter?.title ?? ""}
+                empty={!chapter}
+                tip={chapter?.title}
+              />
+            </div>
           </div>
 
           <div className="novel-scb-field">
             <span className="novel-scb-field-label">场景类型</span>
             <div className="novel-scb-field-control">
-              <Placeholder />
+              <SceneReadonlyChip icon={Shapes} text="" empty />
             </div>
           </div>
 
@@ -384,7 +314,7 @@ function SceneFields({
             <span className="novel-scb-field-label">视角角色</span>
             <div className="novel-scb-field-control">
               {availability.characters ? (
-                <CandidateSinglePicker
+                <SceneEntityPicker
                   projectId={projectId}
                   source="character"
                   kind={null}
@@ -393,8 +323,10 @@ function SceneFields({
                   selectedName={selectedPovName}
                   onPick={(row) => setDraft({ ...draft, povCharacterId: row.id })}
                   onClear={() => setDraft({ ...draft, povCharacterId: null })}
-                  searchPlaceholder="搜索 POV 人物…"
+                  placeholder="搜索 POV 人物…"
+                  triggerAriaLabel="选择视角角色"
                   searchAriaLabel="搜索场景 POV 人物"
+                  clearLabel="清除所选视角角色"
                 />
               ) : (
                 <WorkspaceState
@@ -411,7 +343,7 @@ function SceneFields({
             <span className="novel-scb-field-label">场景地点</span>
             <div className="novel-scb-field-control">
               {availability.locations ? (
-                <CandidateSinglePicker
+                <SceneEntityPicker
                   projectId={projectId}
                   source="worldview"
                   kind="location"
@@ -420,8 +352,10 @@ function SceneFields({
                   selectedName={selectedLocationName}
                   onPick={(row) => setDraft({ ...draft, locationId: row.id })}
                   onClear={() => setDraft({ ...draft, locationId: null })}
-                  searchPlaceholder="搜索地点…"
+                  placeholder="搜索地点…"
+                  triggerAriaLabel="选择场景地点"
                   searchAriaLabel="搜索场景地点"
+                  clearLabel="清除所选地点"
                 />
               ) : (
                 <WorkspaceState
@@ -435,7 +369,7 @@ function SceneFields({
           </div>
 
           <div className="novel-scb-field">
-            <span className="novel-scb-field-label">时间定位</span>
+            <label className="novel-scb-field-label" htmlFor="scene-story-time">时间定位</label>
             <div className="novel-scb-field-control">
               <input
                 id="scene-story-time"
@@ -448,7 +382,7 @@ function SceneFields({
           </div>
 
           <div className="novel-scb-field">
-            <span className="novel-scb-field-label">预计字数</span>
+            <label className="novel-scb-field-label" htmlFor="scene-target-words">预计字数</label>
             <div className="novel-scb-field-control">
               <input
                 id="scene-target-words"
@@ -467,9 +401,14 @@ function SceneFields({
 
           <div className="novel-scb-field">
             <span className="novel-scb-field-label">情绪曲线</span>
-            <p className="novel-scb-field-value">
-              {emotion || <Placeholder />}
-            </p>
+            <div className="novel-scb-field-control">
+              <SceneReadonlyChip
+                icon={Activity}
+                text={emotion}
+                empty={!emotion}
+                tip={emotion.length > 16 ? `情绪曲线：${emotion}` : undefined}
+              />
+            </div>
           </div>
 
           <div className="novel-scb-field">
@@ -488,7 +427,7 @@ function SceneFields({
           <div className="novel-scb-field">
             <span className="novel-scb-field-label">重要程度</span>
             <div className="novel-scb-field-control">
-              <Placeholder />
+              <SceneReadonlyChip icon={Signal} text="" empty />
             </div>
           </div>
         </div>
@@ -737,58 +676,62 @@ function SceneAside({
   const orderLabel =
     selected && sceneCount > 0 ? `第 ${sceneIndex + 1} / 共 ${sceneCount} 个场景` : null;
 
+  const linkedCount = visibleGroups.reduce((total, group) => total + group.items.length, 0);
+
   return (
-    <div className="novel-scb-aside-groups">
-      <section className="novel-scb-card" aria-label="场景上下文">
-        <header className="novel-scb-card-head">
-          <h3 className="novel-scb-card-title">
+    <div className="novel-scb-aside-body">
+      <header className="novel-scb-aside-head">
+        <h2>场景上下文</h2>
+      </header>
+      <div className="novel-scb-aside-scroll">
+        <section className="novel-scb-ctx-sec" aria-label="章节与顺序">
+          <h3 className="novel-scb-ctx-title">
             <BookOpen size={14} /> 章节与顺序
           </h3>
-        </header>
-        <div className="novel-scb-stats">
-          <div className="novel-scb-stat">
-            <span className="novel-scb-stat-label">所属章节</span>
-            <span className="novel-scb-stat-value">{chapter?.title ?? <Placeholder />}</span>
+          <div className="novel-scb-stats">
+            <div className="novel-scb-stat">
+              <span className="novel-scb-stat-label">所属章节</span>
+              <span className="novel-scb-stat-value">{chapter?.title ?? <Placeholder />}</span>
+            </div>
+            <div className="novel-scb-stat">
+              <span className="novel-scb-stat-label">本章字数</span>
+              <span className="novel-scb-stat-value">
+                {chapter ? `${chapter.wordCount.toLocaleString("zh-CN")} 字` : <Placeholder />}
+              </span>
+            </div>
+            <div className="novel-scb-stat">
+              <span className="novel-scb-stat-label">章节内顺序</span>
+              <span className="novel-scb-stat-value">{orderLabel ?? <Placeholder />}</span>
+            </div>
+            <div className="novel-scb-stat">
+              <span className="novel-scb-stat-label">更新时间</span>
+              <span className="novel-scb-stat-value">{updated ?? <Placeholder />}</span>
+            </div>
           </div>
-          <div className="novel-scb-stat">
-            <span className="novel-scb-stat-label">本章字数</span>
-            <span className="novel-scb-stat-value">
-              {chapter ? `${chapter.wordCount.toLocaleString("zh-CN")} 字` : <Placeholder />}
-            </span>
-          </div>
-          <div className="novel-scb-stat">
-            <span className="novel-scb-stat-label">章节内顺序</span>
-            <span className="novel-scb-stat-value">{orderLabel ?? <Placeholder />}</span>
-          </div>
-          <div className="novel-scb-stat">
-            <span className="novel-scb-stat-label">更新时间</span>
-            <span className="novel-scb-stat-value">{updated ?? <Placeholder />}</span>
-          </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="novel-scb-card" aria-label="场景关联">
-        <header className="novel-scb-card-head">
-          <h3 className="novel-scb-card-title">
+        <section className="novel-scb-ctx-sec" aria-label="场景关联">
+          <h3 className="novel-scb-ctx-title">
             <Link2 size={14} /> 关联
+            <span className="novel-scb-cnt">{linkedCount}</span>
           </h3>
-        </header>
-        {visibleGroups.length === 0 ? (
-          selected ? (
-            <WorkspaceState
-              kind="no-data"
-              density="inline"
-              title="尚无关联"
-              action={onOpenLinks && <button type="button" className="novel-btn-ghost" onClick={onOpenLinks}>管理关联</button>}
-            />
-          ) : (
-            // 还没保存场景时没有可管理的关联：用一句说明，不渲染「缺少前置」
-            // 这类系统徽章，避免把正常的编辑前置条件显示成异常。
-            <p className="novel-scb-aside-empty">保存场景后可添加关联；保存后可在「关联」页签维护人物、地点与剧情线。</p>
-          )
-        ) : visibleGroups.map(group => <SceneLinkedObjectGroup key={group.type} group={group} savedLinks={savedLinks}
-          navigateTo={navigateTo} navigationBlocked={navigationBlocked} />)}
-      </section>
+          {visibleGroups.length === 0 ? (
+            selected ? (
+              <WorkspaceState
+                kind="no-data"
+                density="inline"
+                title="尚无关联"
+                action={onOpenLinks && <button type="button" className="novel-btn-ghost" onClick={onOpenLinks}>管理关联</button>}
+              />
+            ) : (
+              // 还没保存场景时没有可管理的关联：用一句说明，不渲染「缺少前置」
+              // 这类系统徽章，避免把正常的编辑前置条件显示成异常。
+              <p className="novel-scb-aside-empty">保存场景后可添加关联；保存后可在「关联」页签维护人物、地点与剧情线。</p>
+            )
+          ) : visibleGroups.map(group => <SceneLinkedObjectGroup key={group.type} group={group} savedLinks={savedLinks}
+            navigateTo={navigateTo} navigationBlocked={navigationBlocked} />)}
+        </section>
+      </div>
     </div>
   );
 }
@@ -819,6 +762,11 @@ function ScenePlanningContent({
   const mainRef = useRef<HTMLElement>(null);
   const railRef = useRef<HTMLElement>(null);
   const railTitleRef = useRef<HTMLHeadingElement>(null);
+  const { ref: rootRef, mode } = useSceneLayoutMode<HTMLDivElement>();
+  const [treeOpen, setTreeOpen] = useState(false);
+  const [ctxOpen, setCtxOpen] = useState(false);
+  const [treeOff, setTreeOff] = useState(false);
+  const [ctxOff, setCtxOff] = useState(false);
   function openLinks() {
     setTab("links");
     mainRef.current?.querySelector<HTMLButtonElement>('[role="tab"][data-section-tab-id="links"]')?.focus();
@@ -861,6 +809,32 @@ function ScenePlanningContent({
     selectedIndex >= 0 && selectedIndex < chapterScenes.length - 1
       ? chapterScenes[selectedIndex + 1]
       : null;
+  const indexLabel = selectedIndex >= 0 ? `${selectedIndex + 1} / ${chapterScenes.length}` : null;
+
+  const railDrawer = mode === "dualDrawer" || mode === "single";
+  const ctxDrawer = mode !== "wide";
+
+  const treeToggle = {
+    expanded: railDrawer ? treeOpen : !treeOff,
+    controls: "novel-scb-rail",
+    label: railDrawer
+      ? treeOpen ? "收起章节列表" : "展开章节列表"
+      : treeOff ? "展开章节列表" : "收起章节列表",
+    onClick: () => (railDrawer ? setTreeOpen((open) => !open) : setTreeOff((off) => !off)),
+  };
+  const ctxToggle = {
+    expanded: ctxDrawer ? ctxOpen : !ctxOff,
+    controls: "novel-scb-aside",
+    label: ctxDrawer
+      ? ctxOpen ? "收起场景上下文" : "展开场景上下文"
+      : ctxOff ? "展开场景上下文" : "收起场景上下文",
+    onClick: () => (ctxDrawer ? setCtxOpen((open) => !open) : setCtxOff((off) => !off)),
+  };
+
+  function closeDrawers() {
+    setTreeOpen(false);
+    setCtxOpen(false);
+  }
 
   // 状态派生：核心决定页面级 loading / error；辅助失败只降级对应选择器与提示。
   const coreFirstLoading = data.coreLoading && !data.coreLoaded;
@@ -890,8 +864,17 @@ function ScenePlanningContent({
     events: !(data.auxErrors.timeline && data.events.length === 0),
   };
 
+  const drawerOpen = (railDrawer && treeOpen) || (ctxDrawer && ctxOpen);
+
   return (
-    <div className="novel-scb-root">
+    <div
+      ref={rootRef}
+      className={`novel-scb-root${!railDrawer && treeOff ? " is-tree-off" : ""}${!ctxDrawer && ctxOff ? " is-ctx-off" : ""}`}
+      data-layout={mode}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") closeDrawers();
+      }}
+    >
       {archived && <ArchivedSceneBanner />}
       {returnToSource && <div className="novel-scb-actions">
         <button type="button" className="novel-btn-ghost" disabled={navigation.blocked} onClick={returnToSource}>返回{sourceLabel}</button>
@@ -1019,12 +1002,17 @@ function ScenePlanningContent({
           />
         ) : (
           <div className="novel-scb-layout">
-            <aside ref={railRef} className="novel-scb-rail" aria-label="章节与场景列表">
+            <aside
+              ref={railRef}
+              id="novel-scb-rail"
+              className={`novel-scb-rail${railDrawer ? " is-drawer" : ""}${railDrawer && treeOpen ? " is-open" : ""}`}
+              aria-label="章节与场景列表"
+            >
               <div className="novel-scb-rail-head">
                 <h2 ref={railTitleRef} className="novel-scb-rail-title" tabIndex={-1}><BookOpen size={14} aria-hidden="true" /> 章节列表</h2>
                 <button
                   type="button"
-                  className="novel-btn"
+                  className="novel-btn novel-btn-ghost novel-scb-rail-new"
                   disabled={editor.blocked || saving || !chapterId}
                   onClick={startCreate}
                 >
@@ -1051,6 +1039,7 @@ function ScenePlanningContent({
                 <span>
                   共 {data.chapters.length} 章 · {editor.scenes.length} 个场景
                 </span>
+                <span className="novel-scb-count-note">切换章节不会改写正文。</span>
               </div>
               {data.auxErrors.volumes !== null && (
                 <WorkspaceState
@@ -1075,9 +1064,6 @@ function ScenePlanningContent({
                 </Field>
                 <p className="novel-scb-anchor-hint">长目录可先在这里跳转；下方章节目录仍是主入口，两者保持同步。</p>
               </div>
-              <p className="novel-muted">
-                切换章节不会改写正文。
-              </p>
               <ScenePlanningTree
                 revealRequestId={navigation.activeLocation?.requestId}
                 revealSceneId={navigation.activeLocation?.target.sceneId}
@@ -1160,7 +1146,8 @@ function ScenePlanningContent({
               ) : (
                 <>
                   <SceneDetailLocation editor={editor} data={data} navigation={navigation} chapterOptions={chapterOptions}
-                    prevScene={prevScene} nextScene={nextScene} onMoved={() => setQuery("")} />
+                    prevScene={prevScene} nextScene={nextScene} onMoved={() => setQuery("")}
+                    indexLabel={indexLabel} treeToggle={treeToggle} ctxToggle={ctxToggle} />
 
                   <section className="novel-scb-hero">
                     <div className="novel-scb-hero-main">
@@ -1225,25 +1212,6 @@ function ScenePlanningContent({
                         locations={locations}
                         availability={availability}
                       />
-                      <div className="novel-scb-actions">
-                        <button
-                          type="button"
-                          className="novel-btn"
-                          disabled={editor.blocked || saving || !draft.chapterId}
-                          onClick={() => void saveScene()}
-                        >
-                          {saving ? "保存中…" : creating ? "创建场景" : "保存场景"}
-                        </button>
-                        {selected && !creating && (
-                          <button
-                            type="button"
-                            className="novel-btn novel-btn-ghost"
-                            onClick={() => setTab("links")}
-                          >
-                            维护关联
-                          </button>
-                        )}
-                      </div>
                     </div>
                   ) : (
                     <div
@@ -1266,25 +1234,40 @@ function ScenePlanningContent({
                         events={data.events}
                         availability={availability}
                       />
-                      {selected && (
-                        <div className="novel-scb-actions">
-                          <button
-                            type="button"
-                            className="novel-btn"
-                            disabled={editor.blocked || saving || linksSaving}
-                            onClick={() => void saveSceneLinks()}
-                          >
-                            {linksSaving ? "保存中…" : "保存关联"}
-                          </button>
-                        </div>
-                      )}
                     </div>
                   )}
+                  <SceneMainFoot
+                    saving={saving}
+                    dirty={editor.dirty}
+                    primaryLabel={
+                      tab === "fields"
+                        ? saving
+                          ? "保存中…"
+                          : creating
+                            ? "创建场景"
+                            : "保存场景"
+                        : linksSaving
+                          ? "保存中…"
+                          : "保存关联"
+                    }
+                    primaryDisabled={
+                      tab === "fields"
+                        ? editor.blocked || saving || !draft.chapterId
+                        : editor.blocked || saving || linksSaving
+                    }
+                    onPrimary={tab === "fields" ? () => void saveScene() : () => void saveSceneLinks()}
+                    secondaryLabel={tab === "fields" && selected && !creating ? "维护关联" : undefined}
+                    onSecondary={() => setTab("links")}
+                  />
                 </>
               )}
             </section>
 
-            <aside className="novel-scb-aside" aria-label="场景上下文">
+            <aside
+              id="novel-scb-aside"
+              className={`novel-scb-aside${ctxDrawer ? " is-drawer" : ""}${ctxDrawer && ctxOpen ? " is-open" : ""}`}
+              aria-label="场景上下文"
+            >
               <SceneAside
                 selected={selected}
                 links={links}
@@ -1303,14 +1286,14 @@ function ScenePlanningContent({
                 onOpenLinks={selected && !creating && !archived && tab !== "links" ? openLinks : undefined}
               />
               {selected && !creating && (
-                <div className="novel-scb-actions">
+                <div className="novel-scb-ctx-foot">
                   <button
                     type="button"
                     className="novel-btn novel-btn-ghost is-danger"
                     disabled={editor.blocked || saving}
                     onClick={() => void editor.askDelete(selected)}
                   >
-                    <Trash2 size={13} /> 删除场景
+                    <SceneTrashIcon size={13} /> 删除场景
                   </button>
                 </div>
               )}
@@ -1318,6 +1301,7 @@ function ScenePlanningContent({
           </div>
         )
       )}
+      {drawerOpen && <div className="novel-scb-scrim" onClick={closeDrawers} aria-hidden="true" />}
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="删除场景？"

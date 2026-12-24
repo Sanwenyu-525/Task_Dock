@@ -23,11 +23,12 @@
   min-width: 0;
 }
 
+/* 看板与右栏详情同一行等高；两侧同以 720px 封顶，长内容面板内滚动。 */
 .novel-tlx-layout {
   display: grid;
   grid-template-columns: minmax(0, 3.1fr) minmax(320px, 1fr);
   gap: var(--card-gap, var(--space-4));
-  align-items: start;
+  align-items: stretch;
 }
 
 /* 刷新失败提示：单行横幅压在布局之上，不替换任何已有事件。 */

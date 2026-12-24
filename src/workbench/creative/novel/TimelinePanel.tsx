@@ -1156,7 +1156,7 @@ function TimelinePanelSession(props: CreativeModuleProps) {
                 <WorkspaceState
                   kind="no-selection"
                   title="选择一个事件查看详情"
-                  hint="上方时间轴按剧情线 / 人物分组；选中事件后可编辑时间、关联参与方并记录叙事呈现。"
+                  hint="上方时间线按剧情线 / 人物分组；选中事件后可编辑时间、关联参与方并记录叙事呈现。"
                 />
               </aside>
             )}

@@ -1,4 +1,5 @@
 import { NovelAdjacentStepper } from "./NovelAdjacentStepper";
+import { History, BookOpen, Sparkles } from "lucide-react";
 import { useEffect, useState, type MouseEvent } from "react";
 import { useOptionalProjectContext } from "../../ProjectContext";
 import type { ManuscriptReturnTarget } from "../types";
@@ -42,14 +43,20 @@ export function ManuscriptCrossModuleActions({
 
   return (
     <>
-      {projectId && <button type="button" className="ws-btn" disabled={disabled}
-        onMouseDown={keepEditorFocused} onClick={() => setResourcesProjectId(projectId)}>本书资料</button>}
+      {projectId && <button type="button" className="ws-btn novel-msx-tool" disabled={disabled}
+        onMouseDown={keepEditorFocused} onClick={() => setResourcesProjectId(projectId)}>
+        <BookOpen size={14} aria-hidden="true" /><span className="novel-msx-tool-label">本书资料</span>
+      </button>}
       {onOpenRevisions && chapterId && (
-        <button type="button" className="ws-btn" disabled={disabled}
-          onMouseDown={keepEditorFocused} onClick={() => onOpenRevisions(chapterId)}>版本与差异</button>
+        <button type="button" className="ws-btn novel-msx-tool" disabled={disabled}
+          onMouseDown={keepEditorFocused} onClick={() => onOpenRevisions(chapterId)}>
+          <History size={14} aria-hidden="true" /><span className="novel-msx-tool-label">版本与差异</span>
+        </button>
       )}
-      {onOpenOutline && <button type="button" className="ws-btn" disabled={archived || disabled}
-        onMouseDown={keepEditorFocused} onClick={onOpenOutline}>按大纲写下一章</button>}
+      {onOpenOutline && <button type="button" className="ws-btn novel-msx-tool" disabled={archived || disabled}
+        onMouseDown={keepEditorFocused} onClick={onOpenOutline}>
+        <Sparkles size={14} aria-hidden="true" /><span className="novel-msx-tool-label">按大纲写下一章</span>
+      </button>}
       {issueReturn && chapterId === issueReturn.chapterId && (
         <button type="button" className="ws-btn" disabled={disabled} onMouseDown={keepEditorFocused} onClick={issueReturn.onReturn}>
           {issueReturn.target.moduleId === "storyPlanning" && "progress" in issueReturn.target

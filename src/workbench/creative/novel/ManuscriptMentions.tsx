@@ -35,7 +35,7 @@ export function ManuscriptMentionControls({
       const hint = status.status === "ready"
         ? `正文出现 ${count} 项${label}（按名称匹配，人物含别名；不等同已关联资料）${status.partial ? "，仅统计已加载条目" : ""}${linked}`
         : status.status === "loading" ? `正在读取${label}资料` : `未能读取${label}资料`;
-      return <button key={category} type="button" className="manuscript-fact manuscript-mention-toggle"
+      return <button key={category} type="button" className={`manuscript-fact manuscript-mention-toggle manuscript-mention-toggle--${category}`}
         aria-label={`高亮正文中的${label}：${hint}`} data-tip={hint}
         aria-pressed={pressed} disabled={!pressed && (status.status !== "ready" || count === 0)}
         onMouseDown={(event) => {
@@ -52,14 +52,16 @@ export function ManuscriptMentionControls({
 }
 
 export function ManuscriptMentionBackdrop({
-  text, ranges, editor,
+  text, ranges, editor, category,
 }: {
   text: string;
   ranges: ManuscriptMentionRange[];
   editor: RefObject<HTMLTextAreaElement | null>;
+  category?: ManuscriptMentionCategory;
 }) {
+  const markClass = category ? `manuscript-mention-mark manuscript-mention-mark--${category}` : "manuscript-mention-mark";
   const parts = ranges.map(({start, end}, index) => <Fragment key={start}>
-    {text.slice(index ? ranges[index - 1].end : 0, start)}<mark>{text.slice(start, end)}</mark>
+    {text.slice(index ? ranges[index - 1].end : 0, start)}<mark className={markClass}>{text.slice(start, end)}</mark>
   </Fragment>);
 
   useLayoutEffect(() => {

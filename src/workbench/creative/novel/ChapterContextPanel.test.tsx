@@ -180,7 +180,9 @@ describe("ChapterContextPanel · 读取与计数", () => {
         otherWorldview: 1,
       }),
     );
-    expect(screen.getByText(/出场 1 · 仅提及 1 · 地点 1/)).toBeTruthy();
+    // 元信息按语义分两组：人物 / 出场 / 仅提及 一组，地点 / 其他 一组。
+    expect(screen.getByText("人物 2 · 出场 1 · 仅提及 1")).toBeTruthy();
+    expect(screen.getByText("地点 1")).toBeTruthy();
   });
 
   it("引用读取失败显示错误与重试，且不渲染空列表文案", async () => {

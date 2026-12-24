@@ -165,6 +165,7 @@ export function OutlineBriefBoard({
   }, [nodes, selectedId]);
 
   const hasEditor = Boolean(draft);
+  const outlineEmpty = nodes.length === 0 && !draft;
 
   return (
     <div className="novel-planning-body novel-spo-root">
@@ -178,7 +179,9 @@ export function OutlineBriefBoard({
         />
         <button
           type="button"
-          className="novel-btn"
+          className={
+            outlineEmpty ? "novel-btn novel-btn-ghost" : "novel-btn"
+          }
           disabled={actionBlocked}
           onClick={() => startNew(null)}
         >
@@ -206,7 +209,7 @@ export function OutlineBriefBoard({
       </div>}
       {saveError && <div className="novel-banner novel-banner-error" role="alert">{saveError}</div>}
 
-      {nodes.length === 0 && !draft ? (
+      {outlineEmpty ? (
         <EmptyState
           size="lg"
           framed
@@ -406,7 +409,6 @@ export function OutlineBriefBoard({
                   <button type="button" className="novel-btn" disabled={blocked || conflict} onClick={() => void save()}>
                     {saving ? "保存中…" : creating ? "创建节点" : "保存节点"}
                   </button>
-                  <button type="button" className="novel-btn-ghost" disabled={saving || refsDirty} onClick={discardOutlineEdits}>放弃修改</button>
                   {!creating && selected && (
                     <>
                       <button
@@ -435,6 +437,7 @@ export function OutlineBriefBoard({
                       </button>
                     </>
                   )}
+                  <button type="button" className="novel-btn-ghost" disabled={saving || refsDirty} onClick={discardOutlineEdits}>放弃修改</button>
                 </div>
                 {!creating && selected && selected.parentId && (
                   <div className="novel-outline-sort-actions">
